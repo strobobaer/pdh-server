@@ -59,6 +59,7 @@ type ServerLogsData struct {
 	Err         string
 	Sources     []logSourceView // wählbare Protokollquellen
 	Notes       []string        // je Quelle: was fehlt oder abgeschnitten ist
+	Hints       []string        // gewählte Dienste, die es auf diesem Server nicht gibt
 	CanConfig   bool
 }
 
@@ -150,7 +151,7 @@ func (h *Handler) loadLogs(r *http.Request) ServerLogsData {
 	src := parseLogSources(r.URL.Query())
 	d.Sources = h.logSourceViews(src)
 	entries, scanned, notes, err := h.logEntries(r.Context(), src, f)
-	d.Notes = notes
+	d.Notes, d.Hints = splitLogNotes(notes)
 	if err != nil {
 		d.Err = err.Error()
 	}

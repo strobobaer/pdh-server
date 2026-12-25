@@ -4125,20 +4125,20 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Ein Hinweis „wirkt erst nach einem Neustart“ bleibt oben auf der Seite stehen, bis das PDH neu gestartet ist. <b>Server neu starten</b> und <b>Protokoll ansehen</b> stehen im Menüband, Gruppe <b>Seite</b>.</li>
     </ol></div>
   <h3><i class="ti ti-file-analytics"></i> Protokoll ansehen: welche Quellen</h3>
-  <p>Oben auf der Seite wählst du die <b>Quellen</b>: das PDH selbst, Update-Agent, nginx, PostgreSQL, Cloudflare-Tunnel, Tailscale, WireGuard, Valkey, Ausfallschutz und <b>Nextcloud</b>. Voreingestellt ist nur das PDH. Mehrere Quellen erscheinen nach der Zeit gemischt, jede Zeile nennt ihre Quelle in der Spalte <b>Bereich</b>. Zeitraum, Stufe und Volltext gelten für alle, ebenso CSV und JSON.</p>
+  <p>Oben auf der Seite wählst du die <b>Quellen</b>: das PDH selbst, Update-Agent, nginx, PostgreSQL, Cloudflare-Tunnel, Tailscale, WireGuard, Valkey, Ausfallschutz, <b>Nextcloud</b> und die Zusatzdienste <b>Grafana</b>, <b>n8n</b>, <b>code-server</b> und <b>Gitea</b>. Voreingestellt ist nur das PDH. Mehrere Quellen erscheinen nach der Zeit gemischt, jede Zeile nennt ihre Quelle in der Spalte <b>Bereich</b>. Zeitraum, Stufe und Volltext gelten für alle, ebenso CSV und JSON.</p>
   <div class="hb-howto"><b><i class="ti ti-search"></i> So geht's</b>
     <ol class="hb-steps">
       <li>Unter <b>Quellen</b> die gewünschten anhaken.</li>
       <li>Zeitraum wählen und bei Bedarf Stufe oder Suchwort.</li>
       <li><b>Filtern</b> klicken.</li>
     </ol></div>
-  <p>Die Zeilen der Dienste werden beim Ansehen frisch vom Server geholt, höchstens 5000 je Quelle; gibt es mehr, steht ein Hinweis darüber. Sie reichen so weit zurück, wie der Server sie aufhebt (bei nginx und PostgreSQL bis zur vorletzten Datei). Kennwörter, Schlüssel und Token werden unkenntlich gemacht. Ohne Update-Agent sind die zusätzlichen Quellen grau. Datenbank-Meldungen können Inhalte aus Abfragen enthalten.</p>
+  <p>Die Zeilen der Dienste werden beim Ansehen frisch vom Server geholt, höchstens 5000 je Quelle; gibt es mehr, steht ein Hinweis darüber. Sie reichen so weit zurück, wie der Server sie aufhebt (bei nginx und PostgreSQL bis zur vorletzten Datei). Kennwörter, Schlüssel und Token werden unkenntlich gemacht. Die Zusatzdienste werden gelesen, egal ob sie als Container oder als Dienst am Server laufen. Wählst du einen Dienst, den es auf diesem Server nicht gibt, steht darüber <b>auf diesem Server nicht eingerichtet</b> – das ist kein Fehler. Ohne Update-Agent sind die zusätzlichen Quellen grau. Datenbank-Meldungen können Inhalte aus Abfragen enthalten.</p>
   <div class="hb-howto"><b><i class="ti ti-layout-dashboard"></i> Widget „Fehler im Protokoll“</b>
     <ol class="hb-steps">
       <li>Auf der Startseite (oder einer Übersicht) <b>Bearbeiten</b> wählen und unter <b>Listen</b> das Widget <b>Fehler im Protokoll</b> hinzufügen. Es steht nur Administratoren mit dem Recht <i>Server-Protokoll ansehen</i> zur Auswahl.</li>
-      <li>Die Kachel zeigt die Zahl der Fehler der letzten 24 Stunden und die neuesten acht – aus dem PDH und allen Diensten am Server.</li>
+      <li>Die Kachel zeigt die Zahl der Fehler der letzten 24 Stunden und die neuesten acht – aus dem PDH, allen Diensten am Server und den Zusatzdiensten. Nicht eingerichtete Dienste zählen nicht als fehlend.</li>
       <li>Ein Klick auf eine Zeile öffnet die gefilterte Liste dieser Quelle, <b>Im Protokoll ansehen</b> die Liste aller Quellen.</li>
-      <li>Steht <b>Nicht gelesen</b> in der Kachel, fehlt die genannte Quelle (z. B. Update-Agent nicht erreichbar oder kein Nextcloud auf diesem Server). Dann heißt wenig oder nichts nicht, dass alles in Ordnung ist.</li>
+      <li>Steht <b>Nicht gelesen</b> in der Kachel, fehlt die genannte Quelle (z. B. Update-Agent nicht erreichbar oder ein Protokoll nicht lesbar). Dann heißt wenig oder nichts nicht, dass alles in Ordnung ist.</li>
       <li>Die Kachel merkt sich das Ergebnis eine Minute lang und lädt sich alle fünf Minuten neu.</li>
     </ol></div>
   <p><b>Gespeichert wird in der Datenbank</b> – Passwörter, Schlüssel und Tokens verschlüsselt. In der <code>.env</code> bleiben nur der <b>Datenbank-Zugang</b> und der Schlüssel <code>PDH_SETTINGS_KEY</code>, ohne die das PDH die Datenbank nicht erreichen bzw. die Geheimnisse nicht entschlüsseln kann. <b>Diese Datei deshalb unbedingt mitsichern</b> – eine Datenbank-Sicherung allein genügt für die verschlüsselten Werte nicht.</p>

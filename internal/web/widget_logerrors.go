@@ -68,7 +68,8 @@ func (h *Handler) logErrors(ctx context.Context) logErrorsData {
 	base := "/admin/server-config/logs?level=error&limit=500&range=24h"
 	d := logErrorsData{Count: len(entries), More: len(entries) >= logErrorsMax, Missing: missing,
 		URL: base + "&" + url.Values{"src": ids}.Encode()}
-	for _, n := range notes {
+	errs, _ := splitLogNotes(notes) // nicht eingerichtete Dienste fehlen nicht
+	for _, n := range errs {
 		if strings.HasSuffix(n, logMoreNote) {
 			d.More = true
 			continue

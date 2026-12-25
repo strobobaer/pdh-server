@@ -1,7 +1,7 @@
 package main
 
 // Protokolle der Dienste am Server für „Server-Protokoll ansehen“: eine feste Liste von Quellen
-// (journalctl bzw. Logdateien), beim Ansehen frisch gelesen. Gefiltert (Zeitraum, Stufe, Suchwort)
+// (journalctl, „docker logs“ bzw. Logdateien), beim Ansehen frisch gelesen. Gefiltert (Zeitraum, Stufe, Suchwort)
 // wird vor der Grenze, Geheimnisse werden vor der Ausgabe unkenntlich gemacht.
 
 import (
@@ -37,15 +37,20 @@ type logEntry struct {
 type logReply struct {
 	OK      bool       `json:"ok"`
 	Error   string     `json:"error,omitempty"`
+	Absent  bool       `json:"absent,omitempty"` // auf diesem Server nicht eingerichtet – kein Fehler
 	Entries []logEntry `json:"entries"`
 	More    bool       `json:"more"`
 }
 
 // logSource: Dienste im Journal und/oder Dateien unter /var/log (Muster, mit der Vorgängerdatei).
+// Zusatzdienste (containers gesetzt) laufen als Container oder als Dienst – gelesen wird, was da ist.
 type logSource struct {
-	units []string
-	files []string
-	parse func(line string) (logEntry, bool)
+	units      []string
+	files      []string
+	parse      func(line string) (logEntry, bool)
+	containers []string                // feste Containernamen
+	images     []string                // oder Image (Repository ohne Registry-Host und Tag)
+	level      func(msg string) string // Stufe aus dem Format des Programms; "" = unbekannt
 }
 
 var logSources = map[string]logSource{
@@ -58,6 +63,34 @@ var logSources = map[string]logSource{
 	"valkey":       {units: []string{"valkey-pdh", "valkey-server"}},
 	"ha":           {units: []string{"pdh-ha"}},
 	"nextcloud":    {},
+	"grafana": {containers: []string{"pdh-grafana"}, images: []string{"grafana/grafana", "grafana/grafana-oss"},
+		units: []string{"grafana-server"}, level: logLevelGrafana},
+	"n8n":         {containers: []string{"pdh-admin-n8n"}, images: []string{"n8nio/n8n"}, units: []string{"n8n"}},
+	"code-server": {containers: []string{"pdh-codeserver"}, images: []string{"codercom/code-server"}, units: []string{"code-server", "code-server@*"}},
+	"gitea":       {containers: []string{"gitea"}, images: []string{"gitea/gitea"}, units: []string{"gitea"}, level: logLevelGitea},
+}
+
+var (
+	logGrafanaLevel = regexp.MustCompile(`\blevel=(debug|info|warn|warning|error|eror|crit)\b`)
+	logGiteaLevel   = regexp.MustCompile(`\[([TDIWEFC])\]`)
+	logANSI         = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+)
+
+func logLevelGrafana(msg string) string {
+	m := logGrafanaLevel.FindStringSubmatch(msg)
+	if m == nil {
+		return ""
+	}
+	return map[string]string{"debug": "debug", "info": "info", "warn": "warn", "warning": "warn",
+		"error": "error", "eror": "error", "crit": "error"}[m[1]]
+}
+
+func logLevelGitea(msg string) string {
+	m := logGiteaLevel.FindStringSubmatch(msg)
+	if m == nil {
+		return ""
+	}
+	return map[string]string{"T": "debug", "D": "debug", "I": "info", "W": "warn", "E": "error", "F": "error", "C": "error"}[m[1]]
 }
 
 // logCollect behält die neuesten limit passenden Einträge.
@@ -99,7 +132,7 @@ func (c *logCollect) trim() {
 
 var (
 	// „token=…“, „password: …“, „PASSWORD '…'“, „Bearer …“, Kennwort in Adressen (://user:pass@)
-	logSecretKV     = regexp.MustCompile(`(?i)((?:password|passwd|kennwort|passwort|secret|token|api[_-]?key|authorization|cookie|auth[_-]?key)["']?(?:\s*[=:]\s*|\s+')["']?)(?:bearer\s+|basic\s+)?[^\s"'&;,]+`)
+	logSecretKV     = regexp.MustCompile(`(?i)((?:password|passwd|kennwort|passwort|secret|token|api[_-]?key|authorization|cookie|auth[_-]?key|encryption[_-]?key)["']?(?:\s*[=:]\s*|\s+')["']?)(?:bearer\s+|basic\s+)?[^\s"'&;,]+`)
 	logSecretBearer = regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}`)
 	logSecretURL    = regexp.MustCompile(`(://[^/\s:@]+:)[^/\s@]+@`)
 	logSecretJWT    = regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9._-]+`)
@@ -306,10 +339,98 @@ func (a *updateAgent) logStream(ctx context.Context, fn func(string), name strin
 	return err
 }
 
+const logAbsentMark = "PDH-ABSENT"
+
+// logDockerScript: Container-Protokolle kommen auf beiden Ausgaben; alles Veränderliche als Argument.
+const logDockerScript = `exec docker logs --timestamps --since "$1" --until "$2" "$3" 2>&1`
+
+// logParseDocker: eine Zeile aus „docker logs --timestamps“.
+func logParseDocker(line string, level func(string) string) (logEntry, bool) {
+	ts, msg, _ := strings.Cut(line, " ")
+	t, err := time.Parse(time.RFC3339Nano, ts)
+	if err != nil {
+		return logEntry{}, false
+	}
+	msg = logANSI.ReplaceAllString(msg, "")
+	lv := ""
+	if level != nil {
+		lv = level(msg)
+	}
+	switch {
+	case lv != "":
+	case logWordError.MatchString(msg):
+		lv = "error"
+	case logWordWarn.MatchString(msg):
+		lv = "warn"
+	default:
+		lv = "info"
+	}
+	return logEntry{t, lv, msg}, true
+}
+
+func (a *updateAgent) logJournal(ctx context.Context, src logSource, from, to string, c *logCollect) error {
+	args := []string{"-o", "json", "--no-pager", "-q", "--since", "@" + from, "--until", "@" + to}
+	for _, u := range src.units {
+		args = append(args, "-u", u)
+	}
+	return a.logStream(ctx, func(line string) {
+		if e, ok := logParseJournal(line); ok {
+			if src.level != nil {
+				if lv := src.level(e.Msg); lv != "" {
+					e.Level = lv
+				}
+			}
+			c.add(e)
+		}
+	}, "journalctl", args...)
+}
+
+// logExtra liest einen Zusatzdienst aus Dienst und/oder Containern. absent: beides gibt es nicht.
+func (a *updateAgent) logExtra(ctx context.Context, src logSource, from, to string, c *logCollect) (absent bool, err error) {
+	var names []string
+	dockerErr := a.logStream(ctx, func(line string) {
+		name, image, _ := strings.Cut(line, "\t")
+		ref, ok := svcParseImage(image)
+		if slices.Contains(src.containers, name) || (ok && slices.Contains(src.images, ref.Repo)) {
+			names = append(names, name)
+		}
+	}, "docker", "ps", "-a", "--format", "{{.Names}}\t{{.Image}}")
+
+	args := []string{"list-unit-files", "--no-legend", "--plain"}
+	for _, u := range src.units {
+		args = append(args, u+".service")
+	}
+	unit := false
+	// ohne Treffer endet systemctl mit Fehler – es zählt nur, ob etwas genannt wird
+	_ = a.logStream(ctx, func(line string) { unit = unit || strings.TrimSpace(line) != "" }, "systemctl", args...)
+
+	if unit {
+		err = a.logJournal(ctx, src, from, to, c)
+	}
+	for _, name := range names {
+		derr := a.logStream(ctx, func(line string) {
+			if e, ok := logParseDocker(line, src.level); ok {
+				c.add(e)
+			}
+		}, "sh", "-c", logDockerScript, "sh", from, to, name)
+		if derr != nil && err == nil {
+			err = errors.New("Protokoll des Containers " + name + " nicht lesbar")
+		}
+	}
+	if !unit && len(names) == 0 {
+		if dockerErr != nil && !errors.Is(dockerErr, exec.ErrNotFound) {
+			return false, errors.New("Docker lässt sich nicht abfragen")
+		}
+		return true, nil
+	}
+	return false, err
+}
+
 // logNextcloudScript liest die Nextcloud-Protokolldatei als Eigentümer von occ: Der Pfad stammt aus
 // der Nextcloud-Einstellung, als root gelesen könnte er auf jede Datei zeigen.
 func logNextcloudScript(dir string) string {
 	return `set -e
+[ -f '` + dir + `/occ' ] || { echo ` + logAbsentMark + `; exit 0; }
 cd '` + dir + `'
 U="$(stat -c %U occ)"
 [ "$U" != root ] || { echo "occ gehört root" >&2; exit 3; }
@@ -351,7 +472,11 @@ func (a *updateAgent) logsHandler(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	var err error
+	absent := false
+	until := strconv.FormatInt(to+1, 10)
 	switch {
+	case len(src.containers) > 0:
+		absent, err = a.logExtra(ctx, src, q.Get("from"), until, c)
 	case id == "nextcloud":
 		dir := q.Get("ncdir")
 		if !ncDirRe.MatchString(dir) || strings.Contains(dir, "..") {
@@ -359,6 +484,9 @@ func (a *updateAgent) logsHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err = a.logStream(ctx, func(line string) {
+			if line == logAbsentMark {
+				absent = true
+			}
 			if e, ok := logParseNextcloud(line); ok {
 				c.add(e)
 			}
@@ -367,22 +495,17 @@ func (a *updateAgent) logsHandler(w http.ResponseWriter, r *http.Request) {
 			err = errors.New("Nextcloud-Protokoll nicht lesbar (Nextcloud auf diesem Server?)")
 		}
 	case len(src.units) > 0:
-		args := []string{"-o", "json", "--no-pager", "-q", "--since", "@" + q.Get("from"), "--until", "@" + strconv.FormatInt(to+1, 10)}
-		for _, u := range src.units {
-			args = append(args, "-u", u)
-		}
-		err = a.logStream(ctx, func(line string) {
-			if e, ok := logParseJournal(line); ok {
-				c.add(e)
-			}
-		}, "journalctl", args...)
+		err = a.logJournal(ctx, src, q.Get("from"), until, c)
 	default:
 		root := a.logDir
 		if root == "" {
 			root = "/var/log"
 		}
-		found := false
+		found, haveDir := false, false
 		for _, pattern := range src.files {
+			if fi, serr := os.Stat(filepath.Join(root, filepath.Dir(filepath.FromSlash(pattern)))); serr == nil && fi.IsDir() {
+				haveDir = true
+			}
 			paths, _ := filepath.Glob(filepath.Join(root, filepath.FromSlash(pattern)))
 			for _, p := range paths {
 				found = true
@@ -391,12 +514,14 @@ func (a *updateAgent) logsHandler(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		if !found {
+		if !found && !haveDir {
+			absent = true
+		} else if !found {
 			err = errors.New("keine Protokolldatei gefunden")
 		}
 	}
 	c.trim()
-	res := logReply{OK: true, Entries: c.entries, More: c.more}
+	res := logReply{OK: true, Entries: c.entries, More: c.more, Absent: absent && err == nil}
 	if err != nil {
 		res.OK, res.Error = false, err.Error()
 		if ctx.Err() != nil {
