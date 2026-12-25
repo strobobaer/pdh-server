@@ -10,6 +10,38 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.426] – 2026-12-25
+
+### Neu
+- Du gestaltest Kopf und Fuß einmal für die ganze Firma, getrennt für Hochformat und Querformat, im Designer mit Prüfung und Freigabe.
+- Je Vorlage wählst du für Kopf und Fuß: Firmenkopf, eigener oder ohne – im Designer und im bisherigen Editor.
+- Die neue Startseiten-Kachel „Dokumente mit eigenem Kopf oder Fuß“ zeigt, welche Vorlagen vom Firmenkopf abweichen.
+
+### Geändert
+- Alle Protokolle, Scheine, Ausfüllformulare und der Schichtplan drucken den freigegebenen Firmenkopf, auch Vorlagen, die schon freigegeben waren, und der Schichtplan auch im Rückfall; früher angepasste Köpfe bleiben gespeichert und gelten mit der Wahl „eigener“ wieder.
+- Freigegebene Protokolle und abgegebene Formulare bleiben unverändert.
+- Auf dem Schichtplan steht im Fuß die Dokumentnummer, aber keine Zeile „Freigegeben von“.
+
+### Behoben
+- In Vorschauen und Ausfüllformularen erscheint keine leere Zeile „Freigegeben von am 01.01.0001“ mehr.
+
+### Sicherheit
+- Neues Recht „Firmenkopf gestalten“ (nur für alle Abteilungen); beim Update erhält es, wer „Formulare verwalten“ überall hat.
+
+## [0.82.425] – 2026-12-25
+
+### Neu
+
+- Unter Protokollierung gibt es den Wochenbericht Vorgänge: Kennzahlen, Störungen, Tickets, Aufgaben, Wartungen, Rüstzeiten und Stillstände einer Woche für eine Abteilung, eine Anlage oder das ganze Unternehmen (nur neue Oberfläche).
+- Die Vorgangsplanung zeigt als Protokoll, was in den nächsten Wochen ansteht, die Last je Person, nicht Zugewiesenes und Überfälliges (nur neue Oberfläche).
+- Beide Berichte lassen sich freigeben, senden und über den Zeitplan automatisch als Entwurf anlegen.
+- Das neue Dashboard-Widget „Protokolle zur Freigabe“ zeigt die Entwürfe, die du freigeben darfst.
+
+### Sicherheit
+
+- Ein Wochenbericht oder eine Planung enthält nur Vorgänge, die die erstellende Person sehen darf, und öffnet sich nur für Personen, die alle enthaltenen Vorgänge sehen dürfen.
+- Eine Trigger-Regel mit Abteilung trifft einen Bericht nur, wenn sein Bereich ganz in dieser Abteilung liegt, nie den Bericht für das ganze Unternehmen.
+
 ## [0.82.424] – 2026-12-25
 
 ### Neu

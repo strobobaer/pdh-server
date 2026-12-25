@@ -6,9 +6,12 @@ package web
 // nebeneinander; erst danach gibt es eine Folgeseite mit wiederholtem Kopf.
 
 import (
+	"maps"
 	"strconv"
 	"strings"
 	"time"
+
+	"pdh/internal/modules/protocol"
 )
 
 const (
@@ -48,6 +51,11 @@ type shiftSheet struct {
 	col   float64 // Breite eines Tages
 	scale float64 // Verkleinerung von Schrift und Zeilen
 	cols  int     // Namen nebeneinander je Feld
+
+	// Firmenkopf: Kopf- und Fußelemente und ihre Höhen (leer = nicht vom Firmenkopf).
+	painter   *protocol.FramePainter
+	lh        protocol.Letterhead
+	headTitle bool // der Firmenkopf zeigt die Überschrift des Plans selbst
 }
 
 // sfPart: Zwischenzeile (title) oder Zeile des Rasters.
@@ -254,8 +262,11 @@ func (s *shiftSheet) split(row *shiftPDFRow, avail float64) []*shiftPDFRow {
 		row = &shiftPDFRow{Title: row.Title, Sub: row.Sub, Color: row.Color, Standby: row.Standby, Cells: row.Cells}
 	}
 }
+
 // renderShiftPDF zeichnet mit der mitgelieferten Vorlage (alles, was der Schichtplan vor D7 zeigte).
-func renderShiftPDF(d *shiftPDFDoc) ([]byte, error) { return renderShiftPDFWith(d, shiftDocTemplateDefault) }
+func renderShiftPDF(d *shiftPDFDoc) ([]byte, error) {
+	return renderShiftPDFWith(d, shiftDocTemplateDefault)
+}
 
 // renderShiftPDFWith zeichnet das Raster; was um das Raster steht, bestimmt die Vorlage des Dokuments.
 func renderShiftPDFWith(d *shiftPDFDoc, tpl shiftDocTemplate) ([]byte, error) {
@@ -266,6 +277,7 @@ func renderShiftPDFWith(d *shiftPDFDoc, tpl shiftDocTemplate) ([]byte, error) {
 	s := &shiftSheet{stPDF: newSTPDFSize("L", size, d.Stamp, sfFooterH), d: d, tpl: tpl, label: label, scale: 1, cols: 1}
 	s.col = (s.w - s.label) / 7
 	s.bottom = s.h - sfMargin - sfFooterH
+	s.applyFrame()
 
 	logoW, logoH := 0.0, 0.0
 	if d.Logo != "" && tpl.Logo {
@@ -326,6 +338,43 @@ func renderShiftPDFWith(d *shiftPDFDoc, tpl shiftDocTemplate) ([]byte, error) {
 	return s.bytes()
 }
 
+// applyFrame richtet Kopf und Fuß nach der Wahl des Dokuments ein: „Firmenkopf“ und „ohne“ ersetzen Logo, Firma, Anschrift bzw.
+// Pflichtangaben und Seitenzahl des Plans.
+func (s *shiftSheet) applyFrame() {
+	f := s.d.Frame
+	if f == nil {
+		return
+	}
+	lh := f.Letterhead.Scaled(s.w)
+	if f.HeadMode != protocol.FrameOwn {
+		s.tpl.Logo, s.tpl.Company, s.tpl.Address = false, false, false
+	}
+	if f.FootMode != protocol.FrameOwn {
+		s.tpl.Legal, s.tpl.PageNumbers = false, false
+	}
+	if f.HeadMode == protocol.FrameCompany {
+		s.lh.Header, s.lh.HeaderH = lh.Header, lh.HeaderH
+	}
+	if f.FootMode == protocol.FrameCompany {
+		s.lh.Footer, s.lh.FooterH = lh.Footer, lh.FooterH
+		// 7 mm unterer Rand wie bei den Protokollen, darüber der Fuß, darüber die Legende
+		s.bottom = s.h - 7 - lh.FooterH - 5.5
+	}
+	if s.lh.Header == nil && s.lh.Footer == nil {
+		return
+	}
+	for _, e := range s.lh.Header {
+		s.headTitle = s.headTitle || strings.Contains(e.Text, "{head_title}")
+	}
+	data := f.Data
+	data.Fields = maps.Clone(f.Data.Fields)
+	s.font("B", 16)
+	data.Fields["head_title"] = s.titleText(s.w * 0.6)
+	data.Fields["title"], data.Fields["date"] = data.Fields["head_title"], formDate(s.d.Stamp)
+	data.Fields["doc_name"] = data.Fields["head_title"]
+	s.painter = protocol.NewFramePainter(s.Fpdf, data, protocol.Stamp{Number: f.Number})
+}
+
 func (s *shiftSheet) newTablePage() {
 	s.AddPage()
 	s.tableHead()
@@ -357,6 +406,10 @@ func (s *shiftSheet) header(logoW, logoH *float64) {
 	lang := s.d.Lang
 	d := s.d
 	x, top := sfMargin, sfMargin
+	if s.painter != nil && len(s.lh.Header) > 0 {
+		s.painter.Paint(s.lh.Header, sfMargin, top)
+		top += s.lh.HeaderH
+	}
 	if *logoH > 0 {
 		if pdfImage(s.Fpdf, d.Logo, x, top, *logoW, *logoH) {
 			x += *logoW + 3
@@ -375,8 +428,13 @@ func (s *shiftSheet) header(logoW, logoH *float64) {
 	}
 	wide := s.w - (x - sfMargin) - right - 3
 	s.SetTextColor(20, 20, 20)
-	s.font("B", 14)
-	s.text(x, top, wide, 6, s.titleText(wide), "L")
+	line := 6.2 // Höhe der Überschrift; entfällt, wenn der Firmenkopf sie zeigt
+	if s.headTitle {
+		line = 0
+	} else {
+		s.font("B", 14)
+		s.text(x, top, wide, 6, s.titleText(wide), "L")
+	}
 
 	first, last := s.week.Days[0].Date, s.week.Days[6].Date
 	_, wk := first.ISOWeek()
@@ -387,7 +445,7 @@ func (s *shiftSheet) header(logoW, logoH *float64) {
 		}
 	}
 	s.font("B", 9)
-	s.text(x, top+6.2, wide, 4.2, strings.Join(info, "  ·  "), "L")
+	s.text(x, top+line, wide, 4.2, strings.Join(info, "  ·  "), "L")
 	if s.tpl.Stand {
 		stand := tr(lang, "Stand") + ": " + d.Stamp.In(workLocation).Format("02.01.2006 15:04")
 		if d.By != "" {
@@ -395,10 +453,10 @@ func (s *shiftSheet) header(logoW, logoH *float64) {
 		}
 		s.font("", 7.5)
 		s.SetTextColor(100, 100, 100)
-		s.text(sfMargin+s.w-right, top+7, right, 3.5, stand, "R")
+		s.text(sfMargin+s.w-right, top+line+0.8, right, 3.5, stand, "R")
 		s.SetTextColor(20, 20, 20)
 	}
-	y := max(top+11.4, top+*logoH+1)
+	y := max(top+line+5.2, top+*logoH+1)
 	if len(d.Responsible) > 0 && s.tpl.Responsible {
 		s.font("B", 9.5)
 		for _, l := range s.lines(tr(lang, "Verantwortlich")+": "+strings.Join(d.Responsible, ", "), s.w) {
@@ -461,6 +519,9 @@ func (s *shiftSheet) footer() {
 	}
 	if s.tpl.PageNumbers {
 		s.text(sfMargin+s.w-35, y+4.6, 35, 3.6, tr(lang, "Seite %d von %s", s.PageNo(), "{nb}"), "R")
+	}
+	if s.painter != nil && len(s.lh.Footer) > 0 {
+		s.painter.Paint(s.lh.Footer, sfMargin, s.bottom+5.5)
 	}
 	s.SetTextColor(20, 20, 20)
 }

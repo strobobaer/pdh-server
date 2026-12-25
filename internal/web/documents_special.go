@@ -101,7 +101,7 @@ func (h *Handler) docSpecialEdit(w http.ResponseWriter, r *http.Request, doc *do
 	for _, p := range document.Validate(document.Kind(doc.Kind), def) {
 		d.Problems = append(d.Problems, p.Path+": "+p.Text)
 	}
-	d.InDesigner = !h.docEditorLegacy(r.Context()) && formDraftRev(doc) == rev.Rev && h.docDesignableFor(r.Context(), h.db, doc, def) == ""
+	d.InDesigner = !h.docEditorLegacyFor(r.Context(), doc.Kind) && formDraftRev(doc) == rev.Rev && h.docDesignableFor(r.Context(), h.db, doc, def) == ""
 	h.render(w, "document_special", d)
 }
 
@@ -194,6 +194,15 @@ func (h *Handler) docSpecialPreview(w http.ResponseWriter, r *http.Request, doc 
 	if info.Class == document.ClassShift && def.Plan != nil {
 		pd := shiftPreviewDoc(def.Format.Size == "A3")
 		pd.Logo = h.exportLogoFile() // wie im echten PDF: das Logo der Firma, sofern eingerichtet
+		frame, err := h.shiftFrame(r.Context(), &def, actorIDOf(r))
+		if err != nil {
+			http.Error(w, h.docMsg(r, err), http.StatusInternalServerError)
+			return
+		}
+		if frame != nil {
+			frame.Number = doc.Number
+		}
+		pd.Frame = frame
 		data, err := renderShiftPDFWith(pd, shiftDocTemplateFromPlan(*def.Plan))
 		if err != nil {
 			http.Error(w, h.docMsg(r, err), http.StatusInternalServerError)

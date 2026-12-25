@@ -118,7 +118,7 @@ func (h *Handler) formServe(w http.ResponseWriter, r *http.Request, k document.K
 			st.ReleasedAt = time.Now()
 		}
 	}
-	pdf, err := protocol.Render(tpl, data, st)
+	pdf, err := h.renderPrint(ctx, h.db, tpl, data, st, protocol.RenderOptions{}, formsUserID(r))
 	if err != nil {
 		componentLog("formulare").Warn().Err(err).Str("art", string(k)).Msg("pdf nicht erzeugt")
 		http.Error(w, tr(h.requestLang(r), "Das PDF konnte gerade nicht erzeugt werden."), http.StatusInternalServerError)

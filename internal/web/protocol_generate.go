@@ -31,7 +31,8 @@ const settingFormsFallback = "forms.fallback.protocols"
 // Abteilung, Firma); sc nennt die Person und die Abteilungen des Protokolls.
 func (h *Handler) protoTemplate(ctx context.Context, kind protocol.Kind, sc document.Scope) (protocol.Template, string, int, int, error) {
 	base, err := h.protoStore().Template(ctx, kind)
-	if err != nil || h.appSetting(ctx, settingFormsFallback, "0") == "1" {
+	// Arten ohne Firmendokument (Wochenbericht, Planung) nehmen die mitgelieferte Vorlage
+	if err != nil || document.KindOfProtocol(kind) == "" || h.appSetting(ctx, settingFormsFallback, "0") == "1" {
 		return base, "", 0, 0, err
 	}
 	d, rev, err := h.docStore().EffectiveFor(ctx, h.db, document.KindOfProtocol(kind), sc)
@@ -253,7 +254,7 @@ func (h *Handler) protoAttachDraft(ctx context.Context, p *protocol.Protocol, us
 		componentLog("wartungsprotokoll").Warn().Err(err).Str("task", p.TaskID).Msg("dokumentkopf nicht lesbar, pdf nicht erzeugt")
 		return ""
 	}
-	data, err := protocol.Render(p.Template, p.Data, stamp)
+	data, err := h.renderPrint(ctx, h.db, p.Template, p.Data, stamp, protocol.RenderOptions{}, userID)
 	if err != nil {
 		componentLog("wartungsprotokoll").Warn().Err(err).Str("task", p.TaskID).Msg("pdf nicht erzeugt")
 		return ""

@@ -24,3 +24,9 @@ test('Blöcke der Seitenskizze folgen dem PDF und den Schaltern', () => {
   assert.deepEqual(S.planBlocks(all), ['logo', 'title', 'company', 'address', 'filters', 'stand', 'responsible', 'grid', 'legend', 'legal', 'pages']);
   assert.deepEqual(S.planBlocks({ legend: [] }), ['title', 'grid']);
 });
+
+test('planBlocks: Firmenkopf, ohne Kopf und eigener Fuß', () => {
+  const all = { logo: true, company: true, address: true, legal: true, page_numbers: true, legend: [] };
+  assert.deepEqual(S.planBlocks(all, 'company', 'company'), ['lhead', 'title', 'grid', 'lfoot']);
+  assert.deepEqual(S.planBlocks(all, 'none', 'own'), ['title', 'grid', 'legal', 'pages']);
+});

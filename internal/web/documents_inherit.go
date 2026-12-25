@@ -155,6 +155,10 @@ func (h *Handler) DocumentDerive(w http.ResponseWriter, r *http.Request) {
 		h.documentDetail(w, r, base, tr(h.requestLang(r), msgDocStandIn))
 		return
 	}
+	if document.IsLetterhead(document.Kind(base.Kind)) {
+		h.documentDetail(w, r, base, tr(h.requestLang(r), msgLetterheadOnce))
+		return
+	}
 	if base.Kind == string(document.KindSlide) {
 		h.documentDetail(w, r, base, tr(h.requestLang(r), "Folien des Infobildschirms lassen sich nicht ableiten."))
 		return
@@ -206,6 +210,10 @@ func (h *Handler) DocumentPublish(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, h.docMsg(r, err), http.StatusNotFound)
 		return
 	}
+	if document.IsLetterhead(document.Kind(doc.Kind)) {
+		h.documentDetail(w, r, doc, tr(h.requestLang(r), msgLetterheadOnce))
+		return
+	}
 	if doc.Kind == string(document.KindSlide) {
 		h.documentDetail(w, r, doc, tr(h.requestLang(r), "Folien lassen sich nicht als Vorlage veröffentlichen."))
 		return
@@ -245,6 +253,10 @@ func (h *Handler) DocumentDefault(w http.ResponseWriter, r *http.Request) {
 	doc, err := h.docLoad(r)
 	if err != nil {
 		http.Error(w, h.docMsg(r, err), http.StatusNotFound)
+		return
+	}
+	if document.IsLetterhead(document.Kind(doc.Kind)) {
+		h.documentDetail(w, r, doc, tr(h.requestLang(r), msgLetterheadOnce))
 		return
 	}
 	if document.IsLabel(document.Kind(doc.Kind)) {

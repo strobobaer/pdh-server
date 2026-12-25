@@ -239,7 +239,22 @@
 
   var fmt = B.format;
   var S = { pages: copy(B.pages), header: copy(B.header), footer: copy(B.footer), refs: copy(B.refs), docHeader: B.docHeader || '', margin: B.margin, headerH: B.headerH, footerH: B.footerH, ext: [] };
-  var view = { part: 'body', page: 0 };
+  var view = { part: B.isLetterhead ? 'header' : 'body', page: 0 };
+  // Firmenweiter Kopf und Fuß: LH ist der freigegebene Stand (nur zum Ansehen). Je Teil 'company', 'own' oder 'none'.
+  var LH = B.letterhead || null;
+  S.headMode = B.headMode || 'company'; S.footMode = B.footMode || 'company';
+  function modeOf(part) { return !LH ? 'own' : part === 'header' ? S.headMode : S.footMode; }
+  function partH(part) {
+    var m = modeOf(part);
+    return m === 'none' ? 0 : m === 'company' ? (part === 'header' ? LH.headerH : LH.footerH) : (part === 'header' ? S.headerH : S.footerH);
+  }
+  // fixed: die Ansicht zeigt Kopf oder Fuß, die dieses Dokument nicht selbst gestaltet.
+  function fixed() { return view.part !== 'body' && modeOf(view.part) !== 'own'; }
+  // Objekte des Firmenkopfs auf die Breite dieses Formats gezogen, wie im Druck.
+  function companyList(part) {
+    var w = r2(fmt.w - 2 * LH.margin), f = LH.width ? w / LH.width : 1;
+    return copy(part === 'header' ? LH.header : LH.footer).map(function (o) { o.x = r2(o.x * f); o.w = r2(o.w * f); return o; });
+  }
   var api = null;
   var dirty = false, saving = false, edited = B.edited || '';
   var orig = {};
@@ -252,10 +267,11 @@
   function setDirty(v) { dirty = v; saveBtn.disabled = saving || !v; if (v) say(T('Nicht gespeichert')); }
 
   function bodyW() { return Math.max(10, r2(fmt.w - 2 * S.margin)); }
-  function bodyH() { return Math.max(10, r2(fmt.h - 2 * S.margin - S.headerH - S.footerH)); }
-  function viewList() { return view.part === 'header' ? S.header : view.part === 'footer' ? S.footer : S.pages[view.page]; }
+  function bodyH() { return Math.max(10, r2(fmt.h - 2 * S.margin - partH('header') - partH('footer'))); }
+  function viewList() { return fixed() ? (modeOf(view.part) === 'company' ? companyList(view.part) : []) : view.part === 'header' ? S.header : view.part === 'footer' ? S.footer : S.pages[view.page]; }
   function setViewList(l) { if (view.part === 'header') S.header = l; else if (view.part === 'footer') S.footer = l; else S.pages[view.page] = l; }
   function canvasSize() {
+    if (fixed()) return { w: r2(fmt.w - 2 * LH.margin), h: partH(view.part) };
     if (view.part === 'header') return { w: bodyW(), h: S.headerH };
     if (view.part === 'footer') return { w: bodyW(), h: S.footerH };
     var ext = Math.max(S.ext[view.page] || 1, extFor(S.pages[view.page], bodyH()));
@@ -268,7 +284,7 @@
   }
 
   function stash() {
-    if (!api) return;
+    if (!api || fixed()) return;
     var body = api.serialize().pages[0].body;
     setViewList(body.map(function (o) { var c = copy(o); return c; }));
   }
@@ -293,7 +309,7 @@
     var cs = canvasSize();
     canvas.textContent = '';
     if (cs.h <= 0) {
-      canvas.appendChild(el('p', 'df-hint df-pad', view.part === 'header' ? T('Der Kopf hat die Höhe 0. Trage unter „Seite“ rechts eine Höhe ein.') : T('Der Fuß hat die Höhe 0. Trage unter „Seite“ rechts eine Höhe ein.')));
+      canvas.appendChild(el('p', 'df-hint df-pad', fixed() ? (view.part === 'header' ? T('Dieses Dokument druckt keinen Kopf.') : T('Dieses Dokument druckt keinen Fuß.')) : view.part === 'header' ? T('Der Kopf hat die Höhe 0. Trage unter „Seite“ rechts eine Höhe ein.') : T('Der Fuß hat die Höhe 0. Trage unter „Seite“ rechts eine Höhe ein.')));
       render(); outline(); tabs();
       return;
     }
@@ -304,7 +320,7 @@
     }
     api.on('select', function () { render(); outline(); });
     api.on('change', function (e) {
-      if (e && (e.kind === 'commit' || e.kind === 'restore')) { setDirty(true); refreshValues(); outline(); if (e.kind === 'restore') render(); }
+      if (!fixed() && e && (e.kind === 'commit' || e.kind === 'restore')) { setDirty(true); refreshValues(); outline(); if (e.kind === 'restore') render(); }
     });
     render(); outline(); tabs();
   }
@@ -315,6 +331,14 @@
   function show(part, page) { stash(); view.part = part; view.page = clamp(page || 0, 0, S.pages.length - 1); build(); }
   function tabs() {
     tabsEl.textContent = '';
+    if (!B.isLetterhead) pageTabs();
+    [['header', 'Kopf'], ['footer', 'Fuß']].forEach(function (p) {
+      var b = btn(T(p[1]), null, function () { show(p[0], view.page); });
+      if (view.part === p[0]) { b.classList.add('df-on'); b.setAttribute('aria-current', 'page'); }
+      tabsEl.appendChild(b);
+    });
+  }
+  function pageTabs() {
     S.pages.forEach(function (p, i) {
       var b = btn(T('Seite {n}').replace('{n}', i + 1), null, function () { show('body', i); });
       if (view.part === 'body' && view.page === i) { b.classList.add('df-on'); b.setAttribute('aria-current', 'page'); }
@@ -333,17 +357,13 @@
     });
     tabsEl.appendChild(rm);
     tabsEl.appendChild(el('span', 'df-sep'));
-    [['header', 'Kopf'], ['footer', 'Fuß']].forEach(function (p) {
-      var b = btn(T(p[1]), null, function () { show(p[0], view.page); });
-      if (view.part === p[0]) { b.classList.add('df-on'); b.setAttribute('aria-current', 'page'); }
-      tabsEl.appendChild(b);
-    });
   }
 
   // ---------- Werkzeuge ----------
 
   var tools = document.getElementById('df-tools');
   function place(type, p) {
+    if (fixed()) { say(T('Kopf und Fuß der Firma lassen sich hier nicht ändern. Wähle rechts „eigener“, um selbst zu gestalten.'), true); return null; }
     if (!api) { say(T('Hier gibt es keine Fläche.'), true); return null; }
     var cs = canvasSize(), cur = api.serialize().pages[0].body, y = cur.length ? bottomOf(cur) + 3 : 0;
     var base = p || {};
@@ -362,6 +382,7 @@
   }
   function toolButtons() {
     tools.textContent = '';
+    if (fixed()) return;
     if (DOC) { docToolButtons(); return; }
     if (view.part === 'body') {
       (B.palette || []).forEach(function (p) { tools.appendChild(btn(p.label, p.icon, function () { addInput(p.type); }, T('Eingabefeld einfügen'))); });
@@ -480,7 +501,14 @@
     panel.textContent = '';
     panel.appendChild(el('h3', 'df-h', T('Seite')));
     panel.appendChild(el('p', 'df-hint', DOC ? T('Wähle ein Objekt auf der Fläche, um es zu bearbeiten. Tabellen und Texte rücken im PDF nach, wenn sie wachsen.') : T('Wähle ein Objekt auf der Fläche, um es zu bearbeiten. Eingabefelder fügst du über den Werkzeugen ein.')));
+    if (LH) [['headMode', 'Kopf'], ['footMode', 'Fuß']].forEach(function (f) {
+      panel.appendChild(row(T(f[1]), sel([['company', T('Firmenkopf')], ['own', T('eigener')], ['none', T('ohne')]], S[f[0]], function (v) {
+        stash(); S[f[0]] = v; setDirty(true); build();
+      })));
+    });
+    if (LH && fixed() && modeOf(view.part) === 'company') panel.appendChild(el('p', 'df-hint', T('Das ist der freigegebene Firmenkopf. Er wird im Design unter „Firmenweiter Kopf und Fuß“ geändert.')));
     [['margin', 'Rand (mm)', 0, 50], ['headerH', 'Höhe des Kopfs (mm)', 0, 80], ['footerH', 'Höhe des Fußes (mm)', 0, 80]].forEach(function (f) {
+      if ((f[0] === 'headerH' && modeOf('header') !== 'own') || (f[0] === 'footerH' && modeOf('footer') !== 'own')) return;
       panel.appendChild(row(T(f[1]), inp('number', S[f[0]], function (v) {
         var n = clamp(Number(v), f[2], f[3]);
         if (!isFinite(n)) return;
@@ -585,7 +613,7 @@
   function render() {
     toolButtons();
     if (pdiBar) pdiBar.refresh();
-    if (!api) { pageProps(); return; }
+    if (!api || fixed()) { pageProps(); return; }
     var ids = api.selection();
     if (ids.length !== 1) {
       if (!ids.length) { pageProps(); return; }
@@ -622,7 +650,7 @@
   var listEl = document.getElementById('df-objects');
   function outline() {
     listEl.textContent = '';
-    if (!api) return;
+    if (!api || fixed()) return;
     var sel1 = api.selection();
     api.serialize().pages[0].body.forEach(function (o) {
       var li = el('li', 'df-obj' + (sel1.indexOf(o.id) >= 0 ? ' df-on' : ''));
@@ -670,6 +698,7 @@
     var needNote = B.needNote && !noteIn.value.trim();
     if (needNote) { say(T('Bitte einen Änderungsvermerk eintragen.'), true); noteIn.focus(); return; }
     var body = {
+      head_mode: LH ? (S.headMode === 'company' ? '' : S.headMode) : undefined, foot_mode: LH ? (S.footMode === 'company' ? '' : S.footMode) : undefined,
       edited: edited, note: noteIn.value, reflow: S.pages.some(function (p) { return geomChanged(orig, p); }), margin: S.margin, header_h: S.headerH, footer_h: S.footerH, refs: DOC ? undefined : S.refs, doc_header: DOC ? S.docHeader : undefined,
       pages: S.pages.map(function (p) { return { body: wireList(p) }; }), header: wireList(S.header), footer: wireList(S.footer)
     };

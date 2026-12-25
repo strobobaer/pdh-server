@@ -70,10 +70,11 @@ type protoRule struct {
 	// Zeitplan
 	SubjectType, SubjectID, Frequency, Clock, Period string
 	Weekday, Monthday                                int
-	// Trigger
+	// Trigger (Kind auch: Art der Zeitplan-Regel)
 	Event, Kind, InfraID, DeptID string
-	DocID, DocNumber             string // nur Formularregeln: bestimmte Vorlage
-	DocKeep                      bool   // Speichern: Vorlagenfeld fehlte, gespeicherten Wert behalten
+	Types                        []string // Zeitplan für Berichte: Vorgangsarten
+	DocID, DocNumber             string   // nur Formularregeln: bestimmte Vorlage
+	DocKeep                      bool     // Speichern: Vorlagenfeld fehlte, gespeicherten Wert behalten
 	Users, Emails                []string
 
 	// Zeitfenster (Zeitplan und Trigger): Tage als JJJJ-MM-TT, Wochentage 1 = Montag … 7 = Sonntag, leer = alle
@@ -92,6 +93,9 @@ type protoRulesData struct {
 	AutoMaint                           bool
 	MaintUsers, TimeUsers               []protoOption
 	MaintEmails, TimeEmails             string
+	WeekUsers, PlanUsers                []protoOption
+	WeekEmails, PlanEmails              string
+	WeekTypes, PlanTypes                []protoOption // Vorgangsarten der Berichte
 	Rules                               []protoRule
 	Edit                                protoRule
 	Persons, Groups, Departments, Users []protoOption
@@ -142,6 +146,10 @@ func (h *Handler) protocolAutomatik(w http.ResponseWriter, r *http.Request, errM
 	tu, te := h.protoDefaults(ctx, protocol.KindTime)
 	d.MaintUsers, d.MaintEmails = h.protoUsers(ctx, mu), strings.Join(me, ", ")
 	d.TimeUsers, d.TimeEmails = h.protoUsers(ctx, tu), strings.Join(te, ", ")
+	wu, we := h.protoDefaults(ctx, protocol.KindWeek)
+	pu, pe := h.protoDefaults(ctx, protocol.KindPlanning)
+	d.WeekUsers, d.WeekEmails = h.protoUsers(ctx, wu), strings.Join(we, ", ")
+	d.PlanUsers, d.PlanEmails = h.protoUsers(ctx, pu), strings.Join(pe, ", ")
 	h.render(w, "protocol_rules", d)
 }
 
@@ -160,7 +168,10 @@ func (h *Handler) ProtocolAutomatikSave(w http.ResponseWriter, r *http.Request) 
 		auto = "1"
 	}
 	values := map[string]string{settingProtoAutoMaint: auto}
-	for _, k := range []protocol.Kind{protocol.KindMaintenance, protocol.KindTime} {
+	for _, k := range protocol.Kinds {
+		if !r.PostForm.Has("emails_" + string(k)) {
+			continue // Feld nicht im Formular: gespeicherte Empfänger bleiben
+		}
 		emails, err := protoParseAddresses(r.PostFormValue("emails_" + string(k)))
 		if err != nil {
 			h.protocolAutomatik(w, r, h.protoMessage(r, err))
@@ -188,6 +199,12 @@ func (h *Handler) protoSubjectDepts(ctx context.Context, subjectType, id string)
 			WHERE m.group_id = $1::uuid AND u.department_id IS NOT NULL`,
 		"department": `SELECT id::text FROM departments WHERE id = $1::uuid`,
 	}[subjectType]
+	switch {
+	case subjectType == scopeCompany:
+		return nil, nil // ganzes Unternehmen: nur mit dem Recht überall (mayRuleDepts)
+	case subjectType == scopeInfra && isUUIDString(id):
+		return h.recordDepartmentsErr(ctx, "infrastructure", id)
+	}
 	if sql == "" || !isUUIDString(id) {
 		return nil, protoRefusal("Bitte Person, Gruppe oder Abteilung wählen.")
 	}
@@ -223,6 +240,25 @@ func (h *Handler) mayRuleDepts(r *http.Request, depts []string) bool {
 	return true
 }
 
+// scheduleSubjectSeen: Regeln über eine Anlage nur für Personen, die sie sehen dürfen.
+func (h *Handler) scheduleSubjectSeen(r *http.Request, subjectType, id string) bool {
+	return subjectType != scopeInfra || !h.constructionSight(r).Locked(id) && h.canViewRec(r, "infrastructure", id)
+}
+
+var protoPeriodNames = map[string]string{protocol.PeriodDay: "Vortag", protocol.PeriodWeek: "Vorwoche", protocol.PeriodMonth: "Vormonat",
+	protocol.PeriodNextWeek: "nächste Woche", protocol.PeriodNext2Weeks: "nächste zwei Wochen", protocol.PeriodNextMonth: "nächster Monat"}
+
+// schedulePeriodOK: welche Zeiträume eine Art über den Zeitplan kennt.
+func schedulePeriodOK(k protocol.Kind, period string) bool {
+	switch k {
+	case protocol.KindWeek:
+		return period == protocol.PeriodWeek
+	case protocol.KindPlanning:
+		return period == protocol.PeriodNextWeek || period == protocol.PeriodNext2Weeks || period == protocol.PeriodNextMonth
+	}
+	return period == protocol.PeriodDay || period == protocol.PeriodWeek || period == protocol.PeriodMonth
+}
+
 var protoWeekdayNames = []string{"Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"}
 
 func protoScheduleSummary(lang string, x protoRule, subject string) string {
@@ -235,7 +271,10 @@ func protoScheduleSummary(lang string, x protoRule, subject string) string {
 	case protocol.FreqMonthly:
 		when = tr(lang, "monatlich am Tag") + " " + strconv.Itoa(x.Monthday)
 	}
-	period := map[string]string{protocol.PeriodDay: "Vortag", protocol.PeriodWeek: "Vorwoche", protocol.PeriodMonth: "Vormonat"}[x.Period]
+	period := protoPeriodNames[x.Period]
+	if k := protocol.Kind(x.Kind); k.Report() {
+		subject = tr(lang, k.Label()) + " · " + subject
+	}
 	return when + " " + x.Clock + " · " + tr(lang, period) + " · " + subject
 }
 
@@ -251,8 +290,9 @@ func (h *Handler) protocolSchedules(w http.ResponseWriter, r *http.Request, edit
 	ctx := r.Context()
 	d.Err = errMsg
 	rows, err := h.db.Query(ctx, `SELECT s.id::text, s.name, s.active, s.frequency, s.weekday, s.monthday, s.at_time, s.period,
-			s.subject_type, s.subject_id::text, COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
-			s.last_run_at, s.last_result, s.last_error, s.valid_from, s.valid_to, s.weekdays
+			s.subject_type, COALESCE(s.subject_id::text, ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
+			s.last_run_at, s.last_result, s.last_error, s.valid_from, s.valid_to, s.weekdays,
+			s.kind, s.record_types
 		FROM doc_schedules s LEFT JOIN users u ON u.id = s.created_by ORDER BY s.name, s.created_at`)
 	if err != nil {
 		d.Err = h.errText(r, err)
@@ -265,7 +305,7 @@ func (h *Handler) protocolSchedules(w http.ResponseWriter, r *http.Request, edit
 		var run, vf, vt *time.Time
 		var wd []int32
 		if err := rows.Scan(&x.ID, &x.Name, &x.Active, &x.Frequency, &x.Weekday, &x.Monthday, &x.Clock, &x.Period,
-			&x.SubjectType, &x.SubjectID, &x.Owner, &run, &x.LastResult, &x.LastError, &vf, &vt, &wd); err != nil {
+			&x.SubjectType, &x.SubjectID, &x.Owner, &run, &x.LastResult, &x.LastError, &vf, &vt, &wd, &x.Kind, &x.Types); err != nil {
 			d.Err = h.errText(r, err)
 			break
 		}
@@ -278,11 +318,19 @@ func (h *Handler) protocolSchedules(w http.ResponseWriter, r *http.Request, edit
 	rows.Close()
 	for _, x := range all {
 		depts, err := h.protoSubjectDepts(ctx, x.SubjectType, x.SubjectID)
-		if err != nil || !h.mayRuleDepts(r, depts) {
+		if err != nil || !h.mayRuleDepts(r, depts) || !h.scheduleSubjectSeen(r, x.SubjectType, x.SubjectID) {
 			continue
 		}
 		var subject string
-		if err := h.db.QueryRow(ctx, timeSubjects[x.SubjectType], x.SubjectID).Scan(&subject); err != nil {
+		switch x.SubjectType {
+		case scopeCompany:
+			subject = tr(d.Lang, "Ganzes Unternehmen")
+		case scopeInfra:
+			err = h.db.QueryRow(ctx, `SELECT name FROM infrastructure WHERE id = $1::uuid`, x.SubjectID).Scan(&subject)
+		default:
+			err = h.db.QueryRow(ctx, timeSubjects[x.SubjectType], x.SubjectID).Scan(&subject)
+		}
+		if err != nil {
 			subject = tr(d.Lang, "gelöscht")
 		}
 		x.Summary = protoScheduleSummary(d.Lang, x, subject) + windowSummary(d.Lang, x)
@@ -295,7 +343,7 @@ func (h *Handler) protocolSchedules(w http.ResponseWriter, r *http.Request, edit
 		}
 	}
 	if edit.ID == "" && errMsg == "" {
-		edit = protoRule{Active: true, SubjectType: "department", Frequency: protocol.FreqWeekly, Weekday: 1, Monthday: 1, Clock: "06:00", Period: protocol.PeriodWeek}
+		edit = protoRule{Active: true, Kind: string(protocol.KindTime), SubjectType: "department", Frequency: protocol.FreqWeekly, Weekday: 1, Monthday: 1, Clock: "06:00", Period: protocol.PeriodWeek}
 	}
 	d.Edit = edit
 	pick := func(t string) string {
@@ -305,6 +353,11 @@ func (h *Handler) protocolSchedules(w http.ResponseWriter, r *http.Request, edit
 		return ""
 	}
 	d.WinDays = windowOptions(d.Lang, edit.WDays)
+	d.WeekTypes, d.PlanTypes = typeOptions(d.Lang, weekTypes, edit.Types), typeOptions(d.Lang, planTypes, edit.Types)
+	for id, path := range infraPathByID(h.infraTreeFor(r)) {
+		d.Infras = append(d.Infras, protoOption{ID: id, Name: path, Selected: id == pick(scopeInfra)})
+	}
+	slices.SortFunc(d.Infras, func(a, b protoOption) int { return strings.Compare(a.Name, b.Name) })
 	d.Persons = h.protoUsers(ctx, []string{pick("person")})
 	d.Groups = h.protoNamed(ctx, `SELECT id::text, name FROM user_groups WHERE active ORDER BY name`, pick("group"))
 	d.Departments = h.protoNamed(ctx, `SELECT id::text, name FROM departments ORDER BY name`, pick("department"))
@@ -324,11 +377,20 @@ func (h *Handler) ProtocolScheduleSave(w http.ResponseWriter, r *http.Request) {
 	}
 	v := r.PostFormValue
 	x := protoRule{ID: v("id"), Name: strings.TrimSpace(v("name")), Active: v("active") != "", SubjectType: v("subject"),
-		Frequency: v("frequency"), Clock: v("at_time"), Period: v("period")}
+		Frequency: v("frequency"), Clock: v("at_time"), Period: v("period"), Kind: v("art")}
+	if x.Kind == "" {
+		x.Kind = string(protocol.KindTime)
+	}
 	x.Weekday, _ = strconv.Atoi(v("weekday"))
 	x.Monthday, _ = strconv.Atoi(v("monthday"))
 	x.ValidFrom, x.ValidTo, x.WDays = strings.TrimSpace(v("valid_from")), strings.TrimSpace(v("valid_to")), parseWDays(r.PostForm["win_day"])
-	x.SubjectID = v(map[string]string{"person": "person", "group": "group", "department": "department"}[x.SubjectType])
+	x.SubjectID = v(map[string]string{"person": "person", "group": "group", "department": "department", scopeInfra: "infra"}[x.SubjectType])
+	switch protocol.Kind(x.Kind) {
+	case protocol.KindWeek:
+		x.Types = r.PostForm["week_type"]
+	case protocol.KindPlanning:
+		x.Types = r.PostForm["plan_type"]
+	}
 	if err := h.saveProtocolSchedule(r, x); err != nil {
 		h.protocolSchedules(w, r, x, h.protoMessage(r, err))
 		return
@@ -344,7 +406,7 @@ func (h *Handler) mayScheduleRule(r *http.Request, id string) (subjectType, subj
 	if !isUUIDString(id) {
 		return "", "", protoRefusal("Regel nicht gefunden.")
 	}
-	if err := h.db.QueryRow(r.Context(), `SELECT subject_type, subject_id::text FROM doc_schedules WHERE id = $1::uuid`, id).
+	if err := h.db.QueryRow(r.Context(), `SELECT subject_type, COALESCE(subject_id::text, '') FROM doc_schedules WHERE id = $1::uuid`, id).
 		Scan(&subjectType, &subjectID); err != nil {
 		return "", "", protoRefusal("Regel nicht gefunden.")
 	}
@@ -352,7 +414,7 @@ func (h *Handler) mayScheduleRule(r *http.Request, id string) (subjectType, subj
 	if err != nil {
 		return "", "", err
 	}
-	if !h.mayRuleDepts(r, depts) {
+	if !h.mayRuleDepts(r, depts) || !h.scheduleSubjectSeen(r, subjectType, subjectID) {
 		return "", "", protoRefusal("Für diese Regel fehlt dir das Recht in der Abteilung.")
 	}
 	return subjectType, subjectID, nil
@@ -376,8 +438,30 @@ func (h *Handler) saveProtocolSchedule(r *http.Request, x protoRule) error {
 	if x.Frequency != protocol.FreqDaily && x.Frequency != protocol.FreqWeekly && x.Frequency != protocol.FreqMonthly {
 		return protoRefusal("Bitte die Häufigkeit wählen.")
 	}
-	if x.Period != protocol.PeriodDay && x.Period != protocol.PeriodWeek && x.Period != protocol.PeriodMonth {
-		return protoRefusal("Bitte den Zeitraum wählen.")
+	kind := protocol.Kind(x.Kind)
+	if kind != protocol.KindTime && !kind.Report() {
+		return protoRefusal("Bitte die Protokollart wählen.")
+	}
+	if !schedulePeriodOK(kind, x.Period) {
+		return protoRefusal("Bitte den passenden Zeitraum wählen: Wochenbericht „Vorwoche“, Planung „nächste …“, Zeitprotokoll „Vor…“.")
+	}
+	types := []string{}
+	switch {
+	case !kind.Report():
+		if _, ok := timeSubjects[x.SubjectType]; !ok {
+			return protoRefusal("Bitte Person, Gruppe oder Abteilung wählen.")
+		}
+	case x.SubjectType == scopeCompany:
+		x.SubjectID = ""
+		if !h.stockPermAll(r, permFormsCreate) {
+			return protoRefusal("Für das ganze Unternehmen brauchst du das Recht in allen Abteilungen.")
+		}
+		types = typeKeys(pickTypes(kind, x.Types))
+	default:
+		if _, err := h.reportSubject(r, x.SubjectType, x.SubjectID); err != nil {
+			return err
+		}
+		types = typeKeys(pickTypes(kind, x.Types))
 	}
 	if _, err := time.Parse("15:04", x.Clock); err != nil {
 		return protoRefusal("Bitte eine Uhrzeit angeben.")
@@ -394,18 +478,18 @@ func (h *Handler) saveProtocolSchedule(r *http.Request, x protoRule) error {
 		return protoRefusal("Für diese Regel fehlt dir das Recht in der Abteilung.")
 	}
 	args := []any{x.Name, x.Active, x.Frequency, x.Weekday, x.Monthday, x.Clock, x.Period, x.SubjectType, x.SubjectID, getUser(r).ID,
-		x.ValidFrom, x.ValidTo, int32s(x.WDays)}
+		x.ValidFrom, x.ValidTo, int32s(x.WDays), x.Kind, types}
 	// last_slot = now(): kein Nachholen vergangener Termine nach dem Anlegen oder Ändern
 	if x.ID == "" {
 		_, err = h.db.Exec(ctx, `INSERT INTO doc_schedules (name, active, frequency, weekday, monthday, at_time, period,
-				subject_type, subject_id, created_by, valid_from, valid_to, weekdays)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::uuid, $10::uuid, NULLIF($11,'')::date, NULLIF($12,'')::date, $13::int[])`, args...)
+				subject_type, subject_id, created_by, valid_from, valid_to, weekdays, kind, record_types)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9,'')::uuid, $10::uuid, NULLIF($11,'')::date, NULLIF($12,'')::date, $13::int[], $14, $15::text[])`, args...)
 		return err
 	}
 	tag, err := h.db.Exec(ctx, `UPDATE doc_schedules SET name = $1, active = $2, frequency = $3, weekday = $4, monthday = $5,
-			at_time = $6, period = $7, subject_type = $8, subject_id = $9::uuid, created_by = $10::uuid,
-			valid_from = NULLIF($11,'')::date, valid_to = NULLIF($12,'')::date, weekdays = $13::int[],
-			last_slot = now(), last_error = '' WHERE id = $14::uuid AND subject_type = $15 AND subject_id = $16::uuid`,
+			at_time = $6, period = $7, subject_type = $8, subject_id = NULLIF($9,'')::uuid, created_by = $10::uuid,
+			valid_from = NULLIF($11,'')::date, valid_to = NULLIF($12,'')::date, weekdays = $13::int[], kind = $14, record_types = $15::text[],
+			last_slot = now(), last_error = '' WHERE id = $16::uuid AND subject_type = $17 AND subject_id IS NOT DISTINCT FROM NULLIF($18,'')::uuid`,
 		append(args, x.ID, oldType, oldID)...)
 	if err == nil && tag.RowsAffected() == 0 {
 		return errProtoRuleChanged
@@ -420,7 +504,7 @@ func (h *Handler) ProtocolScheduleDelete(w http.ResponseWriter, r *http.Request)
 		var oldType, oldID string
 		if oldType, oldID, err = h.mayScheduleRule(r, id); err == nil {
 			var tag pgconn.CommandTag
-			tag, err = h.db.Exec(r.Context(), `DELETE FROM doc_schedules WHERE id = $1::uuid AND subject_type = $2 AND subject_id = $3::uuid`,
+			tag, err = h.db.Exec(r.Context(), `DELETE FROM doc_schedules WHERE id = $1::uuid AND subject_type = $2 AND subject_id IS NOT DISTINCT FROM NULLIF($3,'')::uuid`,
 				id, oldType, oldID)
 			if err == nil && tag.RowsAffected() == 0 {
 				err = errProtoRuleChanged
@@ -757,4 +841,14 @@ func (h *Handler) ProtocolTriggerDelete(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	h.protoRulesRedirect(w, r, "trigger", "saved")
+}
+
+// typeOptions: Vorgangsarten als Haken; ohne Wahl sind alle gesetzt.
+func typeOptions(lang string, all []reportType, chosen []string) []protoOption {
+	some := slices.ContainsFunc(all, func(t reportType) bool { return slices.Contains(chosen, t.Key) })
+	out := make([]protoOption, len(all))
+	for i, t := range all {
+		out[i] = protoOption{ID: t.Key, Name: tr(lang, t.Label), Selected: !some || slices.Contains(chosen, t.Key)}
+	}
+	return out
 }

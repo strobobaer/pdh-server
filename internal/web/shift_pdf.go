@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"pdh/internal/modules/document"
 )
 
 const (
@@ -88,6 +90,7 @@ type shiftPDFDoc struct {
 	Company, Address, Legal string
 	Logo                    string
 	By                      string
+	Frame                   *shiftFrame // Firmenkopf (nil = Kopf und Fuß wie fest eingebaut)
 }
 
 // shiftPDFDepts: Abteilungen, in denen die Person shifts.view hat (all = überall).
@@ -330,9 +333,16 @@ func (h *Handler) PlannerShiftPDF(w http.ResponseWriter, r *http.Request) {
 	}
 	var data []byte
 	if err == nil {
-		tpl, docA3 := h.shiftTemplateFor(r.Context())
+		var def *document.Definition
+		def, err = h.specialDefErr(r.Context(), document.KindScheduleShift)
+		tpl, docA3 := shiftTemplateOf(def)
 		doc.A3 = shiftFormatA3(r.URL.Query().Get("format"), docA3)
-		data, err = renderShiftPDFWith(doc, tpl)
+		if err == nil {
+			doc.Frame, err = h.shiftFrame(r.Context(), def, getUser(r).ID)
+		}
+		if err == nil {
+			data, err = renderShiftPDFWith(doc, tpl)
+		}
 	}
 	if err != nil {
 		componentLog("planer").Error().Err(err).Msg("schichtplan als pdf")

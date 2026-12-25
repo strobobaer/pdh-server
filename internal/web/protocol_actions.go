@@ -43,7 +43,7 @@ func (h *Handler) protoPDF(ctx context.Context, p *protocol.Protocol) (string, [
 	if err != nil {
 		return "", nil, err
 	}
-	data, err := protocol.Render(p.Template, p.Data, stamp)
+	data, err := h.renderPrint(ctx, h.db, p.Template, p.Data, stamp, protocol.RenderOptions{}, p.CreatedBy)
 	return "Entwurf " + protoFileName(p), data, err
 }
 
@@ -72,7 +72,7 @@ func (h *Handler) releaseProtocol(r *http.Request, id string) error {
 		return err
 	}
 	stamp.Draft, stamp.ReleasedBy, stamp.ReleasedAt, stamp.SelfReleased = false, userFullName(r), at, self
-	data, err := protocol.Render(p.Template, p.Data, stamp)
+	data, err := h.renderPrint(ctx, h.db, p.Template, p.Data, stamp, protocol.RenderOptions{}, u.ID)
 	if err != nil {
 		return err
 	}
@@ -147,6 +147,18 @@ func (h *Handler) protoRebuild(r *http.Request, p *protocol.Protocol) (*protocol
 		loc := listToday().Location()
 		day := func(t time.Time) time.Time { y, m, d := t.Date(); return time.Date(y, m, d, 0, 0, 0, 0, loc) }
 		n, err := h.timeDraft(r, timeSel{Subject: p.SubjectType, ID: p.SubjectID, From: day(*p.PeriodFrom), To: day(*p.PeriodTo)})
+		if err != nil {
+			return nil, err
+		}
+		next = n
+	case protocol.KindWeek, protocol.KindPlanning:
+		if p.PeriodFrom == nil || p.PeriodTo == nil {
+			return nil, protoRefusal("Der Zeitraum fehlt.")
+		}
+		loc := listToday().Location()
+		day := func(t time.Time) time.Time { y, m, d := t.Date(); return time.Date(y, m, d, 0, 0, 0, 0, loc) }
+		n, err := h.reportDraft(r, reportSel{Kind: p.Kind, Scope: p.SubjectType, ID: p.SubjectID,
+			From: day(*p.PeriodFrom), To: day(*p.PeriodTo), Types: strings.Split(p.Data.Fields["types"], ",")})
 		if err != nil {
 			return nil, err
 		}
@@ -302,6 +314,28 @@ func (h *Handler) createTimeProtocolBy(r *http.Request, sel timeSel) (string, er
 		return "", err
 	}
 	if !h.protoHasPerm(r, p, permFormsCreate) && !protoOwnOnly(p, getUser(r).ID) {
+		return "", protoRefusal("Dir fehlt das Recht für einen Teil der Daten.")
+	}
+	p.CreatedBy, p.Origin = getUser(r).ID, "manual"
+	if err := h.protoSaveNew(r.Context(), p); err != nil {
+		return "", err
+	}
+	return p.ID, nil
+}
+
+// createReportProtocolBy: Wochenbericht oder Vorgangsplanung von Hand.
+func (h *Handler) createReportProtocolBy(r *http.Request, sel reportSel) (string, error) {
+	if !h.hasPerm(r, permFormsCreate) {
+		return "", protoRefusal("Dir fehlt das Recht, Protokolle zu erstellen.")
+	}
+	if sel.Kind == protocol.KindPlanning && sel.To.Before(listToday()) {
+		return "", protoRefusal("Die Planung braucht einen Zeitraum ab heute.")
+	}
+	p, err := h.reportDraft(r, sel)
+	if err != nil {
+		return "", err
+	}
+	if !h.protoHasPerm(r, p, permFormsCreate) {
 		return "", protoRefusal("Dir fehlt das Recht für einen Teil der Daten.")
 	}
 	p.CreatedBy, p.Origin = getUser(r).ID, "manual"

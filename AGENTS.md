@@ -375,7 +375,7 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Stand der Umgebungen
 
-- **`main`:** 0.82.424 (Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
+- **`main`:** 0.82.426 (Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
 - **`pipi`** (10.10.0.3, produktiv): 0.82.413 (25.12.2026). Domain ist **pipi.online** (`pipi.online`,
   `muss.pipi.online`, `home.pipi.online` zeigen das PDH).
 - **Testverbund** (`pdh`, `pdh-server`, Zeuge): VMs aus.
@@ -395,8 +395,7 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst prüfen, was schon gebaut ist.
 
 0a. **Firmenkopf und Fuß, Export Word/Excel** (Entwurf `2026-12-25-firmenkopf-fuss-design.md`, bestätigt 25.12.2026):
-    0.82.422 Kopf/Fuß firmenweit (alle vorhandenen Vorlagen, auch freigegebene, nutzen den freigegebenen Stand; Schichtplan quer),
-    0.82.423 Export nach Word und Excel. Kommt vor D9d.
+    Kopf/Fuß mit 0.82.426 gebaut (offen: Browserprüfung neuer Rahmen); Export nach Word und Excel folgt, vor D9d.
 0. **Generalüberholung** (Entwurf `2026-12-25-generalueberholung-design.md`, **bestätigt 25.12.2026** samt den vier
    Empfehlungen): drei Versionen – Verbindung Wartung–Projekt, Budget, Ressourcen; Bau nach den laufenden Paketen.
 1. **D9d** Ausfüllformulare: Terminal gebaut. Server-Schnittstelle und App **freigegeben (Anwender 25.12.2026),
@@ -409,7 +408,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    Wartungspläne ruhen, Menüband-Gruppe „Projekt“), Handbuch-Skizze, Browserprüfung.
 6. **Betriebsmittel Teil 2–4** (Kurzentwurf nötig); Rückgabedatum ist mit 0.82.413 gebaut, am Kiosk-Terminal
    noch nicht im Browser geprüft.
-7. **Protokollierung** Stufe 2–4.
+7. **Protokollierung** Stufe 3–4; Stufe 2 (Wochenbericht, Vorgangsplanung) mit 0.82.425 gebaut, offen Browserabnahme.
 8. Kleinere Ausbaustufen: Meilensteine Paket 3, Zuständige Paket 2, Rechtskataster, ESPPDH-Vorlagen für
    Messaufgaben, SSH im Verbund, Energie-Vorschläge im Copilot, Messwert-Import, Folien wie PowerPoint.
 9. **Knopf „Tailnet-Zugang einrichten“:** mit 0.82.418 gebaut; offen Browserabnahme und Probe an einem echten
@@ -417,9 +416,6 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 10. **Alle Logs unter „Protokoll ansehen“** (Anwender 24.12.2026, Entwurf `2026-12-24-protokoll-alle-quellen-design.md`
     bestätigt): drei Pakete – Dienste am Server, Zusatzdienste, Geräte im Netz (Syslog, auch am IT-Asset).
     Teil 1 (Dienste am Server samt Nextcloud) mit 0.82.411 gebaut, Teil 2 (Zusatzdienste) mit 0.82.420; offen Teil 3, Browserprüfung von Teil 1 und 2.
-
-Fertig, aber noch nicht scharf: Rechte-Hierarchie und Abteilungssicht des Administrators (beide „nur melden“),
-`/uploads` („nur melden“), strenge Skript-Regel (nur melden; Durchsetzen braucht Nonce in den Vorlagen).
 
 ### Wartet auf den Anwender
 

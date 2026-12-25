@@ -52,6 +52,8 @@ func (h *Handler) protoHasPerm(r *http.Request, p *protocol.Protocol, perm strin
 		return false
 	}
 	switch {
+	case p.Kind.Report() && p.SubjectType == scopeCompany && !h.stockPermAll(r, perm):
+		return false // ganzes Unternehmen: nur mit dem Recht überall
 	case p.Kind == protocol.KindMaintenance && p.TaskID != "":
 		return h.hasPermRec(r, perm, "maintenance_task", p.TaskID)
 	case p.Kind == protocol.KindMaintenance:
@@ -67,7 +69,8 @@ func (h *Handler) protoHasPerm(r *http.Request, p *protocol.Protocol, perm strin
 }
 
 // protoResponsible: verantwortliche Person – bei der Wartung am Auftrag oder Plan
-// eingetragen, beim Zeitprotokoll Vorgesetzte oder Abteilungsleitung jeder Person.
+// eingetragen, beim Zeitprotokoll Vorgesetzte oder Abteilungsleitung jeder Person,
+// bei Wochenbericht und Planung die Abteilungsleitung des Bereichs.
 func (h *Handler) protoResponsible(ctx context.Context, p *protocol.Protocol, uid string) bool {
 	if uid == "" || h.db == nil {
 		return false
@@ -91,6 +94,8 @@ func (h *Handler) protoResponsible(ctx context.Context, p *protocol.Protocol, ui
 			LEFT JOIN users u ON u.id = x.id
 			LEFT JOIN departments d ON d.id = u.department_id
 			WHERE u.manager_id IS DISTINCT FROM $2::uuid AND d.manager_id IS DISTINCT FROM $2::uuid)`, p.Persons, uid).Scan(&ok)
+	case protocol.KindWeek, protocol.KindPlanning:
+		ok, err = h.reportResponsible(ctx, p, uid)
 	}
 	if err != nil {
 		componentLog("protokolle").Warn().Err(err).Msg("verantwortliche person prüfen")
@@ -126,6 +131,8 @@ func (h *Handler) protoSight(r *http.Request, p *protocol.Protocol) bool {
 			!h.constructionBelow(ctx, h.constructionSight(r), p.InfraID) // Stationen des gelöschten Auftrags sind nicht mehr bekannt
 	case protocol.KindTime:
 		return h.timeEntriesVisible(r, p.Entries)
+	case protocol.KindWeek, protocol.KindPlanning:
+		return h.reportSight(r, p)
 	}
 	return false
 }

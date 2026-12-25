@@ -3,14 +3,24 @@
 // internal/web/protocol_*.go.
 package protocol
 
-// Kind ist die Protokollart. Weitere Arten (Wochenbericht, Planung, Projekt)
-// kommen mit eigener Vorlage dazu.
+import "slices"
+
+// Kind ist die Protokollart. Weitere Arten (Projekt) kommen mit eigener
+// Vorlage dazu.
 type Kind string
 
 const (
 	KindMaintenance Kind = "maintenance"
 	KindTime        Kind = "time"
+	KindWeek        Kind = "week"     // Wochenbericht Vorgänge
+	KindPlanning    Kind = "planning" // Vorgangsplanung (Blick nach vorn)
 )
+
+// Kinds: alle Arten in der Reihenfolge der Oberfläche.
+var Kinds = []Kind{KindMaintenance, KindTime, KindWeek, KindPlanning}
+
+// Report: Berichte über viele Vorgänge eines Bereichs (Wochenbericht, Planung).
+func (k Kind) Report() bool { return k == KindWeek || k == KindPlanning }
 
 // Label der Art (deutsch; die Oberfläche übersetzt).
 func (k Kind) Label() string {
@@ -19,6 +29,10 @@ func (k Kind) Label() string {
 		return "Wartungsprotokoll"
 	case KindTime:
 		return "Zeitprotokoll"
+	case KindWeek:
+		return "Wochenbericht Vorgänge"
+	case KindPlanning:
+		return "Vorgangsplanung"
 	}
 	return string(k)
 }
@@ -30,12 +44,16 @@ func (k Kind) Prefix() string {
 		return "WP"
 	case KindTime:
 		return "ZP"
+	case KindWeek:
+		return "WB"
+	case KindPlanning:
+		return "VP"
 	}
 	return "PR"
 }
 
 // Valid: Art, die es in diesem Stand gibt.
-func (k Kind) Valid() bool { return k == KindMaintenance || k == KindTime }
+func (k Kind) Valid() bool { return slices.Contains(Kinds, k) }
 
 // Elementarten einer Vorlage.
 const (
@@ -64,7 +82,6 @@ const (
 	ElInSign   = "in.sign"   // Unterschrift (wird jedes Mal frisch gezeichnet)
 	ElInRef    = "in.ref"    // Bezug auf Anlage, Messmittel, Teil, Person oder Lagerort
 )
-
 
 // InputTypes: die Eingabeobjekte in fester Reihenfolge.
 var InputTypes = []string{ElInText, ElInNumber, ElInDate, ElInChoice, ElInCheck, ElInPhoto, ElInSign, ElInRef}
@@ -117,6 +134,13 @@ type Template struct {
 	Header  []Element `json:"header"`
 	Body    []Element `json:"body"`
 	Footer  []Element `json:"footer"`
+	// Firmenweiter Kopf und Fuß (letterhead.go). HeadMode/FootMode: Wahl des Dokuments; die übrigen setzt der Aufbau.
+	HeadMode   string  `json:"head_mode,omitempty"`
+	FootMode   string  `json:"foot_mode,omitempty"`
+	HeadMargin float64 `json:"head_margin,omitempty"`  // Rand des Kopfs, wenn er vom Inhalt abweicht
+	FootMargin float64 `json:"foot_margin,omitempty"`  // ebenso für den Fuß
+	DocHeaderH float64 `json:"doc_header_h,omitempty"` // Höhe des Dokumentenkopfs (erstes Element des Kopfs)
+	Landscape  bool    `json:"landscape,omitempty"`    // A4 quer (Vorschau des Firmenkopfs im Querformat)
 }
 
 // Element einer Vorlage. Elemente, deren Höhenbereiche sich überlappen, stehen

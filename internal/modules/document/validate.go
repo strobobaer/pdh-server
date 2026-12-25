@@ -24,7 +24,7 @@ var common = map[string]string{
 	"number_line": "Nummer und Fassung", "release_line": "Freigabevermerk", "page": "Seite", "pages": "Seitenzahl",
 	"doc_name": "Dokumentname", "today": "Heutiges Datum",
 	"company_line": "Firma", "company_address": "Anschrift", "created_line": "Erstellt-Zeile", "legal_line": "Pflichtangaben",
-	"title": "Titel", "date": "Datum",
+	"title": "Titel", "date": "Datum", "head_title": "Titel im Kopf",
 	// Felder des Dokumentenkopfs (ab D1b gesetzt)
 	"doc_number": "Formblatt-Nr.", "doc_rev": "Revision", "doc_state": "Stand der Revision", "doc_created": "Erstellt von",
 	"doc_reviewed": "Geprüft von", "doc_released": "Freigegeben von", "doc_valid_from": "Gültig ab", "doc_scope": "Ebene",
@@ -66,7 +66,9 @@ var slideElements = []string{protocol.ElText, protocol.ElField, protocol.ElLine,
 var ClockFormats = []string{"time", "time_s", "date", "date_long", "weekday_date", "datetime"}
 
 // isSlideInfo: die Art zeigt auf einem Bildschirm (Folie), nicht auf Papier oder Etikett.
-func isSlideInfo(info KindInfo) bool { return info.Size == nil && slices.Contains(info.Outputs, "screen") }
+func isSlideInfo(info KindInfo) bool {
+	return info.Size == nil && slices.Contains(info.Outputs, "screen")
+}
 
 // LiveKinds: die Arten, die ein Live-Objekt einer Folie haben kann (Folienarten des Infobildschirms).
 var LiveKinds = []string{"image", "text", "vorgaenge", "stats_faults", "stats_tickets", "stats_setup", "stats_downtime", "grafana", "website",
@@ -195,6 +197,7 @@ func Validate(k Kind, d Definition) []Problem {
 		}
 	}
 	validateSpecial(k, info, d, add)
+	validateLetterhead(k, d, add)
 	validateFill(k, d, add)
 	if k == KindSlide {
 		slideLiveChecks(d, add)

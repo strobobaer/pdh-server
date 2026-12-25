@@ -85,7 +85,10 @@ type Overlay struct {
 	Outputs *[]string     `json:"outputs,omitempty"`
 	Header  *HeaderSpec   `json:"doc_header,omitempty"`
 	Masters []Master      `json:"masters,omitempty"`
-	Pages   []OverlayPage `json:"pages,omitempty"`
+	// Wahl Firmenkopf/eigener/ohne; nil = wie die Basis ("" heißt Firmenkopf). Gesperrt zusammen mit den Mastern.
+	HeadMode *string       `json:"head_mode,omitempty"`
+	FootMode *string       `json:"foot_mode,omitempty"`
+	Pages    []OverlayPage `json:"pages,omitempty"`
 }
 
 // OverlayPage: eine Seite des Overlays.
@@ -99,7 +102,7 @@ type OverlayPage struct {
 
 // Empty: weicht nichts ab.
 func (o Overlay) Empty() bool {
-	return o.Format == nil && o.Outputs == nil && o.Header == nil && len(o.Masters) == 0 && len(o.Pages) == 0
+	return o.Format == nil && o.Outputs == nil && o.Header == nil && len(o.Masters) == 0 && o.HeadMode == nil && o.FootMode == nil && len(o.Pages) == 0
 }
 
 // sameElem: gleiches Objekt, ohne das Merkmal „gesperrt“ zu vergleichen.
@@ -345,6 +348,9 @@ func CheckLocked(base, def Definition, open Open) []Problem {
 	if IsLocked(base, LockMasters, open) && !sameJSON(normMasters(base.Masters), normMasters(def.Masters)) {
 		add("masters", "Kopf, Fuß und Ränder (Master) sind von der Firmenvorlage gesperrt.")
 	}
+	if IsLocked(base, LockMasters, open) && (base.HeadMode != def.HeadMode || base.FootMode != def.FootMode) {
+		add("head_mode", "Die Wahl für Kopf und Fuß ist mit den Mastern von der Firmenvorlage gesperrt.")
+	}
 	if IsLocked(base, LockPages, open) {
 		ok := len(base.Pages) == len(def.Pages)
 		for i := 0; ok && i < len(base.Pages); i++ {
@@ -420,6 +426,14 @@ func Diff(base, def Definition, open Open) Overlay {
 	if !sameJSON(normMasters(base.Masters), normMasters(def.Masters)) {
 		ov.Masters = normMasters(def.Masters)
 	}
+	if base.HeadMode != def.HeadMode {
+		m := def.HeadMode
+		ov.HeadMode = &m
+	}
+	if base.FootMode != def.FootMode {
+		m := def.FootMode
+		ov.FootMode = &m
+	}
 	if !sameJSON(normPages(base.Pages), normPages(def.Pages)) {
 		for i, p := range def.Pages {
 			body := nz(p.Body)
@@ -453,6 +467,12 @@ func Resolve(base Definition, ov Overlay, open Open) Definition {
 	}
 	if ov.Masters != nil && !IsLocked(base, LockMasters, open) {
 		out.Masters = normMasters(ov.Masters)
+	}
+	if ov.HeadMode != nil && !IsLocked(base, LockMasters, open) {
+		out.HeadMode = *ov.HeadMode
+	}
+	if ov.FootMode != nil && !IsLocked(base, LockMasters, open) {
+		out.FootMode = *ov.FootMode
 	}
 	if ov.Pages != nil {
 		pagesLocked := IsLocked(base, LockPages, open)

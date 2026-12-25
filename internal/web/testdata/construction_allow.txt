@@ -55,6 +55,7 @@ dashboard_area_stats.go	kein Vorgang	Kennzahl „Prüfaufträge offen“: nur zw
 gauges.go	kein Vorgang	liest nur die Abteilungskennungen der Anlage, um beim festen Einsatzort den Namen fremder Anlagen auszublenden
 gauges_tree.go	kein Vorgang	liest nur die Abteilungskennungen der Anlagen, um fremde aus Baum und Pfaden auszublenden; die Bau-Sperre kommt aus infraTreeFor (Locked)
 live_stamp.go	kein Vorgang	Merkmal für die Selbstauffrischung: nur eine Prüfsumme über Anzahl und jüngste Zeiten aller Stillstände (ob sich etwas geändert hat) – keine Kennung, kein Titel, kein Anlagenname
+protocol_rules.go	kein Vorgang	Zeitplan-Regel eines Berichts über eine Anlage: verwalten nur mit Recht in allen Abteilungen der Anlage; die Bau-Sperre prüft scheduleSubjectSeen
 protocol_build.go	kein Vorgang	Protokollierung: Daten eines einzelnen Wartungsauftrags – von Hand erst nach canViewRec und recordInScope (Bau-Sperre), selbsttätig ohne Person; Anzeige nur über protoSight
 stocktake_campaign.go	kein Vorgang	Lager: Gesamtinventur nach Abteilung der Lagerorte, ohne Anlagenbezug
 milestones.go	kein Vorgang	Meilensteine: nur Zählung der Aufgaben je Meilenstein (Sperre über projectTaskLock) und Ja/Nein „Automatik aktiv“

@@ -103,7 +103,7 @@ func DesignKind(k Kind) string {
 	switch {
 	case !ok:
 		return ""
-	case info.Class == ClassProtocol || IsForm(k):
+	case info.Class == ClassProtocol || IsForm(k) || info.Class == ClassLetterhead:
 		return DesignCanvas
 	case info.Class == ClassShift:
 		return DesignPlan

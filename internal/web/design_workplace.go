@@ -42,6 +42,18 @@ func (h *Handler) designHas(r *http.Request, perm string, d *document.Document) 
 	if d == nil {
 		return false
 	}
+	if document.IsLetterhead(document.Kind(d.Kind)) {
+		// Der Firmenkopf hat sein eigenes Recht statt „Design: gestalten“; freigegeben wird mit „Formulare freigeben“.
+		switch perm {
+		case permDesignView:
+			return h.hasPerm(r, perm) || h.formsAll(r, permFormsLetterhead)
+		case permDesignEdit:
+			return h.formsAll(r, permFormsLetterhead)
+		case permDesignRelease:
+			return h.formsAll(r, permFormsRelease)
+		}
+		return false
+	}
 	if d.Scope == document.ScopePersonal {
 		if d.OwnerID != "" && d.OwnerID == formsUserID(r) {
 			return h.hasPerm(r, perm)
@@ -228,7 +240,7 @@ func (h *Handler) designRow(r *http.Request, lang string, doc *document.Document
 	if document.IsFill(document.Kind(doc.Kind)) && row.CanEdit && formDraftRev(doc) > 0 && !h.formEditorLegacy(r.Context()) && h.formEditHref(r, doc, nil) == "/design/d/"+doc.ID+"/edit" {
 		row.Edit = "/design/d/" + doc.ID + "/edit" // nur mit offenem Entwurf; sonst legt man auf der Seite des Dokuments eine Revision an
 	}
-	if document.DesignKind(document.Kind(doc.Kind)) != "" && row.CanEdit && formDraftRev(doc) > 0 && !h.docEditorLegacy(r.Context()) && h.docEditHref(r, doc, nil) == "/design/d/"+doc.ID+"/edit" {
+	if document.DesignKind(document.Kind(doc.Kind)) != "" && row.CanEdit && formDraftRev(doc) > 0 && !h.docEditorLegacyFor(r.Context(), doc.Kind) && h.docEditHref(r, doc, nil) == "/design/d/"+doc.ID+"/edit" {
 		row.Edit = "/design/d/" + doc.ID + "/edit" // Protokolle, Scheine, Plan, Mail: nur mit offenem Entwurf
 	}
 	return row
@@ -353,6 +365,10 @@ func designPageActs(b *BaseData, d *designPageData, detail bool) pageActs {
 		slides = areaGate(b.Lang, ribbonItem{Key: "design-slides", Label: l("Infobildschirm"), Icon: "ti-slideshow"}, workAct{Why: permWhy(b.Lang, l("Folien des Infobildschirms gestalten"), false, nil)})
 	}
 	acts.Band = []ribbonGroup{{Label: l("Design"), Items: []ribbonItem{check}}}
+	acts.Band = append(acts.Band, ribbonGroup{Label: l("Firmenweiter Kopf und Fuß"), Items: []ribbonItem{
+		{Key: "design-letterhead-a4", Label: l("Hochformat"), Icon: "ti-file", Href: "/design?art=" + string(document.KindLetterheadPortrait), Tip: l("Kopf und Fuß für alle Ausdrucke im Hochformat")},
+		{Key: "design-letterhead-quer", Label: l("Querformat"), Icon: "ti-file-text", Href: "/design?art=" + string(document.KindLetterheadLandscape), Tip: l("Kopf und Fuß für Ausdrucke im Querformat, zum Beispiel den Schichtplan")},
+	}})
 	if d != nil && d.Sel != nil { // das gewählte Dokument: Stift „Bearbeiten“ (Zeichenfläche, nur mit Recht) oder bisheriger Editor
 		var doc []ribbonItem
 		if d.Sel.Edit != "" {
