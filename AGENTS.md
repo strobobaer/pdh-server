@@ -415,7 +415,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    Update-Agenten aus.
 10. **Alle Logs unter „Protokoll ansehen“** (Anwender 24.12.2026, Entwurf `2026-12-24-protokoll-alle-quellen-design.md`
     bestätigt): drei Pakete – Dienste am Server, Zusatzdienste, Geräte im Netz (Syslog, auch am IT-Asset).
-    Bau nach den Produktionszeit-Paketen.
+    Teil 1 (Dienste am Server samt Nextcloud) mit 0.82.411 gebaut; offen Teil 2 und 3, Browserprüfung von Teil 1.
 11. **Grafana: „geplant“ getrennt zählen** (Rest aus Produktionszeit, 0.82.400): Ansichten und Dashboards zählen
     gekennzeichnete Störungen, Tickets und Aufgaben noch als offen; braucht eine neue Migration nach 463.
 12. **Offene Frage Baum (0.82.404/405):** Eigene Übersicht für Rollen,

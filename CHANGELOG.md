@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.411] – 2026-12-25
+
+### Neu
+
+- „Protokoll ansehen“ zeigt wahlweise auch die Meldungen von Update-Agent, nginx, PostgreSQL, Cloudflare-Tunnel, Tailscale, WireGuard, Valkey, Ausfallschutz und Nextcloud – nach Zeit gemischt, mit Filter und Download.
+
+### Sicherheit
+
+- Kennwörter, Schlüssel und Token in diesen Meldungen werden unkenntlich gemacht; Zugriff hat nur, wer das Server-Protokoll ansehen darf.
+
 ## [0.82.410] – 2026-12-25
 
 ### Geändert
