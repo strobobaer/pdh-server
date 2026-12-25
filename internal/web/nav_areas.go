@@ -237,6 +237,9 @@ func buildAreasAssigned(b *BaseData, prefs uiAreaPrefs, want string, asg navAssi
 		a := navArea{Key: def.Key, Label: tr(b.Lang, label), Icon: navAreaIcon(def.Key)}
 		for _, k := range def.Items {
 			if it, ok := visible(k); ok {
+				if k == "users" && b.NewFrame { // neuer Rahmen: erst die Übersicht (users_widgets.go)
+					it.Href = overviewUsersURL
+				}
 				if navSharedItems[k] && !it.External {
 					sep := "?"
 					if strings.Contains(it.Href, "?") {

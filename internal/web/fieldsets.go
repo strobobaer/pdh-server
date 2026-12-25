@@ -519,6 +519,9 @@ func (h *Handler) RecordFieldsSaveWeb(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if h.newFrameFor(r) { // neuer Rahmen: im Bearbeiten bleiben, „Abbrechen“ verlässt es
+		stillEdit = true
+	}
 	msg := "Gespeichert"
 	if len(changes) == 0 {
 		msg = "Keine Änderungen"

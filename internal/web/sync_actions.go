@@ -45,7 +45,7 @@ func (h *Handler) SyncNewWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Formular konnte nicht gelesen werden", http.StatusBadRequest)
 		return
 	}
-	fail := func(msg string) { http.Redirect(w, r, syncBack("", "", "", msg), http.StatusSeeOther) }
+	fail := func(msg string) { http.Redirect(w, r, syncBack("", "", "", msg)+"&neu=1", http.StatusSeeOther) }
 	name := strings.TrimSpace(r.FormValue("name"))
 	if l := len([]rune(name)); l < 2 || l > 150 {
 		fail("Name muss 2 bis 150 Zeichen lang sein")
@@ -119,7 +119,7 @@ func (h *Handler) SyncNewWeb(w http.ResponseWriter, r *http.Request) {
 	if template != "" {
 		msg = "Profil „" + syncTemplateLabels[template] + "“ angelegt – jetzt Tabelle und Spalten wählen"
 	}
-	http.Redirect(w, r, syncBack(p.ID, "source", msg, ""), http.StatusSeeOther)
+	http.Redirect(w, r, h.stayNew(r, syncBack(p.ID, "source", msg, "")), http.StatusSeeOther)
 }
 
 // syncTemplateFault: Vorlage „Störmeldung mit Anlage, Anlagenteil, Grund, Art

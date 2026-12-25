@@ -82,7 +82,7 @@
   {{end}}
 </div>
 
-{{if .CanEdit}}
+{{if .FormOpen}}
 <div class="card" style="margin-bottom:14px">
   <div class="card-title"><span><i class="ti ti-clock"></i> Takt</span></div>
   <form method="POST" action="/sync/{{$p.ID}}/interval-web" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">

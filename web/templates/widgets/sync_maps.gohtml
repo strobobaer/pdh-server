@@ -2,12 +2,12 @@
 {{define "sync-maps"}}
 {{$p := .P}}
 {{$m := .Maps}}
-{{$edit := and .CanEdit (not .ReadErr)}}
+{{$edit := and .FormOpen (not .ReadErr)}}
 {{if not $p.SourceTable}}
 <div class="card"><div class="rec-sub"><i class="ti ti-info-circle"></i> Wähle zuerst im Schritt <a href="/sync/{{$p.ID}}?tab=source" style="color:var(--accent)">Quelle</a> eine Tabelle. Danach ordnest du hier ihre Spalten den Feldern im PDH zu.</div></div>
 {{else}}
 {{if $m.Missing}}<div class="sy-warn" role="alert" style="margin-bottom:14px"><i class="ti ti-alert-triangle"></i> Es fehlt noch eine Zuordnung für ein Pflichtfeld. Ohne sie besteht das Profil den Test nicht.</div>{{end}}
-<form method="POST" action="/sync/{{$p.ID}}/maps-web">
+<form method="POST" action="/sync/{{$p.ID}}/maps-web">{{if not .FormOpen}}<fieldset class="sy-ro" disabled>{{end}}
   <div class="card" style="margin-bottom:14px">
     <div class="card-title"><span><i class="ti ti-arrows-left-right"></i> Felder zuordnen</span><span class="sy-note">{{$p.SourceSchema}}.{{$p.SourceTable}} → {{.TargetLabel}}</span></div>
     {{if not .AllowWrite}}<div class="sy-info"><i class="ti ti-lock"></i> Schreiben ist an der Verbindung nicht erlaubt. Deshalb geht hier nur die Richtung „herein“. Den Schalter „Schreiben erlaubt“ findest du an der Verbindung unter Import.</div>{{end}}
@@ -154,13 +154,13 @@
   </div>
   {{end}}
 
-  {{if .CanEdit}}
+  {{if .FormOpen}}
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
     <button class="btn btn-primary" type="submit" {{if not $edit}}disabled{{end}}><i class="ti ti-device-floppy"></i> Zuordnungen speichern</button>
     <span class="sy-note">Geänderte Zuordnungen setzen das Profil auf „Entwurf“; es muss danach neu getestet werden.</span>
   </div>
   {{end}}
-</form>
+{{if not .FormOpen}}</fieldset>{{end}}</form>
 {{with .Retro}}{{template "sync-retro" .}}{{end}}
 {{end}}
 {{end}}

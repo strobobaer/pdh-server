@@ -10,6 +10,23 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.415] – 2026-12-25
+
+### Neu
+
+- Benutzerverwaltung: „Benutzer“ öffnet mit dem Recht „Benutzer verwalten“ zuerst eine Übersicht mit Widgets (aktive und deaktivierte Konten, nie angemeldet, offene Punkte, nach Abteilung und Rolle, zuletzt angemeldet). Die Widgets gibt es auch für die Startseite.
+
+### Geändert
+
+- Neue Oberfläche: Nach dem Speichern bleibt die Seite im Bearbeiten und an derselben Stelle (Reiter, Scrollstand, Aufgeklapptes, Auswahl im Baum); verlassen wird das Bearbeiten erst mit „Abbrechen“, „Übersicht“ oder beim Wechsel auf eine andere Seite.
+- **Rollen & Rechte**, **Abgleich-Profile** und Dokumente im **Design-Arbeitsplatz** öffnen in der neuen Oberfläche zuerst als Übersicht; bearbeitet wird über den Stift **Bearbeiten** im Menüband. So ändert niemand versehentlich Daten.
+- Bei **Rollen & Rechte** wird im Bearbeiten nichts mehr sofort gespeichert: **Speichern** im Menüband sichert alle Änderungen, **Abbrechen** verwirft sie.
+- Das Formular **Neues Profil** beim Abgleich erscheint erst nach **Neues Profil**.
+
+### Behoben
+
+- IT-Assets: „Speichern“ im Menüband sichert jetzt auch das Bearbeiten-Formular eines Geräts.
+
 ## [0.82.414] – 2026-12-25
 
 ### Neu

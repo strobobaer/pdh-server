@@ -280,6 +280,9 @@ func syncBack(id, tab, notice, errMsg string) string {
 	}
 	if errMsg != "" {
 		q.Set("err", errMsg)
+		if syncFormTabs[tab] { // Fehler beim Speichern: im Formular bleiben (nur neuer Rahmen wertet edit aus)
+			q.Set("edit", "1")
+		}
 	}
 	path := "/sync"
 	if id != "" {
@@ -313,7 +316,11 @@ type SyncPageData struct {
 	// Templates: wählbare Vorlagen beim Anlegen (eingebaute und gespeicherte).
 	Templates   []syncOption
 	Notice, Err string
+	New         bool // neuer Rahmen: „Neues Profil“ (?neu=1) hat das Formular geöffnet
 }
+
+// FormOpen: Karte „Neues Profil“ zeigen – klassisch immer, im neuen Rahmen erst auf „Neu“.
+func (d SyncPageData) FormOpen() bool { return d.CanEdit && (!d.NewFrame || d.New) }
 
 // syncRunSummary fasst einen Lauf in einem Satz zusammen.
 func syncRunSummary(run extsync.Run) (text string, bad bool) {
@@ -349,6 +356,7 @@ func (h *Handler) SyncPage(w http.ResponseWriter, r *http.Request) {
 		CanEdit:  h.syncCan(r, permSyncEdit, ""),
 		Notice:   r.URL.Query().Get("notice"), Err: r.URL.Query().Get("err"),
 	}
+	d.New = r.URL.Query().Get("neu") == "1"
 	d.Connections = h.syncConnOptions(ctx)
 	if d.CanEdit {
 		d.Departments, d.AllowGlobal = h.syncDeptOptions(r, permSyncEdit)
@@ -483,8 +491,9 @@ type SyncProfileData struct {
 	Tab, Notice, Err       string
 	BackKI                 bool // Verweis auf „KI-Vorschläge“ (nach dem Übernehmen eines Vorschlags)
 	CanEdit, CanDelete     bool
-	ImportCount            int // importierte Vorgänge dieses Profils (nur mit sync.admin gezählt)
+	ImportCount            int    // importierte Vorgänge dieses Profils (nur mit sync.admin gezählt)
 	CanRun                 bool   // scharf schalten, anhalten, erneut versuchen (sync.run)
+	Editing                bool   // neuer Rahmen: der Stift (?edit=1) hat die Formulare geöffnet
 	MissingRequired        int    // Pflichtfelder ohne Zuordnung (Markierung am Schritt 3)
 	Locked                 bool   // Verknüpfungen vorhanden: Quelle und Zielart sind fest
 	ReadErr                string // Fremddatenbank nicht lesbar
@@ -618,9 +627,14 @@ func (h *Handler) SyncProfilePage(w http.ResponseWriter, r *http.Request) {
 	d := h.syncProfileData(r, p, r.URL.Query().Get("tab"))
 	d.Notice, d.Err = r.URL.Query().Get("notice"), r.URL.Query().Get("err")
 	d.BackKI = h.mcpProposalsBack(r)
+	d.Editing = d.NewFrame && d.CanEdit && r.URL.Query().Get("edit") == "1"
 	h.attachSyncFrame(r, &d.BaseData, nil, h.syncCan(r, permSyncEdit, ""), p.ID) // nur neuer Rahmen (io_tree.go)
 	h.render(w, "sync_profile", d)
 }
+
+// FormOpen: die Formulare des Profils sind offen – klassisch mit dem Recht immer, im neuen Rahmen erst
+// nach dem Stift. Ohne sie zeigt das Cockpit die Übersicht (gespeicherte Werte, nichts änderbar).
+func (d SyncProfileData) FormOpen() bool { return d.CanEdit && (!d.NewFrame || d.Editing) }
 
 // syncBase: Seitenrahmen des Abgleichs (ohne Rechtedienst – nur in Tests – leer).
 func (h *Handler) syncBase(r *http.Request, title string) BaseData {
@@ -630,6 +644,9 @@ func (h *Handler) syncBase(r *http.Request, title string) BaseData {
 	}
 	return h.baseData(r, "sync", title, "Abgleich")
 }
+
+// syncFormTabs: Schritte mit Eingabeformularen.
+var syncFormTabs = map[string]bool{"source": true, "target": true, "maps": true, "comments": true, "feedback": true}
 
 // syncTabs: Schritte des Cockpits; unbekannt = Quelle.
 var syncTabs = map[string]bool{"source": true, "target": true, "maps": true, "comments": true, "feedback": true, "test": true, "ops": true}

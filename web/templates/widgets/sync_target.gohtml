@@ -1,7 +1,7 @@
 {{/* Abgleich – Schritt 2 „Ziel“: Ticket oder Störmeldung, Abteilung, Vorgabewerte, Filter, Zeitfenster. */}}
 {{define "sync-target"}}
 {{$p := .P}}
-{{if .CanEdit}}
+{{if .FormOpen}}
 <form method="POST" action="/sync/{{$p.ID}}/target-web">
   <div class="card" style="margin-bottom:14px">
     <div class="card-title"><span><i class="ti ti-target-arrow"></i> Was entsteht im PDH?</span></div>

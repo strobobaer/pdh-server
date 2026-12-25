@@ -47,9 +47,9 @@
   {{end}}
 </div>
 
-{{if .CanEdit}}
+{{if .FormOpen}}
 <div class="card">
-  <div class="card-title"><span><i class="ti ti-plus"></i> Neues Profil</span></div>
+  <div class="card-title"><span><i class="ti ti-plus"></i> Neues Profil</span>{{if .NewFrame}} <a class="btn btn-small" href="/sync">{{t "Abbrechen"}}</a>{{end}}</div>
   {{if .Connections}}
   <form method="POST" action="/sync/new-web">
     <div class="sy-grid">

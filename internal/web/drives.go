@@ -776,6 +776,7 @@ func (h *Handler) DriveSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	h.refreshDriveRoles(ctx)
+	w.Header().Set(stayCreatedHeader, id) // neu angelegt: im Bearbeiten bleiben (stay_edit.go)
 	drivesRedirect(w, r, msg, nil)
 }
 

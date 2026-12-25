@@ -22,8 +22,8 @@
         <dt>{{t "Stand"}}</dt><dd>{{.State}} · {{t "Revision"}} {{.Rev}}</dd>
       </dl>
       <div class="dw-acts">
-        {{if .Edit}}<a class="btn btn-small btn-primary" href="{{.Edit}}"><i class="ti ti-pencil"></i> {{t "Im Designer öffnen"}}</a>{{end}}
-        {{if .Old}}<a class="btn btn-small{{if not .Edit}} btn-primary{{end}}" href="{{.Old}}"><i class="ti ti-pencil"></i> {{t "Im alten Editor öffnen"}}</a>{{end}}
+        {{if .Edit}}<a class="btn btn-small btn-primary" href="{{.Edit}}">{{if $.NewFrame}}<i class="ti ti-edit"></i> {{t "Bearbeiten"}}{{else}}<i class="ti ti-pencil"></i> {{t "Im Designer öffnen"}}{{end}}</a>{{end}}
+        {{if .Old}}<a class="btn btn-small{{if not .Edit}} btn-primary{{end}}" href="{{.Old}}"><i class="ti {{if $.NewFrame}}ti-table{{else}}ti-pencil{{end}}"></i> {{t "Im alten Editor öffnen"}}</a>{{end}}
       </div>
       <p class="dw-why">{{if .CanEdit}}{{t "Gestalten: erlaubt"}}{{else}}{{t "Gestalten: dafür fehlt dir das Recht in dieser Abteilung"}}{{end}}</p>
       <p class="dw-why">{{if .CanRelease}}{{t "Freigeben: erlaubt"}}{{else}}{{t "Freigeben: dafür fehlt dir das Recht in dieser Abteilung"}}{{end}}</p>
@@ -32,7 +32,7 @@
     {{else}}
     <section class="dw-card" aria-labelledby="dw-kinds">
       <h2 id="dw-kinds">{{t "Dokumentarten"}}</h2>
-      <p class="dw-lead">{{t "Ein Platz für alle Vorlagen: Folien, Etiketten, Formulare, Protokolle, Scheine und Mails. Wähle links im Baum ein Dokument; es öffnet sich hier in der Mitte."}}</p>
+      <p class="dw-lead">{{t "Ein Platz für alle Vorlagen: Folien, Etiketten, Formulare, Protokolle, Scheine und Mails. Wähle links im Baum ein Dokument; es öffnet sich hier in der Mitte."}}{{if .NewFrame}} {{t "Zum Ändern den Stift „Bearbeiten“ wählen."}}{{end}}</p>
       <ul class="dw-kinds">
         {{range .Kinds}}<li class="dw-kind">
           <a class="dw-kind-name" href="/design?art={{.Key}}">{{.Label}}</a>
@@ -108,7 +108,7 @@
         <thead><tr><th>{{t "Nummer"}}</th><th>{{t "Name"}}</th><th>{{t "Art"}}</th><th>{{t "Abteilung"}}</th><th>{{t "Stand"}}</th></tr></thead>
         <tbody>
         {{range .Rows}}<tr>
-          <td><a href="{{if .Edit}}{{.Edit}}{{else}}/design?art={{$.Kind}}&amp;doc={{.ID}}{{end}}">{{.Number}}</a></td><td>{{.Name}}</td><td>{{.KindLabel}}</td><td>{{.Dept}}</td>
+          <td><a href="{{if and .Edit (not $.NewFrame)}}{{.Edit}}{{else}}/design?art={{$.Kind}}&amp;doc={{.ID}}{{end}}">{{.Number}}</a></td><td>{{.Name}}</td><td>{{.KindLabel}}</td><td>{{.Dept}}</td>
           <td>{{.State}} <span class="muted">{{t "Revision"}} {{.Rev}}</span></td>
         </tr>{{else}}<tr><td colspan="5" class="muted">{{t "Keine Dokumente."}}</td></tr>{{end}}
         </tbody>

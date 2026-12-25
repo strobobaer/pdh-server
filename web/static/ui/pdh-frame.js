@@ -167,10 +167,10 @@
     'share-chat': function () { if (typeof window.pdhShareToChat === 'function') window.pdhShareToChat(); },
     'override-login': function () { var m = document.getElementById('override-login-modal'); if (m) m.style.display = 'flex'; },
     'undo': function () { if (window.pdhEdit) window.pdhEdit.undo(); },
-    // Band „Speichern“/„Abbrechen“: erst speichern bzw. verwerfen, dann die Seite neu (Bearbeiten endet)
-    // Eine Bearbeitungsseite mit data-edit-after (z. B. das Raster des Leitstands) führt danach zur Ansicht
-    'save-edit': function () { if (window.pdhEdit) window.pdhEdit.save().then(function (ok) { if (ok) afterEdit(); }); },
-    'cancel-edit': function () { if (window.pdhEdit) { window.pdhEdit.cancel(); afterEdit(); } },
+    // Band „Speichern“: speichern und die Seite neu – sie bleibt im Bearbeiten (pdh-stay.js).
+    // „Abbrechen“ beendet es; eine Seite mit data-edit-after führt dann zur Ansicht
+    'save-edit': function () { if (window.pdhEdit) window.pdhEdit.save().then(function (ok) { if (ok) location.reload(); }); },
+    'cancel-edit': function () { if (window.pdhEdit) { window.pdhEdit.cancel(); if (window.pdhStay) window.pdhStay.drop(); afterEdit(); } },
     // Standardtasten (ribbon_std.go, pdh-std.js): Behandler und Zwischenablage liegen in window.pdhStd
     'std-new': function (arg, el) { if (window.pdhStd) window.pdhStd.run('new', arg, el); },
     'std-save': function (arg, el) { if (window.pdhStd) window.pdhStd.run('save', arg, el); },
@@ -310,7 +310,7 @@
       }).catch(failed);
     });
   }
-  // afterEdit: nach Speichern oder Abbrechen einer Bearbeitung – neu laden oder, wenn die Seite
+  // afterEdit: nach dem Abbrechen einer Bearbeitung – neu laden oder, wenn die Seite
   // es vorgibt (data-edit-after, nur eigene Pfade), zur Ansicht wechseln
   function afterEdit() {
     var el = document.querySelector('[data-edit-after]');

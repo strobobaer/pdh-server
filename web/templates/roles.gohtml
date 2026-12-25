@@ -1,5 +1,5 @@
 {{template "base" .}}
-{{define "content"}}
+{{define "content"}}{{$open := .Open}}{{$defer := .Defer}}
 <div style="margin-bottom:14px">
   {{if not .NewFrame}}<h1 style="font-size:19px;font-weight:600">Rollen &amp; Berechtigungen</h1>{{end}}
   <p style="font-size:12px;color:var(--muted);margin-top:3px">{{if and .Sel .Roles}}{{(index .Roles 0).Label}}{{else}}{{len .Roles}} Rollen{{end}} · {{.PermissionCount}} Rechte in {{len .PermissionGroups}} Gruppen · Ausnahmen für einzelne Personen unter Benutzer → Einzelrechte</p>
@@ -63,14 +63,14 @@
     {{range .Roles}}{{$rdep := index $.RoleDepartments .ID}}
     <tr>
       <td><b>{{.Label}}</b>{{if .IsBuiltin}}<span class="rl-tag">eingebaut</span>{{end}}<div class="rl-key">{{.Key}}</div></td>
-      <td>{{if .CanManage}}<input type="number" min="0" value="{{.Level}}" id="role-level-{{.ID}}" class="rl-in" onchange="saveRoleLevel(this,'{{.ID}}')" aria-label="Rang der Rolle {{.Label}}">{{else}}{{.Level}}{{end}}</td>
-      <td>{{if .CanManage}}<select class="rl-sel"{{if $.NewFrame}} id="role-dept-{{.ID}}"{{end}} onchange="saveRoleDepartment(this,'{{.ID}}')" aria-label="Abteilung der Rolle {{.Label}}">
+      <td>{{if and .CanManage $open}}<input type="number" min="0" value="{{.Level}}" id="role-level-{{.ID}}" class="rl-in" onchange="saveRoleLevel(this,'{{.ID}}')" aria-label="Rang der Rolle {{.Label}}">{{else}}{{.Level}}{{end}}</td>
+      <td>{{if and .CanManage $open}}<select class="rl-sel"{{if $.NewFrame}} id="role-dept-{{.ID}}"{{end}} onchange="saveRoleDepartment(this,'{{.ID}}')" aria-label="Abteilung der Rolle {{.Label}}">
           <option value="">– alle Abteilungen –</option>
           {{range $.Departments}}<option value="{{.ID}}" {{if eq .ID $rdep}}selected{{end}}>{{.Name}}</option>{{end}}
-        </select>{{else}}{{range $.Departments}}{{if eq .ID $rdep}}{{.Name}}{{end}}{{end}}{{end}}</td>
+        </select>{{else}}{{range $.Departments}}{{if eq .ID $rdep}}{{.Name}}{{end}}{{end}}{{if and $.NewFrame (not $rdep)}}–{{end}}{{end}}</td>
       <td style="font-size:12px;color:var(--muted)">{{with index $.RoleTrainings .Key}}<i class="ti ti-school"></i> {{join . ", "}}{{else}}–{{end}}</td>
       <td><a href="/users?role={{.Key}}" title="Benutzer mit dieser Rolle anzeigen" style="color:var(--accent)">{{.UserCount}}</a></td>
-      <td style="text-align:right">{{if and (not .IsBuiltin) .CanManage}}
+      <td style="text-align:right">{{if and (not .IsBuiltin) .CanManage $open}}
         <form method="POST" action="/admin/roles/{{.ID}}/delete-web" style="display:inline" data-pdh-confirm="Rolle {{.Label}} wirklich löschen?{{if .UserCount}} {{.UserCount}} Benutzer haben sie noch.{{end}}">
           <button type="submit" class="btn-icon" title="Rolle löschen" aria-label="Rolle {{.Label}} löschen"><i class="ti ti-trash"></i></button>
         </form>{{end}}</td>
@@ -79,12 +79,13 @@
     </tbody>
   </table>
   </div>
+  {{- if $open}}
   <form method="POST" action="/admin/roles" class="rl-new"{{if .NewFrame}} id="rl-new"{{end}}>
     <label>Schlüssel (technisch)<input name="key" class="form-input" pattern="[a-z0-9_]+" title="nur Kleinbuchstaben, Ziffern, Unterstrich" placeholder="z. B. einkauf" required style="width:150px"></label>
     <label>Anzeigename<input name="label" class="form-input" placeholder="z. B. Einkauf" required style="width:180px"></label>
     <label>Rang<input type="number" min="0" name="level" class="form-input" value="{{.NextRoleLevel}}" required style="width:80px"></label>
     <button type="submit" class="btn btn-primary btn-small"><i class="ti ti-plus"></i> Rolle anlegen</button>
-  </form>
+  </form>{{end}}
 </div>
 
 <!-- Berechtigungs-Matrix -->
@@ -107,16 +108,16 @@
     <tbody class="pm-group" data-cat="{{$g.Category}}">
       <tr class="pm-head" onclick="pmToggle(this.parentNode, event)">
         <td class="pm-first"><i class="ti ti-chevron-down"></i>{{$g.Category}}<span class="pm-n">{{len $g.Permissions}}</span></td>
-        {{range $roles}}<td><input type="checkbox" class="pm-gcb" data-saver-ignore data-role="{{.ID}}" {{if not .CanManage}}disabled{{end}} onclick="event.stopPropagation()" onchange="pmGroupSet(this)" aria-label="Alle Rechte der Gruppe {{$g.Category}} für {{.Label}}" title="Ganze Gruppe für {{.Label}}"></td>{{end}}
+        {{range $roles}}<td><input type="checkbox" class="pm-gcb" data-saver-ignore data-role="{{.ID}}" {{if or (not .CanManage) (not $open)}}disabled{{end}} onclick="event.stopPropagation()" onchange="pmGroupSet(this)" aria-label="Alle Rechte der Gruppe {{$g.Category}} für {{.Label}}" title="Ganze Gruppe für {{.Label}}"></td>{{end}}
       </tr>
       {{range $g.Permissions}}{{$perm := .}}{{$can := index $grant $perm.Key}}
       <tr class="pm-row" data-s="{{$perm.Label}} {{$perm.Key}} {{$g.Category}}">
         <td class="pm-first">{{$perm.Label}}<span class="rl-key">{{$perm.Key}}</span></td>
         {{range $roles}}{{$role := .}}{{$on := index $matrix $role.ID $perm.ID}}{{$via := index $rv $role.ID $perm.ID}}
-        <td>{{if and $via (not $on)}}<input type="checkbox" class="pm-cb pm-derived" data-derived="1" checked data-saver-ignore data-role="{{$role.ID}}" data-perm="{{$perm.ID}}" data-grant="{{if $can}}1{{end}}" {{if or (not $role.CanManage) (not $can)}}disabled{{end}} onchange="saveDerivedCell(this)" aria-label="{{$perm.Label}} für {{$role.Label}} – abgeleitet durch {{$via}}" title="Abgeleitet durch {{$via}} – nicht gespeichert. Ein Klick speichert das Recht ausdrücklich."><span class="pm-via">durch {{$via}}</span>{{else}}<input type="checkbox" class="pm-cb" data-saver-ignore data-role="{{$role.ID}}" data-perm="{{$perm.ID}}" data-grant="{{if $can}}1{{end}}" {{if $on}}checked{{end}}
-             {{if not $role.CanManage}}disabled title="Rang zu niedrig, um {{$role.Label}} zu bearbeiten"{{else if and (not $can) (not $on)}}disabled title="Kannst du nicht vergeben – du hast dieses Recht selbst nicht"{{else}}title="{{$perm.Label}} – {{$role.Label}}"{{end}}
-             onchange="saveMatrixCell(this)" aria-label="{{$perm.Label}} für {{$role.Label}}">{{if and $role.CanManage (not $can)}}<i class="ti ti-lock pm-lock" aria-hidden="true"></i>{{end}}
-             {{if $role.CanManage}}{{$d := index $mdept $role.ID $perm.ID}}<button type="button" class="pm-dep{{if $d}} set{{end}}" data-dep="{{$d}}" onclick="pmDept(this)" title="{{if $d}}Gilt nur in: {{index $dn $d}} (mit Unterabteilungen){{else}}Gilt in allen Abteilungen – antippen, um auf eine Abteilung zu begrenzen{{end}}" aria-label="Abteilung für {{$perm.Label}} – {{$role.Label}}">{{if $d}}{{index $dn $d}}{{else}}<i class="ti ti-building" aria-hidden="true"></i>{{end}}</button>{{end}}{{end}}</td>
+        <td>{{if and $via (not $on)}}<input type="checkbox" class="pm-cb pm-derived" data-derived="1" checked {{if not $defer}}data-saver-ignore {{end}}data-role="{{$role.ID}}" data-perm="{{$perm.ID}}" data-grant="{{if $can}}1{{end}}" {{if or (not $role.CanManage) (not $can) (not $open)}}disabled{{end}} onchange="saveDerivedCell(this)" aria-label="{{$perm.Label}} für {{$role.Label}} – abgeleitet durch {{$via}}" title="Abgeleitet durch {{$via}} – nicht gespeichert. Ein Klick speichert das Recht ausdrücklich."><span class="pm-via">durch {{$via}}</span>{{else}}<input type="checkbox" class="pm-cb" {{if not $defer}}data-saver-ignore {{end}}data-role="{{$role.ID}}" data-perm="{{$perm.ID}}" data-grant="{{if $can}}1{{end}}" {{if $on}}checked{{end}}
+             {{if not $open}}disabled title="{{$perm.Label}} – {{$role.Label}}"{{else if not $role.CanManage}}disabled title="Rang zu niedrig, um {{$role.Label}} zu bearbeiten"{{else if and (not $can) (not $on)}}disabled title="Kannst du nicht vergeben – du hast dieses Recht selbst nicht"{{else}}title="{{$perm.Label}} – {{$role.Label}}"{{end}}
+             onchange="saveMatrixCell(this)" aria-label="{{$perm.Label}} für {{$role.Label}}">{{if and $role.CanManage (not $can) $open}}<i class="ti ti-lock pm-lock" aria-hidden="true"></i>{{end}}
+             {{if not $open}}{{with index $mdept $role.ID $perm.ID}}<span class="pm-via">{{index $dn .}}</span>{{end}}{{else if $role.CanManage}}{{$d := index $mdept $role.ID $perm.ID}}<button type="button" class="pm-dep{{if $d}} set{{end}}" data-dep="{{$d}}" onclick="pmDept(this)" title="{{if $d}}Gilt nur in: {{index $dn $d}} (mit Unterabteilungen){{else}}Gilt in allen Abteilungen – antippen, um auf eine Abteilung zu begrenzen{{end}}" aria-label="Abteilung für {{$perm.Label}} – {{$role.Label}}">{{if $d}}{{index $dn $d}}{{else}}<i class="ti ti-building" aria-hidden="true"></i>{{end}}</button>{{end}}{{end}}</td>
         {{end}}
       </tr>
       {{end}}
@@ -269,5 +270,117 @@ document.addEventListener('DOMContentLoaded', () => {
   const c = pmClosed();
   document.querySelectorAll('#pm tbody.pm-group').forEach(b => { if(c.includes(b.dataset.cat)) b.classList.add('closed'); pmSync(b); });
 });
+</script>
+{{- if .Defer}}{{template "roles-defer" .}}{{end}}
+{{end}}
+{{define "roles-defer"}}
+{{/* Neuer Rahmen, Bearbeiten (Stift): nichts wird sofort gespeichert. Die Funktionen oben werden ersetzt;
+     „Speichern“ im Menüband sendet die Unterschiede, „Abbrechen“ führt ohne zu speichern zur Übersicht. */}}
+<form id="pm-dirty" hidden data-back="{{.BackURL}}"></form>
+<script>
+(function(){
+  const marker = document.getElementById('pm-dirty');
+  const state = c => c.dataset.derived ? '0|' : (c.checked ? '1|' + ((c.closest('td').querySelector('.pm-dep')||{dataset:{}}).dataset.dep || '') : '0|');
+  const cells = () => [...document.querySelectorAll('#pm .pm-cb')].filter(c => c.dataset.orig !== undefined);
+  const levels = () => [...document.querySelectorAll('input.rl-in[id^="role-level-"]')];
+  const depts = () => [...document.querySelectorAll('select.rl-sel[id^="role-dept-"]')];
+  const newForm = () => document.getElementById('rl-new');
+  let newTouched = false, leaving = false;
+  const dirty = () => newTouched || cells().some(c => state(c) !== c.dataset.orig)
+    || levels().some(i => i.value !== i.defaultValue)
+    || depts().some(s => s.value !== s.dataset.orig);
+  function changed(){
+    if(dirty()) marker.setAttribute('data-rec-dirty', '1'); else marker.removeAttribute('data-rec-dirty');
+    if(window.pdhStd) window.pdhStd.refresh();
+  }
+  window.saveRoleDepartment = changed;
+  window.saveRoleLevel = changed;
+  window.saveMatrixCell = function(cb){
+    const db = cb.closest('td').querySelector('.pm-dep');
+    if(db && !cb.checked && db.dataset.dep){ db.dataset.dep = ''; db.classList.remove('set'); db.innerHTML = '<i class="ti ti-building" aria-hidden="true"></i>'; }
+    pmSync(cb.closest('tbody')); changed();
+  };
+  window.saveDerivedCell = function(cb){
+    cb.checked = true;
+    const via = (cb.getAttribute('aria-label') || '').split('abgeleitet durch ')[1] || '';
+    if(!confirm('Abgeleitet durch ' + via + '. Als eigenes Recht ausdrücklich speichern?\n\nEs gilt in der Abteilung, die am Häkchen eingestellt ist – sonst überall. Gilt das auslösende Recht nur in einer Abteilung, bitte erst dort die Abteilung einstellen.')) return;
+    cb.removeAttribute('data-derived'); cb.classList.remove('pm-derived');
+    cb.onchange = function(){ window.saveMatrixCell(cb); };
+    const v = cb.closest('td').querySelector('.pm-via'); if(v) v.remove();
+    window.saveMatrixCell(cb);
+  };
+  window.pmGroupSet = function(g){
+    const body = g.closest('tbody'), on = g.checked;
+    body.querySelectorAll('.pm-cb[data-role="' + g.dataset.role + '"]').forEach(c => {
+      if(c.dataset.derived || c.checked === on || c.disabled || (on && !c.dataset.grant)) return;
+      c.checked = on; window.saveMatrixCell(c);
+    });
+    pmSync(body);
+  };
+  window.pmDeptSave = function(){
+    const btn = pmDepBtn; if(!btn) return;
+    const cb = btn.closest('td').querySelector('.pm-cb'), sel = document.getElementById('pm-dep-sel'), dep = sel.value;
+    cb.checked = true; btn.dataset.dep = dep; btn.classList.toggle('set', !!dep);
+    if(dep){ btn.textContent = sel.selectedOptions[0].textContent.trim(); btn.title = 'Gilt nur in: ' + btn.textContent + ' (mit Unterabteilungen)'; }
+    else { btn.innerHTML = '<i class="ti ti-building" aria-hidden="true"></i>'; btn.title = 'Gilt in allen Abteilungen – antippen, um auf eine Abteilung zu begrenzen'; }
+    pmSync(cb.closest('tbody')); pmDeptClose(); changed();
+  };
+  async function post(url, body){
+    const res = await fetch(url, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: new URLSearchParams(body).toString()});
+    if(!res.ok) throw new Error((await res.text()) || ('HTTP ' + res.status));
+  }
+  let saving = false;
+  async function save(){
+    if(saving) return;
+    const form = newForm();
+    if(!dirty()){ window.setGlobalStatus && window.setGlobalStatus('ok', 'Keine Änderung zu speichern.'); return; }
+    if(newTouched && form && !form.reportValidity()) return;
+    saving = true;
+    try{
+      // erst vergeben, dann wegnehmen (z. B. „Nur SSO“ zieht um), Ränge zuletzt
+      const list = cells().filter(c => state(c) !== c.dataset.orig).sort((a, b) => Number(b.checked) - Number(a.checked));
+      for(const c of list){
+        const [on, dep] = state(c).split('|');
+        const body = {role_id: c.dataset.role, permission_id: c.dataset.perm, granted: on === '1' ? 'true' : 'false'};
+        if(on === '1' && dep) body.department_id = dep;
+        await post('/admin/roles/matrix-web', body);
+        c.dataset.orig = state(c);
+      }
+      for(const s of depts()){
+        if(s.value === s.dataset.orig) continue;
+        await post('/admin/roles/' + s.id.slice('role-dept-'.length) + '/department-web', {department_id: s.value});
+        s.dataset.orig = s.value;
+        for(const o of s.options) o.defaultSelected = o.value === s.value;
+      }
+      for(const i of levels()){
+        if(i.value === i.defaultValue) continue;
+        await post('/admin/roles/' + i.id.slice('role-level-'.length) + '/level-web', {level: i.value});
+        i.defaultValue = i.value;
+      }
+    }catch(e){
+      saving = false; changed();
+      alert('Konnte nicht gespeichert werden: ' + e.message);
+      return;
+    }
+    leaving = true;
+    if(newTouched && form){ form.requestSubmit(); return; }
+    const u = new URL(location.href); // im Bearbeiten bleiben (?edit=1 steht in der Adresse)
+    u.searchParams.delete('error');
+    u.searchParams.set('notice', 'Gespeichert');
+    location.href = u.pathname + u.search;
+  }
+  window.addEventListener('beforeunload', e => { if(!leaving && dirty()){ e.preventDefault(); e.returnValue = ''; } });
+  document.addEventListener('click', e => { if(e.target.closest && e.target.closest('[data-std="cancel"]')) leaving = true; }, true);
+  document.addEventListener('submit', e => { if(e.target === newForm()) setTimeout(() => { if(!e.defaultPrevented) leaving = true; }, 0); });
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('#pm .pm-cb').forEach(c => { c.dataset.orig = state(c); });
+    depts().forEach(s => { s.dataset.orig = s.value; }); // „alle Abteilungen“ trägt kein selected
+    const form = newForm();
+    if(form) form.addEventListener('input', () => { newTouched = !!(form.elements.key.value || form.elements.label.value); changed(); });
+    levels().forEach(i => i.addEventListener('input', changed));
+    (window.pdhDirtyChecks = window.pdhDirtyChecks || []).push(dirty); // Bildschirmschoner: sperren statt abmelden
+    if(window.pdhStd) window.pdhStd.register({save: save, dirty: dirty});
+  });
+})();
 </script>
 {{end}}

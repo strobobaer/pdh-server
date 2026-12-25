@@ -32,7 +32,7 @@ var errOverviewNotSaved = errors.New("nicht gespeichert")
 
 // areaOverviewKnown: hat der Bereich eine Übersicht?
 func areaOverviewKnown(key string) bool {
-	return key != "start" && key != "verwaltung" && quickAreaKnown(key)
+	return key == overviewUsersKey || key != "start" && key != "verwaltung" && quickAreaKnown(key)
 }
 
 // overviewDefs: der Katalog der Startseite ohne die Widgets, die Daten der Startseite selbst
@@ -59,6 +59,8 @@ var overviewDefaultTypes = map[string][]string{
 	"daten":      {"quickstart", "chart_trend"},
 	"dienste":    {"quickstart"},
 	"design":     {"quickstart"},
+	// Benutzerverwaltung (users_widgets.go)
+	overviewUsersKey: {"stat_users", "stat_users_never", "list_users_open", "list_users_dept", "list_users_role", "list_users_recent"},
 }
 
 // overviewDefault: Vorgabe im Programm eines Bereichs.
@@ -178,10 +180,20 @@ func (h *Handler) AreaOverviewPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
+	// Die Übersicht der Benutzerverwaltung gehört zum Bereich Verwaltung und nur zu „Benutzer
+	// verwalten“; ohne das Recht gilt die Liste (dort sehen Vorgesetzte ihr Team).
+	area := key
+	if key == overviewUsersKey {
+		if !h.canManageUsers(r) {
+			http.Redirect(w, r, "/users", http.StatusFound)
+			return
+		}
+		area = "verwaltung"
+	}
 	// Bereich der Leiste aus ?bereich= (nav_areas.go), damit Reiter und Schnellstart passen
 	r2 := r.Clone(r.Context())
 	q := r2.URL.Query()
-	q.Set("bereich", key)
+	q.Set("bereich", area)
 	r2.URL.RawQuery = q.Encode()
 	b := h.baseData(r2, "uebersicht", "", "")
 	if !b.NewFrame {
@@ -193,6 +205,9 @@ func (h *Handler) AreaOverviewPage(w http.ResponseWriter, r *http.Request) {
 		if a.Key == key {
 			label = a.Label
 		}
+	}
+	if key == overviewUsersKey {
+		label = tr(b.Lang, "Benutzerverwaltung")
 	}
 	if label == "" { // Bereich ausgeblendet oder leer
 		http.Redirect(w, r, "/", http.StatusFound)

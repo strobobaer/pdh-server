@@ -135,8 +135,8 @@ func TestDesignWorkplaceCalmCenter(t *testing.T) {
 	}
 }
 
-// Der Baum trägt am Eintrag die Zeichenfläche und den Verweis „Alter Editor“.
-func TestDesignTreeLeafOpensEditorWithOldLink(t *testing.T) {
+// Der Baum öffnet die Übersicht (nicht die Zeichenfläche) und trägt den Verweis „Alter Editor“.
+func TestDesignTreeLeafOpensOverviewWithOldLink(t *testing.T) {
 	docs := []*document.Document{{ID: "d1", Kind: string(document.KindLabelPart), Number: "E-1", Name: "Anlage"}}
 	rows := map[string]designDocRow{"d1": {ID: "d1", Edit: "/design/d/d1/edit", Old: "/labels/designer/d1?alt=1"}}
 	v := buildDesignTree("de", docs, "", "d1", rows)
@@ -144,7 +144,7 @@ func TestDesignTreeLeafOpensEditorWithOldLink(t *testing.T) {
 	if leaf == nil {
 		t.Fatalf("kein Blatt im Baum: %+v", v)
 	}
-	if leaf.URL != "/design/d/d1/edit" || leaf.Alt != "/labels/designer/d1?alt=1" {
+	if leaf.URL != "/design?art=label.part&doc=d1" || leaf.Alt != "/labels/designer/d1?alt=1" {
 		t.Errorf("Blatt: %+v", leaf)
 	}
 	out := renderFragment(t, loadTestTemplates(t), "work-tree-leaf", *leaf)

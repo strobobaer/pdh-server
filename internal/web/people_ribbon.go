@@ -215,6 +215,11 @@ func orgAct(f *peopleFrame, leaf string) workAct {
 
 func peoplePageActs(b *BaseData) pageActs {
 	f := b.People
+	if f.Page == "overview" && b.Overview != nil { // Widget-Raster: Band der Übersicht und die Ansichten
+		a := overviewPageActs(b)
+		a.Band = append(a.Band, peopleViewGroup(b))
+		return a
+	}
 	a := pageActs{Band: peopleBandGroups(b)}
 	if f.Page == "user" && f.Person != "" {
 		var tabs []ribbonItem

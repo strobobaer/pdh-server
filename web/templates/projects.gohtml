@@ -101,7 +101,9 @@ async function submitProjectForm(form){
   try{
     const res=await fetch('/api/v1/projects/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     const json=await res.json(); if(!res.ok||!json.success) throw new Error(json.error||'Fehler');
-    window.location.href=form.dataset.back||'/projects';
+    // neue Oberfläche: beim neuen Projekt weiterarbeiten statt zur Liste
+    const id=window.pdhStay&&json.data&&json.data.id;
+    window.location.href=id?'/projects/'+encodeURIComponent(id):form.dataset.back||'/projects';
   }catch(e){result.innerHTML='<span style="color:var(--red)">Fehler: '+escapeHtml(e.message)+'</span>'}
   return false;
 }

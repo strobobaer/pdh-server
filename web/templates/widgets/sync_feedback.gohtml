@@ -6,7 +6,7 @@
 {{$p := .P}}
 {{$c := .Feedback}}
 {{$fb := $c.FB}}
-{{$edit := and .CanEdit (not .ReadErr)}}
+{{$edit := and .FormOpen (not .ReadErr)}}
 {{$off := or (not $edit) $c.Off}}
 {{if not $p.SourceTable}}
 <div class="card"><div class="rec-sub"><i class="ti ti-info-circle"></i> {{t "Wähle zuerst im Schritt"}} <a href="/sync/{{$p.ID}}?tab=source" style="color:var(--accent)">{{t "Quelle"}}</a> {{t "eine Tabelle. Danach legst du hier die Rückmeldung fest."}}</div></div>
@@ -81,7 +81,7 @@
     {{if not $c.HasComments}}<div class="sy-warn sy-fb-warn"><i class="ti ti-alert-triangle"></i><span>{{t "Maßnahmen brauchen eine Kommentartabelle – lege sie im Schritt"}} <a href="/sync/{{$p.ID}}?tab=comments" style="color:var(--accent)">{{t "Kommentare"}}</a> {{t "fest oder schalte Maßnahmen aus."}}</span></div>{{end}}
   </div>
 </fieldset>
-  {{if .CanEdit}}
+  {{if .FormOpen}}
   <div class="sy-fb-actions">
     <button class="btn btn-primary" type="submit" {{if $off}}disabled{{end}}><i class="ti ti-device-floppy"></i> {{t "Rückmeldung speichern"}}</button>
     <span class="sy-note">{{t "Einschalten und geänderte Angaben setzen das Profil auf „Entwurf“; es muss danach neu getestet werden. Nur ausschalten lässt es laufen, wie es ist."}}</span>
@@ -89,7 +89,7 @@
   {{end}}
 </form>
 {{/* Ausschalten geht immer, auch ohne „Schreiben erlaubt“ und ohne lesbare Fremddatenbank. */}}
-{{if and .CanEdit $c.Active $off}}
+{{if and .FormOpen $c.Active $off}}
 <form method="POST" action="/sync/{{$p.ID}}/feedback-web" class="sy-fb-off">
   <input type="hidden" name="fb_off" value="1">
   <button class="btn" type="submit"><i class="ti ti-power"></i> {{t "Rückmeldung ausschalten"}}</button>
@@ -116,7 +116,7 @@
     {{end}}
   </div>
 </fieldset>
-{{if .CanEdit}}
+{{if .FormOpen}}
 <div class="sy-fb-actions">
   <button class="btn btn-primary" type="submit"{{if not $edit}} disabled{{end}}><i class="ti ti-device-floppy"></i> {{t "Eingangsbestätigung speichern"}}</button>
   <span class="sy-note">{{t "Das Profil bleibt dabei in seinem Zustand."}}</span>

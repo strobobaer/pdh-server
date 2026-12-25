@@ -375,7 +375,7 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Stand der Umgebungen
 
-- **`main`:** 0.82.414 (Geplanter Stillstand, Update-Prüfung; davor Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
+- **`main`:** 0.82.415 (Übersichten, im Bearbeiten bleiben; davor Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
 - **`pipi`** (10.10.0.3, produktiv): 0.82.413 (25.12.2026). Domain ist **pipi.online** (`pipi.online`,
   `muss.pipi.online`, `home.pipi.online` zeigen das PDH).
 - **Testverbund** (`pdh`, `pdh-server`, Zeuge): VMs aus.
@@ -384,9 +384,7 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Offen am Betrieb (24.12.2026)
 
-- `core.pipi.online` (Nextcloud): zurückgestellt. Fehlt: Nextcloud-Adresse im PDH speichern, Neustart, Zertifikat in
-  den Server-Einstellungen holen, danach im Tunnel „Origin Server Name“ setzen und „No TLS Verify“ ausschalten.
-  Solange zeigt das PDH noch auf `cloud.strobl-home.net`, der Nextcloud-Abgleich schlägt fehl.
+- `core.pipi.online` (Nextcloud): funktioniert (Anwender 25.12.2026).
 - `mqtt.pipi.online`: Tunnelziel muss `http://localhost:8093` sein (nicht https).
 - Der MCP-Server „pdh“ zeigt noch auf `pdh.strobl-home.net` (kein DNS mehr).
 - **Gemeldeter Fehler:** Cloudflare-Tunnel, „Speichern“ im Menüband speichert nicht (klassischer Knopf schon).
@@ -417,24 +415,21 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Teil 1 (Dienste am Server samt Nextcloud) mit 0.82.411 gebaut; offen Teil 2 und 3, Browserprüfung von Teil 1.
 11. **Grafana: „geplant“ getrennt zählen** (Rest aus Produktionszeit, 0.82.400): Ansichten und Dashboards zählen
     gekennzeichnete Störungen, Tickets und Aufgaben noch als offen; braucht eine neue Migration nach 463.
-12. **Offene Frage Baum (0.82.404/405):** Eigene Übersicht für Rollen,
-    Abgleich-Profile und Design-Bibliothek (starten heute direkt bearbeitbar)?
-13. **Meldung bei „Feldsätze“/„Historie“ auf der Benutzerseite** (Anwender 24.12.2026): Lokal nicht nachstellbar; Bildschirmfoto, Gerät und Browser fehlen.
 
 Fertig, aber noch nicht scharf: Rechte-Hierarchie und Abteilungssicht des Administrators (beide „nur melden“),
 `/uploads` („nur melden“), strenge Skript-Regel (nur melden; Durchsetzen braucht Nonce in den Vorlagen).
 
 ### Wartet auf den Anwender
 
-1. Freigabe, die alten Editoren und `label_templates` zu entfernen.
-2. **`/uploads` auf „durchsetzen“:** Zähler auf Verwaltung → Security lesen, danach Cloudflare-Cache leeren, keine
-   Cache-Regel und kein eigenes nginx-`location` für `/uploads`. Notbremse:
-   `UPDATE app_settings SET value='off' WHERE key='security.uploads_mode';`
+1. Alte Editoren und `label_templates`: Entfernen **freigegeben (Anwender 25.12.2026), aber erst nach ausführlichen Tests**.
+2. **`/uploads` auf „durchsetzen“:** **erst nach dem letzten Serverumzug** (Anwender 25.12.2026). Dann Zähler auf
+   Verwaltung → Security lesen, Cloudflare-Cache leeren, keine Cache-Regel und kein eigenes nginx-`location` für
+   `/uploads`. Notbremse: `UPDATE app_settings SET value='off' WHERE key='security.uploads_mode';`
 3. Vor dem Scharfschalten von `rights.admin_home` und `rights.hierarchy`: Folgepunkte im Archiv 2026-12-23.
 4. Entscheidungen: Lösungsverlauf länger als die Fremdspalte; Kommentar-Import ohne „Schreiben erlaubt“;
    Papierkorb am Ticket; Kennzeichen „Rüsten“ ohne `setup.view`; Zeiterfassung F1–F5; Vorgänge-Liste mit Detail
    (Fragen A–C); Projektmodus; Veröffentlichung (Lizenz, Marke, private Domain in Dateien).
-5. Zweites Sicherungsziel; Datenschutz/Betriebsrat vor Telegram-/Mail-Einsatz und Personenauswertungen;
+5. Zweites Sicherungsziel: **nach Abarbeitung der offenen Punkte** (Anwender 25.12.2026). Weiter: Datenschutz/Betriebsrat vor Telegram-/Mail-Einsatz und Personenauswertungen;
    Telegram-Bot-Token und Mail-Eingang einrichten.
 6. **Nummern:** 0.90.0 vergibt nur der Anwender.
 

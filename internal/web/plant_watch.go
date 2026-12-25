@@ -577,6 +577,7 @@ func (h *Handler) PlantWatchSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.iconChoicesChanged() // gewähltes Symbol sofort in die Symbol-Stildatei einbetten
+	w.Header().Set(stayCreatedHeader, id) // neu angelegt: im Bearbeiten bleiben (stay_edit.go)
 	http.Redirect(w, r, watchBack(id, "Übersicht „"+name+"“ gespeichert", nil), http.StatusSeeOther)
 }
 

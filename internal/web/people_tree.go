@@ -17,6 +17,7 @@ import (
 // Blatt-Kennungen der festen Blätter und der Knoten dieses Baums.
 const (
 	peopleLeafOrg   = "leaf-org"
+	peopleLeafOver  = "leaf-overview"
 	peopleLeafChart = "leaf-chart"
 	peopleNodeStr   = "g:struktur"
 	peopleNoneID    = "none"
@@ -34,6 +35,8 @@ type peopleFrame struct {
 	Person string     // gewählte Person: Detailseite oder aufgeklappte Zeile
 	Acts   peopleActs // was die Person an dieser Person darf
 	Role   *rolesSel  // Rollenseite (Art "roles"): gewählte Rolle, nil = keine
+	// Editing: Rollenseite, der Stift (?edit=1) hat sie zum Bearbeiten geöffnet.
+	Editing bool
 }
 
 // peopleRow: eine Person für den Baum.
@@ -104,6 +107,8 @@ func peoplePageFor(path string, q url.Values) (kind, sel string, ok bool) {
 	switch {
 	case path == "/users":
 		return "people", "", true
+	case path == overviewUsersURL:
+		return "people", "overview", true
 	case strings.HasPrefix(path, "/users/"):
 		id, _, _ := strings.Cut(strings.TrimPrefix(path, "/users/"), "/")
 		switch id {
@@ -140,6 +145,8 @@ func buildPeopleTree(depts []deptView, people []peopleRow, sel peopleFrame, canO
 	switch {
 	case strings.HasPrefix(sel.Sel, "u:"):
 		selLeaf = strings.TrimPrefix(sel.Sel, "u:")
+	case sel.Sel == "overview":
+		selLeaf = peopleLeafOver
 	case sel.Sel == "org":
 		selLeaf = peopleLeafOrg
 	case sel.Sel == "chart":
@@ -151,6 +158,9 @@ func buildPeopleTree(depts []deptView, people []peopleRow, sel peopleFrame, canO
 		name := tr(lang, "Struktur")
 		in.Nodes = append(in.Nodes, treeFlat{ID: peopleNodeStr, Name: name, Path: name, Icon: "ti-sitemap"})
 		in.Keep = map[string]bool{peopleNodeStr: true}
+		if canOrg { // canOrg = „Benutzer verwalten“
+			in.Leaves[peopleNodeStr] = append(in.Leaves[peopleNodeStr], treeLeaf{ID: peopleLeafOver, Title: tr(lang, "Übersicht"), URL: overviewUsersURL, Icon: "ti-layout-dashboard"})
+		}
 		if canOrg {
 			in.Leaves[peopleNodeStr] = append(in.Leaves[peopleNodeStr], treeLeaf{ID: peopleLeafOrg, Title: tr(lang, "Abteilungen & Gruppen"), URL: "/admin/org-units", Icon: "ti-users-group"})
 		}
@@ -297,7 +307,7 @@ func (h *Handler) attachPeopleTree(r *http.Request, b *BaseData) {
 	switch {
 	case strings.HasPrefix(sel, "u:"):
 		f.Page, f.Person = "user", strings.TrimPrefix(sel, "u:")
-	case sel == "org" || sel == "chart":
+	case sel == "org" || sel == "chart" || sel == "overview":
 		f.Page = sel
 	default:
 		f.Page = "users"
