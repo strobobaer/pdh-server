@@ -1,6 +1,6 @@
 # Generalüberholung: Wartung und Projekt verbunden, mit Budget und Ressourcen
 
-Stand 25.12.2026, **zur Bestätigung**.
+Stand 25.12.2026, **bestätigt** (Anwender: „passt so mit den vier Empfehlungen“).
 
 ## Ziel
 
@@ -77,7 +77,7 @@ Beide nur mit dem jeweiligen Recht und innerhalb der Abteilungsgrenze.
 
 Bestellwesen, Rechnungseingang, Angebote, Gantt-Diagramm, Übernahme ins Fremdsystem.
 
-## Offene Fragen (mit Empfehlung)
+## Entschieden (Empfehlungen bestätigt)
 
 1. **Stundensatz:** Woher kommt der Euro-Wert der eigenen Arbeit? *Empfehlung: ein Stundensatz je Kostenstelle;
    fehlt er, zeigt das PDH nur Stunden.*

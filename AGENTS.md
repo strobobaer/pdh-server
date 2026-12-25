@@ -394,6 +394,8 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst prüfen, was schon gebaut ist.
 
+0. **Generalüberholung** (Entwurf `2026-12-25-generalueberholung-design.md`, **bestätigt 25.12.2026** samt den vier
+   Empfehlungen): drei Versionen – Verbindung Wartung–Projekt, Budget, Ressourcen; Bau nach den laufenden Paketen.
 1. **D9d** Ausfüllformulare: Terminal gebaut. Server-Schnittstelle und App **freigegeben (Anwender 25.12.2026),
    Bau nach der Generalüberholung**, mit den drei Empfehlungen aus `2026-12-24-d9d-terminal-offline-design.md`
    (Terminal-Kachel aus, eigenes App-Recht, Serverzeit bei Offline-Unterschrift).
