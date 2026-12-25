@@ -156,12 +156,13 @@ Welches Schreibrecht nötig ist, sagt **jedes Werkzeug selbst** statt pauschal `
   das PDH Adressen abrufen lassen. Der Code ist an `client_id`, Rücksprung und `resource` gebunden. Keine offene Registrierung (DCR).
 - Ungültige `client_id` oder Rücksprungadresse: Fehlerseite im PDH, **nie** weiterleiten. Andere Fehler: zurück an Claude mit `error` und `state`.
 - `/oauth/authorize` prüft und legt die Anfrage unter einer kurzen Zufallskennung ab (10 min, Datenbank), weil der Rückweg nach der Anmeldung höchstens 500 Zeichen fasst.
-  Die Kennung ist an den Browser gebunden (eigenes Cookie, HttpOnly). Obergrenze und Aufräumen gegen Überfluten.
+  Die Kennung ist an den Browser gebunden (eigenes Cookie, HttpOnly). Obergrenze insgesamt (200) und je Absender (10), Zählen und Einfügen unter einer Sperre; dazu Aufräumen gegen Überfluten.
+- Rücksprung an den eigenen Rechner (Loopback): Die Freigabeseite nennt Adresse und Port und stellt das Programm nicht als „Claude“ dar, denn das PDH kann nicht prüfen, was dort lauscht.
 - Freigeben nur als echte Person: nicht am Terminal, nicht mit Kartensitzung, nicht als Systembenutzer, nicht am Spiegel, nicht in der Wartung. Schutz gegen fremde Seiten und Einbetten in Rahmen.
   Falsche Kennwörter bremst die Anmeldebremse (Paket 0a).
-- Code: einmal gültig, 60 Sekunden, nur als SHA-256 gespeichert; zweites Einlösen zieht die Verbindung zurück. PKCE S256 ist Pflicht.
+- Code: einmal gültig, 60 Sekunden, nur als SHA-256 gespeichert; zweites Einlösen zieht die Verbindung zurück, aber nur mit passender `client_id`, Rücksprung und PKCE-Wert. PKCE S256 ist Pflicht. Der Schalter „Verbindung von außen“ wird beim Speichern von Code und Token in derselben Transaktion noch einmal geprüft.
 - Zugriffs-Token 1 Stunde (`pdhmca_…`), Erneuerungs-Token (`pdhmcr_…`) wechselt bei jeder Nutzung. Das vorige gilt noch 60 Sekunden (verlorene Antwort, gleichzeitiges Erneuern) und
-  liefert dann ein eigenes, gleichwertiges Paar, höchstens drei nebeneinander. Danach gilt seine Nutzung als Diebstahl und beendet die ganze Verbindung.
+  liefert dann ein neues Paar, das den zuvor ausgestellten Nachfolger ablöst: Es lebt immer nur eine Kette. Das Zugriffs-Token des abgelösten Nachfolgers endet sofort, sein Erneuerungs-Token gilt nur noch in derselben Frist. Danach gilt die Nutzung als Diebstahl und beendet die ganze Verbindung.
   Erneuern verlängert die 90 Tage nicht.
 - Die Token gelten nur an `/mcp`, nie für Oberfläche, Schnittstelle oder App. Sie stehen nie im Protokoll.
 - Eine Verbindung ist eine Zeile in `mcp_tokens` (Art „connector“), ihre Token-Paare stehen in einer eigenen Tabelle. So gelten Takt, Höchstzahl, Aufrufprotokoll und Widerruf unverändert.

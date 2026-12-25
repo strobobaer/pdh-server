@@ -51,7 +51,6 @@ const (
 	mcpAccessTTL        = time.Hour           // Zugriffs-Token
 	mcpRefreshGrace     = 60 * time.Second    // voriges Erneuerungs-Token gilt noch
 	mcpConnTTL          = 90 * 24 * time.Hour // Verbindung
-	mcpMaxLivePairs     = 3                   // gleichwertige Paare nebeneinander
 	mcpMaxPending       = 200                 // offene Freigabeanfragen insgesamt
 	mcpMaxPendingSender = 10                  // davon je Absender (IPv6 je /64)
 )
@@ -188,6 +187,46 @@ func mcpRedirectBack(w http.ResponseWriter, r *http.Request, redirect string, q 
 	http.Redirect(w, r, redirect+"?"+q.Encode(), http.StatusFound)
 }
 
+// mcpStoreAuthReq merkt die Anfrage, solange die Obergrenzen (insgesamt und je Absender) es
+// zulassen. Zählen und Einfügen laufen unter einer Sperre, damit gleichzeitige Anfragen die
+// Grenzen nicht überholen.
+func (h *Handler) mcpStoreAuthReq(ctx context.Context, sender, refHash, cookieHash, client, redirect, state, challenge, scope string) (full bool, err error) {
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('mcp_oauth_requests'))`); err != nil {
+		return false, err
+	}
+	var all, own int
+	if err := tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE sender = $1) FROM mcp_oauth_requests WHERE expires_at > now()`, sender).
+		Scan(&all, &own); err != nil {
+		return false, err
+	}
+	if all >= mcpMaxPending || own >= mcpMaxPendingSender {
+		return true, nil
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO mcp_oauth_requests (ref_hash, cookie_hash, client_id, redirect_uri, state, code_challenge, scope, expires_at, sender)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, now() + make_interval(secs => $8), $9)`,
+		refHash, cookieHash, client, redirect, state, challenge, scope, mcpAuthReqTTL.Seconds(), sender); err != nil {
+		return false, err
+	}
+	return false, tx.Commit(ctx)
+}
+
+// mcpSwitchInTx: Schalter „Verbindung von außen“ beim Speichern von Code und Token noch einmal
+// prüfen; die Zeile bleibt bis zum Ende der Transaktion gesperrt.
+func mcpSwitchInTx(ctx context.Context, tx pgx.Tx) error {
+	var v string
+	err := tx.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1 FOR SHARE`, keyMCPConnector).Scan(&v)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows), err == nil && v != "1":
+		return errMCPOff
+	}
+	return err
+}
+
 func mcpCookieName(ref string) string { return "pdh_oauth_" + mcpHash(ref)[:12] }
 
 // mcpAuthorize: GET /oauth/authorize – prüfen, merken (10 Minuten, an den Browser gebunden) und
@@ -234,25 +273,17 @@ func (h *Handler) mcpAuthorize(w http.ResponseWriter, r *http.Request, base stri
 		back("server_error")
 		return
 	}
-	var pending int
 	_, _ = h.db.Exec(ctx, `DELETE FROM mcp_oauth_requests WHERE expires_at < now()`)
 	_, _ = h.db.Exec(ctx, `DELETE FROM mcp_oauth_codes WHERE expires_at < now() - interval '1 day'`)
-	if err := h.db.QueryRow(ctx, `SELECT count(*) FROM mcp_oauth_requests`).Scan(&pending); err != nil || pending >= mcpMaxPending {
-		back("temporarily_unavailable")
-		return
-	}
-	// Damit ein einzelner Absender die Plätze nicht für alle belegen kann.
-	sender := mcpSender(h.requestOrigin(r).Addr)
-	if err := h.db.QueryRow(ctx, `SELECT count(*) FROM mcp_oauth_requests WHERE sender = $1`, sender).Scan(&pending); err != nil || pending >= mcpMaxPendingSender {
-		back("temporarily_unavailable")
-		return
-	}
-	if _, err := h.db.Exec(ctx, `INSERT INTO mcp_oauth_requests (ref_hash, cookie_hash, client_id, redirect_uri, state, code_challenge, scope, expires_at, sender)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, now() + make_interval(secs => $8), $9)`,
-		mcpHash(ref), mcpHash(cookie), client, redirect, state, q.Get("code_challenge"), truncateRunes(q.Get("scope"), 200),
-		mcpAuthReqTTL.Seconds(), sender); err != nil {
+	full, err := h.mcpStoreAuthReq(ctx, mcpSender(h.requestOrigin(r).Addr), mcpHash(ref), mcpHash(cookie), client, redirect, state,
+		q.Get("code_challenge"), truncateRunes(q.Get("scope"), 200))
+	if err != nil {
 		componentLog("mcp").Error().Err(err).Msg("connector: anfrage merken")
 		back("server_error")
+		return
+	}
+	if full {
+		back("temporarily_unavailable")
 		return
 	}
 	// SameSite=Lax: der Rückweg nach der Anmeldung ist ein Seitenaufruf, das Formular kommt vom PDH selbst.
@@ -270,7 +301,8 @@ type mcpConsentData struct {
 	Brand            Branding
 	Ref              string
 	Person           string
-	Target           string // „claude.ai“ bzw. „dieser Rechner“
+	Target           string // „claude.ai“ bzw. Adresse und Port am eigenen Rechner
+	Local            bool   // Rücksprung an ein Programm auf diesem Rechner (nicht nachweislich Claude)
 	CanWrite         bool
 	Error            string
 	Block            string // Freigabe geht nicht: Grund
@@ -375,6 +407,7 @@ func (h *Handler) mcpConsentPage(r *http.Request, ref string) (*mcpConsentData, 
 	if p, err := url.Parse(q.Redirect); err == nil {
 		d.Target = p.Host
 	}
+	d.Local = mcpLoopbackRe.MatchString(q.Redirect)
 	if msg := h.mcpConsentBlock(r, u); msg != "" {
 		d.Block = tr(lang, msg)
 		return d, q, http.StatusForbidden
@@ -443,6 +476,9 @@ func (h *Handler) MCPConsentWeb(w http.ResponseWriter, r *http.Request) {
 		d.Error = tr(d.Lang, "Höchstens %d gültige Zugänge – bitte unter „KI-Zugang (MCP)“ erst einen zurückziehen.", mcpMaxActive)
 		h.renderMCPConsent(w, http.StatusConflict, d)
 		return
+	case errors.Is(err, errMCPOff):
+		http.NotFound(w, r)
+		return
 	case errors.Is(err, errMCPGone):
 		d.Gone = true
 		h.renderMCPConsent(w, http.StatusBadRequest, d)
@@ -463,13 +499,15 @@ func (h *Handler) MCPConsentWeb(w http.ResponseWriter, r *http.Request) {
 var (
 	errMCPTooMany = errors.New("zu viele zugänge")
 	errMCPGone    = errors.New("anfrage weg")
+	errMCPOff     = errors.New("verbindung von außen ausgeschaltet")
 )
 
 func mcpClientName(redirect string) string {
 	if mcpRedirects[redirect] {
 		return "Claude"
 	}
-	return "Claude Code"
+	// Loopback: welches Programm dort lauscht, weiß das PDH nicht.
+	return "Programm am eigenen Rechner"
 }
 
 // mcpGrant legt die Verbindung an und gibt den Einmal-Code. Die Anfrage und das 15-Minuten-Fenster
@@ -488,6 +526,9 @@ func (h *Handler) mcpGrant(ctx context.Context, uid string, q mcpAuthReq, scope 
 		return "", err
 	}
 	defer tx.Rollback(ctx)
+	if err := mcpSwitchInTx(ctx, tx); err != nil {
+		return "", err
+	}
 	var one int
 	if err := tx.QueryRow(ctx, `SELECT 1 FROM users WHERE id = $1::uuid FOR UPDATE`, uid).Scan(&one); err != nil {
 		return "", err
@@ -599,6 +640,9 @@ func (h *Handler) mcpConnUser(ctx context.Context, userID string, created time.T
 }
 
 func (h *Handler) mcpIssuePair(ctx context.Context, tx pgx.Tx, c mcpConn) (map[string]any, error) {
+	if err := mcpSwitchInTx(ctx, tx); err != nil {
+		return nil, err
+	}
 	access, err := mcpRandom(mcpAccessPrefix)
 	if err != nil {
 		return nil, err
@@ -648,6 +692,8 @@ func (h *Handler) mcpTokenEndpoint(w http.ResponseWriter, r *http.Request, base 
 		return
 	}
 	switch {
+	case errors.Is(err, errMCPOff):
+		mcpOAuthError(w, http.StatusServiceUnavailable, "temporarily_unavailable")
 	case errors.Is(err, errMCPGrant), errors.Is(err, pgx.ErrNoRows):
 		mcpOAuthError(w, http.StatusBadRequest, "invalid_grant")
 	case err != nil:
@@ -684,6 +730,9 @@ func (h *Handler) mcpExchangeCode(ctx context.Context, f url.Values) (map[string
 		FROM mcp_oauth_codes WHERE code_hash = $1 FOR UPDATE`, hash).Scan(&client, &redirect, &challenge, &live, &used); err != nil {
 		return nil, err
 	}
+	if f.Get("client_id") != client || f.Get("redirect_uri") != redirect || !mcpPKCEOK(f.Get("code_verifier"), challenge) {
+		return nil, errMCPGrant // ohne Nachweis darf niemand die Verbindung beenden
+	}
 	if used {
 		if err := mcpRevokeConn(ctx, tx, c.ID); err != nil {
 			return nil, err
@@ -694,7 +743,7 @@ func (h *Handler) mcpExchangeCode(ctx context.Context, f url.Values) (map[string
 		componentLog("mcp").Warn().Str("user", c.UserID).Str("verbindung", c.ID).Msg("connector: code zweimal eingelöst – verbindung zurückgezogen")
 		return nil, errMCPGrant
 	}
-	if !live || f.Get("client_id") != client || f.Get("redirect_uri") != redirect || !mcpPKCEOK(f.Get("code_verifier"), challenge) {
+	if !live {
 		return nil, errMCPGrant
 	}
 	if _, ok := h.mcpConnUser(ctx, c.UserID, c.Created); !ok {
@@ -714,7 +763,10 @@ func (h *Handler) mcpExchangeCode(ctx context.Context, f url.Values) (map[string
 }
 
 // mcpRefresh: Erneuerungs-Token wechselt bei jeder Nutzung. Das vorige gilt noch 60 Sekunden
-// (verlorene Antwort, gleichzeitiges Erneuern); danach gilt seine Nutzung als Diebstahl.
+// (verlorene Antwort, gleichzeitiges Erneuern); danach gilt seine Nutzung als Diebstahl. Es lebt
+// immer nur eine Kette: Wird ein Token in der Frist noch einmal eingelöst, ist der zuvor
+// ausgestellte Nachfolger abgelöst (sein Zugriffs-Token endet sofort, seine spätere Nutzung nach
+// der Frist beendet die Verbindung).
 // Die 90 Tage der Verbindung verlängern sich nicht.
 func (h *Handler) mcpRefresh(ctx context.Context, f url.Values) (map[string]any, error) {
 	hash := mcpHash(f.Get("refresh_token"))
@@ -755,13 +807,10 @@ func (h *Handler) mcpRefresh(ctx context.Context, f url.Values) (map[string]any,
 		}
 		return nil, errMCPGrant
 	}
-	if rotated {
-		var live int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM mcp_oauth_pairs WHERE token_id = $1::uuid AND rotated_at IS NULL`, c.ID).Scan(&live); err != nil {
+	if rotated { // in der Frist noch einmal: den bisherigen Nachfolger ablösen
+		if _, err := tx.Exec(ctx, `UPDATE mcp_oauth_pairs SET rotated_at = now(), access_expires = now()
+			WHERE token_id = $1::uuid AND rotated_at IS NULL`, c.ID); err != nil {
 			return nil, err
-		}
-		if live >= mcpMaxLivePairs {
-			return nil, errMCPGrant
 		}
 	} else if _, err := tx.Exec(ctx, `UPDATE mcp_oauth_pairs SET rotated_at = now() WHERE id = $1::uuid`, pairID); err != nil {
 		return nil, err

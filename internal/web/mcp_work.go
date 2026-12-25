@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/assignees"
 	recorigin "pdh/internal/core/origin"
@@ -119,6 +120,10 @@ func (h *Handler) mcpWorkMayEdit(r *http.Request, kind, id string) bool {
 // mcpWorkStand: Prüfwert über alles, was get_record zu einem Vorgang zeigt (Felder,
 // Maßnahmen, Kommentare, Zuständige).
 func (h *Handler) mcpWorkStand(ctx context.Context, kind, id string) (string, error) {
+	return mcpWorkStandOn(ctx, h.db, kind, id)
+}
+
+func mcpWorkStandOn(ctx context.Context, db assignees.Q, kind, id string) (string, error) {
 	am := actionModules[kind]
 	q := `SELECT md5(to_jsonb(r)::text
 		|| COALESCE((SELECT string_agg(to_jsonb(x)::text, '|' ORDER BY x.id) FROM ` + am.ActionsTable + ` x WHERE x.` + am.FK + ` = r.id), '')`
@@ -126,10 +131,10 @@ func (h *Handler) mcpWorkStand(ctx context.Context, kind, id string) (string, er
 		q += ` || COALESCE((SELECT string_agg(to_jsonb(c)::text, '|' ORDER BY c.id) FROM ` + cm.CommentsTable + ` c WHERE c.` + cm.FK + ` = r.id), '')`
 	}
 	var sum string
-	if err := h.db.QueryRow(ctx, q+`) FROM `+completionKinds[kind].Table+` r WHERE r.id = $1::uuid`, id).Scan(&sum); err != nil {
+	if err := db.QueryRow(ctx, q+`) FROM `+completionKinds[kind].Table+` r WHERE r.id = $1::uuid`, id).Scan(&sum); err != nil {
 		return "", err
 	}
-	people, err := assignees.List(ctx, h.db, kind, id)
+	people, err := assignees.List(ctx, db, kind, id)
 	if err != nil {
 		return "", err
 	}
@@ -140,7 +145,11 @@ func mcpShort(s string) string { return "-" + mcpHash(s)[:8] }
 
 // mcpCheckStand: der mitgegebene „stand“ muss zum jetzigen passen.
 func (h *Handler) mcpCheckStand(ctx context.Context, a mcpArgs, kind, id string) error {
-	now, err := h.mcpWorkStand(ctx, kind, id)
+	return mcpCheckStandOn(ctx, h.db, a, kind, id)
+}
+
+func mcpCheckStandOn(ctx context.Context, db assignees.Q, a mcpArgs, kind, id string) error {
+	now, err := mcpWorkStandOn(ctx, db, kind, id)
 	if err != nil {
 		return errors.New("Der Vorgang konnte nicht gelesen werden – bitte später erneut versuchen.")
 	}
@@ -152,6 +161,70 @@ func (h *Handler) mcpCheckStand(ctx context.Context, a mcpArgs, kind, id string)
 		return errors.New("Der Vorgang wurde inzwischen geändert – nichts geschrieben. Bitte mit get_record neu lesen. Neuer stand: " + now)
 	}
 	return nil
+}
+
+// mcpWorkBegin sperrt den Vorgang für den Rest der Transaktion und prüft unter der Sperre Stand,
+// Archiv und Bau-Sperre – dazwischen kann niemand mehr etwas ändern. Liefert den Status.
+func (h *Handler) mcpWorkBegin(r *http.Request, a mcpArgs, kind, id string) (tx pgx.Tx, status string, err error) {
+	ctx := r.Context()
+	if tx, err = h.db.Begin(ctx); err != nil {
+		return nil, "", errors.New(h.errText(r, err))
+	}
+	var archived bool
+	err = tx.QueryRow(ctx, `SELECT status::text, archived_at IS NOT NULL FROM `+completionKinds[kind].Table+` WHERE id = $1::uuid FOR UPDATE`, id).
+		Scan(&status, &archived)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		err = errors.New("Vorgang nicht gefunden.")
+	case err != nil:
+		err = errors.New(h.errText(r, err))
+	default:
+		err = mcpCheckStandOn(ctx, tx, a, kind, id)
+	}
+	if u := getUser(r); err == nil && h.recordLocked(ctx, u.ID, string(u.Role), myWorkKind[kind].scopeRef, id) {
+		err = errors.New("Vorgang nicht gefunden oder keine Berechtigung.")
+	}
+	if err == nil && archived {
+		err = errors.New("Der Vorgang ist archiviert – erst im PDH aus dem Archiv zurückholen.")
+	}
+	if err != nil {
+		_ = tx.Rollback(ctx)
+		return nil, "", err
+	}
+	return tx, status, nil
+}
+
+// mcpStatusIn schreibt den Statuswechsel in der Transaktion, mcpStatusDone zieht danach nach
+// (wie workSetStatusFrom).
+func (h *Handler) mcpStatusIn(ctx context.Context, tx pgx.Tx, kind, id, from, to, uid string) error {
+	var changed bool
+	var err error
+	switch kind {
+	case "ticket":
+		changed, err = h.tickets.UpdateStatusIn(ctx, tx, id, from, tickets.Status(to), uid)
+	case "fault":
+		changed, err = h.faults.UpdateStatusIn(ctx, tx, id, from, faults.FaultStatus(to), uid)
+	case "task":
+		changed, err = h.tasks.UpdateStatusIn(ctx, tx, id, from, tasks.Status(to))
+	default:
+		return uiError("Unbekannter Vorgang")
+	}
+	if err == nil && !changed {
+		return errWorkMoveChanged
+	}
+	return err
+}
+
+func (h *Handler) mcpStatusDone(ctx context.Context, kind, id, from, to, uid, msg string) {
+	switch kind {
+	case "ticket":
+		h.tickets.StatusChanged(ctx, id, tickets.Status(to), uid)
+	case "fault":
+		h.faults.StatusChanged(ctx, id, faults.FaultStatus(to), uid)
+	case "task":
+		h.tasks.StatusChanged(ctx, id, tasks.Status(to), uid)
+		h.addHistory(ctx, historyRef(kind), id, "status", "status", from, to, msg, uid)
+	}
 }
 
 // mcpWorkResult: Ergebnis mit neuem Stand.
@@ -449,10 +522,6 @@ func (h *Handler) mcpWorkUpdate(r *http.Request, raw json.RawMessage) (string, e
 		}
 	}
 	k := workKinds[kind]
-	rec, err := h.workMoveLoad(ctx, k, id)
-	if err != nil {
-		return "", errors.New("Vorgang nicht gefunden.")
-	}
 	status := a.Str("status")
 	var wait waitSpec
 	if a.Has("status") {
@@ -466,82 +535,82 @@ func (h *Handler) mcpWorkUpdate(r *http.Request, raw json.RawMessage) (string, e
 		}
 	}
 
-	var done []string
-	table := completionKinds[kind].Table
-	fail := func(err error) (string, error) {
-		msg := h.errText(r, err)
-		if len(done) > 0 {
-			h.mcpWorkHistory(r, kind, id, "Geändert: "+strings.Join(done, ", "))
-			msg += " Schon geändert: " + strings.Join(done, ", ") + "."
-		}
-		return "", errors.New(msg)
+	// Alles in einer Transaktion: Zeile sperren, Stand noch einmal prüfen, schreiben.
+	tx, current, err := h.mcpWorkBegin(r, a, kind, id)
+	if err != nil {
+		return "", err
 	}
-	if a.Has("title") || a.Has("description") || a.Has("priority") || (kind == "task" && due != nil) {
-		t := title
-		if t == "" && a.Has("description") {
-			t = rec.Title // ohne Titel schreibt der Dienst auch die Beschreibung nicht
-		}
-		if a.Has("title") && !a.Has("description") {
-			if err := h.db.QueryRow(ctx, `SELECT COALESCE(description, '') FROM tasks WHERE id = $1::uuid`, id).Scan(&desc); err != nil {
-				return fail(err)
-			}
-		}
-		in := &tasks.UpdateTaskInput{Title: t, Description: desc, Priority: tasks.Priority(prio)}
-		if due != nil {
-			in.DueDate = due.Format("2006-01-02")
-		}
-		if err := h.tasks.Update(ctx, id, in); err != nil {
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if closedStatus[current] {
+		return "", errors.New("Der Vorgang ist abgeschlossen oder archiviert – erst wieder öffnen (work_reopen).")
+	}
+	table := completionKinds[kind].Table
+	fail := func(err error) (string, error) { return "", errors.New(h.errText(r, err) + " Nichts geändert.") }
+	var done, sets []string
+	args := []any{id}
+	set := func(expr, label string, v any) {
+		args = append(args, v)
+		sets = append(sets, fmt.Sprintf(expr, len(args)))
+		done = append(done, label)
+	}
+	if a.Has("title") {
+		set("title = $%d", "Titel", title)
+	}
+	if a.Has("description") {
+		set("description = $%d", "Beschreibung", desc)
+	}
+	if a.Has("priority") && prio != "" {
+		set("priority = $%d", "Priorität", prio)
+	}
+	if due != nil && kind == "task" {
+		set("due_date = $%d", "Fälligkeit", due.Format("2006-01-02"))
+	} else if due != nil {
+		set("due_date = $%d", "Fälligkeit", *due)
+	}
+	if a.Has("responsible_id") {
+		set("responsible_to = $%d", "Verantwortlich", nullID(responsible))
+	}
+	if a.Has("asset_id") {
+		set("infrastructure_id = $%d::uuid", "Anlage", asset)
+	}
+	if len(sets) > 0 {
+		if _, err := tx.Exec(ctx, `UPDATE `+table+` SET `+strings.Join(sets, ", ")+`, updated_at = NOW() WHERE id = $1::uuid`, args...); err != nil {
 			return fail(err)
 		}
-		for _, x := range []struct{ arg, label string }{{"title", "Titel"}, {"description", "Beschreibung"}, {"priority", "Priorität"}, {"due_date", "Fälligkeit"}} {
-			if a.Has(x.arg) {
-				done = append(done, x.label)
-			}
-		}
 	}
-	if due != nil && kind != "task" {
-		var derr error
-		if kind == "fault" {
-			derr = h.faults.UpdateDueDate(ctx, id, due)
-		} else {
-			derr = h.tickets.UpdateDueDate(ctx, id, due)
-		}
-		if derr != nil {
-			return fail(derr)
-		}
-		done = append(done, "Fälligkeit")
-	}
+	var change assignees.Change
 	if a.Has("assignees") {
-		if _, err := assignees.Save(ctx, h.db, kind, id, people, u.ID); err != nil {
+		if change, err = assignees.Set(ctx, tx, kind, id, people, u.ID); err != nil {
 			return fail(err)
 		}
 		done = append(done, "Zuständige")
 	}
-	if a.Has("responsible_id") {
-		if _, err := h.db.Exec(ctx, `UPDATE `+table+` SET responsible_to = $1, updated_at = NOW() WHERE id = $2::uuid`, nullID(responsible), id); err != nil {
-			return fail(err)
-		}
-		done = append(done, "Verantwortlich")
-	}
-	if a.Has("asset_id") {
-		if _, err := h.db.Exec(ctx, `UPDATE `+table+` SET infrastructure_id = $1::uuid, updated_at = NOW() WHERE id = $2::uuid`, asset, id); err != nil {
-			return fail(err)
-		}
-		done = append(done, "Anlage")
-	}
-	if a.Has("status") && status != rec.Status {
-		if err := h.workSetStatusFrom(ctx, kind, id, rec.Status, status, u.ID, "Status geändert "+mcpVia(r)); err != nil {
+	move := a.Has("status") && status != current
+	if move {
+		if err := h.mcpStatusIn(ctx, tx, kind, id, current, status, u.ID); err != nil {
 			return fail(err)
 		}
 		done = append(done, "Status")
 	}
-	if a.Has("status") && status == waitStatus {
-		if err := h.setWaitOrRevert(ctx, kind, id, rec.Status, wait, u.ID); err != nil {
-			return fail(err)
-		}
-	}
-	if len(done) == 0 {
+	if len(done) == 0 && !(a.Has("status") && status == waitStatus) {
 		return "", errors.New("Keine Änderung angegeben.")
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fail(err)
+	}
+	if a.Has("assignees") {
+		assignees.Notify(ctx, kind, id, change, u.ID)
+	}
+	if move {
+		h.mcpStatusDone(ctx, kind, id, current, status, u.ID, "Status geändert "+mcpVia(r))
+	}
+	if a.Has("status") && status == waitStatus {
+		if err := h.setWaitOrRevert(ctx, kind, id, current, wait, u.ID); err != nil {
+			return "", errors.New(h.errText(r, err))
+		}
+		if len(done) == 0 {
+			done = append(done, "Wiedervorlage")
+		}
 	}
 	h.mcpWorkHistory(r, kind, id, "Geändert: "+strings.Join(done, ", "))
 	return h.mcpWorkResult(ctx, kind, id, "Geändert: "+strings.Join(done, ", ")+".")
@@ -716,16 +785,22 @@ func (h *Handler) mcpWorkReopen(r *http.Request, raw json.RawMessage) (string, e
 	if err := h.mcpCheckStand(ctx, a, kind, id); err != nil {
 		return "", err
 	}
-	rec, err := h.workMoveLoad(ctx, workKinds[kind], id)
+	tx, current, err := h.mcpWorkBegin(r, a, kind, id)
 	if err != nil {
-		return "", errors.New("Vorgang nicht gefunden.")
+		return "", err
 	}
-	if !closedStatus[rec.Status] {
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if !closedStatus[current] {
 		return "", errors.New("Der Vorgang ist nicht abgeschlossen.")
 	}
-	if err := h.workSetStatusFrom(ctx, kind, id, rec.Status, workKinds[kind].OpenStatuses[0], getUser(r).ID, "Wieder geöffnet "+mcpVia(r)); err != nil {
+	uid, to := getUser(r).ID, workKinds[kind].OpenStatuses[0]
+	if err := h.mcpStatusIn(ctx, tx, kind, id, current, to, uid); err != nil {
 		return "", errors.New(h.errText(r, err))
 	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", errors.New(h.errText(r, err))
+	}
+	h.mcpStatusDone(ctx, kind, id, current, to, uid, "Wieder geöffnet "+mcpVia(r))
 	h.mcpWorkHistory(r, kind, id, "Wieder geöffnet")
 	return h.mcpWorkResult(ctx, kind, id, "Wieder geöffnet.")
 }

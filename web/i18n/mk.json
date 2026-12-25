@@ -7083,5 +7083,11 @@
  "Zur Bestätigung dein PDH-Kennwort": "Твојата PDH лозинка за потврда",
  "davon %d Verbindungen mit Claude": "од кои %d врски со Claude",
  "gültig": "важи",
- "Dein Kennwort muss erst gewechselt werden – bitte im PDH neu anmelden und ein neues vergeben.": "Прво мора да се смени лозинката – најави се повторно на PDH и постави нова."
+ "Dein Kennwort muss erst gewechselt werden – bitte im PDH neu anmelden und ein neues vergeben.": "Прво мора да се смени лозинката – најави се повторно на PDH и постави нова.",
+ "Programm verbinden": "Поврзи програма",
+ "Programm auf diesem Rechner mit dem PDH verbinden": "Поврзи програма од овој компјутер со PDH",
+ "Den Zugang bekommt ein Programm auf diesem Rechner:": "Пристапот го добива програма на овој компјутер:",
+ "Welches Programm das ist, kann das PDH nicht prüfen. Gib nur frei, wenn du das Verbinden selbst gerade gestartet hast.": "PDH не може да провери која е таа програма. Одобри само ако самиот штотуку го започна поврзувањето.",
+ "Lesen ist immer dabei: Das Programm sieht, was du im PDH sehen darfst – nie mehr.": "Читањето е секогаш вклучено: програмата гледа што ти смееш да гледаш во PDH – никогаш повеќе.",
+ "Was das Programm abfragt, kann an den Anbieter seines KI-Dienstes gehen.": "Она што програмата го пребарува може да оди кај давателот на нејзината AI услуга."
 }

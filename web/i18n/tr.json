@@ -7083,5 +7083,11 @@
  "Zur Bestätigung dein PDH-Kennwort": "Onay için PDH parolan",
  "davon %d Verbindungen mit Claude": "bunlardan %d tanesi Claude bağlantısı",
  "gültig": "geçerli",
- "Dein Kennwort muss erst gewechselt werden – bitte im PDH neu anmelden und ein neues vergeben.": "Önce parolanın değiştirilmesi gerekiyor – lütfen PDH’de yeniden oturum aç ve yeni bir parola belirle."
+ "Dein Kennwort muss erst gewechselt werden – bitte im PDH neu anmelden und ein neues vergeben.": "Önce parolanın değiştirilmesi gerekiyor – lütfen PDH’de yeniden oturum aç ve yeni bir parola belirle.",
+ "Programm verbinden": "Programı bağla",
+ "Programm auf diesem Rechner mit dem PDH verbinden": "Bu bilgisayardaki bir programı PDH’ye bağla",
+ "Den Zugang bekommt ein Programm auf diesem Rechner:": "Erişimi bu bilgisayardaki bir program alır:",
+ "Welches Programm das ist, kann das PDH nicht prüfen. Gib nur frei, wenn du das Verbinden selbst gerade gestartet hast.": "PDH bunun hangi program olduğunu denetleyemez. Yalnızca bağlantıyı az önce kendin başlattıysan onayla.",
+ "Lesen ist immer dabei: Das Programm sieht, was du im PDH sehen darfst – nie mehr.": "Okuma her zaman dahildir: program PDH’de senin görebildiklerini görür – asla daha fazlasını.",
+ "Was das Programm abfragt, kann an den Anbieter seines KI-Dienstes gehen.": "Programın sorguladıkları kendi yapay zekâ hizmetinin sağlayıcısına gidebilir."
 }

@@ -7083,5 +7083,11 @@
  "Zur Bestätigung dein PDH-Kennwort": "Your PDH password to confirm",
  "davon %d Verbindungen mit Claude": "of which %d connections with Claude",
  "gültig": "valid",
- "Dein Kennwort muss erst gewechselt werden – bitte im PDH neu anmelden und ein neues vergeben.": "Your password has to be changed first – please sign in to PDH again and set a new one."
+ "Dein Kennwort muss erst gewechselt werden – bitte im PDH neu anmelden und ein neues vergeben.": "Your password has to be changed first – please sign in to PDH again and set a new one.",
+ "Programm verbinden": "Connect program",
+ "Programm auf diesem Rechner mit dem PDH verbinden": "Connect a program on this computer to PDH",
+ "Den Zugang bekommt ein Programm auf diesem Rechner:": "A program on this computer gets the access:",
+ "Welches Programm das ist, kann das PDH nicht prüfen. Gib nur frei, wenn du das Verbinden selbst gerade gestartet hast.": "PDH cannot verify which program this is. Only approve if you have just started the connection yourself.",
+ "Lesen ist immer dabei: Das Programm sieht, was du im PDH sehen darfst – nie mehr.": "Reading is always included: the program sees what you may see in PDH – never more.",
+ "Was das Programm abfragt, kann an den Anbieter seines KI-Dienstes gehen.": "What the program queries may go to the provider of its AI service."
 }

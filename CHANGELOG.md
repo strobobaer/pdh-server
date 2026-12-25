@@ -28,6 +28,9 @@ im Kapitel „Versionen & Updates“ an.
 - Solange ein Kennwortwechsel fällig ist, lässt sich Claude nicht verbinden und kein KI-Zugang nutzen.
 - Nach Kennwort-, Rollenwechsel oder Sperre stehen Verbindungen in der Liste als zurückgezogen.
 - Offene Verbindungsanfragen sind je Absender begrenzt, und Kommentare über den KI-Zugang brauchen dasselbe Recht wie im PDH.
+- Verbindet sich ein Programm auf dem eigenen Rechner, zeigt die Freigabeseite Adresse und Port und nennt es nicht „Claude“.
+- Ändert jemand einen Vorgang, während die KI schreibt, ändert oder öffnet sie nichts.
+- Je Verbindung gilt immer nur eine Token-Kette, und das Ausschalten der Verbindung von außen greift auch bei gleichzeitigen Anfragen.
 
 ## [0.82.421] – 2026-12-25
 

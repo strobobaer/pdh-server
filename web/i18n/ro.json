@@ -7083,5 +7083,11 @@
  "Zur Bestätigung dein PDH-Kennwort": "Parola ta PDH pentru confirmare",
  "davon %d Verbindungen mit Claude": "din care %d conexiuni cu Claude",
  "gültig": "valabil",
- "Dein Kennwort muss erst gewechselt werden – bitte im PDH neu anmelden und ein neues vergeben.": "Parola trebuie mai întâi schimbată – autentifică-te din nou în PDH și setează una nouă."
+ "Dein Kennwort muss erst gewechselt werden – bitte im PDH neu anmelden und ein neues vergeben.": "Parola trebuie mai întâi schimbată – autentifică-te din nou în PDH și setează una nouă.",
+ "Programm verbinden": "Conectează programul",
+ "Programm auf diesem Rechner mit dem PDH verbinden": "Conectează un program de pe acest calculator la PDH",
+ "Den Zugang bekommt ein Programm auf diesem Rechner:": "Accesul îl primește un program de pe acest calculator:",
+ "Welches Programm das ist, kann das PDH nicht prüfen. Gib nur frei, wenn du das Verbinden selbst gerade gestartet hast.": "PDH nu poate verifica ce program este. Aprobă numai dacă tocmai ai pornit tu conectarea.",
+ "Lesen ist immer dabei: Das Programm sieht, was du im PDH sehen darfst – nie mehr.": "Citirea este mereu inclusă: programul vede ce ai voie să vezi în PDH – niciodată mai mult.",
+ "Was das Programm abfragt, kann an den Anbieter seines KI-Dienstes gehen.": "Ceea ce interoghează programul poate ajunge la furnizorul serviciului său de IA."
 }

@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="referrer" content="same-origin">
-<title>PDH · {{t "Claude verbinden"}}</title>
+<title>PDH · {{if .Local}}{{t "Programm verbinden"}}{{else}}{{t "Claude verbinden"}}{{end}}</title>
 {{if .Brand.AppLogo}}<link rel="icon" href="{{.Brand.AppLogo}}">{{else}}<link rel="icon" href="/favicon.ico" sizes="any">{{end}}
 <link rel="stylesheet" href="{{uiURL "tokens.css"}}">
 <style>{{.Brand.ThemeCSS}}</style>
@@ -38,13 +38,14 @@ button.primary,a.btn.primary{background:var(--accent);border-color:var(--accent)
 </head>
 <body>
 <main>
-<h1>{{t "Claude mit dem PDH verbinden"}}</h1>
+<h1>{{if .Local}}{{t "Programm auf diesem Rechner mit dem PDH verbinden"}}{{else}}{{t "Claude mit dem PDH verbinden"}}{{end}}</h1>
 {{if .Gone}}
   <p class="box warn">{{t "Diese Anfrage ist abgelaufen oder schon erledigt. Starte das Verbinden in Claude noch einmal."}}</p>
   <div class="btns"><a class="btn" href="/mcp-zugang">{{t "Zum KI-Zugang"}}</a></div>
 {{else}}
   {{with .Error}}<p class="box err" role="alert">{{.}}</p>{{end}}
   <p>{{t "Angemeldet als"}} <strong>{{.Person}}</strong>. {{t "Ein Programm möchte in deinem Namen auf das PDH zugreifen."}} {{t "Die Antwort geht an"}} <strong>{{.Target}}</strong>.</p>
+  {{if .Local}}<p class="box warn" role="alert"><strong>{{t "Den Zugang bekommt ein Programm auf diesem Rechner:"}} {{.Target}}</strong><br>{{t "Welches Programm das ist, kann das PDH nicht prüfen. Gib nur frei, wenn du das Verbinden selbst gerade gestartet hast."}}</p>{{end}}
   {{if .Block}}
     <p class="box warn">{{t .Block}}</p>
     <form method="post" action="/oauth/consent" class="btns">
@@ -58,11 +59,12 @@ button.primary,a.btn.primary{background:var(--accent);border-color:var(--accent)
     </div>
   {{else}}
     <ul>
-      <li>{{t "Lesen ist immer dabei: Claude sieht, was du im PDH sehen darfst – nie mehr."}}</li>
-      <li>{{t "Was Claude abfragt, geht an den Anbieter Anthropic."}}</li>
+      {{if .Local}}<li>{{t "Lesen ist immer dabei: Das Programm sieht, was du im PDH sehen darfst – nie mehr."}}</li>
+      <li>{{t "Was das Programm abfragt, kann an den Anbieter seines KI-Dienstes gehen."}}</li>{{else}}<li>{{t "Lesen ist immer dabei: Claude sieht, was du im PDH sehen darfst – nie mehr."}}</li>
+      <li>{{t "Was Claude abfragt, geht an den Anbieter Anthropic."}}</li>{{end}}
       <li>{{t "Gilt 90 Tage. Du kannst die Verbindung jederzeit auf der Seite „KI-Zugang“ beenden."}}</li>
     </ul>
-    <p class="box warn">{{t "Bestätige nur, wenn du das Verbinden gerade selbst in Claude gestartet hast."}}</p>
+    {{if not .Local}}<p class="box warn">{{t "Bestätige nur, wenn du das Verbinden gerade selbst in Claude gestartet hast."}}</p>{{end}}
     <form method="post" action="/oauth/consent" autocomplete="off">
       <input type="hidden" name="anfrage" value="{{.Ref}}">
       {{if .CanWrite}}<label class="check"><input type="checkbox" name="write" value="1"><span>{{t "Anlegen und ändern erlauben (nur mit deinen Rechten, gelöscht wird nie)"}}</span></label>{{end}}
