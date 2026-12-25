@@ -812,6 +812,10 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		if next := h.maintNextTerm(ctx, id); next != nil {
 			msg += " " + nextTermText(lang, next)
 		}
+		// Generalüberholung: die Wartung darf fertig sein, das Projekt wird von Hand abgeschlossen
+		if h.overhaulProjectOpen(r, id) {
+			msg += " " + tr(lang, "Das Projekt der Generalüberholung ist noch offen – bitte dort von Hand abschließen.")
+		}
 	}
 	// Stillstandszeit der Störung: Ende = jetzt; scheitert das Anlegen, bleibt die Fertigmeldung gültig (Hinweis)
 	dtOK, dtText := h.completionDowntimeCreate(context.WithoutCancel(ctx), lang, dtPlan, id, u.ID, time.Now())
