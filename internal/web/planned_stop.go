@@ -294,6 +294,10 @@ func (h *Handler) PlannedStopPeriodWeb(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(ctx, `UPDATE `+k.Table+` SET stop_from = $2, stop_to = $3, updated_at = now() WHERE id = $1::uuid`, rec.ID, from, to); err != nil {
 			return err
 		}
+		// neuer Zeitraum: ein früheres „Nein“ gilt nicht mehr
+		if _, err := tx.Exec(ctx, `DELETE FROM planned_stop_answers WHERE record_kind = $1 AND record_id = $2::uuid AND phase = 'start'`, rec.Kind, rec.ID); err != nil {
+			return err
+		}
 		if err := historyTx(ctx, tx, k.Ref, rec.ID, "update", "planned_stop", "", "", history, getUser(r).ID); err != nil {
 			return err
 		}

@@ -6,11 +6,11 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"context"
 	"strings"
 	"testing"
 	"time"
@@ -155,6 +155,13 @@ func TestPlannedStopFlow(t *testing.T) {
 			}
 			if got := e.ask(other, ref); len(got) != 0 {
 				t.Errorf("nach Nein noch gefragt: %v", got)
+			}
+			// gleicher Zeitraum: bleibt gemerkt; neu geplant: es wird wieder gefragt
+			if code := e.period(worker, k.typ, id, 6); code != http.StatusOK {
+				t.Fatalf("Zeitraum ändern: HTTP %d", code)
+			}
+			if got := e.ask(other, ref); !psHas(got, "start:"+id) {
+				t.Errorf("neuer Zeitraum ohne Frage: %v", got)
 			}
 			if got := e.ask(worker, ref); !psHas(got, "start:"+id) {
 				t.Errorf("Nein einer anderen Person unterdrückt die Frage: %v", got)
