@@ -8,7 +8,7 @@ import (
 
 // Die Statistik-Sicht für „Stunden je Kostenstelle“ rechnet nach derselben Regel wie das PDH.
 func TestTimeCostCenterGrafanaSameRule(t *testing.T) {
-	raw, err := os.ReadFile("../../migrations/458_statistics_department_sight.up.sql")
+	raw, err := os.ReadFile("../../migrations/471_statistics_time_construction.up.sql")
 	if err != nil {
 		t.Fatal(err)
 	}

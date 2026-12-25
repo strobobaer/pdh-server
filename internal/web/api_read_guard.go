@@ -31,6 +31,7 @@ var (
 	apiDirectoryRe     = regexp.MustCompile(`^/directory(?:/[^/]+)?/?$`)
 	apiTimeRefRe       = regexp.MustCompile(`^/time/ref/([^/]+)/([^/]+)/?$`)
 	apiAttachmentRe    = regexp.MustCompile(`^/attachments/([^/]+)/([^/]+)/?$`)
+	apiAnalysisRe      = regexp.MustCompile(`^/faults/[^/]+/analysis/?$`)
 	apiMaintChecklistR = regexp.MustCompile(`^/maintenance/checklists(?:/[^/]+)?/?$`)
 )
 

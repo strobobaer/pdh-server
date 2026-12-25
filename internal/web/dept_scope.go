@@ -701,6 +701,7 @@ func (h *Handler) APIDepartmentScope(inner http.Handler) http.Handler {
 			http.Error(w, `{"success":false,"error":"Ungültige Adresse"}`, http.StatusBadRequest)
 			return
 		}
+		next = h.apiConstructionContent(next, path) // Protokoll-Dateien, gespeicherte Analysen
 		if apiReadGuarded(r.Method, path) {
 			if uid, valid := h.apiTokenUser(r); valid && h.users != nil {
 				if uid == "" {

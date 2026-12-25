@@ -53,7 +53,8 @@ func TestConstructionFinal3DowntimeReport(t *testing.T) {
 			t.Errorf("%s: sichtbare Halle samt Stillstand fehlt", who)
 		}
 	}
-	if b := page(mem, ""); !strings.Contains(b, "B5 Presse") || !strings.Contains(b, bau) {
-		t.Errorf("Mitglied sieht die Anlage im Bau nicht in der Stillstand-Auswertung")
+	// Werks-Kennzahlen zählen Anlagen im Bau für niemanden (Entwurf 4.3); an der Anlage selbst sieht das Mitglied sie
+	if b := page(mem, "&infra="+e.presse); !strings.Contains(b, "B5 Presse") || !strings.Contains(b, bau) {
+		t.Errorf("Mitglied sieht die Anlage im Bau nicht in ihrer eigenen Stillstand-Auswertung")
 	}
 }

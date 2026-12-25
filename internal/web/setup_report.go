@@ -474,14 +474,21 @@ func (h *Handler) SetupReportPage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		sort.Strings(ids)
+		// Summen und Diagramme ohne Anlagen im Bau (Werks-Kennzahlen); die Einzelzeiten bleiben
+		counted, err := h.kennzahlPlants(ctx, ids, "")
+		if err != nil {
+			componentLog("rüstzeiten").Error().Err(err).Msg("anlagen im bau prüfen")
+			http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
+			return
+		}
 		if len(ids) > 0 {
-			groups, err := h.setupGroupsFor(ctx, gi, ids, downtimeSince(d.Days, time.Now()), d.Art)
+			groups, err := h.setupGroupsFor(ctx, gi, counted, downtimeSince(d.Days, time.Now()), d.Art)
 			if err != nil {
 				componentLog("rüstzeiten").Error().Err(err).Msg("auswertung")
 				http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
 				return
 			}
-			if err := h.db.QueryRow(ctx, `SELECT count(*) FROM setup_times WHERE infrastructure_id = ANY($1::uuid[]) AND status = 'running' AND archived_at IS NULL AND kind = $2`, ids, d.Art).Scan(&d.Running); err != nil {
+			if err := h.db.QueryRow(ctx, `SELECT count(*) FROM setup_times WHERE infrastructure_id = ANY($1::uuid[]) AND status = 'running' AND archived_at IS NULL AND kind = $2`, counted, d.Art).Scan(&d.Running); err != nil {
 				componentLog("rüstzeiten").Error().Err(err).Msg("laufende zählen")
 			}
 			if d.Entries, err = h.setupReportEntries(ctx, ids, downtimeSince(d.Days, time.Now()), d.Art, gi.path); err != nil {

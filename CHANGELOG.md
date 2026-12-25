@@ -10,6 +10,21 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.421] – 2026-12-25
+
+### Neu
+
+- Projektmodus freigeschaltet: Eine Anlage lässt sich „im Bau“ setzen (Karte „Projektmodus“ an der Anlage, Sonderrecht „Anlagen im Bau“); dann sehen sie und ihre Unteranlagen nur die Personen des Projekts.
+
+### Sicherheit
+
+- Wartungsprotokolle, ihre Kopien, Stationsfotos und Zahlen im Archiv eines Rundgangs mit einer Station an einer Anlage im Bau sehen nur noch Personen mit Zugang zu dieser Station.
+- Die Rückmeldung nach einer Wartung nennt Prüfpunkte einer Station im Bau nur noch Personen, die die Station sehen dürfen.
+- Eine laufende Verbindung zum Bediengerät (HMI) endet, sobald die Person keinen Zugang mehr zur Anlage hat.
+- Ausgefüllte Formulare und Entwürfe zu einer Anlage im Bau oder zu ihren Vorgängen sehen nur noch Personen mit Zugang.
+- Eine früher gespeicherte Störungsanalyse, die Fälle an einer Anlage im Bau nennt, wird Außenstehenden nicht mehr gezeigt und beim Umwandeln nicht in den Verlauf übernommen.
+- Auswertungen über das Werk (Stillstände, Rüstzeiten, Zeiten in der Statistik) zählen Anlagen im Bau nicht mehr mit.
+
 ## [0.82.419] – 2026-12-25
 
 ### Geändert

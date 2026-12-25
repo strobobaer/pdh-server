@@ -1434,6 +1434,8 @@ func (h *Handler) formInstListQuery(r *http.Request, view, state, q string) (str
 			sql += ` AND (i.created_by = $1::uuid OR ` + deptSight + `)`
 		}
 	}
+	lock, largs := formInstLockCond(h.constructionSight(r), len(args)+1)
+	sql, args = sql+lock, append(args, largs...)
 	if state == fiDraft || state == fiSubmitted || state == fiVoid {
 		args = append(args, state)
 		sql += ` AND i.state = $` + strconv.Itoa(len(args))

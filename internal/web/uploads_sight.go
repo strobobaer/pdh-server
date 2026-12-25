@@ -50,6 +50,9 @@ func (h *Handler) uploadRowSight(r *http.Request, rel string, f uploadFile) (upl
 	if f.RefType == "inventory" && uploadPartPublic(rel, f.DocKind) {
 		group = "pub"
 	}
+	if f.DocKind == "protocol" {
+		group = "proto:" + rel // Protokolle eines Rundgangs sind je Datei gesperrt
+	}
 	key := u.ID + "|" + f.RefType + "|" + f.RefID + "|" + group
 	// Administrator mit Stammabteilung: der Eintrag gilt nur für genau diese erlaubten Abteilungen (Freigabe der Sitzung,
 	// Bearer-Token ohne Freigabe, zweite Sitzung) – nie für eine andere Sitzung derselben Person (0.82.284).
@@ -106,12 +109,15 @@ func (h *Handler) uploadRowSightUncached(r *http.Request, rel string, f uploadFi
 		}
 		return sightNo, nil
 	case "maint_check_result": // Foto an einem Prüfpunkt: wie der Wartungsauftrag des Schritts
-		var taskID string
-		switch err := h.db.QueryRow(ctx, `SELECT task_id::text FROM maintenance_task_steps WHERE id = $1::uuid`, id).Scan(&taskID); {
+		var taskID, station string
+		switch err := h.db.QueryRow(ctx, `SELECT task_id::text, COALESCE(station_infra_id::text, '') FROM maintenance_task_steps WHERE id = $1::uuid`, id).Scan(&taskID, &station); {
 		case errors.Is(err, pgx.ErrNoRows):
 			return sightGone, nil
 		case err != nil:
 			return 0, err
+		}
+		if station != "" && h.constructionSight(r).Locked(station) {
+			return sightNo, nil
 		}
 		refType, id = "maintenance_task", taskID
 	}
@@ -141,6 +147,15 @@ func (h *Handler) uploadRowSightUncached(r *http.Request, rel string, f uploadFi
 // die Abteilung der Person. Eine Ausnahme: Teilebilder, Datenblätter und Handbücher eines Ersatzteils sieht jede
 // angemeldete Person.
 func (h *Handler) uploadRecordVisible(r *http.Request, ctx context.Context, refType, id, rel, docKind string) (bool, error) {
+	if docKind == "protocol" && rel != "" {
+		hidden, err := h.hiddenProtocolFiles(ctx, h.constructionSight(r))
+		if err != nil {
+			return false, err
+		}
+		if hidden[rel] || hidden[strings.TrimPrefix(rel, "/")] {
+			return false, nil
+		}
+	}
 	switch refType {
 	case "ticket", "fault", "task", "maintenance_task", setupRef, "project":
 		if s := h.requestScope(r); s != nil {
