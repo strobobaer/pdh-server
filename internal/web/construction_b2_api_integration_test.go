@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"pdh/internal/core/users"
 	"pdh/internal/modules/calc"
 	"pdh/internal/modules/faults"
 )
@@ -378,4 +379,38 @@ func b2Kind(t *testing.T) string {
 		t.Fatal("Art fault unbekannt")
 	}
 	return string(k)
+}
+
+// Kachel „Anlagen im Bau“: nur, wer die Anlage sehen darf.
+func TestConstructionB2APIWidget(t *testing.T) {
+	d, ok := widgetDef("list_construction")
+	if !ok {
+		t.Fatal("Widget fehlt")
+	}
+	if d.Perm != "infrastructure.view|infrastructure.edit" || d.Category != catLists || d.Empty == "" {
+		t.Errorf("Katalog: %q %q %q", d.Perm, d.Category, d.Empty)
+	}
+	if out := renderWidgetBody(t, widgetBody{Def: d, Data: []listItem{{Title: "Zeile eins", URL: "/x/1"}}}); !strings.Contains(out, `href="/x/1"`) {
+		t.Errorf("Kachel zeigt die Zeile nicht: %s", out)
+	}
+	e := newB2Env(t)
+	noView := e.user("b2nv", "b2n"+e.sfx, false) // Mitglied ohne Recht an Anlagen
+	e.member(noView)
+	e.a.h.forgetConstruction()
+	load := func(uid, role string) string {
+		u := &users.User{ID: uid, Role: users.Role(role), Active: true}
+		ctx := context.WithValue(context.Background(), "user", u)
+		data, err := d.load(e.a.h, ctx, uid, WidgetInstance{ID: "x", Type: d.Type}, func(string) bool { return true })
+		e.must(err)
+		return b2JSON(data)
+	}
+	linie := e.id(`SELECT name FROM infrastructure WHERE id = $1::uuid`, e.linie)
+	if got := load(e.in.uid, e.in.role); !strings.Contains(got, linie) || !strings.Contains(got, "/infrastructure/"+e.linie) || !strings.Contains(got, e.projectName) {
+		t.Errorf("Mitglied: %s", got)
+	}
+	for who, got := range map[string]string{"Nicht-Mitglied": load(e.out.uid, e.out.role), "ohne Anlagenrecht": load(noView, "b2n"+e.sfx)} {
+		if strings.Contains(got, linie) || strings.Contains(got, e.linie) || strings.Contains(got, e.projectName) {
+			t.Errorf("%s: %s", who, got)
+		}
+	}
 }

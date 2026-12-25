@@ -12,6 +12,10 @@ im Kapitel „Versionen & Updates“ an.
 
 ## [0.82.412] – 2026-12-25
 
+### Neu
+
+- Neue Dashboard-Kachel „Anlagen im Bau“: Beteiligte sehen ihre Anlagen im Projektmodus mit Projekt und Link.
+
 ### Sicherheit
 
 - Vorbereitung Projektmodus (noch nicht einschaltbar): Anlagen im Bau bleiben für Nicht-Beteiligte auch in Schnittstelle, App, Copilot und KI-Zugang, Terminals, Lager und Stücklisten, Abgleich, Import und Export sowie bei berechneten Werten verborgen oder gesperrt.

@@ -3883,6 +3883,8 @@
  "Laufende Rüstzeiten": "Devam eden ayar süreleri",
  "Gerade wird nirgends gerüstet.": "Şu anda hiçbir yerde ayar yapılmıyor.",
  "Rüstzeiten, die gerade laufen – rot, wenn die Höchstdauer überschritten ist": "Şu anda devam eden ayarlar – azami süre aşıldıysa kırmızı",
+ "Keine Anlage im Bau.": "Yapım aşamasında tesis yok.",
+ "Anlagen im Projektmodus, an denen du beteiligt bist, mit Projekt": "Katıldığın, proje modundaki tesisler ve projeleri",
  "Offene Projekte": "Açık projeler",
  "Keine offenen Projekte.": "Açık proje yok.",
  "Nicht abgeschlossene Projekte, der nächste Endtermin zuerst": "Tamamlanmamış projeler, en yakın bitiş tarihi başta",
