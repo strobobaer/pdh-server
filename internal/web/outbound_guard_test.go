@@ -217,7 +217,7 @@ func TestImportRequestRefusesInternalTargets(t *testing.T) {
 // nutzt den gemeinsamen Schutz (outbound_guard.go). Neue Stellen mit nutzerbestimmtem Ziel:
 // newOutboundClient nehmen; Stellen mit festem Ziel hier eintragen.
 var outboundCallSites = map[string]string{
-	"internal/web/mailin_graph.go": "festes Ziel Microsoft Graph (microsoftGraphBase), nie eine nutzerbestimmte Adresse",
+	"internal/web/mailin_graph.go":                   "festes Ziel Microsoft Graph (microsoftGraphBase), nie eine nutzerbestimmte Adresse",
 	"internal/core/addins/addins.go":                 "Zusatzmodule: Adresse legt der Administrator fest; der Server setzt den geschützten Client (NewFirmennetzClient, siehe TestServerWiresGuardedClients)",
 	"internal/core/messenger/telegram.go":            "festes Ziel api.telegram.org; der Server setzt den geschützten Client (msgrHTTP), nur Tests nutzen eine Attrappe",
 	"internal/integrations/cloudflare/cloudflare.go": "festes Ziel api.cloudflare.com",
@@ -252,6 +252,7 @@ var outboundCallSites = map[string]string{
 	"internal/web/microsoft_directory_sync.go":       "feste Hosts (Microsoft)",
 	"internal/web/nextcloud_theming.go":              "Nextcloud-Adresse vom Administrator",
 	"internal/web/nextcloud_updates.go":              "Update-Agent auf 127.0.0.1",
+	"internal/web/server_log_sources.go":             "Update-Agent auf 127.0.0.1",
 	"internal/web/part_documents.go":                 "nutzt externalHTTPClient (gemeinsamer Schutz)",
 	"internal/web/part_images.go":                    "nutzt newOutboundClient (gemeinsamer Schutz)",
 	"internal/web/printer_network.go":                "Drucker im Firmennetz, Adresse vom Administrator; NewFirmennetzClient (Loopback, link-local, Metadaten gesperrt)",

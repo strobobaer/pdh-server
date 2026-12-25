@@ -57,6 +57,8 @@ type ServerLogsData struct {
 	JSONURL     string
 	Now         string
 	Err         string
+	Sources     []logSourceView // wählbare Protokollquellen
+	Notes       []string        // je Quelle: was fehlt oder abgeschnitten ist
 	CanConfig   bool
 }
 
@@ -145,7 +147,10 @@ func (h *Handler) loadLogs(r *http.Request) ServerLogsData {
 	q.Del("live")
 	q.Del("ls_serverlog") // Downloads sind nicht sortiert
 	d.Query = q.Encode()
-	entries, scanned, err := s.Query(f)
+	src := parseLogSources(r.URL.Query())
+	d.Sources = h.logSourceViews(src)
+	entries, scanned, notes, err := h.logEntries(r.Context(), src, f)
+	d.Notes = notes
 	if err != nil {
 		d.Err = err.Error()
 	}
@@ -229,7 +234,7 @@ func (h *Handler) ServerLogsDownloadWeb(w http.ResponseWriter, r *http.Request) 
 	if f.Limit < 5000 {
 		f.Limit = 5000
 	}
-	entries, _, err := logger.Store().Query(f)
+	entries, _, _, err := h.logEntries(r.Context(), parseLogSources(r.URL.Query()), f)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

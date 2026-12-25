@@ -43,7 +43,7 @@ Unter **Server-Einstellungen → Protokoll ansehen** sollen alle Logs mit Filter
 ### Paket 1: Dienste am Server
 Der Update-Agent liefert auf Anfrage die Zeilen einer Quelle für einen Zeitraum (`journalctl` bzw.
 `docker logs`). Quellen: Update-Agent, nginx, PostgreSQL, Cloudflare-Tunnel, Tailscale, WireGuard, Valkey,
-Ausfallschutz. Höchstens 5000 Zeilen je Abfrage, mit Hinweis, wenn mehr da wären. Ohne Agent (Docker-Testsystem)
+Ausfallschutz und das Nextcloud-Protokoll (Anwender 25.12.2026: „Nextcloud nicht vergessen“). Höchstens 5000 Zeilen je Abfrage, mit Hinweis, wenn mehr da wären. Ohne Agent (Docker-Testsystem)
 sind die Quellen grau mit Grund.
 
 ### Paket 2: Zusatzdienste

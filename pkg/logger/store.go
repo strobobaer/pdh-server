@@ -258,6 +258,9 @@ func (f Filter) match(e Entry) bool {
 	return true
 }
 
+// Match: passt der Eintrag zum Filter? (auch für Zeilen aus anderen Quellen)
+func (f Filter) Match(e Entry) bool { return f.match(e) }
+
 // Query liefert die neuesten passenden Eintraege (neueste zuerst). Liegt
 // der Zeitraum im Speicherpuffer, wird nur dieser durchsucht, sonst die
 // Tagesdateien. scanned = Anzahl gepruefter Eintraege.
