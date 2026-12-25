@@ -307,6 +307,8 @@ type ProjectDetailData struct {
 	MSNext   milestoneView
 	MSHasNxt bool
 	MSLoaded bool
+	// Overhaul: Generalüberholung (overhaul.go), nur neuer Rahmen
+	Overhaul *overhaulView
 }
 
 func (h *Handler) ProjectDetail(w http.ResponseWriter, r *http.Request) {
@@ -332,6 +334,9 @@ func (h *Handler) ProjectDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	h.fillProjectMembers(r, id, &data)
 	h.attachProjectDetail(r, &data.BaseData, id)
+	if data.NewFrame {
+		data.Overhaul = h.overhaulFor(r, overhaulProject, id, false)
+	}
 
 	// Aufgaben an Anlagen im Bau nur mit der Sichtregel (Projektmodus B1): Nichtmitglieder mit
 	// „Projekte ansehen“ sehen weder Titel noch Zahl

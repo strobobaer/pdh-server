@@ -302,5 +302,14 @@ function switchPane(t, name) {
   t = build({ sel: '', pane: 'a', tabs: bad });
   t.win.pdhStd.run('new', bad, t.newBtn);
   assert.strictEqual(t.calls.href, '', 'fremde Adresse nicht geöffnet');
+  // Formular nur aus Häkchen: erst mit data-band-save merkt sich „Speichern“ die Änderung
+  t = build({ sel: 'n1' });
+  for (const band of [false, true]) {
+    const attrs = band ? { 'hx-post': '/x', 'data-band-save': '' } : { 'hx-post': '/x' };
+    const form = el(attrs, { tagName: 'FORM', hasAttribute(n) { return n in this.attrs; } });
+    const box = { form: form, closest: () => form };
+    (t.doc.listeners.change || []).forEach((f) => f({ target: box }));
+    assert.strictEqual(form.attrs['data-rec-dirty'], band ? '1' : undefined, 'data-band-save ' + band);
+  }
   console.log('ok');
 })().catch((e) => { console.error(e); process.exit(1); });

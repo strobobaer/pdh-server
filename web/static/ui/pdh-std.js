@@ -94,14 +94,15 @@
   function units() { return $$('[data-rec-dirty="1"]'); }
   // „Speichern“ sendet auch Formulare mit eigenem Knopf: POST bzw. hx-post in der Seite, nicht in Dialog oder
   // Seitenleiste, mit mindestens einem Text- oder Auswahlfeld (reine Häkchenlisten sind Sammelaktionen), nicht
-  // mit data-band-action und nicht, wenn ihr Knopf löscht
+  // mit data-band-action und nicht, wenn ihr Knopf löscht. data-band-save: auch ohne Text- oder Auswahlfeld
+  // (ein Häkchen mit Bezug, z. B. „Generalüberholung“ lösen)
   function ownForm(f) {
     if (f.tagName !== 'FORM' || !group() || f.hasAttribute('data-band-action') || f.closest('dialog, aside, nav, .ribbon')) return false;
     if (!f.hasAttribute('hx-post') && (f.getAttribute('method') || '').toLowerCase() !== 'post') return false;
     // löscht der Speichern-Knopf selbst? (ein Lösch-Knopf daneben, z. B. am IT-Asset, zählt nicht)
     var s = f.querySelector('button:not([type="button"]):not([type="reset"]), input[type="submit"]');
     if (s && s.classList.contains('btn-danger')) return false;
-    return !!f.querySelector('select, textarea, input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="search"])');
+    return f.hasAttribute('data-band-save') || !!f.querySelector('select, textarea, input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="search"])');
   }
   function recSubmit(list) {
     var rows = list.filter(function (x) { return x.tagName !== 'FORM'; }), forms = list.filter(function (x) { return x.tagName === 'FORM'; });

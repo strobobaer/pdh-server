@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.424] – 2026-12-25
+
+### Neu
+
+- Generalüberholung: Im neuen Rahmen lässt sich an einer Wartung oben der Haken „Generalüberholung“ setzen und dabei ein Projekt anlegen oder ein vorhandenes Projekt derselben Anlage verbinden – am Projekt ebenso mit einer Wartung.
+- Haken entfernen löst nur die Verbindung, gelöscht wird nichts.
+- Haben Wartung und Projekt nachträglich verschiedene Anlagen, weist die Karte darauf hin.
+- Wer beim Abschließen der Wartung das verbundene Projekt noch offen hat, bekommt einen Hinweis; das Projekt wird von Hand abgeschlossen.
+- Neues Widget „Generalüberholungen“ mit laufenden und kommenden Generalüberholungen und ihrem Termin.
+
+### Sicherheit
+
+- Verbinden und Lösen brauchen die Rechte „Wartung bearbeiten“ und „Projekte bearbeiten“ in der jeweiligen Abteilung; wer die Gegenseite nicht sehen darf, sieht nur „verbunden“, ohne Titel und Stand.
+
 ## [0.82.421] – 2026-12-25
 
 ### Neu

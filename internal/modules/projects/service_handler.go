@@ -22,7 +22,7 @@ func (s *Service) Create(ctx context.Context, in *CreateProjectInput, userID str
 	p := &Project{
 		Name: in.Name, Description: in.Description,
 		ResponsibleTo: in.ResponsibleTo, AssignedTo: in.AssignedTo, InfrastructureID: in.InfrastructureID,
-		CostCenterID: in.CostCenterID, CreatedBy: userID,
+		CostCenterID: in.CostCenterID, CreatedBy: userID, OverhaulTaskID: in.OverhaulTaskID,
 	}
 	if in.StartDate != "" {
 		if d, err := parseDate(in.StartDate); err == nil {
