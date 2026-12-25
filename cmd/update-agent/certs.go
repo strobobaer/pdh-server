@@ -200,6 +200,7 @@ func certSiteConf(name, upstream string, redirect, v6 bool) string {
 	b.WriteString("    ssl_certificate_key " + certKeyPath(name) + ";\n")
 	b.WriteString("    ssl_protocols TLSv1.2 TLSv1.3;\n\n")
 	b.WriteString("    client_max_body_size 0;\n\n")
+	b.WriteString("    " + certGitInclude + "\n\n")
 	b.WriteString("    location / {\n")
 	b.WriteString("        proxy_pass " + upstream + ";\n")
 	b.WriteString("        proxy_http_version 1.1;\n")
@@ -215,6 +216,11 @@ func certSiteConf(name, upstream string, redirect, v6 bool) string {
 	b.WriteString("}\n")
 	return b.String()
 }
+
+// certGitInclude bindet die Weiterleitung /git/ → Gitea in die PDH-Seite ein, wenn sie auf dem
+// Server eingerichtet ist (snippets/pdh-git.conf, von Hand). Mit Platzhalter ist eine fehlende
+// Datei für nginx kein Fehler. Ohne die Zeile ginge /git/ nach jedem Zertifikatslauf verloren.
+const certGitInclude = "include /etc/nginx/snippets/pdh-git*.conf;"
 
 // certSiteV6Off: Vermerk direkt nach der Kopfzeile, wenn nginx die IPv6-Zeilen nicht
 // angenommen hat und die Seite deshalb nur auf IPv4 hört (certSiteStale gilt dann nicht).
@@ -1369,11 +1375,16 @@ func (a *updateAgent) certStatusHandler(w http.ResponseWriter, _ *http.Request) 
 	writeMountJSON(w, http.StatusOK, map[string]any{"ok": true, "nginx": a.mode == "systemd" && a.certNginxPresent(), "certs": certs})
 }
 
-// certSiteStale: eine vom Update-Agent geschriebene PDH-Seite, der bei vorhandenem
-// IPv6 die IPv6-Zeile fehlt. Der Status meldet sie als "ohne Seite", damit das PDH sie
+// certSiteStale: eine vom Update-Agent geschriebene PDH-Seite, der die Gitea-Einbindung
+// (certGitInclude) oder bei vorhandenem IPv6 die IPv6-Zeile fehlt. Der Status meldet sie als "ohne Seite", damit das PDH sie
 // einmal neu einrichtet. Fremde Dateien (ohne Kopfzeile) bleiben unberührt; eine Seite mit dem
 // Vermerk certSiteV6Off (nginx hat die IPv6-Zeilen abgelehnt) gilt nicht als veraltet.
 func certSiteStale(text string, v6 bool) bool {
-	return v6 && strings.HasPrefix(text, certSiteHeader) && !strings.Contains(text, "listen [::]:443 ssl;") &&
-		!strings.Contains(text, "\n"+certSiteV6Off+"\n")
+	if !strings.HasPrefix(text, certSiteHeader) {
+		return false
+	}
+	if !strings.Contains(text, certGitInclude) {
+		return true
+	}
+	return v6 && !strings.Contains(text, "listen [::]:443 ssl;") && !strings.Contains(text, "\n"+certSiteV6Off+"\n")
 }

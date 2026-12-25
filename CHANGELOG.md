@@ -16,6 +16,10 @@ im Kapitel „Versionen & Updates“ an.
 
 - Der Knopf „Alle aufklappen“ ist entfallen (Bäume, Anlagen- und Lagerortseite): offen ist immer nur ein Ast. „Alle zuklappen“ bleibt.
 
+### Behoben
+
+- Die Weiterleitung /git/ zu Gitea ging nach einem Zertifikatslauf verloren. Die vom PDH geschriebene nginx-Seite bindet sie jetzt selbst ein.
+
 ## [0.82.409] – 2026-12-25
 
 ### Neu
