@@ -12,6 +12,10 @@ im Kapitel „Versionen & Updates“ an.
 
 ## [0.82.415] – 2026-12-25
 
+### Neu
+
+- Benutzerverwaltung: „Benutzer“ öffnet mit dem Recht „Benutzer verwalten“ zuerst eine Übersicht mit Widgets (aktive und deaktivierte Konten, nie angemeldet, offene Punkte, nach Abteilung und Rolle, zuletzt angemeldet). Die Widgets gibt es auch für die Startseite.
+
 ### Geändert
 
 - **Rollen & Rechte**, **Abgleich-Profile** und Dokumente im **Design-Arbeitsplatz** öffnen in der neuen Oberfläche zuerst als Übersicht; bearbeitet wird über den Stift **Bearbeiten** im Menüband. So ändert niemand versehentlich Daten.

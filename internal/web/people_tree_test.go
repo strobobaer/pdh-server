@@ -68,7 +68,7 @@ func TestPeopleTreeBuild(t *testing.T) {
 		t.Fatalf("Kind %q, Total %d", v.Kind, v.Total)
 	}
 	str := findPeopleNode(v.Nodes, peopleNodeStr)
-	if str == nil || len(str.Leaves) != 2 || str.Leaves[0].URL != "/admin/org-units" || str.Leaves[1].URL != "/admin/orgchart" {
+	if str == nil || len(str.Leaves) != 3 || str.Leaves[0].URL != "/uebersicht/benutzer" || str.Leaves[1].URL != "/admin/org-units" || str.Leaves[2].URL != "/admin/orgchart" {
 		t.Fatalf("feste Blätter: %+v", str)
 	}
 	if v.Nodes[0].ID != peopleNodeStr || !v.Nodes[0].NoCount {
@@ -108,7 +108,7 @@ func TestPeopleTreeBuild(t *testing.T) {
 	if n := findPeopleNode(v.Nodes, "d1"); n == nil || n.URL != "/admin/orgchart?abteilung=d1" || !n.Active {
 		t.Errorf("Knoten auf dem Organigramm: %+v", n)
 	}
-	if st := findPeopleNode(v.Nodes, peopleNodeStr); st == nil || !st.Leaves[1].Active || v.Infra != "d1" {
+	if st := findPeopleNode(v.Nodes, peopleNodeStr); st == nil || !st.Leaves[2].Active || v.Infra != "d1" {
 		t.Errorf("Blatt Organigramm nicht aktiv: %+v / Infra %q", st, v.Infra)
 	}
 }

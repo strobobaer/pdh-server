@@ -61,8 +61,8 @@ func TestPeopleTreeSightIntegration(t *testing.T) {
 	if got := leaves(b); !got[sub] || !got[other] || !got[mgr] {
 		t.Errorf("Verwalter sieht nicht alle: %v", got)
 	}
-	if st := findPeopleNode(b.People.Tree.Nodes, peopleNodeStr); st == nil || len(st.Leaves) != 1 {
-		t.Errorf("ohne „Rollen verwalten“ nur „Abteilungen & Gruppen“ erwartet: %+v", st)
+	if st := findPeopleNode(b.People.Tree.Nodes, peopleNodeStr); st == nil || len(st.Leaves) != 2 {
+		t.Errorf("ohne „Rollen verwalten“ nur „Übersicht“ und „Abteilungen & Gruppen“ erwartet: %+v", st)
 	}
 
 	// Vorgesetzte ohne Recht: nur Unterstellte, keine fremde Abteilung, keine feste Struktur
