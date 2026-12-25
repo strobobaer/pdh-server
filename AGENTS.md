@@ -376,12 +376,11 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 ### Stand der Umgebungen
 
 - **`main`:** 0.82.414 (Geplanter Stillstand, Update-Prüfung; davor Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
-- **`pipi`** (10.10.0.3, produktiv): 0.82.395. Das Update auf 0.82.384 wurde zurückgesetzt, weil ein falsch
-  gespeicherter Server-Port (443) den Start verhinderte; der Port steht wieder auf 8090. Domain ist **pipi.online**
-  (`pipi.online`, `muss.pipi.online`, `home.pipi.online` zeigen das PDH).
+- **`pipi`** (10.10.0.3, produktiv): 0.82.413 (25.12.2026). Domain ist **pipi.online** (`pipi.online`,
+  `muss.pipi.online`, `home.pipi.online` zeigen das PDH).
 - **Testverbund** (`pdh`, `pdh-server`, Zeuge): VMs aus.
 - **10.10.0.202:** durch `pipi` abgelöst, als Rückweg gestoppt; ändert nur der Anwender.
-- **Keine Browserabnahme** der Pakete ab 0.82.302 (Anwender stößt sie an).
+- Browserabnahme der Pakete ab 0.82.302 vom Anwender bestätigt (25.12.2026).
 
 ### Offen am Betrieb (24.12.2026)
 
@@ -389,9 +388,6 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
   den Server-Einstellungen holen, danach im Tunnel „Origin Server Name“ setzen und „No TLS Verify“ ausschalten.
   Solange zeigt das PDH noch auf `cloud.strobl-home.net`, der Nextcloud-Abgleich schlägt fehl.
 - `mqtt.pipi.online`: Tunnelziel muss `http://localhost:8093` sein (nicht https).
-- Gitea unter `/git/`: Die nginx-Einbindung ging beim Zertifikatslauf verloren (im Programm behoben, 0.82.410);
-  auf `pipi` fehlen bis dahin die Include-Zeile in `pdh.conf` und in `/etc/gitea/app.ini` die neue Adresse
-  (Anwender führt beides aus, danach `https://home.pipi.online/git/` prüfen). `git.pipi.online` abgelehnt.
 - Der MCP-Server „pdh“ zeigt noch auf `pdh.strobl-home.net` (kein DNS mehr).
 - **Gemeldeter Fehler:** Cloudflare-Tunnel, „Speichern“ im Menüband speichert nicht (klassischer Knopf schon).
   Lokal mit 0.82.386 nicht nachstellbar; vom Anwender fehlen Feld und Meldung der Statusleiste.
@@ -400,8 +396,9 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst prüfen, was schon gebaut ist.
 
-1. **D9d** Ausfüllformulare: Terminal gebaut; offen die App samt Schnittstelle (Entwurf
-   `2026-12-24-d9d-terminal-offline-design.md`), erst nach OK des Anwenders.
+1. **D9d** Ausfüllformulare: Terminal gebaut. Server-Schnittstelle und App **freigegeben (Anwender 25.12.2026),
+   Bau nach der Generalüberholung**, mit den drei Empfehlungen aus `2026-12-24-d9d-terminal-offline-design.md`
+   (Terminal-Kachel aus, eigenes App-Recht, Serverzeit bei Offline-Unterschrift).
 2. **D2-Rest:** Wiederholbereiche, mehrere Seitenarten im Druck.
 3. **Ansichtsrechte mit Abteilungsebene** (Entwurf bestätigt).
 4. **KI-Zugang**, weitere Schreibzugriffe (Entwurf `2026-12-05-mcp-connector-schreiben-design.md`).
@@ -429,18 +426,17 @@ Fertig, aber noch nicht scharf: Rechte-Hierarchie und Abteilungssicht des Admini
 
 ### Wartet auf den Anwender
 
-1. Browserabnahme ab 0.82.302; danach Freigabe, die alten Editoren und `label_templates` zu entfernen.
-2. `pipi` auf den neuen Stand bringen (Core-Einstellungen → Update prüfen/installieren).
-3. **`/uploads` auf „durchsetzen“:** Zähler auf Verwaltung → Security lesen, danach Cloudflare-Cache leeren, keine
+1. Freigabe, die alten Editoren und `label_templates` zu entfernen.
+2. **`/uploads` auf „durchsetzen“:** Zähler auf Verwaltung → Security lesen, danach Cloudflare-Cache leeren, keine
    Cache-Regel und kein eigenes nginx-`location` für `/uploads`. Notbremse:
    `UPDATE app_settings SET value='off' WHERE key='security.uploads_mode';`
-4. Vor dem Scharfschalten von `rights.admin_home` und `rights.hierarchy`: Folgepunkte im Archiv 2026-12-23.
-5. Entscheidungen: Lösungsverlauf länger als die Fremdspalte; Kommentar-Import ohne „Schreiben erlaubt“;
+3. Vor dem Scharfschalten von `rights.admin_home` und `rights.hierarchy`: Folgepunkte im Archiv 2026-12-23.
+4. Entscheidungen: Lösungsverlauf länger als die Fremdspalte; Kommentar-Import ohne „Schreiben erlaubt“;
    Papierkorb am Ticket; Kennzeichen „Rüsten“ ohne `setup.view`; Zeiterfassung F1–F5; Vorgänge-Liste mit Detail
    (Fragen A–C); Projektmodus; Veröffentlichung (Lizenz, Marke, private Domain in Dateien).
-6. Zweites Sicherungsziel; Datenschutz/Betriebsrat vor Telegram-/Mail-Einsatz und Personenauswertungen;
+5. Zweites Sicherungsziel; Datenschutz/Betriebsrat vor Telegram-/Mail-Einsatz und Personenauswertungen;
    Telegram-Bot-Token und Mail-Eingang einrichten.
-7. **Nummern:** 0.90.0 vergibt nur der Anwender.
+6. **Nummern:** 0.90.0 vergibt nur der Anwender.
 
 ### Abnahmen an echten Systemen (zählen nach 0.90.0, kein Blocker)
 
