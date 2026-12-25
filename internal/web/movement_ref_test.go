@@ -77,7 +77,7 @@ func TestMovementNotes(t *testing.T) {
 // Nullwert (Rechte nicht lesbar): nichts sichtbar, auch nicht „überall“.
 func TestMovesRefSightArgs(t *testing.T) {
 	a := movesRefSight{}.args()
-	if len(a) != movesRefArgs || len(a[2].([]string)) != 0 || len(a[8].([]string)) != 0 || a[2].([]string) == nil || a[8].([]string) == nil {
+	if len(a) != movesRefArgs || len(a[2].([]string)) != 0 || len(a[9].([]string)) != 0 || a[2].([]string) == nil || a[9].([]string) == nil {
 		t.Errorf("Nullwert: %+v", a)
 	}
 	s := movesRefSight{uid: "u", refKinds: []string{"fault", "ticket", "maintenance"}, infra: true, infraDeps: []string{"d"}}
@@ -86,15 +86,15 @@ func TestMovesRefSightArgs(t *testing.T) {
 	if got := strings.Join(a[2].([]string), ","); got != "fault,ticket,maintenance,infrastructure" {
 		t.Errorf("Arten: %s", got)
 	}
-	if got := a[8].([]string); !slices.Equal(got, []string{"Störung", "Wartung", "Wartungsauftrag"}) {
+	if got := a[9].([]string); !slices.Equal(got, []string{"Störung", "Wartung", "Wartungsauftrag"}) {
 		t.Errorf("überall: %v", got)
 	}
 	s.refDeps = []string{} // Rolle mit Abteilung: kein Vorgang „überall“
 	s.infraDeps = nil
-	if got := s.args()[8].([]string); !slices.Equal(got, []string{"Anlage"}) {
+	if got := s.args()[9].([]string); !slices.Equal(got, []string{"Anlage"}) {
 		t.Errorf("mit Abteilungssicht: %v", got)
 	}
-	checkPlaceholders(t, movesRefColsSQL(4), 12, 4)
+	checkPlaceholders(t, movesRefColsSQL(4), 13, 4)
 }
 
 // Ein Text für dasselbe, in der Sprache der Person.

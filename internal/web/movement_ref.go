@@ -24,6 +24,8 @@ import (
 //   - Eine Anlage als Bezug sieht, wer sie ansehen darf oder ein Lager-Recht in ihrer Abteilung hat. Dieselbe Regel
 //     gilt für Spalte, Filter und Gruppen „Anlage“ der Lagerbewegungen.
 //   - Eine Notiz folgt dem Text: ohne Sicht nur bei eigenen Buchungen.
+//   - Anlagen im Bau (Projektmodus B2): Wer sie nicht sehen darf, sieht weder die Anlage noch Vorgänge
+//     an ihr – unabhängig von Abteilung und Beteiligung; statt des Namens steht „Anlage im Bau“.
 //
 // Eine Regel für Lagerbewegungen (samt Suche und Export), Teileseite, Kurzansicht, Lagerort und
 // /api/v1/inventory/{id}/movements. Die Anzeige rechnet movementRefText, die Suche denselben Text in
@@ -162,6 +164,7 @@ type movesRefSight struct {
 	refPermDeps map[string][]string // je Art: Abteilungen des Rechts, ohne Eintrag = überall
 	infra       bool                // Anlagen: „Anlagen ansehen“ oder ein Lager-Recht
 	infraDeps   []string            // Abteilungen dafür zusammen, nil = überall
+	cs          constructionSight   // Anlagen im Bau (Sperre gilt vor Abteilung und Beteiligung)
 }
 
 // Platzhalter ab p in movesRefVisibleSQL und movesRefColsSQL. args legt die Werte an genau diesen Stellen ab:
@@ -171,7 +174,8 @@ func movesKindArg(p int, key string) int {
 	return p + 3 + slices.IndexFunc(movesRefKinds, func(d movesRefDef) bool { return d.Key == key })
 }
 func movesInfraArg(p int) int { return p + 3 + len(movesRefKinds) }
-func movesTextArg(p int) int  { return movesInfraArg(p) + 1 }
+func movesLockArg(p int) int  { return movesInfraArg(p) + 1 } // gesperrte Anlagen, NULL = alle
+func movesTextArg(p int) int  { return movesLockArg(p) + 1 }
 
 // movesRefArgs: Zahl der Platzhalter von movesRefColsSQL.
 var movesRefArgs = movesTextArg(0) + 1
@@ -182,7 +186,7 @@ func (s movesRefSight) args() []any {
 	for _, d := range movesRefKinds {
 		deps := s.refPermDeps[d.Key]
 		a[movesKindArg(0, d.Key)] = deps
-		if slices.Contains(s.refKinds, d.Key) && s.refDeps == nil && deps == nil {
+		if slices.Contains(s.refKinds, d.Key) && s.refDeps == nil && deps == nil && !s.cs.Active() {
 			everywhere = append(everywhere, d.Label)
 			if d.Key == "maintenance" {
 				everywhere = append(everywhere, movesMaintText)
@@ -191,11 +195,15 @@ func (s movesRefSight) args() []any {
 	}
 	if s.infra {
 		kinds = append(kinds, movesInfraRef.Key)
-		if s.infraDeps == nil {
+		if s.infraDeps == nil && !s.cs.Active() {
 			everywhere = append(everywhere, movesInfraRef.Label)
 		}
 	}
-	a[0], a[1], a[2], a[movesInfraArg(0)], a[movesTextArg(0)] = nullID(s.uid), s.refDeps, kinds, s.infraDeps, everywhere
+	var locked []string // nil (NULL) = Stand nicht ladbar: jede Anlage gesperrt
+	if !s.cs.Broken {
+		locked = s.cs.blockedIDs()
+	}
+	a[0], a[1], a[2], a[movesInfraArg(0)], a[movesLockArg(0)], a[movesTextArg(0)] = nullID(s.uid), s.refDeps, kinds, s.infraDeps, locked, everywhere
 	return a
 }
 
@@ -230,7 +238,8 @@ func (h *Handler) movesRefSightFor(r *http.Request) (movesRefSight, error) {
 	if err != nil {
 		return movesRefSight{}, err
 	}
-	s.refDeps = scope.deptList() // nil = keine Abteilungsgrenze; Bau-Sperre im Lager folgt mit B2
+	s.refDeps = scope.deptList() // nil = keine Abteilungsgrenze; die Bau-Sperre steht in cs
+	s.cs = h.constructionSight(r)
 	return s, nil
 }
 
@@ -265,6 +274,11 @@ func movesDeptSQL(col string, p int) string {
 			OR %[1]s IN (SELECT infrastructure_id FROM mdept WHERE department_id = ANY($%[2]d::text[]))`, col, p)
 }
 
+// movesUnlockedSQL: die Anlage in col ist nicht wegen „im Bau“ gesperrt (ohne Anlage: ja).
+func movesUnlockedSQL(col string, p int) string {
+	return fmt.Sprintf(`(%[1]s IS NULL OR COALESCE(%[1]s::text <> ALL($%[2]d::text[]), false))`, col, movesLockArg(p))
+}
+
 // movesRefVisibleSQL: darf die Person den Vorgang dieser Art (Alias aus movesRefJoins) sehen? Das Recht für
 // die Art gilt in der Abteilung des Vorgangs (über seine Anlage; ohne Abteilung für alle mit dem Recht, wie
 // HasPermissionInDepartment), dazu dieselbe Sicht wie in den Vorgangslisten (Abteilung oder beteiligt,
@@ -275,15 +289,15 @@ func movesRefVisibleSQL(d movesRefDef, p int) string {
 	}
 	infra, perm := d.alias+".infrastructure_id", movesKindArg(p, d.Key)
 	// „zuständig = Person“ ist ohne Zuständige NULL, deshalb COALESCE
-	return fmt.Sprintf(`COALESCE('%s' = ANY($%d::text[]) AND ($%d::text[] IS NULL OR %s) AND ($%d::text[] IS NULL OR %s OR %s), false)`,
-		d.Key, p+2, perm, movesDeptSQL(infra, perm), p+1, movesDeptSQL(infra, p+1), scopePeople(scopeTables[d.ref], d.alias, p))
+	return fmt.Sprintf(`COALESCE('%s' = ANY($%d::text[]) AND ($%d::text[] IS NULL OR %s) AND ($%d::text[] IS NULL OR %s OR %s) AND %s, false)`,
+		d.Key, p+2, perm, movesDeptSQL(infra, perm), p+1, movesDeptSQL(infra, p+1), scopePeople(scopeTables[d.ref], d.alias, p), movesUnlockedSQL(infra, p))
 }
 
 // movesInfraVisibleSQL: darf die Person die Anlage in col sehen – „Anlagen ansehen“ oder ein Lager-Recht in ihrer
 // Abteilung (Anlage ohne Abteilung: eines davon irgendwo)? Ohne Anlage: ja, wenn sie Anlagen sieht.
 func movesInfraVisibleSQL(col string, p int) string {
-	return fmt.Sprintf(`COALESCE('%s' = ANY($%d::text[]) AND ($%d::text[] IS NULL OR %s), false)`,
-		movesInfraRef.Key, p+2, movesInfraArg(p), movesDeptSQL(col, movesInfraArg(p)))
+	return fmt.Sprintf(`COALESCE('%s' = ANY($%d::text[]) AND ($%d::text[] IS NULL OR %s) AND %s, false)`,
+		movesInfraRef.Key, p+2, movesInfraArg(p), movesDeptSQL(col, movesInfraArg(p)), movesUnlockedSQL(col, p))
 }
 
 // movesRefOKSQL: darf die Person den Vorgang der Bewegung sm sehen (Titel und Verweis)? Bewegungen ohne
@@ -365,6 +379,12 @@ type movementRef struct {
 	InfraID, InfraName string // direkt auf eine Anlage gebucht
 	ok, infraOK        bool
 	textOK, own        bool
+	infraLocked        bool // direkt gebuchte Anlage ist im Bau und für die Person gesperrt (movesRefSight.mark)
+}
+
+// mark merkt an einem Bezug, dass seine Anlage wegen „im Bau“ gesperrt ist (für die Beschriftung).
+func (s movesRefSight) mark(m *movementRef) {
+	m.infraLocked = m.InfraID != "" && s.cs.Locked(m.InfraID)
 }
 
 func (m *movementRef) dest() []any {
@@ -390,6 +410,9 @@ func (m movementRef) target() (label, title, href string) {
 
 // link: Verweis und Beschriftung (movesLink).
 func (m movementRef) link(lang string) (href, label string) {
+	if m.Kind == "" && m.infraLocked {
+		return "", tr(lang, constructionNeutralName)
+	}
 	kind, title, href := m.target()
 	return movesLink(lang, kind, title, href)
 }
@@ -444,7 +467,27 @@ func (h *Handler) movementRefs(ctx context.Context, sight movesRefSight, ids []s
 		if err := rows.Scan(append([]any{&id}, m.dest()...)...); err != nil {
 			return nil, err
 		}
+		sight.mark(&m)
 		out[id] = m
 	}
 	return out, rows.Err()
+}
+
+// movementLocked: gehört zur Bewegung id eine für die Person gesperrte Anlage im Bau – direkt, über ihren
+// Vorgang oder über eine Fassung der Betriebsmittel-Ausgabe? Fehler: ja.
+func (h *Handler) movementLocked(ctx context.Context, cs constructionSight, id string) bool {
+	if !cs.Active() {
+		return false
+	}
+	var ids []string
+	if err := h.db.QueryRow(ctx, `SELECT ARRAY(SELECT x::text FROM (
+			SELECT unnest(ARRAY[sm.infrastructure_id, `+movesEach(movesRefKinds, ", ", func(d movesRefDef) string { return d.alias + ".infrastructure_id" })+`]) AS x
+			  FROM stock_movements sm`+movesRefJoins+` WHERE sm.id = $1::uuid
+			UNION SELECT b.infrastructure_id FROM stock_movements sm
+			  JOIN bm_issues b ON b.movement_id = COALESCE(sm.cancels_id, sm.id) WHERE sm.id = $1::uuid
+		) q WHERE x IS NOT NULL)`, id).Scan(&ids); err != nil {
+		componentLog("lager").Error().Err(err).Msg("anlage der lagerbuchung laden")
+		return true
+	}
+	return slices.ContainsFunc(ids, cs.Locked)
 }

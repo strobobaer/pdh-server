@@ -60,7 +60,11 @@ func (h *Handler) StockStornoWeb(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), stocktakeCheckTimeout)
 		defer cancel()
 		r2 := r.WithContext(ctx)
+		cs := h.constructionSight(r2)
 		for _, o := range orig {
+			if h.movementLocked(ctx, cs, o.ID) {
+				return errors.New(msgConstructionLocked)
+			}
 			if !h.bookAllowedAt(r2, "inventory.storno", o.PartID, o.StorageNodeID) {
 				return errors.New("Für diese Buchung fehlt am Lagerort das Recht zum Stornieren.")
 			}

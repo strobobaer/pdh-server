@@ -15,16 +15,16 @@
 # B2: kommt mit Paket B2 des Projektmodus
 app_assets.go	B2	B2: App – Anlagenliste, Abteilung über deptList (Entwurf Abschnitt 5 legt die App in B2)
 app_work_actions.go	B2	App: Aufgabe nach Kennung übernehmen
-movement_ref.go	B2	Lager: Vorgang einer Lagerbewegung
-stock_scope.go	B2	Lager: Abteilung der Lagerorte und Anlagen
-stock_movements_list.go	B2	Lager: Lagerbewegungen
-movement_proof.go	B2	Lager: Lagerbewegungen – ursprünglicher Stand einer berichtigten Betriebsmittel-Ausgabe (dieselbe Sicht wie stock_movements_list.go)
-material_book.go	B2	Lager: Material buchen
-parts.go	B2	Lager: Ersatzteile
-palette.go	B2	Strg+K: Ersatzteile nach Abteilung (paletteParts: recordDepartmentsBatch + hasPermIn), Lagersicht wie stock_scope.go
-stock_frame.go	B2	Lager: Menüband für Teil und Lagerort (stockActsFor: recordDepartments + workPermFuncs)
-stock_rights.go	B2	Lager: Inventur an Lagerorten (stocktakeAccess: recordDepartmentsBatch + hasPermIn)
-stocktake_list.go	B2	Lager: Übersicht der Inventuren nach Abteilung der Lagerorte (stocktakeListFor: recordDepartmentsBatch + hasPermIn, wie stock_rights.go)
+movement_ref.go	kein Vorgang	Lager: eigene Bau-Sperre über constructionSight (movesUnlockedSQL, movementLocked) – gesperrt weder Titel noch Anlagenname
+stock_scope.go	kein Vorgang	Lager: liest nur die Abteilung der Lagerorte und der Anlage am Teil, keine Namen
+stock_movements_list.go	kein Vorgang	Lager: Lagerbewegungen mit der Bau-Sperre aus movement_ref.go; gesperrt „Anlage im Bau“
+movement_proof.go	kein Vorgang	Lager: ursprüngliche Anlage einer berichtigten Ausgabe nur mit Bau-Sicht (sight.cs), sonst „Anlage im Bau“
+material_book.go	kein Vorgang	Lager: Material buchen – Titel und Anlagenname erst nach hasPermRec bzw. bookInfraPrefill (beide mit Bau-Sperre)
+parts.go	kein Vorgang	Lager: Ersatzteile – Anlagenname über partMaskInfra, Bezüge über movesRefSight, Wechsel über partInfraChange (Bau-Sperre)
+palette.go	kein Vorgang	Strg+K: Ersatzteile zeigen nur den Lagerort, keine Anlage
+stock_frame.go	kein Vorgang	Lager: Menüband für Teil und Lagerort, nur Ja/Nein je Recht
+stock_rights.go	kein Vorgang	Lager: Inventur an Lagerorten, nur Abteilungen der Lagerorte, ohne Anlagenbezug
+stocktake_list.go	kein Vorgang	Lager: Übersicht der Inventuren nach Abteilung der Lagerorte, ohne Anlagenbezug
 mcp_io.go	B2	KI-Zugang: Import/Export-Zuordnungen
 mcp_syncmap.go	B2	KI-Zugang: Vorschlag für die Zuordnungsliste
 sync_mapentries.go	B2	Abgleich: Zuordnungslisten an Anlagen
@@ -53,7 +53,7 @@ esppdh_flash.go	kein Vorgang	Firmware eines Geräts nach Kennung hinter esppdhRe
 infra_web.go	kein Vorgang	Abteilung der Anlage im Bearbeiten-Formular der Detailseite – die liegt hinter ConstructionInfraMiddleware (gesperrt: Hinweisseite); der Baum der Seite und ParentExclude kommen aus infraTreeFor
 construction_switch.go	kein Vorgang	Vorschau beim Einschalten: nur Zahlen offener Vorgänge, Prüfpflichten und Import-Zuordnungen im Teilbaum und Namen beteiligter Personen – nur für wer das Sonderrecht „Anlagen im Bau“ an der Anlage hat (es hebt die Sperre auf); kein Titel, kein Inhalt
 project_members_hint.go	kein Vorgang	nur eine Zahl offener Vorgänge der entfernten Person an den Anlagen im Bau – im Hinweis an die Projektleitung (sonst wer das Projekt angelegt hat); beide stehen immer in project_people und sehen die gezählten Vorgänge selbst; kein Titel, kein Anlagenname (Entscheidung des Anwenders 05.12.2026, Antwort 3: A)
-gauges_detail.go	B2	Messmittel: Abteilung der Ziel-Anlage (Rechteprüfung) und Titel der eigenen Kalibrieraufgabe
+gauges_detail.go	kein Vorgang	Messmittel: Titel der Kalibrieraufgabe nur ohne Bau-Sperre (recordLocked), Ändern über gaugeCan gesperrt
 lab_plans.go	kein Vorgang	Labor: prüft das Ziel (Abteilung und Anlage) eines Prüfplans je Abteilung mit hasPermIn; ein Plan ist kein Vorgang
 lab_orders.go	kein Vorgang	Labor: lädt und ändert einen einzelnen Prüfauftrag erst nach labCan (hasPermRec mit Bau-Sperre) und legt ihn nur mit Recht an der Ziel-Anlage an; die Liste nimmt die Sperre über sightLockCond (lab.go)
 lab_protocol.go	kein Vorgang	Labor: Protokoll eines einzelnen Prüfauftrags, nur nach labCan (hasPermRec mit Bau-Sperre)
@@ -63,7 +63,7 @@ gauges.go	kein Vorgang	liest nur die Abteilungskennungen der Anlage, um beim fes
 gauges_tree.go	kein Vorgang	liest nur die Abteilungskennungen der Anlagen, um fremde aus Baum und Pfaden auszublenden; die Bau-Sperre kommt aus infraTreeFor (Locked)
 live_stamp.go	kein Vorgang	Merkmal für die Selbstauffrischung: nur eine Prüfsumme über Anzahl und jüngste Zeiten aller Stillstände (ob sich etwas geändert hat) – keine Kennung, kein Titel, kein Anlagenname
 protocol_build.go	kein Vorgang	Protokollierung: Daten eines einzelnen Wartungsauftrags – von Hand erst nach canViewRec und recordInScope (Bau-Sperre), selbsttätig ohne Person; Anzeige nur über protoSight
-stocktake_campaign.go	B2	Lager: Gesamtinventur zeigt Positionen eines Teils nur, wenn die Person die Lagerorte des Teils sehen darf (campaignPartVisible: recordDepartmentsBatch + hasPermIn, wie stocktake_list.go)
+stocktake_campaign.go	kein Vorgang	Lager: Gesamtinventur nach Abteilung der Lagerorte, ohne Anlagenbezug
 milestones.go	kein Vorgang	Meilensteine: nur Zählung der Aufgaben je Meilenstein (Sperre über projectTaskLock) und Ja/Nein „Automatik aktiv“
 forms_instances.go	kein Vorgang	Ausfüllformulare: Abteilung der Instanz (formInstDept) und Recht dort (hasPermDept über hasPermIn, damit die Stammabteilung eines Administrators gilt); die Instanz ist kein Vorgang mit Anlage, die Bau-Sperre trifft sie nicht
 completion_downtime.go	kein Vorgang	Stillstandszeit im Abschluss-Assistenten: liest nur die Anlagenkennung der Störung, die schon completionKind (Recht, Bau-Sperre, Beteiligung) durchlaufen hat; das Recht downtime.edit prüft hasPermRec an der Anlage
