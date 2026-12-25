@@ -775,6 +775,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Use(h.authMiddleware)
 	r.Use(h.saverUserGuard) // Schoner-Benutzer nicht über die Benutzerverwaltung ändern (screensaver_profiles.go)
 	r.Use(h.LangMiddleware)
+	r.Use(h.StayInEditMiddleware)
 	r.Use(h.DepartmentScopeMiddleware)
 	r.Use(h.ConstructionInfraMiddleware) // Anlage im Bau: Hinweisseite statt Anlage (construction_guard.go)
 	r.Use(h.RequestOnceMiddleware)       // Doppel-Absende-Sperre (request_once.go)
@@ -5556,7 +5557,7 @@ func (h *Handler) RoleCreateWeb(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/roles?edit=1&error="+url.QueryEscape("Rolle „"+label+"“ nicht angelegt – gibt es den Schlüssel „"+key+"“ schon?"), http.StatusFound)
 		return
 	}
-	http.Redirect(w, r, "/admin/roles?notice="+url.QueryEscape("Rolle „"+label+"“ angelegt – jetzt unten in der Matrix die Rechte setzen"), http.StatusFound)
+	http.Redirect(w, r, h.stayNew(r, "/admin/roles?notice="+url.QueryEscape("Rolle „"+label+"“ angelegt – jetzt unten in der Matrix die Rechte setzen")), http.StatusFound)
 }
 
 // RoleUpdateLevelWeb aendert die Rangstufe einer bestehenden Rolle

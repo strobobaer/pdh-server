@@ -24,7 +24,7 @@ window.addEventListener('load', function () {
       var r = await fetch(base + '/widgets', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({reset: true}), credentials: 'same-origin'});
       var j = await r.json().catch(function () { return {}; });
       if (!r.ok || !j.success) throw new Error(j.error || {{t "Nicht gespeichert."}});
-      location.href = {{printf "/dashboards/%s" .Dash.ID}};
+      if (window.pdhStay) location.reload(); else location.href = {{printf "/dashboards/%s" .Dash.ID}};
     } catch (e) { alert(e.message); }
   };
 });

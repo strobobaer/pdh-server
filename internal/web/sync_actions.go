@@ -119,7 +119,7 @@ func (h *Handler) SyncNewWeb(w http.ResponseWriter, r *http.Request) {
 	if template != "" {
 		msg = "Profil „" + syncTemplateLabels[template] + "“ angelegt – jetzt Tabelle und Spalten wählen"
 	}
-	http.Redirect(w, r, syncBack(p.ID, "source", msg, ""), http.StatusSeeOther)
+	http.Redirect(w, r, h.stayNew(r, syncBack(p.ID, "source", msg, "")), http.StatusSeeOther)
 }
 
 // syncTemplateFault: Vorlage „Störmeldung mit Anlage, Anlagenteil, Grund, Art

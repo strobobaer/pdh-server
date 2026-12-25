@@ -364,7 +364,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     leaving = true;
     if(newTouched && form){ form.requestSubmit(); return; }
-    const u = new URL(marker.dataset.back, location.href);
+    const u = new URL(location.href); // im Bearbeiten bleiben (?edit=1 steht in der Adresse)
+    u.searchParams.delete('error');
     u.searchParams.set('notice', 'Gespeichert');
     location.href = u.pathname + u.search;
   }

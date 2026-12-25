@@ -98,7 +98,9 @@
   function ownForm(f) {
     if (f.tagName !== 'FORM' || !group() || f.hasAttribute('data-band-action') || f.closest('dialog, aside, nav, .ribbon')) return false;
     if (!f.hasAttribute('hx-post') && (f.getAttribute('method') || '').toLowerCase() !== 'post') return false;
-    if (f.querySelector('.btn-danger')) return false;
+    // löscht der Speichern-Knopf selbst? (ein Lösch-Knopf daneben, z. B. am IT-Asset, zählt nicht)
+    var s = f.querySelector('button:not([type="button"]):not([type="reset"]), input[type="submit"]');
+    if (s && s.classList.contains('btn-danger')) return false;
     return !!f.querySelector('select, textarea, input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="search"])');
   }
   function recSubmit(list) {

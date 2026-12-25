@@ -394,7 +394,7 @@
     save: function () {
       if (!editing || !window.pdhEdit) return Promise.resolve(false);
       return window.pdhEdit.save().then(function (ok) {
-        if (ok) { prev = null; leave(true); location.reload(); }
+        if (ok) { prev = null; leave(true); if (window.pdhStay) window.pdhStay.resume('raster'); location.reload(); }
         return ok;
       });
     },
@@ -442,6 +442,7 @@
         return post(boot.firmURL, { action: 'set', blocks: copy(layout) }).then(function (ok) {
           if (!ok) return false;
           if (editing && window.pdhEdit) window.pdhEdit.commit();
+          if (editing && window.pdhStay) window.pdhStay.resume('raster');
           noteAfterReload(T('Als Vorgabe der Firma gesetzt.'));
           location.reload();
           return true;
@@ -455,6 +456,7 @@
         return post(boot.firmURL, { action: 'reset' }).then(function (ok) {
           if (!ok) return false;
           if (editing && window.pdhEdit) window.pdhEdit.commit();
+          if (editing && window.pdhStay) window.pdhStay.resume('raster');
           noteAfterReload(T('Firmenvorgabe entfernt.'));
           location.reload();
           return true;

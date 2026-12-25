@@ -60,6 +60,7 @@
 </footer>
 <div class="frame-log" id="frame-log" role="log" aria-label="{{t "Letzte Meldungen"}}" hidden><ol></ol></div>
 {{template "ui-scripts" .}}
+<script src="{{uiURL "pdh-stay.js"}}"></script>{{/* nach dem Speichern an derselben Stelle bleiben */}}
 <script src="{{uiURL "pdh-frame.js"}}"></script>
 <script src="{{uiURL "pdh-time-manual.js"}}"></script>{{/* Fenster „Zeit manuell erfassen“ (Band Start) */}}
 <script src="{{uiURL "pdh-drop.js"}}"></script>{{/* Dateien auf Zeile, Kachel oder Karte ziehen; Büroklammer im Menüband */}}

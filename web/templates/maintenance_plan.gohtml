@@ -415,7 +415,10 @@ async function mpSave(){
     const json = await res.json().catch(() => ({}));
     if(!res.ok || json.success === false) throw new Error(json.error || ('HTTP ' + res.status));
     const id = (json.data || json).id;
-    location.href = '/maintenance/plans/' + id + '?saved=1';
+    // neue Oberfläche: Reiter und Stelle der Seite bleiben
+    const stay = new URL(!MP_NEW && window.pdhStay ? location.href : '/maintenance/plans/' + id, location.href);
+    stay.searchParams.set('saved', '1');
+    location.href = stay.pathname + stay.search;
   }catch(e){ msg.innerHTML = '<span style="color:var(--red)">' + mpEsc(e.message) + '</span>'; }
   return false;
 }

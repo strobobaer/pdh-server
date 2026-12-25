@@ -580,7 +580,11 @@ func (h *Handler) LabPlanSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if creating {
 		text = "Prüfplan angelegt"
 	}
-	http.Redirect(w, r, "/lab/plans/"+id+"?msg="+url.QueryEscape(text), http.StatusSeeOther)
+	target := "/lab/plans/" + id + "?msg=" + url.QueryEscape(text)
+	if creating { // neu angelegt: gleich im Bearbeiten bleiben (stay_edit.go)
+		target = h.stayNew(r, target)
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
 // LabPlanDeleteWeb: POST /lab/plans/{id}/delete – nur Bereichsadministrator. Bestehende Aufträge behalten ihre Kopie.
