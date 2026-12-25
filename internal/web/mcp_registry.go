@@ -68,6 +68,8 @@ type mcpTool struct {
 	// Write: braucht einen Schlüssel „lesen und schreiben“ und das Recht mcp.write;
 	// gesperrt am Spiegel und während der Wartung; immer im Protokoll.
 	Write bool
+	// WritePerm: Recht des KI-Zugangs für dieses Schreibwerkzeug; leer = mcp.write.
+	WritePerm string
 	// RateClass: "read" (Standard), "write" (Standard bei Write) oder "external"
 	// (Fremddatenbank; eigener Takt, im Protokoll).
 	RateClass string
@@ -192,7 +194,11 @@ func (h *Handler) mcpScopeAllows(r *http.Request, tok mcpToken, t mcpTool) bool 
 	if !t.Write {
 		return true
 	}
-	return tok.Scope == mcpScopeWrite && h.hasPerm(r, permMCPWrite)
+	perm := t.WritePerm
+	if perm == "" {
+		perm = permMCPWrite
+	}
+	return tok.Scope == mcpScopeWrite && h.hasPerm(r, perm)
 }
 
 // mcpVisible: Werkzeug für diese Person und diesen Schlüssel sichtbar und aufrufbar.
@@ -234,11 +240,9 @@ func (t mcpTool) inputSchema() map[string]any {
 
 func (t mcpTool) listEntry() map[string]any {
 	ann := map[string]any{
-		"readOnlyHint":  t.ReadOnly,
-		"openWorldHint": t.rateClass() == mcpRateExternal,
-	}
-	if !t.ReadOnly {
-		ann["destructiveHint"] = t.Destructive
+		"readOnlyHint":    t.ReadOnly,
+		"openWorldHint":   t.rateClass() == mcpRateExternal,
+		"destructiveHint": !t.ReadOnly && t.Destructive, // Claude verlangt beide Angaben bei jedem Werkzeug
 	}
 	ann["idempotentHint"] = t.Idempotent
 	return map[string]any{"name": t.Name, "description": t.Description, "inputSchema": t.inputSchema(), "annotations": ann}
@@ -454,7 +458,33 @@ func (h *Handler) mcpRunCopilot(r *http.Request, name string, args json.RawMessa
 		assetRead: h.mcpIOReadAllow(r)} // Messwerte nur aus Abteilungen mit import.read
 	d.limitProjects(r)
 	d.limitStock(r)
-	return d.exec(ctx, name, args)
+	out, err := d.exec(ctx, name, args)
+	if err == nil && name == "get_record" {
+		out = h.mcpAddStand(r, args, out)
+	}
+	return out, err
+}
+
+// mcpAddStand: bei Störung, Ticket und Aufgabe den „stand“ anhängen, den work_update,
+// work_finish und work_reopen verlangen – nur, wenn die Person den Vorgang sehen darf.
+func (h *Handler) mcpAddStand(r *http.Request, args json.RawMessage, out string) string {
+	a, err := mcpParseArgs(args)
+	if err != nil {
+		return out
+	}
+	kind, err := mcpWorkKind(a)
+	if err != nil {
+		return out
+	}
+	id := strings.ToLower(a.Str("id"))
+	if p, err := h.workCan(r, kind, id); err != nil || p.Access != appWorkOK {
+		return out
+	}
+	stand, err := h.mcpWorkStand(r.Context(), kind, id)
+	if err != nil {
+		return out
+	}
+	return out + "\nstand: " + stand
 }
 
 // ── Protokoll (mcp_calls) ───────────────────────────────────

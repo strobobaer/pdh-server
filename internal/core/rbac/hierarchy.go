@@ -133,6 +133,8 @@ var permStandalone = map[string]string{
 	"app.sensors.view":            "App: eigene Sensorsicht",
 	"mcp.use":                     "KI-Zugang: Außenwirkung, bewusst vergeben",
 	"mcp.write":                   "KI-Zugang: Außenwirkung, bewusst vergeben",
+	"mcp.connect":                 "KI-Zugang: Außenwirkung, bewusst vergeben",
+	"mcp.work":                    "KI-Zugang: Außenwirkung, bewusst vergeben",
 	"mcp.read_external":           "KI-Zugang: Daten gehen an den KI-Anbieter, nur ausdrücklich",
 	"vpn.use":                     "Eigene Zugänge ins Maschinennetz: bewusst vergeben",
 	"vpn.manage":                  "Eigene Zugänge ins Maschinennetz: bewusst vergeben",
