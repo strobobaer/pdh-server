@@ -51,6 +51,9 @@ func (h *Handler) bmFixLoad(r *http.Request, stellen []string, id string) (*bmFi
 	if !h.bmMayCorrect(r, part, node) {
 		return nil, errors.New(bmCorrectNoPerm)
 	}
+	if h.constructionSight(r).Locked(f.Anlage) {
+		return nil, errors.New(msgConstructionLocked)
+	}
 	f.Label = partName + " – " + name
 	// die jetzige Person kommt eigens dazu: sonst fiele sie bei voller Liste aus dem Formular
 	rows, err := h.db.Query(ctx, `SELECT x.id::text, TRIM(x.last_name || ', ' || x.first_name) FROM (
@@ -132,6 +135,10 @@ func (h *Handler) BMCorrectWeb(w http.ResponseWriter, r *http.Request) {
 	if err := h.db.QueryRow(r.Context(), `SELECT COALESCE(cost_center_id::text, ''), COALESCE(infrastructure_id::text, '')
 		FROM bm_issues_valid WHERE id = $1::uuid`, id).Scan(&oldKst, &oldInfra); err != nil {
 		fail(inventory.ErrBMCorrectGone)
+		return
+	}
+	if cs := h.constructionSight(r); cs.Locked(oldInfra) || cs.Locked(c.InfraID) {
+		fail(errors.New(msgConstructionLocked))
 		return
 	}
 	// Neu gewählt wird nur, was die Person sehen darf; Unverändertes bleibt, wie es ist.

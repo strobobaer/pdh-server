@@ -32,8 +32,11 @@ func (r *Repository) FindSimilar(ctx context.Context, f *Fault, limit int) ([]si
 		  LEFT JOIN infrastructure i ON i.id = fl.infrastructure_id
 		 WHERE fl.id::text <> $1
 		   AND (fl.status IN ('resolved', 'closed') OR fl.resolution IS NOT NULL)
+		   -- Störungen aus einer Anlage im Bau nur für Störungen desselben Baus (Projektmodus)
+		   AND NOT EXISTS (SELECT 1 FROM infrastructure_construction ic WHERE ic.infrastructure_id = fl.infrastructure_id
+		       AND ic.root_id IS DISTINCT FROM (SELECT o.root_id FROM infrastructure_construction o WHERE o.infrastructure_id::text = $2))
 		 ORDER BY COALESCE(fl.resolved_at, fl.updated_at) DESC
-		 LIMIT 1500`, f.ID)
+		 LIMIT 1500`, f.ID, infraParam(f))
 	if err != nil {
 		return nil, err
 	}
@@ -123,4 +126,11 @@ func (r *Repository) SimilarFaults(ctx context.Context, f *Fault, limit int) ([]
 		out = append(out, SimilarFault{ID: c.Fault.ID, Title: c.Fault.Title, Resolution: res, Similarity: c.Score})
 	}
 	return out, nil
+}
+
+func infraParam(f *Fault) string {
+	if f.InfrastructureID == nil {
+		return ""
+	}
+	return *f.InfrastructureID
 }

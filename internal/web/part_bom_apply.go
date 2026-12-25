@@ -104,7 +104,7 @@ func (h *Handler) BomCard(w http.ResponseWriter, r *http.Request) {
 		CanSave: h.hasPerm(r, permPartBom), CanCreate: h.hasPerm(r, "inventory.create")}
 	rows, err := h.db.Query(ctx, `SELECT n.id::text, COALESCE(n.part_id::text, ''), n.free_number,
 			CASE WHEN n.part_id IS NULL THEN n.free_name ELSE COALESCE(sp.name, n.free_name) END,
-			n.unit, COALESCE(b.name, ''), n.qty::float8
+			n.unit, COALESCE(b.name, ''), n.qty::float8, COALESCE(n.bom_id::text, '')
 		FROM record_part_needs n LEFT JOIN spare_parts sp ON sp.id = n.part_id LEFT JOIN part_boms b ON b.id = n.bom_id
 		WHERE n.kind = $1 AND n.ref_id = $2::uuid ORDER BY n.created_at, n.id`, kind, id)
 	if err != nil {
@@ -112,32 +112,49 @@ func (h *Handler) BomCard(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(d.Lang, "Die Stücklisten konnten nicht geladen werden."), http.StatusInternalServerError)
 		return
 	}
+	needBoms := []string{} // Stückliste je Bedarfszeile (Anlage im Bau: Name neutral)
 	for rows.Next() {
 		var n bomNeedRow
 		var qty float64
-		if err := rows.Scan(&n.ID, &n.PartID, &n.Number, &n.Name, &n.Unit, &n.BomName, &qty); err != nil {
+		var bomID string
+		if err := rows.Scan(&n.ID, &n.PartID, &n.Number, &n.Name, &n.Unit, &n.BomName, &qty, &bomID); err != nil {
 			rows.Close()
 			http.Error(w, tr(d.Lang, "Die Stücklisten konnten nicht geladen werden."), http.StatusInternalServerError)
 			return
 		}
 		n.Free, n.QtyText = n.PartID == "", formatQty(qty)
-		d.Needs = append(d.Needs, n)
+		d.Needs, needBoms = append(d.Needs, n), append(needBoms, bomID)
 	}
 	rows.Close()
-	urows, err := h.db.Query(ctx, `SELECT COALESCE(b.name, u.bom_name), u.factor::float8, u.created_at
+	// Stückliste einer Anlage im Bau: an fremden Vorgängen nennt sie für Nicht-Beteiligte keinen Namen.
+	neutral := func(bomID, name string) string {
+		if u := getUser(r); bomID != "" && h.recordLocked(ctx, u.ID, string(u.Role), partBomRef, bomID) {
+			return tr(d.Lang, constructionNeutralName)
+		}
+		return name
+	}
+	for i := range d.Needs {
+		d.Needs[i].BomName = neutral(needBoms[i], d.Needs[i].BomName)
+	}
+	urows, err := h.db.Query(ctx, `SELECT COALESCE(b.name, u.bom_name), u.factor::float8, u.created_at, COALESCE(u.bom_id::text, '')
 		FROM part_bom_uses u LEFT JOIN part_boms b ON b.id = u.bom_id
 		WHERE u.kind = $1 AND u.ref_id = $2::uuid ORDER BY u.created_at DESC, u.id LIMIT 20`, kind, id)
 	if err == nil {
+		useBoms := []string{} // erst nach dem Lesen prüfen (keine Abfrage bei offenem Ergebnis)
 		for urows.Next() {
 			var u bomUseRow
 			var f float64
 			var at time.Time
-			if urows.Scan(&u.Name, &f, &at) == nil {
+			var bomID string
+			if urows.Scan(&u.Name, &f, &at, &bomID) == nil {
 				u.Factor, u.When = formatQty(f), at.In(workLocation).Format("02.01.2006 15:04")
-				d.Uses = append(d.Uses, u)
+				d.Uses, useBoms = append(d.Uses, u), append(useBoms, bomID)
 			}
 		}
 		urows.Close()
+		for i := range d.Uses {
+			d.Uses[i].Name = neutral(useBoms[i], d.Uses[i].Name)
+		}
 	}
 	if d.CanApply {
 		d.Boms = h.bomPicks(r)

@@ -406,7 +406,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 2. **D2-Rest:** Wiederholbereiche, mehrere Seitenarten im Druck.
 3. **Ansichtsrechte mit Abteilungsebene** (Entwurf bestätigt).
 4. **KI-Zugang**, weitere Schreibzugriffe (Entwurf `2026-12-05-mcp-connector-schreiben-design.md`).
-5. **Projektmodus B2** (braucht Entscheidung: unsichtbar oder „Im Bau“, wird gebaut?).
+5. **Projektmodus B2** (0.82.412): übrige Wege an die Bau-Sperre angeschlossen, Schalter noch verborgen
+   (`PDH_CONSTRUCTION_PREVIEW`). Vor dem Freischalten: offene Wege prüfen (Wartungsprotokoll-PDF, HMI-Liveverbindung,
+   Terminal-Formulare und `/terminal/pdh`, Entwürfe und gespeicherte Störungsanalysen, Werks-Kennzahlen).
 6. **Rückgabedatum** Betriebsmittelausgabe; **Betriebsmittel Teil 2–4** (Kurzentwurf nötig).
 7. **Protokollierung** Stufe 2–4.
 8. Kleinere Ausbaustufen: Meilensteine Paket 3, Zuständige Paket 2, Rechtskataster, ESPPDH-Vorlagen für
@@ -491,6 +493,13 @@ Tailnet; TIA-Baustein in PLCSIM; SNMP an echten Geräten; Handscanner, Handy, To
 - **Prüfkonto** `abnahme-abgleich` nach jeder Abnahme sperren (`password_hash='!gesperrt'`, `active=false`) und an beiden
   Servern nachprüfen; Nextcloud-Testkonten `zz-*` mit `occ user:delete` entfernen (Reste `zz-b1-fremd`, `zz-tz1`, `zz-tz2`
   sind alt und können weg).
+
+## Neues nur im neuen Rahmen, mit Widget (Anwender 25.12.2026)
+
+- Neue Oberfläche nur noch für den neuen Rahmen (Menüband) bauen, prüfen und beschreiben. Der klassische
+  Rahmen bleibt unverändert bestehen; diese Regel ersetzt für Neues die Angaben „beide Rahmen“ oben.
+- Zu allem Neuen gehört ein passendes Dashboard-Widget (`widgetDefs`, `dashboard_widgets.go`), mit
+  derselben Sicht und Abteilungsgrenze wie die Seite.
 
 ## Sprache
 

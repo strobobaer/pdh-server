@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -360,9 +361,14 @@ func (h *Handler) bmCostCenters(ctx context.Context) []partnerOption {
 }
 
 func (h *Handler) bmAnlagen(r *http.Request) []partnerOption {
-	paths := infraPathByID(h.infraTreeFor(r))
+	ar := h.actingRequest(r)
+	paths := infraPathByID(h.infraTreeFor(ar))
+	cs := h.constructionSight(ar)
 	out := make([]partnerOption, 0, len(paths))
 	for id, p := range paths {
+		if cs.Locked(id) { // Anlage im Bau: nicht wählbar
+			continue
+		}
 		out = append(out, partnerOption{Value: id, Label: p})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Label < out[j].Label })
@@ -485,6 +491,7 @@ func (h *Handler) bmHeld(r *http.Request, person, node string, nodes []string) (
 	defer rows.Close()
 	var out []bmHeldRow
 	var infra map[string]string // erst laden, wenn eine Zeile eine Anlage nennt
+	var cs constructionSight
 	for rows.Next() {
 		var x bmHeldRow
 		if err := rows.Scan(&x.PersonID, &x.Person, &x.PartID, &x.Number, &x.Name, &x.Unit, &x.QtyNum, &x.CostCenterID, &x.Place, &x.InfraID); err != nil {
@@ -493,9 +500,14 @@ func (h *Handler) bmHeld(r *http.Request, person, node string, nodes []string) (
 		x.Qty = formatQty(x.QtyNum)
 		if x.InfraID != "" {
 			if infra == nil {
-				infra = infraPathByID(h.infraTreeFor(r))
+				ar := h.actingRequest(r)
+				infra, cs = infraPathByID(h.infraTreeFor(ar)), h.constructionSight(ar)
 			}
-			x.Place = strings.TrimSpace(x.Place + " " + infra[x.InfraID])
+			name := infra[x.InfraID]
+			if cs.Locked(x.InfraID) {
+				name = tr(h.requestLang(r), constructionNeutralName)
+			}
+			x.Place = strings.TrimSpace(x.Place + " " + name)
 		}
 		out = append(out, x)
 	}
@@ -547,6 +559,7 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 	}
 	defer rows.Close()
 	var infra map[string]string // erst laden, wenn eine Zeile eine Anlage nennt
+	var cs constructionSight
 	var total float64
 	type bmFixable struct {
 		row            int
@@ -575,9 +588,14 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 		target := kst
 		if infraID != "" {
 			if infra == nil {
-				infra = infraPathByID(h.infraTreeFor(r))
+				ar := h.actingRequest(r)
+				infra, cs = infraPathByID(h.infraTreeFor(ar)), h.constructionSight(ar)
 			}
-			if p := infra[infraID]; p != "" {
+			p := infra[infraID]
+			if cs.Locked(infraID) {
+				p = tr(d.Lang, constructionNeutralName)
+			}
+			if p != "" {
 				target = strings.TrimSpace(target + " " + p)
 			}
 		}
@@ -591,7 +609,7 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 		d.Report = append(d.Report, bmReportRow{At: at.In(workLocation).Format("02.01.2006 15:04"), Kind: label, Person: person, Part: part,
 			Qty: formatQty(qty), Unit: unit, Cost: formatMoney(cost), Target: target, Stelle: paths[node], Void: void,
 			Before: before, Why: why})
-		if !void { // das Recht wird nach dem Lesen geprüft (die Abfrage belegt noch eine Verbindung)
+		if !void && !(infraID != "" && cs.Locked(infraID)) { // das Recht wird nach dem Lesen geprüft (die Abfrage belegt noch eine Verbindung)
 			fixable = append(fixable, bmFixable{len(d.Report) - 1, id, partID, moveNode})
 			formIDs = append(formIDs, bmFormRef{len(d.Report) - 1, id, node, at.Format(time.RFC3339Nano) + "|" + kind + "|" + person})
 		}
@@ -848,6 +866,12 @@ func (h *Handler) BMBookWeb(kind inventory.BMKind) http.HandlerFunc {
 		}
 		if len(items) == 0 {
 			fail(errors.New(tr(lang, "Bitte mindestens eine Menge eingeben.")))
+			return
+		}
+		// Anlage im Bau (B2): weder ausgeben noch zurücknehmen
+		cs := h.constructionSight(h.actingRequest(r))
+		if cs.Locked(anlage) || slices.ContainsFunc(items, func(it inventory.BMItem) bool { return cs.Locked(it.InfraID) }) {
+			fail(errors.New(msgConstructionLocked))
 			return
 		}
 		tg := inventory.BMTarget{PersonID: person, Notes: truncateRunes(r.FormValue("notes"), 500)}

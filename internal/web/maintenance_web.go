@@ -645,6 +645,7 @@ func maintNeutralSteps(steps []*maintenance.TaskStep, cs constructionSight, neut
 	for _, s := range steps {
 		if s != nil && s.StationInfraID != "" && cs.Locked(s.StationInfraID) {
 			s.StationName = neutral
+			blankStep(s)
 		}
 	}
 }

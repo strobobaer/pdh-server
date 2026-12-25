@@ -5943,6 +5943,12 @@ func (h *Handler) TimeStartWeb(w http.ResponseWriter, r *http.Request) {
 // timeTargetInput liest und prüft Ziel und Bezug einer Buchung aus dem Formular (Start und manuell). Bei Ablehnung
 // ist die Antwort schon geschrieben (false).
 func (h *Handler) timeTargetInput(w http.ResponseWriter, r *http.Request, in *timetracking.CreateEntryInput) bool {
+	if ref := r.FormValue("ref_id"); ref != "" { // Vorgang an einer Anlage im Bau: nur Beteiligte
+		if u := getUser(r); h.recordLocked(r.Context(), u.ID, string(u.Role), refAlias(r.FormValue("ref_type")), ref) {
+			gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+			return false
+		}
+	}
 	if a := r.FormValue("activity_id"); a != "" && !h.activityExists(r.Context(), a) {
 		http.Error(w, "Tätigkeit nicht gefunden", http.StatusBadRequest)
 		return false

@@ -768,6 +768,8 @@ type Handler struct {
 	// DeleteOwnAllowed und StartAllowed: Monatsgrenze der Zeitkorrektur (internal/web).
 	// status 0 = erlaubt, sonst Code und Grund.
 	DeleteOwnAllowed func(r *http.Request, id string) (status int, err error)
+	// ExportName: Anlagenname im Export für die anfragende Person (Anlagen im Bau, gesetzt von internal/web).
+	ExportName func(r *http.Request, infraID, name string) string
 	StartAllowed     func(r *http.Request, started time.Time) (status int, err error)
 }
 
@@ -1035,7 +1037,7 @@ func (h *Handler) ExportCSV(w http.ResponseWriter, r *http.Request) {
 			csvCell(endedStr),
 			csvCell(durStr),
 			csvCell(e.TypeLabel()),
-			csvCell(e.InfraName),
+			csvCell(h.exportName(r, e)),
 			csvCell(e.DisplayTitle()),
 		})
 	}
@@ -1087,4 +1089,11 @@ func csvCell(s string) string {
 		return "'" + s
 	}
 	return s
+}
+
+func (h *Handler) exportName(r *http.Request, e *TimeEntry) string {
+	if h.ExportName == nil || e.InfrastructureID == nil {
+		return e.InfraName
+	}
+	return h.ExportName(r, *e.InfrastructureID, e.InfraName)
 }

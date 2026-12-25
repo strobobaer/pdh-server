@@ -153,6 +153,8 @@ func (h *Handler) movementCorrectionFor(ctx context.Context, id string, sight mo
 	}
 	switch {
 	case origInfra == "":
+	case sight.cs.Locked(origInfra):
+		c.OrigInfra = constructionNeutralName
 	case sight.infra && visible:
 		c.OrigInfra = infraPaths[origInfra]
 	}
@@ -190,7 +192,7 @@ func (h *Handler) movementStornoFor(r *http.Request, id, typ string, cancelled b
 	default:
 		return s, nil
 	}
-	if h.rbac == nil || !h.hasPerm(r, "inventory.storno") {
+	if h.rbac == nil || !h.hasPerm(r, "inventory.storno") || h.movementLocked(r.Context(), h.constructionSight(r), id) {
 		return s, nil
 	}
 	ctx := r.Context()

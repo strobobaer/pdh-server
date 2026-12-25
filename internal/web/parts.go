@@ -563,6 +563,7 @@ type PartDetailData struct {
 	Usage                []PartUsageRow
 	UsedIn               []PartUsedInRow // Geräte, die das Teil brauchen („Verwendet in“)
 	UsedInForeign        int             // weitere Geräte in anderen Abteilungen, ohne Namen
+	InfraLocked          bool            // Anlage des Teils ist im Bau und für die Person gesperrt: nur Pfad bis zum obersten Knoten
 	CanUsedIn            bool            // Anlagen am Teil eintragen: infrastructure.edit an mindestens einer Stelle
 	Categories           []string
 	Users                []UserOption
@@ -664,6 +665,7 @@ func (h *Handler) PartDetailPage(w http.ResponseWriter, r *http.Request) {
 		CanEdit: h.canEditPart(r, id), CanPartners: h.canEditPartners(r),
 		Part: p,
 	}
+	data.InfraLocked = h.partMaskInfra(r, &data.Part)
 	sc, scErr := h.stockScopeFor(r)
 	if scErr != nil {
 		componentLog("lager").Error().Err(scErr).Msg("abteilungen für das ersatzteil")
@@ -787,6 +789,7 @@ func (h *Handler) partReservations(r *http.Request, sight movesRefSight, partID 
 				code = http.StatusForbidden
 			}
 		}
+		lockedPlant := rv.Kind == movesInfraRef.ref && sight.cs.Locked(rv.RefID)
 		if !visible[rv.ID] { // nur die Art, kein Titel, kein Verweis
 			rv.RefTitle, rv.RefURL = "", ""
 			if rv.Kind == movesInfraRef.ref { // ihre Kennung stünde in den Tasten
@@ -794,6 +797,9 @@ func (h *Handler) partReservations(r *http.Request, sight movesRefSight, partID 
 			}
 		}
 		href, label := movesLink(sight.lang, rv.KindLabel, rv.RefTitle, rv.RefURL)
+		if lockedPlant {
+			href, label = "", tr(sight.lang, constructionNeutralName)
+		}
 		out = append(out, PartReservationRow{
 			CanReturn: code == 0, Archived: code == inventory.ErrRecordArchived.Status,
 			ID: rv.ID, Kind: rv.Kind, RefID: rv.RefID, RefLabel: label, RefURL: href,
@@ -882,7 +888,11 @@ func (h *Handler) partUsage(ctx context.Context, sight movesRefSight, partID str
 			continue
 		}
 		if !ok {
+			plant, isPlant := strings.CutPrefix(us.URL, movesInfraRef.URL)
 			us.URL, us.Title = movesLink(sight.lang, us.ModuleLabel, "", "")
+			if isPlant && sight.cs.Locked(plant) {
+				us.Title = tr(sight.lang, constructionNeutralName)
+			}
 		}
 		us.Qty, us.Date = formatQty(qty), at.Local().Format("02.01.2006")
 		out = append(out, us)
@@ -998,6 +1008,15 @@ func (h *Handler) mayClearPartInfra(r *http.Request, id string) bool {
 //
 // code 0 = erlaubt, sonst Code und Text (deutsch, für tr). Nicht lesbare Abteilungen heißen 500.
 func (h *Handler) partInfraChange(r *http.Request, perm, id, oldInfra, newInfra string) (code int, why string) {
+	if newInfra != oldInfra {
+		cs := h.constructionSight(r)
+		if cs.Broken { // Sperre nicht lesbar: nichts erlauben, aber als Ladefehler melden
+			return http.StatusInternalServerError, "Die Daten konnten nicht geladen werden."
+		}
+		if cs.Locked(oldInfra) || cs.Locked(newInfra) {
+			return http.StatusForbidden, msgConstructionLocked
+		}
+	}
 	switch {
 	case newInfra == oldInfra:
 		return 0, ""
@@ -1080,6 +1099,10 @@ func (h *Handler) PartMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		partRedirect(w, r, id, "master", "", err)
 		return
+	}
+	// Gesperrte Anlage (im Bau): das Formular führt das Feld nicht – sie bleibt, wie sie ist
+	if _, sent := r.Form["infrastructure_id"]; !sent && h.constructionSight(r).Locked(old.InfraID) {
+		n.InfraID = old.InfraID
 	}
 	mainSupplier := v("main_supplier_id")
 	if code, why := h.partInfraChange(r, "inventory.edit", id, old.InfraID, n.InfraID); code != 0 {

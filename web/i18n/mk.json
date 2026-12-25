@@ -3883,6 +3883,8 @@
  "Laufende Rüstzeiten": "Тековни подготвителни времиња",
  "Gerade wird nirgends gerüstet.": "Во моментов никаде не се подготвува.",
  "Rüstzeiten, die gerade laufen – rot, wenn die Höchstdauer überschritten ist": "Подготовки што траат сега – црвено ако е надминато максималното траење",
+ "Keine Anlage im Bau.": "Нема постројка во изградба.",
+ "Anlagen im Projektmodus, an denen du beteiligt bist, mit Projekt": "Постројки во проектен режим во кои учествуваш, со проектот",
  "Offene Projekte": "Отворени проекти",
  "Keine offenen Projekte.": "Нема отворени проекти.",
  "Nicht abgeschlossene Projekte, der nächste Endtermin zuerst": "Незавршени проекти, најблискиот краен рок прв",

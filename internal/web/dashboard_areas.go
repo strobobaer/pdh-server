@@ -205,6 +205,51 @@ func loadListProjects(h *Handler, ctx context.Context, uid string, _ WidgetInsta
 	return out, nil
 }
 
+// ── Anlagen im Bau ───────────────────────────────────────────
+
+// loadListConstruction: die obersten Anlagen im Projektmodus, die die Person sehen darf – gesperrte
+// (auch bei nicht ladbarem Stand) fehlen ganz.
+func loadListConstruction(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
+	r, err := h.areaRequest(ctx, uid, "infrastructure.view|infrastructure.edit")
+	if r == nil || err != nil {
+		return []listItem(nil), err
+	}
+	cs := h.constructionSight(r)
+	if cs.Broken {
+		return []listItem(nil), nil
+	}
+	rows, err := h.db.Query(ctx, `SELECT i.id::text, i.name, COALESCE(p.name, '') FROM infrastructure i
+		LEFT JOIN projects p ON p.id = i.construction_project_id
+		WHERE i.construction_project_id IS NOT NULL AND i.hidden_at IS NULL ORDER BY lower(i.name), i.id`)
+	if err != nil {
+		return nil, err
+	}
+	var all [][3]string
+	for rows.Next() {
+		var a [3]string
+		if err := rows.Scan(&a[0], &a[1], &a[2]); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		all = append(all, a)
+	}
+	rows.Close() // erst lesen, dann die Rechte prüfen
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var out []listItem
+	for _, a := range all {
+		if len(out) == widgetRows {
+			break
+		}
+		if cs.Locked(a[0]) || !(h.hasPermRec(r, "infrastructure.view", "infrastructure", a[0]) || h.hasPermRec(r, "infrastructure.edit", "infrastructure", a[0])) {
+			continue
+		}
+		out = append(out, listItem{Icon: "ti-barrier-block", Title: a[1], Sub: a[2], URL: "/infrastructure/" + a[0]})
+	}
+	return out, nil
+}
+
 // ── Labor ────────────────────────────────────────────────────
 
 // loadListLab: offene Prüfaufträge, der nächste Termin zuerst.

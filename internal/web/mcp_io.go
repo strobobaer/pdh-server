@@ -286,8 +286,9 @@ func (h *Handler) mcpIOAllowed(r *http.Request, perm string, ids []string) map[s
 	if rows.Err() != nil {
 		return perAsset()
 	}
+	cs := h.constructionSight(r)
 	for _, id := range ids {
-		out[id] = h.hasPermIn(r, perm, depts[id])
+		out[id] = !cs.Locked(constructionUUID(id)) && h.hasPermIn(r, perm, depts[id])
 	}
 	return out
 }

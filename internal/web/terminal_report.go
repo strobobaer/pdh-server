@@ -122,6 +122,11 @@ func (t terminalPlantTree) ok(id string) bool { _, in := t.Nodes[id]; return in 
 
 func (h *Handler) terminalPlantTree(r *http.Request, rootID, rootName string) terminalPlantTree {
 	t := terminalPlantTree{Root: rootID, Nodes: map[string]terminalNode{rootID: {Name: rootName}}, Kids: map[string][]string{}}
+	sight := h.terminalSight(r)
+	if sight.Locked(rootID) {
+		t.Nodes = map[string]terminalNode{}
+		return t
+	}
 	ids, err := h.terminalSubtree(r.Context(), rootID)
 	if err != nil {
 		componentLog("terminal").Warn().Err(err).Msg("unteranlagen")
@@ -147,7 +152,7 @@ func (h *Handler) terminalPlantTree(r *http.Request, rootID, rootName string) te
 		changed = false
 		for _, id := range order {
 			n := all[id]
-			if id == rootID || t.ok(id) || !t.ok(n.Parent) || len(t.Nodes) >= 300 {
+			if id == rootID || sight.Locked(id) || t.ok(id) || !t.ok(n.Parent) || len(t.Nodes) >= 300 {
 				continue
 			}
 			t.Nodes[id] = n

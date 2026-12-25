@@ -105,6 +105,7 @@ type planSlideData struct {
 // planScope: die Abteilungen, deren Daten die Folie für diesen Terminal-Benutzer zeigen darf.
 type planScope struct {
 	Depts  []string // Abteilungen (IDs), für die das Recht gilt
+	Lock   deptScope // Anlagen im Bau, die die Folie nicht zeigt
 	NoDept bool     // auch Personen/Anlagen ohne Abteilung (nur ohne Auswahl und ohne Terminal-Grenze)
 }
 
@@ -129,7 +130,7 @@ func (h *Handler) planSlideScope(ctx context.Context, v slideViewer, perm string
 			return planScope{}, err
 		}
 	}
-	var sc planScope
+	sc := planScope{Lock: lockScope(h.viewerSight(ctx, v))}
 	for _, d := range all {
 		if len(selected) > 0 && !slices.Contains(selected, d) {
 			continue
@@ -213,7 +214,7 @@ func (h *Handler) planSlide(ctx context.Context, v slideViewer, s terminalSlide,
 		case slideKindPlanDuties:
 			err = h.planDutyRows(ctx, from, to, depts, sc.NoDept, add)
 		case slideKindPlanMaint:
-			err = h.planMaintRows(ctx, from, to, now, depts, sc.NoDept, add)
+			err = h.planMaintRows(ctx, from, to, now, depts, sc.NoDept, sc.Lock, add)
 		}
 		if err != nil {
 			return nil, err
@@ -318,7 +319,7 @@ func (h *Handler) planDutyRows(ctx context.Context, from, to time.Time, depts []
 // planMaintRows: offene Wartungsaufträge, die im Zeitraum fällig sind, in Anlagen der erlaubten Abteilungen.
 // Enthält der Zeitraum heute, erscheinen überfällige (früher fällige, noch offene) unter heute als „Überfällig“.
 // Fälligkeitstage zählen in der Ortszeit des Servers, nicht der Sitzungs-Zeitzone der Datenbank.
-func (h *Handler) planMaintRows(ctx context.Context, from, to, now time.Time, depts []string, noDept bool, add planAdder) error {
+func (h *Handler) planMaintRows(ctx context.Context, from, to, now time.Time, depts []string, noDept bool, lock deptScope, add planAdder) error {
 	loc := from.Location()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
 	lower := from
@@ -326,14 +327,18 @@ func (h *Handler) planMaintRows(ctx context.Context, from, to, now time.Time, de
 	if withOverdue {
 		lower = time.Date(1970, 1, 1, 0, 0, 0, 0, loc)
 	}
+	cond, largs := sightLockCond(&lock, "t", 4)
+	if cond != "" {
+		cond = " AND " + cond
+	}
 	rows, err := h.db.Query(ctx, `SELECT t.due_date, t.title, i.name, t.status::text = 'pending', t.wait_until
 		FROM maintenance_tasks t JOIN infrastructure i ON i.id = t.infrastructure_id
 		WHERE t.status::text IN ('open', 'in_progress', 'pending') AND t.archived_at IS NULL
 		  AND i.active AND i.hidden_at IS NULL
 		  AND ((t.due_date >= $1 AND t.due_date < $2) OR (t.status::text = 'pending' AND t.wait_until IS NOT NULL))
 		  AND (EXISTS (SELECT 1 FROM infrastructure_department x WHERE x.infrastructure_id = t.infrastructure_id AND x.department_id = ANY($3::uuid[]))
-		       OR ($4::boolean AND NOT EXISTS (SELECT 1 FROM infrastructure_department x WHERE x.infrastructure_id = t.infrastructure_id)))
-		ORDER BY t.due_date, lower(i.name), lower(t.title)`, lower, to.AddDate(0, 0, 1), depts, noDept)
+		       OR ($4::boolean AND NOT EXISTS (SELECT 1 FROM infrastructure_department x WHERE x.infrastructure_id = t.infrastructure_id)))`+cond+`
+		ORDER BY t.due_date, lower(i.name), lower(t.title)`, append([]any{lower, to.AddDate(0, 0, 1), depts, noDept}, largs...)...)
 	if err != nil {
 		return err
 	}
@@ -373,20 +378,24 @@ func (h *Handler) planMaintRows(ctx context.Context, from, to, now time.Time, de
 		return err
 	}
 	rows.Close()
-	return h.planVisitRows(ctx, from, to, depts, noDept, add)
+	return h.planVisitRows(ctx, from, to, depts, noDept, lock, add)
 }
 
 // planVisitRows: geplante Wartungstermine (Jahresplan, noch kein Auftrag) im
 // Zeitraum als „Geplant“ – gleiche Abteilungsregel wie bei den Aufträgen,
 // nie „Überfällig“.
-func (h *Handler) planVisitRows(ctx context.Context, from, to time.Time, depts []string, noDept bool, add planAdder) error {
+func (h *Handler) planVisitRows(ctx context.Context, from, to time.Time, depts []string, noDept bool, lock deptScope, add planAdder) error {
+	cond, largs := sightLockCond(&lock, "mp", 4)
+	if cond != "" {
+		cond = " AND " + cond
+	}
 	rows, err := h.db.Query(ctx, `SELECT v.day, mp.name, i.name
 		FROM maintenance_visits v JOIN maintenance_plans mp ON mp.id = v.plan_id JOIN infrastructure i ON i.id = mp.infrastructure_id
 		WHERE v.state = 'planned' AND mp.active AND i.active AND i.hidden_at IS NULL
 		  AND v.day BETWEEN $1::date AND $2::date
 		  AND (EXISTS (SELECT 1 FROM infrastructure_department x WHERE x.infrastructure_id = mp.infrastructure_id AND x.department_id = ANY($3::uuid[]))
-		       OR ($4::boolean AND NOT EXISTS (SELECT 1 FROM infrastructure_department x WHERE x.infrastructure_id = mp.infrastructure_id)))
-		ORDER BY v.day, lower(i.name), lower(mp.name)`, from.Format(dayISO), to.Format(dayISO), depts, noDept)
+		       OR ($4::boolean AND NOT EXISTS (SELECT 1 FROM infrastructure_department x WHERE x.infrastructure_id = mp.infrastructure_id)))`+cond+`
+		ORDER BY v.day, lower(i.name), lower(mp.name)`, append([]any{from.Format(dayISO), to.Format(dayISO), depts, noDept}, largs...)...)
 	if err != nil {
 		return err
 	}

@@ -10,7 +10,17 @@ type slideViewer struct {
 	UserID    string
 	Role      string
 	Saver     bool     // Bildschirmschoner: nur freigegebene Folien, Grenze DeptLimit
+	Person    bool     // angemeldete Person (Vorschau am PC): ihre Sicht auf Anlagen im Bau; sonst niemand
 	DeptLimit []string // Abteilung des Profils samt Unterabteilungen (nur aktive); leer = keine Datenfolien
+}
+
+// viewerSight: Sicht auf Anlagen im Bau für eine Folie. Terminal und Schoner sind keine Person:
+// dort bleibt alles im Bau verborgen, auch wenn der Terminal- oder Profilbenutzer Rechte hat.
+func (h *Handler) viewerSight(ctx context.Context, v slideViewer) constructionSight {
+	if v.Person {
+		return h.constructionSightFor(ctx, v.UserID, v.Role)
+	}
+	return h.constructionSightFor(ctx, "", "")
 }
 
 // terminalViewer: der Betrachter eines Terminals; Rolle aus dem Terminal-Benutzer.

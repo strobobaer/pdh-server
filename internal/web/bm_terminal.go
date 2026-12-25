@@ -175,9 +175,13 @@ func (h *Handler) bmExtraLoad(r *http.Request, d *BMData, fail func(string, erro
 	for _, o := range src {
 		srcPath[o.Value] = o.Label
 	}
+	cs := h.constructionSight(h.actingRequest(r))
 	for i := range x.Stores {
 		s := &x.Stores[i]
 		s.InfraPath = infra[s.Infra]
+		if cs.Locked(s.Infra) {
+			s.InfraPath = tr(h.requestLang(r), constructionNeutralName)
+		}
 		s.SourcePath = srcPath[s.Source]
 	}
 	sel := r.URL.Query().Get("store")
@@ -346,6 +350,16 @@ func (h *Handler) BMStoreWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Anlage im Bau (B2): eine gesperrte Anlage weder eintragen noch ersetzen
+	var oldInfra string
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(infrastructure_id::text, '') FROM bm_stores WHERE storage_node_id = $1::uuid`, node).Scan(&oldInfra); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		bmBackLager(w, r, node, "", err)
+		return
+	}
+	if cs := h.constructionSight(r); cs.Locked(oldInfra) || cs.Locked(infra) {
+		bmBackLager(w, r, node, "", errors.New(msgConstructionLocked))
+		return
+	}
 	// issue_point merken: war der Lagerort vorher keine Ausgabestelle, nimmt „Aufheben“ es wieder zurück
 	made = made || (!exists && !wasPoint)
 	if _, err := tx.Exec(ctx, `UPDATE storage_nodes SET issue_point = true WHERE id = $1::uuid`, node); err != nil {
@@ -388,8 +402,13 @@ func (h *Handler) BMStoreDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var made bool
-	if err := tx.QueryRow(ctx, `SELECT made_issue_point FROM bm_stores WHERE storage_node_id = $1::uuid FOR UPDATE`, node).Scan(&made); err != nil {
+	var oldInfra string
+	if err := tx.QueryRow(ctx, `SELECT made_issue_point, COALESCE(infrastructure_id::text, '') FROM bm_stores WHERE storage_node_id = $1::uuid FOR UPDATE`, node).Scan(&made, &oldInfra); err != nil {
 		bmBackLager(w, r, node, "", errors.New(tr(lang, "Der Lagerort ist kein Terminal-Lager.")))
+		return
+	}
+	if h.constructionSight(r).Locked(oldInfra) {
+		bmBackLager(w, r, node, "", errors.New(msgConstructionLocked))
 		return
 	}
 	var open int

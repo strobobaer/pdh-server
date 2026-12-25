@@ -278,6 +278,10 @@ func (h *Handler) taskRows(ctx context.Context, today, to time.Time, sc planScop
 	}
 	// Wartende stehen am Termin ihrer Wiedervorlage; ohne Termin nach dem Fälligkeitstag nicht mehr.
 	day := sqlPlanDay("t", "t.due_date")
+	lock, largs := sightLockCond(&sc.Lock, "t", 5)
+	if lock != "" {
+		lock = " AND " + lock
+	}
 	q := `SELECT ` + day + `::text, t.title, t.status::text, COALESCE(t.color, ''), COALESCE(i.name, ''),
 			COALESCE((SELECT array_agg(TRIM(u.first_name || ' ' || u.last_name) ORDER BY lower(u.last_name), lower(u.first_name))
 			          FROM task_assignees ta JOIN users u ON u.id = ta.user_id WHERE ta.task_id = t.id), '{}')::text[],
@@ -287,11 +291,11 @@ func (h *Handler) taskRows(ctx context.Context, today, to time.Time, sc planScop
 		  AND ` + day + ` IS NOT NULL AND ` + day + ` >= $1::date AND ` + day + ` <= $2::date
 		  AND NOT (t.status::text = 'pending' AND ` + day + ` < CURRENT_DATE)
 		  AND (EXISTS (SELECT 1 FROM infrastructure_department x WHERE x.infrastructure_id = t.infrastructure_id AND x.department_id = ANY($3::uuid[]))
-		       OR ($4::boolean AND NOT EXISTS (SELECT 1 FROM infrastructure_department x WHERE x.infrastructure_id = t.infrastructure_id)))
+		       OR ($4::boolean AND NOT EXISTS (SELECT 1 FROM infrastructure_department x WHERE x.infrastructure_id = t.infrastructure_id)))` + lock + `
 		ORDER BY ` + day + `, lower(t.title)
 		LIMIT $5`
 	scan := func(lo, hi time.Time, limit int) (int, error) {
-		r, err := h.db.Query(ctx, q, lo, hi, depts, sc.NoDept, limit)
+		r, err := h.db.Query(ctx, q, append([]any{lo, hi, depts, sc.NoDept, limit}, largs...)...)
 		if err != nil {
 			return 0, err
 		}
@@ -543,6 +547,11 @@ func (h *Handler) projectBars(ctx context.Context, from, to time.Time, onlyActiv
 	if depts == nil {
 		depts = []string{}
 	}
+	// Projekte sind sonst von der Bau-Sperre ausgenommen; auf der Folie nennt ihr Name die Anlage
+	lock, largs := sightLockCond(&sc.Lock, "p", 6)
+	if lock != "" {
+		lock = " AND " + lock
+	}
 	rows, err := h.db.Query(ctx, `SELECT p.name, p.status::text, COALESCE(p.start_date, p.end_date)::text, COALESCE(p.end_date, p.start_date)::text
 		FROM projects p
 		WHERE (p.start_date IS NOT NULL OR p.end_date IS NOT NULL)
@@ -550,9 +559,9 @@ func (h *Handler) projectBars(ctx context.Context, from, to time.Time, onlyActiv
 		  AND GREATEST(COALESCE(p.start_date, p.end_date), COALESCE(p.end_date, p.start_date)) >= $1::date
 		  AND (NOT $5::boolean OR p.status = 'active')
 		  AND (EXISTS (SELECT 1 FROM infrastructure_department x WHERE x.infrastructure_id = p.infrastructure_id AND x.department_id = ANY($3::uuid[]))
-		       OR ($4::boolean AND NOT EXISTS (SELECT 1 FROM infrastructure_department x WHERE x.infrastructure_id = p.infrastructure_id)))
+		       OR ($4::boolean AND NOT EXISTS (SELECT 1 FROM infrastructure_department x WHERE x.infrastructure_id = p.infrastructure_id)))`+lock+`
 		ORDER BY LEAST(COALESCE(p.start_date, p.end_date), COALESCE(p.end_date, p.start_date)), lower(p.name)
-		LIMIT $6`, from, to, depts, sc.NoDept, onlyActive, projFetchLimit)
+		LIMIT $6`, append([]any{from, to, depts, sc.NoDept, onlyActive, projFetchLimit}, largs...)...)
 	if err != nil {
 		return nil, 0, err
 	}

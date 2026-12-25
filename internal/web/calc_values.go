@@ -191,6 +191,7 @@ func (h *Handler) calcPage(w http.ResponseWriter, r *http.Request, connID string
 		http.Error(w, "Die berechneten Werte konnten nicht gelesen werden", http.StatusInternalServerError)
 		return
 	}
+	values = h.calcValuesFor(ctx, values)
 	now := time.Now()
 	q := r.URL.Query()
 	d := CalcPageData{
@@ -266,6 +267,7 @@ func (h *Handler) CalcInputsWeb(w http.ResponseWriter, r *http.Request) {
 		writeGlobalBoardError(w, http.StatusInternalServerError, "Die Werte konnten nicht gelesen werden")
 		return
 	}
+	list = h.calcCandidatesFor(r.Context(), list)
 	now := time.Now()
 	out := make([]calcCandidateView, 0, len(list))
 	for _, c := range list {
@@ -315,6 +317,10 @@ func (h *Handler) CalcCheckWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	res := calcCheckResult{Hints: []string{}}
+	if h.constructionInputsLocked(ctx, in.Inputs) {
+		writeGlobalBoardError(w, http.StatusForbidden, msgConstructionLocked)
+		return
+	}
 	if err := st.CheckFormula(ctx, strings.TrimSpace(in.ID), in.Formula, in.Inputs); err != nil {
 		if !calc.UserError(err) {
 			componentLog("berechnete-werte").Error().Err(err).Msg("formel prüfen")
@@ -431,6 +437,10 @@ func (h *Handler) CalcSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if uuidInPathRe.MatchString(save.InfraID) && !allow(save.InfraID) { // die neue Anlage auch
 		writeGlobalBoardError(w, http.StatusForbidden, errAssetDenied)
+		return
+	}
+	if h.constructionInputsLocked(ctx, save.Inputs) {
+		writeGlobalBoardError(w, http.StatusForbidden, msgConstructionLocked)
 		return
 	}
 	res, err := st.Save(ctx, save, getUser(r).ID)

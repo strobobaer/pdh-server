@@ -114,7 +114,7 @@ func (h *Handler) appScanTarget(r *http.Request, code string) (p, rawQuery, orig
 // appInfraInScope: liegt die Anlage im Abteilungsbereich des Benutzers? (Anlagen ohne
 // Abteilung sind für alle da – wie scopeCond für die Vorgänge der Anlage.)
 func (h *Handler) appInfraInScope(ctx context.Context, s *deptScope, id string) bool {
-	deps := s.deptList() // Bau-Sperre der App folgt mit B2
+	deps := s.deptList() // die Bau-Sperre prüfen die Aufrufer und das Schreibnetz
 	if deps == nil {
 		return true
 	}
@@ -248,6 +248,10 @@ func (h *Handler) AppScanAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	scope := h.requestScope(r)
 	if (kind == "infra" && !h.appInfraInScope(ctx, scope, id)) || (kind == "it" && !h.recordInScope(ctx, scope, "it_asset", id)) {
+		appJSONErr(w, http.StatusForbidden, "app_no_permission", "app_no_permission")
+		return
+	}
+	if kind == "infra" && h.constructionSight(r).Locked(id) { // Anlage im Bau: kein Name, keine Vorgänge
 		appJSONErr(w, http.StatusForbidden, "app_no_permission", "app_no_permission")
 		return
 	}

@@ -295,7 +295,11 @@ func (h *Handler) loadMovements(ctx context.Context, f movesFilter, limit int, p
 		mv.Qty, mv.Before, mv.After = formatQty(qty), formatQty(before), formatQty(after)
 		mv.Path = paths[mv.StorageID]
 		if mv.InfraHidden {
-			mv.InfraID, mv.InfraName = "", movesForeign
+			name := movesForeign
+			if f.cs.Locked(mv.InfraID) {
+				name = constructionNeutralName
+			}
+			mv.InfraID, mv.InfraName = "", name
 		}
 		mv.InfraPath = infraPaths[mv.InfraID]
 		if mv.InfraPath == "" {
@@ -472,13 +476,13 @@ func (h *Handler) InventoryMovementsPage(w http.ResponseWriter, r *http.Request)
 	d.Tools = listToolsFor(&d.BaseData, d.BaseURL, q, d.Grouped, true, d.ExportURL, info)
 	if d.Grouped {
 		d.Groups = groupRowsByInfra(rows, func(m MovementRow) (string, string) {
-			if m.InfraHidden { // alle fremden Anlagen zusammen
-				return movesForeign, m.InfraName
+			if m.InfraHidden { // alle fremden Anlagen zusammen, die im Bau für sich
+				return m.InfraName, m.InfraName
 			}
 			return m.InfraID, m.InfraName
 		}, nodes)
 		for i := range d.Groups {
-			if k := d.Groups[i].Key; k != "" && k != movesForeign {
+			if k := d.Groups[i].Key; k != "" && k != movesForeign && k != constructionNeutralName {
 				d.Groups[i].URL = listURL(d.BaseURL, q, map[string]string{"anlage": d.Groups[i].Key, "sel": ""})
 			}
 		}

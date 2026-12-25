@@ -39,6 +39,7 @@ func (h *Handler) TerminalSensorsJSON(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "Daten nicht verfügbar", http.StatusInternalServerError)
 				return
 			}
+			ids = h.personSight(ctx, person).open(ids) // Anlagen im Bau nur für Mitglieder
 			devs, err := h.esppdhByInfra(ctx, ids)
 			if err != nil {
 				componentLog("terminal").Error().Err(err).Msg("esppdh-geräte")

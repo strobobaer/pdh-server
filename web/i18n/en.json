@@ -3883,6 +3883,8 @@
  "Laufende Rüstzeiten": "Current changeovers",
  "Gerade wird nirgends gerüstet.": "No changeover is running at the moment.",
  "Rüstzeiten, die gerade laufen – rot, wenn die Höchstdauer überschritten ist": "Changeovers that are running now – red if the maximum duration is exceeded",
+ "Keine Anlage im Bau.": "No asset under construction.",
+ "Anlagen im Projektmodus, an denen du beteiligt bist, mit Projekt": "Assets in project mode that you are involved in, with the project",
  "Offene Projekte": "Open projects",
  "Keine offenen Projekte.": "No open projects.",
  "Nicht abgeschlossene Projekte, der nächste Endtermin zuerst": "Projects not yet completed, the next end date first",
