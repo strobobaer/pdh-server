@@ -421,15 +421,17 @@ Fertig, aber noch nicht scharf: Rechte-Hierarchie und Abteilungssicht des Admini
 
 ### Wartet auf den Anwender
 
-1. Alte Editoren und `label_templates`: Entfernen **freigegeben (Anwender 25.12.2026), aber erst nach ausführlichen Tests**.
+1. Alte Editoren und `label_templates`: Claude testet (automatisch und im Browser an lokaler Testinstanz) und legt eine
+   Prüfliste vor; **entfernt wird erst nach dem OK des Anwenders** (25.12.2026).
 2. **`/uploads` auf „durchsetzen“:** **erst nach dem letzten Serverumzug** (Anwender 25.12.2026). Dann Zähler auf
    Verwaltung → Security lesen, Cloudflare-Cache leeren, keine Cache-Regel und kein eigenes nginx-`location` für
    `/uploads`. Notbremse: `UPDATE app_settings SET value='off' WHERE key='security.uploads_mode';`
 3. Vor dem Scharfschalten von `rights.admin_home` und `rights.hierarchy`: Folgepunkte im Archiv 2026-12-23.
-4. Entscheidungen: Lösungsverlauf länger als die Fremdspalte; Kommentar-Import ohne „Schreiben erlaubt“;
-   Papierkorb am Ticket; Kennzeichen „Rüsten“ ohne `setup.view`; Zeiterfassung F1–F5; Vorgänge-Liste mit Detail
-   (Fragen A–C); Projektmodus; Veröffentlichung (Lizenz, Marke, private Domain in Dateien).
-5. Zweites Sicherungsziel: **nach Abarbeitung der offenen Punkte** (Anwender 25.12.2026). Weiter: Datenschutz/Betriebsrat vor Telegram-/Mail-Einsatz und Personenauswertungen;
+4. Entscheidungen: Vorgänge-Liste mit Detail (Fragen B, C). Veröffentlichung noch nicht geplant (nichts ändern).
+   Entschieden 25.12.2026: Kennzeichen „Rüsten“ bleibt für alle sichtbar; zu langer Lösungsverlauf verliert die
+   **ältesten** Einträge; `rights.admin_home`/`rights.hierarchy` werden **nach Abarbeitung der offenen Pakete** scharf
+   geschaltet (vorher Punkt 3); Projektmodus: offene Wege prüfen und schließen, dann Schalter sichtbar machen.
+5. Zweites Sicherungsziel: **nach Abarbeitung der offenen Punkte** (Anwender 25.12.2026). Weiter: Datenschutz/Betriebsrat (noch zu klären) vor Telegram-/Mail-Einsatz und Personenauswertungen;
    Telegram-Bot-Token und Mail-Eingang einrichten.
 6. **Nummern:** 0.90.0 vergibt nur der Anwender.
 
