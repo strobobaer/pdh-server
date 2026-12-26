@@ -418,7 +418,10 @@ else
             "$bin_dir/pdh-bildschirmschoner.scr.neu"
         rm -f "$stage_dir/.built-commit" "$stage_dir/pdh-ha.neu" "$stage_dir/update-agent.neu"
         # Gleicher Stand noch einmal: eine vorhandene Sicherung bleibt (das ist das wirklich laufende Programm).
-        if [[ "$previous" != "$target" ]]; then
+        # Zurueckdrehen nur gebaut: bin/pdh ist die verworfene Version - nichts sichern, alte Sicherung verwerfen.
+        keep_backup=1
+        [[ -z "$want_rollback" ]] || (( ! no_restart )) || keep_backup=0
+        if [[ "$previous" != "$target" ]] || (( ! keep_backup )); then
             rm -f "$stage_dir/.previous-commit"
             as_checkout_owner rm -f "$bin_dir/pdh.vorher"
         fi
@@ -497,7 +500,7 @@ else
         # starte der naechste Rollenwechsel still die neue Version).
         # Auch beim reinen Bauen: --finish hat den bisherigen Stand sonst nicht mehr. Erst wenn beide Sicherungen
         # da sind, wird getauscht.
-        if { (( no_restart )) || [[ -n "${PDH_UPDATE_GUARD_JOB:-}" ]]; } && [[ "$previous" != "$target" && -f "$bin_dir/pdh" ]]; then
+        if (( keep_backup )) && { (( no_restart )) || [[ -n "${PDH_UPDATE_GUARD_JOB:-}" ]]; } && [[ "$previous" != "$target" && -f "$bin_dir/pdh" ]]; then
             if ! { as_checkout_owner cp -p "$bin_dir/pdh" "$bin_dir/pdh.vorher" \
                 && printf '%s\n' "$previous" > "$stage_dir/.previous-commit" \
                 && [[ -f "$bin_dir/pdh.vorher" && -s "$stage_dir/.previous-commit" ]]; }; then
@@ -534,15 +537,24 @@ else
         echo "Updated to $target."
         exit 0
     fi
-    # Neustart abgelehnt oder gescheitert: bisheriges Programm und Quelltext zurueck. 1 = keine Sicherung vorhanden.
+    # Neustart abgelehnt oder gescheitert: bisheriges Programm und Quelltext zurueck. 1 = keine Sicherung vorhanden,
+    # 2 = Zurueckspielen gescheitert (die Sicherung bleibt). Laeuft in if/||, set -e wirkt hier nicht.
     restore_previous() {
         [[ -n "${PDH_UPDATE_GUARD_JOB:-}" && -s "$stage_dir/.previous-commit" && -f "$bin_dir/pdh.vorher" ]] || return 1
         local back
-        back="$(cat "$stage_dir/.previous-commit")"
-        as_checkout_owner mv -f "$bin_dir/pdh.vorher" "$bin_dir/pdh"
-        git_as_checkout_owner reset --hard "$back" || echo "WARNUNG: Quelltext nicht auf $back zurueckgestellt." >&2
-        rm -f "$stage_dir/.built-commit" "$stage_dir/.previous-commit" "$stage_dir/pdh-ha.neu"
-        as_checkout_owner rm -f "$bin_dir/.built-commit"
+        back="$(cat "$stage_dir/.previous-commit")" || return 2
+        # Kopieren statt verschieben: scheitert ein spaeterer Schritt, ist die Sicherung noch da.
+        { as_checkout_owner cp -p "$bin_dir/pdh.vorher" "$bin_dir/pdh.neu" \
+            && as_checkout_owner mv -f "$bin_dir/pdh.neu" "$bin_dir/pdh" \
+            && git_as_checkout_owner reset --hard "$back" \
+            && rm -f "$stage_dir/.built-commit" "$stage_dir/pdh-ha.neu" \
+            && as_checkout_owner rm -f "$bin_dir/.built-commit"; } || return 2
+        rm -f "$stage_dir/.previous-commit"
+        as_checkout_owner rm -f "$bin_dir/pdh.vorher" || true
+    }
+    restore_failed() {
+        echo "ACHTUNG: Zurueckspielen gescheitert. Die Sicherung liegt in $bin_dir/pdh.vorher, ihr Stand in $stage_dir/.previous-commit." >&2
+        echo "Naechster Schritt: Programm und Quelltext auf diesem Server pruefen, bevor pdh neu gestartet wird." >&2
     }
     # Zuerst die Anwendung neu starten: ein nicht ersetzbares Agent-Binary
     # (z.B. aeltere systemd-Unit ohne /usr/local/bin in ReadWritePaths oder
@@ -571,8 +583,15 @@ else
     # Freigabe und dem Neustart steht kein weiterer Schritt (die Freigabe gilt hoechstens eine Minute).
     if ! install_guard --restart; then
         # --finish: $previous ist schon der neue Stand, dort zaehlt nur die Sicherung aus dem Vorbauen.
-        if restore_previous || { (( ! finish )) && [[ "$previous" == "$target" ]]; }; then
+        restore_rc=0
+        restore_previous || restore_rc=$?
+        if (( restore_rc == 0 )) || { (( restore_rc == 1 && ! finish )) && [[ "$previous" == "$target" ]]; }; then
             guard_refuse
+        fi
+        if (( restore_rc == 2 )); then
+            restore_failed
+            echo "Abbruch vor dem Neustart: Auftrag nicht mehr gueltig: ${guard_reason}" >&2
+            exit 1
         fi
         echo "Abbruch vor dem Neustart: Auftrag nicht mehr gueltig: ${guard_reason}" >&2
         echo "ACHTUNG: Die neue Version liegt in $bin_dir und startet beim naechsten Neustart von pdh." >&2
@@ -583,9 +602,18 @@ else
         then
             install_release
         else
-            if restore_previous; then
-                systemctl restart pdh || echo "WARNUNG: pdh startet auch mit dem bisherigen Stand nicht." >&2
+            restore_rc=0
+            restore_previous || restore_rc=$?
+            if (( restore_rc == 0 )); then
                 echo "Abbruch: pdh liess sich mit der neuen Version nicht starten; der bisherige Stand ist wieder eingesetzt." >&2
+                # Zurueckspielen immer, neu starten nur mit frischer Freigabe.
+                if install_guard --restart; then
+                    systemctl restart pdh || echo "WARNUNG: pdh startet auch mit dem bisherigen Stand nicht." >&2
+                else
+                    echo "pdh wurde nicht neu gestartet (${guard_reason}). Naechster Schritt: mit 'pdh-ha status' die Rolle pruefen, dann auf diesem Server 'sudo systemctl restart pdh'." >&2
+                fi
+            elif (( restore_rc == 2 )); then
+                restore_failed
             else
                 echo "Abbruch: pdh liess sich nicht neu starten." >&2
             fi
@@ -601,7 +629,12 @@ else
     # Zwischenspeicher Valkey (optional, nur im Speicher): nach jedem Update leeren – ein Neustart des Dienstes genügt.
     # Das PDH entwertet beim Start ohnehin alle Bereiche; ein Fehler hier ist nur eine Warnung.
     if systemctl cat valkey-pdh.service >/dev/null 2>&1; then
-        systemctl restart valkey-pdh.service || echo "Warnung: valkey-pdh ließ sich nicht neu starten."
+        if install_guard --restart; then
+            systemctl restart valkey-pdh.service || echo "Warnung: valkey-pdh ließ sich nicht neu starten."
+            install_release
+        else
+            echo "Warnung: valkey-pdh nicht neu gestartet (${guard_reason})."
+        fi
     fi
     # Betriebssystem-Updates (Karte in den Core-Einstellungen): Hilfsskript pdh-os-update nach
     # /usr/local/sbin, per systemd-run außerhalb der Agent-Sandbox (ProtectSystem=full). Ein

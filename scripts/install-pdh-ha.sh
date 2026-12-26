@@ -223,18 +223,20 @@ if (( unit_changed )); then
     printf '%s\n' "$unit" > "$unit_file"
     systemctl daemon-reload
 fi
-# Verbund-Update: Pakete und Bau haben gedauert - unmittelbar vor Tausch und Neustart noch einmal fragen
-# (Rueckgabe 3 = nicht einsetzen; den Wortlaut wertet pdh-ha aus).
-if [[ -n "${PDH_UPDATE_GUARD_JOB:-}" && -x /usr/local/bin/pdh-ha ]]; then
-    if ! guard_reason="$(/usr/local/bin/pdh-ha update guard --job "$PDH_UPDATE_GUARD_JOB" --term "${PDH_UPDATE_GUARD_TERM:-0}" --op "${PDH_UPDATE_GUARD_OP:-}" --restart 2>&1)"; then
+# >>> einsetzen
+install -m 0755 "$built_bin" /usr/local/bin/pdh-ha.new
+# Verbund-Update: Pakete, Bau und Kopie haben gedauert - unmittelbar vor Tausch und Neustart noch einmal fragen
+# (Rueckgabe 3 = nicht einsetzen; den Wortlaut wertet pdh-ha aus). Ohne pdh-ha wird im Auftrag nicht eingesetzt;
+# die Erstinstallation laeuft ohne Auftrag.
+if [[ -n "${PDH_UPDATE_GUARD_JOB:-}" ]]; then
+    guard_reason="pdh-ha fehlt"
+    if [[ ! -x /usr/local/bin/pdh-ha ]] || ! guard_reason="$(/usr/local/bin/pdh-ha update guard --job "$PDH_UPDATE_GUARD_JOB" --term "${PDH_UPDATE_GUARD_TERM:-0}" --op "${PDH_UPDATE_GUARD_OP:-}" --restart 2>&1)"; then
+        rm -f /usr/local/bin/pdh-ha.new
         echo "Abbruch: Auftrag nicht mehr gueltig: ${guard_reason}" >&2
         exit 3
     fi
 fi
-install -m 0755 "$built_bin" /usr/local/bin/pdh-ha.new
 mv -f /usr/local/bin/pdh-ha.new /usr/local/bin/pdh-ha
-(( ! install_built )) || rm -f "$prebuilt"
-
 if systemctl is-active --quiet pdh-ha; then
     systemctl restart pdh-ha
     echo "pdh-ha $build_version ($build_commit) installiert, Dienst neu gestartet."
@@ -242,6 +244,8 @@ else
     systemctl enable --now pdh-ha
     echo "pdh-ha $build_version ($build_commit) installiert und gestartet."
 fi
+(( ! install_built )) || rm -f "$prebuilt"
+# <<< einsetzen
 # Neue Gruppe wirkt erst nach Neustart – nur beim Erst-Install, Updates lassen PDH laufen
 if (( first_install )) && (( add_user )); then
     systemctl try-restart pdh
