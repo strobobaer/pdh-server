@@ -11,6 +11,13 @@
   </div>
 </div>
 {{end}}
+{{if and .NewFrame .CanPDF}}
+<p class="proto-actions">
+  <a class="btn btn-small" href="/forms/instances/{{$inst.ID}}/pdf" target="_blank" rel="noopener"><i class="ti ti-file-type-pdf"></i> {{t "PDF"}}</a>
+  <a class="btn btn-small" href="/forms/instances/{{$inst.ID}}/pdf?datei=word" download><i class="ti ti-file-type-docx"></i> Word</a>
+  <a class="btn btn-small" href="/forms/instances/{{$inst.ID}}/pdf?datei=excel" download><i class="ti ti-file-type-xls"></i> Excel</a>
+</p>
+{{end}}
 {{if .Note}}<div class="alert alert-success" role="status">{{.Note}}</div>{{end}}
 {{if .Msg}}<div class="alert alert-error" role="alert">{{.Msg}}</div>{{end}}
 {{if .Problems}}<div class="alert alert-error" role="alert"><ul class="ff-probs">{{range .Problems}}<li>{{.Text}}</li>{{end}}</ul></div>{{end}}

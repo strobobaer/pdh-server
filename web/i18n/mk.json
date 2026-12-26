@@ -7167,5 +7167,9 @@
  "Den Zugang bekommt ein Programm auf diesem Rechner:": "Пристапот го добива програма на овој компјутер:",
  "Welches Programm das ist, kann das PDH nicht prüfen. Gib nur frei, wenn du das Verbinden selbst gerade gestartet hast.": "PDH не може да провери која е таа програма. Одобри само ако самиот штотуку го започна поврзувањето.",
  "Lesen ist immer dabei: Das Programm sieht, was du im PDH sehen darfst – nie mehr.": "Читањето е секогаш вклучено: програмата гледа што ти смееш да гледаш во PDH – никогаш повеќе.",
- "Was das Programm abfragt, kann an den Anbieter seines KI-Dienstes gehen.": "Она што програмата го пребарува може да оди кај давателот на нејзината AI услуга."
+ "Was das Programm abfragt, kann an den Anbieter seines KI-Dienstes gehen.": "Она што програмата го пребарува може да оди кај давателот на нејзината AI услуга.",
+  "Dieses Dateiformat gibt es nicht.": "Овој формат на датотека не постои.",
+  "Die Datei konnte gerade nicht erzeugt werden.": "Датотеката моментално не можеше да се создаде.",
+  "Erst ein Protokoll öffnen.": "Прво отворете протокол.",
+  "Arbeitsschein als Datei zum Bearbeiten": "Работен лист како датотека за уредување"
 }

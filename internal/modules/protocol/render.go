@@ -25,6 +25,7 @@ type Stamp struct {
 	SelfReleased bool
 	Partial      bool      // „Auszug“: nicht alle Zeiten des Zeitraums waren sichtbar
 	Doc          *DocStamp // Angaben des Dokuments (Kopf, Historie); nil = Protokoll wie bisher
+	AsOf         time.Time // Word/Excel von Festgeschriebenem: {today} ist dieser Tag; leer = heute
 }
 
 func stampLines(s Stamp) (number, release string) {

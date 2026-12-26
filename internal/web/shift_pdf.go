@@ -317,6 +317,10 @@ func (h *Handler) PlannerShiftPDF(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(lang, "Keine Berechtigung für den Schichtplan."), http.StatusForbidden)
 		return
 	}
+	kind, ok := h.officeKind(w, r)
+	if !ok {
+		return
+	}
 	q, ok := shiftPDFParse(r)
 	if !ok {
 		http.Error(w, tr(lang, "Zeitraum oder Auswahl ungültig."), http.StatusBadRequest)
@@ -340,6 +344,10 @@ func (h *Handler) PlannerShiftPDF(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			doc.Frame, err = h.shiftFrame(r.Context(), def, getUser(r).ID)
 		}
+		if err == nil && kind != "" {
+			h.writeOffice(w, r, shiftOfficeDoc(doc, tpl), kind, shiftFileName(doc, q))
+			return
+		}
 		if err == nil {
 			data, err = renderShiftPDFWith(doc, tpl)
 		}
@@ -349,16 +357,21 @@ func (h *Handler) PlannerShiftPDF(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(lang, "Das PDF konnte nicht erstellt werden. Bitte später erneut versuchen."), http.StatusInternalServerError)
 		return
 	}
-	name := tr(lang, "Schichtplan")
-	if doc.Dept != "" {
-		name += " " + doc.Dept
-	}
-	name = safeFileName(name+" "+q.From.Format(dayISO)+" "+q.To.Format(dayISO)) + ".pdf"
+	name := shiftFileName(doc, q) + ".pdf"
 	w.Header().Set("Content-Type", "application/pdf")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "private, no-store")
 	_, _ = w.Write(data)
+}
+
+// shiftFileName: Dateiname ohne Endung.
+func shiftFileName(doc *shiftPDFDoc, q shiftPDFQuery) string {
+	name := tr(doc.Lang, "Schichtplan")
+	if doc.Dept != "" {
+		name += " " + doc.Dept
+	}
+	return safeFileName(name + " " + q.From.Format(dayISO) + " " + q.To.Format(dayISO))
 }
 
 // Urlaub wie im Teamkalender des Planers, alle anderen Gründe einheitlich grau („abwesend“).

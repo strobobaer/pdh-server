@@ -295,6 +295,7 @@ type Answer struct {
 	SignImage string   `json:"sign_image,omitempty"`
 	SignedBy  string   `json:"signed_by,omitempty"`
 	SignedAt  string   `json:"signed_at,omitempty"`
+	Number    *float64 `json:"-"` // Zahl als Zahl (Export nach Excel)
 }
 
 // Table: Zeilen einer Quelle; Empty steht da, wenn es keine gibt.

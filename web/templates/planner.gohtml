@@ -206,7 +206,7 @@
 
 <dialog id="pl-pdf" class="pl-pdf-dlg" aria-labelledby="pl-pdf-t">
   <form method="get" action="/planner/pdf" target="_blank" data-edit-keep data-saver-ignore onsubmit="var d=this.closest('dialog');setTimeout(function(){d.close()},0)">
-    <h3 id="pl-pdf-t">Schichtplan als PDF</h3>
+    <h3 id="pl-pdf-t">{{if .NewFrame}}Schichtplan herunterladen{{else}}Schichtplan als PDF{{end}}</h3>
     <label class="form-label">Ab Woche (Tag der Woche)<input type="date" class="form-input" name="from" value="{{.Week}}" required></label>
     <label class="form-label">Zeitraum<select class="form-input" name="span">
       <option value="1">1 Woche</option><option value="2">2 Wochen</option><option value="3">3 Wochen</option><option value="4">4 Wochen</option><option value="6">6 Wochen</option><option value="8">8 Wochen</option><option value="month">Monat</option>
@@ -222,7 +222,7 @@
     {{if .PDF.Plans}}<label class="form-label">Schichtplan<select class="form-input" name="plan"><option value="">Alle Pläne</option>{{range .PDF.Plans}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>{{end}}
     <label class="form-label">Format<select class="form-input" name="format"><option value="">Wie im Dokument</option><option value="a4">A4 quer</option><option value="a3">A3 quer (viele Personen)</option></select></label>
     <input type="hidden" name="group" value="{{.Group}}">
-    <div class="pl-pdf-foot"><button type="button" class="btn" onclick="this.closest('dialog').close()">Abbrechen</button><button type="submit" class="btn btn-primary"><i class="ti ti-download"></i> Herunterladen</button></div>
+    <div class="pl-pdf-foot"><button type="button" class="btn" onclick="this.closest('dialog').close()">Abbrechen</button>{{if .NewFrame}}<button type="submit" class="btn" name="datei" value="word"><i class="ti ti-file-type-docx"></i> Word</button><button type="submit" class="btn" name="datei" value="excel"><i class="ti ti-file-type-xls"></i> Excel</button>{{end}}<button type="submit" class="btn btn-primary"><i class="ti ti-download"></i> {{if .NewFrame}}PDF{{else}}Herunterladen{{end}}</button></div>
   </form>
 </dialog>
 <script>

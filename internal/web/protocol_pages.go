@@ -93,9 +93,19 @@ func protocolTab(b *BaseData) ribbonTab {
 		}
 		return it
 	}
+	output := []ribbonItem{print}
+	for _, x := range officeChoices { // Word und Excel: dieselbe Adresse wie das PDF, also dieselben Rechte
+		it := ribbonItem{Key: "proto-" + x.Kind, Label: x.Label, Icon: x.Icon}
+		if view == "detail" {
+			it.Href, it.Blank = "/protocols/"+b.Proto.ID+"/pdf?"+officeParam+"="+x.Kind, true
+		} else {
+			it = grey(it, "Erst ein Protokoll öffnen.")
+		}
+		output = append(output, it)
+	}
 	groups := []ribbonGroup{
 		{Label: l("Protokoll"), Items: []ribbonItem{create, list}},
-		{Label: l("Ausgabe"), Items: []ribbonItem{print, release, send}},
+		{Label: l("Ausgabe"), Items: append(output, release, send)},
 	}
 	if view == "detail" {
 		var more []ribbonItem
@@ -404,6 +414,12 @@ func (h *Handler) ProtocolPDF(w http.ResponseWriter, r *http.Request) {
 	p, err := h.protoLoad(r, chi.URLParam(r, "id"))
 	if err != nil {
 		http.Error(w, h.protoMessage(r, err), http.StatusNotFound)
+		return
+	}
+	if kind, ok := h.officeKind(w, r); !ok {
+		return
+	} else if kind != "" {
+		h.protoOffice(w, r, p, kind)
 		return
 	}
 	name, data, err := h.protoPDF(r.Context(), p)
