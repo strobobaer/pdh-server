@@ -151,7 +151,9 @@ func TestCalendarVisitDSTDay(t *testing.T) {
 	withLocal(t, berlin(t))
 	f := newCVFx(t)
 	dst := time.Date(2027, 3, 28, 0, 0, 0, 0, time.Local)
-	f.mk("PD", f.infraA, dst, &f.person, nil, nil)
+	pd := f.mk("PD", f.infraA, dst, &f.person, nil, nil)
+	// von Hand auf den Sonntag gelegt (sonst läge der Termin auf dem Arbeitstag davor)
+	f.exec(`UPDATE maintenance_visits SET day = calc_day, date_manual = true WHERE plan_id = $1::uuid`, pd)
 	d := f.h.buildCalendar(f.asUser(f.viewAll, f.roleView, "/calendar?set=1&show=maintenance_planned&days=7&busy=0&from=2027-03-22&user="+f.person), nil)
 	if cs := chipsWith(map[string][]calChip{"x": planChips(d)["2027-03-28"]}, "PD "+f.sfx); len(cs) != 1 {
 		t.Errorf("Termin am 28.03.2027 nicht in seiner Spalte: %+v", planChips(d))
@@ -175,7 +177,7 @@ func TestVisitMoveWeb(t *testing.T) {
 	pa := f.mk("PA", f.infraA, start, &f.person, nil, nil)
 	pb := f.mk("PB", f.infraB, start, &f.person, nil, nil)
 	va, vb := f.visits(pa)[1], f.visits(pb)[1]
-	to := va.Day.AddDate(0, 0, 2).Format(dayISO)
+	to := dueWorkday(t, f.pool, va.Day.AddDate(0, 0, 2)).Format(dayISO)
 	if w := f.postJSON(f.editA, f.roleEditA, f.h.MaintenanceVisitMoveWeb, "/maintenance/visits/"+va.ID+"/move", va.ID, `{"to_date":"`+to+`"}`); w.Code != http.StatusOK {
 		t.Fatalf("PA verschieben: %d %s", w.Code, w.Body.String())
 	}
@@ -202,7 +204,7 @@ func TestVisitMoveWeb(t *testing.T) {
 	}
 	// in den Vorlauf gezogen: der Auftrag entsteht sofort
 	v0 := f.visits(pa)[0]
-	tomorrow := time.Now().AddDate(0, 0, 1).Format(dayISO)
+	tomorrow := dueWorkday(t, f.pool, time.Now().AddDate(0, 0, 1)).Format(dayISO)
 	if w := f.postJSON(f.editA, f.roleEditA, f.h.MaintenanceVisitMoveWeb, "/maintenance/visits/"+v0.ID+"/move", v0.ID, `{"to_date":"`+tomorrow+`"}`); w.Code != http.StatusOK {
 		t.Fatalf("auf morgen: %d %s", w.Code, w.Body.String())
 	}

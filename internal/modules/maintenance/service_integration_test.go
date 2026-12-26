@@ -105,7 +105,7 @@ func TestServiceFlowIntegration(t *testing.T) {
 
 	// Folgeauftrag in einer Woche: nur „immer“ faellig (2 Wochen / Monat noch nicht)
 	tasks = openTasks()
-	if len(tasks) != 1 || !dayStart(tasks[0].DueDate).Equal(AddInterval(UnitWeek, 1, time.Now())) {
+	if len(tasks) != 1 || !dayStart(tasks[0].DueDate).Equal(workdayDue(t, pool, AddInterval(UnitWeek, 1, time.Now()))) {
 		t.Fatalf("Folgeauftrag: %d / %v", len(tasks), tasks)
 	}
 	next := tasks[0]

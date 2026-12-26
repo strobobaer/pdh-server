@@ -107,8 +107,9 @@ func TestOrderDSTDay(t *testing.T) {
 	}
 	var due, pf time.Time
 	e.must(e.repo.db.QueryRow(e.ctx, `SELECT due_date, planned_for FROM maintenance_tasks WHERE id = $1::uuid`, taskID).Scan(&due, &pf))
-	if d := due.In(time.Local).Format("2006-01-02"); d != "2027-03-28" {
-		t.Errorf("Fälligkeit: %s, erwartet 2027-03-28", d)
+	// fällig am Arbeitstag davor (der 28.03. ist ein Sonntag), der gerechnete Tag bleibt
+	if d, want := due.In(time.Local).Format("2006-01-02"), workdayDue(t, e.repo.db, dst).Format("2006-01-02"); d != want {
+		t.Errorf("Fälligkeit: %s, erwartet %s", d, want)
 	}
 	if civil(pf).Format("2006-01-02") != "2027-03-28" {
 		t.Errorf("planned_for: %s", pf)

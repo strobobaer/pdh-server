@@ -13,6 +13,13 @@ Person. Ein freier Tag ist nur möglich, wenn ihn jemand von Hand setzt und die 
 1. Es wird immer **vorverlegt**: auf den letzten Arbeitstag davor.
 2. Bei Abwesenheit ebenso: auf den letzten Arbeitstag vor der Abwesenheit.
 3. Vorhandene Termine: gerade fällige und alle in der Zukunft werden umgestellt.
+4. **Störungen und Maschinenstillstand sind ausgenommen** (Nachtrag 26.12.2026):
+   - Störungen: kein Verschieben der Vorgabefrist, keine Rückfrage, kein Nachlauf, keine Umstellung, nicht in Liste/Widget.
+   - Tickets mit „Anlage steht“ sowie Tickets, Aufgaben und Wartungsaufträge, zu denen gerade ein Stillstand läuft.
+   - Aufgaben und Wartungsaufträge mit geplantem Stillstand (Beginn/Ende eingetragen).
+   - Wird das Kennzeichen gesetzt, geht ein verlegter Termin auf den gerechneten Tag zurück (nie in die Vergangenheit,
+     Bestätigtes bleibt). Fällt es weg, gilt wieder die Regel.
+   - Umwandeln: Störung → Ticket gilt die Regel ab dem neuen Vorgang; Ticket → Störung: Merker entfällt, Datum bleibt.
 
 ## Was es heute gibt
 
@@ -49,13 +56,14 @@ Person. Ein freier Tag ist nur möglich, wenn ihn jemand von Hand setzt und die 
 
 | Bereich | Gerechnet | Von Hand (Rückfrage) |
 |---|---|---|
-| Tickets, Störungen, Aufgaben | Vorgabefrist, auch aus E-Mail, App, KI-Zugang, Alarmen, nOK | Anlegen, Detailseite, Kalender, Zeitstrahl |
+| Tickets, Aufgaben (keine Störungen) | Vorgabefrist, auch aus E-Mail, App, KI-Zugang, Alarmen, nOK | Anlegen, Detailseite, Kalender, Zeitstrahl |
 | Wartung | Intervall, Jahresplan, Folgetermin, Zähler- und Messaufträge, Überholung | Auftrag, Plan, Planer, Kalender |
 | Prüfpflichten, Schläuche, Messmittel | nächste Prüfung und ihr Auftrag; die Frist laut Vorschrift bleibt daneben sichtbar | Stammseite |
 | Betriebsmittel | Rückgabedatum | Leihe verlängern |
 | Meilensteine, KVP, Dokumentenprüfung, Wiedervorlage | soweit gerechnet | ja |
 
 **Nicht verschoben:**
+- Störungen und Maschinenstillstand (siehe Entscheidung 4).
 - Gültigkeiten (Vertragsende, Zugang gültig bis, Schulungsnachweis, Angebot): Das ist kein Arbeitstermin, sondern ein Ablauf.
 - Termine aus dem Abgleich mit Fremdsystemen: Sonst weichen beide Systeme ab und überschreiben sich.
 - Liefertermine, erledigte Vorgänge und bereits überfällige Vorgänge.
@@ -89,5 +97,5 @@ kann einzelne Termine zurücksetzen.
 
 ## Bau in zwei Paketen
 
-1. Baustein, Tickets, Störungen, Aufgaben, Wartung, Rückfrage, Umstellung dieser Termine, Liste und Widget.
+1. Baustein, Tickets, Aufgaben, Wartung, Rückfrage, Umstellung dieser Termine, Liste und Widget.
 2. Prüfpflichten, Schläuche, Messmittel, Betriebsmittel, Meilensteine, KVP, Dokumentenprüfung, Wiedervorlage.
