@@ -207,10 +207,17 @@ Schlüssel „lesen und schreiben“), `mcp.work` und das Fachrecht am Vorgang. 
 ### Löschen nur mit Bestätigung (Anwender 26.12.2026: „ja mit extra Nachfragen“; 0.82.429)
 - Die KI **beantragt** nur (`work_delete_request`, `destructiveHint`). Gelöscht wird erst, wenn dieselbe Person den Antrag angemeldet im Browser bestätigt
   (nie Schlüssel, Token, App, MCP, Terminal, Leitstand, Karte). Haken „Ja, endgültig löschen“ plus Nachfrage; Ablehnen möglich; 24 Stunden gültig.
+- **Kennwort bei jeder Bestätigung** (Anwender 26.12.2026: „ja, Kennwortabfrage beim Löschen einbauen“), Prüfung und Anmeldebremse wie auf der Freigabeseite
+  (`checkPersonPassword`, Verfahren `ki-loeschung`), kein Merkfenster; Ablehnen ohne. Ohne Kennwort, bei fälligem Wechsel oder „Nur SSO“ ohne Ausnahme: nur Ablehnen.
 - Nur vorhandene Löschwege: **Aufgaben** (`tasks.admin` in der Abteilung, wie `DELETE /api/v1/tasks/{id}`). **Störungen und Tickets haben im PDH keinen
   Löschweg** und bleiben unlöschbar; ein solcher Weg wäre eine eigene Entscheidung des Anwenders.
 - Rechte, Stammabteilung, Anlage im Bau und Archiv werden beim Beantragen und beim Bestätigen geprüft; unter der Sperre des Vorgangs zusätzlich: Antrag
   offen, Zugang gültig, Stand samt Anhängen, Zeiten und Material unverändert.
+- Anzeige mit Ersteller, Anlagedatum, Status, Beschreibungsanfang; Hinweis mit früherem Wortlaut, wenn Titel oder Beschreibung in den letzten 30 Tagen über die
+  KI geändert wurden (`work_update` schreibt dafür Alt und Neu in den Verlauf). Begründung als „Angabe der KI“, ohne Steuer- und Formatzeichen.
+- Offene Terminal-Arbeit (`work_sessions` ohne Zeitbuchung) blockiert. Meilensteine und Verweise aus Störungen, Tickets und Messmitteln stehen dabei und im Stand.
+- Vor dem Festschreiben werden Zeiten, Terminal-Arbeit und Anhänge noch einmal geprüft. Grenze: Was zwischen dieser Abfrage und dem Commit entsteht, bleibt
+  ohne Aufgabe zurück. Die Seite `/mcp-zugang` ist nie einbettbar.
 - Gebuchte Zeit blockiert (strenger als der Löschweg selbst, damit keine Buchung ins Leere zeigt). Lagerbuchungen: verworfen und archiviert wie sonst.
 - Oberfläche nur im neuen Rahmen (Seite „KI-Zugang“ → „Löschanträge“), Kachel „KI-Zugang“ zählt offene Anträge. Tabelle `mcp_delete_requests` (Migration 480).
 

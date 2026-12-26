@@ -165,18 +165,26 @@
 <div class="mcp-row">
   <div class="mcp-name">
     {{if .Visible}}<b><a href="/tasks/{{.RecordID}}">{{.Title}}</a></b>
-    <span>{{t "Aufgabe"}}{{if .Asset}} · {{.Asset}}{{end}}{{if .Reason}} · {{t "Begründung"}}: {{.Reason}}{{end}}</span>
-    <span>{{t "Maßnahmen"}}: {{.Loss.Actions}} · {{t "Kommentare"}}: {{.Loss.Comments}} · {{t "Anhänge"}}: {{len .Loss.Files}} · {{t "Zeitbuchungen"}}: {{.Loss.Times}} ({{.Loss.Minutes}} min) · {{t "Lagerbuchungen"}}: {{.Loss.Movements}} · {{t "vorgemerktes Material"}}: {{.Loss.Reserved}}</span>
+    <span>{{t "Aufgabe"}}{{if .Asset}} · {{.Asset}}{{end}} · {{t .Status}} · {{t "angelegt"}} {{.Opened.Format "02.01.2006"}}{{if .Creator}} · {{.Creator}}{{end}}</span>
+    {{if .Desc}}<span>{{t "Beschreibung"}}: {{.Desc}}</span>{{end}}
+    {{if .KIChanged}}<span class="mcp-log-err"><i class="ti ti-info-circle"></i> {{t "Titel oder Beschreibung wurden kürzlich über den KI-Zugang geändert."}}</span>{{end}}
+    {{range .OldTitles}}<span>{{t "Früherer Titel"}}: {{.}}</span>{{end}}
+    {{range .OldDescs}}<span>{{t "Frühere Beschreibung"}}: {{.}}</span>{{end}}
+    {{if .Reason}}<span>{{t "Angabe der KI"}}: {{.Reason}}</span>{{end}}
+    <span>{{t "Maßnahmen"}}: {{.Loss.Actions}} · {{t "Kommentare"}}: {{.Loss.Comments}} · {{t "Anhänge"}}: {{len .Loss.Files}} · {{t "Zeitbuchungen"}}: {{.Loss.Times}} ({{.Loss.Minutes}} min) · {{t "Lagerbuchungen"}}: {{.Loss.Movements}} · {{t "vorgemerktes Material"}}: {{.Loss.Reserved}} · {{t "Arbeit am Terminal"}}: {{.Loss.Sessions}}</span>
+    {{if .Loss.Links}}<span>{{t "Verknüpft"}} – {{t "Meilensteine"}}: {{.Loss.Link "milestone"}} · {{t "Störungen"}}: {{.Loss.Link "fault"}} · {{t "Tickets"}}: {{.Loss.Link "ticket"}} · {{t "Messmittel"}}: {{.Loss.Link "gauge"}} · {{t "Kalibrierungen"}}: {{.Loss.Link "calibration"}}</span>{{end}}
     {{if .Loss.Files}}<span>{{range $i, $f := .Loss.Files}}{{if $i}}, {{end}}{{$f}}{{end}} – {{t "Die Anhänge sind danach nicht mehr erreichbar."}}</span>{{end}}
     {{if .Loss.Archive}}<span><i class="ti ti-info-circle"></i> {{t "Wegen Lagerbuchungen wird die Aufgabe nicht gelöscht, sondern verworfen und archiviert."}}</span>{{end}}
     {{else}}<b>{{t "Antrag ohne Einsicht"}}</b>{{end}}
     <span>{{.TokenName}} · {{t "beantragt"}} {{.Created.Format "02.01.2006 15:04"}} · {{t "gültig bis"}} {{.Expires.Format "02.01.2006 15:04"}}</span>
     {{if .Changed}}<span class="mcp-log-err">{{t "Die Aufgabe wurde seit dem Antrag geändert. Bitte ablehnen und bei Bedarf neu beantragen."}}</span>{{end}}
     {{if .Why}}<span class="mcp-log-err">{{t .Why}}</span>{{end}}
+    {{if and .Visible .PwHint}}<span><i class="ti ti-lock"></i> {{t .PwHint}}</span>{{end}}
   </div>
   {{if .Confirmable}}<form method="post" action="/mcp-zugang/loeschen/{{.ID}}" data-pdh-confirm="{{t "Wirklich endgültig löschen? Das lässt sich nicht rückgängig machen."}}" class="mcp-prop">
     <input type="hidden" name="decision" value="delete">
     <label><input type="checkbox" name="sure" value="1" required> {{t "Ja, endgültig löschen"}}</label>
+    <label>{{t "Dein Kennwort"}} <input type="password" name="password" required autocomplete="new-password"></label>
     <button type="submit" class="btn btn-small"><i class="ti ti-trash"></i> {{t "Endgültig löschen"}}</button></form>{{end}}
   <form method="post" action="/mcp-zugang/loeschen/{{.ID}}"><input type="hidden" name="decision" value="reject">
     <button type="submit" class="btn btn-small"><i class="ti ti-ban"></i> {{t "Ablehnen"}}</button></form>

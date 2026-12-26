@@ -200,7 +200,12 @@ var mcpMsgs = map[string]string{
 	"del_sure":     "Bitte zuerst den Haken „Ja, endgültig löschen“ setzen. Nichts gelöscht.",
 	"del_denied":   "Du darfst diese Aufgabe nicht (mehr) löschen. Nichts gelöscht.",
 	"del_changed":  "Die Aufgabe wurde seit dem Antrag geändert. Nichts gelöscht – bitte bei Bedarf neu beantragen.",
-	"del_blocked":  "Auf die Aufgabe ist Zeit gebucht. Nichts gelöscht.",
+	"del_pw":       "Kennwort falsch. Nichts gelöscht.",
+	"del_pwwait":   "Zu viele Fehlversuche – bitte später noch einmal versuchen. Nichts gelöscht.",
+	"del_pwdue":    "Dein Kennwort muss erst gewechselt werden. Nichts gelöscht.",
+	"del_nopw":     "Ohne Kennwort lässt sich nichts bestätigen. Nichts gelöscht.",
+	"del_sso":      "Bei „Nur SSO“ kann nur mit Kennwort-Ausnahme bestätigt werden. Nichts gelöscht.",
+	"del_blocked":  "Auf der Aufgabe liegt gebuchte Zeit oder offene Arbeit vom Terminal. Nichts gelöscht.",
 	"saved":        "Gespeichert.",
 	"nohttps":      "Dafür braucht das PDH eine öffentliche https-Adresse (Einstellungen → E-Mail, „Adresse des PDH“).",
 }
@@ -350,6 +355,10 @@ func (h *Handler) mcpShowPage(w http.ResponseWriter, r *http.Request, d *MCPAcce
 		d.Section, d.Sel = section, nil
 	}
 	h.attachMCPFrame(r, d)
+	// Wie die Freigabeseite: nirgends einbettbar (Clickjacking auf „Endgültig löschen“, „Verbinden“),
+	// auch wenn die Sicherheitsregel aus ist oder nur meldet.
+	w.Header().Set("X-Frame-Options", "DENY")
+	w.Header().Add("Content-Security-Policy", "frame-ancestors 'none'")
 	h.render(w, "mcp_access", *d)
 }
 

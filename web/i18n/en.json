@@ -7187,5 +7187,20 @@
  "Wirklich endgültig löschen? Das lässt sich nicht rückgängig machen.": "Really delete permanently? This cannot be undone.",
  "verworfen und archiviert": "discarded and archived",
  "vorgemerktes Material": "reserved material",
- "Auf die Aufgabe ist Zeit gebucht – so wird sie über den KI-Zugang nicht gelöscht. Erst die Zeitbuchungen umbuchen oder entfernen.": "Time has been booked on the task – it is not deleted via AI access. Move or remove the time entries first."
+ "Auf die Aufgabe ist Zeit gebucht – so wird sie über den KI-Zugang nicht gelöscht. Erst die Zeitbuchungen umbuchen oder entfernen.": "Time has been booked on the task – it is not deleted via AI access. Move or remove the time entries first.",
+  "Angabe der KI": "Stated by the AI",
+  "Arbeit am Terminal": "Work at the terminal",
+  "Frühere Beschreibung": "Previous description",
+  "Früherer Titel": "Previous title",
+  "Titel oder Beschreibung wurden kürzlich über den KI-Zugang geändert.": "Title or description was recently changed via AI access.",
+  "Zu der Aufgabe läuft noch Arbeit am Terminal oder eine vergessene Buchung ist offen. Erst im PDH beenden oder nachtragen.": "Work on this task is still running at the terminal or a forgotten booking is open. Finish or complete it in PDH first.",
+  "Auf der Aufgabe liegt gebuchte Zeit oder offene Arbeit vom Terminal. Nichts gelöscht.": "The task has booked time or open work from the terminal. Nothing was deleted.",
+  "Verknüpft": "Linked",
+  "Bestätigen geht nur mit deinem Kennwort, für diese Anmeldung gilt kein Kennwort. Ablehnen kannst du den Antrag; die Aufgabe lässt sich stattdessen abschließen.": "Confirming requires your password, and this sign-in has none. You can reject the request; the task can be closed instead.",
+  "Bei „Nur SSO“ kann nur bestätigen, wer die Kennwort-Ausnahme hat (vergibt die Verwaltung). Ablehnen kannst du den Antrag; die Aufgabe lässt sich stattdessen abschließen.": "With “SSO only”, only people with the password exception (granted by administration) can confirm. You can reject the request; the task can be closed instead.",
+  "Kennwort falsch. Nichts gelöscht.": "Wrong password. Nothing was deleted.",
+  "Zu viele Fehlversuche – bitte später noch einmal versuchen. Nichts gelöscht.": "Too many failed attempts – please try again later. Nothing was deleted.",
+  "Dein Kennwort muss erst gewechselt werden. Nichts gelöscht.": "You must change your password first. Nothing was deleted.",
+  "Ohne Kennwort lässt sich nichts bestätigen. Nichts gelöscht.": "Without a password nothing can be confirmed. Nothing was deleted.",
+  "Bei „Nur SSO“ kann nur mit Kennwort-Ausnahme bestätigt werden. Nichts gelöscht.": "With “SSO only”, confirming requires the password exception. Nothing was deleted."
 }

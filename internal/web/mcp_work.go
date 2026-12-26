@@ -574,6 +574,28 @@ func (h *Handler) mcpWorkUpdate(r *http.Request, raw json.RawMessage) (string, e
 	if a.Has("asset_id") {
 		set("infrastructure_id = $%d::uuid", "Anlage", asset)
 	}
+	// Früherer Wortlaut in den Verlauf: wer eine Aufgabe über die KI löschen soll, sieht ihn.
+	if kind == "task" && (a.Has("title") || a.Has("description")) {
+		var oldTitle, oldDesc string
+		cond, cargs := sightSQL(h.requestScope(r), kind, "t", 1)
+		if err := tx.QueryRow(ctx, `SELECT t.title, COALESCE(t.description, '') FROM tasks t WHERE t.id = $1::uuid`+cond,
+			append([]any{id}, cargs...)...).Scan(&oldTitle, &oldDesc); err != nil {
+			return fail(err)
+		}
+		for _, c := range []struct {
+			field, label, old, new string
+			has                    bool
+		}{{"title", "Titel", oldTitle, title, a.Has("title")}, {"description", "Beschreibung", oldDesc, desc, a.Has("description")}} {
+			if !c.has || c.old == c.new {
+				continue
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by)
+				VALUES ($1, $2::uuid, 'work', $3, $4, $5, $6, $7::uuid)`,
+				historyRef(kind), id, c.field, c.old, c.new, c.label+" geändert "+mcpVia(r), u.ID); err != nil {
+				return fail(err)
+			}
+		}
+	}
 	if len(sets) > 0 {
 		if _, err := tx.Exec(ctx, `UPDATE `+table+` SET `+strings.Join(sets, ", ")+`, updated_at = NOW() WHERE id = $1::uuid`, args...); err != nil {
 			return fail(err)

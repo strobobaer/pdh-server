@@ -5,13 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/assignees"
+	"pdh/internal/core/users"
 )
 
 // Löschen über den KI-Zugang (Entwurf 2026-12-05-mcp-connector-schreiben-design.md, „Löschen nur
@@ -26,7 +29,24 @@ const (
 	mcpDeleteKind    = "task"
 	mcpDeletePerm    = "tasks.admin"
 	mcpDeleteMaxOpen = 20
+	// mcpDeleteMethod: Verfahren im Anmeldeprotokoll und in ssoPasswordRules.
+	mcpDeleteMethod = "ki-loeschung"
 )
+
+// mcpDeletePw: warum die Person hier nicht mit Kennwort bestätigen kann ("" = sie kann).
+// Code ist die Meldung auf der Seite, Hint der Text anstelle des Knopfs.
+func (h *Handler) mcpDeletePw(r *http.Request, u *users.User) (code, hint string) {
+	if due, _ := h.passwordChangeDue(r, u); due {
+		return "del_pwdue", "Dein Kennwort muss erst gewechselt werden – bitte im PDH neu anmelden und ein neues vergeben."
+	}
+	if ok, _ := externalAllows(u, false); !ok || u.PasswordHash == "" {
+		return "del_nopw", "Bestätigen geht nur mit deinem Kennwort, für diese Anmeldung gilt kein Kennwort. Ablehnen kannst du den Antrag; die Aufgabe lässt sich stattdessen abschließen."
+	}
+	if h.ssoPasswordDenied(r.Context(), u, mcpDeleteMethod) {
+		return "del_sso", "Bei „Nur SSO“ kann nur bestätigen, wer die Kennwort-Ausnahme hat (vergibt die Verwaltung). Ablehnen kannst du den Antrag; die Aufgabe lässt sich stattdessen abschließen."
+	}
+	return "", ""
+}
 
 const mcpDeleteNoPath = "Störungen und Tickets lassen sich im PDH nicht löschen – auch nicht über den KI-Zugang. Erledigte Vorgänge wandern ins Archiv. Nichts beantragt."
 
@@ -74,7 +94,43 @@ func (h *Handler) mcpDeleteMay(r *http.Request, id string) error {
 // mcpDeleteLoss: was an der Aufgabe hängt.
 type mcpDeleteLoss struct {
 	Actions, Comments, Times, Minutes, Movements, Reserved int
-	Files                                                  []string
+	// Sessions: Arbeit vom Terminal ohne Zeitbuchung (läuft noch oder vergessen).
+	Sessions int
+	Files    []string
+	// Links: was auf die Aufgabe verweist, als „art:id“ – so zählt jede Änderung im „stand“.
+	Links []string
+}
+
+// Link: Anzahl der Verweise einer Art (ohne Namen – die hat vielleicht nicht jeder zu sehen).
+func (l mcpDeleteLoss) Link(kind string) (n int) {
+	for _, v := range l.Links {
+		if strings.HasPrefix(v, kind+":") {
+			n++
+		}
+	}
+	return n
+}
+
+// mcpPlain: eine Zeile ohne Steuer- und Formatzeichen (Cc/Cf). Titel, Begründung und Dateinamen
+// sollen die Anzeige beim Bestätigen weder umstellen noch umbrechen können.
+func mcpPlain(s string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsSpace(r):
+			return ' '
+		case unicode.Is(unicode.Cc, r) || unicode.Is(unicode.Cf, r):
+			return -1
+		}
+		return r
+	}, s))
+}
+
+// mcpExcerpt: Anfang eines Textes für die Anzeige.
+func mcpExcerpt(s string) string {
+	if r := []rune(mcpPlain(s)); len(r) > 300 {
+		return string(r[:300]) + " …"
+	}
+	return mcpPlain(s)
 }
 
 // Blocked: warum der Antrag nicht ausgeführt werden kann ("" = nichts im Weg). Gebuchte Zeit
@@ -82,6 +138,9 @@ type mcpDeleteLoss struct {
 func (l mcpDeleteLoss) Blocked() string {
 	if l.Times > 0 {
 		return "Auf die Aufgabe ist Zeit gebucht – so wird sie über den KI-Zugang nicht gelöscht. Erst die Zeitbuchungen umbuchen oder entfernen."
+	}
+	if l.Sessions > 0 {
+		return "Zu der Aufgabe läuft noch Arbeit am Terminal oder eine vergessene Buchung ist offen. Erst im PDH beenden oder nachtragen."
 	}
 	return ""
 }
@@ -99,8 +158,16 @@ func mcpDeleteLossOf(ctx context.Context, db assignees.Q, id string) (l mcpDelet
 		(SELECT COALESCE(sum(duration_min), 0) FROM time_entries WHERE ref_type::text = 'task' AND ref_id = $1::uuid),
 		(SELECT count(*) FROM stock_movements WHERE task_id = $1::uuid),
 		(SELECT count(*) FROM task_pending_parts WHERE task_id = $1::uuid),
-		ARRAY(SELECT filename FROM attachments WHERE ref_type = 'task' AND ref_id = $1::uuid ORDER BY filename, id)`, id).
-		Scan(&l.Actions, &l.Comments, &l.Times, &l.Minutes, &l.Movements, &l.Reserved, &l.Files)
+		(SELECT count(*) FROM work_sessions WHERE ref_type = 'task' AND ref_id = $1::uuid AND time_entry_id IS NULL),
+		ARRAY(SELECT filename FROM attachments WHERE ref_type = 'task' AND ref_id = $1::uuid ORDER BY filename, id),
+		ARRAY(SELECT v FROM (
+			SELECT 'milestone:' || milestone_id::text AS v FROM project_milestone_tasks WHERE task_id = $1::uuid
+			UNION ALL SELECT 'fault:' || id::text FROM faults WHERE linked_task_id = $1::uuid
+			UNION ALL SELECT 'ticket:' || id::text FROM tickets WHERE linked_task_id = $1::uuid
+			UNION ALL SELECT 'gauge:' || id::text FROM gauges WHERE calib_task_id = $1::uuid
+			UNION ALL SELECT 'calibration:' || id::text FROM gauge_calibrations WHERE task_id = $1::uuid
+		) x ORDER BY v)`, id).
+		Scan(&l.Actions, &l.Comments, &l.Times, &l.Minutes, &l.Movements, &l.Reserved, &l.Sessions, &l.Files, &l.Links)
 	return l, err
 }
 
@@ -146,6 +213,7 @@ func (h *Handler) mcpWorkDeleteRequest(r *http.Request, raw json.RawMessage) (st
 	if err != nil {
 		return "", err
 	}
+	reason = mcpPlain(reason)
 	ctx, u := r.Context(), getUser(r)
 	fail := func(err error) (string, error) { return "", errors.New(h.errText(r, err) + " Nichts beantragt.") }
 	tx, err := h.db.Begin(ctx)
@@ -173,6 +241,7 @@ func (h *Handler) mcpWorkDeleteRequest(r *http.Request, raw json.RawMessage) (st
 	if err := tx.QueryRow(ctx, `SELECT t.title FROM tasks t WHERE t.id = $1::uuid`+cond, append([]any{id}, args...)...).Scan(&title); err != nil {
 		return fail(err)
 	}
+	title = mcpPlain(title)
 	stand, err := mcpDeleteStand(ctx, tx, id)
 	if err != nil {
 		return fail(err)
@@ -214,12 +283,20 @@ type mcpDeleteView struct {
 	Visible                                          bool // die Person darf (noch) löschen: Einzelheiten zeigen
 	Changed                                          bool // seit dem Antrag geändert
 	Asset                                            string
-	Why                                              string // warum nicht bestätigt werden kann
-	Loss                                             mcpDeleteLoss
+	// Stand der Aufgabe zum Nachprüfen: nicht nur der Titel, den die KI ändern kann.
+	Creator, Status, Desc string
+	Opened                time.Time
+	KIChanged             bool // Titel oder Beschreibung kürzlich über den KI-Zugang geändert
+	OldTitles, OldDescs   []string
+	Why                   string // warum nicht bestätigt werden kann
+	PwHint                string // warum es hier kein Kennwortfeld gibt
+	Loss                  mcpDeleteLoss
 }
 
 // Confirmable: Knopf „Endgültig löschen“.
-func (v mcpDeleteView) Confirmable() bool { return v.Open && v.Visible && !v.Changed && v.Why == "" }
+func (v mcpDeleteView) Confirmable() bool {
+	return v.Open && v.Visible && !v.Changed && v.Why == "" && v.PwHint == ""
+}
 
 // listMCPDeletes: die eigenen Löschanträge, offene zuerst.
 func (h *Handler) listMCPDeletes(r *http.Request) ([]mcpDeleteView, error) {
@@ -253,6 +330,7 @@ func (h *Handler) listMCPDeletes(r *http.Request) ([]mcpDeleteView, error) {
 	for i := range out {
 		v := &out[i]
 		may := h.mcpDeleteMay(r, v.RecordID)
+		v.Title, v.Reason, v.TokenName = mcpPlain(v.Title), mcpPlain(v.Reason), mcpPlain(v.TokenName)
 		if !v.Open {
 			// ohne Recht auch keinen Titel – außer die Person hat die Löschung selbst bestätigt
 			if may != nil && v.Decision != "deleted" && v.Decision != "archived" {
@@ -265,6 +343,7 @@ func (h *Handler) listMCPDeletes(r *http.Request) ([]mcpDeleteView, error) {
 			continue
 		}
 		v.Visible = true
+		_, v.PwHint = h.mcpDeletePw(r, u)
 		if v.Loss, err = mcpDeleteLossOf(ctx, h.db, v.RecordID); err != nil {
 			return nil, err
 		}
@@ -274,12 +353,58 @@ func (h *Handler) listMCPDeletes(r *http.Request) ([]mcpDeleteView, error) {
 		}
 		v.Changed, v.Why = now != stands[i], v.Loss.Blocked()
 		cond, args := sightSQL(h.requestScope(r), mcpDeleteKind, "t", 1)
-		if err := h.db.QueryRow(ctx, `SELECT COALESCE(i.name, '') FROM tasks t LEFT JOIN infrastructure i ON i.id = t.infrastructure_id
-			WHERE t.id = $1::uuid`+cond, append([]any{v.RecordID}, args...)...).Scan(&v.Asset); err != nil {
+		if err := h.db.QueryRow(ctx, `SELECT COALESCE(i.name, ''), trim(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')),
+				t.created_at, t.status::text, COALESCE(t.description, '')
+			FROM tasks t LEFT JOIN infrastructure i ON i.id = t.infrastructure_id LEFT JOIN users u ON u.id = t.created_by
+			WHERE t.id = $1::uuid`+cond, append([]any{v.RecordID}, args...)...).Scan(&v.Asset, &v.Creator, &v.Opened, &v.Status, &v.Desc); err != nil {
+			return nil, err
+		}
+		for _, s := range workKinds[mcpDeleteKind].Flow {
+			if s.Key == v.Status {
+				v.Status = s.Label
+			}
+		}
+		for i, f := range v.Loss.Files {
+			v.Loss.Files[i] = mcpPlain(f)
+		}
+		v.Asset, v.Creator, v.Desc = mcpPlain(v.Asset), mcpPlain(v.Creator), mcpExcerpt(v.Desc)
+		if err := h.mcpDeleteChanges(ctx, v); err != nil {
 			return nil, err
 		}
 	}
 	return out, nil
+}
+
+// mcpDeleteChanges: wurden Titel oder Beschreibung in den letzten 30 Tagen über den KI-Zugang
+// geändert, steht das mit dem früheren Wortlaut dabei. Ältere Einträge ohne Feldangabe
+// („Geändert: Titel …“) ergeben nur den Hinweis.
+func (h *Handler) mcpDeleteChanges(ctx context.Context, v *mcpDeleteView) error {
+	rows, err := h.db.Query(ctx, `SELECT COALESCE(field_name, ''), COALESCE(old_value, '') FROM record_history
+		WHERE ref_type = $1 AND ref_id = $2::uuid AND action = 'work' AND created_at > now() - interval '30 days'
+		AND ((field_name IN ('title', 'description') AND message LIKE '%über den KI-Zugang%')
+			OR message LIKE 'Geändert: %Titel%über den KI-Zugang%' OR message LIKE 'Geändert: %Beschreibung%über den KI-Zugang%')
+		ORDER BY created_at`, historyRef(mcpDeleteKind), v.RecordID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var field, old string
+		if err := rows.Scan(&field, &old); err != nil {
+			return err
+		}
+		v.KIChanged = true
+		if old = mcpExcerpt(old); old == "" {
+			continue
+		}
+		switch field {
+		case "title":
+			v.OldTitles = append(v.OldTitles, old)
+		case "description":
+			v.OldDescs = append(v.OldDescs, old)
+		}
+	}
+	return rows.Err()
 }
 
 // mcpDeleteSessionBlock: true, wenn hier keine Person an ihrem eigenen Gerät angemeldet im
@@ -361,6 +486,23 @@ func (h *Handler) MCPDeleteDecideWeb(w http.ResponseWriter, r *http.Request) {
 		back("del_denied")
 		return
 	}
+	// Eine Sitzung allein genügt nie: das Kennwort an genau dieser Bestätigung, mit der
+	// Anmeldebremse wie bei der Freigabe (mcp_oauth.go). Kein Merkfenster.
+	if code, _ := h.mcpDeletePw(r, u); code != "" {
+		back(code)
+		return
+	}
+	if out := h.checkPersonPassword(r, u, r.PostFormValue("password"), "ki-loeschung", nil); !out.OK {
+		switch out.Kind {
+		case authWait:
+			back("del_pwwait")
+		case authDown:
+			back("error")
+		default:
+			back("del_pw")
+		}
+		return
+	}
 	archived, err := h.mcpDeleteRun(ctx, id, u.ID, recordID)
 	switch {
 	case errors.Is(err, errMCPDeleteGone):
@@ -428,8 +570,22 @@ func (h *Handler) mcpDeleteRun(ctx context.Context, reqID, uid, recordID string)
 	if loss.Blocked() != "" {
 		return false, errMCPDeleteBlocked
 	}
+	if h.mcpDeleteHook != nil {
+		h.mcpDeleteHook()
+	}
 	if archived, err = h.tasks.DeleteIn(ctx, tx, recordID); err != nil {
 		return false, err
+	}
+	// Zeiten, Terminal-Arbeit und Anhänge hängen ohne Fremdschlüssel an der Aufgabe: die
+	// Zeilensperre hält sie nicht auf. Deshalb unmittelbar vor dem Festschreiben noch einmal.
+	// Bekannte Grenze: Was zwischen dieser Abfrage und dem Commit festgeschrieben wird, bleibt
+	// ohne Aufgabe zurück – dafür bräuchte es Fremdschlüssel oder Sperren auf allen Buchungswegen.
+	late, err := mcpDeleteLossOf(ctx, tx, recordID)
+	if err != nil {
+		return false, err
+	}
+	if late.Times != loss.Times || late.Sessions != loss.Sessions || !slices.Equal(late.Files, loss.Files) {
+		return false, errMCPDeleteChanged
 	}
 	decision := "deleted"
 	if archived {

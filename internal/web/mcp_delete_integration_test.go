@@ -16,6 +16,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/bcrypt"
 
 	"pdh/internal/core/users"
 	"pdh/internal/modules/tasks"
@@ -23,17 +24,34 @@ import (
 
 type mcpDelEnv struct {
 	*atEnv
-	h *Handler
+	h    *Handler
+	addr runAddr
 }
 
 func newMCPDelEnv(t *testing.T) *mcpDelEnv {
 	e := newATEnv(t)
 	h := mcpTestHandler(t, e)
 	h.tasks = tasks.NewService(tasks.NewRepository(e.pool))
-	return &mcpDelEnv{e, h}
+	// Absender nur dieses Laufs: die Anmeldebremse zählt je Adresse.
+	h.authNetsFn = func(context.Context) authNetConfig { return authNetConfig{} }
+	a := runAddrs(e)
+	clean := func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM auth_throttle WHERE key = ANY($1)`, a.keys())
+	}
+	clean()
+	t.Cleanup(clean)
+	return &mcpDelEnv{e, h, a}
 }
 
+const mcpDelPW = "Richtig-123"
+
 func (e *mcpDelEnv) person(uid string) *users.User {
+	hash, err := bcrypt.GenerateFromPassword([]byte(mcpDelPW), bcrypt.MinCost)
+	e.must(err)
+	e.exec(`UPDATE users SET password_hash = $2 WHERE id = $1::uuid`, uid, string(hash))
+	e.t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM auth_throttle WHERE key LIKE 'konto:%:'||$1`, uid)
+	})
 	e.warm()
 	u, err := e.h.userByID(e.ctx, uid)
 	e.must(err)
@@ -87,6 +105,7 @@ func (e *mcpDelEnv) decide(u *users.User, reqID string, form url.Values, change 
 	req := httptest.NewRequest("POST", "/mcp-zugang/loeschen/"+reqID, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	req.RemoteAddr = e.addr.inR(1) + ":5000"
 	req.AddCookie(e.cookie(u.ID, nil))
 	rc := chi.NewRouteContext()
 	rc.URLParams.Add("id", reqID)
@@ -100,7 +119,9 @@ func (e *mcpDelEnv) decide(u *users.User, reqID string, form url.Values, change 
 	return rec.Code, loc.Query().Get("msg")
 }
 
-func mcpDelYes() url.Values { return url.Values{"decision": {"delete"}, "sure": {"1"}} }
+func mcpDelYes() url.Values {
+	return url.Values{"decision": {"delete"}, "sure": {"1"}, "password": {mcpDelPW}}
+}
 
 func TestMCPDeleteConfirmIntegration(t *testing.T) {
 	e := newMCPDelEnv(t)

@@ -7187,5 +7187,20 @@
  "Wirklich endgültig löschen? Das lässt sich nicht rückgängig machen.": "Ștergi definitiv? Acțiunea nu poate fi anulată.",
  "verworfen und archiviert": "anulată și arhivată",
  "vorgemerktes Material": "material rezervat",
- "Auf die Aufgabe ist Zeit gebucht – so wird sie über den KI-Zugang nicht gelöscht. Erst die Zeitbuchungen umbuchen oder entfernen.": "Pe sarcină este înregistrat timp – nu se șterge prin accesul AI. Mai întâi mută sau elimină înregistrările de timp."
+ "Auf die Aufgabe ist Zeit gebucht – so wird sie über den KI-Zugang nicht gelöscht. Erst die Zeitbuchungen umbuchen oder entfernen.": "Pe sarcină este înregistrat timp – nu se șterge prin accesul AI. Mai întâi mută sau elimină înregistrările de timp.",
+  "Angabe der KI": "Declarația IA",
+  "Arbeit am Terminal": "Lucru la terminal",
+  "Frühere Beschreibung": "Descrierea anterioară",
+  "Früherer Titel": "Titlul anterior",
+  "Titel oder Beschreibung wurden kürzlich über den KI-Zugang geändert.": "Titlul sau descrierea au fost modificate recent prin accesul IA.",
+  "Zu der Aufgabe läuft noch Arbeit am Terminal oder eine vergessene Buchung ist offen. Erst im PDH beenden oder nachtragen.": "La terminal încă rulează lucru pentru această sarcină sau există o înregistrare uitată deschisă. Încheiați sau completați mai întâi în PDH.",
+  "Auf der Aufgabe liegt gebuchte Zeit oder offene Arbeit vom Terminal. Nichts gelöscht.": "Sarcina are timp înregistrat sau lucru deschis de la terminal. Nimic nu a fost șters.",
+  "Verknüpft": "Legat",
+  "Bestätigen geht nur mit deinem Kennwort, für diese Anmeldung gilt kein Kennwort. Ablehnen kannst du den Antrag; die Aufgabe lässt sich stattdessen abschließen.": "Confirmarea necesită parola, iar pentru această autentificare nu există. Puteți respinge cererea; sarcina poate fi închisă în schimb.",
+  "Bei „Nur SSO“ kann nur bestätigen, wer die Kennwort-Ausnahme hat (vergibt die Verwaltung). Ablehnen kannst du den Antrag; die Aufgabe lässt sich stattdessen abschließen.": "Cu „Doar SSO” poate confirma doar cine are excepția de parolă (acordată de administrare). Puteți respinge cererea; sarcina poate fi închisă în schimb.",
+  "Kennwort falsch. Nichts gelöscht.": "Parolă greșită. Nimic nu a fost șters.",
+  "Zu viele Fehlversuche – bitte später noch einmal versuchen. Nichts gelöscht.": "Prea multe încercări eșuate – încercați din nou mai târziu. Nimic nu a fost șters.",
+  "Dein Kennwort muss erst gewechselt werden. Nichts gelöscht.": "Trebuie mai întâi să vă schimbați parola. Nimic nu a fost șters.",
+  "Ohne Kennwort lässt sich nichts bestätigen. Nichts gelöscht.": "Fără parolă nu se poate confirma nimic. Nimic nu a fost șters.",
+  "Bei „Nur SSO“ kann nur mit Kennwort-Ausnahme bestätigt werden. Nichts gelöscht.": "Cu „Doar SSO” confirmarea necesită excepția de parolă. Nimic nu a fost șters."
 }
