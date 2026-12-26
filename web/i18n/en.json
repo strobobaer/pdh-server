@@ -7439,5 +7439,18 @@
  "Langsame Abfragen zeigt das PDH erst, wenn die Erweiterung pg_stat_statements eingerichtet ist. Der Befehl startet die Datenbank neu und ersetzt eine vorhandene Liste in shared_preload_libraries. Im Verbund mit zwei Servern die ersten beiden Befehle auf beiden Servern ausführen, den dritten nur am aktiven.": "PDH shows slow queries only once the pg_stat_statements extension is set up. The command restarts the database and replaces an existing list in shared_preload_libraries. In a two-server cluster run the first two commands on both servers and the third only on the active one.",
  "Container werden nur beim aktiven Server gezeigt.": "Containers are only shown for the active server.",
  "Es gibt mehr Laufwerke; gezeigt und gemessen werden die ersten 12.": "There are more drives; the first 12 are shown and measured.",
- "Dem PDH fehlt in der Datenbank ein Leserecht. Ohne dieses Recht fehlen blockierte Abfragen, die älteste Transaktion oder die Vorschau zum Speicherplatz. Dieser Befehl erteilt es (im Verbund nur am aktiven Server):": "PDH lacks a read permission in the database. Without it, blocked queries, the oldest transaction or the storage forecast are missing. This command grants it (in a two-server cluster only on the active server):"
+ "Dem PDH fehlt in der Datenbank ein Leserecht. Ohne dieses Recht fehlen blockierte Abfragen, die älteste Transaktion oder die Vorschau zum Speicherplatz. Dieser Befehl erteilt es (im Verbund nur am aktiven Server):": "PDH lacks a read permission in the database. Without it, blocked queries, the oldest transaction or the storage forecast are missing. This command grants it (in a two-server cluster only on the active server):",
+  "Repariert": "Repaired",
+  "Getauscht": "Replaced",
+  "%s wurde …": "%s was …",
+  "OK bestätigt am": "OK confirmed on",
+  "durch": "by",
+  "Ticket erledigt, bitte bestätigen": "Ticket done, please confirm",
+  "OK bestätigen": "Confirm OK",
+  "Motor": "Motor",
+  "Klappenmotor": "Damper motor",
+  "Stellventil": "Control valve",
+  "Heizungspumpe": "Heating pump",
+  "Torrolle": "Door roller",
+  "Tordichtung": "Door seal"
 }

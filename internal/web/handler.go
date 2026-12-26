@@ -1361,6 +1361,7 @@ func (h *Handler) Routes() chi.Router {
 	// Trockenkammer: Bauteile je Gruppe (chamber.go)
 	r.Post("/infrastructure/{id}/components/{kind}", h.ChamberSaveWeb)
 	r.Post("/infrastructure/{id}/components/{kind}/count", h.ChamberCountWeb)
+	r.Post("/infrastructure/{id}/components/{kind}/{pos}/confirm", h.ChamberConfirmWeb) // nok_component.go
 	// Prüfpflichten & Gefährdungsbeurteilungen (infra_obligations.go)
 	r.Post("/infrastructure/{id}/obligations", h.InfraObligationSaveWeb)
 	r.Post("/infrastructure/{id}/obligations/{oid}", h.InfraObligationSaveWeb)
@@ -4376,7 +4377,8 @@ func (h *Handler) TicketResolve(w http.ResponseWriter, r *http.Request) {
 	u := getUser(r)
 	noPartsNeeded := r.FormValue("no_parts_needed") == "on"
 	w.Header().Set("Content-Type", "text/html")
-	if err := h.tickets.Resolve(r.Context(), id, r.FormValue("resolution"), r.FormValue("root_cause"), u.ID, noPartsNeeded); err != nil {
+	ctx := tickets.WithComponentOutcome(r.Context(), r.FormValue("component_outcome")) // nOK-Bauteil
+	if err := h.tickets.Resolve(ctx, id, r.FormValue("resolution"), r.FormValue("root_cause"), u.ID, noPartsNeeded); err != nil {
 		if writeRootCauseErr(w, err) {
 			return
 		}

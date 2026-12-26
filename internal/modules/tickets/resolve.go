@@ -3,6 +3,7 @@ package tickets
 import (
 	"pdh/internal/core/rowtag"
 	"pdh/internal/core/feedtext"
+	"pdh/internal/core/nokctx"
 	"context"
 	"encoding/json"
 	"errors"
@@ -210,7 +211,11 @@ func (r *Repository) quickResolve(ctx context.Context, id, resolution, rootCause
 		return false, err
 	}
 	if !final {
-		if err := resolveFromTx(ctx, tx, id, "", true, resolution, rootCause, userID, true); err != nil {
+		cctx := ctx
+		if archive { // Verwerfen: am Bauteil einer nOK-Meldung ändert sich nichts
+			cctx = nokctx.WithDiscard(ctx)
+		}
+		if err := resolveFromTx(cctx, tx, id, "", true, resolution, rootCause, userID, true); err != nil {
 			return false, err
 		}
 		resolved = true
@@ -265,6 +270,9 @@ func resolveFromTx(ctx context.Context, tx pgx.Tx, id, from string, onlyOpen boo
 	// eine im Lesebereich eingetragene Lösung bleibt: der Text wird angehängt (Zeile gesperrt)
 	resolution, err := feedtext.ResolutionForClose(ctx, tx, "tickets", id, userID, resolution)
 	if err != nil {
+		return err
+	}
+	if err := nokctx.Set(ctx, tx, userID); err != nil {
 		return err
 	}
 	tag, err := tx.Exec(ctx,

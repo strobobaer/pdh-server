@@ -7439,5 +7439,18 @@
  "Langsame Abfragen zeigt das PDH erst, wenn die Erweiterung pg_stat_statements eingerichtet ist. Der Befehl startet die Datenbank neu und ersetzt eine vorhandene Liste in shared_preload_libraries. Im Verbund mit zwei Servern die ersten beiden Befehle auf beiden Servern ausführen, den dritten nur am aktiven.": "PDH yavaş sorguları yalnızca pg_stat_statements eklentisi kurulunca gösterir. Komut veritabanını yeniden başlatır ve shared_preload_libraries içindeki mevcut listeyi değiştirir. İki sunuculu kümede ilk iki komutu her iki sunucuda, üçüncüyü yalnızca etkin sunucuda çalıştırın.",
  "Container werden nur beim aktiven Server gezeigt.": "Konteynerler yalnızca etkin sunucu için gösterilir.",
  "Es gibt mehr Laufwerke; gezeigt und gemessen werden die ersten 12.": "Daha fazla sürücü var; ilk 12 tanesi gösterilip ölçülür.",
- "Dem PDH fehlt in der Datenbank ein Leserecht. Ohne dieses Recht fehlen blockierte Abfragen, die älteste Transaktion oder die Vorschau zum Speicherplatz. Dieser Befehl erteilt es (im Verbund nur am aktiven Server):": "PDH'nin veritabanında bir okuma yetkisi eksik. Bu yetki olmadan engellenen sorgular, en eski işlem veya depolama tahmini görünmez. Bu komut yetkiyi verir (iki sunuculu kümede yalnızca etkin sunucuda):"
+ "Dem PDH fehlt in der Datenbank ein Leserecht. Ohne dieses Recht fehlen blockierte Abfragen, die älteste Transaktion oder die Vorschau zum Speicherplatz. Dieser Befehl erteilt es (im Verbund nur am aktiven Server):": "PDH'nin veritabanında bir okuma yetkisi eksik. Bu yetki olmadan engellenen sorgular, en eski işlem veya depolama tahmini görünmez. Bu komut yetkiyi verir (iki sunuculu kümede yalnızca etkin sunucuda):",
+  "Repariert": "Onarıldı",
+  "Getauscht": "Değiştirildi",
+  "%s wurde …": "%s için yapılan işlem",
+  "OK bestätigt am": "OK onay tarihi",
+  "durch": "onaylayan",
+  "Ticket erledigt, bitte bestätigen": "Talep tamamlandı, lütfen onaylayın",
+  "OK bestätigen": "OK onayla",
+  "Motor": "Motor",
+  "Klappenmotor": "Klape motoru",
+  "Stellventil": "Ayar vanası",
+  "Heizungspumpe": "Isıtma pompası",
+  "Torrolle": "Kapı makarası",
+  "Tordichtung": "Kapı contası"
 }

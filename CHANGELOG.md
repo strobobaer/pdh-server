@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.439] – 2026-12-26
+
+### Neu
+- Beim Fertigmelden eines Tickets zu einem Bauteil einer Trockenkammer wählst du „Repariert“ oder „Getauscht“; nur „Getauscht“ setzt den letzten Wechsel auf das Datum des Fertigmeldens.
+- Am Bauteil steht „OK bestätigt am … durch …“ mit dem Ticket, im Reiter „Bauteile“, in der Kurzinfo der Schnellübersicht und in der Historie der Anlage.
+- Rote Bauteile, deren Ticket schon erledigt ist, zeigen „Ticket erledigt, bitte bestätigen“ mit dem Knopf „OK bestätigen“.
+
+### Behoben
+- Wird das Ticket zu einem roten Bauteil gelöst oder geschlossen, springt das Bauteil jetzt auf OK, auf jedem Weg; wird das Ticket wieder geöffnet, wird es wieder rot.
+- Ein Speichern im Reiter „Bauteile“ überschreibt nicht mehr, was sich seit dem Öffnen der Seite geändert hat und nicht angefasst wurde.
+
 ## [0.82.438] – 2026-12-26
 
 ### Neu

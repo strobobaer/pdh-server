@@ -422,6 +422,11 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 12. **Wartungsaufträge löschen** trotz gebuchter Zeit (`maintenance.Repository.DeleteTask`, auch `repo_plans.go:437`,
     `overhaul.go:522` prüfen): wie bei Aufgaben sperren; wartet auf den Anwender.
 13. **Anhänge gelöschter Aufgaben:** beim Löschen vorhandene Anhänge (Zeile und Datei) bleiben liegen.
+14. **Übersichtsseite Anlagen und Statistik Trockenkammern** (Anwender 26.12.2026, bestätigt, direkt nach diesem Paket
+    „nOK mit Ticket erledigt“, 0.82.439): gemeinsame Startseite unter Anlagen (Anzahl nach Ampel, offene Störungen und Tickets,
+    Stillstand, überfällige Wartungen/Prüfungen, auffälligste Anlagen); eigene Statistikseite Trockenkammern (Zeitraum, Vergleich
+    der Kammern, Ausfälle je Motor und Bauteilgruppe, Störungen/Tickets je Monat, Dauer bis Behebung, Ursachen, wiederkehrende
+    Ausfälle, Export, Widget). Daten je Meldung stehen in `infra_nok_tickets` (Migration 493).
 
 ### Wartet auf den Anwender
 
