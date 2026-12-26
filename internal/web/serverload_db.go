@@ -136,7 +136,7 @@ func (h *Handler) loadDBInfo(ctx context.Context) loadDBInfo {
 	if err := h.db.QueryRow(ctx, `SELECT pg_database_size(current_database())`).Scan(&d.Bytes); err != nil {
 		h.loadWarn(err, "größe der datenbank nicht lesbar")
 	} else {
-		d.Size = humanSize(d.Bytes)
+		d.Size = loadSize(d.Bytes)
 	}
 	d.Conn, d.MaxConn, d.Blocked = s.Conn, s.MaxConn, fmt.Sprint(s.Blocked)
 	d.ConnPct = fmt.Sprintf("%.0f %%", s.connPct())
@@ -144,7 +144,7 @@ func (h *Handler) loadDBInfo(ctx context.Context) loadDBInfo {
 		d.Level = r.Level(s.connPct())
 	}
 	if s.Hit+s.Read > 0 {
-		d.CacheHit = fmt.Sprintf("%.1f %%", float64(s.Hit)/float64(s.Hit+s.Read)*100)
+		d.CacheHit = loadDecimal(float64(s.Hit)/float64(s.Hit+s.Read)*100, 1) + " %"
 	}
 	d.XactAge = loadDuration(s.XactAge)
 	if !s.Stats {
@@ -178,7 +178,7 @@ func (h *Handler) loadTableRanking(ctx context.Context) []loadDBTable {
 			var t loadDBTable
 			var size int64
 			if rows.Scan(&t.Name, &size) == nil {
-				t.Size = humanSize(size)
+				t.Size = loadSize(size)
 				out = append(out, t)
 			}
 		}
@@ -213,7 +213,7 @@ func (h *Handler) loadStatements(ctx context.Context, d *loadDBInfo) {
 				if rows.Scan(&q.Text, &q.Calls, &mean) != nil || !loadShowQuery(q.Text) || len(d.Queries) >= 10 {
 					continue
 				}
-				q.Text, q.Mean = loadNormalizeQuery(q.Text), fmt.Sprintf("%.1f ms", mean)
+				q.Text, q.Mean = loadNormalizeQuery(q.Text), loadDecimal(mean, 1)+" ms"
 				d.Queries = append(d.Queries, q)
 			}
 			rows.Close()

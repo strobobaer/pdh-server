@@ -38,7 +38,9 @@
 .sl pre{white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2);font-size:var(--fs-sm)}
 </style>
 <div class="sl">
-  <h1><i class="ti ti-activity"></i> {{t "Serverauslastung"}}{{if eq .Section "dienste"}} – {{t "Dienste"}}{{else if eq .Section "datenbank"}} – {{t "Datenbank"}}{{else if eq .Section "warnungen"}} – {{t "Warnungen"}}{{end}}</h1>
+  <h1><i class="ti ti-activity"></i> {{t "Serverauslastung"}}{{if eq .Section "dienste"}} – {{t "Dienste"}}{{else if eq .Section "datenbank"}} – {{t "Datenbank"}}{{else if eq .Section "zwischenspeicher"}} – {{t "Zwischenspeicher"}}{{else if eq .Section "nextcloud"}} – Nextcloud{{else if eq .Section "warnungen"}} – {{t "Warnungen"}}{{end}}</h1>
+  {{if .TuneErr}}<div class="sl-msg warn" role="alert"><i class="ti ti-alert-circle"></i> {{t .TuneErr}}</div>{{end}}
+  {{if eq .Tuned "tuned"}}<div class="sl-msg" role="status"><i class="ti ti-check"></i> {{t "Geändert. Der Zwischenspeicher läuft mit den neuen Werten."}}</div>{{else if eq .Tuned "unchecked"}}<div class="sl-msg warn" role="status"><i class="ti ti-alert-circle"></i> {{t "Geändert, die Prüfung danach ist aber nicht gelungen. Bitte die Werte oben ansehen."}}</div>{{end}}
 
   {{if ne .Section "warnungen"}}
   <nav class="sl-bar" aria-label="{{t "Zeitraum"}}">
@@ -118,6 +120,29 @@
     </section>
     {{end}}
 
+  {{else if eq .Section "zwischenspeicher"}}
+    <p class="sl-note"><i class="ti ti-server"></i> {{t "Werte und Einstellungen gelten für diesen Server (%s). Jeder Server hat seinen eigenen Zwischenspeicher." .Cache.Host}}</p>
+    {{if not .Cache.Enabled}}<div class="sl-msg">{{t "Der Zwischenspeicher ist nicht eingeschaltet – es wird nichts gemessen."}} <a href="/admin/server-config">{{t "Server-Einstellungen"}}</a></div>
+    {{else}}
+      <div class="sl-msg"><i class="ti ti-info-circle"></i> {{t "Das PDH legt im Zwischenspeicher bisher nichts ab. Belegung, Einträge und Treffer sind deshalb praktisch null."}}</div>
+      {{if not .Cache.Healthy}}<div class="sl-msg warn" role="status"><i class="ti ti-plug-off"></i> {{t "Der Zwischenspeicher antwortet nicht – es gibt keine aktuellen Werte."}}</div>{{end}}
+      <div class="sl-tiles">
+        {{range .Cache.Tiles}}<div class="sl-tile"><div class="sl-name"><i class="ti {{.Icon}}"></i> {{t .Label}}</div><div class="sl-val">{{.Value}}</div>{{if .Sub}}<div class="sl-note">{{.Sub}}</div>{{end}}</div>{{end}}
+      </div>
+    {{end}}
+
+  {{else if eq .Section "nextcloud"}}
+    {{if not .NC.Connected}}<div class="sl-msg">{{t "Es ist keine Nextcloud angebunden – es wird nichts gemessen."}}</div>{{else}}
+    <p class="sl-note">{{t "Stand"}} {{.NC.Stamp}}</p>
+    {{if .NC.Split}}<div class="sl-msg warn"><i class="ti ti-alert-circle"></i> {{t "Die Nextcloud auf diesem Server ist nicht nachweislich die angebundene. Die Werte stehen getrennt."}}</div>{{end}}
+    <div class="sl-tiles">
+      {{range .NC.Items}}<div class="sl-tile"><div class="sl-name">{{t .Label}}</div>{{if .Source}}<div class="sl-note">{{t .Source}}</div>{{end}}
+        {{if eq .Value "nicht verfügbar"}}<div class="sl-note">{{t "nicht verfügbar"}}{{if .Note}} – {{.Note}}{{end}}</div>{{else}}<div class="sl-val">{{.Value}}</div>{{end}}
+        {{template "sl-state" .Level}}</div>{{end}}
+    </div>
+    {{if .NC.Local}}<p class="sl-note">{{t "Prozessor und Arbeitsspeicher von PHP zählen alle php-fpm-Prozesse des Rechners; die Hintergrundaufgaben (cron) sind nicht dabei."}}</p>{{end}}
+    {{end}}
+
   {{else}}
     {{if .Saved}}<div class="sl-msg" role="status">{{t "Gespeichert."}}</div>{{end}}
     {{if .Invalid}}<div class="sl-msg warn" role="status">{{t "Nicht gespeichert: Gelb muss unter Rot liegen, Dauer 0 bis 1440 Minuten."}}</div>{{end}}
@@ -162,6 +187,53 @@
     </figure>{{end}}
   </div>{{end}}
   </div>
+  {{/* Optimierung steht außerhalb des sich erneuernden Bereichs, damit Eingaben nicht überschrieben werden. */}}
+  {{if and (eq .Section "zwischenspeicher") .Cache.Manage}}{{with .Cache}}
+  <section class="card"><h2><i class="ti ti-adjustments"></i> {{t "Optimierung"}}</h2>
+    {{if .TuneNote}}<p class="sl-note">{{.TuneNote}}</p>{{else}}
+    <div class="sl-scroll"><table class="sl-table">
+      <thead><tr><th>{{t "Wert"}}</th><th>{{t "jetzt"}}</th><th>{{t "Vorschlag"}}</th><th>{{t "Begründung"}}</th></tr></thead><tbody>
+      <tr><td>{{t "Speichergrenze"}}</td><td>{{.Tune.MaxMB}} MB <span class="sl-note">{{t "Dienstgrenze %d MB" .Tune.ServiceMB}}</span></td><td>{{.SuggestMB}} MB</td><td>{{.WhyMB}}</td></tr>
+      <tr><td>{{t "Bei vollem Speicher"}}</td><td>{{t .PolicyLabel}}</td><td>{{t .SuggestLabel}}</td><td>{{.WhyPolicy}}</td></tr>
+      <tr><td>{{t "Haltezeit"}}</td><td>{{t "höchstens 5 Sekunden"}}</td><td>–</td><td>{{t "Sicherheitsregel, nicht einstellbar."}}</td></tr>
+    </tbody></table></div>
+    {{if $.Cache.CanTune}}
+    <form class="sl-bar" method="post" action="/admin/auslastung/zwischenspeicher" data-pdh-confirm="{{t "Werte ändern? Nur der Zwischenspeicher dieses Servers startet neu; sein Inhalt wird dabei geleert."}}" data-pdh-confirm-danger="0">
+      <label>{{t "Speichergrenze"}} (MB) <input class="form-input" type="number" name="maxmemory_mb" min="{{.Tune.MinMB}}" max="{{.Tune.LimitMB}}" step="1" value="{{.Tune.MaxMB}}" required></label>
+      <label>{{t "Bei vollem Speicher"}} <select class="form-input" name="policy">{{$cur := .Tune.Policy}}{{range .Policies}}<option value="{{.Key}}"{{if eq .Key $cur}} selected{{end}}>{{t .Label}}</option>{{end}}</select></label>
+      <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> {{t "Ändern und neu starten"}}</button>
+    </form>
+    <p class="sl-note">{{t "Möglich sind %d MB bis %d MB (ein Achtel des Arbeitsspeichers). Die Grenze des Dienstes wächst mit." .Tune.MinMB .Tune.LimitMB}}</p>
+    {{with .Tune.Blocked}}<p class="sl-note">{{t "„Zurücksetzen“ gibt es nicht: Der vorherige Stand (%d MB) liegt außerhalb der heutigen Grenzen von %d bis %d MB." .MaxMB $.Tune.MinMB $.Tune.LimitMB}}</p>{{end}}
+    {{if .Tune.Revert}}<form class="sl-bar" method="post" action="/admin/auslastung/zwischenspeicher" data-pdh-confirm="{{t "Letzte Änderung zurücknehmen? Der Zwischenspeicher dieses Servers startet neu."}}" data-pdh-confirm-danger="0">
+      <input type="hidden" name="revert" value="1">
+      <button class="btn" type="submit"><i class="ti ti-arrow-back-up"></i> {{t "Zurücksetzen auf %d MB" .Tune.Revert.MaxMB}} ({{.Tune.Revert.Policy}})</button>
+    </form>{{end}}
+    {{else}}<p class="sl-note">{{t "Zum Ändern brauchst du zusätzlich das Recht „Server-Einstellungen“."}}</p>{{end}}
+    {{if .History}}<h3>{{t "Verlauf der Änderungen"}}</h3><div class="sl-scroll"><table class="sl-table">
+      <thead><tr><th>{{t "Zeitpunkt"}}</th><th>{{t "von"}}</th><th>{{t "vorher"}}</th><th>{{t "nachher"}}</th></tr></thead><tbody>
+      {{range .History}}<tr><td>{{.At}}</td><td>{{.By}}</td><td>{{.From}}</td><td>{{.To}}</td></tr>{{end}}
+    </tbody></table></div>{{end}}
+    {{end}}
+  </section>{{end}}{{end}}
+  {{if eq .Section "datenbank"}}{{with .Advice}}
+  <section class="card"><h2><i class="ti ti-adjustments"></i> {{t "Optimierung"}}</h2>
+    <p class="sl-note">{{t "Nur Vorschläge: Das PDH ändert an der Datenbank nichts."}}</p>
+    {{with .Note}}<p class="sl-note">{{.}}</p>{{end}}{{if .Rows}}
+    <div class="sl-scroll"><table class="sl-table">
+      <thead><tr><th>{{t "Wert"}}</th><th>{{t "jetzt"}}</th><th>{{t "Vorschlag"}}</th><th>{{t "Begründung"}}</th></tr></thead><tbody>
+      {{range .Rows}}<tr><td><code>{{.Name}}</code></td><td>{{.Now}}</td><td>{{if .Fits}}{{t "passt"}} <span class="sl-note">({{.Suggest}})</span>{{else}}<b>{{.Suggest}}</b>{{end}}</td><td>{{.Why}}</td></tr>{{end}}
+    </tbody></table></div>
+    <p class="sl-note">{{.Basis}}</p>
+    {{if .Command}}
+      <p>{{t "Befehl zum Kopieren (am Datenbankserver):"}}</p><pre>{{.Command}}</pre>
+      {{if .Restart}}<div class="sl-msg warn"><i class="ti ti-alert-circle"></i> {{t "Der Neustart der Datenbank unterbricht alle kurz."}}</div>
+      {{end}}
+      <p class="sl-note"><i class="ti ti-server"></i> {{t "Vorschlag und Befehle gelten für die Datenbank dieses Servers (%s). Im Verbund übernimmt der andere Server sie nicht." .Host}}</p>
+      <p class="sl-note">{{t "Zurücknehmen:"}}</p><pre>{{.Undo}}</pre>
+      <p class="sl-note">{{t "Startet die Datenbank nach der Änderung nicht, die neue Zeile in postgresql.auto.conf im Datenordner entfernen."}}</p>
+    {{end}}{{end}}
+  </section>{{end}}{{end}}
 </div>
 {{end}}
 {{define "sl-state"}}{{if eq . "ok"}}<span class="sl-state ok"><i class="ti ti-circle-check"></i> {{t "in Ordnung"}}</span>{{else if eq . "warn"}}<span class="sl-state warn"><i class="ti ti-alert-circle"></i> {{t "erhöht"}}</span>{{else if eq . "crit"}}<span class="sl-state crit"><i class="ti ti-alert-octagon"></i> {{t "kritisch"}}</span>{{end}}{{end}}

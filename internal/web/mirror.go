@@ -49,13 +49,14 @@ func mirrorAllowedWrite(path string) bool {
 		// Zwischenspeicher: jeder Server hat seinen eigenen Valkey – installieren, prüfen, leeren und entfernen schreiben nichts
 		// in die Datenbank (ein- und ausschalten, „cache/mode“, bleibt dem aktiven Server vorbehalten)
 		"/admin/server-config/cache/install", "/admin/server-config/cache/test", "/admin/server-config/cache/flush", "/admin/server-config/cache/remove",
+		"/admin/auslastung/zwischenspeicher",  // Valkey dieses Servers einstellen: macht nur der Update-Agent
 		"/admin/server-config/services/check", // „Jetzt prüfen“ der Zusatzdienste: fragt nur Registries, schreibt nichts in die Datenbank
 		"/admin/network/server/fix", "/admin/network/server/dns", "/admin/network/server/edit", "/admin/network/server/confirm",
-		"/admin/server-config/ssh/disable", // SSH-Zugang beenden: entfernt nur bei Cloudflare, schreibt am Spiegel nichts
+		"/admin/server-config/ssh/disable",      // SSH-Zugang beenden: entfernt nur bei Cloudflare, schreibt am Spiegel nichts
 		"/mcp",                                  // KI-Zugang: nur lesende Werkzeuge (mcp.go), am Spiegel ohne „zuletzt genutzt“
 		"/schoner/start", "/schoner/entsperren", // Bildschirmschoner: wie Abmelden bzw. Anmelden (screensaver.go)
 		"/screensaver/v1/login", // Bildschirmschoner-PC mit Geräteidentität (Pipinet): wie /schoner/pc/anmelden
-		"/schoner/pc/anmelden": // Bildschirmschoner-PC: Ausweis holen, am Spiegel ohne „zuletzt gesehen“ (screensaver_pc_api.go)
+		"/schoner/pc/anmelden":  // Bildschirmschoner-PC: Ausweis holen, am Spiegel ohne „zuletzt gesehen“ (screensaver_pc_api.go)
 		return true
 	}
 	return strings.HasPrefix(path, "/admin/server-config/ha/") || mirrorTIACheckRe.MatchString(path)

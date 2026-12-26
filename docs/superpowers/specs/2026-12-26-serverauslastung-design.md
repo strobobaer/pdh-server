@@ -1,6 +1,6 @@
 # Serverauslastung: Messung, Verlauf, Warnungen und Optimierung
 
-Stand 26.12.2026, Basis `main` 0.82.429/430. **Entwurf, bestätigt 26.12.2026** (alle Empfehlungen; Stufe 1 gebaut mit 0.82.438). Bau nach Generalüberholung Teil 3.
+Stand 26.12.2026, Basis `main` 0.82.429/430. **Entwurf, bestätigt 26.12.2026** (alle Empfehlungen; Stufe 1 gebaut mit 0.82.438, Stufe 2 mit 0.82.442). Bau nach Generalüberholung Teil 3.
 
 ## Ziel
 
@@ -103,6 +103,21 @@ Andere Rechner, NAS und Switches; automatische Änderungen ohne Bestätigung; Be
 1. Messung, Speicherung, Seite mit Server, Diensten und Datenbank, Widget, Warnungen
 2. Zwischenspeicher, Nextcloud, Kachel „Optimierung“
 3. Grafana-Dashboard
+
+## Stand Stufe 2 (0.82.442) – Abweichungen und Grenzen
+
+- Keine Migration: Die Werte liegen in den Verlaufstabellen der Stufe 1, der Verlauf der Änderungen beim Update-Agenten.
+- Verlauf zum Zwischenspeicher nur für den Server, auf dem die Seite läuft; jeder Server misst und stellt nur seinen eigenen.
+- Den Ordner der Nextcloud sucht der Update-Agent selbst (übliche Orte), ein anderer kommt über `PDH_NEXTCLOUD_DIR` in seine
+  Konfiguration. PHP zählt alle php-fpm-Prozesse, die Hintergrundaufgaben (cron) nicht.
+- Die Werte vom Rechner und der Schnittstelle gelten nur als dieselbe Nextcloud, wenn „serverinfo“ antwortet. Fällt sie aus,
+  werden Ordnergröße und Alter der Hintergrundaufgaben in dieser Zeit nicht in den Verlauf geschrieben.
+- Je Anbindung (BASEURL) ein eigener Verlauf; nach einem Wechsel wird der alte nicht mehr gezeigt.
+- Die Datenbank-Grenze (MemoryMax) kommt aus dem Dienst, in dem der Serverprozess der PDH-Verbindung nachweislich läuft
+  (`cgroup.procs`); sonst (entfernte Datenbank, Container, von Hand gestarteter Server) gibt es keinen Befehl. Ein höheres
+  `work_mem` steht in den Befehlen hinter dem Neustart. `work_mem` wird als Worst Case über alle
+  Verbindungen gerechnet; bei vielen Verbindungen gibt es deshalb oft nur einen Hinweis.
+- Keine neuen Warnungen. Offen: Browserprüfung und Probe an einem echten Linux-Server (Valkey-Neustart, `occ`, „serverinfo“).
 
 ## Offene Fragen an den Anwender
 
