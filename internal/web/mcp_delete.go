@@ -415,18 +415,32 @@ func (h *Handler) mcpDeleteSeenLinks(r *http.Request, links []string) (seen []st
 			if err != nil {
 				return nil, false, err
 			}
+			if p.Access == appWorkNotFound {
+				continue // inzwischen gelöscht
+			}
 			ok = p.Access == appWorkOK && !h.recordLocked(ctx, u.ID, string(u.Role), kind, id)
 		case "gauge", "calibration":
 			gauge := id
 			if kind == "calibration" {
-				if err := h.db.QueryRow(ctx, `SELECT gauge_id::text FROM gauge_calibrations WHERE id = $1::uuid`, id).Scan(&gauge); err != nil {
+				if err := h.db.QueryRow(ctx, `SELECT gauge_id::text FROM gauge_calibrations WHERE id = $1::uuid`, id).Scan(&gauge); errors.Is(err, pgx.ErrNoRows) {
+					continue
+				} else if err != nil {
 					return nil, false, err
 				}
+			}
+			var exists bool
+			if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM gauges WHERE id = $1::uuid)`, gauge).Scan(&exists); err != nil {
+				return nil, false, err
+			}
+			if !exists {
+				continue
 			}
 			ok = h.gaugeCan(r, permGaugesView, gauge)
 		case "milestone":
 			var project string
-			if err := h.db.QueryRow(ctx, `SELECT project_id::text FROM project_milestones WHERE id = $1::uuid`, id).Scan(&project); err != nil {
+			if err := h.db.QueryRow(ctx, `SELECT project_id::text FROM project_milestones WHERE id = $1::uuid`, id).Scan(&project); errors.Is(err, pgx.ErrNoRows) {
+				continue
+			} else if err != nil {
 				return nil, false, err
 			}
 			ok = h.hasPermRec(r, permProjectsView, "project", project) && h.recordInScope(ctx, h.requestScope(r), "project", project) &&
@@ -498,6 +512,7 @@ var (
 	errMCPDeleteGone    = errors.New("mcp: antrag nicht offen")
 	errMCPDeleteChanged = errors.New("mcp: seit dem antrag geändert")
 	errMCPDeleteBlocked = errors.New("mcp: blockiert")
+	errMCPDeleteBusy    = errors.New("mcp: prüfung nicht rechtzeitig fertig")
 )
 
 // MCPDeleteDecideWeb: POST /mcp-zugang/loeschen/{id} – bestätigen oder ablehnen.
@@ -571,12 +586,12 @@ func (h *Handler) MCPDeleteDecideWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// Zwischen der Prüfung oben und hier liegt die Kennwortprüfung: unter den Sperren noch einmal,
 	// mit dem Konto, wie es jetzt in der Datenbank steht.
-	allowed := func() bool {
-		fresh, err := h.userByID(ctx, u.ID)
+	allowed := func(actx context.Context) bool {
+		fresh, err := h.userByID(actx, u.ID)
 		if err != nil || fresh == nil || !fresh.Active {
 			return false
 		}
-		now := r.WithContext(context.WithValue(ctx, "user", fresh))
+		now := r.WithContext(context.WithValue(actx, "user", fresh))
 		return h.hasPerm(now, permMCPUse) && h.hasPerm(now, permMCPWork) && h.mcpDeleteMay(now, recordID) == nil
 	}
 	archived, err := h.mcpDeleteRun(ctx, id, u.ID, recordID, allowed)
@@ -610,13 +625,13 @@ func (h *Handler) MCPDeleteDecideWeb(w http.ResponseWriter, r *http.Request) {
 // mcpDeleteBusy: eine Sperre war nicht zu bekommen (Buchung läuft gerade) – nichts gelöscht.
 func mcpDeleteBusy(err error) bool {
 	var pg *pgconn.PgError
-	return errors.As(err, &pg) && (pg.Code == "55P03" || pg.Code == "40P01")
+	return errors.Is(err, errMCPDeleteBusy) || errors.As(err, &pg) && (pg.Code == "55P03" || pg.Code == "40P01")
 }
 
 // mcpDeleteRun prüft unter Sperren und löscht in derselben Transaktion: Zugang noch gültig, Antrag
 // offen, Rechte, Stand unverändert, keine gebuchte Zeit. Sperren in dieser Reihenfolge: KI-Zugang
 // (vor dem Antrag – so löscht auch das Entfernen eines Zugangs), Antrag, Aufgabe, Buchungstabellen.
-func (h *Handler) mcpDeleteRun(ctx context.Context, reqID, uid, recordID string, allowed func() bool) (archived bool, err error) {
+func (h *Handler) mcpDeleteRun(ctx context.Context, reqID, uid, recordID string, allowed func(context.Context) bool) (archived bool, err error) {
 	if err := mcpRevokeStale(ctx, h.db, uid); err != nil {
 		return false, err
 	}
@@ -651,10 +666,6 @@ func (h *Handler) mcpDeleteRun(ctx context.Context, reqID, uid, recordID string,
 	if err != nil {
 		return false, err
 	}
-	// Vor den Tabellensperren: die Prüfung nutzt eigene Verbindungen.
-	if !allowed() {
-		return false, errMCPDeleteDenied
-	}
 	// Zeiten, Terminal-Arbeit und Anhänge hängen ohne Fremdschlüssel an der Aufgabe. Bis zum
 	// Festschreiben (Millisekunden) schreibt dort niemand; was gerade läuft, wird abgewartet und
 	// von der Prüfung darunter gesehen. Bekannte Grenze wie beim Löschen im PDH überhaupt: Ein
@@ -678,6 +689,26 @@ func (h *Handler) mcpDeleteRun(ctx context.Context, reqID, uid, recordID string,
 	}
 	if h.mcpDeleteHook != nil {
 		h.mcpDeleteHook()
+	}
+	// Nach allem Warten, unmittelbar vor dem Löschen: Fristen nach der Uhr (now() steht seit Beginn
+	// der Transaktion) und die Rechte. Die Rechteprüfung nutzt eigene Verbindungen; damit sie unter
+	// den Tabellensperren nicht hängen bleibt, hat sie eine kurze Frist – sonst „gerade wird gebucht“.
+	var live bool
+	if err := tx.QueryRow(ctx, `SELECT d.expires_at > clock_timestamp() AND t.expires_at > clock_timestamp()
+		FROM mcp_delete_requests d JOIN mcp_tokens t ON t.id = d.token_id WHERE d.id = $1::uuid`, reqID).Scan(&live); err != nil {
+		return false, err
+	}
+	if !live {
+		return false, errMCPDeleteGone
+	}
+	actx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	ok := allowed(actx)
+	if actx.Err() != nil {
+		return false, errMCPDeleteBusy
+	}
+	if !ok {
+		return false, errMCPDeleteDenied
 	}
 	if archived, err = h.tasks.DeleteIn(ctx, tx, recordID); err != nil {
 		return false, err
