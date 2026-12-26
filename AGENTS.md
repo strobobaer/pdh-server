@@ -375,7 +375,7 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Stand der Umgebungen
 
-- **`main`:** 0.82.428 (Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
+- **`main`:** 0.82.429 (Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
 - **`pipi`** (10.10.0.3, produktiv): 0.82.413 (25.12.2026). Domain ist **pipi.online** (`pipi.online`,
   `muss.pipi.online`, `home.pipi.online` zeigen das PDH).
 - **Testverbund** (`pdh`, `pdh-server`, Zeuge): VMs aus.
@@ -403,7 +403,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 2. **D2-Rest:** Wiederholbereiche, mehrere Seitenarten im Druck.
 3. **Ansichtsrechte mit Abteilungsebene** (Entwurf bestätigt).
 4. **KI-Zugang** (0.82.427): Anmeldung und Vorgänge gebaut. Offen: „Einrichten“, Wartung/Material/Zeiten (eigener Entwurf), Passkeys,
-    Abnahme mit claude.ai. Löschen: ja, mit Bestätigung im PDH (Anwender 26.12.2026), im Bau als 0.82.429.
+    Abnahme mit claude.ai. Löschen von Aufgaben mit Bestätigung und Kennwort im PDH: mit 0.82.429 gebaut, offen Browserprüfung.
 5. **Projektmodus:** seit 0.82.421 mit sichtbarem Schalter (offene Wege geschlossen). Offen: Teil C (Übergabe-Assistent,
    Wartungspläne ruhen, Menüband-Gruppe „Projekt“), Handbuch-Skizze, Browserprüfung.
 6. **Betriebsmittel Teil 2–4** (Kurzentwurf nötig); Rückgabedatum ist mit 0.82.413 gebaut, am Kiosk-Terminal
@@ -416,6 +416,19 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 10. **Alle Logs unter „Protokoll ansehen“** (Anwender 24.12.2026, Entwurf `2026-12-24-protokoll-alle-quellen-design.md`
     bestätigt): drei Pakete – Dienste am Server, Zusatzdienste, Geräte im Netz (Syslog, auch am IT-Asset).
     Teil 1 (Dienste am Server samt Nextcloud) mit 0.82.411 gebaut, Teil 2 (Zusatzdienste) mit 0.82.420; offen Teil 3, Browserprüfung von Teil 1 und 2.
+11. **Serverauslastung** (Anwender 26.12.2026, direkt nach Generalüberholung Teil 3, zuerst nur der PDH-Server): Seite unter Verwaltung
+    mit Jetzt-Werten und Ampel (Prozessor, Arbeitsspeicher, Swap, Festplatten, Netzwerk, Laufzeit, Temperatur), Verlauf Stunde bis Jahr
+    (Minutenwerte, ältere als Stundenwerte), Verbrauch je Dienst, einstellbare Warnungen, Widget, mitgeliefertes Grafana-Dashboard „Serverauslastung“, eigenes Recht (anfangs nur
+    Administratoren). Dazu der Zwischenspeicher (Valkey, nur wenn aktiviert): belegter Speicher gegen Grenze, Trefferquote,
+    Einträge, Verdrängungen, Antwortzeit, Verlauf. Kachel „Optimierung“ zum Anpassen der wichtigsten Werte des Zwischenspeichers
+    (Speichergrenze, Verhalten bei vollem Speicher, Haltezeit), mit Vorschlag und Rücksetzen. Ebenso die Datenbank (Größe, Wachstum,
+    Verbindungen, Trefferquote, langsame Abfragen) und Nextcloud, falls angebunden (Verbrauch, Speicherplatz, aktive Benutzer,
+    Hintergrundaufgaben, Version). Im Verbund misst jeder Server sich selbst. Andere Rechner (SNMP) später. Entwurf `2026-12-26-serverauslastung-design.md`, wartet auf Bestätigung.
+12. **Aufgabe löschen über die Schnittstelle** (`DELETE /api/v1/tasks/{id}`, Befund 26.12.2026, bestand schon vorher): löscht auch bei
+    gebuchter Zeit und laufender Terminal-Arbeit, geprüft werden nur Lagerbuchungen; dadurch verwaiste Zeilen möglich. Wie beim
+    KI-Löschen (0.82.429, `mcp_delete.go`) blockieren; dazu Restfenster „Buchung wartet, Aufgabe ist schon weg“ in Zeiten, Terminal, Anhängen.
+13. **Kostenstellen zusammenführen** (Folgepunkt aus 0.82.430): Unterstellen der Dublette ohne eigenen Satz erben danach den Satz der
+    behaltenen Stelle, ihre alten Buchungen werden neu bewertet. Lösung: bisher geerbte Sätze auf die umgehängten Unterstellen kopieren.
 
 ### Wartet auf den Anwender
 
