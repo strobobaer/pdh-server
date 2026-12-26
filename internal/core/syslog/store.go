@@ -407,7 +407,7 @@ func (s *Store) Query(ctx context.Context, f Filter) (out []Record, more bool) {
 			out, more = out[:f.Limit], true
 		}
 	}
-	return out, more
+	return out, more || ctx.Err() != nil
 }
 
 // scan liest einen Abschnitt; asset filtert vor dem Zerlegen.

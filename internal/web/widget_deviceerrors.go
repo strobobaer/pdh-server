@@ -34,6 +34,7 @@ type deviceErrorsCache struct {
 var (
 	deviceErrorsMaxAge  = time.Minute
 	deviceErrorsMaxScan int64 // 0 = Vorgabe der Ablage; Tests setzen weniger
+	deviceErrorsTimeout = 10 * time.Second
 )
 
 func (h *Handler) deviceErrors(ctx context.Context, store *syslog.Store) ([]deviceErrorGroup, bool) {
@@ -47,7 +48,10 @@ func (h *Handler) deviceErrors(ctx context.Context, store *syslog.Store) ([]devi
 	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	byKey := map[string]*deviceErrorGroup{}
 	// gezählt wird im Vorbeigehen, nichts aufgehoben
-	_, partial := store.Query(context.WithoutCancel(ctx), syslog.Filter{From: midnight, MinLevel: "error", Limit: 1, MaxScan: deviceErrorsMaxScan,
+	// die Zählung gilt für alle, deshalb unabhängig von dieser Anfrage – aber mit eigener Frist
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), deviceErrorsTimeout)
+	defer cancel()
+	_, partial := store.Query(ctx, syslog.Filter{From: midnight, MinLevel: "error", Limit: 1, MaxScan: deviceErrorsMaxScan,
 		Match: func(r syslog.Record) bool {
 			k := strings.Join(r.Assets, ",")
 			g := byKey[k]
@@ -65,7 +69,7 @@ func (h *Handler) deviceErrors(ctx context.Context, store *syslog.Store) ([]devi
 	for _, g := range byKey {
 		c.groups = append(c.groups, *g)
 	}
-	c.at, c.partial = time.Now(), partial
+	c.at, c.partial = time.Now(), partial || ctx.Err() != nil
 	return c.groups, c.partial
 }
 

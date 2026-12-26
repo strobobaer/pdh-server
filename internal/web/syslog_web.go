@@ -67,8 +67,13 @@ type syslogState struct {
 	active  bool
 	host    string // Lauschadresse ("" = alle); Tests: 127.0.0.1
 	cancel  context.CancelFunc
-	senders atomic.Pointer[map[netip.Addr][]string]
-	loaded  atomic.Int64 // wann die Liste zuletzt geladen wurde
+	senders atomic.Pointer[syslogSenders]
+}
+
+// syslogSenders: Liste und Ladezeit gehören zusammen und werden gemeinsam ausgetauscht.
+type syslogSenders struct {
+	m  map[netip.Addr][]string
+	at time.Time
 }
 
 func (h *Handler) syslogStore() *syslog.Store {
@@ -254,14 +259,13 @@ func (h *Handler) loadSyslogSenders(ctx context.Context) (map[netip.Addr][]strin
 }
 
 func (h *Handler) syslogSendersLoaded(m map[netip.Addr][]string, now time.Time) {
-	h.syslog.senders.Store(&m)
-	h.syslog.loaded.Store(now.UnixNano())
+	h.syslog.senders.Store(&syslogSenders{m, now})
 }
 
 // syslogSendersFailed leert eine zu alte Liste: ein entferntes Gerät soll nicht ewig angenommen werden.
 func (h *Handler) syslogSendersFailed(now time.Time) {
-	if h.syslog.senders.Load() != nil && now.Sub(time.Unix(0, h.syslog.loaded.Load())) > syslogSendersMaxAge {
-		h.syslog.senders.Store(nil)
+	// nur die geprüfte Liste leeren: eine inzwischen frisch geladene bleibt
+	if l := h.syslog.senders.Load(); l != nil && now.Sub(l.at) > syslogSendersMaxAge && h.syslog.senders.CompareAndSwap(l, nil) {
 		componentLog("syslog").Warn().Msg("geräteliste veraltet – es wird nichts mehr angenommen")
 	}
 }
@@ -286,8 +290,8 @@ func (h *Handler) syslogRefreshSenders(ctx context.Context) {
 }
 
 func (h *Handler) syslogLookup(a netip.Addr) []string {
-	if m := h.syslog.senders.Load(); m != nil {
-		return (*m)[a]
+	if l := h.syslog.senders.Load(); l != nil && time.Since(l.at) <= syslogSendersMaxAge {
+		return l.m[a]
 	}
 	return nil
 }

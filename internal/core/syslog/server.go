@@ -253,8 +253,10 @@ func (s *Server) serveConn(c net.Conn, a netip.Addr) {
 	}()
 	defer guard()
 	br := bufio.NewReaderSize(c, 4096)
+	// die Leerlauffrist beginnt nur nach einer vollständigen Meldung neu, nicht bei Trennzeichen
+	idle := time.Now().Add(s.cfg.Idle)
 	for {
-		_ = c.SetReadDeadline(time.Now().Add(s.cfg.Idle))
+		_ = c.SetReadDeadline(idle)
 		b, err := br.Peek(1)
 		if err != nil {
 			return
@@ -273,6 +275,7 @@ func (s *Server) serveConn(c net.Conn, a netip.Addr) {
 				return
 			}
 			s.accept(a, assets, raw)
+			idle = time.Now().Add(s.cfg.Idle)
 		}
 		if err != nil {
 			return
