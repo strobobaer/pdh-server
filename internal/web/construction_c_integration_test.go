@@ -43,6 +43,7 @@ func TestConstructionCHandoverAndPlans(t *testing.T) {
 	cDrop(e)
 	tmpl := loadTestTemplates(t)
 	admin := e.user("prcad", "admin", false)
+	e.exec(`UPDATE users SET ui_frame = 'new' WHERE id = $1::uuid`, admin)
 	e.build()
 	e.warm()
 	h := newB6Handler(e)
@@ -110,7 +111,7 @@ func TestConstructionCHandoverAndPlans(t *testing.T) {
 		s, _ := url.QueryUnescape(rec.Header().Get("Location"))
 		return s
 	}
-	list, err := h.handoverChecks(e.ctx, e.pool, "de", e.linie, true)
+	list, err := h.handoverChecks(withUser(httptest.NewRequest(http.MethodGet, "/", nil), &users.User{ID: admin, Role: "admin", Active: true}), e.pool, "de", e.linie)
 	e.must(err)
 	if list.Open != 5 || len(list.Items) != 5 {
 		t.Errorf("Prüfliste: %d offen von %d: %+v", list.Open, len(list.Items), list.Items)
@@ -178,12 +179,17 @@ func TestConstructionCAssign(t *testing.T) {
 	h := newB6Handler(e)
 	h.tmpl = tmpl
 	passed := false
-	guard := h.ConstructionWriteGuard(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { passed = true }))
+	guard := h.ConstructionWriteGuard(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		passed = true
+		if to := r.PostFormValue("assigned_to"); r.PostFormValue("add_project_members") == "1" { // wie der Handler: speichern
+			e.exec(`UPDATE tickets SET assigned_to = $2::uuid WHERE title = 'C Ticket' AND infrastructure_id = $1::uuid`, e.presse, to)
+		}
+	}))
 	post := func(uid, urole, path string, form url.Values) *httptest.ResponseRecorder {
 		passed = false
 		req := withUser(httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode())), &users.User{ID: uid, Role: users.Role(urole)})
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		req.AddCookie(&http.Cookie{Name: "token", Value: e.token(uid)})
+		req.AddCookie(&http.Cookie{Name: "pdh_token", Value: e.token(uid)})
 		rec := httptest.NewRecorder()
 		guard.ServeHTTP(rec, req)
 		return rec
@@ -205,10 +211,10 @@ func TestConstructionCAssign(t *testing.T) {
 		router.ServeHTTP(rec, req)
 		return rec.Body.String()
 	}
-	if got := fragment(m, role); !strings.Contains(got, "data-cm-assign") || !strings.Contains(got, m) || strings.Contains(got, y) || strings.Contains(got, "add_project_members") {
+	if got := fragment(m, role); !strings.Contains(got, "data-cm-assign") || !strings.Contains(got, m) || strings.Contains(got, y) || strings.Contains(got, "data-cm-add") {
 		t.Errorf("Baustein für das Mitglied: %s", got)
 	}
-	if got := fragment(admin, "admin"); !strings.Contains(got, "add_project_members") {
+	if got := fragment(admin, "admin"); !strings.Contains(got, "data-cm-add") {
 		t.Errorf("Baustein für den Admin: %s", got)
 	}
 	if got := fragment(y, role); strings.TrimSpace(got) != "" {

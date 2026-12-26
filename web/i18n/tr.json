@@ -7550,5 +7550,7 @@
  "mit Mängeln erfasst": "eksiklerle kaydedildi",
  "nicht prüfbar – dafür fehlt das Recht Cybersecurity": "kontrol edilemiyor – siber güvenlik yetkisi eksik",
  "noch keines erfasst": "henüz hiçbiri kaydedilmedi",
- "noch nicht als durchgeführt erfasst": "henüz yapıldı olarak kaydedilmedi"
+ "noch nicht als durchgeführt erfasst": "henüz yapıldı olarak kaydedilmedi",
+ "nicht vollständig prüfbar – nicht alle Unteranlagen sind für dich sichtbar": "tam kontrol edilemiyor – tüm alt tesisleri göremiyorsunuz",
+ "soweit für dich sichtbar": "görebildiğiniz kadarıyla"
 }

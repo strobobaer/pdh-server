@@ -7,12 +7,21 @@ package web
 // Gilt für Eingaben von Personen; Pläne, Eskalation und Abgleich laufen wie bisher.
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
+	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/archive"
 	"pdh/internal/core/assignees"
@@ -58,103 +67,97 @@ func constructionAssignTarget(path string) (kind, id string, create, ok bool) {
 	return "", "", false, false
 }
 
+// constructionAssignAssetRoutes: Wege, die einen vorhandenen Vorgang an eine andere Anlage hängen können. Nur
+// dort zählt neben der gespeicherten auch die mitgeschickte Anlage; überall sonst allein die gespeicherte.
+var constructionAssignAssetRoutes = regexp.MustCompile(`^(?:(?:/api/v1)?/(?:tickets|faults)/` + uuidRe + `/infrastructure-web|` +
+	`(?:/api/v1)?/tasks/` + uuidRe + `/edit|/maintenance/tasks/` + uuidRe + `/edit-web)$`)
+
+// constructionPeopleRouteRe: die Wege, deren Formular den Haken „ins Projekt aufnehmen“ zeigt (neuer Rahmen).
+var constructionPeopleRouteRe = regexp.MustCompile(`^/records/(?:ticket|fault|maintenance_task)/` + uuidRe + `/people$`)
+
+// constructionPeekValues liest Abfrage und Formular, ohne sie zu verbrauchen: Der Körper wird wiederhergestellt,
+// der Handler dahinter bekommt das Formular unverändert. Körperwerte stehen vor denen der Abfrage (wie FormValue).
+func constructionPeekValues(r *http.Request) url.Values {
+	out := url.Values{}
+	add := func(v url.Values) {
+		for k, list := range v {
+			out[k] = append(out[k], list...)
+		}
+	}
+	defer func() { add(r.URL.Query()) }()
+	if r.PostForm != nil { // schon gelesen
+		add(r.PostForm)
+		return out
+	}
+	if r.Body == nil || r.Body == http.NoBody {
+		return out
+	}
+	orig := r.Body
+	raw, err := io.ReadAll(io.LimitReader(orig, constructionGuardMaxBody+1))
+	r.Body = constructionBody{io.MultiReader(bytes.NewReader(raw), orig), orig}
+	if err != nil {
+		return out
+	}
+	ct, params, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	switch ct {
+	case "application/x-www-form-urlencoded":
+		if v, err := url.ParseQuery(string(raw)); err == nil || len(v) > 0 {
+			add(v)
+		}
+	case "multipart/form-data":
+		mr := multipart.NewReader(bytes.NewReader(raw), params["boundary"])
+		for {
+			part, err := mr.NextPart()
+			if err != nil {
+				break
+			}
+			if part.FileName() == "" {
+				val, _ := io.ReadAll(io.LimitReader(part, constructionGuardMaxBody))
+				out.Add(part.FormName(), string(val))
+			}
+			_ = part.Close()
+		}
+	}
+	return out
+}
+
 // constructionAssignNext setzt die Zuweisungs-Prüfung vor next (aus ConstructionWriteGuard).
 func (h *Handler) constructionAssignNext(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if h.constructionAssignRefused(w, r) {
+		hold, refused := h.constructionAssignCheck(w, r)
+		if refused {
 			return
 		}
-		next.ServeHTTP(w, r)
+		if hold == nil {
+			next.ServeHTTP(w, r)
+			return
+		}
+		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+		status := http.StatusInternalServerError // bleibt so, wenn der Handler abbricht
+		defer func() { hold.finish(status, ww.Header().Get("Location")) }()
+		next.ServeHTTP(ww, r)
+		if status = ww.Status(); status == 0 {
+			status = http.StatusOK
+		}
 	})
 }
 
-// constructionAssignRefused: true = beantwortet (Person ist kein Mitglied).
-func (h *Handler) constructionAssignRefused(w http.ResponseWriter, r *http.Request) bool {
-	kind, id, create, ok := constructionAssignTarget(r.URL.Path)
-	if !ok || h.db == nil {
-		return false
-	}
-	in, readable := constructionRequestValues(r, constructionAssignFields, "")
-	people := in.ids
-	if strings.HasPrefix(r.URL.Path, "/assignments/") {
-		if who, isUser := strings.CutPrefix(strings.TrimSpace(r.PostFormValue("target")), "u:"); isUser {
-			if p := constructionUUID(who); p != "" {
-				people = append(people, p)
-			}
-		}
-	}
-	if !readable || len(people) == 0 {
-		return false
-	}
-	ctx := r.Context()
-	assets, readableAsset := constructionRequestValues(r, []string{"infrastructure_id"}, "")
-	if !readableAsset {
-		return false
-	}
-	infraID := ""
-	if len(assets.ids) > 0 {
-		infraID = assets.ids[0]
-	}
-	current := ""
-	if !create {
-		_, stored, err := h.recordScopeErr(ctx, kind, id)
-		if err != nil {
-			return false // unbekannter Vorgang: der Weg antwortet selbst
-		}
-		current = strings.ToLower(stored)
-		if infraID == "" {
-			infraID = current
-		}
-	}
-	if infraID == "" {
-		return false
-	}
-	snap, err := h.constructionSnap(ctx)
-	if err != nil || snap == nil {
-		return false // das Schreibnetz und die Rechteprüfung sperren selbst
-	}
-	info, building := snap.Infra[infraID]
-	if !building {
-		return false
-	}
-	// Namen und Projekt nur an Personen, die die Anlage selbst sehen; alle anderen weisen die übrigen Sperren ab.
-	u := getUser(r)
-	if u.ID == "" {
-		uid, _ := h.requestCredentials(r)
-		if uid == "" || h.users == nil {
-			return false
-		}
-		if u, err = h.users.GetByID(ctx, uid); err != nil || u == nil {
-			return false
-		}
-		r = r.WithContext(context.WithValue(ctx, "user", u)) //nolint:staticcheck // Schlüssel wie getUser
-		ctx = r.Context()
-	}
-	if h.constructionSightFor(ctx, u.ID, string(u.Role)).Locked(infraID) {
-		return false
-	}
-	already := map[string]bool{}
-	if !create && infraID == current {
-		if already, err = h.constructionAssigned(ctx, kind, id); err != nil {
-			componentLog("rechte").Error().Err(err).Msg("anlage im bau: bisherige zuständige lesen")
-			already = map[string]bool{}
-		}
-	}
-	var fresh []string
-	for _, p := range people {
-		if !already[p] {
-			fresh = append(fresh, p)
-		}
-	}
-	if len(fresh) == 0 {
-		return false
-	}
+// constructionAssignHold: was während des Speicherns festgehalten wird.
+type constructionAssignHold struct {
+	// finish gibt die Mitgliedschaften wieder frei und nimmt eine Aufnahme zurück, wenn nicht gespeichert wurde.
+	finish func(status int, location string)
+}
+
+// constructionNewMember: beim Zuweisen neu aufgenommene Person.
+type constructionNewMember struct{ project, id, name string }
+
+// constructionOutsiders: die Personen aus people, die die Anlage im Bau nicht sehen, mit Namen.
+func (h *Handler) constructionOutsiders(ctx context.Context, infraID string, people []string) (ids, names []string) {
 	sees := map[string]bool{}
-	for _, p := range h.constructionSeers(ctx, "infrastructure", infraID, fresh) {
+	for _, p := range h.constructionSeers(ctx, "infrastructure", infraID, people) {
 		sees[p] = true
 	}
-	var outsiders, names []string
-	for _, p := range fresh {
+	for _, p := range people {
 		if sees[p] {
 			continue
 		}
@@ -162,42 +165,261 @@ func (h *Handler) constructionAssignRefused(w http.ResponseWriter, r *http.Reque
 		if !known {
 			continue // keine Person, die Mitglied werden kann (Gruppe, Systembenutzer): der Weg prüft selbst
 		}
-		outsiders, names = append(outsiders, p), append(names, name)
+		ids, names = append(ids, p), append(names, name)
 	}
-	if len(outsiders) == 0 {
-		return false
+	return ids, names
+}
+
+// constructionAssignDenied: Fehler, wenn eine der Personen die Anlage im Bau nicht sieht (KI-Zugang).
+func (h *Handler) constructionAssignDenied(ctx context.Context, infraID string, people []string) error {
+	snap, err := h.constructionSnap(ctx)
+	if err != nil {
+		return errors.New(msgConstructionLocked)
 	}
-	may := h.mayManageMembers(r, info.ProjectID)
-	if may && (r.Header.Get("X-PDH-Add-Members") == "1" || r.FormValue("add_project_members") == "1") {
-		for i, p := range outsiders {
-			tag, err := h.db.Exec(ctx, `INSERT INTO project_members (project_id, user_id, added_by) VALUES ($1::uuid, $2::uuid, $3::uuid)
-				ON CONFLICT (project_id, user_id) DO NOTHING`, info.ProjectID, p, u.ID)
-			if err != nil {
-				componentLog("projekte").Error().Err(err).Str("projekt", info.ProjectID).Msg("mitglied beim zuweisen aufnehmen")
-				setErrHead(w, "Die Person konnte nicht ins Projekt aufgenommen werden.")
-				http.Error(w, "Die Person konnte nicht ins Projekt aufgenommen werden.", http.StatusInternalServerError)
-				return true
-			}
-			if tag.RowsAffected() > 0 {
-				h.memberHistory(ctx, info.ProjectID, "", names[i], "Mitglied „"+names[i]+"“ beim Zuweisen aufgenommen", u.ID)
-			}
-		}
-		h.forgetConstruction()
-		return false
+	if snap == nil || len(people) == 0 {
+		return nil
 	}
-	msg := "Kein Projektmitglied: " + strings.Join(names, ", ") + ". Die Anlage ist im Bau, ohne Aufnahme ins Projekt wird nicht zugewiesen."
-	if may {
-		msg += " Haken „ins Projekt aufnehmen“ setzen oder die Person auf der Projektseite aufnehmen."
-	} else {
-		msg += " Die Projektleitung kann die Person aufnehmen."
+	infraID = strings.ToLower(infraID)
+	if _, building := snap.Infra[infraID]; !building {
+		return nil
 	}
+	if _, names := h.constructionOutsiders(ctx, infraID, people); len(names) > 0 {
+		return errors.New(constructionNotMember(names) + " Die Projektleitung kann die Person auf der Projektseite aufnehmen.")
+	}
+	return nil
+}
+
+func constructionNotMember(names []string) string {
+	return "Kein Projektmitglied: " + strings.Join(names, ", ") + ". Die Anlage ist im Bau, ohne Aufnahme ins Projekt wird nicht zugewiesen."
+}
+
+func (h *Handler) constructionAssignRefuse(w http.ResponseWriter, r *http.Request, msg string) {
 	setErrHead(w, msg)
 	if strings.HasPrefix(r.URL.Path, "/api/") {
 		response.Error(w, http.StatusConflict, msg)
-		return true
+		return
 	}
 	http.Error(w, msg, http.StatusConflict)
-	return true
+}
+
+// constructionAssignCheck: refused = beantwortet (Person ist kein Mitglied). Sonst ggf. ein Halt, der um das
+// Speichern herum gilt.
+func (h *Handler) constructionAssignCheck(w http.ResponseWriter, r *http.Request) (*constructionAssignHold, bool) {
+	kind, id, create, ok := constructionAssignTarget(r.URL.Path)
+	moves := constructionAssignAssetRoutes.MatchString(r.URL.Path)
+	if h.db == nil || (!ok && !moves) {
+		return nil, false
+	}
+	if moves && !ok { // /maintenance/tasks/{id}/edit-web
+		parts := strings.Split(r.URL.Path, "/")
+		kind, id = "maintenance_task", strings.ToLower(parts[len(parts)-2])
+	}
+	// alles aus dem Körper lesen, bevor die Anfrage kopiert wird
+	in, readable := constructionRequestValues(r, constructionAssignFields, "")
+	assets, readableAsset := constructionRequestValues(r, []string{"infrastructure_id"}, "")
+	values := constructionPeekValues(r)
+	if !readable || !readableAsset {
+		return nil, false
+	}
+	people := in.ids
+	if strings.HasPrefix(r.URL.Path, "/assignments/") {
+		if who, isUser := strings.CutPrefix(strings.TrimSpace(values.Get("target")), "u:"); isUser {
+			if p := constructionUUID(who); p != "" {
+				people = append(people, p)
+			}
+		}
+	}
+	if len(people) == 0 && !(moves && len(assets.ids) > 0) {
+		return nil, false
+	}
+	ctx := r.Context()
+	current := ""
+	if !create {
+		_, stored, err := h.recordScopeErr(ctx, kind, id)
+		if err != nil {
+			return nil, false // unbekannter Vorgang: der Weg antwortet selbst
+		}
+		current = strings.ToLower(stored)
+	}
+	var candidates []string
+	if current != "" {
+		candidates = append(candidates, current)
+	}
+	if create || moves {
+		candidates = append(candidates, assets.ids...)
+	}
+	snap, err := h.constructionSnap(ctx)
+	if err != nil || snap == nil {
+		return nil, false // das Schreibnetz und die Rechteprüfung sperren selbst
+	}
+	var building []string
+	for _, c := range candidates {
+		if _, ok := snap.Infra[c]; ok && !slices.Contains(building, c) {
+			building = append(building, c)
+		}
+	}
+	if len(building) == 0 {
+		return nil, false
+	}
+	// Namen und Projekt nur an Personen, die die Anlage selbst sehen; alle anderen weisen die übrigen Sperren ab.
+	u := getUser(r)
+	req := r
+	if u.ID == "" {
+		uid, _ := h.requestCredentials(r)
+		if uid == "" || h.users == nil {
+			return nil, false
+		}
+		if u, err = h.users.GetByID(ctx, uid); err != nil || u == nil {
+			return nil, false
+		}
+		req = r.WithContext(context.WithValue(ctx, "user", u)) //nolint:staticcheck // Schlüssel wie getUser
+		ctx = req.Context()
+	}
+	var already map[string]bool
+	if !create {
+		if already, err = h.constructionAssigned(ctx, kind, id); err != nil {
+			componentLog("rechte").Error().Err(err).Msg("anlage im bau: bisherige zuständige lesen")
+			already = nil
+		}
+	}
+	type check struct {
+		infra, project string
+		fresh          []string
+	}
+	var checks []check
+	var add []constructionNewMember
+	var names []string
+	may := true
+	for _, asset := range building {
+		if h.constructionSightFor(ctx, u.ID, string(u.Role)).Locked(asset) {
+			return nil, false
+		}
+		who := people
+		if len(who) == 0 { // nur umgehängt: die schon Zuständigen müssen die neue Anlage sehen
+			if asset == current {
+				continue
+			}
+			for p := range already {
+				who = append(who, p)
+			}
+			slices.Sort(who)
+		}
+		var fresh []string
+		for _, p := range who {
+			if asset != current || !already[p] {
+				fresh = append(fresh, p)
+			}
+		}
+		if len(fresh) == 0 {
+			continue
+		}
+		c := check{asset, snap.Infra[asset].ProjectID, fresh}
+		checks = append(checks, c)
+		ids, ns := h.constructionOutsiders(ctx, asset, fresh)
+		if len(ids) == 0 {
+			continue
+		}
+		may = may && h.mayManageMembers(req, c.project)
+		names = append(names, ns...)
+		for i, p := range ids {
+			add = append(add, constructionNewMember{c.project, p, ns[i]})
+		}
+	}
+	if len(checks) == 0 {
+		return nil, false
+	}
+	wanted := r.Header.Get("X-PDH-Add-Members") == "1" || values.Get("add_project_members") == "1"
+	if len(add) > 0 && !(may && wanted) {
+		msg := constructionNotMember(names)
+		switch {
+		case !may:
+			msg += " Die Projektleitung kann die Person aufnehmen."
+		case constructionPeopleRouteRe.MatchString(r.URL.Path) && h.newFrameFor(req):
+			msg += " Haken „ins Projekt aufnehmen“ setzen oder die Person auf der Projektseite aufnehmen."
+		default:
+			msg += " Die Person auf der Projektseite ins Projekt aufnehmen."
+		}
+		h.constructionAssignRefuse(w, req, msg)
+		return nil, true
+	}
+	bg := context.WithoutCancel(ctx)
+	var added []constructionNewMember
+	var tx pgx.Tx
+	undo := func(list []constructionNewMember) {
+		for _, m := range list {
+			if _, err := h.db.Exec(bg, `DELETE FROM project_members WHERE project_id = $1::uuid AND user_id = $2::uuid`, m.project, m.id); err != nil {
+				componentLog("projekte").Error().Err(err).Str("projekt", m.project).Msg("aufnahme beim zuweisen zurücknehmen")
+			}
+		}
+		h.forgetConstruction()
+	}
+	release := func() {
+		if tx != nil {
+			_ = tx.Rollback(bg)
+			tx = nil
+		}
+	}
+	fail := func(err error) (*constructionAssignHold, bool) {
+		release()
+		undo(added)
+		componentLog("projekte").Error().Err(err).Msg("anlage im bau: mitglieder beim zuweisen")
+		msg := "Die Projektmitglieder konnten nicht geprüft werden."
+		setErrHead(w, msg)
+		http.Error(w, msg, http.StatusInternalServerError)
+		return nil, true
+	}
+	for _, m := range add {
+		tag, err := h.db.Exec(ctx, `INSERT INTO project_members (project_id, user_id, added_by) VALUES ($1::uuid, $2::uuid, $3::uuid)
+			ON CONFLICT (project_id, user_id) DO NOTHING`, m.project, m.id, u.ID)
+		if err != nil {
+			return fail(err)
+		}
+		if tag.RowsAffected() > 0 {
+			added = append(added, m)
+		}
+	}
+	// Bis zum Speichern kann niemand die Mitgliedschaften entfernen; danach noch einmal prüfen.
+	if tx, err = h.db.Begin(bg); err != nil {
+		tx = nil
+		return fail(err)
+	}
+	for _, c := range checks {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM project_members WHERE project_id = $1::uuid AND user_id = ANY($2::uuid[]) FOR SHARE`, c.project, c.fresh); err != nil {
+			return fail(err)
+		}
+	}
+	h.forgetConstruction()
+	for _, c := range checks {
+		if ids, ns := h.constructionOutsiders(ctx, c.infra, c.fresh); len(ids) > 0 {
+			release()
+			undo(added)
+			h.constructionAssignRefuse(w, req, constructionNotMember(ns)+" Die Projektmitglieder haben sich gerade geändert.")
+			return nil, true
+		}
+	}
+	return &constructionAssignHold{finish: func(status int, location string) {
+		release()
+		if len(added) == 0 {
+			return
+		}
+		saved := status < 400 && !strings.Contains(location, "err=")
+		now := map[string]bool{}
+		if saved && !create { // am vorhandenen Vorgang zählt, was jetzt wirklich dort steht
+			var err error
+			if now, err = h.constructionAssigned(bg, kind, id); err != nil {
+				componentLog("rechte").Error().Err(err).Msg("anlage im bau: zuständige nach dem speichern lesen")
+			}
+		}
+		var drop []constructionNewMember
+		for _, m := range added {
+			if !saved || (!create && !now[m.id]) {
+				drop = append(drop, m)
+				continue
+			}
+			h.memberHistory(bg, m.project, "", m.name, "Mitglied „"+m.name+"“ beim Zuweisen aufgenommen", u.ID)
+		}
+		undo(drop)
+	}}, false
 }
 
 // constructionAssignData: Daten des Bausteins „construction-assign“.

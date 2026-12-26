@@ -1,11 +1,11 @@
 package web
 
 import (
-	"slices"
 	"context"
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -602,6 +602,9 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	data.HMIBar = h.sortBar(r, "hmi", h.sortMode(r, "hmi"), r.URL.Path+"?tab=hmi", "")
 	obMode := h.sortMode(r, "obligations")
 	data.ObKinds = h.obligationKindsOf(ctx, r, id, obMode)
+	if !data.NewFrame { // „Abnahme“ gibt es nur im neuen Rahmen
+		data.ObKinds = slices.DeleteFunc(data.ObKinds, func(k obligationKindView) bool { return k.Def.Key == "acceptance" })
+	}
 	data.ObligationBar = h.sortBar(r, "obligations", obMode, r.URL.Path+"?tab=checks", "")
 	data.ObligationDue, data.ObligationCount, data.ObligationHasLog = obligationSummary(data.ObKinds)
 	data.ObEditKinds = obligationEditKinds(data.ObKinds)

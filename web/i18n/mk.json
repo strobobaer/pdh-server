@@ -7550,5 +7550,7 @@
  "mit Mängeln erfasst": "евидентирано со недостатоци",
  "nicht prüfbar – dafür fehlt das Recht Cybersecurity": "не може да се провери – недостасува правото за сајбер-безбедност",
  "noch keines erfasst": "сè уште ниту една не е евидентирана",
- "noch nicht als durchgeführt erfasst": "сè уште не е евидентирано како извршено"
+ "noch nicht als durchgeführt erfasst": "сè уште не е евидентирано како извршено",
+ "nicht vollständig prüfbar – nicht alle Unteranlagen sind für dich sichtbar": "не може целосно да се провери – не се видливи сите подпостројки за вас",
+ "soweit für dich sichtbar": "колку што е видливо за вас"
 }

@@ -21,9 +21,10 @@ import (
 )
 
 const (
-	msgHandoverReason = "Es gibt offene Punkte – bitte einen Grund für die Übergabe angeben."
-	msgHandoverLong   = "Der Grund darf höchstens 500 Zeichen lang sein."
-	handoverReasonMax = 500
+	msgHandoverReason  = "Es gibt offene Punkte – bitte einen Grund für die Übergabe angeben."
+	msgHandoverClassic = "Es gibt offene Punkte – bitte in der neuen Oberfläche übergeben und dort einen Grund angeben."
+	msgHandoverLong    = "Der Grund darf höchstens 500 Zeichen lang sein."
+	handoverReasonMax  = 500
 )
 
 // handoverItem: ein Punkt der Prüfliste. Unknown: für die Person nicht prüfbar (zählt nicht als offen).
@@ -39,39 +40,92 @@ type handoverList struct {
 	Open  int // offene Punkte
 }
 
-// handoverSQL: Zahlen der Prüfliste zur Anlage $1 samt Unteranlagen.
-func handoverSQL() string {
-	var open []string
-	for _, k := range []string{"fault", "ticket", "task", "maintenance_task", "setup"} {
-		open = append(open, constructionOpenCount(k))
-	}
+// handoverSQL: Zahlen der Prüfliste zur Anlage $1 samt Unteranlagen. $2 = Anlagen, deren Cybersecurity-Einträge
+// die Person sehen darf, $3 = deren übrige Nachweise; records = Unterabfragen der offenen Vorgänge.
+func handoverSQL(records []string) string {
 	return constructionSubtree + `, ob AS (
 		SELECT o.kind, o.status, o.last_done,
 		       (SELECT l.result FROM infra_obligation_log l WHERE l.obligation_id = o.id ORDER BY l.done_on DESC, l.created_at DESC LIMIT 1) AS result
-		  FROM infra_obligations o WHERE o.infrastructure_id IN (SELECT id FROM sub) AND o.status <> 'superseded')
+		  FROM infra_obligations o WHERE o.infrastructure_id IN (SELECT id FROM sub) AND o.status <> 'superseded'
+		   AND o.infrastructure_id = ANY(CASE WHEN o.kind = 'cybersecurity' THEN $2::uuid[] ELSE $3::uuid[] END))
 	SELECT count(*) FILTER (WHERE kind = 'specification' AND status = 'accepted'),
 	       count(*) FILTER (WHERE kind = 'specification' AND status <> 'accepted'),
 	       count(*) FILTER (WHERE kind = 'risk_assessment' AND last_done IS NOT NULL),
 	       count(*) FILTER (WHERE kind = 'acceptance' AND last_done IS NOT NULL),
 	       count(*) FILTER (WHERE kind = 'acceptance' AND result = 'defects'),
 	       count(*) FILTER (WHERE kind = 'cybersecurity' AND last_done IS NOT NULL),
-	       ` + strings.Join(open, " + ") + `
+	       ` + strings.Join(records, " + ") + `
 	  FROM ob`
 }
 
-// constructionOpenCount: Unterabfrage „offene Vorgänge der Art im Teilbaum“.
-func constructionOpenCount(kind string) string {
-	return `(SELECT count(*) FROM ` + constructionKindTable(kind) + ` WHERE ` + constructionOpenCond(kind) + `)`
+// handoverRights: die Anlagen des Teilbaums, deren Nachweise bzw. Cybersecurity-Einträge die Person sehen darf,
+// und die Zahl der Anlagen im Teilbaum.
+func (h *Handler) handoverRights(r *http.Request, q rowQuerier, infraID string) (plain, cyber []string, total int, err error) {
+	var sub []string
+	if err = q.QueryRow(r.Context(), constructionSubtree+` SELECT COALESCE(array_agg(id::text), '{}') FROM sub`, infraID).Scan(&sub); err != nil {
+		return nil, nil, 0, err
+	}
+	plain, cyber = []string{}, []string{}
+	u := getUser(r)
+	if u == nil || h.rbac == nil || !h.canViewInfra(r) {
+		return plain, cyber, len(sub), nil
+	}
+	check, batched := h.recordPermBatch(r.Context(), u.ID, string(u.Role), "infrastructure", sub)
+	for _, id := range sub {
+		has := func(p string) bool {
+			if batched {
+				return check(id, p)
+			}
+			return h.hasPermRec(r, p, "infrastructure", id)
+		}
+		if !has("infrastructure.view") && !has("infrastructure.edit") {
+			continue
+		}
+		plain = append(plain, id)
+		if has(permInfraCyber) {
+			cyber = append(cyber, id)
+		}
+	}
+	return plain, cyber, len(sub), nil
 }
 
-// handoverChecks liest die Prüfliste. cyber: Die Person darf Cybersecurity-Einträge der Anlage sehen.
-func (h *Handler) handoverChecks(ctx context.Context, q rowQuerier, lang, infraID string, cyber bool) (handoverList, error) {
+// handoverRecords: Unterabfragen „offene Vorgänge im Teilbaum“ mit der Sicht der Listen ab Platzhalter n+1;
+// limited = die Person sieht womöglich nicht alle.
+func (h *Handler) handoverRecords(r *http.Request, n int) (parts []string, args []any, limited bool) {
+	sc := h.requestScope(r)
+	limited = sc != nil && (sc.limitsSight() || len(sc.Views) > 0)
+	for _, k := range []struct{ kind, ref string }{{"fault", "fault"}, {"ticket", "ticket"}, {"task", "task"},
+		{"maintenance_task", "maintenance_task"}, {"setup", setupRef}} {
+		cond := ""
+		if k.kind == "setup" && !h.hasAnyPerm(r, permSetupView, permSetupEdit) {
+			cond, limited = " AND FALSE", true
+		} else {
+			c, a := sightSQL(sc, k.ref, "hx", n+len(args))
+			cond, args = c, append(args, a...)
+		}
+		parts = append(parts, `(SELECT count(*) FROM `+constructionKindTable(k.kind)+` hx WHERE `+constructionOpenCond(k.kind)+cond+`)`)
+	}
+	return parts, args, limited
+}
+
+// handoverChecks liest die Prüfliste nach der Sicht der Person: Gezählt wird nur, was sie sehen darf. Sieht sie
+// nicht alle Unteranlagen, ist ein Punkt ohne sichtbaren Mangel „nicht vollständig prüfbar“ – das hängt nur an
+// ihren Rechten und verrät nichts über verdeckte Einträge.
+func (h *Handler) handoverChecks(r *http.Request, q rowQuerier, lang, infraID string) (handoverList, error) {
 	var accepted, pending, gbu, acc, accDefects, sec, records int
 	var out handoverList
-	if err := q.QueryRow(ctx, handoverSQL(), infraID).Scan(&accepted, &pending, &gbu, &acc, &accDefects, &sec, &records); err != nil {
+	plain, cyber, total, err := h.handoverRights(r, q, infraID)
+	if err != nil {
+		return out, err
+	}
+	parts, args, limitedRecords := h.handoverRecords(r, 3)
+	if err := q.QueryRow(r.Context(), handoverSQL(parts), append([]any{infraID, cyber, plain}, args...)...).
+		Scan(&accepted, &pending, &gbu, &acc, &accDefects, &sec, &records); err != nil {
 		return out, err
 	}
 	checks := "/infrastructure/" + infraID + "?tab=checks"
+	partial := len(plain) < total
+	partly := tr(lang, "nicht vollständig prüfbar – nicht alle Unteranlagen sind für dich sichtbar")
 	add := func(it handoverItem) {
 		if !it.OK && !it.Unknown {
 			out.Open++
@@ -82,41 +136,47 @@ func (h *Handler) handoverChecks(ctx context.Context, q rowQuerier, lang, infraI
 	switch {
 	case pending > 0:
 		spec.Detail = tr(lang, "%d noch nicht abgenommen", pending)
+	case partial:
+		spec.OK, spec.Unknown, spec.Detail = false, true, partly
 	case accepted == 0:
 		spec.Detail = tr(lang, "noch keines erfasst")
 	}
 	add(spec)
-	missing := func(ok bool) string {
-		if ok {
-			return ""
+	exists := func(label string, found, part bool) handoverItem {
+		it := handoverItem{Label: label, Link: checks, OK: found}
+		switch {
+		case found:
+		case part:
+			it.Unknown, it.Detail = true, partly
+		default:
+			it.Detail = tr(lang, "noch nicht als durchgeführt erfasst")
 		}
-		return tr(lang, "noch nicht als durchgeführt erfasst")
+		return it
 	}
-	add(handoverItem{Label: tr(lang, "Gefährdungsbeurteilung vorhanden"), Link: checks, OK: gbu > 0, Detail: missing(gbu > 0)})
-	a := handoverItem{Label: tr(lang, "Abnahme / Prüfung vor Inbetriebnahme (BetrSichV §14) erfasst"), Link: checks,
-		OK: acc > 0 && accDefects == 0, Detail: missing(acc > 0)}
-	if accDefects > 0 {
-		a.Detail = tr(lang, "mit Mängeln erfasst")
+	add(exists(tr(lang, "Gefährdungsbeurteilung vorhanden"), gbu > 0, partial))
+	a := exists(tr(lang, "Abnahme / Prüfung vor Inbetriebnahme (BetrSichV §14) erfasst"), acc > 0, partial)
+	switch {
+	case accDefects > 0:
+		a.OK, a.Unknown, a.Detail = false, false, tr(lang, "mit Mängeln erfasst")
+	case partial:
+		a.OK, a.Unknown, a.Detail = false, true, partly
 	}
 	add(a)
-	cy := handoverItem{Label: tr(lang, "Cybersecurity-Bewertung vorhanden"), Link: checks, private: true}
-	if cyber {
-		cy.OK, cy.Detail = sec > 0, missing(sec > 0)
-	} else {
-		cy.Unknown, cy.Detail = true, tr(lang, "nicht prüfbar – dafür fehlt das Recht Cybersecurity")
+	cy := exists(tr(lang, "Cybersecurity-Bewertung vorhanden"), sec > 0, len(cyber) < total)
+	if len(cyber) == 0 {
+		cy.OK, cy.Unknown, cy.Detail = false, true, tr(lang, "nicht prüfbar – dafür fehlt das Recht Cybersecurity")
 	}
+	cy.private = true
 	add(cy)
 	open := handoverItem{Label: tr(lang, "Keine offenen Vorgänge aus der Bauphase"), OK: records == 0}
-	if records > 0 {
+	switch {
+	case records > 0:
 		open.Detail = tr(lang, "%d offen", records)
+	case limitedRecords:
+		open.Detail = tr(lang, "soweit für dich sichtbar")
 	}
 	add(open)
 	return out, nil
-}
-
-// handoverCyber: darf die Person die Cybersecurity-Einträge der Anlage sehen?
-func (h *Handler) handoverCyber(r *http.Request, infraID string) bool {
-	return h.obligationRightsFn(r, infraID)("cybersecurity").View
 }
 
 // InfraConstructionOffWeb: POST /infrastructure/{id}/construction/off – „In Betrieb übergeben“: Projektmodus
@@ -135,7 +195,6 @@ func (h *Handler) InfraConstructionOffWeb(w http.ResponseWriter, r *http.Request
 	}
 	ctx := r.Context()
 	u := getUser(r)
-	cyber := h.handoverCyber(r, id)
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		infraRedirect(w, r, back, "", err)
@@ -158,13 +217,17 @@ func (h *Handler) InfraConstructionOffWeb(w http.ResponseWriter, r *http.Request
 		return
 	}
 	// Historie ist für alle lesbar und deutsch: die Prüfliste dafür immer in der Grundsprache
-	list, err := h.handoverChecks(ctx, tx, "de", id, cyber)
+	list, err := h.handoverChecks(r, tx, "de", id)
 	if err != nil {
 		infraRedirect(w, r, back, "", err)
 		return
 	}
 	if list.Open > 0 && reason == "" {
-		infraRedirect(w, r, back, "", errors.New(msgHandoverReason))
+		msg := msgHandoverReason
+		if !h.newFrameFor(r) {
+			msg = msgHandoverClassic
+		}
+		infraRedirect(w, r, back, "", errors.New(msg))
 		return
 	}
 	now := time.Now()
@@ -188,6 +251,12 @@ func (h *Handler) InfraConstructionOffWeb(w http.ResponseWriter, r *http.Request
 	}
 	path := h.infraPathTx(ctx, tx, id)
 	msg := "Projektmodus beendet – in Betrieb übergeben (Projekt „" + projectName + "“)"
+	var unchecked []string
+	for _, it := range list.Items {
+		if it.Unknown && !it.private {
+			unchecked = append(unchecked, it.Label)
+		}
+	}
 	if list.Open > 0 {
 		var points []string
 		other := false
@@ -206,6 +275,9 @@ func (h *Handler) InfraConstructionOffWeb(w http.ResponseWriter, r *http.Request
 		msg += ". Offene Punkte: " + strings.Join(points, ", ") + ". Grund: " + reason
 	} else if reason != "" {
 		msg += ". Bemerkung: " + reason
+	}
+	if len(unchecked) > 0 {
+		msg += ". Nicht vollständig prüfbar: " + strings.Join(unchecked, ", ")
 	}
 	if err := historyTx(ctx, tx, "infrastructure", id, "update", "construction", projectName, "", msg, u.ID); err != nil {
 		infraRedirect(w, r, back, "", err)

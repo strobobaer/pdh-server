@@ -10,7 +10,12 @@
   <p style="margin:0 0 var(--sp-2)"><span class="im-bau-badge im-bau-member">Im Bau</span>
     Projekt <a href="/projects/{{.ProjectID}}">{{.Project}}</a>{{with .Since}} · seit {{.}}{{end}}</p>
   <p class="rec-sub">Die Anlage und alle Unteranlagen sehen nur die Personen des Projekts und wer das Sonderrecht „Anlagen im Bau“ hat.</p>
-  {{with .Handover}}
+  {{if not .NewFrame}}
+  <form method="post" action="/infrastructure/{{.InfraID}}/construction/off" style="display:flex;justify-content:flex-end;margin-top:var(--sp-3)"
+        data-pdh-confirm="Projektmodus beenden? Danach sehen wieder alle mit Recht die Anlage und ihre Vorgänge.">
+    <button class="btn" type="submit"><i class="ti ti-player-stop"></i> Projektmodus beenden</button>
+  </form>
+  {{else}}{{with .Handover}}
   <form method="post" action="/infrastructure/{{$.InfraID}}/construction/off" id="handover" style="margin-top:var(--sp-3)"
         data-pdh-confirm="In Betrieb übergeben? Danach sehen wieder alle mit Recht die Anlage und ihre Vorgänge.">
     <h4 style="margin:0 0 var(--sp-2)">In den Betrieb übergeben</h4>
@@ -30,7 +35,7 @@
       <button class="btn btn-primary" type="submit"><i class="ti ti-transfer-in"></i> In Betrieb übergeben</button>
     </div>
   </form>
-  {{end}}
+  {{end}}{{end}}
   {{else if .Inherited}}
   <p class="rec-sub">Diese Anlage liegt unter einer Anlage im Bau: <a href="/infrastructure/{{.RootID}}?tab=master">{{.RootPath}}</a>. Ein- und ausgeschaltet wird dort.</p>
   {{else}}
@@ -91,6 +96,6 @@
 <div class="cm-assign" data-cm-assign data-members="{{.Members}}">
   <p class="rec-sub" data-cm-warn role="alert" hidden style="margin:var(--sp-1) 0;color:var(--warn)"><i class="ti ti-alert-circle" aria-hidden="true"></i>
     {{t "Kein Projektmitglied – ohne Aufnahme wird nicht zugewiesen:"}} <b data-cm-names></b></p>
-  {{if .CanAdd}}<label data-cm-add hidden style="display:flex;align-items:center;gap:var(--sp-2)"><input type="checkbox" name="add_project_members" value="1"> {{t "Ins Projekt aufnehmen"}}</label>{{end}}
+  {{if .CanAdd}}<label data-cm-add hidden style="display:flex;align-items:center;gap:var(--sp-2)"><input type="checkbox" value="1"> {{t "Ins Projekt aufnehmen"}}</label>{{end}}
 </div>
 {{end}}

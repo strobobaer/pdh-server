@@ -30,10 +30,11 @@ func (r *Repository) PlanPaused(ctx context.Context, planID string) (bool, error
 //   - Termin am Übergabetag oder davor und kein offener Auftrag: ab dem Übergabetag ein volles Intervall.
 //     Ein späterer, bewusst geplanter Termin bleibt.
 //   - Zähler „alle …“: der Zähler zählt ab dem Stand der Übergabe. „ab Wert“ bleibt.
-//   - Geplante Termine vor dem Übergabetag entfallen (auch von Hand verschobene).
+//   - Geplante Termine vor dem Übergabetag werden gelöscht (auch von Hand vorgezogene; ihr Rhythmustag wird wieder frei).
 //   - yearPlan: für Pläne ohne Jahresplan wird er jetzt erzeugt; vorhandene werden neu gerechnet.
 func (r *Repository) ResumeAfterHandover(ctx context.Context, tx pgx.Tx, infraIDs []string, day time.Time, yearPlan bool) ([]string, error) {
-	ids, err := queryIDs(ctx, tx, `SELECT id::text FROM maintenance_plans WHERE active AND infrastructure_id = ANY($1::uuid[]) ORDER BY id`, infraIDs)
+	ids, err := queryIDs(ctx, tx, `SELECT id::text FROM maintenance_plans WHERE active AND infrastructure_id = ANY($1::uuid[])`+
+		notInConstruction("maintenance_plans")+` ORDER BY id`, infraIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +67,8 @@ func (r *Repository) ResumeAfterHandover(ctx context.Context, tx pgx.Tx, infraID
 				return nil, err
 			}
 		}
-		if _, err := tx.Exec(ctx, `UPDATE maintenance_visits SET state = 'dropped', updated_at = NOW()
+		// löschen statt verwerfen: ein verworfener Termin hielte seinen Rhythmustag besetzt
+		if _, err := tx.Exec(ctx, `DELETE FROM maintenance_visits
 			WHERE plan_id = $1::uuid AND state = 'planned' AND day < $2::date`, id, iso); err != nil {
 			return nil, err
 		}

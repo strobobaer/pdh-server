@@ -7550,5 +7550,7 @@
  "mit Mängeln erfasst": "recorded with defects",
  "nicht prüfbar – dafür fehlt das Recht Cybersecurity": "cannot be checked – the Cybersecurity permission is missing",
  "noch keines erfasst": "none recorded yet",
- "noch nicht als durchgeführt erfasst": "not yet recorded as carried out"
+ "noch nicht als durchgeführt erfasst": "not yet recorded as carried out",
+ "nicht vollständig prüfbar – nicht alle Unteranlagen sind für dich sichtbar": "cannot be fully checked – not all sub-assets are visible to you",
+ "soweit für dich sichtbar": "as far as visible to you"
 }

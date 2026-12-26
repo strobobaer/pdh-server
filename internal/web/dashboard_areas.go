@@ -278,7 +278,7 @@ func loadListHandover(h *Handler, ctx context.Context, uid string, inst WidgetIn
 	lang := h.requestLang(r)
 	for i := range items {
 		id := strings.TrimPrefix(items[i].URL, "/infrastructure/")
-		list, err := h.handoverChecks(ctx, h.db, lang, id, h.handoverCyber(r, id))
+		list, err := h.handoverChecks(r, h.db, lang, id)
 		if err != nil {
 			return nil, err
 		}

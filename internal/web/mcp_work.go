@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -284,6 +285,40 @@ func (h *Handler) mcpWorkPeople(ctx context.Context, ids []string) ([]string, er
 	return ids, nil
 }
 
+// mcpWorkMembers: Anlage im Bau beim Ändern. Neu Zugewiesene müssen Projektmitglieder sein; beim Umhängen
+// auf eine solche Anlage auch die, die schon am Vorgang stehen (asset = neue Anlage, leer = unverändert).
+func (h *Handler) mcpWorkMembers(ctx context.Context, kind, id, asset string, setPeople bool, people []string, responsible string) error {
+	_, stored, err := h.recordScopeErr(ctx, kind, id)
+	if err != nil {
+		return errors.New("Der Vorgang konnte nicht geprüft werden.")
+	}
+	already, err := h.constructionAssigned(ctx, kind, id)
+	if err != nil {
+		return errors.New("Die Zuständigen konnten nicht geprüft werden.")
+	}
+	target := strings.ToLower(stored)
+	moved := asset != "" && !strings.EqualFold(asset, target)
+	if moved {
+		target = asset
+	}
+	var who []string
+	if setPeople {
+		who = append(who, people...)
+	}
+	if responsible != "" {
+		who = append(who, responsible)
+	}
+	if moved && !setPeople {
+		for p := range already {
+			who = append(who, p)
+		}
+	}
+	if !moved {
+		who = slices.DeleteFunc(who, func(p string) bool { return already[p] })
+	}
+	return h.constructionAssignDenied(ctx, target, who)
+}
+
 // mcpWorkAsset: Anlage, an der die Person anlegen bzw. zuordnen darf: vorhanden, sichtbar oder
 // mit Recht an der Anlage, nicht wegen „im Bau“ gesperrt.
 func (h *Handler) mcpWorkAsset(r *http.Request, kind, id string) error {
@@ -394,6 +429,16 @@ func (h *Handler) mcpWorkCreate(r *http.Request, raw json.RawMessage) (string, e
 	stopped := a.Bool("plant_stopped")
 	if stopped && (kind == "task" || infra == nil) {
 		return "", errors.New("„Anlage steht“ gibt es nur bei Störung und Ticket mit Anlage.")
+	}
+
+	if infra != nil { // Anlage im Bau: nur Projektmitglieder werden zugewiesen
+		who := append([]string{}, people...)
+		if responsible != nil {
+			who = append(who, *responsible)
+		}
+		if err := h.constructionAssignDenied(ctx, *infra, who); err != nil {
+			return "", err
+		}
 	}
 
 	var id string
@@ -534,6 +579,10 @@ func (h *Handler) mcpWorkUpdate(r *http.Request, raw json.RawMessage) (string, e
 				return "", err
 			}
 		}
+	}
+
+	if err := h.mcpWorkMembers(ctx, kind, id, asset, a.Has("assignees"), people, responsible); err != nil {
+		return "", err
 	}
 
 	// Alles in einer Transaktion: Zeile sperren, Stand noch einmal prüfen, schreiben.

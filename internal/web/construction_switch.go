@@ -39,6 +39,7 @@ type constructionProjectOption struct{ ID, Name string }
 
 // constructionCard: Karte „Projektmodus“ im Reiter Stammdaten der Anlage.
 type constructionCard struct {
+	NewFrame bool // die Übergabe mit Prüfliste nur im neuen Rahmen
 	Show, CanSwitch    bool // Schalter an und Sonderrecht an der Anlage
 	On                 bool // die Anlage trägt selbst das Kennzeichen
 	Inherited          bool // sie liegt unter einer Anlage im Bau
@@ -561,7 +562,8 @@ func (h *Handler) constructionCardFor(r *http.Request, id string) constructionCa
 			return c
 		}
 		c.On, c.Since = true, since.Local().Format("02.01.2006 15:04")
-		if list, err := h.handoverChecks(ctx, h.db, h.requestLang(r), id, h.handoverCyber(r, id)); err != nil {
+		c.NewFrame = h.newFrameFor(r)
+		if list, err := h.handoverChecks(r, h.db, h.requestLang(r), id); err != nil {
 			componentLog("rechte").Error().Err(err).Msg("anlage im bau: prüfliste der übergabe")
 			c.Err = "Die Prüfliste der Übergabe konnte nicht gelesen werden."
 			return c

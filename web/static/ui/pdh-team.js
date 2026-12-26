@@ -76,7 +76,10 @@
     var add = hint.querySelector('[data-cm-add]');
     if (add) {
       add.hidden = !names.length;
-      if (!names.length) add.querySelector('input').checked = false;
+      var box = add.querySelector('input');
+      if (!names.length) box.checked = false;
+      // nur angehakt bekommt der Haken einen Namen: Das Speichern der Seite nimmt jedes Feld mit Namen mit
+      if (box.checked) box.name = 'add_project_members'; else box.removeAttribute('name');
     }
   }
   document.addEventListener('change', function (e) {
