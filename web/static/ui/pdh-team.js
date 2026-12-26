@@ -62,6 +62,29 @@
     set: function (sel, value) { restore(sel); sel.value = value; var s = scopeOf(sel); if (s) update(s); }
   };
 
+  // Anlage im Bau: Wer ausgewählt ist und nicht zum Projekt gehört, wird genannt (construction_assign.go)
+  function members(scope) {
+    var hint = scope.querySelector('[data-cm-assign]');
+    if (!hint) return;
+    var ok = hint.getAttribute('data-members').split(' ');
+    var names = [];
+    list(scope, 'select[name=assignees] option, select[name=assigned_to] option, select[name=responsible_to] option').forEach(function (o) {
+      if (o.selected && isPerson(o) && ok.indexOf(o.value) < 0 && names.indexOf(o.textContent) < 0) names.push(o.textContent);
+    });
+    hint.querySelector('[data-cm-warn]').hidden = !names.length;
+    hint.querySelector('[data-cm-names]').textContent = names.join(', ');
+    var add = hint.querySelector('[data-cm-add]');
+    if (add) {
+      add.hidden = !names.length;
+      if (!names.length) add.querySelector('input').checked = false;
+    }
+  }
+  document.addEventListener('change', function (e) {
+    var t = e.target, s = t && t.closest ? t.closest('[data-team-scope]') : null;
+    if (s) members(s);
+  });
+  document.addEventListener('htmx:afterSettle', function () { list(document, '[data-team-scope]').forEach(members); });
+
   document.addEventListener('change', function (e) {
     var box = e.target;
     if (!box || !box.matches || !box.matches('input[data-team-all]')) return;

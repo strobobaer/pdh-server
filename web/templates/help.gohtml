@@ -1167,7 +1167,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 <section class="hb-ch" id="maintenance" data-title="Wartung" data-pages="maintenance checklists">
   <h2><i class="ti ti-tool"></i> Wartung</h2>
   <p>Du siehst Wartungspläne und -aufträge, für die du das <b>Ansichtsrecht</b> in ihrer Abteilung hast oder an denen du beteiligt bist.</p>
-  <p>Ein <b>Wartungsplan</b> sagt, was wie oft an welcher Anlage gemacht wird – z. B. „alle 2 Wochen“ oder „alle 6 Monate“. Zu jedem aktiven Plan gibt es höchstens <b>einen offenen Auftrag</b>: den nächsten Termin. PDH legt ihn selbst an, sobald der <b>Vorlauf</b> erreicht ist – standardmäßig <b>5 Arbeitstage</b> vor dem Termin (einstellbar unter <b>Regeln &amp; Einstellungen</b>, je Plan auch eigens). Bis dahin steht der Termin als <b>geplant</b> im Jahresplan und im <a href="#calendar">Kalender</a>. Doppelte Aufträge entstehen nicht.</p>
+  <p>Ein <b>Wartungsplan</b> sagt, was wie oft an welcher Anlage gemacht wird – z. B. „alle 2 Wochen“ oder „alle 6 Monate“. Zu jedem aktiven Plan gibt es höchstens <b>einen offenen Auftrag</b>: den nächsten Termin. PDH legt ihn selbst an, sobald der <b>Vorlauf</b> erreicht ist – standardmäßig <b>5 Arbeitstage</b> vor dem Termin (einstellbar unter <b>Regeln &amp; Einstellungen</b>, je Plan auch eigens). Bis dahin steht der Termin als <b>geplant</b> im Jahresplan und im <a href="#calendar">Kalender</a>. Doppelte Aufträge entstehen nicht. An einer <a href="#construction">Anlage im Bau</a> ruhen die Pläne bis zur Übergabe.</p>
   <p><b>Generalüberholung</b> (neue Oberfläche): Eine große Wartung lässt sich oben am Auftrag mit einem Projekt verbinden – <a href="#generalueberholung">so geht's</a>.</p>
   <p>Die Wartung ist aufgebaut wie Tickets und der KVP (siehe <a href="#work-views">Tickets</a>):</p>
   <ul>
@@ -1741,7 +1741,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     Eine Anlage kann nicht unter sich selbst oder unter eine ihrer eigenen Unteranlagen gehängt werden. Speicherst du nur andere Stammdaten, bleibt die Anlage dort, wo sie gerade ist – auch wenn jemand sie inzwischen verschoben hat. Änderst du <b>Übergeordnet</b> und die Anlage wurde inzwischen verschoben, meldet PDH „Inzwischen geändert – bitte neu laden“. Der einzige oberste Knoten bleibt oben.</div>
   <h3 id="obligations"><i class="ti ti-clipboard-check"></i> Prüfungen &amp; Nachweise</h3>
-  <p>Im Reiter <b>Prüfungen &amp; Nachweise</b> jeder Anlage stehen fünf Arten von Einträgen: <b>Prüfpflichten</b> (z. B. DGUV V3, UVV, Druckbehälter, Leitern), <b>Wechselfristen</b> (z. B. Schlauchleitungen), <b>Gefährdungsbeurteilungen</b> nach ArbSchG §5, <b>Cybersecurity</b> (z. B. Bewertung nach IEC 62443) und <b>Pflichtenhefte</b>. Bald Fälliges ist gelb, Überfälliges rot; die Zahl am Reiter zeigt, wie viele anstehen. Oben auf der Seite <b>Infrastruktur</b> stehen alle fälligen Einträge über alle Anlagen. Überblick, Kalender und Planer zeigen nur Einträge aus Abteilungen, in denen du ein Infrastruktur-Recht hast.</p>
+  <p>Im Reiter <b>Prüfungen &amp; Nachweise</b> jeder Anlage stehen sechs Arten von Einträgen: <b>Prüfpflichten</b> (z. B. DGUV V3, UVV, Druckbehälter, Leitern), <b>Wechselfristen</b> (z. B. Schlauchleitungen), <b>Gefährdungsbeurteilungen</b> nach ArbSchG §5, <b>Cybersecurity</b> (z. B. Bewertung nach IEC 62443), <b>Pflichtenhefte</b> und <b>Abnahmen</b> (Abnahme oder Prüfung vor Inbetriebnahme, z. B. nach BetrSichV §14). Bald Fälliges ist gelb, Überfälliges rot; die Zahl am Reiter zeigt, wie viele anstehen. Oben auf der Seite <b>Infrastruktur</b> stehen alle fälligen Einträge über alle Anlagen. Überblick, Kalender und Planer zeigen nur Einträge aus Abteilungen, in denen du ein Infrastruktur-Recht hast.</p>
   <p><b>Cybersecurity</b> siehst du nur mit dem Recht <b>Cybersecurity-Einträge ansehen und pflegen</b> an der Anlage – im Reiter, im Überblick, im Kalender, im Planer und in „Mein Kalender“. Sie färben den Kasten der Schnellübersicht nie. Bei einem <b>Pflichtenheft</b> gibt es zusätzlich Dokumentart, Fassung, Lieferant und einen Status: <b>Entwurf</b>, <b>Freigegeben</b>, <b>Abgenommen</b> oder <b>Ersetzt</b>. Ein Pflichtenheft im Status Entwurf lässt sich ändern. Freigegeben oder abgenommen ist es gesperrt: Du kannst nur noch Durchführungen erfassen, aber weder Felder ändern noch Dateien am Eintrag hochladen oder löschen. Auch Dateien an den Nachweisen lassen sich in diesem Zustand nicht löschen. Mit <b>Zurück auf Entwurf</b> öffnest du es wieder. Eine ersetzte Fassung ist nur noch zum Lesen da; sie steht unter <b>Frühere Fassungen</b> und ist nirgends mehr fällig.</p>
   <div class="hb-howto"><b><i class="ti ti-clock-hour-4"></i> So pflegst du die Arbeitszeiten einer Anlage</b>
     <ol class="hb-steps">
@@ -2011,12 +2011,33 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     Eine neue Anlage legst du mit dem Haken <b>Als Anlage im Bau anlegen</b> gleich so an.
   </div>
-  <div class="hb-howto"><b><i class="ti ti-users"></i> So nimmst du Mitglieder auf und beendest den Projektmodus</b>
+  <div class="hb-howto"><b><i class="ti ti-users"></i> So nimmst du Mitglieder auf</b>
     <ol class="hb-steps">
       <li>Das Projekt öffnen → <b>Projektmitglieder</b> → Person hinzufügen.</li>
-      <li>Ist die Anlage übergeben: Anlage öffnen → Karte <b>Projektmodus</b> → <b>Projektmodus beenden</b>. Danach sehen wieder alle mit Recht die Anlage und ihre Vorgänge.</li>
+      <li>Oder direkt beim Zuweisen: Wählst du an einer Störung, einem Ticket oder einem Wartungsauftrag der Anlage jemanden, der nicht im Projekt ist, steht darunter eine Warnung. Darfst du Mitglieder pflegen, setze den Haken <b>Ins Projekt aufnehmen</b> und speichere. Ohne Aufnahme wird nicht zugewiesen.</li>
     </ol>
   </div>
+  <p>Wer schon am Vorgang steht, bleibt beim Speichern unverändert. Wartungspläne, Eskalation, Gruppen und Datenabgleich weisen wie bisher zu.</p>
+  <div class="hb-howto"><b><i class="ti ti-transfer-in"></i> So übergibst du die Anlage in den Betrieb</b>
+    <ol class="hb-steps">
+      <li>Anlage öffnen → Menüband <b>Projekt</b> → <b>In Betrieb übergeben</b> (oder Stammdaten → Karte <b>Projektmodus</b>).</li>
+      <li>Die <b>Prüfliste</b> ansehen: Pflichtenheft abgenommen, Gefährdungsbeurteilung vorhanden, Abnahme bzw. Prüfung vor Inbetriebnahme erfasst, Cybersecurity-Bewertung vorhanden, keine offenen Vorgänge. Unteranlagen zählen mit.</li>
+      <li>Ist etwas offen, trage einen <b>Grund</b> ein (höchstens 500 Zeichen). Die Übergabe wird nicht gesperrt.</li>
+      <li><b>Jahresplan für die Wartungspläne erzeugen</b> angehakt lassen oder abwählen.</li>
+      <li><b>In Betrieb übergeben</b>. Danach sehen wieder alle mit Recht die Anlage und ihre Vorgänge.</li>
+    </ol>
+  </div>
+  {{template "hb-fig-handover"}}
+  <p>Bei der Übergabe trägt PDH die <b>Inbetriebnahme</b> an der Anlage mit heute ein (nur wenn das Feld leer ist), schreibt die Historie mit offenen Punkten und Grund und benachrichtigt die verantwortliche Person. Ist das Projekt fertig, schließt du es auf der Projektseite ab.</p>
+  <p><b>Wartungspläne:</b> Solange die Anlage im Bau ist, <b>ruhen</b> ihre Pläne – es entstehen keine Aufträge und keine Termine. Ab der Übergabe laufen sie so weiter:</p>
+  <ul>
+    <li>Liegt der Termin am Übergabetag oder davor, ist der nächste Termin <b>ein volles Intervall nach der Übergabe</b>. Nichts wird nachgeholt.</li>
+    <li>Ein späterer, geplanter Termin bleibt.</li>
+    <li>Ein Zähler-Plan „alle …“ zählt ab dem Zählerstand der Übergabe.</li>
+    <li>Ein schon offener Auftrag bleibt bestehen.</li>
+  </ul>
+  <p>Ein Kontrollrundgang an einer Anlage, die nicht im Bau ist, läuft weiter, auch wenn eine einzelne Station im Bau ist.</p>
+  <p>Das Widget <b>Vor der Übergabe</b> im Dashboard zeigt die Anlagen im Bau, die du sehen darfst, mit der Zahl der offenen Punkte.</p>
   <p><b>Was für Außenstehende fehlt:</b> Vorgänge, Wartungsprotokolle, Fotos und Formulare zur Anlage, ihre HMI-Verbindung, Messwerte und Vorschläge ähnlicher Störungen. Ein Rundgang mit einer Station im Bau zeigt ihnen weder die Werte dieser Station noch das Protokoll.</p>
   <p><b>Kennzahlen:</b> Anlagen im Bau zählen für niemanden in den Auswertungen über das ganze Werk (Stillstände, Rüstzeiten, Statistik). Wer Zugang hat, sieht die Zahlen, wenn die Auswertung genau diese Anlage zeigt.</p>
   <p class="hb-note">Dateien, die in eine Dokumentenablage (Netzlaufwerk, Nextcloud) kopiert werden, liegen dort nach den Rechten dieser Ablage.</p>

@@ -18,6 +18,7 @@
   </div>
   {{end}}
 </div>
+{{if .Paused}}<p class="mp-hint" role="status"><i class="ti ti-player-pause" aria-hidden="true"></i> {{t "Die Anlage ist im Bau: Dieser Plan ruht bis zur Übergabe in den Betrieb. Bis dahin entstehen keine Aufträge und Termine."}}</p>{{end}}
 
 <form id="mp-form" onsubmit="mpSave(); return false" autocomplete="off">
 <div class="mp-grid">

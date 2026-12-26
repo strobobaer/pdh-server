@@ -45,7 +45,7 @@ func TestObligationKindsOfByRights(t *testing.T) {
 	}
 	// Prüfpflichten-Recht: ohne Cybersecurity, Nachweise der übrigen Einträge geladen
 	k := kindsFor(uObl)
-	if keys(k) != "inspection,replacement,risk_assessment,specification" || !k[0].Rights.Edit || len(k[0].Items) != 1 || len(k[0].Items[0].Log) != 1 {
+	if keys(k) != "inspection,replacement,risk_assessment,specification,acceptance" || !k[0].Rights.Edit || len(k[0].Items) != 1 || len(k[0].Items[0].Log) != 1 {
 		t.Errorf("Prüfpflichten-Recht: %s %+v", keys(k), k)
 	}
 	if due, n, _ := obligationSummary(k); n != 2 || due != 0 {
@@ -53,7 +53,7 @@ func TestObligationKindsOfByRights(t *testing.T) {
 	}
 	// nur Cybersecurity-Recht: alle Karten, Cybersecurity mit Eintrag und Nachweis, sonst nur lesen
 	k = kindsFor(uCyber)
-	if keys(k) != "inspection,replacement,risk_assessment,cybersecurity,specification" || !k[3].Rights.Edit || k[0].Rights.Edit || len(k[3].Items) != 1 || len(k[3].Items[0].Log) != 1 {
+	if keys(k) != "inspection,replacement,risk_assessment,cybersecurity,specification,acceptance" || !k[3].Rights.Edit || k[0].Rights.Edit || len(k[3].Items) != 1 || len(k[3].Items[0].Log) != 1 {
 		t.Errorf("Cybersecurity-Recht: %s %+v", keys(k), k)
 	}
 	// Bereichsadministrator: alles, Löschen und Freigeben

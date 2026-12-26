@@ -703,6 +703,7 @@ func constructionKeepStored(ctx context.Context, db *pgxpool.Pool, query, recID 
 // sie gesperrte Anlage, 403.
 func (h *Handler) ConstructionWriteGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next := next // je Anfrage: unten kommt die Zuweisungs-Prüfung davor
 		if !isWriteMethod(r.Method) || constructionProxyPath(r.URL.Path) {
 			next.ServeHTTP(w, r) // nur Schreiben; durchgereichte Dienste kennen keine Anlagen des PDH
 			return
@@ -720,6 +721,7 @@ func (h *Handler) ConstructionWriteGuard(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r) // keine Anlage im Bau
 			return
 		}
+		next = h.constructionAssignNext(next) // Zuweisen an Nicht-Mitglieder (construction_assign.go)
 		keep, _ := constructionKeepFor(r.URL.Path)
 		idField := ""
 		if keep != nil {

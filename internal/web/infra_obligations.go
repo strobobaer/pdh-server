@@ -76,6 +76,8 @@ var obligationKindDefs = []obligationKindDef{
 		Empty: "Noch keine Cybersecurity-Bewertung – z. B. nach IEC 62443 oder NIS-2: Fernzugang, Netz, Patchstand."},
 	{Key: "specification", Label: "Pflichtenheft", Plural: "Pflichtenhefte", Icon: "ti-file-description", HasStatus: true,
 		Empty: "Noch kein Pflichtenheft – Lastenheft oder Pflichtenheft der Anlage (z. B. nach VDI 2519) hier ablegen."},
+	{Key: "acceptance", Label: "Abnahme", Plural: "Abnahmen", Icon: "ti-certificate",
+		Empty: "Noch keine Abnahme – Abnahme oder Prüfung vor Inbetriebnahme (z. B. nach BetrSichV §14) hier erfassen."},
 }
 
 // obligationKinds: Schlüssel → Bezeichnung (aus obligationKindDefs).

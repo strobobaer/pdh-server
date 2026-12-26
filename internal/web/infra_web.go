@@ -705,7 +705,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 		if loadErr != nil {
 			data.Error = infraErrText(loadErr)
 		}
-		h.attachInfraFrame(r, &data.BaseData, &infraFrame{Page: "detail", ID: id, Name: data.Node.Name,
+		h.attachInfraFrame(r, &data.BaseData, &infraFrame{Page: "detail", ID: id, Name: data.Node.Name, Prj: h.infraProjectBandFor(r, id, data.ConstructionCard),
 			Edit: data.CanEditInfra && h.hasPermRec(r, "infrastructure.edit", "infrastructure", id),
 			Tabs: infraDetailTabs(infraTabFlags{Type: data.Node.Type, CanEdit: data.CanEditInfra, HideMachine: data.HideMachineTabs,
 				HMI: data.HMI.View || data.HMI.Manage || data.HMI.Kiosk, ESPPDH: data.ESPPDHTab, Gauge: data.GaugeTab, Readings: data.ReadingsTab, Top: data.CompanyTab, BM: data.BMTab})}, nodes, id)

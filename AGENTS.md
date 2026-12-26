@@ -407,8 +407,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Notiz laufen lassen (wer Sicht verliert).
 4. **KI-Zugang** (0.82.427): Anmeldung und Vorgänge gebaut. Offen: „Einrichten“, Wartung/Material/Zeiten (eigener Entwurf), Passkeys,
     Abnahme mit claude.ai. Löschen von Aufgaben mit Bestätigung und Kennwort im PDH: mit 0.82.429 gebaut, offen Browserprüfung.
-5. **Projektmodus:** seit 0.82.421 mit sichtbarem Schalter (offene Wege geschlossen). Offen: Teil C (Übergabe-Assistent,
-   Wartungspläne ruhen, Menüband-Gruppe „Projekt“), Handbuch-Skizze, Browserprüfung.
+5. **Projektmodus:** seit 0.82.421 mit sichtbarem Schalter. Teil C gebaut (0.82.447, Migration 503: Übergabe mit Prüfliste,
+   ruhende Wartungspläne, Gruppe „Projekt“, Zuweisungs-Warnung, Art „Abnahme“, Widget); offen Browserprüfung. Die
+   Zuweisungs-Prüfung gilt nur für Eingaben (nicht Gruppen, Pläne, Abgleich, Verschieben im Kalender).
 6. **Betriebsmittel Teil 2–4** (Kurzentwurf nötig); Rückgabedatum ist mit 0.82.413 gebaut, am Kiosk-Terminal
    noch nicht im Browser geprüft.
 7. **Protokollierung** Stufe 3–4; Stufe 2 (Wochenbericht, Vorgangsplanung) mit 0.82.425 gebaut, offen Browserabnahme.

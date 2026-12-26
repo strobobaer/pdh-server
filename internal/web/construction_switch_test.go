@@ -44,7 +44,7 @@ func TestConstructionSwitchHiddenRender(t *testing.T) {
 				t.Errorf("%s, Anlagenseite, Schalter an: %q fehlt", name, want)
 			}
 		}
-		running := detail(constructionCard{Show: true, CanSwitch: true, On: true, InfraID: id, ProjectID: "p1", Project: "Neubau", Since: "07.12.2026 10:00"})
+		running := detail(constructionCard{Show: true, CanSwitch: true, On: true, Handover: &handoverList{}, InfraID: id, ProjectID: "p1", Project: "Neubau", Since: "07.12.2026 10:00"})
 		if !strings.Contains(running, `/infrastructure/`+id+`/construction/off`) || strings.Contains(running, "/construction/preview") {
 			t.Errorf("%s, Anlage im Bau: Beenden fehlt oder Einschalten sichtbar", name)
 		}

@@ -15,6 +15,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+	"github.com/rs/zerolog/log"
 
 	"pdh/internal/core/readings"
 	"pdh/internal/modules/maintenance"
@@ -574,6 +575,7 @@ type MaintenancePlanPageData struct {
 	CanEdit      bool
 	VisitCount   int
 	YearPlanDone bool
+	Paused       bool // Anlage im Bau: der Plan ruht bis zur Übergabe
 	DefaultLead  int
 	// Messwerte der Anlage, die dieser Plan abfragt (nur bei mehr als einem Plan an der Anlage)
 	MeasureChoices *maintenance.MeasureChoices
@@ -605,6 +607,9 @@ func (h *Handler) MaintenancePlanPage(w http.ResponseWriter, r *http.Request) {
 		data.Title = p.Name
 		data.CanEdit = h.hasPermRec(r, "maintenance.edit", "maintenance_plan", p.ID)
 		data.VisitCount, data.YearPlanDone = p.VisitCount, p.YearPlanAt != nil
+		if data.Paused, err = h.maint.Repo().PlanPaused(ctx, p.ID); err != nil {
+			log.Error().Err(err).Msg("Wartungsplan: Stand „im Bau“ nicht lesbar")
+		}
 		if mc, err := h.maint.Repo().PlanMeasureChoices(ctx, p.ID); err == nil && mc.Show {
 			mc.Editable = mc.Editable && data.CanEdit
 			data.MeasureChoices = mc
