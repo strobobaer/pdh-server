@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"pdh/internal/core/assignees"
 	"pdh/internal/core/urgency"
+	"pdh/internal/modules/attachments"
 	"pdh/pkg/middleware"
 	"time"
 
@@ -280,13 +281,14 @@ func (r *Repository) Delete(ctx context.Context, id string) error {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	archived, err := r.DeleteIn(ctx, tx, id)
+	archived, removed, err := r.DeleteIn(ctx, tx, id)
 	if err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return database.Refused(err)
 	}
+	attachments.RemoveFiles(ctx, r.db, removed)
 	if archived {
 		return &database.ArchivedInstead{Noun: "Aufgabe"}
 	}
@@ -294,30 +296,36 @@ func (r *Repository) Delete(ctx context.Context, id string) error {
 }
 
 // DeleteIn ist Delete in einer laufenden Transaktion des Aufrufers (Löschantrag des KI-Zugangs:
-// prüfen und löschen gehören zusammen). archived = verworfen und archiviert statt gelöscht.
-func (r *Repository) DeleteIn(ctx context.Context, tx pgx.Tx, id string) (archived bool, err error) {
+// prüfen und löschen gehören zusammen). archived = verworfen und archiviert statt gelöscht (die Anhänge
+// bleiben dann). Die Dateien zu removed räumt der Aufrufer erst nach seinem Commit weg (attachments.RemoveFiles).
+func (r *Repository) DeleteIn(ctx context.Context, tx pgx.Tx, id string) (archived bool, removed attachments.Removed, err error) {
 	if err := LockForDelete(ctx, tx, id); err != nil {
-		return false, database.Refused(err)
+		return false, nil, database.Refused(err)
 	}
 	if err := Blocked(ctx, tx, id); err != nil {
-		return false, err
+		return false, nil, err
 	}
 	var booked bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM stock_movements WHERE task_id = $1::uuid)`, id).Scan(&booked); err != nil {
-		return false, database.Refused(err)
+		return false, nil, database.Refused(err)
 	}
 	if !booked {
 		if _, err := tx.Exec(ctx, `DELETE FROM tasks WHERE id=$1`, id); err != nil {
-			return false, database.Refused(err)
+			return false, nil, database.Refused(err)
 		}
-		return false, nil
+		// Die Anhänge gehen mit (die Tabelle ist seit LockForDelete gesperrt, es kommt keiner dazu).
+		removed, err = attachments.DeleteRecordRows(ctx, tx, "task", id)
+		if err != nil {
+			return false, nil, database.Refused(err)
+		}
+		return false, removed, nil
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM task_pending_parts WHERE task_id = $1::uuid`, id); err != nil {
-		return false, database.Refused(err)
+		return false, nil, database.Refused(err)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE tasks SET status = CASE WHEN status IN ('open','in_progress','pending') THEN 'closed' ELSE status END,
 		archived_at = COALESCE(archived_at, NOW()), updated_at = NOW() WHERE id = $1::uuid`, id); err != nil {
-		return false, database.Refused(err)
+		return false, nil, database.Refused(err)
 	}
-	return true, nil
+	return true, nil, nil
 }

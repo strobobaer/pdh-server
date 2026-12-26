@@ -14,6 +14,7 @@ import (
 
 	"pdh/internal/core/assignees"
 	"pdh/internal/core/users"
+	"pdh/internal/modules/attachments"
 	"pdh/internal/modules/tasks"
 )
 
@@ -706,7 +707,8 @@ func (h *Handler) mcpDeleteRun(ctx context.Context, reqID, uid, recordID string,
 	if !ok {
 		return false, errMCPDeleteDenied
 	}
-	if archived, err = h.tasks.DeleteIn(ctx, tx, recordID); err != nil {
+	var removed attachments.Removed
+	if archived, removed, err = h.tasks.DeleteIn(ctx, tx, recordID); err != nil {
 		return false, err
 	}
 	decision := "deleted"
@@ -716,5 +718,9 @@ func (h *Handler) mcpDeleteRun(ctx context.Context, reqID, uid, recordID string,
 	if _, err := tx.Exec(ctx, `UPDATE mcp_delete_requests SET decided_at = now(), decision = $2 WHERE id = $1::uuid`, reqID, decision); err != nil {
 		return false, err
 	}
-	return archived, tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return archived, err
+	}
+	attachments.RemoveFiles(ctx, h.db, removed)
+	return archived, nil
 }

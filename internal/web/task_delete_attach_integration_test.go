@@ -67,7 +67,7 @@ func TestTaskDeleteAttachmentUploadWaits(t *testing.T) {
 	tx, err := e.pool.Begin(ctx)
 	e.must(err)
 	defer tx.Rollback(ctx) //nolint:errcheck
-	_, err = e.h.tasks.DeleteIn(ctx, tx, gone)
+	_, _, err = e.h.tasks.DeleteIn(ctx, tx, gone)
 	e.must(err)
 
 	type res struct {

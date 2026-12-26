@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -430,32 +428,9 @@ func (h *Handler) purgeBackup(ctx context.Context, userID string, withUploads bo
 	return name, err
 }
 
-// purgeRemoveFile löscht die Datei eines gelöschten Anhangs nach dem Festschreiben – nur innerhalb von
-// UploadDir und nur, wenn keine andere Anhang-Zeile dieselbe Datei nennt (Kopien teilen sich Dateien).
+// purgeRemoveFile löscht die Datei eines gelöschten Anhangs nach dem Festschreiben.
 func purgeRemoveFile(ctx context.Context, db interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }, f string) {
-	if f == "" {
-		return
-	}
-	base, err := filepath.Abs(attachments.UploadDir)
-	if err != nil {
-		return
-	}
-	full, err := filepath.Abs(filepath.Join(base, f))
-	if err != nil {
-		return
-	}
-	rel, err := filepath.Rel(base, full)
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
-		componentLog("abgleich").Warn().Str("datei", f).Msg("importe löschen: anhang außerhalb des Upload-Ordners nicht entfernt")
-		return
-	}
-	var used bool
-	if err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM attachments WHERE filepath = $1)`, f).Scan(&used); err != nil || used {
-		return // im Zweifel stehen lassen
-	}
-	if rerr := os.Remove(full); rerr != nil && !os.IsNotExist(rerr) {
-		componentLog("abgleich").Warn().Err(rerr).Str("datei", f).Msg("importe löschen: anhang nicht entfernt")
-	}
+	attachments.RemoveUnusedFile(ctx, db, f)
 }

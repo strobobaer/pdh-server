@@ -78,32 +78,38 @@ func NewRepository(db *pgxpool.Pool) *Repository { return &Repository{db: db} }
 // Verlaufszeile eines Anhangs werden erst mit dem Festschreiben sichtbar und verschwinden mit einem Rollback.
 func NewRepositoryTx(tx pgx.Tx) *Repository { return &Repository{db: tx, inTx: true} }
 
-// CheckTarget: Gibt es die Aufgabe noch, an der der Anhang hängt? Nach dem Schreiben in derselben Transaktion
-// aufrufen: Das Löschen sperrt die Tabelle attachments (tasks.LockForDelete), ein wartender Eintrag kommt erst
-// danach durch und sieht die Aufgabe dann nicht mehr. Andere Bezüge werden nicht geprüft.
+// CheckTarget: Gibt es die Aufgabe bzw. das Projekt noch, an dem der Anhang hängt? Nach dem Schreiben in derselben Transaktion
+// aufrufen: Das Löschen sperrt die Tabelle attachments (tasks.LockForDelete, projects.Delete), ein wartender
+// Eintrag kommt erst danach durch und sieht den Datensatz dann nicht mehr. Andere Bezüge werden nicht geprüft.
 func CheckTarget(ctx context.Context, q interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }, refType, refID string) error {
-	if refType != "task" {
+	query, noun := "", ""
+	switch refType {
+	case "task":
+		query, noun = `SELECT EXISTS (SELECT 1 FROM tasks WHERE id = $1::uuid)`, "Die Aufgabe"
+	case "project":
+		query, noun = `SELECT EXISTS (SELECT 1 FROM projects WHERE id = $1::uuid)`, "Das Projekt"
+	default:
 		return nil
 	}
 	var found bool
-	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tasks WHERE id = $1::uuid)`, refID).Scan(&found); err != nil {
+	if err := q.QueryRow(ctx, query, refID).Scan(&found); err != nil {
 		return err
 	}
 	if !found {
-		return &database.Refusal{Msg: "Die Aufgabe gibt es nicht mehr – nichts gespeichert."}
+		return &database.Refusal{Msg: noun + " gibt es nicht mehr – nichts gespeichert."}
 	}
 	return nil
 }
 
-// Save legt die Zeile des Anhangs an; an einer Aufgabe zusammen mit CheckTarget in einer Transaktion
+// Save legt die Zeile des Anhangs an; an einer Aufgabe oder einem Projekt zusammen mit CheckTarget in einer Transaktion
 // (in der des Aufrufers als Sicherungspunkt).
 func (r *Repository) Save(ctx context.Context, a *Attachment) error {
 	b, ok := r.db.(interface {
 		Begin(ctx context.Context) (pgx.Tx, error)
 	})
-	if a.RefType != "task" || !ok {
+	if (a.RefType != "task" && a.RefType != "project") || !ok {
 		return r.insert(ctx, r.db, a)
 	}
 	tx, err := b.Begin(ctx)

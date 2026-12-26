@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"pdh/internal/core/assignees"
 	"pdh/internal/core/waitdate"
+	"pdh/internal/modules/attachments"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -81,7 +82,7 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 }
 
 // DeleteIn: Delete in der Transaktion des Aufrufers.
-func (s *Service) DeleteIn(ctx context.Context, tx pgx.Tx, id string) (bool, error) {
+func (s *Service) DeleteIn(ctx context.Context, tx pgx.Tx, id string) (bool, attachments.Removed, error) {
 	return s.repo.DeleteIn(ctx, tx, id)
 }
 
