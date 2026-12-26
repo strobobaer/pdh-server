@@ -113,16 +113,53 @@ func (h *Handler) appScanTarget(r *http.Request, code string) (p, rawQuery, orig
 
 // appInfraInScope: liegt die Anlage im Abteilungsbereich des Benutzers? (Anlagen ohne
 // Abteilung sind für alle da – wie scopeCond für die Vorgänge der Anlage.)
-func (h *Handler) appInfraInScope(ctx context.Context, s *deptScope, id string) bool {
+func (h *Handler) appInfraInScope(ctx context.Context, s *deptScope, id string) (bool, error) {
 	deps := s.deptList() // die Bau-Sperre prüfen die Aufrufer und das Schreibnetz
 	if deps == nil {
-		return true
+		return true, nil
 	}
 	var ok bool
 	err := h.db.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM infrastructure_department WHERE infrastructure_id = $1::uuid)
 		OR EXISTS (SELECT 1 FROM infrastructure_department WHERE infrastructure_id = $1::uuid AND department_id::text = ANY($2))`,
 		id, deps).Scan(&ok)
-	return err == nil && ok
+	return err == nil && ok, err
+}
+
+// appInfraVisible: dieselbe Regel als SQL-Bedingung für die Anlage col; $1 = ohne Grenze, $2 = Abteilungen.
+func appInfraVisible(col string) string {
+	return `($1::bool OR NOT EXISTS (SELECT 1 FROM infrastructure_department d WHERE d.infrastructure_id = ` + col + `)
+		OR EXISTS (SELECT 1 FROM infrastructure_department d WHERE d.infrastructure_id = ` + col + ` AND d.department_id::text = ANY($2::text[])))`
+}
+
+// appInfraNamed: darf der Name eines Vorfahren col in einem Pfad stehen? Im Bereich und für die Person nicht im Bau
+// gesperrt; $4 = alles gesperrt, $5 = gesperrte Anlagen.
+func appInfraNamed(col string) string {
+	return appInfraVisible(col) + ` AND NOT ($4::bool OR ` + col + `::text = ANY($5::text[]))`
+}
+
+func constructionBlockedIDs(cs constructionSight) []string {
+	ids := make([]string, 0, len(cs.Blocked))
+	for id, blocked := range cs.Blocked {
+		if blocked {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// appInfraPath: der Pfad einer Anlage (Wurzel › … › Name) nur aus Namen, die im Bereich liegen.
+func (h *Handler) appInfraPath(ctx context.Context, s *deptScope, cs constructionSight, id string) (string, error) {
+	deps := s.deptList()
+	var path string
+	err := h.db.QueryRow(ctx, `
+		WITH RECURSIVE up AS (
+			SELECT id, parent_id, name::text AS name, 0 AS n FROM infrastructure WHERE id = $3::uuid
+			UNION ALL
+			SELECT i.id, i.parent_id, i.name::text, up.n + 1 FROM infrastructure i JOIN up ON i.id = up.parent_id WHERE up.n < 50
+		)
+		SELECT COALESCE(string_agg(u.name, ' › ' ORDER BY u.n DESC), '') FROM up u WHERE `+appInfraVisible("u.id")+` AND (u.n = 0 OR `+appInfraNamed("u.id")+`)`,
+		deps == nil, deps, id, cs.Broken, constructionBlockedIDs(cs)).Scan(&path)
+	return path, err
 }
 
 // appMayReport: darf dieses Gerät samt Benutzer Störungen melden?
@@ -246,8 +283,23 @@ func (h *Handler) AppScanAPI(w http.ResponseWriter, r *http.Request) {
 		appJSONErr(w, http.StatusForbidden, "app_no_permission", "app_no_permission")
 		return
 	}
-	scope := h.requestScope(r)
-	if (kind == "infra" && !h.appInfraInScope(ctx, scope, id)) || (kind == "it" && !h.recordInScope(ctx, scope, "it_asset", id)) {
+	u := getUser(r)
+	scope, err := h.deptScopeForErr(ctx, u.ID, string(u.Role))
+	if err != nil {
+		appUnavailable(w, err, "asset", id, "scan: abteilung ermitteln")
+		return
+	}
+	inScope := true
+	switch kind {
+	case "infra":
+		if inScope, err = h.appInfraInScope(ctx, scope, id); err != nil {
+			appUnavailable(w, err, "asset", id, "scan: abteilung der anlage")
+			return
+		}
+	case "it":
+		inScope = h.recordInScope(ctx, scope, "it_asset", id)
+	}
+	if !inScope {
 		appJSONErr(w, http.StatusForbidden, "app_no_permission", "app_no_permission")
 		return
 	}
@@ -259,6 +311,12 @@ func (h *Handler) AppScanAPI(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		appUnavailable(w, err, "asset", id, "scan: anlage laden")
 		return
+	}
+	if kind == "infra" {
+		if a.Path, err = h.appInfraPath(ctx, scope, h.constructionSight(r), id); err != nil {
+			appUnavailable(w, err, "asset", id, "scan: pfad laden")
+			return
+		}
 	}
 	items, err := h.appAssetItems(r, kind, id)
 	if err != nil {
@@ -537,7 +595,15 @@ func (h *Handler) AppFaultCreateAPI(w http.ResponseWriter, r *http.Request) {
 		appJSONErr(w, http.StatusNotFound, "app_not_found", "app_not_found")
 		return
 	}
-	if !h.appInfraInScope(ctx, h.requestScope(r), assetID) {
+	scope, err := h.deptScopeForErr(ctx, u.ID, string(u.Role))
+	if err != nil {
+		appUnavailable(w, err, "fault", assetID, "app: abteilung ermitteln")
+		return
+	}
+	if ok, err := h.appInfraInScope(ctx, scope, assetID); err != nil {
+		appUnavailable(w, err, "fault", assetID, "app: abteilung der anlage")
+		return
+	} else if !ok {
 		appJSONErr(w, http.StatusForbidden, "app_no_permission", "app_no_permission")
 		return
 	}

@@ -253,5 +253,7 @@ func (l *Linker) setTicketStatus(ctx context.Context, ticketID, status, userID s
 	err := l.ticketSetStatusDirect(ctx, ticketID, status, userID)
 	if err != nil && errors.Is(err, ErrRootCauseRequired) {
 		log.Info().Err(err).Str("ticket", ticketID).Str("status", status).Msg("synclink: Ticket-Status nicht übernommen, Ursache fehlt")
+	} else if err != nil {
+		log.Warn().Err(err).Str("ticket", ticketID).Str("status", status).Msg("synclink: Ticket-Status nicht übernommen")
 	}
 }

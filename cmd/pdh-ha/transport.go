@@ -26,6 +26,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"pdh/internal/core/sysload"
 	"pdh/internal/ha"
 	"pdh/internal/hostnet"
 )
@@ -92,6 +93,8 @@ type message struct {
 	// Net: Netzwerkzustand dieses Servers (Adresse, Gateway, DNS, fest/DHCP);
 	// ältere Server senden nichts, der Partner zeigt dann „unbekannt“
 	Net *hostnet.Summary `json:"net,omitempty"`
+	// Load: Auslastung dieses Servers (load.go); ältere Server senden nichts
+	Load *sysload.Sample `json:"load,omitempty"`
 	// cluster: dieser Knoten darf PostgreSQL für neue Adressen neu starten (addrs set --neustart)
 	RestartPG string `json:"restart_pg,omitempty"`
 	// cluster: Zugang (pg_hba, primary_conninfo) auch ohne Änderung neu schreiben (addrs set, Wiederholung)

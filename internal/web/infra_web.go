@@ -540,6 +540,7 @@ type InfraDetailData struct {
 	Chamber          []chamberGroup       // Trockenkammer: Reiter „Bauteile“ (chamber.go)
 	ChamberNOK       int                  // davon NOK
 	ChamberParts     []chamberPartOption  // Vorschlagsliste „Typ (Ersatzteil)“
+	CanReportNOK     bool                 // „OK bestätigen“ (Recht wie Umschalten)
 	ESPPDHTab        bool                 // Reiter „ESPPDH“: Gerät hier und Recht dafür (infra_esppdh.go)
 	ConstructionCard constructionCard     // Karte „Projektmodus“ im Reiter Stammdaten (construction_switch.go)
 	CompanyTab       bool                 // Reiter „Firma“: oberster Knoten (company_web.go)
@@ -620,6 +621,8 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	if string(node.Type) == chamberType {
 		data.Chamber, data.ChamberNOK = h.chamberGroups(ctx, id)
+		h.chamberTicketSight(r, data.Chamber)
+		data.CanReportNOK = h.mayReportNOK(r, id)
 		if data.CanEditInfra {
 			data.ChamberParts = h.chamberParts(ctx)
 		}

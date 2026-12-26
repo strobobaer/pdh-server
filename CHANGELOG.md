@@ -10,6 +10,48 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.439] – 2026-12-26
+
+### Neu
+- Beim Fertigmelden eines Tickets zu einem Bauteil einer Trockenkammer wählst du „Repariert“ oder „Getauscht“; nur „Getauscht“ setzt den letzten Wechsel auf das Datum des Fertigmeldens.
+- Am Bauteil steht „OK bestätigt am … durch …“ mit dem Ticket, im Reiter „Bauteile“, in der Kurzinfo der Schnellübersicht und in der Historie der Anlage.
+- Rote Bauteile, deren Ticket schon erledigt ist, zeigen „Ticket erledigt, bitte bestätigen“ mit dem Knopf „OK bestätigen“.
+
+### Behoben
+- Wird das Ticket zu einem roten Bauteil gelöst oder geschlossen, springt das Bauteil jetzt auf OK, auf jedem Weg; wird das Ticket wieder geöffnet, wird es wieder rot.
+- Ein Speichern im Reiter „Bauteile“ überschreibt nicht mehr, was sich seit dem Öffnen der Seite geändert hat und nicht angefasst wurde.
+
+## [0.82.438] – 2026-12-26
+
+### Neu
+- Neue Seite „Serverauslastung“ unter Verwaltung: Prozessor, Arbeitsspeicher, Auslagerung, Laufwerke, Netzwerk, Laufzeit und Temperatur des PDH-Servers mit Ampel und Verlauf von einer Stunde bis zu einem Jahr.
+- Verbrauch je Dienst und Datenbankwerte: Größe, Wachstum, Verbindungen, Trefferquote, größte Tabellen und, falls eingerichtet, langsame Abfragen.
+- Warnungen mit einstellbaren Grenzen: PDH meldet einmal, wenn ein Wert kritisch wird, und einmal bei Entwarnung.
+- Neues Dashboard-Widget „Serverauslastung“ mit vier Ampeln.
+- Mit zwei Servern zeigt die Seite jeden Server für sich; dafür müssen beide auf diesem Stand sein.
+
+### Sicherheit
+- Die Serverauslastung sehen und die Warnungen einstellen kann nur, wer das neue Recht dafür hat; anfangs sind das nur Administratoren.
+- Abfragetexte der Datenbank werden nur ohne eingesetzte Werte angezeigt.
+
+## [0.82.437] – 2026-12-26
+
+### Neu
+- Der Server ist bereit für Ausfüllformulare in der PDH-App: Vorlagen laden, ohne Verbindung ausfüllen, mit Fotos und Unterschrift übertragen und abgeben. Die App selbst bekommt die Funktion mit einer eigenen App-Version.
+- Am Formular, in den Listen und im Verlauf steht, dass es aus der App kommt.
+- Bei einer Unterschrift ohne Verbindung gilt die Uhrzeit des Servers beim Empfang; die Uhrzeit laut Gerät steht zusätzlich dabei, auch im PDF.
+- Das Dashboard-Widget „Meine Formular-Entwürfe“ zeigt deine angefangenen Formulare, auch die aus der App.
+
+### Sicherheit
+- Neues Recht „Formulare in der App ausfüllen“: Es bekommt, wer bisher die App nutzen und Formulare sehen durfte, in derselben Abteilung.
+- Rechte, Abteilungsgrenze und Anlagen im Bau werden beim Übertragen und beim Abgeben noch einmal geprüft.
+- Eine Unterschrift aus der App gilt nur für den Inhalt, den die Person gesehen hat (auch für den Inhalt jedes Fotos); sonst muss sie neu unterschreiben.
+- „Formulare in der App ausfüllen“ und das Formularrecht müssen für dieselbe Abteilung gelten.
+- Die Anlagenliste und das Scannen in der App nennen im Pfad keine Namen übergeordneter Anlagen mehr, die in fremden Abteilungen liegen oder für dich im Bau gesperrt sind.
+- Ein neuer Entwurf aus der App geht nur mit einer Fassung, die heute gilt oder in den letzten 30 Tagen galt.
+- Dieselbe Unterschrift lässt sich nicht in zwei Feldern eines Formulars verwenden, auch nicht am PC und am Terminal.
+- Uploads aus der App werden erst nach der Prüfung von Gerät, Konto und Recht angenommen und sind gleichzeitig begrenzt.
+
 ## [0.82.436] – 2026-12-26
 
 ### Geändert

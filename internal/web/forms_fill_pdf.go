@@ -103,6 +103,9 @@ func (h *Handler) formInstPrint(ctx context.Context, q document.Q, fi *formInst,
 			for _, s := range signs {
 				if s.Key == in.Key {
 					a.SignImage, a.SignedBy, a.SignedAt = paths[s.AttID], s.Name, s.At.In(time.Local).Format("02.01.2006 15:04")
+					if s.DeviceAt != nil { // offline in der App unterschrieben: die Serverzeit gilt, die Gerätezeit steht dabei
+						a.SignedAt += " (laut Gerät: " + s.DeviceAt.In(time.Local).Format("02.01.2006 15:04") + ")"
+					}
 				}
 			}
 		}

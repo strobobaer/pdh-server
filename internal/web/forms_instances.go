@@ -47,26 +47,30 @@ type formInst struct {
 	PDFAtt, PDFSha                string
 	VoidReason, VoidName          string
 	VoidAt                        *time.Time
+	FromApp                       bool   // in der PDH-App begonnen (D9d)
+	AppDevice                     string // Bezeichnung des Telefons beim Anlegen
 }
 
 // fiAtt: Metadaten eines Fotos oder einer Unterschrift (ohne Bilddaten).
 type fiAtt struct {
 	ID, Key, Kind, Filename, Sha string
 	Size                         int
+	ClientID, ClientSha          string // Kennung und Prüfsumme, wie das Telefon sie gesendet hat ("" = PC oder Terminal)
 }
 
 // fiSign: eine Unterschrift der Instanz.
 type fiSign struct {
 	Key, Name, ImageSha, AttID string
 	ContentFP                  string // Inhaltsstand, den die Unterschrift bestätigt
-	At                         time.Time
+	At                         time.Time  // Serverzeit: sie gilt
+	DeviceAt                   *time.Time // Offline-Unterschrift der App: Uhrzeit laut Gerät (nur zur Anzeige)
 }
 
 const formInstCols = `i.id::text, i.document_id::text, d.doc_number, d.name, i.revision, i.doc_fingerprint, i.definition, i.state, i.version,
 	i.created_by::text, i.created_name, i.created_at, i.updated_at, COALESCE(i.department_id::text, ''), COALESCE(dp.name, ''),
 	COALESCE(i.ref_kind, ''), COALESCE(i.ref_art, ''), COALESCE(i.ref_id::text, ''), i.ref_label, COALESCE(i.answers_fp, ''),
 	i.submitted_at, COALESCE(i.submitted_name, ''), COALESCE(i.pdf_attachment_id::text, ''), COALESCE(i.pdf_sha256, ''),
-	COALESCE(i.void_reason, ''), COALESCE(i.void_name, ''), i.void_at`
+	COALESCE(i.void_reason, ''), COALESCE(i.void_name, ''), i.void_at, i.app_device_id IS NOT NULL, COALESCE(i.app_device_label, '')`
 
 const formInstFrom = ` FROM form_instances i JOIN documents d ON d.id = i.document_id LEFT JOIN departments dp ON dp.id = i.department_id`
 
@@ -76,7 +80,8 @@ func scanFormInst(row pgx.Row) (*formInst, error) {
 	if err := row.Scan(&fi.ID, &fi.DocID, &fi.DocNumber, &fi.DocName, &fi.Rev, &fi.Fingerprint, &def, &fi.State, &fi.Version,
 		&fi.CreatedBy, &fi.CreatedName, &fi.CreatedAt, &fi.UpdatedAt, &fi.DeptID, &fi.DeptName,
 		&fi.RefKind, &fi.RefArt, &fi.RefID, &fi.RefLabel, &fi.AnswersFP,
-		&fi.SubmittedAt, &fi.SubmittedName, &fi.PDFAtt, &fi.PDFSha, &fi.VoidReason, &fi.VoidName, &fi.VoidAt); err != nil {
+		&fi.SubmittedAt, &fi.SubmittedName, &fi.PDFAtt, &fi.PDFSha, &fi.VoidReason, &fi.VoidName, &fi.VoidAt,
+		&fi.FromApp, &fi.AppDevice); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal(def, &fi.Def); err != nil {
@@ -119,7 +124,7 @@ func formInstAnswers(ctx context.Context, q document.Q, id string) (map[string]a
 
 // formInstAtts: Fotos und Unterschriftsbilder (ohne Daten), nach Feld und Reihenfolge.
 func formInstAtts(ctx context.Context, q document.Q, id string) ([]fiAtt, error) {
-	rows, err := q.Query(ctx, `SELECT id::text, key, kind, filename, sha256, size_bytes FROM form_attachments
+	rows, err := q.Query(ctx, `SELECT id::text, key, kind, filename, sha256, size_bytes, COALESCE(client_id::text, ''), COALESCE(client_sha256, '') FROM form_attachments
 		WHERE instance_id = $1::uuid ORDER BY key, position, created_at, id`, id)
 	if err != nil {
 		return nil, err
@@ -128,7 +133,7 @@ func formInstAtts(ctx context.Context, q document.Q, id string) ([]fiAtt, error)
 	var out []fiAtt
 	for rows.Next() {
 		var a fiAtt
-		if err := rows.Scan(&a.ID, &a.Key, &a.Kind, &a.Filename, &a.Sha, &a.Size); err != nil {
+		if err := rows.Scan(&a.ID, &a.Key, &a.Kind, &a.Filename, &a.Sha, &a.Size, &a.ClientID, &a.ClientSha); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -138,7 +143,7 @@ func formInstAtts(ctx context.Context, q document.Q, id string) ([]fiAtt, error)
 
 // formInstSigns: die Unterschriften der Instanz.
 func formInstSigns(ctx context.Context, q document.Q, id string) ([]fiSign, error) {
-	rows, err := q.Query(ctx, `SELECT key, signer_name, signed_at, image_sha256, attachment_id::text, COALESCE(content_fp, '') FROM form_signatures
+	rows, err := q.Query(ctx, `SELECT key, signer_name, signed_at, image_sha256, attachment_id::text, COALESCE(content_fp, ''), device_signed_at FROM form_signatures
 		WHERE instance_id = $1::uuid ORDER BY key`, id)
 	if err != nil {
 		return nil, err
@@ -147,7 +152,7 @@ func formInstSigns(ctx context.Context, q document.Q, id string) ([]fiSign, erro
 	var out []fiSign
 	for rows.Next() {
 		var s fiSign
-		if err := rows.Scan(&s.Key, &s.Name, &s.At, &s.ImageSha, &s.AttID, &s.ContentFP); err != nil {
+		if err := rows.Scan(&s.Key, &s.Name, &s.At, &s.ImageSha, &s.AttID, &s.ContentFP, &s.DeviceAt); err != nil {
 			return nil, err
 		}
 		out = append(out, s)
@@ -249,6 +254,7 @@ func (h *Handler) formRefResolve(r *http.Request, kind, art, id string) (formRef
 	default:
 		return ref, false
 	}
+	formDBNote(ctx, err)
 	if err != nil || strings.TrimSpace(label) == "" {
 		return ref, false
 	}

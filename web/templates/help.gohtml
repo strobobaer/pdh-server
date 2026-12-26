@@ -892,6 +892,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Dein Eingang ist die Seite <b>Zuweisung</b> (Navigation oben). Dort weist du direkt zu (<a href="#dashboard">mehr</a>). In der Ticketliste zeigt der Filter <b>Ohne Zuweisung</b> dieselben Tickets.</div>
   <p>Eine Meldung (Maßnahme, Kommentar …) darf bis zu 4000 Zeichen lang sein. Am Ticket stehen alle Meldungen im Reiter <b>Meldungen</b>, die Ersatzteile im Reiter <b>Ersatzteile</b>.</p>
   {{template "hb-shots" (dict "Ref" (index $s "tickets") "Can" $can)}}
+  <p><b>Ticket zu einem Bauteil einer Trockenkammer</b> (aus „nOK“ entstanden): Beim Fertigmelden wird das Bauteil wieder grün. Im Fertigstellen-Assistenten wählst du <b>Repariert</b> oder <b>Getauscht</b> (<a href="#hb-nok-done">so geht’s</a>).</p>
 </section>
 
 <section class="hb-ch" id="mailin" data-title="E-Mail-Eingang" data-pages="mailin mailin-settings">
@@ -1432,6 +1433,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Abgeben</b> prüft die Pflichtfelder, erzeugt das PDF und legt es beim Bezug unter <b>Dokumente</b> ab – aber nur, wenn du dort Dateien ablegen darfst; sonst bleibt das PDF am Formular und das PDH weist darauf hin. Gibt es ein Eingabeproblem (zum Beispiel eine ungültige Zahl oder ein abgewiesenes Foto), wird nicht abgegeben: Der Entwurf bleibt, die Hinweise stehen an den Feldern. Ein Doppeltipp gibt nie zwei Formulare ab.</li>
     </ol></div>
   <p><b>Rechte:</b> Ausfüllen, Fotos, Unterschrift, Abgeben und Verwerfen verlangen das Recht „Formulare lesen und verwenden“ an der Abteilung des Formulars – auch für den, der es angelegt hat. Verlierst du es, bleiben deine eigenen abgegebenen Formulare sichtbar (auch das PDF), Entwürfe aber nicht. Fremde Formulare siehst du nur mit dem Recht an deren Abteilung.</p>
+  <p><b>PDH-App:</b> Mit dem zusätzlichen Recht „Formulare in der App ausfüllen“ lassen sich Formulare auch in der App ausfüllen (siehe Kapitel <b>PDH-App</b>). Das Recht muss für dieselbe Abteilung gelten wie das Formularrecht. Am Formular, in der Liste und im Verlauf steht dann, dass es aus der App kommt. Hat sich der Inhalt seit dem Unterschreiben in der App geändert (z. B. am PC), unterschreibst du in der App neu. Ohne Verbindung Begonnenes geht nur mit einer Fassung neu ins PDH, die heute gilt oder in den letzten 30 Tagen galt. Das Dashboard-Widget <b>Meine Formular-Entwürfe</b> zeigt alle deine angefangenen Formulare.</p>
   <p><b>Berichtigen:</b> Ein abgegebenes Formular ändert sich nie mehr. Zum Berichtigen <b>storniert</b> es ein Formular-Administrator mit Grund (das Original bleibt als storniert sichtbar), danach füllst du ein neues aus. Das PDF druckst oder öffnest du mit dem Recht „Formulare drucken“; <b>Meine Formulare</b> zeigt deine abgegebenen, <b>Alle abgegebenen</b> die, die du sehen darfst.</p>
   <p><b>Ablage und Versand bei der Abgabe:</b> Beim Abgeben legt das PDH das PDF beim Bezug unter <b>Dokumente</b> ab (Anlage, Lagerort oder Vorgang; Voraussetzung ist, dass du die Anhänge dort sehen und ablegen darfst, genau wie beim Hochladen). Zusätzlich können <b>Regeln</b> das PDF auf ein <b>Netzlaufwerk</b> legen, per <b>E-Mail</b> senden oder auf einem festen <b>Netzwerkdrucker</b> ausgeben. Die Regeln pflegt ein Formular-Administrator.</p>
   <div class="hb-howto"><b><i class="ti ti-forms"></i> So legst du eine Ablage- oder Versandregel für abgegebene Formulare an</b>
@@ -1760,6 +1762,15 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Je Art stehen zuerst die neuesten 200 Dateien; <b>Weitere laden</b> zeigt die nächsten.</li>
     </ol>
     Neue Wartungsprotokolle (PDF) erscheinen von selbst unter <b>Wartungsprotokolle</b>; ältere sind einmal beim Update nachgetragen worden. Das Hochladen geht wie bisher über die Knöpfe oben im Reiter.</div>
+  <div class="hb-howto" id="hb-nok-done"><b><i class="ti ti-circle-check"></i> So wird ein rotes Bauteil mit dem Ticket wieder grün</b>
+    <ol class="hb-steps">
+      <li>Das Ticket wie gewohnt fertig melden. Es ist egal, auf welchem Weg: Assistent, Board, Sammelaktion, Leitstand, Terminal, App oder Abgleich mit einem anderen System. Ein Anlagenrecht brauchst du dafür nicht zusätzlich.</li>
+      <li>Im Fertigstellen-Assistenten im Schritt <b>Kommentar</b> wählen: <b>Repariert</b> (Vorgabe) oder <b>Getauscht</b>. Nur bei <b>Getauscht</b> wird <b>Letzter Wechsel</b> auf heute gesetzt. Auf Wegen ohne Auswahl gilt „Repariert“.</li>
+      <li>Am Bauteil steht danach <b>OK bestätigt am … durch …</b> (Reiter <b>Bauteile</b> und Kurzinfo der Schnellübersicht), mit dem Ticket, wenn du es sehen darfst. Die Ursache wandert in die Historie der Anlage.</li>
+      <li>Wird das Ticket wieder geöffnet, ist das Bauteil wieder rot – außer es gilt inzwischen eine neuere Meldung oder ein von Hand gesetzter Zustand. Ein <b>verworfenes</b> Ticket ändert nichts, auch wenn du die verknüpfte Aufgabe verwirfst.</li>
+      <li>Steht bei einem roten Bauteil <b>Ticket erledigt, bitte bestätigen</b> (ältere Meldungen oder an eine andere Anlage verschobene Tickets), prüfe das Bauteil und tippe <b>OK bestätigen</b>. Dafür reicht dasselbe Recht wie zum Umschalten. Den Hinweis sieht nur, wer das Ticket sehen darf; ohne ihn schaltest du das Bauteil wie gewohnt per Klick auf OK. Kommt <b>Inzwischen geändert</b>, lade die Seite neu. Auch wer von Hand zurück auf OK schaltet, wird mit Datum vermerkt.</li>
+    </ol>
+  </div>
   <div class="hb-howto" id="hb-chamber"><b><i class="ti ti-temperature"></i> So pflegst du eine Trockenkammer</b>
     <ol class="hb-steps">
       <li>Trockenkammer anlegen wie ein Gebäude: <b>Hinzufügen</b> bzw. <b>Unteranlage hinzufügen</b> → Typ <b>Trockenkammer</b>. Eine bestehende Anlage stellst du unter <b>Stammdaten</b> → Typ um.</li>
@@ -2516,7 +2527,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Gelb – beobachten:</b> eine Störung, ein Ticket oder eine Aufgabe ist offen, eine Rüstzeit läuft, eine Wartung oder eine Prüfpflicht ist überfällig.</li>
     <li><b>Grün – alles OK.</b></li>
   </ul>
-  <p>Gezählt wird immer die Anlage mit allen Unteranlagen. Bei Trockenkammern steht je Bauteilgruppe eine Reihe nummerierter Kästchen: grün = OK, rot = NOK, grün ist der Standard. Mit der Maus darauf (oder lange tippen) siehst du Typ, letzten Wechsel und Ursache. <b>Ein Klick</b> schaltet das Bauteil von grün (OK) auf rot (NOK) und wieder zurück – dafür reicht das Recht, die Infrastruktur anzusehen (angemeldet, in der Abteilung der Anlage). Die Änderung steht in der Historie der Anlage. Beim Umschalten auf NOK legt das PDH ein <b>Ticket</b> an der Anlage an. Solange es offen ist, entsteht für dasselbe Bauteil kein zweites; ein Klick zurück auf OK vermerkt das im Ticket, abgeschlossen wird es wie jedes Ticket von Hand. Dasselbe gilt, wenn du <b>NOK</b> im Reiter <b>Bauteile</b> anhakst. Bei anderen Anlagen stehen die Unteranlagen und Geräte mit eigenem Ampelpunkt darunter. Sind der Anlage oder ihren Unteranlagen <b>Energiewerte</b> zugeordnet (Import-Zuordnungen aus MQTT, Modbus, OPC-UA … mit Bezeichnungen wie Energie, kWh, Leistung, Strom, Verbrauch, Gas, Wärme, Druckluft), zeigt die Karte den letzten Messwert mit <i class="ti ti-bolt"></i>; Werte älter als ein Tag sind grau. Die Karten aktualisieren sich jede Minute von selbst. <b>Nur Auffälliges</b> blendet alle grünen Karten aus.</p>
+  <p>Gezählt wird immer die Anlage mit allen Unteranlagen. Bei Trockenkammern steht je Bauteilgruppe eine Reihe nummerierter Kästchen: grün = OK, rot = NOK, grün ist der Standard. Mit der Maus darauf (oder lange tippen) siehst du Typ, letzten Wechsel und Ursache. <b>Ein Klick</b> schaltet das Bauteil von grün (OK) auf rot (NOK) und wieder zurück – dafür reicht das Recht, die Infrastruktur anzusehen (angemeldet, in der Abteilung der Anlage). Die Änderung steht in der Historie der Anlage. Beim Umschalten auf NOK legt das PDH ein <b>Ticket</b> an der Anlage an. Solange es offen ist, entsteht für dasselbe Bauteil kein zweites; ein Klick zurück auf OK vermerkt das im Ticket. Dasselbe gilt, wenn du <b>NOK</b> im Reiter <b>Bauteile</b> anhakst. <b>Wird das Ticket gelöst oder geschlossen, springt das Bauteil von selbst auf OK</b> (<a href="#hb-nok-done">mehr</a>). Bei anderen Anlagen stehen die Unteranlagen und Geräte mit eigenem Ampelpunkt darunter. Sind der Anlage oder ihren Unteranlagen <b>Energiewerte</b> zugeordnet (Import-Zuordnungen aus MQTT, Modbus, OPC-UA … mit Bezeichnungen wie Energie, kWh, Leistung, Strom, Verbrauch, Gas, Wärme, Druckluft), zeigt die Karte den letzten Messwert mit <i class="ti ti-bolt"></i>; Werte älter als ein Tag sind grau. Die Karten aktualisieren sich jede Minute von selbst. <b>Nur Auffälliges</b> blendet alle grünen Karten aus.</p>
   <div class="hb-howto"><b><i class="ti ti-hierarchy-2"></i> Im neuen Rahmen: links der Anlagenbaum</b>
     <ul>
       <li>Links stehen die Anlagen der Übersicht im <b>Anlagenbaum</b>. Über dem Baum wählst du die Übersicht. Ein Klick auf eine Anlage zeigt nur die Karten darunter, <b>Alle Anlagen der Übersicht anzeigen</b> hebt das auf.</li>
@@ -4763,6 +4774,40 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "server") "Can" $can)}}
 </section>
 
+<section class="hb-ch" id="serverauslastung" data-title="Serverauslastung" data-pages="server-load">
+  <h2><i class="ti ti-activity"></i> Serverauslastung</h2>
+  <p>Zeigt, wie stark der Rechner belastet ist, auf dem das PDH läuft, was ihn belastet und wann es eng wird. Du findest die Seite in der neuen Oberfläche unter <b>Verwaltung</b>, links im Einstellbaum in der Gruppe <b>Serverauslastung</b>. Du brauchst das Recht <b>Serverauslastung ansehen</b>; anfangs haben es nur Administratoren.</p>
+  <div class="hb-howto"><b><i class="ti ti-list-numbers"></i> So geht's: nachsehen, was den Server belastet</b>
+    <ol class="hb-steps">
+      <li><b>Server</b> öffnen: Prozessor, Arbeitsspeicher, Auslagerung (Swap), Laufwerke, Netzwerk, Laufzeit und Temperatur. Jede Ampel zeigt <b>in Ordnung</b>, <b>erhöht</b> oder <b>kritisch</b> als Zeichen und als Wort.</li>
+      <li>Oben den Zeitraum wählen: Stunde, Tag, Woche, Monat oder Jahr. Die durchgezogene Linie ist der Mittelwert, die gestrichelte der Höchstwert.</li>
+      <li><b>Dienste</b> öffnen: Prozessor und Arbeitsspeicher je Dienst (PDH, Datenbank, Webserver, Zusatzdienste, Container).</li>
+      <li><b>Datenbank</b> öffnen: Größe und Wachstum, Verbindungen, Trefferquote, größte Tabellen und langsame Abfragen.</li>
+    </ol></div>
+  <p><b>Nicht verfügbar</b> heißt: Diesen Wert gibt es auf diesem Rechner nicht (zum Beispiel keine Temperatur in einer virtuellen Maschine, weniger Werte unter Windows oder Docker). Es ist nie eine Null.</p>
+  <p>Gemessen wird einmal je Minute. Minutenwerte bleiben 14 Tage, Stundenwerte 13 Monate. Die Vorschau „voll in etwa … Wochen“ erscheint erst, wenn mindestens zwei Wochen Verlauf da sind und der Verbrauch gleichmäßig steigt.</p>
+  <p>Mit <b>zwei Servern</b> misst jeder sich selbst; oben wählst du den Server. Die Werte des zweiten Servers kommen über den Ausfallschutz und fehlen, solange dort eine ältere Version läuft. Die Namen der Container gibt es nur beim aktiven Server.</p>
+  <p><b>Langsame Abfragen</b> zeigt das PDH nur, wenn in der Datenbank die Erweiterung <code>pg_stat_statements</code> eingerichtet ist. Sonst steht dort der Befehl dafür. Das PDH ändert an der Datenbank nichts. Gezeigt wird nur die Form der Abfrage, Werte sind durch ? ersetzt.</p>
+  <h3><i class="ti ti-bell"></i> Warnungen</h3>
+  <p>Gemeldet wird einmal, wenn ein Wert lange genug <b>kritisch</b> ist, und einmal bei Entwarnung: in PDH-System (Chat) und, wenn eingerichtet, per E-Mail an alle mit <b>Serverauslastung ansehen</b>. Vorgaben: Laufwerk gelb ab 80 %, rot ab 90 %; Arbeitsspeicher 85/95 % über 10 Minuten; Prozessor 80/95 % über 15 Minuten; Datenbank-Verbindungen 70/90 %; Temperatur 75/85 °C über 5 Minuten.</p>
+  <div class="hb-howto"><b><i class="ti ti-adjustments"></i> So geht's: Grenzen ändern</b>
+    <ol class="hb-steps">
+      <li><b>Warnungen</b> öffnen. Dafür brauchst du <b>Serverauslastung: Warnungen einstellen</b>.</li>
+      <li>Je Wert <b>Gelb ab</b>, <b>Rot ab</b>, <b>Dauer</b> in Minuten und den <b>Abstand zum Entwarnen</b> eintragen oder die Warnung mit <b>an</b> abschalten.</li>
+      <li><b>Speichern</b>.</li>
+    </ol></div>
+  <p>Entwarnt wird erst, wenn der Wert 5 Minuten lang um den Abstand unter der roten Grenze liegt. So kommt keine Meldungsflut, wenn ein Wert um die Grenze schwankt. Gelingt der Versand nicht, holt das PDH ihn in den nächsten 24 Stunden nach.</p>
+  <p>Die Vorschau, wann die Datenbank das Laufwerk füllt, gibt es nur, wenn die Datenbank auf demselben Rechner läuft und das PDH ihren Datenordner lesen darf.</p>
+  <p>Fehlt dem PDH in der Datenbank das Leserecht für Statistik oder Einstellungen, stehen <b>Blockierte Abfragen</b> und <b>Älteste laufende Transaktion</b> auf „nicht verfügbar“. Die Seite <b>Datenbank</b> zeigt dann den Befehl, der das Recht <code>pg_monitor</code> erteilt; das PDH führt ihn nicht aus.</p>
+  <p>Bekannte Grenze: Btrfs-Untervolumes mit eigener Größenbegrenzung erscheinen nicht einzeln, gezeigt wird das ganze Laufwerk.</p>
+  <div class="hb-howto"><b><i class="ti ti-layout-dashboard"></i> Widget „Serverauslastung“</b>
+    <ol class="hb-steps">
+      <li>Auf der Startseite <b>Bearbeiten</b> wählen und unter <b>Statistik</b> das Widget <b>Serverauslastung</b> hinzufügen.</li>
+      <li>Es zeigt vier Ampeln (Prozessor, Arbeitsspeicher, vollstes Laufwerk, Datenbank) mit dem Verlauf eines Tages. Ein Klick öffnet die Seite.</li>
+    </ol></div>
+  {{template "hb-shots" (dict "Ref" (index $s "serverauslastung") "Can" $can)}}
+</section>
+
 <section class="hb-ch" id="hostterm" data-title="Terminal zum Host" data-pages="hostterm">
   <h2><i class="ti ti-terminal-2"></i> Terminal zum Host</h2>
   <p>Unter <b>Dienste › Terminal</b> öffnest du eine echte Shell auf dem Linux-Server, auf dem du gerade angemeldet bist – ohne eigenes SSH-Programm. Damit führst du zum Beispiel die Update-Befehle der Zusatzdienste aus. Die Shell läuft als <b>Dienstbenutzer des PDH</b> (der Benutzer, unter dem der Dienst <code>pdh</code> läuft); <code>sudo</code> wirkt genau so, wie es auf dem Server eingerichtet ist. <b>Das entspricht root auf diesem Server – unabhängig von sudo:</b> Der Dienstbenutzer kann das PDH selbst, seine Einstellungen und darüber den Update-Agenten steuern.</p>
@@ -4849,6 +4894,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="admin" data-title="Administration" data-pages="roles dept-unlock icons ui-catalog ui-layout tree-order direktlinks support pki core-settings services service services-admin mcp mcp-proposals sso security">
   <h2><i class="ti ti-settings"></i> Administration</h2>
+  <p><b>Serverauslastung</b> (Kategorie „System &amp; Sicherheit“): <b>Serverauslastung ansehen</b> und <b>Serverauslastung: Warnungen einstellen</b>; beim Update bekam sie nur die Rolle Administrator. Mehr im Kapitel <a href="#serverauslastung">Serverauslastung</a>.</p>
   <p><b>Firmenkopf gestalten</b> (Kategorie „Formulare“): erlaubt, den <a href="#design">firmenweiten Kopf und Fuß</a> zu ändern und zur Prüfung einzureichen. Es gilt nur für alle Abteilungen. Beim Update bekam es, wer <b>Formulare verwalten</b> überall hat. Freigegeben wird mit <b>Formulare freigeben</b>.</p>
   <p><b>Rechte des Bereichs Design:</b> <b>Design: ansehen</b>, <b>gestalten und speichern</b>, <b>freigeben</b>, <b>löschen</b>, <b>Design-Administrator</b> und <b>globale Dashboards freigeben</b> (Kategorie „Design“ unter Rollen &amp; Rechte). Beim Update bekamen Rollen und Personen sie aus ihren bisherigen Rechten für Formulare, Infobildschirm und Etiketten; das Anzeigerecht <b>Bereich Design</b> blendet den Bereich nur ein oder aus. Mehr dazu im Kapitel <a href="#design">Design-Arbeitsplatz</a>.</p>
   <div class="hb-howto" id="hb-sounds"><b><i class="ti ti-volume"></i> So geht's: eigene Klänge hochladen</b>
@@ -7213,6 +7259,16 @@ curl -fsS -X PUT "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/dns_record
       <li><b>Sperren</b> trennt das Telefon sofort von diesem Server (spätestens nach 30 Sekunden); gesperrt wird nur, wenn deine Rolle die der Person übertrifft. Dasselbe Knöpfchen steht in der Benutzerverwaltung am Benutzer unter „App-Geräte“. Nach einer Sperre muss die Person die App auf dem Telefon <b>zurücksetzen</b> und den Zugang <b>neu anfragen</b>; dabei entsteht ein neuer Schlüssel, der alte Zugang bleibt gesperrt.</li>
       <li>Das Formular <b>Einstellungen für die App</b> (zusätzliche Adressen, eine je Zeile, nur http:// oder https://; neueste App-Version je System; ob die vorige Version weiter arbeiten darf; Store-Adressen) pflegen allein <b>Administratoren mit dem Recht „Server-Einstellungen (.env) bearbeiten &amp; Server neu starten“</b> auf der Seite <b>App-Geräte</b>; „App: Geräte freigeben und sperren“ genügt dafür nicht. Trägst du eine höhere „neueste Version“ ein, merkt sich der Server die alte als <b>vorige Version</b> (nur zur Anzeige); bei einer niedrigeren Version entfällt eine höhere vorige Version, damit keine App ausgesperrt wird.</li>
     </ol>
+  </div>
+  <div class="hb-howto"><b><i class="ti ti-forms"></i> Formulare mit der App ausfüllen</b>
+    <p>Der Server nimmt Ausfüllformulare aus der App an. Die App zeigt die Funktion, sobald du eine App-Version hast, die sie enthält.</p>
+    <ol class="hb-steps">
+      <li>Die Person braucht „App: nutzen“, „Formulare in der App ausfüllen“ und „Formulare lesen und verwenden“, jeweils an der Abteilung des Bezugs.</li>
+      <li>Die App lädt die freigegebenen Formulare. So lässt sich auch ohne Verbindung ausfüllen, fotografieren und unterschreiben.</li>
+      <li>Mit Verbindung überträgt die App den Entwurf, die Fotos und die Unterschrift und gibt dann ab. Es gelten dieselben Pflichtfelder und Grenzen wie am PC.</li>
+      <li>Die Unterschrift bekommt die Uhrzeit des Servers beim Empfang. Die Uhrzeit des Telefons steht als „laut Gerät“ dabei.</li>
+    </ol>
+    <p>Wurde die Vorlage inzwischen zurückgezogen, bleibt der Entwurf erhalten und lässt sich nicht abgeben. Eine neuere Fassung stört nicht: Der Entwurf bleibt bei der geladenen.</p>
   </div>
   <div class="hb-howto"><b><i class="ti ti-world"></i> Wichtig für die Einrichtung</b>
     <ol class="hb-steps">

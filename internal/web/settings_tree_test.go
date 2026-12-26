@@ -63,7 +63,7 @@ func TestSettingsTreeCoversAdminArea(t *testing.T) {
 	for _, k := range coreSectionKeys {
 		want["core:"+k] = true
 	}
-	for _, k := range []string{"pki", "microsoft", "grafana", "drives", "fieldsets", "treeorder"} {
+	for _, k := range []string{"pki", "microsoft", "grafana", "drives", "fieldsets", "treeorder", "load-dienste", "load-datenbank", "load-warnungen"} {
 		want["page:"+k] = true
 	}
 
@@ -90,8 +90,8 @@ func TestSettingsTreeCoversAdminArea(t *testing.T) {
 		t.Errorf("fehlen im Baum: %v", missing)
 	}
 
-	if len(settingsGroups) != 9 {
-		t.Errorf("%d Gruppen statt 9", len(settingsGroups))
+	if len(settingsGroups) != 10 {
+		t.Errorf("%d Gruppen statt 10", len(settingsGroups))
 	}
 	groupSeen := map[string]bool{}
 	for _, g := range settingsGroups {
@@ -389,6 +389,7 @@ func TestSettingsTreeGroupsLiteral(t *testing.T) {
 		{"g:netzwerk", "Netzwerk & Fernzugang", []string{"nav:network", "nav:tailnet", "srv:vpn", "srv:cloudflare", "srv:unifi", "srv:omada", "srv:snmp"}},
 		{"g:anbindungen", "Anbindungen", []string{"srv:microsoft", "page:microsoft", "srv:nextcloud", "srv:copilot", "srv:translate", "page:grafana", "page:drives", "srv:esppdh", "nav:services-admin"}},
 		{"g:updates", "Updates & Sicherung", []string{"core:updates", "core:betriebssystem", "core:nextcloud", "srv:system", "nav:backup", "nav:cleanup", "nav:support"}},
+		{"g:auslastung", "Serverauslastung", []string{"nav:serverload", "page:load-dienste", "page:load-datenbank", "page:load-warnungen"}},
 		{"g:betrieb", "Betrieb & Geräte", []string{"core:ruestzeiten", "core:stillstaende", "core:zeiterfassung", "core:terminal", "core:leitstand", "srv:faults", "nav:leitstaende", "nav:terminal-slides", "nav:kiosk", "nav:direktlinks", "nav:appdevices", "nav:device-identities", "nav:printers", "nav:labeldesign", "nav:documents", "nav:formfill"}},
 		{"g:stammdaten", "Stammdaten & Gestaltung", []string{"nav:costcenters", "nav:masterdata", "nav:categories", "page:fieldsets", "nav:icons", "nav:ui-catalog", "nav:ui-layout", "page:treeorder", "nav:saver-device", "nav:saver-windows"}},
 	}

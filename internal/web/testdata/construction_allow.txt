@@ -13,7 +13,6 @@
 # Es sind nur „B2“ und „kein Vorgang“ erlaubt (der Wächter lehnt jedes andere Ziel ab).
 
 # B2: kommt mit Paket B2 des Projektmodus
-app_assets.go	B2	B2: App – Anlagenliste, Abteilung über deptList (Entwurf Abschnitt 5 legt die App in B2)
 app_work_actions.go	B2	App: Aufgabe nach Kennung übernehmen
 movement_ref.go	kein Vorgang	Lager: eigene Bau-Sperre über constructionSight (movesUnlockedSQL, movementLocked) – gesperrt weder Titel noch Anlagenname
 stock_scope.go	kein Vorgang	Lager: liest nur die Abteilung der Lagerorte und der Anlage am Teil, keine Namen
@@ -78,3 +77,5 @@ setup_easy.go	kein Vorgang	nur Zustandsart bzw. Kennung der Störung; die Easy-W
 esppdh_store.go	kein Vorgang	Speicherschicht: jeder Leseweg filtert selbst (scopeAllowedIDs, hasPermRec, Bau-Sicht in Schnellübersicht und Terminal)
 infra_esppdh.go	kein Vorgang	Geräte nur für die übergebenen Anlagen; Web-Reiter hinter den Pfad-Sperren, Schnellübersicht und Terminal filtern vorher
 construction_wege.go	kein Vorgang	Sperre selbst: faults nur als Bedingung mit den gesperrten Anlagen (analysisHidden, formInstLockCond)
+chamber.go	kein Vorgang	liest zum Bauteil nur Kennung und Nummer des nOK-Tickets; die Seiten nehmen beides ohne tickets.view am Ticket weg (chamberTicketSight, hasPermRec samt Bau-Sperre), das Widget zeigt sie nicht
+nok_component.go	kein Vorgang	sperrt Ticketzeilen und sucht die Kennung des erledigten nOK-Tickets zum Vermerk am Bauteil; gibt keinen Titel und keinen Inhalt aus, Bestätigen verlangt das Recht an der Anlage (mayReportNOK)

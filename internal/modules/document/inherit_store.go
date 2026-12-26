@@ -198,6 +198,30 @@ func (s Store) EffectiveDef(ctx context.Context, q Q, doc *Document, rev *Revisi
 	return Resolve(b.Def, rev.Overlay, open), nil
 }
 
+// EffectiveDefAt ist EffectiveDef mit einer bestimmten, schon freigegebenen Revision der Basis – für die App, die einen
+// Entwurf offline auf dem geladenen Stand ausfüllt. baseRev <= 0 oder keine Ableitung: wie EffectiveDef.
+func (s Store) EffectiveDefAt(ctx context.Context, q Q, doc *Document, rev *Revision, baseRev int) (Definition, error) {
+	if doc.BaseID == "" || baseRev <= 0 {
+		return s.EffectiveDef(ctx, q, doc, rev)
+	}
+	base, err := s.Revision(ctx, q, doc.BaseID, baseRev)
+	if err != nil {
+		return rev.Def, err
+	}
+	if base.ReleasedAt == nil {
+		return rev.Def, ErrNoRelease
+	}
+	b, err := s.baseFor(ctx, q, doc.ID)
+	if err != nil || b == nil {
+		return rev.Def, err
+	}
+	open, err := s.openFor(ctx, q, doc.ID, b.Override)
+	if err != nil {
+		return rev.Def, err
+	}
+	return Resolve(base.Def, rev.Overlay, open), nil
+}
+
 // CurrentBaseRev: die Revision der Firmenvorlage, auf der eine Ableitung gerade aufbaut (0 = keine Ableitung).
 func (s Store) CurrentBaseRev(ctx context.Context, q Q, docID string) (int, error) {
 	b, err := s.baseFor(ctx, q, docID)

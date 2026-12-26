@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"pdh"
+	"pdh/internal/core/sysload"
 	"pdh/internal/core/users"
 	"pdh/internal/ha"
 	"pdh/internal/hostnet"
@@ -101,6 +102,9 @@ type haNode struct {
 	ClockSkew   float64  `json:"clock_skew"`    // Sekunden
 	Paths       []haPath `json:"paths"`
 	Self        bool     `json:"-"`
+
+	// Auslastung, die der Ausfallschutz selbst gemessen hat (nil = älterer Partner), serverload.go
+	Load *sysload.Sample `json:"load"`
 
 	// Zugangsweg
 	VIPHeld   bool   `json:"vip_held"`

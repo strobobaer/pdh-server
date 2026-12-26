@@ -111,6 +111,7 @@ var permImplies = map[string][]string{
 	"system.snmp_admin": {"system.snmp"}, "system.file_mirror_admin": {"system.file_mirror"},
 	"system.nextcloud_drives_write": {"system.nextcloud_drives"},
 	"system.service_update_run":     {"system.service_update"}, // Zusatzdienste aktualisieren schließt das Sehen der Updates ein
+	"system.load_manage":            {"system.load_view"},      // Warnungen einstellen schließt das Ansehen der Auslastung ein
 	// Messenger: Einrichten und Sperren schließen das Ansehen der Kopplungen ein (messenger.use ist eigenständig)
 	"messenger.setup": {"messenger.view"}, "messenger.block": {"messenger.view"},
 	// per Chat melden und kommentieren setzt die eigene Kopplung voraus (am Datensatz zählt zusätzlich das Recht des Vorgangs)
@@ -134,6 +135,7 @@ var permStandalone = map[string]string{
 	"app.create":                  "App: keine Lesestufe, eigener Zugang",
 	"app.cockpit":                 "App: eigene Funktion",
 	"app.sensors.view":            "App: eigene Sensorsicht",
+	"app.forms":                   "App: eigener Zugang; Sicht und Ausfüllen verlangen zusätzlich forms.view",
 	"mcp.use":                     "KI-Zugang: Außenwirkung, bewusst vergeben",
 	"mcp.write":                   "KI-Zugang: Außenwirkung, bewusst vergeben",
 	"mcp.connect":                 "KI-Zugang: Außenwirkung, bewusst vergeben",

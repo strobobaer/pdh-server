@@ -29,7 +29,7 @@
     <thead><tr><th>{{t "Formular"}}</th><th>{{t "Bezug"}}</th><th>{{t "Person"}}</th><th>{{t "Abteilung"}}</th><th>{{t "Stand"}}</th><th>{{t "Datum"}}</th></tr></thead>
     <tbody>
     {{range .Rows}}<tr>
-      <td><a href="/forms/instances/{{.ID}}">{{.Number}} · {{.Name}}</a></td>
+      <td><a href="/forms/instances/{{.ID}}">{{.Number}} · {{.Name}}</a>{{if .App}} <span class="badge">{{t "App"}}</span>{{end}}</td>
       <td>{{if .Ref}}{{.Ref}}{{else}}<span class="muted">–</span>{{end}}</td>
       <td>{{.Person}}</td><td>{{.Dept}}</td>
       <td><span class="badge {{.StateClass}}">{{.StateLabel}}</span></td>

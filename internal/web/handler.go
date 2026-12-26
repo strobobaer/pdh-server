@@ -612,9 +612,10 @@ type Handler struct {
 	chatHubRef         *chatHub
 	updateAgentURL     string
 	updateAgentToken   string
-	logErrCache        logErrorsCache // Widget „Fehler im Protokoll“ (widget_logerrors.go)
+	logErrCache        logErrorsCache    // Widget „Fehler im Protokoll“ (widget_logerrors.go)
 	syslog             syslogState       // Geräte im Netz (syslog_web.go)
 	devErrCache        deviceErrorsCache // Widget „Geräte mit Fehlermeldungen“
+	srvLoad            serverLoad        // Serverauslastung (serverload.go)
 	buildCommit        string
 	restartFn          func() // Neustart nach Aenderung der Server-Einstellungen (main.go)
 	restartPending     []string
@@ -1172,7 +1173,7 @@ func (h *Handler) Routes() chi.Router {
 	h.maintenanceRoutes(r)                                     // Wartung (maintenance_web.go)
 	h.overhaulRoutes(r)                                        // Generalüberholung: Wartung–Projekt (overhaul.go)
 	h.budgetRoutes(r)                                          // Generalüberholung: Projektbudget (project_budget.go)
-		h.resourceRoutes(r)                                        // Generalüberholung: Ressourcen (project_resources.go)
+	h.resourceRoutes(r)                                        // Generalüberholung: Ressourcen (project_resources.go)
 	r.Get("/shifts", h.Shifts)                                 // → Planer
 	// Mitgliederliste der Projekte (project_members.go)
 	r.Post("/projects/{id}/members", h.ProjectMemberAddWeb)
@@ -1360,6 +1361,7 @@ func (h *Handler) Routes() chi.Router {
 	// Trockenkammer: Bauteile je Gruppe (chamber.go)
 	r.Post("/infrastructure/{id}/components/{kind}", h.ChamberSaveWeb)
 	r.Post("/infrastructure/{id}/components/{kind}/count", h.ChamberCountWeb)
+	r.Post("/infrastructure/{id}/components/{kind}/{pos}/confirm", h.ChamberConfirmWeb) // nok_component.go
 	// Prüfpflichten & Gefährdungsbeurteilungen (infra_obligations.go)
 	r.Post("/infrastructure/{id}/obligations", h.InfraObligationSaveWeb)
 	r.Post("/infrastructure/{id}/obligations/{oid}", h.InfraObligationSaveWeb)
@@ -1448,7 +1450,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/records/{refType}/{id}/reopen", h.RecordReopenFormWeb)
 	r.Post("/records/{refType}/{id}/reopen", h.RecordReopenWeb)
 	r.Post("/records/{refType}/{id}/planned", h.RecordPlannedWeb)
-	h.plannedStopRoutes(r) // geplanter Stillstand bei Wartung und Aufgabe (planned_stop.go)
+	h.plannedStopRoutes(r)                                             // geplanter Stillstand bei Wartung und Aufgabe (planned_stop.go)
 	r.Post("/records/{refType}/{id}/open-again", h.RecordOpenAgainWeb) // erledigt, nicht archiviert (record_open_again.go)
 	r.Get("/directory", h.DirectoryPage)
 	// Feldsaetze (gemeinsames System fuer alle Module)
@@ -1861,6 +1863,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/abteilung/freigeben", h.AdminHomeUnlock)
 	r.Get("/admin/direktlinks", h.DirectLinksPage)                          // Direktlinks fuer Geraete-Seiten (direktlinks.go)
 	h.messengerRoutes(r)                                                    // Messenger: Meine Kanäle, Verwaltung → Messenger (messenger_pages.go)
+	h.serverLoadRoutes(r)                                                   // Serverauslastung (serverload_page.go)
 	h.securityRoutes(r)                                                     // Seite Security, Sammelweg fuer CSP-Meldungen (security_page.go)
 	h.supportRoutes(r)                                                      // Supportvertrag (support.go)
 	r.Post("/admin/gestaltung/areas", h.UIAreasDefaultSaveWeb)              // Firmenvorgabe der Bereiche (nav_areas.go)
@@ -4374,7 +4377,8 @@ func (h *Handler) TicketResolve(w http.ResponseWriter, r *http.Request) {
 	u := getUser(r)
 	noPartsNeeded := r.FormValue("no_parts_needed") == "on"
 	w.Header().Set("Content-Type", "text/html")
-	if err := h.tickets.Resolve(r.Context(), id, r.FormValue("resolution"), r.FormValue("root_cause"), u.ID, noPartsNeeded); err != nil {
+	ctx := tickets.WithComponentOutcome(r.Context(), r.FormValue("component_outcome")) // nOK-Bauteil
+	if err := h.tickets.Resolve(ctx, id, r.FormValue("resolution"), r.FormValue("root_cause"), u.ID, noPartsNeeded); err != nil {
 		if writeRootCauseErr(w, err) {
 			return
 		}

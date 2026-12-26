@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"pdh/internal/core/sysload"
 	"pdh/internal/ha"
 	"pdh/internal/hostnet"
 )
@@ -128,6 +129,8 @@ type apiNode struct {
 
 	// Netzwerkzustand dieses Servers (nil = unbekannt, z. B. älterer Partner)
 	Net *hostnet.Summary `json:"net,omitempty"`
+	// Auslastung dieses Servers (nil = unbekannt)
+	Load *sysload.Sample `json:"load,omitempty"`
 }
 
 type apiPath struct {

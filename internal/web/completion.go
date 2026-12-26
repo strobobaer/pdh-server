@@ -22,6 +22,7 @@ import (
 	"pdh/internal/core/timecheck"
 	"pdh/internal/modules/attachments"
 	"pdh/internal/modules/maintenance"
+	"pdh/internal/modules/tickets"
 )
 
 // Abschluss-Assistent: Jeder gruene Haken zum Fertigsetzen eines Tickets,
@@ -99,6 +100,8 @@ type completionInfo struct {
 	Waiting    bool   `json:"waiting,omitempty"`
 	WaitUntil  string `json:"wait_until,omitempty"`
 	WaitReason string `json:"wait_reason,omitempty"`
+	// nOK-Ticket eines Bauteils („Motor 2“): Auswahl „Repariert / Getauscht“
+	Component string `json:"component,omitempty"`
 	// Störung: Feld „Stillstandszeit“ (completion_downtime.go); nil = nicht zeigen
 	Downtime *completionDowntimeInfo `json:"downtime,omitempty"`
 }
@@ -241,6 +244,9 @@ func (h *Handler) CompletionInfoWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		info.Target, info.TargetLabel = target, tr(lang, lbl)
 	}
+	if k.Type == "ticket" {
+		info.Component = h.nokTicketPlace(ctx, id, lang)
+	}
 	if k.Type == "ticket" { // Alarm-Ticket: Ursache ist Pflicht
 		_ = h.db.QueryRow(ctx, `SELECT requires_root_cause FROM tickets WHERE id = $1::uuid`, id).Scan(&info.RootCauseRequired)
 	}
@@ -347,6 +353,8 @@ type completionRequest struct {
 	// optional der Grund aus dem Katalog der Anlage (completion_downtime.go)
 	DowntimeMin    int    `json:"downtime_min"`
 	DowntimeReason string `json:"downtime_reason"`
+	// nOK-Ticket eines Bauteils: "replaced" = getauscht, sonst repariert
+	ComponentOutcome string `json:"component_outcome"`
 }
 
 // validateCompletion prueft die Eingaben ohne Datenbank.
@@ -471,6 +479,7 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusBadRequest, uiError("ungültige Daten"))
 		return
 	}
+	ctx = tickets.WithComponentOutcome(ctx, in.ComponentOutcome)
 	in.Target = strings.TrimSpace(in.Target)
 	var targetDE string // Name der Ziel-Spalte (deutsch, für den Verlauf)
 	if in.Target != "" {

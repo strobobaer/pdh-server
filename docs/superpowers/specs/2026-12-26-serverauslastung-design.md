@@ -1,6 +1,6 @@
 # Serverauslastung: Messung, Verlauf, Warnungen und Optimierung
 
-Stand 26.12.2026, Basis `main` 0.82.429/430. **Entwurf, wartet auf Bestätigung.** Bau nach Generalüberholung Teil 3.
+Stand 26.12.2026, Basis `main` 0.82.429/430. **Entwurf, bestätigt 26.12.2026** (alle Empfehlungen; Stufe 1 gebaut mit 0.82.438). Bau nach Generalüberholung Teil 3.
 
 ## Ziel
 

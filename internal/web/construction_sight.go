@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog/log"
 )
 
@@ -90,13 +91,20 @@ func (h *Handler) loadConstructionSnapshot(ctx context.Context) (*constructionSn
 	if h.db == nil {
 		return nil, errors.New("keine Datenbank")
 	}
+	return loadConstructionSnapshotOn(ctx, h.db)
+}
+
+// loadConstructionSnapshotOn liest den Stand über q, z. B. über eine laufende Transaktion (keine zweite Verbindung).
+func loadConstructionSnapshotOn(ctx context.Context, q interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}) (*constructionSnapshot, error) {
 	s := &constructionSnapshot{
 		Infra:  map[string]constructionInfo{},
 		People: map[string]map[string]bool{},
 		Lead:   map[string]string{},
 		Name:   map[string]string{},
 	}
-	rows, err := h.db.Query(ctx, `
+	rows, err := q.Query(ctx, `
 		SELECT ic.infrastructure_id::text, ic.project_id::text, ic.root_id::text, COALESCE(idp.department_id::text, '')
 		  FROM infrastructure_construction ic
 		  LEFT JOIN infrastructure_department idp ON idp.infrastructure_id = ic.infrastructure_id`)
@@ -119,7 +127,7 @@ func (h *Handler) loadConstructionSnapshot(ctx context.Context) (*constructionSn
 	if len(s.Infra) == 0 {
 		return s, nil
 	}
-	prows, err := h.db.Query(ctx, `
+	prows, err := q.Query(ctx, `
 		SELECT p.id::text, p.name, COALESCE(COALESCE(p.responsible_to, p.created_by)::text, ''), COALESCE(pp.user_id::text, '')
 		  FROM projects p
 		  LEFT JOIN project_people pp ON pp.project_id = p.id

@@ -324,6 +324,13 @@ func lockConstruction(ctx context.Context, tx pgx.Tx) error {
 	return err
 }
 
+// lockConstructionShared: für Schreibwege, die eine Anlage im Bau nicht treffen dürfen. Solange sie läuft, wird kein
+// Kennzeichen gesetzt und nichts umgehängt; untereinander sperren sie sich nicht. Reihenfolge wie lockConstruction.
+func lockConstructionShared(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared(hashtext('pdh_infra_construction'))`)
+	return err
+}
+
 // holdConstruction nimmt dieselbe Sperre wie lockConstruction, aber für längere Abläufe ohne eigene
 // Transaktion (Prüfung und Schreiben der Leitung eines Projekts, Projektmodus B1 C3): als
 // Sitzungssperre auf einer eigenen Verbindung. release gibt sie frei; scheitert das, wird die

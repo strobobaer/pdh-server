@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"pdh/internal/core/nokctx"
 	recorigin "pdh/internal/core/origin"
 	"pdh/internal/modules/faults"
 	"pdh/internal/modules/tickets"
@@ -582,6 +583,11 @@ func (t *recordTarget) applyTx(ctx context.Context, tx pgx.Tx, id string, values
 		default:
 			return applyResult{}, fmt.Errorf("Feld ‚%s‘ ist unbekannt", k)
 		}
+		if k == "status" {
+			if err := nokctx.Set(ctx, tx, user); err != nil {
+				return applyResult{}, err
+			}
+		}
 		if _, err := tx.Exec(ctx, `UPDATE `+t.table+` SET `+set+`, updated_at = now() WHERE id = $1`, id, arg); err != nil {
 			return applyResult{}, fmt.Errorf("abgleich: %s ändern (%s): %w", t.refType, k, fieldDBError(Fields(t.refType), k, err))
 		}
@@ -659,6 +665,9 @@ func (t *recordTarget) closedAtTx(ctx context.Context, tx pgx.Tx, id string, cur
 		}
 		prev, err := t.prevOpenStatus(ctx, tx, id)
 		if err != nil {
+			return false, err
+		}
+		if err := nokctx.Set(ctx, tx, user); err != nil {
 			return false, err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE `+t.table+` SET status = $2::`+t.statusType+`, updated_at = now() WHERE id = $1`, id, prev); err != nil {
@@ -989,6 +998,9 @@ func (t *recordTarget) resolveTx(ctx context.Context, tx pgx.Tx, id string, cur 
 	var at any
 	if resolvedAt != nil {
 		at = *resolvedAt
+	}
+	if err := nokctx.Set(ctx, tx, user); err != nil {
+		return err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE `+t.table+` SET status = 'resolved', resolution = $2, root_cause = $3,
 		no_parts_needed = true, resolved_at = COALESCE($4::timestamptz, NOW()), updated_at = NOW() WHERE id = $1`,
