@@ -595,7 +595,11 @@ func (h *Handler) setUpdateSetting(ctx context.Context, key, value string) error
 		h.memSettings.m[key] = value
 		return nil
 	}
-	_, err := h.db.Exec(ctx, `
+	return putSetting(ctx, h.db, key, value)
+}
+
+func putSetting(ctx context.Context, q setupDB, key, value string) error {
+	_, err := q.Exec(ctx, `
 		INSERT INTO app_settings (key, value, updated_at) VALUES ($1, $2, NOW())
 		ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=NOW()`, key, value)
 	return err

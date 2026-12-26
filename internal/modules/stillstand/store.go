@@ -11,7 +11,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Herkunft eines Stillstands.
@@ -47,9 +46,17 @@ type Downtime struct {
 }
 
 // Store liest und schreibt über DB.
-type Store struct{ DB *pgxpool.Pool }
+type Store struct{ DB DB }
 
-func NewStore(db *pgxpool.Pool) *Store { return &Store{DB: db} }
+// DB: Pool oder Transaktion des Aufrufers.
+type DB interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
+func NewStore(db DB) *Store { return &Store{DB: db} }
 
 // ── Katalog ──────────────────────────────────────────────────────────────
 

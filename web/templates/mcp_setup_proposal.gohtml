@@ -22,12 +22,13 @@
     <p class="kie-note">{{t "Vorgeschlagen"}}: {{.P.Created.Local.Format "02.01.2006 15:04"}}{{if .P.OwnerName}} · {{.P.OwnerName}}{{end}}
       {{if .P.AppliedAt}} · <b>{{t "übernommen"}}</b> {{.P.AppliedAt.Local.Format "02.01.2006 15:04"}}{{if .P.AppliedByName}} · {{.P.AppliedByName}}{{end}}
       {{else if .Expired}} · <b>{{t "abgelaufen"}}</b>{{else}} · {{t "gültig bis"}} {{.P.Expires.Local.Format "02.01.2006 15:04"}}{{end}}</p>
+    {{if .URL}}<p class="kie-note"><a href="{{.URL}}"><i class="ti ti-external-link"></i> {{t "Datensatz öffnen"}}</a></p>{{end}}
     <form method="post" action="/ki-vorschlag/{{.P.ID}}/einrichten" id="kie-apply">
       {{range .Rows}}
       <label class="kie-row">{{if and $.CanApply .Allowed}}<input type="checkbox" name="field" value="{{.Field}}" checked>{{end}}
         <span><b>{{t .Label}}</b>
-{{t "Bisher"}}: {{.Old}}
-{{t "Neu"}}: {{.New}}</span></label>
+{{if .Hidden}}{{t "ausgeblendet – keine Berechtigung"}}{{else}}{{t "Bisher"}}: {{.Old}}
+{{t "Neu"}}: {{.New}}{{end}}</span></label>
       {{end}}
       {{if .CanApply}}<div class="kie-actions"><button type="submit" class="btn btn-primary"><i class="ti ti-check"></i> {{t "Übernehmen"}}</button></div>
       {{else if .Pending}}<p class="kie-note">{{t "Übernehmen kann, wer die betroffene Seite bearbeiten darf."}}</p>{{end}}

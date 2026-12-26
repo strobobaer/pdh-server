@@ -8,12 +8,57 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type Repository struct{ db *pgxpool.Pool }
+type Repository struct{ db repoDB }
 
-func NewRepository(db *pgxpool.Pool) *Repository { return &Repository{db: db} }
+// repoDB: Pool oder (über InTx) eine Transaktion.
+type repoDB interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Begin(ctx context.Context) (pgx.Tx, error)
+	BeginTx(ctx context.Context, opts pgx.TxOptions) (pgx.Tx, error)
+}
+
+// txConn: eine laufende Transaktion; eigene Transaktionen des Speichers werden zu Sicherungspunkten.
+type txConn struct{ pgx.Tx }
+
+func (t txConn) BeginTx(ctx context.Context, _ pgx.TxOptions) (pgx.Tx, error) { return t.Begin(ctx) }
+
+func NewRepository(db *pgxpool.Pool) *Repository {
+	if db == nil {
+		return &Repository{}
+	}
+	return &Repository{db: db}
+}
+
+// InTx: derselbe Speicher innerhalb einer Transaktion des Aufrufers. Nicht für Wege, die nach dem
+// Speichern benachrichtigen (neuer Auftrag aus dem Plan) – die laufen nach dem Festschreiben.
+func (r *Repository) InTx(tx pgx.Tx) *Repository { return &Repository{db: txConn{tx}} }
+
+// LockPlan: dieselbe Sperre je Plan, die auch Abschluss, Abgleich und Ausschalten nehmen, dazu die
+// Zeilen des Plans und seiner Checklisten gegen Änderungen über die Seite.
+func LockPlan(ctx context.Context, tx pgx.Tx, planID string) error {
+	if err := lockPlan(ctx, tx, planID); err != nil {
+		return err
+	}
+	for _, q := range []string{`SELECT 1 FROM maintenance_plans WHERE id = $1::uuid FOR UPDATE`,
+		`SELECT 1 FROM maintenance_plan_checklists WHERE plan_id = $1::uuid FOR UPDATE`} {
+		if _, err := tx.Exec(ctx, q, planID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// MarkPlanActive schaltet den Plan nur ein; Jahresplan und Auftrag entstehen mit SetPlanActive.
+func (r *Repository) MarkPlanActive(ctx context.Context, id string) error {
+	_, err := r.db.Exec(ctx, `UPDATE maintenance_plans SET active=true WHERE id=$1::uuid`, id)
+	return err
+}
 
 // ErrInput kennzeichnet Eingabefehler (HTTP 400 statt 500).
 var ErrInput = errors.New("ungültige eingabe")

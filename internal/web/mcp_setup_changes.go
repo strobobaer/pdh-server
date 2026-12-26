@@ -15,42 +15,30 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 )
 
 const setupChangesPath = "/mcp-zugang?bereich=aenderungen"
 
-// setupRemember: Zeile mit dem alten Stand, bevor geschrieben wird.
-func (h *Handler) setupRemember(ctx context.Context, r *http.Request, a setupArea, id string, created bool, before map[string]any) (string, error) {
+// setupRemember merkt alten und neuen Stand in der Transaktion des Schreibens: ohne Eintrag zum
+// Zurücknehmen wird nichts geschrieben.
+func (h *Handler) setupRemember(ctx context.Context, r *http.Request, tx pgx.Tx, a setupArea, id string, created bool, before, after map[string]any) error {
 	b, err := json.Marshal(before)
 	if err != nil {
-		return "", err
+		return err
+	}
+	n, err := json.Marshal(after)
+	if err != nil {
+		return err
 	}
 	tokID := any(nil)
 	if t, ok := mcpTokenFrom(r); ok && t.ID != "" {
 		tokID = t.ID
 	}
-	var cid string
-	err = h.db.QueryRow(ctx, `INSERT INTO mcp_setup_changes (token_id, user_id, area, record_id, created, before)
-		VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::jsonb) RETURNING id::text`,
-		tokID, getUser(r).ID, a.Key, id, created, string(b)).Scan(&cid)
-	return cid, err
-}
-
-func (h *Handler) setupRemembered(ctx context.Context, changeID, recordID, title string, after map[string]any) {
-	b, err := json.Marshal(after)
-	if err == nil {
-		_, err = h.db.Exec(ctx, `UPDATE mcp_setup_changes SET record_id = $2, title = $3, after = $4::jsonb WHERE id = $1::uuid`,
-			changeID, recordID, title, string(b))
-	}
-	if err != nil {
-		componentLog("mcp").Error().Err(err).Str("aenderung", changeID).Msg("einrichten: neuen stand merken")
-	}
-}
-
-func (h *Handler) setupForget(ctx context.Context, changeID string) {
-	if _, err := h.db.Exec(ctx, `DELETE FROM mcp_setup_changes WHERE id = $1::uuid`, changeID); err != nil {
-		componentLog("mcp").Warn().Err(err).Msg("einrichten: leere änderung entfernen")
-	}
+	_, err = tx.Exec(ctx, `INSERT INTO mcp_setup_changes (token_id, user_id, area, record_id, title, created, before, after)
+		VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7::jsonb, $8::jsonb)`,
+		tokID, getUser(r).ID, a.Key, id, setupTitle(a, after), created, string(b), string(n))
+	return err
 }
 
 // setupDiffLine: ein Feld in „Vorher → Nachher“.
@@ -96,10 +84,11 @@ func setupValueText(f setupField, v any) string {
 	return fmt.Sprint(v)
 }
 
-func setupDiff(a setupArea, before, after map[string]any) []setupDiffLine {
+// setupDiff: geänderte Felder; may = false lässt ein Feld samt Werten weg.
+func setupDiff(a setupArea, before, after map[string]any, may func(field string) bool) []setupDiffLine {
 	var out []setupDiffLine
 	for _, f := range a.Fields {
-		if f.ReadOnly || reflect.DeepEqual(before[f.Key], after[f.Key]) {
+		if f.ReadOnly || reflect.DeepEqual(before[f.Key], after[f.Key]) || !may(f.Key) {
 			continue
 		}
 		out = append(out, setupDiffLine{Label: f.Label, Old: setupValueText(f, before[f.Key]), New: setupValueText(f, after[f.Key])})
@@ -158,24 +147,31 @@ func (h *Handler) listSetupChanges(r *http.Request) ([]setupChangeView, error) {
 		before, after := map[string]any{}, map[string]any{}
 		_ = json.Unmarshal(x.before, &before)
 		_ = json.Unmarshal(x.after, &after)
-		x.v.AreaLabel, x.v.Lines = a.Label, setupDiff(a, before, after)
+		if a.Visible != nil && !a.Visible(h, r, before, after) {
+			continue
+		}
+		x.v.AreaLabel, x.v.Lines = a.Label, setupDiff(a, before, after, func(k string) bool { return a.FieldCan == nil || a.FieldCan(h, r, k) })
+		if a.FieldCan != nil && len(x.v.Lines) == 0 {
+			continue
+		}
 		out = append(out, x.v)
 	}
 	return out, nil
 }
 
-// setupUndo nimmt eine Änderung zurück; nur, solange niemand danach etwas geändert hat.
+// setupUndo nimmt eine Änderung zurück; nur, solange niemand danach etwas geändert hat. Prüfen,
+// Zurückschreiben und Markieren stehen in einer Transaktion.
 func (h *Handler) setupUndo(r *http.Request, changeID string) error {
-	ctx := r.Context()
+	gone := uiError("Diese Änderung gibt es nicht mehr oder sie ist schon zurückgenommen.")
 	var area, record string
 	var created bool
 	var rawBefore, rawAfter []byte
-	err := h.db.QueryRow(ctx, `SELECT area, record_id, created, before, after FROM mcp_setup_changes
+	err := h.db.QueryRow(r.Context(), `SELECT area, record_id, created, before, after FROM mcp_setup_changes
 		WHERE id = $1::uuid AND undone_at IS NULL AND after IS NOT NULL AND created_at > now() - make_interval(days => $2)`,
 		changeID, setupChangeKeep).Scan(&area, &record, &created, &rawBefore, &rawAfter)
 	if err != nil {
 		if isNoRows(err) {
-			return uiError("Diese Änderung gibt es nicht mehr oder sie ist schon zurückgenommen.")
+			return gone
 		}
 		return err
 	}
@@ -183,9 +179,6 @@ func (h *Handler) setupUndo(r *http.Request, changeID string) error {
 	if !ok || setupViewer(r) || !a.Can(h, r, record) {
 		return errKISetupDenied
 	}
-	lock := mcpWorkLock("setup:"+a.Key, record)
-	lock.Lock()
-	defer lock.Unlock()
 	before, after := map[string]any{}, map[string]any{}
 	if err := json.Unmarshal(rawBefore, &before); err != nil {
 		before = map[string]any{}
@@ -193,18 +186,41 @@ func (h *Handler) setupUndo(r *http.Request, changeID string) error {
 	if err := json.Unmarshal(rawAfter, &after); err != nil {
 		return err
 	}
-	cur, err := h.setupLoad(ctx, a, record)
-	if err != nil {
-		if errors.Is(err, errKISetupNotFound) {
-			return uiError("Den Datensatz gibt es nicht mehr.")
-		}
-		return err
+	if a.Visible != nil && !a.Visible(h, r, before, after) {
+		return errKISetupDenied
 	}
-	if diff := setupDiffKeys(a, cur, after); len(diff) > 0 {
-		return uiError("Nicht zurückgenommen – danach wurde etwas geändert: " + setupLabels(a, diff))
-	}
+	lock := mcpWorkLock("setup:"+a.Key, record)
+	lock.Lock()
+	defer lock.Unlock()
 	changed := map[string]any{}
-	if !created {
+	// Meldungen der Transaktion sind schon übersetzt (plain), eigene bleiben uiError.
+	var shown error
+	err = h.setupTx(r, a, record, true, func(ctx context.Context, tx pgx.Tx) error {
+		fail := func(err error) error { shown = err; return err }
+		tag, err := tx.Exec(ctx, `UPDATE mcp_setup_changes SET undone_at = now(), undone_by = $2::uuid WHERE id = $1::uuid AND undone_at IS NULL`,
+			changeID, getUser(r).ID)
+		if err != nil {
+			return fail(err)
+		}
+		if tag.RowsAffected() != 1 {
+			return fail(gone)
+		}
+		cur, err := h.setupLoad(ctx, a, tx, record)
+		if err != nil {
+			if errors.Is(err, errKISetupNotFound) {
+				return fail(uiError("Den Datensatz gibt es nicht mehr."))
+			}
+			return fail(err)
+		}
+		if diff := setupDiffKeys(a, cur, after); len(diff) > 0 {
+			return fail(uiError("Nicht zurückgenommen – danach wurde etwas geändert: " + setupLabels(a, diff)))
+		}
+		if created {
+			if err := a.Off(h, r, tx, record); err != nil {
+				return fail(err)
+			}
+			return nil
+		}
 		for _, k := range setupDiffKeys(a, before, after) {
 			if f, _ := a.field(k); !f.ReadOnly && !f.Propose {
 				changed[k] = before[k]
@@ -215,30 +231,25 @@ func (h *Handler) setupUndo(r *http.Request, changeID string) error {
 			keys = append(keys, k)
 		}
 		if err := h.setupFieldsAllowed(r, a, keys); err != nil {
-			return err
+			return fail(err)
 		}
+		if len(changed) > 0 {
+			if _, err := a.Save(h, r, tx, record, cur, changed); err != nil {
+				return fail(err)
+			}
+		}
+		return nil
+	})
+	if shown != nil {
+		return shown
 	}
-	// Erst belegen, damit zwei gleichzeitige Klicks nicht zweimal schreiben.
-	bg := context.WithoutCancel(ctx)
-	tag, err := h.db.Exec(bg, `UPDATE mcp_setup_changes SET undone_at = now(), undone_by = $2::uuid WHERE id = $1::uuid AND undone_at IS NULL`,
-		changeID, getUser(r).ID)
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() != 1 {
-		return uiError("Diese Änderung gibt es nicht mehr oder sie ist schon zurückgenommen.")
-	}
-	switch {
-	case created:
-		err = a.Off(h, r, record)
-	case len(changed) > 0:
-		_, err = a.Save(h, r, record, cur, changed)
-	}
-	if err != nil {
-		if _, uerr := h.db.Exec(bg, `UPDATE mcp_setup_changes SET undone_at = NULL, undone_by = NULL WHERE id = $1::uuid`, changeID); uerr != nil {
-			componentLog("mcp").Error().Err(uerr).Msg("einrichten: zurücknehmen freigeben")
-		}
-		return err
+	if !created {
+		h.setupAfter(r, a, record, changed)
+	} else {
+		h.setupAfter(r, a, record, nil)
 	}
 	componentLog("mcp").Info().Str("user", getUser(r).ID).Str("bereich", a.Key).Str("id", record).Msg("einrichten: änderung zurückgenommen")
 	return nil
@@ -287,6 +298,7 @@ func (h *Handler) setupProposalVisibleRef(r *http.Request, linkRef string) bool 
 type setupProposalRowView struct {
 	Field, Label, Old, New string
 	Allowed                bool // die Person darf dieses Feld übernehmen
+	Hidden                 bool // ohne Recht am Feld: Werte nicht zeigen
 }
 
 // MCPSetupProposalData: Seite „KI-Vorschlag: Einrichten“.
@@ -294,6 +306,7 @@ type MCPSetupProposalData struct {
 	BaseData
 	P        *mcpProposalRow
 	Area     string
+	URL      string // Seite des Datensatzes
 	Rows     []setupProposalRowView
 	Pending  bool
 	Expired  bool
@@ -309,12 +322,19 @@ func (h *Handler) renderSetupProposal(w http.ResponseWriter, r *http.Request, p 
 	may := ok && !setupViewer(r) && a.Can(h, r, p.Setup.ID)
 	if ok {
 		d.Area = a.Label
+		if may && a.URL != nil && p.Setup.ID != "" {
+			d.URL = a.URL(p.Setup.ID)
+		}
 		for _, c := range p.Setup.Changes {
 			f, _ := a.field(c.Field)
 			allowed := may && (a.FieldCan == nil || a.FieldCan(h, r, c.Field))
 			d.CanApply = d.CanApply || allowed
-			d.Rows = append(d.Rows, setupProposalRowView{Field: c.Field, Label: f.Label, Old: setupValueText(f, c.Old),
-				New: setupValueText(f, c.New), Allowed: allowed})
+			row := setupProposalRowView{Field: c.Field, Label: f.Label, Allowed: allowed,
+				Hidden: a.FieldCan != nil && !a.FieldCan(h, r, c.Field)}
+			if !row.Hidden {
+				row.Old, row.New = setupValueText(f, c.Old), setupValueText(f, c.New)
+			}
+			d.Rows = append(d.Rows, row)
 		}
 	}
 	d.Pending = p.AppliedAt == nil
@@ -378,39 +398,53 @@ func (h *Handler) MCPSetupApplyWeb(w http.ResponseWriter, r *http.Request) {
 	lock := mcpWorkLock("setup:"+a.Key, p.Setup.ID)
 	lock.Lock()
 	defer lock.Unlock()
-	ctx := r.Context()
-	cur, err := h.setupLoad(ctx, a, p.Setup.ID)
-	if err != nil {
-		h.renderSetupProposal(w, r, p, http.StatusConflict, h.errText(r, err))
-		return
-	}
-	for _, c := range changes {
-		if !reflect.DeepEqual(cur[c.Field], c.Old) {
-			f, _ := a.field(c.Field)
-			h.renderSetupProposal(w, r, p, http.StatusConflict, "Nicht übernommen – inzwischen geändert: "+f.Label)
-			return
+	// Belegen, prüfen und alle Felder übernehmen in einer Transaktion: ganz oder gar nicht,
+	// sonst bleibt der Vorschlag offen.
+	status, msg := http.StatusBadRequest, ""
+	err := h.setupTx(r, a, p.Setup.ID, true, func(ctx context.Context, tx pgx.Tx) error {
+		fail := func(code int, text string) error { status, msg = code, text; return errors.New(text) }
+		tag, err := tx.Exec(ctx, `UPDATE mcp_proposals SET applied_at = now(), applied_by = $2::uuid
+			WHERE id = $1::uuid AND applied_at IS NULL AND expires_at > now()`, p.ID, getUser(r).ID)
+		if err != nil {
+			return fail(http.StatusInternalServerError, h.errText(r, err))
 		}
-	}
-	bg := context.WithoutCancel(ctx)
-	tag, err := h.db.Exec(bg, `UPDATE mcp_proposals SET applied_at = now(), applied_by = $2::uuid
-		WHERE id = $1::uuid AND applied_at IS NULL AND expires_at > now()`, p.ID, getUser(r).ID)
-	if err != nil {
-		h.renderSetupProposal(w, r, p, http.StatusInternalServerError, h.errText(r, err))
-		return
-	}
-	if tag.RowsAffected() != 1 {
-		h.renderSetupProposal(w, r, p, http.StatusConflict, "Der Vorschlag ist inzwischen übernommen oder verworfen.")
-		return
-	}
-	for i, c := range changes {
-		if err := a.Apply(h, r, p.Setup.ID, c.Field, c.New); err != nil {
-			if i == 0 { // nichts geschrieben: Vorschlag bleibt offen
-				_, _ = h.db.Exec(bg, `UPDATE mcp_proposals SET applied_at = NULL, applied_by = NULL WHERE id = $1::uuid`, p.ID)
+		if tag.RowsAffected() != 1 {
+			return fail(http.StatusConflict, "Der Vorschlag ist inzwischen übernommen oder verworfen.")
+		}
+		cur, err := h.setupLoad(ctx, a, tx, p.Setup.ID)
+		if err != nil {
+			return fail(http.StatusConflict, h.errText(r, err))
+		}
+		// Bei einem Datensatz zählt der ganze Stand (wer einen Plan einschaltet, schaltet ihn so
+		// ein, wie er beim Vorschlag war); bei Einstellungen nur das Feld.
+		if !a.Singleton && p.Setup.Stand != "" && setupStand(cur) != p.Setup.Stand {
+			return fail(http.StatusConflict, "Nicht übernommen – inzwischen geändert. Bitte die KI einen neuen Vorschlag machen lassen.")
+		}
+		for _, c := range changes {
+			if !reflect.DeepEqual(cur[c.Field], c.Old) {
+				f, _ := a.field(c.Field)
+				return fail(http.StatusConflict, "Nicht übernommen – inzwischen geändert: "+f.Label)
 			}
-			h.renderSetupProposal(w, r, p, http.StatusBadRequest, h.errText(r, err))
-			return
 		}
+		for _, c := range changes {
+			if err := a.Apply(h, r, tx, p.Setup.ID, c.Field, c.New); err != nil {
+				return fail(http.StatusBadRequest, h.errText(r, err))
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		if msg == "" {
+			status, msg = http.StatusInternalServerError, err.Error()
+		}
+		h.renderSetupProposal(w, r, p, status, msg)
+		return
 	}
+	applied := map[string]any{}
+	for _, c := range changes {
+		applied[c.Field] = c.New
+	}
+	h.setupAfter(r, a, p.Setup.ID, applied)
 	componentLog("mcp").Info().Str("user", getUser(r).ID).Str("vorschlag", p.ID).Str("bereich", a.Key).Msg("einrichten: vorschlag übernommen")
 	http.Redirect(w, r, "/ki-vorschlag/"+p.ID, http.StatusSeeOther)
 }

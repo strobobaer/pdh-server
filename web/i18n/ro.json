@@ -7594,5 +7594,9 @@
   "letzte 7 Tage · %d in 90 Tagen": "ultimele 7 zile · %d în 90 de zile",
   "zurückgenommen": "anulată",
   "Änderung zurückgenommen.": "Modificare anulată.",
-  "Übernehmen kann, wer die betroffene Seite bearbeiten darf.": "Poate prelua cine are drept de editare pe pagina respectivă."
+  "Übernehmen kann, wer die betroffene Seite bearbeiten darf.": "Poate prelua cine are drept de editare pe pagina respectivă.",
+  "Datensatz öffnen": "Deschide înregistrarea",
+  "ausgeblendet – keine Berechtigung": "ascuns – fără permisiune",
+  "Zurücknehmen würde die Checkliste löschen – das darf nur, wer die Wartung verwaltet.": "Anularea ar șterge lista de verificare – doar administratorul de mentenanță poate face asta.",
+  "Nicht übernommen – inzwischen geändert. Bitte die KI einen neuen Vorschlag machen lassen.": "Nepreluat – modificat între timp. Cereți IA o propunere nouă."
 }

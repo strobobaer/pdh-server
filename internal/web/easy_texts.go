@@ -184,15 +184,15 @@ func checkEasyText(rawText, rawType, rawKind string) (text, typ, kind string, er
 }
 
 // insertEasyText: neuer Text ans Ende der Reihenfolge.
-func (h *Handler) insertEasyText(ctx context.Context, text, typ, kind, uid string) (id string, err error) {
-	err = h.db.QueryRow(ctx, `INSERT INTO easy_report_texts (text, report_type, kind, created_by, sort)
+func (h *Handler) insertEasyText(ctx context.Context, q setupDB, text, typ, kind, uid string) (id string, err error) {
+	err = q.QueryRow(ctx, `INSERT INTO easy_report_texts (text, report_type, kind, created_by, sort)
 		VALUES ($1, $2, $3, $4::uuid, (SELECT COALESCE(MAX(sort), 0) + 1 FROM easy_report_texts)) RETURNING id::text`,
 		text, typ, kind, nullID(uid)).Scan(&id)
 	return id, err
 }
 
-func (h *Handler) updateEasyText(ctx context.Context, id, text, typ, kind string) error {
-	tag, err := h.db.Exec(ctx, `UPDATE easy_report_texts SET text = $2, report_type = $3, kind = $4, updated_at = NOW() WHERE id = $1::uuid`, id, text, typ, kind)
+func (h *Handler) updateEasyText(ctx context.Context, q setupDB, id, text, typ, kind string) error {
+	tag, err := q.Exec(ctx, `UPDATE easy_report_texts SET text = $2, report_type = $3, kind = $4, updated_at = NOW() WHERE id = $1::uuid`, id, text, typ, kind)
 	if err == nil && tag.RowsAffected() == 0 {
 		err = errors.New("Meldetext nicht gefunden")
 	}
@@ -219,7 +219,7 @@ func (h *Handler) EasyTextCreateWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	var id string
-	id, err = h.insertEasyText(ctx, text, typ, kind, getUser(r).ID)
+	id, err = h.insertEasyText(ctx, h.db, text, typ, kind, getUser(r).ID)
 	if err == nil {
 		if infra := r.FormValue("assign"); infra != "" {
 			if _, err = h.db.Exec(ctx, `INSERT INTO infra_easy_texts (infrastructure_id, text_id) VALUES ($1::uuid, $2::uuid) ON CONFLICT DO NOTHING`, infra, id); err == nil {
@@ -244,7 +244,7 @@ func (h *Handler) EasyTextUpdateWeb(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	text, typ, kind, err := readEasyTextForm(r)
 	if err == nil {
-		err = h.updateEasyText(r.Context(), chi.URLParam(r, "tid"), text, typ, kind)
+		err = h.updateEasyText(r.Context(), h.db, chi.URLParam(r, "tid"), text, typ, kind)
 	}
 	if err != nil {
 		http.Redirect(w, r, easyTextBack(r, "", err), http.StatusSeeOther)

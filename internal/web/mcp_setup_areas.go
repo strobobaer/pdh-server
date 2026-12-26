@@ -20,6 +20,33 @@ import (
 
 const setupListMax = 500
 
+// setupLockRows sperrt die Zeilen der Abfragen (… FOR UPDATE) bis zum Ende der Transaktion.
+func setupLockRows(queries ...string) func(*Handler, context.Context, pgx.Tx, string) error {
+	return func(_ *Handler, ctx context.Context, tx pgx.Tx, id string) error {
+		for _, q := range queries {
+			if _, err := tx.Exec(ctx, q, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+}
+
+// setupLockSettings: Einstellungen haben oft noch keine Zeile – darum die Tabelle gegen Schreiben
+// sperren (Lesen geht weiter).
+func setupLockSettings(_ *Handler, ctx context.Context, tx pgx.Tx, _ string) error {
+	_, err := tx.Exec(ctx, `LOCK TABLE app_settings IN SHARE ROW EXCLUSIVE MODE`)
+	return err
+}
+
+// setupRepo: Wartungsspeicher auf der Transaktion, sonst der übliche.
+func (h *Handler) setupRepo(q setupDB) *maintenance.Repository {
+	if tx, ok := q.(pgx.Tx); ok {
+		return h.maint.Repo().InTx(tx)
+	}
+	return h.maint.Repo()
+}
+
 func setupPerm(perm string) func(*Handler, *http.Request, string) bool {
 	return func(h *Handler, r *http.Request, _ string) bool { return h.hasPerm(r, perm) }
 }
@@ -96,8 +123,10 @@ func setupChecklists() setupArea {
 			}
 			return out, err
 		},
-		Load: func(h *Handler, ctx context.Context, id string) (map[string]any, error) {
-			t, err := h.maint.Repo().GetTemplate(ctx, id)
+		Lock: setupLockRows(`SELECT 1 FROM maintenance_checklist_templates WHERE id = $1::uuid FOR UPDATE`,
+			`SELECT 1 FROM maintenance_checklist_template_items WHERE template_id = $1::uuid FOR UPDATE`),
+		Load: func(h *Handler, ctx context.Context, q setupDB, id string) (map[string]any, error) {
+			t, err := h.setupRepo(q).GetTemplate(ctx, id)
 			if err != nil {
 				return nil, setupQueryState(err)
 			}
@@ -113,15 +142,19 @@ func setupChecklists() setupArea {
 			return map[string]any{"name": t.Name, "description": t.Description, "items": items}, nil
 		},
 		Save: setupSaveChecklist,
-		Off: func(h *Handler, r *http.Request, id string) error {
+		Off: func(h *Handler, r *http.Request, tx pgx.Tx, id string) error {
+			// Löschen wie auf der Seite nur mit dem Verwaltungsrecht der Wartung.
+			if !h.hasPerm(r, "maintenance.admin") {
+				return uiError("Zurücknehmen würde die Checkliste löschen – das darf nur, wer die Wartung verwaltet.")
+			}
 			var used bool
-			if err := h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM maintenance_plan_checklists WHERE template_id = $1::uuid)`, id).Scan(&used); err != nil {
+			if err := tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM maintenance_plan_checklists WHERE template_id = $1::uuid)`, id).Scan(&used); err != nil {
 				return err
 			}
 			if used {
 				return uiError("Die Checkliste steht inzwischen an einem Wartungsplan – bitte erst dort entfernen.")
 			}
-			return h.maint.Repo().DeleteTemplate(r.Context(), id)
+			return h.maint.Repo().InTx(tx).DeleteTemplate(r.Context(), id)
 		},
 	}
 }
@@ -134,8 +167,8 @@ func setupItemInput(m map[string]any, sort int) maintenance.ChecklistItemInput {
 		GroupPath: &group}
 }
 
-func setupSaveChecklist(h *Handler, r *http.Request, id string, cur, changed map[string]any) (string, error) {
-	ctx, repo := r.Context(), h.maint.Repo()
+func setupSaveChecklist(h *Handler, r *http.Request, tx pgx.Tx, id string, cur, changed map[string]any) (string, error) {
+	ctx, repo := r.Context(), h.maint.Repo().InTx(tx)
 	state := setupMerge(cur, changed)
 	name := strings.TrimSpace(setupStr(state, "name"))
 	if name == "" {
@@ -160,7 +193,7 @@ func setupSaveChecklist(h *Handler, r *http.Request, id string, cur, changed map
 		// Punkte mit id: vorhandene und früher entfernte dieser Checkliste; fremde gibt es nicht.
 		for itemID := range seen {
 			var ok bool
-			if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM maintenance_checklist_template_items WHERE id = $1::uuid AND template_id = $2::uuid)`,
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM maintenance_checklist_template_items WHERE id = $1::uuid AND template_id = $2::uuid)`,
 				itemID, id).Scan(&ok); err != nil {
 				return "", err
 			}
@@ -280,6 +313,27 @@ func setupPlans() setupArea {
 			{Key: "counter", Label: "Zählerplan", Type: "bool", ReadOnly: true},
 		},
 		Can: setupPlanCan,
+		URL: func(id string) string { return "/maintenance/plans/" + id },
+		// Frühere und jetzige Anlage samt Stationen: wer eine davon nicht planen darf, sieht den
+		// gemerkten Stand nicht und nimmt ihn nicht zurück.
+		Visible: func(h *Handler, r *http.Request, states ...map[string]any) bool {
+			for _, s := range states {
+				ids := []string{setupStr(s, "infrastructure_id")}
+				lists, _ := s["checklists"].([]any)
+				for _, e := range lists {
+					ids = append(ids, setupStr(setupMap(e), "infrastructure_id"))
+				}
+				for _, id := range ids {
+					if id != "" && h.setupPlanInfra(r, id) != nil {
+						return false
+					}
+				}
+			}
+			return true
+		},
+		Lock: func(_ *Handler, ctx context.Context, tx pgx.Tx, id string) error {
+			return maintenance.LockPlan(ctx, tx, id)
+		},
 		List: func(h *Handler, r *http.Request) ([]setupItem, error) {
 			list, err := h.maint.Repo().ListPlans(r.Context(), "", true)
 			var out []setupItem
@@ -294,8 +348,8 @@ func setupPlans() setupArea {
 			}
 			return out, err
 		},
-		Load: func(h *Handler, ctx context.Context, id string) (map[string]any, error) {
-			p, err := h.maint.GetPlan(ctx, id)
+		Load: func(h *Handler, ctx context.Context, q setupDB, id string) (map[string]any, error) {
+			p, err := h.setupRepo(q).GetPlan(ctx, id)
 			if err != nil {
 				return nil, setupQueryState(err)
 			}
@@ -311,21 +365,36 @@ func setupPlans() setupArea {
 				"active": p.Active, "is_round": p.IsRound, "counter": p.Counter()}, nil
 		},
 		Save: setupSavePlan,
-		Off: func(h *Handler, r *http.Request, id string) error {
-			return h.maint.SetPlanActive(r.Context(), id, false)
+		Off: func(h *Handler, r *http.Request, tx pgx.Tx, id string) error {
+			return h.maint.Repo().InTx(tx).SetPlanActive(r.Context(), id, false)
 		},
-		Apply: func(h *Handler, r *http.Request, id, field string, v any) error {
+		Apply: func(h *Handler, r *http.Request, tx pgx.Tx, id, field string, v any) error {
 			on, ok := v.(bool)
 			if field != "active" || !ok {
 				return errKISetupDenied
 			}
-			return h.maint.SetPlanActive(r.Context(), id, on)
+			if on {
+				return h.maint.Repo().InTx(tx).MarkPlanActive(r.Context(), id)
+			}
+			return h.maint.Repo().InTx(tx).SetPlanActive(r.Context(), id, false)
+		},
+		// Jahresplan und Auftrag (mit Nachricht) erst, wenn alles festgeschrieben ist.
+		After: func(h *Handler, r *http.Request, id string, changed map[string]any) error {
+			ctx := context.WithoutCancel(r.Context())
+			if on, _ := changed["active"].(bool); on {
+				return h.maint.SetPlanActive(ctx, id, true)
+			}
+			if changed == nil {
+				return nil
+			}
+			return h.maint.EnsurePlanTask(ctx, id, getUser(r).ID)
 		},
 	}
 }
 
-// setupPlanLists: Checklisten des Plans; jede Vorlage muss es (aktiv) geben.
-func (h *Handler) setupPlanLists(ctx context.Context, v any) ([]maintenance.PlanChecklistInput, error) {
+// setupPlanLists: Checklisten des Plans; jede Vorlage muss es (aktiv) geben, neue Stationen nur an
+// Anlagen, an denen die Person planen darf (have = Stationen, die der Plan schon hat).
+func (h *Handler) setupPlanLists(r *http.Request, q setupDB, v any, have map[string]bool) ([]maintenance.PlanChecklistInput, error) {
 	list, _ := v.([]any)
 	out := []maintenance.PlanChecklistInput{}
 	seen := map[string]bool{}
@@ -334,14 +403,19 @@ func (h *Handler) setupPlanLists(ctx context.Context, v any) ([]maintenance.Plan
 		tid := setupStr(m, "template_id")
 		var ok bool
 		if isUUIDString(tid) {
-			if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM maintenance_checklist_templates WHERE id = $1::uuid AND active)`, tid).Scan(&ok); err != nil {
+			if err := q.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM maintenance_checklist_templates WHERE id = $1::uuid AND active)`, tid).Scan(&ok); err != nil {
 				return nil, err
 			}
 		}
 		if !ok {
 			return nil, uiError("Checkliste nicht gefunden – Kennungen aus dem Bereich checklisten verwenden.")
 		}
-		station := setupStr(m, "infrastructure_id")
+		station := strings.ToLower(setupStr(m, "infrastructure_id"))
+		if station != "" && !have[station] {
+			if err := h.setupPlanInfra(r, station); err != nil {
+				return nil, err
+			}
+		}
 		if seen[tid+"/"+station] {
 			return nil, uiError("Dieselbe Checkliste steht zweimal in der Liste.")
 		}
@@ -352,15 +426,15 @@ func (h *Handler) setupPlanLists(ctx context.Context, v any) ([]maintenance.Plan
 	return out, nil
 }
 
-func setupSavePlan(h *Handler, r *http.Request, id string, cur, changed map[string]any) (string, error) {
-	ctx := r.Context()
+func setupSavePlan(h *Handler, r *http.Request, tx pgx.Tx, id string, cur, changed map[string]any) (string, error) {
+	ctx, repo := r.Context(), h.maint.Repo().InTx(tx)
 	has := func(k string) bool { _, ok := changed[k]; return ok }
 	state := setupMerge(cur, changed)
 	in := &maintenance.PlanInput{}
 	var p *maintenance.MaintenancePlan
 	if id != "" {
 		var err error
-		if p, err = h.maint.GetPlan(ctx, id); err != nil {
+		if p, err = repo.GetPlan(ctx, id); err != nil {
 			return id, err
 		}
 		if p.IsRound && (has("checklists") || has("infrastructure_id")) {
@@ -404,15 +478,21 @@ func setupSavePlan(h *Handler, r *http.Request, id string, cur, changed map[stri
 		}
 	} else {
 		var err error
-		if in.Checklists, err = h.setupPlanLists(ctx, lists); err != nil {
+		have := map[string]bool{}
+		if p != nil {
+			for _, c := range p.Checklists {
+				have[c.InfrastructureID] = true
+			}
+		}
+		if in.Checklists, err = h.setupPlanLists(r, tx, lists, have); err != nil {
 			return id, err
 		}
 	}
 	if p == nil {
 		in.Inactive = true
-		return h.maint.Repo().CreatePlan(ctx, in, getUser(r).ID)
+		return repo.CreatePlan(ctx, in, getUser(r).ID)
 	}
-	return id, h.maint.UpdatePlan(ctx, id, in, getUser(r).ID)
+	return id, repo.UpdatePlan(ctx, id, in)
 }
 
 // ── Kategorien ──────────────────────────────────────────────
@@ -431,11 +511,16 @@ func setupCategories() setupArea {
 		List: func(h *Handler, r *http.Request) ([]setupItem, error) {
 			return h.setupItems(r.Context(), `SELECT id::text, name || CASE WHEN active THEN '' ELSE ' (inaktiv)' END FROM categories ORDER BY sort_order, lower(name) LIMIT 500`)
 		},
-		Load: func(h *Handler, ctx context.Context, id string) (map[string]any, error) {
+		Lock: setupLockRows(`SELECT 1 FROM categories WHERE id = $1::uuid FOR UPDATE`),
+		After: func(h *Handler, _ *http.Request, _ string, _ map[string]any) error {
+			h.iconChoicesChanged()
+			return nil
+		},
+		Load: func(h *Handler, ctx context.Context, q setupDB, id string) (map[string]any, error) {
 			var name, color, icon string
 			var sort int
 			var active bool
-			err := h.db.QueryRow(ctx, `SELECT name, color, icon, sort_order, active FROM categories WHERE id = $1::uuid`, id).
+			err := q.QueryRow(ctx, `SELECT name, color, icon, sort_order, active FROM categories WHERE id = $1::uuid`, id).
 				Scan(&name, &color, &icon, &sort, &active)
 			if err != nil {
 				return nil, setupQueryState(err)
@@ -443,14 +528,14 @@ func setupCategories() setupArea {
 			return map[string]any{"name": name, "color": color, "icon": icon, "sort_order": sort, "active": active}, nil
 		},
 		Save: setupSaveCategory,
-		Off: func(h *Handler, r *http.Request, id string) error {
-			_, err := h.db.Exec(r.Context(), `UPDATE categories SET active = false WHERE id = $1::uuid`, id)
+		Off: func(_ *Handler, r *http.Request, tx pgx.Tx, id string) error {
+			_, err := tx.Exec(r.Context(), `UPDATE categories SET active = false WHERE id = $1::uuid`, id)
 			return err
 		},
 	}
 }
 
-func setupSaveCategory(h *Handler, r *http.Request, id string, cur, changed map[string]any) (string, error) {
+func setupSaveCategory(_ *Handler, r *http.Request, tx pgx.Tx, id string, cur, changed map[string]any) (string, error) {
 	ctx := r.Context()
 	state := setupMerge(map[string]any{"color": "#6366f1", "icon": "ti-hash", "sort_order": float64(100), "active": true}, setupMerge(cur, changed))
 	name := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(setupStr(state, "name")), "#"))
@@ -465,11 +550,6 @@ func setupSaveCategory(h *Handler, r *http.Request, id string, cur, changed map[
 	if _, set := changed["icon"]; set && !categoryIconOK(icon) {
 		return id, uiError("Symbol als Tabler-Name angeben, z. B. ti-hash.")
 	}
-	tx, err := h.db.Begin(ctx)
-	if err != nil {
-		return id, err
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck
 	var assign assignValues
 	if id != "" {
 		if err := tx.QueryRow(ctx, `SELECT COALESCE(assign_group_id::text, ''), COALESCE(assign_user_id::text, ''),
@@ -482,16 +562,12 @@ func setupSaveCategory(h *Handler, r *http.Request, id string, cur, changed map[
 	if err == nil {
 		_, err = tx.Exec(ctx, `UPDATE categories SET active = $2 WHERE id = $1::uuid`, newID, setupBool(state, "active"))
 	}
-	if err == nil {
-		err = tx.Commit(ctx)
-	}
 	if err != nil {
 		if strings.Contains(err.Error(), "idx_categories_name") {
 			return id, uiError("Eine Kategorie mit diesem Namen gibt es bereits.")
 		}
 		return id, err
 	}
-	h.iconChoicesChanged()
 	return newID, nil
 }
 
@@ -516,31 +592,32 @@ func (h *Handler) setupItems(ctx context.Context, query string) ([]setupItem, er
 
 // ── Rüst- und Stillstandsgründe ─────────────────────────────
 
-func setupReasonArea(key, label, perm, list, load, off string, save func(*Handler, context.Context, string, string, bool) (string, error)) setupArea {
+func setupReasonArea(key, label, perm, list, load, off, lock string, save func(*Handler, context.Context, setupDB, string, string, bool) (string, error)) setupArea {
 	return setupArea{Key: key, Label: label, Right: perm,
 		Fields: []setupField{{Key: "name", Label: "Name", Type: "text", Max: 80}, {Key: "active", Label: "Aktiv", Type: "bool"}},
 		Can:    setupPerm(perm),
 		List: func(h *Handler, r *http.Request) ([]setupItem, error) {
 			return h.setupItems(r.Context(), list)
 		},
-		Load: func(h *Handler, ctx context.Context, id string) (map[string]any, error) {
+		Lock: setupLockRows(lock),
+		Load: func(h *Handler, ctx context.Context, q setupDB, id string) (map[string]any, error) {
 			var name string
 			var active bool
-			if err := h.db.QueryRow(ctx, load, id).Scan(&name, &active); err != nil {
+			if err := q.QueryRow(ctx, load, id).Scan(&name, &active); err != nil {
 				return nil, setupQueryState(err)
 			}
 			return map[string]any{"name": name, "active": active}, nil
 		},
-		Save: func(h *Handler, r *http.Request, id string, cur, changed map[string]any) (string, error) {
+		Save: func(h *Handler, r *http.Request, tx pgx.Tx, id string, cur, changed map[string]any) (string, error) {
 			state := setupMerge(map[string]any{"active": true}, setupMerge(cur, changed))
-			newID, err := save(h, r.Context(), id, setupStr(state, "name"), setupBool(state, "active"))
+			newID, err := save(h, r.Context(), tx, id, setupStr(state, "name"), setupBool(state, "active"))
 			if err != nil {
 				return id, uiError(err.Error())
 			}
 			return newID, nil
 		},
-		Off: func(h *Handler, r *http.Request, id string) error {
-			_, err := h.db.Exec(r.Context(), off, id)
+		Off: func(_ *Handler, r *http.Request, tx pgx.Tx, id string) error {
+			_, err := tx.Exec(r.Context(), off, id)
 			return err
 		},
 	}
@@ -551,6 +628,7 @@ func setupSetupReasons() setupArea {
 		`SELECT id::text, name || CASE WHEN active THEN '' ELSE ' (inaktiv)' END FROM setup_reasons WHERE grp = 'setup' ORDER BY sort, lower(name) LIMIT 500`,
 		`SELECT name, active FROM setup_reasons WHERE id = $1::uuid AND grp = 'setup'`,
 		`UPDATE setup_reasons SET active = false WHERE id = $1::uuid`,
+		`SELECT 1 FROM setup_reasons WHERE id = $1::uuid FOR UPDATE`,
 		(*Handler).saveSetupReason)
 }
 
@@ -559,6 +637,7 @@ func setupDowntimeReasons() setupArea {
 		`SELECT id::text, name || CASE WHEN active THEN '' ELSE ' (inaktiv)' END FROM downtime_reasons ORDER BY sort, lower(name) LIMIT 500`,
 		`SELECT name, active FROM downtime_reasons WHERE id = $1::uuid`,
 		`UPDATE downtime_reasons SET active = false, updated_at = now() WHERE id = $1::uuid`,
+		`SELECT 1 FROM downtime_reasons WHERE id = $1::uuid FOR UPDATE`,
 		(*Handler).saveDowntimeReason)
 }
 
@@ -576,35 +655,36 @@ func setupButtonsArea() setupArea {
 		List: func(h *Handler, r *http.Request) ([]setupItem, error) {
 			return h.setupItems(r.Context(), `SELECT id::text, name || CASE WHEN active THEN '' ELSE ' (inaktiv)' END FROM setup_buttons ORDER BY sort, lower(name) LIMIT 500`)
 		},
-		Load: func(h *Handler, ctx context.Context, id string) (map[string]any, error) {
+		Lock: setupLockRows(`SELECT 1 FROM setup_buttons WHERE id = $1::uuid FOR UPDATE`),
+		Load: func(h *Handler, ctx context.Context, q setupDB, id string) (map[string]any, error) {
 			var name, reason string
 			var active bool
-			if err := h.db.QueryRow(ctx, `SELECT name, reason_id::text, active FROM setup_buttons WHERE id = $1::uuid`, id).
+			if err := q.QueryRow(ctx, `SELECT name, reason_id::text, active FROM setup_buttons WHERE id = $1::uuid`, id).
 				Scan(&name, &reason, &active); err != nil {
 				return nil, setupQueryState(err)
 			}
 			return map[string]any{"name": name, "reason_id": reason, "active": active}, nil
 		},
-		Save: func(h *Handler, r *http.Request, id string, cur, changed map[string]any) (string, error) {
+		Save: func(h *Handler, r *http.Request, tx pgx.Tx, id string, cur, changed map[string]any) (string, error) {
 			state := setupMerge(map[string]any{"active": true}, setupMerge(cur, changed))
 			reason := setupStr(state, "reason_id")
 			if isUUIDString(reason) {
 				var ok bool
-				if err := h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM setup_reasons WHERE id = $1::uuid AND grp = 'setup')`, reason).Scan(&ok); err != nil {
+				if err := tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM setup_reasons WHERE id = $1::uuid AND grp = 'setup')`, reason).Scan(&ok); err != nil {
 					return id, err
 				}
 				if !ok {
 					return id, uiError("Grund nicht gefunden.")
 				}
 			}
-			newID, err := h.saveSetupButton(r.Context(), id, setupStr(state, "name"), reason, setupBool(state, "active"))
+			newID, err := h.saveSetupButton(r.Context(), tx, id, setupStr(state, "name"), reason, setupBool(state, "active"))
 			if err != nil {
 				return id, uiError(err.Error())
 			}
 			return newID, nil
 		},
-		Off: func(h *Handler, r *http.Request, id string) error {
-			_, err := h.db.Exec(r.Context(), `UPDATE setup_buttons SET active = false, updated_at = now() WHERE id = $1::uuid`, id)
+		Off: func(_ *Handler, r *http.Request, tx pgx.Tx, id string) error {
+			_, err := tx.Exec(r.Context(), `UPDATE setup_buttons SET active = false, updated_at = now() WHERE id = $1::uuid`, id)
 			return err
 		},
 	}
@@ -624,28 +704,29 @@ func setupEasyTexts() setupArea {
 		List: func(h *Handler, r *http.Request) ([]setupItem, error) {
 			return h.setupItems(r.Context(), `SELECT id::text, text FROM easy_report_texts ORDER BY sort, lower(text) LIMIT 500`)
 		},
-		Load: func(h *Handler, ctx context.Context, id string) (map[string]any, error) {
+		Lock: setupLockRows(`SELECT 1 FROM easy_report_texts WHERE id = $1::uuid FOR UPDATE`),
+		Load: func(h *Handler, ctx context.Context, q setupDB, id string) (map[string]any, error) {
 			var text, typ, kind string
-			if err := h.db.QueryRow(ctx, `SELECT text, report_type, kind FROM easy_report_texts WHERE id = $1::uuid`, id).
+			if err := q.QueryRow(ctx, `SELECT text, report_type, kind FROM easy_report_texts WHERE id = $1::uuid`, id).
 				Scan(&text, &typ, &kind); err != nil {
 				return nil, setupQueryState(err)
 			}
 			return map[string]any{"text": text, "report_type": typ, "kind": kind}, nil
 		},
-		Save: func(h *Handler, r *http.Request, id string, cur, changed map[string]any) (string, error) {
+		Save: func(h *Handler, r *http.Request, tx pgx.Tx, id string, cur, changed map[string]any) (string, error) {
 			state := setupMerge(map[string]any{"report_type": "both", "kind": ""}, setupMerge(cur, changed))
 			text, typ, kind, err := checkEasyText(setupStr(state, "text"), setupStr(state, "report_type"), setupStr(state, "kind"))
 			if err != nil {
 				return id, uiError(err.Error())
 			}
 			if id == "" {
-				return h.insertEasyText(r.Context(), text, typ, kind, getUser(r).ID)
+				return h.insertEasyText(r.Context(), tx, text, typ, kind, getUser(r).ID)
 			}
-			return id, h.updateEasyText(r.Context(), id, text, typ, kind)
+			return id, h.updateEasyText(r.Context(), tx, id, text, typ, kind)
 		},
 		// Ohne Schalter: löschen, aber nur unbenutzt.
-		Off: func(h *Handler, r *http.Request, id string) error {
-			tag, err := h.db.Exec(r.Context(), `DELETE FROM easy_report_texts t WHERE t.id = $1::uuid
+		Off: func(_ *Handler, r *http.Request, tx pgx.Tx, id string) error {
+			tag, err := tx.Exec(r.Context(), `DELETE FROM easy_report_texts t WHERE t.id = $1::uuid
 				AND NOT EXISTS (SELECT 1 FROM infra_easy_texts x WHERE x.text_id = t.id)`, id)
 			if err == nil && tag.RowsAffected() == 0 {
 				return uiError("Der Meldetext ist inzwischen an einer Anlage zugeordnet – bitte erst dort entfernen.")
@@ -668,19 +749,20 @@ func setupDueDays() setupArea {
 	a := setupArea{Key: "fristen", Label: "Standard-Fristen", Right: permManageRoles, Singleton: true,
 		Help: "Tage nach dem Anlegen, wenn kein eigener Termin angegeben wird.",
 		Can:  func(h *Handler, r *http.Request, _ string) bool { return h.coreMay(r, permManageRoles) },
+		Lock: setupLockSettings,
 		List: func(*Handler, *http.Request) ([]setupItem, error) { return nil, nil },
 	}
 	for _, k := range setupDueKeys {
 		a.Fields = append(a.Fields, setupField{Key: k.field, Label: k.label, Type: "int", Min: 1, Max: 365})
 	}
-	a.Load = func(h *Handler, ctx context.Context, _ string) (map[string]any, error) {
+	a.Load = func(_ *Handler, ctx context.Context, q setupDB, _ string) (map[string]any, error) {
 		out := map[string]any{}
 		for _, k := range setupDueKeys {
-			out[k.field] = appsettings.GetInt(ctx, h.db, k.key, appsettings.DefaultDueDaysFallback)
+			out[k.field] = appsettings.GetInt(ctx, q, k.key, appsettings.DefaultDueDaysFallback)
 		}
 		return out, nil
 	}
-	a.Save = func(h *Handler, r *http.Request, _ string, _, changed map[string]any) (string, error) {
+	a.Save = func(_ *Handler, r *http.Request, tx pgx.Tx, _ string, _, changed map[string]any) (string, error) {
 		for _, k := range setupDueKeys {
 			if _, ok := changed[k.field]; !ok {
 				continue
@@ -689,7 +771,7 @@ func setupDueDays() setupArea {
 			if !validDueDays(days) {
 				return "", uiError("Standard-Fristen müssen zwischen 1 und 365 Tagen liegen")
 			}
-			if err := h.setUpdateSetting(r.Context(), k.key, fmt.Sprint(days)); err != nil {
+			if err := putSetting(r.Context(), tx, k.key, fmt.Sprint(days)); err != nil {
 				return "", err
 			}
 		}
@@ -714,6 +796,7 @@ var setupArchiveKinds = []struct {
 func setupArchiveDays() setupArea {
 	a := setupArea{Key: "archivtage", Label: "Tage bis zum Archivieren", Right: permManageRoles + " / Recht des Bereichs", Singleton: true,
 		Help: "Erledigte nach so vielen Tagen archivieren (0 = nie). Nur als Vorschlag.",
+		Lock: setupLockSettings,
 		List: func(*Handler, *http.Request) ([]setupItem, error) { return nil, nil },
 	}
 	for _, k := range setupArchiveKinds {
@@ -735,10 +818,10 @@ func setupArchiveDays() setupArea {
 		}
 		return false
 	}
-	a.Load = func(h *Handler, ctx context.Context, _ string) (map[string]any, error) {
+	a.Load = func(_ *Handler, ctx context.Context, q setupDB, _ string) (map[string]any, error) {
 		out := map[string]any{}
 		for _, k := range setupArchiveKinds {
-			n, err := h.archiveDaysSetting(ctx, k.kind)
+			n, err := archiveDaysFrom(ctx, q, k.kind)
 			if err != nil {
 				return nil, err
 			}
@@ -746,11 +829,15 @@ func setupArchiveDays() setupArea {
 		}
 		return out, nil
 	}
-	a.Apply = func(h *Handler, r *http.Request, _, field string, v any) error {
+	a.Apply = func(_ *Handler, r *http.Request, tx pgx.Tx, _, field string, v any) error {
 		n, ok := v.(float64)
 		for _, k := range setupArchiveKinds {
 			if k.field == field && ok {
-				return h.saveArchiveDays(r.Context(), k.kind, fmt.Sprint(int(n)))
+				key, value, err := archiveDaysEntry(k.kind, fmt.Sprint(int(n)))
+				if err != nil {
+					return err
+				}
+				return putSetting(r.Context(), tx, key, value)
 			}
 		}
 		return errKISetupDenied

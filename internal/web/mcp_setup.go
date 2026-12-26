@@ -22,6 +22,9 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const (
@@ -64,15 +67,62 @@ type setupArea struct {
 	// FieldCan: zusätzliches Recht je Feld (nil = keines).
 	FieldCan func(h *Handler, r *http.Request, field string) bool
 	List     func(h *Handler, r *http.Request) ([]setupItem, error)
+	// Lock sperrt den Datensatz bis zum Ende der Transaktion, auch gegen die Fachseite.
+	Lock func(h *Handler, ctx context.Context, tx pgx.Tx, id string) error
 	// Load: jetziger Stand, nur angemeldete Felder; errKISetupNotFound, wenn es ihn nicht gibt.
-	Load func(h *Handler, ctx context.Context, id string) (map[string]any, error)
-	// Save: legt an (id "", cur nil) oder ändert die Felder aus changed. Liefert die Kennung,
-	// auch wenn nach dem Anlegen noch etwas scheitert.
-	Save func(h *Handler, r *http.Request, id string, cur, changed map[string]any) (string, error)
+	Load func(h *Handler, ctx context.Context, q setupDB, id string) (map[string]any, error)
+	// Save: legt an (id "", cur nil) oder ändert die Felder aus changed und liefert die Kennung.
+	// Alles über tx: scheitert etwas, bleibt nichts stehen.
+	Save func(h *Handler, r *http.Request, tx pgx.Tx, id string, cur, changed map[string]any) (string, error)
 	// Off: nimmt ein Anlegen zurück (ausschalten; ohne Schalter löschen, wenn unbenutzt).
-	Off func(h *Handler, r *http.Request, id string) error
+	Off func(h *Handler, r *http.Request, tx pgx.Tx, id string) error
 	// Apply: übernimmt ein Feld eines Vorschlags.
-	Apply func(h *Handler, r *http.Request, id, field string, v any) error
+	Apply func(h *Handler, r *http.Request, tx pgx.Tx, id, field string, v any) error
+	// After: was erst nach dem Festschreiben geschehen darf (Auftrag samt Nachricht).
+	After func(h *Handler, r *http.Request, id string, changed map[string]any) error
+	// Visible: zusätzliche Sicht auf gemerkte Stände (nil = keine).
+	Visible func(h *Handler, r *http.Request, states ...map[string]any) bool
+	// URL: Seite des Datensatzes (nil = keine eigene).
+	URL func(id string) string
+}
+
+// setupDB: Pool oder Transaktion.
+type setupDB interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
+// setupTx: eine Transaktion je Vorgang. Mit lock ist der Datensatz bis zum Festschreiben gesperrt –
+// Prüfen, Schreiben, Nachlesen und Merken sehen denselben Stand. Fehler aus fn sind schon für die
+// Anzeige, eigene werden übersetzt.
+func (h *Handler) setupTx(r *http.Request, a setupArea, id string, lock bool, fn func(context.Context, pgx.Tx) error) error {
+	ctx := context.WithoutCancel(r.Context())
+	fail := func(err error) error {
+		componentLog("mcp").Error().Err(err).Str("bereich", a.Key).Msg("einrichten: speichern")
+		return errors.New(h.errText(r, err))
+	}
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '5s'`); err != nil {
+		return fail(err)
+	}
+	if lock && a.Lock != nil {
+		if err := a.Lock(h, ctx, tx, id); err != nil {
+			return fail(err)
+		}
+	}
+	if err := fn(ctx, tx); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fail(err)
+	}
+	return nil
 }
 
 var (
@@ -207,8 +257,8 @@ func setupNorm(m map[string]any) map[string]any {
 	return out
 }
 
-func (h *Handler) setupLoad(ctx context.Context, a setupArea, id string) (map[string]any, error) {
-	m, err := a.Load(h, ctx, id)
+func (h *Handler) setupLoad(ctx context.Context, a setupArea, q setupDB, id string) (map[string]any, error) {
+	m, err := a.Load(h, ctx, q, id)
 	if err != nil {
 		return nil, err
 	}
@@ -277,6 +327,20 @@ func (h *Handler) setupFieldsAllowed(r *http.Request, a setupArea, keys []string
 		}
 	}
 	return nil
+}
+
+// setupShown: Stand ohne die Felder, für die der Person das Recht fehlt.
+func (h *Handler) setupShown(r *http.Request, a setupArea, state map[string]any) map[string]any {
+	if a.FieldCan == nil {
+		return state
+	}
+	out := map[string]any{}
+	for k, v := range state {
+		if a.FieldCan(h, r, k) {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 func setupViewer(r *http.Request) bool {
@@ -393,11 +457,11 @@ func (h *Handler) mcpSetupGet(r *http.Request, raw json.RawMessage) (string, err
 		}
 		return mcpJSON(map[string]any{"area": a.Key, "items": items})
 	}
-	state, err := h.setupLoad(r.Context(), a, id)
+	state, err := h.setupLoad(r.Context(), a, h.db, id)
 	if err != nil {
 		return "", h.setupErr(r, err)
 	}
-	return mcpJSON(map[string]any{"area": a.Key, "id": id, "values": state, "stand": setupStand(state)})
+	return mcpJSON(map[string]any{"area": a.Key, "id": id, "values": h.setupShown(r, a, state), "stand": setupStand(state)})
 }
 
 // setupErr: Fehler für die Anzeige – nie ein Text der Datenbank.
@@ -417,8 +481,8 @@ func mcpSetupValues(args mcpArgs) (map[string]any, error) {
 }
 
 // setupCurrent: Stand lesen und mit dem mitgegebenen vergleichen.
-func (h *Handler) setupCurrent(r *http.Request, a setupArea, id, given string) (map[string]any, error) {
-	cur, err := h.setupLoad(r.Context(), a, id)
+func (h *Handler) setupCurrent(r *http.Request, a setupArea, q setupDB, id, given string) (map[string]any, error) {
+	cur, err := h.setupLoad(r.Context(), a, q, id)
 	if err != nil {
 		return nil, h.setupErr(r, err)
 	}
@@ -459,62 +523,69 @@ func (h *Handler) mcpSetupChange(r *http.Request, raw json.RawMessage) (string, 
 	lock.Lock()
 	defer lock.Unlock()
 
-	var cur map[string]any
-	changed := setupNorm(values)
-	if !create {
-		if cur, err = h.setupCurrent(r, a, id, args.Str("stand")); err != nil {
-			return "", err
-		}
-		for k, v := range changed {
-			if reflect.DeepEqual(cur[k], v) {
-				delete(changed, k)
+	given := args.Str("stand")
+	var newID string
+	var after, changed map[string]any
+	err = h.setupTx(r, a, id, !create, func(ctx context.Context, tx pgx.Tx) error {
+		var cur map[string]any
+		changed = setupNorm(values)
+		if !create {
+			var err error
+			if cur, err = h.setupCurrent(r, a, tx, id, given); err != nil {
+				return err
+			}
+			for k, v := range changed {
+				if reflect.DeepEqual(cur[k], v) {
+					delete(changed, k)
+				}
+			}
+			if len(changed) == 0 {
+				return errors.New("Nichts zu ändern – die Werte stehen schon so.")
 			}
 		}
-		if len(changed) == 0 {
-			return "", errors.New("Nichts zu ändern – die Werte stehen schon so.")
+		keys := make([]string, 0, len(changed))
+		for k := range changed {
+			keys = append(keys, k)
 		}
-	}
-	keys := make([]string, 0, len(changed))
-	for k := range changed {
-		keys = append(keys, k)
-	}
-	if err := h.setupFieldsAllowed(r, a, keys); err != nil {
+		if err := h.setupFieldsAllowed(r, a, keys); err != nil {
+			return err
+		}
+		var err error
+		if newID, err = a.Save(h, r, tx, id, cur, changed); err != nil {
+			return h.setupErr(r, err)
+		}
+		if newID == "" {
+			newID = id
+		}
+		if after, err = h.setupLoad(ctx, a, tx, newID); err != nil {
+			componentLog("mcp").Error().Err(err).Str("bereich", a.Key).Msg("einrichten: neuen stand lesen")
+			return errors.New("Der neue Stand ließ sich nicht lesen – nichts geändert.")
+		}
+		if err := h.setupRemember(ctx, r, tx, a, newID, create, cur, after); err != nil {
+			componentLog("mcp").Error().Err(err).Str("bereich", a.Key).Msg("einrichten: alten stand merken")
+			return errors.New("Der alte Stand ließ sich nicht merken – nichts geändert.")
+		}
+		return nil
+	})
+	if err != nil {
 		return "", err
 	}
+	h.setupAfter(r, a, newID, changed)
+	mcpAddRef(r, "setup:"+a.Key+":"+newID)
+	componentLog("mcp").Info().Str("user", getUser(r).ID).Str("bereich", a.Key).Str("id", newID).Msg("einrichten " + mcpVia(r))
+	return mcpJSON(map[string]any{"ok": true, "area": a.Key, "id": newID, "undo_url": setupChangesPath,
+		"values": h.setupShown(r, a, after), "stand": setupStand(after)})
+}
 
-	// Erst den alten Stand merken, dann schreiben.
-	ctx := context.WithoutCancel(r.Context())
-	changeID, err := h.setupRemember(ctx, r, a, id, create, cur)
-	if err != nil {
-		componentLog("mcp").Error().Err(err).Str("bereich", a.Key).Msg("einrichten: alten stand merken")
-		return "", errors.New("Der alte Stand ließ sich nicht merken – nichts geändert.")
+// setupAfter: Folgen nach dem Festschreiben. Gespeichert ist schon; ein Fehler hier holt der
+// Abgleich der Wartung nach und wird nur protokolliert.
+func (h *Handler) setupAfter(r *http.Request, a setupArea, id string, changed map[string]any) {
+	if a.After == nil {
+		return
 	}
-	newID, serr := a.Save(h, r, id, cur, changed)
-	if newID == "" {
-		newID = id
+	if err := a.After(h, r, id, changed); err != nil {
+		componentLog("mcp").Error().Err(err).Str("bereich", a.Key).Str("id", id).Msg("einrichten: folgen nach dem speichern")
 	}
-	var after map[string]any
-	if newID != "" || a.Singleton {
-		after, err = h.setupLoad(ctx, a, newID)
-		if err != nil && serr == nil {
-			componentLog("mcp").Error().Err(err).Str("bereich", a.Key).Msg("einrichten: neuen stand lesen")
-		}
-	}
-	if after == nil || (serr != nil && !create && reflect.DeepEqual(after, cur)) {
-		h.setupForget(ctx, changeID) // nichts geschrieben
-	} else {
-		h.setupRemembered(ctx, changeID, newID, setupTitle(a, after), after)
-		mcpAddRef(r, "setup:"+a.Key+":"+newID)
-		componentLog("mcp").Info().Str("user", getUser(r).ID).Str("bereich", a.Key).Str("id", newID).Msg("einrichten " + mcpVia(r))
-	}
-	if serr != nil {
-		return "", h.setupErr(r, serr)
-	}
-	out := map[string]any{"ok": true, "area": a.Key, "id": newID, "undo_url": "/mcp-zugang?bereich=aenderungen"}
-	if after != nil {
-		out["values"], out["stand"] = after, setupStand(after)
-	}
-	return mcpJSON(out)
 }
 
 // setupProposal: Inhalt eines Vorschlags (mcp_proposals.payload).
@@ -522,6 +593,7 @@ type setupProposal struct {
 	Area    string                `json:"area"`
 	ID      string                `json:"id"`
 	Title   string                `json:"title"`
+	Stand   string                `json:"stand,omitempty"` // Stand beim Vorschlagen
 	Changes []setupProposalChange `json:"changes"`
 }
 
@@ -555,12 +627,12 @@ func (h *Handler) mcpSetupPropose(r *http.Request, raw json.RawMessage) (string,
 	if id == "" && !a.Singleton {
 		return "", errors.New("Bitte die id aus setup_get angeben.")
 	}
-	cur, err := h.setupCurrent(r, a, id, args.Str("stand"))
+	cur, err := h.setupCurrent(r, a, h.db, id, args.Str("stand"))
 	if err != nil {
 		return "", err
 	}
 	next := setupNorm(values)
-	p := setupProposal{Area: a.Key, ID: id, Title: setupTitle(a, cur)}
+	p := setupProposal{Area: a.Key, ID: id, Title: setupTitle(a, cur), Stand: setupStand(cur)}
 	var keys []string
 	for _, f := range a.Fields {
 		v, ok := next[f.Key]

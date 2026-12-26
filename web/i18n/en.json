@@ -7594,5 +7594,9 @@
   "letzte 7 Tage · %d in 90 Tagen": "last 7 days · %d in 90 days",
   "zurückgenommen": "undone",
   "Änderung zurückgenommen.": "Change undone.",
-  "Übernehmen kann, wer die betroffene Seite bearbeiten darf.": "Applying requires permission to edit the affected page."
+  "Übernehmen kann, wer die betroffene Seite bearbeiten darf.": "Applying requires permission to edit the affected page.",
+  "Datensatz öffnen": "Open record",
+  "ausgeblendet – keine Berechtigung": "hidden – no permission",
+  "Zurücknehmen würde die Checkliste löschen – das darf nur, wer die Wartung verwaltet.": "Undoing would delete the checklist – only maintenance administrators may do that.",
+  "Nicht übernommen – inzwischen geändert. Bitte die KI einen neuen Vorschlag machen lassen.": "Not applied – changed in the meantime. Please have the AI make a new proposal."
 }

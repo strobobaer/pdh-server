@@ -49,7 +49,7 @@
 
   {{if .NewToken}}
   <div class="mcp-new" role="status">
-    <b><i class="ti ti-key"></i> {{t "Neuer Zugangsschlüssel"}}: {{.NewName}} · {{if eq .NewScope "write"}}{{t "lesen und schreiben"}}{{else}}{{t "nur lesen"}}{{end}}{{if .NewSetup}} · {{t "Einrichten"}}{{end}}</b>
+    <b><i class="ti ti-key"></i> {{t "Neuer Zugangsschlüssel"}}: {{.NewName}} · {{if .NewSetup}}{{t "Vorgänge"}}: {{end}}{{if eq .NewScope "write"}}{{t "lesen und schreiben"}}{{else}}{{t "nur lesen"}}{{end}}{{if .NewSetup}} · {{t "Einrichten"}}: {{t "ja"}}{{end}}</b>
     <div class="mcp-key"><input id="mcp-token" class="form-input" readonly value="{{.NewToken}}" aria-label="{{t "Zugangsschlüssel"}}">
       <button type="button" class="btn btn-small" onclick="var i=document.getElementById('mcp-token');i.select();if(navigator.clipboard)navigator.clipboard.writeText(i.value);"><i class="ti ti-copy"></i> {{t "Kopieren"}}</button></div>
     <span class="mcp-note">{{t "Nur jetzt sichtbar – das PDH speichert den Schlüssel nicht lesbar. Wie ein Kennwort behandeln und nicht weitergeben."}}</span>
@@ -63,7 +63,7 @@
     <div class="card-title"><span><i class="ti ti-{{if .Connector}}plug-connected{{else}}key{{end}}"></i> {{.Name}}</span></div>
     <dl class="mcp-dl">
       <dt>{{t "Art"}}</dt><dd>{{if .Connector}}{{t "Verbindung über die Anmeldung"}}{{else}}{{t "Zugangsschlüssel"}}{{end}}</dd>
-      <dt>{{t "Stufe"}}</dt><dd>{{if .CanWrite}}{{t "lesen und schreiben"}}{{else}}{{t "nur lesen"}}{{end}}{{if .Setup}} · {{t "Einrichten"}}{{end}}</dd>
+      <dt>{{t "Stufe"}}</dt><dd>{{if .Setup}}{{t "Vorgänge"}}: {{end}}{{if .CanWrite}}{{t "lesen und schreiben"}}{{else}}{{t "nur lesen"}}{{end}}{{if .Setup}} · {{t "Einrichten"}}: {{t "ja"}}{{end}}</dd>
       <dt>{{t "Person"}}</dt><dd>{{.UserName}}</dd>
       {{if not .Connector}}<dt>{{t "Kennung"}}</dt><dd><code>{{.Prefix}}…</code></dd>{{end}}
       <dt>{{t "angelegt"}}</dt><dd>{{.Created.Format "02.01.2006 15:04"}}</dd>
@@ -179,7 +179,7 @@
 <div class="mcp-row{{if not .Active}} mcp-off{{end}}">
   <i class="ti ti-{{if .Connector}}plug-connected{{else}}key{{end}}" aria-hidden="true"></i>
   <div class="mcp-name"><b>{{if $neu}}<a href="/mcp-zugang?zugang={{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</b>
-    <span>{{.UserName}} · {{if .Connector}}{{t "Verbindung"}}{{else}}{{.Prefix}}…{{end}} · {{if .CanWrite}}<b>{{t "lesen und schreiben"}}</b>{{else}}{{t "nur lesen"}}{{end}}{{if .Setup}} · <b>{{t "Einrichten"}}</b>{{end}} · {{t "angelegt"}} {{.Created.Format "02.01.2006"}} · {{if .Revoked}}{{t "zurückgezogen"}}{{else if .Active}}{{t "gültig bis"}} {{.Expires.Format "02.01.2006"}}{{else}}{{t "abgelaufen"}}{{end}}{{if .LastUsed}} · {{t "zuletzt genutzt"}} {{.LastUsed.Format "02.01.2006 15:04"}}{{end}}</span></div>
+    <span>{{.UserName}} · {{if .Connector}}{{t "Verbindung"}}{{else}}{{.Prefix}}…{{end}} · {{if .Setup}}{{t "Vorgänge"}}: {{end}}{{if .CanWrite}}<b>{{t "lesen und schreiben"}}</b>{{else}}{{t "nur lesen"}}{{end}}{{if .Setup}} · <b>{{t "Einrichten"}}: {{t "ja"}}</b>{{end}} · {{t "angelegt"}} {{.Created.Format "02.01.2006"}} · {{if .Revoked}}{{t "zurückgezogen"}}{{else if .Active}}{{t "gültig bis"}} {{.Expires.Format "02.01.2006"}}{{else}}{{t "abgelaufen"}}{{end}}{{if .LastUsed}} · {{t "zuletzt genutzt"}} {{.LastUsed.Format "02.01.2006 15:04"}}{{end}}</span></div>
   {{if .Active}}<form method="post" action="/mcp-zugang/{{.ID}}/revoke" onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "Zugangsschlüssel zurückziehen? Programme damit verlieren sofort den Zugang."}}">{{if $neu}}<input type="hidden" name="zurueck" value="{{$zurueck}}">{{end}}<button type="submit" class="btn btn-small"><i class="ti ti-ban"></i> {{t "Zurückziehen"}}</button></form>{{end}}
 </div>
 {{end}}{{end}}

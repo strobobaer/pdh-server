@@ -7594,5 +7594,9 @@
   "letzte 7 Tage · %d in 90 Tagen": "последни 7 дена · %d за 90 дена",
   "zurückgenommen": "вратено",
   "Änderung zurückgenommen.": "Измената е вратена.",
-  "Übernehmen kann, wer die betroffene Seite bearbeiten darf.": "Може да преземе тој што смее да ја уредува засегнатата страница."
+  "Übernehmen kann, wer die betroffene Seite bearbeiten darf.": "Може да преземе тој што смее да ја уредува засегнатата страница.",
+  "Datensatz öffnen": "Отвори запис",
+  "ausgeblendet – keine Berechtigung": "скриено – нема дозвола",
+  "Zurücknehmen würde die Checkliste löschen – das darf nur, wer die Wartung verwaltet.": "Враќањето би ја избришало листата за проверка – тоа смее само администраторот на одржувањето.",
+  "Nicht übernommen – inzwischen geändert. Bitte die KI einen neuen Vorschlag machen lassen.": "Не е преземено – во меѓувреме е изменето. Нека ВИ направи нов предлог."
 }

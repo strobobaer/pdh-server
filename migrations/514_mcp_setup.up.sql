@@ -10,7 +10,7 @@ ALTER TABLE mcp_tokens ADD COLUMN IF NOT EXISTS setup boolean NOT NULL DEFAULT f
 CREATE TABLE IF NOT EXISTS mcp_setup_changes (
     id         uuid PRIMARY KEY DEFAULT pdh_uuid_v7(),
     token_id   uuid REFERENCES mcp_tokens(id) ON DELETE SET NULL,
-    user_id    uuid REFERENCES users(id) ON DELETE CASCADE,
+    user_id    uuid REFERENCES users(id) ON DELETE SET NULL,
     area       text NOT NULL,
     record_id  text NOT NULL DEFAULT '',
     title      text NOT NULL DEFAULT '',

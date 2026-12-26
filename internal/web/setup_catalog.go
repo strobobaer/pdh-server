@@ -211,7 +211,7 @@ func (h *Handler) SetupReasonsWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	switch _, err := h.saveSetupReason(ctx, id, r.FormValue("name"), r.FormValue("active") != "0"); {
+	switch _, err := h.saveSetupReason(ctx, h.db, id, r.FormValue("name"), r.FormValue("active") != "0"); {
 	case err != nil:
 		setupCatalogRedirect(w, r, "", err)
 	default:
@@ -221,8 +221,8 @@ func (h *Handler) SetupReasonsWeb(w http.ResponseWriter, r *http.Request) {
 
 // saveSetupReason: gemeinsamer Prüf- und Speicherweg der Seite und des KI-Zugangs; id leer =
 // anlegen. Der Fehler ist für Anwender formuliert.
-func (h *Handler) saveSetupReason(ctx context.Context, id, rawName string, active bool) (string, error) {
-	st := h.setupStore()
+func (h *Handler) saveSetupReason(ctx context.Context, q setupDB, id, rawName string, active bool) (string, error) {
+	st := ruesten.NewStore(q)
 	name := strings.Join(strings.Fields(rawName), " ")
 	if name == "" || utf8.RuneCountInString(name) > 80 {
 		return "", errors.New("Grund: Name von 1 bis 80 Zeichen.")
@@ -232,7 +232,7 @@ func (h *Handler) saveSetupReason(ctx context.Context, id, rawName string, activ
 		if reason.Key = setupReasonKey(name); reason.Key == "" {
 			reason.Key = "grund"
 		}
-		reason.Key = h.setupFreeKey(ctx, reason.Key)
+		reason.Key = setupFreeKey(ctx, q, reason.Key)
 	} else { // Reihenfolge und Schlüssel bleiben
 		all, err := st.Reasons(ctx)
 		if err != nil {
@@ -256,10 +256,10 @@ func (h *Handler) saveSetupReason(ctx context.Context, id, rawName string, activ
 }
 
 // setupFreeKey hängt bei einem schon vergebenen Schlüssel eine Nummer an.
-func (h *Handler) setupFreeKey(ctx context.Context, key string) string {
+func setupFreeKey(ctx context.Context, q setupDB, key string) string {
 	for n, k := 2, key; ; n++ {
 		var used bool
-		if h.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM setup_reasons WHERE key = $1)`, k).Scan(&used) != nil || !used {
+		if q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM setup_reasons WHERE key = $1)`, k).Scan(&used) != nil || !used {
 			return k
 		}
 		k = fmt.Sprintf("%s_%d", key, n)
@@ -299,7 +299,7 @@ func (h *Handler) SetupButtonsWeb(w http.ResponseWriter, r *http.Request) {
 		setupCatalogRedirect(w, r, "", err)
 		return
 	}
-	if _, err := h.saveSetupButton(r.Context(), id, name, reasonID, r.FormValue("active") != "0"); err != nil {
+	if _, err := h.saveSetupButton(r.Context(), h.db, id, name, reasonID, r.FormValue("active") != "0"); err != nil {
 		setupCatalogRedirect(w, r, "", err)
 		return
 	}
@@ -307,13 +307,13 @@ func (h *Handler) SetupButtonsWeb(w http.ResponseWriter, r *http.Request) {
 }
 
 // saveSetupButton: gemeinsamer Speicherweg der Seite und des KI-Zugangs (Prüfung: checkSetupButton).
-func (h *Handler) saveSetupButton(ctx context.Context, id, name, reasonID string, active bool) (string, error) {
+func (h *Handler) saveSetupButton(ctx context.Context, q setupDB, id, name, reasonID string, active bool) (string, error) {
 	name, reasonID, err := checkSetupButton(name, reasonID)
 	if err != nil {
 		return "", err
 	}
 	b := &ruesten.Button{ID: id, Name: name, ReasonID: reasonID, Active: active}
-	err = h.setupStore().SaveButton(ctx, b)
+	err = ruesten.NewStore(q).SaveButton(ctx, b)
 	switch {
 	case errors.Is(err, ruesten.ErrNotFound):
 		return "", errors.New("Rüsttaste nicht gefunden.")

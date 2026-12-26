@@ -152,7 +152,7 @@ func (h *Handler) DowntimeReasonsWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if _, err := h.saveDowntimeReason(ctx, id, r.FormValue("name"), r.FormValue("active") != "0"); err != nil {
+	if _, err := h.saveDowntimeReason(ctx, h.db, id, r.FormValue("name"), r.FormValue("active") != "0"); err != nil {
 		setupCatalogRedirect(w, r, "", err)
 		return
 	}
@@ -161,13 +161,13 @@ func (h *Handler) DowntimeReasonsWeb(w http.ResponseWriter, r *http.Request) {
 
 // saveDowntimeReason: gemeinsamer Prüf- und Speicherweg der Seite und des KI-Zugangs; id leer =
 // anlegen. Der Fehler ist für Anwender formuliert.
-func (h *Handler) saveDowntimeReason(ctx context.Context, id, rawName string, active bool) (string, error) {
+func (h *Handler) saveDowntimeReason(ctx context.Context, q setupDB, id, rawName string, active bool) (string, error) {
 	name := strings.Join(strings.Fields(rawName), " ")
 	if name == "" || utf8.RuneCountInString(name) > 80 {
 		return "", errors.New("Stillstandsgrund: Name von 1 bis 80 Zeichen.")
 	}
 	reason := &stillstand.Reason{ID: id, Name: name, Active: active}
-	err := h.downtimeStore().SaveReason(ctx, reason)
+	err := stillstand.NewStore(q).SaveReason(ctx, reason)
 	switch {
 	case errors.Is(err, stillstand.ErrNotFound):
 		return "", errors.New("Grund nicht gefunden.")
