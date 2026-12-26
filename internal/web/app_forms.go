@@ -430,15 +430,15 @@ func (h *Handler) appFormSeen(r *http.Request, values url.Values, photos []appFo
 				continue
 			}
 			n++
-			sum, ok := seen[a.ID]
-			if !ok && a.ClientID != "" {
-				sum, ok = seen[a.ClientID]
+			id := a.ClientID // genau die ausgegebene Kennung (files[].id)
+			if id == "" {
+				id = a.ID
 			}
-			if !ok || sum != strings.ToLower(appFormAttSha(a)) {
+			if sum, ok := seen[id]; !ok || sum != strings.ToLower(appFormAttSha(a)) {
 				return false, nil
 			}
 		}
-		if n != len(seen) {
+		if n != len(seen) || n != len(photos) { // nichts Unbenutztes und nichts doppelt
 			return false, nil
 		}
 		answers, probs := h.formReadAnswers(r, document.SchemaOf(fi.Def), values)

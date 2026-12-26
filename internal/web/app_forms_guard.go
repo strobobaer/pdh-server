@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -70,24 +71,18 @@ func (h *Handler) appFormsSomewhere(r *http.Request) bool {
 // ── Bau-Sperre ──────────────────────────────────────────────────────────────
 
 // formAppSiteCheck: die letzte Prüfung der App-Schreibwege, unmittelbar vor dem Commit. Nur wenn das Formular an
-// einer Anlage hängt (Bezug, Vorgang oder Bezugsfeld), wird die gemeinsame Bau-Sperre genommen und der Stand frisch
+// einer Anlage hängen kann (Anlage, Vorgang oder Bezugsfeld), wird die gemeinsame Bau-Sperre genommen und der Stand frisch
 // gelesen – über dieselbe Transaktion, ohne zweite Verbindung. fi = nil: neuer Entwurf ohne Antworten.
 func (h *Handler) formAppSiteCheck(ctx context.Context, tx pgx.Tx, r *http.Request, kind, art, id string, fi *formInst) error {
 	var sites []string
+	var recordTable string // Vorgang, dessen Anlage erst unter der Sperre gelesen wird (er kann gerade umziehen)
 	switch kind {
 	case document.RefAsset:
 		sites = append(sites, id)
 	case document.RefRecord:
 		ra, known := formRecordArts[art]
 		if _, exempt := constructionExempt[art]; known && !exempt {
-			var infra string
-			err := tx.QueryRow(ctx, `SELECT COALESCE(infrastructure_id::text, '') FROM `+ra.Table+` WHERE id = $1::uuid`, id).Scan(&infra)
-			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-				return err
-			}
-			if infra != "" {
-				sites = append(sites, infra)
-			}
+			recordTable = ra.Table
 		}
 	}
 	if fi != nil {
@@ -111,11 +106,21 @@ func (h *Handler) formAppSiteCheck(ctx context.Context, tx pgx.Tx, r *http.Reque
 			}
 		}
 	}
-	if len(sites) == 0 {
+	if len(sites) == 0 && recordTable == "" {
 		return nil
 	}
 	if err := lockConstructionShared(ctx, tx); err != nil {
 		return err
+	}
+	if recordTable != "" { // FOR SHARE: auch ein Umzug nach dieser Prüfung wartet bis zum Commit
+		var infra string
+		err := tx.QueryRow(ctx, `SELECT COALESCE(infrastructure_id::text, '') FROM `+recordTable+` WHERE id = $1::uuid FOR SHARE`, id).Scan(&infra)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if infra != "" {
+			sites = append(sites, infra)
+		}
 	}
 	snap, err := loadConstructionSnapshotOn(ctx, tx)
 	if err != nil {
@@ -135,8 +140,13 @@ func (h *Handler) formAppSiteCheck(ctx context.Context, tx pgx.Tx, r *http.Reque
 
 // appTxSlots: je Pool höchstens ein Viertel seiner Verbindungen für gleichzeitige App-Schreibtransaktionen. Die
 // gemeinsamen Funktionen mit der Seite am PC fragen während der Transaktion über den Pool nach; ohne Grenze könnten
-// viele Abgaben den Pool belegen und gegenseitig aufeinander warten.
+// viele Abgaben den Pool belegen und gegenseitig aufeinander warten. Eine verschachtelte Abfrage braucht dabei eine
+// zweite Verbindung: ein Pool mit nur einer (MaxConns=1) ist im Betrieb nicht vorgesehen.
 var appTxSlots sync.Map // *pgxpool.Pool → chan struct{}
+
+// Fristen für das Warten auf den Platz und für die Schreibtransaktion samt Prüfungen (Variablen für den Test); danach
+// antwortet die App-Schnittstelle 503 und die App versucht es später noch einmal.
+var appTxWait, appTxMax = 10 * time.Second, 30 * time.Second
 
 func (h *Handler) appTxSlot(ctx context.Context) (func(), error) {
 	pool := h.db
@@ -145,12 +155,24 @@ func (h *Handler) appTxSlot(ctx context.Context) (func(), error) {
 		v, _ = appTxSlots.LoadOrStore(pool, make(chan struct{}, max(1, int(pool.Config().MaxConns)/4)))
 	}
 	slots := v.(chan struct{})
+	ctx, cancel := context.WithTimeout(ctx, appTxWait)
+	defer cancel()
 	select {
 	case slots <- struct{}{}:
 		return func() { <-slots }, nil
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+}
+
+// appTx: Platz holen und die Anfrage für die Schreibtransaktion befristen; done gibt beides frei.
+func (h *Handler) appTx(r *http.Request) (*http.Request, func(), error) {
+	release, err := h.appTxSlot(r.Context())
+	if err != nil {
+		return r, nil, err
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), appTxMax)
+	return r.WithContext(ctx), func() { cancel(); release() }, nil
 }
 
 // ── Datenbankfehler beim Bezug ──────────────────────────────────────────────

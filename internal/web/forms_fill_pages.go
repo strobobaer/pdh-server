@@ -396,11 +396,12 @@ func (h *Handler) formDraftCreate(r *http.Request, doc *document.Document, rev *
 		return "", http.StatusInternalServerError, tr(h.requestLang(r), "Das Formular konnte nicht angelegt werden.")
 	}
 	if app != nil {
-		release, err := h.appTxSlot(ctx)
+		rr, done, err := h.appTx(r)
 		if err != nil {
 			return failed(err)
 		}
-		defer release()
+		defer done()
+		r, ctx = rr, rr.Context()
 	}
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
@@ -857,12 +858,13 @@ func (h *Handler) formInstStore(r *http.Request, id string, auto, submit bool, p
 	ctx := r.Context()
 	u := getUser(r)
 	if appDevice(r) != nil {
-		release, err := h.appTxSlot(ctx)
+		rr, done, err := h.appTx(r)
 		if err != nil {
 			res.Err = err
 			return res
 		}
-		defer release()
+		defer done()
+		r, ctx = rr, rr.Context()
 	}
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
@@ -1420,11 +1422,12 @@ func (h *Handler) formSignStore(r *http.Request, id, key string, data []byte, ve
 	ctx := r.Context()
 	del := data == nil
 	if appDevice(r) != nil {
-		release, err := h.appTxSlot(ctx)
+		rr, done, err := h.appTx(r)
 		if err != nil {
 			return broken(err)
 		}
-		defer release()
+		defer done()
+		r, ctx = rr, rr.Context()
 	}
 	tx, err := h.db.Begin(ctx)
 	if err != nil {

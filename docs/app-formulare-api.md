@@ -124,7 +124,8 @@ Körper bei `sign` (JSON):
 ```
 
 - `answers`: der ganze Stand, den die Person beim Unterschreiben gesehen hat (Werte wie in Abschnitt 5).
-- `photos`: alle Fotos, die sie dabei gesehen hat (leer: `[]`), je `id` (= `files[].id`) und `sha256`
+- `photos`: alle Fotos, die sie dabei gesehen hat (leer: `[]`), jedes genau einmal, je `id` (= `files[].id`, nicht
+  `server_id`) und `sha256`
   (SHA-256, hexadezimal). Für eigene Fotos rechnet die App die Prüfsumme über **genau die gesendeten Bytes** – das
   geht ohne Verbindung; der Server rechnet Bilder um, verglichen wird trotzdem mit dem Gesendeten. Für am PC
   angehängte Fotos gilt `files[].sha256` aus dem Stand.
