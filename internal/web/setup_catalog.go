@@ -211,12 +211,23 @@ func (h *Handler) SetupReasonsWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	name := strings.Join(strings.Fields(r.FormValue("name")), " ")
-	if name == "" || utf8.RuneCountInString(name) > 80 {
-		setupCatalogRedirect(w, r, "", errors.New("Grund: Name von 1 bis 80 Zeichen."))
-		return
+	switch _, err := h.saveSetupReason(ctx, id, r.FormValue("name"), r.FormValue("active") != "0"); {
+	case err != nil:
+		setupCatalogRedirect(w, r, "", err)
+	default:
+		setupCatalogRedirect(w, r, "Grund gespeichert.", nil)
 	}
-	reason := &ruesten.Reason{ID: id, Name: name, Active: r.FormValue("active") != "0"}
+}
+
+// saveSetupReason: gemeinsamer Prüf- und Speicherweg der Seite und des KI-Zugangs; id leer =
+// anlegen. Der Fehler ist für Anwender formuliert.
+func (h *Handler) saveSetupReason(ctx context.Context, id, rawName string, active bool) (string, error) {
+	st := h.setupStore()
+	name := strings.Join(strings.Fields(rawName), " ")
+	if name == "" || utf8.RuneCountInString(name) > 80 {
+		return "", errors.New("Grund: Name von 1 bis 80 Zeichen.")
+	}
+	reason := &ruesten.Reason{ID: id, Name: name, Active: active}
 	if id == "" {
 		if reason.Key = setupReasonKey(name); reason.Key == "" {
 			reason.Key = "grund"
@@ -225,8 +236,7 @@ func (h *Handler) SetupReasonsWeb(w http.ResponseWriter, r *http.Request) {
 	} else { // Reihenfolge und Schlüssel bleiben
 		all, err := st.Reasons(ctx)
 		if err != nil {
-			setupCatalogRedirect(w, r, "", errors.New("Der Grund konnte nicht gespeichert werden."))
-			return
+			return "", errors.New("Der Grund konnte nicht gespeichert werden.")
 		}
 		for _, x := range all {
 			if x.ID == id {
@@ -237,13 +247,12 @@ func (h *Handler) SetupReasonsWeb(w http.ResponseWriter, r *http.Request) {
 	err := st.SaveReason(ctx, reason)
 	switch {
 	case errors.Is(err, ruesten.ErrNotFound):
-		setupCatalogRedirect(w, r, "", errors.New("Grund nicht gefunden."))
+		return "", errors.New("Grund nicht gefunden.")
 	case err != nil:
 		componentLog("rüstzeiten").Error().Err(err).Msg("grund speichern")
-		setupCatalogRedirect(w, r, "", errors.New("Der Grund konnte nicht gespeichert werden."))
-	default:
-		setupCatalogRedirect(w, r, "Grund gespeichert.", nil)
+		return "", errors.New("Der Grund konnte nicht gespeichert werden.")
 	}
+	return reason.ID, nil
 }
 
 // setupFreeKey hängt bei einem schon vergebenen Schlüssel eine Nummer an.
@@ -259,8 +268,12 @@ func (h *Handler) setupFreeKey(ctx context.Context, key string) string {
 
 // readSetupButtonForm prüft Name (höchstens 60 Zeichen) und Grund.
 func readSetupButtonForm(r *http.Request) (name, reasonID string, err error) {
-	name = strings.Join(strings.Fields(r.FormValue("name")), " ")
-	reasonID = strings.TrimSpace(r.FormValue("reason_id"))
+	return checkSetupButton(r.FormValue("name"), r.FormValue("reason_id"))
+}
+
+func checkSetupButton(rawName, rawReason string) (name, reasonID string, err error) {
+	name = strings.Join(strings.Fields(rawName), " ")
+	reasonID = strings.TrimSpace(rawReason)
 	switch {
 	case name == "" || utf8.RuneCountInString(name) > 60:
 		err = errors.New("Rüsttaste: Name von 1 bis 60 Zeichen.")
@@ -286,16 +299,29 @@ func (h *Handler) SetupButtonsWeb(w http.ResponseWriter, r *http.Request) {
 		setupCatalogRedirect(w, r, "", err)
 		return
 	}
-	err = h.setupStore().SaveButton(r.Context(), &ruesten.Button{ID: id, Name: name, ReasonID: reasonID, Active: r.FormValue("active") != "0"})
+	if _, err := h.saveSetupButton(r.Context(), id, name, reasonID, r.FormValue("active") != "0"); err != nil {
+		setupCatalogRedirect(w, r, "", err)
+		return
+	}
+	setupCatalogRedirect(w, r, "Rüsttaste gespeichert.", nil)
+}
+
+// saveSetupButton: gemeinsamer Speicherweg der Seite und des KI-Zugangs (Prüfung: checkSetupButton).
+func (h *Handler) saveSetupButton(ctx context.Context, id, name, reasonID string, active bool) (string, error) {
+	name, reasonID, err := checkSetupButton(name, reasonID)
+	if err != nil {
+		return "", err
+	}
+	b := &ruesten.Button{ID: id, Name: name, ReasonID: reasonID, Active: active}
+	err = h.setupStore().SaveButton(ctx, b)
 	switch {
 	case errors.Is(err, ruesten.ErrNotFound):
-		setupCatalogRedirect(w, r, "", errors.New("Rüsttaste nicht gefunden."))
+		return "", errors.New("Rüsttaste nicht gefunden.")
 	case err != nil:
 		componentLog("rüstzeiten").Error().Err(err).Msg("rüsttaste speichern")
-		setupCatalogRedirect(w, r, "", errors.New("Die Rüsttaste konnte nicht gespeichert werden."))
-	default:
-		setupCatalogRedirect(w, r, "Rüsttaste gespeichert.", nil)
+		return "", errors.New("Die Rüsttaste konnte nicht gespeichert werden.")
 	}
+	return b.ID, nil
 }
 
 // SetupButtonMoveWeb: POST /setup/buttons/{id}/move-web (dir=up|down).

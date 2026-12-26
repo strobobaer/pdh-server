@@ -152,21 +152,30 @@ func (h *Handler) DowntimeReasonsWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	name := strings.Join(strings.Fields(r.FormValue("name")), " ")
-	if name == "" || utf8.RuneCountInString(name) > 80 {
-		setupCatalogRedirect(w, r, "", errors.New("Stillstandsgrund: Name von 1 bis 80 Zeichen."))
+	if _, err := h.saveDowntimeReason(ctx, id, r.FormValue("name"), r.FormValue("active") != "0"); err != nil {
+		setupCatalogRedirect(w, r, "", err)
 		return
 	}
-	err := st.SaveReason(ctx, &stillstand.Reason{ID: id, Name: name, Active: r.FormValue("active") != "0"})
+	setupCatalogRedirect(w, r, "Grund gespeichert.", nil)
+}
+
+// saveDowntimeReason: gemeinsamer Prüf- und Speicherweg der Seite und des KI-Zugangs; id leer =
+// anlegen. Der Fehler ist für Anwender formuliert.
+func (h *Handler) saveDowntimeReason(ctx context.Context, id, rawName string, active bool) (string, error) {
+	name := strings.Join(strings.Fields(rawName), " ")
+	if name == "" || utf8.RuneCountInString(name) > 80 {
+		return "", errors.New("Stillstandsgrund: Name von 1 bis 80 Zeichen.")
+	}
+	reason := &stillstand.Reason{ID: id, Name: name, Active: active}
+	err := h.downtimeStore().SaveReason(ctx, reason)
 	switch {
 	case errors.Is(err, stillstand.ErrNotFound):
-		setupCatalogRedirect(w, r, "", errors.New("Grund nicht gefunden."))
+		return "", errors.New("Grund nicht gefunden.")
 	case err != nil:
 		componentLog("stillstand").Error().Err(err).Msg("grund speichern")
-		setupCatalogRedirect(w, r, "", errors.New("Der Grund konnte nicht gespeichert werden."))
-	default:
-		setupCatalogRedirect(w, r, "Grund gespeichert.", nil)
+		return "", errors.New("Der Grund konnte nicht gespeichert werden.")
 	}
+	return reason.ID, nil
 }
 
 // DowntimeReasonMoveWeb: POST /downtime/reasons/{id}/move-web (dir=up|down).

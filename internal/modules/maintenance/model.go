@@ -353,6 +353,8 @@ type PlanInput struct {
 	// Altform der API: interval (daily…yearly) statt Einheit/Anzahl
 	Interval   Interval `json:"interval,omitempty"`
 	FirstDueAt string   `json:"first_due_at,omitempty"`
+	// Inactive: neuer Plan ausgeschaltet anlegen (KI-Zugang „Einrichten“; nie aus der API).
+	Inactive bool `json:"-"`
 }
 
 // PlanChecklistInput: Vorlage am Plan mit Takt.

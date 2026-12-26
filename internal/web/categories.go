@@ -238,13 +238,13 @@ func (h *Handler) CategorySaveWeb(w http.ResponseWriter, r *http.Request) {
 	// Felder würden sonst geleert).
 	denied := false
 	err := func() error {
-		if name == "" || len([]rune(name)) > 60 {
-			return errors.New("Bitte einen Namen (max. 60 Zeichen) angeben.")
+		if err := checkCategoryName(name); err != nil {
+			return err
 		}
 		if !colorRe.MatchString(color) {
 			color = "#6366f1"
 		}
-		if !strings.HasPrefix(icon, "ti-") || strings.ContainsAny(icon, " \"'<>") {
+		if !categoryIconOK(icon) {
 			icon = "ti-hash"
 		}
 		tx, err := h.db.Begin(ctx)
@@ -272,15 +272,7 @@ func (h *Handler) CategorySaveWeb(w http.ResponseWriter, r *http.Request) {
 			denied = true
 			return errCategoryAssignDenied
 		}
-		if id == "" {
-			if err := tx.QueryRow(ctx, `INSERT INTO categories (name, color, icon, sort_order, assign_group_id, assign_user_id, responsible_user_id)
-				VALUES ($1, $2, $3, $4, NULLIF($5, '')::uuid, NULLIF($6, '')::uuid, NULLIF($7, '')::uuid) RETURNING id::text`,
-				name, color, icon, sort, next.Group, next.User, next.Responsible).Scan(&id); err != nil {
-				return err
-			}
-		} else if _, err := tx.Exec(ctx, `UPDATE categories SET name = $2, color = $3, icon = $4, sort_order = $5,
-			assign_group_id = NULLIF($6, '')::uuid, assign_user_id = NULLIF($7, '')::uuid, responsible_user_id = NULLIF($8, '')::uuid
-			WHERE id = $1::uuid`, id, name, color, icon, sort, next.Group, next.User, next.Responsible); err != nil {
+		if id, err = storeCategory(ctx, tx, id, name, color, icon, sort, next); err != nil {
 			return err
 		}
 		return tx.Commit(ctx)
@@ -299,6 +291,33 @@ func (h *Handler) CategorySaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	h.iconChoicesChanged() // gewähltes Symbol sofort in die Symbol-Stildatei einbetten
 	http.Redirect(w, r, "/categories?c="+url.QueryEscape(id)+"&msg="+url.QueryEscape("Kategorie #"+name+" gespeichert."), http.StatusSeeOther)
+}
+
+// checkCategoryName, categoryIconOK, storeCategory: gemeinsamer Prüf- und Speicherweg der Seite
+// „Kategorien“ und des KI-Zugangs (mcp_setup.go).
+func checkCategoryName(name string) error {
+	if name == "" || len([]rune(name)) > 60 {
+		return errors.New("Bitte einen Namen (max. 60 Zeichen) angeben.")
+	}
+	return nil
+}
+
+func categoryIconOK(icon string) bool {
+	return strings.HasPrefix(icon, "ti-") && !strings.ContainsAny(icon, " \"'<>")
+}
+
+// storeCategory legt an (id leer) oder ändert; liefert die Kennung.
+func storeCategory(ctx context.Context, tx pgx.Tx, id, name, color, icon string, sort int, next assignValues) (string, error) {
+	if id == "" {
+		err := tx.QueryRow(ctx, `INSERT INTO categories (name, color, icon, sort_order, assign_group_id, assign_user_id, responsible_user_id)
+			VALUES ($1, $2, $3, $4, NULLIF($5, '')::uuid, NULLIF($6, '')::uuid, NULLIF($7, '')::uuid) RETURNING id::text`,
+			name, color, icon, sort, next.Group, next.User, next.Responsible).Scan(&id)
+		return id, err
+	}
+	_, err := tx.Exec(ctx, `UPDATE categories SET name = $2, color = $3, icon = $4, sort_order = $5,
+		assign_group_id = NULLIF($6, '')::uuid, assign_user_id = NULLIF($7, '')::uuid, responsible_user_id = NULLIF($8, '')::uuid
+		WHERE id = $1::uuid`, id, name, color, icon, sort, next.Group, next.User, next.Responsible)
+	return id, err
 }
 
 var (

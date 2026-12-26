@@ -13,6 +13,10 @@
 .mcp-code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font-family:monospace;font-size:var(--fs-sm);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3)}
 .mcp-row{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}
 .mcp-row:last-child{border-bottom:0}
+.mcp-change{border-bottom:1px solid var(--border);padding:var(--sp-2) 0;font-size:var(--fs-sm)}
+.mcp-change summary{cursor:pointer}
+.mcp-diff{width:100%;margin:var(--sp-2) 0;table-layout:fixed}
+.mcp-diff th,.mcp-diff td{text-align:left;vertical-align:top;white-space:pre-line;overflow-wrap:anywhere;padding:var(--sp-1)}
 .mcp-name{flex:1 1 240px;min-width:0;display:flex;flex-direction:column}
 .mcp-name span{font-size:var(--fs-sm);color:var(--muted);overflow-wrap:anywhere}
 .mcp-off{opacity:.6}
@@ -45,7 +49,7 @@
 
   {{if .NewToken}}
   <div class="mcp-new" role="status">
-    <b><i class="ti ti-key"></i> {{t "Neuer Zugangsschlüssel"}}: {{.NewName}} · {{if eq .NewScope "write"}}{{t "lesen und schreiben"}}{{else}}{{t "nur lesen"}}{{end}}</b>
+    <b><i class="ti ti-key"></i> {{t "Neuer Zugangsschlüssel"}}: {{.NewName}} · {{if eq .NewScope "write"}}{{t "lesen und schreiben"}}{{else}}{{t "nur lesen"}}{{end}}{{if .NewSetup}} · {{t "Einrichten"}}{{end}}</b>
     <div class="mcp-key"><input id="mcp-token" class="form-input" readonly value="{{.NewToken}}" aria-label="{{t "Zugangsschlüssel"}}">
       <button type="button" class="btn btn-small" onclick="var i=document.getElementById('mcp-token');i.select();if(navigator.clipboard)navigator.clipboard.writeText(i.value);"><i class="ti ti-copy"></i> {{t "Kopieren"}}</button></div>
     <span class="mcp-note">{{t "Nur jetzt sichtbar – das PDH speichert den Schlüssel nicht lesbar. Wie ein Kennwort behandeln und nicht weitergeben."}}</span>
@@ -59,7 +63,7 @@
     <div class="card-title"><span><i class="ti ti-{{if .Connector}}plug-connected{{else}}key{{end}}"></i> {{.Name}}</span></div>
     <dl class="mcp-dl">
       <dt>{{t "Art"}}</dt><dd>{{if .Connector}}{{t "Verbindung über die Anmeldung"}}{{else}}{{t "Zugangsschlüssel"}}{{end}}</dd>
-      <dt>{{t "Stufe"}}</dt><dd>{{if .CanWrite}}{{t "lesen und schreiben"}}{{else}}{{t "nur lesen"}}{{end}}</dd>
+      <dt>{{t "Stufe"}}</dt><dd>{{if .CanWrite}}{{t "lesen und schreiben"}}{{else}}{{t "nur lesen"}}{{end}}{{if .Setup}} · {{t "Einrichten"}}{{end}}</dd>
       <dt>{{t "Person"}}</dt><dd>{{.UserName}}</dd>
       {{if not .Connector}}<dt>{{t "Kennung"}}</dt><dd><code>{{.Prefix}}…</code></dd>{{end}}
       <dt>{{t "angelegt"}}</dt><dd>{{.Created.Format "02.01.2006 15:04"}}</dd>
@@ -96,9 +100,28 @@
         <select id="mcp-scope" class="form-input" name="scope">
           <option value="read" selected>{{t "nur lesen"}}</option>
           <option value="write">{{t "lesen und schreiben"}}</option></select></div>{{end}}
+      {{if .CanSetup}}<div class="form-group"><label class="form-label" for="mcp-setup">{{t "Einrichten"}}</label>
+        <label style="display:flex;gap:var(--sp-2);align-items:center"><input id="mcp-setup" type="checkbox" name="setup" value="1"> {{t "Vorlagen, Pläne und Kataloge anlegen und ändern"}}</label></div>{{end}}
     </div>
     <div style="margin-top:var(--sp-3)"><button type="submit" class="btn btn-primary"><i class="ti ti-key"></i> {{t "Anlegen"}}</button></div>
   </form>
+  {{end}}
+
+  {{if .Show "aenderungen"}}
+  <section class="card" id="mcp-changes">
+    <div class="card-title"><span><i class="ti ti-arrow-back-up"></i> {{t "KI-Änderungen"}}</span></div>
+    <p class="mcp-note">{{t "Was die KI beim Einrichten direkt geändert hat, mit dem Stand davor. „Zurücknehmen“ geht 90 Tage lang und nur, solange seither niemand etwas geändert hat. Angelegtes wird dabei ausgeschaltet."}}</p>
+    {{if .ChangesErr}}<div class="mcp-msg" role="status"><i class="ti ti-alert-circle"></i> {{t "Die Änderungen sind gerade nicht lesbar – bitte später noch einmal öffnen."}}</div>{{end}}
+    {{range .Changes}}
+    <details class="mcp-change" id="kc-{{.ID}}">
+      <summary><b>{{t .AreaLabel}}</b>{{if .Title}} · {{.Title}}{{end}} · {{if .New}}{{t "angelegt"}}{{else}}{{t "geändert"}}{{end}} {{.Created.Local.Format "02.01.2006 15:04"}}{{if .UserName}} · {{.UserName}}{{end}}{{if .TokenName}} · {{.TokenName}}{{end}}{{if .UndoneAt}} · <b>{{t "zurückgenommen"}}</b>{{end}}</summary>
+      <table class="mcp-diff"><thead><tr><th>{{t "Feld"}}</th><th>{{t "Vorher"}}</th><th>{{t "Nachher"}}</th></tr></thead>
+        <tbody>{{range .Lines}}<tr><th>{{t .Label}}</th><td>{{.Old}}</td><td>{{.New}}</td></tr>{{end}}</tbody></table>
+      {{if not .UndoneAt}}<form method="post" action="/mcp-zugang/aenderung/{{.ID}}/zuruecknehmen">
+        <button type="submit" class="btn btn-small"><i class="ti ti-arrow-back-up"></i> {{t "Zurücknehmen"}}</button></form>{{end}}
+    </details>
+    {{else}}{{if not .ChangesErr}}<p class="mcp-note">{{t "Noch keine Änderungen."}}</p>{{end}}{{end}}
+  </section>
   {{end}}
 
   {{if .Show "loeschen"}}
@@ -156,7 +179,7 @@
 <div class="mcp-row{{if not .Active}} mcp-off{{end}}">
   <i class="ti ti-{{if .Connector}}plug-connected{{else}}key{{end}}" aria-hidden="true"></i>
   <div class="mcp-name"><b>{{if $neu}}<a href="/mcp-zugang?zugang={{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</b>
-    <span>{{.UserName}} · {{if .Connector}}{{t "Verbindung"}}{{else}}{{.Prefix}}…{{end}} · {{if .CanWrite}}<b>{{t "lesen und schreiben"}}</b>{{else}}{{t "nur lesen"}}{{end}} · {{t "angelegt"}} {{.Created.Format "02.01.2006"}} · {{if .Revoked}}{{t "zurückgezogen"}}{{else if .Active}}{{t "gültig bis"}} {{.Expires.Format "02.01.2006"}}{{else}}{{t "abgelaufen"}}{{end}}{{if .LastUsed}} · {{t "zuletzt genutzt"}} {{.LastUsed.Format "02.01.2006 15:04"}}{{end}}</span></div>
+    <span>{{.UserName}} · {{if .Connector}}{{t "Verbindung"}}{{else}}{{.Prefix}}…{{end}} · {{if .CanWrite}}<b>{{t "lesen und schreiben"}}</b>{{else}}{{t "nur lesen"}}{{end}}{{if .Setup}} · <b>{{t "Einrichten"}}</b>{{end}} · {{t "angelegt"}} {{.Created.Format "02.01.2006"}} · {{if .Revoked}}{{t "zurückgezogen"}}{{else if .Active}}{{t "gültig bis"}} {{.Expires.Format "02.01.2006"}}{{else}}{{t "abgelaufen"}}{{end}}{{if .LastUsed}} · {{t "zuletzt genutzt"}} {{.LastUsed.Format "02.01.2006 15:04"}}{{end}}</span></div>
   {{if .Active}}<form method="post" action="/mcp-zugang/{{.ID}}/revoke" onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "Zugangsschlüssel zurückziehen? Programme damit verlieren sofort den Zugang."}}">{{if $neu}}<input type="hidden" name="zurueck" value="{{$zurueck}}">{{end}}<button type="submit" class="btn btn-small"><i class="ti ti-ban"></i> {{t "Zurückziehen"}}</button></form>{{end}}
 </div>
 {{end}}{{end}}

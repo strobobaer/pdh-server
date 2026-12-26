@@ -220,11 +220,11 @@ func (r *Repository) CreatePlan(ctx context.Context, in *PlanInput, userID strin
 			assigned_to, responsible_to, assigned_group_id, cost_center_id, active, next_due_at, created_by, is_round)
 		VALUES ($1, $2, $3::maintenance_type, $4::uuid, $5::maintenance_interval, $6,
 			$7, $8, $9, $10, $11, $12::maintenance_priority,
-			$13::uuid, $14::uuid, $15::uuid, $16::uuid, true, $17, $18::uuid, $19)
+			$13::uuid, $14::uuid, $15::uuid, $16::uuid, $20, $17, $18::uuid, $19)
 		RETURNING id::text`,
 		in.Name, in.Description, in.Type, in.InfrastructureID, iv, days,
 		in.IntervalUnit, in.IntervalCount, in.ScheduleMode, in.LeadWorkdays, in.EstimatedMin, in.Priority,
-		nullID(in.AssignedTo), nullID(in.ResponsibleTo), nullID(in.AssignedGroupID), nullID(in.CostCenterID), next, userID, in.IsRound).Scan(&id)
+		nullID(in.AssignedTo), nullID(in.ResponsibleTo), nullID(in.AssignedGroupID), nullID(in.CostCenterID), next, userID, in.IsRound, !in.Inactive).Scan(&id)
 	if err != nil {
 		return "", err
 	}

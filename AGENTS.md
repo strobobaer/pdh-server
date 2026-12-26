@@ -405,8 +405,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (Folgepaket, `notes/2026-12-26-ansichtsrechte-stand.md`): Rüstzeiten/Stillstände, Titel in Zeitbuchungen und
     Lagerbewegungen, Kategorien-/Partnerzahlen, Zeitmessung, Browserprüfung. **Vor dem Einspielen** die Abfrage aus der
     Notiz laufen lassen (wer Sicht verliert).
-4. **KI-Zugang** (0.82.427): Anmeldung und Vorgänge gebaut. Offen: „Einrichten“, Wartung/Material/Zeiten (eigener Entwurf), Passkeys,
-    Abnahme mit claude.ai. Löschen von Aufgaben mit Bestätigung und Kennwort im PDH: mit 0.82.429 gebaut, offen Browserprüfung.
+4. **KI-Zugang** (0.82.427): Anmeldung und Vorgänge gebaut; „Einrichten“ Teil a mit 0.82.450 (`mcp_setup*.go`, feste Bereichsliste; neue
+    Bereiche nur dort). Offen: Teil b (Abteilungen, Anlagen, Lagerorte, Teile, Rechte; samt Regel zu `io_mappings_create`) und c,
+    Browserprüfung, Wartung/Material/Zeiten (eigener Entwurf), Passkeys, Abnahme mit claude.ai. Löschen von Aufgaben mit Bestätigung und Kennwort im PDH: mit 0.82.429 gebaut, offen Browserprüfung.
 5. **Projektmodus:** seit 0.82.421 mit sichtbarem Schalter (offene Wege geschlossen). Offen: Teil C (Übergabe-Assistent,
    Wartungspläne ruhen, Menüband-Gruppe „Projekt“), Handbuch-Skizze, Browserprüfung.
 6. **Betriebsmittel Teil 2–4** (Kurzentwurf nötig); Rückgabedatum ist mit 0.82.413 gebaut, am Kiosk-Terminal

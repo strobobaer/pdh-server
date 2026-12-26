@@ -1,0 +1,39 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* KI-Zugang „Einrichten“: Vorschlag ansehen und die angehakten Änderungen übernehmen
+     (mcp_setup_changes.go). Vorlage Detail. Nur Gestaltungswerte aus tokens.css. */}}
+<style>
+.kie{display:flex;flex-direction:column;gap:var(--sp-4);max-width:980px}
+.kie h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.kie-note{font-size:var(--fs-sm);color:var(--muted);margin:0}
+.kie-msg{border:1px solid var(--err);background:var(--err-soft);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm)}
+.kie-row{display:flex;gap:var(--sp-2);align-items:flex-start;padding:var(--sp-2) 0;border-bottom:1px solid var(--border);font-size:var(--fs-sm)}
+.kie-row:last-of-type{border-bottom:0}
+.kie-row span{flex:1;min-width:0;overflow-wrap:anywhere;white-space:pre-line}
+.kie-actions{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-3)}
+</style>
+<div class="kie">
+  <h1><i class="ti ti-sparkles"></i> {{t "KI-Vorschlag: Einrichten"}}</h1>
+  {{if .CanList}}<p class="kie-note"><a class="btn btn-small" href="/ki-vorschlaege"><i class="ti ti-arrow-left"></i> {{t "Alle KI-Vorschläge"}}</a></p>{{end}}
+  <p class="kie-note">{{t "Diesen Vorschlag hat ein KI-Werkzeug über den KI-Zugang gemacht. Geändert ist noch nichts – erst mit „Übernehmen“ gilt, was angehakt ist."}}</p>
+  {{if .Error}}<div class="kie-msg" role="alert"><i class="ti ti-alert-circle"></i> {{t .Error}}</div>{{end}}
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-settings"></i> {{.P.Summary}}</span></div>
+    <p class="kie-note">{{t "Vorgeschlagen"}}: {{.P.Created.Local.Format "02.01.2006 15:04"}}{{if .P.OwnerName}} · {{.P.OwnerName}}{{end}}
+      {{if .P.AppliedAt}} · <b>{{t "übernommen"}}</b> {{.P.AppliedAt.Local.Format "02.01.2006 15:04"}}{{if .P.AppliedByName}} · {{.P.AppliedByName}}{{end}}
+      {{else if .Expired}} · <b>{{t "abgelaufen"}}</b>{{else}} · {{t "gültig bis"}} {{.P.Expires.Local.Format "02.01.2006 15:04"}}{{end}}</p>
+    <form method="post" action="/ki-vorschlag/{{.P.ID}}/einrichten" id="kie-apply">
+      {{range .Rows}}
+      <label class="kie-row">{{if and $.CanApply .Allowed}}<input type="checkbox" name="field" value="{{.Field}}" checked>{{end}}
+        <span><b>{{t .Label}}</b>
+{{t "Bisher"}}: {{.Old}}
+{{t "Neu"}}: {{.New}}</span></label>
+      {{end}}
+      {{if .CanApply}}<div class="kie-actions"><button type="submit" class="btn btn-primary"><i class="ti ti-check"></i> {{t "Übernehmen"}}</button></div>
+      {{else if .Pending}}<p class="kie-note">{{t "Übernehmen kann, wer die betroffene Seite bearbeiten darf."}}</p>{{end}}
+    </form>
+    {{if .Pending}}<form method="post" action="/ki-vorschlag/{{.P.ID}}/verwerfen" class="kie-actions">
+      <button type="submit" class="btn"><i class="ti ti-trash"></i> {{t "Verwerfen"}}</button></form>{{end}}
+  </section>
+</div>
+{{end}}

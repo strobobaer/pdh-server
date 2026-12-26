@@ -55,6 +55,8 @@ const (
 
 // mcpTool: ein Werkzeug des KI-Zugangs.
 type mcpTool struct {
+	// Setup: Einrichten-Werkzeug – nur mit Haken „Einrichten“ am Zugang und Recht mcp.setup.
+	Setup       bool
 	Name        string
 	Description string
 	// Schema: JSON-Schema der Argumente (type object). nil = keine Argumente. Bei Write
@@ -189,8 +191,12 @@ func init() {
 	}
 }
 
-// mcpScopeAllows: Schreibwerkzeuge nur mit Schreib-Schlüssel und mcp.write.
+// mcpScopeAllows: Schreibwerkzeuge nur mit Schreib-Schlüssel und mcp.write; Einrichten-Werkzeuge
+// (auch die lesenden) nur mit dem eigenen Haken und mcp.setup.
 func (h *Handler) mcpScopeAllows(r *http.Request, tok mcpToken, t mcpTool) bool {
+	if t.Setup {
+		return tok.Setup && h.hasPerm(r, permMCPSetup)
+	}
 	if !t.Write {
 		return true
 	}
@@ -640,6 +646,10 @@ func (h *Handler) mcpAuditCleanup(ctx context.Context) {
 	if _, err := h.db.Exec(ctx, `DELETE FROM mcp_proposals WHERE applied_at IS NULL
 		AND expires_at < now() - make_interval(days => $1)`, int(mcpProposalKeep/(24*time.Hour))); err != nil {
 		componentLog("mcp").Warn().Err(err).Msg("mcp vorschläge aufräumen")
+	}
+	// „Einrichten“: gemerkter alter Stand 90 Tage (mcp_setup_changes.go).
+	if _, err := h.db.Exec(ctx, `DELETE FROM mcp_setup_changes WHERE created_at < now() - make_interval(days => $1)`, setupChangeKeep); err != nil {
+		componentLog("mcp").Warn().Err(err).Msg("mcp änderungen aufräumen")
 	}
 }
 

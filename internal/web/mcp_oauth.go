@@ -304,6 +304,7 @@ type mcpConsentData struct {
 	Target           string // „claude.ai“ bzw. Adresse und Port am eigenen Rechner
 	Local            bool   // Rücksprung an ein Programm auf diesem Rechner (nicht nachweislich Claude)
 	CanWrite         bool
+	CanSetup         bool // Haken „Einrichten“ wählbar (mcp.setup)
 	Error            string
 	Block            string // Freigabe geht nicht: Grund
 	NeedWindow, Gone bool
@@ -417,6 +418,7 @@ func (h *Handler) mcpConsentPage(r *http.Request, ref string) (*mcpConsentData, 
 		return d, q, http.StatusOK
 	}
 	d.CanWrite = h.mcpMayWrite(r)
+	d.CanSetup = h.hasPerm(r, permMCPSetup)
 	return d, q, http.StatusOK
 }
 
@@ -470,7 +472,7 @@ func (h *Handler) MCPConsentWeb(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("write") == "1" && h.mcpMayWrite(r) {
 		scope = mcpScopeWrite
 	}
-	authCode, err := h.mcpGrant(ctx, u.ID, q, scope)
+	authCode, err := h.mcpGrant(ctx, u.ID, q, scope, r.FormValue("setup") == "1" && h.hasPerm(r, permMCPSetup))
 	switch {
 	case errors.Is(err, errMCPTooMany):
 		d.Error = tr(d.Lang, "Höchstens %d gültige Zugänge – bitte unter „KI-Zugang (MCP)“ erst einen zurückziehen.", mcpMaxActive)
@@ -512,7 +514,7 @@ func mcpClientName(redirect string) string {
 
 // mcpGrant legt die Verbindung an und gibt den Einmal-Code. Die Anfrage und das 15-Minuten-Fenster
 // werden dabei verbraucht.
-func (h *Handler) mcpGrant(ctx context.Context, uid string, q mcpAuthReq, scope string) (string, error) {
+func (h *Handler) mcpGrant(ctx context.Context, uid string, q mcpAuthReq, scope string, setup ...bool) (string, error) {
 	code, err := mcpRandom("")
 	if err != nil {
 		return "", err
@@ -558,9 +560,9 @@ func (h *Handler) mcpGrant(ctx context.Context, uid string, q mcpAuthReq, scope 
 		return "", errMCPTooMany
 	}
 	var tokenID string
-	if err := tx.QueryRow(ctx, `INSERT INTO mcp_tokens (user_id, name, token_hash, prefix, scope, kind, client_id, expires_at)
-		VALUES ($1::uuid, $2, $3, 'connector', $4, $5, $6, now() + make_interval(secs => $7)) RETURNING id::text`,
-		uid, mcpClientName(q.Redirect), mcpHash(unusable), scope, mcpKindConnector, q.Client, mcpConnTTL.Seconds()).Scan(&tokenID); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO mcp_tokens (user_id, name, token_hash, prefix, scope, kind, client_id, expires_at, setup)
+		VALUES ($1::uuid, $2, $3, 'connector', $4, $5, $6, now() + make_interval(secs => $7), $8) RETURNING id::text`,
+		uid, mcpClientName(q.Redirect), mcpHash(unusable), scope, mcpKindConnector, q.Client, mcpConnTTL.Seconds(), len(setup) > 0 && setup[0]).Scan(&tokenID); err != nil {
 		return "", err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO mcp_oauth_codes (code_hash, token_id, client_id, redirect_uri, code_challenge, expires_at)
