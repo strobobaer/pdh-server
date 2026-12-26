@@ -161,6 +161,7 @@ var refLabels = map[string]string{
 	"business_partners.merged_into_id":     "Früher zusammengeführte Einträge",
 	"project_budget_firms.partner_id":      "Projektbudgets: Plan je Firma",
 	"project_budget_costs.partner_id":      "Projektbudgets: Kosten",
+	"project_resources.partner_id":         "Projekte: Ressourcen",
 	"cost_center_rates.cost_center_id":     "Stundensätze",
 	"cost_centers.merged_into_id":          "Früher zusammengeführte Einträge",
 }

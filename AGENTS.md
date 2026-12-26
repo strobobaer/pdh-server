@@ -396,7 +396,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 
 0a. **Firmenkopf und Fuß, Export Word/Excel:** mit 0.82.426 und 0.82.428 gebaut; offen Browserprüfung (neuer Rahmen, Fluent, dunkel, Breiten).
 0. **Generalüberholung** (Entwurf `2026-12-25-generalueberholung-design.md`, bestätigt): Teil 1 mit 0.82.424 gebaut, Teil 2 Budget mit 0.82.430
-    (Browserprüfung offen); offen Teil 3 Ressourcen, eigene Version.
+    (Browserprüfung offen); Teil 3 Ressourcen mit 0.82.431 (Browserprüfung offen).
 1. **D9d** Ausfüllformulare: Terminal gebaut. Server-Schnittstelle und App **freigegeben (Anwender 25.12.2026),
    Bau nach der Generalüberholung**, mit den drei Empfehlungen aus `2026-12-24-d9d-terminal-offline-design.md`
    (Terminal-Kachel aus, eigenes App-Recht, Serverzeit bei Offline-Unterschrift).
