@@ -220,11 +220,25 @@ func TestSyslogConfigAndReceive(t *testing.T) {
 	if c := e.h.syslogConfig(ctx); c.Enabled || c.Port != 514 {
 		t.Fatalf("Vorgabe: %+v", c)
 	}
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	// Windows reserviert UDP-Bereiche unabhängig von TCP – nur einen Port nehmen, der für beides frei ist.
+	var l net.Listener
+	var port int
+	for i := 0; ; i++ {
+		var err error
+		if l, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
+			t.Fatal(err)
+		}
+		port = l.Addr().(*net.TCPAddr).Port
+		u, err := net.ListenPacket("udp", "127.0.0.1:"+strconv.Itoa(port))
+		if err == nil {
+			u.Close()
+			break
+		}
+		l.Close()
+		if i == 50 {
+			t.Fatal(err)
+		}
 	}
-	port := l.Addr().(*net.TCPAddr).Port
 	form := url.Values{"enabled": {"1"}, "port": {strconv.Itoa(port)}}
 	if w := itPermDo(e.h.SyslogSaveWeb, "POST", "/admin/server-config/syslog", nil, e.viewA, form); w.Code != http.StatusForbidden {
 		t.Fatalf("ohne Recht: %d", w.Code)
