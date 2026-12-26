@@ -1168,7 +1168,8 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 	// Zeiten über die Schreibstelle (Zeit 1, 7b): eine Korrektur – überschneidet sich die Zeitbuchung, wird sie in
 	// die längste freie Strecke eingepasst (FitEdit), ohne freie Lücke abgelehnt. Die Arbeitszeit (Sitzung) bleibt
 	// wie eingegeben (Festlegung 8: deren Überschneidung mit anderer Arbeit prüft die Abfrage oben).
-	opts := timecheck.Opts{Mode: timecheck.FitEdit, ActorID: by}
+	// AllowMissingTarget: schon geleistete Arbeit darf auch auf eine gelöschte Aufgabe nachgetragen werden.
+	opts := timecheck.Opts{Mode: timecheck.FitEdit, ActorID: by, AllowMissingTarget: true}
 	var fitted *timecheck.Result // eingepasste Zeitbuchung (für den Hinweis mit der gebuchten Strecke)
 	note := func(res timecheck.Result) {
 		if res.Shortened && res.EndedAt != nil {

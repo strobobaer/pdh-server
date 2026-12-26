@@ -38,6 +38,11 @@ type navDef struct {
 
 func always(*BaseData) bool { return true }
 
+// newFrameOnly: Seiten, die es nur im neuen Rahmen gibt (nicht in der klassischen Seitenleiste).
+func newFrameOnly(show func(*BaseData) bool) func(*BaseData) bool {
+	return func(b *BaseData) bool { return b.NewFrame && show(b) }
+}
+
 // needs: Eintrag nur zeigen, wenn die Person in dem Bereich wenigstens eines dieser
 // Rechte hat (das Bereichsadministrator-Recht zählt von selbst mit). Ohne
 // Rechteprüfung, z. B. im Test, immer.
@@ -98,6 +103,7 @@ var navDefs = []navDef{
 	{navItem{"lab-plans", "/lab/plans", "ti-clipboard-list", "Prüfpläne", "lab-plans", false}, "material", needs(permLabView)},
 	{navItem{"plantwatch", "/plant-watch", "ti-eye", "Anlagen-Schnellübersicht", "plant-watch", false}, "material", func(b *BaseData) bool { return b.CanViewInfra }},
 	{navItem{"infrastructure", "/infrastructure", "ti-hierarchy-2", "Infrastruktur", "infrastructure", false}, "material", func(b *BaseData) bool { return b.CanViewInfra }},
+	{navItem{"chamberstats", chamberStatsURL, "ti-chart-bar", "Trockenkammern", "chamber-stats", false}, "material", newFrameOnly(needs(permChamberStats))},
 	{navItem{"it", "/it", "ti-server-2", "IT-Assets", "it", false}, "material", needs("it.view", "it.edit")},
 	{navItem{"vpn", "/vpn", "ti-shield-lock", "VPN Maschinennetz", "vpn", false}, "material", func(b *BaseData) bool { return b.CanVPN }},
 	{navItem{"directory", "/directory", "ti-building-factory-2", "Hersteller & Lieferanten", "directory", false}, "material", needs("directory.view", "directory.edit", "directory.credentials")},
@@ -126,6 +132,7 @@ var navDefs = []navDef{
 	{navItem{"device-identities", "/admin/geraeteidentitaeten", "ti-fingerprint", "Geräteidentitäten (Pipinet)", "device-identities", false}, "admin", func(b *BaseData) bool { return b.navCan == nil || b.devicesAdmin }},
 	{navItem{"saver-windows", "/admin/schoner-windows", "ti-brand-windows", "Bildschirmschoner für Windows", "saver-windows", false}, "admin", needs(permSaverWindows)},
 	{navItem{"categories", "/categories", "ti-hash", "Kategorien", "categories", false}, "admin", always},
+	{navItem{"serverload", "/admin/auslastung", "ti-activity", "Serverauslastung", "server-load", false}, "admin", needs(permLoadView)},
 	{navItem{"serverconfig", "/admin/server-config", "ti-adjustments-cog", "Server-Einstellungen", "server-config", false}, "admin", func(b *BaseData) bool { return b.CanServerConfig }},
 	{navItem{"network", "/admin/network", "ti-network", "Netzwerk", "network", false}, "admin", needs(permNetwork)},
 	{navItem{"tailnet", "/admin/network/tailnet", "ti-world-share", "Tailnet", "tailnet", false}, "admin", tailnetNavShow},

@@ -1,0 +1,167 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Serverauslastung (serverload_page.go). Die Bereiche stehen links im Einstellbaum. */}}
+<style>
+.sl{display:flex;flex-direction:column;gap:var(--sp-4);min-width:0}
+.sl h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.sl h2{font-size:var(--fs-lg);margin:0 0 var(--sp-2)}
+.sl-note{font-size:var(--fs-sm);color:var(--muted)}
+.sl-msg{border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm);background:var(--bg2)}
+.sl-msg.warn{border-color:var(--warn);background:var(--warn-soft)}
+.sl-bar{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center}
+.sl-bar a.on{border-color:var(--accent);font-weight:600}
+.sl-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:var(--sp-3)}
+.sl-tile{border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-3);background:var(--bg2);min-width:0}
+.sl-tile .sl-name{font-size:var(--fs-sm);color:var(--muted);display:flex;gap:var(--sp-1);align-items:center}
+.sl-val{font-size:var(--fs-xl);font-weight:600;overflow-wrap:anywhere}
+.sl-state{display:inline-flex;gap:var(--sp-1);align-items:center;font-size:var(--fs-sm)}
+.sl-state.ok i{color:var(--ok)}
+.sl-state.warn i{color:var(--warn)}
+.sl-state.crit i{color:var(--err)}
+.sl-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));gap:var(--sp-3)}
+.sl-chart{border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-3);background:var(--bg2);min-width:0;margin:0}
+.sl-chart figcaption{font-weight:600;font-size:var(--fs-sm);margin-bottom:var(--sp-1)}
+.sl-plot{display:flex;gap:var(--sp-2)}
+.sl-y{display:flex;flex-direction:column;justify-content:space-between;text-align:right;font-size:var(--fs-sm);color:var(--muted);min-width:4.5em}
+.sl-chart svg{flex:1;min-width:0;height:160px;color:var(--accent);border-left:1px solid var(--border);border-bottom:1px solid var(--border)}
+.sl-chart polyline{fill:none;stroke:currentColor;stroke-width:2;vector-effect:non-scaling-stroke}
+.sl-chart polyline.dashed{stroke:var(--text);stroke-width:1;stroke-dasharray:5 4}
+.sl-chart line{stroke-width:1;vector-effect:non-scaling-stroke}
+.sl-chart line.warn{stroke:var(--warn);stroke-dasharray:2 4}
+.sl-chart line.crit{stroke:var(--err);stroke-dasharray:10 3 2 3}
+.sl-x{display:flex;justify-content:space-between;font-size:var(--fs-sm);color:var(--muted);margin-left:5em}
+.sl-scroll{overflow-x:auto}
+.sl-table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.sl-table th,.sl-table td{text-align:left;padding:var(--sp-1) var(--sp-2);border-bottom:1px solid var(--border);vertical-align:top}
+.sl-table td.q{font-family:monospace;overflow-wrap:anywhere;min-width:14em}
+.sl-table input[type=number]{width:6em}
+.sl pre{white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2);font-size:var(--fs-sm)}
+</style>
+<div class="sl">
+  <h1><i class="ti ti-activity"></i> {{t "Serverauslastung"}}{{if eq .Section "dienste"}} – {{t "Dienste"}}{{else if eq .Section "datenbank"}} – {{t "Datenbank"}}{{else if eq .Section "warnungen"}} – {{t "Warnungen"}}{{end}}</h1>
+
+  {{if ne .Section "warnungen"}}
+  <nav class="sl-bar" aria-label="{{t "Zeitraum"}}">
+    {{range .Ranges}}<a class="btn btn-small{{if .Active}} on{{end}}" href="{{.URL}}"{{if .Active}} aria-current="true"{{end}}>{{t .Label}}</a>{{end}}
+  </nav>
+  {{if .Nodes}}
+  <nav class="sl-bar" aria-label="{{t "Server"}}">
+    <span class="sl-note">{{t "Server"}}:</span>
+    {{range .Nodes}}<a class="btn btn-small{{if .Active}} on{{end}}" href="{{.URL}}"{{if .Active}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}
+  </nav>
+  {{end}}
+  {{end}}
+
+  <div id="sl-now" class="sl"{{if ne .Section "warnungen"}} hx-get="{{.Refresh}}" hx-trigger="every 60s" hx-select="#sl-now" hx-target="this" hx-swap="outerHTML"{{end}}>
+  {{if eq .Section "server"}}
+    {{if not .Fresh}}<div class="sl-msg warn" role="status"><i class="ti ti-plug-off"></i> {{t "Von diesem Server gibt es keine aktuellen Werte."}}{{if .Stamp}} {{t "Letzte Messung:"}} {{.Stamp}}{{else}} {{t "Die erste Messung kommt etwa eine Minute nach dem Start."}}{{end}}</div>
+    {{else}}<p class="sl-note">{{.Host}} · {{t "Stand"}} {{.Stamp}}</p>{{end}}
+    <div class="sl-tiles">
+      {{range .Tiles}}<div class="sl-tile">
+        <div class="sl-name"><i class="ti {{.Icon}}"></i> {{t .Label}}</div>
+        {{if eq .Value "nicht verfügbar"}}<div class="sl-note">{{t "nicht verfügbar"}}</div>{{else}}<div class="sl-val">{{.Value}}</div>{{end}}
+        {{template "sl-state" .Level}}
+        {{if .Sub}}<div class="sl-note">{{t .Sub}}</div>{{end}}
+      </div>{{end}}
+    </div>
+    {{if .Disks}}<section class="card"><h2>{{t "Laufwerke"}}</h2><div class="sl-scroll"><table class="sl-table">
+      <thead><tr><th>{{t "Laufwerk"}}</th><th>{{t "belegt"}}</th><th>{{t "Zustand"}}</th><th>{{t "Lesen"}}</th><th>{{t "Schreiben"}}</th><th>{{t "Vorschau"}}</th></tr></thead><tbody>
+      {{range .Disks}}<tr><td>{{.Mount}} <span class="sl-note">{{.FS}}</span></td>
+        <td>{{if .Stalled}}{{t "antwortet nicht"}}{{else}}{{t .Pct}}{{if .Total}} <span class="sl-note">{{.Used}} / {{.Total}}</span>{{end}}{{end}}</td>
+        <td>{{template "sl-state" .Level}}</td><td>{{t .Read}}</td><td>{{t .Write}}</td>
+        <td>{{if .HasWeeks}}{{t "voll in etwa %d Wochen" .Weeks}}{{else}}–{{end}}</td></tr>{{end}}
+    </tbody></table></div></section>{{end}}
+    {{if .MoreDisks}}<p class="sl-note"><i class="ti ti-info-circle"></i> {{t "Es gibt mehr Laufwerke; gezeigt und gemessen werden die ersten 12."}}</p>{{end}}
+    {{if .Nets}}<section class="card"><h2>{{t "Netzwerk"}}</h2><div class="sl-scroll"><table class="sl-table">
+      <thead><tr><th>{{t "Schnittstelle"}}</th><th>{{t "Empfang"}}</th><th>{{t "Senden"}}</th></tr></thead><tbody>
+      {{range .Nets}}<tr><td>{{.Name}}</td><td>{{t .Rx}}</td><td>{{t .Tx}}</td></tr>{{end}}
+    </tbody></table></div></section>{{end}}
+
+  {{else if eq .Section "dienste"}}
+    {{if not .Fresh}}<div class="sl-msg warn" role="status"><i class="ti ti-plug-off"></i> {{t "Von diesem Server gibt es keine aktuellen Werte."}}</div>{{end}}
+    <section class="card"><h2>{{t "Verbrauch je Dienst"}}</h2>
+      {{if .Passive}}<p class="sl-note"><i class="ti ti-info-circle"></i> {{t "Container werden nur beim aktiven Server gezeigt."}}</p>{{end}}
+      {{if .Services}}<div class="sl-scroll"><table class="sl-table">
+        <thead><tr><th>{{t "Dienst"}}</th><th>{{t "Prozessor"}}</th><th>{{t "Arbeitsspeicher"}}</th></tr></thead><tbody>
+        {{range .Services}}<tr><td>{{.Name}}</td><td>{{t .CPU}}</td><td>{{t .Mem}}</td></tr>{{end}}
+      </tbody></table></div>
+      {{else}}<p class="sl-note">{{t "nicht verfügbar"}} – {{t "Den Verbrauch je Dienst gibt es nur unter Linux mit systemd."}}</p>{{end}}
+      {{if .NoContainers}}<p class="sl-note"><i class="ti ti-info-circle"></i> {{t "Container (z. B. Grafana, n8n) fehlen: Ihre Namen kennt nur der Update-Agent, er antwortet nicht oder ist zu alt."}}</p>{{end}}
+      <p class="sl-note">{{t "Prozessor: Anteil an allen Kernen. Arbeitsspeicher ohne ungenutzten Dateizwischenspeicher."}}</p>
+    </section>
+
+  {{else if eq .Section "datenbank"}}
+    {{if .DB.Err}}<div class="sl-msg warn">{{t "Die Datenbankwerte sind gerade nicht lesbar."}}</div>{{else}}
+    <div class="sl-tiles">
+      <div class="sl-tile"><div class="sl-name"><i class="ti ti-database"></i> {{t "Größe"}}</div><div class="sl-val">{{t .DB.Size}}</div>
+        {{if .DBHasWeeks}}<div class="sl-note">{{t "Bei diesem Wachstum ist der freie Platz auf %s in etwa %d Wochen aufgebraucht." .DBDisk .DBWeeks}}</div>{{end}}</div>
+      <div class="sl-tile"><div class="sl-name"><i class="ti ti-plug-connected"></i> {{t "Verbindungen"}}</div><div class="sl-val">{{.DB.Conn}} / {{.DB.MaxConn}}</div>{{template "sl-state" .DB.Level}}<div class="sl-note">{{.DB.ConnPct}} {{t "der Grenze"}}</div></div>
+      <div class="sl-tile"><div class="sl-name"><i class="ti ti-target"></i> {{t "Trefferquote des Datenbankspeichers"}}</div><div class="sl-val">{{or .DB.CacheHit "–"}}</div></div>
+      <div class="sl-tile"><div class="sl-name"><i class="ti ti-clock"></i> {{t "Älteste laufende Transaktion"}}</div><div class="sl-val">{{t .DB.XactAge}}</div></div>
+      <div class="sl-tile"><div class="sl-name"><i class="ti ti-lock"></i> {{t "Blockierte Abfragen"}}</div><div class="sl-val">{{t .DB.Blocked}}</div></div>
+    </div>
+    {{if .DB.Grant}}<div class="sl-msg warn"><p>{{t "Dem PDH fehlt in der Datenbank ein Leserecht. Ohne dieses Recht fehlen blockierte Abfragen, die älteste Transaktion oder die Vorschau zum Speicherplatz. Dieser Befehl erteilt es (im Verbund nur am aktiven Server):"}}</p><pre>{{.DB.Grant}}</pre></div>{{end}}
+    <section class="card"><h2>{{t "Größte Tabellen"}}</h2><div class="sl-scroll"><table class="sl-table">
+      <thead><tr><th>{{t "Tabelle"}}</th><th>{{t "Größe"}}</th></tr></thead><tbody>
+      {{range .DB.Tables}}<tr><td>{{.Name}}</td><td>{{.Size}}</td></tr>{{end}}
+    </tbody></table></div></section>
+    <section class="card"><h2>{{t "Langsame Abfragen"}}</h2>
+      {{if .DB.Statements}}
+        <p class="sl-note">{{t "Gezeigt wird nur die Form der Abfrage, Werte sind durch ? ersetzt."}}</p>
+        {{if .DB.Queries}}<div class="sl-scroll"><table class="sl-table"><thead><tr><th>{{t "Abfrage"}}</th><th>{{t "Aufrufe"}}</th><th>{{t "im Mittel"}}</th></tr></thead><tbody>
+          {{range .DB.Queries}}<tr><td class="q">{{.Text}}</td><td>{{.Calls}}</td><td>{{.Mean}}</td></tr>{{end}}
+        </tbody></table></div>{{else}}<p class="sl-note">{{t "Noch keine Abfragen erfasst."}}</p>{{end}}
+      {{else}}
+        <p class="sl-note">{{t .DB.StatementsHint}}</p>
+        <pre>{{.DB.Command}}</pre>
+      {{end}}
+    </section>
+    {{end}}
+
+  {{else}}
+    {{if .Saved}}<div class="sl-msg" role="status">{{t "Gespeichert."}}</div>{{end}}
+    {{if .Invalid}}<div class="sl-msg warn" role="status">{{t "Nicht gespeichert: Gelb muss unter Rot liegen, Dauer 0 bis 1440 Minuten."}}</div>{{end}}
+    <section class="card"><h2>{{t "Gerade gemeldet"}}</h2>
+      {{if .Alerts}}<div class="sl-scroll"><table class="sl-table"><thead><tr><th>{{t "Server"}}</th><th>{{t "Wert"}}</th><th>{{t "seit"}}</th></tr></thead><tbody>
+        {{range .Alerts}}<tr><td>{{.Where}}</td><td><span class="sl-state crit"><i class="ti ti-alert-octagon"></i> {{.Label}}</span></td><td>{{.Since}}</td></tr>{{end}}
+      </tbody></table></div>{{else}}<p class="sl-note">{{t "Keine offene Warnung."}}</p>{{end}}
+    </section>
+    <section class="card"><h2>{{t "Grenzen"}}</h2>
+      <p class="sl-note">{{t "Gemeldet wird bei Rot einmal und wieder bei Entwarnung – an alle mit dem Recht „Serverauslastung ansehen“. Entwarnt wird, wenn der Wert 5 Minuten um den Abstand unter Rot liegt."}}</p>
+      <form method="post" action="/admin/auslastung/warnungen"{{if .NewFrame}} data-settings-watch="{{t "Warnungen"}}"{{end}}>
+        <div class="sl-scroll"><table class="sl-table">
+          <thead><tr><th>{{t "Wert"}}</th><th>{{t "an"}}</th><th>{{t "Gelb ab"}}</th><th>{{t "Rot ab"}}</th><th>{{t "Dauer (Minuten)"}}</th><th>{{t "Abstand zum Entwarnen"}}</th></tr></thead><tbody>
+          {{range .Rules}}<tr>
+            <td>{{t .Label}} ({{.Unit}})</td>
+            <td><input type="checkbox" name="{{.Key}}_on" value="1" aria-label="{{t .Label}}: {{t "an"}}"{{if .On}} checked{{end}}{{if not $.CanManage}} disabled{{end}}></td>
+            <td><input class="form-input" type="number" step="any" min="0" name="{{.Key}}_warn" value="{{.Warn}}" aria-label="{{t .Label}}: {{t "Gelb ab"}}"{{if not $.CanManage}} disabled{{end}}></td>
+            <td><input class="form-input" type="number" step="any" min="0" name="{{.Key}}_crit" value="{{.Crit}}" aria-label="{{t .Label}}: {{t "Rot ab"}}"{{if not $.CanManage}} disabled{{end}}></td>
+            <td><input class="form-input" type="number" step="1" min="0" max="1440" name="{{.Key}}_minutes" value="{{.Minutes}}" aria-label="{{t .Label}}: {{t "Dauer (Minuten)"}}"{{if not $.CanManage}} disabled{{end}}></td>
+            <td><input class="form-input" type="number" step="any" min="0" name="{{.Key}}_margin" value="{{.Margin}}" aria-label="{{t .Label}}: {{t "Abstand zum Entwarnen"}}"{{if not $.CanManage}} disabled{{end}}></td>
+          </tr>{{end}}
+        </tbody></table></div>
+        {{if .CanManage}}<button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>{{end}}
+      </form>
+    </section>
+  {{end}}
+
+  {{if .Charts}}<div class="sl-charts">
+    {{range .Charts}}<figure class="sl-chart">
+      <figcaption>{{t .Title}}</figcaption>
+      {{if .Empty}}<p class="sl-note">{{t "Für diesen Zeitraum gibt es keine Werte."}}</p>{{else}}
+      <div class="sl-plot">
+        <div class="sl-y" aria-hidden="true"><span>{{.Top}}</span><span>{{.Half}}</span><span>0</span></div>
+        <svg viewBox="0 0 600 160" preserveAspectRatio="none" role="img" aria-label="{{t .Title}}: {{t "zuletzt"}} {{.Last}}, {{t "höchstens"}} {{.Peak}}">
+          {{range .Limits}}<line class="{{.Class}}" x1="0" x2="600" y1="{{.Y}}" y2="{{.Y}}"/>{{end}}
+          {{range .Lines}}<polyline{{if .Dashed}} class="dashed"{{end}} points="{{.Points}}"/>{{end}}
+        </svg>
+      </div>
+      <div class="sl-x"><span>{{.From}}</span><span>{{.Mid}}</span><span>{{.To}}</span></div>
+      <div class="sl-note">{{if .Legend}}{{range $i, $s := .Legend}}{{if $i}} · {{end}}{{if $s.Dashed}}- - - {{else}}——— {{end}}{{t $s.Name}}{{end}} · {{end}}{{t "zuletzt"}} {{.Last}} · {{t "höchstens"}} {{.Peak}}{{if .LimitText}} · {{.LimitText}}{{end}}</div>
+      {{end}}
+    </figure>{{end}}
+  </div>{{end}}
+  </div>
+</div>
+{{end}}
+{{define "sl-state"}}{{if eq . "ok"}}<span class="sl-state ok"><i class="ti ti-circle-check"></i> {{t "in Ordnung"}}</span>{{else if eq . "warn"}}<span class="sl-state warn"><i class="ti ti-alert-circle"></i> {{t "erhöht"}}</span>{{else if eq . "crit"}}<span class="sl-state crit"><i class="ti ti-alert-octagon"></i> {{t "kritisch"}}</span>{{end}}{{end}}

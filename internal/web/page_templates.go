@@ -81,7 +81,7 @@ func pageTemplateLabel(t pageTemplate) string {
 // ausdrücklich hier, ohne stillen Rückfall (TestEveryPageExactlyOneTemplate).
 var pageTemplateOf = map[string]pageTemplate{
 	// Cockpit
-	"dashboard": tplCockpit, "leitstand": tplCockpit, "plantwatch": tplCockpit, "statistics": tplCockpit,
+	"dashboard": tplCockpit, "leitstand": tplCockpit, "plantwatch": tplCockpit, "chamberstats": tplCockpit, "statistics": tplCockpit,
 	// Liste
 	"assignments": tplListe, "chat": tplListe, "tickets": tplListe, "faults": tplListe, "maintenance": tplListe,
 	"tasks": tplListe, "projects": tplListe, "kvp": tplListe, "setup": tplListe, "downtime": tplListe, "time": tplListe,
@@ -98,7 +98,7 @@ var pageTemplateOf = map[string]pageTemplate{
 	"help": tplDetail,
 	// Einstellungen
 	"core": tplEinst, "serverconfig": tplEinst,
-	"network": tplEinst, "tailnet": tplEinst, "backup": tplEinst, "roles": tplEinst,
+	"serverload": tplEinst, "network": tplEinst, "tailnet": tplEinst, "backup": tplEinst, "roles": tplEinst,
 	// Bereich Design: Arbeitsplatz mit Baum der Bibliothek (design_workplace.go)
 	"design": tplBaum,
 	"cleanup": tplEinst, "direktlinks": tplEinst, "masterdata": tplEinst, "support": tplEinst, "ui-catalog": tplEinst, "saver-device": tplEinst, "saver-windows": tplEinst, "device-identities": tplEinst,

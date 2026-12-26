@@ -13,6 +13,8 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
+
+	"pdh/internal/core/infrastructure"
 )
 
 // Befunde der Nachprüfungen: herrenlos = auch ohne weitere Zuständige, gesperrte Sicht ohne Ausnahmen,
@@ -244,5 +246,45 @@ func TestViewScopeWriteNeedsSight(t *testing.T) {
 	e.exec(`UPDATE faults SET created_by = $1::uuid WHERE id = $2::uuid`, reporter, f["A"])
 	if code := post(reporter, "/faults/"+f["A"]+"/infrastructure-web"); code != http.StatusOK {
 		t.Errorf("Melder: %d", code)
+	}
+}
+
+// Anlagen-Übersicht und Trockenkammer-Statistik zählen dasselbe wie die Liste – auch bei eingeschränktem
+// Ansichtsrecht und für Beteiligte ohne Recht.
+func TestViewScopePlantCountsMatchList(t *testing.T) {
+	e := newViewScopeEnv(t)
+	e.h.infra = infrastructure.NewService(infrastructure.NewRepository(e.pool))
+	e.h.construction = &constructionCache{load: e.h.loadConstructionSnapshot}
+	f, tk := e.records("fault"), e.records("ticket")
+	role := e.role("zahl", "", "infrastructure.view", "faults.view@"+e.depA)
+	uid := e.user("zahl", role)
+	e.exec(`UPDATE faults SET assigned_to = $1::uuid WHERE id = $2::uuid`, uid, f["B"])
+	e.exec(`UPDATE tickets SET assigned_to = $1::uuid WHERE id = $2::uuid`, uid, tk["B"])
+	req := e.request(uid, role, http.MethodGet, "/infrastructure")
+	o, err := e.h.plantOverviewFor(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][2]int{}
+	for _, u := range o.Units {
+		got[u.ID] = [2]int{u.Faults, u.Tickets}
+	}
+	for infra, want := range map[string][2]int{e.infraA: {1, 0}, e.infraB: {1, 1}, e.infraNo: {1, 0}} {
+		if got[infra] != want {
+			t.Errorf("%s: Störungen/Tickets %v, will %v", infra, got[infra], want)
+		}
+	}
+	for kind, recs := range map[string]map[string]string{"fault": f, "ticket": tk} {
+		ids := []string{}
+		for _, id := range recs {
+			ids = append(ids, id)
+		}
+		may := e.h.recordRights(req, kind, ids, plantSources[kind].perms...)
+		list := e.h.scopeAllowedIDs(req, kind)
+		for name, id := range recs {
+			if may[id] != list.OK(id) {
+				t.Errorf("%s %s: Zahl %v, Liste %v", kind, name, may[id], list.OK(id))
+			}
+		}
 	}
 }

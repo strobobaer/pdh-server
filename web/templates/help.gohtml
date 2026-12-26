@@ -894,6 +894,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Dein Eingang ist die Seite <b>Zuweisung</b> (Navigation oben). Dort weist du direkt zu (<a href="#dashboard">mehr</a>). In der Ticketliste zeigt der Filter <b>Ohne Zuweisung</b> dieselben Tickets.</div>
   <p>Eine Meldung (Maßnahme, Kommentar …) darf bis zu 4000 Zeichen lang sein. Am Ticket stehen alle Meldungen im Reiter <b>Meldungen</b>, die Ersatzteile im Reiter <b>Ersatzteile</b>.</p>
   {{template "hb-shots" (dict "Ref" (index $s "tickets") "Can" $can)}}
+  <p><b>Ticket zu einem Bauteil einer Trockenkammer</b> (aus „nOK“ entstanden): Beim Fertigmelden wird das Bauteil wieder grün. Im Fertigstellen-Assistenten wählst du <b>Repariert</b> oder <b>Getauscht</b> (<a href="#hb-nok-done">so geht’s</a>).</p>
 </section>
 
 <section class="hb-ch" id="mailin" data-title="E-Mail-Eingang" data-pages="mailin mailin-settings">
@@ -1436,6 +1437,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Abgeben</b> prüft die Pflichtfelder, erzeugt das PDF und legt es beim Bezug unter <b>Dokumente</b> ab – aber nur, wenn du dort Dateien ablegen darfst; sonst bleibt das PDF am Formular und das PDH weist darauf hin. Gibt es ein Eingabeproblem (zum Beispiel eine ungültige Zahl oder ein abgewiesenes Foto), wird nicht abgegeben: Der Entwurf bleibt, die Hinweise stehen an den Feldern. Ein Doppeltipp gibt nie zwei Formulare ab.</li>
     </ol></div>
   <p><b>Rechte:</b> Ausfüllen, Fotos, Unterschrift, Abgeben und Verwerfen verlangen das Recht „Formulare lesen und verwenden“ an der Abteilung des Formulars – auch für den, der es angelegt hat. Verlierst du es, bleiben deine eigenen abgegebenen Formulare sichtbar (auch das PDF), Entwürfe aber nicht. Fremde Formulare siehst du nur mit dem Recht an deren Abteilung.</p>
+  <p><b>PDH-App:</b> Mit dem zusätzlichen Recht „Formulare in der App ausfüllen“ lassen sich Formulare auch in der App ausfüllen (siehe Kapitel <b>PDH-App</b>). Das Recht muss für dieselbe Abteilung gelten wie das Formularrecht. Am Formular, in der Liste und im Verlauf steht dann, dass es aus der App kommt. Hat sich der Inhalt seit dem Unterschreiben in der App geändert (z. B. am PC), unterschreibst du in der App neu. Ohne Verbindung Begonnenes geht nur mit einer Fassung neu ins PDH, die heute gilt oder in den letzten 30 Tagen galt. Das Dashboard-Widget <b>Meine Formular-Entwürfe</b> zeigt alle deine angefangenen Formulare.</p>
   <p><b>Berichtigen:</b> Ein abgegebenes Formular ändert sich nie mehr. Zum Berichtigen <b>storniert</b> es ein Formular-Administrator mit Grund (das Original bleibt als storniert sichtbar), danach füllst du ein neues aus. Das PDF druckst oder öffnest du mit dem Recht „Formulare drucken“; <b>Meine Formulare</b> zeigt deine abgegebenen, <b>Alle abgegebenen</b> die, die du sehen darfst.</p>
   <p><b>Ablage und Versand bei der Abgabe:</b> Beim Abgeben legt das PDH das PDF beim Bezug unter <b>Dokumente</b> ab (Anlage, Lagerort oder Vorgang; Voraussetzung ist, dass du die Anhänge dort sehen und ablegen darfst, genau wie beim Hochladen). Zusätzlich können <b>Regeln</b> das PDF auf ein <b>Netzlaufwerk</b> legen, per <b>E-Mail</b> senden oder auf einem festen <b>Netzwerkdrucker</b> ausgeben. Die Regeln pflegt ein Formular-Administrator.</p>
   <div class="hb-howto"><b><i class="ti ti-forms"></i> So legst du eine Ablage- oder Versandregel für abgegebene Formulare an</b>
@@ -1764,6 +1766,15 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Je Art stehen zuerst die neuesten 200 Dateien; <b>Weitere laden</b> zeigt die nächsten.</li>
     </ol>
     Neue Wartungsprotokolle (PDF) erscheinen von selbst unter <b>Wartungsprotokolle</b>; ältere sind einmal beim Update nachgetragen worden. Das Hochladen geht wie bisher über die Knöpfe oben im Reiter.</div>
+  <div class="hb-howto" id="hb-nok-done"><b><i class="ti ti-circle-check"></i> So wird ein rotes Bauteil mit dem Ticket wieder grün</b>
+    <ol class="hb-steps">
+      <li>Das Ticket wie gewohnt fertig melden. Es ist egal, auf welchem Weg: Assistent, Board, Sammelaktion, Leitstand, Terminal, App oder Abgleich mit einem anderen System. Ein Anlagenrecht brauchst du dafür nicht zusätzlich.</li>
+      <li>Im Fertigstellen-Assistenten im Schritt <b>Kommentar</b> wählen: <b>Repariert</b> (Vorgabe) oder <b>Getauscht</b>. Nur bei <b>Getauscht</b> wird <b>Letzter Wechsel</b> auf heute gesetzt. Auf Wegen ohne Auswahl gilt „Repariert“.</li>
+      <li>Am Bauteil steht danach <b>OK bestätigt am … durch …</b> (Reiter <b>Bauteile</b> und Kurzinfo der Schnellübersicht), mit dem Ticket, wenn du es sehen darfst. Die Ursache wandert in die Historie der Anlage.</li>
+      <li>Wird das Ticket wieder geöffnet, ist das Bauteil wieder rot – außer es gilt inzwischen eine neuere Meldung oder ein von Hand gesetzter Zustand. Ein <b>verworfenes</b> Ticket ändert nichts, auch wenn du die verknüpfte Aufgabe verwirfst.</li>
+      <li>Steht bei einem roten Bauteil <b>Ticket erledigt, bitte bestätigen</b> (ältere Meldungen oder an eine andere Anlage verschobene Tickets), prüfe das Bauteil und tippe <b>OK bestätigen</b>. Dafür reicht dasselbe Recht wie zum Umschalten. Den Hinweis sieht nur, wer das Ticket sehen darf; ohne ihn schaltest du das Bauteil wie gewohnt per Klick auf OK. Kommt <b>Inzwischen geändert</b>, lade die Seite neu. Auch wer von Hand zurück auf OK schaltet, wird mit Datum vermerkt.</li>
+    </ol>
+  </div>
   <div class="hb-howto" id="hb-chamber"><b><i class="ti ti-temperature"></i> So pflegst du eine Trockenkammer</b>
     <ol class="hb-steps">
       <li>Trockenkammer anlegen wie ein Gebäude: <b>Hinzufügen</b> bzw. <b>Unteranlage hinzufügen</b> → Typ <b>Trockenkammer</b>. Eine bestehende Anlage stellst du unter <b>Stammdaten</b> → Typ um.</li>
@@ -1971,13 +1982,22 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Bei <b>Eigene Karenz (Minuten)</b> die Minuten eintragen und <b>Speichern</b>. Leer speichern entfernt den eigenen Wert; dann gilt wieder der Wert der Kategorie bzw. der allgemeine Wert.</li>
     </ol>
     Dafür brauchst du das Recht „IT-Infrastruktur bearbeiten“ für dieses Asset. Es gilt immer die Reihenfolge: eigener Wert am Gerät, dann Kategorie, dann der allgemeine Wert.</div>
-  <p>In der <b>Anlagen-Historie</b>, bei den <b>Prüfnachweisen</b> und bei den <b>HMI-Zugriffen</b> einer Anlage gibt es die Sortier-Leiste (<a href="#sort">mehr</a>). „Häufigste zuerst“ zählt dieselbe Maßnahme auch über verschiedene Störungen der Anlage hinweg; berücksichtigt werden höchstens die neuesten 2000 Einträge. Die Historie einer Anlage sieht, wer die Anlage sehen darf. Vorgänge, Maßnahmen, Kommentare und Teile der Arten Störungen, Tickets, Aufgaben, Wartung, Rüstzeiten (auch Ordnung &amp; Sauberkeit) und Stillstände stehen darin nur, wenn du die jeweilige Art ansehen darfst – wie im Reiter Vorgänge. Als Beteiligter allein siehst du sie dort nicht. Das gilt auch für die Filter der Historie und für die Auswahl „Bezug zu einem Vorgang“ beim Kommentieren: Dort stehen nur Arten und Vorgänge, die du ansehen darfst. Den Filter „Projekte“ siehst du mit dem Recht, Projekte anzusehen, oder wenn an der Anlage ein Projekt liegt, an dem du beteiligt bist. Ist deine Rolle auf eine Abteilung begrenzt, fehlen Vorgänge anderer Abteilungen samt ihren Maßnahmen, Kommentaren und gebuchten Ersatzteilen – auch in den Zählern, in der Suche und im Export. Vorgänge, an denen du beteiligt bist, bleiben sichtbar, wenn du die Art ansehen darfst. Den Projektnamen einer Aufgabe siehst du nur, wenn du das Projekt ansehen darfst. Kommentare ohne Bezug zu einem Vorgang bleiben sichtbar. Einen Kommentar bearbeiten, anheften oder löschen kannst du nur, wenn du ihn in der Historie siehst. Kann ein Kommentar nicht gespeichert werden, erscheint eine Meldung, und dein Text bleibt stehen.</p>
+  <p>In der <b>Anlagen-Historie</b>, bei den <b>Prüfnachweisen</b> und bei den <b>HMI-Zugriffen</b> einer Anlage gibt es die Sortier-Leiste (<a href="#sort">mehr</a>). „Häufigste zuerst“ zählt dieselbe Maßnahme auch über verschiedene Störungen der Anlage hinweg; berücksichtigt werden höchstens die neuesten 2000 Einträge. Die Historie einer Anlage sieht, wer die Anlage sehen darf. Vorgänge, Maßnahmen, Kommentare und Teile der Arten Störungen, Tickets, Aufgaben, Wartung, Rüstzeiten (auch Ordnung &amp; Sauberkeit) und Stillstände stehen darin nur, wenn du die jeweilige Art ansehen darfst – wie im Reiter Vorgänge. Störungen, Tickets, Aufgaben und Wartungen, an denen du beteiligt bist, siehst du dort auch ohne dieses Recht. Das gilt auch für die Filter der Historie und für die Auswahl „Bezug zu einem Vorgang“ beim Kommentieren: Dort stehen nur Arten und Vorgänge, die du ansehen darfst. Den Filter „Projekte“ siehst du mit dem Recht, Projekte anzusehen, oder wenn an der Anlage ein Projekt liegt, an dem du beteiligt bist. Ist deine Rolle auf eine Abteilung begrenzt, fehlen Vorgänge anderer Abteilungen samt ihren Maßnahmen, Kommentaren und gebuchten Ersatzteilen – auch in den Zählern, in der Suche und im Export. Vorgänge, an denen du beteiligt bist, bleiben sichtbar. Den Projektnamen einer Aufgabe siehst du nur, wenn du das Projekt ansehen darfst. Kommentare ohne Bezug zu einem Vorgang bleiben sichtbar. Einen Kommentar bearbeiten, anheften oder löschen kannst du nur, wenn du ihn in der Historie siehst. Kann ein Kommentar nicht gespeichert werden, erscheint eine Meldung, und dein Text bleibt stehen.</p>
   <div class="hb-howto"><b><i class="ti ti-cpu"></i> Reiter „ESPPDH“ an der Anlage</b>
     <ol class="hb-steps">
       <li>Hängt an der Anlage ein ESPPDH-Gerät, gibt es den Reiter <b>ESPPDH</b> – mit dem Recht „ESPPDH: Sensorwerte ansehen“ oder „ESPPDH: Geräte und Zustand ansehen“.</li>
       <li>Je Gerät: online/offline, Handshake, die letzten Werte nach Gruppen mit Einheit und Alter. Graue Werte sind veraltet. Der Reiter lädt alle 10 Sekunden neu.</li>
       <li>Der Name führt zur Geräteseite (nur mit „ESPPDH: Geräte und Zustand ansehen“), <b>Webseite des Geräts</b> direkt aufs Gerät (nur im Netz der Geräte).</li>
     </ol></div>
+  <h3><i class="ti ti-message-report"></i> Meldungen eines IT-Geräts</h3>
+  <p>Schickt ein Gerät seine Meldungen an das PDH (<a href="#hb-syslog">Einrichtung</a>), stehen sie am IT-Asset im Reiter <b>Meldungen</b> (neue Oberfläche).</p>
+  <div class="hb-howto"><b><i class="ti ti-search"></i> So geht's</b>
+    <ol class="hb-steps">
+      <li><b>IT-Assets</b> öffnen, das Gerät wählen und den Reiter <b>Meldungen</b>.</li>
+      <li>Zeitraum, Stufe oder Suchwort wählen und <b>Filtern</b>.</li>
+    </ol></div>
+  <p>Den Reiter sieht, wer das Gerät sehen darf <b>und</b> das Recht <i>IT: Geräte-Meldungen ansehen</i> in dessen Abteilung hat, außerdem Administratoren mit <i>Server-Protokoll ansehen</i>. Anfangs haben das Recht nur Administratoren und die IT-Bereichsverwaltung. Teilen sich zwei IT-Assets eine Adresse, sieht die Meldungen nur, wer beide sehen darf. Tragen mehr als 8 IT-Assets dieselbe Adresse, wird von ihr nichts angenommen (Hinweis in der Karte und am Gerät).</p>
+  <p>Das Widget <b>Geräte mit Fehlermeldungen heute</b> (unter <b>Listen</b>) zeigt je Gerät die Zahl der Fehler seit Mitternacht, mit derselben Sicht. Ein Klick öffnet die Meldungen des Geräts.</p>
   {{template "hb-shots" (dict "Ref" (index $s "infrastructure") "Can" $can)}}
   <h3 id="construction"><i class="ti ti-barrier-block"></i> Anlagen im Bau (Projektmodus)</h3>
   <p>Während Aufbau und Inbetriebnahme kannst du eine Anlage <b>im Bau</b> setzen. Dann sehen die Anlage und alle Unteranlagen nur die Personen eines Projekts und wer das Sonderrecht <b>Anlagen im Bau</b> hat. Alle anderen sehen nur den obersten Eintrag im Baum, ausgegraut mit <b>Im Bau</b>.</p>
@@ -2000,6 +2020,44 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p><b>Was für Außenstehende fehlt:</b> Vorgänge, Wartungsprotokolle, Fotos und Formulare zur Anlage, ihre HMI-Verbindung, Messwerte und Vorschläge ähnlicher Störungen. Ein Rundgang mit einer Station im Bau zeigt ihnen weder die Werte dieser Station noch das Protokoll.</p>
   <p><b>Kennzahlen:</b> Anlagen im Bau zählen für niemanden in den Auswertungen über das ganze Werk (Stillstände, Rüstzeiten, Statistik). Wer Zugang hat, sieht die Zahlen, wenn die Auswertung genau diese Anlage zeigt.</p>
   <p class="hb-note">Dateien, die in eine Dokumentenablage (Netzlaufwerk, Nextcloud) kopiert werden, liegen dort nach den Rechten dieser Ablage.</p>
+</section>
+
+<section class="hb-ch" id="anlagen-uebersicht" data-title="Übersicht aller Anlagen" data-pages="infrastructure">
+  <h2><i class="ti ti-building-factory-2"></i> Übersicht aller Anlagen</h2>
+  <p>In der neuen Oberfläche beginnt der Bereich <b>Anlagen</b> mit seiner Übersicht. Links bleibt der Anlagenbaum, die Liste aller Anlagen findest du wie bisher im Reiter <b>Infrastruktur</b>.</p>
+  <div class="hb-howto"><b><i class="ti ti-building-factory-2"></i> So geht's</b>
+    <ol class="hb-steps">
+      <li>Klick links auf <b>Anlagen</b> (oder im Menüband auf den Reiter <b>Übersicht</b>).</li>
+      <li><b>Anlagen nach Zustand</b> zeigt, wie viele Anlagen Rot, Gelb oder Grün sind und wie viele stillstehen. Ein Klick auf eine Zahl zeigt genau diese Anlagen in der Liste.</li>
+      <li><b>Auffälligste Anlagen</b> nennt die dringendsten mit dem, was dort offen ist.</li>
+      <li>Daneben stehen offene Störungen und Tickets, fällige Wartungen und Prüfungen. Jede Zahl führt in ihre Liste.</li>
+    </ol>
+  </div>
+  <p>Die Farben gelten wie in der <b>Anlagen-Schnellübersicht</b>: Rot bei kritischem Vorgang oder nOK, Gelb bei sonst offenen oder überfälligen Vorgängen. Gezählt wird jede Anlage einmal mit ihren Unteranlagen; Trockenkammern zählen für sich. Gebäude, Gebäudeteile, Ordner und Linien zählen nur mit, wenn an ihnen selbst etwas offen ist. Du siehst nur Anlagen und Vorgänge, die du auch sonst sehen darfst.</p>
+  <p>Die Kacheln kannst du wie auf der Startseite umstellen. Hast du die Übersicht schon einmal angepasst, fügst du die neuen Kacheln über <b>Widget hinzufügen</b> hinzu oder setzt auf die Vorgabe zurück.</p>
+  {{template "hb-shots" (dict "Ref" (index $s "anlagen-uebersicht") "Can" $can)}}
+</section>
+
+<section class="hb-ch" id="kammerstatistik" data-title="Statistik Trockenkammern" data-pages="chamber-stats">
+  <h2><i class="ti ti-chart-bar"></i> Statistik Trockenkammern</h2>
+  <p>Der Reiter <b>Trockenkammern</b> im Bereich Anlagen vergleicht die Kammern. Dafür brauchst du das Recht <b>Statistik Trockenkammern ansehen</b>.</p>
+  <div class="hb-howto"><b><i class="ti ti-chart-bar"></i> So geht's</b>
+    <ol class="hb-steps">
+      <li>Zeitraum wählen: Vorgabe sind die letzten 12 Monate, oder <b>Von</b> und <b>Bis</b> eintragen.</li>
+      <li>Vergleich der Kammern, Monate, Dauer bis zur Behebung, Ausfälle je Motor und Bauteilgruppe, Ursachen und letzte Wechsel lesen.</li>
+      <li>Im Menüband mit <b>CSV</b> oder <b>Excel</b> alle Ereignisse des Zeitraums herunterladen.</li>
+    </ol>
+  </div>
+  <ul>
+    <li><b>Ausfälle je Bauteil</b> gibt es erst seit der nOK-Meldung mit Ticket. Frühere Monate stehen als „nicht erfasst“ da.</li>
+    <li>Fehlt bei älteren Meldungen die Ursache oder die Angabe repariert/getauscht, steht „nicht angegeben“.</li>
+    <li>Offene Ausfälle zählen als „laufend“ und gehen nicht in Mittel und Median der Dauer ein.</li>
+    <li>Verworfene Meldungen sind kein Ausfall und haben eine eigene Zahl.</li>
+    <li>Störungen und Tickets schließen Unteranlagen ein. Ein Bauteil-Ausfall ist sein Ticket und wird nicht zusätzlich addiert.</li>
+    <li><b>Immer wieder ausgefallen</b>: dasselbe Bauteil ab zweimal im Zeitraum.</li>
+  </ul>
+  <p>Es gibt keine Auswertung nach Personen. Gezählt wird nur, was du auf den Seiten Tickets und Störungen auch sehen darfst. Die Kachel <b>Trockenkammern: Ausfälle</b> zeigt die Kammern der letzten 12 Monate.</p>
+  {{template "hb-shots" (dict "Ref" (index $s "kammerstatistik") "Can" $can)}}
 </section>
 
 <section class="hb-ch" id="firma" data-title="Firmenstammdaten" data-pages="infrastructure">
@@ -2511,7 +2569,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Gelb – beobachten:</b> eine Störung, ein Ticket oder eine Aufgabe ist offen, eine Rüstzeit läuft, eine Wartung oder eine Prüfpflicht ist überfällig.</li>
     <li><b>Grün – alles OK.</b></li>
   </ul>
-  <p>Gezählt wird immer die Anlage mit allen Unteranlagen. Bei Trockenkammern steht je Bauteilgruppe eine Reihe nummerierter Kästchen: grün = OK, rot = NOK, grün ist der Standard. Mit der Maus darauf (oder lange tippen) siehst du Typ, letzten Wechsel und Ursache. <b>Ein Klick</b> schaltet das Bauteil von grün (OK) auf rot (NOK) und wieder zurück – dafür reicht das Recht, die Infrastruktur anzusehen (angemeldet, in der Abteilung der Anlage). Die Änderung steht in der Historie der Anlage. Beim Umschalten auf NOK legt das PDH ein <b>Ticket</b> an der Anlage an. Solange es offen ist, entsteht für dasselbe Bauteil kein zweites; ein Klick zurück auf OK vermerkt das im Ticket, abgeschlossen wird es wie jedes Ticket von Hand. Dasselbe gilt, wenn du <b>NOK</b> im Reiter <b>Bauteile</b> anhakst. Bei anderen Anlagen stehen die Unteranlagen und Geräte mit eigenem Ampelpunkt darunter. Sind der Anlage oder ihren Unteranlagen <b>Energiewerte</b> zugeordnet (Import-Zuordnungen aus MQTT, Modbus, OPC-UA … mit Bezeichnungen wie Energie, kWh, Leistung, Strom, Verbrauch, Gas, Wärme, Druckluft), zeigt die Karte den letzten Messwert mit <i class="ti ti-bolt"></i>; Werte älter als ein Tag sind grau. Die Karten aktualisieren sich jede Minute von selbst. <b>Nur Auffälliges</b> blendet alle grünen Karten aus.</p>
+  <p>Gezählt wird immer die Anlage mit allen Unteranlagen. Bei Trockenkammern steht je Bauteilgruppe eine Reihe nummerierter Kästchen: grün = OK, rot = NOK, grün ist der Standard. Mit der Maus darauf (oder lange tippen) siehst du Typ, letzten Wechsel und Ursache. <b>Ein Klick</b> schaltet das Bauteil von grün (OK) auf rot (NOK) und wieder zurück – dafür reicht das Recht, die Infrastruktur anzusehen (angemeldet, in der Abteilung der Anlage). Die Änderung steht in der Historie der Anlage. Beim Umschalten auf NOK legt das PDH ein <b>Ticket</b> an der Anlage an. Solange es offen ist, entsteht für dasselbe Bauteil kein zweites; ein Klick zurück auf OK vermerkt das im Ticket. Dasselbe gilt, wenn du <b>NOK</b> im Reiter <b>Bauteile</b> anhakst. <b>Wird das Ticket gelöst oder geschlossen, springt das Bauteil von selbst auf OK</b> (<a href="#hb-nok-done">mehr</a>). Bei anderen Anlagen stehen die Unteranlagen und Geräte mit eigenem Ampelpunkt darunter. Sind der Anlage oder ihren Unteranlagen <b>Energiewerte</b> zugeordnet (Import-Zuordnungen aus MQTT, Modbus, OPC-UA … mit Bezeichnungen wie Energie, kWh, Leistung, Strom, Verbrauch, Gas, Wärme, Druckluft), zeigt die Karte den letzten Messwert mit <i class="ti ti-bolt"></i>; Werte älter als ein Tag sind grau. Die Karten aktualisieren sich jede Minute von selbst. <b>Nur Auffälliges</b> blendet alle grünen Karten aus.</p>
   <div class="hb-howto"><b><i class="ti ti-hierarchy-2"></i> Im neuen Rahmen: links der Anlagenbaum</b>
     <ul>
       <li>Links stehen die Anlagen der Übersicht im <b>Anlagenbaum</b>. Über dem Baum wählst du die Übersicht. Ein Klick auf eine Anlage zeigt nur die Karten darunter, <b>Alle Anlagen der Übersicht anzeigen</b> hebt das auf.</li>
@@ -3618,9 +3676,9 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Die <b>Vorschau</b> zeigt, wie viele Anlagen, Ersatzteile, Bestellungen, Vorgänge, Buchungen und Dateien mitgehen und welche leeren Angaben (z. B. Telefon, Anschrift) aus der Dublette ergänzt werden.</li>
       <li>Grund eintragen, den Haken <b>Ich habe die Vorschau geprüft</b> setzen und <b>Zusammenführen</b>.</li>
     </ol>
-    Danach zeigen alle Verweise auf den behaltenen Eintrag. Die Dublette bleibt ausgeschaltet stehen und lässt sich nicht wieder einschalten. Festgeschriebene Buchungen (z. B. Betriebsmittel-Ausgaben) behalten die alte Kostenstelle, damit Nachweise unverändert bleiben. Rückgängig machen geht nicht; das <b>Protokoll</b> unten nennt, wer wann was zusammengeführt hat und wie viele Verweise mitgingen.</div>
+    Danach zeigen alle Verweise auf den behaltenen Eintrag. Die Dublette bleibt ausgeschaltet stehen und lässt sich nicht wieder einschalten. Festgeschriebene Buchungen (z. B. Betriebsmittel-Ausgaben) behalten die alte Kostenstelle, damit Nachweise unverändert bleiben. Unterstellen ohne eigenen Stundensatz behalten bei allen bisher bewerteten Tagen ihren Wert: Würde er sich ändern, bekommen die Unterstellen der Dublette die bisher geerbten <a href="#hb-stundensatz">Stundensätze</a> als eigene Einträge – diese pflegst du danach dort. Solche Unterstellen folgen späteren Änderungen der Hauptkostenstelle <b>nicht</b> mehr. Die Vorschau nennt diese Unterstellen und auch die, bei denen bisher unbewertete Zeiten einen Satz bekommen. Rückgängig machen geht nicht; das <b>Protokoll</b> unten nennt, wer wann was zusammengeführt hat und wie viele Verweise mitgingen.</div>
   <div class="hb-howto"><b><i class="ti ti-info-circle"></i> Wenn es nicht geht</b>
-    Hat zum Beispiel jeder der beiden Lieferanten einen Rahmenvertrag mit derselben Nummer, nennt die Vorschau den Grund. Ändere dann erst die Nummer an einem der beiden. Ein ausgeblendeter oder gesperrter Eintrag kann nicht der behaltene sein – stelle ihn erst wieder her bzw. hebe die Sperre auf. Scheitert das Zusammenführen, steht der Grund oben auf der Seite. Eine Bezugsquelle, die das Ersatzteil beim behaltenen Lieferanten schon hat, fällt weg (sie steht im Protokoll).</div>
+    Hat zum Beispiel jeder der beiden Lieferanten einen Rahmenvertrag mit derselben Nummer, nennt die Vorschau den Grund. Ändere dann erst die Nummer an einem der beiden. Liegt die Kostenstelle, die bleiben soll, mehrere Ebenen unter der Dublette – oder entstünde durch die ergänzte Hauptkostenstelle ein Kreis –, lehnt das PDH ab: Hänge die untere Stelle erst direkt um. Ein ausgeblendeter oder gesperrter Eintrag kann nicht der behaltene sein – stelle ihn erst wieder her bzw. hebe die Sperre auf. Scheitert das Zusammenführen, steht der Grund oben auf der Seite. Eine Bezugsquelle, die das Ersatzteil beim behaltenen Lieferanten schon hat, fällt weg (sie steht im Protokoll).</div>
   <div class="hb-howto"><b><i class="ti ti-building-factory-2"></i> Hersteller aus Import und Abgleich</b>
     Kommt ein Herstellername über einen Import, den Abgleich oder die Schnittstelle herein, verknüpft das PDH ihn mit dem passenden vorhandenen Eintrag. Einen neuen Hersteller legt es dabei nie selbst an: Der Name bleibt als Text an der Anlage stehen, bis jemand mit dem Recht <i>Hersteller &amp; Lieferanten bearbeiten</i> ihn in der Auswahl wählt oder über <b><i class="ti ti-plus"></i></b> anlegt. Wählt jemand noch eine zusammengeführte Dublette (etwa in einem Formular, das vor dem Zusammenführen geöffnet wurde), speichert das PDH automatisch den behaltenen Eintrag.</div>
   <p>Zusammenführen dürfen nur Personen mit dem Recht <i>Hersteller &amp; Lieferanten: Bereichsadministrator</i> bzw. <i>Kostenstellen, Unterstellen &amp; Tätigkeiten verwalten</i> (ersatzweise <i>Rollen verwalten</i>) – und zwar für alle Abteilungen, weil diese Einträge firmenweit gelten.</p>
@@ -3937,7 +3995,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <tr><td><b><i class="ti ti-trash-x"></i> Zum Löschen vormerken</b></td><td>Wird sofort deaktiviert. Beim nächsten <b>Bereinigungslauf</b> prüft PDH, ob er noch verwendet wird.</td></tr>
   </table>
   {{template "hb-fig-cleanup"}}
-  <p><b>Lagerbuchungen und Inventuren werden nie gelöscht.</b> Ein Vorgang, eine Anlage oder ein Teil mit Buchungen bleibt deshalb erhalten: Wartungsaufträge und Aufgaben werden statt gelöscht <b>verworfen und archiviert</b> (PDH meldet das; an der Anlage stehen sie im Archiv), Stammdaten werden ausgeblendet. „Plan ruhen lassen“ löscht nur Aufträge ohne Lagerbuchungen.</p>
+  <p><b>Lagerbuchungen und Inventuren werden nie gelöscht.</b> Ein Vorgang, eine Anlage oder ein Teil mit Buchungen bleibt deshalb erhalten: Wartungsaufträge und Aufgaben werden statt gelöscht <b>verworfen und archiviert</b> (PDH meldet das; an der Anlage stehen sie im Archiv), Stammdaten werden ausgeblendet. „Plan ruhen lassen“ löscht nur Aufträge ohne Lagerbuchungen. Eine Aufgabe mit <b>gebuchter Zeit</b> oder offener <b>Arbeit am Terminal</b> wird gar nicht gelöscht, weder über die Schnittstelle (API) noch über die KI: Erst die Zeit umbuchen oder entfernen bzw. die Arbeit beenden oder nachtragen.</p>
   <p>Läuft an einem Lagerort oder einem seiner Unterorte eine <a href="#inventur">Inventur</a>, lässt er sich weder deaktivieren noch zum Löschen vormerken oder löschen. PDH nennt den Lagerort; nach dem Buchen oder Abbrechen der Inventur geht es wieder. Liegt noch Bestand dort, lässt sich der Lagerort nicht löschen, und PDH zählt auf, was wo liegt. Teile und Orte einer anderen Abteilung stehen dabei ohne Namen, z. B. „2 Ersatzteile an einem Lagerort einer anderen Abteilung“.</p>
   <div class="hb-howto"><b><i class="ti ti-trash-x"></i> So merkst du einen Datensatz zum Löschen vor</b>
     <ol class="hb-steps">
@@ -4247,7 +4305,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Ein Hinweis „wirkt erst nach einem Neustart“ bleibt oben auf der Seite stehen, bis das PDH neu gestartet ist. <b>Server neu starten</b> und <b>Protokoll ansehen</b> stehen im Menüband, Gruppe <b>Seite</b>.</li>
     </ol></div>
   <h3><i class="ti ti-file-analytics"></i> Protokoll ansehen: welche Quellen</h3>
-  <p>Oben auf der Seite wählst du die <b>Quellen</b>: das PDH selbst, Update-Agent, nginx, PostgreSQL, Cloudflare-Tunnel, Tailscale, WireGuard, Valkey, Ausfallschutz, <b>Nextcloud</b> und die Zusatzdienste <b>Grafana</b>, <b>n8n</b>, <b>code-server</b> und <b>Gitea</b>. Voreingestellt ist nur das PDH. Mehrere Quellen erscheinen nach der Zeit gemischt, jede Zeile nennt ihre Quelle in der Spalte <b>Bereich</b>. Zeitraum, Stufe und Volltext gelten für alle, ebenso CSV und JSON.</p>
+  <p>Oben auf der Seite wählst du die <b>Quellen</b>: das PDH selbst, Update-Agent, nginx, PostgreSQL, Cloudflare-Tunnel, Tailscale, WireGuard, Valkey, Ausfallschutz, <b>Nextcloud</b>, die Zusatzdienste <b>Grafana</b>, <b>n8n</b>, <b>code-server</b> und <b>Gitea</b> und in der neuen Oberfläche die <b>Geräte im Netz</b>. Voreingestellt ist nur das PDH. Mehrere Quellen erscheinen nach der Zeit gemischt, jede Zeile nennt ihre Quelle in der Spalte <b>Bereich</b>. Zeitraum, Stufe und Volltext gelten für alle, ebenso CSV und JSON.</p>
   <div class="hb-howto"><b><i class="ti ti-search"></i> So geht's</b>
     <ol class="hb-steps">
       <li>Unter <b>Quellen</b> die gewünschten anhaken.</li>
@@ -4263,6 +4321,29 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Steht <b>Nicht gelesen</b> in der Kachel, fehlt die genannte Quelle (z. B. Update-Agent nicht erreichbar oder ein Protokoll nicht lesbar). Dann heißt wenig oder nichts nicht, dass alles in Ordnung ist.</li>
       <li>Die Kachel merkt sich das Ergebnis eine Minute lang und lädt sich alle fünf Minuten neu.</li>
     </ol></div>
+  <h3 id="hb-syslog"><i class="ti ti-device-desktop-analytics"></i> Geräte-Meldungen empfangen (Syslog)</h3>
+  <p>Switches, Router, Firewalls, Netzwerkspeicher und Linux-Geräte können ihre Meldungen an das PDH schicken. Der Empfang ist zunächst <b>aus</b> und wird in der neuen Oberfläche eingeschaltet.</p>
+  <div class="hb-howto"><b><i class="ti ti-player-play"></i> So geht's</b>
+    <ol class="hb-steps">
+      <li>Jedes Gerät als <b>IT-Asset</b> mit seiner <b>IP-Adresse</b> anlegen. Nur diese Adressen werden angenommen, alles andere wird sofort verworfen (es wird nur gezählt). Ein Gerät mit Status <b>Außer Dienst</b> zählt nicht. Änderungen wirken nach wenigen Sekunden.</li>
+      <li><b>Server-Einstellungen → Protokoll</b> öffnen, in der Karte <b>Geräte-Meldungen (Syslog)</b> den Haken bei <b>Meldungen der Geräte empfangen</b> setzen, Port prüfen (üblich 514) und <b>Empfang speichern</b>.</li>
+      <li>Läuft auf dem Server eine <b>Firewall</b>, den Port für <b>UDP und TCP</b> aus dem Netz der Geräte freigeben, z. B. <code>sudo ufw allow from 192.168.1.0/24 to any port 514</code>. Das PDH ändert die Firewall nicht.</li>
+      <li>Am Gerät als Syslog-Ziel die Adresse des PDH-Servers eintragen (im Ausfallschutz die gemeinsame Adresse) und denselben Port.</li>
+    </ol></div>
+  <p><b>Beispiele für das Gerät:</b></p>
+  <ul>
+    <li><b>Linux (rsyslog):</b> Datei <code>/etc/rsyslog.d/90-pdh.conf</code> mit der Zeile <code>*.warning @@192.168.1.10:514</code> (zwei @ = TCP, eines = UDP), dann <code>sudo systemctl restart rsyslog</code>.</li>
+    <li><b>Cisco und ähnliche Switches:</b> <code>logging host 192.168.1.10</code> und <code>logging trap warnings</code>.</li>
+    <li><b>UniFi, Omada, Firewalls, NAS:</b> in deren Einstellungen „Remote Logging“ bzw. „Syslog-Server“ mit Adresse und Port.</li>
+  </ul>
+  <ul>
+    <li><b>Wichtig:</b> Bei UDP lässt sich der Absender <b>fälschen</b>. Die Meldungen sind nur zum Nachlesen gedacht; das PDH leitet daraus nichts ab (kein Alarm, kein Vorgang, kein Gerätezustand). Die Übertragung ist unverschlüsselt.</li>
+    <li><b>Ansehen:</b> hier unter der Quelle <b>Geräte im Netz</b> und am IT-Asset im Reiter <b>Meldungen</b>. Die Zeit ist die Empfangszeit am Server.</li>
+    <li><b>Aufbewahrung:</b> 30 Tage und höchstens 2 GB, danach verschwinden die ältesten. Die Dateien liegen im Protokollordner unter <code>geraete</code>.</li>
+    <li><b>Nicht in Sicherung und Spiegelung:</b> Wie das Server-Protokoll bleiben die Meldungen nur auf dem Server, der sie empfangen hat. Im Ausfallschutz empfängt der aktive Server; nach einem Rollentausch beginnt der andere neu, der alte Bestand bleibt auf dem bisherigen Server.</li>
+    <li><b>Grenzen:</b> je Gerät etwa 50 Meldungen in der Sekunde (kurzzeitig 500), lange Zeilen werden nach 8 KB gekürzt, je Gerät höchstens 4 TCP-Verbindungen (insgesamt 256). Lässt sich die Geräteliste 10 Minuten lang nicht laden, wird nichts mehr angenommen. Lassen sich alte Dateien nicht löschen, wird nicht weiter gespeichert – die Karte meldet das. Kennwörter, Schlüssel und Token werden unkenntlich gemacht, schon beim Speichern. Darauf verlassen solltet ihr euch nicht: Ungewöhnliche Schreibweisen erkennt das PDH nicht.</li>
+    <li><b>Port 514 lässt sich nicht öffnen?</b> Auf dem Server im PDH-Ordner einmal <code>sudo ./install-update-agent.sh</code> ausführen oder einen höheren Port nehmen, z. B. 5514. Belegt ein anderer Dienst den Port, steht das in der Karte. Bei einer Installation mit Docker muss der Port zusätzlich im Container freigegeben werden; dort sieht das PDH unter Umständen nicht die Adresse des Geräts.</li>
+  </ul>
   <p><b>Gespeichert wird in der Datenbank</b> – Passwörter, Schlüssel und Tokens verschlüsselt. In der <code>.env</code> bleiben nur der <b>Datenbank-Zugang</b> und der Schlüssel <code>PDH_SETTINGS_KEY</code>, ohne die das PDH die Datenbank nicht erreichen bzw. die Geheimnisse nicht entschlüsseln kann. <b>Diese Datei deshalb unbedingt mitsichern</b> – eine Datenbank-Sicherung allein genügt für die verschlüsselten Werte nicht.</p>
   <div class="hb-howto"><b><i class="ti ti-database-import"></i> Übernahme einer bestehenden .env</b>
     Beim Start überträgt das PDH alle Werte der <code>.env</code>, die noch nicht in der Datenbank stehen, automatisch dorthin und kommentiert sie in der Datei aus (daneben liegt eine Sicherungskopie <code>.env.bak-…</code>, die die alten Werte im Klartext enthält – nach Prüfung löschen). Trägt jemand später wieder einen Wert in die <code>.env</code> ein, zeigt die Seite einen Hinweis mit <b>jetzt übernehmen</b>. Werte, die Docker (<code>.env.docker</code>) oder systemd von außen setzen, haben Vorrang, bis du sie übernimmst (siehe unten).</div>
@@ -4755,6 +4836,40 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "server") "Can" $can)}}
 </section>
 
+<section class="hb-ch" id="serverauslastung" data-title="Serverauslastung" data-pages="server-load">
+  <h2><i class="ti ti-activity"></i> Serverauslastung</h2>
+  <p>Zeigt, wie stark der Rechner belastet ist, auf dem das PDH läuft, was ihn belastet und wann es eng wird. Du findest die Seite in der neuen Oberfläche unter <b>Verwaltung</b>, links im Einstellbaum in der Gruppe <b>Serverauslastung</b>. Du brauchst das Recht <b>Serverauslastung ansehen</b>; anfangs haben es nur Administratoren.</p>
+  <div class="hb-howto"><b><i class="ti ti-list-numbers"></i> So geht's: nachsehen, was den Server belastet</b>
+    <ol class="hb-steps">
+      <li><b>Server</b> öffnen: Prozessor, Arbeitsspeicher, Auslagerung (Swap), Laufwerke, Netzwerk, Laufzeit und Temperatur. Jede Ampel zeigt <b>in Ordnung</b>, <b>erhöht</b> oder <b>kritisch</b> als Zeichen und als Wort.</li>
+      <li>Oben den Zeitraum wählen: Stunde, Tag, Woche, Monat oder Jahr. Die durchgezogene Linie ist der Mittelwert, die gestrichelte der Höchstwert.</li>
+      <li><b>Dienste</b> öffnen: Prozessor und Arbeitsspeicher je Dienst (PDH, Datenbank, Webserver, Zusatzdienste, Container).</li>
+      <li><b>Datenbank</b> öffnen: Größe und Wachstum, Verbindungen, Trefferquote, größte Tabellen und langsame Abfragen.</li>
+    </ol></div>
+  <p><b>Nicht verfügbar</b> heißt: Diesen Wert gibt es auf diesem Rechner nicht (zum Beispiel keine Temperatur in einer virtuellen Maschine, weniger Werte unter Windows oder Docker). Es ist nie eine Null.</p>
+  <p>Gemessen wird einmal je Minute. Minutenwerte bleiben 14 Tage, Stundenwerte 13 Monate. Die Vorschau „voll in etwa … Wochen“ erscheint erst, wenn mindestens zwei Wochen Verlauf da sind und der Verbrauch gleichmäßig steigt.</p>
+  <p>Mit <b>zwei Servern</b> misst jeder sich selbst; oben wählst du den Server. Die Werte des zweiten Servers kommen über den Ausfallschutz und fehlen, solange dort eine ältere Version läuft. Die Namen der Container gibt es nur beim aktiven Server.</p>
+  <p><b>Langsame Abfragen</b> zeigt das PDH nur, wenn in der Datenbank die Erweiterung <code>pg_stat_statements</code> eingerichtet ist. Sonst steht dort der Befehl dafür. Das PDH ändert an der Datenbank nichts. Gezeigt wird nur die Form der Abfrage, Werte sind durch ? ersetzt.</p>
+  <h3><i class="ti ti-bell"></i> Warnungen</h3>
+  <p>Gemeldet wird einmal, wenn ein Wert lange genug <b>kritisch</b> ist, und einmal bei Entwarnung: in PDH-System (Chat) und, wenn eingerichtet, per E-Mail an alle mit <b>Serverauslastung ansehen</b>. Vorgaben: Laufwerk gelb ab 80 %, rot ab 90 %; Arbeitsspeicher 85/95 % über 10 Minuten; Prozessor 80/95 % über 15 Minuten; Datenbank-Verbindungen 70/90 %; Temperatur 75/85 °C über 5 Minuten.</p>
+  <div class="hb-howto"><b><i class="ti ti-adjustments"></i> So geht's: Grenzen ändern</b>
+    <ol class="hb-steps">
+      <li><b>Warnungen</b> öffnen. Dafür brauchst du <b>Serverauslastung: Warnungen einstellen</b>.</li>
+      <li>Je Wert <b>Gelb ab</b>, <b>Rot ab</b>, <b>Dauer</b> in Minuten und den <b>Abstand zum Entwarnen</b> eintragen oder die Warnung mit <b>an</b> abschalten.</li>
+      <li><b>Speichern</b>.</li>
+    </ol></div>
+  <p>Entwarnt wird erst, wenn der Wert 5 Minuten lang um den Abstand unter der roten Grenze liegt. So kommt keine Meldungsflut, wenn ein Wert um die Grenze schwankt. Gelingt der Versand nicht, holt das PDH ihn in den nächsten 24 Stunden nach.</p>
+  <p>Die Vorschau, wann die Datenbank das Laufwerk füllt, gibt es nur, wenn die Datenbank auf demselben Rechner läuft und das PDH ihren Datenordner lesen darf.</p>
+  <p>Fehlt dem PDH in der Datenbank das Leserecht für Statistik oder Einstellungen, stehen <b>Blockierte Abfragen</b> und <b>Älteste laufende Transaktion</b> auf „nicht verfügbar“. Die Seite <b>Datenbank</b> zeigt dann den Befehl, der das Recht <code>pg_monitor</code> erteilt; das PDH führt ihn nicht aus.</p>
+  <p>Bekannte Grenze: Btrfs-Untervolumes mit eigener Größenbegrenzung erscheinen nicht einzeln, gezeigt wird das ganze Laufwerk.</p>
+  <div class="hb-howto"><b><i class="ti ti-layout-dashboard"></i> Widget „Serverauslastung“</b>
+    <ol class="hb-steps">
+      <li>Auf der Startseite <b>Bearbeiten</b> wählen und unter <b>Statistik</b> das Widget <b>Serverauslastung</b> hinzufügen.</li>
+      <li>Es zeigt vier Ampeln (Prozessor, Arbeitsspeicher, vollstes Laufwerk, Datenbank) mit dem Verlauf eines Tages. Ein Klick öffnet die Seite.</li>
+    </ol></div>
+  {{template "hb-shots" (dict "Ref" (index $s "serverauslastung") "Can" $can)}}
+</section>
+
 <section class="hb-ch" id="hostterm" data-title="Terminal zum Host" data-pages="hostterm">
   <h2><i class="ti ti-terminal-2"></i> Terminal zum Host</h2>
   <p>Unter <b>Dienste › Terminal</b> öffnest du eine echte Shell auf dem Linux-Server, auf dem du gerade angemeldet bist – ohne eigenes SSH-Programm. Damit führst du zum Beispiel die Update-Befehle der Zusatzdienste aus. Die Shell läuft als <b>Dienstbenutzer des PDH</b> (der Benutzer, unter dem der Dienst <code>pdh</code> läuft); <code>sudo</code> wirkt genau so, wie es auf dem Server eingerichtet ist. <b>Das entspricht root auf diesem Server – unabhängig von sudo:</b> Der Dienstbenutzer kann das PDH selbst, seine Einstellungen und darüber den Update-Agenten steuern.</p>
@@ -4841,6 +4956,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="admin" data-title="Administration" data-pages="roles dept-unlock icons ui-catalog ui-layout tree-order direktlinks support pki core-settings services service services-admin mcp mcp-proposals sso security">
   <h2><i class="ti ti-settings"></i> Administration</h2>
+  <p><b>Serverauslastung</b> (Kategorie „System &amp; Sicherheit“): <b>Serverauslastung ansehen</b> und <b>Serverauslastung: Warnungen einstellen</b>; beim Update bekam sie nur die Rolle Administrator. Mehr im Kapitel <a href="#serverauslastung">Serverauslastung</a>.</p>
   <p><b>Firmenkopf gestalten</b> (Kategorie „Formulare“): erlaubt, den <a href="#design">firmenweiten Kopf und Fuß</a> zu ändern und zur Prüfung einzureichen. Es gilt nur für alle Abteilungen. Beim Update bekam es, wer <b>Formulare verwalten</b> überall hat. Freigegeben wird mit <b>Formulare freigeben</b>.</p>
   <p><b>Rechte des Bereichs Design:</b> <b>Design: ansehen</b>, <b>gestalten und speichern</b>, <b>freigeben</b>, <b>löschen</b>, <b>Design-Administrator</b> und <b>globale Dashboards freigeben</b> (Kategorie „Design“ unter Rollen &amp; Rechte). Beim Update bekamen Rollen und Personen sie aus ihren bisherigen Rechten für Formulare, Infobildschirm und Etiketten; das Anzeigerecht <b>Bereich Design</b> blendet den Bereich nur ein oder aus. Mehr dazu im Kapitel <a href="#design">Design-Arbeitsplatz</a>.</p>
   <div class="hb-howto" id="hb-sounds"><b><i class="ti ti-volume"></i> So geht's: eigene Klänge hochladen</b>
@@ -5251,6 +5367,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     Ein Schlüssel gilt höchstens 365 Tage; <b>Zurückziehen</b> sperrt ihn sofort, ebenso das Sperren deines Benutzers. Wer „alle Zugangsschlüssel sehen und zurückziehen“ darf, sieht auf derselben Seite alle Schlüssel aller Benutzer. Jede Abfrage steht im Server-Protokoll (Bereich „mcp“, ohne Inhalte).</div>
   <p><b>Art des Schlüssels.</b> Ein Schlüssel <b>nur lesen</b> (Standard) kann nichts ändern: Das KI-Werkzeug sucht und liest Vorgänge, Anlagen, Bestände, Kennzahlen, Messwerte und fällige Wartungen. Ein Schlüssel <b>lesen und schreiben</b> darf zusätzlich Zuordnungen und Abgleich-Entwürfe anlegen und testen, Feldsätze vorschlagen und Feldwerte setzen. Ihn kann nur anlegen, wer das Recht „KI-Zugang (MCP): Zuordnungen und Abgleich-Entwürfe anlegen und testen“ hat. Schlüssel von vor 0.82.94 sind „nur lesen“. Die Liste zeigt bei jedem Schlüssel die Art. Scharf schaltet und bestätigt immer ein Mensch im PDH.</p>
+  <p><b>Berechtigungen in Claude.</b> In den Einstellungen des PDH-Konnektors legst du je Werkzeug fest, ob Claude es ohne Rückfrage, nur mit Rückfrage oder gar nicht nutzen darf. Die Werkzeuge tragen dort deutsche Namen, z. B. <b>Vorgang anlegen</b>. Stehen noch englische Namen da, den Konnektor in Claude einmal trennen und neu verbinden. Überschriften und Knöpfe der Seite gehören zu Claude und richten sich nach der dort eingestellten Sprache.</p>
   <p><b>Was das KI-Werkzeug kann</b> – jeweils nur mit deinen Fachrechten:</p>
   <ul>
     <li><b>Import und Export</b> (Rechte „Import ansehen/verwalten/ausführen“ bzw. „Export ansehen/verwalten“): Verbindungen, Zuordnungen, Quellwerte, Exportquellen und den Anlagenbaum lesen, Zuordnungen vorschlagen, berechnete Werte und ihre Eingänge ansehen. Der Anlagenbaum zeigt nur Anlagen deiner Abteilungen. Ohne weitere Angabe liest es nur gespeicherte Werte. „Live“ direkt am Gerät (MQTT 3 s, OPC UA bis 10 s, Datei) geht nur mit „Import ausführen“ oder „Import verwalten“, höchstens 6-mal je Minute und nicht während einer Wartung. Mit Schreib-Schlüssel legt es <b>Zuordnungen an</b> – nur an Anlagen, an denen du „Import verwalten“ bzw. „Export verwalten“ hast; es ändert und löscht nichts, Vorhandenes wird übersprungen. Die Notiz der Zuordnung nennt „über KI-Zugang (Schlüssel …)“. Nicht an der Efficio-Ausgabe und nicht an „Berechnete Werte“. Ein Export-Feld aus einem Importwert legt es nur an, wenn du diesen Importwert sehen darfst („Import ansehen“ an seiner Anlage) – auch wenn das KI-Werkzeug die Kennung direkt nennt.</li>
@@ -7204,6 +7321,16 @@ curl -fsS -X PUT "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/dns_record
       <li><b>Sperren</b> trennt das Telefon sofort von diesem Server (spätestens nach 30 Sekunden); gesperrt wird nur, wenn deine Rolle die der Person übertrifft. Dasselbe Knöpfchen steht in der Benutzerverwaltung am Benutzer unter „App-Geräte“. Nach einer Sperre muss die Person die App auf dem Telefon <b>zurücksetzen</b> und den Zugang <b>neu anfragen</b>; dabei entsteht ein neuer Schlüssel, der alte Zugang bleibt gesperrt.</li>
       <li>Das Formular <b>Einstellungen für die App</b> (zusätzliche Adressen, eine je Zeile, nur http:// oder https://; neueste App-Version je System; ob die vorige Version weiter arbeiten darf; Store-Adressen) pflegen allein <b>Administratoren mit dem Recht „Server-Einstellungen (.env) bearbeiten &amp; Server neu starten“</b> auf der Seite <b>App-Geräte</b>; „App: Geräte freigeben und sperren“ genügt dafür nicht. Trägst du eine höhere „neueste Version“ ein, merkt sich der Server die alte als <b>vorige Version</b> (nur zur Anzeige); bei einer niedrigeren Version entfällt eine höhere vorige Version, damit keine App ausgesperrt wird.</li>
     </ol>
+  </div>
+  <div class="hb-howto"><b><i class="ti ti-forms"></i> Formulare mit der App ausfüllen</b>
+    <p>Der Server nimmt Ausfüllformulare aus der App an. Die App zeigt die Funktion, sobald du eine App-Version hast, die sie enthält.</p>
+    <ol class="hb-steps">
+      <li>Die Person braucht „App: nutzen“, „Formulare in der App ausfüllen“ und „Formulare lesen und verwenden“, jeweils an der Abteilung des Bezugs.</li>
+      <li>Die App lädt die freigegebenen Formulare. So lässt sich auch ohne Verbindung ausfüllen, fotografieren und unterschreiben.</li>
+      <li>Mit Verbindung überträgt die App den Entwurf, die Fotos und die Unterschrift und gibt dann ab. Es gelten dieselben Pflichtfelder und Grenzen wie am PC.</li>
+      <li>Die Unterschrift bekommt die Uhrzeit des Servers beim Empfang. Die Uhrzeit des Telefons steht als „laut Gerät“ dabei.</li>
+    </ol>
+    <p>Wurde die Vorlage inzwischen zurückgezogen, bleibt der Entwurf erhalten und lässt sich nicht abgeben. Eine neuere Fassung stört nicht: Der Entwurf bleibt bei der geladenen.</p>
   </div>
   <div class="hb-howto"><b><i class="ti ti-world"></i> Wichtig für die Einrichtung</b>
     <ol class="hb-steps">

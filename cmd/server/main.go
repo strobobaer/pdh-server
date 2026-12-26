@@ -415,6 +415,7 @@ func main() {
 		webHandler.StartCalcEngine(context.Background())       // Berechnete Werte: rechnet bei jedem neuen Eingangswert und alle 10 s
 		webHandler.StartEnergyAlarms(context.Background())     // Energiedaten: Schwellwerte prüfen, Alarm-Tickets
 		webHandler.StartITNetsync(context.Background())        // IT-Assets: Netzabgleich mit UniFi, Ausfall-Tickets
+		webHandler.StartServerLoad(context.Background())       // Serverauslastung: jede Minute messen (nur aktiver Server)
 		webHandler.StartEnergyExporter(context.Background())   // Energiedaten: Efficio-CSV erzeugen und ablegen
 		webHandler.StartEnergyRecalc(context.Background())     // Energiedaten: rückwirkende Neurechnung nach einer Fassung bis heute
 
@@ -436,6 +437,8 @@ func main() {
 		webHandler.StartEnabledQueryPolls(context.Background())
 		webHandler.VPNStartup(context.Background()) // WireGuard: Konfiguration für den Dienst „wireguard“ schreiben
 	}
+	// Geräte im Netz (Syslog, standardmäßig aus): empfangen wird nur am aktiven Server; ein belegter Port hält den Start nie auf.
+	webHandler.StartSyslog(context.Background(), !mirrorOn)
 	// ESPPDH: auf jedem Server Reste eines abgestürzten Baus löschen (sie enthalten Kennwörter);
 	// den Arbeiter, der Firmware nacheinander baut, gibt es nur am aktiven Server, nicht in Docker.
 	webHandler.StartESPPDH(context.Background())
@@ -609,6 +612,11 @@ func main() {
 	r.With(webHandler.AppAuth).Get("/api/app/v1/work/{type}/{id}", webHandler.AppWorkDetailAPI)
 	r.With(webHandler.AppAuth).Get("/api/app/v1/scan", webHandler.AppScanAPI)
 	r.With(webHandler.AppAuth).Get("/api/app/v1/assets", webHandler.AppAssetsAPI)
+	// Ausfüllformulare in der App (D9d Teil 2, app_forms.go)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/forms", webHandler.AppFormsAPI)
+	r.With(webHandler.AppAuth, webHandler.AppWrite).Put("/api/app/v1/forms/instances/{id}", webHandler.AppFormPutAPI)
+	r.With(webHandler.AppAuthFormFile, webHandler.AppWrite).Put("/api/app/v1/forms/instances/{id}/files/{fileID}", webHandler.AppFormFileAPI)
+	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/forms/instances/{id}/submit", webHandler.AppFormSubmitAPI)
 	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/faults", webHandler.AppFaultCreateAPI)
 	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/work/{type}/{id}/start", webHandler.AppWorkStartAPI)
 	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/work/{type}/{id}/actions", webHandler.AppWorkActionAPI)
@@ -658,9 +666,11 @@ func main() {
 	srv.Shutdown(ctx)
 	webHandler.StopESPPDH() // laufenden Bau abbrechen und als gescheitert eintragen
 	webHandler.StopDataNet()
+	webHandler.StopServerLoad() // laufende Messung zu Ende
 	webHandler.StopMqttBrokers()
 	webHandler.StopExportSchedules()
 	webHandler.StopImportPolls()
+	webHandler.StopSyslog()
 	if doRestart {
 		db.Close()
 		log.Info().Msg("PDH startet neu")

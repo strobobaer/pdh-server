@@ -116,8 +116,28 @@ func appVersionLess(a, b string) (less, ok bool) {
 // appAuth prüft Token, Signatur, Sperre, Mindestversion und app.use und legt
 // den Benutzer (mit Rolle) unter "user" und das Gerät unter appDeviceKey{} in
 // den Kontext. Der Anfragekörper wird einmal gelesen (höchstens 1 MiB) und für
-// den nächsten Handler wieder eingesetzt.
+// den nächsten Handler wieder eingesetzt. (Foto-Weg: appAuthLimit.)
 func (h *Handler) appAuth(next http.Handler) http.Handler {
+	return h.appAuthLimit(next, nil)
+}
+
+// appUpload: ein Datei-Weg. Gerät, Konto und Rechte werden VOR der längeren Lesefrist und vor dem Puffern geprüft.
+type appUpload struct {
+	readTime time.Duration
+	limit    func(*http.Request) int
+	perms    []string // zusätzlich zu app.use
+}
+
+// appBody: der schon gelesene, signaturgeprüfte Körper – der Handler nimmt data und braucht keine zweite Kopie.
+type appBody struct {
+	*bytes.Reader
+	data []byte
+}
+
+func (*appBody) Close() error { return nil }
+
+// appAuthLimit ist appAuth; mit up gelten die Regeln eines Datei-Wegs (Fotos der Formulare).
+func (h *Handler) appAuthLimit(next http.Handler, up *appUpload) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key := limiterKey(easyClient(r))
 		now := time.Now()
@@ -175,15 +195,89 @@ func (h *Handler) appAuth(next http.Handler) http.Handler {
 			return
 		}
 
+		// active: Gerät nicht gesperrt, Konto aktiv.
+		active := func() bool {
+			load := h.appDeviceActive
+			if appDeviceLoadHook != nil {
+				load = appDeviceLoadHook
+			}
+			ok, err := appDeviceCache.activeErr(ctx, d.ID, d.UserID, load)
+			if err != nil {
+				serverErr(err)
+				return false
+			}
+			if !ok {
+				authLog(r, false, "app-anfrage", "", d.UserID, "", "Gerät gesperrt oder Benutzer inaktiv")
+				appJSONErr(w, http.StatusUnauthorized, "app_revoked", "app_revoked")
+			}
+			return ok
+		}
+		// signIn: Person laden, in den Kontext legen, app.use (und die Rechte des Datei-Wegs) prüfen.
+		signIn := func() bool {
+			user, err := h.userByID(ctx, d.UserID)
+			if errors.Is(err, pgx.ErrNoRows) { // Benutzer inaktiv oder gelöscht (ungepuffert: wirkt sofort)
+				appDeviceCache.forget(d.ID)
+				authLog(r, false, "app-anfrage", "", d.UserID, "", "Benutzer inaktiv oder gelöscht")
+				appJSONErr(w, http.StatusUnauthorized, "app_revoked", "app_revoked")
+				return false
+			}
+			if err != nil || user == nil {
+				serverErr(errors.Join(errors.New("benutzer laden"), err))
+				return false
+			}
+			c := context.WithValue(ctx, "user", user)
+			c = context.WithValue(c, appDeviceKey{}, d)
+			// Die App handelt im Namen der Person, aber nie mit einer Freigabe: ein Administrator mit Stammabteilung
+			// sieht in der App nur diese Abteilung (Modus „on“ von rights.admin_home).
+			r = r.WithContext(withAdminActorWay(c, user.ID, "", adminWayApp, r.URL.Path))
+			need := []string{permAppUse}
+			if up != nil {
+				need = append(need, up.perms...)
+			}
+			for _, p := range need {
+				if !h.hasPerm(r, p) {
+					appJSONErr(w, http.StatusForbidden, "app_no_permission", "app_no_permission")
+					return false
+				}
+			}
+			return true
+		}
+
+		maxBody := appAuthMaxBody
+		if up != nil {
+			if !active() || !signIn() {
+				return
+			}
+			maxBody = up.limit(r)
+			if r.ContentLength > int64(maxBody) {
+				appJSONErr(w, http.StatusRequestEntityTooLarge, "app_too_large", "Anfrage zu groß")
+				return
+			}
+			release, status := appUploads.take(d.ID)
+			if status != 0 {
+				w.Header().Set("Retry-After", appUploadRetry)
+				appJSONErr(w, status, "app_busy", "Gerade laufen zu viele Uploads – bitte gleich erneut versuchen.")
+				return
+			}
+			defer release()
+			rc := http.NewResponseController(w) // ein Foto über Mobilfunk braucht länger als die Vorgabe des Servers
+			_ = rc.SetReadDeadline(time.Now().Add(up.readTime))
+			_ = rc.SetWriteDeadline(time.Now().Add(up.readTime + time.Minute)) // die Antwort kommt erst danach
+		}
+
 		// Körper einmal lesen: die Signatur deckt ihn ab.
 		var body []byte
 		if r.Body != nil {
-			body, err = io.ReadAll(io.LimitReader(r.Body, appAuthMaxBody+1))
-			if err != nil {
+			buf := &bytes.Buffer{}
+			if up != nil && r.ContentLength > 0 {
+				buf.Grow(int(r.ContentLength) + bytes.MinRead)
+			}
+			if _, err = buf.ReadFrom(io.LimitReader(r.Body, int64(maxBody)+1)); err != nil {
 				appJSONErr(w, http.StatusBadRequest, "app_invalid_input", "Anfrage nicht lesbar")
 				return
 			}
-			if len(body) > appAuthMaxBody {
+			body = buf.Bytes()
+			if len(body) > maxBody {
 				appJSONErr(w, http.StatusRequestEntityTooLarge, "app_too_large", "Anfrage zu groß")
 				return
 			}
@@ -192,20 +286,9 @@ func (h *Handler) appAuth(next http.Handler) http.Handler {
 			deny("Signatur: "+err.Error(), false) // bekanntes Gerät: zählt nicht gegen die Quelle
 			return
 		}
-		r.Body = io.NopCloser(bytes.NewReader(body))
+		r.Body = &appBody{Reader: bytes.NewReader(body), data: body}
 
-		load := h.appDeviceActive
-		if appDeviceLoadHook != nil {
-			load = appDeviceLoadHook
-		}
-		active, err := appDeviceCache.activeErr(ctx, d.ID, d.UserID, load)
-		if err != nil {
-			serverErr(err)
-			return
-		}
-		if !active {
-			authLog(r, false, "app-anfrage", "", d.UserID, "", "Gerät gesperrt oder Benutzer inaktiv")
-			appJSONErr(w, http.StatusUnauthorized, "app_revoked", "app_revoked")
+		if up == nil && !active() {
 			return
 		}
 
@@ -230,25 +313,7 @@ func (h *Handler) appAuth(next http.Handler) http.Handler {
 			}
 		}
 
-		user, err := h.userByID(ctx, d.UserID)
-		if errors.Is(err, pgx.ErrNoRows) { // Benutzer inaktiv oder gelöscht (ungepuffert: wirkt sofort)
-			appDeviceCache.forget(d.ID)
-			authLog(r, false, "app-anfrage", "", d.UserID, "", "Benutzer inaktiv oder gelöscht")
-			appJSONErr(w, http.StatusUnauthorized, "app_revoked", "app_revoked")
-			return
-		}
-		if err != nil || user == nil {
-			serverErr(errors.Join(errors.New("benutzer laden"), err))
-			return
-		}
-		ctx = context.WithValue(ctx, "user", user)
-		ctx = context.WithValue(ctx, appDeviceKey{}, d)
-		// Die App handelt im Namen der Person, aber nie mit einer Freigabe: ein Administrator mit Stammabteilung
-		// sieht in der App nur diese Abteilung (Modus „on“ von rights.admin_home).
-		ctx = withAdminActorWay(ctx, user.ID, "", adminWayApp, r.URL.Path)
-		r = r.WithContext(ctx)
-		if !h.hasPerm(r, permAppUse) {
-			appJSONErr(w, http.StatusForbidden, "app_no_permission", "app_no_permission")
+		if up == nil && !signIn() {
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -277,7 +342,7 @@ func (h *Handler) AppMeAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	perms := map[string]bool{}
-	for _, p := range []string{permAppUse, permAppCreate, permAppCockpit, permAppSensors, permAppAdmin} {
+	for _, p := range []string{permAppUse, permAppCreate, permAppCockpit, permAppSensors, permAppForms, permAppAdmin} {
 		perms[p] = h.hasPerm(r, p)
 	}
 	terminalJSON(w, http.StatusOK, map[string]any{

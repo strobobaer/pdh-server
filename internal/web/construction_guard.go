@@ -710,6 +710,12 @@ func (h *Handler) ConstructionWriteGuard(next http.Handler) http.Handler {
 		if h.adminHomeBodyGuard(w, r) { // Anlage im Inhalt außerhalb der Stammabteilung eines Administrators
 			return
 		}
+		// Formulare der App: Bilder sind größer als die Prüfgrenze, und hier ist die Person noch nicht angemeldet (die
+		// Signatur prüft erst die Route). Die Handler prüfen die Bau-Sperre des Bezugs selbst mit der Person (app_forms.go).
+		if strings.HasPrefix(r.URL.Path, appFormsWritePath) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		if snap, err := h.constructionSnap(r.Context()); err == nil && len(snap.Infra) == 0 {
 			next.ServeHTTP(w, r) // keine Anlage im Bau
 			return

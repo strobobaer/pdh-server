@@ -230,6 +230,7 @@ ti-file-plus
 ti-file-search
 ti-file-spreadsheet
 ti-file-text
+ti-file-type-csv
 ti-file-type-doc
 ti-file-type-docx
 ti-file-type-pdf
@@ -346,6 +347,7 @@ ti-message-circle
 ti-message-exclamation
 ti-message-plus
 ti-message-question
+ti-message-report
 ti-messages
 ti-microphone
 ti-minus

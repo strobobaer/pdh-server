@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"pdh/internal/core/sysload"
 	"pdh/internal/ha"
 	"pdh/internal/hostnet"
 )
@@ -114,6 +115,9 @@ type daemon struct {
 	// Netzwerkzustand dieses Servers; netLoop schreibt, Lebenszeichen und Status lesen
 	ownNet     atomic.Pointer[hostnet.Summary]
 	netCollect func(context.Context) hostnet.Summary // nil = hostnet.Collect über d.sys
+	// Auslastung dieses Servers (load.go)
+	ownLoad     atomic.Pointer[sysload.Sample]
+	loadCollect func(context.Context) (sysload.Sample, bool) // nil = messen
 
 	sys           runner        // Systembefehle (Tests: Fake)
 	reconcileAt   time.Duration // letzter Abgleich (monoton)
@@ -639,6 +643,7 @@ func (d *daemon) run(ctx context.Context) error {
 	d.hooks.ctx = ctx
 	go d.hooks.loop(ctx) // Skript-Ordner alle 30 s neu lesen
 	go d.netLoop(ctx)    // eigener Netzwerkzustand für Lebenszeichen und Status
+	go d.loadLoop(ctx)   // eigene Auslastung für das Lebenszeichen
 	d.startLocked()
 	d.unlock()
 	go d.applyFirewall()

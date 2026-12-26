@@ -9,6 +9,7 @@
 package masterdata
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -100,7 +101,10 @@ type RatePlan struct {
 	Taken         []string `json:"taken"` // „01.01.2026: 40,00 €/h“
 	Dropped       []string `json:"dropped"`
 	InheritedFrom string   `json:"inherited_from"` // ab hier gilt (weiter) der Satz der Hauptkostenstelle
+	Children      []string `json:"children"`       // Unterstellen der Dublette, die ihre geerbten Sätze selbst bekommen
+	NewlyRated    []string `json:"newly_rated"`    // Unterstellen, bei denen unbewertete Tage einen Satz bekommen
 	droppedIDs    []string
+	subs          []subRates
 	marker        *time.Time // hier endet der übernommene Satz: wieder der der Hauptkostenstelle
 	copies        []rateCopy // bisher geerbte Sätze, die der behaltene Eintrag selbst bekommt
 }
@@ -108,6 +112,30 @@ type RatePlan struct {
 type rateCopy struct {
 	From time.Time
 	Rate string
+}
+
+// subRates: was sich an einer Unterstelle ändert.
+type subRates struct {
+	id      string
+	removed []string    // Einträge ohne Betrag, die dem bisher geerbten Satz weichen
+	added   []rateEntry // bisher geerbte Sätze
+}
+
+type rateEntry struct {
+	ID   string
+	From time.Time
+	Rate *string // nil = ohne Betrag
+}
+
+// rateAt: der Satz aus den eigenen Einträgen (nach Datum sortiert) am Tag d; nil = keiner.
+func rateAt(list []rateEntry, d time.Time) (rate *string) {
+	for _, x := range list {
+		if x.From.After(d) {
+			break
+		}
+		rate = x.Rate
+	}
+	return rate
 }
 
 // Result ist das Ergebnis einer Zusammenführung.
@@ -392,6 +420,16 @@ func preview(ctx context.Context, q pgx.Tx, kind Kind, src, dst string, lock boo
 	if mergedAny {
 		return nil, ErrMerged
 	}
+	if lock && kind == CostCenter {
+		// Sätze bleiben bis zum Ende, wie ratePlan sie liest. Reihenfolge wie beim Speichern einer
+		// Kostenstelle: erst die Zeilen (auch die Unterstellen, die umgehängt werden), dann die Sätze.
+		if _, err := q.Exec(ctx, `SELECT 1 FROM cost_centers WHERE parent_id IN ($1::uuid, $2::uuid) ORDER BY id FOR NO KEY UPDATE`, src, dst); err != nil {
+			return nil, err
+		}
+		if _, err := q.Exec(ctx, `LOCK TABLE cost_center_rates IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+			return nil, err
+		}
+	}
 	if kind == Partner {
 		// behalten wird nie ein ausgeblendeter (zum Löschen vorgemerkter) oder gesperrter Eintrag
 		var hidden, locked bool
@@ -441,11 +479,49 @@ func preview(ctx context.Context, q pgx.Tx, kind Kind, src, dst string, lock boo
 	}
 	p.Fill = fill
 	if kind == CostCenter {
+		blocker, err := treeBlocker(ctx, q, p, src, dst)
+		if err != nil {
+			return nil, err
+		}
+		if blocker != "" {
+			p.Blockers = append(p.Blockers, blocker)
+		}
 		if p.Rates, err = ratePlan(ctx, q, src, dst); err != nil {
 			return nil, fmt.Errorf("Stundensätze: %w", err)
 		}
 	}
 	return p, nil
+}
+
+// levelsBelow: wie viele Ebenen id unter ancestor liegt (0 = gar nicht).
+func levelsBelow(ctx context.Context, q pgx.Tx, id, ancestor string) (n int, err error) {
+	err = q.QueryRow(ctx, `WITH RECURSIVE up AS (
+			SELECT parent_id, 1 AS depth FROM cost_centers WHERE id = $1::uuid
+			UNION ALL SELECT c.parent_id, u.depth + 1 FROM cost_centers c JOIN up u ON c.id = u.parent_id WHERE u.depth < 50)
+		SELECT COALESCE(min(depth), 0) FROM up WHERE parent_id = $2::uuid`, id, ancestor).Scan(&n)
+	return n, err
+}
+
+// treeBlocker: Lagen im Baum, die nicht zusammengeführt werden. Liegt der behaltene Eintrag mehrere Ebenen
+// unter der Dublette, rückte er an deren Stelle und verlöre den geerbten Satz. Ergänzt die leere
+// Hauptkostenstelle aus der Dublette eine Stelle, die unter dem behaltenen liegt, entstünde ein Kreis.
+func treeBlocker(ctx context.Context, q pgx.Tx, p *Preview, src, dst string) (string, error) {
+	n, err := levelsBelow(ctx, q, dst, src)
+	if err != nil {
+		return "", err
+	}
+	if n > 1 {
+		return fmt.Sprintf("„%s“ liegt mehrere Ebenen unter „%s“. Bitte „%s“ erst direkt umhängen (direkt unter die Dublette oder an eine andere Stelle).",
+			p.Target.Label, p.Source.Label, p.Target.Label), nil
+	}
+	if !slices.Contains(p.Fill, "parent_id") {
+		return "", nil
+	}
+	if n, err = levelsBelow(ctx, q, src, dst); err != nil || n == 0 {
+		return "", err
+	}
+	return fmt.Sprintf("„%s“ liegt mehrere Ebenen unter „%s“, das ergäbe einen Kreis. Bitte „%s“ erst direkt umhängen (an eine andere Stelle).",
+		p.Source.Label, p.Target.Label, p.Source.Label), nil
 }
 
 // ratePlan entscheidet nach Zeitabschnitten, ohne Buchungen des behaltenen Eintrags umzubewerten. Seine
@@ -474,13 +550,8 @@ func ratePlan(ctx context.Context, q pgx.Tx, src, dst string) (*RatePlan, error)
 	if err != nil {
 		return nil, err
 	}
-	type rate struct {
-		ID   string
-		From time.Time
-		Rate *string // nil = ohne Betrag
-	}
-	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[rate])
-	if err != nil || len(list) == 0 {
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[rateEntry])
+	if err != nil {
 		return nil, err
 	}
 	// Abschnitte, in denen der behaltene Eintrag bisher den Satz der Dublette erbte: [Von, Bis)
@@ -515,7 +586,7 @@ func ratePlan(ctx context.Context, q pgx.Tx, src, dst string) (*RatePlan, error)
 	var taken []entry
 	follow := map[string]bool{} // Sätze, die in einem geerbten Abschnitt mitgehen
 	for _, seg := range segments {
-		var at *rate // Satz der Dublette zu Beginn des Abschnitts
+		var at *rateEntry // Satz der Dublette zu Beginn des Abschnitts
 		for i := range list {
 			if !list[i].From.After(seg.From) {
 				at = &list[i]
@@ -554,7 +625,185 @@ func ratePlan(ctx context.Context, q pgx.Tx, src, dst string) (*RatePlan, error)
 	if inherited {
 		plan.InheritedFrom = inherit.Format("02.01.2006")
 	}
+	if err := subPlan(ctx, q, src, dst, list, &plan); err != nil {
+		return nil, err
+	}
+	if len(list) == 0 && len(plan.NewlyRated) == 0 {
+		return nil, nil
+	}
 	return &plan, nil
+}
+
+// subPlan: Unterstellen ohne eigenen Satz nehmen den ihrer Hauptkostenstelle (nur eine Ebene). Die der
+// Dublette hängen danach am behaltenen Eintrag: Ändert sich dadurch ein bisher bewerteter Tag, bekommen sie
+// die bisher geerbten Sätze selbst – alle Abschnitte, nur für Zeiten, in denen sie geerbt haben. Tage, die
+// erst durch das Zusammenführen einen Satz bekommen (auch bei Unterstellen des behaltenen), nennt NewlyRated.
+func subPlan(ctx context.Context, q pgx.Tx, src, dst string, dup []rateEntry, plan *RatePlan) error {
+	rows, err := q.Query(ctx, `SELECT id::text, valid_from, rate::text FROM cost_center_rates
+		WHERE cost_center_id = $1::uuid AND removed_at IS NULL ORDER BY valid_from`, dst)
+	if err != nil {
+		return err
+	}
+	keep, err := pgx.CollectRows(rows, pgx.RowToStructByPos[rateEntry])
+	if err != nil {
+		return err
+	}
+	// die Sätze des behaltenen Eintrags nach dem Zusammenführen (wie MergeTx sie schreibt)
+	var after []rateEntry
+	for _, x := range slices.Concat(keep, dup) {
+		if !slices.Contains(plan.droppedIDs, x.ID) {
+			after = append(after, x)
+		}
+	}
+	for _, c := range plan.copies {
+		after = append(after, rateEntry{From: c.From, Rate: &c.Rate})
+	}
+	if plan.marker != nil {
+		after = append(after, rateEntry{From: *plan.marker})
+	}
+	byDate := func(a, b rateEntry) int { return a.From.Compare(b.From) }
+	slices.SortStableFunc(after, byDate)
+
+	type center struct {
+		ID, Label string
+		OfDup     bool
+	}
+	rows, err = q.Query(ctx, `SELECT id::text, number || ' – ' || name, parent_id = $1::uuid FROM cost_centers
+		WHERE parent_id IN ($1::uuid, $2::uuid) AND id NOT IN ($1::uuid, $2::uuid) AND merged_into_id IS NULL
+		ORDER BY number, name, id`, src, dst)
+	if err != nil {
+		return err
+	}
+	centers, err := pgx.CollectRows(rows, pgx.RowToStructByPos[center])
+	if err != nil {
+		return err
+	}
+	for _, c := range centers {
+		rows, err := q.Query(ctx, `SELECT id::text, valid_from, rate::text FROM cost_center_rates
+			WHERE cost_center_id = $1::uuid AND removed_at IS NULL ORDER BY valid_from`, c.ID)
+		if err != nil {
+			return err
+		}
+		own, err := pgx.CollectRows(rows, pgx.RowToStructByPos[rateEntry])
+		if err != nil {
+			return err
+		}
+		parent := keep
+		if c.OfDup {
+			parent = dup
+		}
+		// an diesen Tagen kann sich ein Satz ändern
+		var days []time.Time
+		for _, x := range slices.Concat(own, parent, after) {
+			days = append(days, x.From)
+		}
+		slices.SortFunc(days, time.Time.Compare)
+		days = slices.CompactFunc(days, time.Time.Equal)
+		// compare: ändert sich ein bewerteter Tag, bekommt ein unbewerteter einen Satz (childNew = danach)
+		compare := func(childNew []rateEntry) (changed, newly bool) {
+			for _, d := range days {
+				before := cmp.Or(rateAt(own, d), rateAt(parent, d))
+				now := cmp.Or(rateAt(childNew, d), rateAt(after, d))
+				if before == nil {
+					newly = newly || now != nil
+				} else if now == nil || *now != *before {
+					changed = true
+				}
+			}
+			return changed, newly
+		}
+		changed, newly := compare(own)
+		var childNew []rateEntry
+		if c.OfDup && changed {
+			var sub subRates
+			sub, childNew = inheritedCopies(c.ID, own, dup, days)
+			plan.subs, plan.Children = append(plan.subs, sub), append(plan.Children, c.Label)
+			_, newly = compare(childNew)
+		}
+		if newly {
+			plan.NewlyRated = append(plan.NewlyRated, c.Label)
+		}
+		if childNew != nil { // deren Unterstellen erben die Kopien mit
+			below, err := newlyBelow(ctx, q, c.ID, dst, own, childNew)
+			if err != nil {
+				return err
+			}
+			plan.NewlyRated = append(plan.NewlyRated, below...)
+		}
+	}
+	return nil
+}
+
+// newlyBelow: Unterstellen von parent (nur eine Ebene erbt), bei denen durch dessen neue Einträge bisher
+// unbewertete Tage einen Satz bekommen. Bewertete Tage ändern sich nicht: Kopien stehen nur, wo parent
+// selbst keinen Satz hatte.
+func newlyBelow(ctx context.Context, q pgx.Tx, parent, keep string, before, after []rateEntry) (labels []string, err error) {
+	rows, err := q.Query(ctx, `SELECT c.id::text, c.number || ' – ' || c.name, r.id::text, r.valid_from, r.rate::text
+		FROM cost_centers c LEFT JOIN cost_center_rates r ON r.cost_center_id = c.id AND r.removed_at IS NULL
+		WHERE c.parent_id = $1::uuid AND c.id <> $2::uuid AND c.merged_into_id IS NULL
+		ORDER BY c.number, c.name, c.id, r.valid_from`, parent, keep)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	own, name := map[string][]rateEntry{}, map[string]string{}
+	var id, label string
+	var rid, rate *string
+	var from *time.Time
+	if _, err := pgx.ForEachRow(rows, []any{&id, &label, &rid, &from, &rate}, func() error {
+		if _, ok := name[id]; !ok {
+			ids, name[id] = append(ids, id), label
+		}
+		if rid != nil {
+			var v *string
+			if rate != nil {
+				s := *rate
+				v = &s
+			}
+			own[id] = append(own[id], rateEntry{ID: *rid, From: *from, Rate: v})
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		for _, x := range slices.Concat(own[id], after) { // nur an diesen Tagen kann der Satz beginnen
+			if rateAt(own[id], x.From) == nil && rateAt(before, x.From) == nil && rateAt(after, x.From) != nil {
+				labels = append(labels, name[id])
+				break
+			}
+		}
+	}
+	return labels, nil
+}
+
+// inheritedCopies: die Sätze der Dublette, soweit die Unterstelle sie geerbt hat (kein eigener Eintrag oder
+// einer ohne Betrag), als eigene Einträge; childNew = ihre Einträge danach.
+func inheritedCopies(id string, own, dup []rateEntry, days []time.Time) (sub subRates, childNew []rateEntry) {
+	sub.id = id
+	for _, d := range days {
+		i := slices.IndexFunc(own, func(x rateEntry) bool { return x.From.Equal(d) })
+		j := slices.IndexFunc(dup, func(x rateEntry) bool { return x.From.Equal(d) })
+		inherited := rateAt(own, d) == nil
+		var add *rateEntry
+		switch {
+		case i >= 0 && inherited: // hier beginnt ein Abschnitt ohne Betrag
+			if r := rateAt(dup, d); r != nil {
+				sub.removed = append(sub.removed, own[i].ID)
+				add = &rateEntry{From: d, Rate: r}
+			} else {
+				childNew = append(childNew, own[i])
+			}
+		case i >= 0:
+			childNew = append(childNew, own[i])
+		case inherited && j >= 0 && (dup[j].Rate != nil || rateAt(childNew, d) != nil): // Satzwechsel im Abschnitt
+			add = &rateEntry{From: d, Rate: dup[j].Rate}
+		}
+		if add != nil {
+			sub.added, childNew = append(sub.added, *add), append(childNew, *add)
+		}
+	}
+	return sub, childNew
 }
 
 // Merge führt src in dst zusammen – alles in einer Transaktion. Die Dublette bleibt inaktiv mit
@@ -652,6 +901,21 @@ func MergeTx(ctx context.Context, tx pgx.Tx, kind Kind, src, dst, reason, userID
 		if _, err := tx.Exec(ctx, `UPDATE project_budget_firms d SET plan = d.plan + s.plan FROM project_budget_firms s
 			WHERE s.partner_id = $1::uuid AND d.partner_id = $2::uuid AND d.project_id = s.project_id`, src, dst); err != nil {
 			return nil, fmt.Errorf("Projektbudgets: %w", err)
+		}
+	}
+	if p.Rates != nil { // Unterstellen der Dublette: bisher geerbte Sätze als eigene Einträge (subPlan)
+		for _, s := range p.Rates.subs {
+			// erst entfernen: der Tag des ersetzten Eintrags ist dann frei
+			if _, err := tx.Exec(ctx, `UPDATE cost_center_rates SET removed_at = now(), removed_by = $2
+				WHERE id = ANY($1::uuid[])`, s.removed, nullID(userID)); err != nil {
+				return nil, fmt.Errorf("Stundensätze der Unterstellen: %w", err)
+			}
+			for _, x := range s.added {
+				if _, err := tx.Exec(ctx, `INSERT INTO cost_center_rates (cost_center_id, valid_from, rate, created_by)
+					VALUES ($1::uuid, $2::date, $3::text::numeric, $4)`, s.id, x.From, x.Rate, nullID(userID)); err != nil {
+					return nil, fmt.Errorf("Stundensätze der Unterstellen: %w", err)
+				}
+			}
 		}
 	}
 	if p.Rates != nil && len(p.Rates.droppedIDs) > 0 {

@@ -1491,3 +1491,30 @@ html.frame-ui .look-mark summary{cursor:pointer}
 html.frame-ui .look-mark label{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap;margin-top:var(--sp-1)}
 html.frame-ui .look-mark :is(select,button){font:inherit;color:inherit;background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-1) var(--sp-2);cursor:pointer}
 html.frame-ui .look-mark button{margin-top:var(--sp-2)}
+
+/* Trockenkammer: „Ticket erledigt, bitte bestätigen“ (Übersicht und Reiter Bauteile) */
+.pw-wait,.cp-wait{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);font-size:12px;color:var(--amber)}
+/* Übersicht Anlagen: Ampelzahlen – Zahl mit Symbol und Wort, nie nur Farbe */
+.dw-plants{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.dw-pl{flex:1 1 70px;display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);padding:var(--sp-2);border:1px solid var(--border);border-radius:var(--r-m);color:var(--text);text-decoration:none}
+.dw-pl b{font-size:var(--fs-xl)}
+.dw-pl span{font-size:var(--fs-xs);color:var(--muted)}
+.dw-pl.red{background:var(--err-soft)}.dw-pl.red i{color:var(--err)}
+.dw-pl.amber{background:var(--warn-soft)}.dw-pl.amber i{color:var(--warn)}
+.dw-pl.green{background:var(--ok-soft)}.dw-pl.green i{color:var(--ok)}
+/* Statistik Trockenkammern */
+.ch-stats{display:flex;flex-direction:column;gap:var(--sp-3);min-width:0}
+.ch-period{display:flex;flex-wrap:wrap;gap:var(--sp-3);align-items:end;padding:var(--sp-3)}
+.ch-period label{display:flex;flex-direction:column;gap:var(--sp-1);font-size:var(--fs-xs);color:var(--muted)}
+.ch-presets{font-size:var(--fs-sm);color:var(--muted)}.ch-presets a{display:inline-block;padding:var(--sp-1) var(--sp-2)}
+.ch-note,.ch-none{font-size:var(--fs-sm);color:var(--muted);margin:0}
+.ch-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:var(--sp-3)}
+.ch-kpis .card{display:flex;flex-direction:column;padding:var(--sp-3);margin:0}
+.ch-kpis b{font-size:var(--fs-xl)}.ch-kpis small{color:var(--muted);font-size:var(--fs-xs)}
+.ch-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:var(--sp-3)}
+.ch-card{padding:var(--sp-3);margin:0;min-width:0}.ch-card h3{margin:0 0 var(--sp-2);font-size:var(--fs-md)}
+.ch-scroll{overflow-x:auto}
+.ch-table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.ch-table th,.ch-table td{text-align:left;padding:var(--sp-1) var(--sp-2);border-bottom:1px solid var(--border);vertical-align:top}
+.ch-num{min-width:80px}.ch-bar{display:block;height:6px;border-radius:var(--r-s);background:var(--accent)}
+.ch-bar2{background:var(--err)}.ch-bar3{background:var(--info)}

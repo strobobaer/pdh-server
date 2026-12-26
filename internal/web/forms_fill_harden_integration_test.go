@@ -689,7 +689,8 @@ func TestFormFillHardenListLimit(t *testing.T) {
 		var id, a, b, c, d, f, g string
 		var at time.Time
 		var h string
-		e.must(rows.Scan(&id, &a, &b, &c, &d, &f, &g, &at, &h))
+		var app bool
+		e.must(rows.Scan(&id, &a, &b, &c, &d, &f, &g, &at, &h, &app))
 		n++
 		found = found || id == vis
 	}

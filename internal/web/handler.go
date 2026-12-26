@@ -612,7 +612,10 @@ type Handler struct {
 	chatHubRef         *chatHub
 	updateAgentURL     string
 	updateAgentToken   string
-	logErrCache        logErrorsCache // Widget „Fehler im Protokoll“ (widget_logerrors.go)
+	logErrCache        logErrorsCache    // Widget „Fehler im Protokoll“ (widget_logerrors.go)
+	syslog             syslogState       // Geräte im Netz (syslog_web.go)
+	devErrCache        deviceErrorsCache // Widget „Geräte mit Fehlermeldungen“
+	srvLoad            serverLoad        // Serverauslastung (serverload.go)
 	buildCommit        string
 	restartFn          func() // Neustart nach Aenderung der Server-Einstellungen (main.go)
 	restartPending     []string
@@ -1170,7 +1173,7 @@ func (h *Handler) Routes() chi.Router {
 	h.maintenanceRoutes(r)                                     // Wartung (maintenance_web.go)
 	h.overhaulRoutes(r)                                        // Generalüberholung: Wartung–Projekt (overhaul.go)
 	h.budgetRoutes(r)                                          // Generalüberholung: Projektbudget (project_budget.go)
-		h.resourceRoutes(r)                                        // Generalüberholung: Ressourcen (project_resources.go)
+	h.resourceRoutes(r)                                        // Generalüberholung: Ressourcen (project_resources.go)
 	r.Get("/shifts", h.Shifts)                                 // → Planer
 	// Mitgliederliste der Projekte (project_members.go)
 	r.Post("/projects/{id}/members", h.ProjectMemberAddWeb)
@@ -1255,6 +1258,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/planner/closures", h.PlannerClosureWeb)
 	r.Post("/planner/closures/{day}/delete", h.PlannerClosureWeb)
 	r.Get("/infrastructure", h.Infrastructure)
+	r.Get(chamberStatsURL, h.ChamberStatsWeb) // Statistik Trockenkammern (chamber_stats.go)
 	// Anlagen-Schnellübersicht (plant_watch.go)
 	r.Get("/plant-watch", h.PlantWatchWeb)
 	// VPN ins Maschinennetz: eigene Geräte (vpn.go); Verwaltung unter Server-Einstellungen
@@ -1358,6 +1362,7 @@ func (h *Handler) Routes() chi.Router {
 	// Trockenkammer: Bauteile je Gruppe (chamber.go)
 	r.Post("/infrastructure/{id}/components/{kind}", h.ChamberSaveWeb)
 	r.Post("/infrastructure/{id}/components/{kind}/count", h.ChamberCountWeb)
+	r.Post("/infrastructure/{id}/components/{kind}/{pos}/confirm", h.ChamberConfirmWeb) // nok_component.go
 	// Prüfpflichten & Gefährdungsbeurteilungen (infra_obligations.go)
 	r.Post("/infrastructure/{id}/obligations", h.InfraObligationSaveWeb)
 	r.Post("/infrastructure/{id}/obligations/{oid}", h.InfraObligationSaveWeb)
@@ -1446,7 +1451,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/records/{refType}/{id}/reopen", h.RecordReopenFormWeb)
 	r.Post("/records/{refType}/{id}/reopen", h.RecordReopenWeb)
 	r.Post("/records/{refType}/{id}/planned", h.RecordPlannedWeb)
-	h.plannedStopRoutes(r) // geplanter Stillstand bei Wartung und Aufgabe (planned_stop.go)
+	h.plannedStopRoutes(r)                                             // geplanter Stillstand bei Wartung und Aufgabe (planned_stop.go)
 	r.Post("/records/{refType}/{id}/open-again", h.RecordOpenAgainWeb) // erledigt, nicht archiviert (record_open_again.go)
 	r.Get("/directory", h.DirectoryPage)
 	// Feldsaetze (gemeinsames System fuer alle Module)
@@ -1477,6 +1482,7 @@ func (h *Handler) Routes() chi.Router {
 	// Server-Einstellungen (.env) - nur Administratoren
 	r.Get("/admin/server-config", h.ServerConfigPage)
 	r.Post("/admin/server-config/save", h.ServerConfigSaveWeb)
+	r.Post("/admin/server-config/syslog", h.SyslogSaveWeb) // Geräte-Meldungen empfangen (syslog_web.go)
 	r.Post("/admin/server-config/test", h.ServerConfigTestWeb)
 	r.Get("/admin/server-config/cloudflared/script", h.CloudflaredScriptWeb)
 	r.Get("/admin/server-config/cloudflared/card", h.CloudflaredCardWeb) // Karte „cloudflared auf diesem Server“ (cloudflared_update.go)
@@ -1858,6 +1864,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/abteilung/freigeben", h.AdminHomeUnlock)
 	r.Get("/admin/direktlinks", h.DirectLinksPage)                          // Direktlinks fuer Geraete-Seiten (direktlinks.go)
 	h.messengerRoutes(r)                                                    // Messenger: Meine Kanäle, Verwaltung → Messenger (messenger_pages.go)
+	h.serverLoadRoutes(r)                                                   // Serverauslastung (serverload_page.go)
 	h.securityRoutes(r)                                                     // Seite Security, Sammelweg fuer CSP-Meldungen (security_page.go)
 	h.supportRoutes(r)                                                      // Supportvertrag (support.go)
 	r.Post("/admin/gestaltung/areas", h.UIAreasDefaultSaveWeb)              // Firmenvorgabe der Bereiche (nav_areas.go)
@@ -2507,7 +2514,6 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 	if u.ID != "" { // Bereichsrechte: nur Ausblenden, Gäste unverändert
 		h.setAreaVisibility(r.Context(), &b, b.navCan)
 	}
-	b.Nav = buildNav(&b, h.userNavLayout(r.Context(), u.ID))
 	b.Mirror = h.mirrorBanner(r)
 	areasUID := u.ID
 	if u.IsSystemUser { // Terminal des Systembenutzers: immer die Firmenvorgabe (ui_frame.go)
@@ -2516,6 +2522,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		b.UIFrame = h.userUIFrame(r.Context(), u.ID)
 	}
 	b.NewFrame = h.frameFor(r.Context(), b.UIFrame)
+	b.Nav = buildNav(&b, h.userNavLayout(r.Context(), u.ID)) // nach NewFrame: Seiten nur des neuen Rahmens
 	if b.NewFrame && !u.IsSystemUser {
 		b.TimeRunning = h.timeRunningFor(r.Context(), u.ID)
 	}
@@ -4376,7 +4383,8 @@ func (h *Handler) TicketResolve(w http.ResponseWriter, r *http.Request) {
 	u := getUser(r)
 	noPartsNeeded := r.FormValue("no_parts_needed") == "on"
 	w.Header().Set("Content-Type", "text/html")
-	if err := h.tickets.Resolve(r.Context(), id, r.FormValue("resolution"), r.FormValue("root_cause"), u.ID, noPartsNeeded); err != nil {
+	ctx := tickets.WithComponentOutcome(r.Context(), r.FormValue("component_outcome")) // nOK-Bauteil
+	if err := h.tickets.Resolve(ctx, id, r.FormValue("resolution"), r.FormValue("root_cause"), u.ID, noPartsNeeded); err != nil {
 		if writeRootCauseErr(w, err) {
 			return
 		}
@@ -4677,6 +4685,9 @@ type ITDetailData struct {
 	// Types: Kategorien fürs Bearbeiten (aktive plus die ausgeblendete des Assets).
 	Types       []ITTypeOption
 	Notice, Err string
+	// Messages: Reiter „Meldungen“ (nur neuer Rahmen, syslog_web.go); CanMessages: der Reiter wird angeboten.
+	CanMessages bool
+	Messages    *deviceMessages
 }
 
 type ITAssetDetailView struct {
@@ -6922,6 +6933,15 @@ func (h *Handler) ITDetail(w http.ResponseWriter, r *http.Request) {
 			in.all, _ = h.it.List(ctx, "", "")
 		}
 		h.attachITFrame(r, &data.BaseData, in)
+		data.CanMessages = h.mayDeviceLog(r, a.ID)
+		if r.URL.Query().Get("tab") == "meldungen" {
+			if !data.CanMessages {
+				http.Error(w, "Keine Berechtigung für die Meldungen dieses Geräts.", http.StatusForbidden)
+				return
+			}
+			data.Editing = false
+			data.Messages = h.deviceMessagesFor(r, a.ID, a.IPAddress)
+		}
 	}
 	h.render(w, "it_detail", data)
 }

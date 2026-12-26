@@ -20,7 +20,7 @@ Schon vorhanden (auch aus anderen Paketen):
 | Anlagen-Historie/Reiter „Vorgänge“: Ansichtsrecht „irgendwo“ | `infra_records.go` (`infraRecordKindsVisible`) |
 | Rüstzeit-Detail und Stillstands-Auswertung mit Recht in der Abteilung | `setup_pages.go:173`, `downtime_report.go:460` |
 
-## Mit 0.82.434 gebaut
+## Mit 0.82.441 gebaut
 
 Eine zentrale Regel (`internal/web/view_scope.go`) als Teil von `deptScope`; sie wirkt überall, wo die
 Abteilungssicht wirkt (`sightCond`, `allowedIDsFor`, `recordInScope`) und in `canViewRec`:
@@ -61,6 +61,11 @@ Abteilungssicht wirkt (`sightCond`, `allowedIDsFor`, `recordInScope`) und in `ca
   Zeit, Strg+K, Chat, Zeiten der Schnittstelle und jedes Schreiben an einem Vorgang folgen derselben Regel
   wie seine Seite; an der Anlage zählt für Beteiligte nur, was an ihr oder darunter liegt. Ein beteiligter
   Vorgang ist damit auch als Bezug eines Anlagen-Kommentars wählbar (er steht in der Historie).
+- Nach dem Einführen von 0.82.440: Anlagen-Übersicht und Trockenkammer-Statistik zählen über dieselbe
+  Sicht wie die Listen (`recordRights`); die Statistik Trockenkammern zählt Tickets bzw. Störungen
+  weiterhin nur, wenn die Person die Art irgendwo ansehen darf (mit Hinweis auf der Seite). Projektressourcen,
+  KI-Zugang und die Formular-Schnittstelle gehen schon über die zentrale Sicht; die Auswahl eines
+  Vorgangs als Formular-Bezug verlangt weiter das Ansichtsrecht (enger als die Liste).
 - Zeitmessung mit 50 000 Störungen, 2 000 Anlagen, 20 Abteilungen: Liste 5 ms, alle sichtbaren
   Kennungen 23 ms. Mit „NOT EXISTS“ je Zeile wären es 4,2 s gewesen; deshalb „NOT IN“.
 - Testaufbauten, deren Personen kein Ansichtsrecht hatten, bekommen es jetzt ausdrücklich

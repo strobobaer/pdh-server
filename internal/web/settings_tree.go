@@ -108,6 +108,18 @@ func tailnetLeaf() settingsLeafDef {
 	return l
 }
 
+// Serverauslastung: ein Blatt je Bereich der Seite, Sicht wie der Menüeintrag (system.load_view).
+func loadServerLeaf() settingsLeafDef {
+	l := navLeaf("serverload")
+	l.Label = "Server"
+	return l
+}
+
+func loadLeaf(name, label, icon string) settingsLeafDef {
+	return pageLeaf("load-"+name, label, icon, "/admin/auslastung/"+name,
+		func(c settingsCan) bool { return c.Nav != nil && c.Nav("serverload") })
+}
+
 func canManageRolesS(c settingsCan) bool { return c.ManageRoles }
 
 // settingsGroups: die Gruppen und Blätter in Reihenfolge der Tabelle.
@@ -170,6 +182,12 @@ var settingsGroups = []settingsGroupDef{
 		navLeaf("backup"),
 		navLeaf("cleanup"),
 		navLeaf("support"),
+	}},
+	{"g:auslastung", "Serverauslastung", "ti-activity", []settingsLeafDef{
+		loadServerLeaf(),
+		loadLeaf("dienste", "Dienste", "ti-apps"),
+		loadLeaf("datenbank", "Datenbank", "ti-database"),
+		loadLeaf("warnungen", "Warnungen", "ti-bell"),
 	}},
 	{"g:betrieb", "Betrieb & Geräte", "ti-building-factory-2", []settingsLeafDef{
 		coreLeaf("ruestzeiten", "Rüstzeiten", ""),
