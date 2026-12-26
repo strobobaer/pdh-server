@@ -26,8 +26,11 @@ func (h *Handler) serverLoadRoutes(r chi.Router) {
 	r.Get(loadPath, h.ServerLoadPage)
 	r.Get(loadPath+"/dienste", h.ServerLoadPage)
 	r.Get(loadPath+"/datenbank", h.ServerLoadPage)
+	r.Get(loadPath+"/zwischenspeicher", h.ServerLoadPage)
+	r.Get(loadPath+"/nextcloud", h.ServerLoadPage)
 	r.Get(loadPath+"/warnungen", h.ServerLoadPage)
 	r.Post(loadPath+"/warnungen", h.ServerLoadRulesSave)
+	r.Post(loadPath+"/zwischenspeicher", h.ServerLoadCacheTune)
 }
 
 func (h *Handler) canViewLoad(r *http.Request) bool {
@@ -289,7 +292,12 @@ type loadNodeChoice struct {
 
 type ServerLoadData struct {
 	BaseData
-	Section        string // server | dienste | datenbank | warnungen
+	Section        string // server | dienste | datenbank | zwischenspeicher | nextcloud | warnungen
+	Cache          loadCacheView
+	NC             loadNCView
+	Advice         *loadDBAdvice // Kachel „Optimierung“ der Datenbank, nil ohne Recht
+	TuneErr        string
+	Tuned          string // tuned | unchecked
 	Path, Self     string
 	Refresh        string
 	Range          loadRange
@@ -364,8 +372,15 @@ func loadNodeName(n loadNodeRow) string {
 	return n.Node
 }
 
-// ServerLoadPage: GET /admin/auslastung[/dienste|/datenbank|/warnungen].
+// loadSections: Unterseiten.
+var loadSections = []string{"dienste", "datenbank", "zwischenspeicher", "nextcloud", "warnungen"}
+
+// ServerLoadPage: GET /admin/auslastung[/dienste|/datenbank|/zwischenspeicher|/nextcloud|/warnungen].
 func (h *Handler) ServerLoadPage(w http.ResponseWriter, r *http.Request) {
+	h.serverLoadRender(w, r, "")
+}
+
+func (h *Handler) serverLoadRender(w http.ResponseWriter, r *http.Request, tuneErr string) {
 	if !h.canViewLoad(r) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
@@ -375,8 +390,14 @@ func (h *Handler) ServerLoadPage(w http.ResponseWriter, r *http.Request) {
 	d := ServerLoadData{BaseData: h.baseData(r, "server-load", "Serverauslastung", "Serverauslastung"),
 		Section: "server", Path: loadPath, Range: loadRangeFor(q.Get("zeit")), CanManage: h.canManageLoad(r),
 		Saved: q.Get("msg") == "saved", Invalid: q.Get("msg") == "invalid"}
-	if s := strings.Trim(strings.TrimPrefix(r.URL.Path, loadPath), "/"); s == "dienste" || s == "datenbank" || s == "warnungen" {
+	if tuneErr != "" {
+		d.TuneErr = tr(d.Lang, tuneErr)
+	}
+	if s := strings.Trim(strings.TrimPrefix(r.URL.Path, loadPath), "/"); slices.Contains(loadSections, s) {
 		d.Section, d.Path = s, loadPath+"/"+s
+	}
+	if m := q.Get("msg"); m == "tuned" || m == "unchecked" {
+		d.Tuned = m
 	}
 	now := time.Now()
 	rules := h.loadRules(ctx)
@@ -521,9 +542,53 @@ func (h *Handler) ServerLoadPage(w http.ResponseWriter, r *http.Request) {
 		chart("Größe", "B", 0, "db.size", "")
 		chart("Trefferquote des Datenbankspeichers", "%", 100, "db.cache_hit", "")
 		chart("Blockierte Abfragen", "", 0, "db.blocked", "")
+		if d.CanManage {
+			var own sysload.Sample
+			if full, ok := h.loadLatest(ctx, h.loadSelf()); ok && now.Sub(full.At) <= loadStale {
+				own = full.Sample.Sample
+			}
+			a := h.loadDBOptimize(ctx, d.Lang, own)
+			d.Advice = &a
+		}
 		if disk, ok := h.loadDBDisk(ctx, stored, node.Node); ok && d.DB.Bytes > 0 {
 			d.DBDisk = disk.Mount
 			d.DBWeeks, d.DBHasWeeks = h.loadWeeks(ctx, loadDBNode, "db.size", float64(d.DB.Bytes)+float64(disk.Avail))
+		}
+	case "zwischenspeicher":
+		d.Nodes = nil // gemessen und eingestellt wird immer dieser Server
+		d.Cache = h.loadCacheViewFor(ctx, d.Lang, d.CanManage, h.canTuneCache(r))
+		if self := h.loadSelf(); d.Cache.Enabled && self != "" {
+			hist, err := h.loadHistory(ctx, self, d.Range, now, []string{"cache.used_pct", "cache.keys", "cache.hit_pct", "cache.evicted", "cache.latency"}, nil)
+			h.loadWarn(err, "verlauf des zwischenspeichers nicht lesbar")
+			history = hist
+			chart("Belegt (Anteil der Grenze)", "%", 100, "cache.used_pct", "")
+			chart("Einträge", "", 0, "cache.keys", "")
+			chart("Trefferquote", "%", 100, "cache.hit_pct", "")
+			chart("Verdrängungen je Minute", "", 0, "cache.evicted", "")
+			chart("Antwortzeit", "ms", 0, "cache.latency", "")
+		}
+	case "nextcloud":
+		d.Nodes = nil
+		d.NC = h.loadNCViewFor(ctx, d.Lang, now)
+		if d.NC.Connected {
+			rg := d.Range
+			rg.Bucket = max(rg.Bucket, loadNCEvery) // gemessen wird alle fünf Minuten
+			hist, err := h.loadHistory(ctx, loadNCNode, rg, now, []string{"nc.data", "nc.free", "nc.active", "nc.cron_age"}, nil)
+			h.loadWarn(err, "verlauf der nextcloud nicht lesbar")
+			one := func(title, unit, key string) {
+				d.Charts = append(d.Charts, loadChart(title, unit, 0, rg, now, loadSeries{Name: "Mittel", Points: hist[key]}))
+			}
+			one("Größe des Datenordners", "B", "nc.data")
+			one("Freier Platz", "B", "nc.free")
+			one("Aktive Benutzer (letzte Stunde)", "", "nc.active")
+			one("Minuten seit dem letzten Lauf der Hintergrundaufgaben", "", "nc.cron_age")
+			if self := h.loadSelf(); d.NC.Local && self != "" {
+				php, err := h.loadHistory(ctx, self, d.Range, now, []string{"svc.cpu:PHP", "svc.mem:PHP"}, nil)
+				h.loadWarn(err, "verlauf von php nicht lesbar")
+				history = php
+				chart("PHP: Prozessor", "%", 0, "svc.cpu:PHP", "")
+				chart("PHP: Arbeitsspeicher", "B", 0, "svc.mem:PHP", "")
+			}
 		}
 	case "warnungen":
 		for _, rule := range rules {
@@ -700,10 +765,15 @@ func loadServerLoadWidget(h *Handler, ctx context.Context, uid string, _ WidgetI
 		}
 	}
 	light := func(t loadTile, p []loadPoint) loadLight { return loadLight{t, loadSpark(p, now)} }
-	return loadWidgetData{URL: loadPath, Lights: []loadLight{
+	lights := []loadLight{
 		light(loadTileFor("Prozessor", "ti-cpu", "cpu", "%", stored.CPU, rules, ""), hist["cpu"]),
 		light(loadTileFor("Speicher", "ti-database", "mem", "%", stored.MemUsedPct(), rules, ""), hist["mem.pct"]),
 		light(loadTileFor("Vollstes Laufwerk", "ti-device-floppy", "disk", "%", full, rules, mount), hist[diskKey]),
 		light(loadTileFor("Datenbank", "ti-server", "db", "%", conn, rules, "Verbindungen"), db["db.conn_pct"]),
-	}}, nil
+	}
+	extra, err := h.loadWidgetExtra(ctx, node, rg, now, rules)
+	if err != nil {
+		return nil, err
+	}
+	return loadWidgetData{URL: loadPath, Lights: append(lights, extra...)}, nil
 }

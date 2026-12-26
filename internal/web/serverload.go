@@ -42,6 +42,7 @@ type serverLoad struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 	send   func(context.Context, string, string) error // Tests: Zustellung an ein Konto; nil = PDH-System
+	nc     loadNCState                                 // letzter Abruf der Nextcloud (serverload_extra.go)
 
 	mu       sync.Mutex
 	self     string // Kennung dieses Servers
@@ -52,6 +53,8 @@ type serverLoad struct {
 	lastHour time.Time
 	tables   []loadDBTable // Rangliste der Tabellen, serverweit für loadTablesAge
 	tablesAt time.Time
+
+	cachePrev loadCacheCounters // Zähler des Zwischenspeichers
 }
 
 // loadStored: letzte Messung eines Servers (server_load_node.sample).
@@ -66,6 +69,17 @@ func (h *Handler) StartServerLoad(ctx context.Context) {
 	s := &h.srvLoad
 	s.cancel, s.done = cancel, make(chan struct{})
 	s.col = &sysload.Collector{Units: sysload.DefaultUnits}
+	// Nextcloud in eigenem Takt: ihre Abfragen dürfen die Messung des Servers nicht aufhalten
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(loadNCEvery):
+				h.loadNCRun(ctx, time.Now())
+			}
+		}
+	}()
 	go func() {
 		defer close(s.done)
 		func() {
@@ -153,6 +167,7 @@ func (h *Handler) loadTick(ctx context.Context, now time.Time) {
 		stored := h.loadNamed(ctx, sample)
 		h.loadWarn(h.loadStore(ctx, self, stored, now), "messung nicht gespeichert")
 		h.loadWarn(h.loadCheckAlerts(ctx, self, sample.Host, loadValues(sample), now), "warnungen nicht geprüft")
+		h.loadWarn(h.loadStoreCache(ctx, self, now), "werte des zwischenspeichers nicht gespeichert")
 	}
 	if st.Configured {
 		h.loadWarn(h.loadStorePeers(ctx, st, now), "messung des partners nicht gespeichert")

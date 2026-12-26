@@ -491,6 +491,13 @@ type Status struct {
 	Misses    int64     `json:"misses"`
 	Errors    int64     `json:"errors"`
 	Fallbacks int64     `json:"fallbacks"`
+	// Werte des Dienstes aus INFO (Serverauslastung); Zähler gelten seit seinem Start
+	MaxBytes     int64         `json:"max_bytes,omitempty"`
+	Policy       string        `json:"policy,omitempty"`
+	Evicted      int64         `json:"evicted"`
+	ServerHits   int64         `json:"server_hits"`
+	ServerMisses int64         `json:"server_misses"`
+	Latency      time.Duration `json:"latency,omitempty"` // Antwortzeit dieser Abfrage
 }
 
 // Status fragt (falls eingeschaltet) INFO ab. Ohne Zwischenspeicher kostet das nichts.
@@ -504,7 +511,9 @@ func (m *Manager) Status(ctx context.Context) Status {
 	}
 	ctx, cancel := m.budget(ctx)
 	defer cancel()
+	start := time.Now()
 	v, err := m.run(ctx, "INFO")
+	st.Latency = time.Since(start)
 	m.mu.RLock()
 	st.LastError, st.LastOK = m.lastErr, m.lastOK
 	m.mu.RUnlock()
@@ -530,6 +539,16 @@ func (m *Manager) Status(ctx context.Context) Status {
 			st.Role = val
 		case "used_memory":
 			st.UsedBytes, _ = strconv.ParseInt(val, 10, 64)
+		case "maxmemory":
+			st.MaxBytes, _ = strconv.ParseInt(val, 10, 64)
+		case "maxmemory_policy":
+			st.Policy = val
+		case "evicted_keys":
+			st.Evicted, _ = strconv.ParseInt(val, 10, 64)
+		case "keyspace_hits":
+			st.ServerHits, _ = strconv.ParseInt(val, 10, 64)
+		case "keyspace_misses":
+			st.ServerMisses, _ = strconv.ParseInt(val, 10, 64)
 		}
 		if strings.HasPrefix(k, "db") && strings.HasPrefix(val, "keys=") {
 			if n, _, _ := strings.Cut(strings.TrimPrefix(val, "keys="), ","); n != "" {

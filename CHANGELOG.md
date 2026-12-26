@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.443] – 2026-12-26
+
+### Neu
+- Die Serverauslastung hat die Bereiche „Zwischenspeicher“ und „Nextcloud“ mit aktuellen Werten und Verlauf; das Widget zeigt dafür bei Bedarf eigene Ampeln.
+- Die Kachel „Optimierung“ schlägt Speichergrenze und Verhalten des Zwischenspeichers vor und ändert beides nach Rückfrage, mit Verlauf und Zurücksetzen.
+- Für die Datenbank zeigt die Serverauslastung Vorschläge zum Arbeitsspeicher mit Befehlen zum Kopieren; das PDH ändert an der Datenbank nichts.
+
+### Geändert
+- „Valkey installieren“ behält eine geänderte Speichergrenze und das Verfahren bei vollem Speicher bei.
+
+### Sicherheit
+- Den Zwischenspeicher ändert nur, wer die Warnungen der Serverauslastung und die Server-Einstellungen bearbeiten darf; der Update-Agent nimmt dafür nur eine Zahl im erlaubten Bereich und ein Verfahren aus fester Liste an.
+
 ## [0.82.440] – 2026-12-26
 
 ### Neu

@@ -611,7 +611,8 @@ var gateRules = []gateRule{
 	gr(wPost, permCloudflare, gateEverywhere, false, `^/admin/server-config/cloudflared/(?:check|install|rollback|restart|ask-cancel)$`),
 	gr(wPost, permSSO, gateEverywhere, false, `^/admin/sso(?:/.*)?$`),
 	gr(wPost, permSecurity, gateEverywhere, false, `^/admin/security(/smtp-tls)?$`),
-	gr(wPost, permLoadManage, gateEverywhere, false, `^/admin/auslastung/warnungen$`), // Serverauslastung: Warngrenzen
+	gr(wPost, permLoadManage, gateEverywhere, false, `^/admin/auslastung/warnungen$`),                                              // Serverauslastung: Warngrenzen
+	gr(wPost, permLoadManage, gateEverywhere, false, `^/admin/auslastung/zwischenspeicher$`),                                       // Valkey einstellen
 	gr(wPost, permAdminHomeSwitch, gateEverywhere, false, `^/admin/security/admin-home$`),                                          // Schalter der Abteilungsgrenze (admin_home_switch.go); zusätzlich Kennwort und system.security im Handler
 	gr(wPost, permSSO, gateEverywhere, false, `^/users/[^/]+/sso/expected$`),                                                       // Kennung vormerken (sso_account.go)
 	gr(wPost, permSSH, gateEverywhere, false, `^/admin/server-config/ssh/(?:check|enable|disable|key/(?:generate|adopt|remove))$`), // zusätzlich verlangt der Handler system.cloudflare (ssh_cloudflare_web.go)

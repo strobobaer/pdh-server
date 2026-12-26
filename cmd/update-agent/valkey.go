@@ -10,7 +10,7 @@ package main
 //
 // Der Dienst läuft als systemd-Einheit (Produktion: nie Docker), nur auf einem Unix-Socket (Gruppe pdh-valkey), mit eigenem Benutzer ohne Anmeldung,
 // ACL-Benutzer „pdh“ nur für Schlüssel der eigenen Installation (pdh:v1:<Kennung>:*) mit nur fünf Befehlen (get, set, del, ping, info; kein INCR, FLUSHALL, CONFIG, DEBUG, KEYS), ohne Speichern auf die Festplatte
-// (kein RDB, kein AOF), höchstens 64 MB mit Verdrängung. Das Kennwort bleibt im Agenten: Auf den Host geht nur sein
+// (kein RDB, kein AOF), anfangs höchstens 64 MB mit Verdrängung (einstellbar: valkey_tune.go). Das Kennwort bleibt im Agenten: Auf den Host geht nur sein
 // SHA-256-Wert (ACL-Zeile „#<Hash>“), nie das Kennwort selbst. Fehlt das Paket in den Paketquellen, endet der Lauf mit
 // einer klaren Meldung und ändert nichts.
 
@@ -155,6 +155,17 @@ put_file() { # Ziel Besitzer:Gruppe Rechte  (Inhalt von der Standardeingabe)
     chown "$own_" "$t"; chmod "$mode" "$t"
     mv -f -- "$t" "$dest"
 }
+# Eingestellte Speichergrenze und Verfahren (valkey_tune.go) überleben ein erneutes Einrichten
+MB=64
+POL=allkeys-lru
+if [[ "$own" == 1 && -f "$CONF/valkey-pdh.conf" && ! -L "$CONF/valkey-pdh.conf" ]]; then
+    v="$(sed -n 's/^maxmemory \([1-9][0-9]\{1,6\}\)mb$/\1/p' "$CONF/valkey-pdh.conf" | head -n1)"
+    if [[ -n "$v" ]]; then MB="$v"; fi
+    v="$(sed -n 's/^maxmemory-policy \([a-z-]*\)$/\1/p' "$CONF/valkey-pdh.conf" | head -n1)"
+    case "$v" in allkeys-lru|allkeys-lfu|volatile-lru|volatile-ttl|noeviction) POL="$v" ;; esac
+fi
+MAX=$(( MB * 2 ))
+(( MAX >= 128 )) || MAX=128
 echo "### Einstellungen schreiben (nur Unix-Socket, ohne Speichern auf die Festplatte)"
 put_file "$CONF/users.acl" root:pdh-valkey 0640 <<EOF
 user default off
@@ -171,8 +182,8 @@ databases 1
 save ""
 appendonly no
 dir $VAR
-maxmemory 64mb
-maxmemory-policy allkeys-lru
+maxmemory ${MB}mb
+maxmemory-policy $POL
 aclfile $CONF/users.acl
 logfile ""
 EOF
@@ -195,7 +206,7 @@ ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
 ReadWritePaths=$VAR
-MemoryMax=128M
+MemoryMax=${MAX}M
 
 [Install]
 WantedBy=multi-user.target
@@ -271,6 +282,7 @@ rm -f -- "$MARKER"
 rmdir -- "$META" 2>/dev/null || true
 echo "### fertig: Das Betriebssystem-Paket valkey-server und sein Dienst bleiben unberührt"
 `
+
 func (a *updateAgent) valkeyRunFn() func(context.Context, string, map[string]string, io.Writer) error {
 	if a.valkeyRun != nil {
 		return a.valkeyRun

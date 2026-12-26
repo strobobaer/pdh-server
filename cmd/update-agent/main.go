@@ -40,10 +40,16 @@ type updateAgent struct {
 	haRun     func(context.Context, string, map[string]string, io.Writer) error // nil = hostCommandEnv
 	valkey    haJob                                                             // Valkey installieren/entfernen (valkey.go)
 	valkeyRun func(context.Context, string, map[string]string, io.Writer) error // nil = hostCommandEnv
-	esppdh    esppdhJob                                                         // ESPHome-Einrichtung (esppdh.go)
-	esppdhRun func(context.Context, string, map[string]string) (string, error)  // nil = hostCommandEnv (esppdh.go)
+	// Valkey einstellen (valkey_tune.go): Pfade, leer = Betrieb
+	valkeyConfPath, valkeyUnitPath, valkeyHistPath, meminfoPath string
 
-	tsMu  sync.Mutex                                                             // „tailscale serve“ einrichten (tailscale.go), immer nur einmal
+	ncLoad      ncLoadState                                                      // Nextcloud-Werte der Serverauslastung (nextcloud_load.go)
+	ncLoadRun   func(context.Context, string, map[string]string) ([]byte, error) // nil = hostCommandEnv
+	ncStatePath string                                                           // "" = <drStateDir>/nextcloud-load.json
+	esppdh      esppdhJob                                                        // ESPHome-Einrichtung (esppdh.go)
+	esppdhRun   func(context.Context, string, map[string]string) (string, error) // nil = hostCommandEnv (esppdh.go)
+
+	tsMu  sync.Mutex                                                        // „tailscale serve“ einrichten (tailscale.go), immer nur einmal
 	tsRun func(ctx context.Context, args ...string) ([]byte, []byte, error) // nil = tailscale am Server; Test-Haken
 
 	netJob      netJob                                                           // Netzwerk dieses Servers (net.go)
@@ -62,7 +68,7 @@ type updateAgent struct {
 	status  jobStatus
 	token   string
 	repoDir string
-	logDir  string                                                                                                // "" = /var/log; Test-Haken
+	logDir  string                                                                                      // "" = /var/log; Test-Haken
 	logRun  func(ctx context.Context, name string, args ...string) (io.ReadCloser, func() error, error) // nil = exec; Test-Haken
 	mode    string
 	project string
@@ -237,6 +243,10 @@ func main() {
 	mux.Handle("POST /v1/valkey/install", agent.authorized(http.HandlerFunc(agent.valkeyInstallHandler)))
 	mux.Handle("POST /v1/valkey/remove", agent.authorized(http.HandlerFunc(agent.valkeyRemoveHandler)))
 	mux.Handle("GET /v1/valkey/install", agent.authorized(http.HandlerFunc(agent.valkeyStatusHandler)))
+	mux.Handle("GET /v1/valkey/tuning", agent.authorized(http.HandlerFunc(agent.valkeyTuningHandler)))
+	mux.Handle("POST /v1/valkey/tuning", agent.authorized(http.HandlerFunc(agent.valkeyTuneHandler)))
+	// Serverauslastung: Werte der Nextcloud auf diesem Server (nextcloud_load.go)
+	mux.Handle("GET /v1/nextcloud/load", agent.authorized(http.HandlerFunc(agent.ncLoadHandler)))
 	// Update auf dem Einzelserver und Wartungsfenster (job.go, window.go)
 	mux.Handle("GET /v1/update/job", agent.authorized(http.HandlerFunc(agent.jobHandler)))
 	mux.Handle("POST /v1/update/job/start", agent.authorized(http.HandlerFunc(agent.jobStartHandler)))
