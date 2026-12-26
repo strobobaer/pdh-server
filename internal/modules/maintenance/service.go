@@ -203,6 +203,11 @@ func (s *Service) DeleteTask(ctx context.Context, id string) error {
 	return s.repo.DeleteTask(ctx, id)
 }
 
+// DropNewTask: eben angelegten Auftrag wieder entfernen (Repository.DropNewTask).
+func (s *Service) DropNewTask(ctx context.Context, id string) error {
+	return s.repo.DropNewTask(ctx, id)
+}
+
 // StartTask: Auftrag beginnen (in Arbeit).
 func (s *Service) StartTask(ctx context.Context, id, userID string) error {
 	return s.repo.SetStatus(ctx, id, TaskInProgress)

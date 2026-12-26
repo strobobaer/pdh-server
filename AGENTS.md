@@ -423,8 +423,6 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Messung je Minute, Seite mit Ampel und Verlauf, Dienste, Datenbank, Warnungen, Widget, eigenes Recht; offen Browserprüfung
     und Probe an echtem Linux-Server samt Verbund. Offen Stufe 2 (Zwischenspeicher, Nextcloud, Kachel „Optimierung“ samt
     Vorschlägen zur Datenbank – das PDH ändert an der Datenbank nichts) und Stufe 3 (Grafana-Dashboard). Andere Rechner (SNMP) später.
-12. **Wartungsaufträge löschen** trotz gebuchter Zeit (`maintenance.Repository.DeleteTask`, auch `repo_plans.go:437`,
-    `overhaul.go:522` prüfen): wie bei Aufgaben sperren; wartet auf den Anwender.
 13. **Anhänge gelöschter Aufgaben:** beim Löschen vorhandene Anhänge (Zeile und Datei) bleiben liegen.
 14. **Übersichtsseite Anlagen und Statistik Trockenkammern** (0.82.440, Migration 494, `plant_overview.go`,
     `chamber_stats.go`): gebaut, offen Browserprüfung (neuer Rahmen, Fiori/Fluent, hell/dunkel, Handy). Dauerregel:
@@ -493,6 +491,8 @@ Tailnet; TIA-Baustein in PLCSIM; SNMP an echten Geräten; Handscanner, Handy, To
 - **Aufgaben endgültig löschen** nur über `tasks.DeleteIn` (Sperren, keine gebuchte Zeit, keine offene Terminal-Arbeit);
   wer neu auf Aufgaben bucht, prüft nach dem Schreiben mit `timecheck.TargetGone`; wer Anhänge an Aufgaben anlegt,
   über `attachments.Repository.Save` oder danach in derselben Transaktion mit `attachments.CheckTarget`.
+- **Wartungsaufträge endgültig löschen** nur über `maintenance.Repository` (`DeleteTask`, `DropNewTask`; Sperren in
+  `maintenance/delete.go`, keine gebuchte Zeit, keine offene Terminal-Arbeit); auch „Plan ruhen lassen“ lässt solche stehen.
 - **Material:** Bewegungen sind unveränderlich; Tests räumen nur über `testdb.PurgeStock`/`testdb.ExecFrozen` auf. Buchen nur
   über `inventory.BookBatch`/`BookInTx`.
 - **Symbole:** ein Symbol je Vorgangsart aus `recordIcon`/`kindIcon` (Wächter `TestNoFixedKindSymbolsInSources`).

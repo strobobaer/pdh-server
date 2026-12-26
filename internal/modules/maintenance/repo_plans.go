@@ -411,7 +411,7 @@ func (r *Repository) SetPlanActive(ctx context.Context, id string, active bool) 
 }
 
 // deactivatePlan: Plan ruht. Der offene Auftrag wird nur entfernt, wenn an ihm wirklich nichts erfasst ist
-// (kein Wert, kein Haken, kein Foto, kein Material, keine Maßnahme) – geprüft unter der Sperre des Auftrags,
+// (kein Wert, kein Haken, kein Foto, kein Material, keine Maßnahme, keine Zeit, keine offene Arbeit) – geprüft unter der Sperre des Auftrags,
 // sodass ein gleichzeitig gespeicherter erster Wert zählt. Sperren: erst der Plan, dann die Aufträge.
 func (r *Repository) deactivatePlan(ctx context.Context, id string) error {
 	tx, err := r.db.Begin(ctx)
@@ -434,7 +434,11 @@ func (r *Repository) deactivatePlan(ctx context.Context, id string) error {
 		return err
 	}
 	if len(untouched) > 0 {
-		if _, err := tx.Exec(ctx, `DELETE FROM maintenance_tasks mt WHERE mt.id = ANY($1::uuid[]) AND mt.status='open'
+		// gebuchte Zeit und offene Arbeit am Terminal zählen als erfasst: solche Aufträge bleiben stehen
+		if err := lockBookings(ctx, tx); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM maintenance_tasks mt WHERE mt.id = ANY($1::uuid[]) AND mt.status='open' AND `+unbooked+`
 			AND NOT EXISTS (SELECT 1 FROM maintenance_task_steps s WHERE s.task_id = mt.id AND `+touchedOf("s")+`)
 			AND NOT EXISTS (SELECT 1 FROM maintenance_task_pending_parts p WHERE p.task_id = mt.id)
 			AND NOT EXISTS (SELECT 1 FROM maintenance_task_actions a WHERE a.task_id = mt.id)
@@ -443,7 +447,7 @@ func (r *Repository) deactivatePlan(ctx context.Context, id string) error {
 		}
 		// Aufträge mit Lagerbuchungen (festgeschrieben) lassen sich nicht löschen: verwerfen und archivieren
 		if _, err := tx.Exec(ctx, `UPDATE maintenance_tasks mt SET status='skipped', archived_at = COALESCE(mt.archived_at, NOW()), updated_at = NOW()
-			WHERE mt.id = ANY($1::uuid[]) AND mt.status='open'
+			WHERE mt.id = ANY($1::uuid[]) AND mt.status='open' AND `+unbooked+`
 			AND NOT EXISTS (SELECT 1 FROM maintenance_task_steps s WHERE s.task_id = mt.id AND `+touchedOf("s")+`)
 			AND NOT EXISTS (SELECT 1 FROM maintenance_task_pending_parts p WHERE p.task_id = mt.id)
 			AND NOT EXISTS (SELECT 1 FROM maintenance_task_actions a WHERE a.task_id = mt.id)

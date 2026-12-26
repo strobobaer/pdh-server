@@ -326,14 +326,37 @@ func (r *Repository) markSkipped(ctx context.Context, id string) error {
 	return nil
 }
 
-// DeleteTask löscht einen Auftrag. War er aus einem geplanten Termin entstanden,
-// ist dieser wieder geplant – sonst ginge der Termin verloren.
+// DeleteTask löscht einen Auftrag, solange weder Zeit gebucht noch Arbeit am Terminal offen ist (ErrTimeBooked,
+// ErrWorkOpen). War er aus einem geplanten Termin entstanden, ist dieser wieder geplant – sonst ginge der Termin
+// verloren.
 func (r *Repository) DeleteTask(ctx context.Context, id string) error {
+	return r.deleteTask(ctx, id, false)
+}
+
+// DropNewTask entfernt einen eben angelegten Auftrag wieder (gescheiterte Verbindung zum Projekt). Zeigt doch ein
+// Projekt auf ihn, bleibt er; für Zeit und Arbeit gilt dasselbe wie bei DeleteTask.
+func (r *Repository) DropNewTask(ctx context.Context, id string) error {
+	return r.deleteTask(ctx, id, true)
+}
+
+func (r *Repository) deleteTask(ctx context.Context, id string, keepLinked bool) error {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if err := lockTaskForDelete(ctx, tx, id); err != nil {
+		return err
+	}
+	if keepLinked {
+		var linked bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM projects WHERE overhaul_task_id = $1::uuid)`, id).Scan(&linked); err != nil {
+			return database.Refused(err)
+		}
+		if linked {
+			return nil
+		}
+	}
 	if _, err := tx.Exec(ctx, `UPDATE maintenance_visits SET state = 'planned', task_id = NULL, updated_at = NOW()
 		WHERE task_id = $1::uuid AND state = 'ordered'`, id); err != nil {
 		return err
