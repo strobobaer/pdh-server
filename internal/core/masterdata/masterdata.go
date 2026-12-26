@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -95,10 +96,11 @@ type Preview struct {
 
 // RatePlan sagt, was aus den Stundensätzen der Dublette wird.
 type RatePlan struct {
-	Taken      []string `json:"taken"` // „01.01.2026: 40,00 €/h“
-	Dropped    []string `json:"dropped"`
-	Inherited  bool     `json:"inherited"` // davor galt schon der Satz der Hauptkostenstelle
-	droppedIDs []string
+	Taken         []string `json:"taken"` // „01.01.2026: 40,00 €/h“
+	Dropped       []string `json:"dropped"`
+	InheritedFrom string   `json:"inherited_from"` // ab hier gilt (weiter) der Satz der Hauptkostenstelle
+	droppedIDs    []string
+	marker        *time.Time // hier endet der übernommene Satz: wieder der der Hauptkostenstelle
 }
 
 // Result ist das Ergebnis einer Zusammenführung.
@@ -438,38 +440,52 @@ func preview(ctx context.Context, q pgx.Tx, kind Kind, src, dst string, lock boo
 	return p, nil
 }
 
-// ratePlan: Hat der behaltene Eintrag keine eigenen Stundensätze, wandern alle mit. Sonst werden nur die der
-// Dublette von vor seinem ersten Satz übernommen – und auch die nicht, wenn für ihn in dieser Zeit schon ein
-// Satz seiner Hauptkostenstelle galt (dessen Buchungen würden sonst neu bewertet). Liegt er unter der Dublette,
-// rückt er beim Zusammenführen an ihre Stelle; ihr Satz war dann der geerbte und bleibt für diese Zeit.
+// ratePlan entscheidet nach Zeitabschnitten, ohne Buchungen des behaltenen Eintrags umzubewerten. Seine
+// Zeit ab dem ersten eigenen Eintrag bleibt. Davor gilt für ihn ab dem ersten Satz seiner Hauptkostenstelle
+// deren Satz. Von der Dublette werden daher nur die Sätze von vor beidem übernommen; ein Merker ohne Betrag
+// am Beginn des geerbten Abschnitts gibt danach wieder an die Hauptkostenstelle ab. Liegt der behaltene
+// Eintrag unter der Dublette, rückt er beim Zusammenführen an ihre Stelle; ihr Satz war dann der geerbte.
 func ratePlan(ctx context.Context, q pgx.Tx, src, dst string) (*RatePlan, error) {
-	rows, err := q.Query(ctx, `
-		WITH own AS (SELECT min(valid_from) AS first FROM cost_center_rates WHERE cost_center_id = $2::uuid AND removed_at IS NULL),
-		inh AS (SELECT EXISTS (SELECT 1 FROM cost_centers d, own, cost_center_rates p
-			WHERE d.id = $2::uuid AND d.parent_id <> $1::uuid AND p.cost_center_id = d.parent_id
-			  AND p.removed_at IS NULL AND p.valid_from < own.first) AS yes)
-		SELECT r.id::text, to_char(r.valid_from, 'DD.MM.YYYY') || ': ' || replace(r.rate::text, '.', ',') || ' €/h',
-			own.first IS NULL OR (r.valid_from < own.first AND NOT inh.yes),
-			COALESCE(r.valid_from < own.first AND inh.yes, false)
-		FROM cost_center_rates r, own, inh
-		WHERE r.cost_center_id = $1::uuid AND r.removed_at IS NULL ORDER BY r.valid_from`, src, dst)
+	var own, inherit *time.Time
+	if err := q.QueryRow(ctx, `SELECT
+			(SELECT min(valid_from) FROM cost_center_rates WHERE cost_center_id = $2::uuid AND removed_at IS NULL),
+			(SELECT min(p.valid_from) FROM cost_centers d JOIN cost_center_rates p ON p.cost_center_id = d.parent_id
+			  WHERE d.id = $2::uuid AND d.parent_id <> $1::uuid AND p.removed_at IS NULL AND p.rate IS NOT NULL)`,
+		src, dst).Scan(&own, &inherit); err != nil {
+		return nil, err
+	}
+	end := own // bis hierher (ausschließlich) werden Sätze der Dublette übernommen; nil = alle
+	gap := inherit != nil && (own == nil || inherit.Before(*own))
+	if gap {
+		end = inherit
+	}
+	rows, err := q.Query(ctx, `SELECT id::text, valid_from,
+			to_char(valid_from, 'DD.MM.YYYY') || ': ' || COALESCE(replace(rate::text, '.', ',') || ' €/h', 'Satz der Hauptkostenstelle')
+		FROM cost_center_rates WHERE cost_center_id = $1::uuid AND removed_at IS NULL ORDER BY valid_from`, src)
 	if err != nil {
 		return nil, err
 	}
 	var plan RatePlan
 	var id, label string
-	var take, inherited bool
-	tag, err := pgx.ForEachRow(rows, []any{&id, &label, &take, &inherited}, func() error {
-		plan.Inherited = plan.Inherited || inherited
-		if take {
+	var from time.Time
+	inherited := false
+	tag, err := pgx.ForEachRow(rows, []any{&id, &from, &label}, func() error {
+		if end == nil || from.Before(*end) {
 			plan.Taken = append(plan.Taken, label)
-		} else {
-			plan.Dropped, plan.droppedIDs = append(plan.Dropped, label), append(plan.droppedIDs, id)
+			return nil
 		}
+		plan.Dropped, plan.droppedIDs = append(plan.Dropped, label), append(plan.droppedIDs, id)
+		inherited = inherited || (gap && (own == nil || from.Before(*own)))
 		return nil
 	})
 	if err != nil || tag.RowsAffected() == 0 {
 		return nil, err
+	}
+	if gap && len(plan.Taken) > 0 {
+		plan.marker, inherited = inherit, true
+	}
+	if inherited {
+		plan.InheritedFrom = inherit.Format("02.01.2006")
 	}
 	return &plan, nil
 }
@@ -517,6 +533,12 @@ func MergeTx(ctx context.Context, tx pgx.Tx, kind Kind, src, dst, reason, userID
 	rs, err := refs(ctx, tx, kind)
 	if err != nil {
 		return nil, err
+	}
+	if p.Rates != nil && p.Rates.marker != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO cost_center_rates (cost_center_id, valid_from, rate, created_by)
+			VALUES ($1::uuid, $2::date, NULL, $3)`, dst, *p.Rates.marker, nullID(userID)); err != nil {
+			return nil, fmt.Errorf("Stundensätze: %w", err)
+		}
 	}
 	moved, kept := map[string]int{}, map[string]int{}
 	dropped := []json.RawMessage{}

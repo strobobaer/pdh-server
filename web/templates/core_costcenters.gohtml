@@ -167,7 +167,7 @@
     {{range .Rates}}
     <tr{{if .Removed}} style="color:var(--muted)"{{end}}>
       <td>{{t "gültig ab"}} {{.From}}</td>
-      <td style="text-align:right">{{if .Removed}}<s>{{.Rate}}</s>{{else}}{{.Rate}}{{end}}</td>
+      <td style="text-align:right">{{if not .Rate}}{{t "Satz der Hauptkostenstelle"}}{{else if .Removed}}<s>{{.Rate}}</s>{{else}}{{.Rate}}{{end}}</td>
       <td style="color:var(--muted)">{{.By}}{{with .At}} · {{.}}{{end}}{{if .Removed}} · {{t "entfernt oder ersetzt"}}: {{.RemovedBy}} {{.Removed}}{{end}}</td>
       <td style="text-align:right">{{if not .Removed}}<form method="post" action="/core/costcenters/{{$c.ID}}/rates/{{.ID}}/remove" onsubmit="return confirm('{{t "Diesen Stundensatz entfernen?"}}')"><button class="btn btn-icon" title="{{t "Entfernen"}}" aria-label="{{t "Entfernen"}}"><i class="ti ti-x" aria-hidden="true"></i></button></form>{{end}}</td>
     </tr>

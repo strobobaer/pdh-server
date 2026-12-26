@@ -7232,5 +7232,9 @@
   "Die Hauptkostenstelle hat schon Sätze: vorbelegt ist heute, damit ältere Buchungen ihren Satz behalten.": "Ana masraf yerinin zaten ücretleri var: eski kayıtlar ücretlerini korusun diye bugünün tarihi öndeğerdir.",
   "Stundensätze der Dublette:": "Mükerrer kaydın saat ücretleri:",
   "verworfen (bleiben im Verlauf)": "atılan (geçmişte kalır)",
-  "davor galt für den behaltenen Eintrag schon der Satz der Hauptkostenstelle": "öncesinde korunan kayıt için ana masraf yerinin ücreti geçerliydi"
+  "Stundensatz fehlt": "saat ücreti eksik",
+  "Satz der Hauptkostenstelle": "ana masraf yerinin ücreti",
+  "ab diesem Tag gilt für den behaltenen Eintrag der Satz der Hauptkostenstelle:": "bu günden itibaren korunan kayıt için ana masraf yerinin ücreti geçerlidir:",
+  "Der Betrag ist zu groß (höchstens 999.999.999,99 €).": "Tutar çok büyük (en fazla 999.999.999,99 €).",
+  "Bitte mindestens 0,02 Stunden eingeben (eine Minute) oder das Feld leer lassen.": "Lütfen en az 0,02 saat (bir dakika) girin veya alanı boş bırakın."
 }

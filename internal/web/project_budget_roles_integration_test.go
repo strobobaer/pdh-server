@@ -65,42 +65,99 @@ func TestBudgetMergeCostCenterEarlierRates(t *testing.T) {
 		}
 		return id
 	}
-	check := func(name, src, dst, want, taken, dropped string, inherited bool) {
+	// Sätze je Tag, wie die Buchungen sie sehen
+	effective := func(cc string) (out []string) {
+		for _, day := range []string{"2026-02-01", "2026-03-15", "2026-05-31", "2026-06-15", "2026-07-01", "2026-09-01"} {
+			var v string
+			e.must(e.pool.QueryRow(e.ctx, `SELECT COALESCE(COALESCE(`+strings.ReplaceAll(budgetRateSQL("cc.id"), "$4", "$2")+`, `+strings.ReplaceAll(budgetRateSQL("cc.parent_id"), "$4", "$2")+`)::text, '')
+				FROM cost_centers cc, (SELECT $1::date::timestamp AT TIME ZONE $2::text AS started_at) te WHERE cc.id = $3::uuid`, day, workLocation.String(), cc).Scan(&v))
+			out = append(out, v)
+		}
+		return
+	}
+	check := func(name, src, dst, want, taken, dropped, inherited string) {
 		t.Helper()
 		tx, err := e.pool.Begin(e.ctx)
 		e.must(err)
 		p, err := masterdata.PreviewTx(e.ctx, tx, masterdata.CostCenter, src, dst)
 		_ = tx.Rollback(e.ctx)
 		e.must(err)
-		if p.Rates == nil || strings.Join(p.Rates.Taken, "; ") != taken || strings.Join(p.Rates.Dropped, "; ") != dropped || p.Rates.Inherited != inherited {
+		before := effective(dst)
+		if p.Rates == nil || strings.Join(p.Rates.Taken, "; ") != taken || strings.Join(p.Rates.Dropped, "; ") != dropped || p.Rates.InheritedFrom != inherited {
 			t.Errorf("%s Vorschau: %+v", name, p.Rates)
 		}
 		_, err = masterdata.Merge(e.ctx, e.pool, masterdata.CostCenter, src, dst, "Test", e.admin, "Test")
 		e.must(err)
 		var got string
-		e.must(e.pool.QueryRow(e.ctx, `SELECT COALESCE(string_agg(valid_from::text || '=' || rate::text, ',' ORDER BY valid_from), '') FROM cost_center_rates
+		e.must(e.pool.QueryRow(e.ctx, `SELECT COALESCE(string_agg(valid_from::text || '=' || COALESCE(rate::text, '-'), ',' ORDER BY valid_from), '') FROM cost_center_rates
 			WHERE cost_center_id = $1::uuid AND removed_at IS NULL`, dst).Scan(&got))
 		if got != want {
 			t.Errorf("%s: %s, erwartet %s", name, got, want)
 		}
+		for i, v := range effective(dst) { // was vorher bewertet war, bleibt gleich
+			if before[i] != "" && before[i] != v {
+				t.Errorf("%s: Tag %d umbewertet: %s -> %s", name, i, before[i], v)
+			}
+		}
 	}
 
 	check("früher", mk("", "2026-01-01=10", "2026-07-01=15", "2026-08-01=30"), mk("", "2026-07-01=20"),
-		"2026-01-01=10.00,2026-07-01=20.00", "01.01.2026: 10,00 €/h", "01.07.2026: 15,00 €/h; 01.08.2026: 30,00 €/h", false)
+		"2026-01-01=10.00,2026-07-01=20.00", "01.01.2026: 10,00 €/h", "01.07.2026: 15,00 €/h; 01.08.2026: 30,00 €/h", "")
 
 	main := mk("", "2026-03-01=50")
-	check("geerbt", mk("", "2026-01-01=10"), mk(main, "2026-07-01=20"),
-		"2026-07-01=20.00", "", "01.01.2026: 10,00 €/h", true)
+	check("geerbt", mk("", "2026-01-01=10", "2026-04-01=12"), mk(main, "2026-07-01=20"),
+		"2026-01-01=10.00,2026-03-01=-,2026-07-01=20.00", "01.01.2026: 10,00 €/h", "01.04.2026: 12,00 €/h", "01.03.2026")
+
+	// Beispiel aus der Prüfung: eigener Satz ab Juli, Hauptstelle erst ab Juni, Dublette ab Januar.
+	june := mk("", "2026-06-01=50")
+	check("Abschnitte", mk("", "2026-01-01=10"), mk(june, "2026-07-01=20"),
+		"2026-01-01=10.00,2026-06-01=-,2026-07-01=20.00", "01.01.2026: 10,00 €/h", "", "01.06.2026")
+
+	// Behaltene ohne eigenen Satz, erbt: der geerbte Zeitraum bleibt geerbt.
+	heir := mk("", "2026-03-01=50")
+	check("nur geerbt", mk("", "2026-01-01=10", "2026-04-01=15"), mk(heir),
+		"2026-01-01=10.00,2026-03-01=-", "01.01.2026: 10,00 €/h", "01.04.2026: 15,00 €/h", "01.03.2026")
+
+	// Geerbtes schon vor allen Sätzen der Dublette: nichts übernehmen, kein Merker.
+	early := mk("", "2026-01-01=50")
+	check("alles geerbt", mk("", "2026-02-01=10"), mk(early, "2026-07-01=20"),
+		"2026-07-01=20.00", "", "01.02.2026: 10,00 €/h", "01.01.2026")
 
 	// Hauptstelle erst ab dem eigenen Satz: davor galt nichts Geerbtes.
 	late := mk("", "2026-07-01=50")
 	check("Hauptstelle später", mk("", "2026-01-01=10"), mk(late, "2026-07-01=20"),
-		"2026-01-01=10.00,2026-07-01=20.00", "01.01.2026: 10,00 €/h", "", false)
+		"2026-01-01=10.00,2026-07-01=20.00", "01.01.2026: 10,00 €/h", "", "")
 
 	// Die Dublette ist selbst die Hauptkostenstelle: ihr Satz war der geerbte, er bleibt für die Zeit davor.
 	up := mk("", "2026-01-01=10")
 	check("Dublette ist Hauptstelle", up, mk(up, "2026-07-01=20"),
-		"2026-01-01=10.00,2026-07-01=20.00", "01.01.2026: 10,00 €/h", "", false)
+		"2026-01-01=10.00,2026-07-01=20.00", "01.01.2026: 10,00 €/h", "", "")
+}
+
+// Der Merker „ab hier wieder Hauptkostenstelle“ steht im Verlauf, lässt sich ersetzen und entfernen.
+func TestBudgetRateInheritMarker(t *testing.T) {
+	e := newBudgetEnv(t)
+	keeper := e.person("budcc", "costcenters.manage")
+	e.warm()
+	e.exec(`INSERT INTO cost_center_rates (cost_center_id, valid_from, rate) VALUES ($1::uuid, '2026-03-01', NULL), ($1::uuid, '2026-05-01', NULL)`, e.ccSub)
+	rows := []ccRow{{ID: e.cc}, {ID: e.ccSub, ParentID: e.cc}}
+	e.must(e.h.loadCostRates(e.ctx, rows))
+	if len(rows[1].Rates) != 2 || rows[1].Rates[0].Rate != "" ||
+		costRateDefaultDay(rows[1].Rates, false) != time.Now().In(workLocation).Format("2006")+"-01-01" {
+		t.Errorf("Verlauf: %+v", rows[1].Rates)
+	}
+	var num, name, id string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT number, name FROM cost_centers WHERE id = $1::uuid`, e.ccSub).Scan(&num, &name))
+	e.ccPost(keeper, "/core/costcenters/"+e.ccSub, url.Values{"number": {num}, "name": {name}, "parent_id": {e.cc}, "hourly_rate": {"70"}, "rate_from": {"2026-03-01"}})
+	var got string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT COALESCE(rate::text, '-') FROM cost_center_rates WHERE cost_center_id = $1::uuid AND valid_from = '2026-03-01' AND removed_at IS NULL`, e.ccSub).Scan(&got))
+	if got != "70.00" {
+		t.Errorf("Merker nicht ersetzt: %s", got)
+	}
+	e.must(e.pool.QueryRow(e.ctx, `SELECT id::text FROM cost_center_rates WHERE cost_center_id = $1::uuid AND valid_from = '2026-05-01' AND removed_at IS NULL`, e.ccSub).Scan(&id))
+	if w := e.ccPost(keeper, "/core/costcenters/"+e.ccSub+"/rates/"+id+"/remove", url.Values{}); w.Code != http.StatusSeeOther || strings.Contains(w.Header().Get("Location"), "err=") {
+		t.Errorf("Merker entfernen: %d %s", w.Code, w.Header().Get("Location"))
+	}
 }
 
 // Erster eigener Satz einer Unterstelle, deren Hauptstelle schon Sätze hat: heute vorbelegen.

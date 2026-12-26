@@ -3,6 +3,8 @@ package web
 // Stundensätze je Kostenstelle mit „gültig ab“ (Projektbudget, Migration 482). Ein Satz gilt ab seinem Tag bis
 // zum nächsten; ein Satz mit gleichem Datum ersetzt den bisherigen, Einträge lassen sich entfernen. Nichts wird
 // gelöscht: ersetzte und entfernte Sätze bleiben als Verlauf. Recht wie die Kostenstellen.
+// Ein Eintrag ohne Betrag (Rate "", entsteht beim Zusammenführen) heißt: ab hier wieder der Satz der
+// Hauptkostenstelle.
 
 import (
 	"context"
@@ -33,7 +35,7 @@ func costRateDefaultDay(rates, parentRated any) string {
 }
 
 func hasRate(list []ccRate) bool {
-	return slices.ContainsFunc(list, func(r ccRate) bool { return r.Removed == "" })
+	return slices.ContainsFunc(list, func(r ccRate) bool { return r.Removed == "" && r.Rate != "" })
 }
 
 // parseCostRate: Eingaben des Formulars; leerer Satz = nil (nichts ändern).
@@ -52,37 +54,22 @@ func parseCostRate(rate, from string) (*int64, time.Time, error) {
 	return v, day, nil
 }
 
-// saveCostRate: Satz ab einem Tag; ein gültiger Satz desselben Tags wird ersetzt. Unverändert = nichts tun.
-func (h *Handler) saveCostRate(ctx context.Context, costCenter string, cents int64, day time.Time, uid string) error {
-	tx, err := h.db.Begin(ctx)
-	if err != nil {
-		return err
+// saveCostRate: Satz ab einem Tag; ein gültiger Eintrag desselben Tags wird ersetzt. Unverändert = nichts tun
+// (added false). old ist der ersetzte Satz für den Änderungsverlauf.
+func saveCostRate(ctx context.Context, tx pgx.Tx, costCenter string, cents int64, day time.Time, uid string) (old string, added bool, err error) {
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('pdh_cost_rate:' || $1, 0))`, costCenter); err != nil {
+		return
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('pdh_cost_rate:' || $1, 0))`, costCenter); err != nil {
-		return err
-	}
-	var old string
 	err = tx.QueryRow(ctx, `UPDATE cost_center_rates SET removed_at = now(), removed_by = $4::uuid
-		WHERE cost_center_id = $1::uuid AND valid_from = $2::date AND removed_at IS NULL AND rate <> $3::text::numeric
-		RETURNING replace(rate::text, '.', ',')`, costCenter, day, centsDecimal(cents), uid).Scan(&old)
+		WHERE cost_center_id = $1::uuid AND valid_from = $2::date AND removed_at IS NULL AND rate IS DISTINCT FROM $3::text::numeric
+		RETURNING COALESCE(replace(rate::text, '.', ','), '')`, costCenter, day, centsDecimal(cents), uid).Scan(&old)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return err
+		return
 	}
 	tag, err := tx.Exec(ctx, `INSERT INTO cost_center_rates (cost_center_id, valid_from, rate, created_by)
 		VALUES ($1::uuid, $2::date, $3::text::numeric, $4::uuid)
 		ON CONFLICT (cost_center_id, valid_from) WHERE removed_at IS NULL DO NOTHING`, costCenter, day, centsDecimal(cents), uid)
-	if err != nil {
-		return err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return err
-	}
-	if tag.RowsAffected() > 0 {
-		h.addHistory(ctx, "cost_center", costCenter, "update", "rate", old, centsInput(cents),
-			"Stundensatz "+formatCents(cents)+" gültig ab "+day.Format("02.01.2006"), uid)
-	}
-	return nil
+	return old, err == nil && tag.RowsAffected() > 0, err
 }
 
 // CostCenterRateRemoveWeb: POST /core/costcenters/{id}/rates/{rate}/remove
@@ -97,7 +84,7 @@ func (h *Handler) CostCenterRateRemoveWeb(w http.ResponseWriter, r *http.Request
 		http.NotFound(w, r)
 		return
 	}
-	var cents int64
+	var cents *int64
 	var day time.Time
 	err := h.db.QueryRow(ctx, `UPDATE cost_center_rates SET removed_at = now(), removed_by = $3::uuid
 		WHERE id = $1::uuid AND cost_center_id = $2::uuid AND removed_at IS NULL
@@ -107,8 +94,11 @@ func (h *Handler) CostCenterRateRemoveWeb(w http.ResponseWriter, r *http.Request
 		costCenterBack(w, r, "centers", "", errors.New("Inzwischen geändert – bitte neu laden"))
 		return
 	case err == nil:
-		h.addHistory(ctx, "cost_center", id, "update", "rate", centsInput(cents), "",
-			"Stundensatz "+formatCents(cents)+" gültig ab "+day.Format("02.01.2006")+" entfernt", uid)
+		old, what := "", "Verweis auf den Satz der Hauptkostenstelle"
+		if cents != nil {
+			old, what = centsInput(*cents), "Stundensatz "+formatCents(*cents)
+		}
+		h.addHistory(ctx, "cost_center", id, "update", "rate", old, "", what+" gültig ab "+day.Format("02.01.2006")+" entfernt", uid)
 	}
 	costCenterBack(w, r, "centers", "Stundensatz entfernt", err)
 }
@@ -126,12 +116,15 @@ func (h *Handler) loadCostRates(ctx context.Context, centers []ccRow) error {
 	list := map[string][]ccRate{}
 	var cc string
 	var x ccRate
-	var cents int64
+	var cents *int64
 	var at time.Time
 	var removed *time.Time
 	if _, err := pgx.ForEachRow(rows, []any{&cc, &x.ID, &x.From, &cents, &x.By, &at, &removed, &x.RemovedBy}, func() error {
 		row := x
-		row.Rate, row.At, row.Removed = formatCents(cents), at.In(workLocation).Format("02.01.2006"), ""
+		row.Rate, row.At, row.Removed = "", at.In(workLocation).Format("02.01.2006"), ""
+		if cents != nil {
+			row.Rate = formatCents(*cents)
+		}
 		if removed != nil {
 			row.Removed = removed.In(workLocation).Format("02.01.2006")
 		}

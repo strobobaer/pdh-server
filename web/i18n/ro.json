@@ -7232,5 +7232,9 @@
   "Die Hauptkostenstelle hat schon Sätze: vorbelegt ist heute, damit ältere Buchungen ihren Satz behalten.": "Centrul de cost principal are deja tarife: data de azi este precompletată, pentru ca înregistrările mai vechi să își păstreze tariful.",
   "Stundensätze der Dublette:": "Tarifele orare ale duplicatului:",
   "verworfen (bleiben im Verlauf)": "eliminate (rămân în istoric)",
-  "davor galt für den behaltenen Eintrag schon der Satz der Hauptkostenstelle": "înainte, pentru intrarea păstrată era deja valabil tariful centrului de cost principal"
+  "Stundensatz fehlt": "lipsește tariful orar",
+  "Satz der Hauptkostenstelle": "tariful centrului de cost principal",
+  "ab diesem Tag gilt für den behaltenen Eintrag der Satz der Hauptkostenstelle:": "de la această zi, pentru intrarea păstrată se aplică tariful centrului de cost principal:",
+  "Der Betrag ist zu groß (höchstens 999.999.999,99 €).": "Suma este prea mare (cel mult 999.999.999,99 €).",
+  "Bitte mindestens 0,02 Stunden eingeben (eine Minute) oder das Feld leer lassen.": "Introduceți cel puțin 0,02 ore (un minut) sau lăsați câmpul gol."
 }

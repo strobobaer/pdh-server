@@ -7232,5 +7232,9 @@
   "Die Hauptkostenstelle hat schon Sätze: vorbelegt ist heute, damit ältere Buchungen ihren Satz behalten.": "The main cost center already has rates: today is preset so that older bookings keep their rate.",
   "Stundensätze der Dublette:": "Hourly rates of the duplicate:",
   "verworfen (bleiben im Verlauf)": "discarded (kept in history)",
-  "davor galt für den behaltenen Eintrag schon der Satz der Hauptkostenstelle": "before that the main cost center’s rate already applied to the kept entry"
+  "Stundensatz fehlt": "hourly rate missing",
+  "Satz der Hauptkostenstelle": "rate of the main cost center",
+  "ab diesem Tag gilt für den behaltenen Eintrag der Satz der Hauptkostenstelle:": "from this day the main cost center’s rate applies to the kept entry:",
+  "Der Betrag ist zu groß (höchstens 999.999.999,99 €).": "The amount is too large (at most 999,999,999.99 €).",
+  "Bitte mindestens 0,02 Stunden eingeben (eine Minute) oder das Feld leer lassen.": "Please enter at least 0.02 hours (one minute) or leave the field empty."
 }

@@ -5,7 +5,7 @@
   {{if .Failed}}<div class="card" style="color:var(--err)">{{t "Das Budget konnte nicht geladen werden."}}</div>
   {{else}}
   <div class="card">
-    <div class="card-title"><span><i class="ti ti-coin" aria-hidden="true"></i> {{t "Budget"}}</span>{{with .Head.LevelText}} <span class="badge {{$.Head.Class}}">{{with $.Head.Pct}}{{.}} · {{end}}{{.}}</span>{{end}}</div>
+    <div class="card-title"><span><i class="ti ti-coin" aria-hidden="true"></i> {{t "Budget"}}</span>{{with .Head.LevelText}} <span class="badge {{$.Head.Class}}">{{with $.Head.Pct}}{{.}} · {{end}}{{.}}</span>{{end}}{{if .NoRate}} <span class="badge b-amber">{{t "Stundensatz fehlt"}}</span>{{end}}</div>
     <div style="overflow-x:auto">
       <table class="table" style="width:100%">
         <thead><tr><th>{{t "Kostenart"}}</th><th style="text-align:right">{{t "Plan"}}</th><th style="text-align:right">{{t "Ist"}}</th><th>{{t "Ampel"}}</th></tr></thead>
