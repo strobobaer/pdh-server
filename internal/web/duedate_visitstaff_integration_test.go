@@ -49,6 +49,30 @@ func TestDueDateVisitStaffAbsence(t *testing.T) {
 	if p, d := state(); p != f.person || d != day.Format(dayISO) {
 		t.Fatalf("trotz Rückfrage geändert: %s %s", p, d)
 	}
+	// scheitert das Besetzen, bleibt der Termin weder verschoben noch als Handtermin festgesetzt
+	f.exec(`UPDATE maintenance_visits SET date_manual = false WHERE id = $1::uuid`, v.ID)
+	f.exec(`CREATE OR REPLACE FUNCTION zz_staff_boom() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'boom'; END $$ LANGUAGE plpgsql`)
+	f.exec(`CREATE TRIGGER zz_staff_boom BEFORE UPDATE ON maintenance_visits FOR EACH ROW WHEN (NEW.assigned_to = '` + other + `') EXECUTE FUNCTION zz_staff_boom()`)
+	drop := func() {
+		_, _ = f.pool.Exec(context.Background(), `DROP TRIGGER IF EXISTS zz_staff_boom ON maintenance_visits`)
+	}
+	t.Cleanup(drop)
+	for what, run := range map[string]func(){
+		"Planer": func() {
+			call("/planner/maintenance-visits/"+v.ID, dueForm, planner, f.h.PlannerVisitSaveWeb, duedate.HeaderAnswer, "keep")
+		},
+		"Jahresplan": func() {
+			call("/maintenance/visits/"+v.ID+"/staff", dueJS, `{"assigned_to":"`+other+`"}`, f.h.MaintenanceVisitStaffWeb, duedate.HeaderAnswer, "keep")
+		},
+	} {
+		run()
+		var manual bool
+		if err := f.pool.QueryRow(context.Background(), `SELECT date_manual FROM maintenance_visits WHERE id = $1::uuid`, v.ID).Scan(&manual); err != nil || manual {
+			t.Errorf("%s: Handtermin trotz gescheiterter Besetzung (%v)", what, err)
+		}
+		f.exec(`UPDATE maintenance_visits SET date_manual = false WHERE id = $1::uuid`, v.ID)
+	}
+	drop()
 	// trotzdem: Person wechselt, Tag bleibt
 	call("/maintenance/visits/"+v.ID+"/staff", dueJS, `{"assigned_to":"`+other+`"}`, f.h.MaintenanceVisitStaffWeb, duedate.HeaderAnswer, "keep")
 	if p, d := state(); p != other || d != day.Format(dayISO) {

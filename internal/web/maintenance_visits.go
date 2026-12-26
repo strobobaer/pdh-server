@@ -344,16 +344,14 @@ func (h *Handler) MaintenanceVisitStaffWeb(w http.ResponseWriter, r *http.Reques
 	if duedate.WriteFreeDay(w, err) {
 		return
 	}
-	if keep {
-		if err := h.maint.MoveVisit(r.Context(), v.ID, day, getUser(r).ID); err != nil {
-			h.visitDone(w, r, v, err, "Termin", v.Day.Format("02.01.2006"), day.Format("02.01.2006"), "verschoben")
-			return
-		}
-		if !day.Equal(v.Day) {
+	if keep { // Tag (als Handtermin) und Person gemeinsam
+		err = h.maint.MoveStaffVisit(r.Context(), v.ID, day, person, group, getUser(r).ID)
+		if err == nil && !day.Equal(v.Day) {
 			h.addHistory(r.Context(), "maintenance_plan", v.PlanID, "update", "Termin", v.Day.Format("02.01.2006"), day.Format("02.01.2006"), "Wartungstermin verschoben", getUser(r).ID)
 		}
+	} else {
+		err = h.maint.StaffVisit(r.Context(), v.ID, person, group, getUser(r).ID)
 	}
-	err = h.maint.StaffVisit(r.Context(), v.ID, person, group, getUser(r).ID)
 	ctx := r.Context()
 	h.visitDone(w, r, v, err, "Besetzung", h.staffText(ctx, derefOr(v.AssignedTo, ""), derefOr(v.GroupID, "")), h.staffText(ctx, in.AssignedTo, in.GroupID), "besetzt")
 }

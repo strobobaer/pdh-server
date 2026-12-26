@@ -304,6 +304,21 @@ func (r *Repository) StaffVisit(ctx context.Context, visitID string, assignedTo,
 	return visitChanged(tag, err)
 }
 
+// MoveStaffVisit setzt Tag und Besetzung in einem Schritt: entweder beides oder nichts.
+func (r *Repository) MoveStaffVisit(ctx context.Context, visitID string, day time.Time, assignedTo, groupID *string, userID string, now time.Time) error {
+	if _, err := r.plannedVisit(ctx, visitID); err != nil {
+		return err
+	}
+	if civil(day).Before(dayStart(now)) {
+		return inputErr("Ein geplanter Termin lässt sich nicht in die Vergangenheit legen")
+	}
+	tag, err := r.db.Exec(ctx, `UPDATE maintenance_visits SET day = $2::date, date_manual = true,
+		assigned_to = $3::uuid, assigned_group_id = $4::uuid, staff_manual = true,
+		updated_by = NULLIF($5, '')::uuid, updated_at = NOW() WHERE id = $1::uuid AND state = 'planned'`,
+		visitID, civil(day).Format("2006-01-02"), nullID(assignedTo), nullID(groupID), validUserID(userID))
+	return visitChanged(tag, err)
+}
+
 // ResetVisit: „Zurück zum Plan“ – Handänderungen aufheben und den Plan neu
 // rechnen (der Termin entsteht neu bzw. entfällt, wenn sein Tag nicht mehr
 // im Rhythmus liegt).
@@ -342,6 +357,10 @@ func (s *Service) MoveVisit(ctx context.Context, visitID string, day time.Time, 
 
 func (s *Service) StaffVisit(ctx context.Context, visitID string, assignedTo, groupID *string, userID string) error {
 	return s.repo.StaffVisit(ctx, visitID, assignedTo, groupID, userID)
+}
+
+func (s *Service) MoveStaffVisit(ctx context.Context, visitID string, day time.Time, assignedTo, groupID *string, userID string) error {
+	return s.repo.MoveStaffVisit(ctx, visitID, day, assignedTo, groupID, userID, time.Now())
 }
 
 func (s *Service) ResetVisit(ctx context.Context, visitID, userID string) error {

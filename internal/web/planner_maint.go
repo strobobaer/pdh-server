@@ -386,6 +386,7 @@ func (h *Handler) PlannerVisitSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := getUser(r).ID
+	staffed := false // Person schon zusammen mit dem Tag gespeichert
 	if !due.Equal(v.Day) {
 		// gefragt wird für die Person, die danach zuständig ist
 		if due, err = h.checkVisitDue(r, v, visitPerson(v, r.FormValue("assigned_to")), due, duedate.AnswerFrom(r, r.FormValue("confirm_due") == "1")); duedate.WriteFreeDay(w, err) {
@@ -402,10 +403,12 @@ func (h *Handler) PlannerVisitSaveWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if keep {
-			if err := h.maint.MoveVisit(ctx, id, day, uid); err != nil {
+			person := r.FormValue("assigned_to") // checkVisitStaff: bei keep eine neue Person
+			if err := h.maint.MoveStaffVisit(ctx, id, day, &person, v.GroupID, uid); err != nil {
 				back("", plannerVisitErr(err))
 				return
 			}
+			staffed = true
 			if !day.Equal(v.Day) {
 				h.addHistory(ctx, "maintenance_plan", v.PlanID, "update", "Termin", v.Day.Format("02.01.2006"), day.Format("02.01.2006"), "Wartungstermin im Planer verschoben", uid)
 				due = day
@@ -420,9 +423,11 @@ func (h *Handler) PlannerVisitSaveWeb(w http.ResponseWriter, r *http.Request) {
 		if assignee != "-" {
 			person = &assignee
 		}
-		if err := h.maint.StaffVisit(ctx, id, person, v.GroupID, uid); err != nil {
-			back("", plannerVisitErr(err))
-			return
+		if !staffed {
+			if err := h.maint.StaffVisit(ctx, id, person, v.GroupID, uid); err != nil {
+				back("", plannerVisitErr(err))
+				return
+			}
 		}
 		h.addHistory(ctx, "maintenance_plan", v.PlanID, "update", "Zugewiesen", h.staffText(ctx, current, ""), h.staffText(ctx, assignee, ""), "Wartungstermin im Planer besetzt", uid)
 	default:

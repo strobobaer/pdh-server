@@ -246,8 +246,10 @@ func Run(ctx context.Context, db *pgxpool.Pool, now time.Time, settle time.Durat
 			return changed, true, errors.Join(append(errs, err)...)
 		}
 	}
-	if err := drop(general); err != nil {
-		errs = append(errs, err)
+	if !lost { // sonst bleibt „alles prüfen“ stehen und der nächste Lauf gleicht erneut voll ab
+		if err := drop(general); err != nil {
+			errs = append(errs, err)
+		}
 	}
 	if full && !lost {
 		if _, err := conn.Exec(ctx, putSQL, fullKey, today); err != nil {
