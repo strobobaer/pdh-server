@@ -24,8 +24,8 @@
         <i class="ti {{if .OK}}ti-circle-check{{else if .Unknown}}ti-help-circle{{else}}ti-alert-circle{{end}}" style="color:var({{if .OK}}--ok{{else if .Unknown}}--muted{{else}}--warn{{end}})" aria-hidden="true"></i>
         <span>{{if .Link}}<a href="{{.Link}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}<span class="sr-only"> – {{if .OK}}erfüllt{{else if .Unknown}}nicht prüfbar{{else}}offen{{end}}</span>{{with .Detail}} <span class="rec-sub">({{.}})</span>{{end}}</span></li>{{end}}
     </ul>
-    {{if .Open}}
-    <p class="rec-sub" style="margin:0 0 var(--sp-1)">{{.Open}} Punkte sind offen. Du kannst trotzdem übergeben – der Grund steht in der Historie.</p>
+    {{if or .Open .Hidden}}
+    <p class="rec-sub" style="margin:0 0 var(--sp-1)">{{if .Open}}{{.Open}} Punkte sind offen.{{else}}Es gibt offene Punkte.{{end}} Du kannst trotzdem übergeben – der Grund steht in der Historie.</p>
     <div class="form-group"><label class="form-label" for="handover-reason">Grund für die Übergabe mit offenen Punkten *</label>
       <textarea id="handover-reason" name="reason" class="form-input" rows="2" maxlength="500" required></textarea></div>
     {{end}}
@@ -91,11 +91,10 @@
 </div>
 {{end}}{{end}}
 
-{{/* Zuweisen an Nicht-Mitglieder (construction_assign.go): Warnung und Haken im Block „Personen“; pdh-team.js */}}
+{{/* Zuweisen an Nicht-Mitglieder (construction_assign.go): Warnung im Block „Personen“; pdh-team.js */}}
 {{define "construction-assign"}}
 <div class="cm-assign" data-cm-assign data-members="{{.Members}}">
   <p class="rec-sub" data-cm-warn role="alert" hidden style="margin:var(--sp-1) 0;color:var(--warn)"><i class="ti ti-alert-circle" aria-hidden="true"></i>
     {{t "Kein Projektmitglied – ohne Aufnahme wird nicht zugewiesen:"}} <b data-cm-names></b></p>
-  {{if .CanAdd}}<label data-cm-add hidden style="display:flex;align-items:center;gap:var(--sp-2)"><input type="checkbox" value="1"> {{t "Ins Projekt aufnehmen"}}</label>{{end}}
 </div>
 {{end}}

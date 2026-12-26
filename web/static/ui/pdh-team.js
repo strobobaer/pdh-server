@@ -73,14 +73,6 @@
     });
     hint.querySelector('[data-cm-warn]').hidden = !names.length;
     hint.querySelector('[data-cm-names]').textContent = names.join(', ');
-    var add = hint.querySelector('[data-cm-add]');
-    if (add) {
-      add.hidden = !names.length;
-      var box = add.querySelector('input');
-      if (!names.length) box.checked = false;
-      // nur angehakt bekommt der Haken einen Namen: Das Speichern der Seite nimmt jedes Feld mit Namen mit
-      if (box.checked) box.name = 'add_project_members'; else box.removeAttribute('name');
-    }
   }
   document.addEventListener('change', function (e) {
     var t = e.target, s = t && t.closest ? t.closest('[data-team-scope]') : null;

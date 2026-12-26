@@ -23,8 +23,8 @@ im Kapitel „Versionen & Updates“ an.
 - „Projektmodus beenden“ heißt jetzt „In Betrieb übergeben“ und trägt die Inbetriebnahme ein, wenn das Feld leer ist.
 
 ### Sicherheit
-- Die Übergabe-Prüfliste zählt nur Vorgänge und Nachweise, die man selbst sehen darf.
-- An Anlagen im Bau wird niemand mehr neu zugewiesen, der nicht im Projekt ist; wer Mitglieder pflegen darf, kann die Person dabei gleich aufnehmen.
+- Die Übergabe-Prüfliste zählt nur Vorgänge und Nachweise, die man selbst sehen darf; gibt es weitere offene Punkte, ist trotzdem ein Grund Pflicht.
+- An Anlagen im Bau wird niemand mehr neu zugewiesen, der nicht im Projekt ist; die Person zuerst auf der Projektseite aufnehmen.
 
 ## [0.82.441] – 2026-12-26
 

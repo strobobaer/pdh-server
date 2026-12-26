@@ -179,12 +179,7 @@ func TestConstructionCAssign(t *testing.T) {
 	h := newB6Handler(e)
 	h.tmpl = tmpl
 	passed := false
-	guard := h.ConstructionWriteGuard(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		passed = true
-		if to := r.PostFormValue("assigned_to"); r.PostFormValue("add_project_members") == "1" { // wie der Handler: speichern
-			e.exec(`UPDATE tickets SET assigned_to = $2::uuid WHERE title = 'C Ticket' AND infrastructure_id = $1::uuid`, e.presse, to)
-		}
-	}))
+	guard := h.ConstructionWriteGuard(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { passed = true }))
 	post := func(uid, urole, path string, form url.Values) *httptest.ResponseRecorder {
 		passed = false
 		req := withUser(httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode())), &users.User{ID: uid, Role: users.Role(urole)})
@@ -202,7 +197,7 @@ func TestConstructionCAssign(t *testing.T) {
 	path := "/tickets/" + ticket + "/edit"
 	to := func(uid string) url.Values { return url.Values{"assigned_to": {uid}} }
 
-	// Baustein im Block „Personen“: zuweisbar ist das Mitglied, nicht y; den Haken hat nur, wer pflegen darf
+	// Baustein im Block „Personen“: zuweisbar ist das Mitglied, nicht y; einen Haken zum Aufnehmen gibt es nicht
 	router := chi.NewRouter()
 	router.Get("/records/{refType}/{id}/construction-assign", h.RecordConstructionAssignWeb)
 	fragment := func(uid, urole string) string {
@@ -211,10 +206,10 @@ func TestConstructionCAssign(t *testing.T) {
 		router.ServeHTTP(rec, req)
 		return rec.Body.String()
 	}
-	if got := fragment(m, role); !strings.Contains(got, "data-cm-assign") || !strings.Contains(got, m) || strings.Contains(got, y) || strings.Contains(got, "data-cm-add") {
+	if got := fragment(m, role); !strings.Contains(got, "data-cm-assign") || !strings.Contains(got, m) || strings.Contains(got, y) || strings.Contains(got, "checkbox") {
 		t.Errorf("Baustein für das Mitglied: %s", got)
 	}
-	if got := fragment(admin, "admin"); !strings.Contains(got, "data-cm-add") {
+	if got := fragment(admin, "admin"); !strings.Contains(got, "data-cm-assign") || strings.Contains(got, "checkbox") {
 		t.Errorf("Baustein für den Admin: %s", got)
 	}
 	if got := fragment(y, role); strings.TrimSpace(got) != "" {
@@ -242,12 +237,11 @@ func TestConstructionCAssign(t *testing.T) {
 		t.Errorf("bisher zugewiesene Person: HTTP %d %q", rec.Code, rec.Body.String())
 	}
 	e.exec(`UPDATE tickets SET assigned_to = NULL WHERE id = $1::uuid`, ticket)
-	// Admin mit Haken nimmt ins Projekt auf
-	if rec := post(admin, "admin", path, to(y)); rec.Code != http.StatusConflict || passed {
-		t.Errorf("Admin ohne Haken: HTTP %d, durch %v", rec.Code, passed)
-	}
-	if rec := post(admin, "admin", path, url.Values{"assigned_to": {y}, "add_project_members": {"1"}}); !passed || !isMember(y) {
-		t.Errorf("Admin mit Haken: HTTP %d %q, Mitglied %v", rec.Code, rec.Body.String(), isMember(y))
+	// auch wer Mitglieder pflegen darf, nimmt beim Zuweisen niemanden auf
+	for _, f := range []url.Values{to(y), {"assigned_to": {y}, "add_project_members": {"1"}}} {
+		if rec := post(admin, "admin", path, f); rec.Code != http.StatusConflict || passed || isMember(y) || !strings.Contains(rec.Body.String(), "Projektseite") {
+			t.Errorf("Admin (%v): HTTP %d %q, durch %v, Mitglied %v", f, rec.Code, rec.Body.String(), passed, isMember(y))
+		}
 	}
 }
 

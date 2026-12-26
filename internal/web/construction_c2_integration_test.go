@@ -1,7 +1,7 @@
 //go:build integration
 
-// Befunde der Prüfung zu Projektmodus Teil C: Formular kommt beim Handler an, Aufnahme ins Projekt nur mit
-// gespeichertem Vorgang, gespeicherte Anlage zählt, KI-Zugang, Sicht der Prüfliste, Termine, Migration.
+// Befunde der Prüfung zu Projektmodus Teil C: Formular kommt beim Handler an, beim Zuweisen wird niemand
+// ins Projekt aufgenommen, gespeicherte Anlage zählt, KI-Zugang, Sicht der Prüfliste, Termine, Migration.
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run TestConstructionC ./internal/web/
 package web
 
@@ -20,6 +20,7 @@ import (
 
 	"pdh/internal/core/users"
 	"pdh/internal/modules/maintenance"
+	"pdh/internal/modules/tickets"
 )
 
 type cGuardEnv struct {
@@ -69,6 +70,7 @@ func newCGuardEnv(t *testing.T) *cGuardEnv {
 	e.router.Post("/tickets/{id}/edit", capture)
 	e.router.Post("/tickets/{id}/infrastructure-web", capture)
 	e.router.Post("/faults/{id}/people", capture)
+	e.router.Post("/tasks/{id}/edit", capture)
 	e.router.With(e.h.authMiddleware).Post("/records/{refType}/{id}/people", e.h.RecordPeopleWeb)
 	return e
 }
@@ -97,40 +99,31 @@ func TestConstructionCGuardForm(t *testing.T) {
 	e := newCGuardEnv(t)
 	people := "/records/ticket/" + e.ticket + "/people"
 
-	// das Formular kommt beim Handler an – beim Mitglied, beim Anlegen und mit dem Haken
+	// das Formular kommt beim Handler an – beim Mitglied und beim Anlegen
 	for name, c := range map[string]struct {
 		uid, path string
 		form      url.Values
 	}{
-		"Mitglied":  {e.m, "/tickets/" + e.ticket + "/edit", url.Values{"assigned_to": {e.m}, "title": {"x"}}},
-		"Anlegen":   {e.admin, "/tickets", url.Values{"infrastructure_id": {e.presse}, "assigned_to": {e.m}, "title": {"x"}}},
-		"mit Haken": {e.admin, "/tickets", url.Values{"infrastructure_id": {e.presse}, "assigned_to": {e.y}, "title": {"x"}, "add_project_members": {"1"}}},
+		"Mitglied": {e.m, "/tickets/" + e.ticket + "/edit", url.Values{"assigned_to": {e.m}, "title": {"x"}}},
+		"Anlegen":  {e.admin, "/tickets", url.Values{"infrastructure_id": {e.presse}, "assigned_to": {e.m}, "title": {"x"}}},
 	} {
 		if rec := e.post(c.uid, c.path, c.form); e.form.Get("title") != "x" || e.form.Get("assigned_to") == "" {
 			t.Errorf("%s: Formular beim Handler %v (HTTP %d %s)", name, e.form, rec.Code, rec.Body.String())
 		}
 	}
-	e.exec(`DELETE FROM project_members WHERE project_id = $1::uuid AND user_id = $2::uuid`, e.project, e.y)
-
-	// echter Weg: gespeichert und erst dann Mitglied
-	if rec := e.post(e.admin, people, url.Values{"assigned_to": {e.y}, "add_project_members": {"1"}}); e.assignee() != e.y || !e.isMember(e.y) {
-		t.Errorf("Zuständigkeit: HTTP %d %s, zugewiesen %q, Mitglied %v", rec.Code, rec.Body.String(), e.assignee(), e.isMember(e.y))
+	// echter Weg: gespeichert
+	if rec := e.post(e.admin, people, url.Values{"assigned_to": {e.m}}); e.assignee() != e.m {
+		t.Errorf("Zuständigkeit: HTTP %d %s, zugewiesen %q", rec.Code, rec.Body.String(), e.assignee())
 	}
 }
 
 func TestConstructionCGuardMembership(t *testing.T) {
 	e := newCGuardEnv(t)
-	add := url.Values{"infrastructure_id": {e.presse}, "assigned_to": {e.y}, "add_project_members": {"1"}}
 
-	// Speichern schlägt fehl: keine Aufnahme
-	e.status = http.StatusInternalServerError
-	if rec := e.post(e.admin, "/tickets", add); e.form == nil || e.isMember(e.y) {
-		t.Errorf("Fehler beim Anlegen: HTTP %d, angekommen %v, Mitglied %v", rec.Code, e.form != nil, e.isMember(e.y))
-	}
-	// Vorgang danach nicht zugewiesen: keine Aufnahme
-	e.status = 0
-	if e.post(e.admin, "/tickets/"+e.ticket+"/edit", url.Values{"assigned_to": {e.y}, "add_project_members": {"1"}}); e.isMember(e.y) {
-		t.Error("nicht gespeicherte Zuweisung hat die Person aufgenommen")
+	// Zuweisen nimmt niemanden ins Projekt auf, auch nicht mit dem früheren Feld
+	add := url.Values{"infrastructure_id": {e.presse}, "assigned_to": {e.y}, "add_project_members": {"1"}}
+	if rec := e.post(e.admin, "/tickets", add); rec.Code != http.StatusConflict || e.form != nil || e.isMember(e.y) {
+		t.Errorf("Anlegen mit Nicht-Mitglied: HTTP %d, angekommen %v, Mitglied %v", rec.Code, e.form != nil, e.isMember(e.y))
 	}
 	// während des Speicherns lässt sich das Mitglied nicht entfernen
 	var removeErr error
@@ -141,6 +134,33 @@ func TestConstructionCGuardMembership(t *testing.T) {
 	}
 	if rec := e.post(e.m, "/tickets/"+e.ticket+"/edit", url.Values{"assigned_to": {e.m}}); e.form == nil || removeErr == nil || !e.isMember(e.m) {
 		t.Errorf("Entfernen während des Speicherns: HTTP %d, Fehler %v, Mitglied %v", rec.Code, removeErr, e.isMember(e.m))
+	}
+}
+
+// Umhängen und dabei nur ein Zuweisungsfeld ändern: die unveränderten Felder werden mitgeprüft.
+func TestConstructionCGuardMoveKept(t *testing.T) {
+	e := newCGuardEnv(t)
+	frei := e.infra("C2 frei ", e.deptA, "")
+	task := e.id(`INSERT INTO tasks (title, infrastructure_id, responsible_to, created_by) VALUES ('C2 Aufgabe', $1::uuid, $2::uuid, $3::uuid) RETURNING id::text`, frei, e.y, e.creator)
+	save := func() (int, bool) {
+		saved := false
+		e.during = func() { saved = true }
+		req := httptest.NewRequest(http.MethodPost, "/tasks/"+task+"/edit",
+			strings.NewReader(`{"infrastructure_id":"`+e.presse+`","assigned_to_ids":["`+e.m+`"]}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(&http.Cookie{Name: "pdh_token", Value: e.token(e.admin)})
+		rec := httptest.NewRecorder()
+		e.router.ServeHTTP(rec, req)
+		return rec.Code, saved
+	}
+	if code, saved := save(); code != http.StatusConflict || saved {
+		t.Errorf("unveränderte Verantwortliche außerhalb des Projekts: HTTP %d, gespeichert %v", code, saved)
+	}
+	// die ersetzte Zuständigenliste zählt nicht mehr
+	e.exec(`UPDATE tasks SET responsible_to = NULL WHERE id = $1::uuid`, task)
+	e.exec(`INSERT INTO task_assignees (task_id, user_id) VALUES ($1::uuid, $2::uuid)`, task, e.y)
+	if code, saved := save(); !saved {
+		t.Errorf("ersetzte Zuständige blockieren das Umhängen: HTTP %d", code)
 	}
 }
 
@@ -171,10 +191,13 @@ func TestConstructionCMCP(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "Kein Projektmitglied") {
 		t.Errorf("KI legt an: %v", err)
 	}
-	if err := e.h.constructionAssignDenied(r.Context(), e.presse, []string{e.m}); err != nil {
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if err := e.h.constructionAssignDenied(r.Context(), tx, e.presse, []string{e.m}); err != nil {
 		t.Errorf("Mitglied: %v", err)
 	}
-	if err := e.h.constructionAssignDenied(r.Context(), e.presse, []string{e.y}); err == nil {
+	if err := e.h.constructionAssignDenied(r.Context(), tx, e.presse, []string{e.y}); err == nil {
 		t.Error("Nicht-Mitglied: keine Ablehnung")
 	}
 }
@@ -206,6 +229,93 @@ func TestConstructionCChecklistSight(t *testing.T) {
 		if strings.HasPrefix(it.Label, "Pflichtenheft") && (!it.Unknown || strings.Contains(it.Detail, "abgenommen")) {
 			t.Errorf("verdecktes Pflichtenheft gezählt: %+v", it)
 		}
+	}
+}
+
+// Die Mitgliedschaft wird in der Schreibtransaktion geprüft: ein gleichzeitiges Entfernen kommt nicht durch.
+func TestConstructionCMCPRemoved(t *testing.T) {
+	e := newCGuardEnv(t)
+	e.h.tickets = tickets.NewService(tickets.NewRepository(e.pool))
+	r := withUser(httptest.NewRequest(http.MethodPost, "/mcp", nil), &users.User{ID: e.admin, Role: "admin", Active: true})
+	raw := func(m map[string]any) json.RawMessage { b, _ := json.Marshal(m); return b }
+	stand, err := e.h.mcpWorkStand(e.ctx, "ticket", e.ticket)
+	e.must(err)
+	for name, call := range map[string]func() error{
+		"ändern": func() error {
+			_, err := e.h.mcpWorkUpdate(r, raw(map[string]any{"type": "ticket", "id": e.ticket, "stand": stand, "assignees": []string{e.m}}))
+			return err
+		},
+		"anlegen": func() error {
+			_, err := e.h.mcpWorkCreate(r, raw(map[string]any{"type": "ticket", "title": "C2 KI " + e.sfx, "asset_id": e.presse, "assignees": []string{e.m}}))
+			return err
+		},
+	} {
+		e.exec(`INSERT INTO project_members (project_id, user_id) VALUES ($1::uuid, $2::uuid) ON CONFLICT DO NOTHING`, e.project, e.m)
+		e.h.forgetConstruction()
+		tx, err := e.pool.Begin(e.ctx)
+		e.must(err)
+		_, err = tx.Exec(e.ctx, `DELETE FROM project_members WHERE project_id = $1::uuid AND user_id = $2::uuid`, e.project, e.m)
+		e.must(err)
+		done := make(chan error, 1)
+		go func() { done <- call() }()
+		time.Sleep(800 * time.Millisecond)
+		e.must(tx.Commit(e.ctx))
+		if err := <-done; err == nil || !strings.Contains(err.Error(), "Kein Projektmitglied") {
+			t.Errorf("KI %s während des Entfernens: %v", name, err)
+		}
+	}
+}
+
+// Verborgene offene Punkte verlangen auch einen Grund, ohne dass sie genannt werden.
+func TestConstructionCHandoverHidden(t *testing.T) {
+	e := newB5Env(t)
+	cDrop(e)
+	other := e.dept("C2 andere ")
+	e.exec(`UPDATE infrastructure SET department_id = $2::uuid WHERE id = $1::uuid`, e.presse, other)
+	u := e.user("prhh", "prh"+e.sfx, false)
+	e.grant(u, "infrastructure.construction", "", true)
+	e.grant(u, "infrastructure.view", e.deptA, true)
+	e.grant(u, "infrastructure.edit", e.deptA, true)
+	e.build()
+	e.warm()
+	h := newB6Handler(e)
+	h.constructionSwitch = true
+	router := chi.NewRouter()
+	router.Post("/infrastructure/{id}/construction/off", h.InfraConstructionOffWeb)
+	usr := &users.User{ID: u, Role: users.Role("prh" + e.sfx), Active: true}
+	list, err := h.handoverChecks(withUser(httptest.NewRequest(http.MethodGet, "/", nil), usr), e.pool, "de", e.linie)
+	e.must(err)
+	if list.Open != 0 || !list.Hidden {
+		t.Fatalf("Aufbau: sichtbar offen %d, verborgen %v: %+v", list.Open, list.Hidden, list.Items)
+	}
+	rec := httptest.NewRecorder()
+	h.tmpl = loadTestTemplates(t)
+	h.renderFragment(rec, "construction-card", constructionCard{Show: true, CanSwitch: true, On: true, NewFrame: true, InfraID: e.linie, Handover: &list})
+	if got := rec.Body.String(); !strings.Contains(got, `name="reason"`) || !strings.Contains(got, "Es gibt offene Punkte.") {
+		t.Errorf("Karte ohne Feld für den Grund: %s", got)
+	}
+	post := func(form url.Values) string {
+		req := withUser(httptest.NewRequest(http.MethodPost, "/infrastructure/"+e.linie+"/construction/off", strings.NewReader(form.Encode())), usr)
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		s, _ := url.QueryUnescape(rec.Header().Get("Location"))
+		return s
+	}
+	mark := func() string {
+		return e.id(`SELECT COALESCE(construction_project_id::text, '') FROM infrastructure WHERE id = $1::uuid`, e.linie)
+	}
+	if loc := post(url.Values{}); mark() == "" || !strings.Contains(loc, "Grund") {
+		t.Fatalf("ohne Grund übergeben trotz verborgener offener Punkte: %s", loc)
+	}
+	loc := post(url.Values{"reason": {"Rest folgt"}})
+	if mark() != "" {
+		t.Fatalf("mit Grund: %s", loc)
+	}
+	msg := e.id(`SELECT message FROM record_history WHERE ref_type = 'infrastructure' AND ref_id = $1::uuid
+		AND message LIKE 'Projektmodus beendet%' ORDER BY created_at DESC LIMIT 1`, e.linie)
+	if !strings.Contains(msg, "Rest folgt") || strings.Contains(msg, "Offene Punkte: Pflichtenheft") || strings.Contains(msg, "Offene Punkte: Gefähr") {
+		t.Errorf("Historie: %s", msg)
 	}
 }
 
@@ -272,7 +382,7 @@ func TestConstructionCMigration(t *testing.T) {
 	}
 }
 
-// Der klassische Rahmen bleibt, wie er war; der Haken „ins Projekt aufnehmen“ geht nur angehakt mit.
+// Der klassische Rahmen bleibt, wie er war; beim Zuweisen gibt es keinen Haken zum Aufnehmen.
 func TestConstructionCFrames(t *testing.T) {
 	e := newCGuardEnv(t)
 	render := func(name string, data any) string {
@@ -288,8 +398,8 @@ func TestConstructionCFrames(t *testing.T) {
 	if got := render("construction-card", card); !strings.Contains(got, "In Betrieb übergeben") {
 		t.Errorf("neuer Rahmen: %s", got)
 	}
-	got := render("construction-assign", constructionAssignData{CanAdd: true, Lang: "de"})
-	if strings.Contains(got, `name="add_project_members"`) || !strings.Contains(got, "data-cm-add") {
-		t.Errorf("Haken geht ungeprüft mit: %s", got)
+	got := render("construction-assign", constructionAssignData{Lang: "de"})
+	if strings.Contains(got, "checkbox") || !strings.Contains(got, "data-cm-warn") {
+		t.Errorf("Zuweisungs-Hinweis: %s", got)
 	}
 }

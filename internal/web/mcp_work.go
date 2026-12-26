@@ -285,14 +285,15 @@ func (h *Handler) mcpWorkPeople(ctx context.Context, ids []string) ([]string, er
 	return ids, nil
 }
 
-// mcpWorkMembers: Anlage im Bau beim Ändern. Neu Zugewiesene müssen Projektmitglieder sein; beim Umhängen
-// auf eine solche Anlage auch die, die schon am Vorgang stehen (asset = neue Anlage, leer = unverändert).
-func (h *Handler) mcpWorkMembers(ctx context.Context, kind, id, asset string, setPeople bool, people []string, responsible string) error {
+// mcpWorkMembers: Anlage im Bau beim Ändern, in der Schreibtransaktion. Neu Zugewiesene müssen
+// Projektmitglieder sein; beim Umhängen auf eine solche Anlage auch die, deren Zuweisung unverändert bleibt
+// (asset = neue Anlage, leer = unverändert; setPeople/setResp = das Feld wird ersetzt).
+func (h *Handler) mcpWorkMembers(ctx context.Context, tx pgx.Tx, kind, id, asset string, setPeople bool, people []string, setResp bool, responsible string) error {
 	_, stored, err := h.recordScopeErr(ctx, kind, id)
 	if err != nil {
 		return errors.New("Der Vorgang konnte nicht geprüft werden.")
 	}
-	already, err := h.constructionAssigned(ctx, kind, id)
+	team, resp, err := h.constructionHeld(ctx, kind, id)
 	if err != nil {
 		return errors.New("Die Zuständigen konnten nicht geprüft werden.")
 	}
@@ -308,15 +309,20 @@ func (h *Handler) mcpWorkMembers(ctx context.Context, kind, id, asset string, se
 	if responsible != "" {
 		who = append(who, responsible)
 	}
-	if moved && !setPeople {
-		for p := range already {
-			who = append(who, p)
+	if moved {
+		if !setPeople {
+			for p := range team {
+				who = append(who, p)
+			}
 		}
+		if !setResp && resp != "" {
+			who = append(who, resp)
+		}
+	} else {
+		who = slices.DeleteFunc(who, func(p string) bool { return team[p] || p == resp })
 	}
-	if !moved {
-		who = slices.DeleteFunc(who, func(p string) bool { return already[p] })
-	}
-	return h.constructionAssignDenied(ctx, target, who)
+	slices.Sort(who)
+	return h.constructionAssignDenied(ctx, tx, target, slices.Compact(who))
 }
 
 // mcpWorkAsset: Anlage, an der die Person anlegen bzw. zuordnen darf: vorhanden, sichtbar oder
@@ -436,7 +442,13 @@ func (h *Handler) mcpWorkCreate(r *http.Request, raw json.RawMessage) (string, e
 		if responsible != nil {
 			who = append(who, *responsible)
 		}
-		if err := h.constructionAssignDenied(ctx, *infra, who); err != nil {
+		// die Transaktion hält die Mitgliedschaften fest, bis angelegt ist
+		lock, err := h.db.Begin(ctx)
+		if err != nil {
+			return "", errors.New(h.errText(r, err))
+		}
+		defer func() { _ = lock.Rollback(context.WithoutCancel(ctx)) }()
+		if err := h.constructionAssignDenied(ctx, lock, *infra, who); err != nil {
 			return "", err
 		}
 	}
@@ -581,10 +593,6 @@ func (h *Handler) mcpWorkUpdate(r *http.Request, raw json.RawMessage) (string, e
 		}
 	}
 
-	if err := h.mcpWorkMembers(ctx, kind, id, asset, a.Has("assignees"), people, responsible); err != nil {
-		return "", err
-	}
-
 	// Alles in einer Transaktion: Zeile sperren, Stand noch einmal prüfen, schreiben.
 	tx, current, err := h.mcpWorkBegin(r, a, kind, id)
 	if err != nil {
@@ -593,6 +601,9 @@ func (h *Handler) mcpWorkUpdate(r *http.Request, raw json.RawMessage) (string, e
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	if closedStatus[current] {
 		return "", errors.New("Der Vorgang ist abgeschlossen oder archiviert – erst wieder öffnen (work_reopen).")
+	}
+	if err := h.mcpWorkMembers(ctx, tx, kind, id, asset, a.Has("assignees"), people, a.Has("responsible_id"), responsible); err != nil {
+		return "", err
 	}
 	table := completionKinds[kind].Table
 	fail := func(err error) (string, error) { return "", errors.New(h.errText(r, err) + " Nichts geändert.") }
