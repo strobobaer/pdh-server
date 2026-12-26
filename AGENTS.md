@@ -376,10 +376,10 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Stand der Umgebungen
 
-- **`main`:** 0.82.441 (Ansichtsrechte mit Abteilungsebene; davor Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
+- **`main`:** 0.82.442 (Serverauslastung Stufe 2; davor Ansichtsrechte mit Abteilungsebene; davor Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
 - **`pipi`** (10.10.0.3, produktiv): 0.82.428 (26.12.2026). Domain ist **pipi.online** (`pipi.online`,
   `muss.pipi.online`, `home.pipi.online` zeigen das PDH).
-- **Testverbund** (`pdh`, `pdh-server`, Zeuge): läuft, 0.82.441 (26.12.2026).
+- **Testverbund** (`pdh`, `pdh-server`, Zeuge): läuft, 0.82.442 (26.12.2026).
 - **10.10.0.202:** durch `pipi` abgelöst, als Rückweg gestoppt; ändert nur der Anwender.
 - Browserabnahme der Pakete ab 0.82.302 vom Anwender bestätigt (25.12.2026).
 
@@ -425,7 +425,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (Grafana-Dashboard). Andere Rechner (SNMP) später. Legt das PDH künftig etwas im Zwischenspeicher ab, den Hinweis
     „legt bisher nichts ab“ entfernen (`TestLoadCacheHasNoConsumerYet`).
 12. **Wartungsaufträge löschen** trotz gebuchter Zeit (`maintenance.Repository.DeleteTask`, auch `repo_plans.go:437`,
-    `overhaul.go:522` prüfen): wie bei Aufgaben sperren; wartet auf den Anwender.
+    `overhaul.go:522` prüfen): wie bei Aufgaben sperren (Anwender 26.12.2026: „Sperren ja“), im Bau.
 13. **Anhänge gelöschter Aufgaben:** beim Löschen vorhandene Anhänge (Zeile und Datei) bleiben liegen.
 14. **Übersichtsseite Anlagen und Statistik Trockenkammern** (0.82.440, Migration 494, `plant_overview.go`,
     `chamber_stats.go`): gebaut, offen Browserprüfung (neuer Rahmen, Fiori/Fluent, hell/dunkel, Handy). Dauerregel:
@@ -434,6 +434,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 15. **Fälligkeiten nur an Arbeitstagen** (Entwurf `2026-12-26-faelligkeit-arbeitstage-design.md`, bestätigt 26.12.2026): immer
     vorverlegen, auch bei Abwesenheit; freie Tage nur von Hand nach Rückfrage. Paket 1 (Tickets, Störungen, Aufgaben, Wartung) im Bau,
     danach Paket 2 (Prüfpflichten, Schläuche, Messmittel, Betriebsmittel, Meilensteine, KVP, Dokumentenprüfung, Wiedervorlage).
+    Planaufträge an freien Tagen stehen an dem Tag nicht am Terminal – so lassen (Anwender 26.12.2026).
 
 16. **Verbund-Update, Fund 26.12.2026:** Wird der Auftrag durch eine Übernahme abgebrochen, baut der Update-Agent trotzdem weiter
     und startet den inzwischen aktiven Server neu; danach lässt sich der Partner mit demselben Commit nicht nachziehen („schon
@@ -442,7 +443,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 ### Wartet auf den Anwender
 
 1. Alte Editoren und `label_templates`: Claude testet (automatisch und im Browser an lokaler Testinstanz) und legt eine
-   Prüfliste vor; **entfernt wird erst nach dem OK des Anwenders** (25.12.2026).
+   Prüfliste vor; **entfernt wird erst nach dem OK des Anwenders** (25.12.2026). Stand 26.12.2026: **bleiben vorerst**.
 2. **`/uploads` auf „durchsetzen“:** **erst nach dem letzten Serverumzug** (Anwender 25.12.2026). Dann Zähler auf
    Verwaltung → Security lesen, Cloudflare-Cache leeren, keine Cache-Regel und kein eigenes nginx-`location` für
    `/uploads`. Notbremse: `UPDATE app_settings SET value='off' WHERE key='security.uploads_mode';`
