@@ -46,15 +46,18 @@ function fakeEl(tag) {
     appendChild(c) { c.parentNode = this; this.children.push(c); return c; },
     removeChild(c) { this.children = this.children.filter((x) => x !== c); },
     addEventListener(t, f) { (l[t] = l[t] || []).push(f); },
-    dispatchEvent(e) { (l[e.type] || []).forEach((f) => f(e)); return true; },
+    dispatchEvent(e) { e.stopped = false; (l[e.type] || []).forEach((f) => { if (!e.stopped) f(e); }); return true; },
     click() { this.dispatchEvent({ type: 'click', target: this }); },
+    closest() { return null; },
     focus() {}, showModal() {},
     close() { this.dispatchEvent({ type: 'close' }); },
   };
 }
 const body = fakeEl('body');
 const doc = Object.assign(fakeEl('document'), { body, documentElement: fakeEl('html'), createElement: fakeEl, contains: () => true });
-globalThis.window = { confirm: () => { throw new Error('Browserfenster'); } };
+// Browserfenster: nur dort erlaubt, wo ein zweiter Lauscher beim erneuten Auslösen fragt (antwortet „Nein“)
+const confirmNative = [];
+globalThis.window = { confirmNative, confirm: (m) => { confirmNative.push(m); return false; } };
 globalThis.document = doc;
 delete globalThis.__PDHDialogTest;
 // neu auswerten (der erste Import lief ohne DOM und bleibt zwischengespeichert)
@@ -70,8 +73,9 @@ async function answer(yes) {
 }
 class Ev { constructor(type) { this.type = type; } }
 // Ereignis wie im Browser: window.event, Ziel und der Lauscher (hier: am Dokument)
-function fire(el, listener, type = 'click') {
-  W.event = Object.assign(new Ev(type), { target: el, currentTarget: doc });
+// (dispatched: das zugestellte Ereignis, damit stopImmediatePropagation die folgenden Lauscher wirklich anhält)
+function fire(el, listener, type = 'click', dispatched, cur = doc) {
+  W.event = Object.assign(new Ev(type), { target: el, currentTarget: cur, stopImmediatePropagation: () => { if (dispatched) dispatched.stopped = true; } });
   try { listener(); } finally { W.event = undefined; }
 }
 
@@ -137,4 +141,91 @@ test('Entferntes Element ohne eigenen Lauscher: nicht still verschlucken', async
   btn.isConnected = false;
   await answer(true);
   assert.deepEqual(status, ['Nicht ausgeführt']);
+});
+
+test('Zweiter Lauscher mit gleicher Frage: das „Ja“ gilt nur für die gefragte Stelle, nichts läuft doppelt', async () => {
+  const btn = fakeEl('button');
+  let first = 0, second = 0;
+  const asked = [];
+  W.confirmNative.push = (m) => asked.push(m);
+  btn.addEventListener('click', (e) => fire(btn, () => { if (W.confirm('Eintrag löschen?')) first++; }, 'click', e, btn));
+  btn.addEventListener('click', (e) => fire(btn, () => { if (W.confirm('Eintrag löschen?')) second++; }, 'click', e, btn));
+  btn.click();
+  await answer(true);
+  assert.deepEqual([first, second, asked, body.children.length], [1, 0, ['Eintrag löschen?'], 0]);
+});
+
+test('Gleiche Frage an anderer Stelle (anderer Lauscher am Elternelement) ist nicht freigegeben', async () => {
+  const btn = fakeEl('button'), parent = fakeEl('div');
+  let child = 0, outer = 0;
+  const asked = [];
+  W.confirmNative.push = (m) => asked.push(m);
+  const run = () => { if (W.confirm('Server neu starten?')) child++; };
+  btn.addEventListener('click', (e) => {
+    fire(btn, run, 'click', e, btn);
+    if (!e.stopped) fire(btn, () => { if (W.confirm('Server neu starten?')) outer++; }, 'click', e, parent);
+  });
+  btn.click();
+  await answer(true);
+  assert.deepEqual([child, outer, asked.length], [1, 0, 1]);
+});
+
+test('Lauscher nach der Frage laufen nur einmal (erst beim bejahten Auslösen)', async () => {
+  const btn = fakeEl('button');
+  let done = 0, other = 0;
+  btn.addEventListener('click', (e) => fire(btn, () => { if (W.confirm('Zählung übernehmen?')) done++; }, 'click', e, btn));
+  btn.addEventListener('click', () => other++);
+  btn.click();
+  assert.equal(other, 0);
+  await answer(true);
+  assert.deepEqual([done, other], [1, 1]);
+});
+
+test('Inzwischen anderer Datensatz: „Ja“ führt nichts aus', async () => {
+  const btn = fakeEl('button');
+  btn.attributes = [{ name: 'data-id', value: '1' }];
+  let done = 0;
+  const status = [];
+  W.setGlobalStatus = (k, t) => status.push(t);
+  btn.addEventListener('click', (e) => fire(btn, () => { if (W.confirm('Benutzer deaktivieren?')) done++; }, 'click', e, btn));
+  btn.click();
+  await tick();
+  btn.attributes = [{ name: 'data-id', value: '2' }];
+  await answer(true);
+  assert.deepEqual([done, status], [0, ['Nicht ausgeführt']]);
+});
+
+test('Schließen ohne Knopf (Escape) ist weder Ja noch Nein: pdhConfirm liefert null', async () => {
+  const p = W.pdhConfirm({ title: 'Auch die Zuordnungen löschen?', cancel: 'Behalten' });
+  await tick();
+  body.children.at(-1).close();
+  assert.equal(await p, null);
+});
+
+// „Abfrage löschen“ (Verbindungsseite): zwei Fragen nacheinander; die Funktion steht in der Vorlage
+async function deleteQuery(answers, submits = true) {
+  const src = readFileSync(new URL('../../templates/connection_detail.gohtml', import.meta.url), 'utf8').replace(/\r/g, '');
+  const code = src.slice(src.indexOf('window.cdDeleteQuery = function'), src.indexOf('\n  };', src.indexOf('window.cdDeleteQuery = function')) + 5);
+  const win = {};
+  new Function('window', 'pdhConfirm', code)(win, async () => answers.shift());
+  const field = { value: '0' };
+  let sent = 0;
+  const form = {
+    dataset: {}, querySelector: () => field,
+    // requestSubmit ohne Absenden (ungültiges Formular) ruft onsubmit nicht auf
+    requestSubmit() { if (submits && win.cdDeleteQuery(this, 'A')) sent++; },
+  };
+  assert.equal(win.cdDeleteQuery(form, 'A'), false);
+  await tick(); await tick();
+  return { sent, mappings: field.value, ok: form.dataset.cdOk };
+}
+
+test('Abfrage löschen: Escape bei der zweiten Frage bricht ab', async () => {
+  assert.deepEqual(await deleteQuery([true, null]), { sent: 0, mappings: '0', ok: undefined });
+  assert.deepEqual(await deleteQuery([true, false]), { sent: 1, mappings: '0', ok: undefined });
+  assert.deepEqual(await deleteQuery([true, true]), { sent: 1, mappings: '1', ok: undefined });
+});
+
+test('Abfrage löschen: die Freigabe bleibt nicht stehen, wenn nicht abgesendet wird', async () => {
+  assert.equal((await deleteQuery([true, true], false)).ok, undefined);
 });

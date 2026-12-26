@@ -6,23 +6,35 @@ import (
 	"testing"
 )
 
-// Vorgangs-Detailseiten haben „Speichern“ im Menüband (recSaveItems, ohne Standardgruppe): jede braucht ein Formular,
-// das diese Taste erfasst (POST bzw. hx-post ohne data-band-action oder Zeilen .rec-edit), und pdh-std.js darf dafür
-// nicht die Standardgruppe verlangen (Wartung meldete sonst „Keine Änderung zu speichern“).
+// Vorgangs-Detailseiten haben „Speichern“ im Menüband (recSaveItems, ohne Standardgruppe). Dort sendet es nur
+// ausdrücklich markierte Formulare (data-band-save) und die Zeilen .rec-edit – nie eines, das beendet, bucht,
+// anlegt oder löscht (sonst beendete „Speichern“ die laufende Rüstzeit).
 func TestRibbonSaveHasForm(t *testing.T) {
-	re := regexp.MustCompile(`<form[^>]*(hx-post=|method="(post|POST)")[^>]*>`)
-	for _, f := range []string{"fault_detail.gohtml", "ticket_detail.gohtml", "task_detail.gohtml", "maintenance_detail.gohtml"} {
-		src := readTemplate(t, f)
-		ok := strings.Contains(src, `class="rec-edit"`)
-		for _, form := range re.FindAllString(src, -1) {
-			ok = ok || !strings.Contains(form, "data-band-action")
+	re := regexp.MustCompile(`(?s)<form\b(?:\{\{[^}]*\}\}|[^>{])*>`)
+	for page, files := range map[string][]string{"fault": {"fault_detail.gohtml"}, "ticket": {"ticket_detail.gohtml"},
+		"task": {"task_detail.gohtml"}, "maintenance": {"maintenance_detail.gohtml"}, "setup": {"setup_detail.gohtml", "widgets/setup_form.gohtml"}} {
+		ok := false
+		for _, f := range files {
+			src := readTemplate(t, f)
+			ok = ok || strings.Contains(src, `class="rec-edit"`)
+			for _, form := range re.FindAllString(src, -1) {
+				if !strings.Contains(form, "data-band-save") {
+					continue
+				}
+				ok = true
+				for _, never := range []string{"finish", "delete", "/end", "/start", "/parties", "/period", "time", "feed", "chat", "reopen"} {
+					if strings.Contains(strings.ToLower(form), never) {
+						t.Errorf("%s: dieses Formular darf „Speichern“ nicht senden: %s", f, form)
+					}
+				}
+			}
 		}
 		if !ok {
-			t.Errorf("%s: „Speichern“ im Menüband ohne passendes Formular", f)
+			t.Errorf("%s: „Speichern“ im Menüband ohne passendes Formular", page)
 		}
 	}
-	if js := uiFile(t, "pdh-std.js"); !strings.Contains(js, "!saveKey()") {
-		t.Error("pdh-std.js: Formulare müssen auch ohne Standardgruppe erfasst werden")
+	if js := uiFile(t, "pdh-std.js"); !strings.Contains(js, "!group() && !f.hasAttribute('data-band-save')") {
+		t.Error("pdh-std.js: ohne Standardgruppe nur markierte Formulare senden")
 	}
 }
 

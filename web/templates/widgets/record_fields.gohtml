@@ -44,7 +44,7 @@
 </div>
 
 {{if .Edit}}
-<form hx-post="/records/fields/{{.Module}}/{{.ID}}" hx-target="#rf-{{.Module}}-{{.ID}}" hx-swap="innerHTML">
+<form data-band-save hx-post="/records/fields/{{.Module}}/{{.ID}}" hx-target="#rf-{{.Module}}-{{.ID}}" hx-swap="innerHTML">
   <input type="hidden" name="sets_submitted" value="1">
   {{if .PlausField}}<div class="rf-plaus" role="alert"><input type="hidden" name="plaus_field" value="{{.PlausField}}">
     <input class="form-input" name="plaus_note" maxlength="300" required placeholder="{{t "Grund, warum der Wert stimmt"}}" aria-label="{{t "Grund, warum der Wert stimmt"}}">

@@ -439,7 +439,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     installiert“). Beides beheben. Auslöser war Überlast: `pdh-server` ist eine VM auf dem Entwicklungsrechner.
 
 17. **Fehler aus der Browserprüfung** (0.82.442): behoben. Dauerregeln: `window.confirm` antwortet erst nach der PDH-Frage –
-    nie den Rückgabewert verwenden (dafür `pdhConfirm`); „überfällig“ gegen den Ortstag (`listToday()`), nicht `CURRENT_DATE`.
+    nie den Rückgabewert verwenden (dafür `pdhConfirm`, `null` = mit Esc geschlossen); ein „Ja“ gilt nur für dieselbe Stelle und
+    denselben Datensatz. Vorgangs-Detailseiten haben keine Standardgruppe: „Speichern“ sendet dort nur Formulare mit
+    `data-band-save` (nie buchende, beendende, anlegende oder löschende markieren). „überfällig“ gegen den Ortstag (`listToday()`), nicht `CURRENT_DATE`.
 
 ### Wartet auf den Anwender
 

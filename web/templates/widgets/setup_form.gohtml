@@ -15,7 +15,7 @@
 .setup-fixed a{color:var(--accent)}
 .setup-actions{display:flex;gap:8px;flex-wrap:wrap}
 </style>
-<form method="post" action="{{if .IsNew}}/setup{{else}}/setup/{{.ID}}/edit-web{{end}}" class="setup-form" autocomplete="off">
+<form method="post" action="{{if .IsNew}}/setup{{else}}/setup/{{.ID}}/edit-web{{end}}" class="setup-form" autocomplete="off"{{if not .IsNew}}{{if .NewFrame}} data-band-save{{end}}{{end}}>
   {{if .IsNew}}
   {{template "infra-tree-picker" (dict "TargetID" "setup-infra-id" "SelectedLabelID" "setup-infra-selected" "Label" "Anlage" "Value" .InfraID "SelectedLabel" .InfraName "Required" true)}}
   {{else}}

@@ -313,11 +313,14 @@ function switchPane(t, name) {
     assert.strictEqual(form.attrs['data-rec-dirty'], band ? '1' : undefined, 'data-band-save ' + band);
   }
   // Vorgangs-Detailseite: keine Standardgruppe, „Speichern“ steht in der Gruppe „Bearbeiten“ (Wartung #md-edit)
-  for (const ribbonSave of [true, false]) {
+  // Dort zählen nur ausdrücklich markierte Formulare (data-band-save): „Speichern“ beendet, bucht und legt nie an
+  for (const [ribbonSave, marked] of [[true, true], [true, false], [false, true]]) {
     t = build({ noGroup: true, ribbonSave });
-    const form = el({ 'hx-post': '/maintenance/tasks/x/edit-web' }, { tagName: 'FORM', hasAttribute(n) { return n in this.attrs; }, querySelector(s) { return s.indexOf('select, textarea') === 0 ? {} : null; } });
+    const attrs = { method: 'post', 'hx-post': '/x' };
+    if (marked) attrs['data-band-save'] = '';
+    const form = el(attrs, { tagName: 'FORM', hasAttribute(n) { return n in this.attrs; }, querySelector(s) { return s.indexOf('select, textarea') === 0 ? {} : null; } });
     (t.doc.listeners.input || []).forEach((f) => f({ target: { form, closest: () => form } }));
-    assert.strictEqual(form.attrs['data-rec-dirty'], ribbonSave ? '1' : undefined, 'ohne Standardgruppe, Speichern im Band: ' + ribbonSave);
+    assert.strictEqual(form.attrs['data-rec-dirty'], ribbonSave && marked ? '1' : undefined, 'ohne Standardgruppe: ' + ribbonSave + ', markiert: ' + marked);
   }
   console.log('ok');
 })().catch((e) => { console.error(e); process.exit(1); });

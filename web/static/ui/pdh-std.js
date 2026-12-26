@@ -100,6 +100,9 @@
   function saveKey() { return group() || $('.ribbon [data-ribbon-action="std-save"]'); }
   function ownForm(f) {
     if (f.tagName !== 'FORM' || !saveKey() || f.hasAttribute('data-band-action') || f.closest('dialog, aside, nav, .ribbon')) return false;
+    // Seiten ohne Standardgruppe (Vorgangs-Detailseiten) haben auch Formulare, die buchen, beenden oder anlegen:
+    // dort sendet „Speichern“ nur, was ausdrücklich mit data-band-save markiert ist
+    if (!group() && !f.hasAttribute('data-band-save')) return false;
     if (!f.hasAttribute('hx-post') && (f.getAttribute('method') || '').toLowerCase() !== 'post') return false;
     // löscht der Speichern-Knopf selbst? (ein Lösch-Knopf daneben, z. B. am IT-Asset, zählt nicht)
     var s = f.querySelector('button:not([type="button"]):not([type="reset"]), input[type="submit"]');

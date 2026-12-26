@@ -47,8 +47,11 @@ func listToday() time.Time {
 
 // sqlDayStart: Beginn des Ortstags heute+n als SQL-Zeitpunkt. „überfällig“ rechnet wie die Liste nach der Ortszeit
 // der Firma, nicht nach CURRENT_DATE der Datenbank-Sitzung.
-func sqlDayStart(n int) string {
-	return "'" + listToday().AddDate(0, 0, n).Format(time.RFC3339) + "'::timestamptz"
+func sqlDayStart(n int) string { return sqlDayAt(listToday(), n) }
+
+// sqlDayAt: wie sqlDayStart, mit festem „heute“ – für Abfragen mit zwei Grenzen.
+func sqlDayAt(today time.Time, n int) string {
+	return "'" + today.AddDate(0, 0, n).Format(time.RFC3339) + "'::timestamptz"
 }
 
 // sqlLocalToday: der heutige Ortstag für Datumsspalten.

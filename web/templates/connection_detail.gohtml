@@ -405,9 +405,10 @@
     pdhConfirm({title: 'Abfrage „' + name + '“ löschen?', text: '', ok: 'Löschen', danger: true}).then(async function(ok){
       if(!ok) return;
       const mit = await pdhConfirm({title: 'Auch die Zuordnungen dieser Abfrage löschen?', text: '', ok: 'Mitlöschen', cancel: 'Behalten', danger: true});
+      if(mit === null) return; // Escape: nichts löschen
       form.querySelector('[name=with_mappings]').value = mit ? '1' : '0';
       form.dataset.cdOk = '1';
-      form.requestSubmit();
+      try { form.requestSubmit(); } finally { delete form.dataset.cdOk; }
     });
     return false;
   };
