@@ -56,9 +56,21 @@ func Office(t Template, d Data, s Stamp) *office.Doc {
 	doc.Header = r.officeBlocks(t.Header, width)
 	doc.Footer = r.officeBlocks(t.Footer, width)
 	doc.Body = r.officeBlocks(t.Body, width)
-	if s.Draft {
-		doc.Header = append([]office.Block{office.P(office.Para{Text: "ENTWURF – noch nicht freigegeben", Bold: true, Size: 12, Align: "C"})}, doc.Header...)
+	draft := func(head []office.Block) []office.Block {
+		if !s.Draft {
+			return head
+		}
+		return append([]office.Block{office.P(office.Para{Text: "ENTWURF – noch nicht freigegeben", Bold: true, Size: 12, Align: "C"})}, head...)
 	}
+	// Weitere Seitenarten beginnen eine neue Seite (Word: eigener Abschnitt, Excel: eigenes Blatt) mit Kopf und Fuß ihres
+	// Masters. Die Seitenränder bleiben die der ersten Seitenart.
+	for i, ps := range t.More {
+		w := pageW - 2*ps.Margin
+		doc.Body = append(doc.Body, office.Block{Sheet: "Seite " + strconv.Itoa(i+2),
+			Frame: &office.Frame{Header: draft(r.officeBlocks(ps.Header, w)), Footer: r.officeBlocks(ps.Footer, w)}})
+		doc.Body = append(doc.Body, r.officeBlocks(ps.Body, w)...)
+	}
+	doc.Header = draft(doc.Header)
 	return doc
 }
 
@@ -70,7 +82,7 @@ func OfficeFrame(header, footer []Element, width float64, d Data, s Stamp) (h, f
 
 // officeBlocks legt die Elemente eines Bereichs in Höhenbändern nacheinander ab (wie body).
 func (r *renderer) officeBlocks(list []Element, width float64) []office.Block {
-	els := append([]Element(nil), list...)
+	els := splitRepeats(list)
 	sort.SliceStable(els, func(i, j int) bool { return els[i].Y < els[j].Y })
 	var out []office.Block
 	// Aufeinanderfolgende Felder mit gleicher Aufteilung bilden eine Tabelle.
@@ -92,7 +104,7 @@ func (r *renderer) officeBlocks(list []Element, width float64) []office.Block {
 		for _, e := range els[i:j] {
 			switch {
 			case r.hidden(e) || e.Type == ElLine || e.Type == ElBox:
-			case e.Type == ElTable || e.Type == ElHistory || e.Type == ElDocHeader:
+			case e.Type == ElTable || e.Type == ElRepeat || e.Type == ElHistory || e.Type == ElDocHeader:
 				tables = append(tables, e)
 			default:
 				shown = append(shown, e)
@@ -122,6 +134,10 @@ func (r *renderer) officeBlocks(list []Element, width float64) []office.Block {
 			switch e.Type {
 			case ElTable:
 				if t := r.officeTable(e); t != nil {
+					out = append(out, *t)
+				}
+			case ElRepeat:
+				if t := r.officeRepeat(e); t != nil {
 					out = append(out, *t)
 				}
 			case ElHistory:
@@ -226,11 +242,11 @@ func (r *renderer) officePair(e Element, valueW float64) (label, value office.Ce
 		}
 		value = office.T(strings.Join(lines, "\n"))
 	case ElInPhoto:
-		value = office.Cell{Paras: officeImages(a.Photos, min(valueW-4, 80), 55)}
+		value = office.Cell{Paras: r.officeImages(a.Photos, min(valueW-4, 80), 55)}
 	case ElInSign:
 		var paras []office.Para
 		if a.SignImage != "" {
-			paras = officeImages([]string{a.SignImage}, min(valueW-4, 75), 20)
+			paras = r.officeImages([]string{a.SignImage}, min(valueW-4, 75), 20)
 		}
 		paras = append(paras, office.Para{Text: strings.TrimSpace(a.SignedBy + " " + a.SignedAt), Size: 7.5, Gray: 70})
 		value = office.Cell{Paras: paras}
@@ -247,10 +263,24 @@ func (r *renderer) officePair(e Element, valueW float64) (label, value office.Ce
 	return label, value
 }
 
-func officeImages(paths []string, maxW, maxH float64) []office.Para {
+// loadImage: jedes Bild je Export und Größe nur einmal lesen; alle Vorkommen teilen sich die Bytes.
+func (r *renderer) loadImage(path string, maxW, maxH float64) *office.Image {
+	key := path + "|" + strconv.FormatFloat(maxW, 'f', 2, 64) + "|" + strconv.FormatFloat(maxH, 'f', 2, 64)
+	img, ok := r.images[key]
+	if !ok {
+		img = office.LoadImage(path, maxW, maxH)
+		if r.images == nil {
+			r.images = map[string]*office.Image{}
+		}
+		r.images[key] = img
+	}
+	return img
+}
+
+func (r *renderer) officeImages(paths []string, maxW, maxH float64) []office.Para {
 	var out []office.Para
 	for _, p := range paths {
-		if img := office.LoadImage(p, maxW, maxH); img != nil {
+		if img := r.loadImage(p, maxW, maxH); img != nil {
 			out = append(out, office.Para{Image: img})
 		} else {
 			out = append(out, office.Para{Text: officeImageMissing, Italic: true, Gray: 110})
@@ -281,7 +311,7 @@ func (r *renderer) officeElement(e Element, w float64) []office.Para {
 			return []office.Para{officePara(e.Style, text)}
 		}
 	case ElImage:
-		if img := office.LoadImage(r.d.Images[e.Field], min(e.W, w), e.H); img != nil {
+		if img := r.loadImage(r.d.Images[e.Field], min(e.W, w), e.H); img != nil {
 			return []office.Para{{Image: img, Align: e.Style.Align}}
 		}
 	case ElPageNumber:
@@ -293,7 +323,7 @@ func (r *renderer) officeElement(e Element, w float64) []office.Para {
 		}
 		return []office.Para{officePara(e.Style, day)}
 	case ElPhotos:
-		return officeImages(r.d.Photos[e.Source], min(60, w), photoH)
+		return r.officeImages(r.d.Photos[e.Source], min(60, w), photoH)
 	case ElSignature:
 		var out []office.Para
 		for _, c := range strings.Split(e.Text, "|") {
@@ -418,7 +448,7 @@ func (r *renderer) officeTable(e Element) *office.Block {
 		}
 		t.Rows = append(t.Rows, office.Row{Cells: cells})
 		if len(row.Photos) > 0 {
-			t.Rows = append(t.Rows, office.Row{Cells: []office.Cell{{Paras: officeImages(row.Photos, 60, photoH), Span: span}}})
+			t.Rows = append(t.Rows, office.Row{Cells: []office.Cell{{Paras: r.officeImages(row.Photos, 60, photoH), Span: span}}})
 		}
 	}
 	return &office.Block{Table: t}

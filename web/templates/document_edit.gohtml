@@ -65,6 +65,13 @@
   </fieldset>
   {{end}}
   {{if .Derived}}<p class="de-hint"><i class="ti ti-lock"></i> {{t "Ableitung der Firmenvorlage: gesperrte Teile sind ausgegraut und bleiben, wie die Firmenvorlage sie vorgibt."}}</p>{{end}}
+  {{if .PageChoice}}
+  <div class="de-bar">
+    <input type="hidden" name="alle_seiten_form" value="1">
+    <label><input type="checkbox" name="alle_seiten" value="1"{{if .AllPages}} checked{{end}}{{if .FixedPages}} disabled{{end}}> {{t "Alle Seiten drucken"}}</label>
+    <span class="de-hint">{{t "Ohne Haken druckt nur die erste Seite."}}</span>
+  </div>
+  {{end}}
   <div class="de-bar">
     <button class="btn btn-small" type="submit" name="aktion" value="seite_neu" formnovalidate><i class="ti ti-file-plus"></i> {{t "Seitenart kopieren"}}</button>
     <button class="btn btn-small" type="submit" name="aktion" value="seite_weg" formnovalidate data-pdh-confirm="{{t "Diese Seitenart entfernen?"}}"><i class="ti ti-file-minus"></i> {{t "Seitenart entfernen"}}</button>

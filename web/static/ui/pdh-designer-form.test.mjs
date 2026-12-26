@@ -58,3 +58,23 @@ test('Spalten: Text und Liste ineinander', () => {
   assert.deepEqual(cols, [{ key: 'a', title: 'Titel A', w: 30, align: 'right' }, { key: 'b', title: 'Titel B', w: 20, align: '' }]);
   assert.equal(F.columnsText(cols), 'a|Titel A|30|right\nb|Titel B|20|');
 });
+
+test('Wiederholbereich: nur ganz darin liegende Objekte gehören dazu (wie protocol.RepeatOf)', () => {
+  const f = { type: 'repeat', x: 0, y: 10, w: 80, h: 20 };
+  const inside = { type: 'text', x: 2, y: 11, w: 40, h: 5 };
+  const half = { type: 'text', x: 2, y: 28, w: 40, h: 5 };
+  const table = { type: 'table', x: 2, y: 11, w: 40, h: 5 };
+  assert.equal(F.repeatOwner([f, inside], inside), f);
+  assert.equal(F.repeatOwner([f, half], half), null);
+  assert.equal(F.repeatOwner([f, table], table), null);
+});
+
+test('zweite Seite schaltet „Alle Seiten drucken“ ein, weitere lassen die Wahl', () => {
+  assert.equal(F.allPagesAfterAdd(1, false), true);
+  assert.equal(F.allPagesAfterAdd(2, false), false);
+  assert.equal(F.allPagesAfterAdd(3, true), true);
+});
+
+test('die Fläche nimmt bei Dokumenten den Wiederholbereich an', () => {
+  assert.ok(F.docTypes().includes('repeat'));
+});

@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.446] – 2026-12-26
+
+### Neu
+- Dokumenten-Designer: Wiederholbereich – ein Rahmen mit Texten, Feldern und Linien wird je Zeile einer Tabelle einmal gedruckt, auch in mehreren Spalten nebeneinander und über mehrere Seiten.
+- Mehrere Seitenarten im Druck: Mit „Alle Seiten drucken“ erscheinen alle Seiten eines Dokuments, jede mit dem Kopf und Fuß ihres Masters (auch in Word und Excel); ältere Fassungen drucken wie bisher nur die erste Seite.
+- Dashboard-Widget „Vorlagen in Arbeit“: offene Entwürfe, die du gestalten darfst, und Vorlagen in Prüfung, die du freigeben darfst.
+
+### Geändert
+- Ausfüllformulare mit mehreren Seiten drucken jetzt alle ausgefüllten Seiten; PDF sowie ein neuer Word- oder Excel-Export können deshalb mehr Seiten haben als bisher.
+
+### Behoben
+- Bei Ausfüllformularen mit mehreren Seiten fehlten im PDF die Antworten ab der zweiten Seite.
+
 ## [0.82.445] – 2026-12-26
 
 ### Sicherheit

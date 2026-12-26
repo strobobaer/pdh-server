@@ -3,8 +3,10 @@ package office
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/sha256"
 	"encoding/xml"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -27,11 +29,15 @@ type docxPart struct {
 	b    strings.Builder
 	rels strings.Builder
 	w    *docxWriter
+	seen map[string]bool // Bildbeziehungen, die dieses Teil schon hat
+	// section schließt den laufenden Abschnitt ab und beginnt den nächsten mit diesem Kopf und Fuß (nur im Textteil).
+	section func(Frame)
 }
 
 type docxWriter struct {
 	media  [][]byte
 	names  []string
+	byData map[[32]byte]string // gleiche Bytes = dieselbe Mediendatei
 	exts   map[string]bool
 	nextID int
 }
@@ -49,11 +55,23 @@ func (p *docxPart) image(img *Image, maxW float64) {
 	}
 	p.w.nextID++
 	id := p.w.nextID
-	name := fmt.Sprintf("image%d.%s", id, img.Ext)
-	p.w.media, p.w.names = append(p.w.media, img.Data), append(p.w.names, name)
-	p.w.exts[img.Ext] = true
-	rid := fmt.Sprintf("img%d", id)
-	fmt.Fprintf(&p.rels, `<Relationship Id="%s" Type="%simage" Target="media/%s"/>`, rid, relBase, name)
+	sum := sha256.Sum256(img.Data)
+	name, ok := p.w.byData[sum]
+	if !ok {
+		name = fmt.Sprintf("image%d.%s", id, img.Ext)
+		p.w.byData[sum] = name
+		p.w.media, p.w.names = append(p.w.media, img.Data), append(p.w.names, name)
+		p.w.exts[img.Ext] = true
+	}
+	rid := strings.TrimSuffix(name, "."+img.Ext)
+	rid = "img" + strings.TrimPrefix(rid, "image")
+	if !p.seen[rid] {
+		if p.seen == nil {
+			p.seen = map[string]bool{}
+		}
+		p.seen[rid] = true
+		fmt.Fprintf(&p.rels, `<Relationship Id="%s" Type="%simage" Target="media/%s"/>`, rid, relBase, name)
+	}
 	cx, cy := int(w*emuPerMM), int(h*emuPerMM)
 	fmt.Fprintf(&p.b, `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="%d" cy="%d"/><wp:docPr id="%d" name="Bild %d"/>`+
 		`<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="%d" name="%s"/><pic:cNvPicPr/></pic:nvPicPr>`+
@@ -201,6 +219,9 @@ func (p *docxPart) blocks(list []Block, contentW float64) {
 	lastTable, brk := false, false
 	for _, b := range list {
 		switch {
+		case b.Sheet != "" && b.Frame != nil && p.section != nil:
+			p.section(*b.Frame) // der Abschnittswechsel beginnt selbst eine neue Seite
+			brk, lastTable = false, false
 		case b.Sheet != "":
 			brk = p.b.Len() > 0
 		case b.Table != nil:
@@ -224,24 +245,44 @@ func (p *docxPart) blocks(list []Block, contentW float64) {
 
 // Docx baut die Word-Datei.
 func Docx(d *Doc) ([]byte, error) {
-	w := &docxWriter{exts: map[string]bool{}}
+	w := &docxWriter{exts: map[string]bool{}, byData: map[[32]byte]string{}}
 	pageW, pageH := d.pageSize()
 	contentW := pageW - 2*d.margin()
-
-	body, head, foot := &docxPart{w: w}, &docxPart{w: w}, &docxPart{w: w}
-	body.blocks(d.Body, contentW)
-	head.blocks(d.Header, contentW)
-	foot.blocks(d.Footer, contentW)
-
 	orient := ""
 	if d.Landscape {
 		orient = ` w:orient="landscape"`
 	}
-	document := xmlHead + "<w:document " + nsW + "><w:body>" + body.b.String() +
-		`<w:sectPr><w:headerReference w:type="default" r:id="rHeader"/><w:footerReference w:type="default" r:id="rFooter"/>` +
-		fmt.Sprintf(`<w:pgSz w:w="%d" w:h="%d"%s/><w:pgMar w:top="%d" w:right="%d" w:bottom="%d" w:left="%d" w:header="%d" w:footer="%d" w:gutter="0"/>`,
-			twips(pageW), twips(pageH), orient, twips(15), twips(d.margin()), twips(15), twips(d.margin()), twips(8), twips(6)) +
-		"</w:sectPr></w:body></w:document>"
+
+	// Je Abschnitt ein Kopf- und ein Fußteil (header1, footer1, header2 …).
+	var heads, feet []*docxPart
+	addFrame := func(f Frame) {
+		head, foot := &docxPart{w: w}, &docxPart{w: w}
+		head.blocks(f.Header, contentW)
+		foot.blocks(f.Footer, contentW)
+		heads, feet = append(heads, head), append(feet, foot)
+	}
+	partNo := func(i int) string {
+		if i == 0 {
+			return ""
+		}
+		return strconv.Itoa(i + 1)
+	}
+	sectPr := func() string {
+		n := partNo(len(heads) - 1)
+		return `<w:sectPr><w:headerReference w:type="default" r:id="rHeader` + n + `"/><w:footerReference w:type="default" r:id="rFooter` + n + `"/>` +
+			fmt.Sprintf(`<w:pgSz w:w="%d" w:h="%d"%s/><w:pgMar w:top="%d" w:right="%d" w:bottom="%d" w:left="%d" w:header="%d" w:footer="%d" w:gutter="0"/>`,
+				twips(pageW), twips(pageH), orient, twips(15), twips(d.margin()), twips(15), twips(d.margin()), twips(8), twips(6)) +
+			"</w:sectPr>"
+	}
+	body := &docxPart{w: w}
+	body.section = func(f Frame) {
+		body.b.WriteString(`<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:rPr><w:sz w:val="2"/></w:rPr>` + sectPr() + `</w:pPr></w:p>`)
+		addFrame(f)
+	}
+	addFrame(Frame{Header: d.Header, Footer: d.Footer})
+	body.blocks(d.Body, contentW)
+
+	document := xmlHead + "<w:document " + nsW + "><w:body>" + body.b.String() + sectPr() + "</w:body></w:document>"
 
 	types := xmlHead + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
 		`<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>`
@@ -250,7 +291,11 @@ func Docx(d *Doc) ([]byte, error) {
 			types += `<Default Extension="` + ext + `" ContentType="image/` + ext + `"/>`
 		}
 	}
-	for _, part := range [][2]string{{"document", "document.main"}, {"styles", "styles"}, {"header1", "header"}, {"footer1", "footer"}} {
+	parts := [][2]string{{"document", "document.main"}, {"styles", "styles"}}
+	for i := range heads {
+		parts = append(parts, [2]string{"header" + strconv.Itoa(i+1), "header"}, [2]string{"footer" + strconv.Itoa(i+1), "footer"})
+	}
+	for _, part := range parts {
 		types += `<Override PartName="/word/` + part[0] + `.xml" ContentType="` + ctWord + part[1] + `+xml"/>`
 	}
 	types += `<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`
@@ -269,14 +314,22 @@ func Docx(d *Doc) ([]byte, error) {
 		{"word/styles.xml", xmlHead + `<w:styles ` + nsW + `><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri" w:eastAsia="Calibri"/>` +
 			`<w:sz w:val="19"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`},
 		{"word/document.xml", document},
-		{"word/header1.xml", xmlHead + "<w:hdr " + nsW + ">" + head.b.String() + "</w:hdr>"},
-		{"word/footer1.xml", xmlHead + "<w:ftr " + nsW + ">" + foot.b.String() + "</w:ftr>"},
-		{"word/_rels/document.xml.rels", rels(`<Relationship Id="rStyles" Type="` + relBase + `styles" Target="styles.xml"/>` +
-			`<Relationship Id="rHeader" Type="` + relBase + `header" Target="header1.xml"/><Relationship Id="rFooter" Type="` + relBase + `footer" Target="footer1.xml"/>` +
-			body.rels.String())},
-		{"word/_rels/header1.xml.rels", rels(head.rels.String())},
-		{"word/_rels/footer1.xml.rels", rels(foot.rels.String())},
 	}
+	var frameRels strings.Builder
+	for i := range heads {
+		n, file := partNo(i), strconv.Itoa(i+1)
+		frameRels.WriteString(`<Relationship Id="rHeader` + n + `" Type="` + relBase + `header" Target="header` + file + `.xml"/>` +
+			`<Relationship Id="rFooter` + n + `" Type="` + relBase + `footer" Target="footer` + file + `.xml"/>`)
+		add := func(name, content string) {
+			files = append(files, struct{ name, content string }{name, content})
+		}
+		add("word/header"+file+".xml", xmlHead+"<w:hdr "+nsW+">"+heads[i].b.String()+"</w:hdr>")
+		add("word/footer"+file+".xml", xmlHead+"<w:ftr "+nsW+">"+feet[i].b.String()+"</w:ftr>")
+		add("word/_rels/header"+file+".xml.rels", rels(heads[i].rels.String()))
+		add("word/_rels/footer"+file+".xml.rels", rels(feet[i].rels.String()))
+	}
+	files = append(files, struct{ name, content string }{"word/_rels/document.xml.rels", rels(`<Relationship Id="rStyles" Type="` + relBase + `styles" Target="styles.xml"/>` +
+		frameRels.String() + body.rels.String())})
 	var out bytes.Buffer
 	z := zip.NewWriter(&out)
 	add := func(name string, data []byte) error {

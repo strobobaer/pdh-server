@@ -93,6 +93,7 @@ func (h *Handler) DocumentPreview(w http.ResponseWriter, r *http.Request) {
 		sample = h.frameData(r.Context(), sample, formsUserID(r), "Titel des Dokuments")
 		tpl.HeadMode, tpl.FootMode = protocol.FrameOwn, protocol.FrameOwn
 	}
+	protocol.SampleRepeats(tpl, &sample, 3)
 	data, err := h.renderPrint(r.Context(), h.db, tpl, sample, st, protocol.RenderOptions{CreationDate: time.Now()}, formsUserID(r))
 	if err != nil {
 		http.Error(w, h.docMsg(r, err), http.StatusInternalServerError)

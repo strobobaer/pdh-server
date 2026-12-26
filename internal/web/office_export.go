@@ -204,7 +204,7 @@ func (h *Handler) formInstOffice(w http.ResponseWriter, r *http.Request, fi *for
 	h.writeOffice(w, r, doc, kind, strings.TrimSuffix(formFileName(fi), ".pdf"))
 }
 
-// markVoid: ein storniertes Formular trägt den Vermerk deutlich in Kopf und Inhalt.
+// markVoid: ein storniertes Formular trägt den Vermerk deutlich in Kopf und Inhalt, auch in jeder weiteren Seitenart.
 func markVoid(doc *office.Doc, at *time.Time) {
 	note := "STORNIERT"
 	if at != nil {
@@ -212,5 +212,10 @@ func markVoid(doc *office.Doc, at *time.Time) {
 	}
 	mark := office.P(office.Para{Text: note, Bold: true, Size: 16, Align: "C"})
 	doc.Header = append([]office.Block{mark}, doc.Header...)
+	for i := range doc.Body {
+		if f := doc.Body[i].Frame; f != nil {
+			doc.Body[i].Frame = &office.Frame{Header: append([]office.Block{mark}, f.Header...), Footer: f.Footer}
+		}
+	}
 	doc.Body = append([]office.Block{mark}, doc.Body...)
 }

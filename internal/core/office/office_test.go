@@ -306,3 +306,62 @@ func TestXlsxPrintLogo(t *testing.T) {
 		t.Errorf("oberer Rand fasst das Logo nicht: %v %v", m.Top, err)
 	}
 }
+
+// Dasselbe Bild mehrfach: in Word liegt es nur einmal in der Datei.
+func TestDocxSameImageOnce(t *testing.T) {
+	img := func() *Image { return &Image{Data: []byte("\x89PNG-gleich"), Ext: "png", W: 10, H: 10} }
+	data, err := Docx(&Doc{Body: []Block{P(Para{Image: img()}), P(Para{Image: img()})}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := unzip(t, data)
+	n := 0
+	for name := range files {
+		if strings.HasPrefix(name, "word/media/") {
+			n++
+		}
+	}
+	if n != 1 || strings.Count(files["word/document.xml"], "<w:drawing>") != 2 || strings.Count(files["word/_rels/document.xml.rels"], "media/") != 1 {
+		t.Fatalf("Mediendateien %d: %s", n, files["word/_rels/document.xml.rels"])
+	}
+}
+
+// Ein neuer Abschnitt mit eigenem Kopf und Fuß: in Word ein zweiter Abschnitt, in Excel Kopf und Fuß je Blatt.
+func TestSectionFrames(t *testing.T) {
+	text := func(s string) []Block { return []Block{P(Para{Text: s})} }
+	d := &Doc{Header: text("KOPFEINS"), Footer: text("FUSSEINS"), Body: []Block{P(Para{Text: "eins"}),
+		{Sheet: "Seite 2", Frame: &Frame{Header: text("KOPFZWEI"), Footer: text("FUSSZWEI")}}, P(Para{Text: "zwei"})}}
+	data, err := Docx(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := unzip(t, data)
+	doc := files["word/document.xml"]
+	if strings.Count(doc, "<w:sectPr>") != 2 || !strings.Contains(files["word/header2.xml"], "KOPFZWEI") ||
+		!strings.Contains(files["word/footer2.xml"], "FUSSZWEI") || !strings.Contains(files["word/header1.xml"], "KOPFEINS") ||
+		strings.Contains(doc, "pageBreakBefore") || strings.Index(doc, "rHeader2") < strings.Index(doc, `r:id="rHeader"`) {
+		t.Fatalf("Abschnitte: %s", doc)
+	}
+	data, err = Xlsx(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = unzip(t, data)
+	if !strings.Contains(files["xl/worksheets/sheet1.xml"], "KOPFEINS") || !strings.Contains(files["xl/worksheets/sheet2.xml"], "KOPFZWEI") ||
+		strings.Contains(files["xl/worksheets/sheet2.xml"], "KOPFEINS") {
+		t.Fatalf("Blätter: %s", files["xl/worksheets/sheet2.xml"])
+	}
+}
+
+// Eine erste Seitenart ohne Inhalt behält in Excel ihr Blatt samt Kopf.
+func TestXlsxEmptyFirstSectionKeepsFrame(t *testing.T) {
+	text := func(s string) []Block { return []Block{P(Para{Text: s})} }
+	data, err := Xlsx(&Doc{Title: "D", Header: text("KOPFEINS"), Body: []Block{{Sheet: "Seite 2", Frame: &Frame{Header: text("KOPFZWEI")}}, P(Para{Text: "zwei"})}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := unzip(t, data)
+	if !strings.Contains(files["xl/worksheets/sheet1.xml"], "KOPFEINS") || !strings.Contains(files["xl/worksheets/sheet2.xml"], "KOPFZWEI") {
+		t.Fatalf("Kopf der ersten Seitenart fehlt: %s", files["xl/worksheets/sheet1.xml"])
+	}
+}

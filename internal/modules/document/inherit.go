@@ -89,6 +89,8 @@ type Overlay struct {
 	HeadMode *string       `json:"head_mode,omitempty"`
 	FootMode *string       `json:"foot_mode,omitempty"`
 	Pages    []OverlayPage `json:"pages,omitempty"`
+	// „Alle Seiten drucken“; nil = wie die Basis. Gesperrt zusammen mit dem Seitenaufbau.
+	AllPages *bool `json:"all_pages,omitempty"`
 }
 
 // OverlayPage: eine Seite des Overlays.
@@ -102,7 +104,7 @@ type OverlayPage struct {
 
 // Empty: weicht nichts ab.
 func (o Overlay) Empty() bool {
-	return o.Format == nil && o.Outputs == nil && o.Header == nil && len(o.Masters) == 0 && o.HeadMode == nil && o.FootMode == nil && len(o.Pages) == 0
+	return o.Format == nil && o.Outputs == nil && o.Header == nil && len(o.Masters) == 0 && o.HeadMode == nil && o.FootMode == nil && len(o.Pages) == 0 && o.AllPages == nil
 }
 
 // sameElem: gleiches Objekt, ohne das Merkmal „gesperrt“ zu vergleichen.
@@ -359,6 +361,9 @@ func CheckLocked(base, def Definition, open Open) []Problem {
 		if !ok {
 			add("pages", "Der Seitenaufbau (Zahl der Seiten und ihr Master) ist von der Firmenvorlage gesperrt.")
 		}
+		if base.AllPages != def.AllPages {
+			add("all_pages", "Welche Seiten gedruckt werden, ist mit dem Seitenaufbau von der Firmenvorlage gesperrt.")
+		}
 	}
 	if base.Header.Style != HeaderOff {
 		if def.Header.Style == HeaderOff || def.Header.Style == "" || !hasMandatory(def.Header) {
@@ -434,6 +439,10 @@ func Diff(base, def Definition, open Open) Overlay {
 		m := def.FootMode
 		ov.FootMode = &m
 	}
+	if base.AllPages != def.AllPages {
+		a := def.AllPages
+		ov.AllPages = &a
+	}
 	if !sameJSON(normPages(base.Pages), normPages(def.Pages)) {
 		for i, p := range def.Pages {
 			body := nz(p.Body)
@@ -473,6 +482,9 @@ func Resolve(base Definition, ov Overlay, open Open) Definition {
 	}
 	if ov.FootMode != nil && !IsLocked(base, LockMasters, open) {
 		out.FootMode = *ov.FootMode
+	}
+	if ov.AllPages != nil && !IsLocked(base, LockPages, open) {
+		out.AllPages = *ov.AllPages
 	}
 	if ov.Pages != nil {
 		pagesLocked := IsLocked(base, LockPages, open)
