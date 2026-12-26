@@ -7302,5 +7302,6 @@
   "Ohne die verbundene Wartung: Du darfst sie nicht sehen.": "Without the linked maintenance: you are not allowed to see it.",
   "auch in einem anderen Projekt eingeplant": "also planned in another project",
   "Übrige und nicht einzeln sichtbare Buchungen": "Other and not individually visible bookings",
-  "Personen und Abteilungen werden hier nicht gezeigt: Dafür fehlt dir das Recht „Schichtplan ansehen“.": "People and departments are not shown here: you lack the permission “View shift plan”."
+  "Personen und Abteilungen werden hier nicht gezeigt: Dafür fehlt dir das Recht „Planer ansehen (Schichtplan, Abwesenheiten, Wartungskalender)“.": "People and departments are not shown here: you lack the permission “View planner (shift plan, absences, maintenance calendar)”.",
+  "Gerade viel los – nicht gespeichert. Bitte noch einmal speichern.": "Busy right now – not saved. Please save again."
 }

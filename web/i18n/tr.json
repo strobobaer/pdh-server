@@ -7302,5 +7302,6 @@
   "Ohne die verbundene Wartung: Du darfst sie nicht sehen.": "Bağlı bakım hariç: onu görme yetkin yok.",
   "auch in einem anderen Projekt eingeplant": "başka bir projede de planlı",
   "Übrige und nicht einzeln sichtbare Buchungen": "Diğer ve tek tek görünmeyen kayıtlar",
-  "Personen und Abteilungen werden hier nicht gezeigt: Dafür fehlt dir das Recht „Schichtplan ansehen“.": "Kişiler ve bölümler burada gösterilmiyor: “Vardiya planını görüntüle” yetkin yok."
+  "Personen und Abteilungen werden hier nicht gezeigt: Dafür fehlt dir das Recht „Planer ansehen (Schichtplan, Abwesenheiten, Wartungskalender)“.": "Kişiler ve bölümler burada gösterilmiyor: “Planlayıcıyı görüntüle (vardiya planı, devamsızlıklar, bakım takvimi)” yetkin yok.",
+  "Gerade viel los – nicht gespeichert. Bitte noch einmal speichern.": "Şu anda yoğunluk var – kaydedilmedi. Lütfen tekrar kaydet."
 }

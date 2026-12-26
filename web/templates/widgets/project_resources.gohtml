@@ -95,7 +95,7 @@
 </div>
 {{if .Failed}}<div class="card" style="color:var(--err)">{{t "Die Projekteinsätze konnten nicht geladen werden."}}</div>
 {{else}}
-{{if .NoShifts}}<div class="card" style="color:var(--muted)">{{t "Personen und Abteilungen werden hier nicht gezeigt: Dafür fehlt dir das Recht „Schichtplan ansehen“."}}</div>{{end}}
+{{if .NoShifts}}<div class="card" style="color:var(--muted)">{{t "Personen und Abteilungen werden hier nicht gezeigt: Dafür fehlt dir das Recht „Planer ansehen (Schichtplan, Abwesenheiten, Wartungskalender)“."}}</div>{{end}}
 {{if or .Rows (not .NoShifts)}}<div class="card" style="overflow-x:auto">
   {{if .Rows}}
   <table class="table" style="width:100%">
