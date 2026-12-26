@@ -245,7 +245,11 @@ func (t mcpTool) listEntry() map[string]any {
 		"destructiveHint": !t.ReadOnly && t.Destructive, // Claude verlangt beide Angaben bei jedem Werkzeug
 	}
 	ann["idempotentHint"] = t.Idempotent
-	return map[string]any{"name": t.Name, "description": t.Description, "inputSchema": t.inputSchema(), "annotations": ann}
+	out := map[string]any{"name": t.Name, "description": t.Description, "inputSchema": t.inputSchema(), "annotations": ann}
+	if title := mcpToolTitles[t.Name]; title != "" { // ältere Programme lesen den Titel nur aus annotations
+		out["title"], ann["title"] = title, title
+	}
+	return out
 }
 
 // mcpListTools: tools/list – nur, was die Person mit diesem Schlüssel aufrufen darf.
