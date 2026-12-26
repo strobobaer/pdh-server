@@ -549,8 +549,10 @@ else
             && git_as_checkout_owner reset --hard "$back" \
             && rm -f "$stage_dir/.built-commit" "$stage_dir/pdh-ha.neu" \
             && as_checkout_owner rm -f "$bin_dir/.built-commit"; } || return 2
-        rm -f "$stage_dir/.previous-commit"
-        as_checkout_owner rm -f "$bin_dir/pdh.vorher" || true
+        # Die Sicherung faellt nur zusammen mit ihrer Merkdatei.
+        if rm -f "$stage_dir/.previous-commit"; then
+            as_checkout_owner rm -f "$bin_dir/pdh.vorher" || true
+        fi
     }
     restore_failed() {
         echo "ACHTUNG: Zurueckspielen gescheitert. Die Sicherung liegt in $bin_dir/pdh.vorher, ihr Stand in $stage_dir/.previous-commit." >&2
