@@ -166,6 +166,7 @@
   <select name="parent_id" class="form-input"><option value="">– Hauptkostenstelle –</option>
     {{range .D.Mains}}{{if or (not $c) (ne .ID $c.ID)}}<option value="{{.ID}}" {{if and $c (eq .ID $c.ParentID)}}selected{{end}}>{{.Label}}</option>{{end}}{{end}}
   </select></div>
+{{if .D.NewFrame}}<div class="form-group"><label class="form-label">{{t "Stundensatz (€/h)"}}</label><input name="hourly_rate" class="form-input" inputmode="decimal" value="{{if $c}}{{$c.Rate}}{{end}}" placeholder="{{t "leer = nur Stunden"}}"></div>{{end}}
 <div class="form-group"><label class="form-label">Verantwortlich</label>
   <select name="responsible_id" class="form-input"><option value="">– niemand –</option>
     {{range .D.Users}}<option value="{{.ID}}" {{if and $c (eq .ID $c.ResponsibleID)}}selected{{end}}>{{.Name}}</option>{{end}}

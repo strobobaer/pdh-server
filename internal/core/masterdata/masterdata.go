@@ -148,6 +148,8 @@ var refLabels = map[string]string{
 	"bm_issues.cost_center_id":             "Betriebsmittel-Ausgaben",
 	"cost_centers.parent_id":               "Unterstellte Kostenstellen",
 	"business_partners.merged_into_id":     "Früher zusammengeführte Einträge",
+	"project_budget_firms.partner_id":      "Projektbudgets: Plan je Firma",
+	"project_budget_costs.partner_id":      "Projektbudgets: Kosten",
 	"cost_centers.merged_into_id":          "Früher zusammengeführte Einträge",
 }
 
@@ -302,7 +304,8 @@ func fillList(ctx context.Context, q pgx.Tx, kind Kind, src, dst string) ([]stri
 	} else {
 		conds = append(conds, "CASE WHEN d.description = '' AND s.description <> '' THEN 'description' END",
 			"CASE WHEN d.responsible_id IS NULL AND s.responsible_id IS NOT NULL THEN 'responsible_id' END",
-			"CASE WHEN d.parent_id IS NULL AND s.parent_id IS NOT NULL AND s.parent_id <> d.id THEN 'parent_id' END")
+			"CASE WHEN d.parent_id IS NULL AND s.parent_id IS NOT NULL AND s.parent_id <> d.id THEN 'parent_id' END",
+			"CASE WHEN d.hourly_rate IS NULL AND s.hourly_rate IS NOT NULL THEN 'hourly_rate' END")
 	}
 	var out []string
 	err := q.QueryRow(ctx, `SELECT array_remove(ARRAY[`+strings.Join(conds, ", ")+`]::text[], NULL)
@@ -324,6 +327,7 @@ var fieldLabels = map[string]string{
 	"certificates": "Zertifikate", "rating": "Bewertung", "min_order_value": "Mindestbestellwert",
 	"lead_time_days": "Lieferzeit", "contract_valid_until": "Vertrag gültig bis", "last_evaluation_at": "Letzte Bewertung",
 	"description": "Beschreibung", "responsible_id": "Verantwortlich", "parent_id": "Übergeordnete Kostenstelle",
+	"hourly_rate": "Stundensatz",
 }
 
 // FieldLabel: Anzeigename eines ergänzten Felds.

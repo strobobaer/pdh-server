@@ -1,0 +1,111 @@
+{{/* Projektbudget (project_budget.go): Inhalt des Reiters „Budget“ (nur neuer Rahmen). Gespeichert wird per
+     htmx; die Antwort ersetzt nur diesen Kasten, die Seite bleibt an derselben Stelle. */}}
+{{define "budget-box"}}
+<div id="budget-box">
+  {{if .Failed}}<div class="card" style="color:var(--err)">{{t "Das Budget konnte nicht geladen werden."}}</div>
+  {{else}}
+  <div class="card">
+    <div class="card-title"><span><i class="ti ti-coin" aria-hidden="true"></i> {{t "Budget"}}</span>{{with .Total.LevelText}} <span class="badge {{$.Total.Class}}">{{with $.Total.Pct}}{{.}} · {{end}}{{.}}</span>{{end}}</div>
+    <div style="overflow-x:auto">
+      <table class="table" style="width:100%">
+        <thead><tr><th>{{t "Kostenart"}}</th><th style="text-align:right">{{t "Plan"}}</th><th style="text-align:right">{{t "Ist"}}</th><th>{{t "Ampel"}}</th></tr></thead>
+        <tbody>
+          {{range .Lines}}
+          <tr>
+            <td{{if .Sub}} style="padding-left:var(--sp-4);color:var(--muted)"{{end}}>{{.Label}}</td>
+            <td style="text-align:right">{{if .Plan}}{{.Plan}}{{else if not .PlanHours}}–{{end}}{{with .PlanHours}}<div style="color:var(--muted);font-size:var(--fs-xs)">{{.}}</div>{{end}}</td>
+            <td style="text-align:right">{{.Ist}}{{with .Hours}}<div style="color:var(--muted);font-size:var(--fs-xs)">{{.}}</div>{{end}}</td>
+            <td>{{if .LevelText}}<span class="badge {{.Class}}">{{with .Pct}}{{.}} · {{end}}{{.LevelText}}</span>{{end}}</td>
+          </tr>
+          {{end}}
+          <tr style="font-weight:600">
+            <td>{{.Total.Label}}</td><td style="text-align:right">{{or .Total.Plan "–"}}</td><td style="text-align:right">{{.Total.Ist}}</td>
+            <td>{{if .Total.LevelText}}<span class="badge {{.Total.Class}}">{{with .Total.Pct}}{{.}} · {{end}}{{.Total.LevelText}}</span>{{end}}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    {{if .HiddenMaint}}<p style="margin:var(--sp-2) 0 0;color:var(--warn);font-size:var(--fs-xs)"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Ohne die verbundene Wartung: Ihre Buchungen darfst du nicht sehen. Ist und Ampel sind unvollständig."}}</p>{{end}}
+    {{with .UnratedHours}}<p style="margin:var(--sp-2) 0 0;color:var(--warn);font-size:var(--fs-xs)"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Ohne Stundensatz an der Kostenstelle: %s. Diese Stunden fehlen im Geldbetrag." .}}</p>{{end}}
+    {{if .Unpriced}}<p style="margin:var(--sp-2) 0 0;color:var(--warn);font-size:var(--fs-xs)"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Materialbuchungen ohne Preis: %d. Sie fehlen im Geldbetrag." .Unpriced}}</p>{{end}}
+    <p style="margin:var(--sp-2) 0 0;color:var(--muted);font-size:var(--fs-xs)">{{t "Ab 80 % gelb, ab 100 % rot. Es zählen die Buchungen an Projekt, Aufgaben und verbundener Wartung, die du sehen darfst; laufende und unbestätigte Zeiten und offene Reservierungen zählen nicht."}}</p>
+    <div id="budget-msg" style="margin-top:var(--sp-2);font-size:var(--fs-xs)">{{with .Saved}}<span data-act-result="ok" style="color:var(--ok)"><i class="ti ti-check" aria-hidden="true"></i> {{.}}</span>{{end}}</div>
+  </div>
+
+  {{if .MayEdit}}
+  <div class="card">
+    <div class="card-title">{{t "Plan"}}</div>
+    <form hx-post="{{.Action}}" hx-target="#budget-box" hx-swap="outerHTML">
+      <div class="grid2">
+        <label class="form-group"><span class="form-label">{{t "Material"}} (€)</span><input class="form-input" name="material" inputmode="decimal" value="{{.Material}}"></label>
+        <label class="form-group"><span class="form-label">{{t "Sonstiges"}} (€)</span><input class="form-input" name="other" inputmode="decimal" value="{{.Other}}"></label>
+        <label class="form-group"><span class="form-label">{{t "Eigene Arbeitszeit"}} (€)</span><input class="form-input" name="labor" inputmode="decimal" value="{{.Labor}}"></label>
+        <label class="form-group"><span class="form-label">{{t "Eigene Arbeitszeit (Stunden)"}}</span><input class="form-input" name="hours" inputmode="decimal" value="{{.Hours}}"></label>
+        {{range .Firms}}
+        <label class="form-group"><span class="form-label">{{t "Fremdfirma"}}: {{.Name}} (€)</span><input class="form-input" name="firm_{{.ID}}" inputmode="decimal" value="{{.Plan}}"></label>
+        {{end}}
+        <label class="form-group"><span class="form-label">{{t "Weitere Fremdfirma"}}</span>
+          <select class="form-input" name="new_firm"><option value="">–</option>{{range .Partners}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>
+        <label class="form-group"><span class="form-label">{{t "Plan der weiteren Fremdfirma"}} (€)</span><input class="form-input" name="new_firm_plan" inputmode="decimal"></label>
+      </div>
+      <button type="submit" class="btn btn-primary">{{t "Speichern"}}</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-title">{{t "Kosten erfassen (Fremdfirmen und Sonstiges)"}}</div>
+    <form hx-post="{{.Action}}/costs" hx-target="#budget-box" hx-swap="outerHTML">
+      <div class="grid2">
+        <label class="form-group"><span class="form-label">{{t "Kostenart"}}</span>
+          <select class="form-input" name="kind"><option value="external">{{t "Fremdfirmen"}}</option><option value="other">{{t "Sonstiges"}}</option></select></label>
+        <label class="form-group"><span class="form-label">{{t "Fremdfirma"}}</span>
+          <select class="form-input" name="partner_id"><option value="">–</option>{{range .Partners}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>
+        <label class="form-group"><span class="form-label">{{t "Betrag"}} (€)</span><input class="form-input" name="amount" inputmode="decimal" required></label>
+        <label class="form-group"><span class="form-label">{{t "Datum"}}</span><input type="date" class="form-input" name="date" value="{{.Today}}" required></label>
+      </div>
+      <label class="form-group"><span class="form-label">{{t "Notiz"}}</span><input class="form-input" name="note" maxlength="500"></label>
+      <button type="submit" class="btn">{{t "Kosten erfassen"}}</button>
+    </form>
+  </div>
+  {{end}}
+
+  <div class="card">
+    <div class="card-title">{{t "Erfasste Kosten"}}</div>
+    {{if .Costs}}
+    <div style="overflow-x:auto"><table class="table" style="width:100%">
+      <tbody>
+        {{range .Costs}}
+        <tr><td>{{.Date}}</td><td>{{.Who}}</td><td style="overflow-wrap:anywhere">{{.What}}</td><td style="color:var(--muted)">{{.Ref}}</td><td style="text-align:right">{{.Cents}}</td>
+          <td style="text-align:right">{{if $.MayEdit}}<button type="button" class="btn btn-icon" title="{{t "Streichen"}}" aria-label="{{t "Streichen"}}" hx-post="{{$.Action}}/costs/{{.ID}}/remove" hx-target="#budget-box" hx-swap="outerHTML" hx-confirm="{{t "Diese Kosten streichen?"}}"><i class="ti ti-x" aria-hidden="true"></i></button>{{end}}</td></tr>
+        {{end}}
+      </tbody>
+    </table></div>
+    {{else}}<p style="margin:0;color:var(--muted);font-size:var(--fs-xs)">{{t "Noch keine Kosten erfasst."}}</p>{{end}}
+  </div>
+
+  <div class="card">
+    <div class="card-title">{{t "Buchungen: Material"}}</div>
+    {{if .Parts}}
+    <div style="overflow-x:auto"><table class="table" style="width:100%">
+      <tbody>
+        {{range .Parts}}<tr><td>{{.Date}}</td><td style="overflow-wrap:anywhere">{{.What}}</td><td>{{.Amount}}</td><td style="color:var(--muted)">{{.Ref}}</td><td style="color:var(--muted)">{{.Who}}</td><td style="text-align:right">{{or .Cents "–"}}</td></tr>{{end}}
+      </tbody>
+    </table></div>
+    {{else if not .PartsRest}}<p style="margin:0;color:var(--muted);font-size:var(--fs-xs)">{{t "Keine Buchungen."}}</p>{{end}}
+    {{with .PartsRest}}<p style="margin:var(--sp-2) 0 0;color:var(--muted);font-size:var(--fs-xs)">{{t "Weitere Buchungen (nicht einzeln gezeigt): %s" .}}</p>{{end}}
+  </div>
+
+  <div class="card">
+    <div class="card-title">{{t "Buchungen: Arbeitszeit"}}</div>
+    {{if .Time}}
+    <div style="overflow-x:auto"><table class="table" style="width:100%">
+      <tbody>
+        {{range .Time}}<tr><td>{{.Date}}</td><td>{{.Who}}</td><td style="overflow-wrap:anywhere">{{.What}}</td><td style="color:var(--muted)">{{.Ref}}</td><td style="text-align:right">{{.Amount}}</td><td style="text-align:right">{{or .Cents "–"}}</td></tr>{{end}}
+      </tbody>
+    </table></div>
+    {{else if not .TimeRest}}<p style="margin:0;color:var(--muted);font-size:var(--fs-xs)">{{t "Keine Buchungen."}}</p>{{end}}
+    {{with .TimeRest}}<p style="margin:var(--sp-2) 0 0;color:var(--muted);font-size:var(--fs-xs)">{{t "Weitere Buchungen (nicht einzeln gezeigt): %s" .}}</p>{{end}}
+  </div>
+  {{end}}
+</div>
+{{end}}

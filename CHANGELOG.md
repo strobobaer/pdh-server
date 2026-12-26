@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.430] – 2026-12-26
+
+### Neu
+- Jedes Projekt hat in der neuen Oberfläche den Reiter „Budget“: Plan und Ist für Material, eigene Arbeitszeit, Fremdfirmen und Sonstiges, gelb ab 80 % und rot ab 100 %.
+- Zeiten und Material der Projektaufgaben und der verbundenen Wartung zählen mit, jede Buchung genau einmal.
+- Kostenstellen haben einen Stundensatz; ohne Satz zeigt das Budget nur Stunden.
+- Kosten von Fremdfirmen und sonstige Kosten werden von Hand erfasst.
+- Dashboard-Kachel „Budget über Plan“; die Kachel „Generalüberholungen“ zeigt die Budget-Ampel mit.
+
+### Sicherheit
+- Neue Rechte „Projektbudget sehen“ und „Projektbudget bearbeiten“, je Abteilung. Durch das Update bekommt sie, wer Projekte bearbeiten oder verwalten darf.
+
 ## [0.82.428] – 2026-12-25
 
 ### Neu
