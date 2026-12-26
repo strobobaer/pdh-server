@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"pdh/internal/core/duedate"
 	"strconv"
 	"strings"
 	"time"
@@ -292,6 +293,21 @@ func (h *Handler) PlannerMaintSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if assignee == current || (assignee == "-" && current == "") {
 		assignee = ""
 	}
+	var people []string // nil = die bisher Zuständigen
+	switch {
+	case assignee == "-":
+		people = []string{}
+	case uuidInPathRe.MatchString(assignee):
+		people = []string{assignee}
+	}
+	check, err := duedate.Hand(ctx, h.db, duedate.HandInput{RefType: duedate.Maintenance, ID: id, Day: due, People: people},
+		duedate.AnswerFrom(r, r.FormValue("confirm_due") == "1"))
+	if duedate.WriteFreeDay(w, err) {
+		return
+	}
+	if !check.Day.Equal(duedate.Day(due)) {
+		due, _ = time.ParseInLocation(dayISO, check.Day.Format(dayISO), time.Local)
+	}
 	switch {
 	case assignee == "":
 		_, err = h.db.Exec(ctx, `UPDATE maintenance_tasks SET due_date = $2 WHERE id = $1::uuid`, id, due)
@@ -307,6 +323,7 @@ func (h *Handler) PlannerMaintSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := getUser(r).ID
+	duedate.Done(ctx, h.db, duedate.Maintenance, id, check, uid)
 	if newDue := due.Format("02.01.2006"); newDue != oldDue {
 		h.addHistory(ctx, "maintenance_task", id, "update", "Fälligkeit", oldDue, newDue, "Im Planer verschoben", uid)
 		if h.maint != nil { // von Hand verschoben: merken, „anstehend ab“ neu
@@ -356,6 +373,9 @@ func (h *Handler) PlannerVisitSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	uid := getUser(r).ID
 	if !due.Equal(v.Day) {
+		if due, err = h.checkVisitDue(r, v, due, duedate.AnswerFrom(r, r.FormValue("confirm_due") == "1")); duedate.WriteFreeDay(w, err) {
+			return
+		}
 		if err := h.maint.MoveVisit(ctx, id, due, uid); err != nil {
 			back("", plannerVisitErr(err))
 			return

@@ -11,6 +11,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"pdh/internal/core/addins"
+	"pdh/internal/core/duedate"
 	"pdh/internal/modules/inventory"
 	"pdh/pkg/appsettings"
 	"pdh/pkg/database"
@@ -167,6 +168,11 @@ func (s *Service) CreateTask(ctx context.Context, in *CreateTaskInput, userID st
 		DueDate: due, CreatedBy: userID, CostCenterID: nullID(in.CostCenterID)}
 	if err := s.repo.CreateTask(ctx, t); err != nil {
 		return nil, err
+	}
+	if in.due.Confirmed {
+		duedate.Done(ctx, s.repo.db, duedate.Maintenance, t.ID, in.due, userID)
+	} else if day, ok := duedate.Apply(ctx, s.repo.db, duedate.Maintenance, t.ID, true); ok {
+		t.DueDate = duedate.OnDay(t.DueDate, day)
 	}
 	for _, tpl := range in.TemplateIDs {
 		if strings.TrimSpace(tpl) != "" {

@@ -377,6 +377,17 @@ func (r *Repository) updatePlanTx(ctx context.Context, tx pgx.Tx, id string, in 
 			}
 		}
 	}
+	if dueChanged { // neuer Termin vom Plan: auf einen Arbeitstag (außer am Plan von Hand bestätigt)
+		ids, err := queryIDs(ctx, tx, `SELECT id::text FROM maintenance_tasks WHERE plan_id = $1::uuid AND status = 'open' AND NOT due_manual`, id)
+		if err != nil {
+			return err
+		}
+		for _, taskID := range ids {
+			if err := applyPlanTaskTx(ctx, tx, id, taskID, ""); err != nil {
+				return err
+			}
+		}
+	}
 	// Checklisten setzen und alle nicht abgeschlossenen Aufträge des Plans abgleichen (oben gesperrt)
 	if err := setPlanChecklistsTx(ctx, tx, id, in.Checklists, untouched); err != nil {
 		return err

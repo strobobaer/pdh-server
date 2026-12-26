@@ -14,8 +14,9 @@ import (
 	"time"
 
 	"pdh/internal/core/addins"
-	"pdh/internal/core/origin"
+	"pdh/internal/core/duedate"
 	"pdh/internal/core/nokctx"
+	"pdh/internal/core/origin"
 	"pdh/internal/core/synclink"
 	"pdh/internal/integrations/nextcloud"
 	"pdh/internal/modules/inventory"
@@ -124,6 +125,12 @@ type CreateInput struct {
 	OriginLabel string `json:"-"`
 	// ReporterName: externer Meldender (Abgleich, Migration 228). Nur intern.
 	ReporterName string `json:"-"`
+	// ConfirmDue: die von Hand gesetzte Fälligkeit darf auf einem freien Tag liegen (Schnittstelle).
+	ConfirmDue bool `json:"confirm_due,omitempty"`
+	// KeepDue: Fälligkeit nicht auf einen Arbeitstag verlegen (Abgleich, „Anlage steht“). Nur intern.
+	KeepDue bool `json:"-"`
+	// due: Ergebnis der Handeingabe-Prüfung (CheckDue).
+	due duedate.HandResult
 }
 
 // ErrRootCauseRequired: Ein Alarm-Ticket ohne Ursache soll erledigt,
@@ -484,8 +491,48 @@ func (s *Service) Create(ctx context.Context, in *CreateInput, createdBy string)
 	} else if err := s.repo.Create(ctx, t); err != nil {
 		return t, err
 	}
+	s.workday(ctx, s.repo.db, t, in, createdBy)
 	s.AfterCreate(t)
 	return t, nil
+}
+
+// CheckDue prüft die von Hand eingegebene Fälligkeit vor dem Anlegen (*duedate.FreeDayError = Rückfrage).
+func (s *Service) CheckDue(ctx context.Context, in *CreateInput, a duedate.Answer) error {
+	if in.DueDate == nil {
+		return nil
+	}
+	people := in.Assignees
+	if len(people) == 0 && in.AssignedTo != nil && *in.AssignedTo != "" {
+		people = []string{*in.AssignedTo}
+	}
+	res, err := duedate.Hand(ctx, s.repo.db, duedate.HandInput{RefType: duedate.Ticket, People: people, Day: *in.DueDate,
+		Exempt: in.KeepDue}, a)
+	if err != nil {
+		return err
+	}
+	if !res.Day.Equal(duedate.Day(*in.DueDate)) {
+		day, _ := time.Parse("2006-01-02", res.Day.Format("2006-01-02"))
+		in.DueDate = &day
+	}
+	in.due = res
+	return nil
+}
+
+// workday: nach dem Anlegen die Fälligkeit auf einen Arbeitstag legen bzw. die Bestätigung merken.
+func (s *Service) workday(ctx context.Context, db interface {
+	duedate.Execer
+	duedate.Beginner
+}, t *Ticket, in *CreateInput, createdBy string) {
+	switch {
+	case in.KeepDue:
+	case in.due.Confirmed:
+		duedate.Done(ctx, db, duedate.Ticket, t.ID, in.due, createdBy)
+	default:
+		if day, ok := duedate.Apply(ctx, db, duedate.Ticket, t.ID, true); ok && t.DueDate != nil {
+			moved := duedate.OnDay(*t.DueDate, day)
+			t.DueDate = &moved
+		}
+	}
 }
 
 // CreateInTx legt das Ticket wie Create an, aber in der Transaktion tx des
@@ -497,6 +544,7 @@ func (s *Service) CreateInTx(ctx context.Context, tx pgx.Tx, in *CreateInput, cr
 	if err := s.repo.CreateTx(ctx, tx, t); err != nil {
 		return t, err
 	}
+	s.workday(ctx, tx, t, in, createdBy)
 	return t, nil
 }
 
@@ -684,6 +732,9 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
+	if err := h.svc.CheckDue(r.Context(), &in, duedate.AnswerFrom(r, in.ConfirmDue)); duedate.WriteFreeDay(w, err) {
+		return
+	}
 	ticket, err := h.svc.Create(r.Context(), &in, userID)
 	if err != nil {
 		code := http.StatusInternalServerError
@@ -753,7 +804,8 @@ func errStatus(err error) int {
 func (h *Handler) UpdateDueDate(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var in struct {
-		DueDate string `json:"due_date"`
+		DueDate    string `json:"due_date"`
+		ConfirmDue bool   `json:"confirm_due"`
 	}
 	if strings.Contains(r.Header.Get("Content-Type"), "application/json") {
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
@@ -766,6 +818,7 @@ func (h *Handler) UpdateDueDate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		in.DueDate = r.FormValue("due_date")
+		in.ConfirmDue = r.FormValue("confirm_due") == "1"
 	}
 	var dueDate *time.Time
 	if in.DueDate != "" {
@@ -776,10 +829,22 @@ func (h *Handler) UpdateDueDate(w http.ResponseWriter, r *http.Request) {
 		}
 		dueDate = &parsed
 	}
+	var check duedate.HandResult
+	if dueDate != nil {
+		res, err := duedate.Hand(r.Context(), h.svc.repo.db, duedate.HandInput{RefType: duedate.Ticket, ID: id, Day: *dueDate},
+			duedate.AnswerFrom(r, in.ConfirmDue))
+		if duedate.WriteFreeDay(w, err) {
+			return
+		}
+		day, _ := time.Parse("2006-01-02", res.Day.Format("2006-01-02"))
+		dueDate, check = &day, res
+	}
 	if err := h.svc.UpdateDueDate(r.Context(), id, dueDate); err != nil {
 		response.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
+	duedate.Done(r.Context(), h.svc.repo.db, duedate.Ticket, id, check, userID)
 	response.JSON(w, http.StatusOK, map[string]string{"status": "gespeichert"})
 }
 

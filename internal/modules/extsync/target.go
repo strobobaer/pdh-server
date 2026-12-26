@@ -154,6 +154,7 @@ func NewTicketTarget(db *pgxpool.Pool, svc *tickets.Service) Target {
 				Tags:         []string{},
 				Origin:       recorigin.Sync,
 				ReporterName: v["reporter_name"],
+				KeepDue:      true, // Termine aus dem Fremdsystem werden nie verlegt
 			}
 			if infra := strings.TrimSpace(v["infrastructure_id"]); infra != "" {
 				in.InfrastructureID = &infra

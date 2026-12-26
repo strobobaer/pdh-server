@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"pdh/internal/core/duedate"
 	"strings"
 	"sync"
 	"time"
@@ -412,8 +413,12 @@ func (h *Handler) mcpWorkCreate(r *http.Request, raw json.RawMessage) (string, e
 			componentLog("mcp").Error().Err(err).Str("id", id).Msg("fälligkeit setzen")
 		}
 	case "ticket":
-		t, err := h.tickets.Create(ctx, &tickets.CreateInput{Title: title, Description: desc, Priority: tickets.Priority(prio),
-			InfrastructureID: infra, Assignees: people, ResponsibleTo: responsible, DueDate: due, Origin: recorigin.KI}, u.ID)
+		in := &tickets.CreateInput{Title: title, Description: desc, Priority: tickets.Priority(prio),
+			InfrastructureID: infra, Assignees: people, ResponsibleTo: responsible, DueDate: due, Origin: recorigin.KI, KeepDue: stopped}
+		if err := h.tickets.CheckDue(ctx, in, duedate.Answer{Keep: a.Bool("confirm_due")}); err != nil {
+			return "", mcpFreeDay(err)
+		}
+		t, err := h.tickets.Create(ctx, in, u.ID)
 		if err != nil {
 			return "", errors.New(h.errText(r, err))
 		}
@@ -423,6 +428,9 @@ func (h *Handler) mcpWorkCreate(r *http.Request, raw json.RawMessage) (string, e
 			Assignees: people, ResponsibleTo: responsible, InfrastructureID: infra}
 		if due != nil {
 			in.DueDate = due.Format("2006-01-02")
+		}
+		if err := h.tasks.CheckDue(ctx, in, duedate.Answer{Keep: a.Bool("confirm_due")}); err != nil {
+			return "", mcpFreeDay(err)
 		}
 		t, err := h.tasks.Create(ctx, in, u.ID)
 		if err != nil {
@@ -435,6 +443,15 @@ func (h *Handler) mcpWorkCreate(r *http.Request, raw json.RawMessage) (string, e
 	}
 	h.mcpWorkHistory(r, kind, id, "Angelegt")
 	return h.mcpWorkResult(ctx, kind, id, "Angelegt.")
+}
+
+// mcpConfirmDue: Argument, mit dem eine Fälligkeit auf einem freien Tag ausdrücklich gesetzt wird.
+var mcpConfirmDue = map[string]any{"type": "boolean",
+	"description": "Fälligkeit trotz freiem Tag setzen – nur nach ausdrücklicher Bestätigung der Person"}
+
+// mcpFreeDay: die Rückfrage als Fehlertext mit dem Weg, sie zu beantworten.
+func mcpFreeDay(err error) error {
+	return fmt.Errorf("%w Bitte die Person fragen: anderes Datum nehmen oder mit confirm_due=true trotzdem setzen. Nichts geändert.", err)
 }
 
 // ── Ändern ──────────────────────────────────────────────────
@@ -536,6 +553,15 @@ func (h *Handler) mcpWorkUpdate(r *http.Request, raw json.RawMessage) (string, e
 		}
 	}
 
+	// Fälligkeit auf einem freien Tag: nur mit confirm_due (Störungen sind ausgenommen)
+	var check duedate.HandResult
+	if due != nil {
+		if check, err = duedate.Hand(ctx, h.db, duedate.HandInput{RefType: kind, ID: id, Day: *due, People: people},
+			duedate.Answer{Keep: a.Bool("confirm_due")}); err != nil {
+			return "", mcpFreeDay(err)
+		}
+	}
+
 	// Alles in einer Transaktion: Zeile sperren, Stand noch einmal prüfen, schreiben.
 	tx, current, err := h.mcpWorkBegin(r, a, kind, id)
 	if err != nil {
@@ -621,6 +647,7 @@ func (h *Handler) mcpWorkUpdate(r *http.Request, raw json.RawMessage) (string, e
 	if err := tx.Commit(ctx); err != nil {
 		return fail(err)
 	}
+	duedate.Done(ctx, h.db, kind, id, check, u.ID)
 	if a.Has("assignees") {
 		assignees.Notify(ctx, kind, id, change, u.ID)
 	}
@@ -849,11 +876,12 @@ func init() {
 		"title": str("Titel"), "description": str("Beschreibung"), "asset_id": str("ID der Anlage"),
 		"priority": str("low, medium, high oder critical (Standard medium); bei Störungen die Schwere"),
 		"due_date": str("Fälligkeit JJJJ-MM-TT"), "assignees": list, "responsible_id": str("ID der verantwortlichen Person"),
+		"confirm_due":   mcpConfirmDue,
 		"plant_stopped": map[string]any{"type": "boolean", "description": "Anlage steht (nur Störung und Ticket mit Anlage, löst den Alarm aus)"}},
 		[]string{"type", "title"}, (*Handler).mcpWorkCreate)
 	write("work_update", "Genannte Felder eines offenen Vorgangs ändern. Titel, Beschreibung und Priorität nur bei Aufgaben. Zuständige werden ersetzt.",
 		map[string]any{"type": typ, "id": id, "stand": stand, "title": str("nur Aufgabe"), "description": str("nur Aufgabe"),
-			"priority": str("nur Aufgabe: low, medium, high, critical"), "due_date": str("JJJJ-MM-TT"), "assignees": list,
+			"priority": str("nur Aufgabe: low, medium, high, critical"), "due_date": str("JJJJ-MM-TT"), "confirm_due": mcpConfirmDue, "assignees": list,
 			"responsible_id": str("ID; leer = niemand"), "asset_id": str("ID der Anlage"), "status": str("offener Status aus work_options"),
 			"wait_until": str("bei Status pending: Wiedervorlage JJJJ-MM-TT"), "wait_reason": str("bei Status pending: Wartegrund")},
 		[]string{"type", "id", "stand"}, (*Handler).mcpWorkUpdate)

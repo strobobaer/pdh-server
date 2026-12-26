@@ -21,6 +21,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"pdh/internal/core/duedate"
 	"strings"
 	"time"
 
@@ -308,6 +309,8 @@ func (h *Handler) PlannedStopPeriodWeb(w http.ResponseWriter, r *http.Request) {
 		reopenFail(w, r, http.StatusInternalServerError, tr(lang, "Nicht gespeichert – bitte später erneut versuchen."))
 		return
 	}
+	// mit geplantem Stillstand bleibt die Fälligkeit, ohne gilt wieder die Arbeitstags-Regel
+	duedate.Apply(ctx, h.db, k.Ref, rec.ID, false)
 	plannedStopDone(w, r, rec.Kind, rec.ID, message)
 }
 

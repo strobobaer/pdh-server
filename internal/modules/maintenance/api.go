@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"pdh/internal/core/duedate"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -163,11 +164,16 @@ func (h *Handler) CreatePlan(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
+	check, err := h.svc.CheckPlanDue(r.Context(), "", &in, duedate.AnswerFrom(r, confirmDue(r)))
+	if duedate.WriteFreeDay(w, err) {
+		return
+	}
 	id, err := h.svc.CreatePlan(r.Context(), &in, uid(r))
 	if err != nil {
 		fail(w, err)
 		return
 	}
+	h.svc.DueDone(r.Context(), duedate.Plan, id, check, uid(r))
 	p, _ := h.svc.GetPlan(r.Context(), id)
 	response.JSON(w, 201, p)
 }
@@ -194,6 +200,14 @@ func (h *Handler) UpdatePlan(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	var confirm bool
+	_ = json.Unmarshal(keys["confirm_due"], &confirm)
+	check, err := h.svc.CheckPlanDue(r.Context(), id, &in, duedate.AnswerFrom(r, confirm))
+	if duedate.WriteFreeDay(w, err) {
+		return
+	}
+	// vor dem Speichern merken: UpdatePlan überträgt den Termin auf den offenen Auftrag
+	h.svc.DueDone(r.Context(), duedate.Plan, id, check, uid(r))
 	if err := h.svc.UpdatePlan(r.Context(), id, &in, uid(r)); err != nil {
 		fail(w, err)
 		return
@@ -254,6 +268,9 @@ func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
+	if err := h.svc.CheckDue(r.Context(), &in, duedate.AnswerFrom(r, in.ConfirmDue)); duedate.WriteFreeDay(w, err) {
+		return
+	}
 	t, err := h.svc.CreateTask(r.Context(), &in, uid(r))
 	if err != nil {
 		fail(w, err)
@@ -277,7 +294,8 @@ func (h *Handler) GetDueToday(w http.ResponseWriter, r *http.Request) {
 // UpdateDueDate: nur den Termin setzen (Zeitstrahl), JSON {"due_date":"JJJJ-MM-TT"}.
 func (h *Handler) UpdateDueDate(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		DueDate string `json:"due_date"`
+		DueDate    string `json:"due_date"`
+		ConfirmDue bool   `json:"confirm_due"`
 	}
 	if !decode(r, &in) {
 		response.Error(w, 400, "ungültige eingabe")
@@ -288,10 +306,19 @@ func (h *Handler) UpdateDueDate(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültiges datum")
 		return
 	}
-	if err := h.svc.UpdateDueDate(r.Context(), chi.URLParam(r, "id"), due); err != nil {
+	id := chi.URLParam(r, "id")
+	day, check, err := h.svc.CheckTaskDue(r.Context(), id, in.DueDate, duedate.AnswerFrom(r, in.ConfirmDue))
+	if duedate.WriteFreeDay(w, err) {
+		return
+	}
+	if day != in.DueDate {
+		due, _ = time.ParseInLocation("2006-01-02", day, time.Local)
+	}
+	if err := h.svc.UpdateDueDate(r.Context(), id, due); err != nil {
 		fail(w, err)
 		return
 	}
+	h.svc.DueDone(r.Context(), duedate.Maintenance, id, check, uid(r))
 	response.JSON(w, 200, map[string]string{"status": "gespeichert"})
 }
 

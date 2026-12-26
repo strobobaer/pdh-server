@@ -13,6 +13,8 @@
 //     (Momentaufnahme) und werden im Abschluss-Assistenten abgearbeitet.
 package maintenance
 
+import "pdh/internal/core/duedate"
+
 import "time"
 
 type PlanType string
@@ -378,6 +380,10 @@ type CreateTaskInput struct {
 	DueDate          string   `json:"due_date"`
 	CostCenterID     *string  `json:"cost_center_id,omitempty"`
 	TemplateIDs      []string `json:"template_ids,omitempty"` // Checklisten fuer Auftraege ohne Plan
+	// ConfirmDue: die von Hand gesetzte Fälligkeit darf auf einem freien Tag liegen.
+	ConfirmDue bool `json:"confirm_due,omitempty"`
+	// due: Ergebnis der Handeingabe-Prüfung (CheckDue).
+	due duedate.HandResult
 }
 
 type CompleteTaskInput struct {

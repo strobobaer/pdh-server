@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"pdh/internal/core/duedate"
 )
 
 // Geplante Termine (Jahresplan): Termine eines Plans für die nächsten 12
@@ -166,6 +167,9 @@ func (r *Repository) fillVisits(ctx context.Context, tx pgx.Tx, planID, userID s
 		                  AND mt.status IN ('open', 'in_progress', 'pending')
 		                  AND COALESCE(mt.planned_for, mt.due_date::date) = d::date)`, planID, list, validUserID(userID))
 	if err != nil {
+		return 0, nil, err
+	}
+	if err := duedate.ShiftVisits(ctx, tx, nil, planID, now); err != nil {
 		return 0, nil, err
 	}
 	return int(tag.RowsAffected()), list, nil

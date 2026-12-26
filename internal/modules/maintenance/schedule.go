@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"pdh/internal/core/duedate"
 
 	"github.com/rs/zerolog/log"
 )
@@ -284,7 +285,22 @@ func (r *Repository) ensureTaskForPlan(ctx context.Context, planID, createdBy st
 	if err != nil {
 		return "", ignoreNoRows(err) // ruhender oder unbekannter Plan
 	}
-	orderOn := r.OrderDay(ctx, c.Day, lead)
+	// Fälligkeit an einem Arbeitstag: ohne von Hand verschobenen Termin rechnet die Regel ab dem
+	// gerechneten Tag (applyPlanTaskTx); der Vorlauf zählt zum verlegten Tag.
+	due, orderFor := c.Day, c.Day
+	if !c.DateManual && !c.CalcDay.Before(dayStart(now)) {
+		due = c.CalcDay
+		var people []string
+		if c.AssignedTo != nil {
+			people = []string{*c.AssignedTo}
+		}
+		res, err := duedate.Resolve(ctx, tx, due, people, now)
+		if err != nil {
+			return "", err
+		}
+		orderFor = res.Day
+	}
+	orderOn := r.OrderDay(ctx, orderFor, lead)
 	if orderOn.After(dayStart(now)) {
 		return "", nil // Vorlauf noch nicht erreicht
 	}
@@ -297,7 +313,7 @@ func (r *Repository) ensureTaskForPlan(ctx context.Context, planID, createdBy st
 		       $3::uuid, $4, COALESCE(NULLIF($2, '')::uuid, mp.created_by), mp.cost_center_id, mp.responsible_to, $5::uuid,
 		       $6::date, $7::date, $8, $9
 		FROM maintenance_plans mp WHERE mp.id = $1::uuid AND mp.active
-		RETURNING id::text`, planID, validUserID(createdBy), c.AssignedTo, c.Day, c.GroupID,
+		RETURNING id::text`, planID, validUserID(createdBy), c.AssignedTo, due, c.GroupID,
 		c.CalcDay.Format("2006-01-02"), orderOn.Format("2006-01-02"), c.DateManual, c.StaffManual).Scan(&id); err != nil {
 		return "", ignoreNoRows(err)
 	}
@@ -305,6 +321,9 @@ func (r *Repository) ensureTaskForPlan(ctx context.Context, planID, createdBy st
 		if _, err := tx.Exec(ctx, `UPDATE maintenance_visits SET state = 'ordered', task_id = $2::uuid, updated_at = NOW() WHERE id = $1::uuid`, c.VisitID, id); err != nil {
 			return "", err
 		}
+	}
+	if err := applyPlanTaskTx(ctx, tx, planID, id, createdBy); err != nil {
+		return "", err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return "", err

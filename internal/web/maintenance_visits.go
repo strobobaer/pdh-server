@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"pdh/internal/core/duedate"
 	"strconv"
 	"strings"
 	"time"
@@ -242,7 +243,8 @@ func (h *Handler) MaintenanceVisitMoveWeb(w http.ResponseWriter, r *http.Request
 		return
 	}
 	var in struct {
-		ToDate string `json:"to_date"`
+		ToDate     string `json:"to_date"`
+		ConfirmDue bool   `json:"confirm_due"`
 	}
 	if !decodeVisitJSON(w, r, &in) {
 		return
@@ -252,8 +254,30 @@ func (h *Handler) MaintenanceVisitMoveWeb(w http.ResponseWriter, r *http.Request
 		completionJSON(w, http.StatusBadRequest, map[string]any{"error": "Datum ungültig"})
 		return
 	}
+	if !to.Equal(v.Day) {
+		if to, err = h.checkVisitDue(r, v, to, duedate.AnswerFrom(r, in.ConfirmDue)); duedate.WriteFreeDay(w, err) {
+			return
+		}
+	}
 	err = h.maint.MoveVisit(r.Context(), v.ID, to, getUser(r).ID)
 	h.visitDone(w, r, v, err, "Termin", v.Day.Format("02.01.2006"), to.Format("02.01.2006"), "verschoben")
+}
+
+// checkVisitDue: Rückfrage, wenn ein geplanter Termin auf einen freien Tag gelegt wird. Liefert den Tag, der
+// gelten soll. Von Hand verschobene Termine verlegt der Nachlauf nie.
+func (h *Handler) checkVisitDue(r *http.Request, v *maintenance.Visit, to time.Time, a duedate.Answer) (time.Time, error) {
+	people := []string{}
+	if v.AssignedTo != nil && *v.AssignedTo != "" {
+		people = append(people, *v.AssignedTo)
+	}
+	res, err := duedate.Hand(r.Context(), h.db, duedate.HandInput{RefType: duedate.Maintenance, People: people, Day: to}, a)
+	if err != nil {
+		return to, err
+	}
+	if res.Day.Equal(duedate.Day(to)) {
+		return to, nil
+	}
+	return time.ParseInLocation(dayISO, res.Day.Format(dayISO), time.Local)
 }
 
 // MaintenanceVisitStaffWeb: POST /maintenance/visits/{id}/staff {assigned_to, group_id} (leer = niemand).

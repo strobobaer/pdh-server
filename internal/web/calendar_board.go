@@ -4,10 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"io"
 	"net/http"
 	"net/url"
+	"pdh/internal/core/duedate"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -40,7 +41,7 @@ var calKinds = []calKind{
 	{"shift", "Schichten", "ti-calendar-time", "#3B82F6"},
 	{"maintenance", "Wartungen", "", "#C99A3C"},
 	{"maintenance_planned", "Wartungstermine", "ti-calendar-repeat", "#C99A3C"}, // Jahresplan, noch kein Auftrag
-	{"planned_stop", "Geplante Stillstände", "ti-player-stop", "#DC2626"},        // „Anlage steht dafür“ (planned_stop.go)
+	{"planned_stop", "Geplante Stillstände", "ti-player-stop", "#DC2626"},       // „Anlage steht dafür“ (planned_stop.go)
 	{"obligation", "Prüfpflichten", "ti-clipboard-check", "#6366F1"},
 	{"ticket", "Tickets", "", "#0EA5E9"},
 	{"fault", "Störungen", "", "#F97316"},
@@ -793,9 +794,10 @@ var calMovable = map[string]struct{ url, table, ref, perm string }{
 // eines Vorgangs auf einen anderen Tag legen (Uhrzeit bleibt).
 func (h *Handler) CalendarMoveWeb(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Kind   string `json:"kind"`
-		ID     string `json:"id"`
-		ToDate string `json:"to_date"`
+		Kind       string `json:"kind"`
+		ID         string `json:"id"`
+		ToDate     string `json:"to_date"`
+		ConfirmDue bool   `json:"confirm_due"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&in); err != nil {
 		completionJSON(w, http.StatusBadRequest, map[string]any{"error": "ungültige Daten"})
@@ -825,6 +827,14 @@ func (h *Handler) CalendarMoveWeb(w http.ResponseWriter, r *http.Request) {
 		completionJSON(w, http.StatusOK, map[string]any{"success": true})
 		return
 	}
+	// Freier Tag: Rückfrage (Störungen sind ausgenommen)
+	check, err := duedate.Hand(ctx, h.db, duedate.HandInput{RefType: m.ref, ID: in.ID, Day: to}, duedate.AnswerFrom(r, in.ConfirmDue))
+	if duedate.WriteFreeDay(w, err) {
+		return
+	}
+	if !check.Day.Equal(duedate.Day(to)) {
+		to, _ = time.ParseInLocation(dayISO, check.Day.Format(dayISO), time.Local)
+	}
 	var old string
 	_ = h.db.QueryRow(ctx, `SELECT COALESCE(to_char(due_date, 'DD.MM.YYYY'), '') FROM `+m.table+` WHERE id = $1::uuid`, in.ID).Scan(&old)
 	q := `UPDATE ` + m.table + ` SET due_date = CASE WHEN due_date IS NULL THEN $2::date + time '12:00' ELSE due_date + make_interval(days => $2::date - due_date::date) END, updated_at = NOW() WHERE id = $1::uuid`
@@ -840,6 +850,7 @@ func (h *Handler) CalendarMoveWeb(w http.ResponseWriter, r *http.Request) {
 			componentLog("wartung").Warn().Err(err).Str("auftrag", in.ID).Msg("fälligkeit von hand: merken fehlgeschlagen")
 		}
 	}
+	duedate.Done(ctx, h.db, m.ref, in.ID, check, u.ID)
 	h.addHistory(ctx, m.ref, in.ID, "update", "due_date", old, to.Format("02.01.2006"), "Fälligkeit im Kalender verschoben", u.ID)
 	completionJSON(w, http.StatusOK, map[string]any{"success": true})
 }

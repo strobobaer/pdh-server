@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"pdh/internal/core/duedate"
 	"strconv"
 	"strings"
 	"sync"
@@ -706,6 +707,7 @@ func (h *Handler) markPlantStopped(ctx context.Context, refType, id, userID stri
 		return
 	}
 	h.addHistory(ctx, refType, id, "update", "plant_stopped", "", "ja", "Anlage steht", userID)
+	duedate.Apply(ctx, h.db, refType, id, false) // Maschinenstillstand: nicht auf einen Arbeitstag verlegt
 }
 
 // RecordPlantStoppedWeb: POST /records/{refType}/{id}/plant-stopped (value=1|0) –
@@ -730,6 +732,7 @@ func (h *Handler) RecordPlantStoppedWeb(w http.ResponseWriter, r *http.Request) 
 	if on {
 		h.addHistory(r.Context(), refType, id, "update", "plant_stopped", "", "ja", "Anlage steht", u.ID)
 	}
+	duedate.Apply(r.Context(), h.db, refType, id, false)
 	w.WriteHeader(http.StatusNoContent)
 }
 

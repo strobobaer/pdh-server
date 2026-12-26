@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"pdh/internal/core/assignees"
+	"pdh/internal/core/duedate"
 	"pdh/internal/core/urgency"
 	"pdh/pkg/middleware"
 	"time"
@@ -86,6 +87,10 @@ type CreateTaskInput struct {
 	ProjectID        *string  `json:"project_id,omitempty"`
 	InfrastructureID *string  `json:"infrastructure_id,omitempty"`
 	Color            string   `json:"color,omitempty"`
+	// ConfirmDue: die von Hand gesetzte Fälligkeit darf auf einem freien Tag liegen.
+	ConfirmDue bool `json:"confirm_due,omitempty"`
+	// due: Ergebnis der Handeingabe-Prüfung (CheckDue).
+	due duedate.HandResult
 }
 
 type UpdateTaskInput struct {
@@ -103,6 +108,8 @@ type UpdateTaskInput struct {
 	AssignedToIDs []string `json:"assigned_to_ids"`
 	// Assignees: gleichbedeutend mit assigned_to_ids (wie bei Tickets und Störungen).
 	Assignees []string `json:"assignees,omitempty"`
+	// ConfirmDue: wie beim Anlegen.
+	ConfirmDue bool `json:"confirm_due,omitempty"`
 	// InfrastructureID: nil = unveraendert, leerer String = Verknuepfung
 	// entfernen (siehe ClearInfrastructure), sonst neue Anlage setzen.
 	InfrastructureID    *string `json:"infrastructure_id,omitempty"`
