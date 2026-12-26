@@ -479,7 +479,8 @@ Tailnet; TIA-Baustein in PLCSIM; SNMP an echten Geräten; Handscanner, Handy, To
   `TestObligationOrderCompleteRecordsProof`, `TestObligationOrderClosedByDirectDone`.
 - Im vollen Lauf ab und zu rot, einzeln grün: `TestITNetRecipientsFallback`, `TestBuildKeepsLastThreeAndDeleteRemoves`,
   `TestWatchGrace`, `TestAlarmRecipients`, `TestStaticIPResume`, `TestStaticIPNetplanHangs`,
-  `TestMirrorTrashEmptyFromPeer`, `TestPeopleTreeSightIntegration` (nur mit vielen Restbenutzern).
+  `TestMirrorTrashEmptyFromPeer`, `TestValkeyTuneRollbackStaysWithinBudget` (Zeitgrenze),
+  `TestPeopleTreeSightIntegration` (nur mit vielen Restbenutzern).
 - Integrationstests: web mit `-timeout 45m` auf **frischer** Datenbank (Dokumentenmodul-Tests setzen
   Trigger-Funktionen zurück); Skripttests nur in Git Bash; übrige Pakete mit `-p 1`.
 
