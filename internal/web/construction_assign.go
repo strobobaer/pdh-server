@@ -341,16 +341,27 @@ func (h *Handler) constructionAssignCheck(w http.ResponseWriter, r *http.Request
 		return nil, false
 	}
 	ctx := r.Context()
+	unreadable := func(err error) (func(), bool) {
+		componentLog("projekte").Error().Err(err).Msg("anlage im bau: zuweisung prüfen")
+		msg := "Die Projektmitglieder konnten nicht geprüft werden."
+		setErrHead(w, msg)
+		http.Error(w, msg, http.StatusInternalServerError)
+		return nil, true
+	}
 	current, visitPerson := "", ""
 	if !create && kind == constructionVisitKind {
 		var err error
-		if current, visitPerson, err = h.constructionVisit(ctx, id); err != nil {
+		if current, visitPerson, err = h.constructionVisit(ctx, id); errors.Is(err, pgx.ErrNoRows) {
 			return nil, false // unbekannter Termin: der Weg antwortet selbst
+		} else if err != nil {
+			return unreadable(err) // ein Lesefehler überspringt die Prüfung nicht
 		}
 	} else if !create {
 		_, stored, err := h.recordScopeErr(ctx, kind, id)
-		if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, false // unbekannter Vorgang: der Weg antwortet selbst
+		} else if err != nil {
+			return unreadable(err)
 		}
 		current = strings.ToLower(stored)
 	}
@@ -396,13 +407,6 @@ func (h *Handler) constructionAssignCheck(w http.ResponseWriter, r *http.Request
 			return nil, false
 		}
 		ctx = context.WithValue(ctx, "user", u) //nolint:staticcheck // Schlüssel wie getUser
-	}
-	unreadable := func(err error) (func(), bool) {
-		componentLog("projekte").Error().Err(err).Msg("anlage im bau: zuweisung prüfen")
-		msg := "Die Projektmitglieder konnten nicht geprüft werden."
-		setErrHead(w, msg)
-		http.Error(w, msg, http.StatusInternalServerError)
-		return nil, true
 	}
 	// already: wer jetzt am Vorgang steht; kept: wer beim Umhängen nach dem Speichern sicher noch dort steht
 	already, kept := map[string]bool{}, map[string]bool{}

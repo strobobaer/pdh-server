@@ -548,3 +548,18 @@ func TestConstructionCFrames(t *testing.T) {
 		t.Errorf("Zuweisungs-Hinweis: %s", got)
 	}
 }
+
+// Ein Lesefehler beim Vorgang oder Termin darf die Mitgliedsprüfung nicht überspringen.
+func TestConstructionCGuardReadError(t *testing.T) {
+	e := newCGuardEnv(t)
+	ctx, cancel := context.WithCancel(e.ctx)
+	cancel()
+	for _, path := range []string{"/maintenance/visits/" + e.ticket + "/staff", "/records/ticket/" + e.ticket + "/people"} {
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, path, strings.NewReader(url.Values{"assigned_to": {e.y}}.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		if _, refused := e.h.constructionAssignCheck(rec, req); !refused {
+			t.Errorf("%s: Lesefehler lässt die Zuweisung durch (HTTP %d)", path, rec.Code)
+		}
+	}
+}
