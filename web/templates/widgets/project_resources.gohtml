@@ -13,7 +13,7 @@
         <thead><tr><th>{{t "Wer"}}</th><th style="text-align:right">{{t "Geplant"}}</th><th style="text-align:right">{{t "Gebucht"}}</th></tr></thead>
         <tbody>
           {{range .Sums}}<tr><td style="overflow-wrap:anywhere"><i class="ti {{if eq .Kind "u"}}ti-user{{else if eq .Kind "d"}}ti-building{{else}}ti-truck{{end}}" aria-hidden="true"></i> {{.Name}}</td><td style="text-align:right">{{.Planned}}</td><td style="text-align:right">{{.Booked}}</td></tr>{{end}}
-          {{with .Unplanned}}<tr><td style="color:var(--muted)">{{t "Übrige Buchungen (ohne eigene Zeile)"}}</td><td></td><td style="text-align:right">{{.}}</td></tr>{{end}}
+          {{with .Unplanned}}<tr><td style="color:var(--muted)">{{t "Übrige und nicht einzeln sichtbare Buchungen"}}</td><td></td><td style="text-align:right">{{.}}</td></tr>{{end}}
           <tr style="font-weight:600"><td>{{t "Gesamt"}}</td><td style="text-align:right">{{.Planned}}</td><td style="text-align:right">{{.Booked}}</td></tr>
         </tbody>
       </table>
@@ -95,7 +95,8 @@
 </div>
 {{if .Failed}}<div class="card" style="color:var(--err)">{{t "Die Projekteinsätze konnten nicht geladen werden."}}</div>
 {{else}}
-<div class="card" style="overflow-x:auto">
+{{if .NoShifts}}<div class="card" style="color:var(--muted)">{{t "Personen und Abteilungen werden hier nicht gezeigt: Dafür fehlt dir das Recht „Schichtplan ansehen“."}}</div>{{end}}
+{{if or .Rows (not .NoShifts)}}<div class="card" style="overflow-x:auto">
   {{if .Rows}}
   <table class="table" style="width:100%">
     <thead><tr><th>{{t "Wer"}}</th><th>{{t "Projekt"}}</th><th>{{t "Zeitraum"}}</th><th style="text-align:right">{{t "Geplant"}}</th><th>{{t "Hinweise"}}</th></tr></thead>
@@ -109,7 +110,7 @@
     </tbody>
   </table>
   {{else}}<p style="margin:0;color:var(--muted);font-size:var(--fs-xs)">{{t "In diesem Zeitraum ist nichts geplant."}}</p>{{end}}
-</div>
+</div>{{end}}
 <p style="color:var(--muted);font-size:var(--fs-xs)">{{t "Geplant wird am Projekt, Reiter „Ressourcen“. Die Hinweise sperren nichts."}}</p>
 {{end}}
 {{end}}

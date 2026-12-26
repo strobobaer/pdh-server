@@ -5,16 +5,18 @@ package web
 //
 // Ein Eintrag plant genau eine Person, Abteilung oder Fremdfirma mit Zeitraum und Stunden. Es wird nichts
 // gesperrt: Doppelbelegung (zwei Einträge derselben Person, deren Zeiträume sich überschneiden, nur offene
-// Projekte) und Abwesenheit sind Hinweise. Reiter am Projekt, Reiter „Projekteinsätze“ im Planer und das
+// Projekte) und Abwesenheit sind Hinweise. Hinweise gibt es nur für ein begrenztes Fenster (Reiter und Widget:
+// resourceWeeks Wochen ab heute, Planer: der angezeigte Zeitraum), damit ein langer Eintrag nichts ausforscht. Reiter am Projekt, Reiter „Projekteinsätze“ im Planer und das
 // Widget „Ressourcen-Engpässe“ rechnen mit denselben Funktionen.
 //
 // Gebuchte Stunden: dieselben Ziele und Buchungen wie im Budget (budgetPrepare, budgetTimeFrom). Jede Buchung
 // zählt in höchstens einer Zeile: bei der geplanten Person, sonst bei ihrer nächsten geplanten Abteilung,
-// sonst bei den übrigen. Stunden je Zeile nur, wenn die Person diese Zeiten auch in /time sehen darf.
+// sonst bei den übrigen. Die Gesamtsumme sieht, wer das Projekt sieht; Stunden je Zeile nur, wenn die Person
+// diese Zeiten auch in /time sehen darf – alles andere steht zusammen in einer Restzeile.
 //
 // Rechte: ansehen wie das Projekt, pflegen mit „Projekte bearbeiten“ in seiner Abteilung. Fremde Personen und
-// Abteilungen nur innerhalb der eigenen Abteilungsgrenze (resourceBound) – außerhalb ohne Namen. Den Grund
-// einer Abwesenheit sieht nur, wer ihn auch im Planer sieht (absenceReason).
+// Abteilungen nur innerhalb der eigenen Abteilungsgrenze (resourceBound) – außerhalb ohne Namen. Was über
+// eine Abwesenheit gesagt wird, entscheidet allein resourceAbsenceText.
 //
 //	GET  /projects/{id}/resources                Fragment des Reiters
 //	POST /projects/{id}/resources                Eintrag anlegen
@@ -69,8 +71,14 @@ func (e resourceEntry) projectLabel() string {
 
 type resourceAbsence struct{ User, Type, Status, From, To string }
 
-// resourceLoad: alle Einträge offener Projekte (und die von project, auch wenn erledigt).
-func (h *Handler) resourceLoad(ctx context.Context, project string) ([]resourceEntry, error) {
+// resourceWindow: Hinweisfenster ab heute (Reiter und Widget).
+func resourceWindow() (from, to string) {
+	today := time.Now().In(workLocation)
+	return today.Format(dayISO), today.AddDate(0, 0, 7*resourceWeeks-1).Format(dayISO)
+}
+
+// resourceLoad: die Einträge offener Projekte im Zeitraum, dazu alle von project (auch wenn erledigt).
+func (h *Handler) resourceLoad(ctx context.Context, project, from, to string) ([]resourceEntry, error) {
 	var pid *string
 	if project != "" {
 		pid = &project
@@ -86,8 +94,9 @@ func (h *Handler) resourceLoad(ctx context.Context, project string) ([]resourceE
 		LEFT JOIN users u ON u.id = x.user_id
 		LEFT JOIN departments d ON d.id = x.department_id
 		LEFT JOIN business_partners f ON f.id = x.partner_id
-		WHERE x.removed_at IS NULL AND (p.status <> 'completed' OR p.id = $1::uuid)
-		ORDER BY x.from_date, x.to_date, x.created_at, x.id`, pid)
+		WHERE x.removed_at IS NULL AND (p.id = $1::uuid
+			OR (p.status <> 'completed' AND x.from_date <= $3::date AND x.to_date >= $2::date))
+		ORDER BY x.from_date, x.to_date, x.created_at, x.id`, pid, from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +131,7 @@ func (b resourceBound) shows(kind, subject, personDept string) bool {
 	return true
 }
 
-func (h *Handler) resourceBoundFor(r *http.Request) (resourceBound, error) {
+func (h *Handler) resourceBoundFor(r *http.Request, scope *deptScope) (resourceBound, error) {
 	b := resourceBound{deps: map[string]bool{}}
 	u := getUser(r)
 	if u == nil || h.db == nil || h.rbac == nil {
@@ -142,11 +151,11 @@ func (h *Handler) resourceBoundFor(r *http.Request) (resourceBound, error) {
 			return b, err
 		}
 	}
-	if s := h.requestScope(r); s != nil && !s.All {
+	if scope != nil && !scope.All {
 		if b.all {
-			b.all, deps = false, s.deptList()
+			b.all, deps = false, scope.deptList()
 		} else {
-			deps = slices.DeleteFunc(deps, func(d string) bool { return !slices.Contains(s.deptList(), d) })
+			deps = slices.DeleteFunc(deps, func(d string) bool { return !slices.Contains(scope.deptList(), d) })
 		}
 	}
 	for _, d := range deps {
@@ -155,13 +164,19 @@ func (h *Handler) resourceBoundFor(r *http.Request) (resourceBound, error) {
 	return b, nil
 }
 
-// resourceSight: je Anfrage gemerkte Sicht auf Projekte.
-func (h *Handler) resourceSight(r *http.Request) func(string) bool {
+// resourceSight: dieselbe Regel wie overhaulSees für Projekte; die Abteilungssicht wird je Anfrage nur
+// einmal für alle Projekte geladen, die Antwort je Projekt gemerkt.
+func (h *Handler) resourceSight(r *http.Request, scope *deptScope) func(string) bool {
+	var inScope *idSight
+	loaded := false
 	seen := map[string]bool{}
 	return func(id string) bool {
 		v, ok := seen[id]
 		if !ok {
-			v = h.overhaulSees(r, overhaulProject, id)
+			if !loaded {
+				inScope, loaded = h.allowedIDsFor(r.Context(), scope, overhaulSides[overhaulProject].Ref), true
+			}
+			v = h.canViewRec(r, overhaulSides[overhaulProject].Ref, id) && inScope.OK(id)
 			seen[id] = v
 		}
 		return v
@@ -172,15 +187,30 @@ func (h *Handler) resourceSight(r *http.Request) func(string) bool {
 
 type resourceHint struct{ Kind, Text string } // Kind: double | away
 
-// resourceHints: Hinweise je Eintrag aus targets (nur Personen, noch nicht beendet, offenes Projekt). all sind
-// alle Einträge offener Projekte; ein Projekt, das die Person nicht sehen darf, heißt nur „anderes Projekt“.
-func (h *Handler) resourceHints(r *http.Request, all, targets []resourceEntry, sees func(string) bool) (map[string][]resourceHint, error) {
+// resourceAbsenceText: die eine Stelle, die entscheidet, was über eine Abwesenheit gesagt wird. may = die
+// Person selbst oder Recht an ihren Abwesenheiten. Ohne das Recht: nichts über offene Anträge, genehmigte
+// nur als „abwesend“.
+func resourceAbsenceText(lang string, a resourceAbsence, may bool) (string, bool) {
+	switch {
+	case !may && a.Status != "approved":
+		return "", false
+	case !may:
+		return tr(lang, "abwesend"), true
+	case a.Status == "pending":
+		return tr(lang, absenceTypeLabels[a.Type]) + " (" + tr(lang, "beantragt") + ")", true
+	}
+	return tr(lang, absenceTypeLabels[a.Type]), true
+}
+
+// resourceHints: Hinweise je Eintrag aus targets (nur Personen, offenes Projekt) für das Fenster from–to.
+// Genannt wird immer nur die Überschneidung mit Einsatz und Fenster. Projekte, die die Person nicht sehen
+// darf, ergeben je Eintrag einen einzigen Hinweis ohne Zeitraum und Anzahl.
+func (h *Handler) resourceHints(r *http.Request, all, targets []resourceEntry, sees func(string) bool, from, to string) (map[string][]resourceHint, error) {
 	lang := h.requestLang(r)
-	today := time.Now().In(workLocation).Format(dayISO)
 	want := []resourceEntry{}
 	var users []string
 	for _, e := range targets {
-		if e.Kind == resourcePerson && e.open() && e.To >= today {
+		if e.Kind == resourcePerson && e.open() && e.From <= to && e.To >= from {
 			want = append(want, e)
 			users = append(users, e.Subject)
 		}
@@ -190,7 +220,8 @@ func (h *Handler) resourceHints(r *http.Request, all, targets []resourceEntry, s
 		return out, nil
 	}
 	rows, err := h.db.Query(r.Context(), `SELECT user_id::text, type::text, status::text, start_date::text, end_date::text FROM absences
-		WHERE status IN ('approved', 'pending') AND user_id = ANY($1::uuid[]) AND end_date >= $2::date ORDER BY start_date`, users, today)
+		WHERE status IN ('approved', 'pending') AND user_id = ANY($1::uuid[]) AND end_date >= $2::date AND start_date <= $3::date
+		ORDER BY start_date`, users, from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -200,47 +231,30 @@ func (h *Handler) resourceHints(r *http.Request, all, targets []resourceEntry, s
 	}
 	me := getUser(r).ID
 	reason := h.absenceReason(r)
-	planner := map[string]bool{}
-	sawPlanner := func(dept string) bool { // „Urlaub“ zeigt der Schichtplan allen, die ihn sehen
-		v, ok := planner[dept]
-		if !ok {
-			var list []string
-			if dept != "" {
-				list = []string{dept}
-			}
-			v = h.hasPerm(r, "shifts.view") && h.hasPermIn(r, "shifts.view", list)
-			planner[dept] = v
-		}
-		return v
-	}
 	for _, e := range want {
+		lo, hi := max(e.From, from), min(e.To, to)
+		span := func(a, b string) string { return resourceEntry{From: max(a, lo), To: min(b, hi)}.period() }
+		hidden := false
 		for _, o := range all {
-			if o.ID == e.ID || o.Kind != resourcePerson || o.Subject != e.Subject || !o.open() || !e.overlaps(o) || o.To < today {
+			if o.ID == e.ID || o.Kind != resourcePerson || o.Subject != e.Subject || !o.open() || o.From > hi || o.To < lo {
 				continue
 			}
-			name := tr(lang, "anderes Projekt")
-			if sees(o.ProjectID) {
-				name = o.projectLabel()
+			if !sees(o.ProjectID) {
+				hidden = true
+				continue
 			}
-			both := resourceEntry{From: max(e.From, o.From), To: min(e.To, o.To)}
-			out[e.ID] = append(out[e.ID], resourceHint{"double", tr(lang, "Doppelbelegung") + " " + both.period() + ": " + name})
+			out[e.ID] = append(out[e.ID], resourceHint{"double", tr(lang, "Doppelbelegung") + " " + span(o.From, o.To) + ": " + o.projectLabel()})
+		}
+		if hidden {
+			out[e.ID] = append(out[e.ID], resourceHint{"double", tr(lang, "auch in einem anderen Projekt eingeplant")})
 		}
 		for _, a := range away {
-			if a.User != e.Subject || a.From > e.To || a.To < e.From {
+			if a.User != e.Subject || a.From > hi || a.To < lo {
 				continue
 			}
-			label := "abwesend"
-			switch {
-			case a.User == me || reason(e.PersonDept):
-				label = absenceTypeLabels[a.Type]
-			case a.Type == "vacation" && sawPlanner(e.PersonDept):
-				label = absenceTypeLabels[a.Type]
+			if text, ok := resourceAbsenceText(lang, a, a.User == me || reason(e.PersonDept)); ok {
+				out[e.ID] = append(out[e.ID], resourceHint{"away", text + " " + span(a.From, a.To)})
 			}
-			text := tr(lang, label)
-			if a.Status == "pending" {
-				text += " (" + tr(lang, "beantragt") + ")"
-			}
-			out[e.ID] = append(out[e.ID], resourceHint{"away", text + " " + resourceEntry{From: a.From, To: a.To}.period()})
 		}
 	}
 	return out, nil
@@ -285,22 +299,34 @@ func (h *Handler) resourceBookings(r *http.Request, id string, tf timeFilter) ([
 	if err != nil {
 		return nil, false, err
 	}
-	args := []any{t.projects, t.kinds, t.refs, workLocation.String()}
-	vis := "TRUE"
-	if conds := tf.conds("te", &args, true); len(conds) > 0 {
-		vis = "(" + strings.Join(conds, " AND ") + ")"
-	}
-	rows, err := h.db.Query(ctx, `SELECT te.user_id::text, COALESCE(u.department_id::text, ''), sum(te.duration_min)::int,
-			bool_and(COALESCE(`+vis+`, false))
-		`+budgetTimeFrom()+` GROUP BY 1, 2`, args...)
+	// wie im Budget: ein Stand der Datenbank, und nur Ziele, die noch so liegen wie bei der Rechteprüfung
+	var out []resourceBooking
+	err = h.budgetRead(ctx, func(tx pgx.Tx) error {
+		t, err := budgetStill(ctx, tx, t, calcs)
+		if err != nil {
+			return err
+		}
+		args := []any{t.projects, t.kinds, t.refs, workLocation.String()}
+		vis := "TRUE"
+		if conds := tf.conds("te", &args, true); len(conds) > 0 {
+			vis = "(" + strings.Join(conds, " AND ") + ")"
+		}
+		rows, err := tx.Query(ctx, `SELECT te.user_id::text, COALESCE(u.department_id::text, ''), sum(te.duration_min)::int,
+				bool_and(COALESCE(`+vis+`, false))
+			`+budgetTimeFrom()+` GROUP BY 1, 2`, args...)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (b resourceBooking, err error) {
+			err = row.Scan(&b.user, &b.dept, &b.min, &b.visible)
+			return
+		})
+		return err
+	})
 	if err != nil {
 		return nil, false, err
 	}
-	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (b resourceBooking, err error) {
-		err = row.Scan(&b.user, &b.dept, &b.min, &b.visible)
-		return
-	})
-	return out, calcs[id].HiddenMaint, err
+	return out, calcs[id].HiddenMaint, nil
 }
 
 func (h *Handler) departmentParents(ctx context.Context) (map[string]string, error) {
@@ -328,11 +354,13 @@ func (h *Handler) resourceViewFor(r *http.Request, id string) *resourceView {
 
 func (h *Handler) resourceFill(r *http.Request, v *resourceView) error {
 	ctx := r.Context()
-	bound, err := h.resourceBoundFor(r)
+	scope := h.requestScope(r)
+	bound, err := h.resourceBoundFor(r, scope)
 	if err != nil {
 		return err
 	}
-	all, err := h.resourceLoad(ctx, v.ID)
+	from, to := resourceWindow()
+	all, err := h.resourceLoad(ctx, v.ID, from, to)
 	if err != nil {
 		return err
 	}
@@ -359,7 +387,7 @@ func (h *Handler) resourceFill(r *http.Request, v *resourceView) error {
 			shown = append(shown, e)
 		}
 	}
-	hints, err := h.resourceHints(r, all, shown, h.resourceSight(r))
+	hints, err := h.resourceHints(r, all, shown, h.resourceSight(r, scope), from, to)
 	if err != nil {
 		return err
 	}
@@ -399,7 +427,6 @@ func (h *Handler) resourceFill(r *http.Request, v *resourceView) error {
 	if err != nil {
 		return err
 	}
-	rest := 0
 	for _, b := range bookings {
 		v.Minutes += b.min
 		s := subjects[resourcePerson+":"+b.user]
@@ -407,14 +434,13 @@ func (h *Handler) resourceFill(r *http.Request, v *resourceView) error {
 			s = subjects[resourceDept+":"+d]
 		}
 		if s == nil {
-			rest += b.min
 			continue
 		}
 		s.min += b.min
 		s.n++
 		s.visible = s.visible && b.visible
 	}
-	complete := true
+	shownMin := 0
 	for _, key := range order {
 		s := subjects[key]
 		row := resourceSum{Kind: s.kind, Name: s.name, Planned: resourceHoursText(s.planned), Booked: "–"}
@@ -430,15 +456,13 @@ func (h *Handler) resourceFill(r *http.Request, v *resourceView) error {
 			}
 			if s.visible && (may || s.n > 0) {
 				row.Booked = budgetHours(s.min)
-			} else {
-				complete = false
+				shownMin += s.min
 			}
 		}
 		v.Sums = append(v.Sums, row)
 	}
 	v.Planned, v.Booked = resourceHoursText(planned), budgetHours(v.Minutes)
-	// Rest nur, wenn er keine verdeckte Zeile ausrechnen lässt
-	if complete && rest > 0 {
+	if rest := v.Minutes - shownMin; rest > 0 {
 		v.Unplanned = budgetHours(rest)
 	}
 	if v.MayEdit {
@@ -500,7 +524,15 @@ func (h *Handler) resourceFragment(w http.ResponseWriter, r *http.Request) {
 	h.renderFragment(w, "resources-box", h.resourceViewFor(r, id))
 }
 
-var errResourceStale = errors.New("eintrag inzwischen geändert")
+// resourceBeforeWrite: Testhaken zwischen Sperre und erneuter Rechteprüfung.
+var resourceBeforeWrite = func() {}
+
+var (
+	errResourceStale  = errors.New("eintrag inzwischen geändert")
+	errResourceDenied = errors.New("recht inzwischen entfallen")
+)
+
+const resourceNoRight = "Keine Berechtigung: Zum Ändern braucht es „Projekte bearbeiten“."
 
 const resourceGone = "Eintrag nicht gefunden – bitte die Seite neu laden."
 
@@ -531,12 +563,15 @@ func (h *Handler) resourceWrite(fn func(r *http.Request, id, uid string) (string
 			fail(http.StatusServiceUnavailable, "Wartung läuft – bitte später erneut versuchen.")
 			return
 		case !h.resourceMay(r, id):
-			fail(http.StatusForbidden, "Keine Berechtigung: Zum Ändern braucht es „Projekte bearbeiten“.")
+			fail(http.StatusForbidden, resourceNoRight)
 			return
 		}
 		open, err := fn(r, id, u.ID)
 		var bad budgetInput
 		switch {
+		case errors.Is(err, errResourceDenied):
+			fail(http.StatusForbidden, resourceNoRight)
+			return
 		case errors.Is(err, errResourceStale):
 			fail(http.StatusConflict, "Der Eintrag wurde inzwischen geändert. Nicht gespeichert, deine Eingaben bleiben stehen. Bitte die Seite neu laden, vergleichen und erneut speichern.")
 			return
@@ -576,6 +611,29 @@ func resourceLocked(ctx context.Context, tx pgx.Tx, b resourceBound, project, en
 		return "", "", errResourceStale
 	}
 	return kind, subject, nil
+}
+
+// resourceRecheck: nach dem Sperren des Eintrags, unmittelbar vor dem Schreiben, Recht und Grenze neu prüfen.
+func (h *Handler) resourceRecheck(r *http.Request, tx pgx.Tx, project, entry string) (resourceBound, error) {
+	if entry != "" {
+		if _, err := tx.Exec(r.Context(), `SELECT 1 FROM project_resources WHERE id = $1::uuid FOR UPDATE`, entry); err != nil {
+			return resourceBound{}, err
+		}
+	}
+	resourceBeforeWrite()
+	if !h.resourceMay(r, project) {
+		return resourceBound{}, errResourceDenied
+	}
+	return h.resourceBoundFor(r, h.requestScope(r))
+}
+
+// resourceDeptProjects: Projekte mit Einsätzen der Abteilung – für den Verlauf, bevor das Löschen sie mitnimmt.
+func resourceDeptProjects(ctx context.Context, tx pgx.Tx, dept string) ([]string, error) {
+	rows, err := tx.Query(ctx, `SELECT DISTINCT project_id::text FROM project_resources WHERE department_id = $1::uuid AND removed_at IS NULL`, dept)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 // resourceSubject: wählbar? Unbekannt, stillgelegt und fremd sind nicht unterscheidbar.
@@ -625,10 +683,6 @@ func (h *Handler) resourceSave(r *http.Request, id, uid string) (string, error) 
 	case len([]rune(note)) > 500:
 		return "", budgetInput{"Die Notiz ist zu lang (höchstens 500 Zeichen)."}
 	}
-	bound, err := h.resourceBoundFor(r)
-	if err != nil {
-		return "", err
-	}
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return "", err
@@ -636,6 +690,10 @@ func (h *Handler) resourceSave(r *http.Request, id, uid string) (string, error) 
 	defer func() { _ = tx.Rollback(ctx) }()
 	// nacheinander je Projekt: ein doppelt abgeschicktes Formular legt nur einen Eintrag an
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('pdh_resources:' || $1, 0))`, id); err != nil {
+		return "", err
+	}
+	bound, err := h.resourceRecheck(r, tx, id, entry)
+	if err != nil {
 		return "", err
 	}
 	var oldKind, oldSubject string
@@ -691,15 +749,15 @@ func (h *Handler) resourceRemove(r *http.Request, id, uid string) (string, error
 	if err := r.ParseForm(); err != nil {
 		return "", budgetInput{"Ungültige Eingabe."}
 	}
-	bound, err := h.resourceBoundFor(r)
-	if err != nil {
-		return "", err
-	}
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return "", err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	bound, err := h.resourceRecheck(r, tx, id, entry)
+	if err != nil {
+		return "", err
+	}
 	if _, _, err := resourceLocked(ctx, tx, bound, id, entry, r.PostForm.Get("stand")); err != nil {
 		return "", err
 	}
@@ -723,29 +781,31 @@ type resourcePlanRow struct {
 
 type resourcePlan struct {
 	Failed                  bool
+	NoShifts                bool // ohne „Schichtplan ansehen“ werden keine Personen und Abteilungen gezeigt
 	Label, Prev, Next, Week string
 	Rows                    []resourcePlanRow
 }
 
 // resourceOpen: Einträge offener, sichtbarer Projekte im Zeitraum, deren Name genannt werden darf, mit
-// Hinweisen. keep grenzt zusätzlich ein (Planer: Abteilungen mit „Schichtplan ansehen“).
+// Hinweisen für genau diesen Zeitraum. keep grenzt zusätzlich ein (Planer: Abteilungen mit „Schichtplan ansehen“).
 func (h *Handler) resourceOpen(r *http.Request, from, to string, keep func(resourceEntry) bool) ([]resourceEntry, map[string][]resourceHint, error) {
-	bound, err := h.resourceBoundFor(r)
+	scope := h.requestScope(r)
+	bound, err := h.resourceBoundFor(r, scope)
 	if err != nil {
 		return nil, nil, err
 	}
-	all, err := h.resourceLoad(r.Context(), "")
+	all, err := h.resourceLoad(r.Context(), "", from, to)
 	if err != nil {
 		return nil, nil, err
 	}
-	sees := h.resourceSight(r)
+	sees := h.resourceSight(r, scope)
 	var list []resourceEntry
 	for _, e := range all {
-		if e.To >= from && e.From <= to && bound.shows(e.Kind, e.Subject, e.PersonDept) && (keep == nil || keep(e)) && sees(e.ProjectID) {
+		if bound.shows(e.Kind, e.Subject, e.PersonDept) && (keep == nil || keep(e)) && sees(e.ProjectID) {
 			list = append(list, e)
 		}
 	}
-	hints, err := h.resourceHints(r, all, list, sees)
+	hints, err := h.resourceHints(r, all, list, sees, from, to)
 	return list, hints, err
 }
 
@@ -760,6 +820,7 @@ func (h *Handler) resourcePlanFor(r *http.Request, week string) *resourcePlan {
 		Prev: start.AddDate(0, 0, -7*resourceWeeks).Format(dayISO), Next: start.AddDate(0, 0, 7*resourceWeeks).Format(dayISO)}
 	limit := &PlannerData{}
 	h.plannerRightsLimit(r, limit)
+	p.NoShifts = limit.restrict && len(limit.allowed) == 0
 	list, hints, err := h.resourceOpen(r, p.Week, end.Format(dayISO), func(e resourceEntry) bool {
 		switch {
 		case !limit.restrict || e.Kind == resourceFirm:
@@ -797,8 +858,8 @@ func loadListResources(h *Handler, ctx context.Context, uid string, _ WidgetInst
 	if r == nil || err != nil {
 		return []listItem(nil), err
 	}
-	today := time.Now().In(workLocation)
-	list, hints, err := h.resourceOpen(r, today.Format(dayISO), today.AddDate(0, 0, 7*resourceWeeks).Format(dayISO), nil)
+	from, to := resourceWindow()
+	list, hints, err := h.resourceOpen(r, from, to, nil)
 	if err != nil {
 		return nil, err
 	}

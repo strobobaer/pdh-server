@@ -18,7 +18,8 @@ im Kapitel „Versionen & Updates“ an.
 - Das Dashboard-Widget „Ressourcen-Engpässe“ nennt Einsätze mit Doppelbelegung oder Abwesenheit.
 
 ### Sicherheit
-- Personen und Abteilungen außerhalb der eigenen Abteilungsgrenze werden in den Ressourcen nicht genannt, und den Grund einer Abwesenheit sieht nur, wer ihn auch im Planer sieht.
+- Personen und Abteilungen außerhalb der eigenen Abteilungsgrenze werden in den Ressourcen nicht genannt.
+- Grund und offene Anträge einer Abwesenheit sieht in den Ressourcen nur, wer die Abwesenheiten der Person sehen darf; alle anderen lesen nur „abwesend“.
 
 ## [0.82.430] – 2026-12-26
 

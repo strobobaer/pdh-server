@@ -7285,14 +7285,12 @@
   "In diesem Zeitraum ist nichts geplant.": "За овој период ништо не е планирано.",
   "Noch nichts geplant.": "Сè уште ништо не е планирано.",
   "Ressourcen": "Ресурси",
-  "Übrige Buchungen (ohne eigene Zeile)": "Останати книжења (без сопствен ред)",
   "Ändern": "Измени",
   "Projekteinsätze": "Ангажмани по проекти",
   "Ressourcen-Engpässe": "Тесни грла кај ресурсите",
   "In den nächsten Wochen ist kein Einsatz doppelt belegt oder von Abwesenheit betroffen.": "Во следните недели нема двојни ангажмани ниту ангажмани погодени од отсуство.",
   "Geplante Projekteinsätze der nächsten acht Wochen mit Doppelbelegung oder Abwesenheit": "Планирани ангажмани во следните осум недели со двојно ангажирање или отсуство",
   "Dafür fehlt das Recht, Projekte zu sehen.": "Недостасува правото за преглед на проекти.",
-  "anderes Projekt": "друг проект",
   "Bitte Person, Abteilung oder Fremdfirma aus der Liste wählen.": "Изберете лице, оддел или надворешна фирма од списокот.",
   "Bitte Beginn und Ende eingeben.": "Внесете почеток и крај.",
   "Höchstens fünf Jahre je Eintrag.": "Најмногу пет години по запис.",
@@ -7301,5 +7299,8 @@
   "Eintrag nicht gefunden – bitte die Seite neu laden.": "Записот не е пронајден – освежете ја страницата.",
   "Der Eintrag wurde inzwischen geändert. Nicht gespeichert, deine Eingaben bleiben stehen. Bitte die Seite neu laden, vergleichen und erneut speichern.": "Записот во меѓувреме е изменет. Не е зачувано, вашиот внес останува. Освежете ја страницата, споредете и зачувајте повторно.",
   "Keine Berechtigung: Zum Ändern braucht es „Projekte bearbeiten“.": "Немате дозвола: за измена е потребно „Уредување проекти“.",
-  "Ohne die verbundene Wartung: Du darfst sie nicht sehen.": "Без поврзаното одржување: не смееш да го гледаш."
+  "Ohne die verbundene Wartung: Du darfst sie nicht sehen.": "Без поврзаното одржување: не смееш да го гледаш.",
+  "auch in einem anderen Projekt eingeplant": "планиран и во друг проект",
+  "Übrige und nicht einzeln sichtbare Buchungen": "Останати и поединечно невидливи книжења",
+  "Personen und Abteilungen werden hier nicht gezeigt: Dafür fehlt dir das Recht „Schichtplan ansehen“.": "Лицата и одделите не се прикажуваат тука: ти недостасува правото „Преглед на распоред на смени“."
 }

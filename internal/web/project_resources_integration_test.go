@@ -277,8 +277,12 @@ func TestResourceBookedHoursCountOnce(t *testing.T) {
 	if s := r.sum("Anna"); s == nil || s.Booked != "–" || s.Planned != "16,00 h" {
 		t.Errorf("Leser sieht Stunden: %+v", s)
 	}
-	if s := r.sum(dept); s == nil || s.Booked != "–" || r.Unplanned != "" {
-		t.Errorf("Leser Abteilung: %+v, ohne Eintrag %q", s, r.Unplanned)
+	// nichts einzeln sichtbar: alles steht in der einen Restzeile
+	if s := r.sum(dept); s == nil || s.Booked != "–" || r.Unplanned != "3,75 h" {
+		t.Errorf("Leser Abteilung: %+v, Rest %q", s, r.Unplanned)
+	}
+	if _, body := e.get(reader, e.project); !strings.Contains(body, "Übrige und nicht einzeln sichtbare Buchungen") {
+		t.Error("Restzeile fehlt")
 	}
 
 	// Eintrag außerhalb der eigenen Abteilungsgrenze: ohne Name, Notiz und gebuchte Stunden, nicht änderbar
@@ -333,19 +337,20 @@ func TestResourceHints(t *testing.T) {
 			t.Errorf("%s: %s", name, h)
 		}
 	}
-	if h := hints(planner, vac); !strings.Contains(h, "Urlaub") {
-		t.Errorf("Urlaub im Planer: %s", h)
+	// ohne Recht an Abwesenheiten auch mit Schichtplan kein Grund
+	if h := hints(planner, vac); strings.Contains(h, "Urlaub") || !strings.Contains(h, "abwesend") {
+		t.Errorf("Urlaub mit Schichtplan: %s", h)
 	}
 	if h := hints(bare, vac); strings.Contains(h, "Urlaub") || !strings.Contains(h, "abwesend") {
 		t.Errorf("Urlaub ohne Planer: %s", h)
 	}
-	// verborgenes Projekt: nur „anderes Projekt“, ohne Namen
+	// verborgenes Projekt: ohne Namen
 	e.exec(`UPDATE projects SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, e.other, e.ovEnv.plant("RES-Fremd ", e.dB))
 	e.warm()
 	scoped := e.boss("Grenze", e.dA, "shifts.view@"+e.dA)
 	e.warm()
 	if code, _ := e.get(scoped, e.other); code == http.StatusForbidden {
-		if h := hints(scoped, mine); !strings.Contains(h, "anderes Projekt") || strings.Contains(h, "Nebenprojekt") {
+		if h := hints(scoped, mine); !strings.Contains(h, "in einem anderen Projekt") || strings.Contains(h, "Nebenprojekt") {
 			t.Errorf("verborgenes Projekt: %s", h)
 		}
 	} else {

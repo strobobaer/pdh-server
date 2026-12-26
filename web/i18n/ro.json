@@ -7285,14 +7285,12 @@
   "In diesem Zeitraum ist nichts geplant.": "Nu este nimic planificat în această perioadă.",
   "Noch nichts geplant.": "Încă nu este nimic planificat.",
   "Ressourcen": "Resurse",
-  "Übrige Buchungen (ohne eigene Zeile)": "Alte înregistrări (fără rând propriu)",
   "Ändern": "Modifică",
   "Projekteinsätze": "Alocări pe proiecte",
   "Ressourcen-Engpässe": "Blocaje de resurse",
   "In den nächsten Wochen ist kein Einsatz doppelt belegt oder von Abwesenheit betroffen.": "În săptămânile următoare nicio alocare nu este dublată sau afectată de absențe.",
   "Geplante Projekteinsätze der nächsten acht Wochen mit Doppelbelegung oder Abwesenheit": "Alocările planificate în următoarele opt săptămâni cu dublă alocare sau absență",
   "Dafür fehlt das Recht, Projekte zu sehen.": "Lipsește dreptul de a vedea proiectele.",
-  "anderes Projekt": "alt proiect",
   "Bitte Person, Abteilung oder Fremdfirma aus der Liste wählen.": "Alegeți din listă o persoană, un departament sau o firmă externă.",
   "Bitte Beginn und Ende eingeben.": "Introduceți începutul și sfârșitul.",
   "Höchstens fünf Jahre je Eintrag.": "Cel mult cinci ani pe înregistrare.",
@@ -7301,5 +7299,8 @@
   "Eintrag nicht gefunden – bitte die Seite neu laden.": "Înregistrarea nu a fost găsită – reîncărcați pagina.",
   "Der Eintrag wurde inzwischen geändert. Nicht gespeichert, deine Eingaben bleiben stehen. Bitte die Seite neu laden, vergleichen und erneut speichern.": "Înregistrarea a fost modificată între timp. Nu s-a salvat, datele introduse rămân. Reîncărcați pagina, comparați și salvați din nou.",
   "Keine Berechtigung: Zum Ändern braucht es „Projekte bearbeiten“.": "Fără permisiune: pentru modificare este necesar dreptul „Editare proiecte”.",
-  "Ohne die verbundene Wartung: Du darfst sie nicht sehen.": "Fără întreținerea asociată: nu ai voie să o vezi."
+  "Ohne die verbundene Wartung: Du darfst sie nicht sehen.": "Fără întreținerea asociată: nu ai voie să o vezi.",
+  "auch in einem anderen Projekt eingeplant": "planificat și într-un alt proiect",
+  "Übrige und nicht einzeln sichtbare Buchungen": "Alte înregistrări și cele invizibile individual",
+  "Personen und Abteilungen werden hier nicht gezeigt: Dafür fehlt dir das Recht „Schichtplan ansehen“.": "Persoanele și departamentele nu sunt afișate aici: îți lipsește dreptul „Vizualizare plan de ture”."
 }

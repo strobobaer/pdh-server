@@ -7285,14 +7285,12 @@
   "In diesem Zeitraum ist nichts geplant.": "Nothing is planned in this period.",
   "Noch nichts geplant.": "Nothing planned yet.",
   "Ressourcen": "Resources",
-  "Übrige Buchungen (ohne eigene Zeile)": "Other bookings (without their own row)",
   "Ändern": "Change",
   "Projekteinsätze": "Project assignments",
   "Ressourcen-Engpässe": "Resource bottlenecks",
   "In den nächsten Wochen ist kein Einsatz doppelt belegt oder von Abwesenheit betroffen.": "No assignment in the coming weeks is double-booked or affected by absence.",
   "Geplante Projekteinsätze der nächsten acht Wochen mit Doppelbelegung oder Abwesenheit": "Planned project assignments of the next eight weeks with double booking or absence",
   "Dafür fehlt das Recht, Projekte zu sehen.": "You lack the right to view projects.",
-  "anderes Projekt": "another project",
   "Bitte Person, Abteilung oder Fremdfirma aus der Liste wählen.": "Please choose a person, department or external company from the list.",
   "Bitte Beginn und Ende eingeben.": "Please enter start and end.",
   "Höchstens fünf Jahre je Eintrag.": "At most five years per entry.",
@@ -7301,5 +7299,8 @@
   "Eintrag nicht gefunden – bitte die Seite neu laden.": "Entry not found – please reload the page.",
   "Der Eintrag wurde inzwischen geändert. Nicht gespeichert, deine Eingaben bleiben stehen. Bitte die Seite neu laden, vergleichen und erneut speichern.": "The entry has been changed in the meantime. Not saved, your input is kept. Please reload the page, compare and save again.",
   "Keine Berechtigung: Zum Ändern braucht es „Projekte bearbeiten“.": "No permission: changing requires “Edit projects”.",
-  "Ohne die verbundene Wartung: Du darfst sie nicht sehen.": "Without the linked maintenance: you are not allowed to see it."
+  "Ohne die verbundene Wartung: Du darfst sie nicht sehen.": "Without the linked maintenance: you are not allowed to see it.",
+  "auch in einem anderen Projekt eingeplant": "also planned in another project",
+  "Übrige und nicht einzeln sichtbare Buchungen": "Other and not individually visible bookings",
+  "Personen und Abteilungen werden hier nicht gezeigt: Dafür fehlt dir das Recht „Schichtplan ansehen“.": "People and departments are not shown here: you lack the permission “View shift plan”."
 }
