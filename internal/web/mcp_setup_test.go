@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Wächter (Entwurf Paket 3, Regel 1): Kein angemeldeter Bereich liest oder schreibt ein
@@ -78,5 +79,34 @@ func TestMCPSetupValidateValues(t *testing.T) {
 	}
 	if err := a.check(map[string]any{"name": "abc"}, true); err == nil {
 		t.Error("direktes Feld als Vorschlag angenommen")
+	}
+}
+
+// Beide neuen Ansichten mit Daten darstellen: der Abschnitt „KI-Änderungen“ steht nur im neuen
+// Rahmen und fiele sonst erst im Betrieb auf.
+func TestMCPSetupPagesRender(t *testing.T) {
+	tmpl := loadTestTemplates(t)
+	now := time.Now()
+	lines := []setupDiffLine{{Label: "Name", Old: "alt", New: "neu"}}
+	d := MCPAccessData{BaseData: BaseData{NewFrame: true, Page: "mcp"}, Section: "aenderungen",
+		Changes: []setupChangeView{{ID: "c1", AreaLabel: "Kategorie", Title: "Offen", Created: now, Lines: lines},
+			{ID: "c2", AreaLabel: "Kategorie", Title: "Erledigt", Created: now, New: true, UndoneAt: &now}}}
+	out := renderPage(t, tmpl, "mcp_access", d)
+	for _, want := range []string{"/mcp-zugang/aenderung/c1/zuruecknehmen", "Vorher", "alt", "neu", "Erledigt"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("KI-Änderungen ohne %q", want)
+		}
+	}
+	if strings.Contains(out, "/mcp-zugang/aenderung/c2/") {
+		t.Error("Zurückgenommenes lässt sich noch einmal zurücknehmen")
+	}
+	p := MCPSetupProposalData{BaseData: BaseData{Page: "mcp-proposals"}, Pending: true, CanApply: true,
+		P:    &mcpProposalRow{ID: "p1", Summary: "Wartungsplan", OwnerName: "Test", Created: now, Expires: now.Add(time.Hour)},
+		Rows: []setupProposalRowView{{Field: "active", Label: "Eingeschaltet", Old: "nein", New: "ja", Allowed: true}}}
+	out = renderPage(t, tmpl, "mcp_setup_proposal", p)
+	for _, want := range []string{"/ki-vorschlag/p1/einrichten", `name="field" value="active"`, "/ki-vorschlag/p1/verwerfen"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Vorschlag ohne %q", want)
+		}
 	}
 }
