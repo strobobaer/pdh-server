@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.431] – 2026-12-26
+
+### Neu
+- Jedes Projekt hat in der neuen Oberfläche den Reiter „Ressourcen“: Person, Abteilung oder Fremdfirma mit Zeitraum und geplanten Stunden, daneben die gebuchten Stunden.
+- Der Planer zeigt im Reiter „Projekteinsätze“ alle Einsätze der nächsten Wochen und weist auf Doppelbelegung und Abwesenheit hin, ohne etwas zu sperren.
+- Das Dashboard-Widget „Ressourcen-Engpässe“ nennt Einsätze mit Doppelbelegung oder Abwesenheit.
+
+### Sicherheit
+- Personen und Abteilungen außerhalb der eigenen Abteilungsgrenze werden in den Ressourcen nicht genannt.
+- Grund und offene Anträge einer Abwesenheit sieht in den Ressourcen nur, wer die Abwesenheiten der Person sehen darf; alle anderen lesen nur „abwesend“.
+
 ## [0.82.430] – 2026-12-26
 
 ### Neu

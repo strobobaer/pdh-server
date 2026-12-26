@@ -168,6 +168,7 @@ func plannerBand(b *BaseData, d *PlannerData) []ribbonGroup {
 		tab("shifts", "Schichtplan", "ti-calendar-week", true, ""),
 		tab("absences", "Urlaub & Abwesenheit", "ti-beach", true, ""),
 		tab("maintenance", "Wartungsplanung", recordIcon("maintenance_task"), d.CanMaintView, l("Dafür fehlt das Recht, Wartungen zu sehen.")),
+		tab("resources", "Projekteinsätze", "ti-users-group", d.CanResView, l("Dafür fehlt das Recht, Projekte zu sehen.")),
 		tab("models", "Schichtmodelle & Vorlagen", "ti-template", d.CanPlan, plan),
 		tab("settings", "Einstellungen", "ti-settings", d.CanPlan, plan),
 	}

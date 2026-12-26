@@ -305,7 +305,7 @@ func projectPageActs(b *BaseData) pageActs {
 }
 
 // projectDetailTabs: die Reiter der Detailseite (project_detail.gohtml).
-var projectDetailTabs = []workTab{{"overview", "Übersicht", "ti-layout-dashboard"}, {"milestones", "Meilensteine", "ti-diamond"}, {"plan", "Zeitplan", "ti-chart-bar"}, {"budget", "Budget", "ti-coin"}, {"fields", "Feldsätze", "ti-forms"},
+var projectDetailTabs = []workTab{{"overview", "Übersicht", "ti-layout-dashboard"}, {"milestones", "Meilensteine", "ti-diamond"}, {"plan", "Zeitplan", "ti-chart-bar"}, {"budget", "Budget", "ti-coin"}, {"resources", "Ressourcen", "ti-users-group"}, {"fields", "Feldsätze", "ti-forms"},
 	{"docs", "Dokumente", "ti-paperclip"}, {"links", "Verknüpfungen", "ti-link"}, {"history", "Historie", "ti-history"}}
 
 // projectRecordGroups: die Gruppen zum gewählten Projekt (auch für die Kurzansicht).
