@@ -138,10 +138,10 @@ func TestReviewClassicDowntimeForParticipant(t *testing.T) {
 	e.h.infra = infrastructure.NewService(infrastructure.NewRepository(e.pool))
 	u := e.person("zrvbet", e.roleNone)
 	other := e.id(`INSERT INTO infrastructure (name, type) VALUES ($1, 'plant') RETURNING id::text`, "ZRV Fremd "+e.sfx)
-	e.exec(`INSERT INTO infrastructure_responsible (infrastructure_id, responsible_to) VALUES ($1::uuid, $2::uuid)`, e.infraA, u.ID)
+	e.exec(`UPDATE infrastructure SET responsible_to = $2::uuid WHERE id = $1::uuid`, e.infraA, u.ID)
 	t.Cleanup(func() {
 		e.exec(`DELETE FROM downtimes WHERE infrastructure_id = ANY($1::uuid[])`, []string{e.infraA, other})
-		e.exec(`DELETE FROM infrastructure_responsible WHERE responsible_to = $1::uuid`, u.ID)
+		e.exec(`UPDATE infrastructure SET responsible_to = NULL WHERE responsible_to = $1::uuid`, u.ID)
 		e.exec(`DELETE FROM infrastructure WHERE id = $1::uuid`, other)
 	})
 	for plant, note := range map[string]string{e.infraA: "ZRVMEIN" + e.sfx, other: "ZRVFREMD" + e.sfx} {
