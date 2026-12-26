@@ -17,7 +17,7 @@ System sollte erst dann funktionieren“. Entschieden:
 3. Jede Änderung ist im Verlauf als „über den KI-Zugang“ erkennbar.
 
 **Nicht enthalten:** direkte Schreibwerkzeuge für Fremddatenbanken; Scharfschalten durch die KI; andere KI-Anbieter als Claude; Protokollversion 2026-07-28;
-Wartungsaufträge, Material, Zeiten, Löschen (Paket 4, eigener Entwurf).
+Wartungsaufträge, Material, Zeiten (Paket 4, eigener Entwurf). Löschen siehe „Löschen nur mit Bestätigung“ (26.12.2026).
 
 **Darf nicht passieren:** Die KI kann mehr als die Person im PDH. Ein Fremder bekommt über die Anmeldung einen Zugang. Das PDH braucht den Connector zum Laufen.
 Vorhandene Zugangsschlüssel (`pdhmcp_…`) hören auf zu funktionieren.
@@ -203,6 +203,23 @@ Welches Schreibrecht nötig ist, sagt **jedes Werkzeug selbst** statt pauschal `
 ### Rechte
 Neu **`mcp.work`** „KI-Zugang (MCP): Störungen, Tickets und Aufgaben anlegen und ändern“, per Migration an Rollen mit `mcp.write`; weitere Rollen (z. B. Techniker, mit `mcp.use` und `mcp.connect`) gibt der Administrator frei. Nötig sind Stufe „anlegen und ändern“ (Verbindung oder
 Schlüssel „lesen und schreiben“), `mcp.work` und das Fachrecht am Vorgang. Vorhandene Schreib-Schlüssel dieser Personen können die neuen Werkzeuge damit sofort; das steht im Änderungsprotokoll.
+
+### Löschen nur mit Bestätigung (Anwender 26.12.2026: „ja mit extra Nachfragen“; 0.82.429)
+- Die KI **beantragt** nur (`work_delete_request`, `destructiveHint`). Gelöscht wird erst, wenn dieselbe Person den Antrag angemeldet im Browser bestätigt
+  (nie Schlüssel, Token, App, MCP, Terminal, Leitstand, Karte). Haken „Ja, endgültig löschen“ plus Nachfrage; Ablehnen möglich; 24 Stunden gültig.
+- **Kennwort bei jeder Bestätigung** (Anwender 26.12.2026: „ja, Kennwortabfrage beim Löschen einbauen“), Prüfung und Anmeldebremse wie auf der Freigabeseite
+  (`checkPersonPassword`, Verfahren `ki-loeschung`), kein Merkfenster; Ablehnen ohne. Ohne Kennwort, bei fälligem Wechsel oder „Nur SSO“ ohne Ausnahme: nur Ablehnen.
+- Nur vorhandene Löschwege: **Aufgaben** (`tasks.admin` in der Abteilung, wie `DELETE /api/v1/tasks/{id}`). **Störungen und Tickets haben im PDH keinen
+  Löschweg** und bleiben unlöschbar; ein solcher Weg wäre eine eigene Entscheidung des Anwenders.
+- Rechte, Stammabteilung, Anlage im Bau und Archiv werden beim Beantragen und beim Bestätigen geprüft; unter der Sperre des Vorgangs zusätzlich: Antrag
+  offen, Zugang gültig, Stand samt Anhängen, Zeiten und Material unverändert.
+- Anzeige mit Ersteller, Anlagedatum, Status, Beschreibungsanfang; Hinweis mit früherem Wortlaut, wenn Titel oder Beschreibung in den letzten 30 Tagen über die
+  KI geändert wurden (`work_update` schreibt dafür Alt und Neu in den Verlauf). Begründung als „Angabe der KI“, ohne Steuer- und Formatzeichen.
+- Offene Terminal-Arbeit (`work_sessions` ohne Zeitbuchung) blockiert. Meilensteine und Verweise aus Störungen, Tickets und Messmitteln stehen dabei und im Stand.
+- Vor dem Festschreiben werden Zeiten, Terminal-Arbeit und Anhänge noch einmal geprüft. Grenze: Was zwischen dieser Abfrage und dem Commit entsteht, bleibt
+  ohne Aufgabe zurück. Die Seite `/mcp-zugang` ist nie einbettbar.
+- Gebuchte Zeit blockiert (strenger als der Löschweg selbst, damit keine Buchung ins Leere zeigt). Lagerbuchungen: verworfen und archiviert wie sonst.
+- Oberfläche nur im neuen Rahmen (Seite „KI-Zugang“ → „Löschanträge“), Kachel „KI-Zugang“ zählt offene Anträge. Tabelle `mcp_delete_requests` (Migration 480).
 
 ---
 

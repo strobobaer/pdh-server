@@ -634,6 +634,8 @@ type Handler struct {
 	purgeBackupHook  func(ctx context.Context, userID string, withUploads bool) (runID, name string, err error)
 	purgeVisibleHook func(purgeActor, extsync.PurgeItem) bool // nur Tests: Sicht auf einen Vorgang
 	purgeAllowedHook func(a purgeActor, profileID string, gone bool, it extsync.PurgeItem) bool
+	// mcpDeleteHook: nur Tests – läuft zwischen Prüfung und Festschreiben einer bestätigten Löschung.
+	mcpDeleteHook func()
 	// syncReaderHook ersetzt in Tests das Lesen des Aufbaus der Fremddatenbank (sync_pages.go); nil = echt.
 	syncReaderHook func(ctx context.Context, connectionID string) (syncReader, extsync.Dialect, map[string]string, error)
 	// syncLookupsHook ersetzt in Tests das Laden der Nachschlagetabellen der Vorschau; nil = echt.
@@ -856,8 +858,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/mcp-zugang", h.MCPAccessPage) // KI-Zugang (MCP): Zugangsschlüssel (mcp_tokens.go)
 	r.Post("/mcp-zugang", h.MCPTokenCreateWeb)
 	r.Post("/mcp-zugang/{id}/revoke", h.MCPTokenRevokeWeb)
-	r.Post("/mcp-zugang/verbinden", h.MCPConnectWeb)         // „Mit Claude verbinden“ (mcp_oauth.go)
-	r.Post("/mcp-zugang/connector", h.MCPConnectorSwitchWeb) // Schalter „Verbindung von außen erlauben“
+	r.Post("/mcp-zugang/verbinden", h.MCPConnectWeb)          // „Mit Claude verbinden“ (mcp_oauth.go)
+	r.Post("/mcp-zugang/connector", h.MCPConnectorSwitchWeb)  // Schalter „Verbindung von außen erlauben“
+	r.Post("/mcp-zugang/loeschen/{id}", h.MCPDeleteDecideWeb) // Löschantrag bestätigen oder ablehnen (mcp_delete.go)
 	r.Get("/oauth/consent", h.MCPConsentPage)
 	r.Post("/oauth/consent", h.MCPConsentWeb)
 	r.Get("/ki-vorschlaege", h.MCPProposalsPage)                    // Liste der Vorschläge, die die Person ansehen darf (mcp_proposals.go)
