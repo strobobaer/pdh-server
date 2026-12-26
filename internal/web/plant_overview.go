@@ -8,7 +8,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/users"
 )
@@ -134,13 +135,28 @@ func (h *Handler) plantSightFor(r *http.Request, unitOf func(typ string, inUnit 
 	if err != nil {
 		return s, err
 	}
+	// Mitglieder mit „Investitionen“ haben an ihrer Anlage im Bau keine Abteilungsgrenze (wie hasPermRec)
+	var open []string
+	for _, id := range all {
+		if cs.Open[id] {
+			open = append(open, id)
+		}
+	}
+	member := h.recordRights(r, "infrastructure", open, "infrastructure.view", "infrastructure.edit")
+	for id := range member {
+		allowed[id] = true
+	}
 	if len(also) > 0 {
 		extra, err := h.infraScopeAllowed(ctx, u, all, also...)
 		if err != nil {
 			return s, err
 		}
+		memberAlso := h.recordRights(r, "infrastructure", open, also...)
 		for id := range allowed {
-			if !extra[id] {
+			if member[id] && memberAlso[id] {
+				continue
+			}
+			if !extra[id] || (member[id] && !memberAlso[id]) {
 				delete(allowed, id)
 			}
 		}
@@ -219,44 +235,47 @@ func (h *Handler) recordRights(r *http.Request, ref string, ids []string, perms 
 	return out
 }
 
-// plantCond: Bedingung für eine Quelle der Ampel ab Platzhalter len(*args)+1: Sicht wie die Liste und
-// ohne die Datensätze, für die das Recht fehlt. Ohne Recht zählt die Quelle nichts.
-func (h *Handler) plantCond(r *http.Request, sc *deptScope, src plantSource, alias string, nodes []string, args *[]any) (string, error) {
-	if !h.hasAnyPerm(r, src.perms...) {
-		return " AND FALSE", nil
+// plantOpen: die offenen Vorgänge einer Quelle an den Knoten. Tickets samt denen der Meldungen an der
+// Anlage (infra_nok_tickets), auch wenn das Ticket inzwischen woanders liegt – wie im Aggregat.
+func (h *Handler) plantOpen(ctx context.Context, src plantSource, nodes []string) ([]string, error) {
+	q := `SELECT id::text FROM ` + src.table + ` WHERE infrastructure_id = ANY($1::uuid[]) AND ` + src.open
+	if src.ref == "ticket" {
+		q += ` UNION SELECT y.id::text FROM infra_nok_tickets x JOIN tickets y ON y.id = x.ticket_id
+			WHERE x.kind = '' AND x.infrastructure_id = ANY($1::uuid[])
+			  AND y.status::text IN ('open','in_progress','pending') AND y.archived_at IS NULL`
 	}
-	ctx := r.Context()
-	rows, err := h.db.Query(ctx, `SELECT id::text FROM `+src.table+` WHERE infrastructure_id = ANY($1::uuid[]) AND `+src.open, nodes)
+	rows, err := h.db.Query(ctx, q, nodes)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return "", err
-		}
-		ids = append(ids, id)
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// plantAllowed: die Vorgänge, die zählen dürfen (Positivliste); ohne Recht keiner.
+func (h *Handler) plantAllowed(r *http.Request, src plantSource, nodes []string) ([]string, error) {
+	out := []string{}
+	if !h.hasAnyPerm(r, src.perms...) {
+		return out, nil
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return "", err
+	ids, err := h.plantOpen(r.Context(), src, nodes)
+	if err != nil {
+		return nil, err
 	}
 	may := h.recordRights(r, src.ref, ids, src.perms...)
-	denied := []string{}
 	for _, id := range ids {
-		if !may[id] {
-			denied = append(denied, id)
+		if may[id] {
+			out = append(out, id)
 		}
 	}
+	return out, nil
+}
+
+// plantCond: Bedingung für eine Quelle der Ampel ab Platzhalter len(*args)+1: Sicht wie die Liste und
+// nur die freigegebenen Datensätze.
+func plantCond(sc *deptScope, src plantSource, alias string, allowed []string, args *[]any) string {
 	cond, a := sightSQL(sc, src.ref, alias, len(*args))
-	*args = append(*args, a...)
-	if len(denied) > 0 {
-		*args = append(*args, denied)
-		cond += fmt.Sprintf(" AND %s.id <> ALL($%d::uuid[])", alias, len(*args))
-	}
-	return cond, nil
+	*args = append(append(*args, a...), allowed)
+	return cond + fmt.Sprintf(" AND %s.id = ANY($%d::uuid[])", alias, len(*args))
 }
 
 // plantStats: die Ampelzahlen je gezählter Anlage (eine Abfrage für alle).
@@ -277,22 +296,20 @@ func (h *Handler) plantStats(r *http.Request, s plantSight) (map[string]watchSta
 	sc := h.requestScope(r)
 	args := []any{roots, ids}
 	var c watchStatsCond
-	var err error
-	cond := func(key, alias string) string {
+	for _, q := range []struct {
+		key     string
+		aliases []string
+		out     []*string
+	}{{"fault", []string{"wf"}, []*string{&c.Fault}}, {"maintenance", []string{"wm"}, []*string{&c.Maint}},
+		{"ticket", []string{"wt", "y"}, []*string{&c.Ticket, &c.Nok}}, {"task", []string{"wa"}, []*string{&c.Task}}} {
+		src := plantSources[q.key]
+		allowed, err := h.plantAllowed(r, src, ids)
 		if err != nil {
-			return ""
+			return nil, err
 		}
-		var v string
-		v, err = h.plantCond(r, sc, plantSources[key], alias, ids, &args)
-		return v
-	}
-	c.Fault = cond("fault", "wf")
-	c.Maint = cond("maintenance", "wm")
-	c.Ticket = cond("ticket", "wt")
-	c.Task = cond("task", "wa")
-	c.Nok = cond("ticket", "y")
-	if err != nil {
-		return nil, err
+		for i, alias := range q.aliases {
+			*q.out[i] = plantCond(sc, src, alias, allowed, &args)
+		}
 	}
 	if h.hasAnyPerm(r, permSetupView, permSetupEdit) {
 		v, a := sightSQL(sc, setupRef, "ws", len(args))
@@ -311,6 +328,40 @@ func (h *Handler) plantStats(r *http.Request, s plantSight) (map[string]watchSta
 	}
 	scanWatchStats(rows, out)
 	return out, rows.Err()
+}
+
+// plantDown: die Anlagen aus ids mit laufendem Stillstand (Bau-Sperre wie in der Liste).
+func (h *Handler) plantDown(ctx context.Context, ids []string, scope *deptScope) ([]string, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	lock, args := sightLockCond(scope, "t", 1)
+	if lock != "" {
+		lock = " AND " + lock
+	}
+	rows, err := h.db.Query(ctx, `SELECT DISTINCT t.infrastructure_id::text FROM downtimes t
+		WHERE t.infrastructure_id = ANY($1::uuid[]) AND t.ended_at IS NULL AND t.archived_at IS NULL`+lock,
+		append([]any{ids}, args...)...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// plantStopped: stehende Lebenszeichen je gezählter Anlage, jedes einmal (eine Anlage kann unter
+// mehreren obersten Knoten hängen: sichtbar, verborgen, wieder sichtbar).
+func plantStopped(cards map[string]cardHandshakes, visible map[string]InfraNodeView, unitID func(string) string) map[string]int {
+	out := map[string]int{}
+	seen := map[string]bool{}
+	for _, c := range cards {
+		for _, hs := range c.list {
+			if _, ok := visible[hs.infra]; ok && hs.Stopped && !seen[hs.ID] {
+				seen[hs.ID] = true
+				out[unitID(hs.infra)]++
+			}
+		}
+	}
+	return out
 }
 
 // plantOverviewFor: die Übersicht für die angemeldete Person.
@@ -335,20 +386,14 @@ func (h *Handler) plantOverviewFor(r *http.Request) (plantOverview, error) {
 		return node
 	}
 	// Lebenszeichen, die stehen (wie die Karten der Schnellübersicht): einmal über die obersten Knoten
-	stopped := map[string]int{}
+	var stopped map[string]int
 	var tops []string
 	for _, id := range s.ids() {
 		if _, ok := s.nodes[s.nodes[id].ParentID]; !ok {
 			tops = append(tops, id)
 		}
 	}
-	for _, c := range h.watchHandshakesFor(ctx, tops, h.constructionSight(r)) {
-		for _, hs := range c.list {
-			if _, ok := s.nodes[hs.infra]; ok && hs.Stopped {
-				stopped[unitID(hs.infra)]++
-			}
-		}
-	}
+	stopped = plantStopped(h.watchHandshakesFor(ctx, tops, h.constructionSight(r)), s.nodes, unitID)
 	down := map[string]bool{}
 	u := getUser(r)
 	dr, dids, scope, err := h.downtimeSightIDs(ctx, u.ID)
@@ -357,16 +402,12 @@ func (h *Handler) plantOverviewFor(r *http.Request) (plantOverview, error) {
 	}
 	if o.CanDown = dr != nil; o.CanDown {
 		dids = slices.DeleteFunc(dids, func(id string) bool { _, ok := s.nodes[id]; return !ok })
-		if len(dids) > 0 {
-			entries, err := h.downtimeEntries(ctx, dids, scope, time.Now().Add(24*time.Hour), 2000) // nur laufende
-			if err != nil {
-				return o, err
-			}
-			for _, e := range entries {
-				if _, ok := s.nodes[e.InfraID]; ok && e.Running() {
-					down[unitID(e.InfraID)] = true
-				}
-			}
+		running, err := h.plantDown(ctx, dids, scope)
+		if err != nil {
+			return o, err
+		}
+		for _, id := range running {
+			down[unitID(id)] = true
 		}
 	}
 	for _, id := range s.ids() {
@@ -401,6 +442,7 @@ func (h *Handler) plantOverviewFor(r *http.Request) (plantOverview, error) {
 type plantStateData struct {
 	Total, Red, Amber, Green, Down int
 	CanDown                        bool
+	Links                          bool // Zahlen verweisen auf die gefilterte Liste (nur neuer Rahmen)
 }
 
 func loadStatPlantState(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
@@ -412,7 +454,9 @@ func loadStatPlantState(h *Handler, ctx context.Context, uid string, _ WidgetIns
 	if err != nil {
 		return nil, err
 	}
-	return &plantStateData{o.Total, o.Red, o.Amber, o.Green, o.Down, o.CanDown}, nil
+	// der klassische Rahmen kennt den Filter ?zustand= nicht
+	links := h.frameFor(ctx, h.userUIFrame(ctx, uid))
+	return &plantStateData{Total: o.Total, Red: o.Red, Amber: o.Amber, Green: o.Green, Down: o.Down, CanDown: o.CanDown, Links: links}, nil
 }
 
 // plantScore: Reihenfolge „auffälligste zuerst“.

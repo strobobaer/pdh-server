@@ -18,7 +18,7 @@ im Kapitel „Versionen & Updates“ an.
 - Neue Dashboard-Widgets „Anlagen nach Zustand“, „Auffälligste Anlagen“ und „Trockenkammern: Ausfälle“.
 
 ### Sicherheit
-- Die Statistik Trockenkammern hat ein eigenes Recht; es bekommt, wer bisher Anlagen und Auswertungen sieht, sowie die Bereichsverwaltung der Anlagen.
+- Die Statistik Trockenkammern hat ein eigenes Recht; es bekommt, wer bisher Anlagen und Auswertungen sieht (in der engeren der beiden Abteilungen, Einzelverbote gelten weiter), sowie die Bereichsverwaltung der Anlagen.
 
 ## [0.82.439] – 2026-12-26
 

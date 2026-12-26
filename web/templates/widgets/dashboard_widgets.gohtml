@@ -751,10 +751,10 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
   {{with .Data}}<a class="dw-stat c-{{.Color}}" href="{{.URL}}"><span class="v">{{.Value}}</span><span class="s{{if .Alert}} alert{{end}}">{{.Sub}}</span>{{with .Origins}}<span class="s dw-orgline">{{.}}</span>{{end}}</a>{{end}}
 {{else if eq .Def.Type "stat_plant_state"}}
   {{with .Data}}<div class="dw-plants">
-    <a class="dw-pl red" href="/infrastructure?zustand=rot"><i class="ti ti-circle-x" aria-hidden="true"></i><b>{{.Red}}</b><span>{{t "Rot"}}</span></a>
-    <a class="dw-pl amber" href="/infrastructure?zustand=gelb"><i class="ti ti-alert-circle" aria-hidden="true"></i><b>{{.Amber}}</b><span>{{t "Gelb"}}</span></a>
-    <a class="dw-pl green" href="/infrastructure?zustand=gruen"><i class="ti ti-circle-check" aria-hidden="true"></i><b>{{.Green}}</b><span>{{t "Grün"}}</span></a>{{if .CanDown}}
-    <a class="dw-pl down" href="/infrastructure?zustand=stillstand"><i class="ti {{kindIcon "downtime"}}" aria-hidden="true"></i><b>{{.Down}}</b><span>{{t "Stillstand"}}</span></a>{{end}}
+    <a class="dw-pl red"{{if .Links}} href="/infrastructure?zustand=rot"{{end}}><i class="ti ti-circle-x" aria-hidden="true"></i><b>{{.Red}}</b><span>{{t "Rot"}}</span></a>
+    <a class="dw-pl amber"{{if .Links}} href="/infrastructure?zustand=gelb"{{end}}><i class="ti ti-alert-circle" aria-hidden="true"></i><b>{{.Amber}}</b><span>{{t "Gelb"}}</span></a>
+    <a class="dw-pl green"{{if .Links}} href="/infrastructure?zustand=gruen"{{end}}><i class="ti ti-circle-check" aria-hidden="true"></i><b>{{.Green}}</b><span>{{t "Grün"}}</span></a>{{if .CanDown}}
+    <a class="dw-pl down"{{if .Links}} href="/infrastructure?zustand=stillstand"{{end}}><i class="ti {{kindIcon "downtime"}}" aria-hidden="true"></i><b>{{.Down}}</b><span>{{t "Stillstand"}}</span></a>{{end}}
   </div><div class="dw-cnt">{{t "%d Anlagen" .Total}}</div>{{else}}<div class="dw-none">{{t "Keine Berechtigung."}}</div>{{end}}
 {{else if eq .Def.Type "list_faults"}}
   <div class="dw-wv">

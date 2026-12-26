@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"pdh/internal/core/feedtext"
 	"pdh/internal/core/office"
 	"pdh/internal/core/timecheck"
 )
@@ -46,6 +47,23 @@ type chamberEvent struct {
 	Done                     *time.Time // behoben; nil = offen oder unbekannt
 	Running, Discarded       bool
 	Cause, Outcome           string
+	resolution               string
+	archived                 bool
+}
+
+// chamberDiscarded: verworfen ist ein erledigter Vorgang, dessen LETZTER Lösungseintrag „Verworfen: …“
+// heißt. Bei einer Meldung am Bauteil gilt ihr Ergebnis (Migration 493): „repariert/getauscht“ zählt
+// immer; „verworfen“ bleibt, außer ein späterer Eintrag löst den zuvor verworfenen Vorgang.
+func chamberDiscarded(done bool, outcome, resolution string) bool {
+	if !done || outcome == "repaired" || outcome == "replaced" {
+		return false
+	}
+	dropped := func(entry string) bool { return strings.HasPrefix(feedtext.Body(entry), "Verworfen:") }
+	entries := feedtext.Entries(resolution)
+	if len(entries) > 0 && dropped(entries[len(entries)-1]) {
+		return true
+	}
+	return outcome == "discarded" && !slices.ContainsFunc(entries, dropped)
 }
 
 func (e chamberEvent) hours() (float64, bool) {
@@ -128,58 +146,71 @@ func (h *Handler) chamberLoad(r *http.Request, p chamberPeriod) (chamberData, er
 		return d, nil
 	}
 	sc := h.requestScope(r)
-	failTickets := map[string]bool{} // Tickets mit nOK-Meldung am Bauteil; true = verworfen
+	var failures, faults, ticketEvents []chamberEvent
+	const nokSelect = `SELECT t.id::text, n.infrastructure_id::text, t.title, n.kind, n.position, n.created_at,
+			COALESCE(n.done_at, t.resolved_at), t.status::text, t.archived_at IS NOT NULL, COALESCE(t.resolution, ''),
+			COALESCE(NULLIF(n.cause, ''), NULLIF(CASE WHEN t.status::text IN ('open','in_progress','pending') THEN c.cause END, ''), t.root_cause, ''),
+			n.outcome
+		FROM infra_nok_tickets n JOIN tickets t ON t.id = n.ticket_id
+		LEFT JOIN infra_components c ON c.infrastructure_id = n.infrastructure_id AND c.kind = n.kind AND c.position = n.position
+		WHERE n.kind <> '' AND n.infrastructure_id = ANY($1::uuid[])`
 	if d.Tickets {
-		cond, a := sightSQL(sc, "ticket", "t", 1)
-		events, err := h.chamberQuery(ctx, `SELECT t.id::text, n.infrastructure_id::text, t.title, n.kind, n.position, n.created_at,
-				COALESCE(n.done_at, t.resolved_at), t.status::text, t.archived_at IS NOT NULL,
-				n.outcome = 'discarded' OR COALESCE(t.resolution, '') LIKE 'Verworfen: %',
-				COALESCE(NULLIF(n.cause, ''), NULLIF(CASE WHEN t.status::text IN ('open','in_progress','pending') THEN c.cause END, ''), t.root_cause, ''),
-				n.outcome
-			FROM infra_nok_tickets n JOIN tickets t ON t.id = n.ticket_id
-			LEFT JOIN infra_components c ON c.infrastructure_id = n.infrastructure_id AND c.kind = n.kind AND c.position = n.position
-			WHERE n.kind <> '' AND n.infrastructure_id = ANY($1::uuid[])`+cond+`
-			ORDER BY n.created_at, t.id`, chKindFailure, append([]any{chambers}, a...))
+		cond, a := sightSQL(sc, "ticket", "t", 3)
+		failures, err = h.chamberQuery(ctx, nokSelect+` AND n.created_at >= $2 AND n.created_at < $3`+cond+`
+			ORDER BY n.created_at, t.id`, chKindFailure, append([]any{chambers, p.From, p.end()}, a...))
 		if err != nil {
 			return d, err
 		}
-		events = h.chamberAllowed(r, events, "ticket", plantSources["ticket"].perms)
-		for _, e := range events {
-			failTickets[e.ID] = e.Discarded
-			if !e.Discarded && (d.First == nil || e.Created.Before(*d.First)) {
-				first := e.Created
-				d.First = &first
-			}
-			if !e.Created.Before(p.From) && e.Created.Before(p.end()) {
-				d.Events = append(d.Events, e)
-			}
-		}
 	}
 	for _, src := range []struct {
-		ok                bool
-		kind, ref, table string
-	}{{d.Faults, chKindFault, "fault", "faults"}, {d.Tickets, chKindTicket, "ticket", "tickets"}} {
+		ok   bool
+		kind string
+		ref  string
+		from string
+		out  *[]chamberEvent
+	}{{d.Faults, chKindFault, "fault", `COALESCE(x.root_cause, ''), '' FROM faults x`, &faults},
+		{d.Tickets, chKindTicket, "ticket", `COALESCE(x.root_cause, ''), COALESCE(n.outcome, '') FROM tickets x
+			LEFT JOIN infra_nok_tickets n ON n.ticket_id = x.id AND n.kind <> ''`, &ticketEvents}} {
 		if !src.ok {
 			continue
 		}
 		cond, a := sightSQL(sc, src.ref, "x", 3)
-		events, err := h.chamberQuery(ctx, `SELECT x.id::text, x.infrastructure_id::text, x.title, '', 0, x.created_at, x.resolved_at,
-				x.status::text, x.archived_at IS NOT NULL, COALESCE(x.resolution, '') LIKE 'Verworfen: %', COALESCE(x.root_cause, ''), ''
-			FROM `+src.table+` x WHERE x.infrastructure_id = ANY($1::uuid[]) AND x.created_at >= $2 AND x.created_at < $3`+cond+`
+		*src.out, err = h.chamberQuery(ctx, `SELECT x.id::text, x.infrastructure_id::text, x.title, '', 0, x.created_at, x.resolved_at,
+				x.status::text, x.archived_at IS NOT NULL, COALESCE(x.resolution, ''), `+src.from+`
+			WHERE x.infrastructure_id = ANY($1::uuid[]) AND x.created_at >= $2 AND x.created_at < $3`+cond+`
 			ORDER BY x.created_at, x.id`, src.kind, append([]any{nodes, p.From, p.end()}, a...))
 		if err != nil {
 			return d, err
 		}
-		for _, e := range h.chamberAllowed(r, events, src.ref, plantSources[src.ref].perms) {
-			e.Chamber = s.unit[e.Chamber]
-			d.Events = append(d.Events, e)
-		}
 	}
-	// ein Ticket mit nOK-Meldung am Bauteil ist kein zweites Ereignis
-	for i := range d.Events {
-		if dropped, ok := failTickets[d.Events[i].ID]; ok && d.Events[i].Kind == chKindTicket {
-			d.Events[i].Part = "nok"
-			d.Events[i].Discarded = d.Events[i].Discarded || dropped
+	// Tickets der Ausfälle und der Ticketliste: das Recht je Ticket nur einmal prüfen
+	var ticketIDs []string
+	for _, e := range slices.Concat(failures, ticketEvents) {
+		ticketIDs = append(ticketIDs, e.ID)
+	}
+	may := h.recordRights(r, "ticket", ticketIDs, plantSources["ticket"].perms...)
+	denied := func(e chamberEvent) bool { return !may[e.ID] }
+	failures, ticketEvents = slices.DeleteFunc(failures, denied), slices.DeleteFunc(ticketEvents, denied)
+	// ein Ticket mit Ausfall an derselben Kammer ist im Export kein zweites Ereignis
+	failed := map[string]string{}
+	for _, e := range failures {
+		failed[e.ID] = e.Chamber
+		d.Events = append(d.Events, e)
+	}
+	for _, e := range h.chamberAllowed(r, faults, "fault", plantSources["fault"].perms) {
+		e.Chamber = s.unit[e.Chamber]
+		d.Events = append(d.Events, e)
+	}
+	for _, e := range ticketEvents {
+		e.Chamber = s.unit[e.Chamber]
+		if failed[e.ID] == e.Chamber {
+			e.Part = "nok"
+		}
+		d.Events = append(d.Events, e)
+	}
+	if d.Tickets {
+		if d.First, err = h.chamberFirst(r, sc, nokSelect, chambers); err != nil {
+			return d, err
 		}
 	}
 	rows, err := h.db.Query(ctx, `SELECT c.infrastructure_id::text, c.kind, c.position, c.nok, c.last_change
@@ -218,17 +249,40 @@ func (h *Handler) chamberQuery(ctx context.Context, q, kind string, args []any) 
 	for rows.Next() {
 		e := chamberEvent{Kind: kind}
 		var status string
-		var archived bool
-		if err := rows.Scan(&e.ID, &e.Chamber, &e.Title, &e.Part, &e.Pos, &e.Created, &e.Done, &status, &archived, &e.Discarded, &e.Cause, &e.Outcome); err != nil {
+		if err := rows.Scan(&e.ID, &e.Chamber, &e.Title, &e.Part, &e.Pos, &e.Created, &e.Done, &status, &e.archived, &e.resolution, &e.Cause, &e.Outcome); err != nil {
 			return nil, err
 		}
-		if status != "resolved" && status != "closed" {
-			e.Done, e.Running = nil, !archived
+		done := status == "resolved" || status == "closed"
+		e.Discarded = chamberDiscarded(done, e.Outcome, e.resolution)
+		if !done {
+			e.Done, e.Running = nil, !e.archived
 		}
 		e.Cause = strings.TrimSpace(e.Cause)
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+// chamberFirst: der älteste erfasste (nicht verworfene) Bauteil-Ausfall, den die Person sieht –
+// getrennt vom Zeitraum, in Stapeln ab dem ältesten.
+func (h *Handler) chamberFirst(r *http.Request, sc *deptScope, nokSelect string, chambers []string) (*time.Time, error) {
+	const batch = 200
+	cond, a := sightSQL(sc, "ticket", "t", 1)
+	for offset := 0; ; offset += batch {
+		events, err := h.chamberQuery(r.Context(), nokSelect+cond+`
+			ORDER BY n.created_at, t.id LIMIT `+strconv.Itoa(batch)+` OFFSET `+strconv.Itoa(offset), chKindFailure, append([]any{chambers}, a...))
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range h.chamberAllowed(r, slices.Clone(events), "ticket", plantSources["ticket"].perms) {
+			if !e.Discarded {
+				return &e.Created, nil
+			}
+		}
+		if len(events) < batch {
+			return nil, nil
+		}
+	}
 }
 
 // chamberAllowed: nur Vorgänge, an denen die Person das Recht hat – gesammelt geprüft.
@@ -274,6 +328,7 @@ type chamberMonth struct {
 	Failures, Faults, Tickets               int
 	PFail, PFault, PTick                    int
 	NoParts                                 bool // vor der ersten Meldung: Ausfälle nicht erfasst
+	NoRight                                 bool // ohne Ticketrecht: keine Ausfälle und Tickets
 }
 
 type chamberDuration struct {
@@ -379,12 +434,14 @@ func chamberEvaluate(d chamberData, p chamberPeriod, now time.Time, lang string)
 		x := &chamberMonth{Label: m.Format("01.2006")}
 		var notes []string
 		switch {
+		case !d.Tickets:
+			x.NoRight = true
 		case d.First == nil || !next.After(*d.First):
 			x.NoParts = true
 		case d.First.After(m) && d.First.In(timecheck.Location).Day() > 1:
 			notes = append(notes, tr(lang, "Ausfälle erst ab %s erfasst", d.First.In(timecheck.Location).Format("02.01.")))
 		}
-		if p.From.After(m) || p.end().Before(next) && p.end().Before(time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, timecheck.Location)) {
+		if p.From.After(m) || p.end().Before(next) && p.To.Before(time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, timecheck.Location)) {
 			notes = append(notes, tr(lang, "nur teilweise im Zeitraum"))
 		}
 		if now.Before(next) && !now.Before(m) {
@@ -605,6 +662,8 @@ func chamberExportRows(d chamberData, lang string) ([]string, [][]string) {
 			state = tr(lang, "verworfen")
 		case e.Running:
 			state = tr(lang, "offen")
+		case e.Done == nil && e.archived:
+			state = tr(lang, "archiviert")
 		default:
 			state = tr(lang, "erledigt")
 		}

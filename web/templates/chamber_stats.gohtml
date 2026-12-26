@@ -17,12 +17,12 @@
 {{if .NoTickets}}<div class="rec-msg err"><i class="ti ti-lock"></i> {{t "Dir fehlt das Recht, Tickets anzusehen: Ausfälle je Bauteil werden nicht gezählt."}}</div>{{end}}
 {{if .NoFaults}}<div class="rec-msg err"><i class="ti ti-lock"></i> {{t "Dir fehlt das Recht, Störungen anzusehen: Störungen werden nicht gezählt."}}</div>{{end}}
 <p class="ch-note"><i class="ti ti-info-circle" aria-hidden="true"></i>
-  {{if .First}}{{t "Ausfälle je Bauteil gibt es erst seit der nOK-Meldung mit Ticket – die erste ist vom %s." .First}}{{else}}{{t "Ausfälle je Bauteil gibt es erst seit der nOK-Meldung mit Ticket – bisher ist keine erfasst."}}{{end}}
+  {{if .NoTickets}}{{else if .First}}{{t "Ausfälle je Bauteil gibt es erst seit der nOK-Meldung mit Ticket – die erste ist vom %s." .First}}{{else}}{{t "Ausfälle je Bauteil gibt es erst seit der nOK-Meldung mit Ticket – bisher ist keine erfasst."}}{{end}}
   {{t "Verworfene Meldungen zählen nicht als Ausfall. Störungen und Tickets schließen Unteranlagen ein."}}</p>
 
 {{with .Report}}
 <div class="ch-kpis">
-  <div class="card"><b>{{.Failures}}</b><span>{{t "Bauteil-Ausfälle"}}</span><small>{{t "%d laufen noch" .Running}}</small></div>
+  <div class="card"><b>{{if $.NoTickets}}–{{else}}{{.Failures}}{{end}}</b><span>{{t "Bauteil-Ausfälle"}}</span><small>{{if $.NoTickets}}{{t "keine Berechtigung"}}{{else}}{{t "%d laufen noch" .Running}}{{end}}</small></div>
   <div class="card"><b>{{.Faults}}</b><span>{{t "Störungen"}}</span></div>
   <div class="card"><b>{{.Tickets}}</b><span>{{t "Tickets"}}</span><small>{{t "mit den Tickets der Ausfälle"}}</small></div>
   <div class="card"><b>{{.Discarded}}</b><span>{{t "Verworfen"}}</span><small>{{t "nicht mitgezählt"}}</small></div>
@@ -40,7 +40,7 @@
 <div class="ch-scroll"><table class="ch-table">
   <thead><tr><th>{{t "Monat"}}</th><th>{{t "Bauteil-Ausfälle"}}</th><th>{{t "Störungen"}}</th><th>{{t "Tickets"}}</th><th>{{t "Hinweis"}}</th></tr></thead>
   <tbody>{{range .Months}}<tr><td>{{.Label}}</td>
-    <td class="ch-num">{{if .NoParts}}<span class="ch-none">{{t "nicht erfasst"}}</span>{{else}}<span>{{.Failures}}</span><i class="ch-bar" style="width:{{.PFail}}%" aria-hidden="true"></i>{{end}}</td>
+    <td class="ch-num">{{if .NoRight}}<span class="ch-none">{{t "keine Berechtigung"}}</span>{{else if .NoParts}}<span class="ch-none">{{t "nicht erfasst"}}</span>{{else}}<span>{{.Failures}}</span><i class="ch-bar" style="width:{{.PFail}}%" aria-hidden="true"></i>{{end}}</td>
     <td class="ch-num"><span>{{.Faults}}</span><i class="ch-bar ch-bar2" style="width:{{.PFault}}%" aria-hidden="true"></i></td>
     <td class="ch-num"><span>{{.Tickets}}</span><i class="ch-bar ch-bar3" style="width:{{.PTick}}%" aria-hidden="true"></i></td>
     <td class="ch-none">{{.Note}}</td></tr>{{end}}</tbody>

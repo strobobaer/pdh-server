@@ -2514,7 +2514,6 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 	if u.ID != "" { // Bereichsrechte: nur Ausblenden, Gäste unverändert
 		h.setAreaVisibility(r.Context(), &b, b.navCan)
 	}
-	b.Nav = buildNav(&b, h.userNavLayout(r.Context(), u.ID))
 	b.Mirror = h.mirrorBanner(r)
 	areasUID := u.ID
 	if u.IsSystemUser { // Terminal des Systembenutzers: immer die Firmenvorgabe (ui_frame.go)
@@ -2523,6 +2522,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		b.UIFrame = h.userUIFrame(r.Context(), u.ID)
 	}
 	b.NewFrame = h.frameFor(r.Context(), b.UIFrame)
+	b.Nav = buildNav(&b, h.userNavLayout(r.Context(), u.ID)) // nach NewFrame: Seiten nur des neuen Rahmens
 	if b.NewFrame && !u.IsSystemUser {
 		b.TimeRunning = h.timeRunningFor(r.Context(), u.ID)
 	}
