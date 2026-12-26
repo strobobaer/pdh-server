@@ -147,7 +147,7 @@
       <div class="sf-hint">Die Wochen zählen ab dieser Woche (Montag bis Sonntag). Gezeigt werden offene, laufende und wartende Aufgaben mit Fälligkeit; Aufgaben ohne Fälligkeit fehlen. Der Terminal-Benutzer braucht das Recht Aufgaben ansehen (<code>tasks.view</code>); die Abteilung einer Aufgabe ist die ihrer Anlage, Aufgaben ohne Anlage erscheinen nur bei einem Recht ohne Abteilungsgrenze.</div>
     </div>
 
-    {{if eq .Slide.Kind "milestones"}}
+    {{if or .NewFrame (eq .Slide.Kind "milestones")}}
     <div data-sf-kind="milestones" class="form-group"><label class="form-label" for="sf-project">Projekt</label>
       <select id="sf-project" name="project_id" class="form-input">
         <option value="">Bitte wählen</option>

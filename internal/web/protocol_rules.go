@@ -250,7 +250,8 @@ func (h *Handler) mayRuleDepts(r *http.Request, depts []string) bool {
 // scheduleSubjectSeen: Regeln über eine Anlage nur für Personen, die sie sehen dürfen.
 func (h *Handler) scheduleSubjectSeen(r *http.Request, subjectType, id string) bool {
 	if subjectType == scopeProject {
-		return !h.projectExists(r.Context(), id) || h.canViewRec(r, "project", id) // gelöscht: Regel bleibt verwaltbar
+		exists, err := h.projectExists(r.Context(), id)
+		return err == nil && (!exists || h.canViewRec(r, "project", id)) // gelöscht: Regel bleibt verwaltbar
 	}
 	return subjectType != scopeInfra || !h.constructionSight(r).Locked(id) && h.canViewRec(r, "infrastructure", id)
 }

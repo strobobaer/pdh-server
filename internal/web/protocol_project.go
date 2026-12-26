@@ -87,7 +87,22 @@ func msSnapshot(ctx context.Context, q msQuerier, projectID string, lock bool) (
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[msSnap])
 }
 
+// msSnapshotOf: derselbe Stand wie msSnapshot, aus bereits gelesenen Meilensteinen.
+func msSnapshotOf(list []milestoneView) []msSnap {
+	out := []msSnap{}
+	for _, m := range list {
+		if m.Stored != msDropped {
+			out = append(out, msSnap{m.ID, m.Name, m.Stored, m.EffectiveISO, m.BaselineISO, m.ShiftReason})
+		}
+	}
+	slices.SortFunc(out, func(a, b msSnap) int { return strings.Compare(a.ID, b.ID) })
+	return out
+}
+
 func msSnapshotText(list []msSnap) string {
+	if len(list) == 0 {
+		return "[]"
+	}
 	b, err := json.Marshal(list)
 	if err != nil {
 		return ""
@@ -253,12 +268,9 @@ func (h *Handler) projectMilestoneData(r *http.Request, d *protocol.Data, projec
 	if err != nil {
 		return err
 	}
-	snap, err := msSnapshot(ctx, h.db, projectID, false)
-	if err != nil {
-		return err
-	}
 	d.Fields["has_milestones"] = "1"
-	d.Fields["ms_snapshot"] = msSnapshotText(snap)
+	// Prüfstand aus demselben Lesen wie die Tabelle
+	d.Fields["ms_snapshot"] = msSnapshotText(msSnapshotOf(list))
 	table := protocol.Table{Empty: "Keine Meilensteine."}
 	phase := ""
 	for _, m := range list {
@@ -366,18 +378,18 @@ func projectSelOf(p *protocol.Protocol) projectSel {
 		Participants: f["participants"], Decisions: f["decisions"]}
 }
 
-// projectExists: gibt es das Projekt des Protokolls noch? Ein Fehler zählt als „nein“
-// (dann gilt die strengere Regel).
-func (h *Handler) projectExists(ctx context.Context, id string) bool {
+// projectExists: gibt es das Projekt des Protokolls noch? Bei einem Fehler verweigert der
+// Aufrufer – „unbekannt“ ist nicht „gelöscht“.
+func (h *Handler) projectExists(ctx context.Context, id string) (bool, error) {
 	var ok bool
 	if !isUUIDString(id) || h.db == nil {
-		return false
+		return false, nil
 	}
 	if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM projects WHERE id = $1::uuid)`, id).Scan(&ok); err != nil {
 		componentLog("protokolle").Warn().Err(err).Msg("projekt prüfen")
-		return false
+		return false, err
 	}
-	return ok
+	return ok, nil
 }
 
 // msFix setzt in der Freigabe-Transaktion die Termine fest und liefert die neu
@@ -394,9 +406,14 @@ func msFix(ctx context.Context, tx pgx.Tx, p *protocol.Protocol, number string) 
 	if msSnapshotText(now) != want {
 		return nil, msgMilestonesChanged
 	}
+	// nur die geprüften: ein eben angelegter Meilenstein steht nicht im Protokoll
+	ids := make([]string, len(now))
+	for i, m := range now {
+		ids[i] = m.ID
+	}
 	if _, err := tx.Exec(ctx, `UPDATE project_milestones SET baseline_date = COALESCE(forecast_date, planned_date),
 			baseline_protocol = $2, shift_reason = '', updated_at = now()
-		WHERE project_id = $1::uuid AND status <> 'dropped'`, p.SubjectID, number); err != nil {
+		WHERE project_id = $1::uuid AND id = ANY($3::uuid[])`, p.SubjectID, number, ids); err != nil {
 		return nil, err
 	}
 	var changed []msSnap

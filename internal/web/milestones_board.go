@@ -101,27 +101,30 @@ func (h *Handler) milestonesSlide(ctx context.Context, v slideViewer, s terminal
 	if lock != "" {
 		lock = " AND " + lock
 	}
-	out := &msSlideData{Items: []msSlideItem{}}
-	err = h.db.QueryRow(ctx, `SELECT p.name FROM projects p WHERE p.id = $1::uuid AND p.milestone_board
+	// Eine Abfrage für Freigabe, Sicht und Inhalt: eine gleichzeitig zurückgenommene Freigabe
+	// oder ein umgehängtes Projekt fällt nicht zwischen Prüfung und Laden.
+	rows, err := h.db.Query(ctx, `SELECT p.name, m.id IS NOT NULL, COALESCE(m.name, ''), COALESCE(m.status, ''),
+			COALESCE(to_char(m.planned_date, 'YYYY-MM-DD'), ''), COALESCE(to_char(m.forecast_date, 'YYYY-MM-DD'), ''),
+			COALESCE(to_char(m.reached_date, 'YYYY-MM-DD'), '')
+		FROM projects p LEFT JOIN project_milestones m ON m.project_id = p.id AND m.status <> 'dropped'
+		WHERE p.id = $1::uuid AND p.milestone_board
 		  AND (EXISTS (SELECT 1 FROM infrastructure_department x WHERE x.infrastructure_id = p.infrastructure_id AND x.department_id = ANY($2::uuid[]))
-		       OR ($3::boolean AND NOT EXISTS (SELECT 1 FROM infrastructure_department x WHERE x.infrastructure_id = p.infrastructure_id)))`+lock,
-		append([]any{s.ProjectID, depts, sc.NoDept}, largs...)...).Scan(&out.Project)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
+		       OR ($3::boolean AND NOT EXISTS (SELECT 1 FROM infrastructure_department x WHERE x.infrastructure_id = p.infrastructure_id)))`+lock+`
+		ORDER BY m.sort_order, m.planned_date, m.id`,
+		append([]any{s.ProjectID, depts, sc.NoDept}, largs...)...)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := h.db.Query(ctx, `SELECT name, status, to_char(planned_date, 'YYYY-MM-DD'),
-			COALESCE(to_char(forecast_date, 'YYYY-MM-DD'), ''), COALESCE(to_char(reached_date, 'YYYY-MM-DD'), '')
-		FROM project_milestones WHERE project_id = $1::uuid AND status <> 'dropped' ORDER BY sort_order, planned_date, id`, s.ProjectID)
-	if err != nil {
-		return nil, err
-	}
-	var name, status, planned, forecast, reached string
+	out := &msSlideData{Items: []msSlideItem{}}
+	var project, name, status, planned, forecast, reached string
+	var has, found bool
 	var open, done []msSlideItem
 	today := msToday()
-	if _, err := pgx.ForEachRow(rows, []any{&name, &status, &planned, &forecast, &reached}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&project, &has, &name, &status, &planned, &forecast, &reached}, func() error {
+		found, out.Project = true, project
+		if !has {
+			return nil
+		}
 		m := milestoneView{Stored: status, PlannedISO: planned, ForecastISO: forecast, ReachedISO: reached}
 		m.fill(today)
 		it := msSlideItem{Name: name, iso: m.EffectiveISO, Late: m.State == msMissed, Done: m.State == msReached}
@@ -137,6 +140,9 @@ func (h *Handler) milestonesSlide(ctx context.Context, v slideViewer, s terminal
 		return nil
 	}); err != nil {
 		return nil, err
+	}
+	if !found {
+		return nil, nil
 	}
 	byDate := func(a, b msSlideItem) int { return strings.Compare(a.iso, b.iso) }
 	slices.SortStableFunc(open, byDate)
@@ -197,12 +203,14 @@ func (h *Handler) MilestoneBoardWeb(w http.ResponseWriter, r *http.Request) {
 type msReminder struct {
 	id, project, projectName, name, responsible, lead, due string
 	missed                                                 bool
+	old                                                    *time.Time // bisheriger Merker
 }
 
 // remindMilestones: X Tage vor dem wirksamen Termin (projects.milestone_lead_days) einmal an die
 // verantwortliche Person; nach Ablauf an sie und die Projektleitung, dann wöchentlich. Nur an
-// Personen, die das Projekt sehen dürfen. Der Zeitstempel wird vor dem Senden gesetzt, damit
-// kein zweiter Lauf dasselbe schickt.
+// Personen, die das Projekt sehen dürfen. Vor dem Senden wird die Erinnerung beansprucht (nur
+// bei unverändertem Stand), damit kein zweiter Lauf dasselbe schickt; kommt keine Nachricht an,
+// wird der Merker zurückgesetzt und der nächste Lauf versucht es wieder.
 func (h *Handler) remindMilestones(ctx context.Context, now time.Time) {
 	local := now.In(workLocation)
 	if h.db == nil || local.Hour() < msRemindFrom {
@@ -220,7 +228,7 @@ func (h *Handler) remindMilestones(ctx context.Context, now time.Time) {
 		}
 		var out []msReminder
 		x := msReminder{missed: missed}
-		if _, err := pgx.ForEachRow(rows, []any{&x.id, &x.project, &x.projectName, &x.name, &x.responsible, &x.lead, &x.due}, func() error {
+		if _, err := pgx.ForEachRow(rows, []any{&x.id, &x.project, &x.projectName, &x.name, &x.responsible, &x.lead, &x.due, &x.old}, func() error {
 			out = append(out, x)
 			return nil
 		}); err != nil {
@@ -228,23 +236,21 @@ func (h *Handler) remindMilestones(ctx context.Context, now time.Time) {
 		}
 		return out
 	}
-	const sel = `SELECT m.id::text, p.id::text, p.name, m.name, COALESCE(m.responsible_id::text, ''),
-			COALESCE(p.responsible_to::text, ''), to_char(` + eff + `, 'YYYY-MM-DD')
+	sel := func(column string) string {
+		return `SELECT m.id::text, p.id::text, p.name, m.name, COALESCE(m.responsible_id::text, ''),
+			COALESCE(p.responsible_to::text, ''), to_char(` + eff + `, 'YYYY-MM-DD'), m.` + column + `
 		FROM project_milestones m JOIN projects p ON p.id = m.project_id WHERE ` + open
-	list := collect(false, sel+` AND m.responsible_id IS NOT NULL AND p.milestone_lead_days > 0
+	}
+	list := collect(false, sel("notified_due_at")+` AND m.responsible_id IS NOT NULL AND p.milestone_lead_days > 0
 		AND `+eff+` >= $1::date AND `+eff+` <= $1::date + p.milestone_lead_days
 		AND (m.notified_due_at IS NULL OR m.notified_due_at::date < `+eff+` - p.milestone_lead_days)`, today)
-	list = append(list, collect(true, sel+` AND `+eff+` < $1::date
+	list = append(list, collect(true, sel("notified_missed_at")+` AND `+eff+` < $1::date
 		AND (m.notified_missed_at IS NULL OR m.notified_missed_at::date <= `+eff+` OR m.notified_missed_at <= $2)`,
 		today, now.Add(-msMissedRepeat))...)
 	for _, x := range list {
 		column := "notified_due_at"
 		if x.missed {
 			column = "notified_missed_at"
-		}
-		if _, err := h.db.Exec(ctx, `UPDATE project_milestones SET `+column+` = $2 WHERE id = $1::uuid`, x.id, now); err != nil {
-			componentLog("projekte").Warn().Err(err).Msg("meilenstein-erinnerung vormerken")
-			continue
 		}
 		to := []string{x.responsible}
 		if x.missed {
@@ -255,12 +261,32 @@ func (h *Handler) remindMilestones(ctx context.Context, now time.Time) {
 			return !ok || !h.canViewRec(r, "project", x.project)
 		})
 		if len(to) == 0 {
+			continue // niemand darf es sehen: nicht vormerken
+		}
+		// beanspruchen: nur, wenn Merker, Termin und Person unverändert sind und er noch offen ist
+		var claimed string
+		err := h.db.QueryRow(ctx, `UPDATE project_milestones m SET `+column+` = $2 FROM projects p
+			WHERE m.id = $1::uuid AND p.id = m.project_id AND `+open+`
+			  AND m.`+column+` IS NOT DISTINCT FROM $3 AND COALESCE(m.responsible_id::text, '') = $4 AND `+eff+` = $5::date
+			RETURNING m.id::text`, x.id, now, x.old, x.responsible, x.due).Scan(&claimed)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			componentLog("projekte").Warn().Err(err).Msg("meilenstein-erinnerung vormerken")
 			continue
 		}
 		head := "Meilenstein „" + x.name + "“ ist am " + isoToDE(x.due) + " fällig"
 		if x.missed {
 			head = "Meilenstein „" + x.name + "“ ist überfällig (Termin " + isoToDE(x.due) + ")"
 		}
-		h.systemNotify(ctx, to, head+" – Projekt „"+x.projectName+"“: /projects/"+x.project+"?tab=milestones")
+		body := head + " – Projekt „" + x.projectName + "“: /projects/" + x.project + "?tab=milestones"
+		if h.systemChat(ctx, to, body) == 0 {
+			if _, err := h.db.Exec(ctx, `UPDATE project_milestones SET `+column+` = $3 WHERE id = $1::uuid AND `+column+` = $2`, x.id, now, x.old); err != nil {
+				componentLog("projekte").Warn().Err(err).Msg("meilenstein-erinnerung zurücknehmen")
+			}
+			continue
+		}
+		h.mailSystemNotify(ctx, to, body)
 	}
 }

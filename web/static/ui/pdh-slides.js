@@ -640,6 +640,8 @@
     var reloadTimer = null; // Website-Folie: regelmäßiges Neuladen des Rahmens
     var slides = [], version = '', cur = -1, slideTimer = null, refreshTimer = null, stopped = false;
     var loadFails = 0; // Abfragen der Folienliste ohne Antwort in Folge
+    // Meilensteinfolie: erst nach frischem Laden zeigen (eine zurückgenommene Freigabe gilt sofort).
+    var loadSeq = 0, pending = null; // {id, seq}: Folie wartet auf die Antwort der Abfrage ab seq
 
     // Frei gestaltete Folie (Art dokument): Objekte in Prozent der Folie, Schrift in Prozent der Breite (cqw).
     var drawDoc = function (s) {
@@ -695,6 +697,7 @@
       clearTimers();
       stage.textContent = ''; // entfernt auch einen Website-Rahmen: er lädt nur, solange seine Folie läuft
       stage.style.background = ''; // Aussehen der Textfolie zurücknehmen (Rückfall: Farben der Seite)
+      if (s && pending && s.id === pending.id && s.kind === 'milestones') s = { kind: 'text', title: pdhName };
       if (!s) {
         var e = el('div', 'g-empty', T('Keine Folien eingerichtet'));
         e.appendChild(el('small', null, pdhName));
@@ -774,6 +777,7 @@
       }
       cur = slides.length ? i : -1;
       yearState = {}; // Projektfolie beginnt beim Erscheinen mit der ersten Seite
+      pending = cur >= 0 && slides[cur].kind === 'milestones' && opts.url ? { id: slides[cur].id, seq: loadSeq + 1 } : null;
       draw(slides.length ? slides[cur] : null);
       if (slides.length) {
         slideTimer = setTimeout(function () { show(nextSlideIndex(slides, cur)); }, slideDurationMs(slides[cur]));
@@ -781,9 +785,23 @@
       }
     };
 
+    // Das frische Laden schlug fehl: die wartende Folie überspringen (ist sie die einzige, ruhiger Bildschirm).
+    var skipPending = function (seq) {
+      if (stopped || !pending || seq < pending.seq) return;
+      var p = pending;
+      pending = null;
+      if (cur < 0 || !slides[cur] || slides[cur].id !== p.id) return;
+      var next = nextSlideIndex(slides, cur);
+      if (next !== cur && slides[next].kind !== 'milestones') { show(next); return; }
+      draw({ kind: 'text', title: pdhName });
+      if (slideTimer) clearTimeout(slideTimer);
+      slideTimer = setTimeout(function () { show(next); }, 10000);
+    };
+
     // Folienliste laden. keep: die laufende Folie bleibt stehen (Timer unberührt), nur ihr Inhalt wird erneuert.
     var load = function (keep) {
       if (stopped || !opts.url) return;
+      var seq = ++loadSeq;
       fetch(opts.url, { cache: 'no-store', credentials: 'same-origin' })
         .then(function (r) {
           if (stopped) return null;
@@ -800,12 +818,14 @@
           return r.json();
         })
         .then(function (d) {
-          if (stopped || !d || !Array.isArray(d.slides)) return;
+          if (stopped) return;
+          if (!d || !Array.isArray(d.slides)) { skipPending(seq); return; }
           // Die Seite trägt ihre frame-src-Regel im Kopf; kommt für die Folien eine andere, neu laden.
           if (typeof d.frame_csp === 'string' && stage && stage.dataset.frameCsp && d.frame_csp !== stage.dataset.frameCsp) {
             if (opts.onReload) opts.onReload('csp'); else location.reload();
             return;
           }
+          if (pending && seq >= pending.seq) pending = null;
           var same = d.version === version;
           var curId = cur >= 0 && slides[cur] ? slides[cur].id : null;
           slides = d.slides; version = d.version;
@@ -824,6 +844,7 @@
           loadFails = loadFails > 0 ? loadFails + 1 : 1;
           if (opts.onOffline) opts.onOffline(true);
           if (opts.onStatus) opts.onStatus(T('Keine Verbindung zu PDH'));
+          skipPending(seq);
           skipWebsiteIfOffline();
         });
     };

@@ -334,7 +334,7 @@ func (h *Handler) createTimeProtocolBy(r *http.Request, sel timeSel) (string, er
 	return p.ID, nil
 }
 
-// createReportProtocolBy: Wochenbericht oder Vorgangsplanung von Hand.
+// createProjectProtocolBy: Projekt- oder Meilensteinprotokoll von Hand.
 func (h *Handler) createProjectProtocolBy(r *http.Request, sel projectSel) (string, error) {
 	if !h.hasPerm(r, permFormsCreate) {
 		return "", protoRefusal("Dir fehlt das Recht, Protokolle zu erstellen.")
@@ -353,6 +353,7 @@ func (h *Handler) createProjectProtocolBy(r *http.Request, sel projectSel) (stri
 	return p.ID, nil
 }
 
+// createReportProtocolBy: Wochenbericht oder Vorgangsplanung von Hand.
 func (h *Handler) createReportProtocolBy(r *http.Request, sel reportSel) (string, error) {
 	if !h.hasPerm(r, permFormsCreate) {
 		return "", protoRefusal("Dir fehlt das Recht, Protokolle zu erstellen.")

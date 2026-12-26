@@ -62,11 +62,13 @@ func (h *Handler) protoHasPerm(r *http.Request, p *protocol.Protocol, perm strin
 	}
 	if p.Kind == protocol.KindProject {
 		// Recht am Projekt; gibt es das Projekt nicht mehr, nur mit dem Recht überall
-		if h.projectExists(r.Context(), p.SubjectID) {
-			if !h.hasPermRec(r, perm, "project", p.SubjectID) {
-				return false
-			}
-		} else if !h.stockPermAll(r, perm) {
+		exists, err := h.projectExists(r.Context(), p.SubjectID)
+		switch {
+		case err != nil:
+			return false
+		case exists && !h.hasPermRec(r, perm, "project", p.SubjectID):
+			return false
+		case !exists && !h.stockPermAll(r, perm):
 			return false
 		}
 	}
@@ -150,7 +152,7 @@ func (h *Handler) protoSight(r *http.Request, p *protocol.Protocol) bool {
 	case protocol.KindWeek, protocol.KindPlanning:
 		return h.reportSight(r, p)
 	case protocol.KindProject:
-		if h.projectExists(ctx, p.SubjectID) && !h.canViewRec(r, "project", p.SubjectID) {
+		if exists, err := h.projectExists(ctx, p.SubjectID); err != nil || exists && !h.canViewRec(r, "project", p.SubjectID) {
 			return false
 		}
 		return h.reportSight(r, p)

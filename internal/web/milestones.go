@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"pdh/pkg/database"
 )
@@ -618,6 +619,19 @@ func (h *Handler) msLoad(ctx context.Context, projectID, mid string) (milestoneV
 	return m, err == nil
 }
 
+// msLoadLocked sperrt den Meilenstein bis zum Ende der Transaktion und liest ihn danach: eine
+// gleichzeitige Freigabe (Festsetzen) ist dann entweder sichtbar oder wartet.
+func msLoadLocked(ctx context.Context, tx pgx.Tx, projectID, mid string) (milestoneView, bool) {
+	if !bareUUIDRe.MatchString(mid) {
+		return milestoneView{}, false
+	}
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM project_milestones WHERE id = $1::uuid AND project_id = $2::uuid FOR UPDATE`, mid, projectID); err != nil {
+		return milestoneView{}, false
+	}
+	m, err := scanMilestone(tx.QueryRow(ctx, milestoneSelect+` WHERE m.id = $1::uuid AND m.project_id = $2::uuid`, mid, projectID), msToday())
+	return m, err == nil
+}
+
 // MilestoneUpdateWeb: POST /projects/{id}/milestones/{mid} – Stammdaten ändern.
 func (h *Handler) MilestoneUpdateWeb(w http.ResponseWriter, r *http.Request) {
 	id, mid := chi.URLParam(r, "id"), chi.URLParam(r, "mid")
@@ -628,7 +642,13 @@ func (h *Handler) MilestoneUpdateWeb(w http.ResponseWriter, r *http.Request) {
 		h.msReply(w, r, id, msNoEdit, false)
 		return
 	}
-	old, found := h.msLoad(r.Context(), id, mid)
+	tx, err := h.db.Begin(r.Context())
+	if err != nil {
+		h.msReply(w, r, id, database.UserError(err).Error(), false)
+		return
+	}
+	defer tx.Rollback(context.WithoutCancel(r.Context()))
+	old, found := msLoadLocked(r.Context(), tx, id, mid)
 	if !found {
 		h.msReply(w, r, id, "Diesen Meilenstein gibt es nicht mehr.", false)
 		return
@@ -648,10 +668,14 @@ func (h *Handler) MilestoneUpdateWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor := getUser(r).ID
-	if _, err := h.db.Exec(r.Context(), `UPDATE project_milestones SET name = $3, description = $4, phase = $5,
+	if _, err := tx.Exec(r.Context(), `UPDATE project_milestones SET name = $3, description = $4, phase = $5,
 			planned_date = $6::date, forecast_date = NULLIF($7, '')::date, responsible_id = NULLIF($8, '')::uuid, shift_reason = $9, updated_at = now()
 		WHERE id = $1::uuid AND project_id = $2::uuid`, mid, id, in.Name, in.Description, in.Phase, in.Planned, in.Forecast, in.Responsible, reason); err != nil {
 		componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("meilenstein ändern")
+		h.msReply(w, r, id, database.UserError(err).Error(), false)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
 		h.msReply(w, r, id, database.UserError(err).Error(), false)
 		return
 	}
@@ -684,7 +708,13 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.msWriteGate(w, r, id) {
 		return
 	}
-	m, found := h.msLoad(r.Context(), id, mid)
+	tx, err := h.db.Begin(r.Context())
+	if err != nil {
+		h.msReply(w, r, id, database.UserError(err).Error(), false)
+		return
+	}
+	defer tx.Rollback(context.WithoutCancel(r.Context()))
+	m, found := msLoadLocked(r.Context(), tx, id, mid)
 	if !found {
 		h.msReply(w, r, id, "Diesen Meilenstein gibt es nicht mehr.", false)
 		return
@@ -773,7 +803,7 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 		if act == "forecast" {
 			newStatus = ""
 		}
-		tag, err := h.db.Exec(r.Context(), `UPDATE project_milestones SET status = COALESCE(NULLIF($3, ''), status),
+		tag, err := tx.Exec(r.Context(), `UPDATE project_milestones SET status = COALESCE(NULLIF($3, ''), status),
 				forecast_date = NULLIF($4, '')::date, shift_reason = $5, updated_at = now()
 			WHERE id = $1::uuid AND project_id = $2::uuid AND reached_date IS NULL AND status NOT IN ('reached', 'dropped')`, mid, id, newStatus, forecast, reason)
 		if err != nil {
@@ -789,10 +819,14 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 			h.msReply(w, r, id, refused, false)
 			return
 		}
-	} else if _, err := h.db.Exec(r.Context(), `UPDATE project_milestones SET status = $3, reached_date = NULLIF($4, '')::date,
+	} else if _, err := tx.Exec(r.Context(), `UPDATE project_milestones SET status = $3, reached_date = NULLIF($4, '')::date,
 			forecast_date = NULLIF($5, '')::date, shift_reason = $6, updated_at = now()
 		WHERE id = $1::uuid AND project_id = $2::uuid`, mid, id, status, reached, forecast, reason); err != nil {
 		componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("meilenstein status")
+		h.msReply(w, r, id, database.UserError(err).Error(), false)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
 		h.msReply(w, r, id, database.UserError(err).Error(), false)
 		return
 	}

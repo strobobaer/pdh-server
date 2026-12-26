@@ -414,9 +414,28 @@ func (h *Handler) protoTriggerMatches(ctx context.Context, t protoTrigger, ev pr
 	}
 	// Projektprotokoll: jede enthaltene Abteilungsgruppe muss die Abteilung berühren
 	if p != nil && p.Kind == protocol.KindProject {
-		return len(p.DeptGroups) > 0 && !slices.ContainsFunc(p.DeptGroups, func(g []string) bool {
-			return !slices.ContainsFunc(g, func(d string) bool { return slices.Contains(sub, d) })
-		}), nil
+		touches := func(g []string) bool {
+			return slices.ContainsFunc(g, func(d string) bool { return slices.Contains(sub, d) })
+		}
+		if len(p.DeptGroups) == 0 || slices.ContainsFunc(p.DeptGroups, func(g []string) bool { return !touches(g) }) {
+			return false, nil
+		}
+		// Vorgänge ohne Anlage (oder Abteilung) stehen in keiner Gruppe: dann geht nichts an die Abteilung.
+		// Dasselbe gilt für das Projekt selbst (seine Meilensteine).
+		own, err := h.reportScopeDepts(ctx, p.SubjectType, p.SubjectID)
+		if err != nil || !touches(own) {
+			return false, err
+		}
+		for _, x := range p.Records {
+			if x.InfraID == "" {
+				return false, nil
+			}
+			of, err := h.recordDepartmentsErr(ctx, "infrastructure", x.InfraID)
+			if err != nil || !touches(of) {
+				return false, err
+			}
+		}
+		return true, nil
 	}
 	switch {
 	case p != nil && p.Kind == protocol.KindTime:
