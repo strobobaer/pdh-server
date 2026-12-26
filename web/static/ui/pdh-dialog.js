@@ -58,7 +58,7 @@
 
   var queue = Promise.resolve();
   var asked = null; // Element, nach dem das offene Fenster fragt
-  var held = new Map(); // währenddessen zurückgehaltene Lade-Antworten: Auslöser → Adresse
+  var held = new Map(); // währenddessen zurückgehaltene Lade-Antworten: Ziel → Abruf
 
   function ask(o) {
     var run = function () { return new Promise(function (resolve) { open(o, resolve); }); };
@@ -153,13 +153,21 @@
     e.detail.shouldSwap = false;
     var rc = e.detail.requestConfig;
     if (rc && rc.elt && String(rc.verb).toLowerCase() === 'get') {
-      held.set(rc.elt, rc.path); // ohne die angehängten Werte – die hängt htmx beim Auslöser selbst wieder an
+      // Pfad ohne die angehängten Werte (die hängt htmx beim Auslöser selbst wieder an), Ziel und Austauschart wie beim ersten Mal
+      var again = { source: rc.elt, target: t, path: rc.path };
+      if (e.detail.etc && e.detail.etc.swapOverride) again.swap = e.detail.etc.swapOverride;
+      held.set(t, again);
     }
   });
   function replay() {
     var list = held; held = new Map();
     if (!window.htmx) return;
-    list.forEach(function (path, elt) { if (elt.isConnected !== false) window.htmx.ajax('GET', path, { source: elt }); });
+    list.forEach(function (a) {
+      if (a.source.isConnected === false || a.target.isConnected === false) return;
+      var ctx = { source: a.source, target: a.target };
+      if (a.swap) ctx.swap = a.swap;
+      window.htmx.ajax('GET', a.path, ctx);
+    });
   }
   function holder(t) { return t && t.closest ? t.closest('[data-pdh-confirm]') : null; }
 

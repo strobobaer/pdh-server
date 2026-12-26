@@ -208,7 +208,7 @@ test('Zurückgehaltener einmaliger Austausch wird nach der Frage nachgeholt', as
   const f = askForm();
   const card = { contains: (x) => x === f };
   const calls = [];
-  window.htmx = { ajax: (verb, path, ctx) => calls.push([verb, path, ctx.source]) };
+  window.htmx = { ajax: (verb, path, ctx) => calls.push([verb, path, ctx.source, ctx.target === card]) };
   const source = { isConnected: true };
   const swap = (verb) => fire('htmx:beforeSwap', card, { detail: { target: card, shouldSwap: true, requestConfig: { verb, elt: source, path: '/karte' }, pathInfo: { finalRequestPath: '/karte?a=1' } } });
   fire('submit', f, { submitter: null });
@@ -217,7 +217,7 @@ test('Zurückgehaltener einmaliger Austausch wird nach der Frage nachgeholt', as
   assert.deepEqual(calls, []);
   await answer(false);
   await new Promise((r) => setTimeout(r, 5));
-  assert.deepEqual(calls, [['GET', '/karte', source]]);
+  assert.deepEqual(calls, [['GET', '/karte', source, true]]);
   delete window.htmx;
 });
 
