@@ -13,6 +13,8 @@
 //     (Momentaufnahme) und werden im Abschluss-Assistenten abgearbeitet.
 package maintenance
 
+import "pdh/internal/core/duedate"
+
 import "time"
 
 type PlanType string
@@ -147,13 +149,14 @@ type MaintenanceTask struct {
 	StaffManual      bool       `json:"staff_manual"`            // Person/Gruppe von Hand geändert
 
 	// Joined
-	InfraName        string `json:"infra_name,omitempty"`
-	AssigneeName     string `json:"assignee_name,omitempty"`
-	ResponsibleName  string `json:"responsible_name,omitempty"`
-	GroupName        string `json:"group_name,omitempty"`
-	PlanName         string `json:"plan_name,omitempty"`
-	CostCenterNumber string `json:"cost_center_number,omitempty"`
-	CostCenterName   string `json:"cost_center_name,omitempty"`
+	InfraName        string             `json:"infra_name,omitempty"`
+	AssigneeName     string             `json:"assignee_name,omitempty"`
+	ResponsibleName  string             `json:"responsible_name,omitempty"`
+	GroupName        string             `json:"group_name,omitempty"`
+	PlanName         string             `json:"plan_name,omitempty"`
+	CostCenterNumber string             `json:"cost_center_number,omitempty"`
+	CostCenterName   string             `json:"cost_center_name,omitempty"`
+	due              duedate.HandResult // beim Anlegen: Handeingabe, wird mit gespeichert
 }
 
 // IsOpen: noch zu erledigen (offen, in Arbeit oder wartet).
@@ -354,7 +357,9 @@ type PlanInput struct {
 	Interval   Interval `json:"interval,omitempty"`
 	FirstDueAt string   `json:"first_due_at,omitempty"`
 	// Inactive: neuer Plan ausgeschaltet anlegen (KI-Zugang „Einrichten“; nie aus der API).
-	Inactive bool `json:"-"`
+	Inactive bool               `json:"-"`
+	due      duedate.HandResult // Merker des von Hand gesetzten nächsten Termins (CheckPlanDue)
+	dueBy    string
 }
 
 // PlanChecklistInput: Vorlage am Plan mit Takt.
@@ -380,6 +385,10 @@ type CreateTaskInput struct {
 	DueDate          string   `json:"due_date"`
 	CostCenterID     *string  `json:"cost_center_id,omitempty"`
 	TemplateIDs      []string `json:"template_ids,omitempty"` // Checklisten fuer Auftraege ohne Plan
+	// ConfirmDue: die von Hand gesetzte Fälligkeit darf auf einem freien Tag liegen.
+	ConfirmDue bool `json:"confirm_due,omitempty"`
+	// due: Ergebnis der Handeingabe-Prüfung (CheckDue).
+	due duedate.HandResult
 }
 
 type CompleteTaskInput struct {
@@ -392,13 +401,15 @@ type CompleteTaskInput struct {
 }
 
 type UpdateTaskInput struct {
-	Title            string   `json:"title"`
-	Description      string   `json:"description"`
-	InfrastructureID string   `json:"infrastructure_id"`
-	Priority         Priority `json:"priority"`
-	DueDate          string   `json:"due_date"`
-	Notes            string   `json:"notes"`
-	CostCenterID     *string  `json:"cost_center_id,omitempty"`
+	Title            string             `json:"title"`
+	Description      string             `json:"description"`
+	InfrastructureID string             `json:"infrastructure_id"`
+	Priority         Priority           `json:"priority"`
+	DueDate          string             `json:"due_date"`
+	Notes            string             `json:"notes"`
+	CostCenterID     *string            `json:"cost_center_id,omitempty"`
+	due              duedate.HandResult // Merker der Handeingabe (SetDue)
+	dueBy            string
 }
 
 // ChecklistItemInput: Punkt einer Vorlage anlegen/aendern.

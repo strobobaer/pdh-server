@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/core/duedate"
 	"pdh/internal/modules/maintenance"
 	"pdh/pkg/appsettings"
 )
@@ -392,6 +393,22 @@ func setupPlans() setupArea {
 	}
 }
 
+// setupPlanDue: ein gesetzter Termin auf einem freien Tag – die KI setzt keinen (nur ein Mensch
+// nach Rückfrage auf der Seite); beim Zurücknehmen stellt der Mensch den früheren Tag wieder her.
+func (h *Handler) setupPlanDue(r *http.Request, planID string, in *maintenance.PlanInput) error {
+	_, ai := mcpTokenFrom(r)
+	_, err := h.maint.CheckPlanDue(r.Context(), planID, in, duedate.Answer{Keep: !ai})
+	var free *duedate.FreeDayError
+	if errors.As(err, &free) {
+		return uiError(free.Error() + " Einen freien Tag setzt nur ein Mensch auf der Seite des Plans.")
+	}
+	if err != nil {
+		return err
+	}
+	in.SetDueBy(getUser(r).ID)
+	return nil
+}
+
 // setupPlanLists: Checklisten des Plans; jede Vorlage muss es (aktiv) geben, neue Stationen nur an
 // Anlagen, an denen die Person planen darf (have = Stationen, die der Plan schon hat).
 func (h *Handler) setupPlanLists(r *http.Request, q setupDB, v any, have map[string]bool) ([]maintenance.PlanChecklistInput, error) {
@@ -464,6 +481,9 @@ func setupSavePlan(h *Handler, r *http.Request, tx pgx.Tx, id string, cur, chang
 	}
 	if has("next_due_at") {
 		in.NextDueAt = setupStr(changed, "next_due_at")
+		if err := h.setupPlanDue(r, id, in); err != nil {
+			return id, err
+		}
 	}
 	if p == nil || has("infrastructure_id") {
 		if err := h.setupPlanInfra(r, in.InfrastructureID); err != nil {

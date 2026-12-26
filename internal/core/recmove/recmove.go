@@ -32,6 +32,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/archive"
+	"pdh/internal/core/duedate"
 	"pdh/internal/core/synclink"
 	"pdh/internal/core/timecheck"
 	"pdh/internal/modules/ruesten"
@@ -570,6 +571,10 @@ func createRecord(ctx context.Context, tx pgx.Tx, s *source, req Request) (strin
 			return "", fmt.Errorf("umwandeln: störmeldung anlegen: %w", err)
 		}
 		if err := assignees.Copy(ctx, tx, "ticket", s.id, "fault", id); err != nil {
+			return "", err
+		}
+		// Störungen sind von der Arbeitstags-Regel ausgenommen: Merker entfällt, das Datum bleibt
+		if err := duedate.Forget(ctx, tx, duedate.Ticket, s.id); err != nil {
 			return "", err
 		}
 	case s.kind == KindFault && req.ToKind == KindTicket:

@@ -63,7 +63,7 @@ func TestSettingsTreeCoversAdminArea(t *testing.T) {
 	for _, k := range coreSectionKeys {
 		want["core:"+k] = true
 	}
-	for _, k := range []string{"pki", "microsoft", "grafana", "drives", "fieldsets", "treeorder", "load-dienste", "load-datenbank", "load-warnungen"} {
+	for _, k := range []string{"pki", "microsoft", "grafana", "drives", "fieldsets", "treeorder", "load-dienste", "load-datenbank", "load-zwischenspeicher", "load-nextcloud", "load-warnungen"} {
 		want["page:"+k] = true
 	}
 
@@ -389,7 +389,7 @@ func TestSettingsTreeGroupsLiteral(t *testing.T) {
 		{"g:netzwerk", "Netzwerk & Fernzugang", []string{"nav:network", "nav:tailnet", "srv:vpn", "srv:cloudflare", "srv:unifi", "srv:omada", "srv:snmp"}},
 		{"g:anbindungen", "Anbindungen", []string{"srv:microsoft", "page:microsoft", "srv:nextcloud", "srv:copilot", "srv:translate", "page:grafana", "page:drives", "srv:esppdh", "nav:services-admin"}},
 		{"g:updates", "Updates & Sicherung", []string{"core:updates", "core:betriebssystem", "core:nextcloud", "srv:system", "nav:backup", "nav:cleanup", "nav:support"}},
-		{"g:auslastung", "Serverauslastung", []string{"nav:serverload", "page:load-dienste", "page:load-datenbank", "page:load-warnungen"}},
+		{"g:auslastung", "Serverauslastung", []string{"nav:serverload", "page:load-dienste", "page:load-datenbank", "page:load-zwischenspeicher", "page:load-nextcloud", "page:load-warnungen"}},
 		{"g:betrieb", "Betrieb & Geräte", []string{"core:ruestzeiten", "core:stillstaende", "core:zeiterfassung", "core:terminal", "core:leitstand", "srv:faults", "nav:leitstaende", "nav:terminal-slides", "nav:kiosk", "nav:direktlinks", "nav:appdevices", "nav:device-identities", "nav:printers", "nav:labeldesign", "nav:documents", "nav:formfill"}},
 		{"g:stammdaten", "Stammdaten & Gestaltung", []string{"nav:costcenters", "nav:masterdata", "nav:categories", "page:fieldsets", "nav:icons", "nav:ui-catalog", "nav:ui-layout", "page:treeorder", "nav:saver-device", "nav:saver-windows"}},
 	}

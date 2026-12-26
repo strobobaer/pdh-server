@@ -302,6 +302,21 @@ func TestMCPSetupReviewIntegration(t *testing.T) {
 		t.Errorf("Meldetext mit infrastructure.admin: %d", rec.Code)
 	}
 
+	// 11: Freie Tage setzt nur ein Mensch – die KI bekommt den Vorschlag genannt.
+	sat := time.Now().AddDate(0, 0, 21)
+	for sat.Weekday() != time.Saturday {
+		sat = sat.AddDate(0, 0, 1)
+	}
+	d := ok("setup_change", planValues("KI Termin", infraA, ""))
+	due := func() string {
+		return e.id(`SELECT to_char(next_due_at, 'YYYY-MM-DD') FROM maintenance_plans WHERE id = $1::uuid`, d.ID)
+	}
+	was := due()
+	if out, isErr := mcpToolCall(t, h, ak, "setup_change", map[string]any{"area": "wartungsplaene", "id": d.ID, "stand": d.Stand,
+		"values": map[string]any{"next_due_at": sat.Format("2006-01-02")}}); !isErr || !strings.Contains(out, "Arbeitstag") || due() != was {
+		t.Errorf("freier Tag angenommen: %s (%s)", out, due())
+	}
+
 	// 7: Die Historie bleibt, wenn das Konto gelöscht wird.
 	if got := e.id(`SELECT string_agg(confdeltype::text, '') FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
 		WHERE c.conrelid = 'mcp_setup_changes'::regclass AND c.contype = 'f' AND a.attname = 'user_id'`); got != "n" {
