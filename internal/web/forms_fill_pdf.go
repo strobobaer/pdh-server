@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"pdh/internal/modules/attachments"
 	"pdh/internal/modules/document"
 	"pdh/internal/modules/protocol"
 )
@@ -148,6 +149,9 @@ func (h *Handler) formInstFile(ctx context.Context, q document.Q, fi *formInst, 
 	err = q.QueryRow(ctx, `INSERT INTO attachments (id, ref_type, ref_id, filename, filepath, mimetype, size_bytes, caption, created_by)
 		VALUES (pdh_uuid_v7(), $1, $2::uuid, $3, $4, 'application/pdf', $5, $6, NULLIF($7,'')::uuid) RETURNING id::text`,
 		rt, fi.RefID, name, filepath.ToSlash(rel), len(pdf), "Ausgefülltes Formular "+fi.DocNumber, userID).Scan(&attID)
+	if err == nil {
+		err = attachments.CheckTarget(ctx, q, rt, fi.RefID) // Aufgabe inzwischen gelöscht: die Abgabe rollt zurück
+	}
 	if err != nil {
 		_ = os.Remove(abs)
 		return "", "", false, err

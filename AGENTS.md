@@ -426,8 +426,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Hintergrundaufgaben, Version). Im Verbund misst jeder Server sich selbst. Andere Rechner (SNMP) später. Entwurf `2026-12-26-serverauslastung-design.md`, wartet auf Bestätigung.
 12. **Wartungsaufträge löschen** trotz gebuchter Zeit (`maintenance.Repository.DeleteTask`, auch `repo_plans.go:437`,
     `overhaul.go:522` prüfen): wie bei Aufgaben sperren; wartet auf den Anwender.
-13. **Anhang wartet beim Hochladen, Aufgabe ist schon gelöscht:** verwaiste Zeile; vorhandene Anhänge bleiben beim
-    Löschen liegen.
+13. **Anhänge gelöschter Aufgaben:** beim Löschen vorhandene Anhänge (Zeile und Datei) bleiben liegen.
 
 ### Wartet auf den Anwender
 
@@ -482,7 +481,8 @@ Tailnet; TIA-Baustein in PLCSIM; SNMP an echten Geräten; Handscanner, Handy, To
 - **Zeiten:** nur über `internal/core/timecheck` (`Writer`) schreiben (Wächter `TestTimeEntriesSingleWriter`); Sperrreihenfolge
   Plan → Auftrag → Person → Zeilen.
 - **Aufgaben endgültig löschen** nur über `tasks.DeleteIn` (Sperren, keine gebuchte Zeit, keine offene Terminal-Arbeit);
-  wer neu auf Aufgaben bucht, prüft nach dem Schreiben mit `timecheck.TargetGone`.
+  wer neu auf Aufgaben bucht, prüft nach dem Schreiben mit `timecheck.TargetGone`; wer Anhänge an Aufgaben anlegt,
+  über `attachments.Repository.Save` oder danach in derselben Transaktion mit `attachments.CheckTarget`.
 - **Material:** Bewegungen sind unveränderlich; Tests räumen nur über `testdb.PurgeStock`/`testdb.ExecFrozen` auf. Buchen nur
   über `inventory.BookBatch`/`BookInTx`.
 - **Symbole:** ein Symbol je Vorgangsart aus `recordIcon`/`kindIcon` (Wächter `TestNoFixedKindSymbolsInSources`).
