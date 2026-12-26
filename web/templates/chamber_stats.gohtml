@@ -1,0 +1,76 @@
+{{template "base" .}}
+{{/* Statistik Trockenkammern (chamber_stats.go). Jeder Balken steht neben seiner Zahl und in einer
+     beschrifteten Spalte – nichts hängt allein an der Farbe. Export im Menüband. */}}
+{{define "content"}}
+<div class="ch-stats">
+{{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+<form class="card ch-period" method="get" action="/trockenkammern">
+  <label>{{t "Von"}} <input type="date" class="form-input" name="von" value="{{.From}}"></label>
+  <label>{{t "Bis"}} <input type="date" class="form-input" name="bis" value="{{.To}}"></label>
+  <button class="btn btn-primary" type="submit">{{t "Anzeigen"}}</button>
+  <span class="ch-presets">{{t "Letzte Monate:"}} <a href="/trockenkammern?monate=3">3</a> <a href="/trockenkammern?monate=6">6</a> <a href="/trockenkammern?monate=12">12</a> <a href="/trockenkammern?monate=24">24</a></span>
+</form>
+
+{{if not .Count}}
+<div class="card"><div class="lb-empty">{{t "Keine Trockenkammer sichtbar."}}</div></div>
+{{else}}
+{{if .NoTickets}}<div class="rec-msg err"><i class="ti ti-lock"></i> {{t "Dir fehlt das Recht, Tickets anzusehen: Ausfälle je Bauteil werden nicht gezählt."}}</div>{{end}}
+{{if .NoFaults}}<div class="rec-msg err"><i class="ti ti-lock"></i> {{t "Dir fehlt das Recht, Störungen anzusehen: Störungen werden nicht gezählt."}}</div>{{end}}
+<p class="ch-note"><i class="ti ti-info-circle" aria-hidden="true"></i>
+  {{if .First}}{{t "Ausfälle je Bauteil gibt es erst seit der nOK-Meldung mit Ticket – die erste ist vom %s." .First}}{{else}}{{t "Ausfälle je Bauteil gibt es erst seit der nOK-Meldung mit Ticket – bisher ist keine erfasst."}}{{end}}
+  {{t "Verworfene Meldungen zählen nicht als Ausfall. Störungen und Tickets schließen Unteranlagen ein."}}</p>
+
+{{with .Report}}
+<div class="ch-kpis">
+  <div class="card"><b>{{.Failures}}</b><span>{{t "Bauteil-Ausfälle"}}</span><small>{{t "%d laufen noch" .Running}}</small></div>
+  <div class="card"><b>{{.Faults}}</b><span>{{t "Störungen"}}</span></div>
+  <div class="card"><b>{{.Tickets}}</b><span>{{t "Tickets"}}</span><small>{{t "mit den Tickets der Ausfälle"}}</small></div>
+  <div class="card"><b>{{.Discarded}}</b><span>{{t "Verworfen"}}</span><small>{{t "nicht mitgezählt"}}</small></div>
+</div>
+
+<div class="card ch-card"><h3>{{t "Vergleich der Kammern"}}</h3>
+<div class="ch-scroll"><table class="ch-table">
+  <thead><tr><th>{{t "Trockenkammer"}}</th><th>{{t "Ausfälle"}}</th><th>{{t "Laufend"}}</th><th>{{t "Störungen"}}</th><th>{{t "Tickets"}}</th><th>{{t "Bauteile nOK jetzt"}}</th><th>{{t "Mittlere Dauer je Ausfall"}}</th></tr></thead>
+  <tbody>{{range .Chambers}}<tr><td><a href="/infrastructure/{{.ID}}?tab=chamber" title="{{.Path}}">{{.Name}}</a></td>
+    <td class="ch-num"><span>{{.Failures}}</span><i class="ch-bar" style="width:{{.Pct}}%" aria-hidden="true"></i></td>
+    <td>{{.Running}}</td><td>{{.Faults}}</td><td>{{.Tickets}}</td><td>{{.NOK}}</td><td>{{if .Mean}}{{.Mean}}{{else}}–{{end}}</td></tr>{{end}}</tbody>
+</table></div></div>
+
+<div class="card ch-card"><h3>{{t "Je Monat"}}</h3>
+<div class="ch-scroll"><table class="ch-table">
+  <thead><tr><th>{{t "Monat"}}</th><th>{{t "Bauteil-Ausfälle"}}</th><th>{{t "Störungen"}}</th><th>{{t "Tickets"}}</th><th>{{t "Hinweis"}}</th></tr></thead>
+  <tbody>{{range .Months}}<tr><td>{{.Label}}</td>
+    <td class="ch-num">{{if .NoParts}}<span class="ch-none">{{t "nicht erfasst"}}</span>{{else}}<span>{{.Failures}}</span><i class="ch-bar" style="width:{{.PFail}}%" aria-hidden="true"></i>{{end}}</td>
+    <td class="ch-num"><span>{{.Faults}}</span><i class="ch-bar ch-bar2" style="width:{{.PFault}}%" aria-hidden="true"></i></td>
+    <td class="ch-num"><span>{{.Tickets}}</span><i class="ch-bar ch-bar3" style="width:{{.PTick}}%" aria-hidden="true"></i></td>
+    <td class="ch-none">{{.Note}}</td></tr>{{end}}</tbody>
+</table></div></div>
+
+<div class="card ch-card"><h3>{{t "Dauer bis zur Behebung"}}</h3>
+<div class="ch-scroll"><table class="ch-table">
+  <thead><tr><th></th><th>{{t "Erledigt"}}</th><th>{{t "Mittel"}}</th><th>{{t "Median"}}</th><th>{{t "Laufend (nicht eingerechnet)"}}</th></tr></thead>
+  <tbody>{{range .Durations}}<tr><td>{{.Label}}</td><td>{{.Done}}</td><td>{{.Mean}}</td><td>{{.Median}}</td><td>{{.Running}}</td></tr>{{end}}</tbody>
+</table></div></div>
+
+<div class="ch-grid">
+  <div class="card ch-card"><h3>{{t "Ausfälle je Motor"}}</h3>{{template "ch-counts" .Motors}}</div>
+  <div class="card ch-card"><h3>{{t "Ausfälle je Bauteilgruppe"}}</h3>{{template "ch-counts" .Groups}}</div>
+  <div class="card ch-card"><h3>{{t "Immer wieder ausgefallen (ab 2 im Zeitraum)"}}</h3>{{template "ch-counts" .Repeat}}</div>
+  <div class="card ch-card"><h3>{{t "Häufigste Ursachen der Ausfälle"}}</h3>{{template "ch-counts" .Causes}}
+    <p class="ch-none">{{t "nicht angegeben"}}: {{.NoCause}}</p>
+    <p class="ch-none">{{t "Repariert: %d · Getauscht: %d · Art nicht angegeben: %d" .Repaired .Replaced .NoOutcome}}</p></div>
+  <div class="card ch-card"><h3>{{t "Häufigste Ursachen der Störungen"}}</h3>{{template "ch-counts" .FaultCauses}}</div>
+{{end}}
+  <div class="card ch-card"><h3>{{t "Letzte Wechsel"}}</h3>
+    {{if .Changes}}<div class="ch-scroll"><table class="ch-table"><tbody>{{range .Changes}}<tr><td>{{.Date}}</td><td><a href="/infrastructure/{{.ChamberID}}?tab=chamber">{{.Chamber}}</a></td><td>{{.Place}}</td></tr>{{end}}</tbody></table></div>
+    {{else}}<p class="ch-none">{{t "Noch kein Wechsel eingetragen."}}</p>{{end}}</div>
+</div>
+{{end}}
+</div>
+{{end}}
+
+{{define "ch-counts"}}{{if .}}<div class="ch-scroll"><table class="ch-table"><tbody>{{range .}}<tr>
+  <td>{{if .URL}}<a href="{{.URL}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}{{with .Sub}}<small> · {{.}}</small>{{end}}</td>
+  <td class="ch-num"><span>{{.N}}</span><i class="ch-bar" style="width:{{.Pct}}%" aria-hidden="true"></i></td>
+  <td class="ch-none">{{if .Running}}{{t "%d laufen noch" .Running}}{{end}}</td></tr>{{end}}</tbody></table></div>
+{{else}}<p class="ch-none">{{t "Nichts im Zeitraum."}}</p>{{end}}{{end}}

@@ -80,7 +80,7 @@ var permImplies = map[string][]string{
 	// Anlagen, IT, Lager, Beschaffung, Stammdaten
 	"infrastructure.edit": {"infrastructure.view"}, "infrastructure.obligations": {"infrastructure.view"},
 	"infrastructure.readings": {"infrastructure.view"}, "infrastructure.cyber": {"infrastructure.view"},
-	"infrastructure.watch": {"infrastructure.view"},
+	"infrastructure.watch": {"infrastructure.view"}, "infrastructure.statistics": {"infrastructure.view"},
 	"it.edit":              {"it.view"}, "it.categories": {"it.view"}, "it.netsync": {"it.view"},
 	"inventory.create": {"inventory.view"}, "inventory.edit": {"inventory.view"}, "inventory.book": {"inventory.view"},
 	"inventory.correct": {"inventory.view"}, "inventory.storno": {"inventory.view"}, "inventory.audit": {"inventory.view"},

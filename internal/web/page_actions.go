@@ -107,7 +107,7 @@ func pageActionsByPage(b *BaseData) pageActs {
 	if b.PrjFrame != nil { // Projekte mit Baum (nur neuer Rahmen, projects_tree.go)
 		return projectPageActs(b)
 	}
-	if b.InfraFrame != nil { // Infrastruktur mit Baum (nur neuer Rahmen, infra_tree.go)
+	if b.InfraFrame != nil && b.InfraFrame.Page != "overview" { // Infrastruktur mit Baum (nur neuer Rahmen, infra_tree.go)
 		return infraFramePageActs(b)
 	}
 	if b.Plant != nil { // Messstellen und Schnellübersicht mit Anlagenbaum (nur neuer Rahmen, plant_tree.go)

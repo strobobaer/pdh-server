@@ -2008,6 +2008,44 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p class="hb-note">Dateien, die in eine Dokumentenablage (Netzlaufwerk, Nextcloud) kopiert werden, liegen dort nach den Rechten dieser Ablage.</p>
 </section>
 
+<section class="hb-ch" id="anlagen-uebersicht" data-title="Übersicht aller Anlagen" data-pages="infrastructure">
+  <h2><i class="ti ti-building-factory-2"></i> Übersicht aller Anlagen</h2>
+  <p>In der neuen Oberfläche beginnt der Bereich <b>Anlagen</b> mit seiner Übersicht. Links bleibt der Anlagenbaum, die Liste aller Anlagen findest du wie bisher im Reiter <b>Infrastruktur</b>.</p>
+  <div class="hb-howto"><b><i class="ti ti-building-factory-2"></i> So geht's</b>
+    <ol class="hb-steps">
+      <li>Klick links auf <b>Anlagen</b> (oder im Menüband auf den Reiter <b>Übersicht</b>).</li>
+      <li><b>Anlagen nach Zustand</b> zeigt, wie viele Anlagen Rot, Gelb oder Grün sind und wie viele stillstehen. Ein Klick auf eine Zahl zeigt genau diese Anlagen in der Liste.</li>
+      <li><b>Auffälligste Anlagen</b> nennt die dringendsten mit dem, was dort offen ist.</li>
+      <li>Daneben stehen offene Störungen und Tickets, fällige Wartungen und Prüfungen. Jede Zahl führt in ihre Liste.</li>
+    </ol>
+  </div>
+  <p>Die Farben gelten wie in der <b>Anlagen-Schnellübersicht</b>: Rot bei kritischem Vorgang oder nOK, Gelb bei sonst offenen oder überfälligen Vorgängen. Gezählt wird jede Anlage einmal mit ihren Unteranlagen; Trockenkammern zählen für sich. Gebäude, Gebäudeteile, Ordner und Linien zählen nur mit, wenn an ihnen selbst etwas offen ist. Du siehst nur Anlagen und Vorgänge, die du auch sonst sehen darfst.</p>
+  <p>Die Kacheln kannst du wie auf der Startseite umstellen. Hast du die Übersicht schon einmal angepasst, fügst du die neuen Kacheln über <b>Widget hinzufügen</b> hinzu oder setzt auf die Vorgabe zurück.</p>
+  {{template "hb-shots" (dict "Ref" (index $s "anlagen-uebersicht") "Can" $can)}}
+</section>
+
+<section class="hb-ch" id="kammerstatistik" data-title="Statistik Trockenkammern" data-pages="chamber-stats">
+  <h2><i class="ti ti-chart-bar"></i> Statistik Trockenkammern</h2>
+  <p>Der Reiter <b>Trockenkammern</b> im Bereich Anlagen vergleicht die Kammern. Dafür brauchst du das Recht <b>Statistik Trockenkammern ansehen</b>.</p>
+  <div class="hb-howto"><b><i class="ti ti-chart-bar"></i> So geht's</b>
+    <ol class="hb-steps">
+      <li>Zeitraum wählen: Vorgabe sind die letzten 12 Monate, oder <b>Von</b> und <b>Bis</b> eintragen.</li>
+      <li>Vergleich der Kammern, Monate, Dauer bis zur Behebung, Ausfälle je Motor und Bauteilgruppe, Ursachen und letzte Wechsel lesen.</li>
+      <li>Im Menüband mit <b>CSV</b> oder <b>Excel</b> alle Ereignisse des Zeitraums herunterladen.</li>
+    </ol>
+  </div>
+  <ul>
+    <li><b>Ausfälle je Bauteil</b> gibt es erst seit der nOK-Meldung mit Ticket. Frühere Monate stehen als „nicht erfasst“ da.</li>
+    <li>Fehlt bei älteren Meldungen die Ursache oder die Angabe repariert/getauscht, steht „nicht angegeben“.</li>
+    <li>Offene Ausfälle zählen als „laufend“ und gehen nicht in Mittel und Median der Dauer ein.</li>
+    <li>Verworfene Meldungen sind kein Ausfall und haben eine eigene Zahl.</li>
+    <li>Störungen und Tickets schließen Unteranlagen ein. Ein Bauteil-Ausfall ist sein Ticket und wird nicht zusätzlich addiert.</li>
+    <li><b>Immer wieder ausgefallen</b>: dasselbe Bauteil ab zweimal im Zeitraum.</li>
+  </ul>
+  <p>Es gibt keine Auswertung nach Personen. Gezählt wird nur, was du auf den Seiten Tickets und Störungen auch sehen darfst. Die Kachel <b>Trockenkammern: Ausfälle</b> zeigt die Kammern der letzten 12 Monate.</p>
+  {{template "hb-shots" (dict "Ref" (index $s "kammerstatistik") "Can" $can)}}
+</section>
+
 <section class="hb-ch" id="firma" data-title="Firmenstammdaten" data-pages="infrastructure">
   <h2><i class="ti ti-building"></i> Firmenstammdaten</h2>
   <p>Das PDH kennt eure Firma einmal: Name, Anschrift, Kontakt, Pflichtangaben und Bank. Die Angaben gelten für das ganze Unternehmen und stehen im Reiter <b>Firma</b> an jedem <b>obersten Knoten</b> der Infrastruktur – überall dieselben. Werke hängt ihr unter den obersten Knoten.</p>

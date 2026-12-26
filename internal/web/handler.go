@@ -1255,6 +1255,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/planner/closures", h.PlannerClosureWeb)
 	r.Post("/planner/closures/{day}/delete", h.PlannerClosureWeb)
 	r.Get("/infrastructure", h.Infrastructure)
+	r.Get(chamberStatsURL, h.ChamberStatsWeb) // Statistik Trockenkammern (chamber_stats.go)
 	// Anlagen-Schnellübersicht (plant_watch.go)
 	r.Get("/plant-watch", h.PlantWatchWeb)
 	// VPN ins Maschinennetz: eigene Geräte (vpn.go); Verwaltung unter Server-Einstellungen

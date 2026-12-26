@@ -147,7 +147,7 @@ func buildInfraTree(in infraTreeInput) treeView {
 
 // infraTreeViewMode: was am Handy zuerst zu sehen ist (tree | list).
 func infraTreeViewMode(q url.Values) string {
-	for _, k := range []string{"liste", "open", "tag", "new", "bulk", "kopieren", "msg", "err"} {
+	for _, k := range []string{"liste", "open", "zustand", "tag", "new", "bulk", "kopieren", "msg", "err"} {
 		if q.Get(k) != "" {
 			return "list"
 		}
