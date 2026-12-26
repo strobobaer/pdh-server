@@ -8,11 +8,12 @@ package maintenance
 import (
 	"context"
 	"errors"
-	"pdh/internal/core/duedate"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/duedate"
 )
 
 // Ergebnis einer Prüfung (infra_obligation_log.result).

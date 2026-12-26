@@ -24,7 +24,6 @@ import (
 	"errors"
 	"fmt"
 	"pdh/internal/core/assignees"
-	"pdh/internal/core/duedate"
 	"regexp"
 	"sort"
 	"strings"
@@ -33,6 +32,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/archive"
+	"pdh/internal/core/duedate"
 	"pdh/internal/core/synclink"
 	"pdh/internal/core/timecheck"
 	"pdh/internal/modules/ruesten"
