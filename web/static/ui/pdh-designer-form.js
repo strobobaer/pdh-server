@@ -79,7 +79,11 @@
   }
   function columnsText(cols) { return (cols || []).map(function (c) { return [c.key, c.title, c.w, c.align || ''].join('|'); }).join('\n'); }
 
-  var pure = { PT: PT, newKey: newKey, newInput: newInput, inputHeight: inputHeight, bottomOf: bottomOf, extFor: extFor,
+  // Wer eine Breite mitgibt (Text, Linie: volle Breite), beginnt am linken Rand – sonst griffe die Vorgabe x = 10 % der
+  // Zeichnung und das Objekt ragte rechts über die Seite hinaus (Server: „Das Objekt liegt außerhalb der Seite“).
+  function leftAligned(base) { if (base.w && !own(base, 'x')) base.x = 0; return base; }
+
+  var pure = { leftAligned: leftAligned, PT: PT, newKey: newKey, newInput: newInput, inputHeight: inputHeight, bottomOf: bottomOf, extFor: extFor,
     geomChanged: geomChanged, toWire: toWire, parseColumns: parseColumns, columnsText: columnsText, IN_TYPES: IN_TYPES, KEY_RE: KEY_RE };
   G.PDHFormDesigner = pure;
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
@@ -366,7 +370,7 @@
     if (fixed()) { say(T('Kopf und Fuß der Firma lassen sich hier nicht ändern. Wähle rechts „eigener“, um selbst zu gestalten.'), true); return null; }
     if (!api) { say(T('Hier gibt es keine Fläche.'), true); return null; }
     var cs = canvasSize(), cur = api.serialize().pages[0].body, y = cur.length ? bottomOf(cur) + 3 : 0;
-    var base = p || {};
+    var base = leftAligned(p || {});
     if (view.part === 'body' && !own(base, 'y')) {
       base.y = r2(y);
       if (y + (base.h || 8) > cs.h) { S.ext[view.page] = (S.ext[view.page] || 1) + 1; stash(); api.destroy(); api = null; build(); }

@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -204,7 +203,7 @@ type plantSource struct {
 var plantSources = map[string]plantSource{
 	"fault": {"fault", "wf", "faults", `status IN ('detected','analyzing','in_progress','pending') AND archived_at IS NULL`,
 		[]string{"faults.view", "faults.edit", "faults.resolve"}},
-	"maintenance": {"maintenance_task", "wm", "maintenance_tasks", `status::text IN ('open','in_progress') AND archived_at IS NULL AND due_date::date < CURRENT_DATE`,
+	"maintenance": {"maintenance_task", "wm", "maintenance_tasks", `status::text IN ('open','in_progress') AND archived_at IS NULL AND due_date < {heute}`,
 		[]string{"maintenance.view", "maintenance.edit", "maintenance.complete"}},
 	"ticket": {"ticket", "wt", "tickets", `status::text IN ('open','in_progress','pending') AND archived_at IS NULL`,
 		[]string{"tickets.view", "tickets.edit", "tickets.resolve"}},
@@ -262,7 +261,7 @@ func (h *Handler) sightIDs(ctx context.Context, s *deptScope, ref string, ids []
 // plantOpen: die offenen Vorgänge einer Quelle an den Knoten. Tickets samt denen der Meldungen an der
 // Anlage (infra_nok_tickets), auch wenn das Ticket inzwischen woanders liegt – wie im Aggregat.
 func (h *Handler) plantOpen(ctx context.Context, src plantSource, nodes []string) ([]string, error) {
-	q := `SELECT id::text FROM ` + src.table + ` WHERE infrastructure_id = ANY($1::uuid[]) AND ` + src.open
+	q := `SELECT id::text FROM ` + src.table + ` WHERE infrastructure_id = ANY($1::uuid[]) AND ` + strings.ReplaceAll(src.open, "{heute}", sqlDayStart(0))
 	if src.ref == "ticket" {
 		q += ` UNION SELECT y.id::text FROM infra_nok_tickets x JOIN tickets y ON y.id = x.ticket_id
 			WHERE x.kind = '' AND x.infrastructure_id = ANY($1::uuid[])
@@ -496,20 +495,20 @@ func plantScore(u plantUnit) int {
 // plantWhy: was an der Anlage offen ist, in Worten (die Farbe steht nie allein).
 func plantWhy(u plantUnit, lang string) string {
 	var out []string
-	add := func(n int, text string) {
+	add := func(n int, one, many string) {
 		if n > 0 {
-			out = append(out, strconv.Itoa(n)+" "+tr(lang, text))
+			out = append(out, countText(lang, n, one, many))
 		}
 	}
-	add(u.Faults, "Störungen")
-	add(u.Tickets, "Tickets")
-	add(u.Tasks, "Aufgaben")
-	add(u.NOK, "Bauteile nOK")
-	add(u.Reported, "nOK-Meldungen")
-	add(u.MaintOverdue, "Wartungen überfällig")
-	add(u.ObligOverdue, "Prüfungen überfällig")
-	add(u.Setups, "Rüstzeiten laufen")
-	add(u.HandshakeStopped, "Lebenszeichen fehlen")
+	add(u.Faults, "Störung", "Störungen")
+	add(u.Tickets, "Ticket", "Tickets")
+	add(u.Tasks, "Aufgabe", "Aufgaben")
+	add(u.NOK, "Bauteil nOK", "Bauteile nOK")
+	add(u.Reported, "nOK-Meldung", "nOK-Meldungen")
+	add(u.MaintOverdue, "Wartung überfällig", "Wartungen überfällig")
+	add(u.ObligOverdue, "Prüfung überfällig", "Prüfungen überfällig")
+	add(u.Setups, "Rüstzeit läuft", "Rüstzeiten laufen")
+	add(u.HandshakeStopped, "Lebenszeichen fehlt", "Lebenszeichen fehlen")
 	if u.Down {
 		out = append(out, tr(lang, "Stillstand"))
 	}

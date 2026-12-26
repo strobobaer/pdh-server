@@ -8,6 +8,7 @@
 .mcp-prop{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-3);align-items:center;margin:0}
 .mcp-msg{border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm);background:var(--bg2)}
 .mcp-new{border:1px solid var(--ok);background:var(--ok-soft);border-radius:var(--r-m);padding:var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-2)}
+.mcp-prop .mcp-pw{width:auto;flex:0 1 220px;min-width:0}
 .mcp-key{display:flex;gap:var(--sp-2);flex-wrap:wrap}
 .mcp-key input{flex:1 1 260px;min-width:0;font-family:monospace}
 .mcp-code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font-family:monospace;font-size:var(--fs-sm);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3)}
@@ -185,7 +186,7 @@
   {{if .Confirmable}}<form method="post" action="/mcp-zugang/loeschen/{{.ID}}" data-pdh-confirm="{{t "Wirklich endgültig löschen? Das lässt sich nicht rückgängig machen."}}" class="mcp-prop">
     <input type="hidden" name="decision" value="delete">
     <label><input type="checkbox" name="sure" value="1" required> {{t "Ja, endgültig löschen"}}</label>
-    <label>{{t "Dein Kennwort"}} <input type="password" name="password" required autocomplete="new-password"></label>
+    <label>{{t "Dein Kennwort"}} <input type="password" class="form-input mcp-pw" name="password" required autocomplete="new-password"></label>
     <button type="submit" class="btn btn-small"><i class="ti ti-trash"></i> {{t "Endgültig löschen"}}</button></form>{{end}}
   <form method="post" action="/mcp-zugang/loeschen/{{.ID}}"><input type="hidden" name="decision" value="reject">
     <button type="submit" class="btn btn-small"><i class="ti ti-ban"></i> {{t "Ablehnen"}}</button></form>

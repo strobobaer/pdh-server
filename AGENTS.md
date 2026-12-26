@@ -438,6 +438,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     und startet den inzwischen aktiven Server neu; danach lässt sich der Partner mit demselben Commit nicht nachziehen („schon
     installiert“). Beides beheben. Auslöser war Überlast: `pdh-server` ist eine VM auf dem Entwicklungsrechner.
 
+17. **Fehler aus der Browserprüfung** (0.82.442): behoben. Dauerregeln: `window.confirm` antwortet erst nach der PDH-Frage –
+    nie den Rückgabewert verwenden (dafür `pdhConfirm`); „überfällig“ gegen den Ortstag (`listToday()`), nicht `CURRENT_DATE`.
+
 ### Wartet auf den Anwender
 
 1. Alte Editoren und `label_templates`: Claude testet (automatisch und im Browser an lokaler Testinstanz) und legt eine

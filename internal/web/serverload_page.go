@@ -104,13 +104,20 @@ const loadW, loadH = 600.0, 160.0
 
 func loadY(v, top float64) float64 { return loadH - 2 - min(max(v/top, 0), 1)*(loadH-4) }
 
+// loadSize und loadDec: Zahlen der Auslastung mit Dezimalkomma.
+func loadSize(n int64) string { return strings.Replace(humanSize(n), ".", ",", 1) }
+
+func loadDec(format string, v float64) string {
+	return strings.Replace(fmt.Sprintf(format, v), ".", ",", 1)
+}
+
 // loadFormat: Wert mit Einheit; "B" und "B/s" werden lesbar gekürzt.
 func loadFormat(v float64, unit string) string {
 	switch unit {
 	case "B":
-		return humanSize(int64(v))
+		return loadSize(int64(v))
 	case "B/s":
-		return humanSize(int64(v)) + "/s"
+		return loadSize(int64(v)) + "/s"
 	}
 	return fmt.Sprintf("%.0f %s", v, unit)
 }
@@ -326,7 +333,7 @@ func loadBytes(v *uint64) string {
 	if v == nil {
 		return "nicht verfügbar"
 	}
-	return humanSize(int64(*v))
+	return loadSize(int64(*v))
 }
 
 // loadNodes: Server mit Werten in den letzten 14 Tagen; der eigene zuerst.
@@ -445,7 +452,7 @@ func (h *Handler) ServerLoadPage(w http.ResponseWriter, r *http.Request) {
 			swapSub = tr(d.Lang, "von %s", loadBytes(s.SwapTotal))
 		}
 		if s.Load1 != nil && s.Load5 != nil && s.Load15 != nil {
-			loadSub = tr(d.Lang, "Last %.2f · %.2f · %.2f bei %d Kernen", *s.Load1, *s.Load5, *s.Load15, s.Cores)
+			loadSub = tr(d.Lang, "Last %s · %s · %s bei %d Kernen", loadDec("%.2f", *s.Load1), loadDec("%.2f", *s.Load5), loadDec("%.2f", *s.Load15), s.Cores)
 		}
 		up := loadTile{Label: "Laufzeit seit Neustart", Icon: "ti-clock", Level: "none", Value: "nicht verfügbar"}
 		if s.Uptime != nil {
@@ -469,7 +476,7 @@ func (h *Handler) ServerLoadPage(w http.ResponseWriter, r *http.Request) {
 				Read: loadOpt(v.Read, "B/s"), Write: loadOpt(v.Write, "B/s")}
 			if p := v.UsedPct(); p != nil {
 				row.Pct, row.Level = loadFormat(*p, "%"), diskRule.Level(*p)
-				row.Used, row.Total = humanSize(int64(v.Used)), humanSize(int64(v.Total))
+				row.Used, row.Total = loadSize(int64(v.Used)), loadSize(int64(v.Total))
 				row.Weeks, row.HasWeeks = h.loadWeeks(ctx, node.Node, "disk.used:"+v.Mount, float64(v.Used+v.Avail))
 			}
 			d.Disks = append(d.Disks, row)

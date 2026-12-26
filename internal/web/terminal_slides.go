@@ -203,7 +203,7 @@ func (h *Handler) TerminalSlidesPage(w http.ResponseWriter, r *http.Request) {
 			case n == 1:
 				v.Summary = "1 Anlage"
 			default:
-				v.Summary = fmt.Sprintf("%d Anlagen", n)
+				v.Summary = maintPlural(n, "Anlage", "Anlagen")
 			}
 			var what []string
 			if s.ShowFaults {
@@ -326,7 +326,7 @@ func slideInfraSummary(n int) string {
 	case 1:
 		return "1 Anlage"
 	}
-	return fmt.Sprintf("%d Anlagen", n)
+	return maintPlural(n, "Anlage", "Anlagen")
 }
 
 // slideInfraFromForm liest die Anlagenauswahl (infra_ids, kommagetrennt, ohne Doppelte).

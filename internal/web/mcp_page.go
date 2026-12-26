@@ -107,7 +107,7 @@ func (h *Handler) attachMCPFrame(r *http.Request, d *MCPAccessData) {
 			view = "detail"
 		}
 		v := buildMCPTree(d, b.Lang)
-		areaTreeHead(&v, "mcp", "/mcp-zugang", l("KI-Zugang (MCP)"), l("Meine Zugänge"), "ti-plug-connected", "/mcp-zugang", view)
+		areaTreeHead(&v, "mcp", "/mcp-zugang", l("KI-Zugang (MCP)"), l("KI-Zugang"), "ti-plug-connected", "/mcp-zugang", view)
 		v.BackURL = "/mcp-zugang?baum=1"
 		f.Tree = &v
 	}

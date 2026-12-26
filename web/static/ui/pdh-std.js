@@ -96,8 +96,10 @@
   // Seitenleiste, mit mindestens einem Text- oder Auswahlfeld (reine Häkchenlisten sind Sammelaktionen), nicht
   // mit data-band-action und nicht, wenn ihr Knopf löscht. data-band-save: auch ohne Text- oder Auswahlfeld
   // (ein Häkchen mit Bezug, z. B. „Generalüberholung“ lösen)
+  // „Speichern“ steht im Band: als Standardgruppe oder (Vorgangs-Detailseiten) in der Gruppe „Bearbeiten“
+  function saveKey() { return group() || $('.ribbon [data-ribbon-action="std-save"]'); }
   function ownForm(f) {
-    if (f.tagName !== 'FORM' || !group() || f.hasAttribute('data-band-action') || f.closest('dialog, aside, nav, .ribbon')) return false;
+    if (f.tagName !== 'FORM' || !saveKey() || f.hasAttribute('data-band-action') || f.closest('dialog, aside, nav, .ribbon')) return false;
     if (!f.hasAttribute('hx-post') && (f.getAttribute('method') || '').toLowerCase() !== 'post') return false;
     // löscht der Speichern-Knopf selbst? (ein Lösch-Knopf daneben, z. B. am IT-Asset, zählt nicht)
     var s = f.querySelector('button:not([type="button"]):not([type="reset"]), input[type="submit"]');

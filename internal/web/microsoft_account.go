@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"html/template"
 	"io"
 	"net/http"
 	"net/url"
@@ -60,7 +61,8 @@ type AccountPageData struct {
 	MicrosoftPrivate    MicrosoftAccountView
 	Notice              string
 	UserID              string // Profilbild (avatar.go)
-	Initials, AvatarBg  string
+	Initials            string
+	AvatarBg            template.CSS
 	PINSet              bool              // eigene Terminal-PIN gesetzt
 	PINLockedUntil      string            // "HH:MM", wenn gesperrt
 	Devices             []loginDeviceView // gemerkte Geräte (remember_device.go)

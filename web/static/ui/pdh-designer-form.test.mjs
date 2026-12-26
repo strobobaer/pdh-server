@@ -58,3 +58,9 @@ test('Spalten: Text und Liste ineinander', () => {
   assert.deepEqual(cols, [{ key: 'a', title: 'Titel A', w: 30, align: 'right' }, { key: 'b', title: 'Titel B', w: 20, align: '' }]);
   assert.equal(F.columnsText(cols), 'a|Titel A|30|right\nb|Titel B|20|');
 });
+
+test('Objekt in voller Breite beginnt am linken Rand (Text und Linie lagen sonst außerhalb der Seite)', () => {
+  assert.deepEqual(F.leftAligned({ w: 180, h: 1 }), { w: 180, h: 1, x: 0 });
+  assert.deepEqual(F.leftAligned({ w: 180, x: 12 }), { w: 180, x: 12 });
+  assert.deepEqual(F.leftAligned({}), {});
+});

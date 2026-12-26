@@ -4760,7 +4760,7 @@ type UserView struct {
 	LastName        string
 	FullName        string
 	Initials        string
-	AvatarBg        string
+	AvatarBg        template.CSS
 	AvatarURL       string // Profilbild (avatar.go), "" = Initialen
 	RoleValue       string
 	RoleLabel       string
@@ -4816,8 +4816,9 @@ func (h *Handler) roleLabelMap(ctx context.Context) map[string]string {
 // Hintergrundfarbe fuer die runden Avatar-Kreise - gemeinsam genutzt von
 // Benutzerverwaltung und Organigramm, damit dieselbe Person ueberall
 // gleich aussieht.
-func avatarFor(firstName, lastName string) (initials, bg string) {
-	avatarBgs := []string{"#6366f1", "#10b981", "#f59e0b", "#ef4444", "#3b82f6", "#8b5cf6", "#ec4899"}
+func avatarFor(firstName, lastName string) (initials string, bg template.CSS) {
+	// Farben aus tokens.css (weiße Schrift mit mindestens 4,5 : 1)
+	avatarBgs := []template.CSS{"var(--av-1)", "var(--av-2)", "var(--av-3)", "var(--av-4)", "var(--av-5)", "var(--av-6)", "var(--av-7)"}
 	if len(firstName) > 0 {
 		initials += string([]rune(firstName)[:1])
 	}

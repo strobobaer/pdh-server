@@ -45,6 +45,15 @@ func listToday() time.Time {
 	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, workLocation)
 }
 
+// sqlDayStart: Beginn des Ortstags heute+n als SQL-Zeitpunkt. „überfällig“ rechnet wie die Liste nach der Ortszeit
+// der Firma, nicht nach CURRENT_DATE der Datenbank-Sitzung.
+func sqlDayStart(n int) string {
+	return "'" + listToday().AddDate(0, 0, n).Format(time.RFC3339) + "'::timestamptz"
+}
+
+// sqlLocalToday: der heutige Ortstag für Datumsspalten.
+func sqlLocalToday() string { return "'" + listToday().Format("2006-01-02") + "'::date" }
+
 // listGroup: eine Gruppe einer Liste – eine Anlage (Unteranlagen eigene Gruppe
 // darunter), Anlagen außerhalb des Baums danach, „Ohne Anlage“ zuletzt.
 type listGroup[T any] struct {

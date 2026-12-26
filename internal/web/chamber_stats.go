@@ -680,9 +680,11 @@ func chamberDoc(title string, p chamberPeriod, head []string, rows [][]string) *
 	table := &office.Table{Widths: []float64{35, 25, 25, 55, 28, 28, 18, 18, 45, 25}, Grid: true}
 	add := func(vals []string, isHead bool) {
 		row := office.Row{Head: isHead}
-		for _, v := range vals {
+		for i, v := range vals {
 			c := office.T(v)
 			c.Paras[0].Bold = isHead
+			// Gemeldet, Behoben (Datum) und Dauer (Zahl) kommen in Excel als Werte an, nicht als Text.
+			c.Typed = !isHead && i >= 4 && i <= 6
 			row.Cells = append(row.Cells, c)
 		}
 		table.Rows = append(table.Rows, row)
@@ -716,7 +718,7 @@ func loadListChamberFailures(h *Handler, ctx context.Context, uid string, _ Widg
 		if c.Failures == 0 || len(out) >= widgetRows {
 			continue
 		}
-		it := listItem{Icon: "ti-temperature", Title: c.Name, Sub: tr(lang, "%d Ausfälle in 12 Monaten", c.Failures), URL: chamberStatsURL,
+		it := listItem{Icon: "ti-temperature", Title: c.Name, Sub: chamberFailSub(lang, c.Failures), URL: chamberStatsURL,
 			Badge: strconv.Itoa(c.Failures), BadgeClass: "b-gray"}
 		if c.Running > 0 {
 			it.Sub = joinSub(it.Sub, tr(lang, "%d laufen noch", c.Running))
@@ -725,4 +727,11 @@ func loadListChamberFailures(h *Handler, ctx context.Context, uid string, _ Widg
 		out = append(out, it)
 	}
 	return out, nil
+}
+
+func chamberFailSub(lang string, n int) string {
+	if n == 1 {
+		return tr(lang, "1 Ausfall in 12 Monaten")
+	}
+	return tr(lang, "%d Ausfälle in 12 Monaten", n)
 }

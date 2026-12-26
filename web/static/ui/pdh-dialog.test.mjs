@@ -117,3 +117,24 @@ test('Häkchen, das bei „Nein“ zurückgenommen wurde, ist beim erneuten Ausl
   await answer(true);
   assert.deepEqual([box.checked, kept], [true, 1]);
 });
+
+test('Entferntes Element (Eintrag im Kontextmenü): „Ja“ führt seinen eigenen Lauscher trotzdem aus', async () => {
+  const btn = fakeEl('button');
+  let done = 0;
+  const status = [];
+  W.setGlobalStatus = (k, t) => status.push(t);
+  btn.addEventListener('click', () => fire(btn, () => { btn.isConnected = false; if (W.confirm('Benutzer deaktivieren?')) done++; }));
+  btn.click();
+  await answer(true);
+  assert.deepEqual([done, status], [1, []]);
+});
+
+test('Entferntes Element ohne eigenen Lauscher: nicht still verschlucken', async () => {
+  const btn = fakeEl('button');
+  const status = [];
+  W.setGlobalStatus = (k, t) => status.push(t);
+  fire(btn, () => W.confirm('Eintrag löschen?'));
+  btn.isConnected = false;
+  await answer(true);
+  assert.deepEqual(status, ['Nicht ausgeführt']);
+});

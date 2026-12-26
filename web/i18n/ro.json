@@ -7438,7 +7438,7 @@
  "Verbindungen (Anteil der Grenze)": "Conexiuni (cotă din limită)",
  "Gelb ab %s, Rot ab %s": "Galben de la %s, roșu de la %s",
  "%s von %s verfügbar": "%s din %s disponibil",
- "Last %.2f · %.2f · %.2f bei %d Kernen": "Sarcină %.2f · %.2f · %.2f pe %d nuclee",
+ "Last %s · %s · %s bei %d Kernen": "Sarcină %s · %s · %s pe %d nuclee",
  "Warten auf Festplatten: %s": "Așteptare discuri: %s",
  "Langsame Abfragen zeigt das PDH erst, wenn die Erweiterung pg_stat_statements eingerichtet ist. Der Befehl startet die Datenbank neu und ersetzt eine vorhandene Liste in shared_preload_libraries. Im Verbund mit zwei Servern die ersten beiden Befehle auf beiden Servern ausführen, den dritten nur am aktiven.": "PDH arată interogările lente doar după instalarea extensiei pg_stat_statements. Comanda repornește baza de date și înlocuiește lista existentă din shared_preload_libraries. Într-un grup cu două servere, rulați primele două comenzi pe ambele servere, iar a treia doar pe cel activ.",
  "Container werden nur beim aktiven Server gezeigt.": "Containerele se afișează doar pentru serverul activ.",
@@ -7533,5 +7533,11 @@
   "Anlagen auf Gelb": "Instalații pe galben",
   "Anlagen auf Grün": "Instalații pe verde",
   "Anlagen im Stillstand": "Instalații oprite",
-  "keine Berechtigung": "fără permisiune"
+  "keine Berechtigung": "fără permisiune",
+"Bauteil nOK": "componentă nOK",
+"nOK-Meldung": "raport nOK",
+"Rüstzeit läuft": "reglaj în curs",
+"Lebenszeichen fehlt": "semnal de viață lipsă",
+"1 Ausfall in 12 Monaten": "1 defecțiune în 12 luni",
+"1 läuft noch": "1 încă în curs"
 }

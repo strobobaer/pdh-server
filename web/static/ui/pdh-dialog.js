@@ -197,11 +197,7 @@
     if (lb && lb.length <= 24) d.ok = lb;
     ask(d).then(function (ok) {
       if (!ok) { cancelled(el); return; }
-      if (el.isConnected === false) { // Stelle inzwischen neu aufgebaut: nicht still verschlucken
-        if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('error', T('Nicht ausgeführt'));
-        return;
-      }
-      var prevOpen = open_, prevChain = chain;
+      var prevOpen = open_, prevChain = chain, rest;
       open_ = yes.slice(); chain = yes;
       try {
         if (toggle) el.checked = checked;
@@ -209,7 +205,11 @@
         if (type === 'submit' && el.requestSubmit) el.requestSubmit(sub || undefined);
         else if (type === 'click' && el.click) el.click();
         else el.dispatchEvent(new ev.constructor(type, ev));
-      } finally { open_ = prevOpen; chain = prevChain; }
+      } finally { rest = open_.length; open_ = prevOpen; chain = prevChain; }
+      // Die Stelle ist inzwischen aus der Seite entfernt (z. B. Eintrag im Kontextmenü): ihre eigenen Lauscher laufen
+      // trotzdem. Hat niemand erneut gefragt, lief nichts – dann nicht still verschlucken.
+      if (el.isConnected === false && rest === yes.length && typeof window.setGlobalStatus === 'function')
+        window.setGlobalStatus('error', T('Nicht ausgeführt'));
     });
     return false;
   };
