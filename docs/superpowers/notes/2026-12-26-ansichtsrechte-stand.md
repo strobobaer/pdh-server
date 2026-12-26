@@ -101,7 +101,9 @@ WITH arten(art, keys) AS (VALUES
   ('faults', ARRAY['faults.view','faults.edit','faults.resolve','faults.admin']),
   ('tickets', ARRAY['tickets.view','tickets.edit','tickets.resolve','tickets.admin']),
   ('tasks', ARRAY['tasks.view','tasks.edit','tasks.admin']),
-  ('maintenance', ARRAY['maintenance.view','maintenance.edit','maintenance.complete','maintenance.admin']))
+  ('maintenance', ARRAY['maintenance.view','maintenance.edit','maintenance.complete','maintenance.admin']),
+  ('setup', ARRAY['setup.view','setup.edit']),
+  ('downtime', ARRAY['downtime.view','downtime.edit']))
 SELECT r.key AS rolle, a.art,
        (SELECT count(*) FROM users u WHERE u.role::text = r.key AND u.active) AS aktive_benutzer
   FROM roles r CROSS JOIN arten a

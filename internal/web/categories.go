@@ -150,10 +150,15 @@ func (h *Handler) CategoriesPage(w http.ResponseWriter, r *http.Request) {
 		rows.Close()
 		// Zähler nur über Datensätze, die die Person sieht
 		for module := range recordModules {
-			if hidden := h.hiddenCategoryCounts(r, module); hidden != nil {
+			hidden, ok := h.hiddenCategoryCounts(r, module)
+			if !ok { // nie Rohzahlen zeigen
 				for i := range d.Categories {
-					d.Categories[i].Count -= hidden[d.Categories[i].ID]
+					d.Categories[i].Count = -1
 				}
+				break
+			}
+			for i := range d.Categories {
+				d.Categories[i].Count -= hidden[d.Categories[i].ID]
 			}
 		}
 	}
@@ -404,10 +409,13 @@ func (h *Handler) CategoryFilterWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		rows.Close()
 	}
-	if hidden := h.hiddenCategoryCounts(r, module); hidden != nil {
-		for i := range d.Chips {
-			d.Chips[i].Count -= hidden[d.Chips[i].id]
+	hidden, ok := h.hiddenCategoryCounts(r, module)
+	for i := range d.Chips {
+		if !ok { // nie Rohzahlen zeigen
+			d.Chips[i].Count = -1
+			continue
 		}
+		d.Chips[i].Count -= hidden[d.Chips[i].id]
 	}
 	h.renderFragment(w, "category-filter", d)
 }

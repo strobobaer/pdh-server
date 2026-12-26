@@ -16,10 +16,12 @@ im Kapitel „Versionen & Updates“ an.
 - Rüstzeiten und Stillstände sieht nur noch, wer das Ansichtsrecht (oder Bearbeiten) in der Abteilung der Anlage hat oder beteiligt ist – bei Stillständen auch die Anlagenverantwortlichen.
 - Zeitbuchungen, Export, Anwesenheit, Protokolle und Projektbudget zeigen bei Vorgängen, die du nicht sehen darfst, „Vorgang einer anderen Abteilung“ statt des Titels; Zeiten und Summen bleiben gleich.
 - Lagerbewegungen folgen derselben Sicht wie die Vorgangslisten: Das Verbot an der Person gilt auch dort, Aufgaben verlangen das Ansichtsrecht oder die Beteiligung.
-- Die Zahlen je Kategorie zählen nur Vorgänge, die du sehen darfst.
+- Die Zahlen je Kategorie zählen nur Vorgänge, die du sehen darfst; lassen sie sich nicht sicher zählen, werden sie ausgeblendet.
+- Auch die Karte „Zu bestätigen“, die Zeiten-Schnittstelle und die Anzeige „steht“ an Anlagen verraten nichts mehr über Vorgänge, die du nicht sehen darfst.
 
 ### Behoben
 - Wer an einem Vorgang nur beteiligt ist oder ihn nur bearbeiten darf, findet jetzt auch Menüpunkt, Kacheln, Widgets, App-Liste, Suche und Copilot dazu.
+- Beteiligte sehen ihre Stillstände auch im klassischen Rahmen („Meine Stillstände“ unter der Auswertung).
 
 ### Geändert
 - Die Vorgangslisten bleiben auch bei sehr vielen Vorgängen für Rollen mit Abteilung schnell.

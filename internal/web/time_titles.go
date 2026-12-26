@@ -30,7 +30,11 @@ func (h *Handler) hiddenTimeRefs(r *http.Request, refs []timeRecRef) map[timeRec
 	byKind := map[string]map[string]bool{}
 	for _, x := range refs {
 		kind := timeRecordKinds[x.kind]
-		if kind == "" || !bareUUIDRe.MatchString(x.id) {
+		if kind == "" {
+			continue
+		}
+		if !bareUUIDRe.MatchString(x.id) { // nicht prüfbar: verbergen
+			out[x] = true
 			continue
 		}
 		if getUser(r) == nil {

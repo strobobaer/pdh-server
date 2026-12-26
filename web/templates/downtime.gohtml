@@ -21,6 +21,16 @@
   </form>
 </div>
 {{template "dt-report" .}}
+{{with .LoadError}}<div class="alert alert-error" role="alert">{{t .}}</div>{{end}}
+{{if .Own}}
+<div class="card" style="margin-top:14px">
+  <div class="card-title"><span><i class="ti {{kindIcon "downtime"}}"></i> {{t "Meine Stillstände"}}</span></div>
+  <div style="overflow-x:auto"><table class="table">
+    <thead><tr><th>{{t "Anlage"}}</th><th>{{t "Stillstand"}}</th><th>{{t "Status"}}</th><th>{{t "Beginn"}}</th><th>{{t "Ende"}}</th><th>{{t "Dauer"}}</th></tr></thead>
+    <tbody>{{range .Own}}<tr><td>{{.InfraPath}}</td><td><b>{{.Reason}}</b>{{with .Note}}<div class="rec-sub">{{.}}</div>{{end}}{{if .FaultTitle}}<div class="rec-sub">{{t "Störung"}}: <a href="/faults/{{.FaultID}}">{{.FaultTitle}}</a></div>{{end}}</td><td><span class="badge {{.StateClass}}">{{t .StateKey}}</span></td><td>{{.StartText}}</td><td>{{with .EndText}}{{.}}{{else}}–{{end}}</td><td>{{.Duration}}</td></tr>{{end}}</tbody>
+  </table></div>
+</div>
+{{end}}
 {{end}}
 {{end}}
 

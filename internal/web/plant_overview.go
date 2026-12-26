@@ -351,15 +351,12 @@ func (h *Handler) plantStats(r *http.Request, s plantSight) (map[string]watchSta
 	return out, rows.Err()
 }
 
-// plantDown: die Anlagen aus ids mit laufendem Stillstand (Bau-Sperre wie in der Liste).
+// plantDown: die Anlagen aus ids mit laufendem Stillstand (Sicht wie in der Liste).
 func (h *Handler) plantDown(ctx context.Context, ids []string, scope *deptScope) ([]string, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	lock, args := sightLockCond(scope, "t", 1)
-	if lock != "" {
-		lock = " AND " + lock
-	}
+	lock, args := sightSQL(scope, "downtime", "t", 1)
 	rows, err := h.db.Query(ctx, `SELECT DISTINCT t.infrastructure_id::text FROM downtimes t
 		WHERE t.infrastructure_id = ANY($1::uuid[]) AND t.ended_at IS NULL AND t.archived_at IS NULL`+lock,
 		append([]any{ids}, args...)...)

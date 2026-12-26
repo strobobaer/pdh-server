@@ -953,8 +953,12 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 		u.ID, today, today.AddDate(0, 0, 1)).Scan(&d.TodayCount)
 	d.TimelineOff = f.to.Sub(timelineFrom) > timeTimelineMaxDays*24*time.Hour
 	if pend, err := h.time.ListPending(ctx, u.ID); err == nil {
+		hidden := h.maskTimeEntries(r, pend)
 		for _, e := range pend {
 			v := timeEntryView(e)
+			if hidden[e.ID] { // nur Anzeige: leer beim Ändern heißt „Text bleibt“
+				v.Description = ""
+			}
 			if d.NewFrame {
 				v.setKind(e)
 			}

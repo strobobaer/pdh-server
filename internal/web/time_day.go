@@ -239,6 +239,13 @@ func (h *Handler) TimeDayWeb(w http.ResponseWriter, r *http.Request) {
 		fail(err, "tag lesen")
 		return
 	}
+	type dayRow struct {
+		te        timetracking.TimeEntry
+		st        time.Time
+		en        *time.Time
+		infraType string
+	}
+	var read []*dayRow
 	for rows.Next() {
 		var (
 			id, desc, refType, infraType, refID string
@@ -252,13 +259,26 @@ func (h *Handler) TimeDayWeb(w http.ResponseWriter, r *http.Request) {
 			fail(err, "tag lesen")
 			return
 		}
-		te := timetracking.TimeEntry{ID: id, UserID: u.ID, Description: desc, TargetKind: target, Pending: pending,
-			RefType: timetracking.RefType(refType), RefID: refID}
-		if pending {
-			h.maskTimeEntries(r, []*timetracking.TimeEntry{&te})
+		read = append(read, &dayRow{st: st, en: en, infraType: infraType, te: timetracking.TimeEntry{ID: id, UserID: u.ID,
+			Description: desc, TargetKind: target, Pending: pending, RefType: timetracking.RefType(refType), RefID: refID}})
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		fail(err, "tag lesen")
+		return
+	}
+	var open []*timetracking.TimeEntry // unbestätigte: Sicht erst prüfen, wenn die Zeilen gelesen sind
+	for _, x := range read {
+		if x.te.Pending {
+			open = append(open, &x.te)
 		}
+	}
+	h.maskTimeEntries(r, open)
+	for _, x := range read {
+		te, st, en := x.te, x.st, x.en
+		id, pending := te.ID, te.Pending
 		e := timeDayEntry{ID: id, FromMin: timeDayMinute(st, start, end), Title: te.DisplayTitle(),
-			Kind: tr(lang, timeDayKind(refType, target, infraType)), Pending: pending}
+			Kind: tr(lang, timeDayKind(string(te.RefType), te.TargetKind, x.infraType)), Pending: pending}
 		if pending {
 			e.By = by[id]
 		}
@@ -274,11 +294,6 @@ func (h *Handler) TimeDayWeb(w http.ResponseWriter, r *http.Request) {
 		e.ToMin = timeDayMinuteUp(stop, start, end)
 		e.From, e.To = timeDayClock(e.FromMin), timeDayClock(e.ToMin)
 		resp.Entries = append(resp.Entries, e)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		fail(err, "tag lesen")
-		return
 	}
 	wrows, err := h.db.Query(ctx, `SELECT w.started_at, COALESCE(w.title, '') FROM work_sessions w
 		WHERE w.user_id = $1::uuid AND w.ended_at IS NULL

@@ -168,7 +168,8 @@ func TestViewScopeTitlesAndCounts(t *testing.T) {
 		INSERT INTO record_categories (category_id, module, record_id)
 		SELECT c.id, 'fault', x::uuid FROM c, unnest(ARRAY[$1::text, $2::text]) x`, recs["A"], recs["B"], e.sfx)
 	cat := e.one(`SELECT id::text FROM categories WHERE name = 'Zahl '||$1::text`, e.sfx)
-	if got := e.h.hiddenCategoryCounts(e.request(viewer, roleA, http.MethodGet, "/x"), "fault")[cat]; got != 1 {
+	hidden, _ := e.h.hiddenCategoryCounts(e.request(viewer, roleA, http.MethodGet, "/x"), "fault")
+	if got := hidden[cat]; got != 1 {
 		t.Errorf("Kategorie: %d verborgen, erwartet 1", got)
 	}
 }

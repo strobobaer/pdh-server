@@ -170,6 +170,9 @@ type DowntimePageData struct {
 	LoadError, NodeText, Status, Q, ResetURL string
 	FlatURL, GroupURL                        string // Umschalter Liste | Infrastruktur
 	Limited                                  bool
+
+	// Klassischer Rahmen: Stillstände an Anlagen ohne Recht, an denen die Person beteiligt ist
+	Own []downtimeEntry
 }
 
 // DowntimePage: GET /downtime[?days=7|30|90][&infra=<Anlage>] – klassisch die Auswertung je Grund; im
@@ -229,6 +232,24 @@ func (h *Handler) DowntimePage(w http.ResponseWriter, r *http.Request) {
 		var own map[string]bool
 		if !report {
 			own = h.downtimeEntryPlants(ctx, h.requestScope(r))
+		} else if !d.NewFrame && h.rbac != nil {
+			// der klassische Rahmen hat nur die Auswertung: eigene Stillstände stehen darunter
+			var mine []string
+			for id := range h.downtimeEntryPlants(ctx, h.requestScope(r)) {
+				if set[id] && !h.downtimeSees(u.ID, string(u.Role), gi.depts[id]) {
+					mine = append(mine, id)
+				}
+			}
+			entries, err := h.downtimeEntries(ctx, mine, h.requestScope(r), downtimeSince(d.Days, time.Now()), downtimeLimit)
+			if err != nil {
+				componentLog("stillstand").Error().Err(err).Msg("eigene stillstände laden")
+				d.LoadError = "Die Stillstände konnten nicht geladen werden."
+			}
+			for i := range entries {
+				entries[i].InfraPath = gi.path(entries[i].InfraID)
+			}
+			h.downtimeLinkFaults(r, entries)
+			d.Own = entries
 		}
 		sees := func(id string) bool {
 			return h.rbac != nil && (own[id] || h.downtimeSees(u.ID, string(u.Role), gi.depts[id]))
