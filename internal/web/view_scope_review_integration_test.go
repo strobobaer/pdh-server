@@ -72,41 +72,70 @@ func TestViewScopeInfraParticipant(t *testing.T) {
 	}
 }
 
-// Alarm-Empfänger ohne Sicht auf den Vorgang: weder Seite noch Liste noch Annehmen.
+// Alarm-Empfänger sehen den Alarm und nehmen ihn an – auch ohne Ansichtsrecht; der Vorgang selbst
+// bleibt an seiner Sicht. Wer nicht Empfänger ist und keine Sicht hat: nichts.
 func TestViewScopePushRecipient(t *testing.T) {
 	e := newViewScopeEnv(t)
 	f := e.records("fault")
 	role := e.role("push", "", "faults.view@"+e.depA)
 	uid := e.user("push", role)
-	alert := func(rec string) string {
-		return e.one(`INSERT INTO push_alerts (ref_type, ref_id, title, body, urgent, recipients)
-			VALUES ('fault', $1::uuid, 'Alarm '||$1::text, '', true, ARRAY[$2::uuid]) RETURNING id::text`, rec, uid)
+	aB := e.one(`INSERT INTO push_alerts (ref_type, ref_id, title, body, urgent, recipients)
+		VALUES ('fault', $1::uuid, 'Alarm '||$1::text, 'Band steht', true, ARRAY[$2::uuid]) RETURNING id::text`, f["B"], uid)
+	as := func(u, r, method, path string) *http.Request {
+		req := e.request(u, r, method, path)
+		rc := chi.NewRouteContext()
+		rc.URLParams.Add("id", aB)
+		return req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rc))
 	}
-	aA, aB := alert(f["A"]), alert(f["B"])
-	req := e.request(uid, role, http.MethodGet, "/push/alerts/open")
-	leer := e.request(e.creator, "leer"+e.sfx, http.MethodGet, "/x")
-	if e.h.pushMayView(leer, pushAlertView{RefType: "fault", RefID: "01a2b000-0000-7000-8000-000000000001"}) {
-		t.Error("Alarm eines gelöschten Vorgangs ohne Recht sichtbar")
+	call := func(h http.HandlerFunc, req *http.Request) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h(rec, req)
+		return rec
 	}
-	if e.h.pushMayView(req, pushAlertView{RefType: "fault", RefID: f["B"], Recipient: true}) {
-		t.Error("Empfänger sieht fremde Störung")
+	fremd := e.user("pushfremd", e.role("pushf", ""))
+	other := "pushf" + e.sfx
+	if rec := call(e.h.PushAlertStateWeb, as(fremd, other, http.MethodGet, "/x")); rec.Code != http.StatusNotFound {
+		t.Errorf("Nichtempfänger Stand: %d", rec.Code)
 	}
-	rec := httptest.NewRecorder()
-	e.h.PushAlertsOpenWeb(rec, req)
-	if body := rec.Body.String(); !strings.Contains(body, aA) || strings.Contains(body, aB) {
-		t.Errorf("offene Alarme: %s", body)
+	if rec := call(e.h.PushAlertAcceptWeb, as(fremd, other, http.MethodPost, "/x")); rec.Code != http.StatusForbidden {
+		t.Errorf("Nichtempfänger Annehmen: %d", rec.Code)
 	}
-	r := e.request(uid, role, http.MethodPost, "/push/alert/"+aB+"/accept")
-	rc := chi.NewRouteContext()
-	rc.URLParams.Add("id", aB)
-	r = r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, rc))
-	rec = httptest.NewRecorder()
-	e.h.PushAlertAcceptWeb(rec, r)
-	if rec.Code != http.StatusForbidden {
-		t.Errorf("Annehmen ohne Sicht: %d %s", rec.Code, rec.Body)
+	if rec := call(e.h.PushAlertsOpenWeb, as(fremd, other, http.MethodGet, "/x")); strings.Contains(rec.Body.String(), aB) {
+		t.Errorf("Nichtempfänger sieht den Alarm in der Liste")
 	}
-	if got := e.one(`SELECT COALESCE(assigned_to::text,'') FROM faults WHERE id = $1::uuid`, f["B"]); got != "" {
-		t.Error("Störung wurde zugewiesen")
+
+	req := as(uid, role, http.MethodGet, "/push/alerts/open")
+	v, err := e.h.loadPushAlert(e.ctx, aB, uid)
+	if err != nil || !e.h.pushMayView(req, v) {
+		t.Errorf("Empfänger ausgesperrt (%v)", err)
+	}
+	if e.h.pushLink(req, v) != "" {
+		t.Error("Verweis auf den fremden Vorgang")
+	}
+	if e.h.canViewRec(req, "fault", f["B"]) || e.h.apiAttachmentView(req, "fault", f["B"]) {
+		t.Error("Empfänger sieht den Vorgang oder seine Anhänge")
+	}
+	if rec := call(e.h.PushAlertsOpenWeb, req); !strings.Contains(rec.Body.String(), aB) || !strings.Contains(rec.Body.String(), "Band steht") {
+		t.Errorf("offene Alarme: %s", rec.Body)
+	}
+	if rec := call(e.h.PushAlertStateWeb, as(uid, role, http.MethodGet, "/x")); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), f["B"]) {
+		t.Errorf("Stand: %d %s", rec.Code, rec.Body)
+	}
+	leer := e.request(fremd, other, http.MethodGet, "/x")
+	gone := pushAlertView{RefType: "fault", RefID: "01a2b000-0000-7000-8000-000000000001"}
+	if e.h.pushMayView(leer, gone) {
+		t.Error("Alarm eines gelöschten Vorgangs für Nichtempfänger sichtbar")
+	}
+	rec := call(e.h.PushAlertAcceptWeb, as(uid, role, http.MethodPost, "/x"))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("Annehmen: %d %s", rec.Code, rec.Body)
+	}
+	if got := e.one(`SELECT COALESCE(assigned_to::text,'') FROM faults WHERE id = $1::uuid`, f["B"]); got != uid {
+		t.Error("nicht zugewiesen")
+	}
+	// ein zweiter ohne Sicht erfährt nichts davon
+	if rec := call(e.h.PushAlertAcceptWeb, as(fremd, other, http.MethodPost, "/x")); rec.Code != http.StatusForbidden || strings.Contains(rec.Body.String(), f["B"]) {
+		t.Errorf("Nichtempfänger nach Annahme: %d %s", rec.Code, rec.Body)
 	}
 }
 

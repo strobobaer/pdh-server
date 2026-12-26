@@ -16,7 +16,7 @@ im Kapitel „Versionen & Updates“ an.
 - Störungen, Tickets, Aufgaben und Wartung sieht nur noch, wer das Ansichtsrecht der Art in der Abteilung des Vorgangs hat oder daran beteiligt ist (bei Anlagen im Bau auch als Projektmitglied) – in Listen, Detailseiten, Druck, Export, Kalender, Dashboard, Anlagen-Historie, Suche, Copilot, KI-Zugang, App und Schnittstelle.
 - Bearbeiten, Beheben oder Abschließen und der Bereichsadministrator zählen als Ansehen; ein Verbot des Ansichtsrechts an der Person geht vor. Die Abteilung der Rolle begrenzt wie bisher zusätzlich.
 - Vorgänge ohne Zuständigen sieht, schließt und bebucht nur noch, wer das Ansichtsrecht hat, beteiligt ist oder sie als Broker verteilt. Wer das Verhalten von früher will, schaltet unter Verwaltung → Security „Vorgänge ohne Zuständigen für alle sichtbar“ ein.
-- Alarm-Empfänger ohne Sicht auf den Vorgang können ihn nicht mehr öffnen oder annehmen; ähnliche Störungen zeigen nur sichtbare Fälle.
+- Alarm-Empfänger ohne Sicht auf den Vorgang sehen nur den Alarmtext und können annehmen; den Verweis auf den Vorgang gibt es erst mit Sicht. Ähnliche Störungen zeigen nur sichtbare Fälle.
 - Rechte werden beim Update nicht verändert: Rollen ohne Ansichts-, Bearbeiten- oder Abschlussrecht einer Art sehen danach nur noch Vorgänge, an denen sie beteiligt sind – bitte vor dem Einspielen unter Rollen & Rechte prüfen.
 - Die Alarmseite und Verweise im Chat zeigen Titel und Vorgang nur noch nach derselben Regel.
 

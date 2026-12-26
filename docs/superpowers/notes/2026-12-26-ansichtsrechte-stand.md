@@ -47,7 +47,8 @@ Abteilungssicht wirkt (`sightCond`, `allowedIDsFor`, `recordInScope`) und in `ca
   Rolle, Stammabteilung, Verbot an der Person und Bau-Sperre gelten weiter. Wirkung allein in
   `viewCond`; `completionInvolved` fragt dafür `canViewRec`. Zwischenspeicher 10 Sekunden.
 - Nach der Prüfung: Ladefehler der Rollen-Abteilung sperrt statt zu öffnen; Beteiligte ohne Recht
-  sehen ihre Vorgänge an der Anlage; Alarmseite, offene Alarme und Annehmen nur mit aktueller Sicht;
+  sehen ihre Vorgänge an der Anlage; Alarm-Empfänger sehen Alarmtext und Stand und können immer annehmen (sonst bliebe ein Alarm liegen),
+  der Verweis auf den Vorgang und seine Anhänge nur mit Sicht; Nichtempfänger brauchen die Sicht;
   Anhänge, Checklisten und App wie `canViewRec`; Administrator mit Stammabteilung in Liste und Detail
   gleich (auch als Beteiligter begrenzt); ähnliche Störungen nur sichtbare; Titel der
   Kalibrieraufgabe nur mit Sicht.

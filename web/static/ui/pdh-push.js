@@ -88,7 +88,7 @@ window.pdhPush = (function(){
     try{
       const r = await fetch(shown.accept, {method: 'POST', credentials: 'same-origin'});
       const j = await r.json().catch(() => ({}));
-      if(r.ok && j.url){ hide(); location.href = j.url; return; }
+      if(r.ok && j.success){ hide(); if(j.url) location.href = j.url; else setTimeout(check, 500); return; }
       $('pdh-alarm-msg').textContent = j.error || ('HTTP ' + r.status);
       setTimeout(check, 1500);
     }catch(e){ $('pdh-alarm-msg').textContent = e.message; $('pdh-alarm-accept').disabled = false; }
