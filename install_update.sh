@@ -137,6 +137,27 @@ schoner_record() {
     mv -f "$schoner_record_file.neu" "$schoner_record_file"
 }
 
+# Einspielschutz (Update im Verbund): Gehoert der Lauf zu einem Auftrag, fragt er vor jedem Tausch der Programmdateien
+# und vor jedem Neustart bei pdh-ha nach, ob Auftrag und Amtszeit noch gelten (etwa keine Uebernahme waehrend des Baus).
+# Ohne Zusage - auch wenn pdh-ha nicht antwortet - wird nicht eingespielt. Den Wortlaut "Auftrag nicht mehr gueltig"
+# wertet pdh-ha aus.
+guard_reason=""
+install_guard() {
+    [[ -n "${PDH_UPDATE_GUARD_JOB:-}" ]] || return 0
+    local bin="${PDH_HA_BIN:-/usr/local/bin/pdh-ha}"
+    guard_reason="pdh-ha fehlt"
+    [[ -x "$bin" ]] || return 1
+    if guard_reason="$("$bin" update guard --job "$PDH_UPDATE_GUARD_JOB" --term "${PDH_UPDATE_GUARD_TERM:-0}" --op "${PDH_UPDATE_GUARD_OP:-}" 2>&1)"; then
+        return 0
+    fi
+    guard_reason="$(printf '%s' "$guard_reason" | tr '\n' ' ')"
+    return 1
+}
+guard_refuse() {
+    echo "Abbruch, nichts geaendert: Auftrag nicht mehr gueltig: ${guard_reason}" >&2
+    exit 1
+}
+
 if (( EUID == 0 && repo_uid != 0 )) && ! command -v setpriv >/dev/null 2>&1; then
     echo "setpriv is required to update Git as the checkout owner." >&2
     exit 1
@@ -181,6 +202,9 @@ if [[ "$mode" == "systemd" ]]; then
         exit 1
     fi
 fi
+
+install_guard || guard_refuse
+previous="$(git_as_checkout_owner rev-parse HEAD)"
 
 if [[ -n "$want_rollback" ]]; then
     # Zurueckdrehen: der Stand muss lokal vorhanden sein, sonst Abbruch vor jeder Aenderung.
@@ -435,6 +459,16 @@ else
         if (( no_restart )) && [[ -x "$pdh_ha_bin" ]]; then
             PDH_BUILD_COMMIT="$target" bash "$scripts_dir/install-pdh-ha.sh" "$repo_dir" --build-only
         fi
+        # Der Bau hat gedauert: unmittelbar vor dem Einsetzen noch einmal fragen. Sonst zurueck auf den bisherigen Stand.
+        if ! install_guard; then
+            as_checkout_owner rm -f "$bin_dir/pdh.neu" "$bin_dir/update-agent.neu" "$bin_dir/pdh-data-client-linux-amd64.neu" \
+                "$bin_dir/pdh-data-client-windows-amd64.exe.neu" "$bin_dir/pdh-bildschirmschoner.scr.neu"
+            rm -f "$stage_dir/pdh-ha.neu" "$stage_dir/update-agent.neu"
+            if [[ "$previous" != "$target" ]]; then
+                git_as_checkout_owner reset --hard "$previous" || echo "WARNUNG: Quelltext nicht auf $previous zurueckgestellt." >&2
+            fi
+            guard_refuse
+        fi
         as_checkout_owner mv -f "$bin_dir/pdh.neu" "$bin_dir/pdh"
         if [[ "$stage_dir" != "$bin_dir" ]]; then
             as_checkout_owner mv -f "$bin_dir/update-agent.neu" "$bin_dir/update-agent"
@@ -491,6 +525,11 @@ else
                 || echo "WARNING: Port 514 (Geräte-Meldungen) konnte nicht freigegeben werden – Update trotzdem fertig." >&2
         fi
     fi
+    # --finish setzt vorab Gebautes ein: hier ist der Neustart der erste Eingriff.
+    if (( finish )) && ! install_guard; then
+        echo "Abbruch vor dem Neustart: Auftrag nicht mehr gueltig: ${guard_reason}" >&2
+        exit 1
+    fi
     if [[ $should_rc -ne 1 ]]; then
         systemctl restart pdh
     else
@@ -539,6 +578,12 @@ else
     # Ausfallschutz (pdh-ha): nur wenn eingerichtet. Vor dem Agent-Neustart und
     # per systemd-run außerhalb von Agent-cgroup und -Sandbox (/etc beschreibbar);
     # ein Fehler bricht das normale Update nicht ab, den Abschluss (--finish) schon.
+    # Vor dem Neustart von pdh-ha und Agent erneut fragen: Nach einer Uebernahme ist dieser Server womoeglich aktiv.
+    # pdh-ha bleibt dann alt und meldet weiter den alten Commit - so laesst sich der Server spaeter nachziehen.
+    if [[ -x "$pdh_ha_bin" ]] && ! install_guard; then
+        echo "Abbruch: Auftrag nicht mehr gueltig (pdh-ha und Update-Agent bleiben auf dem bisherigen Stand): ${guard_reason}" >&2
+        exit 1
+    fi
     if [[ -x "$pdh_ha_bin" ]]; then
         # nach --finish: die vorab gebaute Datei einsetzen; sonst bauen und einsetzen
         ha_args=()

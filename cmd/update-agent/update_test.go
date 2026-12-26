@@ -887,3 +887,99 @@ func TestRunUpdateCapturesStderr(t *testing.T) {
 		t.Errorf("GOPATH nicht weitergereicht: %q", a.status.Output)
 	}
 }
+
+// Einspielschutz: Gehört der Lauf zu einem Auftrag, fragt das Skript vor jedem
+// Tausch und Neustart bei pdh-ha; ohne Zusage bleibt alles, wie es ist.
+func TestInstallScriptGuard(t *testing.T) {
+	const stub = "#!/usr/bin/env bash\n" +
+		"if [ \"$1 $2\" = 'update guard' ]; then echo \"$*\" >> \"$PDH_TEST_LOG\"; n=$(grep -c '^update guard' \"$PDH_TEST_LOG\"); " +
+		"[ \"$n\" -le \"${PDH_TEST_GUARD_OK:-0}\" ] && exit 0; echo 'die Amtszeit hat gewechselt'; exit 3; fi\nexit 0\n"
+	const goStub = "#!/usr/bin/env bash\necho \"go $*\" >> \"$PDH_TEST_LOG\"\n[ \"$1\" = env ] && { echo go1.27.0; exit 0; }\n" +
+		"while [ $# -gt 0 ]; do if [ \"$1\" = -o ]; then echo neu > \"$2\"; fi; shift; done\nexit 0\n"
+	setup := func(ok string) *finishEnv {
+		e := newFinishEnv(t)
+		for p, c := range map[string]string{filepath.Join(e.dir, "pdh-ha"): stub, filepath.Join(e.dir, "stubs", "go"): goStub} {
+			if err := os.WriteFile(p, []byte(c), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		e.env = `PDH_UPDATE_GUARD_JOB=j1 PDH_UPDATE_GUARD_TERM=1 PDH_UPDATE_GUARD_OP=install PDH_TEST_GUARD_OK=` + ok +
+			` PDH_SCHONER_RECORD="$PWD/record/s.txt" `
+		return e
+	}
+	refused := func(out string, code int) bool { return code != 0 && ha.InstallGuarded(out) }
+
+	// schon vor dem Bau abgelehnt
+	e := setup("0")
+	e.ready(t)
+	log, out, code := e.run(t, "0", "--finish")
+	if !refused(out, code) || !ha.InstallUnchanged(out) || strings.Contains(log, "systemctl") {
+		t.Fatalf("vorher: %d %s\n%s", code, out, log)
+	}
+	// Übernahme während des Baus: nichts einsetzen, Quelltext zurück
+	e = setup("1")
+	repo := filepath.Join(e.dir, "repo")
+	commit := func(name string) {
+		if err := os.WriteFile(filepath.Join(repo, name), []byte("1.0.0\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", name}} {
+			c := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.autocrlf=false"}, a...)...)
+			if b, err := c.CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %v %s", a, err, b)
+			}
+		}
+	}
+	commit("VERSION") // der Bau liest sie
+	old := e.head(t)
+	commit("neu.txt")
+	cur := e.head(t)
+	e.put(t, "pdh", "bisher\n")
+	log, out, code = e.run(t, "0", "--rollback", old)
+	if !refused(out, code) || !strings.Contains(log, "./cmd/server") {
+		t.Fatalf("nach dem Bau: %d %s\n%s", code, out, log)
+	}
+	if b, _ := os.ReadFile(filepath.Join(repo, "bin", "pdh")); string(b) != "bisher\n" {
+		t.Errorf("Programm trotzdem getauscht: %q", b)
+	}
+	if strings.Contains(log, "systemctl restart") || strings.Contains(log, "--install-built") {
+		t.Errorf("Dienst angefasst:\n%s", log)
+	}
+	if got := e.head(t); got != cur {
+		t.Errorf("Quelltext steht auf %s, will %s", got, cur)
+	}
+	// Abschluss: vor dem Neustart abgelehnt
+	e = setup("1")
+	e.ready(t)
+	log, out, code = e.run(t, "0", "--finish")
+	if !refused(out, code) || strings.Contains(log, "systemctl restart pdh") {
+		t.Fatalf("vor dem Neustart: %d %s\n%s", code, out, log)
+	}
+	// vor pdh-ha abgelehnt: pdh-ha und Agent bleiben
+	e = setup("2")
+	e.ready(t)
+	log, out, code = e.run(t, "0", "--finish")
+	if !refused(out, code) || !strings.Contains(log, "systemctl restart pdh\n") || strings.Contains(log, "install-pdh-ha") || strings.Contains(log, "pdh-update-agent") {
+		t.Fatalf("vor pdh-ha: %d %s\n%s", code, out, log)
+	}
+	// ohne Auftrag keine Nachfrage
+	e = setup("0")
+	e.ready(t)
+	e.env = ""
+	if log, out, code = e.run(t, "0", "--finish"); code != 0 || strings.Contains(log, "update guard") {
+		t.Fatalf("ohne Auftrag: %d %s\n%s", code, out, log)
+	}
+}
+
+func TestUpdateRequestGuardEnv(t *testing.T) {
+	env, err := updateRequest{Commit: "abc1234", GuardJob: "u20261226T101500.000", GuardTerm: 7, GuardOp: "install"}.guardEnv()
+	if err != nil || strings.Join(env, " ") != "PDH_UPDATE_GUARD_JOB=u20261226T101500.000 PDH_UPDATE_GUARD_OP=install PDH_UPDATE_GUARD_TERM=7" {
+		t.Fatalf("%v %v", env, err)
+	}
+	if env, err := (updateRequest{Commit: "abc1234"}).guardEnv(); env != nil || err != nil {
+		t.Fatalf("ohne Auftrag: %v %v", env, err)
+	}
+	if _, err := (updateRequest{GuardJob: "a b", GuardOp: "install"}).guardEnv(); err == nil {
+		t.Fatal("ungültige Kennung angenommen")
+	}
+}

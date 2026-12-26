@@ -88,6 +88,7 @@ type updateAgent struct {
 	osUnitActive    func(ctx context.Context, unit string) bool              // nil = systemctl is-active; Test-Haken
 	bootID          func() string                                            // nil = /proc/sys/kernel/random/boot_id; Test-Haken
 	updRelease      func()                                                   // Sperre des laufenden PDH-Updates (a.mu)
+	updGuard        []string                                                 // Einspielschutz für den nächsten Lauf (a.mu)
 	osOutDir        string                                                   // Ausgabeordner der Einheiten; leer = /run/pdh-os; Test-Haken
 	stateWrite      func(path string, v any) error                           // nil = writeStateJSON; Test-Haken
 
@@ -306,6 +307,10 @@ func (a *updateAgent) updateHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	args, err := req.args()
+	var guard []string
+	if err == nil {
+		guard, err = req.guardEnv()
+	}
 	if err != nil {
 		writeUpdateJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
@@ -366,6 +371,9 @@ func (a *updateAgent) updateHandler(w http.ResponseWriter, r *http.Request) {
 			writeUpdateJSON(w, http.StatusConflict, map[string]string{"error": "Update läuft bereits", "commit": running.Commit, "op": running.Op})
 			return
 		}
+		a.mu.Lock()
+		a.updGuard = guard
+		a.mu.Unlock()
 		go a.runUpdateHook(args)
 	}
 	writeUpdateJSON(w, http.StatusAccepted, map[string]string{"status": "started"})

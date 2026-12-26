@@ -7533,5 +7533,7 @@
   "Anlagen auf Gelb": "Plants on yellow",
   "Anlagen auf Grün": "Plants on green",
   "Anlagen im Stillstand": "Plants at standstill",
-  "keine Berechtigung": "no permission"
+  "keine Berechtigung": "no permission",
+  "Nur den passiven Server auf den Stand dieses Servers bringen?": "Bring only the passive server up to the version of this server?",
+  "Partner nachziehen": "Update partner"
 }

@@ -256,6 +256,7 @@ type PeerObs struct {
 	DataCurrent bool
 	Maint       bool
 	MaintSeq    uint64
+	MaintWhy    string // Grund einer automatisch eingeschalteten Wartung
 	VotedFor    string // nur Zeuge: Kandidat seiner höchsten Stimme
 	SeesSelf    bool   // die Gegenstelle meldet, dass sie diesen Knoten gerade sieht
 	PG          string // Zustand der Datenbank des Partners (Text des Daemons)
@@ -270,16 +271,19 @@ type PeerObs struct {
 
 // Persisted ist der dauerhaft gespeicherte Zustand (state.json).
 type Persisted struct {
-	Term           uint64    `json:"term"`
-	Role           Role      `json:"role"`
-	LastSwitch     time.Time `json:"last_switch"` // Wanduhr
-	SwitchDay      string    `json:"switch_day"`  // "2006-01-02"
-	SwitchCount    int       `json:"switch_count"`
-	Maint          bool      `json:"maint"`
-	MaintSeq       uint64    `json:"maint_seq"`
-	PartnerVersion string    `json:"partner_version"`
-	VotedTerm      uint64    `json:"voted_term"` // nur Zeuge
-	VotedFor       string    `json:"voted_for"`  // nur Zeuge
+	Term        uint64    `json:"term"`
+	Role        Role      `json:"role"`
+	LastSwitch  time.Time `json:"last_switch"` // Wanduhr
+	SwitchDay   string    `json:"switch_day"`  // "2006-01-02"
+	SwitchCount int       `json:"switch_count"`
+	Maint       bool      `json:"maint"`
+	MaintSeq    uint64    `json:"maint_seq"`
+	// MaintWhy: Grund, wenn der Dienst die Wartung selbst eingeschaltet hat
+	// ("" = von Hand oder vom Partner übernommen).
+	MaintWhy       string `json:"maint_why,omitempty"`
+	PartnerVersion string `json:"partner_version"`
+	VotedTerm      uint64 `json:"voted_term"` // nur Zeuge
+	VotedFor       string `json:"voted_for"`  // nur Zeuge
 
 	// Stale: Amtszeit → Schreibposition, ab der der Partner veraltet ist.
 	Stale map[string]uint64 `json:"stale,omitempty"`
@@ -302,7 +306,7 @@ func (p Persisted) Equal(q Persisted) bool {
 	}
 	return p.UnfencePending == q.UnfencePending && p.Term == q.Term && p.Role == q.Role && p.LastSwitch.Equal(q.LastSwitch) &&
 		p.SwitchDay == q.SwitchDay && p.SwitchCount == q.SwitchCount &&
-		p.Maint == q.Maint && p.MaintSeq == q.MaintSeq &&
+		p.Maint == q.Maint && p.MaintSeq == q.MaintSeq && p.MaintWhy == q.MaintWhy &&
 		p.PartnerVersion == q.PartnerVersion && p.VotedTerm == q.VotedTerm && p.VotedFor == q.VotedFor
 }
 

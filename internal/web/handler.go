@@ -1589,6 +1589,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/ha/settings", h.HASettingsWeb)
 	r.Post("/admin/server-config/ha/window", h.HAWindowWeb) // Wartungsfenster (maint_window.go)
 	r.Post("/admin/server-config/ha/faulty-allow", h.HAFaultyAllowWeb)
+	r.Post("/admin/server-config/ha/catch-up", h.HACatchUpWeb) // nur den passiven Server nachziehen
 	r.Post("/admin/server-config/ha/mirror", h.HAMirrorWeb) // Datei-Spiegelung (ha_mirror.go)
 	r.Post("/admin/server-config/ha/mirror-run", h.HAMirrorRunWeb)
 	r.Post("/admin/server-config/ha/mirror-trash-empty", h.HAMirrorTrashEmptyWeb)

@@ -49,6 +49,7 @@ type haStatus struct {
 	AutoMode       string      `json:"auto_mode"`
 	Busy           bool        `json:"busy"`
 	Warnings       []string    `json:"warnings"`
+	CatchUp        string      `json:"catch_up"` // Commit zum Nachziehen des passiven Partners
 	CAHolder       bool        `json:"ca_holder"`
 	Error          string      `json:"error"`
 	Access         haAccess    `json:"access"`
@@ -907,6 +908,36 @@ func (h *Handler) HAMaintenanceWeb(w http.ResponseWriter, r *http.Request) {
 // HACommandWeb: POST /admin/server-config/ha/command (cmd=swap|force_takeover, confirm)
 func (h *Handler) HACommandWeb(w http.ResponseWriter, r *http.Request) {
 	h.haRoute(h.haDoCommand, "command")(w, r)
+}
+
+// HACatchUpWeb: POST /admin/server-config/ha/catch-up – nur den
+// zurückgebliebenen passiven Server auf den Stand des aktiven bringen. Recht
+// wie „Update installieren“.
+func (h *Handler) HACatchUpWeb(w http.ResponseWriter, r *http.Request) {
+	if !h.vpnAdminGuard(w, r) {
+		return
+	}
+	if !h.coreMay(r, permManageRoles) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	h.haRoute(h.haDoCatchUp, "catch-up")(w, r)
+}
+
+// haDoCatchUp: Den Commit bestimmt pdh-ha selbst (nicht das Formular).
+func (h *Handler) haDoCatchUp(ctx context.Context, _ url.Values) (string, error) {
+	var st haStatus
+	if err := h.haDo(ctx, http.MethodGet, "/v1/status", nil, &st); err != nil {
+		return "", err
+	}
+	if !commitIDRe.MatchString(st.CatchUp) {
+		return "", errors.New("Es gibt nichts nachzuziehen")
+	}
+	in := map[string]any{"commit": st.CatchUp, "source": "knopf"}
+	if err := h.haDo(ctx, http.MethodPost, "/v1/update/start", in, nil); err != nil {
+		return "", err
+	}
+	return "Der Partner wird nachgezogen – dieser Server bleibt in Betrieb", nil
 }
 
 // HARemoveWeb: POST /admin/server-config/ha/remove (id, gone=1)

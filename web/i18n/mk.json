@@ -7533,5 +7533,7 @@
   "Anlagen auf Gelb": "Постројки на жолто",
   "Anlagen auf Grün": "Постројки на зелено",
   "Anlagen im Stillstand": "Постројки во застој",
-  "keine Berechtigung": "без дозвола"
+  "keine Berechtigung": "без дозвола",
+  "Nur den passiven Server auf den Stand dieses Servers bringen?": "Само пасивниот сервер да се донесе на верзијата на овој сервер?",
+  "Partner nachziehen": "Ажурирај го партнерот"
 }

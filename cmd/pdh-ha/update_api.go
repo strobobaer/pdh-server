@@ -211,6 +211,12 @@ func (d *daemon) startUpdateReqLocked(req updateStartReq, after *[]plan) ([]stri
 	if cur := d.up.job; cur.ID != "" && !upEnded(cur) {
 		return nil, false, errors.New("Ein Update-Auftrag läuft bereits")
 	}
+	// Nachziehen: Commit des aktiven Servers, der passive ist zurück.
+	if pc := d.views[partner].Last.Commit; kind != ha.UpdateSwap && src == srcKnopf &&
+		req.Commit == d.commit && pc != "" && pc != d.commit {
+		hints, err := d.startCatchUpLocked(partner)
+		return hints, false, err
+	}
 	if kind != ha.UpdateSwap {
 		// I5: ohne beide Alt-Stände gäbe es keinen Rückweg (auch nicht mit force)
 		switch {
@@ -221,7 +227,7 @@ func (d *daemon) startUpdateReqLocked(req updateStartReq, after *[]plan) ([]stri
 		case req.Commit == d.commit || req.Commit == d.views[partner].Last.Commit:
 			// A1: nie auf einen schon laufenden Stand (z. B. veralteter
 			// Commit-Vergleich im PDH) – auch nicht mit force
-			return nil, false, fmt.Errorf("Kein neuerer Stand: %s ist schon installiert", shortCommit(req.Commit))
+			return nil, false, d.alreadyInstalledError(req.Commit)
 		}
 	}
 	if d.busy.Load() {
@@ -335,7 +341,9 @@ func (d *daemon) updateView() ha.UpdateView {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	_, lockMax, _ := d.updateDurationsLocked()
-	return d.up.job.View(d.wall(), lockMax, d.cl.Faulty)
+	v := d.up.job.View(d.wall(), lockMax, d.cl.Faulty)
+	v.Hints = d.updateHintsLocked(d.views)
+	return v
 }
 
 // allowedEditor: gleiche Prüfung wie bei den Einstellungen – CA-Knoten oder
@@ -404,6 +412,7 @@ func (d *daemon) updateWindow(w ha.Window) error {
 }
 
 func registerUpdateRoutes(mux *http.ServeMux, d *daemon) {
+	registerGuardRoute(mux, d)
 	mux.HandleFunc("GET /v1/update", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, d.updateView())
 	})
@@ -518,6 +527,9 @@ func printUpdate(w io.Writer, v ha.UpdateView) {
 	if len(v.Faulty) > 0 {
 		fmt.Fprintf(w, "Fehlerhafte Versionen: %s\n", strings.Join(v.Faulty, ", "))
 	}
+	for _, h := range v.Hints {
+		fmt.Fprintln(w, "Hinweis:", h)
+	}
 }
 
 // cmdUpdate: „pdh-ha update status|start|confirm|abort“.
@@ -531,6 +543,8 @@ func cmdUpdate(args []string, sock string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	switch args[0] {
+	case "guard": // für install_update.sh, nicht für Menschen
+		return cmdGuard(args[1:], sock, stdout, stderr)
 	case "status":
 		var v ha.UpdateView
 		if err := apiDo(sock, http.MethodGet, "/v1/update", nil, &v); err != nil {

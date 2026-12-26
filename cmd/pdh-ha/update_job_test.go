@@ -27,6 +27,7 @@ type fakeAgent struct {
 	err   error
 	block chan struct{} // gesetzt: Aufruf wartet darauf oder auf das Ende von ctx
 	busy  bool          // Busy meldet einen laufenden Lauf
+	guard opGuard       // Einspielschutz des letzten Install
 }
 
 func (f *fakeAgent) wait(ctx context.Context) error {
@@ -52,6 +53,10 @@ func (f *fakeAgent) add(s string) error {
 }
 
 func (f *fakeAgent) Install(ctx context.Context, commit string, noRestart bool) error {
+	g, _ := guardFrom(ctx)
+	f.mu.Lock()
+	f.guard = g
+	f.mu.Unlock()
 	if err := f.add(fmt.Sprintf("install %s %v", commit, noRestart)); err != nil {
 		return err
 	}

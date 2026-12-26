@@ -53,6 +53,7 @@ type apiStatus struct {
 	Observe        bool        `json:"observe"` // automatische Umschaltung nur gemeldet (auto_mode observe)
 	SwapTested     bool        `json:"swap_tested"`
 	Warnings       []string    `json:"warnings"`
+	CatchUp        string      `json:"catch_up,omitempty"` // Commit zum Nachziehen des passiven Partners
 	CAHolder       bool        `json:"ca_holder"`
 	Error          string      `json:"error"` // Konfiguration nicht lesbar (configured=false)
 	AutoMode       string      `json:"auto_mode"`
@@ -568,6 +569,7 @@ func (d *daemon) setMaintenance(on bool) error {
 	p := d.p
 	p.Maint = on
 	p.MaintSeq++
+	p.MaintWhy = ""
 	if err := d.saveFn(p); err != nil {
 		return err
 	}

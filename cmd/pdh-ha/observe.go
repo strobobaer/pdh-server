@@ -21,7 +21,7 @@ func obsFrom(n clusterNode, v peerView, selfID string) ha.PeerObs {
 	if m := v.Last; m.T == "hb" {
 		o.Role, o.Term, o.Version = ha.Role(m.Role), m.Term, m.Ver
 		o.Gateway, o.DataCurrent = m.Gateway, m.DataCurrent
-		o.Maint, o.MaintSeq = m.Maint, m.MaintSeq
+		o.Maint, o.MaintSeq, o.MaintWhy = m.Maint, m.MaintSeq, m.MaintWhy
 		o.Commit = m.Commit
 		o.VotedFor = m.VotedFor
 		o.PG, o.Sync, o.Stale, o.LSN, o.LagBytes, o.Timeline = m.PG, m.Sync, m.Stale, m.LSN, m.Lag, m.TL
@@ -43,7 +43,7 @@ func (d *daemon) inputLocked(now time.Duration, wall time.Time, s ha.Settings, m
 		HandoverReadyAt: c.HandoverReadyAt, Would: c.Would, DemoteDone: d.demoteDone,
 		DemoteFailed: d.demoteFailed, ProbeGranted: d.probeGranted,
 		SwapSeq: c.SwapSeq, SwapKind: c.SwapKind, RejoinAsked: c.RejoinAsked, RejoinAlarmed: c.RejoinAlarmed,
-		UndoRefused: d.undoRefused, UpdateOpen: d.updateOpenLocked(), RejoinBusy: d.pendingRejoins.Load() > 0,
+		UndoRefused: d.undoRefused, UpdateOpen: d.updateOpenLocked() && d.up.job.Kind != ha.UpdateCatchUp, // Nachziehen hat keinen Rückfallstand RejoinBusy: d.pendingRejoins.Load() > 0,
 	}
 	if gl := time.Duration(d.gwOK.Load()); gl > 0 {
 		in.GatewayLastOK = gl
@@ -303,6 +303,10 @@ func (d *daemon) statusLocked() apiStatus {
 	if versionDiff {
 		st.Warnings = append(st.Warnings, "Versionen unterschiedlich")
 	}
+	st.Warnings = append(st.Warnings, d.updateHintsLocked(d.views)...)
+	if p, _ := d.peerIDsLocked(); p != "" {
+		st.CatchUp = d.catchUpLocked(p, d.views[p])
+	}
 	if d.alarms[strandedAlarmKey] {
 		st.Warnings = append(st.Warnings, strandedText)
 	}
@@ -353,7 +357,7 @@ func (d *daemon) pingRound(ctx context.Context, tick time.Duration) {
 func (d *daemon) heartbeatLocked(gw bool, views map[string]peerView, wall time.Time) message {
 	m := message{
 		T: "hb", ID: d.node.ID, Role: string(d.p.Role), Term: d.p.Term, Ver: d.version, Commit: d.commit,
-		DataCurrent: true, DataAssumed: true, Gateway: gw, Maint: d.p.Maint, MaintSeq: d.p.MaintSeq,
+		DataCurrent: true, DataAssumed: true, Gateway: gw, Maint: d.p.Maint, MaintSeq: d.p.MaintSeq, MaintWhy: d.p.MaintWhy,
 		PG: "unknown", PDH: "unknown", Disk: d.diskHBLocked(), Seq: d.nextSeq(), Wall: wall.UTC(),
 		HostID: d.hostID, ClusterVer: d.cl.Version,
 	}

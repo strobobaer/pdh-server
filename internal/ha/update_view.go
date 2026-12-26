@@ -22,6 +22,7 @@ type UpdateView struct {
 	RollingBack    bool      `json:"rolling_back"`
 	Result         string    `json:"result"`
 	Faulty         []string  `json:"faulty"`
+	Hints          []string  `json:"hints"`     // nächste Schritte (pdh-ha füllt sie)
 	AskUntil       time.Time `json:"ask_until"` // Ende der Nachfrage (nur Phase „nachfrage“)
 	EndedAt        time.Time `json:"ended_at"`  // Ende des letzten Auftrags (Null = läuft bzw. keiner)
 }
@@ -54,6 +55,8 @@ func (j UpdateJob) View(now time.Time, lockMax time.Duration, faulty []string) U
 	}
 	swap := j.Kind == UpdateSwap
 	switch {
+	case j.Kind == UpdateCatchUp:
+		v.Steps = []string{"Nachziehen", "Fertig"}
 	case j.Kind == UpdateOS:
 		v.Steps = []string{"Abmelden", "Pakete einspielen", "Neustart", "Prüfen", "Freigabe"}
 	case swap:
@@ -64,6 +67,12 @@ func (j UpdateJob) View(now time.Time, lockMax time.Duration, faulty []string) U
 		v.Steps = []string{"Abmelden", "Rollentausch", "Datenbank aktualisieren", "Prüfen", "Freigabe"}
 	}
 	v.Step, v.Percent, v.Text = j.viewStep()
+	if j.Kind == UpdateCatchUp {
+		v.Step = 0
+		if j.ended() {
+			v.Step = 1
+		}
+	}
 	if swap && v.Step >= 2 {
 		v.Step-- // ohne „Datenbank aktualisieren“
 	}
@@ -86,6 +95,9 @@ func (j UpdateJob) viewStep() (step, percent int, text string) {
 	what := "Update"
 	if swap {
 		what = "Rollentausch"
+	}
+	if j.Kind == UpdateCatchUp {
+		what = "Nachziehen"
 	}
 	switch j.Phase {
 	case UpAsk:

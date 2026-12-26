@@ -7533,5 +7533,7 @@
   "Anlagen auf Gelb": "Sarı tesisler",
   "Anlagen auf Grün": "Yeşil tesisler",
   "Anlagen im Stillstand": "Duran tesisler",
-  "keine Berechtigung": "yetki yok"
+  "keine Berechtigung": "yetki yok",
+  "Nur den passiven Server auf den Stand dieses Servers bringen?": "Yalnızca pasif sunucu bu sunucunun sürümüne getirilsin mi?",
+  "Partner nachziehen": "Eşi güncelle"
 }

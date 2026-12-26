@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -24,6 +25,26 @@ type updateRequest struct {
 	Rollback  string `json:"rollback"`
 	NoRestart bool   `json:"no_restart"`
 	Finish    bool   `json:"finish"`
+
+	// Einspielschutz: kommt von pdh-ha, das Skript fragt damit vor Tausch und
+	// Neustart bei pdh-ha nach. Gilt nie als eigener Schalter.
+	GuardJob  string `json:"guard_job"`
+	GuardTerm uint64 `json:"guard_term"`
+	GuardOp   string `json:"guard_op"`
+}
+
+var guardValue = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+
+// guardEnv: Umgebung für den Einspielschutz; leer = Lauf ohne Auftrag.
+func (r updateRequest) guardEnv() ([]string, error) {
+	if r.GuardJob == "" {
+		return nil, nil
+	}
+	if !guardValue.MatchString(r.GuardJob) || !guardValue.MatchString(r.GuardOp) {
+		return nil, fmt.Errorf("ungültige Angaben zum Auftrag")
+	}
+	return []string{"PDH_UPDATE_GUARD_JOB=" + r.GuardJob, "PDH_UPDATE_GUARD_OP=" + r.GuardOp,
+		"PDH_UPDATE_GUARD_TERM=" + strconv.FormatUint(r.GuardTerm, 10)}, nil
 }
 
 // args prüft die Anfrage und liefert die Schalter für install_update.sh.
@@ -270,6 +291,10 @@ func (a *updateAgent) runUpdate(args []string) {
 			env = append(env, "PDH_FINISH_COMMIT="+c)
 		}
 	}
+	a.mu.Lock()
+	env = append(env, a.updGuard...)
+	a.updGuard = nil // gilt genau für diesen Lauf
+	a.mu.Unlock()
 	command.Env = env
 	command.Stdout = output
 	command.Stderr = output

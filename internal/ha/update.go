@@ -23,6 +23,9 @@ const (
 	UpdateSequential UpdateKind = "sequential" // alle nacheinander (Neustart des aktiven)
 	UpdateSwap       UpdateKind = "swap"       // nur Rollentausch, keine neue Version
 	UpdateOS         UpdateKind = "os"         // Betriebssystem-Pakete (nur Einzelserver, Teil A)
+	// UpdateCatchUp: nur den zurückgebliebenen passiven Server auf den Stand des
+	// aktiven bringen – kein Tausch, keine Sperre, der aktive bleibt unberührt.
+	UpdateCatchUp UpdateKind = "nachziehen"
 )
 
 // UpdatePhase ist der Schritt des Auftrags; der Text steht so in JSON.
@@ -249,6 +252,9 @@ func (j UpdateJob) name() string {
 			v = v[:7]
 		}
 	}
+	if j.Kind == UpdateCatchUp {
+		return "Nachziehen auf " + v
+	}
 	return "Update auf " + v
 }
 
@@ -285,6 +291,12 @@ func (r *upRun) step() {
 		// auch, wenn im selben Schritt ein Abbruch das Zurücksetzen auslöst.
 		r.j.FrozenSynced = true
 	}
+	// Rollierend ist der erste Server bis zum Countdown passiv. Ist er vorher
+	// aktiv, hat er übernommen – auch wenn kein Amtszeitwechsel mehr auffällt
+	// (Neustart). Nie Befehle zum Zurückdrehen an den aktiven Server.
+	if r.j.Kind == UpdateRolling && (r.j.Phase == UpPrepare || r.j.Phase == UpVerifyPrep) && r.selfFirstActive() {
+		o.Takeover = true
+	}
 	if o.Takeover && r.j.Phase == UpAsk {
 		// Nachfrage: noch nichts geändert, die Rolle wechselte nur – leise enden.
 		r.event("info", r.j.name()+" entfallen: Rolle gewechselt")
@@ -298,6 +310,11 @@ func (r *upRun) step() {
 		return
 	}
 	if o.Abort != "" && r.abort() {
+		return
+	}
+	if r.j.Kind == UpdateCatchUp && r.j.Phase == UpPrepare {
+		r.j.StartedAt = o.Now
+		r.follow() // gleich nachziehen: nichts vorzubereiten, nie eine Sperre
 		return
 	}
 	if r.overdue() {
@@ -384,7 +401,7 @@ func (r *upRun) prepare() {
 		return
 	}
 	if r.since(j.PhaseAt) > UpdatePrepareWait {
-		r.failPrep("Einspielen nicht rechtzeitig abgeschlossen", true)
+		r.failPrep("Einspielen nicht rechtzeitig abgeschlossen", r.partnerThere())
 	}
 }
 
@@ -398,7 +415,7 @@ func (r *upRun) verifyPrep() {
 		return
 	}
 	if r.timedOut() {
-		r.failPrep("Prüffrist überschritten", true)
+		r.failPrep("Prüffrist überschritten", r.partnerThere())
 	}
 }
 
@@ -593,12 +610,16 @@ func (r *upRun) followStep() {
 		r.finish(UpDone, text)
 		return
 	}
-	if !failed {
+	errText := ""
+	if failed {
+		errText = o.Ack.Err
+	} else {
 		if j.WaitOK {
 			failed = r.since(j.AckAt) > o.Verify
 		} else {
 			failed = r.since(j.PhaseAt) > UpdatePrepareWait
 		}
+		errText = "keine Rückmeldung"
 	}
 	if !failed {
 		return
@@ -607,6 +628,13 @@ func (r *upRun) followStep() {
 	if j.Attempts == 0 {
 		j.Attempts = 1
 		r.nodeOp(j.Second, OpInstall, j.Target)
+		return
+	}
+	if j.Kind == UpdateCatchUp {
+		// Nachziehen setzt nie die Datenbank neu auf.
+		text := fmt.Sprintf("%s auf %s fehlgeschlagen: %s", j.name(), j.Second, errText)
+		r.event("alarm", text+" – der aktive Server läuft unverändert weiter")
+		r.finish(UpFailed, text)
 		return
 	}
 	r.nodeOp(j.Second, OpReinit, j.Target)
@@ -817,6 +845,13 @@ func (r *upRun) undoStep() {
 // die neue Version ist geprüft bzw. der Rückweg läuft schon.
 func (r *upRun) abort() bool {
 	j, o := &r.j, r.o
+	if j.Kind == UpdateCatchUp {
+		// Nie zurückdrehen: es gibt nichts Gesperrtes und nichts Getauschtes.
+		j.AbortedBy = o.Abort
+		r.event("info", fmt.Sprintf("%s abgebrochen von %s", j.name(), o.Abort))
+		r.finish(UpFailed, "abgebrochen von "+o.Abort)
+		return true
+	}
 	switch j.Phase {
 	case UpAsk:
 		// Nichts geändert: kein Zurückdrehen.
@@ -895,6 +930,11 @@ func (r *upRun) sealFailed(errText string) {
 	r.undoPrep(reasonNoSync, true)
 	r.event("alarm", fmt.Sprintf("%s: %s (%s)", j.name(), reasonNoSync, errText))
 }
+
+// partnerThere: Ist beim Fristablauf überhaupt jemand zu sehen? Ein
+// ausgefallener oder überlasteter Partner spricht nicht gegen die neue Version.
+// „Alle nacheinander“ baut auf diesem Server – dort zählt die Frist immer.
+func (r *upRun) partnerThere() bool { return r.j.Kind != UpdateRolling || r.o.Partner.Seen }
 
 // noteInstall (N1): First auf X gesehen bzw. Einspielen gescheitert. Auch
 // ein verspätetes Ergebnis (der Auftrag wartet schon auf etwas anderes)

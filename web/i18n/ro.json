@@ -7533,5 +7533,7 @@
   "Anlagen auf Gelb": "Instalații pe galben",
   "Anlagen auf Grün": "Instalații pe verde",
   "Anlagen im Stillstand": "Instalații oprite",
-  "keine Berechtigung": "fără permisiune"
+  "keine Berechtigung": "fără permisiune",
+  "Nur den passiven Server auf den Stand dieses Servers bringen?": "Aduceți doar serverul pasiv la versiunea acestui server?",
+  "Partner nachziehen": "Actualizează partenerul"
 }

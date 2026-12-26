@@ -177,7 +177,7 @@ func (s *stepper) observe() {
 			continue
 		}
 		if o.MaintSeq > s.p.MaintSeq {
-			s.p.Maint, s.p.MaintSeq = o.Maint, o.MaintSeq
+			s.p.Maint, s.p.MaintSeq, s.p.MaintWhy = o.Maint, o.MaintSeq, o.MaintWhy
 		} else if o.MaintSeq == s.p.MaintSeq && o.Maint {
 			s.p.Maint = true // gleicher Stand, verschieden: Wartung gewinnt
 		}
@@ -187,6 +187,7 @@ func (s *stepper) observe() {
 func (s *stepper) setMaint(on bool) {
 	s.p.Maint = on
 	s.p.MaintSeq++
+	s.p.MaintWhy = ""
 }
 
 // takeoverAllowed ist die einzige Stelle, die über eine automatische
@@ -198,6 +199,7 @@ func (s *stepper) takeoverAllowed() bool {
 	ok, reason := Allowed(in)
 	if reason == reasonMaxDay {
 		s.setMaint(true)
+		s.p.MaintWhy = "Zu viele Umschaltungen heute"
 		s.event("alarm", "Zu viele Umschaltungen heute – Automatik aus")
 	}
 	return ok
@@ -475,6 +477,7 @@ func (s *stepper) active() {
 	if pa := in.Partner; seen(pa) && pa.Role == Active && pa.Term == s.p.Term {
 		if !s.p.Maint {
 			s.setMaint(true)
+			s.p.MaintWhy = "Zwei aktive Server mit gleicher Amtszeit"
 			s.event("alarm", "Zwei aktive Server mit gleicher Amtszeit – Automatik aus")
 		}
 		return
