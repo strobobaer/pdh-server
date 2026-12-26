@@ -97,9 +97,10 @@
         {{if .DBHasWeeks}}<div class="sl-note">{{t "Bei diesem Wachstum ist der freie Platz auf %s in etwa %d Wochen aufgebraucht." .DBDisk .DBWeeks}}</div>{{end}}</div>
       <div class="sl-tile"><div class="sl-name"><i class="ti ti-plug-connected"></i> {{t "Verbindungen"}}</div><div class="sl-val">{{.DB.Conn}} / {{.DB.MaxConn}}</div>{{template "sl-state" .DB.Level}}<div class="sl-note">{{.DB.ConnPct}} {{t "der Grenze"}}</div></div>
       <div class="sl-tile"><div class="sl-name"><i class="ti ti-target"></i> {{t "Trefferquote des Datenbankspeichers"}}</div><div class="sl-val">{{or .DB.CacheHit "–"}}</div></div>
-      <div class="sl-tile"><div class="sl-name"><i class="ti ti-clock"></i> {{t "Älteste laufende Transaktion"}}</div><div class="sl-val">{{.DB.XactAge}}</div></div>
-      <div class="sl-tile"><div class="sl-name"><i class="ti ti-lock"></i> {{t "Blockierte Abfragen"}}</div><div class="sl-val">{{.DB.Blocked}}</div></div>
+      <div class="sl-tile"><div class="sl-name"><i class="ti ti-clock"></i> {{t "Älteste laufende Transaktion"}}</div><div class="sl-val">{{t .DB.XactAge}}</div></div>
+      <div class="sl-tile"><div class="sl-name"><i class="ti ti-lock"></i> {{t "Blockierte Abfragen"}}</div><div class="sl-val">{{t .DB.Blocked}}</div></div>
     </div>
+    {{if .DB.Grant}}<div class="sl-msg warn"><p>{{t "Dem PDH fehlt in der Datenbank ein Leserecht. Ohne dieses Recht fehlen blockierte Abfragen, die älteste Transaktion oder die Vorschau zum Speicherplatz. Dieser Befehl erteilt es (im Verbund nur am aktiven Server):"}}</p><pre>{{.DB.Grant}}</pre></div>{{end}}
     <section class="card"><h2>{{t "Größte Tabellen"}}</h2><div class="sl-scroll"><table class="sl-table">
       <thead><tr><th>{{t "Tabelle"}}</th><th>{{t "Größe"}}</th></tr></thead><tbody>
       {{range .DB.Tables}}<tr><td>{{.Name}}</td><td>{{.Size}}</td></tr>{{end}}

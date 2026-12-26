@@ -40,8 +40,6 @@ CREATE TABLE IF NOT EXISTS server_load_alert (
     ok_since  timestamptz,
     last_seen timestamptz NOT NULL,
     active    boolean     NOT NULL DEFAULT false,
-    pending_body text,        -- noch zu verschickende Meldung
-    pending_to   text[],      -- nur an diese (NULL = alle Berechtigten)
-    pending_at   timestamptz,
+    pending   jsonb       NOT NULL DEFAULT '[]', -- noch zu verschickende Meldungen, je mit Empfängern
     PRIMARY KEY (node, key)
 );

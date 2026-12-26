@@ -10,10 +10,12 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/core/sysload"
@@ -39,7 +41,7 @@ type serverLoad struct {
 	col    *sysload.Collector
 	cancel context.CancelFunc
 	done   chan struct{}
-	notify func(context.Context, string) error // Tests; nil = PDH-System an die Berechtigten
+	send   func(context.Context, string, string) error // Tests: Zustellung an ein Konto; nil = PDH-System
 
 	mu       sync.Mutex
 	self     string // Kennung dieses Servers
@@ -81,12 +83,37 @@ func (h *Handler) StartServerLoad(ctx context.Context) {
 	}()
 }
 
+// loadStopWait: so lange wartet das Herunterfahren auf den laufenden Lauf.
+var loadStopWait = 5 * time.Second
+
 // StopServerLoad beendet die Messung beim Herunterfahren und wartet auf den laufenden Lauf.
 func (h *Handler) StopServerLoad() {
 	if s := &h.srvLoad; s.cancel != nil {
 		s.cancel()
-		<-s.done
+		select {
+		case <-s.done:
+		case <-time.After(loadStopWait):
+			componentLog("auslastung").Warn().Msg("laufende messung beim beenden nicht abgewartet")
+		}
 	}
+}
+
+// loadShortCtx: für Vermerk und Zurückrollen, auch wenn die Zeit des Laufs abgelaufen ist – nie unbegrenzt.
+func loadShortCtx(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+}
+
+func loadRollback(ctx context.Context, tx pgx.Tx) {
+	rctx, cancel := loadShortCtx(ctx)
+	defer cancel()
+	_ = tx.Rollback(rctx)
+}
+
+// loadDB: Verbindungspool oder laufende Transaktion (dort wird Begin zum Sicherungspunkt).
+type loadDB interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+	Begin(context.Context) (pgx.Tx, error)
 }
 
 func (h *Handler) loadWarn(err error, what string) {
@@ -254,15 +281,19 @@ func (h *Handler) loadContainerNames(ctx context.Context, services []sysload.Ser
 
 // loadStore legt eine Messung ab: Werte der Minute und der letzte Stand des Servers.
 func (h *Handler) loadStore(ctx context.Context, node string, s loadStored, at time.Time) error {
+	return loadStoreIn(ctx, h.db, node, s, at)
+}
+
+func loadStoreIn(ctx context.Context, db loadDB, node string, s loadStored, at time.Time) error {
 	raw, err := json.Marshal(s)
 	if err != nil {
 		return err
 	}
-	tx, err := h.db.Begin(ctx) // letzter Stand und Minutenwerte gehören zusammen
+	tx, err := db.Begin(ctx) // letzter Stand und Minutenwerte gehören zusammen
 	if err != nil {
 		return err
 	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	defer loadRollback(ctx, tx)
 	if _, err := tx.Exec(ctx, `INSERT INTO server_load_node (node, host, at, sample) VALUES ($1, $2, $3, $4)
 		ON CONFLICT (node) DO UPDATE SET host = EXCLUDED.host, at = EXCLUDED.at, sample = EXCLUDED.sample`,
 		node, s.Host, at, raw); err != nil {
@@ -274,11 +305,7 @@ func (h *Handler) loadStore(ctx context.Context, node string, s loadStored, at t
 	return tx.Commit(ctx)
 }
 
-type loadExec interface {
-	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
-}
-
-func loadStoreMetrics(ctx context.Context, db loadExec, node string, m []sysload.Metric, at time.Time) error {
+func loadStoreMetrics(ctx context.Context, db loadDB, node string, m []sysload.Metric, at time.Time) error {
 	if len(m) == 0 {
 		return nil
 	}
@@ -292,10 +319,14 @@ func loadStoreMetrics(ctx context.Context, db loadExec, node string, m []sysload
 	return err
 }
 
+// loadClockBack: eine so viel ältere Messung heißt, die Uhr des Partners wurde zurückgestellt.
+const loadClockBack = 10 * time.Minute
+
 // loadStorePeers: Messungen der anderen Server aus dem Lebenszeichen. Das Alter kommt als Sekunden (Alter
 // beim Senden plus Alter des Lebenszeichens), Uhrzeiten beider Server werden nie verglichen. Dieselbe
 // Messung zählt nur einmal; die Werte werden auf sinnvolle Grenzen geprüft.
 func (h *Handler) loadStorePeers(ctx context.Context, st haStatus, now time.Time) error {
+	var failed []error
 	for _, n := range st.Peers {
 		if n.Kind == "witness" || !n.Seen || n.Load == nil || n.ID == "" {
 			continue
@@ -309,7 +340,8 @@ func (h *Handler) loadStorePeers(ctx context.Context, st haStatus, now time.Time
 		if prev, ok := h.loadLatest(ctx, n.ID); ok {
 			last = prev.Sample.At
 		}
-		if !last.IsZero() && last.Equal(n.Load.At) {
+		// dieselbe oder eine ältere Messung als die gespeicherte
+		if !last.IsZero() && !n.Load.At.After(last) && last.Sub(n.Load.At) <= loadClockBack {
 			continue
 		}
 		clean := n.Load.Sanitize()
@@ -321,14 +353,28 @@ func (h *Handler) loadStorePeers(ctx context.Context, st haStatus, now time.Time
 				s.Services = append(s.Services, v)
 			}
 		}
-		if err := h.loadStore(ctx, n.ID, s, taken); err != nil {
-			return err
-		}
-		if err := h.loadCheckAlerts(ctx, n.ID, s.Host, loadValues(s.Sample), now); err != nil {
-			return err
+		if err := h.loadStorePeer(ctx, n.ID, s, taken, now); err != nil {
+			failed = append(failed, err)
 		}
 	}
-	return nil
+	return errors.Join(failed...)
+}
+
+// loadStorePeer: Messung und Warnstand gemeinsam. Scheitert die Prüfung, ist auch nichts gespeichert
+// und der nächste Lauf holt beides nach.
+func (h *Handler) loadStorePeer(ctx context.Context, node string, s loadStored, taken, now time.Time) error {
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer loadRollback(ctx, tx)
+	if err := loadStoreIn(ctx, tx, node, s, taken); err != nil {
+		return err
+	}
+	if err := h.loadCheckAlertsIn(ctx, tx, node, s.Host, loadValues(s.Sample), now); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // loadNodeRow: letzter Stand eines Servers.

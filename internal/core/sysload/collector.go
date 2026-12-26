@@ -304,7 +304,8 @@ func (c *Collector) mounts() (_ []mount, more bool) {
 		}
 		all = append(all, m)
 	}
-	// Dubletten (Bind-Mounts, Untervolumes): je Quelle der kürzeste Einhängepunkt
+	// Dubletten (Bind-Mounts, Untervolumes): je Quelle der kürzeste Einhängepunkt. Bekannte Grenze:
+	// Btrfs-Untervolumes mit eigener Quote erscheinen nicht einzeln, ihre Grenze bleibt unbeachtet.
 	slices.SortFunc(all, func(a, b mount) int {
 		if d := len(a.point) - len(b.point); d != 0 {
 			return d

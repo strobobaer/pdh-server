@@ -4755,6 +4755,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <p>Entwarnt wird erst, wenn der Wert 5 Minuten lang um den Abstand unter der roten Grenze liegt. So kommt keine Meldungsflut, wenn ein Wert um die Grenze schwankt. Gelingt der Versand nicht, holt das PDH ihn in den nächsten 24 Stunden nach.</p>
   <p>Die Vorschau, wann die Datenbank das Laufwerk füllt, gibt es nur, wenn die Datenbank auf demselben Rechner läuft und das PDH ihren Datenordner lesen darf.</p>
+  <p>Fehlt dem PDH in der Datenbank das Leserecht für Statistik oder Einstellungen, stehen <b>Blockierte Abfragen</b> und <b>Älteste laufende Transaktion</b> auf „nicht verfügbar“. Die Seite <b>Datenbank</b> zeigt dann den Befehl, der das Recht <code>pg_monitor</code> erteilt; das PDH führt ihn nicht aus.</p>
+  <p>Bekannte Grenze: Btrfs-Untervolumes mit eigener Größenbegrenzung erscheinen nicht einzeln, gezeigt wird das ganze Laufwerk.</p>
   <div class="hb-howto"><b><i class="ti ti-layout-dashboard"></i> Widget „Serverauslastung“</b>
     <ol class="hb-steps">
       <li>Auf der Startseite <b>Bearbeiten</b> wählen und unter <b>Statistik</b> das Widget <b>Serverauslastung</b> hinzufügen.</li>

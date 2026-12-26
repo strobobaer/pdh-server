@@ -111,3 +111,23 @@ func TestLoadNodeID(t *testing.T) {
 		t.Fatalf("%q", id)
 	}
 }
+
+// Beim Herunterfahren wartet das PDH nur begrenzt auf den laufenden Lauf.
+func TestStopServerLoadBounded(t *testing.T) {
+	old := loadStopWait
+	loadStopWait = 20 * time.Millisecond
+	t.Cleanup(func() { loadStopWait = old })
+	h := &Handler{}
+	h.srvLoad.cancel, h.srvLoad.done = func() {}, make(chan struct{})
+	start := time.Now()
+	h.StopServerLoad()
+	if time.Since(start) > time.Second {
+		t.Fatal("wartet unbegrenzt")
+	}
+}
+
+func TestLoadGrantCommand(t *testing.T) {
+	if got := loadGrantCommand(`o'x"y`); !strings.Contains(got, `-c 'GRANT pg_monitor TO "o'\''x""y"'`) {
+		t.Fatal(got)
+	}
+}

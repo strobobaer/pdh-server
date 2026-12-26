@@ -22,6 +22,9 @@ type loadDBState struct {
 	Conn, MaxConn, Blocked int
 	Hit, Read, Size        int64
 	XactAge                float64 // Sekunden
+	// Leserechte der Datenbankrolle (beide stecken in pg_monitor)
+	Stats, Settings bool
+	Role            string
 }
 
 func (s loadDBState) connPct() float64 {
@@ -39,9 +42,20 @@ func (h *Handler) loadDBState(ctx context.Context) (s loadDBState, err error) {
 		(SELECT blks_hit FROM pg_stat_database WHERE datname = current_database()),
 		(SELECT blks_read FROM pg_stat_database WHERE datname = current_database()),
 		(SELECT COALESCE(EXTRACT(EPOCH FROM max(now() - xact_start)), 0)::float8 FROM pg_stat_activity
-		  WHERE datname = current_database() AND pid <> pg_backend_pid())`).
-		Scan(&s.Conn, &s.MaxConn, &s.Blocked, &s.Hit, &s.Read, &s.XactAge)
+		  WHERE datname = current_database() AND pid <> pg_backend_pid()),
+		pg_has_role(current_user, 'pg_read_all_stats', 'USAGE'), pg_has_role(current_user, 'pg_read_all_settings', 'USAGE'), current_user`).
+		Scan(&s.Conn, &s.MaxConn, &s.Blocked, &s.Hit, &s.Read, &s.XactAge, &s.Stats, &s.Settings, &s.Role)
 	return s, err
+}
+
+// loadDBMetrics: die Werte jedes Laufs. Ohne pg_read_all_stats verbirgt die Datenbank Sperren und
+// Transaktionen anderer Rollen – dann gibt es dafür keinen Wert statt einer falschen 0.
+func loadDBMetrics(s loadDBState) []sysload.Metric {
+	m := []sysload.Metric{{Key: "db.conn_pct", Value: s.connPct()}, {Key: "db.conn", Value: float64(s.Conn)}}
+	if s.Stats {
+		m = append(m, sysload.Metric{Key: "db.blocked", Value: float64(s.Blocked)}, sysload.Metric{Key: "db.xact_age", Value: s.XactAge})
+	}
+	return m
 }
 
 // loadStoreDB: Werte der Datenbank (Größe stündlich) ablegen und die Verbindungen prüfen.
@@ -50,8 +64,7 @@ func (h *Handler) loadStoreDB(ctx context.Context, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	m := []sysload.Metric{{Key: "db.conn_pct", Value: s.connPct()}, {Key: "db.conn", Value: float64(s.Conn)},
-		{Key: "db.blocked", Value: float64(s.Blocked)}, {Key: "db.xact_age", Value: s.XactAge}}
+	m := loadDBMetrics(s)
 	l := &h.srvLoad
 	l.mu.Lock()
 	prev, sizeDue := l.dbPrev, now.Sub(l.sizeAt) >= time.Hour
@@ -99,7 +112,8 @@ type loadDBInfo struct {
 	ConnPct        string
 	CacheHit       string
 	XactAge        string
-	Blocked        int
+	Blocked        string
+	Grant          string // Befehl für fehlende Leserechte, "" = nichts fehlt
 	Tables         []loadDBTable
 	Statements     bool
 	StatementsHint string
@@ -124,7 +138,7 @@ func (h *Handler) loadDBInfo(ctx context.Context) loadDBInfo {
 	} else {
 		d.Size = humanSize(d.Bytes)
 	}
-	d.Conn, d.MaxConn, d.Blocked = s.Conn, s.MaxConn, s.Blocked
+	d.Conn, d.MaxConn, d.Blocked = s.Conn, s.MaxConn, fmt.Sprint(s.Blocked)
 	d.ConnPct = fmt.Sprintf("%.0f %%", s.connPct())
 	if r, ok := loadRule(h.loadRules(ctx), "db"); ok {
 		d.Level = r.Level(s.connPct())
@@ -133,6 +147,12 @@ func (h *Handler) loadDBInfo(ctx context.Context) loadDBInfo {
 		d.CacheHit = fmt.Sprintf("%.1f %%", float64(s.Hit)/float64(s.Hit+s.Read)*100)
 	}
 	d.XactAge = loadDuration(s.XactAge)
+	if !s.Stats {
+		d.Blocked, d.XactAge = "nicht verfügbar", "nicht verfügbar"
+	}
+	if !s.Stats || !s.Settings {
+		d.Grant = loadGrantCommand(s.Role)
+	}
 
 	d.Tables = h.loadTableRanking(ctx)
 	h.loadStatements(ctx, &d)
@@ -215,6 +235,13 @@ func loadStatementsCommand(dbName string) string {
 	return `sudo -u postgres psql -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'"` + "\n" +
 		"sudo systemctl restart postgresql\n" +
 		`sudo -u postgres psql -d ` + quoted + ` -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"`
+}
+
+// loadGrantCommand: nur zum Anzeigen, das PDH führt ihn nicht aus. Rolle als SQL-Bezeichner und für die
+// Shell in Hochkommas gesetzt.
+func loadGrantCommand(role string) string {
+	sql := `GRANT pg_monitor TO "` + strings.ReplaceAll(role, `"`, `""`) + `"`
+	return `sudo -u postgres psql -c '` + strings.ReplaceAll(sql, "'", `'\''`) + `'`
 }
 
 // loadLocalAddr: läuft die Datenbank auf diesem Rechner? "" = Unix-Socket.

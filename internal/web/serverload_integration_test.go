@@ -14,6 +14,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"pdh/internal/core/sysload"
 	"pdh/internal/core/users"
 )
@@ -126,7 +129,12 @@ func TestServerLoadAlerts(t *testing.T) {
 		t.Fatal("Administrator fehlt unter den Empfängern")
 	}
 	var sent []string
-	h.srvLoad.notify = func(_ context.Context, body string) error { sent = append(sent, body); return nil }
+	h.srvLoad.send = func(_ context.Context, to, body string) error {
+		if to == uid {
+			sent = append(sent, body)
+		}
+		return nil
+	}
 	t0 := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
 	tick := func(minute int, used uint64) {
 		s := sysload.Sample{At: t0, Host: "pruefrechner", Disks: []sysload.Disk{{Mount: "/", Total: 1000, Used: used, Avail: 1000 - used}}}
@@ -287,7 +295,12 @@ func TestServerLoadAlertRetry(t *testing.T) {
 	e, h := loadEnv(t)
 	fail := true
 	var tried, sent []string
-	h.srvLoad.notify = func(_ context.Context, body string) error {
+	uid := e.user("retry", "admin", false)
+	e.warm()
+	h.srvLoad.send = func(_ context.Context, to, body string) error {
+		if to != uid {
+			return nil
+		}
 		tried = append(tried, body)
 		if fail {
 			return errors.New("Versand gestört")
@@ -326,7 +339,7 @@ func TestServerLoadAlertRetry(t *testing.T) {
 	fail = false
 	tick(20, 10)
 	tick(21, 10)
-	if len(sent) != 1 || !strings.Contains(sent[0], "kritisch") || !strings.Contains(sent[0], "Entwarnung") {
+	if len(sent) != 2 || !strings.Contains(sent[0], "kritisch") || !strings.Contains(sent[1], "Entwarnung") {
 		t.Fatalf("%q", sent)
 	}
 }
@@ -351,5 +364,129 @@ func TestServerLoadFilterAndGuards(t *testing.T) {
 	r.AddCookie(&http.Cookie{Name: boardVisitCookie, Value: "1"})
 	if h.canFn(r)(permLoadView) {
 		t.Fatal("Kurzsitzung sieht das Widget")
+	}
+}
+
+// Entwarnung an alle; die nachgeholte Warnung nur an die, die sie noch nicht haben – und nur, solange
+// sie ein aktives Konto mit Leserecht haben.
+func TestServerLoadAlertRecipients(t *testing.T) {
+	e, h := loadEnv(t)
+	a, b, c := e.user("rcpa", "admin", false), e.user("rcpb", "admin", false), e.user("rcpc", "admin", false)
+	e.warm()
+	fail := map[string]bool{b: true, c: true}
+	got := map[string][]string{}
+	tried := map[string]int{}
+	h.srvLoad.send = func(_ context.Context, to, body string) error {
+		tried[to]++
+		if fail[to] {
+			return errors.New("gestört")
+		}
+		word := "Warnung"
+		if strings.HasPrefix(body, "Entwarnung") {
+			word = "Entwarnung"
+		}
+		got[to] = append(got[to], word)
+		return nil
+	}
+	t0 := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	tick := func(minute int, v float64) {
+		at := t0.Add(time.Duration(minute) * time.Minute)
+		e.must(h.loadCheckAlerts(e.ctx, "lokal", "rechner", []loadValue{{"disk:/", "Laufwerk /", v}}, at))
+		h.loadFlushAlerts(e.ctx, at)
+	}
+	tick(0, 95)
+	e.exec(`UPDATE users SET active = false WHERE id = $1::uuid`, c)
+	before := tried[c]
+	for m := 1; m < 10; m++ {
+		tick(m, 10)
+	}
+	fail = map[string]bool{}
+	tick(10, 10)
+	tick(11, 10)
+	want := "Warnung,Entwarnung"
+	if strings.Join(got[a], ",") != want || strings.Join(got[b], ",") != want {
+		t.Fatalf("a %v, b %v", got[a], got[b])
+	}
+	if tried[c] != before {
+		t.Fatalf("an ein gesperrtes Konto versendet: %d", tried[c]-before)
+	}
+}
+
+// Scheitert die Warnprüfung eines Partnerwerts, ist er auch nicht gespeichert: der nächste Lauf holt beides nach.
+// Ältere Messungen als die gespeicherte zählen nicht.
+func TestServerLoadPeerAtomicAndOrder(t *testing.T) {
+	e, h := loadEnv(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	s := loadSample(now, 7)
+	peers := func(s *sysload.Sample) haStatus {
+		return haStatus{Configured: true, Self: haNode{ID: "a"}, Peers: []haNode{{ID: "b", Kind: "node", Seen: true, Load: s}}}
+	}
+	lock, err := e.pool.BeginTx(e.ctx, pgx.TxOptions{})
+	e.must(err)
+	_, err = lock.Exec(e.ctx, `LOCK TABLE server_load_alert IN ACCESS EXCLUSIVE MODE`)
+	e.must(err)
+	ctx, cancel := context.WithTimeout(e.ctx, time.Second)
+	err = h.loadStorePeers(ctx, peers(&s), now)
+	cancel()
+	e.must(lock.Rollback(e.ctx))
+	if err == nil {
+		t.Fatal("die Warnprüfung hätte scheitern müssen")
+	}
+	count := func(q string) (n int) {
+		e.must(e.pool.QueryRow(e.ctx, q).Scan(&n))
+		return n
+	}
+	if n := count(`SELECT count(*) FROM server_load_node WHERE node = 'b'`); n != 0 {
+		t.Fatal("Messung ohne Warnprüfung gespeichert")
+	}
+	e.must(h.loadStorePeers(e.ctx, peers(&s), now))
+	if n := count(`SELECT count(*) FROM server_load_alert WHERE node = 'b'`); n == 0 {
+		t.Fatal("Warnstand fehlt")
+	}
+	stored := func() time.Time {
+		row, ok := h.loadLatest(e.ctx, "b")
+		if !ok {
+			t.Fatal("kein Stand")
+		}
+		return row.Sample.At
+	}
+	older := loadSample(now.Add(-time.Minute), 8)
+	e.must(h.loadStorePeers(e.ctx, peers(&older), now))
+	if !stored().Equal(now) {
+		t.Fatalf("ältere Messung übernommen: %v", stored())
+	}
+	back := loadSample(now.Add(-time.Hour), 9) // Uhr des Partners zurückgestellt
+	e.must(h.loadStorePeers(e.ctx, peers(&back), now))
+	if !stored().Equal(back.At) {
+		t.Fatal("nach dem Zurückstellen der Uhr bleibt der Partner stumm")
+	}
+}
+
+// Ohne pg_read_all_stats sind Sperren und Transaktionen fremder Sitzungen verborgen: nie 0 zeigen.
+func TestServerLoadDBWithoutStatsRight(t *testing.T) {
+	e, h := loadEnv(t)
+	cfg := e.pool.Config().Copy()
+	cfg.AfterConnect = func(ctx context.Context, c *pgx.Conn) error {
+		_, err := c.Exec(ctx, `SET ROLE pg_read_all_data`)
+		return err
+	}
+	limited, err := pgxpool.NewWithConfig(e.ctx, cfg)
+	e.must(err)
+	t.Cleanup(limited.Close)
+	full := h.loadDBInfo(e.ctx)
+	if full.Grant != "" || full.Blocked == "nicht verfügbar" {
+		t.Fatalf("mit Recht: %q %q", full.Grant, full.Blocked)
+	}
+	h2 := &Handler{db: limited, rbac: e.rb}
+	info := h2.loadDBInfo(e.ctx)
+	if info.Err || info.Blocked != "nicht verfügbar" || info.XactAge != "nicht verfügbar" || !strings.Contains(info.Grant, `GRANT pg_monitor TO "pg_read_all_data"`) {
+		t.Fatalf("%+v", info)
+	}
+	s, err := h2.loadDBState(e.ctx)
+	e.must(err)
+	for _, m := range loadDBMetrics(s) {
+		if m.Key == "db.blocked" || m.Key == "db.xact_age" {
+			t.Fatalf("verborgener Wert gespeichert: %s", m.Key)
+		}
 	}
 }
