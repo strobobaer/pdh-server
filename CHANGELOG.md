@@ -10,6 +10,22 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.430] – 2026-12-26
+
+### Neu
+- Jedes Projekt hat in der neuen Oberfläche den Reiter „Budget“: Plan und Ist für Material, eigene Arbeitszeit, Fremdfirmen und Sonstiges, gelb ab 80 % und rot ab 100 %.
+- Zeiten und Material der Projektaufgaben und der verbundenen Wartung zählen mit, jede Buchung genau einmal.
+- Kostenstellen haben Stundensätze mit „gültig ab“ und Verlauf; jede Buchung zählt mit dem Satz ihres Tages, ohne Satz zeigt das Budget nur Stunden.
+- Eine Rückgabe zählt im Budget mit dem mittleren Entnahmepreis des Teils im Projekt.
+- Ändern zwei Personen den Plan gleichzeitig, überschreibt PDH nichts still, sondern meldet es.
+- Werden Firmen zusammengeführt, werden ihre Projektpläne addiert.
+- Werden Kostenstellen zusammengeführt, werden Stundensätze der Dublette nur für die Zeit vor dem ersten Satz der behaltenen übernommen; die Vorschau zeigt, welche.
+- Kosten von Fremdfirmen und sonstige Kosten werden von Hand erfasst.
+- Dashboard-Kachel „Budget über Plan“; die Kachel „Generalüberholungen“ zeigt die Budget-Ampel mit.
+
+### Sicherheit
+- Neue Rechte „Projektbudget sehen“ und „Projektbudget bearbeiten“, je Abteilung. Durch das Update bekommen sie nur Administratoren, Asset-Manager, Manager und wer den Bereich Projekte verwaltet; Werker und Techniker nicht.
+
 ## [0.82.429] – 2026-12-26
 
 ### Neu

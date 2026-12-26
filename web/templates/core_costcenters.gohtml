@@ -156,6 +156,23 @@
       {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit")}}
     </div>
   </form>
+  {{if and .D.NewFrame $c.Rates}}{{template "cc-rates" $c}}{{end}}
+</div>
+{{end}}
+
+{{define "cc-rates"}}{{$c := .}}
+<div style="margin-top:var(--sp-2);overflow-x:auto">
+  <div class="form-label">{{t "Verlauf der Stundensätze"}}</div>
+  <table class="table" style="width:100%"><tbody>
+    {{range .Rates}}
+    <tr{{if .Removed}} style="color:var(--muted)"{{end}}>
+      <td>{{t "gültig ab"}} {{.From}}</td>
+      <td style="text-align:right">{{if .Removed}}<s>{{.Rate}}</s>{{else}}{{.Rate}}{{end}}</td>
+      <td style="color:var(--muted)">{{.By}}{{with .At}} · {{.}}{{end}}{{if .Removed}} · {{t "entfernt oder ersetzt"}}: {{.RemovedBy}} {{.Removed}}{{end}}</td>
+      <td style="text-align:right">{{if not .Removed}}<form method="post" action="/core/costcenters/{{$c.ID}}/rates/{{.ID}}/remove" onsubmit="return confirm('{{t "Diesen Stundensatz entfernen?"}}')"><button class="btn btn-icon" title="{{t "Entfernen"}}" aria-label="{{t "Entfernen"}}"><i class="ti ti-x" aria-hidden="true"></i></button></form>{{end}}</td>
+    </tr>
+    {{end}}
+  </tbody></table>
 </div>
 {{end}}
 
@@ -171,6 +188,11 @@
     {{range .D.Users}}<option value="{{.ID}}" {{if and $c (eq .ID $c.ResponsibleID)}}selected{{end}}>{{.Name}}</option>{{end}}
   </select></div>
 <div class="form-group wide"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value="{{if $c}}{{$c.Description}}{{end}}"></div>
+{{if .D.NewFrame}}
+<div class="form-group"><label class="form-label">{{t "Stundensatz (€/h)"}}</label><input name="hourly_rate" class="form-input" inputmode="decimal" placeholder="{{t "leer = keine Änderung"}}"></div>
+<div class="form-group"><label class="form-label">{{t "gültig ab"}}</label><input type="date" name="rate_from" class="form-input" value="{{costRateDay (and $c $c.Rates) (and $c $c.ParentRated)}}"></div>
+<p class="rec-sub wide" style="margin:0">{{t "Buchungen zählen mit dem Satz, der an ihrem Tag galt. Vor dem ersten Satz stehen im Projektbudget nur Stunden. Ein Satz mit gleichem Datum ersetzt den bisherigen."}}{{if and $c $c.ParentRated}} {{t "Die Hauptkostenstelle hat schon Sätze: vorbelegt ist heute, damit ältere Buchungen ihren Satz behalten."}}{{end}}</p>
+{{end}}
 {{end}}
 
 {{define "cc-activity-fields"}}{{$a := .A}}

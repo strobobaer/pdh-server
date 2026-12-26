@@ -309,6 +309,8 @@ type ProjectDetailData struct {
 	MSLoaded bool
 	// Overhaul: Generalüberholung (overhaul.go), nur neuer Rahmen
 	Overhaul *overhaulView
+	// Budget: Reiter „Budget“ (project_budget.go), nur neuer Rahmen und mit dem Recht
+	Budget bool
 }
 
 func (h *Handler) ProjectDetail(w http.ResponseWriter, r *http.Request) {
@@ -336,6 +338,7 @@ func (h *Handler) ProjectDetail(w http.ResponseWriter, r *http.Request) {
 	h.attachProjectDetail(r, &data.BaseData, id)
 	if data.NewFrame {
 		data.Overhaul = h.overhaulFor(r, overhaulProject, id, false)
+		data.Budget = h.budgetSees(r, id)
 	}
 
 	// Aufgaben an Anlagen im Bau nur mit der Sichtregel (Projektmodus B1): Nichtmitglieder mit

@@ -582,8 +582,9 @@ func loadListOverhauls(h *Handler, ctx context.Context, uid string, _ WidgetInst
 	}
 	lang, now := ctxLang(ctx), time.Now()
 	type entry struct {
-		it      listItem
-		running bool
+		it       listItem
+		running  bool
+		budgetID string // Projekt, dessen Ampel die Zeile zeigen darf
 	}
 	var list []entry
 	for _, x := range all {
@@ -626,6 +627,9 @@ func loadListOverhauls(h *Handler, ctx context.Context, uid string, _ WidgetInst
 			e.it.BadgeClass = "b-blue"
 		}
 		e.it.Sub = joinSub(append(parts, infra)...)
+		if seesP {
+			e.budgetID = x.p.ID
+		}
 		list = append(list, e)
 	}
 	slices.SortStableFunc(list, func(a, b entry) int {
@@ -638,7 +642,16 @@ func loadListOverhauls(h *Handler, ctx context.Context, uid string, _ WidgetInst
 		return 1
 	})
 	var out []listItem
-	for _, e := range list[:min(len(list), widgetRows)] {
+	shown := list[:min(len(list), widgetRows)]
+	var budgets []string // erst die gezeigten Zeilen rechnen, gebündelt
+	for _, e := range shown {
+		if e.budgetID != "" {
+			budgets = append(budgets, e.budgetID)
+		}
+	}
+	lights := h.budgetLights(r, lang, budgets)
+	for _, e := range shown {
+		e.it.Sub = joinSub(e.it.Sub, lights[e.budgetID])
 		out = append(out, e.it)
 	}
 	return out, nil

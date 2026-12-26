@@ -78,17 +78,27 @@ type Move struct {
 	Count   int    `json:"count"`
 	Kept    bool   `json:"kept"`    // festgeschrieben, bleibt beim alten Eintrag
 	Doubled int    `json:"doubled"` // gibt es am behaltenen Eintrag schon (Verknüpfung fällt weg)
+	Added   bool   `json:"added"`   // … und sein Wert wird dort addiert
 }
 
 // Preview zeigt vor dem Zusammenführen, was passiert.
 type Preview struct {
-	Kind     Kind     `json:"kind"`
-	Source   Entry    `json:"source"`
-	Target   Entry    `json:"target"`
-	Moves    []Move   `json:"moves"`
-	Fill     []string `json:"fill"`     // Felder des behaltenen Eintrags, die aus der Dublette ergänzt werden
-	Blockers []string `json:"blockers"` // Gründe, warum es nicht geht
-	Total    int      `json:"total"`
+	Kind     Kind      `json:"kind"`
+	Source   Entry     `json:"source"`
+	Target   Entry     `json:"target"`
+	Moves    []Move    `json:"moves"`
+	Fill     []string  `json:"fill"`     // Felder des behaltenen Eintrags, die aus der Dublette ergänzt werden
+	Blockers []string  `json:"blockers"` // Gründe, warum es nicht geht
+	Total    int       `json:"total"`
+	Rates    *RatePlan `json:"rates,omitempty"` // nur Kostenstellen mit Stundensätzen an der Dublette
+}
+
+// RatePlan sagt, was aus den Stundensätzen der Dublette wird.
+type RatePlan struct {
+	Taken      []string `json:"taken"` // „01.01.2026: 40,00 €/h“
+	Dropped    []string `json:"dropped"`
+	Inherited  bool     `json:"inherited"` // davor galt schon der Satz der Hauptkostenstelle
+	droppedIDs []string
 }
 
 // Result ist das Ergebnis einer Zusammenführung.
@@ -102,6 +112,7 @@ type Result struct {
 // Rahmenvertrags bei beiden Lieferanten).
 var droppable = map[string]bool{
 	"spare_part_suppliers": true, "record_categories": true, "record_field_sets": true, "record_field_values": true,
+	"project_budget_firms": true, // der Plan wird vorher addiert (MergeTx)
 }
 
 // Verweise über Art und Kennung (ohne Fremdschlüssel) – nur bei Partnern.
@@ -148,6 +159,9 @@ var refLabels = map[string]string{
 	"bm_issues.cost_center_id":             "Betriebsmittel-Ausgaben",
 	"cost_centers.parent_id":               "Unterstellte Kostenstellen",
 	"business_partners.merged_into_id":     "Früher zusammengeführte Einträge",
+	"project_budget_firms.partner_id":      "Projektbudgets: Plan je Firma",
+	"project_budget_costs.partner_id":      "Projektbudgets: Kosten",
+	"cost_center_rates.cost_center_id":     "Stundensätze",
 	"cost_centers.merged_into_id":          "Früher zusammengeführte Einträge",
 }
 
@@ -396,7 +410,7 @@ func preview(ctx context.Context, q pgx.Tx, kind Kind, src, dst string, lock boo
 		if n == 0 {
 			continue
 		}
-		m := Move{Key: r.key(), Label: r.Label, Count: n, Kept: r.Frozen}
+		m := Move{Key: r.key(), Label: r.Label, Count: n, Kept: r.Frozen, Added: r.Table == "project_budget_firms"}
 		if !r.Frozen {
 			if c := r.doubledCond(); c != "" {
 				if err := q.QueryRow(ctx, `SELECT count(*) FROM `+ident(r.Table)+` s WHERE `+r.where("s", 1)+` AND (`+c+`)`, src, dst).Scan(&m.Doubled); err != nil {
@@ -416,7 +430,48 @@ func preview(ctx context.Context, q pgx.Tx, kind Kind, src, dst string, lock boo
 		return nil, err
 	}
 	p.Fill = fill
+	if kind == CostCenter {
+		if p.Rates, err = ratePlan(ctx, q, src, dst); err != nil {
+			return nil, fmt.Errorf("Stundensätze: %w", err)
+		}
+	}
 	return p, nil
+}
+
+// ratePlan: Hat der behaltene Eintrag keine eigenen Stundensätze, wandern alle mit. Sonst werden nur die der
+// Dublette von vor seinem ersten Satz übernommen – und auch die nicht, wenn für ihn in dieser Zeit schon ein
+// Satz seiner Hauptkostenstelle galt (dessen Buchungen würden sonst neu bewertet). Liegt er unter der Dublette,
+// rückt er beim Zusammenführen an ihre Stelle; ihr Satz war dann der geerbte und bleibt für diese Zeit.
+func ratePlan(ctx context.Context, q pgx.Tx, src, dst string) (*RatePlan, error) {
+	rows, err := q.Query(ctx, `
+		WITH own AS (SELECT min(valid_from) AS first FROM cost_center_rates WHERE cost_center_id = $2::uuid AND removed_at IS NULL),
+		inh AS (SELECT EXISTS (SELECT 1 FROM cost_centers d, own, cost_center_rates p
+			WHERE d.id = $2::uuid AND d.parent_id <> $1::uuid AND p.cost_center_id = d.parent_id
+			  AND p.removed_at IS NULL AND p.valid_from < own.first) AS yes)
+		SELECT r.id::text, to_char(r.valid_from, 'DD.MM.YYYY') || ': ' || replace(r.rate::text, '.', ',') || ' €/h',
+			own.first IS NULL OR (r.valid_from < own.first AND NOT inh.yes),
+			COALESCE(r.valid_from < own.first AND inh.yes, false)
+		FROM cost_center_rates r, own, inh
+		WHERE r.cost_center_id = $1::uuid AND r.removed_at IS NULL ORDER BY r.valid_from`, src, dst)
+	if err != nil {
+		return nil, err
+	}
+	var plan RatePlan
+	var id, label string
+	var take, inherited bool
+	tag, err := pgx.ForEachRow(rows, []any{&id, &label, &take, &inherited}, func() error {
+		plan.Inherited = plan.Inherited || inherited
+		if take {
+			plan.Taken = append(plan.Taken, label)
+		} else {
+			plan.Dropped, plan.droppedIDs = append(plan.Dropped, label), append(plan.droppedIDs, id)
+		}
+		return nil
+	})
+	if err != nil || tag.RowsAffected() == 0 {
+		return nil, err
+	}
+	return &plan, nil
 }
 
 // Merge führt src in dst zusammen – alles in einer Transaktion. Die Dublette bleibt inaktiv mit
@@ -496,6 +551,25 @@ func MergeTx(ctx context.Context, tx pgx.Tx, kind Kind, src, dst, reason, userID
 				is_test_service = d.is_test_service OR s.is_test_service, updated_at = NOW()
 			FROM business_partners s WHERE s.id = $1::uuid AND d.id = $2::uuid`, src, dst); err != nil {
 			return nil, err
+		}
+	}
+	if kind == Partner {
+		// Projektbudgets: haben beide in einem Projekt einen Plan, gilt die Summe; die Zeile der Dublette
+		// fällt danach als Doppelung weg. Offene Formulare erkennen die Änderung am neuen Stand.
+		if _, err := tx.Exec(ctx, `UPDATE project_budgets SET updated_at = clock_timestamp()
+			WHERE project_id IN (SELECT project_id FROM project_budget_firms WHERE partner_id = $1::uuid)`, src); err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE project_budget_firms d SET plan = d.plan + s.plan FROM project_budget_firms s
+			WHERE s.partner_id = $1::uuid AND d.partner_id = $2::uuid AND d.project_id = s.project_id`, src, dst); err != nil {
+			return nil, fmt.Errorf("Projektbudgets: %w", err)
+		}
+	}
+	if p.Rates != nil && len(p.Rates.droppedIDs) > 0 {
+		// Stundensätze laut Vorschau (ratePlan): verworfene bleiben als entfernter Verlauf, der Rest wandert mit.
+		if _, err := tx.Exec(ctx, `UPDATE cost_center_rates SET removed_at = now(), removed_by = $2
+			WHERE id = ANY($1::uuid[])`, p.Rates.droppedIDs, nullID(userID)); err != nil {
+			return nil, fmt.Errorf("Stundensätze: %w", err)
 		}
 	}
 	for _, r := range rs {

@@ -23,6 +23,8 @@ import (
 type ccRow struct {
 	ID, Number, Name, Description, ParentID, ResponsibleID, ResponsibleName string
 	Active                                                                  bool
+	Rates                                                                   []ccRate // Verlauf der Stundensätze, neueste zuerst
+	ParentRated                                                             bool     // die Hauptkostenstelle hat schon Sätze
 	Minutes, OwnMinutes                                                     int
 	Activities, Assets, Open                                                int
 	Children                                                                []ccRow
@@ -122,6 +124,11 @@ func (h *Handler) CostCentersPage(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.loadCostCenters(ctx, h.requestScope(r), d.ShowInactive, from, to)
 	if err != nil {
 		d.Err = friendlyDBError(err)
+	}
+	if d.NewFrame {
+		if err := h.loadCostRates(ctx, rows); err != nil {
+			d.Err = friendlyDBError(err)
+		}
 	}
 	d.Tree, d.Mains = buildCCTree(rows)
 	for _, c := range d.Tree { // flach in Baumreihenfolge (Unterstellen unter ihrer Hauptkostenstelle)
@@ -372,6 +379,12 @@ func (h *Handler) CostCenterSaveWeb(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// Stundensatz (Projektbudget): leer = kein neuer Satz; geprüft, bevor etwas gespeichert wird
+	rate, rateFrom, rerr := parseCostRate(r.FormValue("hourly_rate"), r.FormValue("rate_from"))
+	if rerr != nil {
+		costCenterBack(w, r, "centers", "", rerr)
+		return
+	}
 	var err error
 	msg := "Kostenstelle " + number + " gespeichert"
 	if id == "" {
@@ -382,6 +395,9 @@ func (h *Handler) CostCenterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	} else {
 		_, err = h.db.Exec(ctx, `UPDATE cost_centers SET number=$1, name=$2, description=$3, parent_id=$4::uuid,
 			responsible_id=$5::uuid, updated_at=NOW() WHERE id=$6::uuid`, number, name, desc, parent, resp, id)
+	}
+	if err == nil && rate != nil {
+		err = h.saveCostRate(ctx, id, *rate, rateFrom, getUser(r).ID)
 	}
 	if err != nil && strings.Contains(err.Error(), "unique") {
 		err = fmt.Errorf("Die Nummer %s ist schon vergeben", number)

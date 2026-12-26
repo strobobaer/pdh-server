@@ -1169,6 +1169,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/projects/{id}/infrastructure", h.ProjectInfraWeb) // nur die Anlage des Projekts (projects_handler.go)
 	h.maintenanceRoutes(r)                                     // Wartung (maintenance_web.go)
 	h.overhaulRoutes(r)                                        // Generalüberholung: Wartung–Projekt (overhaul.go)
+	h.budgetRoutes(r)                                          // Generalüberholung: Projektbudget (project_budget.go)
 	r.Get("/shifts", h.Shifts)                                 // → Planer
 	// Mitgliederliste der Projekte (project_members.go)
 	r.Post("/projects/{id}/members", h.ProjectMemberAddWeb)
@@ -1885,6 +1886,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/core/costcenters/activities/{id}/{action}", h.CostActivityActionWeb)
 	r.Post("/core/costcenters/{id}", h.CostCenterSaveWeb)
 	r.Post("/core/costcenters/{id}/active", h.CostCenterActiveWeb)
+	r.Post("/core/costcenters/{id}/rates/{rate}/remove", h.CostCenterRateRemoveWeb)
 	r.Get("/statistics", h.StatisticsPage)
 	r.Get("/statistics/{id}", h.StatisticsViewPage)
 	r.Handle("/grafana", http.HandlerFunc(h.GrafanaProxy)) // Grafana hinter dem PDH (grafana_proxy.go)
