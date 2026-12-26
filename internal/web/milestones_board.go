@@ -220,7 +220,7 @@ func (h *Handler) remindMilestones(ctx context.Context, now time.Time) {
 		return
 	}
 	today := local.Format(msDateLayout)
-	const eff, open = msEffective, msOpen
+	const eff, open = msRemindEff, msRemindOpen
 	h.retryMilestoneReminders(ctx, now, today)
 	collect := func(missed bool, sql string, args ...any) []msReminder {
 		rows, err := h.db.Query(ctx, sql, args...)
@@ -266,8 +266,8 @@ func (h *Handler) remindMilestones(ctx context.Context, now time.Time) {
 }
 
 const (
-	msEffective = `COALESCE(m.forecast_date, m.planned_date)`
-	msOpen      = `m.reached_date IS NULL AND m.status NOT IN ('reached', 'dropped') AND m.archived_at IS NULL
+	msRemindEff  = `COALESCE(m.forecast_date, m.planned_date)`
+	msRemindOpen = `m.reached_date IS NULL AND m.status NOT IN ('reached', 'dropped') AND m.archived_at IS NULL
 		AND p.status::text NOT IN ('completed', 'paused')`
 	msRetryAfter = 15 * time.Minute
 )
@@ -383,7 +383,7 @@ func (h *Handler) retryMilestoneReminders(ctx context.Context, now time.Time, to
 	for _, x := range list {
 		var name, project, projectName string
 		err := h.db.QueryRow(ctx, `SELECT m.name, p.id::text, p.name FROM project_milestones m JOIN projects p ON p.id = m.project_id
-			WHERE m.id = $1::uuid AND `+msOpen+` AND `+msEffective+` = $2::date AND ($3 OR `+msEffective+` >= $4::date)`,
+			WHERE m.id = $1::uuid AND `+msRemindOpen+` AND `+msRemindEff+` = $2::date AND ($3 OR `+msRemindEff+` >= $4::date)`,
 			x.mid, x.due, x.missed, today).Scan(&name, &project, &projectName)
 		if err == nil {
 			to, rerr := h.msRecipients(ctx, x.mid, x.missed)

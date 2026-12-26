@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/duedate"
 )
 
 // Ergebnis einer Prüfung (infra_obligation_log.result).
@@ -113,6 +115,9 @@ func CreateObligationTaskTx(ctx context.Context, tx pgx.Tx, o ObligationOrder) (
 		time.Now().Format("2006-01-02"), o.CreatedBy, o.ObligationID).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
+	}
+	if err == nil { // der Auftrag an einem Arbeitstag; die Frist der Pflicht (next_due) bleibt
+		duedate.Apply(ctx, tx, duedate.Maintenance, id, true)
 	}
 	return id, err
 }

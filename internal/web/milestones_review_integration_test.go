@@ -6,7 +6,6 @@ package web
 import (
 	"context"
 	"errors"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -19,7 +18,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/modules/protocol"
-	"pdh/pkg/config"
 )
 
 func (f *projectFixture) noon() time.Time {
@@ -147,28 +145,19 @@ func TestMilestonesReminderRecheck(t *testing.T) {
 func TestMilestonesReminderMailDespiteChat(t *testing.T) {
 	f := newProjectFixture(t)
 	f.dueSoon(f.clerk)
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	f.must(err)
-	t.Cleanup(func() { _ = l.Close() })
-	got := make(chan struct{}, 4)
-	go func() {
-		for {
-			c, err := l.Accept()
-			if err != nil {
-				return
-			}
-			_ = c.Close()
-			got <- struct{}{}
-		}
-	}()
-	f.h.ConfigureMail(config.MailConfig{Transport: "smtp", Host: "127.0.0.1", Port: l.Addr().(*net.TCPAddr).Port, TLSMode: "none", From: "pdh@firma.de"})
-	t.Cleanup(func() { f.h.ConfigureMail(config.MailConfig{}) })
+	f.exec(`UPDATE users SET mail_notifications = true WHERE id = $1::uuid`, f.clerk)
 	f.failChat(f.clerk, "RAISE EXCEPTION 'kein Versand'")
 	f.h.remindMilestones(f.ctx, f.noon())
-	select {
-	case <-got:
-	case <-time.After(10 * time.Second):
-		t.Error("kein E-Mail-Versuch")
+	sent := func() int {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return len(f.to)
+	}
+	for end := time.Now().Add(10 * time.Second); sent() == 0 && time.Now().Before(end); { // Versand läuft nebenher
+		time.Sleep(50 * time.Millisecond)
+	}
+	if n := sent(); n != 1 {
+		t.Errorf("E-Mails: %d, erwartet 1", n)
 	}
 }
 

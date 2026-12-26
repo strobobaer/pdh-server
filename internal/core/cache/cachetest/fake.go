@@ -174,7 +174,7 @@ func (f *Fake) serve(c net.Conn) {
 				_, _ = c.Write([]byte(":0\r\n"))
 			}
 		case "INFO":
-			body := "# Server\r\nvalkey_version:8.0.1\r\nrole:master\r\nused_memory:1048576\r\n# Keyspace\r\ndb0:keys=3,expires=3\r\n"
+			body := "# Server\r\nvalkey_version:8.0.1\r\nrole:master\r\nused_memory:1048576\r\nmaxmemory:67108864\r\nmaxmemory_policy:allkeys-lru\r\nevicted_keys:7\r\nkeyspace_hits:30\r\nkeyspace_misses:10\r\n# Keyspace\r\ndb0:keys=3,expires=3\r\n"
 			_, _ = c.Write([]byte("$" + strconv.Itoa(len(body)) + "\r\n" + body + "\r\n"))
 		default:
 			_, _ = c.Write([]byte("-ERR unknown command\r\n"))
