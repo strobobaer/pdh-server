@@ -116,8 +116,14 @@ func appVersionLess(a, b string) (less, ok bool) {
 // appAuth prüft Token, Signatur, Sperre, Mindestversion und app.use und legt
 // den Benutzer (mit Rolle) unter "user" und das Gerät unter appDeviceKey{} in
 // den Kontext. Der Anfragekörper wird einmal gelesen (höchstens 1 MiB) und für
-// den nächsten Handler wieder eingesetzt.
+// den nächsten Handler wieder eingesetzt. (Foto-Weg: appAuthLimit.)
 func (h *Handler) appAuth(next http.Handler) http.Handler {
+	return h.appAuthLimit(next, appAuthMaxBody, 0)
+}
+
+// appAuthLimit ist appAuth mit eigener Größengrenze (Fotos der Formulare). readTime > 0 verlängert die Lesefrist der
+// Verbindung, erst nachdem das Gerät über den Token erkannt ist.
+func (h *Handler) appAuthLimit(next http.Handler, maxBody int, readTime time.Duration) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key := limiterKey(easyClient(r))
 		now := time.Now()
@@ -178,12 +184,17 @@ func (h *Handler) appAuth(next http.Handler) http.Handler {
 		// Körper einmal lesen: die Signatur deckt ihn ab.
 		var body []byte
 		if r.Body != nil {
-			body, err = io.ReadAll(io.LimitReader(r.Body, appAuthMaxBody+1))
+			if readTime > 0 { // ein Foto über Mobilfunk braucht länger als die Vorgabe des Servers
+				rc := http.NewResponseController(w)
+				_ = rc.SetReadDeadline(time.Now().Add(readTime))
+				_ = rc.SetWriteDeadline(time.Now().Add(readTime + time.Minute)) // die Antwort kommt erst danach
+			}
+			body, err = io.ReadAll(io.LimitReader(r.Body, int64(maxBody)+1))
 			if err != nil {
 				appJSONErr(w, http.StatusBadRequest, "app_invalid_input", "Anfrage nicht lesbar")
 				return
 			}
-			if len(body) > appAuthMaxBody {
+			if len(body) > maxBody {
 				appJSONErr(w, http.StatusRequestEntityTooLarge, "app_too_large", "Anfrage zu groß")
 				return
 			}
@@ -277,7 +288,7 @@ func (h *Handler) AppMeAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	perms := map[string]bool{}
-	for _, p := range []string{permAppUse, permAppCreate, permAppCockpit, permAppSensors, permAppAdmin} {
+	for _, p := range []string{permAppUse, permAppCreate, permAppCockpit, permAppSensors, permAppForms, permAppAdmin} {
 		perms[p] = h.hasPerm(r, p)
 	}
 	terminalJSON(w, http.StatusOK, map[string]any{

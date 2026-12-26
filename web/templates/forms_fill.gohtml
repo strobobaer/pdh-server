@@ -37,7 +37,7 @@
 {{if .Drafts}}
 <div class="card">
   <h2>{{t "Meine Entwürfe"}}</h2>
-  <ul class="ff-drafts">{{range .Drafts}}<li><a href="/forms/instances/{{.ID}}">{{.Number}} · {{.Name}}</a> <span class="muted">{{if .Ref}}{{.Ref}} · {{end}}{{.When}}</span></li>{{end}}</ul>
+  <ul class="ff-drafts">{{range .Drafts}}<li><a href="/forms/instances/{{.ID}}">{{.Number}} · {{.Name}}</a>{{if .App}} <span class="badge">{{t "App"}}</span>{{end}} <span class="muted">{{if .Ref}}{{.Ref}} · {{end}}{{.When}}</span></li>{{end}}</ul>
 </div>
 {{end}}
 <p class="muted">{{t "Wähle ein freigegebenes Formular und fülle es am Bildschirm aus. Abgegebene Formulare ändern sich nicht mehr; zum Berichtigen stornierst du sie und füllst ein neues aus."}}</p>

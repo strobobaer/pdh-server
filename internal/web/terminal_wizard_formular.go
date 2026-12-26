@@ -377,7 +377,7 @@ func (h *Handler) TerminalFormularStart(w http.ResponseWriter, r *http.Request) 
 		terminalWizSend(w, http.StatusUnprocessableEntity, terminalWizReply{Error: formStartMsg(note, "de")})
 		return
 	}
-	id, status, msg := h.formDraftCreate(pr, doc, rev, def, ref)
+	id, status, msg := h.formDraftCreate(pr, doc, rev, def, ref, nil)
 	if status != 0 {
 		terminalWizSend(w, status, terminalWizReply{Error: msg})
 		return

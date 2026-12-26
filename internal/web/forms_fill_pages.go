@@ -28,6 +28,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -95,6 +96,43 @@ type fillPageData struct {
 	StateLabel     string
 	StateClass     string
 	SubmittedStamp string
+	History        []fillEvent // Verlauf eines in der App begonnenen Formulars
+}
+
+// fillEvent: ein Schritt im Verlauf. When ist die Serverzeit, DeviceTime die Uhrzeit laut Telefon.
+type fillEvent struct {
+	Text, Who, When, Device, DeviceTime string
+}
+
+// formHistory: Verlauf für ein Formular aus der App (Anlegen, Unterschriften, Abgabe, Storno), nach Serverzeit.
+func formHistory(fi *formInst, signs []fiSign) []fillEvent {
+	stamp := func(t time.Time) string { return t.In(time.Local).Format("02.01.2006 15:04") }
+	type at struct {
+		t time.Time
+		e fillEvent
+	}
+	list := []at{{fi.CreatedAt, fillEvent{Text: "Angelegt in der App", Who: fi.CreatedName, Device: fi.AppDevice}}}
+	schema := document.SchemaOf(fi.Def)
+	for _, s := range signs {
+		ev := fillEvent{Text: "Unterschrieben", Who: s.Name + " · " + formInputLabel(schema, s.Key)}
+		if s.DeviceAt != nil {
+			ev.DeviceTime = stamp(*s.DeviceAt)
+		}
+		list = append(list, at{s.At, ev})
+	}
+	if fi.SubmittedAt != nil {
+		list = append(list, at{*fi.SubmittedAt, fillEvent{Text: "Abgegeben", Who: fi.SubmittedName}})
+	}
+	if fi.VoidAt != nil {
+		list = append(list, at{*fi.VoidAt, fillEvent{Text: "Storniert", Who: fi.VoidName}})
+	}
+	slices.SortStableFunc(list, func(a, b at) int { return a.t.Compare(b.t) })
+	out := make([]fillEvent, len(list))
+	for i, x := range list {
+		out[i] = x.e
+		out[i].When = stamp(x.t)
+	}
+	return out
 }
 
 func (h *Handler) formsGuard(w http.ResponseWriter, r *http.Request) bool {
@@ -299,7 +337,7 @@ func (h *Handler) FormFillStart(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/forms/"+doc.ID+"/new?note="+note, http.StatusSeeOther)
 		return
 	}
-	id, status, msg := h.formDraftCreate(r, doc, rev, def, ref)
+	id, status, msg := h.formDraftCreate(r, doc, rev, def, ref, nil)
 	if status != 0 {
 		http.Error(w, msg, status)
 		return
@@ -307,8 +345,13 @@ func (h *Handler) FormFillStart(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/forms/instances/"+id, http.StatusSeeOther)
 }
 
-// formDraftCreate legt den Entwurf der angemeldeten Person an (Seite am PC und Terminal). status != 0: Fehler mit Text.
-func (h *Handler) formDraftCreate(r *http.Request, doc *document.Document, rev *document.Revision, def document.Definition, ref formRef) (string, int, string) {
+// formAppOrigin: Herkunft eines Entwurfs aus der App. ClientID hat das Telefon vergeben.
+type formAppOrigin struct{ ClientID, DeviceID, Label string }
+
+// formDraftCreate legt den Entwurf der angemeldeten Person an (Seite am PC, Terminal und App). status != 0: Fehler mit
+// Text. Mit app gilt zusätzlich „Formulare in der App ausfüllen“, und dieselbe Kennung des Telefons legt nie zweimal an:
+// dann kommt die Kennung des vorhandenen Entwurfs zurück.
+func (h *Handler) formDraftCreate(r *http.Request, doc *document.Document, rev *document.Revision, def document.Definition, ref formRef, app *formAppOrigin) (string, int, string) {
 	u := getUser(r)
 	ctx := r.Context()
 	defJSON, err := json.Marshal(def)
@@ -320,11 +363,24 @@ func (h *Handler) formDraftCreate(r *http.Request, doc *document.Document, rev *
 	if !h.hasPermDept(r, permFormsView, dept) {
 		return "", http.StatusForbidden, tr(h.requestLang(r), "Dir fehlt das Recht „Formulare lesen und verwenden“.")
 	}
+	var origin formAppOrigin
+	if app != nil {
+		if !h.hasPermDept(r, permAppForms, dept) {
+			return "", http.StatusForbidden, tr(h.requestLang(r), msgFormAppRight)
+		}
+		origin = *app
+	}
 	var id string
 	err = h.db.QueryRow(ctx, `INSERT INTO form_instances (document_id, revision, doc_fingerprint, definition, created_by, created_name, department_id,
-		ref_kind, ref_art, ref_id, ref_label)
-		VALUES ($1::uuid, $2, $3, $4::jsonb, $5::uuid, $6, NULLIF($7,'')::uuid, NULLIF($8,''), NULLIF($9,''), NULLIF($10,'')::uuid, $11) RETURNING id::text`,
-		doc.ID, rev.Rev, rev.Fingerprint, string(defJSON), u.ID, userFullName(r), dept, ref.Kind, ref.Art, ref.ID, ref.Label).Scan(&id)
+		ref_kind, ref_art, ref_id, ref_label, app_client_id, app_device_id, app_device_label)
+		VALUES ($1::uuid, $2, $3, $4::jsonb, $5::uuid, $6, NULLIF($7,'')::uuid, NULLIF($8,''), NULLIF($9,''), NULLIF($10,'')::uuid, $11,
+		NULLIF($12,'')::uuid, NULLIF($13,'')::uuid, NULLIF($14,''))
+		ON CONFLICT (created_by, app_client_id) WHERE app_client_id IS NOT NULL DO NOTHING RETURNING id::text`,
+		doc.ID, rev.Rev, rev.Fingerprint, string(defJSON), u.ID, userFullName(r), dept, ref.Kind, ref.Art, ref.ID, ref.Label,
+		origin.ClientID, origin.DeviceID, origin.Label).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) && origin.ClientID != "" { // gleichzeitig oder schon früher angelegt
+		err = h.db.QueryRow(ctx, `SELECT id::text FROM form_instances WHERE created_by = $1::uuid AND app_client_id = $2::uuid`, u.ID, origin.ClientID).Scan(&id)
+	}
 	if err != nil {
 		componentLog("formulare").Warn().Err(err).Msg("formular anlegen")
 		return "", http.StatusInternalServerError, h.errText(r, err)
@@ -507,6 +563,9 @@ func (h *Handler) formPageData(r *http.Request, fi *formInst, probs []document.F
 	if fi.SubmittedAt != nil {
 		d.SubmittedStamp = fi.SubmittedAt.In(time.Local).Format("02.01.2006 15:04")
 	}
+	if fi.FromApp {
+		d.History = formHistory(fi, signs)
+	}
 	d.CanVoid = fi.State == fiSubmitted && h.hasPermRec(r, permFormsAdmin, formInstRef, fi.ID)
 	d.CanPDF = fi.State != fiDraft && (formInstOwner(r, fi) || h.hasPermRec(r, permFormsPrint, formInstRef, fi.ID))
 	return d, nil
@@ -537,6 +596,7 @@ func (h *Handler) FormInstPage(w http.ResponseWriter, r *http.Request) {
 
 type fillInstRow struct {
 	ID, Number, Name, State, StateLabel, StateClass, Person, Dept, Ref, When string
+	App                                                                       bool // in der PDH-App begonnen
 }
 
 type fillInstList struct {
@@ -575,7 +635,7 @@ func (h *Handler) FormInstList(w http.ResponseWriter, r *http.Request) {
 		var row fillInstRow
 		var at time.Time
 		var by string
-		if err := rows.Scan(&row.ID, &row.Number, &row.Name, &row.State, &row.Person, &row.Dept, &row.Ref, &at, &by); err != nil {
+		if err := rows.Scan(&row.ID, &row.Number, &row.Name, &row.State, &row.Person, &row.Dept, &row.Ref, &at, &by, &row.App); err != nil {
 			d.Err = h.errText(r, err)
 			break
 		}
@@ -630,6 +690,27 @@ func (h *Handler) formRefAnswer(r *http.Request, kind, id string) (map[string]an
 		return nil, false
 	}
 	return map[string]any{"id": ref.ID, "label": ref.Label}, true
+}
+
+// formReadAnswers liest die Eingaben nach dem Schema und prüft die Auswahl der Bezugsfelder (Recht und Vorhandensein).
+func (h *Handler) formReadAnswers(r *http.Request, schema document.FillSchema, values url.Values) (map[string]any, []document.FillProblem) {
+	answers, probs := document.ParseForm(schema, func(n string) []string { return values[n] })
+	for _, in := range schema.Inputs {
+		if in.Type != protocol.ElInRef {
+			continue
+		}
+		raw, has := answers[in.Key].(string)
+		if !has {
+			continue
+		}
+		if a, ok := h.formRefAnswer(r, in.Ref, raw); ok {
+			answers[in.Key] = a
+		} else {
+			delete(answers, in.Key)
+			probs = append(probs, document.FillProblem{Key: in.Key, Text: "„" + in.Label + "“: Diesen Eintrag gibt es nicht oder du darfst ihn nicht verwenden."})
+		}
+	}
+	return answers, probs
 }
 
 // FormInstSave: POST /forms/instances/{id}/save.
@@ -744,23 +825,14 @@ func (h *Handler) formInstStore(r *http.Request, id string, auto, submit bool, p
 		res.Conflict = true
 		return res
 	}
-	schema := document.SchemaOf(fi.Def)
-	answers, probs := document.ParseForm(schema, func(n string) []string { return r.PostForm[n] })
-	for _, in := range schema.Inputs {
-		if in.Type != protocol.ElInRef {
-			continue
-		}
-		raw, has := answers[in.Key].(string)
-		if !has {
-			continue
-		}
-		if a, ok := h.formRefAnswer(r, in.Ref, raw); ok {
-			answers[in.Key] = a
-		} else {
-			delete(answers, in.Key)
-			probs = append(probs, document.FillProblem{Key: in.Key, Text: "„" + in.Label + "“: Diesen Eintrag gibt es nicht oder du darfst ihn nicht verwenden."})
+	if appDevice(r) != nil {
+		if err := h.formAppGuard(ctx, tx, r, fi, submit); err != nil {
+			res.Err = err
+			return res
 		}
 	}
+	schema := document.SchemaOf(fi.Def)
+	answers, probs := h.formReadAnswers(r, schema, r.PostForm)
 	if _, err := tx.Exec(ctx, `DELETE FROM form_answers WHERE instance_id = $1::uuid`, id); err != nil {
 		res.Err = err
 		return res
@@ -845,6 +917,28 @@ var formPhotoTotalCap = document.MaxFormPhotoSize
 type fillPhoto struct {
 	Key, Label, Name, CT string
 	Data                 []byte
+	ClientID, ClientSha  string // Kennung und Prüfsumme des Telefons ("" = am PC oder Terminal)
+}
+
+// formPrepPhoto prüft ein Foto (Größe, Inhaltstyp am Inhalt, Abmessungen) und kodiert es neu; text != "": abgelehnt.
+func formPrepPhoto(ctx context.Context, data []byte) (clean []byte, ct, text string) {
+	if len(data) == 0 || len(data) > document.MaxPhotoBytes {
+		return nil, "", "Das Foto ließ sich nicht lesen."
+	}
+	in := http.DetectContentType(data)
+	if in != "image/jpeg" && in != "image/png" {
+		return nil, "", "Es sind nur Fotos als JPEG oder PNG erlaubt."
+	}
+	clean, ct, err := formSanitizePhoto(ctx, data, in, document.MaxPhotoBytes)
+	switch {
+	case errors.Is(err, errPhotoDims):
+		return nil, "", "Das Foto ist zu groß (höchstens 12000 Pixel je Seite und 24 Megapixel)."
+	case errors.Is(err, errPhotoTooBig):
+		return nil, "", "Ein Foto ist größer als 20 MB."
+	case err != nil:
+		return nil, "", "Das Foto ist beschädigt."
+	}
+	return clean, ct, ""
 }
 
 // formPrepPhotos bereitet die hochgeladenen Fotos VOR der Schreibtransaktion auf: lesen, Inhaltstyp, Abmessungen,
@@ -886,25 +980,13 @@ func (h *Handler) formPrepPhotos(ctx context.Context, r *http.Request, schema do
 			}
 			data, err := io.ReadAll(io.LimitReader(f, document.MaxPhotoBytes+1))
 			f.Close()
-			if err != nil || len(data) == 0 || len(data) > document.MaxPhotoBytes {
+			if err != nil {
 				fail("Das Foto ließ sich nicht lesen.")
 				continue
 			}
-			ct := http.DetectContentType(data)
-			if ct != "image/jpeg" && ct != "image/png" {
-				fail("Es sind nur Fotos als JPEG oder PNG erlaubt.")
-				continue
-			}
-			clean, cct, serr := formSanitizePhoto(ctx, data, ct, document.MaxPhotoBytes)
-			switch {
-			case errors.Is(serr, errPhotoDims):
-				fail("Das Foto ist zu groß (höchstens 12000 Pixel je Seite und 24 Megapixel).")
-				continue
-			case errors.Is(serr, errPhotoTooBig):
-				fail("Ein Foto ist größer als 20 MB.")
-				continue
-			case serr != nil:
-				fail("Das Foto ist beschädigt.")
+			clean, cct, text := formPrepPhoto(ctx, data)
+			if text != "" {
+				fail(text)
 				continue
 			}
 			// Gesamtvolumen der aufbereiteten Bilder schon hier begrenzen (nicht erst beim Speichern)
@@ -949,9 +1031,9 @@ func (h *Handler) formAddPhotos(ctx context.Context, tx pgx.Tx, r *http.Request,
 			fail("Die Fotos sind zusammen größer als 60 MB.")
 			continue
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO form_attachments (instance_id, key, kind, filename, content_type, size_bytes, sha256, data, position, created_by)
-			VALUES ($1::uuid, $2, 'photo', $3, $4, $5, $6, $7, $8, $9::uuid)`,
-			fi.ID, p.Key, p.Name, p.CT, len(p.Data), sha256Hex(p.Data), p.Data, have[p.Key], getUser(r).ID); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO form_attachments (instance_id, key, kind, filename, content_type, size_bytes, sha256, data, position, created_by, client_id, client_sha256)
+			VALUES ($1::uuid, $2, 'photo', $3, $4, $5, $6, $7, $8, $9::uuid, NULLIF($10,'')::uuid, NULLIF($11,''))`,
+			fi.ID, p.Key, p.Name, p.CT, len(p.Data), sha256Hex(p.Data), p.Data, have[p.Key], getUser(r).ID, p.ClientID, p.ClientSha); err != nil {
 			componentLog("formulare").Warn().Err(err).Msg("foto speichern")
 			fail("Das Foto ließ sich nicht speichern.")
 			continue
@@ -1198,28 +1280,83 @@ func (h *Handler) FormInstSign(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	ctx := r.Context()
-	tx, err := h.db.Begin(ctx)
-	if err != nil {
-		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
+	version, _ := strconv.Atoi(r.PostFormValue("version"))
+	out, fail := h.formSignStore(r, fi.ID, key, data, version, formSignApp{})
+	if fail != nil {
+		switch {
+		case fail.Err != nil:
+			http.Error(w, h.errText(r, fail.Err), http.StatusInternalServerError)
+		case fail.Status == http.StatusNotFound:
+			http.NotFound(w, r)
+		default:
+			http.Error(w, tr(h.requestLang(r), fail.Msg), fail.Status)
+		}
 		return
 	}
+	res := map[string]any{"ok": true, "version": out.Version}
+	if !del {
+		res["att"], res["name"], res["at"] = out.AttID, userFullName(r), out.At.In(time.Local).Format("02.01.2006 15:04")
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(res)
+}
+
+// formSignOut: Ergebnis von formSignStore.
+type formSignOut struct {
+	AttID   string
+	At      time.Time
+	Version int
+}
+
+// formSignApp: die Angaben, die nur aus der App kommen (sonst leer).
+type formSignApp struct {
+	ClientID, ClientSha string
+	DeviceAt            *time.Time
+}
+
+// formSignFail: Ablehnung (Status und Text) oder technischer Fehler (Err).
+type formSignFail struct {
+	Status int
+	Msg    string
+	Err    error
+}
+
+// formSignStore legt eine geprüfte Unterschrift ab oder entfernt sie (data = nil) – der einzige Schreibweg dafür (Seite,
+// Terminal, App). Recht, Version und Wiederverwendung werden unter der Sperre der Instanz geprüft; Person und Zeit setzt
+// der Server.
+func (h *Handler) formSignStore(r *http.Request, id, key string, data []byte, version int, app formSignApp) (formSignOut, *formSignFail) {
+	var out formSignOut
+	broken := func(err error) (formSignOut, *formSignFail) {
+		return out, &formSignFail{Status: http.StatusInternalServerError, Err: err}
+	}
+	deny := func(status int, msg string) (formSignOut, *formSignFail) {
+		return out, &formSignFail{Status: status, Msg: msg}
+	}
+	ctx := r.Context()
+	del := data == nil
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return broken(err)
+	}
 	defer tx.Rollback(ctx)
-	cur, err := formInstLoad(ctx, tx, fi.ID, true)
+	cur, err := formInstLoad(ctx, tx, id, true)
 	if err != nil || cur.State != fiDraft || cur.CreatedBy != getUser(r).ID {
-		http.Error(w, tr(h.requestLang(r), "Dieses Formular lässt sich nicht mehr ändern."), http.StatusConflict)
-		return
+		return deny(http.StatusConflict, "Dieses Formular lässt sich nicht mehr ändern.")
 	}
 	// Das Recht gilt auch jetzt, unter der Sperre (wie beim Speichern)
 	if !h.formInstMayFill(r, cur) {
-		http.NotFound(w, r)
-		return
+		return deny(http.StatusNotFound, "")
 	}
 	// Die Unterschrift ist Teil der Versionsprüfung (gleich nach der Rechteprüfung, vor der Bildprüfung): eine veraltete
 	// Seite überschreibt oder entfernt sie nicht
-	if v, _ := strconv.Atoi(r.PostFormValue("version")); v != cur.Version {
-		http.Error(w, tr(h.requestLang(r), "Dieses Formular wurde inzwischen auf einem anderen Gerät geändert. Bitte lade die Seite neu."), http.StatusConflict)
-		return
+	if version != cur.Version {
+		return deny(http.StatusConflict, "Dieses Formular wurde inzwischen auf einem anderen Gerät geändert. Bitte lade die Seite neu.")
+	}
+	if appDevice(r) != nil {
+		if err := h.formAppGuard(ctx, tx, r, cur, false); err != nil {
+			return broken(err)
+		}
 	}
 	// Ein schon einmal abgegebenes Bild wird nie wiederverwendet (jede Unterschrift wird frisch gezeichnet). Die Prüfung
 	// läuft unter einer Sperre auf dem Bild-Hash in dieser Transaktion: zwei Formulare können dasselbe Bild nicht
@@ -1228,58 +1365,44 @@ func (h *Handler) FormInstSign(w http.ResponseWriter, r *http.Request) {
 		sum := sha256Hex(data)
 		var used bool
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "form-sign:"+sum); err != nil {
-			http.Error(w, h.errText(r, err), http.StatusInternalServerError)
-			return
+			return broken(err)
 		}
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM form_signatures s JOIN form_instances i ON i.id = s.instance_id WHERE s.image_sha256 = $1 AND s.instance_id <> $2::uuid)`,
-			sum, fi.ID).Scan(&used); err != nil {
-			http.Error(w, h.errText(r, err), http.StatusInternalServerError)
-			return
+			sum, id).Scan(&used); err != nil {
+			return broken(err)
 		}
 		if used {
-			http.Error(w, tr(h.requestLang(r), "Diese Unterschrift wurde schon einmal verwendet. Bitte zeichne sie neu."), http.StatusBadRequest)
-			return
+			return deny(http.StatusBadRequest, "Diese Unterschrift wurde schon einmal verwendet. Bitte zeichne sie neu.")
 		}
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM form_attachments WHERE instance_id = $1::uuid AND key = $2 AND kind = 'sign'`, fi.ID, key); err != nil {
-		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
-		return
+	if _, err := tx.Exec(ctx, `DELETE FROM form_attachments WHERE instance_id = $1::uuid AND key = $2 AND kind = 'sign'`, id, key); err != nil {
+		return broken(err)
 	}
-	res := map[string]any{"ok": true}
 	if !del {
 		u := getUser(r)
-		now := time.Now()
-		var attID string
+		out.At = time.Now()
 		// Inhaltsstand, den die Unterschrift bestätigt (ändern sich Antworten oder Fotos, entfällt sie)
 		cfp, err := formInstContentFP(ctx, tx, cur, document.SchemaOf(cur.Def))
-		if err == nil {
-			err = tx.QueryRow(ctx, `INSERT INTO form_attachments (instance_id, key, kind, filename, content_type, size_bytes, sha256, data, created_by)
-				VALUES ($1::uuid, $2, 'sign', 'unterschrift.png', 'image/png', $3, $4, $5, $6::uuid) RETURNING id::text`,
-				fi.ID, key, len(data), sha256Hex(data), data, u.ID).Scan(&attID)
-		}
-		if err == nil {
-			_, err = tx.Exec(ctx, `INSERT INTO form_signatures (instance_id, key, signer_user_id, signer_name, signed_at, image_sha256, attachment_id, content_fp)
-				VALUES ($1::uuid, $2, $3::uuid, $4, $5, $6, $7::uuid, $8)`, fi.ID, key, u.ID, userFullName(r), now, sha256Hex(data), attID, cfp)
-		}
 		if err != nil {
-			http.Error(w, h.errText(r, err), http.StatusInternalServerError)
-			return
+			return broken(err)
 		}
-		res["att"], res["name"], res["at"] = attID, userFullName(r), now.In(time.Local).Format("02.01.2006 15:04")
+		if err := tx.QueryRow(ctx, `INSERT INTO form_attachments (instance_id, key, kind, filename, content_type, size_bytes, sha256, data, created_by, client_id, client_sha256)
+			VALUES ($1::uuid, $2, 'sign', 'unterschrift.png', 'image/png', $3, $4, $5, $6::uuid, NULLIF($7,'')::uuid, NULLIF($8,'')) RETURNING id::text`,
+			id, key, len(data), sha256Hex(data), data, u.ID, app.ClientID, app.ClientSha).Scan(&out.AttID); err != nil {
+			return broken(err)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO form_signatures (instance_id, key, signer_user_id, signer_name, signed_at, image_sha256, attachment_id, content_fp, device_signed_at)
+			VALUES ($1::uuid, $2, $3::uuid, $4, $5, $6, $7::uuid, $8, $9)`, id, key, u.ID, userFullName(r), out.At, sha256Hex(data), out.AttID, cfp, app.DeviceAt); err != nil {
+			return broken(err)
+		}
 	}
-	var ver int
-	if err := tx.QueryRow(ctx, `UPDATE form_instances SET version = version + 1, updated_at = now() WHERE id = $1::uuid RETURNING version`, fi.ID).Scan(&ver); err != nil {
-		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
-		return
+	if err := tx.QueryRow(ctx, `UPDATE form_instances SET version = version + 1, updated_at = now() WHERE id = $1::uuid RETURNING version`, id).Scan(&out.Version); err != nil {
+		return broken(err)
 	}
-	res["version"] = ver
 	if err := tx.Commit(ctx); err != nil {
-		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
-		return
+		return broken(err)
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(res)
+	return out, nil
 }
 
 // flattenSignature liest ein PNG (begrenzte Größe), legt es auf weißen Grund und schreibt ein neues PNG – so steht nie
@@ -1419,7 +1542,7 @@ func (h *Handler) FormInstAttFile(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) formInstListQuery(r *http.Request, view, state, q string) (string, []any) {
 	u := getUser(r)
 	sql := `SELECT i.id::text, d.doc_number, d.name, i.state, i.created_name, COALESCE(dp.name, ''), i.ref_label,
-		COALESCE(i.submitted_at, i.updated_at), i.created_by::text
+		COALESCE(i.submitted_at, i.updated_at), i.created_by::text, i.app_device_id IS NOT NULL
 		FROM form_instances i JOIN documents d ON d.id = i.document_id LEFT JOIN departments dp ON dp.id = i.department_id WHERE `
 	args := []any{}
 	// Die Abteilungssicht steht in der Abfrage (nicht erst nach dem Begrenzen), damit Fremdes die Treffer nicht verdrängt.

@@ -13,6 +13,7 @@ const (
 	permAppCockpit = "app.cockpit"
 	permAppSensors = "app.sensors.view"
 	permAppAdmin   = "app.admin"
+	permAppForms   = "app.forms" // Formulare in der App ausfüllen (zusätzlich zu forms.view)
 
 	// appRef: Bereich „App“ für areaAdminPerm.
 	appRef = "app"

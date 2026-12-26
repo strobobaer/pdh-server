@@ -28,6 +28,7 @@
   {{if $inst.RefLabel}}<span><i class="ti ti-link" aria-hidden="true"></i> {{$inst.RefLabel}}</span>{{end}}
   <span>{{if $inst.DeptName}}{{$inst.DeptName}}{{else}}{{t "Alle Abteilungen"}}{{end}}</span>
   <span>{{t "Angelegt von"}} {{$inst.CreatedName}}</span>
+  {{if $inst.FromApp}}<span class="badge"><i class="ti ti-device-mobile" aria-hidden="true"></i> {{t "Aus der App"}}</span>{{end}}
   {{if $inst.SubmittedAt}}<span>{{t "Abgegeben von"}} {{$inst.SubmittedName}}, {{.SubmittedStamp}}</span>{{end}}
 </div>
 {{if eq $inst.State "void"}}<div class="alert alert-error" role="status"><strong>{{t "Storniert"}}</strong> – {{$inst.VoidName}}: {{$inst.VoidReason}}</div>{{end}}
@@ -64,7 +65,7 @@
       <div class="ff-signbox" data-ff-sign data-key="{{.Key}}" data-url="/forms/instances/{{$inst.ID}}/sign">
         <span class="ff-label">{{.Label}}{{if .Required}} <span class="ff-req" aria-hidden="true">*</span>{{end}}</span>
         <div class="ff-signed" data-ff-signed{{if not .Sign}} hidden{{end}}>
-          {{if .Sign}}<img class="ff-signimg" src="/forms/instances/{{$inst.ID}}/att/{{.Sign.AttID}}" alt="{{t "Unterschrift"}}"><span data-ff-signedby>{{.Sign.Name}} · {{.Sign.At.Format "02.01.2006 15:04"}}</span>{{else}}<span data-ff-signedby></span>{{end}}
+          {{if .Sign}}<img class="ff-signimg" src="/forms/instances/{{$inst.ID}}/att/{{.Sign.AttID}}" alt="{{t "Unterschrift"}}"><span data-ff-signedby>{{.Sign.Name}} · {{.Sign.At.Format "02.01.2006 15:04"}}{{with .Sign.DeviceAt}} ({{t "laut Gerät"}}: {{.Local.Format "02.01.2006 15:04"}}){{end}}</span>{{else}}<span data-ff-signedby></span>{{end}}
           <button type="button" class="btn btn-small" data-ff-signdel><i class="ti ti-trash"></i> {{t "Unterschrift entfernen"}}</button>
         </div>
         <div class="ff-pad" data-ff-pad{{if .Sign}} hidden{{end}}>
@@ -117,12 +118,21 @@
       {{if eq .Type "in.photo"}}
         {{if .Photos}}<div class="ff-thumbs">{{range .Photos}}<a href="/forms/instances/{{$inst.ID}}/att/{{.ID}}" target="_blank" rel="noopener"><img class="ff-thumb" src="/forms/instances/{{$inst.ID}}/att/{{.ID}}" alt="{{.Filename}}" loading="lazy"></a>{{end}}</div>{{else}}<span class="muted">–</span>{{end}}
       {{else if eq .Type "in.sign"}}
-        {{if .Sign}}<img class="ff-signimg" src="/forms/instances/{{$inst.ID}}/att/{{.Sign.AttID}}" alt="{{t "Unterschrift"}}"><br><span class="muted">{{.Sign.Name}} · {{.Sign.At.Format "02.01.2006 15:04"}}</span>{{else}}<span class="muted">–</span>{{end}}
+        {{if .Sign}}<img class="ff-signimg" src="/forms/instances/{{$inst.ID}}/att/{{.Sign.AttID}}" alt="{{t "Unterschrift"}}"><br><span class="muted">{{.Sign.Name}} · {{.Sign.At.Format "02.01.2006 15:04"}}{{with .Sign.DeviceAt}} ({{t "laut Gerät"}}: {{.Local.Format "02.01.2006 15:04"}}){{end}}</span>{{else}}<span class="muted">–</span>{{end}}
       {{else}}{{if .Display}}<span class="ff-val">{{.Display}}</span>{{else}}<span class="muted">–</span>{{end}}{{end}}
     </dd>
   {{end}}{{end}}
   </dl>
 </div>
+{{if .History}}
+<div class="card">
+  <h2>{{t "Verlauf"}}</h2>
+  <ul>
+    {{range .History}}<li>{{.When}} – {{t .Text}}: {{.Who}}{{if .Device}} ({{.Device}}){{end}}{{if .DeviceTime}} <span class="muted">({{t "laut Gerät"}}: {{.DeviceTime}})</span>{{end}}</li>
+    {{end}}
+  </ul>
+</div>
+{{end}}
 {{if .CanVoid}}
 <form class="card ff-void" method="post" action="/forms/instances/{{$inst.ID}}/void">
   <h2>{{t "Formular stornieren"}}</h2>

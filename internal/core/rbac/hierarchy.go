@@ -133,6 +133,7 @@ var permStandalone = map[string]string{
 	"app.create":                  "App: keine Lesestufe, eigener Zugang",
 	"app.cockpit":                 "App: eigene Funktion",
 	"app.sensors.view":            "App: eigene Sensorsicht",
+	"app.forms":                   "App: eigener Zugang; Sicht und Ausfüllen verlangen zusätzlich forms.view",
 	"mcp.use":                     "KI-Zugang: Außenwirkung, bewusst vergeben",
 	"mcp.write":                   "KI-Zugang: Außenwirkung, bewusst vergeben",
 	"mcp.connect":                 "KI-Zugang: Außenwirkung, bewusst vergeben",
