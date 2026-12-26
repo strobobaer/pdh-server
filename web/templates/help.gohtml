@@ -3522,6 +3522,31 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "planner") "Can" $can)}}
 </section>
 
+<section class="hb-ch" id="faelligkeiten" data-title="Fälligkeiten an Arbeitstagen" data-pages="duedates">
+  <h2><i class="ti ti-calendar-repeat"></i> Fälligkeiten an Arbeitstagen</h2>
+  <p>Tickets, Aufgaben und Wartungen werden an einem <b>Arbeitstag</b> fällig: Montag bis Freitag, kein Feiertag, keine Betriebsruhe, und die zuständige Person ist da. Liegt ein gerechneter Termin auf einem freien Tag, legt das PDH ihn auf den <b>letzten Arbeitstag davor</b>. Die Uhrzeit bleibt.</p>
+  <ul>
+    <li>Abwesenheit zählt nur, wenn sie genehmigt und ganztägig ist. Bei mehreren Zuständigen erst, wenn alle fehlen.</li>
+    <li>Läge der Tag in der Vergangenheit, gilt der nächste mögliche Arbeitstag. Ist die Person noch länger als fünf Arbeitstage weg, bekommt die oder der Vorgesetzte einmal den Hinweis, die Vertretung zu prüfen.</li>
+    <li>Fällt der Grund weg (Urlaub storniert, andere Person zuständig), geht der Termin zurück. Folgetermine einer Wartung rechnen immer vom ursprünglichen Tag.</li>
+    <li><b>Nie verlegt</b> werden Störungen, Tickets mit „Anlage steht“, Vorgänge mit laufendem oder geplantem Stillstand, Termine aus dem Abgleich mit Fremdsystemen, erledigte und überfällige Vorgänge.</li>
+  </ul>
+  <div class="hb-howto"><b><i class="ti ti-calendar-question"></i> So setzt du einen Termin auf einen freien Tag</b>
+    <ol class="hb-steps">
+      <li>Datum wie gewohnt eintragen oder im Kalender ziehen.</li>
+      <li>Das PDH fragt nach und nennt einen Vorschlag.</li>
+      <li><b>Vorschlag nehmen</b>, <b>Trotzdem setzen</b> oder <b>Abbrechen</b>. Ein bestätigter Termin wird nie automatisch verlegt.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-list-check"></i> So prüfst du verlegte Termine</b>
+    <ol class="hb-steps">
+      <li><b>Vorgänge → Verschobene Fälligkeiten</b> öffnen.</li>
+      <li>Unter <b>Bitte bestätigen</b> stehen von Hand gesetzte Termine auf freien Tagen. Sie bleiben, bis du etwas änderst.</li>
+      <li>Unter <b>Verlegte Termine</b> siehst du gerechneten und neuen Tag. <b>Zurücksetzen</b> holt den gerechneten Tag zurück, <b>So lassen</b> hält den neuen fest.</li>
+    </ol></div>
+  <p>Ansehen braucht das Recht <b>Verschobene Fälligkeiten ansehen</b> und das Ansehen der Vorgänge. Zurücksetzen und Bestätigen braucht das Bearbeiten-Recht am Vorgang.</p>
+  {{template "hb-shots" (dict "Ref" (index $s "faelligkeiten") "Can" $can)}}
+</section>
+
 <section class="hb-ch" id="calendar" data-title="Kalender" data-pages="calendar">
   <h2><i class="ti ti-calendar-event"></i> Kalender</h2>
   <p>Unter <b>Instandhaltung → Kalender</b> siehst du auf einen Blick, wer wann was hat: je Mitarbeiter eine Zeile, je Tag eine Spalte – Urlaub und Abwesenheit, Schichten, fällige Wartungen, Prüfpflichten, Tickets, Störungen, Aufgaben und laufende Projekte (als Balken). Vorgänge stehen bei der zugewiesenen Person (Aufgaben bei allen Zuständigen), sonst bei der verantwortlichen; ohne beides unten in <b>Ohne Person</b>. Vorgänge stehen am Tag ihrer Fälligkeit, ohne Fälligkeit am Tag ihrer Anlage. Überfällige (mit ⚠) und ältere ohne Fälligkeit stehen in der Spalte <b>heute</b>, solange sie offen sind.</p>
