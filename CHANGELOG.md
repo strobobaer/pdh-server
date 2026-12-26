@@ -24,6 +24,9 @@ im Kapitel „Versionen & Updates“ an.
 - Kosten von Fremdfirmen und sonstige Kosten werden von Hand erfasst.
 - Dashboard-Kachel „Budget über Plan“; die Kachel „Generalüberholungen“ zeigt die Budget-Ampel mit.
 
+### Behoben
+- Bleibt beim Verwerfen einer unklaren Lagerbuchung offen, ob sie noch läuft, wird sie danach nicht mehr unbemerkt doch verworfen.
+
 ### Sicherheit
 - Neue Rechte „Projektbudget sehen“ und „Projektbudget bearbeiten“, je Abteilung. Durch das Update bekommen sie nur Administratoren, Asset-Manager, Manager und wer den Bereich Projekte verwaltet; Werker und Techniker nicht.
 
