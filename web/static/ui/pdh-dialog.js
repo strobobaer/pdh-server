@@ -175,25 +175,41 @@
   });
 
   // ---- window.confirm in alten Inline-Handlern -------------------------------------------------------------------------
+  // Die Antwort kommt erst nach der Frage: zunächst „false“, nach „Ja“ dieselbe Aktion erneut auslösen – immer am
+  // ursprünglichen Ziel (ev.target), nie am Lauscher (bei window/document fehlte dem neuen Ereignis das Ziel und nichts
+  // geschah). Schon bejahte Fragen desselben Ablaufs gelten beim erneuten Auslösen, auch mehrere nacheinander.
+  // Ein Ergebnis als Wert (OK = …, Abbrechen = …) kann dieser Weg nicht liefern: dafür pdhConfirm().
   var nativeConfirm = typeof window.confirm === 'function' ? window.confirm.bind(window) : null;
-  var pass = null;
+  var open_ = null;  // beim erneuten Auslösen: noch nicht abgefragte bejahte Fragen
+  var chain = null;  // beim erneuten Auslösen: alle bejahten Fragen
   window.confirm = function (msg) {
     msg = String(msg == null ? '' : msg);
-    if (pass !== null && pass === msg) { pass = null; return true; }
+    if (open_) { var i = open_.indexOf(msg); if (i >= 0) { open_.splice(i, 1); return true; } }
     var ev = window.event;
-    var el = ev && (ev.currentTarget || ev.target);
+    var el = ev && ev.target;
     if (!ev || !el || !ev.type || !el.dispatchEvent) return nativeConfirm ? nativeConfirm(msg) : false;
-    var sub = ev.submitter || null, type = ev.type, init = ev;
+    var sub = ev.submitter || null, type = ev.type, yes = (chain || []).concat([msg]);
+    // Häkchen und Auswahl: Handler nehmen sie bei „false“ zurück – Stand von jetzt merken
+    var toggle = type === 'change' && (el.type === 'checkbox' || el.type === 'radio'), checked = toggle && el.checked;
+    var select = type === 'change' && el.tagName === 'SELECT', value = select && el.value;
     var d = describe(msg, {});
-    if (sub) { var lb = (sub.textContent || '').replace(/\s+/g, ' ').trim(); if (lb && lb.length <= 24) d.ok = lb; }
+    var lb = sub ? (sub.textContent || '').replace(/\s+/g, ' ').trim() : '';
+    if (lb && lb.length <= 24) d.ok = lb;
     ask(d).then(function (ok) {
-      if (!ok) return;
-      pass = msg;
+      if (!ok) { cancelled(el); return; }
+      if (el.isConnected === false) { // Stelle inzwischen neu aufgebaut: nicht still verschlucken
+        if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('error', T('Nicht ausgeführt'));
+        return;
+      }
+      var prevOpen = open_, prevChain = chain;
+      open_ = yes.slice(); chain = yes;
       try {
+        if (toggle) el.checked = checked;
+        if (select) el.value = value;
         if (type === 'submit' && el.requestSubmit) el.requestSubmit(sub || undefined);
         else if (type === 'click' && el.click) el.click();
-        else el.dispatchEvent(new init.constructor(type, init));
-      } finally { pass = null; }
+        else el.dispatchEvent(new ev.constructor(type, ev));
+      } finally { open_ = prevOpen; chain = prevChain; }
     });
     return false;
   };

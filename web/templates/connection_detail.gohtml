@@ -399,10 +399,17 @@
     if(res.ok) location.reload(); else alert('Status konnte nicht geändert werden (HTTP ' + res.status + ')');
   };
   window.cdToggleBody = function(id){ const b = document.getElementById('qb-' + id); if(b) b.hidden = !b.hidden; };
+  // zwei Fragen, die zweite als Wert (mitlöschen/behalten): das kann nur pdhConfirm, nicht window.confirm
   window.cdDeleteQuery = function(form, name){
-    if(!confirm('Abfrage „' + name + '“ löschen?')) return false;
-    form.querySelector('[name=with_mappings]').value = confirm('Auch die Zuordnungen dieser Abfrage löschen?\nOK = mitlöschen, Abbrechen = behalten') ? '1' : '0';
-    return true;
+    if(form.dataset.cdOk){ delete form.dataset.cdOk; return true; }
+    pdhConfirm({title: 'Abfrage „' + name + '“ löschen?', text: '', ok: 'Löschen', danger: true}).then(async function(ok){
+      if(!ok) return;
+      const mit = await pdhConfirm({title: 'Auch die Zuordnungen dieser Abfrage löschen?', text: '', ok: 'Mitlöschen', cancel: 'Behalten', danger: true});
+      form.querySelector('[name=with_mappings]').value = mit ? '1' : '0';
+      form.dataset.cdOk = '1';
+      form.requestSubmit();
+    });
+    return false;
   };
   function fill(name, spec, interval, enabled){
     const set = (id, v) => { const el = document.getElementById(id); if(el) el.value = v == null ? '' : v; };

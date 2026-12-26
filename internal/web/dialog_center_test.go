@@ -90,6 +90,32 @@ func TestNoNativeConfirmRatchet(t *testing.T) {
 	}
 }
 
+// window.confirm antwortet im PDH erst nach der Frage: erneut ausgelöst wird immer am ursprünglichen Ziel (am Lauscher
+// window/document fehlte dem Ereignis das Ziel, nichts geschah), und niemand darf die Antwort als Wert verwenden
+// (dafür pdhConfirm).
+func TestConfirmReplayOnOriginalTarget(t *testing.T) {
+	js := uiFile(t, "pdh-dialog.js")
+	if strings.Contains(js, "currentTarget ||") || !strings.Contains(js, "var el = ev && ev.target;") {
+		t.Error("pdh-dialog.js: confirm muss am ursprünglichen Ziel (ev.target) neu auslösen")
+	}
+	asValue := regexp.MustCompile(`(=|\?|:)\s*(window\.)?\bconfirm\(`)
+	for _, dir := range []string{"templates", filepath.Join("static", "ui")} {
+		_ = filepath.Walk(filepath.Join("..", "..", "web", dir), func(p string, fi os.FileInfo, err error) error {
+			if err != nil || fi.IsDir() || !(strings.HasSuffix(p, ".gohtml") || strings.HasSuffix(p, ".js")) {
+				return nil
+			}
+			b, _ := os.ReadFile(p)
+			for _, line := range strings.Split(string(b), "\n") {
+				if strings.HasPrefix(strings.TrimSpace(line), "//") || !asValue.MatchString(line) || strings.Contains(line, "typeof window.confirm") {
+					continue
+				}
+				t.Errorf("%s: confirm() als Wert – bitte pdhConfirm: %s", p, strings.TrimSpace(line))
+			}
+			return nil
+		})
+	}
+}
+
 // Logiktest des Abfragefensters ohne Browser (nur wenn node vorhanden ist).
 func TestDialogNode(t *testing.T) {
 	node, err := exec.LookPath("node")
