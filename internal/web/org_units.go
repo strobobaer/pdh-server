@@ -429,12 +429,23 @@ func (h *Handler) DepartmentDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		orgRedirect(w, r, "departments", "", errors.New(msg))
 		return
 	}
+	// Einsätze der Abteilung verschwinden mit ihr (Migration 484) – im Projektverlauf festhalten
+	planned, err := resourceDeptProjects(ctx, tx, id)
+	if err != nil {
+		orgRedirect(w, r, "departments", "", err)
+		return
+	}
 	tag, err := tx.Exec(ctx, `DELETE FROM departments WHERE id = $1::uuid
 		AND NOT EXISTS (SELECT 1 FROM gauges WHERE calib_department_id = $1::uuid AND status = 'external' AND hidden_at IS NULL)`, id)
 	if err == nil {
 		err = tx.Commit(ctx)
 		if err == nil {
 			h.extraRefresh(ctx) // Zusatzrollen der Personen dieser Abteilung entfallen mit ihr (Migration 430)
+			if u := getUser(r); u != nil && tag.RowsAffected() > 0 {
+				for _, project := range planned {
+					h.addHistory(ctx, "project", project, "update", "resources", "", "", "Ressource entfernt: Abteilung gelöscht", u.ID)
+				}
+			}
 		}
 	}
 	if err == nil && tag.RowsAffected() == 0 {

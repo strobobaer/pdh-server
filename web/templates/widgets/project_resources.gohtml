@@ -1,0 +1,117 @@
+{{/* Ressourcen am Projekt (project_resources.go, nur neuer Rahmen). Gespeichert wird per htmx; die Antwort
+     ersetzt nur diesen Kasten, die Seite bleibt an derselben Stelle. */}}
+{{define "resources-box"}}
+<div id="resources-box">
+  {{if .Failed}}<div class="card" style="color:var(--err)">{{t "Die Ressourcen konnten nicht geladen werden."}}</div>
+  {{else}}
+  <div class="card">
+    <div class="card-title"><span><i class="ti ti-users-group" aria-hidden="true"></i> {{t "Ressourcen"}}</span></div>
+    {{with .Saved}}<div data-act-result="ok" style="color:var(--ok);font-size:var(--fs-xs);margin-bottom:var(--sp-2)">{{.}}</div>{{end}}
+    {{if .HiddenMaint}}<p style="margin:0 0 var(--sp-2);color:var(--muted);font-size:var(--fs-xs)">{{t "Ohne die verbundene Wartung: Du darfst sie nicht sehen."}}</p>{{end}}
+    <div style="overflow-x:auto">
+      <table class="table" style="width:100%">
+        <thead><tr><th>{{t "Wer"}}</th><th style="text-align:right">{{t "Geplant"}}</th><th style="text-align:right">{{t "Gebucht"}}</th></tr></thead>
+        <tbody>
+          {{range .Sums}}<tr><td style="overflow-wrap:anywhere"><i class="ti {{if eq .Kind "u"}}ti-user{{else if eq .Kind "d"}}ti-building{{else}}ti-truck{{end}}" aria-hidden="true"></i> {{.Name}}</td><td style="text-align:right">{{.Planned}}</td><td style="text-align:right">{{.Booked}}</td></tr>{{end}}
+          {{with .Unplanned}}<tr><td style="color:var(--muted)">{{t "Übrige und nicht einzeln sichtbare Buchungen"}}</td><td></td><td style="text-align:right">{{.}}</td></tr>{{end}}
+          <tr style="font-weight:600"><td>{{t "Gesamt"}}</td><td style="text-align:right">{{.Planned}}</td><td style="text-align:right">{{.Booked}}</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="margin:var(--sp-2) 0 0;color:var(--muted);font-size:var(--fs-xs)">{{t "Gebucht: Zeiten am Projekt, an seinen Aufgaben und an der verbundenen Wartung. Laufende und unbestätigte zählen nicht."}}</p>
+  </div>
+
+  <div class="card">
+    <div class="card-title">{{t "Einsätze"}}</div>
+    {{range .Rows}}
+    <div data-entry="{{.ID}}" style="padding:var(--sp-2) 0;border-bottom:1px solid var(--border)">
+      <div style="display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:baseline">
+        <b style="overflow-wrap:anywhere">{{.Name}}</b><span style="color:var(--muted)">{{.Period}}</span><span>{{.HoursText}}</span>
+      </div>
+      {{with .Note}}<div style="color:var(--muted);font-size:var(--fs-xs);overflow-wrap:anywhere">{{.}}</div>{{end}}
+      {{range .Hints}}<div style="color:var(--warn);font-size:var(--fs-xs)"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
+      {{if .MayEdit}}
+      <details {{if .Open}}open{{end}} style="margin-top:var(--sp-1)">
+        <summary style="cursor:pointer;font-size:var(--fs-xs)">{{t "Ändern"}}</summary>
+        {{$row := .}}
+        <form hx-post="{{$.Action}}/{{.ID}}" hx-target="#resources-box" hx-swap="outerHTML" style="margin-top:var(--sp-2)">
+          <input type="hidden" name="stand" value="{{.Stand}}">
+          <div class="grid2">
+            <label class="form-group"><span class="form-label">{{t "Wer"}}</span>
+              <select class="form-input" name="who" required>
+                <option value="{{.Who}}" selected>{{.Name}}</option>
+                <optgroup label="{{t "Personen"}}">{{range $.People}}{{if ne .Value $row.Who}}<option value="{{.Value}}">{{.Label}}</option>{{end}}{{end}}</optgroup>
+                <optgroup label="{{t "Abteilungen"}}">{{range $.Depts}}{{if ne .Value $row.Who}}<option value="{{.Value}}">{{.Label}}</option>{{end}}{{end}}</optgroup>
+                <optgroup label="{{t "Fremdfirmen"}}">{{range $.Firms}}{{if ne .Value $row.Who}}<option value="{{.Value}}">{{.Label}}</option>{{end}}{{end}}</optgroup>
+              </select></label>
+            <label class="form-group"><span class="form-label">{{t "Geplante Stunden"}}</span><input class="form-input" name="hours" inputmode="decimal" value="{{.Hours}}" required></label>
+            <label class="form-group"><span class="form-label">{{t "Von"}}</span><input type="date" class="form-input" name="from" value="{{.From}}" required></label>
+            <label class="form-group"><span class="form-label">{{t "Bis"}}</span><input type="date" class="form-input" name="to" value="{{.To}}" required></label>
+          </div>
+          <label class="form-group"><span class="form-label">{{t "Notiz"}}</span><input class="form-input" name="note" maxlength="500" value="{{.Note}}"></label>
+          <div id="resources-msg-{{.ID}}"></div>
+          <button type="submit" class="btn btn-primary">{{t "Speichern"}}</button>
+          <button type="button" class="btn" hx-post="{{$.Action}}/{{.ID}}/remove" hx-include="closest form" hx-target="#resources-box" hx-swap="outerHTML" hx-confirm="{{t "Diesen Einsatz entfernen?"}}">{{t "Entfernen"}}</button>
+        </form>
+      </details>
+      {{end}}
+    </div>
+    {{else}}<p style="margin:0;color:var(--muted);font-size:var(--fs-xs)">{{t "Noch nichts geplant."}}</p>{{end}}
+  </div>
+
+  {{if .MayEdit}}
+  <div class="card">
+    <div class="card-title">{{t "Einsatz planen"}}</div>
+    <form hx-post="{{.Action}}" hx-target="#resources-box" hx-swap="outerHTML">
+      <div class="grid2">
+        <label class="form-group"><span class="form-label">{{t "Wer"}}</span>
+          <select class="form-input" name="who" required>
+            <option value="">–</option>
+            <optgroup label="{{t "Personen"}}">{{range .People}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</optgroup>
+            <optgroup label="{{t "Abteilungen"}}">{{range .Depts}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</optgroup>
+            <optgroup label="{{t "Fremdfirmen"}}">{{range .Firms}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</optgroup>
+          </select></label>
+        <label class="form-group"><span class="form-label">{{t "Geplante Stunden"}}</span><input class="form-input" name="hours" inputmode="decimal" required></label>
+        <label class="form-group"><span class="form-label">{{t "Von"}}</span><input type="date" class="form-input" name="from" value="{{.Today}}" required></label>
+        <label class="form-group"><span class="form-label">{{t "Bis"}}</span><input type="date" class="form-input" name="to" value="{{.Today}}" required></label>
+      </div>
+      <label class="form-group"><span class="form-label">{{t "Notiz"}}</span><input class="form-input" name="note" maxlength="500"></label>
+      <div id="resources-msg"></div>
+      <button type="submit" class="btn btn-primary">{{t "Einsatz planen"}}</button>
+    </form>
+  </div>
+  {{end}}
+  {{end}}
+</div>
+{{end}}
+
+{{/* Planer, Reiter „Projekteinsätze“ (nur neuer Rahmen) */}}
+{{define "planner-resources"}}
+{{with .Res}}
+<div class="pl-bar">
+  <a class="btn btn-icon" href="/planner?tab=resources&week={{.Prev}}" title="{{t "Früher"}}" aria-label="{{t "Früher"}}"><i class="ti ti-chevron-left" aria-hidden="true"></i></a>
+  <span class="lbl">{{.Label}}</span>
+  <a class="btn btn-icon" href="/planner?tab=resources&week={{.Next}}" title="{{t "Später"}}" aria-label="{{t "Später"}}"><i class="ti ti-chevron-right" aria-hidden="true"></i></a>
+</div>
+{{if .Failed}}<div class="card" style="color:var(--err)">{{t "Die Projekteinsätze konnten nicht geladen werden."}}</div>
+{{else}}
+{{if .NoShifts}}<div class="card" style="color:var(--muted)">{{t "Personen und Abteilungen werden hier nicht gezeigt: Dafür fehlt dir das Recht „Schichtplan ansehen“."}}</div>{{end}}
+{{if or .Rows (not .NoShifts)}}<div class="card" style="overflow-x:auto">
+  {{if .Rows}}
+  <table class="table" style="width:100%">
+    <thead><tr><th>{{t "Wer"}}</th><th>{{t "Projekt"}}</th><th>{{t "Zeitraum"}}</th><th style="text-align:right">{{t "Geplant"}}</th><th>{{t "Hinweise"}}</th></tr></thead>
+    <tbody>
+      {{range .Rows}}<tr>
+        <td style="overflow-wrap:anywhere">{{.Name}}</td>
+        <td style="overflow-wrap:anywhere"><a href="/projects/{{.ProjectID}}?tab=resources">{{.Project}}</a></td>
+        <td>{{.Period}}</td><td style="text-align:right">{{.Hours}}</td>
+        <td>{{range .Hints}}<div style="color:var(--warn);font-size:var(--fs-xs)"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}</td>
+      </tr>{{end}}
+    </tbody>
+  </table>
+  {{else}}<p style="margin:0;color:var(--muted);font-size:var(--fs-xs)">{{t "In diesem Zeitraum ist nichts geplant."}}</p>{{end}}
+</div>{{end}}
+<p style="color:var(--muted);font-size:var(--fs-xs)">{{t "Geplant wird am Projekt, Reiter „Ressourcen“. Die Hinweise sperren nichts."}}</p>
+{{end}}
+{{end}}
+{{end}}

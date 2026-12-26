@@ -18,7 +18,7 @@
   <a class="rec-tab" data-tab="milestones" href="?tab=milestones"><i class="ti ti-diamond"></i> {{t "Meilensteine"}}{{if and .MSLoaded .MS.Total}} <b>{{.MS.Reached}}/{{.MS.Total}}</b>{{end}}</a>
   <a class="rec-tab" data-tab="msgs" href="?tab=msgs"><i class="ti ti-message"></i> {{t "Meldungen"}}</a>
   <a class="rec-tab" data-tab="plan" href="?tab=plan"><i class="ti ti-chart-bar"></i> {{t "Zeitplan"}}</a>
-  {{if .Budget}}<a class="rec-tab" data-tab="budget" href="?tab=budget"><i class="ti ti-coin"></i> {{t "Budget"}}</a>{{end}}
+  {{if .Budget}}<a class="rec-tab" data-tab="budget" href="?tab=budget"><i class="ti ti-coin"></i> {{t "Budget"}}</a>{{end}}{{if .Resources}}<a class="rec-tab" data-tab="resources" href="?tab=resources"><i class="ti ti-users-group"></i> {{t "Ressourcen"}}</a>{{end}}
   <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
   <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
   <a class="rec-tab" data-tab="links" href="?tab=links"><i class="ti ti-link"></i> Verknüpfungen</a>
@@ -249,6 +249,10 @@
 
 {{if .Budget}}<div class="rec-pane" data-pane="budget">
   <div id="budget-box" hx-get="/projects/{{.Project.ID}}/budget" hx-trigger="load" hx-swap="outerHTML"><p class="ms-empty">{{t "Lädt…"}}</p></div>
+</div>{{end}}
+
+{{if .Resources}}<div class="rec-pane" data-pane="resources">
+  <div id="resources-box" hx-get="/projects/{{.Project.ID}}/resources" hx-trigger="load" hx-swap="outerHTML"><p class="ms-empty">{{t "Lädt…"}}</p></div>
 </div>{{end}}
 
 <div class="rec-pane" data-pane="fields">

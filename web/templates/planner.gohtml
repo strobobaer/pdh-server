@@ -22,7 +22,7 @@
 
 {{if eq .Tab "shifts"}}{{template "planner-shifts" .}}{{end}}
 {{if eq .Tab "absences"}}{{template "planner-absences" .}}{{end}}
-{{if eq .Tab "maintenance"}}{{template "planner-maint" .}}{{end}}
+{{if eq .Tab "maintenance"}}{{template "planner-maint" .}}{{end}}{{if eq .Tab "resources"}}{{template "planner-resources" .}}{{end}}
 {{if eq .Tab "models"}}{{template "planner-models" .}}{{end}}
 {{if eq .Tab "settings"}}{{template "planner-settings" .}}{{end}}
 

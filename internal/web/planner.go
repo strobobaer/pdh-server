@@ -209,6 +209,7 @@ type PlannerData struct {
 	CanRequest     bool
 	CanMaintEdit   bool
 	CanMaintView   bool
+	CanResView     bool
 
 	// Schichtplan
 	publicView bool // Leitstand: keine Nummern ohne „Telefon anzeigen“
@@ -244,6 +245,7 @@ type PlannerData struct {
 	Abs   *absenceTabData
 	Maint *maintTabData
 	Setup *setupTabData
+	Res   *resourcePlan // Projekteinsätze (project_resources.go), nur neuer Rahmen
 }
 
 // plannerPrint: Auswahl des PDF. Model "" = alle aktiven Modelle, Plan "" = alle.
@@ -262,9 +264,14 @@ func (h *Handler) PlannerPage(w http.ResponseWriter, r *http.Request) {
 		CanPlan: h.canShiftPlan(r), CanApprove: h.canAbsenceApprove(r), CanViewAll: h.canAbsenceViewAll(r),
 		CanRequest: h.hasPerm(r, "absences.request"), CanMaintEdit: h.hasPerm(r, "maintenance.edit"),
 		CanMaintView: h.hasPerm(r, "maintenance.view") || h.hasPerm(r, "maintenance.edit"),
+		CanResView:   h.hasPerm(r, permProjectsView),
 	}
 	switch d.Tab {
 	case "absences", "maintenance", "models", "settings":
+	case "resources": // nur neuer Rahmen und mit „Projekte ansehen“
+		if !d.NewFrame || !h.hasPerm(r, permProjectsView) {
+			d.Tab = "shifts"
+		}
 	default:
 		d.Tab = "shifts"
 	}
@@ -287,6 +294,8 @@ func (h *Handler) PlannerPage(w http.ResponseWriter, r *http.Request) {
 		d.Maint = h.maintTab(r)
 	case "models", "settings":
 		d.Setup = h.setupTab(r)
+	case "resources":
+		d.Res = h.resourcePlanFor(r, q.Get("week"))
 	}
 	attachAreaBand(&d.BaseData, "planner", tplPlanung, areaStd{New: plannerNew(&d.BaseData, &d)}, plannerBand(&d.BaseData, &d)...) // nur neuer Rahmen (area_pages.go)
 	h.render(w, "planner", d)
