@@ -324,7 +324,7 @@ func TestHistoryFragmentPerms(t *testing.T) {
 	someID := "0f8a2b3c-1d2e-4f50-8a9b-0c1d2e3f4a5b"
 
 	// Ohne Recht: nie Inhalt. Modul -> Datensatz (unbekannte Kennung genügt, das Recht wird zuerst geprüft)
-	for _, m := range []string{"infrastructure", "storage", "part", "business_partner", "setup", "user"} {
+	for _, m := range []string{"infrastructure", "storage", "part", "business_partner", "user"} {
 		if w := e.get(none, "/records/history/"+m+"/"+someID); w.Code != http.StatusForbidden {
 			t.Errorf("%s ohne Recht: %d", m, w.Code)
 		}
@@ -333,10 +333,11 @@ func TestHistoryFragmentPerms(t *testing.T) {
 		t.Errorf("Bestellung ohne Recht: %d", w.Code)
 	}
 	// Ohne Anmeldung gibt es nie eine Historie. Mit Anmeldung: Störung, Ticket, Aufgabe und Wartung
-	// wie ihre Seiten (kein Einzelrecht); Projekt und KVP nur mit Ansichtsrecht oder als Beteiligter
+	// wie ihre Seiten (kein Einzelrecht), ebenso Rüstzeiten (Folgepaket Ansichtsrechte: die Seite folgt der zentralen
+	// Sicht; der vorhandene Datensatz wird unten geprüft); Projekt und KVP nur mit Ansichtsrecht oder als Beteiligter
 	// (viewRights) – ohne Recht 403, auch wenn der Datensatz fehlt. Ersatzteil seit 0.82.100 wie
 	// seine Seite mit einem Lager-Recht (canSeePart, oben und unten).
-	for _, m := range []string{"project", "kvp", "fault", "ticket", "task", "maintenance_task"} {
+	for _, m := range []string{"project", "kvp", "fault", "ticket", "task", "maintenance_task", "setup"} {
 		if w := e.get(&users.User{Role: "viewer"}, "/records/history/"+m+"/"+someID); w.Code != http.StatusForbidden {
 			t.Errorf("%s ohne Anmeldung: %d", m, w.Code)
 		}
@@ -346,6 +347,20 @@ func TestHistoryFragmentPerms(t *testing.T) {
 		}
 		if w := e.get(none, "/records/history/"+m+"/"+someID); w.Code != want {
 			t.Errorf("%s angemeldet, Datensatz fehlt: %d, erwartet %d", m, w.Code, want)
+		}
+	}
+	// Vorhandene Rüstzeit einer Anlage in Abteilung A: ohne Recht und mit Recht nur in B nie Inhalt, mit Recht in A ja.
+	rz := e.setupTime(a)
+	for name, c := range map[string]struct {
+		dept string // "-" = kein Recht
+		want int
+	}{"ohne Recht": {"-", http.StatusForbidden}, "Recht in B": {b, http.StatusForbidden}, "Recht in A": {a, http.StatusOK}} {
+		u := e.user("Ria", "Ruest")
+		if c.dept != "-" {
+			e.grant(u, "setup.view", c.dept)
+		}
+		if w := e.get(u, "/records/history/setup/"+rz); w.Code != c.want {
+			t.Errorf("Rüstzeit %s: %d, erwartet %d", name, w.Code, c.want)
 		}
 	}
 	// Recht gilt: Seitenprüfung genügt, dann erst die Existenz (404)
@@ -629,5 +644,54 @@ func TestHistoryLabelsDistinct(t *testing.T) {
 			t.Errorf("%q gilt für %v und %v", l, prev, c)
 		}
 		byLabel[l] = c
+	}
+}
+
+// setupTime legt eine abgeschlossene Rüstzeit an einer neuen Anlage der Abteilung an.
+func (e *histEnv) setupTime(dept string) string {
+	e.t.Helper()
+	e.n++
+	creator := e.user("Cora", "Anlegen")
+	infra := e.id(`INSERT INTO infrastructure (name, type, department_id) VALUES ($1, 'device', $2::uuid) RETURNING id::text`,
+		fmt.Sprintf("H-%s-%d", e.sfx, e.n), dept)
+	id := e.id(`INSERT INTO setup_times (infrastructure_id, started_at, ended_at, reason_id, origin, status, max_minutes, grace_minutes, created_by)
+		VALUES ($1::uuid, now() - interval '2 hours', now() - interval '1 hour', (SELECT id FROM setup_reasons LIMIT 1), 'manual', 'done', 60, 10, $2::uuid) RETURNING id::text`, infra, creator.ID)
+	e.t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM setup_times WHERE id = $1::uuid`, id)
+		_, _ = e.pool.Exec(bg, `DELETE FROM infrastructure WHERE id = $1::uuid`, infra)
+	})
+	return id
+}
+
+// Anhänge einer Rüstzeit: eine gelöschte Rüstzeit hat keine Abteilung mehr – dann zählt nur das Ansichtsrecht
+// ohne Abteilungsgrenze (wie bei Störung, Ticket, Aufgabe und Wartung), ohne Anmeldung nie.
+func TestAttachmentViewDeletedSetup(t *testing.T) {
+	e := newHistEnv(t)
+	a := e.dept("A")
+	none, all, onlyA := e.user("Nora", "Nichts"), e.user("Vera", "Ueberall"), e.user("Ada", "Nura")
+	e.grant(all, "setup.view", "")
+	e.grant(onlyA, "setup.view", a)
+	rz := e.setupTime(a)
+	const gone = "0f8a2b3c-1d2e-4f50-8a9b-0c1d2e3f4a5b"
+	see := func(u *users.User, id string) bool {
+		req := httptest.NewRequest("GET", "/", nil)
+		if u != nil {
+			req = req.WithContext(context.WithValue(req.Context(), "user", u))
+		}
+		return e.h.apiAttachmentView(req, setupRef, id)
+	}
+	for name, c := range map[string]struct {
+		u    *users.User
+		id   string
+		want bool
+	}{
+		"ohne Recht, vorhanden": {none, rz, false}, "Recht in A, vorhanden": {onlyA, rz, true}, "Recht überall, vorhanden": {all, rz, true},
+		"ohne Recht, gelöscht": {none, gone, false}, "Recht in A, gelöscht": {onlyA, gone, false}, "Recht überall, gelöscht": {all, gone, true},
+		"ohne Anmeldung, vorhanden": {nil, rz, false}, "ohne Anmeldung, gelöscht": {nil, gone, false},
+	} {
+		if got := see(c.u, c.id); got != c.want {
+			t.Errorf("%s: %v, erwartet %v", name, got, c.want)
+		}
 	}
 }

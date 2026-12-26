@@ -120,5 +120,8 @@ func (h *Handler) mayViewRecord(r *http.Request, perm, kind, id string) bool {
 	if h.hasPermHook != nil || h.db == nil || h.rbac == nil {
 		return h.setupCan(r, perm, id)
 	}
+	if u := getUser(r); u == nil || u.ID == "" { // canViewRec lässt Vorgänge ohne Person durch
+		return false
+	}
 	return h.canViewRec(r, kind, id)
 }

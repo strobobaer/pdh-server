@@ -280,7 +280,7 @@ func (h *Handler) canViewRec(r *http.Request, refType, id string) bool {
 	return h.involvedIn(r.Context(), u.ID, refType, id)
 }
 
-// canViewExisting: wie canViewRec für Störung, Ticket, Aufgabe und Wartung, wenn die Antwort selbst
+// canViewExisting: wie canViewRec für Störung, Ticket, Aufgabe, Wartung und Rüstzeit, wenn die Antwort selbst
 // Inhalte zeigt (Anhänge, Protokoll, Alarmtext): canViewRec lässt fehlende Datensätze durch (die Seite
 // antwortet dann „nicht gefunden“) – hier braucht ein gelöschter Vorgang ein Recht seiner Art.
 func (h *Handler) canViewExisting(r *http.Request, refType, id string) bool {
@@ -300,7 +300,7 @@ func (h *Handler) canViewExisting(r *http.Request, refType, id string) bool {
 	}
 	// Gelöscht: die Abteilung ist nicht mehr feststellbar – es zählt nur das Ansichtsrecht der Art ohne
 	// Abteilungsgrenze oder der Bereichsadministrator überall.
-	perms, work := apiWorkViewPerms[refType]
+	perms, work := workViewPerms[refType]
 	if !work {
 		return false
 	}
