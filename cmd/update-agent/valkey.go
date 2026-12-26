@@ -153,6 +153,7 @@ journal_end() {
         [[ ! -e "$p" ]] || sync -- "$p" || return 1
     done
     rm -f -- "$META/tune.pending" "$META/tune.pending.neu"
+    sync -- "$META" || return 1
     rm -f -- "$META/tune.conf" "$META/tune.unit"
 }
 # Rückweg in höchstens 18 s (die Unit wird 25 s nach dem Abbruch hart beendet). 0 = läuft mit dem alten Stand,

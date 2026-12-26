@@ -40,7 +40,7 @@ func newTuneBox(t *testing.T) *tuneBox {
 		// protokolliert; FAIL_SYNC lässt nur das gezielte Schreiben der zurückgeholten Dateien scheitern
 		"bin/sync": `#!/usr/bin/env bash
 echo "sync $*" >> "$BOX/log"
-[[ -z "$FAIL_SYNC" || "$1" != -- ]]
+[[ -z "$FAIL_SYNC" || "$1" != -- ]] || { [[ "$FAIL_SYNC" != 1 && "$2" != */"$FAIL_SYNC" ]]; }
 `,
 		// restart lädt die Werte aus der Datei – außer der Wert FAIL_MB, den „verträgt“ der Dienst nicht
 		"bin/systemctl": `#!/usr/bin/env bash
@@ -182,5 +182,19 @@ func TestValkeyScriptsHoldHostLock(t *testing.T) {
 		if !strings.HasPrefix(s, valkeyHelpers) || lock < 0 || !strings.Contains(s[:lock], "exec 9>/run/pdh-valkey-job.lock") || lock > strings.Index(s, "journal_begin()") {
 			t.Errorf("%s: ohne hostweite Sperre vor der Arbeit", name)
 		}
+	}
+}
+
+// Die Kopien verschwinden erst, wenn auch das Löschen der Marke auf der Platte ist.
+func TestValkeyTuneSyncsMarkerRemovalBeforeCopies(t *testing.T) {
+	b := newTuneBox(t)
+	out := b.run(valkeyTuneInner, 256, 0, "FAIL_SYNC=meta")
+	for _, f := range []string{"tune.conf", "tune.unit"} {
+		if _, err := os.Stat(filepath.Join(b.dir, "meta", f)); err != nil {
+			t.Errorf("%s vor dem Schreiben des Ordners gelöscht\n%s", f, out)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(b.dir, "meta", "tune.pending")); err == nil {
+		t.Error("Marke bleibt liegen", out)
 	}
 }

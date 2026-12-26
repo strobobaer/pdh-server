@@ -123,6 +123,9 @@ func loadDBSuggest(totalMB, otherMB, limitMB int64, maxConn, ops int) (shared, c
 
 func loadMB(b int64) string { return strconv.FormatInt(b>>20, 10) + " MB" }
 
+// loadUnitRe: nur ein solcher Dienstname kommt in einen Befehl zum Kopieren.
+var loadUnitRe = regexp.MustCompile(`^postgresql[A-Za-z0-9@._-]*\.service$`)
+
 var loadClusterRe = regexp.MustCompile(`^([0-9]{1,3})/([A-Za-z0-9_-]{1,40})$`)
 
 // loadDBOrigin: woher ein Wert kommt (pg_settings). Davon hängt ab, wie man ihn zurücknimmt.
@@ -139,6 +142,7 @@ type loadDBInput struct {
 	MaxConn, Parallel, Port int
 	HashMult                float64
 	Cluster                 string // „17/main“ unter Debian
+	Unit                    string // Dienst, in dem der Serverprozess nachweislich läuft; "" = unbekannt
 	Cur                     loadDBSettings
 	Origin                  map[string]loadDBOrigin
 }
@@ -168,7 +172,7 @@ func loadDBAdviceFor(lang string, in loadDBInput) loadDBAdvice {
 	if !in.OthersKnown {
 		return note("Es gibt gerade keine aktuelle Messung der anderen Dienste – ohne sie gibt es keinen Vorschlag.")
 	}
-	if in.LimitUnknown {
+	if in.LimitUnknown || in.Unit == "" {
 		return note("Welche Speichergrenze für den Datenbankdienst gilt, lässt sich nicht eindeutig feststellen – deshalb gibt es keinen Befehl.")
 	}
 	for _, o := range in.Origin {
@@ -279,19 +283,19 @@ func loadDBAdviceFor(lang string, in loadDBInput) loadDBAdvice {
 		reload := psql + ` -c "SELECT pg_reload_conf()"`
 		apply := reload
 		if a.Restart {
-			apply = "sudo systemctl restart postgresql"
-			if m := loadClusterRe.FindStringSubmatch(in.Cluster); m != nil {
-				apply = "sudo systemctl restart postgresql@" + m[1] + "-" + m[2]
-			}
+			apply = "sudo systemctl restart " + in.Unit // genau die Instanz, nie der Sammeldienst
 		}
 		// Ein höheres work_mem gilt schon beim Neuladen, ein neues shared_buffers erst nach dem Neustart: deshalb
 		// erhöht work_mem erst danach – sonst läge ein Zwischenstand über dem Budget.
+		// mit && verkettet: scheitert ein Schritt, etwa der Neustart, läuft nichts mehr
 		script := func(first, work []string, up bool) string {
 			lines := slices.Clone(first)
 			if a.Restart && up && len(work) > 0 {
-				return strings.Join(append(append(append(lines, apply), work...), reload), "\n")
+				lines = append(append(append(lines, apply), work...), reload)
+			} else {
+				lines = append(append(lines, work...), apply)
 			}
-			return strings.Join(append(append(lines, work...), apply), "\n")
+			return strings.Join(lines, " && \\\n")
 		}
 		a.Command = script(cmds, workCmd, work<<20 > in.Cur.Work)
 		a.Undo = script(undo, workUndo, in.Cur.Work > work<<20)
@@ -299,11 +303,13 @@ func loadDBAdviceFor(lang string, in loadDBInput) loadDBAdvice {
 	return a
 }
 
-// loadDBLimit: kleinste Speichergrenze (memory.max) des Dienstes, in dem der Serverprozess der eigenen Verbindung läuft
-// (pid aus pg_backend_pid), samt seiner Eltern; 0 = keine. ok = false, wenn kein lokaler Dienst diesen Prozess enthält
-// (entfernte Datenbank, auch hinter einem Tunnel, oder ohne Dienst gestartet) oder eine Grenze nicht lesbar ist. Der
-// Clustername allein beweist nichts; nennt er einen Debian-Cluster, muss der Dienst dazu passen.
-func loadDBLimit(root, cluster string, pid int) (low uint64, ok bool) {
+// loadDBLimit: kleinste Speichergrenze (memory.max) des Dienstes, in dem der Serverprozess der eigenen Verbindung läuft,
+// samt seiner Eltern (0 = keine), und der Name dieses Dienstes. ok = false, wenn kein lokaler Dienst den Prozess enthält
+// (entfernte Datenbank, auch hinter einem Tunnel, oder ohne Dienst gestartet) oder eine Grenze nicht lesbar ist. Nachweis:
+// die PID (pg_backend_pid) steht in cgroup.procs, und der lokale Prozess startete zur selben Zeit wie die Verbindung
+// (backend_start) – eine zufällig gleiche PID auf einem anderen Rechner reicht so nicht. Der Clustername allein beweist
+// nichts; nennt er einen Debian-Cluster, muss der Dienst dazu passen.
+func loadDBLimit(root, cluster string, pid int, started float64) (low uint64, name string, ok bool) {
 	top := filepath.Join(root, "sys", "fs", "cgroup")
 	system := filepath.Join(top, "system.slice")
 	unit := ""
@@ -316,8 +322,13 @@ func loadDBLimit(root, cluster string, pid int) (low uint64, ok bool) {
 			}
 		}
 	}
-	if m := loadClusterRe.FindStringSubmatch(cluster); unit == "" || (m != nil && filepath.Base(unit) != "postgresql@"+m[1]+"-"+m[2]+".service") {
-		return 0, false
+	name = filepath.Base(unit)
+	if m := loadClusterRe.FindStringSubmatch(cluster); unit == "" || !loadUnitRe.MatchString(name) ||
+		(m != nil && name != "postgresql@"+m[1]+"-"+m[2]+".service") {
+		return 0, "", false
+	}
+	if local, known := loadProcStarted(root, pid); !known || math.Abs(local-started) > 5 {
+		return 0, "", false
 	}
 	for dir := unit; dir != top && dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
 		b, err := os.ReadFile(filepath.Join(dir, "memory.max"))
@@ -325,7 +336,7 @@ func loadDBLimit(root, cluster string, pid int) (low uint64, ok bool) {
 			continue // ohne Speicher-Regler an dieser Stelle
 		}
 		if err != nil {
-			return 0, false
+			return 0, "", false
 		}
 		v := strings.TrimSpace(string(b))
 		if v == "max" {
@@ -333,13 +344,41 @@ func loadDBLimit(root, cluster string, pid int) (low uint64, ok bool) {
 		}
 		n, err := strconv.ParseUint(v, 10, 64)
 		if err != nil {
-			return 0, false
+			return 0, "", false
 		}
 		if low == 0 || n < low {
 			low = n
 		}
 	}
-	return low, true
+	return low, name, true
+}
+
+// loadProcStarted: Startzeit eines lokalen Prozesses (Sekunden seit 1970) aus /proc; die Ticks dort zählen 100 je Sekunde.
+func loadProcStarted(root string, pid int) (float64, bool) {
+	stat, err := os.ReadFile(filepath.Join(root, "proc", strconv.Itoa(pid), "stat"))
+	if err != nil {
+		return 0, false
+	}
+	// der Name in Klammern kann Leerzeichen enthalten; Feld 22 ist das zwanzigste dahinter
+	f := strings.Fields(string(stat[strings.LastIndexByte(string(stat), ')')+1:]))
+	if len(f) < 20 {
+		return 0, false
+	}
+	ticks, err := strconv.ParseFloat(f[19], 64)
+	if err != nil {
+		return 0, false
+	}
+	sys, err := os.ReadFile(filepath.Join(root, "proc", "stat"))
+	if err != nil {
+		return 0, false
+	}
+	for _, line := range strings.Split(string(sys), "\n") {
+		if v, found := strings.CutPrefix(line, "btime "); found {
+			boot, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+			return boot + ticks/100, err == nil
+		}
+	}
+	return 0, false
 }
 
 // loadDBServices: Speicher der anderen Dienste. Bekannt nur, wenn mindestens das PDH selbst gemessen ist.
@@ -361,6 +400,7 @@ func (h *Handler) loadDBOptimize(ctx context.Context, lang string, s sysload.Sam
 	in := loadDBInput{Origin: map[string]loadDBOrigin{}}
 	var addr string
 	var pid int
+	var started float64
 	fail := func(err error) loadDBAdvice {
 		h.loadWarn(err, "einstellungen der datenbank nicht lesbar")
 		return loadDBAdvice{Note: tr(lang, "Die Einstellungen der Datenbank sind gerade nicht lesbar.")}
@@ -368,8 +408,9 @@ func (h *Handler) loadDBOptimize(ctx context.Context, lang string, s sysload.Sam
 	if err := h.db.QueryRow(ctx, `SELECT pg_size_bytes(current_setting('shared_buffers')), pg_size_bytes(current_setting('effective_cache_size')),
 		pg_size_bytes(current_setting('work_mem')), current_setting('max_connections')::int, current_setting('max_parallel_workers_per_gather')::int,
 		COALESCE(current_setting('hash_mem_multiplier', true), '1')::float8, current_setting('port')::int, current_setting('cluster_name'),
-		COALESCE(host(inet_server_addr()), ''), pg_backend_pid()`).
-		Scan(&in.Cur.Shared, &in.Cur.Cache, &in.Cur.Work, &in.MaxConn, &in.Parallel, &in.HashMult, &in.Port, &in.Cluster, &addr, &pid); err != nil {
+		COALESCE(host(inet_server_addr()), ''), pg_backend_pid(),
+		COALESCE((SELECT extract(epoch FROM backend_start) FROM pg_stat_activity WHERE pid = pg_backend_pid()), 0)::float8`).
+		Scan(&in.Cur.Shared, &in.Cur.Cache, &in.Cur.Work, &in.MaxConn, &in.Parallel, &in.HashMult, &in.Port, &in.Cluster, &addr, &pid, &started); err != nil {
 		return fail(err)
 	}
 	if !loadLocalAddr(addr) {
@@ -396,8 +437,8 @@ func (h *Handler) loadDBOptimize(ctx context.Context, lang string, s sysload.Sam
 		in.Total = *s.MemTotal
 	}
 	in.Others, in.OthersKnown = loadDBServices(s.Services)
-	limit, ok := loadDBLimit("/", in.Cluster, pid)
-	in.Limit, in.LimitUnknown = limit, !ok
+	limit, unit, ok := loadDBLimit("/", in.Cluster, pid, started)
+	in.Limit, in.Unit, in.LimitUnknown = limit, unit, !ok
 	a := loadDBAdviceFor(lang, in)
 	a.Host, _ = os.Hostname()
 	return a

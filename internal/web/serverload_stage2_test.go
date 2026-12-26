@@ -68,7 +68,7 @@ func TestLoadSuggestCache(t *testing.T) {
 }
 
 func loadDBCase() loadDBInput {
-	return loadDBInput{Total: 8 << 30, Others: 2 << 30, OthersKnown: true, MaxConn: 100, Parallel: 2, HashMult: 2, Port: 5433, Cluster: "17/main",
+	return loadDBInput{Total: 8 << 30, Others: 2 << 30, OthersKnown: true, MaxConn: 100, Parallel: 2, HashMult: 2, Port: 5433, Cluster: "17/main", Unit: "postgresql@17-main.service",
 		Cur:    loadDBSettings{Shared: 128 << 20, Cache: 4096 << 20, Work: 1 << 20},
 		Origin: map[string]loadDBOrigin{"shared_buffers": {Source: "configuration file", File: "/etc/postgresql/17/main/postgresql.conf"}, "work_mem": {Source: "default"}}}
 }
@@ -156,7 +156,8 @@ func TestLoadDBAdvice(t *testing.T) {
 func TestLoadDBLimit(t *testing.T) {
 	root := t.TempDir()
 	const pid = 4711
-	if _, ok := loadDBLimit(root, "17/main", pid); ok {
+	const started = 1_000_000 + 500 // btime 1000000, 50000 Ticks
+	if _, _, ok := loadDBLimit(root, "17/main", pid, started); ok {
 		t.Fatal("ohne Dienst keine Zuordnung")
 	}
 	write := func(p, name, v string) {
@@ -168,17 +169,25 @@ func TestLoadDBLimit(t *testing.T) {
 	const unit, other = "system-postgresql.slice/postgresql@17-main.service", "system-postgresql.slice/postgresql@15-alt.service"
 	write("", "memory.max", "max")
 	write("system-postgresql.slice", "memory.max", "max")
+	proc := func(p, v string) {
+		f := filepath.Join(root, "proc", p, "stat")
+		if os.MkdirAll(filepath.Dir(f), 0o755) != nil || os.WriteFile(f, []byte(v), 0o644) != nil {
+			t.Fatal(p)
+		}
+	}
+	proc("", "cpu 1 2 3\nbtime 1000000\n")
+	proc("4711", "4711 (postgres: a) b) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 50000 1 1\n")
 	write(unit, "memory.max", "2147483648\n")
 	write(unit, "cgroup.procs", "100\n4711\n")
 	write(other, "memory.max", "1048576\n")
 	write(other, "cgroup.procs", "200\n47110\n")
 	for _, cluster := range []string{"17/main", ""} {
-		if n, ok := loadDBLimit(root, cluster, pid); !ok || n != 2<<30 {
+		if n, name, ok := loadDBLimit(root, cluster, pid, started+2); !ok || n != 2<<30 || name != "postgresql@17-main.service" {
 			t.Fatal("fremder Cluster zählt mit", cluster, n, ok)
 		}
 	}
 	write("system-postgresql.slice", "memory.max", "1073741824")
-	if n, ok := loadDBLimit(root, "17/main", pid); !ok || n != 1<<30 {
+	if n, _, ok := loadDBLimit(root, "17/main", pid, started); !ok || n != 1<<30 {
 		t.Fatal("Grenze der Eltern", n, ok)
 	}
 	// entfernte Datenbank (auch hinter einem Tunnel) mit gleichem oder ohne Clusternamen: kein lokaler Dienst passt
@@ -186,15 +195,31 @@ func TestLoadDBLimit(t *testing.T) {
 		cluster string
 		pid     int
 	}{{"17/main", 999}, {"", 999}, {"", 0}, {"16/main", pid}, {"15/alt", pid}} {
-		if _, ok := loadDBLimit(root, c.cluster, c.pid); ok {
+		if _, _, ok := loadDBLimit(root, c.cluster, c.pid, started); ok {
 			t.Fatal("nicht nachgewiesen", c)
 		}
 	}
+	// gleiche PID und gleicher Clustername auf einem fremden Rechner, aber zu anderer Zeit gestartet
+	for _, other := range []float64{0, started - 60, started + 60} {
+		if _, _, ok := loadDBLimit(root, "17/main", pid, other); ok {
+			t.Fatal("fremder Prozess", other)
+		}
+	}
 	write(unit, "memory.max", "kaputt")
-	if _, ok := loadDBLimit(root, "17/main", pid); ok {
+	if _, _, ok := loadDBLimit(root, "17/main", pid, started); ok {
 		t.Fatal("unlesbare Grenze")
 	}
+	// ohne bekannten Dienst nur der Hinweis; mit Dienst genau dieser im Befehl
 	in := loadDBCase()
+	in.Cluster, in.Unit = "", ""
+	if a := loadDBAdviceFor("de", in); a.Command != "" || a.Note == "" {
+		t.Fatalf("%+v", a)
+	}
+	in.Unit = "postgresql-16.service"
+	if a := loadDBAdviceFor("de", in); !strings.Contains(a.Command, "systemctl restart postgresql-16.service") {
+		t.Fatal(a.Command)
+	}
+	in = loadDBCase()
 	in.LimitUnknown = true
 	if a := loadDBAdviceFor("de", in); a.Command != "" || a.Note == "" {
 		t.Fatalf("%+v", a)
@@ -465,5 +490,20 @@ func TestLoadNCNode(t *testing.T) {
 	}
 	if node("https://cloud.firma.local/NC") == node("https://cloud.firma.local/nc") {
 		t.Error("zwei Pfade, ein Verlauf")
+	}
+}
+
+// Die Befehle hängen aneinander: scheitert einer (etwa der Neustart), läuft danach nichts mehr – auch beim Zurücknehmen.
+func TestLoadDBCommandsChained(t *testing.T) {
+	in := loadDBCase()
+	in.MaxConn, in.Cur.Shared, in.Cur.Work = 20, 4096<<20, 4<<20
+	a := loadDBAdviceFor("de", in)
+	for _, cmd := range []string{a.Command, a.Undo} {
+		lines := strings.Split(cmd, "\n")
+		for i, l := range lines {
+			if last := i == len(lines)-1; strings.HasSuffix(l, ` && \`) == last {
+				t.Fatalf("Zeile %d nicht verkettet:\n%s", i+1, cmd)
+			}
+		}
 	}
 }

@@ -143,7 +143,7 @@ within "$end" 5 systemctl daemon-reload
 restart "$end" || true
 healthy "$end" "$MB" "$POL" || exit 1
 changed=0
-journal_end || fail "Die neuen Werte laufen, ließen sich aber nicht sicher auf die Festplatte schreiben. Der nächste Auftrag nimmt sie zurück."
+journal_end || fail "Die neuen Werte laufen, ließen sich aber nicht sicher auf die Festplatte schreiben. Bitte die Werte prüfen."
 echo "### fertig: maxmemory $MEM, $POL, Dienstgrenze $MEMMAX"
 `
 
