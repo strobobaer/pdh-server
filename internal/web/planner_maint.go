@@ -392,7 +392,17 @@ func (h *Handler) PlannerVisitSaveWeb(w http.ResponseWriter, r *http.Request) {
 		if due, err = h.checkVisitDue(r, v, visitPerson(v, r.FormValue("assigned_to")), due, duedate.AnswerFrom(r, r.FormValue("confirm_due") == "1")); duedate.WriteFreeDay(w, err) {
 			return
 		}
-		if err := h.maint.MoveVisit(ctx, id, due, uid); err != nil {
+		// wechselt auch die Person, wird beides in einem Schritt gespeichert
+		assignee, current := r.FormValue("assigned_to"), derefOr(v.AssignedTo, "")
+		switch {
+		case uuidInPathRe.MatchString(assignee) && assignee != current:
+			err, staffed = h.maint.MoveStaffVisit(ctx, id, due, &assignee, v.GroupID, uid), true
+		case assignee == "-" && current != "":
+			err, staffed = h.maint.MoveStaffVisit(ctx, id, due, nil, v.GroupID, uid), true
+		default:
+			err = h.maint.MoveVisit(ctx, id, due, uid)
+		}
+		if err != nil {
 			back("", plannerVisitErr(err))
 			return
 		}
