@@ -641,7 +641,7 @@
     var slides = [], version = '', cur = -1, slideTimer = null, refreshTimer = null, stopped = false;
     var loadFails = 0; // Abfragen der Folienliste ohne Antwort in Folge
     // Meilensteinfolie: erst nach frischem Laden zeigen (eine zurückgenommene Freigabe gilt sofort).
-    var loadSeq = 0, pending = null; // {id, seq}: Folie wartet auf die Antwort der Abfrage ab seq
+    var loadSeq = 0, applied = 0, pending = null; // {id, seq}: Folie wartet auf die Antwort der Abfrage ab seq
 
     // Frei gestaltete Folie (Art dokument): Objekte in Prozent der Folie, Schrift in Prozent der Breite (cqw).
     var drawDoc = function (s) {
@@ -819,12 +819,14 @@
         })
         .then(function (d) {
           if (stopped) return;
+          if (seq < applied) return; // eine neuere Antwort gilt schon: sonst käme eine entzogene Freigabe zurück
           if (!d || !Array.isArray(d.slides)) { skipPending(seq); return; }
           // Die Seite trägt ihre frame-src-Regel im Kopf; kommt für die Folien eine andere, neu laden.
           if (typeof d.frame_csp === 'string' && stage && stage.dataset.frameCsp && d.frame_csp !== stage.dataset.frameCsp) {
             if (opts.onReload) opts.onReload('csp'); else location.reload();
             return;
           }
+          applied = seq;
           if (pending && seq >= pending.seq) pending = null;
           var same = d.version === version;
           var curId = cur >= 0 && slides[cur] ? slides[cur].id : null;

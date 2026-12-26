@@ -208,19 +208,20 @@ type msReminder struct {
 
 // remindMilestones: X Tage vor dem wirksamen Termin (projects.milestone_lead_days) einmal an die
 // verantwortliche Person; nach Ablauf an sie und die Projektleitung, dann wöchentlich. Nur an
-// Personen, die das Projekt sehen dürfen. Vor dem Senden wird die Erinnerung beansprucht (nur
-// bei unverändertem Stand), damit kein zweiter Lauf dasselbe schickt; kommt keine Nachricht an,
-// wird der Merker zurückgesetzt und der nächste Lauf versucht es wieder. Was beim Einspielen der
-// Erinnerungen schon überfällig war, bleibt still, bis sein Termin verschoben wird (Migration 507).
+// Personen, die das Projekt sehen dürfen (vor dem Vormerken und nochmals vor dem Versand geprüft).
+// Vor dem Senden wird die Erinnerung beansprucht (nur bei unverändertem Stand), damit kein zweiter
+// Lauf dasselbe schickt. Scheitert die Direktnachricht an eine Person, wird sie für diese nach
+// msRetryAfter nachgereicht (Migration 509); die E-Mail geht schon beim ersten Versuch an alle.
+// Was beim Einspielen der Erinnerungen schon überfällig war, bleibt still, bis sein Termin
+// verschoben wird (Migration 507).
 func (h *Handler) remindMilestones(ctx context.Context, now time.Time) {
 	local := now.In(workLocation)
 	if h.db == nil || local.Hour() < msRemindFrom {
 		return
 	}
 	today := local.Format(msDateLayout)
-	const eff = `COALESCE(m.forecast_date, m.planned_date)`
-	const open = `m.reached_date IS NULL AND m.status NOT IN ('reached', 'dropped') AND m.archived_at IS NULL
-		AND p.status::text NOT IN ('completed', 'paused')`
+	const eff, open = msEffective, msOpen
+	h.retryMilestoneReminders(ctx, now, today)
 	collect := func(missed bool, sql string, args ...any) []msReminder {
 		rows, err := h.db.Query(ctx, sql, args...)
 		if err != nil {
@@ -254,41 +255,151 @@ func (h *Handler) remindMilestones(ctx context.Context, now time.Time) {
 		if x.missed {
 			column = "notified_missed_at"
 		}
-		to := []string{x.responsible}
-		if x.missed {
-			to = append(to, x.lead)
-		}
-		to = slices.DeleteFunc(uniqueStrings(to), func(uid string) bool {
-			r, ok := h.userRequest(ctx, uid)
-			return !ok || !h.canViewRec(r, "project", x.project)
-		})
-		if len(to) == 0 {
+		if to, err := h.msRecipients(ctx, x.id, x.missed); err != nil || len(to) == 0 {
 			continue // niemand darf es sehen: nicht vormerken
 		}
-		// beanspruchen: nur, wenn Merker, Termin und Person unverändert sind und er noch offen ist
-		var claimed string
-		err := h.db.QueryRow(ctx, `UPDATE project_milestones m SET `+column+` = $2 FROM projects p
-			WHERE m.id = $1::uuid AND p.id = m.project_id AND `+open+`
-			  AND m.`+column+` IS NOT DISTINCT FROM $3 AND COALESCE(m.responsible_id::text, '') = $4 AND `+eff+` = $5::date
-			RETURNING m.id::text`, x.id, now, x.old, x.responsible, x.due).Scan(&claimed)
-		if errors.Is(err, pgx.ErrNoRows) {
+		// Ab dem Vormerken zählt der Stand auch bei einem Abbruch: Merker und Nachreichen ohne ctx.
+		bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		h.sendMilestoneReminder(ctx, bg, now, x, column, open, eff)
+		cancel()
+	}
+}
+
+const (
+	msEffective = `COALESCE(m.forecast_date, m.planned_date)`
+	msOpen      = `m.reached_date IS NULL AND m.status NOT IN ('reached', 'dropped') AND m.archived_at IS NULL
+		AND p.status::text NOT IN ('completed', 'paused')`
+	msRetryAfter = 15 * time.Minute
+)
+
+// msRecipients: wer die Erinnerung jetzt bekommen darf – die verantwortliche Person, nach Ablauf
+// auch die Projektleitung, jeweils mit Sicht auf das Projekt.
+func (h *Handler) msRecipients(ctx context.Context, mid string, missed bool) ([]string, error) {
+	var project, responsible, lead string
+	err := h.db.QueryRow(ctx, `SELECT p.id::text, COALESCE(m.responsible_id::text, ''), COALESCE(p.responsible_to::text, '')
+		FROM project_milestones m JOIN projects p ON p.id = m.project_id WHERE m.id = $1::uuid`, mid).Scan(&project, &responsible, &lead)
+	if err != nil {
+		componentLog("projekte").Warn().Err(err).Msg("meilenstein-erinnerung: empfänger")
+		return nil, err
+	}
+	to := []string{responsible}
+	if missed {
+		to = append(to, lead)
+	}
+	return slices.DeleteFunc(uniqueStrings(to), func(uid string) bool {
+		if uid == "" {
+			return true
+		}
+		r, ok := h.userRequest(ctx, uid)
+		return !ok || !h.canViewRec(r, "project", project)
+	}), nil
+}
+
+func msReminderText(name, projectName, project, due string, missed bool) string {
+	head := "Meilenstein „" + name + "“ ist am " + isoToDE(due) + " fällig"
+	if missed {
+		head = "Meilenstein „" + name + "“ ist überfällig (Termin " + isoToDE(due) + ")"
+	}
+	return head + " – Projekt „" + projectName + "“: /projects/" + project + "?tab=milestones"
+}
+
+func (h *Handler) sendMilestoneReminder(ctx, bg context.Context, now time.Time, x msReminder, column, open, eff string) {
+	// beanspruchen: nur, wenn Merker, Termin und Person unverändert sind und er noch offen ist
+	var claimed string
+	err := h.db.QueryRow(bg, `UPDATE project_milestones m SET `+column+` = $2 FROM projects p
+		WHERE m.id = $1::uuid AND p.id = m.project_id AND `+open+`
+		  AND m.`+column+` IS NOT DISTINCT FROM $3 AND COALESCE(m.responsible_id::text, '') = $4 AND `+eff+` = $5::date
+		RETURNING m.id::text`, x.id, now, x.old, x.responsible, x.due).Scan(&claimed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return
+	}
+	if err != nil {
+		componentLog("projekte").Warn().Err(err).Msg("meilenstein-erinnerung vormerken")
+		return
+	}
+	unclaim := func() {
+		if _, err := h.db.Exec(bg, `UPDATE project_milestones SET `+column+` = $3 WHERE id = $1::uuid AND `+column+` = $2`, x.id, now, x.old); err != nil {
+			componentLog("projekte").Warn().Err(err).Msg("meilenstein-erinnerung zurücknehmen")
+		}
+	}
+	// unmittelbar vor dem Versand erneut: Leitung und Sicht können sich geändert haben
+	to, err := h.msRecipients(ctx, x.id, x.missed)
+	if err != nil || len(to) == 0 {
+		unclaim()
+		return
+	}
+	if _, err := h.db.Exec(bg, `DELETE FROM milestone_reminder_retry WHERE milestone_id = $1::uuid AND missed = $2`, x.id, x.missed); err != nil {
+		componentLog("projekte").Warn().Err(err).Msg("meilenstein-erinnerung: altes nachreichen verwerfen")
+	}
+	body := msReminderText(x.name, x.projectName, x.project, x.due, x.missed)
+	sent, lost := 0, false
+	for _, uid := range to {
+		if h.systemChat(ctx, []string{uid}, body) > 0 {
+			sent++
 			continue
 		}
-		if err != nil {
-			componentLog("projekte").Warn().Err(err).Msg("meilenstein-erinnerung vormerken")
-			continue
+		if _, err := h.db.Exec(bg, `INSERT INTO milestone_reminder_retry (milestone_id, user_id, missed, due, created_at, not_before)
+			VALUES ($1::uuid, $2::uuid, $3, $4::date, $5, $6)
+			ON CONFLICT (milestone_id, user_id, missed) DO UPDATE SET due = EXCLUDED.due, created_at = EXCLUDED.created_at, not_before = EXCLUDED.not_before`,
+			x.id, uid, x.missed, x.due, now, now.Add(msRetryAfter)); err != nil {
+			componentLog("projekte").Warn().Err(err).Msg("meilenstein-erinnerung zum nachreichen merken")
+			lost = true
 		}
-		head := "Meilenstein „" + x.name + "“ ist am " + isoToDE(x.due) + " fällig"
-		if x.missed {
-			head = "Meilenstein „" + x.name + "“ ist überfällig (Termin " + isoToDE(x.due) + ")"
-		}
-		body := head + " – Projekt „" + x.projectName + "“: /projects/" + x.project + "?tab=milestones"
-		if h.systemChat(ctx, to, body) == 0 {
-			if _, err := h.db.Exec(ctx, `UPDATE project_milestones SET `+column+` = $3 WHERE id = $1::uuid AND `+column+` = $2`, x.id, now, x.old); err != nil {
-				componentLog("projekte").Warn().Err(err).Msg("meilenstein-erinnerung zurücknehmen")
+	}
+	if lost && sent == 0 {
+		unclaim() // nichts angekommen und nicht gemerkt: der nächste Lauf versucht alles erneut
+		return
+	}
+	h.mailSystemNotify(bg, to, body)
+}
+
+// retryMilestoneReminders reicht gescheiterte Direktnachrichten nach. Erledigtes, Verschobenes, ein
+// verstrichener Vorwarntermin und Personen ohne Zuständigkeit oder Sicht fallen weg.
+func (h *Handler) retryMilestoneReminders(ctx context.Context, now time.Time, today string) {
+	if _, err := h.db.Exec(ctx, `DELETE FROM milestone_reminder_retry WHERE created_at < $1`, now.Add(-msMissedRepeat)); err != nil {
+		componentLog("projekte").Warn().Err(err).Msg("meilenstein-erinnerungen aufräumen")
+		return
+	}
+	// beanspruchen: ein zweiter Lauf bekommt dieselben Zeilen nicht
+	rows, err := h.db.Query(ctx, `UPDATE milestone_reminder_retry SET not_before = $2 WHERE not_before <= $1
+		RETURNING milestone_id::text, user_id::text, missed, to_char(due, 'YYYY-MM-DD')`, now, now.Add(msRetryAfter))
+	if err != nil {
+		componentLog("projekte").Warn().Err(err).Msg("meilenstein-erinnerungen nachreichen")
+		return
+	}
+	type retry struct {
+		mid, uid, due string
+		missed        bool
+	}
+	var list []retry
+	var x retry
+	if _, err := pgx.ForEachRow(rows, []any{&x.mid, &x.uid, &x.missed, &x.due}, func() error {
+		list = append(list, x)
+		return nil
+	}); err != nil {
+		componentLog("projekte").Warn().Err(err).Msg("meilenstein-erinnerungen nachreichen")
+		return
+	}
+	for _, x := range list {
+		var name, project, projectName string
+		err := h.db.QueryRow(ctx, `SELECT m.name, p.id::text, p.name FROM project_milestones m JOIN projects p ON p.id = m.project_id
+			WHERE m.id = $1::uuid AND `+msOpen+` AND `+msEffective+` = $2::date AND ($3 OR `+msEffective+` >= $4::date)`,
+			x.mid, x.due, x.missed, today).Scan(&name, &project, &projectName)
+		if err == nil {
+			to, rerr := h.msRecipients(ctx, x.mid, x.missed)
+			if rerr != nil {
+				continue
 			}
+			if slices.Contains(to, x.uid) && h.systemChat(ctx, []string{x.uid}, msReminderText(name, projectName, project, x.due, x.missed)) == 0 {
+				continue // später noch einmal
+			}
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			componentLog("projekte").Warn().Err(err).Msg("meilenstein-erinnerung nachreichen")
 			continue
 		}
-		h.mailSystemNotify(ctx, to, body)
+		if _, err := h.db.Exec(context.WithoutCancel(ctx), `DELETE FROM milestone_reminder_retry
+			WHERE milestone_id = $1::uuid AND user_id = $2::uuid AND missed = $3`, x.mid, x.uid, x.missed); err != nil {
+			componentLog("projekte").Warn().Err(err).Msg("meilenstein-erinnerung nachgereicht, merker nicht entfernt")
+		}
 	}
 }

@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -619,17 +620,25 @@ func (h *Handler) msLoad(ctx context.Context, projectID, mid string) (milestoneV
 	return m, err == nil
 }
 
+// msLoadFail: nur eine fehlende Zeile heißt „gibt es nicht mehr“, nicht ein Sperr- oder Datenbankfehler.
+func msLoadFail(err error) string {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "Diesen Meilenstein gibt es nicht mehr."
+	}
+	return database.UserError(err).Error()
+}
+
 // msLoadLocked sperrt den Meilenstein bis zum Ende der Transaktion und liest ihn danach: eine
 // gleichzeitige Freigabe (Festsetzen) ist dann entweder sichtbar oder wartet.
-func msLoadLocked(ctx context.Context, tx pgx.Tx, projectID, mid string) (milestoneView, bool) {
+func msLoadLocked(ctx context.Context, tx pgx.Tx, projectID, mid string) (milestoneView, error) {
 	if !bareUUIDRe.MatchString(mid) {
-		return milestoneView{}, false
+		return milestoneView{}, pgx.ErrNoRows
 	}
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM project_milestones WHERE id = $1::uuid AND project_id = $2::uuid FOR UPDATE`, mid, projectID); err != nil {
-		return milestoneView{}, false
+		return milestoneView{}, err
 	}
 	m, err := scanMilestone(tx.QueryRow(ctx, milestoneSelect+` WHERE m.id = $1::uuid AND m.project_id = $2::uuid`, mid, projectID), msToday())
-	return m, err == nil
+	return m, err
 }
 
 // MilestoneUpdateWeb: POST /projects/{id}/milestones/{mid} – Stammdaten ändern.
@@ -642,23 +651,25 @@ func (h *Handler) MilestoneUpdateWeb(w http.ResponseWriter, r *http.Request) {
 		h.msReply(w, r, id, msNoEdit, false)
 		return
 	}
+	// Prüfungen über den Verbindungspool vor der Zeilensperre
+	in, bad := h.msParse(r)
+	personOK := bad != "" || h.msPersonOK(r.Context(), in.Responsible)
 	tx, err := h.db.Begin(r.Context())
 	if err != nil {
 		h.msReply(w, r, id, database.UserError(err).Error(), false)
 		return
 	}
 	defer tx.Rollback(context.WithoutCancel(r.Context()))
-	old, found := msLoadLocked(r.Context(), tx, id, mid)
-	if !found {
-		h.msReply(w, r, id, "Diesen Meilenstein gibt es nicht mehr.", false)
+	old, err := msLoadLocked(r.Context(), tx, id, mid)
+	if err != nil {
+		h.msReply(w, r, id, msLoadFail(err), false)
 		return
 	}
-	in, bad := h.msParse(r)
 	if bad != "" {
 		h.msReply(w, r, id, bad, false)
 		return
 	}
-	if in.Responsible != old.ResponsibleID && !h.msPersonOK(r.Context(), in.Responsible) {
+	if in.Responsible != old.ResponsibleID && !personOK {
 		h.msReply(w, r, id, "Diese Person kann nicht verantwortlich sein.", false)
 		return
 	}
@@ -708,19 +719,19 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.msWriteGate(w, r, id) {
 		return
 	}
+	u := getUser(r)
+	edit := h.mayEditMilestones(r, id) // über den Verbindungspool, deshalb vor der Zeilensperre
 	tx, err := h.db.Begin(r.Context())
 	if err != nil {
 		h.msReply(w, r, id, database.UserError(err).Error(), false)
 		return
 	}
 	defer tx.Rollback(context.WithoutCancel(r.Context()))
-	m, found := msLoadLocked(r.Context(), tx, id, mid)
-	if !found {
-		h.msReply(w, r, id, "Diesen Meilenstein gibt es nicht mehr.", false)
+	m, err := msLoadLocked(r.Context(), tx, id, mid)
+	if err != nil {
+		h.msReply(w, r, id, msLoadFail(err), false)
 		return
 	}
-	u := getUser(r)
-	edit := h.mayEditMilestones(r, id)
 	responsible := u != nil && m.ResponsibleID != "" && m.ResponsibleID == u.ID
 	if !edit && !responsible {
 		h.msReply(w, r, id, msNoEdit, false)

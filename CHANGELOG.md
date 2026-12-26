@@ -16,7 +16,7 @@ im Kapitel „Versionen & Updates“ an.
 - Projektprotokoll und Meilensteinprotokoll mit Entwurf, Freigabe, Versand, Zeitplan, PDF, Word und Excel; Teilnehmende und Beschlüsse lassen sich am Entwurf eintragen.
 - Widget „Nächste Meilensteine“ für die Startseite.
 - Folie „Meilensteine eines Projekts“ für den Infobildschirm, nur für dafür freigegebene Projekte und nur mit Name und Termin.
-- Erinnerungen an Meilensteine: vor dem Termin an die verantwortliche Person, nach Ablauf auch an die Projektleitung und dann wöchentlich.
+- Erinnerungen an Meilensteine: vor dem Termin an die verantwortliche Person, nach Ablauf auch an die Projektleitung und dann wöchentlich. Eine nicht zugestellte Chat-Nachricht wird nachgereicht.
 - Meilensteine, die beim Update schon überfällig sind, bleiben still; erst ein verschobener Termin wird wieder erinnert.
 
 ### Geändert
