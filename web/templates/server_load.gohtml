@@ -219,7 +219,7 @@
   {{if eq .Section "datenbank"}}{{with .Advice}}
   <section class="card"><h2><i class="ti ti-adjustments"></i> {{t "Optimierung"}}</h2>
     <p class="sl-note">{{t "Nur Vorschläge: Das PDH ändert an der Datenbank nichts."}}</p>
-    {{if .Note}}<p class="sl-note">{{.Note}}</p>{{else}}
+    {{with .Note}}<p class="sl-note">{{.}}</p>{{end}}{{if .Rows}}
     <div class="sl-scroll"><table class="sl-table">
       <thead><tr><th>{{t "Wert"}}</th><th>{{t "jetzt"}}</th><th>{{t "Vorschlag"}}</th><th>{{t "Begründung"}}</th></tr></thead><tbody>
       {{range .Rows}}<tr><td><code>{{.Name}}</code></td><td>{{.Now}}</td><td>{{if .Fits}}{{t "passt"}} <span class="sl-note">({{.Suggest}})</span>{{else}}<b>{{.Suggest}}</b>{{end}}</td><td>{{.Why}}</td></tr>{{end}}

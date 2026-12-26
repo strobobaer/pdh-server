@@ -119,8 +119,12 @@ const loadNCFetchWait = 30 * time.Second
 // loadNCNode: Reihe der Nextcloud-Werte (keine Zeile in server_load_node: kein Server). Je Anbindung eine eigene: eine
 // andere Nextcloud (BASEURL) schreibt den alten Verlauf nicht fort.
 func loadNCNode() string {
-	u := strings.ToLower(strings.TrimRight(strings.TrimSpace(os.Getenv("PDH_NEXTCLOUD_BASEURL")), "/"))
-	sum := sha256.Sum256([]byte(u))
+	addr := strings.TrimRight(strings.TrimSpace(os.Getenv("PDH_NEXTCLOUD_BASEURL")), "/")
+	if u, err := url.Parse(addr); err == nil { // nur Schema und Host ohne Groß-/Kleinschreibung, der Pfad zählt genau
+		u.Scheme, u.Host = strings.ToLower(u.Scheme), strings.ToLower(u.Host)
+		addr = u.String()
+	}
+	sum := sha256.Sum256([]byte(addr))
 	return "nc:" + hex.EncodeToString(sum[:6])
 }
 

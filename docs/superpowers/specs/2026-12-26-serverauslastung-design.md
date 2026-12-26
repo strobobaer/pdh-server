@@ -113,8 +113,9 @@ Andere Rechner, NAS und Switches; automatische Änderungen ohne Bestätigung; Be
 - Die Werte vom Rechner und der Schnittstelle gelten nur als dieselbe Nextcloud, wenn „serverinfo“ antwortet. Fällt sie aus,
   werden Ordnergröße und Alter der Hintergrundaufgaben in dieser Zeit nicht in den Verlauf geschrieben.
 - Je Anbindung (BASEURL) ein eigener Verlauf; nach einem Wechsel wird der alte nicht mehr gezeigt.
-- Die Datenbank-Grenze (MemoryMax) kommt aus dem Dienst des verbundenen Clusters; ohne eindeutige Zuordnung (z. B. von Hand
-  gestarteter Server, mehrere Dienste ohne `cluster_name`) gibt es keinen Befehl. `work_mem` wird als Worst Case über alle
+- Die Datenbank-Grenze (MemoryMax) kommt aus dem Dienst, in dem der Serverprozess der PDH-Verbindung nachweislich läuft
+  (`cgroup.procs`); sonst (entfernte Datenbank, Container, von Hand gestarteter Server) gibt es keinen Befehl. Ein höheres
+  `work_mem` steht in den Befehlen hinter dem Neustart. `work_mem` wird als Worst Case über alle
   Verbindungen gerechnet; bei vielen Verbindungen gibt es deshalb oft nur einen Hinweis.
 - Keine neuen Warnungen. Offen: Browserprüfung und Probe an einem echten Linux-Server (Valkey-Neustart, `occ`, „serverinfo“).
 

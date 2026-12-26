@@ -118,8 +118,7 @@ on_exit() {
     set +e
     if [[ "$changed" == 1 ]]; then
         rc=1
-        if journal_restore; then
-            journal_end
+        if journal_restore && journal_end; then
             echo "FEHLER: Mit den neuen Werten lief der Zwischenspeicher nicht. Der alte Stand ist wiederhergestellt ($OMB MB, $OPOL)." >&2
         else
             echo "FEHLER: Mit den neuen Werten lief der Zwischenspeicher nicht, und der alte Stand ließ sich nicht vollständig wiederherstellen. Sicherungen: $META/tune.conf und $META/tune.unit (systemctl status valkey-pdh)." >&2
@@ -144,7 +143,7 @@ within "$end" 5 systemctl daemon-reload
 restart "$end" || true
 healthy "$end" "$MB" "$POL" || exit 1
 changed=0
-journal_end
+journal_end || fail "Die neuen Werte laufen, ließen sich aber nicht sicher auf die Festplatte schreiben. Der nächste Auftrag nimmt sie zurück."
 echo "### fertig: maxmemory $MEM, $POL, Dienstgrenze $MEMMAX"
 `
 

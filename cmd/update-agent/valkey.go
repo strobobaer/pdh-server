@@ -145,8 +145,13 @@ journal_begin() { # alte-MB altes-Verfahren
     mv -f -- "$META/tune.pending.neu" "$META/tune.pending"
     sync
 }
-# zuerst die Marke: ohne sie gelten die Kopien als verbraucht
+# Marke und Kopien verfallen erst, wenn Dateien und Ordner auf der Platte sind (sync -- meldet Fehler).
+# Zuerst die Marke: ohne sie gelten die Kopien als verbraucht.
 journal_end() {
+    local p
+    for p in "$CONF/valkey-pdh.conf" "$UNIT" "$CONF" "$(dirname "$UNIT")"; do
+        [[ ! -e "$p" ]] || sync -- "$p" || return 1
+    done
     rm -f -- "$META/tune.pending" "$META/tune.pending.neu"
     rm -f -- "$META/tune.conf" "$META/tune.unit"
 }
@@ -168,7 +173,7 @@ journal_recover() {
     local rc=0
     journal_restore || rc=$?
     (( rc == 0 )) || return "$rc"
-    journal_end
+    journal_end || return 2
     echo "### Ein unterbrochenes Umstellen wurde zurückgenommen: Die vorherigen Einstellungen sind wieder eingetragen."
 }
 `
@@ -213,7 +218,7 @@ fi
 if [[ "$own" == 1 ]]; then
     rc=0
     journal_recover || rc=$?
-    if (( rc == 1 )); then journal_end; elif (( rc != 0 )); then fail "Ein unterbrochenes Umstellen ließ sich nicht zurücknehmen. Sicherungen: $META/tune.conf und $META/tune.unit."; fi
+    if (( rc == 1 )); then journal_end || fail "Die Einstellungen ließen sich nicht sicher schreiben. Es wurde nichts weiter verändert."; elif (( rc != 0 )); then fail "Ein unterbrochenes Umstellen ließ sich nicht zurücknehmen. Sicherungen: $META/tune.conf und $META/tune.unit."; fi
 fi
 if [[ ! -x "$BIN" ]]; then
     command -v apt-get >/dev/null 2>&1 || fail "Dieses System hat keinen apt-Paketmanager. Valkey bitte von Hand installieren oder einen externen Valkey eintragen."
@@ -379,7 +384,7 @@ fi
 if [[ "$failed" != 0 ]]; then
     fail "Das Entfernen war nicht vollständig. Der Besitznachweis bleibt erhalten; bitte erneut versuchen."
 fi
-journal_end
+journal_end || fail "Das Entfernen ließ sich nicht sicher schreiben. Der Besitznachweis bleibt erhalten; bitte erneut versuchen."
 rm -f -- "$MARKER"
 rmdir -- "$META" 2>/dev/null || true
 echo "### fertig: Das Betriebssystem-Paket valkey-server und sein Dienst bleiben unberührt"

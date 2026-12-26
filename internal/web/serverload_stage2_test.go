@@ -152,36 +152,46 @@ func TestLoadDBAdvice(t *testing.T) {
 	}
 }
 
-// Grenze nur vom Dienst der verbundenen Datenbank samt Eltern; ohne eindeutige Zuordnung keine Aussage.
+// Grenze nur vom Dienst, in dem der Prozess der eigenen Verbindung läuft, samt Eltern; ohne diesen Nachweis keine Aussage.
 func TestLoadDBLimit(t *testing.T) {
 	root := t.TempDir()
-	if _, ok := loadDBLimit(root, "17/main"); ok {
+	const pid = 4711
+	if _, ok := loadDBLimit(root, "17/main", pid); ok {
 		t.Fatal("ohne Dienst keine Zuordnung")
 	}
-	set := func(p, v string) {
-		f := filepath.Join(root, "sys/fs/cgroup/system.slice", p, "memory.max")
+	write := func(p, name, v string) {
+		f := filepath.Join(root, "sys/fs/cgroup/system.slice", p, name)
 		if os.MkdirAll(filepath.Dir(f), 0o755) != nil || os.WriteFile(f, []byte(v), 0o644) != nil {
 			t.Fatal(p)
 		}
 	}
-	set("", "max")
-	set("system-postgresql.slice", "max")
-	set("system-postgresql.slice/postgresql@17-main.service", "2147483648\n")
-	set("system-postgresql.slice/postgresql@15-alt.service", "1048576\n")
-	if n, ok := loadDBLimit(root, "17/main"); !ok || n != 2<<30 {
-		t.Fatal("fremder Cluster zählt mit", n, ok)
-	}
-	set("system-postgresql.slice", "1073741824")
-	if n, ok := loadDBLimit(root, "17/main"); !ok || n != 1<<30 {
-		t.Fatal("Grenze der Eltern", n, ok)
-	}
-	for _, cluster := range []string{"", "16/main"} {
-		if _, ok := loadDBLimit(root, cluster); ok {
-			t.Fatal("nicht eindeutig", cluster)
+	const unit, other = "system-postgresql.slice/postgresql@17-main.service", "system-postgresql.slice/postgresql@15-alt.service"
+	write("", "memory.max", "max")
+	write("system-postgresql.slice", "memory.max", "max")
+	write(unit, "memory.max", "2147483648\n")
+	write(unit, "cgroup.procs", "100\n4711\n")
+	write(other, "memory.max", "1048576\n")
+	write(other, "cgroup.procs", "200\n47110\n")
+	for _, cluster := range []string{"17/main", ""} {
+		if n, ok := loadDBLimit(root, cluster, pid); !ok || n != 2<<30 {
+			t.Fatal("fremder Cluster zählt mit", cluster, n, ok)
 		}
 	}
-	set("system-postgresql.slice/postgresql@17-main.service", "kaputt")
-	if _, ok := loadDBLimit(root, "17/main"); ok {
+	write("system-postgresql.slice", "memory.max", "1073741824")
+	if n, ok := loadDBLimit(root, "17/main", pid); !ok || n != 1<<30 {
+		t.Fatal("Grenze der Eltern", n, ok)
+	}
+	// entfernte Datenbank (auch hinter einem Tunnel) mit gleichem oder ohne Clusternamen: kein lokaler Dienst passt
+	for _, c := range []struct {
+		cluster string
+		pid     int
+	}{{"17/main", 999}, {"", 999}, {"", 0}, {"16/main", pid}, {"15/alt", pid}} {
+		if _, ok := loadDBLimit(root, c.cluster, c.pid); ok {
+			t.Fatal("nicht nachgewiesen", c)
+		}
+	}
+	write(unit, "memory.max", "kaputt")
+	if _, ok := loadDBLimit(root, "17/main", pid); ok {
 		t.Fatal("unlesbare Grenze")
 	}
 	in := loadDBCase()
@@ -189,6 +199,36 @@ func TestLoadDBLimit(t *testing.T) {
 	if a := loadDBAdviceFor("de", in); a.Command != "" || a.Note == "" {
 		t.Fatalf("%+v", a)
 	}
+}
+
+// Kein Zwischenstand über dem Budget: ein höheres work_mem kommt erst, nachdem die Datenbank mit dem neuen
+// shared_buffers neu gestartet ist – auch wenn jemand vorher die Einstellungen neu lädt.
+func TestLoadDBAdviceWorkAfterRestart(t *testing.T) {
+	order := func(cmd string, parts ...string) {
+		t.Helper()
+		last := -1
+		for _, p := range parts {
+			i := strings.Index(cmd, p)
+			if i <= last {
+				t.Fatalf("Reihenfolge %q:\n%s", parts, cmd)
+			}
+			last = i
+		}
+	}
+	const restart, reload = "systemctl restart", "pg_reload_conf"
+	in := loadDBCase()
+	in.MaxConn, in.Cur.Shared, in.Cur.Work = 20, 4096<<20, 4<<20
+	a := loadDBAdviceFor("de", in)
+	order(a.Command, "SET shared_buffers", restart, "SET work_mem = '8MB'", reload)
+	order(a.Undo, "work_mem", restart)
+	if strings.Contains(a.Undo, reload) {
+		t.Fatal(a.Undo)
+	}
+	// umgekehrt beim Zurücknehmen
+	in.Cur.Shared, in.Cur.Work = 128<<20, 64<<20
+	a = loadDBAdviceFor("de", in)
+	order(a.Command, "SET work_mem", restart)
+	order(a.Undo, "shared_buffers", restart, "work_mem", reload)
 }
 
 // Nur PostgreSQL gemessen sagt nichts über die anderen Dienste.
@@ -243,6 +283,12 @@ func TestLoadNCViewReasons(t *testing.T) {
 		t.Fatal(x)
 	}
 	if x := find(v, "Aktive Benutzer (24 Stunden)"); !strings.Contains(x.Note, "antwortet nicht") {
+		t.Fatal(x)
+	}
+	// nur die Abfrage der Hintergrundaufgaben lief in die Zeitgrenze: der Grund, nicht „noch kein Lauf“
+	local.Agent.Partial, local.Agent.LastCron = true, 0
+	v = loadNCViewOf("de", local, nil, now)
+	if x := find(v, "Letzter Lauf der Hintergrundaufgaben"); !strings.Contains(x.Note, "nicht rechtzeitig") {
 		t.Fatal(x)
 	}
 	if loadNCViewOf("de", loadNCSnapshot{}, nil, now).Connected {
@@ -386,6 +432,10 @@ func TestLoadDBAdviceEndState(t *testing.T) {
 		if a.Command != "" || a.Note == "" {
 			t.Errorf("%s: %q / %q", name, a.Command, a.Note)
 		}
+		// die harmlose Zeile bleibt sichtbar, auch wenn es keinen Befehl gibt
+		if len(a.Rows) != 3 || a.Rows[2].Name != "effective_cache_size" {
+			t.Errorf("%s: %+v", name, a.Rows)
+		}
 		for _, r := range a.Rows {
 			if r.Name != "effective_cache_size" && r.Fits {
 				t.Errorf("%s: %s gilt als passend", name, r.Name)
@@ -401,5 +451,19 @@ func TestLoadNCSameNeedsServerInfo(t *testing.T) {
 		Agent: loadNCAgent{Local: true, Version: "30.0.4.1", Hosts: []string{"cloud.firma.local"}, DataBytes: 1, DataAt: time.Now()}}
 	if loadNCSame(s) || !loadNCViewOf("de", s, nil, time.Now()).Split {
 		t.Fatal("allein nach dem Namen zusammengeführt")
+	}
+}
+
+// Schema und Host der Anbindung zählen ohne Groß-/Kleinschreibung, der Pfad nicht.
+func TestLoadNCNode(t *testing.T) {
+	node := func(u string) string {
+		t.Setenv("PDH_NEXTCLOUD_BASEURL", u)
+		return loadNCNode()
+	}
+	if node("HTTPS://Cloud.Firma.local/nc/") != node("https://cloud.firma.local/nc") {
+		t.Error("Schema und Host")
+	}
+	if node("https://cloud.firma.local/NC") == node("https://cloud.firma.local/nc") {
+		t.Error("zwei Pfade, ein Verlauf")
 	}
 }

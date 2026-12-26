@@ -37,7 +37,11 @@ func newTuneBox(t *testing.T) *tuneBox {
 		"meminfo":                 "MemTotal:        8388608 kB\n",
 		"bin/stat":                "#!/usr/bin/env bash\necho '0 0 644'\n",
 		"bin/flock":               "#!/usr/bin/env bash\nexit 0\n",
-		"bin/sync":                "#!/usr/bin/env bash\nexit 0\n",
+		// protokolliert; FAIL_SYNC lässt nur das gezielte Schreiben der zurückgeholten Dateien scheitern
+		"bin/sync": `#!/usr/bin/env bash
+echo "sync $*" >> "$BOX/log"
+[[ -z "$FAIL_SYNC" || "$1" != -- ]]
+`,
 		// restart lädt die Werte aus der Datei – außer der Wert FAIL_MB, den „verträgt“ der Dienst nicht
 		"bin/systemctl": `#!/usr/bin/env bash
 [[ "$1" == restart ]] || exit 0
@@ -88,7 +92,7 @@ mv() { command mv "$@"; local r=$?; mvn=$((mvn+1)); if [[ "$mvn" == "$KILL_AT" ]
 	cmd := exec.CommandContext(ctx, b.bash, f)
 	cmd.WaitDelay = time.Second
 	cmd.Env = append(os.Environ(), append([]string{"BOX=" + b.dir, "PDH_VALKEY_MB=" + strconv.Itoa(mb), "PDH_VALKEY_POLICY=allkeys-lfu",
-		"KILL_AT=" + strconv.Itoa(killAt), "FAIL_MB=none", "VK_HANG="}, env...)...)
+		"KILL_AT=" + strconv.Itoa(killAt), "FAIL_MB=none", "VK_HANG=", "FAIL_SYNC="}, env...)...)
 	cmd.Stdin = strings.NewReader("abcdefghijklmnopqrstuvwxyz123456\n")
 	out, _ := cmd.CombinedOutput()
 	return string(out)
@@ -143,5 +147,40 @@ func TestValkeyTuneRollbackStaysWithinBudget(t *testing.T) {
 	}
 	if b.state() != before || !strings.Contains(out, "alte Stand") {
 		t.Errorf("Rückweg: %s\n%s", b.state(), out)
+	}
+}
+
+// Marke und Sicherungen verschwinden erst, wenn Dateien und Verzeichnisse auf der Platte sind.
+func TestValkeyTuneSyncsBeforeForgetting(t *testing.T) {
+	b := newTuneBox(t)
+	before := b.state()
+	out := b.run(valkeyTuneInner, 256, 0, "FAIL_MB=256", "FAIL_SYNC=1")
+	if b.state() != before {
+		t.Fatalf("Rückweg: %s\n%s", b.state(), out)
+	}
+	for _, f := range []string{"tune.pending", "tune.conf", "tune.unit"} {
+		if _, err := os.Stat(filepath.Join(b.dir, "meta", f)); err != nil {
+			t.Errorf("%s gelöscht, obwohl das Schreiben scheiterte\n%s", f, out)
+		}
+	}
+	// gelingt das Schreiben, sind beide Dateien und ihre Ordner dabei
+	b = newTuneBox(t)
+	out = b.run(valkeyTuneInner, 256, 0)
+	log, _ := os.ReadFile(filepath.Join(b.dir, "log"))
+	for _, want := range []string{b.conf, b.unit, b.dir + "/conf", b.dir + "/unit"} {
+		if !strings.Contains(string(log), "sync -- "+want+"\n") {
+			t.Errorf("nicht geschrieben: %s\n%s\n%s", want, log, out)
+		}
+	}
+}
+
+// Die Sperre gilt hostweit: Sie hält das Skript selbst (flock), nicht der Agent – eine weiterlaufende Unit sperrt also auch
+// nach seinem Neustart. Jedes Skript nimmt sie, bevor es etwas anfasst.
+func TestValkeyScriptsHoldHostLock(t *testing.T) {
+	for name, s := range map[string]string{"tune": valkeyTuneInner, "recover": valkeyRecoverInner, "install": valkeyInstallInner, "remove": valkeyRemoveInner} {
+		lock := strings.Index(s, "flock -n 9 || fail")
+		if !strings.HasPrefix(s, valkeyHelpers) || lock < 0 || !strings.Contains(s[:lock], "exec 9>/run/pdh-valkey-job.lock") || lock > strings.Index(s, "journal_begin()") {
+			t.Errorf("%s: ohne hostweite Sperre vor der Arbeit", name)
+		}
 	}
 }

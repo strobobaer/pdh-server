@@ -230,7 +230,10 @@ func loadNCViewOf(lang string, s loadNCSnapshot, php *sysload.Service, now time.
 
 	cron, cronWhy, level := "", why, ""
 	if s.Agent.Local {
-		cronWhy = tr(lang, "Noch kein Lauf vermerkt")
+		// lief die Abfrage in die Zeitgrenze, ist „kein Lauf“ nicht gesagt
+		if !s.Agent.Partial || s.Agent.LastCron > 0 {
+			cronWhy = tr(lang, "Noch kein Lauf vermerkt")
+		}
 		if age, ok := loadNCCronAge(s.Agent, now); ok {
 			cron = tr(lang, "vor %s", loadDuration(age*60))
 			if s.Agent.CronMode == "cron" {
