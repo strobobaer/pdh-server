@@ -6,6 +6,7 @@ package web
 import (
 	"context"
 	"fmt"
+	"net"
 	"strings"
 	"time"
 	"unicode"
@@ -63,9 +64,10 @@ func (h *Handler) loadStoreDB(ctx context.Context, now time.Time) error {
 	if sizeDue {
 		var size int64
 		if err := h.db.QueryRow(ctx, `SELECT pg_database_size(current_database())`).Scan(&size); err != nil {
-			return err
+			h.loadWarn(err, "größe der datenbank nicht lesbar") // die übrigen Werte zählen trotzdem
+		} else {
+			m = append(m, sysload.Metric{Key: "db.size", Value: float64(size)})
 		}
-		m = append(m, sysload.Metric{Key: "db.size", Value: float64(size)})
 		l.mu.Lock()
 		l.sizeAt = now
 		l.mu.Unlock()
@@ -74,7 +76,7 @@ func (h *Handler) loadStoreDB(ctx context.Context, now time.Time) error {
 		ON CONFLICT (node) DO UPDATE SET at = EXCLUDED.at`, loadDBNode, now); err != nil {
 		return err
 	}
-	if err := h.loadStoreMetrics(ctx, loadDBNode, m, now); err != nil {
+	if err := loadStoreMetrics(ctx, h.db, loadDBNode, m, now); err != nil {
 		return err
 	}
 	return h.loadCheckAlerts(ctx, loadDBNode, "", []loadValue{{"db", "Datenbank-Verbindungen", s.connPct()}}, now)
@@ -111,15 +113,18 @@ func (h *Handler) loadDBInfo(ctx context.Context) loadDBInfo {
 	defer cancel()
 	var d loadDBInfo
 	s, err := h.loadDBState(ctx)
-	if err == nil {
-		err = h.db.QueryRow(ctx, `SELECT pg_database_size(current_database())`).Scan(&d.Bytes)
-	}
 	if err != nil {
 		h.loadWarn(err, "datenbankwerte nicht lesbar")
 		d.Err = true
 		return d
 	}
-	d.Size, d.Conn, d.MaxConn, d.Blocked = humanSize(d.Bytes), s.Conn, s.MaxConn, s.Blocked
+	d.Size = "nicht verfügbar"
+	if err := h.db.QueryRow(ctx, `SELECT pg_database_size(current_database())`).Scan(&d.Bytes); err != nil {
+		h.loadWarn(err, "größe der datenbank nicht lesbar")
+	} else {
+		d.Size = humanSize(d.Bytes)
+	}
+	d.Conn, d.MaxConn, d.Blocked = s.Conn, s.MaxConn, s.Blocked
 	d.ConnPct = fmt.Sprintf("%.0f %%", s.connPct())
 	if r, ok := loadRule(h.loadRules(ctx), "db"); ok {
 		d.Level = r.Level(s.connPct())
@@ -129,6 +134,22 @@ func (h *Handler) loadDBInfo(ctx context.Context) loadDBInfo {
 	}
 	d.XactAge = loadDuration(s.XactAge)
 
+	d.Tables = h.loadTableRanking(ctx)
+	h.loadStatements(ctx, &d)
+	return d
+}
+
+// Die Rangliste liest die Größe jeder Tabelle: höchstens alle zehn Minuten.
+const loadTablesAge = 10 * time.Minute
+
+func (h *Handler) loadTableRanking(ctx context.Context) []loadDBTable {
+	l := &h.srvLoad
+	l.mu.Lock()
+	defer l.mu.Unlock() // gleichzeitige Aufrufe warten, statt selbst zu rechnen
+	if len(l.tables) > 0 && time.Since(l.tablesAt) < loadTablesAge {
+		return l.tables
+	}
+	var out []loadDBTable
 	rows, err := h.db.Query(ctx, `SELECT CASE WHEN n.nspname = 'public' THEN '' ELSE n.nspname || '.' END || c.relname,
 		pg_total_relation_size(c.oid) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 		WHERE c.relkind IN ('r','m') AND n.nspname NOT IN ('pg_catalog', 'information_schema') ORDER BY 2 DESC LIMIT 10`)
@@ -138,13 +159,18 @@ func (h *Handler) loadDBInfo(ctx context.Context) loadDBInfo {
 			var size int64
 			if rows.Scan(&t.Name, &size) == nil {
 				t.Size = humanSize(size)
-				d.Tables = append(d.Tables, t)
+				out = append(out, t)
 			}
 		}
 		rows.Close()
+		err = rows.Err()
 	}
-	h.loadStatements(ctx, &d)
-	return d
+	if err != nil {
+		h.loadWarn(err, "tabellengrößen nicht lesbar")
+		return l.tables
+	}
+	l.tables, l.tablesAt = out, time.Now()
+	return out
 }
 
 // loadStatements: langsamste Abfragen, nur wenn pg_stat_statements läuft – sonst der Befehl zum Einrichten.
@@ -179,10 +205,53 @@ func (h *Handler) loadStatements(ctx context.Context, d *loadDBInfo) {
 		}
 		d.Queries = nil
 	}
-	d.StatementsHint = "Langsame Abfragen zeigt das PDH erst, wenn die Erweiterung pg_stat_statements eingerichtet ist. Der Befehl startet die Datenbank neu und ersetzt eine vorhandene Liste in shared_preload_libraries."
-	d.Command = `sudo -u postgres psql -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'"` + "\n" +
+	d.StatementsHint = "Langsame Abfragen zeigt das PDH erst, wenn die Erweiterung pg_stat_statements eingerichtet ist. Der Befehl startet die Datenbank neu und ersetzt eine vorhandene Liste in shared_preload_libraries. Im Verbund mit zwei Servern die ersten beiden Befehle auf beiden Servern ausführen, den dritten nur am aktiven."
+	d.Command = loadStatementsCommand(dbName)
+}
+
+// loadStatementsCommand: der Datenbankname ist für die Shell in Hochkommas gesetzt.
+func loadStatementsCommand(dbName string) string {
+	quoted := "'" + strings.ReplaceAll(dbName, "'", `'\''`) + "'"
+	return `sudo -u postgres psql -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'"` + "\n" +
 		"sudo systemctl restart postgresql\n" +
-		`sudo -u postgres psql -d ` + dbName + ` -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"`
+		`sudo -u postgres psql -d ` + quoted + ` -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"`
+}
+
+// loadLocalAddr: läuft die Datenbank auf diesem Rechner? "" = Unix-Socket.
+func loadLocalAddr(addr string) bool {
+	if addr == "" {
+		return true
+	}
+	ip := net.ParseIP(addr)
+	if ip == nil {
+		return false
+	}
+	if ip.IsLoopback() {
+		return true
+	}
+	own, _ := net.InterfaceAddrs()
+	for _, a := range own {
+		if n, ok := a.(*net.IPNet); ok && n.IP.Equal(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// loadDiskOf: Laufwerk eines Ordners; ohne bekannten Ordner oder bei entfernter Datenbank keines.
+func loadDiskOf(dir string, local bool, disks []sysload.Disk) (sysload.Disk, bool) {
+	var best sysload.Disk
+	found := false
+	if dir == "" || !local {
+		return best, false
+	}
+	for _, d := range disks {
+		under := d.Mount == "/" || dir == d.Mount || strings.HasPrefix(dir, d.Mount+"/")
+		if under && d.Total > 0 && len(d.Mount) > len(best.Mount) {
+			best, found = d, true
+		}
+	}
+	return best, found
 }
 
 // loadShowQuery: nur Datenabfragen. Verwaltungsbefehle normalisiert die Datenbank nicht (Kennwörter).

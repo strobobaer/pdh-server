@@ -205,7 +205,7 @@ func (d *daemon) statusLocked() apiStatus {
 			st.Self.PG = "unknown"
 		}
 		st.Self.Net = d.ownNet.Load()
-		st.Self.Load = d.ownLoad.Load()
+		st.Self.Load = d.freshLoad()
 		st.Self.VIPHeld = d.access != nil && d.access.held()
 		if d.access != nil {
 			st.Self.VIP6Held, note6 = d.access.held6()
@@ -377,7 +377,7 @@ func (d *daemon) heartbeatLocked(gw bool, views map[string]peerView, wall time.T
 		m.Tun = d.tunnel.Sum()
 		m.KeyFP = ownKeyFP()    // Zwischenspeicher
 		m.Net = d.ownNet.Load() // Zwischenspeicher, kein Befehl unter der Sperre
-		m.Load = d.ownLoad.Load()
+		m.Load = d.freshLoad()
 		m.PDH = d.pdhHBLocked() // Update im Verbund: „pdh auf B antwortet“
 		m.UpJob = !upEnded(d.up.job)
 		m.UpLead = "-"

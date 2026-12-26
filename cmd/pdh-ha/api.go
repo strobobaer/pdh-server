@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"pdh/internal/ha"
 	"pdh/internal/core/sysload"
+	"pdh/internal/ha"
 	"pdh/internal/hostnet"
 )
 

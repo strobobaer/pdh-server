@@ -6,6 +6,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -125,11 +126,13 @@ func TestServerLoadAlerts(t *testing.T) {
 		t.Fatal("Administrator fehlt unter den Empfängern")
 	}
 	var sent []string
-	h.srvLoad.notify = func(_ context.Context, body string) { sent = append(sent, body) }
+	h.srvLoad.notify = func(_ context.Context, body string) error { sent = append(sent, body); return nil }
 	t0 := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
 	tick := func(minute int, used uint64) {
 		s := sysload.Sample{At: t0, Host: "pruefrechner", Disks: []sysload.Disk{{Mount: "/", Total: 1000, Used: used, Avail: 1000 - used}}}
-		e.must(h.loadCheckAlerts(e.ctx, "lokal", "pruefrechner", loadValues(s), t0.Add(time.Duration(minute)*time.Minute)))
+		at := t0.Add(time.Duration(minute) * time.Minute)
+		e.must(h.loadCheckAlerts(e.ctx, "lokal", "pruefrechner", loadValues(s), at))
+		h.loadFlushAlerts(e.ctx, at)
 	}
 	for m := range 5 {
 		tick(m, 950)
@@ -255,5 +258,98 @@ func TestServerLoadDatabase(t *testing.T) {
 	}
 	if !info.Statements && info.StatementsHint == "" {
 		t.Fatal("ohne pg_stat_statements fehlt der Hinweis")
+	}
+}
+
+// Partnerwerte: Alter in Sekunden (nicht Uhrzeiten), Grenzen geprüft.
+func TestServerLoadPeerAge(t *testing.T) {
+	e, h := loadEnv(t)
+	now := time.Now().UTC()
+	old, gone, odd := loadSample(now, 1), loadSample(now, 2), loadSample(now, 500)
+	old.Age = 200 // zusammen mit „zuletzt gesehen“ über der Grenze
+	gone.Age = 400
+	st := haStatus{Configured: true, Self: haNode{ID: "a"}, Peers: []haNode{
+		{ID: "alt", Kind: "node", Seen: true, LastSeenAgo: 20, Load: &old},
+		{ID: "weg", Kind: "node", Seen: true, Load: &gone},
+		{ID: "krumm", Kind: "node", Seen: true, Load: &odd},
+	}}
+	e.must(h.loadStorePeers(e.ctx, st, now))
+	var nodes string
+	var cpu int
+	e.must(e.pool.QueryRow(e.ctx, `SELECT COALESCE(string_agg(DISTINCT node, ','), ''), count(*) FILTER (WHERE metric='cpu') FROM server_load_minute`).Scan(&nodes, &cpu))
+	if nodes != "krumm" || cpu != 0 {
+		t.Fatalf("Knoten %q, %d Prozessorwerte", nodes, cpu)
+	}
+}
+
+// Ging der Versand verloren, wird er nachgeholt – einmal.
+func TestServerLoadAlertRetry(t *testing.T) {
+	e, h := loadEnv(t)
+	fail := true
+	var tried, sent []string
+	h.srvLoad.notify = func(_ context.Context, body string) error {
+		tried = append(tried, body)
+		if fail {
+			return errors.New("Versand gestört")
+		}
+		sent = append(sent, body)
+		return nil
+	}
+	t0 := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	node := "erster"
+	tick := func(minute int, v float64) {
+		at := t0.Add(time.Duration(minute) * time.Minute)
+		e.must(h.loadCheckAlerts(e.ctx, node, node, []loadValue{{"disk:/", "Laufwerk /", v}}, at))
+		h.loadFlushAlerts(e.ctx, at)
+	}
+	tick(0, 95)
+	tick(1, 95)
+	if len(sent) != 0 || len(tried) < 2 {
+		t.Fatalf("%d/%d", len(sent), len(tried))
+	}
+	fail = false
+	for m := 2; m < 6; m++ {
+		tick(m, 95)
+	}
+	if len(sent) != 1 || !strings.Contains(sent[0], "kritisch") {
+		t.Fatalf("%q", sent)
+	}
+	// Alarm und Entwarnung gingen beide verloren: beide kommen an
+	node, fail, sent = "zweiter", true, nil
+	for m := 10; m < 20; m++ {
+		v := 95.0
+		if m > 11 {
+			v = 10
+		}
+		tick(m, v)
+	}
+	fail = false
+	tick(20, 10)
+	tick(21, 10)
+	if len(sent) != 1 || !strings.Contains(sent[0], "kritisch") || !strings.Contains(sent[0], "Entwarnung") {
+		t.Fatalf("%q", sent)
+	}
+}
+
+func TestServerLoadFilterAndGuards(t *testing.T) {
+	e, h := loadEnv(t)
+	now := time.Now().UTC().Truncate(time.Minute)
+	e.must(h.loadStore(e.ctx, "lokal", loadStored{Sample: loadSample(now, 3)}, now))
+	got, err := h.loadHistory(e.ctx, "lokal", loadRangeFor("1h"), now.Add(time.Minute), []string{"cpu"}, []string{"disk.pct:"})
+	e.must(err)
+	if len(got) != 2 || len(got["cpu"]) != 1 || len(got["disk.pct:/"]) != 1 {
+		t.Fatalf("%v", got)
+	}
+	h.loadRun(e.ctx, now) // ohne Sammler stürzt der Lauf ab: wird abgefangen
+
+	admin := &users.User{ID: e.user("kurz", "admin", false), Role: "admin", Active: true}
+	e.warm()
+	r := withUser(httptest.NewRequest(http.MethodGet, "/", nil), admin)
+	if !h.canFn(r)(permLoadView) {
+		t.Fatal("Administrator ohne Widget")
+	}
+	r.AddCookie(&http.Cookie{Name: boardVisitCookie, Value: "1"})
+	if h.canFn(r)(permLoadView) {
+		t.Fatal("Kurzsitzung sieht das Widget")
 	}
 }

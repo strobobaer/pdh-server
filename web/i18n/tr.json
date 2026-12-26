@@ -7331,7 +7331,7 @@
  "Nicht gespeichert: Gelb muss unter Rot liegen, Dauer 0 bis 1440 Minuten.": "Kaydedilmedi: sarı kırmızıdan küçük olmalı, süre 0 ile 1440 dakika arası.",
  "Noch keine Abfragen erfasst.": "Henüz kaydedilen sorgu yok.",
  "Prozessor": "İşlemci",
- "Prozessor: Anteil an allen Kernen. Arbeitsspeicher ohne Dateizwischenspeicher.": "İşlemci: tüm çekirdeklerin payı. Bellek dosya önbelleği hariç.",
+ "Prozessor: Anteil an allen Kernen. Arbeitsspeicher ohne ungenutzten Dateizwischenspeicher.": "İşlemci: tüm çekirdeklerin payı. Bellek kullanılmayan dosya önbelleği hariç.",
  "Rot ab": "Kırmızı eşiği",
  "Schnittstelle": "Arayüz",
  "Schreiben": "Yazma",
@@ -7370,5 +7370,7 @@
  "%s von %s verfügbar": "%s / %s kullanılabilir",
  "Last %.2f · %.2f · %.2f bei %d Kernen": "Yük %.2f · %.2f · %.2f, %d çekirdek",
  "Warten auf Festplatten: %s": "Disk bekleme: %s",
- "Langsame Abfragen zeigt das PDH erst, wenn die Erweiterung pg_stat_statements eingerichtet ist. Der Befehl startet die Datenbank neu und ersetzt eine vorhandene Liste in shared_preload_libraries.": "PDH yavaş sorguları yalnızca pg_stat_statements eklentisi kurulunca gösterir. Komut veritabanını yeniden başlatır ve shared_preload_libraries içindeki mevcut listeyi değiştirir."
+ "Langsame Abfragen zeigt das PDH erst, wenn die Erweiterung pg_stat_statements eingerichtet ist. Der Befehl startet die Datenbank neu und ersetzt eine vorhandene Liste in shared_preload_libraries. Im Verbund mit zwei Servern die ersten beiden Befehle auf beiden Servern ausführen, den dritten nur am aktiven.": "PDH yavaş sorguları yalnızca pg_stat_statements eklentisi kurulunca gösterir. Komut veritabanını yeniden başlatır ve shared_preload_libraries içindeki mevcut listeyi değiştirir. İki sunuculu kümede ilk iki komutu her iki sunucuda, üçüncüyü yalnızca etkin sunucuda çalıştırın.",
+ "Container werden nur beim aktiven Server gezeigt.": "Konteynerler yalnızca etkin sunucu için gösterilir.",
+ "Es gibt mehr Laufwerke; gezeigt und gemessen werden die ersten 12.": "Daha fazla sürücü var; ilk 12 tanesi gösterilip ölçülür."
 }

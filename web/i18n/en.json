@@ -7331,7 +7331,7 @@
  "Nicht gespeichert: Gelb muss unter Rot liegen, Dauer 0 bis 1440 Minuten.": "Not saved: yellow must be below red, duration 0 to 1440 minutes.",
  "Noch keine Abfragen erfasst.": "No queries recorded yet.",
  "Prozessor": "Processor",
- "Prozessor: Anteil an allen Kernen. Arbeitsspeicher ohne Dateizwischenspeicher.": "Processor: share of all cores. Memory without file cache.",
+ "Prozessor: Anteil an allen Kernen. Arbeitsspeicher ohne ungenutzten Dateizwischenspeicher.": "Processor: share of all cores. Memory without unused file cache.",
  "Rot ab": "Red from",
  "Schnittstelle": "Interface",
  "Schreiben": "Write",
@@ -7370,5 +7370,7 @@
  "%s von %s verfügbar": "%s of %s available",
  "Last %.2f · %.2f · %.2f bei %d Kernen": "Load %.2f · %.2f · %.2f on %d cores",
  "Warten auf Festplatten: %s": "Waiting for disks: %s",
- "Langsame Abfragen zeigt das PDH erst, wenn die Erweiterung pg_stat_statements eingerichtet ist. Der Befehl startet die Datenbank neu und ersetzt eine vorhandene Liste in shared_preload_libraries.": "PDH shows slow queries only once the pg_stat_statements extension is set up. The command restarts the database and replaces an existing list in shared_preload_libraries."
+ "Langsame Abfragen zeigt das PDH erst, wenn die Erweiterung pg_stat_statements eingerichtet ist. Der Befehl startet die Datenbank neu und ersetzt eine vorhandene Liste in shared_preload_libraries. Im Verbund mit zwei Servern die ersten beiden Befehle auf beiden Servern ausführen, den dritten nur am aktiven.": "PDH shows slow queries only once the pg_stat_statements extension is set up. The command restarts the database and replaces an existing list in shared_preload_libraries. In a two-server cluster run the first two commands on both servers and the third only on the active one.",
+ "Container werden nur beim aktiven Server gezeigt.": "Containers are only shown for the active server.",
+ "Es gibt mehr Laufwerke; gezeigt und gemessen werden die ersten 12.": "There are more drives; the first 12 are shown and measured."
 }

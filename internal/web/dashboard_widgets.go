@@ -298,6 +298,9 @@ func (h *Handler) canFn(r *http.Request) func(string) bool {
 		if perm == permSystemLogs { // wie die Protokollseite: zusätzlich Administrator
 			return h.canViewLogs(r)
 		}
+		if perm == permLoadView { // wie die Seite: überall und nie in der Kurzsitzung am Leitstand
+			return h.canViewLoad(r)
+		}
 		return widgetPermOK(perm, func(p string) bool {
 			return h.rbac != nil && h.rbac.HasPermissionForUser(u.ID, string(u.Role), p)
 		})

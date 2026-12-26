@@ -2,12 +2,14 @@ package sysload
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -21,6 +23,18 @@ const (
 
 // statTimeout: höchstens so lange wartet eine Messung auf ein Dateisystem.
 const statTimeout = 500 * time.Millisecond
+
+// Höchstens so viele statfs-Aufrufe laufen je Prozess gleichzeitig: ein hängender Aufruf lässt
+// sich nicht abbrechen. Netzlaufwerke haben eine eigene, kleinere Grenze, damit sie die lokalen
+// Laufwerke nie verdrängen.
+const (
+	maxNetStatfs   = 4
+	maxLocalStatfs = 16
+)
+
+var netStatfs, localStatfs atomic.Int32
+
+func netFS(t string) bool { return t == "nfs" || t == "nfs4" || t == "cifs" || t == "smb3" }
 
 // FSStat: Ergebnis von statfs in Bytes.
 type FSStat struct{ Total, Free, Avail uint64 }
@@ -276,7 +290,7 @@ var mountUnescape = strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n",
 
 type mount struct{ point, source, fstype, dev string }
 
-func (c *Collector) mounts() []mount {
+func (c *Collector) mounts() (_ []mount, more bool) {
 	var all []mount
 	for _, line := range strings.Split(c.read("proc/self/mountinfo"), "\n") {
 		left, right, ok := strings.Cut(line, " - ")
@@ -310,12 +324,22 @@ func (c *Collector) mounts() []mount {
 		seen[key], seen[m.dev] = true, true
 		out = append(out, m)
 	}
-	slices.SortFunc(out, func(a, b mount) int { return strings.Compare(a.point, b.point) })
-	return out[:min(len(out), maxDisks)]
+	// lokale zuerst: sie werden vor den Netzlaufwerken gemessen und fallen nicht aus der Liste
+	slices.SortFunc(out, func(a, b mount) int {
+		if x, y := netFS(a.fstype), netFS(b.fstype); x != y {
+			if x {
+				return 1
+			}
+			return -1
+		}
+		return strings.Compare(a.point, b.point)
+	})
+	return out[:min(len(out), maxDisks)], len(out) > maxDisks
 }
 
 // statfs mit Zeitgrenze. Solange ein Aufruf auf einem Einhängepunkt hängt, beginnt kein zweiter.
-func (c *Collector) statfs(ctx context.Context, point string) (st FSStat, stalled, ok bool) {
+// stalled gilt nur für das Laufwerk selbst, nicht für eine abgelaufene Messung oder eine volle Grenze.
+func (c *Collector) statfs(ctx context.Context, point string, net bool) (st FSStat, stalled, ok bool) {
 	call := c.Statfs
 	if call == nil {
 		call = statfsOS
@@ -328,6 +352,19 @@ func (c *Collector) statfs(ctx context.Context, point string) (st FSStat, stalle
 		c.mu.Unlock()
 		return st, true, false
 	}
+	running, limit := &localStatfs, int32(maxLocalStatfs)
+	if net {
+		running, limit = &netStatfs, maxNetStatfs
+	}
+	if ctx.Err() != nil {
+		c.mu.Unlock()
+		return st, false, false
+	}
+	if running.Add(1) > limit {
+		running.Add(-1)
+		c.mu.Unlock()
+		return st, false, false
+	}
 	c.hung[point] = true
 	c.mu.Unlock()
 	type res struct {
@@ -336,11 +373,19 @@ func (c *Collector) statfs(ctx context.Context, point string) (st FSStat, stalle
 	}
 	ch := make(chan res, 1)
 	go func() {
-		v, err := call(point)
-		c.mu.Lock()
-		delete(c.hung, point)
-		c.mu.Unlock()
-		ch <- res{v, err}
+		var v FSStat
+		var err error
+		defer func() {
+			if p := recover(); p != nil {
+				err = fmt.Errorf("statfs: %v", p)
+			}
+			c.mu.Lock()
+			delete(c.hung, point)
+			c.mu.Unlock()
+			running.Add(-1)
+			ch <- res{v, err}
+		}()
+		v, err = call(point)
 	}()
 	d := c.Timeout
 	if d <= 0 {
@@ -352,9 +397,10 @@ func (c *Collector) statfs(ctx context.Context, point string) (st FSStat, stalle
 	case r := <-ch:
 		return r.st, false, r.err == nil
 	case <-t.C:
+		return st, true, false
 	case <-ctx.Done():
+		return st, false, false
 	}
-	return st, true, false
 }
 
 func (c *Collector) disks(ctx context.Context, s *Sample, cur, prev *counters, dt float64) {
@@ -369,9 +415,11 @@ func (c *Collector) disks(ctx context.Context, s *Sample, cur, prev *counters, d
 			cur.disk[f[0]+":"+f[1]] = pair{rd, wr}
 		}
 	}
-	for _, m := range c.mounts() {
+	mounts, more := c.mounts()
+	s.MoreDisks = more
+	for _, m := range mounts {
 		d := Disk{Mount: m.point, Device: m.source, FSType: m.fstype}
-		st, stalled, ok := c.statfs(ctx, m.point)
+		st, stalled, ok := c.statfs(ctx, m.point, netFS(m.fstype))
 		d.Stalled = stalled
 		if ok && st.Total > 0 && st.Free <= st.Total {
 			d.Total, d.Used, d.Avail = st.Total, st.Total-st.Free, st.Avail
@@ -382,6 +430,7 @@ func (c *Collector) disks(ctx context.Context, s *Sample, cur, prev *counters, d
 		}
 		s.Disks = append(s.Disks, d)
 	}
+	slices.SortFunc(s.Disks, func(a, b Disk) int { return strings.Compare(a.Mount, b.Mount) })
 }
 
 // temperature: höchste plausible Temperatur, bevorzugt vom Prozessorfühler.
@@ -449,8 +498,9 @@ func (c *Collector) services(s *Sample, cur, prev *counters, dt float64) {
 			v.Mem = &mem
 		}
 		if hasCPU {
-			cur.svc[name] = usec
-			if p, had := prev.svc[name]; had && s.Cores > 0 {
+			key := container + "|" + name
+			cur.svc[key] = usec
+			if p, had := prev.svc[key]; had && s.Cores > 0 {
 				if r := rate(usec, p, dt, 100/1e6/float64(s.Cores)); r != nil {
 					*r = min(100, *r)
 					v.CPU = r

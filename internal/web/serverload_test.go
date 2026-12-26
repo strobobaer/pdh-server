@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -61,5 +62,52 @@ func TestLoadRulesFromSetting(t *testing.T) {
 	}
 	if len(loadMergeRules("kaputt")) != len(sysload.DefaultRules()) {
 		t.Fatal("kaputte Einstellung: Vorgaben")
+	}
+}
+
+// Ohne lesbaren Datenordner bzw. bei entfernter Datenbank: keine Prognose, nie „/“ annehmen.
+func TestLoadDBDisk(t *testing.T) {
+	disks := []sysload.Disk{{Mount: "/", Total: 10}, {Mount: "/var/lib/postgresql", Total: 20}}
+	if d, ok := loadDiskOf("/var/lib/postgresql/16/main", true, disks); !ok || d.Mount != "/var/lib/postgresql" {
+		t.Fatalf("%v %+v", ok, d)
+	}
+	for _, c := range []struct {
+		dir   string
+		local bool
+	}{{"", true}, {"/var/lib/postgresql/16/main", false}} {
+		if d, ok := loadDiskOf(c.dir, c.local, disks); ok {
+			t.Fatalf("%+v: %+v", c, d)
+		}
+	}
+	for addr, want := range map[string]bool{"": true, "127.0.0.1": true, "::1": true, "192.0.2.77": false} {
+		if loadLocalAddr(addr) != want {
+			t.Errorf("%q lokal: %v", addr, !want)
+		}
+	}
+}
+
+func TestLoadStatementsCommand(t *testing.T) {
+	cmd := loadStatementsCommand(`o'x; y`)
+	if !strings.Contains(cmd, `-d 'o'\''x; y' -c`) {
+		t.Fatal(cmd)
+	}
+}
+
+// pdh-ha antwortet mit Fehler: nicht als Einzelserver „lokal“ speichern.
+func TestLoadNodeID(t *testing.T) {
+	if id := loadNodeID(haStatus{Error: "kaputt"}, nil, ""); id != "" {
+		t.Fatalf("%q", id)
+	}
+	if id := loadNodeID(haStatus{Error: "kaputt"}, nil, "a"); id != "a" {
+		t.Fatalf("%q", id)
+	}
+	if id := loadNodeID(haStatus{}, errors.New("weg"), "a"); id != "a" {
+		t.Fatalf("%q", id)
+	}
+	if id := loadNodeID(haStatus{}, nil, ""); id != loadSingleNode {
+		t.Fatalf("%q", id)
+	}
+	if id := loadNodeID(haStatus{Configured: true, Self: haNode{ID: "b"}}, nil, ""); id != "b" {
+		t.Fatalf("%q", id)
 	}
 }

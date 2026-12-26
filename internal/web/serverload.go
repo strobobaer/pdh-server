@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"pdh/internal/core/sysload"
 )
 
@@ -37,7 +39,7 @@ type serverLoad struct {
 	col    *sysload.Collector
 	cancel context.CancelFunc
 	done   chan struct{}
-	notify func(context.Context, string) // Tests; nil = systemNotify an die Berechtigten
+	notify func(context.Context, string) error // Tests; nil = PDH-System an die Berechtigten
 
 	mu       sync.Mutex
 	self     string // Kennung dieses Servers
@@ -46,6 +48,8 @@ type serverLoad struct {
 	dbPrev   loadDBCounters
 	sizeAt   time.Time
 	lastHour time.Time
+	tables   []loadDBTable // Rangliste der Tabellen, serverweit für loadTablesAge
+	tablesAt time.Time
 }
 
 // loadStored: letzte Messung eines Servers (server_load_node.sample).
@@ -62,17 +66,16 @@ func (h *Handler) StartServerLoad(ctx context.Context) {
 	s.col = &sysload.Collector{Units: sysload.DefaultUnits}
 	go func() {
 		defer close(s.done)
-		s.col.Sample(ctx) // Vorwert für die Differenzen
-		t := time.NewTicker(time.Minute)
-		defer t.Stop()
+		func() {
+			defer h.loadRecover()
+			s.col.Sample(ctx) // Vorwert für die Differenzen
+		}()
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case <-t.C: // ein langsamer Lauf verschluckt Takte, es laufen nie zwei
-				tctx, done := context.WithTimeout(ctx, 30*time.Second)
-				h.loadTick(tctx, time.Now())
-				done()
+			case <-time.After(time.Until(sysload.NextTick(time.Now()))): // nacheinander, nie zwei
+				h.loadRun(ctx, time.Now())
 			}
 		}
 	}()
@@ -90,6 +93,24 @@ func (h *Handler) loadWarn(err error, what string) {
 	if err != nil {
 		componentLog("auslastung").Warn().Err(err).Msg(what)
 	}
+}
+
+// loadRecover: ein Absturz in der Messung beendet nur diesen Lauf, nie das PDH.
+func (h *Handler) loadRecover() {
+	if p := recover(); p != nil {
+		componentLog("auslastung").Error().Interface("fehler", p).Msg("messung abgebrochen")
+	}
+}
+
+// loadRun: ein Lauf mit Zeitgrenze; während der Wartungssperre schreibt er nicht.
+func (h *Handler) loadRun(ctx context.Context, now time.Time) {
+	defer h.loadRecover()
+	if h.maintSkip("serverauslastung") {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	h.loadTick(ctx, now)
 }
 
 // loadTick: ein Lauf. Ist die Datenbank weg, fehlt nur dieser Wert.
@@ -110,6 +131,7 @@ func (h *Handler) loadTick(ctx context.Context, now time.Time) {
 		h.loadWarn(h.loadStorePeers(ctx, st, now), "messung des partners nicht gespeichert")
 	}
 	h.loadWarn(h.loadStoreDB(ctx, now), "datenbankwerte nicht gespeichert")
+	h.loadFlushAlerts(ctx, now)
 
 	s := &h.srvLoad
 	s.mu.Lock()
@@ -141,15 +163,28 @@ func (h *Handler) loadIdentify(ctx context.Context) (string, haStatus) {
 	cctx, cancel := context.WithTimeout(ctx, haTimeout)
 	defer cancel()
 	st, err := h.haStatusFetch(cctx)
+	id := loadNodeID(st, err, h.loadSelf())
 	if err != nil {
-		return h.loadSelf(), haStatus{}
+		return id, haStatus{}
 	}
-	if !st.Configured || st.Self.ID == "" {
-		h.loadSetSelf(loadSingleNode)
-		return loadSingleNode, st
+	if id != "" {
+		h.loadSetSelf(id)
 	}
-	h.loadSetSelf(st.Self.ID)
-	return st.Self.ID, st
+	return id, st
+}
+
+// loadNodeID: meldet pdh-ha einen Fehler, ist nicht bekannt, ob es einen Verbund gibt – dann
+// bleibt es bei der bisherigen Kennung (beim Start: keine).
+func loadNodeID(st haStatus, err error, prev string) string {
+	switch {
+	case err != nil:
+		return prev
+	case st.Configured && st.Self.ID != "":
+		return st.Self.ID
+	case st.Error != "":
+		return prev
+	}
+	return loadSingleNode
 }
 
 func (h *Handler) loadSelf() string {
@@ -223,15 +258,27 @@ func (h *Handler) loadStore(ctx context.Context, node string, s loadStored, at t
 	if err != nil {
 		return err
 	}
-	if _, err := h.db.Exec(ctx, `INSERT INTO server_load_node (node, host, at, sample) VALUES ($1, $2, $3, $4)
+	tx, err := h.db.Begin(ctx) // letzter Stand und Minutenwerte gehören zusammen
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := tx.Exec(ctx, `INSERT INTO server_load_node (node, host, at, sample) VALUES ($1, $2, $3, $4)
 		ON CONFLICT (node) DO UPDATE SET host = EXCLUDED.host, at = EXCLUDED.at, sample = EXCLUDED.sample`,
 		node, s.Host, at, raw); err != nil {
 		return err
 	}
-	return h.loadStoreMetrics(ctx, node, s.Metrics(), at)
+	if err := loadStoreMetrics(ctx, tx, node, s.Metrics(), at); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
-func (h *Handler) loadStoreMetrics(ctx context.Context, node string, m []sysload.Metric, at time.Time) error {
+type loadExec interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}
+
+func loadStoreMetrics(ctx context.Context, db loadExec, node string, m []sysload.Metric, at time.Time) error {
 	if len(m) == 0 {
 		return nil
 	}
@@ -239,19 +286,25 @@ func (h *Handler) loadStoreMetrics(ctx context.Context, node string, m []sysload
 	for i, v := range m {
 		keys[i], values[i] = v.Key, v.Value
 	}
-	_, err := h.db.Exec(ctx, `INSERT INTO server_load_minute (node, metric, at, value)
+	_, err := db.Exec(ctx, `INSERT INTO server_load_minute (node, metric, at, value)
 		SELECT DISTINCT ON (u.metric) $1, u.metric, $2, u.value FROM unnest($3::text[], $4::float8[]) AS u(metric, value)
 		ON CONFLICT (node, metric, at) DO UPDATE SET value = EXCLUDED.value`, node, at.UTC().Truncate(time.Minute), keys, values)
 	return err
 }
 
-// loadStorePeers: Messungen der anderen Server aus dem Lebenszeichen. Frisch heißt „gerade gesehen und seit
-// dem letzten Lauf neu gemessen“ – unabhängig von der Uhr des Partners.
+// loadStorePeers: Messungen der anderen Server aus dem Lebenszeichen. Das Alter kommt als Sekunden (Alter
+// beim Senden plus Alter des Lebenszeichens), Uhrzeiten beider Server werden nie verglichen. Dieselbe
+// Messung zählt nur einmal; die Werte werden auf sinnvolle Grenzen geprüft.
 func (h *Handler) loadStorePeers(ctx context.Context, st haStatus, now time.Time) error {
 	for _, n := range st.Peers {
 		if n.Kind == "witness" || !n.Seen || n.Load == nil || n.ID == "" {
 			continue
 		}
+		age := n.Load.Age + max(n.LastSeenAgo, 0)
+		if !(n.Load.Age >= 0 && age <= loadStale.Seconds()) {
+			continue
+		}
+		taken := now.Add(-time.Duration(age * float64(time.Second)))
 		var last time.Time
 		if prev, ok := h.loadLatest(ctx, n.ID); ok {
 			last = prev.Sample.At
@@ -259,14 +312,16 @@ func (h *Handler) loadStorePeers(ctx context.Context, st haStatus, now time.Time
 		if !last.IsZero() && last.Equal(n.Load.At) {
 			continue
 		}
-		s := loadStored{Sample: *n.Load}
+		clean := n.Load.Sanitize()
+		clean.Age = 0
+		s := loadStored{Sample: clean}
 		s.Services = nil
-		for _, v := range n.Load.Services { // Containernamen kennt nur der Server selbst
+		for _, v := range clean.Services { // Containernamen kennt nur der Server selbst
 			if v.Container == "" {
 				s.Services = append(s.Services, v)
 			}
 		}
-		if err := h.loadStore(ctx, n.ID, s, now); err != nil {
+		if err := h.loadStore(ctx, n.ID, s, taken); err != nil {
 			return err
 		}
 		if err := h.loadCheckAlerts(ctx, n.ID, s.Host, loadValues(s.Sample), now); err != nil {

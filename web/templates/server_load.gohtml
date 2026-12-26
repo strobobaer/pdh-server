@@ -26,9 +26,9 @@
 .sl-chart svg{flex:1;min-width:0;height:160px;color:var(--accent);border-left:1px solid var(--border);border-bottom:1px solid var(--border)}
 .sl-chart polyline{fill:none;stroke:currentColor;stroke-width:2;vector-effect:non-scaling-stroke}
 .sl-chart polyline.dashed{stroke:var(--text);stroke-width:1;stroke-dasharray:5 4}
-.sl-chart line{stroke-width:1;vector-effect:non-scaling-stroke;stroke-dasharray:2 3}
-.sl-chart line.warn{stroke:var(--warn)}
-.sl-chart line.crit{stroke:var(--err)}
+.sl-chart line{stroke-width:1;vector-effect:non-scaling-stroke}
+.sl-chart line.warn{stroke:var(--warn);stroke-dasharray:2 4}
+.sl-chart line.crit{stroke:var(--err);stroke-dasharray:10 3 2 3}
 .sl-x{display:flex;justify-content:space-between;font-size:var(--fs-sm);color:var(--muted);margin-left:5em}
 .sl-scroll{overflow-x:auto}
 .sl-table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
@@ -71,6 +71,7 @@
         <td>{{template "sl-state" .Level}}</td><td>{{t .Read}}</td><td>{{t .Write}}</td>
         <td>{{if .HasWeeks}}{{t "voll in etwa %d Wochen" .Weeks}}{{else}}–{{end}}</td></tr>{{end}}
     </tbody></table></div></section>{{end}}
+    {{if .MoreDisks}}<p class="sl-note"><i class="ti ti-info-circle"></i> {{t "Es gibt mehr Laufwerke; gezeigt und gemessen werden die ersten 12."}}</p>{{end}}
     {{if .Nets}}<section class="card"><h2>{{t "Netzwerk"}}</h2><div class="sl-scroll"><table class="sl-table">
       <thead><tr><th>{{t "Schnittstelle"}}</th><th>{{t "Empfang"}}</th><th>{{t "Senden"}}</th></tr></thead><tbody>
       {{range .Nets}}<tr><td>{{.Name}}</td><td>{{t .Rx}}</td><td>{{t .Tx}}</td></tr>{{end}}
@@ -79,19 +80,20 @@
   {{else if eq .Section "dienste"}}
     {{if not .Fresh}}<div class="sl-msg warn" role="status"><i class="ti ti-plug-off"></i> {{t "Von diesem Server gibt es keine aktuellen Werte."}}</div>{{end}}
     <section class="card"><h2>{{t "Verbrauch je Dienst"}}</h2>
+      {{if .Passive}}<p class="sl-note"><i class="ti ti-info-circle"></i> {{t "Container werden nur beim aktiven Server gezeigt."}}</p>{{end}}
       {{if .Services}}<div class="sl-scroll"><table class="sl-table">
         <thead><tr><th>{{t "Dienst"}}</th><th>{{t "Prozessor"}}</th><th>{{t "Arbeitsspeicher"}}</th></tr></thead><tbody>
         {{range .Services}}<tr><td>{{.Name}}</td><td>{{t .CPU}}</td><td>{{t .Mem}}</td></tr>{{end}}
       </tbody></table></div>
       {{else}}<p class="sl-note">{{t "nicht verfügbar"}} – {{t "Den Verbrauch je Dienst gibt es nur unter Linux mit systemd."}}</p>{{end}}
       {{if .NoContainers}}<p class="sl-note"><i class="ti ti-info-circle"></i> {{t "Container (z. B. Grafana, n8n) fehlen: Ihre Namen kennt nur der Update-Agent, er antwortet nicht oder ist zu alt."}}</p>{{end}}
-      <p class="sl-note">{{t "Prozessor: Anteil an allen Kernen. Arbeitsspeicher ohne Dateizwischenspeicher."}}</p>
+      <p class="sl-note">{{t "Prozessor: Anteil an allen Kernen. Arbeitsspeicher ohne ungenutzten Dateizwischenspeicher."}}</p>
     </section>
 
   {{else if eq .Section "datenbank"}}
     {{if .DB.Err}}<div class="sl-msg warn">{{t "Die Datenbankwerte sind gerade nicht lesbar."}}</div>{{else}}
     <div class="sl-tiles">
-      <div class="sl-tile"><div class="sl-name"><i class="ti ti-database"></i> {{t "Größe"}}</div><div class="sl-val">{{.DB.Size}}</div>
+      <div class="sl-tile"><div class="sl-name"><i class="ti ti-database"></i> {{t "Größe"}}</div><div class="sl-val">{{t .DB.Size}}</div>
         {{if .DBHasWeeks}}<div class="sl-note">{{t "Bei diesem Wachstum ist der freie Platz auf %s in etwa %d Wochen aufgebraucht." .DBDisk .DBWeeks}}</div>{{end}}</div>
       <div class="sl-tile"><div class="sl-name"><i class="ti ti-plug-connected"></i> {{t "Verbindungen"}}</div><div class="sl-val">{{.DB.Conn}} / {{.DB.MaxConn}}</div>{{template "sl-state" .DB.Level}}<div class="sl-note">{{.DB.ConnPct}} {{t "der Grenze"}}</div></div>
       <div class="sl-tile"><div class="sl-name"><i class="ti ti-target"></i> {{t "Trefferquote des Datenbankspeichers"}}</div><div class="sl-val">{{or .DB.CacheHit "–"}}</div></div>

@@ -20,6 +20,8 @@ type Sample struct {
 	Uptime    *float64  `json:"up,omitempty"`   // Sekunden seit Neustart
 	Temp      *float64  `json:"temp,omitempty"` // °C
 	Disks     []Disk    `json:"disks,omitempty"`
+	MoreDisks bool      `json:"md,omitempty"`  // es gibt mehr Laufwerke als gezeigt
+	Age       float64   `json:"age,omitempty"` // nur im Lebenszeichen: Sekunden seit der Messung
 	Nets      []Net     `json:"nets,omitempty"`
 	Services  []Service `json:"svc,omitempty"`
 }
@@ -123,8 +125,12 @@ func (s Sample) Metrics() []Metric {
 		f("net.tx:"+n.Name, n.Tx)
 	}
 	for _, v := range s.Services {
-		f("svc.cpu:"+v.Name, v.CPU)
-		u("svc.mem:"+v.Name, v.Mem)
+		name := v.Name
+		if v.Container != "" { // Container und Dienst dürfen gleich heißen
+			name = "container:" + name
+		}
+		f("svc.cpu:"+name, v.CPU)
+		u("svc.mem:"+name, v.Mem)
 	}
 	return m
 }

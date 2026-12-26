@@ -189,20 +189,24 @@ func (c *loadChartView) limit(r sysload.Rule, unit, lang string) {
 }
 
 // loadHistory: Verlauf eines Servers je Wert, auf die Schritte des Zeitraums zusammengefasst.
-func (h *Handler) loadHistory(ctx context.Context, node string, rg loadRange, to time.Time) (map[string][]loadPoint, error) {
+func (h *Handler) loadHistory(ctx context.Context, node string, rg loadRange, to time.Time, keys, prefixes []string) (map[string][]loadPoint, error) {
 	var sql string
-	args := []any{node, to.Add(-rg.Span)}
+	like := []string{}
+	for _, p := range prefixes {
+		like = append(like, p+"%")
+	}
+	args := []any{node, to.Add(-rg.Span), append([]string{}, keys...), like} // nur die gezeigten Werte
 	switch {
 	case !rg.Hourly:
-		sql = `SELECT metric, date_bin($3::interval, at, TIMESTAMPTZ '2000-01-01 00:00+00') AS b, avg(value), max(value)
-			FROM server_load_minute WHERE node = $1 AND at >= $2 GROUP BY 1, 2 ORDER BY 1, 2`
+		sql = `SELECT metric, date_bin($5::interval, at, TIMESTAMPTZ '2000-01-01 00:00+00') AS b, avg(value), max(value)
+			FROM server_load_minute WHERE node = $1 AND at >= $2 AND (metric = ANY($3::text[]) OR metric LIKE ANY($4::text[])) GROUP BY 1, 2 ORDER BY 1, 2`
 		args = append(args, rg.Bucket)
 	case rg.Bucket >= 24*time.Hour: // Tage in Ortszeit, auch über die Zeitumstellung
 		sql = `SELECT metric, date_trunc('day', at, 'Europe/Berlin') AS b, sum(avg * n) / sum(n), max(max)
-			FROM server_load_hour WHERE node = $1 AND at >= $2 GROUP BY 1, 2 ORDER BY 1, 2`
+			FROM server_load_hour WHERE node = $1 AND at >= $2 AND (metric = ANY($3::text[]) OR metric LIKE ANY($4::text[])) GROUP BY 1, 2 ORDER BY 1, 2`
 	default:
-		sql = `SELECT metric, date_bin($3::interval, at, TIMESTAMPTZ '2000-01-01 00:00+00') AS b, sum(avg * n) / sum(n), max(max)
-			FROM server_load_hour WHERE node = $1 AND at >= $2 GROUP BY 1, 2 ORDER BY 1, 2`
+		sql = `SELECT metric, date_bin($5::interval, at, TIMESTAMPTZ '2000-01-01 00:00+00') AS b, sum(avg * n) / sum(n), max(max)
+			FROM server_load_hour WHERE node = $1 AND at >= $2 AND (metric = ANY($3::text[]) OR metric LIKE ANY($4::text[])) GROUP BY 1, 2 ORDER BY 1, 2`
 		args = append(args, rg.Bucket)
 	}
 	rows, err := h.db.Query(ctx, sql, args...)
@@ -298,6 +302,8 @@ type ServerLoadData struct {
 	Nets           []loadNet
 	Services       []loadService
 	NoContainers   bool
+	Passive        bool // Werte des anderen Servers: ohne Container
+	MoreDisks      bool
 	Charts         []loadChartView
 	DB             loadDBInfo
 	DBWeeks        int
@@ -412,7 +418,11 @@ func (h *Handler) ServerLoadPage(w http.ResponseWriter, r *http.Request) {
 	var history map[string][]loadPoint
 	if node.Node != "" && (d.Section == "server" || d.Section == "dienste") {
 		var err error
-		history, err = h.loadHistory(ctx, node.Node, d.Range, now)
+		keys, prefixes := []string{"cpu", "mem.pct", "swap.pct", "temp"}, []string{"disk.pct:", "net.rx:", "net.tx:"}
+		if d.Section == "dienste" {
+			keys, prefixes = nil, []string{"svc."}
+		}
+		history, err = h.loadHistory(ctx, node.Node, d.Range, now, keys, prefixes)
 		h.loadWarn(err, "verlauf nicht lesbar")
 	}
 	chart := func(title, unit string, top float64, key, ruleKey string) {
@@ -452,6 +462,7 @@ func (h *Handler) ServerLoadPage(w http.ResponseWriter, r *http.Request) {
 			loadTileFor("Temperatur", "ti-temperature", "temp", "°C", s.Temp, rules, ""),
 			up,
 		}
+		d.MoreDisks = s.MoreDisks
 		diskRule, _ := loadRule(rules, "disk")
 		for _, v := range s.Disks {
 			row := loadDisk{Mount: v.Mount, FS: v.FSType, Stalled: v.Stalled, Level: "none", Pct: "nicht verfügbar",
@@ -482,19 +493,28 @@ func (h *Handler) ServerLoadPage(w http.ResponseWriter, r *http.Request) {
 		}
 	case "dienste":
 		d.NoContainers = stored.NoContainers
+		d.Passive = node.Node != "" && h.loadSelf() != "" && node.Node != h.loadSelf()
 		for _, v := range stored.Services {
-			d.Services = append(d.Services, loadService{v.Name, loadOpt(v.CPU, "%"), loadBytes(v.Mem)})
+			name := v.Name
+			if v.Container != "" {
+				name += " (Container)"
+			}
+			d.Services = append(d.Services, loadService{name, loadOpt(v.CPU, "%"), loadBytes(v.Mem)})
 		}
 		for _, k := range loadKeys(history, "svc.mem:") {
-			name := strings.TrimPrefix(k, "svc.mem:")
+			id := strings.TrimPrefix(k, "svc.mem:")
+			name, container := strings.CutPrefix(id, "container:")
+			if container {
+				name += " (Container)"
+			}
 			chart(name+": "+tr(d.Lang, "Arbeitsspeicher"), "B", 0, k, "")
-			if cpu := "svc.cpu:" + name; len(history[cpu]) > 0 {
+			if cpu := "svc.cpu:" + id; len(history[cpu]) > 0 {
 				chart(name+": "+tr(d.Lang, "Prozessor"), "%", 0, cpu, "")
 			}
 		}
 	case "datenbank":
 		d.DB = h.loadDBInfo(ctx)
-		hist, err := h.loadHistory(ctx, loadDBNode, d.Range, now)
+		hist, err := h.loadHistory(ctx, loadDBNode, d.Range, now, []string{"db.conn_pct", "db.size", "db.cache_hit", "db.blocked"}, nil)
 		h.loadWarn(err, "verlauf der datenbank nicht lesbar")
 		history = hist
 		chart("Verbindungen (Anteil der Grenze)", "%", 100, "db.conn_pct", "db")
@@ -527,22 +547,17 @@ func loadKeys(m map[string][]loadPoint, prefix string) []string {
 	return out
 }
 
-// loadDBDisk: Laufwerk der Datenbankdateien, soweit lesbar, sonst „/“.
+// loadDBDisk: Laufwerk der Datenbankdateien. Nur wenn die Datenbank auf diesem Rechner läuft und das
+// PDH den Datenordner lesen darf – sonst keine Vorschau.
 func (h *Handler) loadDBDisk(ctx context.Context, s loadStored, node string) (sysload.Disk, bool) {
 	if node != h.loadSelf() && h.loadSelf() != "" {
 		return sysload.Disk{}, false // die Datenbank liegt am eigenen (aktiven) Server
 	}
-	dir := "/"
-	_ = h.db.QueryRow(ctx, `SELECT current_setting('data_directory')`).Scan(&dir) // braucht ggf. ein Recht
-	var best sysload.Disk
-	found := false
-	for _, d := range s.Disks {
-		under := d.Mount == "/" || dir == d.Mount || strings.HasPrefix(dir, d.Mount+"/")
-		if under && d.Total > 0 && len(d.Mount) > len(best.Mount) {
-			best, found = d, true
-		}
+	var addr, dir string
+	if h.db.QueryRow(ctx, `SELECT COALESCE(host(inet_server_addr()), ''), current_setting('data_directory')`).Scan(&addr, &dir) != nil {
+		return sysload.Disk{}, false
 	}
-	return best, found
+	return loadDiskOf(dir, loadLocalAddr(addr), s.Disks)
 }
 
 func (h *Handler) loadActiveAlerts(ctx context.Context, nodes []loadNodeRow) []loadAlertRow {
@@ -640,12 +655,13 @@ func loadSpark(p []loadPoint, to time.Time) string {
 }
 
 // loadServerLoadWidget: vier Ampeln des aktiven Servers – dieselben Rechte wie die Seite.
-func loadServerLoadWidget(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
+func loadServerLoadWidget(h *Handler, ctx context.Context, uid string, _ WidgetInstance, can func(string) bool) (any, error) {
 	u, ok := ctx.Value("user").(*users.User)
 	if !ok || u == nil || u.ID != uid {
 		return loadWidgetData{}, nil
 	}
-	if !h.canViewLoad((&http.Request{}).WithContext(ctx)) {
+	// can kennt die Anfrage (Kurzsitzung am Leitstand wie auf der Seite, canFn)
+	if (can != nil && !can(permLoadView)) || !h.canViewLoad((&http.Request{}).WithContext(ctx)) {
 		return loadWidgetData{}, nil
 	}
 	now := time.Now()
@@ -659,14 +675,6 @@ func loadServerLoadWidget(h *Handler, ctx context.Context, uid string, _ WidgetI
 			stored = full.Sample
 		}
 	}
-	hist, err := h.loadHistory(ctx, node, rg, now)
-	if err != nil {
-		return nil, err
-	}
-	db, err := h.loadHistory(ctx, loadDBNode, rg, now)
-	if err != nil {
-		return nil, err
-	}
 	// vollstes Laufwerk
 	var full *float64
 	mount := ""
@@ -674,6 +682,15 @@ func loadServerLoadWidget(h *Handler, ctx context.Context, uid string, _ WidgetI
 		if p := d.UsedPct(); p != nil && (full == nil || *p > *full) {
 			full, mount = p, d.Mount
 		}
+	}
+	diskKey := "disk.pct:" + mount
+	hist, err := h.loadHistory(ctx, node, rg, now, []string{"cpu", "mem.pct", diskKey}, nil)
+	if err != nil {
+		return nil, err
+	}
+	db, err := h.loadHistory(ctx, loadDBNode, rg, now, []string{"db.conn_pct"}, nil)
+	if err != nil {
+		return nil, err
 	}
 	var conn *float64
 	if p := db["db.conn_pct"]; len(p) > 0 && now.Sub(p[len(p)-1].At) <= rg.Bucket+loadStale {
@@ -683,7 +700,6 @@ func loadServerLoadWidget(h *Handler, ctx context.Context, uid string, _ WidgetI
 		}
 	}
 	light := func(t loadTile, p []loadPoint) loadLight { return loadLight{t, loadSpark(p, now)} }
-	diskKey := "disk.pct:" + mount
 	return loadWidgetData{URL: loadPath, Lights: []loadLight{
 		light(loadTileFor("Prozessor", "ti-cpu", "cpu", "%", stored.CPU, rules, ""), hist["cpu"]),
 		light(loadTileFor("Speicher", "ti-database", "mem", "%", stored.MemUsedPct(), rules, ""), hist["mem.pct"]),

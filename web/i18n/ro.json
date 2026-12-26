@@ -7331,7 +7331,7 @@
  "Nicht gespeichert: Gelb muss unter Rot liegen, Dauer 0 bis 1440 Minuten.": "Nesalvat: galben trebuie să fie sub roșu, durata între 0 și 1440 de minute.",
  "Noch keine Abfragen erfasst.": "Încă nu au fost înregistrate interogări.",
  "Prozessor": "Procesor",
- "Prozessor: Anteil an allen Kernen. Arbeitsspeicher ohne Dateizwischenspeicher.": "Procesor: cotă din toate nucleele. Memorie fără cache de fișiere.",
+ "Prozessor: Anteil an allen Kernen. Arbeitsspeicher ohne ungenutzten Dateizwischenspeicher.": "Procesor: cotă din toate nucleele. Memorie fără cache-ul de fișiere nefolosit.",
  "Rot ab": "Roșu de la",
  "Schnittstelle": "Interfață",
  "Schreiben": "Scriere",
@@ -7370,5 +7370,7 @@
  "%s von %s verfügbar": "%s din %s disponibil",
  "Last %.2f · %.2f · %.2f bei %d Kernen": "Sarcină %.2f · %.2f · %.2f pe %d nuclee",
  "Warten auf Festplatten: %s": "Așteptare discuri: %s",
- "Langsame Abfragen zeigt das PDH erst, wenn die Erweiterung pg_stat_statements eingerichtet ist. Der Befehl startet die Datenbank neu und ersetzt eine vorhandene Liste in shared_preload_libraries.": "PDH arată interogările lente doar după instalarea extensiei pg_stat_statements. Comanda repornește baza de date și înlocuiește lista existentă din shared_preload_libraries."
+ "Langsame Abfragen zeigt das PDH erst, wenn die Erweiterung pg_stat_statements eingerichtet ist. Der Befehl startet die Datenbank neu und ersetzt eine vorhandene Liste in shared_preload_libraries. Im Verbund mit zwei Servern die ersten beiden Befehle auf beiden Servern ausführen, den dritten nur am aktiven.": "PDH arată interogările lente doar după instalarea extensiei pg_stat_statements. Comanda repornește baza de date și înlocuiește lista existentă din shared_preload_libraries. Într-un grup cu două servere, rulați primele două comenzi pe ambele servere, iar a treia doar pe cel activ.",
+ "Container werden nur beim aktiven Server gezeigt.": "Containerele se afișează doar pentru serverul activ.",
+ "Es gibt mehr Laufwerke; gezeigt und gemessen werden die ersten 12.": "Există mai multe unități; se afișează și se măsoară primele 12."
 }

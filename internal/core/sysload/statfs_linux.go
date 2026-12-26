@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build linux
 
 package sysload
 
@@ -9,6 +9,10 @@ func statfsOS(mount string) (FSStat, error) {
 	if err := syscall.Statfs(mount, &st); err != nil {
 		return FSStat{}, err
 	}
-	b := uint64(st.Bsize)
+	// Die Blockzahlen zählen in Fragmentgröße (bei Netzdateisystemen oft kleiner als Bsize).
+	b := uint64(st.Frsize)
+	if b == 0 {
+		b = uint64(st.Bsize)
+	}
 	return FSStat{Total: uint64(st.Blocks) * b, Free: uint64(st.Bfree) * b, Avail: uint64(st.Bavail) * b}, nil
 }

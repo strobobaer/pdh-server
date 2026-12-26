@@ -7331,7 +7331,7 @@
  "Nicht gespeichert: Gelb muss unter Rot liegen, Dauer 0 bis 1440 Minuten.": "Не е зачувано: жолтото мора да е под црвеното, траење од 0 до 1440 минути.",
  "Noch keine Abfragen erfasst.": "Сè уште нема забележани барања.",
  "Prozessor": "Процесор",
- "Prozessor: Anteil an allen Kernen. Arbeitsspeicher ohne Dateizwischenspeicher.": "Процесор: дел од сите јадра. Меморија без кеш на датотеки.",
+ "Prozessor: Anteil an allen Kernen. Arbeitsspeicher ohne ungenutzten Dateizwischenspeicher.": "Процесор: дел од сите јадра. Меморија без неискористениот кеш на датотеки.",
  "Rot ab": "Црвено од",
  "Schnittstelle": "Интерфејс",
  "Schreiben": "Запишување",
@@ -7370,5 +7370,7 @@
  "%s von %s verfügbar": "%s од %s достапно",
  "Last %.2f · %.2f · %.2f bei %d Kernen": "Товар %.2f · %.2f · %.2f на %d јадра",
  "Warten auf Festplatten: %s": "Чекање на дискови: %s",
- "Langsame Abfragen zeigt das PDH erst, wenn die Erweiterung pg_stat_statements eingerichtet ist. Der Befehl startet die Datenbank neu und ersetzt eine vorhandene Liste in shared_preload_libraries.": "PDH прикажува бавни барања дури кога ќе се постави проширувањето pg_stat_statements. Командата ја рестартира базата и ја заменува постојната листа во shared_preload_libraries."
+ "Langsame Abfragen zeigt das PDH erst, wenn die Erweiterung pg_stat_statements eingerichtet ist. Der Befehl startet die Datenbank neu und ersetzt eine vorhandene Liste in shared_preload_libraries. Im Verbund mit zwei Servern die ersten beiden Befehle auf beiden Servern ausführen, den dritten nur am aktiven.": "PDH прикажува бавни барања дури кога ќе се постави проширувањето pg_stat_statements. Командата ја рестартира базата и ја заменува постојната листа во shared_preload_libraries. Во кластер со два сервера, првите две команди извршете ги на двата сервера, а третата само на активниот.",
+ "Container werden nur beim aktiven Server gezeigt.": "Контејнерите се прикажуваат само за активниот сервер.",
+ "Es gibt mehr Laufwerke; gezeigt und gemessen werden die ersten 12.": "Има повеќе дискови; се прикажуваат и мерат првите 12."
 }
