@@ -223,6 +223,7 @@ var outboundCallSites = map[string]string{
 	"internal/integrations/cloudflare/cloudflare.go": "festes Ziel api.cloudflare.com",
 	"internal/integrations/nextcloud/deck.go":        "Nextcloud-Adresse vom Administrator",
 	"internal/integrations/nextcloud/provision.go":   "Nextcloud-Adresse vom Administrator",
+	"internal/integrations/nextcloud/serverinfo.go":  "Nextcloud-Adresse vom Administrator",
 	"internal/integrations/nextcloud/users.go":       "Nextcloud-Adresse vom Administrator",
 	"internal/integrations/nextcloud/webdav.go":      "Nextcloud-Adresse vom Administrator",
 	"internal/integrations/omada/omada.go":           "Controller-Adresse vom Administrator",

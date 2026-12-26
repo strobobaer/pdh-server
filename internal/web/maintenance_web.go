@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/core/duedate"
 	"pdh/internal/core/readings"
 	"pdh/internal/modules/maintenance"
 	"pdh/pkg/database"
@@ -761,7 +762,7 @@ type maintStepGroup struct {
 
 type MaintenanceTaskDetailData struct {
 	BaseData
-	CanDelete   bool // Bereichsadministrator Wartung
+	CanDelete   bool          // Bereichsadministrator Wartung
 	Overhaul    *overhaulView // Generalüberholung (overhaul.go), nur neuer Rahmen
 	Task        MaintenanceTaskDetailView
 	StepGroups  []maintStepGroup
@@ -913,6 +914,12 @@ func (h *Handler) MaintenanceTaskEditWeb(w http.ResponseWriter, r *http.Request)
 		fmt.Fprint(w, `<span style="color:var(--red);font-size:12px">Keine Berechtigung für diese Anlage</span>`)
 		return
 	}
+	day, check, err := h.maint.CheckTaskDue(r.Context(), id, in.DueDate, duedate.AnswerFrom(r, r.FormValue("confirm_due") == "1"))
+	if duedate.WriteFreeDay(w, err) {
+		return
+	}
+	in.DueDate = day
+	in.SetDue(check, getUser(r).ID)
 	if err := h.maint.UpdateTask(r.Context(), id, in); err != nil {
 		fmt.Fprintf(w, `<span style="color:var(--red);font-size:12px">Fehler: %s</span>`, esc(err.Error()))
 		return

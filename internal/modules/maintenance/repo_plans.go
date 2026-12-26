@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"pdh/internal/core/duedate"
 )
 
 type Repository struct{ db *pgxpool.Pool }
@@ -233,6 +234,10 @@ func (r *Repository) CreatePlan(ctx context.Context, in *PlanInput, userID strin
 			return "", err
 		}
 	}
+	// Bestätigung des nächsten Termins, bevor der erste Auftrag entsteht
+	if err := duedate.Remember(ctx, tx, duedate.Plan, id, in.due, in.dueBy); err != nil {
+		return "", err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return "", err
 	}
@@ -253,6 +258,10 @@ func (r *Repository) UpdatePlan(ctx context.Context, id string, in *PlanInput) e
 	}
 	defer tx.Rollback(ctx)
 	if err := lockPlan(ctx, tx, id); err != nil {
+		return err
+	}
+	// Merker vor der Planänderung (sie überträgt den Termin auf den offenen Auftrag), in derselben Transaktion
+	if err := duedate.Remember(ctx, tx, duedate.Plan, id, in.due, in.dueBy); err != nil {
 		return err
 	}
 	if err := r.updatePlanTx(ctx, tx, id, in); err != nil {
@@ -373,6 +382,17 @@ func (r *Repository) updatePlanTx(ctx context.Context, tx pgx.Tx, id string, in 
 			}
 			if _, err := tx.Exec(ctx, `UPDATE maintenance_tasks SET upcoming_from = $2::date WHERE id = $1::uuid`,
 				taskID, order.Format("2006-01-02")); err != nil {
+				return err
+			}
+		}
+	}
+	if dueChanged { // neuer Termin vom Plan: auf einen Arbeitstag (außer am Plan von Hand bestätigt)
+		ids, err := queryIDs(ctx, tx, `SELECT id::text FROM maintenance_tasks WHERE plan_id = $1::uuid AND status = 'open' AND NOT due_manual`, id)
+		if err != nil {
+			return err
+		}
+		for _, taskID := range ids {
+			if err := applyPlanTaskTx(ctx, tx, id, taskID, ""); err != nil {
 				return err
 			}
 		}

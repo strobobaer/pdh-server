@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"pdh/internal/core/duedate"
 	"pdh/internal/core/readings"
 	"pdh/internal/modules/inventory"
 	"pdh/pkg/middleware"
@@ -163,6 +164,10 @@ func (h *Handler) CreatePlan(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
+	_, err := h.svc.CheckPlanDue(r.Context(), "", &in, duedate.AnswerFrom(r, confirmDue(r)))
+	if duedate.WriteFreeDay(w, err) {
+		return
+	}
 	id, err := h.svc.CreatePlan(r.Context(), &in, uid(r))
 	if err != nil {
 		fail(w, err)
@@ -193,6 +198,12 @@ func (h *Handler) UpdatePlan(w http.ResponseWriter, r *http.Request) {
 				in.CounterEvery = p.CounterEvery
 			}
 		}
+	}
+	var confirm bool
+	_ = json.Unmarshal(keys["confirm_due"], &confirm)
+	_, err := h.svc.CheckPlanDue(r.Context(), id, &in, duedate.AnswerFrom(r, confirm))
+	if duedate.WriteFreeDay(w, err) {
+		return
 	}
 	if err := h.svc.UpdatePlan(r.Context(), id, &in, uid(r)); err != nil {
 		fail(w, err)
@@ -254,6 +265,9 @@ func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
+	if err := h.svc.CheckDue(r.Context(), &in, duedate.AnswerFrom(r, in.ConfirmDue)); duedate.WriteFreeDay(w, err) {
+		return
+	}
 	t, err := h.svc.CreateTask(r.Context(), &in, uid(r))
 	if err != nil {
 		fail(w, err)
@@ -277,7 +291,8 @@ func (h *Handler) GetDueToday(w http.ResponseWriter, r *http.Request) {
 // UpdateDueDate: nur den Termin setzen (Zeitstrahl), JSON {"due_date":"JJJJ-MM-TT"}.
 func (h *Handler) UpdateDueDate(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		DueDate string `json:"due_date"`
+		DueDate    string `json:"due_date"`
+		ConfirmDue bool   `json:"confirm_due"`
 	}
 	if !decode(r, &in) {
 		response.Error(w, 400, "ungültige eingabe")
@@ -288,7 +303,15 @@ func (h *Handler) UpdateDueDate(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültiges datum")
 		return
 	}
-	if err := h.svc.UpdateDueDate(r.Context(), chi.URLParam(r, "id"), due); err != nil {
+	id := chi.URLParam(r, "id")
+	day, check, err := h.svc.CheckTaskDue(r.Context(), id, in.DueDate, duedate.AnswerFrom(r, in.ConfirmDue))
+	if duedate.WriteFreeDay(w, err) {
+		return
+	}
+	if day != in.DueDate {
+		due, _ = time.ParseInLocation("2006-01-02", day, time.Local)
+	}
+	if err := h.svc.UpdateDueDateHand(r.Context(), id, due, check, uid(r)); err != nil {
 		fail(w, err)
 		return
 	}

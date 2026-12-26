@@ -7,8 +7,8 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
-	"slices"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
