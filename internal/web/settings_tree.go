@@ -187,6 +187,8 @@ var settingsGroups = []settingsGroupDef{
 		loadServerLeaf(),
 		loadLeaf("dienste", "Dienste", "ti-apps"),
 		loadLeaf("datenbank", "Datenbank", "ti-database"),
+		loadLeaf("zwischenspeicher", "Zwischenspeicher", "ti-bolt"),
+		loadLeaf("nextcloud", "Nextcloud", "ti-cloud"),
 		loadLeaf("warnungen", "Warnungen", "ti-bell"),
 	}},
 	{"g:betrieb", "Betrieb & Geräte", "ti-building-factory-2", []settingsLeafDef{

@@ -256,6 +256,9 @@ func TestStatusAndSelfTest(t *testing.T) {
 	if !st.Enabled || !st.Healthy || st.Version != "8.0.1" || st.Role != "master" || st.Keys != 3 || st.UsedBytes != 1048576 {
 		t.Fatalf("Status: %+v", st)
 	}
+	if st.MaxBytes != 64<<20 || st.Policy != "allkeys-lru" || st.Evicted != 7 || st.ServerHits != 30 || st.ServerMisses != 10 || st.Latency < 0 {
+		t.Fatalf("Werte für die Serverauslastung: %+v", st)
+	}
 	f.Down.Store(true)
 	st = m.Status(ctx)
 	if st.Healthy || st.LastError == "" {

@@ -709,3 +709,11 @@ func (h *Handler) CacheRemoveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	h.cacheRender(ctx, w, "", err)
 }
+
+// Serverauslastung (serverload_*.go): nur Zustand und Messwerte, nie Inhalte. Der Zugriff bleibt in dieser Datei
+// (TestNoPermissionDecisionsInCache).
+type loadCacheStatus = cache.Status
+
+func loadCacheEnabled() bool { return cache.Default().Enabled() }
+
+func loadCacheStatusNow(ctx context.Context) loadCacheStatus { return cache.Default().Status(ctx) }

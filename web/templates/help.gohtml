@@ -4845,11 +4845,28 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Oben den Zeitraum wählen: Stunde, Tag, Woche, Monat oder Jahr. Die durchgezogene Linie ist der Mittelwert, die gestrichelte der Höchstwert.</li>
       <li><b>Dienste</b> öffnen: Prozessor und Arbeitsspeicher je Dienst (PDH, Datenbank, Webserver, Zusatzdienste, Container).</li>
       <li><b>Datenbank</b> öffnen: Größe und Wachstum, Verbindungen, Trefferquote, größte Tabellen und langsame Abfragen.</li>
+      <li><b>Zwischenspeicher</b> und <b>Nextcloud</b> öffnen, wenn sie eingeschaltet bzw. angebunden sind.</li>
     </ol></div>
   <p><b>Nicht verfügbar</b> heißt: Diesen Wert gibt es auf diesem Rechner nicht (zum Beispiel keine Temperatur in einer virtuellen Maschine, weniger Werte unter Windows oder Docker). Es ist nie eine Null.</p>
   <p>Gemessen wird einmal je Minute. Minutenwerte bleiben 14 Tage, Stundenwerte 13 Monate. Die Vorschau „voll in etwa … Wochen“ erscheint erst, wenn mindestens zwei Wochen Verlauf da sind und der Verbrauch gleichmäßig steigt.</p>
   <p>Mit <b>zwei Servern</b> misst jeder sich selbst; oben wählst du den Server. Die Werte des zweiten Servers kommen über den Ausfallschutz und fehlen, solange dort eine ältere Version läuft. Die Namen der Container gibt es nur beim aktiven Server.</p>
   <p><b>Langsame Abfragen</b> zeigt das PDH nur, wenn in der Datenbank die Erweiterung <code>pg_stat_statements</code> eingerichtet ist. Sonst steht dort der Befehl dafür. Das PDH ändert an der Datenbank nichts. Gezeigt wird nur die Form der Abfrage, Werte sind durch ? ersetzt.</p>
+  <h3><i class="ti ti-bolt"></i> Zwischenspeicher</h3>
+  <p>Ist der Zwischenspeicher (Valkey) eingeschaltet, zeigt die Seite den belegten Speicher gegen die Grenze, die Einträge, die Treffer, die Verdrängungen und die Antwortzeit samt Verlauf. <b>Das PDH legt dort bisher nichts ab</b> – Belegung, Einträge und Treffer sind deshalb praktisch null. Die Werte gelten für den Server, auf dem die Seite läuft; jeder Server hat seinen eigenen Zwischenspeicher.</p>
+  <h3><i class="ti ti-cloud"></i> Nextcloud</h3>
+  <p>Nur wenn eine Nextcloud angebunden ist: Prozessor und Arbeitsspeicher von PHP, Größe des Datenordners, freier Platz, Version, letzter Lauf der Hintergrundaufgaben (gelb ab 15, rot ab 60 Minuten) und aktive Benutzer. Die Größe des Datenordners wird einmal in der Nacht gezählt; dabei steht, wann. Läuft die Nextcloud auf einem anderen Rechner, gibt es nur die Werte ihrer Schnittstelle. Was sich nicht ermitteln lässt, steht als <b>nicht verfügbar</b> mit Grund da – nie mit einem alten Wert. Die Werte vom Rechner und die der Schnittstelle stehen nur dann zusammen, wenn die Nextcloud auf diesem Server nachweislich die angebundene ist (die Schnittstelle antwortet und nennt dieselbe Version, die Adresse steht in ihren vertrauenswürdigen Domains); sonst werden sie getrennt und beschriftet gezeigt. Wird eine andere Nextcloud angebunden (andere Adresse), beginnt der Verlauf neu.</p>
+  <p>Für die aktiven Benutzer muss in der Nextcloud die App <b>serverinfo</b> eingeschaltet sein und das Konto des PDH Administrator sein. Die Werte vom Rechner selbst holt der Update-Agent. Liegt die Nextcloud in einem ungewöhnlichen Ordner, trägt der Administrator ihn in der Konfiguration des Update-Agenten als <code>PDH_NEXTCLOUD_DIR</code> ein.</p>
+  <h3><i class="ti ti-adjustments-horizontal"></i> Optimierung</h3>
+  <p>Die Kachel zeigt je Wert, was jetzt gilt, was vorgeschlagen wird und warum. Du brauchst dafür <b>Serverauslastung: Warnungen einstellen</b>.</p>
+  <div class="hb-howto"><b><i class="ti ti-list-numbers"></i> So geht's: Zwischenspeicher einstellen</b>
+    <ol class="hb-steps">
+      <li><b>Zwischenspeicher</b> öffnen. Zum Ändern brauchst du zusätzlich das Recht <b>Server-Einstellungen</b>.</li>
+      <li><b>Speichergrenze</b> (16 MB bis höchstens ein Achtel des Arbeitsspeichers) und das Verhalten <b>bei vollem Speicher</b> wählen.</li>
+      <li><b>Ändern und neu starten</b> und die Rückfrage bestätigen. Nur der Zwischenspeicher dieses Servers startet neu; sein Inhalt wird dabei geleert.</li>
+      <li>Mit <b>Zurücksetzen</b> nimmst du die letzte Änderung zurück. Jede Änderung steht im Verlauf darunter. Läuft der Zwischenspeicher mit den neuen Werten nicht, wird der alte Stand von selbst wiederhergestellt. Wird das Umstellen unterbrochen (z. B. Neustart des Rechners), holt der Server den alten Stand beim nächsten Start nach. Liegt der vorherige Stand außerhalb der heutigen Grenzen, gibt es kein <b>Zurücksetzen</b>; der Grund steht dabei.</li>
+    </ol></div>
+  <p>Mit zwei Servern stellst du jeden einzeln ein. Eingestellt werden kann nur der vom PDH eingerichtete Valkey, nicht im Docker-Betrieb. Die Haltezeit von 5 Sekunden ist eine Sicherheitsregel und fest.</p>
+  <p>Unter <b>Datenbank</b> gibt es nur Vorschläge zum Speicher (<code>shared_buffers</code>, <code>effective_cache_size</code>, <code>work_mem</code>) mit dem Befehl zum Kopieren und dem Befehl zum Zurücknehmen. <b>Das PDH ändert an der Datenbank nichts.</b> Manche Werte gelten erst nach einem Neustart der Datenbank. Der Vorschlag gilt für die Datenbank des Servers, dessen Name dabeisteht; im Verbund übernimmt der andere Server ihn nicht. Ist der freie Speicher zu knapp oder nicht bekannt, steht statt eines Befehls ein Hinweis da – ebenso, wenn die eingestellten Werte zusammen mehr belegen können, als frei ist, und sich das nicht sicher senken lässt.</p>
   <h3><i class="ti ti-bell"></i> Warnungen</h3>
   <p>Gemeldet wird einmal, wenn ein Wert lange genug <b>kritisch</b> ist, und einmal bei Entwarnung: in PDH-System (Chat) und, wenn eingerichtet, per E-Mail an alle mit <b>Serverauslastung ansehen</b>. Vorgaben: Laufwerk gelb ab 80 %, rot ab 90 %; Arbeitsspeicher 85/95 % über 10 Minuten; Prozessor 80/95 % über 15 Minuten; Datenbank-Verbindungen 70/90 %; Temperatur 75/85 °C über 5 Minuten.</p>
   <div class="hb-howto"><b><i class="ti ti-adjustments"></i> So geht's: Grenzen ändern</b>
@@ -4865,7 +4882,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-layout-dashboard"></i> Widget „Serverauslastung“</b>
     <ol class="hb-steps">
       <li>Auf der Startseite <b>Bearbeiten</b> wählen und unter <b>Statistik</b> das Widget <b>Serverauslastung</b> hinzufügen.</li>
-      <li>Es zeigt vier Ampeln (Prozessor, Arbeitsspeicher, vollstes Laufwerk, Datenbank) mit dem Verlauf eines Tages. Ein Klick öffnet die Seite.</li>
+      <li>Es zeigt vier Ampeln (Prozessor, Arbeitsspeicher, vollstes Laufwerk, Datenbank) mit dem Verlauf eines Tages, dazu Zwischenspeicher und Nextcloud, wenn eingeschaltet bzw. angebunden. Ein Klick öffnet die Seite.</li>
     </ol></div>
   {{template "hb-shots" (dict "Ref" (index $s "serverauslastung") "Can" $can)}}
 </section>
@@ -6827,7 +6844,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-download"></i> So richtest du Valkey auf diesem Server ein</b>
     <ol class="hb-steps">
       <li><b>Server-Einstellungen → Zwischenspeicher</b> öffnen (neue Oberfläche: Einstellbaum › Server › Zwischenspeicher (Valkey)). Du brauchst das Recht „Server-Einstellungen“ (<code>system.server_config</code>) und die Rolle Administrator.</li>
-      <li><b>Valkey installieren</b> drücken und bestätigen. Der Update-Agent installiert das Paket „valkey-server“ des Betriebssystems und richtet einen eigenen Dienst <code>valkey-pdh</code> ein: nur über einen Unix-Socket erreichbar (<code>/run/pdh-valkey/valkey.sock</code>, <b>kein Netzwerkport</b>), mit Kennwort, höchstens 64 MB, ohne Speichern auf die Festplatte. Zugriff haben nur das PDH-Dienstkonto (es wird dazu in die Gruppe <code>pdh-valkey</code> aufgenommen) und der Valkey-Dienst. Das Kennwort erzeugt das PDH selbst; der Dienst darf nur Schlüssel dieser einen PDH-Installation lesen und schreiben.</li>
+      <li><b>Valkey installieren</b> drücken und bestätigen. Der Update-Agent installiert das Paket „valkey-server“ des Betriebssystems und richtet einen eigenen Dienst <code>valkey-pdh</code> ein: nur über einen Unix-Socket erreichbar (<code>/run/pdh-valkey/valkey.sock</code>, <b>kein Netzwerkport</b>), mit Kennwort, anfangs höchstens 64 MB (änderbar unter <b>Serverauslastung → Zwischenspeicher</b>), ohne Speichern auf die Festplatte. Zugriff haben nur das PDH-Dienstkonto (es wird dazu in die Gruppe <code>pdh-valkey</code> aufgenommen) und der Valkey-Dienst. Das Kennwort erzeugt das PDH selbst; der Dienst darf nur Schlüssel dieser einen PDH-Installation lesen und schreiben.</li>
       <li>Hat die Einrichtung das PDH-Dienstkonto neu in die Gruppe aufgenommen, verlangt die Ausgabe einen <b>Neustart des PDH-Dienstes</b> (<code>systemctl restart pdh</code>, beim nächsten Update automatisch) – erst danach darf das PDH den Socket benutzen.</li>
       <li>Die Karte zeigt den Verlauf. Steht dort „Einrichtung abgeschlossen“, drückst du <b>Einschalten</b>. Vorher prüft das PDH, ob Schreiben, Lesen und Ablaufen klappen.</li>
       <li>Im Verbund wiederholst du <b>Valkey installieren</b> am zweiten Server (dort geht „Einschalten“ nicht – die Einstellung gilt für beide und kommt vom aktiven Server).</li>

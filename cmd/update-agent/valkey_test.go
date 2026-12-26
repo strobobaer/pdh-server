@@ -42,16 +42,16 @@ func TestValkeyDockerRefused(t *testing.T) {
 }
 
 func TestValkeyInstallRejectsBadInput(t *testing.T) {
-	a := &updateAgent{mode: "systemd", valkeyRun: func(context.Context, string, map[string]string, io.Writer) error {
+	a := &updateAgent{mode: "systemd", valkeyRun: func(context.Context, string, map[string]string, string, io.Writer) error {
 		t.Error("Installation trotz ungültiger Eingabe gestartet")
 		return nil
 	}}
 	for _, body := range []string{
 		`{"password":"kurz","instance":"0123456789abcdef"}`,
-		`{"password":"`+valkeyTestPass+`"}`,
-		`{"password":"`+valkeyTestPass+`","instance":"pdh"}`,
-		`{"password":"`+valkeyTestPass+`","instance":"0123456789abcdef*"}`,
-		`{"password":"`+valkeyTestPass+`;rm","instance":"0123456789abcdef"}`,
+		`{"password":"` + valkeyTestPass + `"}`,
+		`{"password":"` + valkeyTestPass + `","instance":"pdh"}`,
+		`{"password":"` + valkeyTestPass + `","instance":"0123456789abcdef*"}`,
+		`{"password":"` + valkeyTestPass + `;rm","instance":"0123456789abcdef"}`,
 		`kaputt`,
 	} {
 		rec := httptest.NewRecorder()
@@ -66,7 +66,7 @@ func TestValkeyInstallRunsAndNeverSendsPasswordToHost(t *testing.T) {
 	release := make(chan struct{})
 	var gotScript string
 	var gotEnv map[string]string
-	a := &updateAgent{mode: "systemd", valkeyRun: func(_ context.Context, script string, env map[string]string, out io.Writer) error {
+	a := &updateAgent{mode: "systemd", valkeyRun: func(_ context.Context, script string, env map[string]string, _ string, out io.Writer) error {
 		gotScript, gotEnv = script, env
 		_, _ = io.WriteString(out, "fertig\n")
 		<-release
@@ -119,7 +119,7 @@ func TestValkeyInstallScriptSafety(t *testing.T) {
 	s := valkeyInstallInner
 	// Muss: nur lokal, ohne Speichern, begrenzt, ACL ohne gefährliche Befehle, eigener Dienst, klare Meldung ohne Paket
 	for _, want := range []string{
-		"port 0", "put_file", "mktemp", "owner_ok \"$META\"", "root_ok \"$CONF\"", "user_uid=", "group_gid=", "übernimmt systemd dieses Verzeichnis", "SOCK=/run/pdh-valkey/valkey.sock", "unixsocket $SOCK", "unixsocketperm 660", "RuntimeDirectory=pdh-valkey", "usermod -aG pdh-valkey pdh", "/var/lib/pdh-valkey-meta", `save ""`, "appendonly no", "maxmemory 64mb", "allkeys-lru", "protected-mode yes",
+		"port 0", "put_file", "mktemp", "owner_ok \"$META\"", "root_ok \"$CONF\"", "user_uid=", "group_gid=", "übernimmt systemd dieses Verzeichnis", "SOCK=/run/pdh-valkey/valkey.sock", "unixsocket $SOCK", "unixsocketperm 660", "RuntimeDirectory=pdh-valkey", "usermod -aG pdh-valkey pdh", "/var/lib/pdh-valkey-meta", `save ""`, "appendonly no", "MB=64", "POL=allkeys-lru", `MEM="$MB"mb`, `MEMMAX="$MAX"M`, "maxmemory $MEM", "maxmemory-policy $POL", "MemoryMax=$MEMMAX", "flock -n 9", "journal_recover", "protected-mode yes",
 		"user default off", "-@all +get +set +del +ping +info", "~pdh:v1:$INST:*", "PDH-verwaltet", "/usr/bin/valkey-server", "valkey-pdh.service", "NoNewPrivileges=true",
 		"ist in den Paketquellen dieses Servers nicht vorhanden", "Es wurde nichts verändert",
 	} {
