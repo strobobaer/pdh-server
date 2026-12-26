@@ -57,36 +57,36 @@ type valkeyChange struct {
 }
 
 type valkeyTuning struct {
-	OK        bool           `json:"ok"`
-	Error     string         `json:"error,omitempty"`
-	Installed bool           `json:"installed"`
-	MaxMB     int            `json:"maxmemory_mb"`
-	Policy    string         `json:"policy"`
-	ServiceMB int            `json:"service_max_mb"`
-	MinMB     int            `json:"min_mb"`
-	LimitMB   int            `json:"limit_mb"` // ein Achtel des Arbeitsspeichers, 0 = unbekannt
-	Revert    *valkeyValues  `json:"revert,omitempty"`
-	History   []valkeyChange `json:"history,omitempty"` // neueste zuerst
+	OK        bool          `json:"ok"`
+	Error     string        `json:"error,omitempty"`
+	Installed bool          `json:"installed"`
+	MaxMB     int           `json:"maxmemory_mb"`
+	Policy    string        `json:"policy"`
+	ServiceMB int           `json:"service_max_mb"`
+	MinMB     int           `json:"min_mb"`
+	LimitMB   int           `json:"limit_mb"` // ein Achtel des Arbeitsspeichers, 0 = unbekannt
+	Revert    *valkeyValues `json:"revert,omitempty"`
+	// RevertBlocked: der alte Stand läge heute außerhalb der Grenzen – „Zurücksetzen“ gibt es dann nicht
+	RevertBlocked *valkeyValues  `json:"revert_blocked,omitempty"`
+	History       []valkeyChange `json:"history,omitempty"` // neueste zuerst
 }
 
 const valkeyTuneWrapper = `set -euo pipefail
+# Das Kennwort kommt über die Standardeingabe und geht so weiter: Umgebung und Befehlszeile einer Unit kann jeder lesen
 if command -v systemd-run >/dev/null 2>&1; then
-    # Kennwort nur über die Standardeingabe: Umgebung und Befehlszeile einer Unit kann jeder lokale Benutzer lesen
-    printf '%s\n' "$PDH_VALKEY_PASS" | systemd-run --wait --pipe --collect --quiet --unit="pdh-valkey-tune-$(date +%s)" \
+    exec systemd-run --wait --pipe --collect --quiet --unit="pdh-valkey-tune-$(date +%s)" \
         -p RuntimeMaxSec=30 -p TimeoutStopSec=25 \
         --setenv=PDH_VALKEY_MB --setenv=PDH_VALKEY_POLICY bash -c "$PDH_VALKEY_SCRIPT"
-    exit
 fi
-printf '%s\n' "$PDH_VALKEY_PASS" | bash -c "$PDH_VALKEY_SCRIPT"
+exec bash -c "$PDH_VALKEY_SCRIPT"
 `
 
-// valkeyTuneInner: nur die eigene Einheit valkey-pdh; vorher Besitz und Rechte prüfen, Sicherung im root-eigenen Ordner,
-// atomar ersetzen, Dienst neu starten. „Fertig“ und „wiederhergestellt“ gibt es erst, wenn der laufende Dienst per INFO
-// genau diese Werte meldet. Schlägt etwas fehl (auch Zeitgrenze), wird der alte Stand zurückgeholt; gelingt das nicht
-// vollständig, bleiben die Sicherungen liegen.
-const valkeyTuneInner = valkeyHelpers + `MB="$PDH_VALKEY_MB"
+// valkeyTuneInner: nur die eigene Einheit valkey-pdh; vorher Besitz und Rechte prüfen, Sicherung im root-eigenen Ordner
+// (valkeyJournal), atomar ersetzen, Dienst neu starten. „Fertig“ und „wiederhergestellt“ gibt es erst, wenn der laufende
+// Dienst per INFO genau diese Werte meldet. Schlägt etwas fehl (auch Zeitgrenze), wird der alte Stand zurückgeholt;
+// gelingt das nicht vollständig, bleiben die Sicherungen liegen und der nächste Auftrag versucht es erneut.
+const valkeyTuneInner = valkeyHelpers + valkeyJournal + `MB="$PDH_VALKEY_MB"
 POL="$PDH_VALKEY_POLICY"
-VKPASS=""
 read -r VKPASS || true
 [[ "$MB" =~ ^[1-9][0-9]{1,6}$ ]] || fail "ungültige Speichergrenze"
 case "$POL" in allkeys-lru|allkeys-lfu|volatile-lru|volatile-ttl|noeviction) ;; *) fail "ungültiges Verfahren" ;; esac
@@ -96,21 +96,13 @@ total_kb="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
 (( MB >= 16 && MB <= total_kb / 8192 )) || fail "Die Speichergrenze liegt außerhalb von 16 MB bis einem Achtel des Arbeitsspeichers. Es wurde nichts verändert."
 [[ "$own" == 1 ]] || fail "Es ist kein vom PDH eingerichteter Valkey vorhanden. Es wurde nichts verändert."
 FILE="$CONF/valkey-pdh.conf"
-SOCK="$RUN/valkey.sock"
 root_ok "$CONF" || fail "$CONF gehört nicht root oder ist für andere beschreibbar. Es wurde nichts verändert."
 for f in "$FILE" "$UNIT"; do
     [[ -f "$f" && ! -L "$f" ]] && root_ok "$f" && grep -q "PDH-verwaltet" "$f" || fail "$f gehört nicht zum PDH. Es wurde nichts verändert."
 done
+journal_recover || fail "Ein unterbrochenes Umstellen ließ sich nicht zurücknehmen (systemctl status valkey-pdh). Sicherungen: $META/tune.conf und $META/tune.unit. Es wurde nichts verändert."
 [[ "$(grep -c '^maxmemory [0-9]*mb$' "$FILE")" == 1 && "$(grep -c '^maxmemory-policy ' "$FILE")" == 1 && "$(grep -c '^MemoryMax=' "$UNIT")" == 1 ]] \
     || fail "Die Einstellungen von Valkey wurden von Hand verändert. Es wurde nichts verändert – „Valkey installieren“ richtet sie neu ein."
-info() {
-    REDISCLI_AUTH="$VKPASS" timeout 3 valkey-cli -s "$SOCK" --user pdh --no-auth-warning info memory 2>/dev/null | tr -d '\r'
-}
-loaded() { # MB Verfahren: meldet der laufende Dienst genau diese Werte?
-    local i
-    i="$(info)" || return 1
-    grep -qx "maxmemory:$(( $1 * 1048576 ))" <<<"$i" && grep -qx "maxmemory_policy:$2" <<<"$i"
-}
 grep -q '^maxmemory:' <<<"$(info)" || fail "Der Zwischenspeicher läuft gerade nicht oder nimmt das Kennwort nicht an. Es wurde nichts verändert."
 OMB="$(sed -n 's/^maxmemory \([0-9]*\)mb$/\1/p' "$FILE")"
 OPOL="$(sed -n 's/^maxmemory-policy \([a-z-]*\)$/\1/p' "$FILE")"
@@ -118,50 +110,20 @@ MAX=$(( MB * 2 ))
 (( MAX >= 128 )) || MAX=128
 MEM="$MB"mb
 MEMMAX="$MAX"M
-bak_conf="$(mktemp "$META/.conf.XXXXXX")"
-bak_unit="$(mktemp "$META/.unit.XXXXXX")"
-cp -p -- "$FILE" "$bak_conf"
-cp -p -- "$UNIT" "$bak_unit"
 changed=0
-put_copy() { # Quelle Ziel: atomar über eine temporäre Datei im Zielordner
-    local t
-    t="$(mktemp "$(dirname "$2")/.neu.XXXXXX")" && cp -p -- "$1" "$t" && mv -f -- "$t" "$2"
-}
-healthy() { # MB Verfahren
-    local i
-    for i in $(seq 1 20); do
-        if systemctl is-active --quiet valkey-pdh.service && [[ -S "$SOCK" ]]; then
-            sleep 1
-            systemctl is-active --quiet valkey-pdh.service && loaded "$1" "$2" && return 0
-        fi
-        sleep 0.25
-    done
-    return 1
-}
-restart() {
-    systemctl reset-failed valkey-pdh.service >/dev/null 2>&1
-    timeout 8 systemctl restart valkey-pdh.service
-}
 on_exit() {
-    local rc=$? ok=1
+    local rc=$?
     trap - EXIT
     trap '' TERM INT HUP
     set +e
     if [[ "$changed" == 1 ]]; then
-        put_copy "$bak_conf" "$FILE" || ok=0
-        put_copy "$bak_unit" "$UNIT" || ok=0
-        systemctl daemon-reload || ok=0
-        restart || ok=0
-        healthy "$OMB" "$OPOL" || ok=0
         rc=1
-        if [[ "$ok" == 1 ]]; then
-            rm -f -- "$bak_conf" "$bak_unit"
-            echo "FEHLER: Mit den neuen Werten lief der Zwischenspeicher nicht. Der alte Stand ist wiederhergestellt." >&2
+        if journal_restore; then
+            journal_end
+            echo "FEHLER: Mit den neuen Werten lief der Zwischenspeicher nicht. Der alte Stand ist wiederhergestellt ($OMB MB, $OPOL)." >&2
         else
-            echo "FEHLER: Mit den neuen Werten lief der Zwischenspeicher nicht, und der alte Stand ließ sich nicht vollständig wiederherstellen. Sicherungen: $bak_conf und $bak_unit (systemctl status valkey-pdh)." >&2
+            echo "FEHLER: Mit den neuen Werten lief der Zwischenspeicher nicht, und der alte Stand ließ sich nicht vollständig wiederherstellen. Sicherungen: $META/tune.conf und $META/tune.unit (systemctl status valkey-pdh)." >&2
         fi
-    else
-        rm -f -- "$bak_conf" "$bak_unit"
     fi
     exit "$rc"
 }
@@ -170,16 +132,19 @@ trap 'exit 143' TERM INT HUP
 new_conf="$(mktemp "$CONF/.neu.XXXXXX")"
 cp -p -- "$FILE" "$new_conf"
 sed -i -e "s/^maxmemory [0-9]*mb\$/maxmemory $MEM/" -e "s/^maxmemory-policy .*\$/maxmemory-policy $POL/" "$new_conf"
-changed=1
-mv -f -- "$new_conf" "$FILE"
 new_unit="$(mktemp "$(dirname "$UNIT")/.neu.XXXXXX")"
 cp -p -- "$UNIT" "$new_unit"
 sed -i -e "s/^MemoryMax=.*\$/MemoryMax=$MEMMAX/" "$new_unit"
+journal_begin "$OMB" "$OPOL"
+changed=1
+mv -f -- "$new_conf" "$FILE"
 mv -f -- "$new_unit" "$UNIT"
-systemctl daemon-reload
-restart || true
-healthy "$MB" "$POL" || exit 1
+end=$(( SECONDS + 15 ))
+within "$end" 5 systemctl daemon-reload
+restart "$end" || true
+healthy "$end" "$MB" "$POL" || exit 1
 changed=0
+journal_end
 echo "### fertig: maxmemory $MEM, $POL, Dienstgrenze $MEMMAX"
 `
 
@@ -235,7 +200,11 @@ func (a *updateAgent) valkeyTuningState() valkeyTuning {
 		// zurücknehmen nur, solange der Stand noch der der letzten Änderung ist
 		if len(hist) > 0 && v.Installed && hist[0].To == (valkeyValues{v.MaxMB, v.Policy}) && hist[0].From != hist[0].To {
 			from := hist[0].From
-			v.Revert = &from
+			if from.MaxMB >= valkeyMinMB && from.MaxMB <= v.LimitMB && slices.Contains(valkeyPolicies, from.Policy) {
+				v.Revert = &from
+			} else {
+				v.RevertBlocked = &from
+			}
 		}
 	}
 	return v
@@ -296,6 +265,24 @@ func (a *updateAgent) valkeyTuneHandler(w http.ResponseWriter, r *http.Request) 
 		j.mu.Unlock()
 	}()
 
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(valkeyTuneResponse))
+	// Erst einen halben Stand zurücknehmen und dann nichts weiter tun: Verlauf und „Zurücksetzen“ bauen nie darauf auf,
+	// und die Anfrage bleibt innerhalb ihrer Frist.
+	if a.valkeyPending() && valkeyPasswordRe.MatchString(req.Password) {
+		out := &limitedBuffer{}
+		err := a.valkeyRunRecover(req.Password+"\n", out)
+		res := a.valkeyTuningState()
+		res.OK, res.Error = false, "Ein unterbrochenes Umstellen wurde zuerst zurückgenommen. Bitte die Werte prüfen und die Änderung erneut auslösen."
+		if err != nil {
+			res.Error = strings.TrimPrefix(lastLine(out.String()), "FEHLER: ")
+			if res.Error == "" {
+				res.Error = "Ein unterbrochenes Umstellen ließ sich nicht zurücknehmen"
+			}
+		}
+		drJSON(w, res)
+		return
+	}
+
 	cur := a.valkeyTuningState()
 	want := req.valkeyValues
 	switch {
@@ -321,7 +308,6 @@ func (a *updateAgent) valkeyTuneHandler(w http.ResponseWriter, r *http.Request) 
 		bad("Das Kennwort des Zwischenspeichers fehlt")
 		return
 	}
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(valkeyTuneResponse))
 	now := time.Now
 	if a.clock != nil {
 		now = a.clock
@@ -329,11 +315,11 @@ func (a *updateAgent) valkeyTuneHandler(w http.ResponseWriter, r *http.Request) 
 	ctx, cancel := context.WithTimeout(context.Background(), valkeyTuneTimeout)
 	defer cancel()
 	out := &limitedBuffer{}
-	env := map[string]string{"PDH_VALKEY_SCRIPT": valkeyTuneInner, "PDH_VALKEY_MB": strconv.Itoa(want.MaxMB), "PDH_VALKEY_POLICY": want.Policy, "PDH_VALKEY_PASS": req.Password}
-	if err := a.valkeyRunFn()(ctx, valkeyTuneWrapper, env, out); err != nil {
+	env := map[string]string{"PDH_VALKEY_SCRIPT": valkeyTuneInner, "PDH_VALKEY_MB": strconv.Itoa(want.MaxMB), "PDH_VALKEY_POLICY": want.Policy}
+	if err := a.valkeyRunFn()(ctx, valkeyTuneWrapper, env, req.Password+"\n", out); err != nil {
 		msg := lastLine(out.String())
-		if msg == "" {
-			msg = err.Error()
+		if msg == "" { // hart beendet: keine Ausgabe
+			msg = "Das Umstellen wurde abgebrochen (" + err.Error() + "). Ein halber Stand wird beim nächsten Auftrag oder Start des Update-Agenten zurückgenommen."
 		}
 		res := a.valkeyTuningState()
 		res.OK, res.Error = false, strings.TrimPrefix(msg, "FEHLER: ")

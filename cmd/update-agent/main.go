@@ -31,17 +31,17 @@ type jobStatus struct {
 }
 
 type updateAgent struct {
-	dr        drState                                                           // Ausfallschutz (dr.go), eigener Mutex
-	drApply   func(context.Context, drConfig) (bool, error)                     // nil = drApplyPostgres
-	drSysID   func(context.Context) (string, error)                             // nil = psql (dr_owner.go)
-	drTLI     func(context.Context) uint32                                      // nil = psql (dr_timeline.go)
-	drPartner func(context.Context) bool                                        // nil = pdh-ha-Status (dr_timeline.go)
-	ha        haJob                                                             // pdh-ha-Installation (ha.go)
-	haRun     func(context.Context, string, map[string]string, io.Writer) error // nil = hostCommandEnv
-	valkey    haJob                                                             // Valkey installieren/entfernen (valkey.go)
-	valkeyRun func(context.Context, string, map[string]string, io.Writer) error // nil = hostCommandEnv
+	dr        drState                                                                   // Ausfallschutz (dr.go), eigener Mutex
+	drApply   func(context.Context, drConfig) (bool, error)                             // nil = drApplyPostgres
+	drSysID   func(context.Context) (string, error)                                     // nil = psql (dr_owner.go)
+	drTLI     func(context.Context) uint32                                              // nil = psql (dr_timeline.go)
+	drPartner func(context.Context) bool                                                // nil = pdh-ha-Status (dr_timeline.go)
+	ha        haJob                                                                     // pdh-ha-Installation (ha.go)
+	haRun     func(context.Context, string, map[string]string, io.Writer) error         // nil = hostCommandEnv
+	valkey    haJob                                                                     // Valkey installieren/entfernen (valkey.go)
+	valkeyRun func(context.Context, string, map[string]string, string, io.Writer) error // nil = hostCommandEnv
 	// Valkey einstellen (valkey_tune.go): Pfade, leer = Betrieb
-	valkeyConfPath, valkeyUnitPath, valkeyHistPath, meminfoPath string
+	valkeyConfPath, valkeyUnitPath, valkeyHistPath, meminfoPath, valkeyPendingPath string
 
 	ncLoad      ncLoadState                                                      // Nextcloud-Werte der Serverauslastung (nextcloud_load.go)
 	ncLoadRun   func(context.Context, string, map[string]string) ([]byte, error) // nil = hostCommandEnv
@@ -274,6 +274,7 @@ func main() {
 		WriteTimeout:      60 * time.Second, // Einbinden eines Netzlaufwerks kann dauern
 	}
 	log.Printf("update agent listening on %s in %s mode", listen, mode)
+	go agent.valkeyRecover()
 	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}

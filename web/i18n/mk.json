@@ -7438,7 +7438,7 @@
  "Verbindungen (Anteil der Grenze)": "Врски (дел од границата)",
  "Gelb ab %s, Rot ab %s": "Жолто од %s, црвено од %s",
  "%s von %s verfügbar": "%s од %s достапно",
- "Last %.2f · %.2f · %.2f bei %d Kernen": "Товар %.2f · %.2f · %.2f на %d јадра",
+ "Last %s · %s · %s bei %d Kernen": "Товар %s · %s · %s на %d јадра",
  "Warten auf Festplatten: %s": "Чекање на дискови: %s",
  "Langsame Abfragen zeigt das PDH erst, wenn die Erweiterung pg_stat_statements eingerichtet ist. Der Befehl startet die Datenbank neu und ersetzt eine vorhandene Liste in shared_preload_libraries. Im Verbund mit zwei Servern die ersten beiden Befehle auf beiden Servern ausführen, den dritten nur am aktiven.": "PDH прикажува бавни барања дури кога ќе се постави проширувањето pg_stat_statements. Командата ја рестартира базата и ја заменува постојната листа во shared_preload_libraries. Во кластер со два сервера, првите две команди извршете ги на двата сервера, а третата само на активниот.",
  "Container werden nur beim aktiven Server gezeigt.": "Контејнерите се прикажуваат само за активниот сервер.",
@@ -7636,5 +7636,10 @@
  "Nextcloud auf diesem Server": "Nextcloud на овој сервер",
  "Angebundene Nextcloud": "Поврзана Nextcloud",
  "Die Nextcloud auf diesem Server ist nicht nachweislich die angebundene. Die Werte stehen getrennt.": "Nextcloud на овој сервер не е докажано поврзаната. Вредностите се прикажани одделно.",
- "Das Kennwort des Zwischenspeichers fehlt": "Недостасува лозинката на меѓумеморијата"
+ "Das Kennwort des Zwischenspeichers fehlt": "Недостасува лозинката на меѓумеморијата",
+ "Welche Speichergrenze für den Datenbankdienst gilt, lässt sich nicht eindeutig feststellen – deshalb gibt es keinen Befehl.": "Не може еднозначно да се утврди кое ограничување на меморија важи за услугата на базата, затоа нема наредба.",
+ "Mit diesen Werten können alle Verbindungen zusammen mehr Arbeitsspeicher belegen, als frei ist. Ein sicherer Befehl lässt sich nicht berechnen – weniger Verbindungen (max_connections) oder mehr Arbeitsspeicher helfen.": "Со овие вредности сите врски заедно можат да зафатат повеќе меморија отколку што е слободна. Не може да се пресмета безбедна наредба – помагаат помалку врски (max_connections) или повеќе меморија.",
+ "Mehr passt neben den möglichen work_mem aller Verbindungen nicht.": "Повеќе не собира покрај можните work_mem на сите врски.",
+ "„Zurücksetzen“ gibt es nicht: Der vorherige Stand (%d MB) liegt außerhalb der heutigen Grenzen von %d bis %d MB.": "„Врати“ не е достапно: претходната состојба (%d MB) е надвор од денешните граници од %d до %d MB.",
+ "Die Nextcloud hat nicht rechtzeitig geantwortet": "Nextcloud не одговори навреме"
 }

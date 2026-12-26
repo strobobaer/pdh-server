@@ -7438,7 +7438,7 @@
  "Verbindungen (Anteil der Grenze)": "Conexiuni (cotă din limită)",
  "Gelb ab %s, Rot ab %s": "Galben de la %s, roșu de la %s",
  "%s von %s verfügbar": "%s din %s disponibil",
- "Last %.2f · %.2f · %.2f bei %d Kernen": "Sarcină %.2f · %.2f · %.2f pe %d nuclee",
+ "Last %s · %s · %s bei %d Kernen": "Sarcină %s · %s · %s pe %d nuclee",
  "Warten auf Festplatten: %s": "Așteptare discuri: %s",
  "Langsame Abfragen zeigt das PDH erst, wenn die Erweiterung pg_stat_statements eingerichtet ist. Der Befehl startet die Datenbank neu und ersetzt eine vorhandene Liste in shared_preload_libraries. Im Verbund mit zwei Servern die ersten beiden Befehle auf beiden Servern ausführen, den dritten nur am aktiven.": "PDH arată interogările lente doar după instalarea extensiei pg_stat_statements. Comanda repornește baza de date și înlocuiește lista existentă din shared_preload_libraries. Într-un grup cu două servere, rulați primele două comenzi pe ambele servere, iar a treia doar pe cel activ.",
  "Container werden nur beim aktiven Server gezeigt.": "Containerele se afișează doar pentru serverul activ.",
@@ -7636,5 +7636,10 @@
  "Nextcloud auf diesem Server": "Nextcloud pe acest server",
  "Angebundene Nextcloud": "Nextcloud conectată",
  "Die Nextcloud auf diesem Server ist nicht nachweislich die angebundene. Die Werte stehen getrennt.": "Nextcloud de pe acest server nu este dovedit cea conectată. Valorile sunt afișate separat.",
- "Das Kennwort des Zwischenspeichers fehlt": "Lipsește parola cache-ului"
+ "Das Kennwort des Zwischenspeichers fehlt": "Lipsește parola cache-ului",
+ "Welche Speichergrenze für den Datenbankdienst gilt, lässt sich nicht eindeutig feststellen – deshalb gibt es keinen Befehl.": "Nu se poate stabili clar ce limită de memorie se aplică serviciului bazei de date, de aceea nu există comandă.",
+ "Mit diesen Werten können alle Verbindungen zusammen mehr Arbeitsspeicher belegen, als frei ist. Ein sicherer Befehl lässt sich nicht berechnen – weniger Verbindungen (max_connections) oder mehr Arbeitsspeicher helfen.": "Cu aceste valori, toate conexiunile împreună pot ocupa mai multă memorie decât este liberă. Nu se poate calcula o comandă sigură – ajută mai puține conexiuni (max_connections) sau mai multă memorie.",
+ "Mehr passt neben den möglichen work_mem aller Verbindungen nicht.": "Mai mult nu încape alături de work_mem posibil al tuturor conexiunilor.",
+ "„Zurücksetzen“ gibt es nicht: Der vorherige Stand (%d MB) liegt außerhalb der heutigen Grenzen von %d bis %d MB.": "„Resetare” nu este disponibilă: starea anterioară (%d MB) este în afara limitelor actuale de %d–%d MB.",
+ "Die Nextcloud hat nicht rechtzeitig geantwortet": "Nextcloud nu a răspuns la timp"
 }

@@ -20,8 +20,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
+	"os"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -92,6 +95,90 @@ if [[ "$own" == 1 ]]; then
 fi
 `
 
+// valkeyJournal: Vor dem ersten Austausch liegen Kopien beider Dateien und der alte Stand in $META (root-eigen). Bleibt
+// „tune.pending“ liegen (Neustart des Rechners, Kill, unvollständiger Rückweg), holt der nächste Auftrag bzw. der Start des
+// Agenten unter derselben Sperre den alten Stand zurück. Alle Wartezeiten zählen gegen eine gemeinsame Frist (within).
+const valkeyJournal = `VKPASS="" # setzt nur der Umstell-Auftrag
+SOCK="$RUN/valkey.sock"
+within() { # Ende(SECONDS) Höchstdauer Befehl…
+    local s=$(( $1 - SECONDS )) max="$2"
+    shift 2
+    (( s > 0 )) || return 124
+    (( s < max )) || s="$max"
+    timeout -k 1 "$s" "$@"
+}
+info() {
+    REDISCLI_AUTH="$VKPASS" timeout -k 1 2 valkey-cli -s "$SOCK" --user pdh --no-auth-warning info memory 2>/dev/null | tr -d '\r'
+}
+loaded() { # MB Verfahren: meldet der laufende Dienst genau diese Werte?
+    local i
+    i="$(info)" || return 1
+    grep -qx "maxmemory:$(( $1 * 1048576 ))" <<<"$i" && grep -qx "maxmemory_policy:$2" <<<"$i"
+}
+running() { within "$1" 2 systemctl is-active --quiet valkey-pdh.service && [[ -S "$SOCK" ]]; }
+healthy() { # Ende MB Verfahren – ohne Kennwort (Start des Agenten) zählt nur, dass der Dienst läuft
+    while (( SECONDS < $1 )); do
+        if running "$1"; then
+            sleep 1
+            if running "$1"; then
+                [[ -z "$VKPASS" ]] && return 0
+                loaded "$2" "$3" && return 0
+            fi
+        fi
+        sleep 0.25
+    done
+    return 1
+}
+restart() { # Ende
+    within "$1" 2 systemctl reset-failed valkey-pdh.service >/dev/null 2>&1
+    within "$1" 8 systemctl restart valkey-pdh.service
+}
+put_copy() { # Quelle Ziel: atomar über eine temporäre Datei im Zielordner
+    local t
+    t="$(mktemp "$(dirname "$2")/.neu.XXXXXX")" && cp -p -- "$1" "$t" && mv -f -- "$t" "$2"
+}
+journal_begin() { # alte-MB altes-Verfahren
+    cp -p -- "$CONF/valkey-pdh.conf" "$META/tune.conf"
+    cp -p -- "$UNIT" "$META/tune.unit"
+    printf '%s %s\n' "$1" "$2" > "$META/tune.pending.neu"
+    sync
+    mv -f -- "$META/tune.pending.neu" "$META/tune.pending"
+    sync
+}
+# zuerst die Marke: ohne sie gelten die Kopien als verbraucht
+journal_end() {
+    rm -f -- "$META/tune.pending" "$META/tune.pending.neu"
+    rm -f -- "$META/tune.conf" "$META/tune.unit"
+}
+# Rückweg in höchstens 18 s (die Unit wird 25 s nach dem Abbruch hart beendet). 0 = läuft mit dem alten Stand,
+# 1 = Dateien zurück, Dienst nicht bestätigt, 2 = Dateien nicht zurückgeholt.
+journal_restore() {
+    local end=$(( SECONDS + 18 )) ok=0 omb="" opol=""
+    read -r omb opol < "$META/tune.pending" || return 2
+    [[ "$omb" =~ ^[0-9]+$ && -n "$opol" && -f "$META/tune.conf" && ! -L "$META/tune.conf" && -f "$META/tune.unit" && ! -L "$META/tune.unit" ]] || return 2
+    put_copy "$META/tune.conf" "$CONF/valkey-pdh.conf" || return 2
+    put_copy "$META/tune.unit" "$UNIT" || return 2
+    within "$end" 5 systemctl daemon-reload || ok=1
+    restart "$end" || ok=1
+    healthy "$end" "$omb" "$opol" || ok=1
+    return "$ok"
+}
+journal_recover() {
+    [[ -f "$META/tune.pending" && ! -L "$META/tune.pending" ]] || return 0
+    local rc=0
+    journal_restore || rc=$?
+    (( rc == 0 )) || return "$rc"
+    journal_end
+    echo "### Ein unterbrochenes Umstellen wurde zurückgenommen: Die vorherigen Einstellungen sind wieder eingetragen."
+}
+`
+
+// valkeyRecoverInner: beim Start des Agenten ein unterbrochenes Umstellen zurücknehmen.
+const valkeyRecoverInner = valkeyHelpers + valkeyJournal + `read -r VKPASS || true
+[[ "$own" == 1 ]] || exit 0
+journal_recover || fail "Ein unterbrochenes Umstellen ließ sich nicht vollständig zurücknehmen (systemctl status valkey-pdh). Sicherungen: $META/tune.conf und $META/tune.unit."
+`
+
 // valkeyInstallInner: Installation und Einrichtung; mehrfach ausführbar (richtet neu ein und leert dabei den Speicher).
 // Berührt nur die EIGENE Einheit valkey-pdh (eigener Benutzer, eigene Gruppe pdh-valkey, eigene Ordner, Unix-Socket statt
 // TCP-Port). Den Paketdienst valkey-server lässt es unangetastet. Der Besitznachweis (Marke) liegt in einem Ordner, den nur
@@ -100,7 +187,7 @@ fi
 // Dateien werden nur atomar ersetzt (temporäre Datei im root-eigenen Ordner, dann mv).
 // Hinweis: systemd übernimmt das RuntimeDirectory /run/pdh-valkey, ändert dessen Besitzer rekursiv und löscht es beim Stoppen.
 // Deshalb bricht die Erstinstallation ab, wenn es schon existiert und nicht zu unserer Einheit gehört.
-const valkeyInstallInner = valkeyHelpers + `HASH="$PDH_VALKEY_HASH"
+const valkeyInstallInner = valkeyHelpers + valkeyJournal + `HASH="$PDH_VALKEY_HASH"
 INST="$PDH_VALKEY_INST"
 [[ "$HASH" =~ ^[0-9a-f]{64}$ ]] || fail "ungültiger Kennwort-Wert"
 [[ "$INST" =~ ^[0-9a-f]{12,32}$ ]] || fail "ungültige Installationskennung"
@@ -121,6 +208,12 @@ else
     if [[ -e "$RUN" && "$(stat -c '%U %G' -- "$RUN")" != "valkey-pdh pdh-valkey" ]]; then
         fail "$RUN gehört nicht zu unserem Dienst. Es wurde nichts verändert."
     fi
+fi
+# Ein unterbrochenes Umstellen zuerst zurücknehmen; startet der Dienst nicht, richtet dieser Lauf ihn ohnehin neu ein
+if [[ "$own" == 1 ]]; then
+    rc=0
+    journal_recover || rc=$?
+    if (( rc == 1 )); then journal_end; elif (( rc != 0 )); then fail "Ein unterbrochenes Umstellen ließ sich nicht zurücknehmen. Sicherungen: $META/tune.conf und $META/tune.unit."; fi
 fi
 if [[ ! -x "$BIN" ]]; then
     command -v apt-get >/dev/null 2>&1 || fail "Dieses System hat keinen apt-Paketmanager. Valkey bitte von Hand installieren oder einen externen Valkey eintragen."
@@ -249,7 +342,7 @@ fi
 // Paketdienst valkey-server bleiben unberührt. Fehlt die Marke, endet der Lauf mit einer Meldung und löscht nichts.
 // Benutzer und Gruppe werden nur gelöscht, wenn UID/GID heute noch denen entsprechen, die beim Anlegen festgehalten wurden.
 // Schlägt etwas fehl, bleibt die Marke erhalten.
-const valkeyRemoveInner = valkeyHelpers + `if [[ "$own" == 0 ]]; then
+const valkeyRemoveInner = valkeyHelpers + valkeyJournal + `if [[ "$own" == 0 ]]; then
     for d in "$UNIT" "$CONF" "$VAR"; do
         if [[ -e "$d" ]]; then fail "$d gehört nicht zum PDH. Es wurde nichts gelöscht."; fi
     done
@@ -286,17 +379,21 @@ fi
 if [[ "$failed" != 0 ]]; then
     fail "Das Entfernen war nicht vollständig. Der Besitznachweis bleibt erhalten; bitte erneut versuchen."
 fi
+journal_end
 rm -f -- "$MARKER"
 rmdir -- "$META" 2>/dev/null || true
 echo "### fertig: Das Betriebssystem-Paket valkey-server und sein Dienst bleiben unberührt"
 `
 
-func (a *updateAgent) valkeyRunFn() func(context.Context, string, map[string]string, io.Writer) error {
+// valkeyRunFn: stdin trägt das Kennwort – nie Umgebung oder Befehlszeile.
+func (a *updateAgent) valkeyRunFn() func(context.Context, string, map[string]string, string, io.Writer) error {
 	if a.valkeyRun != nil {
 		return a.valkeyRun
 	}
-	return func(ctx context.Context, script string, env map[string]string, out io.Writer) error {
+	return func(ctx context.Context, script string, env map[string]string, stdin string, out io.Writer) error {
 		cmd := a.hostCommandEnv(ctx, false, script, env)
+		cmd.Stdin = strings.NewReader(stdin)
+		cmd.WaitDelay = 5 * time.Second
 		cmd.Stdout, cmd.Stderr = out, out
 		return cmd.Run()
 	}
@@ -319,7 +416,7 @@ func (a *updateAgent) valkeyStart(w http.ResponseWriter, inner string, env map[s
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), valkeyJobTimeout)
 		defer cancel()
-		err := run(ctx, valkeyScriptWrapper, env, j)
+		err := run(ctx, valkeyScriptWrapper, env, "", j)
 		j.mu.Lock()
 		j.running, j.done = false, true
 		if err != nil {
@@ -328,6 +425,45 @@ func (a *updateAgent) valkeyStart(w http.ResponseWriter, inner string, env map[s
 		j.mu.Unlock()
 	}()
 	writeMountJSON(w, http.StatusAccepted, map[string]any{"ok": true})
+}
+
+// valkeyPending: liegt ein Umstellen halb da (Neustart des Rechners, Kill, unvollständiger Rückweg)?
+func (a *updateAgent) valkeyPending() bool {
+	_, err := os.Stat(pathOr(a.valkeyPendingPath, "/var/lib/pdh-valkey-meta/tune.pending"))
+	return err == nil
+}
+
+// valkeyRunRecover holt den alten Stand zurück (der Aufrufer hält j.running). stdin = Kennwort, wenn bekannt: dann werden
+// auch die geladenen Werte geprüft.
+func (a *updateAgent) valkeyRunRecover(stdin string, out io.Writer) error {
+	ctx, cancel := context.WithTimeout(context.Background(), valkeyTuneTimeout)
+	defer cancel()
+	return a.valkeyRunFn()(ctx, valkeyScriptWrapper, map[string]string{"PDH_VALKEY_SCRIPT": valkeyRecoverInner}, stdin, out)
+}
+
+// valkeyRecover: beim Start des Agenten, unter derselben Sperre wie jeder Auftrag.
+func (a *updateAgent) valkeyRecover() {
+	if !a.drSupported() || !a.valkeyPending() {
+		return
+	}
+	j := &a.valkey
+	j.mu.Lock()
+	if j.running {
+		j.mu.Unlock()
+		return
+	}
+	j.running = true
+	j.mu.Unlock()
+	out := &limitedBuffer{}
+	err := a.valkeyRunRecover("", out)
+	j.mu.Lock()
+	j.running = false
+	j.mu.Unlock()
+	if err != nil {
+		log.Printf("valkey: unterbrochenes Umstellen nicht zurückgenommen: %s", lastLine(out.String()))
+		return
+	}
+	log.Printf("valkey: unterbrochenes Umstellen zurückgenommen")
 }
 
 // valkeyInstallHandler: POST /v1/valkey/install {"password":"…","instance":"…"} → 202

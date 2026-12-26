@@ -7438,7 +7438,7 @@
  "Verbindungen (Anteil der Grenze)": "Bağlantılar (sınıra oranı)",
  "Gelb ab %s, Rot ab %s": "Sarı %s, kırmızı %s",
  "%s von %s verfügbar": "%s / %s kullanılabilir",
- "Last %.2f · %.2f · %.2f bei %d Kernen": "Yük %.2f · %.2f · %.2f, %d çekirdek",
+ "Last %s · %s · %s bei %d Kernen": "Yük %s · %s · %s, %d çekirdek",
  "Warten auf Festplatten: %s": "Disk bekleme: %s",
  "Langsame Abfragen zeigt das PDH erst, wenn die Erweiterung pg_stat_statements eingerichtet ist. Der Befehl startet die Datenbank neu und ersetzt eine vorhandene Liste in shared_preload_libraries. Im Verbund mit zwei Servern die ersten beiden Befehle auf beiden Servern ausführen, den dritten nur am aktiven.": "PDH yavaş sorguları yalnızca pg_stat_statements eklentisi kurulunca gösterir. Komut veritabanını yeniden başlatır ve shared_preload_libraries içindeki mevcut listeyi değiştirir. İki sunuculu kümede ilk iki komutu her iki sunucuda, üçüncüyü yalnızca etkin sunucuda çalıştırın.",
  "Container werden nur beim aktiven Server gezeigt.": "Konteynerler yalnızca etkin sunucu için gösterilir.",
@@ -7636,5 +7636,10 @@
  "Nextcloud auf diesem Server": "Bu sunucudaki Nextcloud",
  "Angebundene Nextcloud": "Bağlı Nextcloud",
  "Die Nextcloud auf diesem Server ist nicht nachweislich die angebundene. Die Werte stehen getrennt.": "Bu sunucudaki Nextcloud'un bağlı olan olduğu doğrulanamıyor. Değerler ayrı gösteriliyor.",
- "Das Kennwort des Zwischenspeichers fehlt": "Önbellek parolası eksik"
+ "Das Kennwort des Zwischenspeichers fehlt": "Önbellek parolası eksik",
+ "Welche Speichergrenze für den Datenbankdienst gilt, lässt sich nicht eindeutig feststellen – deshalb gibt es keinen Befehl.": "Veritabanı hizmetine hangi bellek sınırının uygulandığı kesin olarak belirlenemiyor; bu yüzden komut verilmiyor.",
+ "Mit diesen Werten können alle Verbindungen zusammen mehr Arbeitsspeicher belegen, als frei ist. Ein sicherer Befehl lässt sich nicht berechnen – weniger Verbindungen (max_connections) oder mehr Arbeitsspeicher helfen.": "Bu değerlerle tüm bağlantılar birlikte boş olandan daha fazla bellek kullanabilir. Güvenli bir komut hesaplanamıyor – daha az bağlantı (max_connections) veya daha fazla bellek yardımcı olur.",
+ "Mehr passt neben den möglichen work_mem aller Verbindungen nicht.": "Tüm bağlantıların olası work_mem değerlerinin yanında daha fazlası sığmaz.",
+ "„Zurücksetzen“ gibt es nicht: Der vorherige Stand (%d MB) liegt außerhalb der heutigen Grenzen von %d bis %d MB.": "“Sıfırla” kullanılamıyor: önceki değer (%d MB) bugünkü %d–%d MB sınırlarının dışında.",
+ "Die Nextcloud hat nicht rechtzeitig geantwortet": "Nextcloud zamanında yanıt vermedi"
 }

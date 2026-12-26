@@ -10,6 +10,8 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net"
 	"net/http"
@@ -24,7 +26,6 @@ import (
 )
 
 const (
-	loadNCNode    = "nc" // Reihe der Nextcloud-Werte (keine Zeile in server_load_node: kein Server)
 	loadNCEvery   = 5 * time.Minute
 	loadNCFresh   = 2 * time.Minute // so lange zeigt die Seite denselben Abruf
 	loadNCStale   = 11 * time.Minute
@@ -88,6 +89,7 @@ type loadNCAgent struct {
 	DataBytes int64     `json:"data_bytes"`
 	DataAt    time.Time `json:"data_at"`
 	DataNote  string    `json:"data_note"`
+	Partial   bool      `json:"partial"`
 }
 
 // loadNCSnapshot: ein Abruf.
@@ -113,6 +115,14 @@ type loadNCFlight struct {
 }
 
 const loadNCFetchWait = 30 * time.Second
+
+// loadNCNode: Reihe der Nextcloud-Werte (keine Zeile in server_load_node: kein Server). Je Anbindung eine eigene: eine
+// andere Nextcloud (BASEURL) schreibt den alten Verlauf nicht fort.
+func loadNCNode() string {
+	u := strings.ToLower(strings.TrimRight(strings.TrimSpace(os.Getenv("PDH_NEXTCLOUD_BASEURL")), "/"))
+	sum := sha256.Sum256([]byte(u))
+	return "nc:" + hex.EncodeToString(sum[:6])
+}
 
 func loadNCConnected() bool { return strings.TrimSpace(os.Getenv("PDH_NEXTCLOUD_BASEURL")) != "" }
 
@@ -224,13 +234,13 @@ func (h *Handler) loadNCShared(base context.Context, f *loadNCFlight) {
 	}
 }
 
-// loadNCSame: ist die Nextcloud auf diesem Server nachweislich die angebundene? Die Adresse des PDH muss in ihren
-// trusted_domains stehen und, wenn die Schnittstelle antwortet, die Version übereinstimmen.
+// loadNCSame: ist die Nextcloud auf diesem Server nachweislich die angebundene? Die Schnittstelle muss geantwortet haben
+// und dieselbe Version nennen, und die Adresse des PDH muss in ihren trusted_domains stehen.
 func loadNCSame(s loadNCSnapshot) bool {
 	if !s.Agent.Local {
 		return false
 	}
-	if s.InfoErr == "" && s.Info.Version != s.Agent.Version {
+	if s.InfoErr != "" || s.Info.Version != s.Agent.Version {
 		return false
 	}
 	u, err := url.Parse(strings.TrimSpace(os.Getenv("PDH_NEXTCLOUD_BASEURL")))
@@ -310,5 +320,5 @@ func (h *Handler) loadNCRun(ctx context.Context, now time.Time) {
 	if ctx.Err() != nil {
 		return
 	}
-	h.loadWarn(loadStoreMetrics(ctx, h.db, loadNCNode, loadNCMetrics(s, now), now), "werte der nextcloud nicht gespeichert")
+	h.loadWarn(loadStoreMetrics(ctx, h.db, loadNCNode(), loadNCMetrics(s, now), now), "werte der nextcloud nicht gespeichert")
 }

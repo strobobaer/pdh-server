@@ -20,6 +20,9 @@ im Kapitel „Versionen & Updates“ an.
 ### Geändert
 - „Valkey installieren“ behält eine geänderte Speichergrenze und das Verfahren bei vollem Speicher bei.
 
+### Behoben
+- Zahlen auf der Serverauslastung stehen mit Komma statt mit Punkt.
+
 ### Sicherheit
 - Den Zwischenspeicher ändert nur, wer die Warnungen der Serverauslastung und die Server-Einstellungen bearbeiten darf; der Update-Agent nimmt dafür nur eine Zahl im erlaubten Bereich und ein Verfahren aus fester Liste an.
 

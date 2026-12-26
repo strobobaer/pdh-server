@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -55,10 +54,10 @@ func (h *Handler) loadCacheViewFor(ctx context.Context, lang string, manage, can
 		tile := func(label, icon, value, sub string) {
 			v.Tiles = append(v.Tiles, loadTile{Label: label, Icon: icon, Value: value, Sub: sub})
 		}
-		used := humanSize(st.UsedBytes)
+		used := loadSize(st.UsedBytes)
 		sub := ""
 		if st.MaxBytes > 0 {
-			used += " / " + humanSize(st.MaxBytes)
+			used += " / " + loadSize(st.MaxBytes)
 			sub = loadFormat(float64(st.UsedBytes)/float64(st.MaxBytes)*100, "%")
 		}
 		tile("Belegt", "ti-database", used, sub)
@@ -70,7 +69,7 @@ func (h *Handler) loadCacheViewFor(ctx context.Context, lang string, manage, can
 		}
 		tile("Treffer", "ti-target", hits, hitSub)
 		tile("Verdrängungen", "ti-eraser", strconv.FormatInt(st.Evicted, 10), tr(lang, "seit dem Start des Dienstes"))
-		tile("Antwortzeit", "ti-clock", strings.Replace(strconv.FormatFloat(float64(st.Latency.Microseconds())/1000, 'f', 1, 64), ".", ",", 1)+" ms", "")
+		tile("Antwortzeit", "ti-clock", loadDecimal(float64(st.Latency.Microseconds())/1000, 1)+" ms", "")
 	}
 	if !manage {
 		return v
@@ -172,6 +171,9 @@ func loadNCViewOf(lang string, s loadNCSnapshot, php *sysload.Service, now time.
 	if why == "" && !s.Agent.Local {
 		why = "Nextcloud läuft nicht auf diesem Server; dann gibt es nur die Werte der Schnittstelle"
 	}
+	if why == "" && s.Agent.Partial {
+		why = "Die Nextcloud hat nicht rechtzeitig geantwortet"
+	}
 	why = tr(lang, why)
 	infoWhy := tr(lang, s.InfoErr)
 
@@ -182,7 +184,7 @@ func loadNCViewOf(lang string, s loadNCSnapshot, php *sysload.Service, now time.
 			cpu = loadFormat(*php.CPU, "%")
 		}
 		if php != nil && php.Mem != nil {
-			mem = humanSize(int64(*php.Mem))
+			mem = loadSize(int64(*php.Mem))
 		}
 	}
 	here()
@@ -193,18 +195,18 @@ func loadNCViewOf(lang string, s loadNCSnapshot, php *sysload.Service, now time.
 	if s.Agent.Local {
 		dataWhy = tr(lang, s.Agent.DataNote)
 		if s.Agent.DataBytes > 0 {
-			data = tr(lang, "%s (gezählt %s)", humanSize(s.Agent.DataBytes), s.Agent.DataAt.In(workLocation).Format("02.01. 15:04"))
+			data = tr(lang, "%s (gezählt %s)", loadSize(s.Agent.DataBytes), s.Agent.DataAt.In(workLocation).Format("02.01. 15:04"))
 		}
 	}
 	add("Größe des Datenordners", data, dataWhy, "")
 
 	agentFree := ""
 	if s.Agent.FreeBytes != nil {
-		agentFree = humanSize(*s.Agent.FreeBytes)
+		agentFree = loadSize(*s.Agent.FreeBytes)
 	}
 	infoFree := ""
 	if s.Info.FreeSpace != nil {
-		infoFree = humanSize(*s.Info.FreeSpace)
+		infoFree = loadSize(*s.Info.FreeSpace)
 	}
 	if v.Split {
 		add("Freier Platz", agentFree, why, "")

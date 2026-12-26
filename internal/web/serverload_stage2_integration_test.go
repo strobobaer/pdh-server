@@ -120,7 +120,7 @@ func TestServerLoadCacheSectionAndTune(t *testing.T) {
 	agent.set("GET /v1/valkey/tuning", `{"ok":true,"installed":true,"maxmemory_mb":64,"policy":"allkeys-lru","service_max_mb":128,"min_mb":16,"limit_mb":1000,
 		"revert":{"maxmemory_mb":32,"policy":"allkeys-lru"},"history":[{"at":"2026-12-20T10:00:00Z","by":"Max","from":{"maxmemory_mb":32,"policy":"allkeys-lru"},"to":{"maxmemory_mb":64,"policy":"allkeys-lru"}}]}`)
 	_, body = loadGetPage(h, admin, path)
-	loadWant(t, body, "legt im Zwischenspeicher bisher nichts ab", "1.0 MB / 64.0 MB", "Optimierung", `name="maxmemory_mb" min="16" max="1000"`, "Zurücksetzen auf 32 MB", "Sicherheitsregel", "Verlauf der Änderungen", "<polyline")
+	loadWant(t, body, "legt im Zwischenspeicher bisher nichts ab", "1,0 MB / 64,0 MB", "Optimierung", `name="maxmemory_mb" min="16" max="1000"`, "Zurücksetzen auf 32 MB", "Sicherheitsregel", "Verlauf der Änderungen", "<polyline")
 	// Widget: zusätzliche Ampel – der letzte Messpunkt, nicht das Mittel des Zeitabschnitts
 	e.exec(`UPDATE server_load_minute SET value = 90 WHERE node = 'lokal' AND metric = 'cache.used_pct' AND at = $1`, now.Add(-2*time.Minute))
 	lights, err := h.loadWidgetExtra(e.ctx, loadSingleNode, loadRange{Span: 24 * time.Hour, Bucket: 30 * time.Minute}, time.Now(), nil)
@@ -190,7 +190,7 @@ func TestServerLoadNextcloudSection(t *testing.T) {
 	_, body := loadGetPage(h, admin, path)
 	loadWant(t, body, "keine Nextcloud angebunden")
 	h.loadNCRun(e.ctx, time.Now())
-	if n := e.count(`SELECT count(*) FROM server_load_minute WHERE node = 'nc'`); n != 0 {
+	if n := e.count(`SELECT count(*) FROM server_load_minute WHERE node LIKE 'nc%'`); n != 0 {
 		t.Fatalf("ohne Nextcloud gemessen: %d", n)
 	}
 
@@ -212,15 +212,15 @@ func TestServerLoadNextcloudSection(t *testing.T) {
 	h.srvLoad.nc.snap = loadNCSnapshot{}
 	now := time.Now().UTC().Truncate(time.Minute)
 	h.loadNCRun(e.ctx, now)
-	if n := e.count(`SELECT count(*) FROM server_load_minute WHERE node = 'nc'`); n != 4 {
+	if n := e.count(`SELECT count(*) FROM server_load_minute WHERE node LIKE 'nc%'`); n != 4 {
 		t.Fatalf("Werte der Nextcloud: %d", n)
 	}
 	// kein zweiter „Server“ in der Auswahl
-	if n := e.count(`SELECT count(*) FROM server_load_node WHERE node = 'nc'`); n != 0 {
+	if n := e.count(`SELECT count(*) FROM server_load_node WHERE node LIKE 'nc%'`); n != 0 {
 		t.Fatal("Nextcloud als Server angelegt")
 	}
 	_, body = loadGetPage(h, admin, path)
-	loadWant(t, body, "2.0 GB", "10.0 GB", "vor 3 min", "<polyline")
+	loadWant(t, body, "2,0 GB", "10,0 GB", "vor 3 min", "<polyline")
 	for _, secret := range []string{"streng-geheim-123", "agent-token"} {
 		if strings.Contains(body, secret) {
 			t.Errorf("Seite zeigt %q", secret)

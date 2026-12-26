@@ -204,6 +204,7 @@
       <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> {{t "Ändern und neu starten"}}</button>
     </form>
     <p class="sl-note">{{t "Möglich sind %d MB bis %d MB (ein Achtel des Arbeitsspeichers). Die Grenze des Dienstes wächst mit." .Tune.MinMB .Tune.LimitMB}}</p>
+    {{with .Tune.Blocked}}<p class="sl-note">{{t "„Zurücksetzen“ gibt es nicht: Der vorherige Stand (%d MB) liegt außerhalb der heutigen Grenzen von %d bis %d MB." .MaxMB $.Tune.MinMB $.Tune.LimitMB}}</p>{{end}}
     {{if .Tune.Revert}}<form class="sl-bar" method="post" action="/admin/auslastung/zwischenspeicher" data-pdh-confirm="{{t "Letzte Änderung zurücknehmen? Der Zwischenspeicher dieses Servers startet neu."}}" data-pdh-confirm-danger="0">
       <input type="hidden" name="revert" value="1">
       <button class="btn" type="submit"><i class="ti ti-arrow-back-up"></i> {{t "Zurücksetzen auf %d MB" .Tune.Revert.MaxMB}} ({{.Tune.Revert.Policy}})</button>

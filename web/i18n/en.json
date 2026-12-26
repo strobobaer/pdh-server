@@ -7438,7 +7438,7 @@
  "Verbindungen (Anteil der Grenze)": "Connections (share of limit)",
  "Gelb ab %s, Rot ab %s": "Yellow from %s, red from %s",
  "%s von %s verfügbar": "%s of %s available",
- "Last %.2f · %.2f · %.2f bei %d Kernen": "Load %.2f · %.2f · %.2f on %d cores",
+ "Last %s · %s · %s bei %d Kernen": "Load %s · %s · %s on %d cores",
  "Warten auf Festplatten: %s": "Waiting for disks: %s",
  "Langsame Abfragen zeigt das PDH erst, wenn die Erweiterung pg_stat_statements eingerichtet ist. Der Befehl startet die Datenbank neu und ersetzt eine vorhandene Liste in shared_preload_libraries. Im Verbund mit zwei Servern die ersten beiden Befehle auf beiden Servern ausführen, den dritten nur am aktiven.": "PDH shows slow queries only once the pg_stat_statements extension is set up. The command restarts the database and replaces an existing list in shared_preload_libraries. In a two-server cluster run the first two commands on both servers and the third only on the active one.",
  "Container werden nur beim aktiven Server gezeigt.": "Containers are only shown for the active server.",
@@ -7636,5 +7636,10 @@
  "Nextcloud auf diesem Server": "Nextcloud on this server",
  "Angebundene Nextcloud": "Connected Nextcloud",
  "Die Nextcloud auf diesem Server ist nicht nachweislich die angebundene. Die Werte stehen getrennt.": "The Nextcloud on this server is not verifiably the connected one. The values are shown separately.",
- "Das Kennwort des Zwischenspeichers fehlt": "The cache password is missing"
+ "Das Kennwort des Zwischenspeichers fehlt": "The cache password is missing",
+ "Welche Speichergrenze für den Datenbankdienst gilt, lässt sich nicht eindeutig feststellen – deshalb gibt es keinen Befehl.": "It cannot be determined unambiguously which memory limit applies to the database service, so there is no command.",
+ "Mit diesen Werten können alle Verbindungen zusammen mehr Arbeitsspeicher belegen, als frei ist. Ein sicherer Befehl lässt sich nicht berechnen – weniger Verbindungen (max_connections) oder mehr Arbeitsspeicher helfen.": "With these values all connections together can use more memory than is free. No safe command can be calculated – fewer connections (max_connections) or more memory help.",
+ "Mehr passt neben den möglichen work_mem aller Verbindungen nicht.": "No more fits alongside the possible work_mem of all connections.",
+ "„Zurücksetzen“ gibt es nicht: Der vorherige Stand (%d MB) liegt außerhalb der heutigen Grenzen von %d bis %d MB.": "“Reset” is not available: the previous value (%d MB) is outside today's limits of %d to %d MB.",
+ "Die Nextcloud hat nicht rechtzeitig geantwortet": "Nextcloud did not respond in time"
 }

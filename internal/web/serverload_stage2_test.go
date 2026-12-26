@@ -152,19 +152,55 @@ func TestLoadDBAdvice(t *testing.T) {
 	}
 }
 
+// Grenze nur vom Dienst der verbundenen Datenbank samt Eltern; ohne eindeutige Zuordnung keine Aussage.
 func TestLoadDBLimit(t *testing.T) {
 	root := t.TempDir()
-	if loadDBLimit(root) != 0 {
-		t.Fatal("ohne cgroup keine Grenze")
+	if _, ok := loadDBLimit(root, "17/main"); ok {
+		t.Fatal("ohne Dienst keine Zuordnung")
 	}
-	for p, v := range map[string]string{"system-postgresql.slice/memory.max": "max", "system-postgresql.slice/postgresql@17-main.service/memory.max": "2147483648\n"} {
-		f := filepath.Join(root, "sys/fs/cgroup/system.slice", p)
+	set := func(p, v string) {
+		f := filepath.Join(root, "sys/fs/cgroup/system.slice", p, "memory.max")
 		if os.MkdirAll(filepath.Dir(f), 0o755) != nil || os.WriteFile(f, []byte(v), 0o644) != nil {
 			t.Fatal(p)
 		}
 	}
-	if n := loadDBLimit(root); n != 2<<30 {
-		t.Fatal(n)
+	set("", "max")
+	set("system-postgresql.slice", "max")
+	set("system-postgresql.slice/postgresql@17-main.service", "2147483648\n")
+	set("system-postgresql.slice/postgresql@15-alt.service", "1048576\n")
+	if n, ok := loadDBLimit(root, "17/main"); !ok || n != 2<<30 {
+		t.Fatal("fremder Cluster zählt mit", n, ok)
+	}
+	set("system-postgresql.slice", "1073741824")
+	if n, ok := loadDBLimit(root, "17/main"); !ok || n != 1<<30 {
+		t.Fatal("Grenze der Eltern", n, ok)
+	}
+	for _, cluster := range []string{"", "16/main"} {
+		if _, ok := loadDBLimit(root, cluster); ok {
+			t.Fatal("nicht eindeutig", cluster)
+		}
+	}
+	set("system-postgresql.slice/postgresql@17-main.service", "kaputt")
+	if _, ok := loadDBLimit(root, "17/main"); ok {
+		t.Fatal("unlesbare Grenze")
+	}
+	in := loadDBCase()
+	in.LimitUnknown = true
+	if a := loadDBAdviceFor("de", in); a.Command != "" || a.Note == "" {
+		t.Fatalf("%+v", a)
+	}
+}
+
+// Nur PostgreSQL gemessen sagt nichts über die anderen Dienste.
+func TestLoadDBServices(t *testing.T) {
+	mem := uint64(100)
+	pg := sysload.Service{Name: "PostgreSQL", Mem: &mem}
+	if _, known := loadDBServices([]sysload.Service{pg, {Name: "PDH"}}); known {
+		t.Fatal("nur die Datenbank gemessen")
+	}
+	others, known := loadDBServices([]sysload.Service{pg, {Name: "PDH", Mem: &mem}, {Name: "PHP", Mem: &mem}})
+	if !known || others != 200 {
+		t.Fatal(others, known)
 	}
 }
 
@@ -313,5 +349,57 @@ func TestLoadCacheHasNoConsumerYet(t *testing.T) {
 				t.Errorf("%s nutzt den Zwischenspeicher – den Hinweis in server_load.gohtml, im Handbuch und im Vorschlag anpassen", f)
 			}
 		}
+	}
+}
+
+// Geprüft wird der Stand, der nach den Befehlen wirklich entsteht – mit den Werten, die unverändert bleiben.
+func TestLoadDBAdviceEndState(t *testing.T) {
+	// rest 5325 MB, 100 Verbindungen, 12 Blöcke je Verbindung
+	total := func(shared, work int64) int64 { return shared + work*100*12 }
+	// Vorgabe work_mem 4 MB bleibt: shared_buffers nur so weit, dass es passt
+	in := loadDBCase()
+	in.Cur.Work = 4 << 20
+	a := loadDBAdviceFor("de", in)
+	if !strings.Contains(a.Command, "shared_buffers = '512MB'") || total(512, 4) > 5325 {
+		t.Fatalf("shared_buffers über dem Rest: %s %+v", a.Command, a.Rows)
+	}
+	// bestehende Werte zusammen zu hoch: wirksame Senkung, nichts „passt“
+	for _, shared := range []int64{1280, 4096} {
+		in.Cur.Shared = shared << 20
+		a = loadDBAdviceFor("de", in)
+		if a.Rows[0].Fits || !strings.Contains(a.Command, "shared_buffers = '512MB'") {
+			t.Fatalf("%d MB: %s %+v", shared, a.Command, a.Rows)
+		}
+	}
+	// keine Senkung reicht: nur Hinweis
+	for name, change := range map[string]func(*loadDBInput){
+		"viele Verbindungen": func(in *loadDBInput) { in.MaxConn = 500 },
+		"nicht änderbar": func(in *loadDBInput) {
+			in.Cur.Shared, in.Origin["shared_buffers"] = 4<<30, loadDBOrigin{Source: "command line"}
+		},
+		"work_mem je Rolle": func(in *loadDBInput) { in.Cur.Work, in.Origin["work_mem"] = 64<<20, loadDBOrigin{Source: "user"} },
+	} {
+		in = loadDBCase()
+		in.Cur.Work = 4 << 20
+		change(&in)
+		a = loadDBAdviceFor("de", in)
+		if a.Command != "" || a.Note == "" {
+			t.Errorf("%s: %q / %q", name, a.Command, a.Note)
+		}
+		for _, r := range a.Rows {
+			if r.Name != "effective_cache_size" && r.Fits {
+				t.Errorf("%s: %s gilt als passend", name, r.Name)
+			}
+		}
+	}
+}
+
+// Ohne Antwort der Schnittstelle wird nicht nach dem Namen zusammengeführt; eine andere Anbindung hat ihren eigenen Verlauf.
+func TestLoadNCSameNeedsServerInfo(t *testing.T) {
+	t.Setenv("PDH_NEXTCLOUD_BASEURL", "https://cloud.firma.local")
+	s := loadNCSnapshot{At: time.Now(), Connected: true, InfoErr: "Die Schnittstelle der Nextcloud antwortet nicht",
+		Agent: loadNCAgent{Local: true, Version: "30.0.4.1", Hosts: []string{"cloud.firma.local"}, DataBytes: 1, DataAt: time.Now()}}
+	if loadNCSame(s) || !loadNCViewOf("de", s, nil, time.Now()).Split {
+		t.Fatal("allein nach dem Namen zusammengeführt")
 	}
 }

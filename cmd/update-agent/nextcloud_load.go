@@ -3,7 +3,8 @@ package main
 // GET /v1/nextcloud/load: Werte der Nextcloud auf diesem Server für „Serverauslastung“ im PDH. Nur lesend.
 // Das Verzeichnis kommt nie aus der Anfrage (PDH_NEXTCLOUD_DIR des Agenten bzw. die üblichen Orte). occ, df und du
 // laufen als Eigentümer von occ, nie als root. Den Datenordner zählt der Agent nur nachts, mit niedriger Priorität
-// und Zeitgrenze; ein Zählergebnis gilt höchstens 48 Stunden.
+// und Zeitgrenze; ein Zählergebnis gilt höchstens 48 Stunden. Der Abruf hat ein gemeinsames Zeitbudget unter der Frist
+// des PDH (20 s) und liefert, was er bis dahin hat; die Zählung läuft unabhängig davon.
 
 import (
 	"context"
@@ -22,6 +23,9 @@ const (
 	ncCountUntil  = 5
 	ncCountPause  = 20 * time.Hour
 	ncCountMaxAge = 48 * time.Hour
+	// Frist des ganzen Abrufs (samt ncLoadWaitDelay unter den 20 s des PDH); im Skript gilt dafür ein Budget von 12 s
+	ncLoadTimeout   = 15 * time.Second
+	ncLoadWaitDelay = 2 * time.Second
 )
 
 // ncFind: Verzeichnis und Eigentümer bestimmen.
@@ -34,20 +38,23 @@ if [[ -z "$D" ]]; then echo MISSING; exit 0; fi
 cd "$D"
 U="$(stat -c %U occ)"
 if [[ "$U" == root || "$U" == UNKNOWN ]]; then echo ROOTOCC; exit 0; fi
-occ() { timeout 20 runuser -u "$U" -- php occ "$@" 2>/dev/null; }
+echo "DIR=$D"
+# alle Abfragen zusammen höchstens 12 s, jede höchstens 8 s
+end=$(( SECONDS + 12 ))
+step() { local s=$(( end - SECONDS )); (( s > 0 )) || return 124; (( s < 8 )) || s=8; timeout -k 1 "$s" "$@"; }
+occ() { step runuser -u "$U" -- php occ "$@" 2>/dev/null; }
 DATA="$(occ config:system:get datadirectory || true)"
 # Woran die Zählung gebunden ist: Verzeichnis, Datenordner und Kennung der Installation
-echo "DIR=$D"
 echo "DATADIR=$DATA"
 echo "ID=$(occ config:system:get instanceid || true)"
 `
 
-const ncLoadScript = ncFind + `occ config:system:get trusted_domains | sed 's/^/HOST=/' || true
-echo "VERSION=$(occ config:system:get version || true)"
+const ncLoadScript = ncFind + `echo "VERSION=$(occ config:system:get version || true)"
 echo "LASTCRON=$(occ config:app:get core lastcron || true)"
 echo "MODE=$(occ config:app:get core backgroundjobs_mode || true)"
+occ config:system:get trusted_domains | sed 's/^/HOST=/' || true
 if [[ "$DATA" == /?* ]]; then
-    timeout 20 runuser -u "$U" -- df -Pk -- "$DATA" 2>/dev/null | awk 'NR==2 {print "FREEKB="$4}' || true
+    step runuser -u "$U" -- df -Pk -- "$DATA" 2>/dev/null | awk 'NR==2 {print "FREEKB="$4}' || true
 fi
 `
 
@@ -89,6 +96,7 @@ type ncLoadReply struct {
 	DataBytes int64     `json:"data_bytes,omitempty"`
 	DataAt    time.Time `json:"data_at,omitzero"`
 	DataNote  string    `json:"data_note,omitempty"` // warum es keine Größe gibt
+	Partial   bool      `json:"partial,omitempty"`   // nicht alles rechtzeitig abgefragt
 }
 
 // ncEnvDir: Verzeichnis aus der Umgebung des Agenten, nur geprüft.
@@ -106,7 +114,7 @@ func (a *updateAgent) ncLoadExec(ctx context.Context, script string) ([]byte, er
 		return a.ncLoadRun(ctx, script, env)
 	}
 	cmd := a.hostCommandEnv(ctx, false, script, env)
-	cmd.WaitDelay = 5 * time.Second // ein Kindprozess, der die Ausgabe offen hält, blockiert nicht endlos
+	cmd.WaitDelay = ncLoadWaitDelay // ein Kindprozess, der die Ausgabe offen hält, blockiert nicht endlos
 	return cmd.Output()
 }
 
@@ -114,45 +122,73 @@ func (a *updateAgent) ncCountFile() string {
 	return pathOr(a.ncStatePath, filepath.Join(drStateDir(), "nextcloud-load.json"))
 }
 
-// ncCountState liefert den Stand der Zählung und stößt nachts eine neue an.
-func (a *updateAgent) ncCountState(now time.Time, key string) ncCount {
+// ncCountSchedule stößt nachts eine Zählung an – unabhängig davon, ob der Abruf gelingt.
+func (a *updateAgent) ncCountSchedule(now time.Time) {
 	s := &a.ncLoad
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.loaded {
-		s.loaded = true
-		ncReadState(a.ncCountFile(), &s.count)
-	}
-	if s.count.Key != key { // andere Installation oder anderer Datenordner: die alte Zahl gilt nicht
-		s.count = ncCount{Key: key}
-	}
+	a.ncCountLoad()
 	if h := now.Hour(); h >= ncCountFrom && h < ncCountUntil && !s.running && now.Sub(s.count.Tried) >= ncCountPause {
 		s.running, s.count.Tried = true, now
 		go a.ncCountRun(now)
 	}
-	return s.count
+}
+
+// ncCountLoad: gespeicherten Stand einmal lesen (Sperre hält der Aufrufer).
+func (a *updateAgent) ncCountLoad() {
+	if s := &a.ncLoad; !s.loaded {
+		s.loaded = true
+		ncReadState(a.ncCountFile(), &s.count)
+	}
+}
+
+// ncCountFor: die Zählung, falls sie zu dieser Installation und diesem Datenordner gehört.
+func (a *updateAgent) ncCountFor(key string) ncCount {
+	s := &a.ncLoad
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a.ncCountLoad()
+	switch {
+	case key != "" && s.count.Key == key:
+		return s.count
+	case s.count.Key == "": // noch nie vollständig gezählt
+		return ncCount{Failed: s.count.Failed}
+	}
+	return ncCount{}
 }
 
 func (a *updateAgent) ncCountRun(started time.Time) {
 	ctx, cancel := context.WithTimeout(context.Background(), 70*time.Minute)
 	defer cancel()
 	out, err := a.ncLoadExec(ctx, ncCountScript)
-	kb, perr := strconv.ParseInt(ncFields(out)["DATAKB"], 10, 64)
+	f := ncFields(out)
+	kb, perr := strconv.ParseInt(f["DATAKB"], 10, 64)
 	s := &a.ncLoad
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.running = false
-	if key := ncKey(ncFields(out)); key != s.count.Key {
-		return // während der Zählung umgezogen: verwerfen
+	if t := strings.TrimSpace(string(out)); t == "MISSING" || t == "ROOTOCC" {
+		return
 	}
-	s.count.Failed = err != nil || perr != nil
-	if !s.count.Failed {
-		s.count.Bytes, s.count.At = kb*1024, started
+	key := ncKey(f)
+	switch {
+	case err == nil && perr == nil && key != "":
+		s.count = ncCount{Bytes: kb * 1024, At: started, Tried: started, Key: key}
+	case key != "" && key != s.count.Key: // die alte Zahl gehört zu etwas anderem
+		s.count = ncCount{Tried: started, Failed: true, Key: key}
+	default:
+		s.count.Failed = true
 	}
 	_ = writeStateJSON(a.ncCountFile(), s.count)
 }
 
-func ncKey(f map[string]string) string { return f["DIR"] + "|" + f["DATADIR"] + "|" + f["ID"] }
+// ncKey: "" solange Datenordner oder Kennung fehlen.
+func ncKey(f map[string]string) string {
+	if f["DIR"] == "" || f["DATADIR"] == "" || f["ID"] == "" {
+		return ""
+	}
+	return f["DIR"] + "|" + f["DATADIR"] + "|" + f["ID"]
+}
 
 func ncFields(out []byte) map[string]string {
 	m := map[string]string{}
@@ -170,22 +206,27 @@ func (a *updateAgent) ncLoadHandler(w http.ResponseWriter, r *http.Request) {
 		drJSON(w, ncLoadReply{Error: "Diese Werte gibt es nur bei systemd-Installationen"})
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	now := time.Now()
+	if a.clock != nil {
+		now = a.clock()
+	}
+	a.ncCountSchedule(now)
+	ctx, cancel := context.WithTimeout(r.Context(), ncLoadTimeout)
 	defer cancel()
 	out, err := a.ncLoadExec(ctx, ncLoadScript)
+	f := ncFields(out)
 	switch {
-	case err != nil: // Ausgaben von occ werden nicht durchgereicht
-		drJSON(w, ncLoadReply{Error: "Nextcloud ließ sich nicht abfragen"})
-		return
 	case strings.TrimSpace(string(out)) == "MISSING":
 		drJSON(w, ncLoadReply{OK: true})
 		return
 	case strings.TrimSpace(string(out)) == "ROOTOCC":
 		drJSON(w, ncLoadReply{Error: "occ gehört root – so fragt das PDH die Nextcloud nicht ab"})
 		return
+	case err != nil && f["DIR"] == "": // Ausgaben von occ werden nicht durchgereicht
+		drJSON(w, ncLoadReply{Error: "Nextcloud ließ sich nicht abfragen"})
+		return
 	}
-	f := ncFields(out)
-	v := ncLoadReply{OK: true, Local: true, Version: f["VERSION"], CronMode: f["MODE"]}
+	v := ncLoadReply{OK: true, Local: true, Version: f["VERSION"], CronMode: f["MODE"], Partial: err != nil || f["VERSION"] == ""}
 	v.LastCron, _ = strconv.ParseInt(f["LASTCRON"], 10, 64)
 	if kb, err := strconv.ParseInt(f["FREEKB"], 10, 64); err == nil {
 		free := kb * 1024
@@ -196,11 +237,7 @@ func (a *updateAgent) ncLoadHandler(w http.ResponseWriter, r *http.Request) {
 			v.Hosts = append(v.Hosts, h)
 		}
 	}
-	now := time.Now()
-	if a.clock != nil {
-		now = a.clock()
-	}
-	c := a.ncCountState(now, ncKey(f))
+	c := a.ncCountFor(ncKey(f))
 	switch {
 	case !c.At.IsZero() && now.Sub(c.At) <= ncCountMaxAge:
 		v.DataBytes, v.DataAt = c.Bytes, c.At

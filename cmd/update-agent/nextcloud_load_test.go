@@ -115,11 +115,85 @@ func TestNCLoadScripts(t *testing.T) {
 	if !strings.Contains(ncCountScript, `du -skx -- "$DATA" 2>/dev/null)" || {`) {
 		t.Error("du-Fehler wird geschluckt")
 	}
-	if !strings.Contains(ncLoadScript, "timeout 20 runuser -u \"$U\" -- df") {
+	if !strings.Contains(ncLoadScript, "step runuser -u \"$U\" -- df") {
 		t.Error("df ohne Zeitgrenze")
 	}
 	t.Setenv("PDH_NEXTCLOUD_DIR", "/x; rm -rf /")
 	if ncEnvDir() != "" {
 		t.Error("ungeprüftes Verzeichnis")
+	}
+}
+
+// Der Agent antwortet innerhalb der Frist des PDH (20 s) und reicht Teilwerte durch; die Nachtzählung wird auch dann
+// angestoßen, wenn der Abruf scheitert.
+func TestNCLoadPartialAndCountIndependent(t *testing.T) {
+	now := time.Date(2026, 12, 27, 2, 0, 0, 0, time.Local)
+	counted := make(chan struct{}, 4)
+	a := &updateAgent{mode: "systemd", ncStatePath: filepath.Join(t.TempDir(), "nc.json"), clock: func() time.Time { return now }}
+	out := "DIR=/var/www/nextcloud\nVERSION=30.0.4.1\n"
+	a.ncLoadRun = func(ctx context.Context, script string, _ map[string]string) ([]byte, error) {
+		if script == ncCountScript {
+			defer func() { counted <- struct{}{} }()
+			return []byte(ncTestHead + "DATAKB=2048\n"), nil
+		}
+		if d, ok := ctx.Deadline(); !ok || time.Until(d) > 17*time.Second {
+			t.Error("Frist des Agenten länger als die des PDH")
+		}
+		return []byte(out), errors.New("signal: killed")
+	}
+	v := ncLoadGet(a)
+	if !v.OK || !v.Local || !v.Partial || v.Version != "30.0.4.1" {
+		t.Fatalf("Teilwerte: %+v", v)
+	}
+	select {
+	case <-counted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Nachtzählung hängt am Abruf")
+	}
+	out = ""
+	if v = ncLoadGet(a); v.OK || v.Error == "" {
+		t.Fatalf("ohne jede Angabe: %+v", v)
+	}
+}
+
+// Hängt occ, endet das Skript selbst rechtzeitig und hat die übrigen Werte schon ausgegeben.
+func TestNCLoadScriptStaysWithinBudget(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("kein bash")
+	}
+	dir := filepath.ToSlash(t.TempDir())
+	for p, s := range map[string]string{
+		"nc/occ":   "",
+		"bin/stat": "#!/usr/bin/env bash\necho www-data\n",
+		"bin/runuser": `#!/usr/bin/env bash
+case "$*" in
+    *lastcron*|*backgroundjobs_mode*|*trusted_domains*) sleep 60 ;;
+    *"system:get version"*) echo 30.0.4.1 ;;
+    *datadirectory*) echo /srv/ncdata ;;
+    *instanceid*) echo ocabc ;;
+esac
+`,
+		"s.sh": `export PATH="$(cd "` + dir + `/bin" && pwd):$PATH"` + "\n" + ncLoadScript,
+	} {
+		f := filepath.Join(dir, p)
+		if os.MkdirAll(filepath.Dir(f), 0o755) != nil || os.WriteFile(f, []byte(s), 0o755) != nil {
+			t.Fatal(p)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bash, dir+"/s.sh")
+	cmd.Env = append(os.Environ(), "PDH_NC_DIR="+dir+"/nc")
+	cmd.WaitDelay = time.Second
+	start := time.Now()
+	out, _ := cmd.Output()
+	if d := time.Since(start); d > 16*time.Second {
+		t.Errorf("Skript lief %s", d)
+	}
+	for _, want := range []string{"DIR=", "DATADIR=/srv/ncdata", "ID=ocabc", "VERSION=30.0.4.1"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("Ausgabe ohne %q:\n%s", want, out)
+		}
 	}
 }
