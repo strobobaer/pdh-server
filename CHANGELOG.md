@@ -13,7 +13,7 @@ im Kapitel „Versionen & Updates“ an.
 ## [0.82.451] – 2026-12-26
 
 ### Geändert
-- Wartungsaufträge mit gebuchter Zeit oder offener Arbeit am Terminal werden nicht mehr gelöscht; erst die Zeit umbuchen oder entfernen bzw. die Arbeit beenden.
+- Wartungsaufträge mit gebuchter Zeit oder offener Arbeit am Terminal werden nicht mehr gelöscht; erst die Zeitbuchungen entfernen (und bei Bedarf neu buchen) bzw. die Arbeit beenden.
 - „Plan ruhen lassen“ lässt einen offenen Auftrag mit gebuchter Zeit oder offener Arbeit am Terminal stehen.
 
 ### Behoben

@@ -499,6 +499,7 @@ Tailnet; TIA-Baustein in PLCSIM; SNMP an echten Geräten; Handscanner, Handy, To
   über `attachments.Repository.Save` oder danach in derselben Transaktion mit `attachments.CheckTarget`.
 - **Wartungsaufträge endgültig löschen** nur über `maintenance.Repository` (`DeleteTask`, `DropNewTask`; Sperren in
   `maintenance/delete.go`, keine gebuchte Zeit, keine offene Terminal-Arbeit); auch „Plan ruhen lassen“ lässt solche stehen.
+  Wer neu auf Wartungsaufträge bucht, prüft nach dem Schreiben mit `timecheck.TargetGone`.
 - **Material:** Bewegungen sind unveränderlich; Tests räumen nur über `testdb.PurgeStock`/`testdb.ExecFrozen` auf. Buchen nur
   über `inventory.BookBatch`/`BookInTx`.
 - **Symbole:** ein Symbol je Vorgangsart aus `recordIcon`/`kindIcon` (Wächter `TestNoFixedKindSymbolsInSources`).

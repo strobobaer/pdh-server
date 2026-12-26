@@ -136,7 +136,7 @@ func TestDeleteLockTaskIntegration(t *testing.T) {
 	if _, err := tx.Exec(e.ctx, `LOCK TABLE time_entries IN ROW EXCLUSIVE MODE`); err != nil {
 		t.Fatal(err)
 	}
-	e.refused(e.repo.DeleteTask(e.ctx, busy), "gerade")
+	e.refused(e.repo.DeleteTask(e.ctx, busy), "Gerade wird gebucht – bitte erneut versuchen")
 	if !e.exists(busy) {
 		t.Error("während einer Buchung gelöscht")
 	}
@@ -184,5 +184,107 @@ func TestDeleteLockPlanPauseIntegration(t *testing.T) {
 			t.Errorf("%s: Plan nicht ruhend", c.name)
 		}
 		e.exec(`DELETE FROM work_sessions WHERE ref_id = $1::uuid`, task)
+	}
+}
+
+// Ruhenlassen sperrt die Buchungstabellen nur, wenn wirklich ein Auftrag entfernt würde.
+func TestDeleteLockPlanPauseBusyIntegration(t *testing.T) {
+	e := newDelLockEnv(t)
+	keepPlan, freePlan := e.plan(), e.plan()
+	kept, free := e.task(keepPlan), e.task(freePlan)
+	e.book(kept)
+
+	tx, err := e.pool.Begin(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(e.ctx) }()
+	if _, err := tx.Exec(e.ctx, `LOCK TABLE time_entries IN ROW EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.repo.SetPlanActive(e.ctx, keepPlan, false); err != nil {
+		t.Errorf("nichts zu löschen, trotzdem abgelehnt: %v", err)
+	}
+	e.refused(e.repo.SetPlanActive(e.ctx, freePlan, false), "Gerade wird gebucht – bitte erneut versuchen")
+	if !e.exists(kept) || !e.exists(free) {
+		t.Error("während einer Buchung gelöscht")
+	}
+}
+
+// Verbinden mit einem Projekt und Entfernen der neuen Wartung schließen sich aus: Die Fremdschlüsselprüfung der
+// Verbindung und die Zeilensperre des Löschens warten aufeinander.
+func TestDeleteLockDropNewLinkIntegration(t *testing.T) {
+	e := newDelLockEnv(t)
+	project := func() string {
+		id := e.id(`INSERT INTO projects (name, created_by, infrastructure_id) VALUES ('Sperre', $1::uuid, $2::uuid) RETURNING id::text`, e.uid, e.infra)
+		t.Cleanup(func() {
+			_, _ = e.pool.Exec(context.Background(), `DELETE FROM projects WHERE id = $1::uuid`, id)
+		})
+		return id
+	}
+	const connect = `UPDATE projects SET overhaul_task_id = $2::uuid WHERE id = $1::uuid`
+	waiting := func(done chan error, what string) {
+		t.Helper()
+		select {
+		case err := <-done:
+			t.Fatalf("%s wartet nicht: %v", what, err)
+		case <-time.After(700 * time.Millisecond):
+		}
+	}
+
+	// erst die Verbindung (noch nicht festgeschrieben), dann das Entfernen: die Wartung bleibt
+	task, p := e.task(""), project()
+	tx, err := e.pool.Begin(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(e.ctx) }()
+	if _, err := tx.Exec(e.ctx, connect, p, task); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- e.repo.DropNewTask(context.Background(), task) }()
+	waiting(done, "Entfernen")
+	if err := tx.Commit(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Errorf("Entfernen: %v", err)
+	}
+	if !e.exists(task) || e.id(`SELECT COALESCE(overhaul_task_id::text, '') FROM projects WHERE id = $1::uuid`, p) != task {
+		t.Error("verbundene Wartung entfernt")
+	}
+
+	// erst das Entfernen (hält die Auftragssperre, wartet noch auf die Buchungstabelle), dann die Verbindung:
+	// sie wartet und scheitert
+	task, p = e.task(""), project()
+	busy, err := e.pool.Begin(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = busy.Rollback(e.ctx) }()
+	if _, err := busy.Exec(e.ctx, `LOCK TABLE time_entries IN ROW EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	dropped := make(chan error, 1)
+	go func() { dropped <- e.repo.DropNewTask(context.Background(), task) }()
+	waiting(dropped, "Entfernen")
+	connected := make(chan error, 1)
+	go func() {
+		_, err := e.pool.Exec(context.Background(), connect, p, task)
+		connected <- err
+	}()
+	waiting(connected, "Verbinden")
+	if err := busy.Rollback(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-dropped; err != nil {
+		t.Errorf("Entfernen: %v", err)
+	}
+	if err := <-connected; err == nil {
+		t.Error("Verbindung zur entfernten Wartung gelungen")
+	}
+	if e.exists(task) {
+		t.Error("neue Wartung nicht entfernt")
 	}
 }

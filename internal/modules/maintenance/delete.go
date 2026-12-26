@@ -12,9 +12,9 @@ import (
 )
 
 var (
-	ErrTimeBooked = &database.Refusal{Msg: "Auf den Wartungsauftrag ist Zeit gebucht – er wird nicht gelöscht. Erst die Zeitbuchungen umbuchen oder entfernen."}
+	ErrTimeBooked = &database.Refusal{Msg: "Auf den Wartungsauftrag ist Zeit gebucht – er wird nicht gelöscht. Erst die Zeitbuchungen entfernen und bei Bedarf neu buchen."}
 	ErrWorkOpen   = &database.Refusal{Msg: "Zu dem Wartungsauftrag läuft noch Arbeit am Terminal oder eine vergessene Buchung ist offen. Erst beenden oder nachtragen."}
-	ErrDeleteBusy = &database.Refusal{Msg: "Am Wartungsauftrag wird gerade gearbeitet oder gebucht – nichts gelöscht. Bitte noch einmal versuchen."}
+	ErrDeleteBusy = &database.Refusal{Msg: "Gerade wird gebucht – bitte erneut versuchen"}
 )
 
 // timesOf, workOf: was das Löschen des Auftrags <id> sperrt – Zeitbuchungen sowie Arbeit vom Terminal ohne

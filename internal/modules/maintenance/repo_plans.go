@@ -453,8 +453,18 @@ func (r *Repository) deactivatePlan(ctx context.Context, id string) error {
 	if _, err := tx.Exec(ctx, `UPDATE maintenance_plans SET active=false WHERE id=$1::uuid`, id); err != nil {
 		return err
 	}
-	if len(untouched) > 0 {
+	// Die Buchungstabellen nur sperren, wenn wirklich ein Auftrag entfernt würde – sonst scheiterte das
+	// Ruhenlassen an fremden Buchungen.
+	var removable bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM maintenance_tasks mt WHERE mt.id = ANY($1::uuid[]) AND mt.status='open' AND `+unbooked+`
+		AND NOT EXISTS (SELECT 1 FROM maintenance_task_steps s WHERE s.task_id = mt.id AND `+touchedOf("s")+`)
+		AND NOT EXISTS (SELECT 1 FROM maintenance_task_pending_parts p WHERE p.task_id = mt.id)
+		AND NOT EXISTS (SELECT 1 FROM maintenance_task_actions a WHERE a.task_id = mt.id))`, untouched).Scan(&removable); err != nil {
+		return err
+	}
+	if removable {
 		// gebuchte Zeit und offene Arbeit am Terminal zählen als erfasst: solche Aufträge bleiben stehen
+		// (nach der Sperre noch einmal geprüft)
 		if err := lockBookings(ctx, tx); err != nil {
 			return err
 		}
