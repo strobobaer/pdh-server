@@ -1,6 +1,6 @@
 # Fälligkeiten nur an Arbeitstagen
 
-Stand 26.12.2026, Basis `main` 0.82.440. **Entwurf, noch nicht bestätigt.** Stellen am Code gesucht (nur gelesen); dynamisch
+Stand 26.12.2026, Basis `main` 0.82.440. **Entwurf, bestätigt 26.12.2026.** Stellen am Code gesucht (nur gelesen); dynamisch
 zusammengesetztes SQL und die Ausfüllformulare sind beim Bau noch einmal durchzugehen.
 
 ## Ziel

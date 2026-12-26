@@ -426,6 +426,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     `chamber_stats.go`): gebaut, offen Browserprüfung (neuer Rahmen, Fiori/Fluent, hell/dunkel, Handy). Dauerregel:
     Ampelzahlen nur über `watchStatsSQL`; Ausfälle je Bauteil = `infra_nok_tickets` ohne verworfene Meldungen.
 
+15. **Fälligkeiten nur an Arbeitstagen** (Entwurf `2026-12-26-faelligkeit-arbeitstage-design.md`, bestätigt 26.12.2026): immer
+    vorverlegen, auch bei Abwesenheit; freie Tage nur von Hand nach Rückfrage. Paket 1 (Tickets, Störungen, Aufgaben, Wartung) im Bau,
+    danach Paket 2 (Prüfpflichten, Schläuche, Messmittel, Betriebsmittel, Meilensteine, KVP, Dokumentenprüfung, Wiedervorlage).
+
 ### Wartet auf den Anwender
 
 1. Alte Editoren und `label_templates`: Claude testet (automatisch und im Browser an lokaler Testinstanz) und legt eine
