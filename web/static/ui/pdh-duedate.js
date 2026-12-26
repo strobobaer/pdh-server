@@ -93,6 +93,12 @@
     });
   });
 
+  function refused(res) {
+    var text = '';
+    try { text = res ? decodeURIComponent(res.headers.get('X-PDH-Error') || '') : ''; } catch (e) { text = ''; }
+    W.alert(text || T('Nicht gespeichert'));
+  }
+
   // Planer: gewöhnliches Formular – per fetch senden, damit die Rückfrage erscheinen kann.
   document.addEventListener('submit', function (e) {
     var f = e.target;
@@ -101,8 +107,10 @@
     e.preventDefault();
     var body = new URLSearchParams(new FormData(f));
     W.fetch(action, { method: 'POST', credentials: 'same-origin', body: body }).then(function (res) {
-      if (res.status === 409) return; // abgebrochen: im Fenster bleiben
-      if (res.redirected || res.ok) W.location.assign(res.url); else W.location.reload();
-    }).catch(function () { f.submit(); });
+      if (res.redirected || res.ok) { W.location.assign(res.url); return; }
+      // abgelehnt: die Eingabe bleibt stehen; die Meldung zeigt der Rahmen (pdh-app.js), sonst hier
+      if (res.status === 409 && res.headers.get(ASK)) return; // Rückfrage abgebrochen
+      if (typeof W.pdhShowRefusal !== 'function') refused(res);
+    }).catch(function () { if (typeof W.pdhShowRefusal !== 'function') refused(null); });
   });
 })();

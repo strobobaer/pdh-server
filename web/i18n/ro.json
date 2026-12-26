@@ -7535,6 +7535,8 @@
   "Anlagen im Stillstand": "Instalații oprite",
   "keine Berechtigung": "fără permisiune",
   "Diese Termine wurden von Hand auf einen freien Tag gelegt. Sie bleiben unverändert.": "Aceste termene au fost stabilite manual într-o zi liberă. Rămân neschimbate.",
+  "Der Termin wurde inzwischen geändert – bitte den neuen Stand prüfen.": "Termenul a fost modificat între timp – verificați situația actuală.",
+  "Die Liste ist gekürzt. Angezeigt:": "Lista este scurtată. Afișate:",
   "Verlegte Termine": "Termene mutate",
   "Diese Termine lagen auf einem freien Tag oder in einer Abwesenheit und wurden auf einen Arbeitstag gelegt.": "Aceste termene cădeau într-o zi liberă sau într-o absență și au fost mutate într-o zi lucrătoare.",
   "Gerechneter Tag": "Ziua calculată",

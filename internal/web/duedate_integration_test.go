@@ -181,12 +181,12 @@ func TestDueDateListAndWidgetSight(t *testing.T) {
 		t.Helper()
 		req := httptest.NewRequest("GET", "/faelligkeiten", nil)
 		req = req.WithContext(context.WithValue(req.Context(), "user", u))
-		shifted, ask, err := e.h.dueShiftLists(req, "", "")
+		l, err := e.h.dueShiftLists(req, "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
 		out := map[string]dueRow{}
-		for _, row := range append(shifted, ask...) {
+		for _, row := range append(l.Shifted, l.Ask...) {
 			out[row.ID] = row
 		}
 		return out
@@ -204,11 +204,11 @@ func TestDueDateListAndWidgetSight(t *testing.T) {
 	if n := len(rows(e.user("Due", "Ohne"))); n != 0 {
 		t.Errorf("ohne Recht: %d Einträge", n)
 	}
-	w := e.call(seer, "/tickets/{id}/due-shift/{action}", "POST", "/tickets/"+mine+"/due-shift/reset", "text/plain", "", e.h.dueShiftAction(duedate.Ticket))
+	w := e.call(seer, "/tickets/{id}/due-shift/{action}", "POST", "/tickets/"+mine+"/due-shift/reset", "application/x-www-form-urlencoded", "set="+dueFriday, e.h.dueShiftAction(duedate.Ticket))
 	if w.Code != http.StatusForbidden || e.due("tickets", mine) != dueFriday {
 		t.Errorf("Zurücksetzen ohne Recht: %d", w.Code)
 	}
-	w = e.call(e.boss, "/tickets/{id}/due-shift/{action}", "POST", "/tickets/"+mine+"/due-shift/reset", "text/plain", "", e.h.dueShiftAction(duedate.Ticket))
+	w = e.call(e.boss, "/tickets/{id}/due-shift/{action}", "POST", "/tickets/"+mine+"/due-shift/reset", "application/x-www-form-urlencoded", "set="+dueFriday, e.h.dueShiftAction(duedate.Ticket))
 	if w.Code != http.StatusSeeOther || e.due("tickets", mine) != dueSaturday {
 		t.Errorf("Zurücksetzen: %d %s", w.Code, w.Body.String())
 	}

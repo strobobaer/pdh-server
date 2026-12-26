@@ -3532,6 +3532,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <ul>
     <li>Abwesenheit zählt nur, wenn sie genehmigt und ganztägig ist. Bei mehreren Zuständigen erst, wenn alle fehlen.</li>
     <li>Läge der Tag in der Vergangenheit, gilt der nächste mögliche Arbeitstag. Ist die Person noch länger als fünf Arbeitstage weg, bekommt die oder der Vorgesetzte einmal den Hinweis, die Vertretung zu prüfen.</li>
+    <li>Wird ein Termin von Hand auf heute gesetzt und die Person ist auch an den folgenden Arbeitstagen nicht da, fragt das PDH nach und bittet, die Zuständigkeit zu prüfen.</li>
     <li>Fällt der Grund weg (Urlaub storniert, andere Person zuständig), geht der Termin zurück. Folgetermine einer Wartung rechnen immer vom ursprünglichen Tag.</li>
     <li><b>Nie verlegt</b> werden Störungen, Tickets mit „Anlage steht“, Vorgänge mit laufendem oder geplantem Stillstand, Termine aus dem Abgleich mit Fremdsystemen, erledigte und überfällige Vorgänge.</li>
   </ul>
@@ -3546,8 +3547,9 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Vorgänge → Verschobene Fälligkeiten</b> öffnen.</li>
       <li>Unter <b>Bitte bestätigen</b> stehen von Hand gesetzte Termine auf freien Tagen. Sie bleiben, bis du etwas änderst.</li>
       <li>Unter <b>Verlegte Termine</b> siehst du gerechneten und neuen Tag. <b>Zurücksetzen</b> holt den gerechneten Tag zurück, <b>So lassen</b> hält den neuen fest.</li>
+      <li>Wurde der Termin inzwischen geändert, wird nichts überschrieben: den neuen Stand prüfen und erneut wählen. Ist die Liste gekürzt, steht darunter, wie viele Zeilen angezeigt werden.</li>
     </ol></div>
-  <p>Ansehen braucht das Recht <b>Verschobene Fälligkeiten ansehen</b> und das Ansehen der Vorgänge. Zurücksetzen und Bestätigen braucht das Bearbeiten-Recht am Vorgang.</p>
+  <p>Ansehen braucht das Recht <b>Verschobene Fälligkeiten ansehen</b> und das Ansehen der Vorgänge (Bearbeiten zählt mit). Zurücksetzen und Bestätigen braucht das Bearbeiten-Recht am Vorgang.</p>
   {{template "hb-shots" (dict "Ref" (index $s "faelligkeiten") "Can" $can)}}
 </section>
 

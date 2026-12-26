@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS due_shifts (
 CREATE TABLE IF NOT EXISTS due_dirty (
     ref_type text NOT NULL DEFAULT '',
     ref_id   uuid,
-    at       timestamptz NOT NULL DEFAULT now()
+    at       timestamptz NOT NULL DEFAULT now(), -- frühestens dann (Wiederholung nach Fehler: später)
+    initial  boolean NOT NULL DEFAULT false      -- bei der Umstellung fehlgeschlagen
 );
 
 CREATE OR REPLACE FUNCTION pdh_due_dirty_all() RETURNS trigger AS $$
@@ -103,18 +104,38 @@ DROP TRIGGER IF EXISTS trg_pdh_due_holiday_state ON app_settings;
 CREATE TRIGGER trg_pdh_due_holiday_state AFTER INSERT OR UPDATE ON app_settings
     FOR EACH ROW WHEN (NEW.key = 'planner_holiday_state') EXECUTE FUNCTION pdh_due_dirty_all();
 
--- Liste und Widget „Verschobene Fälligkeiten“: ansehen darf, wer Tickets, Aufgaben oder Wartungen ansieht
--- (gezeigt werden ohnehin nur die Vorgänge, die die Person sehen darf).
+-- Liste und Widget „Verschobene Fälligkeiten“: Seitenrecht. Was darin steht, bestimmt allein die Sicht auf die
+-- Vorgänge. Es bekommt, wer Tickets, Aufgaben oder Wartungen ansehen, bearbeiten oder abschließen darf.
+-- Je Rolle bzw. Person gibt es nur einen Eintrag (Primärschlüssel), also nur eine Abteilung: kommen mehrere
+-- zusammen oder ein Eintrag ohne Abteilung, gilt die Seite ohne Abteilung. Die Terminal-Rolle bleibt schmal.
 INSERT INTO permissions (key, label, category) VALUES
     ('due.view', 'Verschobene Fälligkeiten ansehen', 'Vorgänge')
 ON CONFLICT (key) DO NOTHING;
 
 INSERT INTO role_permissions (role_id, permission_id, department_id)
-SELECT DISTINCT ON (rp.role_id) rp.role_id, n.id, rp.department_id
+SELECT rp.role_id, n.id,
+       CASE WHEN bool_or(rp.department_id IS NULL) OR count(DISTINCT rp.department_id) > 1 THEN NULL
+            ELSE (array_agg(rp.department_id))[1] END
   FROM role_permissions rp
-  JOIN permissions p ON p.id = rp.permission_id AND p.key IN ('tickets.view', 'tasks.view', 'maintenance.view')
+  JOIN permissions p ON p.id = rp.permission_id AND p.key IN
+       ('tickets.view', 'tickets.edit', 'tickets.resolve', 'tickets.admin', 'tasks.view', 'tasks.edit', 'tasks.admin',
+        'maintenance.view', 'maintenance.edit', 'maintenance.complete', 'maintenance.admin')
  CROSS JOIN (SELECT id FROM permissions WHERE key = 'due.view') n
- WHERE rp.role_id NOT IN (SELECT id FROM roles WHERE key = 'terminal') -- die Terminal-Rolle bleibt schmal
-   AND NOT EXISTS (SELECT 1 FROM role_permissions x WHERE x.role_id = rp.role_id AND x.permission_id = n.id)
- ORDER BY rp.role_id, rp.department_id NULLS FIRST
-ON CONFLICT DO NOTHING;
+ WHERE rp.role_id NOT IN (SELECT id FROM roles WHERE key = 'terminal')
+ GROUP BY rp.role_id, n.id
+ON CONFLICT (role_id, permission_id) DO NOTHING;
+
+-- eigene (erlaubte) Einzelrechte einer Person entsprechend
+INSERT INTO user_permissions (user_id, permission_id, granted, department_id)
+SELECT up.user_id, n.id, true,
+       CASE WHEN bool_or(up.department_id IS NULL) OR count(DISTINCT up.department_id) > 1 THEN NULL
+            ELSE (array_agg(up.department_id))[1] END
+  FROM user_permissions up
+  JOIN permissions p ON p.id = up.permission_id AND p.key IN
+       ('tickets.view', 'tickets.edit', 'tickets.resolve', 'tickets.admin', 'tasks.view', 'tasks.edit', 'tasks.admin',
+        'maintenance.view', 'maintenance.edit', 'maintenance.complete', 'maintenance.admin')
+  JOIN users u ON u.id = up.user_id AND u.role::text <> 'terminal'
+ CROSS JOIN (SELECT id FROM permissions WHERE key = 'due.view') n
+ WHERE up.granted
+ GROUP BY up.user_id, n.id
+ON CONFLICT (user_id, permission_id) DO NOTHING;

@@ -919,11 +919,11 @@ func (h *Handler) MaintenanceTaskEditWeb(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	in.DueDate = day
+	in.SetDue(check, getUser(r).ID)
 	if err := h.maint.UpdateTask(r.Context(), id, in); err != nil {
 		fmt.Fprintf(w, `<span style="color:var(--red);font-size:12px">Fehler: %s</span>`, esc(err.Error()))
 		return
 	}
-	h.maint.DueDone(r.Context(), duedate.Maintenance, id, check, getUser(r).ID)
 	w.Header().Set("HX-Refresh", "true")
 	fmt.Fprint(w, `<span style="color:var(--green);font-size:12px">Gespeichert</span>`)
 }

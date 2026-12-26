@@ -556,7 +556,7 @@ func (h *Handler) mcpWorkUpdate(r *http.Request, raw json.RawMessage) (string, e
 	// Fälligkeit auf einem freien Tag: nur mit confirm_due (Störungen sind ausgenommen)
 	var check duedate.HandResult
 	if due != nil {
-		if check, err = duedate.Hand(ctx, h.db, duedate.HandInput{RefType: kind, ID: id, Day: *due, People: people},
+		if check, err = duedate.Hand(ctx, h.db, duedate.HandInput{RefType: historyRef(kind), ID: id, Day: *due, People: people},
 			duedate.Answer{Keep: a.Bool("confirm_due")}); err != nil {
 			return "", mcpFreeDay(err)
 		}
@@ -644,10 +644,20 @@ func (h *Handler) mcpWorkUpdate(r *http.Request, raw json.RawMessage) (string, e
 	if len(done) == 0 && !(a.Has("status") && status == waitStatus) {
 		return "", errors.New("Keine Änderung angegeben.")
 	}
+	if due != nil {
+		// Merker (und bei Wartung „von Hand“) zum Datum in derselben Transaktion
+		if historyRef(kind) == duedate.Maintenance && h.maint != nil {
+			if err := h.maint.Repo().AfterDueChangeTx(ctx, tx, id); err != nil {
+				return fail(err)
+			}
+		}
+		if err := duedate.Remember(ctx, tx, historyRef(kind), id, check, u.ID); err != nil {
+			return fail(err)
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return fail(err)
 	}
-	duedate.Done(ctx, h.db, kind, id, check, u.ID)
 	if a.Has("assignees") {
 		assignees.Notify(ctx, kind, id, change, u.ID)
 	}

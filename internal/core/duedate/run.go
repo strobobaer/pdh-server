@@ -67,10 +67,7 @@ func ShiftVisits(ctx context.Context, q Execer, cal *Calendar, planID string, no
 	}
 	for _, m := range list {
 		calc := Day(m.calc)
-		if calc.Before(today) {
-			continue
-		}
-		res := cal.Resolve(calc, m.people, today)
+		res := cal.Place(calc, m.day, m.people, today)
 		if res.Day.Equal(Day(m.day)) {
 			continue
 		}
@@ -84,9 +81,16 @@ func ShiftVisits(ctx context.Context, q Execer, cal *Calendar, planID string, no
 
 type ref struct{ refType, id string }
 
+// retryAfter: Abstand, bis ein fehlgeschlagener Vorgang erneut drankommt.
+const retryAfter = "15 minutes"
+
 // Run bearbeitet die vorgemerkten Änderungen (due_dirty, älter als settle) und einmal am Tag sowie beim
 // ersten Mal alle offenen Vorgänge ab heute. Liefert die Zahl geänderter Termine; ran=false, wenn ein
 // anderer Server gerade läuft. Wiederholbar.
+//
+// Alles läuft über die eine Verbindung, die auch die Sperre hält (kein zweiter Platz im Pool nötig). Die
+// Vormerkungen werden in einer kurzen Transaktion entnommen; nur die fehlgeschlagenen kommen mit Abstand
+// wieder hinein. Geht der Lauf verloren, holt der volle Lauf alles nach.
 func Run(ctx context.Context, db *pgxpool.Pool, now time.Time, settle time.Duration) (changed int, ran bool, err error) {
 	conn, err := db.Acquire(ctx)
 	if err != nil {
@@ -108,11 +112,8 @@ func Run(ctx context.Context, db *pgxpool.Pool, now time.Time, settle time.Durat
 		}
 		return v, err
 	}
-	put := func(key, value string) error {
-		_, err := conn.Exec(ctx, `INSERT INTO app_settings (key, value) VALUES ($1, $2)
-			ON CONFLICT (key) DO UPDATE SET value = excluded.value`, key, value)
-		return err
-	}
+	const putSQL = `INSERT INTO app_settings (key, value) VALUES ($1, $2)
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value`
 	done, err := setting(initialKey)
 	if err != nil {
 		return 0, true, err
@@ -124,43 +125,53 @@ func Run(ctx context.Context, db *pgxpool.Pool, now time.Time, settle time.Durat
 	today := Day(now).Format(iso)
 	full := done == "" || last != today
 
-	// vorgemerkte Änderungen holen (und erst bei Erfolg endgültig entfernen)
-	tx, err := conn.Begin(ctx)
-	if err != nil {
-		return 0, true, err
-	}
-	defer tx.Rollback(context.WithoutCancel(ctx))
-	rows, err := tx.Query(ctx, `DELETE FROM due_dirty WHERE at <= now() - make_interval(secs => $1) RETURNING ref_type, COALESCE(ref_id::text, '')`,
-		settle.Seconds())
-	if err != nil {
-		return 0, true, err
-	}
-	seen := map[ref]bool{}
 	var list []ref
-	for rows.Next() {
-		var r ref
-		if err := rows.Scan(&r.refType, &r.id); err != nil {
-			rows.Close()
-			return 0, true, err
+	initial := map[ref]bool{} // bei der Umstellung fehlgeschlagen: weiter wie bei der Umstellung behandeln
+	err = pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `DELETE FROM due_dirty WHERE at <= now() - make_interval(secs => $1)
+			RETURNING ref_type, COALESCE(ref_id::text, ''), initial`, settle.Seconds())
+		if err != nil {
+			return err
 		}
-		if r.id == "" {
-			full = true
-		} else if !seen[r] {
-			seen[r] = true
-			list = append(list, r)
+		seen := map[ref]bool{}
+		all := false
+		for rows.Next() {
+			var r ref
+			var first bool
+			if err := rows.Scan(&r.refType, &r.id, &first); err != nil {
+				rows.Close()
+				return err
+			}
+			if r.id == "" {
+				all = true
+				continue
+			}
+			if first {
+				initial[r] = true
+			}
+			if !seen[r] {
+				seen[r] = true
+				list = append(list, r)
+			}
 		}
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
+		rows.Close()
+		if err := rows.Err(); err != nil || !all {
+			return err
+		}
+		full = true
+		_, err = tx.Exec(ctx, putSQL, fullKey, "") // bleibt „voll“, bis der Lauf durch ist
+		return err
+	})
+	if err != nil {
 		return 0, true, err
 	}
 	if !full && len(list) == 0 {
-		return 0, true, tx.Commit(ctx)
+		return 0, true, nil
 	}
 	if full {
 		list = list[:0]
 		for _, refType := range []string{Ticket, Task, Maintenance} {
-			ids, err := candidates(ctx, tx, refType, today)
+			ids, err := candidates(ctx, conn, refType, today)
 			if err != nil {
 				return 0, true, err
 			}
@@ -168,47 +179,73 @@ func Run(ctx context.Context, db *pgxpool.Pool, now time.Time, settle time.Durat
 				list = append(list, ref{refType, id})
 			}
 		}
+		rows, err := conn.Query(ctx, `SELECT ref_type, ref_id::text FROM due_dirty WHERE initial AND ref_id IS NOT NULL`)
+		if err != nil {
+			return 0, true, err
+		}
+		for rows.Next() {
+			var r ref
+			if err := rows.Scan(&r.refType, &r.id); err != nil {
+				rows.Close()
+				return 0, true, err
+			}
+			initial[r] = true
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return 0, true, err
+		}
 	}
 	var errs []error // ein Vorgang mit Fehler hält die übrigen nicht auf
+	var failed []ref
 	for _, r := range list {
-		if err := ctx.Err(); err != nil {
-			return changed, true, err
+		if ctx.Err() != nil {
+			// abgebrochen: beim nächsten Mal voll
+			_, _ = conn.Exec(context.WithoutCancel(ctx), putSQL, fullKey, "")
+			return changed, true, ctx.Err()
 		}
-		ch, err := Reconcile(ctx, db, r.refType, r.id, Options{Now: now, Initial: done == ""})
+		ch, err := Reconcile(ctx, conn, r.refType, r.id, Options{Now: now, Initial: done == "" || initial[r]})
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s %s: %w", r.refType, r.id, err))
+			failed = append(failed, r)
 			continue
+		}
+		if initial[r] {
+			if _, err := conn.Exec(ctx, `DELETE FROM due_dirty WHERE initial AND ref_type = $1 AND ref_id = $2::uuid`, r.refType, r.id); err != nil {
+				errs = append(errs, err)
+			}
 		}
 		if ch.Changed {
 			changed++
 		}
 	}
 	// geplante Termine: nach jedem Lauf (Zuständige und Abwesenheiten)
-	if err := pgx.BeginFunc(ctx, db, func(vtx pgx.Tx) error { return ShiftVisits(ctx, vtx, nil, "", now) }); err != nil {
+	if err := pgx.BeginFunc(ctx, conn, func(vtx pgx.Tx) error { return ShiftVisits(ctx, vtx, nil, "", now) }); err != nil {
 		errs = append(errs, fmt.Errorf("geplante Termine: %w", err))
 	}
-	if len(errs) > 0 { // Vormerkungen bleiben für den nächsten Lauf
-		return changed, true, errors.Join(errs...)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return changed, true, err
+	for _, r := range failed {
+		if _, err := conn.Exec(ctx, `WITH old AS (DELETE FROM due_dirty WHERE ref_type = $1 AND ref_id = $2::uuid)
+			INSERT INTO due_dirty (ref_type, ref_id, at, initial) VALUES ($1, $2::uuid, now() + interval '`+retryAfter+`', $3)`,
+			r.refType, r.id, done == "" || initial[r]); err != nil {
+			errs = append(errs, err)
+		}
 	}
 	if full {
-		if err := put(fullKey, today); err != nil {
+		if _, err := conn.Exec(ctx, putSQL, fullKey, today); err != nil {
 			return changed, true, err
 		}
 		if done == "" {
-			if err := put(initialKey, today); err != nil {
+			if _, err := conn.Exec(ctx, putSQL, initialKey, today); err != nil {
 				return changed, true, err
 			}
 		}
 	}
-	return changed, true, nil
+	return changed, true, errors.Join(errs...)
 }
 
 func candidates(ctx context.Context, q Querier, refType, today string) ([]string, error) {
 	k := kinds[refType]
-	rows, err := q.Query(ctx, `SELECT x.id::text FROM `+k.table+` x WHERE `+k.open+` AND x.due_date::date >= $1::date - 1 ORDER BY x.id`, today)
+	rows, err := q.Query(ctx, `SELECT x.id::text FROM `+k.table+` x WHERE `+k.open+` AND `+DaySQL(refType, "x")+` >= $1::date - 1 ORDER BY x.id`, today)
 	if err != nil {
 		return nil, err
 	}

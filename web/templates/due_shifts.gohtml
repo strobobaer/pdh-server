@@ -3,21 +3,23 @@
 {{define "content"}}
 {{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 {{if .Ask}}
-<div class="card due-card"><h3>{{t "Bitte bestätigen"}} ({{len .Ask}})</h3>
+<div class="card due-card"><h3>{{t "Bitte bestätigen"}} ({{.AskTotal}})</h3>
+  {{if lt (len .Ask) .AskTotal}}<p class="due-note">{{t "Die Liste ist gekürzt. Angezeigt:"}} {{len .Ask}}</p>{{end}}
   <p class="due-note">{{t "Diese Termine wurden von Hand auf einen freien Tag gelegt. Sie bleiben unverändert."}}</p>
   <div class="due-scroll"><table class="due-table">
     <thead><tr><th>{{t "Art"}}</th><th>{{t "Vorgang"}}</th><th>{{t "Fällig"}}</th><th>{{t "Grund"}}</th><th></th></tr></thead>
     <tbody>{{range .Ask}}<tr><td>{{.Kind}}</td><td><a href="{{.URL}}">{{.Title}}</a></td><td>{{.Set.Format "02.01.2006"}}</td><td>{{.Reason}}</td>
-      <td>{{if .CanEdit}}<form method="post" action="{{.Action}}confirm"><button class="btn" type="submit"><i class="ti ti-check" aria-hidden="true"></i> {{t "Bestätigen"}}</button></form>{{end}}</td></tr>{{end}}</tbody>
+      <td>{{if .CanEdit}}<form method="post" action="{{.Action}}confirm"><input type="hidden" name="set" value="{{.Set.Format "2006-01-02"}}"><button class="btn" type="submit"><i class="ti ti-check" aria-hidden="true"></i> {{t "Bestätigen"}}</button></form>{{end}}</td></tr>{{end}}</tbody>
   </table></div></div>
 {{end}}
-<div class="card due-card"><h3>{{t "Verlegte Termine"}} ({{len .Shifted}})</h3>
+<div class="card due-card"><h3>{{t "Verlegte Termine"}} ({{.ShiftedTotal}})</h3>
+  {{if lt (len .Shifted) .ShiftedTotal}}<p class="due-note">{{t "Die Liste ist gekürzt. Angezeigt:"}} {{len .Shifted}}</p>{{end}}
   <p class="due-note">{{t "Diese Termine lagen auf einem freien Tag oder in einer Abwesenheit und wurden auf einen Arbeitstag gelegt."}}</p>
   {{if .Shifted}}<div class="due-scroll"><table class="due-table">
     <thead><tr><th>{{t "Art"}}</th><th>{{t "Vorgang"}}</th><th>{{t "Gerechneter Tag"}}</th><th>{{t "Fällig"}}</th><th>{{t "Grund"}}</th><th></th></tr></thead>
     <tbody>{{range .Shifted}}<tr><td>{{.Kind}}</td><td><a href="{{.URL}}">{{.Title}}</a></td><td>{{.Planned.Format "02.01.2006"}}</td><td>{{.Set.Format "02.01.2006"}}</td>
       <td>{{.Reason}}{{if .Away}} <span class="due-away">{{t "Bitte Vertretung prüfen"}}</span>{{end}}</td>
-      <td class="due-acts">{{if .CanReset}}<form method="post" action="{{.Action}}reset" data-pdh-confirm="{{t "Termin auf den gerechneten Tag zurücksetzen?"}}"><button class="btn" type="submit"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Zurücksetzen"}}</button></form>{{end}}{{if .CanEdit}}<form method="post" action="{{.Action}}confirm"><button class="btn" type="submit"><i class="ti ti-check" aria-hidden="true"></i> {{t "So lassen"}}</button></form>{{end}}</td></tr>{{end}}</tbody>
+      <td class="due-acts">{{if .CanReset}}<form method="post" action="{{.Action}}reset" data-pdh-confirm="{{t "Termin auf den gerechneten Tag zurücksetzen?"}}"><input type="hidden" name="set" value="{{.Set.Format "2006-01-02"}}"><button class="btn" type="submit"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Zurücksetzen"}}</button></form>{{end}}{{if .CanEdit}}<form method="post" action="{{.Action}}confirm"><input type="hidden" name="set" value="{{.Set.Format "2006-01-02"}}"><button class="btn" type="submit"><i class="ti ti-check" aria-hidden="true"></i> {{t "So lassen"}}</button></form>{{end}}</td></tr>{{end}}</tbody>
   </table></div>
   {{else}}<p class="due-note">{{t "Keine verlegten Termine."}}</p>{{end}}
 </div>

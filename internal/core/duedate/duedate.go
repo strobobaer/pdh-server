@@ -27,17 +27,26 @@ const maxAway = 5
 
 const iso = "2006-01-02"
 
-// Day: Kalendertag von t in Ortszeit, 0 Uhr. Gilt auch für DATE-Spalten (pgx: Mitternacht UTC), solange die
+// Location: Ortszeit des Betriebs – dieselbe wie pdh_local_tz() in der Datenbank (Migration 282). Weder die
+// Zone der Datenbanksitzung noch die des Servers zählt.
+var Location = func() *time.Location {
+	if l, err := time.LoadLocation("Europe/Berlin"); err == nil {
+		return l
+	}
+	return time.Local
+}()
+
+// Day: Kalendertag von t in Ortszeit, 0 Uhr. Gilt auch für DATE-Spalten (pgx: Mitternacht UTC), da die
 // Ortszeit östlich von UTC liegt.
 func Day(t time.Time) time.Time {
-	t = t.Local()
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.Local)
+	t = t.In(Location)
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, Location)
 }
 
 // OnDay: t (Ortszeit) auf den Tag day verlegt, die Uhrzeit bleibt.
 func OnDay(t, day time.Time) time.Time {
-	t = t.Local()
-	return time.Date(day.Year(), day.Month(), day.Day(), t.Hour(), t.Minute(), t.Second(), t.Nanosecond(), time.Local)
+	t = t.In(Location)
+	return time.Date(day.Year(), day.Month(), day.Day(), t.Hour(), t.Minute(), t.Second(), t.Nanosecond(), Location)
 }
 
 type span struct {
@@ -57,6 +66,7 @@ func (s span) absent(d string) bool {
 type Calendar struct {
 	free   map[string]string
 	absent map[string][]span
+	until  time.Time // Ende des geladenen Zeitraums
 }
 
 // Load liest freie Tage und die Abwesenheiten von people (nil = aller) für from–to.
@@ -65,7 +75,7 @@ func Load(ctx context.Context, q Querier, from, to time.Time, people []string) (
 	if err != nil {
 		return nil, err
 	}
-	c := &Calendar{free: free, absent: map[string][]span{}}
+	c := &Calendar{free: free, absent: map[string][]span{}, until: Day(to)}
 	if people != nil && len(people) == 0 {
 		return c, nil
 	}
@@ -156,9 +166,14 @@ func (c *Calendar) Resolve(planned time.Time, people []string, today time.Time) 
 		}
 	}
 	// davor geht nichts mehr: ab heute vorwärts
+	c.forward(&res, people, today)
+	return res
+}
+
+// forward: nächster möglicher Arbeitstag ab heute, nur im geladenen Zeitraum (sonst bleibt res.Day).
+func (c *Calendar) forward(res *Result, people []string, today time.Time) {
 	away, first := 0, time.Time{}
-	d := today
-	for i := 0; i < 800; i, d = i+1, d.AddDate(0, 0, 1) {
+	for d := today; !d.After(c.until); d = d.AddDate(0, 0, 1) {
 		if r, _ := c.general(d); r != "" {
 			continue
 		}
@@ -167,12 +182,26 @@ func (c *Calendar) Resolve(planned time.Time, people []string, today time.Time) 
 		}
 		if !c.allAway(d, people) {
 			res.Day = d
-			return res
+			return
 		}
 		if away++; away > maxAway {
 			res.Day, res.Away = first, true
-			return res
+			return
 		}
+	}
+}
+
+// Place: Ort eines verlegten Termins (current = jetzt gesetzt). Liegt der gerechnete Tag inzwischen zurück,
+// wird nie davor gesetzt: current bleibt, solange es geht, sonst ab heute vorwärts.
+func (c *Calendar) Place(planned, current time.Time, people []string, today time.Time) Result {
+	planned, current, today = Day(planned), Day(current), Day(today)
+	if !planned.Before(today) {
+		return c.Resolve(planned, people, today)
+	}
+	res := Result{Planned: planned, Day: current}
+	res.Reason, res.Name = c.Reason(current, people)
+	if res.Reason != "" && !current.Before(today) {
+		c.forward(&res, people, today)
 	}
 	return res
 }
@@ -222,6 +251,9 @@ func (e *FreeDayError) Error() string {
 	default:
 		s = fmt.Sprintf("Am %s ist die zuständige Person nicht da.", d)
 	}
+	if e.Suggest.Equal(e.Day) { // länger weg: kein besserer Tag in Sicht
+		return s + " Auch an den folgenden Arbeitstagen nicht – bitte die Zuständigkeit prüfen."
+	}
 	if e.Suggest.Before(e.Day) {
 		return s + " Letzter Arbeitstag davor: " + e.Suggest.Format("02.01.2006") + "."
 	}
@@ -236,7 +268,7 @@ func Check(ctx context.Context, q Querier, day time.Time, people []string, now t
 		today = day.AddDate(0, 0, -30)
 	}
 	res, err := Resolve(ctx, q, day, people, today)
-	if err != nil || res.Reason == "" || !res.Shifted() {
+	if err != nil || res.Reason == "" || (!res.Shifted() && !res.Away) {
 		return nil, err
 	}
 	return &FreeDayError{Day: day, Suggest: res.Day, Reason: res.Reason, Name: res.Name}, nil

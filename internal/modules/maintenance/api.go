@@ -164,7 +164,7 @@ func (h *Handler) CreatePlan(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
-	check, err := h.svc.CheckPlanDue(r.Context(), "", &in, duedate.AnswerFrom(r, confirmDue(r)))
+	_, err := h.svc.CheckPlanDue(r.Context(), "", &in, duedate.AnswerFrom(r, confirmDue(r)))
 	if duedate.WriteFreeDay(w, err) {
 		return
 	}
@@ -173,7 +173,6 @@ func (h *Handler) CreatePlan(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	h.svc.DueDone(r.Context(), duedate.Plan, id, check, uid(r))
 	p, _ := h.svc.GetPlan(r.Context(), id)
 	response.JSON(w, 201, p)
 }
@@ -202,12 +201,10 @@ func (h *Handler) UpdatePlan(w http.ResponseWriter, r *http.Request) {
 	}
 	var confirm bool
 	_ = json.Unmarshal(keys["confirm_due"], &confirm)
-	check, err := h.svc.CheckPlanDue(r.Context(), id, &in, duedate.AnswerFrom(r, confirm))
+	_, err := h.svc.CheckPlanDue(r.Context(), id, &in, duedate.AnswerFrom(r, confirm))
 	if duedate.WriteFreeDay(w, err) {
 		return
 	}
-	// vor dem Speichern merken: UpdatePlan überträgt den Termin auf den offenen Auftrag
-	h.svc.DueDone(r.Context(), duedate.Plan, id, check, uid(r))
 	if err := h.svc.UpdatePlan(r.Context(), id, &in, uid(r)); err != nil {
 		fail(w, err)
 		return
@@ -314,11 +311,10 @@ func (h *Handler) UpdateDueDate(w http.ResponseWriter, r *http.Request) {
 	if day != in.DueDate {
 		due, _ = time.ParseInLocation("2006-01-02", day, time.Local)
 	}
-	if err := h.svc.UpdateDueDate(r.Context(), id, due); err != nil {
+	if err := h.svc.UpdateDueDateHand(r.Context(), id, due, check, uid(r)); err != nil {
 		fail(w, err)
 		return
 	}
-	h.svc.DueDone(r.Context(), duedate.Maintenance, id, check, uid(r))
 	response.JSON(w, 200, map[string]string{"status": "gespeichert"})
 }
 

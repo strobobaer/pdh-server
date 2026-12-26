@@ -186,7 +186,7 @@ func TestExemptions(t *testing.T) {
 	// Aufgabe und Wartung mit geplantem Stillstand
 	infra := e.val(`SELECT COALESCE((SELECT id::text FROM infrastructure LIMIT 1), '')`)
 	if infra == "" {
-		infra = e.val(`INSERT INTO infrastructure (name, type) VALUES ('Due-Anlage', 'machine') RETURNING id::text`)
+		infra = e.val(`INSERT INTO infrastructure (name, type) VALUES ('Due-Anlage', 'plant') RETURNING id::text`)
 	}
 	task := e.val(`INSERT INTO tasks (title, priority, created_by, due_date, stop_from, stop_to)
 		VALUES ('Due', 'medium', $1, $2::date, $2::date + time '08:00', $2::date + time '12:00') RETURNING id::text`, e.user, sat.Format(iso))
@@ -243,7 +243,9 @@ func TestHandAndImport(t *testing.T) {
 		t.Fatalf("trotzdem: %+v %v", res, err)
 	}
 	e.exec(`UPDATE tickets SET due_date = $2::date + time '12:00' WHERE id = $1`, id, sat.Format(iso))
-	Done(e.ctx, e.db, Ticket, id, res, e.user)
+	if err := Remember(e.ctx, e.db, Ticket, id, res, e.user); err != nil {
+		t.Fatal(err)
+	}
 	e.reconcile(Ticket, id)
 	eq(t, "bestätigt bleibt", e.due("tickets", id), sat)
 	if res, err = Hand(e.ctx, e.db, in, Answer{}); err != nil || res.Changed {

@@ -16,7 +16,7 @@ func d(s string) time.Time {
 
 // 2027: 01.01. (Neujahr) ist ein Freitag, 04.01. ein Montag.
 func cal(absent map[string][]span, free ...string) *Calendar {
-	c := &Calendar{free: map[string]string{"2027-01-01": "Neujahr"}, absent: absent}
+	c := &Calendar{free: map[string]string{"2027-01-01": "Neujahr"}, absent: absent, until: d("2027-12-31")}
 	for _, f := range free {
 		c.free[f] = "Betriebsruhe"
 	}

@@ -8,19 +8,23 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/duedate"
 )
 
-// Seite und Widget „Verschobene Fälligkeiten“ (/faelligkeiten, Recht due.view). Sicht und Abteilungsgrenze wie
-// bei den Vorgängen: Ansehen-Recht der Art, sightSQL und due.view am Datensatz. Zurücksetzen und Bestätigen
-// verlangen zusätzlich das Bearbeiten-Recht am Datensatz.
+// Seite und Widget „Verschobene Fälligkeiten“ (/faelligkeiten). due.view ist das Seitenrecht; welche Vorgänge
+// erscheinen, bestimmt allein die Sicht wie in den Vorgangslisten (sightSQL). Zurücksetzen und Bestätigen
+// verlangen das Bearbeiten-Recht am Datensatz.
 
 const (
 	permDueView  = "due.view"
 	duedateURL   = "/faelligkeiten"
-	dueListLimit = 500 // je Art
+	dueListLimit = 500 // angezeigte Zeilen je Art
 )
+
+// errDueStale: der angezeigte Stand gilt nicht mehr.
+var errDueStale = errors.New("termin inzwischen geändert")
 
 var dueKinds = []struct{ ref, work, view, edit, path string }{
 	{duedate.Ticket, "ticket", "tickets.view", "tickets.edit", "/tickets/"},
@@ -37,78 +41,98 @@ type dueRow struct {
 	Away, CanEdit, CanReset              bool
 }
 
+// dueLists: die angezeigten Zeilen und die volle Zahl (die Zeilen sind je Art gekappt).
+type dueLists struct {
+	Shifted, Ask           []dueRow
+	ShiftedTotal, AskTotal int
+}
+
 // dueShiftLists: verlegte Termine und Handtermine auf freien Tagen („Bitte bestätigen“), soweit sichtbar.
-func (h *Handler) dueShiftLists(r *http.Request, onlyRef, onlyID string) (shifted, ask []dueRow, err error) {
+// Gefiltert wird vollständig in SQL, damit Zahl und Kappung stimmen.
+func (h *Handler) dueShiftLists(r *http.Request, onlyRef, onlyID string) (out dueLists, err error) {
 	if h.db == nil || !h.hasPerm(r, permDueView) {
-		return nil, nil, nil
+		return out, nil
 	}
 	ctx := r.Context()
 	scope := h.requestScope(r)
 	lang := h.requestLang(r)
+	u := getUser(r)
 	today := duedate.Day(time.Now())
 	for _, k := range dueKinds {
-		if (onlyRef != "" && onlyRef != k.ref) || !h.hasPerm(r, k.view) {
+		if onlyRef != "" && onlyRef != k.ref {
 			continue
 		}
 		w := workKinds[k.work]
 		cond, args := sightSQL(scope, k.ref, "r", 2)
-		rows, err := h.db.Query(ctx, `SELECT r.id::text, `+w.TitleExpr+`, r.due_date, s.planned_day, s.set_day, s.reason, s.confirm_open, s.away
-			FROM due_shifts s JOIN `+w.Table+` r ON r.id = s.ref_id
-			WHERE s.ref_type = $1 AND ($2 = '' OR s.ref_id::text = $2) AND s.confirmed_at IS NULL AND r.due_date IS NOT NULL
-			  AND (s.confirm_open OR (NOT s.protected AND s.set_day <> s.planned_day)) AND `+duedate.OpenSQL("r")+cond+`
-			ORDER BY s.set_day, r.id LIMIT `+itoa(dueListLimit), append([]any{k.ref, onlyID}, args...)...)
+		from := ` FROM due_shifts s JOIN ` + w.Table + ` r ON r.id = s.ref_id
+			WHERE s.ref_type = $1 AND ($2 = '' OR s.ref_id::text = $2) AND s.confirmed_at IS NULL
+			  AND r.due_date IS NOT NULL AND s.set_day = ` + duedate.DaySQL(k.ref, "r") + `
+			  AND (s.confirm_open OR (NOT s.protected AND s.set_day <> s.planned_day)) AND ` + duedate.OpenSQL("r") + cond
+		params := append([]any{k.ref, onlyID}, args...)
+		var shifted, ask int
+		if err := h.db.QueryRow(ctx, `SELECT count(*) FILTER (WHERE NOT s.confirm_open), count(*) FILTER (WHERE s.confirm_open)`+from,
+			params...).Scan(&shifted, &ask); err != nil {
+			return dueLists{}, err
+		}
+		out.ShiftedTotal += shifted
+		out.AskTotal += ask
+		if shifted+ask == 0 {
+			continue
+		}
+		rows, err := h.db.Query(ctx, `SELECT r.id::text, `+w.TitleExpr+`, s.set_day, s.planned_day, s.reason, s.confirm_open, s.away`+
+			from+` ORDER BY s.set_day, r.id LIMIT `+itoa(dueListLimit), params...)
 		if err != nil {
-			return nil, nil, err
+			return dueLists{}, err
 		}
-		type found struct {
-			row         dueRow
-			due, set    time.Time
-			confirmOpen bool
-			reason      string
-		}
-		var list []found
+		var list []dueRow
+		var confirm []bool
+		var ids []string
 		for rows.Next() {
-			var f found
-			if err := rows.Scan(&f.row.ID, &f.row.Title, &f.due, &f.row.Planned, &f.set, &f.reason, &f.confirmOpen, &f.row.Away); err != nil {
+			var row dueRow
+			var reason string
+			var confirmOpen bool
+			if err := rows.Scan(&row.ID, &row.Title, &row.Set, &row.Planned, &reason, &confirmOpen, &row.Away); err != nil {
 				rows.Close()
-				return nil, nil, err
+				return dueLists{}, err
 			}
-			list = append(list, f)
+			row.Kind, row.URL = tr(lang, w.Label), k.path+row.ID
+			row.Action = k.path + row.ID + "/due-shift/"
+			row.Reason = tr(lang, dueReasons[reason])
+			list, confirm, ids = append(list, row), append(confirm, confirmOpen), append(ids, row.ID)
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
-			return nil, nil, err
+			return dueLists{}, err
 		}
-		for _, f := range list {
-			if !duedate.Day(f.due).Equal(duedate.Day(f.set)) || !h.hasPermRec(r, permDueView, k.ref, f.row.ID) ||
-				!h.hasPermRec(r, k.view, k.ref, f.row.ID) {
-				continue // überholt bzw. nicht sichtbar
-			}
-			row := f.row
-			row.Kind, row.URL = tr(lang, w.Label), k.path+row.ID
-			row.Action = k.path + row.ID + "/due-shift/"
-			row.Set = f.set
-			row.Reason = tr(lang, dueReasons[f.reason])
-			row.CanEdit = h.hasPermRec(r, k.edit, k.ref, row.ID)
-			row.CanReset = row.CanEdit && !duedate.Day(row.Planned).Before(today)
-			if f.confirmOpen {
-				ask = append(ask, row)
+		may := func(string) bool { return false }
+		if u != nil && h.hasPerm(r, k.edit) {
+			if check, ok := h.recordPermBatch(ctx, u.ID, string(u.Role), k.ref, ids); ok {
+				may = func(id string) bool { return check(id, k.edit) }
 			} else {
-				shifted = append(shifted, row)
+				may = func(id string) bool { return h.hasPermRec(r, k.edit, k.ref, id) }
+			}
+		}
+		for i, row := range list {
+			row.CanEdit = may(row.ID)
+			row.CanReset = row.CanEdit && !duedate.Day(row.Planned).Before(today)
+			if confirm[i] {
+				out.Ask = append(out.Ask, row)
+			} else {
+				out.Shifted = append(out.Shifted, row)
 			}
 		}
 	}
-	for _, l := range [][]dueRow{shifted, ask} {
+	for _, l := range [][]dueRow{out.Shifted, out.Ask} {
 		sort.SliceStable(l, func(i, j int) bool { return l[i].Set.Before(l[j].Set) })
 	}
-	return shifted, ask, nil
+	return out, nil
 }
 
 // DueShiftsData: Vorlage due_shifts.
 type DueShiftsData struct {
 	BaseData
-	Shifted, Ask []dueRow
-	Error        string
+	dueLists
+	Error string
 }
 
 // DueShiftsWeb: GET /faelligkeiten.
@@ -120,30 +144,47 @@ func (h *Handler) DueShiftsWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	d := DueShiftsData{BaseData: h.baseData(r, "duedates", "Verschobene Fälligkeiten", "")}
 	var err error
-	if d.Shifted, d.Ask, err = h.dueShiftLists(r, "", ""); err != nil {
+	if d.dueLists, err = h.dueShiftLists(r, "", ""); err != nil {
 		componentLog("faelligkeit").Error().Err(err).Msg("liste laden")
 		d.Error = tr(lang, "Die Liste konnte gerade nicht geladen werden.")
+	} else if r.URL.Query().Get("stale") == "1" {
+		d.Error = tr(lang, "Der Termin wurde inzwischen geändert – bitte den neuen Stand prüfen.")
 	}
 	h.render(w, "due_shifts", d)
 }
 
-// dueShiftAction: POST …/{id}/due-shift/{action} – „reset“ (gerechneter Tag) oder „confirm“ (so lassen).
-// Beides gilt als bestätigt: der Termin wird nicht mehr automatisch verlegt.
+// dueShiftAction: POST …/{id}/due-shift/{action} – „reset“ (gerechneter Tag) oder „confirm“ (so lassen), mit
+// dem angezeigten Tag im Feld „set“. Beides gilt als bestätigt: der Termin wird nicht mehr automatisch verlegt.
 func (h *Handler) dueShiftAction(refType string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		lang := h.requestLang(r)
 		id, action := chi.URLParam(r, "id"), chi.URLParam(r, "action")
-		if !uuidInPathRe.MatchString(id) || (action != "reset" && action != "confirm") {
+		shown := r.FormValue("set")
+		if !uuidInPathRe.MatchString(id) || (action != "reset" && action != "confirm") || shown == "" {
 			http.Error(w, tr(lang, "Ungültige Eingabe."), http.StatusBadRequest)
 			return
 		}
-		shifted, ask, err := h.dueShiftLists(r, refType, id)
-		if err != nil {
-			componentLog("faelligkeit").Error().Err(err).Msg("eintrag laden")
+		fail := func(err error) {
+			componentLog("faelligkeit").Error().Err(err).Str("id", id).Msg("zurücksetzen/bestätigen")
 			http.Error(w, tr(lang, "Nicht gespeichert – bitte später erneut versuchen."), http.StatusInternalServerError)
+		}
+		stale := func() { http.Redirect(w, r, duedateURL+"?stale=1", http.StatusSeeOther) }
+		l, err := h.dueShiftLists(r, refType, id)
+		if err != nil {
+			fail(err)
 			return
 		}
-		list := append(shifted, ask...)
+		list := append(l.Shifted, l.Ask...)
+		edit := ""
+		for _, k := range dueKinds {
+			if k.ref == refType {
+				edit = k.edit
+			}
+		}
+		if len(list) == 0 && h.hasPerm(r, permDueView) && h.hasPermRec(r, edit, refType, id) {
+			stale()
+			return
+		}
 		if len(list) != 1 || !list[0].CanEdit || (action == "reset" && !list[0].CanReset) {
 			http.Error(w, tr(lang, "Keine Berechtigung, diesen Vorgang zu ändern."), http.StatusForbidden)
 			return
@@ -152,54 +193,85 @@ func (h *Handler) dueShiftAction(refType string) http.HandlerFunc {
 			http.Error(w, h.archiveBlockMsg(r), http.StatusLocked)
 			return
 		}
-		if err := h.applyDueShiftAction(r.Context(), refType, id, action, list[0], getUser(r).ID); err != nil {
-			componentLog("faelligkeit").Error().Err(err).Str("id", id).Msg("zurücksetzen/bestätigen")
-			http.Error(w, tr(lang, "Nicht gespeichert – bitte später erneut versuchen."), http.StatusInternalServerError)
-			return
+		switch err := h.applyDueShiftAction(r.Context(), refType, id, action, shown, getUser(r).ID); {
+		case errors.Is(err, errDueStale):
+			stale()
+		case err != nil:
+			fail(err)
+		default:
+			http.Redirect(w, r, duedateURL, http.StatusSeeOther)
 		}
-		http.Redirect(w, r, duedateURL, http.StatusSeeOther)
 	}
 }
 
-func (h *Handler) applyDueShiftAction(ctx context.Context, refType, id, action string, row dueRow, userID string) error {
-	day := row.Set
-	if action == "reset" {
-		day = row.Planned
-		table := ""
-		for _, k := range dueKinds {
-			if k.ref == refType {
-				table = workKinds[k.work].Table
-			}
+// applyDueShiftAction prüft den angezeigten Stand unter Zeilensperre und schreibt Datum, Verlauf und Merker in
+// einer Transaktion.
+func (h *Handler) applyDueShiftAction(ctx context.Context, refType, id, action, shown, userID string) error {
+	table := ""
+	for _, k := range dueKinds {
+		if k.ref == refType {
+			table = workKinds[k.work].Table
 		}
-		if table == "" {
-			return errors.New("unbekannte vorgangsart")
+	}
+	if table == "" {
+		return errors.New("unbekannte vorgangsart")
+	}
+	return pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		var due *time.Time
+		if err := tx.QueryRow(ctx, `SELECT due_date FROM `+table+` WHERE id = $1::uuid FOR UPDATE`, id).Scan(&due); err != nil {
+			return err
 		}
-		to, err := time.ParseInLocation(dayISO, duedate.Day(day).Format(dayISO), time.Local)
+		var planned, set time.Time
+		err := tx.QueryRow(ctx, `SELECT planned_day, set_day FROM due_shifts
+			WHERE ref_type = $1 AND ref_id = $2::uuid AND confirmed_at IS NULL FOR UPDATE`, refType, id).Scan(&planned, &set)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errDueStale
+		}
 		if err != nil {
 			return err
 		}
-		if err := h.moveDueDay(ctx, table, id, to); err != nil {
-			return err
+		if due == nil || set.Format(dayISO) != shown || duedate.Day(*due).Format(dayISO) != shown {
+			return errDueStale
 		}
-		h.addHistory(ctx, refType, id, "update", "due_date", row.Set.Format("02.01.2006"), day.Format("02.01.2006"),
-			"Verlegte Fälligkeit zurückgesetzt", userID)
-	}
-	return duedate.Confirm(ctx, h.db, refType, id, day, userID)
+		day := duedate.Day(set)
+		if action == "reset" {
+			day = duedate.Day(planned)
+			if day.Before(duedate.Day(time.Now())) {
+				return errDueStale
+			}
+			if err := h.moveDueDay(ctx, tx, table, id, day); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by)
+				VALUES ($1, $2::uuid, 'update', 'due_date', $3, $4, 'Verlegte Fälligkeit zurückgesetzt', $5)`,
+				refType, id, set.Format("02.01.2006"), day.Format("02.01.2006"), nullID(userID)); err != nil {
+				return err
+			}
+		}
+		return duedate.Confirm(ctx, tx, refType, id, day, userID)
+	})
 }
 
-// moveDueDay legt die Fälligkeit eines Vorgangs von Hand auf den Tag to (Uhrzeit bleibt).
-func (h *Handler) moveDueDay(ctx context.Context, table, id string, to time.Time) error {
-	q := `UPDATE ` + table + ` SET due_date = CASE WHEN due_date IS NULL THEN $2::date + time '12:00' ELSE due_date + make_interval(days => $2::date - due_date::date) END, updated_at = NOW() WHERE id = $1::uuid`
-	if table == "tasks" {
-		q = `UPDATE tasks SET due_date = $2::date, updated_at = NOW() WHERE id = $1::uuid`
+// moveDueDay legt die Fälligkeit eines Vorgangs von Hand auf den Tag to (Uhrzeit in Ortszeit bleibt; ohne
+// Termin: 12 Uhr). Datum und Merker des Aufrufers gehören in dieselbe Transaktion tx.
+func (h *Handler) moveDueDay(ctx context.Context, tx pgx.Tx, table, id string, to time.Time) error {
+	var value any = to.Format(dayISO)
+	if table != "tasks" {
+		var due *time.Time
+		if err := tx.QueryRow(ctx, `SELECT due_date FROM `+table+` WHERE id = $1::uuid FOR UPDATE`, id).Scan(&due); err != nil {
+			return err
+		}
+		old := duedate.Day(to).Add(12 * time.Hour)
+		if due != nil {
+			old = *due
+		}
+		value = duedate.OnDay(old, duedate.Day(to))
 	}
-	if _, err := h.db.Exec(ctx, q, id, to); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE `+table+` SET due_date = $2, updated_at = NOW() WHERE id = $1::uuid`, id, value); err != nil {
 		return err
 	}
 	if table == "maintenance_tasks" && h.maint != nil { // von Hand: merken, „anstehend ab“ neu
-		if err := h.maint.Repo().AfterDueChange(ctx, id); err != nil {
-			componentLog("wartung").Warn().Err(err).Str("auftrag", id).Msg("fälligkeit von hand: merken fehlgeschlagen")
-		}
+		return h.maint.Repo().AfterDueChangeTx(ctx, tx, id)
 	}
 	return nil
 }
@@ -210,15 +282,15 @@ func loadStatDueShifts(h *Handler, ctx context.Context, uid string, _ WidgetInst
 	if r == nil || err != nil {
 		return nil, err
 	}
-	shifted, ask, err := h.dueShiftLists(r, "", "")
+	l, err := h.dueShiftLists(r, "", "")
 	if err != nil {
 		return nil, err
 	}
 	out := struct {
 		Shifted, Ask int
 		Next         []dueRow
-	}{Shifted: len(shifted), Ask: len(ask)}
-	out.Next = shifted
+	}{Shifted: l.ShiftedTotal, Ask: l.AskTotal}
+	out.Next = l.Shifted
 	if len(out.Next) > 5 {
 		out.Next = out.Next[:5]
 	}

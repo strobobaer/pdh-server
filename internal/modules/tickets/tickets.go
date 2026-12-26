@@ -476,22 +476,26 @@ func (s *Service) Create(ctx context.Context, in *CreateInput, createdBy string)
 		}
 	}
 	t := s.newTicket(ctx, in, createdBy)
-	if len(ids) > 1 {
+	if len(ids) > 1 || in.due.Confirmed {
 		// Vorgang und Liste in einer Transaktion: bei einem Fehler bleibt nichts Halbes zurück,
 		// das beim erneuten Senden doppelt angelegt würde.
 		if err := pgx.BeginFunc(ctx, s.repo.db, func(tx pgx.Tx) error {
 			if err := s.repo.CreateTx(ctx, tx, t); err != nil {
 				return err
 			}
-			_, err := assignees.Set(ctx, tx, assignees.Ticket, t.ID, ids, createdBy)
-			return err
+			if len(ids) > 1 {
+				if _, err := assignees.Set(ctx, tx, assignees.Ticket, t.ID, ids, createdBy); err != nil {
+					return err
+				}
+			}
+			return duedate.Remember(ctx, tx, duedate.Ticket, t.ID, in.due, createdBy)
 		}); err != nil {
 			return nil, err
 		}
 	} else if err := s.repo.Create(ctx, t); err != nil {
 		return t, err
 	}
-	s.workday(ctx, s.repo.db, t, in, createdBy)
+	s.workday(ctx, s.repo.db, t, in)
 	s.AfterCreate(t)
 	return t, nil
 }
@@ -504,6 +508,11 @@ func (s *Service) CheckDue(ctx context.Context, in *CreateInput, a duedate.Answe
 	people := in.Assignees
 	if len(people) == 0 && in.AssignedTo != nil && *in.AssignedTo != "" {
 		people = []string{*in.AssignedTo}
+	}
+	// erst die Zuständigen prüfen, dann den Kalender (sonst ließen sich fremde Abwesenheiten abfragen)
+	people, err := assignees.Check(ctx, s.repo.db, people)
+	if err != nil {
+		return err
 	}
 	res, err := duedate.Hand(ctx, s.repo.db, duedate.HandInput{RefType: duedate.Ticket, People: people, Day: *in.DueDate,
 		Exempt: in.KeepDue}, a)
@@ -518,15 +527,13 @@ func (s *Service) CheckDue(ctx context.Context, in *CreateInput, a duedate.Answe
 	return nil
 }
 
-// workday: nach dem Anlegen die Fälligkeit auf einen Arbeitstag legen bzw. die Bestätigung merken.
+// workday: nach dem Anlegen die Fälligkeit auf einen Arbeitstag legen (bestätigte sind schon gemerkt).
 func (s *Service) workday(ctx context.Context, db interface {
 	duedate.Execer
 	duedate.Beginner
-}, t *Ticket, in *CreateInput, createdBy string) {
+}, t *Ticket, in *CreateInput) {
 	switch {
-	case in.KeepDue:
-	case in.due.Confirmed:
-		duedate.Done(ctx, db, duedate.Ticket, t.ID, in.due, createdBy)
+	case in.KeepDue, in.due.Confirmed:
 	default:
 		if day, ok := duedate.Apply(ctx, db, duedate.Ticket, t.ID, true); ok && t.DueDate != nil {
 			moved := duedate.OnDay(*t.DueDate, day)
@@ -544,7 +551,10 @@ func (s *Service) CreateInTx(ctx context.Context, tx pgx.Tx, in *CreateInput, cr
 	if err := s.repo.CreateTx(ctx, tx, t); err != nil {
 		return t, err
 	}
-	s.workday(ctx, tx, t, in, createdBy)
+	if err := duedate.Remember(ctx, tx, duedate.Ticket, t.ID, in.due, createdBy); err != nil {
+		return t, err
+	}
+	s.workday(ctx, tx, t, in)
 	return t, nil
 }
 
@@ -662,6 +672,16 @@ func (s *Service) UpdateCostCenter(ctx context.Context, id string, costCenterID 
 // Drag im Dashboard-Zeitstrahl). dueDate == nil löscht es wieder.
 func (s *Service) UpdateDueDate(ctx context.Context, id string, dueDate *time.Time) error {
 	return s.repo.UpdateDueDate(ctx, id, dueDate)
+}
+
+// updateDueDateHand: Handeingabe samt Merker in einer Transaktion (Zeilensperre durch das UPDATE).
+func (s *Service) updateDueDateHand(ctx context.Context, id string, dueDate *time.Time, check duedate.HandResult, userID string) error {
+	return pgx.BeginFunc(ctx, s.repo.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE tickets SET due_date=$1, updated_at=NOW() WHERE id=$2`, dueDate, id); err != nil {
+			return err
+		}
+		return duedate.Remember(ctx, tx, duedate.Ticket, id, check, userID)
+	})
 }
 
 func (s *Service) AddComment(ctx context.Context, ticketID, userID, text string) (*Comment, error) {
@@ -839,12 +859,11 @@ func (h *Handler) UpdateDueDate(w http.ResponseWriter, r *http.Request) {
 		day, _ := time.Parse("2006-01-02", res.Day.Format("2006-01-02"))
 		dueDate, check = &day, res
 	}
-	if err := h.svc.UpdateDueDate(r.Context(), id, dueDate); err != nil {
-		response.Error(w, http.StatusInternalServerError, err.Error())
+	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
+	if err := h.svc.updateDueDateHand(r.Context(), id, dueDate, check, userID); err != nil {
+		response.Error(w, http.StatusInternalServerError, database.UserError(err).Error())
 		return
 	}
-	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
-	duedate.Done(r.Context(), h.svc.repo.db, duedate.Ticket, id, check, userID)
 	response.JSON(w, http.StatusOK, map[string]string{"status": "gespeichert"})
 }
 

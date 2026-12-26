@@ -59,12 +59,14 @@ func (s *Service) Create(ctx context.Context, in *CreateTaskInput, userID string
 	if in.Priority == "" {
 		t.Priority = PrioMedium
 	}
+	t.due = in.due
 	if err := s.repo.Create(ctx, t); err != nil {
 		return t, err
 	}
 	if in.due.Confirmed {
-		duedate.Done(ctx, s.repo.db, duedate.Task, t.ID, in.due, userID)
-	} else if day, ok := duedate.Apply(ctx, s.repo.db, duedate.Task, t.ID, true); ok {
+		return t, nil
+	}
+	if day, ok := duedate.Apply(ctx, s.repo.db, duedate.Task, t.ID, true); ok {
 		t.DueDate = &day
 	}
 	return t, nil
@@ -79,6 +81,10 @@ func (s *Service) CheckDue(ctx context.Context, in *CreateTaskInput, a duedate.A
 	people := in.AssignedToIDs
 	if len(people) == 0 {
 		people = in.Assignees
+	}
+	// erst die Zuständigen prüfen, dann den Kalender (sonst ließen sich fremde Abwesenheiten abfragen)
+	if people, err = assignees.Check(ctx, s.repo.db, people); err != nil {
+		return err
 	}
 	res, err := duedate.Hand(ctx, s.repo.db, duedate.HandInput{RefType: duedate.Task, People: people, Day: day}, a)
 	if err != nil {
@@ -226,6 +232,13 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		if people == nil {
 			people = in.Assignees
 		}
+		if people != nil {
+			var err error
+			if people, err = assignees.Check(r.Context(), h.svc.repo.db, people); err != nil {
+				response.Error(w, assigneeStatus(err), err.Error())
+				return
+			}
+		}
 		res, err := duedate.Hand(r.Context(), h.svc.repo.db, duedate.HandInput{RefType: duedate.Task, ID: id, Day: day, People: people},
 			duedate.AnswerFrom(r, in.ConfirmDue))
 		if duedate.WriteFreeDay(w, err) {
@@ -233,11 +246,11 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		}
 		in.DueDate, check = res.Day.Format("2006-01-02"), res
 	}
+	in.due, in.dueBy = check, uid(r)
 	if err := h.svc.Update(r.Context(), id, &in); err != nil {
 		response.Error(w, assigneeStatus(err), err.Error())
 		return
 	}
-	duedate.Done(r.Context(), h.svc.repo.db, duedate.Task, id, check, uid(r))
 	response.JSON(w, 200, map[string]string{"status": "gespeichert"})
 }
 

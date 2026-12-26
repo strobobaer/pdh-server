@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"pdh/internal/core/duedate"
 	"pdh/internal/core/users"
 	"pdh/internal/modules/maintenance"
@@ -837,11 +838,15 @@ func (h *Handler) CalendarMoveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	var old string
 	_ = h.db.QueryRow(ctx, `SELECT COALESCE(to_char(due_date, 'DD.MM.YYYY'), '') FROM `+m.table+` WHERE id = $1::uuid`, in.ID).Scan(&old)
-	if err := h.moveDueDay(ctx, m.table, in.ID, to); err != nil {
+	if err := pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		if err := h.moveDueDay(ctx, tx, m.table, in.ID, to); err != nil {
+			return err
+		}
+		return duedate.Remember(ctx, tx, m.ref, in.ID, check, u.ID)
+	}); err != nil {
 		completionJSON(w, http.StatusBadRequest, map[string]any{"error": friendlyDBError(err)})
 		return
 	}
-	duedate.Done(ctx, h.db, m.ref, in.ID, check, u.ID)
 	h.addHistory(ctx, m.ref, in.ID, "update", "due_date", old, to.Format("02.01.2006"), "Fälligkeit im Kalender verschoben", u.ID)
 	completionJSON(w, http.StatusOK, map[string]any{"success": true})
 }

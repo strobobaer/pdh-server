@@ -432,7 +432,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 
 15. **Fälligkeiten nur an Arbeitstagen** (Entwurf `2026-12-26-faelligkeit-arbeitstage-design.md`, bestätigt 26.12.2026): immer
     vorverlegen, auch bei Abwesenheit; freie Tage nur von Hand nach Rückfrage. **Störungen und Maschinenstillstand sind ausgenommen.**
-    Paket 1 (Tickets, Aufgaben, Wartung; `internal/core/duedate`, Migration 495, Seite `/faelligkeiten`) mit 0.82.442 gebaut, offen
+    Paket 1 (Tickets, Aufgaben, Wartung; `internal/core/duedate`, Migration 495, Seite `/faelligkeiten`) mit 0.82.443 gebaut, offen
     Browserprüfung. Danach Paket 2 (Prüfpflichten, Schläuche, Messmittel, Betriebsmittel, Meilensteine, KVP, Dokumentenprüfung,
     Wiedervorlage). Dauerregel: Wer eine Fälligkeit von Tickets, Aufgaben oder Wartung neu schreibt, prüft Handeingaben mit
     `duedate.Hand` und ruft nach dem Anlegen `duedate.Apply` (Wächter `TestDueDateWriters`).

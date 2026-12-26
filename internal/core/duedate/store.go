@@ -63,6 +63,14 @@ var kinds = map[string]kind{
 		exempt: `x.stop_from IS NOT NULL OR ` + runningStop, external: `false`},
 }
 
+// DaySQL: der Kalendertag der Fälligkeit (Ortszeit) des Vorgangs <alias>, unabhängig von der Zone der Sitzung.
+func DaySQL(refType, alias string) string {
+	if kinds[refType].dateOnly {
+		return alias + ".due_date"
+	}
+	return "pdh_local_day(" + alias + ".due_date)"
+}
+
 // Supported: für diese Art gilt die Regel.
 func Supported(refType string) bool { _, ok := kinds[refType]; return ok }
 
@@ -133,6 +141,17 @@ func Confirm(ctx context.Context, q Execer, refType, id string, day time.Time, u
 			protected = false, confirm_open = false, away = false, away_notified_at = NULL,
 			confirmed_by = excluded.confirmed_by, confirmed_at = now(), updated_at = now()`,
 		refType, id, Day(day).Format(iso), userID)
+	return err
+}
+
+// recheck: ein ungeprüft gespeicherter Tag. Der Eintrag sorgt dafür, dass der Nachlauf ihn wie einen
+// gerechneten Termin prüft (auch bei von Hand gesetzten Wartungsaufträgen).
+func recheck(ctx context.Context, q Execer, refType, id string, day time.Time) error {
+	_, err := q.Exec(ctx, `INSERT INTO due_shifts (ref_type, ref_id, planned_day, set_day)
+		VALUES ($1, $2::uuid, $3::date, $3::date)
+		ON CONFLICT (ref_type, ref_id) DO UPDATE SET planned_day = excluded.planned_day, set_day = excluded.set_day, reason = '',
+			protected = false, confirm_open = false, away = false, away_notified_at = NULL, confirmed_by = NULL,
+			confirmed_at = NULL, updated_at = now()`, refType, id, Day(day).Format(iso))
 	return err
 }
 
@@ -231,6 +250,9 @@ func reconcile(ctx context.Context, tx pgx.Tx, refType, id string, o Options) (C
 	cal := o.Cal
 	if cal == nil {
 		from, to := window(planned, today)
+		if due.After(planned) { // auch den gesetzten Tag abdecken
+			_, to = window(due, today)
+		}
 		if cal, err = Load(ctx, tx, from, to, nonNil(people)); err != nil {
 			return none, err
 		}
@@ -256,7 +278,10 @@ func reconcile(ctx context.Context, tx pgx.Tx, refType, id string, o Options) (C
 			return none, err
 		}
 	}
-	res := cal.Resolve(planned, people, today)
+	res := cal.Place(planned, due, people, today)
+	if res.Planned.Before(today) && res.Day.Equal(due) && !res.Away {
+		return none, nil // gerechneter Tag vorbei, der gesetzte geht noch: stehen lassen
+	}
 	change := !res.Day.Equal(due)
 	if change {
 		msg := "Fälligkeit auf einen Arbeitstag verlegt"
@@ -267,7 +292,7 @@ func reconcile(ctx context.Context, tx pgx.Tx, refType, id string, o Options) (C
 			return none, err
 		}
 	}
-	if !res.Shifted() {
+	if !res.Shifted() && !res.Away {
 		if e != nil {
 			err = Forget(ctx, tx, refType, id)
 		}
@@ -295,7 +320,7 @@ func write(ctx context.Context, tx pgx.Tx, refType, id string, rec record, day t
 	set := `due_date = $2, updated_at = now()`
 	if refType == Maintenance {
 		// der gerechnete Tag bleibt für den Rhythmus stehen
-		set += `, planned_for = CASE WHEN plan_id IS NOT NULL THEN COALESCE(planned_for, due_date::date) ELSE planned_for END`
+		set += `, planned_for = CASE WHEN plan_id IS NOT NULL THEN COALESCE(planned_for, pdh_local_day(due_date)) ELSE planned_for END`
 	}
 	if _, err := tx.Exec(ctx, `UPDATE `+k.table+` SET `+set+` WHERE id = $1::uuid`, id, value); err != nil {
 		return err
@@ -339,12 +364,16 @@ func upcomingFrom(ctx context.Context, tx pgx.Tx, id string, day time.Time) erro
 	return err
 }
 
-// handInHistory: hat eine Person die Fälligkeit geändert (Kalender, Planer)?
+// handInHistory: stammt die letzte Änderung der Fälligkeit von einer Person (Kalender, Planer)?
 func handInHistory(ctx context.Context, q Querier, refType, id string) (bool, error) {
 	var yes bool
-	err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM record_history h JOIN users u ON u.id = h.created_by
-		WHERE h.ref_type = $1 AND h.ref_id = $2::uuid AND h.field_name IN ('due_date', 'Fälligkeit') AND NOT u.is_system_user)`,
-		refType, id).Scan(&yes)
+	err := q.QueryRow(ctx, `SELECT COALESCE(NOT u.is_system_user, false) FROM record_history h
+		LEFT JOIN users u ON u.id = h.created_by
+		WHERE h.ref_type = $1 AND h.ref_id = $2::uuid AND h.field_name IN ('due_date', 'Fälligkeit')
+		ORDER BY h.created_at DESC, h.id DESC LIMIT 1`, refType, id).Scan(&yes)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
 	return yes, err
 }
 

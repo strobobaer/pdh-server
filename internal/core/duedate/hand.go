@@ -23,15 +23,18 @@ type HandResult struct {
 	Day       time.Time // zu speichernder Tag
 	Changed   bool      // der Tag weicht vom bisherigen ab
 	Confirmed bool      // freier Tag, ausdrücklich bestätigt
+	Unchecked bool      // Kalender nicht lesbar: der Nachlauf prüft den Tag
 }
 
 // Hand prüft eine Handeingabe. *FreeDayError = Rückfrage nötig. Ein unveränderter Tag (ganzes Formular
-// gespeichert) und Maschinenstillstand fragen nicht. Scheitert das Lesen, gilt die Eingabe (protokolliert).
+// gespeichert) und Maschinenstillstand fragen nicht. Scheitert das Lesen, gilt die Eingabe (protokolliert),
+// aber ungeprüft: nicht als bestätigt und nicht als Handtermin, der Nachlauf prüft sie.
 func Hand(ctx context.Context, q Execer, in HandInput, a Answer) (HandResult, error) {
 	res := HandResult{Day: Day(in.Day), Changed: true}
 	people, exempt := in.People, in.Exempt
 	fail := func(err error) (HandResult, error) {
 		log.Warn().Err(err).Str("bereich", "faelligkeit").Str("art", in.RefType).Str("id", in.ID).Msg("handeingabe nicht geprüft")
+		res.Unchecked = true
 		return res, nil
 	}
 	if in.ID != "" {
@@ -83,19 +86,17 @@ func Hand(ctx context.Context, q Execer, in HandInput, a Answer) (HandResult, er
 	return res, nil
 }
 
-// Done merkt nach dem Speichern, was die Handeingabe bedeutet: bestätigt (nie verschieben) oder neuer
-// gerechneter Tag. Ein Fehler wird nur protokolliert.
-func Done(ctx context.Context, q Execer, refType, id string, res HandResult, userID string) {
+// Remember merkt, was die Handeingabe bedeutet: bestätigt (nie verschieben), ungeprüft (Nachlauf prüft) oder
+// neuer gerechneter Tag. Immer in derselben Transaktion aufrufen, die das Datum schreibt (Zeilensperre).
+func Remember(ctx context.Context, q Execer, refType, id string, res HandResult, userID string) error {
 	if !res.Changed || (!Supported(refType) && refType != Plan) {
-		return
+		return nil
 	}
-	var err error
-	if res.Confirmed {
-		err = Confirm(ctx, q, refType, id, res.Day, userID)
-	} else {
-		err = Forget(ctx, q, refType, id)
+	switch {
+	case res.Confirmed:
+		return Confirm(ctx, q, refType, id, res.Day, userID)
+	case res.Unchecked && Supported(refType):
+		return recheck(ctx, q, refType, id, res.Day)
 	}
-	if err != nil {
-		log.Warn().Err(err).Str("bereich", "faelligkeit").Str("art", refType).Str("id", id).Msg("handeingabe nicht gemerkt")
-	}
+	return Forget(ctx, q, refType, id)
 }

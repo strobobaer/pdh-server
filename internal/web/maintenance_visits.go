@@ -255,7 +255,7 @@ func (h *Handler) MaintenanceVisitMoveWeb(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if !to.Equal(v.Day) {
-		if to, err = h.checkVisitDue(r, v, to, duedate.AnswerFrom(r, in.ConfirmDue)); duedate.WriteFreeDay(w, err) {
+		if to, err = h.checkVisitDue(r, v, visitPerson(v, ""), to, duedate.AnswerFrom(r, in.ConfirmDue)); duedate.WriteFreeDay(w, err) {
 			return
 		}
 	}
@@ -263,15 +263,23 @@ func (h *Handler) MaintenanceVisitMoveWeb(w http.ResponseWriter, r *http.Request
 	h.visitDone(w, r, v, err, "Termin", v.Day.Format("02.01.2006"), to.Format("02.01.2006"), "verschoben")
 }
 
+// visitPerson: wer nach dem Speichern zuständig ist. assignee wie im Planer: "" = unverändert, "-" = niemand.
+func visitPerson(v *maintenance.Visit, assignee string) []string {
+	switch {
+	case assignee == "-":
+	case uuidInPathRe.MatchString(assignee):
+		return []string{assignee}
+	case v.AssignedTo != nil && *v.AssignedTo != "":
+		return []string{*v.AssignedTo}
+	}
+	return []string{}
+}
+
 // checkVisitDue: Rückfrage, wenn ein geplanter Termin auf einen freien Tag gelegt wird. Liefert den Tag, der
 // gelten soll. Von Hand verschobene Termine verlegt der Nachlauf nie.
-func (h *Handler) checkVisitDue(r *http.Request, v *maintenance.Visit, to time.Time, a duedate.Answer) (time.Time, error) {
+func (h *Handler) checkVisitDue(r *http.Request, v *maintenance.Visit, people []string, to time.Time, a duedate.Answer) (time.Time, error) {
 	if duedate.Day(to).Before(duedate.Day(time.Now())) {
 		return to, nil // Vergangenheit lehnt MoveVisit selbst ab
-	}
-	people := []string{}
-	if v.AssignedTo != nil && *v.AssignedTo != "" {
-		people = append(people, *v.AssignedTo)
 	}
 	res, err := duedate.Hand(r.Context(), h.db, duedate.HandInput{RefType: duedate.Maintenance, People: people, Day: to}, a)
 	if err != nil {

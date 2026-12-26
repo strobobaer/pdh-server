@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/jackc/pgx/v5"
 	"pdh/internal/core/duedate"
 	"pdh/internal/modules/maintenance"
 )
@@ -308,29 +309,37 @@ func (h *Handler) PlannerMaintSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if !check.Day.Equal(duedate.Day(due)) {
 		due, _ = time.ParseInLocation(dayISO, check.Day.Format(dayISO), time.Local)
 	}
-	switch {
-	case assignee == "":
-		_, err = h.db.Exec(ctx, `UPDATE maintenance_tasks SET due_date = $2 WHERE id = $1::uuid`, id, due)
-	case assignee == "-":
-		_, err = h.db.Exec(ctx, `UPDATE maintenance_tasks SET due_date = $2, assigned_to = NULL, staff_manual = true WHERE id = $1::uuid`, id, due)
-	case uuidInPathRe.MatchString(assignee):
-		_, err = h.db.Exec(ctx, `UPDATE maintenance_tasks SET due_date = $2, assigned_to = $3::uuid, staff_manual = true WHERE id = $1::uuid`, id, due, assignee)
-	default:
-		err = errors.New("Mitarbeiter ungültig")
-	}
+	uid := getUser(r).ID
+	newDue := due.Format("02.01.2006")
+	// Termin, Besetzung und Merker der Handeingabe in einer Transaktion
+	err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		var err error
+		switch {
+		case assignee == "":
+			_, err = tx.Exec(ctx, `UPDATE maintenance_tasks SET due_date = $2 WHERE id = $1::uuid`, id, due)
+		case assignee == "-":
+			_, err = tx.Exec(ctx, `UPDATE maintenance_tasks SET due_date = $2, assigned_to = NULL, staff_manual = true WHERE id = $1::uuid`, id, due)
+		case uuidInPathRe.MatchString(assignee):
+			_, err = tx.Exec(ctx, `UPDATE maintenance_tasks SET due_date = $2, assigned_to = $3::uuid, staff_manual = true WHERE id = $1::uuid`, id, due, assignee)
+		default:
+			err = errors.New("Mitarbeiter ungültig")
+		}
+		if err != nil {
+			return err
+		}
+		if newDue != oldDue && h.maint != nil { // von Hand verschoben: merken, „anstehend ab“ neu
+			if err := h.maint.Repo().AfterDueChangeTx(ctx, tx, id); err != nil {
+				return err
+			}
+		}
+		return duedate.Remember(ctx, tx, duedate.Maintenance, id, check, uid)
+	})
 	if err != nil {
 		back("", err)
 		return
 	}
-	uid := getUser(r).ID
-	duedate.Done(ctx, h.db, duedate.Maintenance, id, check, uid)
-	if newDue := due.Format("02.01.2006"); newDue != oldDue {
+	if newDue != oldDue {
 		h.addHistory(ctx, "maintenance_task", id, "update", "Fälligkeit", oldDue, newDue, "Im Planer verschoben", uid)
-		if h.maint != nil { // von Hand verschoben: merken, „anstehend ab“ neu
-			if err := h.maint.Repo().AfterDueChange(ctx, id); err != nil {
-				componentLog("wartung").Warn().Err(err).Str("auftrag", id).Msg("fälligkeit von hand: merken fehlgeschlagen")
-			}
-		}
 	}
 	if assignee != "" {
 		h.addHistory(ctx, "maintenance_task", id, "update", "Zugewiesen", h.staffText(ctx, current, ""), h.staffText(ctx, assignee, ""), "Im Planer zugewiesen", uid)
@@ -373,7 +382,8 @@ func (h *Handler) PlannerVisitSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	uid := getUser(r).ID
 	if !due.Equal(v.Day) {
-		if due, err = h.checkVisitDue(r, v, due, duedate.AnswerFrom(r, r.FormValue("confirm_due") == "1")); duedate.WriteFreeDay(w, err) {
+		// gefragt wird für die Person, die danach zuständig ist
+		if due, err = h.checkVisitDue(r, v, visitPerson(v, r.FormValue("assigned_to")), due, duedate.AnswerFrom(r, r.FormValue("confirm_due") == "1")); duedate.WriteFreeDay(w, err) {
 			return
 		}
 		if err := h.maint.MoveVisit(ctx, id, due, uid); err != nil {

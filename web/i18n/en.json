@@ -7535,6 +7535,8 @@
   "Anlagen im Stillstand": "Plants at standstill",
   "keine Berechtigung": "no permission",
   "Diese Termine wurden von Hand auf einen freien Tag gelegt. Sie bleiben unverändert.": "These dates were set by hand on a non-working day. They stay unchanged.",
+  "Der Termin wurde inzwischen geändert – bitte den neuen Stand prüfen.": "The date has been changed in the meantime – please check the current value.",
+  "Die Liste ist gekürzt. Angezeigt:": "The list is shortened. Shown:",
   "Verlegte Termine": "Moved dates",
   "Diese Termine lagen auf einem freien Tag oder in einer Abwesenheit und wurden auf einen Arbeitstag gelegt.": "These dates fell on a non-working day or during an absence and were moved to a working day.",
   "Gerechneter Tag": "Calculated day",

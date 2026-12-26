@@ -10,12 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.442] – 2026-12-26
+## [0.82.443] – 2026-12-26
 
 ### Neu
 - Fälligkeiten von Tickets, Aufgaben und Wartungen fallen auf einen Arbeitstag: Liegt ein gerechneter Termin auf Wochenende, Feiertag, Betriebsruhe oder in der genehmigten Abwesenheit der zuständigen Person, wird er auf den letzten Arbeitstag davor gelegt.
 - Wer von Hand einen freien Tag einträgt, wird gefragt: Vorschlag nehmen, trotzdem setzen oder abbrechen.
-- Neue Seite „Verschobene Fälligkeiten“ (Vorgänge) und gleichnamiges Widget: alter und neuer Tag, Zurücksetzen und Bestätigen.
+- Neue Seite „Verschobene Fälligkeiten“ (Vorgänge) und gleichnamiges Widget: alter und neuer Tag, Zurücksetzen und Bestätigen; ein inzwischen geänderter Termin wird dabei nicht überschrieben.
 - Fällt der Grund weg, zum Beispiel ein stornierter Urlaub, geht die Fälligkeit wieder auf den ursprünglichen Tag.
 
 ### Geändert

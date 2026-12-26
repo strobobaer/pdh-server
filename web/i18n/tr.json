@@ -7535,6 +7535,8 @@
   "Anlagen im Stillstand": "Duran tesisler",
   "keine Berechtigung": "yetki yok",
   "Diese Termine wurden von Hand auf einen freien Tag gelegt. Sie bleiben unverändert.": "Bu tarihler elle tatil gününe girildi. Değiştirilmez.",
+  "Der Termin wurde inzwischen geändert – bitte den neuen Stand prüfen.": "Tarih bu sırada değiştirildi – lütfen güncel durumu kontrol edin.",
+  "Die Liste ist gekürzt. Angezeigt:": "Liste kısaltıldı. Gösterilen:",
   "Verlegte Termine": "Kaydırılan tarihler",
   "Diese Termine lagen auf einem freien Tag oder in einer Abwesenheit und wurden auf einen Arbeitstag gelegt.": "Bu tarihler tatil gününe veya izne denk geldiği için iş gününe alındı.",
   "Gerechneter Tag": "Hesaplanan gün",

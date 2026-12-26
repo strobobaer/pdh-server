@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"pdh/internal/core/duedate"
 )
 
 type Repository struct{ db *pgxpool.Pool }
@@ -233,6 +234,10 @@ func (r *Repository) CreatePlan(ctx context.Context, in *PlanInput, userID strin
 			return "", err
 		}
 	}
+	// Bestätigung des nächsten Termins, bevor der erste Auftrag entsteht
+	if err := duedate.Remember(ctx, tx, duedate.Plan, id, in.due, in.dueBy); err != nil {
+		return "", err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return "", err
 	}
@@ -253,6 +258,10 @@ func (r *Repository) UpdatePlan(ctx context.Context, id string, in *PlanInput) e
 	}
 	defer tx.Rollback(ctx)
 	if err := lockPlan(ctx, tx, id); err != nil {
+		return err
+	}
+	// Merker vor der Planänderung (sie überträgt den Termin auf den offenen Auftrag), in derselben Transaktion
+	if err := duedate.Remember(ctx, tx, duedate.Plan, id, in.due, in.dueBy); err != nil {
 		return err
 	}
 	if err := r.updatePlanTx(ctx, tx, id, in); err != nil {

@@ -44,9 +44,9 @@ func (s *Service) CheckTaskDue(ctx context.Context, id, dayText string, a duedat
 	return res.Day.Format("2006-01-02"), res, nil
 }
 
-// DueDone merkt nach dem Speichern, was die Handeingabe bedeutet.
-func (s *Service) DueDone(ctx context.Context, refType, id string, res duedate.HandResult, userID string) {
-	duedate.Done(ctx, s.repo.db, refType, id, res, userID)
+// SetDue: geprüfte Handeingabe (CheckTaskDue); UpdateTask speichert ihren Merker mit dem Datum.
+func (in *UpdateTaskInput) SetDue(res duedate.HandResult, userID string) {
+	in.due, in.dueBy = res, validUserID(userID)
 }
 
 // CheckPlanDue: von Hand gesetzter „nächster Termin“ eines Plans (planID "" = neuer Plan).
@@ -68,6 +68,7 @@ func (s *Service) CheckPlanDue(ctx context.Context, planID string, in *PlanInput
 	if err != nil {
 		return res, err
 	}
+	in.due = res
 	*field = res.Day.Format("2006-01-02")
 	return res, nil
 }
@@ -80,7 +81,7 @@ func confirmDue(r *http.Request) bool { return r.URL.Query().Get("confirm_due") 
 func applyPlanTaskTx(ctx context.Context, tx pgx.Tx, planID, taskID, userID string) error {
 	var day time.Time
 	err := tx.QueryRow(ctx, `SELECT s.set_day FROM due_shifts s JOIN maintenance_tasks mt ON mt.id = $2::uuid
-		WHERE s.ref_type = 'maintenance_plan' AND s.ref_id = $1::uuid AND s.confirmed_at IS NOT NULL AND s.set_day = mt.due_date::date`,
+		WHERE s.ref_type = 'maintenance_plan' AND s.ref_id = $1::uuid AND s.confirmed_at IS NOT NULL AND s.set_day = pdh_local_day(mt.due_date)`,
 		planID, taskID).Scan(&day)
 	switch {
 	case err == nil:
