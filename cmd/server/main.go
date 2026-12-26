@@ -415,6 +415,7 @@ func main() {
 		webHandler.StartCalcEngine(context.Background())       // Berechnete Werte: rechnet bei jedem neuen Eingangswert und alle 10 s
 		webHandler.StartEnergyAlarms(context.Background())     // Energiedaten: Schwellwerte prüfen, Alarm-Tickets
 		webHandler.StartITNetsync(context.Background())        // IT-Assets: Netzabgleich mit UniFi, Ausfall-Tickets
+		webHandler.StartServerLoad(context.Background())       // Serverauslastung: jede Minute messen (nur aktiver Server)
 		webHandler.StartEnergyExporter(context.Background())   // Energiedaten: Efficio-CSV erzeugen und ablegen
 		webHandler.StartEnergyRecalc(context.Background())     // Energiedaten: rückwirkende Neurechnung nach einer Fassung bis heute
 
@@ -665,6 +666,7 @@ func main() {
 	srv.Shutdown(ctx)
 	webHandler.StopESPPDH() // laufenden Bau abbrechen und als gescheitert eintragen
 	webHandler.StopDataNet()
+	webHandler.StopServerLoad() // laufende Messung zu Ende
 	webHandler.StopMqttBrokers()
 	webHandler.StopExportSchedules()
 	webHandler.StopImportPolls()

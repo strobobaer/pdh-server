@@ -4764,6 +4764,40 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "server") "Can" $can)}}
 </section>
 
+<section class="hb-ch" id="serverauslastung" data-title="Serverauslastung" data-pages="server-load">
+  <h2><i class="ti ti-activity"></i> Serverauslastung</h2>
+  <p>Zeigt, wie stark der Rechner belastet ist, auf dem das PDH läuft, was ihn belastet und wann es eng wird. Du findest die Seite in der neuen Oberfläche unter <b>Verwaltung</b>, links im Einstellbaum in der Gruppe <b>Serverauslastung</b>. Du brauchst das Recht <b>Serverauslastung ansehen</b>; anfangs haben es nur Administratoren.</p>
+  <div class="hb-howto"><b><i class="ti ti-list-numbers"></i> So geht's: nachsehen, was den Server belastet</b>
+    <ol class="hb-steps">
+      <li><b>Server</b> öffnen: Prozessor, Arbeitsspeicher, Auslagerung (Swap), Laufwerke, Netzwerk, Laufzeit und Temperatur. Jede Ampel zeigt <b>in Ordnung</b>, <b>erhöht</b> oder <b>kritisch</b> als Zeichen und als Wort.</li>
+      <li>Oben den Zeitraum wählen: Stunde, Tag, Woche, Monat oder Jahr. Die durchgezogene Linie ist der Mittelwert, die gestrichelte der Höchstwert.</li>
+      <li><b>Dienste</b> öffnen: Prozessor und Arbeitsspeicher je Dienst (PDH, Datenbank, Webserver, Zusatzdienste, Container).</li>
+      <li><b>Datenbank</b> öffnen: Größe und Wachstum, Verbindungen, Trefferquote, größte Tabellen und langsame Abfragen.</li>
+    </ol></div>
+  <p><b>Nicht verfügbar</b> heißt: Diesen Wert gibt es auf diesem Rechner nicht (zum Beispiel keine Temperatur in einer virtuellen Maschine, weniger Werte unter Windows oder Docker). Es ist nie eine Null.</p>
+  <p>Gemessen wird einmal je Minute. Minutenwerte bleiben 14 Tage, Stundenwerte 13 Monate. Die Vorschau „voll in etwa … Wochen“ erscheint erst, wenn mindestens zwei Wochen Verlauf da sind und der Verbrauch gleichmäßig steigt.</p>
+  <p>Mit <b>zwei Servern</b> misst jeder sich selbst; oben wählst du den Server. Die Werte des zweiten Servers kommen über den Ausfallschutz und fehlen, solange dort eine ältere Version läuft. Die Namen der Container gibt es nur beim aktiven Server.</p>
+  <p><b>Langsame Abfragen</b> zeigt das PDH nur, wenn in der Datenbank die Erweiterung <code>pg_stat_statements</code> eingerichtet ist. Sonst steht dort der Befehl dafür. Das PDH ändert an der Datenbank nichts. Gezeigt wird nur die Form der Abfrage, Werte sind durch ? ersetzt.</p>
+  <h3><i class="ti ti-bell"></i> Warnungen</h3>
+  <p>Gemeldet wird einmal, wenn ein Wert lange genug <b>kritisch</b> ist, und einmal bei Entwarnung: in PDH-System (Chat) und, wenn eingerichtet, per E-Mail an alle mit <b>Serverauslastung ansehen</b>. Vorgaben: Laufwerk gelb ab 80 %, rot ab 90 %; Arbeitsspeicher 85/95 % über 10 Minuten; Prozessor 80/95 % über 15 Minuten; Datenbank-Verbindungen 70/90 %; Temperatur 75/85 °C über 5 Minuten.</p>
+  <div class="hb-howto"><b><i class="ti ti-adjustments"></i> So geht's: Grenzen ändern</b>
+    <ol class="hb-steps">
+      <li><b>Warnungen</b> öffnen. Dafür brauchst du <b>Serverauslastung: Warnungen einstellen</b>.</li>
+      <li>Je Wert <b>Gelb ab</b>, <b>Rot ab</b>, <b>Dauer</b> in Minuten und den <b>Abstand zum Entwarnen</b> eintragen oder die Warnung mit <b>an</b> abschalten.</li>
+      <li><b>Speichern</b>.</li>
+    </ol></div>
+  <p>Entwarnt wird erst, wenn der Wert 5 Minuten lang um den Abstand unter der roten Grenze liegt. So kommt keine Meldungsflut, wenn ein Wert um die Grenze schwankt. Gelingt der Versand nicht, holt das PDH ihn in den nächsten 24 Stunden nach.</p>
+  <p>Die Vorschau, wann die Datenbank das Laufwerk füllt, gibt es nur, wenn die Datenbank auf demselben Rechner läuft und das PDH ihren Datenordner lesen darf.</p>
+  <p>Fehlt dem PDH in der Datenbank das Leserecht für Statistik oder Einstellungen, stehen <b>Blockierte Abfragen</b> und <b>Älteste laufende Transaktion</b> auf „nicht verfügbar“. Die Seite <b>Datenbank</b> zeigt dann den Befehl, der das Recht <code>pg_monitor</code> erteilt; das PDH führt ihn nicht aus.</p>
+  <p>Bekannte Grenze: Btrfs-Untervolumes mit eigener Größenbegrenzung erscheinen nicht einzeln, gezeigt wird das ganze Laufwerk.</p>
+  <div class="hb-howto"><b><i class="ti ti-layout-dashboard"></i> Widget „Serverauslastung“</b>
+    <ol class="hb-steps">
+      <li>Auf der Startseite <b>Bearbeiten</b> wählen und unter <b>Statistik</b> das Widget <b>Serverauslastung</b> hinzufügen.</li>
+      <li>Es zeigt vier Ampeln (Prozessor, Arbeitsspeicher, vollstes Laufwerk, Datenbank) mit dem Verlauf eines Tages. Ein Klick öffnet die Seite.</li>
+    </ol></div>
+  {{template "hb-shots" (dict "Ref" (index $s "serverauslastung") "Can" $can)}}
+</section>
+
 <section class="hb-ch" id="hostterm" data-title="Terminal zum Host" data-pages="hostterm">
   <h2><i class="ti ti-terminal-2"></i> Terminal zum Host</h2>
   <p>Unter <b>Dienste › Terminal</b> öffnest du eine echte Shell auf dem Linux-Server, auf dem du gerade angemeldet bist – ohne eigenes SSH-Programm. Damit führst du zum Beispiel die Update-Befehle der Zusatzdienste aus. Die Shell läuft als <b>Dienstbenutzer des PDH</b> (der Benutzer, unter dem der Dienst <code>pdh</code> läuft); <code>sudo</code> wirkt genau so, wie es auf dem Server eingerichtet ist. <b>Das entspricht root auf diesem Server – unabhängig von sudo:</b> Der Dienstbenutzer kann das PDH selbst, seine Einstellungen und darüber den Update-Agenten steuern.</p>
@@ -4850,6 +4884,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="admin" data-title="Administration" data-pages="roles dept-unlock icons ui-catalog ui-layout tree-order direktlinks support pki core-settings services service services-admin mcp mcp-proposals sso security">
   <h2><i class="ti ti-settings"></i> Administration</h2>
+  <p><b>Serverauslastung</b> (Kategorie „System &amp; Sicherheit“): <b>Serverauslastung ansehen</b> und <b>Serverauslastung: Warnungen einstellen</b>; beim Update bekam sie nur die Rolle Administrator. Mehr im Kapitel <a href="#serverauslastung">Serverauslastung</a>.</p>
   <p><b>Firmenkopf gestalten</b> (Kategorie „Formulare“): erlaubt, den <a href="#design">firmenweiten Kopf und Fuß</a> zu ändern und zur Prüfung einzureichen. Es gilt nur für alle Abteilungen. Beim Update bekam es, wer <b>Formulare verwalten</b> überall hat. Freigegeben wird mit <b>Formulare freigeben</b>.</p>
   <p><b>Rechte des Bereichs Design:</b> <b>Design: ansehen</b>, <b>gestalten und speichern</b>, <b>freigeben</b>, <b>löschen</b>, <b>Design-Administrator</b> und <b>globale Dashboards freigeben</b> (Kategorie „Design“ unter Rollen &amp; Rechte). Beim Update bekamen Rollen und Personen sie aus ihren bisherigen Rechten für Formulare, Infobildschirm und Etiketten; das Anzeigerecht <b>Bereich Design</b> blendet den Bereich nur ein oder aus. Mehr dazu im Kapitel <a href="#design">Design-Arbeitsplatz</a>.</p>
   <div class="hb-howto" id="hb-sounds"><b><i class="ti ti-volume"></i> So geht's: eigene Klänge hochladen</b>

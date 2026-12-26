@@ -415,14 +415,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 10. **Alle Logs unter „Protokoll ansehen“** (Anwender 24.12.2026, Entwurf `2026-12-24-protokoll-alle-quellen-design.md`
     bestätigt): drei Pakete – Dienste am Server, Zusatzdienste, Geräte im Netz (Syslog, auch am IT-Asset).
     Teil 1 (Dienste am Server samt Nextcloud) mit 0.82.411 gebaut, Teil 2 (Zusatzdienste) mit 0.82.420, Teil 3 (Syslog) mit 0.82.433; offen Browserprüfung aller drei und Probe mit echten Geräten samt Port 514 an einem Linux-Server.
-11. **Serverauslastung** (Anwender 26.12.2026, direkt nach Generalüberholung Teil 3, zuerst nur der PDH-Server): Seite unter Verwaltung
-    mit Jetzt-Werten und Ampel (Prozessor, Arbeitsspeicher, Swap, Festplatten, Netzwerk, Laufzeit, Temperatur), Verlauf Stunde bis Jahr
-    (Minutenwerte, ältere als Stundenwerte), Verbrauch je Dienst, einstellbare Warnungen, Widget, mitgeliefertes Grafana-Dashboard „Serverauslastung“, eigenes Recht (anfangs nur
-    Administratoren). Dazu der Zwischenspeicher (Valkey, nur wenn aktiviert): belegter Speicher gegen Grenze, Trefferquote,
-    Einträge, Verdrängungen, Antwortzeit, Verlauf. Kachel „Optimierung“ zum Anpassen der wichtigsten Werte des Zwischenspeichers
-    (Speichergrenze, Verhalten bei vollem Speicher, Haltezeit), mit Vorschlag und Rücksetzen. Ebenso die Datenbank (Größe, Wachstum,
-    Verbindungen, Trefferquote, langsame Abfragen) und Nextcloud, falls angebunden (Verbrauch, Speicherplatz, aktive Benutzer,
-    Hintergrundaufgaben, Version). Im Verbund misst jeder Server sich selbst. Andere Rechner (SNMP) später. Entwurf `2026-12-26-serverauslastung-design.md`, wartet auf Bestätigung.
+11. **Serverauslastung** (Entwurf `2026-12-26-serverauslastung-design.md`, bestätigt 26.12.2026): **Stufe 1 gebaut (0.82.438)** –
+    Messung je Minute, Seite mit Ampel und Verlauf, Dienste, Datenbank, Warnungen, Widget, eigenes Recht; offen Browserprüfung
+    und Probe an echtem Linux-Server samt Verbund. Offen Stufe 2 (Zwischenspeicher, Nextcloud, Kachel „Optimierung“ samt
+    Vorschlägen zur Datenbank – das PDH ändert an der Datenbank nichts) und Stufe 3 (Grafana-Dashboard). Andere Rechner (SNMP) später.
 12. **Wartungsaufträge löschen** trotz gebuchter Zeit (`maintenance.Repository.DeleteTask`, auch `repo_plans.go:437`,
     `overhaul.go:522` prüfen): wie bei Aufgaben sperren; wartet auf den Anwender.
 13. **Anhänge gelöschter Aufgaben:** beim Löschen vorhandene Anhänge (Zeile und Datei) bleiben liegen.

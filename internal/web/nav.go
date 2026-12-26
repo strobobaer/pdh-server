@@ -126,6 +126,7 @@ var navDefs = []navDef{
 	{navItem{"device-identities", "/admin/geraeteidentitaeten", "ti-fingerprint", "Geräteidentitäten (Pipinet)", "device-identities", false}, "admin", func(b *BaseData) bool { return b.navCan == nil || b.devicesAdmin }},
 	{navItem{"saver-windows", "/admin/schoner-windows", "ti-brand-windows", "Bildschirmschoner für Windows", "saver-windows", false}, "admin", needs(permSaverWindows)},
 	{navItem{"categories", "/categories", "ti-hash", "Kategorien", "categories", false}, "admin", always},
+	{navItem{"serverload", "/admin/auslastung", "ti-activity", "Serverauslastung", "server-load", false}, "admin", needs(permLoadView)},
 	{navItem{"serverconfig", "/admin/server-config", "ti-adjustments-cog", "Server-Einstellungen", "server-config", false}, "admin", func(b *BaseData) bool { return b.CanServerConfig }},
 	{navItem{"network", "/admin/network", "ti-network", "Netzwerk", "network", false}, "admin", needs(permNetwork)},
 	{navItem{"tailnet", "/admin/network/tailnet", "ti-world-share", "Tailnet", "tailnet", false}, "admin", tailnetNavShow},

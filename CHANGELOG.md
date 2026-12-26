@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.438] – 2026-12-26
+
+### Neu
+- Neue Seite „Serverauslastung“ unter Verwaltung: Prozessor, Arbeitsspeicher, Auslagerung, Laufwerke, Netzwerk, Laufzeit und Temperatur des PDH-Servers mit Ampel und Verlauf von einer Stunde bis zu einem Jahr.
+- Verbrauch je Dienst und Datenbankwerte: Größe, Wachstum, Verbindungen, Trefferquote, größte Tabellen und, falls eingerichtet, langsame Abfragen.
+- Warnungen mit einstellbaren Grenzen: PDH meldet einmal, wenn ein Wert kritisch wird, und einmal bei Entwarnung.
+- Neues Dashboard-Widget „Serverauslastung“ mit vier Ampeln.
+- Mit zwei Servern zeigt die Seite jeden Server für sich; dafür müssen beide auf diesem Stand sein.
+
+### Sicherheit
+- Die Serverauslastung sehen und die Warnungen einstellen kann nur, wer das neue Recht dafür hat; anfangs sind das nur Administratoren.
+- Abfragetexte der Datenbank werden nur ohne eingesetzte Werte angezeigt.
+
 ## [0.82.437] – 2026-12-26
 
 ### Neu
