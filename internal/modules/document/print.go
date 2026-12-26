@@ -79,3 +79,10 @@ func repeatBody(body []protocol.Element) []protocol.Element {
 	}
 	return out
 }
+
+// PagesChoice: wirkt „Alle Seiten drucken“ bei dieser Art? Nur Protokolle und Scheine: Ausfüllformulare drucken ohnehin alle
+// Seiten, Firmenkopf, Schichtplan, Mails, Folien und Etiketten drucken keine weiteren Seitenarten.
+func PagesChoice(k Kind) bool {
+	info, ok := kinds[k]
+	return ok && k != KindFormFill && !IsLetterhead(k) && (info.Protocol != "" || info.Builtin != nil)
+}

@@ -74,30 +74,36 @@ func splitRepeats(list []Element) []Element {
 	return out
 }
 
-// records: die Zeilen, die eine Wiederholung bekommen.
-func records(t Table) []Row {
-	var out []Row
+// records: wie viele Zeilen eine Wiederholung bekämen (ohne Gruppen und Summen).
+func records(t Table) (n int) {
 	for _, row := range t.Rows {
 		if row.Group == "" && !row.Sum {
-			out = append(out, row)
+			n++
 		}
 	}
-	return out
+	return n
 }
 
 // repeatKeys: die Spalten, die innerhalb der Karte vor gleichnamigen Angaben des Dokuments gehen.
 func repeatKeys(e Element, t Table) []string {
-	var keys []string
+	// nur was gedruckt wird, und jede Spalte einmal: die Zeilengrenze gilt auch für das Vorab-Sammeln
+	set := map[string]bool{}
 	for _, c := range e.Columns {
-		keys = append(keys, c.Key)
+		set[c.Key] = true
 	}
+	seen := 0
 	for _, row := range t.Rows {
+		if row.Group != "" || row.Sum {
+			continue
+		}
+		if seen++; seen > MaxRepeatRecords {
+			break
+		}
 		for k := range row.Cells {
-			keys = append(keys, k)
+			set[k] = true
 		}
 	}
-	slices.Sort(keys)
-	return slices.Compact(keys)
+	return slices.Sorted(maps.Keys(set))
 }
 
 // overlay: die Felder einer Zeile über die des Dokuments legen.
@@ -242,7 +248,7 @@ func (r *renderer) repeat(e Element) {
 	x := r.left + e.X
 	cols := max(e.Cols, 1)
 	width := float64(cols)*e.W + float64(cols-1)*e.Gap
-	total := len(records(t))
+	total := records(t)
 	note := func(text string) {
 		lh := r.setStyle(Style{Size: 8.5, Italic: true, Gray: 90}, false)
 		if r.y+lh > r.bottom && r.pdf.PageNo() < MaxRepeatPages {
@@ -266,6 +272,7 @@ func (r *renderer) repeat(e Element) {
 		fields map[string]string
 	}
 	var line []card
+	var heads []string // Gruppenüberschriften, die mit der nächsten Reihe auf dasselbe Blatt gehören
 	lineH, done, started := 0.0, 0, false
 	// room schafft Platz für h; false = die Seitengrenze ist erreicht.
 	room := func(h float64) bool {
@@ -278,26 +285,57 @@ func (r *renderer) repeat(e Element) {
 		r.newPage()
 		return true
 	}
+	gap := func() {
+		if started && r.y > r.top { // der Abstand gehört zwischen die Reihen, nicht an den Anfang eines Blatts
+			r.y += e.Gap
+		}
+	}
 	flush := func() bool {
-		if len(line) == 0 {
+		if len(line) == 0 && len(heads) == 0 {
 			return true
 		}
-		h := min(lineH, r.bottom-r.top)
-		need := h
+		headH, need := 0.0, 0.0
+		if len(heads) > 0 {
+			headH = r.setStyle(e.Style, true) + 2*rowPad
+			need = float64(len(heads))*(headH+e.Gap) - e.Gap
+		}
+		h := 0.0
+		if len(line) > 0 {
+			if len(heads) > 0 {
+				need += e.Gap
+			}
+			h = min(lineH, r.bottom-r.top-need)
+			need += h
+		}
 		if started {
 			need += e.Gap
 		}
 		if !room(need) {
 			return false
 		}
-		if started && r.y > r.top { // der Abstand gehört zwischen die Reihen, nicht an den Anfang eines Blatts
-			r.y += e.Gap
+		for _, text := range heads {
+			gap()
+			lh := r.setStyle(e.Style, true)
+			r.pdf.SetFillColor(250, 246, 232)
+			r.pdf.SetDrawColor(150, 150, 150)
+			r.pdf.Rect(x, r.y, width, lh+2*rowPad, "FD")
+			r.cell(x+rowPad, r.y+rowPad, width-2*rowPad, lh, clean(text), "L")
+			r.y += lh + 2*rowPad
+			started = true
 		}
+		heads = nil
+		if len(line) == 0 {
+			return true
+		}
+		gap()
 		for i, c := range line {
 			cx := x + float64(i)*(e.W+e.Gap)
 			if e.Style.Grid {
 				r.pdf.SetDrawColor(150, 150, 150)
 				r.pdf.Rect(cx, r.y, e.W, h, "D")
+			}
+			if !slices.Contains(keys, "page") {
+				c.fields["page"] = base["page"] // das Blatt, auf dem die Karte wirklich steht
 			}
 			r.fields = c.fields
 			for _, m := range c.els {
@@ -310,33 +348,22 @@ func (r *renderer) repeat(e Element) {
 		line, lineH, started = nil, 0, true
 		return true
 	}
-	seen := 0
+	seen, groups := 0, 0
 	for _, row := range t.Rows {
 		if row.Sum {
 			continue
 		}
-		if row.Group != "" {
-			if !flush() {
-				break
-			}
-			lh := r.setStyle(e.Style, true)
-			if !room(lh + 2*rowPad + min(e.H, r.bottom-r.top-lh-2*rowPad) + e.Gap) {
-				break
-			}
-			if started {
-				r.y += e.Gap
-			}
-			lh = r.setStyle(e.Style, true)
-			r.pdf.SetFillColor(250, 246, 232)
-			r.pdf.SetDrawColor(150, 150, 150)
-			r.pdf.Rect(x, r.y, width, lh+2*rowPad, "FD")
-			r.cell(x+rowPad, r.y+rowPad, width-2*rowPad, lh, clean(row.Group), "L")
-			r.y += lh + 2*rowPad
-			started = true
-			continue
-		}
-		if seen == MaxRepeatRecords {
+		if seen == MaxRepeatRecords || groups == MaxRepeatRecords {
 			break
+		}
+		if row.Group != "" {
+			// eine Reihe davor zuerst; mehr als drei Überschriften ohne Datensatz werden nicht gesammelt
+			if (len(line) > 0 || len(heads) == 3) && !flush() {
+				break
+			}
+			heads = append(heads, row.Group)
+			groups++
+			continue
 		}
 		seen++
 		r.fields = overlay(base, keys, row)
@@ -359,7 +386,7 @@ func (r *renderer) repeat(e Element) {
 func (r *renderer) officeRepeat(e Element) *office.Block {
 	t := r.d.Tables[e.Source]
 	cols := max(e.Cols, 1)
-	total := len(records(t))
+	total := records(t)
 	if total == 0 {
 		if t.Empty == "" {
 			return nil
@@ -387,18 +414,19 @@ func (r *renderer) officeRepeat(e Element) *office.Block {
 			line = nil
 		}
 	}
-	seen := 0
+	seen, groups := 0, 0
 	for _, row := range t.Rows {
 		if row.Sum {
 			continue
 		}
+		if seen == MaxRepeatRecords || groups == MaxRepeatRecords {
+			break
+		}
 		if row.Group != "" {
+			groups++
 			flush()
 			out.Rows = append(out.Rows, office.Row{Cells: []office.Cell{{Paras: []office.Para{{Text: row.Group, Bold: true}}, Span: cols, Fill: "FAF6E8"}}})
 			continue
-		}
-		if seen == MaxRepeatRecords {
-			break
 		}
 		seen++
 		r.fields = overlay(base, keys, row)

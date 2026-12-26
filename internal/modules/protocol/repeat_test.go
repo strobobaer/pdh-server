@@ -1,7 +1,13 @@
 package protocol
 
 import (
+	"bytes"
 	"fmt"
+	"image"
+	"image/png"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -225,4 +231,112 @@ func TestSampleRepeats(t *testing.T) {
 	if len(a) != 3 || a[0].Cells["text"] != "Maßnahme" {
 		t.Fatalf("Beispielzeilen: %+v", a)
 	}
+}
+
+// Bild je Karte: einmal geladen (dieselben Bytes) und in Word nur einmal abgelegt.
+func TestOfficeRepeatImageLoadedOnce(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "b.png")
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewGray(image.Rect(0, 0, 8, 8))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tpl := Template{Body: []Element{{Type: ElRepeat, Source: "checklist", W: 80, H: 20}, {Type: ElImage, Field: "logo", W: 10, H: 10}}}
+	doc := Office(tpl, Data{Images: map[string]string{"logo": path}, Tables: map[string]Table{"checklist": labels(3)}}, Stamp{})
+	var imgs []*office.Image
+	for _, b := range doc.Body {
+		if b.Table == nil {
+			continue
+		}
+		for _, row := range b.Table.Rows {
+			for _, c := range row.Cells {
+				for _, p := range c.Paras {
+					if p.Image != nil {
+						imgs = append(imgs, p.Image)
+					}
+				}
+			}
+		}
+	}
+	if len(imgs) != 3 || &imgs[0].Data[0] != &imgs[2].Data[0] {
+		t.Fatalf("Bild je Karte neu geladen: %d", len(imgs))
+	}
+}
+
+// Die Zeilengrenze gilt auch für das, was vorab gesammelt wird, und für Gruppenüberschriften dahinter.
+func TestRepeatLimitBoundsKeysAndGroups(t *testing.T) {
+	tab := labels(MaxRepeatRecords)
+	tab.Rows = append(tab.Rows, Row{Group: "NACHGRUPPE"}, Row{Cells: map[string]string{"zuviel": "x"}})
+	if keys := repeatKeys(Element{}, tab); !slices.Equal(keys, []string{"label"}) {
+		t.Fatalf("Spalten hinter der Grenze gesammelt: %v", keys)
+	}
+	tpl := repeatTpl(1, 20)
+	d := Data{Tables: map[string]Table{"checklist": tab}}
+	list, _ := traced(t, tpl, d)
+	if has(list, "NACHGRUPPE") || strings.Contains(repeatText(Office(tpl, d, Stamp{}).Body), "NACHGRUPPE") {
+		t.Fatal("Gruppe hinter der Grenze gedruckt")
+	}
+	// nur Gruppen, kaum Datensätze: auch die Überschriften sind begrenzt
+	many := Table{}
+	for i := 0; i < MaxRepeatRecords+500; i++ {
+		many.Rows = append(many.Rows, Row{Group: "G"})
+	}
+	many.Rows = append(many.Rows, labels(1).Rows...)
+	doc := Office(tpl, Data{Tables: map[string]Table{"checklist": many}}, Stamp{})
+	for _, b := range doc.Body {
+		if b.Table != nil && len(b.Table.Rows) > MaxRepeatRecords+2 {
+			t.Fatalf("%d Zeilen", len(b.Table.Rows))
+		}
+	}
+}
+
+// Eine Gruppenüberschrift steht nie allein am Seitenende, auch wenn die erste Karte durch ihren Text wächst.
+func TestRepeatGroupStaysWithFirstCard(t *testing.T) {
+	tab := labels(10)
+	tab.Rows = append(tab.Rows, Row{Group: "NACHGRUPPE"}, Row{Cells: map[string]string{"label": "ANFANG " + strings.Repeat("Wort ", 200)}})
+	list, _ := traced(t, repeatTpl(1, 20), Data{Tables: map[string]Table{"checklist": tab}})
+	group := find(t, list, "NACHGRUPPE")
+	for _, d := range list {
+		if strings.HasPrefix(d.text, "ANFANG") {
+			if d.page != group.page {
+				t.Fatalf("Überschrift auf Blatt %d, Karte auf Blatt %d", group.page, d.page)
+			}
+			return
+		}
+	}
+	t.Fatal("Karte fehlt")
+}
+
+// {page} in einer Karte nennt das Blatt, auf dem sie steht.
+func TestRepeatPageNumberInCard(t *testing.T) {
+	tpl := Template{Body: []Element{{Type: ElRepeat, Source: "checklist", W: 80, H: 30}, {Type: ElText, Text: "{label} auf {page}", W: 70, H: 5}}}
+	list, pages := traced(t, tpl, Data{Tables: map[string]Table{"checklist": labels(20)}})
+	if pages < 2 {
+		t.Fatal("zu wenig Seiten")
+	}
+	for _, d := range list {
+		if strings.HasPrefix(d.text, "Punkt") && !strings.HasSuffix(d.text, fmt.Sprintf(" auf %d", d.page)) {
+			t.Fatalf("falsche Seitenzahl auf Blatt %d: %s", d.page, d.text)
+		}
+	}
+}
+
+// Word und Excel: jede weitere Seitenart bringt Kopf und Fuß ihres Masters mit.
+func TestOfficePageFrames(t *testing.T) {
+	txt := func(s string) []Element { return []Element{{Type: ElText, Text: s, W: 50, H: 5}} }
+	tpl := Template{Header: txt("Kopf eins"), Body: txt("eins"), More: []PageSet{{Header: txt("Kopf zwei"), Footer: txt("Fuß zwei"), Body: txt("zwei")}}}
+	doc := Office(tpl, Data{}, Stamp{Draft: true})
+	for _, b := range doc.Body {
+		if b.Sheet == "" {
+			continue
+		}
+		if b.Frame == nil || !strings.Contains(repeatText(b.Frame.Header), "Kopf zwei") || !strings.Contains(repeatText(b.Frame.Header), "ENTWURF") ||
+			!strings.Contains(repeatText(b.Frame.Footer), "Fuß zwei") {
+			t.Fatalf("Kopf und Fuß der zweiten Seitenart fehlen: %+v", b.Frame)
+		}
+		return
+	}
+	t.Fatal("zweite Seitenart fehlt")
 }

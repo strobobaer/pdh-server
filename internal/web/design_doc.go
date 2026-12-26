@@ -516,7 +516,7 @@ func (h *Handler) DesignDocEdit(w http.ResponseWriter, r *http.Request) {
 		boot["refs"], boot["refKinds"], boot["refModes"], boot["refTargets"], boot["locked"], boot["palette"] = map[string]string{}, []string{}, []string{}, []string{}, []string{}, []string{}
 		boot["fields"], boot["tables"], boot["images"], boot["photos"] = fields, tables, images, photos
 		boot["elements"] = document.ElementsFor(kind)
-		boot["allPages"], boot["pageChoice"] = def.AllPages, !document.IsLetterhead(kind)
+		boot["allPages"], boot["pageChoice"] = def.AllPages, document.PagesChoice(kind)
 		boot["docHeader"] = def.Header.Style
 		if boot["docHeader"] == "" {
 			boot["docHeader"] = document.HeaderOff

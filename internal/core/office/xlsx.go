@@ -416,6 +416,7 @@ func Xlsx(d *Doc) ([]byte, error) {
 	type part struct {
 		name string
 		body []Block
+		frame Frame
 	}
 	var parts []part
 	var used []string
@@ -427,14 +428,18 @@ func Xlsx(d *Doc) ([]byte, error) {
 			}
 			name = sheetName(name, used)
 			used = append(used, name)
-			parts = append(parts, part{name: name})
+			frame := Frame{Header: d.Header, Footer: d.Footer}
+			if b.Frame != nil {
+				frame = *b.Frame
+			}
+			parts = append(parts, part{name: name, frame: frame})
 		}
 		if b.Sheet == "" {
 			parts[len(parts)-1].body = append(parts[len(parts)-1].body, b)
 		}
 	}
 	if len(parts) == 0 {
-		parts = []part{{name: sheetName(d.Title, nil)}}
+		parts = []part{{name: sheetName(d.Title, nil), frame: Frame{Header: d.Header, Footer: d.Footer}}}
 	}
 	styles := map[styleKey]int{}
 	for i, p := range parts {
@@ -445,26 +450,26 @@ func Xlsx(d *Doc) ([]byte, error) {
 		} else if _, err := f.NewSheet(p.name); err != nil {
 			return nil, err
 		}
-		s := &xlsxSheet{f: f, name: p.name, row: 1, widths: columns(p.body, d.Header, d.Footer), styles: styles}
+		s := &xlsxSheet{f: f, name: p.name, row: 1, widths: columns(p.body, p.frame.Header, p.frame.Footer), styles: styles}
 		for c, w := range s.widths {
 			col, err := excelize.ColumnNumberToName(c + 1)
 			s.check(err)
 			s.check(f.SetColWidth(p.name, col, col, w))
 		}
-		header, headCut, headPics := printText(d.Header, true)
-		footer, footCut, footPics := printText(d.Footer, true)
-		s.blocks(d.Header)
+		header, headCut, headPics := printText(p.frame.Header, true)
+		footer, footCut, footPics := printText(p.frame.Footer, true)
+		s.blocks(p.frame.Header)
 		start := s.row
 		s.blocks(p.body)
 		if footCut { // Was nicht in die Druck-Fußzeile passt, steht auch als Zellen da.
-			s.blocks(d.Footer)
-			footer, _, footPics = printText(d.Footer, false) // das Bild steht dann schon in den Zellen
+			s.blocks(p.frame.Footer)
+			footer, _, footPics = printText(p.frame.Footer, false) // das Bild steht dann schon in den Zellen
 		}
 		// Die Kopfangaben stehen als Zellen oben; gedruckt werden sie aus der Druck-Kopfzeile, nicht doppelt. Passen sie dort
 		// nicht hin, druckt Excel die Zellen mit (samt Logo).
 		ownArea := header != "" && !headCut && start > 1 && s.row > start
 		if !ownArea {
-			header, _, headPics = printText(d.Header, false)
+			header, _, headPics = printText(p.frame.Header, false)
 		}
 		s.check(f.SetHeaderFooter(p.name, &excelize.HeaderFooterOptions{OddHeader: header, OddFooter: footer}))
 		s.pictures(headPics, false)

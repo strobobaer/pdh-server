@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"pdh/internal/core/office"
+
 	"github.com/go-pdf/fpdf"
 	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/goitalic"
@@ -110,6 +112,7 @@ type renderer struct {
 	footerY float64
 	pageH   float64
 	trace   func(page int, x, y float64, text string)
+	images  map[string]*office.Image // Word/Excel: schon geladene Bilder (loadImage)
 }
 
 // Render baut das PDF (A4 hoch) aus Vorlage, Daten und Stempel.
@@ -393,7 +396,7 @@ func (r *renderer) hidden(e Element) bool {
 	case ElPhotos:
 		return len(r.d.Photos[e.Source]) == 0
 	case ElRepeat:
-		return len(records(r.d.Tables[e.Source])) == 0
+		return records(r.d.Tables[e.Source]) == 0
 	}
 	return false
 }

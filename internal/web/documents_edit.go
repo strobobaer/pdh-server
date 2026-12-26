@@ -386,7 +386,7 @@ func (h *Handler) DocumentEdit(w http.ResponseWriter, r *http.Request) {
 		d.Masters = append(d.Masters, mm.Key)
 	}
 	d.CanDropMaster = len(rev.Def.Masters) > 1
-	d.PageChoice, d.AllPages = len(rev.Def.Pages) > 1 && !document.IsFill(document.Kind(doc.Kind)), rev.Def.AllPages
+	d.PageChoice, d.AllPages = len(rev.Def.Pages) > 1 && document.PagesChoice(document.Kind(doc.Kind)), rev.Def.AllPages
 	for k, v := range info.Catalog.Fields {
 		d.Vars = append(d.Vars, docEditVar{k, v})
 	}

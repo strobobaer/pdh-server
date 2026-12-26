@@ -48,7 +48,12 @@ func checkRepeats(info KindInfo, d Definition, pg Page, path string, add func(st
 			m = mm
 		}
 	}
-	contentW, contentH := d.Format.W-2*m.Margin, d.Format.H-21-m.HeaderH-m.FooterH-docHeaderHeight[d.Header.Style]
+	// wie beim Zeichnen: unter dem Dokumentenkopf liegen noch 2 mm (pageTemplate)
+	docH := 0.0
+	if h, ok := docHeaderHeight[d.Header.Style]; ok {
+		docH = h + 2
+	}
+	contentW, contentH := d.Format.W-2*m.Margin, d.Format.H-21-m.HeaderH-m.FooterH-docH
 	owner := protocol.RepeatOf(pg.Body)
 	kids := map[int]int{}
 	for i, f := range pg.Body {

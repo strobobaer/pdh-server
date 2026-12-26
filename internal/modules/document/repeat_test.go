@@ -102,3 +102,25 @@ func TestInheritAllPages(t *testing.T) {
 		t.Fatal("gesperrter Seitenaufbau lässt sich umgehen")
 	}
 }
+
+// Die Höhe zählt wie beim Zeichnen: mit Dokumentenkopf gehen auch die 2 mm darunter ab.
+func TestValidateRepeatHeightWithDocHeader(t *testing.T) {
+	d := repeatDef(protocol.Element{Type: protocol.ElRepeat, Source: "checklist", W: 80, H: 297 - 21 - docHeaderHeight[HeaderISO] - 1})
+	d.Header.Style = HeaderISO
+	for _, p := range Validate(KindProtocolMaintenance, d) {
+		if strings.Contains(p.Text, "höher als eine Seite") {
+			return
+		}
+	}
+	t.Fatal("zu hoher Rahmen angenommen")
+}
+
+// „Alle Seiten drucken“ wird nur angeboten, wo es wirkt.
+func TestPagesChoice(t *testing.T) {
+	for k, want := range map[Kind]bool{KindProtocolMaintenance: true, KindProtocolTime: true, formKindOrder[0]: true,
+		KindFormFill: false, KindScheduleShift: false, KindMailTest: false, KindSlide: false, KindLetterheadPortrait: false, KindLabelPart: false} {
+		if got := PagesChoice(k); got != want {
+			t.Errorf("%s: %v", k, got)
+		}
+	}
+}

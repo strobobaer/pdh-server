@@ -34,6 +34,16 @@ func loadListDocDrafts(h *Handler, ctx context.Context, uid string, _ WidgetInst
 		if ok, _ := h.docCan(r, d, action); !ok {
 			continue
 		}
+		// In Prüfung zählt auch das Vier-Augen-Prinzip: wer selbst bearbeitet hat, kann nicht freigeben.
+		if d.OpenState == document.StateReview {
+			rev, err := h.docStore().Revision(ctx, h.db, d.ID, d.OpenRev)
+			if err != nil {
+				return nil, err
+			}
+			if why, _ := h.releaseDenied(r, d, rev); why != "" {
+				continue
+			}
+		}
 		kind := d.Kind
 		if info, ok := document.Info(document.Kind(d.Kind)); ok {
 			kind = info.Label
