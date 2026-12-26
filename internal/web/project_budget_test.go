@@ -14,7 +14,7 @@ func TestCostRateDefaultDay(t *testing.T) {
 			t.Errorf("%v: %s, erwartet %s", rates, got, first)
 		}
 	}
-	if got := costRateDefaultDay([]ccRate{{}}, false); got != now.Format(dayISO) {
+	if got := costRateDefaultDay([]ccRate{{Rate: "1"}}, false); got != now.Format(dayISO) {
 		t.Errorf("mit Satz: %s", got)
 	}
 }

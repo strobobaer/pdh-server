@@ -385,19 +385,34 @@ func (h *Handler) CostCenterSaveWeb(w http.ResponseWriter, r *http.Request) {
 		costCenterBack(w, r, "centers", "", rerr)
 		return
 	}
-	var err error
+	// Stammdaten und Satz gemeinsam: scheitert der Satz, bleibt auch die Kostenstelle unverändert
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		costCenterBack(w, r, "centers", "", err)
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var oldRate string
+	var rateAdded bool
 	msg := "Kostenstelle " + number + " gespeichert"
 	if id == "" {
-		err = h.db.QueryRow(ctx, `INSERT INTO cost_centers (id, number, name, description, parent_id, responsible_id, created_by)
+		err = tx.QueryRow(ctx, `INSERT INTO cost_centers (id, number, name, description, parent_id, responsible_id, created_by)
 			VALUES (pdh_uuid_v7(), $1, $2, $3, $4::uuid, $5::uuid, $6::uuid) RETURNING id::text`,
 			number, name, desc, parent, resp, getUser(r).ID).Scan(&id)
 		msg = "Kostenstelle " + number + " angelegt"
 	} else {
-		_, err = h.db.Exec(ctx, `UPDATE cost_centers SET number=$1, name=$2, description=$3, parent_id=$4::uuid,
+		_, err = tx.Exec(ctx, `UPDATE cost_centers SET number=$1, name=$2, description=$3, parent_id=$4::uuid,
 			responsible_id=$5::uuid, updated_at=NOW() WHERE id=$6::uuid`, number, name, desc, parent, resp, id)
 	}
 	if err == nil && rate != nil {
-		err = h.saveCostRate(ctx, id, *rate, rateFrom, getUser(r).ID)
+		oldRate, rateAdded, err = saveCostRate(ctx, tx, id, *rate, rateFrom, getUser(r).ID)
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err == nil && rateAdded {
+		h.addHistory(ctx, "cost_center", id, "update", "rate", oldRate, centsInput(*rate),
+			"Stundensatz "+formatCents(*rate)+" gültig ab "+rateFrom.Format("02.01.2006"), getUser(r).ID)
 	}
 	if err != nil && strings.Contains(err.Error(), "unique") {
 		err = fmt.Errorf("Die Nummer %s ist schon vergeben", number)

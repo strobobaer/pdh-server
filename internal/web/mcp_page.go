@@ -192,8 +192,8 @@ func loadStatMCP(h *Handler, ctx context.Context, uid string, _ WidgetInstance, 
 			FROM mcp_tokens WHERE user_id = $1::uuid AND revoked_at IS NULL AND expires_at > now()`, uid).Scan(&all, &conns, &soon); err != nil {
 			return nil, err
 		}
-		if err := h.db.QueryRow(ctx, `SELECT count(*) FROM mcp_delete_requests
-			WHERE user_id = $1::uuid AND decided_at IS NULL AND expires_at > now()`, uid).Scan(&deletes); err != nil {
+		if err := h.db.QueryRow(ctx, `SELECT count(*) FROM mcp_delete_requests d
+			WHERE d.user_id = $1::uuid AND `+mcpDeleteOpenSQL, uid).Scan(&deletes); err != nil {
 			return nil, err
 		}
 	}

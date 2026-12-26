@@ -31,6 +31,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -47,7 +48,8 @@ const (
 	permBudgetEdit = "projects.budget_edit"
 
 	budgetRowsShown  = 200            // Einzelbuchungen je Liste; der Rest steht als Summe darunter
-	budgetMoneyMax   = 99999999999999 // numeric(14,2) in Cent
+	budgetParseMax   = 99999999999999 // numeric(14,2) in Cent
+	budgetMoneyMax   = 99999999999    // je Eingabe 999.999.999,99 € – so läuft auch keine Summe über
 	budgetHoursMax   = 999999999      // numeric(9,2) in Hundertstelstunden
 	costRateMaxCents = 9999999999     // numeric(10,2) in Cent
 
@@ -81,7 +83,7 @@ func parseCents(s string) (*int64, error) {
 		frac += "0"
 	}
 	v, err := strconv.ParseInt(whole+frac, 10, 64)
-	if err != nil || v > budgetMoneyMax {
+	if err != nil || v > budgetParseMax {
 		return nil, errBudgetNumber
 	}
 	return &v, nil
@@ -186,6 +188,20 @@ func (h *Handler) budgetTaskSees(r *http.Request, s *deptScope, id string) bool 
 	return string(u.Role) != "admin" || !h.adminHomeRecordBlocked(r.Context(), u.ID, string(u.Role), "task", id)
 }
 
+// budgetTaskReadable: darf die Person die Aufgabe selbst ansehen (wie bei der Wartung in overhaulSees)?
+// Nur dann steht ihr Titel an einer Buchung; der Betrag zählt unabhängig davon.
+func (h *Handler) budgetTaskReadable(r *http.Request, id string) bool {
+	if !h.canViewRec(r, "task", id) {
+		return false
+	}
+	for _, p := range apiWorkViewPerms["task"] {
+		if h.mayOnRecord(r, p, "task", id) {
+			return true
+		}
+	}
+	return h.recordInvolved(r.Context(), getUser(r).ID, "task", id)
+}
+
 // ── Rechnen ──
 
 type budgetTime struct {
@@ -193,7 +209,7 @@ type budgetTime struct {
 	Min               int
 	Cents             *int64 // nil = ohne Stundensatz
 	Person, Text, Ref string
-	RefTitle          string
+	RefTitle, RefID   string
 	Visible           bool // Einzelzeile darf gezeigt werden
 }
 
@@ -201,7 +217,7 @@ type budgetMaterial struct {
 	At                    time.Time
 	Part, Unit, Qty, User string
 	Cents                 *int64 // nil = ohne Preis
-	Ref, RefTitle         string
+	Ref, RefTitle, TaskID string
 	Visible               bool
 }
 
@@ -264,6 +280,9 @@ func (c *budgetCalc) laborRow() budgetRow {
 	return row
 }
 
+// unrated: gebuchte Stunden ohne Stundensatz – der Hinweis steht neben der Ampel.
+func (c *budgetCalc) unrated() bool { return c.RatedMin < c.Minutes }
+
 // planFirms: Summe der Pläne je Firma (nil = keine geplant).
 func (c *budgetCalc) planFirms() *int64 {
 	var sum *int64
@@ -317,14 +336,51 @@ func (c *budgetCalc) planned() bool {
 	return c.totalRow().Plan != nil || c.PlanHours != nil
 }
 
-// budgetTargets: was je Projekt zählt (parallele Listen für unnest in den Abfragen).
-type budgetTargets struct{ projects, kinds, refs []string }
+// budgetTargets: was je Projekt zählt (parallele Listen für unnest in den Abfragen). stamps: Ablage des
+// Datensatzes, als seine Rechte geprüft wurden (budgetStampSQL; Projektbuchungen "").
+type budgetTargets struct{ projects, kinds, refs, stamps []string }
 
-func (t *budgetTargets) add(project, kind, ref string) {
-	t.projects, t.kinds, t.refs = append(t.projects, project), append(t.kinds, kind), append(t.refs, ref)
+func (t *budgetTargets) add(project, kind, ref, stamp string) {
+	t.projects, t.kinds, t.refs, t.stamps = append(t.projects, project), append(t.kinds, kind), append(t.refs, ref), append(t.stamps, stamp)
+}
+
+// budgetStampSQL: wovon die Sicht auf eine Aufgabe oder Wartung x abhängt (Anlage und Abteilungen).
+// Als Liste, damit ein leeres Feld nicht an die Stelle eines anderen rückt.
+const budgetStampSQL = `jsonb_build_array(x.infrastructure_id, to_jsonb(x)->>'department_id',
+	(SELECT to_jsonb(i)->>'department_id' FROM infrastructure i WHERE i.id = x.infrastructure_id))::text`
+
+// budgetStill: behält nur Ziele, die im Stand der Abfrage noch so liegen wie bei der Rechteprüfung.
+func budgetStill(ctx context.Context, tx pgx.Tx, t budgetTargets, calcs map[string]*budgetCalc) (budgetTargets, error) {
+	var out budgetTargets
+	rows, err := tx.Query(ctx, `SELECT CASE tg.kind
+			WHEN 'task' THEN (SELECT `+budgetStampSQL+` FROM tasks x WHERE x.id = tg.ref_id AND x.project_id = tg.project_id)
+			WHEN 'maintenance' THEN (SELECT `+budgetStampSQL+` FROM maintenance_tasks x
+				JOIN projects pr ON pr.overhaul_task_id = x.id AND pr.id = tg.project_id WHERE x.id = tg.ref_id)
+			ELSE '' END
+		FROM unnest($1::uuid[], $2::text[], $3::uuid[]) WITH ORDINALITY AS tg(project_id, kind, ref_id, n) ORDER BY tg.n`,
+		t.projects, t.kinds, t.refs)
+	if err != nil {
+		return out, err
+	}
+	now, err := pgx.CollectRows(rows, pgx.RowTo[*string])
+	if err != nil {
+		return out, err
+	}
+	for i, stamp := range now {
+		switch {
+		case stamp != nil && *stamp == t.stamps[i]:
+			out.add(t.projects[i], t.kinds[i], t.refs[i], t.stamps[i])
+		case t.kinds[i] == "maintenance":
+			calcs[t.projects[i]].HiddenMaint = true
+		}
+	}
+	return out, nil
 }
 
 const budgetTargetsSQL = `unnest($1::uuid[], $2::text[], $3::uuid[]) AS tg(project_id, kind, ref_id)`
+
+// budgetAfterPrepare: Testhaken zwischen Rechteprüfung und Rechnen.
+var budgetAfterPrepare = func() {}
 
 // budgetPrepare: Ziele aller Projekte – erst die Rechte, dann rechnen. Gemeinsames wird nur einmal geladen.
 func (h *Handler) budgetPrepare(r *http.Request, ids []string) (map[string]*budgetCalc, budgetTargets, error) {
@@ -336,10 +392,10 @@ func (h *Handler) budgetPrepare(r *http.Request, ids []string) (map[string]*budg
 	calcs := map[string]*budgetCalc{}
 	for _, id := range ids {
 		calcs[id] = &budgetCalc{}
-		t.add(id, "project", id)
+		t.add(id, "project", id, "")
 	}
-	rows, err := h.db.Query(ctx, `SELECT id::text, overhaul_task_id::text FROM projects
-		WHERE id = ANY($1::uuid[]) AND overhaul_task_id IS NOT NULL`, ids)
+	rows, err := h.db.Query(ctx, `SELECT pr.id::text, x.id::text, `+budgetStampSQL+` FROM projects pr
+		JOIN maintenance_tasks x ON x.id = pr.overhaul_task_id WHERE pr.id = ANY($1::uuid[])`, ids)
 	if err != nil {
 		return nil, t, err
 	}
@@ -349,12 +405,12 @@ func (h *Handler) budgetPrepare(r *http.Request, ids []string) (map[string]*budg
 	}
 	for _, p := range peers {
 		if h.overhaulSees(r, overhaulMaint, p[1]) {
-			t.add(p[0], "maintenance", p[1])
+			t.add(p[0], "maintenance", p[1], p[2])
 		} else if c := calcs[p[0]]; c != nil {
 			c.HiddenMaint = true
 		}
 	}
-	rows, err = h.db.Query(ctx, `SELECT project_id::text, id::text FROM tasks WHERE project_id = ANY($1::uuid[])`, ids)
+	rows, err = h.db.Query(ctx, `SELECT x.project_id::text, x.id::text, `+budgetStampSQL+` FROM tasks x WHERE x.project_id = ANY($1::uuid[])`, ids)
 	if err != nil {
 		return nil, t, err
 	}
@@ -365,14 +421,15 @@ func (h *Handler) budgetPrepare(r *http.Request, ids []string) (map[string]*budg
 	scope := h.requestScope(r)
 	for _, task := range tasks {
 		if h.budgetTaskSees(r, scope, task[1]) {
-			t.add(task[0], "task", task[1])
+			t.add(task[0], "task", task[1], task[2])
 		}
 	}
+	budgetAfterPrepare()
 	return calcs, t, nil
 }
 
-func budgetPair(row pgx.CollectableRow) (p [2]string, err error) {
-	err = row.Scan(&p[0], &p[1])
+func budgetPair(row pgx.CollectableRow) (p [3]string, err error) {
+	err = row.Scan(&p[0], &p[1], &p[2])
 	return
 }
 
@@ -413,6 +470,10 @@ func (h *Handler) loadBudget(r *http.Request, id string) (*budgetCalc, error) {
 		if err := budgetCostList(ctx, tx, id, c); err != nil {
 			return err
 		}
+		targets, err := budgetStill(ctx, tx, targets, calcs)
+		if err != nil {
+			return err
+		}
 		if err := budgetTimeLoad(ctx, tx, tf, targets, c); err != nil {
 			return fmt.Errorf("zeiten: %w", err)
 		}
@@ -423,6 +484,26 @@ func (h *Handler) loadBudget(r *http.Request, id string) (*budgetCalc, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	readable := map[string]bool{}
+	title := func(task, title string) string {
+		ok, seen := readable[task]
+		if !seen {
+			ok = task != "" && h.budgetTaskReadable(r, task)
+			readable[task] = ok
+		}
+		if !ok {
+			return ""
+		}
+		return title
+	}
+	for i, t := range c.Time {
+		if t.Ref == "task" {
+			c.Time[i].RefTitle = title(t.RefID, t.RefTitle)
+		}
+	}
+	for i, m := range c.Materials {
+		c.Materials[i].RefTitle = title(m.TaskID, m.RefTitle)
 	}
 	return c, nil
 }
@@ -458,6 +539,10 @@ func (h *Handler) budgetSumBatch(r *http.Request, ids []string) (map[string]*bud
 	}
 	err = h.budgetRead(ctx, func(tx pgx.Tx) error {
 		if err := budgetPlanLoad(ctx, tx, calcs); err != nil {
+			return err
+		}
+		t, err := budgetStill(ctx, tx, t, calcs)
+		if err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT tg.project_id::text, sum(te.duration_min)::int,
@@ -616,14 +701,14 @@ func budgetTimeLoad(ctx context.Context, tx pgx.Tx, f timeFilter, t budgetTarget
 	rows, err := tx.Query(ctx, `SELECT te.started_at, te.duration_min, `+budgetTimeCents+`,
 			TRIM(u.first_name || ' ' || u.last_name), COALESCE(te.description, ''), te.ref_type::text,
 			COALESCE(CASE te.ref_type::text WHEN 'task' THEN (SELECT x.title FROM tasks x WHERE x.id = te.ref_id) END, ''),
-			COALESCE(`+vis+`, false)
+			COALESCE(`+vis+`, false), te.ref_id::text
 		`+budgetTimeFrom()+`
 		ORDER BY te.started_at DESC, te.id DESC`, args...)
 	if err != nil {
 		return err
 	}
 	if c.Time, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (t budgetTime, err error) {
-		err = row.Scan(&t.At, &t.Min, &t.Cents, &t.Person, &t.Text, &t.Ref, &t.RefTitle, &t.Visible)
+		err = row.Scan(&t.At, &t.Min, &t.Cents, &t.Person, &t.Text, &t.Ref, &t.RefTitle, &t.Visible, &t.RefID)
 		return
 	}); err != nil {
 		return err
@@ -677,7 +762,7 @@ func budgetMaterialLoad(ctx context.Context, tx pgx.Tx, mf movesFilter, uid stri
 	rows, err := tx.Query(ctx, budgetMaterialCTE+` SELECT sm.created_at, sp.part_number || ' · ' || sp.name, COALESCE(sp.unit, ''), val.qty::float8,
 			COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''), `+centsCol("val.amount")+`,
 			CASE WHEN EXISTS (SELECT 1 FROM tg WHERE tg.kind = 'maintenance' AND tg.ref_id = sm.maintenance_task_id) THEN 'maintenance' ELSE 'task' END,
-			COALESCE((SELECT x.title FROM tasks x WHERE x.id = sm.task_id), ''), COALESCE((`+vis+`), false)
+			COALESCE((SELECT x.title FROM tasks x WHERE x.id = sm.task_id), ''), COALESCE((`+vis+`), false), COALESCE(sm.task_id::text, '')
 		FROM val
 		JOIN stock_movements sm ON sm.id = val.id
 		JOIN spare_parts sp ON sp.id = sm.part_id
@@ -688,7 +773,7 @@ func budgetMaterialLoad(ctx context.Context, tx pgx.Tx, mf movesFilter, uid stri
 	}
 	if c.Materials, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (m budgetMaterial, err error) {
 		var qty float64 // Menge nur zur Anzeige, gerechnet wird in der Datenbank
-		err = row.Scan(&m.At, &m.Part, &m.Unit, &qty, &m.User, &m.Cents, &m.Ref, &m.RefTitle, &m.Visible)
+		err = row.Scan(&m.At, &m.Part, &m.Unit, &qty, &m.User, &m.Cents, &m.Ref, &m.RefTitle, &m.Visible, &m.TaskID)
 		m.Qty = formatQty(qty)
 		return
 	}); err != nil {
@@ -726,6 +811,7 @@ type budgetView struct {
 	UnratedHours        string
 	Lines               []budgetLine
 	Total, Head         budgetLine
+	NoRate              bool // Hinweis neben der Kopf-Ampel
 	Stand               string
 	Material, Labor     string // Eingabefelder
 	Hours, Other, Today string
@@ -802,7 +888,7 @@ func (h *Handler) budgetViewFor(r *http.Request, id string) *budgetView {
 	// Kopf wie die Widgets: die schlimmste Ampel, nicht nur die der Gesamtsumme
 	level, pct := c.worst()
 	v.Head = budgetLineOf(lang, "", budgetRow{Level: level, Pct: pct})
-	v.Stand = c.Stand
+	v.Stand, v.NoRate = c.Stand, c.unrated()
 
 	v.Material, v.Labor, v.Hours, v.Other = budgetOptional(c.PlanMaterial), budgetOptional(c.PlanLabor), budgetOptional(c.PlanHours), budgetOptional(c.PlanOther)
 	if v.MayEdit {
@@ -829,6 +915,9 @@ func (h *Handler) budgetViewFor(r *http.Request, id string) *budgetView {
 		case "maintenance":
 			return tr(lang, "Wartung")
 		case "task":
+			if title == "" {
+				return tr(lang, "Aufgabe")
+			}
 			return tr(lang, "Aufgabe") + ": " + title
 		}
 		return tr(lang, "Projekt")
@@ -949,6 +1038,9 @@ func (h *Handler) budgetWrite(fn func(r *http.Request, id, uid string) (string, 
 // budgetField: Feld des Formulars als Hundertstel (nil = leer).
 func budgetField(r *http.Request, name string, max int64) (*int64, error) {
 	v, err := parseCents(r.PostForm.Get(name))
+	if err == nil && v != nil && *v > max && max == budgetMoneyMax {
+		return nil, budgetInput{"Der Betrag ist zu groß (höchstens 999.999.999,99 €)."}
+	}
 	if err != nil || (v != nil && *v > max) {
 		return nil, budgetInput{"Bitte eine Zahl ab 0 mit höchstens zwei Nachkommastellen eingeben, zum Beispiel 1234,50."}
 	}
@@ -1011,6 +1103,9 @@ func (h *Handler) budgetSavePlan(r *http.Request, id, uid string) (string, error
 		if err != nil {
 			return "", err
 		}
+		if f.name == "hours" && v != nil && *v == 1 { // 0,01 h ist weniger als eine Minute
+			return "", budgetInput{"Bitte mindestens 0,02 Stunden eingeben (eine Minute) oder das Feld leer lassen."}
+		}
 		args = append(args, decimalArg(v))
 		cols = append(cols, f.column)
 	}
@@ -1020,12 +1115,27 @@ func (h *Handler) budgetSavePlan(r *http.Request, id, uid string) (string, error
 		return "", err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	// Gleiche Sperrreihenfolge wie beim Zusammenführen von Firmen (MergeTx): erst die Firmen, dann der Plan.
+	partners := slices.Sorted(maps.Keys(firms))
+	rows, err := tx.Query(ctx, `SELECT merged_into_id IS NOT NULL FROM business_partners WHERE id = ANY($1::uuid[])
+		ORDER BY id FOR KEY SHARE`, partners)
+	if err != nil {
+		return "", err
+	}
+	merged, err := pgx.CollectRows(rows, pgx.RowTo[bool])
+	if err != nil {
+		return "", err
+	}
+	if slices.Contains(merged, true) {
+		return "", errBudgetStale
+	}
 	// nacheinander je Projekt, dann die Fassung vergleichen: nichts still überschreiben
 	var stand string
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('pdh_budget:' || $1, 0))`, id); err != nil {
 		return "", err
 	}
-	if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT `+budgetStandSQL+` FROM project_budgets WHERE project_id = $1::uuid), '')`, id).Scan(&stand); err != nil {
+	err = tx.QueryRow(ctx, `SELECT `+budgetStandSQL+` FROM project_budgets WHERE project_id = $1::uuid FOR UPDATE`, id).Scan(&stand)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return "", err
 	}
 	if stand != r.PostForm.Get("stand") {
@@ -1186,6 +1296,9 @@ func loadListBudget(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 		if total := c.totalRow(); total.Plan != nil {
 			sub = joinSub(sub, formatCents(total.Ist)+" / "+formatCents(*total.Plan))
 		}
+		if c.unrated() {
+			sub = joinSub(sub, tr(lang, "Stundensatz fehlt"))
+		}
 		it.Sub = sub
 		it.Badge, it.BadgeClass = budgetBadge(lang, level, pct)
 		list = append(list, entry{it, budgetRank[level], pct})
@@ -1232,6 +1345,9 @@ func (h *Handler) budgetLights(r *http.Request, lang string, ids []string) map[s
 		s := tr(lang, "Budget") + " " + tr(lang, color[level])
 		if pct >= 0 && level != "open" {
 			s += " " + strconv.Itoa(pct) + " %"
+		}
+		if c.unrated() {
+			s += " · " + tr(lang, "Stundensatz fehlt")
 		}
 		out[id] = s
 	}

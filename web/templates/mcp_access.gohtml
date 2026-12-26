@@ -172,7 +172,8 @@
     {{range .OldDescs}}<span>{{t "Frühere Beschreibung"}}: {{.}}</span>{{end}}
     {{if .Reason}}<span>{{t "Angabe der KI"}}: {{.Reason}}</span>{{end}}
     <span>{{t "Maßnahmen"}}: {{.Loss.Actions}} · {{t "Kommentare"}}: {{.Loss.Comments}} · {{t "Anhänge"}}: {{len .Loss.Files}} · {{t "Zeitbuchungen"}}: {{.Loss.Times}} ({{.Loss.Minutes}} min) · {{t "Lagerbuchungen"}}: {{.Loss.Movements}} · {{t "vorgemerktes Material"}}: {{.Loss.Reserved}} · {{t "Arbeit am Terminal"}}: {{.Loss.Sessions}}</span>
-    {{if .Loss.Links}}<span>{{t "Verknüpft"}} – {{t "Meilensteine"}}: {{.Loss.Link "milestone"}} · {{t "Störungen"}}: {{.Loss.Link "fault"}} · {{t "Tickets"}}: {{.Loss.Link "ticket"}} · {{t "Messmittel"}}: {{.Loss.Link "gauge"}} · {{t "Kalibrierungen"}}: {{.Loss.Link "calibration"}}</span>{{end}}
+    {{if .Loss.Links}}<span>{{t "Verknüpft"}}{{with .Loss.Link "milestone"}} · {{t "Meilensteine"}}: {{.}}{{end}}{{with .Loss.Link "fault"}} · {{t "Störungen"}}: {{.}}{{end}}{{with .Loss.Link "ticket"}} · {{t "Tickets"}}: {{.}}{{end}}{{with .Loss.Link "gauge"}} · {{t "Messmittel"}}: {{.}}{{end}}{{with .Loss.Link "calibration"}} · {{t "Kalibrierungen"}}: {{.}}{{end}}</span>{{end}}
+    {{if .HiddenLinks}}<span><i class="ti ti-eye-off"></i> {{t "Es gibt weitere Verknüpfungen, die du nicht sehen darfst. Sie gehen beim Löschen ebenfalls verloren."}}</span>{{end}}
     {{if .Loss.Files}}<span>{{range $i, $f := .Loss.Files}}{{if $i}}, {{end}}{{$f}}{{end}} – {{t "Die Anhänge sind danach nicht mehr erreichbar."}}</span>{{end}}
     {{if .Loss.Archive}}<span><i class="ti ti-info-circle"></i> {{t "Wegen Lagerbuchungen wird die Aufgabe nicht gelöscht, sondern verworfen und archiviert."}}</span>{{end}}
     {{else}}<b>{{t "Antrag ohne Einsicht"}}</b>{{end}}

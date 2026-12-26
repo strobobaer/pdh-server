@@ -13,8 +13,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -95,10 +97,17 @@ type Preview struct {
 
 // RatePlan sagt, was aus den Stundensätzen der Dublette wird.
 type RatePlan struct {
-	Taken      []string `json:"taken"` // „01.01.2026: 40,00 €/h“
-	Dropped    []string `json:"dropped"`
-	Inherited  bool     `json:"inherited"` // davor galt schon der Satz der Hauptkostenstelle
-	droppedIDs []string
+	Taken         []string `json:"taken"` // „01.01.2026: 40,00 €/h“
+	Dropped       []string `json:"dropped"`
+	InheritedFrom string   `json:"inherited_from"` // ab hier gilt (weiter) der Satz der Hauptkostenstelle
+	droppedIDs    []string
+	marker        *time.Time // hier endet der übernommene Satz: wieder der der Hauptkostenstelle
+	copies        []rateCopy // bisher geerbte Sätze, die der behaltene Eintrag selbst bekommt
+}
+
+type rateCopy struct {
+	From time.Time
+	Rate string
 }
 
 // Result ist das Ergebnis einer Zusammenführung.
@@ -439,38 +448,111 @@ func preview(ctx context.Context, q pgx.Tx, kind Kind, src, dst string, lock boo
 	return p, nil
 }
 
-// ratePlan: Hat der behaltene Eintrag keine eigenen Stundensätze, wandern alle mit. Sonst werden nur die der
-// Dublette von vor seinem ersten Satz übernommen – und auch die nicht, wenn für ihn in dieser Zeit schon ein
-// Satz seiner Hauptkostenstelle galt (dessen Buchungen würden sonst neu bewertet). Liegt er unter der Dublette,
-// rückt er beim Zusammenführen an ihre Stelle; ihr Satz war dann der geerbte und bleibt für diese Zeit.
+// ratePlan entscheidet nach Zeitabschnitten, ohne Buchungen des behaltenen Eintrags umzubewerten. Seine
+// Zeit ab dem ersten eigenen Eintrag bleibt. Davor gilt für ihn ab dem ersten Satz seiner Hauptkostenstelle
+// deren Satz. Von der Dublette werden daher nur die Sätze von vor beidem übernommen; ein Merker ohne Betrag
+// am Beginn des geerbten Abschnitts gibt danach wieder an die Hauptkostenstelle ab. Liegt der behaltene
+// Eintrag unter der Dublette, rückt er beim Zusammenführen an ihre Stelle; ihr Satz war dann der geerbte.
+// Seine Einträge ohne Betrag zeigten auf sie: in diesen Abschnitten gehen ihre Sätze an ihn über, damit
+// jeder bisher bewertete Tag seinen Satz behält.
 func ratePlan(ctx context.Context, q pgx.Tx, src, dst string) (*RatePlan, error) {
-	rows, err := q.Query(ctx, `
-		WITH own AS (SELECT min(valid_from) AS first FROM cost_center_rates WHERE cost_center_id = $2::uuid AND removed_at IS NULL),
-		inh AS (SELECT EXISTS (SELECT 1 FROM cost_centers d, own, cost_center_rates p
-			WHERE d.id = $2::uuid AND d.parent_id <> $1::uuid AND p.cost_center_id = d.parent_id
-			  AND p.removed_at IS NULL AND p.valid_from < own.first) AS yes)
-		SELECT r.id::text, to_char(r.valid_from, 'DD.MM.YYYY') || ': ' || replace(r.rate::text, '.', ',') || ' €/h',
-			own.first IS NULL OR (r.valid_from < own.first AND NOT inh.yes),
-			COALESCE(r.valid_from < own.first AND inh.yes, false)
-		FROM cost_center_rates r, own, inh
-		WHERE r.cost_center_id = $1::uuid AND r.removed_at IS NULL ORDER BY r.valid_from`, src, dst)
+	var own, inherit *time.Time
+	if err := q.QueryRow(ctx, `SELECT
+			(SELECT min(valid_from) FROM cost_center_rates WHERE cost_center_id = $2::uuid AND removed_at IS NULL),
+			(SELECT min(p.valid_from) FROM cost_centers d JOIN cost_center_rates p ON p.cost_center_id = d.parent_id
+			  WHERE d.id = $2::uuid AND d.parent_id <> $1::uuid AND p.removed_at IS NULL AND p.rate IS NOT NULL)`,
+		src, dst).Scan(&own, &inherit); err != nil {
+		return nil, err
+	}
+	end := own // bis hierher (ausschließlich) werden Sätze der Dublette übernommen; nil = alle
+	gap := inherit != nil && (own == nil || inherit.Before(*own))
+	if gap {
+		end = inherit
+	}
+	rows, err := q.Query(ctx, `SELECT id::text, valid_from, rate::text FROM cost_center_rates
+		WHERE cost_center_id = $1::uuid AND removed_at IS NULL ORDER BY valid_from`, src)
 	if err != nil {
 		return nil, err
 	}
-	var plan RatePlan
-	var id, label string
-	var take, inherited bool
-	tag, err := pgx.ForEachRow(rows, []any{&id, &label, &take, &inherited}, func() error {
-		plan.Inherited = plan.Inherited || inherited
-		if take {
-			plan.Taken = append(plan.Taken, label)
-		} else {
-			plan.Dropped, plan.droppedIDs = append(plan.Dropped, label), append(plan.droppedIDs, id)
-		}
-		return nil
-	})
-	if err != nil || tag.RowsAffected() == 0 {
+	type rate struct {
+		ID   string
+		From time.Time
+		Rate *string // nil = ohne Betrag
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[rate])
+	if err != nil || len(list) == 0 {
 		return nil, err
+	}
+	// Abschnitte, in denen der behaltene Eintrag bisher den Satz der Dublette erbte: [Von, Bis)
+	type segment struct {
+		ID    string
+		From  time.Time
+		Until *time.Time
+	}
+	rows, err = q.Query(ctx, `SELECT x.id::text, x.valid_from, (SELECT min(n.valid_from) FROM cost_center_rates n
+			WHERE n.cost_center_id = x.cost_center_id AND n.removed_at IS NULL AND n.valid_from > x.valid_from)
+		FROM cost_center_rates x JOIN cost_centers d ON d.id = x.cost_center_id
+		WHERE d.id = $2::uuid AND d.parent_id = $1::uuid AND x.removed_at IS NULL AND x.rate IS NULL
+		ORDER BY x.valid_from`, src, dst)
+	if err != nil {
+		return nil, err
+	}
+	segments, err := pgx.CollectRows(rows, pgx.RowToStructByPos[segment])
+	if err != nil {
+		return nil, err
+	}
+	label := func(from time.Time, v *string) string {
+		if v == nil {
+			return from.Format("02.01.2006") + ": Satz der Hauptkostenstelle"
+		}
+		return from.Format("02.01.2006") + ": " + strings.Replace(*v, ".", ",", 1) + " €/h"
+	}
+	type entry struct {
+		from  time.Time
+		label string
+	}
+	var plan RatePlan
+	var taken []entry
+	follow := map[string]bool{} // Sätze, die in einem geerbten Abschnitt mitgehen
+	for _, seg := range segments {
+		var at *rate // Satz der Dublette zu Beginn des Abschnitts
+		for i := range list {
+			if !list[i].From.After(seg.From) {
+				at = &list[i]
+			}
+		}
+		replaced := at != nil && at.Rate != nil
+		if replaced { // der Eintrag ohne Betrag weicht dem bisher geerbten Satz
+			plan.droppedIDs = append(plan.droppedIDs, seg.ID)
+			if at.From.Before(seg.From) {
+				plan.copies = append(plan.copies, rateCopy{seg.From, *at.Rate})
+				taken = append(taken, entry{seg.From, label(seg.From, at.Rate)})
+			}
+		}
+		for _, x := range list {
+			if (x.From.After(seg.From) || (replaced && x.From.Equal(seg.From))) && (seg.Until == nil || x.From.Before(*seg.Until)) {
+				follow[x.ID] = true
+			}
+		}
+	}
+	inherited := false
+	for _, x := range list {
+		if end == nil || x.From.Before(*end) || follow[x.ID] {
+			taken = append(taken, entry{x.From, label(x.From, x.Rate)})
+			continue
+		}
+		plan.Dropped, plan.droppedIDs = append(plan.Dropped, label(x.From, x.Rate)), append(plan.droppedIDs, x.ID)
+		inherited = inherited || (gap && (own == nil || x.From.Before(*own)))
+	}
+	slices.SortStableFunc(taken, func(a, b entry) int { return a.from.Compare(b.from) })
+	for _, x := range taken {
+		plan.Taken = append(plan.Taken, x.label)
+	}
+	if gap && len(plan.Taken) > 0 {
+		plan.marker, inherited = inherit, true
+	}
+	if inherited {
+		plan.InheritedFrom = inherit.Format("02.01.2006")
 	}
 	return &plan, nil
 }
@@ -518,6 +600,12 @@ func MergeTx(ctx context.Context, tx pgx.Tx, kind Kind, src, dst, reason, userID
 	rs, err := refs(ctx, tx, kind)
 	if err != nil {
 		return nil, err
+	}
+	if p.Rates != nil && p.Rates.marker != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO cost_center_rates (cost_center_id, valid_from, rate, created_by)
+			VALUES ($1::uuid, $2::date, NULL, $3)`, dst, *p.Rates.marker, nullID(userID)); err != nil {
+			return nil, fmt.Errorf("Stundensätze: %w", err)
+		}
 	}
 	moved, kept := map[string]int{}, map[string]int{}
 	dropped := []json.RawMessage{}
@@ -571,6 +659,15 @@ func MergeTx(ctx context.Context, tx pgx.Tx, kind Kind, src, dst, reason, userID
 		if _, err := tx.Exec(ctx, `UPDATE cost_center_rates SET removed_at = now(), removed_by = $2
 			WHERE id = ANY($1::uuid[])`, p.Rates.droppedIDs, nullID(userID)); err != nil {
 			return nil, fmt.Errorf("Stundensätze: %w", err)
+		}
+	}
+	if p.Rates != nil {
+		// erst nach dem Entfernen: der Tag des ersetzten Eintrags ist dann frei
+		for _, c := range p.Rates.copies {
+			if _, err := tx.Exec(ctx, `INSERT INTO cost_center_rates (cost_center_id, valid_from, rate, created_by)
+				VALUES ($1::uuid, $2::date, $3::text::numeric, $4)`, dst, c.From, c.Rate, nullID(userID)); err != nil {
+				return nil, fmt.Errorf("Stundensätze: %w", err)
+			}
 		}
 	}
 	for _, r := range rs {

@@ -29,9 +29,13 @@ im Kapitel „Versionen & Updates“ an.
 - Eine Rückgabe zählt im Budget mit dem mittleren Entnahmepreis des Teils im Projekt.
 - Ändern zwei Personen den Plan gleichzeitig, überschreibt PDH nichts still, sondern meldet es.
 - Werden Firmen zusammengeführt, werden ihre Projektpläne addiert.
-- Werden Kostenstellen zusammengeführt, werden Stundensätze der Dublette nur für die Zeit vor dem ersten Satz der behaltenen übernommen; die Vorschau zeigt, welche.
+- Werden Kostenstellen zusammengeführt, bleiben die Buchungen der behaltenen unverändert bewertet; Stundensätze der Dublette gelten nur für Zeiten, in denen für sie noch keiner galt, und die Vorschau zeigt, welche.
+- Fehlt zu gebuchten Stunden ein Stundensatz, steht neben der Budget-Ampel „Stundensatz fehlt“.
 - Kosten von Fremdfirmen und sonstige Kosten werden von Hand erfasst.
 - Dashboard-Kachel „Budget über Plan“; die Kachel „Generalüberholungen“ zeigt die Budget-Ampel mit.
+
+### Behoben
+- Bleibt beim Verwerfen einer unklaren Lagerbuchung offen, ob sie noch läuft, wird sie danach nicht mehr unbemerkt doch verworfen.
 
 ### Sicherheit
 - Neue Rechte „Projektbudget sehen“ und „Projektbudget bearbeiten“, je Abteilung. Durch das Update bekommen sie nur Administratoren, Asset-Manager, Manager und wer den Bereich Projekte verwaltet; Werker und Techniker nicht.
@@ -48,6 +52,9 @@ im Kapitel „Versionen & Updates“ an.
 - Beim Löschantrag stehen auch Ersteller, Anlagedatum, Status, Beschreibung, Verknüpfungen und offene Arbeit vom Terminal; hat die KI Titel oder Beschreibung kürzlich geändert, wird das mit dem früheren Wortlaut angezeigt.
 - Läuft auf der Aufgabe noch Arbeit am Terminal oder kommt während des Löschens eine Buchung oder ein Anhang dazu, wird nicht gelöscht.
 - Die Seite „KI-Zugang“ lässt sich nicht mehr in andere Seiten einbetten.
+- Rechte, Konto und KI-Zugang zählen im Augenblick des Löschens; während des Löschens kommt keine Zeit, Terminal-Arbeit oder Datei mehr dazu.
+- Verknüpfungen, die du nicht sehen darfst, werden beim Löschantrag nur erwähnt, ohne Art und Anzahl.
+- Wird ein KI-Zugang zurückgezogen oder läuft er ab, sind seine Löschanträge sofort erledigt.
 - Zum Bestätigen eines Löschantrags wird jedes Mal dein Kennwort verlangt, mit derselben Bremse gegen Fehlversuche wie bei der Anmeldung; ohne Kennwort (oder bei „Nur SSO“ ohne Ausnahme) lässt sich nur ablehnen.
 
 - Ein Löschantrag gilt 24 Stunden und nur für deine eigene Anmeldung im Browser – nicht mit Schlüssel, App, Terminal, Leitstand oder Karte.

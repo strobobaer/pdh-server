@@ -5,12 +5,13 @@
 -- Buchungen gerechnet. Rein hinzufügend und wiederholbar.
 
 -- Eine Buchung zählt mit dem Satz, der an ihrem Ortstag galt. Ersetzte und entfernte Einträge bleiben als
--- Verlauf stehen (removed_at), je Tag gilt höchstens ein Satz.
+-- Verlauf stehen (removed_at), je Tag gilt höchstens ein Satz. Ohne Betrag (rate NULL, entsteht beim
+-- Zusammenführen): ab diesem Tag gilt wieder der Satz der Hauptkostenstelle.
 CREATE TABLE IF NOT EXISTS cost_center_rates (
     id             uuid PRIMARY KEY DEFAULT pdh_uuid_v7(),
     cost_center_id uuid NOT NULL REFERENCES cost_centers(id) ON DELETE CASCADE,
     valid_from     date NOT NULL,
-    rate           numeric(10,2) NOT NULL CHECK (rate >= 0),
+    rate           numeric(10,2) CHECK (rate >= 0),
     created_by     uuid REFERENCES users(id) ON DELETE SET NULL,
     created_at     timestamptz NOT NULL DEFAULT now(),
     removed_at     timestamptz,
