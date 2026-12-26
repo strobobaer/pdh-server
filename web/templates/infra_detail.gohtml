@@ -657,7 +657,7 @@
      Die Felder einer Art stehen in einem Block mit data-ob-kinds; pdh (obSync) blendet die Blöcke der nicht
      gewählten Art aus und deaktiviert sie. Ohne Skript sind alle sichtbar. Ein Status kommt nie aus dem Formular. */}}
 {{define "obligation-form"}}{{$o := .O}}{{$kind := .Kind}}{{$ed := .EditKinds}}{{$opt := obOptions}}{{$partners := .Partners}}{{$orderDefault := .Orders}}{{$orders := false}}{{range $ed}}{{if or (eq .Key "inspection") (eq .Key "replacement")}}{{$orders = true}}{{end}}{{end}}
-<form class="rec-form ob-form" method="post" action="{{.Action}}">
+<form class="rec-form ob-form" method="post" action="{{.Action}}" data-free-day>
   <div class="cols">
     <div class="form-group"><label class="form-label">{{t "Art"}}</label>
       <select name="kind" class="form-input">{{range $ed}}<option value="{{.Key}}" {{if eq .Key $kind}}selected{{end}}>{{t .Label}}</option>{{end}}</select></div>

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"pdh/internal/core/duedate"
 	"pdh/internal/modules/maintenance"
 	"pdh/pkg/database"
 )
@@ -24,6 +25,7 @@ type GlobalBoardActionInput struct {
 	// autoComment: Kommentar war leer und ist durch „Am Leitstand (…)“
 	// ersetzt – das gilt nicht als Ursache eines Alarm-Tickets.
 	autoComment bool
+	waitHand    duedate.HandResult
 }
 
 func (h *Handler) GlobalDashboardAction(w http.ResponseWriter, r *http.Request) {
@@ -91,6 +93,12 @@ func (h *Handler) GlobalDashboardAction(w http.ResponseWriter, r *http.Request) 
 			writeGlobalBoardError(w, http.StatusBadRequest, "Bitte einen heutigen oder zukünftigen Wiedervorlagetermin angeben")
 			return
 		}
+		// freier Tag: Rückfrage (Störungen sind ausgenommen)
+		spec := waitSpec{Until: date}
+		if !h.askWait(w, r, in.Type, in.ID, &spec) {
+			return
+		}
+		in.waitHand, date = spec.Hand, spec.Until
 		followUpDate = &date
 	}
 
@@ -170,7 +178,7 @@ func (h *Handler) applyGlobalBoardAction(r *http.Request, in GlobalBoardActionIn
 		if err := h.setBoardWaiting(r, in.Type, in.ID, actorID, *followUpDate); err != nil {
 			return err
 		}
-		spec := waitSpec{Until: *followUpDate, KeepReason: in.autoComment} // „Am Leitstand (…)“ ist kein Wartegrund
+		spec := waitSpec{Until: *followUpDate, KeepReason: in.autoComment, Hand: in.waitHand} // „Am Leitstand (…)“ ist kein Wartegrund
 		if !in.autoComment {
 			reason := []rune(strings.Join(strings.Fields(in.Comment), " "))
 			if len(reason) > waitReasonMax {

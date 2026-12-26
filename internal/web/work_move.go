@@ -35,6 +35,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/core/duedate"
 	"pdh/internal/core/timecheck"
 	"pdh/internal/core/waitdate"
 	"pdh/internal/modules/faults"
@@ -290,6 +291,14 @@ func (h *Handler) workMoveOne(r *http.Request, k workKind, id, target string, wa
 	}
 	if target == waitStatus && wait.Until.IsZero() {
 		return workMoveOutcome{code: http.StatusBadRequest, err: uiError(waitdate.ErrRequired.Error())}
+	}
+	if target == waitStatus { // freier Tag als Wiedervorlage: Rückfrage (Rechte sind geprüft)
+		answer := duedate.AnswerFrom(r, false)
+		if !bulk { // beim Sammel-Verschieben hat WorkMoveBulkWeb gefragt; Abwesenheiten prüft der Nachlauf
+			if err := h.waitHand(ctx, k.Key, id, &wait, answer); err != nil {
+				return workMoveOutcome{code: http.StatusConflict, err: err}
+			}
+		}
 	}
 	bt, err := h.workMoveStatus(ctx, k, id, rec, target, wait, u.ID)
 	if err != nil {
@@ -585,6 +594,9 @@ func (h *Handler) WorkMoveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	id := chi.URLParam(r, "id")
 	res := h.workMoveOne(r, k, id, in.Status, in.wait, false)
+	if duedate.WriteFreeDay(w, res.err) {
+		return
+	}
 	if res.err != nil {
 		fail(res.code, h.closeErrText(r, res.err))
 		return
@@ -697,6 +709,17 @@ func (h *Handler) WorkMoveBulkWeb(w http.ResponseWriter, r *http.Request) {
 	if err := in.checkWait(); err != nil {
 		fail(http.StatusBadRequest, err.Error())
 		return
+	}
+	// freier Tag als Wiedervorlage: eine Frage für alle (ohne Blick in Abwesenheiten)
+	if ref := waitRef(k.Key); ref != "" && in.Status == waitStatus && !in.wait.Until.IsZero() {
+		res, ok := h.askDay(w, r, duedate.HandInput{RefType: ref, People: []string{}, Day: in.wait.Until})
+		if !ok {
+			return
+		}
+		if y, m, d := res.Day.Date(); !res.Day.Equal(duedate.Day(in.wait.Until)) {
+			in.wait.Until = time.Date(y, m, d, 0, 0, 0, 0, in.wait.Until.Location())
+		}
+		in.wait.Hand = res
 	}
 	results := make([]workMoveResult, 0, len(in.IDs))
 	moved, failed, timeFailed := 0, 0, 0

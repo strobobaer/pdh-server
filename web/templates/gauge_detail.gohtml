@@ -56,7 +56,7 @@
 
 {{define "gauge-form"}}
 {{$d := .}}
-<form method="post" action="{{if .New}}/gauges{{else}}/gauges/{{.G.ID}}/edit{{end}}" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--sp-3);align-items:start">
+<form data-free-day method="post" action="{{if .New}}/gauges{{else}}/gauges/{{.G.ID}}/edit{{end}}" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--sp-3);align-items:start">
   <label class="lb-f"><span>{{t "Bezeichnung"}} *</span><input class="form-input" name="name" value="{{.G.Name}}" maxlength="200" required></label>
   <div class="lb-f"><span>{{t "Messmittelart"}}</span>
     <div class="sel-add">

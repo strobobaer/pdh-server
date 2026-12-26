@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/core/duedate"
 	"pdh/internal/core/stockscope"
 	"pdh/internal/core/users"
 )
@@ -107,6 +108,12 @@ func (h *Handler) gaugeMakeTask(ctx context.Context, id string, today time.Time)
 		}
 		return false, err
 	}
+	// Die Aufgabe steht an einem Arbeitstag vor der Frist (die Frist bleibt am Messmittel)
+	duedate.Apply(ctx, tx, duedate.Gauge, id, true)
+	work, err := duedate.EffectiveDay(ctx, tx, duedate.Gauge, id)
+	if err != nil {
+		return false, err
+	}
 	var taskID string
 	desc := fmt.Sprintf("Das Messmittel %s „%s“ ist bis %s zu kalibrieren. Kalibrierung auf der Seite des Messmittels erfassen: /gauges/%s", number, name, next.Format("02.01.2006"), id)
 	if resp == "" {
@@ -114,7 +121,7 @@ func (h *Handler) gaugeMakeTask(ctx context.Context, id string, today time.Time)
 	}
 	if err = tx.QueryRow(ctx, `INSERT INTO tasks (title, description, priority, status, responsible_to, due_date, infrastructure_id, created_by)
 		VALUES ($1, $2, 'medium', 'open', NULLIF($3,'')::uuid, $4, NULLIF($5,'')::uuid, $6::uuid) RETURNING id::text`,
-		"Kalibrierung fällig: "+number+" "+name, desc, resp, next, infra, pdhSystemUserID).Scan(&taskID); err != nil {
+		"Kalibrierung fällig: "+number+" "+name, desc, resp, work.Format(dayISO), infra, pdhSystemUserID).Scan(&taskID); err != nil {
 		return false, err
 	}
 	if _, err = tx.Exec(ctx, `UPDATE gauges SET calib_task_id = $2::uuid WHERE id = $1::uuid`, id, taskID); err != nil {

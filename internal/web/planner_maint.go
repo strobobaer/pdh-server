@@ -276,7 +276,10 @@ func (h *Handler) PlannerMaintSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// Wartet der Auftrag mit Termin, gilt das Datum des Fensters der Wiedervorlage;
 	// die Fälligkeit bleibt.
-	if handled, werr := h.moveWaitDate(ctx, "maintenance", id, due, getUser(r).ID); handled {
+	if handled, werr := h.moveWaitDate(ctx, "maintenance", id, due, getUser(r).ID, duedate.AnswerFrom(r, r.FormValue("confirm_due") == "1")); handled {
+		if duedate.WriteFreeDay(w, werr) {
+			return
+		}
 		if werr != nil {
 			back("", werr)
 			return

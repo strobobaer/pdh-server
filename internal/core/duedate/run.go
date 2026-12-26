@@ -12,9 +12,11 @@ import (
 
 // initialKey (app_settings): die Umstellung der vorhandenen Termine ist gelaufen. fullKey: Tag des letzten
 // vollen Laufs.
+// initial2Key: dasselbe für die Arten aus Paket 2.
 const (
-	initialKey = "duedate.initial_done"
-	fullKey    = "duedate.last_full"
+	initialKey  = "duedate.initial_done"
+	initial2Key = "duedate.initial2_done"
+	fullKey     = "duedate.last_full"
 )
 
 // lockKey: nur ein Lauf zur Zeit (auch bei zwei Servern an einer Datenbank).
@@ -125,8 +127,12 @@ func Run(ctx context.Context, db *pgxpool.Pool, now time.Time, settle time.Durat
 	if err != nil {
 		return 0, true, err
 	}
+	done2, err := setting(initial2Key)
+	if err != nil {
+		return 0, true, err
+	}
 	today := Day(now).Format(iso)
-	full := done == "" || last != today
+	full := done == "" || done2 == "" || last != today
 
 	// vorgemerkte Änderungen lesen (noch nicht entfernen)
 	rows, err := conn.Query(ctx, `SELECT ctid::text, ref_type, COALESCE(ref_id::text, ''), initial FROM due_dirty
@@ -169,7 +175,7 @@ func Run(ctx context.Context, db *pgxpool.Pool, now time.Time, settle time.Durat
 		return 0, true, nil
 	}
 	if full {
-		for _, refType := range []string{Ticket, Task, Maintenance} {
+		for _, refType := range allKinds {
 			ids, err := candidates(ctx, conn, refType, today)
 			if err != nil {
 				return 0, true, err
@@ -217,7 +223,11 @@ func Run(ctx context.Context, db *pgxpool.Pool, now time.Time, settle time.Durat
 		if ctx.Err() != nil {
 			return changed, true, ctx.Err()
 		}
-		first := done == "" || initial[r]
+		marker := done
+		if !paket1(r.refType) {
+			marker = done2
+		}
+		first := marker == "" || initial[r]
 		ch, err := Reconcile(ctx, conn, r.refType, r.id, Options{Now: now, Initial: first})
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s %s: %w", r.refType, r.id, err))
@@ -255,9 +265,11 @@ func Run(ctx context.Context, db *pgxpool.Pool, now time.Time, settle time.Durat
 		if _, err := conn.Exec(ctx, putSQL, fullKey, today); err != nil {
 			return changed, true, err
 		}
-		if done == "" {
-			if _, err := conn.Exec(ctx, putSQL, initialKey, today); err != nil {
-				return changed, true, err
+		for key, v := range map[string]string{initialKey: done, initial2Key: done2} {
+			if v == "" {
+				if _, err := conn.Exec(ctx, putSQL, key, today); err != nil {
+					return changed, true, err
+				}
 			}
 		}
 	}
@@ -266,7 +278,7 @@ func Run(ctx context.Context, db *pgxpool.Pool, now time.Time, settle time.Durat
 
 func candidates(ctx context.Context, q Querier, refType, today string) ([]string, error) {
 	k := kinds[refType]
-	rows, err := q.Query(ctx, `SELECT x.id::text FROM `+k.table+` x WHERE `+k.open+` AND `+DaySQL(refType, "x")+` >= $1::date - 1 ORDER BY x.id`, today)
+	rows, err := q.Query(ctx, `SELECT x.`+k.keyColumn()+`::text FROM `+k.table+` x WHERE `+k.open+` AND `+DaySQL(refType, "x")+` >= $1::date - 1 ORDER BY 1`, today)
 	if err != nil {
 		return nil, err
 	}

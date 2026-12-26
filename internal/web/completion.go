@@ -678,6 +678,10 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// freier Tag als Wiedervorlage: Rückfrage vor jeder Änderung (Rechte sind geprüft)
+	if (in.Wait || moveTo == waitStatus) && !h.askWait(w, r, k.Type, id, &wait) {
+		return
+	}
 	// ── Board und „Warten“: erst bedingt den Status wechseln, dann buchen ──
 	// Hat inzwischen jemand anderes den Status geändert, wird nichts gebucht.
 	// Scheitert das Buchen danach, nimmt fail() das Verschieben zurück.

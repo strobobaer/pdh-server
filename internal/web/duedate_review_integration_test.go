@@ -81,8 +81,8 @@ func TestDueDateStaleShiftAction(t *testing.T) {
 		id, dueSaturday, dueFriday)
 	for _, action := range []string{"reset", "confirm"} {
 		// angezeigt war ein anderer Tag als inzwischen gesetzt
-		w := e.call(e.boss, "/tickets/{id}/due-shift/{action}", "POST", "/tickets/"+id+"/due-shift/"+action, dueForm, "set=2027-03-04&planned="+dueSaturday,
-			e.h.dueShiftAction(duedate.Ticket))
+		w := e.call(e.boss, "/faelligkeiten/{kind}/{id}/{action}", "POST", "/faelligkeiten/ticket/"+id+"/"+action, dueForm, "set=2027-03-04&planned="+dueSaturday,
+			e.h.dueShiftAction)
 		if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "stale=1") {
 			t.Errorf("%s: %d %s", action, w.Code, w.Header().Get("Location"))
 		}

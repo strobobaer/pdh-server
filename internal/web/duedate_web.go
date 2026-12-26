@@ -26,10 +26,31 @@ const (
 // errDueStale: der angezeigte Stand gilt nicht mehr.
 var errDueStale = errors.New("termin inzwischen geändert")
 
-var dueKinds = []struct{ ref, work, view, edit, path string }{
-	{duedate.Ticket, "ticket", "tickets.view", "tickets.edit", "/tickets/"},
-	{duedate.Task, "task", "tasks.view", "tasks.edit", "/tasks/"},
-	{duedate.Maintenance, "maintenance", "maintenance.view", "maintenance.edit", "/maintenance/tasks/"},
+// dueKinds: Vorgänge mit zentraler Sicht (sightSQL). sight = Vorgangsart der Sicht, label "" = die des Vorgangs.
+var dueKinds = []struct{ ref, work, sight, edit, path, label string }{
+	{duedate.Ticket, "ticket", "ticket", "tickets.edit", "/tickets/", ""},
+	{duedate.Task, "task", "task", "tasks.edit", "/tasks/", ""},
+	{duedate.Maintenance, "maintenance", "maintenance_task", "maintenance.edit", "/maintenance/tasks/", ""},
+	{duedate.WaitTicket, "ticket", "ticket", "tickets.edit", "/tickets/", "Wiedervorlage Ticket"},
+	{duedate.WaitTask, "task", "task", "tasks.edit", "/tasks/", "Wiedervorlage Aufgabe"},
+	{duedate.WaitMaintenance, "maintenance", "maintenance_task", "maintenance.edit", "/maintenance/tasks/", "Wiedervorlage Wartung"},
+}
+
+// dueOtherKinds: übrige Arten; Sicht und Bearbeiten-Recht je Datensatz in dueItems (duedate_items.go).
+var dueOtherKinds = []struct{ ref, label string }{
+	{duedate.Obligation, "Prüfpflicht"},
+	{duedate.Gauge, "Messmittel"},
+	{duedate.Loan, "Leihe (Rückgabe)"},
+	{duedate.Milestone, "Meilenstein"},
+	{duedate.KVP, "KVP-Vorschlag"},
+	{duedate.KVPFeedback, "KVP-Rückmeldung"},
+	{duedate.KVPAction, "KVP-Maßnahme"},
+	{duedate.Document, "Dokumentenprüfung"},
+}
+
+// dueActionPath: Adresse für Zurücksetzen/Bestätigen.
+func dueActionPath(ref, id string) string {
+	return duedateURL + "/" + ref + "/" + id + "/"
 }
 
 var dueReasons = map[string]string{duedate.Weekend: "Wochenende", duedate.Holiday: "Feiertag oder Betriebsruhe",
@@ -62,12 +83,12 @@ func (h *Handler) dueShiftLists(r *http.Request, onlyRef, onlyID string) (out du
 		if onlyRef != "" && onlyRef != k.ref {
 			continue
 		}
-		w := workKinds[k.work]
-		cond, args := sightSQL(scope, k.ref, "r", 2)
-		from := ` FROM due_shifts s JOIN ` + w.Table + ` r ON r.id = s.ref_id
+		wk := workKinds[k.work]
+		cond, args := sightSQL(scope, k.sight, "r", 2)
+		from := ` FROM due_shifts s JOIN ` + wk.Table + ` r ON r.id = s.ref_id
 			WHERE s.ref_type = $1 AND ($2 = '' OR s.ref_id::text = $2) AND s.confirmed_at IS NULL
-			  AND r.due_date IS NOT NULL AND s.set_day = ` + duedate.DaySQL(k.ref, "r") + `
-			  AND (s.confirm_open OR (NOT s.protected AND s.set_day <> s.planned_day)) AND ` + duedate.OpenSQL("r") + cond
+			  AND ` + duedate.ValidSQL(k.ref, "s", "r") + `
+			  AND (s.confirm_open OR (NOT s.protected AND s.set_day <> s.planned_day)) AND ` + duedate.OpenSQL(k.ref, "r") + cond
 		params := append([]any{k.ref, onlyID}, args...)
 		var shifted, ask int
 		if err := h.db.QueryRow(ctx, `SELECT count(*) FILTER (WHERE NOT s.confirm_open), count(*) FILTER (WHERE s.confirm_open)`+from,
@@ -79,53 +100,123 @@ func (h *Handler) dueShiftLists(r *http.Request, onlyRef, onlyID string) (out du
 		if shifted+ask == 0 {
 			continue
 		}
-		rows, err := h.db.Query(ctx, `SELECT r.id::text, `+w.TitleExpr+`, s.set_day, s.planned_day, s.reason, s.confirm_open, s.away`+
+		label := k.label
+		if label == "" {
+			label = wk.Label
+		}
+		list, confirm, err := h.dueRows(ctx, lang, label, `SELECT r.id::text, `+wk.TitleExpr+`, s.set_day, s.planned_day, s.reason, s.confirm_open, s.away`+
 			from+` ORDER BY s.set_day, r.id LIMIT `+itoa(dueListLimit), params...)
 		if err != nil {
 			return dueLists{}, err
 		}
-		var list []dueRow
-		var confirm []bool
-		var ids []string
-		for rows.Next() {
-			var row dueRow
-			var reason string
-			var confirmOpen bool
-			if err := rows.Scan(&row.ID, &row.Title, &row.Set, &row.Planned, &reason, &confirmOpen, &row.Away); err != nil {
-				rows.Close()
-				return dueLists{}, err
-			}
-			row.Kind, row.URL = tr(lang, w.Label), k.path+row.ID
-			row.Action = k.path + row.ID + "/due-shift/"
-			row.Reason = tr(lang, dueReasons[reason])
-			list, confirm, ids = append(list, row), append(confirm, confirmOpen), append(ids, row.ID)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return dueLists{}, err
+		ids := make([]string, len(list))
+		for i := range list {
+			list[i].URL, ids[i] = k.path+list[i].ID, list[i].ID
 		}
 		may := func(string) bool { return false }
 		if u != nil && h.hasPerm(r, k.edit) {
-			if check, ok := h.recordPermBatch(ctx, u.ID, string(u.Role), k.ref, ids); ok {
+			if check, ok := h.recordPermBatch(ctx, u.ID, string(u.Role), k.sight, ids); ok {
 				may = func(id string) bool { return check(id, k.edit) }
 			} else {
-				may = func(id string) bool { return h.hasPermRec(r, k.edit, k.ref, id) }
+				may = func(id string) bool { return h.hasPermRec(r, k.edit, k.sight, id) }
 			}
 		}
+		for i := range list {
+			list[i].CanEdit = may(list[i].ID)
+		}
+		out.add(k.ref, today, list, confirm)
+	}
+	for _, k := range dueOtherKinds {
+		if onlyRef != "" && onlyRef != k.ref {
+			continue
+		}
+		table, key := duedate.Table(k.ref)
+		list, confirm, err := h.dueRows(ctx, lang, k.label, `SELECT r.`+key+`::text, '', s.set_day, s.planned_day, s.reason, s.confirm_open, s.away
+			FROM due_shifts s JOIN `+table+` r ON r.`+key+` = s.ref_id
+			WHERE s.ref_type = $1 AND ($2 = '' OR s.ref_id::text = $2) AND s.confirmed_at IS NULL
+			  AND `+duedate.ValidSQL(k.ref, "s", "r")+`
+			  AND (s.confirm_open OR (NOT s.protected AND s.set_day <> s.planned_day)) AND `+duedate.OpenSQL(k.ref, "r")+`
+			ORDER BY s.set_day, s.ref_id`, k.ref, onlyID)
+		if err != nil {
+			return dueLists{}, err
+		}
+		if len(list) == 0 {
+			continue
+		}
+		ids := make([]string, len(list))
+		for i := range list {
+			ids[i] = list[i].ID
+		}
+		items, err := h.dueItems(r, k.ref, ids) // Sicht: was fehlt, sieht die Person nicht
+		if err != nil {
+			return dueLists{}, err
+		}
+		seen, seenConfirm := list[:0], confirm[:0]
 		for i, row := range list {
-			row.CanEdit = may(row.ID)
-			row.CanReset = row.CanEdit && !duedate.Day(row.Planned).Before(today)
+			it, ok := items[row.ID]
+			if !ok {
+				continue
+			}
+			row.Title, row.URL, row.CanEdit = it.Title, it.URL, it.CanEdit
 			if confirm[i] {
-				out.Ask = append(out.Ask, row)
+				out.AskTotal++
 			} else {
-				out.Shifted = append(out.Shifted, row)
+				out.ShiftedTotal++
+			}
+			if len(seen) < dueListLimit {
+				seen, seenConfirm = append(seen, row), append(seenConfirm, confirm[i])
 			}
 		}
+		out.add(k.ref, today, seen, seenConfirm)
 	}
 	for _, l := range [][]dueRow{out.Shifted, out.Ask} {
 		sort.SliceStable(l, func(i, j int) bool { return l[i].Set.Before(l[j].Set) })
 	}
 	return out, nil
+}
+
+// dueRows liest die Zeilen einer Art: Kennung, Titel, Tage, Grund, „bitte bestätigen“, lange weg.
+func (h *Handler) dueRows(ctx context.Context, lang, label, sql string, args ...any) (list []dueRow, confirm []bool, err error) {
+	rows, err := h.db.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var row dueRow
+		var reason string
+		var confirmOpen bool
+		if err := rows.Scan(&row.ID, &row.Title, &row.Set, &row.Planned, &reason, &confirmOpen, &row.Away); err != nil {
+			return nil, nil, err
+		}
+		row.Kind, row.Reason = tr(lang, label), tr(lang, dueReasons[reason])
+		list, confirm = append(list, row), append(confirm, confirmOpen)
+	}
+	return list, confirm, rows.Err()
+}
+
+// add ordnet die Zeilen einer Art ein.
+func (l *dueLists) add(ref string, today time.Time, list []dueRow, confirm []bool) {
+	for i, row := range list {
+		row.Action = dueActionPath(ref, row.ID)
+		row.CanReset = row.CanEdit && !duedate.Day(row.Planned).Before(today)
+		if confirm[i] {
+			l.Ask = append(l.Ask, row)
+		} else {
+			l.Shifted = append(l.Shifted, row)
+		}
+	}
+}
+
+// dueMayEdit: darf die Person die Fälligkeit dieses Datensatzes ändern (für die Meldung „Stand veraltet“)?
+func (h *Handler) dueMayEdit(r *http.Request, refType, id string) bool {
+	for _, k := range dueKinds {
+		if k.ref == refType {
+			return h.hasPermRec(r, k.edit, k.sight, id)
+		}
+	}
+	items, err := h.dueItems(r, refType, []string{id})
+	return err == nil && items[id].CanEdit
 }
 
 // DueShiftsData: Vorlage due_shifts.
@@ -153,72 +244,66 @@ func (h *Handler) DueShiftsWeb(w http.ResponseWriter, r *http.Request) {
 	h.render(w, "due_shifts", d)
 }
 
-// dueShiftAction: POST …/{id}/due-shift/{action} – „reset“ (gerechneter Tag) oder „confirm“ (so lassen), mit
-// dem angezeigten Tag im Feld „set“. Beides gilt als bestätigt: der Termin wird nicht mehr automatisch verlegt.
-func (h *Handler) dueShiftAction(refType string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		lang := h.requestLang(r)
-		id, action := chi.URLParam(r, "id"), chi.URLParam(r, "action")
-		shown, planned := r.FormValue("set"), r.FormValue("planned")
-		if !uuidInPathRe.MatchString(id) || (action != "reset" && action != "confirm") || shown == "" || (action == "reset" && planned == "") {
-			http.Error(w, tr(lang, "Ungültige Eingabe."), http.StatusBadRequest)
-			return
-		}
-		fail := func(err error) {
-			componentLog("faelligkeit").Error().Err(err).Str("id", id).Msg("zurücksetzen/bestätigen")
-			http.Error(w, tr(lang, "Nicht gespeichert – bitte später erneut versuchen."), http.StatusInternalServerError)
-		}
-		stale := func() { http.Redirect(w, r, duedateURL+"?stale=1", http.StatusSeeOther) }
-		l, err := h.dueShiftLists(r, refType, id)
-		if err != nil {
-			fail(err)
-			return
-		}
-		list := append(l.Shifted, l.Ask...)
-		edit := ""
-		for _, k := range dueKinds {
-			if k.ref == refType {
-				edit = k.edit
-			}
-		}
-		if len(list) == 0 && h.hasPerm(r, permDueView) && h.hasPermRec(r, edit, refType, id) {
-			stale()
-			return
-		}
-		if len(list) != 1 || !list[0].CanEdit || (action == "reset" && !list[0].CanReset) {
-			http.Error(w, tr(lang, "Keine Berechtigung, diesen Vorgang zu ändern."), http.StatusForbidden)
-			return
-		}
+// dueShiftAction: POST /faelligkeiten/{kind}/{id}/{action} – „reset“ (gerechneter Tag) oder „confirm“ (so
+// lassen), mit dem angezeigten Tag im Feld „set“. Beides gilt als bestätigt: der Termin wird nicht mehr
+// automatisch verlegt.
+func (h *Handler) dueShiftAction(w http.ResponseWriter, r *http.Request) {
+	lang := h.requestLang(r)
+	refType, id, action := chi.URLParam(r, "kind"), chi.URLParam(r, "id"), chi.URLParam(r, "action")
+	shown, planned := r.FormValue("set"), r.FormValue("planned")
+	if !duedate.Supported(refType) || !uuidInPathRe.MatchString(id) || (action != "reset" && action != "confirm") || shown == "" ||
+		(action == "reset" && planned == "") {
+		http.Error(w, tr(lang, "Ungültige Eingabe."), http.StatusBadRequest)
+		return
+	}
+	fail := func(err error) {
+		componentLog("faelligkeit").Error().Err(err).Str("id", id).Msg("zurücksetzen/bestätigen")
+		http.Error(w, tr(lang, "Nicht gespeichert – bitte später erneut versuchen."), http.StatusInternalServerError)
+	}
+	stale := func() { http.Redirect(w, r, duedateURL+"?stale=1", http.StatusSeeOther) }
+	l, err := h.dueShiftLists(r, refType, id)
+	if err != nil {
+		fail(err)
+		return
+	}
+	list := append(l.Shifted, l.Ask...)
+	if len(list) == 0 && h.hasPerm(r, permDueView) && h.dueMayEdit(r, refType, id) {
+		stale()
+		return
+	}
+	if len(list) != 1 || !list[0].CanEdit || (action == "reset" && !list[0].CanReset) {
+		http.Error(w, tr(lang, "Keine Berechtigung, diesen Vorgang zu ändern."), http.StatusForbidden)
+		return
+	}
+	switch refType { // archivierte Vorgänge bleiben unverändert
+	case duedate.Ticket, duedate.Task, duedate.Maintenance:
 		if err := h.recordWritable(r.Context(), refType, id); err != nil {
 			http.Error(w, h.archiveBlockMsg(r), http.StatusLocked)
 			return
 		}
-		switch err := h.applyDueShiftAction(r.Context(), refType, id, action, shown, planned, getUser(r).ID); {
-		case errors.Is(err, errDueStale):
-			stale()
-		case err != nil:
-			fail(err)
-		default:
-			http.Redirect(w, r, duedateURL, http.StatusSeeOther)
-		}
+	}
+	switch err := h.applyDueShiftAction(r.Context(), refType, id, action, shown, planned, getUser(r).ID); {
+	case errors.Is(err, errDueStale):
+		stale()
+	case err != nil:
+		fail(err)
+	default:
+		http.Redirect(w, r, duedateURL, http.StatusSeeOther)
 	}
 }
 
 // applyDueShiftAction prüft den angezeigten Stand unter Zeilensperre und schreibt Datum, Verlauf und Merker in
 // einer Transaktion.
 func (h *Handler) applyDueShiftAction(ctx context.Context, refType, id, action, shown, shownPlanned, userID string) error {
-	table := ""
-	for _, k := range dueKinds {
-		if k.ref == refType {
-			table = workKinds[k.work].Table
-		}
-	}
-	if table == "" {
+	if !duedate.Supported(refType) {
 		return errors.New("unbekannte vorgangsart")
 	}
+	table, key := duedate.Table(refType)
+	derived := duedate.Derived(refType)
 	return pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
 		var due *time.Time
-		if err := tx.QueryRow(ctx, `SELECT due_date FROM `+table+` WHERE id = $1::uuid FOR UPDATE`, id).Scan(&due); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT `+duedate.DaySQL(refType, "r")+` FROM `+table+` r WHERE r.`+key+` = $1::uuid FOR UPDATE OF r`,
+			id).Scan(&due); err != nil {
 			return err
 		}
 		var planned, set time.Time
@@ -230,7 +315,11 @@ func (h *Handler) applyDueShiftAction(ctx context.Context, refType, id, action, 
 		if err != nil {
 			return err
 		}
-		if due == nil || set.Format(dayISO) != shown || duedate.Day(*due).Format(dayISO) != shown {
+		current := set // der Termin, zu dem die Frist bzw. Fälligkeit passen muss
+		if derived {
+			current = planned
+		}
+		if due == nil || set.Format(dayISO) != shown || due.Format(dayISO) != current.Format(dayISO) {
 			return errDueStale
 		}
 		day := duedate.Day(set)
@@ -242,17 +331,27 @@ func (h *Handler) applyDueShiftAction(ctx context.Context, refType, id, action, 
 			if day.Before(duedate.Day(time.Now())) {
 				return errDueStale
 			}
-			if err := h.moveDueDay(ctx, tx, table, id, day); err != nil {
+			if err := h.resetDueDay(ctx, tx, refType, id, duedate.Day(set), day); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by)
-				VALUES ($1, $2::uuid, 'update', 'due_date', $3, $4, 'Verlegte Fälligkeit zurückgesetzt', $5)`,
-				refType, id, set.Format("02.01.2006"), day.Format("02.01.2006"), nullID(userID)); err != nil {
+			if err := duedate.History(ctx, tx, refType, id, duedate.Day(set), day, userID, "Verlegte Fälligkeit zurückgesetzt"); err != nil {
 				return err
 			}
 		}
 		return duedate.Confirm(ctx, tx, refType, id, day, userID)
 	})
+}
+
+// resetDueDay: zurück auf den gerechneten Tag. Bei Fristen bleibt die Frist, nur die Kalibrieraufgabe zieht mit.
+func (h *Handler) resetDueDay(ctx context.Context, tx pgx.Tx, refType, id string, from, to time.Time) error {
+	switch {
+	case duedate.Derived(refType):
+		return duedate.Follow(ctx, tx, refType, id, from, to)
+	case refType == duedate.Ticket || refType == duedate.Task || refType == duedate.Maintenance:
+		table, _ := duedate.Table(refType)
+		return h.moveDueDay(ctx, tx, table, id, to)
+	}
+	return duedate.SetDue(ctx, tx, refType, id, nil, to)
 }
 
 // moveDueDay legt die Fälligkeit eines Vorgangs von Hand auf den Tag to (Uhrzeit in Ortszeit bleibt; ohne

@@ -11,6 +11,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/duedate"
 )
 
 // Leihen (Rückgabedatum, 0.82.413, Entwurf 2026-12-25-rueckgabedatum): eine Ausgabe eines
@@ -47,6 +49,14 @@ type BMLoanFilter struct {
 
 type rowsQuerier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+// Für die Fälligkeiten an Arbeitstagen: eine Leihe ist offen, solange von der Ausgabe noch etwas fehlt.
+func init() {
+	duedate.SetOpenCheck(duedate.Loan, func(ctx context.Context, q duedate.Querier, id string) (bool, error) {
+		lots, err := bmOpenLots(ctx, q, BMLoanFilter{Movement: id})
+		return len(lots) > 0, err
+	})
 }
 
 // bmLot: eine Ausgabe in der Verrechnung.
@@ -356,7 +366,9 @@ func checkDue(due, today time.Time) error {
 }
 
 // BMExtend setzt das Rückgabedatum einer offenen Leihe neu.
-func (s *Service) BMExtend(ctx context.Context, movement string, due time.Time, actor string, today time.Time) error {
+// after läuft in derselben Transaktion, nachdem das Datum geschrieben ist.
+func (s *Service) BMExtend(ctx context.Context, movement string, due time.Time, actor string, today time.Time,
+	after ...func(context.Context, pgx.Tx) error) error {
 	if err := checkDue(due, today); err != nil {
 		return err
 	}
@@ -371,6 +383,11 @@ func (s *Service) BMExtend(ctx context.Context, movement string, due time.Time, 
 	if _, err := tx.Exec(ctx, `UPDATE bm_loans SET due_on = $2::date, reminded_for = NULL, overdue_on = NULL, extended_by = $3::uuid, extended_at = NOW()
 		WHERE movement_id = $1::uuid`, normID(movement), due.Format("2006-01-02"), actor); err != nil {
 		return err
+	}
+	for _, fn := range after {
+		if err := fn(ctx, tx); err != nil {
+			return err
+		}
 	}
 	return tx.Commit(ctx)
 }

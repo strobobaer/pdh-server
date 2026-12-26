@@ -15,10 +15,12 @@ import (
 	"strings"
 	"time"
 
+	"pdh/internal/core/duedate"
 	"pdh/internal/core/waitdate"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const (
@@ -44,6 +46,8 @@ type waitSpec struct {
 	Reason string
 	// KeepReason: vorhandenen Wartegrund stehen lassen (Leitstand ohne Kommentar)
 	KeepReason bool
+	// Hand: Ergebnis der Rückfrage „freier Tag“ (askWait); ein bestätigter Tag wird gemerkt.
+	Hand duedate.HandResult
 }
 
 // parseWait prüft Datum und Grund (core/waitdate); Fehler als Satz für die Oberfläche.
@@ -175,11 +179,20 @@ func (h *Handler) setWait(ctx context.Context, kind, id string, w waitSpec, uid 
 		if err != nil {
 			return false, err
 		}
-		tag, err := h.db.Exec(ctx, `UPDATE `+kd.Table+` SET wait_until = $2::date,
-			wait_reason = CASE WHEN $4::boolean THEN wait_reason ELSE NULLIF($3, '') END, updated_at = NOW()
-			WHERE id = $1::uuid AND status::text = 'pending' AND archived_at IS NULL
-			  AND (wait_until IS DISTINCT FROM $2::date OR (NOT $4::boolean AND wait_reason IS DISTINCT FROM NULLIF($3, '')))`,
-			rid, until, w.Reason, w.KeepReason)
+		var tag pgconn.CommandTag
+		// Datum und Merker der Rückfrage (nur am gewählten Vorgang) in einer Transaktion
+		err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+			var err error
+			tag, err = tx.Exec(ctx, `UPDATE `+kd.Table+` SET wait_until = $2::date,
+				wait_reason = CASE WHEN $4::boolean THEN wait_reason ELSE NULLIF($3, '') END, updated_at = NOW()
+				WHERE id = $1::uuid AND status::text = 'pending' AND archived_at IS NULL
+				  AND (wait_until IS DISTINCT FROM $2::date OR (NOT $4::boolean AND wait_reason IS DISTINCT FROM NULLIF($3, '')))`,
+				rid, until, w.Reason, w.KeepReason)
+			if err != nil || rid != id || !(w.Hand.Confirmed || w.Hand.Unchecked) {
+				return err
+			}
+			return rememberDay(ctx, tx, waitRef(kd.Key), rid, w.Hand, uid)
+		})
 		if err != nil {
 			return false, err
 		}
@@ -214,7 +227,8 @@ func (h *Handler) setWait(ctx context.Context, kind, id string, w waitSpec, uid 
 // moveWaitDate: Kalender und Planer zeigen einen wartenden Vorgang am Termin seiner
 // Wiedervorlage; wird er dort verschoben, ändert sich die Wiedervorlage, nie die Fälligkeit.
 // handled=false: der Vorgang wartet nicht mit Termin.
-func (h *Handler) moveWaitDate(ctx context.Context, kind, id string, day time.Time, uid string) (bool, error) {
+// Ein freier Tag braucht die Bestätigung aus answer, sonst *duedate.FreeDayError (Rückfrage).
+func (h *Handler) moveWaitDate(ctx context.Context, kind, id string, day time.Time, uid string, answer duedate.Answer) (bool, error) {
 	k, ok := workKinds[kind]
 	if !ok || !waitKinds[kind] {
 		return false, nil
@@ -240,6 +254,9 @@ func (h *Handler) moveWaitDate(ctx context.Context, kind, id string, day time.Ti
 	}
 	spec, err := parseWait(to.Format(dayISO), reason, true, now)
 	if err != nil {
+		return true, err
+	}
+	if err := h.waitHand(ctx, kind, id, &spec, answer); err != nil {
 		return true, err
 	}
 	return true, h.setWait(ctx, kind, id, spec, uid)
@@ -325,6 +342,9 @@ func (h *Handler) WorkWaitWeb(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusConflict, "Anstehende Wartungen lassen sich nicht verschieben.")
 		return
 	}
+	if !h.askWait(w, r, k.Key, id, &spec) {
+		return
+	}
 	if err := h.putOnWait(r.Context(), k.Key, id, rec.Status, spec, u.ID, "Auf Warten gesetzt"); err != nil {
 		code := http.StatusBadRequest
 		if errors.Is(err, errWorkMoveChanged) {
@@ -407,4 +427,44 @@ func (h *Handler) WorkWaitBox(w http.ResponseWriter, r *http.Request) {
 	}
 	b.WriteString(`<span data-wait-msg role="alert"></span></div>`)
 	_, _ = io.WriteString(w, b.String())
+}
+
+// waitRef: Art der Wiedervorlage zu einer Vorgangsart ("" = ohne Arbeitstagsregel, z. B. Störungen).
+func waitRef(kind string) string {
+	switch kind {
+	case "ticket":
+		return duedate.WaitTicket
+	case "task":
+		return duedate.WaitTask
+	case "maintenance", duedate.Maintenance:
+		return duedate.WaitMaintenance
+	}
+	return ""
+}
+
+// waitHand prüft eine von Hand gewählte Wiedervorlage und setzt den zu speichernden Tag in w.
+func (h *Handler) waitHand(ctx context.Context, kind, id string, w *waitSpec, answer duedate.Answer) error {
+	ref := waitRef(kind)
+	if ref == "" || w.Until.IsZero() {
+		return nil
+	}
+	res, err := duedate.Hand(ctx, h.db, duedate.HandInput{RefType: ref, ID: id, Day: w.Until}, answer)
+	if err != nil {
+		return err
+	}
+	if !res.Day.Equal(duedate.Day(w.Until)) {
+		y, m, d := res.Day.Date()
+		w.Until = time.Date(y, m, d, 0, 0, 0, 0, w.Until.Location())
+	}
+	w.Hand = res
+	return nil
+}
+
+// askWait: waitHand mit der Antwort der Anfrage; false = Rückfrage beantwortet. Erst nach der Rechteprüfung.
+func (h *Handler) askWait(w http.ResponseWriter, r *http.Request, kind, id string, spec *waitSpec) bool {
+	err := h.waitHand(r.Context(), kind, id, spec, duedate.AnswerFrom(r, r.FormValue("confirm_due") == "1"))
+	if duedate.WriteFreeDay(w, err) {
+		return false
+	}
+	return true
 }

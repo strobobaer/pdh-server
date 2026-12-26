@@ -312,7 +312,7 @@
 <div class="kvp-pdca">
   <div class="card ph"><div class="card-title"><span><b class="pl">P</b> Plan – Ursache, Ziel, Termin</span></div>
     {{if and .CanWork (or (eq $k.Status "review") (eq $k.Status "submitted") (eq $k.Status "plan") (eq $k.Status "do"))}}
-    <form method="post" action="/kvp/{{$k.ID}}/plan">
+    <form data-free-day method="post" action="/kvp/{{$k.ID}}/plan">
       <div class="form-group"><label class="form-label">Ursache (5×Warum: Warum tritt das Problem auf? …)</label><textarea name="root_cause" class="form-input" rows="3">{{$k.RootCause}}</textarea></div>
       <div class="form-group"><label class="form-label">Messbares Ziel (woran erkennen wir den Erfolg?)</label><textarea name="target" class="form-input" rows="2">{{$k.Target}}</textarea></div>
       <div class="form-group"><label class="form-label">Umsetzung bis</label><input type="date" name="due_date" class="form-input" value="{{$k.DueISO}}"></div>
@@ -336,7 +336,7 @@
     {{else}}{{template "kvp-action-row" (dict "A" .Row "K" $k "D" $d)}}{{end}}
     {{else}}<div class="rec-sub" style="padding:4px 0 8px">Noch keine Maßnahmen.</div>{{end}}
     {{if .CanWork}}
-    <form data-team-scope method="post" action="/kvp/{{$k.ID}}/actions" class="kvp-act-add">
+    <form data-free-day data-team-scope method="post" action="/kvp/{{$k.ID}}/actions" class="kvp-act-add">
       <input name="description" class="form-input" placeholder="Was ist zu tun?" required style="flex:2;min-width:160px">
       <select data-team-select name="responsible_id" class="form-input" required style="flex:1;min-width:140px" aria-label="Verantwortlich"><option value="">Wer?</option>{{range .Users}}<option value="{{.ID}}"{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select>
       {{template "team-all"}}

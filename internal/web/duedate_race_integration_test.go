@@ -133,8 +133,8 @@ func TestDueDateStalePlannedDay(t *testing.T) {
 	e.exec(`INSERT INTO due_shifts (ref_type, ref_id, planned_day, set_day, reason) VALUES ('ticket', $1::uuid, $2::date, $3::date, 'weekend')
 		ON CONFLICT (ref_type, ref_id) DO UPDATE SET planned_day = excluded.planned_day, set_day = excluded.set_day, confirmed_at = NULL`,
 		id, "2027-03-07", dueFriday)
-	w := e.call(e.boss, "/tickets/{id}/due-shift/{action}", "POST", "/tickets/"+id+"/due-shift/reset", dueForm,
-		"set="+dueFriday+"&planned="+dueSaturday, e.h.dueShiftAction(duedate.Ticket))
+	w := e.call(e.boss, "/faelligkeiten/{kind}/{id}/{action}", "POST", "/faelligkeiten/ticket/"+id+"/reset", dueForm,
+		"set="+dueFriday+"&planned="+dueSaturday, e.h.dueShiftAction)
 	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "stale=1") || e.due("tickets", id) != dueFriday {
 		t.Errorf("%d %s %s", w.Code, w.Header().Get("Location"), e.due("tickets", id))
 	}

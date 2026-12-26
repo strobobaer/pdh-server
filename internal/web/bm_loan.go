@@ -10,6 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/duedate"
 	"pdh/internal/modules/inventory"
 )
 
@@ -337,7 +340,16 @@ func (h *Handler) BMLoanExtendWeb(w http.ResponseWriter, r *http.Request) {
 		bmBack(w, r, keep, "", errors.New(tr(lang, "Bitte ein gültiges Datum wählen.")))
 		return
 	}
-	if err := h.inv.BMExtend(r.Context(), id, due, getUser(r).ID, listToday()); err != nil {
+	// freier Tag: Rückfrage (die Zuständigkeit ist mit bmLoanPrep geprüft)
+	check, ok := h.askDay(w, r, duedate.HandInput{RefType: duedate.Loan, ID: id, Day: due})
+	if !ok {
+		return
+	}
+	due = check.Day
+	uid := getUser(r).ID
+	if err := h.inv.BMExtend(r.Context(), id, due, uid, listToday(), func(ctx context.Context, tx pgx.Tx) error {
+		return duedate.Remember(ctx, tx, duedate.Loan, id, check, uid)
+	}); err != nil {
 		bmBack(w, r, keep, "", err)
 		return
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/core/duedate"
 	"pdh/internal/modules/attachments"
 	"pdh/pkg/database"
 )
@@ -672,6 +673,22 @@ func (h *Handler) GaugeSaveWeb(w http.ResponseWriter, r *http.Request) {
 		fail("Dafür fehlt dir das Recht in dieser Abteilung.")
 		return
 	}
+	// freier Tag bei einer beim Anlegen eingetragenen Frist: Rückfrage
+	var check duedate.HandResult
+	if creating && f.next != nil && strings.TrimSpace(r.FormValue("next_due")) != "" {
+		people := []string{}
+		if bareUUIDRe.MatchString(f.responsible) {
+			people = []string{f.responsible}
+		}
+		var ok bool
+		if check, ok = h.askDay(w, r, duedate.HandInput{RefType: duedate.Gauge, People: people, Day: *f.next}); !ok {
+			return
+		}
+		if y, m, d := check.Day.Date(); !check.Day.Equal(duedate.Day(*f.next)) {
+			use := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+			f.next = &use
+		}
+	}
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		fail(plainErr(err))
@@ -706,6 +723,9 @@ func (h *Handler) GaugeSaveWeb(w http.ResponseWriter, r *http.Request) {
 				NULLIF($11,'')::uuid, $12, $13, NULLIF($14,'')::uuid, $15, $16, $17, NULLIF($18,'')::uuid, NULLIF($18,'')::uuid, $19, NULLIF($20,'')::uuid) RETURNING id::text`,
 			f.name, kindID, f.manufacturer, f.serial, f.rng, f.resolution, f.accuracy, f.infra, f.node, f.dept, f.responsible,
 			f.interval, f.lead, f.station.Partner, f.last, f.next, f.notes, uid, f.fixed, f.station.Dept).Scan(&id)
+		if err == nil {
+			err = rememberDay(ctx, tx, duedate.Gauge, id, check, uid)
+		}
 	} else {
 		// Zeile sperren, dann das Recht noch einmal an der jetzigen Abteilung prüfen (sie kann sich geändert haben)
 		var keep gaugeStationRef
