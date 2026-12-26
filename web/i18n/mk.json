@@ -7263,5 +7263,7 @@
   "Die Hauptkostenstelle hat schon Sätze: vorbelegt ist heute, damit ältere Buchungen ihren Satz behalten.": "Главното место на трошок веќе има тарифи: однапред е пополнет денешниот датум, за постарите книжења да ја задржат својата тарифа.",
   "Stundensätze der Dublette:": "Часовни тарифи на дупликатот:",
   "verworfen (bleiben im Verlauf)": "отфрлени (остануваат во историјата)",
-  "davor galt für den behaltenen Eintrag schon der Satz der Hauptkostenstelle": "пред тоа за задржаниот запис веќе важеше тарифата на главното место на трошок"
+  "davor galt für den behaltenen Eintrag schon der Satz der Hauptkostenstelle": "пред тоа за задржаниот запис веќе важеше тарифата на главното место на трошок",
+  "Es gibt weitere Verknüpfungen, die du nicht sehen darfst. Sie gehen beim Löschen ebenfalls verloren.": "Постојат и други врски што не смеете да ги видите. И тие се губат при бришење.",
+  "Gerade wird gebucht – bitte gleich noch einmal versuchen. Nichts gelöscht.": "Во моментов се евидентира – обидете се повторно за кратко. Ништо не е избришано."
 }

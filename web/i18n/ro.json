@@ -7263,5 +7263,7 @@
   "Die Hauptkostenstelle hat schon Sätze: vorbelegt ist heute, damit ältere Buchungen ihren Satz behalten.": "Centrul de cost principal are deja tarife: data de azi este precompletată, pentru ca înregistrările mai vechi să își păstreze tariful.",
   "Stundensätze der Dublette:": "Tarifele orare ale duplicatului:",
   "verworfen (bleiben im Verlauf)": "eliminate (rămân în istoric)",
-  "davor galt für den behaltenen Eintrag schon der Satz der Hauptkostenstelle": "înainte, pentru intrarea păstrată era deja valabil tariful centrului de cost principal"
+  "davor galt für den behaltenen Eintrag schon der Satz der Hauptkostenstelle": "înainte, pentru intrarea păstrată era deja valabil tariful centrului de cost principal",
+  "Es gibt weitere Verknüpfungen, die du nicht sehen darfst. Sie gehen beim Löschen ebenfalls verloren.": "Există și alte legături pe care nu aveți voie să le vedeți. Se pierd și ele la ștergere.",
+  "Gerade wird gebucht – bitte gleich noch einmal versuchen. Nichts gelöscht.": "Se înregistrează chiar acum – încercați din nou imediat. Nimic nu a fost șters."
 }

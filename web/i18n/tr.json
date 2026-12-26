@@ -7263,5 +7263,7 @@
   "Die Hauptkostenstelle hat schon Sätze: vorbelegt ist heute, damit ältere Buchungen ihren Satz behalten.": "Ana masraf yerinin zaten ücretleri var: eski kayıtlar ücretlerini korusun diye bugünün tarihi öndeğerdir.",
   "Stundensätze der Dublette:": "Mükerrer kaydın saat ücretleri:",
   "verworfen (bleiben im Verlauf)": "atılan (geçmişte kalır)",
-  "davor galt für den behaltenen Eintrag schon der Satz der Hauptkostenstelle": "öncesinde korunan kayıt için ana masraf yerinin ücreti geçerliydi"
+  "davor galt für den behaltenen Eintrag schon der Satz der Hauptkostenstelle": "öncesinde korunan kayıt için ana masraf yerinin ücreti geçerliydi",
+  "Es gibt weitere Verknüpfungen, die du nicht sehen darfst. Sie gehen beim Löschen ebenfalls verloren.": "Görmenize izin verilmeyen başka bağlantılar da var. Silme sırasında onlar da kaybolur.",
+  "Gerade wird gebucht – bitte gleich noch einmal versuchen. Nichts gelöscht.": "Şu anda kayıt yapılıyor – lütfen az sonra tekrar deneyin. Hiçbir şey silinmedi."
 }

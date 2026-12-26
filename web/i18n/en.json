@@ -7263,5 +7263,7 @@
   "Die Hauptkostenstelle hat schon Sätze: vorbelegt ist heute, damit ältere Buchungen ihren Satz behalten.": "The main cost center already has rates: today is preset so that older bookings keep their rate.",
   "Stundensätze der Dublette:": "Hourly rates of the duplicate:",
   "verworfen (bleiben im Verlauf)": "discarded (kept in history)",
-  "davor galt für den behaltenen Eintrag schon der Satz der Hauptkostenstelle": "before that the main cost center’s rate already applied to the kept entry"
+  "davor galt für den behaltenen Eintrag schon der Satz der Hauptkostenstelle": "before that the main cost center’s rate already applied to the kept entry",
+  "Es gibt weitere Verknüpfungen, die du nicht sehen darfst. Sie gehen beim Löschen ebenfalls verloren.": "There are further links you are not allowed to see. They are also lost when deleting.",
+  "Gerade wird gebucht – bitte gleich noch einmal versuchen. Nichts gelöscht.": "A booking is in progress – please try again in a moment. Nothing was deleted."
 }

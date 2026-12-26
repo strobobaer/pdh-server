@@ -38,6 +38,9 @@ im Kapitel „Versionen & Updates“ an.
 - Beim Löschantrag stehen auch Ersteller, Anlagedatum, Status, Beschreibung, Verknüpfungen und offene Arbeit vom Terminal; hat die KI Titel oder Beschreibung kürzlich geändert, wird das mit dem früheren Wortlaut angezeigt.
 - Läuft auf der Aufgabe noch Arbeit am Terminal oder kommt während des Löschens eine Buchung oder ein Anhang dazu, wird nicht gelöscht.
 - Die Seite „KI-Zugang“ lässt sich nicht mehr in andere Seiten einbetten.
+- Rechte, Konto und KI-Zugang zählen im Augenblick des Löschens; während des Löschens kommt keine Zeit, Terminal-Arbeit oder Datei mehr dazu.
+- Verknüpfungen, die du nicht sehen darfst, werden beim Löschantrag nur erwähnt, ohne Art und Anzahl.
+- Wird ein KI-Zugang zurückgezogen oder läuft er ab, sind seine Löschanträge sofort erledigt.
 - Zum Bestätigen eines Löschantrags wird jedes Mal dein Kennwort verlangt, mit derselben Bremse gegen Fehlversuche wie bei der Anmeldung; ohne Kennwort (oder bei „Nur SSO“ ohne Ausnahme) lässt sich nur ablehnen.
 
 - Ein Löschantrag gilt 24 Stunden und nur für deine eigene Anmeldung im Browser – nicht mit Schlüssel, App, Terminal, Leitstand oder Karte.
