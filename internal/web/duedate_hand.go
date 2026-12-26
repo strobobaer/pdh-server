@@ -58,6 +58,9 @@ func (h *Handler) bmAskDueDays(w http.ResponseWriter, r *http.Request, person st
 		if err != nil {
 			continue // BMBook meldet das ungültige Datum
 		}
+		if it.DueOn < listToday().Format(dayISO) {
+			continue // Vergangenheit: BMBook lehnt ab
+		}
 		var loanDays int
 		if err := h.db.QueryRow(r.Context(), `SELECT COALESCE(loan_days, 0) FROM spare_parts WHERE id = $1::uuid`, it.PartID).Scan(&loanDays); err == nil &&
 			loanDays > 0 && listToday().AddDate(0, 0, loanDays).Format(dayISO) == it.DueOn {

@@ -341,11 +341,14 @@ func (h *Handler) BMLoanExtendWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// freier Tag: Rückfrage (die Zuständigkeit ist mit bmLoanPrep geprüft)
-	check, ok := h.askDay(w, r, duedate.HandInput{RefType: duedate.Loan, ID: id, Day: due})
-	if !ok {
-		return
+	// (ein Tag in der Vergangenheit wird unten ohne Rückfrage abgelehnt)
+	var check duedate.HandResult
+	if due.Format(dayISO) >= listToday().Format(dayISO) {
+		if check, ok = h.askDay(w, r, duedate.HandInput{RefType: duedate.Loan, ID: id, Day: due}); !ok {
+			return
+		}
+		due = check.Day
 	}
-	due = check.Day
 	uid := getUser(r).ID
 	if err := h.inv.BMExtend(r.Context(), id, due, uid, listToday(), func(ctx context.Context, tx pgx.Tx) error {
 		return duedate.Remember(ctx, tx, duedate.Loan, id, check, uid)

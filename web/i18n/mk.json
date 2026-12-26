@@ -7739,5 +7739,15 @@
   "ausgeblendet – keine Berechtigung": "скриено – нема дозвола",
   "Zurücknehmen würde die Checkliste löschen – das darf nur, wer die Wartung verwaltet.": "Враќањето би ја избришало листата за проверка – тоа смее само администраторот на одржувањето.",
   "Nicht übernommen – inzwischen geändert. Bitte die KI einen neuen Vorschlag machen lassen.": "Не е преземено – во меѓувреме е изменето. Нека ВИ направи нов предлог.",
-  "Zurücknehmen würde den Meldetext löschen – das darf nur, wer die Anlagen verwaltet.": "Враќањето би го избришало текстот за пријава – тоа смее само администраторот на постројките."
+  "Zurücknehmen würde den Meldetext löschen – das darf nur, wer die Anlagen verwaltet.": "Враќањето би го избришало текстот за пријава – тоа смее само администраторот на постројките.",
+  "Prüftermin": "Термин за проверка",
+  "Prüftermin (Arbeitstag)": "Термин за проверка (работен ден)",
+  "Leihe (Rückgabe)": "Позајмица (враќање)",
+  "Meilenstein": "Пресвртница",
+  "KVP-Rückmeldung": "КВП повратна информација",
+  "KVP-Maßnahme": "КВП мерка",
+  "Dokumentenprüfung": "Проверка на документ",
+  "Wiedervorlage Ticket": "Повторен потсетник – тикет",
+  "Wiedervorlage Aufgabe": "Повторен потсетник – задача",
+  "Wiedervorlage Wartung": "Повторен потсетник – одржување"
 }

@@ -127,6 +127,8 @@ type Options struct {
 	Quiet   bool      // beim Anlegen: kein Verlaufseintrag
 	Initial bool      // Umstellung nach dem Update: Handtermine erkennen und stehen lassen
 	By      string    // wer geändert hat ("" = der Nachlauf)
+	// Computed: den Termin hat niemand gewählt (Vorgabe), auch bei Arten, die sonst als Handtermin gelten.
+	Computed bool
 }
 
 // Change: was der Abgleich getan hat (Changed=false: nichts).
@@ -154,6 +156,17 @@ func Reconcile(ctx context.Context, db Beginner, refType, id string, o Options) 
 		return Change{}, err
 	}
 	return ch, nil
+}
+
+// ApplyDefault legt eine Vorgabe, die niemand gewählt hat (Wiedervorlage am Terminal), ohne Nachfrage an einen
+// Arbeitstag. Wie Apply; Fehler werden nur protokolliert.
+func ApplyDefault(ctx context.Context, db Beginner, refType, id string) (time.Time, bool) {
+	ch, err := Reconcile(ctx, db, refType, id, Options{Computed: true})
+	if err != nil {
+		log.Warn().Err(err).Str("bereich", "faelligkeit").Str("art", refType).Str("id", id).Msg("arbeitstag nicht geprüft, datum bleibt")
+		return time.Time{}, false
+	}
+	return ch.New, ch.Changed
 }
 
 // Apply: Reconcile nach dem Anlegen oder nach dem Wegfall eines Grundes; ein Fehler wird nur protokolliert.
@@ -221,7 +234,7 @@ func reconcile(ctx context.Context, tx pgx.Tx, refType, id string, o Options) (C
 		}
 	}
 	if !valid {
-		hand := rec.manual
+		hand := rec.manual && !o.Computed
 		if !hand && o.Initial {
 			if hand, err = handInHistory(ctx, tx, refType, id); err != nil {
 				return none, err

@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"pdh/internal/core/duedate"
 	"pdh/internal/core/users"
 	"pdh/internal/modules/faults"
 	"pdh/internal/modules/maintenance"
@@ -79,6 +80,7 @@ func (e *workMoveEnv) post(u *users.User, path, body string) (int, map[string]an
 	e.t.Helper()
 	req := httptest.NewRequest("POST", path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(duedate.HeaderAnswer, "keep") // freier Tag: die Rückfrage prüft duedate_kinds
 	req = withUser(req, u)
 	rec := httptest.NewRecorder()
 	e.router.ServeHTTP(rec, req)

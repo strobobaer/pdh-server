@@ -323,3 +323,21 @@ func TestDueDateKindsSight(t *testing.T) {
 		t.Error("fremde Abteilung sichtbar")
 	}
 }
+
+// Am Terminal wählt niemand ein Datum: die Wiedervorlage liegt ohne Nachfrage an einem Arbeitstag.
+func TestDueDateTerminalWaitDefault(t *testing.T) {
+	e := newDueEnv(t)
+	id := e.ticket(e.asset, time.Now().AddDate(0, 0, 40).Format(dayISO))
+	e.exec(`UPDATE tickets SET status = 'in_progress' WHERE id = $1::uuid`, id)
+	until, _ := time.ParseInLocation(dayISO, dueSaturday, duedate.Location)
+	changed, err := e.h.vorgSetWaiting(e.ctx, vorgMustKind("ticket"), id, until, "Wiedervorlage "+until.Format("02.01.2006"), e.boss.ID, "terminal", "", nil)
+	if err != nil || !changed {
+		t.Fatalf("warten: %v %v", changed, err)
+	}
+	if got := e.date(`SELECT wait_until FROM tickets WHERE id = $1::uuid`, id); got != dueFriday {
+		t.Errorf("Wiedervorlage: %s", got)
+	}
+	if n := e.id(`SELECT count(*)::text FROM record_history WHERE ref_id = $1::uuid AND message = 'Wiedervorlage 05.03.2027'`, id); n != "1" {
+		t.Errorf("Verlauf nennt nicht den gesetzten Tag: %s", n)
+	}
+}

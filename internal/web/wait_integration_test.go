@@ -31,6 +31,7 @@ func (e *workMoveEnv) form(u *users.User, path, body string) (int, map[string]an
 	e.t.Helper()
 	req := httptest.NewRequest("POST", path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set(duedate.HeaderAnswer, "keep") // freier Tag: die Rückfrage prüft duedate_kinds
 	rec := httptest.NewRecorder()
 	e.router.ServeHTTP(rec, withUser(req, u))
 	var m map[string]any

@@ -88,6 +88,7 @@ type GaugeDetailData struct {
 	Events       []gaugeEvent
 	Files        []gaugeCalibRow // Kalibrierungen mit Schein (Reiter Dokumente)
 	TaskTitle    string
+	WorkDay      string // Prüftermin an einem Arbeitstag vor der Frist (leer: am Tag der Frist)
 	TicketID     string // Ticket zur jüngsten Kalibrierung „außerhalb der Toleranz“
 	MayTicket    bool   // Knopf „Ticket anlegen“ zeigen
 	Today        string
@@ -387,6 +388,12 @@ func (h *Handler) GaugePage(w http.ResponseWriter, r *http.Request) {
 		d.Tab = "overview"
 	}
 	d.HeadName = g.Name
+	if g.NextDue != nil {
+		day, err := duedate.EffectiveDay(r.Context(), h.db, duedate.Gauge, id)
+		if err == nil && !day.IsZero() && day.Format(dayISO) != fmtDayISO(g.NextDue) {
+			d.WorkDay = day.Format("02.01.2006")
+		}
+	}
 	d.Brief = h.gaugeBriefBase(r, g)
 	d.Brief.OnDetail = true // "Öffnen" führte auf dieselbe Seite
 	d.Brief.Frame = d.NewFrame

@@ -15,6 +15,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"pdh/internal/core/duedate"
 	"pdh/internal/core/users"
 )
 
@@ -22,6 +23,7 @@ func (e *workMoveEnv) complete(u *users.User, kind, id, body string) int {
 	e.t.Helper()
 	req := httptest.NewRequest(http.MethodPost, "/complete/"+kind+"/"+id, bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(duedate.HeaderAnswer, "keep")
 	rc := chi.NewRouteContext()
 	rc.URLParams.Add("type", kind)
 	rc.URLParams.Add("id", id)
@@ -50,7 +52,7 @@ func (e *workMoveEnv) cleanTicket(id string) {
 // das Bearbeiten-Recht allein (damit öffnet der Assistent) reicht nicht.
 func TestCompletionTargetNeedsOwnRecord(t *testing.T) {
 	e := newWorkMoveEnv(t)
-	body := `{"comment":"Auf Teile gewartet","minutes":15,"target":"pending","wait_until":"2099-01-01"}`
+	body := `{"comment":"Auf Teile gewartet","minutes":15,"target":"pending","wait_until":"2099-01-02"}`
 
 	foreign := e.ticket("Fremd", "open", e.other)
 	unassigned := e.ticket("Niemand", "open", "")
@@ -100,7 +102,7 @@ func TestCompletionTargetConcurrent(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			codes[i] = e.complete(e.workerU, "ticket", tk, `{"comment":"Gleichzeitig","minutes":10,"target":"pending","wait_until":"2099-01-01"}`)
+			codes[i] = e.complete(e.workerU, "ticket", tk, `{"comment":"Gleichzeitig","minutes":10,"target":"pending","wait_until":"2099-01-02"}`)
 		}(i)
 	}
 	wg.Wait()
@@ -139,7 +141,7 @@ func TestCompletionTargetChangedBooksNothing(t *testing.T) {
 		_, err := e.pool.Exec(e.ctx, `UPDATE tickets SET status = 'pending' WHERE id = $1::uuid`, tk)
 		return err
 	}())
-	if code := e.complete(e.workerU, "ticket", tk, `{"comment":"zu spät","minutes":10,"target":"pending","wait_until":"2099-01-01"}`); code != http.StatusConflict {
+	if code := e.complete(e.workerU, "ticket", tk, `{"comment":"zu spät","minutes":10,"target":"pending","wait_until":"2099-01-02"}`); code != http.StatusConflict {
 		t.Fatalf("schon dort: %d, erwartet 409", code)
 	}
 	if m := e.minutes(e.worker, "ticket", tk); m != 0 {

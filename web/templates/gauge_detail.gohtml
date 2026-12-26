@@ -96,6 +96,7 @@
   {{else}}
   <div class="lb-f"><span>{{t "Letzte Kalibrierung"}}</span><b>{{or .G.LastCalText "–"}}</b></div>
   <div class="lb-f"><span>{{t "Nächste Frist"}}</span><b>{{or .G.NextDueText "–"}}</b>
+    {{with .WorkDay}}<span class="rec-sub">{{t "Prüftermin (Arbeitstag)"}}: {{.}}</span>{{end}}
     <span class="rec-sub">{{t "Die Frist ändert sich nur durch eine Kalibrierung. Ein geändertes Intervall gilt ab der nächsten Kalibrierung."}}</span></div>
   {{end}}
   {{template "gauge-station" (dict "Source" (.Form.Get "calib_source") "Field" "calib_partner_id" "Partner" .G.CalibPartnerID "Dept" .G.CalibDeptID "Partners" .Partners "Labs" .Labs "CanAdd" .CanDirectoryEdit)}}
