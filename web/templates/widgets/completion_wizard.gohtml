@@ -977,7 +977,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       msg('err', e.message); $('cw-finish').disabled = !cur.info.can_finish; $('cw-more').disabled = $('cw-move').disabled = $('cw-wait').disabled = $('cw-waitsave').disabled = false;
     }
   };
-  document.addEventListener('keydown', e => { if(e.key === 'Escape' && S) cwClose(); });
+  document.addEventListener('keydown', e => { if(e.key === 'Escape' && S && !document.documentElement.classList.contains('pdh-ask-open')) cwClose(); });
 })();
 </script>
 {{end}}

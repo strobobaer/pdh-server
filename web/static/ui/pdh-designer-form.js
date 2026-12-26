@@ -356,7 +356,12 @@
       if (view.part !== 'body') { say(T('Wähle zuerst eine Seite.'), true); return; }
       stash();
       var n = S.pages[view.page].length;
-      var drop = function () { S.pages.splice(view.page, 1); S.ext.splice(view.page, 1); view.page = Math.max(0, view.page - 1); setDirty(true); build(); };
+      var page = S.pages[view.page]; // vor der Rückfrage merken
+      var drop = function () {
+        var i = S.pages.indexOf(page);
+        if (i < 0 || S.pages.length < 2) return;
+        S.pages.splice(i, 1); S.ext.splice(i, 1); view.page = Math.max(0, i - 1); setDirty(true); build();
+      };
       if (!n) { drop(); return; }
       // Rückfrage im PDH-Fenster; ohne das Fenster (Logiktests) fragt der Browser
       var q = T('Die Seite hat {n} Objekte. Wirklich entfernen?').replace('{n}', n);

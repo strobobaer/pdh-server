@@ -25,7 +25,7 @@
 {{end}}
 
 {{define "esppdh-build"}}
-<div id="esp-build-{{.ID}}" class="esp-build"{{if .Active}} hx-get="/import/esppdh/{{.DeviceID}}/build/{{.ID}}?poll=1" hx-trigger="every 2s" hx-swap="outerHTML"{{end}}>
+<div id="esp-build-{{.ID}}" class="esp-build"{{if .Active}} hx-get="/import/esppdh/{{.DeviceID}}/build/{{.ID}}?poll=1" hx-trigger="every 2s [!document.documentElement.classList.contains('pdh-ask-open')]" hx-swap="outerHTML"{{end}}>
   <div class="esp-build-head">
     <span class="badge {{.Badge}}">{{if .Active}}<i class="ti ti-loader-2" aria-hidden="true"></i>&nbsp;{{end}}{{.StatusLabel}}</span>
     <span class="esp-wrap">Lauf vom {{.When}}{{with .By}} · {{.}}{{end}}{{with .Took}} · Dauer {{.}}{{end}}</span>

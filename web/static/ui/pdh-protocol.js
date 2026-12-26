@@ -36,11 +36,18 @@
   }
   // Rückfrage im PDH-Fenster (pdh-dialog.js); ohne das Fenster (Logiktests) fragt der Browser
   function ask(q) { return window.pdhConfirm ? window.pdhConfirm(q) : Promise.resolve(window.confirm(q)); }
-  function bulk(what, confirmed) {
+  function picked(f) { return selected(f).map(function (c) { return c.value; }).join(','); }
+  // asked: Formular und Auswahl, nach denen gefragt wurde
+  function bulk(what, asked) {
     var f = form();
+    if (asked && (f !== asked.form || picked(f) !== asked.ids)) {
+      if (window.setGlobalStatus) window.setGlobalStatus('error', window.pdhT ? window.pdhT('Nicht ausgeführt') : 'Nicht ausgeführt');
+      return;
+    }
     if (!f || why(f, what, selected(f))) return;
-    if (what === 'release' && !confirmed) {
-      ask(f.getAttribute('data-confirm-release')).then(function (ok) { if (ok) bulk(what, true); });
+    if (what === 'release' && !asked) {
+      var now = { form: f, ids: picked(f) };
+      ask(f.getAttribute('data-confirm-release')).then(function (ok) { if (ok) bulk(what, now); });
       return;
     }
     if (what === 'send') {

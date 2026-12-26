@@ -30,6 +30,10 @@ im Kapitel „Versionen & Updates“ an.
 - „Speichern“ im Menüband legt keine Meilensteine, Projektmitglieder oder KVP-Maßnahmen mehr an; beim geplanten Stillstand speichert es „Zeitraum ändern“.
 - Die Update-Anzeige im Verbund lädt nicht nach, solange eine Rückfrage offen ist.
 - „Abfrage löschen“: Die Taste Esc bei der zweiten Frage bricht ab, statt die Abfrage zu löschen.
+- Lädt eine Karte oder Seite nach, während eine Rückfrage offen ist, wird nichts anderes ausgeführt: Die Karte wartet, sonst erscheint „Nicht ausgeführt“.
+- Bei Protokoll-Freigabe und „Seite entfernen“ im Gestalter gilt die Auswahl, nach der gefragt wurde.
+- „Wartung abbrechen“ auf der Sperrseite fragt wieder nach.
+- Die Taste Esc in einer Rückfrage schließt nicht mehr den Abschluss-Assistenten dahinter.
 
 ## [0.82.442] – 2026-12-26
 

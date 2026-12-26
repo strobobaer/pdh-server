@@ -59,18 +59,19 @@ func TestDialogWiring(t *testing.T) {
 // (Rückfall ohne pdh-dialog.js auf eigenständigen Seiten und in Logiktests; pdh-settings.js fragt mitten im Senden, pdh-book.js hält mit dem Fenster die laufende Buchung an
 // und braucht die Antwort sofort). Neue Stellen nicht eintragen, sondern umstellen.
 var allowedConfirm = map[string]int{
-	"static/ui/pdh-designer-form.js": 1,
-	"static/ui/pdh-designer-slide.js": 1,
-	"static/ui/pdh-book.js": 2,
-	"static/ui/pdh-frame.js": 1,
-	"static/ui/pdh-protocol.js": 1,
-	"static/ui/pdh-raster.js": 1,
-	"static/ui/pdh-settings.js": 1,
-	"static/ui/pdh-signature.js": 1,
-	"static/ui/pdh-std.js": 1,
-	"static/ui/pdh-stocktake.js": 1,
-	"static/ui/pdh-time-manual.js": 1,
+	"static/ui/pdh-designer-form.js":             1,
+	"static/ui/pdh-designer-slide.js":            1,
+	"static/ui/pdh-book.js":                      2,
+	"static/ui/pdh-frame.js":                     1,
+	"static/ui/pdh-protocol.js":                  1,
+	"static/ui/pdh-raster.js":                    1,
+	"static/ui/pdh-settings.js":                  1,
+	"static/ui/pdh-signature.js":                 1,
+	"static/ui/pdh-std.js":                       1,
+	"static/ui/pdh-stocktake.js":                 1,
+	"static/ui/pdh-time-manual.js":               1,
 	"templates/widgets/completion_wizard.gohtml": 1,
+	"templates/maint_lock.gohtml":                1, // Sperrseite ohne pdh-dialog.js
 }
 
 var confirmCall = regexp.MustCompile(`(^|[^A-Za-z0-9_$])confirm\s*\(`)
@@ -138,5 +139,82 @@ func TestDialogNode(t *testing.T) {
 	out, err := exec.Command(node, "--test", filepath.Join("..", "..", "web", "static", "ui", "pdh-dialog.test.mjs")).CombinedOutput()
 	if err != nil {
 		t.Fatalf("node --test: %v\n%s", err, out)
+	}
+}
+
+// Jede eigenständige Seite, die (auch über eingebundene Vorlagen) eine PDH-Rückfrage nutzt, lädt pdh-dialog.js;
+// sonst läuft die Aktion ungefragt.
+func TestConfirmPagesLoadDialog(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("..", "..", "web", "templates", "*.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	widgets, _ := filepath.Glob(filepath.Join("..", "..", "web", "templates", "widgets", "*.gohtml"))
+	src, defines, file := map[string]string{}, map[string]string{}, map[string]string{}
+	define := regexp.MustCompile(`\{\{-?\s*define\s+"([^"]+)"`)
+	include := regexp.MustCompile(`\{\{-?\s*(?:template|block)\s+"([^"]+)"`)
+	for _, f := range append(files, widgets...) {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		src[f] = string(b)
+		// je define-Block (bis zum nächsten), damit nicht die ganze Datei als eingebunden zählt
+		m := define.FindAllStringSubmatchIndex(src[f], -1)
+		for i, x := range m {
+			end := len(src[f])
+			if i+1 < len(m) {
+				end = m[i+1][0]
+			}
+			if name := src[f][x[2]:x[3]]; name != "content" {
+				defines[name], file[name] = src[f][x[0]:end], f
+			}
+		}
+	}
+	// der allgemeine Knopf (action_buttons.gohtml) fragt nur, wenn der Aufrufer „Confirm“ übergibt
+	uses := regexp.MustCompile(`data-pdh-confirm=|pdhSubmitAsk\(|\(dict [^\n]*"Confirm" `)
+	const generic = `data-pdh-confirm="{{.Confirm}}"`
+	pages := 0
+	for _, f := range files {
+		if !strings.Contains(strings.ToLower(src[f]), "<!doctype") {
+			continue
+		}
+		pages++
+		seen, asks, loads := map[string]bool{}, "", false
+		type part struct{ from, body string }
+		todo := []part{{f, src[f]}}
+		for len(todo) > 0 {
+			cur := todo[0]
+			todo = todo[1:]
+			if uses.MatchString(strings.ReplaceAll(cur.body, generic, "")) {
+				asks = cur.from
+			}
+			loads = loads || strings.Contains(cur.body, "pdh-dialog.js")
+			for _, m := range include.FindAllStringSubmatch(cur.body, -1) {
+				if d, ok := defines[m[1]]; ok && !seen[m[1]] {
+					seen[m[1]] = true
+					todo = append(todo, part{file[m[1]], d})
+				}
+			}
+		}
+		if asks != "" && !loads {
+			t.Errorf("%s: Rückfrage in %s, aber pdh-dialog.js wird nicht geladen", filepath.Base(f), filepath.Base(asks))
+		}
+	}
+	if pages == 0 {
+		t.Fatal("keine eigenständigen Seiten gefunden")
+	}
+}
+
+// Nachladende Karten mit Rückfrage fragen nicht ab, solange die Frage offen ist.
+func TestConfirmCardsPauseWhileAsking(t *testing.T) {
+	for _, name := range []string{"ha.gohtml", "esppdh_build.gohtml", "os_update_card.gohtml"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "widgets", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !regexp.MustCompile(`hx-trigger="every \ds \[!document\.documentElement\.classList\.contains\('pdh-ask-open'\)\]"`).Match(b) {
+			t.Errorf("%s: Abruf läuft bei offener Rückfrage weiter", name)
+		}
 	}
 }

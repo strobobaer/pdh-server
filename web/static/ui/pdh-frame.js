@@ -264,7 +264,8 @@
   // Formular-Eintrag im Band mit Rückfrage (z. B. „Server neu starten“): erst fragen, dann senden
   window.addEventListener('submit', function (e) {
     var f = e.target, q = f && f.dataset ? f.dataset.ribbonConfirm : '';
-    if (q && f.classList.contains('ribbon-form') && window.pdhSubmitAsk) window.pdhSubmitAsk(e, q);
+    if (!q || !f.classList.contains('ribbon-form')) return;
+    if (window.pdhSubmitAsk) window.pdhSubmitAsk(e, q); else e.preventDefault(); // ohne Rückfrage nie senden
   }, true);
   function treeEdit(on) {
     document.documentElement.classList.toggle('tree-edit', on);

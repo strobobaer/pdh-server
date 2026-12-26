@@ -57,6 +57,7 @@
   }
 
   var queue = Promise.resolve();
+  var asked = null; // Element, nach dem das offene Fenster fragt
 
   function ask(o) {
     var run = function () { return new Promise(function (resolve) { open(o, resolve); }); };
@@ -67,6 +68,7 @@
 
   function open(o, done) {
     var opener = document.activeElement;
+    asked = o.el || opener;
     var d = document.createElement('dialog');
     d.className = 'pdh-ask' + (o.danger ? ' pdh-ask-danger' : '');
     d.setAttribute('aria-labelledby', 'pdh-ask-title');
@@ -87,6 +89,7 @@
     var result = null, finished = false; // null: ohne Knopf geschlossen (Escape)
     var finish = function () {
       if (finished) return; finished = true;
+      asked = null;
       document.documentElement.classList.remove('pdh-ask-open');
       if (d.parentNode) d.parentNode.removeChild(d);
       try { if (opener && opener.focus && document.contains(opener)) opener.focus(); } catch (e) { /* Auslöser weg */ }
@@ -129,6 +132,22 @@
   }
   // „Abbrechen“ melden: ein Speichern über das Menüband (pdh-save.js, pdh-settings.js) wartet sonst weiter
   function cancelled(el) { try { el.dispatchEvent(new Event('pdh:confirm-cancel', { bubbles: true })); } catch (e) { /* ohne Ereignisse */ } }
+  // Inzwischen neu geladen oder ersetzt: nichts ausführen, aber nicht still verschlucken
+  function notDone(el) {
+    cancelled(el.isConnected === false ? document : el);
+    if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('error', T('Nicht ausgeführt'));
+  }
+  // Dasselbe Formular mit demselben Knopf absenden; ein ersetzter Knopf würde requestSubmit werfen lassen
+  function send(f, sub) {
+    if (f.isConnected === false || (sub && (sub.isConnected === false || (sub.form !== undefined && sub.form !== f)))) { notDone(f); return; }
+    released.add(f);
+    try { if (f.requestSubmit) f.requestSubmit(sub || undefined); else f.submit(); } finally { released.delete(f); }
+  }
+  // Nachladende Karten (htmx) ersetzen das gefragte Element nicht, solange die Frage offen ist; der nächste Abruf holt es nach
+  document.addEventListener('htmx:beforeSwap', function (e) {
+    var t = e.detail && e.detail.target;
+    if (asked && t && t.contains && t.contains(asked)) e.detail.shouldSwap = false;
+  });
   function holder(t) { return t && t.closest ? t.closest('[data-pdh-confirm]') : null; }
 
   document.addEventListener('submit', function (e) {
@@ -136,10 +155,11 @@
     if (!f || !f.getAttribute || !f.hasAttribute('data-pdh-confirm') || released.has(f)) return;
     e.preventDefault(); e.stopImmediatePropagation();
     var sub = e.submitter || null;
-    ask(optsFor(f, sub)).then(function (ok) {
+    var o = optsFor(f, sub);
+    o.el = f;
+    ask(o).then(function (ok) {
       if (!ok) { cancelled(f); return; }
-      released.add(f);
-      try { if (f.requestSubmit) f.requestSubmit(sub || undefined); else f.submit(); } finally { released.delete(f); }
+      send(f, sub);
     });
   }, true);
 
@@ -147,8 +167,11 @@
     var el = holder(e.target);
     if (!el || el.tagName === 'FORM' || released.has(el)) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    ask(optsFor(el, el)).then(function (ok) {
+    var o = optsFor(el, el);
+    o.el = el;
+    ask(o).then(function (ok) {
       if (!ok) return;
+      if (el.isConnected === false) { notDone(el); return; }
       released.add(el);
       try { el.click(); } finally { released.delete(el); }
     });
@@ -171,7 +194,12 @@
       var label = (el.textContent || '').replace(/\s+/g, ' ').trim();
       if (label && label.length <= 24 && !/^(ok|ja|weiter)$/i.test(label)) d.ok = label;
     }
-    ask(d).then(function (ok) { if (ok) e.detail.issueRequest(true); else cancelled(el); });
+    d.el = el;
+    ask(d).then(function (ok) {
+      if (!ok) cancelled(el);
+      else if (el && el.isConnected === false) notDone(el);
+      else e.detail.issueRequest(true);
+    });
   });
 
   // ---- Formulare, deren Frage erst beim Absenden feststeht: onsubmit="return pdhSubmitAsk(event, '…?')" ----------------
@@ -181,15 +209,11 @@
     if (!msg || released.has(f)) return true;
     e.preventDefault(); e.stopImmediatePropagation();
     var sub = e.submitter || null;
-    ask(describe(String(msg), { ok: sub ? (sub.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 24) : '' })).then(function (ok) {
+    var o = describe(String(msg), { ok: sub ? (sub.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 24) : '' });
+    o.el = f;
+    ask(o).then(function (ok) {
       if (!ok) { cancelled(f); return; }
-      if (f.isConnected === false) { // inzwischen neu geladen: nicht still verschlucken
-        cancelled(f);
-        if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('error', T('Nicht ausgeführt'));
-        return;
-      }
-      released.add(f);
-      try { f.requestSubmit(sub || undefined); } finally { released.delete(f); }
+      send(f, sub);
     });
     return false;
   };
