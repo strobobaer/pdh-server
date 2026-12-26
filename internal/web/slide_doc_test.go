@@ -21,6 +21,9 @@ func slideFixtures() []terminalSlide {
 		}
 		s := base
 		s.Kind = k
+		if k == slideKindMilestones {
+			s.ProjectID = "44444444-4444-4444-4444-444444444444"
+		}
 		out = append(out, s)
 	}
 	return out
@@ -29,8 +32,8 @@ func slideFixtures() []terminalSlide {
 // Jede Folienart überlebt den Weg Spalten -> Live-Objekt -> Dokument (JSON) -> Spalten unverändert.
 func TestSlideLiveRoundtripAllKinds(t *testing.T) {
 	fx := slideFixtures()
-	if len(fx) != 15 {
-		t.Fatalf("%d Folienarten, want 15", len(fx))
+	if len(fx) != 16 {
+		t.Fatalf("%d Folienarten, want 16", len(fx))
 	}
 	for _, s := range fx {
 		def := document.SlideLiveDefinition(liveOf(s))

@@ -46,6 +46,7 @@
     <a class="btn btn-small btn-primary" href="/terminal-slides/new?kind=plan_maint"><i class="ti {{kindIcon "maintenance_task"}}" aria-hidden="true"></i> Wartungsplanung</a>
     <a class="btn btn-small btn-primary" href="/terminal-slides/new?kind=tasks"><i class="ti {{kindIcon "task"}}" aria-hidden="true"></i> Aufgaben</a>
     <a class="btn btn-small btn-primary" href="/terminal-slides/new?kind=projects_year"><i class="ti {{kindIcon "project"}}" aria-hidden="true"></i> Projekte</a>
+    {{if .NewFrame}}<a class="btn btn-small btn-primary" href="/terminal-slides/new?kind=milestones"><i class="ti ti-diamond" aria-hidden="true"></i> Meilensteine</a>{{end}}
   </div>
 </div>
 

@@ -72,7 +72,7 @@ func isSlideInfo(info KindInfo) bool {
 
 // LiveKinds: die Arten, die ein Live-Objekt einer Folie haben kann (Folienarten des Infobildschirms).
 var LiveKinds = []string{"image", "text", "vorgaenge", "stats_faults", "stats_tickets", "stats_setup", "stats_downtime", "grafana", "website",
-	"plan_shifts", "plan_absences", "plan_duties", "plan_maint", "tasks", "projects_year"}
+	"plan_shifts", "plan_absences", "plan_duties", "plan_maint", "tasks", "projects_year", "milestones"}
 
 // EmbedLiveKinds: die Arten, die als Live-Objekt in einer frei gestalteten Folie stehen dürfen (Paket 2 des Designers). Rahmen
 // (Grafana, Website) und die Bildfolie gehören nicht dazu: ihre frame-src-Regel hängt an den Zeilen des Infobildschirms.

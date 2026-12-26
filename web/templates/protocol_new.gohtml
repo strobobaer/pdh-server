@@ -13,7 +13,8 @@
   <a class="btn btn-small{{if eq .Kind "maintenance"}} btn-primary{{end}}" href="/protocols/new?art=maintenance"><i class="ti {{kindIcon "maintenance_task"}}"></i> {{t "Wartungsprotokoll"}}</a>
   <a class="btn btn-small{{if eq .Kind "time"}} btn-primary{{end}}" href="/protocols/new?art=time"><i class="ti ti-clock"></i> {{t "Zeitprotokoll"}}</a>
   {{if .NewFrame}}<a class="btn btn-small{{if eq .Kind "week"}} btn-primary{{end}}" href="/protocols/new?art=week"><i class="ti ti-calendar-stats"></i> {{t "Wochenbericht Vorgänge"}}</a>
-  <a class="btn btn-small{{if eq .Kind "planning"}} btn-primary{{end}}" href="/protocols/new?art=planning"><i class="ti ti-calendar-event"></i> {{t "Vorgangsplanung"}}</a>{{end}}
+  <a class="btn btn-small{{if eq .Kind "planning"}} btn-primary{{end}}" href="/protocols/new?art=planning"><i class="ti ti-calendar-event"></i> {{t "Vorgangsplanung"}}</a>
+  <a class="btn btn-small{{if eq .Kind "project"}} btn-primary{{end}}" href="/protocols/new?art=project"><i class="ti {{kindIcon "project"}}"></i> {{t "Projektprotokoll"}}</a>{{end}}
 </p>
 
 {{if eq .Kind "maintenance"}}
@@ -36,7 +37,7 @@
   </table>
   {{else}}<div class="lb-empty">{{t "Keine abgeschlossenen Aufträge gefunden."}}</div>{{end}}
 </div>
-{{else}}
+{{else if eq .Kind "time"}}
 <form class="card proto-time" method="POST" action="/protocols">
   <input type="hidden" name="art" value="time">
   <label>{{t "Wessen Zeiten"}}
@@ -81,6 +82,22 @@
     {{range .Types}}<label class="proto-check"><input type="checkbox" name="type" value="{{.ID}}"{{if .Selected}} checked{{end}}> {{.Name}}</label>{{end}}
   </fieldset>
   <p class="proto-muted">{{t "Gilt je nach Wahl die Abteilung oder die Anlage darunter. Der Bericht enthält nur, was du sehen darfst; fehlt etwas, steht „Auszug“ daran."}}</p>
+  <button type="submit" class="btn btn-primary"><i class="ti ti-file-plus"></i> {{t "Entwurf erstellen"}}</button>
+</form>
+{{end}}
+{{if eq .Kind "project"}}
+<form class="card proto-time" method="POST" action="/protocols">
+  <input type="hidden" name="art" value="project">
+  <label>{{t "Projekt"}}<select name="project" class="form-input" required>{{range .Projects}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+  <label>{{t "Von (leer = seit Projektbeginn)"}}<input type="date" name="von" value="{{.From}}" class="form-input"></label>
+  <label>{{t "Bis (leer = heute)"}}<input type="date" name="bis" value="{{.To}}" class="form-input"></label>
+  <fieldset class="proto-days">
+    <legend>{{t "Abschnitte"}}</legend>
+    {{range .Types}}<label class="proto-check"><input type="checkbox" name="type" value="{{.ID}}"{{if .Selected}} checked{{end}}> {{.Name}}</label>{{end}}
+  </fieldset>
+  <label>{{t "Teilnehmende"}}<textarea name="participants" rows="3" maxlength="4000" class="form-input">{{.Participants}}</textarea></label>
+  <label>{{t "Beschlüsse"}}<textarea name="decisions" rows="5" maxlength="4000" class="form-input">{{.Decisions}}</textarea></label>
+  <p class="proto-muted">{{t "Nur „Meilensteine“ gewählt ergibt das Meilensteinprotokoll. Mit der Freigabe werden die Termine der Meilensteine festgesetzt."}}</p>
   <button type="submit" class="btn btn-primary"><i class="ti ti-file-plus"></i> {{t "Entwurf erstellen"}}</button>
 </form>
 {{end}}

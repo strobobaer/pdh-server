@@ -293,7 +293,7 @@
     var start = typeof i === 'number' && i >= 0 && i < n ? i : 0;
     for (var k = 0; k < n; k++) {
       var j = (start + k) % n;
-      if (!(offline && slides[j] && (slides[j].kind === 'website' || /^(plan_.*|tasks|projects_year)$/.test(String(slides[j].kind)) || slideHasData(slides[j])))) return j;
+      if (!(offline && slides[j] && (slides[j].kind === 'website' || /^(plan_.*|tasks|projects_year|milestones)$/.test(String(slides[j].kind)) || slideHasData(slides[j])))) return j;
     }
     return -1;
   }
@@ -574,6 +574,32 @@
     }
     return box;
   };
+  // Meilensteine eines Projekts: Name und Termin, keine Personen.
+  var drawMilestones = function (s) {
+    var m = s.ms || {};
+    var box = el('div', 'g-tk');
+    box.appendChild(el('h1', null, s.title || (T('Meilensteine') + (m.project ? ' – ' + m.project : ''))));
+    var items = Array.isArray(m.items) ? m.items : [];
+    if (!items.length) {
+      box.appendChild(el('div', 'g-plan-empty', T('Keine Meilensteine')));
+      return box;
+    }
+    var cols = el('div', 'g-tk-cols');
+    var block = el('section', 'g-tk-block');
+    items.forEach(function (it) {
+      var row = el('div', 'g-tk-item' + (it.late ? ' late' : ''));
+      var head = el('div', 'g-tk-title');
+      if (it.late) head.appendChild(el('span', 'g-tk-badge', T('überfällig')));
+      head.appendChild(document.createTextNode(String(it.name || '')));
+      row.appendChild(head);
+      row.appendChild(el('div', 'g-tk-meta', String(it.date || '') + (it.done ? ' · ' + T('erreicht') : '')));
+      block.appendChild(row);
+    });
+    if (m.more > 0) block.appendChild(el('div', 'g-tk-meta', T('+%d weitere').replace('%d', m.more)));
+    cols.appendChild(block);
+    box.appendChild(cols);
+    return box;
+  };
   // Vorgänge-Folie: Kacheln Störungen und Tickets.
   var drawVorg = function (s) {
     var g = el('div', 'g-vorg');
@@ -594,6 +620,7 @@
     if (/^plan_/.test(k)) return drawPlan(s);
     if (k === 'tasks') return drawTasks(s);
     if (k === 'projects_year') return drawYear(s);
+    if (k === 'milestones') return drawMilestones(s);
     return null;
   };
 
@@ -709,6 +736,8 @@
         stage.appendChild(drawTasks(s));
       } else if (s.kind === 'projects_year') {
         stage.appendChild(drawYear(s));
+      } else if (s.kind === 'milestones') {
+        stage.appendChild(drawMilestones(s));
       } else if (s.kind === 'dokument') {
         stage.appendChild(drawDoc(s));
       } else if (s.kind === 'vorgaenge') {
@@ -728,7 +757,7 @@
     // Keine Verbindung zu PDH (oder zum Netz): Website-Folien werden übersprungen statt als Fehler gezeigt.
     var isOffline = function () { return navigator.onLine === false || loadFails > 0 || !!(opts.isOffline && opts.isOffline()); };
     var skipWebsiteIfOffline = function () {
-      if (cur >= 0 && slides[cur] && (slides[cur].kind === 'website' || /^(plan_.*|tasks|projects_year)$/.test(String(slides[cur].kind)) || slideHasData(slides[cur])) && isOffline()) show(nextSlideIndex(slides, cur));
+      if (cur >= 0 && slides[cur] && (slides[cur].kind === 'website' || /^(plan_.*|tasks|projects_year|milestones)$/.test(String(slides[cur].kind)) || slideHasData(slides[cur])) && isOffline()) show(nextSlideIndex(slides, cur));
     };
     var show = function (i) {
       if (stopped) return;
@@ -748,7 +777,7 @@
       draw(slides.length ? slides[cur] : null);
       if (slides.length) {
         slideTimer = setTimeout(function () { show(nextSlideIndex(slides, cur)); }, slideDurationMs(slides[cur]));
-        if (slides[cur].kind === 'vorgaenge' || /^(stats_|plan_)/.test(slides[cur].kind) || slides[cur].kind === 'tasks' || slides[cur].kind === 'projects_year' || slideHasData(slides[cur])) load(true); // Liste beim Erscheinen neu holen
+        if (slides[cur].kind === 'vorgaenge' || /^(stats_|plan_)/.test(slides[cur].kind) || slides[cur].kind === 'tasks' || slides[cur].kind === 'projects_year' || slides[cur].kind === 'milestones' || slideHasData(slides[cur])) load(true); // Liste beim Erscheinen neu holen
       }
     };
 
@@ -785,7 +814,7 @@
             if (keep && curId) for (var k = 0; k < slides.length; k++) if (slides[k].id === curId) { idx = k; break; }
             if (keep && idx >= 0) { cur = idx; draw(slides[cur]); } // gleiche Folie weiter, nur neu zeichnen
             else show(0);
-          } else if (cur >= 0 && slides[cur] && (/^(stats|plan)_/.test(slides[cur].kind) || slides[cur].kind === 'tasks' || slides[cur].kind === 'projects_year' || slideHasData(slides[cur]))) {
+          } else if (cur >= 0 && slides[cur] && (/^(stats|plan)_/.test(slides[cur].kind) || slides[cur].kind === 'tasks' || slides[cur].kind === 'projects_year' || slides[cur].kind === 'milestones' || slideHasData(slides[cur]))) {
             draw(slides[cur]); // Zahlen der laufenden Statistik-, Planungs-, Aufgaben- bzw. Projektfolie erneuern; die Reihenfolge bleibt
           }
           if (opts.onData) opts.onData(d);

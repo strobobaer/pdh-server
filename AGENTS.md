@@ -411,8 +411,11 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    Wartungspläne ruhen, Menüband-Gruppe „Projekt“), Handbuch-Skizze, Browserprüfung.
 6. **Betriebsmittel Teil 2–4** (Kurzentwurf nötig); Rückgabedatum ist mit 0.82.413 gebaut, am Kiosk-Terminal
    noch nicht im Browser geprüft.
-7. **Protokollierung** Stufe 3–4; Stufe 2 (Wochenbericht, Vorgangsplanung) mit 0.82.425 gebaut, offen Browserabnahme.
-8. Kleinere Ausbaustufen: Meilensteine Paket 3, Zuständige Paket 2, Rechtskataster, ESPPDH-Vorlagen für
+7. **Protokollierung:** Stufe 2 (Wochenbericht, Vorgangsplanung, 0.82.425) und Stufe 3 (Projekt-/Meilensteinprotokoll,
+   0.82.448) gebaut, offen Browserabnahme. Stufe 4 (Designer) ist durch den Dokumenten-Designer erledigt – dort gibt es
+   Vorlagen für Wartungs- und Zeitprotokoll; Wochenbericht, Planung und Projektprotokoll nutzen die mitgelieferte Vorlage.
+8. Meilensteine Paket 3: Widget, Folie und Erinnerungen mit 0.82.448 gebaut (offen Browserprüfung); offen MCP-Werkzeug und
+   Schnittstelle. Weitere kleinere Ausbaustufen: Zuständige Paket 2, Rechtskataster, ESPPDH-Vorlagen für
    Messaufgaben, SSH im Verbund, Energie-Vorschläge im Copilot, Messwert-Import, Folien wie PowerPoint.
 9. **Knopf „Tailnet-Zugang einrichten“:** mit 0.82.418 gebaut; offen Browserabnahme und Probe an einem echten
    Server mit Tailscale.

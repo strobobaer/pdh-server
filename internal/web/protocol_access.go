@@ -60,6 +60,16 @@ func (h *Handler) protoHasPerm(r *http.Request, p *protocol.Protocol, perm strin
 		// Auftrag gelöscht: wem er gehörte, ist nicht mehr sicher – nur mit Recht überall
 		return h.stockPermAll(r, perm) && (p.InfraID == "" || h.hasPermRec(r, perm, "infrastructure", p.InfraID))
 	}
+	if p.Kind == protocol.KindProject {
+		// Recht am Projekt; gibt es das Projekt nicht mehr, nur mit dem Recht überall
+		if h.projectExists(r.Context(), p.SubjectID) {
+			if !h.hasPermRec(r, perm, "project", p.SubjectID) {
+				return false
+			}
+		} else if !h.stockPermAll(r, perm) {
+			return false
+		}
+	}
 	for _, g := range p.DeptGroups {
 		if !h.hasPermIn(r, perm, g) {
 			return false
@@ -96,6 +106,12 @@ func (h *Handler) protoResponsible(ctx context.Context, p *protocol.Protocol, ui
 			WHERE u.manager_id IS DISTINCT FROM $2::uuid AND d.manager_id IS DISTINCT FROM $2::uuid)`, p.Persons, uid).Scan(&ok)
 	case protocol.KindWeek, protocol.KindPlanning:
 		ok, err = h.reportResponsible(ctx, p, uid)
+	case protocol.KindProject: // Projektleitung
+		if !isUUIDString(p.SubjectID) {
+			return false
+		}
+		err = h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM projects WHERE id = $1::uuid AND responsible_to = $2::uuid)`,
+			p.SubjectID, uid).Scan(&ok)
 	}
 	if err != nil {
 		componentLog("protokolle").Warn().Err(err).Msg("verantwortliche person prüfen")
@@ -132,6 +148,11 @@ func (h *Handler) protoSight(r *http.Request, p *protocol.Protocol) bool {
 	case protocol.KindTime:
 		return h.timeEntriesVisible(r, p.Entries)
 	case protocol.KindWeek, protocol.KindPlanning:
+		return h.reportSight(r, p)
+	case protocol.KindProject:
+		if h.projectExists(ctx, p.SubjectID) && !h.canViewRec(r, "project", p.SubjectID) {
+			return false
+		}
 		return h.reportSight(r, p)
 	}
 	return false

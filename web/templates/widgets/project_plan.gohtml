@@ -27,7 +27,7 @@
         <span class="msp-track">
           {{if $v.TodayShown}}<span class="msp-today" style="left:{{$v.TodayPct}}%" aria-hidden="true"></span>{{end}}
           {{if .PlannedShown}}<span class="msp-delta" style="left:{{.LinkLeft}}%;width:{{.LinkWidth}}%" aria-hidden="true"></span><span class="msp-planned" style="left:{{.PlannedPct}}%" title="{{t "geplant"}} {{.Planned}}" aria-hidden="true"></span>{{end}}
-          <button type="button" class="pms-ms s-{{.State}}{{if .Edge}} is-edge{{end}}{{if .Drag}} msp-drag{{end}}" style="left:{{.Pct}}%" data-pms-mark data-msp-mark="{{.ID}}" data-msp-date="{{.DayISO}}"
+          <button type="button" class="pms-ms s-{{.State}}{{if .Edge}} is-edge{{end}}{{if .Drag}} msp-drag{{end}}" style="left:{{.Pct}}%" data-pms-mark data-msp-mark="{{.ID}}" data-msp-date="{{.DayISO}}"{{if .BaselineISO}} data-msp-base="{{.BaselineISO}}" data-msp-ask="{{t "Der Termin ist festgesetzt. Grund der Verschiebung:"}}"{{end}}
                   {{if .Drag}}data-msp-url="/projects/{{$v.ProjectID}}/milestones/{{.ID}}/status" aria-describedby="msp-hint"{{else}}data-msp-deny="{{.Deny}}"{{end}} aria-haspopup="dialog" aria-expanded="false"
                   aria-label="{{.Name}}: {{t .StateLabel}}, {{t "geplant"}} {{.Planned}}{{if .Forecast}}, {{t "Prognose"}} {{.Forecast}}{{end}}"
                   data-name="{{.Name}}" data-phase="{{.Phase}}" data-state="{{t .StateLabel}}" data-planned="{{.Planned}}" data-forecast="{{.Forecast}}"

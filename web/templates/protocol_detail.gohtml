@@ -25,11 +25,21 @@
     {{if .Period}}<dt>{{t "Zeitraum"}}</dt><dd>{{.Period}}</dd>{{end}}
     <dt>{{t "Angelegt"}}</dt><dd>{{.Created}}{{if .Creator}} · {{.Creator}}{{end}}</dd>
     {{if .Released}}<dt>{{t "Freigegeben"}}</dt><dd>{{.Released}}</dd>{{end}}
+    {{if .IsProject}}<dt>{{t "Projekt"}}</dt><dd><a href="/projects/{{.ProjectID}}?tab=milestones">{{t "Projekt öffnen"}}</a></dd>{{end}}
     {{if .TaskID}}<dt>{{t "Wartungsauftrag"}}</dt><dd><a href="/maintenance/{{.TaskID}}">{{t "Auftrag öffnen"}}</a></dd>{{end}}
   </dl>
   {{if and (not .CanRelease) .ReleaseWhy}}<p class="proto-muted">{{t "Freigeben"}}: {{.ReleaseWhy}}</p>{{end}}
   {{if and (not .CanSend) .SendWhy}}<p class="proto-muted">{{t "Senden"}}: {{.SendWhy}}</p>{{end}}
 </div>
+
+{{if .CanTexts}}
+<form class="card proto-form" id="proto-texts" method="POST" action="/protocols/{{.ID}}/texts">
+  <h2>{{t "Teilnehmende und Beschlüsse"}}</h2>
+  <label>{{t "Teilnehmende"}}<textarea name="participants" rows="3" maxlength="4000" class="form-input">{{.Participants}}</textarea></label>
+  <label>{{t "Beschlüsse"}}<textarea name="decisions" rows="6" maxlength="4000" class="form-input">{{.Decisions}}</textarea></label>
+  <button type="submit" class="btn btn-primary btn-small"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
+</form>
+{{end}}
 
 {{if .CanSend}}
 <details class="card" id="senden"{{if .OpenSend}} open{{end}}>

@@ -284,7 +284,7 @@ func TestSlideColumnsClassified(t *testing.T) {
 	content := map[string]bool{"kind": true, "title": true, "body": true, "image": true, "infra_ids": true, "show_faults": true,
 		"show_tickets": true, "duration_seconds": true, "stats_days": true, "url": true, "reload_minutes": true,
 		"plan_range": true, "plan_days": true, "department_ids": true, "task_range": true, "task_until": true,
-		"year_mode": true, "only_active": true, "shift_plan_id": true, "text_bg": true, "text_fg": true, "text_font": true}
+		"year_mode": true, "only_active": true, "shift_plan_id": true, "project_id": true, "text_bg": true, "text_fg": true, "text_font": true}
 	noContent := map[string]bool{"id": true, "position": true, "active": true, "image_type": true, "screensaver_release": true, "updated_at": true, "document_id": true}
 	rows, err := e.pool.Query(e.ctx, `SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'terminal_slides'`)
 	e.must(err)

@@ -100,8 +100,10 @@ type milestoneView struct {
 	ResponsibleID, ResponsibleName string
 	TaskTotal, TaskDone            int
 	Auto                           bool
-	AutoActive                     bool // Automatik mit mindestens einer zählenden Aufgabe (auch nicht sichtbaren)
-	CanStatus                      bool // darf die Person Status und Prognose setzen
+	AutoActive                     bool   // Automatik mit mindestens einer zählenden Aufgabe (auch nicht sichtbaren)
+	CanStatus                      bool   // darf die Person Status und Prognose setzen
+	BaselineISO, Baseline          string // festgesetzter Termin (Freigabe eines Protokolls)
+	BaselineProtocol, ShiftReason  string
 	Stored                         string
 	EffectiveISO                   string
 	First, Last                    bool // Reihenfolge: erster/letzter der Liste (Auf-/Ab-Tasten)
@@ -119,7 +121,8 @@ const milestoneSelect = `SELECT m.id::text, m.project_id::text, p.name, m.name, 
 	COALESCE(to_char(m.reached_date, 'YYYY-MM-DD'), ''), m.status, m.auto_from_tasks,
 	COALESCE(m.responsible_id::text, ''), COALESCE(NULLIF(btrim(u.first_name || ' ' || u.last_name), ''), ''),
 	m.auto_from_tasks AND EXISTS (SELECT 1 FROM project_milestone_tasks mt JOIN tasks t ON t.id = mt.task_id
-		WHERE mt.milestone_id = m.id AND t.project_id = m.project_id AND ` + msCountableTask + `)
+		WHERE mt.milestone_id = m.id AND t.project_id = m.project_id AND ` + msCountableTask + `),
+		COALESCE(to_char(m.baseline_date, 'YYYY-MM-DD'), ''), m.baseline_protocol, m.shift_reason
   FROM project_milestones m
   JOIN projects p ON p.id = m.project_id
   LEFT JOIN users u ON u.id = m.responsible_id`
@@ -129,7 +132,8 @@ type msScanner interface{ Scan(dest ...any) error }
 func scanMilestone(rows msScanner, today string) (milestoneView, error) {
 	var m milestoneView
 	err := rows.Scan(&m.ID, &m.ProjectID, &m.ProjectName, &m.Name, &m.Description, &m.Phase, &m.Sort,
-		&m.PlannedISO, &m.ForecastISO, &m.ReachedISO, &m.Stored, &m.Auto, &m.ResponsibleID, &m.ResponsibleName, &m.AutoActive)
+		&m.PlannedISO, &m.ForecastISO, &m.ReachedISO, &m.Stored, &m.Auto, &m.ResponsibleID, &m.ResponsibleName, &m.AutoActive,
+		&m.BaselineISO, &m.BaselineProtocol, &m.ShiftReason)
 	if err != nil {
 		return m, err
 	}
@@ -141,6 +145,7 @@ func (m *milestoneView) fill(today string) {
 	m.State = milestoneState(m.Stored, m.PlannedISO, m.ForecastISO, m.ReachedISO, today)
 	m.StateLabel, m.StateClass, m.StateIcon = msStateLabel(m.State)
 	m.Planned, m.Forecast, m.Reached = isoToDE(m.PlannedISO), isoToDE(m.ForecastISO), isoToDE(m.ReachedISO)
+	m.Baseline = isoToDE(m.BaselineISO)
 	m.EffectiveISO = m.ForecastISO
 	if m.EffectiveISO == "" {
 		m.EffectiveISO = m.PlannedISO
@@ -300,6 +305,9 @@ type milestonePane struct {
 	Err             bool
 	Today           string
 	OpenID          string // diese Zeile bleibt nach dem Speichern aufgeklappt
+	NewFrame        bool   // Freigabe für den Infobildschirm und Protokoll: nur im neuen Rahmen
+	Board           bool   // für den Infobildschirm freigegeben
+	CanProtocol     bool
 }
 
 func (p milestonePane) Language() string { return p.Lang }
@@ -318,6 +326,12 @@ func (h *Handler) milestonePaneFor(r *http.Request, projectID, msg string, ok bo
 	u := getUser(r)
 	edit := h.mayEditMilestones(r, projectID)
 	p.CanEdit, p.CanAdmin = edit, h.mayAdminMilestones(r, projectID)
+	if p.NewFrame = h.newFrameFor(r); p.NewFrame && h.db != nil {
+		if err := h.db.QueryRow(r.Context(), `SELECT milestone_board FROM projects WHERE id = $1::uuid`, projectID).Scan(&p.Board); err != nil {
+			componentLog("projekte").Warn().Err(err).Str("projekt", projectID).Msg("freigabe lesen")
+		}
+		p.CanProtocol = h.hasPermRec(r, permFormsCreate, "project", projectID)
+	}
 	seen := map[string]int{}
 	for _, m := range ms {
 		m.DeltaText = msDelta(m.Delta, lang)
@@ -517,6 +531,33 @@ func (h *Handler) msParse(r *http.Request) (msInput, string) {
 	return in, ""
 }
 
+const msReasonMax = 500
+
+// msReason: Grund der Verschiebung. Weicht ein festgesetzter Termin ab, ist er Pflicht; zurück auf
+// den festgesetzten Termin entfällt er. Ohne Terminänderung bleibt der bisherige (ein neuer
+// Wortlaut ersetzt ihn). Zweiter Rückgabewert: Meldung.
+func msReason(r *http.Request, old milestoneView, planned, forecast string) (string, string) {
+	eff := forecast
+	if eff == "" {
+		eff = planned
+	}
+	given := strings.TrimSpace(r.FormValue("reason"))
+	switch {
+	case len([]rune(given)) > msReasonMax:
+		return "", "Der Grund ist zu lang (höchstens 500 Zeichen)."
+	case old.BaselineISO != "" && eff == old.BaselineISO:
+		return "", ""
+	case eff == old.EffectiveISO:
+		if given != "" {
+			return given, ""
+		}
+		return old.ShiftReason, ""
+	case old.BaselineISO != "" && given == "":
+		return "", "Der Termin ist festgesetzt. Bitte den Grund der Verschiebung angeben."
+	}
+	return given, ""
+}
+
 // msPersonOK: aktive, echte Person (kein Systembenutzer) als Verantwortliche.
 func (h *Handler) msPersonOK(ctx context.Context, id string) bool {
 	if id == "" {
@@ -601,10 +642,15 @@ func (h *Handler) MilestoneUpdateWeb(w http.ResponseWriter, r *http.Request) {
 		h.msReply(w, r, id, "Diese Person kann nicht verantwortlich sein.", false)
 		return
 	}
+	reason, bad := msReason(r, old, in.Planned, in.Forecast)
+	if bad != "" {
+		h.msReply(w, r, id, bad, false)
+		return
+	}
 	actor := getUser(r).ID
 	if _, err := h.db.Exec(r.Context(), `UPDATE project_milestones SET name = $3, description = $4, phase = $5,
-			planned_date = $6::date, forecast_date = NULLIF($7, '')::date, responsible_id = NULLIF($8, '')::uuid, updated_at = now()
-		WHERE id = $1::uuid AND project_id = $2::uuid`, mid, id, in.Name, in.Description, in.Phase, in.Planned, in.Forecast, in.Responsible); err != nil {
+			planned_date = $6::date, forecast_date = NULLIF($7, '')::date, responsible_id = NULLIF($8, '')::uuid, shift_reason = $9, updated_at = now()
+		WHERE id = $1::uuid AND project_id = $2::uuid`, mid, id, in.Name, in.Description, in.Phase, in.Planned, in.Forecast, in.Responsible, reason); err != nil {
 		componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("meilenstein ändern")
 		h.msReply(w, r, id, database.UserError(err).Error(), false)
 		return
@@ -617,6 +663,9 @@ func (h *Handler) MilestoneUpdateWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Forecast != old.ForecastISO {
 		h.msHistory(r.Context(), id, mid, "„"+in.Name+"“: Prognose "+dashIfEmpty(isoToDE(old.ForecastISO))+" → "+dashIfEmpty(isoToDE(in.Forecast)), "forecast", old.ForecastISO, in.Forecast, actor)
+	}
+	if reason != "" && reason != old.ShiftReason {
+		h.msHistory(r.Context(), id, mid, "„"+in.Name+"“: Grund der Verschiebung: "+reason, "shift_reason", old.ShiftReason, reason, actor)
 	}
 	if in.Responsible != old.ResponsibleID {
 		h.msHistory(r.Context(), id, mid, "„"+in.Name+"“: Verantwortliche Person geändert", "responsible", old.ResponsibleID, in.Responsible, actor)
@@ -709,6 +758,14 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 	if act == "reach" || act == "drop" {
 		forecast = m.ForecastISO
 	}
+	reason := m.ShiftReason
+	if act != "reach" && act != "drop" {
+		var bad string
+		if reason, bad = msReason(r, m, m.PlannedISO, forecast); bad != "" {
+			h.msReply(w, r, id, bad, false)
+			return
+		}
+	}
 	if act == "forecast" || act == "risk" || act == "open" {
 		// nur solange offen und ohne Erreichtdatum: ein gleichzeitig von der Datenbank gesetztes
 		// „erreicht“ (Migration 355) darf nicht überschrieben werden. „forecast“ lässt den Status stehen.
@@ -717,8 +774,8 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 			newStatus = ""
 		}
 		tag, err := h.db.Exec(r.Context(), `UPDATE project_milestones SET status = COALESCE(NULLIF($3, ''), status),
-				forecast_date = NULLIF($4, '')::date, updated_at = now()
-			WHERE id = $1::uuid AND project_id = $2::uuid AND reached_date IS NULL AND status NOT IN ('reached', 'dropped')`, mid, id, newStatus, forecast)
+				forecast_date = NULLIF($4, '')::date, shift_reason = $5, updated_at = now()
+			WHERE id = $1::uuid AND project_id = $2::uuid AND reached_date IS NULL AND status NOT IN ('reached', 'dropped')`, mid, id, newStatus, forecast, reason)
 		if err != nil {
 			componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("meilenstein status")
 			h.msReply(w, r, id, database.UserError(err).Error(), false)
@@ -733,8 +790,8 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else if _, err := h.db.Exec(r.Context(), `UPDATE project_milestones SET status = $3, reached_date = NULLIF($4, '')::date,
-			forecast_date = NULLIF($5, '')::date, updated_at = now()
-		WHERE id = $1::uuid AND project_id = $2::uuid`, mid, id, status, reached, forecast); err != nil {
+			forecast_date = NULLIF($5, '')::date, shift_reason = $6, updated_at = now()
+		WHERE id = $1::uuid AND project_id = $2::uuid`, mid, id, status, reached, forecast, reason); err != nil {
 		componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("meilenstein status")
 		h.msReply(w, r, id, database.UserError(err).Error(), false)
 		return
@@ -744,6 +801,9 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 		h.msHistory(r.Context(), id, mid, "„"+m.Name+"“: "+msg, "status", m.Stored, status, u.ID)
 	case forecast != m.ForecastISO:
 		h.msHistory(r.Context(), id, mid, "„"+m.Name+"“: Prognose "+dashIfEmpty(isoToDE(m.ForecastISO))+" → "+dashIfEmpty(isoToDE(forecast)), "forecast", m.ForecastISO, forecast, u.ID)
+	}
+	if reason != "" && reason != m.ShiftReason {
+		h.msHistory(r.Context(), id, mid, "„"+m.Name+"“: Grund der Verschiebung: "+reason, "shift_reason", m.ShiftReason, reason, u.ID)
 	}
 	h.msReply(w, r, id, "Gespeichert.", true)
 }

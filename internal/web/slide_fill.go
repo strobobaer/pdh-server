@@ -88,6 +88,14 @@ func (h *Handler) slideFill(ctx context.Context, v slideViewer, giPtr **globalIn
 		}
 		js.Duration = js.Year.Seconds
 	}
+	if s.Kind == slideKindMilestones {
+		if js.Milestones, err = h.milestonesSlide(ctx, v, s); err != nil {
+			return false, err
+		}
+		if js.Milestones == nil {
+			return false, nil
+		}
+	}
 	if s.Kind == slideKindGrafana {
 		// Nie im Schoner (Weg 1): Er läuft ohne Sitzung – /grafana/… führte zum Leitstand –, und Grafana kennt
 		// weder Anlagen noch Abteilungen (auch externe Dashboards nicht). Eine alte Freigabe wirkt nicht.
