@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.443] – 2026-12-26
+## [0.82.442] – 2026-12-26
 
 ### Neu
 - Die Serverauslastung hat die Bereiche „Zwischenspeicher“ und „Nextcloud“ mit aktuellen Werten und Verlauf; das Widget zeigt dafür bei Bedarf eigene Ampeln.
@@ -22,6 +22,18 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Den Zwischenspeicher ändert nur, wer die Warnungen der Serverauslastung und die Server-Einstellungen bearbeiten darf; der Update-Agent nimmt dafür nur eine Zahl im erlaubten Bereich und ein Verfahren aus fester Liste an.
+
+## [0.82.441] – 2026-12-26
+
+### Sicherheit
+- Störungen, Tickets, Aufgaben und Wartung sieht nur noch, wer das Ansichtsrecht der Art in der Abteilung des Vorgangs hat oder daran beteiligt ist (bei Anlagen im Bau auch als Projektmitglied) – in Listen, Detailseiten, Druck, Export, Kalender, Dashboard, Anlagen-Historie, Suche, Copilot, KI-Zugang, App und Schnittstelle.
+- Bearbeiten, Beheben oder Abschließen und der Bereichsadministrator zählen als Ansehen; ein Verbot des Ansichtsrechts an der Person geht vor. Die Abteilung der Rolle begrenzt wie bisher zusätzlich.
+- Vorgänge ohne Zuständigen sieht, schließt und bebucht nur noch, wer das Ansichtsrecht hat, beteiligt ist oder sie als Broker verteilt. Wer das Verhalten von früher will, schaltet unter Verwaltung → Security „Vorgänge ohne Zuständigen für alle sichtbar“ ein.
+- Alarm-Empfänger ohne Sicht auf den Vorgang sehen nur den Alarmtext und können annehmen; den Verweis auf den Vorgang gibt es erst mit Sicht. Ähnliche Störungen zeigen nur sichtbare Fälle; eine gespeicherte Analyse wird ausgeblendet, wenn eine ihrer Quellen nicht sichtbar ist.
+- Auch Zeit buchen, Suche, Chat-Kommentare und jede Änderung an einem Vorgang verlangen, dass man ihn sehen darf.
+- Anlagen-Übersicht und Trockenkammer-Statistik zählen dieselben Vorgänge, die auch in den Listen erscheinen.
+- Rechte werden beim Update nicht verändert: Rollen ohne Ansichts-, Bearbeiten- oder Abschlussrecht einer Art sehen danach nur noch Vorgänge, an denen sie beteiligt sind – bitte vor dem Einspielen unter Rollen & Rechte prüfen.
+- Die Alarmseite und Verweise im Chat zeigen Titel und Vorgang nur noch nach derselben Regel.
 
 ## [0.82.440] – 2026-12-26
 

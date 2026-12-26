@@ -222,6 +222,10 @@ func (h *Handler) recordRights(r *http.Request, ref string, ids []string, perms 
 	if len(ids) == 0 {
 		return out
 	}
+	// Störung, Ticket, Aufgabe, Wartung: dieselbe Menge wie die Listen (view_scope.go) – auch beteiligt ohne Recht
+	if _, work := workViewPerms[ref]; work {
+		return h.sightIDs(r.Context(), h.requestScope(r), ref, ids)
+	}
 	u := getUser(r)
 	check, ok := h.recordPermBatch(r.Context(), u.ID, string(u.Role), ref, ids)
 	for _, id := range ids {
@@ -231,6 +235,26 @@ func (h *Handler) recordRights(r *http.Request, ref string, ids []string, perms 
 				break
 			}
 		}
+	}
+	return out
+}
+
+// sightIDs: welche der Vorgänge die Sicht zeigt, in einer Abfrage; bei einem Fehler keiner.
+func (h *Handler) sightIDs(ctx context.Context, s *deptScope, ref string, ids []string) map[string]bool {
+	out := map[string]bool{}
+	cond, args := sightSQL(s, ref, "r", 1)
+	rows, err := h.db.Query(ctx, `SELECT r.id::text FROM `+scopeTables[ref].table+` r WHERE r.id = ANY($1::uuid[])`+cond,
+		append([]any{ids}, args...)...)
+	if err == nil {
+		var seen []string
+		if seen, err = pgx.CollectRows(rows, pgx.RowTo[string]); err == nil {
+			for _, id := range seen {
+				out[id] = true
+			}
+		}
+	}
+	if err != nil {
+		componentLog("rechte").Error().Err(err).Str("art", ref).Msg("sicht auf vorgänge zählen")
 	}
 	return out
 }
@@ -254,9 +278,6 @@ func (h *Handler) plantOpen(ctx context.Context, src plantSource, nodes []string
 // plantAllowed: die Vorgänge, die zählen dürfen (Positivliste); ohne Recht keiner.
 func (h *Handler) plantAllowed(r *http.Request, src plantSource, nodes []string) ([]string, error) {
 	out := []string{}
-	if !h.hasAnyPerm(r, src.perms...) {
-		return out, nil
-	}
 	ids, err := h.plantOpen(r.Context(), src, nodes)
 	if err != nil {
 		return nil, err

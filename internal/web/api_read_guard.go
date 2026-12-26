@@ -180,26 +180,15 @@ func (h *Handler) apiTimeRefRead(w http.ResponseWriter, r, req *http.Request, ne
 			deny(http.StatusNotFound)
 			return
 		}
-		// Ticket, Störung, Aufgabe, Wartung: Recht der Seite (Ansicht, Bearbeiten, Erledigen) oder Beteiligung
-		if perms, work := apiWorkViewPerms[module]; work {
-			u := getUser(req)
-			seen := u != nil && h.recordInvolved(r.Context(), u.ID, module, refID)
-			for _, p := range perms {
-				if seen {
-					break
-				}
-				seen = h.hasPermRec(req, p, module, refID)
-			}
-			if !seen {
-				deny(http.StatusForbidden)
-				return
-			}
-		}
-		if s := h.requestScope(req); s != nil && !h.recordInScope(r.Context(), s, module, refID) {
+		// Ticket, Störung, Aufgabe, Wartung: dieselbe Regel wie auf ihrer Seite; Projekte zusätzlich Abteilung und Bau
+		see := h.canViewRec
+		if _, work := apiWorkViewPerms[module]; work {
+			see = h.canViewExisting
+		} else if s := h.requestScope(req); s != nil && !h.recordInScope(r.Context(), s, module, refID) {
 			deny(http.StatusForbidden)
 			return
 		}
-		if !h.canViewRec(req, module, refID) {
+		if !see(req, module, refID) {
 			deny(http.StatusForbidden)
 			return
 		}
@@ -274,15 +263,8 @@ func (h *Handler) apiAttachmentView(req *http.Request, refType, refID string) bo
 	u := getUser(req)
 	switch refType {
 	case "ticket", "fault", "task", "maintenance_task":
-		// dieselben Rechte wie der Menüpunkt der Seite (nav.go needs(...)): Ansicht ODER Bearbeiten/Erledigen
-		ok := h.recordInvolved(req.Context(), u.ID, refType, refID)
-		for _, perm := range apiWorkViewPerms[refType] {
-			if ok {
-				break
-			}
-			ok = h.hasPermRec(req, perm, refType, refID)
-		}
-		return ok && h.canViewRec(req, refType, refID)
+		// dieselbe Sicht wie die Seite des Vorgangs
+		return u != nil && h.canViewExisting(req, refType, refID)
 	case "project", "kvp":
 		return h.canViewRec(req, refType, refID)
 	case setupRef:

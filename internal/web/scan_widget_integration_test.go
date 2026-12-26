@@ -159,6 +159,7 @@ func TestScanWidgetReport(t *testing.T) {
 	e := scanEnv(t)
 	u := e.scanUser("srrep", "", "tickets.view", "faults.view")
 	noRight := e.scanUser("srnone", "")
+	e.exec(`DELETE FROM role_permissions WHERE role_id = (SELECT id FROM roles WHERE key = $1)`, string(noRight.Role)) // wirklich ohne Recht
 	viewer := &users.User{ID: u.ID, Role: "viewer", Username: "v"}
 	e.warm()
 	post := func(who *users.User, asset string, body map[string]any) (int, map[string]any) {

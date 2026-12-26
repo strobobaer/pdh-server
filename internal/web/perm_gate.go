@@ -610,7 +610,7 @@ var gateRules = []gateRule{
 	// Prüfung „überall“ und system.server_config macht der Handler
 	gr(wPost, permCloudflare, gateEverywhere, false, `^/admin/server-config/cloudflared/(?:check|install|rollback|restart|ask-cancel)$`),
 	gr(wPost, permSSO, gateEverywhere, false, `^/admin/sso(?:/.*)?$`),
-	gr(wPost, permSecurity, gateEverywhere, false, `^/admin/security(/smtp-tls)?$`),
+	gr(wPost, permSecurity, gateEverywhere, false, `^/admin/security(/smtp-tls|/unassigned-open)?$`),
 	gr(wPost, permLoadManage, gateEverywhere, false, `^/admin/auslastung/warnungen$`),                                              // Serverauslastung: Warngrenzen
 	gr(wPost, permLoadManage, gateEverywhere, false, `^/admin/auslastung/zwischenspeicher$`),                                       // Valkey einstellen
 	gr(wPost, permAdminHomeSwitch, gateEverywhere, false, `^/admin/security/admin-home$`),                                          // Schalter der Abteilungsgrenze (admin_home_switch.go); zusätzlich Kennwort und system.security im Handler
@@ -1017,7 +1017,12 @@ func (h *Handler) permissionGate(next http.Handler) http.Handler {
 		// Bearbeiten wirkt nur an Vorgängen, die man sehen darf (Projekt, KVP: Ansichtsrecht
 		// oder beteiligt, view_rights.go) – „bearbeiten“ schließt „ansehen“ nicht ein.
 		if ok && id != "" {
-			if _, viewed := viewRights[refType]; viewed && !h.canViewRec(r.WithContext(context.WithValue(actx, "user", u)), refType, id) {
+			_, viewed := viewRights[refType]
+			switch refAlias(refType) { // ebenso Störung, Ticket, Aufgabe, Wartung (view_scope.go)
+			case "ticket", "fault", "task", "maintenance_task":
+				viewed = true
+			}
+			if viewed && !h.canViewRec(r.WithContext(context.WithValue(actx, "user", u)), refType, id) {
 				componentLog("rechte").Info().Str("user", u.ID).Str("typ", refType).Str("pfad", r.URL.Path).Msg("schreibzugriff ohne ansichtsrecht abgelehnt")
 				const msg = "Keine Berechtigung: Diesen Vorgang darfst du nicht ansehen."
 				gateDeny(w, r, msg, msg)

@@ -487,6 +487,9 @@ func TestAppFormsRights(t *testing.T) {
 		e.warm()
 		e.setting("rights.admin_home", "on")
 		adminHomeCacheClear()
+		adminHomeModeCache.Lock() // ein früherer Test hat den Schalter evtl. noch zwischengespeichert
+		adminHomeModeCache.val = ""
+		adminHomeModeCache.Unlock()
 		t.Cleanup(adminHomeCacheClear)
 		if code, m := e.create(global, e.uuid(), afFull); code != 200 {
 			t.Fatalf("admin überall: %d %v", code, m)

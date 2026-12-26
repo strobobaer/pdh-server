@@ -275,6 +275,7 @@ nur nach Rückfrage.
    „Update auf x.y.z abgeschlossen“. Die Zeile „Fehlerhafte Versionen: …“
    nennt alte, zurückgesetzte Stände und ist kein Fehler des laufenden
    Updates. Die Server tauschen dabei die Rollen.
+   **Währenddessen keine schweren Testläufe auf dem Entwicklungsrechner** (er trägt die VM `pdh-server`; Überlast löst eine Übernahme aus).
 4. Danach prüfen: beide Server melden die neue Version; Migration und neue
    Rechte sind da (`sudo -n -u postgres psql -d pdh …`); die Spiegelung
    läuft wieder (ein rsync-Fehler direkt nach dem Rollentausch ist
@@ -375,10 +376,10 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Stand der Umgebungen
 
-- **`main`:** 0.82.440 (Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
+- **`main`:** 0.82.441 (Ansichtsrechte mit Abteilungsebene; davor Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
 - **`pipi`** (10.10.0.3, produktiv): 0.82.428 (26.12.2026). Domain ist **pipi.online** (`pipi.online`,
   `muss.pipi.online`, `home.pipi.online` zeigen das PDH).
-- **Testverbund** (`pdh`, `pdh-server`, Zeuge): läuft, 0.82.440 (26.12.2026).
+- **Testverbund** (`pdh`, `pdh-server`, Zeuge): läuft, 0.82.441 (26.12.2026).
 - **10.10.0.202:** durch `pipi` abgelöst, als Rückweg gestoppt; ändert nur der Anwender.
 - Browserabnahme der Pakete ab 0.82.302 vom Anwender bestätigt (25.12.2026).
 
@@ -400,7 +401,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 1. **D9d** Ausfüllformulare: Terminal gebaut, Server-Schnittstelle der App mit 0.82.437 (`docs/app-formulare-api.md`).
    Offen: die App selbst (pdh-app, freigegeben 25.12.2026), Probe mit ihr und Browserprüfung am PC.
 2. **D2-Rest:** Wiederholbereiche, mehrere Seitenarten im Druck.
-3. **Ansichtsrechte mit Abteilungsebene** (Entwurf bestätigt).
+3. **Ansichtsrechte mit Abteilungsebene:** Störungen, Tickets, Aufgaben, Wartung mit 0.82.441 gebaut (`view_scope.go`). Offen
+    (Folgepaket, `notes/2026-12-26-ansichtsrechte-stand.md`): Rüstzeiten/Stillstände, Titel in Zeitbuchungen und
+    Lagerbewegungen, Kategorien-/Partnerzahlen, Zeitmessung, Browserprüfung. **Vor dem Einspielen** die Abfrage aus der
+    Notiz laufen lassen (wer Sicht verliert).
 4. **KI-Zugang** (0.82.427): Anmeldung und Vorgänge gebaut. Offen: „Einrichten“, Wartung/Material/Zeiten (eigener Entwurf), Passkeys,
     Abnahme mit claude.ai. Löschen von Aufgaben mit Bestätigung und Kennwort im PDH: mit 0.82.429 gebaut, offen Browserprüfung.
 5. **Projektmodus:** seit 0.82.421 mit sichtbarem Schalter (offene Wege geschlossen). Offen: Teil C (Übergabe-Assistent,
@@ -416,7 +420,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     bestätigt): drei Pakete – Dienste am Server, Zusatzdienste, Geräte im Netz (Syslog, auch am IT-Asset).
     Teil 1 (Dienste am Server samt Nextcloud) mit 0.82.411 gebaut, Teil 2 (Zusatzdienste) mit 0.82.420, Teil 3 (Syslog) mit 0.82.433; offen Browserprüfung aller drei und Probe mit echten Geräten samt Port 514 an einem Linux-Server.
 11. **Serverauslastung** (Entwurf `2026-12-26-serverauslastung-design.md`, bestätigt 26.12.2026): Stufe 1 (0.82.438) und
-    Stufe 2 (0.82.443: Zwischenspeicher, Nextcloud, Kachel „Optimierung“ – an der Datenbank ändert das PDH nichts) gebaut;
+    Stufe 2 (0.82.442: Zwischenspeicher, Nextcloud, Kachel „Optimierung“ – an der Datenbank ändert das PDH nichts) gebaut;
     offen Browserprüfung und Probe an echtem Linux-Server samt Verbund (Valkey umstellen, `occ`, „serverinfo“). Offen Stufe 3
     (Grafana-Dashboard). Andere Rechner (SNMP) später. Legt das PDH künftig etwas im Zwischenspeicher ab, den Hinweis
     „legt bisher nichts ab“ entfernen (`TestLoadCacheHasNoConsumerYet`).
@@ -430,6 +434,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 15. **Fälligkeiten nur an Arbeitstagen** (Entwurf `2026-12-26-faelligkeit-arbeitstage-design.md`, bestätigt 26.12.2026): immer
     vorverlegen, auch bei Abwesenheit; freie Tage nur von Hand nach Rückfrage. Paket 1 (Tickets, Störungen, Aufgaben, Wartung) im Bau,
     danach Paket 2 (Prüfpflichten, Schläuche, Messmittel, Betriebsmittel, Meilensteine, KVP, Dokumentenprüfung, Wiedervorlage).
+
+16. **Verbund-Update, Fund 26.12.2026:** Wird der Auftrag durch eine Übernahme abgebrochen, baut der Update-Agent trotzdem weiter
+    und startet den inzwischen aktiven Server neu; danach lässt sich der Partner mit demselben Commit nicht nachziehen („schon
+    installiert“). Beides beheben. Auslöser war Überlast: `pdh-server` ist eine VM auf dem Entwicklungsrechner.
 
 ### Wartet auf den Anwender
 
