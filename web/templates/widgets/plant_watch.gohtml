@@ -45,10 +45,14 @@
         <div class="pw-gl"><i class="ti {{$g.Icon}}"></i> {{$g.Label}}{{if $g.NOKCount}} <b class="pw-nok">{{$g.NOKCount}} NOK</b>{{end}}</div>
         <div class="pw-slots">
           {{range $g.Slots}}{{$tip := printf "%s %d: %s%s%s%s" $g.One .Position (or (and .NOK "NOK") "OK") (or (and .PartLabel (printf " · %s" .PartLabel)) " · kein Typ eingetragen") (or (and .LastChange (printf " · letzter Wechsel %s" .LastChange)) "") (or (and .Cause (printf " · Ursache: %s" .Cause)) "")}}
+          {{if .OKDate}}{{$tip = printf "%s · %s %s" $tip (t "OK bestätigt am") .OKDate}}{{if .OKBy}}{{$tip = printf "%s %s %s" $tip (t "durch") .OKBy}}{{end}}{{if .OKTicketID}}{{$tip = printf "%s (%s)" $tip (vorgNr "ticket" .OKTicketNo)}}{{end}}{{end}}
+          {{if .Waiting}}{{$tip = printf "%s · %s" $tip (t "Ticket erledigt, bitte bestätigen")}}{{end}}
           {{if $c.CanToggle}}<button type="button" class="pw-slot{{if .NOK}} nok{{end}}" title="{{$tip}} – Klick schaltet auf {{if .NOK}}OK{{else}}NOK{{end}}"
             hx-post="/plant-watch/{{$.BoardID}}/toggle" hx-vals='{"infra":"{{$c.ID}}","kind":"{{$g.Key}}","pos":"{{.Position}}","only":"{{if $.Only}}1{{end}}"}' hx-target="#pw-body" hx-swap="innerHTML">{{.Position}}</button>
           {{else}}<a class="pw-slot{{if .NOK}} nok{{end}}" href="/infrastructure/{{$c.ID}}?tab=chamber#cp-{{$g.Key}}" title="{{$tip}}">{{.Position}}</a>{{end}}{{end}}
         </div>
+        {{range $g.Slots}}{{if .Waiting}}<div class="pw-wait"><span>{{t $g.One}} {{.Position}}: {{t "Ticket erledigt, bitte bestätigen"}}</span>{{if .DoneTicketID}} <a href="/tickets/{{.DoneTicketID}}">{{vorgNr "ticket" .DoneTicketNo}}</a>{{end}}
+          {{if $c.CanToggle}} <button type="button" class="btn btn-small" hx-post="/plant-watch/{{$.BoardID}}/toggle" hx-vals='{"infra":"{{$c.ID}}","kind":"{{$g.Key}}","pos":"{{.Position}}","ok":"1","only":"{{if $.Only}}1{{end}}"}' hx-target="#pw-body" hx-swap="innerHTML"><i class="ti ti-check"></i> {{t "OK bestätigen"}}</button>{{end}}</div>{{end}}{{end}}
       </div>
       {{end}}{{end}}
     </div>

@@ -1491,3 +1491,6 @@ html.frame-ui .look-mark summary{cursor:pointer}
 html.frame-ui .look-mark label{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap;margin-top:var(--sp-1)}
 html.frame-ui .look-mark :is(select,button){font:inherit;color:inherit;background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-1) var(--sp-2);cursor:pointer}
 html.frame-ui .look-mark button{margin-top:var(--sp-2)}
+
+/* Trockenkammer: „Ticket erledigt, bitte bestätigen“ (Übersicht und Reiter Bauteile) */
+.pw-wait,.cp-wait{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);font-size:12px;color:var(--amber)}

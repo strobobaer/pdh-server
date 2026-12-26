@@ -7303,5 +7303,18 @@
   "auch in einem anderen Projekt eingeplant": "also planned in another project",
   "Übrige und nicht einzeln sichtbare Buchungen": "Other and not individually visible bookings",
   "Personen und Abteilungen werden hier nicht gezeigt: Dafür fehlt dir das Recht „Planer ansehen (Schichtplan, Abwesenheiten, Wartungskalender)“.": "People and departments are not shown here: you lack the permission “View planner (shift plan, absences, maintenance calendar)”.",
-  "Gerade viel los – nicht gespeichert. Bitte noch einmal speichern.": "Busy right now – not saved. Please save again."
+  "Gerade viel los – nicht gespeichert. Bitte noch einmal speichern.": "Busy right now – not saved. Please save again.",
+  "Repariert": "Repaired",
+  "Getauscht": "Replaced",
+  "%s wurde …": "%s was …",
+  "OK bestätigt am": "OK confirmed on",
+  "durch": "by",
+  "Ticket erledigt, bitte bestätigen": "Ticket done, please confirm",
+  "OK bestätigen": "Confirm OK",
+  "Motor": "Motor",
+  "Klappenmotor": "Damper motor",
+  "Stellventil": "Control valve",
+  "Heizungspumpe": "Heating pump",
+  "Torrolle": "Door roller",
+  "Tordichtung": "Door seal"
 }

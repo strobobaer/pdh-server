@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"pdh/internal/core/timecheck"
 	"pdh/internal/modules/tickets"
 
 	"github.com/go-chi/chi/v5"
@@ -52,6 +53,13 @@ type chamberSlot struct {
 	NOK                       bool
 	LastChange, LastChangeISO string // TT.MM.JJJJ / JJJJ-MM-TT
 	Cause                     string
+	// „OK bestätigt am … durch …“ (Migration 493); Ticket nur mit Sicht darauf (chamberTicketSight)
+	OKDate, OKBy, OKTicketID string
+	OKTicketNo               int
+	// Waiting: rot, aber das Ticket ist erledigt – „bitte bestätigen“
+	Waiting      bool
+	DoneTicketID string
+	DoneTicketNo int
 }
 
 type chamberGroup struct {
@@ -77,8 +85,11 @@ func (h *Handler) chamberGroups(ctx context.Context, infraID string) ([]chamberG
 	byKind := map[string][]chamberSlot{}
 	if h.db != nil {
 		rows, err := h.db.Query(ctx, `SELECT c.kind, c.position, COALESCE(c.spare_part_id::text, ''), COALESCE(p.part_number, ''), COALESCE(p.name, ''),
-				c.nok, c.last_change, c.cause
+				c.nok, c.last_change, c.cause, c.ok_at, COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
+				COALESCE(c.ok_ticket_id::text, ''), COALESCE(o.number, 0), COALESCE(d.id::text, ''), COALESCE(d.number, 0)
 			FROM infra_components c LEFT JOIN spare_parts p ON p.id = c.spare_part_id
+			LEFT JOIN users u ON u.id = c.ok_by LEFT JOIN tickets o ON o.id = c.ok_ticket_id
+			LEFT JOIN LATERAL (`+nokDoneTicketSQL+`) d ON c.nok
 			WHERE c.infrastructure_id = $1::uuid ORDER BY c.kind, c.position`, infraID)
 		if err != nil {
 			componentLog("trockenkammer").Warn().Err(err).Msg("bauteile laden")
@@ -86,9 +97,14 @@ func (h *Handler) chamberGroups(ctx context.Context, infraID string) ([]chamberG
 			for rows.Next() {
 				var kind, num, name string
 				var s chamberSlot
-				var last *time.Time
-				if rows.Scan(&kind, &s.Position, &s.PartID, &num, &name, &s.NOK, &last, &s.Cause) != nil {
+				var last, okAt *time.Time
+				if rows.Scan(&kind, &s.Position, &s.PartID, &num, &name, &s.NOK, &last, &s.Cause,
+					&okAt, &s.OKBy, &s.OKTicketID, &s.OKTicketNo, &s.DoneTicketID, &s.DoneTicketNo) != nil {
 					continue
+				}
+				s.Waiting = s.DoneTicketID != ""
+				if okAt != nil && !s.NOK {
+					s.OKDate = okAt.In(timecheck.Location).Format("02.01.2006")
 				}
 				if s.PartID != "" {
 					s.PartLabel = chamberPartLabel(num, name)
@@ -274,7 +290,14 @@ func (h *Handler) ChamberSaveWeb(w http.ResponseWriter, r *http.Request) {
 		if last != nil {
 			lastISO = last.Format("2006-01-02")
 		}
-		if partID == s.PartID && nok == s.NOK && lastISO == s.LastChangeISO && cause == s.Cause {
+		// was_*: was das Formular beim Öffnen zeigte. Nicht Angefasstes überschreibt nicht, was
+		// inzwischen anders ist (z. B. durch das erledigte Ticket).
+		keep := func(name string, unchanged bool) bool { return r.Form.Has(name+p) && unchanged }
+		wasNOK := r.FormValue("was_nok_"+p) != ""
+		keepNOK := keep("was_nok_", nok == wasNOK)
+		keepLast := keep("was_last_", lastISO == r.FormValue("was_last_"+p))
+		keepCause := keep("was_cause_", cause == strings.TrimSpace(r.FormValue("was_cause_"+p)))
+		if partID == s.PartID && (keepNOK || nok == s.NOK) && (keepLast || lastISO == s.LastChangeISO) && (keepCause || cause == s.Cause) {
 			continue // unveraendert
 		}
 		tx, err := h.db.Begin(ctx)
@@ -283,12 +306,32 @@ func (h *Handler) ChamberSaveWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer tx.Rollback(ctx)
-		// Stand unter Zeilensperre: wer inzwischen umgeschaltet hat, bekommt seinen Vermerk.
+		// Stand unter Sperre: wer inzwischen umgeschaltet hat, bekommt seinen Vermerk.
 		var before bool
-		if err := tx.QueryRow(ctx, `SELECT nok FROM infra_components WHERE infrastructure_id = $1::uuid AND kind = $2 AND position = $3 FOR UPDATE`,
-			infraID, k.Key, s.Position).Scan(&before); err != nil {
+		var beforeCause string
+		var beforeLast *time.Time
+		err = nokLockPlaceTx(ctx, tx, infraID, k.Key, s.Position)
+		if err == nil {
+			err = tx.QueryRow(ctx, `SELECT nok, cause, last_change FROM infra_components WHERE infrastructure_id = $1::uuid AND kind = $2 AND position = $3 FOR UPDATE`,
+				infraID, k.Key, s.Position).Scan(&before, &beforeCause, &beforeLast)
+		}
+		if err != nil {
 			http.Redirect(w, r, chamberBack(infraID, k.Key, "", errors.New(friendlyDBError(err))), http.StatusSeeOther)
 			return
+		}
+		old := s
+		old.NOK, old.Cause, old.LastChangeISO = before, beforeCause, ""
+		if beforeLast != nil {
+			old.LastChangeISO = beforeLast.Format("2006-01-02")
+		}
+		if keepNOK {
+			nok = before
+		}
+		if keepLast {
+			lastISO, last = old.LastChangeISO, beforeLast
+		}
+		if keepCause {
+			cause = beforeCause
 		}
 		if _, err := tx.Exec(ctx, `UPDATE infra_components SET spare_part_id = NULLIF($4, '')::uuid, nok = $5, last_change = $6, cause = $7,
 				updated_by = $8::uuid, updated_at = NOW()
@@ -302,6 +345,9 @@ func (h *Handler) ChamberSaveWeb(w http.ResponseWriter, r *http.Request) {
 		if nok != before {
 			created, err = h.nokComponentTx(ctx, tx, infraID, k, s.Position, nok, cause, getUser(r).ID)
 		}
+		if err == nil && nok != before {
+			err = nokMarkTx(ctx, tx, infraID, k.Key, s.Position, nok, cause != beforeCause, getUser(r).ID)
+		}
 		if err == nil {
 			err = tx.Commit(ctx)
 		}
@@ -313,7 +359,7 @@ func (h *Handler) ChamberSaveWeb(w http.ResponseWriter, r *http.Request) {
 		if created != nil {
 			h.tickets.AfterCreate(created)
 		}
-		notes = append(notes, chamberChangeNote(k, s, nok, lastISO, cause, partID != s.PartID))
+		notes = append(notes, chamberChangeNote(k, old, nok, lastISO, cause, partID != s.PartID))
 	}
 	if len(notes) == 0 {
 		http.Redirect(w, r, chamberBack(infraID, k.Key, "Keine Änderungen", nil), http.StatusSeeOther)

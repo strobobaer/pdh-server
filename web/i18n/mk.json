@@ -7303,5 +7303,18 @@
   "auch in einem anderen Projekt eingeplant": "планиран и во друг проект",
   "Übrige und nicht einzeln sichtbare Buchungen": "Останати и поединечно невидливи книжења",
   "Personen und Abteilungen werden hier nicht gezeigt: Dafür fehlt dir das Recht „Planer ansehen (Schichtplan, Abwesenheiten, Wartungskalender)“.": "Лицата и одделите не се прикажуваат тука: ти недостасува правото „Преглед на планерот (распоред на смени, отсуства, календар за одржување)“.",
-  "Gerade viel los – nicht gespeichert. Bitte noch einmal speichern.": "Моментално е гужва – не е зачувано. Зачувај уште еднаш."
+  "Gerade viel los – nicht gespeichert. Bitte noch einmal speichern.": "Моментално е гужва – не е зачувано. Зачувај уште еднаш.",
+  "Repariert": "Поправено",
+  "Getauscht": "Заменето",
+  "%s wurde …": "%s беше …",
+  "OK bestätigt am": "OK потврдено на",
+  "durch": "од",
+  "Ticket erledigt, bitte bestätigen": "Тикетот е завршен, потврдете",
+  "OK bestätigen": "Потврди OK",
+  "Motor": "Мотор",
+  "Klappenmotor": "Мотор на клапна",
+  "Stellventil": "Регулациски вентил",
+  "Heizungspumpe": "Грејна пумпа",
+  "Torrolle": "Ролна на врата",
+  "Tordichtung": "Заптивка на врата"
 }

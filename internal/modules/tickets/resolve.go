@@ -210,6 +210,11 @@ func (r *Repository) quickResolve(ctx context.Context, id, resolution, rootCause
 		return false, err
 	}
 	if !final {
+		if archive { // Verwerfen: am Bauteil einer nOK-Meldung ändert sich nichts
+			if _, err := tx.Exec(ctx, `SELECT set_config('pdh.nok_discard', '1', true)`); err != nil {
+				return false, err
+			}
+		}
 		if err := resolveFromTx(ctx, tx, id, "", true, resolution, rootCause, userID, true); err != nil {
 			return false, err
 		}
@@ -265,6 +270,10 @@ func resolveFromTx(ctx context.Context, tx pgx.Tx, id, from string, onlyOpen boo
 	// eine im Lesebereich eingetragene Lösung bleibt: der Text wird angehängt (Zeile gesperrt)
 	resolution, err := feedtext.ResolutionForClose(ctx, tx, "tickets", id, userID, resolution)
 	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `SELECT set_config('pdh.nok_actor', $1::text, true), set_config('pdh.nok_outcome', $2::text, true)`,
+		userID, componentOutcome(ctx)); err != nil {
 		return err
 	}
 	tag, err := tx.Exec(ctx,

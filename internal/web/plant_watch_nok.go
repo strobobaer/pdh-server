@@ -65,7 +65,7 @@ func (h *Handler) nokComponentTx(ctx context.Context, tx pgx.Tx, infraID string,
 		return nil, nil
 	}
 	// Zwei gleichzeitige Klicks legen kein zweites Ticket an.
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "nok:"+infraID+":"+k.Key+":"+strconv.Itoa(pos)); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, nokPlaceKey(infraID, k.Key, pos)); err != nil {
 		return nil, err
 	}
 	open, err := nokOpenTicket(ctx, tx, infraID, k.Key, pos)
@@ -118,6 +118,9 @@ func (h *Handler) mayReportNOK(r *http.Request, infraID string) bool {
 
 // watchRights: Knöpfe nur an Anlagen, an denen die Person schalten und melden darf.
 func (h *Handler) watchRights(r *http.Request, body *watchCards) {
+	for i := range body.Cards {
+		h.chamberTicketSight(r, body.Cards[i].Chamber) // Ticket-Link nur mit Sicht aufs Ticket
+	}
 	if getUser(r).ID == "" {
 		return
 	}

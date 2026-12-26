@@ -892,6 +892,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Dein Eingang ist die Seite <b>Zuweisung</b> (Navigation oben). Dort weist du direkt zu (<a href="#dashboard">mehr</a>). In der Ticketliste zeigt der Filter <b>Ohne Zuweisung</b> dieselben Tickets.</div>
   <p>Eine Meldung (Maßnahme, Kommentar …) darf bis zu 4000 Zeichen lang sein. Am Ticket stehen alle Meldungen im Reiter <b>Meldungen</b>, die Ersatzteile im Reiter <b>Ersatzteile</b>.</p>
   {{template "hb-shots" (dict "Ref" (index $s "tickets") "Can" $can)}}
+  <p><b>Ticket zu einem Bauteil einer Trockenkammer</b> (aus „nOK“ entstanden): Beim Fertigmelden wird das Bauteil wieder grün. Im Fertigstellen-Assistenten wählst du <b>Repariert</b> oder <b>Getauscht</b> (<a href="#hb-nok-done">so geht’s</a>).</p>
 </section>
 
 <section class="hb-ch" id="mailin" data-title="E-Mail-Eingang" data-pages="mailin mailin-settings">
@@ -1760,6 +1761,15 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Je Art stehen zuerst die neuesten 200 Dateien; <b>Weitere laden</b> zeigt die nächsten.</li>
     </ol>
     Neue Wartungsprotokolle (PDF) erscheinen von selbst unter <b>Wartungsprotokolle</b>; ältere sind einmal beim Update nachgetragen worden. Das Hochladen geht wie bisher über die Knöpfe oben im Reiter.</div>
+  <div class="hb-howto" id="hb-nok-done"><b><i class="ti ti-circle-check"></i> So wird ein rotes Bauteil mit dem Ticket wieder grün</b>
+    <ol class="hb-steps">
+      <li>Das Ticket wie gewohnt fertig melden. Es ist egal, auf welchem Weg: Assistent, Board, Sammelaktion, Leitstand, Terminal, App oder Abgleich mit einem anderen System. Ein Anlagenrecht brauchst du dafür nicht zusätzlich.</li>
+      <li>Im Fertigstellen-Assistenten im Schritt <b>Kommentar</b> wählen: <b>Repariert</b> (Vorgabe) oder <b>Getauscht</b>. Nur bei <b>Getauscht</b> wird <b>Letzter Wechsel</b> auf heute gesetzt. Auf Wegen ohne Auswahl gilt „Repariert“.</li>
+      <li>Am Bauteil steht danach <b>OK bestätigt am … durch …</b> (Reiter <b>Bauteile</b> und Kurzinfo der Schnellübersicht), mit dem Ticket, wenn du es sehen darfst. Die Ursache wandert in die Historie der Anlage.</li>
+      <li>Wird das Ticket wieder geöffnet, ist das Bauteil wieder rot – außer es gilt inzwischen eine neuere Meldung oder ein von Hand gesetzter Zustand. Ein <b>verworfenes</b> Ticket ändert nichts.</li>
+      <li>Steht bei einem roten Bauteil <b>Ticket erledigt, bitte bestätigen</b> (ältere Meldungen, verworfene oder an eine andere Anlage verschobene Tickets), prüfe das Bauteil und tippe <b>OK bestätigen</b>. Dafür reicht dasselbe Recht wie zum Umschalten. Auch wer von Hand zurück auf OK schaltet, wird mit Datum vermerkt.</li>
+    </ol>
+  </div>
   <div class="hb-howto" id="hb-chamber"><b><i class="ti ti-temperature"></i> So pflegst du eine Trockenkammer</b>
     <ol class="hb-steps">
       <li>Trockenkammer anlegen wie ein Gebäude: <b>Hinzufügen</b> bzw. <b>Unteranlage hinzufügen</b> → Typ <b>Trockenkammer</b>. Eine bestehende Anlage stellst du unter <b>Stammdaten</b> → Typ um.</li>
@@ -2507,7 +2517,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Gelb – beobachten:</b> eine Störung, ein Ticket oder eine Aufgabe ist offen, eine Rüstzeit läuft, eine Wartung oder eine Prüfpflicht ist überfällig.</li>
     <li><b>Grün – alles OK.</b></li>
   </ul>
-  <p>Gezählt wird immer die Anlage mit allen Unteranlagen. Bei Trockenkammern steht je Bauteilgruppe eine Reihe nummerierter Kästchen: grün = OK, rot = NOK, grün ist der Standard. Mit der Maus darauf (oder lange tippen) siehst du Typ, letzten Wechsel und Ursache. <b>Ein Klick</b> schaltet das Bauteil von grün (OK) auf rot (NOK) und wieder zurück – dafür reicht das Recht, die Infrastruktur anzusehen (angemeldet, in der Abteilung der Anlage). Die Änderung steht in der Historie der Anlage. Beim Umschalten auf NOK legt das PDH ein <b>Ticket</b> an der Anlage an. Solange es offen ist, entsteht für dasselbe Bauteil kein zweites; ein Klick zurück auf OK vermerkt das im Ticket, abgeschlossen wird es wie jedes Ticket von Hand. Dasselbe gilt, wenn du <b>NOK</b> im Reiter <b>Bauteile</b> anhakst. Bei anderen Anlagen stehen die Unteranlagen und Geräte mit eigenem Ampelpunkt darunter. Sind der Anlage oder ihren Unteranlagen <b>Energiewerte</b> zugeordnet (Import-Zuordnungen aus MQTT, Modbus, OPC-UA … mit Bezeichnungen wie Energie, kWh, Leistung, Strom, Verbrauch, Gas, Wärme, Druckluft), zeigt die Karte den letzten Messwert mit <i class="ti ti-bolt"></i>; Werte älter als ein Tag sind grau. Die Karten aktualisieren sich jede Minute von selbst. <b>Nur Auffälliges</b> blendet alle grünen Karten aus.</p>
+  <p>Gezählt wird immer die Anlage mit allen Unteranlagen. Bei Trockenkammern steht je Bauteilgruppe eine Reihe nummerierter Kästchen: grün = OK, rot = NOK, grün ist der Standard. Mit der Maus darauf (oder lange tippen) siehst du Typ, letzten Wechsel und Ursache. <b>Ein Klick</b> schaltet das Bauteil von grün (OK) auf rot (NOK) und wieder zurück – dafür reicht das Recht, die Infrastruktur anzusehen (angemeldet, in der Abteilung der Anlage). Die Änderung steht in der Historie der Anlage. Beim Umschalten auf NOK legt das PDH ein <b>Ticket</b> an der Anlage an. Solange es offen ist, entsteht für dasselbe Bauteil kein zweites; ein Klick zurück auf OK vermerkt das im Ticket. Dasselbe gilt, wenn du <b>NOK</b> im Reiter <b>Bauteile</b> anhakst. <b>Wird das Ticket gelöst oder geschlossen, springt das Bauteil von selbst auf OK</b> (<a href="#hb-nok-done">mehr</a>). Bei anderen Anlagen stehen die Unteranlagen und Geräte mit eigenem Ampelpunkt darunter. Sind der Anlage oder ihren Unteranlagen <b>Energiewerte</b> zugeordnet (Import-Zuordnungen aus MQTT, Modbus, OPC-UA … mit Bezeichnungen wie Energie, kWh, Leistung, Strom, Verbrauch, Gas, Wärme, Druckluft), zeigt die Karte den letzten Messwert mit <i class="ti ti-bolt"></i>; Werte älter als ein Tag sind grau. Die Karten aktualisieren sich jede Minute von selbst. <b>Nur Auffälliges</b> blendet alle grünen Karten aus.</p>
   <div class="hb-howto"><b><i class="ti ti-hierarchy-2"></i> Im neuen Rahmen: links der Anlagenbaum</b>
     <ul>
       <li>Links stehen die Anlagen der Übersicht im <b>Anlagenbaum</b>. Über dem Baum wählst du die Übersicht. Ein Klick auf eine Anlage zeigt nur die Karten darunter, <b>Alle Anlagen der Übersicht anzeigen</b> hebt das auf.</li>

@@ -429,6 +429,11 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     KI-Löschen (0.82.429, `mcp_delete.go`) blockieren; dazu Restfenster „Buchung wartet, Aufgabe ist schon weg“ in Zeiten, Terminal, Anhängen.
 13. **Kostenstellen zusammenführen** (Folgepunkt aus 0.82.430): Unterstellen der Dublette ohne eigenen Satz erben danach den Satz der
     behaltenen Stelle, ihre alten Buchungen werden neu bewertet. Lösung: bisher geerbte Sätze auf die umgehängten Unterstellen kopieren.
+14. **Übersichtsseite Anlagen und Statistik Trockenkammern** (Anwender 26.12.2026, bestätigt, direkt nach diesem Paket
+    „nOK mit Ticket erledigt“, 0.82.437): gemeinsame Startseite unter Anlagen (Anzahl nach Ampel, offene Störungen und Tickets,
+    Stillstand, überfällige Wartungen/Prüfungen, auffälligste Anlagen); eigene Statistikseite Trockenkammern (Zeitraum, Vergleich
+    der Kammern, Ausfälle je Motor und Bauteilgruppe, Störungen/Tickets je Monat, Dauer bis Behebung, Ursachen, wiederkehrende
+    Ausfälle, Export, Widget). Daten je Meldung stehen in `infra_nok_tickets` (Migration 493).
 
 ### Wartet auf den Anwender
 

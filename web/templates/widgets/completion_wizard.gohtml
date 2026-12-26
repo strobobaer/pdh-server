@@ -209,6 +209,9 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
         <h3><i class="ti ti-message"></i> {{t "Was wurde gemacht?"}}</h3>
         <p class="hint">{{t "Kurz und konkret – erscheint als Maßnahme im Verlauf."}}</p>
         <textarea data-suggest="resolution" class="form-input" id="cw-comment" rows="5" maxlength="4000" placeholder="{{t "z. B. Lichtschranke gereinigt und neu justiert, Funktionstest OK"}}"></textarea>
+        <fieldset id="cw-comp-box" hidden style="margin-top:10px;border:0;padding:0"><legend class="form-label" id="cw-comp-label"></legend>
+          <label style="display:inline-flex;gap:6px;align-items:center;margin-right:16px"><input type="radio" name="cw-outcome" value="repaired" checked> {{t "Repariert"}}</label>
+          <label style="display:inline-flex;gap:6px;align-items:center"><input type="radio" name="cw-outcome" value="replaced"> {{t "Getauscht"}}</label></fieldset>
         <div id="cw-cause-box" style="margin-top:10px"><label class="form-label" id="cw-cause-label" for="cw-cause">{{t "Ursache (optional)"}}</label><input data-suggest="cause" class="form-input" id="cw-cause" maxlength="500" placeholder="{{t "z. B. Verschmutzung durch Kühlschmierstoff"}}"></div>
       </div>
       <!-- 5 Abschluss -->
@@ -355,6 +358,9 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     $('cw-label').textContent = S.target ? F({{t "Nach „%s“ verschieben"}}, i.target_label || S.target) : F({{t "%s abschließen"}}, i.Label);
     $('cw-sub').textContent = S.who ? F({{t "%s · Fertigmeldung von %s"}}, i.Title, S.who) : i.Title;
     $('cw-cause-box').style.display = i.root_cause ? '' : 'none';
+    $('cw-comp-box').hidden = !i.component || isMove();
+    $('cw-comp-label').textContent = i.component ? F({{t "%s wurde …"}}, i.component) : '';
+    document.querySelector('input[name="cw-outcome"][value="repaired"]').checked = true;
     // Alarm-Ticket: Ursache ist Pflicht zum Abschließen
     $('cw-cause-label').textContent = i.root_cause_required ? {{t "Ursache (Pflicht bei Alarm-Tickets)"}} : {{t "Ursache (optional)"}};
     $('cw-cause').required = !!i.root_cause_required;
@@ -900,6 +906,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       + '<dt>' + {{t "Dabei"}} + '</dt><dd>' + (names.length ? esc(names.join(', ')) + ' <span style="color:var(--amber)">(' + {{t "gelb, zur Bestätigung"}} + ')</span>' : (S.who ? esc(S.who) : {{t "nur du"}})) + '</dd>'
       + (S.ck ? '<dt>' + {{t "Checkliste"}} + '</dt><dd>' + esc(F({{t "%d von %d erfasst"}}, S.ck.items.filter(ckFilled).length, S.ck.items.length)) + '</dd>' : '')
       + '<dt>' + {{t "Kommentar"}} + '</dt><dd>' + esc($('cw-comment').value.trim()) + '</dd>'
+      + (i.component && !isMove() ? '<dt>' + esc(i.component) + '</dt><dd>' + (document.querySelector('input[name="cw-outcome"][value="replaced"]').checked ? {{t "Getauscht"}} : {{t "Repariert"}}) + '</dd>' : '')
       + ($('cw-cause').value.trim() ? '<dt>' + {{t "Ursache"}} + '</dt><dd>' + esc($('cw-cause').value.trim()) + '</dd>' : '');
   }
   window.cwSubmit = async function(finish, wait){
@@ -928,6 +935,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     const body = {no_parts: $('cw-noparts').checked, start: $('cw-start').value, minutes: S.info.running_since ? 0 : (+$('cw-min').value || 0),
       colleagues: picked(), comment: $('cw-comment').value, root_cause: $('cw-cause').value, finish, target: cur.target,
       check_result: result, check_note: $('cw-check-note').value};
+    if(S.info.component) body.component_outcome = (document.querySelector('input[name="cw-outcome"]:checked') || {}).value || '';
     if(dmin > 0){ body.downtime_min = dmin; body.downtime_reason = $('cw-down-reason').value; }
     if(cur.wait){ body.wait_until = cur.wait.wait_until; body.wait_reason = cur.wait.wait_reason; }
     if(wait){ body.wait = true; body.wait_until = until; body.wait_reason = $('cw-wait-reason').value.trim(); }

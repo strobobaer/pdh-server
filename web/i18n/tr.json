@@ -7303,5 +7303,18 @@
   "auch in einem anderen Projekt eingeplant": "başka bir projede de planlı",
   "Übrige und nicht einzeln sichtbare Buchungen": "Diğer ve tek tek görünmeyen kayıtlar",
   "Personen und Abteilungen werden hier nicht gezeigt: Dafür fehlt dir das Recht „Planer ansehen (Schichtplan, Abwesenheiten, Wartungskalender)“.": "Kişiler ve bölümler burada gösterilmiyor: “Planlayıcıyı görüntüle (vardiya planı, devamsızlıklar, bakım takvimi)” yetkin yok.",
-  "Gerade viel los – nicht gespeichert. Bitte noch einmal speichern.": "Şu anda yoğunluk var – kaydedilmedi. Lütfen tekrar kaydet."
+  "Gerade viel los – nicht gespeichert. Bitte noch einmal speichern.": "Şu anda yoğunluk var – kaydedilmedi. Lütfen tekrar kaydet.",
+  "Repariert": "Onarıldı",
+  "Getauscht": "Değiştirildi",
+  "%s wurde …": "%s için yapılan işlem",
+  "OK bestätigt am": "OK onay tarihi",
+  "durch": "onaylayan",
+  "Ticket erledigt, bitte bestätigen": "Talep tamamlandı, lütfen onaylayın",
+  "OK bestätigen": "OK onayla",
+  "Motor": "Motor",
+  "Klappenmotor": "Klape motoru",
+  "Stellventil": "Ayar vanası",
+  "Heizungspumpe": "Isıtma pompası",
+  "Torrolle": "Kapı makarası",
+  "Tordichtung": "Kapı contası"
 }

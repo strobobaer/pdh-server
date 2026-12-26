@@ -276,6 +276,10 @@
         <div class="cp-tile{{if .NOK}} nok{{end}}">
           <div class="cp-head"><b>{{$g.One}} {{$p}}</b>
             <label class="cp-nok"><input type="checkbox" name="nok_{{$p}}" value="1"{{if .NOK}} checked{{end}}{{if not $.CanEditInfra}} disabled{{end}} onchange="this.closest('.cp-tile').classList.toggle('nok', this.checked)"> NOK</label></div>
+          {{if $.CanEditInfra}}<input type="hidden" name="was_nok_{{$p}}" value="{{if .NOK}}1{{end}}"><input type="hidden" name="was_last_{{$p}}" value="{{.LastChangeISO}}"><input type="hidden" name="was_cause_{{$p}}" value="{{.Cause}}">{{end}}
+          {{if .OKDate}}<div class="rec-sub cp-okat"><i class="ti ti-circle-check"></i> {{t "OK bestätigt am"}} {{.OKDate}}{{if .OKBy}} {{t "durch"}} {{.OKBy}}{{end}}{{if .OKTicketID}} · <a href="/tickets/{{.OKTicketID}}">{{vorgNr "ticket" .OKTicketNo}}</a>{{end}}</div>{{end}}
+          {{if .Waiting}}<div class="cp-wait"><i class="ti ti-alert-circle"></i> {{t "Ticket erledigt, bitte bestätigen"}}{{if .DoneTicketID}} · <a href="/tickets/{{.DoneTicketID}}">{{vorgNr "ticket" .DoneTicketNo}}</a>{{end}}
+            {{if $.CanReportNOK}}<button type="submit" class="btn btn-small" form="cp-ok-{{$g.Key}}-{{$p}}"><i class="ti ti-check"></i> {{t "OK bestätigen"}}</button>{{end}}</div>{{end}}
           <label class="form-label">Typ (Ersatzteil)</label>
           <input class="form-input" list="cp-parts" name="part_{{$p}}" value="{{.PartLabel}}" placeholder="Teilenummer oder Bezeichnung" autocomplete="off"{{if not $.CanEditInfra}} disabled{{end}}>
           <label class="form-label">Letzter Wechsel</label>
@@ -287,6 +291,7 @@
       </div>
       {{if $.CanEditInfra}}<button class="btn btn-primary btn-small" type="submit" style="margin-top:12px"><i class="ti ti-device-floppy"></i> {{$g.Label}} speichern</button>{{end}}
     </form>
+    {{if $.CanReportNOK}}{{range $g.Slots}}{{if .Waiting}}<form method="post" id="cp-ok-{{$g.Key}}-{{.Position}}" action="/infrastructure/{{$.Node.ID}}/components/{{$g.Key}}/{{.Position}}/confirm"></form>{{end}}{{end}}{{end}}
     {{else}}<div class="rec-sub" style="padding:6px 0">Noch keine {{$g.Label}}{{if $.CanEditInfra}} – oben die Anzahl eintragen und „Übernehmen“{{end}}.</div>{{end}}
   </div>
   {{end}}

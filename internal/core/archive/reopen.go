@@ -201,6 +201,11 @@ func Reopen(ctx context.Context, tx pgx.Tx, in ReopenInput) (ReopenResult, error
 		}
 		res.NewStatus = status
 	}
+	if in.Kind == "ticket" { // nOK-Bauteil (Migration 493): wer wieder öffnet
+		if _, err := tx.Exec(ctx, `SELECT set_config('pdh.nok_actor', $1, true)`, in.UserID); err != nil {
+			return ReopenResult{}, err
+		}
+	}
 	if _, err := tx.Exec(ctx, `UPDATE `+k.Table+` SET `+set+` WHERE id = $1::uuid`, args...); err != nil {
 		var pe *pgconn.PgError
 		if errors.As(err, &pe) && pe.Code == "23505" { // gleichzeitig angefangen (uq_setup_times_running, uq_downtimes_running)

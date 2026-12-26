@@ -9,9 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"pdh/internal/modules/tickets"
-
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 )
 
 // Anlagen-Schnellübersicht (migrations/135): Übersichten mit Anlagen, auf die
@@ -642,7 +641,8 @@ func (h *Handler) constructionSightForUID(ctx context.Context, uid string) const
 // PlantWatchToggleWeb: POST /plant-watch/{id}/toggle (infra, kind, pos, only) –
 // schalten darf, wer die Infrastruktur ansehen darf (an der Anlage, mayReportNOK).
 // ein Bauteil einer Trockenkammer per Klick zwischen OK (grün) und NOK (rot)
-// umschalten; liefert die Karten der Übersicht neu.
+// umschalten; liefert die Karten der Übersicht neu. ok=1: nur bestätigen
+// („Ticket erledigt, bitte bestätigen“), schaltet nie auf nOK.
 func (h *Handler) PlantWatchToggleWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	lang := h.requestLang(r)
@@ -675,31 +675,54 @@ func (h *Handler) PlantWatchToggleWeb(w http.ResponseWriter, r *http.Request) {
 		infraForbidden(w)
 		return
 	}
-	var nok bool
-	var created *tickets.Ticket
-	tx, err := h.db.Begin(ctx)
-	if err != nil {
-		http.Error(w, friendlyDBError(err), http.StatusInternalServerError)
-		return
+	uid := getUser(r).ID
+	if r.FormValue("ok") == "1" {
+		_, err = h.nokConfirm(ctx, infraID, k, pos, uid)
+	} else {
+		err = h.watchToggle(ctx, infraID, k, pos, uid)
 	}
-	defer tx.Rollback(ctx)
-	err = tx.QueryRow(ctx, `UPDATE infra_components c SET nok = NOT c.nok, updated_by = $4::uuid, updated_at = NOW()
-		FROM infrastructure i WHERE i.id = c.infrastructure_id AND i.type::text = $5
-		  AND c.infrastructure_id = $1::uuid AND c.kind = $2 AND c.position = $3 RETURNING c.nok`,
-		infraID, k.Key, pos, nullID(getUser(r).ID), chamberType).Scan(&nok)
-	if err != nil {
-		componentLog("schnelluebersicht").Warn().Err(err).Msg("bauteil umschalten")
+	if errors.Is(err, pgx.ErrNoRows) {
 		http.Error(w, "Bauteil nicht gefunden", http.StatusBadRequest)
 		return
 	}
-	created, err = h.nokComponentTx(ctx, tx, infraID, k, pos, nok, "", getUser(r).ID)
-	if err == nil {
-		err = tx.Commit(ctx)
-	}
 	if err != nil {
-		componentLog("schnelluebersicht").Error().Err(err).Msg("nok-ticket")
+		componentLog("schnelluebersicht").Error().Err(err).Msg("bauteil umschalten")
 		http.Error(w, friendlyDBError(err), http.StatusInternalServerError)
 		return
+	}
+	h.loadWatchContent(ctx, b)
+	body := h.watchBodyUnder(ctx, b, r.FormValue("only") == "1", lang, h.constructionSight(r), h.watchNodeFor(r))
+	h.watchRights(r, &body)
+	h.watchUnmask(r, &body)
+	h.renderFragment(w, "pw-cards", body)
+}
+
+// watchToggle: Bauteil von Hand umschalten; pgx.ErrNoRows = gibt es nicht.
+func (h *Handler) watchToggle(ctx context.Context, infraID string, k chamberKind, pos int, uid string) error {
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err := nokLockPlaceTx(ctx, tx, infraID, k.Key, pos); err != nil {
+		return err
+	}
+	var nok bool
+	if err := tx.QueryRow(ctx, `UPDATE infra_components c SET nok = NOT c.nok, updated_by = $4::uuid, updated_at = NOW()
+		FROM infrastructure i WHERE i.id = c.infrastructure_id AND i.type::text = $5
+		  AND c.infrastructure_id = $1::uuid AND c.kind = $2 AND c.position = $3 RETURNING c.nok`,
+		infraID, k.Key, pos, nullID(uid), chamberType).Scan(&nok); err != nil {
+		return err
+	}
+	created, err := h.nokComponentTx(ctx, tx, infraID, k, pos, nok, "", uid)
+	if err != nil {
+		return err
+	}
+	if err := nokMarkTx(ctx, tx, infraID, k.Key, pos, nok, false, uid); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
 	}
 	if created != nil {
 		h.tickets.AfterCreate(created)
@@ -710,10 +733,6 @@ func (h *Handler) PlantWatchToggleWeb(w http.ResponseWriter, r *http.Request) {
 	} else {
 		note += "wieder OK"
 	}
-	h.addHistory(ctx, "infrastructure", infraID, "update", k.Label, "", note, note+" (Schnellübersicht)", getUser(r).ID)
-	h.loadWatchContent(ctx, b)
-	body := h.watchBodyUnder(ctx, b, r.FormValue("only") == "1", lang, h.constructionSight(r), h.watchNodeFor(r))
-	h.watchRights(r, &body)
-	h.watchUnmask(r, &body)
-	h.renderFragment(w, "pw-cards", body)
+	h.addHistory(ctx, "infrastructure", infraID, "update", k.Label, "", note, note+" (Schnellübersicht)", uid)
+	return nil
 }
