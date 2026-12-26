@@ -416,7 +416,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 10. **Alle Logs unter „Protokoll ansehen“** (Anwender 24.12.2026, Entwurf `2026-12-24-protokoll-alle-quellen-design.md`
     bestätigt): drei Pakete – Dienste am Server, Zusatzdienste, Geräte im Netz (Syslog, auch am IT-Asset).
     Teil 1 (Dienste am Server samt Nextcloud) mit 0.82.411 gebaut, Teil 2 (Zusatzdienste) mit 0.82.420; offen Teil 3, Browserprüfung von Teil 1 und 2.
-11. **Serverauslastung** (Entwurf `2026-12-26-serverauslastung-design.md`, bestätigt 26.12.2026): **Stufe 1 gebaut (0.82.436)** –
+11. **Serverauslastung** (Entwurf `2026-12-26-serverauslastung-design.md`, bestätigt 26.12.2026): **Stufe 1 gebaut (0.82.438)** –
     Messung je Minute, Seite mit Ampel und Verlauf, Dienste, Datenbank, Warnungen, Widget, eigenes Recht; offen Browserprüfung
     und Probe an echtem Linux-Server samt Verbund. Offen Stufe 2 (Zwischenspeicher, Nextcloud, Kachel „Optimierung“ samt
     Vorschlägen zur Datenbank – das PDH ändert an der Datenbank nichts) und Stufe 3 (Grafana-Dashboard). Andere Rechner (SNMP) später.

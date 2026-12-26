@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.436] – 2026-12-26
+## [0.82.438] – 2026-12-26
 
 ### Neu
 - Neue Seite „Serverauslastung“ unter Verwaltung: Prozessor, Arbeitsspeicher, Auslagerung, Laufwerke, Netzwerk, Laufzeit und Temperatur des PDH-Servers mit Ampel und Verlauf von einer Stunde bis zu einem Jahr.
