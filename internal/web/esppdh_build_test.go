@@ -438,7 +438,12 @@ func TestBuildKeepsLastThreeAndDeleteRemoves(t *testing.T) {
 		e.waitStatus(t, bid, "ok")
 		bids = append(bids, bid)
 	}
+	// Aufgeräumt wird erst nach dem Status „ok“: darauf warten statt sofort zu zählen.
 	entries, _ := os.ReadDir(filepath.Join(root, id))
+	for end := time.Now().Add(15 * time.Second); len(entries) != 6 && time.Now().Before(end); {
+		time.Sleep(20 * time.Millisecond)
+		entries, _ = os.ReadDir(filepath.Join(root, id))
+	}
 	if len(entries) != 6 {
 		t.Errorf("%d Dateien, erwartet 6 (3 Läufe)", len(entries))
 	}
