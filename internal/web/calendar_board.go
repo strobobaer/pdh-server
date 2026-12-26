@@ -836,6 +836,10 @@ func (h *Handler) CalendarMoveWeb(w http.ResponseWriter, r *http.Request) {
 	if !check.Day.Equal(duedate.Day(to)) {
 		to, _ = time.ParseInLocation(dayISO, check.Day.Format(dayISO), time.Local)
 	}
+	if check.Same() { // auf denselben Tag gezogen: nichts schreiben
+		completionJSON(w, http.StatusOK, map[string]any{"success": true})
+		return
+	}
 	var old string
 	_ = h.db.QueryRow(ctx, `SELECT COALESCE(to_char(due_date, 'DD.MM.YYYY'), '') FROM `+m.table+` WHERE id = $1::uuid`, in.ID).Scan(&old)
 	if err := pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {

@@ -132,7 +132,7 @@ func (r *Repository) ScheduleNext(ctx context.Context, taskID, userID string, ex
 	var completed *time.Time
 	var reopened bool
 	// fester Rhythmus: ab dem gerechneten Tag, nicht dem verschobenen (planned_for)
-	if err := r.db.QueryRow(ctx, `SELECT plan_id::text, COALESCE(planned_for, due_date::date)::timestamp, completed_at, reopened FROM maintenance_tasks WHERE id = $1::uuid`, taskID).
+	if err := r.db.QueryRow(ctx, `SELECT plan_id::text, COALESCE(planned_for, pdh_local_day(due_date))::timestamp, completed_at, reopened FROM maintenance_tasks WHERE id = $1::uuid`, taskID).
 		Scan(&planID, &due, &completed, &reopened); err != nil {
 		return nil, err
 	}

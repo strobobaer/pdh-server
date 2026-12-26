@@ -505,14 +505,24 @@ func (s *Service) CheckDue(ctx context.Context, in *CreateInput, a duedate.Answe
 	if in.DueDate == nil {
 		return nil
 	}
-	people := in.Assignees
-	if len(people) == 0 && in.AssignedTo != nil && *in.AssignedTo != "" {
-		people = []string{*in.AssignedTo}
-	}
 	// erst die Zuständigen prüfen, dann den Kalender (sonst ließen sich fremde Abwesenheiten abfragen)
-	people, err := assignees.Check(ctx, s.repo.db, people)
-	if err != nil {
-		return err
+	people := []string{}
+	switch {
+	case len(in.Assignees) > 0:
+		checked, err := assignees.Check(ctx, s.repo.db, in.Assignees)
+		if err != nil {
+			return err
+		}
+		people = checked
+	case in.AssignedTo != nil && *in.AssignedTo != "":
+		// eine inaktive Hauptperson wird angenommen wie bisher – ihre Abwesenheit zählt nicht, der Kalender schon
+		checked, err := assignees.Check(ctx, s.repo.db, []string{*in.AssignedTo})
+		switch {
+		case err == nil:
+			people = checked
+		case !errors.Is(err, assignees.ErrUnknownUser):
+			return err
+		}
 	}
 	res, err := duedate.Hand(ctx, s.repo.db, duedate.HandInput{RefType: duedate.Ticket, People: people, Day: *in.DueDate,
 		Exempt: in.KeepDue}, a)
@@ -676,6 +686,9 @@ func (s *Service) UpdateDueDate(ctx context.Context, id string, dueDate *time.Ti
 
 // updateDueDateHand: Handeingabe samt Merker in einer Transaktion (Zeilensperre durch das UPDATE).
 func (s *Service) updateDueDateHand(ctx context.Context, id string, dueDate *time.Time, check duedate.HandResult, userID string) error {
+	if check.Same() {
+		return nil
+	}
 	return pgx.BeginFunc(ctx, s.repo.db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `UPDATE tickets SET due_date=$1, updated_at=NOW() WHERE id=$2`, dueDate, id); err != nil {
 			return err
@@ -753,6 +766,13 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
 	if err := h.svc.CheckDue(r.Context(), &in, duedate.AnswerFrom(r, in.ConfirmDue)); duedate.WriteFreeDay(w, err) {
+		return
+	} else if err != nil {
+		if errors.Is(err, assignees.ErrTooMany) || errors.Is(err, assignees.ErrUnknownUser) {
+			response.Error(w, http.StatusBadRequest, err.Error())
+		} else {
+			response.Error(w, http.StatusInternalServerError, database.UserError(err).Error())
+		}
 		return
 	}
 	ticket, err := h.svc.Create(r.Context(), &in, userID)

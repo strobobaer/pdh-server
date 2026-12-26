@@ -70,6 +70,9 @@ func (s *Service) CheckPlanDue(ctx context.Context, planID string, in *PlanInput
 	}
 	in.due = res
 	*field = res.Day.Format("2006-01-02")
+	if res.Same() { // unverändert: nicht schreiben
+		in.NextDueAt, in.FirstDueAt = "", ""
+	}
 	return res, nil
 }
 

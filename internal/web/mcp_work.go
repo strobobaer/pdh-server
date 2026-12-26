@@ -589,7 +589,9 @@ func (h *Handler) mcpWorkUpdate(r *http.Request, raw json.RawMessage) (string, e
 	if a.Has("priority") && prio != "" {
 		set("priority = $%d", "Priorität", prio)
 	}
-	if due != nil && kind == "task" {
+	if due != nil && check.Same() {
+		done = append(done, "Fälligkeit") // unverändert: nicht schreiben
+	} else if due != nil && kind == "task" {
 		set("due_date = $%d", "Fälligkeit", due.Format("2006-01-02"))
 	} else if due != nil {
 		set("due_date = $%d", "Fälligkeit", *due)
@@ -646,7 +648,7 @@ func (h *Handler) mcpWorkUpdate(r *http.Request, raw json.RawMessage) (string, e
 	}
 	if due != nil {
 		// Merker (und bei Wartung „von Hand“) zum Datum in derselben Transaktion
-		if historyRef(kind) == duedate.Maintenance && h.maint != nil {
+		if check.Changed && historyRef(kind) == duedate.Maintenance && h.maint != nil {
 			if err := h.maint.Repo().AfterDueChangeTx(ctx, tx, id); err != nil {
 				return fail(err)
 			}

@@ -159,8 +159,8 @@ func (h *Handler) dueShiftAction(refType string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		lang := h.requestLang(r)
 		id, action := chi.URLParam(r, "id"), chi.URLParam(r, "action")
-		shown := r.FormValue("set")
-		if !uuidInPathRe.MatchString(id) || (action != "reset" && action != "confirm") || shown == "" {
+		shown, planned := r.FormValue("set"), r.FormValue("planned")
+		if !uuidInPathRe.MatchString(id) || (action != "reset" && action != "confirm") || shown == "" || (action == "reset" && planned == "") {
 			http.Error(w, tr(lang, "Ungültige Eingabe."), http.StatusBadRequest)
 			return
 		}
@@ -193,7 +193,7 @@ func (h *Handler) dueShiftAction(refType string) http.HandlerFunc {
 			http.Error(w, h.archiveBlockMsg(r), http.StatusLocked)
 			return
 		}
-		switch err := h.applyDueShiftAction(r.Context(), refType, id, action, shown, getUser(r).ID); {
+		switch err := h.applyDueShiftAction(r.Context(), refType, id, action, shown, planned, getUser(r).ID); {
 		case errors.Is(err, errDueStale):
 			stale()
 		case err != nil:
@@ -206,7 +206,7 @@ func (h *Handler) dueShiftAction(refType string) http.HandlerFunc {
 
 // applyDueShiftAction prüft den angezeigten Stand unter Zeilensperre und schreibt Datum, Verlauf und Merker in
 // einer Transaktion.
-func (h *Handler) applyDueShiftAction(ctx context.Context, refType, id, action, shown, userID string) error {
+func (h *Handler) applyDueShiftAction(ctx context.Context, refType, id, action, shown, shownPlanned, userID string) error {
 	table := ""
 	for _, k := range dueKinds {
 		if k.ref == refType {
@@ -236,6 +236,9 @@ func (h *Handler) applyDueShiftAction(ctx context.Context, refType, id, action, 
 		day := duedate.Day(set)
 		if action == "reset" {
 			day = duedate.Day(planned)
+			if planned.Format(dayISO) != shownPlanned { // gerechneter Tag inzwischen ein anderer als angezeigt
+				return errDueStale
+			}
 			if day.Before(duedate.Day(time.Now())) {
 				return errDueStale
 			}

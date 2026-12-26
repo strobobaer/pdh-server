@@ -26,7 +26,11 @@ type HandResult struct {
 	Unchecked bool      // Kalender nicht lesbar: der Nachlauf prüft den Tag
 }
 
-// Hand prüft eine Handeingabe. *FreeDayError = Rückfrage nötig. Ein unveränderter Tag (ganzes Formular
+// Same: der eingegebene Tag ist der bisherige. Dann darf der Aufrufer das Datum NICHT schreiben – inzwischen
+// kann ein anderer (auch bestätigter) Tag gespeichert sein.
+func (r HandResult) Same() bool { return !r.Changed && !r.Day.IsZero() }
+
+// Hand prüft eine Handeingabe.*FreeDayError = Rückfrage nötig. Ein unveränderter Tag (ganzes Formular
 // gespeichert) und Maschinenstillstand fragen nicht. Scheitert das Lesen, gilt die Eingabe (protokolliert),
 // aber ungeprüft: nicht als bestätigt und nicht als Handtermin, der Nachlauf prüft sie.
 func Hand(ctx context.Context, q Execer, in HandInput, a Answer) (HandResult, error) {

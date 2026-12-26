@@ -165,7 +165,7 @@ func (r *Repository) fillVisits(ctx context.Context, tx pgx.Tx, planID, userID s
 		                  AND NOT (v.state = 'ordered' AND v.task_id IS NULL)) -- Auftrag gelöscht: Tag wieder planen
 		  AND NOT EXISTS (SELECT 1 FROM maintenance_tasks mt WHERE mt.plan_id = mp.id
 		                  AND mt.status IN ('open', 'in_progress', 'pending')
-		                  AND COALESCE(mt.planned_for, mt.due_date::date) = d::date)`, planID, list, validUserID(userID))
+		                  AND COALESCE(mt.planned_for, pdh_local_day(mt.due_date)) = d::date)`, planID, list, validUserID(userID))
 	if err != nil {
 		return 0, nil, err
 	}

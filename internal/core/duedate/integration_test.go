@@ -114,8 +114,11 @@ func (e *env) reconcile(refType, id string) Change {
 }
 
 func (e *env) absent(user string, from, to time.Time) string {
-	return e.val(`INSERT INTO absences (user_id, type, status, start_date, end_date, days)
+	id := e.val(`INSERT INTO absences (user_id, type, status, start_date, end_date, days)
 		VALUES ($1, 'vacation', 'approved', $2::date, $3::date, 1) RETURNING id::text`, user, from.Format(iso), to.Format(iso))
+	// die Datenbank teilen sich andere Pakete (z. B. die Terminal-Folie „Abwesend“): nichts liegen lassen
+	e.t.Cleanup(func() { _, _ = e.db.Exec(context.Background(), `DELETE FROM absences WHERE id = $1`, id) })
+	return id
 }
 
 func eq(t *testing.T, what, got string, want time.Time) {

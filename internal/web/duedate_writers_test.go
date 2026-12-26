@@ -32,7 +32,7 @@ func TestDueDateWriters(t *testing.T) {
 		"internal/web/duedate_web.go":                  {1, "moveDueDay: Handverschiebung nach Prüfung (Kalender, Zurücksetzen)"},
 		"internal/web/gauges_job.go":                   {1, "Kalibrieraufgaben folgen der Frist des Messmittels (Paket 2)"},
 		"internal/web/mcp_work.go":                     {2, "Hand vor der Transaktion"},
-		"internal/web/planner_maint.go":                {3, "Hand vor dem Speichern"},
+		"internal/web/planner_maint.go":                {1, "Hand vor dem Speichern; ein unveränderter Tag wird nicht geschrieben"},
 	}
 	found := map[string]int{}
 	scanGoSources(t, func(rel string, src []byte) {

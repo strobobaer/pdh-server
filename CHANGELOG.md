@@ -14,7 +14,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Neu
 - Fälligkeiten von Tickets, Aufgaben und Wartungen fallen auf einen Arbeitstag: Liegt ein gerechneter Termin auf Wochenende, Feiertag, Betriebsruhe oder in der genehmigten Abwesenheit der zuständigen Person, wird er auf den letzten Arbeitstag davor gelegt.
-- Wer von Hand einen freien Tag einträgt, wird gefragt: Vorschlag nehmen, trotzdem setzen oder abbrechen.
+- Wer von Hand einen freien Tag einträgt, wird gefragt: Vorschlag nehmen, trotzdem setzen oder abbrechen. Das gilt auch, wenn bei einem geplanten Wartungstermin nur die Person gewechselt wird und sie an dem Tag abwesend ist.
 - Neue Seite „Verschobene Fälligkeiten“ (Vorgänge) und gleichnamiges Widget: alter und neuer Tag, Zurücksetzen und Bestätigen; ein inzwischen geänderter Termin wird dabei nicht überschrieben.
 - Fällt der Grund weg, zum Beispiel ein stornierter Urlaub, geht die Fälligkeit wieder auf den ursprünglichen Tag.
 

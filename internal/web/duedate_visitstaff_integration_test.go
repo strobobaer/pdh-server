@@ -1,0 +1,57 @@
+//go:build integration
+
+package web
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"pdh/internal/core/duedate"
+	"pdh/internal/core/users"
+)
+
+// Wird am geplanten Termin nur die Person gewechselt, zählt ihre Abwesenheit an diesem Tag.
+func TestDueDateVisitStaffAbsence(t *testing.T) {
+	f := newCVFx(t)
+	pa := f.mk("PS", f.infraA, time.Now().AddDate(0, 1, 0), &f.person, nil, nil)
+	v := f.visits(pa)[1]
+	day := dueWorkday(t, f.pool, v.Day)
+	f.exec(`UPDATE maintenance_visits SET day = $2::date, date_manual = true WHERE id = $1::uuid`, v.ID, day.Format(dayISO))
+	other := f.user("vf_pvs", f.role("vf_pvsr", nil))
+	f.exec(`INSERT INTO absences (user_id, type, status, start_date, end_date, days) VALUES ($1::uuid, 'vacation', 'approved', $2::date, $2::date, 1)`,
+		other, day.Format(dayISO))
+	state := func() (person, d string) {
+		if err := f.pool.QueryRow(context.Background(), `SELECT COALESCE(assigned_to::text, ''), day::text FROM maintenance_visits WHERE id = $1::uuid`,
+			v.ID).Scan(&person, &d); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	call := func(path, contentType, body string, h http.HandlerFunc, header ...string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		r.Header.Set("Content-Type", contentType)
+		for i := 0; i+1 < len(header); i += 2 {
+			r.Header.Set(header[i], header[i+1])
+		}
+		r = r.WithContext(context.WithValue(r.Context(), "user", &users.User{ID: f.editA, Role: users.Role(f.roleEditA)}))
+		w := httptest.NewRecorder()
+		h(w, withChiParam(r, "id", v.ID))
+		return w
+	}
+	planner := url.Values{"due_date": {day.Format(dayISO)}, "assigned_to": {other}, "month": {"2027-01"}}.Encode()
+	wantAsk(t, "Planer", call("/planner/maintenance-visits/"+v.ID, dueForm, planner, f.h.PlannerVisitSaveWeb))
+	wantAsk(t, "Jahresplan", call("/maintenance/visits/"+v.ID+"/staff", dueJS, `{"assigned_to":"`+other+`"}`, f.h.MaintenanceVisitStaffWeb))
+	if p, d := state(); p != f.person || d != day.Format(dayISO) {
+		t.Fatalf("trotz Rückfrage geändert: %s %s", p, d)
+	}
+	// trotzdem: Person wechselt, Tag bleibt
+	call("/maintenance/visits/"+v.ID+"/staff", dueJS, `{"assigned_to":"`+other+`"}`, f.h.MaintenanceVisitStaffWeb, duedate.HeaderAnswer, "keep")
+	if p, d := state(); p != other || d != day.Format(dayISO) {
+		t.Errorf("trotzdem: %s %s", p, d)
+	}
+}

@@ -56,41 +56,53 @@ func (h *Handler) runDueDates(ctx context.Context, now time.Time, settle time.Du
 // zeigt den Vorgang nur denen, die ihn sehen dürfen. Erst vormerken, dann senden (höchstens einmal).
 func (h *Handler) notifyDueAway(ctx context.Context) {
 	rows, err := h.db.Query(ctx, `UPDATE due_shifts SET away_notified_at = now()
-		WHERE away AND away_notified_at IS NULL RETURNING ref_type, ref_id::text`)
+		WHERE away AND away_notified_at IS NULL RETURNING ref_type, ref_id::text, set_day <> planned_day`)
 	if err != nil {
 		componentLog("faelligkeit").Warn().Err(err).Msg("hinweise lange abwesenheit")
 		return
 	}
-	var list [][2]string
+	type away struct {
+		refType, id string
+		moved       bool
+	}
+	var list []away
 	for rows.Next() {
-		var refType, id string
-		if err := rows.Scan(&refType, &id); err == nil {
-			list = append(list, [2]string{refType, id})
+		var a away
+		if err := rows.Scan(&a.refType, &a.id, &a.moved); err == nil {
+			list = append(list, a)
 		}
 	}
 	rows.Close()
-	lines := map[string][]string{}
+	// „verlegt“ nur, wo wirklich verschoben wurde
+	moved, stayed := map[string][]string{}, map[string][]string{}
 	for _, rec := range list {
-		link, ok := duedateLinks[rec[0]]
+		link, ok := duedateLinks[rec.refType]
 		if !ok {
 			continue
 		}
-		to, err := h.dueAwayRecipients(ctx, rec[0], rec[1])
+		to, err := h.dueAwayRecipients(ctx, rec.refType, rec.id)
 		if err != nil {
-			componentLog("faelligkeit").Warn().Err(err).Str("id", rec[1]).Msg("empfänger nicht ermittelbar")
+			componentLog("faelligkeit").Warn().Err(err).Str("id", rec.id).Msg("empfänger nicht ermittelbar")
 			continue
 		}
-		for _, uid := range h.constructionRecipients(ctx, rec[0], rec[1], to) {
-			lines[uid] = append(lines[uid], link+rec[1])
+		lines := stayed
+		if rec.moved {
+			lines = moved
+		}
+		for _, uid := range h.constructionRecipients(ctx, rec.refType, rec.id, to) {
+			lines[uid] = append(lines[uid], link+rec.id)
 		}
 	}
-	for uid, l := range lines {
-		if len(l) > 20 {
-			l = append(l[:20], "… und weitere unter /faelligkeiten")
+	send := func(lines map[string][]string, head string) {
+		for uid, l := range lines {
+			if len(l) > 20 {
+				l = append(l[:20], "… und weitere unter /faelligkeiten")
+			}
+			h.systemNotify(ctx, []string{uid}, head+"\n"+strings.Join(l, "\n"))
 		}
-		h.systemNotify(ctx, []string{uid}, "Fälligkeit verlegt, die zuständige Person ist länger nicht da – bitte die Vertretung prüfen:\n"+
-			strings.Join(l, "\n"))
 	}
+	send(moved, "Fälligkeit verlegt, die zuständige Person ist länger nicht da – bitte die Vertretung prüfen:")
+	send(stayed, "Fällig, aber die zuständige Person ist länger nicht da – bitte die Vertretung prüfen:")
 }
 
 // dueAwayRecipients: Vorgesetzte der zuständigen Personen, sonst der Verteiler der Art, sonst die Verwaltung.

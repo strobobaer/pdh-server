@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"pdh/internal/core/assignees"
 	"pdh/internal/core/waitdate"
+	"slices"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -233,8 +234,15 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			people = in.Assignees
 		}
 		if people != nil {
-			var err error
-			if people, err = assignees.Check(r.Context(), h.svc.repo.db, people); err != nil {
+			// nur neu hinzukommende prüfen: eine inzwischen deaktivierte Bestandsperson hält das Speichern nicht auf
+			old, err := duedate.People(r.Context(), h.svc.repo.db, duedate.Task, id)
+			if err != nil {
+				response.Error(w, http.StatusInternalServerError, database.UserError(err).Error())
+				return
+			}
+			people = assignees.Normalize(people)
+			added := slices.DeleteFunc(slices.Clone(people), func(p string) bool { return slices.Contains(old, p) })
+			if _, err := assignees.Check(r.Context(), h.svc.repo.db, added); err != nil {
 				response.Error(w, assigneeStatus(err), err.Error())
 				return
 			}
@@ -245,6 +253,9 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		in.DueDate, check = res.Day.Format("2006-01-02"), res
+		if res.Same() {
+			in.DueDate = "" // unverändert: nicht schreiben
+		}
 	}
 	in.due, in.dueBy = check, uid(r)
 	if err := h.svc.Update(r.Context(), id, &in); err != nil {

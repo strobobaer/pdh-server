@@ -291,6 +291,29 @@ func (h *Handler) checkVisitDue(r *http.Request, v *maintenance.Visit, people []
 	return time.ParseInLocation(dayISO, res.Day.Format(dayISO), time.Local)
 }
 
+// checkVisitStaff: Wird nur die Person gewechselt und ist sie am geplanten Tag abwesend, wird gefragt. keep =
+// die Antwort (Vorschlag oder trotzdem) gilt; der Tag ist dann mit MoveVisit als von Hand gesetzt zu speichern.
+func (h *Handler) checkVisitStaff(r *http.Request, v *maintenance.Visit, assignee string, a duedate.Answer) (day time.Time, keep bool, err error) {
+	if !uuidInPathRe.MatchString(assignee) || assignee == derefOr(v.AssignedTo, "") || duedate.Day(v.Day).Before(duedate.Day(time.Now())) {
+		return v.Day, false, nil
+	}
+	fe, err := duedate.Check(r.Context(), h.db, v.Day, []string{assignee}, time.Now())
+	if err != nil {
+		componentLog("faelligkeit").Warn().Err(err).Str("termin", v.ID).Msg("besetzung nicht geprüft")
+		return v.Day, false, nil
+	}
+	switch {
+	case fe == nil || fe.Reason != duedate.Absence:
+		return v.Day, false, nil
+	case a.Use != "" && a.Use == fe.Suggest.Format(dayISO):
+		day, err = time.ParseInLocation(dayISO, a.Use, time.Local)
+		return day, err == nil, err
+	case a.Keep:
+		return v.Day, true, nil
+	}
+	return v.Day, false, fe
+}
+
 // MaintenanceVisitStaffWeb: POST /maintenance/visits/{id}/staff {assigned_to, group_id} (leer = niemand).
 func (h *Handler) MaintenanceVisitStaffWeb(w http.ResponseWriter, r *http.Request) {
 	v, ok := h.visitGuard(w, r)
@@ -300,6 +323,7 @@ func (h *Handler) MaintenanceVisitStaffWeb(w http.ResponseWriter, r *http.Reques
 	var in struct {
 		AssignedTo string `json:"assigned_to"`
 		GroupID    string `json:"group_id"`
+		ConfirmDue bool   `json:"confirm_due"`
 	}
 	if !decodeVisitJSON(w, r, &in) {
 		return
@@ -316,7 +340,20 @@ func (h *Handler) MaintenanceVisitStaffWeb(w http.ResponseWriter, r *http.Reques
 		completionJSON(w, http.StatusBadRequest, map[string]any{"error": "Person oder Gruppe ungültig"})
 		return
 	}
-	err := h.maint.StaffVisit(r.Context(), v.ID, person, group, getUser(r).ID)
+	day, keep, err := h.checkVisitStaff(r, v, in.AssignedTo, duedate.AnswerFrom(r, in.ConfirmDue))
+	if duedate.WriteFreeDay(w, err) {
+		return
+	}
+	if keep {
+		if err := h.maint.MoveVisit(r.Context(), v.ID, day, getUser(r).ID); err != nil {
+			h.visitDone(w, r, v, err, "Termin", v.Day.Format("02.01.2006"), day.Format("02.01.2006"), "verschoben")
+			return
+		}
+		if !day.Equal(v.Day) {
+			h.addHistory(r.Context(), "maintenance_plan", v.PlanID, "update", "Termin", v.Day.Format("02.01.2006"), day.Format("02.01.2006"), "Wartungstermin verschoben", getUser(r).ID)
+		}
+	}
+	err = h.maint.StaffVisit(r.Context(), v.ID, person, group, getUser(r).ID)
 	ctx := r.Context()
 	h.visitDone(w, r, v, err, "Besetzung", h.staffText(ctx, derefOr(v.AssignedTo, ""), derefOr(v.GroupID, "")), h.staffText(ctx, in.AssignedTo, in.GroupID), "besetzt")
 }
