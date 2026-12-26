@@ -203,6 +203,14 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 			response.JSON(w, 200, map[string]string{"status": "archiviert", "message": ai.Error()})
 			return
 		}
+		switch {
+		case errors.Is(err, ErrTimeBooked), errors.Is(err, ErrWorkOpen):
+			response.Error(w, http.StatusConflict, err.Error())
+			return
+		case DeleteBusy(err):
+			response.Error(w, http.StatusConflict, "Auf die Aufgabe wird gerade gebucht – bitte gleich noch einmal versuchen.")
+			return
+		}
 		response.Fail(w, 500, err)
 		return
 	}

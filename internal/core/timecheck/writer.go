@@ -135,6 +135,11 @@ func (w *Writer) Create(ctx context.Context, tx pgx.Tx, e Entry, o Opts) (Result
 		if err != nil {
 			return err
 		}
+		if !o.AllowMissingTarget {
+			if err := TargetGone(ctx, tx, e.RefType, e.RefID); err != nil {
+				return err
+			}
+		}
 		res.ID, res.StartedAt, res.EndedAt, res.Minutes = id, ws, we, minutesVal(ws, we)
 		from, to = minTime(from, ws), maxTime(to, endOrNow(we))
 		return nil

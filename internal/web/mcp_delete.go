@@ -11,10 +11,10 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/core/assignees"
 	"pdh/internal/core/users"
+	"pdh/internal/modules/tasks"
 )
 
 // Löschen über den KI-Zugang (Entwurf 2026-12-05-mcp-connector-schreiben-design.md, „Löschen nur
@@ -138,13 +138,13 @@ func mcpExcerpt(s string) string {
 	return mcpPlain(s)
 }
 
-// Blocked: warum der Antrag nicht ausgeführt werden kann ("" = nichts im Weg). Gebuchte Zeit
-// würde beim Löschen ins Leere zeigen – dann bleibt die Aufgabe stehen.
+// Blocked: warum der Antrag nicht ausgeführt werden kann ("" = nichts im Weg), Regel wie beim
+// Löschen überhaupt (tasks.Blocker).
 func (l mcpDeleteLoss) Blocked() string {
-	if l.Times > 0 {
+	switch tasks.Blocker(l.Times, l.Sessions) {
+	case tasks.ErrTimeBooked:
 		return "Auf die Aufgabe ist Zeit gebucht – so wird sie über den KI-Zugang nicht gelöscht. Erst die Zeitbuchungen umbuchen oder entfernen."
-	}
-	if l.Sessions > 0 {
+	case tasks.ErrWorkOpen:
 		return "Zu der Aufgabe läuft noch Arbeit am Terminal oder eine vergessene Buchung ist offen. Erst im PDH beenden oder nachtragen."
 	}
 	return ""
@@ -159,11 +159,11 @@ func mcpDeleteLossOf(ctx context.Context, db assignees.Q, id string) (l mcpDelet
 	err = db.QueryRow(ctx, `SELECT
 		(SELECT count(*) FROM `+am.ActionsTable+` WHERE `+am.FK+` = $1::uuid),
 		(SELECT count(*) FROM `+cm.CommentsTable+` WHERE `+cm.FK+` = $1::uuid),
-		(SELECT count(*) FROM time_entries WHERE ref_type::text = 'task' AND ref_id = $1::uuid),
+		(`+tasks.SQLTimes+`),
 		(SELECT COALESCE(sum(duration_min), 0) FROM time_entries WHERE ref_type::text = 'task' AND ref_id = $1::uuid),
 		(SELECT count(*) FROM stock_movements WHERE task_id = $1::uuid),
 		(SELECT count(*) FROM task_pending_parts WHERE task_id = $1::uuid),
-		(SELECT count(*) FROM work_sessions WHERE ref_type = 'task' AND ref_id = $1::uuid AND time_entry_id IS NULL),
+		(`+tasks.SQLOpenWork+`),
 		ARRAY(SELECT filename FROM attachments WHERE ref_type = 'task' AND ref_id = $1::uuid ORDER BY filename, id),
 		ARRAY(SELECT v FROM (
 			SELECT 'milestone:' || milestone_id::text AS v FROM project_milestone_tasks WHERE task_id = $1::uuid
@@ -624,8 +624,7 @@ func (h *Handler) MCPDeleteDecideWeb(w http.ResponseWriter, r *http.Request) {
 
 // mcpDeleteBusy: eine Sperre war nicht zu bekommen (Buchung läuft gerade) – nichts gelöscht.
 func mcpDeleteBusy(err error) bool {
-	var pg *pgconn.PgError
-	return errors.Is(err, errMCPDeleteBusy) || errors.As(err, &pg) && (pg.Code == "55P03" || pg.Code == "40P01")
+	return errors.Is(err, errMCPDeleteBusy) || tasks.DeleteBusy(err)
 }
 
 // mcpDeleteRun prüft unter Sperren und löscht in derselben Transaktion: Zugang noch gültig, Antrag
@@ -658,19 +657,16 @@ func (h *Handler) mcpDeleteRun(ctx context.Context, reqID, uid, recordID string,
 	if err != nil {
 		return false, err
 	}
+	// Aufgabe und Tabellen ohne Fremdschlüssel sperren wie jeder Löschweg (tasks.LockForDelete).
+	if err := tasks.LockForDelete(ctx, tx, recordID); err != nil {
+		return false, err
+	}
 	var isArchived bool
-	err = tx.QueryRow(ctx, `SELECT archived_at IS NOT NULL FROM tasks WHERE id = $1::uuid FOR UPDATE`, recordID).Scan(&isArchived)
+	err = tx.QueryRow(ctx, `SELECT archived_at IS NOT NULL FROM tasks WHERE id = $1::uuid`, recordID).Scan(&isArchived)
 	if errors.Is(err, pgx.ErrNoRows) || isArchived {
 		return false, errMCPDeleteChanged
 	}
 	if err != nil {
-		return false, err
-	}
-	// Zeiten, Terminal-Arbeit und Anhänge hängen ohne Fremdschlüssel an der Aufgabe. Bis zum
-	// Festschreiben (Millisekunden) schreibt dort niemand; was gerade läuft, wird abgewartet und
-	// von der Prüfung darunter gesehen. Bekannte Grenze wie beim Löschen im PDH überhaupt: Ein
-	// Buchungsweg, der die Aufgabe vorher geprüft hat und erst danach schreibt.
-	if _, err := tx.Exec(ctx, `LOCK TABLE time_entries, work_sessions, attachments IN SHARE ROW EXCLUSIVE MODE`); err != nil {
 		return false, err
 	}
 	now, err := mcpDeleteStand(ctx, tx, recordID)
