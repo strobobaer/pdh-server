@@ -3,6 +3,7 @@ package tickets
 import (
 	"pdh/internal/core/rowtag"
 	"pdh/internal/core/feedtext"
+	"pdh/internal/core/nokctx"
 	"context"
 	"encoding/json"
 	"errors"
@@ -210,12 +211,11 @@ func (r *Repository) quickResolve(ctx context.Context, id, resolution, rootCause
 		return false, err
 	}
 	if !final {
+		cctx := ctx
 		if archive { // Verwerfen: am Bauteil einer nOK-Meldung ändert sich nichts
-			if _, err := tx.Exec(ctx, `SELECT set_config('pdh.nok_discard', '1', true)`); err != nil {
-				return false, err
-			}
+			cctx = nokctx.WithDiscard(ctx)
 		}
-		if err := resolveFromTx(ctx, tx, id, "", true, resolution, rootCause, userID, true); err != nil {
+		if err := resolveFromTx(cctx, tx, id, "", true, resolution, rootCause, userID, true); err != nil {
 			return false, err
 		}
 		resolved = true
@@ -272,8 +272,7 @@ func resolveFromTx(ctx context.Context, tx pgx.Tx, id, from string, onlyOpen boo
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `SELECT set_config('pdh.nok_actor', $1::text, true), set_config('pdh.nok_outcome', $2::text, true)`,
-		userID, componentOutcome(ctx)); err != nil {
+	if err := nokctx.Set(ctx, tx, userID); err != nil {
 		return err
 	}
 	tag, err := tx.Exec(ctx,

@@ -624,7 +624,13 @@ func loadPlantWatch(h *Handler, ctx context.Context, uid string, inst WidgetInst
 		}
 	}
 	h.loadWatchContent(ctx, &b)
-	return watchWidget{Board: b, watchCards: h.watchBody(ctx, &b, inst.Config["only"] == "1", ctxLang(ctx), h.constructionSightForUID(ctx, uid))}, nil
+	body := h.watchBody(ctx, &b, inst.Config["only"] == "1", ctxLang(ctx), h.constructionSightForUID(ctx, uid))
+	var role string
+	if h.db == nil || h.db.QueryRow(ctx, `SELECT role FROM users WHERE id = $1::uuid`, uid).Scan(&role) != nil || !can("tickets.view") {
+		role, uid = "", ""
+	}
+	h.chamberTicketSightFor(ctx, uid, role, watchChambers(body)...)
+	return watchWidget{Board: b, watchCards: body}, nil
 }
 
 // constructionSightForUID: Bau-Sicht einer Person nach Benutzerkennung (Rolle aus der Datenbank,
@@ -677,9 +683,18 @@ func (h *Handler) PlantWatchToggleWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	uid := getUser(r).ID
 	if r.FormValue("ok") == "1" {
-		_, err = h.nokConfirm(ctx, infraID, k, pos, uid)
+		ticketID := r.FormValue("ticket")
+		if ticketID != "" && !h.hasPermRec(r, "tickets.view", "ticket", ticketID) {
+			infraForbidden(w)
+			return
+		}
+		_, err = h.nokConfirm(ctx, infraID, k, pos, ticketID, uid)
 	} else {
 		err = h.watchToggle(ctx, infraID, k, pos, uid)
+	}
+	if errors.Is(err, errNokStale) {
+		http.Error(w, tr(lang, err.Error()), http.StatusConflict)
+		return
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.Error(w, "Bauteil nicht gefunden", http.StatusBadRequest)

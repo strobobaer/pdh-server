@@ -1,6 +1,7 @@
 package archive
 
 import (
+	"pdh/internal/core/nokctx"
 	"context"
 	"errors"
 	"slices"
@@ -202,7 +203,7 @@ func Reopen(ctx context.Context, tx pgx.Tx, in ReopenInput) (ReopenResult, error
 		res.NewStatus = status
 	}
 	if in.Kind == "ticket" { // nOK-Bauteil (Migration 493): wer wieder öffnet
-		if _, err := tx.Exec(ctx, `SELECT set_config('pdh.nok_actor', $1, true)`, in.UserID); err != nil {
+		if err := nokctx.Set(ctx, tx, in.UserID); err != nil {
 			return ReopenResult{}, err
 		}
 	}
