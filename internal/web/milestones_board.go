@@ -210,7 +210,8 @@ type msReminder struct {
 // verantwortliche Person; nach Ablauf an sie und die Projektleitung, dann wöchentlich. Nur an
 // Personen, die das Projekt sehen dürfen. Vor dem Senden wird die Erinnerung beansprucht (nur
 // bei unverändertem Stand), damit kein zweiter Lauf dasselbe schickt; kommt keine Nachricht an,
-// wird der Merker zurückgesetzt und der nächste Lauf versucht es wieder.
+// wird der Merker zurückgesetzt und der nächste Lauf versucht es wieder. Was beim Einspielen der
+// Erinnerungen schon überfällig war, bleibt still, bis sein Termin verschoben wird (Migration 507).
 func (h *Handler) remindMilestones(ctx context.Context, now time.Time) {
 	local := now.In(workLocation)
 	if h.db == nil || local.Hour() < msRemindFrom {
@@ -245,6 +246,7 @@ func (h *Handler) remindMilestones(ctx context.Context, now time.Time) {
 		AND `+eff+` >= $1::date AND `+eff+` <= $1::date + p.milestone_lead_days
 		AND (m.notified_due_at IS NULL OR m.notified_due_at::date < `+eff+` - p.milestone_lead_days)`, today)
 	list = append(list, collect(true, sel("notified_missed_at")+` AND `+eff+` < $1::date
+		AND m.reminder_silent_date IS DISTINCT FROM `+eff+` -- beim Einspielen schon überfällig
 		AND (m.notified_missed_at IS NULL OR m.notified_missed_at::date <= `+eff+` OR m.notified_missed_at <= $2)`,
 		today, now.Add(-msMissedRepeat))...)
 	for _, x := range list {

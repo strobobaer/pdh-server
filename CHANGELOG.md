@@ -17,6 +17,7 @@ im Kapitel „Versionen & Updates“ an.
 - Widget „Nächste Meilensteine“ für die Startseite.
 - Folie „Meilensteine eines Projekts“ für den Infobildschirm, nur für dafür freigegebene Projekte und nur mit Name und Termin.
 - Erinnerungen an Meilensteine: vor dem Termin an die verantwortliche Person, nach Ablauf auch an die Projektleitung und dann wöchentlich.
+- Meilensteine, die beim Update schon überfällig sind, bleiben still; erst ein verschobener Termin wird wieder erinnert.
 
 ### Geändert
 - Die Freigabe eines Projektprotokolls hält die Meilenstein-Termine fest; wer sie danach verschiebt, muss einen Grund angeben.
