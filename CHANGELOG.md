@@ -16,6 +16,7 @@ im Kapitel „Versionen & Updates“ an.
 - Nach einer Rückfrage („Stillstand beenden?“, „Server neu starten?“, „Löschen?“, Sammel-Freigabe) wird die Aktion nach „Ja“ wieder ausgeführt; bei „Abbrechen“ passiert nichts.
 - Beim Löschen einer Abfrage am Import/Export wird jetzt auch die zweite Frage („Zuordnungen mitlöschen?“) beachtet.
 - „Speichern“ im Menüband speichert auf den Detailseiten von Wartung, Störung, Ticket und Aufgabe wieder geänderte Formulare, statt „Keine Änderung zu speichern“ zu melden.
+- „Speichern“ im Menüband speichert in den Server-Einstellungen auch ein neues Ziel im Cloudflare-Tunnel und den Syslog-Empfang.
 - Designer: „Text“ und „Linie“ aus der Werkzeugleiste liegen wieder innerhalb der Seite.
 - Die Widgets „KI-Zugang“ und „Tailnet-Zugang“ zeigen wieder ihre Kennzahl.
 - „Überfällig“ bei Wartungen und Prüfungen (Übersicht Anlagen, Schnellübersicht, Widget „Wartung fällig“, Plan im Bericht) rechnet nach dem Ortstag wie die Liste.

@@ -25,3 +25,25 @@ func TestRibbonSaveHasForm(t *testing.T) {
 		t.Error("pdh-std.js: Formulare müssen auch ohne Standardgruppe erfasst werden")
 	}
 }
+
+// Einstellseiten: „Speichern“ im Menüband sendet nur markierte Formulare. Jedes Formular mit eigenem
+// Speichern-Knopf braucht die Markierung (Cloudflare-Tunnel und Syslog meldeten „Keine Änderungen zu speichern“).
+func TestSettingsSaveFormsAreMarked(t *testing.T) {
+	re := regexp.MustCompile(`(?s)(<form\b(?:\{\{[^}]*\}\}|[^>{])*>)(.*?)</form>`)
+	btn := regexp.MustCompile(`(?s)<button[^>]*type="submit".*?</button>`)
+	for _, f := range []string{"server_config.gohtml", "core_settings.gohtml", "widgets/syslog.gohtml", "widgets/cloudflare.gohtml",
+		"widgets/unifi.gohtml", "widgets/omada.gohtml", "widgets/vpn.gohtml", "widgets/dr.gohtml", "widgets/ha.gohtml", "widgets/ha_mirror.gohtml"} {
+		for _, m := range re.FindAllStringSubmatch(readTemplate(t, f), -1) {
+			tag := m[1]
+			// Ausnahme: die Verschlüsselung der Domain behält bewusst nur ihren Knopf (TestSettingsCloudflareFragments)
+			if strings.Contains(tag, "data-settings-") || strings.Contains(tag, "data-band-action") || strings.Contains(tag, "/cloudflare/zone") {
+				continue
+			}
+			for _, b := range btn.FindAllString(m[2], -1) {
+				if strings.Contains(b, "peichern") {
+					t.Errorf("%s: Formular ohne data-settings-form: %.110s", f, tag)
+				}
+			}
+		}
+	}
+}
