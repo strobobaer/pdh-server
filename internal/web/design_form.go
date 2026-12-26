@@ -192,6 +192,9 @@ func formFromKern(e protocol.Element) protocol.Element {
 		e.Style.Size = fround(e.Style.Size/formPT, 2)
 	}
 	e.Rot, e.Hidden = 0, false
+	if e.Type != protocol.ElRepeat {
+		e.Cols, e.Gap = 0, 0
+	}
 	if !protocol.IsInput(e.Type) {
 		e.Input = nil
 	}

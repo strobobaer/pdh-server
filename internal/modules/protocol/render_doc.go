@@ -41,6 +41,7 @@ type DocStamp struct {
 // RenderOptions: feste Erzeugungszeit (Tests, Nachweis), sonst die jetzige.
 type RenderOptions struct {
 	CreationDate time.Time
+	trace        func(page int, x, y float64, text string) // Tests: jede gezeichnete Textzeile
 }
 
 func dateText(t time.Time) string {

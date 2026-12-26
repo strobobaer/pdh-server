@@ -7533,5 +7533,10 @@
   "Anlagen auf Gelb": "Постројки на жолто",
   "Anlagen auf Grün": "Постројки на зелено",
   "Anlagen im Stillstand": "Постројки во застој",
-  "keine Berechtigung": "без дозвола"
+  "keine Berechtigung": "без дозвола",
+ "Alle Seiten drucken": "Печати ги сите страници",
+ "Keine Vorlage wartet auf dich.": "Ниту еден образец не чека на вас.",
+ "Ohne Haken druckt nur die erste Seite.": "Без ознаката се печати само првата страница.",
+ "Vorlagen in Arbeit": "Образци во изработка",
+ "Vorlagen mit offenem Entwurf, die du gestalten darfst, und solche in Prüfung, die du freigeben darfst": "Образци со отворен нацрт што смеете да ги уредувате и образци на проверка што смеете да ги одобрите"
 }

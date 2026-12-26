@@ -71,6 +71,7 @@ const (
 	ElClock     = "clock"     // Uhr oder Datum (nur Folien): Field nennt das Format (document.ClockFormats), läuft am Bildschirm mit
 	ElValue     = "value"     // Kennzahl/Messwert (nur Folien, Paket 2): Value nennt die Quelle; der Wert wird beim Anzeigen frisch gelesen
 	ElBarcode   = "barcode"   // Strichcode Code 128 (nur Etiketten, Paket 3): Field nennt das Feld der Art, sonst gilt Text; Hri = Klartext darunter
+	ElRepeat    = "repeat"    // Wiederholbereich: die Objekte innerhalb des Rahmens einmal je Zeile der Quelle (Source), siehe repeat.go
 
 	// Eingabeobjekte der Ausfüllformulare (Dokumentart form.fill, D9a). Jedes trägt eine Input-Beschreibung.
 	ElInText   = "in.text"   // Text, kurz oder mehrzeilig
@@ -141,6 +142,8 @@ type Template struct {
 	FootMargin float64 `json:"foot_margin,omitempty"`  // ebenso für den Fuß
 	DocHeaderH float64 `json:"doc_header_h,omitempty"` // Höhe des Dokumentenkopfs (erstes Element des Kopfs)
 	Landscape  bool    `json:"landscape,omitempty"`    // A4 quer (Vorschau des Firmenkopfs im Querformat)
+	// More: weitere Seitenarten; jede beginnt ein neues Blatt mit eigenem Kopf, Fuß und Rand (pages.go).
+	More []PageSet `json:"more,omitempty"`
 }
 
 // Element einer Vorlage. Elemente, deren Höhenbereiche sich überlappen, stehen
@@ -159,6 +162,9 @@ type Element struct {
 	HideEmpty bool     `json:"hide_empty,omitempty"` // ohne Inhalt entfällt samt Höhe
 	When      string   `json:"when,omitempty"`       // nur, wenn Feld oder Tabelle Inhalt hat
 	Lock      bool     `json:"lock,omitempty"`       // von der Firmenvorlage gesperrt: Ableitungen dürfen das Objekt nicht ändern
+	// Nur Wiederholbereich: Spalten nebeneinander (0 = 1) und Abstand zwischen den Wiederholungen in mm.
+	Cols int     `json:"cols,omitempty"`
+	Gap  float64 `json:"gap,omitempty"`
 	Live      *Live    `json:"live,omitempty"`       // nur bei Type „live“ (Folien)
 	// Nur Etiketten (Dokumentarten label.*): Zeilenzahl, Zeichengrenze, Vorsatz, ausgeblendet.
 	Lines  int    `json:"lines,omitempty"`
@@ -181,6 +187,8 @@ type Element struct {
 	Alt    string `json:"alt,omitempty"`
 	// Nur Folien (Paket 2): Kennzahl/Messwert (Type „value“).
 	Value *ValueSpec `json:"value,omitempty"`
+
+	kids []Element // Objekte eines Wiederholbereichs beim Zeichnen (splitRepeats)
 }
 
 // Quellen eines Messwert-Objekts einer Folie.

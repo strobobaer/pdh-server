@@ -108,6 +108,7 @@ type docEditVar struct{ Key, Label string }
 
 type docEditData struct {
 	BaseData
+	PageChoice, AllPages bool // „Alle Seiten drucken“
 	ID, Number, Name string
 	RevNum           int
 	Teil             string
@@ -385,6 +386,7 @@ func (h *Handler) DocumentEdit(w http.ResponseWriter, r *http.Request) {
 		d.Masters = append(d.Masters, mm.Key)
 	}
 	d.CanDropMaster = len(rev.Def.Masters) > 1
+	d.PageChoice, d.AllPages = len(rev.Def.Pages) > 1 && !document.IsFill(document.Kind(doc.Kind)), rev.Def.AllPages
 	for k, v := range info.Catalog.Fields {
 		d.Vars = append(d.Vars, docEditVar{k, v})
 	}
@@ -585,6 +587,10 @@ func (h *Handler) docEditSave(r *http.Request, doc *document.Document, rev *docu
 				*dst = m
 			}
 		}
+	}
+	// „Alle Seiten drucken“ (nur sichtbar bei mehreren Seitenarten)
+	if r.PostFormValue("alle_seiten_form") != "" && !lk.Pages {
+		def.AllPages = r.PostFormValue("alle_seiten") != ""
 	}
 	// Master der Seitenart: Maße
 	pg := &def.Pages[seite]

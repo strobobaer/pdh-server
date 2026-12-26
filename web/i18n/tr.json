@@ -7533,5 +7533,10 @@
   "Anlagen auf Gelb": "Sarı tesisler",
   "Anlagen auf Grün": "Yeşil tesisler",
   "Anlagen im Stillstand": "Duran tesisler",
-  "keine Berechtigung": "yetki yok"
+  "keine Berechtigung": "yetki yok",
+ "Alle Seiten drucken": "Tüm sayfaları yazdır",
+ "Keine Vorlage wartet auf dich.": "Seni bekleyen şablon yok.",
+ "Ohne Haken druckt nur die erste Seite.": "İşaretlenmezse yalnızca ilk sayfa yazdırılır.",
+ "Vorlagen in Arbeit": "Üzerinde çalışılan şablonlar",
+ "Vorlagen mit offenem Entwurf, die du gestalten darfst, und solche in Prüfung, die du freigeben darfst": "Tasarlayabileceğin açık taslaklı şablonlar ve onaylayabileceğin incelemedeki şablonlar"
 }

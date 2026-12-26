@@ -7533,5 +7533,10 @@
   "Anlagen auf Gelb": "Instalații pe galben",
   "Anlagen auf Grün": "Instalații pe verde",
   "Anlagen im Stillstand": "Instalații oprite",
-  "keine Berechtigung": "fără permisiune"
+  "keine Berechtigung": "fără permisiune",
+ "Alle Seiten drucken": "Tipărește toate paginile",
+ "Keine Vorlage wartet auf dich.": "Niciun șablon nu te așteaptă.",
+ "Ohne Haken druckt nur die erste Seite.": "Fără bifă se tipărește doar prima pagină.",
+ "Vorlagen in Arbeit": "Șabloane în lucru",
+ "Vorlagen mit offenem Entwurf, die du gestalten darfst, und solche in Prüfung, die du freigeben darfst": "Șabloane cu ciornă deschisă pe care le poți concepe și șabloane în verificare pe care le poți aproba"
 }

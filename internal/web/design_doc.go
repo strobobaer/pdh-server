@@ -189,6 +189,7 @@ type docSaveIn struct {
 	Plan      *document.PlanSpec `json:"plan"`
 	Size      string             `json:"size"` // a4 oder a3 (Schichtplan)
 	Mail      *document.MailSpec `json:"mail"`
+	AllPages  *bool              `json:"all_pages"` // alle Seiten drucken (fehlt = unverändert)
 }
 
 // mergeDocCanvas setzt die Objekte der Zeichenfläche in den Entwurf (Seiten, Kopf, Fuß, Maße des Masters, Dokumentenkopf) und lässt alles
@@ -230,6 +231,9 @@ func mergeDocCanvas(old document.Definition, in docSaveIn) (document.Definition,
 		pages = append(pages, document.Page{Master: master, Body: nzEls(body)})
 	}
 	def.Pages = pages
+	if in.AllPages != nil {
+		def.AllPages = *in.AllPages
+	}
 	if err := setFrameModes(&def, in.formSaveIn); err != nil {
 		return old, err
 	}
@@ -512,6 +516,7 @@ func (h *Handler) DesignDocEdit(w http.ResponseWriter, r *http.Request) {
 		boot["refs"], boot["refKinds"], boot["refModes"], boot["refTargets"], boot["locked"], boot["palette"] = map[string]string{}, []string{}, []string{}, []string{}, []string{}, []string{}
 		boot["fields"], boot["tables"], boot["images"], boot["photos"] = fields, tables, images, photos
 		boot["elements"] = document.ElementsFor(kind)
+		boot["allPages"], boot["pageChoice"] = def.AllPages, !document.IsLetterhead(kind)
 		boot["docHeader"] = def.Header.Style
 		if boot["docHeader"] == "" {
 			boot["docHeader"] = document.HeaderOff

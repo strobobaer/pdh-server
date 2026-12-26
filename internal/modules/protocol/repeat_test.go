@@ -1,0 +1,228 @@
+package protocol
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"pdh/internal/core/office"
+)
+
+type drawn struct {
+	page int
+	x, y float64
+	text string
+}
+
+func traced(t *testing.T, tpl Template, d Data) ([]drawn, int) {
+	t.Helper()
+	var out []drawn
+	pages := 0
+	_, err := RenderWith(tpl, d, Stamp{}, RenderOptions{trace: func(p int, x, y float64, s string) {
+		out = append(out, drawn{p, x, y, s})
+		pages = max(pages, p)
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out, pages
+}
+
+func find(t *testing.T, list []drawn, text string) drawn {
+	t.Helper()
+	for _, d := range list {
+		if d.text == text {
+			return d
+		}
+	}
+	t.Fatalf("Text %q nicht gezeichnet: %v", text, list)
+	return drawn{}
+}
+
+func has(list []drawn, text string) bool {
+	for _, d := range list {
+		if strings.Contains(d.text, text) {
+			return true
+		}
+	}
+	return false
+}
+
+func labels(n int) Table {
+	t := Table{Empty: "Nichts erfasst."}
+	for i := 1; i <= n; i++ {
+		t.Rows = append(t.Rows, Row{Cells: map[string]string{"label": fmt.Sprintf("Punkt %d", i)}})
+	}
+	return t
+}
+
+func repeatTpl(cols int, h float64) Template {
+	return Template{Margin: 15, Body: []Element{
+		{Type: ElRepeat, Source: "checklist", X: 0, Y: 0, W: 80, H: h, Cols: cols, Gap: 4},
+		{Type: ElText, Text: "{label}", X: 2, Y: 1, W: 70, H: 5},
+		{Type: ElText, Text: "danach", X: 0, Y: h + 3, W: 80, H: 5},
+	}}
+}
+
+func TestRepeatDownAndFollowing(t *testing.T) {
+	list, pages := traced(t, repeatTpl(1, 20), Data{Tables: map[string]Table{"checklist": labels(3)}})
+	a, b, c, after := find(t, list, "Punkt 1"), find(t, list, "Punkt 2"), find(t, list, "Punkt 3"), find(t, list, "danach")
+	if pages != 1 || a.x != b.x || b.y-a.y != 24 || c.y-b.y != 24 || after.y <= c.y+10 {
+		t.Fatalf("Lage falsch: %v %v %v %v", a, b, c, after)
+	}
+}
+
+func TestRepeatAcross(t *testing.T) {
+	list, _ := traced(t, repeatTpl(2, 20), Data{Tables: map[string]Table{"checklist": labels(3)}})
+	a, b, c := find(t, list, "Punkt 1"), find(t, list, "Punkt 2"), find(t, list, "Punkt 3")
+	if a.y != b.y || b.x-a.x != 84 || c.x != a.x || c.y <= a.y {
+		t.Fatalf("Lage falsch: %v %v %v", a, b, c)
+	}
+}
+
+func TestRepeatPageBreakKeepsRowsWhole(t *testing.T) {
+	list, pages := traced(t, repeatTpl(1, 30), Data{Tables: map[string]Table{"checklist": labels(20)}})
+	if pages < 3 {
+		t.Fatalf("zu wenige Seiten: %d", pages)
+	}
+	for _, d := range list {
+		if d.y > 297-9-30+6 && strings.HasPrefix(d.text, "Punkt") {
+			t.Fatalf("Karte ragt über den Inhaltsbereich: %v", d)
+		}
+	}
+	find(t, list, "Punkt 20")
+}
+
+func TestRepeatEmpty(t *testing.T) {
+	tpl := repeatTpl(1, 20)
+	list, _ := traced(t, tpl, Data{Tables: map[string]Table{"checklist": labels(0)}})
+	find(t, list, "Nichts erfasst.")
+	tpl.Body[0].HideEmpty = true
+	list, _ = traced(t, tpl, Data{Tables: map[string]Table{"checklist": labels(0)}})
+	if has(list, "Nichts erfasst.") {
+		t.Fatal("HideEmpty zeigt den Leertext")
+	}
+}
+
+func TestRepeatRowFieldsGoFirst(t *testing.T) {
+	tpl := Template{Body: []Element{
+		{Type: ElRepeat, Source: "times", W: 100, H: 20, Columns: []Column{{Key: "date"}}},
+		{Type: ElText, Text: "Am {date} für {title}", W: 90, H: 5},
+	}}
+	d := Data{Fields: map[string]string{"date": "31.12.", "title": "Presse"}, Tables: map[string]Table{"times": {Rows: []Row{
+		{Cells: map[string]string{"date": "01.02."}}, {Cells: map[string]string{}},
+		{Group: "Gruppe A"}, {Sum: true, Cells: map[string]string{"date": "Summe"}},
+	}}}}
+	list, _ := traced(t, tpl, d)
+	find(t, list, "Am 01.02. für Presse")
+	find(t, list, "Am für Presse")
+	find(t, list, "Gruppe A")
+	if has(list, "31.12.") || has(list, "Summe") {
+		t.Fatalf("Angaben des Dokuments oder Summe in einer Karte: %v", list)
+	}
+}
+
+func TestRepeatGrowsWithoutOverlap(t *testing.T) {
+	tpl := Template{Body: []Element{
+		{Type: ElRepeat, Source: "checklist", W: 60, H: 14},
+		{Type: ElText, Text: "{label}", W: 40, H: 5},
+		{Type: ElText, Text: "unten", Y: 6, W: 40, H: 5},
+	}}
+	long := strings.Repeat("Wort ", 60)
+	list, _ := traced(t, tpl, Data{Tables: map[string]Table{"checklist": {Rows: []Row{{Cells: map[string]string{"label": long}}, {Cells: map[string]string{"label": "kurz"}}}}}})
+	var last drawn
+	for _, d := range list {
+		if d.text == "unten" {
+			break
+		}
+		last = d
+	}
+	below, short := find(t, list, "unten"), find(t, list, "kurz")
+	if below.y < last.y+4 || short.y <= below.y {
+		t.Fatalf("Überlappung: %v %v %v", last, below, short)
+	}
+}
+
+func TestRepeatLimits(t *testing.T) {
+	list, pages := traced(t, repeatTpl(1, 20), Data{Tables: map[string]Table{"checklist": labels(MaxRepeatRecords + 7)}})
+	if !has(list, "7 weitere Einträge nicht gedruckt") {
+		t.Fatal("Hinweis zur Zeilengrenze fehlt")
+	}
+	list, pages = traced(t, repeatTpl(1, 250), Data{Tables: map[string]Table{"checklist": labels(400)}})
+	if pages > MaxRepeatPages+1 || !has(list, "weitere Einträge nicht gedruckt") {
+		t.Fatalf("Seitengrenze: %d Seiten", pages)
+	}
+}
+
+func TestMorePages(t *testing.T) {
+	tpl := Template{Margin: 15, HeaderH: 10, Header: []Element{{Type: ElText, Text: "Kopf eins", W: 50, H: 5}},
+		Body: []Element{{Type: ElText, Text: "Seite eins", W: 50, H: 5}},
+		More: []PageSet{{Margin: 30, Header: []Element{{Type: ElText, Text: "Kopf zwei", W: 50, H: 5}},
+			Body: []Element{{Type: ElText, Text: "Seite zwei", W: 50, H: 5}}}}}
+	list, pages := traced(t, tpl, Data{})
+	one, two, head := find(t, list, "Seite eins"), find(t, list, "Seite zwei"), find(t, list, "Kopf zwei")
+	if pages != 2 || one.page != 1 || one.x != 15 || two.page != 2 || two.x != 30 || head.page != 2 {
+		t.Fatalf("Seitenarten falsch: %d %v %v %v", pages, one, two, head)
+	}
+	lh := Letterhead{Margin: 15, HeaderH: 8, Width: 180, Header: []Element{{Type: ElText, Text: "Firma", W: 50, H: 5}}}
+	list, _ = traced(t, tpl.WithLetterhead(lh), Data{})
+	n := 0
+	for _, d := range list {
+		if d.text == "Firma" {
+			n++
+		}
+	}
+	if n != 2 || has(list, "Kopf zwei") || tpl.More[0].Header[0].Text != "Kopf zwei" {
+		t.Fatalf("Firmenkopf nicht auf jeder Seitenart: %d %v", n, list)
+	}
+}
+
+func repeatText(b []office.Block) string {
+	var s strings.Builder
+	for _, x := range b {
+		if x.Sheet != "" {
+			s.WriteString("[" + x.Sheet + "]")
+		}
+		if x.Para != nil {
+			s.WriteString(x.Para.Text + ";")
+		}
+		if x.Table != nil {
+			for _, row := range x.Table.Rows {
+				for _, c := range row.Cells {
+					for _, p := range c.Paras {
+						s.WriteString(p.Text + ";")
+					}
+					s.WriteString("|")
+				}
+				s.WriteString("/")
+			}
+		}
+	}
+	return s.String()
+}
+
+func TestOfficeRepeatAndPages(t *testing.T) {
+	tpl := repeatTpl(2, 20)
+	tpl.More = []PageSet{{Margin: 15, Body: []Element{{Type: ElText, Text: "Anhang", W: 50, H: 5}}}}
+	got := repeatText(Office(tpl, Data{Tables: map[string]Table{"checklist": labels(3)}}, Stamp{}).Body)
+	want := "Punkt 1;|Punkt 2;|/Punkt 3;|/danach;[Seite 2]Anhang;"
+	if got != want {
+		t.Fatalf("Word/Excel: %s", got)
+	}
+}
+
+// Vorschau: Quellen eines Wiederholbereichs ohne Beispielzeilen bekommen welche, sonst bliebe der Bereich leer.
+func TestSampleRepeats(t *testing.T) {
+	cols := []Column{{Key: "text", Title: "Maßnahme"}}
+	tpl := Template{Body: []Element{{Type: ElRepeat, Source: "checklist", Columns: cols}},
+		More: []PageSet{{Body: []Element{{Type: ElRepeat, Source: "actions", Columns: cols}}}}}
+	d := Data{Tables: map[string]Table{"checklist": {Rows: []Row{{Cells: map[string]string{"text": "echt"}}}}}}
+	SampleRepeats(tpl, &d, 3)
+	if n := len(d.Tables["checklist"].Rows); n != 1 {
+		t.Fatalf("vorhandene Zeilen geändert: %d", n)
+	}
+	a := d.Tables["actions"].Rows
+	if len(a) != 3 || a[0].Cells["text"] != "Maßnahme" {
+		t.Fatalf("Beispielzeilen: %+v", a)
+	}
+}

@@ -7533,5 +7533,10 @@
   "Anlagen auf Gelb": "Plants on yellow",
   "Anlagen auf Grün": "Plants on green",
   "Anlagen im Stillstand": "Plants at standstill",
-  "keine Berechtigung": "no permission"
+  "keine Berechtigung": "no permission",
+ "Alle Seiten drucken": "Print all pages",
+ "Keine Vorlage wartet auf dich.": "No template is waiting for you.",
+ "Ohne Haken druckt nur die erste Seite.": "Without the tick only the first page is printed.",
+ "Vorlagen in Arbeit": "Templates in progress",
+ "Vorlagen mit offenem Entwurf, die du gestalten darfst, und solche in Prüfung, die du freigeben darfst": "Templates with an open draft that you may design, and templates in review that you may release"
 }

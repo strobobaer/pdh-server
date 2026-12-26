@@ -79,7 +79,23 @@
   }
   function columnsText(cols) { return (cols || []).map(function (c) { return [c.key, c.title, c.w, c.align || ''].join('|'); }).join('\n'); }
 
-  var pure = { PT: PT, newKey: newKey, newInput: newInput, inputHeight: inputHeight, bottomOf: bottomOf, extFor: extFor,
+  // Der Wiederholbereich, in dem das Objekt ganz liegt (wie protocol.RepeatOf), sonst null.
+  var REPEAT_KIDS = ['text', 'field', 'kpi', 'image', 'line', 'box'];
+  function repeatOwner(list, o) {
+    if (REPEAT_KIDS.indexOf(o.type) < 0) return null;
+    for (var i = 0; i < list.length; i++) {
+      var f = list[i];
+      if (f.type === 'repeat' && o.x >= f.x - 0.01 && o.y >= f.y - 0.01 && o.x + o.w <= f.x + f.w + 0.01 && o.y + o.h <= f.y + f.h + 0.01) return f;
+    }
+    return null;
+  }
+  // „Alle Seiten drucken“ nach „Seite hinzufügen“: Aus einer Seite werden zwei – dann ist der Druck beider gemeint. Bei Dokumenten,
+  // die schon mehrere Seiten hatten, bleibt die Wahl.
+  function allPagesAfterAdd(before, all) { return before === 1 ? true : all; }
+
+  // Was die Fläche bei Dokumenten annimmt; der Wiederholbereich hat eine eigene Zeichnung und steht deshalb in keiner der beiden Listen.
+  function docTypes() { return PLAIN_TYPES.concat(OTHER_TYPES, 'repeat'); }
+  var pure = { docTypes: docTypes, repeatOwner: repeatOwner, allPagesAfterAdd: allPagesAfterAdd, PT: PT, newKey: newKey, newInput: newInput, inputHeight: inputHeight, bottomOf: bottomOf, extFor: extFor,
     geomChanged: geomChanged, toWire: toWire, parseColumns: parseColumns, columnsText: columnsText, IN_TYPES: IN_TYPES, KEY_RE: KEY_RE };
   G.PDHFormDesigner = pure;
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
@@ -126,7 +142,7 @@
   var REF_LABEL = {};
   (B.refTargets || []).forEach(function (f) { REF_LABEL[f.key] = f.label; });
   var TYPE_LABEL = { text: 'Text', field: 'Feld', table: 'Tabelle', line: 'Linie', box: 'Kasten', signature: 'Unterschriftslinien', photos: 'Fotoreihe', kpi: 'Kennzahl',
-    image: 'Bild', docheader: 'Dokumentenkopf', history: 'Änderungshistorie', pagenumber: 'Seitenzahl', date: 'Datum' };
+    repeat: 'Wiederholbereich', image: 'Bild', docheader: 'Dokumentenkopf', history: 'Änderungshistorie', pagenumber: 'Seitenzahl', date: 'Datum' };
   function typeLabel(t) { return PALETTE[t] ? PALETTE[t].label : T(TYPE_LABEL[t] || 'Objekt'); }
 
   // ---------- Zeichner ----------
@@ -204,6 +220,21 @@
       e.appendChild(row);
     }
   });
+  // Wiederholbereich: ein Rahmen; was ganz darin liegt, wird im PDF je Zeile der Quelle einmal gezeichnet.
+  function colsOf(source) {
+    var out = [];
+    (B.tables || []).forEach(function (t) { if (t.key === source) out = String(t.cols || '').split(',').filter(Boolean); });
+    return out;
+  }
+  if (DOC) K.register('repeat', {
+    label: 'Wiederholbereich',
+    defaults: function (p) { return { x: 0, y: 0, w: p.w, h: 20, source: firstKey(B.tables), style: {} }; },
+    draw: function (e, o, ctx) {
+      e.style.background = 'transparent'; e.style.border = ctx.len(0.4) + ' dashed ' + SOFT; e.style.overflow = 'hidden';
+      var d = label(e, ctx, T('Wiederholbereich') + ': ' + (o.source || '') + (o.cols > 1 ? ' × ' + o.cols : ''), false);
+      d.style.color = SOFT; d.style.position = 'absolute'; d.style.right = ctx.len(0.8); d.style.bottom = '0';
+    }
+  });
   OTHER_TYPES.forEach(function (t) {
     K.register(t, {
       label: TYPE_LABEL[t] || t,
@@ -238,7 +269,7 @@
   // ---------- Zustand ----------
 
   var fmt = B.format;
-  var S = { pages: copy(B.pages), header: copy(B.header), footer: copy(B.footer), refs: copy(B.refs), docHeader: B.docHeader || '', margin: B.margin, headerH: B.headerH, footerH: B.footerH, ext: [] };
+  var S = { allPages: !!B.allPages, pages: copy(B.pages), header: copy(B.header), footer: copy(B.footer), refs: copy(B.refs), docHeader: B.docHeader || '', margin: B.margin, headerH: B.headerH, footerH: B.footerH, ext: [] };
   var view = { part: B.isLetterhead ? 'header' : 'body', page: 0 };
   // Firmenweiter Kopf und Fuß: LH ist der freigegebene Stand (nur zum Ansehen). Je Teil 'company', 'own' oder 'none'.
   var LH = B.letterhead || null;
@@ -279,7 +310,7 @@
     return { w: bodyW(), h: r2(bodyH() * ext) };
   }
   function kernTypes() {
-    if (DOC) return PLAIN_TYPES.concat(OTHER_TYPES).filter(allowed);
+    if (DOC) return docTypes().filter(allowed);
     return view.part === 'body' ? IN_TYPES.concat(PLAIN_TYPES, OTHER_TYPES) : PLAIN_TYPES.concat(OTHER_TYPES);
   }
 
@@ -345,7 +376,7 @@
       tabsEl.appendChild(b);
     });
     tabsEl.appendChild(btn(T('Seite hinzufügen'), 'ti-plus', function () {
-      stash(); S.pages.push([]); setDirty(true); view.part = 'body'; view.page = S.pages.length - 1; build();
+      stash(); if (B.pageChoice) S.allPages = allPagesAfterAdd(S.pages.length, S.allPages); S.pages.push([]); setDirty(true); view.part = 'body'; view.page = S.pages.length - 1; build();
     }));
     var rm = btn(T('Seite entfernen'), 'ti-trash', function () {
       if (S.pages.length < 2) { say(T('Die letzte Seite bleibt.'), true); return; }
@@ -375,6 +406,8 @@
     if (o) api.focus(o.id);
     return o;
   }
+  // Der Rahmen liegt hinter den Objekten, sonst ließen sie sich darin nicht anfassen.
+  function placeRepeat() { if (place('repeat', { w: bodyW() }) && api) api.order('back'); }
   function addInput(type) {
     var inp = newInput(type, takenKeys(), labelMap());
     stash();
@@ -417,6 +450,7 @@
     tools.appendChild(btn(T('Text'), 'ti-text-size', function () { place('text', { w: bodyW() }); }));
     if ((B.fields || []).length) tools.appendChild(btn(T('Feld'), 'ti-forms', function () { place('field'); }));
     if (body && allowed('table') && (B.tables || []).length) tools.appendChild(btn(T('Tabelle'), 'ti-table', function () { place('table'); }));
+    if (body && allowed('repeat') && (B.tables || []).length) tools.appendChild(btn(T('Wiederholbereich'), 'ti-repeat', placeRepeat));
     if (body && allowed('kpi') && (B.fields || []).length) tools.appendChild(btn(T('Kennzahl'), 'ti-number', function () { place('kpi'); }));
     if (allowed('image') && (B.images || []).length) tools.appendChild(btn(T('Bild'), 'ti-photo', function () { place('image'); }));
     if (body && allowed('photos') && (B.photos || []).length) tools.appendChild(btn(T('Fotoreihe'), 'ti-camera', function () { place('photos'); }));
@@ -515,6 +549,10 @@
         stash(); S[f[0]] = r2(n); setDirty(true); build();
       }, { min: f[2], max: f[3], step: '0.5' })));
     });
+    if (DOC && B.pageChoice && S.pages.length > 1) {
+      panel.appendChild(row(T('Alle Seiten drucken'), inp('checkbox', S.allPages, function (v) { S.allPages = !!v; setDirty(true); })));
+      panel.appendChild(el('p', 'df-hint', T('Ohne Haken druckt nur die erste Seite.')));
+    }
     if (DOC && (B.docHeaders || []).length) {
       panel.appendChild(row(T('Dokumentenkopf'), sel(B.docHeaders.map(function (m) { return [m.key, m.label]; }), S.docHeader || 'off', function (v) { S.docHeader = v; setDirty(true); })));
     }
@@ -562,6 +600,25 @@
       panel.appendChild(el('p', 'df-hint', T('Das Feld, auf das sich die Bedingung bezieht, muss in der Reihenfolge weiter oben stehen.')));
     }
   }
+  // Felder zur Wahl; in einem Wiederholbereich zuerst die Spalten seiner Quelle.
+  function fieldOptions(o) {
+    var f = api ? repeatOwner(api.serialize().pages[0].body, o) : null;
+    var cols = f ? colsOf(f.source).map(function (c) { return [c, '{' + c + '}']; }) : [];
+    return cols.concat((B.fields || []).filter(function (x) { return !f || colsOf(f.source).indexOf(x.key) < 0; }).map(function (x) { return [x.key, x.label]; }));
+  }
+  function repeatProps(o) {
+    panel.appendChild(row(T('Quelle'), sel((B.tables || []).map(function (x) { return [x.key, x.key]; }), o.source, function (v) { patch(o, { source: v }); render(); })));
+    panel.appendChild(row(T('Spalten nebeneinander'), inp('number', o.cols || 1, function (v) {
+      var n = clamp(Math.round(Number(v) || 1), 1, 10); patch(o, { cols: n > 1 ? n : undefined });
+    }, { min: 1, max: 10, step: '1' })));
+    panel.appendChild(row(T('Abstand (mm)'), inp('number', o.gap || 0, function (v) {
+      var n = clamp(Number(v) || 0, 0, 30); patch(o, { gap: n > 0 ? r2(n) : undefined });
+    }, { min: 0, max: 30, step: '0.5' })));
+    panel.appendChild(row(T('Rahmen um jede Wiederholung'), inp('checkbox', o.style.grid, function (v) { stylePatch(o, 'grid', v ? true : null); })));
+    panel.appendChild(row(T('Ohne Inhalt weglassen'), inp('checkbox', o.hide_empty, function (v) { patch(o, { hide_empty: v ? true : undefined }); })));
+    panel.appendChild(el('p', 'df-hint', T('Lege Texte, Felder und Linien ganz in den Rahmen. Sie werden je Zeile der Quelle einmal gedruckt. Platzhalter im Rahmen:')));
+    panel.appendChild(el('p', 'df-hint', colsOf(o.source).map(function (c) { return '{' + c + '}'; }).join(' ')));
+  }
   function textProps(o) {
     var t = o.type;
     if (t === 'text') {
@@ -569,13 +626,14 @@
     }
     if (t === 'field') {
       panel.appendChild(row(T('Bezeichnung'), inp('text', o.text, function (v) { patch(o, { text: v.slice(0, 200) }); })));
-      panel.appendChild(row(T('Feld'), sel((B.fields || []).map(function (f) { return [f.key, f.label]; }), o.field, function (v) { patch(o, { field: v }); })));
+      panel.appendChild(row(T('Feld'), sel(fieldOptions(o), o.field, function (v) { patch(o, { field: v }); })));
     }
     if (t === 'signature') panel.appendChild(row(T('Beschriftungen (mit | getrennt)'), inp('text', o.text, function (v) { patch(o, { text: v.slice(0, 400) }); })));
     if (t === 'table') {
       panel.appendChild(row(T('Quelle'), sel((B.tables || []).map(function (x) { return [x.key, x.key]; }), o.source, function (v) { patch(o, { source: v }); })));
       panel.appendChild(row(T('Spalten (Schlüssel|Titel|Breite|Ausrichtung)'), area(columnsText(o.columns), function (v) { patch(o, { columns: parseColumns(v) }); }, 4)));
     }
+    if (t === 'repeat') repeatProps(o);
     if (DOC) docProps(o);
     if (t === 'text' || t === 'field' || t === 'kpi') {
       panel.appendChild(row(T('Schriftgröße (pt)'), inp('number', Math.round((o.style.size || 0) / PT * 10) / 10 || '', function (v) {
@@ -592,7 +650,7 @@
     var t = o.type;
     if (t === 'kpi') {
       panel.appendChild(row(T('Bezeichnung'), inp('text', o.text, function (v) { patch(o, { text: v.slice(0, 200) }); })));
-      panel.appendChild(row(T('Feld'), sel((B.fields || []).map(function (f) { return [f.key, f.label]; }), o.field, function (v) { patch(o, { field: v }); })));
+      panel.appendChild(row(T('Feld'), sel(fieldOptions(o), o.field, function (v) { patch(o, { field: v }); })));
     }
     if (t === 'image') panel.appendChild(row(T('Bild'), sel((B.images || []).map(function (f) { return [f.key, f.label]; }), o.field, function (v) { patch(o, { field: v }); })));
     if (t === 'photos') panel.appendChild(row(T('Quelle'), sel((B.photos || []).map(function (f) { return [f.key, f.label]; }), o.source, function (v) { patch(o, { source: v }); })));
@@ -699,6 +757,7 @@
     if (needNote) { say(T('Bitte einen Änderungsvermerk eintragen.'), true); noteIn.focus(); return; }
     var body = {
       head_mode: LH ? (S.headMode === 'company' ? '' : S.headMode) : undefined, foot_mode: LH ? (S.footMode === 'company' ? '' : S.footMode) : undefined,
+      all_pages: DOC && B.pageChoice ? S.allPages : undefined,
       edited: edited, note: noteIn.value, reflow: S.pages.some(function (p) { return geomChanged(orig, p); }), margin: S.margin, header_h: S.headerH, footer_h: S.footerH, refs: DOC ? undefined : S.refs, doc_header: DOC ? S.docHeader : undefined,
       pages: S.pages.map(function (p) { return { body: wireList(p) }; }), header: wireList(S.header), footer: wireList(S.footer)
     };
@@ -752,6 +811,7 @@
       if ((B.fields || []).length) it.push(item(PX('Feld'), 'ti-forms', function () { place('field'); }));
       if (body && (!DOC || allowed('table')) && (B.tables || []).length) it.push(item(PX('Tabelle'), 'ti-table', function () { place('table'); }));
       if (DOC && allowed('image') && (B.images || []).length) it.push(item(PX('Bild'), 'ti-photo', function () { place('image'); }));
+      if (body && DOC && allowed('repeat') && (B.tables || []).length) it.push(item(T('Wiederholbereich'), 'ti-repeat', placeRepeat));
       it.push(item(PX('Linie'), 'ti-minus', function () { place('line', { w: bodyW(), h: 1 }); }));
       it.push(item(PX('Kasten'), 'ti-square', function () { place('box'); }));
       if (!DOC || allowed('signature')) it.push(item(PX('Unterschriftslinien'), 'ti-signature', function () { place('signature'); }));

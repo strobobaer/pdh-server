@@ -108,6 +108,8 @@ type renderer struct {
 	left    float64
 	y       float64
 	footerY float64
+	pageH   float64
+	trace   func(page int, x, y float64, text string)
 }
 
 // Render baut das PDF (A4 hoch) aus Vorlage, Daten und Stempel.
@@ -134,8 +136,8 @@ func RenderWith(t Template, d Data, s Stamp, o RenderOptions) ([]byte, error) {
 	if !o.CreationDate.IsZero() {
 		pdf.SetCreationDate(o.CreationDate)
 	}
-	r := &renderer{pdf: pdf, t: t, d: d, s: s, left: t.Margin, top: 12 + t.HeaderH, footerY: pageH - 7 - t.FooterH}
-	r.bottom = r.footerY - 2
+	r := &renderer{pdf: pdf, t: t, d: d, s: s, pageH: pageH, trace: o.trace}
+	r.geometry()
 	r.fields = make(map[string]string, len(d.Fields)+4)
 	for k, v := range d.Fields {
 		r.fields[k] = v
@@ -144,6 +146,11 @@ func RenderWith(t Template, d Data, s Stamp, o RenderOptions) ([]byte, error) {
 	r.docFields()
 	r.newPage()
 	r.body()
+	for _, ps := range t.More {
+		r.usePage(ps)
+		r.newPage()
+		r.body()
+	}
 	if err := pdf.Error(); err != nil {
 		return nil, err
 	}
@@ -285,6 +292,9 @@ func (r *renderer) cell(x, y, w, h float64, text, align string) {
 	if align == "" {
 		align = "L"
 	}
+	if r.trace != nil && text != "" {
+		r.trace(r.pdf.PageNo(), x, y, text)
+	}
 	r.pdf.SetXY(x, y)
 	r.pdf.CellFormat(w, h, text, "", 0, align, false, 0, "")
 }
@@ -382,6 +392,8 @@ func (r *renderer) hidden(e Element) bool {
 		return len(r.d.Tables[e.Source].Rows) == 0
 	case ElPhotos:
 		return len(r.d.Photos[e.Source]) == 0
+	case ElRepeat:
+		return len(records(r.d.Tables[e.Source])) == 0
 	}
 	return false
 }
@@ -405,7 +417,7 @@ func (r *renderer) height(e Element) float64 {
 
 // body legt die Elemente in Höhenbändern nacheinander ab.
 func (r *renderer) body() {
-	els := append([]Element(nil), r.t.Body...)
+	els := splitRepeats(r.t.Body)
 	sort.SliceStable(els, func(i, j int) bool { return els[i].Y < els[j].Y })
 	prevDesignBottom := 0.0
 	for i := 0; i < len(els); {
@@ -427,7 +439,7 @@ func (r *renderer) body() {
 			}
 			shown = append(shown, e)
 			keep = keep || e.Style.KeepWithNext
-			if e.Type != ElTable {
+			if e.Type != ElTable && e.Type != ElRepeat {
 				need = max(need, e.Y-bandY+r.height(e))
 			}
 		}
@@ -448,7 +460,7 @@ func (r *renderer) body() {
 		var tables []Element
 		for _, e := range shown {
 			switch {
-			case e.Type == ElTable:
+			case e.Type == ElTable || e.Type == ElRepeat:
 				tables = append(tables, e)
 			case e.Type == ElText && start+need > r.bottom:
 				end = r.longText(e, start+e.Y-bandY)
@@ -458,7 +470,11 @@ func (r *renderer) body() {
 		}
 		r.y = end
 		for _, e := range tables {
-			r.table(e)
+			if e.Type == ElRepeat {
+				r.repeat(e)
+			} else {
+				r.table(e)
+			}
 		}
 	}
 }

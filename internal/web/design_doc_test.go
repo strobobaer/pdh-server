@@ -401,3 +401,27 @@ func TestDesignDocPagesRender(t *testing.T) {
 		}
 	}
 }
+
+// „Alle Seiten drucken“: ohne Angabe bleibt die Wahl, mit Angabe gilt sie; die Objekte eines Wiederholbereichs behalten Spalten und Abstand.
+func TestDocMergeAllPagesAndRepeat(t *testing.T) {
+	old := docSampleDefs()["rich"]
+	old.AllPages = true
+	in := docRoundTrip(t, old)
+	m, err := mergeDocCanvas(old, in)
+	if err != nil || !m.AllPages {
+		t.Fatalf("ohne Angabe: %v %v", err, m.AllPages)
+	}
+	off := false
+	in.AllPages = &off
+	in.Pages[0].Body = append(in.Pages[0].Body, protocol.Element{Type: protocol.ElRepeat, Source: "parts", W: 80, H: 20, Cols: 2, Gap: 3},
+		protocol.Element{Type: protocol.ElText, Text: "x", W: 40, H: 6, Cols: 2, Gap: 3})
+	m, err = mergeDocCanvas(old, in)
+	if err != nil || m.AllPages {
+		t.Fatalf("mit Angabe: %v %v", err, m.AllPages)
+	}
+	b := m.Pages[0].Body
+	rep, other := b[len(b)-2], b[len(b)-1]
+	if rep.Cols != 2 || rep.Gap != 3 || other.Cols != 0 || other.Gap != 0 {
+		t.Errorf("Spalten/Abstand: %+v / %+v", rep, other)
+	}
+}

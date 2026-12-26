@@ -56,6 +56,12 @@ func Office(t Template, d Data, s Stamp) *office.Doc {
 	doc.Header = r.officeBlocks(t.Header, width)
 	doc.Footer = r.officeBlocks(t.Footer, width)
 	doc.Body = r.officeBlocks(t.Body, width)
+	// Weitere Seitenarten beginnen eine neue Seite (Excel: ein neues Blatt). Word und Excel kennen hier nur Kopf und Fuß der
+	// ersten Seitenart.
+	for i, ps := range t.More {
+		doc.Body = append(doc.Body, office.Block{Sheet: "Seite " + strconv.Itoa(i+2)})
+		doc.Body = append(doc.Body, r.officeBlocks(ps.Body, pageW-2*ps.Margin)...)
+	}
 	if s.Draft {
 		doc.Header = append([]office.Block{office.P(office.Para{Text: "ENTWURF – noch nicht freigegeben", Bold: true, Size: 12, Align: "C"})}, doc.Header...)
 	}
@@ -70,7 +76,7 @@ func OfficeFrame(header, footer []Element, width float64, d Data, s Stamp) (h, f
 
 // officeBlocks legt die Elemente eines Bereichs in Höhenbändern nacheinander ab (wie body).
 func (r *renderer) officeBlocks(list []Element, width float64) []office.Block {
-	els := append([]Element(nil), list...)
+	els := splitRepeats(list)
 	sort.SliceStable(els, func(i, j int) bool { return els[i].Y < els[j].Y })
 	var out []office.Block
 	// Aufeinanderfolgende Felder mit gleicher Aufteilung bilden eine Tabelle.
@@ -92,7 +98,7 @@ func (r *renderer) officeBlocks(list []Element, width float64) []office.Block {
 		for _, e := range els[i:j] {
 			switch {
 			case r.hidden(e) || e.Type == ElLine || e.Type == ElBox:
-			case e.Type == ElTable || e.Type == ElHistory || e.Type == ElDocHeader:
+			case e.Type == ElTable || e.Type == ElRepeat || e.Type == ElHistory || e.Type == ElDocHeader:
 				tables = append(tables, e)
 			default:
 				shown = append(shown, e)
@@ -122,6 +128,10 @@ func (r *renderer) officeBlocks(list []Element, width float64) []office.Block {
 			switch e.Type {
 			case ElTable:
 				if t := r.officeTable(e); t != nil {
+					out = append(out, *t)
+				}
+			case ElRepeat:
+				if t := r.officeRepeat(e); t != nil {
 					out = append(out, *t)
 				}
 			case ElHistory:

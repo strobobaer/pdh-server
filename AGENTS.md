@@ -400,7 +400,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (Browserprüfung offen); Teil 3 Ressourcen mit 0.82.431 gebaut (Browserprüfung offen).
 1. **D9d** Ausfüllformulare: Terminal gebaut, Server-Schnittstelle der App mit 0.82.437 (`docs/app-formulare-api.md`).
    Offen: die App selbst (pdh-app, freigegeben 25.12.2026), Probe mit ihr und Browserprüfung am PC.
-2. **D2-Rest:** Wiederholbereiche, mehrere Seitenarten im Druck.
+2. **D2-Rest:** mit 0.82.449 gebaut (`protocol/repeat.go`, `protocol/pages.go`, `document/print.go`, Schalter `all_pages`).
+    Offen: Kopf/Fuß je Seitenart in Word/Excel, Seitenbedingungen („Seite nur wenn …“), Gruppierung mit Zwischensummen.
 3. **Ansichtsrechte mit Abteilungsebene:** Störungen, Tickets, Aufgaben, Wartung mit 0.82.441 gebaut (`view_scope.go`). Offen
     (Folgepaket, `notes/2026-12-26-ansichtsrechte-stand.md`): Rüstzeiten/Stillstände, Titel in Zeitbuchungen und
     Lagerbewegungen, Kategorien-/Partnerzahlen, Zeitmessung, Browserprüfung. **Vor dem Einspielen** die Abfrage aus der
