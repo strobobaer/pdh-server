@@ -217,8 +217,9 @@ Schlüssel „lesen und schreiben“), `mcp.work` und das Fachrecht am Vorgang. 
   KI geändert wurden (`work_update` schreibt dafür Alt und Neu in den Verlauf). Begründung als „Angabe der KI“, ohne Steuer- und Formatzeichen.
 - Offene Terminal-Arbeit (`work_sessions` ohne Zeitbuchung) blockiert. Meilensteine und Verweise aus Störungen, Tickets und Messmitteln stehen dabei und im Stand.
 - Die Löschung sperrt nacheinander KI-Zugang (teilend), Antrag, Aufgabe und kurz die Tabellen `time_entries`, `work_sessions`, `attachments`
-  (`SHARE ROW EXCLUSIVE`, `lock_timeout` 3 s): Laufende Buchungen werden abgewartet, neue kommen bis zum Commit nicht durch. Rechte und Konto werden unter den
-  Sperren neu geprüft. Grenze wie beim Löschen überhaupt: ein Buchungsweg, der die Aufgabe vorher geprüft hat und danach schreibt. Die Seite `/mcp-zugang` ist nie einbettbar.
+  (`SHARE ROW EXCLUSIVE`, `lock_timeout` 3 s): Laufende Buchungen werden abgewartet, neue kommen bis zum Commit nicht durch. Rechte, Konto und Fristen (Uhr) werden nach allen
+  Sperren unmittelbar vor dem Löschen geprüft. Grenze wie beim Löschen überhaupt: ein Buchungsweg, der die Aufgabe vorher geprüft hat und danach schreibt.
+  Offen auch beim normalen Löschen (`DELETE /api/v1/tasks/{id}`); zu schließen wäre es an allen Buchungs- und Anhangwegen (eigenes Paket). Die Seite `/mcp-zugang` ist nie einbettbar.
 - Verknüpfungen außerhalb der Sicht: nur „es gibt weitere“ (ohne Art, Anzahl). Nicht ablehnen, weil das Löschrecht an der Aufgabe hängt und die Person die Sperre nicht auflösen könnte.
 - Anträge eines zurückgezogenen oder abgelaufenen Zugangs sind sofort erledigt (nicht offen, zählen nicht).
 - Gebuchte Zeit blockiert (strenger als der Löschweg selbst, damit keine Buchung ins Leere zeigt). Lagerbuchungen: verworfen und archiviert wie sonst.
