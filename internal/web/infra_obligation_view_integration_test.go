@@ -58,7 +58,7 @@ func TestObligationKindsOfByRights(t *testing.T) {
 	}
 	// Bereichsadministrator: alles, Löschen und Freigeben
 	k = kindsFor(uAdm)
-	if len(k) != 5 || !k[4].Rights.Release || !k[4].Rights.Delete {
+	if len(k) != 6 || !k[4].Rights.Release || !k[4].Rights.Delete {
 		t.Errorf("Bereichsadministrator: %s %+v", keys(k), k)
 	}
 }

@@ -69,7 +69,9 @@ func TestConstructionCHandoverAndPlans(t *testing.T) {
 	}
 	tasksOf := func(p string) int { return count(`SELECT count(*) FROM maintenance_tasks WHERE plan_id = $1::uuid`, p) }
 	due := func(p string) string {
-		return e.id(`SELECT to_char(next_due_at, 'YYYY-MM-DD') FROM maintenance_plans WHERE id = $1::uuid`, p)
+		var at time.Time
+		e.must(e.pool.QueryRow(e.ctx, `SELECT next_due_at FROM maintenance_plans WHERE id = $1::uuid`, p).Scan(&at))
+		return day(at.Local())
 	}
 
 	// im Bau: kein Auftrag, weder beim Anlegen noch im Hintergrundlauf; kein Jahresplan
@@ -263,7 +265,8 @@ func TestConstructionCRibbonAndWidget(t *testing.T) {
 	if !ok {
 		t.Fatal("Widget fehlt")
 	}
-	v, err := def.load(h, e.ctx, admin, WidgetInstance{Type: "list_handover"}, func(string) bool { return true })
+	ctx := context.WithValue(e.ctx, "user", &users.User{ID: admin, Role: "admin", Active: true}) //nolint:staticcheck // Schlüssel wie getUser
+	v, err := def.load(h, ctx, admin, WidgetInstance{Type: "list_handover"}, func(string) bool { return true })
 	e.must(err)
 	found := false
 	for _, it := range v.([]listItem) {

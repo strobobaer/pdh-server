@@ -7533,5 +7533,22 @@
   "Anlagen auf Gelb": "Постројки на жолто",
   "Anlagen auf Grün": "Постројки на зелено",
   "Anlagen im Stillstand": "Постројки во застој",
-  "keine Berechtigung": "без дозвола"
+  "keine Berechtigung": "без дозвола",
+ "%d noch nicht abgenommen": "%d сè уште не се прифатени",
+ "%d offene Punkte": "%d отворени точки",
+ "Abnahme / Prüfung vor Inbetriebnahme (BetrSichV §14) erfasst": "Евидентиран прием / проверка пред пуштање во употреба (BetrSichV §14)",
+ "Anlagen im Bau mit der Zahl der offenen Punkte vor der Übergabe in den Betrieb": "Постројки во изградба со бројот на отворени точки пред предавање во работа",
+ "Cybersecurity-Bewertung vorhanden": "Има проценка за сајбер-безбедност",
+ "Die Anlage ist im Bau: Dieser Plan ruht bis zur Übergabe in den Betrieb. Bis dahin entstehen keine Aufträge und Termine.": "Постројката е во изградба: овој план мирува до предавањето во работа. Дотогаш не се создаваат налози и термини.",
+ "Gefährdungsbeurteilung vorhanden": "Има проценка на ризик",
+ "Ins Projekt aufnehmen": "Додај во проектот",
+ "Kein Projektmitglied – ohne Aufnahme wird nicht zugewiesen:": "Не е член на проектот – без додавање нема да се доделува:",
+ "Keine offenen Vorgänge aus der Bauphase": "Нема отворени предмети од фазата на изградба",
+ "Pflichtenheft abgenommen": "Спецификацијата е прифатена",
+ "Vor der Übergabe": "Пред предавањето",
+ "bereit zur Übergabe": "подготвено за предавање",
+ "mit Mängeln erfasst": "евидентирано со недостатоци",
+ "nicht prüfbar – dafür fehlt das Recht Cybersecurity": "не може да се провери – недостасува правото за сајбер-безбедност",
+ "noch keines erfasst": "сè уште ниту една не е евидентирана",
+ "noch nicht als durchgeführt erfasst": "сè уште не е евидентирано како извршено"
 }

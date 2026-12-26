@@ -7533,5 +7533,22 @@
   "Anlagen auf Gelb": "Instalații pe galben",
   "Anlagen auf Grün": "Instalații pe verde",
   "Anlagen im Stillstand": "Instalații oprite",
-  "keine Berechtigung": "fără permisiune"
+  "keine Berechtigung": "fără permisiune",
+ "%d noch nicht abgenommen": "%d încă nerecepționate",
+ "%d offene Punkte": "%d puncte deschise",
+ "Abnahme / Prüfung vor Inbetriebnahme (BetrSichV §14) erfasst": "Recepție / verificare înainte de punerea în funcțiune (BetrSichV §14) înregistrată",
+ "Anlagen im Bau mit der Zahl der offenen Punkte vor der Übergabe in den Betrieb": "Instalații în construcție cu numărul punctelor deschise înainte de predarea în exploatare",
+ "Cybersecurity-Bewertung vorhanden": "Există evaluarea de securitate cibernetică",
+ "Die Anlage ist im Bau: Dieser Plan ruht bis zur Übergabe in den Betrieb. Bis dahin entstehen keine Aufträge und Termine.": "Instalația este în construcție: acest plan este suspendat până la predarea în exploatare. Până atunci nu se creează comenzi și termene.",
+ "Gefährdungsbeurteilung vorhanden": "Există evaluarea riscurilor",
+ "Ins Projekt aufnehmen": "Adaugă în proiect",
+ "Kein Projektmitglied – ohne Aufnahme wird nicht zugewiesen:": "Nu este membru al proiectului – fără adăugare nu se atribuie:",
+ "Keine offenen Vorgänge aus der Bauphase": "Nu există lucrări deschise din faza de construcție",
+ "Pflichtenheft abgenommen": "Caietul de sarcini este recepționat",
+ "Vor der Übergabe": "Înainte de predare",
+ "bereit zur Übergabe": "gata de predare",
+ "mit Mängeln erfasst": "înregistrată cu defecte",
+ "nicht prüfbar – dafür fehlt das Recht Cybersecurity": "nu poate fi verificat – lipsește dreptul de securitate cibernetică",
+ "noch keines erfasst": "niciunul înregistrat încă",
+ "noch nicht als durchgeführt erfasst": "încă neînregistrată ca efectuată"
 }

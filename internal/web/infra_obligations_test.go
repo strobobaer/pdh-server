@@ -79,8 +79,8 @@ func TestObligationKindDefs(t *testing.T) {
 			t.Errorf("obligationKindDefOf(%s): %+v %v", k, d, ok)
 		}
 	}
-	if _, ok := obligationKindDefOf("acceptance"); ok {
-		t.Error("acceptance gehört nicht dazu")
+	if _, ok := obligationKindDefOf("foo"); ok {
+		t.Error("foo gehört nicht dazu")
 	}
 	if obligationKinds["specification"] != "Pflichtenheft" || obligationKinds["cybersecurity"] != "Cybersecurity" {
 		t.Errorf("Bezeichnungen: %v", obligationKinds)
