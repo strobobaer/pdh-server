@@ -46,7 +46,35 @@ var constructionAssignRoutes = []constructionAssignRoute{
 	{path: regexp.MustCompile(`^(?:/api/v1)?/faults/(` + uuidRe + `)(?:/.*)?$`), kind: "fault"},
 	{path: regexp.MustCompile(`^(?:/api/v1)?/tasks/(` + uuidRe + `)(?:/.*)?$`), kind: "task"},
 	{path: regexp.MustCompile(`^(?:/api/v1/maintenance/tasks|/maintenance|/planner/maintenance)/(` + uuidRe + `)(?:/.*)?$`), kind: "maintenance_task"},
+	// geplante Wartungstermine: im Planer und unter Wartung besetzen
+	{path: regexp.MustCompile(`^/planner/maintenance-visits/(` + uuidRe + `)$`), kind: constructionVisitKind},
+	{path: regexp.MustCompile(`^/maintenance/visits/(` + uuidRe + `)/staff$`), kind: constructionVisitKind},
 	{path: regexp.MustCompile(`^(?:/api/v1)?/(?:tickets|faults|tasks|maintenance/tasks)/?$`), create: true},
+}
+
+// constructionVisitKind: geplanter Wartungstermin – noch kein Vorgang, Anlage über den Plan.
+const constructionVisitKind = "maintenance_visit"
+
+// constructionVisit: Anlage und bisher eingeteilte Person eines geplanten Wartungstermins.
+func (h *Handler) constructionVisit(ctx context.Context, id string) (infraID, person string, err error) {
+	err = h.db.QueryRow(ctx, `SELECT COALESCE(p.infrastructure_id::text, ''), COALESCE(v.assigned_to::text, '')
+		FROM maintenance_visits v JOIN maintenance_plans p ON p.id = v.plan_id WHERE v.id = $1::uuid`, id).Scan(&infraID, &person)
+	return strings.ToLower(infraID), strings.ToLower(person), err
+}
+
+// constructionDegraded: Im Rückfallstand nach einem Ladefehler kann eine Anlage im Bau fehlen – dann
+// entscheidet die Datenbank; ist eine der Anlagen im Bau oder lässt sich das nicht lesen, wird nicht zugewiesen.
+func (h *Handler) constructionDegraded(ctx context.Context, snap *constructionSnapshot, infraIDs []string) error {
+	if !snap.Degraded || len(infraIDs) == 0 {
+		return nil
+	}
+	var building bool
+	err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM infrastructure_construction WHERE infrastructure_id = ANY($1::uuid[]))`,
+		infraIDs).Scan(&building)
+	if err != nil || building {
+		return errors.New(msgConstructionLocked)
+	}
+	return nil
 }
 
 // constructionAssignTarget: Art und Kennung des Vorgangs eines Wegs. ok = false: kein Weg, der zuweist.
@@ -170,6 +198,11 @@ func (h *Handler) constructionNeedFor(ctx context.Context, infraID string, peopl
 	snap, err := h.constructionSnap(ctx)
 	if err != nil || snap == nil || len(people) == 0 {
 		return need, err
+	}
+	if id := constructionUUID(infraID); id != "" {
+		if err := h.constructionDegraded(ctx, snap, []string{id}); err != nil {
+			return need, err
+		}
 	}
 	info, building := snap.Infra[strings.ToLower(infraID)]
 	if !building {
@@ -308,8 +341,13 @@ func (h *Handler) constructionAssignCheck(w http.ResponseWriter, r *http.Request
 		return nil, false
 	}
 	ctx := r.Context()
-	current := ""
-	if !create {
+	current, visitPerson := "", ""
+	if !create && kind == constructionVisitKind {
+		var err error
+		if current, visitPerson, err = h.constructionVisit(ctx, id); err != nil {
+			return nil, false // unbekannter Termin: der Weg antwortet selbst
+		}
+	} else if !create {
 		_, stored, err := h.recordScopeErr(ctx, kind, id)
 		if err != nil {
 			return nil, false // unbekannter Vorgang: der Weg antwortet selbst
@@ -326,6 +364,17 @@ func (h *Handler) constructionAssignCheck(w http.ResponseWriter, r *http.Request
 	snap, err := h.constructionSnap(ctx)
 	if err != nil || snap == nil {
 		return nil, false // das Schreibnetz und die Rechteprüfung sperren selbst
+	}
+	// vor dem Rücksprung „nicht im Bau“: der Rückfallstand kann die Anlage nicht kennen
+	var known []string
+	for _, c := range candidates {
+		if id := constructionUUID(c); id != "" {
+			known = append(known, id)
+		}
+	}
+	if err := h.constructionDegraded(ctx, snap, known); err != nil {
+		h.constructionAssignRefuse(w, r, err.Error())
+		return nil, true
 	}
 	var building []string
 	for _, c := range candidates {
@@ -357,7 +406,11 @@ func (h *Handler) constructionAssignCheck(w http.ResponseWriter, r *http.Request
 	}
 	// already: wer jetzt am Vorgang steht; kept: wer beim Umhängen nach dem Speichern sicher noch dort steht
 	already, kept := map[string]bool{}, map[string]bool{}
-	if !create {
+	if kind == constructionVisitKind {
+		if visitPerson != "" {
+			already[visitPerson], kept[visitPerson] = true, true
+		}
+	} else if !create {
 		team, resp, err := h.constructionHeld(ctx, kind, id)
 		if err != nil {
 			return unreadable(err)

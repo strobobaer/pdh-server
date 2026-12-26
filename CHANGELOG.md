@@ -24,7 +24,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Die Übergabe-Prüfliste zählt nur Vorgänge und Nachweise, die man selbst sehen darf; wer nicht alles sieht, gibt beim Übergeben immer einen Grund an.
-- An Anlagen im Bau wird niemand mehr neu zugewiesen, der nicht im Projekt ist; die Person zuerst auf der Projektseite aufnehmen.
+- An Anlagen im Bau wird niemand mehr neu zugewiesen, der nicht im Projekt ist; die Person zuerst auf der Projektseite aufnehmen. Das gilt auch beim Besetzen geplanter Wartungstermine.
 
 ## [0.82.443] – 2026-12-26
 

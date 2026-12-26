@@ -717,7 +717,8 @@ func (h *Handler) ConstructionWriteGuard(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if snap, err := h.constructionSnap(r.Context()); err == nil && len(snap.Infra) == 0 {
+		// Rückfallstand (Degraded) zählt nicht als „keine“: die Zuweisungs-Prüfung fragt dann die Datenbank
+		if snap, err := h.constructionSnap(r.Context()); err == nil && !snap.Degraded && len(snap.Infra) == 0 {
 			next.ServeHTTP(w, r) // keine Anlage im Bau
 			return
 		}

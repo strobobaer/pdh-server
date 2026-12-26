@@ -71,6 +71,8 @@ func newCGuardEnv(t *testing.T) *cGuardEnv {
 	e.router.Post("/tickets/{id}/infrastructure-web", capture)
 	e.router.Post("/faults/{id}/people", capture)
 	e.router.Post("/tasks/{id}/edit", capture)
+	e.router.Post("/planner/maintenance-visits/{id}", capture)
+	e.router.Post("/maintenance/visits/{id}/staff", capture)
 	e.router.With(e.h.authMiddleware).Post("/records/{refType}/{id}/people", e.h.RecordPeopleWeb)
 	return e
 }
@@ -278,6 +280,7 @@ func TestConstructionCHandoverPartial(t *testing.T) {
 			e.grant(u, "infrastructure.construction", "", true)
 			e.grant(u, "infrastructure.view", e.deptA, true)
 			e.grant(u, "infrastructure.edit", e.deptA, true)
+			e.grant(u, "faults.view", e.deptA, true)
 			e.member(u)
 			e.exec(`UPDATE users SET ui_frame = 'new' WHERE id = $1::uuid`, u)
 			assets := []string{e.linie}
@@ -313,6 +316,14 @@ func TestConstructionCHandoverPartial(t *testing.T) {
 			if items, _ := v.([]listItem); len(items) == 0 || strings.Contains(items[0].Sub, "bereit") {
 				t.Errorf("Widget: %+v", v)
 			}
+			// auch mit sichtbaren offenen Punkten bleibt der Hinweis
+			fault := e.id(`INSERT INTO faults (title, infrastructure_id, created_by) VALUES ('C2 sichtbar', $1::uuid, $2::uuid) RETURNING id::text`, e.linie, e.creator)
+			v, err = loadListHandover(h, context.WithValue(e.ctx, "user", usr), u, WidgetInstance{}, func(string) bool { return true })
+			e.must(err)
+			if items, _ := v.([]listItem); len(items) == 0 || !strings.Contains(items[0].Sub, "offene Punkte") || !strings.Contains(items[0].Sub, "soweit für dich sichtbar") {
+				t.Errorf("Widget mit offenen Punkten: %+v", v)
+			}
+			e.exec(`DELETE FROM faults WHERE id = $1::uuid`, fault)
 			post := func(form url.Values) string {
 				req := withUser(httptest.NewRequest(http.MethodPost, "/infrastructure/"+e.linie+"/construction/off", strings.NewReader(form.Encode())), usr)
 				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -389,6 +400,67 @@ func TestConstructionCResumeWorkday(t *testing.T) {
 	want := sat.AddDate(0, 0, 6).Format("2006-01-02")
 	if got := e.id(`SELECT COALESCE((SELECT day::text FROM maintenance_visits WHERE plan_id = $1::uuid AND state = 'planned' AND calc_day = $2::date), '')`, plan, next); got != want {
 		t.Errorf("Termin am %q statt %s", got, want)
+	}
+}
+
+// Geplante Wartungstermine: wer dort neu besetzt wird, muss Mitglied sein.
+func TestConstructionCGuardVisit(t *testing.T) {
+	e := newCGuardEnv(t)
+	plan := e.id(`INSERT INTO maintenance_plans (name, infrastructure_id, interval_unit, interval_count, next_due_at, created_by)
+		VALUES ('C2 Termin ' || $2, $1::uuid, 'month', 1, NOW() + interval '30 days', $3::uuid) RETURNING id::text`, e.presse, e.sfx, e.creator)
+	visit := e.id(`INSERT INTO maintenance_visits (plan_id, calc_day, day) VALUES ($1::uuid, CURRENT_DATE + 30, CURRENT_DATE + 30) RETURNING id::text`, plan)
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM maintenance_visits WHERE plan_id = $1::uuid`, plan)
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM maintenance_plans WHERE id = $1::uuid`, plan)
+	})
+	planner := "/planner/maintenance-visits/" + visit
+	staff := func(person string) (int, bool) {
+		reached := false
+		e.during = func() { reached = true }
+		defer func() { e.during = nil }()
+		req := httptest.NewRequest(http.MethodPost, "/maintenance/visits/"+visit+"/staff", strings.NewReader(`{"assigned_to":"`+person+`"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(&http.Cookie{Name: "pdh_token", Value: e.token(e.admin)})
+		rec := httptest.NewRecorder()
+		e.router.ServeHTTP(rec, req)
+		return rec.Code, reached
+	}
+	if rec := e.post(e.admin, planner, url.Values{"assigned_to": {e.y}, "due_date": {"2030-01-07"}}); rec.Code != http.StatusConflict || e.form != nil {
+		t.Errorf("Planer mit Nicht-Mitglied: HTTP %d, angekommen %v", rec.Code, e.form)
+	}
+	if code, reached := staff(e.y); code != http.StatusConflict || reached {
+		t.Errorf("Besetzung mit Nicht-Mitglied: HTTP %d, angekommen %v", code, reached)
+	}
+	if rec := e.post(e.admin, planner, url.Values{"assigned_to": {e.m}, "due_date": {"2030-01-07"}}); e.form.Get("assigned_to") != e.m {
+		t.Errorf("Planer mit Mitglied: HTTP %d %s", rec.Code, rec.Body.String())
+	}
+	// wer schon am Termin steht, bleibt unbehelligt
+	e.exec(`UPDATE maintenance_visits SET assigned_to = $2::uuid WHERE id = $1::uuid`, visit, e.y)
+	if code, reached := staff(e.y); !reached {
+		t.Errorf("bisherige Person: HTTP %d", code)
+	}
+}
+
+// Unvollständiger Stand (Ladefehler): eine darin fehlende Anlage im Bau wird trotzdem nicht frei zugewiesen.
+func TestConstructionCGuardDegraded(t *testing.T) {
+	e := newCGuardEnv(t)
+	e.h.construction = &constructionCache{load: func(context.Context) (*constructionSnapshot, error) {
+		return &constructionSnapshot{Degraded: true, Infra: map[string]constructionInfo{}, People: map[string]map[string]bool{},
+			Lead: map[string]string{}, Name: map[string]string{}}, nil
+	}}
+	if rec := e.post(e.admin, "/records/ticket/"+e.ticket+"/people", url.Values{"assigned_to": {e.y}}); e.assignee() != "" {
+		t.Errorf("Zuweisung bei unvollständigem Stand: HTTP %d, zugewiesen %q", rec.Code, e.assignee())
+	}
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if err := e.h.constructionAssignDenied(e.ctx, tx, e.presse, []string{e.y}); err == nil {
+		t.Error("KI-Zugang bei unvollständigem Stand: nicht abgelehnt")
+	}
+	// Anlagen ohne Bau bleiben zuweisbar
+	frei := e.infra("C2 frei ", e.deptA, "")
+	if err := e.h.constructionAssignDenied(e.ctx, tx, frei, []string{e.y}); err != nil {
+		t.Errorf("Anlage ohne Bau: %v", err)
 	}
 }
 
