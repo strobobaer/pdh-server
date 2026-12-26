@@ -204,6 +204,7 @@ var historyActionLabels = map[string]string{
 // historyFieldLabels: deutsche Beschriftung technischer Feldnamen. Felder, die schon
 // deutsch geschrieben werden (z. B. „Kanban“), bleiben, wie sie sind.
 var historyFieldLabels = map[string]string{
+	"milestone_board": "Meilensteine auf dem Infobildschirm",
 	"milestone":  "Meilenstein", "budget": "Budget", "resources": "Ressourcen", "rate": "Stundensatz", "sessions": "Anmeldungen", "mailin": "E-Mail-Eingang",
 	"time_entry": "Zeitbuchung", "due_date": "Fälligkeitsdatum", "wait_until": "Wiedervorlage", "assigned_to": "Zugewiesener Mitarbeiter", "assignees": "Zuständige", "responsible_to": "Verantwortlicher",
 	"assigned_group_id": "Zugewiesene Gruppe", "title": "Titel", "assessment": "Bewertung", "plan": "Plan",

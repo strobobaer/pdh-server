@@ -7589,5 +7589,6 @@
   "Summe": "Total",
   "Teilnehmende und Beschlüsse lassen sich nur beim Entwurf eines Projektprotokolls ändern.": "Participants and decisions can only be changed on a project report draft.",
   "Dir fehlt das Recht, dieses Protokoll zu ändern.": "You do not have permission to change this report.",
-  "Das Protokoll wurde inzwischen geändert. Bitte neu laden.": "The report has been changed in the meantime. Please reload."
+  "Das Protokoll wurde inzwischen geändert. Bitte neu laden.": "The report has been changed in the meantime. Please reload.",
+  "Meilensteine auf dem Infobildschirm": "Milestones on the info screen"
 }
