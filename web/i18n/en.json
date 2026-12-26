@@ -7228,5 +7228,9 @@
   "entfernt oder ersetzt": "removed or replaced",
   "schon am behaltenen Eintrag – die Pläne werden addiert": "already on the kept entry – the plans are added up",
   "Der Plan wurde inzwischen geändert. Nicht gespeichert, deine Eingaben bleiben stehen. Bitte die Seite neu laden, vergleichen und erneut speichern.": "The plan has been changed in the meantime. Not saved, your input is kept. Please reload the page, compare and save again.",
-  "Stundensatz": "Hourly rate"
+  "Stundensatz": "Hourly rate",
+  "Die Hauptkostenstelle hat schon Sätze: vorbelegt ist heute, damit ältere Buchungen ihren Satz behalten.": "The main cost center already has rates: today is preset so that older bookings keep their rate.",
+  "Stundensätze der Dublette:": "Hourly rates of the duplicate:",
+  "verworfen (bleiben im Verlauf)": "discarded (kept in history)",
+  "davor galt für den behaltenen Eintrag schon der Satz der Hauptkostenstelle": "before that the main cost center’s rate already applied to the kept entry"
 }

@@ -24,6 +24,7 @@ type ccRow struct {
 	ID, Number, Name, Description, ParentID, ResponsibleID, ResponsibleName string
 	Active                                                                  bool
 	Rates                                                                   []ccRate // Verlauf der Stundensätze, neueste zuerst
+	ParentRated                                                             bool     // die Hauptkostenstelle hat schon Sätze
 	Minutes, OwnMinutes                                                     int
 	Activities, Assets, Open                                                int
 	Children                                                                []ccRow

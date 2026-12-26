@@ -190,8 +190,8 @@
 <div class="form-group wide"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value="{{if $c}}{{$c.Description}}{{end}}"></div>
 {{if .D.NewFrame}}
 <div class="form-group"><label class="form-label">{{t "Stundensatz (€/h)"}}</label><input name="hourly_rate" class="form-input" inputmode="decimal" placeholder="{{t "leer = keine Änderung"}}"></div>
-<div class="form-group"><label class="form-label">{{t "gültig ab"}}</label><input type="date" name="rate_from" class="form-input" value="{{costRateDay (and $c $c.Rates)}}"></div>
-<p class="rec-sub wide" style="margin:0">{{t "Buchungen zählen mit dem Satz, der an ihrem Tag galt. Vor dem ersten Satz stehen im Projektbudget nur Stunden. Ein Satz mit gleichem Datum ersetzt den bisherigen."}}</p>
+<div class="form-group"><label class="form-label">{{t "gültig ab"}}</label><input type="date" name="rate_from" class="form-input" value="{{costRateDay (and $c $c.Rates) (and $c $c.ParentRated)}}"></div>
+<p class="rec-sub wide" style="margin:0">{{t "Buchungen zählen mit dem Satz, der an ihrem Tag galt. Vor dem ersten Satz stehen im Projektbudget nur Stunden. Ein Satz mit gleichem Datum ersetzt den bisherigen."}}{{if and $c $c.ParentRated}} {{t "Die Hauptkostenstelle hat schon Sätze: vorbelegt ist heute, damit ältere Buchungen ihren Satz behalten."}}{{end}}</p>
 {{end}}
 {{end}}
 

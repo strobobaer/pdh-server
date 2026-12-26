@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,16 +21,19 @@ type ccRate struct {
 }
 
 // costRateDefaultDay: Vorbelegung von „gültig ab“. Beim ersten Satz der 1. Januar (sonst blieben alle schon
-// gebuchten Stunden des Jahres ohne Satz), danach heute (ältere Buchungen bleiben unverändert).
-func costRateDefaultDay(rates any) string {
+// gebuchten Stunden des Jahres ohne Satz), danach heute (ältere Buchungen bleiben unverändert). Heute auch beim
+// ersten eigenen Satz einer Unterstelle, deren Hauptstelle schon Sätze hat: deren Buchungen sind bereits bewertet.
+func costRateDefaultDay(rates, parentRated any) string {
 	now := time.Now().In(workLocation)
 	list, _ := rates.([]ccRate)
-	for _, r := range list {
-		if r.Removed == "" {
-			return now.Format(dayISO)
-		}
+	if inherited, _ := parentRated.(bool); inherited || hasRate(list) {
+		return now.Format(dayISO)
 	}
 	return time.Date(now.Year(), 1, 1, 0, 0, 0, 0, workLocation).Format(dayISO)
+}
+
+func hasRate(list []ccRate) bool {
+	return slices.ContainsFunc(list, func(r ccRate) bool { return r.Removed == "" })
 }
 
 // parseCostRate: Eingaben des Formulars; leerer Satz = nil (nichts ändern).
@@ -138,6 +142,7 @@ func (h *Handler) loadCostRates(ctx context.Context, centers []ccRow) error {
 	}
 	for i := range centers {
 		centers[i].Rates = list[centers[i].ID]
+		centers[i].ParentRated = hasRate(list[centers[i].ParentID])
 	}
 	return nil
 }

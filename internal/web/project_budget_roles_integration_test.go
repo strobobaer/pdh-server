@@ -5,11 +5,13 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -42,6 +44,81 @@ func TestBudgetMergeCostCenterRates(t *testing.T) {
 		if got := rates(dst); got != c.want {
 			t.Errorf("%+v: %s", c, got)
 		}
+	}
+}
+
+// Die behaltene Kostenstelle hat erst später eigene Sätze: die früheren der Dublette werden übernommen – außer in
+// der Zeit galt für sie schon der Satz ihrer Hauptkostenstelle.
+func TestBudgetMergeCostCenterEarlierRates(t *testing.T) {
+	e := newBudgetEnv(t)
+	n := 0
+	mk := func(parent string, rates ...string) string {
+		n++
+		id := e.id(`INSERT INTO cost_centers (number, name, parent_id, created_by) VALUES ($1 || $2::text, 'BUD Früher ' || $1, NULLIF($4, '')::uuid, $3::uuid) RETURNING id::text`,
+			fmt.Sprintf("MF%d", n), e.sfx, e.admin, parent)
+		t.Cleanup(func() {
+			_ = testdb.ExecFrozen(context.Background(), e.pool, `UPDATE cost_centers SET merged_into_id = NULL, active = false, parent_id = NULL WHERE id = $1::uuid`, id)
+		})
+		for _, r := range rates {
+			from, rate, _ := strings.Cut(r, "=")
+			e.exec(`INSERT INTO cost_center_rates (cost_center_id, valid_from, rate) VALUES ($1::uuid, $2::date, $3::text::numeric)`, id, from, rate)
+		}
+		return id
+	}
+	check := func(name, src, dst, want, taken, dropped string, inherited bool) {
+		t.Helper()
+		tx, err := e.pool.Begin(e.ctx)
+		e.must(err)
+		p, err := masterdata.PreviewTx(e.ctx, tx, masterdata.CostCenter, src, dst)
+		_ = tx.Rollback(e.ctx)
+		e.must(err)
+		if p.Rates == nil || strings.Join(p.Rates.Taken, "; ") != taken || strings.Join(p.Rates.Dropped, "; ") != dropped || p.Rates.Inherited != inherited {
+			t.Errorf("%s Vorschau: %+v", name, p.Rates)
+		}
+		_, err = masterdata.Merge(e.ctx, e.pool, masterdata.CostCenter, src, dst, "Test", e.admin, "Test")
+		e.must(err)
+		var got string
+		e.must(e.pool.QueryRow(e.ctx, `SELECT COALESCE(string_agg(valid_from::text || '=' || rate::text, ',' ORDER BY valid_from), '') FROM cost_center_rates
+			WHERE cost_center_id = $1::uuid AND removed_at IS NULL`, dst).Scan(&got))
+		if got != want {
+			t.Errorf("%s: %s, erwartet %s", name, got, want)
+		}
+	}
+
+	check("früher", mk("", "2026-01-01=10", "2026-07-01=15", "2026-08-01=30"), mk("", "2026-07-01=20"),
+		"2026-01-01=10.00,2026-07-01=20.00", "01.01.2026: 10,00 €/h", "01.07.2026: 15,00 €/h; 01.08.2026: 30,00 €/h", false)
+
+	main := mk("", "2026-03-01=50")
+	check("geerbt", mk("", "2026-01-01=10"), mk(main, "2026-07-01=20"),
+		"2026-07-01=20.00", "", "01.01.2026: 10,00 €/h", true)
+
+	// Hauptstelle erst ab dem eigenen Satz: davor galt nichts Geerbtes.
+	late := mk("", "2026-07-01=50")
+	check("Hauptstelle später", mk("", "2026-01-01=10"), mk(late, "2026-07-01=20"),
+		"2026-01-01=10.00,2026-07-01=20.00", "01.01.2026: 10,00 €/h", "", false)
+
+	// Die Dublette ist selbst die Hauptkostenstelle: ihr Satz war der geerbte, er bleibt für die Zeit davor.
+	up := mk("", "2026-01-01=10")
+	check("Dublette ist Hauptstelle", up, mk(up, "2026-07-01=20"),
+		"2026-01-01=10.00,2026-07-01=20.00", "01.01.2026: 10,00 €/h", "", false)
+}
+
+// Erster eigener Satz einer Unterstelle, deren Hauptstelle schon Sätze hat: heute vorbelegen.
+func TestBudgetRateDefaultDaySub(t *testing.T) {
+	e := newBudgetEnv(t)
+	e.exec(`DELETE FROM cost_center_rates WHERE cost_center_id = ANY($1::uuid[])`, []string{e.cc, e.ccSub})
+	now := time.Now().In(workLocation)
+	def := func() string {
+		rows := []ccRow{{ID: e.cc}, {ID: e.ccSub, ParentID: e.cc}}
+		e.must(e.h.loadCostRates(e.ctx, rows))
+		return costRateDefaultDay(rows[1].Rates, rows[1].ParentRated)
+	}
+	if got, want := def(), now.Format("2006")+"-01-01"; got != want {
+		t.Errorf("ohne Sätze: %s, erwartet %s", got, want)
+	}
+	e.exec(`INSERT INTO cost_center_rates (cost_center_id, valid_from, rate) VALUES ($1::uuid, '2026-01-01', 60)`, e.cc)
+	if got := def(); got != now.Format(dayISO) {
+		t.Errorf("Hauptstelle mit Satz: %s", got)
 	}
 }
 
@@ -78,8 +155,8 @@ func TestBudgetWorkersSeeNothing(t *testing.T) {
 		}
 		day := "2026-01-15"
 		for p, f := range map[string]url.Values{
-			path:                              {"material": {"5"}, "stand": {e.stand()}},
-			path + "/costs":                   {"kind": {"other"}, "amount": {"5"}, "date": {day}},
+			path:                                {"material": {"5"}, "stand": {e.stand()}},
+			path + "/costs":                     {"kind": {"other"}, "amount": {"5"}, "date": {day}},
 			path + "/costs/" + cost + "/remove": {},
 		} {
 			if w := e.post(uid, p, f); w.Code == http.StatusOK {
@@ -149,11 +226,11 @@ func TestBudgetRateValidFrom(t *testing.T) {
 	if count(); active != 2 || all != 3 {
 		t.Fatalf("Sätze: %d gültig von %d", active, all)
 	}
-	e.at(a, "project", e.project, "2026-02-28 10:00+01", 60)  // vor dem ersten Satz
-	e.at(a, "project", e.project, "2026-03-31 12:00+02", 60)  // 60
-	e.at(a, "project", e.project, "2026-03-31 23:30+02", 60)  // über Mitternacht: Tag des Beginns, 60
-	e.at(b, "project", e.project, "2026-04-01 00:30+02", 60)  // Ortstag 1.4. (UTC noch 31.3.): 120
-	e.at(a, "project", e.project, "2026-04-01 12:00+02", 60)  // Stichtag: 120
+	e.at(a, "project", e.project, "2026-02-28 10:00+01", 60) // vor dem ersten Satz
+	e.at(a, "project", e.project, "2026-03-31 12:00+02", 60) // 60
+	e.at(a, "project", e.project, "2026-03-31 23:30+02", 60) // über Mitternacht: Tag des Beginns, 60
+	e.at(b, "project", e.project, "2026-04-01 00:30+02", 60) // Ortstag 1.4. (UTC noch 31.3.): 120
+	e.at(a, "project", e.project, "2026-04-01 12:00+02", 60) // Stichtag: 120
 	want := func(step string, min, rated int, cents int64) {
 		t.Helper()
 		c := e.calc(boss)

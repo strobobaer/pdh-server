@@ -10,11 +10,11 @@ func TestCostRateDefaultDay(t *testing.T) {
 	now := time.Now().In(workLocation)
 	first := now.Format("2006") + "-01-01"
 	for _, rates := range []any{nil, []ccRate(nil), []ccRate{{Removed: "01.02.2026"}}} {
-		if got := costRateDefaultDay(rates); got != first {
+		if got := costRateDefaultDay(rates, nil); got != first {
 			t.Errorf("%v: %s, erwartet %s", rates, got, first)
 		}
 	}
-	if got := costRateDefaultDay([]ccRate{{}}); got != now.Format(dayISO) {
+	if got := costRateDefaultDay([]ccRate{{}}, false); got != now.Format(dayISO) {
 		t.Errorf("mit Satz: %s", got)
 	}
 }

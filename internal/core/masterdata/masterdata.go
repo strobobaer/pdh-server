@@ -83,13 +83,22 @@ type Move struct {
 
 // Preview zeigt vor dem Zusammenführen, was passiert.
 type Preview struct {
-	Kind     Kind     `json:"kind"`
-	Source   Entry    `json:"source"`
-	Target   Entry    `json:"target"`
-	Moves    []Move   `json:"moves"`
-	Fill     []string `json:"fill"`     // Felder des behaltenen Eintrags, die aus der Dublette ergänzt werden
-	Blockers []string `json:"blockers"` // Gründe, warum es nicht geht
-	Total    int      `json:"total"`
+	Kind     Kind      `json:"kind"`
+	Source   Entry     `json:"source"`
+	Target   Entry     `json:"target"`
+	Moves    []Move    `json:"moves"`
+	Fill     []string  `json:"fill"`     // Felder des behaltenen Eintrags, die aus der Dublette ergänzt werden
+	Blockers []string  `json:"blockers"` // Gründe, warum es nicht geht
+	Total    int       `json:"total"`
+	Rates    *RatePlan `json:"rates,omitempty"` // nur Kostenstellen mit Stundensätzen an der Dublette
+}
+
+// RatePlan sagt, was aus den Stundensätzen der Dublette wird.
+type RatePlan struct {
+	Taken      []string `json:"taken"` // „01.01.2026: 40,00 €/h“
+	Dropped    []string `json:"dropped"`
+	Inherited  bool     `json:"inherited"` // davor galt schon der Satz der Hauptkostenstelle
+	droppedIDs []string
 }
 
 // Result ist das Ergebnis einer Zusammenführung.
@@ -421,7 +430,48 @@ func preview(ctx context.Context, q pgx.Tx, kind Kind, src, dst string, lock boo
 		return nil, err
 	}
 	p.Fill = fill
+	if kind == CostCenter {
+		if p.Rates, err = ratePlan(ctx, q, src, dst); err != nil {
+			return nil, fmt.Errorf("Stundensätze: %w", err)
+		}
+	}
 	return p, nil
+}
+
+// ratePlan: Hat der behaltene Eintrag keine eigenen Stundensätze, wandern alle mit. Sonst werden nur die der
+// Dublette von vor seinem ersten Satz übernommen – und auch die nicht, wenn für ihn in dieser Zeit schon ein
+// Satz seiner Hauptkostenstelle galt (dessen Buchungen würden sonst neu bewertet). Liegt er unter der Dublette,
+// rückt er beim Zusammenführen an ihre Stelle; ihr Satz war dann der geerbte und bleibt für diese Zeit.
+func ratePlan(ctx context.Context, q pgx.Tx, src, dst string) (*RatePlan, error) {
+	rows, err := q.Query(ctx, `
+		WITH own AS (SELECT min(valid_from) AS first FROM cost_center_rates WHERE cost_center_id = $2::uuid AND removed_at IS NULL),
+		inh AS (SELECT EXISTS (SELECT 1 FROM cost_centers d, own, cost_center_rates p
+			WHERE d.id = $2::uuid AND d.parent_id <> $1::uuid AND p.cost_center_id = d.parent_id
+			  AND p.removed_at IS NULL AND p.valid_from < own.first) AS yes)
+		SELECT r.id::text, to_char(r.valid_from, 'DD.MM.YYYY') || ': ' || replace(r.rate::text, '.', ',') || ' €/h',
+			own.first IS NULL OR (r.valid_from < own.first AND NOT inh.yes),
+			COALESCE(r.valid_from < own.first AND inh.yes, false)
+		FROM cost_center_rates r, own, inh
+		WHERE r.cost_center_id = $1::uuid AND r.removed_at IS NULL ORDER BY r.valid_from`, src, dst)
+	if err != nil {
+		return nil, err
+	}
+	var plan RatePlan
+	var id, label string
+	var take, inherited bool
+	tag, err := pgx.ForEachRow(rows, []any{&id, &label, &take, &inherited}, func() error {
+		plan.Inherited = plan.Inherited || inherited
+		if take {
+			plan.Taken = append(plan.Taken, label)
+		} else {
+			plan.Dropped, plan.droppedIDs = append(plan.Dropped, label), append(plan.droppedIDs, id)
+		}
+		return nil
+	})
+	if err != nil || tag.RowsAffected() == 0 {
+		return nil, err
+	}
+	return &plan, nil
 }
 
 // Merge führt src in dst zusammen – alles in einer Transaktion. Die Dublette bleibt inaktiv mit
@@ -515,13 +565,10 @@ func MergeTx(ctx context.Context, tx pgx.Tx, kind Kind, src, dst, reason, userID
 			return nil, fmt.Errorf("Projektbudgets: %w", err)
 		}
 	}
-	if kind == CostCenter {
-		// Stundensätze: hat der behaltene Eintrag eigene, gelten nur diese; die der Dublette bleiben als
-		// entfernter Verlauf. Sonst wandern sie mit.
-		if _, err := tx.Exec(ctx, `UPDATE cost_center_rates SET removed_at = now(), removed_by = $3
-			WHERE cost_center_id = $1::uuid AND removed_at IS NULL
-			  AND EXISTS (SELECT 1 FROM cost_center_rates k WHERE k.cost_center_id = $2::uuid AND k.removed_at IS NULL)`,
-			src, dst, nullID(userID)); err != nil {
+	if p.Rates != nil && len(p.Rates.droppedIDs) > 0 {
+		// Stundensätze laut Vorschau (ratePlan): verworfene bleiben als entfernter Verlauf, der Rest wandert mit.
+		if _, err := tx.Exec(ctx, `UPDATE cost_center_rates SET removed_at = now(), removed_by = $2
+			WHERE id = ANY($1::uuid[])`, p.Rates.droppedIDs, nullID(userID)); err != nil {
 			return nil, fmt.Errorf("Stundensätze: %w", err)
 		}
 	}

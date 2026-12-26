@@ -7228,5 +7228,9 @@
   "entfernt oder ersetzt": "eliminat sau înlocuit",
   "schon am behaltenen Eintrag – die Pläne werden addiert": "deja la intrarea păstrată – planurile se adună",
   "Der Plan wurde inzwischen geändert. Nicht gespeichert, deine Eingaben bleiben stehen. Bitte die Seite neu laden, vergleichen und erneut speichern.": "Planul a fost modificat între timp. Nu s-a salvat, datele introduse rămân. Reîncărcați pagina, comparați și salvați din nou.",
-  "Stundensatz": "Tarif orar"
+  "Stundensatz": "Tarif orar",
+  "Die Hauptkostenstelle hat schon Sätze: vorbelegt ist heute, damit ältere Buchungen ihren Satz behalten.": "Centrul de cost principal are deja tarife: data de azi este precompletată, pentru ca înregistrările mai vechi să își păstreze tariful.",
+  "Stundensätze der Dublette:": "Tarifele orare ale duplicatului:",
+  "verworfen (bleiben im Verlauf)": "eliminate (rămân în istoric)",
+  "davor galt für den behaltenen Eintrag schon der Satz der Hauptkostenstelle": "înainte, pentru intrarea păstrată era deja valabil tariful centrului de cost principal"
 }

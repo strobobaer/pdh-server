@@ -7228,5 +7228,9 @@
   "entfernt oder ersetzt": "kaldırıldı veya değiştirildi",
   "schon am behaltenen Eintrag – die Pläne werden addiert": "korunan kayıtta zaten var – planlar toplanır",
   "Der Plan wurde inzwischen geändert. Nicht gespeichert, deine Eingaben bleiben stehen. Bitte die Seite neu laden, vergleichen und erneut speichern.": "Plan bu arada değiştirildi. Kaydedilmedi, girdileriniz duruyor. Lütfen sayfayı yenileyin, karşılaştırın ve tekrar kaydedin.",
-  "Stundensatz": "Saat ücreti"
+  "Stundensatz": "Saat ücreti",
+  "Die Hauptkostenstelle hat schon Sätze: vorbelegt ist heute, damit ältere Buchungen ihren Satz behalten.": "Ana masraf yerinin zaten ücretleri var: eski kayıtlar ücretlerini korusun diye bugünün tarihi öndeğerdir.",
+  "Stundensätze der Dublette:": "Mükerrer kaydın saat ücretleri:",
+  "verworfen (bleiben im Verlauf)": "atılan (geçmişte kalır)",
+  "davor galt für den behaltenen Eintrag schon der Satz der Hauptkostenstelle": "öncesinde korunan kayıt için ana masraf yerinin ücreti geçerliydi"
 }

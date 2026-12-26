@@ -7228,5 +7228,9 @@
   "entfernt oder ersetzt": "отстрането или заменето",
   "schon am behaltenen Eintrag – die Pläne werden addiert": "веќе кај задржаниот запис – плановите се собираат",
   "Der Plan wurde inzwischen geändert. Nicht gespeichert, deine Eingaben bleiben stehen. Bitte die Seite neu laden, vergleichen und erneut speichern.": "Планот во меѓувреме е изменет. Не е зачувано, вашите внесови остануваат. Освежете ја страницата, споредете и зачувајте повторно.",
-  "Stundensatz": "Саатна тарифа"
+  "Stundensatz": "Саатна тарифа",
+  "Die Hauptkostenstelle hat schon Sätze: vorbelegt ist heute, damit ältere Buchungen ihren Satz behalten.": "Главното место на трошок веќе има тарифи: однапред е пополнет денешниот датум, за постарите книжења да ја задржат својата тарифа.",
+  "Stundensätze der Dublette:": "Часовни тарифи на дупликатот:",
+  "verworfen (bleiben im Verlauf)": "отфрлени (остануваат во историјата)",
+  "davor galt für den behaltenen Eintrag schon der Satz der Hauptkostenstelle": "пред тоа за задржаниот запис веќе важеше тарифата на главното место на трошок"
 }

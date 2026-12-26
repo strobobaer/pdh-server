@@ -19,6 +19,7 @@ im Kapitel „Versionen & Updates“ an.
 - Eine Rückgabe zählt im Budget mit dem mittleren Entnahmepreis des Teils im Projekt.
 - Ändern zwei Personen den Plan gleichzeitig, überschreibt PDH nichts still, sondern meldet es.
 - Werden Firmen zusammengeführt, werden ihre Projektpläne addiert.
+- Werden Kostenstellen zusammengeführt, werden Stundensätze der Dublette nur für die Zeit vor dem ersten Satz der behaltenen übernommen; die Vorschau zeigt, welche.
 - Kosten von Fremdfirmen und sonstige Kosten werden von Hand erfasst.
 - Dashboard-Kachel „Budget über Plan“; die Kachel „Generalüberholungen“ zeigt die Budget-Ampel mit.
 
