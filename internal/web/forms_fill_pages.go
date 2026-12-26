@@ -357,10 +357,6 @@ type formAppOrigin struct {
 func (h *Handler) formDraftCreate(r *http.Request, doc *document.Document, rev *document.Revision, def document.Definition, ref formRef, app *formAppOrigin) (string, int, string) {
 	u := getUser(r)
 	ctx := r.Context()
-	defJSON, err := json.Marshal(def)
-	if err != nil {
-		return "", http.StatusInternalServerError, tr(h.requestLang(r), "Das Formular konnte nicht angelegt werden.")
-	}
 	dept := h.formInstDept(ctx, ref, u.ID)
 	// Das Recht gilt an der Abteilung der künftigen Instanz: vor dem Anlegen prüfen, damit nie ein Entwurf ohne Recht entsteht.
 	if !h.hasPermDept(r, permFormsView, dept) {
@@ -375,20 +371,44 @@ func (h *Handler) formDraftCreate(r *http.Request, doc *document.Document, rev *
 	}
 	// Abgeleitete Vorlage: die wirksame Definition hängt auch an der Fassung der Firmenvorlage – der gespeicherte
 	// Fingerabdruck richtet sich nach ihr (unverändert = der der Revision), die Basisfassung steht dabei.
+	failed := func(err error) (string, int, string) {
+		componentLog("formulare").Warn().Err(err).Msg("formular anlegen")
+		return "", http.StatusInternalServerError, h.errText(r, err)
+	}
+	var err error
 	fp, baseRev := rev.Fingerprint, 0
 	if doc.BaseID != "" {
-		if fp, err = document.RevFingerprint(def, rev.Overlay); err == nil {
-			if baseRev = origin.BaseRev; baseRev <= 0 {
-				baseRev, err = h.docStore().CurrentBaseRev(ctx, h.db, doc.ID)
+		// Basisfassung einmal bestimmen: Definition, Nummer und Fingerabdruck gehören zusammen
+		if baseRev = origin.BaseRev; baseRev <= 0 {
+			if baseRev, err = h.docStore().CurrentBaseRev(ctx, h.db, doc.ID); err == nil {
+				def, err = h.docStore().EffectiveDefAt(ctx, h.db, doc, rev, baseRev)
+			}
+			if err != nil {
+				return failed(err)
 			}
 		}
-		if err != nil {
-			componentLog("formulare").Warn().Err(err).Msg("formular anlegen")
-			return "", http.StatusInternalServerError, h.errText(r, err)
+		if fp, err = document.RevFingerprint(def, rev.Overlay); err != nil {
+			return failed(err)
 		}
 	}
+	defJSON, err := json.Marshal(def)
+	if err != nil {
+		return "", http.StatusInternalServerError, tr(h.requestLang(r), "Das Formular konnte nicht angelegt werden.")
+	}
+	if app != nil {
+		release, err := h.appTxSlot(ctx)
+		if err != nil {
+			return failed(err)
+		}
+		defer release()
+	}
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return failed(err)
+	}
+	defer tx.Rollback(ctx)
 	var id string
-	err = h.db.QueryRow(ctx, `INSERT INTO form_instances (document_id, revision, doc_fingerprint, definition, created_by, created_name, department_id,
+	err = tx.QueryRow(ctx, `INSERT INTO form_instances (document_id, revision, doc_fingerprint, definition, created_by, created_name, department_id,
 		ref_kind, ref_art, ref_id, ref_label, app_client_id, app_device_id, app_device_label, base_revision)
 		VALUES ($1::uuid, $2, $3, $4::jsonb, $5::uuid, $6, NULLIF($7,'')::uuid, NULLIF($8,''), NULLIF($9,''), NULLIF($10,'')::uuid, $11,
 		NULLIF($12,'')::uuid, NULLIF($13,'')::uuid, NULLIF($14,''), NULLIF($15, 0))
@@ -396,11 +416,22 @@ func (h *Handler) formDraftCreate(r *http.Request, doc *document.Document, rev *
 		doc.ID, rev.Rev, fp, string(defJSON), u.ID, userFullName(r), dept, ref.Kind, ref.Art, ref.ID, ref.Label,
 		origin.ClientID, origin.DeviceID, origin.Label, baseRev).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) && origin.ClientID != "" { // gleichzeitig oder schon früher angelegt
-		err = h.db.QueryRow(ctx, `SELECT id::text FROM form_instances WHERE created_by = $1::uuid AND app_client_id = $2::uuid`, u.ID, origin.ClientID).Scan(&id)
+		err = tx.QueryRow(ctx, `SELECT id::text FROM form_instances WHERE created_by = $1::uuid AND app_client_id = $2::uuid`, u.ID, origin.ClientID).Scan(&id)
 	}
 	if err != nil {
-		componentLog("formulare").Warn().Err(err).Msg("formular anlegen")
-		return "", http.StatusInternalServerError, h.errText(r, err)
+		return failed(err)
+	}
+	if app != nil { // die Anlage kann seit der Bezugsprüfung in den Bauzustand gewechselt sein
+		err = h.formAppSiteCheck(ctx, tx, r, ref.Kind, ref.Art, ref.ID, nil)
+		if errors.Is(err, errFormAppDenied) {
+			return "", http.StatusForbidden, tr(h.requestLang(r), msgFormAppRight)
+		}
+		if err != nil {
+			return failed(err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return failed(err)
 	}
 	return id, 0, ""
 }
@@ -697,7 +728,9 @@ func (h *Handler) formRefAnswer(r *http.Request, kind, id string) (map[string]an
 			return nil, false
 		}
 		var label string
-		if h.db.QueryRow(r.Context(), `SELECT name FROM spare_parts WHERE id = $1::uuid`, id).Scan(&label) != nil || label == "" {
+		err := h.db.QueryRow(r.Context(), `SELECT name FROM spare_parts WHERE id = $1::uuid`, id).Scan(&label)
+		formDBNote(r.Context(), err)
+		if err != nil || label == "" {
 			return nil, false
 		}
 		return map[string]any{"id": id, "label": label}, true
@@ -823,18 +856,20 @@ func (h *Handler) FormInstSave(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) formInstStore(r *http.Request, id string, auto, submit bool, photos []fillPhoto, prepProbs []document.FillProblem) (res fillStoreResult) {
 	ctx := r.Context()
 	u := getUser(r)
+	if appDevice(r) != nil {
+		release, err := h.appTxSlot(ctx)
+		if err != nil {
+			res.Err = err
+			return res
+		}
+		defer release()
+	}
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		res.Err = err
 		return res
 	}
 	defer tx.Rollback(ctx)
-	if appDevice(r) != nil {
-		if err := lockConstructionShared(ctx, tx); err != nil {
-			res.Err = err
-			return res
-		}
-	}
 	fi, err := formInstLoad(ctx, tx, id, true)
 	if err != nil {
 		res.Err = err
@@ -860,6 +895,10 @@ func (h *Handler) formInstStore(r *http.Request, id string, auto, submit bool, p
 	if appDevice(r) == nil || r.PostFormValue("keep_answers") != "1" {
 		var answers map[string]any
 		answers, probs = h.formReadAnswers(r, schema, r.PostForm)
+		if err := formDBErr(r.Context()); err != nil {
+			res.Err = err
+			return res
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM form_answers WHERE instance_id = $1::uuid`, id); err != nil {
 			res.Err = err
 			return res
@@ -919,6 +958,14 @@ func (h *Handler) formInstStore(r *http.Request, id string, auto, submit bool, p
 		} else {
 			res.Submit, res.NoCopy = true, sp.noCopy
 		}
+		// erst jetzt: die PDF-Erzeugung läuft nicht unter der Bau-Sperre
+		if appDevice(r) != nil {
+			if err := h.formAppSiteCheck(ctx, tx, r, fi.RefKind, fi.RefArt, fi.RefID, fi); err != nil {
+				sp.cleanup()
+				res.Err, res.Submit = err, false
+				return res
+			}
+		}
 		if err := tx.Commit(ctx); err != nil {
 			sp.cleanup()
 			res.Err, res.Submit = err, false
@@ -929,6 +976,12 @@ func (h *Handler) formInstStore(r *http.Request, id string, auto, submit bool, p
 		}
 		res.Problems = probs
 		return res
+	}
+	if appDevice(r) != nil {
+		if err := h.formAppSiteCheck(ctx, tx, r, fi.RefKind, fi.RefArt, fi.RefID, fi); err != nil {
+			res.Err = err
+			return res
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		res.Err = err
@@ -1366,17 +1419,22 @@ func (h *Handler) formSignStore(r *http.Request, id, key string, data []byte, ve
 	}
 	ctx := r.Context()
 	del := data == nil
+	if appDevice(r) != nil {
+		release, err := h.appTxSlot(ctx)
+		if err != nil {
+			return broken(err)
+		}
+		defer release()
+	}
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return broken(err)
 	}
 	defer tx.Rollback(ctx)
-	if appDevice(r) != nil {
-		if err := lockConstructionShared(ctx, tx); err != nil {
-			return broken(err)
-		}
-	}
 	cur, err := formInstLoad(ctx, tx, id, true)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return broken(err)
+	}
 	if err != nil || cur.State != fiDraft || cur.CreatedBy != getUser(r).ID {
 		return deny(http.StatusConflict, "Dieses Formular lässt sich nicht mehr ändern.")
 	}
@@ -1443,6 +1501,11 @@ func (h *Handler) formSignStore(r *http.Request, id, key string, data []byte, ve
 	}
 	if err := tx.QueryRow(ctx, `UPDATE form_instances SET version = version + 1, updated_at = now() WHERE id = $1::uuid RETURNING version`, id).Scan(&out.Version); err != nil {
 		return broken(err)
+	}
+	if appDevice(r) != nil {
+		if err := h.formAppSiteCheck(ctx, tx, r, cur.RefKind, cur.RefArt, cur.RefID, cur); err != nil {
+			return broken(err)
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return broken(err)

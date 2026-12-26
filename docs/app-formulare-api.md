@@ -86,8 +86,8 @@ Antworten und Fotos zusammen mit dem Bild und sendet später genau diese – nie
 ```
 
 `state`: `draft`, `submitted`, `void`. `files[].id` ist die Kennung des Geräts; bei am PC angehängten Dateien die
-des Servers. `files[].sha256` ist die Prüfsumme der **gesendeten** Datei (leer bei PC-Dateien), `size` die Größe des
-gespeicherten Bildes. `signed_at` ist die Serverzeit und gilt; `device_signed_at` steht „laut Gerät“ dabei.
+des Servers. `files[].sha256` ist die Prüfsumme der **gesendeten** Datei (bei am PC angehängten Dateien die der
+gespeicherten), hexadezimal; `size` ist die Größe des gespeicherten Bildes. `signed_at` ist die Serverzeit und gilt; `device_signed_at` steht „laut Gerät“ dabei.
 
 ## 5. Entwurf anlegen oder ändern: `PUT /forms/instances/{id}`
 
@@ -120,11 +120,14 @@ Körper bei `sign` (JSON):
 ```json
 {"png": "<PNG als Base64>",
  "answers": {"name": "Erika", "menge": 12.5, "ok": "Ja"},
- "photos": ["9a…"]}
+ "photos": [{"id": "9a…", "sha256": "3f5a…"}]}
 ```
 
 - `answers`: der ganze Stand, den die Person beim Unterschreiben gesehen hat (Werte wie in Abschnitt 5).
-- `photos`: die `files[].id` aller Fotos, die sie dabei gesehen hat (leer: `[]`).
+- `photos`: alle Fotos, die sie dabei gesehen hat (leer: `[]`), je `id` (= `files[].id`) und `sha256`
+  (SHA-256, hexadezimal). Für eigene Fotos rechnet die App die Prüfsumme über **genau die gesendeten Bytes** – das
+  geht ohne Verbindung; der Server rechnet Bilder um, verglichen wird trotzdem mit dem Gesendeten. Für am PC
+  angehängte Fotos gilt `files[].sha256` aus dem Stand.
 - Passt das nicht zum gespeicherten Stand, antwortet der Server `409 app_sign_stale` mit `current`: den Stand zeigen,
   klären und **neu unterschreiben lassen**. Die alte Unterschrift nie mit neuen Angaben erneut senden.
 

@@ -25,9 +25,9 @@ import (
 )
 
 // afSignBody: Körper des Unterschrift-Wegs – Bild und der Stand, den die Person gesehen hat.
-func afSignBody(t *testing.T, png []byte, answers map[string]any, photos ...string) []byte {
+func afSignBody(t *testing.T, png []byte, answers map[string]any, photos ...appFormPhoto) []byte {
 	if photos == nil {
-		photos = []string{}
+		photos = []appFormPhoto{}
 	}
 	b, err := json.Marshal(map[string]any{"png": base64.StdEncoding.EncodeToString(png), "answers": answers, "photos": photos})
 	if err != nil {
@@ -36,11 +36,19 @@ func afSignBody(t *testing.T, png []byte, answers map[string]any, photos ...stri
 	return b
 }
 
-func (e *afEnv) sign(uid, cid, fid string, version int, answers map[string]any, photos ...string) (int, map[string]any) {
+func (e *afEnv) sign(uid, cid, fid string, version int, answers map[string]any, photos ...appFormPhoto) (int, map[string]any) {
 	return e.file(uid, cid, fid, fmt.Sprintf("kind=sign&key=unterschrift&version=%d", version), afSignBody(e.t, afSignPNG(e.t), answers, photos...))
 }
 
 // stepWithoutWork: die Once ist eingetragen, die Arbeit nie passiert (Absturz oder fehlgeschlagenes Freigeben).
+// seenPhoto: ein Foto so, wie die App es im gesehenen Stand nennt (Kennung und Prüfsumme der gesendeten bzw. gespeicherten Bytes).
+func (e *afEnv) seenPhoto(id string) appFormPhoto {
+	e.t.Helper()
+	var sum string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT COALESCE(NULLIF(client_sha256, ''), sha256) FROM form_attachments WHERE id = $1::uuid OR client_id = $1::uuid LIMIT 1`, id).Scan(&sum))
+	return appFormPhoto{ID: id, Sha256: sum}
+}
+
 func (e *afEnv) stepWithoutWork(uid, path string) string {
 	once, d := e.uuid(), e.dev(uid)
 	e.exec(`INSERT INTO app_steps (id, user_id, device_id, path) VALUES ($1::uuid, $2::uuid, $3::uuid, $4)`, once, uid, d.id, path)
@@ -64,7 +72,7 @@ func TestAppFormsReplayWithoutProof(t *testing.T) {
 	if code != 200 || len(m["files"].([]any)) != 1 {
 		t.Fatalf("Foto nie gespeichert: %d %v", code, m)
 	}
-	code, m = e.sign(e.user, cid, e.uuid(), afVersion(m), afFull, fid)
+	code, m = e.sign(e.user, cid, e.uuid(), afVersion(m), afFull, e.seenPhoto(fid))
 	if code != 200 {
 		t.Fatalf("%d %v", code, m)
 	}
@@ -114,7 +122,7 @@ func TestAppFormsSignSeen(t *testing.T) {
 		photo, _ = f.(map[string]any)["id"].(string)
 	}
 	sid := e.uuid()
-	code, m = e.sign(e.user, cid, sid, cur(), afFull, photo)
+	code, m = e.sign(e.user, cid, sid, cur(), afFull, e.seenPhoto(photo))
 	if code != 200 {
 		t.Fatalf("%d %v", code, m)
 	}

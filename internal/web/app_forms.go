@@ -82,18 +82,11 @@ func (h *Handler) formAppGuard(ctx context.Context, tx pgx.Tx, r *http.Request, 
 	if !h.hasPermRec(r, permAppForms, formInstRef, fi.ID) {
 		return errFormAppDenied
 	}
-	if fi.RefKind == document.RefAsset { // frisch geladen: die gemeinsame Sperre hält den Stand bis zum Ende
-		snap, err := h.loadConstructionSnapshot(ctx)
-		if err != nil {
-			return err
-		}
-		u := getUser(r)
-		if h.constructionSightOf(snap, nil, u.ID, string(u.Role)).Locked(fi.RefID) {
-			return errFormAppDenied
-		}
-	}
-	if fi.RefKind != "" { // Bezug noch sichtbar, Anlage nicht im Bau gesperrt
+	if fi.RefKind != "" { // Bezug noch sichtbar; die Bau-Sperre prüft formAppSiteCheck unmittelbar vor dem Commit
 		if _, ok := h.formRefResolve(r, fi.RefKind, fi.RefArt, fi.RefID); !ok {
+			if err := formDBErr(r.Context()); err != nil {
+				return err
+			}
 			return errFormAppDenied
 		}
 	}
@@ -144,7 +137,7 @@ func (h *Handler) appFormCurrent(w http.ResponseWriter, r *http.Request, id, cid
 		h.appFormBroken(w, r, err)
 		return
 	}
-	if !h.formInstCanView(r, fi) {
+	if !h.formInstCanView(r, fi) || !h.hasPermRec(r, permAppForms, formInstRef, fi.ID) {
 		h.appFormErr(w, r, http.StatusForbidden, "app_no_permission", msgFormAppRight)
 		return
 	}
@@ -167,7 +160,7 @@ func (h *Handler) appFormReply(w http.ResponseWriter, r *http.Request, id, cid s
 		h.appFormBroken(w, r, err)
 		return
 	}
-	if !h.formInstCanView(r, fi) {
+	if !h.formInstCanView(r, fi) || !h.hasPermRec(r, permAppForms, formInstRef, fi.ID) {
 		h.appFormErr(w, r, http.StatusForbidden, "app_no_permission", msgFormAppRight)
 		return
 	}
@@ -210,7 +203,7 @@ func (h *Handler) appFormState(ctx context.Context, fi *formInst, cid string) (m
 		if id == "" {
 			id = a.ID
 		}
-		files = append(files, map[string]any{"id": id, "server_id": a.ID, "key": a.Key, "kind": a.Kind, "sha256": a.ClientSha, "size": a.Size})
+		files = append(files, map[string]any{"id": id, "server_id": a.ID, "key": a.Key, "kind": a.Kind, "sha256": appFormAttSha(a), "size": a.Size})
 	}
 	sigs := []map[string]any{}
 	for _, s := range signs {
@@ -348,7 +341,7 @@ func (h *Handler) appFormUnreadable(r *http.Request, fi *formInst) ([]document.F
 		return nil, err
 	}
 	_, probs := h.formReadAnswers(r, schema, values)
-	return probs, nil
+	return probs, formDBErr(r.Context())
 }
 
 // appFormSame: ändert dieser Stand etwas? (Wiederholung nach einem Verbindungsabbruch schreibt nicht.)
@@ -371,6 +364,9 @@ func (h *Handler) appFormSame(r *http.Request, fi *formInst, values url.Values, 
 		return true, nil, nil
 	}
 	answers, probs := h.formReadAnswers(r, document.SchemaOf(fi.Def), values)
+	if err := formDBErr(r.Context()); err != nil {
+		return false, nil, err
+	}
 	same, err := appFormEqual(answers, stored)
 	return same, probs, err
 }
@@ -397,8 +393,24 @@ func appFormEqual(a, b map[string]any) (bool, error) {
 	return x == y, err
 }
 
-// appFormSeen prüft, ob die Person genau den gespeicherten Stand gesehen hat: dieselben Angaben und dieselben Fotos.
-func (h *Handler) appFormSeen(r *http.Request, values url.Values, photos []string) func(context.Context, pgx.Tx, *formInst) (bool, error) {
+// appFormPhoto: ein Foto im gesehenen Stand – Kennung und Prüfsumme der Bytes, die die App gesendet hat.
+type appFormPhoto struct {
+	ID     string `json:"id"`
+	Sha256 string `json:"sha256"`
+}
+
+// appFormAttSha: die Prüfsumme, unter der die App die Datei kennt: die ihrer gesendeten Bytes; bei am PC
+// hochgeladenen Dateien die der gespeicherten.
+func appFormAttSha(a fiAtt) string {
+	if a.ClientSha != "" {
+		return a.ClientSha
+	}
+	return a.Sha
+}
+
+// appFormSeen prüft, ob die Person genau den gespeicherten Stand gesehen hat: dieselben Angaben und dieselben Fotos
+// samt Inhalt (eine Kennung allein genügt nicht: nach dem Entfernen kann darunter ein anderes Bild liegen).
+func (h *Handler) appFormSeen(r *http.Request, values url.Values, photos []appFormPhoto) func(context.Context, pgx.Tx, *formInst) (bool, error) {
 	return func(ctx context.Context, tx pgx.Tx, fi *formInst) (bool, error) {
 		stored, err := formInstAnswers(ctx, tx, fi.ID)
 		if err != nil {
@@ -408,9 +420,9 @@ func (h *Handler) appFormSeen(r *http.Request, values url.Values, photos []strin
 		if err != nil {
 			return false, err
 		}
-		seen := map[string]bool{}
-		for _, id := range photos {
-			seen[strings.ToLower(id)] = true
+		seen := map[string]string{}
+		for _, p := range photos {
+			seen[strings.ToLower(p.ID)] = strings.ToLower(p.Sha256)
 		}
 		n := 0
 		for _, a := range atts {
@@ -418,14 +430,24 @@ func (h *Handler) appFormSeen(r *http.Request, values url.Values, photos []strin
 				continue
 			}
 			n++
-			if !seen[a.ID] && (a.ClientID == "" || !seen[a.ClientID]) {
+			sum, ok := seen[a.ID]
+			if !ok && a.ClientID != "" {
+				sum, ok = seen[a.ClientID]
+			}
+			if !ok || sum != strings.ToLower(appFormAttSha(a)) {
 				return false, nil
 			}
 		}
 		if n != len(seen) {
 			return false, nil
 		}
-		answers, _ := h.formReadAnswers(r, document.SchemaOf(fi.Def), values)
+		answers, probs := h.formReadAnswers(r, document.SchemaOf(fi.Def), values)
+		if err := formDBErr(r.Context()); err != nil {
+			return false, err
+		}
+		if len(probs) > 0 { // ungültige Werte nie still weglassen
+			return false, nil
+		}
 		return appFormEqual(answers, stored)
 	}
 }
@@ -465,7 +487,7 @@ func (h *Handler) AppFormsAPI(w http.ResponseWriter, r *http.Request) {
 	forms := []appFormDoc{}
 	kinds := map[string]bool{}
 	for _, doc := range list {
-		if doc.CurrentRev <= 0 || !h.formsHas(r, permFormsView, doc) {
+		if doc.CurrentRev <= 0 || !h.appFormDocAllowed(r, doc) {
 			continue
 		}
 		rev, err := store.Revision(ctx, h.db, doc.ID, doc.CurrentRev)
@@ -473,19 +495,27 @@ func (h *Handler) AppFormsAPI(w http.ResponseWriter, r *http.Request) {
 			h.appFormBroken(w, r, err)
 			return
 		}
-		def, err := store.EffectiveDef(ctx, h.db, doc, rev)
-		if err != nil {
-			h.appFormBroken(w, r, err)
-			return
-		}
+		// Basisfassung einmal bestimmen: Felder, Nummer und Fingerabdruck wie beim Anlegen
 		base, err := store.CurrentBaseRev(ctx, h.db, doc.ID)
 		if err != nil {
 			h.appFormBroken(w, r, err)
 			return
 		}
+		def, err := store.EffectiveDefAt(ctx, h.db, doc, rev, base)
+		if err != nil {
+			h.appFormBroken(w, r, err)
+			return
+		}
+		fp := rev.Fingerprint
+		if doc.BaseID != "" {
+			if fp, err = document.RevFingerprint(def, rev.Overlay); err != nil {
+				h.appFormBroken(w, r, err)
+				return
+			}
+		}
 		schema := document.SchemaOf(def)
 		forms = append(forms, appFormDoc{ID: doc.ID, Number: doc.Number, Name: doc.Name, Revision: rev.Rev, BaseRevision: base,
-			Fingerprint: rev.Fingerprint, Department: doc.DepartmentName, Refs: schema.Refs, Fields: schema.Inputs})
+			Fingerprint: fp, Department: doc.DepartmentName, Refs: schema.Refs, Fields: schema.Inputs})
 		for k, mode := range schema.Refs {
 			if mode != document.RefNone && k != document.RefRecord {
 				kinds[k] = true
@@ -684,6 +714,11 @@ func (h *Handler) appFormCreate(w http.ResponseWriter, r *http.Request, cid stri
 			return outdated()
 		}
 	}
+	if doc.BaseID != "" && in.BaseRevision <= 0 {
+		if in.BaseRevision, err = store.CurrentBaseRev(ctx, h.db, doc.ID); err != nil {
+			return broken(err)
+		}
+	}
 	def, err := store.EffectiveDefAt(ctx, h.db, doc, rev, in.BaseRevision)
 	if errors.Is(err, document.ErrNotFound) || errors.Is(err, document.ErrNoRelease) {
 		return bad(msgFormAppNoForm)
@@ -707,6 +742,10 @@ func (h *Handler) appFormCreate(w http.ResponseWriter, r *http.Request, cid stri
 	}
 	rr := appFormRequest(r, values)
 	ref, note := h.formPickRef(rr, def)
+	if err := formDBErr(ctx); err != nil {
+		h.appFormBroken(w, r, err)
+		return nil
+	}
 	if note != "" {
 		return bad(formStartMsg(note, "de"))
 	}
@@ -738,6 +777,7 @@ func (h *Handler) AppFormPutAPI(w http.ResponseWriter, r *http.Request) {
 	if !h.appFormsGate(w, r) {
 		return
 	}
+	r = withFormDBSink(r)
 	ctx := r.Context()
 	cid, ok := appFormID(r, "id")
 	var in appFormBody
@@ -891,6 +931,7 @@ func (h *Handler) AppFormFileAPI(w http.ResponseWriter, r *http.Request) {
 	if !h.appFormsGate(w, r) {
 		return
 	}
+	r = withFormDBSink(r)
 	ctx := r.Context()
 	bad := func(msg string) { h.appFormErr(w, r, http.StatusUnprocessableEntity, "app_invalid_input", msg) }
 	cid, ok := appFormID(r, "id")
@@ -932,7 +973,7 @@ func (h *Handler) AppFormFileAPI(w http.ResponseWriter, r *http.Request) {
 	var signed struct {
 		PNG     []byte         `json:"png"`
 		Answers map[string]any `json:"answers"`
-		Photos  []string       `json:"photos"`
+		Photos  []appFormPhoto `json:"photos"`
 	}
 	max := document.MaxPhotoBytes
 	if kind == "sign" {
@@ -947,7 +988,7 @@ func (h *Handler) AppFormFileAPI(w http.ResponseWriter, r *http.Request) {
 		h.appFormErr(w, r, http.StatusRequestEntityTooLarge, "app_too_large", "Die Datei ist zu groß.")
 		return
 	}
-	if !h.formInstCanView(r, fi) {
+	if !h.formInstCanView(r, fi) || !h.hasPermRec(r, permAppForms, formInstRef, fi.ID) {
 		h.appFormErr(w, r, http.StatusForbidden, "app_no_permission", msgFormAppRight)
 		return
 	}
@@ -1092,6 +1133,7 @@ func (h *Handler) AppFormSubmitAPI(w http.ResponseWriter, r *http.Request) {
 	if !h.appFormsGate(w, r) {
 		return
 	}
+	r = withFormDBSink(r)
 	ctx := r.Context()
 	cid, ok := appFormID(r, "id")
 	var in struct {
@@ -1206,4 +1248,3 @@ func loadListFormDrafts(h *Handler, ctx context.Context, uid string, _ WidgetIns
 	}
 	return out, nil
 }
-

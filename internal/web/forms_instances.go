@@ -254,6 +254,7 @@ func (h *Handler) formRefResolve(r *http.Request, kind, art, id string) (formRef
 	default:
 		return ref, false
 	}
+	formDBNote(ctx, err)
 	if err != nil || strings.TrimSpace(label) == "" {
 		return ref, false
 	}

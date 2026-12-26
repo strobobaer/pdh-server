@@ -21,7 +21,9 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 - Neues Recht „Formulare in der App ausfüllen“: Es bekommt, wer bisher die App nutzen und Formulare sehen durfte, in derselben Abteilung.
 - Rechte, Abteilungsgrenze und Anlagen im Bau werden beim Übertragen und beim Abgeben noch einmal geprüft.
-- Eine Unterschrift aus der App gilt nur für den Inhalt, den die Person gesehen hat; sonst muss sie neu unterschreiben.
+- Eine Unterschrift aus der App gilt nur für den Inhalt, den die Person gesehen hat (auch für den Inhalt jedes Fotos); sonst muss sie neu unterschreiben.
+- „Formulare in der App ausfüllen“ und das Formularrecht müssen für dieselbe Abteilung gelten.
+- Die Anlagenliste und das Scannen in der App nennen im Pfad keine Namen übergeordneter Anlagen aus fremden Abteilungen mehr.
 - Ein neuer Entwurf aus der App geht nur mit einer Fassung, die heute gilt oder in den letzten 30 Tagen galt.
 - Dieselbe Unterschrift lässt sich nicht in zwei Feldern eines Formulars verwenden, auch nicht am PC und am Terminal.
 - Uploads aus der App werden erst nach der Prüfung von Gerät, Konto und Recht angenommen und sind gleichzeitig begrenzt.
