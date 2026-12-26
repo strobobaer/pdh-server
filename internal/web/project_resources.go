@@ -524,12 +524,17 @@ func (h *Handler) resourceFragment(w http.ResponseWriter, r *http.Request) {
 	h.renderFragment(w, "resources-box", h.resourceViewFor(r, id))
 }
 
-// resourceBeforeWrite: Testhaken zwischen Sperre und erneuter Rechteprüfung.
-var resourceBeforeWrite = func() {}
+// Testhaken: vor den Sperren und zwischen Sperren und erneuter Rechteprüfung; dazu deren Frist.
+var (
+	resourceBeforeLock   = func() {}
+	resourceBeforeWrite  = func() {}
+	resourceRecheckLimit = 3 * time.Second
+)
 
 var (
 	errResourceStale  = errors.New("eintrag inzwischen geändert")
 	errResourceDenied = errors.New("recht inzwischen entfallen")
+	errResourceBusy   = errors.New("gerade viel los")
 )
 
 const resourceNoRight = "Keine Berechtigung: Zum Ändern braucht es „Projekte bearbeiten“."
@@ -572,6 +577,9 @@ func (h *Handler) resourceWrite(fn func(r *http.Request, id, uid string) (string
 		case errors.Is(err, errResourceDenied):
 			fail(http.StatusForbidden, resourceNoRight)
 			return
+		case errors.Is(err, errResourceBusy) || mcpDeleteBusy(err): // auch Sperrfrist und Verklemmung
+			fail(http.StatusServiceUnavailable, "Gerade viel los – nicht gespeichert. Bitte noch einmal speichern.")
+			return
 		case errors.Is(err, errResourceStale):
 			fail(http.StatusConflict, "Der Eintrag wurde inzwischen geändert. Nicht gespeichert, deine Eingaben bleiben stehen. Bitte die Seite neu laden, vergleichen und erneut speichern.")
 			return
@@ -613,22 +621,56 @@ func resourceLocked(ctx context.Context, tx pgx.Tx, b resourceBound, project, en
 	return kind, subject, nil
 }
 
-// resourceRecheck: nach dem Sperren des Eintrags, unmittelbar vor dem Schreiben, Recht und Grenze neu prüfen.
-func (h *Handler) resourceRecheck(r *http.Request, tx pgx.Tx, project, entry string) (resourceBound, error) {
+// resourceLock: Sperren in fester Reihenfolge Projekt → Projekt-Advisory → Eintrag, danach Recht und Grenze
+// noch einmal prüfen. FOR SHARE hält die Projektzeile (auch ihre Anlage) bis zum Commit fest. Restfenster:
+// Ändert jemand gleichzeitig die Abteilung der Anlage oder Gruppe oder die Rechte selbst, greift das erst ab
+// dem nächsten Aufruf. Die Prüfung braucht eine zweite Verbindung, deshalb mit Frist.
+func (h *Handler) resourceLock(r *http.Request, tx pgx.Tx, project, entry string) (resourceBound, error) {
+	ctx := r.Context()
+	var none resourceBound
+	resourceBeforeLock()
+	if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '3s'`); err != nil {
+		return none, err
+	}
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM projects WHERE id = $1::uuid FOR SHARE`, project); err != nil {
+		return none, err
+	}
+	// nacheinander je Projekt: ein doppelt abgeschicktes Formular legt nur einen Eintrag an
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('pdh_resources:' || $1, 0))`, project); err != nil {
+		return none, err
+	}
 	if entry != "" {
-		if _, err := tx.Exec(r.Context(), `SELECT 1 FROM project_resources WHERE id = $1::uuid FOR UPDATE`, entry); err != nil {
-			return resourceBound{}, err
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM project_resources WHERE id = $1::uuid AND project_id = $2::uuid FOR UPDATE`, entry, project); err != nil {
+			return none, err
 		}
 	}
 	resourceBeforeWrite()
-	if !h.resourceMay(r, project) {
-		return resourceBound{}, errResourceDenied
+	actx, cancel := context.WithTimeout(ctx, resourceRecheckLimit)
+	defer cancel()
+	ar := r.WithContext(actx)
+	may := h.resourceMay(ar, project)
+	var bound resourceBound
+	var err error
+	if may {
+		bound, err = h.resourceBoundFor(ar, h.requestScope(ar))
 	}
-	return h.resourceBoundFor(r, h.requestScope(r))
+	switch {
+	case actx.Err() != nil: // abgebrochene Abfragen sagen nichts über die Rechte
+		return none, errResourceBusy
+	case err != nil:
+		return none, err
+	case !may:
+		return none, errResourceDenied
+	}
+	return bound, nil
 }
 
 // resourceDeptProjects: Projekte mit Einsätzen der Abteilung – für den Verlauf, bevor das Löschen sie mitnimmt.
+// Sperrt die Abteilungszeile: bis zum Ende der Transaktion kommt über den Fremdschlüssel kein Einsatz dazu.
 func resourceDeptProjects(ctx context.Context, tx pgx.Tx, dept string) ([]string, error) {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM departments WHERE id = $1::uuid FOR UPDATE`, dept); err != nil {
+		return nil, err
+	}
 	rows, err := tx.Query(ctx, `SELECT DISTINCT project_id::text FROM project_resources WHERE department_id = $1::uuid AND removed_at IS NULL`, dept)
 	if err != nil {
 		return nil, err
@@ -688,11 +730,7 @@ func (h *Handler) resourceSave(r *http.Request, id, uid string) (string, error) 
 		return "", err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	// nacheinander je Projekt: ein doppelt abgeschicktes Formular legt nur einen Eintrag an
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('pdh_resources:' || $1, 0))`, id); err != nil {
-		return "", err
-	}
-	bound, err := h.resourceRecheck(r, tx, id, entry)
+	bound, err := h.resourceLock(r, tx, id, entry)
 	if err != nil {
 		return "", err
 	}
@@ -754,7 +792,7 @@ func (h *Handler) resourceRemove(r *http.Request, id, uid string) (string, error
 		return "", err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	bound, err := h.resourceRecheck(r, tx, id, entry)
+	bound, err := h.resourceLock(r, tx, id, entry)
 	if err != nil {
 		return "", err
 	}
@@ -781,13 +819,13 @@ type resourcePlanRow struct {
 
 type resourcePlan struct {
 	Failed                  bool
-	NoShifts                bool // ohne „Schichtplan ansehen“ werden keine Personen und Abteilungen gezeigt
+	NoShifts                bool // ohne „Planer ansehen“ werden keine Personen und Abteilungen gezeigt
 	Label, Prev, Next, Week string
 	Rows                    []resourcePlanRow
 }
 
 // resourceOpen: Einträge offener, sichtbarer Projekte im Zeitraum, deren Name genannt werden darf, mit
-// Hinweisen für genau diesen Zeitraum. keep grenzt zusätzlich ein (Planer: Abteilungen mit „Schichtplan ansehen“).
+// Hinweisen für genau diesen Zeitraum. keep grenzt zusätzlich ein (Planer: Abteilungen mit „Planer ansehen“).
 func (h *Handler) resourceOpen(r *http.Request, from, to string, keep func(resourceEntry) bool) ([]resourceEntry, map[string][]resourceHint, error) {
 	scope := h.requestScope(r)
 	bound, err := h.resourceBoundFor(r, scope)
