@@ -270,7 +270,8 @@ func nullDate(s string) interface{} {
 	return s
 }
 
-// Delete löscht eine Aufgabe. Hat sie Lagerbuchungen (festgeschrieben, Migration 282), wird sie
+// Delete löscht eine Aufgabe, solange weder Zeit gebucht noch Arbeit am Terminal offen ist (ErrTimeBooked,
+// ErrWorkOpen). Hat sie Lagerbuchungen (festgeschrieben, Migration 282), wird sie
 // stattdessen verworfen und archiviert; die Reservierungen gehen zurück (Auslöser). Ergebnis dann
 // *database.ArchivedInstead – kein Fehler, sondern die Meldung für die Person.
 func (r *Repository) Delete(ctx context.Context, id string) error {
@@ -295,6 +296,12 @@ func (r *Repository) Delete(ctx context.Context, id string) error {
 // DeleteIn ist Delete in einer laufenden Transaktion des Aufrufers (Löschantrag des KI-Zugangs:
 // prüfen und löschen gehören zusammen). archived = verworfen und archiviert statt gelöscht.
 func (r *Repository) DeleteIn(ctx context.Context, tx pgx.Tx, id string) (archived bool, err error) {
+	if err := LockForDelete(ctx, tx, id); err != nil {
+		return false, database.Refused(err)
+	}
+	if err := Blocked(ctx, tx, id); err != nil {
+		return false, err
+	}
 	var booked bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM stock_movements WHERE task_id = $1::uuid)`, id).Scan(&booked); err != nil {
 		return false, database.Refused(err)

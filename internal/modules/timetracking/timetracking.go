@@ -555,6 +555,13 @@ func (s *Service) StartWith(ctx context.Context, in *CreateEntryInput, userID st
 	err := s.w.InTx(ctx, func(tx pgx.Tx) error {
 		out, res, after = nil, timecheck.Result{}, nil // InTx wiederholt nie; frisch, damit nach einem Fehler nichts Halbes bleibt
 		var stopped []timecheck.Stopped
+		// vor dem Beenden: schon dabei kann auf ein gleichzeitiges Löschen der Aufgabe gewartet werden
+		seen, err := timecheck.TargetSeen(ctx, tx, ent.RefType, ent.RefID)
+		if err != nil {
+			return err
+		}
+		o := o
+		o.TargetSeen = seen
 		if ent.EndedAt == nil {
 			if err := timecheck.Lock(ctx, tx, userID); err != nil {
 				return err

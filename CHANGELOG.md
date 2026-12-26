@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.435] – 2026-12-26
+
+### Behoben
+- Eine Aufgabe mit gebuchter Zeit oder offener Arbeit am Terminal lässt sich auch über die Schnittstelle nicht mehr löschen; die Antwort nennt den Grund.
+- Wer Zeit auf eine Aufgabe bucht, während sie gerade gelöscht wird, bekommt eine Meldung, statt ins Leere zu buchen.
+- Beim Zusammenführen von Kostenstellen behalten die Unterstellen der Dublette ohne eigenen Stundensatz den bisher geerbten Satz, alte Buchungen werden nicht neu bewertet.
+- Die Vorschau beim Zusammenführen nennt die betroffenen Unterstellen und wo bisher unbewertete Zeiten einen Stundensatz bekommen.
+
 ## [0.82.431] – 2026-12-26
 
 ### Neu

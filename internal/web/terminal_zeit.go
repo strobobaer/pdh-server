@@ -573,6 +573,10 @@ func (h *Handler) zeitWorkStartClaim(ctx context.Context, c *zeitCtx, p terminal
 		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
 	}
 	defer tx.Rollback(ctx)
+	seen, err := timecheck.TargetSeen(ctx, tx, st.RefType, st.RefID) // vor jedem Warten
+	if err != nil {
+		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
+	}
 	if err := timecheck.Lock(ctx, tx, p.ID); err != nil {
 		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
 	}
@@ -607,6 +611,13 @@ func (h *Handler) zeitWorkStartClaim(ctx context.Context, c *zeitCtx, p terminal
 		p.ID, st.RefType, st.RefID, st.Infra, st.Title, c.Act.TermUID, c.via(), now, st.AssetID, st.ActivityID, st.Text); err != nil {
 		componentLog("terminal").Error().Err(err).Msg("arbeit beginnen")
 		return "", &zeitErr{http.StatusConflict, "Es läuft schon eine Arbeit – bitte zuerst beenden."}
+	}
+	if err := timecheck.TargetGone(ctx, tx, seen, st.RefType, st.RefID); err != nil {
+		var rf *database.Refusal
+		if errors.As(err, &rf) {
+			return "", &zeitErr{http.StatusConflict, rf.Msg}
+		}
+		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
 	}
 	if claim != nil {
 		if e := claim(ctx, tx); e != nil {
