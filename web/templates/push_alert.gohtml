@@ -46,7 +46,7 @@ a.btn{min-height:60px;font-size:18px;background:rgba(255,255,255,.14);color:var(
   <div class="state" id="state"{{if not .Closed}} hidden{{end}}><i class="ti ti-circle-check"></i><span id="state-text">{{if .AcceptedBy}}Angenommen von {{.AcceptedBy}}{{if .AcceptedAt}} um {{.AcceptedAt}}{{end}}{{else}}{{.CloseReason}}{{end}}</span></div>
   <div class="btns">
     {{if .Recipient}}<button type="button" id="accept"{{if .Closed}} hidden{{end}}><i class="ti ti-hand-grab"></i> Annehmen</button>{{end}}
-    <a class="btn" href="{{.DetailURL}}"><i class="ti ti-eye"></i> Ansehen</a>
+    {{if .DetailURL}}<a class="btn" href="{{.DetailURL}}"><i class="ti ti-eye"></i> Ansehen</a>{{end}}
     <a class="btn" href="/"><i class="ti ti-arrow-left"></i> Zurück</a>
   </div>
   <div class="msg" id="msg" role="alert"></div>
@@ -73,7 +73,7 @@ a.btn{min-height:60px;font-size:18px;background:rgba(255,255,255,.14);color:var(
     try{
       const r = await fetch('/push/alert/' + ID + '/accept', {method: 'POST', credentials: 'same-origin'});
       const j = await r.json().catch(() => ({}));
-      if(r.ok && j.url){ done('Angenommen – du bist zuständig'); location.href = j.url; return; }
+      if(r.ok && j.success){ done('Angenommen – du bist zuständig'); $('msg').textContent = ''; if(j.url) location.href = j.url; return; }
       if(r.status === 409){ done(j.accepted_by ? 'Schon angenommen von ' + j.accepted_by : (j.error || 'Nicht mehr offen')); $('msg').textContent = ''; return; }
       throw new Error(j.error || ('HTTP ' + r.status));
     }catch(e){ $('msg').textContent = e.message; $('accept').disabled = false; }

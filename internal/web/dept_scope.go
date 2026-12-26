@@ -33,11 +33,16 @@ import (
 // construction_sight.go) in einem. nil = keine Einschraenkung.
 type deptScope struct {
 	UserID      string
-	Departments []string // erlaubte Abteilungen (inkl. Unterabteilungen); nur bei !All
-	All         bool     // keine Abteilungsgrenze
-	Blocked     []string // gesperrte Anlagen im Bau (sortiert)
-	Member      []string // Anlagen im Bau, an deren Projekt die Person beteiligt ist (sortiert)
-	Broken      bool     // Stand der Anlagen im Bau nicht ladbar: alles mit Anlage gesperrt
+	Departments []string  // erlaubte Abteilungen (inkl. Unterabteilungen); nur bei !All
+	All         bool      // keine Abteilungsgrenze
+	Blocked     []string  // gesperrte Anlagen im Bau (sortiert)
+	Member      []string  // Anlagen im Bau, an deren Projekt die Person beteiligt ist (sortiert)
+	Broken      bool      // Stand der Anlagen im Bau nicht ladbar: alles mit Anlage gesperrt
+	Views       workViews // Ansichtsrecht je Vorgangsart, wo es nicht überall gilt (view_scope.go)
+	Broker      []string  // Arten, deren nicht zugewiesene Vorgänge die Person verteilt (nur zu Views)
+	Ownerless   []string  // Arten, deren Vorgänge ohne Zuständigen alle sehen (rights.unassigned_open)
+	Home        []string  // Grenze eines Administrators mit Stammabteilung: bei Vorgängen auch für Beteiligte
+	Locked      bool      // Person nicht ladbar: nichts sichtbar, keine Ausnahme (Beteiligung, Broker, Schalter)
 }
 
 // deptList: die Abteilungsliste für Stellen, die noch ohne sightSQL nach Abteilungen fragen
@@ -127,8 +132,18 @@ func sightCond(s *deptScope, refType, alias string, n int) (string, []any) {
 	if s == nil || !ok {
 		return "", nil
 	}
+	if s.Locked {
+		return "FALSE", nil
+	}
 	_, exempt := constructionExempt[refType]
-	return sightCondTable(s, st, exempt, alias, n)
+	cond, args := sightCondTable(s, st, exempt, alias, n)
+	if view := s.viewCond(refType, alias); view != "" {
+		if cond != "" {
+			view = cond + " AND " + view
+		}
+		cond = view
+	}
+	return cond, args
 }
 
 // sightInfraCond: dieselbe Regel fuer Datensaetze an einer Anlage ohne Beteiligte (z. B.
@@ -136,6 +151,9 @@ func sightCond(s *deptScope, refType, alias string, n int) (string, []any) {
 func sightInfraCond(s *deptScope, alias string, n int) (string, []any) {
 	if s == nil {
 		return "", nil
+	}
+	if s.Locked {
+		return "FALSE", nil
 	}
 	return sightCondTable(s, scopeTable{}, false, alias, n)
 }
@@ -145,6 +163,9 @@ func sightInfraCond(s *deptScope, alias string, n int) (string, []any) {
 func sightLockCond(s *deptScope, alias string, n int) (string, []any) {
 	if s == nil {
 		return "", nil
+	}
+	if s.Locked {
+		return "FALSE", nil
 	}
 	return sightCondTable(&deptScope{All: true, Blocked: s.Blocked, Broken: s.Broken}, scopeTable{}, false, alias, n)
 }
@@ -246,10 +267,15 @@ func (h *Handler) scopeForUserID(ctx context.Context, uid string) *deptScope {
 		return nil
 	}
 	var role string
-	if uid != "" && h.db.QueryRow(ctx, `SELECT role FROM users WHERE id = $1::uuid`, uid).Scan(&role) != nil {
-		role = ""
+	var err error
+	if uid != "" {
+		err = h.db.QueryRow(ctx, `SELECT role FROM users WHERE id = $1::uuid`, uid).Scan(&role)
 	}
-	return h.deptScopeFor(ctx, uid, role)
+	if err == nil {
+		return h.deptScopeFor(ctx, uid, role)
+	}
+	componentLog("rechte").Error().Err(err).Msg("rolle für die sicht ermitteln")
+	return &deptScope{UserID: uid, Departments: []string{adminHomeNoDept}, Broken: true, Locked: true}
 }
 
 // deptScopeFor ermittelt die Einschraenkung fuer eine Person (nil = keine). Bei einem
@@ -264,8 +290,45 @@ func (h *Handler) deptScopeFor(ctx context.Context, userID, roleKey string) *dep
 }
 
 // deptScopeForErr wie deptScopeFor, aber mit Fehler. Auch beim Fehler kommt die Sicht mit der
-// Bau-Sperre (ohne Abteilungsgrenze) zurück; ohne Abteilungsgrenze und ohne Sperre nil.
+// Bau-Sperre (ohne Abteilungsgrenze der Rolle, Vorgänge nur noch für Beteiligte) zurück; ohne
+// Einschränkung nil.
 func (h *Handler) deptScopeForErr(ctx context.Context, userID, roleKey string) (*deptScope, error) {
+	s, err := h.roleScopeForErr(ctx, userID, roleKey)
+	if h.db == nil {
+		return s, err
+	}
+	views, verr := h.workViewsFor(ctx, userID, roleKey)
+	if err == nil {
+		err = verr
+	}
+	if views != nil {
+		if s == nil {
+			s = &deptScope{UserID: userID, All: true}
+			// roleScopeForErr verwirft die leere Sicht samt Mitgliedschaften – für viewCond nachladen
+			s.Member = idList(h.constructionSightFor(ctx, userID, roleKey).Member)
+		}
+		s.Views = views
+		if h.unassignedOpen(ctx) { // ein ausdrückliches Verbot an der Person geht vor
+			for kind := range ownerlessCond {
+				if !h.rbac.Denied(userID, workViewPerms[kind][0]) {
+					s.Ownerless = append(s.Ownerless, kind)
+				}
+			}
+		}
+		// Broker sehen die nicht zugewiesenen Vorgänge ihrer Arten; ein ausdrückliches Verbot geht vor.
+		for i, on := range h.brokerFlags(ctx, userID) {
+			kind := unassignedKinds[i].ref
+			if on && !h.rbac.Denied(userID, workViewPerms[kind][0]) {
+				s.Broker = append(s.Broker, kind)
+			}
+		}
+	}
+	return s, err
+}
+
+// roleScopeForErr: nur Abteilung der Rolle und Bau-Sperre, ohne die Ansichtsrechte – für Leitstand
+// (auch: darf der Vorgang an diese Person gehen) und Summen ohne eigenes Leserecht.
+func (h *Handler) roleScopeForErr(ctx context.Context, userID, roleKey string) (*deptScope, error) {
 	if h.db == nil {
 		return nil, nil
 	}
@@ -274,14 +337,17 @@ func (h *Handler) deptScopeForErr(ctx context.Context, userID, roleKey string) (
 	if userID != "" {
 		var deps []string
 		deps, err = h.scopeDepartments(ctx, roleKey)
-		if err == nil && len(deps) > 0 {
+		switch {
+		case err != nil: // nicht lesbar: nie „alles“, sondern keine Abteilung
+			s.All, s.Departments = false, []string{adminHomeNoDept}
+		case len(deps) > 0:
 			s.All, s.Departments = false, deps
 		}
 	}
-	if s.All { // Administrator mit Stammabteilung (admin_home.go): nur Stammabteilung und Freigaben
-		if deps := h.adminHomeDepts(ctx, userID, roleKey); len(deps) > 0 {
-			s.All, s.Departments = false, deps
-		}
+	// Administrator mit Stammabteilung (admin_home.go): nur Stammabteilung und Freigaben. Bei Vorgängen
+	// gilt diese Grenze zusätzlich zu „beteiligt“ (viewCond), wie in canViewRec.
+	if s.Home = h.adminHomeDepts(ctx, userID, roleKey); s.All && len(s.Home) > 0 {
+		s.All, s.Departments = false, s.Home
 	}
 	sight := h.constructionSightFor(ctx, userID, roleKey)
 	s.Broken = sight.Broken
@@ -335,7 +401,23 @@ func (h *Handler) scopeDepartments(ctx context.Context, roleKey string) ([]strin
 
 func (h *Handler) requestScope(r *http.Request) *deptScope {
 	u := getUser(r)
+	// Fertigmelden am Leitstand (Karte, Auswahl): wie der Leitstand selbst ohne Ansichtsrecht –
+	// wer abschließen darf, prüfen die Wege dahinter (board_security.go)
+	if boardCompleteFrom(r.Context()) {
+		return h.requestRoleScope(r)
+	}
 	return h.deptScopeFor(r.Context(), u.ID, string(u.Role))
+}
+
+// requestRoleScope: Abteilung der Rolle und Bau-Sperre ohne die Ansichtsrechte – für Summen, die
+// kein Leserecht am Vorgang brauchen, und den Leitstand.
+func (h *Handler) requestRoleScope(r *http.Request) *deptScope {
+	u := getUser(r)
+	s, err := h.roleScopeForErr(r.Context(), u.ID, string(u.Role))
+	if err != nil {
+		componentLog("rechte").Error().Err(err).Str("rolle", string(u.Role)).Msg("abteilungsrechte ermitteln")
+	}
+	return s
 }
 
 // idSight: sichtbare Kennungen eines Moduls für Listen. nil = alles; allow gesetzt = nur diese
@@ -408,7 +490,7 @@ func allowedIDsQuery(st scopeTable, s *deptScope, refType string) (string, []any
 	if cond == "" {
 		return "", nil, false
 	}
-	if !s.All || s.Broken {
+	if !s.All || s.Broken || s.viewCond(refType, "r") != "" {
 		return `SELECT r.id::text FROM ` + st.table + ` r WHERE ` + cond, args, true
 	}
 	return `SELECT r.id::text FROM ` + st.table + ` r WHERE r.infrastructure_id = ANY($1::uuid[])`, []any{s.Blocked}, false
@@ -420,6 +502,9 @@ func (h *Handler) allowedIDsFor(ctx context.Context, s *deptScope, refType strin
 	st, ok := scopeTables[refType]
 	if s == nil || !ok {
 		return nil
+	}
+	if s.Locked {
+		return &idSight{allow: map[string]bool{}}
 	}
 	q, args, list := allowedIDsQuery(st, s, refType)
 	if q == "" {
@@ -465,6 +550,9 @@ func (h *Handler) recordInScopeErr(ctx context.Context, s *deptScope, refType, i
 	st, ok := scopeTables[refType]
 	if s == nil || !ok {
 		return true, nil
+	}
+	if s.Locked {
+		return false, nil
 	}
 	cond, args := sightCond(s, refType, "r", 1)
 	if cond == "" {
@@ -646,12 +734,7 @@ func (h *Handler) checklistReadDenied(r *http.Request, path string) string {
 			return no + ": andere Abteilung"
 		}
 	}
-	for _, p := range apiWorkViewPerms["maintenance_task"] {
-		if h.mayOnRecord(r, p, "maintenance_task", m[1]) {
-			return ""
-		}
-	}
-	if h.recordInvolved(r.Context(), getUser(r).ID, "maintenance_task", m[1]) {
+	if h.canViewExisting(r, "maintenance_task", m[1]) { // wie die Seite des Auftrags
 		return ""
 	}
 	return no
@@ -702,6 +785,7 @@ func (h *Handler) APIDepartmentScope(inner http.Handler) http.Handler {
 			return
 		}
 		next = h.apiConstructionContent(next, path) // Protokoll-Dateien, gespeicherte Analysen
+		next = h.apiSimilarFaults(next, path)       // ähnliche Störungen: nur sichtbare
 		if apiReadGuarded(r.Method, path) {
 			if uid, valid := h.apiTokenUser(r); valid && h.users != nil {
 				if uid == "" {

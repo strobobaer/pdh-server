@@ -208,7 +208,7 @@ func (h *Handler) infraPartsBoms(r *http.Request, id string) ([]infraBomRow, err
 // Bestätigungen und – für die Einzelbuchungen – die Zeilen, die die Person sehen darf (eigene immer, fremde mit others).
 func (h *Handler) infraPartsUsed(r *http.Request, id string, others bool) ([]infraUsedPart, error) {
 	ctx := r.Context()
-	sight := h.infraHistorySightOf(r)
+	sight := h.infraHistorySightOf(r, id)
 	if sight.err != nil {
 		return nil, sight.err
 	}
@@ -217,7 +217,7 @@ func (h *Handler) infraPartsUsed(r *http.Request, id string, others bool) ([]inf
 		uid = u.ID
 	}
 	base := append([]any{id, false, "", nil, nil}, sight.scopeArgs()...)
-	with := `WITH RECURSIVE` + infraScopeCTE + `,` + infraHistoryTreeCTE(7) + `,` + infraStockMovesSQL(6)
+	with := `WITH RECURSIVE` + infraScopeCTE + `,` + infraHistoryTreeCTE(7) + `,` + infraStockMovesSQL(sight.scope, 6)
 	filter := ` AND ($3::text = '' OR true) AND ($4::date IS NULL OR mv.created_at >= $4::date) AND ($5::date IS NULL OR mv.created_at < $5::date + 1)` +
 		infraHistoryPartsHide(sight.allowed)
 

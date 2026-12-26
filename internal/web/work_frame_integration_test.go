@@ -49,6 +49,7 @@ func (e *wfEnv) roleUser(name, dept string) *users.User {
 		_, _ = e.pool.Exec(bg, `DELETE FROM user_permissions WHERE user_id = $1::uuid`, uid)
 		_, _ = e.pool.Exec(bg, `DELETE FROM maintenance_tasks WHERE created_by = $1::uuid OR assigned_to = $1::uuid`, uid)
 	})
+	grantViewsRole(e.t, e.pool, e.rb, key)
 	return &users.User{ID: uid, Role: users.Role(key), Username: name + e.sfx}
 }
 

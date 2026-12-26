@@ -366,6 +366,13 @@ beantwortet. Damit gilt:
    anderen Abteilung“ ohne Titel und ohne Verweis; Summen und Mengen bleiben
    stimmig (wie bei den Lagerbewegungen).
 
+## 9a. Entschieden am 26.12.2026
+
+- **Projektmitglieder** sehen die Vorgänge an den Anlagen ihres Projekts, solange diese im Bau sind,
+  auch ohne Ansichtsrecht.
+- **Vorgänge ohne Zuständigen:** „nur noch mit Ansichtsrecht, Wahlschalter in den
+  Systemeinstellungen“ – `rights.unassigned_open`, Vorgabe aus.
+
 ## 10. Für den Bau
 
 Stand `main` 0.82.120; Zeilennummern ändern sich, die Namen zählen.

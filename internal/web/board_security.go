@@ -157,12 +157,14 @@ func (h *Handler) boardMayAct(ctx context.Context, actor *users.User, kind, id, 
 	return false
 }
 
-// boardSees: sieht die Person den Vorgang (Abteilungsgrenze der Rolle und Bau-Sperre)?
+// boardSees: sieht die Person den Vorgang (Abteilungsgrenze der Rolle und Bau-Sperre)? Ohne das
+// Ansichtsrecht (view_scope.go): Der Leitstand bleibt, wie er ist (Ansichtsrechte-Entwurf,
+// Nicht-Ziel); ob die Person handeln darf, entscheidet ihr Recht bzw. ihre Beteiligung.
 func (h *Handler) boardSees(ctx context.Context, uid, role, module, id string) bool {
 	if h.recordLocked(ctx, uid, role, module, id) {
 		return false
 	}
-	sc, err := h.deptScopeForErr(ctx, uid, role)
+	sc, err := h.roleScopeForErr(ctx, uid, role)
 	if err != nil {
 		return false // im Zweifel nein
 	}

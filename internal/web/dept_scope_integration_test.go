@@ -98,6 +98,10 @@ func TestDeptScopeIntegration(t *testing.T) {
 	tLager := ticket("Lager", lager, nil)     // ohne Abteilung -> sichtbar
 	tMine := ticket("Meins", halleB, pUser)   // fremd, aber zugewiesen -> sichtbar
 
+	// Ansichtsrechte überall: geprüft wird die Abteilung der Rolle
+	for _, key := range []string{roleKey, ihRole, plainRole} {
+		grantViewsRole(t, pool, rb, key)
+	}
 	s := h.deptScopeFor(ctx, pUser, roleKey)
 	if s == nil || len(s.Departments) != 2 {
 		t.Fatalf("Scope Produktion A: %+v", s)
@@ -114,7 +118,7 @@ func TestDeptScopeIntegration(t *testing.T) {
 		}
 	}
 	// Die Anlagen-Historie zeigt Vorgänge nur mit dem Ansichtsrecht der Art.
-	_, err = pool.Exec(ctx, `INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.key = $1 AND p.key = 'tickets.view'`, roleKey)
+	_, err = pool.Exec(ctx, `INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.key = $1 AND p.key = 'tickets.view' ON CONFLICT DO NOTHING`, roleKey)
 	must(err)
 	must(rb.RefreshCache(ctx))
 	asP := &users.User{ID: pUser, Role: users.Role(roleKey)}

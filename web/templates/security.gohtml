@@ -39,6 +39,17 @@
     {{end}}
   </section>
 
+  {{if .NewFrame}}
+  <section class="card" id="unassigned">
+    <h2>{{t "Vorgänge ohne Zuständigen"}}</h2>
+    <form method="post" action="/admin/security/unassigned-open" data-settings-watch="{{t "Speichern"}}">
+      <label><input type="checkbox" name="open" value="on"{{if .UnassignedOpen}} checked{{end}}{{if .Mirror}} disabled{{end}}> {{t "Vorgänge ohne Zuständigen für alle sichtbar"}}</label>
+      <p class="sec-note">{{t "Aus: Vorgänge ohne Person und Gruppe sieht und bearbeitet nur, wer das Ansichtsrecht hat oder sie verteilt. An: jede angemeldete Person; Abteilung, Verbote und Anlagen im Bau gelten weiter."}}</p>
+      <button class="btn btn-primary" type="submit"{{if .Mirror}} disabled{{end}}><i class="ti ti-shield-check"></i> {{t "Speichern"}}</button>
+    </form>
+  </section>
+  {{end}}
+
   <section class="card" id="admin-home">
     <h2>{{t "Abteilungsgrenze für Administratoren"}}</h2>
     <p class="sec-note">{{t "Ein Administrator mit Stammabteilung sieht standardmäßig nur diese Abteilung samt Unterabteilungen. Für eine andere Abteilung fragt das PDH beim Öffnen mit dem Kennwort nach (15 Minuten gültig)."}}</p>

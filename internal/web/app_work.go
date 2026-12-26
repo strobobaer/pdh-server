@@ -251,8 +251,8 @@ func (h *Handler) workCan(r *http.Request, kind, id string) (appWorkPerms, error
 	if u == nil || u.ID == "" {
 		return appWorkPerms{Access: appWorkForbidden}, nil
 	}
-	// Ansichtsrecht (in der Abteilung des Vorgangs) oder Beteiligung, und Abteilungssperre
-	if !h.hasPermRec(r, appViewPerm[kind], ref, id) && !h.recordInvolved(ctx, u.ID, ref, id) {
+	// dieselbe Sicht wie die Seite des Vorgangs, und Abteilungssperre
+	if !h.canViewRec(r, ref, id) {
 		return appWorkPerms{Access: appWorkForbidden}, nil
 	}
 	if !h.recordInScope(ctx, h.requestScope(r), ref, id) {

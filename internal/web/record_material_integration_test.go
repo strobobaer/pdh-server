@@ -104,6 +104,15 @@ func newMatEnv(t *testing.T) *matEnv {
 }
 
 // record: offener Vorgang an infra ("" = Anlage ohne Abteilung), zugewiesen an assignee ("" = niemand).
+// allView: die Testpersonen dürfen alle Vorgänge ansehen (die Testrolle steht sonst nicht in
+// roles) – für Prüfungen, die das Recht zu buchen meinen, nicht das Ansehen.
+func (e *matEnv) allView() {
+	e.t.Helper()
+	e.exec(`INSERT INTO roles (key, label) VALUES ($1, 'Material-Test') ON CONFLICT (key) DO NOTHING`, e.role)
+	e.t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM roles WHERE key = $1`, e.role) })
+	grantViewsRole(e.t, e.pool, e.rb, e.role)
+}
+
 func (e *matEnv) record(k matKind, infra, assignee string) string {
 	e.t.Helper()
 	return e.recordBy(k, infra, assignee, e.admin)
@@ -428,6 +437,7 @@ func TestMaterialDepartments(t *testing.T) {
 
 func TestMaterialActors(t *testing.T) {
 	e := newMatEnv(t)
+	e.allView()
 	plantA, plantB := e.plant("MA-A ", e.dA), e.plant("MA-B ", e.dB)
 	node := e.node("MA-Ort ", "lagerort", "", "")
 	p := e.part("MA-Teil ", "")
@@ -517,6 +527,7 @@ func TestMaterialActors(t *testing.T) {
 // Schnittstelle und Seite, Gerätesitzung an der Seite (die Schnittstelle weist Geräte immer ab).
 func TestMaterialSystemUser(t *testing.T) {
 	e := newMatEnv(t)
+	e.allView()
 	plantA := e.plant("MY-A ", e.dA)
 	node := e.node("MY-Ort ", "lagerort", "", "")
 	p := e.part("MY-Teil ", "")
@@ -608,6 +619,7 @@ func TestMaterialState(t *testing.T) {
 // Vorgang ohne das Token nicht – im Assistenten kann sie ihn dort trotzdem fertig melden.
 func TestMaterialToken(t *testing.T) {
 	e := newMatEnv(t)
+	e.allView()
 	plantB := e.plant("MT-B ", e.dB)
 	node, foreign := e.node("MT-Ort ", "lagerort", "", ""), e.node("MT-Fremd ", "lagerort", "", e.dA)
 	own := e.node("MT-Eigen ", "lagerort", "", e.dB) // Abteilung des Vorgangs
@@ -625,6 +637,7 @@ func TestMaterialToken(t *testing.T) {
 	e.exec(`UPDATE users SET department = 'Instandhaltung', department_id = $2::uuid WHERE id = $1::uuid`, worker, dC)
 	e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash($2))`, worker, card)
 	viewer := e.user("mtview", "viewer", false)
+	grantViewsRole(t, e.pool, e.rb, role)
 	e.warm()
 	e.h.boardPickFn = func(context.Context) bool { return true } // privates Netz zählt nur mit dem Rückfall als Kartennetz
 	start := func(k matKind, id string, who map[string]string) string {
@@ -952,9 +965,13 @@ func TestMaterialReserveResolveNoDeadlock(t *testing.T) {
 // Leitstands) und Teileseite.
 func TestMaterialView(t *testing.T) {
 	e := newMatEnv(t)
+	e.allView()
 	h := e.h
 	tech, viewer, other := e.person("mvtech"), e.person("mvview"), e.person("mvother")
 	e.exec(`UPDATE users SET role = 'viewer' WHERE id = $1::uuid`, viewer)
+	for _, p := range testViewPerms {
+		e.grant(viewer, p, "", true)
+	}
 	node := e.node("MV-Ort ", "lagerort", "", "")
 	p := e.part("MV-Teil ", "")
 	e.stock(p, node, 10)
@@ -1046,6 +1063,7 @@ func TestMaterialView(t *testing.T) {
 // anders als ein unbekanntes.
 func TestMaterialPartGone(t *testing.T) {
 	e := newMatEnv(t)
+	e.allView()
 	tech := e.person("mgtech")
 	mine, theirs := e.node("MG-Ort ", "lagerort", "", ""), e.node("MG-Fremd ", "lagerort", "", e.dB)
 	p, gone, foreign := e.part("MG-Teil ", ""), e.part("MG-Alt ", ""), e.part("MG-Fremdteil ", "")

@@ -185,7 +185,7 @@ func infraDocsSQLOrder(oldest bool) (cmp, dir string) {
 // 200), mit Marke eine Art weiter.
 func (h *Handler) loadInfraDocs(ctx context.Context, r *http.Request, infraID string) (*InfraDocsResult, error) {
 	f := parseInfraDocsFilter(r)
-	visible := h.infraRecordKindsVisible(r)
+	visible := h.infraRecordKindsVisible(r, infraID)
 	kindList := []string{}
 	for _, k := range infraRecordKinds {
 		if visible[k] && k != "downtime" {

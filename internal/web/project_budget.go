@@ -176,7 +176,7 @@ func (h *Handler) budgetMay(r *http.Request, id string) bool {
 }
 
 // budgetTaskSees: die harten Grenzen an einer Projektaufgabe (Bau-Sperre, Abteilung). Wie die Zeiten am
-// Datensatz braucht die Summe kein eigenes Leserecht für die Aufgabe. s = requestScope der Anfrage.
+// Datensatz braucht die Summe kein eigenes Leserecht für die Aufgabe. s = roleScope der Anfrage.
 func (h *Handler) budgetTaskSees(r *http.Request, s *deptScope, id string) bool {
 	u := getUser(r)
 	if u == nil || h.recordLocked(r.Context(), u.ID, string(u.Role), "task", id) {
@@ -418,7 +418,7 @@ func (h *Handler) budgetPrepare(r *http.Request, ids []string) (map[string]*budg
 	if err != nil {
 		return nil, t, err
 	}
-	scope := h.requestScope(r)
+	scope := h.requestRoleScope(r) // ohne Ansichtsrecht: die Summe zählt jede Aufgabe des Projekts
 	for _, task := range tasks {
 		if h.budgetTaskSees(r, scope, task[1]) {
 			t.add(task[0], "task", task[1], task[2])

@@ -174,9 +174,18 @@ func histPeople(kind, alias string, pUser int) string {
 
 // histInlineCond: dieselbe Sicht für Abfragen, die ihre Platzhalter selbst vergeben: $pUser Benutzer,
 // $pUser+1 sichtbare Anlagen, $pUser+2 nicht gesperrte Anlagen (nur bei eingeschränkter Rolle).
-func histInlineCond(kind, alias string, pUser int) string {
-	return fmt.Sprintf("(%[1]s.infrastructure_id::text = ANY($%[2]d::text[]) OR (%[3]s AND (%[1]s.infrastructure_id IS NULL OR %[1]s.infrastructure_id::text = ANY($%[4]d::text[]))))",
-		alias, pUser+1, histPeople(kind, alias, pUser), pUser+2)
+func histInlineCond(sc *deptScope, kind, alias string, pUser int) string {
+	return withView(sc, kind, alias, fmt.Sprintf("(%[1]s.infrastructure_id::text = ANY($%[2]d::text[]) OR (%[3]s AND (%[1]s.infrastructure_id IS NULL OR %[1]s.infrastructure_id::text = ANY($%[4]d::text[]))))",
+		alias, pUser+1, histPeople(kind, alias, pUser), pUser+2))
+}
+
+// withView: hängt an cond das Ansichtsrecht in der Abteilung des Vorgangs an (view_scope.go).
+func withView(sc *deptScope, kind, alias, cond string) string {
+	view := sc.viewCond(kind, alias)
+	if view == "" {
+		return cond
+	}
+	return "(" + cond + " AND " + view + ")"
 }
 
 // recScopeAt: Sicht der Rolle auf einen Vorgang der Art kind unter alias – dieselbe Regel wie
@@ -184,15 +193,17 @@ func histInlineCond(kind, alias string, pUser int) string {
 // $pUser Benutzer, $pScoped eingeschränkt ja/nein, $pScoped+1 gesperrt nicht (Anlagen, die nicht im Bau
 // gesperrt sind); „free“ = Anlagen des Baums, die die Person sieht (vis). Beteiligung hebt die Bau-Sperre
 // nie auf. Ohne Einschränkung lässt „NOT $eingeschränkt“ alles durch.
-func recScopeAt(kind, alias string, pUser, pScoped int) string {
-	return fmt.Sprintf("(NOT $%d::bool OR %s.infrastructure_id IN (SELECT id FROM free) OR (%s AND (%s.infrastructure_id IS NULL OR %s.infrastructure_id::text = ANY($%d::text[]))))",
-		pScoped, alias, histPeople(kind, alias, pUser), alias, alias, pScoped+1)
+func recScopeAt(sc *deptScope, kind, alias string, pUser, pScoped int) string {
+	return withView(sc, kind, alias, fmt.Sprintf("(NOT $%d::bool OR %s.infrastructure_id IN (SELECT id FROM free) OR (%s AND (%s.infrastructure_id IS NULL OR %s.infrastructure_id::text = ANY($%d::text[]))))",
+		pScoped, alias, histPeople(kind, alias, pUser), alias, alias, pScoped+1))
 }
 
 // infraHistoryScope: Abteilungsgrenze der Rolle für einen Vorgang der Art kind unter alias
 // ($p Benutzer, $p+1 Abteilungen, $p+2 eingeschränkt; CTE „free“ aus infraHistoryTreeCTE).
 // Aufgaben heißen hier „tk“: „ta“ steht in scopeTables schon für task_assignees.
-func infraHistoryScope(kind, alias string, p int) string { return recScopeAt(kind, alias, p, p+2) }
+func infraHistoryScope(sc *deptScope, kind, alias string, p int) string {
+	return recScopeAt(sc, kind, alias, p, p+2)
+}
 
 // infraCommentRefJoins: der Vorgang, auf den ein Anlagen-Kommentar zeigt (Alias c), je Art.
 const infraCommentRefJoins = `
@@ -207,9 +218,9 @@ const infraCommentRefJoins = `
 // infraCommentScopeSQL: Abteilungsgrenze für einen Kommentar – mit Bezug gilt die Grenze des
 // Vorgangs (ein nicht mehr vorhandener Vorgang verbirgt nichts, wie recordInScope), ohne Bezug
 // ist er frei. Unbekannte Arten verbirgt schon die Spalte kinds.
-func infraCommentScopeSQL(p int) string {
+func infraCommentScopeSQL(sight *deptScope, p int) string {
 	ref := func(kind, alias string) string {
-		return `(` + alias + `.id IS NULL OR ` + infraHistoryScope(kind, alias, p) + `)`
+		return `(` + alias + `.id IS NULL OR ` + infraHistoryScope(sight, kind, alias, p) + `)`
 	}
 	return `(CASE c.ref_type
 			WHEN 'fault' THEN ` + ref("fault", "cf") + `
@@ -227,7 +238,7 @@ func infraCommentScopeSQL(p int) string {
 // (Stoerung/Ticket/Aufgabe/Wartung) einer Anlage im Scope zugeordnet sind – nur, wenn jeder
 // beteiligte Vorgang die Abteilungsgrenze durchlässt (Platzhalter ab $p wie infraHistoryScope).
 // Entnahmen zaehlen positiv, Rueckbuchungen ('in') negativ.
-func infraStockMovesSQL(p int) string {
+func infraStockMovesSQL(vs *deptScope, p int) string {
 	return `
 	moves AS (
 		SELECT sm.id, sm.part_id, sm.created_at, sm.created_by,
@@ -246,10 +257,10 @@ func infraStockMovesSQL(p int) string {
 		LEFT JOIN maintenance_tasks m ON m.id = sm.maintenance_task_id
 		WHERE sm.type IN ` + consumedTypesSQL + `
 		  AND COALESCE(f.infrastructure_id, t.infrastructure_id, tk.infrastructure_id, m.infrastructure_id) IN (SELECT id FROM scope)
-		  AND (sm.fault_id IS NULL OR ` + infraHistoryScope("fault", "f", p) + `)
-		  AND (sm.ticket_id IS NULL OR ` + infraHistoryScope("ticket", "t", p) + `)
-		  AND (sm.task_id IS NULL OR ` + infraHistoryScope("task", "tk", p) + `)
-		  AND (sm.maintenance_task_id IS NULL OR ` + infraHistoryScope("maintenance_task", "m", p) + `)
+		  AND (sm.fault_id IS NULL OR ` + infraHistoryScope(vs, "fault", "f", p) + `)
+		  AND (sm.ticket_id IS NULL OR ` + infraHistoryScope(vs, "ticket", "t", p) + `)
+		  AND (sm.task_id IS NULL OR ` + infraHistoryScope(vs, "task", "tk", p) + `)
+		  AND (sm.maintenance_task_id IS NULL OR ` + infraHistoryScope(vs, "maintenance_task", "m", p) + `)
 	)`
 }
 
@@ -263,11 +274,11 @@ const infraHistoryScopeP = 7
 // Jede Teilabfrage trägt die Grenze ihres Quell-Vorgangs – Zähler, Liste, Seitengrenze, CSV und
 // Ersatzteil-Auswertung zählen damit nur, was die Person sehen darf. hidden (nicht sichtbare
 // Projekte) und allowed (Arten mit Ansichtsrecht) stehen als geprüfte Literale in der Abfrage.
-func infraHistoryBaseSQLAt(p int, hidden, allowed []string) string {
-	sc := func(kind, alias string) string { return ` AND ` + infraHistoryScope(kind, alias, p) }
+func infraHistoryBaseSQLAt(vs *deptScope, p int, hidden, allowed []string) string {
+	sc := func(kind, alias string) string { return ` AND ` + infraHistoryScope(vs, kind, alias, p) }
 	hiddenLit := infraHiddenProjectsLiteral(hidden)
 	return `
-WITH RECURSIVE` + infraScopeCTE + `,` + infraHistoryTreeCTE(p+1) + `,` + infraStockMovesSQL(p) + `,
+WITH RECURSIVE` + infraScopeCTE + `,` + infraHistoryTreeCTE(p+1) + `,` + infraStockMovesSQL(vs, p) + `,
 	entries AS (
 		SELECT 'fault'::text AS module, f.id::text AS id, f.title::text AS title,
 		       COALESCE(f.description, '') || ' ' || COALESCE(f.resolution, '') || ' ' || COALESCE(f.root_cause, '') AS body,
@@ -342,7 +353,7 @@ WITH RECURSIVE` + infraScopeCTE + `,` + infraHistoryTreeCTE(p+1) + `,` + infraSt
 		                'Wartung: ' || cm.title, 'Projekt: ' || cp.name, ''),
 		       NULL, '', c.pinned, ` + infraCommentKindsSQL + `
 		FROM infrastructure_comments c` + infraCommentRefJoins + `
-		WHERE c.infrastructure_id IN (SELECT id FROM scope) AND ` + infraCommentVisibleSQL(allowed, hidden, p) + `
+		WHERE c.infrastructure_id IN (SELECT id FROM scope) AND ` + infraCommentVisibleSQL(vs, allowed, hidden, p) + `
 	),
 	filtered AS (
 		SELECT e.module, e.id, e.title, e.body, e.status, e.occurred_at, e.closed_at, e.url,
@@ -388,14 +399,14 @@ func infraHiddenProjectsLiteral(hidden []string) string {
 // (ref_type und ref_id NULL) ist nie wegen NULL verborgen, eine unbestimmte Abteilungsgrenze
 // (Vorgang ohne Anlage) gilt als „nicht sichtbar“. Braucht infraCommentRefJoins und die CTE free
 // (infraHistoryTreeCTE(p+1)); $p Benutzer, $p+1 Abteilungen, $p+2 eingeschränkt.
-func infraCommentVisibleSQL(allowed, hidden []string, p int) string {
+func infraCommentVisibleSQL(vs *deptScope, allowed, hidden []string, p int) string {
 	// auch ein freier Kommentar (ohne Bezug) an einer Unteranlage im Bau bleibt Nicht-Mitgliedern
 	// verborgen: die Anlage des Kommentars muss zu den nicht gesperrten gehören ($p+2 eingeschränkt,
 	// $p+3 nicht gesperrt – wie in recScopeAt)
 	return `(` + infraCommentKindsSQL + ` <@ ` + infraKindsLiteral(allowed) + `
 		  AND NOT (COALESCE(c.ref_type, '') = 'project' AND COALESCE(c.ref_id::text, '') = ANY(` + infraHiddenProjectsLiteral(hidden) + `))
 		  AND (NOT $` + strconv.Itoa(p+2) + `::bool OR c.infrastructure_id::text = ANY($` + strconv.Itoa(p+3) + `::text[]))
-		  AND COALESCE(` + infraCommentScopeSQL(p) + `, false))`
+		  AND COALESCE(` + infraCommentScopeSQL(vs, p) + `, false))`
 }
 
 // infraHistoryProjNameScope: Abteilungsgrenze der Rolle für das Projekt einer Aufgabe – dieselbe
@@ -419,8 +430,8 @@ const infraCommentKindsSQL = `CASE
 // Eintrag, als Bezug eines Kommentars und als Projektname einer Aufgabe –, und ohne alles, dessen
 // Quelle zu einer Art gehört, die nicht in allowed steht (Spalte kinds jeder Teilabfrage). So
 // zählen Zähler, Seitengrenze und Gruppen nur Sichtbares.
-func infraHistorySQL(hidden, allowed []string) string {
-	return infraHistoryBaseSQLAt(infraHistoryScopeP, hidden, allowed)
+func infraHistorySQL(vs *deptScope, hidden, allowed []string) string {
+	return infraHistoryBaseSQLAt(vs, infraHistoryScopeP, hidden, allowed)
 }
 
 // infraKindsLiteral: die erlaubten Arten als SQL-Liste; die Werte stammen nur aus festen Namen.
@@ -437,8 +448,8 @@ func infraKindsLiteral(kinds []string) string {
 // infraHistoryAllowedKinds: die Arten, die die Person in der Historie sehen darf – dieselbe Regel
 // wie im Reiter „Vorgänge“ der Anlage (infraRecordKindsVisible). Projekte regelt hiddenProjectIDs;
 // „clean“ (Ordnung & Sauberkeit) teilt sich das Recht mit der Rüstzeit. Alles andere ist verborgen.
-func (h *Handler) infraHistoryAllowedKinds(r *http.Request) []string {
-	visible := h.infraRecordKindsVisible(r)
+func (h *Handler) infraHistoryAllowedKinds(r *http.Request, infraID string) []string {
+	visible := h.infraRecordKindsVisible(r, infraID)
 	out := []string{"project"}
 	for k := range infraRecordViewPerm {
 		if visible[k] {
@@ -665,7 +676,7 @@ func formatEuro(v float64) string {
 // loadInfraHistory fuehrt die Historien-Abfrage aus (limit <= 0: ohne
 // Modul-Zaehler und Ersatzteil-Auswertung, fuer den Export).
 func (h *Handler) loadInfraHistory(ctx context.Context, r *http.Request, infraID string, f infraHistoryFilter, limit int) (*InfraHistoryResult, error) {
-	return h.loadInfraHistoryFor(ctx, r, infraID, f, limit, h.infraHistorySightOf(r))
+	return h.loadInfraHistoryFor(ctx, r, infraID, f, limit, h.infraHistorySightOf(r, infraID))
 }
 
 // loadInfraHistoryFor: wie loadInfraHistory mit schon gebildeter Sicht. Ansichtsrecht der Arten,
@@ -680,7 +691,7 @@ func (h *Handler) loadInfraHistoryFor(ctx context.Context, r *http.Request, infr
 	res := &InfraHistoryResult{InfraID: infraID, Filter: f}
 	args := append(f.args(infraID), sight.scopeArgs()...)
 	allowed := sight.allowed
-	baseSQL := infraHistorySQL(sight.hidden, allowed)
+	baseSQL := infraHistorySQL(sight.scope, sight.hidden, allowed)
 
 	// Modul-Zaehler (ohne Modulfilter, damit die Chips zeigen, was es gibt); ein Lesefehler bricht ab
 	counts := map[string]int{}
@@ -804,7 +815,7 @@ func (h *Handler) loadInfraHistoryFor(ctx context.Context, r *http.Request, infr
 		SELECT c.id::text, c.text, c.created_at, COALESCE(c.created_by::text, ''),
 		       COALESCE(NULLIF(TRIM(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), ''), 'System')
 		FROM infrastructure_comments c LEFT JOIN users u ON u.id = c.created_by`+infraCommentRefJoins+`
-		WHERE c.infrastructure_id = $1 AND c.pinned AND `+infraCommentVisibleSQL(allowed, sight.hidden, 2)+`
+		WHERE c.infrastructure_id = $1 AND c.pinned AND `+infraCommentVisibleSQL(sight.scope, allowed, sight.hidden, 2)+`
 		ORDER BY c.created_at DESC`, pinArgs...)
 	if err != nil {
 		return nil, err
@@ -831,7 +842,7 @@ func (h *Handler) loadInfraHistoryFor(ctx context.Context, r *http.Request, infr
 	search, from, to := args[2], args[3], args[4]
 	partArgs := append([]any{infraID, f.IncludeChildren, search, from, to}, sight.scopeArgs()...)
 	prows, err := h.db.Query(ctx, `
-		WITH RECURSIVE`+infraScopeCTE+`,`+infraHistoryTreeCTE(7)+`,`+infraStockMovesSQL(6)+`
+		WITH RECURSIVE`+infraScopeCTE+`,`+infraHistoryTreeCTE(7)+`,`+infraStockMovesSQL(sight.scope, 6)+`
 		SELECT sp.id::text, sp.part_number, sp.name, sp.unit,
 		       SUM(mv.net_qty)::float8, COUNT(DISTINCT mv.record_id), MAX(mv.created_at),
 		       (SUM(mv.net_qty) * sp.price)::float8
@@ -1014,8 +1025,8 @@ func (h *Handler) infraHistoryProjectsShown(r *http.Request, infraID string, sig
 		SELECT EXISTS (SELECT 1 FROM projects p WHERE p.infrastructure_id IN (SELECT id FROM scope)
 		   AND NOT (p.id::text = ANY($3::text[]))`
 	args := []any{infraID, true, nonNilStrings(sight.hidden)}
-	if sight.scope != nil {
-		q += ` AND ` + histInlineCond("project", "p", 4)
+	if sight.scope.limitsSight() {
+		q += ` AND ` + histInlineCond(sight.scope, "project", "p", 4)
 		args = append(args, sight.scope.UserID, nonNilStrings(sight.vis), nonNilStrings(sight.unlocked))
 	}
 	var ok bool
@@ -1053,7 +1064,7 @@ type infraHistorySight struct {
 
 // infraHistorySightOf: die Sicht der angemeldeten Person (die Routen verlangen eine Anmeldung;
 // ohne Person gelten Rechte und Abteilung wie bisher in loadInfraHistory).
-func (h *Handler) infraHistorySightOf(r *http.Request) infraHistorySight {
+func (h *Handler) infraHistorySightOf(r *http.Request, infraID string) infraHistorySight {
 	uid, role := "", ""
 	if u := getUser(r); u != nil {
 		uid, role = u.ID, string(u.Role)
@@ -1066,9 +1077,9 @@ func (h *Handler) infraHistorySightOf(r *http.Request) infraHistorySight {
 	if err != nil {
 		return infraHistorySight{err: err}
 	}
-	sight := infraHistorySight{allowed: h.infraHistoryAllowedKinds(r), hidden: nonNilStrings(hidden),
+	sight := infraHistorySight{allowed: h.infraHistoryAllowedKinds(r, infraID), hidden: nonNilStrings(hidden),
 		projectsAll: h.mayViewAny(r, "project"), scope: scope}
-	if scope != nil {
+	if scope.limitsSight() { // Anlagenmengen nur, wenn die Sicht Anlagen ausblendet
 		if sight.vis, sight.unlocked, err = h.infraSightSets(r.Context(), scope); err != nil {
 			return infraHistorySight{err: err}
 		}
@@ -1079,7 +1090,7 @@ func (h *Handler) infraHistorySightOf(r *http.Request) infraHistorySight {
 // scopeArgs: die Platzhalter der Sicht (recScopeAt): Benutzer, sichtbare Anlagen (nie nil), eingeschränkt
 // ja/nein, nicht gesperrte Anlagen (nie nil). Ohne Einschränkung lässt „NOT $eingeschränkt“ alles durch.
 func (s infraHistorySight) scopeArgs() []any {
-	if s.scope == nil {
+	if !s.scope.limitsSight() {
 		return []any{"00000000-0000-0000-0000-000000000000", []string{}, false, []string{}}
 	}
 	return []any{s.scope.UserID, nonNilStrings(s.vis), true, nonNilStrings(s.unlocked)}
@@ -1156,13 +1167,17 @@ func infraCommentRefSQL(infraID string, sight infraHistorySight) (q string, args
 		if s.kind == "project" {
 			part += fmt.Sprintf(` AND NOT (r.id::text = ANY($%d::text[]))`, arg(nonNilStrings(sight.hidden)))
 		}
-		if sight.scope != nil {
+		if v := sight.scope.viewCond(s.kind, "r"); !sight.scope.limitsSight() {
+			if v != "" {
+				part += ` AND ` + v
+			}
+		} else {
 			if pUser == 0 {
 				pUser = arg(sight.scope.UserID)
 				arg(nonNilStrings(sight.vis))
 				arg(nonNilStrings(sight.unlocked))
 			}
-			part += ` AND ` + histInlineCond(s.kind, "r", pUser)
+			part += ` AND ` + histInlineCond(sight.scope, s.kind, "r", pUser)
 		}
 		parts = append(parts, part)
 	}
@@ -1241,7 +1256,7 @@ func (h *Handler) parseInfraCommentRef(r *http.Request, infraID, raw string) (re
 	}
 	kind, rid := parts[0], id.String()
 	reject := fmt.Errorf("%s", msgInfraRefRejected)
-	sight := h.infraHistorySightOf(r)
+	sight := h.infraHistorySightOf(r, infraID)
 	if sight.err != nil {
 		componentLog("rechte").Error().Err(sight.err).Msg("anlagen-kommentar: sicht für den bezug")
 		return nil, nil, reject
@@ -1274,11 +1289,15 @@ func infraCommentRefCheckSQL(table, kind, infraID, rid string, sight infraHistor
 	if kind == "project" {
 		q += fmt.Sprintf(` AND NOT (r.id::text = ANY($%d::text[]))`, arg(nonNilStrings(sight.hidden)))
 	}
-	if sight.scope != nil {
+	if v := sight.scope.viewCond(kind, "r"); !sight.scope.limitsSight() {
+		if v != "" {
+			q += ` AND ` + v
+		}
+	} else {
 		pu := arg(sight.scope.UserID)
 		arg(nonNilStrings(sight.vis))
 		arg(nonNilStrings(sight.unlocked))
-		q += ` AND ` + histInlineCond(kind, "r", pu)
+		q += ` AND ` + histInlineCond(sight.scope, kind, "r", pu)
 	}
 	return q + `)`, args
 }
@@ -1367,7 +1386,7 @@ func (h *Handler) infraCommentModerate(w http.ResponseWriter, r *http.Request, h
 		deny()
 		return
 	}
-	sight := h.infraHistorySightOf(r)
+	sight := h.infraHistorySightOf(r, infraID.String())
 	if sight.err != nil {
 		componentLog("rechte").Error().Err(sight.err).Msg("anlagen-kommentar ändern: sicht")
 		deny()
@@ -1387,7 +1406,7 @@ func (h *Handler) infraCommentModerate(w http.ResponseWriter, r *http.Request, h
 		WHERE id = $2::uuid AND infrastructure_id = $1::uuid
 		  AND ($4::bool OR (created_by IS NOT NULL AND created_by::text = $3::text AND $3::text <> ''))
 		  AND EXISTS (SELECT 1 FROM infrastructure_comments c` + infraCommentRefJoins + `
-		              WHERE c.id = $2::uuid AND ` + infraCommentVisibleSQL(sight.allowed, sight.hidden, 5) + `)`
+		              WHERE c.id = $2::uuid AND ` + infraCommentVisibleSQL(sight.scope, sight.allowed, sight.hidden, 5) + `)`
 	tag, err := h.db.Exec(r.Context(), q, args...)
 	if err != nil {
 		// nach außen wie eine Ablehnung (verschließend); der Grund steht im Protokoll

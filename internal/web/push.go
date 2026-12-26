@@ -591,9 +591,18 @@ func (h *Handler) loadPushAlert(ctx context.Context, id, userID string) (pushAle
 	return v, nil
 }
 
-// pushMayView: Empfaenger oder wer die Art ansehen darf.
+// pushMayView: der Alarm selbst (Text, Stand, Annehmen) – Empfänger immer, damit kein Alarm liegen
+// bleibt, sonst wer den Vorgang sehen darf.
 func (h *Handler) pushMayView(r *http.Request, v pushAlertView) bool {
-	return v.Recipient || h.hasPerm(r, map[string]string{"fault": "faults.view", "ticket": "tickets.view"}[v.RefType])
+	return getUser(r) != nil && (v.Recipient || h.canViewExisting(r, v.RefType, v.RefID))
+}
+
+// pushLink: Adresse des Vorgangs, nur für wen er sichtbar ist (view_scope.go), sonst "".
+func (h *Handler) pushLink(r *http.Request, v pushAlertView) string {
+	if getUser(r) == nil || !h.canViewExisting(r, v.RefType, v.RefID) {
+		return ""
+	}
+	return map[string]string{"fault": "/faults/", "ticket": "/tickets/"}[v.RefType] + v.RefID
 }
 
 // PushAlertPage: GET /push/alert/{id} – Vollbild-Alarm mit „Annehmen“.
@@ -604,6 +613,7 @@ func (h *Handler) PushAlertPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
+	v.DetailURL = h.pushLink(r, v)
 	t, err := h.tmpl.Clone()
 	if err == nil {
 		t = bindLang(t, h.requestLang(r))
@@ -625,7 +635,7 @@ func (h *Handler) PushAlertStateWeb(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "nicht gefunden"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"closed": v.Closed, "accepted_by": v.AcceptedBy, "accepted_at": v.AcceptedAt, "reason": v.CloseReason, "url": v.DetailURL})
+	writeJSON(w, http.StatusOK, map[string]any{"closed": v.Closed, "accepted_by": v.AcceptedBy, "accepted_at": v.AcceptedAt, "reason": v.CloseReason, "url": h.pushLink(r, v)})
 }
 
 // PushAlertsOpenWeb: GET /push/alerts/open – eigene offene „Anlage steht“-Alarme (Vollbild in der App).
@@ -658,9 +668,14 @@ func (h *Handler) PushAlertAcceptWeb(w http.ResponseWriter, r *http.Request) {
 		Scan(&refType, &refID, &recipients)
 	if err != nil {
 		v, lerr := h.loadPushAlert(ctx, id, u.ID)
+		if lerr == nil {
+			v.DetailURL = h.pushLink(r, v)
+		}
 		switch {
 		case lerr != nil:
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "Benachrichtigung nicht gefunden"})
+		case !h.pushMayView(r, v):
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "Diese Benachrichtigung ging nicht an dich"})
 		case v.AcceptedBy != "":
 			writeJSON(w, http.StatusConflict, map[string]any{"error": "Schon angenommen von " + v.AcceptedBy, "accepted_by": v.AcceptedBy, "url": v.DetailURL})
 		case v.Closed:
@@ -691,7 +706,8 @@ func (h *Handler) PushAlertAcceptWeb(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		h.closeAlertPush(bctx, id, others, "angenommen von "+name)
 	}()
-	writeJSON(w, http.StatusOK, map[string]any{"success": true, "url": map[string]string{"fault": "/faults/", "ticket": "/tickets/"}[refType] + refID})
+	// nach dem Annehmen beteiligt; an einer gesperrten Anlage gibt es trotzdem keinen Verweis
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "url": h.pushLink(r, pushAlertView{RefType: refType, RefID: refID})})
 }
 
 // ── „Anlage steht“ ───────────────────────────────────────────

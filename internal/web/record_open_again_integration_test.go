@@ -236,6 +236,7 @@ func TestOpenAgainMaterialHint(t *testing.T) {
 	plantA, plantB := e.plant("OA-MA ", e.dA), e.plant("OA-MB ", e.dB)
 	e.exec(`INSERT INTO roles (key, label, level, department_id) VALUES ($1, $1, 10, $2::uuid)`, e.role, e.dA) // sieht nur Abteilung A
 	t.Cleanup(func() { e.exec(`DELETE FROM roles WHERE key = $1`, e.role) })
+	grantViewsRole(t, e.pool, e.rb, e.role)
 	uid := e.person("oamat", "inventory.book")
 	e.warm()
 	e.inRepoRoot()
