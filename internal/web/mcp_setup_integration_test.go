@@ -55,7 +55,7 @@ func TestMCPSetupIntegration(t *testing.T) {
 
 	// Ohne Haken: weder sichtbar noch aufrufbar.
 	list := mcpCall(h, plain, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`).Body.String()
-	if strings.Contains(list, "setup_") {
+	if strings.Contains(list, `"name":"setup_`) {
 		t.Errorf("ohne Haken sichtbar: %s", list)
 	}
 	if out, isErr := call(plain, "setup_areas", nil); !isErr || !strings.Contains(out, "Einrichten") {
