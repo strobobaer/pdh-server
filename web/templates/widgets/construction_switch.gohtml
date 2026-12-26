@@ -16,7 +16,7 @@
     <h4 style="margin:0 0 var(--sp-2)">In den Betrieb übergeben</h4>
     <ul class="handover-list" style="list-style:none;margin:0 0 var(--sp-2);padding:0">
       {{range .Items}}<li data-ok="{{if .OK}}1{{else if .Unknown}}?{{else}}0{{end}}" style="display:flex;gap:var(--sp-2);align-items:baseline">
-        <i class="ti {{if .OK}}ti-circle-check{{else if .Unknown}}ti-help-circle{{else}}ti-alert-triangle{{end}}" style="color:var({{if .OK}}--ok{{else if .Unknown}}--muted{{else}}--warn{{end}})" aria-hidden="true"></i>
+        <i class="ti {{if .OK}}ti-circle-check{{else if .Unknown}}ti-help-circle{{else}}ti-alert-circle{{end}}" style="color:var({{if .OK}}--ok{{else if .Unknown}}--muted{{else}}--warn{{end}})" aria-hidden="true"></i>
         <span>{{if .Link}}<a href="{{.Link}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}<span class="sr-only"> – {{if .OK}}erfüllt{{else if .Unknown}}nicht prüfbar{{else}}offen{{end}}</span>{{with .Detail}} <span class="rec-sub">({{.}})</span>{{end}}</span></li>{{end}}
     </ul>
     {{if .Open}}
@@ -89,7 +89,7 @@
 {{/* Zuweisen an Nicht-Mitglieder (construction_assign.go): Warnung und Haken im Block „Personen“; pdh-team.js */}}
 {{define "construction-assign"}}
 <div class="cm-assign" data-cm-assign data-members="{{.Members}}">
-  <p class="rec-sub" data-cm-warn role="alert" hidden style="margin:var(--sp-1) 0;color:var(--warn)"><i class="ti ti-alert-triangle" aria-hidden="true"></i>
+  <p class="rec-sub" data-cm-warn role="alert" hidden style="margin:var(--sp-1) 0;color:var(--warn)"><i class="ti ti-alert-circle" aria-hidden="true"></i>
     {{t "Kein Projektmitglied – ohne Aufnahme wird nicht zugewiesen:"}} <b data-cm-names></b></p>
   {{if .CanAdd}}<label data-cm-add hidden style="display:flex;align-items:center;gap:var(--sp-2)"><input type="checkbox" name="add_project_members" value="1"> {{t "Ins Projekt aufnehmen"}}</label>{{end}}
 </div>
