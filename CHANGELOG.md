@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.432] – 2026-12-26
+## [0.82.437] – 2026-12-26
 
 ### Neu
 - Der Server ist bereit für Ausfüllformulare in der PDH-App: Vorlagen laden, ohne Verbindung ausfüllen, mit Fotos und Unterschrift übertragen und abgeben. Die App selbst bekommt die Funktion mit einer eigenen App-Version.

@@ -1,4 +1,4 @@
-# Schnittstelle: Ausfüllformulare in der PDH-App (ab Server 0.82.432)
+# Schnittstelle: Ausfüllformulare in der PDH-App (ab Server 0.82.437)
 
 Für die App-Entwicklung. Quelle im Server: `internal/web/app_forms.go`.
 
@@ -13,7 +13,7 @@ Für die App-Entwicklung. Quelle im Server: `internal/web/app_forms.go`.
 - Kennungen (`{id}` eines Entwurfs, `{fileID}` einer Datei) vergibt das Gerät: UUID, **klein geschrieben**. Sie
   gelten nur für die angemeldete Person bzw. den Entwurf. Fremdes und Unbekanntes antworten gleich (404).
 - Ob die Person Formulare ausfüllen darf, steht in `GET /api/app/v1/me` unter `perms["app.forms"]`.
-- Ein Server vor 0.82.432 kennt die Wege nicht (404 ohne `code`).
+- Ein Server vor 0.82.437 kennt die Wege nicht (404 ohne `code`).
 
 Nötige Rechte: `app.use`, `app.forms` („Formulare in der App ausfüllen“) und `forms.view`, jeweils an der Abteilung
 des Formulars. Dazu das Sichtrecht am Bezug.

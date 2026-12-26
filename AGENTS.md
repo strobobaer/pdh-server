@@ -397,7 +397,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 0a. **Firmenkopf und Fuß, Export Word/Excel:** mit 0.82.426 und 0.82.428 gebaut; offen Browserprüfung (neuer Rahmen, Fluent, dunkel, Breiten).
 0. **Generalüberholung** (Entwurf `2026-12-25-generalueberholung-design.md`, bestätigt): Teil 1 mit 0.82.424 gebaut, Teil 2 Budget mit 0.82.430
     (Browserprüfung offen); Teil 3 Ressourcen mit 0.82.431 gebaut (Browserprüfung offen).
-1. **D9d** Ausfüllformulare: Terminal gebaut, Server-Schnittstelle der App mit 0.82.432 (`docs/app-formulare-api.md`).
+1. **D9d** Ausfüllformulare: Terminal gebaut, Server-Schnittstelle der App mit 0.82.437 (`docs/app-formulare-api.md`).
    Offen: die App selbst (pdh-app, freigegeben 25.12.2026), Probe mit ihr und Browserprüfung am PC.
 2. **D2-Rest:** Wiederholbereiche, mehrere Seitenarten im Druck.
 3. **Ansichtsrechte mit Abteilungsebene** (Entwurf bestätigt).
