@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"pdh/internal/core/users"
 	"pdh/internal/modules/protocol"
 )
 
@@ -304,5 +305,123 @@ func TestMilestonesLoadError(t *testing.T) {
 	f.must(err)
 	if _, err := msLoadLocked(f.ctx, tx, f.project, f.ms); err == nil || errors.Is(err, pgx.ErrNoRows) {
 		t.Errorf("Sperrfehler gemeldet als %v", err)
+	}
+}
+
+// onInsert: führt action aus, sobald when für eine neue Zeile gilt.
+func (f *projectFixture) onInsert(table, when, action string) (drop func()) {
+	name := "pr3_hook_" + f.sfx
+	f.exec(`CREATE FUNCTION ` + name + `() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+		IF ` + when + ` THEN ` + action + `; END IF; RETURN NEW; END $$`)
+	f.exec(`CREATE TRIGGER ` + name + ` BEFORE INSERT ON ` + table + ` FOR EACH ROW EXECUTE FUNCTION ` + name + `()`)
+	drop = func() {
+		_, _ = f.pool.Exec(context.Background(), `DROP TRIGGER IF EXISTS `+name+` ON `+table)
+		_, _ = f.pool.Exec(context.Background(), `DROP FUNCTION IF EXISTS `+name+`()`)
+	}
+	f.t.Cleanup(drop)
+	return drop
+}
+
+func (f *projectFixture) outbox() int {
+	return f.count(`SELECT count(*) FROM milestone_reminder_retry WHERE milestone_id = $1::uuid`, f.ms)
+}
+
+// Merker und Postausgang entstehen gemeinsam, vor dem ersten Versand: ein Absturz verliert nichts.
+func TestMilestonesReminderOutboxFirst(t *testing.T) {
+	t.Run("Zeile vor dem Versand", func(t *testing.T) {
+		f := newProjectFixture(t)
+		f.dueSoon(f.clerk)
+		f.failChat(f.clerk, "IF NOT EXISTS (SELECT 1 FROM milestone_reminder_retry WHERE milestone_id = '"+f.ms+"') THEN RAISE EXCEPTION 'ohne Zeile'; END IF")
+		f.h.remindMilestones(f.ctx, f.noon())
+		if n := f.reminders(f.clerk); n != 1 {
+			t.Errorf("%d Nachrichten", n)
+		}
+	})
+	t.Run("ohne Zeile kein Merker", func(t *testing.T) {
+		f := newProjectFixture(t)
+		f.dueSoon(f.clerk)
+		f.onInsert("milestone_reminder_retry", "NEW.milestone_id = '"+f.ms+"'", "RAISE EXCEPTION 'kein Postausgang'")
+		f.h.remindMilestones(f.ctx, f.noon())
+		if f.marked() || f.reminders(f.clerk) != 0 {
+			t.Errorf("vorgemerkt %v, %d Nachrichten", f.marked(), f.reminders(f.clerk))
+		}
+	})
+}
+
+// Wer eine Zeile zugestellt hat, löscht nur seine eigene, nicht eine inzwischen neu angelegte.
+func TestMilestonesReminderForeignRow(t *testing.T) {
+	f := newProjectFixture(t)
+	f.dueSoon(f.clerk)
+	drop := f.failChat(f.clerk, "RAISE EXCEPTION 'kein Versand'")
+	f.h.remindMilestones(f.ctx, f.noon())
+	drop()
+	f.failChat(f.clerk, "DELETE FROM milestone_reminder_retry WHERE milestone_id = '"+f.ms+"'; "+
+		"INSERT INTO milestone_reminder_retry (milestone_id, user_id, missed, due, created_at, not_before) VALUES ('"+
+		f.ms+"', '"+f.clerk+"', false, CURRENT_DATE + 30, now(), now() + interval '2 days')")
+	f.h.remindMilestones(f.ctx, f.noon().Add(20*time.Minute))
+	if n := f.outbox(); n != 1 {
+		t.Errorf("neue Zeile: %d, erwartet 1", n)
+	}
+}
+
+// Rolle und Sicht gelten im Augenblick jeder einzelnen Zustellung.
+func TestMilestonesReminderPerDelivery(t *testing.T) {
+	f := newProjectFixture(t)
+	f.overdue(f.clerk)
+	// wer zuerst drankommt, nimmt dem anderen die Rolle
+	f.onInsert("chat_messages", "NEW.body LIKE 'Meilenstein%"+f.project+"%'",
+		"IF EXISTS (SELECT 1 FROM chat_members WHERE conversation_id = NEW.conversation_id AND user_id = '"+f.clerk+"') THEN "+
+			"UPDATE projects SET responsible_to = '"+f.outsider+"' WHERE id = '"+f.project+"'; ELSE "+
+			"UPDATE project_milestones SET responsible_id = '"+f.outsider+"' WHERE id = '"+f.ms+"'; END IF")
+	f.h.remindMilestones(f.ctx, f.noon())
+	if n := f.reminders(f.clerk) + f.reminders(f.boss); n != 1 {
+		t.Errorf("%d Nachrichten, erwartet 1", n)
+	}
+}
+
+// Scheitert die Prüfung an der Datenbank, bleibt die Zeile für später.
+func TestMilestonesReminderCheckError(t *testing.T) {
+	f := newProjectFixture(t)
+	f.dueSoon(f.clerk)
+	drop := f.failChat(f.clerk, "RAISE EXCEPTION 'kein Versand'")
+	f.h.remindMilestones(f.ctx, f.noon())
+	drop()
+	f.h.userByIDFn = func(context.Context, string) (*users.User, error) { return nil, errors.New("Datenbank weg") }
+	f.h.remindMilestones(f.ctx, f.noon().Add(20*time.Minute))
+	f.h.userByIDFn = nil
+	f.h.remindMilestones(f.ctx, f.noon().Add(40*time.Minute))
+	if n := f.reminders(f.clerk); n != 1 {
+		t.Errorf("nach dem Fehler: %d Nachrichten", n)
+	}
+}
+
+// Wartungssperre: nichts vormerken, nichts senden. Vorlauf 0: offene Vorwarnungen entfallen.
+// Nach der Höchstzahl der Versuche ist Schluss.
+func TestMilestonesReminderStops(t *testing.T) {
+	t.Run("Wartungssperre", func(t *testing.T) {
+		f := newProjectFixture(t)
+		f.dueSoon(f.clerk)
+		f.h.mlock.locked = true
+		f.h.remindMilestones(f.ctx, f.noon())
+		if f.marked() || f.reminders(f.clerk) != 0 {
+			t.Error("trotz Wartungssperre")
+		}
+	})
+	for name, stop := range map[string]string{
+		"Vorlauf 0":      `UPDATE projects SET milestone_lead_days = 0 WHERE id = (SELECT project_id FROM project_milestones WHERE id = $1::uuid)`,
+		"Höchstversuche": `UPDATE milestone_reminder_retry SET attempts = 1000 WHERE milestone_id = $1::uuid`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newProjectFixture(t)
+			f.dueSoon(f.clerk)
+			drop := f.failChat(f.clerk, "RAISE EXCEPTION 'kein Versand'")
+			f.h.remindMilestones(f.ctx, f.noon())
+			drop()
+			f.exec(stop, f.ms)
+			f.h.remindMilestones(f.ctx, f.noon().Add(20*time.Minute))
+			if f.reminders(f.clerk) != 0 || f.outbox() != 0 {
+				t.Errorf("%d Nachrichten, %d Zeilen", f.reminders(f.clerk), f.outbox())
+			}
+		})
 	}
 }
