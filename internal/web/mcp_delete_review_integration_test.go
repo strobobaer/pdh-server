@@ -510,3 +510,86 @@ func TestMCPDeleteDeadTokenIntegration(t *testing.T) {
 		e.exec(`DELETE FROM mcp_tokens WHERE user_id = $1::uuid`, boss)
 	}
 }
+
+// holdBookings: eine fremde, noch offene Buchung hält die Löschung an der Tabellensperre fest;
+// nach d läuft meanwhile, dann wird festgeschrieben.
+func (e *mcpDelEnv) holdBookings(uid string, d time.Duration, meanwhile func()) (wait func()) {
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	other := e.id(`SELECT pdh_uuid_v7()::text`)
+	if _, err := tx.Exec(e.ctx, mcpDelBookings["Anhang"], uid, other); err != nil {
+		_ = tx.Rollback(e.ctx)
+		e.t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		time.Sleep(d)
+		if meanwhile != nil {
+			meanwhile()
+		}
+		done <- tx.Rollback(context.Background())
+	}()
+	return func() { e.must(<-done) }
+}
+
+// Zweite Runde: Rechte und Frist zählen erst nach dem Warten auf die Sperren; hält eine Buchung
+// die Sperre zu lange, wird nichts gelöscht.
+func TestMCPDeleteAfterWaitingIntegration(t *testing.T) {
+	e := newMCPDelEnv(t)
+	uid := e.user("mcp-dwait", "worker", false)
+	for _, p := range []string{"mcp.use", "mcp.work", "tasks.admin"} {
+		e.grant(uid, p, "", true)
+	}
+	u := e.person(uid)
+	key := e.mcpTestKey(uid)
+	t.Chdir("../..")
+	prepare := func(title string) (string, string) {
+		task := e.task(title, uid, "")
+		if out, isErr := e.request(key, task); isErr {
+			t.Fatal(out)
+		}
+		return task, e.open(uid, task)
+	}
+
+	task, id := prepare("MD Sperre zu lange")
+	wait := e.holdBookings(uid, 4*time.Second, nil)
+	if _, msg := e.decide(u, id, mcpDelYes(), nil); msg != "del_busy" || !e.exists(task) || e.open(uid, task) != id {
+		t.Errorf("Sperre läuft ab: %q", msg)
+	}
+	wait()
+
+	task, id = prepare("MD Frist läuft ab")
+	e.exec(`UPDATE mcp_delete_requests SET expires_at = clock_timestamp() + interval '900 milliseconds' WHERE id = $1::uuid`, id)
+	wait = e.holdBookings(uid, 1500*time.Millisecond, nil)
+	if _, msg := e.decide(u, id, mcpDelYes(), nil); msg != "del_gone" || !e.exists(task) {
+		t.Errorf("Frist beim Warten abgelaufen: %q", msg)
+	}
+	wait()
+
+	task, id = prepare("MD Recht beim Warten")
+	wait = e.holdBookings(uid, 900*time.Millisecond, func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM user_permissions WHERE user_id = $1::uuid
+			AND permission_id = (SELECT id FROM permissions WHERE key = 'tasks.admin')`, uid)
+		_ = e.rb.Warm(context.Background())
+	})
+	if _, msg := e.decide(u, id, mcpDelYes(), nil); msg != "del_denied" || !e.exists(task) {
+		t.Errorf("Recht beim Warten entzogen: %q", msg)
+	}
+	wait()
+}
+
+// Zwischenzeitlich gelöschte Ziele fallen aus den Verknüpfungen, ohne die Seite abzubrechen.
+func TestMCPDeleteGoneLinkIntegration(t *testing.T) {
+	e := newMCPDelEnv(t)
+	boss := e.user("mcp-dgone", "admin", false)
+	u := e.person(boss)
+	gone := e.id(`SELECT pdh_uuid_v7()::text`)
+	var links []string
+	for _, k := range []string{"calibration", "fault", "gauge", "milestone", "ticket"} {
+		links = append(links, k+":"+gone)
+	}
+	seen, hidden, err := e.h.mcpDeleteSeenLinks(withUser(httptest.NewRequest("GET", "/mcp-zugang", nil), u), links)
+	if err != nil || len(seen) != 0 || hidden {
+		t.Errorf("gelöschte Ziele: %v, verdeckt %v, %v", seen, hidden, err)
+	}
+}
