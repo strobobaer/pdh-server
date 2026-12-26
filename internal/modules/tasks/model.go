@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"pdh/internal/core/duedate"
 	"pdh/pkg/database"
 )
 
@@ -41,27 +42,28 @@ type Assignee struct {
 }
 
 type Task struct {
-	ID               string     `json:"id"`
-	Number           int        `json:"number"` // fortlaufende Nummer (AU-0001, Migration 447)
-	Title            string     `json:"title"`
-	Description      string     `json:"description,omitempty"`
-	Status           Status     `json:"status"`
-	Priority         Priority   `json:"priority"`
-	ResponsibleTo    *string    `json:"responsible_to,omitempty"`
-	DueDate          *time.Time `json:"due_date,omitempty"`
-	StartDate        *time.Time `json:"start_date,omitempty"`
-	ProjectID        *string    `json:"project_id,omitempty"`
-	InfrastructureID *string    `json:"infrastructure_id,omitempty"`
-	Color            string     `json:"color,omitempty"`
-	LinkedFaultID    *string    `json:"linked_fault_id,omitempty"`
-	LinkedTicketID   *string    `json:"linked_ticket_id,omitempty"`
-	Resolution       string     `json:"resolution,omitempty"`
-	RootCause        string     `json:"root_cause,omitempty"`
-	NoPartsNeeded    bool       `json:"no_parts_needed"`
-	ResolvedAt       *time.Time `json:"resolved_at,omitempty"`
-	CreatedBy        string     `json:"created_by"`
-	CreatedAt        time.Time  `json:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
+	ID               string             `json:"id"`
+	Number           int                `json:"number"` // fortlaufende Nummer (AU-0001, Migration 447)
+	Title            string             `json:"title"`
+	Description      string             `json:"description,omitempty"`
+	Status           Status             `json:"status"`
+	Priority         Priority           `json:"priority"`
+	ResponsibleTo    *string            `json:"responsible_to,omitempty"`
+	DueDate          *time.Time         `json:"due_date,omitempty"`
+	StartDate        *time.Time         `json:"start_date,omitempty"`
+	ProjectID        *string            `json:"project_id,omitempty"`
+	InfrastructureID *string            `json:"infrastructure_id,omitempty"`
+	Color            string             `json:"color,omitempty"`
+	due              duedate.HandResult // beim Anlegen: Handeingabe, wird mit gespeichert
+	LinkedFaultID    *string            `json:"linked_fault_id,omitempty"`
+	LinkedTicketID   *string            `json:"linked_ticket_id,omitempty"`
+	Resolution       string             `json:"resolution,omitempty"`
+	RootCause        string             `json:"root_cause,omitempty"`
+	NoPartsNeeded    bool               `json:"no_parts_needed"`
+	ResolvedAt       *time.Time         `json:"resolved_at,omitempty"`
+	CreatedBy        string             `json:"created_by"`
+	CreatedAt        time.Time          `json:"created_at"`
+	UpdatedAt        time.Time          `json:"updated_at"`
 
 	// AssignedToIDs ist reines Schreib-Eingabefeld fuer Create/SetAssignees
 	// (vom Aufrufer gesetzt), Assignees das beim Lesen befuellte Ergebnis.
@@ -86,6 +88,10 @@ type CreateTaskInput struct {
 	ProjectID        *string  `json:"project_id,omitempty"`
 	InfrastructureID *string  `json:"infrastructure_id,omitempty"`
 	Color            string   `json:"color,omitempty"`
+	// ConfirmDue: die von Hand gesetzte Fälligkeit darf auf einem freien Tag liegen.
+	ConfirmDue bool `json:"confirm_due,omitempty"`
+	// due: Ergebnis der Handeingabe-Prüfung (CheckDue).
+	due duedate.HandResult
 }
 
 type UpdateTaskInput struct {
@@ -103,6 +109,10 @@ type UpdateTaskInput struct {
 	AssignedToIDs []string `json:"assigned_to_ids"`
 	// Assignees: gleichbedeutend mit assigned_to_ids (wie bei Tickets und Störungen).
 	Assignees []string `json:"assignees,omitempty"`
+	// ConfirmDue: wie beim Anlegen.
+	ConfirmDue bool `json:"confirm_due,omitempty"`
+	due        duedate.HandResult
+	dueBy      string
 	// InfrastructureID: nil = unveraendert, leerer String = Verknuepfung
 	// entfernen (siehe ClearInfrastructure), sonst neue Anlage setzen.
 	InfrastructureID    *string `json:"infrastructure_id,omitempty"`
@@ -127,8 +137,10 @@ func (r *Repository) Create(ctx context.Context, t *Task) error {
 		).Scan(&t.ID, &t.Number, &t.Status, &t.CreatedAt, &t.UpdatedAt); err != nil {
 			return err
 		}
-		_, err := setAssigneesTx(ctx, tx, t.ID, t.AssignedToIDs)
-		return err
+		if _, err := setAssigneesTx(ctx, tx, t.ID, t.AssignedToIDs); err != nil {
+			return err
+		}
+		return duedate.Remember(ctx, tx, duedate.Task, t.ID, t.due, t.CreatedBy)
 	})
 }
 
@@ -247,6 +259,10 @@ func (r *Repository) Update(ctx context.Context, id string, in *UpdateTaskInput)
 		WHERE id=$7`,
 			in.Title, in.Description, in.Priority, nullDate(in.DueDate), nullDate(in.StartDate), in.ProjectID, id, in.ClearProject, in.Color,
 			in.InfrastructureID, in.ClearInfrastructure); err != nil {
+			return err
+		}
+		// Merker zum Datum in derselben Transaktion (das UPDATE hält die Zeile)
+		if err := duedate.Remember(ctx, tx, duedate.Task, id, in.due, in.dueBy); err != nil {
 			return err
 		}
 		if in.AssignedToIDs == nil {

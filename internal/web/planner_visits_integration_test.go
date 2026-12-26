@@ -33,6 +33,10 @@ func TestPlannerTabVisits(t *testing.T) {
 	f := newCVFx(t)
 	now := time.Now()
 	base := time.Date(now.Year(), now.Month()+2, 6, 0, 0, 0, 0, time.Local) // weit vor dem Vorlauf
+	// Dienstag: drei Arbeitstage hintereinander (ein freier Tag würde vorverlegt)
+	for base.Weekday() != time.Tuesday {
+		base = base.AddDate(0, 0, 1)
+	}
 	absentDay, shiftDay, noShiftDay := base, base.AddDate(0, 0, 1), base.AddDate(0, 0, 2)
 	f.mk("PVABS", f.infraA, absentDay, &f.person, nil, nil)
 	f.mk("PVNOS", f.infraA, noShiftDay, &f.person, nil, nil)
@@ -86,7 +90,7 @@ func TestPlannerVisitSave(t *testing.T) {
 		f.h.PlannerVisitSaveWeb(w, r)
 		return w
 	}
-	to := va.Day.AddDate(0, 0, 2)
+	to := dueWorkday(t, f.pool, va.Day.AddDate(0, 0, 2))
 	w := post(va.ID, to.Format(dayISO), other)
 	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "msg=") {
 		t.Fatalf("speichern: %d %s", w.Code, w.Header().Get("Location"))
@@ -177,7 +181,7 @@ func TestPlannerVisitDateOnlyKeepsStaff(t *testing.T) {
 		}
 	}
 	v := f.visits(pp)[1]
-	post(v.ID, v.Day.AddDate(0, 0, 1).Format(dayISO), f.person) // dieselbe Person wie bisher
+	post(v.ID, dueWorkday(t, f.pool, v.Day.AddDate(0, 0, 1)).Format(dayISO), f.person) // dieselbe Person wie bisher
 	if got, _ := f.h.maint.GetVisit(ctx, v.ID); got == nil || got.StaffManual {
 		t.Errorf("gleiche Person gewählt: staff_manual gesetzt: %+v", got)
 	}

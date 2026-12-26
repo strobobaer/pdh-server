@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"pdh/internal/core/duedate"
 	recorigin "pdh/internal/core/origin"
 	"pdh/internal/modules/faults"
 	"pdh/internal/modules/maintenance"
@@ -39,6 +40,7 @@ type globalBoardCreateInput struct {
 	DueDate          string   `json:"due_date"`
 	MaintenanceType  string   `json:"maintenance_type"`
 	PlantStopped     bool     `json:"plant_stopped"` // „Anlage steht“ (Störung/Ticket) – Push-Alarm bis zur Annahme
+	ConfirmDue       bool     `json:"confirm_due"`
 }
 
 func globalBoardCreateTypeAllowed(t string) bool {
@@ -158,6 +160,33 @@ func (h *Handler) GlobalDashboardCreate(w http.ResponseWriter, r *http.Request) 
 		}
 		dueDate = &parsed
 	}
+	description := in.Description
+	if in.ReporterName != "" {
+		description = "Gemeldet von: " + in.ReporterName + "\n\n" + description
+	}
+	var infrastructureID *string
+	if in.InfrastructureID != "" {
+		infrastructureID = &in.InfrastructureID
+	}
+	// Termin auf einem freien Tag: erst nachfragen (zählt nicht zur Stundengrenze)
+	answer := duedate.AnswerFrom(r, in.ConfirmDue)
+	ticketIn := &tickets.CreateInput{Title: in.Title, Description: description, Priority: tickets.Priority(in.Priority),
+		InfrastructureID: infrastructureID, DueDate: dueDate, Origin: recorigin.Web, KeepDue: in.PlantStopped}
+	taskIn := &tasks.CreateTaskInput{Title: in.Title, Description: description, Priority: tasks.Priority(in.Priority),
+		DueDate: in.DueDate, InfrastructureID: infrastructureID}
+	maintIn := &maintenance.CreateTaskInput{Title: in.Title, Description: description, Type: maintenance.PlanType(in.MaintenanceType),
+		InfrastructureID: in.InfrastructureID, Priority: maintenance.Priority(in.Priority), DueDate: in.DueDate}
+	switch in.Type {
+	case "ticket":
+		err = h.tickets.CheckDue(r.Context(), ticketIn, answer)
+	case "task":
+		err = h.tasks.CheckDue(r.Context(), taskIn, answer)
+	case "maintenance":
+		err = h.maint.CheckDue(r.Context(), maintIn, answer)
+	}
+	if duedate.WriteFreeDay(w, err) {
+		return
+	}
 	// Stundengrenze je meldender Person; die gemeinsame Grenze gilt nur für Wege ohne Sitzung und Karte
 	// (Auswahl mit dem Rückfallschalter). Erst jetzt – ungültige Eingaben zählen nicht.
 	now := time.Now()
@@ -178,43 +207,25 @@ func (h *Handler) GlobalDashboardCreate(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
-	description := in.Description
-	if in.ReporterName != "" {
-		description = "Gemeldet von: " + in.ReporterName + "\n\n" + description
-	}
-	var infrastructureID *string
-	if in.InfrastructureID != "" {
-		infrastructureID = &in.InfrastructureID
-	}
 
 	// Vorgaenge aus dem Leitstand sind nie zugewiesen - sie gehen an die Broker.
 	var brokerKind, brokerID string
 	switch in.Type {
 	case "ticket":
 		var t *tickets.Ticket
-		t, err = h.tickets.Create(r.Context(), &tickets.CreateInput{
-			Title: in.Title, Description: description, Priority: tickets.Priority(in.Priority),
-			InfrastructureID: infrastructureID, DueDate: dueDate, Origin: recorigin.Web,
-		}, reporter.ID)
+		t, err = h.tickets.Create(r.Context(), ticketIn, reporter.ID)
 		if err == nil {
 			brokerKind, brokerID = "ticket", t.ID
 		}
 	case "task":
 		var tk *tasks.Task
-		tk, err = h.tasks.Create(r.Context(), &tasks.CreateTaskInput{
-			Title: in.Title, Description: description, Priority: tasks.Priority(in.Priority),
-			DueDate: in.DueDate, InfrastructureID: infrastructureID,
-		}, reporter.ID)
+		tk, err = h.tasks.Create(r.Context(), taskIn, reporter.ID)
 		if err == nil && tk != nil {
 			brokerKind, brokerID = "task", tk.ID
 		}
 	case "maintenance":
 		var mt *maintenance.MaintenanceTask
-		mt, err = h.maint.CreateTask(r.Context(), &maintenance.CreateTaskInput{
-			Title: in.Title, Description: description, Type: maintenance.PlanType(in.MaintenanceType),
-			InfrastructureID: in.InfrastructureID, Priority: maintenance.Priority(in.Priority),
-			DueDate: in.DueDate,
-		}, reporter.ID)
+		mt, err = h.maint.CreateTask(r.Context(), maintIn, reporter.ID)
 		if err == nil && mt != nil {
 			brokerKind, brokerID = "maintenance_task", mt.ID
 		}

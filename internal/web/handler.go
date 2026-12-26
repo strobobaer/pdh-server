@@ -29,6 +29,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"pdh"
+	"pdh/internal/core/duedate"
 	"pdh/internal/core/infrastructure"
 	"pdh/internal/core/mqttbroker"
 	"pdh/internal/core/mqttimport"
@@ -1259,6 +1260,11 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/planner/closures/{day}/delete", h.PlannerClosureWeb)
 	r.Get("/infrastructure", h.Infrastructure)
 	r.Get(chamberStatsURL, h.ChamberStatsWeb) // Statistik Trockenkammern (chamber_stats.go)
+	// Verschobene Fälligkeiten (duedate_web.go)
+	r.Get(duedateURL, h.DueShiftsWeb)
+	r.Post("/tickets/{id}/due-shift/{action}", h.dueShiftAction(duedate.Ticket))
+	r.Post("/tasks/{id}/due-shift/{action}", h.dueShiftAction(duedate.Task))
+	r.Post("/maintenance/tasks/{id}/due-shift/{action}", h.dueShiftAction(duedate.Maintenance))
 	// Anlagen-Schnellübersicht (plant_watch.go)
 	r.Get("/plant-watch", h.PlantWatchWeb)
 	// VPN ins Maschinennetz: eigene Geräte (vpn.go); Verwaltung unter Server-Einstellungen

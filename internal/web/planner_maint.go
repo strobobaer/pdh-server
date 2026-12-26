@@ -10,6 +10,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/jackc/pgx/v5"
+	"pdh/internal/core/duedate"
 	"pdh/internal/modules/maintenance"
 )
 
@@ -292,28 +294,57 @@ func (h *Handler) PlannerMaintSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if assignee == current || (assignee == "-" && current == "") {
 		assignee = ""
 	}
+	var people []string // nil = die bisher Zuständigen
 	switch {
-	case assignee == "":
-		_, err = h.db.Exec(ctx, `UPDATE maintenance_tasks SET due_date = $2 WHERE id = $1::uuid`, id, due)
 	case assignee == "-":
-		_, err = h.db.Exec(ctx, `UPDATE maintenance_tasks SET due_date = $2, assigned_to = NULL, staff_manual = true WHERE id = $1::uuid`, id, due)
+		people = []string{}
 	case uuidInPathRe.MatchString(assignee):
-		_, err = h.db.Exec(ctx, `UPDATE maintenance_tasks SET due_date = $2, assigned_to = $3::uuid, staff_manual = true WHERE id = $1::uuid`, id, due, assignee)
-	default:
-		err = errors.New("Mitarbeiter ungültig")
+		people = []string{assignee}
 	}
+	check, err := duedate.Hand(ctx, h.db, duedate.HandInput{RefType: duedate.Maintenance, ID: id, Day: due, People: people},
+		duedate.AnswerFrom(r, r.FormValue("confirm_due") == "1"))
+	if duedate.WriteFreeDay(w, err) {
+		return
+	}
+	if !check.Day.Equal(duedate.Day(due)) {
+		due, _ = time.ParseInLocation(dayISO, check.Day.Format(dayISO), time.Local)
+	}
+	uid := getUser(r).ID
+	newDue := due.Format("02.01.2006")
+	// Termin, Besetzung und Merker der Handeingabe in einer Transaktion; ein unveränderter Termin wird nicht geschrieben
+	moved := !check.Same() && newDue != oldDue
+	err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		if !check.Same() {
+			if _, err := tx.Exec(ctx, `UPDATE maintenance_tasks SET due_date = $2 WHERE id = $1::uuid`, id, due); err != nil {
+				return err
+			}
+		}
+		var err error
+		switch {
+		case assignee == "":
+		case assignee == "-":
+			_, err = tx.Exec(ctx, `UPDATE maintenance_tasks SET assigned_to = NULL, staff_manual = true WHERE id = $1::uuid`, id)
+		case uuidInPathRe.MatchString(assignee):
+			_, err = tx.Exec(ctx, `UPDATE maintenance_tasks SET assigned_to = $2::uuid, staff_manual = true WHERE id = $1::uuid`, id, assignee)
+		default:
+			err = errors.New("Mitarbeiter ungültig")
+		}
+		if err != nil {
+			return err
+		}
+		if moved && h.maint != nil { // von Hand verschoben: merken, „anstehend ab“ neu
+			if err := h.maint.Repo().AfterDueChangeTx(ctx, tx, id); err != nil {
+				return err
+			}
+		}
+		return duedate.Remember(ctx, tx, duedate.Maintenance, id, check, uid)
+	})
 	if err != nil {
 		back("", err)
 		return
 	}
-	uid := getUser(r).ID
-	if newDue := due.Format("02.01.2006"); newDue != oldDue {
+	if moved {
 		h.addHistory(ctx, "maintenance_task", id, "update", "Fälligkeit", oldDue, newDue, "Im Planer verschoben", uid)
-		if h.maint != nil { // von Hand verschoben: merken, „anstehend ab“ neu
-			if err := h.maint.Repo().AfterDueChange(ctx, id); err != nil {
-				componentLog("wartung").Warn().Err(err).Str("auftrag", id).Msg("fälligkeit von hand: merken fehlgeschlagen")
-			}
-		}
 	}
 	if assignee != "" {
 		h.addHistory(ctx, "maintenance_task", id, "update", "Zugewiesen", h.staffText(ctx, current, ""), h.staffText(ctx, assignee, ""), "Im Planer zugewiesen", uid)
@@ -355,12 +386,44 @@ func (h *Handler) PlannerVisitSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := getUser(r).ID
+	staffed := false // Person schon zusammen mit dem Tag gespeichert
 	if !due.Equal(v.Day) {
-		if err := h.maint.MoveVisit(ctx, id, due, uid); err != nil {
+		// gefragt wird für die Person, die danach zuständig ist
+		if due, err = h.checkVisitDue(r, v, visitPerson(v, r.FormValue("assigned_to")), due, duedate.AnswerFrom(r, r.FormValue("confirm_due") == "1")); duedate.WriteFreeDay(w, err) {
+			return
+		}
+		// wechselt auch die Person, wird beides in einem Schritt gespeichert
+		assignee, current := r.FormValue("assigned_to"), derefOr(v.AssignedTo, "")
+		switch {
+		case uuidInPathRe.MatchString(assignee) && assignee != current:
+			err, staffed = h.maint.MoveStaffVisit(ctx, id, due, &assignee, v.GroupID, uid), true
+		case assignee == "-" && current != "":
+			err, staffed = h.maint.MoveStaffVisit(ctx, id, due, nil, v.GroupID, uid), true
+		default:
+			err = h.maint.MoveVisit(ctx, id, due, uid)
+		}
+		if err != nil {
 			back("", plannerVisitErr(err))
 			return
 		}
 		h.addHistory(ctx, "maintenance_plan", v.PlanID, "update", "Termin", v.Day.Format("02.01.2006"), due.Format("02.01.2006"), "Wartungstermin im Planer verschoben", uid)
+	} else {
+		day, keep, err := h.checkVisitStaff(r, v, r.FormValue("assigned_to"), duedate.AnswerFrom(r, r.FormValue("confirm_due") == "1"))
+		if duedate.WriteFreeDay(w, err) {
+			return
+		}
+		if keep {
+			person := r.FormValue("assigned_to") // checkVisitStaff: bei keep eine neue Person
+			if err := h.maint.MoveStaffVisit(ctx, id, day, &person, v.GroupID, uid); err != nil {
+				back("", plannerVisitErr(err))
+				return
+			}
+			staffed = true
+			if !day.Equal(v.Day) {
+				h.addHistory(ctx, "maintenance_plan", v.PlanID, "update", "Termin", v.Day.Format("02.01.2006"), day.Format("02.01.2006"), "Wartungstermin im Planer verschoben", uid)
+				due = day
+			}
+		}
 	}
 	current := derefOr(v.AssignedTo, "")
 	switch assignee := r.FormValue("assigned_to"); {
@@ -370,9 +433,11 @@ func (h *Handler) PlannerVisitSaveWeb(w http.ResponseWriter, r *http.Request) {
 		if assignee != "-" {
 			person = &assignee
 		}
-		if err := h.maint.StaffVisit(ctx, id, person, v.GroupID, uid); err != nil {
-			back("", plannerVisitErr(err))
-			return
+		if !staffed {
+			if err := h.maint.StaffVisit(ctx, id, person, v.GroupID, uid); err != nil {
+				back("", plannerVisitErr(err))
+				return
+			}
 		}
 		h.addHistory(ctx, "maintenance_plan", v.PlanID, "update", "Zugewiesen", h.staffText(ctx, current, ""), h.staffText(ctx, assignee, ""), "Wartungstermin im Planer besetzt", uid)
 	default:

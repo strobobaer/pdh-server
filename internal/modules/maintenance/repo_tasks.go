@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"pdh/internal/core/duedate"
 
 	"pdh/internal/core/urgency"
 	"pdh/internal/modules/inventory"
@@ -76,7 +77,7 @@ func (r *Repository) queryTasks(ctx context.Context, f TaskFilter, order string)
 		add("mt.plan_id::text = ?", f.PlanID)
 	}
 	if f.DueUntil != nil {
-		add("mt.due_date::date <= ?::date", dayStart(*f.DueUntil))
+		add("pdh_local_day(mt.due_date) <= ?::date", dayStart(*f.DueUntil))
 	}
 	q := taskSelect
 	if len(where) > 0 {
@@ -189,7 +190,8 @@ func (r *Repository) CreateTask(ctx context.Context, t *MaintenanceTask) error {
 }
 
 func (r *Repository) createTaskRow(ctx context.Context, t *MaintenanceTask) error {
-	return r.db.QueryRow(ctx, `
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `
 		INSERT INTO maintenance_tasks
 		  (plan_id, title, description, type, infrastructure_id, priority, status, assigned_to, due_date, created_by, cost_center_id,
 		   responsible_to, assigned_group_id)
@@ -197,59 +199,91 @@ func (r *Repository) createTaskRow(ctx context.Context, t *MaintenanceTask) erro
 		        (SELECT mp.responsible_to FROM maintenance_plans mp WHERE mp.id = $1::uuid),
 		        (SELECT mp.assigned_group_id FROM maintenance_plans mp WHERE mp.id = $1::uuid))
 		RETURNING id::text, number, status, created_at`,
-		t.PlanID, t.Title, t.Description, t.Type, t.InfrastructureID, t.Priority, nullID(t.AssignedTo), t.DueDate, t.CreatedBy,
-		nullID(t.CostCenterID)).Scan(&t.ID, &t.Number, &t.Status, &t.CreatedAt)
+			t.PlanID, t.Title, t.Description, t.Type, t.InfrastructureID, t.Priority, nullID(t.AssignedTo), t.DueDate, t.CreatedBy,
+			nullID(t.CostCenterID)).Scan(&t.ID, &t.Number, &t.Status, &t.CreatedAt); err != nil {
+			return err
+		}
+		return duedate.Remember(ctx, tx, duedate.Maintenance, t.ID, t.due, validUserID(t.CreatedBy))
+	})
 }
 
 // UpdateTask: Titel, Beschreibung, Anlage, Prioritaet, Termin, Bemerkung, Kostenstelle.
 // Ein Wartungsauftrag hat immer eine Anlage (wie beim Anlegen): eine leere
 // Anlage laesst die bisherige stehen. Die Kostenstelle aendert sich nur, wenn
 // CostCenterID gesetzt ist (nil = Feld nicht gesendet, behalten; "" = leeren).
+// Termin und Merker der Handeingabe (SetDue) in einer Transaktion.
 func (r *Repository) UpdateTask(ctx context.Context, id string, in *UpdateTaskInput) error {
 	var due *time.Time
-	if d, err := time.ParseInLocation("2006-01-02", in.DueDate, time.Local); err == nil {
+	if d, err := time.ParseInLocation("2006-01-02", in.DueDate, time.Local); err == nil && !in.due.Same() {
 		due = &d
 	}
-	var changed bool
-	err := r.db.QueryRow(ctx, `WITH old AS (SELECT due_date::date AS d FROM maintenance_tasks WHERE id=$1::uuid)
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		var changed bool
+		err := tx.QueryRow(ctx, `WITH old AS (SELECT pdh_local_day(due_date) AS d FROM maintenance_tasks WHERE id=$1::uuid)
 		UPDATE maintenance_tasks SET title=$2, description=$3,
 			infrastructure_id=COALESCE(NULLIF($4,'')::uuid, infrastructure_id), priority=$5, due_date=COALESCE($6, due_date),
 			notes=$7, cost_center_id=CASE WHEN $8::boolean THEN $9::uuid ELSE cost_center_id END, updated_at=NOW()
-		WHERE id=$1::uuid RETURNING due_date::date IS DISTINCT FROM (SELECT d FROM old)`,
-		id, in.Title, in.Description, strings.TrimSpace(in.InfrastructureID), in.Priority, due, in.Notes,
-		in.CostCenterID != nil, nullID(in.CostCenterID)).Scan(&changed)
-	if err != nil || !changed {
-		return ignoreNoRows(err)
-	}
-	return r.AfterDueChange(ctx, id)
+		WHERE id=$1::uuid RETURNING pdh_local_day(due_date) IS DISTINCT FROM (SELECT d FROM old)`,
+			id, in.Title, in.Description, strings.TrimSpace(in.InfrastructureID), in.Priority, due, in.Notes,
+			in.CostCenterID != nil, nullID(in.CostCenterID)).Scan(&changed)
+		if err != nil {
+			return ignoreNoRows(err)
+		}
+		if changed {
+			if err := r.AfterDueChangeTx(ctx, tx, id); err != nil {
+				return err
+			}
+		}
+		return duedate.Remember(ctx, tx, duedate.Maintenance, id, in.due, in.dueBy)
+	})
 }
 
 // UpdateDueDate setzt ausschliesslich den Termin (z. B. per Ziehen im Zeitstrahl).
 func (r *Repository) UpdateDueDate(ctx context.Context, id string, due time.Time) error {
-	if _, err := r.db.Exec(ctx, `UPDATE maintenance_tasks SET due_date=$2, updated_at=NOW() WHERE id=$1::uuid`, id, due); err != nil {
-		return err
+	return r.updateDueDate(ctx, id, due, duedate.HandResult{}, "")
+}
+
+func (r *Repository) updateDueDate(ctx context.Context, id string, due time.Time, check duedate.HandResult, userID string) error {
+	if check.Same() {
+		return nil
 	}
-	return r.AfterDueChange(ctx, id)
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE maintenance_tasks SET due_date=$2, updated_at=NOW() WHERE id=$1::uuid`, id, due); err != nil {
+			return err
+		}
+		if err := r.AfterDueChangeTx(ctx, tx, id); err != nil {
+			return err
+		}
+		return duedate.Remember(ctx, tx, duedate.Maintenance, id, check, userID)
+	})
 }
 
 // AfterDueChange: Die Fälligkeit wurde von Hand geändert – merken (eine
 // Planänderung überschreibt sie dann nicht mehr) und „anstehend ab“ aus dem
 // Vorlauf des Plans neu setzen (ohne Plan: ab Fälligkeit).
 func (r *Repository) AfterDueChange(ctx context.Context, taskID string) error {
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error { return r.AfterDueChangeTx(ctx, tx, taskID) })
+}
+
+// AfterDueChangeTx: wie AfterDueChange in der Transaktion, die das Datum schreibt.
+func (r *Repository) AfterDueChangeTx(ctx context.Context, tx pgx.Tx, taskID string) error {
 	var due time.Time
 	var hasPlan bool
 	var lead *int
-	err := r.db.QueryRow(ctx, `SELECT mt.due_date, mt.plan_id IS NOT NULL, mp.lead_workdays
+	err := tx.QueryRow(ctx, `SELECT mt.due_date, mt.plan_id IS NOT NULL, mp.lead_workdays
 		FROM maintenance_tasks mt LEFT JOIN maintenance_plans mp ON mp.id = mt.plan_id WHERE mt.id = $1::uuid`, taskID).Scan(&due, &hasPlan, &lead)
 	if err != nil {
 		return ignoreNoRows(err)
 	}
 	var upFrom *time.Time
 	if hasPlan {
-		d := r.OrderDay(ctx, due.Local(), lead)
+		d, err := orderDayQ(ctx, tx, due.Local(), lead)
+		if err != nil {
+			return err
+		}
 		upFrom = &d
 	}
-	_, err = r.db.Exec(ctx, `UPDATE maintenance_tasks SET due_manual = true, upcoming_from = $2::date WHERE id = $1::uuid`, taskID, upFrom)
+	_, err = tx.Exec(ctx, `UPDATE maintenance_tasks SET due_manual = true, upcoming_from = $2::date WHERE id = $1::uuid`, taskID, upFrom)
 	return err
 }
 

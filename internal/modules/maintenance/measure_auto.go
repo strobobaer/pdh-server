@@ -9,6 +9,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"pdh/internal/core/duedate"
 	"pdh/internal/core/readings"
 )
 
@@ -162,6 +163,7 @@ func (r *Repository) ensureMeasureTask(ctx context.Context, infraID string, now 
 		infraID, today, autoCreator, group, fields).Scan(&id); err != nil {
 		return "", err
 	}
+	duedate.Apply(ctx, tx, duedate.Maintenance, id, true)
 	if err := tx.Commit(ctx); err != nil {
 		return "", err
 	}
