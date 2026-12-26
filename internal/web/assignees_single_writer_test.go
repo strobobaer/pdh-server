@@ -84,7 +84,7 @@ func TestAssignedToConditionsKnown(t *testing.T) {
 		"internal/modules/it/it.go":                  {1, "IT-Gerät (Schreiben)"},
 		"internal/modules/maintenance/repo_plans.go": {2, "Wartungsplan und Termine (Schreiben)"},
 		"internal/modules/maintenance/repo_tasks.go": {1, "Wartung „Annehmen“ (Schreiben)"},
-		"internal/modules/maintenance/visits.go":     {1, "Wartungstermin (Schreiben)"},
+		"internal/modules/maintenance/visits.go":     {2, "Wartungstermin (Schreiben: StaffVisit und MoveStaffVisit)"},
 		"internal/web/app_work.go":                   {2, "Wartung und Rüstzeit"},
 		"internal/web/app_work_actions.go":           {1, "App „Übernehmen“: Schreiben an freien Vorgängen"},
 		"internal/web/assignment_board.go":           {1, "Broker: Schreiben an freien Vorgängen"},

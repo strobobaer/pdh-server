@@ -38,6 +38,14 @@ func newEnv(t *testing.T) *env {
 	}
 	e := &env{t: t, ctx: ctx, db: pool}
 	e.user = e.newUser()
+	// die Datenbank teilen sich andere Pakete (z. B. die Statistik-Zählungen): angelegte Vorgänge wieder entfernen
+	t.Cleanup(func() {
+		for _, table := range []string{"faults", "tickets", "tasks", "maintenance_tasks"} {
+			if _, err := pool.Exec(ctx, `DELETE FROM `+table+` WHERE created_by = $1`, e.user); err != nil {
+				t.Errorf("aufräumen %s: %v", table, err)
+			}
+		}
+	})
 	return e
 }
 
