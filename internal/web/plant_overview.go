@@ -332,7 +332,7 @@ func (h *Handler) plantStats(r *http.Request, s plantSight) (map[string]watchSta
 			*q.out[i] = plantCond(sc, src, alias, allowed, &args)
 		}
 	}
-	if h.hasAnyPerm(r, permSetupView, permSetupEdit) {
+	if h.seesArea(r, setupRef) {
 		v, a := sightSQL(sc, setupRef, "ws", len(args))
 		c.Setup, args = v, append(args, a...)
 	} else {

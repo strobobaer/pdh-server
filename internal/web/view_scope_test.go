@@ -15,8 +15,6 @@ import (
 func TestScopeTablesHaveViewRule(t *testing.T) {
 	without := map[string]string{
 		"it_asset":  "eigene Regel it.view je Abteilung (it_perm.go)",
-		setupRef:    "Ansichtsrechte-Entwurf Teilpaket 3 (Beteiligte und Liste angleichen)",
-		"downtime":  "Ansichtsrechte-Entwurf Teilpaket 3",
 		meterRef:    "Messstellen: eigene Rechte",
 		esppdhRef:   "ESPPDH-Geräte: eigene Rechte",
 		labOrderRef: "Labor: eigene Sicht über dept_ids",

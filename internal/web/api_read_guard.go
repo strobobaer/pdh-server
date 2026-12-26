@@ -268,7 +268,7 @@ func (h *Handler) apiAttachmentView(req *http.Request, refType, refID string) bo
 	case "project", "kvp":
 		return h.canViewRec(req, refType, refID)
 	case setupRef:
-		return h.setupCan(req, permSetupView, refID)
+		return h.mayViewRecord(req, permSetupView, setupRef, refID)
 	case "infrastructure":
 		return h.canViewInfra(req) && h.hasPermRec(req, "infrastructure.view", "infrastructure", refID)
 	case refInfraMeasure: // Vergleichsbilder eines Messwerts: wer die Messwerte der Anlage sehen darf (measure_images.go)

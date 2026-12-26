@@ -14,7 +14,6 @@
 
 # B2: kommt mit Paket B2 des Projektmodus
 app_work_actions.go	B2	App: Aufgabe nach Kennung übernehmen
-movement_ref.go	kein Vorgang	Lager: eigene Bau-Sperre über constructionSight (movesUnlockedSQL, movementLocked) – gesperrt weder Titel noch Anlagenname
 stock_scope.go	kein Vorgang	Lager: liest nur die Abteilung der Lagerorte und der Anlage am Teil, keine Namen
 stock_movements_list.go	kein Vorgang	Lager: Lagerbewegungen mit der Bau-Sperre aus movement_ref.go; gesperrt „Anlage im Bau“
 movement_proof.go	kein Vorgang	Lager: ursprüngliche Anlage einer berichtigten Ausgabe nur mit Bau-Sicht (sight.cs), sonst „Anlage im Bau“
@@ -37,7 +36,6 @@ network.go	kein Vorgang	Seite Netzwerk: ob ein Netz von ESPPDH-Geräten genutzt 
 energy_alarms.go	kein Vorgang	Hintergrundlauf: ist das eigene Alarm-Ticket noch offen
 sync_ops.go	kein Vorgang	Abgleich-Protokoll: Verweis auf die Anlage eines Stillstands (nur Kennung, führt zur Hinweisseite)
 perm_gate.go	kein Vorgang	Quelle der Sperre für einzelne Datensätze: recordDeptQuery/recordScopeErr liefern Abteilungen und Anlage für recordPermFor, recordLocked und die Middleware
-view_rights.go	kein Vorgang	allRecordDepartments/viewDepartments (Zeile 174) liefern nur Kennung und Abteilung für Projekte und IT-Geräte (constructionExempt) und KVP (nicht unter den gesperrten Vorgängen, Entwurf 4.3); canViewRec prüft recordLocked
 handler.go	kein Vorgang	unassignedRecords liefert nur Kennungen; timeEntryDepts/deleteTimeEntry laufen erst nach timeEntryLocked (fremde Buchung an einer Anlage im Bau wie unbekannt)
 completion_obligation.go	kein Vorgang	Pflicht zum Auftrag nach Kennung: nur aus completion.go hinter der Pfad-Sperre /complete/ und recordPermFor bzw. completionInvolved
 completion.go	kein Vorgang	Fertigstellen-Assistent liest einen Vorgang nach Kennung nur hinter der Pfad-Sperre /complete/ und recordPermFor bzw. completionInvolved (mit recordLocked); der Leitstand-Weg (boardCompleteFrom) prüft vorher boardSees (recordLocked)

@@ -471,7 +471,12 @@ func (h *Handler) loadTimeTargetRows(ctx context.Context, r *http.Request, f tim
 		row.e = e
 		out = append(out, row)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	h.maskTimeRows(r, out)
+	return out, nil
 }
 
 // ── Anzeige ──

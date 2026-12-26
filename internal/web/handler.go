@@ -64,6 +64,7 @@ import (
 type BaseData struct {
 	Back          string                 // geprüfte Rücksprung-Adresse (?back=, feed_columns.go); "" = keine
 	navCan        func(perm string) bool // Rechteprüfung für die Navigation (nav.go); nil = alles zeigen
+	navSees       func(kind string) bool // Vorgangsart sichtbar ohne Recht (beteiligt, view_menu.go)
 	devicesAdmin  bool                   // devices.admin überall (Menü Geräteidentitäten; die Seite verlangt es ebenso)
 	slidesAll     bool                   // forms.slides überall (Menü Infobildschirm)
 	labelDesign   bool                   // forms.labels überall (Menü
@@ -2495,6 +2496,15 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		}
 	}
 	b.navCan = func(perm string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), perm) } // Navigation: Einträge ohne Recht fehlen
+	navSeen := map[string]bool{}
+	b.navSees = func(kind string) bool {
+		v, ok := navSeen[kind]
+		if !ok {
+			v = h.seesKind(r, kind)
+			navSeen[kind] = v
+		}
+		return v
+	}
 	b.AuditAll = b.navCan("inventory.audit") && h.stockPermAll(r, "inventory.audit")
 	b.labelDesign = b.navCan(permLabelsDesign) && h.hasPermEverywhere(r, permLabelsDesign)
 	b.slidesAll = b.navCan(permFormsSlides) && h.hasPermEverywhere(r, permFormsSlides)
@@ -3232,7 +3242,7 @@ func (h *Handler) CopilotAskWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Copilot mit PDH-Daten (copilot_data.go): liest mit den Rechten der fragenden Person
-	d := &copilotData{h: h, userID: u.ID, scope: scope, conn: conn, can: func(p string) bool { return h.hasPerm(r, p) }}
+	d := &copilotData{h: h, userID: u.ID, scope: scope, conn: conn, can: func(p string) bool { return h.viewCan(r, p) }}
 	d.web = conn != nil && conn.Kind != calc.Kind && r.FormValue("web") == "1" // Vorlage aus dem Internet nur auf Wunsch, nie auf „Berechnete Werte“
 	d.limitProjects(r)                                                         // Projekte nur mit Ansichtsrecht oder als Beteiligte
 	d.limitStock(r)                                                            // Lager nur in den Abteilungen der Person

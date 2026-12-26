@@ -299,6 +299,7 @@ type WidgetCatalogGroup struct {
 
 func (h *Handler) canFn(r *http.Request) func(string) bool {
 	u := getUser(r)
+	seen := map[string]bool{}
 	return func(perm string) bool {
 		if perm == permSystemLogs { // wie die Protokollseite: zusätzlich Administrator
 			return h.canViewLogs(r)
@@ -306,7 +307,17 @@ func (h *Handler) canFn(r *http.Request) func(string) bool {
 		if perm == permLoadView { // wie die Seite: überall und nie in der Kurzsitzung am Leitstand
 			return h.canViewLoad(r)
 		}
-		return widgetPermOK(perm, func(p string) bool {
+		// „!“ davor: es braucht das Recht selbst (Schnellaktionen zum Anlegen)
+		list, raw := strings.CutPrefix(perm, "!")
+		return widgetPermOK(list, func(p string) bool {
+			if kind := viewPermKinds[p]; kind != "" && !raw {
+				v, ok := seen[kind]
+				if !ok {
+					v = h.seesKind(r, kind)
+					seen[kind] = v
+				}
+				return v
+			}
 			return h.rbac != nil && h.rbac.HasPermissionForUser(u.ID, string(u.Role), p)
 		})
 	}
@@ -821,8 +832,8 @@ func loadQuickActions(_ *Handler, ctx context.Context, _ string, _ WidgetInstanc
 		perm string
 	}{
 		{quickAction{"Neu anlegen", "ti-square-rounded-plus", "/assignments/new", "accent", "any"}, ""},
-		{quickAction{"Störung melden", recordIcon("fault"), "/faults?create=fault", "red", "fault"}, "faults.view"},
-		{quickAction{"Ticket anlegen", recordIcon("ticket"), "/tickets?create=ticket", "blue", "ticket"}, "tickets.view"},
+		{quickAction{"Störung melden", recordIcon("fault"), "/faults?create=fault", "red", "fault"}, "!faults.view|faults.edit"},
+		{quickAction{"Ticket anlegen", recordIcon("ticket"), "/tickets?create=ticket", "blue", "ticket"}, "!tickets.view|tickets.edit"},
 		{quickAction{"Idee einreichen", recordIcon("kvp"), "/kvp?tab=ideas&create=1", "green", ""}, ""},
 		{quickAction{"Rüstzeit erfassen", recordIcon("setup"), "/setup/new", "amber", ""}, permSetupEdit},
 		{quickAction{"Zeit erfassen", "ti-clock-play", "/time", "green", ""}, ""},

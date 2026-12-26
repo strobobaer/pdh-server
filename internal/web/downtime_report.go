@@ -175,7 +175,7 @@ type DowntimePageData struct {
 // DowntimePage: GET /downtime[?days=7|30|90][&infra=<Anlage>] – klassisch die Auswertung je Grund; im
 // neuen Rahmen die Liste der Stillstände, die Auswertung unter ?tab=report.
 func (h *Handler) DowntimePage(w http.ResponseWriter, r *http.Request) {
-	if !h.setupCan(r, permDowntimeView, "") && !h.setupCan(r, permDowntimeEdit, "") {
+	if !h.seesArea(r, "downtime") {
 		setupDenied(w, r)
 		return
 	}
@@ -224,9 +224,18 @@ func (h *Handler) DowntimePage(w http.ResponseWriter, r *http.Request) {
 			roots, d.Infra = []string{sel}, sel
 		}
 		set := gi.infraSet(terminalSlide{InfraIDs: roots})
+		// Die Liste zeigt auch die Anlagen, an denen die Person nur einzelne Stillstände sieht; die
+		// Auswertung bleibt bei den Anlagen mit Recht.
+		var own map[string]bool
+		if !report {
+			own = h.downtimeEntryPlants(ctx, h.requestScope(r))
+		}
+		sees := func(id string) bool {
+			return h.rbac != nil && (own[id] || h.downtimeSees(u.ID, string(u.Role), gi.depts[id]))
+		}
 		var ids []string
 		for id := range set {
-			if h.rbac != nil && h.downtimeSees(u.ID, string(u.Role), gi.depts[id]) {
+			if sees(id) {
 				ids = append(ids, id)
 			}
 		}
@@ -234,7 +243,7 @@ func (h *Handler) DowntimePage(w http.ResponseWriter, r *http.Request) {
 		d.Plants = append(d.Plants, downtimeChoice{"", "Alle Anlagen", sel == ""})
 		var pl []downtimeChoice
 		for id, n := range gi.nodes {
-			if n.Visible && h.rbac != nil && h.downtimeSees(u.ID, string(u.Role), gi.depts[id]) {
+			if n.Visible && sees(id) {
 				pl = append(pl, downtimeChoice{id, gi.path(id), id == sel})
 			}
 		}

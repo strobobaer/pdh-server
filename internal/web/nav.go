@@ -60,6 +60,13 @@ func needs(perms ...string) func(*BaseData) bool {
 	}
 }
 
+// needsKind: wie needs; dazu der Eintrag, wenn die Person einzelne Vorgänge der Art sieht (view_menu.go).
+func needsKind(kind string, perms ...string) func(*BaseData) bool {
+	return func(b *BaseData) bool {
+		return needs(perms...)(b) || (b.navSees != nil && b.navSees(kind))
+	}
+}
+
 // tailnetNavShow: Seite Tailnet sehen, wer Netzwerk sieht oder die Tailnet-Namen ändern darf (wie mayViewTailnet).
 func tailnetNavShow(b *BaseData) bool { return needs(permNetwork)(b) || b.CanManageUsers }
 
@@ -71,15 +78,15 @@ var navDefs = []navDef{
 	{navItem{"assignments", "/assignments", "ti-inbox", "Zuweisung", "assignments", false}, navTopKey, func(b *BaseData) bool { return b.IsBroker || b.CanManageRoles }},
 
 	{navItem{"chat", "/chat", "ti-messages", "Chat", "chat", false}, "work", func(b *BaseData) bool { return b.CanChat }},
-	{navItem{"tickets", "/tickets", "ti-ticket", "Tickets", "tickets", false}, "work", needs("tickets.view", "tickets.edit", "tickets.resolve")},
-	{navItem{"faults", "/faults", "ti-alert-triangle", "Störungen", "faults", false}, "work", needs("faults.view", "faults.edit", "faults.resolve")},
-	{navItem{"maintenance", "/maintenance", "ti-tool", "Wartung", "maintenance", false}, "work", needs("maintenance.view", "maintenance.edit", "maintenance.complete")},
-	{navItem{"tasks", "/tasks", "ti-list-check", "Aufgaben", "tasks", false}, "work", needs("tasks.view", "tasks.edit")},
+	{navItem{"tickets", "/tickets", "ti-ticket", "Tickets", "tickets", false}, "work", needsKind("ticket", "tickets.view", "tickets.edit", "tickets.resolve")},
+	{navItem{"faults", "/faults", "ti-alert-triangle", "Störungen", "faults", false}, "work", needsKind("fault", "faults.view", "faults.edit", "faults.resolve")},
+	{navItem{"maintenance", "/maintenance", "ti-tool", "Wartung", "maintenance", false}, "work", needsKind("maintenance_task", "maintenance.view", "maintenance.edit", "maintenance.complete")},
+	{navItem{"tasks", "/tasks", "ti-list-check", "Aufgaben", "tasks", false}, "work", needsKind("task", "tasks.view", "tasks.edit")},
 	{navItem{"projects", "/projects", "ti-briefcase", "Projekte", "projects", false}, "work", needs(permProjectsView)},
 	{navItem{"kvp", "/kvp", "ti-bulb", "KVP", "kvp", false}, "work", always},
 	{navItem{"mailin", "/mailin", "ti-mail-opened", "E-Mail-Eingang", "mailin", false}, "work", needs(permMailinReview, permMailinAdmin)},
-	{navItem{"setup", "/setup", "ti-arrows-exchange-2", "Rüstzeiten", "setup", false}, "work", needs(permSetupView, permSetupEdit)},
-	{navItem{"downtime", "/downtime", "ti-player-pause", "Stillstände", "downtime", false}, "work", needs(permDowntimeView, permDowntimeEdit)},
+	{navItem{"setup", "/setup", "ti-arrows-exchange-2", "Rüstzeiten", "setup", false}, "work", needsKind(setupRef, permSetupView, permSetupEdit)},
+	{navItem{"downtime", "/downtime", "ti-player-pause", "Stillstände", "downtime", false}, "work", needsKind("downtime", permDowntimeView, permDowntimeEdit)},
 	{navItem{"time", "/time", "ti-clock", "Zeitbuchungen", "time", false}, "work", always},
 	{navItem{"protocols", "/protocols", "ti-file-certificate", "Protokolle", "protocols", false}, "work", needs(permFormsView, permFormsCreate)},
 	{navItem{"documents", "/documents", "ti-forms", "Formulare", "documents", false}, "admin", needs(permFormsView, permFormsCreate)},

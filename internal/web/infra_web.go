@@ -258,12 +258,12 @@ func (h *Handler) Infrastructure(w http.ResponseWriter, r *http.Request) {
 	data.Stats = infraTypeCounts(data.AllNodes) // nur Sichtbares zählen (Anlagen im Bau, Abteilungen)
 	data.DueObligations = h.dueObligationsFor(r)
 	data.EasyTexts = h.easyTextCatalog(ctx)
-	if data.SetupView = h.setupCan(r, permSetupView, "") || h.setupCan(r, permSetupEdit, ""); data.SetupView {
+	if data.SetupView = h.seesArea(r, setupRef); data.SetupView {
 		data.SetupEdit = h.setupCan(r, permSetupEdit, "")
 		data.SetupAdmin = h.setupCan(r, permSetupAdmin, "")
 		data.SetupCatalog = h.setupCatalog(ctx)
 	}
-	if data.DowntimeView = h.setupCan(r, permDowntimeView, "") || h.setupCan(r, permDowntimeEdit, ""); data.DowntimeView {
+	if data.DowntimeView = h.seesArea(r, "downtime"); data.DowntimeView {
 		data.DowntimeEdit = h.setupCan(r, permDowntimeEdit, "")
 		data.DowntimeAdmin = h.setupCan(r, permDowntimeAdmin, "")
 		data.DowntimeCatalog = h.downtimeCatalog(ctx)

@@ -107,7 +107,7 @@ func (h *Handler) CopilotSuggestWeb(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "type (fault|ticket) und id nötig"})
 		return
 	}
-	if !h.hasPerm(r, k.perm) || (h.requestScope(r) != nil && !h.recordInScope(r.Context(), h.requestScope(r), typ, id)) {
+	if !h.viewCan(r, k.perm) || !h.canViewRec(r, typ, id) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "kein Zugriff"})
 		return
 	}
@@ -295,7 +295,7 @@ func (h *Handler) copCandidates(r *http.Request, typ, id string) ([]copCandidate
 	ctx := r.Context()
 	var out []copCandidate
 	for kind, k := range copKinds {
-		if !h.hasPerm(r, k.perm) {
+		if !h.viewCan(r, k.perm) {
 			continue
 		}
 		symptoms, actions := `''`, `'[]'::jsonb`

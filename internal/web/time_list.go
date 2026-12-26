@@ -95,6 +95,9 @@ type timeFilter struct {
 	// lockRecs: Kennungen der Vorgänge an gesperrten Anlagen samt diesen Anlagen (Ziel „plant“),
 	// einmal je Aufruf geladen (timeLockRecs); nil = nicht geladen → Menge in SQL (timeRecLockSQL)
 	lockRecs []string
+	// viewer: die Anfrage (timeScope) – für die Titel fremder Vorgänge (time_titles.go); nil = alle
+	// Titel verbergen, die nicht die eigenen wären
+	viewer *http.Request
 }
 
 // others: sieht die Person überhaupt fremde Zeiten?
@@ -198,7 +201,7 @@ func timeFilterFrom(q url.Values, nodes []InfraNodeView) timeFilter {
 func (h *Handler) timeScope(r *http.Request, f *timeFilter) error {
 	ctx := r.Context()
 	u := getUser(r)
-	f.uid = u.ID
+	f.uid, f.viewer = u.ID, r
 	// nur der Sperrteil zählt: die Abteilung regelt hier „Zeiten aller sehen“ selbst
 	if s := h.requestScope(r); s != nil && (s.Broken || len(s.Blocked) > 0) {
 		f.sight = s
@@ -399,6 +402,7 @@ type timeListRow struct {
 	actID, actName string
 	edit           bool
 	archived       bool // Vorgang archiviert: Ändern nur mit Grund (Festlegung 8)
+	masked         bool // Titel eines Vorgangs, den die Person nicht sieht (time_titles.go)
 }
 
 // timeRefInfra: woher die Anlage des Ziels einer Buchung kommt, je ref_type – alle Werte von
@@ -603,7 +607,12 @@ func (h *Handler) loadTimeList(ctx context.Context, f timeFilter, limit int) ([]
 		r.e = e
 		out = append(out, r)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	h.maskTimeRows(f.viewer, out)
+	return out, nil
 }
 
 // timeSums: Summen über ALLE Buchungen der Auswahl (nicht nur die gezeigten): je Person
@@ -687,7 +696,7 @@ func (h *Handler) loadTimeForgotten(ctx context.Context, f timeFilter, limit int
 	where := append([]string{"w.forgotten AND w.started_at >= $1 AND w.started_at < $2"}, f.conds("w", &args, false)...)
 	args = append(args, limit)
 	rows, err := h.db.Query(ctx, `SELECT w.id::text, w.user_id::text, TRIM(u.first_name || ' ' || u.last_name), w.ref_type, w.title,
-		COALESCE(w.infrastructure_id::text, ''), COALESCE(i.name, ''), w.started_at
+		COALESCE(w.infrastructure_id::text, ''), COALESCE(i.name, ''), w.started_at, w.ref_id::text
 		FROM work_sessions w JOIN users u ON u.id = w.user_id LEFT JOIN infrastructure i ON i.id = w.infrastructure_id
 		WHERE `+strings.Join(where, " AND ")+` ORDER BY w.started_at DESC LIMIT $`+strconv.Itoa(len(args)), args...)
 	if err != nil {
@@ -695,17 +704,37 @@ func (h *Handler) loadTimeForgotten(ctx context.Context, f timeFilter, limit int
 	}
 	defer rows.Close()
 	var out []TimeForgottenRow
+	var refs []timeRecRef
 	for rows.Next() {
 		var x TimeForgottenRow
 		var st time.Time
-		if err := rows.Scan(&x.ID, &x.UserID, &x.UserName, &x.Kind, &x.Title, &x.InfraID, &x.InfraName, &st); err != nil {
+		var ref string
+		if err := rows.Scan(&x.ID, &x.UserID, &x.UserName, &x.Kind, &x.Title, &x.InfraID, &x.InfraName, &st, &ref); err != nil {
 			return nil, err
 		}
 		loc := st.In(workLocation)
 		x.Started, x.Day = loc.Format("02.01.2006 15:04"), loc.Format("2006-01-02")
-		out = append(out, x)
+		out, refs = append(out, x), append(refs, timeRecRef{x.Kind, ref})
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	var foreign []timeRecRef
+	for i := range out {
+		if out[i].UserID != f.uid {
+			foreign = append(foreign, refs[i])
+		}
+	}
+	if len(foreign) > 0 && f.viewer != nil {
+		hidden := h.hiddenTimeRefs(f.viewer, foreign)
+		for i := range out {
+			if out[i].UserID != f.uid && hidden[refs[i]] {
+				out[i].Title = tr(h.requestLang(f.viewer), msgForeignRecord)
+			}
+		}
+	}
+	return out, nil
 }
 
 // TimePersonSum: Summe je Person im Filter (Count = beendete, bestätigte Buchungen).
@@ -829,6 +858,9 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 			}
 			v.CanEdit = row.edit // der Server prüft beim Ändern noch einmal (mayEditOtherTime)
 			v.RecArchived = row.archived
+			if row.masked { // nur Anzeige: leer beim Ändern heißt „Text bleibt“
+				v.Description = ""
+			}
 			v.Mine = row.e.UserID == u.ID
 			v.ActivityID, v.ActivityName = row.actID, row.actName
 			v.Origin = timeOriginLabel(row.origin)

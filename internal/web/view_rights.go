@@ -485,6 +485,9 @@ func (h *Handler) hiddenRecordRefs(r *http.Request) (refs, types []string) {
 // Person nicht sehen darf. nil, wenn nichts zu verstecken ist (Typ ohne
 // Ansichtsrecht oder Recht überall). Damit zeigen Zähler nie mehr als die Liste.
 func (h *Handler) hiddenCategoryCounts(r *http.Request, module string) map[string]int {
+	if _, work := workViewPerms[module]; work {
+		return h.hiddenWorkCategoryCounts(r, module)
+	}
 	if h.viewsAll(r, module) || h.db == nil {
 		return nil
 	}
@@ -500,6 +503,45 @@ func (h *Handler) hiddenCategoryCounts(r *http.Request, module string) map[strin
 		var cat, rec string
 		if rows.Scan(&cat, &rec) == nil && !canView(rec) {
 			out[cat]++
+		}
+	}
+	return out
+}
+
+// hiddenWorkCategoryCounts: je Kategorie die Vorgänge, die die Person nicht sieht (dieselbe Sicht wie
+// die Liste, view_scope.go); nil = sie sieht alle. Ein Fehler zählt alles als verborgen.
+func (h *Handler) hiddenWorkCategoryCounts(r *http.Request, module string) map[string]int {
+	if h.db == nil {
+		return nil
+	}
+	cond, args := sightCond(h.requestScope(r), module, "r", 1)
+	if cond == "" {
+		return nil
+	}
+	query := func(where string, args []any) (map[string]int, error) {
+		rows, err := h.db.Query(r.Context(), `SELECT rc.category_id::text, COUNT(*)::int FROM record_categories rc
+			WHERE rc.module = $1`+where+` GROUP BY rc.category_id`, args...)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		out := map[string]int{}
+		for rows.Next() {
+			var cat string
+			var n int
+			if err := rows.Scan(&cat, &n); err != nil {
+				return nil, err
+			}
+			out[cat] = n
+		}
+		return out, rows.Err()
+	}
+	out, err := query(` AND rc.record_id NOT IN (SELECT r.id FROM `+scopeTables[module].table+` r WHERE `+cond+`)`,
+		append([]any{module}, args...))
+	if err != nil {
+		componentLog("rechte").Error().Err(err).Str("typ", module).Msg("kategorie-zähler laden")
+		if out, err = query("", []any{module}); err != nil {
+			componentLog("rechte").Error().Err(err).Str("typ", module).Msg("kategorie-zähler laden")
 		}
 	}
 	return out

@@ -54,7 +54,7 @@ func mcpWorkLock(kind, id string) *sync.Mutex {
 
 func mcpViewsWork(h *Handler, r *http.Request) bool {
 	for _, k := range mcpWorkKinds {
-		if h.hasPerm(r, appViewPerm[k]) {
+		if appViewPerm[k] != "" && h.appSees(r, k) {
 			return true
 		}
 	}

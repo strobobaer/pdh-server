@@ -320,18 +320,30 @@ func (h *Handler) attLoad(r *http.Request, people []attPerson, from, to time.Tim
 	}
 	attApplyBlocks(per, from, end, get)
 	// Arbeit
-	ws, err := h.db.Query(ctx, `SELECT id::text, user_id::text, ref_type, title, COALESCE(infrastructure_id::text, ''), started_at, ended_at, origin_via, forgotten
+	ws, err := h.db.Query(ctx, `SELECT id::text, user_id::text, ref_type, title, COALESCE(infrastructure_id::text, ''), started_at, ended_at, origin_via, forgotten, ref_id::text
 		FROM work_sessions WHERE user_id = ANY($1::uuid[]) AND started_at >= $2 AND started_at < $3 ORDER BY started_at, id`, ids, from, end)
 	if err != nil {
 		return nil, err
 	}
 	use := map[key]map[string]int{}
+	// Arbeit anderer Personen: Titel nur, wenn die Person den Vorgang sieht (time_titles.go)
+	type foreignWork struct {
+		row  *attRow
+		i    int
+		rt   string
+		ref  timeRecRef
+	}
+	var foreign []foreignWork
+	viewer := ""
+	if u := getUser(r); u != nil {
+		viewer = u.ID
+	}
 	for ws.Next() {
-		var id, pid, rt, title, infra, via string
+		var id, pid, rt, title, infra, via, refID string
 		var st time.Time
 		var forg bool
 		var en *time.Time
-		if err := ws.Scan(&id, &pid, &rt, &title, &infra, &st, &en, &via, &forg); err != nil {
+		if err := ws.Scan(&id, &pid, &rt, &title, &infra, &st, &en, &via, &forg, &refID); err != nil {
 			ws.Close()
 			return nil, err
 		}
@@ -353,11 +365,24 @@ func (h *Handler) attLoad(r *http.Request, people []attPerson, from, to time.Tim
 				use[k][infra] += wv.Minutes
 			}
 		}
+		if pid != viewer {
+			foreign = append(foreign, foreignWork{row, len(row.Works), rt, timeRecRef{rt, refID}})
+		}
 		row.Works = append(row.Works, wv)
 	}
 	ws.Close()
 	if err := ws.Err(); err != nil {
 		return nil, err
+	}
+	refs := make([]timeRecRef, len(foreign))
+	for i, f := range foreign {
+		refs[i] = f.ref
+	}
+	hidden := h.hiddenTimeRefs(r, refs)
+	for _, f := range foreign {
+		if hidden[f.ref] {
+			f.row.Works[f.i].What = zeitKindLabelWhat(f.rt, tr(h.requestLang(r), msgForeignRecord))
+		}
 	}
 	// Soll: Arbeitszeiten der Anlage, an der die Person an dem Tag am längsten gearbeitet hat (nur wo es Zeiten gibt)
 	cache := map[string]*struct {
