@@ -101,6 +101,20 @@
   </form>
   {{end}}
 
+  {{if .Show "loeschen"}}
+  <section class="card" id="mcp-deletes">
+    <div class="card-title"><span><i class="ti ti-trash"></i> {{t "Löschanträge"}}</span></div>
+    <p class="mcp-note">{{t "Die KI kann eine Löschung nur beantragen. Gelöscht wird erst, wenn du sie hier selbst bestätigst. Ein Antrag verfällt nach 24 Stunden."}}</p>
+    {{if .DeletesErr}}<div class="mcp-msg" role="status"><i class="ti ti-alert-circle"></i> {{t "Die Löschanträge sind gerade nicht lesbar – bitte später noch einmal öffnen."}}</div>{{end}}
+    {{range .Deletes}}{{if .Open}}{{template "mcp-delete" .}}{{end}}{{end}}
+    {{if and (not .DeletesOpen) (not .DeletesErr)}}<p class="mcp-note">{{t "Kein Antrag wartet."}}</p>{{end}}
+    {{range .Deletes}}{{if not .Open}}
+    <div class="mcp-row mcp-off"><i class="ti ti-history" aria-hidden="true"></i><div class="mcp-name"><b>{{.Title}}</b>
+      <span>{{.Created.Format "02.01.2006 15:04"}} · {{.TokenName}} · {{if eq .Decision "deleted"}}{{t "gelöscht"}}{{else if eq .Decision "archived"}}{{t "verworfen und archiviert"}}{{else if eq .Decision "rejected"}}{{t "abgelehnt"}}{{else}}{{t "abgelaufen"}}{{end}}</span></div></div>
+    {{end}}{{end}}
+  </section>
+  {{end}}
+
   {{if .Show "zugaenge"}}
   <section class="card">
     <div class="card-title"><span><i class="ti ti-list"></i> {{t "Meine Zugangsschlüssel"}}</span></div>
@@ -146,6 +160,28 @@
   {{if .Active}}<form method="post" action="/mcp-zugang/{{.ID}}/revoke" onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "Zugangsschlüssel zurückziehen? Programme damit verlieren sofort den Zugang."}}">{{if $neu}}<input type="hidden" name="zurueck" value="{{$zurueck}}">{{end}}<button type="submit" class="btn btn-small"><i class="ti ti-ban"></i> {{t "Zurückziehen"}}</button></form>{{end}}
 </div>
 {{end}}{{end}}
+
+{{define "mcp-delete"}}
+<div class="mcp-row">
+  <div class="mcp-name">
+    {{if .Visible}}<b><a href="/tasks/{{.RecordID}}">{{.Title}}</a></b>
+    <span>{{t "Aufgabe"}}{{if .Asset}} · {{.Asset}}{{end}}{{if .Reason}} · {{t "Begründung"}}: {{.Reason}}{{end}}</span>
+    <span>{{t "Maßnahmen"}}: {{.Loss.Actions}} · {{t "Kommentare"}}: {{.Loss.Comments}} · {{t "Anhänge"}}: {{len .Loss.Files}} · {{t "Zeitbuchungen"}}: {{.Loss.Times}} ({{.Loss.Minutes}} min) · {{t "Lagerbuchungen"}}: {{.Loss.Movements}} · {{t "vorgemerktes Material"}}: {{.Loss.Reserved}}</span>
+    {{if .Loss.Files}}<span>{{range $i, $f := .Loss.Files}}{{if $i}}, {{end}}{{$f}}{{end}} – {{t "Die Anhänge sind danach nicht mehr erreichbar."}}</span>{{end}}
+    {{if .Loss.Archive}}<span><i class="ti ti-info-circle"></i> {{t "Wegen Lagerbuchungen wird die Aufgabe nicht gelöscht, sondern verworfen und archiviert."}}</span>{{end}}
+    {{else}}<b>{{t "Antrag ohne Einsicht"}}</b>{{end}}
+    <span>{{.TokenName}} · {{t "beantragt"}} {{.Created.Format "02.01.2006 15:04"}} · {{t "gültig bis"}} {{.Expires.Format "02.01.2006 15:04"}}</span>
+    {{if .Changed}}<span class="mcp-log-err">{{t "Die Aufgabe wurde seit dem Antrag geändert. Bitte ablehnen und bei Bedarf neu beantragen."}}</span>{{end}}
+    {{if .Why}}<span class="mcp-log-err">{{t .Why}}</span>{{end}}
+  </div>
+  {{if .Confirmable}}<form method="post" action="/mcp-zugang/loeschen/{{.ID}}" data-pdh-confirm="{{t "Wirklich endgültig löschen? Das lässt sich nicht rückgängig machen."}}" class="mcp-prop">
+    <input type="hidden" name="decision" value="delete">
+    <label><input type="checkbox" name="sure" value="1" required> {{t "Ja, endgültig löschen"}}</label>
+    <button type="submit" class="btn btn-small"><i class="ti ti-trash"></i> {{t "Endgültig löschen"}}</button></form>{{end}}
+  <form method="post" action="/mcp-zugang/loeschen/{{.ID}}"><input type="hidden" name="decision" value="reject">
+    <button type="submit" class="btn btn-small"><i class="ti ti-ban"></i> {{t "Ablehnen"}}</button></form>
+</div>
+{{end}}
 
 {{define "mcp-connect"}}
 <section class="card">

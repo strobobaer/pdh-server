@@ -7171,5 +7171,21 @@
   "Dieses Dateiformat gibt es nicht.": "Böyle bir dosya biçimi yok.",
   "Die Datei konnte gerade nicht erzeugt werden.": "Dosya şu anda oluşturulamadı.",
   "Erst ein Protokoll öffnen.": "Önce bir protokol açın.",
-  "Arbeitsschein als Datei zum Bearbeiten": "Düzenlenebilir dosya olarak iş fişi"
+  "Arbeitsschein als Datei zum Bearbeiten": "Düzenlenebilir dosya olarak iş fişi",
+ "%d Löschanträge warten": "%d silme talebi bekliyor",
+ "Antrag ohne Einsicht": "Erişimsiz talep",
+ "Deine gültigen Zugänge für KI-Werkzeuge (Claude-Verbindungen und Schlüssel), mit Hinweis vor dem Ablauf und bei wartenden Löschanträgen": "Yapay zekâ araçları için geçerli erişimlerin (Claude bağlantıları ve anahtarlar); süre dolmadan önce ve bekleyen silme talepleri olduğunda uyarı",
+ "Die Anhänge sind danach nicht mehr erreichbar.": "Ekler bundan sonra erişilemez olur.",
+ "Die Aufgabe wurde seit dem Antrag geändert. Bitte ablehnen und bei Bedarf neu beantragen.": "Görev talepten sonra değiştirildi. Lütfen reddet ve gerekirse yeniden talep ettir.",
+ "Die KI kann eine Löschung nur beantragen. Gelöscht wird erst, wenn du sie hier selbst bestätigst. Ein Antrag verfällt nach 24 Stunden.": "Yapay zekâ yalnızca silme talep edebilir. Sen burada onaylamadan hiçbir şey silinmez. Talep 24 saat sonra geçersiz olur.",
+ "Die Löschanträge sind gerade nicht lesbar – bitte später noch einmal öffnen.": "Silme talepleri şu anda okunamıyor – lütfen daha sonra tekrar aç.",
+ "Ja, endgültig löschen": "Evet, kalıcı olarak sil",
+ "Kein Antrag wartet.": "Bekleyen talep yok.",
+ "Lagerbuchungen": "Stok hareketleri",
+ "Löschanträge": "Silme talepleri",
+ "Wegen Lagerbuchungen wird die Aufgabe nicht gelöscht, sondern verworfen und archiviert.": "Stok hareketleri nedeniyle görev silinmez, iptal edilip arşivlenir.",
+ "Wirklich endgültig löschen? Das lässt sich nicht rückgängig machen.": "Gerçekten kalıcı olarak silinsin mi? Bu geri alınamaz.",
+ "verworfen und archiviert": "iptal edildi ve arşivlendi",
+ "vorgemerktes Material": "ayrılan malzeme",
+ "Auf die Aufgabe ist Zeit gebucht – so wird sie über den KI-Zugang nicht gelöscht. Erst die Zeitbuchungen umbuchen oder entfernen.": "Göreve süre kaydedilmiş – yapay zekâ erişimiyle silinmez. Önce süre kayıtlarını taşı veya kaldır."
 }

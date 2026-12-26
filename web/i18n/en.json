@@ -7171,5 +7171,21 @@
   "Dieses Dateiformat gibt es nicht.": "This file format does not exist.",
   "Die Datei konnte gerade nicht erzeugt werden.": "The file could not be created right now.",
   "Erst ein Protokoll öffnen.": "Open a protocol first.",
-  "Arbeitsschein als Datei zum Bearbeiten": "Work order slip as an editable file"
+  "Arbeitsschein als Datei zum Bearbeiten": "Work order slip as an editable file",
+ "%d Löschanträge warten": "%d deletion requests waiting",
+ "Antrag ohne Einsicht": "Request without access",
+ "Deine gültigen Zugänge für KI-Werkzeuge (Claude-Verbindungen und Schlüssel), mit Hinweis vor dem Ablauf und bei wartenden Löschanträgen": "Your valid accesses for AI tools (Claude connections and keys), with a notice before they expire and when deletion requests are waiting",
+ "Die Anhänge sind danach nicht mehr erreichbar.": "The attachments can no longer be reached afterwards.",
+ "Die Aufgabe wurde seit dem Antrag geändert. Bitte ablehnen und bei Bedarf neu beantragen.": "The task has been changed since the request. Please reject it and request again if needed.",
+ "Die KI kann eine Löschung nur beantragen. Gelöscht wird erst, wenn du sie hier selbst bestätigst. Ein Antrag verfällt nach 24 Stunden.": "The AI can only request a deletion. Nothing is deleted until you confirm it here yourself. A request expires after 24 hours.",
+ "Die Löschanträge sind gerade nicht lesbar – bitte später noch einmal öffnen.": "The deletion requests cannot be read right now – please open again later.",
+ "Ja, endgültig löschen": "Yes, delete permanently",
+ "Kein Antrag wartet.": "No request is waiting.",
+ "Lagerbuchungen": "Stock movements",
+ "Löschanträge": "Deletion requests",
+ "Wegen Lagerbuchungen wird die Aufgabe nicht gelöscht, sondern verworfen und archiviert.": "Because of stock movements the task is not deleted but discarded and archived.",
+ "Wirklich endgültig löschen? Das lässt sich nicht rückgängig machen.": "Really delete permanently? This cannot be undone.",
+ "verworfen und archiviert": "discarded and archived",
+ "vorgemerktes Material": "reserved material",
+ "Auf die Aufgabe ist Zeit gebucht – so wird sie über den KI-Zugang nicht gelöscht. Erst die Zeitbuchungen umbuchen oder entfernen.": "Time has been booked on the task – it is not deleted via AI access. Move or remove the time entries first."
 }

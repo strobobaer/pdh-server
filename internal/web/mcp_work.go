@@ -29,7 +29,8 @@ import (
 // Nie mehr als im Web: Jedes Werkzeug an einem bestehenden Vorgang geht durch mcpWorkOpen
 // (Prüfkern workCan, derselbe wie in der App); geschrieben wird über die Dienste der Module.
 // Ändern, Abschließen und Wiederöffnen verlangen den „stand“ aus get_record – hat
-// inzwischen jemand etwas geändert, wird nichts geschrieben. Gelöscht wird nie.
+// inzwischen jemand etwas geändert, wird nichts geschrieben. Gelöscht wird hier nie: Die KI
+// kann eine Löschung nur beantragen (mcp_delete.go).
 
 const permMCPWork = "mcp.work" // Vorgänge über den KI-Zugang anlegen und ändern
 

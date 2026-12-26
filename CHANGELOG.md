@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.429] – 2026-12-26
+
+### Neu
+
+- Die KI kann das Löschen einer Aufgabe beantragen; gelöscht wird erst, wenn du den Antrag unter „KI-Zugang (MCP)“ → „Löschanträge“ selbst bestätigst (neue Oberfläche).
+- Vor dem Bestätigen steht da, was an der Aufgabe hängt: Maßnahmen, Kommentare, Anhänge, Zeit- und Lagerbuchungen; die Kachel „KI-Zugang“ zeigt wartende Anträge.
+
+### Sicherheit
+
+- Ein Löschantrag gilt 24 Stunden und nur für deine eigene Anmeldung im Browser – nicht mit Schlüssel, App, Terminal, Leitstand oder Karte.
+- Löschen darf nur, wer Aufgaben in der Abteilung endgültig löschen darf; das wird beim Beantragen und beim Bestätigen geprüft, ebenso Anlage im Bau, Archiv und ob sich die Aufgabe inzwischen geändert hat.
+- Aufgaben mit gebuchter Zeit werden so nicht gelöscht; Störungen und Tickets lassen sich weiterhin gar nicht löschen.
+
 ## [0.82.428] – 2026-12-25
 
 ### Neu

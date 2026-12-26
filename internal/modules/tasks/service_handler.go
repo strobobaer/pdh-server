@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"pdh/internal/modules/inventory"
 	"pdh/pkg/appsettings"
 	"pdh/pkg/database"
@@ -77,6 +78,11 @@ func (s *Service) Update(ctx context.Context, id string, in *UpdateTaskInput) er
 
 func (s *Service) Delete(ctx context.Context, id string) error {
 	return s.repo.Delete(ctx, id)
+}
+
+// DeleteIn: Delete in der Transaktion des Aufrufers.
+func (s *Service) DeleteIn(ctx context.Context, tx pgx.Tx, id string) (bool, error) {
+	return s.repo.DeleteIn(ctx, tx, id)
 }
 
 // ── Handler ──────────────────────────────────────────────────

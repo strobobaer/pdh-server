@@ -7171,5 +7171,21 @@
   "Dieses Dateiformat gibt es nicht.": "Acest format de fișier nu există.",
   "Die Datei konnte gerade nicht erzeugt werden.": "Fișierul nu a putut fi creat acum.",
   "Erst ein Protokoll öffnen.": "Deschideți mai întâi un protocol.",
-  "Arbeitsschein als Datei zum Bearbeiten": "Fișa de lucru ca fișier editabil"
+  "Arbeitsschein als Datei zum Bearbeiten": "Fișa de lucru ca fișier editabil",
+ "%d Löschanträge warten": "%d cereri de ștergere în așteptare",
+ "Antrag ohne Einsicht": "Cerere fără acces",
+ "Deine gültigen Zugänge für KI-Werkzeuge (Claude-Verbindungen und Schlüssel), mit Hinweis vor dem Ablauf und bei wartenden Löschanträgen": "Accesurile tale valabile pentru instrumente AI (conexiuni Claude și chei), cu avertisment înainte de expirare și când așteaptă cereri de ștergere",
+ "Die Anhänge sind danach nicht mehr erreichbar.": "Atașamentele nu mai pot fi accesate după aceea.",
+ "Die Aufgabe wurde seit dem Antrag geändert. Bitte ablehnen und bei Bedarf neu beantragen.": "Sarcina a fost modificată după cerere. Te rugăm să o respingi și, la nevoie, să fie cerută din nou.",
+ "Die KI kann eine Löschung nur beantragen. Gelöscht wird erst, wenn du sie hier selbst bestätigst. Ein Antrag verfällt nach 24 Stunden.": "AI-ul poate doar să ceară o ștergere. Nu se șterge nimic până nu confirmi tu aici. O cerere expiră după 24 de ore.",
+ "Die Löschanträge sind gerade nicht lesbar – bitte später noch einmal öffnen.": "Cererile de ștergere nu pot fi citite acum – deschide din nou mai târziu.",
+ "Ja, endgültig löschen": "Da, șterge definitiv",
+ "Kein Antrag wartet.": "Nu așteaptă nicio cerere.",
+ "Lagerbuchungen": "Mișcări de stoc",
+ "Löschanträge": "Cereri de ștergere",
+ "Wegen Lagerbuchungen wird die Aufgabe nicht gelöscht, sondern verworfen und archiviert.": "Din cauza mișcărilor de stoc, sarcina nu se șterge, ci se anulează și se arhivează.",
+ "Wirklich endgültig löschen? Das lässt sich nicht rückgängig machen.": "Ștergi definitiv? Acțiunea nu poate fi anulată.",
+ "verworfen und archiviert": "anulată și arhivată",
+ "vorgemerktes Material": "material rezervat",
+ "Auf die Aufgabe ist Zeit gebucht – so wird sie über den KI-Zugang nicht gelöscht. Erst die Zeitbuchungen umbuchen oder entfernen.": "Pe sarcină este înregistrat timp – nu se șterge prin accesul AI. Mai întâi mută sau elimină înregistrările de timp."
 }

@@ -7171,5 +7171,21 @@
   "Dieses Dateiformat gibt es nicht.": "Овој формат на датотека не постои.",
   "Die Datei konnte gerade nicht erzeugt werden.": "Датотеката моментално не можеше да се создаде.",
   "Erst ein Protokoll öffnen.": "Прво отворете протокол.",
-  "Arbeitsschein als Datei zum Bearbeiten": "Работен лист како датотека за уредување"
+  "Arbeitsschein als Datei zum Bearbeiten": "Работен лист како датотека за уредување",
+ "%d Löschanträge warten": "%d барања за бришење чекаат",
+ "Antrag ohne Einsicht": "Барање без увид",
+ "Deine gültigen Zugänge für KI-Werkzeuge (Claude-Verbindungen und Schlüssel), mit Hinweis vor dem Ablauf und bei wartenden Löschanträgen": "Твоите важечки пристапи за AI-алатки (Claude-врски и клучеви), со известување пред истекот и кога чекаат барања за бришење",
+ "Die Anhänge sind danach nicht mehr erreichbar.": "Прилозите потоа повеќе не се достапни.",
+ "Die Aufgabe wurde seit dem Antrag geändert. Bitte ablehnen und bei Bedarf neu beantragen.": "Задачата е изменета по барањето. Одбиј го и по потреба нека се побара повторно.",
+ "Die KI kann eine Löschung nur beantragen. Gelöscht wird erst, wenn du sie hier selbst bestätigst. Ein Antrag verfällt nach 24 Stunden.": "AI може само да побара бришење. Ништо не се брише додека самиот не потврдиш тука. Барањето истекува по 24 часа.",
+ "Die Löschanträge sind gerade nicht lesbar – bitte später noch einmal öffnen.": "Барањата за бришење моментално не можат да се прочитаат – отвори повторно подоцна.",
+ "Ja, endgültig löschen": "Да, избриши трајно",
+ "Kein Antrag wartet.": "Нема барања на чекање.",
+ "Lagerbuchungen": "Магацински движења",
+ "Löschanträge": "Барања за бришење",
+ "Wegen Lagerbuchungen wird die Aufgabe nicht gelöscht, sondern verworfen und archiviert.": "Поради магацински движења задачата не се брише, туку се отфрла и архивира.",
+ "Wirklich endgültig löschen? Das lässt sich nicht rückgängig machen.": "Навистина трајно да се избрише? Ова не може да се врати.",
+ "verworfen und archiviert": "отфрлена и архивирана",
+ "vorgemerktes Material": "резервиран материјал",
+ "Auf die Aufgabe ist Zeit gebucht – so wird sie über den KI-Zugang nicht gelöscht. Erst die Zeitbuchungen umbuchen oder entfernen.": "На задачата е книжено време – не се брише преку AI-пристапот. Прво префрли ги или отстрани ги временските записи."
 }

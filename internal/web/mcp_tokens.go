@@ -149,6 +149,10 @@ type MCPAccessData struct {
 	Section string
 	Sel     *mcpToken
 	Conn    mcpConnView
+
+	Deletes     []mcpDeleteView // eigene Löschanträge der KI (nur neuer Rahmen)
+	DeletesOpen int
+	DeletesErr  bool
 }
 
 // mcpCallRow: eine Zeile des Protokolls. Argumente und Ergebnis zeigt die Seite bewusst
@@ -188,8 +192,17 @@ var mcpMsgs = map[string]string{
 	"error":   "Nicht gespeichert – bitte noch einmal versuchen.",
 	"window":  "Freigabe ist 15 Minuten offen. Starte jetzt das Verbinden in Claude.",
 	"off":     "Verbinden ist nicht eingeschaltet.",
-	"saved":   "Gespeichert.",
-	"nohttps": "Dafür braucht das PDH eine öffentliche https-Adresse (Einstellungen → E-Mail, „Adresse des PDH“).",
+
+	"del_done":     "Die Aufgabe ist gelöscht.",
+	"del_archived": "Wegen Lagerbuchungen wurde die Aufgabe nicht gelöscht, sondern verworfen und archiviert.",
+	"del_rejected": "Löschantrag abgelehnt – nichts gelöscht.",
+	"del_gone":     "Diesen Löschantrag gibt es nicht (mehr) – er ist entschieden, abgelaufen oder der Zugang wurde zurückgezogen. Nichts gelöscht.",
+	"del_sure":     "Bitte zuerst den Haken „Ja, endgültig löschen“ setzen. Nichts gelöscht.",
+	"del_denied":   "Du darfst diese Aufgabe nicht (mehr) löschen. Nichts gelöscht.",
+	"del_changed":  "Die Aufgabe wurde seit dem Antrag geändert. Nichts gelöscht – bitte bei Bedarf neu beantragen.",
+	"del_blocked":  "Auf die Aufgabe ist Zeit gebucht. Nichts gelöscht.",
+	"saved":        "Gespeichert.",
+	"nohttps":      "Dafür braucht das PDH eine öffentliche https-Adresse (Einstellungen → E-Mail, „Adresse des PDH“).",
 }
 
 // mcpEndpoint: Adresse des Endpunkts, wie der Browser das PDH gerade erreicht.
@@ -257,6 +270,17 @@ func (h *Handler) mcpAccessData(r *http.Request) MCPAccessData {
 	if _, d.Proposals, err = h.listMCPProposals(r, false); err != nil {
 		componentLog("mcp").Warn().Err(err).Msg("mcp: offene vorschläge zählen")
 		d.ProposalsErr = true
+	}
+	if d.NewFrame {
+		if d.Deletes, err = h.listMCPDeletes(r); err != nil {
+			componentLog("mcp").Warn().Err(err).Msg("mcp: löschanträge lesen")
+			d.DeletesErr = true
+		}
+		for _, v := range d.Deletes {
+			if v.Open {
+				d.DeletesOpen++
+			}
+		}
 	}
 	if d.IsAdmin {
 		if d.All, err = h.listMCPTokens(r.Context(), ""); err != nil {
