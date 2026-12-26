@@ -971,16 +971,24 @@ func TestInstallScriptGuard(t *testing.T) {
 	e = setup("2")
 	repo = filepath.Join(e.dir, "repo")
 	commit("VERSION")
-	old = e.head(t)
 	commit("neu.txt")
 	cur = e.head(t)
+	commit("noch-neuer.txt")
+	next := e.head(t)
+	if b, err := exec.Command("git", "-C", repo, "reset", "-q", "--hard", cur).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, b)
+	}
+	fetch := "#!/usr/bin/env bash\nif [[ \"$*\" == *' fetch '* ]]; then printf '%s\\t\\tbranch\\n' " + next + " > repo/.git/FETCH_HEAD; exit 0; fi\nPATH=\"${PATH#*:}\" exec git \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(e.dir, "stubs", "git"), []byte(fetch), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	e.put(t, "pdh", "bisher\n")
 	// eigene Ablage, damit der Ersatz für install-pdh-ha.sh dort pdh-ha.neu ablegt
 	if err := os.MkdirAll(filepath.Join(e.dir, "stage"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	e.env += `PDH_STAGE_DIR="$PWD/stage" `
-	if log, out, code = e.run(t, "0", "--rollback", old, "--no-restart"); code != 0 {
+	if log, out, code = e.run(t, "0", "--no-restart"); code != 0 {
 		t.Fatalf("Vorbauen: %d %s\n%s", code, out, log)
 	}
 	log, out, code = e.run(t, "0", "--finish")

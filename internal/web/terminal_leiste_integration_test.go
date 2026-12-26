@@ -497,6 +497,8 @@ func TestLeisteWartungMitCheckliste(t *testing.T) {
 		t.Fatalf("offene Aufträge: %d", len(open))
 	}
 	task := open[0].ID
+	// heute fällig, auch wenn heute frei ist (sonst liegt der Auftrag auf dem nächsten Arbeitstag)
+	e.exec(`UPDATE maintenance_tasks SET due_date = now(), upcoming_from = CURRENT_DATE WHERE id = $1::uuid`, task)
 	t.Cleanup(func() {
 		bg := context.Background()
 		e.pool.Exec(bg, `DELETE FROM record_history WHERE ref_id = $1::uuid`, task)

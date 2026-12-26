@@ -58,7 +58,7 @@
   {{if not .Docker}}
   <div class="cache-state">
     <b>Valkey auf diesem Server</b>
-    <div class="sc-sub" style="margin-top:4px">Der Update-Agent installiert das Paket „valkey-server“ des Betriebssystems und richtet einen eigenen Dienst „valkey-pdh“ ein: nur über einen Unix-Socket erreichbar (kein Netzwerkport; Zugriff nur für das PDH-Dienstkonto und den Valkey-Dienst), mit Kennwort, ohne Speichern auf die Festplatte, höchstens 64 MB. Im Verbund bekommt jeder Server seinen eigenen – ohne Verbindung untereinander.</div>
+    <div class="sc-sub" style="margin-top:4px">Der Update-Agent installiert das Paket „valkey-server“ des Betriebssystems und richtet einen eigenen Dienst „valkey-pdh“ ein: nur über einen Unix-Socket erreichbar (kein Netzwerkport; Zugriff nur für das PDH-Dienstkonto und den Valkey-Dienst), mit Kennwort, ohne Speichern auf die Festplatte, anfangs höchstens 64 MB (änderbar unter Serverauslastung). Im Verbund bekommt jeder Server seinen eigenen – ohne Verbindung untereinander.</div>
     {{if .Job.Running}}
     <div class="sc-sub" role="status" style="margin-top:6px"><i class="ti ti-loader-2"></i> <b>Wird eingerichtet …</b> Die Karte aktualisiert sich selbst.</div>
     {{end}}
