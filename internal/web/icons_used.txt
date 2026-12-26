@@ -346,6 +346,7 @@ ti-message-circle
 ti-message-exclamation
 ti-message-plus
 ti-message-question
+ti-message-report
 ti-messages
 ti-microphone
 ti-minus

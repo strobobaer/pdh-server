@@ -415,7 +415,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    Server mit Tailscale.
 10. **Alle Logs unter „Protokoll ansehen“** (Anwender 24.12.2026, Entwurf `2026-12-24-protokoll-alle-quellen-design.md`
     bestätigt): drei Pakete – Dienste am Server, Zusatzdienste, Geräte im Netz (Syslog, auch am IT-Asset).
-    Teil 1 (Dienste am Server samt Nextcloud) mit 0.82.411 gebaut, Teil 2 (Zusatzdienste) mit 0.82.420; offen Teil 3, Browserprüfung von Teil 1 und 2.
+    Teil 1 (Dienste am Server samt Nextcloud) mit 0.82.411 gebaut, Teil 2 (Zusatzdienste) mit 0.82.420, Teil 3 (Syslog) mit 0.82.433; offen Browserprüfung aller drei und Probe mit echten Geräten samt Port 514 an einem Linux-Server.
 11. **Serverauslastung** (Anwender 26.12.2026, direkt nach Generalüberholung Teil 3, zuerst nur der PDH-Server): Seite unter Verwaltung
     mit Jetzt-Werten und Ampel (Prozessor, Arbeitsspeicher, Swap, Festplatten, Netzwerk, Laufzeit, Temperatur), Verlauf Stunde bis Jahr
     (Minutenwerte, ältere als Stundenwerte), Verbrauch je Dienst, einstellbare Warnungen, Widget, mitgeliefertes Grafana-Dashboard „Serverauslastung“, eigenes Recht (anfangs nur

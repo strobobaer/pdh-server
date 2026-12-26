@@ -226,6 +226,7 @@
   </div>
 </div>
 {{end}}{{end}}
+{{- if eq .Key "logging"}}{{with $.Syslog}}{{template "syslog-settings" .}}{{end}}{{end}}
 </div>
 {{end}}
 

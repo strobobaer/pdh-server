@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -150,7 +151,14 @@ func (h *Handler) loadLogs(r *http.Request) ServerLogsData {
 	d.Query = q.Encode()
 	src := parseLogSources(r.URL.Query())
 	d.Sources = h.logSourceViews(src)
-	entries, scanned, notes, err := h.logEntries(r.Context(), src, f)
+	if !d.NewFrame { // Geräte-Meldungen nur im neuen Rahmen
+		src = slices.DeleteFunc(src, func(id string) bool { return id == syslogSourceID })
+		if len(src) == 0 {
+			src = []string{"pdh"}
+		}
+		d.Sources = slices.DeleteFunc(d.Sources, func(v logSourceView) bool { return v.ID == syslogSourceID })
+	}
+	entries, scanned, notes, err := h.logEntries(h.syslogCtx(r), src, f)
 	d.Notes, d.Hints = splitLogNotes(notes)
 	if err != nil {
 		d.Err = err.Error()
@@ -235,7 +243,7 @@ func (h *Handler) ServerLogsDownloadWeb(w http.ResponseWriter, r *http.Request) 
 	if f.Limit < 5000 {
 		f.Limit = 5000
 	}
-	entries, _, _, err := h.logEntries(r.Context(), parseLogSources(r.URL.Query()), f)
+	entries, _, _, err := h.logEntries(h.syslogCtx(r), parseLogSources(r.URL.Query()), f)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
