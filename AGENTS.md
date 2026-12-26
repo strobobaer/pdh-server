@@ -275,6 +275,7 @@ nur nach Rückfrage.
    „Update auf x.y.z abgeschlossen“. Die Zeile „Fehlerhafte Versionen: …“
    nennt alte, zurückgesetzte Stände und ist kein Fehler des laufenden
    Updates. Die Server tauschen dabei die Rollen.
+   **Währenddessen keine schweren Testläufe auf dem Entwicklungsrechner** (er trägt die VM `pdh-server`; Überlast löst eine Übernahme aus).
 4. Danach prüfen: beide Server melden die neue Version; Migration und neue
    Rechte sind da (`sudo -n -u postgres psql -d pdh …`); die Spiegelung
    läuft wieder (ein rsync-Fehler direkt nach dem Rollentausch ist
@@ -378,7 +379,7 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 - **`main`:** 0.82.441 (Ansichtsrechte mit Abteilungsebene; davor Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
 - **`pipi`** (10.10.0.3, produktiv): 0.82.428 (26.12.2026). Domain ist **pipi.online** (`pipi.online`,
   `muss.pipi.online`, `home.pipi.online` zeigen das PDH).
-- **Testverbund** (`pdh`, `pdh-server`, Zeuge): läuft, 0.82.440 (26.12.2026).
+- **Testverbund** (`pdh`, `pdh-server`, Zeuge): läuft, 0.82.441 (26.12.2026).
 - **10.10.0.202:** durch `pipi` abgelöst, als Rückweg gestoppt; ändert nur der Anwender.
 - Browserabnahme der Pakete ab 0.82.302 vom Anwender bestätigt (25.12.2026).
 
@@ -432,6 +433,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 15. **Fälligkeiten nur an Arbeitstagen** (Entwurf `2026-12-26-faelligkeit-arbeitstage-design.md`, bestätigt 26.12.2026): immer
     vorverlegen, auch bei Abwesenheit; freie Tage nur von Hand nach Rückfrage. Paket 1 (Tickets, Störungen, Aufgaben, Wartung) im Bau,
     danach Paket 2 (Prüfpflichten, Schläuche, Messmittel, Betriebsmittel, Meilensteine, KVP, Dokumentenprüfung, Wiedervorlage).
+
+16. **Verbund-Update, Fund 26.12.2026:** Wird der Auftrag durch eine Übernahme abgebrochen, baut der Update-Agent trotzdem weiter
+    und startet den inzwischen aktiven Server neu; danach lässt sich der Partner mit demselben Commit nicht nachziehen („schon
+    installiert“). Beides beheben. Auslöser war Überlast: `pdh-server` ist eine VM auf dem Entwicklungsrechner.
 
 ### Wartet auf den Anwender
 
