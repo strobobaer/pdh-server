@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -377,4 +378,36 @@ func TestRepeatHugeHeadingsKeepCard(t *testing.T) {
 	tab := Table{Rows: []Row{{Group: "A"}, {Group: "B"}, {Group: "C"}, {Cells: map[string]string{"label": "ZIEL"}}}}
 	list, _ := traced(t, tpl, Data{Tables: map[string]Table{"checklist": tab}})
 	find(t, list, "ZIEL")
+}
+
+// Lange Folgen von Überschriften werden nicht vollständig gesammelt (nur die zulässigen leeren und die letzte).
+func TestRepeatRowsBoundedMemory(t *testing.T) {
+	tab := Table{Rows: make([]Row, 200000)}
+	for i := range tab.Rows {
+		tab.Rows[i].Group = "G"
+	}
+	tab.Rows = append(tab.Rows, Row{Group: "LETZTE"}, Row{Cells: map[string]string{"label": "Punkt 1"}})
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	rows := repeatRows(tab)
+	runtime.ReadMemStats(&after)
+	if n := len(rows); n != MaxRepeatRecords+2 || rows[n-2].Group != "LETZTE" || rows[n-1].Cells["label"] != "Punkt 1" {
+		t.Fatalf("Zeilen falsch: %d", n)
+	}
+	if got := after.TotalAlloc - before.TotalAlloc; got > 4<<20 {
+		t.Fatalf("zu viel Speicher: %d Byte", got)
+	}
+}
+
+// Passt die Kartenreihe nicht vollständig neben die Überschrift, aber auf ein eigenes Blatt, wird sie nicht abgeschnitten.
+func TestRepeatTallCardNotCutByHeading(t *testing.T) {
+	tpl := repeatTpl(1, 240)
+	tpl.Body[0].Style.Size = 80
+	tpl.Body = append(tpl.Body, Element{Type: ElText, Text: "unten", X: 2, Y: 232, W: 70, H: 5})
+	tab := Table{Rows: []Row{{Group: "A"}, {Cells: map[string]string{"label": "ZIEL"}}}}
+	list, _ := traced(t, tpl, Data{Tables: map[string]Table{"checklist": tab}})
+	head, card, low := find(t, list, "A"), find(t, list, "ZIEL"), find(t, list, "unten")
+	if card.page != head.page+1 || low.page != card.page || low.y-card.y < 230 || low.y+5 > 297-9 {
+		t.Fatalf("Karte nicht ganz auf eigenem Blatt: %v %v %v", head, card, low)
+	}
 }

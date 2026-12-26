@@ -309,10 +309,16 @@ func (r *renderer) repeat(e Element) {
 			headH = r.setStyle(e.Style, true) + 2*rowPad
 		}
 		step, pageH := headH+e.Gap, r.bottom-r.top
-		// so viele Überschriften, wie mit der Reihe auf ein Blatt passen (mindestens eine), bleiben bei ihr
-		keep := 0
+		// So viele Überschriften bleiben bei der Reihe, wie mit der vollständigen Reihe auf ein Blatt passen; passt keine,
+		// beginnt die Reihe ein eigenes Blatt. Nur eine Reihe, die höher als ein Blatt ist, wird ohnehin beschnitten: sie
+		// füllt den Rest unter einer Überschrift, solange diese höchstens das halbe Blatt belegt.
+		keep, h := 0, min(lineH, pageH)
 		if len(line) > 0 && len(heads) > 0 {
-			keep = max(1, min(len(heads), int((pageH-min(lineH, pageH-step))/step)))
+			if lineH <= pageH {
+				keep = max(0, min(len(heads), int((pageH-lineH)/step)))
+			} else if step <= pageH/2 {
+				keep, h = 1, pageH-step
+			}
 		}
 		for _, text := range heads[:len(heads)-keep] {
 			need := headH
@@ -327,10 +333,6 @@ func (r *renderer) repeat(e Element) {
 		heads = heads[len(heads)-keep:]
 		if len(line) == 0 {
 			return true
-		}
-		h := min(lineH, pageH-float64(keep)*step)
-		if h <= 0 { // Überschrift so hoch wie das Blatt: die Karte bekommt ein eigenes
-			h = min(lineH, pageH)
 		}
 		need := float64(keep)*step + h
 		if started {
@@ -406,7 +408,12 @@ func repeatRows(t Table) []Row {
 			continue
 		}
 		if row.Group != "" {
-			run = append(run, row)
+			// mehr als die noch zulässigen leeren und die letzte werden nie gebraucht
+			if len(run) > MaxRepeatRecords-empty {
+				run[len(run)-1] = row
+			} else {
+				run = append(run, row)
+			}
 			continue
 		}
 		if len(run) > 0 {
