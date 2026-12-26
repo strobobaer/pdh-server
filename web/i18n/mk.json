@@ -7202,5 +7202,7 @@
   "Zu viele Fehlversuche – bitte später noch einmal versuchen. Nichts gelöscht.": "Премногу неуспешни обиди – обидете се повторно подоцна. Ништо не е избришано.",
   "Dein Kennwort muss erst gewechselt werden. Nichts gelöscht.": "Прво мора да ја смените лозинката. Ништо не е избришано.",
   "Ohne Kennwort lässt sich nichts bestätigen. Nichts gelöscht.": "Без лозинка ништо не може да се потврди. Ништо не е избришано.",
-  "Bei „Nur SSO“ kann nur mit Kennwort-Ausnahme bestätigt werden. Nichts gelöscht.": "Со „Само SSO“ за потврда е потребен исклучок за лозинка. Ништо не е избришано."
+  "Bei „Nur SSO“ kann nur mit Kennwort-Ausnahme bestätigt werden. Nichts gelöscht.": "Со „Само SSO“ за потврда е потребен исклучок за лозинка. Ништо не е избришано.",
+  "Es gibt weitere Verknüpfungen, die du nicht sehen darfst. Sie gehen beim Löschen ebenfalls verloren.": "Постојат и други врски што не смеете да ги видите. И тие се губат при бришење.",
+  "Gerade wird gebucht – bitte gleich noch einmal versuchen. Nichts gelöscht.": "Во моментов се евидентира – обидете се повторно за кратко. Ништо не е избришано."
 }
