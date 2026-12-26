@@ -11,7 +11,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -87,52 +91,134 @@ type loadDBAdvice struct {
 	Rows          []loadDBHint
 	Command, Undo string
 	Restart       bool
+	Host          string // Server, für dessen Datenbank der Vorschlag gilt
 }
 
 type loadDBSettings struct{ Shared, Cache, Work int64 } // Bytes
 
-// loadDBSuggest: Arbeitsspeicher abzüglich der anderen Dienste und einer Reserve fürs Betriebssystem. Werte in MB.
-func loadDBSuggest(totalMB, otherMB int64, maxConn int) (shared, cacheMB, work, rest int64) {
+const loadDBMinRest = 512 // MB; darunter gibt es keinen Befehl
+
+// loadDBOps: so viele Speicherblöcke der Größe work_mem kann eine Verbindung gleichzeitig belegen (zwei Sortier- oder
+// Hash-Schritte je Abfrage, je paralleler Prozess, Hash-Tabellen mit hash_mem_multiplier).
+func loadDBOps(parallel int, hashMult float64) int {
+	return int(math.Ceil(float64(2*(1+max(parallel, 0))) * max(hashMult, 1)))
+}
+
+// loadDBSuggest: Arbeitsspeicher abzüglich der anderen Dienste und einer Reserve fürs Betriebssystem, begrenzt durch die
+// Grenze des Datenbankdienstes. Werte in MB; work = 0, wenn nicht einmal 1 MB je Block bleibt. shared_buffers und alle
+// work_mem zusammen bleiben unter rest.
+func loadDBSuggest(totalMB, otherMB, limitMB int64, maxConn, ops int) (shared, cacheMB, work, rest int64) {
 	reserve := min(max(totalMB/10, 512), 2048)
-	rest = max(totalMB-otherMB-reserve, totalMB/4)
+	rest = max(totalMB-otherMB-reserve, 0)
+	if limitMB > 0 {
+		rest = min(rest, limitMB-limitMB/8)
+	}
 	step := func(v int64) int64 { return v / 64 * 64 }
 	shared = step(min(max(rest/4, 128), 8192))
 	cacheMB = step(max(rest*3/4, shared))
-	work = min(max((rest-shared)/int64(max(maxConn, 1)*4), 4), 64)
+	work = min(max(rest-shared, 0)/2/int64(max(maxConn, 1)*max(ops, 1)), 64)
 	return
 }
 
 func loadMB(b int64) string { return strconv.FormatInt(b>>20, 10) + " MB" }
 
-// loadDBAdviceFor: Vorschläge zu den drei Werten; nur abweichende (mehr als ein Viertel) kommen in den Befehl.
-func loadDBAdviceFor(lang string, total, others uint64, maxConn int, cur loadDBSettings) loadDBAdvice {
+var loadClusterRe = regexp.MustCompile(`^([0-9]{1,3})/([A-Za-z0-9_-]{1,40})$`)
+
+// loadDBOrigin: woher ein Wert kommt (pg_settings). Davon hängt ab, wie man ihn zurücknimmt.
+type loadDBOrigin struct {
+	Source, File string
+	Pending      bool // eine geänderte Einstellung wartet auf den Neustart
+}
+
+// loadDBInput: alles, woraus der Vorschlag gerechnet wird.
+type loadDBInput struct {
+	Total, Others, Limit    uint64 // Arbeitsspeicher, andere Dienste, Grenze der Datenbank-Dienste (0 = keine)
+	OthersKnown             bool
+	MaxConn, Parallel, Port int
+	HashMult                float64
+	Cluster                 string // „17/main“ unter Debian
+	Cur                     loadDBSettings
+	Origin                  map[string]loadDBOrigin
+}
+
+// loadDBAdviceFor: Vorschläge zu den drei Werten; nur abweichende (mehr als ein Viertel) kommen in den Befehl. Ohne
+// sichere Rechengrundlage gibt es nur einen Hinweis, keinen Befehl.
+func loadDBAdviceFor(lang string, in loadDBInput) loadDBAdvice {
 	var a loadDBAdvice
-	if total == 0 {
-		a.Note = tr(lang, "Der Arbeitsspeicher dieses Rechners ist nicht bekannt – ohne ihn gibt es keinen Vorschlag.")
+	note := func(msg string) loadDBAdvice {
+		a.Note = tr(lang, msg)
 		return a
 	}
-	shared, cacheMB, work, _ := loadDBSuggest(int64(total>>20), int64(others>>20), maxConn)
-	a.Basis = tr(lang, "Gerechnet mit %s Arbeitsspeicher, %s für andere Dienste, einer Reserve fürs Betriebssystem und höchstens %d Verbindungen.",
-		humanSize(int64(total)), humanSize(int64(others)), maxConn)
+	if in.Total == 0 {
+		return note("Der Arbeitsspeicher dieses Rechners ist nicht bekannt – ohne ihn gibt es keinen Vorschlag.")
+	}
+	if !in.OthersKnown {
+		return note("Es gibt gerade keine aktuelle Messung der anderen Dienste – ohne sie gibt es keinen Vorschlag.")
+	}
+	for _, o := range in.Origin {
+		if o.Pending {
+			return note("Eine frühere Änderung an der Datenbank wartet noch auf den Neustart. Danach gibt es wieder einen Vorschlag.")
+		}
+	}
+	shared, cacheMB, work, rest := loadDBSuggest(int64(in.Total>>20), int64(in.Others>>20), int64(in.Limit>>20), in.MaxConn, loadDBOps(in.Parallel, in.HashMult))
+	if rest < loadDBMinRest {
+		return note("Neben den anderen Diensten bleibt zu wenig Arbeitsspeicher für einen Vorschlag. Nicht erhöhen.")
+	}
+	a.Basis = tr(lang, "Gerechnet mit %s Arbeitsspeicher, %s für andere Dienste, einer Reserve fürs Betriebssystem, höchstens %d Verbindungen und je Verbindung bis zu %d Sortierungen und Hash-Tabellen gleichzeitig.",
+		humanSize(int64(in.Total)), humanSize(int64(in.Others)), in.MaxConn, loadDBOps(in.Parallel, in.HashMult))
+	if in.Limit > 0 {
+		a.Basis += " " + tr(lang, "Der Dienst der Datenbank ist auf %s begrenzt.", humanSize(int64(in.Limit)))
+	}
+	psql := "sudo -u postgres psql"
+	if in.Port > 0 {
+		psql += " -p " + strconv.Itoa(in.Port)
+	}
 	var cmds, undo []string
-	add := func(name string, now, mb int64, why string, restart bool) {
+	add := func(name string, now, mb int64, why string, restart, fits bool) {
 		want := mb << 20
-		h := loadDBHint{Name: name, Now: loadMB(now), Suggest: loadMB(want), Why: why, Fits: now*4 >= want*3 && now*4 <= want*5}
+		h := loadDBHint{Name: name, Now: loadMB(now), Suggest: loadMB(want), Why: why, Fits: fits}
+		o := in.Origin[name]
+		switch o.Source {
+		case "command line", "environment variable", "override", "database", "user", "client", "session":
+			if !h.Fits {
+				h.Why += " " + tr(lang, "Der Wert ist an anderer Stelle festgelegt; ein Befehl würde nicht wirken.")
+			}
+			a.Rows = append(a.Rows, h)
+			return
+		}
 		a.Rows = append(a.Rows, h)
 		if h.Fits {
 			return
 		}
-		cmds = append(cmds, fmt.Sprintf(`sudo -u postgres psql -c "ALTER SYSTEM SET %s = '%dMB'"`, name, mb))
-		undo = append(undo, fmt.Sprintf(`sudo -u postgres psql -c "ALTER SYSTEM RESET %s"`, name))
+		cmds = append(cmds, fmt.Sprintf(`%s -c "ALTER SYSTEM SET %s = '%dMB'"`, psql, name, mb))
+		// Zurücknehmen stellt den alten Wert her: stand er nicht in postgresql.auto.conf, genügt RESET. Ist die Herkunft
+		// nicht lesbar, wird der alte Wert gesetzt – das stimmt immer.
+		if o.Source == "default" || (o.File != "" && !strings.HasSuffix(o.File, "postgresql.auto.conf")) {
+			undo = append(undo, fmt.Sprintf(`%s -c "ALTER SYSTEM RESET %s"`, psql, name))
+		} else {
+			undo = append(undo, fmt.Sprintf(`%s -c "ALTER SYSTEM SET %s = '%dkB'"`, psql, name, now>>10))
+		}
 		a.Restart = a.Restart || restart
 	}
-	add("shared_buffers", cur.Shared, shared, tr(lang, "Eigener Speicher der Datenbank: etwa ein Viertel dessen, was ihr bleibt. Wirkt erst nach einem Neustart der Datenbank."), true)
-	add("effective_cache_size", cur.Cache, cacheMB, tr(lang, "Schätzung für den Planer, wie viel zum Zwischenspeichern da ist. Belegt selbst nichts."), false)
-	add("work_mem", cur.Work, work, tr(lang, "Je Sortierung und Verbindung; bei vielen Verbindungen klein halten."), false)
+	near := func(now, mb int64) bool { return now*4 >= (mb<<20)*3 && now*4 <= (mb<<20)*5 }
+	add("shared_buffers", in.Cur.Shared, shared, tr(lang, "Eigener Speicher der Datenbank: etwa ein Viertel dessen, was ihr bleibt. Wirkt erst nach einem Neustart der Datenbank."), true, near(in.Cur.Shared, shared))
+	add("effective_cache_size", in.Cur.Cache, cacheMB, tr(lang, "Schätzung für den Planer, wie viel zum Zwischenspeichern da ist. Belegt selbst nichts."), false, near(in.Cur.Cache, cacheMB))
+	// work_mem gilt je Sortierung, nicht je Verbindung: nie unter die Vorgabe erhöhen und nie über das Budget
+	workWhy := tr(lang, "Gilt je Sortierung und Hash-Tabelle; alle zusammen dürfen den freien Speicher nicht übersteigen.")
+	switch {
+	case work < 1 || (work < 4 && in.Cur.Work <= 4<<20):
+		a.Rows = append(a.Rows, loadDBHint{Name: "work_mem", Now: loadMB(in.Cur.Work), Suggest: loadMB(in.Cur.Work), Fits: true,
+			Why: tr(lang, "Bei so vielen möglichen Verbindungen nicht erhöhen.")})
+	default:
+		add("work_mem", in.Cur.Work, work, workWhy, false, near(in.Cur.Work, work))
+	}
 	if len(cmds) > 0 {
-		apply := `sudo -u postgres psql -c "SELECT pg_reload_conf()"`
+		apply := psql + ` -c "SELECT pg_reload_conf()"`
 		if a.Restart {
 			apply = "sudo systemctl restart postgresql"
+			if m := loadClusterRe.FindStringSubmatch(in.Cluster); m != nil {
+				apply = "sudo systemctl restart postgresql@" + m[1] + "-" + m[2]
+			}
 		}
 		a.Command = strings.Join(append(cmds, apply), "\n")
 		a.Undo = strings.Join(append(undo, apply), "\n")
@@ -140,32 +226,78 @@ func loadDBAdviceFor(lang string, total, others uint64, maxConn int, cur loadDBS
 	return a
 }
 
+// loadDBLimit: kleinste Speichergrenze (MemoryMax) über den Diensten der Datenbank, 0 = keine.
+func loadDBLimit(root string) uint64 {
+	var low uint64
+	for _, pat := range []string{"system.slice/system-postgresql.slice/memory.max", "system.slice/system-postgresql.slice/postgresql*.service/memory.max",
+		"system.slice/postgresql*.service/memory.max"} {
+		files, _ := filepath.Glob(filepath.Join(root, "sys/fs/cgroup", pat))
+		for _, f := range files {
+			b, err := os.ReadFile(f)
+			if err != nil {
+				continue
+			}
+			if n, err := strconv.ParseUint(strings.TrimSpace(string(b)), 10, 64); err == nil && n > 0 && (low == 0 || n < low) {
+				low = n
+			}
+		}
+	}
+	return low
+}
+
 // loadDBOptimize: Werte lesen und vorschlagen; nur lesend.
 func (h *Handler) loadDBOptimize(ctx context.Context, lang string, s sysload.Sample) loadDBAdvice {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	var cur loadDBSettings
-	var maxConn int
+	in := loadDBInput{Origin: map[string]loadDBOrigin{}}
 	var addr string
-	if err := h.db.QueryRow(ctx, `SELECT pg_size_bytes(current_setting('shared_buffers')), pg_size_bytes(current_setting('effective_cache_size')),
-		pg_size_bytes(current_setting('work_mem')), current_setting('max_connections')::int, COALESCE(host(inet_server_addr()), '')`).
-		Scan(&cur.Shared, &cur.Cache, &cur.Work, &maxConn, &addr); err != nil {
+	fail := func(err error) loadDBAdvice {
 		h.loadWarn(err, "einstellungen der datenbank nicht lesbar")
 		return loadDBAdvice{Note: tr(lang, "Die Einstellungen der Datenbank sind gerade nicht lesbar.")}
+	}
+	if err := h.db.QueryRow(ctx, `SELECT pg_size_bytes(current_setting('shared_buffers')), pg_size_bytes(current_setting('effective_cache_size')),
+		pg_size_bytes(current_setting('work_mem')), current_setting('max_connections')::int, current_setting('max_parallel_workers_per_gather')::int,
+		COALESCE(current_setting('hash_mem_multiplier', true), '1')::float8, current_setting('port')::int, current_setting('cluster_name'),
+		COALESCE(host(inet_server_addr()), '')`).
+		Scan(&in.Cur.Shared, &in.Cur.Cache, &in.Cur.Work, &in.MaxConn, &in.Parallel, &in.HashMult, &in.Port, &in.Cluster, &addr); err != nil {
+		return fail(err)
 	}
 	if !loadLocalAddr(addr) {
 		return loadDBAdvice{Note: tr(lang, "Die Datenbank läuft auf einem anderen Rechner – seinen Arbeitsspeicher kennt das PDH nicht.")}
 	}
-	var total, others uint64
+	rows, err := h.db.Query(ctx, `SELECT name, source, COALESCE(sourcefile, ''), pending_restart FROM pg_settings
+		WHERE name IN ('shared_buffers', 'effective_cache_size', 'work_mem')`)
+	if err != nil {
+		return fail(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		var o loadDBOrigin
+		if err := rows.Scan(&name, &o.Source, &o.File, &o.Pending); err != nil {
+			return fail(err)
+		}
+		in.Origin[name] = o
+	}
+	if err := rows.Err(); err != nil {
+		return fail(err)
+	}
 	if s.MemTotal != nil {
-		total = *s.MemTotal
+		in.Total = *s.MemTotal
 	}
 	for _, v := range s.Services {
-		if v.Mem != nil && v.Name != "PostgreSQL" {
-			others += *v.Mem
+		if v.Mem == nil {
+			continue
+		}
+		in.OthersKnown = true
+		if v.Name != "PostgreSQL" {
+			in.Others += *v.Mem
 		}
 	}
-	return loadDBAdviceFor(lang, total, others, maxConn, cur)
+	in.Limit = loadDBLimit("/")
+	a := loadDBAdviceFor(lang, in)
+	a.Host, _ = os.Hostname()
+	return a
 }
 
 // ── Zwischenspeicher ändern ─────────────────────────────────

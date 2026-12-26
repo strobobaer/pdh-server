@@ -1,9 +1,13 @@
 package web
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -63,40 +67,109 @@ func TestLoadSuggestCache(t *testing.T) {
 	}
 }
 
+func loadDBCase() loadDBInput {
+	return loadDBInput{Total: 8 << 30, Others: 2 << 30, OthersKnown: true, MaxConn: 100, Parallel: 2, HashMult: 2, Port: 5433, Cluster: "17/main",
+		Cur:    loadDBSettings{Shared: 128 << 20, Cache: 4096 << 20, Work: 1 << 20},
+		Origin: map[string]loadDBOrigin{"shared_buffers": {Source: "configuration file", File: "/etc/postgresql/17/main/postgresql.conf"}, "work_mem": {Source: "default"}}}
+}
+
 func TestLoadDBSuggest(t *testing.T) {
-	// 8 GB, 2 GB andere Dienste, 100 Verbindungen: rest = 8192-2048-819 = 5325
-	shared, cacheMB, work, rest := loadDBSuggest(8192, 2048, 100)
-	if rest != 5325 || shared != 1280 || cacheMB != 3968 || work != 10 {
+	// 8 GB, 2 GB andere Dienste: rest = 8192-2048-819 = 5325; je Verbindung 12 Blöcke
+	if loadDBOps(2, 2) != 12 {
+		t.Fatal(loadDBOps(2, 2))
+	}
+	shared, cacheMB, work, rest := loadDBSuggest(8192, 2048, 0, 100, 12)
+	if rest != 5325 || shared != 1280 || cacheMB != 3968 || work != 1 {
 		t.Fatal(shared, cacheMB, work, rest)
 	}
-	// kleiner, voller Rechner: nie unter einem Viertel, Untergrenzen
-	if shared, cacheMB, work, rest = loadDBSuggest(2048, 4000, 500); rest != 512 || shared != 128 || cacheMB != 384 || work != 4 {
-		t.Fatal(shared, cacheMB, work, rest)
+	// Summe aller work_mem und shared_buffers bleibt unter dem Budget
+	for _, c := range [][3]int64{{65536, 4096, 100}, {8192, 2048, 20}, {4096, 1024, 500}} {
+		shared, _, work, rest = loadDBSuggest(c[0], c[1], 0, int(c[2]), 12)
+		if shared+work*c[2]*12 > rest {
+			t.Fatal("Summe über dem Budget", c, shared, work, rest)
+		}
 	}
-	cur := loadDBSettings{Shared: 128 << 20, Cache: 4096 << 20, Work: 4 << 20}
-	a := loadDBAdviceFor("de", 8<<30, 2<<30, 100, cur)
-	if !a.Restart || len(a.Rows) != 3 || !a.Rows[1].Fits || a.Rows[0].Fits {
+	// Grenze des Dienstes
+	if _, _, _, rest = loadDBSuggest(8192, 2048, 2048, 100, 12); rest != 1792 {
+		t.Fatal(rest)
+	}
+	// voller Rechner: nichts erfinden
+	if _, _, _, rest = loadDBSuggest(2048, 4000, 0, 100, 12); rest != 0 {
+		t.Fatal(rest)
+	}
+}
+
+func TestLoadDBAdvice(t *testing.T) {
+	a := loadDBAdviceFor("de", loadDBCase())
+	if !a.Restart || len(a.Rows) != 3 || !a.Rows[1].Fits || a.Rows[0].Fits || !a.Rows[2].Fits {
 		t.Fatalf("%+v", a)
 	}
-	for _, want := range []string{`ALTER SYSTEM SET shared_buffers = '1280MB'`, `ALTER SYSTEM SET work_mem = '10MB'`, "systemctl restart postgresql"} {
+	for _, want := range []string{`sudo -u postgres psql -p 5433 -c "ALTER SYSTEM SET shared_buffers = '1280MB'"`, "sudo systemctl restart postgresql@17-main"} {
 		if !strings.Contains(a.Command, want) {
 			t.Errorf("Befehl ohne %q: %s", want, a.Command)
 		}
 	}
-	if strings.Contains(a.Command, "effective_cache_size") || !strings.Contains(a.Undo, "ALTER SYSTEM RESET shared_buffers") {
-		t.Fatal(a.Command, a.Undo)
+	if !strings.Contains(a.Undo, "ALTER SYSTEM RESET shared_buffers") {
+		t.Fatal(a.Undo)
 	}
-	// nur ohne Neustart änderbare Werte: neu laden
-	cur.Shared = 1280 << 20
-	if a = loadDBAdviceFor("de", 8<<30, 2<<30, 100, cur); a.Restart || !strings.Contains(a.Command, "pg_reload_conf") {
+	// stand der alte Wert in postgresql.auto.conf (oder ist die Herkunft nicht lesbar), wird genau er wiederhergestellt
+	for _, o := range []loadDBOrigin{{Source: "configuration file", File: "/var/lib/postgresql/17/main/postgresql.auto.conf"}, {Source: "configuration file"}} {
+		in := loadDBCase()
+		in.Origin["shared_buffers"] = o
+		if a = loadDBAdviceFor("de", in); !strings.Contains(a.Undo, "ALTER SYSTEM SET shared_buffers = '131072kB'") || strings.Contains(a.Undo, "RESET") {
+			t.Fatal(o, a.Undo)
+		}
+	}
+	// nur ohne Neustart änderbare Werte: neu laden, am richtigen Port
+	in := loadDBCase()
+	in.Cur.Shared, in.Cur.Cache = 1280<<20, 128<<20
+	if a = loadDBAdviceFor("de", in); a.Restart || !strings.Contains(a.Command, `psql -p 5433 -c "SELECT pg_reload_conf()"`) {
 		t.Fatalf("%+v", a)
 	}
-	if a = loadDBAdviceFor("de", 0, 0, 100, cur); a.Note == "" || a.Command != "" {
-		t.Fatal("ohne Arbeitsspeicher kein Vorschlag")
+	// wenige Verbindungen: work_mem wird vorgeschlagen; je Rolle festgelegt: kein Befehl dafür
+	in = loadDBCase()
+	in.MaxConn, in.Cur.Work = 10, 4<<20
+	if a = loadDBAdviceFor("de", in); !strings.Contains(a.Command, "work_mem = '16MB'") {
+		t.Fatal(a.Command)
+	}
+	in.Origin["work_mem"] = loadDBOrigin{Source: "user"}
+	if a = loadDBAdviceFor("de", in); strings.Contains(a.Command, "work_mem") {
+		t.Fatal(a.Command)
+	}
+	// ohne sichere Grundlage nur ein Hinweis
+	for name, change := range map[string]func(*loadDBInput){
+		"Speicher unbekannt": func(in *loadDBInput) { in.Total = 0 },
+		"Dienste unbekannt":  func(in *loadDBInput) { in.OthersKnown = false },
+		"zu wenig Rest":      func(in *loadDBInput) { in.Others = 7 << 30 },
+		"Grenze zu klein":    func(in *loadDBInput) { in.Limit = 512 << 20 },
+		"Neustart steht aus": func(in *loadDBInput) { in.Origin["shared_buffers"] = loadDBOrigin{Pending: true} },
+	} {
+		in = loadDBCase()
+		change(&in)
+		if a = loadDBAdviceFor("de", in); a.Note == "" || a.Command != "" || a.Undo != "" {
+			t.Errorf("%s: %+v", name, a)
+		}
+	}
+}
+
+func TestLoadDBLimit(t *testing.T) {
+	root := t.TempDir()
+	if loadDBLimit(root) != 0 {
+		t.Fatal("ohne cgroup keine Grenze")
+	}
+	for p, v := range map[string]string{"system-postgresql.slice/memory.max": "max", "system-postgresql.slice/postgresql@17-main.service/memory.max": "2147483648\n"} {
+		f := filepath.Join(root, "sys/fs/cgroup/system.slice", p)
+		if os.MkdirAll(filepath.Dir(f), 0o755) != nil || os.WriteFile(f, []byte(v), 0o644) != nil {
+			t.Fatal(p)
+		}
+	}
+	if n := loadDBLimit(root); n != 2<<30 {
+		t.Fatal(n)
 	}
 }
 
 func TestLoadNCViewReasons(t *testing.T) {
+	t.Setenv("PDH_NEXTCLOUD_BASEURL", "https://cloud.firma.local")
 	now := time.Now()
 	n := func(v int64) *int64 { return &v }
 	find := func(v loadNCView, label string) loadNCItem {
@@ -121,7 +194,7 @@ func TestLoadNCViewReasons(t *testing.T) {
 	}
 	// auf diesem Server, Schnittstelle gestört
 	local := loadNCSnapshot{At: now, Connected: true, InfoErr: "Die Schnittstelle der Nextcloud antwortet nicht",
-		Agent: loadNCAgent{Local: true, Version: "30.0.4", LastCron: now.Add(-20 * time.Minute).Unix(), CronMode: "cron", DataNote: "Der Datenordner wird nachts gezählt"}}
+		Agent: loadNCAgent{Local: true, Version: "30.0.4", Hosts: []string{"cloud.firma.local:443"}, LastCron: now.Add(-20 * time.Minute).Unix(), CronMode: "cron", DataNote: "Der Datenordner wird nachts gezählt"}}
 	cpu, mem := 3.0, uint64(100<<20)
 	v = loadNCViewOf("de", local, &sysload.Service{Name: "PHP", CPU: &cpu, Mem: &mem}, now)
 	if x := find(v, "Letzter Lauf der Hintergrundaufgaben"); x.Level != "warn" {
@@ -138,6 +211,89 @@ func TestLoadNCViewReasons(t *testing.T) {
 	}
 	if loadNCViewOf("de", loadNCSnapshot{}, nil, now).Connected {
 		t.Fatal("nicht angebunden")
+	}
+}
+
+func TestLoadNCSameInstance(t *testing.T) {
+	t.Setenv("PDH_NEXTCLOUD_BASEURL", "https://Cloud.firma.local:8443/nc")
+	now := time.Now()
+	n := func(v int64) *int64 { return &v }
+	s := loadNCSnapshot{At: now, Connected: true, Info: nextcloud.ServerInfo{Version: "30.0.4.1", FreeSpace: n(7)},
+		Agent: loadNCAgent{Local: true, Version: "30.0.4.1", Hosts: []string{"localhost", "cloud.firma.local"}, FreeBytes: n(0), DataBytes: 100, DataAt: now, LastCron: now.Unix(), CronMode: "cron"}}
+	keys := func() map[string]float64 {
+		m := map[string]float64{}
+		for _, x := range loadNCMetrics(s, now) {
+			m[x.Key] = x.Value
+		}
+		return m
+	}
+	if k := keys(); !loadNCSame(s) || k["nc.data"] != 100 || len(k) != 3 {
+		t.Fatal(loadNCSame(s), k)
+	} else if v, ok := k["nc.free"]; !ok || v != 0 {
+		t.Fatal("0 frei ist ein Messwert", k)
+	}
+	if v := loadNCViewOf("de", s, nil, now); v.Split {
+		t.Fatal("zusammengehörig, aber getrennt")
+	}
+	for name, change := range map[string]func(){
+		"andere Version": func() { s.Agent.Version = "29.0.0.1" },
+		"andere Adresse": func() { s.Agent.Version, s.Agent.Hosts = "30.0.4.1", []string{"localhost"} },
+	} {
+		change()
+		k := keys()
+		if loadNCSame(s) || k["nc.free"] != 7 {
+			t.Fatal(name, k)
+		}
+		if _, ok := k["nc.data"]; ok {
+			t.Fatal(name, "Ordnergröße der fremden Installation gespeichert")
+		}
+		v := loadNCViewOf("de", s, nil, now)
+		free := map[string]string{}
+		for _, i := range v.Items {
+			if i.Label == "Freier Platz" {
+				free[i.Source] = i.Value
+			}
+		}
+		if !v.Split || free["Nextcloud auf diesem Server"] != "0 B" || free["Angebundene Nextcloud"] != "7 B" {
+			t.Fatal(name, v.Split, free)
+		}
+	}
+}
+
+// Gleichzeitige Anfragen teilen sich einen Abruf mit eigener Zeitgrenze.
+func TestLoadNCSharedFetch(t *testing.T) {
+	var calls atomic.Int32
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		<-release
+		_, _ = w.Write([]byte(`{"ocs":{"data":{"nextcloud":{"system":{"version":"30.0.4.1"}}}}}`))
+	}))
+	defer srv.Close()
+	t.Setenv("PDH_NEXTCLOUD_BASEURL", srv.URL)
+	t.Setenv("PDH_NEXTCLOUD_USERNAME", "u")
+	t.Setenv("PDH_NEXTCLOUD_PASSWORD", "p")
+	h := &Handler{}
+	// die erste Anfrage bricht ab: der Abruf läuft weiter
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if s := h.loadNC(ctx, time.Minute); s.InfoErr == "" || s.Info.Version != "" {
+		t.Fatalf("Wartender: %+v", s)
+	}
+	got := make(chan loadNCSnapshot)
+	go func() { got <- h.loadNC(context.Background(), time.Minute) }()
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+	if s := <-got; s.Info.Version != "30.0.4.1" || calls.Load() != 1 {
+		t.Fatalf("geteilter Abruf: %+v (%d Aufrufe)", s.Info, calls.Load())
+	}
+	// Ende des Servers: abgebrochene Läufe werden nicht gemerkt
+	dead, stop := context.WithCancel(context.Background())
+	stop()
+	h.srvLoad.nc.base, h.srvLoad.nc.snap = dead, loadNCSnapshot{}
+	h.loadNC(context.Background(), time.Minute)
+	if s := h.loadNCLast(); !s.At.IsZero() {
+		t.Fatalf("abgebrochener Lauf gemerkt: %+v", s)
 	}
 }
 

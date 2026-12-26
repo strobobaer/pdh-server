@@ -69,6 +69,9 @@ func (h *Handler) StartServerLoad(ctx context.Context) {
 	s := &h.srvLoad
 	s.cancel, s.done = cancel, make(chan struct{})
 	s.col = &sysload.Collector{Units: sysload.DefaultUnits}
+	s.nc.mu.Lock()
+	s.nc.base = ctx
+	s.nc.mu.Unlock()
 	// Nextcloud in eigenem Takt: ihre Abfragen dürfen die Messung des Servers nicht aufhalten
 	go func() {
 		for {

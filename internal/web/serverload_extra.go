@@ -11,7 +11,9 @@ package web
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -81,7 +83,8 @@ type loadNCAgent struct {
 	Version   string    `json:"version"`
 	LastCron  int64     `json:"lastcron"`
 	CronMode  string    `json:"cron_mode"`
-	FreeBytes int64     `json:"free_bytes"`
+	FreeBytes *int64    `json:"free_bytes"`
+	Hosts     []string  `json:"hosts"`
 	DataBytes int64     `json:"data_bytes"`
 	DataAt    time.Time `json:"data_at"`
 	DataNote  string    `json:"data_note"`
@@ -98,10 +101,18 @@ type loadNCSnapshot struct {
 }
 
 type loadNCState struct {
-	fetch sync.Mutex // immer nur ein Abruf
-	mu    sync.Mutex
-	snap  loadNCSnapshot
+	mu      sync.Mutex
+	base    context.Context // Lebensdauer des Servers (nil = ohne Ende)
+	running *loadNCFlight   // laufender Abruf, auf den weitere warten
+	snap    loadNCSnapshot
 }
+
+type loadNCFlight struct {
+	done chan struct{}
+	res  loadNCSnapshot
+}
+
+const loadNCFetchWait = 30 * time.Second
 
 func loadNCConnected() bool { return strings.TrimSpace(os.Getenv("PDH_NEXTCLOUD_BASEURL")) != "" }
 
@@ -157,19 +168,84 @@ func (h *Handler) loadNCFetch(ctx context.Context) loadNCSnapshot {
 	return s
 }
 
-// loadNC: der letzte Abruf, höchstens maxAge alt.
+// loadNC: der letzte Abruf, höchstens maxAge alt. Gleichzeitige Anfragen teilen sich einen Abruf; der läuft mit eigener
+// Zeitgrenze, nicht mit der einer Anfrage. Wer nicht länger warten kann, bekommt „nicht verfügbar“, nie alte Werte.
 func (h *Handler) loadNC(ctx context.Context, maxAge time.Duration) loadNCSnapshot {
 	n := &h.srvLoad.nc
-	n.fetch.Lock()
-	defer n.fetch.Unlock()
-	if s := h.loadNCLast(); !s.At.IsZero() && time.Since(s.At) < maxAge && s.Connected == loadNCConnected() {
+	connected := loadNCConnected()
+	n.mu.Lock()
+	if s := n.snap; !s.At.IsZero() && time.Since(s.At) < maxAge && s.Connected == connected {
+		n.mu.Unlock()
 		return s
 	}
-	s := h.loadNCFetch(ctx)
-	n.mu.Lock()
-	n.snap = s
+	f := n.running
+	if f == nil {
+		f = &loadNCFlight{done: make(chan struct{})}
+		n.running = f
+		base := n.base
+		if base == nil {
+			base = context.WithoutCancel(ctx)
+		}
+		go h.loadNCShared(base, f)
+	}
 	n.mu.Unlock()
-	return s
+	select {
+	case <-f.done:
+		return f.res
+	case <-ctx.Done():
+		return loadNCAborted(connected)
+	}
+}
+
+func loadNCAborted(connected bool) loadNCSnapshot {
+	return loadNCSnapshot{At: time.Now(), Connected: connected, InfoErr: "Die Schnittstelle der Nextcloud antwortet nicht", AgentErr: "Der Update-Agent antwortet nicht"}
+}
+
+// loadNCShared: der eigentliche Abruf. Ein abgebrochener Lauf wird nicht gemerkt.
+func (h *Handler) loadNCShared(base context.Context, f *loadNCFlight) {
+	n := &h.srvLoad.nc
+	f.res = loadNCAborted(loadNCConnected())
+	stored := false
+	defer func() {
+		n.mu.Lock()
+		if stored {
+			n.snap = f.res
+		}
+		n.running = nil
+		n.mu.Unlock()
+		close(f.done)
+	}()
+	defer h.loadRecover()
+	ctx, cancel := context.WithTimeout(base, loadNCFetchWait)
+	defer cancel()
+	s := h.loadNCFetch(ctx)
+	if ctx.Err() == nil {
+		f.res, stored = s, true
+	}
+}
+
+// loadNCSame: ist die Nextcloud auf diesem Server nachweislich die angebundene? Die Adresse des PDH muss in ihren
+// trusted_domains stehen und, wenn die Schnittstelle antwortet, die Version übereinstimmen.
+func loadNCSame(s loadNCSnapshot) bool {
+	if !s.Agent.Local {
+		return false
+	}
+	if s.InfoErr == "" && s.Info.Version != s.Agent.Version {
+		return false
+	}
+	u, err := url.Parse(strings.TrimSpace(os.Getenv("PDH_NEXTCLOUD_BASEURL")))
+	if err != nil || u.Hostname() == "" {
+		return false
+	}
+	for _, host := range s.Agent.Hosts {
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+		if strings.EqualFold(strings.Trim(host, "[]"), u.Hostname()) {
+			return true
+		}
+	}
+	return false
 }
 
 // loadNCLast: der gemerkte Abruf, ohne selbst zu fragen (Widget).
@@ -201,21 +277,22 @@ func loadNCCronLevel(minutes float64) string {
 
 func loadNCMetrics(s loadNCSnapshot, now time.Time) []sysload.Metric {
 	var m []sysload.Metric
-	add := func(k string, v int64) {
-		if v > 0 {
-			m = append(m, sysload.Metric{Key: k, Value: float64(v)})
-		}
+	add := func(k string, v int64) { m = append(m, sysload.Metric{Key: k, Value: float64(v)}) }
+	// Werte vom Rechner nur, wenn er nachweislich die angebundene Nextcloud trägt; 0 ist ein Messwert
+	same := loadNCSame(s)
+	if same && !s.Agent.DataAt.IsZero() {
+		add("nc.data", s.Agent.DataBytes)
 	}
-	add("nc.data", s.Agent.DataBytes)
-	free := s.Agent.FreeBytes
-	if free == 0 && s.Info.FreeSpace != nil {
-		free = *s.Info.FreeSpace
+	switch {
+	case same && s.Agent.FreeBytes != nil:
+		add("nc.free", *s.Agent.FreeBytes)
+	case s.Info.FreeSpace != nil:
+		add("nc.free", *s.Info.FreeSpace)
 	}
-	add("nc.free", free)
 	if s.Info.Active1h != nil {
-		m = append(m, sysload.Metric{Key: "nc.active", Value: float64(*s.Info.Active1h)})
+		add("nc.active", *s.Info.Active1h)
 	}
-	if age, ok := loadNCCronAge(s.Agent, now); ok {
+	if age, ok := loadNCCronAge(s.Agent, now); ok && same {
 		m = append(m, sysload.Metric{Key: "nc.cron_age", Value: age})
 	}
 	return m
@@ -230,5 +307,8 @@ func (h *Handler) loadNCRun(ctx context.Context, now time.Time) {
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
 	s := h.loadNC(ctx, loadNCFresh)
+	if ctx.Err() != nil {
+		return
+	}
 	h.loadWarn(loadStoreMetrics(ctx, h.db, loadNCNode, loadNCMetrics(s, now), now), "werte der nextcloud nicht gespeichert")
 }

@@ -582,7 +582,7 @@ func (h *Handler) serverLoadRender(w http.ResponseWriter, r *http.Request, tuneE
 			one("Freier Platz", "B", "nc.free")
 			one("Aktive Benutzer (letzte Stunde)", "", "nc.active")
 			one("Minuten seit dem letzten Lauf der Hintergrundaufgaben", "", "nc.cron_age")
-			if self := h.loadSelf(); d.NC.Local && self != "" {
+			if self := h.loadSelf(); d.NC.Local && !d.NC.Split && self != "" {
 				php, err := h.loadHistory(ctx, self, d.Range, now, []string{"svc.cpu:PHP", "svc.mem:PHP"}, nil)
 				h.loadWarn(err, "verlauf von php nicht lesbar")
 				history = php

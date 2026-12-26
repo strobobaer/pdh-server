@@ -36,21 +36,27 @@ U="$(stat -c %U occ)"
 if [[ "$U" == root || "$U" == UNKNOWN ]]; then echo ROOTOCC; exit 0; fi
 occ() { timeout 20 runuser -u "$U" -- php occ "$@" 2>/dev/null; }
 DATA="$(occ config:system:get datadirectory || true)"
+# Woran die Zählung gebunden ist: Verzeichnis, Datenordner und Kennung der Installation
+echo "DIR=$D"
+echo "DATADIR=$DATA"
+echo "ID=$(occ config:system:get instanceid || true)"
 `
 
-const ncLoadScript = ncFind + `echo "DIR=$D"
+const ncLoadScript = ncFind + `occ config:system:get trusted_domains | sed 's/^/HOST=/' || true
 echo "VERSION=$(occ config:system:get version || true)"
 echo "LASTCRON=$(occ config:app:get core lastcron || true)"
 echo "MODE=$(occ config:app:get core backgroundjobs_mode || true)"
 if [[ "$DATA" == /?* ]]; then
-    runuser -u "$U" -- df -Pk -- "$DATA" 2>/dev/null | awk 'NR==2 {print "FREEKB="$4}' || true
+    timeout 20 runuser -u "$U" -- df -Pk -- "$DATA" 2>/dev/null | awk 'NR==2 {print "FREEKB="$4}' || true
 fi
 `
 
 const ncCountScript = ncFind + `[[ "$DATA" == /?* ]] || { echo "kein Datenordner"; exit 1; }
 slow=(nice -n 19)
 if command -v ionice >/dev/null 2>&1; then slow+=(ionice -c 3); fi
-kb="$("${slow[@]}" timeout 3600 runuser -u "$U" -- du -skx -- "$DATA" 2>/dev/null | awk 'END {print $1}' || true)"
+# nur ein vollständiger Lauf zählt: meldet du Lesefehler oder greift die Zeitgrenze, ist die Teilsumme wertlos
+out="$("${slow[@]}" timeout 3600 runuser -u "$U" -- du -skx -- "$DATA" 2>/dev/null)" || { echo "Zählung nicht fertig"; exit 1; }
+kb="${out%%[!0-9]*}"
 [[ "$kb" =~ ^[0-9]+$ ]] || { echo "Zählung nicht fertig"; exit 1; }
 echo "DATAKB=$kb"
 `
@@ -68,6 +74,7 @@ type ncCount struct {
 	At     time.Time `json:"at"`
 	Tried  time.Time `json:"tried"`
 	Failed bool      `json:"failed"`
+	Key    string    `json:"key"` // Verzeichnis, Datenordner und Kennung, zu denen die Zahl gehört
 }
 
 type ncLoadReply struct {
@@ -77,7 +84,8 @@ type ncLoadReply struct {
 	Version   string    `json:"version,omitempty"`
 	LastCron  int64     `json:"lastcron,omitempty"` // Unix-Zeit
 	CronMode  string    `json:"cron_mode,omitempty"`
-	FreeBytes int64     `json:"free_bytes,omitempty"`
+	FreeBytes *int64    `json:"free_bytes,omitempty"` // nil = nicht ermittelt; 0 = voll
+	Hosts     []string  `json:"hosts,omitempty"`      // trusted_domains: zum Abgleich mit der angebundenen Nextcloud
 	DataBytes int64     `json:"data_bytes,omitempty"`
 	DataAt    time.Time `json:"data_at,omitzero"`
 	DataNote  string    `json:"data_note,omitempty"` // warum es keine Größe gibt
@@ -97,7 +105,9 @@ func (a *updateAgent) ncLoadExec(ctx context.Context, script string) ([]byte, er
 	if a.ncLoadRun != nil {
 		return a.ncLoadRun(ctx, script, env)
 	}
-	return a.hostCommandEnv(ctx, false, script, env).Output()
+	cmd := a.hostCommandEnv(ctx, false, script, env)
+	cmd.WaitDelay = 5 * time.Second // ein Kindprozess, der die Ausgabe offen hält, blockiert nicht endlos
+	return cmd.Output()
 }
 
 func (a *updateAgent) ncCountFile() string {
@@ -105,13 +115,16 @@ func (a *updateAgent) ncCountFile() string {
 }
 
 // ncCountState liefert den Stand der Zählung und stößt nachts eine neue an.
-func (a *updateAgent) ncCountState(now time.Time) ncCount {
+func (a *updateAgent) ncCountState(now time.Time, key string) ncCount {
 	s := &a.ncLoad
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.loaded {
 		s.loaded = true
 		ncReadState(a.ncCountFile(), &s.count)
+	}
+	if s.count.Key != key { // andere Installation oder anderer Datenordner: die alte Zahl gilt nicht
+		s.count = ncCount{Key: key}
 	}
 	if h := now.Hour(); h >= ncCountFrom && h < ncCountUntil && !s.running && now.Sub(s.count.Tried) >= ncCountPause {
 		s.running, s.count.Tried = true, now
@@ -129,12 +142,17 @@ func (a *updateAgent) ncCountRun(started time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.running = false
+	if key := ncKey(ncFields(out)); key != s.count.Key {
+		return // während der Zählung umgezogen: verwerfen
+	}
 	s.count.Failed = err != nil || perr != nil
 	if !s.count.Failed {
 		s.count.Bytes, s.count.At = kb*1024, started
 	}
 	_ = writeStateJSON(a.ncCountFile(), s.count)
 }
+
+func ncKey(f map[string]string) string { return f["DIR"] + "|" + f["DATADIR"] + "|" + f["ID"] }
 
 func ncFields(out []byte) map[string]string {
 	m := map[string]string{}
@@ -170,13 +188,19 @@ func (a *updateAgent) ncLoadHandler(w http.ResponseWriter, r *http.Request) {
 	v := ncLoadReply{OK: true, Local: true, Version: f["VERSION"], CronMode: f["MODE"]}
 	v.LastCron, _ = strconv.ParseInt(f["LASTCRON"], 10, 64)
 	if kb, err := strconv.ParseInt(f["FREEKB"], 10, 64); err == nil {
-		v.FreeBytes = kb * 1024
+		free := kb * 1024
+		v.FreeBytes = &free
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		if h, ok := strings.CutPrefix(strings.TrimSpace(line), "HOST="); ok && h != "" && len(v.Hosts) < 30 {
+			v.Hosts = append(v.Hosts, h)
+		}
 	}
 	now := time.Now()
 	if a.clock != nil {
 		now = a.clock()
 	}
-	c := a.ncCountState(now)
+	c := a.ncCountState(now, ncKey(f))
 	switch {
 	case !c.At.IsZero() && now.Sub(c.At) <= ncCountMaxAge:
 		v.DataBytes, v.DataAt = c.Bytes, c.At

@@ -121,7 +121,8 @@ func TestServerLoadCacheSectionAndTune(t *testing.T) {
 		"revert":{"maxmemory_mb":32,"policy":"allkeys-lru"},"history":[{"at":"2026-12-20T10:00:00Z","by":"Max","from":{"maxmemory_mb":32,"policy":"allkeys-lru"},"to":{"maxmemory_mb":64,"policy":"allkeys-lru"}}]}`)
 	_, body = loadGetPage(h, admin, path)
 	loadWant(t, body, "legt im Zwischenspeicher bisher nichts ab", "1.0 MB / 64.0 MB", "Optimierung", `name="maxmemory_mb" min="16" max="1000"`, "Zurücksetzen auf 32 MB", "Sicherheitsregel", "Verlauf der Änderungen", "<polyline")
-	// Widget: zusätzliche Ampel
+	// Widget: zusätzliche Ampel – der letzte Messpunkt, nicht das Mittel des Zeitabschnitts
+	e.exec(`UPDATE server_load_minute SET value = 90 WHERE node = 'lokal' AND metric = 'cache.used_pct' AND at = $1`, now.Add(-2*time.Minute))
 	lights, err := h.loadWidgetExtra(e.ctx, loadSingleNode, loadRange{Span: 24 * time.Hour, Bucket: 30 * time.Minute}, time.Now(), nil)
 	e.must(err)
 	if len(lights) != 1 || lights[0].Label != "Zwischenspeicher" || lights[0].Value != "2 %" {
@@ -207,7 +208,7 @@ func TestServerLoadNextcloudSection(t *testing.T) {
 	_, body = loadGetPage(h, admin, path)
 	loadWant(t, body, "30.0.4.1", "Update-Agenten aktualisieren")
 
-	agent.set("GET /v1/nextcloud/load", `{"ok":true,"local":true,"version":"30.0.4","lastcron":`+strconv.FormatInt(time.Now().Add(-3*time.Minute).Unix(), 10)+`,"cron_mode":"cron","free_bytes":10737418240,"data_bytes":2147483648,"data_at":"2026-12-26T02:00:00Z"}`)
+	agent.set("GET /v1/nextcloud/load", `{"ok":true,"local":true,"version":"30.0.4.1","hosts":["127.0.0.1"],"lastcron":`+strconv.FormatInt(time.Now().Add(-3*time.Minute).Unix(), 10)+`,"cron_mode":"cron","free_bytes":10737418240,"data_bytes":2147483648,"data_at":"2026-12-26T02:00:00Z"}`)
 	h.srvLoad.nc.snap = loadNCSnapshot{}
 	now := time.Now().UTC().Truncate(time.Minute)
 	h.loadNCRun(e.ctx, now)
@@ -230,6 +231,11 @@ func TestServerLoadNextcloudSection(t *testing.T) {
 	if len(lights) != 1 || lights[0].Label != "Nextcloud" || lights[0].Level != "ok" {
 		t.Fatalf("%+v", lights)
 	}
+	// eine andere Nextcloud auf diesem Server: getrennt und beschriftet
+	agent.set("GET /v1/nextcloud/load", `{"ok":true,"local":true,"version":"29.0.0.1","hosts":["127.0.0.1"],"free_bytes":0}`)
+	h.srvLoad.nc.snap = loadNCSnapshot{}
+	_, body = loadGetPage(h, admin, path)
+	loadWant(t, body, "nicht nachweislich die angebundene", "Nextcloud auf diesem Server", "Angebundene Nextcloud")
 	// Datenbank: Vorschläge nur mit Verwalten
 	_, body = loadGetPage(h, admin, "/admin/auslastung/datenbank")
 	loadWant(t, body, "Das PDH ändert an der Datenbank nichts", "Optimierung")

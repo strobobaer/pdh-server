@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"pdh/internal/core/sysload"
 )
 
@@ -113,10 +115,11 @@ func (h *Handler) loadCacheViewFor(ctx context.Context, lang string, manage, can
 
 // ── Nextcloud ────────────────────────────────────────────────
 
-type loadNCItem struct{ Label, Value, Note, Level string }
+type loadNCItem struct{ Label, Value, Note, Level, Source string } // Source nur bei getrennter Anzeige
 
 type loadNCView struct {
 	Connected, Local bool
+	Split            bool // Nextcloud auf diesem Server ist nicht nachweislich die angebundene
 	Stamp            string
 	Items            []loadNCItem
 }
@@ -142,6 +145,18 @@ func loadNCViewOf(lang string, s loadNCSnapshot, php *sysload.Service, now time.
 	if !s.Connected {
 		return v
 	}
+	v.Split = s.Agent.Local && !loadNCSame(s)
+	source := "" // Herkunft der folgenden Werte, nur bei getrennter Anzeige
+	here := func() {
+		if v.Split {
+			source = "Nextcloud auf diesem Server"
+		}
+	}
+	there := func() {
+		if v.Split {
+			source = "Angebundene Nextcloud"
+		}
+	}
 	v.Stamp = s.At.In(workLocation).Format("02.01.2006 15:04")
 	const na = "nicht verfügbar"
 	add := func(label, value, note, level string) {
@@ -150,7 +165,7 @@ func loadNCViewOf(lang string, s loadNCSnapshot, php *sysload.Service, now time.
 		} else {
 			note = ""
 		}
-		v.Items = append(v.Items, loadNCItem{label, value, note, level})
+		v.Items = append(v.Items, loadNCItem{label, value, note, level, source})
 	}
 	// warum es die Werte des Agenten nicht gibt
 	why := s.AgentErr
@@ -170,6 +185,7 @@ func loadNCViewOf(lang string, s loadNCSnapshot, php *sysload.Service, now time.
 			mem = humanSize(int64(*php.Mem))
 		}
 	}
+	here()
 	add("PHP: Prozessor", cpu, phpWhy, "")
 	add("PHP: Arbeitsspeicher", mem, phpWhy, "")
 
@@ -182,20 +198,33 @@ func loadNCViewOf(lang string, s loadNCSnapshot, php *sysload.Service, now time.
 	}
 	add("Größe des Datenordners", data, dataWhy, "")
 
-	free := ""
-	switch {
-	case s.Agent.FreeBytes > 0:
-		free = humanSize(s.Agent.FreeBytes)
-	case s.Info.FreeSpace != nil:
-		free = humanSize(*s.Info.FreeSpace)
+	agentFree := ""
+	if s.Agent.FreeBytes != nil {
+		agentFree = humanSize(*s.Agent.FreeBytes)
 	}
-	add("Freier Platz", free, infoWhy, "")
-
-	version := s.Info.Version
-	if version == "" {
-		version = s.Agent.Version
+	infoFree := ""
+	if s.Info.FreeSpace != nil {
+		infoFree = humanSize(*s.Info.FreeSpace)
 	}
-	add("Version", version, infoWhy, "")
+	if v.Split {
+		add("Freier Platz", agentFree, why, "")
+		add("Version", s.Agent.Version, why, "")
+		there()
+		add("Freier Platz", infoFree, infoWhy, "")
+		add("Version", s.Info.Version, infoWhy, "")
+		here()
+	} else {
+		free := agentFree
+		if free == "" {
+			free = infoFree
+		}
+		add("Freier Platz", free, infoWhy, "")
+		version := s.Info.Version
+		if version == "" {
+			version = s.Agent.Version
+		}
+		add("Version", version, infoWhy, "")
+	}
 
 	cron, cronWhy, level := "", why, ""
 	if s.Agent.Local {
@@ -209,6 +238,7 @@ func loadNCViewOf(lang string, s loadNCSnapshot, php *sysload.Service, now time.
 	}
 	add("Letzter Lauf der Hintergrundaufgaben", cron, cronWhy, level)
 
+	there()
 	count := func(label string, n *int64) {
 		val := ""
 		if n != nil {
@@ -234,16 +264,22 @@ func (h *Handler) loadWidgetExtra(ctx context.Context, node string, rg loadRange
 			return nil, err
 		}
 		p := hist["cache.used_pct"]
+		// der Wert „jetzt“ ist der letzte Messpunkt, nicht das Mittel des letzten Zeitabschnitts
 		var used *float64
-		if len(p) > 0 && now.Sub(p[len(p)-1].At) <= rg.Bucket+loadStale {
-			used = &p[len(p)-1].Avg
+		var last float64
+		switch err := h.db.QueryRow(ctx, `SELECT value FROM server_load_minute WHERE node = $1 AND metric = 'cache.used_pct' AND at >= $2 ORDER BY at DESC LIMIT 1`,
+			node, now.Add(-loadStale)).Scan(&last); {
+		case err == nil:
+			used = &last
+		case !errors.Is(err, pgx.ErrNoRows):
+			return nil, err
 		}
 		out = append(out, loadLight{loadTileFor("Zwischenspeicher", "ti-bolt", "", "%", used, rules, ""), loadSpark(p, now)})
 	}
 	if loadNCConnected() {
 		t := loadTile{Label: "Nextcloud", Icon: "ti-cloud", Level: "none", Value: "nicht verfügbar"}
 		if s := h.loadNCLast(); s.Connected && now.Sub(s.At) <= loadNCStale {
-			if age, ok := loadNCCronAge(s.Agent, now); ok && s.Agent.Local {
+			if age, ok := loadNCCronAge(s.Agent, now); ok && loadNCSame(s) {
 				t.Value, t.Level, t.Sub = loadDuration(age*60), "", "seit dem letzten Lauf der Hintergrundaufgaben"
 				if s.Agent.CronMode == "cron" {
 					t.Level = loadNCCronLevel(age)

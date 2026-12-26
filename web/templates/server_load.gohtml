@@ -134,8 +134,9 @@
   {{else if eq .Section "nextcloud"}}
     {{if not .NC.Connected}}<div class="sl-msg">{{t "Es ist keine Nextcloud angebunden – es wird nichts gemessen."}}</div>{{else}}
     <p class="sl-note">{{t "Stand"}} {{.NC.Stamp}}</p>
+    {{if .NC.Split}}<div class="sl-msg warn"><i class="ti ti-alert-circle"></i> {{t "Die Nextcloud auf diesem Server ist nicht nachweislich die angebundene. Die Werte stehen getrennt."}}</div>{{end}}
     <div class="sl-tiles">
-      {{range .NC.Items}}<div class="sl-tile"><div class="sl-name">{{t .Label}}</div>
+      {{range .NC.Items}}<div class="sl-tile"><div class="sl-name">{{t .Label}}</div>{{if .Source}}<div class="sl-note">{{t .Source}}</div>{{end}}
         {{if eq .Value "nicht verfügbar"}}<div class="sl-note">{{t "nicht verfügbar"}}{{if .Note}} – {{.Note}}{{end}}</div>{{else}}<div class="sl-val">{{.Value}}</div>{{end}}
         {{template "sl-state" .Level}}</div>{{end}}
     </div>
@@ -225,8 +226,9 @@
     <p class="sl-note">{{.Basis}}</p>
     {{if .Command}}
       <p>{{t "Befehl zum Kopieren (am Datenbankserver):"}}</p><pre>{{.Command}}</pre>
-      {{if .Restart}}<div class="sl-msg warn"><i class="ti ti-alert-circle"></i> {{t "Der Neustart der Datenbank unterbricht alle kurz. Im Verbund die Befehle auf beiden Servern ausführen, zuerst am passiven."}}</div>
-      {{else}}<p class="sl-note">{{t "Im Verbund die Befehle auf beiden Servern ausführen."}}</p>{{end}}
+      {{if .Restart}}<div class="sl-msg warn"><i class="ti ti-alert-circle"></i> {{t "Der Neustart der Datenbank unterbricht alle kurz."}}</div>
+      {{end}}
+      <p class="sl-note"><i class="ti ti-server"></i> {{t "Vorschlag und Befehle gelten für die Datenbank dieses Servers (%s). Im Verbund übernimmt der andere Server sie nicht." .Host}}</p>
       <p class="sl-note">{{t "Zurücknehmen:"}}</p><pre>{{.Undo}}</pre>
       <p class="sl-note">{{t "Startet die Datenbank nach der Änderung nicht, die neue Zeile in postgresql.auto.conf im Datenordner entfernen."}}</p>
     {{end}}{{end}}
