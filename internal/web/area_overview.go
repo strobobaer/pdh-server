@@ -50,7 +50,7 @@ var overviewDefs = func() []WidgetDef {
 // overviewDefaultTypes: Vorgabe im Programm je Bereich (Typ, Breite 1–4, Bereich für Schnellstart).
 var overviewDefaultTypes = map[string][]string{
 	"vorgaenge":  {"stat_faults", "stat_tickets", "stat_maintenance", "stat_my_tasks", "list_faults", "list_mine", "list_downtimes", "list_planned_stops", "list_setups", "list_overhauls"},
-	"anlagen":    {"stat_faults", "stat_obligations", "list_obligations", "list_it", "list_faults", "list_downtimes", "list_planned_stops"},
+	"anlagen":    {"stat_plant_state", "stat_faults", "stat_tickets", "stat_maintenance", "stat_obligations", "list_plant_hot", "list_downtimes", "list_obligations", "list_faults", "list_planned_stops", "list_chamber_failures", "list_it"},
 	"material":   {"stat_stock", "stat_purchases", "list_stock", "list_purchases", "quickstart"},
 	"messmittel": {"stat_gauges", "list_gauges", "quickstart"},
 	"labor":      {"stat_lab", "list_lab", "quickstart"},
@@ -223,6 +223,12 @@ func (h *Handler) AreaOverviewPage(w http.ResponseWriter, r *http.Request) {
 		d.WatchBoards = h.watchBoards(r.Context(), getUser(r).ID, h.canManageWatch(r))
 	}
 	d.ProjectOpts = h.timelineProjectOptions(r)
+	if key == "anlagen" && h.canViewInfra(r) { // der Anlagenbaum bleibt links
+		nodes := h.infraTreeFor(r)
+		v := buildInfraTree(infraTreeInput{Nodes: nodes, All: nodes, Lang: d.Lang})
+		v.View = "detail"
+		d.InfraFrame = &infraFrame{Page: "overview", Tree: &v}
+	}
 	h.render(w, "area_overview", d)
 }
 

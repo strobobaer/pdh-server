@@ -120,6 +120,7 @@
 
 {{if .NewFrame}}
 <!-- Liste in Baumreihenfolge; Klick klappt die Kurzansicht auf (pdh-tree.js), der Baum steht links -->
+{{with .StateFilter}}<div class="rec-msg" id="infra-state" role="status"><i class="ti ti-filter" aria-hidden="true"></i> <b>{{t .}}</b> ({{len $.Rows}}) · <a href="/infrastructure?liste=1">{{t "Alle Anlagen zeigen"}}</a> · <a href="/uebersicht/anlagen">{{t "Zur Übersicht"}}</a></div>{{end}}
 <div class="card" id="infra-list" style="padding:0;overflow-x:auto">
   <table data-list-cols="anlagen">
     <thead><tr>
@@ -128,7 +129,7 @@
     </tr></thead>
     <tbody>{{range .Rows}}{{template "infra-list-row" .}}{{end}}</tbody>
   </table>
-  {{if not .Rows}}{{if not .Error}}<div class="lb-empty"><i class="ti ti-hierarchy-2" style="font-size:var(--fs-xl);display:block;opacity:.4" aria-hidden="true"></i>{{t "Noch keine Infrastruktur vorhanden"}}</div>{{end}}{{end}}
+  {{if not .Rows}}{{if .StateFilter}}<div class="lb-empty">{{t "Keine Anlage in diesem Zustand."}}</div>{{else if not .Error}}<div class="lb-empty"><i class="ti ti-hierarchy-2" style="font-size:var(--fs-xl);display:block;opacity:.4" aria-hidden="true"></i>{{t "Noch keine Infrastruktur vorhanden"}}</div>{{end}}{{end}}
 </div>
 {{else}}
 <!-- Infrastruktur-Baum -->

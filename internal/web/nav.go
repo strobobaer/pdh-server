@@ -38,6 +38,11 @@ type navDef struct {
 
 func always(*BaseData) bool { return true }
 
+// newFrameOnly: Seiten, die es nur im neuen Rahmen gibt (nicht in der klassischen Seitenleiste).
+func newFrameOnly(show func(*BaseData) bool) func(*BaseData) bool {
+	return func(b *BaseData) bool { return b.NewFrame && show(b) }
+}
+
 // needs: Eintrag nur zeigen, wenn die Person in dem Bereich wenigstens eines dieser
 // Rechte hat (das Bereichsadministrator-Recht zählt von selbst mit). Ohne
 // Rechteprüfung, z. B. im Test, immer.
@@ -98,6 +103,7 @@ var navDefs = []navDef{
 	{navItem{"lab-plans", "/lab/plans", "ti-clipboard-list", "Prüfpläne", "lab-plans", false}, "material", needs(permLabView)},
 	{navItem{"plantwatch", "/plant-watch", "ti-eye", "Anlagen-Schnellübersicht", "plant-watch", false}, "material", func(b *BaseData) bool { return b.CanViewInfra }},
 	{navItem{"infrastructure", "/infrastructure", "ti-hierarchy-2", "Infrastruktur", "infrastructure", false}, "material", func(b *BaseData) bool { return b.CanViewInfra }},
+	{navItem{"chamberstats", chamberStatsURL, "ti-chart-bar", "Trockenkammern", "chamber-stats", false}, "material", newFrameOnly(needs(permChamberStats))},
 	{navItem{"it", "/it", "ti-server-2", "IT-Assets", "it", false}, "material", needs("it.view", "it.edit")},
 	{navItem{"vpn", "/vpn", "ti-shield-lock", "VPN Maschinennetz", "vpn", false}, "material", func(b *BaseData) bool { return b.CanVPN }},
 	{navItem{"directory", "/directory", "ti-building-factory-2", "Hersteller & Lieferanten", "directory", false}, "material", needs("directory.view", "directory.edit", "directory.credentials")},

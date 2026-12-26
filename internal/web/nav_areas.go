@@ -16,6 +16,7 @@ import (
 type navArea struct {
 	Key, Label, Icon string
 	Items            []navItem
+	start            string // Ziel des Bereichsknopfs statt der ersten Unterseite (Übersicht)
 }
 
 // navAreaDefs: feste Zuordnung aller Menüeinträge (Schlüssel aus navDefs). Die
@@ -26,7 +27,7 @@ var navAreaDefs = []struct {
 }{
 	{"start", "Start", "ti-home", []string{"time", "dashboard", "leitstand"}},
 	{"vorgaenge", "Vorgänge", "ti-list-details", []string{"faults", "tickets", "tasks", "maintenance", "setup", "downtime", "kvp", "projects", "mailin"}},
-	{"anlagen", "Anlagen", "ti-building-factory-2", []string{"infrastructure", "plantwatch", "it", "vpn", "esppdh", "energy"}},
+	{"anlagen", "Anlagen", "ti-building-factory-2", []string{"infrastructure", "plantwatch", "chamberstats", "it", "vpn", "esppdh", "energy"}},
 	{"material", "Material", "ti-package", []string{"inventory", "inventory-boms", "inventory-book", "inventory-transfer", "inventory-stocktake", "bm", "storage", "inventory-movements", "inventory-stock-at", "inventory-ledger-audit", "procurement", "purchases", "directory"}},
 	{"messmittel", "Messmittel", "ti-ruler-measure", []string{"gauges"}},
 	{"labor", "Labor", "ti-flask", []string{"lab", "lab-plans"}},
@@ -119,6 +120,9 @@ func sanitizePinKeys(in []string) []string {
 // Home: Ziel des Bereichsknopfs – die erste Unterseite, die nicht in mehreren Bereichen
 // steht (Start → Dashboard statt Zeiterfassung).
 func (a navArea) Home() navItem {
+	if a.start != "" {
+		return navItem{Key: "uebersicht", Href: a.start}
+	}
 	for _, it := range a.Items {
 		if !navSharedItems[it.Key] {
 			return it
@@ -249,6 +253,11 @@ func buildAreasAssigned(b *BaseData, prefs uiAreaPrefs, want string, asg navAssi
 				}
 				a.Items = append(a.Items, it)
 			}
+		}
+		// Anlagen: der Bereich beginnt mit seiner Übersicht (wie die Benutzerverwaltung); die Liste
+		// bleibt unter /infrastructure
+		if def.Key == "anlagen" && b.NewFrame && b.CanViewInfra && b.UserName != "" && !b.IsSystemUser && !b.IsBoardVisit {
+			a.start = overviewPlantsURL
 		}
 		if len(a.Items) > 0 {
 			byKey[def.Key] = a

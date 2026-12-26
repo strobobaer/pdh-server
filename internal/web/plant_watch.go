@@ -188,36 +188,52 @@ func (h *Handler) watchStatsFor(ctx context.Context, ids []string, cs constructi
 	if len(ids) == 0 || h.db == nil {
 		return out
 	}
-	rows, err := h.db.Query(ctx, `WITH RECURSIVE sub AS (
+	rows, err := h.db.Query(ctx, watchStatsSQL(`WITH RECURSIVE sub AS (
 			SELECT id AS root, id FROM infrastructure WHERE id = ANY($1::text[]::uuid[])
 			UNION ALL
 			SELECT s.root, i.id FROM sub s JOIN infrastructure i ON i.parent_id = s.id WHERE i.active AND i.id <> ALL($2::uuid[])
-		)
+		)`, watchStatsCond{}), ids, cs.blockedIDs())
+	if err != nil {
+		componentLog("schnelluebersicht").Warn().Err(err).Msg("kennzahlen")
+		return out
+	}
+	scanWatchStats(rows, out)
+	return out
+}
+
+// watchStatsCond: Zusatzbedingungen (" AND …") je Quelle der Kennzahlen – z. B. die Sicht einer Person
+// (Übersicht Anlagen, plant_overview.go). Aliase: Störungen wf, Wartung wm, Prüfungen wo, Tickets wt,
+// Aufgaben wa, Rüstzeiten ws, Tickets der nOK-Meldungen an der Anlage y.
+type watchStatsCond struct{ Fault, Maint, Oblig, Ticket, Task, Setup, Nok string }
+
+// watchStatsSQL: die eine Abfrage der Ampelzahlen. sub liefert die CTE sub(root, id); je root summiert.
+func watchStatsSQL(sub string, c watchStatsCond) string {
+	return sub + `
 		SELECT s.root::text, COALESCE(SUM(f.n), 0), COALESCE(SUM(f.crit), 0), COALESCE(SUM(m.n), 0), COALESCE(SUM(o.n), 0), COALESCE(SUM(c.n), 0),
 			COALESCE(SUM(t.n), 0), COALESCE(SUM(t.crit), 0), COALESCE(SUM(a.n), 0), COALESCE(SUM(r.n), 0), COALESCE(SUM(k.n), 0),
 			COALESCE(SUM(f.p), 0) + COALESCE(SUM(t.p), 0) + COALESCE(SUM(a.p), 0)
 		FROM sub s
 		LEFT JOIN (SELECT infrastructure_id, COUNT(*) FILTER (WHERE NOT planned_offhours) n,
-			COUNT(*) FILTER (WHERE severity = 'critical' AND NOT planned_offhours) crit, COUNT(*) FILTER (WHERE planned_offhours) p FROM faults
-			WHERE status IN ('detected','analyzing','in_progress','pending') AND archived_at IS NULL GROUP BY 1) f ON f.infrastructure_id = s.id
-		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM maintenance_tasks
-			WHERE status::text IN ('open','in_progress') AND archived_at IS NULL AND due_date::date < CURRENT_DATE GROUP BY 1) m ON m.infrastructure_id = s.id
-		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM infra_obligations WHERE next_due < CURRENT_DATE AND kind <> 'cybersecurity' AND status <> 'superseded' GROUP BY 1) o ON o.infrastructure_id = s.id
+			COUNT(*) FILTER (WHERE severity = 'critical' AND NOT planned_offhours) crit, COUNT(*) FILTER (WHERE planned_offhours) p FROM faults wf
+			WHERE status IN ('detected','analyzing','in_progress','pending') AND archived_at IS NULL` + c.Fault + ` GROUP BY 1) f ON f.infrastructure_id = s.id
+		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM maintenance_tasks wm
+			WHERE status::text IN ('open','in_progress') AND archived_at IS NULL AND due_date::date < CURRENT_DATE` + c.Maint + ` GROUP BY 1) m ON m.infrastructure_id = s.id
+		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM infra_obligations wo WHERE next_due < CURRENT_DATE AND kind <> 'cybersecurity' AND status <> 'superseded'` + c.Oblig + ` GROUP BY 1) o ON o.infrastructure_id = s.id
 		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM infra_components WHERE nok GROUP BY 1) c ON c.infrastructure_id = s.id
 		LEFT JOIN (SELECT infrastructure_id, COUNT(*) FILTER (WHERE NOT planned_offhours) n,
-			COUNT(*) FILTER (WHERE priority::text = 'critical' AND NOT planned_offhours) crit, COUNT(*) FILTER (WHERE planned_offhours) p FROM tickets
-			WHERE status::text IN ('open','in_progress','pending') AND archived_at IS NULL GROUP BY 1) t ON t.infrastructure_id = s.id
-		LEFT JOIN (SELECT infrastructure_id, COUNT(*) FILTER (WHERE NOT planned_offhours) n, COUNT(*) FILTER (WHERE planned_offhours) p FROM tasks
-			WHERE status::text IN ('open','in_progress','pending') AND archived_at IS NULL GROUP BY 1) a ON a.infrastructure_id = s.id
-		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM setup_times
-			WHERE status = 'running' AND archived_at IS NULL GROUP BY 1) r ON r.infrastructure_id = s.id
-		LEFT JOIN (SELECT y.infrastructure_id, COUNT(*) n FROM infra_nok_tickets x JOIN tickets y ON y.id = x.ticket_id
-			WHERE x.kind = '' AND y.status::text IN ('open','in_progress','pending') AND y.archived_at IS NULL GROUP BY 1) k ON k.infrastructure_id = s.id
-		GROUP BY s.root`, ids, cs.blockedIDs())
-	if err != nil {
-		componentLog("schnelluebersicht").Warn().Err(err).Msg("kennzahlen")
-		return out
-	}
+			COUNT(*) FILTER (WHERE priority::text = 'critical' AND NOT planned_offhours) crit, COUNT(*) FILTER (WHERE planned_offhours) p FROM tickets wt
+			WHERE status::text IN ('open','in_progress','pending') AND archived_at IS NULL` + c.Ticket + ` GROUP BY 1) t ON t.infrastructure_id = s.id
+		LEFT JOIN (SELECT infrastructure_id, COUNT(*) FILTER (WHERE NOT planned_offhours) n, COUNT(*) FILTER (WHERE planned_offhours) p FROM tasks wa
+			WHERE status::text IN ('open','in_progress','pending') AND archived_at IS NULL` + c.Task + ` GROUP BY 1) a ON a.infrastructure_id = s.id
+		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM setup_times ws
+			WHERE status = 'running' AND archived_at IS NULL` + c.Setup + ` GROUP BY 1) r ON r.infrastructure_id = s.id
+		LEFT JOIN (SELECT x.infrastructure_id, COUNT(*) n FROM infra_nok_tickets x JOIN tickets y ON y.id = x.ticket_id
+			WHERE x.kind = '' AND y.status::text IN ('open','in_progress','pending') AND y.archived_at IS NULL` + c.Nok + ` GROUP BY 1) k ON k.infrastructure_id = s.id
+		GROUP BY s.root`
+}
+
+// scanWatchStats liest das Ergebnis von watchStatsSQL und schließt die Zeilen.
+func scanWatchStats(rows pgx.Rows, out map[string]watchStats) {
 	defer rows.Close()
 	for rows.Next() {
 		var id string
@@ -227,7 +243,6 @@ func (h *Handler) watchStatsFor(ctx context.Context, ids []string, cs constructi
 			out[id] = s
 		}
 	}
-	return out
 }
 
 // watchEnergyRe: Bezeichnungen von Import-Zuordnungen, die als Energiewerte gelten.

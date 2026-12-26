@@ -81,7 +81,7 @@ func pageTemplateLabel(t pageTemplate) string {
 // ausdrücklich hier, ohne stillen Rückfall (TestEveryPageExactlyOneTemplate).
 var pageTemplateOf = map[string]pageTemplate{
 	// Cockpit
-	"dashboard": tplCockpit, "leitstand": tplCockpit, "plantwatch": tplCockpit, "statistics": tplCockpit,
+	"dashboard": tplCockpit, "leitstand": tplCockpit, "plantwatch": tplCockpit, "chamberstats": tplCockpit, "statistics": tplCockpit,
 	// Liste
 	"assignments": tplListe, "chat": tplListe, "tickets": tplListe, "faults": tplListe, "maintenance": tplListe,
 	"tasks": tplListe, "projects": tplListe, "kvp": tplListe, "setup": tplListe, "downtime": tplListe, "time": tplListe,

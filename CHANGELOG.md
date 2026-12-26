@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.440] – 2026-12-26
+
+### Neu
+- Der Bereich Anlagen beginnt in der neuen Oberfläche mit einer Übersicht: Anlagen nach Rot, Gelb, Grün und Stillstand, die auffälligsten Anlagen, offene Störungen und Tickets, fällige Wartungen und Prüfungen; jede Zahl führt in die passende Liste.
+- Neue Seite „Trockenkammern“ mit Vergleich der Kammern, Ausfällen je Motor und Bauteilgruppe, Monatsverlauf, Dauer bis zur Behebung, Ursachen, wiederkehrenden Ausfällen und letzten Wechseln, samt Export als CSV und Excel.
+- Neue Dashboard-Widgets „Anlagen nach Zustand“, „Auffälligste Anlagen“ und „Trockenkammern: Ausfälle“.
+
+### Sicherheit
+- Die Statistik Trockenkammern hat ein eigenes Recht; es bekommt, wer bisher Anlagen und Auswertungen sieht (in der engeren der beiden Abteilungen, Einzelverbote gelten weiter), sowie die Bereichsverwaltung der Anlagen.
+
 ## [0.82.439] – 2026-12-26
 
 ### Neu

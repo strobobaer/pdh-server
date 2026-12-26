@@ -1,6 +1,7 @@
 package web
 
 import (
+	"slices"
 	"context"
 	"errors"
 	"net/http"
@@ -40,6 +41,7 @@ type InfraPageData struct {
 	// Haken „als Anlage im Bau anlegen“ (construction_switch.go; nur mit Schalter und Sonderrecht)
 	ConstructionCreate constructionCreateView
 	Rows               []infraListRow // neuer Rahmen: Liste in der Mitte (infra_tree.go)
+	StateFilter        string         // Überschrift der nach Zustand gefilterten Liste (?zustand=, plant_overview.go)
 	// ?new=<typ>&parent=<id>: Formular Infrastruktur hinzufügen vorbelegt öffnen (nur mit CanEditInfra)
 	NewType, NewParent string
 }
@@ -286,6 +288,19 @@ func (h *Handler) Infrastructure(w http.ResponseWriter, r *http.Request) {
 		data.Rows = infraListRows(data.Tree)
 		for i := range data.Rows { // der Kategorie-Filter geht beim Oeffnen nicht verloren
 			data.Rows[i].URL = infraTreeURL(data.Rows[i].ID, q.Get("tag"))
+		}
+		if state := q.Get("zustand"); state != "" { // aus der Übersicht: genau die gezählten Anlagen
+			o, err := h.plantOverviewFor(r)
+			if ids, ok := o.idsIn(state); ok {
+				if err != nil {
+					data.Error = infraErrText(err)
+				}
+				data.StateFilter = plantStateLabel[state]
+				data.Rows = slices.DeleteFunc(data.Rows, func(x infraListRow) bool { return !ids[x.ID] })
+				for i := range data.Rows {
+					data.Rows[i].Depth = 0
+				}
+			}
 		}
 		if q.Get("export") == "csv" {
 			writeInfraCSV(w, data.Rows, data.Lang)
