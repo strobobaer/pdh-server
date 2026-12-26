@@ -180,7 +180,7 @@ func histReq(u *users.User, infra string) *http.Request {
 // histRefLabels: Einträge im Auswahlfeld „Bezug zu einem Vorgang“ der Anlage.
 func histRefLabels(e *histEnv, u *users.User, infra string) string {
 	var s []string
-	for _, o := range e.h.infraCommentRefOptions(histReq(u, infra), infra, e.h.infraHistorySightOf(histReq(u, infra))) {
+	for _, o := range e.h.infraCommentRefOptions(histReq(u, infra), infra, e.h.infraHistorySightOf(histReq(u, infra), infra)) {
 		s = append(s, o.Label)
 	}
 	return strings.Join(s, "|")
@@ -189,7 +189,7 @@ func histRefLabels(e *histEnv, u *users.User, infra string) string {
 // histPageModules: Filter-Haken der Anlagen-Historie auf der Anlagenseite (Schlüssel).
 func histPageModules(e *histEnv, u *users.User, infra string) map[string]bool {
 	out := map[string]bool{}
-	for _, m := range e.h.infraHistoryPageModules(histReq(u, infra), infra, e.h.infraHistorySightOf(histReq(u, infra))) {
+	for _, m := range e.h.infraHistoryPageModules(histReq(u, infra), infra, e.h.infraHistorySightOf(histReq(u, infra), infra)) {
 		out[m.Key] = true
 	}
 	return out
@@ -201,8 +201,8 @@ func histDetailPage(e *histEnv, u *users.User, infra string) string {
 	req := histReq(u, infra)
 	return renderPage(e.t, e.h.tmpl, "infra_detail", InfraDetailData{
 		Node:           InfraNodeView{ID: infra, Name: "Anlage"},
-		HistoryModules: e.h.infraHistoryPageModules(req, infra, e.h.infraHistorySightOf(req)),
-		CommentRefs:    e.h.infraCommentRefOptions(req, infra, e.h.infraHistorySightOf(req)),
+		HistoryModules: e.h.infraHistoryPageModules(req, infra, e.h.infraHistorySightOf(req, infra)),
+		CommentRefs:    e.h.infraCommentRefOptions(req, infra, e.h.infraHistorySightOf(req, infra)),
 	})
 }
 
@@ -293,8 +293,8 @@ func TestInfraCommentRefsDepartment(t *testing.T) {
 	}
 }
 
-// Beteiligt ohne Ansichtsrecht der Art: canViewRec ließe den Bezug durch (beteiligt), die Regel der
-// Historie nicht – ohne die Prüfung der Art würde er gespeichert. Ein sichtbarer Bezug geht.
+// Beteiligt ohne Ansichtsrecht der Art: die Historie zeigt den eigenen Vorgang (view_scope.go), also
+// ist er auch als Bezug wählbar; ein fremder Vorgang derselben Art bleibt abgelehnt.
 func TestInfraCommentRefInvolvedWithoutKindRight(t *testing.T) {
 	e, root, fault := histViewEnv(t)
 	u := e.recordsViewer("Bea", "tickets.view")
@@ -303,8 +303,12 @@ func TestInfraCommentRefInvolvedWithoutKindRight(t *testing.T) {
 		t.Fatal("Voraussetzung: beteiligt darf die Störung ansehen (canViewRec)")
 	}
 	body, saved := histPostComment(e, u, root, "fault:"+fault)
-	if saved || !strings.Contains(body, msgInfraRefRejected) {
-		t.Errorf("beteiligt ohne faults.view: gespeichert=%v, Antwort %q", saved, body)
+	if !saved {
+		t.Errorf("beteiligt ohne faults.view: eigener Bezug abgelehnt: %q", body)
+	}
+	other := e.recordsViewer("Carl", "tickets.view")
+	if body, saved = histPostComment(e, other, root, "fault:"+fault); saved || !strings.Contains(body, msgInfraRefRejected) {
+		t.Errorf("unbeteiligt ohne faults.view: gespeichert=%v, Antwort %q", saved, body)
 	}
 	var ticket string
 	if err := e.pool.QueryRow(e.ctx, `SELECT id::text FROM tickets WHERE infrastructure_id = $1::uuid AND title = 'HT-Ticket'`, root).Scan(&ticket); err != nil {

@@ -416,3 +416,23 @@ func TestFeedMoreWriteRules(t *testing.T) {
 		t.Error("Kommentar an Anlage im Bau für Mitglied nicht sichtbar")
 	}
 }
+
+// Nur Ansichtsrecht-Einschränkung (keine Abteilung, kein Bau): die Kommentare bleiben sichtbar.
+func TestFeedMoreSightViewLimited(t *testing.T) {
+	e := newFMEnv(t)
+	u := e.roleUser("fmviews", "")
+	for _, p := range []string{permSetupView, permDowntimeView, "infrastructure.view"} {
+		e.grant(u.ID, p, "", true)
+	}
+	e.grant(u.ID, "faults.view", "", false) // eine Art eingeschränkt
+	e.warm()
+	e.exec(`INSERT INTO infrastructure_comments (infrastructure_id, ref_type, ref_id, text, created_by) VALUES ($1::uuid, 'downtime', $2::uuid, 'DTSICHT', $3::uuid)`,
+		e.infraA, e.dtA, e.other)
+	sc := e.h.deptScopeFor(e.ctx, u.ID, string(u.Role))
+	if sc == nil || len(sc.Views) == 0 || sc.limitsSight() {
+		t.Fatalf("Sicht: %+v", sc)
+	}
+	if body := e.get(u, "downtime", e.dtA, "").Body.String(); !strings.Contains(body, "DTSICHT") {
+		t.Errorf("Kommentar fehlt:\n%s", body)
+	}
+}

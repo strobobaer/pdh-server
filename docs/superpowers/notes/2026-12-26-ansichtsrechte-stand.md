@@ -40,7 +40,10 @@ Abteilungssicht wirkt (`sightCond`, `allowedIDsFor`, `recordInScope`) und in `ca
 - Zeit auf den Vorgang anderer buchen geht nur mit Sicht.
 - Projektmitglieder sehen die Vorgänge ihrer Anlagen im Bau wie Beteiligte, auch ohne Ansichtsrecht
   (Projektmodus-Entwurf 4.2; `viewCond`). **Entschieden vom Anwender am 26.12.2026.**
-- Broker sehen zusätzlich die offenen, nicht zugewiesenen Vorgänge ihrer Arten.
+- Broker sehen zusätzlich die offenen, nicht zugewiesenen Vorgänge ihrer Arten. **Fachregel, gewollt:**
+  Verteilen setzt Sehen voraus; dafür braucht der Broker kein Ansichtsrecht (Verbot an der Person und
+  Abteilung der Rolle gelten). „Ohne Zuständigen“ heißt überall dasselbe: keine Person, keine Gruppe,
+  keine weiteren Zuständigen (`record_assignees`).
 - Vorgänge ohne Zuständigen (**entschieden 26.12.2026**, vorher „W4“): Schalter
   `rights.unassigned_open` unter Verwaltung → Security, Vorgabe aus. Aus: sehen, abschließen, bebuchen
   nur mit Ansichtsrecht, als Beteiligter oder Broker. An: jede angemeldete Person; Abteilung der
@@ -52,6 +55,12 @@ Abteilungssicht wirkt (`sightCond`, `allowedIDsFor`, `recordInScope`) und in `ca
   Anhänge, Checklisten und App wie `canViewRec`; Administrator mit Stammabteilung in Liste und Detail
   gleich (auch als Beteiligter begrenzt); ähnliche Störungen nur sichtbare; Titel der
   Kalibrieraufgabe nur mit Sicht.
+- Zweite Nachprüfung: Analysetext nur, wenn alle ähnlichen Quellen sichtbar und vorhanden sind, sonst
+  Hinweis; nicht ladbare oder gelöschte Person sieht nichts, auch ohne Ausnahmen; ein gelöschter Vorgang
+  (Anhänge, Alarm, Zeiten) braucht das Ansichtsrecht ohne Abteilungsgrenze oder den Bereichsadministrator;
+  Zeit, Strg+K, Chat, Zeiten der Schnittstelle und jedes Schreiben an einem Vorgang folgen derselben Regel
+  wie seine Seite; an der Anlage zählt für Beteiligte nur, was an ihr oder darunter liegt. Ein beteiligter
+  Vorgang ist damit auch als Bezug eines Anlagen-Kommentars wählbar (er steht in der Historie).
 - Zeitmessung mit 50 000 Störungen, 2 000 Anlagen, 20 Abteilungen: Liste 5 ms, alle sichtbaren
   Kennungen 23 ms. Mit „NOT EXISTS“ je Zeile wären es 4,2 s gewesen; deshalb „NOT IN“.
 - Testaufbauten, deren Personen kein Ansichtsrecht hatten, bekommen es jetzt ausdrücklich
@@ -75,8 +84,7 @@ Abteilungssicht wirkt (`sightCond`, `allowedIDsFor`, `recordInScope`) und in `ca
    Wendungen und Folgewörter ohne Kennungen zusammen; ein Filtern je Anfrage hieße, je Person alle
    sichtbaren Kennungen zu laden und je Eintrag mitzuführen – zu teuer (galt schon vorher für die
    Abteilung der Rolle).
-9. Der Text einer gespeicherten Copilot-Analyse stützt sich auf alle ähnlichen Fälle; gefiltert wird
-   nur die Trefferliste.
+9. Die Sicht (`deptScopeForErr`) wird je Prüfung neu gebildet; je Anfrage zwischenspeichern.
 
 ## Vor dem Einspielen (Pflicht)
 

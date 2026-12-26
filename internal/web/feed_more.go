@@ -304,11 +304,11 @@ func (h *Handler) loadMoreFeed(r *http.Request, k workKind, id, all string) (wor
 	if refs := feedInfraRefs(k.Key); refs != nil {
 		// nur Kommentare an Anlagen, die für die Person nicht im Bau gesperrt sind (wie die Historie)
 		where, args := `c.ref_type = ANY($1::text[]) AND c.ref_id = $2::uuid`, []any{refs, id}
-		sight := h.infraHistorySightOf(r)
+		sight := h.infraHistorySightOf(r, infra)
 		if sight.err != nil {
 			return d, sight.err
 		}
-		if sight.scope != nil {
+		if sight.scope.limitsSight() {
 			where += ` AND c.infrastructure_id::text = ANY($3::text[])`
 			args = append(args, nonNilStrings(sight.unlocked))
 		}

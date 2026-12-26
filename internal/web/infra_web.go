@@ -561,7 +561,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	sight := h.infraHistorySightOf(r) // einmal je Aufruf: Filter-Haken und Bezugsauswahl
+	sight := h.infraHistorySightOf(r, id) // einmal je Aufruf: Filter-Haken und Bezugsauswahl
 	data := InfraDetailData{
 		BaseData:       h.baseData(r, "infrastructure", node.Name, "Untergeordnete Anlagen"),
 		Node:           infraNodeView(node),
@@ -607,7 +607,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	data.EasyTexts = h.infraEasyTexts(ctx, id)
 	data.SetupTab = h.infraSetupTab(ctx, id)
 	data.DowntimeTab = h.infraDowntimeTab(ctx, id)
-	data.RecordKinds = h.infraRecordKindsVisible(r)
+	data.RecordKinds = h.infraRecordKindsVisible(r, id)
 	data.WorkTab = h.infraWorkTab(ctx, id, h.canPlannerView(r))
 	data.SetupState = h.setupPlantState(ctx, id)
 	data.Links, data.LinkErr = h.loadAssetLinks(r, id) // Zahl am Reiter „Verknüpfungen“ und Block „Standort und Zugehörigkeit“

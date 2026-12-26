@@ -180,26 +180,15 @@ func (h *Handler) apiTimeRefRead(w http.ResponseWriter, r, req *http.Request, ne
 			deny(http.StatusNotFound)
 			return
 		}
-		// Ticket, Störung, Aufgabe, Wartung: Recht der Seite (Ansicht, Bearbeiten, Erledigen) oder Beteiligung
-		if perms, work := apiWorkViewPerms[module]; work {
-			u := getUser(req)
-			seen := u != nil && h.recordInvolved(r.Context(), u.ID, module, refID)
-			for _, p := range perms {
-				if seen {
-					break
-				}
-				seen = h.hasPermRec(req, p, module, refID)
-			}
-			if !seen {
-				deny(http.StatusForbidden)
-				return
-			}
-		}
-		if s := h.requestScope(req); s != nil && !h.recordInScope(r.Context(), s, module, refID) {
+		// Ticket, Störung, Aufgabe, Wartung: dieselbe Regel wie auf ihrer Seite; Projekte zusätzlich Abteilung und Bau
+		see := h.canViewRec
+		if _, work := apiWorkViewPerms[module]; work {
+			see = h.canViewExisting
+		} else if s := h.requestScope(req); s != nil && !h.recordInScope(r.Context(), s, module, refID) {
 			deny(http.StatusForbidden)
 			return
 		}
-		if !h.canViewRec(req, module, refID) {
+		if !see(req, module, refID) {
 			deny(http.StatusForbidden)
 			return
 		}

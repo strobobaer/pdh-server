@@ -298,8 +298,14 @@ func (h *Handler) canViewExisting(r *http.Request, refType, id string) bool {
 	if exists {
 		return true
 	}
-	for _, p := range apiWorkViewPerms[refType] {
-		if h.hasPermRec(r, p, refType, id) {
+	// Gelöscht: die Abteilung ist nicht mehr feststellbar – es zählt nur das Ansichtsrecht der Art ohne
+	// Abteilungsgrenze oder der Bereichsadministrator überall.
+	perms, work := apiWorkViewPerms[refType]
+	if !work {
+		return false
+	}
+	for _, p := range []string{perms[0], areaAdminPerm[refType]} {
+		if all, _, _ := h.viewMode(r, p); all {
 			return true
 		}
 	}

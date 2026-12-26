@@ -57,11 +57,13 @@ var unassignedKinds = []struct {
 	{"fault", "broker_faults", "fault", "Störungen", "", "/faults/", "/faults?unassigned=1",
 		`SELECT f.id::text, f.title, f.severity::text, COALESCE(i.name,''), f.created_at, ` + unassignedCreator + ` FROM faults f
 		LEFT JOIN infrastructure i ON i.id = f.infrastructure_id LEFT JOIN users cu ON cu.id = f.created_by
-		WHERE f.assigned_to IS NULL AND f.assigned_group_id IS NULL AND f.status NOT IN ('resolved','closed') AND f.archived_at IS NULL ORDER BY ` + urgency.OrderBy("f.severity", "f.due_date", "f.created_at", "f.id")},
+		WHERE f.assigned_to IS NULL AND f.assigned_group_id IS NULL
+		AND NOT EXISTS (SELECT 1 FROM record_assignees a WHERE a.ref_type = 'fault' AND a.ref_id = f.id) AND f.status NOT IN ('resolved','closed') AND f.archived_at IS NULL ORDER BY ` + urgency.OrderBy("f.severity", "f.due_date", "f.created_at", "f.id")},
 	{"ticket", "broker_tickets", "ticket", "Tickets", "", "/tickets/", "/tickets?unassigned=1",
 		`SELECT t.id::text, t.title, t.priority::text, COALESCE(i.name,''), t.created_at, ` + unassignedCreator + ` FROM tickets t
 		LEFT JOIN infrastructure i ON i.id = t.infrastructure_id LEFT JOIN users cu ON cu.id = t.created_by
-		WHERE t.assigned_to IS NULL AND t.assigned_group_id IS NULL AND t.status NOT IN ('resolved','closed') AND t.archived_at IS NULL ORDER BY ` + urgency.OrderBy("t.priority", "t.due_date", "t.created_at", "t.id")},
+		WHERE t.assigned_to IS NULL AND t.assigned_group_id IS NULL
+		AND NOT EXISTS (SELECT 1 FROM record_assignees a WHERE a.ref_type = 'ticket' AND a.ref_id = t.id) AND t.status NOT IN ('resolved','closed') AND t.archived_at IS NULL ORDER BY ` + urgency.OrderBy("t.priority", "t.due_date", "t.created_at", "t.id")},
 	{"task", "broker_tasks", "task", "Aufgaben", "", "/tasks/", "/tasks",
 		`SELECT t.id::text, t.title, t.priority, COALESCE(i.name,''), t.created_at, ` + unassignedCreator + ` FROM tasks t
 		LEFT JOIN infrastructure i ON i.id = t.infrastructure_id LEFT JOIN users cu ON cu.id = t.created_by

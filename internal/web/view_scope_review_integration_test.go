@@ -50,7 +50,7 @@ func TestViewScopeInfraParticipant(t *testing.T) {
 	uid := e.user("anlbet", role)
 	e.exec(`UPDATE faults SET assigned_to = $1::uuid WHERE id = $2::uuid`, uid, f["B"])
 	req := e.request(uid, role, http.MethodGet, "/infrastructure/"+e.infraB+"/records")
-	vis := e.h.infraRecordKindsVisible(req)
+	vis := e.h.infraRecordKindsVisible(req, e.infraB)
 	if !vis["fault"] || vis["ticket"] || vis["task"] {
 		t.Errorf("Arten: %v", vis)
 	}

@@ -19,29 +19,37 @@ const unassignedSetting = "rights.unassigned_open"
 var unassignedCache = struct {
 	sync.Mutex
 	on    bool
+	gen   int       // zählt jedes Leeren: eine vorher begonnene Abfrage schreibt nicht zurück
 	until time.Time // zehn Sekunden; ein zweiter Server im Verbund liest so den gespiegelten Stand
 }{}
 
 func unassignedCacheClear() {
 	unassignedCache.Lock()
 	unassignedCache.until = time.Time{}
+	unassignedCache.gen++
 	unassignedCache.Unlock()
 }
 
 // unassignedOpen: steht der Schalter auf „an“? Fehlt die Zeile oder ist sie nicht lesbar: nein.
 func (h *Handler) unassignedOpen(ctx context.Context) bool {
 	unassignedCache.Lock()
-	defer unassignedCache.Unlock()
-	if time.Now().Before(unassignedCache.until) {
-		return unassignedCache.on
+	on, until, gen := unassignedCache.on, unassignedCache.until, unassignedCache.gen
+	unassignedCache.Unlock()
+	if time.Now().Before(until) {
+		return on
 	}
-	var v string
+	var v string // Abfrage ohne Sperre: eine langsame Datenbank darf nicht alle Anfragen aufreihen
 	if err := h.db.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, unassignedSetting).Scan(&v); err != nil && !isNoRows(err) {
 		componentLog("rechte").Error().Err(err).Msg("schalter rights.unassigned_open nicht lesbar – im Zweifel aus")
 		return false
 	}
-	unassignedCache.on, unassignedCache.until = v == "on", time.Now().Add(10*time.Second)
-	return unassignedCache.on
+	on = v == "on"
+	unassignedCache.Lock()
+	if unassignedCache.gen == gen {
+		unassignedCache.on, unassignedCache.until = on, time.Now().Add(10*time.Second)
+	}
+	unassignedCache.Unlock()
+	return on
 }
 
 // UnassignedSwitch: POST /admin/security/unassigned-open (open=on|"").

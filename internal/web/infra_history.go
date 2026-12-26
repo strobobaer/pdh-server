@@ -448,8 +448,8 @@ func infraKindsLiteral(kinds []string) string {
 // infraHistoryAllowedKinds: die Arten, die die Person in der Historie sehen darf – dieselbe Regel
 // wie im Reiter „Vorgänge“ der Anlage (infraRecordKindsVisible). Projekte regelt hiddenProjectIDs;
 // „clean“ (Ordnung & Sauberkeit) teilt sich das Recht mit der Rüstzeit. Alles andere ist verborgen.
-func (h *Handler) infraHistoryAllowedKinds(r *http.Request) []string {
-	visible := h.infraRecordKindsVisible(r)
+func (h *Handler) infraHistoryAllowedKinds(r *http.Request, infraID string) []string {
+	visible := h.infraRecordKindsVisible(r, infraID)
 	out := []string{"project"}
 	for k := range infraRecordViewPerm {
 		if visible[k] {
@@ -676,7 +676,7 @@ func formatEuro(v float64) string {
 // loadInfraHistory fuehrt die Historien-Abfrage aus (limit <= 0: ohne
 // Modul-Zaehler und Ersatzteil-Auswertung, fuer den Export).
 func (h *Handler) loadInfraHistory(ctx context.Context, r *http.Request, infraID string, f infraHistoryFilter, limit int) (*InfraHistoryResult, error) {
-	return h.loadInfraHistoryFor(ctx, r, infraID, f, limit, h.infraHistorySightOf(r))
+	return h.loadInfraHistoryFor(ctx, r, infraID, f, limit, h.infraHistorySightOf(r, infraID))
 }
 
 // loadInfraHistoryFor: wie loadInfraHistory mit schon gebildeter Sicht. Ansichtsrecht der Arten,
@@ -1064,7 +1064,7 @@ type infraHistorySight struct {
 
 // infraHistorySightOf: die Sicht der angemeldeten Person (die Routen verlangen eine Anmeldung;
 // ohne Person gelten Rechte und Abteilung wie bisher in loadInfraHistory).
-func (h *Handler) infraHistorySightOf(r *http.Request) infraHistorySight {
+func (h *Handler) infraHistorySightOf(r *http.Request, infraID string) infraHistorySight {
 	uid, role := "", ""
 	if u := getUser(r); u != nil {
 		uid, role = u.ID, string(u.Role)
@@ -1077,7 +1077,7 @@ func (h *Handler) infraHistorySightOf(r *http.Request) infraHistorySight {
 	if err != nil {
 		return infraHistorySight{err: err}
 	}
-	sight := infraHistorySight{allowed: h.infraHistoryAllowedKinds(r), hidden: nonNilStrings(hidden),
+	sight := infraHistorySight{allowed: h.infraHistoryAllowedKinds(r, infraID), hidden: nonNilStrings(hidden),
 		projectsAll: h.mayViewAny(r, "project"), scope: scope}
 	if scope.limitsSight() { // Anlagenmengen nur, wenn die Sicht Anlagen ausblendet
 		if sight.vis, sight.unlocked, err = h.infraSightSets(r.Context(), scope); err != nil {
@@ -1256,7 +1256,7 @@ func (h *Handler) parseInfraCommentRef(r *http.Request, infraID, raw string) (re
 	}
 	kind, rid := parts[0], id.String()
 	reject := fmt.Errorf("%s", msgInfraRefRejected)
-	sight := h.infraHistorySightOf(r)
+	sight := h.infraHistorySightOf(r, infraID)
 	if sight.err != nil {
 		componentLog("rechte").Error().Err(sight.err).Msg("anlagen-kommentar: sicht für den bezug")
 		return nil, nil, reject
@@ -1386,7 +1386,7 @@ func (h *Handler) infraCommentModerate(w http.ResponseWriter, r *http.Request, h
 		deny()
 		return
 	}
-	sight := h.infraHistorySightOf(r)
+	sight := h.infraHistorySightOf(r, infraID.String())
 	if sight.err != nil {
 		componentLog("rechte").Error().Err(sight.err).Msg("anlagen-kommentar ändern: sicht")
 		deny()

@@ -512,10 +512,9 @@ func (h *Handler) msgrRememberSent(ctx context.Context, linkID, event, refType, 
 
 // ── Antwort = Kommentar ──────────────────────────────────────────────────────
 
-// msgrMayComment: darf die Person diesen Vorgang kommentieren? Sicht und Recht wie in der Oberfläche: der Vorgang liegt
-// in ihrer Abteilungssicht und nicht an einer gesperrten Anlage im Bau (canViewRecAs), dazu das Ansichtsrecht bzw.
-// bei Aufgaben und Wartung das Bearbeiten-Recht in der Abteilung des Vorgangs – oder Beteiligung. Betrachter nie;
-// archivierte Vorgänge nicht.
+// msgrMayComment: darf die Person diesen Vorgang kommentieren? Sicht wie in der Oberfläche: der Vorgang liegt
+// in ihrer Abteilungssicht, nicht an einer gesperrten Anlage im Bau, und sie darf ihn ansehen (canViewRecAs).
+// Betrachter nie; archivierte Vorgänge nicht.
 func (h *Handler) msgrMayComment(ctx context.Context, uid, role, key, id string) bool {
 	cm, ok := commentModules[key]
 	if !ok || h.db == nil || h.rbac == nil || uid == "" || role == "viewer" || !h.rbac.HasPermissionForUser(uid, role, msgrReportPerm) {
@@ -527,18 +526,6 @@ func (h *Handler) msgrMayComment(ctx context.Context, uid, role, key, id string)
 	}
 	scope, err := h.deptScopeForErr(ctx, uid, role)
 	if err != nil || !h.recordInScope(ctx, scope, key, id) || !h.canViewRecAs(ctx, uid, key, id) {
-		return false
-	}
-	perm := ""
-	switch key {
-	case "fault":
-		perm = "faults.view"
-	case "ticket":
-		perm = "tickets.view"
-	case "task", "maintenance_task":
-		perm = recordPerms[key][0]
-	}
-	if perm != "" && !h.recordPermFor(ctx, uid, role, perm, key, id) && !h.recordInvolved(ctx, uid, key, id) {
 		return false
 	}
 	return !h.recordArchived(ctx, key, id)

@@ -248,7 +248,7 @@ var infraRecordViewPerm = map[string]string{
 // infraRecordKindsVisible: die Arten, für die die Person das Ansichtsrecht hat – bei Störungen,
 // Tickets, Aufgaben und Wartung auch die, die sie nur bearbeiten oder abschließen darf; welche
 // Zeilen erscheinen, entscheidet die Abfrage (view_scope.go).
-func (h *Handler) infraRecordKindsVisible(r *http.Request) map[string]bool {
+func (h *Handler) infraRecordKindsVisible(r *http.Request, infraID string) map[string]bool {
 	out := map[string]bool{}
 	var limited workViews
 	if u := getUser(r); u != nil && h.db != nil {
@@ -271,14 +271,17 @@ func (h *Handler) infraRecordKindsVisible(r *http.Request) map[string]bool {
 		if sight == nil {
 			sight = h.requestScope(r)
 		}
-		cond, args := sightCond(sight, k, "r", 0)
+		cond, args := sightCond(sight, k, "r", 1)
 		if cond == "" {
 			continue
 		}
-		var any bool
-		if err := h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM `+scopeTables[k].table+` r WHERE `+cond+`)`, args...).Scan(&any); err != nil {
+		var found bool
+		if err := h.db.QueryRow(r.Context(), `WITH RECURSIVE t AS (SELECT id FROM infrastructure WHERE id = $1::uuid
+			UNION SELECT c.id FROM infrastructure c JOIN t ON c.parent_id = t.id)
+			SELECT EXISTS (SELECT 1 FROM `+scopeTables[k].table+` r WHERE r.infrastructure_id IN (SELECT id FROM t) AND `+cond+`)`,
+			append([]any{infraID}, args...)...).Scan(&found); err != nil {
 			componentLog("rechte").Error().Err(err).Str("art", k).Msg("eigene vorgänge für die anlage suchen")
-		} else if any {
+		} else if found {
 			out[k] = true
 		}
 	}
@@ -290,7 +293,7 @@ func (h *Handler) infraRecordKindsVisible(r *http.Request) map[string]bool {
 // Abteilung, Beteiligung und Bau-Sperre) gilt in der Abfrage selbst, so stimmen Zeilen und Zahlen.
 func (h *Handler) loadInfraRecords(ctx context.Context, r *http.Request, infraID string) (*InfraRecordsResult, error) {
 	kinds, state, search, from, to, children := parseInfraRecordsFilter(r)
-	visible := h.infraRecordKindsVisible(r)
+	visible := h.infraRecordKindsVisible(r, infraID)
 	kindList := []string{}
 	for _, k := range infraRecordKinds {
 		if visible[k] && (kinds == nil || kinds[k]) {

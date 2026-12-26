@@ -208,7 +208,7 @@ func (h *Handler) infraPartsBoms(r *http.Request, id string) ([]infraBomRow, err
 // Bestätigungen und – für die Einzelbuchungen – die Zeilen, die die Person sehen darf (eigene immer, fremde mit others).
 func (h *Handler) infraPartsUsed(r *http.Request, id string, others bool) ([]infraUsedPart, error) {
 	ctx := r.Context()
-	sight := h.infraHistorySightOf(r)
+	sight := h.infraHistorySightOf(r, id)
 	if sight.err != nil {
 		return nil, sight.err
 	}

@@ -1,10 +1,8 @@
 package web
 
 import (
-	"github.com/jackc/pgx/v5"
 	"bytes"
 	"context"
-	"errors"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -44,6 +42,7 @@ type deptScope struct {
 	Broker      []string  // Arten, deren nicht zugewiesene Vorgänge die Person verteilt (nur zu Views)
 	Ownerless   []string  // Arten, deren Vorgänge ohne Zuständigen alle sehen (rights.unassigned_open)
 	Home        []string  // Grenze eines Administrators mit Stammabteilung: bei Vorgängen auch für Beteiligte
+	Locked      bool      // Person nicht ladbar: nichts sichtbar, keine Ausnahme (Beteiligung, Broker, Schalter)
 }
 
 // deptList: die Abteilungsliste für Stellen, die noch ohne sightSQL nach Abteilungen fragen
@@ -133,6 +132,9 @@ func sightCond(s *deptScope, refType, alias string, n int) (string, []any) {
 	if s == nil || !ok {
 		return "", nil
 	}
+	if s.Locked {
+		return "FALSE", nil
+	}
 	_, exempt := constructionExempt[refType]
 	cond, args := sightCondTable(s, st, exempt, alias, n)
 	if view := s.viewCond(refType, alias); view != "" {
@@ -150,6 +152,9 @@ func sightInfraCond(s *deptScope, alias string, n int) (string, []any) {
 	if s == nil {
 		return "", nil
 	}
+	if s.Locked {
+		return "FALSE", nil
+	}
 	return sightCondTable(s, scopeTable{}, false, alias, n)
 }
 
@@ -158,6 +163,9 @@ func sightInfraCond(s *deptScope, alias string, n int) (string, []any) {
 func sightLockCond(s *deptScope, alias string, n int) (string, []any) {
 	if s == nil {
 		return "", nil
+	}
+	if s.Locked {
+		return "FALSE", nil
 	}
 	return sightCondTable(&deptScope{All: true, Blocked: s.Blocked, Broken: s.Broken}, scopeTable{}, false, alias, n)
 }
@@ -263,16 +271,11 @@ func (h *Handler) scopeForUserID(ctx context.Context, uid string) *deptScope {
 	if uid != "" {
 		err = h.db.QueryRow(ctx, `SELECT role FROM users WHERE id = $1::uuid`, uid).Scan(&role)
 	}
-	if err == nil || errors.Is(err, pgx.ErrNoRows) {
+	if err == nil {
 		return h.deptScopeFor(ctx, uid, role)
 	}
 	componentLog("rechte").Error().Err(err).Msg("rolle für die sicht ermitteln")
-	s := h.deptScopeFor(ctx, uid, "")
-	if s == nil {
-		s = &deptScope{UserID: uid}
-	}
-	s.All, s.Departments = false, []string{adminHomeNoDept}
-	return s
+	return &deptScope{UserID: uid, Departments: []string{adminHomeNoDept}, Broken: true, Locked: true}
 }
 
 // deptScopeFor ermittelt die Einschraenkung fuer eine Person (nil = keine). Bei einem
@@ -500,6 +503,9 @@ func (h *Handler) allowedIDsFor(ctx context.Context, s *deptScope, refType strin
 	if s == nil || !ok {
 		return nil
 	}
+	if s.Locked {
+		return &idSight{allow: map[string]bool{}}
+	}
 	q, args, list := allowedIDsQuery(st, s, refType)
 	if q == "" {
 		return nil
@@ -544,6 +550,9 @@ func (h *Handler) recordInScopeErr(ctx context.Context, s *deptScope, refType, i
 	st, ok := scopeTables[refType]
 	if s == nil || !ok {
 		return true, nil
+	}
+	if s.Locked {
+		return false, nil
 	}
 	cond, args := sightCond(s, refType, "r", 1)
 	if cond == "" {

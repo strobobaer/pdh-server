@@ -122,10 +122,13 @@ func inDepartments(alias, in string) string {
 		" AND (" + alias + ".assigned_group_id IS NULL OR " + alias + ".assigned_group_id NOT IN (SELECT id FROM user_groups WHERE department_id IS NOT NULL)))"
 }
 
-// ownerlessCond: der Vorgang hat keinen Zuständigen (weder Person noch Gruppe).
+// ownerlessCond: der Vorgang hat keinen Zuständigen (weder Person noch Gruppe noch weitere Zuständige
+// in record_assignees; die Wartung führt dort niemanden).
 var ownerlessCond = map[string]string{
-	"fault":  "%[1]s.assigned_to IS NULL AND %[1]s.assigned_group_id IS NULL",
-	"ticket": "%[1]s.assigned_to IS NULL AND %[1]s.assigned_group_id IS NULL",
+	"fault": "%[1]s.assigned_to IS NULL AND %[1]s.assigned_group_id IS NULL" +
+		" AND NOT EXISTS (SELECT 1 FROM record_assignees ox WHERE ox.ref_type = 'fault' AND ox.ref_id = %[1]s.id)",
+	"ticket": "%[1]s.assigned_to IS NULL AND %[1]s.assigned_group_id IS NULL" +
+		" AND NOT EXISTS (SELECT 1 FROM record_assignees ox WHERE ox.ref_type = 'ticket' AND ox.ref_id = %[1]s.id)",
 	"task": "%[1]s.assigned_group_id IS NULL" +
 		" AND NOT EXISTS (SELECT 1 FROM task_assignees ba WHERE ba.task_id = %[1]s.id)",
 	"maintenance_task": "%[1]s.assigned_to IS NULL AND %[1]s.assigned_group_id IS NULL",

@@ -26,14 +26,10 @@ func timeRefKnown(kind string) bool {
 	return ok
 }
 
-// timeRefCanSee: darf die Person den Vorgang sehen (Ansichtsrecht in seiner Abteilung) oder ist sie beteiligt?
+// timeRefCanSee: darf die Person den Vorgang sehen? Dieselbe Regel wie auf seiner Seite (canViewRec).
 func (h *Handler) timeRefCanSee(r *http.Request, kind, id string) bool {
-	ref := myWorkKind[kind].scopeRef
-	if h.hasPermRec(r, appViewPerm[kind], ref, id) {
-		return true
-	}
 	u := getUser(r)
-	return u != nil && u.ID != "" && h.recordInvolved(r.Context(), u.ID, ref, id)
+	return u != nil && u.ID != "" && h.canViewRec(r, myWorkKind[kind].scopeRef, id)
 }
 
 // timeRefVisible: Titel des Vorgangs, wenn er besteht und die Person ihn sehen darf (Abteilung und Bau-Sperre in

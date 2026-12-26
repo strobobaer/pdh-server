@@ -4070,6 +4070,9 @@ func (h *Handler) FaultDetail(w http.ResponseWriter, r *http.Request) {
 			sids = append(sids, s.ID)
 		}
 		if !h.analysisHidden(ctx, h.constructionSight(r), sids) {
+			if sight := h.requestScope(r); !h.similarSourcesVisible(ctx, sight, sids) {
+				a.Summary, a.PossibleCauses, a.Steps = tr(h.requestLang(r), msgAnalysisHidden), nil, nil
+			}
 			a.SimilarFaults = h.visibleSimilar(ctx, h.requestScope(r), a.SimilarFaults)
 			data.Analysis = a
 			similar = a.SimilarFaults
