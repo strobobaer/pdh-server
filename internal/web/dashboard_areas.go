@@ -283,6 +283,9 @@ func loadListHandover(h *Handler, ctx context.Context, uid string, inst WidgetIn
 			return nil, err
 		}
 		open := tr(lang, "bereit zur Übergabe")
+		if list.Partial { // nicht alles sichtbar: nichts behaupten
+			open = tr(lang, "soweit für dich sichtbar")
+		}
 		if list.Open > 0 {
 			open = tr(lang, "%d offene Punkte", list.Open)
 		}

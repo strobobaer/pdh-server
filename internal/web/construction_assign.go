@@ -157,29 +157,91 @@ func (h *Handler) constructionAssignNext(next http.Handler) http.Handler {
 	})
 }
 
-// constructionOutsiders: die Personen aus people, die die Anlage im Bau nicht sehen, mit Namen.
-func (h *Handler) constructionOutsiders(ctx context.Context, infraID string, people []string) (ids, names []string) {
-	sees := map[string]bool{}
-	for _, p := range h.constructionSeers(ctx, "infrastructure", infraID, people) {
-		sees[p] = true
-	}
-	for _, p := range people {
-		if sees[p] {
-			continue
-		}
-		name, known := h.memberName(ctx, p, true)
-		if !known {
-			continue // keine Person, die Mitglied werden kann (Gruppe, Systembenutzer): der Weg prüft selbst
-		}
-		ids, names = append(ids, p), append(names, name)
-	}
-	return ids, names
+// constructionNeed: Personen, die die Anlage im Bau nur als aufgenommenes Mitglied (project_members) sehen
+// dürften – alle anderen Wege (Sonderrecht, Projektleitung, Zuständige, Gruppe) sind schon ausgeschieden.
+type constructionNeed struct {
+	project    string
+	ids, names []string
 }
 
-// constructionAssignDenied: Fehler, wenn eine der Personen die Anlage im Bau nicht sieht (KI-Zugang); die
-// Prüfung hält die Mitgliedschaften bis zum Ende von tx fest.
-func (h *Handler) constructionAssignDenied(ctx context.Context, tx pgx.Tx, infraID string, people []string) error {
-	names, err := h.constructionAssignLock(ctx, tx, infraID, people)
+// constructionNeedFor liest alles, was die Prüfung außer den Mitgliedschaften braucht – vor der
+// Schreibtransaktion, damit währenddessen keine weitere Verbindung nötig ist.
+func (h *Handler) constructionNeedFor(ctx context.Context, infraID string, people []string) (need constructionNeed, err error) {
+	snap, err := h.constructionSnap(ctx)
+	if err != nil || snap == nil || len(people) == 0 {
+		return need, err
+	}
+	info, building := snap.Infra[strings.ToLower(infraID)]
+	if !building {
+		return need, nil
+	}
+	if snap.Degraded {
+		return need, errors.New(msgConstructionLocked)
+	}
+	need.project = info.ProjectID
+	rows, err := h.db.Query(ctx, `SELECT responsible_to::text FROM projects WHERE id = $1::uuid AND responsible_to IS NOT NULL
+		UNION SELECT assigned_to::text FROM projects WHERE id = $1::uuid AND assigned_to IS NOT NULL
+		UNION SELECT created_by::text FROM projects WHERE id = $1::uuid AND created_by IS NOT NULL
+		UNION SELECT gm.user_id::text FROM projects p JOIN user_group_members gm ON gm.group_id = p.assigned_group_id WHERE p.id = $1::uuid`,
+		info.ProjectID)
+	if err != nil {
+		return need, err
+	}
+	direct, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return need, err
+	}
+	for _, p := range people {
+		p = strings.ToLower(p)
+		name, known := h.memberName(ctx, p, true)
+		if !known || slices.Contains(direct, p) {
+			continue // keine Person, die Mitglied werden kann (der Weg prüft selbst), oder ohnehin beteiligt
+		}
+		var role string
+		if err := h.db.QueryRow(ctx, `SELECT role::text FROM users WHERE id = $1::uuid`, p).Scan(&role); err != nil {
+			return need, err
+		}
+		may := constructionMayFor(p, func(perm string, depts []string) bool {
+			return h.rbac != nil && h.rbac.HasPermissionInDepartment(p, role, perm, depts)
+		})
+		if !may(permConstruction, info.DeptID) {
+			need.ids, need.names = append(need.ids, p), append(need.names, name)
+		}
+	}
+	return need, nil
+}
+
+// constructionAfterLock: Haltepunkt für Tests.
+var constructionAfterLock = func() {}
+
+// outsiders sperrt in tx die Mitgliedschaften und nennt, wer keine gesperrte hat. Nur was gesperrt ist, zählt:
+// Wer erst danach aufgenommen wird, gilt nicht als Mitglied – diese Zeile ließe sich wieder entfernen.
+func (n constructionNeed) outsiders(ctx context.Context, tx pgx.Tx) ([]string, error) {
+	if len(n.ids) == 0 {
+		return nil, nil
+	}
+	rows, err := tx.Query(ctx, `SELECT user_id::text FROM project_members WHERE project_id = $1::uuid AND user_id = ANY($2::uuid[]) FOR SHARE`,
+		n.project, n.ids)
+	if err != nil {
+		return nil, err
+	}
+	locked, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	constructionAfterLock()
+	var names []string
+	for i, p := range n.ids {
+		if !slices.Contains(locked, p) {
+			names = append(names, n.names[i])
+		}
+	}
+	return names, nil
+}
+
+// denied: outsiders als Fehler für den KI-Zugang.
+func (n constructionNeed) denied(ctx context.Context, tx pgx.Tx) error {
+	names, err := n.outsiders(ctx, tx)
 	if err != nil {
 		componentLog("projekte").Error().Err(err).Msg("anlage im bau: mitglieder beim zuweisen")
 		return errors.New(msgConstructionLocked)
@@ -190,33 +252,20 @@ func (h *Handler) constructionAssignDenied(ctx context.Context, tx pgx.Tx, infra
 	return nil
 }
 
+// constructionAssignDenied: Fehler, wenn eine der Personen die Anlage im Bau nicht sieht; die Mitgliedschaften
+// bleiben bis zum Ende von tx festgehalten.
+func (h *Handler) constructionAssignDenied(ctx context.Context, tx pgx.Tx, infraID string, people []string) error {
+	need, err := h.constructionNeedFor(ctx, infraID, people)
+	if err != nil {
+		componentLog("projekte").Error().Err(err).Msg("anlage im bau: mitglieder beim zuweisen")
+		return errors.New(msgConstructionLocked)
+	}
+	return need.denied(ctx, tx)
+}
+
 func constructionNotMember(names []string) string {
 	return "Kein Projektmitglied: " + strings.Join(names, ", ") + ". Die Anlage ist im Bau, ohne Aufnahme ins Projekt wird nicht zugewiesen. " +
 		"Die Projektleitung kann die Person auf der Projektseite aufnehmen."
-}
-
-// constructionAssignLock sperrt in tx die Mitgliedschaften der Personen (niemand kann sie bis zum Ende der
-// Transaktion entfernen) und nennt dann die, die die Anlage im Bau nicht sehen.
-func (h *Handler) constructionAssignLock(ctx context.Context, tx pgx.Tx, infraID string, people []string) ([]string, error) {
-	snap, err := h.constructionSnap(ctx)
-	if err != nil {
-		return nil, err
-	}
-	infraID = strings.ToLower(infraID)
-	if snap == nil || len(people) == 0 {
-		return nil, nil
-	}
-	info, building := snap.Infra[infraID]
-	if !building {
-		return nil, nil
-	}
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM project_members WHERE project_id = $1::uuid AND user_id = ANY($2::uuid[]) FOR SHARE`,
-		info.ProjectID, people); err != nil {
-		return nil, err
-	}
-	h.forgetConstruction()
-	_, names := h.constructionOutsiders(ctx, infraID, people)
-	return names, nil
 }
 
 func (h *Handler) constructionAssignRefuse(w http.ResponseWriter, r *http.Request, msg string) {
@@ -355,6 +404,19 @@ func (h *Handler) constructionAssignCheck(w http.ResponseWriter, r *http.Request
 	if len(checks) == 0 {
 		return nil, false
 	}
+	var needs []constructionNeed
+	for _, c := range checks {
+		n, err := h.constructionNeedFor(ctx, c.infra, c.fresh)
+		if err != nil {
+			return unreadable(err)
+		}
+		if len(n.ids) > 0 {
+			needs = append(needs, n)
+		}
+	}
+	if len(needs) == 0 {
+		return nil, false
+	}
 	bg := context.WithoutCancel(ctx)
 	tx, err := h.db.Begin(bg)
 	if err != nil {
@@ -362,8 +424,8 @@ func (h *Handler) constructionAssignCheck(w http.ResponseWriter, r *http.Request
 	}
 	release = func() { _ = tx.Rollback(bg) }
 	var names []string
-	for _, c := range checks {
-		ns, err := h.constructionAssignLock(ctx, tx, c.infra, c.fresh)
+	for _, n := range needs {
+		ns, err := n.outsiders(ctx, tx)
 		if err != nil {
 			release()
 			return unreadable(err)

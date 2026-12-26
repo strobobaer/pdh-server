@@ -23,8 +23,39 @@ im Kapitel „Versionen & Updates“ an.
 - „Projektmodus beenden“ heißt jetzt „In Betrieb übergeben“ und trägt die Inbetriebnahme ein, wenn das Feld leer ist.
 
 ### Sicherheit
-- Die Übergabe-Prüfliste zählt nur Vorgänge und Nachweise, die man selbst sehen darf; gibt es weitere offene Punkte, ist trotzdem ein Grund Pflicht.
+- Die Übergabe-Prüfliste zählt nur Vorgänge und Nachweise, die man selbst sehen darf; wer nicht alles sieht, gibt beim Übergeben immer einen Grund an.
 - An Anlagen im Bau wird niemand mehr neu zugewiesen, der nicht im Projekt ist; die Person zuerst auf der Projektseite aufnehmen.
+
+## [0.82.443] – 2026-12-26
+
+### Neu
+- Fälligkeiten von Tickets, Aufgaben und Wartungen fallen auf einen Arbeitstag: Liegt ein gerechneter Termin auf Wochenende, Feiertag, Betriebsruhe oder in der genehmigten Abwesenheit der zuständigen Person, wird er auf den letzten Arbeitstag davor gelegt.
+- Wer von Hand einen freien Tag einträgt, wird gefragt: Vorschlag nehmen, trotzdem setzen oder abbrechen. Das gilt auch, wenn bei einem geplanten Wartungstermin nur die Person gewechselt wird und sie an dem Tag abwesend ist.
+- Neue Seite „Verschobene Fälligkeiten“ (Vorgänge) und gleichnamiges Widget: alter und neuer Tag, Zurücksetzen und Bestätigen; ein inzwischen geänderter Termin wird dabei nicht überschrieben.
+- Fällt der Grund weg, zum Beispiel ein stornierter Urlaub, geht die Fälligkeit wieder auf den ursprünglichen Tag.
+
+### Geändert
+- Vorhandene offene Termine ab heute werden nach dem Update einmalig auf Arbeitstage gelegt; erkennbar von Hand gesetzte bleiben und stehen unter „Bitte bestätigen“.
+- Störungen, Maschinenstillstand und Termine aus dem Abgleich mit Fremdsystemen werden nie verlegt.
+
+### Sicherheit
+- Neues Recht „Verschobene Fälligkeiten ansehen“; Liste und Widget zeigen nur Vorgänge, die man sehen darf.
+
+## [0.82.442] – 2026-12-26
+
+### Neu
+- Die Serverauslastung hat die Bereiche „Zwischenspeicher“ und „Nextcloud“ mit aktuellen Werten und Verlauf; das Widget zeigt dafür bei Bedarf eigene Ampeln.
+- Die Kachel „Optimierung“ schlägt Speichergrenze und Verhalten des Zwischenspeichers vor und ändert beides nach Rückfrage, mit Verlauf und Zurücksetzen.
+- Für die Datenbank zeigt die Serverauslastung Vorschläge zum Arbeitsspeicher mit Befehlen zum Kopieren; das PDH ändert an der Datenbank nichts.
+
+### Geändert
+- „Valkey installieren“ behält eine geänderte Speichergrenze und das Verfahren bei vollem Speicher bei.
+
+### Behoben
+- Zahlen auf der Serverauslastung stehen mit Komma statt mit Punkt.
+
+### Sicherheit
+- Den Zwischenspeicher ändert nur, wer die Warnungen der Serverauslastung und die Server-Einstellungen bearbeiten darf; der Update-Agent nimmt dafür nur eine Zahl im erlaubten Bereich und ein Verfahren aus fester Liste an.
 
 ## [0.82.441] – 2026-12-26
 

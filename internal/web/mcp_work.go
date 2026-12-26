@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/assignees"
+	"pdh/internal/core/duedate"
 	recorigin "pdh/internal/core/origin"
 	"pdh/internal/modules/faults"
 	"pdh/internal/modules/tasks"
@@ -285,17 +286,17 @@ func (h *Handler) mcpWorkPeople(ctx context.Context, ids []string) ([]string, er
 	return ids, nil
 }
 
-// mcpWorkMembers: Anlage im Bau beim Ändern, in der Schreibtransaktion. Neu Zugewiesene müssen
+// mcpWorkMembers: Anlage im Bau beim Ändern (vor der Schreibtransaktion gelesen). Neu Zugewiesene müssen
 // Projektmitglieder sein; beim Umhängen auf eine solche Anlage auch die, deren Zuweisung unverändert bleibt
 // (asset = neue Anlage, leer = unverändert; setPeople/setResp = das Feld wird ersetzt).
-func (h *Handler) mcpWorkMembers(ctx context.Context, tx pgx.Tx, kind, id, asset string, setPeople bool, people []string, setResp bool, responsible string) error {
+func (h *Handler) mcpWorkMembers(ctx context.Context, kind, id, asset string, setPeople bool, people []string, setResp bool, responsible string) (constructionNeed, error) {
 	_, stored, err := h.recordScopeErr(ctx, kind, id)
 	if err != nil {
-		return errors.New("Der Vorgang konnte nicht geprüft werden.")
+		return constructionNeed{}, errors.New("Der Vorgang konnte nicht geprüft werden.")
 	}
 	team, resp, err := h.constructionHeld(ctx, kind, id)
 	if err != nil {
-		return errors.New("Die Zuständigen konnten nicht geprüft werden.")
+		return constructionNeed{}, errors.New("Die Zuständigen konnten nicht geprüft werden.")
 	}
 	target := strings.ToLower(stored)
 	moved := asset != "" && !strings.EqualFold(asset, target)
@@ -322,7 +323,12 @@ func (h *Handler) mcpWorkMembers(ctx context.Context, tx pgx.Tx, kind, id, asset
 		who = slices.DeleteFunc(who, func(p string) bool { return team[p] || p == resp })
 	}
 	slices.Sort(who)
-	return h.constructionAssignDenied(ctx, tx, target, slices.Compact(who))
+	need, err := h.constructionNeedFor(ctx, target, slices.Compact(who))
+	if err != nil {
+		componentLog("mcp").Error().Err(err).Msg("anlage im bau: zuweisung prüfen")
+		return constructionNeed{}, errors.New(msgConstructionLocked)
+	}
+	return need, nil
 }
 
 // mcpWorkAsset: Anlage, an der die Person anlegen bzw. zuordnen darf: vorhanden, sichtbar oder
@@ -442,14 +448,20 @@ func (h *Handler) mcpWorkCreate(r *http.Request, raw json.RawMessage) (string, e
 		if responsible != nil {
 			who = append(who, *responsible)
 		}
-		// die Transaktion hält die Mitgliedschaften fest, bis angelegt ist
-		lock, err := h.db.Begin(ctx)
+		need, err := h.constructionNeedFor(ctx, *infra, who)
 		if err != nil {
-			return "", errors.New(h.errText(r, err))
+			componentLog("mcp").Error().Err(err).Msg("anlage im bau: zuweisung prüfen")
+			return "", errors.New(msgConstructionLocked)
 		}
-		defer func() { _ = lock.Rollback(context.WithoutCancel(ctx)) }()
-		if err := h.constructionAssignDenied(ctx, lock, *infra, who); err != nil {
-			return "", err
+		if len(need.ids) > 0 { // die Transaktion hält die Mitgliedschaften fest, bis angelegt ist
+			lock, err := h.db.Begin(ctx)
+			if err != nil {
+				return "", errors.New(h.errText(r, err))
+			}
+			defer func() { _ = lock.Rollback(context.WithoutCancel(ctx)) }()
+			if err := need.denied(ctx, lock); err != nil {
+				return "", err
+			}
 		}
 	}
 
@@ -469,8 +481,12 @@ func (h *Handler) mcpWorkCreate(r *http.Request, raw json.RawMessage) (string, e
 			componentLog("mcp").Error().Err(err).Str("id", id).Msg("fälligkeit setzen")
 		}
 	case "ticket":
-		t, err := h.tickets.Create(ctx, &tickets.CreateInput{Title: title, Description: desc, Priority: tickets.Priority(prio),
-			InfrastructureID: infra, Assignees: people, ResponsibleTo: responsible, DueDate: due, Origin: recorigin.KI}, u.ID)
+		in := &tickets.CreateInput{Title: title, Description: desc, Priority: tickets.Priority(prio),
+			InfrastructureID: infra, Assignees: people, ResponsibleTo: responsible, DueDate: due, Origin: recorigin.KI, KeepDue: stopped}
+		if err := h.tickets.CheckDue(ctx, in, duedate.Answer{Keep: a.Bool("confirm_due")}); err != nil {
+			return "", mcpFreeDay(err)
+		}
+		t, err := h.tickets.Create(ctx, in, u.ID)
 		if err != nil {
 			return "", errors.New(h.errText(r, err))
 		}
@@ -480,6 +496,9 @@ func (h *Handler) mcpWorkCreate(r *http.Request, raw json.RawMessage) (string, e
 			Assignees: people, ResponsibleTo: responsible, InfrastructureID: infra}
 		if due != nil {
 			in.DueDate = due.Format("2006-01-02")
+		}
+		if err := h.tasks.CheckDue(ctx, in, duedate.Answer{Keep: a.Bool("confirm_due")}); err != nil {
+			return "", mcpFreeDay(err)
 		}
 		t, err := h.tasks.Create(ctx, in, u.ID)
 		if err != nil {
@@ -492,6 +511,15 @@ func (h *Handler) mcpWorkCreate(r *http.Request, raw json.RawMessage) (string, e
 	}
 	h.mcpWorkHistory(r, kind, id, "Angelegt")
 	return h.mcpWorkResult(ctx, kind, id, "Angelegt.")
+}
+
+// mcpConfirmDue: Argument, mit dem eine Fälligkeit auf einem freien Tag ausdrücklich gesetzt wird.
+var mcpConfirmDue = map[string]any{"type": "boolean",
+	"description": "Fälligkeit trotz freiem Tag setzen – nur nach ausdrücklicher Bestätigung der Person"}
+
+// mcpFreeDay: die Rückfrage als Fehlertext mit dem Weg, sie zu beantworten.
+func mcpFreeDay(err error) error {
+	return fmt.Errorf("%w Bitte die Person fragen: anderes Datum nehmen oder mit confirm_due=true trotzdem setzen. Nichts geändert.", err)
 }
 
 // ── Ändern ──────────────────────────────────────────────────
@@ -593,6 +621,21 @@ func (h *Handler) mcpWorkUpdate(r *http.Request, raw json.RawMessage) (string, e
 		}
 	}
 
+	// Fälligkeit auf einem freien Tag: nur mit confirm_due (Störungen sind ausgenommen)
+	var check duedate.HandResult
+	if due != nil {
+		if check, err = duedate.Hand(ctx, h.db, duedate.HandInput{RefType: historyRef(kind), ID: id, Day: *due, People: people},
+			duedate.Answer{Keep: a.Bool("confirm_due")}); err != nil {
+			return "", mcpFreeDay(err)
+		}
+	}
+
+	// vor der Transaktion lesen; hat sich der Vorgang dazwischen geändert, passt sein „stand“ nicht mehr
+	need, err := h.mcpWorkMembers(ctx, kind, id, asset, a.Has("assignees"), people, a.Has("responsible_id"), responsible)
+	if err != nil {
+		return "", err
+	}
+
 	// Alles in einer Transaktion: Zeile sperren, Stand noch einmal prüfen, schreiben.
 	tx, current, err := h.mcpWorkBegin(r, a, kind, id)
 	if err != nil {
@@ -602,7 +645,7 @@ func (h *Handler) mcpWorkUpdate(r *http.Request, raw json.RawMessage) (string, e
 	if closedStatus[current] {
 		return "", errors.New("Der Vorgang ist abgeschlossen oder archiviert – erst wieder öffnen (work_reopen).")
 	}
-	if err := h.mcpWorkMembers(ctx, tx, kind, id, asset, a.Has("assignees"), people, a.Has("responsible_id"), responsible); err != nil {
+	if err := need.denied(ctx, tx); err != nil {
 		return "", err
 	}
 	table := completionKinds[kind].Table
@@ -623,7 +666,9 @@ func (h *Handler) mcpWorkUpdate(r *http.Request, raw json.RawMessage) (string, e
 	if a.Has("priority") && prio != "" {
 		set("priority = $%d", "Priorität", prio)
 	}
-	if due != nil && kind == "task" {
+	if due != nil && check.Same() {
+		done = append(done, "Fälligkeit") // unverändert: nicht schreiben
+	} else if due != nil && kind == "task" {
 		set("due_date = $%d", "Fälligkeit", due.Format("2006-01-02"))
 	} else if due != nil {
 		set("due_date = $%d", "Fälligkeit", *due)
@@ -677,6 +722,17 @@ func (h *Handler) mcpWorkUpdate(r *http.Request, raw json.RawMessage) (string, e
 	}
 	if len(done) == 0 && !(a.Has("status") && status == waitStatus) {
 		return "", errors.New("Keine Änderung angegeben.")
+	}
+	if due != nil {
+		// Merker (und bei Wartung „von Hand“) zum Datum in derselben Transaktion
+		if check.Changed && historyRef(kind) == duedate.Maintenance && h.maint != nil {
+			if err := h.maint.Repo().AfterDueChangeTx(ctx, tx, id); err != nil {
+				return fail(err)
+			}
+		}
+		if err := duedate.Remember(ctx, tx, historyRef(kind), id, check, u.ID); err != nil {
+			return fail(err)
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fail(err)
@@ -909,11 +965,12 @@ func init() {
 		"title": str("Titel"), "description": str("Beschreibung"), "asset_id": str("ID der Anlage"),
 		"priority": str("low, medium, high oder critical (Standard medium); bei Störungen die Schwere"),
 		"due_date": str("Fälligkeit JJJJ-MM-TT"), "assignees": list, "responsible_id": str("ID der verantwortlichen Person"),
+		"confirm_due":   mcpConfirmDue,
 		"plant_stopped": map[string]any{"type": "boolean", "description": "Anlage steht (nur Störung und Ticket mit Anlage, löst den Alarm aus)"}},
 		[]string{"type", "title"}, (*Handler).mcpWorkCreate)
 	write("work_update", "Genannte Felder eines offenen Vorgangs ändern. Titel, Beschreibung und Priorität nur bei Aufgaben. Zuständige werden ersetzt.",
 		map[string]any{"type": typ, "id": id, "stand": stand, "title": str("nur Aufgabe"), "description": str("nur Aufgabe"),
-			"priority": str("nur Aufgabe: low, medium, high, critical"), "due_date": str("JJJJ-MM-TT"), "assignees": list,
+			"priority": str("nur Aufgabe: low, medium, high, critical"), "due_date": str("JJJJ-MM-TT"), "confirm_due": mcpConfirmDue, "assignees": list,
 			"responsible_id": str("ID; leer = niemand"), "asset_id": str("ID der Anlage"), "status": str("offener Status aus work_options"),
 			"wait_until": str("bei Status pending: Wiedervorlage JJJJ-MM-TT"), "wait_reason": str("bei Status pending: Wartegrund")},
 		[]string{"type", "id", "stand"}, (*Handler).mcpWorkUpdate)

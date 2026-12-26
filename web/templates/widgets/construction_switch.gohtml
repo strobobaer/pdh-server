@@ -24,9 +24,9 @@
         <i class="ti {{if .OK}}ti-circle-check{{else if .Unknown}}ti-help-circle{{else}}ti-alert-circle{{end}}" style="color:var({{if .OK}}--ok{{else if .Unknown}}--muted{{else}}--warn{{end}})" aria-hidden="true"></i>
         <span>{{if .Link}}<a href="{{.Link}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}<span class="sr-only"> – {{if .OK}}erfüllt{{else if .Unknown}}nicht prüfbar{{else}}offen{{end}}</span>{{with .Detail}} <span class="rec-sub">({{.}})</span>{{end}}</span></li>{{end}}
     </ul>
-    {{if or .Open .Hidden}}
-    <p class="rec-sub" style="margin:0 0 var(--sp-1)">{{if .Open}}{{.Open}} Punkte sind offen.{{else}}Es gibt offene Punkte.{{end}} Du kannst trotzdem übergeben – der Grund steht in der Historie.</p>
-    <div class="form-group"><label class="form-label" for="handover-reason">Grund für die Übergabe mit offenen Punkten *</label>
+    {{if or .Open .Partial}}
+    <p class="rec-sub" style="margin:0 0 var(--sp-1)">{{if .Open}}{{.Open}} Punkte sind offen. Du kannst trotzdem übergeben{{else}}Du siehst nicht alles an dieser Anlage. Du kannst übergeben{{end}} – der Grund steht in der Historie.</p>
+    <div class="form-group"><label class="form-label" for="handover-reason">Grund für die Übergabe{{if .Open}} mit offenen Punkten{{end}} *</label>
       <textarea id="handover-reason" name="reason" class="form-input" rows="2" maxlength="500" required></textarea></div>
     {{end}}
     <label style="display:flex;align-items:center;gap:var(--sp-2)"><input type="checkbox" name="year_plan" value="1" checked> Jahresplan für die Wartungspläne erzeugen</label>

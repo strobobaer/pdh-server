@@ -182,6 +182,7 @@ var permStandalone = map[string]string{
 	"users.private_data":          "Einzelrecht ohne Bereich",
 	"users.system":                "Einzelrecht ohne Bereich",
 	"work.board_move":             "Einzelrecht ohne Bereich",
+	"due.view":                    "Verschobene Fälligkeiten: eigenes Leserecht; die Liste zeigt ohnehin nur sichtbare Vorgänge",
 	"labels.design":               "abgelöst durch forms.labels, nirgends mehr geprüft",
 	"protocols.admin":             "abgelöst durch forms.*, nirgends mehr geprüft",
 	"protocols.create":            "abgelöst durch forms.*, nirgends mehr geprüft",

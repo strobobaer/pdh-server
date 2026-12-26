@@ -1518,3 +1518,12 @@ html.frame-ui .look-mark button{margin-top:var(--sp-2)}
 .ch-table th,.ch-table td{text-align:left;padding:var(--sp-1) var(--sp-2);border-bottom:1px solid var(--border);vertical-align:top}
 .ch-num{min-width:80px}.ch-bar{display:block;height:6px;border-radius:var(--r-s);background:var(--accent)}
 .ch-bar2{background:var(--err)}.ch-bar3{background:var(--info)}
+
+/* Verschobene Fälligkeiten (due_shifts.gohtml) */
+.due-card{margin-bottom:var(--sp-3);padding:var(--sp-3)}
+.due-note{color:var(--muted);margin:var(--sp-2) 0}
+.due-scroll{overflow-x:auto}
+.due-table{width:100%;border-collapse:collapse}
+.due-table th,.due-table td{text-align:left;padding:var(--sp-2);border-bottom:1px solid var(--border);vertical-align:middle}
+.due-acts form{display:inline-block;margin-right:var(--sp-2)}
+.due-away{color:var(--warn)}

@@ -266,56 +266,129 @@ func TestConstructionCMCPRemoved(t *testing.T) {
 	}
 }
 
-// Verborgene offene Punkte verlangen auch einen Grund, ohne dass sie genannt werden.
-func TestConstructionCHandoverHidden(t *testing.T) {
+// Wer nicht alles sieht, braucht immer einen Grund – ob es Verborgenes gibt oder nicht, verrät nichts.
+func TestConstructionCHandoverPartial(t *testing.T) {
+	for _, hidden := range []bool{true, false} {
+		t.Run(map[bool]string{true: "verborgen offen", false: "nichts offen"}[hidden], func(t *testing.T) {
+			e := newB5Env(t)
+			cDrop(e)
+			other := e.dept("C2 andere ")
+			e.exec(`UPDATE infrastructure SET department_id = $2::uuid WHERE id = $1::uuid`, e.presse, other)
+			u := e.user("prhp", "prp"+e.sfx, false)
+			e.grant(u, "infrastructure.construction", "", true)
+			e.grant(u, "infrastructure.view", e.deptA, true)
+			e.grant(u, "infrastructure.edit", e.deptA, true)
+			e.member(u)
+			e.exec(`UPDATE users SET ui_frame = 'new' WHERE id = $1::uuid`, u)
+			assets := []string{e.linie}
+			if !hidden {
+				assets = append(assets, e.presse)
+			}
+			for _, asset := range assets {
+				e.exec(`INSERT INTO infra_obligations (infrastructure_id, kind, title, status, last_done)
+					SELECT $1::uuid, k, 'C2 erfüllt', CASE WHEN k = 'specification' THEN 'accepted' ELSE '' END, CURRENT_DATE
+					FROM unnest(ARRAY['specification','risk_assessment','acceptance','cybersecurity']) k`, asset)
+			}
+			t.Cleanup(func() {
+				_, _ = e.pool.Exec(context.Background(), `DELETE FROM infra_obligations WHERE infrastructure_id = ANY($1::uuid[])`, []string{e.linie, e.presse})
+			})
+			e.build()
+			e.warm()
+			h := newB6Handler(e)
+			h.constructionSwitch = true
+			h.tmpl = loadTestTemplates(t)
+			router := chi.NewRouter()
+			router.Post("/infrastructure/{id}/construction/off", h.InfraConstructionOffWeb)
+			usr := &users.User{ID: u, Role: users.Role("prp" + e.sfx), Active: true}
+			r := withUser(httptest.NewRequest(http.MethodGet, "/", nil), usr)
+			list, err := h.handoverChecks(r, e.pool, "de", e.linie)
+			e.must(err)
+			rec := httptest.NewRecorder()
+			h.renderFragment(rec, "construction-card", constructionCard{Show: true, CanSwitch: true, On: true, NewFrame: true, InfraID: e.linie, Handover: &list})
+			if got := rec.Body.String(); list.Open != 0 || !strings.Contains(got, `name="reason"`) || !strings.Contains(got, "nicht alles") {
+				t.Errorf("Karte (offen %d): %s", list.Open, got)
+			}
+			v, err := loadListHandover(h, context.WithValue(e.ctx, "user", usr), u, WidgetInstance{}, func(string) bool { return true })
+			e.must(err)
+			if items, _ := v.([]listItem); len(items) == 0 || strings.Contains(items[0].Sub, "bereit") {
+				t.Errorf("Widget: %+v", v)
+			}
+			post := func(form url.Values) string {
+				req := withUser(httptest.NewRequest(http.MethodPost, "/infrastructure/"+e.linie+"/construction/off", strings.NewReader(form.Encode())), usr)
+				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				rec := httptest.NewRecorder()
+				router.ServeHTTP(rec, req)
+				s, _ := url.QueryUnescape(rec.Header().Get("Location"))
+				return s
+			}
+			mark := func() string {
+				return e.id(`SELECT COALESCE(construction_project_id::text, '') FROM infrastructure WHERE id = $1::uuid`, e.linie)
+			}
+			if loc := post(url.Values{}); mark() == "" || !strings.Contains(loc, "nicht alles") {
+				t.Fatalf("ohne Grund übergeben: %s", loc)
+			}
+			if loc := post(url.Values{"reason": {"Rest folgt"}}); mark() != "" {
+				t.Fatalf("mit Grund: %s", loc)
+			}
+			msg := e.id(`SELECT message FROM record_history WHERE ref_type = 'infrastructure' AND ref_id = $1::uuid
+				AND message LIKE 'Projektmodus beendet%' ORDER BY created_at DESC LIMIT 1`, e.linie)
+			if !strings.Contains(msg, "Rest folgt") || strings.Contains(msg, "Offene Punkte") {
+				t.Errorf("Historie: %s", msg)
+			}
+		})
+	}
+}
+
+// Nur die gesperrte Mitgliedschaft zählt: wer erst nach der Sperre aufgenommen wird, gilt nicht als Mitglied.
+func TestConstructionCLockedOnly(t *testing.T) {
+	e := newCGuardEnv(t)
+	denied := func() error {
+		tx, err := e.pool.Begin(e.ctx)
+		e.must(err)
+		defer func() { _ = tx.Rollback(context.Background()) }()
+		return e.h.constructionAssignDenied(e.ctx, tx, e.presse, []string{e.y})
+	}
+	constructionAfterLock = func() {
+		e.exec(`INSERT INTO project_members (project_id, user_id) VALUES ($1::uuid, $2::uuid) ON CONFLICT DO NOTHING`, e.project, e.y)
+	}
+	t.Cleanup(func() { constructionAfterLock = func() {} })
+	if err := denied(); err == nil {
+		t.Error("nach der Sperre aufgenommen: nicht abgelehnt")
+	}
+	constructionAfterLock = func() {}
+	// die Projektleitung zählt ohne Eintrag in der Mitgliederliste
+	e.exec(`DELETE FROM project_members WHERE project_id = $1::uuid AND user_id = $2::uuid`, e.project, e.y)
+	e.exec(`UPDATE projects SET responsible_to = $2::uuid WHERE id = $1::uuid`, e.project, e.y)
+	if err := denied(); err != nil {
+		t.Errorf("Projektleitung: %v", err)
+	}
+}
+
+// Nach der Übergabe gilt die Arbeitstag-Regel: der Rhythmus bleibt, der Termin liegt am Arbeitstag davor.
+func TestConstructionCResumeWorkday(t *testing.T) {
 	e := newB5Env(t)
 	cDrop(e)
-	other := e.dept("C2 andere ")
-	e.exec(`UPDATE infrastructure SET department_id = $2::uuid WHERE id = $1::uuid`, e.presse, other)
-	u := e.user("prhh", "prh"+e.sfx, false)
-	e.grant(u, "infrastructure.construction", "", true)
-	e.grant(u, "infrastructure.view", e.deptA, true)
-	e.grant(u, "infrastructure.edit", e.deptA, true)
-	e.build()
+	admin := e.user("prrw", "admin", false)
 	e.warm()
-	h := newB6Handler(e)
-	h.constructionSwitch = true
-	router := chi.NewRouter()
-	router.Post("/infrastructure/{id}/construction/off", h.InfraConstructionOffWeb)
-	usr := &users.User{ID: u, Role: users.Role("prh" + e.sfx), Active: true}
-	list, err := h.handoverChecks(withUser(httptest.NewRequest(http.MethodGet, "/", nil), usr), e.pool, "de", e.linie)
+	svc := maintenance.NewService(maintenance.NewRepository(e.pool))
+	sat := time.Now().AddDate(0, 0, 14)
+	sat = time.Date(sat.Year(), sat.Month(), sat.Day()+int((time.Saturday-sat.Weekday()+7)%7), 0, 0, 0, 0, time.Local)
+	plan, err := svc.CreatePlan(e.ctx, &maintenance.PlanInput{Name: "C2 Woche " + e.sfx, InfrastructureID: e.presse, IntervalUnit: maintenance.UnitWeek,
+		IntervalCount: 1, NextDueAt: time.Now().Format("2006-01-02"), Priority: maintenance.PrioMedium, Type: maintenance.PlanPreventive}, admin)
 	e.must(err)
-	if list.Open != 0 || !list.Hidden {
-		t.Fatalf("Aufbau: sichtbar offen %d, verborgen %v: %+v", list.Open, list.Hidden, list.Items)
+	e.exec(`DELETE FROM maintenance_tasks WHERE plan_id = $1::uuid`, plan)
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	_, err = svc.Repo().ResumeAfterHandover(e.ctx, tx, []string{e.presse}, sat, true)
+	e.must(err)
+	e.must(tx.Commit(e.ctx))
+	next := sat.AddDate(0, 0, 7).Format("2006-01-02")
+	if got := e.id(`SELECT pdh_local_day(next_due_at)::text FROM maintenance_plans WHERE id = $1::uuid`, plan); got != next {
+		t.Errorf("Rhythmustag %s statt %s", got, next)
 	}
-	rec := httptest.NewRecorder()
-	h.tmpl = loadTestTemplates(t)
-	h.renderFragment(rec, "construction-card", constructionCard{Show: true, CanSwitch: true, On: true, NewFrame: true, InfraID: e.linie, Handover: &list})
-	if got := rec.Body.String(); !strings.Contains(got, `name="reason"`) || !strings.Contains(got, "Es gibt offene Punkte.") {
-		t.Errorf("Karte ohne Feld für den Grund: %s", got)
-	}
-	post := func(form url.Values) string {
-		req := withUser(httptest.NewRequest(http.MethodPost, "/infrastructure/"+e.linie+"/construction/off", strings.NewReader(form.Encode())), usr)
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, req)
-		s, _ := url.QueryUnescape(rec.Header().Get("Location"))
-		return s
-	}
-	mark := func() string {
-		return e.id(`SELECT COALESCE(construction_project_id::text, '') FROM infrastructure WHERE id = $1::uuid`, e.linie)
-	}
-	if loc := post(url.Values{}); mark() == "" || !strings.Contains(loc, "Grund") {
-		t.Fatalf("ohne Grund übergeben trotz verborgener offener Punkte: %s", loc)
-	}
-	loc := post(url.Values{"reason": {"Rest folgt"}})
-	if mark() != "" {
-		t.Fatalf("mit Grund: %s", loc)
-	}
-	msg := e.id(`SELECT message FROM record_history WHERE ref_type = 'infrastructure' AND ref_id = $1::uuid
-		AND message LIKE 'Projektmodus beendet%' ORDER BY created_at DESC LIMIT 1`, e.linie)
-	if !strings.Contains(msg, "Rest folgt") || strings.Contains(msg, "Offene Punkte: Pflichtenheft") || strings.Contains(msg, "Offene Punkte: Gefähr") {
-		t.Errorf("Historie: %s", msg)
+	want := sat.AddDate(0, 0, 6).Format("2006-01-02")
+	if got := e.id(`SELECT COALESCE((SELECT day::text FROM maintenance_visits WHERE plan_id = $1::uuid AND state = 'planned' AND calc_day = $2::date), '')`, plan, next); got != want {
+		t.Errorf("Termin am %q statt %s", got, want)
 	}
 }
 

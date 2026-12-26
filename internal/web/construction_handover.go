@@ -22,7 +22,8 @@ import (
 
 const (
 	msgHandoverReason  = "Es gibt offene Punkte – bitte einen Grund für die Übergabe angeben."
-	msgHandoverClassic = "Es gibt offene Punkte – bitte in der neuen Oberfläche übergeben und dort einen Grund angeben."
+	msgHandoverPartial = "Du siehst nicht alles – bitte einen Grund für die Übergabe angeben."
+	msgHandoverClassic = "Für die Übergabe ist ein Grund nötig – bitte in der neuen Oberfläche übergeben und dort angeben."
 	msgHandoverLong    = "Der Grund darf höchstens 500 Zeichen lang sein."
 	handoverReasonMax  = 500
 )
@@ -38,8 +39,8 @@ type handoverItem struct {
 type handoverList struct {
 	Items []handoverItem
 	Open  int // offene Punkte
-	// Hidden: die Person sieht keinen offenen Punkt, es gibt aber welche – Grund ist Pflicht, genannt wird nichts
-	Hidden bool
+	// Partial: die Person sieht nicht alles – ein Grund ist dann immer Pflicht, ob es Verborgenes gibt oder nicht
+	Partial bool
 }
 
 // handoverSQL: Zahlen der Prüfliste zur Anlage $1 samt Unteranlagen. $2 = Anlagen, deren Cybersecurity-Einträge
@@ -110,28 +111,10 @@ func (h *Handler) handoverRecords(r *http.Request, n int) (parts []string, args 
 	return parts, args, limited
 }
 
-// handoverAnyOpen: gibt es im Teilbaum überhaupt offene Punkte, unabhängig von der Sicht? Nur ja/nein, damit
-// die Pflicht zum Grund nicht davon abhängt, wer übergibt.
-func handoverAnyOpen(ctx context.Context, q rowQuerier, infraID string) (bool, error) {
-	var parts []string
-	for _, k := range []string{"fault", "ticket", "task", "maintenance_task", "setup"} {
-		parts = append(parts, `(SELECT count(*) FROM `+constructionKindTable(k)+` hx WHERE `+constructionOpenCond(k)+`)`)
-	}
-	var sub []string
-	if err := q.QueryRow(ctx, constructionSubtree+` SELECT COALESCE(array_agg(id::text), '{}') FROM sub`, infraID).Scan(&sub); err != nil {
-		return false, err
-	}
-	var accepted, pending, gbu, acc, accDefects, sec, records int
-	if err := q.QueryRow(ctx, handoverSQL(parts), infraID, sub, sub).
-		Scan(&accepted, &pending, &gbu, &acc, &accDefects, &sec, &records); err != nil {
-		return false, err
-	}
-	return accepted == 0 || pending > 0 || gbu == 0 || acc == 0 || accDefects > 0 || sec == 0 || records > 0, nil
-}
-
 // handoverChecks liest die Prüfliste nach der Sicht der Person: Gezählt wird nur, was sie sehen darf. Sieht sie
 // nicht alle Unteranlagen, ist ein Punkt ohne sichtbaren Mangel „nicht vollständig prüfbar“ – das hängt nur an
-// ihren Rechten und verrät nichts über verdeckte Einträge.
+// ihren Rechten und verrät nichts über verdeckte Einträge. Aus demselben Grund hängt die Pflicht zum Grund
+// (Partial) nur an den Rechten, nie am Bestand.
 func (h *Handler) handoverChecks(r *http.Request, q rowQuerier, lang, infraID string) (handoverList, error) {
 	var accepted, pending, gbu, acc, accDefects, sec, records int
 	var out handoverList
@@ -197,11 +180,7 @@ func (h *Handler) handoverChecks(r *http.Request, q rowQuerier, lang, infraID st
 		open.Detail = tr(lang, "soweit für dich sichtbar")
 	}
 	add(open)
-	if out.Open == 0 {
-		if out.Hidden, err = handoverAnyOpen(r.Context(), q, infraID); err != nil {
-			return out, err
-		}
-	}
+	out.Partial = partial || len(cyber) < total || limitedRecords
 	return out, nil
 }
 
@@ -248,8 +227,11 @@ func (h *Handler) InfraConstructionOffWeb(w http.ResponseWriter, r *http.Request
 		infraRedirect(w, r, back, "", err)
 		return
 	}
-	if (list.Open > 0 || list.Hidden) && reason == "" {
+	if (list.Open > 0 || list.Partial) && reason == "" {
 		msg := msgHandoverReason
+		if list.Open == 0 {
+			msg = msgHandoverPartial
+		}
 		if !h.newFrameFor(r) {
 			msg = msgHandoverClassic
 		}
@@ -299,8 +281,8 @@ func (h *Handler) InfraConstructionOffWeb(w http.ResponseWriter, r *http.Request
 			points = append(points, "weitere Punkte")
 		}
 		msg += ". Offene Punkte: " + strings.Join(points, ", ") + ". Grund: " + reason
-	} else if list.Hidden {
-		msg += ". Offene Punkte: weitere Punkte. Grund: " + reason
+	} else if list.Partial {
+		msg += ". Grund: " + reason
 	} else if reason != "" {
 		msg += ". Bemerkung: " + reason
 	}

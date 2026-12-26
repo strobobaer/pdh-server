@@ -7,10 +7,12 @@ import (
 	"net/http"
 	"pdh/internal/core/assignees"
 	"pdh/internal/core/waitdate"
+	"slices"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+	"pdh/internal/core/duedate"
 	"pdh/internal/modules/inventory"
 	"pdh/pkg/appsettings"
 	"pdh/pkg/database"
@@ -58,7 +60,39 @@ func (s *Service) Create(ctx context.Context, in *CreateTaskInput, userID string
 	if in.Priority == "" {
 		t.Priority = PrioMedium
 	}
-	return t, s.repo.Create(ctx, t)
+	t.due = in.due
+	if err := s.repo.Create(ctx, t); err != nil {
+		return t, err
+	}
+	if in.due.Confirmed {
+		return t, nil
+	}
+	if day, ok := duedate.Apply(ctx, s.repo.db, duedate.Task, t.ID, true); ok {
+		t.DueDate = &day
+	}
+	return t, nil
+}
+
+// CheckDue prüft die von Hand eingegebene Fälligkeit vor dem Anlegen (*duedate.FreeDayError = Rückfrage).
+func (s *Service) CheckDue(ctx context.Context, in *CreateTaskInput, a duedate.Answer) error {
+	day, err := parseDate(in.DueDate)
+	if in.DueDate == "" || err != nil {
+		return nil
+	}
+	people := in.AssignedToIDs
+	if len(people) == 0 {
+		people = in.Assignees
+	}
+	// erst die Zuständigen prüfen, dann den Kalender (sonst ließen sich fremde Abwesenheiten abfragen)
+	if people, err = assignees.Check(ctx, s.repo.db, people); err != nil {
+		return err
+	}
+	res, err := duedate.Hand(ctx, s.repo.db, duedate.HandInput{RefType: duedate.Task, People: people, Day: day}, a)
+	if err != nil {
+		return err
+	}
+	in.DueDate, in.due = res.Day.Format("2006-01-02"), res
+	return nil
 }
 
 func (s *Service) GetByID(ctx context.Context, id string) (*Task, error) {
@@ -156,6 +190,9 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusForbidden, msgProjectNotVisible)
 		return
 	}
+	if err := h.svc.CheckDue(r.Context(), &in, duedate.AnswerFrom(r, in.ConfirmDue)); duedate.WriteFreeDay(w, err) {
+		return
+	}
 	t, err := h.svc.Create(r.Context(), &in, uid(r))
 	if err != nil {
 		response.Error(w, assigneeStatus(err), err.Error())
@@ -189,7 +226,39 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := h.svc.Update(r.Context(), chi.URLParam(r, "id"), &in); err != nil {
+	id := chi.URLParam(r, "id")
+	var check duedate.HandResult
+	if day, err := parseDate(in.DueDate); in.DueDate != "" && err == nil {
+		people := in.AssignedToIDs
+		if people == nil {
+			people = in.Assignees
+		}
+		if people != nil {
+			// nur neu hinzukommende prüfen: eine inzwischen deaktivierte Bestandsperson hält das Speichern nicht auf
+			old, err := duedate.People(r.Context(), h.svc.repo.db, duedate.Task, id)
+			if err != nil {
+				response.Error(w, http.StatusInternalServerError, database.UserError(err).Error())
+				return
+			}
+			people = assignees.Normalize(people)
+			added := slices.DeleteFunc(slices.Clone(people), func(p string) bool { return slices.Contains(old, p) })
+			if _, err := assignees.Check(r.Context(), h.svc.repo.db, added); err != nil {
+				response.Error(w, assigneeStatus(err), err.Error())
+				return
+			}
+		}
+		res, err := duedate.Hand(r.Context(), h.svc.repo.db, duedate.HandInput{RefType: duedate.Task, ID: id, Day: day, People: people},
+			duedate.AnswerFrom(r, in.ConfirmDue))
+		if duedate.WriteFreeDay(w, err) {
+			return
+		}
+		in.DueDate, check = res.Day.Format("2006-01-02"), res
+		if res.Same() {
+			in.DueDate = "" // unverändert: nicht schreiben
+		}
+	}
+	in.due, in.dueBy = check, uid(r)
+	if err := h.svc.Update(r.Context(), id, &in); err != nil {
 		response.Error(w, assigneeStatus(err), err.Error())
 		return
 	}
