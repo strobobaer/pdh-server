@@ -11,6 +11,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"pdh/internal/core/addins"
+	"pdh/internal/core/duedate"
 	"pdh/internal/modules/inventory"
 	"pdh/pkg/appsettings"
 	"pdh/pkg/database"
@@ -89,6 +90,7 @@ func (s *Service) GetPlan(ctx context.Context, id string) (*MaintenancePlan, err
 
 // CreatePlan legt den Plan an und sofort seinen ersten Auftrag.
 func (s *Service) CreatePlan(ctx context.Context, in *PlanInput, userID string) (string, error) {
+	in.dueBy = validUserID(userID)
 	id, err := s.repo.CreatePlan(ctx, in, userID)
 	if err != nil {
 		return "", err
@@ -98,6 +100,7 @@ func (s *Service) CreatePlan(ctx context.Context, in *PlanInput, userID string) 
 }
 
 func (s *Service) UpdatePlan(ctx context.Context, id string, in *PlanInput, userID string) error {
+	in.dueBy = validUserID(userID)
 	if err := s.repo.UpdatePlan(ctx, id, in); err != nil {
 		return err
 	}
@@ -165,8 +168,14 @@ func (s *Service) CreateTask(ctx context.Context, in *CreateTaskInput, userID st
 	t := &MaintenanceTask{PlanID: nullID(in.PlanID), Title: in.Title, Description: strings.TrimSpace(in.Description),
 		Type: in.Type, InfrastructureID: in.InfrastructureID, Priority: in.Priority, AssignedTo: nullID(in.AssignedTo),
 		DueDate: due, CreatedBy: userID, CostCenterID: nullID(in.CostCenterID)}
+	t.due = in.due
 	if err := s.repo.CreateTask(ctx, t); err != nil {
 		return nil, err
+	}
+	if !in.due.Confirmed {
+		if day, ok := duedate.Apply(ctx, s.repo.db, duedate.Maintenance, t.ID, true); ok {
+			t.DueDate = duedate.OnDay(t.DueDate, day)
+		}
 	}
 	for _, tpl := range in.TemplateIDs {
 		if strings.TrimSpace(tpl) != "" {
@@ -197,6 +206,11 @@ func (s *Service) UpdateTask(ctx context.Context, id string, in *UpdateTaskInput
 
 func (s *Service) UpdateDueDate(ctx context.Context, id string, due time.Time) error {
 	return s.repo.UpdateDueDate(ctx, id, due)
+}
+
+// UpdateDueDateHand: Handeingabe samt Merker in einer Transaktion.
+func (s *Service) UpdateDueDateHand(ctx context.Context, id string, due time.Time, check duedate.HandResult, userID string) error {
+	return s.repo.updateDueDate(ctx, id, due, check, validUserID(userID))
 }
 
 func (s *Service) DeleteTask(ctx context.Context, id string) error {

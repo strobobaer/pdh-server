@@ -93,7 +93,8 @@ func TestObligationOrderGenerator(t *testing.T) {
 	if title != "Prüfung: OO-Sicht"+e.sfx || typ != "inspection" || status != "open" || assigned != uid || resp != uid || infraID != infra {
 		t.Errorf("Auftrag: %q %q %q %q %q %q", title, typ, status, assigned, resp, infraID)
 	}
-	if due.Local().Format("2006-01-02") != time.Now().Format("2006-01-02") {
+	// heute oder, an einem freien Tag, der nächste Arbeitstag
+	if due.Local().Format("2006-01-02") != dueWorkday(t, e.pool, time.Now()).Format("2006-01-02") {
 		t.Errorf("fällig %s", due)
 	}
 	if s := e.id(`SELECT title || '|' || type::text FROM maintenance_tasks WHERE obligation_id = $1::uuid`, repl); s != "Wechsel: OO-Wechsel"+e.sfx+"|preventive" {

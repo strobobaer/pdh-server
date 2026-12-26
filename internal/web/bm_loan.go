@@ -70,41 +70,48 @@ type bmLoanRow struct {
 	Overdue, CanDecide                                                                             bool
 }
 
+// userIDList: erste Spalte der Abfrage als Liste von Personen-IDs.
+func (h *Handler) userIDList(ctx context.Context, sql string, args ...any) ([]string, error) {
+	rows, err := h.db.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// superiorsOf: Gruppenleitungen der Person, sonst die nächste Abteilungsleitung (ohne die Person selbst).
+func (h *Handler) superiorsOf(ctx context.Context, person string) ([]string, error) {
+	const active = `u.active AND NOT u.is_system_user AND NOT u.is_bot AND u.id <> $1::uuid`
+	own, err := h.userIDList(ctx, `SELECT DISTINCT u.id::text FROM user_group_members m JOIN user_groups g ON g.id = m.group_id AND g.active
+		JOIN users u ON u.id = g.lead_id WHERE m.user_id = $1::uuid AND `+active, person)
+	if err != nil || len(own) > 0 {
+		return own, err
+	}
+	return h.userIDList(ctx, `WITH RECURSIVE up AS (
+			SELECT d.id, d.parent_id, d.manager_id, 0 AS n FROM departments d JOIN users p ON p.department_id = d.id WHERE p.id = $1::uuid
+			UNION ALL
+			SELECT d.id, d.parent_id, d.manager_id, up.n + 1 FROM departments d JOIN up ON d.id = up.parent_id WHERE up.n < 30)
+		SELECT u.id::text FROM up JOIN users u ON u.id = up.manager_id WHERE `+active+` ORDER BY up.n LIMIT 1`, person)
+}
+
 // bmResponsibles: die verantwortlichen Personen der leihenden Person (Leitung ihrer Gruppen, sonst die
 // Abteilungsleitung, notfalls der übergeordneten Abteilung) und der Ausgabestelle (eingetragene Person,
 // sonst die Betriebsmittel-Administratoren). Die leihende Person selbst zählt nicht.
 func (h *Handler) bmResponsibles(ctx context.Context, borrower, node string) ([]string, error) {
 	const active = `u.active AND NOT u.is_system_user AND NOT u.is_bot AND u.id <> $1::uuid`
-	list := func(sql string, args ...any) ([]string, error) {
-		rows, err := h.db.Query(ctx, sql, args...)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		var out []string
-		for rows.Next() {
-			var id string
-			if err := rows.Scan(&id); err != nil {
-				return nil, err
-			}
-			out = append(out, id)
-		}
-		return out, rows.Err()
-	}
-	own, err := list(`SELECT DISTINCT u.id::text FROM user_group_members m JOIN user_groups g ON g.id = m.group_id AND g.active
-		JOIN users u ON u.id = g.lead_id WHERE m.user_id = $1::uuid AND `+active, borrower)
+	list := func(sql string, args ...any) ([]string, error) { return h.userIDList(ctx, sql, args...) }
+	own, err := h.superiorsOf(ctx, borrower)
 	if err != nil {
 		return nil, err
-	}
-	if len(own) == 0 {
-		own, err = list(`WITH RECURSIVE up AS (
-				SELECT d.id, d.parent_id, d.manager_id, 0 AS n FROM departments d JOIN users p ON p.department_id = d.id WHERE p.id = $1::uuid
-				UNION ALL
-				SELECT d.id, d.parent_id, d.manager_id, up.n + 1 FROM departments d JOIN up ON d.id = up.parent_id WHERE up.n < 30)
-			SELECT u.id::text FROM up JOIN users u ON u.id = up.manager_id WHERE `+active+` ORDER BY up.n LIMIT 1`, borrower)
-		if err != nil {
-			return nil, err
-		}
 	}
 	station, err := list(`SELECT u.id::text FROM storage_nodes n JOIN users u ON u.id = n.bm_responsible_id
 		WHERE n.id = $2::uuid AND `+active, borrower, node)
