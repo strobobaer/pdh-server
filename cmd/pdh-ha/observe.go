@@ -43,7 +43,10 @@ func (d *daemon) inputLocked(now time.Duration, wall time.Time, s ha.Settings, m
 		HandoverReadyAt: c.HandoverReadyAt, Would: c.Would, DemoteDone: d.demoteDone,
 		DemoteFailed: d.demoteFailed, ProbeGranted: d.probeGranted,
 		SwapSeq: c.SwapSeq, SwapKind: c.SwapKind, RejoinAsked: c.RejoinAsked, RejoinAlarmed: c.RejoinAlarmed,
-		UndoRefused: d.undoRefused, UpdateOpen: d.updateOpenLocked() && d.up.job.Kind != ha.UpdateCatchUp, // Nachziehen hat keinen Rückfallstand RejoinBusy: d.pendingRejoins.Load() > 0,
+		UndoRefused: d.undoRefused, // Nachziehen hat keinen Rückfallstand
+		UpdateOpen:  d.updateOpenLocked() && d.up.job.Kind != ha.UpdateCatchUp,
+		RejoinBusy:  d.pendingRejoins.Load() > 0,
+		RestartHold: now < d.restartHold,
 	}
 	if gl := time.Duration(d.gwOK.Load()); gl > 0 {
 		in.GatewayLastOK = gl

@@ -35,14 +35,14 @@ func DeleteRecordRows(ctx context.Context, tx pgx.Tx, refType, refID string) (Re
 	return out, rows.Err()
 }
 
-type rowQuerier interface {
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+type txBeginner interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
 }
 
 // RemoveFiles räumt nach dem Commit auf: die Datei unter uploads (nur wenn keine andere Zeile sie nennt)
 // und, wie beim Löschen eines einzelnen Anhangs, die Kopie in Nextcloud. Fehler werden nur protokolliert –
 // der Datensatz ist schon gelöscht. Läuft weiter, auch wenn die Anfrage inzwischen abgebrochen ist.
-func RemoveFiles(ctx context.Context, q rowQuerier, removed Removed) {
+func RemoveFiles(ctx context.Context, q txBeginner, removed Removed) {
 	if len(removed) == 0 {
 		return
 	}
@@ -60,8 +60,9 @@ func RemoveFiles(ctx context.Context, q rowQuerier, removed Removed) {
 }
 
 // RemoveUnusedFile löscht die Datei eines gelöschten Anhangs – nur innerhalb von UploadDir und nur, wenn
-// keine andere Anhang-Zeile dieselbe Datei nennt (Kopien teilen sich Dateien). Im Zweifel bleibt sie liegen.
-func RemoveUnusedFile(ctx context.Context, q rowQuerier, f string) {
+// keine andere Anhang-Zeile dieselbe Datei nennt (Kopien teilen sich Dateien). Prüfen und Löschen laufen unter
+// der Tabellensperre, damit dazwischen keine Zeile dazukommt. Im Zweifel bleibt die Datei liegen.
+func RemoveUnusedFile(ctx context.Context, q txBeginner, f string) {
 	if f == "" {
 		return
 	}
@@ -78,8 +79,21 @@ func RemoveUnusedFile(ctx context.Context, q rowQuerier, f string) {
 		log.Warn().Str("datei", f).Msg("anhang außerhalb des Upload-Ordners nicht entfernt")
 		return
 	}
+	tx, err := q.Begin(ctx)
+	if err != nil {
+		log.Warn().Err(err).Str("datei", f).Msg("anhang nicht entfernt")
+		return
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // nur gelesen und gesperrt
+	if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '5s'`); err != nil {
+		return
+	}
+	if _, err := tx.Exec(ctx, `LOCK TABLE attachments IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+		log.Warn().Err(err).Str("datei", f).Msg("anhang nicht entfernt (gerade wird gespeichert)")
+		return
+	}
 	var used bool
-	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM attachments WHERE filepath = $1)`, f).Scan(&used); err != nil || used {
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM attachments WHERE filepath = $1)`, f).Scan(&used); err != nil || used {
 		return
 	}
 	if err := os.Remove(full); err != nil && !os.IsNotExist(err) {

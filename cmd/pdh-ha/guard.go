@@ -27,6 +27,10 @@ var (
 // guardExitRefused: Rückgabewert von „update guard“ bei Ablehnung.
 const guardExitRefused = 3
 
+// restartHoldMax: So lange übernimmt dieser Server nach der Freigabe eines
+// Neustarts höchstens nicht; das Skript löst die Sperre nach dem Neustart.
+const restartHoldMax = 60 * time.Second
+
 // opGuard: Angaben, mit denen der Lauf beim Agenten nachfragen lässt.
 type opGuard struct {
 	Job  string
@@ -49,6 +53,32 @@ func guardFrom(ctx context.Context) (opGuard, bool) {
 func (d *daemon) installGuard(job string, term uint64, op string) (ok, retry bool, reason string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	return d.installGuardLocked(job, term, op)
+}
+
+// restartGuard: wie installGuard, unmittelbar vor einem Neustart. Die Freigabe
+// und die Sperre gegen eine Übernahme fallen unter derselben Sperre wie der Takt.
+func (d *daemon) restartGuard(job string, term uint64, op string) (ok, retry bool, reason string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	ok, retry, reason = d.installGuardLocked(job, term, op)
+	if !ok || d.p.Role != ha.Passive {
+		return ok, retry, reason
+	}
+	if d.carry.VotePending > d.p.Term || d.carry.HandoverPending != 0 {
+		return false, true, "ein Rollenwechsel läuft"
+	}
+	d.restartHold = d.mono() + restartHoldMax
+	return true, false, ""
+}
+
+func (d *daemon) restartRelease() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.restartHold = 0
+}
+
+func (d *daemon) installGuardLocked(job string, term uint64, op string) (ok, retry bool, reason string) {
 	if !d.configured || d.removed || d.net == nil {
 		return false, false, "Ausfallschutz nicht (mehr) eingerichtet"
 	}
@@ -74,17 +104,27 @@ type guardReply struct {
 func registerGuardRoute(mux *http.ServeMux, d *daemon) {
 	mux.HandleFunc("GET /v1/update/guard", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
+		if q.Get("release") != "" {
+			d.restartRelease()
+			writeJSON(w, http.StatusOK, guardReply{Allowed: true})
+			return
+		}
 		term, err := strconv.ParseUint(q.Get("term"), 10, 64)
 		if err != nil {
 			writeJSON(w, http.StatusOK, guardReply{Reason: "Amtszeit fehlt"})
 			return
 		}
-		ok, retry, reason := d.installGuard(q.Get("job"), term, q.Get("op"))
+		check := d.installGuard
+		if q.Get("restart") != "" {
+			check = d.restartGuard
+		}
+		ok, retry, reason := check(q.Get("job"), term, q.Get("op"))
 		writeJSON(w, http.StatusOK, guardReply{Allowed: ok, Retry: retry, Reason: reason})
 	})
 }
 
-// cmdGuard: „pdh-ha update guard --job J --term N --op install“. 0 = darf,
+// cmdGuard: „pdh-ha update guard --job J --term N --op install [--restart]“ bzw.
+// „--release“ nach dem Neustart. 0 = darf,
 // guardExitRefused = nicht einspielen (auch wenn der Dienst nicht antwortet).
 func cmdGuard(args []string, sock string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("pdh-ha update guard", flag.ContinueOnError)
@@ -92,10 +132,21 @@ func cmdGuard(args []string, sock string, stdout, stderr io.Writer) int {
 	job := fs.String("job", "", "Kennung des Auftrags")
 	term := fs.String("term", "", "Amtszeit beim Beginn des Laufs")
 	op := fs.String("op", "", "Schritt des Laufs")
+	restart := fs.Bool("restart", false, "Freigabe eines Neustarts: hält die Übernahme kurz an")
+	release := fs.Bool("release", false, "Neustart ist durch")
 	if fs.Parse(args) != nil {
 		return 2
 	}
-	path := "/v1/update/guard?" + url.Values{"job": {*job}, "term": {*term}, "op": {*op}}.Encode()
+	if *release {
+		// Ohne Antwort läuft die Sperre von selbst ab.
+		_ = apiDoT(sock, 10*time.Second, http.MethodGet, "/v1/update/guard?release=1", nil, &guardReply{})
+		return 0
+	}
+	q := url.Values{"job": {*job}, "term": {*term}, "op": {*op}}
+	if *restart {
+		q.Set("restart", "1")
+	}
+	path := "/v1/update/guard?" + q.Encode()
 	deadline := time.Now().Add(guardWait)
 	for {
 		var res guardReply

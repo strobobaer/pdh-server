@@ -69,7 +69,8 @@ func InstallAllowed(o GuardObs) (ok, retry bool, reason string) {
 	// Auftrag des aktiven Partners an diesen (passiven) Server
 	switch {
 	case o.SelfRole != Passive:
-		return false, false, "dieser Server ist nicht passiv"
+		// Abgeschaltet oder in der Wiedereingliederung: meist vorübergehend.
+		return false, o.SelfRole == Fenced || o.SelfRole == Rejoin, "dieser Server ist nicht passiv"
 	case !o.Partner.Seen:
 		return false, true, "der steuernde Server ist nicht erreichbar"
 	case o.Partner.Role != Active || o.Partner.Term != o.Term:

@@ -549,6 +549,9 @@ func (s *stepper) unfence() {
 }
 
 func (s *stepper) passiveTrio() {
+	if s.in.RestartHold {
+		return // gleich startet hier ein Dienst neu (Einspielschutz)
+	}
 	in := s.in
 	real := in.Settings.Real()
 	granted := in.VoteGranted
@@ -600,6 +603,9 @@ func (s *stepper) passiveTrio() {
 }
 
 func (s *stepper) passiveDuo() {
+	if s.in.RestartHold {
+		return // gleich startet hier ein Dienst neu (Einspielschutz)
+	}
 	in := s.in
 	// Partner unbekannt (nil) → keine Übernahme; nil zählt nur beim Abschalten als weg.
 	if in.Partner != nil && absent(in.Partner, in.Now, in.Settings.TakeoverDuo) &&

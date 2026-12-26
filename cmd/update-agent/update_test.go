@@ -892,10 +892,10 @@ func TestRunUpdateCapturesStderr(t *testing.T) {
 // Tausch und Neustart bei pdh-ha; ohne Zusage bleibt alles, wie es ist.
 func TestInstallScriptGuard(t *testing.T) {
 	const stub = "#!/usr/bin/env bash\n" +
-		"if [ \"$1 $2\" = 'update guard' ]; then echo \"$*\" >> \"$PDH_TEST_LOG\"; n=$(grep -c '^update guard' \"$PDH_TEST_LOG\"); " +
+		"if [ \"$1 $2\" = 'update guard' ]; then echo \"$*\" >> \"$PDH_TEST_LOG\"; [ \"$3\" = --release ] && exit 0; n=$(grep -c '^update guard --job' \"$PDH_TEST_LOG\"); " +
 		"[ \"$n\" -le \"${PDH_TEST_GUARD_OK:-0}\" ] && exit 0; echo 'die Amtszeit hat gewechselt'; exit 3; fi\nexit 0\n"
 	const goStub = "#!/usr/bin/env bash\necho \"go $*\" >> \"$PDH_TEST_LOG\"\n[ \"$1\" = env ] && { echo go1.27.0; exit 0; }\n" +
-		"while [ $# -gt 0 ]; do if [ \"$1\" = -o ]; then echo neu > \"$2\"; fi; shift; done\nexit 0\n"
+		"while [ $# -gt 0 ]; do if [ \"$1\" = -o ]; then printf '#!/bin/sh\\n' > \"$2\"; fi; shift; done\nexit 0\n"
 	setup := func(ok string) *finishEnv {
 		e := newFinishEnv(t)
 		for p, c := range map[string]string{filepath.Join(e.dir, "pdh-ha"): stub, filepath.Join(e.dir, "stubs", "go"): goStub} {
@@ -912,7 +912,7 @@ func TestInstallScriptGuard(t *testing.T) {
 	// schon vor dem Bau abgelehnt
 	e := setup("0")
 	e.ready(t)
-	log, out, code := e.run(t, "0", "--finish")
+	log, out, code := e.run(t, "0", "--rollback", e.head(t))
 	if !refused(out, code) || !ha.InstallUnchanged(out) || strings.Contains(log, "systemctl") {
 		t.Fatalf("vorher: %d %s\n%s", code, out, log)
 	}
@@ -948,15 +948,59 @@ func TestInstallScriptGuard(t *testing.T) {
 	if got := e.head(t); got != cur {
 		t.Errorf("Quelltext steht auf %s, will %s", got, cur)
 	}
+	// Übernahme nach dem Tausch der Dateien, vor dem Neustart: alter Stand zurück
+	e = setup("2")
+	repo = filepath.Join(e.dir, "repo")
+	commit("VERSION")
+	old = e.head(t)
+	commit("neu.txt")
+	cur = e.head(t)
+	e.put(t, "pdh", "bisher\n")
+	log, out, code = e.run(t, "0", "--rollback", old)
+	if !refused(out, code) || !ha.InstallUnchanged(out) || strings.Contains(log, "systemctl restart") || !strings.Contains(log, "--restart") {
+		t.Fatalf("vor dem Neustart (Einspielen): %d %s\n%s", code, out, log)
+	}
+	if b, _ := os.ReadFile(filepath.Join(repo, "bin", "pdh")); string(b) != "bisher\n" {
+		t.Errorf("neues Programm liegen geblieben: %q", b)
+	}
+	if got := e.head(t); got != cur {
+		t.Errorf("Quelltext steht auf %s, will %s", got, cur)
+	}
+	// dasselbe im Abschluss: vorab gebaut und getauscht, Neustart abgelehnt
+	e = setup("2")
+	repo = filepath.Join(e.dir, "repo")
+	commit("VERSION")
+	old = e.head(t)
+	commit("neu.txt")
+	cur = e.head(t)
+	e.put(t, "pdh", "bisher\n")
+	// eigene Ablage, damit der Ersatz für install-pdh-ha.sh dort pdh-ha.neu ablegt
+	if err := os.MkdirAll(filepath.Join(e.dir, "stage"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e.env += `PDH_STAGE_DIR="$PWD/stage" `
+	if log, out, code = e.run(t, "0", "--rollback", old, "--no-restart"); code != 0 {
+		t.Fatalf("Vorbauen: %d %s\n%s", code, out, log)
+	}
+	log, out, code = e.run(t, "0", "--finish")
+	if !refused(out, code) || strings.Contains(log, "systemctl restart") {
+		t.Fatalf("Abschluss: %d %s\n%s", code, out, log)
+	}
+	if b, _ := os.ReadFile(filepath.Join(repo, "bin", "pdh")); string(b) != "bisher\n" {
+		t.Errorf("Abschluss: neues Programm liegen geblieben: %q (%s)", b, out)
+	}
+	if got := e.head(t); got != cur {
+		t.Errorf("Abschluss: Quelltext steht auf %s, will %s", got, cur)
+	}
 	// Abschluss: vor dem Neustart abgelehnt
-	e = setup("1")
+	e = setup("0")
 	e.ready(t)
 	log, out, code = e.run(t, "0", "--finish")
 	if !refused(out, code) || strings.Contains(log, "systemctl restart pdh") {
 		t.Fatalf("vor dem Neustart: %d %s\n%s", code, out, log)
 	}
 	// vor pdh-ha abgelehnt: pdh-ha und Agent bleiben
-	e = setup("2")
+	e = setup("1")
 	e.ready(t)
 	log, out, code = e.run(t, "0", "--finish")
 	if !refused(out, code) || !strings.Contains(log, "systemctl restart pdh\n") || strings.Contains(log, "install-pdh-ha") || strings.Contains(log, "pdh-update-agent") {

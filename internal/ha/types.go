@@ -6,6 +6,7 @@ package ha
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -278,7 +279,7 @@ type Persisted struct {
 	SwitchCount int       `json:"switch_count"`
 	Maint       bool      `json:"maint"`
 	MaintSeq    uint64    `json:"maint_seq"`
-	// MaintWhy: Grund, wenn der Dienst die Wartung selbst eingeschaltet hat
+	// MaintWhy: Grund, wenn der Dienst die Wartung selbst eingeschaltet hat (kurz, ShortWhy)
 	// ("" = von Hand oder vom Partner übernommen).
 	MaintWhy       string `json:"maint_why,omitempty"`
 	PartnerVersion string `json:"partner_version"`
@@ -403,7 +404,9 @@ type Input struct {
 	UndoRefused     bool          // Daemon-Speicher: demote hat die Rücknahme verweigert, weil der Partner übernommen hat
 	UpdateOpen      bool          // ein Update-Auftrag ist offen
 	RejoinBusy      bool          // eine Wiederanbindung ist eingereiht oder läuft
-	SwapKind        ActionKind    // Art der Abgabe des laufenden Tauschs (demote, demote_freeze, abandon)
+	// RestartHold: Der Einspielschutz hat eben einen Neustart freigegeben – kurz nicht übernehmen.
+	RestartHold bool
+	SwapKind    ActionKind // Art der Abgabe des laufenden Tauschs (demote, demote_freeze, abandon)
 }
 
 // Output ist das Ergebnis eines Schrittes.
@@ -433,4 +436,16 @@ type Output struct {
 	SwapKind        ActionKind
 	RejoinAsked     bool
 	RejoinAlarmed   bool
+}
+
+// MaintWhyMax: Der Grund steht in jedem Herzschlag (höchstens 64 KiB je Zeile).
+const MaintWhyMax = 300
+
+// ShortWhy macht aus einem Fehlertext eine kurze Zeile.
+func ShortWhy(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > MaintWhyMax {
+		return string(r[:MaintWhyMax]) + "…"
+	}
+	return s
 }

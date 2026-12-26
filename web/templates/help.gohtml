@@ -7124,7 +7124,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Scheitert das Nachziehen zweimal, kommt eine Meldung. Der passive Server wird dabei nicht neu aufgesetzt.</li>
     </ol>
     <p>Eine durch die Übernahme abgebrochene Version gilt nicht als fehlerhaft. Du kannst sie erneut einspielen.</p>
-    <p><b>Kein Einspielen nach einem Abbruch:</b> Unmittelbar vor dem Austausch des Programms und vor einem Neustart fragt der Server nach, ob der Auftrag noch gilt (gleiche Amtszeit, Auftrag läuft, dieser Server darf noch). Bei Übernahme, Abbruch oder wenn er die Antwort nicht sicher bekommt, installiert er nichts und startet nicht neu. Im Verlauf steht „auftrag nicht mehr gueltig“. Dieser Schutz greift ab dem Update <i>nach</i> der Version, die ihn mitbringt.</p>
+    <p><b>Kein Einspielen nach einem Abbruch:</b> Unmittelbar vor dem Austausch des Programms und vor einem Neustart fragt der Server nach, ob der Auftrag noch gilt (gleiche Amtszeit, Auftrag läuft, dieser Server darf noch). Bei Übernahme, Abbruch oder wenn er die Antwort nicht sicher bekommt, installiert er nichts und startet nicht neu. Im Verlauf steht „auftrag nicht mehr gueltig“. Ist schon getauscht, kommt das bisherige Programm zurück. Unmittelbar vor einem Neustart hält der Ausfallschutz die automatische Übernahme für höchstens eine Minute an.</p>
+    <p><b>Das Update, das diesen Schutz mitbringt, ist selbst noch nicht geschützt</b> (dabei laufen noch das alte Programm und das alte Skript). So fährst du dieses eine Update gefahrlos:</p>
+    <ol class="hb-steps">
+      <li>Am aktiven Server <b>Server-Einstellungen → Ausfallschutz → Automatik aus</b> (Wartung) wählen. Damit übernimmt während des Updates kein Server von allein.</li>
+      <li><b>Update installieren</b> wie gewohnt. Währenddessen nicht <b>Übernahme erzwingen</b> wählen und die Rechner nicht zusätzlich belasten.</li>
+      <li>Wenn „Update auf … abgeschlossen“ gemeldet ist und beide Server denselben Stand zeigen, die Automatik wieder einschalten.</li>
+    </ol>
     <p><b>Wartung automatisch eingeschaltet:</b> Schaltet der Ausfallschutz nach einem Fehler selbst auf Wartung, steht der Grund in den Warnungen. Die Wartung wird nicht von allein beendet: Ursache prüfen, dann die Wartung ausschalten.</p></div>
   <div class="hb-howto"><b><i class="ti ti-refresh"></i> Notweg: Server von Hand nachziehen</b>
     <p>Normalerweise ist das nicht nötig – zuerst <b>Partner nachziehen</b> (oben) versuchen. Geht das nicht (etwa beim Zeugen-Rechner), zieht man den Server so von Hand nach. Der Befehl steht eingeklappt auch im Reiter Ausfallschutz.</p>

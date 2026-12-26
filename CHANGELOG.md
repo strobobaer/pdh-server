@@ -20,6 +20,7 @@ im Kapitel „Versionen & Updates“ an.
 - Die Meldungen nennen bei unterschiedlichem Stand und bei automatisch eingeschalteter Wartung den nächsten Schritt.
 - Eine durch eine Übernahme abgebrochene Version gilt nicht mehr als fehlerhaft.
 - Beim endgültigen Löschen von Aufgaben und Projekten werden auch ihre Anhänge gelöscht.
+- Wichtig beim Einspielen dieser Version im Verbund: Vorher am aktiven Server „Automatik aus“ wählen und erst nach dem Abschluss wieder einschalten – der neue Schutz wirkt erst ab dem nächsten Update.
 
 ## [0.82.441] – 2026-12-26
 

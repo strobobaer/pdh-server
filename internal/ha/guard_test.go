@@ -31,7 +31,9 @@ func TestInstallAllowed(t *testing.T) {
 		{"Steuernder weg", func(o *GuardObs) { o.Partner.Seen = false }, false, true, "nicht erreichbar"},
 		{"Partner nicht aktiv", func(o *GuardObs) { o.Partner.Role = Passive }, false, true, "nicht (mehr) der aktive"},
 		{"Partner führt keinen Auftrag", func(o *GuardObs) { o.PartnerLead = "-" }, false, true, "führt diesen Auftrag nicht"},
-		{"abgeschaltet", func(o *GuardObs) { o.SelfRole = Fenced }, false, false, "nicht passiv"},
+		// vorübergehende Rollen: kurz warten statt endgültig ablehnen
+		{"abgeschaltet", func(o *GuardObs) { o.SelfRole = Fenced }, false, true, "nicht passiv"},
+		{"Wiedereingliederung", func(o *GuardObs) { o.SelfRole = Rejoin }, false, true, "nicht passiv"},
 	}
 	for _, c := range cases {
 		o := guardFollower()

@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-	"strings"
 	"time"
 
 	"pdh/internal/ha"
@@ -122,11 +121,8 @@ func (d *daemon) updateHintsLocked(views map[string]peerView) []string {
 		out = append(out, s)
 	}
 	if d.p.Maint && d.p.MaintWhy != "" {
-		why := []rune(strings.TrimSpace(d.p.MaintWhy))
-		if len(why) > 300 {
-			why = append(why[:300], '…')
-		}
-		s := "Wartung wurde automatisch eingeschaltet (" + string(why) + "). Die automatische Umschaltung ist aus. Nächster Schritt: "
+		why := ha.ShortWhy(d.p.MaintWhy)
+		s := "Wartung wurde automatisch eingeschaltet (" + why + "). Die automatische Umschaltung ist aus. Nächster Schritt: "
 		healthy := partner != "" && pv.seen() && other == "" && pv.Last.Term == d.p.Term &&
 			(d.p.Role == ha.Active && ha.Role(pv.Last.Role) == ha.Passive && d.mirrorSyncLocked(d.settingsLocked(), partner, pv) ||
 				d.p.Role == ha.Passive && ha.Role(pv.Last.Role) == ha.Active)

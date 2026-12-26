@@ -430,7 +430,7 @@ func (h *Handler) purgeBackup(ctx context.Context, userID string, withUploads bo
 
 // purgeRemoveFile löscht die Datei eines gelöschten Anhangs nach dem Festschreiben.
 func purgeRemoveFile(ctx context.Context, db interface {
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Begin(ctx context.Context) (pgx.Tx, error)
 }, f string) {
 	attachments.RemoveUnusedFile(ctx, db, f)
 }

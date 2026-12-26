@@ -437,7 +437,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     danach Paket 2 (Prüfpflichten, Schläuche, Messmittel, Betriebsmittel, Meilensteine, KVP, Dokumentenprüfung, Wiedervorlage).
 
 16. **Verbund-Update, Fund 26.12.2026:** mit 0.82.445 behoben (Prüfung vor Einspielen und Neustart, „Partner nachziehen“, Hinweise
-    mit nächstem Schritt). Offen: Probe am Testverbund; der Schutz wirkt erst beim Update **nach** dem, das 0.82.445 einspielt.
+    mit nächstem Schritt). Offen: Probe am Testverbund. **0.82.445 selbst nur mit „Automatik aus“ einspielen** (danach wieder an,
+    kein „Übernahme erzwingen“): der Schutz wirkt erst beim Update danach.
     Auslöser war Überlast: `pdh-server` ist eine VM auf dem Entwicklungsrechner.
 
 ### Wartet auf den Anwender
