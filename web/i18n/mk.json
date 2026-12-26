@@ -7265,5 +7265,10 @@
   "verworfen (bleiben im Verlauf)": "отфрлени (остануваат во историјата)",
   "davor galt für den behaltenen Eintrag schon der Satz der Hauptkostenstelle": "пред тоа за задржаниот запис веќе важеше тарифата на главното место на трошок",
   "Es gibt weitere Verknüpfungen, die du nicht sehen darfst. Sie gehen beim Löschen ebenfalls verloren.": "Постојат и други врски што не смеете да ги видите. И тие се губат при бришење.",
-  "Gerade wird gebucht – bitte gleich noch einmal versuchen. Nichts gelöscht.": "Во моментов се евидентира – обидете се повторно за кратко. Ништо не е избришано."
+  "Gerade wird gebucht – bitte gleich noch einmal versuchen. Nichts gelöscht.": "Во моментов се евидентира – обидете се повторно за кратко. Ништо не е избришано.",
+  "Stundensatz fehlt": "недостасува часовна тарифа",
+  "Satz der Hauptkostenstelle": "тарифа на главното место на трошок",
+  "ab diesem Tag gilt für den behaltenen Eintrag der Satz der Hauptkostenstelle:": "од овој ден за задржаниот запис важи тарифата на главното место на трошок:",
+  "Der Betrag ist zu groß (höchstens 999.999.999,99 €).": "Износот е преголем (најмногу 999.999.999,99 €).",
+  "Bitte mindestens 0,02 Stunden eingeben (eine Minute) oder das Feld leer lassen.": "Внесете најмалку 0,02 часа (една минута) или оставете го полето празно."
 }

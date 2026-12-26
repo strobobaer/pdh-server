@@ -19,9 +19,13 @@ im Kapitel „Versionen & Updates“ an.
 - Eine Rückgabe zählt im Budget mit dem mittleren Entnahmepreis des Teils im Projekt.
 - Ändern zwei Personen den Plan gleichzeitig, überschreibt PDH nichts still, sondern meldet es.
 - Werden Firmen zusammengeführt, werden ihre Projektpläne addiert.
-- Werden Kostenstellen zusammengeführt, werden Stundensätze der Dublette nur für die Zeit vor dem ersten Satz der behaltenen übernommen; die Vorschau zeigt, welche.
+- Werden Kostenstellen zusammengeführt, bleiben die Buchungen der behaltenen unverändert bewertet; Stundensätze der Dublette gelten nur für Zeiten, in denen für sie noch keiner galt, und die Vorschau zeigt, welche.
+- Fehlt zu gebuchten Stunden ein Stundensatz, steht neben der Budget-Ampel „Stundensatz fehlt“.
 - Kosten von Fremdfirmen und sonstige Kosten werden von Hand erfasst.
 - Dashboard-Kachel „Budget über Plan“; die Kachel „Generalüberholungen“ zeigt die Budget-Ampel mit.
+
+### Behoben
+- Bleibt beim Verwerfen einer unklaren Lagerbuchung offen, ob sie noch läuft, wird sie danach nicht mehr unbemerkt doch verworfen.
 
 ### Sicherheit
 - Neue Rechte „Projektbudget sehen“ und „Projektbudget bearbeiten“, je Abteilung. Durch das Update bekommen sie nur Administratoren, Asset-Manager, Manager und wer den Bereich Projekte verwaltet; Werker und Techniker nicht.

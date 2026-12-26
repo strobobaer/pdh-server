@@ -7265,5 +7265,10 @@
   "verworfen (bleiben im Verlauf)": "discarded (kept in history)",
   "davor galt für den behaltenen Eintrag schon der Satz der Hauptkostenstelle": "before that the main cost center’s rate already applied to the kept entry",
   "Es gibt weitere Verknüpfungen, die du nicht sehen darfst. Sie gehen beim Löschen ebenfalls verloren.": "There are further links you are not allowed to see. They are also lost when deleting.",
-  "Gerade wird gebucht – bitte gleich noch einmal versuchen. Nichts gelöscht.": "A booking is in progress – please try again in a moment. Nothing was deleted."
+  "Gerade wird gebucht – bitte gleich noch einmal versuchen. Nichts gelöscht.": "A booking is in progress – please try again in a moment. Nothing was deleted.",
+  "Stundensatz fehlt": "hourly rate missing",
+  "Satz der Hauptkostenstelle": "rate of the main cost center",
+  "ab diesem Tag gilt für den behaltenen Eintrag der Satz der Hauptkostenstelle:": "from this day the main cost center’s rate applies to the kept entry:",
+  "Der Betrag ist zu groß (höchstens 999.999.999,99 €).": "The amount is too large (at most 999,999,999.99 €).",
+  "Bitte mindestens 0,02 Stunden eingeben (eine Minute) oder das Feld leer lassen.": "Please enter at least 0.02 hours (one minute) or leave the field empty."
 }

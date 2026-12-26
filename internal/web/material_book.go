@@ -218,12 +218,19 @@ func bookOnceState(path, got string, found bool) string {
 func closeBookOnce(ctx context.Context, db *pgxpool.Pool, kind, path, userID, once string) (string, error) {
 	token := pageOnceToken(kind, userID, once)
 	for try := 0; try < 2; try++ { // zweiter Versuch nur, falls der Eintrag zwischen INSERT und SELECT verschwand
-		tag, err := db.Exec(ctx, `INSERT INTO request_once (token, user_id, path) VALUES ($1::uuid, $2::uuid, $3)
-			ON CONFLICT (token) DO NOTHING`, token, onceUserArg(userID), path+onceClosedSuffix)
+		closed := false
+		// In einer Transaktion: Läuft die Wartezeit ab, bemerkt die Datenbank den Abbruch erst nach dem Warten auf die
+		// Sperre. Ein einzelnes INSERT würde dann noch festgeschrieben, obwohl die Antwort schon „unknown“ war.
+		err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+			tag, err := tx.Exec(ctx, `INSERT INTO request_once (token, user_id, path) VALUES ($1::uuid, $2::uuid, $3)
+				ON CONFLICT (token) DO NOTHING`, token, onceUserArg(userID), path+onceClosedSuffix)
+			closed = err == nil && tag.RowsAffected() == 1
+			return err
+		})
 		if err != nil {
 			return "unknown", err
 		}
-		if tag.RowsAffected() == 1 {
+		if closed {
 			return "closed", nil
 		}
 		var got string

@@ -7265,5 +7265,10 @@
   "verworfen (bleiben im Verlauf)": "eliminate (rămân în istoric)",
   "davor galt für den behaltenen Eintrag schon der Satz der Hauptkostenstelle": "înainte, pentru intrarea păstrată era deja valabil tariful centrului de cost principal",
   "Es gibt weitere Verknüpfungen, die du nicht sehen darfst. Sie gehen beim Löschen ebenfalls verloren.": "Există și alte legături pe care nu aveți voie să le vedeți. Se pierd și ele la ștergere.",
-  "Gerade wird gebucht – bitte gleich noch einmal versuchen. Nichts gelöscht.": "Se înregistrează chiar acum – încercați din nou imediat. Nimic nu a fost șters."
+  "Gerade wird gebucht – bitte gleich noch einmal versuchen. Nichts gelöscht.": "Se înregistrează chiar acum – încercați din nou imediat. Nimic nu a fost șters.",
+  "Stundensatz fehlt": "lipsește tariful orar",
+  "Satz der Hauptkostenstelle": "tariful centrului de cost principal",
+  "ab diesem Tag gilt für den behaltenen Eintrag der Satz der Hauptkostenstelle:": "de la această zi, pentru intrarea păstrată se aplică tariful centrului de cost principal:",
+  "Der Betrag ist zu groß (höchstens 999.999.999,99 €).": "Suma este prea mare (cel mult 999.999.999,99 €).",
+  "Bitte mindestens 0,02 Stunden eingeben (eine Minute) oder das Feld leer lassen.": "Introduceți cel puțin 0,02 ore (un minut) sau lăsați câmpul gol."
 }
