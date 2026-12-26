@@ -613,6 +613,7 @@ type Handler struct {
 	updateAgentURL     string
 	updateAgentToken   string
 	logErrCache        logErrorsCache // Widget „Fehler im Protokoll“ (widget_logerrors.go)
+	srvLoad            serverLoad     // Serverauslastung (serverload.go)
 	buildCommit        string
 	restartFn          func() // Neustart nach Aenderung der Server-Einstellungen (main.go)
 	restartPending     []string
@@ -1858,6 +1859,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/abteilung/freigeben", h.AdminHomeUnlock)
 	r.Get("/admin/direktlinks", h.DirectLinksPage)                          // Direktlinks fuer Geraete-Seiten (direktlinks.go)
 	h.messengerRoutes(r)                                                    // Messenger: Meine Kanäle, Verwaltung → Messenger (messenger_pages.go)
+	h.serverLoadRoutes(r)                                                   // Serverauslastung (serverload_page.go)
 	h.securityRoutes(r)                                                     // Seite Security, Sammelweg fuer CSP-Meldungen (security_page.go)
 	h.supportRoutes(r)                                                      // Supportvertrag (support.go)
 	r.Post("/admin/gestaltung/areas", h.UIAreasDefaultSaveWeb)              // Firmenvorgabe der Bereiche (nav_areas.go)

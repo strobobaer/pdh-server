@@ -1,0 +1,259 @@
+//go:build integration
+
+// Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run 'ServerLoad' ./internal/web/
+
+package web
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"pdh/internal/core/sysload"
+	"pdh/internal/core/users"
+)
+
+var loadTables = []string{"server_load_minute", "server_load_hour", "server_load_node", "server_load_alert"}
+
+// loadEnv: leere Messtabellen (nur in der eigenen Testdatenbank).
+func loadEnv(t *testing.T) (*atEnv, *Handler) {
+	t.Helper()
+	e := newATEnv(t)
+	clean := func() {
+		for _, table := range loadTables {
+			_, _ = e.pool.Exec(context.Background(), `TRUNCATE `+table)
+		}
+		_, _ = e.pool.Exec(context.Background(), `UPDATE app_settings SET value = '' WHERE key = $1`, loadRulesSetting)
+	}
+	clean()
+	t.Cleanup(clean)
+	e.warm()
+	h := &Handler{db: e.pool, rbac: e.rb, tmpl: loadTestTemplates(t), jwtSecret: "test-geheim"}
+	t.Chdir("../..") // die Seite liest ihre Vorlage aus web/templates
+	return e, h
+}
+
+func loadPtr[T any](v T) *T { return &v }
+
+func loadSample(at time.Time, cpu float64) sysload.Sample {
+	return sysload.Sample{At: at, Host: "pruefrechner", Cores: 4, CPU: loadPtr(cpu),
+		MemTotal: loadPtr(uint64(1000)), MemAvail: loadPtr(uint64(400)),
+		Disks:    []sysload.Disk{{Mount: "/", Total: 1000, Used: 500, Avail: 500}},
+		Services: []sysload.Service{{Name: "PDH", CPU: loadPtr(1.5), Mem: loadPtr(uint64(2048))}}}
+}
+
+func TestServerLoadStoreRollupCleanup(t *testing.T) {
+	e, h := loadEnv(t)
+	now := time.Date(2026, 12, 26, 12, 30, 0, 0, time.UTC)
+	hour := now.Add(-90 * time.Minute).Truncate(time.Hour) // 11:00
+	for i, v := range []float64{10, 20, 60} {
+		at := hour.Add(time.Duration(i) * time.Minute)
+		e.must(h.loadStore(e.ctx, "lokal", loadStored{Sample: loadSample(at, v)}, at))
+	}
+	// zweimal verdichten: keine Doppelzählung
+	for range 2 {
+		e.must(h.loadRollup(e.ctx, now))
+	}
+	var avg, peak float64
+	var n, rows int
+	e.must(e.pool.QueryRow(e.ctx, `SELECT avg, max, n FROM server_load_hour WHERE node='lokal' AND metric='cpu' AND at=$1`, hour).Scan(&avg, &peak, &n))
+	if avg != 30 || peak != 60 || n != 3 {
+		t.Fatalf("Stundenwert: %v %v %d", avg, peak, n)
+	}
+	e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM server_load_hour WHERE metric='cpu'`).Scan(&rows))
+	if rows != 1 {
+		t.Fatalf("%d Stundenzeilen", rows)
+	}
+	// die laufende Stunde wird nicht verdichtet
+	e.must(h.loadStore(e.ctx, "lokal", loadStored{Sample: loadSample(now, 5)}, now))
+	e.must(h.loadRollup(e.ctx, now))
+	e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM server_load_hour WHERE at >= $1`, now.Truncate(time.Hour)).Scan(&rows))
+	if rows != 0 {
+		t.Fatal("laufende Stunde verdichtet")
+	}
+	// Aufräumen: Minutenwerte 14 Tage, Stundenwerte 13 Monate
+	e.exec(`INSERT INTO server_load_minute (node, metric, at, value) SELECT 'alt', 'cpu', $1::timestamptz - (g || ' minutes')::interval, 1 FROM generate_series(1, 12000) g`, now.AddDate(0, 0, -15))
+	e.exec(`INSERT INTO server_load_hour (node, metric, at, avg, max, n) VALUES ('alt', 'cpu', $1, 1, 1, 1), ('alt', 'cpu', $2, 1, 1, 1)`, now.AddDate(0, -14, 0), now.AddDate(0, -12, 0))
+	e.must(h.loadCleanup(e.ctx, now))
+	e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM server_load_minute WHERE node='alt'`).Scan(&rows))
+	if rows != 0 {
+		t.Fatalf("%d alte Minutenwerte", rows)
+	}
+	e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM server_load_hour WHERE node='alt'`).Scan(&rows))
+	if rows != 1 {
+		t.Fatalf("%d Stundenwerte (13 Monate)", rows)
+	}
+}
+
+// Der passive Server schreibt nicht selbst: der aktive legt dessen Messung getrennt ab, nie doppelt.
+func TestServerLoadPeer(t *testing.T) {
+	e, h := loadEnv(t)
+	now := time.Now().UTC()
+	s := loadSample(now.Add(-time.Hour), 7) // Uhr des Partners weicht ab
+	st := haStatus{Configured: true, Self: haNode{ID: "a", Kind: "node"}, Peers: []haNode{
+		{ID: "b", Kind: "node", Seen: true, Load: &s},
+		{ID: "z", Kind: "witness", Seen: true, Load: &s},
+		{ID: "c", Kind: "node", Seen: false, Load: &s},
+	}}
+	e.must(h.loadStorePeers(e.ctx, st, now))
+	e.must(h.loadStorePeers(e.ctx, st, now.Add(time.Minute))) // gleiche Messung: nichts Neues
+	var nodes string
+	var rows int
+	e.must(e.pool.QueryRow(e.ctx, `SELECT string_agg(DISTINCT node, ','), count(*) FILTER (WHERE metric='cpu') FROM server_load_minute`).Scan(&nodes, &rows))
+	if nodes != "b" || rows != 1 {
+		t.Fatalf("Knoten %q, %d Werte", nodes, rows)
+	}
+}
+
+func TestServerLoadAlerts(t *testing.T) {
+	e, h := loadEnv(t)
+	uid := e.user("lastadmin", "admin", false)
+	other := e.user("lastwerker", "worker", false)
+	e.warm()
+	found := false
+	for _, id := range h.loadRecipients(e.ctx) {
+		if id == other {
+			t.Fatal("Werker darf keine Warnung bekommen")
+		}
+		found = found || id == uid
+	}
+	if !found {
+		t.Fatal("Administrator fehlt unter den Empfängern")
+	}
+	var sent []string
+	h.srvLoad.notify = func(_ context.Context, body string) { sent = append(sent, body) }
+	t0 := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	tick := func(minute int, used uint64) {
+		s := sysload.Sample{At: t0, Host: "pruefrechner", Disks: []sysload.Disk{{Mount: "/", Total: 1000, Used: used, Avail: 1000 - used}}}
+		e.must(h.loadCheckAlerts(e.ctx, "lokal", "pruefrechner", loadValues(s), t0.Add(time.Duration(minute)*time.Minute)))
+	}
+	for m := range 5 {
+		tick(m, 950)
+	}
+	if len(sent) != 1 || !strings.Contains(sent[0], "pruefrechner") || !strings.Contains(sent[0], "95") {
+		t.Fatalf("eine Meldung: %q", sent)
+	}
+	for m := 5; m < 15; m++ {
+		tick(m, 100)
+	}
+	if len(sent) != 2 || !strings.Contains(sent[1], "Entwarnung") {
+		t.Fatalf("Entwarnung einmal: %q", sent)
+	}
+	// abgeschaltet: keine Meldung
+	rules := h.loadRules(e.ctx)
+	for i := range rules {
+		rules[i].On = false
+	}
+	e.must(h.loadSaveRules(e.ctx, rules))
+	tick(16, 990)
+	if len(sent) != 2 {
+		t.Fatalf("abgeschaltet: %q", sent)
+	}
+}
+
+func TestServerLoadRightsAndPage(t *testing.T) {
+	e, h := loadEnv(t)
+	// Recht: anfangs nur Administratoren
+	var roles string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT string_agg(r.key || ':' || p.key, ',' ORDER BY r.key, p.key)
+		FROM role_permissions rp JOIN roles r ON r.id=rp.role_id JOIN permissions p ON p.id=rp.permission_id WHERE p.key LIKE 'system.load%'`).Scan(&roles))
+	if roles != "admin:system.load_manage,admin:system.load_view" {
+		t.Fatalf("Rechte: %s", roles)
+	}
+	admin := &users.User{ID: e.user("seite", "admin", false), Role: "admin", Active: true}
+	worker := &users.User{ID: e.user("seitew", "worker", false), Role: "worker", Active: true}
+	e.warm()
+	now := time.Now().UTC().Truncate(time.Minute)
+	for i := range 30 {
+		at := now.Add(-time.Duration(29-i) * time.Minute)
+		e.must(h.loadStore(e.ctx, "lokal", loadStored{Sample: loadSample(at, 42)}, at))
+	}
+	e.must(h.loadStoreDB(e.ctx, now))
+	get := func(u *users.User, path string) (int, string) {
+		w := httptest.NewRecorder()
+		h.ServerLoadPage(w, withUser(httptest.NewRequest(http.MethodGet, path, nil), u))
+		return w.Code, w.Body.String()
+	}
+	for _, path := range []string{"/admin/auslastung", "/admin/auslastung/dienste", "/admin/auslastung/datenbank", "/admin/auslastung/warnungen"} {
+		if code, _ := get(worker, path); code != http.StatusForbidden {
+			t.Errorf("%s Werker: %d", path, code)
+		}
+		code, body := get(admin, path)
+		if code != http.StatusOK || !strings.Contains(body, "Serverauslastung") {
+			t.Errorf("%s: %d %.300s", path, code, body)
+		}
+		if strings.Contains(body, "postgres://") || strings.Contains(body, "password=") {
+			t.Errorf("%s zeigt eine Verbindungszeichenfolge", path)
+		}
+	}
+	for _, zeit := range []string{"1h", "24h", "7d", "30d", "1j", "unsinn"} {
+		code, body := get(admin, "/admin/auslastung?zeit="+zeit)
+		if code != http.StatusOK || !strings.Contains(body, "Arbeitsspeicher") {
+			t.Errorf("%s: %d", zeit, code)
+		}
+	}
+	_, body := get(admin, "/admin/auslastung")
+	for _, want := range []string{"<polyline", `class="sl-val">42 %`, "nicht verfügbar", "pruefrechner"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("Seite ohne %q", want)
+		}
+	}
+	// alter Stand: „keine Werte“, nie ein alter Wert
+	e.exec(`UPDATE server_load_node SET at = now() - interval '10 minutes'`)
+	_, body = get(admin, "/admin/auslastung?zeit=1h")
+	if !strings.Contains(body, "keine aktuellen Werte") || strings.Contains(body, `class="sl-val">42 %`) {
+		t.Error("veralteter Stand wird als aktuell gezeigt")
+	}
+	// Speichern nur mit load_manage
+	post := func(u *users.User, form url.Values) int {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(http.MethodPost, "/admin/auslastung/warnungen", strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		h.ServerLoadRulesSave(w, withUser(r, u))
+		return w.Code
+	}
+	form := url.Values{"disk_on": {"1"}, "disk_warn": {"60"}, "disk_crit": {"70"}, "disk_minutes": {"3"}, "disk_margin": {"4"}}
+	if code := post(worker, form); code != http.StatusForbidden {
+		t.Fatalf("Werker speichert: %d", code)
+	}
+	if code := post(admin, form); code != http.StatusSeeOther {
+		t.Fatalf("Speichern: %d", code)
+	}
+	r := h.loadRules(e.ctx)
+	if r[0].Key != "disk" || r[0].Warn != 60 || r[0].Crit != 70 || r[0].Minutes != 3 || r[0].Margin != 4 || !r[0].On || r[1].On {
+		t.Fatalf("Regeln: %+v", r)
+	}
+	form.Set("disk_warn", "90")
+	post(admin, form) // Gelb über Rot: abgelehnt
+	if h.loadRules(e.ctx)[0].Warn != 60 {
+		t.Fatal("ungültige Grenzen gespeichert")
+	}
+	// Widget: gleiches Recht
+	ctx := context.WithValue(e.ctx, "user", worker)
+	d, err := loadServerLoadWidget(h, ctx, worker.ID, WidgetInstance{}, nil)
+	e.must(err)
+	if len(d.(loadWidgetData).Lights) != 0 {
+		t.Fatal("Widget ohne Recht zeigt Werte")
+	}
+	ctx = context.WithValue(e.ctx, "user", admin)
+	d, err = loadServerLoadWidget(h, ctx, admin.ID, WidgetInstance{}, nil)
+	e.must(err)
+	if len(d.(loadWidgetData).Lights) != 4 {
+		t.Fatalf("vier Ampeln: %+v", d)
+	}
+}
+
+func TestServerLoadDatabase(t *testing.T) {
+	e, h := loadEnv(t)
+	info := h.loadDBInfo(e.ctx)
+	if info.Size == "" || info.MaxConn == 0 || info.Conn == 0 || len(info.Tables) == 0 || len(info.Tables) > 10 {
+		t.Fatalf("%+v", info)
+	}
+	if !info.Statements && info.StatementsHint == "" {
+		t.Fatal("ohne pg_stat_statements fehlt der Hinweis")
+	}
+}
