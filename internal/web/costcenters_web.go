@@ -23,7 +23,7 @@ import (
 type ccRow struct {
 	ID, Number, Name, Description, ParentID, ResponsibleID, ResponsibleName string
 	Active                                                                  bool
-	Rate                                                                    string // Stundensatz (Eingabefeld, leer = keiner)
+	Rates                                                                   []ccRate // Verlauf der Stundensätze, neueste zuerst
 	Minutes, OwnMinutes                                                     int
 	Activities, Assets, Open                                                int
 	Children                                                                []ccRow
@@ -124,6 +124,11 @@ func (h *Handler) CostCentersPage(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		d.Err = friendlyDBError(err)
 	}
+	if d.NewFrame {
+		if err := h.loadCostRates(ctx, rows); err != nil {
+			d.Err = friendlyDBError(err)
+		}
+	}
 	d.Tree, d.Mains = buildCCTree(rows)
 	for _, c := range d.Tree { // flach in Baumreihenfolge (Unterstellen unter ihrer Hauptkostenstelle)
 		d.All = append(d.All, c)
@@ -142,7 +147,7 @@ func (h *Handler) loadCostCenters(ctx context.Context, sc *deptScope, inactive b
 	rows, err := h.db.Query(ctx, `
 		SELECT c.id::text, c.number, c.name, COALESCE(c.description,''), COALESCE(c.parent_id::text,''),
 			COALESCE(c.responsible_id::text,''), COALESCE(NULLIF(TRIM(COALESCE(u.first_name,'')||' '||COALESCE(u.last_name,'')),''), u.username, ''),
-			c.active, COALESCE(replace(c.hourly_rate::text, '.', ','), ''),
+			c.active,
 			(SELECT COUNT(*) FROM cost_activities x WHERE x.cost_center_id = c.id AND x.active),
 			(SELECT COUNT(*) FROM infrastructure i WHERE i.cost_center_id = c.id AND i.active),
 			(SELECT COUNT(*) FROM tickets t WHERE t.cost_center_id = c.id AND t.status::text NOT IN ('resolved','closed')`+tcond+`)
@@ -157,7 +162,7 @@ func (h *Handler) loadCostCenters(ctx context.Context, sc *deptScope, inactive b
 	for rows.Next() {
 		var c ccRow
 		if err := rows.Scan(&c.ID, &c.Number, &c.Name, &c.Description, &c.ParentID, &c.ResponsibleID, &c.ResponsibleName,
-			&c.Active, &c.Rate, &c.Activities, &c.Assets, &c.Open); err != nil {
+			&c.Active, &c.Activities, &c.Assets, &c.Open); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -373,15 +378,11 @@ func (h *Handler) CostCenterSaveWeb(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	// Stundensatz (Projektbudget): nur, wenn das Formular das Feld mitschickt – sonst bliebe er nicht stehen
-	var rate *int64
-	if r.PostForm.Has("hourly_rate") {
-		v, err := parseCents(r.PostForm.Get("hourly_rate"))
-		if err != nil || (v != nil && *v > costRateMaxCents) {
-			costCenterBack(w, r, "centers", "", errors.New("Bitte den Stundensatz als Zahl ab 0 eingeben, zum Beispiel 65,00"))
-			return
-		}
-		rate = v
+	// Stundensatz (Projektbudget): leer = kein neuer Satz; geprüft, bevor etwas gespeichert wird
+	rate, rateFrom, rerr := parseCostRate(r.FormValue("hourly_rate"), r.FormValue("rate_from"))
+	if rerr != nil {
+		costCenterBack(w, r, "centers", "", rerr)
+		return
 	}
 	var err error
 	msg := "Kostenstelle " + number + " gespeichert"
@@ -394,8 +395,8 @@ func (h *Handler) CostCenterSaveWeb(w http.ResponseWriter, r *http.Request) {
 		_, err = h.db.Exec(ctx, `UPDATE cost_centers SET number=$1, name=$2, description=$3, parent_id=$4::uuid,
 			responsible_id=$5::uuid, updated_at=NOW() WHERE id=$6::uuid`, number, name, desc, parent, resp, id)
 	}
-	if err == nil && r.PostForm.Has("hourly_rate") {
-		_, err = h.db.Exec(ctx, `UPDATE cost_centers SET hourly_rate = $2::text::numeric WHERE id = $1::uuid`, id, decimalArg(rate))
+	if err == nil && rate != nil {
+		err = h.saveCostRate(ctx, id, *rate, rateFrom, getUser(r).ID)
 	}
 	if err != nil && strings.Contains(err.Error(), "unique") {
 		err = fmt.Errorf("Die Nummer %s ist schon vergeben", number)

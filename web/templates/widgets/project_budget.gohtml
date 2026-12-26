@@ -5,7 +5,7 @@
   {{if .Failed}}<div class="card" style="color:var(--err)">{{t "Das Budget konnte nicht geladen werden."}}</div>
   {{else}}
   <div class="card">
-    <div class="card-title"><span><i class="ti ti-coin" aria-hidden="true"></i> {{t "Budget"}}</span>{{with .Total.LevelText}} <span class="badge {{$.Total.Class}}">{{with $.Total.Pct}}{{.}} · {{end}}{{.}}</span>{{end}}</div>
+    <div class="card-title"><span><i class="ti ti-coin" aria-hidden="true"></i> {{t "Budget"}}</span>{{with .Head.LevelText}} <span class="badge {{$.Head.Class}}">{{with $.Head.Pct}}{{.}} · {{end}}{{.}}</span>{{end}}</div>
     <div style="overflow-x:auto">
       <table class="table" style="width:100%">
         <thead><tr><th>{{t "Kostenart"}}</th><th style="text-align:right">{{t "Plan"}}</th><th style="text-align:right">{{t "Ist"}}</th><th>{{t "Ampel"}}</th></tr></thead>
@@ -26,7 +26,7 @@
       </table>
     </div>
     {{if .HiddenMaint}}<p style="margin:var(--sp-2) 0 0;color:var(--warn);font-size:var(--fs-xs)"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Ohne die verbundene Wartung: Ihre Buchungen darfst du nicht sehen. Ist und Ampel sind unvollständig."}}</p>{{end}}
-    {{with .UnratedHours}}<p style="margin:var(--sp-2) 0 0;color:var(--warn);font-size:var(--fs-xs)"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Ohne Stundensatz an der Kostenstelle: %s. Diese Stunden fehlen im Geldbetrag." .}}</p>{{end}}
+    {{with .UnratedHours}}<p style="margin:var(--sp-2) 0 0;color:var(--warn);font-size:var(--fs-xs)"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Ohne Stundensatz am Tag der Buchung: %s. Diese Stunden fehlen im Geldbetrag." .}}</p>{{end}}
     {{if .Unpriced}}<p style="margin:var(--sp-2) 0 0;color:var(--warn);font-size:var(--fs-xs)"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Materialbuchungen ohne Preis: %d. Sie fehlen im Geldbetrag." .Unpriced}}</p>{{end}}
     <p style="margin:var(--sp-2) 0 0;color:var(--muted);font-size:var(--fs-xs)">{{t "Ab 80 % gelb, ab 100 % rot. Es zählen die Buchungen an Projekt, Aufgaben und verbundener Wartung, die du sehen darfst; laufende und unbestätigte Zeiten und offene Reservierungen zählen nicht."}}</p>
     <div id="budget-msg" style="margin-top:var(--sp-2);font-size:var(--fs-xs)">{{with .Saved}}<span data-act-result="ok" style="color:var(--ok)"><i class="ti ti-check" aria-hidden="true"></i> {{.}}</span>{{end}}</div>
@@ -36,6 +36,7 @@
   <div class="card">
     <div class="card-title">{{t "Plan"}}</div>
     <form hx-post="{{.Action}}" hx-target="#budget-box" hx-swap="outerHTML">
+      <input type="text" name="stand" value="{{.Stand}}" hidden>
       <div class="grid2">
         <label class="form-group"><span class="form-label">{{t "Material"}} (€)</span><input class="form-input" name="material" inputmode="decimal" value="{{.Material}}"></label>
         <label class="form-group"><span class="form-label">{{t "Sonstiges"}} (€)</span><input class="form-input" name="other" inputmode="decimal" value="{{.Other}}"></label>

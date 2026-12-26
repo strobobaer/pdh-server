@@ -642,10 +642,16 @@ func loadListOverhauls(h *Handler, ctx context.Context, uid string, _ WidgetInst
 		return 1
 	})
 	var out []listItem
-	for _, e := range list[:min(len(list), widgetRows)] {
-		if e.budgetID != "" { // erst die gezeigten Zeilen rechnen
-			e.it.Sub = joinSub(e.it.Sub, h.budgetLight(r, lang, e.budgetID))
+	shown := list[:min(len(list), widgetRows)]
+	var budgets []string // erst die gezeigten Zeilen rechnen, gebündelt
+	for _, e := range shown {
+		if e.budgetID != "" {
+			budgets = append(budgets, e.budgetID)
 		}
+	}
+	lights := h.budgetLights(r, lang, budgets)
+	for _, e := range shown {
+		e.it.Sub = joinSub(e.it.Sub, lights[e.budgetID])
 		out = append(out, e.it)
 	}
 	return out, nil

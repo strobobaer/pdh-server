@@ -36,7 +36,8 @@ func newBudgetEnv(t *testing.T) *budgetEnv {
 	e.h.budgetRoutes(r.With(e.h.authMiddleware, e.h.DepartmentScopeMiddleware))
 	e.web = r
 	e.plantID = e.plant("BUD-Anlage ", e.dA)
-	e.cc = e.id(`INSERT INTO cost_centers (number, name, hourly_rate, created_by) VALUES ('B' || $1::text, 'BUD', 65.00, $2::uuid) RETURNING id::text`, e.sfx, e.admin)
+	e.cc = e.id(`INSERT INTO cost_centers (number, name, created_by) VALUES ('B' || $1::text, 'BUD', $2::uuid) RETURNING id::text`, e.sfx, e.admin)
+	e.exec(`INSERT INTO cost_center_rates (cost_center_id, valid_from, rate) VALUES ($1::uuid, '2000-01-01', 65.00)`, e.cc)
 	// Unterstelle ohne eigenen Satz: nimmt den der Hauptkostenstelle
 	e.ccSub = e.id(`INSERT INTO cost_centers (number, name, parent_id, created_by) VALUES ('BU' || $1::text, 'BUD Unterstelle', $2::uuid, $3::uuid) RETURNING id::text`, e.sfx, e.cc, e.admin)
 	e.maint = e.record(matKinds[3], e.plantID, "")
@@ -183,7 +184,7 @@ func TestBudgetWithoutRate(t *testing.T) {
 	boss := e.person("budrate", e.boss(e.dA)...)
 	e.warm()
 	e.entry(boss, "project", e.project, 90, "")
-	e.exec(`UPDATE cost_centers SET hourly_rate = NULL WHERE id = $1::uuid`, e.cc)
+	e.exec(`DELETE FROM cost_center_rates WHERE cost_center_id = $1::uuid`, e.cc)
 	e.exec(`INSERT INTO project_budgets (project_id, labor_plan, labor_hours) VALUES ($1::uuid, 1000, 1)`, e.project)
 	c := e.calc(boss)
 	if c.Minutes != 90 || c.RatedMin != 0 || c.Labor != 0 {
@@ -263,7 +264,7 @@ func TestBudgetRightsAndForms(t *testing.T) {
 	if get(noBudget) != http.StatusForbidden || get(foreign) != http.StatusForbidden {
 		t.Errorf("ohne Recht bzw. fremde Abteilung: %d %d", get(noBudget), get(foreign))
 	}
-	plan := url.Values{"material": {"1.234,50"}, "hours": {"2"}, "new_firm": {firm}, "new_firm_plan": {"1000"}}
+	plan := url.Values{"stand": {""}, "material": {"1.234,50"}, "hours": {"2"}, "new_firm": {firm}, "new_firm_plan": {"1000"}}
 	for _, uid := range []string{reader, noBudget, foreign} {
 		e.post(uid, path, plan)
 	}
@@ -283,7 +284,7 @@ func TestBudgetRightsAndForms(t *testing.T) {
 		len(c.Firms) != 1 || c.Firms[0].Plan == nil || *c.Firms[0].Plan != 100000 {
 		t.Fatalf("Plan: %+v", c)
 	}
-	if w := e.post(boss, path, url.Values{"material": {"-5"}}); w.Code == http.StatusOK || !strings.Contains(w.Body.String(), `data-act-result="err"`) {
+	if w := e.post(boss, path, url.Values{"material": {"-5"}, "stand": {e.stand()}}); w.Code == http.StatusOK || !strings.Contains(w.Body.String(), `data-act-result="err"`) {
 		t.Errorf("negativ angenommen: %d", w.Code)
 	}
 	// Kosten: 1000,00 + 234,56 Fremdfirma, 50 Sonstiges, 999 gestrichen
@@ -362,17 +363,17 @@ func TestBudgetRightsAndForms(t *testing.T) {
 	}
 
 	// Plan der Firma leeren: die Zeile entfällt, ihre Kosten bleiben
-	e.post(boss, path, url.Values{"firm_" + firm: {""}})
+	e.post(boss, path, url.Values{"firm_" + firm: {""}, "stand": {e.stand()}})
 	if c = e.calc(boss); len(c.Firms) != 1 || c.Firms[0].Plan != nil || c.External != 123456 || c.PlanMaterial == nil {
 		t.Errorf("Firma ohne Plan: %+v", c.Firms)
 	}
 }
 
-// Migration 483: nur wer Projekte verwaltet, bekommt die neuen Rechte – in derselben Abteilung.
+// Migration 483: als Einzelrecht bekommt die neuen Rechte nur die Bereichsverwaltung – in derselben Abteilung.
 func TestBudgetRightsMigration(t *testing.T) {
 	e := newBudgetEnv(t)
-	manager := e.person("budm", "projects.edit@"+e.dA)
-	viewer := e.person("budw", "projects.view@"+e.dA)
+	manager := e.person("budm", "projects.admin@"+e.dA)
+	viewer := e.person("budw", "projects.edit@"+e.dA)
 	sql, err := os.ReadFile("../../migrations/483_project_budget_rights.up.sql")
 	e.must(err)
 	for range 2 {
@@ -385,7 +386,7 @@ func TestBudgetRightsMigration(t *testing.T) {
 		return
 	}
 	if got(manager) != 2 || got(viewer) != 0 {
-		t.Errorf("Verwaltung %d, nur Ansehen %d", got(manager), got(viewer))
+		t.Errorf("Bereichsverwaltung %d, nur Bearbeiten %d", got(manager), got(viewer))
 	}
 }
 

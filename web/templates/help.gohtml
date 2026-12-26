@@ -983,10 +983,11 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Rechnungen von Fremdfirmen und sonstige Kosten unter <b>Kosten erfassen</b> mit Betrag und Datum eintragen. Falsches mit <i class="ti ti-x"></i> streichen.</li>
       <li>Darunter stehen die Buchungen von Material und Arbeitszeit, aus denen sich das Ist zusammensetzt.</li>
     </ol>
-    <p><b>Was zählt:</b> Zeiten und Material, gebucht am Projekt, an seinen Aufgaben und an der <a href="#generalueberholung">verbundenen Wartung</a> – jede Buchung genau einmal. Rückgaben und Stornos werden abgezogen. Laufende und unbestätigte Zeiten und offene Reservierungen zählen nicht, Buchungen an Tickets und Störungen auch nicht.</p>
-    <p><b>Geld aus Stunden:</b> Es gilt der Stundensatz der <a href="#costcenters">Kostenstelle</a> der Buchung, sonst der des Projekts. Ohne Satz stehen nur die Stunden da. Ein geänderter Satz rechnet auch ältere Buchungen neu.</p>
+    <p><b>Was zählt:</b> Zeiten und Material, gebucht am Projekt, an seinen Aufgaben und an der <a href="#generalueberholung">verbundenen Wartung</a> – jede Buchung genau einmal. Rückgaben und Stornos werden abgezogen. Eine Rückgabe zählt im Budget mit dem mittleren Entnahmepreis desselben Teils im Projekt, deshalb kann das Ist nach einer Preisänderung vom Bestandswert im Lager abweichen. Laufende und unbestätigte Zeiten und offene Reservierungen zählen nicht, Buchungen an Tickets und Störungen auch nicht.</p>
+    <p><b>Geld aus Stunden:</b> Es gilt der <a href="#hb-stundensatz">Stundensatz</a> der Kostenstelle der Buchung (sonst der des Projekts), und zwar der Satz, der am Tag der Buchung galt. Bei Arbeit über Mitternacht zählt der Tag, an dem sie begonnen hat. Ohne Satz für diesen Tag stehen nur die Stunden da.</p>
     <p><b>Unvollständig:</b> Fehlt ein Stundensatz oder ein Teilepreis, oder darfst du die verbundene Wartung nicht sehen, steht ein Hinweis da und die Ampel wird nie grün.</p>
-    <p><b>Wer was darf:</b> <b>Projektbudget sehen</b> und <b>Projektbudget bearbeiten</b>, je Abteilung. Einzelbuchungen anderer Personen siehst du nur, wenn du auch ihre Zeiten bzw. das Lager sehen darfst; die Summe enthält sie trotzdem. Das Dashboard-Widget <b>Budget über Plan</b> zeigt Projekte mit gelber oder roter Ampel.</p></div>
+    <p><b>Speichern zu zweit:</b> Hat inzwischen jemand anderes den Plan geändert, speichert PDH nicht und sagt das. Deine Eingaben bleiben stehen; Seite neu laden, vergleichen, erneut speichern.</p>
+    <p><b>Wer was darf:</b> <b>Projektbudget sehen</b> und <b>Projektbudget bearbeiten</b>, je Abteilung. Nach dem Update haben sie nur Administratoren, die Rollen Asset-Manager und Manager sowie wer den Bereich Projekte verwaltet. Werker und Techniker nicht; eigene Rollen bekommen die Rechte unter Verwaltung von Hand. Einzelbuchungen anderer Personen siehst du nur, wenn du auch ihre Zeiten bzw. das Lager sehen darfst; die Summe enthält sie trotzdem. Das Dashboard-Widget <b>Budget über Plan</b> zeigt Projekte mit gelber oder roter Ampel.</p></div>
   <div class="hb-howto"><b><i class="ti ti-eye"></i> Wer welche Projekte sieht</b>
     <ol class="hb-steps">
       <li>Alle Projekte sieht, wer das Recht <b>„Projekte: ansehen“</b> hat – auch auf eine Abteilung begrenzt. Dann gilt die Abteilung der Anlage oder der zugewiesenen Gruppe.</li>
@@ -3562,12 +3563,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Optional Verantwortliche/n und Beschreibung, dann <b>Anlegen</b>.</li>
     </ol>
     Eine Unterstelle gehört immer direkt zu einer Hauptkostenstelle. Wer eine Hauptkostenstelle deaktiviert, deaktiviert ihre Unterstellen mit.</div>
-  <div class="hb-howto"><b><i class="ti ti-coin-euro"></i> So trägst du einen Stundensatz ein (neue Oberfläche)</b>
+  <div class="hb-howto" id="hb-stundensatz"><b><i class="ti ti-coin-euro"></i> So trägst du einen Stundensatz ein (neue Oberfläche)</b>
     <ol class="hb-steps">
       <li>Reiter <b>Kostenstellen</b>, die Kostenstelle bearbeiten.</li>
-      <li>Bei <b>Stundensatz (€/h)</b> den Betrag eintragen und speichern. Leer = im <a href="#projektbudget">Projektbudget</a> stehen nur Stunden.</li>
+      <li>Bei <b>Stundensatz (€/h)</b> den Betrag und bei <b>gültig ab</b> den ersten Tag eintragen, dann speichern.</li>
+      <li>Neuer Satz: genauso, mit dem neuen Datum. Ältere Buchungen behalten den früheren Satz.</li>
+      <li>Vertippt: denselben Tag noch einmal speichern (ersetzt den Satz) oder im <b>Verlauf der Stundensätze</b> mit <i class="ti ti-x"></i> entfernen. Dann gilt wieder der Satz davor.</li>
     </ol>
-    Eine Unterstelle ohne eigenen Satz nimmt den der Hauptkostenstelle.</div>
+    Beim ersten Satz ist der <b>1. Januar</b> vorbelegt, damit die Stunden des laufenden Jahres bewertet werden. Buchungen vor dem ersten Satz stehen im <a href="#projektbudget">Projektbudget</a> ohne Stundensatz. Eine Unterstelle ohne eigenen Satz am Buchungstag nimmt den der Hauptkostenstelle.</div>
   <div class="hb-howto"><b><i class="ti ti-tool"></i> So legst du Tätigkeiten an</b>
     <ol class="hb-steps">
       <li>Reiter <b>Tätigkeiten</b> → <b>Tätigkeit anlegen</b>.</li>

@@ -78,6 +78,7 @@ type Move struct {
 	Count   int    `json:"count"`
 	Kept    bool   `json:"kept"`    // festgeschrieben, bleibt beim alten Eintrag
 	Doubled int    `json:"doubled"` // gibt es am behaltenen Eintrag schon (Verknüpfung fällt weg)
+	Added   bool   `json:"added"`   // … und sein Wert wird dort addiert
 }
 
 // Preview zeigt vor dem Zusammenführen, was passiert.
@@ -102,6 +103,7 @@ type Result struct {
 // Rahmenvertrags bei beiden Lieferanten).
 var droppable = map[string]bool{
 	"spare_part_suppliers": true, "record_categories": true, "record_field_sets": true, "record_field_values": true,
+	"project_budget_firms": true, // der Plan wird vorher addiert (MergeTx)
 }
 
 // Verweise über Art und Kennung (ohne Fremdschlüssel) – nur bei Partnern.
@@ -150,6 +152,7 @@ var refLabels = map[string]string{
 	"business_partners.merged_into_id":     "Früher zusammengeführte Einträge",
 	"project_budget_firms.partner_id":      "Projektbudgets: Plan je Firma",
 	"project_budget_costs.partner_id":      "Projektbudgets: Kosten",
+	"cost_center_rates.cost_center_id":     "Stundensätze",
 	"cost_centers.merged_into_id":          "Früher zusammengeführte Einträge",
 }
 
@@ -304,8 +307,7 @@ func fillList(ctx context.Context, q pgx.Tx, kind Kind, src, dst string) ([]stri
 	} else {
 		conds = append(conds, "CASE WHEN d.description = '' AND s.description <> '' THEN 'description' END",
 			"CASE WHEN d.responsible_id IS NULL AND s.responsible_id IS NOT NULL THEN 'responsible_id' END",
-			"CASE WHEN d.parent_id IS NULL AND s.parent_id IS NOT NULL AND s.parent_id <> d.id THEN 'parent_id' END",
-			"CASE WHEN d.hourly_rate IS NULL AND s.hourly_rate IS NOT NULL THEN 'hourly_rate' END")
+			"CASE WHEN d.parent_id IS NULL AND s.parent_id IS NOT NULL AND s.parent_id <> d.id THEN 'parent_id' END")
 	}
 	var out []string
 	err := q.QueryRow(ctx, `SELECT array_remove(ARRAY[`+strings.Join(conds, ", ")+`]::text[], NULL)
@@ -327,7 +329,6 @@ var fieldLabels = map[string]string{
 	"certificates": "Zertifikate", "rating": "Bewertung", "min_order_value": "Mindestbestellwert",
 	"lead_time_days": "Lieferzeit", "contract_valid_until": "Vertrag gültig bis", "last_evaluation_at": "Letzte Bewertung",
 	"description": "Beschreibung", "responsible_id": "Verantwortlich", "parent_id": "Übergeordnete Kostenstelle",
-	"hourly_rate": "Stundensatz",
 }
 
 // FieldLabel: Anzeigename eines ergänzten Felds.
@@ -400,7 +401,7 @@ func preview(ctx context.Context, q pgx.Tx, kind Kind, src, dst string, lock boo
 		if n == 0 {
 			continue
 		}
-		m := Move{Key: r.key(), Label: r.Label, Count: n, Kept: r.Frozen}
+		m := Move{Key: r.key(), Label: r.Label, Count: n, Kept: r.Frozen, Added: r.Table == "project_budget_firms"}
 		if !r.Frozen {
 			if c := r.doubledCond(); c != "" {
 				if err := q.QueryRow(ctx, `SELECT count(*) FROM `+ident(r.Table)+` s WHERE `+r.where("s", 1)+` AND (`+c+`)`, src, dst).Scan(&m.Doubled); err != nil {
@@ -500,6 +501,28 @@ func MergeTx(ctx context.Context, tx pgx.Tx, kind Kind, src, dst, reason, userID
 				is_test_service = d.is_test_service OR s.is_test_service, updated_at = NOW()
 			FROM business_partners s WHERE s.id = $1::uuid AND d.id = $2::uuid`, src, dst); err != nil {
 			return nil, err
+		}
+	}
+	if kind == Partner {
+		// Projektbudgets: haben beide in einem Projekt einen Plan, gilt die Summe; die Zeile der Dublette
+		// fällt danach als Doppelung weg. Offene Formulare erkennen die Änderung am neuen Stand.
+		if _, err := tx.Exec(ctx, `UPDATE project_budgets SET updated_at = clock_timestamp()
+			WHERE project_id IN (SELECT project_id FROM project_budget_firms WHERE partner_id = $1::uuid)`, src); err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE project_budget_firms d SET plan = d.plan + s.plan FROM project_budget_firms s
+			WHERE s.partner_id = $1::uuid AND d.partner_id = $2::uuid AND d.project_id = s.project_id`, src, dst); err != nil {
+			return nil, fmt.Errorf("Projektbudgets: %w", err)
+		}
+	}
+	if kind == CostCenter {
+		// Stundensätze: hat der behaltene Eintrag eigene, gelten nur diese; die der Dublette bleiben als
+		// entfernter Verlauf. Sonst wandern sie mit.
+		if _, err := tx.Exec(ctx, `UPDATE cost_center_rates SET removed_at = now(), removed_by = $3
+			WHERE cost_center_id = $1::uuid AND removed_at IS NULL
+			  AND EXISTS (SELECT 1 FROM cost_center_rates k WHERE k.cost_center_id = $2::uuid AND k.removed_at IS NULL)`,
+			src, dst, nullID(userID)); err != nil {
+			return nil, fmt.Errorf("Stundensätze: %w", err)
 		}
 	}
 	for _, r := range rs {

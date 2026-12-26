@@ -1,6 +1,23 @@
 package web
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
+
+// Vorbelegung „gültig ab“: beim ersten Satz der 1. Januar, sonst heute.
+func TestCostRateDefaultDay(t *testing.T) {
+	now := time.Now().In(workLocation)
+	first := now.Format("2006") + "-01-01"
+	for _, rates := range []any{nil, []ccRate(nil), []ccRate{{Removed: "01.02.2026"}}} {
+		if got := costRateDefaultDay(rates); got != first {
+			t.Errorf("%v: %s, erwartet %s", rates, got, first)
+		}
+	}
+	if got := costRateDefaultDay([]ccRate{{}}); got != now.Format(dayISO) {
+		t.Errorf("mit Satz: %s", got)
+	}
+}
 
 func TestParseCents(t *testing.T) {
 	for in, want := range map[string]int64{
@@ -33,6 +50,20 @@ func TestFormatCents(t *testing.T) {
 	}
 	if got := centsInput(123450); got != "1234,50" {
 		t.Errorf("Eingabefeld: %q", got)
+	}
+}
+
+// Bei gleicher Stufe von Geld und Stunden gilt der höhere Anteil (-1 = Plan 0 mit Kosten zählt am höchsten).
+func TestBudgetLaborHigherPercent(t *testing.T) {
+	money, hours := int64(10000), int64(100) // 100,00 € und 1 h
+	c := &budgetCalc{PlanLabor: &money, PlanHours: &hours, Labor: 11000, Minutes: 120, RatedMin: 120}
+	if row := c.laborRow(); row.Level != "over" || row.Pct != 200 {
+		t.Errorf("%s %d, erwartet over 200", row.Level, row.Pct)
+	}
+	zero := int64(0)
+	c.PlanHours = &zero
+	if row := c.laborRow(); row.Pct != -1 {
+		t.Errorf("%d, erwartet -1", row.Pct)
 	}
 }
 

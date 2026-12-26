@@ -1883,6 +1883,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/core/costcenters/activities/{id}/{action}", h.CostActivityActionWeb)
 	r.Post("/core/costcenters/{id}", h.CostCenterSaveWeb)
 	r.Post("/core/costcenters/{id}/active", h.CostCenterActiveWeb)
+	r.Post("/core/costcenters/{id}/rates/{rate}/remove", h.CostCenterRateRemoveWeb)
 	r.Get("/statistics", h.StatisticsPage)
 	r.Get("/statistics/{id}", h.StatisticsViewPage)
 	r.Handle("/grafana", http.HandlerFunc(h.GrafanaProxy)) // Grafana hinter dem PDH (grafana_proxy.go)
