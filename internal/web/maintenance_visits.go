@@ -266,6 +266,9 @@ func (h *Handler) MaintenanceVisitMoveWeb(w http.ResponseWriter, r *http.Request
 // checkVisitDue: Rückfrage, wenn ein geplanter Termin auf einen freien Tag gelegt wird. Liefert den Tag, der
 // gelten soll. Von Hand verschobene Termine verlegt der Nachlauf nie.
 func (h *Handler) checkVisitDue(r *http.Request, v *maintenance.Visit, to time.Time, a duedate.Answer) (time.Time, error) {
+	if duedate.Day(to).Before(duedate.Day(time.Now())) {
+		return to, nil // Vergangenheit lehnt MoveVisit selbst ab
+	}
 	people := []string{}
 	if v.AssignedTo != nil && *v.AssignedTo != "" {
 		people = append(people, *v.AssignedTo)

@@ -207,6 +207,8 @@ func TestUpdatePlanSingleConnection(t *testing.T) {
 	p, err := e.repo.GetPlan(e.ctx, planID)
 	e.must(err)
 	next := time.Now().AddDate(0, 0, 14).Format("2006-01-02")
+	// ein freier Tag wird auf den Arbeitstag davor gelegt (ohne Bestätigung am Plan)
+	wantDue := workdayDue(t, e.pool, time.Now().AddDate(0, 0, 14)).Format("2006-01-02")
 	ctx, cancel := context.WithTimeout(e.ctx, 10*time.Second)
 	defer cancel()
 	start := time.Now()
@@ -221,8 +223,8 @@ func TestUpdatePlanSingleConnection(t *testing.T) {
 	e.must(e.pool.QueryRow(e.ctx, `SELECT due_date, COALESCE(upcoming_from::text, '') FROM maintenance_tasks WHERE id = $1::uuid`,
 		task).Scan(&dueAt, &upcoming))
 	// Kalendertag in Ortszeit (due_date::date rechnete in der Zone der Datenbank-Sitzung)
-	if due := dueAt.Local().Format("2006-01-02"); due != next || upcoming == "" || upcoming > next {
-		t.Fatalf("Auftrag: fällig %s (erwartet %s), anstehend ab %q", due, next, upcoming)
+	if due := dueAt.Local().Format("2006-01-02"); due != wantDue || upcoming == "" || upcoming > wantDue {
+		t.Fatalf("Auftrag: fällig %s (erwartet %s), anstehend ab %q", due, wantDue, upcoming)
 	}
 }
 

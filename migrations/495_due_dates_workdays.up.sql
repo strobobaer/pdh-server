@@ -114,6 +114,7 @@ SELECT DISTINCT ON (rp.role_id) rp.role_id, n.id, rp.department_id
   FROM role_permissions rp
   JOIN permissions p ON p.id = rp.permission_id AND p.key IN ('tickets.view', 'tasks.view', 'maintenance.view')
  CROSS JOIN (SELECT id FROM permissions WHERE key = 'due.view') n
- WHERE NOT EXISTS (SELECT 1 FROM role_permissions x WHERE x.role_id = rp.role_id AND x.permission_id = n.id)
+ WHERE rp.role_id NOT IN (SELECT id FROM roles WHERE key = 'terminal') -- die Terminal-Rolle bleibt schmal
+   AND NOT EXISTS (SELECT 1 FROM role_permissions x WHERE x.role_id = rp.role_id AND x.permission_id = n.id)
  ORDER BY rp.role_id, rp.department_id NULLS FIRST
 ON CONFLICT DO NOTHING;

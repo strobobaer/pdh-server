@@ -80,3 +80,13 @@ func TestDueDateNoDriftOverYear(t *testing.T) {
 		}
 	}
 }
+
+// workdayDue: der Tag, an dem ein gerechneter Termin nach der Arbeitstags-Regel fällig wird (ohne Person).
+func workdayDue(t *testing.T, q duedate.Querier, day time.Time) time.Time {
+	t.Helper()
+	res, err := duedate.Resolve(context.Background(), q, day, nil, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return time.Date(res.Day.Year(), res.Day.Month(), res.Day.Day(), 0, 0, 0, 0, time.Local)
+}

@@ -230,3 +230,19 @@ func TestDueDateListAndWidgetSight(t *testing.T) {
 		t.Errorf("Seite: %d %.600s", page.Code, page.Body.String())
 	}
 }
+
+// dueWorkday: day oder der nächste Arbeitstag danach – für Tests, die ohne Rückfrage speichern wollen.
+func dueWorkday(t *testing.T, q duedate.Querier, day time.Time) time.Time {
+	t.Helper()
+	for i := 0; i < 20; i++ {
+		fe, err := duedate.Check(context.Background(), q, day, nil, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fe == nil {
+			break
+		}
+		day = day.AddDate(0, 0, 1)
+	}
+	return day
+}
