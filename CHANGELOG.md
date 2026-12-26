@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.444] – 2026-12-26
+
+### Neu
+- KI-Zugang „Einrichten“: Die KI legt auf Wunsch Checklistenvorlagen, Wartungspläne, Kategorien, Rüst- und Stillstandsgründe, Rüsttasten, Meldetexte und Standard-Fristen an oder ändert sie – neue Wartungspläne sind dabei ausgeschaltet.
+- Seite KI-Zugang → „KI-Änderungen“: Jede Änderung der KI steht mit „Vorher → Nachher“ da und lässt sich 90 Tage lang zurücknehmen, solange seither niemand etwas geändert hat.
+- Wartungsplan ein- oder ausschalten und die Tage bis zum Archivieren kann die KI nur vorschlagen; übernommen wird unter „KI-Vorschläge“.
+- Dashboard-Kachel „KI-Änderungen“.
+- Auf einen freien Tag legt die KI keinen Wartungstermin; sie bekommt den Arbeitstag davor genannt.
+
+### Sicherheit
+- Neues Recht „KI-Zugang (MCP): Einrichten“ (nur an Rollen mit „Rollen verwalten“) und eigener Haken „Einrichten“ beim Anlegen eines Schlüssels bzw. beim Freigeben; vorhandene Zugänge bekommen ihn nicht. Zusätzlich gilt immer das Recht der jeweiligen Seite samt Abteilung.
+
 ## [0.82.443] – 2026-12-26
 
 ### Neu

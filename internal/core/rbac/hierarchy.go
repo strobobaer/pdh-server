@@ -140,6 +140,7 @@ var permStandalone = map[string]string{
 	"mcp.write":                   "KI-Zugang: Außenwirkung, bewusst vergeben",
 	"mcp.connect":                 "KI-Zugang: Außenwirkung, bewusst vergeben",
 	"mcp.work":                    "KI-Zugang: Außenwirkung, bewusst vergeben",
+	"mcp.setup":                   "KI-Zugang: Außenwirkung, bewusst vergeben",
 	"mcp.read_external":           "KI-Zugang: Daten gehen an den KI-Anbieter, nur ausdrücklich",
 	"vpn.use":                     "Eigene Zugänge ins Maschinennetz: bewusst vergeben",
 	"vpn.manage":                  "Eigene Zugänge ins Maschinennetz: bewusst vergeben",

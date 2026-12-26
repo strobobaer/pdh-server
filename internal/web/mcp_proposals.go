@@ -58,13 +58,15 @@ func (h *Handler) canOpenMCPProposals(r *http.Request) bool {
 // übernehmen darf: Feldsätze verwalten bzw. „Abgleich einrichten“ am Profil. hasProfile und
 // dept gelten nur für die Zuordnungsliste (Profil vorhanden, seine Abteilung, "" = keine).
 // Eine unbekannte Art sieht niemand – eine neue braucht hier ihre eigene Regel.
-func (h *Handler) mcpProposalVisible(r *http.Request, kind, ownerID string, hasProfile bool, dept string) bool {
+func (h *Handler) mcpProposalVisible(r *http.Request, kind, ownerID string, hasProfile bool, dept string, linkRef ...string) bool {
 	own := ownerID != "" && ownerID == getUser(r).ID
 	switch kind {
 	case mcpProposalFieldset:
 		return own || h.canManageFieldSets(r)
 	case mcpProposalSyncMap:
 		return own || (hasProfile && h.syncCanDept(r, permSyncEdit, dept))
+	case mcpProposalSetup:
+		return own || (len(linkRef) > 0 && h.setupProposalVisibleRef(r, linkRef[0]))
 	}
 	return false
 }
@@ -80,7 +82,7 @@ func (h *Handler) listMCPProposals(r *http.Request, done bool) (items []mcpPropo
 		       COALESCE(NULLIF(TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,'')), ''), u.username, ''),
 		       p.summary, p.created_at, p.expires_at, p.applied_at,
 		       COALESCE(NULLIF(TRIM(COALESCE(a.first_name,'') || ' ' || COALESCE(a.last_name,'')), ''), a.username, ''),
-		       sp.id IS NOT NULL, COALESCE(sp.department_id::text, '')
+		       sp.id IS NOT NULL, COALESCE(sp.department_id::text, ''), p.link_ref
 		FROM mcp_proposals p
 		LEFT JOIN users u ON u.id = p.user_id
 		LEFT JOIN users a ON a.id = p.applied_by
@@ -93,13 +95,13 @@ func (h *Handler) listMCPProposals(r *http.Request, done bool) (items []mcpPropo
 	defer rows.Close()
 	for rows.Next() {
 		var it mcpProposalItem
-		var owner, dept string
+		var owner, dept, linkRef string
 		var hasProfile bool
 		if err := rows.Scan(&it.ID, &it.Kind, &owner, &it.OwnerName, &it.Summary, &it.Created, &it.Expires, &it.AppliedAt,
-			&it.AppliedByName, &hasProfile, &dept); err != nil {
+			&it.AppliedByName, &hasProfile, &dept, &linkRef); err != nil {
 			return nil, 0, err
 		}
-		if !h.mcpProposalVisible(r, it.Kind, owner, hasProfile, dept) {
+		if !h.mcpProposalVisible(r, it.Kind, owner, hasProfile, dept, linkRef) {
 			continue
 		}
 		if total++; total > mcpLogLimit {

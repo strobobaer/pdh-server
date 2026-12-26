@@ -249,6 +249,15 @@ func (r *Repository) DeleteTemplateItem(ctx context.Context, itemID string) erro
 	return err
 }
 
+// ValidateTemplateItem prüft einen Punkt, ohne zu speichern (dieselbe Regel wie beim Speichern).
+func ValidateTemplateItem(in ChecklistItemInput) error { return normalizeItem(&in) }
+
+// RestoreTemplateItem holt einen entfernten Punkt dieser Checkliste zurück (ok=false: gehört nicht dazu).
+func (r *Repository) RestoreTemplateItem(ctx context.Context, templateID, itemID string) (bool, error) {
+	tag, err := r.db.Exec(ctx, `UPDATE maintenance_checklist_template_items SET active=true WHERE id=$1::uuid AND template_id=$2::uuid`, itemID, templateID)
+	return err == nil && tag.RowsAffected() == 1, err
+}
+
 // ReorderTemplateItems: Reihenfolge der Punkte (ids in neuer Reihenfolge).
 func (r *Repository) ReorderTemplateItems(ctx context.Context, templateID string, ids []string) error {
 	for i, id := range ids {

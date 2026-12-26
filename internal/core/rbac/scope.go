@@ -21,10 +21,11 @@ type Override struct {
 // services.terminal ist Hostzugriff (Shell auf dem Server) – es gibt ihn nur einzeln und nur
 // überall (Terminal zum Linux-Host, Migration 393). forms.slides (Folien des Infobildschirms gestalten, D6) wird nur
 // ausdrücklich vergeben: der Formular-Administrator (forms.admin) schließt es nicht ein.
+// mcp.setup (KI-Zugang „Einrichten“) ebenso: nur ausdrücklich, nicht über mcp.admin.
 //
 // mcp.read_external (Daten gehen an den KI-Anbieter, Rechte-Hierarchie 10c): wer es bisher über mcp.admin
 // hatte, bekommt es per Migration 422 ausdrücklich.
-var notInAreaAdmin = map[string]bool{"services.terminal": true, "forms.slides": true, "mcp.read_external": true}
+var notInAreaAdmin = map[string]bool{"services.terminal": true, "forms.slides": true, "mcp.read_external": true, "mcp.setup": true}
 
 // AreaAdminKey: das Bereichsadministrator-Recht, das permissionKey
 // einschließt ("" = keins, z. B. für die Admin-Rechte selbst).

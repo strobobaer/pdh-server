@@ -76,6 +76,9 @@ func (s *Service) CheckPlanDue(ctx context.Context, planID string, in *PlanInput
 	return res, nil
 }
 
+// SetDueBy: wer den geprüften Termin gesetzt hat – für Aufrufer, die den Speicher direkt nutzen.
+func (in *PlanInput) SetDueBy(userID string) { in.dueBy = validUserID(userID) }
+
 // confirmDue: confirm_due als Adresszusatz (Anlegen eines Plans).
 func confirmDue(r *http.Request) bool { return r.URL.Query().Get("confirm_due") == "1" }
 

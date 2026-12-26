@@ -470,6 +470,9 @@ func (h *Handler) SaveCoreSettings(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice=Einstellungen+gespeichert"), http.StatusSeeOther)
 }
 
+// validDueDays: Grenzen der Standard-Fristen (Seite, Modulreiter und KI-Zugang).
+func validDueDays(days int) bool { return days >= 1 && days <= 365 }
+
 // SaveDueDateSettings speichert die vier Standard-Fristen (Tage nach
 // Anlage), die greifen, wenn beim Anlegen einer Störung/eines Tickets/
 // einer Aufgabe/einer Wartung kein eigener Termin angegeben wird.
@@ -494,7 +497,7 @@ func (h *Handler) SaveDueDateSettings(w http.ResponseWriter, r *http.Request) {
 	values := make(map[string]int, len(fields))
 	for _, f := range fields {
 		days, err := strconv.Atoi(r.FormValue(f.formName))
-		if err != nil || days < 1 || days > 365 {
+		if err != nil || !validDueDays(days) {
 			http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=faelligkeiten&notice="+url.QueryEscape("Standard-Fristen müssen zwischen 1 und 365 Tagen liegen")), http.StatusSeeOther)
 			return
 		}
@@ -592,7 +595,11 @@ func (h *Handler) setUpdateSetting(ctx context.Context, key, value string) error
 		h.memSettings.m[key] = value
 		return nil
 	}
-	_, err := h.db.Exec(ctx, `
+	return putSetting(ctx, h.db, key, value)
+}
+
+func putSetting(ctx context.Context, q setupDB, key, value string) error {
+	_, err := q.Exec(ctx, `
 		INSERT INTO app_settings (key, value, updated_at) VALUES ($1, $2, NOW())
 		ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=NOW()`, key, value)
 	return err

@@ -15,7 +15,7 @@ import (
 )
 
 // mcpSections: Abschnitte der Seite (?bereich=).
-var mcpSections = map[string]bool{"verbinden": true, "zugaenge": true, "schluessel": true, "alle": true, "protokoll": true, "loeschen": true}
+var mcpSections = map[string]bool{"verbinden": true, "zugaenge": true, "schluessel": true, "alle": true, "protokoll": true, "loeschen": true, "aenderungen": true}
 
 // mcpConnView: Karte „Mit Claude verbinden“.
 type mcpConnView struct {
@@ -36,7 +36,7 @@ func (d MCPAccessData) Show(name string) bool {
 		return d.Section == name
 	}
 	switch name {
-	case "loeschen": // Löschanträge: nur im neuen Rahmen
+	case "loeschen", "aenderungen": // Löschanträge und KI-Änderungen: nur im neuen Rahmen
 		return false
 	case "verbinden":
 		return d.Section == "verbinden"
@@ -126,7 +126,8 @@ func buildMCPTree(d *MCPAccessData, lang string) treeView {
 	}
 	mine := areaGroup{ID: "g:mine", Name: l("Meine Zugänge"), Icon: "ti-key", URL: "/mcp-zugang?bereich=zugaenge",
 		Leaves: []treeLeaf{leaf("zugaenge", l("Übersicht"), "/mcp-zugang?bereich=zugaenge", "ti-list"),
-			leaf("loeschen", l("Löschanträge"), "/mcp-zugang?bereich=loeschen", "ti-trash")}}
+			leaf("loeschen", l("Löschanträge"), "/mcp-zugang?bereich=loeschen", "ti-trash"),
+			leaf("aenderungen", l("KI-Änderungen"), setupChangesPath, "ti-arrow-back-up")}}
 	for _, t := range d.Tokens {
 		if !t.Active() {
 			continue // zurückgezogene und abgelaufene stehen nur in der Übersicht
@@ -170,6 +171,7 @@ func (h *Handler) mcpPageActs(r *http.Request, d *MCPAccessData) pageActs {
 		areaGate(b.Lang, ribbonItem{Key: "mcp-connect", Label: l("Claude verbinden"), Icon: "ti-plug-connected", Href: "/mcp-zugang?bereich=verbinden"},
 			areaAct(b.Lang, d.Conn.CanConnect, l("KI-Zugang (MCP): Claude über die Anmeldung verbinden"))),
 		{Key: "mcp-deletes", Label: l("Löschanträge"), Icon: "ti-trash", Href: "/mcp-zugang?bereich=loeschen", Count: d.DeletesOpen},
+		{Key: "mcp-changes", Label: l("KI-Änderungen"), Icon: "ti-arrow-back-up", Href: setupChangesPath},
 		{Key: "mcp-proposals", Label: l("KI-Vorschläge"), Icon: "ti-sparkles", Href: "/ki-vorschlaege", Count: d.Proposals},
 		areaGate(b.Lang, ribbonItem{Key: "mcp-log", Label: l("Protokoll"), Icon: "ti-history", Href: "/mcp-zugang?bereich=protokoll"},
 			areaAct(b.Lang, d.IsAdmin, l("KI-Zugang (MCP) verwalten"))),
@@ -210,4 +212,20 @@ func mcpStat(lang string, all, conns, soon int) statData {
 		d.Sub, d.Alert = tr(lang, "%d laufen in 7 Tagen ab", soon), true
 	}
 	return d
+}
+
+// loadStatMCPSetup: Widget „KI-Änderungen“ – eigene, noch nicht zurückgenommene Änderungen der
+// letzten sieben Tage (wie die Seite, nur die eigenen).
+func loadStatMCPSetup(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
+	var week, all int
+	if h.db != nil {
+		if err := h.db.QueryRow(ctx, `SELECT count(*) FILTER (WHERE created_at > now() - interval '7 days'), count(*)
+			FROM mcp_setup_changes WHERE user_id = $1::uuid AND undone_at IS NULL AND after IS NOT NULL
+			AND created_at > now() - make_interval(days => $2)`, uid, setupChangeKeep).Scan(&week, &all); err != nil {
+			return nil, err
+		}
+	}
+	lang := ctxLang(ctx)
+	return statData{Value: strconv.Itoa(week), URL: setupChangesPath, Color: "green",
+		Sub: tr(lang, "letzte 7 Tage · %d in 90 Tagen", all)}, nil
 }
