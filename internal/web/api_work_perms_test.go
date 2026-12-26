@@ -15,7 +15,7 @@ func TestAPIWorkViewPermsMatchNav(t *testing.T) {
 		t.Fatal(err)
 	}
 	for module, navKey := range map[string]string{"ticket": "tickets", "fault": "faults", "task": "tasks", "maintenance_task": "maintenance"} {
-		re := regexp.MustCompile(`navItem\{"` + navKey + `",[^\n]*needs\(([^)]*)\)`)
+		re := regexp.MustCompile(`navItem\{"` + navKey + `",[^\n]*needs(?:Kind\("[a-z_]+", |\()([^)]*)\)`)
 		m := re.FindSubmatch(b)
 		if m == nil {
 			t.Fatalf("nav.go: Eintrag %q nicht gefunden", navKey)

@@ -203,14 +203,15 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 		sight = " AND " + movesSightSQL("sm.created_by", movesEffSQL, "sm.storage_node_id", 3, 4)
 	}
 	refP := len(movArgs) + 1 // Vorgänge im Text nur mit Sicht (movement_ref.go)
-	movArgs = append(movArgs, h.movesRefSightOrNone(r).args()...)
+	refSight := h.movesRefSightOrNone(r)
+	movArgs = append(movArgs, refSight.args()...)
 	if rows, err := h.db.Query(ctx, `
 		WITH RECURSIVE sub AS (SELECT id FROM storage_nodes WHERE id = $1::uuid
 		                       UNION ALL SELECT n.id FROM storage_nodes n JOIN sub ON n.parent_id = sub.id),
 		`+movesDeptCTE+`
 		SELECT sm.created_at, sm.type::text, sm.transfer_id IS NOT NULL, sm.qty::float8, sm.qty_before::float8, sm.qty_after::float8,
 		       COALESCE(sm.storage_node_id::text, ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
-		       COALESCE(sm.reference, ''), sp.id::text, sp.part_number || ' · ' || sp.name, `+movesRefColsSQL(refP)+`
+		       COALESCE(sm.reference, ''), sp.id::text, sp.part_number || ' · ' || sp.name, `+refSight.colsSQL(refP)+`
 		FROM stock_movements sm JOIN spare_parts sp ON sp.id = sm.part_id
 		LEFT JOIN users u ON u.id = sm.created_by`+movesRefJoins+`
 		WHERE sm.storage_node_id IN (SELECT id FROM sub) AND `+stockNodeColVisibleSQL("sm.storage_node_id", 2)+sight+`

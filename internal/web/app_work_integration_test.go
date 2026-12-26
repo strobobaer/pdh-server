@@ -159,6 +159,9 @@ func TestAppWorkList(t *testing.T) {
 		e.seed()
 		e.exec(`UPDATE user_permissions SET granted = false WHERE user_id = $1::uuid AND permission_id = (SELECT id FROM permissions WHERE key = 'tickets.view')`, e.uid)
 		e.warm()
+		// beteiligt (über die Gruppe): bleibt sichtbar wie in der Liste im Browser
+		e.wantOnly("Stoerung", "Ticket", "Aufgabe", "Wartung")
+		e.exec(`DELETE FROM user_group_members WHERE group_id = $1::uuid`, e.group)
 		e.wantOnly("Stoerung", "Aufgabe", "Wartung")
 	})
 	t.Run("geschlossene Vorgänge fehlen", func(t *testing.T) {

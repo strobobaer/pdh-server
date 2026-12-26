@@ -144,16 +144,17 @@ func movesFilterFrom(q url.Values, nodes []InfraNodeView) movesFilter {
 	return f
 }
 
-// movesBaseSQL: alle Bewegungen mit Teil, Person, wirksamer Anlage und Vorgang. Feste
+// baseSQL: alle Bewegungen mit Teil, Person, wirksamer Anlage und Vorgang. Feste
 // Platzhalter: $1/$2 Zeitraum, ab $3 was die Person an Vorgängen sieht (movesRefSight.args; $3 = Person).
 // ref_ok: Titel und Verweis des Vorgangs dürfen gezeigt werden (movement_ref.go).
-var movesBaseSQL = `WITH ` + movesDeptCTE + `, m AS (
+func (s movesRefSight) baseSQL() string {
+	return `WITH ` + movesDeptCTE + `, m AS (
 	SELECT sm.id, sm.created_at, sm.type::text AS type, sm.qty, sm.qty_before, sm.qty_after,
 	       sm.storage_node_id, sm.part_id, sp.part_number || ' · ' || sp.name AS part_label, sp.unit, sm.value_delta,
 	       COALESCE(TRIM(u.first_name || ' ' || u.last_name), '') AS user_name, sm.created_by,
 	       ` + movesBMRefSQL + ` AS reference, COALESCE(sm.notes, '') AS notes,
 	       ` + movesBMEffSQL + ` AS eff, ` + movesInfraVisibleSQL(movesBMEffSQL, 3) + ` AS eff_ok, COALESCE(ei.name, '') AS eff_name,
-	       ` + movesRefColsSQL(3) + `,
+	       ` + s.colsSQL(3) + `,
 	       sm.reservation_id IS NOT NULL AS reserved, sm.transfer_id
 	  FROM stock_movements sm
 	  JOIN spare_parts sp ON sp.id = sm.part_id
@@ -161,6 +162,7 @@ var movesBaseSQL = `WITH ` + movesDeptCTE + `, m AS (
 	  LEFT JOIN infrastructure ei ON ei.id = ` + movesBMEffSQL + `
 	 WHERE sm.created_at >= $1 AND sm.created_at < $2
 )`
+}
 
 // movesSightSQL: Sicht auf eine Lagerbewegung mit einem Recht in den Abteilungen $d (text[],
 // samt Unterabteilungen) – eigene Buchung ($u), wirksame Anlage (eff) ohne Abteilung oder in $d,
@@ -270,7 +272,7 @@ func (h *Handler) movesScope(r *http.Request, f *movesFilter) error {
 func (h *Handler) loadMovements(ctx context.Context, f movesFilter, limit int, paths map[string]string, infraPaths map[string]string) ([]MovementRow, error) {
 	where, args := f.where(true)
 	args = append(args, limit)
-	rows, err := h.db.Query(ctx, movesBaseSQL+`
+	rows, err := h.db.Query(ctx, f.movesRefSight.baseSQL()+`
 		SELECT m.id::text, m.created_at, m.type, m.qty, m.qty_before, m.qty_after, COALESCE(m.storage_node_id::text, ''),
 		       m.part_id::text, m.part_label, COALESCE(m.unit, ''), m.user_name, m.reference, m.notes,
 		       COALESCE(m.eff::text, ''), m.eff_name, m.eff IS NOT NULL AND NOT m.eff_ok, m.reserved, m.transfer_id IS NOT NULL, `+movesRefCols+`
@@ -330,7 +332,7 @@ func (h *Handler) movesTabs(ctx context.Context, f movesFilter, q url.Values) []
 	for i := range counts {
 		dest[i] = &counts[i]
 	}
-	if err := h.db.QueryRow(ctx, movesBaseSQL+" SELECT "+strings.Join(parts, ", ")+" FROM m"+where, args...).Scan(dest...); err != nil {
+	if err := h.db.QueryRow(ctx, f.movesRefSight.baseSQL()+" SELECT "+strings.Join(parts, ", ")+" FROM m"+where, args...).Scan(dest...); err != nil {
 		componentLog("lager").Warn().Err(err).Msg("lagerbewegungen zählen")
 	}
 	base := "/inventory/movements"

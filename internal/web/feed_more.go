@@ -148,7 +148,7 @@ func (h *Handler) loadMoreFeed(r *http.Request, k workKind, id, all string) (wor
 		histHref = peek.URL + "?tab=history"
 
 	case "downtime":
-		if !h.setupCan(r, permDowntimeView, "") && !h.setupCan(r, permDowntimeEdit, "") {
+		if !h.seesArea(r, "downtime") {
 			return d, errFeedNotFound
 		}
 		e, err := h.downtimeVisible(r, id)

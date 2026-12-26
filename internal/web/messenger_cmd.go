@@ -153,7 +153,7 @@ func (h *Handler) msgrKinds(uid, role string, only ...string) []string {
 				continue
 			}
 		}
-		if p := appViewPerm[k]; p == "" || (h.rbac != nil && h.rbac.HasPermissionForUser(uid, role, p)) {
+		if p := appViewPerm[k]; p == "" || h.seesKindFor(context.Background(), uid, role, viewPermKinds[p]) {
 			out = append(out, k)
 		}
 	}

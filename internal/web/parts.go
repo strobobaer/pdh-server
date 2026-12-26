@@ -839,7 +839,7 @@ func (h *Handler) reservationsVisible(ctx context.Context, sight movesRefSight, 
 	out := map[string]bool{}
 	refs := movesAllRefs()
 	rows, err := h.db.Query(ctx, `WITH `+movesDeptCTE+` SELECT rv.id::text, CASE rv.kind`+movesEach(refs, "", func(d movesRefDef) string {
-		return "\n\t\t       WHEN '" + d.ref + "' THEN " + movesRefVisibleSQL(d, 2)
+		return "\n\t\t       WHEN '" + d.ref + "' THEN " + sight.visibleSQL(d, 2)
 	})+` ELSE false END
 		FROM spare_part_reservations rv`+movesEach(refs, "", func(d movesRefDef) string {
 		return fmt.Sprintf("\n\t\tLEFT JOIN %[1]s %[2]s ON rv.kind = '%[3]s' AND %[2]s.id = rv.ref_id", d.table, d.alias, d.ref)
@@ -879,7 +879,7 @@ func (h *Handler) partUsage(ctx context.Context, sight movesRefSight, partID str
 			       %[9]s AS net, sm.created_at AS at
 			  FROM stock_movements sm JOIN %[6]s %[3]s ON %[3]s.id = sm.%[7]s
 			 WHERE sm.part_id = $1::uuid AND sm.type IN %[10]s%[8]s`,
-			d.Label, d.URL, d.alias, d.title, movesRefVisibleSQL(d, 2), d.table, d.col, more, consumedSQL, consumedTypesSQL)
+			d.Label, d.URL, d.alias, d.title, sight.visibleSQL(d, 2), d.table, d.col, more, consumedSQL, consumedTypesSQL)
 	})+`
 		) x GROUP BY label, url, title, ok ORDER BY MAX(at) DESC LIMIT 200`, append([]any{partID}, sight.recArgs()...)...)
 	if err != nil {

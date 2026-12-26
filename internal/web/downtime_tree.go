@@ -185,10 +185,7 @@ func (h *Handler) downtimeEntries(ctx context.Context, ids []string, scope *dept
 	if h.db == nil || len(ids) == 0 {
 		return nil, nil
 	}
-	lock, lockArgs := sightLockCond(scope, "t", 3) // Anlagen im Bau wie in jeder Vorgangsliste
-	if lock != "" {
-		lock = " AND " + lock
-	}
+	lock, lockArgs := sightSQL(scope, "downtime", "t", 3) // Sicht wie in jeder Vorgangsliste
 	rows, err := h.db.Query(ctx, downtimeEntrySelect+` WHERE t.infrastructure_id = ANY($1::uuid[])
 		AND (t.started_at >= $2 OR (t.ended_at IS NULL AND t.archived_at IS NULL))`+lock+`
 		ORDER BY t.started_at DESC, t.id LIMIT $3`, append([]any{ids, since, limit}, lockArgs...)...)
@@ -485,19 +482,15 @@ type downtimeBriefData struct {
 // Language: für Fragmente (renderFragment).
 func (b downtimeBriefData) Language() string { return b.Lang }
 
-// downtimeVisible: der Stillstand, wenn die Person ihn sehen darf (Abteilung der Anlage,
-// Bau-Sperre). Fremd, gesperrt oder unbekannt: errFeedNotFound (404, nie ein Inhalt). Das
-// Ansichtsrecht prüft der Aufrufer. Gemeinsam für Kurzansicht und Lesebereich (feed_more.go).
+// downtimeVisible: der Stillstand, wenn die Person ihn sehen darf (Ansichtsrecht in der Abteilung
+// oder beteiligt, Bau-Sperre). Fremd, gesperrt oder unbekannt: errFeedNotFound (404, nie ein Inhalt). Gemeinsam für Kurzansicht und Lesebereich (feed_more.go).
 func (h *Handler) downtimeVisible(r *http.Request, id string) (downtimeEntry, error) {
 	if !bareUUIDRe.MatchString(id) || h.db == nil {
 		return downtimeEntry{}, errFeedNotFound
 	}
 	ctx := r.Context()
 	scope := h.requestScope(r)
-	lock, lockArgs := sightLockCond(scope, "t", 1)
-	if lock != "" {
-		lock = " AND " + lock
-	}
+	lock, lockArgs := sightSQL(scope, "downtime", "t", 1)
 	e, err := scanDowntimeEntry(h.db.QueryRow(ctx, downtimeEntrySelect+` WHERE t.id = $1::uuid`+lock, append([]any{id}, lockArgs...)...))
 	if err != nil {
 		return downtimeEntry{}, errFeedNotFound
@@ -508,7 +501,7 @@ func (h *Handler) downtimeVisible(r *http.Request, id string) (downtimeEntry, er
 	}
 	gi.withoutBlocked(scope)
 	u := getUser(r)
-	if n, ok := gi.nodes[e.InfraID]; !ok || !n.Visible || h.rbac == nil || u == nil || !h.downtimeSees(u.ID, string(u.Role), gi.depts[e.InfraID]) {
+	if n, ok := gi.nodes[e.InfraID]; !ok || !n.Visible || h.rbac == nil || u == nil {
 		return downtimeEntry{}, errFeedNotFound
 	}
 	one := []downtimeEntry{e}
@@ -519,7 +512,7 @@ func (h *Handler) downtimeVisible(r *http.Request, id string) (downtimeEntry, er
 // DowntimeBriefWeb: GET /downtime/{id}/brief – Kurzansicht unter der Zeile (nur neuer Rahmen).
 // Fremde oder gesperrte Anlagen: 404 wie ein unbekannter Stillstand.
 func (h *Handler) DowntimeBriefWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.setupCan(r, permDowntimeView, "") && !h.setupCan(r, permDowntimeEdit, "") {
+	if !h.seesArea(r, "downtime") {
 		setupDenied(w, r)
 		return
 	}

@@ -28,7 +28,7 @@ func TestDowntimeListFaultSightAndSetupRows(t *testing.T) {
 	var fault, dt, setup string
 	title := "DLSTOER" + e.sfx
 	e.must(e.pool.QueryRow(t.Context(), `INSERT INTO faults (title, description, infrastructure_id, created_by)
-		VALUES ($1, '', $2::uuid, $3::uuid) RETURNING id::text`, title, e.infraA, reader.ID).Scan(&fault))
+		VALUES ($1, '', $2::uuid, $3::uuid) RETURNING id::text`, title, e.infraA, both.ID).Scan(&fault))
 	e.must(e.pool.QueryRow(t.Context(), `INSERT INTO downtimes (infrastructure_id, reason_name, started_at, origin, fault_id, note)
 		VALUES ($1::uuid, $2, now() - interval '1 hour', 'sync', $3::uuid, 'DLNOTIZ') RETURNING id::text`, e.infraA, "DLGRUND"+e.sfx, fault).Scan(&dt))
 	var reason string

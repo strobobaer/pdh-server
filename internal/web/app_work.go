@@ -152,7 +152,7 @@ func (h *Handler) AppWorkAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	var kinds []string
 	for _, k := range []string{"fault", "ticket", "task", "maintenance"} {
-		if appKindAllowed(dev, k) && h.hasPerm(r, appViewPerm[k]) {
+		if appKindAllowed(dev, k) && h.appSees(r, k) {
 			kinds = append(kinds, k)
 		}
 	}

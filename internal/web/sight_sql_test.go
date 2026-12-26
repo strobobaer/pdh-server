@@ -291,7 +291,7 @@ func sightRecordTables() []string {
 // Freigaben: Wer eine davon benutzt, hält sich an die zentrale Sichtregel.
 var (
 	sightInfraOK  = []string{"sightSQL(", "sightCond(", "sightLockCond(", "sightLockExpr(", "sightInfraCond("}
-	sightRecordOK = append(append([]string{}, sightInfraOK...), "idSight", "scopeAllowedIDs(", "recordInScope", "constructionRecipients")
+	sightRecordOK = append(append([]string{}, sightInfraOK...), "idSight", "scopeAllowedIDs(", "sightIDs(", "recordInScope", "constructionRecipients")
 )
 
 // stripLineComments: Quelltext ohne reine Kommentarzeilen.

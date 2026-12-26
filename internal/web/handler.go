@@ -65,6 +65,7 @@ import (
 type BaseData struct {
 	Back          string                 // geprüfte Rücksprung-Adresse (?back=, feed_columns.go); "" = keine
 	navCan        func(perm string) bool // Rechteprüfung für die Navigation (nav.go); nil = alles zeigen
+	navSees       func(kind string) bool // Vorgangsart sichtbar ohne Recht (beteiligt, view_menu.go)
 	devicesAdmin  bool                   // devices.admin überall (Menü Geräteidentitäten; die Seite verlangt es ebenso)
 	slidesAll     bool                   // forms.slides überall (Menü Infobildschirm)
 	labelDesign   bool                   // forms.labels überall (Menü
@@ -2504,6 +2505,15 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		}
 	}
 	b.navCan = func(perm string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), perm) } // Navigation: Einträge ohne Recht fehlen
+	navSeen := map[string]bool{}
+	b.navSees = func(kind string) bool {
+		v, ok := navSeen[kind]
+		if !ok {
+			v = h.seesKind(r, kind)
+			navSeen[kind] = v
+		}
+		return v
+	}
 	b.AuditAll = b.navCan("inventory.audit") && h.stockPermAll(r, "inventory.audit")
 	b.labelDesign = b.navCan(permLabelsDesign) && h.hasPermEverywhere(r, permLabelsDesign)
 	b.slidesAll = b.navCan(permFormsSlides) && h.hasPermEverywhere(r, permFormsSlides)
@@ -3241,7 +3251,7 @@ func (h *Handler) CopilotAskWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Copilot mit PDH-Daten (copilot_data.go): liest mit den Rechten der fragenden Person
-	d := &copilotData{h: h, userID: u.ID, scope: scope, conn: conn, can: func(p string) bool { return h.hasPerm(r, p) }}
+	d := &copilotData{h: h, userID: u.ID, scope: scope, conn: conn, can: func(p string) bool { return h.viewCan(r, p) }}
 	d.web = conn != nil && conn.Kind != calc.Kind && r.FormValue("web") == "1" // Vorlage aus dem Internet nur auf Wunsch, nie auf „Berechnete Werte“
 	d.limitProjects(r)                                                         // Projekte nur mit Ansichtsrecht oder als Beteiligte
 	d.limitStock(r)                                                            // Lager nur in den Abteilungen der Person
@@ -3414,7 +3424,8 @@ type TimeEntryView struct {
 	InfraPath                string // Pfad der Anlage/Kostenstelle
 	KindIcon                 string // Art-Symbol des Vorgangs (nur neuer Rahmen, nur Buchungen mit Vorgang)
 	userID                   string
-	minutes                  int // Dauer für Summen (laufend = 0)
+	minutes                  int  // Dauer für Summen (laufend = 0)
+	Masked                   bool // Titel eines Vorgangs, den die Person nicht sieht (time_titles.go)
 }
 
 func timeRefLabel(t timetracking.RefType) string {
@@ -6396,6 +6407,12 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 		infra = c
 		in.Description = c.description(in.Description)
 	}
+	// Titel eines Vorgangs, den die Person nicht sieht: ohne Sicht bleibt der gespeicherte Text
+	stored := &timetracking.TimeEntry{ID: entryID, UserID: cur.UserID, RefType: timetracking.RefType(cur.RefType),
+		RefID: cur.RefID, TargetKind: &cur.Kind, Pending: cur.Pending}
+	if h.maskTimeEntries(r, []*timetracking.TimeEntry{stored})[entryID] {
+		in.Description = ""
+	}
 	// Alles in einer Transaktion: Zeiten, Text, Anlage/Kostenstelle und Tätigkeit
 	// werden zusammen gespeichert oder gar nicht. In der Transaktion laufen nur
 	// Abfragen über tx. Die Zeile wird gesperrt neu gelesen; hat sie sich seit der
@@ -6512,6 +6529,7 @@ type timeEntryCur struct {
 	Started, Ended, Duration    string
 	ActivityID                  string
 	RefType, RefID              string // Vorgang der Buchung ("" = Ziel ohne Vorgang)
+	Pending                     bool
 }
 
 // readTimeEntryCur liest den gespeicherten Stand einer Zeitbuchung; mit lock als
@@ -6519,14 +6537,14 @@ type timeEntryCur struct {
 func readTimeEntryCur(ctx context.Context, q rowQuerier, entryID string, lock bool) (timeEntryCur, error) {
 	sql := `SELECT user_id::text, COALESCE(target_kind,''), COALESCE(infrastructure_id::text,''), COALESCE(description,''),
 		started_at::text, COALESCE(ended_at::text,''), COALESCE(duration_min::text,''), COALESCE(activity_id::text,''),
-		COALESCE(ref_type::text,''), COALESCE(ref_id::text,'')
+		COALESCE(ref_type::text,''), COALESCE(ref_id::text,''), pending
 		FROM time_entries WHERE id = $1::uuid`
 	if lock {
 		sql += ` FOR UPDATE`
 	}
 	var cur timeEntryCur
 	err := q.QueryRow(ctx, sql, entryID).Scan(&cur.UserID, &cur.Kind, &cur.InfraID, &cur.Desc,
-		&cur.Started, &cur.Ended, &cur.Duration, &cur.ActivityID, &cur.RefType, &cur.RefID)
+		&cur.Started, &cur.Ended, &cur.Duration, &cur.ActivityID, &cur.RefType, &cur.RefID, &cur.Pending)
 	return cur, err
 }
 

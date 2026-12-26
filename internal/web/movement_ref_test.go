@@ -77,24 +77,37 @@ func TestMovementNotes(t *testing.T) {
 // Nullwert (Rechte nicht lesbar): nichts sichtbar, auch nicht „überall“.
 func TestMovesRefSightArgs(t *testing.T) {
 	a := movesRefSight{}.args()
-	if len(a) != movesRefArgs || len(a[2].([]string)) != 0 || len(a[9].([]string)) != 0 || a[2].([]string) == nil || a[9].([]string) == nil {
+	if len(a) != movesRefArgs || len(a[1].([]string)) != 0 || len(a[4].([]string)) != 0 || a[1].([]string) == nil || a[4].([]string) == nil {
 		t.Errorf("Nullwert: %+v", a)
 	}
 	s := movesRefSight{uid: "u", refKinds: []string{"fault", "ticket", "maintenance"}, infra: true, infraDeps: []string{"d"}}
-	s.refPermDeps = map[string][]string{"ticket": {"d"}} // Tickets nur in einer Abteilung
+	s.allKinds = []string{"fault", "maintenance"} // Tickets nur eingeschränkt
 	a = s.args()
-	if got := strings.Join(a[2].([]string), ","); got != "fault,ticket,maintenance,infrastructure" {
+	if got := strings.Join(a[1].([]string), ","); got != "fault,ticket,maintenance,infrastructure" {
 		t.Errorf("Arten: %s", got)
 	}
-	if got := a[9].([]string); !slices.Equal(got, []string{"Störung", "Wartung", "Wartungsauftrag"}) {
+	if got := a[4].([]string); !slices.Equal(got, []string{"Störung", "Wartung", "Wartungsauftrag"}) {
 		t.Errorf("überall: %v", got)
 	}
-	s.refDeps = []string{} // Rolle mit Abteilung: kein Vorgang „überall“
-	s.infraDeps = nil
-	if got := s.args()[9].([]string); !slices.Equal(got, []string{"Anlage"}) {
-		t.Errorf("mit Abteilungssicht: %v", got)
+	s.allKinds, s.infraDeps = nil, nil
+	if got := s.args()[4].([]string); !slices.Equal(got, []string{"Anlage"}) {
+		t.Errorf("mit eingeschränkter Sicht: %v", got)
 	}
-	checkPlaceholders(t, movesRefColsSQL(4), 13, 4)
+	checkPlaceholders(t, s.colsSQL(4), 8, 4)
+}
+
+// Die Kennungen der Sicht stehen als Literale in der Bedingung; anderes wird abgelehnt.
+func TestMovesInline(t *testing.T) {
+	const id = "01a2b099-6254-74c1-a011-18f664e2628c"
+	got, ok := movesInline("a = $1::uuid AND b = ANY($2) AND c <> ALL($3::uuid[])", []any{id, []string{id, id}, []string{}})
+	if want := "a = '" + id + "'::uuid AND b = ANY('{" + id + "," + id + "}') AND c <> ALL('{}'::uuid[])"; !ok || got != want {
+		t.Errorf("%v %s", ok, got)
+	}
+	for _, bad := range [][]any{{"x' OR true --"}, {[]string{id, "y"}}, {7}, {}} {
+		if got, ok := movesInline("a = $1", bad); ok {
+			t.Errorf("angenommen: %v → %s", bad, got)
+		}
+	}
 }
 
 // Ein Text für dasselbe, in der Sprache der Person.

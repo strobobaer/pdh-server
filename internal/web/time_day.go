@@ -75,7 +75,7 @@ const (
 // timeDaySQL: eigene Einträge, die in den Tag ragen (auch vom Vortag); leere und negative wie readBusy
 // ausgenommen. Eine Variable, damit ein Test eine kaputte Abfrage einsetzen kann.
 var timeDaySQL = `SELECT t.id::text, t.started_at, t.ended_at, COALESCE(t.description, ''), t.target_kind, t.ref_type::text, t.pending,
-		COALESCE(i.type::text, '')
+		COALESCE(i.type::text, ''), t.ref_id::text
 	FROM time_entries t LEFT JOIN infrastructure i ON i.id = t.infrastructure_id
 	WHERE t.user_id = $1::uuid AND t.started_at < $3::timestamptz AND COALESCE(t.ended_at, 'infinity') > $2::timestamptz
 	  AND COALESCE(t.ended_at, 'infinity') > t.started_at
@@ -214,6 +214,7 @@ func (h *Handler) TimeDayWeb(w http.ResponseWriter, r *http.Request) {
 			fail(err, "vorschläge lesen")
 			return
 		}
+		h.maskTimeEntries(r, pend)
 		for _, p := range pend {
 			by[p.ID] = p.PendingFrom
 			st := p.StartedAt.In(workLocation)
@@ -238,22 +239,46 @@ func (h *Handler) TimeDayWeb(w http.ResponseWriter, r *http.Request) {
 		fail(err, "tag lesen")
 		return
 	}
+	type dayRow struct {
+		te        timetracking.TimeEntry
+		st        time.Time
+		en        *time.Time
+		infraType string
+	}
+	var read []*dayRow
 	for rows.Next() {
 		var (
-			id, desc, refType, infraType string
+			id, desc, refType, infraType, refID string
 			st                           time.Time
 			en                           *time.Time
 			target                       *string
 			pending                      bool
 		)
-		if err := rows.Scan(&id, &st, &en, &desc, &target, &refType, &pending, &infraType); err != nil {
+		if err := rows.Scan(&id, &st, &en, &desc, &target, &refType, &pending, &infraType, &refID); err != nil {
 			rows.Close()
 			fail(err, "tag lesen")
 			return
 		}
-		te := timetracking.TimeEntry{Description: desc, TargetKind: target}
+		read = append(read, &dayRow{st: st, en: en, infraType: infraType, te: timetracking.TimeEntry{ID: id, UserID: u.ID,
+			Description: desc, TargetKind: target, Pending: pending, RefType: timetracking.RefType(refType), RefID: refID}})
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		fail(err, "tag lesen")
+		return
+	}
+	var open []*timetracking.TimeEntry // unbestätigte: Sicht erst prüfen, wenn die Zeilen gelesen sind
+	for _, x := range read {
+		if x.te.Pending {
+			open = append(open, &x.te)
+		}
+	}
+	h.maskTimeEntries(r, open)
+	for _, x := range read {
+		te, st, en := x.te, x.st, x.en
+		id, pending := te.ID, te.Pending
 		e := timeDayEntry{ID: id, FromMin: timeDayMinute(st, start, end), Title: te.DisplayTitle(),
-			Kind: tr(lang, timeDayKind(refType, target, infraType)), Pending: pending}
+			Kind: tr(lang, timeDayKind(string(te.RefType), te.TargetKind, x.infraType)), Pending: pending}
 		if pending {
 			e.By = by[id]
 		}
@@ -269,11 +294,6 @@ func (h *Handler) TimeDayWeb(w http.ResponseWriter, r *http.Request) {
 		e.ToMin = timeDayMinuteUp(stop, start, end)
 		e.From, e.To = timeDayClock(e.FromMin), timeDayClock(e.ToMin)
 		resp.Entries = append(resp.Entries, e)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		fail(err, "tag lesen")
-		return
 	}
 	wrows, err := h.db.Query(ctx, `SELECT w.started_at, COALESCE(w.title, '') FROM work_sessions w
 		WHERE w.user_id = $1::uuid AND w.ended_at IS NULL

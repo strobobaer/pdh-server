@@ -401,10 +401,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 1. **D9d** Ausfüllformulare: Terminal gebaut, Server-Schnittstelle der App mit 0.82.437 (`docs/app-formulare-api.md`).
    Offen: die App selbst (pdh-app, freigegeben 25.12.2026), Probe mit ihr und Browserprüfung am PC.
 2. **D2-Rest:** Wiederholbereiche, mehrere Seitenarten im Druck.
-3. **Ansichtsrechte mit Abteilungsebene:** Störungen, Tickets, Aufgaben, Wartung mit 0.82.441 gebaut (`view_scope.go`). Offen
-    (Folgepaket, `notes/2026-12-26-ansichtsrechte-stand.md`): Rüstzeiten/Stillstände, Titel in Zeitbuchungen und
-    Lagerbewegungen, Kategorien-/Partnerzahlen, Zeitmessung, Browserprüfung. **Vor dem Einspielen** die Abfrage aus der
-    Notiz laufen lassen (wer Sicht verliert).
+3. **Ansichtsrechte mit Abteilungsebene:** 0.82.441, Folgepaket (Rüstzeiten/Stillstände, Titel in Zeiten und Lager, Menü/Kacheln/App)
+    mit 0.82.445 gebaut; offen Browserprüfung. **Vor dem Einspielen** die Abfrage aus
+    `notes/2026-12-26-ansichtsrechte-stand.md` laufen lassen (wer Sicht verliert). Titel fremder Vorgänge nur über
+    `time_titles.go`; Menü und Übersichten über `seesKind` (`view_menu.go`).
 4. **KI-Zugang** (0.82.427): Anmeldung und Vorgänge gebaut; „Einrichten“ Teil a mit 0.82.444 (`mcp_setup*.go`, feste Bereichsliste; neue
     Bereiche nur dort). Offen: Teil b (Abteilungen, Anlagen, Lagerorte, Teile, Rechte; samt Regel zu `io_mappings_create`) und c,
     Browserprüfung, Wartung/Material/Zeiten (eigener Entwurf), Passkeys, Abnahme mit claude.ai. Löschen von Aufgaben mit Bestätigung und Kennwort im PDH: mit 0.82.429 gebaut, offen Browserprüfung.

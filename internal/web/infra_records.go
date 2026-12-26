@@ -259,7 +259,7 @@ func (h *Handler) infraRecordKindsVisible(r *http.Request, infraID string) map[s
 	}
 	var sight *deptScope
 	for _, k := range infraRecordKinds {
-		if len(limited[k]) > 0 || h.hasPerm(r, infraRecordViewPerm[k]) {
+		if len(limited[k]) > 0 || h.hasAnyPerm(r, workViewPerms[k]...) {
 			out[k] = true
 			continue
 		}

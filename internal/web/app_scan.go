@@ -181,7 +181,7 @@ func (h *Handler) appAssetItems(r *http.Request, kind, id string) ([]map[string]
 	}
 	var rows []myWorkRow
 	for _, key := range []string{"fault", "ticket", "task", "maintenance"} {
-		if !appKindAllowed(dev, key) || !h.hasPerm(r, appViewPerm[key]) {
+		if !appKindAllowed(dev, key) || !h.appSees(r, key) {
 			continue
 		}
 		ck, _ := copilotKindByKey(key)

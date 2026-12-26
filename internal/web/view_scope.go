@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// Ansichtsrecht in der Abteilung für Störungen, Tickets, Aufgaben und Wartung
+// Ansichtsrecht in der Abteilung für Störungen, Tickets, Aufgaben, Wartung, Rüstzeiten und Stillstände
 // (docs/superpowers/specs/2026-12-05-ansichtsrechte-abteilung-design.md).
 //
 // Einen Vorgang sieht, wer das Ansichtsrecht seiner Art in der Abteilung des Vorgangs hat oder
@@ -29,7 +29,12 @@ var workViewPerms = map[string][]string{
 	"task":             apiWorkViewPerms["task"],
 	"maintenance_task": apiWorkViewPerms["maintenance_task"],
 	"maintenance_plan": apiWorkViewPerms["maintenance_task"],
+	setupRef:           {permSetupView, permSetupEdit},
+	"downtime":         {permDowntimeView, permDowntimeEdit},
 }
+
+// ungrouped: Arten ohne zuständige Gruppe – ihre Abteilung ist allein die der Anlage.
+var ungrouped = map[string]bool{setupRef: true, "downtime": true}
 
 // workViews: die Arten, die die Person nicht überall ansehen darf, je mit den Abteilungen des
 // Rechts (samt Unterabteilungen; leer = kein Recht, nur Beteiligung). Fehlende Art = überall.
@@ -97,7 +102,7 @@ func (v workViews) cond(userID, kind, alias string) string {
 	if lits == "" {
 		return involved
 	}
-	return "(" + inDepartments(alias, lits) + " OR " + involved + ")"
+	return "(" + inDepartments(kind, alias, lits) + " OR " + involved + ")"
 }
 
 // uuidLiterals: die gültigen Kennungen als SQL-Liste 'a','b' ("" = keine).
@@ -113,7 +118,11 @@ func uuidLiterals(ids []string) string {
 
 // inDepartments: der Vorgang unter alias gehört zu einer der Abteilungen (Anlage oder Gruppe) oder zu
 // keiner.
-func inDepartments(alias, in string) string {
+func inDepartments(kind, alias, in string) string {
+	if ungrouped[kind] {
+		return alias + ".infrastructure_id IN (SELECT infrastructure_id FROM infrastructure_department WHERE department_id IN (" + in + "))" +
+			" OR " + alias + ".infrastructure_id IS NULL OR " + alias + ".infrastructure_id NOT IN (SELECT infrastructure_id FROM infrastructure_department WHERE infrastructure_id IS NOT NULL)"
+	}
 	return alias + ".infrastructure_id IN (SELECT infrastructure_id FROM infrastructure_department WHERE department_id IN (" + in + "))" +
 		" OR " + alias + ".assigned_group_id IN (SELECT id FROM user_groups WHERE department_id IN (" + in + "))" +
 		// abteilungslos: weder Anlage noch Gruppe mit Abteilung. Als NOT IN (einmal gelesen), nicht je
@@ -171,7 +180,7 @@ func (s *deptScope) viewCond(kind, alias string) string {
 		}
 	}
 	if _, work := workViewPerms[kind]; work && len(s.Home) > 0 {
-		home := "(" + inDepartments(alias, uuidLiterals(s.Home)) + ")"
+		home := "(" + inDepartments(kind, alias, uuidLiterals(s.Home)) + ")"
 		if cond == "" {
 			return home
 		}

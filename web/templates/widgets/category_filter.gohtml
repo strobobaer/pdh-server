@@ -21,7 +21,7 @@
 <button type="button" class="cat-toggle" data-cat-toggle aria-pressed="false" title="Kategorien ein- oder ausblenden"><i class="ti ti-hash"></i> Kategorien</button>
 <div class="catf{{if .Filtered}} filtered{{end}}">
   {{range .Chips}}
-  <a href="{{.URL}}" class="{{if .Active}}on{{end}} {{if not .Count}}zero{{end}}" style="--c:{{css .Color}}" title="{{if .Active}}Filter aufheben{{else}}Nur #{{.Name}} anzeigen{{end}}"><i class="ti {{.Icon}}"></i>{{.Name}} <b>{{.Count}}</b></a>
+  <a href="{{.URL}}" class="{{if .Active}}on{{end}} {{if not .Count}}zero{{end}}" style="--c:{{css .Color}}" title="{{if .Active}}Filter aufheben{{else}}Nur #{{.Name}} anzeigen{{end}}"><i class="ti {{.Icon}}"></i>{{.Name}} {{if ge .Count 0}}<b>{{.Count}}</b>{{end}}</a>
   {{end}}
   {{if .Filtered}}<a href="{{.AllURL}}" title="Filter aufheben"><i class="ti ti-x"></i> alle</a>
   <script>setTimeout(function(){ if(window.expandAll) expandAll(); if(window.expandStorageTree) expandStorageTree(); }, 50)</script>{{end}}
