@@ -425,7 +425,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Vorschlägen zur Datenbank – das PDH ändert an der Datenbank nichts) und Stufe 3 (Grafana-Dashboard). Andere Rechner (SNMP) später.
 12. **Wartungsaufträge löschen** trotz gebuchter Zeit (`maintenance.Repository.DeleteTask`, auch `repo_plans.go:437`,
     `overhaul.go:522` prüfen): wie bei Aufgaben sperren; wartet auf den Anwender.
-13. **Anhänge gelöschter Aufgaben:** beim Löschen vorhandene Anhänge (Zeile und Datei) bleiben liegen.
+13. **Anhänge gelöschter Aufgaben und Projekte:** mit 0.82.445 werden sie mitgelöscht (Zeilen im selben Schritt, Dateien nach dem
+    Commit). Offen: Altbestände aus früheren Löschungen bleiben liegen (kein Aufräumweg; unter `/uploads` als „verwaist“ nur für
+    Administratoren sichtbar). Aufräumen nur mit Zustimmung des Anwenders.
 14. **Übersichtsseite Anlagen und Statistik Trockenkammern** (0.82.440, Migration 494, `plant_overview.go`,
     `chamber_stats.go`): gebaut, offen Browserprüfung (neuer Rahmen, Fiori/Fluent, hell/dunkel, Handy). Dauerregel:
     Ampelzahlen nur über `watchStatsSQL`; Ausfälle je Bauteil = `infra_nok_tickets` ohne verworfene Meldungen.
@@ -434,9 +436,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     vorverlegen, auch bei Abwesenheit; freie Tage nur von Hand nach Rückfrage. Paket 1 (Tickets, Störungen, Aufgaben, Wartung) im Bau,
     danach Paket 2 (Prüfpflichten, Schläuche, Messmittel, Betriebsmittel, Meilensteine, KVP, Dokumentenprüfung, Wiedervorlage).
 
-16. **Verbund-Update, Fund 26.12.2026:** Wird der Auftrag durch eine Übernahme abgebrochen, baut der Update-Agent trotzdem weiter
-    und startet den inzwischen aktiven Server neu; danach lässt sich der Partner mit demselben Commit nicht nachziehen („schon
-    installiert“). Beides beheben. Auslöser war Überlast: `pdh-server` ist eine VM auf dem Entwicklungsrechner.
+16. **Verbund-Update, Fund 26.12.2026:** mit 0.82.445 behoben (Prüfung vor Einspielen und Neustart, „Partner nachziehen“, Hinweise
+    mit nächstem Schritt). Offen: Probe am Testverbund; der Schutz wirkt erst beim Update **nach** dem, das 0.82.445 einspielt.
+    Auslöser war Überlast: `pdh-server` ist eine VM auf dem Entwicklungsrechner.
 
 ### Wartet auf den Anwender
 
