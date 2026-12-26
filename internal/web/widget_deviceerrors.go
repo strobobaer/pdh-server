@@ -27,22 +27,27 @@ type deviceErrorsCache struct {
 	mu     sync.Mutex
 	at     time.Time
 	groups []deviceErrorGroup
+	// partial: nicht alle Meldungen von heute durchsucht, die Zahlen sind Mindestwerte
+	partial bool
 }
 
-var deviceErrorsMaxAge = time.Minute
+var (
+	deviceErrorsMaxAge  = time.Minute
+	deviceErrorsMaxScan int64 // 0 = Vorgabe der Ablage; Tests setzen weniger
+)
 
-func (h *Handler) deviceErrors(ctx context.Context, store *syslog.Store) []deviceErrorGroup {
+func (h *Handler) deviceErrors(ctx context.Context, store *syslog.Store) ([]deviceErrorGroup, bool) {
 	c := &h.devErrCache
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if time.Since(c.at) < deviceErrorsMaxAge {
-		return c.groups
+		return c.groups, c.partial
 	}
 	now := time.Now().In(workLocation)
 	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	byKey := map[string]*deviceErrorGroup{}
 	// gezählt wird im Vorbeigehen, nichts aufgehoben
-	store.Query(context.WithoutCancel(ctx), syslog.Filter{From: midnight, MinLevel: "error", Limit: 1,
+	_, partial := store.Query(context.WithoutCancel(ctx), syslog.Filter{From: midnight, MinLevel: "error", Limit: 1, MaxScan: deviceErrorsMaxScan,
 		Match: func(r syslog.Record) bool {
 			k := strings.Join(r.Assets, ",")
 			g := byKey[k]
@@ -60,8 +65,8 @@ func (h *Handler) deviceErrors(ctx context.Context, store *syslog.Store) []devic
 	for _, g := range byKey {
 		c.groups = append(c.groups, *g)
 	}
-	c.at = time.Now()
-	return c.groups
+	c.at, c.partial = time.Now(), partial
+	return c.groups, c.partial
 }
 
 func loadListDeviceErrors(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
@@ -70,7 +75,7 @@ func loadListDeviceErrors(h *Handler, ctx context.Context, uid string, _ WidgetI
 	if r == nil || err != nil || store == nil {
 		return []listItem(nil), err
 	}
-	groups := h.deviceErrors(ctx, store)
+	groups, partial := h.deviceErrors(ctx, store)
 	may := deviceAllow(func(id string) bool { return h.mayDeviceLog(r, id) })
 	sum := map[string]*deviceErrorGroup{}
 	for _, g := range groups {
@@ -104,10 +109,17 @@ func loadListDeviceErrors(h *Handler, ctx context.Context, uid string, _ WidgetI
 	if !h.syslogConfig(ctx).Enabled {
 		out = append(out, listItem{Icon: "ti-plug-off", Title: tr(lang, "Der Syslog-Empfang ist ausgeschaltet"), URL: "/it"})
 	}
+	if partial && len(list) == 0 {
+		out = append(out, listItem{Icon: "ti-alert-circle", Title: tr(lang, "Nicht alle Meldungen von heute durchsucht"), URL: "/it"})
+	}
 	for _, g := range list[:min(len(list), widgetRows)] {
 		id := g.ids[0]
+		badge := strconv.Itoa(g.n)
+		if partial {
+			badge = tr(lang, "mindestens %d", g.n)
+		}
 		out = append(out, listItem{Icon: "ti-alert-circle", Title: names[id], Sub: tr(lang, "zuletzt") + " " + g.last.In(workLocation).Format("15:04"),
-			Badge: strconv.Itoa(g.n), BadgeClass: "b-red", URL: deviceTabURL(id, url.Values{"level": {"error"}})})
+			Badge: badge, BadgeClass: "b-red", URL: deviceTabURL(id, url.Values{"level": {"error"}})})
 	}
 	return out, nil
 }

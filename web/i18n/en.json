@@ -7338,5 +7338,10 @@
   "Geräte mit Fehlermeldungen heute": "Devices with error messages today",
   "Heute hat kein Gerät einen Fehler gemeldet.": "No device has reported an error today.",
   "IT-Geräte, die seit Mitternacht Fehler gemeldet haben (Syslog), die meisten zuerst": "IT devices that have reported errors since midnight (Syslog), most first",
-  "IT: Geräte-Meldungen ansehen": "IT: View device messages"
+  "IT: Geräte-Meldungen ansehen": "IT: View device messages",
+  "mindestens %d": "at least %d",
+  "Nicht alle Meldungen von heute durchsucht": "Not all of today's messages were searched",
+  "Nicht angenommene Adressen, weil mehr als 8 IT-Assets sie tragen: %d": "Addresses not accepted because more than 8 IT assets use them: %d",
+  "Diese IP-Adresse ist bei mehr als 8 IT-Assets eingetragen. Meldungen von ihr werden nicht angenommen.": "This IP address is entered on more than 8 IT assets. Messages from it are not accepted.",
+  "Alte Meldungsdateien lassen sich nicht löschen. Neue Meldungen werden nicht gespeichert (Rechte im Ordner „geraete“ prüfen).": "Old message files cannot be deleted. New messages are not stored (check the permissions of the “geraete” folder)."
 }

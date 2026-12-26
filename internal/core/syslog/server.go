@@ -55,9 +55,10 @@ type ServerConfig struct {
 	Sink              func(Record)
 	Rate              float64       // Meldungen je Sekunde und Absender (Vorgabe 50)
 	Burst             int           // kurzzeitig mehr (Vorgabe 500)
-	MaxConns          int           // TCP-Verbindungen zugleich (Vorgabe 64)
+	MaxConns          int           // TCP-Verbindungen zugleich (Vorgabe 256)
 	MaxConnsPerSender int           // davon je Absender (Vorgabe 4)
 	Idle              time.Duration // Lesefrist zwischen zwei Meldungen (Vorgabe 10 min)
+	FrameTimeout      time.Duration // eine begonnene TCP-Meldung muss in dieser Zeit vollständig sein (Vorgabe 30 s)
 }
 
 // Stats: nur Zähler – von verworfenen Meldungen wird nichts aufgehoben.
@@ -80,9 +81,6 @@ type Server struct {
 	wg     sync.WaitGroup
 }
 
-// frameTimeout: eine begonnene TCP-Meldung muss in dieser Zeit vollständig sein.
-const frameTimeout = 30 * time.Second
-
 // Listen öffnet UDP und TCP. Geht eines von beiden nicht, wird nichts offen gelassen.
 func Listen(cfg ServerConfig) (*Server, error) {
 	if cfg.Rate <= 0 {
@@ -92,13 +90,16 @@ func Listen(cfg ServerConfig) (*Server, error) {
 		cfg.Burst = 500
 	}
 	if cfg.MaxConns <= 0 {
-		cfg.MaxConns = 64
+		cfg.MaxConns = 256
 	}
 	if cfg.MaxConnsPerSender <= 0 {
 		cfg.MaxConnsPerSender = 4
 	}
 	if cfg.Idle <= 0 {
 		cfg.Idle = 10 * time.Minute
+	}
+	if cfg.FrameTimeout <= 0 {
+		cfg.FrameTimeout = 30 * time.Second
 	}
 	ua, err := net.ResolveUDPAddr("udp", cfg.Addr)
 	if err != nil {
@@ -254,10 +255,16 @@ func (s *Server) serveConn(c net.Conn, a netip.Addr) {
 	br := bufio.NewReaderSize(c, 4096)
 	for {
 		_ = c.SetReadDeadline(time.Now().Add(s.cfg.Idle))
-		if _, err := br.Peek(1); err != nil {
+		b, err := br.Peek(1)
+		if err != nil {
 			return
 		}
-		_ = c.SetReadDeadline(time.Now().Add(min(s.cfg.Idle, frameTimeout)))
+		// Zeilenende oder Nullbyte nach einer Meldung mit Längenangabe: noch keine neue Meldung
+		if b[0] == '\r' || b[0] == '\n' || b[0] == 0 {
+			_, _ = br.Discard(1)
+			continue
+		}
+		_ = c.SetReadDeadline(time.Now().Add(min(s.cfg.Idle, s.cfg.FrameTimeout)))
 		raw, err := readFrame(br)
 		if len(raw) > 0 {
 			assets := s.lookup(a) // ein gelöschtes oder außer Dienst gestelltes Gerät verliert auch die offene Verbindung

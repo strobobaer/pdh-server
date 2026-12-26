@@ -68,7 +68,7 @@ func (e syslogEnv) grant(t *testing.T, uid, dept string) {
 
 func (e syslogEnv) add(level, msg string, assets ...string) {
 	e.store.Add(syslog.Record{Time: time.Now(), Assets: assets, Sender: "10.9.9.9", Level: level, Msg: msg})
-	e.store.Flush()
+	e.store.Flush(context.Background())
 }
 
 func TestSyslogSendersFromAssets(t *testing.T) {
@@ -172,7 +172,7 @@ func TestSyslogWidgetSight(t *testing.T) {
 	e.add("info", "a3", e.assetA)
 	e.add("error", "b1", e.assetB)
 	e.store.Add(syslog.Record{Time: time.Now().Add(-48 * time.Hour), Assets: []string{e.assetA2}, Level: "error", Msg: "alt"})
-	e.store.Flush()
+	e.store.Flush(context.Background())
 	load := func(uid string) []listItem {
 		d, ok := widgetDef("list_device_errors")
 		if !ok {
@@ -272,4 +272,69 @@ func TestSyslogConfigAndReceive(t *testing.T) {
 	if st := e.h.syslogStatus(ctx); st.Listening {
 		t.Fatal("aus, lauscht aber noch")
 	}
+}
+
+// Mehr als acht Geräte an einer Adresse: Die Adresse wird nicht angenommen (sonst blieben Rechte ungeprüft).
+func TestSyslogCrowdedAddressBlocked(t *testing.T) {
+	e := newSyslogEnv(t)
+	ctx := context.Background()
+	if _, err := e.pool.Exec(ctx, `UPDATE it_assets SET ip_address = '10.66.0.1' WHERE id = $1::uuid`, e.assetA); err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `UPDATE it_assets SET ip_address = NULL WHERE id = ANY($1::uuid[])`, ids)
+	})
+	for i := range 8 {
+		var id string
+		if err := e.pool.QueryRow(ctx, `INSERT INTO it_assets (name, type, ip_address, created_by) VALUES ($1, 'server', '10.66.0.1', $2::uuid) RETURNING id::text`,
+			"voll-"+strconv.Itoa(i)+"-"+e.sfx, e.viewAll).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	m, err := e.h.loadSyslogSenders(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := m[netip.MustParseAddr("10.66.0.1")]; !ok || len(got) != 0 {
+		t.Fatalf("nicht gesperrt: %v %v", got, ok)
+	}
+	if st := e.h.syslogStatus(ctx); st.Blocked < 1 {
+		t.Errorf("kein Hinweis in den Einstellungen: %+v", st)
+	}
+	e.grant(t, e.viewAll, "")
+	w := itPermDo(e.h.ITDetail, "GET", "/it/"+e.assetA+"?tab=meldungen", itPermID(e.assetA), e.viewAll, nil)
+	if !strings.Contains(w.Body.String(), "mehr als 8") {
+		t.Error("kein Hinweis am Gerät")
+	}
+}
+
+// Abgeschnittene Suche: das Widget nennt „mindestens“ statt still zu wenig zu zählen.
+func TestSyslogWidgetPartial(t *testing.T) {
+	e := newSyslogEnv(t)
+	st := syslog.NewStore(t.TempDir(), syslog.StoreOptions{SegmentBytes: 600})
+	t.Cleanup(st.Close)
+	e.h.syslog.store = st
+	for range 30 {
+		st.Add(syslog.Record{Time: time.Now(), Assets: []string{e.assetA}, Level: "error", Msg: "x"})
+	}
+	st.Flush(context.Background())
+	deviceErrorsMaxScan = 1000
+	t.Cleanup(func() { deviceErrorsMaxScan = 0 })
+	e.grant(t, e.viewAll, "")
+	ctx := context.WithValue(context.Background(), "user", &users.User{ID: e.viewAll, Role: "viewer"})
+	data, err := loadListDeviceErrors(e.h, ctx, e.viewAll, WidgetInstance{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range data.([]listItem) {
+		if strings.HasPrefix(it.URL, "/it/"+e.assetA) {
+			if !strings.HasPrefix(it.Badge, "mindestens ") {
+				t.Errorf("Badge %q", it.Badge)
+			}
+			return
+		}
+	}
+	t.Error("Gerät fehlt")
 }

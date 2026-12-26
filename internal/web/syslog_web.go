@@ -24,6 +24,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"pdh/internal/core/syslog"
 	"pdh/pkg/logger"
 	"pdh/pkg/redact"
@@ -41,7 +43,13 @@ const (
 const (
 	syslogSenderEvery = 15 * time.Second
 	syslogApplyEvery  = 30 * time.Second
+	// so lange gilt die letzte Liste, wenn sie sich nicht neu laden lässt
+	syslogSendersMaxAge = 10 * time.Minute
 )
+
+// syslogMaxPerAddr: an mehr IT-Assets darf eine Adresse nicht hängen. Sonst wird sie nicht angenommen – jede
+// Meldung muss die Rechte aller ihrer Geräte bestehen, keines darf unter den Tisch fallen.
+const syslogMaxPerAddr = 8
 
 type syslogSettings struct {
 	Enabled bool `json:"enabled"`
@@ -50,6 +58,7 @@ type syslogSettings struct {
 
 // syslogState: je Server ein Empfang. active = dieser Server darf empfangen (nicht der Spiegel).
 type syslogState struct {
+	applyMu sync.Mutex // Einstellung lesen und anwenden in einem Zug
 	mu      sync.Mutex
 	store   *syslog.Store
 	server  *syslog.Server
@@ -59,6 +68,7 @@ type syslogState struct {
 	host    string // Lauschadresse ("" = alle); Tests: 127.0.0.1
 	cancel  context.CancelFunc
 	senders atomic.Pointer[map[netip.Addr][]string]
+	loaded  atomic.Int64 // wann die Liste zuletzt geladen wurde
 }
 
 func (h *Handler) syslogStore() *syslog.Store {
@@ -68,17 +78,28 @@ func (h *Handler) syslogStore() *syslog.Store {
 }
 
 func (h *Handler) syslogConfig(ctx context.Context) syslogSettings {
+	c, _ := h.syslogReadConfig(ctx)
+	return c
+}
+
+// syslogReadConfig: Fehler nur, wenn die Datenbank nicht antwortet (dann bleibt der Empfang, wie er ist).
+func (h *Handler) syslogReadConfig(ctx context.Context) (syslogSettings, error) {
 	c := syslogSettings{Port: syslogDefaultPort}
 	if h.db == nil {
-		return c
+		return c, nil
 	}
-	if v := h.appSetting(ctx, syslogSettingKey, ""); v != "" {
-		_ = json.Unmarshal([]byte(v), &c)
+	var v string
+	if err := h.db.QueryRow(ctx, `SELECT value FROM app_settings WHERE key=$1`, syslogSettingKey).Scan(&v); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = nil
+		}
+		return c, err
 	}
+	_ = json.Unmarshal([]byte(v), &c)
 	if c.Port < 1 || c.Port > 65535 {
 		c.Port = syslogDefaultPort
 	}
-	return c
+	return c, nil
 }
 
 // StartSyslog: Ablage neben dem Server-Protokoll (<Protokollordner>/geraete); empfangen wird nur am aktiven
@@ -130,7 +151,13 @@ func (h *Handler) StopSyslog() {
 // syslogApply bringt den Empfang auf den Stand der Einstellung. Geht der Port nicht auf, steht der Grund in der
 // Karte und im Protokoll; der nächste Takt versucht es wieder.
 func (h *Handler) syslogApply(ctx context.Context) {
-	cfg := h.syslogConfig(ctx)
+	h.syslog.applyMu.Lock()
+	defer h.syslog.applyMu.Unlock()
+	cfg, err := h.syslogReadConfig(ctx)
+	if err != nil {
+		componentLog("syslog").Warn().Err(err).Msg("einstellung lesen")
+		return
+	}
 	if cfg.Enabled {
 		h.syslogRefreshSenders(ctx)
 	}
@@ -212,27 +239,50 @@ func (h *Handler) loadSyslogSenders(ctx context.Context) (map[netip.Addr][]strin
 			return nil, err
 		}
 		for _, a := range syslogAddrs(ip) {
-			if !slices.Contains(m[a], id) && len(m[a]) < 8 {
+			// einer über der Grenze bleibt stehen, damit die Überschreitung auffällt
+			if !slices.Contains(m[a], id) && len(m[a]) <= syslogMaxPerAddr {
 				m[a] = append(m[a], id)
 			}
+		}
+	}
+	for a, ids := range m {
+		if len(ids) > syslogMaxPerAddr {
+			m[a] = []string{} // gesperrt: leer gilt beim Empfang wie unbekannt
 		}
 	}
 	return m, rows.Err()
 }
 
-// syslogRefreshSenders: bei einem Fehler gilt die bisherige Liste weiter.
+func (h *Handler) syslogSendersLoaded(m map[netip.Addr][]string, now time.Time) {
+	h.syslog.senders.Store(&m)
+	h.syslog.loaded.Store(now.UnixNano())
+}
+
+// syslogSendersFailed leert eine zu alte Liste: ein entferntes Gerät soll nicht ewig angenommen werden.
+func (h *Handler) syslogSendersFailed(now time.Time) {
+	if h.syslog.senders.Load() != nil && now.Sub(time.Unix(0, h.syslog.loaded.Load())) > syslogSendersMaxAge {
+		h.syslog.senders.Store(nil)
+		componentLog("syslog").Warn().Msg("geräteliste veraltet – es wird nichts mehr angenommen")
+	}
+}
+
+// syslogRefreshSenders: bei einem kurzen Fehler gilt die bisherige Liste weiter.
 func (h *Handler) syslogRefreshSenders(ctx context.Context) {
 	if h.db == nil {
 		return
 	}
+	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	m, err := h.loadSyslogSenders(ctx)
 	if err != nil {
-		componentLog("syslog").Warn().Err(err).Msg("geräteliste laden")
+		if parent.Err() == nil {
+			componentLog("syslog").Warn().Err(err).Msg("geräteliste laden")
+			h.syslogSendersFailed(time.Now())
+		}
 		return
 	}
-	h.syslog.senders.Store(&m)
+	h.syslogSendersLoaded(m, time.Now())
 }
 
 func (h *Handler) syslogLookup(a netip.Addr) []string {
@@ -384,6 +434,8 @@ type deviceMessages struct {
 	Rows                        []deviceMessageRow
 	More                        bool
 	HasAddress, Enabled         bool
+	Blocked                     bool // Adresse hängt an zu vielen Geräten
+	Problem                     string
 }
 
 func (h *Handler) deviceMessagesFor(r *http.Request, assetID, ip string) *deviceMessages {
@@ -402,10 +454,18 @@ func (h *Handler) deviceMessagesFor(r *http.Request, assetID, ip string) *device
 		d.Range = "24h"
 		from = from.Add(-24 * time.Hour)
 	}
+	if m, err := h.loadSyslogSenders(r.Context()); err == nil {
+		for _, a := range syslogAddrs(ip) {
+			if ids, ok := m[a]; ok && len(ids) == 0 {
+				d.Blocked = true
+			}
+		}
+	}
 	store := h.syslogStore()
 	if store == nil {
 		return d
 	}
+	d.Problem = store.Problem()
 	rs, more := store.Query(r.Context(), syslog.Filter{From: from, MinLevel: d.Level, Text: d.Text, Asset: assetID, Limit: 500,
 		Allow: deviceAllow(func(id string) bool { return h.mayDeviceLog(r, id) })})
 	d.More = more
@@ -424,15 +484,16 @@ type syslogStatusView struct {
 	Enabled, Listening, Active      bool
 	Port, DefaultPort               int
 	Error, Size, Last               string
-	Devices                         int
+	Devices, Blocked                int
+	Problem                         string
 	Accepted, Unknown, Limited, Lost int64
 }
 
 func (h *Handler) syslogStatus(ctx context.Context) syslogStatusView {
 	cfg := h.syslogConfig(ctx)
 	v := syslogStatusView{Enabled: cfg.Enabled, Port: cfg.Port, DefaultPort: syslogDefaultPort}
-	if m, err := h.syslogSenderCount(ctx); err == nil {
-		v.Devices = m
+	if n, blocked, err := h.syslogSenderCount(ctx); err == nil {
+		v.Devices, v.Blocked = n, blocked
 	}
 	h.syslog.mu.Lock()
 	defer h.syslog.mu.Unlock()
@@ -446,18 +507,25 @@ func (h *Handler) syslogStatus(ctx context.Context) syslogStatusView {
 		}
 	}
 	if s.store != nil {
-		v.Size, v.Lost = humanSize(s.store.Size()), s.store.Lost()
+		v.Size, v.Lost, v.Problem = humanSize(s.store.Size()), s.store.Lost(), s.store.Problem()
 	}
 	return v
 }
 
-// syslogSenderCount: wie viele Adressen angenommen würden.
-func (h *Handler) syslogSenderCount(ctx context.Context) (int, error) {
+// syslogSenderCount: wie viele Adressen angenommen würden und wie viele wegen zu vieler Geräte gesperrt sind.
+func (h *Handler) syslogSenderCount(ctx context.Context) (n, blocked int, err error) {
 	if h.db == nil {
-		return 0, nil
+		return 0, 0, nil
 	}
 	m, err := h.loadSyslogSenders(ctx)
-	return len(m), err
+	for _, ids := range m {
+		if len(ids) == 0 {
+			blocked++
+		} else {
+			n++
+		}
+	}
+	return n, blocked, err
 }
 
 // SyslogSaveWeb: POST /admin/server-config/syslog (system.server_config).

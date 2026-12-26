@@ -7338,5 +7338,10 @@
   "Geräte mit Fehlermeldungen heute": "Bugün hata iletisi veren cihazlar",
   "Heute hat kein Gerät einen Fehler gemeldet.": "Bugün hiçbir cihaz hata bildirmedi.",
   "IT-Geräte, die seit Mitternacht Fehler gemeldet haben (Syslog), die meisten zuerst": "Gece yarısından beri hata bildiren BT cihazları (Syslog), en çok olan önce",
-  "IT: Geräte-Meldungen ansehen": "BT: Cihaz iletilerini görüntüle"
+  "IT: Geräte-Meldungen ansehen": "BT: Cihaz iletilerini görüntüle",
+  "mindestens %d": "en az %d",
+  "Nicht alle Meldungen von heute durchsucht": "Bugünkü mesajların tümü taranmadı",
+  "Nicht angenommene Adressen, weil mehr als 8 IT-Assets sie tragen: %d": "8'den fazla BT varlığı kullandığı için kabul edilmeyen adresler: %d",
+  "Diese IP-Adresse ist bei mehr als 8 IT-Assets eingetragen. Meldungen von ihr werden nicht angenommen.": "Bu IP adresi 8'den fazla BT varlığında kayıtlı. Ondan gelen mesajlar kabul edilmez.",
+  "Alte Meldungsdateien lassen sich nicht löschen. Neue Meldungen werden nicht gespeichert (Rechte im Ordner „geraete“ prüfen).": "Eski mesaj dosyaları silinemiyor. Yeni mesajlar kaydedilmiyor (“geraete” klasörünün izinlerini kontrol edin)."
 }

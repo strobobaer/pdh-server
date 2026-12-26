@@ -40,6 +40,8 @@ type StoreOptions struct {
 	MaxBytes     int64
 	SegmentBytes int64
 	Queue        int
+	PruneEvery   time.Duration      // Vorgabe 1 h
+	Remove       func(string) error // Vorgabe os.Remove (für Tests)
 }
 
 type Store struct {
@@ -51,6 +53,8 @@ type Store struct {
 	done  chan struct{}
 	once  sync.Once
 	lost  atomic.Int64
+	// full: Platz lässt sich nicht freimachen – es wird nicht gespeichert
+	full atomic.Bool
 
 	// nur im Schreib-Lauf
 	file    *os.File
@@ -86,6 +90,12 @@ func NewStore(dir string, opt StoreOptions) *Store {
 	if opt.Queue <= 0 {
 		opt.Queue = 4096
 	}
+	if opt.PruneEvery <= 0 {
+		opt.PruneEvery = time.Hour
+	}
+	if opt.Remove == nil {
+		opt.Remove = os.Remove
+	}
 	s := &Store{dir: dir, opt: opt, in: make(chan Record, opt.Queue), flush: make(chan chan struct{}),
 		stop: make(chan struct{}), done: make(chan struct{})}
 	go s.run()
@@ -112,13 +122,27 @@ func (s *Store) Add(r Record) {
 	}
 }
 
-// Flush schreibt alles Wartende auf die Platte.
-func (s *Store) Flush() {
+// Problem: warum gerade nicht gespeichert wird ("" = alles gut).
+func (s *Store) Problem() string {
+	if s.full.Load() {
+		return "Alte Meldungsdateien lassen sich nicht löschen. Neue Meldungen werden nicht gespeichert (Rechte im Ordner „geraete“ prüfen)."
+	}
+	return ""
+}
+
+// Flush schreibt das beim Aufruf Wartende auf die Platte; endet auch mit ctx.
+func (s *Store) Flush(ctx context.Context) {
 	ack := make(chan struct{})
 	select {
 	case s.flush <- ack:
-		<-ack
 	case <-s.done:
+		return
+	case <-ctx.Done():
+		return
+	}
+	select {
+	case <-ack:
+	case <-ctx.Done():
 	}
 }
 
@@ -132,19 +156,15 @@ func (s *Store) run() {
 	defer close(s.done)
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
-	prune := time.NewTicker(time.Hour)
+	prune := time.NewTicker(s.opt.PruneEvery)
 	defer prune.Stop()
-	s.prune()
+	s.prune(s.name)
+	// nur, was beim Aufruf schon wartet: unter Dauerlast endete das sonst nie
 	drain := func() {
-		for {
-			select {
-			case r := <-s.in:
-				s.write(r)
-			default:
-				s.sync()
-				return
-			}
+		for range len(s.in) {
+			s.write(<-s.in)
 		}
+		s.sync()
 	}
 	for {
 		select {
@@ -153,7 +173,7 @@ func (s *Store) run() {
 		case <-tick.C:
 			s.sync()
 		case <-prune.C:
-			s.prune()
+			s.prune(s.name)
 		case ack := <-s.flush:
 			drain()
 			close(ack)
@@ -237,13 +257,19 @@ func (s *Store) open(day string, need int64) bool {
 		idx, size = idx+1, 0
 	}
 	name := fmt.Sprintf("syslog-%s-%03d.jsonl", day, idx)
+	// erst Platz schaffen; geht das nicht, wird nichts über die Grenze hinaus geschrieben
+	ok := s.prune(name)
+	s.full.Store(!ok)
+	if !ok {
+		s.retryAt = time.Now().Add(5 * time.Second)
+		return false
+	}
 	f, err := os.OpenFile(filepath.Join(s.dir, name), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
 	if err != nil {
 		s.fail()
 		return false
 	}
 	s.file, s.w, s.name, s.day, s.size = f, bufio.NewWriterSize(f, 64<<10), name, day, size
-	s.prune()
 	return true
 }
 
@@ -278,28 +304,35 @@ func (s *Store) segments() []segment {
 	return out
 }
 
-// prune: alles älter als Days Tage weg; dann die ältesten, bis samt dem laufenden Abschnitt MaxBytes reichen.
-func (s *Store) prune() {
+// prune: alles älter als Days Tage weg (auch die offene Datei); dann die ältesten, bis samt dem Abschnitt
+// current MaxBytes reichen. false: es ließ sich nicht genug Platz schaffen.
+func (s *Store) prune(current string) bool {
 	limit := dayOf(time.Now().AddDate(0, 0, -s.opt.Days))
 	var total int64
 	var keep []segment
 	for _, f := range s.segments() {
-		if f.name != s.name && f.day < limit && os.Remove(filepath.Join(s.dir, f.name)) == nil {
-			continue
+		if f.day < limit && f.name != current || f.day < limit && f.name == s.name {
+			if f.name == s.name {
+				s.closeFile()
+			}
+			if s.opt.Remove(filepath.Join(s.dir, f.name)) == nil {
+				continue
+			}
 		}
-		if f.name != s.name {
+		if f.name != current {
 			total += f.size
 			keep = append(keep, f)
 		}
 	}
 	for _, f := range keep {
 		if total <= s.opt.MaxBytes-s.opt.SegmentBytes {
-			return
+			break
 		}
-		if os.Remove(filepath.Join(s.dir, f.name)) == nil {
+		if s.opt.Remove(filepath.Join(s.dir, f.name)) == nil {
 			total -= f.size
 		}
 	}
+	return total <= s.opt.MaxBytes-s.opt.SegmentBytes
 }
 
 // Size: belegter Platz aller Dateien.
@@ -341,7 +374,7 @@ func (f *Filter) match(r Record) bool {
 
 // Query liefert die passenden Meldungen, neueste zuerst. more: es gibt (vermutlich) weitere.
 func (s *Store) Query(ctx context.Context, f Filter) (out []Record, more bool) {
-	s.Flush()
+	s.Flush(ctx)
 	if f.MaxScan <= 0 {
 		f.MaxScan = 512 << 20
 	}

@@ -6,6 +6,8 @@
   <p class="sc-sub">{{t "Switches, Router, Firewalls und andere Geräte schicken ihre Meldungen an diesen Server (UDP und TCP). Angenommen wird nur, was von der IP-Adresse eines IT-Assets kommt."}}</p>
   {{if not .Active}}<p class="sc-sub" style="color:var(--amber)"><i class="ti ti-alert-circle"></i> {{t "Dieser Server empfängt nicht (Spiegelserver)."}}</p>{{end}}
   {{if .Error}}<p class="sc-sub" role="alert" style="color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Error}}</p>{{end}}
+  {{if .Problem}}<p class="sc-sub" role="alert" style="color:var(--red)"><i class="ti ti-alert-circle"></i> {{t .Problem}}</p>{{end}}
+  {{if .Blocked}}<p class="sc-sub" style="color:var(--amber)"><i class="ti ti-alert-circle"></i> {{t "Nicht angenommene Adressen, weil mehr als 8 IT-Assets sie tragen: %d" .Blocked}}</p>{{end}}
   <div class="sc-grid">
     <div class="sc-f"><label style="font-weight:400"><input type="checkbox" name="enabled" value="1" {{if .Enabled}}checked{{end}}> {{t "Meldungen der Geräte empfangen"}}</label></div>
     <div class="sc-f"><label for="syslog-port">{{t "Port"}}</label><input class="form-input" id="syslog-port" type="number" name="port" min="1" max="65535" value="{{.Port}}"><div class="help">{{t "üblich ist %d" .DefaultPort}}</div></div>
@@ -23,6 +25,8 @@
 <div class="card">
   <div class="card-title"><span><i class="ti ti-message-report"></i> {{t "Meldungen"}}</span></div>
   {{if not .HasAddress}}<p class="rec-sub">{{t "Bei diesem Gerät ist keine IP-Adresse eingetragen. Ohne Adresse werden keine Meldungen angenommen."}}</p>{{end}}
+  {{if .Blocked}}<p class="rec-sub">{{t "Diese IP-Adresse ist bei mehr als 8 IT-Assets eingetragen. Meldungen von ihr werden nicht angenommen."}}</p>{{end}}
+  {{if .Problem}}<p class="rec-sub" role="alert" style="color:var(--red)">{{t .Problem}}</p>{{end}}
   {{if not .Enabled}}<p class="rec-sub">{{t "Der Syslog-Empfang ist ausgeschaltet (Server-Einstellungen → Protokoll)."}}</p>{{end}}
   <form method="get" action="/it/{{.AssetID}}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px">
     <input type="hidden" name="tab" value="meldungen">

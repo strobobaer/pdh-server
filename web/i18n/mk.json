@@ -7338,5 +7338,10 @@
   "Geräte mit Fehlermeldungen heute": "Уреди со пораки за грешки денес",
   "Heute hat kein Gerät einen Fehler gemeldet.": "Денес ниту еден уред не пријавил грешка.",
   "IT-Geräte, die seit Mitternacht Fehler gemeldet haben (Syslog), die meisten zuerst": "ИТ уреди што пријавиле грешки од полноќ (Syslog), најмногу прво",
-  "IT: Geräte-Meldungen ansehen": "ИТ: Преглед на пораки од уреди"
+  "IT: Geräte-Meldungen ansehen": "ИТ: Преглед на пораки од уреди",
+  "mindestens %d": "најмалку %d",
+  "Nicht alle Meldungen von heute durchsucht": "Не се пребарани сите пораки од денес",
+  "Nicht angenommene Adressen, weil mehr als 8 IT-Assets sie tragen: %d": "Неприфатени адреси бидејќи ги користат повеќе од 8 ИТ-средства: %d",
+  "Diese IP-Adresse ist bei mehr als 8 IT-Assets eingetragen. Meldungen von ihr werden nicht angenommen.": "Оваа IP-адреса е внесена кај повеќе од 8 ИТ-средства. Пораките од неа не се прифаќаат.",
+  "Alte Meldungsdateien lassen sich nicht löschen. Neue Meldungen werden nicht gespeichert (Rechte im Ordner „geraete“ prüfen).": "Старите датотеки со пораки не може да се избришат. Новите пораки не се зачувуваат (проверете ги правата на папката „geraete“)."
 }

@@ -21,7 +21,7 @@ func TestStoreQuery(t *testing.T) {
 	s.Add(rec(now.Add(-3*time.Minute), "a", "info", "Port Up"))
 	s.Add(rec(now.Add(-2*time.Minute), "b", "error", "Netzteil defekt"))
 	s.Add(rec(now.Add(-time.Minute), "a", "error", "Lüfter defekt"))
-	s.Flush()
+	s.Flush(context.Background())
 	q := func(f Filter) string {
 		rs, _ := s.Query(context.Background(), f)
 		var out []string
@@ -59,10 +59,10 @@ func TestStoreRetentionAndSize(t *testing.T) {
 	for i := range 400 {
 		s.Add(rec(time.Now(), "a", "info", strings.Repeat("m", 100)))
 		if i%50 == 0 {
-			s.Flush()
+			s.Flush(context.Background())
 		}
 	}
-	s.Flush()
+	s.Flush(context.Background())
 	if _, err := os.Stat(old); !os.IsNotExist(err) {
 		t.Error("alte Datei nicht gelöscht")
 	}
@@ -84,7 +84,7 @@ func TestStoreUnwritable(t *testing.T) {
 		for range 5000 {
 			s.Add(rec(time.Now(), "a", "info", "x"))
 		}
-		s.Flush()
+		s.Flush(context.Background())
 		s.Close()
 		s.Add(rec(time.Now(), "a", "info", "nach Close"))
 		close(done)

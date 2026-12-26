@@ -11,6 +11,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"pdh/pkg/redact"
 )
 
 // MaxLine: längere Meldungen werden gekürzt (Bytes).
@@ -86,6 +88,8 @@ func Parse(raw []byte, now time.Time) Message {
 			pri = nil
 		}
 	}
+	// die ganze Zeile schwärzen, bevor sie zerlegt wird: aus „password: X“ würde sonst Programm und Text
+	s = redact.Device(s)
 	if pri != nil && strings.HasPrefix(s, "1 ") && parse5424(&m, s[2:]) {
 		return m
 	}

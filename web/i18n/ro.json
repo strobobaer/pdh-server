@@ -7338,5 +7338,10 @@
   "Geräte mit Fehlermeldungen heute": "Dispozitive cu mesaje de eroare azi",
   "Heute hat kein Gerät einen Fehler gemeldet.": "Niciun dispozitiv nu a raportat o eroare azi.",
   "IT-Geräte, die seit Mitternacht Fehler gemeldet haben (Syslog), die meisten zuerst": "Dispozitive IT care au raportat erori de la miezul nopții (Syslog), cele mai multe primele",
-  "IT: Geräte-Meldungen ansehen": "IT: Vizualizare mesaje dispozitive"
+  "IT: Geräte-Meldungen ansehen": "IT: Vizualizare mesaje dispozitive",
+  "mindestens %d": "cel puțin %d",
+  "Nicht alle Meldungen von heute durchsucht": "Nu toate mesajele de azi au fost căutate",
+  "Nicht angenommene Adressen, weil mehr als 8 IT-Assets sie tragen: %d": "Adrese neacceptate deoarece sunt folosite de peste 8 echipamente IT: %d",
+  "Diese IP-Adresse ist bei mehr als 8 IT-Assets eingetragen. Meldungen von ihr werden nicht angenommen.": "Această adresă IP este introdusă la peste 8 echipamente IT. Mesajele de la ea nu sunt acceptate.",
+  "Alte Meldungsdateien lassen sich nicht löschen. Neue Meldungen werden nicht gespeichert (Rechte im Ordner „geraete“ prüfen).": "Fișierele vechi cu mesaje nu pot fi șterse. Mesajele noi nu se salvează (verificați drepturile dosarului „geraete”)."
 }
