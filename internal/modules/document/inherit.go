@@ -519,6 +519,9 @@ func Compatible(k Kind, base Definition, ov Overlay, open Open) []Problem {
 	return append(out, lockDrift(base, ov)...)
 }
 
+// RevFingerprint ist der Fingerabdruck, den eine Revision mit dieser wirksamen Definition trüge.
+func RevFingerprint(def Definition, ov Overlay) (string, error) { return revFingerprint(def, ov) }
+
 // revFingerprint: der Fingerabdruck einer Revision. Bei einer Ableitung zählt neben der wirksamen Definition auch ihr
 // Overlay, damit sich beides nach dem Einreichen nicht mehr unbemerkt ändert.
 func revFingerprint(def Definition, ov Overlay) (string, error) {

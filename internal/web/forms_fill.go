@@ -95,7 +95,7 @@ func (h *Handler) FormFillList(w http.ResponseWriter, r *http.Request) {
 }
 // formMyDrafts: die eigenen Entwürfe, die die Person noch ausfüllen darf (Recht an der Abteilung der Instanz), neueste zuerst.
 func (h *Handler) formMyDrafts(r *http.Request) []fillInstRow {
-	draftSQL := `SELECT i.id::text, d.doc_number, d.name, i.ref_label, i.updated_at FROM form_instances i JOIN documents d ON d.id = i.document_id
+	draftSQL := `SELECT i.id::text, d.doc_number, d.name, i.ref_label, i.updated_at, i.app_device_id IS NOT NULL FROM form_instances i JOIN documents d ON d.id = i.document_id
 		WHERE i.created_by = $1::uuid AND i.state = 'draft'`
 	draftArgs := []any{getUser(r).ID}
 	if !h.formsAll(r, permFormsView) {
@@ -113,7 +113,7 @@ func (h *Handler) formMyDrafts(r *http.Request) []fillInstRow {
 	for rows.Next() {
 		var x fillInstRow
 		var at time.Time
-		if rows.Scan(&x.ID, &x.Number, &x.Name, &x.Ref, &at) == nil {
+		if rows.Scan(&x.ID, &x.Number, &x.Name, &x.Ref, &at, &x.App) == nil {
 			x.When = at.In(time.Local).Format("02.01.2006 15:04")
 			out = append(out, x)
 		}

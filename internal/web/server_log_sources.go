@@ -24,6 +24,7 @@ var logSourceList = []struct{ ID, Name string }{
 	{"cloudflared", "Cloudflare-Tunnel"}, {"tailscale", "Tailscale"}, {"wireguard", "WireGuard"},
 	{"valkey", "Valkey"}, {"ha", "Ausfallschutz"}, {"nextcloud", "Nextcloud"},
 	{"grafana", "Grafana"}, {"n8n", "n8n"}, {"code-server", "code-server"}, {"gitea", "Gitea"},
+	{syslogSourceID, "Geräte im Netz"}, // Meldungen der Geräte (syslog_web.go) – nur neuer Rahmen
 }
 
 // logMoreNote: Hinweis „abgeschnitten“ (kein Fehlschlag – widget_logerrors.go unterscheidet das).
@@ -76,7 +77,12 @@ func (h *Handler) logSourceViews(selected []string) []logSourceView {
 	var out []logSourceView
 	for _, s := range logSourceList {
 		v := logSourceView{ID: s.ID, Name: s.Name, Checked: slices.Contains(selected, s.ID)}
-		if s.ID != "pdh" && !h.driveAgentConfigured() {
+		switch {
+		case s.ID == syslogSourceID:
+			if h.syslogStore() == nil {
+				v.Reason, v.Checked = "Geräte-Meldungen sind auf diesem Server nicht gestartet", false
+			}
+		case s.ID != "pdh" && !h.driveAgentConfigured():
 			v.Reason, v.Checked = "Der Update-Agent ist nicht eingerichtet", false
 		}
 		out = append(out, v)
@@ -178,6 +184,10 @@ func (h *Handler) collectLogs(ctx context.Context, ids []string, f logger.Filter
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			if id == syslogSourceID { // eigene Ablage, nicht über den Update-Agenten
+				res[i].entries, res[i].more, res[i].note = h.syslogLogEntries(ctx, f)
+				return
+			}
 			res[i].entries, res[i].more, res[i].note = h.agentLogs(ctx, id, f)
 		}()
 	}

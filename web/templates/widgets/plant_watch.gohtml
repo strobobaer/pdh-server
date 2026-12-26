@@ -52,7 +52,7 @@
           {{else}}<a class="pw-slot{{if .NOK}} nok{{end}}" href="/infrastructure/{{$c.ID}}?tab=chamber#cp-{{$g.Key}}" title="{{$tip}}">{{.Position}}</a>{{end}}{{end}}
         </div>
         {{range $g.Slots}}{{if .Waiting}}<div class="pw-wait"><span>{{t $g.One}} {{.Position}}: {{t "Ticket erledigt, bitte bestätigen"}}</span>{{if .DoneTicketID}} <a href="/tickets/{{.DoneTicketID}}">{{vorgNr "ticket" .DoneTicketNo}}</a>{{end}}
-          {{if $c.CanToggle}} <button type="button" class="btn btn-small" hx-post="/plant-watch/{{$.BoardID}}/toggle" hx-vals='{"infra":"{{$c.ID}}","kind":"{{$g.Key}}","pos":"{{.Position}}","ok":"1","only":"{{if $.Only}}1{{end}}"}' hx-target="#pw-body" hx-swap="innerHTML"><i class="ti ti-check"></i> {{t "OK bestätigen"}}</button>{{end}}</div>{{end}}{{end}}
+          {{if $c.CanToggle}} <button type="button" class="btn btn-small" hx-post="/plant-watch/{{$.BoardID}}/toggle" hx-vals='{"infra":"{{$c.ID}}","kind":"{{$g.Key}}","pos":"{{.Position}}","ok":"1","ticket":"{{.DoneTicketID}}","only":"{{if $.Only}}1{{end}}"}' hx-target="#pw-body" hx-swap="innerHTML"><i class="ti ti-check"></i> {{t "OK bestätigen"}}</button>{{end}}</div>{{end}}{{end}}
       </div>
       {{end}}{{end}}
     </div>

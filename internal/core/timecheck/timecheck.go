@@ -53,6 +53,9 @@ type Opts struct {
 	ActorID     string // wer bucht; ≠ UserID → Meldung nennt die Person beim Namen
 	Confirm     bool   // Zeit 2: Bestätigung gegeben – in Zeit 1 ohne Wirkung
 	Reason      string // Zeit 2: Grund – in Zeit 1 ohne Wirkung
+	// AllowMissingTarget: schon begonnene Arbeit abschließen (Ende, Korrektur), auch wenn die Aufgabe weg ist.
+	// Neue Buchungen lassen das false.
+	AllowMissingTarget bool
 }
 
 // Change: neue Werte einer vorhandenen Buchung.

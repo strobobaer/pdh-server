@@ -116,11 +116,18 @@ func (h *Handler) mayReportNOK(r *http.Request, infraID string) bool {
 		h.hasPermRec(r, "infrastructure.edit", "infrastructure", infraID)
 }
 
+// watchChambers: die Bauteile aller Karten.
+func watchChambers(body watchCards) [][]chamberGroup {
+	var all [][]chamberGroup
+	for _, c := range body.Cards {
+		all = append(all, c.Chamber)
+	}
+	return all
+}
+
 // watchRights: Knöpfe nur an Anlagen, an denen die Person schalten und melden darf.
 func (h *Handler) watchRights(r *http.Request, body *watchCards) {
-	for i := range body.Cards {
-		h.chamberTicketSight(r, body.Cards[i].Chamber) // Ticket-Link nur mit Sicht aufs Ticket
-	}
+	h.chamberTicketSight(r, watchChambers(*body)...) // Ticket-Link und Hinweis nur mit Sicht aufs Ticket
 	if getUser(r).ID == "" {
 		return
 	}

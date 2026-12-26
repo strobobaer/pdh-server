@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"pdh/internal/modules/attachments"
 	"pdh/internal/modules/document"
 	"pdh/internal/modules/protocol"
 )
@@ -102,6 +103,9 @@ func (h *Handler) formInstPrint(ctx context.Context, q document.Q, fi *formInst,
 			for _, s := range signs {
 				if s.Key == in.Key {
 					a.SignImage, a.SignedBy, a.SignedAt = paths[s.AttID], s.Name, s.At.In(time.Local).Format("02.01.2006 15:04")
+					if s.DeviceAt != nil { // offline in der App unterschrieben: die Serverzeit gilt, die Gerätezeit steht dabei
+						a.SignedAt += " (laut Gerät: " + s.DeviceAt.In(time.Local).Format("02.01.2006 15:04") + ")"
+					}
 				}
 			}
 		}
@@ -148,6 +152,9 @@ func (h *Handler) formInstFile(ctx context.Context, q document.Q, fi *formInst, 
 	err = q.QueryRow(ctx, `INSERT INTO attachments (id, ref_type, ref_id, filename, filepath, mimetype, size_bytes, caption, created_by)
 		VALUES (pdh_uuid_v7(), $1, $2::uuid, $3, $4, 'application/pdf', $5, $6, NULLIF($7,'')::uuid) RETURNING id::text`,
 		rt, fi.RefID, name, filepath.ToSlash(rel), len(pdf), "Ausgefülltes Formular "+fi.DocNumber, userID).Scan(&attID)
+	if err == nil {
+		err = attachments.CheckTarget(ctx, q, rt, fi.RefID) // Aufgabe inzwischen gelöscht: die Abgabe rollt zurück
+	}
 	if err != nil {
 		_ = os.Remove(abs)
 		return "", "", false, err

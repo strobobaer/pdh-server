@@ -19,8 +19,10 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"pdh/internal/core/archive"
+	"pdh/internal/core/synclink"
 	"pdh/internal/core/timecheck"
 	"pdh/internal/modules/extsync"
+	"pdh/internal/modules/tasks"
 	"pdh/internal/modules/tickets"
 )
 
@@ -98,6 +100,7 @@ func (e *nokEnv) toggle(pos int, onlyOK bool) {
 	f := url.Values{"infra": {e.kammer}, "kind": {"motor"}, "pos": {strconv.Itoa(pos)}}
 	if onlyOK {
 		f.Set("ok", "1")
+		f.Set("ticket", e.ticket(pos))
 	}
 	if w := e.form(e.chef, "/plant-watch/"+e.board+"/toggle", f); w.Code != 200 {
 		e.t.Fatalf("umschalten: %d %s %s", w.Code, w.Header().Get("Location"), w.Body.String())
@@ -382,13 +385,195 @@ func TestNokDoneEdges(t *testing.T) {
 	}
 	e.exec(`UPDATE infrastructure SET type = 'drying_chamber' WHERE id = $1::uuid`, e.kammer)
 
-	// Ein Fehler am Bauteil hält den Abschluss nicht auf.
-	t4 := e.part(4)
+}
+
+// Fehler am Bauteil: Ticket und Bauteil bleiben gemeinsam, wie sie waren (auch im Abgleich).
+func TestNokDoneError(t *testing.T) {
+	e := newNokEnv(t)
+	ctx := context.Background()
+	done := e.part(1)
+	e.exec(`UPDATE tickets SET status = 'resolved' WHERE id = $1::uuid`, done)
+	tk := e.part(2)
 	name := "nok_fail_" + e.sfx
 	e.exec(`CREATE FUNCTION ` + name + `() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN RAISE EXCEPTION 'kaputt'; END $f$`)
 	e.exec(`CREATE TRIGGER ` + name + ` BEFORE UPDATE ON infra_components FOR EACH ROW WHEN (NEW.infrastructure_id = '` + e.kammer + `') EXECUTE FUNCTION ` + name + `()`)
 	defer e.exec(`DROP FUNCTION ` + name + `() CASCADE`)
-	resolve(t4)
+	status := func(id string) string { return e.id(`SELECT status::text FROM tickets WHERE id = $1::uuid`, id) }
+	if err := e.h.tickets.QuickResolve(ctx, tk, "x", "", e.chef, false); err == nil || status(tk) != "open" {
+		t.Errorf("abschließen: %v, Status %s", err, status(tk))
+	}
+	if err := extsync.NewTicketTarget(e.pool, e.h.tickets).Apply(ctx, tk, map[string]string{"status": "resolved", "resolution": "fremd"}, nil, e.admin); err == nil || status(tk) != "open" {
+		t.Errorf("Abgleich: %v, Status %s", err, status(tk))
+	}
+	if _, err := e.pool.Exec(ctx, `UPDATE tickets SET status = 'open' WHERE id = $1::uuid`, done); err == nil || status(done) != "resolved" {
+		t.Errorf("wieder öffnen: %v, Status %s", err, status(done))
+	}
+	if _, _, _, d := e.outcome(tk); d || !e.state(2).NOK {
+		t.Error("Meldung oder Bauteil trotz Fehler geändert")
+	}
+}
+
+// Verwerfen über die verknüpfte Aufgabe lässt das Bauteil rot.
+func TestNokDoneDiscardLinkedTask(t *testing.T) {
+	e := newNokEnv(t)
+	ctx := context.Background()
+	svc := tasks.NewService(tasks.NewRepository(e.pool))
+	link := synclink.New()
+	tickets.SetLinker(link)
+	tasks.SetLinker(link)
+	t.Cleanup(func() { l := synclink.New(); tickets.SetLinker(l); tasks.SetLinker(l) })
+	tk := e.part(1)
+	task := e.id(`INSERT INTO tasks (title, created_by, linked_ticket_id) VALUES ('NOK-Aufgabe', $1::uuid, $2::uuid) RETURNING id::text`, e.chef, tk)
+	t.Cleanup(func() { e.exec(`DELETE FROM tasks WHERE id = $1::uuid`, task) })
+	if err := svc.Discard(ctx, task, e.chef); err != nil {
+		t.Fatal(err)
+	}
+	if st := e.id(`SELECT status::text FROM tickets WHERE id = $1::uuid`, tk); st != "closed" {
+		t.Fatalf("verknüpftes Ticket: %s", st)
+	}
+	if s := e.state(1); !s.NOK || s.OKSet {
+		t.Errorf("verworfene Aufgabe: %+v", s)
+	}
+	if out, _, _, _ := e.outcome(tk); out != "discarded" {
+		t.Errorf("Meldung: %q", out)
+	}
+}
+
+// Angaben eines früheren Abschlusses derselben Transaktion gelten nicht für den nächsten.
+func TestNokDoneNoStaleChoice(t *testing.T) {
+	e := newNokEnv(t)
+	ctx := context.Background()
+	tk := e.part(1)
+	tx, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT set_config('pdh.nok_outcome', 'replaced', true), set_config('pdh.nok_discard', '1', true)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.h.tickets.CloseTx(ctx, tx, tk, e.chef); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if out, _, _, _ := e.outcome(tk); out != "repaired" || e.state(1).NOK {
+		t.Errorf("alte Angaben übernommen: %q %+v", out, e.state(1))
+	}
+}
+
+// Bestätigen nur für das Ticket, das die Person gesehen hat; nie auf ein altes zurückfallen.
+func TestNokDoneStaleConfirm(t *testing.T) {
+	e := newNokEnv(t)
+	ctx := context.Background()
+	red := func() {
+		e.exec(`UPDATE infra_components SET nok = true, ok_at = NULL, ok_by = NULL, ok_ticket_id = NULL WHERE infrastructure_id = $1::uuid AND position = 1`, e.kammer)
+	}
+	hint := func() string {
+		g, _ := e.h.chamberGroups(ctx, e.kammer)
+		return g[0].Slots[0].DoneTicketID
+	}
+	confirm := func(tk string) int {
+		return e.form(e.chef, "/plant-watch/"+e.board+"/toggle",
+			url.Values{"infra": {e.kammer}, "kind": {"motor"}, "pos": {"1"}, "ok": {"1"}, "ticket": {tk}}).Code
+	}
+	old := e.part(1)
+	e.exec(`UPDATE infra_components SET cause = 'erste' WHERE infrastructure_id = $1::uuid`, e.kammer)
+	e.exec(`UPDATE tickets SET status = 'resolved' WHERE id = $1::uuid`, old)
+	red()
+	if hint() != old {
+		t.Fatal("Hinweis fehlt")
+	}
+	// erneut nOK gemeldet, Klick im alten Fenster
+	e.toggle(1, false)
+	e.toggle(1, false)
+	second := e.ticket(1)
+	if second == old {
+		t.Fatal("kein neues Ticket")
+	}
+	if code := confirm(old); code != http.StatusConflict || !e.state(1).NOK {
+		t.Errorf("altes Fenster, neue Meldung offen: %d %+v", code, e.state(1))
+	}
+	x := e.form(e.chef, "/infrastructure/"+e.kammer+"/components/motor/1/confirm", url.Values{"ticket": {old}})
+	if !e.state(1).NOK || !strings.Contains(x.Header().Get("Location"), "err=") {
+		t.Errorf("Reiter, altes Fenster: %d %s", x.Code, x.Header().Get("Location"))
+	}
+	// neueste Meldung verworfen: kein Rückfall auf die alte
+	if err := e.h.tickets.QuickResolve(ctx, second, "Verworfen: x", "", e.chef, true); err != nil {
+		t.Fatal(err)
+	}
+	if h := hint(); h != "" {
+		t.Errorf("verworfen: Hinweis auf %s", h)
+	}
+	if code := confirm(old); code != http.StatusConflict || !e.state(1).NOK {
+		t.Errorf("verworfen: %d %+v", code, e.state(1))
+	}
+	// von Hand OK: verknüpft weder das verworfene noch das alte Ticket, alte Ursache bleibt
+	e.toggle(1, false)
+	if s := e.state(1); s.NOK || s.OKTicket != "" {
+		t.Errorf("von Hand nach verworfen: %+v", s)
+	}
+	if _, _, cause, _ := e.outcome(old); cause != "erste" {
+		t.Errorf("Ursache des alten Tickets: %q", cause)
+	}
+	// neueste Meldung gelöscht: ebenfalls kein Rückfall
+	red()
+	e.exec(`DELETE FROM tickets WHERE id = $1::uuid`, second)
+	if h := hint(); h != "" {
+		t.Errorf("gelöscht: Hinweis auf %s", h)
+	}
+	// eine vorhandene Ursache wird beim Bestätigen nie überschrieben
+	third := e.part(2)
+	e.exec(`UPDATE tickets SET status = 'resolved' WHERE id = $1::uuid`, third)
+	e.exec(`UPDATE infra_nok_tickets SET cause = 'bleibt' WHERE ticket_id = $1::uuid`, third)
+	e.exec(`UPDATE infra_components SET nok = true, cause = 'neu', ok_at = NULL, ok_by = NULL, ok_ticket_id = NULL WHERE infrastructure_id = $1::uuid AND position = 2`, e.kammer)
+	e.toggle(2, true)
+	if _, _, cause, _ := e.outcome(third); cause != "bleibt" || e.state(2).NOK {
+		t.Errorf("Ursache: %q %+v", cause, e.state(2))
+	}
+}
+
+// Ohne Sicht auf das Ticket weder Hinweis noch Knopf; der normale Klick bleibt.
+func TestNokDoneNoSight(t *testing.T) {
+	e := newNokEnv(t)
+	ctx := context.Background()
+	tk := e.part(1)
+	e.exec(`UPDATE tickets SET status = 'resolved' WHERE id = $1::uuid`, tk)
+	e.exec(`UPDATE infra_components SET nok = true, ok_at = NULL, ok_by = NULL, ok_ticket_id = NULL WHERE infrastructure_id = $1::uuid`, e.kammer)
+	viewer := e.person("nokblind", "infrastructure.view")
+	e.exec(`INSERT INTO plant_watch_access (board_id, user_id) VALUES ($1::uuid, $2::uuid)`, e.board, viewer)
+	e.warm()
+	const hint = "Ticket erledigt, bitte bestätigen"
+	widget := func(uid string) bool {
+		v, err := loadPlantWatch(e.h, ctx, uid, WidgetInstance{Config: map[string]string{"board": e.board}}, func(string) bool { return true })
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range v.(watchWidget).Cards {
+			for _, g := range c.Chamber {
+				for _, s := range g.Slots {
+					if s.Waiting {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	}
+	if !widget(e.chef) || widget(viewer) {
+		t.Errorf("Widget: Hinweis chef=%v viewer=%v", widget(e.chef), widget(viewer))
+	}
+	f := url.Values{"infra": {e.kammer}, "kind": {"motor"}, "pos": {"1"}, "ok": {"1"}, "ticket": {tk}}
+	if w := e.form(viewer, "/plant-watch/"+e.board+"/toggle", f); w.Code != http.StatusForbidden || !e.state(1).NOK {
+		t.Errorf("Bestätigen ohne Ticket-Sicht: %d", w.Code)
+	}
+	f.Del("ok")
+	f.Del("ticket")
+	w := e.form(viewer, "/plant-watch/"+e.board+"/toggle", f)
+	if w.Code != 200 || strings.Contains(w.Body.String(), hint) || e.state(1).NOK {
+		t.Errorf("normaler Klick: %d %+v", w.Code, e.state(1))
+	}
 }
 
 // Mit der echten Rolle admin: Assistent und Übersicht.
@@ -420,7 +605,7 @@ func TestNokDoneConfirmAndShow(t *testing.T) {
 	if s := slot(); s.DoneTicketID != t1 {
 		t.Fatalf("Hinweis fehlt: %+v", s)
 	}
-	body := e.form(e.chef, "/plant-watch/"+e.board+"/toggle", url.Values{"infra": {e.kammer}, "kind": {"motor"}, "pos": {"1"}, "ok": {"1"}}).Body.String()
+	body := e.form(e.chef, "/plant-watch/"+e.board+"/toggle", url.Values{"infra": {e.kammer}, "kind": {"motor"}, "pos": {"1"}, "ok": {"1"}, "ticket": {t1}}).Body.String()
 	e.done("Knopf in der Übersicht", 1, t1, e.chef)
 	if e.state(1).Cause != "" {
 		t.Error("Ursache bleibt stehen")
@@ -445,7 +630,7 @@ func TestNokDoneConfirmAndShow(t *testing.T) {
 	t2 := e.part(2)
 	e.exec(`UPDATE tickets SET status = 'resolved' WHERE id = $1::uuid`, t2)
 	e.exec(`UPDATE infra_components SET nok = true, ok_at = NULL, ok_by = NULL, ok_ticket_id = NULL WHERE infrastructure_id = $1::uuid AND position = 2`, e.kammer)
-	if x := e.form(e.chef, "/infrastructure/"+e.kammer+"/components/motor/2/confirm", url.Values{}); x.Code != http.StatusSeeOther {
+	if x := e.form(e.chef, "/infrastructure/"+e.kammer+"/components/motor/2/confirm", url.Values{"ticket": {t2}}); x.Code != http.StatusSeeOther {
 		t.Fatalf("bestätigen: %d %s", x.Code, x.Body.String())
 	}
 	e.done("Knopf im Reiter", 2, t2, e.chef)

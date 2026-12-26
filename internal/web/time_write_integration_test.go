@@ -216,6 +216,9 @@ func TestTimeStartWebTwice(t *testing.T) {
 	// Störung, Ticket, Aufgabe: dasselbe – der Hinweis steht im Baustein und in der Kopfzeile
 	for _, p := range []string{"/faults/", "/tickets/", "/tasks/"} {
 		ref := newRefUUID()
+		if p == "/tasks/" { // auf eine Aufgabe, die es nicht gibt, wird nicht gebucht
+			ref = w.id(`INSERT INTO tasks (title, created_by) VALUES ($1, $2::uuid) RETURNING id::text`, "Zeit-Aufgabe "+w.sfx, u)
+		}
 		if rec := w.req(u, "POST", p+ref+"/time/start", nil); rec.Code != http.StatusOK {
 			t.Fatalf("%s: %d %s", p, rec.Code, rec.Body.String())
 		}
@@ -375,7 +378,11 @@ func TestFaultStartTimeShowsSentence(t *testing.T) {
 	for i, p := range []string{"/faults/", "/tickets/", "/tasks/"} {
 		u := w.person("twfs" + strconv.Itoa(i))
 		w.exec(`INSERT INTO work_sessions (user_id, ref_type, ref_id, infrastructure_id, title, started_at) VALUES ($1::uuid, 'plant', $2::uuid, $2::uuid, 'Rüsten', now() - interval '10 minutes')`, u, plant)
-		rec := w.req(u, "POST", p+newRefUUID()+"/time/start", nil)
+		ref := newRefUUID()
+		if p == "/tasks/" { // auf eine Aufgabe, die es nicht gibt, wird nicht gebucht
+			ref = w.id(`INSERT INTO tasks (title, created_by) VALUES ($1, $2::uuid) RETURNING id::text`, "Zeit-Aufgabe "+w.sfx, u)
+		}
+		rec := w.req(u, "POST", p+ref+"/time/start", nil)
 		body := rec.Body.String()
 		note, _ := url.PathUnescape(rec.Header().Get("X-PDH-Notice"))
 		if rec.Code != http.StatusOK || rec.Header().Get("X-PDH-Error") != "" || !strings.Contains(body, "Zeit gestartet") ||

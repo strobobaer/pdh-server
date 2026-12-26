@@ -15,6 +15,7 @@ import (
 
 	"pdh/internal/core/addins"
 	"pdh/internal/core/origin"
+	"pdh/internal/core/nokctx"
 	"pdh/internal/core/synclink"
 	"pdh/internal/integrations/nextcloud"
 	"pdh/internal/modules/inventory"
@@ -254,7 +255,7 @@ func (r *Repository) UpdateStatus(ctx context.Context, id string, status Status,
 		query += ", resolved_at=COALESCE(resolved_at,NOW())"
 	}
 	query += " FROM nok WHERE id=$2"
-	_, err := r.db.Exec(ctx, nokActorCTE("3")+query, status, id, userID)
+	_, err := r.db.Exec(ctx, nokctx.CTE(3)+query, append([]any{status, id}, nokctx.Args(ctx, userID)...)...)
 	if err == nil {
 		_, _ = r.db.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, new_value, created_by, message)
 			VALUES ('ticket', $1, 'status', 'status', $2, $3, 'Status geändert')`, id, string(status), userID)
@@ -300,7 +301,7 @@ func (r *Repository) SetStatusDirect(ctx context.Context, ticketID, status, user
 		query += `, resolved_at=COALESCE(resolved_at,NOW())` // archiviert erst der Tageslauf
 	}
 	query += ` FROM nok WHERE id=$2 AND archived_at IS NULL` // Archiviertes wird nie mitgeändert
-	_, err := r.db.Exec(ctx, nokActorCTE("3")+query, status, ticketID, userID)
+	_, err := r.db.Exec(ctx, nokctx.CTE(3)+query, append([]any{status, ticketID}, nokctx.Args(ctx, userID)...)...)
 	return synclink.LinkedRefused(ctx, r.db, "ticket", ticketID, userID, err)
 }
 
@@ -430,8 +431,8 @@ func SetLinker(l *synclink.Linker) {
 // Verlaufseintrag wie UpdateStatus(closed), aber ohne den Weg „Ticket lösen“ (z. B. APP-Ticket).
 // Der Aufrufer ruft nach dem Commit Service.AfterClose.
 func (r *Repository) CloseTx(ctx context.Context, tx pgx.Tx, id, userID string) error {
-	if _, err := tx.Exec(ctx, nokActorCTE("2")+`UPDATE tickets SET status = 'closed', updated_at = NOW(), resolved_at = COALESCE(resolved_at, NOW())
-		FROM nok WHERE id = $1::uuid`, id, userID); err != nil {
+	if _, err := tx.Exec(ctx, nokctx.CTE(2)+`UPDATE tickets SET status = 'closed', updated_at = NOW(), resolved_at = COALESCE(resolved_at, NOW())
+		FROM nok WHERE id = $1::uuid`, append([]any{id}, nokctx.Args(ctx, userID)...)...); err != nil {
 		return database.Refused(err)
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, new_value, created_by, message)
@@ -848,8 +849,9 @@ func (s *Service) UpdateStatusIn(ctx context.Context, db statusExec, id, from st
 	if status == StatusResolved || status == StatusClosed {
 		return false, fmt.Errorf(`bitte das Ticket über "Ticket lösen" abschließen, nicht über die Status-Auswahl`)
 	}
-	tag, err := db.Exec(ctx, nokActorCTE("4")+`UPDATE tickets SET status=$1, updated_at=NOW()
-		FROM nok WHERE id=$2::uuid AND status::text=$3 AND archived_at IS NULL`, status, id, from, userID)
+	tag, err := db.Exec(ctx, nokctx.CTE(4)+`UPDATE tickets SET status=$1, updated_at=NOW()
+		FROM nok WHERE id=$2::uuid AND status::text=$3 AND archived_at IS NULL`,
+		append([]any{status, id, from}, nokctx.Args(ctx, userID)...)...)
 	if err != nil || tag.RowsAffected() != 1 {
 		return false, err
 	}

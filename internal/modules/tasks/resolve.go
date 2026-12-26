@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"pdh/internal/core/nokctx"
 	"pdh/internal/core/synclink"
 	"pdh/internal/modules/inventory"
 	"pdh/pkg/database"
@@ -427,7 +428,8 @@ func (s *Service) Discard(ctx context.Context, id, userID string) error {
 		return fmt.Errorf("aufgabe ist nicht mehr offen")
 	}
 	if taskLinker != nil {
-		taskLinker.OnTaskStatusChanged(ctx, id, string(StatusClosed), userID)
+		// Verwerfen bleibt am verknüpften Ticket eines: ein nOK-Bauteil wird davon nicht OK.
+		taskLinker.OnTaskStatusChanged(nokctx.WithDiscard(ctx), id, string(StatusClosed), userID)
 	}
 	return nil
 }

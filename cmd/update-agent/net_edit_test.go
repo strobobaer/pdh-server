@@ -141,7 +141,7 @@ func TestNetApplySetCluster(t *testing.T) {
 			return s
 		}
 		ans := netCall(t, a, http.MethodPost, "/v1/net/apply", `{"action":"dhcp"}`)
-		if ans.OK || ans.Error != netMsgActiveAddr || len(rec.all()) != 0 {
+		if ans.OK || ans.Error != netMsgDHCPCluster || len(rec.all()) != 0 {
 			t.Errorf("%+v", ans)
 		}
 	})
@@ -186,22 +186,16 @@ func TestNetApplySetCluster(t *testing.T) {
 			t.Errorf("nur DNS: %+v", c)
 		}
 	})
-	t.Run("Spiegel: zurück auf DHCP unter Wartung", func(t *testing.T) {
+	t.Run("Spiegel: zurück auf DHCP auch gesperrt", func(t *testing.T) {
 		a, rec := newAgent(t, status("passiv", ""))
 		a.netCollect = func(context.Context) hostnet.Summary {
 			s := netTestSummary
 			s.Mode = hostnet.ModeStatic
 			return s
 		}
-		if ans := netCall(t, a, http.MethodPost, "/v1/net/apply", `{"action":"dhcp"}`); !ans.OK {
-			t.Fatalf("%+v", ans)
-		}
-		netWaitIdle(t, a)
-		c := rec.all()
-		// Verbundadressen gehen als Ausschluss an das Skript (DHCP darf sie nicht vergeben)
-		if len(c) != 1 || c[0].env["PDH_NET_HA_MAINT"] != "1" || !strings.Contains(c[0].env["PDH_NET_EXCLUDE"], "192.0.2.15") ||
-			!strings.Contains(c[0].env["PDH_NET_EXCLUDE"], "192.0.2.14") || !strings.Contains(c[0].env["PDH_NET_EXCLUDE"], "192.0.2.231") {
-			t.Errorf("DHCP am Spiegel: %+v", c)
+		ans := netCall(t, a, http.MethodPost, "/v1/net/apply", `{"action":"dhcp"}`)
+		if ans.OK || ans.Error != netMsgDHCPCluster || len(rec.all()) != 0 {
+			t.Errorf("%+v", ans)
 		}
 	})
 	// Rolle und Sperren werden unmittelbar vor dem Start frisch gelesen: Wechselt der Server während

@@ -19,6 +19,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"pdh/pkg/redact"
 )
 
 const (
@@ -131,22 +133,12 @@ func (c *logCollect) trim() {
 }
 
 var (
-	// „token=…“, „password: …“, „PASSWORD '…'“, „Bearer …“, Kennwort in Adressen (://user:pass@)
-	logSecretKV     = regexp.MustCompile(`(?i)((?:password|passwd|kennwort|passwort|secret|token|api[_-]?key|authorization|cookie|auth[_-]?key|encryption[_-]?key)["']?(?:\s*[=:]\s*|\s+')["']?)(?:bearer\s+|basic\s+)?[^\s"'&;,]+`)
-	logSecretBearer = regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}`)
-	logSecretURL    = regexp.MustCompile(`(://[^/\s:@]+:)[^/\s@]+@`)
-	logSecretJWT    = regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9._-]+`)
 	logWordError    = regexp.MustCompile(`(?i)\b(ERR|ERROR|FATAL|PANIC)\b`)
 	logWordWarn     = regexp.MustCompile(`(?i)\b(WRN|WARN|WARNING)\b`)
 )
 
-// logRedact macht Kennwörter, Schlüssel und Token unkenntlich.
-func logRedact(s string) string {
-	s = logSecretKV.ReplaceAllString(s, "${1}***")
-	s = logSecretBearer.ReplaceAllString(s, "${1} ***")
-	s = logSecretURL.ReplaceAllString(s, "${1}***@")
-	return logSecretJWT.ReplaceAllString(s, "***")
-}
+// logRedact macht Kennwörter, Schlüssel und Token unkenntlich (pkg/redact).
+func logRedact(s string) string { return redact.Secrets(s) }
 
 // logUnix: Zeitpunkt für die Abfrage (Sekunden seit 1970).
 func logUnix(t time.Time) string { return strconv.FormatInt(t.Unix(), 10) }
