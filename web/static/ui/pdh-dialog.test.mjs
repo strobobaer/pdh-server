@@ -217,7 +217,7 @@ test('Zurückgehaltener einmaliger Austausch wird nach der Frage nachgeholt', as
   assert.deepEqual(calls, []);
   await answer(false);
   await new Promise((r) => setTimeout(r, 5));
-  assert.deepEqual(calls, [['GET', '/karte?a=1', source]]);
+  assert.deepEqual(calls, [['GET', '/karte', source]]);
   delete window.htmx;
 });
 

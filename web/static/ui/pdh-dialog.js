@@ -153,7 +153,7 @@
     e.detail.shouldSwap = false;
     var rc = e.detail.requestConfig;
     if (rc && rc.elt && String(rc.verb).toLowerCase() === 'get') {
-      held.set(rc.elt, (e.detail.pathInfo && e.detail.pathInfo.finalRequestPath) || rc.path);
+      held.set(rc.elt, rc.path); // ohne die angehängten Werte – die hängt htmx beim Auslöser selbst wieder an
     }
   });
   function replay() {
