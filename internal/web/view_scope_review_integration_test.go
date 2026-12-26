@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -50,6 +51,29 @@ func TestReviewPendingCardMasked(t *testing.T) {
 	}
 	if !strings.Contains(body, `openEditEntry('`+id+`','',`) {
 		t.Error("Bearbeiten bekommt den Platzhalter statt eines leeren Textes")
+	}
+	if !strings.Contains(body, `window.teMasked = { "`+id+`": true`) || !strings.Contains(body, "(window.teMasked || {})[") {
+		t.Error("Bearbeiten kennt maskierte Einträge nicht und setzt den Tätigkeitsnamen als Text")
+	}
+}
+
+// Wer den Titel nicht sieht, kann ihn beim Bearbeiten auch nicht überschreiben.
+func TestReviewMaskedEditKeepsText(t *testing.T) {
+	w := newTWEnv(t)
+	u := w.person("zrve")
+	secret := "ZRVBLEIBT" + w.sfx
+	id := pendingSuggestion(w, u, secret)
+	form := url.Values{"description": {"Montage"}, "started_at": {tdAt(2, 8, 0).Format("2006-01-02T15:04")},
+		"ended_at": {tdAt(2, 9, 30).Format("2006-01-02T15:04")}}
+	rec := w.req(u, "POST", "/time/"+id+"/edit-web", form)
+	var desc string
+	var minutes int
+	w.must(w.pool.QueryRow(w.ctx, `SELECT description, duration_min FROM time_entries WHERE id = $1::uuid`, id).Scan(&desc, &minutes))
+	if rec.Code != http.StatusOK || minutes != 90 {
+		t.Fatalf("Speichern: %d, %d Minuten, %s", rec.Code, minutes, rec.Body.String())
+	}
+	if desc != secret {
+		t.Errorf("Text überschrieben: %q", desc)
 	}
 }
 

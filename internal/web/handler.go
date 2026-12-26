@@ -3415,7 +3415,8 @@ type TimeEntryView struct {
 	InfraPath                string // Pfad der Anlage/Kostenstelle
 	KindIcon                 string // Art-Symbol des Vorgangs (nur neuer Rahmen, nur Buchungen mit Vorgang)
 	userID                   string
-	minutes                  int // Dauer für Summen (laufend = 0)
+	minutes                  int  // Dauer für Summen (laufend = 0)
+	Masked                   bool // Titel eines Vorgangs, den die Person nicht sieht (time_titles.go)
 }
 
 func timeRefLabel(t timetracking.RefType) string {
@@ -6397,6 +6398,12 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 		infra = c
 		in.Description = c.description(in.Description)
 	}
+	// Titel eines Vorgangs, den die Person nicht sieht: ohne Sicht bleibt der gespeicherte Text
+	stored := &timetracking.TimeEntry{ID: entryID, UserID: cur.UserID, RefType: timetracking.RefType(cur.RefType),
+		RefID: cur.RefID, TargetKind: &cur.Kind, Pending: cur.Pending}
+	if h.maskTimeEntries(r, []*timetracking.TimeEntry{stored})[entryID] {
+		in.Description = ""
+	}
 	// Alles in einer Transaktion: Zeiten, Text, Anlage/Kostenstelle und Tätigkeit
 	// werden zusammen gespeichert oder gar nicht. In der Transaktion laufen nur
 	// Abfragen über tx. Die Zeile wird gesperrt neu gelesen; hat sie sich seit der
@@ -6513,6 +6520,7 @@ type timeEntryCur struct {
 	Started, Ended, Duration    string
 	ActivityID                  string
 	RefType, RefID              string // Vorgang der Buchung ("" = Ziel ohne Vorgang)
+	Pending                     bool
 }
 
 // readTimeEntryCur liest den gespeicherten Stand einer Zeitbuchung; mit lock als
@@ -6520,14 +6528,14 @@ type timeEntryCur struct {
 func readTimeEntryCur(ctx context.Context, q rowQuerier, entryID string, lock bool) (timeEntryCur, error) {
 	sql := `SELECT user_id::text, COALESCE(target_kind,''), COALESCE(infrastructure_id::text,''), COALESCE(description,''),
 		started_at::text, COALESCE(ended_at::text,''), COALESCE(duration_min::text,''), COALESCE(activity_id::text,''),
-		COALESCE(ref_type::text,''), COALESCE(ref_id::text,'')
+		COALESCE(ref_type::text,''), COALESCE(ref_id::text,''), pending
 		FROM time_entries WHERE id = $1::uuid`
 	if lock {
 		sql += ` FOR UPDATE`
 	}
 	var cur timeEntryCur
 	err := q.QueryRow(ctx, sql, entryID).Scan(&cur.UserID, &cur.Kind, &cur.InfraID, &cur.Desc,
-		&cur.Started, &cur.Ended, &cur.Duration, &cur.ActivityID, &cur.RefType, &cur.RefID)
+		&cur.Started, &cur.Ended, &cur.Duration, &cur.ActivityID, &cur.RefType, &cur.RefID, &cur.Pending)
 	return cur, err
 }
 

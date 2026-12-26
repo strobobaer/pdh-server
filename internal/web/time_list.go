@@ -859,7 +859,7 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 			v.CanEdit = row.edit // der Server prüft beim Ändern noch einmal (mayEditOtherTime)
 			v.RecArchived = row.archived
 			if row.masked { // nur Anzeige: leer beim Ändern heißt „Text bleibt“
-				v.Description = ""
+				v.Description, v.Masked = "", true
 			}
 			v.Mine = row.e.UserID == u.ID
 			v.ActivityID, v.ActivityName = row.actID, row.actName
@@ -957,7 +957,7 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 		for _, e := range pend {
 			v := timeEntryView(e)
 			if hidden[e.ID] { // nur Anzeige: leer beim Ändern heißt „Text bleibt“
-				v.Description = ""
+				v.Description, v.Masked = "", true
 			}
 			if d.NewFrame {
 				v.setKind(e)

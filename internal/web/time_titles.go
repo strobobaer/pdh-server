@@ -88,7 +88,7 @@ func (h *Handler) maskTimeEntries(r *http.Request, entries []*timetracking.TimeE
 		uid = u.ID
 	}
 	check := func(e *timetracking.TimeEntry) bool {
-		return (e.UserID != uid || e.Pending) && (e.TargetKind == nil || *e.TargetKind == "")
+		return e != nil && (e.UserID != uid || e.Pending) && (e.TargetKind == nil || *e.TargetKind == "")
 	}
 	var refs []timeRecRef
 	for _, e := range entries {

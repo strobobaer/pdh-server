@@ -771,8 +771,8 @@ type Handler struct {
 	// ExportName: Anlagenname im Export für die anfragende Person (Anlagen im Bau, gesetzt von internal/web).
 	ExportName func(r *http.Request, infraID, name string) string
 	// MaskEntries: Titel nicht sichtbarer Vorgänge in unbestätigten Vorschlägen (gesetzt von internal/web).
-	MaskEntries func(r *http.Request, entries []*TimeEntry)
-	StartAllowed     func(r *http.Request, started time.Time) (status int, err error)
+	MaskEntries  func(r *http.Request, entries []*TimeEntry)
+	StartAllowed func(r *http.Request, started time.Time) (status int, err error)
 }
 
 func NewHandler(svc *Service) *Handler {

@@ -71,7 +71,7 @@ func (h *Handler) apiTimeMask(r *http.Request, entries []*timetracking.TimeEntry
 	req, code, _ := h.apiReq(r, apiNoPerm)
 	if code != 0 {
 		for _, e := range entries {
-			if e.Pending {
+			if e != nil && e.Pending {
 				e.Description = ""
 			}
 		}

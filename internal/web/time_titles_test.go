@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"pdh/internal/modules/timetracking"
 )
 
 // Bekannte Vorgangsart ohne gültige Kennung: nicht prüfbar, also verborgen.
@@ -22,4 +24,12 @@ func TestHiddenTimeRefsInvalidID(t *testing.T) {
 	if got[timeRecRef{"production", ""}] {
 		t.Error("Zeit ohne Vorgang darf nicht verborgen werden")
 	}
+}
+
+// Ein leeres Element in der Liste darf die Maskierung nicht abbrechen.
+func TestMaskTimeEntriesNil(t *testing.T) {
+	h := &Handler{}
+	r := httptest.NewRequest(http.MethodGet, "/api/v1/time", nil)
+	h.apiTimeMask(r, []*timetracking.TimeEntry{nil, {Pending: true}})
+	h.maskTimeEntries(r, []*timetracking.TimeEntry{nil})
 }
