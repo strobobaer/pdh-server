@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.447] – 2026-12-26
+
+### Geändert
+- Wartungsaufträge mit gebuchter Zeit oder offener Arbeit am Terminal werden nicht mehr gelöscht; erst die Zeitbuchungen entfernen (und bei Bedarf neu buchen) bzw. die Arbeit beenden.
+- „Plan ruhen lassen“ lässt einen offenen Auftrag mit gebuchter Zeit oder offener Arbeit am Terminal stehen.
+
+### Behoben
+- Auf einen inzwischen gelöschten Wartungsauftrag wird keine Zeit mehr neu gebucht oder gestartet.
+
 ## [0.82.446] – 2026-12-26
 
 ### Neu

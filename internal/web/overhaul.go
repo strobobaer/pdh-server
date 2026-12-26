@@ -517,10 +517,10 @@ func (h *Handler) overhaulNewMaintenance(ctx context.Context, projectID, userID 
 }
 
 // overhaulDropNew: eben angelegte Wartung wieder entfernen – nur, wenn kein Projekt auf sie zeigt (die
-// Verbindung kann trotz Fehlermeldung zustande gekommen oder inzwischen gesetzt worden sein).
+// Verbindung kann trotz Fehlermeldung zustande gekommen oder inzwischen gesetzt worden sein) und noch nichts
+// darauf gebucht ist (maintenance.Repository.DropNewTask).
 func (h *Handler) overhaulDropNew(ctx context.Context, taskID string) {
-	if _, err := h.db.Exec(ctx, `DELETE FROM maintenance_tasks WHERE id = $1::uuid
-		AND NOT EXISTS (SELECT 1 FROM projects WHERE overhaul_task_id = $1::uuid)`, taskID); err != nil {
+	if err := h.maint.DropNewTask(ctx, taskID); err != nil {
 		componentLog("generalueberholung").Error().Err(err).Str("wartung", taskID).Msg("unverbundene wartung entfernen")
 	}
 }
