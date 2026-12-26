@@ -176,7 +176,7 @@ func (h *Handler) setupUndo(r *http.Request, changeID string) error {
 		return err
 	}
 	a, ok := setupAreaByKey(area)
-	if !ok || setupViewer(r) || !a.Can(h, r, record) {
+	if !ok || setupViewer(r) {
 		return errKISetupDenied
 	}
 	before, after := map[string]any{}, map[string]any{}
@@ -186,9 +186,6 @@ func (h *Handler) setupUndo(r *http.Request, changeID string) error {
 	if err := json.Unmarshal(rawAfter, &after); err != nil {
 		return err
 	}
-	if a.Visible != nil && !a.Visible(h, r, before, after) {
-		return errKISetupDenied
-	}
 	lock := mcpWorkLock("setup:"+a.Key, record)
 	lock.Lock()
 	defer lock.Unlock()
@@ -197,6 +194,10 @@ func (h *Handler) setupUndo(r *http.Request, changeID string) error {
 	var shown error
 	err = h.setupTx(r, a, record, true, func(ctx context.Context, tx pgx.Tx) error {
 		fail := func(err error) error { shown = err; return err }
+		// Rechte erst unter der Sperre prüfen: sie gelten für den Stand, der gleich geschrieben wird.
+		if !a.Can(h, r, record) || (a.Visible != nil && !a.Visible(h, r, before, after)) {
+			return fail(errKISetupDenied)
+		}
 		tag, err := tx.Exec(ctx, `UPDATE mcp_setup_changes SET undone_at = now(), undone_by = $2::uuid WHERE id = $1::uuid AND undone_at IS NULL`,
 			changeID, getUser(r).ID)
 		if err != nil {
@@ -403,6 +404,17 @@ func (h *Handler) MCPSetupApplyWeb(w http.ResponseWriter, r *http.Request) {
 	status, msg := http.StatusBadRequest, ""
 	err := h.setupTx(r, a, p.Setup.ID, true, func(ctx context.Context, tx pgx.Tx) error {
 		fail := func(code int, text string) error { status, msg = code, text; return errors.New(text) }
+		// Recht am Datensatz erst unter der Sperre.
+		var keys []string
+		for _, c := range changes {
+			keys = append(keys, c.Field)
+		}
+		if !a.Can(h, r, p.Setup.ID) {
+			return fail(http.StatusForbidden, "Keine Berechtigung: dafür fehlt dir das Recht der Seite")
+		}
+		if err := h.setupFieldsAllowed(r, a, keys); err != nil {
+			return fail(http.StatusForbidden, "Keine Berechtigung: "+err.Error())
+		}
 		tag, err := tx.Exec(ctx, `UPDATE mcp_proposals SET applied_at = now(), applied_by = $2::uuid
 			WHERE id = $1::uuid AND applied_at IS NULL AND expires_at > now()`, p.ID, getUser(r).ID)
 		if err != nil {

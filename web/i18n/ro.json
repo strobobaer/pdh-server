@@ -7598,5 +7598,6 @@
   "Datensatz öffnen": "Deschide înregistrarea",
   "ausgeblendet – keine Berechtigung": "ascuns – fără permisiune",
   "Zurücknehmen würde die Checkliste löschen – das darf nur, wer die Wartung verwaltet.": "Anularea ar șterge lista de verificare – doar administratorul de mentenanță poate face asta.",
-  "Nicht übernommen – inzwischen geändert. Bitte die KI einen neuen Vorschlag machen lassen.": "Nepreluat – modificat între timp. Cereți IA o propunere nouă."
+  "Nicht übernommen – inzwischen geändert. Bitte die KI einen neuen Vorschlag machen lassen.": "Nepreluat – modificat între timp. Cereți IA o propunere nouă.",
+  "Zurücknehmen würde den Meldetext löschen – das darf nur, wer die Anlagen verwaltet.": "Anularea ar șterge textul de raportare – doar administratorul instalațiilor poate face asta."
 }

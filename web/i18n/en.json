@@ -7598,5 +7598,6 @@
   "Datensatz öffnen": "Open record",
   "ausgeblendet – keine Berechtigung": "hidden – no permission",
   "Zurücknehmen würde die Checkliste löschen – das darf nur, wer die Wartung verwaltet.": "Undoing would delete the checklist – only maintenance administrators may do that.",
-  "Nicht übernommen – inzwischen geändert. Bitte die KI einen neuen Vorschlag machen lassen.": "Not applied – changed in the meantime. Please have the AI make a new proposal."
+  "Nicht übernommen – inzwischen geändert. Bitte die KI einen neuen Vorschlag machen lassen.": "Not applied – changed in the meantime. Please have the AI make a new proposal.",
+  "Zurücknehmen würde den Meldetext löschen – das darf nur, wer die Anlagen verwaltet.": "Undoing would delete the report text – only asset administrators may do that."
 }

@@ -443,9 +443,15 @@ func (r *Repository) SetPlanActive(ctx context.Context, id string, active bool) 
 	if _, err := r.db.Exec(ctx, `UPDATE maintenance_plans SET active=$2 WHERE id=$1::uuid`, id, active); err != nil {
 		return err
 	}
-	// wieder eingeschaltet: ein früher erzeugter Jahresplan entsteht von selbst neu
+	return r.PlanActivated(ctx, id)
+}
+
+// PlanActivated: was nach dem Einschalten folgt (Jahresplan, Auftrag) – aus dem jetzigen Stand des
+// Plans unter dessen Sperre. Schaltet selbst nichts ein: ein inzwischen ausgeschalteter Plan ruht.
+func (r *Repository) PlanActivated(ctx context.Context, id string) error {
+	// ein früher erzeugter Jahresplan entsteht von selbst neu
 	var yearPlan bool
-	_ = r.db.QueryRow(ctx, `SELECT year_plan_at IS NOT NULL FROM maintenance_plans WHERE id = $1::uuid`, id).Scan(&yearPlan)
+	_ = r.db.QueryRow(ctx, `SELECT year_plan_at IS NOT NULL AND active FROM maintenance_plans WHERE id = $1::uuid`, id).Scan(&yearPlan)
 	if yearPlan {
 		if _, err := r.GenerateYearPlan(ctx, id, "", time.Now()); err != nil {
 			return err

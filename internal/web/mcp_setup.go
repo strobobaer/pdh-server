@@ -527,6 +527,10 @@ func (h *Handler) mcpSetupChange(r *http.Request, raw json.RawMessage) (string, 
 	var newID string
 	var after, changed map[string]any
 	err = h.setupTx(r, a, id, !create, func(ctx context.Context, tx pgx.Tx) error {
+		// Erst unter der Sperre gilt das Recht: bis hierher kann sich der Datensatz verschoben haben.
+		if !a.Can(h, r, id) {
+			return errKISetupNotFound
+		}
 		var cur map[string]any
 		changed = setupNorm(values)
 		if !create {

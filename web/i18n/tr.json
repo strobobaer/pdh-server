@@ -7598,5 +7598,6 @@
   "Datensatz öffnen": "Kaydı aç",
   "ausgeblendet – keine Berechtigung": "gizli – yetki yok",
   "Zurücknehmen würde die Checkliste löschen – das darf nur, wer die Wartung verwaltet.": "Geri almak kontrol listesini siler – bunu yalnızca bakım yöneticisi yapabilir.",
-  "Nicht übernommen – inzwischen geändert. Bitte die KI einen neuen Vorschlag machen lassen.": "Uygulanmadı – bu arada değiştirildi. Lütfen yapay zekâdan yeni bir öneri isteyin."
+  "Nicht übernommen – inzwischen geändert. Bitte die KI einen neuen Vorschlag machen lassen.": "Uygulanmadı – bu arada değiştirildi. Lütfen yapay zekâdan yeni bir öneri isteyin.",
+  "Zurücknehmen würde den Meldetext löschen – das darf nur, wer die Anlagen verwaltet.": "Geri almak bildirim metnini siler – bunu yalnızca tesis yöneticisi yapabilir."
 }

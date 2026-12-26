@@ -53,6 +53,7 @@ func TestMCPSetupReviewIntegration(t *testing.T) {
 		_, _ = e.pool.Exec(bg, `DELETE FROM maintenance_tasks WHERE infrastructure_id = ANY($1::uuid[])`, []string{infraA, infraB})
 		_, _ = e.pool.Exec(bg, `DELETE FROM maintenance_plans WHERE name LIKE '%' || $1`, sfx)
 		_, _ = e.pool.Exec(bg, `DELETE FROM maintenance_checklist_templates WHERE name LIKE '%' || $1`, sfx)
+		_, _ = e.pool.Exec(bg, `DELETE FROM easy_report_texts WHERE text LIKE '%' || $1`, sfx)
 		_, _ = e.pool.Exec(bg, `DELETE FROM categories WHERE name LIKE '%' || $1`, sfx)
 		_, _ = e.pool.Exec(bg, `DELETE FROM app_settings WHERE key = ANY($1)`, keys)
 	})
@@ -236,6 +237,69 @@ func TestMCPSetupReviewIntegration(t *testing.T) {
 	}
 	if rec := web(admin, "POST", h.MCPSetupApplyWeb, pid, url.Values{"field": {"task", "downtime"}}); rec.Code != http.StatusSeeOther {
 		t.Errorf("übernehmen: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 8: Rechte erst unter der Plansperre – während des Wartens wechselt die Anlage die Abteilung
+	// (der gemerkte Stand des Plans bleibt dabei gleich).
+	moving := func(plan string, run func()) {
+		tx, err := e.pool.Begin(e.ctx)
+		e.must(err)
+		defer tx.Rollback(e.ctx) //nolint:errcheck
+		_, err = tx.Exec(e.ctx, `UPDATE maintenance_plans SET description = description WHERE id = $1::uuid`, plan)
+		e.must(err)
+		_, err = tx.Exec(e.ctx, `UPDATE infrastructure SET department_id = $2::uuid WHERE id = $1::uuid`, infraA, deptB)
+		e.must(err)
+		done := make(chan struct{})
+		go func() { defer close(done); run() }()
+		time.Sleep(700 * time.Millisecond)
+		e.must(tx.Commit(e.ctx))
+		<-done
+		e.exec(`UPDATE infrastructure SET department_id = $2::uuid WHERE id = $1::uuid`, infraA, deptA)
+	}
+	own8 := okAs(lk, "setup_change", planValues("KI Sperre", infraA, ""))
+	own8 = okAs(lk, "setup_change", map[string]any{"area": "wartungsplaene", "id": own8.ID, "stand": own8.Stand, "values": map[string]any{"name": "KI Sperre neu " + sfx}})
+	name8 := func() string { return e.id(`SELECT name FROM maintenance_plans WHERE id = $1::uuid`, own8.ID) }
+	moving(own8.ID, func() { rec = web(local, "POST", h.MCPSetupUndoWeb, lastChange(own8.ID), nil) })
+	if rec.Code == http.StatusSeeOther || name8() != "KI Sperre neu "+sfx {
+		t.Errorf("zurückgenommen ohne Recht: %d %s", rec.Code, name8())
+	}
+	// Jeder Schritt liest den Stand neu, damit er für sich prüft.
+	stand8 := func() string { return ok("setup_get", map[string]any{"area": "wartungsplaene", "id": own8.ID}).Stand }
+	own8.Stand = stand8()
+	before8 := name8()
+	var isErr8 bool
+	moving(own8.ID, func() {
+		out, isErr8 = mcpToolCall(t, h, lk, "setup_change", map[string]any{"area": "wartungsplaene", "id": own8.ID, "stand": own8.Stand, "values": map[string]any{"name": "KI Sperre drei " + sfx}})
+	})
+	if !isErr8 || name8() != before8 {
+		t.Errorf("geändert ohne Recht: %s", out)
+	}
+	own8.Stand = stand8()
+	prop = okAs(lk, "setup_propose", map[string]any{"area": "wartungsplaene", "id": own8.ID, "stand": own8.Stand, "values": map[string]any{"active": true}})
+	pid = strings.TrimPrefix(prop.URL, "/ki-vorschlag/")
+	moving(own8.ID, func() { rec = web(local, "POST", h.MCPSetupApplyWeb, pid, url.Values{"field": {"active"}}) })
+	if rec.Code == http.StatusSeeOther || count(`SELECT count(*) FROM maintenance_plans WHERE id = $1::uuid AND active`, own8.ID) != 0 {
+		t.Errorf("eingeschaltet ohne Recht: %d", rec.Code)
+	}
+
+	// 9: Die Nacharbeit nach dem Einschalten schaltet einen inzwischen ausgeschalteten Plan nicht wieder ein.
+	au, err := h.userByID(e.ctx, admin)
+	e.must(err)
+	e.must(setupPlans().After(h, withUser(httptest.NewRequest("POST", "/x", nil), au), own8.ID, map[string]any{"active": true}))
+	if count(`SELECT count(*) FROM maintenance_plans WHERE id = $1::uuid AND active`, own8.ID) != 0 {
+		t.Error("ausgeschalteter Plan wieder eingeschaltet")
+	}
+
+	// 10: Angelegten Meldetext zurücknehmen löscht ihn: nur mit infrastructure.admin.
+	e.grant(editor, "infrastructure.edit", "", true)
+	e.warm()
+	txt := okAs(ek, "setup_change", map[string]any{"area": "meldetexte", "values": map[string]any{"text": "KI Text " + sfx}})
+	texts := func() int { return count(`SELECT count(*) FROM easy_report_texts WHERE id = $1::uuid`, txt.ID) }
+	if rec := web(editor, "POST", h.MCPSetupUndoWeb, lastChange(txt.ID), nil); rec.Code == http.StatusSeeOther || texts() != 1 {
+		t.Errorf("Meldetext ohne infrastructure.admin gelöscht: %d", rec.Code)
+	}
+	if rec := web(admin, "POST", h.MCPSetupUndoWeb, lastChange(txt.ID), nil); rec.Code != http.StatusSeeOther || texts() != 0 {
+		t.Errorf("Meldetext mit infrastructure.admin: %d", rec.Code)
 	}
 
 	// 7: Die Historie bleibt, wenn das Konto gelöscht wird.

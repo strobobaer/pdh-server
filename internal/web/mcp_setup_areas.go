@@ -382,7 +382,7 @@ func setupPlans() setupArea {
 		After: func(h *Handler, r *http.Request, id string, changed map[string]any) error {
 			ctx := context.WithoutCancel(r.Context())
 			if on, _ := changed["active"].(bool); on {
-				return h.maint.SetPlanActive(ctx, id, true)
+				return h.maint.PlanActivated(ctx, id)
 			}
 			if changed == nil {
 				return nil
@@ -725,7 +725,11 @@ func setupEasyTexts() setupArea {
 			return id, h.updateEasyText(r.Context(), tx, id, text, typ, kind)
 		},
 		// Ohne Schalter: löschen, aber nur unbenutzt.
-		Off: func(_ *Handler, r *http.Request, tx pgx.Tx, id string) error {
+		Off: func(h *Handler, r *http.Request, tx pgx.Tx, id string) error {
+			// Endgültig löschen darf nur der Bereichsadministrator.
+			if !h.hasPerm(r, "infrastructure.admin") {
+				return uiError("Zurücknehmen würde den Meldetext löschen – das darf nur, wer die Anlagen verwaltet.")
+			}
 			tag, err := tx.Exec(r.Context(), `DELETE FROM easy_report_texts t WHERE t.id = $1::uuid
 				AND NOT EXISTS (SELECT 1 FROM infra_easy_texts x WHERE x.text_id = t.id)`, id)
 			if err == nil && tag.RowsAffected() == 0 {
