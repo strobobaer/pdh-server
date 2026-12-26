@@ -1974,6 +1974,15 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Je Gerät: online/offline, Handshake, die letzten Werte nach Gruppen mit Einheit und Alter. Graue Werte sind veraltet. Der Reiter lädt alle 10 Sekunden neu.</li>
       <li>Der Name führt zur Geräteseite (nur mit „ESPPDH: Geräte und Zustand ansehen“), <b>Webseite des Geräts</b> direkt aufs Gerät (nur im Netz der Geräte).</li>
     </ol></div>
+  <h3><i class="ti ti-message-report"></i> Meldungen eines IT-Geräts</h3>
+  <p>Schickt ein Gerät seine Meldungen an das PDH (<a href="#hb-syslog">Einrichtung</a>), stehen sie am IT-Asset im Reiter <b>Meldungen</b> (neue Oberfläche).</p>
+  <div class="hb-howto"><b><i class="ti ti-search"></i> So geht's</b>
+    <ol class="hb-steps">
+      <li><b>IT-Assets</b> öffnen, das Gerät wählen und den Reiter <b>Meldungen</b>.</li>
+      <li>Zeitraum, Stufe oder Suchwort wählen und <b>Filtern</b>.</li>
+    </ol></div>
+  <p>Den Reiter sieht, wer das Gerät sehen darf <b>und</b> das Recht <i>IT: Geräte-Meldungen ansehen</i> in dessen Abteilung hat, außerdem Administratoren mit <i>Server-Protokoll ansehen</i>. Anfangs haben das Recht nur Administratoren und die IT-Bereichsverwaltung. Teilen sich zwei IT-Assets eine Adresse, sieht die Meldungen nur, wer beide sehen darf.</p>
+  <p>Das Widget <b>Geräte mit Fehlermeldungen heute</b> (unter <b>Listen</b>) zeigt je Gerät die Zahl der Fehler seit Mitternacht, mit derselben Sicht. Ein Klick öffnet die Meldungen des Geräts.</p>
   {{template "hb-shots" (dict "Ref" (index $s "infrastructure") "Can" $can)}}
   <h3 id="construction"><i class="ti ti-barrier-block"></i> Anlagen im Bau (Projektmodus)</h3>
   <p>Während Aufbau und Inbetriebnahme kannst du eine Anlage <b>im Bau</b> setzen. Dann sehen die Anlage und alle Unteranlagen nur die Personen eines Projekts und wer das Sonderrecht <b>Anlagen im Bau</b> hat. Alle anderen sehen nur den obersten Eintrag im Baum, ausgegraut mit <b>Im Bau</b>.</p>
@@ -4223,7 +4232,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Ein Hinweis „wirkt erst nach einem Neustart“ bleibt oben auf der Seite stehen, bis das PDH neu gestartet ist. <b>Server neu starten</b> und <b>Protokoll ansehen</b> stehen im Menüband, Gruppe <b>Seite</b>.</li>
     </ol></div>
   <h3><i class="ti ti-file-analytics"></i> Protokoll ansehen: welche Quellen</h3>
-  <p>Oben auf der Seite wählst du die <b>Quellen</b>: das PDH selbst, Update-Agent, nginx, PostgreSQL, Cloudflare-Tunnel, Tailscale, WireGuard, Valkey, Ausfallschutz, <b>Nextcloud</b> und die Zusatzdienste <b>Grafana</b>, <b>n8n</b>, <b>code-server</b> und <b>Gitea</b>. Voreingestellt ist nur das PDH. Mehrere Quellen erscheinen nach der Zeit gemischt, jede Zeile nennt ihre Quelle in der Spalte <b>Bereich</b>. Zeitraum, Stufe und Volltext gelten für alle, ebenso CSV und JSON.</p>
+  <p>Oben auf der Seite wählst du die <b>Quellen</b>: das PDH selbst, Update-Agent, nginx, PostgreSQL, Cloudflare-Tunnel, Tailscale, WireGuard, Valkey, Ausfallschutz, <b>Nextcloud</b>, die Zusatzdienste <b>Grafana</b>, <b>n8n</b>, <b>code-server</b> und <b>Gitea</b> und in der neuen Oberfläche die <b>Geräte im Netz</b>. Voreingestellt ist nur das PDH. Mehrere Quellen erscheinen nach der Zeit gemischt, jede Zeile nennt ihre Quelle in der Spalte <b>Bereich</b>. Zeitraum, Stufe und Volltext gelten für alle, ebenso CSV und JSON.</p>
   <div class="hb-howto"><b><i class="ti ti-search"></i> So geht's</b>
     <ol class="hb-steps">
       <li>Unter <b>Quellen</b> die gewünschten anhaken.</li>
@@ -4239,6 +4248,29 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Steht <b>Nicht gelesen</b> in der Kachel, fehlt die genannte Quelle (z. B. Update-Agent nicht erreichbar oder ein Protokoll nicht lesbar). Dann heißt wenig oder nichts nicht, dass alles in Ordnung ist.</li>
       <li>Die Kachel merkt sich das Ergebnis eine Minute lang und lädt sich alle fünf Minuten neu.</li>
     </ol></div>
+  <h3 id="hb-syslog"><i class="ti ti-device-desktop-analytics"></i> Geräte-Meldungen empfangen (Syslog)</h3>
+  <p>Switches, Router, Firewalls, Netzwerkspeicher und Linux-Geräte können ihre Meldungen an das PDH schicken. Der Empfang ist zunächst <b>aus</b> und wird in der neuen Oberfläche eingeschaltet.</p>
+  <div class="hb-howto"><b><i class="ti ti-player-play"></i> So geht's</b>
+    <ol class="hb-steps">
+      <li>Jedes Gerät als <b>IT-Asset</b> mit seiner <b>IP-Adresse</b> anlegen. Nur diese Adressen werden angenommen, alles andere wird sofort verworfen (es wird nur gezählt). Ein Gerät mit Status <b>Außer Dienst</b> zählt nicht. Änderungen wirken nach wenigen Sekunden.</li>
+      <li><b>Server-Einstellungen → Protokoll</b> öffnen, in der Karte <b>Geräte-Meldungen (Syslog)</b> den Haken bei <b>Meldungen der Geräte empfangen</b> setzen, Port prüfen (üblich 514) und <b>Empfang speichern</b>.</li>
+      <li>Läuft auf dem Server eine <b>Firewall</b>, den Port für <b>UDP und TCP</b> aus dem Netz der Geräte freigeben, z. B. <code>sudo ufw allow from 192.168.1.0/24 to any port 514</code>. Das PDH ändert die Firewall nicht.</li>
+      <li>Am Gerät als Syslog-Ziel die Adresse des PDH-Servers eintragen (im Ausfallschutz die gemeinsame Adresse) und denselben Port.</li>
+    </ol></div>
+  <p><b>Beispiele für das Gerät:</b></p>
+  <ul>
+    <li><b>Linux (rsyslog):</b> Datei <code>/etc/rsyslog.d/90-pdh.conf</code> mit der Zeile <code>*.warning @@192.168.1.10:514</code> (zwei @ = TCP, eines = UDP), dann <code>sudo systemctl restart rsyslog</code>.</li>
+    <li><b>Cisco und ähnliche Switches:</b> <code>logging host 192.168.1.10</code> und <code>logging trap warnings</code>.</li>
+    <li><b>UniFi, Omada, Firewalls, NAS:</b> in deren Einstellungen „Remote Logging“ bzw. „Syslog-Server“ mit Adresse und Port.</li>
+  </ul>
+  <ul>
+    <li><b>Wichtig:</b> Bei UDP lässt sich der Absender <b>fälschen</b>. Die Meldungen sind nur zum Nachlesen gedacht; das PDH leitet daraus nichts ab (kein Alarm, kein Vorgang, kein Gerätezustand). Die Übertragung ist unverschlüsselt.</li>
+    <li><b>Ansehen:</b> hier unter der Quelle <b>Geräte im Netz</b> und am IT-Asset im Reiter <b>Meldungen</b>. Die Zeit ist die Empfangszeit am Server.</li>
+    <li><b>Aufbewahrung:</b> 30 Tage und höchstens 2 GB, danach verschwinden die ältesten. Die Dateien liegen im Protokollordner unter <code>geraete</code>.</li>
+    <li><b>Nicht in Sicherung und Spiegelung:</b> Wie das Server-Protokoll bleiben die Meldungen nur auf dem Server, der sie empfangen hat. Im Ausfallschutz empfängt der aktive Server; nach einem Rollentausch beginnt der andere neu, der alte Bestand bleibt auf dem bisherigen Server.</li>
+    <li><b>Grenzen:</b> je Gerät etwa 50 Meldungen in der Sekunde (kurzzeitig 500), lange Zeilen werden nach 8 KB gekürzt, je Gerät höchstens 4 TCP-Verbindungen. Kennwörter, Schlüssel und Token werden unkenntlich gemacht, schon beim Speichern. Darauf verlassen solltet ihr euch nicht: Ungewöhnliche Schreibweisen erkennt das PDH nicht.</li>
+    <li><b>Port 514 lässt sich nicht öffnen?</b> Auf dem Server im PDH-Ordner einmal <code>sudo ./install-update-agent.sh</code> ausführen oder einen höheren Port nehmen, z. B. 5514. Belegt ein anderer Dienst den Port, steht das in der Karte. Bei einer Installation mit Docker muss der Port zusätzlich im Container freigegeben werden; dort sieht das PDH unter Umständen nicht die Adresse des Geräts.</li>
+  </ul>
   <p><b>Gespeichert wird in der Datenbank</b> – Passwörter, Schlüssel und Tokens verschlüsselt. In der <code>.env</code> bleiben nur der <b>Datenbank-Zugang</b> und der Schlüssel <code>PDH_SETTINGS_KEY</code>, ohne die das PDH die Datenbank nicht erreichen bzw. die Geheimnisse nicht entschlüsseln kann. <b>Diese Datei deshalb unbedingt mitsichern</b> – eine Datenbank-Sicherung allein genügt für die verschlüsselten Werte nicht.</p>
   <div class="hb-howto"><b><i class="ti ti-database-import"></i> Übernahme einer bestehenden .env</b>
     Beim Start überträgt das PDH alle Werte der <code>.env</code>, die noch nicht in der Datenbank stehen, automatisch dorthin und kommentiert sie in der Datei aus (daneben liegt eine Sicherungskopie <code>.env.bak-…</code>, die die alten Werte im Klartext enthält – nach Prüfung löschen). Trägt jemand später wieder einen Wert in die <code>.env</code> ein, zeigt die Seite einen Hinweis mit <b>jetzt übernehmen</b>. Werte, die Docker (<code>.env.docker</code>) oder systemd von außen setzen, haben Vorrang, bis du sie übernimmst (siehe unten).</div>

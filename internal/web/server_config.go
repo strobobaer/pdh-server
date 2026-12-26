@@ -205,6 +205,7 @@ type ServerConfigData struct {
 	Policy          *users.PasswordPolicy
 	PasswordPending int
 	DataKey         DataKeyStatus // Karte „Datenschlüssel“ (secret_rewrite.go), nur im Reiter „Server“
+	Syslog          *syslogStatusView // Karte „Geräte-Meldungen“ (syslog_web.go), nur neuer Rahmen im Reiter „Protokoll“
 }
 
 // ActiveTab: der Reiter, den die Seite im neuen Rahmen zeigt (dort gibt es keine Reiterleiste,
@@ -325,6 +326,10 @@ func (h *Handler) ServerConfigPage(w http.ResponseWriter, r *http.Request) {
 	d.Unifi = h.unifiTabFor(r.Context(), r) // liest nur Einstellungen, fragt das Gerät nicht
 	d.Omada = h.omadaTabFor(r.Context(), r) // ebenso: keine Anfrage an den Controller
 	d.SNMP = h.snmpTabFor(r.Context(), r)   // liest nur die Profile, fragt kein Gerät
+	if d.NewFrame {
+		st := h.syslogStatus(r.Context())
+		d.Syslog = &st
+	}
 	if h.db != nil {
 		show := ""
 		if d.Tab == "vpn" {

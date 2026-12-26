@@ -436,6 +436,8 @@ func main() {
 		webHandler.StartEnabledQueryPolls(context.Background())
 		webHandler.VPNStartup(context.Background()) // WireGuard: Konfiguration für den Dienst „wireguard“ schreiben
 	}
+	// Geräte im Netz (Syslog, standardmäßig aus): empfangen wird nur am aktiven Server; ein belegter Port hält den Start nie auf.
+	webHandler.StartSyslog(context.Background(), !mirrorOn)
 	// ESPPDH: auf jedem Server Reste eines abgestürzten Baus löschen (sie enthalten Kennwörter);
 	// den Arbeiter, der Firmware nacheinander baut, gibt es nur am aktiven Server, nicht in Docker.
 	webHandler.StartESPPDH(context.Background())
@@ -661,6 +663,7 @@ func main() {
 	webHandler.StopMqttBrokers()
 	webHandler.StopExportSchedules()
 	webHandler.StopImportPolls()
+	webHandler.StopSyslog()
 	if doRestart {
 		db.Close()
 		log.Info().Msg("PDH startet neu")

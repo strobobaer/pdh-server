@@ -1,0 +1,56 @@
+{{/* Geräte im Netz (Syslog, syslog_web.go): Karte in den Server-Einstellungen und Reiter „Meldungen“ am IT-Asset */}}
+{{define "syslog-settings"}}
+<form class="card" method="post" action="/admin/server-config/syslog" id="syslog-card">
+  <div class="card-title"><span><i class="ti ti-device-desktop-analytics"></i> {{t "Geräte-Meldungen (Syslog)"}}</span>
+    {{if .Listening}}<span class="badge b-green">{{t "läuft"}}</span>{{else if .Enabled}}<span class="badge b-amber">{{t "läuft nicht"}}</span>{{else}}<span class="badge b-gray">{{t "aus"}}</span>{{end}}</div>
+  <p class="sc-sub">{{t "Switches, Router, Firewalls und andere Geräte schicken ihre Meldungen an diesen Server (UDP und TCP). Angenommen wird nur, was von der IP-Adresse eines IT-Assets kommt."}}</p>
+  {{if not .Active}}<p class="sc-sub" style="color:var(--amber)"><i class="ti ti-alert-circle"></i> {{t "Dieser Server empfängt nicht (Spiegelserver)."}}</p>{{end}}
+  {{if .Error}}<p class="sc-sub" role="alert" style="color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Error}}</p>{{end}}
+  <div class="sc-grid">
+    <div class="sc-f"><label style="font-weight:400"><input type="checkbox" name="enabled" value="1" {{if .Enabled}}checked{{end}}> {{t "Meldungen der Geräte empfangen"}}</label></div>
+    <div class="sc-f"><label for="syslog-port">{{t "Port"}}</label><input class="form-input" id="syslog-port" type="number" name="port" min="1" max="65535" value="{{.Port}}"><div class="help">{{t "üblich ist %d" .DefaultPort}}</div></div>
+  </div>
+  <p class="sc-sub">{{t "Angenommene Adressen aus den IT-Assets: %d" .Devices}}{{if .Size}} · {{t "gespeichert: %s (höchstens 30 Tage und 2 GB)" .Size}}{{end}}{{if .Listening}} · {{t "seit dem Start angenommen: %d, von Unbekannten verworfen: %d, wegen Grenzen verworfen: %d" .Accepted .Unknown .Limited}}{{if .Last}} · {{t "letzte Meldung: %s" .Last}}{{end}}{{end}}{{if .Lost}} · <span style="color:var(--red)">{{t "nicht gespeichert: %d (Platte prüfen)" .Lost}}</span>{{end}}</p>
+  <p class="sc-sub"><i class="ti ti-shield"></i> {{t "Läuft auf dem Server eine Firewall, muss der Port für UDP und TCP aus dem Netz der Geräte freigegeben werden – das PDH ändert die Firewall nicht."}}</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+    <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-device-floppy"></i> {{t "Empfang speichern"}}</button>
+    <a class="btn btn-small" href="/admin/server-config/logs?src=syslog&amp;range=24h"><i class="ti ti-file-analytics"></i> {{t "Meldungen ansehen"}}</a>
+  </div>
+</form>
+{{end}}
+
+{{define "device-messages"}}
+<div class="card">
+  <div class="card-title"><span><i class="ti ti-message-report"></i> {{t "Meldungen"}}</span></div>
+  {{if not .HasAddress}}<p class="rec-sub">{{t "Bei diesem Gerät ist keine IP-Adresse eingetragen. Ohne Adresse werden keine Meldungen angenommen."}}</p>{{end}}
+  {{if not .Enabled}}<p class="rec-sub">{{t "Der Syslog-Empfang ist ausgeschaltet (Server-Einstellungen → Protokoll)."}}</p>{{end}}
+  <form method="get" action="/it/{{.AssetID}}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px">
+    <input type="hidden" name="tab" value="meldungen">
+    <label style="font-size:11px;color:var(--muted)">{{t "Zeitraum"}}<br><select class="form-input" name="range">{{$r := .Range}}
+      <option value="1h" {{if eq $r "1h"}}selected{{end}}>{{t "letzte Stunde"}}</option>
+      <option value="24h" {{if eq $r "24h"}}selected{{end}}>{{t "letzte 24 Stunden"}}</option>
+      <option value="7d" {{if eq $r "7d"}}selected{{end}}>{{t "letzte 7 Tage"}}</option>
+      <option value="30d" {{if eq $r "30d"}}selected{{end}}>{{t "letzte 30 Tage"}}</option></select></label>
+    <label style="font-size:11px;color:var(--muted)">{{t "Stufe (mindestens)"}}<br><select class="form-input" name="level">{{$l := .Level}}
+      <option value="" {{if eq $l ""}}selected{{end}}>{{t "alle"}}</option>
+      <option value="info" {{if eq $l "info"}}selected{{end}}>info</option>
+      <option value="warn" {{if eq $l "warn"}}selected{{end}}>{{t "Warnungen"}}</option>
+      <option value="error" {{if eq $l "error"}}selected{{end}}>{{t "Fehler"}}</option></select></label>
+    <label style="font-size:11px;color:var(--muted);flex:1;min-width:140px">{{t "Suchbegriff"}}<br><input class="form-input" name="q" value="{{.Text}}" style="width:100%"></label>
+    <button class="btn btn-small" type="submit"><i class="ti ti-filter"></i> {{t "Filtern"}}</button>
+  </form>
+  {{if .More}}<p class="rec-sub">{{t "Es gibt mehr Zeilen als angezeigt – Zeitraum kürzen oder suchen."}}</p>{{end}}
+  {{if .Rows}}
+  <div style="overflow-x:auto;-webkit-overflow-scrolling:touch">
+    <table style="width:100%;font-size:12px">
+      <thead><tr><th>{{t "Zeit"}}</th><th>{{t "Stufe"}}</th><th>{{t "Programm"}}</th><th>{{t "Meldung"}}</th></tr></thead>
+      <tbody>{{range .Rows}}
+        <tr><td style="white-space:nowrap" title="{{t "Empfangen %s von %s" .TimeFull .Sender}}{{if .DeviceTime}} · {{t "Gerätezeit %s" .DeviceTime}}{{end}}">{{.Time}}</td>
+          <td><span class="badge {{if eq .Level "error"}}b-red{{else if eq .Level "warn"}}b-amber{{else}}b-gray{{end}}">{{.Level}}</span></td>
+          <td>{{.App}}</td><td style="overflow-wrap:anywhere">{{.Msg}}</td></tr>{{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}<p class="rec-sub">{{t "Keine Meldungen für diese Filter."}}</p>{{end}}
+</div>
+{{end}}

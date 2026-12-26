@@ -82,6 +82,7 @@ var permImplies = map[string][]string{
 	"infrastructure.readings": {"infrastructure.view"}, "infrastructure.cyber": {"infrastructure.view"},
 	"infrastructure.watch": {"infrastructure.view"},
 	"it.edit":              {"it.view"}, "it.categories": {"it.view"}, "it.netsync": {"it.view"},
+	"it.messages": {"it.view"}, // Geräte-Meldungen (Syslog, Migration 486)
 	"inventory.create": {"inventory.view"}, "inventory.edit": {"inventory.view"}, "inventory.book": {"inventory.view"},
 	"inventory.correct": {"inventory.view"}, "inventory.storno": {"inventory.view"}, "inventory.audit": {"inventory.view"},
 	"inventory.review":      {"inventory.view"},

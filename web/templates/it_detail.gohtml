@@ -22,7 +22,11 @@
   </div>
 </div>
 
-<div class="grid2" style="grid-template-columns:1fr 340px;gap:14px;align-items:start">
+{{if .CanMessages}}<div class="rec-tabs">
+  <a class="rec-tab{{if not .Messages}} active{{end}}" href="/it/{{.Asset.ID}}"><i class="ti ti-info-circle"></i> {{t "Übersicht"}}</a>
+  <a class="rec-tab{{if .Messages}} active{{end}}" href="/it/{{.Asset.ID}}?tab=meldungen"><i class="ti ti-message-report"></i> {{t "Meldungen"}}</a>
+</div>
+{{end}}{{if .Messages}}{{template "device-messages" .Messages}}{{else}}<div class="grid2" style="grid-template-columns:1fr 340px;gap:14px;align-items:start">
   <div>
     <!-- Übersicht -->
     <div class="card">
@@ -208,4 +212,4 @@
     </div>{{end}}
   </div>
 </div>
-{{end}}
+{{end}}{{end}}

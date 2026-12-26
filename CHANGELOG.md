@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.433] – 2026-12-26
+
+### Neu
+- Das PDH kann die Meldungen von Geräten im Netz empfangen (Syslog über UDP und TCP, üblich Port 514); der Empfang ist zunächst aus und wird unter Server-Einstellungen → Protokoll eingeschaltet.
+- Die Meldungen stehen unter „Protokoll ansehen“ in der Quelle „Geräte im Netz“ und am IT-Asset im Reiter „Meldungen“ (neue Oberfläche).
+- Angenommen wird nur, was von der IP-Adresse eines angelegten IT-Assets kommt; gespeichert wird höchstens 30 Tage und 2 GB.
+- Das Dashboard-Widget „Geräte mit Fehlermeldungen heute“ nennt die Geräte mit Fehlern seit Mitternacht.
+
+### Sicherheit
+- Neues Recht „IT: Geräte-Meldungen ansehen“ (mit Abteilung), anfangs nur für Administratoren und die IT-Bereichsverwaltung.
+- Kennwörter, Schlüssel und Token in Geräte-Meldungen werden schon beim Speichern unkenntlich gemacht.
+- Damit der PDH-Dienst Port 514 öffnen darf, ohne als root zu laufen, erhält er beim Update genau das Recht für Ports unter 1024.
+
 ## [0.82.431] – 2026-12-26
 
 ### Neu
