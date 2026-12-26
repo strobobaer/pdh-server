@@ -15,7 +15,7 @@ import (
 )
 
 // mcpSections: Abschnitte der Seite (?bereich=).
-var mcpSections = map[string]bool{"verbinden": true, "zugaenge": true, "schluessel": true, "alle": true, "protokoll": true}
+var mcpSections = map[string]bool{"verbinden": true, "zugaenge": true, "schluessel": true, "alle": true, "protokoll": true, "loeschen": true}
 
 // mcpConnView: Karte „Mit Claude verbinden“.
 type mcpConnView struct {
@@ -36,6 +36,8 @@ func (d MCPAccessData) Show(name string) bool {
 		return d.Section == name
 	}
 	switch name {
+	case "loeschen": // Löschanträge: nur im neuen Rahmen
+		return false
 	case "verbinden":
 		return d.Section == "verbinden"
 	case "detail":
@@ -123,7 +125,8 @@ func buildMCPTree(d *MCPAccessData, lang string) treeView {
 		return treeLeaf{ID: id, Title: title, URL: url, Icon: icon, Active: id == sel}
 	}
 	mine := areaGroup{ID: "g:mine", Name: l("Meine Zugänge"), Icon: "ti-key", URL: "/mcp-zugang?bereich=zugaenge",
-		Leaves: []treeLeaf{leaf("zugaenge", l("Übersicht"), "/mcp-zugang?bereich=zugaenge", "ti-list")}}
+		Leaves: []treeLeaf{leaf("zugaenge", l("Übersicht"), "/mcp-zugang?bereich=zugaenge", "ti-list"),
+			leaf("loeschen", l("Löschanträge"), "/mcp-zugang?bereich=loeschen", "ti-trash")}}
 	for _, t := range d.Tokens {
 		if !t.Active() {
 			continue // zurückgezogene und abgelaufene stehen nur in der Übersicht
@@ -166,6 +169,7 @@ func (h *Handler) mcpPageActs(r *http.Request, d *MCPAccessData) pageActs {
 	items := []ribbonItem{
 		areaGate(b.Lang, ribbonItem{Key: "mcp-connect", Label: l("Claude verbinden"), Icon: "ti-plug-connected", Href: "/mcp-zugang?bereich=verbinden"},
 			areaAct(b.Lang, d.Conn.CanConnect, l("KI-Zugang (MCP): Claude über die Anmeldung verbinden"))),
+		{Key: "mcp-deletes", Label: l("Löschanträge"), Icon: "ti-trash", Href: "/mcp-zugang?bereich=loeschen", Count: d.DeletesOpen},
 		{Key: "mcp-proposals", Label: l("KI-Vorschläge"), Icon: "ti-sparkles", Href: "/ki-vorschlaege", Count: d.Proposals},
 		areaGate(b.Lang, ribbonItem{Key: "mcp-log", Label: l("Protokoll"), Icon: "ti-history", Href: "/mcp-zugang?bereich=protokoll"},
 			areaAct(b.Lang, d.IsAdmin, l("KI-Zugang (MCP) verwalten"))),
@@ -176,7 +180,7 @@ func (h *Handler) mcpPageActs(r *http.Request, d *MCPAccessData) pageActs {
 
 // loadStatMCP: Widget „KI-Zugang“ – nur die eigenen gültigen Zugänge (wie „Meine Zugänge“).
 func loadStatMCP(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
-	var all, conns, soon int
+	var all, conns, soon, deletes int
 	if h.db != nil {
 		if !h.Mirror().On {
 			if err := mcpRevokeStale(ctx, h.db, uid); err != nil {
@@ -188,8 +192,16 @@ func loadStatMCP(h *Handler, ctx context.Context, uid string, _ WidgetInstance, 
 			FROM mcp_tokens WHERE user_id = $1::uuid AND revoked_at IS NULL AND expires_at > now()`, uid).Scan(&all, &conns, &soon); err != nil {
 			return nil, err
 		}
+		if err := h.db.QueryRow(ctx, `SELECT count(*) FROM mcp_delete_requests
+			WHERE user_id = $1::uuid AND decided_at IS NULL AND expires_at > now()`, uid).Scan(&deletes); err != nil {
+			return nil, err
+		}
 	}
-	return mcpStat(ctxLang(ctx), all, conns, soon), nil
+	d := mcpStat(ctxLang(ctx), all, conns, soon)
+	if deletes > 0 { // Bestätigen geht vor: Die Anträge verfallen nach 24 Stunden
+		d.Sub, d.Alert, d.URL = tr(ctxLang(ctx), "%d Löschanträge warten", deletes), true, "/mcp-zugang?bereich=loeschen"
+	}
+	return d, nil
 }
 
 func mcpStat(lang string, all, conns, soon int) statData {
