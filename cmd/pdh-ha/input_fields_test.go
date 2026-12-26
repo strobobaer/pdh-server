@@ -49,11 +49,32 @@ func TestGuardRestartHold(t *testing.T) {
 	if hold() {
 		t.Fatal("Sperre nicht gelöst")
 	}
+	// Eine liegengebliebene Stimmbitte (Partner war kurz weg), auch mit erteilter Stimme, sperrt nicht:
+	// solange der Partner aktiv zu sehen ist, führt sie zu keiner Übernahme.
 	d.mu.Lock()
-	d.carry.VotePending = 2
+	d.carry.VotePending, d.voteGranted = 2, 2
+	d.mu.Unlock()
+	if ok, _, r := d.restartGuard("j1", 1, ha.OpInstall); !ok || !hold() {
+		t.Fatalf("Partner zurück: ok=%v %q hold=%v", ok, r, hold())
+	}
+	d.restartRelease()
+	d.mu.Lock()
+	d.carry.HandoverPending = 2
 	d.mu.Unlock()
 	if ok, retry, r := d.restartGuard("j1", 1, ha.OpInstall); ok || !retry || hold() || !strings.Contains(r, "Rollenwechsel") {
-		t.Fatalf("während der Stimmbitte: ok=%v retry=%v %q", ok, retry, r)
+		t.Fatalf("während der Übergabe: ok=%v retry=%v %q", ok, retry, r)
+	}
+}
+
+// Ein schon gespeicherter langer Wartungsgrund wird im Herzschlag gekürzt.
+func TestStoredMaintWhyShortInHeartbeat(t *testing.T) {
+	d, _ := upFollower(t)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.p.Maint, d.p.MaintWhy = true, strings.Repeat("Fehler ", 40_000)
+	b, err := json.Marshal(d.heartbeatLocked(true, d.views, d.wall()))
+	if err != nil || len(b) > 4096 {
+		t.Fatalf("Herzschlag %d Bytes (%v)", len(b), err)
 	}
 }
 

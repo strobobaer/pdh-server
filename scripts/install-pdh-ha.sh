@@ -223,6 +223,14 @@ if (( unit_changed )); then
     printf '%s\n' "$unit" > "$unit_file"
     systemctl daemon-reload
 fi
+# Verbund-Update: Pakete und Bau haben gedauert - unmittelbar vor Tausch und Neustart noch einmal fragen
+# (Rueckgabe 3 = nicht einsetzen; den Wortlaut wertet pdh-ha aus).
+if [[ -n "${PDH_UPDATE_GUARD_JOB:-}" && -x /usr/local/bin/pdh-ha ]]; then
+    if ! guard_reason="$(/usr/local/bin/pdh-ha update guard --job "$PDH_UPDATE_GUARD_JOB" --term "${PDH_UPDATE_GUARD_TERM:-0}" --op "${PDH_UPDATE_GUARD_OP:-}" --restart 2>&1)"; then
+        echo "Abbruch: Auftrag nicht mehr gueltig: ${guard_reason}" >&2
+        exit 3
+    fi
+fi
 install -m 0755 "$built_bin" /usr/local/bin/pdh-ha.new
 mv -f /usr/local/bin/pdh-ha.new /usr/local/bin/pdh-ha
 (( ! install_built )) || rm -f "$prebuilt"

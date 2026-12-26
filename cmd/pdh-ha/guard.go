@@ -65,7 +65,9 @@ func (d *daemon) restartGuard(job string, term uint64, op string) (ok, retry boo
 	if !ok || d.p.Role != ha.Passive {
 		return ok, retry, reason
 	}
-	if d.carry.VotePending > d.p.Term || d.carry.HandoverPending != 0 {
+	// Eine offene Stimmbitte zählt nicht: Sie bleibt nach kurzer Abwesenheit des Partners stehen, und solange
+	// er aktiv zu sehen ist (oben geprüft), führt sie zu keiner Übernahme.
+	if d.carry.HandoverPending != 0 {
 		return false, true, "ein Rollenwechsel läuft"
 	}
 	d.restartHold = d.mono() + restartHoldMax

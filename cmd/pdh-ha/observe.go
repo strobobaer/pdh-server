@@ -360,7 +360,7 @@ func (d *daemon) pingRound(ctx context.Context, tick time.Duration) {
 func (d *daemon) heartbeatLocked(gw bool, views map[string]peerView, wall time.Time) message {
 	m := message{
 		T: "hb", ID: d.node.ID, Role: string(d.p.Role), Term: d.p.Term, Ver: d.version, Commit: d.commit,
-		DataCurrent: true, DataAssumed: true, Gateway: gw, Maint: d.p.Maint, MaintSeq: d.p.MaintSeq, MaintWhy: d.p.MaintWhy,
+		DataCurrent: true, DataAssumed: true, Gateway: gw, Maint: d.p.Maint, MaintSeq: d.p.MaintSeq, MaintWhy: ha.ShortWhy(d.p.MaintWhy),
 		PG: "unknown", PDH: "unknown", Disk: d.diskHBLocked(), Seq: d.nextSeq(), Wall: wall.UTC(),
 		HostID: d.hostID, ClusterVer: d.cl.Version,
 	}

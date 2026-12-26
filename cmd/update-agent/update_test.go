@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -1025,5 +1026,103 @@ func TestUpdateRequestGuardEnv(t *testing.T) {
 	}
 	if _, err := (updateRequest{GuardJob: "a b", GuardOp: "install"}).guardEnv(); err == nil {
 		t.Fatal("ungültige Kennung angenommen")
+	}
+}
+
+// Neustartschutz: nichts Langsames zwischen Freigabe und Neustart, gescheiterter Neustart stellt den alten Stand her.
+func TestInstallScriptGuardRestart(t *testing.T) {
+	const stub = "#!/usr/bin/env bash\n" +
+		"if [ \"$1 $2\" = 'update guard' ]; then echo \"$*\" >> \"$PDH_TEST_LOG\"; [ \"$3\" = --release ] && exit 0; n=$(grep -c '^update guard --job' \"$PDH_TEST_LOG\"); " +
+		"[ \"$n\" -le \"${PDH_TEST_GUARD_OK:-0}\" ] && exit 0; echo 'die Amtszeit hat gewechselt'; exit 3; fi\nexit 0\n"
+	const goStub = "#!/usr/bin/env bash\necho \"go $*\" >> \"$PDH_TEST_LOG\"\n[ \"$1\" = env ] && { echo go1.27.0; exit 0; }\n" +
+		"while [ $# -gt 0 ]; do if [ \"$1\" = -o ]; then printf '#!/bin/sh\\n' > \"$2\"; fi; shift; done\nexit 0\n"
+	// der erste "restart pdh" scheitert, wenn PDH_TEST_RESTART_FAIL gesetzt ist
+	const ctl = "#!/usr/bin/env bash\necho \"systemctl $*\" >> \"$PDH_TEST_LOG\"\n" +
+		"if [ \"$*\" = 'restart pdh' ] && [ -n \"${PDH_TEST_RESTART_FAIL:-}\" ] && [ ! -f \"$PWD/schon\" ]; then : > \"$PWD/schon\"; exit 1; fi\n" +
+		"case \"$1\" in is-enabled|is-active) exit 1;; esac\nexit 0\n"
+	// setup: zwei Stände; old ist das Ziel von --rollback, cur der bisherige
+	setup := func(env, haScript string) (e *finishEnv, repo, old, cur string) {
+		e = newFinishEnv(t)
+		repo = filepath.Join(e.dir, "repo")
+		files := map[string]string{filepath.Join(e.dir, "pdh-ha"): stub, filepath.Join(e.dir, "stubs", "go"): goStub, filepath.Join(e.dir, "stubs", "systemctl"): ctl}
+		if haScript != "" {
+			files[filepath.Join(repo, "scripts", "install-pdh-ha.sh")] = haScript
+		}
+		for p, c := range files {
+			if err := os.WriteFile(p, []byte(c), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		commit := func(name string) {
+			if err := os.WriteFile(filepath.Join(repo, name), []byte("1.0.0\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			for _, a := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", name}} {
+				c := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.autocrlf=false"}, a...)...)
+				if b, err := c.CombinedOutput(); err != nil {
+					t.Fatalf("git %v: %v %s", a, err, b)
+				}
+			}
+		}
+		commit("VERSION")
+		old = e.head(t)
+		commit("neu.txt")
+		cur = e.head(t)
+		e.put(t, "pdh", "bisher\n")
+		e.env = `PDH_UPDATE_GUARD_JOB=j1 PDH_UPDATE_GUARD_TERM=1 PDH_UPDATE_GUARD_OP=install PDH_SCHONER_RECORD="$PWD/record/s.txt" ` + env + ` `
+		return e, repo, old, cur
+	}
+	prog := func(repo string) string {
+		b, _ := os.ReadFile(filepath.Join(repo, "bin", "pdh"))
+		return string(b)
+	}
+
+	// zwischen Freigabe und "restart pdh" liegt nichts; pdh-ha bekommt den Auftrag, um selbst noch einmal zu fragen
+	e, _, old, _ := setup("PDH_TEST_GUARD_OK=9", "")
+	log, out, code := e.run(t, "0", "--rollback", old)
+	if code != 0 {
+		t.Fatalf("Lauf: %d %s\n%s", code, out, log)
+	}
+	if !regexp.MustCompile(`update guard --job [^\n]* --restart\nsystemctl restart pdh\n`).MatchString(log) {
+		t.Errorf("Schritte zwischen Freigabe und Neustart:\n%s", log)
+	}
+	if !regexp.MustCompile(`systemd-run [^\n]*pdh-ha-update[^\n]*PDH_UPDATE_GUARD_JOB=j1[^\n]*install-pdh-ha\.sh`).MatchString(log) {
+		t.Errorf("pdh-ha ohne Auftrag eingesetzt:\n%s", log)
+	}
+
+	// Neustart scheitert: bisheriges Programm und Quelltext zurück, erneut gestartet
+	e, repo, old, cur := setup("PDH_TEST_GUARD_OK=9 PDH_TEST_RESTART_FAIL=1", "")
+	log, out, code = e.run(t, "0", "--rollback", old)
+	if code == 0 || ha.InstallGuarded(out) || strings.Count(log, "systemctl restart pdh\n") != 2 {
+		t.Fatalf("Neustart gescheitert: %d %s\n%s", code, out, log)
+	}
+	if prog(repo) != "bisher\n" || e.head(t) != cur {
+		t.Errorf("nicht wiederhergestellt: %q %s", prog(repo), e.head(t))
+	}
+
+	// Vorab-Bau von pdh-ha gescheitert: nach der Freigabe wird nicht gebaut
+	e, _, old, _ = setup("PDH_TEST_GUARD_OK=9", "#!/usr/bin/env bash\necho \"install-pdh-ha $*\" >> \"$PDH_TEST_LOG\"\ncase \"$*\" in *--build-only*) exit 1;; esac\n")
+	log, out, code = e.run(t, "0", "--rollback", old)
+	if code != 0 || strings.Contains(log, "pdh-ha-update") {
+		t.Errorf("Bau nach der Freigabe: %d %s\n%s", code, out, log)
+	}
+
+	// gleicher Stand noch einmal: die Sicherung des wirklich laufenden Programms bleibt
+	e, repo, old, cur = setup("PDH_TEST_GUARD_OK=2", "")
+	e.put(t, "pdh.vorher", "echt alt\n")
+	e.put(t, ".previous-commit", old+"\n")
+	log, out, code = e.run(t, "0", "--rollback", cur)
+	if code == 0 || prog(repo) != "echt alt\n" {
+		t.Errorf("Sicherung überschrieben: %d %q %s\n%s", code, prog(repo), out, log)
+	}
+}
+
+// Als root nicht ausführbar: pdh-ha fragt nach Paketen und Bau, unmittelbar vor dem Tausch, erneut.
+func TestInstallPdhHaGuardOrder(t *testing.T) {
+	s := readRepoFile(t, "../../scripts/install-pdh-ha.sh")
+	guard := strings.Index(s, "update guard --job")
+	swap := strings.Index(s, `install -m 0755 "$built_bin"`)
+	if guard < 0 || guard > swap || guard < strings.LastIndex(s, "apt-get") || guard < strings.LastIndex(s, `build_pdh_ha "$build_dir`) {
+		t.Fatalf("Nachfrage nicht zwischen Paketen/Bau und Tausch: %d %d", guard, swap)
 	}
 }
