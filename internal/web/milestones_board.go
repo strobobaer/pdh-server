@@ -308,6 +308,9 @@ func (h *Handler) claimMilestoneReminder(ctx context.Context, now time.Time, x m
 	})
 }
 
+// msSendTimeout: Zeitgrenze je Versand (Mail und Chat), weit unter dem Anspruch auf die Zeile (msRetryAfter).
+var msSendTimeout = 2 * time.Minute
+
 type msOutbox struct {
 	mid, uid, due, claim string
 	missed, mailDone     bool
@@ -381,10 +384,17 @@ func (h *Handler) deliverMilestoneReminder(ctx context.Context, now time.Time, x
 	}
 	body := msReminderText(name, projectName, project, x.due, x.missed)
 	if !x.mailDone { // einmal je Zeile, auch wenn die Direktnachricht scheitert
-		h.mailSystemNotify(context.WithoutCancel(ctx), []string{x.uid}, body)
+		mctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), msSendTimeout)
+		h.mailSystemNotify(mctx, []string{x.uid}, body)
+		cancel()
 		h.msOutboxWrite(ctx, x, `UPDATE milestone_reminder_retry SET mail_done = TRUE`)
+		if !h.msMaySee(ctx, x.uid, project) { // der E-Mail-Aufruf kann gedauert haben
+			return
+		}
 	}
-	if h.systemChat(ctx, []string{x.uid}, body) > 0 {
+	cctx, cancel := context.WithTimeout(ctx, msSendTimeout)
+	defer cancel()
+	if h.systemChat(cctx, []string{x.uid}, body) > 0 {
 		h.msOutboxWrite(ctx, x, done)
 	}
 }

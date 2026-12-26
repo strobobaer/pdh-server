@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -423,5 +425,47 @@ func TestMilestonesReminderStops(t *testing.T) {
 				t.Errorf("%d Nachrichten, %d Zeilen", f.reminders(f.clerk), f.outbox())
 			}
 		})
+	}
+}
+
+// Die Sicht wird zwischen E-Mail und Direktnachricht noch einmal geprüft.
+func TestMilestonesReminderSightAfterMail(t *testing.T) {
+	f := newProjectFixture(t)
+	f.dueSoon(f.clerk)
+	name := "pr3_mail_" + f.sfx
+	f.exec(`CREATE FUNCTION ` + name + `() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+		IF NEW.milestone_id = '` + f.ms + `' AND NEW.mail_done AND NOT OLD.mail_done THEN
+			UPDATE users SET active = false WHERE id = '` + f.clerk + `'; END IF; RETURN NEW; END $$`)
+	f.exec(`CREATE TRIGGER ` + name + ` BEFORE UPDATE ON milestone_reminder_retry FOR EACH ROW EXECUTE FUNCTION ` + name + `()`)
+	t.Cleanup(func() {
+		_, _ = f.pool.Exec(context.Background(), `DROP TRIGGER IF EXISTS `+name+` ON milestone_reminder_retry`)
+		_, _ = f.pool.Exec(context.Background(), `DROP FUNCTION IF EXISTS `+name+`()`)
+	})
+	f.h.remindMilestones(f.ctx, f.noon())
+	if n := f.reminders(f.clerk); n != 0 {
+		t.Errorf("%d Nachrichten trotz entzogener Sicht", n)
+	}
+}
+
+// Ein hängender Versand endet weit vor dem Ende des Anspruchs auf die Zeile.
+func TestMilestonesReminderSendTimeout(t *testing.T) {
+	f := newProjectFixture(t)
+	f.dueSoon(f.clerk)
+	f.failChat(f.clerk, "PERFORM pg_sleep(20)")
+	old := msSendTimeout
+	msSendTimeout = time.Second
+	t.Cleanup(func() { msSendTimeout = old })
+	start := time.Now()
+	f.h.remindMilestones(f.ctx, f.noon())
+	if d := time.Since(start); d > 10*time.Second {
+		t.Errorf("Versand hing %v", d)
+	}
+	if f.outbox() != 1 {
+		t.Error("Zeile zum Nachreichen fehlt")
+	}
+	for _, call := range []string{"h.mailSystemNotify(mctx,", "h.systemChat(cctx,"} {
+		if !strings.Contains(funcBody(t, filepath.Join(f.cwd, "milestones_board.go"), "deliverMilestoneReminder"), call) {
+			t.Errorf("Versand ohne eigene Zeitgrenze: %s", call)
+		}
 	}
 }
