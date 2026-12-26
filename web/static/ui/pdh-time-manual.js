@@ -276,9 +276,13 @@
     }).join(''));
   }
   // decide: Vorschlag bestätigen (POST /confirm) oder ablehnen (Eintrag löschen); der Tag wird neu geladen.
-  function decide(id, ok) {
+  function decide(id, ok, confirmed) {
     if (pending > 0 || typeof window.pdhFormPost !== 'function') return;
-    if (!ok && !window.confirm(T('Vorschlag ablehnen? Der Eintrag wird gelöscht – du warst nicht dabei.'))) return;
+    if (!ok && !confirmed) {
+      var q = T('Vorschlag ablehnen? Der Eintrag wird gelöscht – du warst nicht dabei.');
+      (window.pdhConfirm ? window.pdhConfirm(q) : Promise.resolve(window.confirm(q))).then(function (yes) { if (yes) decide(id, ok, true); });
+      return;
+    }
     var win = winSeq, cur = st;
     var url = '/time/' + encodeURIComponent(id);
     jobStart(); draw();

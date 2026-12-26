@@ -100,7 +100,7 @@
     <div class="sso-row" style="margin-top:var(--sp-2)">
       <form method="post" action="/admin/sso/provider/{{.ID}}/check"><button class="btn btn-small" {{if $.Mirror}}disabled{{end}}><i class="ti ti-stethoscope"></i> {{t "Prüfen"}}</button></form>
       {{if .Checked}}<form method="post" action="/admin/sso/provider/{{.ID}}/test"><button class="btn btn-small" {{if $.Mirror}}disabled{{end}}><i class="ti ti-flask"></i> {{t "Anmeldung testen"}}</button></form>{{end}}
-      <form method="post" action="/admin/sso/provider/{{.ID}}/delete" data-confirm="{{t "Anbieter und alle Verbindungen löschen?"}}"><input type="hidden" name="confirm" value="1"><button class="btn btn-small btn-danger" {{if $.Mirror}}disabled{{end}}><i class="ti ti-trash"></i> {{t "Löschen"}}</button></form>
+      <form method="post" action="/admin/sso/provider/{{.ID}}/delete" data-pdh-confirm="{{t "Anbieter und alle Verbindungen löschen?"}}"><input type="hidden" name="confirm" value="1"><button class="btn btn-small btn-danger" {{if $.Mirror}}disabled{{end}}><i class="ti ti-trash"></i> {{t "Löschen"}}</button></form>
     </div>
     {{if eq $.CheckFor .ID}}{{template "sso-checks" $}}{{end}}
   </section>
@@ -166,7 +166,6 @@
 </div>
 <script>
 document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var v=b.getAttribute('data-copy');if(navigator.clipboard){navigator.clipboard.writeText(v)}})});
-document.querySelectorAll('form[data-confirm]').forEach(function(f){f.addEventListener('submit',function(e){if(!window.confirm(f.getAttribute('data-confirm')))e.preventDefault()})});
 </script>
 {{end}}
 
@@ -174,7 +173,7 @@ document.querySelectorAll('form[data-confirm]').forEach(function(f){f.addEventLi
 <div style="margin-top:var(--sp-3)" aria-live="polite">
   {{range .Checks}}<div class="sso-chk {{if .OK}}ok{{else if .Warn}}warn{{else}}bad{{end}}"><i class="ti {{if .OK}}ti-check{{else if .Warn}}ti-alert-circle{{else}}ti-x{{end}}"></i><div>{{t .Label}}{{if .Note}}<br><span>{{t .Note}}</span>{{end}}</div></div>{{end}}
   {{if and .ResetFor (eq .ResetFor .CheckFor)}}
-  <form method="post" action="/admin/sso/provider/{{.ResetFor}}/check" class="sso-warn" data-confirm="{{t "Alle Verbindungen dieses Anbieters löschen?"}}">
+  <form method="post" action="/admin/sso/provider/{{.ResetFor}}/check" class="sso-warn" data-pdh-confirm="{{t "Alle Verbindungen dieses Anbieters löschen?"}}">
     <p>{{t "Der Tenant hat gewechselt. Gespeichert wird erst, wenn die Verbindungen dieses Anbieters gelöscht werden"}}: {{.ResetN}}</p>
     <input type="hidden" name="confirm_reset" value="1">
     <button class="btn btn-small btn-danger" {{if .Mirror}}disabled{{end}}><i class="ti ti-trash"></i> {{t "Verbindungen löschen und Prüfung speichern"}}</button>

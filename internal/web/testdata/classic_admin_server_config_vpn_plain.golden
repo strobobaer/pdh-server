@@ -301,7 +301,7 @@
     
     
     
-      <label class="sc-sub"><input type="checkbox" name="new_jwt" value="1" onchange="if(this.checked&&!confirm('Neuen Anmelde-Schlüssel erzeugen? Nach dem Neustart müssen sich alle neu anmelden. Ist der Schlüssel für Portal-Passwörter leer, brauchen ESPPDH-Geräte vor dem nächsten Bau der Firmware je ein neues MQTT-Kennwort.'))this.checked=false"> Neuen Anmelde-Schlüssel erzeugen</label>
+      <label class="sc-sub"><input type="checkbox" name="new_jwt" value="1" onchange="if(this.checked){var b=this;b.checked=false;pdhConfirm('Neuen Anmelde-Schlüssel erzeugen? Nach dem Neustart müssen sich alle neu anmelden. Ist der Schlüssel für Portal-Passwörter leer, brauchen ESPPDH-Geräte vor dem nächsten Bau der Firmware je ein neues MQTT-Kennwort.').then(function(ok){b.checked=ok===true})}"> Neuen Anmelde-Schlüssel erzeugen</label>
     
   </div>
 </form>

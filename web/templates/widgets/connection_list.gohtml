@@ -249,8 +249,8 @@ async function toggleConnFromRow(row, direction){
   }
 }
 
-function deleteConnFromRow(row, direction){
-  if(!confirm('Verbindung "' + row.dataset.connName + '" wirklich löschen?')) return;
+async function deleteConnFromRow(row, direction){
+  if(!(await pdhConfirm('Verbindung "' + row.dataset.connName + '" wirklich löschen?'))) return;
   const form = document.createElement('form');
   form.method = 'POST';
   form.action = '/' + direction + '/connections/' + row.dataset.connId + '/delete-web';

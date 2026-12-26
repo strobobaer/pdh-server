@@ -141,11 +141,11 @@ html[data-style="fiori"] ewt-install-dialog,html[data-style="fiori"] ewt-no-port
     <div class="esp-actions">
       <a class="btn" href="/import/esppdh/{{.Dev.ID}}/config.yaml"><i class="ti ti-file-download" aria-hidden="true"></i> Konfiguration (YAML, ohne Kennwörter)</a>
       {{if .CanEdit}}
-      <form method="POST" action="/import/esppdh/{{.Dev.ID}}/lock"{{if not .Dev.Locked}} onsubmit="return confirm('Gerät sperren? Es wird sofort vom Broker getrennt und kann sich nicht mehr anmelden.')"{{end}}>
+      <form method="POST" action="/import/esppdh/{{.Dev.ID}}/lock"{{if not .Dev.Locked}} data-pdh-confirm="Gerät sperren? Es wird sofort vom Broker getrennt und kann sich nicht mehr anmelden."{{end}}>
         {{if .Dev.Locked}}<input type="hidden" name="locked" value="0"><button type="submit" class="btn"><i class="ti ti-lock-open" aria-hidden="true"></i> Entsperren</button>
         {{else}}<input type="hidden" name="locked" value="1"><button type="submit" class="btn"><i class="ti ti-lock" aria-hidden="true"></i> Sperren</button>{{end}}
       </form>
-      <form method="POST" action="/import/esppdh/{{.Dev.ID}}/password" onsubmit="return confirm('Neues MQTT-Kennwort vergeben? Das Gerät wird sofort getrennt und braucht danach eine neue Firmware.')">
+      <form method="POST" action="/import/esppdh/{{.Dev.ID}}/password" data-pdh-confirm="Neues MQTT-Kennwort vergeben? Das Gerät wird sofort getrennt und braucht danach eine neue Firmware.">
         <button type="submit" class="btn"><i class="ti ti-key" aria-hidden="true"></i> Neues MQTT-Kennwort</button>
       </form>
       {{end}}
@@ -218,7 +218,7 @@ function espAddBlock(){
 }
 function espRemove(btn){
   const b = btn.closest('.esp-block');
-  if(b && confirm('Baustein entfernen? Er ist erst nach dem Speichern weg.')){ b.remove(); espEmpty(); }
+  if(b) pdhConfirm('Baustein entfernen? Er ist erst nach dem Speichern weg.').then(function(ok){ if(ok){ b.remove(); espEmpty(); } });
 }
 function espMove(btn, dir){
   const b = btn.closest('.esp-block'); if(!b) return;

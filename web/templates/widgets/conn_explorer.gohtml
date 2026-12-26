@@ -89,7 +89,7 @@ window.pdhExplorer = (function(){
   // post(url, data, frage): zeigt die Rückfrage, hängt confirm=1 an und liefert die Antwort als JSON.
   // Bei Abbruch der Rückfrage: null. Bei Fehler wird eine Error mit der Meldung des Servers geworfen.
   async function post(url, data, frage){
-    if(frage && !window.confirm(frage)) return null;
+    if(frage && !(await pdhConfirm(frage))) return null;
     const body = new URLSearchParams();
     Object.keys(data || {}).forEach(function(k){ if(data[k] != null) body.append(k, data[k]); });
     body.set('confirm', '1');

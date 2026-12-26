@@ -511,7 +511,7 @@
   }
   async function emDeleteImpl(btn){
     const row = btn.closest('tr');
-    if(!confirm('Messstelle „' + row.dataset.key + '“ wirklich löschen? Ihre Minutenwerte werden mit gelöscht.')) return;
+    if(!(await pdhConfirm('Messstelle „' + row.dataset.key + '“ wirklich löschen? Ihre Minutenwerte werden mit gelöscht.'))) return;
     flash('');
     try{
       await post('/energy/meters/' + row.dataset.id + '/delete-web');
@@ -597,7 +597,7 @@
   window.evReset = btn => evReload(evBox(btn));
   window.evDelete = async function(btn){
     const tr = btn.closest('tr'), box = evBox(btn);
-    if(!confirm('Geplante Fassung ab ' + tr.querySelector('[data-label="Gültig ab"]').textContent.trim() + ' löschen?')) return;
+    if(!(await pdhConfirm('Geplante Fassung ab ' + tr.querySelector('[data-label="Gültig ab"]').textContent.trim() + ' löschen?'))) return;
     try{
       await post('/energy/meters/' + box.dataset.meter + '/versions/' + tr.dataset.vid + '/delete-web');
       evReload(box, 'Geplante Fassung gelöscht.');
@@ -955,7 +955,7 @@
   }
   async function emDeleteImpl(btn){
     const row = btn.closest('tr');
-    if(!confirm('Messstelle „' + row.dataset.key + '“ wirklich löschen? Ihre Minutenwerte werden mit gelöscht.')) return;
+    if(!(await pdhConfirm('Messstelle „' + row.dataset.key + '“ wirklich löschen? Ihre Minutenwerte werden mit gelöscht.'))) return;
     flash('');
     try{
       await post('/energy/meters/' + row.dataset.id + '/delete-web');
@@ -1041,7 +1041,7 @@
   window.evReset = btn => evReload(evBox(btn));
   window.evDelete = async function(btn){
     const tr = btn.closest('tr'), box = evBox(btn);
-    if(!confirm('Geplante Fassung ab ' + tr.querySelector('[data-label="Gültig ab"]').textContent.trim() + ' löschen?')) return;
+    if(!(await pdhConfirm('Geplante Fassung ab ' + tr.querySelector('[data-label="Gültig ab"]').textContent.trim() + ' löschen?'))) return;
     try{
       await post('/energy/meters/' + box.dataset.meter + '/versions/' + tr.dataset.vid + '/delete-web');
       evReload(box, 'Geplante Fassung gelöscht.');

@@ -12,7 +12,7 @@
     
     
     <button type="button" class="btn btn-small" onclick="openEditEntry('e1','','','')"><i class="ti ti-edit"></i> Bearbeiten</button>
-    <button type="button" class="btn btn-small" style="color:var(--red)" onclick="if(confirm('Eintrag löschen?')){this.disabled=true;const b=this;fetch('/time/e1/delete-web',{method:'DELETE'}).then(res=>{if(!res.ok){b.disabled=false;pdhTimeDeleteFailed(res);return;}const r=document.getElementById('entry-e1');if(r){if(r.nextElementSibling&&r.nextElementSibling.classList.contains('rx-panel'))r.nextElementSibling.remove();r.remove()}})}"><i class="ti ti-trash"></i> Löschen</button>
+    <button type="button" class="btn btn-small" style="color:var(--red)" data-pdh-confirm="Eintrag löschen?" onclick="this.disabled=true;const b=this;fetch('/time/e1/delete-web',{method:'DELETE'}).then(res=>{if(!res.ok){b.disabled=false;pdhTimeDeleteFailed(res);return;}const r=document.getElementById('entry-e1');if(r){if(r.nextElementSibling&&r.nextElementSibling.classList.contains('rx-panel'))r.nextElementSibling.remove();r.remove()}})"><i class="ti ti-trash"></i> Löschen</button>
     
     
   </template>
@@ -31,7 +31,7 @@
     
     
     <button type="button" class="btn btn-small" onclick="openEditEntry('e2','','','')"><i class="ti ti-edit"></i> Bearbeiten</button>
-    <button type="button" class="btn btn-small" style="color:var(--red)" onclick="if(confirm('Eintrag löschen?')){this.disabled=true;const b=this;fetch('/time/e2/delete-web',{method:'DELETE'}).then(res=>{if(!res.ok){b.disabled=false;pdhTimeDeleteFailed(res);return;}const r=document.getElementById('entry-e2');if(r){if(r.nextElementSibling&&r.nextElementSibling.classList.contains('rx-panel'))r.nextElementSibling.remove();r.remove()}})}"><i class="ti ti-trash"></i> Löschen</button>
+    <button type="button" class="btn btn-small" style="color:var(--red)" data-pdh-confirm="Eintrag löschen?" onclick="this.disabled=true;const b=this;fetch('/time/e2/delete-web',{method:'DELETE'}).then(res=>{if(!res.ok){b.disabled=false;pdhTimeDeleteFailed(res);return;}const r=document.getElementById('entry-e2');if(r){if(r.nextElementSibling&&r.nextElementSibling.classList.contains('rx-panel'))r.nextElementSibling.remove();r.remove()}})"><i class="ti ti-trash"></i> Löschen</button>
     
     
   </template>

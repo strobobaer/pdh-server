@@ -356,8 +356,11 @@
       if (view.part !== 'body') { say(T('Wähle zuerst eine Seite.'), true); return; }
       stash();
       var n = S.pages[view.page].length;
-      if (n && !G.confirm(T('Die Seite hat {n} Objekte. Wirklich entfernen?').replace('{n}', n))) return;
-      S.pages.splice(view.page, 1); S.ext.splice(view.page, 1); view.page = Math.max(0, view.page - 1); setDirty(true); build();
+      var drop = function () { S.pages.splice(view.page, 1); S.ext.splice(view.page, 1); view.page = Math.max(0, view.page - 1); setDirty(true); build(); };
+      if (!n) { drop(); return; }
+      // Rückfrage im PDH-Fenster; ohne das Fenster (Logiktests) fragt der Browser
+      var q = T('Die Seite hat {n} Objekte. Wirklich entfernen?').replace('{n}', n);
+      (G.pdhConfirm ? G.pdhConfirm(q) : Promise.resolve(G.confirm(q))).then(function (ok) { if (ok) drop(); });
     });
     tabsEl.appendChild(rm);
     tabsEl.appendChild(el('span', 'df-sep'));

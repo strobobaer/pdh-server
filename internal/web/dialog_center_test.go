@@ -54,65 +54,78 @@ func TestDialogWiring(t *testing.T) {
 	}
 }
 
-// Kein neues Browserfenster confirm(): In den ausgelagerten Skripten bleiben nur die geprüften Stellen (laufen über die
-// Abfangfunktion in pdh-dialog.js); in den Vorlagen sinkt die Zahl der Inline-Abfragen nur noch.
-func TestNoNativeConfirmRatchet(t *testing.T) {
-	re := regexp.MustCompile(`(^|[^A-Za-z_.])confirm\(|window\.confirm\(`)
-	files, _ := filepath.Glob(filepath.Join("..", "..", "web", "static", "ui", "*.js"))
-	total := 0
-	for _, f := range files {
-		b, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		total += len(re.FindAllIndex(b, -1))
-	}
-	if total > 15 {
-		t.Errorf("web/static/ui: %d confirm()-Aufrufe (höchstens 15, bitte pdhConfirm oder data-pdh-confirm nutzen)", total)
-	}
-	inline := regexp.MustCompile(`on(submit|click)="return confirm\(`)
-	data := 0
-	n := 0
-	_ = filepath.Walk(filepath.Join("..", "..", "web", "templates"), func(p string, fi os.FileInfo, err error) error {
-		if err != nil || fi.IsDir() || !strings.HasSuffix(p, ".gohtml") {
-			return nil
-		}
-		b, _ := os.ReadFile(p)
-		n += len(inline.FindAllIndex(b, -1))
-		data += strings.Count(string(b), "data-pdh-confirm=")
-		return nil
-	})
-	if n > 24 {
-		t.Errorf("Vorlagen: %d Inline-Abfragen mit confirm( (höchstens 24, bitte data-pdh-confirm nutzen)", n)
-	}
-	if data < 140 {
-		t.Errorf("Vorlagen: nur %d data-pdh-confirm", data)
-	}
+// Kein neues confirm(): Rückfragen laufen ausdrücklich über data-pdh-confirm, hx-confirm, pdhConfirm (mit await/then)
+// oder onsubmit="return pdhSubmitAsk(event, …)". Das Browserfenster window.confirm bleibt nur an diesen Stellen
+// (Rückfall ohne pdh-dialog.js auf eigenständigen Seiten und in Logiktests; pdh-settings.js fragt mitten im Senden, pdh-book.js hält mit dem Fenster die laufende Buchung an
+// und braucht die Antwort sofort). Neue Stellen nicht eintragen, sondern umstellen.
+var allowedConfirm = map[string]int{
+	"static/ui/pdh-designer-form.js": 1,
+	"static/ui/pdh-designer-slide.js": 1,
+	"static/ui/pdh-book.js": 2,
+	"static/ui/pdh-frame.js": 1,
+	"static/ui/pdh-protocol.js": 1,
+	"static/ui/pdh-raster.js": 1,
+	"static/ui/pdh-settings.js": 1,
+	"static/ui/pdh-signature.js": 1,
+	"static/ui/pdh-std.js": 1,
+	"static/ui/pdh-stocktake.js": 1,
+	"static/ui/pdh-time-manual.js": 1,
+	"templates/widgets/completion_wizard.gohtml": 1,
 }
 
-// window.confirm antwortet im PDH erst nach der Frage: erneut ausgelöst wird immer am ursprünglichen Ziel (am Lauscher
-// window/document fehlte dem Ereignis das Ziel, nichts geschah), und niemand darf die Antwort als Wert verwenden
-// (dafür pdhConfirm).
-func TestConfirmReplayOnOriginalTarget(t *testing.T) {
-	js := uiFile(t, "pdh-dialog.js")
-	if strings.Contains(js, "currentTarget ||") || !strings.Contains(js, "var el = ev && ev.target;") {
-		t.Error("pdh-dialog.js: confirm muss am ursprünglichen Ziel (ev.target) neu auslösen")
-	}
-	asValue := regexp.MustCompile(`(=|\?|:)\s*(window\.)?\bconfirm\(`)
-	for _, dir := range []string{"templates", filepath.Join("static", "ui")} {
-		_ = filepath.Walk(filepath.Join("..", "..", "web", dir), func(p string, fi os.FileInfo, err error) error {
-			if err != nil || fi.IsDir() || !(strings.HasSuffix(p, ".gohtml") || strings.HasSuffix(p, ".js")) {
+var confirmCall = regexp.MustCompile(`(^|[^A-Za-z0-9_$])confirm\s*\(`)
+
+// In Go-Dateien nur Skripttext (window.confirm(, „return confirm(“), nicht Go-Methoden namens confirm.
+var confirmInGo = regexp.MustCompile(`window\.confirm\s*\(|[" ;{!]confirm\s*\(`)
+
+func TestNoNewConfirmCalls(t *testing.T) {
+	found := map[string]int{}
+	root := filepath.Join("..", "..", "web")
+	for _, dir := range []string{filepath.Join(root, "templates"), filepath.Join(root, "static", "ui"), "."} {
+		err := filepath.Walk(dir, func(p string, fi os.FileInfo, err error) error {
+			if err != nil {
+				return err
+			}
+			n := fi.Name()
+			if fi.IsDir() || strings.HasSuffix(n, "_test.go") || strings.HasSuffix(n, ".test.mjs") ||
+				!(strings.HasSuffix(n, ".gohtml") || strings.HasSuffix(n, ".js") || (dir == "." && strings.HasSuffix(n, ".go"))) ||
+				strings.Contains(filepath.ToSlash(p), "testdata/") {
 				return nil
 			}
-			b, _ := os.ReadFile(p)
+			b, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
 			for _, line := range strings.Split(string(b), "\n") {
-				if strings.HasPrefix(strings.TrimSpace(line), "//") || !asValue.MatchString(line) || strings.Contains(line, "typeof window.confirm") {
+				if strings.HasPrefix(strings.TrimSpace(line), "//") {
 					continue
 				}
-				t.Errorf("%s: confirm() als Wert – bitte pdhConfirm: %s", p, strings.TrimSpace(line))
+				re := confirmCall
+				if strings.HasSuffix(n, ".go") {
+					re = confirmInGo
+				}
+				if c := len(re.FindAllString(line, -1)); c > 0 {
+					rel, _ := filepath.Rel(root, p)
+					found[filepath.ToSlash(rel)] += c
+				}
 			}
 			return nil
 		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for f, n := range found {
+		if n > allowedConfirm[f] {
+			t.Errorf("%s: %d× confirm( (erlaubt %d) – data-pdh-confirm, pdhConfirm oder pdhSubmitAsk nutzen", f, n, allowedConfirm[f])
+		}
+	}
+	js := uiFile(t, "pdh-dialog.js")
+	if regexp.MustCompile(`window\.confirm\s*=|window\.event`).MatchString(js) {
+		t.Error("pdh-dialog.js: window.confirm nicht ersetzen und keine Ereignisse erneut auslösen")
+	}
+	if !strings.Contains(js, "window.pdhSubmitAsk") {
+		t.Error("pdh-dialog.js ohne pdhSubmitAsk")
 	}
 }
 

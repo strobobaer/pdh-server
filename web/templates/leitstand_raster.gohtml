@@ -25,7 +25,7 @@ window.addEventListener('load', function () {
   // dieses Leitstands – eigene, deutliche Rückfrage statt der Frage der Startseite.
   var base = {{.WidgetBase}};
   window.dwReset = async function () {
-    if (!confirm({{t "Aufbau dieses Leitstands auf den Aufbau ab Werk zurücksetzen (Neu anlegen, Vorgänge, Zeitstrahl)? Das gilt sofort für alle Bildschirme dieses Leitstands; Hinweistexte, Webseiten und Dokumente darin gehen verloren."}})) return;
+    if (!(await pdhConfirm({{t "Aufbau dieses Leitstands auf den Aufbau ab Werk zurücksetzen (Neu anlegen, Vorgänge, Zeitstrahl)? Das gilt sofort für alle Bildschirme dieses Leitstands; Hinweistexte, Webseiten und Dokumente darin gehen verloren."}}))) return;
     try {
       var r = await fetch(base + '/widgets', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({reset: true}), credentials: 'same-origin'});
       var j = await r.json().catch(function () { return {}; });

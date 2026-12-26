@@ -142,7 +142,7 @@
     </div></div>
   <div class="cc-acts">
     <button type="button" class="btn btn-icon" title="Bearbeiten" onclick="ccToggle('cc-{{$c.ID}}')"><i class="ti ti-edit"></i></button>
-    <form method="post" action="/core/costcenters/{{$c.ID}}/active" {{if $c.Active}}onsubmit="return confirm('Kostenstelle {{$c.Number}} deaktivieren?{{if $c.Children}} Ihre Unterstellen werden mit deaktiviert.{{end}}')"{{end}}>
+    <form method="post" action="/core/costcenters/{{$c.ID}}/active" {{if $c.Active}}data-pdh-confirm="Kostenstelle {{$c.Number}} deaktivieren?{{if $c.Children}} Ihre Unterstellen werden mit deaktiviert.{{end}}"{{end}}>
       <input type="hidden" name="on" value="{{if $c.Active}}0{{else}}1{{end}}">
       <button class="btn btn-icon" title="{{if $c.Active}}Deaktivieren{{else}}Wieder aktivieren{{end}}"><i class="ti {{if $c.Active}}ti-eye-off{{else}}ti-eye{{end}}"></i></button>
     </form>

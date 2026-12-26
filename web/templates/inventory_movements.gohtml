@@ -93,7 +93,7 @@
         <p>{{t "Vorher"}}: {{.OrigPerson}}{{with .OrigCostCenter}} · {{.}}{{end}}{{with .OrigInfra}} · {{t .}}{{end}}</p>
       </div>{{end}}
       {{with $.Storno.Hint}}<p class="mb-hint">{{t .}}</p>{{end}}
-      {{if $.Storno.Allowed}}<form class="lb-storno" method="post" action="/inventory/movements/{{$sel.ID}}/storno" data-confirm="{{if $.Storno.Negative}}{{$.Storno.Negative}}{{else if $.Storno.Transfer}}{{t "Umlagerung stornieren? Beide Seiten werden gegengebucht."}}{{else}}{{t "Buchung stornieren? Es wird eine Gegenbuchung angelegt."}}{{end}}" onsubmit="return confirm(this.dataset.confirm)">
+      {{if $.Storno.Allowed}}<form class="lb-storno" method="post" action="/inventory/movements/{{$sel.ID}}/storno" data-pdh-confirm="{{if $.Storno.Negative}}{{$.Storno.Negative}}{{else if $.Storno.Transfer}}{{t "Umlagerung stornieren? Beide Seiten werden gegengebucht."}}{{else}}{{t "Buchung stornieren? Es wird eine Gegenbuchung angelegt."}}{{end}}">
         <h3>{{t "Stornieren"}}</h3>
         <input type="hidden" name="sel" value="{{$sel.ID}}"><input type="hidden" name="back" value="{{$.Back}}">
         <label>{{t "Grund (Pflicht)"}}<textarea class="form-input" name="reason" rows="2" required maxlength="200" data-rec-field="storno"></textarea></label>

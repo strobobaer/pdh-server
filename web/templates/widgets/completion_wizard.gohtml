@@ -872,6 +872,8 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     const inp = $('cw-ck-val'); if(inp) inp.focus();
   }
   $('cw-ck').addEventListener('click', e => { const b = e.target.closest('[data-ck]'); if(!b || !S || !S.ck) return; S.ck.idx = +b.dataset.ck; show(-1); });
+  // Rückfrage im PDH-Fenster; Terminal und Leitstand laden es nicht, dort fragt der Browser
+  const cwAsk = q => window.pdhConfirm ? window.pdhConfirm(q) : Promise.resolve(window.confirm(q));
   async function ckGo(d){
     const ck = S.ck;
     ckRead();
@@ -880,7 +882,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       const c = ck.items[ck.idx], err = ckError(c);
       if(err){ msg('err', err); return; }
       if(ckRange(c) === false && c.confirmed !== c.value){
-        if(!confirm(F({{t "„%s“: %s liegt außerhalb von Min/Max. Trotzdem so übernehmen?"}}, c.label, c.value + (c.unit ? ' ' + c.unit : '')))) return;
+        if(!(await cwAsk(F({{t "„%s“: %s liegt außerhalb von Min/Max. Trotzdem so übernehmen?"}}, c.label, c.value + (c.unit ? ' ' + c.unit : '')))) || S.ck !== ck) return;
         c.confirmed = c.value;
       }
       const saveErr = await ckSave(c);
@@ -954,11 +956,11 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
         }catch(e){ fileErr = F({{t "Abgeschlossen, aber die Datei wurde nicht gespeichert: %s"}}, e.message); }
       }
       // Folgen der Prüfung: Ticket zu Mängeln, Nachfolger für den gewechselten Schlauch
-      const finishUp = () => {
+      const finishUp = async () => {
         if(S === cur) cwClose();
         const c = json.check;
-        if(c && c.successor_url && confirm({{t "Neuer Schlauch eingebaut? Dann jetzt den Nachfolger anlegen."}})){ location.href = c.successor_url; return; }
-        if(c && c.defects && !cur.token && typeof pdhCreate === 'function' && confirm({{t "Mängel gefunden – gleich ein Ticket anlegen?"}})){
+        if(c && c.successor_url && await cwAsk({{t "Neuer Schlauch eingebaut? Dann jetzt den Nachfolger anlegen."}})){ location.href = c.successor_url; return; }
+        if(c && c.defects && !cur.token && typeof pdhCreate === 'function' && await cwAsk({{t "Mängel gefunden – gleich ein Ticket anlegen?"}})){
           pdhCreate('ticket', {infra_id: c.infra_id, infra_label: c.infra_name, onDone: reload});
           return;
         }

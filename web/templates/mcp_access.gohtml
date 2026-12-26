@@ -158,7 +158,7 @@
   <i class="ti ti-{{if .Connector}}plug-connected{{else}}key{{end}}" aria-hidden="true"></i>
   <div class="mcp-name"><b>{{if $neu}}<a href="/mcp-zugang?zugang={{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</b>
     <span>{{.UserName}} · {{if .Connector}}{{t "Verbindung"}}{{else}}{{.Prefix}}…{{end}} · {{if .CanWrite}}<b>{{t "lesen und schreiben"}}</b>{{else}}{{t "nur lesen"}}{{end}} · {{t "angelegt"}} {{.Created.Format "02.01.2006"}} · {{if .Revoked}}{{t "zurückgezogen"}}{{else if .Active}}{{t "gültig bis"}} {{.Expires.Format "02.01.2006"}}{{else}}{{t "abgelaufen"}}{{end}}{{if .LastUsed}} · {{t "zuletzt genutzt"}} {{.LastUsed.Format "02.01.2006 15:04"}}{{end}}</span></div>
-  {{if .Active}}<form method="post" action="/mcp-zugang/{{.ID}}/revoke" onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "Zugangsschlüssel zurückziehen? Programme damit verlieren sofort den Zugang."}}">{{if $neu}}<input type="hidden" name="zurueck" value="{{$zurueck}}">{{end}}<button type="submit" class="btn btn-small"><i class="ti ti-ban"></i> {{t "Zurückziehen"}}</button></form>{{end}}
+  {{if .Active}}<form method="post" action="/mcp-zugang/{{.ID}}/revoke" data-pdh-confirm="{{t "Zugangsschlüssel zurückziehen? Programme damit verlieren sofort den Zugang."}}">{{if $neu}}<input type="hidden" name="zurueck" value="{{$zurueck}}">{{end}}<button type="submit" class="btn btn-small"><i class="ti ti-ban"></i> {{t "Zurückziehen"}}</button></form>{{end}}
 </div>
 {{end}}{{end}}
 

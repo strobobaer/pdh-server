@@ -8,8 +8,8 @@
 //   data-pdh-confirm="Titel? Beschreibung …" an Formular, Knopf oder Link (optional data-pdh-confirm-ok="Löschen",
 //     data-pdh-confirm-danger="1|0", data-pdh-confirm-title="…")
 //   hx-confirm="…" an htmx-Elementen (Ereignis htmx:confirm)
-//   window.confirm(…) in alten Inline-Handlern (onsubmit/onclick/onchange): wird abgefangen, das Fenster gezeigt und die
-//     Aktion nach „Ja“ erneut ausgelöst; ohne Ereignis (Zeitgeber o. Ä.) gilt das Browserfenster.
+//   onsubmit="return pdhSubmitAsk(event, '…?')", wenn die Frage erst beim Absenden feststeht.
+//   window.confirm bleibt das Browserfenster (sofortige Antwort); keine neuen Aufrufe (TestNoNewConfirmCalls).
 // Texte kommen über pdhT() aus dem Datenblock pdh-boot, das Logo aus PDH_BOOT.brandLogo – keine Vorlagen-Syntax hier.
 (function () {
   'use strict';
@@ -174,81 +174,22 @@
     ask(d).then(function (ok) { if (ok) e.detail.issueRequest(true); else cancelled(el); });
   });
 
-  // ---- window.confirm in alten Inline-Handlern -------------------------------------------------------------------------
-  // Die Antwort kommt erst nach der Frage: zunächst „false“, nach „Ja“ dieselbe Aktion erneut auslösen – immer am
-  // ursprünglichen Ziel (ev.target), nie am Lauscher (bei window/document fehlte dem neuen Ereignis das Ziel und nichts
-  // geschah). Ein „Ja“ gilt nur für genau die gefragte Stelle (Lauscher-Element, Aufrufstelle, Fragetext) und nur, solange
-  // der Datensatz derselbe ist. Schon bejahte Fragen desselben Ablaufs gelten beim erneuten Auslösen, auch mehrere
-  // nacheinander. Ein Ergebnis als Wert (OK = …, Abbrechen = …) kann dieser Weg nicht liefern: dafür pdhConfirm().
-  var nativeConfirm = typeof window.confirm === 'function' ? window.confirm.bind(window) : null;
-  var open_ = null;  // beim erneuten Auslösen: noch nicht verbrauchte Zusagen {msg, cur, at}
-  var chain = null;  // beim erneuten Auslösen: alle Zusagen
-  function callSite() { // Zeile im Aufrufer von confirm (Chrome/Edge mit Kopfzeile „Error“, Firefox ohne)
-    var l = String(new Error().stack || '').split('\n').filter(function (x) { return x && !/^\w*Error\b/.test(x); });
-    return l[2] || ''; // [0] = callSite, [1] = confirm, [2] = Aufrufer
-  }
-  // Woran der Datensatz hängt: Seite, Merkmale am Element, an seinem Formular und an seiner Zeile, versteckte Felder
-  // (sichtbare Felder nicht: hinter dem Fenster ändert sie niemand, außer laufende Anzeigen wie Uhrzeiten)
-  function stamp(el) {
-    var out = [W.location ? W.location.pathname + W.location.search : ''];
-    var form = el.form || (el.closest && el.closest('form'));
-    var row = el.closest && el.closest('[data-id],[data-key],[data-row],tr');
-    [el, form, row].forEach(function (n) {
-      if (!n || !n.attributes) return;
-      Array.prototype.forEach.call(n.attributes, function (a) {
-        if (/^(id|name|value|href|action|formaction|hx-(get|post|put|patch|delete|vals)|data-(?!rec-dirty|pdh-).*)$/.test(a.name)) out.push(a.name + '=' + a.value);
-      });
-    });
-    if (form && form.elements) Array.prototype.forEach.call(form.elements, function (f) {
-      if (f.name && f.type === 'hidden') out.push(f.name + ':' + f.value);
-    });
-    return JSON.stringify(out);
-  }
-  window.confirm = function (msg) {
-    msg = String(msg == null ? '' : msg);
-    var ev = window.event;
-    var el = ev && ev.target;
-    var key = { msg: msg, cur: ev ? ev.currentTarget : null, at: callSite() };
-    if (open_) {
-      for (var i = 0; i < open_.length; i++) {
-        var k = open_[i];
-        if (k.msg === msg && k.cur === key.cur && k.at === key.at) { open_.splice(i, 1); return true; }
+  // ---- Formulare, deren Frage erst beim Absenden feststeht: onsubmit="return pdhSubmitAsk(event, '…?')" ----------------
+  // Leere Frage: nichts zu fragen. Nach „Ja“ wird dasselbe Formular mit demselben Knopf abgesendet.
+  window.pdhSubmitAsk = function (e, msg) {
+    var f = e.target;
+    if (!msg || released.has(f)) return true;
+    e.preventDefault(); e.stopImmediatePropagation();
+    var sub = e.submitter || null;
+    ask(describe(String(msg), { ok: sub ? (sub.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 24) : '' })).then(function (ok) {
+      if (!ok) { cancelled(f); return; }
+      if (f.isConnected === false) { // inzwischen neu geladen: nicht still verschlucken
+        cancelled(f);
+        if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('error', T('Nicht ausgeführt'));
+        return;
       }
-      // Ein zweiter Lauscher fragt während des erneuten Auslösens: nie durch die Zusage freigegeben. Sofort im
-      // Browserfenster fragen – ein weiteres Auslösen ließe den ersten Lauscher doppelt handeln.
-      if (chain.some(function (c) { return c.cur !== key.cur || (c.msg === msg && c.at !== key.at); }))
-        return nativeConfirm ? nativeConfirm(msg) : false;
-    }
-    if (!ev || !el || !ev.type || !el.dispatchEvent) return nativeConfirm ? nativeConfirm(msg) : false;
-    var sub = ev.submitter || null, type = ev.type, yes = (chain || []).concat([key]);
-    // Lauscher danach erst beim bejahten Auslösen laufen lassen – sonst handeln sie zweimal
-    if (/^(click|submit|change|keydown)$/.test(type) && ev.stopImmediatePropagation) ev.stopImmediatePropagation();
-    // Häkchen und Auswahl: Handler nehmen sie bei „false“ zurück – Stand von jetzt merken
-    var toggle = type === 'change' && (el.type === 'checkbox' || el.type === 'radio'), checked = toggle && el.checked;
-    var select = type === 'change' && el.tagName === 'SELECT', value = select && el.value;
-    var d = describe(msg, {});
-    var lb = sub ? (sub.textContent || '').replace(/\s+/g, ' ').trim() : '';
-    if (lb && lb.length <= 24) d.ok = lb;
-    // Stand des Datensatzes, nachdem der Handler mit „false“ fertig ist
-    var wasConnected = el.isConnected !== false, before = null;
-    Promise.resolve().then(function () { before = stamp(el); });
-    var notRun = function () { if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('error', T('Nicht ausgeführt')); };
-    ask(d).then(function (ok) {
-      if (!ok) { cancelled(el); return; }
-      // Inzwischen entfernt oder ein anderer Datensatz: die Zusage galt nicht dafür
-      if ((wasConnected && el.isConnected === false) || stamp(el) !== before) { cancelled(el); notRun(); return; }
-      var prevOpen = open_, prevChain = chain, rest;
-      open_ = yes.slice(); chain = yes;
-      try {
-        if (toggle) el.checked = checked;
-        if (select) el.value = value;
-        if (type === 'submit' && el.requestSubmit) el.requestSubmit(sub || undefined);
-        else if (type === 'click' && el.click) el.click();
-        else el.dispatchEvent(new ev.constructor(type, ev));
-      } finally { rest = open_.length; open_ = prevOpen; chain = prevChain; }
-      // Die Stelle war schon beim Fragen aus der Seite entfernt (z. B. Eintrag im Kontextmenü): ihre eigenen Lauscher
-      // laufen trotzdem. Hat niemand erneut gefragt, lief nichts – dann nicht still verschlucken.
-      if (el.isConnected === false && rest === yes.length) notRun();
+      released.add(f);
+      try { f.requestSubmit(sub || undefined); } finally { released.delete(f); }
     });
     return false;
   };

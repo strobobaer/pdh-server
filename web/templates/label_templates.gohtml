@@ -108,7 +108,7 @@
   });
   root.addEventListener('submit', ev => {
     const q = ev.target.dataset.ltConfirm;
-    if(q && !confirm(q + ' ' + (ev.target.closest('.lt-row').querySelector('.lt-name b').textContent))) ev.preventDefault();
+    if(q) pdhSubmitAsk(ev, q + ' ' + (ev.target.closest('.lt-row').querySelector('.lt-name b').textContent));
   });
 })();
 </script>

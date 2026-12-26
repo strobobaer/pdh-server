@@ -273,7 +273,7 @@ async function saveMatrixCell(cb){
 async function saveDerivedCell(cb){
   cb.checked = true;
   const via = (cb.getAttribute('aria-label') || '').split('abgeleitet durch ')[1] || '';
-  if(!confirm('Abgeleitet durch ' + via + '. Als eigenes Recht ausdrücklich speichern?\n\nEs gilt in der Abteilung, die am Häkchen eingestellt ist – sonst überall. Gilt das auslösende Recht nur in einer Abteilung, bitte erst dort die Abteilung einstellen.')) return;
+  if(!(await pdhConfirm('Abgeleitet durch ' + via + '. Als eigenes Recht ausdrücklich speichern?\n\nEs gilt in der Abteilung, die am Häkchen eingestellt ist – sonst überall. Gilt das auslösende Recht nur in einer Abteilung, bitte erst dort die Abteilung einstellen.'))) return;
   cb.removeAttribute('data-derived'); cb.classList.remove('pm-derived');
   cb.onchange = function(){ saveMatrixCell(cb); };
   await saveMatrixCell(cb);

@@ -60,7 +60,7 @@
           <form method="post" action="/mailin/settings/{{.ID}}/check"><button type="submit" class="btn btn-small"><i class="ti ti-plug-connected" aria-hidden="true"></i> {{t "Postfach prüfen"}}</button></form>
           <form method="post" action="/mailin/settings/{{.ID}}/poll"><button type="submit" class="btn btn-small"><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Jetzt abholen"}}</button></form>
           <form method="post" action="/mailin/settings/{{.ID}}/testmail"><button type="submit" class="btn btn-small"><i class="ti ti-send" aria-hidden="true"></i> {{t "Testmail an mich"}}</button></form>
-          <form method="post" action="/mailin/settings/{{.ID}}/delete" onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "Postfach mit allen gemerkten Mails löschen? Angelegte Tickets und Störungen bleiben."}}"><button type="submit" class="btn btn-small"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Löschen"}}</button></form>
+          <form method="post" action="/mailin/settings/{{.ID}}/delete" data-pdh-confirm="{{t "Postfach mit allen gemerkten Mails löschen? Angelegte Tickets und Störungen bleiben."}}"><button type="submit" class="btn btn-small"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Löschen"}}</button></form>
         </td>
       </tr>{{end}}</tbody>
     </table>

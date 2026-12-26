@@ -677,7 +677,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     catch(e){ alert(e.message); return false; }
   };
   window.dwReset = async function(){
-    if(!confirm({{t "Eigene Zusammenstellung verwerfen und die Standard-Widgets anzeigen?"}})) return;
+    if(!(await pdhConfirm({{t "Eigene Zusammenstellung verwerfen und die Standard-Widgets anzeigen?"}}))) return;
     try { await post({reset: true}); location.reload(); }
     catch(e){ alert(e.message); }
   };

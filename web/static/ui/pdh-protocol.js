@@ -34,10 +34,15 @@
     var box = document.getElementById('proto-recipients');
     if (box && why(f, 'send', sel)) box.hidden = true;
   }
-  function bulk(what) {
+  // Rückfrage im PDH-Fenster (pdh-dialog.js); ohne das Fenster (Logiktests) fragt der Browser
+  function ask(q) { return window.pdhConfirm ? window.pdhConfirm(q) : Promise.resolve(window.confirm(q)); }
+  function bulk(what, confirmed) {
     var f = form();
     if (!f || why(f, what, selected(f))) return;
-    if (what === 'release' && !window.confirm(f.getAttribute('data-confirm-release'))) return;
+    if (what === 'release' && !confirmed) {
+      ask(f.getAttribute('data-confirm-release')).then(function (ok) { if (ok) bulk(what, true); });
+      return;
+    }
     if (what === 'send') {
       var box = document.getElementById('proto-recipients');
       if (box && box.hidden) {

@@ -244,8 +244,8 @@ function mappingContextItems(row){
   return [
     {heading: row.dataset.mappingName},
     {label: {{t "Anlage ändern"}}, icon: 'ti-replace', onClick: function(){ importMappingInfraOpen(row); }},
-    {label: 'Löschen', icon: 'ti-trash', danger: true, onClick: function(){
-      if(!confirm('Zuordnung "' + row.dataset.mappingName + '" wirklich löschen?')) return;
+    {label: 'Löschen', icon: 'ti-trash', danger: true, onClick: async function(){
+      if(!(await pdhConfirm('Zuordnung "' + row.dataset.mappingName + '" wirklich löschen?'))) return;
       const form = document.createElement('form');
       form.method = 'POST';
       form.action = '/import/connections/{{.ConnectionID}}/mappings/' + row.dataset.mappingId + '/delete-web';

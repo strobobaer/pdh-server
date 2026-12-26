@@ -26,7 +26,9 @@ im Kapitel „Versionen & Updates“ an.
 - Grüne Abschlussknöpfe und die Kürzel-Kreise sind besser lesbar.
 - KI-Zugang: „Meine Zugänge“ steht nur noch einmal im Baum, das Kennwortfeld im Löschantrag ist gestaltet.
 - „Speichern“ im Menüband sendet auf den Detailseiten der Vorgänge nur Formulare zum Bearbeiten – nie solche, die buchen, beenden (z. B. eine laufende Rüstzeit), anlegen oder löschen.
-- Ein „Ja“ in einer Rückfrage gilt nur für genau die gefragte Aktion am selben Datensatz; nichts wird doppelt ausgeführt.
+- Rückfragen führen nach „Ja“ genau die gefragte Aktion aus; vor dem „Ja“ passiert nichts und nichts läuft doppelt.
+- „Speichern“ im Menüband legt keine Meilensteine, Projektmitglieder oder KVP-Maßnahmen mehr an; beim geplanten Stillstand speichert es „Zeitraum ändern“.
+- Die Update-Anzeige im Verbund lädt nicht nach, solange eine Rückfrage offen ist.
 - „Abfrage löschen“: Die Taste Esc bei der zweiten Frage bricht ab, statt die Abfrage zu löschen.
 
 ## [0.82.442] – 2026-12-26

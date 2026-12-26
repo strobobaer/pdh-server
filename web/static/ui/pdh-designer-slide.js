@@ -472,7 +472,9 @@
           refreshThumb();
         } else if (res.s === 409 && res.j.conflict) {
           saveBtn.disabled = false;
-          if (G.confirm(T('Ein anderer hat die Folie inzwischen gespeichert. Trotzdem mit deinem Stand überschreiben?'))) { rev = res.j.rev; save(true); } else say(T('Nicht gespeichert'), true);
+          // Rückfrage im PDH-Fenster; ohne das Fenster (Logiktests) fragt der Browser
+          var q = T('Ein anderer hat die Folie inzwischen gespeichert. Trotzdem mit deinem Stand überschreiben?');
+          (G.pdhConfirm ? G.pdhConfirm(q) : Promise.resolve(G.confirm(q))).then(function (ok) { if (ok) { rev = res.j.rev; save(true); } else say(T('Nicht gespeichert'), true); });
         } else {
           saveBtn.disabled = false;
           say((res.j && res.j.error) || T('Das Speichern ist fehlgeschlagen.'), true);

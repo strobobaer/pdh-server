@@ -336,7 +336,7 @@
     {{else}}{{template "kvp-action-row" (dict "A" .Row "K" $k "D" $d)}}{{end}}
     {{else}}<div class="rec-sub" style="padding:4px 0 8px">Noch keine Maßnahmen.</div>{{end}}
     {{if .CanWork}}
-    <form data-team-scope method="post" action="/kvp/{{$k.ID}}/actions" class="kvp-act-add">
+    <form data-team-scope {{if $.NewFrame}}data-band-action {{end}}method="post" action="/kvp/{{$k.ID}}/actions" class="kvp-act-add">
       <input name="description" class="form-input" placeholder="Was ist zu tun?" required style="flex:2;min-width:160px">
       <select data-team-select name="responsible_id" class="form-input" required style="flex:1;min-width:140px" aria-label="Verantwortlich"><option value="">Wer?</option>{{range .Users}}<option value="{{.ID}}"{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select>
       {{template "team-all"}}
