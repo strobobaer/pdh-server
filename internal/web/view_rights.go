@@ -9,7 +9,8 @@ import (
 	"pdh/pkg/middleware"
 )
 
-// Ansichtsrecht für Projekte und KVP-Vorschläge (Migration 183).
+// Ansichtsrecht für Projekte und KVP-Vorschläge (Migration 183). Störungen, Tickets, Aufgaben
+// und Wartung: view_scope.go.
 //
 // Sehen darf einen Vorgang, wer das Ansichtsrecht für die Abteilung des
 // Datensatzes hat (Bereichsadministrator eingeschlossen, das erledigt
@@ -242,14 +243,17 @@ func (h *Handler) canViewRec(r *http.Request, refType, id string) bool {
 	refType = refAlias(refType)
 	perm, ok := viewRights[refType]
 	if !ok {
-		if !constructionLockable(refType) {
-			return true
-		}
 		uid, role := "", ""
 		if u := getUser(r); u != nil {
 			uid, role = u.ID, string(u.Role)
 		}
-		return !h.recordLocked(r.Context(), uid, role, refType, id)
+		if constructionLockable(refType) && h.recordLocked(r.Context(), uid, role, refType, id) {
+			return false
+		}
+		if _, work := workViewPerms[refType]; work && uid != "" {
+			return h.canViewWork(r.Context(), uid, role, refType, id)
+		}
+		return true
 	}
 	if !bareUUIDRe.MatchString(id) {
 		return false
@@ -274,6 +278,21 @@ func (h *Handler) canViewRec(r *http.Request, refType, id string) bool {
 		return false // Beteiligt-Sein gilt erst innerhalb der Abteilungsgrenze (0.82.284)
 	}
 	return h.involvedIn(r.Context(), u.ID, refType, id)
+}
+
+// canViewWork: Störung, Ticket, Aufgabe, Wartung – dieselbe Regel wie in den Listen
+// (view_scope.go). Fehler: nicht sichtbar.
+func (h *Handler) canViewWork(ctx context.Context, uid, role, refType, id string) bool {
+	s, err := h.deptScopeForErr(ctx, uid, role)
+	if err != nil {
+		componentLog("rechte").Error().Err(err).Str("typ", refType).Msg("sicht auf vorgang ermitteln")
+		return false
+	}
+	if !h.recordInScope(ctx, s, refType, id) {
+		return false
+	}
+	// Stammabteilung eines Administrators: „beteiligt“ gilt erst innerhalb der Grenze
+	return !(role == "admin" && h.adminHomeRecordBlocked(ctx, uid, role, refType, id))
 }
 
 // canViewRecAs: wie canViewRec für eine Person, die nicht aus der Web-Anmeldung kommt

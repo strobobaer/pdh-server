@@ -590,9 +590,16 @@ func (h *Handler) loadPushAlert(ctx context.Context, id, userID string) (pushAle
 	return v, nil
 }
 
-// pushMayView: Empfaenger oder wer die Art ansehen darf.
+// pushMayView: Empfaenger oder wer den Vorgang sehen darf (view_scope.go: Ansichtsrecht in
+// seiner Abteilung oder beteiligt).
 func (h *Handler) pushMayView(r *http.Request, v pushAlertView) bool {
-	return v.Recipient || h.hasPerm(r, map[string]string{"fault": "faults.view", "ticket": "tickets.view"}[v.RefType])
+	if v.Recipient {
+		return true
+	}
+	u := getUser(r)
+	mayKind := h.hasPerm(r, map[string]string{"fault": "faults.view", "ticket": "tickets.view"}[v.RefType]) ||
+		(h.rbac != nil && u != nil && h.recordInvolved(r.Context(), u.ID, v.RefType, v.RefID))
+	return mayKind && h.canViewRec(r, v.RefType, v.RefID)
 }
 
 // PushAlertPage: GET /push/alert/{id} – Vollbild-Alarm mit „Annehmen“.

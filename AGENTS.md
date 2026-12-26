@@ -401,7 +401,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    Bau nach der Generalüberholung**, mit den drei Empfehlungen aus `2026-12-24-d9d-terminal-offline-design.md`
    (Terminal-Kachel aus, eigenes App-Recht, Serverzeit bei Offline-Unterschrift).
 2. **D2-Rest:** Wiederholbereiche, mehrere Seitenarten im Druck.
-3. **Ansichtsrechte mit Abteilungsebene** (Entwurf bestätigt).
+3. **Ansichtsrechte mit Abteilungsebene:** Störungen, Tickets, Aufgaben, Wartung mit 0.82.434 gebaut (`view_scope.go`). Offen
+    (Folgepaket, `notes/2026-12-26-ansichtsrechte-stand.md`): Rüstzeiten/Stillstände, Titel in Zeitbuchungen und
+    Lagerbewegungen, Kategorien-/Partnerzahlen, Zeitmessung, Browserprüfung. **Vor dem Einspielen** die Abfrage aus der
+    Notiz laufen lassen (wer Sicht verliert).
 4. **KI-Zugang** (0.82.427): Anmeldung und Vorgänge gebaut. Offen: „Einrichten“, Wartung/Material/Zeiten (eigener Entwurf), Passkeys,
     Abnahme mit claude.ai. Löschen von Aufgaben mit Bestätigung und Kennwort im PDH: mit 0.82.429 gebaut, offen Browserprüfung.
 5. **Projektmodus:** seit 0.82.421 mit sichtbarem Schalter (offene Wege geschlossen). Offen: Teil C (Übergabe-Assistent,

@@ -75,6 +75,7 @@ func (e *matEnv) needQty(kind, ref, where string, args ...any) float64 {
 
 func TestBomApply(t *testing.T) {
 	e := newMatEnv(t)
+	e.allView()
 	t.Cleanup(func() {
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM part_boms WHERE name LIKE '%' || $1`, e.sfx)
 	})

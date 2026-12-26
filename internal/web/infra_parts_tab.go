@@ -217,7 +217,7 @@ func (h *Handler) infraPartsUsed(r *http.Request, id string, others bool) ([]inf
 		uid = u.ID
 	}
 	base := append([]any{id, false, "", nil, nil}, sight.scopeArgs()...)
-	with := `WITH RECURSIVE` + infraScopeCTE + `,` + infraHistoryTreeCTE(7) + `,` + infraStockMovesSQL(6)
+	with := `WITH RECURSIVE` + infraScopeCTE + `,` + infraHistoryTreeCTE(7) + `,` + infraStockMovesSQL(sight.scope, 6)
 	filter := ` AND ($3::text = '' OR true) AND ($4::date IS NULL OR mv.created_at >= $4::date) AND ($5::date IS NULL OR mv.created_at < $5::date + 1)` +
 		infraHistoryPartsHide(sight.allowed)
 

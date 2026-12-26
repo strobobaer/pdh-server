@@ -83,7 +83,7 @@ func chatExtractLinks(body string) [][2]string {
 }
 
 // chatResolveLinks merkt sich die Datensatz-Verweise einer Nachricht mit ihrem Titel. Vorgänge mit
-// Ansichtsrecht (Projekte) bekommen den Titel nur, wenn der Absender (senderID) sie sehen darf;
+// Ansichtsrecht (Projekte, Störungen, Tickets, Aufgaben, Wartung) bekommen den Titel nur, wenn der Absender (senderID) sie sehen darf;
 // sonst bleibt der Verweis ohne Titel – so verrät eine Kennung im Chat keinen Projektnamen.
 // Ausnahme: Hinweise des PDH-Systems (pdh_system.go) nennen den Titel ohnehin selbst.
 func (h *Handler) chatResolveLinks(ctx context.Context, msgID, body, senderID string) {
@@ -94,7 +94,9 @@ func (h *Handler) chatResolveLinks(ctx context.Context, msgID, body, senderID st
 			continue
 		}
 		var title string
-		if _, viewed := viewRights[def.refType]; viewed && senderID != pdhSystemUserID && !h.canViewRecAs(ctx, senderID, def.refType, l[1]) {
+		_, viewed := viewRights[def.refType]
+		_, work := workViewPerms[def.refType]
+		if (viewed || work) && senderID != pdhSystemUserID && !h.canViewRecAs(ctx, senderID, def.refType, l[1]) {
 			title = "" // ohne Titel und ohne Nachsehen, ob es den Vorgang gibt
 		} else if err := h.db.QueryRow(ctx, fmt.Sprintf(`SELECT %s FROM %s WHERE id = $1::uuid`, def.titleExpr, def.table), l[1]).Scan(&title); err != nil {
 			continue // unbekannter Datensatz -> bleibt normaler Link

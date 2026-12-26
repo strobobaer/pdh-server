@@ -33,11 +33,12 @@ import (
 // construction_sight.go) in einem. nil = keine Einschraenkung.
 type deptScope struct {
 	UserID      string
-	Departments []string // erlaubte Abteilungen (inkl. Unterabteilungen); nur bei !All
-	All         bool     // keine Abteilungsgrenze
-	Blocked     []string // gesperrte Anlagen im Bau (sortiert)
-	Member      []string // Anlagen im Bau, an deren Projekt die Person beteiligt ist (sortiert)
-	Broken      bool     // Stand der Anlagen im Bau nicht ladbar: alles mit Anlage gesperrt
+	Departments []string  // erlaubte Abteilungen (inkl. Unterabteilungen); nur bei !All
+	All         bool      // keine Abteilungsgrenze
+	Blocked     []string  // gesperrte Anlagen im Bau (sortiert)
+	Member      []string  // Anlagen im Bau, an deren Projekt die Person beteiligt ist (sortiert)
+	Broken      bool      // Stand der Anlagen im Bau nicht ladbar: alles mit Anlage gesperrt
+	Views       workViews // Ansichtsrecht je Vorgangsart, wo es nicht überall gilt (view_scope.go)
 }
 
 // deptList: die Abteilungsliste für Stellen, die noch ohne sightSQL nach Abteilungen fragen
@@ -128,7 +129,14 @@ func sightCond(s *deptScope, refType, alias string, n int) (string, []any) {
 		return "", nil
 	}
 	_, exempt := constructionExempt[refType]
-	return sightCondTable(s, st, exempt, alias, n)
+	cond, args := sightCondTable(s, st, exempt, alias, n)
+	if view := s.viewCond(refType, alias); view != "" {
+		if cond != "" {
+			view = cond + " AND " + view
+		}
+		cond = view
+	}
+	return cond, args
 }
 
 // sightInfraCond: dieselbe Regel fuer Datensaetze an einer Anlage ohne Beteiligte (z. B.
@@ -264,8 +272,31 @@ func (h *Handler) deptScopeFor(ctx context.Context, userID, roleKey string) *dep
 }
 
 // deptScopeForErr wie deptScopeFor, aber mit Fehler. Auch beim Fehler kommt die Sicht mit der
-// Bau-Sperre (ohne Abteilungsgrenze) zurück; ohne Abteilungsgrenze und ohne Sperre nil.
+// Bau-Sperre (ohne Abteilungsgrenze der Rolle, Vorgänge nur noch für Beteiligte) zurück; ohne
+// Einschränkung nil.
 func (h *Handler) deptScopeForErr(ctx context.Context, userID, roleKey string) (*deptScope, error) {
+	s, err := h.roleScopeForErr(ctx, userID, roleKey)
+	if h.db == nil {
+		return s, err
+	}
+	views, verr := h.workViewsFor(ctx, userID, roleKey)
+	if err == nil {
+		err = verr
+	}
+	if views != nil {
+		if s == nil {
+			s = &deptScope{UserID: userID, All: true}
+			// roleScopeForErr verwirft die leere Sicht samt Mitgliedschaften – für viewCond nachladen
+			s.Member = idList(h.constructionSightFor(ctx, userID, roleKey).Member)
+		}
+		s.Views = views
+	}
+	return s, err
+}
+
+// roleScopeForErr: nur Abteilung der Rolle und Bau-Sperre, ohne die Ansichtsrechte – für Leitstand
+// (auch: darf der Vorgang an diese Person gehen) und Summen ohne eigenes Leserecht.
+func (h *Handler) roleScopeForErr(ctx context.Context, userID, roleKey string) (*deptScope, error) {
 	if h.db == nil {
 		return nil, nil
 	}
@@ -335,7 +366,23 @@ func (h *Handler) scopeDepartments(ctx context.Context, roleKey string) ([]strin
 
 func (h *Handler) requestScope(r *http.Request) *deptScope {
 	u := getUser(r)
+	// Fertigmelden am Leitstand (Karte, Auswahl): wie der Leitstand selbst ohne Ansichtsrecht –
+	// wer abschließen darf, prüfen die Wege dahinter (board_security.go)
+	if boardCompleteFrom(r.Context()) {
+		return h.requestRoleScope(r)
+	}
 	return h.deptScopeFor(r.Context(), u.ID, string(u.Role))
+}
+
+// requestRoleScope: Abteilung der Rolle und Bau-Sperre ohne die Ansichtsrechte – für Summen, die
+// kein Leserecht am Vorgang brauchen, und den Leitstand.
+func (h *Handler) requestRoleScope(r *http.Request) *deptScope {
+	u := getUser(r)
+	s, err := h.roleScopeForErr(r.Context(), u.ID, string(u.Role))
+	if err != nil {
+		componentLog("rechte").Error().Err(err).Str("rolle", string(u.Role)).Msg("abteilungsrechte ermitteln")
+	}
+	return s
 }
 
 // idSight: sichtbare Kennungen eines Moduls für Listen. nil = alles; allow gesetzt = nur diese
@@ -408,7 +455,7 @@ func allowedIDsQuery(st scopeTable, s *deptScope, refType string) (string, []any
 	if cond == "" {
 		return "", nil, false
 	}
-	if !s.All || s.Broken {
+	if !s.All || s.Broken || s.viewCond(refType, "r") != "" {
 		return `SELECT r.id::text FROM ` + st.table + ` r WHERE ` + cond, args, true
 	}
 	return `SELECT r.id::text FROM ` + st.table + ` r WHERE r.infrastructure_id = ANY($1::uuid[])`, []any{s.Blocked}, false

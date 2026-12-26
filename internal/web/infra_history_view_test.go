@@ -249,11 +249,10 @@ func TestInfraCommentRefsNeedViewRight(t *testing.T) {
 	histHas(t, got, true, "HF-Stoerung")
 	histHas(t, got, false, "HT-Ticket", "HA-Aufgabe", "HW-Wartung")
 
-	// Speichern: Bezug auf die Störung ohne faults.view wird abgelehnt, mit Recht gespeichert. Die
-	// alte Prüfung (canViewRec) lässt Störungen für jeden durch – abgelehnt wird nur nach der Regel
-	// der Historie.
-	if !e.h.canViewRec(histReq(ticketU, root), "fault", fault) {
-		t.Fatal("Voraussetzung: canViewRec lässt die Störung durch")
+	// Speichern: Bezug auf die Störung ohne faults.view wird abgelehnt, mit Recht gespeichert –
+	// canViewRec und die Regel der Historie sagen dasselbe.
+	if e.h.canViewRec(histReq(ticketU, root), "fault", fault) {
+		t.Fatal("ohne faults.view sieht die Person die Störung nicht")
 	}
 	body, saved := histPostComment(e, ticketU, root, "fault:"+fault)
 	if saved || !strings.Contains(body, msgInfraRefRejected) {
