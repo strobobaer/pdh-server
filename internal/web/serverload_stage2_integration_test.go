@@ -107,7 +107,9 @@ func TestServerLoadCacheSectionAndTune(t *testing.T) {
 
 	// eingeschaltet (gestellter Valkey), eingestellt als lokaler Dienst
 	f := cachetest.New(t)
-	e.setting(cacheSetConfig, `{"mode":"local"}`)
+	enc, err := encryptSecret(h.cacheKey(), "abcdefghijklmnopqrstuvwxyz123456")
+	e.must(err)
+	e.setting(cacheSetConfig, `{"mode":"local","password_enc":"`+enc+`","bind":"`+cacheBind(cacheModeLocal, "", "")+`"}`)
 	cache.Default().Configure(cache.Config{Enabled: true, Addr: f.Addr(), AllowLoopback: true, Instance: "0123456789abcdef", Budget: time.Second})
 	for i := range 2 {
 		e.must(h.loadStoreCache(e.ctx, loadSingleNode, now.Add(time.Duration(i-2)*time.Minute)))
@@ -159,7 +161,7 @@ func TestServerLoadCacheSectionAndTune(t *testing.T) {
 	if code, _ := post(admin, form); code != http.StatusSeeOther {
 		t.Fatalf("Ändern: %d", code)
 	}
-	if len(agent.sent) != 1 || agent.sent[0]["maxmemory_mb"] != float64(64) || agent.sent[0]["policy"] != "allkeys-lru" || agent.sent[0]["by"] != "Erika Muster" {
+	if len(agent.sent) != 1 || agent.sent[0]["maxmemory_mb"] != float64(64) || agent.sent[0]["policy"] != "allkeys-lru" || agent.sent[0]["by"] != "Erika Muster" || agent.sent[0]["password"] != "abcdefghijklmnopqrstuvwxyz123456" {
 		t.Fatalf("an den Agenten: %v", agent.sent)
 	}
 	agent.sent = nil

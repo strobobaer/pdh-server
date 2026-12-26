@@ -119,7 +119,7 @@ func TestValkeyInstallScriptSafety(t *testing.T) {
 	s := valkeyInstallInner
 	// Muss: nur lokal, ohne Speichern, begrenzt, ACL ohne gefährliche Befehle, eigener Dienst, klare Meldung ohne Paket
 	for _, want := range []string{
-		"port 0", "put_file", "mktemp", "owner_ok \"$META\"", "root_ok \"$CONF\"", "user_uid=", "group_gid=", "übernimmt systemd dieses Verzeichnis", "SOCK=/run/pdh-valkey/valkey.sock", "unixsocket $SOCK", "unixsocketperm 660", "RuntimeDirectory=pdh-valkey", "usermod -aG pdh-valkey pdh", "/var/lib/pdh-valkey-meta", `save ""`, "appendonly no", "MB=64", "POL=allkeys-lru", "maxmemory ${MB}mb", "maxmemory-policy $POL", "MemoryMax=${MAX}M", "protected-mode yes",
+		"port 0", "put_file", "mktemp", "owner_ok \"$META\"", "root_ok \"$CONF\"", "user_uid=", "group_gid=", "übernimmt systemd dieses Verzeichnis", "SOCK=/run/pdh-valkey/valkey.sock", "unixsocket $SOCK", "unixsocketperm 660", "RuntimeDirectory=pdh-valkey", "usermod -aG pdh-valkey pdh", "/var/lib/pdh-valkey-meta", `save ""`, "appendonly no", "MB=64", "POL=allkeys-lru", `MEM="$MB"mb`, `MEMMAX="$MAX"M`, "maxmemory $MEM", "maxmemory-policy $POL", "MemoryMax=$MEMMAX", "flock -n 9", "protected-mode yes",
 		"user default off", "-@all +get +set +del +ping +info", "~pdh:v1:$INST:*", "PDH-verwaltet", "/usr/bin/valkey-server", "valkey-pdh.service", "NoNewPrivileges=true",
 		"ist in den Paketquellen dieses Servers nicht vorhanden", "Es wurde nichts verändert",
 	} {

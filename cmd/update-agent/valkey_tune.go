@@ -27,9 +27,12 @@ import (
 )
 
 const (
-	valkeyMinMB       = 16
-	valkeyHistoryMax  = 20
-	valkeyTuneTimeout = 50 * time.Second
+	valkeyMinMB      = 16
+	valkeyHistoryMax = 20
+	// Zeitgrenzen, von innen nach außen: die Unit darf 30 s ändern und hat danach 25 s für den Rückweg (RuntimeMaxSec,
+	// TimeoutStopSec im Wrapper). Erst danach geben Agent (70 s) und PDH (80 s) auf.
+	valkeyTuneTimeout  = 70 * time.Second
+	valkeyTuneResponse = 90 * time.Second // Schreibfrist der Antwort (der Server des Agenten hat sonst 60 s)
 )
 
 // valkeyPolicies: die wählbaren Verfahren bei vollem Speicher (dieselbe Liste wie im Skript).
@@ -68,18 +71,26 @@ type valkeyTuning struct {
 
 const valkeyTuneWrapper = `set -euo pipefail
 if command -v systemd-run >/dev/null 2>&1; then
-    exec systemd-run --wait --pipe --collect --quiet --unit="pdh-valkey-tune-$(date +%s)" \
+    # Kennwort nur über die Standardeingabe: Umgebung und Befehlszeile einer Unit kann jeder lokale Benutzer lesen
+    printf '%s\n' "$PDH_VALKEY_PASS" | systemd-run --wait --pipe --collect --quiet --unit="pdh-valkey-tune-$(date +%s)" \
+        -p RuntimeMaxSec=30 -p TimeoutStopSec=25 \
         --setenv=PDH_VALKEY_MB --setenv=PDH_VALKEY_POLICY bash -c "$PDH_VALKEY_SCRIPT"
+    exit
 fi
-exec bash -c "$PDH_VALKEY_SCRIPT"
+printf '%s\n' "$PDH_VALKEY_PASS" | bash -c "$PDH_VALKEY_SCRIPT"
 `
 
 // valkeyTuneInner: nur die eigene Einheit valkey-pdh; vorher Besitz und Rechte prüfen, Sicherung im root-eigenen Ordner,
-// atomar ersetzen, Dienst neu starten und prüfen. Schlägt etwas fehl (auch Abbruch), wird der alte Stand zurückgeholt.
-const valkeyTuneInner = valkeyHelpers + `MB="${PDH_VALKEY_MB:-}"
-POL="${PDH_VALKEY_POLICY:-}"
+// atomar ersetzen, Dienst neu starten. „Fertig“ und „wiederhergestellt“ gibt es erst, wenn der laufende Dienst per INFO
+// genau diese Werte meldet. Schlägt etwas fehl (auch Zeitgrenze), wird der alte Stand zurückgeholt; gelingt das nicht
+// vollständig, bleiben die Sicherungen liegen.
+const valkeyTuneInner = valkeyHelpers + `MB="$PDH_VALKEY_MB"
+POL="$PDH_VALKEY_POLICY"
+VKPASS=""
+read -r VKPASS || true
 [[ "$MB" =~ ^[1-9][0-9]{1,6}$ ]] || fail "ungültige Speichergrenze"
 case "$POL" in allkeys-lru|allkeys-lfu|volatile-lru|volatile-ttl|noeviction) ;; *) fail "ungültiges Verfahren" ;; esac
+[[ "$VKPASS" =~ ^[A-Za-z0-9]{24,128}$ ]] || fail "Das Kennwort des Zwischenspeichers fehlt. Es wurde nichts verändert."
 total_kb="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
 [[ "$total_kb" =~ ^[0-9]+$ ]] || fail "Der Arbeitsspeicher ließ sich nicht bestimmen. Es wurde nichts verändert."
 (( MB >= 16 && MB <= total_kb / 8192 )) || fail "Die Speichergrenze liegt außerhalb von 16 MB bis einem Achtel des Arbeitsspeichers. Es wurde nichts verändert."
@@ -92,8 +103,21 @@ for f in "$FILE" "$UNIT"; do
 done
 [[ "$(grep -c '^maxmemory [0-9]*mb$' "$FILE")" == 1 && "$(grep -c '^maxmemory-policy ' "$FILE")" == 1 && "$(grep -c '^MemoryMax=' "$UNIT")" == 1 ]] \
     || fail "Die Einstellungen von Valkey wurden von Hand verändert. Es wurde nichts verändert – „Valkey installieren“ richtet sie neu ein."
+info() {
+    REDISCLI_AUTH="$VKPASS" timeout 3 valkey-cli -s "$SOCK" --user pdh --no-auth-warning info memory 2>/dev/null | tr -d '\r'
+}
+loaded() { # MB Verfahren: meldet der laufende Dienst genau diese Werte?
+    local i
+    i="$(info)" || return 1
+    grep -qx "maxmemory:$(( $1 * 1048576 ))" <<<"$i" && grep -qx "maxmemory_policy:$2" <<<"$i"
+}
+grep -q '^maxmemory:' <<<"$(info)" || fail "Der Zwischenspeicher läuft gerade nicht oder nimmt das Kennwort nicht an. Es wurde nichts verändert."
+OMB="$(sed -n 's/^maxmemory \([0-9]*\)mb$/\1/p' "$FILE")"
+OPOL="$(sed -n 's/^maxmemory-policy \([a-z-]*\)$/\1/p' "$FILE")"
 MAX=$(( MB * 2 ))
 (( MAX >= 128 )) || MAX=128
+MEM="$MB"mb
+MEMMAX="$MAX"M
 bak_conf="$(mktemp "$META/.conf.XXXXXX")"
 bak_unit="$(mktemp "$META/.unit.XXXXXX")"
 cp -p -- "$FILE" "$bak_conf"
@@ -101,56 +125,62 @@ cp -p -- "$UNIT" "$bak_unit"
 changed=0
 put_copy() { # Quelle Ziel: atomar über eine temporäre Datei im Zielordner
     local t
-    t="$(mktemp "$(dirname "$2")/.neu.XXXXXX")"
-    cp -p -- "$1" "$t"
-    mv -f -- "$t" "$2"
+    t="$(mktemp "$(dirname "$2")/.neu.XXXXXX")" && cp -p -- "$1" "$t" && mv -f -- "$t" "$2"
 }
-healthy() {
+healthy() { # MB Verfahren
     local i
-    for i in $(seq 1 40); do
+    for i in $(seq 1 20); do
         if systemctl is-active --quiet valkey-pdh.service && [[ -S "$SOCK" ]]; then
             sleep 1
-            systemctl is-active --quiet valkey-pdh.service && return 0
+            systemctl is-active --quiet valkey-pdh.service && loaded "$1" "$2" && return 0
         fi
         sleep 0.25
     done
     return 1
 }
+restart() {
+    systemctl reset-failed valkey-pdh.service >/dev/null 2>&1
+    timeout 8 systemctl restart valkey-pdh.service
+}
 on_exit() {
-    local rc=$?
+    local rc=$? ok=1
     trap - EXIT
+    trap '' TERM INT HUP
     set +e
     if [[ "$changed" == 1 ]]; then
-        put_copy "$bak_conf" "$FILE"
-        put_copy "$bak_unit" "$UNIT"
-        systemctl daemon-reload
-        systemctl reset-failed valkey-pdh.service >/dev/null 2>&1
-        systemctl restart valkey-pdh.service
-        if healthy; then
+        put_copy "$bak_conf" "$FILE" || ok=0
+        put_copy "$bak_unit" "$UNIT" || ok=0
+        systemctl daemon-reload || ok=0
+        restart || ok=0
+        healthy "$OMB" "$OPOL" || ok=0
+        rc=1
+        if [[ "$ok" == 1 ]]; then
+            rm -f -- "$bak_conf" "$bak_unit"
             echo "FEHLER: Mit den neuen Werten lief der Zwischenspeicher nicht. Der alte Stand ist wiederhergestellt." >&2
         else
-            echo "FEHLER: Mit den neuen Werten lief der Zwischenspeicher nicht, und auch der alte Stand startet nicht (systemctl status valkey-pdh)." >&2
+            echo "FEHLER: Mit den neuen Werten lief der Zwischenspeicher nicht, und der alte Stand ließ sich nicht vollständig wiederherstellen. Sicherungen: $bak_conf und $bak_unit (systemctl status valkey-pdh)." >&2
         fi
-        [[ "$rc" != 0 ]] || rc=1
+    else
+        rm -f -- "$bak_conf" "$bak_unit"
     fi
-    rm -f -- "$bak_conf" "$bak_unit"
     exit "$rc"
 }
 trap on_exit EXIT
+trap 'exit 143' TERM INT HUP
 new_conf="$(mktemp "$CONF/.neu.XXXXXX")"
 cp -p -- "$FILE" "$new_conf"
-sed -i -e "s/^maxmemory [0-9]*mb\$/maxmemory ${MB}mb/" -e "s/^maxmemory-policy .*\$/maxmemory-policy ${POL}/" "$new_conf"
+sed -i -e "s/^maxmemory [0-9]*mb\$/maxmemory $MEM/" -e "s/^maxmemory-policy .*\$/maxmemory-policy $POL/" "$new_conf"
 changed=1
 mv -f -- "$new_conf" "$FILE"
 new_unit="$(mktemp "$(dirname "$UNIT")/.neu.XXXXXX")"
 cp -p -- "$UNIT" "$new_unit"
-sed -i -e "s/^MemoryMax=.*\$/MemoryMax=${MAX}M/" "$new_unit"
+sed -i -e "s/^MemoryMax=.*\$/MemoryMax=$MEMMAX/" "$new_unit"
 mv -f -- "$new_unit" "$UNIT"
 systemctl daemon-reload
-systemctl restart valkey-pdh.service || true
-healthy || exit 1
+restart || true
+healthy "$MB" "$POL" || exit 1
 changed=0
-echo "### fertig: maxmemory ${MB}mb, ${POL}, Dienstgrenze ${MAX}M"
+echo "### fertig: maxmemory $MEM, $POL, Dienstgrenze $MEMMAX"
 `
 
 func pathOr(p, fallback string) string {
@@ -238,8 +268,9 @@ func (a *updateAgent) valkeyTuneHandler(w http.ResponseWriter, r *http.Request) 
 	}
 	var req struct {
 		valkeyValues
-		By     string `json:"by"`
-		Revert bool   `json:"revert"`
+		By       string `json:"by"`
+		Revert   bool   `json:"revert"`
+		Password string `json:"password"` // nur zum Prüfen der geladenen Werte (INFO)
 	}
 	bad := func(msg string) {
 		writeMountJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": msg})
@@ -286,6 +317,11 @@ func (a *updateAgent) valkeyTuneHandler(w http.ResponseWriter, r *http.Request) 
 		bad("Unbekanntes Verfahren bei vollem Speicher")
 		return
 	}
+	if !valkeyPasswordRe.MatchString(req.Password) {
+		bad("Das Kennwort des Zwischenspeichers fehlt")
+		return
+	}
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(valkeyTuneResponse))
 	now := time.Now
 	if a.clock != nil {
 		now = a.clock
@@ -293,7 +329,7 @@ func (a *updateAgent) valkeyTuneHandler(w http.ResponseWriter, r *http.Request) 
 	ctx, cancel := context.WithTimeout(context.Background(), valkeyTuneTimeout)
 	defer cancel()
 	out := &limitedBuffer{}
-	env := map[string]string{"PDH_VALKEY_SCRIPT": valkeyTuneInner, "PDH_VALKEY_MB": strconv.Itoa(want.MaxMB), "PDH_VALKEY_POLICY": want.Policy}
+	env := map[string]string{"PDH_VALKEY_SCRIPT": valkeyTuneInner, "PDH_VALKEY_MB": strconv.Itoa(want.MaxMB), "PDH_VALKEY_POLICY": want.Policy, "PDH_VALKEY_PASS": req.Password}
 	if err := a.valkeyRunFn()(ctx, valkeyTuneWrapper, env, out); err != nil {
 		msg := lastLine(out.String())
 		if msg == "" {

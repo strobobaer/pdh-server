@@ -186,12 +186,13 @@ func (h *Handler) ServerLoadCacheTune(w http.ResponseWriter, r *http.Request) {
 	body := map[string]any{"by": strings.TrimSpace(u.FirstName + " " + u.LastName)}
 	revert := r.PostFormValue("revert") == "1"
 	var err error
+	stored := h.cacheLoad(ctx)
 	mb, perr := strconv.Atoi(strings.TrimSpace(r.PostFormValue("maxmemory_mb")))
 	policy := r.PostFormValue("policy")
 	switch {
 	case inDocker():
 		err = errCacheDocker
-	case h.cacheLoad(ctx).Mode != cacheModeLocal:
+	case stored.Mode != cacheModeLocal:
 		err = errors.New("Einstellen lässt sich nur der eigene Zwischenspeicher dieses Servers, solange er eingeschaltet ist")
 	case revert:
 		body["revert"] = true
@@ -202,8 +203,10 @@ func (h *Handler) ServerLoadCacheTune(w http.ResponseWriter, r *http.Request) {
 	}
 	var res loadTuning
 	if err == nil {
+		// Der Agent prüft damit, ob der Dienst die neuen Werte wirklich geladen hat (nie angezeigt oder protokolliert)
+		body["password"] = stored.Password
 		// läuft zu Ende, auch wenn der Browser die Seite verlässt
-		actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 55*time.Second)
+		actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), loadTuneWait)
 		err = h.agentJSON(actx, http.MethodPost, "/v1/valkey/tuning", body, &res)
 		cancel()
 	}

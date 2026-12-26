@@ -27,6 +27,7 @@ const (
 	loadNCFresh   = 2 * time.Minute // so lange zeigt die Seite denselben Abruf
 	loadNCStale   = 11 * time.Minute
 	loadCacheWait = time.Second
+	loadTuneWait  = 80 * time.Second // länger als der Agent (70 s), der länger wartet als die Unit (55 s)
 )
 
 // loadCacheCounters: Vorwert der Zähler des Zwischenspeichers.

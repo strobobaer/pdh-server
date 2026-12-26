@@ -44,6 +44,9 @@ fi
 exec bash -c "$PDH_VALKEY_SCRIPT"
 `
 
+// Die Skripte stehen als Argument von systemd-run in der Befehlszeile: systemd ersetzt dort ${NAME} (unbekannt = leer) und
+// macht aus $$ ein $, noch bevor bash läuft. Deshalb nur $NAME, nie geschweifte Klammern (TestNoSystemdExpansionInScripts).
+//
 // valkeyHelpers: gemeinsame Prüfungen der Skripte. Alles, was als root geschrieben wird, liegt in Ordnern, die nur root
 // beschreiben kann; der Besitznachweis wird vor jeder Änderung auf Besitzer, Rechte und Links geprüft.
 const valkeyHelpers = `set -euo pipefail
@@ -70,6 +73,9 @@ VAR=/var/lib/valkey-pdh
 META=/var/lib/pdh-valkey-meta
 MARKER="$META/managed"
 RUN=/run/pdh-valkey
+# Immer nur ein Lauf: Die Sperre hält die Unit selbst, sie gilt also auch nach Zeitablauf oder Neustart des Agenten
+exec 9>/run/pdh-valkey-job.lock
+flock -n 9 || fail "Es läuft bereits ein Auftrag für Valkey. Es wurde nichts verändert."
 for d in "$UNIT" "$CONF" "$VAR" "$META" "$MARKER" "$RUN"; do
     if [[ -L "$d" ]]; then fail "$d ist ein Link. Es wurde nichts verändert."; fi
 done
@@ -94,8 +100,8 @@ fi
 // Dateien werden nur atomar ersetzt (temporäre Datei im root-eigenen Ordner, dann mv).
 // Hinweis: systemd übernimmt das RuntimeDirectory /run/pdh-valkey, ändert dessen Besitzer rekursiv und löscht es beim Stoppen.
 // Deshalb bricht die Erstinstallation ab, wenn es schon existiert und nicht zu unserer Einheit gehört.
-const valkeyInstallInner = valkeyHelpers + `HASH="${PDH_VALKEY_HASH:-}"
-INST="${PDH_VALKEY_INST:-}"
+const valkeyInstallInner = valkeyHelpers + `HASH="$PDH_VALKEY_HASH"
+INST="$PDH_VALKEY_INST"
 [[ "$HASH" =~ ^[0-9a-f]{64}$ ]] || fail "ungültiger Kennwort-Wert"
 [[ "$INST" =~ ^[0-9a-f]{12,32}$ ]] || fail "ungültige Installationskennung"
 BIN=/usr/bin/valkey-server
@@ -166,6 +172,8 @@ if [[ "$own" == 1 && -f "$CONF/valkey-pdh.conf" && ! -L "$CONF/valkey-pdh.conf" 
 fi
 MAX=$(( MB * 2 ))
 (( MAX >= 128 )) || MAX=128
+MEM="$MB"mb
+MEMMAX="$MAX"M
 echo "### Einstellungen schreiben (nur Unix-Socket, ohne Speichern auf die Festplatte)"
 put_file "$CONF/users.acl" root:pdh-valkey 0640 <<EOF
 user default off
@@ -182,7 +190,7 @@ databases 1
 save ""
 appendonly no
 dir $VAR
-maxmemory ${MB}mb
+maxmemory $MEM
 maxmemory-policy $POL
 aclfile $CONF/users.acl
 logfile ""
@@ -206,7 +214,7 @@ ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
 ReadWritePaths=$VAR
-MemoryMax=${MAX}M
+MemoryMax=$MEMMAX
 
 [Install]
 WantedBy=multi-user.target

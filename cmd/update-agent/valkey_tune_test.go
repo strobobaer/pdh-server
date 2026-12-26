@@ -12,7 +12,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
+
+const tunePass = `"password":"abcdefghijklmnopqrstuvwxyz123456"`
 
 // tuneAgent: Agent mit Einstellungsdateien im Testordner; 8 GB Arbeitsspeicher → höchstens 1024 MB.
 func tuneAgent(t *testing.T) *updateAgent {
@@ -56,11 +59,11 @@ func TestValkeyTuningReadChangeRevert(t *testing.T) {
 	if !v.OK || !v.Installed || v.MaxMB != 64 || v.Policy != "allkeys-lru" || v.ServiceMB != 128 || v.LimitMB != 1024 || v.MinMB != 16 || v.Revert != nil {
 		t.Fatalf("Stand: %+v", v)
 	}
-	_, v = tuneCall(t, a, http.MethodPost, `{"maxmemory_mb":256,"policy":"allkeys-lfu","by":"Erika\nMuster"}`)
+	_, v = tuneCall(t, a, http.MethodPost, `{"maxmemory_mb":256,"policy":"allkeys-lfu","by":"Erika\nMuster",`+tunePass+`}`)
 	if !v.OK || v.MaxMB != 256 || v.Policy != "allkeys-lfu" || len(v.History) != 1 || v.History[0].By != "Erika Muster" || v.Revert == nil || v.Revert.MaxMB != 64 {
 		t.Fatalf("geändert: %+v %+v", v, v.History)
 	}
-	_, v = tuneCall(t, a, http.MethodPost, `{"revert":true}`)
+	_, v = tuneCall(t, a, http.MethodPost, `{"revert":true,`+tunePass+`}`)
 	if !v.OK || v.MaxMB != 64 || v.Policy != "allkeys-lru" || len(v.History) != 2 {
 		t.Fatalf("zurück: %+v", v)
 	}
@@ -80,7 +83,9 @@ func TestValkeyTuneRejectsBadInputWithoutRunning(t *testing.T) {
 		`{"maxmemory_mb":64,"policy":"allkeys-random"}`,
 		`{"maxmemory_mb":"64","policy":"allkeys-lru"}`,
 		`{"maxmemory_mb":64,"policy":"allkeys-lru","unit":"ssh"}`,
-		`{"revert":true}`,
+		`{"revert":true,` + tunePass + `}`,
+		`{"maxmemory_mb":64,"policy":"allkeys-lru"}`,
+		`{"maxmemory_mb":64,"policy":"allkeys-lru","password":"a b;rm -rf /xxxxxxxxxxxxxxxxxxxxxxxx"}`,
 		`kaputt`,
 	} {
 		if code, v := tuneCall(t, a, http.MethodPost, body); code != http.StatusBadRequest || v.OK {
@@ -95,7 +100,7 @@ func TestValkeyTuneFailureKeepsHistoryClean(t *testing.T) {
 		_, _ = io.WriteString(out, "FEHLER: Der Dienst startet nicht. Der alte Stand ist wiederhergestellt.\n")
 		return errors.New("exit status 1")
 	}
-	_, v := tuneCall(t, a, http.MethodPost, `{"maxmemory_mb":128,"policy":"allkeys-lru"}`)
+	_, v := tuneCall(t, a, http.MethodPost, `{"maxmemory_mb":128,"policy":"allkeys-lru",`+tunePass+`}`)
 	if v.OK || !strings.Contains(v.Error, "alte Stand") || len(v.History) != 0 {
 		t.Fatalf("%+v", v)
 	}
@@ -113,6 +118,37 @@ func TestValkeyTuneBusyAndDocker(t *testing.T) {
 	d := &updateAgent{mode: "docker"}
 	if _, v := tuneCall(t, d, http.MethodGet, ""); v.OK {
 		t.Fatalf("Docker: %+v", v)
+	}
+}
+
+// Kennwort nie im Skript, in Argumenten oder --setenv; Unit mit Zeitgrenzen unter denen des Aufrufers.
+func TestValkeyTuneJobLimits(t *testing.T) {
+	a := tuneAgent(t)
+	var env map[string]string
+	var script string
+	a.valkeyRun = func(ctx context.Context, s string, e map[string]string, _ io.Writer) error {
+		script, env = s, e
+		if d, ok := ctx.Deadline(); !ok || time.Until(d) < 60*time.Second {
+			t.Error("Agent gibt vor der Unit auf")
+		}
+		return nil
+	}
+	tuneCall(t, a, http.MethodPost, `{"maxmemory_mb":128,"policy":"allkeys-lru",`+tunePass+`}`)
+	if env["PDH_VALKEY_PASS"] == "" || strings.Contains(script+env["PDH_VALKEY_SCRIPT"], env["PDH_VALKEY_PASS"]) {
+		t.Fatal("Kennwort fehlt oder steht im Skript")
+	}
+	for _, want := range []string{"-p RuntimeMaxSec=30", "-p TimeoutStopSec=25", `"$PDH_VALKEY_PASS" | systemd-run`} {
+		if !strings.Contains(script, want) {
+			t.Errorf("Wrapper ohne %q", want)
+		}
+	}
+	if strings.Contains(script, "--setenv=PDH_VALKEY_PASS") {
+		t.Error("Kennwort als Umgebung der Unit")
+	}
+	for _, want := range []string{"flock -n 9", "info memory", `healthy "$OMB" "$OPOL"`, "nicht vollständig wiederherstellen"} {
+		if !strings.Contains(env["PDH_VALKEY_SCRIPT"], want) {
+			t.Errorf("Skript ohne %q", want)
+		}
 	}
 }
 
