@@ -204,6 +204,23 @@ test('Nachladende Karte ersetzt das gefragte Element nicht, solange die Frage of
   assert.equal(swap(card), true);
 });
 
+test('Zurückgehaltener einmaliger Austausch wird nach der Frage nachgeholt', async () => {
+  const f = askForm();
+  const card = { contains: (x) => x === f };
+  const calls = [];
+  window.htmx = { ajax: (verb, path, ctx) => calls.push([verb, path, ctx.source]) };
+  const source = { isConnected: true };
+  const swap = (verb) => fire('htmx:beforeSwap', card, { detail: { target: card, shouldSwap: true, requestConfig: { verb, elt: source, path: '/karte' }, pathInfo: { finalRequestPath: '/karte?a=1' } } });
+  fire('submit', f, { submitter: null });
+  await tick();
+  swap('get'); swap('get'); swap('post');
+  assert.deepEqual(calls, []);
+  await answer(false);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(calls, [['GET', '/karte?a=1', source]]);
+  delete window.htmx;
+});
+
 // ---- Aufrufstellen ---------------------------------------------------------------------------------------------------
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r/g, '');
 const between = (src, a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a)) + b.length);

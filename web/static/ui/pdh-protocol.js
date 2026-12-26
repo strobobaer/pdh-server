@@ -44,7 +44,12 @@
       if (window.setGlobalStatus) window.setGlobalStatus('error', window.pdhT ? window.pdhT('Nicht ausgeführt') : 'Nicht ausgeführt');
       return;
     }
-    if (!f || why(f, what, selected(f))) return;
+    var reason = f && why(f, what, selected(f));
+    if (!f || reason) {
+      // bestätigt, aber inzwischen nicht mehr möglich: nicht still verschlucken
+      if (asked && window.setGlobalStatus) window.setGlobalStatus('error', (window.pdhT ? window.pdhT('Nicht ausgeführt') : 'Nicht ausgeführt') + (reason ? ': ' + reason : ''));
+      return;
+    }
     if (what === 'release' && !asked) {
       var now = { form: f, ids: picked(f) };
       ask(f.getAttribute('data-confirm-release')).then(function (ok) { if (ok) bulk(what, now); });

@@ -58,6 +58,7 @@
 
   var queue = Promise.resolve();
   var asked = null; // Element, nach dem das offene Fenster fragt
+  var held = new Map(); // währenddessen zurückgehaltene Lade-Antworten: Auslöser → Adresse
 
   function ask(o) {
     var run = function () { return new Promise(function (resolve) { open(o, resolve); }); };
@@ -94,6 +95,8 @@
       if (d.parentNode) d.parentNode.removeChild(d);
       try { if (opener && opener.focus && document.contains(opener)) opener.focus(); } catch (e) { /* Auslöser weg */ }
       done(result);
+      // Zurückgehaltenes nach der Antwort frisch holen (auch ein einmaliges Laden geht so nicht verloren)
+      if (held.size) setTimeout(replay, 0);
     };
     yes.addEventListener('click', function () { result = true; d.close(); });
     no.addEventListener('click', function () { result = false; d.close(); });
@@ -146,8 +149,18 @@
   // Nachladende Karten (htmx) ersetzen das gefragte Element nicht, solange die Frage offen ist; der nächste Abruf holt es nach
   document.addEventListener('htmx:beforeSwap', function (e) {
     var t = e.detail && e.detail.target;
-    if (asked && t && t.contains && t.contains(asked)) e.detail.shouldSwap = false;
+    if (!(asked && t && t.contains && t.contains(asked))) return;
+    e.detail.shouldSwap = false;
+    var rc = e.detail.requestConfig;
+    if (rc && rc.elt && String(rc.verb).toLowerCase() === 'get') {
+      held.set(rc.elt, (e.detail.pathInfo && e.detail.pathInfo.finalRequestPath) || rc.path);
+    }
   });
+  function replay() {
+    var list = held; held = new Map();
+    if (!window.htmx) return;
+    list.forEach(function (path, elt) { if (elt.isConnected !== false) window.htmx.ajax('GET', path, { source: elt }); });
+  }
   function holder(t) { return t && t.closest ? t.closest('[data-pdh-confirm]') : null; }
 
   document.addEventListener('submit', function (e) {
