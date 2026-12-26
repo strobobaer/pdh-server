@@ -407,8 +407,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     `notes/2026-12-26-ansichtsrechte-stand.md` laufen lassen (wer Sicht verliert). Titel fremder Vorgänge nur über
     `time_titles.go`; Menü und Übersichten über `seesKind` (`view_menu.go`).
 4. **KI-Zugang** (0.82.427): Anmeldung und Vorgänge gebaut; „Einrichten“ Teil a mit 0.82.444 (`mcp_setup*.go`, feste Bereichsliste; neue
-    Bereiche nur dort). Offen: Teil b (Abteilungen, Anlagen, Lagerorte, Teile, Rechte; samt Regel zu `io_mappings_create`) und c,
-    Browserprüfung, Wartung/Material/Zeiten (eigener Entwurf), Passkeys, Abnahme mit claude.ai. Löschen von Aufgaben mit Bestätigung und Kennwort im PDH: mit 0.82.429 gebaut, offen Browserprüfung.
+    Bereiche nur dort). Teil b und c mit 0.82.450
+    (`mcp_setup_areas_b.go`, `_c.go`; „nur Vorschlag“ über `ProposeOnly`/`NeedsProposal`). Rechte, Benutzer und Stammdaten
+    (Abteilungen, Anlagen, Lagerorte, Teile) gehören nach dem Entwurf **nicht** zu „Einrichten“. Offen: Browserprüfung, Wartung/Material/Zeiten (eigener Entwurf), Passkeys, Abnahme mit claude.ai. Löschen von Aufgaben mit Bestätigung und Kennwort im PDH: mit 0.82.429 gebaut, offen Browserprüfung.
 5. **Projektmodus:** seit 0.82.421 mit sichtbarem Schalter (offene Wege geschlossen). Offen: Teil C (Übergabe-Assistent,
    Wartungspläne ruhen, Menüband-Gruppe „Projekt“), Handbuch-Skizze, Browserprüfung.
 6. **Betriebsmittel Teil 2–4** (Kurzentwurf nötig); Rückgabedatum ist mit 0.82.413 gebaut, am Kiosk-Terminal

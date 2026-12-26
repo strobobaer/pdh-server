@@ -18,6 +18,8 @@ import (
 	"math"
 	"net/http"
 	"reflect"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -37,14 +39,18 @@ const (
 // setupField: ein Feld eines Bereichs mit seinen Grenzen.
 type setupField struct {
 	Key, Label string
-	Type       string // text, int, number, bool, enum, date, list
+	Type       string // text, int, number, bool, enum, date, list, strings, map
 	Help       string
-	Min, Max   int // text: Länge (Max), int: Werte
+	Min, Max   int // text: Länge (Max), int: Werte, list/strings: Anzahl (Max)
 	Options    []string
 	Items      []setupField // list: Felder eines Eintrags
 	Nullable   bool         // null = leer bzw. Vorgabe
 	ReadOnly   bool         // wird nur angezeigt
 	Propose    bool         // ändert nur ein Mensch (setup_propose)
+	CreateOnly bool         // nur beim Anlegen
+	// Merge: in der Liste (Einträge mit id) bleiben nicht genannte Einträge; die Anzeige zeigt
+	// nur, was sich ändert.
+	Merge bool
 }
 
 // setupItem: ein Eintrag der Auswahlliste eines Bereichs.
@@ -84,6 +90,15 @@ type setupArea struct {
 	Visible func(h *Handler, r *http.Request, states ...map[string]any) bool
 	// URL: Seite des Datensatzes (nil = keine eigene).
 	URL func(id string) string
+	// ProposeOnly: alles in diesem Bereich nur als Vorschlag, auch das Anlegen.
+	ProposeOnly bool
+	// NeedsProposal: Grund, warum diese Änderung (cur nil = Anlegen) nur als Vorschlag geht,
+	// "" = direkt. Wird unter der Sperre des Datensatzes gefragt.
+	NeedsProposal func(cur, changed map[string]any) string
+	// Choices: erlaubte Kennungen (Abteilungen, Gruppen …) als Hilfe beim Ausfüllen.
+	Choices func(h *Handler, r *http.Request) (map[string][]setupItem, error)
+	// Shown: der Stand, wie ihn diese Person sehen darf (nil = ganz).
+	Shown func(h *Handler, r *http.Request, id string, state map[string]any) map[string]any
 }
 
 // setupDB: Pool oder Transaktion.
@@ -149,7 +164,7 @@ func (a setupArea) field(key string) (setupField, bool) {
 }
 
 // check: nur angemeldete Felder mit passender Art und innerhalb der Grenzen; propose = die
-// Werte sind für einen Vorschlag (nur dessen Felder), sonst sind genau diese gesperrt.
+// Werte sind für einen Vorschlag. Bei Bereichen mit NeedsProposal entscheidet erst der Stand.
 func (a setupArea) check(values map[string]any, propose bool) error {
 	keys := make([]string, 0, len(values))
 	for k := range values {
@@ -163,16 +178,75 @@ func (a setupArea) check(values map[string]any, propose bool) error {
 			return fmt.Errorf("Unbekanntes Feld „%s“ – die Felder nennt setup_areas.", k)
 		case f.ReadOnly:
 			return fmt.Errorf("„%s“ lässt sich über den KI-Zugang nicht ändern.", f.Label)
-		case f.Propose && !propose:
+		case (f.Propose || a.ProposeOnly) && !propose:
 			return fmt.Errorf("„%s“ geht nur als Vorschlag (setup_propose) – ein Mensch übernimmt ihn.", f.Label)
-		case !f.Propose && propose:
+		case propose && !f.Propose && !a.ProposeOnly && a.NeedsProposal == nil:
 			return fmt.Errorf("„%s“ wird direkt geändert (setup_change), nicht als Vorschlag.", f.Label)
 		}
 		if err := f.check(values[k]); err != nil {
 			return err
 		}
+		if err := setupNoSecrets(f.Label, values[k]); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+// setupSecretInText: Adressen mit eingebetteten Zugangsdaten (Benutzer:Kennwort@… oder
+// ?token=…). Solche Werte nimmt „Einrichten“ weder an noch zeigt es sie.
+var (
+	setupUserinfoRe = regexp.MustCompile(`(?i)([a-z][a-z0-9+.\-]*://|(?:^|["'(=\s])//)[^/\s"'<>?#]*@`)
+	setupQueryKeyRe = regexp.MustCompile(`(?i)([?&;#](?:[a-z0-9]+[_\-])?(?:api_?key|access_?token|auth_?token|token|password|passwd|pwd|kennwort|secret|signature|sig|key|auth)=)[^&\s"'<>]+`)
+)
+
+const setupRedacted = "•••"
+
+func setupNoSecrets(label string, v any) error {
+	switch x := v.(type) {
+	case string:
+		if strings.Contains(x, setupRedacted) {
+			return fmt.Errorf("„%s“: enthält ausgeblendete Zugangsdaten – das geht nur auf der Seite.", label)
+		}
+		if setupUserinfoRe.MatchString(x) || setupQueryKeyRe.MatchString(x) {
+			return fmt.Errorf("„%s“: Adressen mit Zugangsdaten (Benutzer, Kennwort, Token) nimmt der KI-Zugang nicht an.", label)
+		}
+	case []any:
+		for _, e := range x {
+			if err := setupNoSecrets(label, e); err != nil {
+				return err
+			}
+		}
+	case map[string]any:
+		for _, e := range x {
+			if err := setupNoSecrets(label, e); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// setupRedact: vorhandene Zugangsdaten in Adressen ausblenden, bevor etwas angezeigt wird.
+func setupRedact(v any) any {
+	switch x := v.(type) {
+	case string:
+		x = setupUserinfoRe.ReplaceAllString(x, "${1}"+setupRedacted+"@")
+		return setupQueryKeyRe.ReplaceAllString(x, "${1}"+setupRedacted)
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = setupRedact(e)
+		}
+		return out
+	case map[string]any:
+		out := map[string]any{}
+		for k, e := range x {
+			out[k] = setupRedact(e)
+		}
+		return out
+	}
+	return v
 }
 
 func (f setupField) check(v any) error {
@@ -219,10 +293,34 @@ func (f setupField) check(v any) error {
 		if _, ok := v.(bool); !ok {
 			return bad("true oder false angeben")
 		}
+	case "strings":
+		l, ok := v.([]any)
+		if !ok || len(l) > f.listMax() {
+			return bad(fmt.Sprintf("Liste mit höchstens %d Einträgen angeben", f.listMax()))
+		}
+		for _, e := range l {
+			s, ok := e.(string)
+			if !ok || utf8.RuneCountInString(s) > 200 {
+				return bad("jeder Eintrag ist ein Text")
+			}
+			if len(f.Options) > 0 && !slices.Contains(f.Options, s) {
+				return bad("erlaubt: " + strings.Join(f.Options, ", "))
+			}
+		}
+	case "map":
+		m, ok := v.(map[string]any)
+		if !ok || len(m) > 40 {
+			return bad("Objekt mit Text-Werten angeben")
+		}
+		for _, e := range m {
+			if s, ok := e.(string); !ok || utf8.RuneCountInString(s) > 4000 {
+				return bad("alle Werte sind Text (höchstens 4000 Zeichen)")
+			}
+		}
 	case "list":
 		l, ok := v.([]any)
-		if !ok || len(l) > 200 {
-			return bad("Liste mit höchstens 200 Einträgen angeben")
+		if !ok || len(l) > f.listMax() {
+			return bad(fmt.Sprintf("Liste mit höchstens %d Einträgen angeben", f.listMax()))
 		}
 		for _, e := range l {
 			m, ok := e.(map[string]any)
@@ -242,6 +340,13 @@ func (f setupField) check(v any) error {
 		}
 	}
 	return nil
+}
+
+func (f setupField) listMax() int {
+	if f.Max > 0 {
+		return f.Max
+	}
+	return 200
 }
 
 // setupNorm: Werte so, wie sie aus JSON kommen – damit sie sich vergleichen lassen.
@@ -292,7 +397,7 @@ func setupLabels(a setupArea, keys []string) string {
 }
 
 func setupTitle(a setupArea, state map[string]any) string {
-	for _, k := range []string{"name", "text"} {
+	for _, k := range []string{"name", "text", "title"} {
 		if s, ok := state[k].(string); ok && s != "" {
 			return truncateRunes(s, 120)
 		}
@@ -329,15 +434,16 @@ func (h *Handler) setupFieldsAllowed(r *http.Request, a setupArea, keys []string
 	return nil
 }
 
-// setupShown: Stand ohne die Felder, für die der Person das Recht fehlt.
-func (h *Handler) setupShown(r *http.Request, a setupArea, state map[string]any) map[string]any {
-	if a.FieldCan == nil {
-		return state
+// setupShown: Stand, wie die Person ihn sehen darf – ohne Felder ohne Recht und ohne
+// Zugangsdaten in Adressen.
+func (h *Handler) setupShown(r *http.Request, a setupArea, id string, state map[string]any) map[string]any {
+	if a.Shown != nil {
+		state = a.Shown(h, r, id, state)
 	}
 	out := map[string]any{}
 	for k, v := range state {
-		if a.FieldCan(h, r, k) {
-			out[k] = v
+		if a.FieldCan == nil || a.FieldCan(h, r, k) {
+			out[k] = setupRedact(v)
 		}
 	}
 	return out
@@ -365,14 +471,14 @@ func init() {
 		Schema:      map[string]any{"properties": map[string]any{"area": areaProp, "id": idProp}, "required": []string{"area"}},
 		Run:         (*Handler).mcpSetupGet})
 	mcpRegister(mcpTool{Name: "setup_change", Write: true, Setup: true, Needs: mcpSetupNeeds,
-		Description: "Einrichten: direkt anlegen (ohne id) oder ändern (mit id und stand). Die Person kann es im PDH zurücknehmen. Neue Wartungspläne sind ausgeschaltet. Löschen geht nicht.",
+		Description: "Einrichten: direkt anlegen (ohne id) oder ändern (mit id und stand). Die Person kann es im PDH zurücknehmen. Neue Wartungspläne sind ausgeschaltet. Löschen geht nicht. Was nur als Vorschlag geht (z. B. bei Internetadressen oder eingeschalteten Verbindungen), sagt das Werkzeug.",
 		Schema: map[string]any{"properties": map[string]any{"area": areaProp, "id": idProp, "stand": standProp, "values": valuesProp},
 			"required": []string{"area", "values"}},
 		Run: (*Handler).mcpSetupChange})
 	mcpRegister(mcpTool{Name: "setup_propose", Write: true, Setup: true, Needs: mcpSetupNeeds,
-		Description: "Einrichten: eine Änderung vorschlagen, die nur ein Mensch übernehmen darf (Wartungsplan einschalten, Tage bis zum Archivieren).",
+		Description: "Einrichten: eine Änderung vorschlagen, die nur ein Mensch übernehmen darf (z. B. Wartungsplan einschalten, Folie mit Internetadresse, neue Export-Verbindung, Signaturen, Firmenstammdaten). Geändert wird dabei nichts.",
 		Schema: map[string]any{"properties": map[string]any{"area": areaProp, "id": idProp, "stand": standProp, "values": valuesProp},
-			"required": []string{"area", "stand", "values"}},
+			"required": []string{"area", "values"}},
 		Run: (*Handler).mcpSetupPropose})
 }
 
@@ -385,6 +491,13 @@ func setupFieldInfo(fs []setupField) []map[string]any {
 			m["min"], m["max"] = f.Min, f.Max
 		case f.Max > 0:
 			m["max_length"] = f.Max
+		}
+		if f.Type == "list" || f.Type == "strings" {
+			delete(m, "max_length")
+			m["max_items"] = f.listMax()
+		}
+		if f.CreateOnly {
+			m["only_on_create"] = true
 		}
 		if len(f.Options) > 0 {
 			m["options"] = f.Options
@@ -414,6 +527,9 @@ func (h *Handler) mcpSetupAreas(r *http.Request, _ json.RawMessage) (string, err
 		}
 		m := map[string]any{"area": a.Key, "name": a.Label, "right": a.Right, "fields": setupFieldInfo(a.Fields),
 			"create": !a.NoCreate && !a.Singleton, "single": a.Singleton}
+		if a.ProposeOnly {
+			m["only_as_proposal"] = true
+		}
 		if a.Help != "" {
 			m["help"] = a.Help
 		}
@@ -455,13 +571,25 @@ func (h *Handler) mcpSetupGet(r *http.Request, raw json.RawMessage) (string, err
 		if items == nil {
 			items = []setupItem{}
 		}
-		return mcpJSON(map[string]any{"area": a.Key, "items": items})
+		return h.setupGetJSON(r, a, map[string]any{"area": a.Key, "items": items})
 	}
 	state, err := h.setupLoad(r.Context(), a, h.db, id)
 	if err != nil {
 		return "", h.setupErr(r, err)
 	}
-	return mcpJSON(map[string]any{"area": a.Key, "id": id, "values": h.setupShown(r, a, state), "stand": setupStand(state)})
+	return h.setupGetJSON(r, a, map[string]any{"area": a.Key, "id": id, "values": h.setupShown(r, a, id, state), "stand": setupStand(state)})
+}
+
+// setupGetJSON: Antwort von setup_get samt den Auswahlwerten des Bereichs.
+func (h *Handler) setupGetJSON(r *http.Request, a setupArea, out map[string]any) (string, error) {
+	if a.Choices != nil {
+		c, err := a.Choices(h, r)
+		if err != nil {
+			return "", errors.New(h.errText(r, err))
+		}
+		out["choices"] = c
+	}
+	return mcpJSON(out)
 }
 
 // setupErr: Fehler für die Anzeige – nie ein Text der Datenbank.
@@ -519,6 +647,9 @@ func (h *Handler) mcpSetupChange(r *http.Request, raw json.RawMessage) (string, 
 	if create && a.NoCreate {
 		return "", errors.New("In diesem Bereich lässt sich nichts anlegen.")
 	}
+	if a.ProposeOnly {
+		return "", errKISetupProposeOnly
+	}
 	lock := mcpWorkLock("setup:"+a.Key, id)
 	lock.Lock()
 	defer lock.Unlock()
@@ -538,13 +669,16 @@ func (h *Handler) mcpSetupChange(r *http.Request, raw json.RawMessage) (string, 
 			if cur, err = h.setupCurrent(r, a, tx, id, given); err != nil {
 				return err
 			}
-			for k, v := range changed {
-				if reflect.DeepEqual(cur[k], v) {
-					delete(changed, k)
-				}
+			if err := a.checkChanged(cur, changed); err != nil {
+				return err
 			}
 			if len(changed) == 0 {
 				return errors.New("Nichts zu ändern – die Werte stehen schon so.")
+			}
+		}
+		if a.NeedsProposal != nil {
+			if why := a.NeedsProposal(cur, changed); why != "" {
+				return errors.New(why + " Bitte mit setup_propose vorschlagen – ein Mensch übernimmt es. Nichts geändert.")
 			}
 		}
 		keys := make([]string, 0, len(changed))
@@ -578,7 +712,21 @@ func (h *Handler) mcpSetupChange(r *http.Request, raw json.RawMessage) (string, 
 	mcpAddRef(r, "setup:"+a.Key+":"+newID)
 	componentLog("mcp").Info().Str("user", getUser(r).ID).Str("bereich", a.Key).Str("id", newID).Msg("einrichten " + mcpVia(r))
 	return mcpJSON(map[string]any{"ok": true, "area": a.Key, "id": newID, "undo_url": setupChangesPath,
-		"values": h.setupShown(r, a, after), "stand": setupStand(after)})
+		"values": h.setupShown(r, a, newID, after), "stand": setupStand(after)})
+}
+
+var errKISetupProposeOnly = errors.New("Dieser Bereich geht nur als Vorschlag (setup_propose) – ein Mensch übernimmt ihn. Nichts geändert.")
+
+// checkChanged: unveränderte Werte fallen weg; Felder nur fürs Anlegen bleiben, wie sie sind.
+func (a setupArea) checkChanged(cur, changed map[string]any) error {
+	for k, v := range changed {
+		if reflect.DeepEqual(cur[k], v) {
+			delete(changed, k)
+		} else if f, ok := a.field(k); ok && f.CreateOnly {
+			return fmt.Errorf("„%s“ lässt sich nur beim Anlegen setzen.", f.Label)
+		}
+	}
+	return nil
 }
 
 // setupAfter: Folgen nach dem Festschreiben. Gespeichert ist schon; ein Fehler hier holt der
@@ -591,6 +739,26 @@ func (h *Handler) setupAfter(r *http.Request, a setupArea, id string, changed ma
 		componentLog("mcp").Error().Err(err).Str("bereich", a.Key).Str("id", id).Msg("einrichten: folgen nach dem speichern")
 	}
 }
+
+// setupDryRun: Speichern in einer Transaktion, die immer verworfen wird.
+func (h *Handler) setupDryRun(r *http.Request, a setupArea, id string, cur, changed map[string]any) error {
+	create := id == "" && !a.Singleton
+	err := h.setupTx(r, a, id, !create, func(ctx context.Context, tx pgx.Tx) error {
+		if !a.Can(h, r, id) {
+			return errKISetupNotFound
+		}
+		if _, err := a.Save(h, r, tx, id, cur, changed); err != nil {
+			return h.setupErr(r, err)
+		}
+		return errKISetupDryRun
+	})
+	if errors.Is(err, errKISetupDryRun) {
+		return nil
+	}
+	return err
+}
+
+var errKISetupDryRun = errors.New("probelauf")
 
 // setupProposal: Inhalt eines Vorschlags (mcp_proposals.payload).
 type setupProposal struct {
@@ -608,6 +776,30 @@ type setupProposalChange struct {
 }
 
 func setupLinkRef(area, id string) string { return "setup:" + area + ":" + id }
+
+// setupStoreProposal: Vorschlag für „KI-Vorschläge“ ablegen (7 Tage).
+func (h *Handler) setupStoreProposal(r *http.Request, a setupArea, p setupProposal) (string, error) {
+	var keys []string
+	for _, c := range p.Changes {
+		keys = append(keys, c.Field)
+	}
+	payload, err := json.Marshal(p)
+	if err != nil {
+		return "", err
+	}
+	summary := p.Title + ": " + setupLabels(a, keys)
+	if p.Title != a.Label {
+		summary = a.Label + " „" + p.Title + "“: " + setupLabels(a, keys)
+	}
+	var pid string
+	if err := h.db.QueryRow(r.Context(), `INSERT INTO mcp_proposals (kind, user_id, payload, summary, link_ref)
+		VALUES ($1, $2::uuid, $3::jsonb, $4, $5) RETURNING id::text`,
+		mcpProposalSetup, getUser(r).ID, string(payload), summary, setupLinkRef(a.Key, p.ID)).Scan(&pid); err != nil {
+		return "", errors.New(h.errText(r, err))
+	}
+	mcpAddRef(r, "proposal:"+pid)
+	return pid, nil
+}
 
 func (h *Handler) mcpSetupPropose(r *http.Request, raw json.RawMessage) (string, error) {
 	args, err := mcpParseArgs(raw)
@@ -628,19 +820,30 @@ func (h *Handler) mcpSetupPropose(r *http.Request, raw json.RawMessage) (string,
 	if err := a.check(values, true); err != nil {
 		return "", err
 	}
-	if id == "" && !a.Singleton {
+	create := id == "" && !a.Singleton
+	whole := a.ProposeOnly || a.NeedsProposal != nil // der Bereich prüft beim Übernehmen als Ganzes
+	if create && (a.NoCreate || !whole) {
 		return "", errors.New("Bitte die id aus setup_get angeben.")
 	}
-	cur, err := h.setupCurrent(r, a, h.db, id, args.Str("stand"))
-	if err != nil {
-		return "", err
+	var cur map[string]any
+	if !create {
+		if cur, err = h.setupCurrent(r, a, h.db, id, args.Str("stand")); err != nil {
+			return "", err
+		}
 	}
 	next := setupNorm(values)
-	p := setupProposal{Area: a.Key, ID: id, Title: setupTitle(a, cur), Stand: setupStand(cur)}
+	if !create {
+		if err := a.checkChanged(cur, next); err != nil {
+			return "", err
+		}
+	}
+	p := setupProposal{Area: a.Key, ID: id, Title: setupTitle(a, setupMerge(cur, next))}
+	if !create {
+		p.Stand = setupStand(cur)
+	}
 	var keys []string
 	for _, f := range a.Fields {
-		v, ok := next[f.Key]
-		if ok && !reflect.DeepEqual(cur[f.Key], v) {
+		if v, ok := next[f.Key]; ok {
 			p.Changes = append(p.Changes, setupProposalChange{Field: f.Key, Old: cur[f.Key], New: v})
 			keys = append(keys, f.Key)
 		}
@@ -648,24 +851,22 @@ func (h *Handler) mcpSetupPropose(r *http.Request, raw json.RawMessage) (string,
 	if len(keys) == 0 {
 		return "", errors.New("Nichts vorzuschlagen – die Werte stehen schon so.")
 	}
+	if a.NeedsProposal != nil && a.NeedsProposal(cur, next) == "" {
+		return "", errors.New("Das lässt sich direkt ändern (setup_change) – dafür braucht es keinen Vorschlag.")
+	}
 	if err := h.setupFieldsAllowed(r, a, keys); err != nil {
 		return "", err
 	}
-	payload, err := json.Marshal(p)
+	// Derselbe Prüfweg wie beim Speichern: einmal ganz durchlaufen und verwerfen.
+	if whole {
+		if err := h.setupDryRun(r, a, id, cur, next); err != nil {
+			return "", err
+		}
+	}
+	pid, err := h.setupStoreProposal(r, a, p)
 	if err != nil {
 		return "", err
 	}
-	summary := p.Title + ": " + setupLabels(a, keys)
-	if p.Title != a.Label {
-		summary = a.Label + " „" + p.Title + "“: " + setupLabels(a, keys)
-	}
-	var pid string
-	if err := h.db.QueryRow(r.Context(), `INSERT INTO mcp_proposals (kind, user_id, payload, summary, link_ref)
-		VALUES ($1, $2::uuid, $3::jsonb, $4, $5) RETURNING id::text`,
-		mcpProposalSetup, getUser(r).ID, string(payload), summary, setupLinkRef(a.Key, id)).Scan(&pid); err != nil {
-		return "", errors.New(h.errText(r, err))
-	}
-	mcpAddRef(r, "proposal:"+pid)
 	return mcpJSON(map[string]any{"ok": true, "url": "/ki-vorschlag/" + pid,
 		"text": "Vorschlag gespeichert. Geändert ist noch nichts – ein Mensch übernimmt ihn im PDH unter „KI-Vorschläge“ (7 Tage gültig)."})
 }

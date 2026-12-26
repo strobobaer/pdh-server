@@ -161,10 +161,14 @@ func (h *Handler) listLabelDocs(ctx context.Context, kind string) ([]labelTempla
 }
 
 func (h *Handler) getLabelDoc(ctx context.Context, id string) (labelTemplate, error) {
+	return getLabelDocQ(ctx, h.db, id)
+}
+
+func getLabelDocQ(ctx context.Context, q setupDB, id string) (labelTemplate, error) {
 	if !bareUUIDRe.MatchString(id) {
 		return labelTemplate{}, errLabelGone
 	}
-	t, err := scanLabelDoc(h.db.QueryRow(ctx, `SELECT `+labelDocCols+labelDocFrom+` AND d.id = $1::uuid`, id))
+	t, err := scanLabelDoc(q.QueryRow(ctx, `SELECT `+labelDocCols+labelDocFrom+` AND d.id = $1::uuid`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return t, errLabelGone
 	}
@@ -196,6 +200,20 @@ func (h *Handler) labelActor(ctx context.Context, userID string) document.Actor 
 }
 
 func (h *Handler) createLabelDoc(ctx context.Context, kind, name string, s labelSize, elements []labelElement, userID string) (string, error) {
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	id, err := h.createLabelDocTx(ctx, tx, kind, name, s, elements, userID)
+	if err != nil {
+		return "", err
+	}
+	return id, labelDocError(tx.Commit(ctx))
+}
+
+// createLabelDocTx: prüfen und anlegen in der Transaktion des Aufrufers (Seite und KI-Zugang).
+func (h *Handler) createLabelDocTx(ctx context.Context, tx pgx.Tx, kind, name string, s labelSize, elements []labelElement, userID string) (string, error) {
 	if labelKindLabel(kind) == "" {
 		return "", errLabelKind
 	}
@@ -212,11 +230,6 @@ func (h *Handler) createLabelDoc(ctx context.Context, kind, name string, s label
 	if elements, err = labelCleanElements(kind, s, elements); err != nil {
 		return "", err
 	}
-	tx, err := h.db.Begin(ctx)
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
 	doc := &document.Document{Kind: string(labelDocKind(kind)), Name: name, Scope: document.ScopeCompany}
 	if err := h.docStore().CreateReleased(ctx, tx, doc, labelDocDefinition(s, elements), document.LabelNewNote, h.labelActor(ctx, userID), time.Now()); err != nil {
 		return "", labelDocError(err)
@@ -224,7 +237,7 @@ func (h *Handler) createLabelDoc(ctx context.Context, kind, name string, s label
 	if _, err := tx.Exec(ctx, `UPDATE documents SET size_key = $2 WHERE id = $1::uuid`, doc.ID, s.Key); err != nil {
 		return "", err
 	}
-	return doc.ID, labelDocError(tx.Commit(ctx))
+	return doc.ID, nil
 }
 
 // labelCleanElements: begrenzte Elemente; mindestens eines muss sichtbar sein.
@@ -278,7 +291,23 @@ func (h *Handler) renameLabelDoc(ctx context.Context, id, name, userID string) e
 }
 
 func (h *Handler) saveLabelDoc(ctx context.Context, id, name string, s labelSize, elements []labelElement, userID, version string) (string, error) {
-	t, err := h.getLabelDoc(ctx, id)
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	saved, err := h.saveLabelDocTx(ctx, tx, id, name, s, elements, userID, version)
+	if err != nil {
+		return "", err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", labelDocError(err)
+	}
+	return saved, nil
+}
+
+func (h *Handler) saveLabelDocTx(ctx context.Context, tx pgx.Tx, id, name string, s labelSize, elements []labelElement, userID, version string) (string, error) {
+	t, err := getLabelDocQ(ctx, tx, id)
 	if err != nil {
 		return "", err
 	}
@@ -294,11 +323,6 @@ func (h *Handler) saveLabelDoc(ctx context.Context, id, name string, s labelSize
 	if version != "" && version != labelVersion(t.UpdatedAt) {
 		return "", errLabelStale
 	}
-	tx, err := h.db.Begin(ctx)
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
 	saved, err := h.docStore().ReviseReleased(ctx, tx, id, labelDocDefinition(s, elements), t.UpdatedAt, document.LabelSaveNote, h.labelActor(ctx, userID))
 	if err != nil {
 		return "", labelDocError(err)
@@ -306,9 +330,6 @@ func (h *Handler) saveLabelDoc(ctx context.Context, id, name string, s labelSize
 	// Name, Größe und die Vorgabe je Größe (entfällt bei geänderter Größe) stehen am Dokument selbst.
 	if _, err := tx.Exec(ctx, `UPDATE documents SET name = $2, size_key = $3, size_default = size_default AND size_key = $3
 		WHERE id = $1::uuid`, id, name, s.Key); err != nil {
-		return "", labelDocError(err)
-	}
-	if err := tx.Commit(ctx); err != nil {
 		return "", labelDocError(err)
 	}
 	return labelVersion(saved), nil

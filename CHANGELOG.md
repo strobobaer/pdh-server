@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.450] – 2026-12-27
+
+### Neu
+- KI-Zugang „Einrichten“: Die KI legt Etikettenvorlagen, Export-Vorlagen, Felder ausgeschalteter Export-Verbindungen, Folien und Leitstände an und ändert die Firmenvorgabe für Startseite, Schnellstart und Menü – mit „Zurücknehmen“.
+- Als Vorschlag, den ein Mensch unter „KI-Vorschläge“ übernimmt: Export-Verbindung (ohne Kennwort, ausgeschaltet) und Zeitplan, Folien und Leitstände mit Internetadresse, Standard-Einkäufer, M365-Signaturen, Firmenstammdaten, Name und Farben des PDH und die Push-Regeln.
+- Die Kachel „KI-Änderungen“ meldet auch Vorschläge, die auf die Übernahme warten.
+
+### Sicherheit
+- Zuordnungen an einer eingeschalteten Export-Verbindung legt die KI nicht mehr direkt an, sondern schlägt sie vor.
+- Adressen mit eingebauten Zugangsdaten nimmt „Einrichten“ weder an noch zeigt es sie.
+
 ## [0.82.447] – 2026-12-26
 
 ### Geändert

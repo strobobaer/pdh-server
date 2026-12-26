@@ -225,7 +225,19 @@ func loadStatMCPSetup(h *Handler, ctx context.Context, uid string, _ WidgetInsta
 			return nil, err
 		}
 	}
+	// Eigene Vorschläge, die noch auf die Übernahme warten.
+	var open int
+	if h.db != nil {
+		if err := h.db.QueryRow(ctx, `SELECT count(*) FROM mcp_proposals WHERE user_id = $1::uuid AND kind = $2
+			AND applied_at IS NULL AND expires_at > now()`, uid, mcpProposalSetup).Scan(&open); err != nil {
+			return nil, err
+		}
+	}
 	lang := ctxLang(ctx)
-	return statData{Value: strconv.Itoa(week), URL: setupChangesPath, Color: "green",
-		Sub: tr(lang, "letzte 7 Tage · %d in 90 Tagen", all)}, nil
+	d := statData{Value: strconv.Itoa(week), URL: setupChangesPath, Color: "green",
+		Sub: tr(lang, "letzte 7 Tage · %d in 90 Tagen", all)}
+	if open > 0 {
+		d.Sub, d.Alert, d.URL = tr(lang, "%d Vorschläge warten auf Übernahme", open), true, "/ki-vorschlaege"
+	}
+	return d, nil
 }
