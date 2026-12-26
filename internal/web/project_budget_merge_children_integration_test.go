@@ -5,6 +5,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -122,6 +123,94 @@ func TestBudgetMergeSubKeepsInherited(t *testing.T) {
 	check("Unterstelle der behaltenen", []string{"2026-01-01=40"}, []string{"2026-05-01=50"},
 		sub{where: "keep", rated: true}, // Januar bis April bekommen den übernommenen Satz
 		sub{where: "keep", rates: []string{"2026-01-01=60"}})
+	// Drei Ebenen: die Unterstelle bekommt Kopien, ihre Unterstellen erben diese – bewertete Tage bleiben,
+	// bisher unbewertete nennt die Vorschau.
+	{
+		main, _ := mk("")
+		src, _ := mk(main, "2026-02-01=40", "2026-06-01=44")
+		dst, _ := mk(main, "2026-01-01=50")
+		sub1, num1 := mk(src)
+		bare, numBare := mk(sub1)
+		part, numPart := mk(sub1, "2026-01-01=70", "2026-04-01=-")
+		own, numOwn := mk(sub1, "2026-01-01=80")
+		leaf, numLeaf := mk(bare) // erbt nur eine Ebene: bleibt unbewertet
+		ids := []string{sub1, bare, part, own, leaf}
+		var before [][]string
+		for _, id := range ids {
+			before = append(before, effective(id))
+		}
+		tx, err := e.pool.Begin(e.ctx)
+		e.must(err)
+		p, err := masterdata.PreviewTx(e.ctx, tx, masterdata.CostCenter, src, dst)
+		_ = tx.Rollback(e.ctx)
+		e.must(err)
+		_, err = masterdata.Merge(e.ctx, e.pool, masterdata.CostCenter, src, dst, "Test", e.admin, "Test")
+		e.must(err)
+		for i, num := range []string{num1, numBare, numPart, numOwn, numLeaf} {
+			after := effective(ids[i])
+			newly := false
+			for d, v := range before[i] {
+				if v != "" && after[d] != v {
+					t.Errorf("drei Ebenen %d: ab %s umbewertet: %q -> %q", i, day(d), v, after[d])
+					break
+				}
+				newly = newly || v == "" && after[d] != ""
+			}
+			named := p.Rates != nil && slices.ContainsFunc(p.Rates.NewlyRated, func(l string) bool { return strings.HasPrefix(l, num+" ") })
+			if newly != named {
+				t.Errorf("drei Ebenen %d: neu bewertet %v, in der Vorschau %v", i, newly, named)
+			}
+		}
+	}
+
+	// Behaltene Stelle zwei Ebenen unter der Dublette, und Kreis über die ergänzte Hauptstelle: abgelehnt.
+	blocked := func(name, src, dst string) {
+		t.Helper()
+		tx, err := e.pool.Begin(e.ctx)
+		e.must(err)
+		p, err := masterdata.PreviewTx(e.ctx, tx, masterdata.CostCenter, src, dst)
+		_ = tx.Rollback(e.ctx)
+		e.must(err)
+		if len(p.Blockers) != 1 || !strings.Contains(p.Blockers[0], "direkt") {
+			t.Errorf("%s Vorschau: %v", name, p.Blockers)
+		}
+		if _, err := masterdata.Merge(e.ctx, e.pool, masterdata.CostCenter, src, dst, "Test", e.admin, "Test"); !errors.Is(err, masterdata.ErrBlocked) {
+			t.Errorf("%s Ausführung: %v", name, err)
+		}
+	}
+	dup, _ := mk("")
+	mid, _ := mk(dup)
+	deep, _ := mk(mid)
+	blocked("zwei Ebenen", dup, deep)
+	root, _ := mk("")
+	x, _ := mk(root)
+	leaf, _ := mk(x)
+	blocked("Kreis", leaf, root)
+
+	// Gleichzeitig entfernter Satz: das Zusammenführen wartet und kopiert ihn nicht.
+	{
+		main, _ := mk("")
+		src, _ := mk(main, "2026-01-01=40", "2026-06-01=70")
+		dst, _ := mk(main, "2026-01-01=50")
+		child, _ := mk(src)
+		tx, err := e.pool.Begin(e.ctx)
+		e.must(err)
+		defer func() { _ = tx.Rollback(e.ctx) }()
+		_, err = tx.Exec(e.ctx, `UPDATE cost_center_rates SET removed_at = now() WHERE cost_center_id = $1::uuid AND valid_from = '2026-06-01'`, src)
+		e.must(err)
+		done := make(chan error, 1)
+		go func() {
+			_, err := masterdata.Merge(context.Background(), e.pool, masterdata.CostCenter, src, dst, "Test", e.admin, "Test")
+			done <- err
+		}()
+		time.Sleep(700 * time.Millisecond)
+		e.must(tx.Commit(e.ctx))
+		e.must(<-done)
+		if got := effective(child)[200]; got != "40.00" {
+			t.Errorf("entfernter Satz kopiert: %q", got)
+		}
+	}
+
 	check("behaltene unverändert", []string{"2026-06-01=40"}, []string{"2026-01-01=50"},
 		sub{where: "keep"})
 }

@@ -86,14 +86,6 @@ func (w *Writer) Create(ctx context.Context, tx pgx.Tx, e Entry, o Opts) (Result
 	if err := validate(s, end, time.Now()); err != nil {
 		return Result{}, err
 	}
-	// vor jedem Warten: gibt es das Ziel? Dann darf es nach dem Anlegen nicht verschwunden sein.
-	seen := o.TargetSeen
-	if !seen {
-		var err error
-		if seen, err = TargetSeen(ctx, tx, e.RefType, e.RefID); err != nil {
-			return Result{}, err
-		}
-	}
 	if err := Lock(ctx, tx, e.UserID); err != nil {
 		return Result{}, err
 	}
@@ -143,8 +135,10 @@ func (w *Writer) Create(ctx context.Context, tx pgx.Tx, e Entry, o Opts) (Result
 		if err != nil {
 			return err
 		}
-		if err := TargetGone(ctx, tx, seen, e.RefType, e.RefID); err != nil {
-			return err
+		if !o.AllowMissingTarget {
+			if err := TargetGone(ctx, tx, e.RefType, e.RefID); err != nil {
+				return err
+			}
 		}
 		res.ID, res.StartedAt, res.EndedAt, res.Minutes = id, ws, we, minutesVal(ws, we)
 		from, to = minTime(from, ws), maxTime(to, endOrNow(we))

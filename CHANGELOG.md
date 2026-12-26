@@ -14,7 +14,8 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Behoben
 - Eine Aufgabe mit gebuchter Zeit oder offener Arbeit am Terminal lässt sich auch über die Schnittstelle nicht mehr löschen; die Antwort nennt den Grund.
-- Wer Zeit auf eine Aufgabe bucht, während sie gerade gelöscht wird, bekommt eine Meldung, statt ins Leere zu buchen.
+- Auf eine gelöschte Aufgabe lässt sich keine neue Zeit buchen und keine Arbeit beginnen, auch nicht, wenn sie gerade erst gelöscht wird; begonnene Arbeit lässt sich noch beenden.
+- Kostenstellen lassen sich nicht zusammenführen, wenn die bleibende mehrere Ebenen unter der Dublette liegt oder ein Kreis entstünde; das PDH sagt, was erst umzuhängen ist.
 - Beim Zusammenführen von Kostenstellen behalten die Unterstellen der Dublette ohne eigenen Stundensatz den bisher geerbten Satz, alte Buchungen werden nicht neu bewertet.
 - Die Vorschau beim Zusammenführen nennt die betroffenen Unterstellen und wo bisher unbewertete Zeiten einen Stundensatz bekommen.
 

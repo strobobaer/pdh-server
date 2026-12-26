@@ -420,6 +420,16 @@ func preview(ctx context.Context, q pgx.Tx, kind Kind, src, dst string, lock boo
 	if mergedAny {
 		return nil, ErrMerged
 	}
+	if lock && kind == CostCenter {
+		// Sätze bleiben bis zum Ende, wie ratePlan sie liest. Reihenfolge wie beim Speichern einer
+		// Kostenstelle: erst die Zeilen (auch die Unterstellen, die umgehängt werden), dann die Sätze.
+		if _, err := q.Exec(ctx, `SELECT 1 FROM cost_centers WHERE parent_id IN ($1::uuid, $2::uuid) ORDER BY id FOR NO KEY UPDATE`, src, dst); err != nil {
+			return nil, err
+		}
+		if _, err := q.Exec(ctx, `LOCK TABLE cost_center_rates IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+			return nil, err
+		}
+	}
 	if kind == Partner {
 		// behalten wird nie ein ausgeblendeter (zum Löschen vorgemerkter) oder gesperrter Eintrag
 		var hidden, locked bool
@@ -469,11 +479,49 @@ func preview(ctx context.Context, q pgx.Tx, kind Kind, src, dst string, lock boo
 	}
 	p.Fill = fill
 	if kind == CostCenter {
+		blocker, err := treeBlocker(ctx, q, p, src, dst)
+		if err != nil {
+			return nil, err
+		}
+		if blocker != "" {
+			p.Blockers = append(p.Blockers, blocker)
+		}
 		if p.Rates, err = ratePlan(ctx, q, src, dst); err != nil {
 			return nil, fmt.Errorf("Stundensätze: %w", err)
 		}
 	}
 	return p, nil
+}
+
+// levelsBelow: wie viele Ebenen id unter ancestor liegt (0 = gar nicht).
+func levelsBelow(ctx context.Context, q pgx.Tx, id, ancestor string) (n int, err error) {
+	err = q.QueryRow(ctx, `WITH RECURSIVE up AS (
+			SELECT parent_id, 1 AS depth FROM cost_centers WHERE id = $1::uuid
+			UNION ALL SELECT c.parent_id, u.depth + 1 FROM cost_centers c JOIN up u ON c.id = u.parent_id WHERE u.depth < 50)
+		SELECT COALESCE(min(depth), 0) FROM up WHERE parent_id = $2::uuid`, id, ancestor).Scan(&n)
+	return n, err
+}
+
+// treeBlocker: Lagen im Baum, die nicht zusammengeführt werden. Liegt der behaltene Eintrag mehrere Ebenen
+// unter der Dublette, rückte er an deren Stelle und verlöre den geerbten Satz. Ergänzt die leere
+// Hauptkostenstelle aus der Dublette eine Stelle, die unter dem behaltenen liegt, entstünde ein Kreis.
+func treeBlocker(ctx context.Context, q pgx.Tx, p *Preview, src, dst string) (string, error) {
+	n, err := levelsBelow(ctx, q, dst, src)
+	if err != nil {
+		return "", err
+	}
+	if n > 1 {
+		return fmt.Sprintf("„%s“ liegt mehrere Ebenen unter „%s“. Bitte „%s“ erst direkt umhängen (direkt unter die Dublette oder an eine andere Stelle).",
+			p.Target.Label, p.Source.Label, p.Target.Label), nil
+	}
+	if !slices.Contains(p.Fill, "parent_id") {
+		return "", nil
+	}
+	if n, err = levelsBelow(ctx, q, src, dst); err != nil || n == 0 {
+		return "", err
+	}
+	return fmt.Sprintf("„%s“ liegt mehrere Ebenen unter „%s“, das ergäbe einen Kreis. Bitte „%s“ erst direkt umhängen (an eine andere Stelle).",
+		p.Source.Label, p.Target.Label, p.Source.Label), nil
 }
 
 // ratePlan entscheidet nach Zeitabschnitten, ohne Buchungen des behaltenen Eintrags umzubewerten. Seine
@@ -620,7 +668,7 @@ func subPlan(ctx context.Context, q pgx.Tx, src, dst string, dup []rateEntry, pl
 		ID, Label string
 		OfDup     bool
 	}
-	rows, err = q.Query(ctx, `SELECT id::text, trim(COALESCE(number, '') || ' ' || name), parent_id = $1::uuid FROM cost_centers
+	rows, err = q.Query(ctx, `SELECT id::text, number || ' – ' || name, parent_id = $1::uuid FROM cost_centers
 		WHERE parent_id IN ($1::uuid, $2::uuid) AND id NOT IN ($1::uuid, $2::uuid) AND merged_into_id IS NULL
 		ORDER BY number, name, id`, src, dst)
 	if err != nil {
@@ -665,16 +713,68 @@ func subPlan(ctx context.Context, q pgx.Tx, src, dst string, dup []rateEntry, pl
 			return changed, newly
 		}
 		changed, newly := compare(own)
+		var childNew []rateEntry
 		if c.OfDup && changed {
-			sub, childNew := inheritedCopies(c.ID, own, dup, days)
+			var sub subRates
+			sub, childNew = inheritedCopies(c.ID, own, dup, days)
 			plan.subs, plan.Children = append(plan.subs, sub), append(plan.Children, c.Label)
 			_, newly = compare(childNew)
 		}
 		if newly {
 			plan.NewlyRated = append(plan.NewlyRated, c.Label)
 		}
+		if childNew != nil { // deren Unterstellen erben die Kopien mit
+			below, err := newlyBelow(ctx, q, c.ID, dst, own, childNew)
+			if err != nil {
+				return err
+			}
+			plan.NewlyRated = append(plan.NewlyRated, below...)
+		}
 	}
 	return nil
+}
+
+// newlyBelow: Unterstellen von parent (nur eine Ebene erbt), bei denen durch dessen neue Einträge bisher
+// unbewertete Tage einen Satz bekommen. Bewertete Tage ändern sich nicht: Kopien stehen nur, wo parent
+// selbst keinen Satz hatte.
+func newlyBelow(ctx context.Context, q pgx.Tx, parent, keep string, before, after []rateEntry) (labels []string, err error) {
+	rows, err := q.Query(ctx, `SELECT c.id::text, c.number || ' – ' || c.name, r.id::text, r.valid_from, r.rate::text
+		FROM cost_centers c LEFT JOIN cost_center_rates r ON r.cost_center_id = c.id AND r.removed_at IS NULL
+		WHERE c.parent_id = $1::uuid AND c.id <> $2::uuid AND c.merged_into_id IS NULL
+		ORDER BY c.number, c.name, c.id, r.valid_from`, parent, keep)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	own, name := map[string][]rateEntry{}, map[string]string{}
+	var id, label string
+	var rid, rate *string
+	var from *time.Time
+	if _, err := pgx.ForEachRow(rows, []any{&id, &label, &rid, &from, &rate}, func() error {
+		if _, ok := name[id]; !ok {
+			ids, name[id] = append(ids, id), label
+		}
+		if rid != nil {
+			var v *string
+			if rate != nil {
+				s := *rate
+				v = &s
+			}
+			own[id] = append(own[id], rateEntry{ID: *rid, From: *from, Rate: v})
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		for _, x := range slices.Concat(own[id], after) { // nur an diesen Tagen kann der Satz beginnen
+			if rateAt(own[id], x.From) == nil && rateAt(before, x.From) == nil && rateAt(after, x.From) != nil {
+				labels = append(labels, name[id])
+				break
+			}
+		}
+	}
+	return labels, nil
 }
 
 // inheritedCopies: die Sätze der Dublette, soweit die Unterstelle sie geerbt hat (kein eigener Eintrag oder

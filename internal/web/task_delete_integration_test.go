@@ -151,16 +151,91 @@ func TestTaskDeleteWaitingBookingIntegration(t *testing.T) {
 	if n := e.id(`SELECT count(*)::text FROM work_sessions WHERE ref_id = $1::uuid`, task); n != "0" {
 		t.Errorf("Terminal: %s verwaiste Zeilen", n)
 	}
-
-	// War die Aufgabe schon vorher weg (verwaiste Arbeit, nachgereichte Buchung), wird weiter gebucht.
-	gone := e.task("schon weg", boss, "")
-	e.exec(`DELETE FROM tasks WHERE id = $1::uuid`, gone)
-	e.must(w.InTx(e.ctx, func(tx pgx.Tx) error {
-		_, err := w.Create(e.ctx, tx, timecheck.Entry{UserID: boss, RefType: "task", RefID: gone,
-			StartedAt: end.Add(-3 * time.Hour), EndedAt: &end}, timecheck.Opts{Mode: timecheck.FitGap})
-		return err
-	}))
 	t.Cleanup(func() {
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM time_entries WHERE user_id = $1::uuid`, boss)
 	})
+}
+
+// Auf eine schon gelöschte Aufgabe wird nichts Neues gebucht oder begonnen; verwaiste Arbeit lässt sich beenden.
+func TestTaskDeleteGoneTargetIntegration(t *testing.T) {
+	e := newMCPDelEnv(t)
+	boss := e.user("del-gone", "admin", false)
+	w := timecheck.New(e.pool)
+	svc := timetracking.NewService(timetracking.NewRepository(e.pool))
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM work_sessions WHERE user_id = $1::uuid`, boss)
+		_, _ = e.pool.Exec(bg, `DELETE FROM time_entries WHERE user_id = $1::uuid`, boss)
+	})
+	gone := e.task("schon weg", boss, "")
+	e.exec(`DELETE FROM tasks WHERE id = $1::uuid`, gone)
+	rows := func() string {
+		return e.id(`SELECT ((SELECT count(*) FROM time_entries WHERE ref_id = $1::uuid)
+			+ (SELECT count(*) FROM work_sessions WHERE ref_id = $1::uuid))::text`, gone)
+	}
+	end := time.Now().Add(-time.Hour)
+	entry := timecheck.Entry{UserID: boss, RefType: "task", RefID: gone, StartedAt: end.Add(-time.Hour), EndedAt: &end}
+	create := func(o timecheck.Opts) error {
+		return w.InTx(e.ctx, func(tx pgx.Tx) error {
+			_, err := w.Create(e.ctx, tx, entry, o)
+			return err
+		})
+	}
+	refused := func(name string, err error) {
+		t.Helper()
+		var rf *database.Refusal
+		if !errors.As(err, &rf) || !strings.Contains(rf.Msg, "gibt es nicht mehr") || rows() != "0" {
+			t.Errorf("%s: %v, Zeilen %s", name, err, rows())
+		}
+	}
+	refused("neue Buchung", create(timecheck.Opts{Mode: timecheck.FitGap}))
+	_, err := svc.Start(e.ctx, &timetracking.CreateEntryInput{RefType: "task", RefID: gone}, boss)
+	refused("Zeit starten", err)
+	c := &zeitCtx{Act: vorgActor{TermUID: boss}}
+	if _, ze := e.h.zeitWorkStart(e.ctx, c, terminalPerson{ID: boss}, zeitStart{RefType: "task", RefID: gone, Title: "x"}, time.Now()); ze == nil ||
+		!strings.Contains(ze.Msg, "gibt es nicht mehr") || rows() != "0" {
+		t.Errorf("Terminal: %+v, Zeilen %s", ze, rows())
+	}
+
+	// Verwaiste laufende Arbeit: sie endet (und wird gebucht), auch beim Wechsel auf eine andere Aufgabe.
+	e.session(gone, boss)
+	next := e.task("weiter", boss, "")
+	if _, ze := e.h.zeitWorkStart(e.ctx, c, terminalPerson{ID: boss}, zeitStart{RefType: "task", RefID: next, Title: "x"}, time.Now()); ze != nil {
+		t.Errorf("Wechsel von verwaister Arbeit: %+v", ze)
+	}
+	if n := e.id(`SELECT count(*)::text FROM time_entries WHERE ref_id = $1::uuid`, gone); n != "1" {
+		t.Errorf("verwaiste Arbeit gebucht: %s", n)
+	}
+	// Ausdrücklich abschließende Buchung (Ende, Korrektur) bleibt möglich.
+	entry.StartedAt = end.Add(-3 * time.Hour)
+	stop := end.Add(-2 * time.Hour)
+	entry.EndedAt = &stop
+	if err := create(timecheck.Opts{Mode: timecheck.FitGap, AllowMissingTarget: true}); err != nil {
+		t.Errorf("Abschluss: %v", err)
+	}
+}
+
+// Buchen (erst Arbeit am Terminal, dann die Zeit) während des Löschens: Opfer ist das Löschen, nie die Buchung.
+func TestTaskDeleteNoDeadlockIntegration(t *testing.T) {
+	e := newMCPDelEnv(t)
+	boss := e.user("del-lock", "admin", false)
+	task := e.task("verklemmt", boss, "")
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	defer func() { _ = tx.Rollback(e.ctx) }()
+	_, err = tx.Exec(e.ctx, `LOCK TABLE work_sessions IN ROW EXCLUSIVE MODE`)
+	e.must(err)
+	done := make(chan int, 1)
+	go func() {
+		code, _ := e.apiDelete(task)
+		done <- code
+	}()
+	time.Sleep(1500 * time.Millisecond) // nach der Verklemmungsprüfung eines wartenden Löschens
+	if _, err = tx.Exec(e.ctx, `LOCK TABLE time_entries IN ROW EXCLUSIVE MODE`); err != nil {
+		t.Errorf("Buchung abgebrochen: %v", err)
+	}
+	e.must(tx.Commit(e.ctx))
+	if code := <-done; code != http.StatusOK && code != http.StatusConflict {
+		t.Errorf("Löschen: %d", code)
+	}
 }

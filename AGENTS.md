@@ -424,6 +424,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (Speichergrenze, Verhalten bei vollem Speicher, Haltezeit), mit Vorschlag und Rücksetzen. Ebenso die Datenbank (Größe, Wachstum,
     Verbindungen, Trefferquote, langsame Abfragen) und Nextcloud, falls angebunden (Verbrauch, Speicherplatz, aktive Benutzer,
     Hintergrundaufgaben, Version). Im Verbund misst jeder Server sich selbst. Andere Rechner (SNMP) später. Entwurf `2026-12-26-serverauslastung-design.md`, wartet auf Bestätigung.
+12. **Wartungsaufträge löschen** trotz gebuchter Zeit (`maintenance.Repository.DeleteTask`, auch `repo_plans.go:437`,
+    `overhaul.go:522` prüfen): wie bei Aufgaben sperren; wartet auf den Anwender.
+13. **Anhang wartet beim Hochladen, Aufgabe ist schon gelöscht:** verwaiste Zeile; vorhandene Anhänge bleiben beim
+    Löschen liegen.
 
 ### Wartet auf den Anwender
 

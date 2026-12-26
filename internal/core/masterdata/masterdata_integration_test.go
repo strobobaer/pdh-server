@@ -172,6 +172,13 @@ func TestMergeCostCenters(t *testing.T) {
 	mid := str(`INSERT INTO cost_centers (number, name, created_by, parent_id) VALUES ($1, 'Linie', $2, $3) RETURNING id::text`, "Z2"+s[len(s)-8:], user, src)
 	dst := str(`INSERT INTO cost_centers (number, name, created_by, parent_id) VALUES ($1, 'fertigung', $2, $3) RETURNING id::text`, "Z3"+s[len(s)-8:], user, mid)
 	infra := str(`INSERT INTO infrastructure (name, type, cost_center_id) VALUES ('ZZ-MDC', (SELECT unnest(enum_range(NULL::infra_type)) LIMIT 1), $1) RETURNING id::text`, src)
+	// mehrere Ebenen unter der Dublette: erst direkt umhängen
+	if _, err := MergeTx(ctx, tx, CostCenter, src, dst, "", user, "Prüfer"); !errors.Is(err, ErrBlocked) {
+		t.Fatalf("zwei Ebenen: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE cost_centers SET parent_id = $2::uuid WHERE id = $1::uuid`, dst, src); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := MergeTx(ctx, tx, CostCenter, src, dst, "", user, "Prüfer"); err != nil {
 		t.Fatal(err)
 	}

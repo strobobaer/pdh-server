@@ -250,7 +250,8 @@ func (h *Handler) workStopTx(ctx context.Context, tx pgx.Tx, uid string, now tim
 			ent.Description += " – " + n
 		}
 	}
-	res, err := h.timeWriter().Create(ctx, tx, ent, timecheck.Opts{Mode: timecheck.FitGap, ActorID: uid})
+	// Abschluss begonnener Arbeit: auch wenn die Aufgabe inzwischen weg ist.
+	res, err := h.timeWriter().Create(ctx, tx, ent, timecheck.Opts{Mode: timecheck.FitGap, ActorID: uid, AllowMissingTarget: true})
 	var rf *database.Refusal
 	if errors.As(database.Refused(err), &rf) {
 		// FitGap lehnt keine Überschneidung ab; was der Auslöser trotzdem ablehnt (Randfall), darf die Aktion
@@ -573,10 +574,6 @@ func (h *Handler) zeitWorkStartClaim(ctx context.Context, c *zeitCtx, p terminal
 		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
 	}
 	defer tx.Rollback(ctx)
-	seen, err := timecheck.TargetSeen(ctx, tx, st.RefType, st.RefID) // vor jedem Warten
-	if err != nil {
-		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
-	}
 	if err := timecheck.Lock(ctx, tx, p.ID); err != nil {
 		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
 	}
@@ -612,7 +609,7 @@ func (h *Handler) zeitWorkStartClaim(ctx context.Context, c *zeitCtx, p terminal
 		componentLog("terminal").Error().Err(err).Msg("arbeit beginnen")
 		return "", &zeitErr{http.StatusConflict, "Es läuft schon eine Arbeit – bitte zuerst beenden."}
 	}
-	if err := timecheck.TargetGone(ctx, tx, seen, st.RefType, st.RefID); err != nil {
+	if err := timecheck.TargetGone(ctx, tx, st.RefType, st.RefID); err != nil {
 		var rf *database.Refusal
 		if errors.As(err, &rf) {
 			return "", &zeitErr{http.StatusConflict, rf.Msg}
