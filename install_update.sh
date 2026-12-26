@@ -479,6 +479,18 @@ else
     if systemctl cat valkey-pdh.service >/dev/null 2>&1; then
         systemctl restart valkey-pdh.service || echo "Warnung: valkey-pdh ließ sich nicht neu starten."
     fi
+    # Port 514 für Geräte-Meldungen (Syslog): Zusatzdatei zum Dienst pdh, vor dessen Neustart. Außerhalb der
+    # Agent-Sandbox (ProtectSystem=full). Ein Fehler ist nur eine Warnung – dann geht nur ein Port ab 1024.
+    unit_dir="${PDH_SYSTEMD_DIR:-/etc/systemd/system}"
+    if [[ -f "$unit_dir/pdh.service" && -f "$scripts_dir/pdh-syslog-port.sh" ]]; then
+        if command -v systemd-run >/dev/null 2>&1; then
+            systemd-run --wait --pipe --collect --quiet --unit=pdh-syslog-port-$(date +%s) bash "$scripts_dir/pdh-syslog-port.sh" "$unit_dir" \
+                || echo "WARNING: Port 514 (Geräte-Meldungen) konnte nicht freigegeben werden – Update trotzdem fertig." >&2
+        else
+            bash "$scripts_dir/pdh-syslog-port.sh" "$unit_dir" \
+                || echo "WARNING: Port 514 (Geräte-Meldungen) konnte nicht freigegeben werden – Update trotzdem fertig." >&2
+        fi
+    fi
     if [[ $should_rc -ne 1 ]]; then
         systemctl restart pdh
     else

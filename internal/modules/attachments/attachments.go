@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog/log"
 	"pdh/internal/integrations/nextcloud"
+	"pdh/pkg/database"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
 )
@@ -77,8 +78,50 @@ func NewRepository(db *pgxpool.Pool) *Repository { return &Repository{db: db} }
 // Verlaufszeile eines Anhangs werden erst mit dem Festschreiben sichtbar und verschwinden mit einem Rollback.
 func NewRepositoryTx(tx pgx.Tx) *Repository { return &Repository{db: tx, inTx: true} }
 
+// CheckTarget: Gibt es die Aufgabe noch, an der der Anhang hängt? Nach dem Schreiben in derselben Transaktion
+// aufrufen: Das Löschen sperrt die Tabelle attachments (tasks.LockForDelete), ein wartender Eintrag kommt erst
+// danach durch und sieht die Aufgabe dann nicht mehr. Andere Bezüge werden nicht geprüft.
+func CheckTarget(ctx context.Context, q interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}, refType, refID string) error {
+	if refType != "task" {
+		return nil
+	}
+	var found bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tasks WHERE id = $1::uuid)`, refID).Scan(&found); err != nil {
+		return err
+	}
+	if !found {
+		return &database.Refusal{Msg: "Die Aufgabe gibt es nicht mehr – nichts gespeichert."}
+	}
+	return nil
+}
+
+// Save legt die Zeile des Anhangs an; an einer Aufgabe zusammen mit CheckTarget in einer Transaktion
+// (in der des Aufrufers als Sicherungspunkt).
 func (r *Repository) Save(ctx context.Context, a *Attachment) error {
-	return r.db.QueryRow(ctx, `
+	b, ok := r.db.(interface {
+		Begin(ctx context.Context) (pgx.Tx, error)
+	})
+	if a.RefType != "task" || !ok {
+		return r.insert(ctx, r.db, a)
+	}
+	tx, err := b.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // nach Commit ohne Wirkung
+	if err := r.insert(ctx, tx, a); err != nil {
+		return err
+	}
+	if err := CheckTarget(ctx, tx, a.RefType, a.RefID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func (r *Repository) insert(ctx context.Context, q DB, a *Attachment) error {
+	return q.QueryRow(ctx, `
 		INSERT INTO attachments (id, ref_type, ref_id, filename, filepath, mimetype, size_bytes, caption, created_by)
 		VALUES (pdh_uuid_v7(), $1, $2, $3, $4, $5, $6, $7, $8)
 		RETURNING id, created_at`,
@@ -396,6 +439,10 @@ func (s *Service) upload(ctx context.Context, refType, refID, userID string, r *
 			if rerr := os.Remove(absPath); rerr != nil && !os.IsNotExist(rerr) {
 				log.Error().Err(rerr).Str("path", absPath).Msg("attachment verwaiste datei entfernen fehlgeschlagen")
 			}
+			var gone *database.Refusal
+			if errors.As(err, &gone) {
+				return saved, tooBig, err // Ziel gelöscht: melden statt still nichts zu speichern
+			}
 			if s.repo.inTx {
 				// die Transaktion des Aufrufers ist abgebrochen; weitere Dateien hätten keine Zeile
 				return saved, tooBig, fmt.Errorf("anhang speichern: %w", err)
@@ -507,6 +554,11 @@ func (h *Handler) Upload(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("X-PDH-Max-File-MB", strconv.Itoa(MaxFileBytes>>20)) // die geltenden Grenzen: so erkennt der Browser eine 413 des PDH (nginx schickt sie nicht mit)
 			w.Header().Set("X-PDH-Max-Total-MB", strconv.Itoa(MaxTotalBytes>>20))
 			response.Error(w, http.StatusRequestEntityTooLarge, big.Msg)
+			return
+		}
+		var gone *database.Refusal
+		if errors.As(err, &gone) {
+			response.Error(w, http.StatusConflict, gone.Msg)
 			return
 		}
 		response.Error(w, 500, err.Error())

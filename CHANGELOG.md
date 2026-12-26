@@ -10,6 +10,34 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.436] – 2026-12-26
+
+### Geändert
+- In Claude stehen die Berechtigungen des PDH-Konnektors jetzt mit deutschen Namen, zum Beispiel „Vorgang anlegen“ statt „work_create“.
+
+## [0.82.435] – 2026-12-26
+
+### Behoben
+- Eine Aufgabe mit gebuchter Zeit oder offener Arbeit am Terminal lässt sich auch über die Schnittstelle nicht mehr löschen; die Antwort nennt den Grund.
+- Auf eine gelöschte Aufgabe lässt sich keine neue Zeit buchen und keine Arbeit beginnen, auch nicht, wenn sie gerade erst gelöscht wird; begonnene Arbeit lässt sich noch beenden.
+- Wird eine Aufgabe gelöscht, während gerade eine Datei zu ihr hochgeladen wird, wird die Datei nicht gespeichert und das PDH meldet es.
+- Kostenstellen lassen sich nicht zusammenführen, wenn die bleibende mehrere Ebenen unter der Dublette liegt oder ein Kreis entstünde; das PDH sagt, was erst umzuhängen ist.
+- Beim Zusammenführen von Kostenstellen behalten die Unterstellen der Dublette ohne eigenen Stundensatz den bisher geerbten Satz, alte Buchungen werden nicht neu bewertet.
+- Die Vorschau beim Zusammenführen nennt die betroffenen Unterstellen und wo bisher unbewertete Zeiten einen Stundensatz bekommen.
+
+## [0.82.433] – 2026-12-26
+
+### Neu
+- Das PDH kann die Meldungen von Geräten im Netz empfangen (Syslog über UDP und TCP, üblich Port 514); der Empfang ist zunächst aus und wird unter Server-Einstellungen → Protokoll eingeschaltet.
+- Die Meldungen stehen unter „Protokoll ansehen“ in der Quelle „Geräte im Netz“ und am IT-Asset im Reiter „Meldungen“ (neue Oberfläche).
+- Angenommen wird nur, was von der IP-Adresse eines angelegten IT-Assets kommt; gespeichert wird höchstens 30 Tage und 2 GB.
+- Das Dashboard-Widget „Geräte mit Fehlermeldungen heute“ nennt die Geräte mit Fehlern seit Mitternacht.
+
+### Sicherheit
+- Neues Recht „IT: Geräte-Meldungen ansehen“ (mit Abteilung), anfangs nur für Administratoren und die IT-Bereichsverwaltung.
+- Kennwörter, Schlüssel und Token in Geräte-Meldungen werden schon beim Speichern unkenntlich gemacht.
+- Damit der PDH-Dienst Port 514 öffnen darf, ohne als root zu laufen, erhält er beim Update genau das Recht für Ports unter 1024.
+
 ## [0.82.431] – 2026-12-26
 
 ### Neu

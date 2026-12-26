@@ -53,6 +53,13 @@ Group=pdh
 WantedBy=multi-user.target
 UNIT
 fi
+# Port 514 für Geräte-Meldungen (Syslog): nur dieses eine Recht für den Dienst pdh, als Zusatzdatei. Fester Inhalt
+# statt eines Skripts aus dem Checkout (den der Dienstbenutzer ändern kann); wie scripts/pdh-syslog-port.sh.
+if [[ -f /etc/systemd/system/pdh.service ]]; then
+    install -d -m 0755 /etc/systemd/system/pdh.service.d
+    printf '[Service]\n# Geräte-Meldungen (Syslog) auf Port 514 empfangen\nAmbientCapabilities=CAP_NET_BIND_SERVICE\n' \
+        >/etc/systemd/system/pdh.service.d/40-pdh-syslog.conf
+fi
 systemctl daemon-reload
 # pdh startet nicht beim Hochfahren – im Verbund schaltet pdh-ha ihn
 systemctl disable pdh >/dev/null 2>&1 || true

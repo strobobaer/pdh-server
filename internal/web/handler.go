@@ -613,6 +613,8 @@ type Handler struct {
 	updateAgentURL     string
 	updateAgentToken   string
 	logErrCache        logErrorsCache // Widget „Fehler im Protokoll“ (widget_logerrors.go)
+	syslog             syslogState       // Geräte im Netz (syslog_web.go)
+	devErrCache        deviceErrorsCache // Widget „Geräte mit Fehlermeldungen“
 	buildCommit        string
 	restartFn          func() // Neustart nach Aenderung der Server-Einstellungen (main.go)
 	restartPending     []string
@@ -1477,6 +1479,7 @@ func (h *Handler) Routes() chi.Router {
 	// Server-Einstellungen (.env) - nur Administratoren
 	r.Get("/admin/server-config", h.ServerConfigPage)
 	r.Post("/admin/server-config/save", h.ServerConfigSaveWeb)
+	r.Post("/admin/server-config/syslog", h.SyslogSaveWeb) // Geräte-Meldungen empfangen (syslog_web.go)
 	r.Post("/admin/server-config/test", h.ServerConfigTestWeb)
 	r.Get("/admin/server-config/cloudflared/script", h.CloudflaredScriptWeb)
 	r.Get("/admin/server-config/cloudflared/card", h.CloudflaredCardWeb) // Karte „cloudflared auf diesem Server“ (cloudflared_update.go)
@@ -4672,6 +4675,9 @@ type ITDetailData struct {
 	// Types: Kategorien fürs Bearbeiten (aktive plus die ausgeblendete des Assets).
 	Types       []ITTypeOption
 	Notice, Err string
+	// Messages: Reiter „Meldungen“ (nur neuer Rahmen, syslog_web.go); CanMessages: der Reiter wird angeboten.
+	CanMessages bool
+	Messages    *deviceMessages
 }
 
 type ITAssetDetailView struct {
@@ -6917,6 +6923,15 @@ func (h *Handler) ITDetail(w http.ResponseWriter, r *http.Request) {
 			in.all, _ = h.it.List(ctx, "", "")
 		}
 		h.attachITFrame(r, &data.BaseData, in)
+		data.CanMessages = h.mayDeviceLog(r, a.ID)
+		if r.URL.Query().Get("tab") == "meldungen" {
+			if !data.CanMessages {
+				http.Error(w, "Keine Berechtigung für die Meldungen dieses Geräts.", http.StatusForbidden)
+				return
+			}
+			data.Editing = false
+			data.Messages = h.deviceMessagesFor(r, a.ID, a.IPAddress)
+		}
 	}
 	h.render(w, "it_detail", data)
 }

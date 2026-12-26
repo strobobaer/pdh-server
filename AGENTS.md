@@ -415,7 +415,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    Server mit Tailscale.
 10. **Alle Logs unter „Protokoll ansehen“** (Anwender 24.12.2026, Entwurf `2026-12-24-protokoll-alle-quellen-design.md`
     bestätigt): drei Pakete – Dienste am Server, Zusatzdienste, Geräte im Netz (Syslog, auch am IT-Asset).
-    Teil 1 (Dienste am Server samt Nextcloud) mit 0.82.411 gebaut, Teil 2 (Zusatzdienste) mit 0.82.420; offen Teil 3, Browserprüfung von Teil 1 und 2.
+    Teil 1 (Dienste am Server samt Nextcloud) mit 0.82.411 gebaut, Teil 2 (Zusatzdienste) mit 0.82.420, Teil 3 (Syslog) mit 0.82.433; offen Browserprüfung aller drei und Probe mit echten Geräten samt Port 514 an einem Linux-Server.
 11. **Serverauslastung** (Anwender 26.12.2026, direkt nach Generalüberholung Teil 3, zuerst nur der PDH-Server): Seite unter Verwaltung
     mit Jetzt-Werten und Ampel (Prozessor, Arbeitsspeicher, Swap, Festplatten, Netzwerk, Laufzeit, Temperatur), Verlauf Stunde bis Jahr
     (Minutenwerte, ältere als Stundenwerte), Verbrauch je Dienst, einstellbare Warnungen, Widget, mitgeliefertes Grafana-Dashboard „Serverauslastung“, eigenes Recht (anfangs nur
@@ -424,11 +424,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (Speichergrenze, Verhalten bei vollem Speicher, Haltezeit), mit Vorschlag und Rücksetzen. Ebenso die Datenbank (Größe, Wachstum,
     Verbindungen, Trefferquote, langsame Abfragen) und Nextcloud, falls angebunden (Verbrauch, Speicherplatz, aktive Benutzer,
     Hintergrundaufgaben, Version). Im Verbund misst jeder Server sich selbst. Andere Rechner (SNMP) später. Entwurf `2026-12-26-serverauslastung-design.md`, wartet auf Bestätigung.
-12. **Aufgabe löschen über die Schnittstelle** (`DELETE /api/v1/tasks/{id}`, Befund 26.12.2026, bestand schon vorher): löscht auch bei
-    gebuchter Zeit und laufender Terminal-Arbeit, geprüft werden nur Lagerbuchungen; dadurch verwaiste Zeilen möglich. Wie beim
-    KI-Löschen (0.82.429, `mcp_delete.go`) blockieren; dazu Restfenster „Buchung wartet, Aufgabe ist schon weg“ in Zeiten, Terminal, Anhängen.
-13. **Kostenstellen zusammenführen** (Folgepunkt aus 0.82.430): Unterstellen der Dublette ohne eigenen Satz erben danach den Satz der
-    behaltenen Stelle, ihre alten Buchungen werden neu bewertet. Lösung: bisher geerbte Sätze auf die umgehängten Unterstellen kopieren.
+12. **Wartungsaufträge löschen** trotz gebuchter Zeit (`maintenance.Repository.DeleteTask`, auch `repo_plans.go:437`,
+    `overhaul.go:522` prüfen): wie bei Aufgaben sperren; wartet auf den Anwender.
+13. **Anhänge gelöschter Aufgaben:** beim Löschen vorhandene Anhänge (Zeile und Datei) bleiben liegen.
 
 ### Wartet auf den Anwender
 
@@ -482,6 +480,9 @@ Tailnet; TIA-Baustein in PLCSIM; SNMP an echten Geräten; Handscanner, Handy, To
   Datenbanktexte an Anwender.
 - **Zeiten:** nur über `internal/core/timecheck` (`Writer`) schreiben (Wächter `TestTimeEntriesSingleWriter`); Sperrreihenfolge
   Plan → Auftrag → Person → Zeilen.
+- **Aufgaben endgültig löschen** nur über `tasks.DeleteIn` (Sperren, keine gebuchte Zeit, keine offene Terminal-Arbeit);
+  wer neu auf Aufgaben bucht, prüft nach dem Schreiben mit `timecheck.TargetGone`; wer Anhänge an Aufgaben anlegt,
+  über `attachments.Repository.Save` oder danach in derselben Transaktion mit `attachments.CheckTarget`.
 - **Material:** Bewegungen sind unveränderlich; Tests räumen nur über `testdb.PurgeStock`/`testdb.ExecFrozen` auf. Buchen nur
   über `inventory.BookBatch`/`BookInTx`.
 - **Symbole:** ein Symbol je Vorgangsart aus `recordIcon`/`kindIcon` (Wächter `TestNoFixedKindSymbolsInSources`).
