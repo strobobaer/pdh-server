@@ -315,11 +315,11 @@ func Docx(d *Doc) ([]byte, error) {
 			`<w:sz w:val="19"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`},
 		{"word/document.xml", document},
 	}
-	frameRels := ""
+	var frameRels strings.Builder
 	for i := range heads {
 		n, file := partNo(i), strconv.Itoa(i+1)
-		frameRels += `<Relationship Id="rHeader` + n + `" Type="` + relBase + `header" Target="header` + file + `.xml"/>` +
-			`<Relationship Id="rFooter` + n + `" Type="` + relBase + `footer" Target="footer` + file + `.xml"/>`
+		frameRels.WriteString(`<Relationship Id="rHeader` + n + `" Type="` + relBase + `header" Target="header` + file + `.xml"/>` +
+			`<Relationship Id="rFooter` + n + `" Type="` + relBase + `footer" Target="footer` + file + `.xml"/>`)
 		add := func(name, content string) {
 			files = append(files, struct{ name, content string }{name, content})
 		}
@@ -329,7 +329,7 @@ func Docx(d *Doc) ([]byte, error) {
 		add("word/_rels/footer"+file+".xml.rels", rels(feet[i].rels.String()))
 	}
 	files = append(files, struct{ name, content string }{"word/_rels/document.xml.rels", rels(`<Relationship Id="rStyles" Type="` + relBase + `styles" Target="styles.xml"/>` +
-		frameRels + body.rels.String())})
+		frameRels.String() + body.rels.String())})
 	var out bytes.Buffer
 	z := zip.NewWriter(&out)
 	add := func(name string, data []byte) error {

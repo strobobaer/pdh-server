@@ -352,3 +352,16 @@ func TestSectionFrames(t *testing.T) {
 		t.Fatalf("Blätter: %s", files["xl/worksheets/sheet2.xml"])
 	}
 }
+
+// Eine erste Seitenart ohne Inhalt behält in Excel ihr Blatt samt Kopf.
+func TestXlsxEmptyFirstSectionKeepsFrame(t *testing.T) {
+	text := func(s string) []Block { return []Block{P(Para{Text: s})} }
+	data, err := Xlsx(&Doc{Title: "D", Header: text("KOPFEINS"), Body: []Block{{Sheet: "Seite 2", Frame: &Frame{Header: text("KOPFZWEI")}}, P(Para{Text: "zwei"})}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := unzip(t, data)
+	if !strings.Contains(files["xl/worksheets/sheet1.xml"], "KOPFEINS") || !strings.Contains(files["xl/worksheets/sheet2.xml"], "KOPFZWEI") {
+		t.Fatalf("Kopf der ersten Seitenart fehlt: %s", files["xl/worksheets/sheet1.xml"])
+	}
+}

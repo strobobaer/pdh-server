@@ -340,3 +340,41 @@ func TestOfficePageFrames(t *testing.T) {
 	}
 	t.Fatal("zweite Seitenart fehlt")
 }
+
+// Viele leere Gruppen verbrauchen nicht die Grenze für die Datensätze dahinter.
+func TestRepeatManyGroupsKeepCards(t *testing.T) {
+	tab := Table{}
+	for i := 0; i < MaxRepeatRecords; i++ {
+		tab.Rows = append(tab.Rows, Row{Group: "G"})
+	}
+	tab.Rows = append(tab.Rows, Row{Group: "LETZTE"}, Row{Cells: map[string]string{"label": "Punkt 1"}})
+	got := repeatText(Office(repeatTpl(1, 20), Data{Tables: map[string]Table{"checklist": tab}}, Stamp{}).Body)
+	if !strings.Contains(got, "LETZTE;|/Punkt 1;") {
+		t.Fatal("Karte hinter vielen Gruppen fehlt")
+	}
+}
+
+// Vier Überschriften hintereinander stehen mit ihrer Karte auf einem Blatt.
+func TestRepeatSeveralGroupsStayWithCard(t *testing.T) {
+	tab := labels(10)
+	for _, g := range []string{"GA", "GB", "GC", "GD"} {
+		tab.Rows = append(tab.Rows, Row{Group: g})
+	}
+	tab.Rows = append(tab.Rows, Row{Cells: map[string]string{"label": "ZIEL"}})
+	list, _ := traced(t, repeatTpl(1, 20), Data{Tables: map[string]Table{"checklist": tab}})
+	card := find(t, list, "ZIEL")
+	for _, g := range []string{"GA", "GB", "GC", "GD"} {
+		if d := find(t, list, g); d.page != card.page {
+			t.Fatalf("%s auf Blatt %d, Karte auf Blatt %d", g, d.page, card.page)
+		}
+	}
+}
+
+// Füllen die Überschriften fast die Seite, behält die Karte trotzdem eine Höhe.
+func TestRepeatHugeHeadingsKeepCard(t *testing.T) {
+	tpl := repeatTpl(1, 20)
+	tpl.Body[0].Style.Size = 200
+	tab := Table{Rows: []Row{{Group: "A"}, {Group: "B"}, {Group: "C"}, {Cells: map[string]string{"label": "ZIEL"}}}}
+	list, _ := traced(t, tpl, Data{Tables: map[string]Table{"checklist": tab}})
+	find(t, list, "ZIEL")
+}

@@ -290,23 +290,49 @@ func (r *renderer) repeat(e Element) {
 			r.y += e.Gap
 		}
 	}
+	drawHead := func(text string) {
+		gap()
+		lh := r.setStyle(e.Style, true)
+		r.pdf.SetFillColor(250, 246, 232)
+		r.pdf.SetDrawColor(150, 150, 150)
+		r.pdf.Rect(x, r.y, width, lh+2*rowPad, "FD")
+		r.cell(x+rowPad, r.y+rowPad, width-2*rowPad, lh, clean(text), "L")
+		r.y += lh + 2*rowPad
+		started = true
+	}
 	flush := func() bool {
 		if len(line) == 0 && len(heads) == 0 {
 			return true
 		}
-		headH, need := 0.0, 0.0
+		headH := 0.0
 		if len(heads) > 0 {
 			headH = r.setStyle(e.Style, true) + 2*rowPad
-			need = float64(len(heads))*(headH+e.Gap) - e.Gap
 		}
-		h := 0.0
-		if len(line) > 0 {
-			if len(heads) > 0 {
+		step, pageH := headH+e.Gap, r.bottom-r.top
+		// so viele Überschriften, wie mit der Reihe auf ein Blatt passen (mindestens eine), bleiben bei ihr
+		keep := 0
+		if len(line) > 0 && len(heads) > 0 {
+			keep = max(1, min(len(heads), int((pageH-min(lineH, pageH-step))/step)))
+		}
+		for _, text := range heads[:len(heads)-keep] {
+			need := headH
+			if started {
 				need += e.Gap
 			}
-			h = min(lineH, r.bottom-r.top-need)
-			need += h
+			if !room(need) {
+				return false
+			}
+			drawHead(text)
 		}
+		heads = heads[len(heads)-keep:]
+		if len(line) == 0 {
+			return true
+		}
+		h := min(lineH, pageH-float64(keep)*step)
+		if h <= 0 { // Überschrift so hoch wie das Blatt: die Karte bekommt ein eigenes
+			h = min(lineH, pageH)
+		}
+		need := float64(keep)*step + h
 		if started {
 			need += e.Gap
 		}
@@ -314,19 +340,9 @@ func (r *renderer) repeat(e Element) {
 			return false
 		}
 		for _, text := range heads {
-			gap()
-			lh := r.setStyle(e.Style, true)
-			r.pdf.SetFillColor(250, 246, 232)
-			r.pdf.SetDrawColor(150, 150, 150)
-			r.pdf.Rect(x, r.y, width, lh+2*rowPad, "FD")
-			r.cell(x+rowPad, r.y+rowPad, width-2*rowPad, lh, clean(text), "L")
-			r.y += lh + 2*rowPad
-			started = true
+			drawHead(text)
 		}
 		heads = nil
-		if len(line) == 0 {
-			return true
-		}
 		gap()
 		for i, c := range line {
 			cx := x + float64(i)*(e.W+e.Gap)
@@ -348,24 +364,15 @@ func (r *renderer) repeat(e Element) {
 		line, lineH, started = nil, 0, true
 		return true
 	}
-	seen, groups := 0, 0
-	for _, row := range t.Rows {
-		if row.Sum {
-			continue
-		}
-		if seen == MaxRepeatRecords || groups == MaxRepeatRecords {
-			break
-		}
+	for _, row := range repeatRows(t) {
 		if row.Group != "" {
-			// eine Reihe davor zuerst; mehr als drei Überschriften ohne Datensatz werden nicht gesammelt
-			if (len(line) > 0 || len(heads) == 3) && !flush() {
+			// eine Reihe davor zuerst
+			if len(line) > 0 && !flush() {
 				break
 			}
 			heads = append(heads, row.Group)
-			groups++
 			continue
 		}
-		seen++
 		r.fields = overlay(base, keys, row)
 		els, h := r.card(e)
 		line = append(line, card{row, els, r.fields})
@@ -380,6 +387,40 @@ func (r *renderer) repeat(e Element) {
 		r.y += 1
 		note(restNote(total - done))
 	}
+}
+
+// repeatRows: die Zeilen eines Wiederholbereichs ohne Summen, höchstens MaxRepeatRecords Datensätze. Überschriften direkt vor
+// einem Datensatz bleiben immer; nur Überschriften ohne Datensatz (es folgt eine weitere oder das Ende) sind zusätzlich auf
+// MaxRepeatRecords begrenzt, damit sie weder die Ausgabe sprengen noch Datensätze verdrängen.
+func repeatRows(t Table) []Row {
+	var out []Row
+	var run []Row // gesammelte Überschriften
+	seen, empty := 0, 0
+	addEmpty := func(rows []Row) {
+		n := min(len(rows), MaxRepeatRecords-empty)
+		out = append(out, rows[:n]...)
+		empty += n
+	}
+	for _, row := range t.Rows {
+		if row.Sum {
+			continue
+		}
+		if row.Group != "" {
+			run = append(run, row)
+			continue
+		}
+		if len(run) > 0 {
+			addEmpty(run[:len(run)-1])
+			out = append(out, run[len(run)-1])
+			run = run[:0]
+		}
+		out = append(out, row)
+		if seen++; seen == MaxRepeatRecords {
+			return out
+		}
+	}
+	addEmpty(run)
+	return out
 }
 
 // officeRepeat: je Reihe eine Tabellenzeile mit Cols Karten; in einer Karte stehen die Objekte untereinander.
@@ -414,16 +455,9 @@ func (r *renderer) officeRepeat(e Element) *office.Block {
 			line = nil
 		}
 	}
-	seen, groups := 0, 0
-	for _, row := range t.Rows {
-		if row.Sum {
-			continue
-		}
-		if seen == MaxRepeatRecords || groups == MaxRepeatRecords {
-			break
-		}
+	seen := 0
+	for _, row := range repeatRows(t) {
 		if row.Group != "" {
-			groups++
 			flush()
 			out.Rows = append(out.Rows, office.Row{Cells: []office.Cell{{Paras: []office.Para{{Text: row.Group, Bold: true}}, Span: cols, Fill: "FAF6E8"}}})
 			continue

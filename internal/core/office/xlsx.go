@@ -414,12 +414,17 @@ func Xlsx(d *Doc) ([]byte, error) {
 	f := excelize.NewFile()
 	defer f.Close()
 	type part struct {
-		name string
-		body []Block
+		name  string
+		body  []Block
 		frame Frame
 	}
 	var parts []part
 	var used []string
+	// liefert die erste Seitenart keinen Inhalt, behält sie trotzdem ihr Blatt mit Kopf und Fuß
+	if len(d.Body) > 0 && d.Body[0].Sheet != "" && d.Body[0].Frame != nil {
+		used = []string{sheetName(d.Title, nil)}
+		parts = []part{{name: used[0], frame: Frame{Header: d.Header, Footer: d.Footer}}}
+	}
 	for _, b := range d.Body {
 		if b.Sheet != "" || len(parts) == 0 {
 			name := b.Sheet
