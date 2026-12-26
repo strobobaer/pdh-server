@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -346,3 +347,6 @@ func handInHistory(ctx context.Context, q Querier, refType, id string) (bool, er
 		refType, id).Scan(&yes)
 	return yes, err
 }
+
+// OpenSQL: Bedingung „Vorgang <alias> ist offen und nicht archiviert“ (für Listen).
+func OpenSQL(alias string) string { return strings.ReplaceAll(openStates, "x.", alias+".") }

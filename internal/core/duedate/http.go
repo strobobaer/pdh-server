@@ -46,7 +46,7 @@ func WriteFreeDay(w http.ResponseWriter, err error) bool {
 	ask := Ask{Message: fe.Error(), Day: fe.Day.Format(iso), Suggest: fe.Suggest.Format(iso)}
 	b, _ := json.Marshal(ask)
 	w.Header().Set(HeaderAsk, url.PathEscape(string(b)))
-	w.Header().Set("X-PDH-Error", ask.Message)
+	w.Header().Set("X-PDH-Error", url.PathEscape(ask.Message))
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusConflict)
 	_ = json.NewEncoder(w).Encode(map[string]any{"error": ask.Message, "success": false, "free_day": ask})
