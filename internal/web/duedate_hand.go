@@ -49,7 +49,7 @@ func (h *Handler) bmAskDueDays(w http.ResponseWriter, r *http.Request, person st
 		err *duedate.FreeDayError
 	}
 	var ask []open
-	matched := answer.Use == ""
+	matched := false // „Vorschlag nehmen“ muss zu einer der gefragten Positionen passen
 	for i, it := range items {
 		if !it.DueSet || it.DueOn == "" {
 			continue
@@ -69,7 +69,7 @@ func (h *Handler) bmAskDueDays(w http.ResponseWriter, r *http.Request, person st
 			ask = append(ask, open{i, fe})
 			continue
 		}
-		matched = matched || !res.Day.Equal(duedate.Day(day))
+		matched = matched || (answer.Use != "" && !res.Day.Equal(duedate.Day(day)))
 		items[i].DueOn, items[i].DueConfirmed = res.Day.Format(dayISO), res.Confirmed
 	}
 	for _, a := range ask {

@@ -148,7 +148,7 @@ var kinds = map[string]kind{
 			planned_date = CASE WHEN forecast_date IS NULL THEN $2::date ELSE planned_date END, updated_at = now()`,
 		cols: []string{"forecast_date", "planned_date"},
 		open: `x.reached_date IS NULL AND x.status NOT IN ('reached', 'dropped') AND x.archived_at IS NULL
-			AND EXISTS (SELECT 1 FROM projects p WHERE p.id = x.project_id AND p.archived_at IS NULL)`,
+			AND EXISTS (SELECT 1 FROM projects p WHERE p.id = x.project_id AND p.status <> 'completed')`,
 		manual: "true", people: `SELECT responsible_id FROM project_milestones WHERE id = $1::uuid`,
 		history: `SELECT 'project'::text, project_id FROM project_milestones WHERE id = $1::uuid`},
 	KVP: {table: "kvp_ideas", dateOnly: true, cols: []string{"due_date"},

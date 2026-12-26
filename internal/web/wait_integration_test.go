@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"pdh/internal/core/duedate"
 	"pdh/internal/core/users"
 	"pdh/internal/modules/tickets"
 	"pdh/pkg/middleware"
@@ -193,7 +194,7 @@ func TestWaitQueriesAndCalendarMove(t *testing.T) {
 		t.Error("Filter Wiedervorlage fällig findet den Vorgang nicht")
 	}
 	// im Kalender verschieben ändert die Wiedervorlage, nicht die Fälligkeit
-	handled, err := e.h.moveWaitDate(e.ctx, "ticket", tid, time.Now().AddDate(0, 0, 3), e.boss)
+	handled, err := e.h.moveWaitDate(e.ctx, "ticket", tid, time.Now().AddDate(0, 0, 3), e.boss, duedate.Answer{Keep: true})
 	if !handled || err != nil {
 		t.Fatalf("verschieben: %v %v", handled, err)
 	}

@@ -19,7 +19,8 @@ func TestDueDateWriters(t *testing.T) {
 		n   int
 		why string
 	}{
-		"internal/core/duedate/store.go":               {1, "die Regel selbst"},
+		"internal/core/duedate/store.go":               {2, "die Regel selbst (SetDue, Kalibrieraufgabe in Follow)"},
+		"internal/core/duedate/kinds.go":               {1, "die Regel selbst (KVP-Maßnahme)"},
 		"internal/core/recmove/recmove.go":             {1, "Umwandeln: Datum wird übernommen, Merker der Störung entfällt bzw. Nachlauf über due_dirty"},
 		"internal/modules/extsync/target.go":           {1, "Fremdsystem: nie verlegt"},
 		"internal/modules/maintenance/measure_auto.go": {1, "Apply nach dem Anlegen"},
