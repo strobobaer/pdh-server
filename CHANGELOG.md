@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.437] – 2026-12-26
+## [0.82.439] – 2026-12-26
 
 ### Neu
 - Beim Fertigmelden eines Tickets zu einem Bauteil einer Trockenkammer wählst du „Repariert“ oder „Getauscht“; nur „Getauscht“ setzt den letzten Wechsel auf das Datum des Fertigmeldens.
