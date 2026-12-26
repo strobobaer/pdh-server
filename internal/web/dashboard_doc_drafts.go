@@ -39,7 +39,7 @@ func loadListDocDrafts(h *Handler, ctx context.Context, uid string, _ WidgetInst
 			kind = info.Label
 		}
 		label, class := docStateLabel(d.OpenState)
-		out = append(out, listItem{Icon: "ti-file-pencil", Title: d.Number + " · " + d.Name, Sub: joinSub(tr(lang, kind), d.DepartmentName),
+		out = append(out, listItem{Icon: "ti-edit", Title: d.Number + " · " + d.Name, Sub: joinSub(tr(lang, kind), d.DepartmentName),
 			URL: "/documents/" + d.ID, Badge: tr(lang, label), BadgeClass: class})
 	}
 	return out, nil
