@@ -187,7 +187,8 @@
     var l = String(new Error().stack || '').split('\n').filter(function (x) { return x && !/^\w*Error\b/.test(x); });
     return l[2] || ''; // [0] = callSite, [1] = confirm, [2] = Aufrufer
   }
-  // Woran der Datensatz hängt: Seite, Merkmale am Element, an seinem Formular und an seiner Zeile, Formularwerte
+  // Woran der Datensatz hängt: Seite, Merkmale am Element, an seinem Formular und an seiner Zeile, versteckte Felder
+  // (sichtbare Felder nicht: hinter dem Fenster ändert sie niemand, außer laufende Anzeigen wie Uhrzeiten)
   function stamp(el) {
     var out = [W.location ? W.location.pathname + W.location.search : ''];
     var form = el.form || (el.closest && el.closest('form'));
@@ -199,7 +200,7 @@
       });
     });
     if (form && form.elements) Array.prototype.forEach.call(form.elements, function (f) {
-      if (f.name) out.push(f.name + ':' + (f.type === 'checkbox' || f.type === 'radio' ? f.checked : f.value));
+      if (f.name && f.type === 'hidden') out.push(f.name + ':' + f.value);
     });
     return JSON.stringify(out);
   }

@@ -2,6 +2,8 @@ package web
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -129,5 +131,30 @@ func TestStopServerLoadBounded(t *testing.T) {
 func TestLoadGrantCommand(t *testing.T) {
 	if got := loadGrantCommand(`o'x"y`); !strings.Contains(got, `-c 'GRANT pg_monitor TO "o'\''x""y"'`) {
 		t.Fatal(got)
+	}
+}
+
+// Zahlen stehen mit Komma da; die globale Größenangabe wird hier nicht direkt benutzt.
+func TestLoadNumbersUseComma(t *testing.T) {
+	for got, want := range map[string]string{
+		loadFormat(42.7*(1<<20), "B"):  "42,7 MB",
+		loadFormat(1.5*(1<<30), "B/s"): "1,5 GB/s",
+		loadSize(44774195):             "42,7 MB",
+		loadDecimal(98.8, 1):           "98,8",
+		loadDecimal(0.254, 2):          "0,25",
+	} {
+		if got != want {
+			t.Errorf("%q, erwartet %q", got, want)
+		}
+	}
+	files, _ := filepath.Glob("serverload*.go")
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil || strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		if n := strings.Count(string(b), "humanSize("); n > 0 && (f != "serverload_page.go" || n != 1) {
+			t.Errorf("%s: humanSize schreibt einen Punkt – loadSize nehmen", f)
+		}
 	}
 }

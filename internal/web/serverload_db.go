@@ -144,7 +144,7 @@ func (h *Handler) loadDBInfo(ctx context.Context) loadDBInfo {
 		d.Level = r.Level(s.connPct())
 	}
 	if s.Hit+s.Read > 0 {
-		d.CacheHit = loadDec("%.1f %%", float64(s.Hit)/float64(s.Hit+s.Read)*100)
+		d.CacheHit = loadDecimal(float64(s.Hit)/float64(s.Hit+s.Read)*100, 1) + " %"
 	}
 	d.XactAge = loadDuration(s.XactAge)
 	if !s.Stats {
@@ -213,7 +213,7 @@ func (h *Handler) loadStatements(ctx context.Context, d *loadDBInfo) {
 				if rows.Scan(&q.Text, &q.Calls, &mean) != nil || !loadShowQuery(q.Text) || len(d.Queries) >= 10 {
 					continue
 				}
-				q.Text, q.Mean = loadNormalizeQuery(q.Text), loadDec("%.1f ms", mean)
+				q.Text, q.Mean = loadNormalizeQuery(q.Text), loadDecimal(mean, 1)+" ms"
 				d.Queries = append(d.Queries, q)
 			}
 			rows.Close()

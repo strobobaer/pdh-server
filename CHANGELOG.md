@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.442] – 2026-12-26
+## [0.82.444] – 2026-12-26
 
 ### Behoben
 - Nach einer Rückfrage („Stillstand beenden?“, „Server neu starten?“, „Löschen?“, Sammel-Freigabe) wird die Aktion nach „Ja“ wieder ausgeführt; bei „Abbrechen“ passiert nichts.
@@ -25,10 +25,25 @@ im Kapitel „Versionen & Updates“ an.
 - Dunkle Darstellung: Das Kalendersymbol in Datums- und Zeitfeldern ist wieder sichtbar.
 - Grüne Abschlussknöpfe und die Kürzel-Kreise sind besser lesbar.
 - KI-Zugang: „Meine Zugänge“ steht nur noch einmal im Baum, das Kennwortfeld im Löschantrag ist gestaltet.
-- Serverauslastung: Zahlen mit Komma.
 - „Speichern“ im Menüband sendet auf den Detailseiten der Vorgänge nur Formulare zum Bearbeiten – nie solche, die buchen, beenden (z. B. eine laufende Rüstzeit), anlegen oder löschen.
 - Ein „Ja“ in einer Rückfrage gilt nur für genau die gefragte Aktion am selben Datensatz; nichts wird doppelt ausgeführt.
 - „Abfrage löschen“: Die Taste Esc bei der zweiten Frage bricht ab, statt die Abfrage zu löschen.
+
+## [0.82.442] – 2026-12-26
+
+### Neu
+- Die Serverauslastung hat die Bereiche „Zwischenspeicher“ und „Nextcloud“ mit aktuellen Werten und Verlauf; das Widget zeigt dafür bei Bedarf eigene Ampeln.
+- Die Kachel „Optimierung“ schlägt Speichergrenze und Verhalten des Zwischenspeichers vor und ändert beides nach Rückfrage, mit Verlauf und Zurücksetzen.
+- Für die Datenbank zeigt die Serverauslastung Vorschläge zum Arbeitsspeicher mit Befehlen zum Kopieren; das PDH ändert an der Datenbank nichts.
+
+### Geändert
+- „Valkey installieren“ behält eine geänderte Speichergrenze und das Verfahren bei vollem Speicher bei.
+
+### Behoben
+- Zahlen auf der Serverauslastung stehen mit Komma statt mit Punkt.
+
+### Sicherheit
+- Den Zwischenspeicher ändert nur, wer die Warnungen der Serverauslastung und die Server-Einstellungen bearbeiten darf; der Update-Agent nimmt dafür nur eine Zahl im erlaubten Bereich und ein Verfahren aus fester Liste an.
 
 ## [0.82.441] – 2026-12-26
 
