@@ -60,14 +60,19 @@ func infraRecordsCTE(s *deptScope) (string, []any) {
 		}
 	}
 	recScope := func(kind, alias string) string {
+		// Ansichtsrecht in der Abteilung des Vorgangs (view_scope.go), zusätzlich zur Abteilungssicht
+		view := s.viewCond(kind, alias)
+		if view != "" {
+			view = " AND " + view
+		}
 		switch {
 		case s == nil:
 			return "TRUE"
 		case s.All:
-			return alias + ".infrastructure_id IN (SELECT id FROM vis)"
+			return alias + ".infrastructure_id IN (SELECT id FROM vis)" + view
 		}
 		return "(" + alias + ".infrastructure_id IN (SELECT id FROM vis) OR ((" + scopePeople(scopeTables[kind], alias, pUser) +
-			") AND " + alias + ".infrastructure_id IN (SELECT id FROM unlocked)))"
+			") AND " + alias + ".infrastructure_id IN (SELECT id FROM unlocked)))" + view
 	}
 	k := archive.Kinds
 	state := func(kind string) string {
@@ -240,11 +245,43 @@ var infraRecordViewPerm = map[string]string{
 	"maintenance_task": "maintenance.view", "setup": "setup.view", "downtime": "downtime.view",
 }
 
-// infraRecordKindsVisible: die Arten, für die die Person das Ansichtsrecht hat.
-func (h *Handler) infraRecordKindsVisible(r *http.Request) map[string]bool {
+// infraRecordKindsVisible: die Arten, für die die Person das Ansichtsrecht hat – bei Störungen,
+// Tickets, Aufgaben und Wartung auch die, die sie nur bearbeiten oder abschließen darf; welche
+// Zeilen erscheinen, entscheidet die Abfrage (view_scope.go).
+func (h *Handler) infraRecordKindsVisible(r *http.Request, infraID string) map[string]bool {
 	out := map[string]bool{}
+	var limited workViews
+	if u := getUser(r); u != nil && h.db != nil {
+		var err error
+		if limited, err = h.workViewsFor(r.Context(), u.ID, string(u.Role)); err != nil {
+			componentLog("rechte").Error().Err(err).Msg("ansichtsrechte für die anlage ermitteln")
+		}
+	}
+	var sight *deptScope
 	for _, k := range infraRecordKinds {
-		if h.hasPerm(r, infraRecordViewPerm[k]) {
+		if len(limited[k]) > 0 || h.hasPerm(r, infraRecordViewPerm[k]) {
+			out[k] = true
+			continue
+		}
+		// ohne Recht: die Art erscheint, wenn die Person einzelne Vorgänge davon sehen darf (beteiligt,
+		// Projektmitglied, Broker) – welche Zeilen, entscheidet die Abfrage
+		if _, isLimited := limited[k]; !isLimited {
+			continue
+		}
+		if sight == nil {
+			sight = h.requestScope(r)
+		}
+		cond, args := sightCond(sight, k, "r", 1)
+		if cond == "" {
+			continue
+		}
+		var found bool
+		if err := h.db.QueryRow(r.Context(), `WITH RECURSIVE t AS (SELECT id FROM infrastructure WHERE id = $1::uuid
+			UNION SELECT c.id FROM infrastructure c JOIN t ON c.parent_id = t.id)
+			SELECT EXISTS (SELECT 1 FROM `+scopeTables[k].table+` r WHERE r.infrastructure_id IN (SELECT id FROM t) AND `+cond+`)`,
+			append([]any{infraID}, args...)...).Scan(&found); err != nil {
+			componentLog("rechte").Error().Err(err).Str("art", k).Msg("eigene vorgänge für die anlage suchen")
+		} else if found {
 			out[k] = true
 		}
 	}
@@ -256,7 +293,7 @@ func (h *Handler) infraRecordKindsVisible(r *http.Request) map[string]bool {
 // Abteilung, Beteiligung und Bau-Sperre) gilt in der Abfrage selbst, so stimmen Zeilen und Zahlen.
 func (h *Handler) loadInfraRecords(ctx context.Context, r *http.Request, infraID string) (*InfraRecordsResult, error) {
 	kinds, state, search, from, to, children := parseInfraRecordsFilter(r)
-	visible := h.infraRecordKindsVisible(r)
+	visible := h.infraRecordKindsVisible(r, infraID)
 	kindList := []string{}
 	for _, k := range infraRecordKinds {
 		if visible[k] && (kinds == nil || kinds[k]) {

@@ -63,6 +63,9 @@ func TestWidgetVorgaengeIntegration(t *testing.T) {
 	hallA := id(`INSERT INTO infrastructure (name, type, department_id) VALUES ('WV Halle A', 'building', $1::uuid) RETURNING id::text`, prodA)
 	hallB := id(`INSERT INTO infrastructure (name, type, department_id) VALUES ('WV Halle B', 'building', $1::uuid) RETURNING id::text`, prodB)
 
+	for _, key := range []string{roleKey, plainRole} {
+		grantViewsRole(t, pool, rb, key) // geprüft wird die Abteilung der Rolle
+	}
 	allow := func(string) bool { return true }
 	load := func(uid, art string, can func(string) bool) widgetList {
 		t.Helper()

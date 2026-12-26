@@ -79,6 +79,7 @@ type SecurityData struct {
 	SysDays                              int // Laufzeit der Anmeldung von Systembenutzern in Tagen (auth.system_session_days)
 	Uploads                              uploadsSummary
 	AdminHome                            AdminHomeCard // Karte „Abteilungsgrenze“ (admin_home_switch.go)
+	UnassignedOpen                       bool          // Schalter rights.unassigned_open (unassigned_switch.go)
 }
 
 type secCSPRow struct {
@@ -90,6 +91,7 @@ func (h *Handler) securityRoutes(r chi.Router) {
 	r.Get("/admin/security", h.SecurityPage)
 	r.Post("/admin/security", h.SecuritySave)
 	r.Post("/admin/security/admin-home", h.AdminHomeSwitch) // Schalter der Abteilungsgrenze (admin_home_switch.go)
+	r.Post("/admin/security/unassigned-open", h.UnassignedSwitch)
 	r.Post(secReportPath, h.CSPReport)
 	h.smtpTLSRoutes(r)
 }
@@ -128,6 +130,7 @@ func (h *Handler) securityData(r *http.Request) SecurityData {
 	d.CSPReports7, d.CSPTop = h.cspSummary(r)
 	d.Uploads = h.uploadsStats(r)
 	d.AdminHome = h.adminHomeCard(r)
+	d.UnassignedOpen = h.db != nil && h.unassignedOpen(r.Context())
 	d.Rows = h.securityRows(r, c, d.CSPReports7)
 	d.SMTP = h.smtpCard(r.Context())
 	d.SysDays = int(h.systemSessionTTL() / (24 * time.Hour))

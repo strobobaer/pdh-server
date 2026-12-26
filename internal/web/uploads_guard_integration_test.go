@@ -52,6 +52,7 @@ func TestUploadsGuardSight(t *testing.T) {
 	insA := e.roleUser("ugina", e.deptA)
 	e.grant(insA.ID, "tickets.view", e.deptA, true)
 	none := e.roleUser("ugnone", e.deptA)
+	e.exec(`DELETE FROM role_permissions WHERE role_id = (SELECT id FROM roles WHERE key = $1)`, string(none.Role)) // wirklich ohne Recht
 	e.warm()
 	inA := e.ticket("Datei A", "open", e.other)
 	inB := e.ticket("Datei B", "open", e.other)

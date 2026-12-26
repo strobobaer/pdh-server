@@ -192,13 +192,20 @@ func (h *Handler) paletteRecords(r *http.Request, q string) []paletteRecord {
 		if k.Kind == "task" { // appViewPerm leer: hier gilt die Regel des Menüs
 			perms = []string{"tasks.view", "tasks.edit"}
 		}
+		_, work := workViewPerms[ref] // Störung, Ticket, Aufgabe, Wartung: dieselbe Regel wie auf der Seite
 		var found []paletteRecord
 		for _, rec := range cand {
 			if len(found) >= paletteRecordMax {
 				break
 			}
-			ok := slices.ContainsFunc(perms, func(p string) bool { return h.hasPermRec(r, p, ref, rec.ID) })
-			if ok || (u != nil && h.recordInvolved(ctx, u.ID, ref, rec.ID)) {
+			var ok bool
+			if work {
+				ok = u != nil && h.canViewRec(r, ref, rec.ID)
+			} else {
+				ok = slices.ContainsFunc(perms, func(p string) bool { return h.hasPermRec(r, p, ref, rec.ID) }) ||
+					(u != nil && h.recordInvolved(ctx, u.ID, ref, rec.ID))
+			}
+			if ok {
 				found = append(found, rec)
 			}
 		}

@@ -140,6 +140,7 @@ func actTitles(body string) []string {
 func TestActionsBlockSorts(t *testing.T) {
 	e := newActEnv(t)
 	anna, bert := e.user("Anna", "Alpha"), e.user("Bert", "Beta")
+	e.grantViews(bert) // liest auch Vorgänge, an denen er nicht beteiligt ist
 	base := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 	for _, m := range actModules {
 		rec := e.actRecord(m.module, anna, "", "")
@@ -251,6 +252,7 @@ func TestActionsBlockPerms(t *testing.T) {
 	infraA, infraB := e.infra("AnlageA", "", a), e.infra("AnlageB", "", b)
 	maker := e.user("Mia", "Macher")
 	row := regexp.MustCompile(`<form[^>]*hx-post="/records/actions/`)
+	e.grantViews(none) // Ansehen ja, Schreiben nein
 	// ohne Anmeldung nie Inhalt
 	if w := e.actDo(&users.User{Role: "viewer"}, "GET", "/records/actions/fault/0f8a2b3c-1d2e-4f50-8a9b-0c1d2e3f4a5b", nil); w.Code != http.StatusForbidden {
 		t.Errorf("ohne Anmeldung: %d", w.Code)
@@ -282,6 +284,7 @@ func TestActionsBlockPerms(t *testing.T) {
 		// Recht nur in Abteilung B: für einen Datensatz in A weder Zeile noch POST, in B beides
 		inB := e.user("Bea", "Nurb"+m.module[:3])
 		e.grant(inB, editPerm, b)
+		e.grantViews(inB)
 		recA, recB := e.actRecord(m.module, maker, infraA, ""), e.actRecord(m.module, maker, infraB, "")
 		if w := e.actDo(inB, "GET", "/records/actions/"+m.module+"/"+recA, nil); w.Code != 200 || row.MatchString(w.Body.String()) {
 			t.Errorf("%s Datensatz in A, Recht in B: %d, Zeile %v", m.module, w.Code, row.MatchString(w.Body.String()))
@@ -307,6 +310,7 @@ func TestActionsBlockPerms(t *testing.T) {
 	role := "act" + e.sfx
 	e.exec(`INSERT INTO roles (key, label, department_id) VALUES ($1, 'Abteilung A', $2::uuid)`, role, a)
 	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM roles WHERE key = $1`, role) })
+	grantViewsRole(t, e.pool, e.rb, role)
 	inRole := e.user("Rosa", "Rolle")
 	inRole.Role = users.Role(role)
 	for _, m := range actModules {
@@ -373,6 +377,7 @@ func TestActionsBlockRefuseInline(t *testing.T) {
 	writer := e.user("Willi", "Writer")
 	e.grant(writer, "faults.edit", "")
 	e.grant(writer, "tickets.edit", "")
+	e.grantViews(none) // Ansehen ja, Schreiben nein
 	hx := []string{"HX-Request", "true"}
 	fault := e.actRecord("fault", maker, "", "")
 	closed := e.actRecord("ticket", maker, "", "closed")

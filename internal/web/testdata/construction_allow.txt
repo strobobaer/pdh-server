@@ -77,5 +77,6 @@ setup_easy.go	kein Vorgang	nur Zustandsart bzw. Kennung der Störung; die Easy-W
 esppdh_store.go	kein Vorgang	Speicherschicht: jeder Leseweg filtert selbst (scopeAllowedIDs, hasPermRec, Bau-Sicht in Schnellübersicht und Terminal)
 infra_esppdh.go	kein Vorgang	Geräte nur für die übergebenen Anlagen; Web-Reiter hinter den Pfad-Sperren, Schnellübersicht und Terminal filtern vorher
 construction_wege.go	kein Vorgang	Sperre selbst: faults nur als Bedingung mit den gesperrten Anlagen (analysisHidden, formInstLockCond)
+view_scope.go	kein Vorgang	Teil der zentralen Sichtregel: baut die Ansichtsrecht-Bedingung für sightCond
 chamber.go	kein Vorgang	liest zum Bauteil nur Kennung und Nummer des nOK-Tickets; die Seiten nehmen beides ohne tickets.view am Ticket weg (chamberTicketSight, hasPermRec samt Bau-Sperre), das Widget zeigt sie nicht
 nok_component.go	kein Vorgang	sperrt Ticketzeilen und sucht die Kennung des erledigten nOK-Tickets zum Vermerk am Bauteil; gibt keinen Titel und keinen Inhalt aus, Bestätigen verlangt das Recht an der Anlage (mayReportNOK)

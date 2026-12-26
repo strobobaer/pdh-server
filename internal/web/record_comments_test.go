@@ -107,6 +107,7 @@ func TestCommentsBlockSorts(t *testing.T) {
 	anna, bert := e.user("Anna", "Alpha"), e.user("Bert", "Beta")
 	base := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 	e.grant(bert, "kvp.view", "") // Bert ist nicht am Vorschlag beteiligt und liest ihn mit dem Ansichtsrecht
+	e.grantViews(bert)
 	for _, m := range commModules {
 		rec := e.commRecord(m.module, anna, "")
 		e.commSeed(m.module, rec, "filter  gereinigt!", bert, base)
@@ -257,8 +258,12 @@ func TestCommentsBlockPerms(t *testing.T) {
 	if p := e.commDo(none, "POST", "/records/comments/kvp/"+idea, url.Values{"text": {"Frage"}}); p.Code != 200 || e.commCount("kvp", idea) != 1 {
 		t.Errorf("KVP schreiben mit Ansichtsrecht: %d", p.Code)
 	}
-	// Ticket ohne Recht: wie die Detailseite jeder Angemeldete (ohne Abteilungssperre)
+	// Ticket: ohne Ansichtsrecht und ohne Beteiligung gesperrt, mit Ansichtsrecht wie die Detailseite
 	tk := e.commRecord("ticket", maker, "")
+	if w := e.commDo(none, "GET", "/records/comments/ticket/"+tk, nil); w.Code != http.StatusForbidden {
+		t.Errorf("Ticket lesen ohne Ansichtsrecht: %d", w.Code)
+	}
+	e.grantViews(none)
 	if w := e.commDo(none, "GET", "/records/comments/ticket/"+tk, nil); w.Code != 200 {
 		t.Errorf("Ticket lesen: %d", w.Code)
 	}
@@ -269,6 +274,7 @@ func TestCommentsBlockPerms(t *testing.T) {
 	role := "com" + e.sfx
 	e.exec(`INSERT INTO roles (key, label, department_id) VALUES ($1, 'Abteilung A', $2::uuid)`, role, a)
 	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM roles WHERE key = $1`, role) })
+	grantViewsRole(t, e.pool, e.rb, role)
 	inRole := e.user("Rosa", "Rolle")
 	inRole.Role = users.Role(role)
 	recA, recB := e.commRecord("ticket", maker, infraA), e.commRecord("ticket", maker, infraB)

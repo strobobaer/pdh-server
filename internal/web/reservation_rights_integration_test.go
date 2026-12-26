@@ -27,6 +27,7 @@ func (e *matEnv) consumeAs(uid, kind, ref, id string) (int, string) {
 // Abteilung oder Beteiligung, nie Betrachter, nur offene Vorgänge, nur aus Orten der Auswahl.
 func TestReservationConsumeRights(t *testing.T) {
 	e := newMatEnv(t)
+	e.allView()
 	plantB := e.plant("RC-B ", e.dB)
 	node, nodeB := e.node("RC-Ort ", "lagerort", "", ""), e.node("RC-Fremd ", "lagerort", "", e.dB)
 	p := e.part("RC-Teil ", "")

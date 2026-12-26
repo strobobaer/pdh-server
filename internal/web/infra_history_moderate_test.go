@@ -240,6 +240,7 @@ func TestInfraCommentRefSameQueries(t *testing.T) {
 		req := httptest.NewRequest("POST", "/infrastructure/"+m.root+"/comments", strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		req = req.WithContext(context.WithValue(req.Context(), "user", m.scoped))
+		unassignedCacheClear() // der Zwischenstand (10 s) zählte sonst nur beim ersten Speichern mit
 		before := c.n.Load()
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, req)
@@ -283,7 +284,7 @@ func TestInfraCommentFreeEditableWithHiddenProject(t *testing.T) {
 		by   *users.User
 	}{{"Verfasser nur mit Anlagen-Sicht", author, author}, {"Moderator ohne Art-Recht", m.noKind, maker},
 		{"Moderator mit Art-Rechten ohne projects.view", m.full, maker}} {
-		if !containsStr(e.h.infraHistorySightOf(histReq(c.u, m.root)).hidden, hiddenProj) {
+		if !containsStr(e.h.infraHistorySightOf(histReq(c.u, m.root), m.root).hidden, hiddenProj) {
 			t.Fatalf("%s: Projekt nicht verborgen – Test wirkungslos", c.name)
 		}
 		free := com("HFP-frei", "", "", c.by)

@@ -37,7 +37,7 @@ func newAppWorkEnv(t *testing.T) *appWorkEnv {
 	e.h.tasks = tasks.NewService(tasks.NewRepository(e.pool))
 	e.h.maint = maintenance.NewService(maintenance.NewRepository(e.pool))
 	e.router = r
-	for _, p := range []string{"tickets.view", "faults.view", "maintenance.view"} {
+	for _, p := range []string{"tickets.view", "faults.view", "maintenance.view", "tasks.view"} {
 		e.grant(e.uid, p, "", true)
 	}
 	e.warm()

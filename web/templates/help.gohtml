@@ -602,6 +602,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="faults" data-title="Störungen" data-pages="faults">
   <h2><i class="ti ti-alert-triangle"></i> Störungen</h2>
+  <p>Du siehst Störungen, für die du das <b>Ansichtsrecht</b> in ihrer Abteilung hast oder an denen du beteiligt bist.</p>
   <p>Eine Störung ist ein technisches Problem an einer Anlage. Die Seite <b>Störungen</b> ist aufgebaut wie der KVP – mit <b>Dashboard</b>, <b>Störungen</b>, <b>Board</b> und <b>Regeln &amp; Einstellungen</b> (siehe <a href="#work-views">Tickets</a>); frisch gemeldete Störungen sind gelb markiert. Sie durchläuft fünf Schritte:</p>
   {{template "hb-fig-fault"}}
   <p>Eine Störung mit der Kategorie <b>Störung durch Rüsten</b> entsteht von selbst, wenn eine Rüstzeit zu lange dauert (<a href="#ruestzeiten">mehr</a>). Sie hat hohen Schweregrad, die Anlage gilt als stehend.</p>
@@ -660,6 +661,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="tickets" data-title="Tickets" data-pages="tickets">
   <h2><i class="ti ti-ticket"></i> Tickets</h2>
+  <p>Du siehst Tickets, für die du das <b>Ansichtsrecht</b> in ihrer Abteilung hast oder an denen du beteiligt bist.</p>
   <p>Tickets sind Aufträge und Anfragen, z. B. „Tür klemmt“ oder „Neuer Arbeitsplatz einrichten“. Sie haben Priorität, Status, Termin und Beteiligte. Wie bei Störungen schlägt der Copilot bei offenen Tickets selbst Dopplungen, bewährte Lösungen und Ersatzteile vor – der Copilot-Reiter blinkt dann gelb (siehe <a href="#faults">Störungen → Automatische Vorschläge</a>).</p>
   <div class="hb-howto"><b><i class="ti ti-route"></i> Woher eine Meldung kommt (Herkunft)</b>
     <p>Jedes Ticket und jede Störung merkt sich, woher es kam. Das steht als graues Schild in der Liste, oben auf der Seite des Vorgangs (<b>Herkunft: …</b>) und in den Kacheln der Startseite:</p>
@@ -945,6 +947,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 </section>
 <section class="hb-ch" id="tasks" data-title="Aufgaben &amp; Projekte" data-pages="tasks projects">
   <h2><i class="ti ti-list-check"></i> Aufgaben &amp; Projekte</h2>
+  <p>Du siehst Aufgaben, für die du das <b>Ansichtsrecht</b> in ihrer Abteilung hast oder an denen du beteiligt bist.</p>
   <p><b>Aufgaben</b> sind To-dos mit Zuständigen, Termin und Priorität. Sie können zu einem Projekt oder einer Anlage gehören oder aus einer Störung entstehen – der Reiter <b>Verknüpfungen</b> zeigt die Zusammenhänge. Die Seite <b>Aufgaben</b> hat dieselben Reiter wie Tickets (siehe <a href="#work-views">Tickets</a>); jede Zeile zeigt auch das Projekt, der Reiter <b>Projekte</b> führt zur Projektübersicht.</p>
   <p><b>Neue Oberfläche:</b> Die Aufgaben öffnen mit der Liste, links im Anlagenbaum; <b>Erledigen</b> und die übrigen Funktionen stehen im Menüband, die <b>Projekte</b> unter <b>Ansichten</b> (<a href="#work-tree">so geht's</a>).</p>
   <div class="hb-howto"><b><i class="ti ti-circle-check"></i> So schließt du eine Aufgabe ab</b>
@@ -1163,6 +1166,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="maintenance" data-title="Wartung" data-pages="maintenance checklists">
   <h2><i class="ti ti-tool"></i> Wartung</h2>
+  <p>Du siehst Wartungspläne und -aufträge, für die du das <b>Ansichtsrecht</b> in ihrer Abteilung hast oder an denen du beteiligt bist.</p>
   <p>Ein <b>Wartungsplan</b> sagt, was wie oft an welcher Anlage gemacht wird – z. B. „alle 2 Wochen“ oder „alle 6 Monate“. Zu jedem aktiven Plan gibt es höchstens <b>einen offenen Auftrag</b>: den nächsten Termin. PDH legt ihn selbst an, sobald der <b>Vorlauf</b> erreicht ist – standardmäßig <b>5 Arbeitstage</b> vor dem Termin (einstellbar unter <b>Regeln &amp; Einstellungen</b>, je Plan auch eigens). Bis dahin steht der Termin als <b>geplant</b> im Jahresplan und im <a href="#calendar">Kalender</a>. Doppelte Aufträge entstehen nicht.</p>
   <p><b>Generalüberholung</b> (neue Oberfläche): Eine große Wartung lässt sich oben am Auftrag mit einem Projekt verbinden – <a href="#generalueberholung">so geht's</a>.</p>
   <p>Die Wartung ist aufgebaut wie Tickets und der KVP (siehe <a href="#work-views">Tickets</a>):</p>
@@ -1978,7 +1982,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Bei <b>Eigene Karenz (Minuten)</b> die Minuten eintragen und <b>Speichern</b>. Leer speichern entfernt den eigenen Wert; dann gilt wieder der Wert der Kategorie bzw. der allgemeine Wert.</li>
     </ol>
     Dafür brauchst du das Recht „IT-Infrastruktur bearbeiten“ für dieses Asset. Es gilt immer die Reihenfolge: eigener Wert am Gerät, dann Kategorie, dann der allgemeine Wert.</div>
-  <p>In der <b>Anlagen-Historie</b>, bei den <b>Prüfnachweisen</b> und bei den <b>HMI-Zugriffen</b> einer Anlage gibt es die Sortier-Leiste (<a href="#sort">mehr</a>). „Häufigste zuerst“ zählt dieselbe Maßnahme auch über verschiedene Störungen der Anlage hinweg; berücksichtigt werden höchstens die neuesten 2000 Einträge. Die Historie einer Anlage sieht, wer die Anlage sehen darf. Vorgänge, Maßnahmen, Kommentare und Teile der Arten Störungen, Tickets, Aufgaben, Wartung, Rüstzeiten (auch Ordnung &amp; Sauberkeit) und Stillstände stehen darin nur, wenn du die jeweilige Art ansehen darfst – wie im Reiter Vorgänge. Als Beteiligter allein siehst du sie dort nicht. Das gilt auch für die Filter der Historie und für die Auswahl „Bezug zu einem Vorgang“ beim Kommentieren: Dort stehen nur Arten und Vorgänge, die du ansehen darfst. Den Filter „Projekte“ siehst du mit dem Recht, Projekte anzusehen, oder wenn an der Anlage ein Projekt liegt, an dem du beteiligt bist. Ist deine Rolle auf eine Abteilung begrenzt, fehlen Vorgänge anderer Abteilungen samt ihren Maßnahmen, Kommentaren und gebuchten Ersatzteilen – auch in den Zählern, in der Suche und im Export. Vorgänge, an denen du beteiligt bist, bleiben sichtbar, wenn du die Art ansehen darfst. Den Projektnamen einer Aufgabe siehst du nur, wenn du das Projekt ansehen darfst. Kommentare ohne Bezug zu einem Vorgang bleiben sichtbar. Einen Kommentar bearbeiten, anheften oder löschen kannst du nur, wenn du ihn in der Historie siehst. Kann ein Kommentar nicht gespeichert werden, erscheint eine Meldung, und dein Text bleibt stehen.</p>
+  <p>In der <b>Anlagen-Historie</b>, bei den <b>Prüfnachweisen</b> und bei den <b>HMI-Zugriffen</b> einer Anlage gibt es die Sortier-Leiste (<a href="#sort">mehr</a>). „Häufigste zuerst“ zählt dieselbe Maßnahme auch über verschiedene Störungen der Anlage hinweg; berücksichtigt werden höchstens die neuesten 2000 Einträge. Die Historie einer Anlage sieht, wer die Anlage sehen darf. Vorgänge, Maßnahmen, Kommentare und Teile der Arten Störungen, Tickets, Aufgaben, Wartung, Rüstzeiten (auch Ordnung &amp; Sauberkeit) und Stillstände stehen darin nur, wenn du die jeweilige Art ansehen darfst – wie im Reiter Vorgänge. Störungen, Tickets, Aufgaben und Wartungen, an denen du beteiligt bist, siehst du dort auch ohne dieses Recht. Das gilt auch für die Filter der Historie und für die Auswahl „Bezug zu einem Vorgang“ beim Kommentieren: Dort stehen nur Arten und Vorgänge, die du ansehen darfst. Den Filter „Projekte“ siehst du mit dem Recht, Projekte anzusehen, oder wenn an der Anlage ein Projekt liegt, an dem du beteiligt bist. Ist deine Rolle auf eine Abteilung begrenzt, fehlen Vorgänge anderer Abteilungen samt ihren Maßnahmen, Kommentaren und gebuchten Ersatzteilen – auch in den Zählern, in der Suche und im Export. Vorgänge, an denen du beteiligt bist, bleiben sichtbar. Den Projektnamen einer Aufgabe siehst du nur, wenn du das Projekt ansehen darfst. Kommentare ohne Bezug zu einem Vorgang bleiben sichtbar. Einen Kommentar bearbeiten, anheften oder löschen kannst du nur, wenn du ihn in der Historie siehst. Kann ein Kommentar nicht gespeichert werden, erscheint eine Meldung, und dein Text bleibt stehen.</p>
   <div class="hb-howto"><b><i class="ti ti-cpu"></i> Reiter „ESPPDH“ an der Anlage</b>
     <ol class="hb-steps">
       <li>Hängt an der Anlage ein ESPPDH-Gerät, gibt es den Reiter <b>ESPPDH</b> – mit dem Recht „ESPPDH: Sensorwerte ansehen“ oder „ESPPDH: Geräte und Zustand ansehen“.</li>
@@ -3876,9 +3880,29 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ul>
       <li>Hat eine <b>Rolle eine Abteilung</b>, sehen ihre Benutzer nur Tickets, Störungen, Wartungen, Aufgaben, Projekte und IT-Assets dieser Abteilung und ihrer Unterabteilungen – in Listen, Detailseiten, im Dashboard (Kennzahlen, Verlauf, Listen, Zeitstrahl), in der Anlagen-Historie und über die Schnittstelle. Am <b>Leitstand</b> gilt das, sobald eine eingeschränkte Person angemeldet ist; die öffentliche Tafel ohne Anmeldung zeigt alles.</li>
       <li>Nicht eingeschränkt sind die vom Administrator eingerichteten <b>Datenexporte</b> (sie laufen auch ohne angemeldete Person nach Zeitplan); der <b>Outlook-Kalender</b> enthält ohnehin nur eigene Vorgänge.</li>
-      <li>Immer sichtbar bleiben Vorgänge <b>ohne Anlage</b> oder ohne Abteilung sowie alles, woran man <b>selbst beteiligt</b> ist (erstellt, verantwortlich, zugewiesen – auch über eine Gruppe).</li>
-      <li><b>Übergeordnete</b> Abteilungen – vorbelegt Instandhaltung, IT, Office und GL – und Rollen <b>ohne Abteilung</b> (z. B. Administrator) sehen alles. Das Kennzeichen setzt du unter <b>Abteilungen &amp; Gruppen</b>.</li>
+      <li>Für die Abteilung der Rolle bleiben Vorgänge <b>ohne Anlage</b> oder ohne Abteilung sichtbar. Alles, woran man <b>selbst beteiligt</b> ist (erstellt, verantwortlich, zugewiesen – auch über eine Gruppe), sieht man immer.</li>
+      <li><b>Übergeordnete</b> Abteilungen – vorbelegt Instandhaltung, IT, Office und GL – und Rollen <b>ohne Abteilung</b> (z. B. Administrator) sehen von der Rolle her alles. Das Kennzeichen setzt du unter <b>Abteilungen &amp; Gruppen</b>.</li>
+    </ul>
+    <p><b>Ansehen braucht das Ansichtsrecht.</b> Störungen, Tickets, Aufgaben und Wartung sieht, wer das Ansichtsrecht der Art (z. B. <i>Störungen ansehen</i>) in der Abteilung des Vorgangs hat oder daran beteiligt ist. <b>Projektmitglieder</b> sehen die Vorgänge an den Anlagen ihres Projekts, solange diese im Bau sind, auch ohne Ansichtsrecht. Das gilt in Listen, Board, Detailseiten, Druck, Export, Kalender, Dashboard, Anlagen-Historie, Suche, Copilot, KI-Zugang, App und Schnittstelle.</p>
+    <ul>
+      <li><b>Bearbeiten</b>, <b>Beheben/Abschließen</b> und der <b>Bereichsadministrator</b> zählen als Ansehen. Ein ausdrückliches <b>Verbot</b> des Ansichtsrechts an der Person geht vor.</li>
+      <li>Die <b>Abteilung des Vorgangs</b> ist die seiner Anlage oder der zuständigen Gruppe. Hat er keine, genügt das Ansichtsrecht in irgendeiner Abteilung.</li>
+      <li>Die Abteilung der Rolle <b>begrenzt zusätzlich</b>. Ein Recht für eine andere Abteilung als die der Rolle bringt dort nichts – lege dafür eine Rolle ohne Abteilung an.</li>
+      <li><b>Zuweisen</b> kannst du auch an Personen ohne Ansichtsrecht: Sie sind dann beteiligt und sehen den Vorgang.</li>
+      <li><b>Broker</b> sehen zusätzlich die offenen, nicht zugewiesenen Vorgänge ihrer Arten.</li>
+      <li><b>Vorgänge ohne Zuständigen</b> (keine Person, keine Gruppe) sieht, schließt und bebucht nur, wer das Ansichtsrecht hat oder sie verteilt. Der Schalter <b>Vorgänge ohne Zuständigen für alle sichtbar</b> unter <b>Verwaltung → Security</b> gibt sie jeder angemeldeten Person frei (Betrachter dürfen weiterhin nicht abschließen). Abteilung der Rolle, Stammabteilung der Administratoren, Verbote an der Person und Anlagen im Bau gelten auch dann.</li>
+      <li>Ein Administrator mit <b>Stammabteilung</b> sieht bei eingeschalteter Abteilungsgrenze fremde Vorgänge auch dann nicht, wenn er beteiligt ist.</li>
+      <li>Auch <b>Suchen mit Strg+K</b>, Antworten im Chat und jedes <b>Ändern</b> eines Vorgangs setzen voraus, dass du ihn siehst. Stützt sich eine <b>Copilot-Analyse</b> auf eine Störung, die du nicht ansehen darfst oder die es nicht mehr gibt, steht statt des Textes nur ein Hinweis.</li>
+      <li><b>Zeit buchen</b> auf den Vorgang anderer geht nur, wenn du ihn siehst. Der Leitstand mit Anmeldung folgt derselben Regel. Wer eine <b>Alarm-Benachrichtigung</b> bekommt, kann den Alarm mit seinem Text immer öffnen und <b>annehmen</b>, auch ohne Ansichtsrecht. Den Vorgang selbst und seine Anhänge sieht er nur, wenn er ihn sehen darf – nach dem Annehmen ist er beteiligt.</li>
+      <li>Rüstzeiten, Stillstände und die Titel in Zeitbuchungen und Lagerbewegungen folgen noch ihren bisherigen Regeln.</li>
     </ul></div>
+  <div class="hb-howto"><b><i class="ti ti-lock"></i> So geht's: Ein Team sieht nur seine Störungen</b>
+    <ol class="hb-steps">
+      <li><b>Rollen &amp; Rechte</b> öffnen und die Rolle des Teams wählen (ohne eigene Abteilung).</li>
+      <li>Beim Recht <b>Störungen ansehen</b> die Abteilung des Teams eintragen.</li>
+      <li>Ebenso bei <b>Störungen bearbeiten</b> und <b>beheben</b> – ein Recht „überall“ würde wieder alle Störungen zeigen.</li>
+      <li><b>Speichern.</b></li>
+    </ol></div>
   {{template "hb-shots" (dict "Ref" (index $s "users") "Can" $can)}}
 </section>
 

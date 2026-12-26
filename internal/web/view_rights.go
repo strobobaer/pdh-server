@@ -9,7 +9,8 @@ import (
 	"pdh/pkg/middleware"
 )
 
-// Ansichtsrecht für Projekte und KVP-Vorschläge (Migration 183).
+// Ansichtsrecht für Projekte und KVP-Vorschläge (Migration 183). Störungen, Tickets, Aufgaben
+// und Wartung: view_scope.go.
 //
 // Sehen darf einen Vorgang, wer das Ansichtsrecht für die Abteilung des
 // Datensatzes hat (Bereichsadministrator eingeschlossen, das erledigt
@@ -242,14 +243,17 @@ func (h *Handler) canViewRec(r *http.Request, refType, id string) bool {
 	refType = refAlias(refType)
 	perm, ok := viewRights[refType]
 	if !ok {
-		if !constructionLockable(refType) {
-			return true
-		}
 		uid, role := "", ""
 		if u := getUser(r); u != nil {
 			uid, role = u.ID, string(u.Role)
 		}
-		return !h.recordLocked(r.Context(), uid, role, refType, id)
+		if constructionLockable(refType) && h.recordLocked(r.Context(), uid, role, refType, id) {
+			return false
+		}
+		if _, work := workViewPerms[refType]; work && uid != "" {
+			return h.canViewWork(r.Context(), uid, role, refType, id)
+		}
+		return true
 	}
 	if !bareUUIDRe.MatchString(id) {
 		return false
@@ -274,6 +278,53 @@ func (h *Handler) canViewRec(r *http.Request, refType, id string) bool {
 		return false // Beteiligt-Sein gilt erst innerhalb der Abteilungsgrenze (0.82.284)
 	}
 	return h.involvedIn(r.Context(), u.ID, refType, id)
+}
+
+// canViewExisting: wie canViewRec für Störung, Ticket, Aufgabe und Wartung, wenn die Antwort selbst
+// Inhalte zeigt (Anhänge, Protokoll, Alarmtext): canViewRec lässt fehlende Datensätze durch (die Seite
+// antwortet dann „nicht gefunden“) – hier braucht ein gelöschter Vorgang ein Recht seiner Art.
+func (h *Handler) canViewExisting(r *http.Request, refType, id string) bool {
+	if !h.canViewRec(r, refType, id) {
+		return false
+	}
+	st, ok := scopeTables[refType]
+	if !ok || !bareUUIDRe.MatchString(id) || h.db == nil {
+		return false
+	}
+	var exists bool
+	if err := h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM `+st.table+` WHERE id = $1::uuid)`, id).Scan(&exists); err != nil {
+		return false
+	}
+	if exists {
+		return true
+	}
+	// Gelöscht: die Abteilung ist nicht mehr feststellbar – es zählt nur das Ansichtsrecht der Art ohne
+	// Abteilungsgrenze oder der Bereichsadministrator überall.
+	perms, work := apiWorkViewPerms[refType]
+	if !work {
+		return false
+	}
+	for _, p := range []string{perms[0], areaAdminPerm[refType]} {
+		if all, _, _ := h.viewMode(r, p); all {
+			return true
+		}
+	}
+	return false
+}
+
+// canViewWork: Störung, Ticket, Aufgabe, Wartung – dieselbe Regel wie in den Listen
+// (view_scope.go). Fehler: nicht sichtbar.
+func (h *Handler) canViewWork(ctx context.Context, uid, role, refType, id string) bool {
+	s, err := h.deptScopeForErr(ctx, uid, role)
+	if err != nil {
+		componentLog("rechte").Error().Err(err).Str("typ", refType).Msg("sicht auf vorgang ermitteln")
+		return false
+	}
+	if !h.recordInScope(ctx, s, refType, id) {
+		return false
+	}
+	// Stammabteilung eines Administrators: „beteiligt“ gilt erst innerhalb der Grenze
+	return !(h.gateSubject(uid, role) && h.adminHomeRecordBlocked(ctx, uid, role, refType, id))
 }
 
 // canViewRecAs: wie canViewRec für eine Person, die nicht aus der Web-Anmeldung kommt
