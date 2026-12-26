@@ -7202,5 +7202,7 @@
   "Zu viele Fehlversuche – bitte später noch einmal versuchen. Nichts gelöscht.": "Prea multe încercări eșuate – încercați din nou mai târziu. Nimic nu a fost șters.",
   "Dein Kennwort muss erst gewechselt werden. Nichts gelöscht.": "Trebuie mai întâi să vă schimbați parola. Nimic nu a fost șters.",
   "Ohne Kennwort lässt sich nichts bestätigen. Nichts gelöscht.": "Fără parolă nu se poate confirma nimic. Nimic nu a fost șters.",
-  "Bei „Nur SSO“ kann nur mit Kennwort-Ausnahme bestätigt werden. Nichts gelöscht.": "Cu „Doar SSO” confirmarea necesită excepția de parolă. Nimic nu a fost șters."
+  "Bei „Nur SSO“ kann nur mit Kennwort-Ausnahme bestätigt werden. Nichts gelöscht.": "Cu „Doar SSO” confirmarea necesită excepția de parolă. Nimic nu a fost șters.",
+  "Es gibt weitere Verknüpfungen, die du nicht sehen darfst. Sie gehen beim Löschen ebenfalls verloren.": "Există și alte legături pe care nu aveți voie să le vedeți. Se pierd și ele la ștergere.",
+  "Gerade wird gebucht – bitte gleich noch einmal versuchen. Nichts gelöscht.": "Se înregistrează chiar acum – încercați din nou imediat. Nimic nu a fost șters."
 }

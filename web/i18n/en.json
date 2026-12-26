@@ -7202,5 +7202,7 @@
   "Zu viele Fehlversuche – bitte später noch einmal versuchen. Nichts gelöscht.": "Too many failed attempts – please try again later. Nothing was deleted.",
   "Dein Kennwort muss erst gewechselt werden. Nichts gelöscht.": "You must change your password first. Nothing was deleted.",
   "Ohne Kennwort lässt sich nichts bestätigen. Nichts gelöscht.": "Without a password nothing can be confirmed. Nothing was deleted.",
-  "Bei „Nur SSO“ kann nur mit Kennwort-Ausnahme bestätigt werden. Nichts gelöscht.": "With “SSO only”, confirming requires the password exception. Nothing was deleted."
+  "Bei „Nur SSO“ kann nur mit Kennwort-Ausnahme bestätigt werden. Nichts gelöscht.": "With “SSO only”, confirming requires the password exception. Nothing was deleted.",
+  "Es gibt weitere Verknüpfungen, die du nicht sehen darfst. Sie gehen beim Löschen ebenfalls verloren.": "There are further links you are not allowed to see. They are also lost when deleting.",
+  "Gerade wird gebucht – bitte gleich noch einmal versuchen. Nichts gelöscht.": "A booking is in progress – please try again in a moment. Nothing was deleted."
 }
