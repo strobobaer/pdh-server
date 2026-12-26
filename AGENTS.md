@@ -375,7 +375,7 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Stand der Umgebungen
 
-- **`main`:** 0.82.429 (Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
+- **`main`:** 0.82.430 (Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
 - **`pipi`** (10.10.0.3, produktiv): 0.82.413 (25.12.2026). Domain ist **pipi.online** (`pipi.online`,
   `muss.pipi.online`, `home.pipi.online` zeigen das PDH).
 - **Testverbund** (`pdh`, `pdh-server`, Zeuge): VMs aus.
@@ -396,7 +396,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 
 0a. **Firmenkopf und Fuß, Export Word/Excel:** mit 0.82.426 und 0.82.428 gebaut; offen Browserprüfung (neuer Rahmen, Fluent, dunkel, Breiten).
 0. **Generalüberholung** (Entwurf `2026-12-25-generalueberholung-design.md`, bestätigt): Teil 1 mit 0.82.424 gebaut, Teil 2 Budget mit 0.82.430
-    (Browserprüfung offen); offen Teil 3 Ressourcen, eigene Version.
+    (Browserprüfung offen); Teil 3 Ressourcen gebaut als 0.82.431, in Prüfung.
 1. **D9d** Ausfüllformulare: Terminal gebaut. Server-Schnittstelle und App **freigegeben (Anwender 25.12.2026),
    Bau nach der Generalüberholung**, mit den drei Empfehlungen aus `2026-12-24-d9d-terminal-offline-design.md`
    (Terminal-Kachel aus, eigenes App-Recht, Serverzeit bei Offline-Unterschrift).
