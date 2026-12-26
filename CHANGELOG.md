@@ -10,6 +10,24 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.437] – 2026-12-26
+
+### Neu
+- Der Server ist bereit für Ausfüllformulare in der PDH-App: Vorlagen laden, ohne Verbindung ausfüllen, mit Fotos und Unterschrift übertragen und abgeben. Die App selbst bekommt die Funktion mit einer eigenen App-Version.
+- Am Formular, in den Listen und im Verlauf steht, dass es aus der App kommt.
+- Bei einer Unterschrift ohne Verbindung gilt die Uhrzeit des Servers beim Empfang; die Uhrzeit laut Gerät steht zusätzlich dabei, auch im PDF.
+- Das Dashboard-Widget „Meine Formular-Entwürfe“ zeigt deine angefangenen Formulare, auch die aus der App.
+
+### Sicherheit
+- Neues Recht „Formulare in der App ausfüllen“: Es bekommt, wer bisher die App nutzen und Formulare sehen durfte, in derselben Abteilung.
+- Rechte, Abteilungsgrenze und Anlagen im Bau werden beim Übertragen und beim Abgeben noch einmal geprüft.
+- Eine Unterschrift aus der App gilt nur für den Inhalt, den die Person gesehen hat (auch für den Inhalt jedes Fotos); sonst muss sie neu unterschreiben.
+- „Formulare in der App ausfüllen“ und das Formularrecht müssen für dieselbe Abteilung gelten.
+- Die Anlagenliste und das Scannen in der App nennen im Pfad keine Namen übergeordneter Anlagen mehr, die in fremden Abteilungen liegen oder für dich im Bau gesperrt sind.
+- Ein neuer Entwurf aus der App geht nur mit einer Fassung, die heute gilt oder in den letzten 30 Tagen galt.
+- Dieselbe Unterschrift lässt sich nicht in zwei Feldern eines Formulars verwenden, auch nicht am PC und am Terminal.
+- Uploads aus der App werden erst nach der Prüfung von Gerät, Konto und Recht angenommen und sind gleichzeitig begrenzt.
+
 ## [0.82.436] – 2026-12-26
 
 ### Geändert

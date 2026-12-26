@@ -40,7 +40,7 @@ var appAllowedTypes = []struct{ Key, Label string }{
 // appRightLabels: die App-Rechte, die die Seite je Person aufzählt.
 var appRightLabels = []struct{ Key, Label string }{
 	{permAppUse, "nutzen"}, {permAppCreate, "Vorgänge anlegen"}, {permAppCockpit, "Cockpits"},
-	{permAppSensors, "Sensoren"}, {permAppAdmin, "Administrator"},
+	{permAppSensors, "Sensoren"}, {permAppForms, "Formulare"}, {permAppAdmin, "Administrator"},
 }
 
 // appAdminIn: hat der Handelnde app.admin für eine Abteilung? Ohne Abteilung

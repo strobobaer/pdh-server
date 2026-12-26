@@ -13,7 +13,6 @@
 # Es sind nur „B2“ und „kein Vorgang“ erlaubt (der Wächter lehnt jedes andere Ziel ab).
 
 # B2: kommt mit Paket B2 des Projektmodus
-app_assets.go	B2	B2: App – Anlagenliste, Abteilung über deptList (Entwurf Abschnitt 5 legt die App in B2)
 app_work_actions.go	B2	App: Aufgabe nach Kennung übernehmen
 movement_ref.go	kein Vorgang	Lager: eigene Bau-Sperre über constructionSight (movesUnlockedSQL, movementLocked) – gesperrt weder Titel noch Anlagenname
 stock_scope.go	kein Vorgang	Lager: liest nur die Abteilung der Lagerorte und der Anlage am Teil, keine Namen

@@ -285,7 +285,10 @@ func (h *Handler) msgrMayReport(ctx context.Context, uid, role, kind, assetID st
 		return false
 	}
 	scope, err := h.deptScopeForErr(ctx, uid, role)
-	if err != nil || !h.appInfraInScope(ctx, scope, assetID) { // Abteilungsbereich der Anlage wie in der App
+	if err != nil {
+		return false
+	}
+	if ok, err := h.appInfraInScope(ctx, scope, assetID); err != nil || !ok { // Abteilungsbereich der Anlage wie in der App
 		return false
 	}
 	return !h.recordLocked(ctx, uid, role, "infrastructure", assetID)
