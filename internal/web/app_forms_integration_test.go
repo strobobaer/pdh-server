@@ -252,7 +252,7 @@ func TestAppFormsFlow(t *testing.T) {
 	if code != 200 || afVersion(m) != v2 {
 		t.Fatalf("foto wiederholt: %d %v", code, m)
 	}
-	code, m = e.file(e.user, cid, fid, fmt.Sprintf("kind=sign&key=unterschrift&version=%d", v2), afSignPNG(t))
+	code, m = e.sign(e.user, cid, fid, v2, afFull, fid)
 	e.want(code, m, 409, "app_file_conflict")
 	if n := e.count(`SELECT count(*) FROM form_attachments WHERE instance_id = $1::uuid`, iid); n != 1 {
 		t.Fatalf("anhänge: %d", n)
@@ -261,12 +261,12 @@ func TestAppFormsFlow(t *testing.T) {
 	// Unterschrift offline: Serverzeit gilt, Gerätezeit steht dabei
 	sid := e.uuid()
 	q := fmt.Sprintf("kind=sign&key=unterschrift&version=%d&device_time=2020-01-02T03:04:05Z", v2)
-	code, m = e.file(e.user, cid, sid, q, afSignPNG(t))
+	code, m = e.file(e.user, cid, sid, q, afSignBody(t, afSignPNG(t), afFull, fid))
 	if code != 200 {
 		t.Fatalf("unterschrift: %d %v", code, m)
 	}
 	v3 := afVersion(m)
-	code, m = e.file(e.user, cid, sid, q, afSignPNG(t))
+	code, m = e.file(e.user, cid, sid, q, afSignBody(t, afSignPNG(t), afFull, fid))
 	if code != 200 || afVersion(m) != v3 {
 		t.Fatalf("unterschrift wiederholt: %d %v", code, m)
 	}
@@ -312,7 +312,7 @@ func TestAppFormsFlow(t *testing.T) {
 	}
 	code, m = e.put(e.user, cid, map[string]any{"version": v3, "answers": map[string]any{"name": "anders", "ok": "Ja"}})
 	e.want(code, m, 409, "app_form_closed")
-	code, m = e.file(e.user, cid, sid, q, afSignPNG(t)) // späte Wiederholung nach der Abgabe
+	code, m = e.file(e.user, cid, sid, q, afSignBody(t, afSignPNG(t), afFull, fid)) // späte Wiederholung nach der Abgabe
 	if code != 200 {
 		t.Fatalf("datei nach abgabe: %d %v", code, m)
 	}
@@ -416,7 +416,7 @@ func TestAppFormsRevisionAndWithdrawn(t *testing.T) {
 	if code != 200 || m["revision"] != float64(1) {
 		t.Fatalf("alte fassung: %d %v", code, m)
 	}
-	code, m = e.file(e.user, cid, e.uuid(), fmt.Sprintf("kind=sign&key=unterschrift&version=%d", afVersion(m)), afSignPNG(t))
+	code, m = e.sign(e.user, cid, e.uuid(), afVersion(m), afFull)
 	if code != 200 {
 		t.Fatalf("%d %v", code, m)
 	}
@@ -539,7 +539,7 @@ func TestAppFormsConcurrent(t *testing.T) {
 		t.Fatalf("instanzen: %d", n)
 	}
 	_, m := e.create(e.user, cid, afFull)
-	code, m := e.file(e.user, cid, e.uuid(), fmt.Sprintf("kind=sign&key=unterschrift&version=%d", afVersion(m)), afSignPNG(t))
+	code, m := e.sign(e.user, cid, e.uuid(), afVersion(m), afFull)
 	if code != 200 {
 		t.Fatalf("%d %v", code, m)
 	}

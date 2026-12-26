@@ -346,7 +346,10 @@ func (h *Handler) FormFillStart(w http.ResponseWriter, r *http.Request) {
 }
 
 // formAppOrigin: Herkunft eines Entwurfs aus der App. ClientID hat das Telefon vergeben.
-type formAppOrigin struct{ ClientID, DeviceID, Label string }
+type formAppOrigin struct {
+	ClientID, DeviceID, Label string
+	BaseRev                   int // am Gerät geladene Fassung der Firmenvorlage (0 = aktuelle)
+}
 
 // formDraftCreate legt den Entwurf der angemeldeten Person an (Seite am PC, Terminal und App). status != 0: Fehler mit
 // Text. Mit app gilt zusätzlich „Formulare in der App ausfüllen“, und dieselbe Kennung des Telefons legt nie zweimal an:
@@ -370,14 +373,28 @@ func (h *Handler) formDraftCreate(r *http.Request, doc *document.Document, rev *
 		}
 		origin = *app
 	}
+	// Abgeleitete Vorlage: die wirksame Definition hängt auch an der Fassung der Firmenvorlage – der gespeicherte
+	// Fingerabdruck richtet sich nach ihr (unverändert = der der Revision), die Basisfassung steht dabei.
+	fp, baseRev := rev.Fingerprint, 0
+	if doc.BaseID != "" {
+		if fp, err = document.RevFingerprint(def, rev.Overlay); err == nil {
+			if baseRev = origin.BaseRev; baseRev <= 0 {
+				baseRev, err = h.docStore().CurrentBaseRev(ctx, h.db, doc.ID)
+			}
+		}
+		if err != nil {
+			componentLog("formulare").Warn().Err(err).Msg("formular anlegen")
+			return "", http.StatusInternalServerError, h.errText(r, err)
+		}
+	}
 	var id string
 	err = h.db.QueryRow(ctx, `INSERT INTO form_instances (document_id, revision, doc_fingerprint, definition, created_by, created_name, department_id,
-		ref_kind, ref_art, ref_id, ref_label, app_client_id, app_device_id, app_device_label)
+		ref_kind, ref_art, ref_id, ref_label, app_client_id, app_device_id, app_device_label, base_revision)
 		VALUES ($1::uuid, $2, $3, $4::jsonb, $5::uuid, $6, NULLIF($7,'')::uuid, NULLIF($8,''), NULLIF($9,''), NULLIF($10,'')::uuid, $11,
-		NULLIF($12,'')::uuid, NULLIF($13,'')::uuid, NULLIF($14,''))
+		NULLIF($12,'')::uuid, NULLIF($13,'')::uuid, NULLIF($14,''), NULLIF($15, 0))
 		ON CONFLICT (created_by, app_client_id) WHERE app_client_id IS NOT NULL DO NOTHING RETURNING id::text`,
-		doc.ID, rev.Rev, rev.Fingerprint, string(defJSON), u.ID, userFullName(r), dept, ref.Kind, ref.Art, ref.ID, ref.Label,
-		origin.ClientID, origin.DeviceID, origin.Label).Scan(&id)
+		doc.ID, rev.Rev, fp, string(defJSON), u.ID, userFullName(r), dept, ref.Kind, ref.Art, ref.ID, ref.Label,
+		origin.ClientID, origin.DeviceID, origin.Label, baseRev).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) && origin.ClientID != "" { // gleichzeitig oder schon früher angelegt
 		err = h.db.QueryRow(ctx, `SELECT id::text FROM form_instances WHERE created_by = $1::uuid AND app_client_id = $2::uuid`, u.ID, origin.ClientID).Scan(&id)
 	}
@@ -812,6 +829,12 @@ func (h *Handler) formInstStore(r *http.Request, id string, auto, submit bool, p
 		return res
 	}
 	defer tx.Rollback(ctx)
+	if appDevice(r) != nil {
+		if err := lockConstructionShared(ctx, tx); err != nil {
+			res.Err = err
+			return res
+		}
+	}
 	fi, err := formInstLoad(ctx, tx, id, true)
 	if err != nil {
 		res.Err = err
@@ -832,20 +855,25 @@ func (h *Handler) formInstStore(r *http.Request, id string, auto, submit bool, p
 		}
 	}
 	schema := document.SchemaOf(fi.Def)
-	answers, probs := h.formReadAnswers(r, schema, r.PostForm)
-	if _, err := tx.Exec(ctx, `DELETE FROM form_answers WHERE instance_id = $1::uuid`, id); err != nil {
-		res.Err = err
-		return res
-	}
-	for k, v := range answers {
-		raw, err := json.Marshal(v)
-		if err != nil {
+	var probs []document.FillProblem
+	// keep_answers (nur App): Fotos ergänzen, entfernen und abgeben lassen die gespeicherten Antworten unberührt.
+	if appDevice(r) == nil || r.PostFormValue("keep_answers") != "1" {
+		var answers map[string]any
+		answers, probs = h.formReadAnswers(r, schema, r.PostForm)
+		if _, err := tx.Exec(ctx, `DELETE FROM form_answers WHERE instance_id = $1::uuid`, id); err != nil {
 			res.Err = err
 			return res
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO form_answers (instance_id, key, value) VALUES ($1::uuid, $2, $3::jsonb)`, id, k, string(raw)); err != nil {
-			res.Err = err
-			return res
+		for k, v := range answers {
+			raw, err := json.Marshal(v)
+			if err != nil {
+				res.Err = err
+				return res
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO form_answers (instance_id, key, value) VALUES ($1::uuid, $2, $3::jsonb)`, id, k, string(raw)); err != nil {
+				res.Err = err
+				return res
+			}
 		}
 	}
 	// Fotos entfernen
@@ -1313,6 +1341,8 @@ type formSignOut struct {
 type formSignApp struct {
 	ClientID, ClientSha string
 	DeviceAt            *time.Time
+	// Seen: passt der Stand, den die Person beim Unterschreiben gesehen hat, noch zum gespeicherten?
+	Seen func(context.Context, pgx.Tx, *formInst) (bool, error)
 }
 
 // formSignFail: Ablehnung (Status und Text) oder technischer Fehler (Err).
@@ -1320,6 +1350,7 @@ type formSignFail struct {
 	Status int
 	Msg    string
 	Err    error
+	Stale  bool // die Person hat einen anderen Inhalt gesehen: neu unterschreiben
 }
 
 // formSignStore legt eine geprüfte Unterschrift ab oder entfernt sie (data = nil) – der einzige Schreibweg dafür (Seite,
@@ -1340,6 +1371,11 @@ func (h *Handler) formSignStore(r *http.Request, id, key string, data []byte, ve
 		return broken(err)
 	}
 	defer tx.Rollback(ctx)
+	if appDevice(r) != nil {
+		if err := lockConstructionShared(ctx, tx); err != nil {
+			return broken(err)
+		}
+	}
 	cur, err := formInstLoad(ctx, tx, id, true)
 	if err != nil || cur.State != fiDraft || cur.CreatedBy != getUser(r).ID {
 		return deny(http.StatusConflict, "Dieses Formular lässt sich nicht mehr ändern.")
@@ -1358,6 +1394,15 @@ func (h *Handler) formSignStore(r *http.Request, id, key string, data []byte, ve
 			return broken(err)
 		}
 	}
+	if app.Seen != nil {
+		ok, err := app.Seen(ctx, tx, cur)
+		if err != nil {
+			return broken(err)
+		}
+		if !ok {
+			return out, &formSignFail{Status: http.StatusConflict, Stale: true}
+		}
+	}
 	// Ein schon einmal abgegebenes Bild wird nie wiederverwendet (jede Unterschrift wird frisch gezeichnet). Die Prüfung
 	// läuft unter einer Sperre auf dem Bild-Hash in dieser Transaktion: zwei Formulare können dasselbe Bild nicht
 	// gleichzeitig annehmen.
@@ -1367,8 +1412,8 @@ func (h *Handler) formSignStore(r *http.Request, id, key string, data []byte, ve
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "form-sign:"+sum); err != nil {
 			return broken(err)
 		}
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM form_signatures s JOIN form_instances i ON i.id = s.instance_id WHERE s.image_sha256 = $1 AND s.instance_id <> $2::uuid)`,
-			sum, id).Scan(&used); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM form_signatures s JOIN form_instances i ON i.id = s.instance_id WHERE s.image_sha256 = $1 AND (s.instance_id <> $2::uuid OR s.key <> $3))`,
+			sum, id, key).Scan(&used); err != nil {
 			return broken(err)
 		}
 		if used {

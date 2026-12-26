@@ -16,6 +16,7 @@ package web
 //     werden Schalter, Recht, Bezug (samt Anlage im Bau) und bei der Abgabe der Rückzug der Vorlage geprüft.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -45,6 +46,14 @@ const (
 	msgFormAppClosed    = "Dieses Formular lässt sich nicht mehr ändern."
 	msgFormAppWithdrawn = "Die Vorlage wurde zurückgezogen. Der Entwurf bleibt erhalten, kann aber nicht abgegeben werden."
 	msgFormAppOff       = "Ausfüllformulare sind ausgeschaltet."
+	msgFormAppOutdated  = "Bitte das Formular neu laden. Deine Angaben bleiben am Gerät."
+	msgFormAppStale     = "Der Inhalt hat sich geändert. Bitte prüfe das Formular und unterschreibe neu."
+	msgFormAppNoForm    = "Diese Fassung des Formulars gibt es nicht."
+
+	// appFormGrace: so lange nach ihrer Ablösung lässt sich mit einer Fassung noch ein neuer Entwurf anlegen.
+	appFormGrace = 30 * 24 * time.Hour
+	// appFormSignBody: Körper einer Unterschrift (Bild als Base64 und die gesehenen Angaben).
+	appFormSignBody = document.MaxSignBytes*4/3 + 1<<20
 )
 
 var (
@@ -55,7 +64,13 @@ var (
 
 // AppAuthFormFile ist AppAuth mit der Größengrenze eines Fotos (nur für den Datei-Weg).
 func (h *Handler) AppAuthFormFile(next http.Handler) http.Handler {
-	return h.appAuthLimit(next, document.MaxPhotoBytes, appFormFileReadTime)
+	return h.appAuthLimit(next, &appUpload{readTime: appFormFileReadTime, perms: []string{permAppForms},
+		limit: func(r *http.Request) int {
+			if r.URL.Query().Get("kind") == "sign" {
+				return appFormSignBody
+			}
+			return document.MaxPhotoBytes
+		}})
 }
 
 // formAppGuard: die Regeln, die für die App zusätzlich gelten – unter der Sperre der Instanz, unmittelbar vor dem
@@ -66,6 +81,16 @@ func (h *Handler) formAppGuard(ctx context.Context, tx pgx.Tx, r *http.Request, 
 	}
 	if !h.hasPermRec(r, permAppForms, formInstRef, fi.ID) {
 		return errFormAppDenied
+	}
+	if fi.RefKind == document.RefAsset { // frisch geladen: die gemeinsame Sperre hält den Stand bis zum Ende
+		snap, err := h.loadConstructionSnapshot(ctx)
+		if err != nil {
+			return err
+		}
+		u := getUser(r)
+		if h.constructionSightOf(snap, nil, u.ID, string(u.Role)).Locked(fi.RefID) {
+			return errFormAppDenied
+		}
 	}
 	if fi.RefKind != "" { // Bezug noch sichtbar, Anlage nicht im Bau gesperrt
 		if _, ok := h.formRefResolve(r, fi.RefKind, fi.RefArt, fi.RefID); !ok {
@@ -311,14 +336,19 @@ func (h *Handler) appFormStore(r *http.Request, id string, version int, values u
 	return h.formInstStore(appFormRequest(r, v), id, auto, submit, photos, nil)
 }
 
-// appFormStored: die gespeicherten Antworten als Eingaben (für Datei-Weg und Abgabe).
-func (h *Handler) appFormStored(ctx context.Context, fi *formInst) (url.Values, map[string]any, error) {
-	answers, err := formInstAnswers(ctx, h.db, fi.ID)
+// appFormUnreadable: gespeicherte Antworten, die die Person nicht (mehr) verwenden darf oder die nicht gelten.
+func (h *Handler) appFormUnreadable(r *http.Request, fi *formInst) ([]document.FillProblem, error) {
+	answers, err := formInstAnswers(r.Context(), h.db, fi.ID)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	values, _, err := appFormValues(document.SchemaOf(fi.Def), answers)
-	return values, answers, err
+	schema := document.SchemaOf(fi.Def)
+	values, _, err := appFormValues(schema, answers)
+	if err != nil {
+		return nil, err
+	}
+	_, probs := h.formReadAnswers(r, schema, values)
+	return probs, nil
 }
 
 // appFormSame: ändert dieser Stand etwas? (Wiederholung nach einem Verbindungsabbruch schreibt nicht.)
@@ -337,16 +367,67 @@ func (h *Handler) appFormSame(r *http.Request, fi *formInst, values url.Values, 
 			return false, nil, nil
 		}
 	}
+	if values == nil || values.Get("keep_answers") != "" { // nur Fotos entfernen
+		return true, nil, nil
+	}
 	answers, probs := h.formReadAnswers(r, document.SchemaOf(fi.Def), values)
-	a, err := json.Marshal(answers)
-	if err != nil {
-		return false, nil, err
+	same, err := appFormEqual(answers, stored)
+	return same, probs, err
+}
+
+// appFormEqual vergleicht zwei Antwortsätze nach ihrem Inhalt (unabhängig von Go-Typ und Reihenfolge).
+func appFormEqual(a, b map[string]any) (bool, error) {
+	norm := func(m map[string]any) (string, error) {
+		raw, err := json.Marshal(m)
+		if err != nil {
+			return "", err
+		}
+		var x map[string]any
+		if err := json.Unmarshal(raw, &x); err != nil {
+			return "", err
+		}
+		raw, err = json.Marshal(x)
+		return string(raw), err
 	}
-	b, err := json.Marshal(stored)
+	x, err := norm(a)
 	if err != nil {
-		return false, nil, err
+		return false, err
 	}
-	return string(a) == string(b), probs, nil
+	y, err := norm(b)
+	return x == y, err
+}
+
+// appFormSeen prüft, ob die Person genau den gespeicherten Stand gesehen hat: dieselben Angaben und dieselben Fotos.
+func (h *Handler) appFormSeen(r *http.Request, values url.Values, photos []string) func(context.Context, pgx.Tx, *formInst) (bool, error) {
+	return func(ctx context.Context, tx pgx.Tx, fi *formInst) (bool, error) {
+		stored, err := formInstAnswers(ctx, tx, fi.ID)
+		if err != nil {
+			return false, err
+		}
+		atts, err := formInstAtts(ctx, tx, fi.ID)
+		if err != nil {
+			return false, err
+		}
+		seen := map[string]bool{}
+		for _, id := range photos {
+			seen[strings.ToLower(id)] = true
+		}
+		n := 0
+		for _, a := range atts {
+			if a.Kind != "photo" {
+				continue
+			}
+			n++
+			if !seen[a.ID] && (a.ClientID == "" || !seen[a.ClientID]) {
+				return false, nil
+			}
+		}
+		if n != len(seen) {
+			return false, nil
+		}
+		answers, _ := h.formReadAnswers(r, document.SchemaOf(fi.Def), values)
+		return appFormEqual(answers, stored)
+	}
 }
 
 // ── Vorlagen ────────────────────────────────────────────────────────────────
@@ -438,8 +519,9 @@ func (h *Handler) AppFormsAPI(w http.ResponseWriter, r *http.Request) {
 			"max_form_photo_bytes": document.MaxFormPhotoSize, "max_sign_bytes": document.MaxSignBytes, "max_text": document.MaxAnswerText}})
 }
 
-// appFormAssets: Anlagen für den Bezug (Pfad wie bei /assets) nach der zentralen Sichtregel (Abteilung und Bau-Sperre).
-// Ob die Auswahl gilt, prüft der Server beim Senden noch einmal (formRefResolve).
+// appFormAssets: Anlagen für den Bezug. Angeboten wird, was die Person nach der zentralen Sichtregel (Abteilung,
+// Bau-Sperre) sieht und an deren Abteilung sie Anlagen ansehen darf; der Pfad nennt nur solche Vorfahren. Ob die
+// Auswahl gilt, prüft der Server beim Senden noch einmal (formRefResolve).
 func (h *Handler) appFormAssets(r *http.Request) ([]appFormOption, error) {
 	out := []appFormOption{}
 	if !h.hasPerm(r, "infrastructure.view") {
@@ -452,31 +534,65 @@ func (h *Handler) appFormAssets(r *http.Request) ([]appFormOption, error) {
 		return nil, err
 	}
 	cond, args := sightInfraCond(scope, "t", 0)
-	if cond != "" {
-		cond = " WHERE " + cond
+	if cond == "" {
+		cond = "true"
 	}
-	args = append(args, appAssetsMax)
 	rows, err := h.db.Query(ctx, `
-		WITH RECURSIVE tree AS (
-			SELECT id, name::text AS path FROM infrastructure WHERE parent_id IS NULL AND hidden_at IS NULL
-			UNION ALL
-			SELECT c.id, tree.path || ' › ' || c.name FROM infrastructure c JOIN tree ON c.parent_id = tree.id WHERE c.hidden_at IS NULL
-		)
-		SELECT t.infrastructure_id::text, t.path FROM (SELECT id AS infrastructure_id, path FROM tree) t`+cond+`
-		 ORDER BY t.path, t.infrastructure_id
-		 LIMIT $`+strconv.Itoa(len(args)), args...)
+		SELECT i.id::text, COALESCE(i.parent_id::text, ''), i.name::text, COALESCE(d.department_id::text, ''),
+		       i.id IN (SELECT t.infrastructure_id FROM (SELECT id AS infrastructure_id FROM infrastructure) t WHERE `+cond+`)
+		  FROM infrastructure i
+		  LEFT JOIN infrastructure_department d ON d.infrastructure_id = i.id
+		 WHERE i.hidden_at IS NULL`, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
+	type node struct {
+		parent, name string
+		seen         bool
+	}
+	nodes := map[string]node{}
+	may := map[string]bool{} // je Abteilung einmal geprüft
 	for rows.Next() {
-		var o appFormOption
-		if err := rows.Scan(&o.ID, &o.Label); err != nil {
+		var id, dept string
+		var n node
+		if err := rows.Scan(&id, &n.parent, &n.name, &dept, &n.seen); err != nil {
 			return nil, err
 		}
-		out = append(out, o)
+		ok, known := may[dept]
+		if !known {
+			ok = h.hasPermDept(r, "infrastructure.view", dept)
+			may[dept] = ok
+		}
+		n.seen = n.seen && ok
+		nodes[id] = n
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for id, n := range nodes {
+		if !n.seen {
+			continue
+		}
+		path, shown, up := []string{n.name}, true, n.parent
+		for depth := 0; up != "" && depth < 64; depth++ {
+			p, ok := nodes[up]
+			if !ok { // unter einer ausgeblendeten Anlage
+				shown = false
+				break
+			}
+			if p.seen {
+				path = append(path, p.name)
+			}
+			up = p.parent
+		}
+		if shown {
+			slices.Reverse(path)
+			out = append(out, appFormOption{id, strings.Join(path, " › ")})
+		}
+	}
+	slices.SortFunc(out, func(a, b appFormOption) int { return cmp.Or(cmp.Compare(a.Label, b.Label), cmp.Compare(a.ID, b.ID)) })
+	return out[:min(len(out), appAssetsMax)], nil
 }
 
 // ── Entwurf ─────────────────────────────────────────────────────────────────
@@ -497,6 +613,18 @@ type appFormRef struct {
 	ID   string `json:"id"`
 }
 
+func appFormRevUsable(r *document.Revision) bool {
+	return r.SupersededAt == nil || time.Since(*r.SupersededAt) <= appFormGrace
+}
+
+// appFormRevOverlap: galten beide freigegebenen Fassungen zu irgendeinem Zeitpunkt gemeinsam?
+func appFormRevOverlap(a, b *document.Revision) bool {
+	before := func(x, y *document.Revision) bool {
+		return y.SupersededAt == nil || !x.ReleasedAt.After(*y.SupersededAt)
+	}
+	return before(a, b) && before(b, a)
+}
+
 // appFormCreate legt den Entwurf zur Kennung cid an; nil: die Antwort ist schon geschrieben.
 func (h *Handler) appFormCreate(w http.ResponseWriter, r *http.Request, cid string, in appFormBody) *formInst {
 	ctx := r.Context()
@@ -513,18 +641,55 @@ func (h *Handler) appFormCreate(w http.ResponseWriter, r *http.Request, cid stri
 	if !isUUIDString(in.DocumentID) {
 		return gone()
 	}
+	broken := func(err error) *formInst { // vorübergehend: die App versucht es wieder
+		h.appFormBroken(w, r, err)
+		return nil
+	}
 	doc, err := store.Get(ctx, h.db, in.DocumentID)
-	if err != nil || doc.Kind != string(document.KindFormFill) || !h.formsHas(r, permFormsView, doc) {
+	if errors.Is(err, document.ErrNotFound) {
 		return gone()
 	}
-	// Auch eine inzwischen abgelöste oder zurückgezogene Fassung: offline Begonnenes geht nicht verloren.
+	if err != nil {
+		return broken(err)
+	}
+	if doc.Kind != string(document.KindFormFill) || !h.formsHas(r, permFormsView, doc) {
+		return gone()
+	}
+	// Die heute gültige Fassung oder eine, die innerhalb der Frist noch galt: offline Begonnenes geht nicht verloren, neue
+	// Pflichtprüfungen lassen sich aber nicht auf Dauer umgehen.
 	rev, err := store.Revision(ctx, h.db, doc.ID, in.Revision)
-	if err != nil || rev.ReleasedAt == nil {
-		return bad("Diese Fassung des Formulars gibt es nicht.")
+	if errors.Is(err, document.ErrNotFound) || (err == nil && rev.ReleasedAt == nil) {
+		return bad(msgFormAppNoForm)
+	}
+	if err != nil {
+		return broken(err)
+	}
+	outdated := func() *formInst {
+		h.appFormErr(w, r, http.StatusConflict, "app_form_outdated", msgFormAppOutdated)
+		return nil
+	}
+	if !appFormRevUsable(rev) {
+		return outdated()
+	}
+	if doc.BaseID != "" && in.BaseRevision > 0 {
+		base, err := store.Revision(ctx, h.db, doc.BaseID, in.BaseRevision)
+		if errors.Is(err, document.ErrNotFound) || (err == nil && base.ReleasedAt == nil) {
+			return bad(msgFormAppNoForm)
+		}
+		if err != nil {
+			return broken(err)
+		}
+		// die Fassung der Firmenvorlage muss gleichzeitig mit der Revision gegolten haben
+		if !appFormRevUsable(base) || !appFormRevOverlap(rev, base) {
+			return outdated()
+		}
 	}
 	def, err := store.EffectiveDefAt(ctx, h.db, doc, rev, in.BaseRevision)
+	if errors.Is(err, document.ErrNotFound) || errors.Is(err, document.ErrNoRelease) {
+		return bad(msgFormAppNoForm)
+	}
 	if err != nil {
-		return bad("Diese Fassung des Formulars gibt es nicht.")
+		return broken(err)
 	}
 	if _, _, err := appFormValues(document.SchemaOf(def), in.Answers); err != nil {
 		return bad(msgFormAppInput)
@@ -551,7 +716,7 @@ func (h *Handler) appFormCreate(w http.ResponseWriter, r *http.Request, cid stri
 		h.appFormBroken(w, r, err)
 		return nil
 	}
-	_, status, msg := h.formDraftCreate(rr, doc, rev, def, ref, &formAppOrigin{ClientID: cid, DeviceID: dev.ID, Label: label})
+	_, status, msg := h.formDraftCreate(rr, doc, rev, def, ref, &formAppOrigin{ClientID: cid, DeviceID: dev.ID, Label: label, BaseRev: in.BaseRevision})
 	switch {
 	case status == http.StatusForbidden:
 		appJSONErr(w, status, "app_no_permission", msg)
@@ -586,7 +751,9 @@ func (h *Handler) AppFormPutAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if fi == nil {
-		if in.Version != 0 || appIsReplay(r) { // verworfen: ein alter Stand legt nichts neu an
+		// verworfen: ein alter Stand legt nichts neu an (auch nicht die Wiederholung eines gelungenen Anlegens). Eine
+		// Wiederholung ohne Ergebnis heißt dagegen: beim ersten Mal ist nichts angekommen.
+		if done, _ := appStepResult(r); in.Version != 0 || done != "" {
 			h.appFormErr(w, r, http.StatusNotFound, "app_not_found", msgFormAppGone)
 			return
 		}
@@ -595,10 +762,6 @@ func (h *Handler) AppFormPutAPI(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	appSetResult(r, formInstRef, fi.ID)
-	if appIsReplay(r) {
-		h.appFormReply(w, r, fi.ID, cid, nil)
-		return
-	}
 	if fi.State != fiDraft {
 		h.appFormCurrent(w, r, fi.ID, cid, http.StatusConflict, "app_form_closed", msgFormAppClosed, nil)
 		return
@@ -612,11 +775,9 @@ func (h *Handler) AppFormPutAPI(w http.ResponseWriter, r *http.Request) {
 		h.appFormErr(w, r, http.StatusUnprocessableEntity, "app_invalid_input", "Formular, Fassung und Bezug eines Entwurfs lassen sich nicht ändern.")
 		return
 	}
-	var values url.Values
+	var values url.Values // nil: nur Fotos entfernen, die Antworten bleiben
 	ignored := []string{}
-	if in.Answers == nil { // nur Fotos entfernen: die Antworten bleiben
-		values, _, err = h.appFormStored(ctx, fi)
-	} else {
+	if in.Answers != nil {
 		values, ignored, err = appFormValues(document.SchemaOf(fi.Def), in.Answers)
 	}
 	if err != nil {
@@ -645,6 +806,9 @@ func (h *Handler) AppFormPutAPI(w http.ResponseWriter, r *http.Request) {
 	version := in.Version
 	if version == 0 && fi.Version == 1 { // eben angelegt (auch wenn der erste Versuch danach abbrach)
 		version = 1
+	}
+	if values == nil {
+		values = url.Values{"keep_answers": {"1"}}
 	}
 	if len(remove) > 0 {
 		atts, err := formInstAtts(ctx, h.db, fi.ID)
@@ -757,21 +921,30 @@ func (h *Handler) AppFormFileAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	appSetResult(r, formInstRef, fi.ID)
-	data, err := io.ReadAll(r.Body)
-	if err != nil {
+	var data []byte
+	if b, ok := r.Body.(*appBody); ok {
+		data = b.data // schon im Speicher: keine zweite Kopie
+	} else if data, err = io.ReadAll(r.Body); err != nil {
 		bad(msgFormAppInput)
 		return
+	}
+	// Unterschrift: Bild und der Stand, den die Person beim Unterschreiben gesehen hat
+	var signed struct {
+		PNG     []byte         `json:"png"`
+		Answers map[string]any `json:"answers"`
+		Photos  []string       `json:"photos"`
 	}
 	max := document.MaxPhotoBytes
 	if kind == "sign" {
 		max = document.MaxSignBytes
+		if json.Unmarshal(data, &signed) != nil || signed.Answers == nil || signed.Photos == nil {
+			bad(msgFormAppInput)
+			return
+		}
+		data = signed.PNG
 	}
 	if len(data) > max {
 		h.appFormErr(w, r, http.StatusRequestEntityTooLarge, "app_too_large", "Die Datei ist zu groß.")
-		return
-	}
-	if appIsReplay(r) {
-		h.appFormReply(w, r, fi.ID, cid, map[string]any{"duplicate": true})
 		return
 	}
 	if !h.formInstCanView(r, fi) {
@@ -829,10 +1002,18 @@ func (h *Handler) AppFormFileAPI(w http.ResponseWriter, r *http.Request) {
 			reject("Die Unterschrift ist nicht lesbar.")
 			return
 		}
-		_, fail := h.formSignStore(r, fi.ID, key, clean, version, formSignApp{ClientID: fid, ClientSha: sum, DeviceAt: deviceAt})
+		values, _, err := appFormValues(schema, signed.Answers)
+		if err != nil {
+			bad(msgFormAppInput)
+			return
+		}
+		_, fail := h.formSignStore(r, fi.ID, key, clean, version, formSignApp{ClientID: fid, ClientSha: sum, DeviceAt: deviceAt,
+			Seen: h.appFormSeen(r, values, signed.Photos)})
 		switch {
 		case fail == nil:
 			h.appFormReply(w, r, fi.ID, cid, map[string]any{"duplicate": false})
+		case fail.Stale:
+			h.appFormCurrent(w, r, fi.ID, cid, http.StatusConflict, "app_sign_stale", msgFormAppStale, nil)
 		case fail.Status == http.StatusBadRequest:
 			reject(fail.Msg)
 		case fail.Status == http.StatusNotFound:
@@ -878,12 +1059,13 @@ func (h *Handler) AppFormFileAPI(w http.ResponseWriter, r *http.Request) {
 		reject("Die Fotos sind zusammen größer als 60 MB.")
 		return
 	}
-	values, _, err := h.appFormStored(ctx, fi)
+	// Ein Foto ändert keine Antworten; nicht mehr Auflösbares wird genannt, nicht entfernt.
+	stale, err := h.appFormUnreadable(r, fi)
 	if err != nil {
 		h.appFormBroken(w, r, err)
 		return
 	}
-	res := h.appFormStore(r, fi.ID, version, values, false, false, []fillPhoto{{Key: key, Label: field.Label,
+	res := h.appFormStore(r, fi.ID, version, url.Values{"keep_answers": {"1"}}, false, false, []fillPhoto{{Key: key, Label: field.Label,
 		Name: photoName("foto", ct), CT: ct, Data: clean, ClientID: fid, ClientSha: sum}})
 	switch {
 	case res.Err != nil:
@@ -895,7 +1077,8 @@ func (h *Handler) AppFormFileAPI(w http.ResponseWriter, r *http.Request) {
 		if reset == nil {
 			reset = []string{}
 		}
-		if h.appFormFileDone(w, r, fi, cid, fid, key, kind, sum, map[string]any{"duplicate": false, "sign_reset": reset}) {
+		extra := map[string]any{"duplicate": false, "sign_reset": reset, "problems": h.appFormProblems(r, append(res.Problems, stale...))}
+		if h.appFormFileDone(w, r, fi, cid, fid, key, kind, sum, extra) {
 			return
 		}
 		reject("Das Foto ließ sich nicht speichern.")
@@ -928,10 +1111,6 @@ func (h *Handler) AppFormSubmitAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	appSetResult(r, formInstRef, fi.ID)
-	if appIsReplay(r) {
-		h.appFormReply(w, r, fi.ID, cid, map[string]any{"already": true})
-		return
-	}
 	if fi.State != fiDraft {
 		h.appFormReply(w, r, fi.ID, cid, map[string]any{"already": true})
 		return
@@ -953,7 +1132,7 @@ func (h *Handler) AppFormSubmitAPI(w http.ResponseWriter, r *http.Request) {
 		h.appFormCurrent(w, r, fi.ID, cid, http.StatusConflict, "app_version_conflict", msgFormAppConflict, nil)
 		return
 	}
-	values, answers, err := h.appFormStored(ctx, fi)
+	answers, err := formInstAnswers(ctx, h.db, fi.ID)
 	if err != nil {
 		h.appFormBroken(w, r, err)
 		return
@@ -972,11 +1151,20 @@ func (h *Handler) AppFormSubmitAPI(w http.ResponseWriter, r *http.Request) {
 		h.appFormCurrent(w, r, fi.ID, cid, http.StatusUnprocessableEntity, "app_form_incomplete", "Bitte prüfe die markierten Felder.", probs)
 	}
 	// Unvollständiges gar nicht erst schreiben: die Version bleibt, die App kann gleich ergänzen.
-	if probs := document.CheckAnswers(document.SchemaOf(fi.Def), answers, formInstExtra(atts, signs), true); len(probs) > 0 {
+	probs, err := h.appFormUnreadable(r, fi)
+	if err != nil {
+		h.appFormBroken(w, r, err)
+		return
+	}
+	if len(probs) == 0 {
+		probs = document.CheckAnswers(document.SchemaOf(fi.Def), answers, formInstExtra(atts, signs), true)
+	}
+	if len(probs) > 0 {
 		incomplete(probs)
 		return
 	}
-	res := h.appFormStore(r, fi.ID, in.Version, values, true, true, nil)
+	// abgegeben wird, was gespeichert (und unterschrieben) ist – nichts wird neu geschrieben
+	res := h.appFormStore(r, fi.ID, in.Version, url.Values{"keep_answers": {"1"}}, true, true, nil)
 	switch {
 	case res.Err != nil:
 		h.appFormStoreErr(w, r, fi, cid, res.Err)

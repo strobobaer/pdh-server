@@ -18,6 +18,9 @@ ALTER TABLE form_attachments
     ADD COLUMN IF NOT EXISTS client_sha256 text;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_form_attachments_client ON form_attachments (instance_id, client_id) WHERE client_id IS NOT NULL;
 
+-- Bei abgeleiteten Vorlagen: die Fassung der Firmenvorlage, auf der der Entwurf beruht. Bestehende Zeilen bleiben leer.
+ALTER TABLE form_instances ADD COLUMN IF NOT EXISTS base_revision int;
+
 ALTER TABLE form_signatures ADD COLUMN IF NOT EXISTS device_signed_at timestamptz;
 
 -- Neues Recht. Es bekommt, wer heute die App nutzen (app.use oder app.admin) UND Formulare sehen darf (forms.view,

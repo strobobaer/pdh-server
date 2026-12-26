@@ -8,8 +8,8 @@ Für die App-Entwicklung. Quelle im Server: `internal/web/app_forms.go`.
   `X-PDH-Nonce`, `X-PDH-Sig` (Signatur über Methode, Pfad samt Query, Zeit, Nonce und Körper),
   `X-PDH-App-Version`.
 - Jeder schreibende Aufruf braucht `X-PDH-Once` (UUID). **Für jeden neuen Inhalt eine neue Once.** Nur die
-  unveränderte Wiederholung desselben Aufrufs nimmt dieselbe: Der Server schreibt dann nichts und antwortet mit dem
-  aktuellen Stand (`X-PDH-Once-Replay: 1`). Eine alte Once mit neuem Inhalt geht sonst verloren.
+  unveränderte Wiederholung desselben Aufrufs nimmt dieselbe (`X-PDH-Once-Replay: 1`): Der Server prüft, ob der erste
+  Versuch wirklich angekommen ist, und holt ihn sonst nach. Doppelt wirkt nichts.
 - Kennungen (`{id}` eines Entwurfs, `{fileID}` einer Datei) vergibt das Gerät: UUID, **klein geschrieben**. Sie
   gelten nur für die angemeldete Person bzw. den Entwurf. Fremdes und Unbekanntes antworten gleich (404).
 - Ob die Person Formulare ausfüllen darf, steht in `GET /api/app/v1/me` unter `perms["app.forms"]`.
@@ -51,6 +51,10 @@ des Formulars. Dazu das Sichtrecht am Bezug.
   300 Einträge. Der Server prüft jede Auswahl beim Senden erneut.
 - `revision` und `base_revision` mit dem Entwurf speichern und beim Anlegen mitschicken. So bleibt ein offline
   begonnener Entwurf auf dem geladenen Stand.
+- **Ein neuer Entwurf geht nur mit der heute gültigen Fassung oder einer, die in den letzten 30 Tagen noch galt**
+  (auch die der Firmenvorlage). Sonst `409 app_form_outdated`: Vorlagen neu laden, die Antworten am Gerät behalten und
+  in die neue Fassung übernehmen. Einmal angelegte Entwürfe lassen sich immer abgeben. Die Vorlagen deshalb bei jeder
+  Verbindung auffrischen und offene Entwürfe zuerst anlegen.
 
 ## 3. Ablauf
 
@@ -62,6 +66,9 @@ des Formulars. Dazu das Sichtrecht am Bezug.
 Jede Antwort mit Stand liefert `version`; der nächste Aufruf schickt genau diese. Ändern sich Antworten oder Fotos
 nach der Unterschrift, entfernt der Server die Unterschrift (`sign_reset` nennt die Felder) – dann neu zeichnen
 lassen und mit neuer `fileID` senden. Meldet Schritt 1 `problems`, erst berichtigen und dann unterschreiben lassen.
+
+**Die Unterschrift trägt den gesehenen Inhalt** (Abschnitt 6). Beim Unterschreiben speichert die App die angezeigten
+Antworten und Fotos zusammen mit dem Bild und sendet später genau diese – nie den Stand aus einer Serverantwort.
 
 ## 4. Stand (Antwortform)
 
@@ -104,14 +111,32 @@ gespeicherten Bildes. `signed_at` ist die Serverzeit und gilt; `device_signed_at
 ## 6. Foto oder Unterschrift: `PUT /forms/instances/{id}/files/{fileID}`
 
 Query: `key` (Feld), `kind` (`photo`|`sign`), `version`, bei `sign` zusätzlich `device_time` (RFC 3339, Zeitpunkt des
-Unterschreibens am Gerät). Körper: die Datei selbst, z. B. `Content-Type: application/octet-stream`.
+Unterschreibens am Gerät).
+
+Körper bei `photo`: die Datei selbst, z. B. `Content-Type: application/octet-stream`.
+
+Körper bei `sign` (JSON):
+
+```json
+{"png": "<PNG als Base64>",
+ "answers": {"name": "Erika", "menge": 12.5, "ok": "Ja"},
+ "photos": ["9a…"]}
+```
+
+- `answers`: der ganze Stand, den die Person beim Unterschreiben gesehen hat (Werte wie in Abschnitt 5).
+- `photos`: die `files[].id` aller Fotos, die sie dabei gesehen hat (leer: `[]`).
+- Passt das nicht zum gespeicherten Stand, antwortet der Server `409 app_sign_stale` mit `current`: den Stand zeigen,
+  klären und **neu unterschreiben lassen**. Die alte Unterschrift nie mit neuen Angaben erneut senden.
 
 - Foto: JPEG oder PNG (der Server prüft den Inhalt), höchstens 20 MB, 12000 Pixel je Seite, 24 Megapixel; je Feld
   `max_photos`, je Formular 10 Fotos und 60 MB. Am Gerät verkleinern.
 - Unterschrift: PNG, 10×10 bis 1600×800 Pixel, höchstens 300 KB, nicht leer. Jede Unterschrift frisch zeichnen:
-  Dasselbe Bild in einem zweiten Formular wird abgelehnt.
-- Antwort 200: Stand plus `duplicate` (`true`: lag schon da) und gegebenenfalls `sign_reset`.
-- Wiederholung: dieselbe `fileID` mit **denselben Bytes** liefert 200, auch mit alter `version` und auch nach der
+  Dasselbe Bild in einem zweiten Feld oder Formular wird abgelehnt.
+- Antwort 200: Stand plus `duplicate` (`true`: lag schon da), gegebenenfalls `sign_reset` und bei Fotos `problems`
+  (Hinweise, auch zu gespeicherten Antworten, die nicht mehr gelten; ein Foto ändert keine Antworten).
+- Höchstens 2 Uploads je Gerät und 4 am Server gleichzeitig: `429` bzw. `503` mit `app_busy` und `Retry-After`.
+  Am besten eine Datei nach der anderen senden.
+- Wiederholung: dieselbe `fileID` mit **demselben Bild** liefert 200, auch mit alter `version` und auch nach der
   Abgabe. Die Datei deshalb bis zur Bestätigung unverändert aufheben (nicht neu kodieren). Andere Bytes: 409.
 
 ## 7. Abgeben: `POST /forms/instances/{id}/submit`
@@ -137,6 +162,8 @@ Form: `{"error": "Text für die Anzeige", "code": "…"}`, bei Konflikten zusät
 | 409 | `app_version_conflict` | anderswo geändert; `current` | beide Stände zeigen, dann mit `current.version` senden |
 | 409 | `app_form_closed` | schon abgegeben oder storniert; `current` | lokalen Entwurf abschließen |
 | 409 | `app_form_withdrawn` | Vorlage zurückgezogen; `current` | Entwurf behalten, Meldung zeigen |
+| 409 | `app_form_outdated` | Fassung zu alt für einen neuen Entwurf | Vorlagen neu laden, Antworten behalten |
+| 409 | `app_sign_stale` | unterschrieben wurde ein anderer Inhalt; `current` | zeigen, neu unterschreiben |
 | 409 | `app_file_conflict` | andere Datei unter derselben `fileID` | neue `fileID` |
 | 409 | `app_conflict` | dieselbe Once läuft noch (`Retry-After`) oder gehört woanders hin | später bzw. neue Once |
 | 409 | `app_read_only` | Spiegelserver | an den Hauptserver |
@@ -144,6 +171,7 @@ Form: `{"error": "Text für die Anzeige", "code": "…"}`, bei Konflikten zusät
 | 422 | `app_invalid_input` | Angaben nicht lesbar, Bezug nicht erlaubt oder nicht vorhanden, Fassung unbekannt | Meldung zeigen |
 | 422 | `app_file_rejected` | Datei abgelehnt (Art, Anzahl, Größe, leere oder wiederverwendete Unterschrift); `current` | Meldung zeigen, neue `fileID` |
 | 422 | `app_form_incomplete` | Pflichtangaben fehlen; `problems`, `current` | ergänzen, erneut senden |
+| 429, 503 | `app_busy` | zu viele Uploads gleichzeitig | nach `Retry-After` wiederholen |
 | 426 | `app_outdated` | App zu alt | aktualisieren |
 | 503 | `app_unavailable`, `app_maintenance` | vorübergehend | später unverändert wiederholen (gleiche Once) |
 
@@ -153,6 +181,7 @@ Form: `{"error": "Text für die Anzeige", "code": "…"}`, bei Konflikten zusät
   mit neuer Once entsteht nichts doppelt (Entwurf über `{id}`, Datei über `{fileID}`, Abgabe über den Zustand).
 - **409 beim Entwurf:** `current.answers` neben die eigenen legen. Nach der Entscheidung der Person den ganzen Stand
   mit `current.version` und neuer Once senden.
-- **409 beim Datei-Weg:** `current.version` übernehmen und die Datei mit gleicher `fileID` und neuer Once erneut
-  senden.
+- **409 beim Foto:** `current.version` übernehmen und das Foto mit gleicher `fileID` und neuer Once erneut senden.
+- **409 bei der Unterschrift:** `app_version_conflict` nur dann mit neuer Version wiederholen, wenn Antworten und Fotos
+  in `current` denen entsprechen, die mit der Unterschrift gespeichert sind; sonst neu unterschreiben lassen.
 - Am PC kann derselbe Entwurf weiterbearbeitet und verworfen werden. Die App verwirft nicht über die Schnittstelle.

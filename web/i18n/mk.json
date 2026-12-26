@@ -7321,6 +7321,8 @@
   "Unter dieser Kennung liegt schon eine andere Datei.": "Под оваа ознака веќе има друга датотека.",
   "Die Uhrzeit des Geräts ist nicht lesbar.": "Времето на уредот не е читливо.",
   "Die Datei ist zu groß.": "Датотеката е преголема.",
+  "Bitte das Formular neu laden. Deine Angaben bleiben am Gerät.": "Вчитајте го формуларот повторно. Вашите внесови остануваат на уредот.",
+  "Der Inhalt hat sich geändert. Bitte prüfe das Formular und unterschreibe neu.": "Содржината е изменета. Проверете го формуларот и потпишете повторно.",
   "Diese Fassung des Formulars gibt es nicht.": "Оваа верзија на формуларот не постои.",
   "Dieses Formular gibt es nicht.": "Овој формулар не постои."
 }
