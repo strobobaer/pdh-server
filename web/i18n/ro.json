@@ -7303,5 +7303,8 @@
   "auch in einem anderen Projekt eingeplant": "planificat și într-un alt proiect",
   "Übrige und nicht einzeln sichtbare Buchungen": "Alte înregistrări și cele invizibile individual",
   "Personen und Abteilungen werden hier nicht gezeigt: Dafür fehlt dir das Recht „Planer ansehen (Schichtplan, Abwesenheiten, Wartungskalender)“.": "Persoanele și departamentele nu sunt afișate aici: îți lipsește dreptul „Vizualizare planificator (plan de ture, absențe, calendar de întreținere)”.",
-  "Gerade viel los – nicht gespeichert. Bitte noch einmal speichern.": "Aglomerat momentan – nu s-a salvat. Salvează încă o dată."
+  "Gerade viel los – nicht gespeichert. Bitte noch einmal speichern.": "Aglomerat momentan – nu s-a salvat. Salvează încă o dată.",
+  "Vorgänge ohne Zuständigen": "Operațiuni fără responsabil",
+  "Vorgänge ohne Zuständigen für alle sichtbar": "Operațiunile fără responsabil vizibile pentru toți",
+  "Aus: Vorgänge ohne Person und Gruppe sieht und bearbeitet nur, wer das Ansichtsrecht hat oder sie verteilt. An: jede angemeldete Person; Abteilung, Verbote und Anlagen im Bau gelten weiter.": "Dezactivat: operațiunile fără persoană și grup sunt văzute și prelucrate doar de cine are dreptul de vizualizare sau le distribuie. Activat: orice persoană conectată; departamentul, interdicțiile și instalațiile în construcție rămân valabile."
 }

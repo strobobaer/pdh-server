@@ -3825,12 +3825,16 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Für die Abteilung der Rolle bleiben Vorgänge <b>ohne Anlage</b> oder ohne Abteilung sichtbar. Alles, woran man <b>selbst beteiligt</b> ist (erstellt, verantwortlich, zugewiesen – auch über eine Gruppe), sieht man immer.</li>
       <li><b>Übergeordnete</b> Abteilungen – vorbelegt Instandhaltung, IT, Office und GL – und Rollen <b>ohne Abteilung</b> (z. B. Administrator) sehen von der Rolle her alles. Das Kennzeichen setzt du unter <b>Abteilungen &amp; Gruppen</b>.</li>
     </ul>
-    <p><b>Ansehen braucht das Ansichtsrecht.</b> Störungen, Tickets, Aufgaben und Wartung sieht, wer das Ansichtsrecht der Art (z. B. <i>Störungen ansehen</i>) in der Abteilung des Vorgangs hat oder daran beteiligt ist (bei Anlagen im Bau auch als Projektmitglied). Das gilt in Listen, Board, Detailseiten, Druck, Export, Kalender, Dashboard, Anlagen-Historie, Suche, Copilot, KI-Zugang, App und Schnittstelle.</p>
+    <p><b>Ansehen braucht das Ansichtsrecht.</b> Störungen, Tickets, Aufgaben und Wartung sieht, wer das Ansichtsrecht der Art (z. B. <i>Störungen ansehen</i>) in der Abteilung des Vorgangs hat oder daran beteiligt ist. <b>Projektmitglieder</b> sehen die Vorgänge an den Anlagen ihres Projekts, solange diese im Bau sind, auch ohne Ansichtsrecht. Das gilt in Listen, Board, Detailseiten, Druck, Export, Kalender, Dashboard, Anlagen-Historie, Suche, Copilot, KI-Zugang, App und Schnittstelle.</p>
     <ul>
       <li><b>Bearbeiten</b>, <b>Beheben/Abschließen</b> und der <b>Bereichsadministrator</b> zählen als Ansehen. Ein ausdrückliches <b>Verbot</b> des Ansichtsrechts an der Person geht vor.</li>
       <li>Die <b>Abteilung des Vorgangs</b> ist die seiner Anlage oder der zuständigen Gruppe. Hat er keine, genügt das Ansichtsrecht in irgendeiner Abteilung.</li>
       <li>Die Abteilung der Rolle <b>begrenzt zusätzlich</b>. Ein Recht für eine andere Abteilung als die der Rolle bringt dort nichts – lege dafür eine Rolle ohne Abteilung an.</li>
       <li><b>Zuweisen</b> kannst du auch an Personen ohne Ansichtsrecht: Sie sind dann beteiligt und sehen den Vorgang.</li>
+      <li><b>Broker</b> sehen zusätzlich die offenen, nicht zugewiesenen Vorgänge ihrer Arten.</li>
+      <li><b>Vorgänge ohne Zuständigen</b> (keine Person, keine Gruppe) sieht, schließt und bebucht nur, wer das Ansichtsrecht hat oder sie verteilt. Der Schalter <b>Vorgänge ohne Zuständigen für alle sichtbar</b> unter <b>Verwaltung → Security</b> gibt sie jeder angemeldeten Person frei (Betrachter dürfen weiterhin nicht abschließen). Abteilung der Rolle, Stammabteilung der Administratoren, Verbote an der Person und Anlagen im Bau gelten auch dann.</li>
+      <li>Ein Administrator mit <b>Stammabteilung</b> sieht bei eingeschalteter Abteilungsgrenze fremde Vorgänge auch dann nicht, wenn er beteiligt ist.</li>
+      <li><b>Zeit buchen</b> auf den Vorgang anderer geht nur, wenn du ihn siehst. Der Leitstand mit Anmeldung folgt derselben Regel. Wer eine Alarm-Benachrichtigung bekommt, den Vorgang aber nicht sehen darf, kann ihn auch nicht öffnen oder annehmen.</li>
       <li>Rüstzeiten, Stillstände und die Titel in Zeitbuchungen und Lagerbewegungen folgen noch ihren bisherigen Regeln.</li>
     </ul></div>
   <div class="hb-howto"><b><i class="ti ti-lock"></i> So geht's: Ein Team sieht nur seine Störungen</b>

@@ -7303,5 +7303,8 @@
   "auch in einem anderen Projekt eingeplant": "also planned in another project",
   "Übrige und nicht einzeln sichtbare Buchungen": "Other and not individually visible bookings",
   "Personen und Abteilungen werden hier nicht gezeigt: Dafür fehlt dir das Recht „Planer ansehen (Schichtplan, Abwesenheiten, Wartungskalender)“.": "People and departments are not shown here: you lack the permission “View planner (shift plan, absences, maintenance calendar)”.",
-  "Gerade viel los – nicht gespeichert. Bitte noch einmal speichern.": "Busy right now – not saved. Please save again."
+  "Gerade viel los – nicht gespeichert. Bitte noch einmal speichern.": "Busy right now – not saved. Please save again.",
+  "Vorgänge ohne Zuständigen": "Records without assignee",
+  "Vorgänge ohne Zuständigen für alle sichtbar": "Show records without assignee to everyone",
+  "Aus: Vorgänge ohne Person und Gruppe sieht und bearbeitet nur, wer das Ansichtsrecht hat oder sie verteilt. An: jede angemeldete Person; Abteilung, Verbote und Anlagen im Bau gelten weiter.": "Off: records without person and group are seen and handled only by those with the view right or who distribute them. On: every signed-in person; department, denials and plants under construction still apply."
 }

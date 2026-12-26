@@ -257,8 +257,28 @@ func (h *Handler) infraRecordKindsVisible(r *http.Request) map[string]bool {
 			componentLog("rechte").Error().Err(err).Msg("ansichtsrechte für die anlage ermitteln")
 		}
 	}
+	var sight *deptScope
 	for _, k := range infraRecordKinds {
 		if len(limited[k]) > 0 || h.hasPerm(r, infraRecordViewPerm[k]) {
+			out[k] = true
+			continue
+		}
+		// ohne Recht: die Art erscheint, wenn die Person einzelne Vorgänge davon sehen darf (beteiligt,
+		// Projektmitglied, Broker) – welche Zeilen, entscheidet die Abfrage
+		if _, isLimited := limited[k]; !isLimited {
+			continue
+		}
+		if sight == nil {
+			sight = h.requestScope(r)
+		}
+		cond, args := sightCond(sight, k, "r", 0)
+		if cond == "" {
+			continue
+		}
+		var any bool
+		if err := h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM `+scopeTables[k].table+` r WHERE `+cond+`)`, args...).Scan(&any); err != nil {
+			componentLog("rechte").Error().Err(err).Str("art", k).Msg("eigene vorgänge für die anlage suchen")
+		} else if any {
 			out[k] = true
 		}
 	}

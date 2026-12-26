@@ -1025,7 +1025,7 @@ func (h *Handler) infraHistoryProjectsShown(r *http.Request, infraID string, sig
 		SELECT EXISTS (SELECT 1 FROM projects p WHERE p.infrastructure_id IN (SELECT id FROM scope)
 		   AND NOT (p.id::text = ANY($3::text[]))`
 	args := []any{infraID, true, nonNilStrings(sight.hidden)}
-	if sight.scope != nil {
+	if sight.scope.limitsSight() {
 		q += ` AND ` + histInlineCond(sight.scope, "project", "p", 4)
 		args = append(args, sight.scope.UserID, nonNilStrings(sight.vis), nonNilStrings(sight.unlocked))
 	}
@@ -1079,7 +1079,7 @@ func (h *Handler) infraHistorySightOf(r *http.Request) infraHistorySight {
 	}
 	sight := infraHistorySight{allowed: h.infraHistoryAllowedKinds(r), hidden: nonNilStrings(hidden),
 		projectsAll: h.mayViewAny(r, "project"), scope: scope}
-	if scope != nil {
+	if scope.limitsSight() { // Anlagenmengen nur, wenn die Sicht Anlagen ausblendet
 		if sight.vis, sight.unlocked, err = h.infraSightSets(r.Context(), scope); err != nil {
 			return infraHistorySight{err: err}
 		}
@@ -1167,7 +1167,11 @@ func infraCommentRefSQL(infraID string, sight infraHistorySight) (q string, args
 		if s.kind == "project" {
 			part += fmt.Sprintf(` AND NOT (r.id::text = ANY($%d::text[]))`, arg(nonNilStrings(sight.hidden)))
 		}
-		if sight.scope != nil {
+		if v := sight.scope.viewCond(s.kind, "r"); !sight.scope.limitsSight() {
+			if v != "" {
+				part += ` AND ` + v
+			}
+		} else {
 			if pUser == 0 {
 				pUser = arg(sight.scope.UserID)
 				arg(nonNilStrings(sight.vis))
@@ -1285,7 +1289,11 @@ func infraCommentRefCheckSQL(table, kind, infraID, rid string, sight infraHistor
 	if kind == "project" {
 		q += fmt.Sprintf(` AND NOT (r.id::text = ANY($%d::text[]))`, arg(nonNilStrings(sight.hidden)))
 	}
-	if sight.scope != nil {
+	if v := sight.scope.viewCond(kind, "r"); !sight.scope.limitsSight() {
+		if v != "" {
+			q += ` AND ` + v
+		}
+	} else {
 		pu := arg(sight.scope.UserID)
 		arg(nonNilStrings(sight.vis))
 		arg(nonNilStrings(sight.unlocked))

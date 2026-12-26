@@ -590,16 +590,10 @@ func (h *Handler) loadPushAlert(ctx context.Context, id, userID string) (pushAle
 	return v, nil
 }
 
-// pushMayView: Empfaenger oder wer den Vorgang sehen darf (view_scope.go: Ansichtsrecht in
-// seiner Abteilung oder beteiligt).
+// pushMayView: wer den Vorgang jetzt sehen darf (view_scope.go) – auch ein früherer Empfänger
+// verliert die Alarmseite mit der Sicht.
 func (h *Handler) pushMayView(r *http.Request, v pushAlertView) bool {
-	if v.Recipient {
-		return true
-	}
-	u := getUser(r)
-	mayKind := h.hasPerm(r, map[string]string{"fault": "faults.view", "ticket": "tickets.view"}[v.RefType]) ||
-		(h.rbac != nil && u != nil && h.recordInvolved(r.Context(), u.ID, v.RefType, v.RefID))
-	return mayKind && h.canViewRec(r, v.RefType, v.RefID)
+	return getUser(r) != nil && h.canViewExisting(r, v.RefType, v.RefID)
 }
 
 // PushAlertPage: GET /push/alert/{id} – Vollbild-Alarm mit „Annehmen“.
@@ -637,17 +631,25 @@ func (h *Handler) PushAlertStateWeb(w http.ResponseWriter, r *http.Request) {
 // PushAlertsOpenWeb: GET /push/alerts/open – eigene offene „Anlage steht“-Alarme (Vollbild in der App).
 func (h *Handler) PushAlertsOpenWeb(w http.ResponseWriter, r *http.Request) {
 	out := make([]map[string]any, 0)
-	rows, err := h.db.Query(r.Context(), `SELECT id::text, title, body, ref_type FROM push_alerts
+	rows, err := h.db.Query(r.Context(), `SELECT id::text, title, body, ref_type, ref_id::text FROM push_alerts
 		WHERE closed_at IS NULL AND urgent AND $1::uuid = ANY(recipients) ORDER BY created_at`, getUser(r).ID)
 	if err == nil {
+		var list [][5]string
 		for rows.Next() {
-			var id, title, body, typ string
-			if rows.Scan(&id, &title, &body, &typ) == nil {
-				out = append(out, map[string]any{"id": id, "title": title, "body": body, "kind": map[string]string{"fault": "Störung", "ticket": "Ticket"}[typ],
-					"url": "/push/alert/" + id, "accept": "/push/alert/" + id + "/accept"})
+			var a [5]string
+			if rows.Scan(&a[0], &a[1], &a[2], &a[3], &a[4]) == nil {
+				list = append(list, a)
 			}
 		}
-		rows.Close()
+		rows.Close() // erst schließen: die Sichtprüfung fragt selbst die Datenbank
+		for _, a := range list {
+			id, typ := a[0], a[3]
+			if !h.pushMayView(r, pushAlertView{RefType: typ, RefID: a[4]}) {
+				continue
+			}
+			out = append(out, map[string]any{"id": id, "title": a[1], "body": a[2], "kind": map[string]string{"fault": "Störung", "ticket": "Ticket"}[typ],
+				"url": "/push/alert/" + id, "accept": "/push/alert/" + id + "/accept"})
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"alerts": out})
 }
@@ -659,6 +661,11 @@ func (h *Handler) PushAlertAcceptWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var refType, refID string
 	var recipients []string
+	// Annehmen macht zuständig und damit beteiligt: nur, wer den Vorgang jetzt schon sehen darf
+	if v, lerr := h.loadPushAlert(ctx, id, u.ID); lerr == nil && v.Recipient && !h.pushMayView(r, v) {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "Kein Zugriff auf diesen Vorgang"})
+		return
+	}
 	err := h.db.QueryRow(ctx, `UPDATE push_alerts SET accepted_by = $2::uuid, accepted_at = NOW(), closed_at = NOW(), close_reason = 'angenommen'
 		WHERE id = $1::uuid AND closed_at IS NULL AND $2::uuid = ANY(recipients) RETURNING ref_type, ref_id::text, recipients::text[]`, id, u.ID).
 		Scan(&refType, &refID, &recipients)

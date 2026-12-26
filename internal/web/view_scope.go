@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strings"
 )
@@ -92,23 +93,52 @@ func (v workViews) cond(userID, kind, alias string) string {
 	if bareUUIDRe.MatchString(userID) {
 		involved = "(" + strings.ReplaceAll(scopePeople(st, alias, 0), "$0", "'"+userID+"'") + ")"
 	}
-	lits := make([]string, 0, len(deps))
-	for _, d := range deps {
-		if bareUUIDRe.MatchString(d) {
-			lits = append(lits, "'"+d+"'")
-		}
-	}
-	if len(lits) == 0 {
+	lits := uuidLiterals(deps)
+	if lits == "" {
 		return involved
 	}
-	in := strings.Join(lits, ",")
-	return "(" + alias + ".infrastructure_id IN (SELECT infrastructure_id FROM infrastructure_department WHERE department_id IN (" + in + "))" +
+	return "(" + inDepartments(alias, lits) + " OR " + involved + ")"
+}
+
+// uuidLiterals: die gültigen Kennungen als SQL-Liste 'a','b' ("" = keine).
+func uuidLiterals(ids []string) string {
+	lits := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if bareUUIDRe.MatchString(id) {
+			lits = append(lits, "'"+id+"'")
+		}
+	}
+	return strings.Join(lits, ",")
+}
+
+// inDepartments: der Vorgang unter alias gehört zu einer der Abteilungen (Anlage oder Gruppe) oder zu
+// keiner.
+func inDepartments(alias, in string) string {
+	return alias + ".infrastructure_id IN (SELECT infrastructure_id FROM infrastructure_department WHERE department_id IN (" + in + "))" +
 		" OR " + alias + ".assigned_group_id IN (SELECT id FROM user_groups WHERE department_id IN (" + in + "))" +
 		// abteilungslos: weder Anlage noch Gruppe mit Abteilung. Als NOT IN (einmal gelesen), nicht je
 		// Zeile – infrastructure_department ist rekursiv, mit NOT EXISTS dauert die Liste Sekunden.
 		" OR ((" + alias + ".infrastructure_id IS NULL OR " + alias + ".infrastructure_id NOT IN (SELECT infrastructure_id FROM infrastructure_department WHERE infrastructure_id IS NOT NULL))" +
-		" AND (" + alias + ".assigned_group_id IS NULL OR " + alias + ".assigned_group_id NOT IN (SELECT id FROM user_groups WHERE department_id IS NOT NULL)))" +
-		" OR " + involved + ")"
+		" AND (" + alias + ".assigned_group_id IS NULL OR " + alias + ".assigned_group_id NOT IN (SELECT id FROM user_groups WHERE department_id IS NOT NULL)))"
+}
+
+// ownerlessCond: der Vorgang hat keinen Zuständigen (weder Person noch Gruppe).
+var ownerlessCond = map[string]string{
+	"fault":  "%[1]s.assigned_to IS NULL AND %[1]s.assigned_group_id IS NULL",
+	"ticket": "%[1]s.assigned_to IS NULL AND %[1]s.assigned_group_id IS NULL",
+	"task": "%[1]s.assigned_group_id IS NULL" +
+		" AND NOT EXISTS (SELECT 1 FROM task_assignees ba WHERE ba.task_id = %[1]s.id)",
+	"maintenance_task": "%[1]s.assigned_to IS NULL AND %[1]s.assigned_group_id IS NULL",
+}
+
+// unassignedCond: was ein Broker verteilt – ohne Zuständigen und noch offen, dieselbe Menge wie auf der
+// Zuweisungsseite (unassignedKinds, assignment_new.go).
+var unassignedCond = map[string]string{
+	"fault":  ownerlessCond["fault"] + " AND %[1]s.status NOT IN ('resolved','closed') AND %[1]s.archived_at IS NULL",
+	"ticket": ownerlessCond["ticket"] + " AND %[1]s.status NOT IN ('resolved','closed') AND %[1]s.archived_at IS NULL",
+	"task":   ownerlessCond["task"] + " AND %[1]s.status NOT IN ('resolved','closed') AND %[1]s.archived_at IS NULL",
+	"maintenance_task": ownerlessCond["maintenance_task"] + " AND %[1]s.status IN ('open','in_progress','pending')" +
+		" AND %[1]s.archived_at IS NULL AND COALESCE(%[1]s.upcoming_from, %[1]s.due_date::date) <= CURRENT_DATE",
 }
 
 // limitsSight: grenzen Rollen-Abteilung oder Bau-Sperre die Sicht ein? Eine Sicht nur mit
@@ -117,24 +147,32 @@ func (s *deptScope) limitsSight() bool {
 	return s != nil && (!s.All || s.Broken || len(s.Blocked) > 0)
 }
 
-// viewCond: die Ansichtsrecht-Bedingung der Sicht ("" = keine). Mitglieder eines Projekts sehen die
-// Vorgänge ihrer Anlagen im Bau wie Beteiligte (Projektmodus-Entwurf 4.2), auch ohne Ansichtsrecht.
+// viewCond: die Bedingung der Sicht je Vorgang, die zusätzlich zur Abteilungs- und Bausicht gilt
+// ("" = keine): Ansichtsrecht oder beteiligt. Mitglieder eines Projekts sehen die Vorgänge ihrer
+// Anlagen im Bau wie Beteiligte (Projektmodus-Entwurf 4.2), Broker die nicht zugewiesenen Vorgänge
+// ihrer Arten. Die Stammabteilung eines Administrators begrenzt alles davon.
 func (s *deptScope) viewCond(kind, alias string) string {
 	if s == nil {
 		return ""
 	}
 	cond := s.Views.cond(s.UserID, kind, alias)
-	if cond == "" {
-		return ""
-	}
-	member := make([]string, 0, len(s.Member))
-	for _, m := range s.Member {
-		if bareUUIDRe.MatchString(m) {
-			member = append(member, "'"+m+"'")
+	if cond != "" {
+		if member := uuidLiterals(s.Member); member != "" {
+			cond = "(" + cond + " OR " + alias + ".infrastructure_id IN (" + member + "))"
+		}
+		if containsStr(s.Ownerless, kind) { // Schalter rights.unassigned_open
+			cond = "(" + cond + " OR (" + fmt.Sprintf(ownerlessCond[kind], alias) + "))"
+		}
+		if containsStr(s.Broker, kind) {
+			cond = "(" + cond + " OR (" + fmt.Sprintf(unassignedCond[kind], alias) + "))"
 		}
 	}
-	if len(member) == 0 {
-		return cond
+	if _, work := workViewPerms[kind]; work && len(s.Home) > 0 {
+		home := "(" + inDepartments(alias, uuidLiterals(s.Home)) + ")"
+		if cond == "" {
+			return home
+		}
+		return "(" + cond + " AND " + home + ")"
 	}
-	return "(" + cond + " OR " + alias + ".infrastructure_id IN (" + strings.Join(member, ",") + "))"
+	return cond
 }

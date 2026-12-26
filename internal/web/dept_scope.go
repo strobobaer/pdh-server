@@ -1,8 +1,10 @@
 package web
 
 import (
+	"github.com/jackc/pgx/v5"
 	"bytes"
 	"context"
+	"errors"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -39,6 +41,9 @@ type deptScope struct {
 	Member      []string  // Anlagen im Bau, an deren Projekt die Person beteiligt ist (sortiert)
 	Broken      bool      // Stand der Anlagen im Bau nicht ladbar: alles mit Anlage gesperrt
 	Views       workViews // Ansichtsrecht je Vorgangsart, wo es nicht überall gilt (view_scope.go)
+	Broker      []string  // Arten, deren nicht zugewiesene Vorgänge die Person verteilt (nur zu Views)
+	Ownerless   []string  // Arten, deren Vorgänge ohne Zuständigen alle sehen (rights.unassigned_open)
+	Home        []string  // Grenze eines Administrators mit Stammabteilung: bei Vorgängen auch für Beteiligte
 }
 
 // deptList: die Abteilungsliste für Stellen, die noch ohne sightSQL nach Abteilungen fragen
@@ -254,10 +259,20 @@ func (h *Handler) scopeForUserID(ctx context.Context, uid string) *deptScope {
 		return nil
 	}
 	var role string
-	if uid != "" && h.db.QueryRow(ctx, `SELECT role FROM users WHERE id = $1::uuid`, uid).Scan(&role) != nil {
-		role = ""
+	var err error
+	if uid != "" {
+		err = h.db.QueryRow(ctx, `SELECT role FROM users WHERE id = $1::uuid`, uid).Scan(&role)
 	}
-	return h.deptScopeFor(ctx, uid, role)
+	if err == nil || errors.Is(err, pgx.ErrNoRows) {
+		return h.deptScopeFor(ctx, uid, role)
+	}
+	componentLog("rechte").Error().Err(err).Msg("rolle für die sicht ermitteln")
+	s := h.deptScopeFor(ctx, uid, "")
+	if s == nil {
+		s = &deptScope{UserID: uid}
+	}
+	s.All, s.Departments = false, []string{adminHomeNoDept}
+	return s
 }
 
 // deptScopeFor ermittelt die Einschraenkung fuer eine Person (nil = keine). Bei einem
@@ -290,6 +305,20 @@ func (h *Handler) deptScopeForErr(ctx context.Context, userID, roleKey string) (
 			s.Member = idList(h.constructionSightFor(ctx, userID, roleKey).Member)
 		}
 		s.Views = views
+		if h.unassignedOpen(ctx) { // ein ausdrückliches Verbot an der Person geht vor
+			for kind := range ownerlessCond {
+				if !h.rbac.Denied(userID, workViewPerms[kind][0]) {
+					s.Ownerless = append(s.Ownerless, kind)
+				}
+			}
+		}
+		// Broker sehen die nicht zugewiesenen Vorgänge ihrer Arten; ein ausdrückliches Verbot geht vor.
+		for i, on := range h.brokerFlags(ctx, userID) {
+			kind := unassignedKinds[i].ref
+			if on && !h.rbac.Denied(userID, workViewPerms[kind][0]) {
+				s.Broker = append(s.Broker, kind)
+			}
+		}
 	}
 	return s, err
 }
@@ -305,14 +334,17 @@ func (h *Handler) roleScopeForErr(ctx context.Context, userID, roleKey string) (
 	if userID != "" {
 		var deps []string
 		deps, err = h.scopeDepartments(ctx, roleKey)
-		if err == nil && len(deps) > 0 {
+		switch {
+		case err != nil: // nicht lesbar: nie „alles“, sondern keine Abteilung
+			s.All, s.Departments = false, []string{adminHomeNoDept}
+		case len(deps) > 0:
 			s.All, s.Departments = false, deps
 		}
 	}
-	if s.All { // Administrator mit Stammabteilung (admin_home.go): nur Stammabteilung und Freigaben
-		if deps := h.adminHomeDepts(ctx, userID, roleKey); len(deps) > 0 {
-			s.All, s.Departments = false, deps
-		}
+	// Administrator mit Stammabteilung (admin_home.go): nur Stammabteilung und Freigaben. Bei Vorgängen
+	// gilt diese Grenze zusätzlich zu „beteiligt“ (viewCond), wie in canViewRec.
+	if s.Home = h.adminHomeDepts(ctx, userID, roleKey); s.All && len(s.Home) > 0 {
+		s.All, s.Departments = false, s.Home
 	}
 	sight := h.constructionSightFor(ctx, userID, roleKey)
 	s.Broken = sight.Broken
@@ -693,12 +725,7 @@ func (h *Handler) checklistReadDenied(r *http.Request, path string) string {
 			return no + ": andere Abteilung"
 		}
 	}
-	for _, p := range apiWorkViewPerms["maintenance_task"] {
-		if h.mayOnRecord(r, p, "maintenance_task", m[1]) {
-			return ""
-		}
-	}
-	if h.recordInvolved(r.Context(), getUser(r).ID, "maintenance_task", m[1]) {
+	if h.canViewExisting(r, "maintenance_task", m[1]) { // wie die Seite des Auftrags
 		return ""
 	}
 	return no
@@ -749,6 +776,7 @@ func (h *Handler) APIDepartmentScope(inner http.Handler) http.Handler {
 			return
 		}
 		next = h.apiConstructionContent(next, path) // Protokoll-Dateien, gespeicherte Analysen
+		next = h.apiSimilarFaults(next, path)       // ähnliche Störungen: nur sichtbare
 		if apiReadGuarded(r.Method, path) {
 			if uid, valid := h.apiTokenUser(r); valid && h.users != nil {
 				if uid == "" {

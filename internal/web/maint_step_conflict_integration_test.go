@@ -72,6 +72,7 @@ func TestCompletionStepConflict409(t *testing.T) {
 	e := newMstEnv(t)
 	e.exec(`UPDATE users SET first_name = 'Eva', last_name = 'Muster' WHERE id = $1::uuid`, e.uid)
 	other := e.person("mst2", "maintenance.view", "maintenance.edit")
+	e.warm() // die Rechte der zweiten Person wirken erst nach dem Neuladen
 	view, err := e.h.maint.Steps(e.ctx, e.task)
 	e.must(err)
 	refs := []string{view[0].ID, view[1].ID, view[2].ID}

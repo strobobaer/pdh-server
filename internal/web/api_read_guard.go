@@ -274,15 +274,8 @@ func (h *Handler) apiAttachmentView(req *http.Request, refType, refID string) bo
 	u := getUser(req)
 	switch refType {
 	case "ticket", "fault", "task", "maintenance_task":
-		// dieselben Rechte wie der Menüpunkt der Seite (nav.go needs(...)): Ansicht ODER Bearbeiten/Erledigen
-		ok := h.recordInvolved(req.Context(), u.ID, refType, refID)
-		for _, perm := range apiWorkViewPerms[refType] {
-			if ok {
-				break
-			}
-			ok = h.hasPermRec(req, perm, refType, refID)
-		}
-		return ok && h.canViewRec(req, refType, refID)
+		// dieselbe Sicht wie die Seite des Vorgangs
+		return u != nil && h.canViewExisting(req, refType, refID)
 	case "project", "kvp":
 		return h.canViewRec(req, refType, refID)
 	case setupRef:

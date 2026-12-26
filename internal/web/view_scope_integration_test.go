@@ -297,9 +297,6 @@ func TestViewScopeWays(t *testing.T) {
 	if !e.h.pushMayView(asA(http.MethodGet, "/push/alert/x"), pushAlertView{RefType: "fault", RefID: f["A"]}) {
 		t.Error("Alarmseite: eigene Abteilung nicht sichtbar")
 	}
-	if !e.h.pushMayView(asA(http.MethodGet, "/push/alert/x"), pushAlertView{RefType: "fault", RefID: f["B"], Recipient: true}) {
-		t.Error("Alarmseite: Empfänger ausgesperrt")
-	}
 
 	// Zuweisen an eine Person ohne Ansichtsrecht bleibt möglich (sie wird damit beteiligt)
 	target := e.user("ziel", e.role("zielrolle", ""))

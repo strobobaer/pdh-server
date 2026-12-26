@@ -1259,7 +1259,8 @@ func (h *Handler) canFinish(r *http.Request, k completionKind, id string) bool {
 // completionInvolved: Wer einem Vorgang zugewiesen ist, ihn verantwortet oder
 // zur zugewiesenen Gruppe gehoert, darf ihn auch ohne Rollenrecht bearbeiten
 // und fertig melden. Ist niemand zugewiesen (keine Person, keine Gruppe),
-// darf ihn jeder angemeldete Mitarbeitende uebernehmen – ausser Betrachtern.
+// darf ihn uebernehmen, wer ihn sieht (canViewRec: Ansichtsrecht, Broker oder
+// Schalter rights.unassigned_open) – ausser Betrachtern.
 func (h *Handler) completionInvolved(r *http.Request, k completionKind, id string) bool {
 	ok, _ := h.completionInvolvedErr(r, k, id)
 	return ok
@@ -1276,8 +1277,7 @@ func (h *Handler) completionInvolvedErr(r *http.Request, k completionKind, id st
 		q = `SELECT EXISTS (SELECT 1 FROM tasks x WHERE x.id = $1::uuid AND (
 			x.responsible_to = $2::uuid
 			OR EXISTS (SELECT 1 FROM task_assignees a WHERE a.task_id = x.id AND a.user_id = $2::uuid)
-			OR EXISTS (SELECT 1 FROM user_group_members g WHERE g.group_id = x.assigned_group_id AND g.user_id = $2::uuid)
-			OR (x.assigned_group_id IS NULL AND NOT EXISTS (SELECT 1 FROM task_assignees a WHERE a.task_id = x.id))))`
+			OR EXISTS (SELECT 1 FROM user_group_members g WHERE g.group_id = x.assigned_group_id AND g.user_id = $2::uuid)))`
 	} else {
 		extra := ""
 		if assignees.Supported(k.RefType) {
@@ -1285,11 +1285,18 @@ func (h *Handler) completionInvolvedErr(r *http.Request, k completionKind, id st
 		}
 		q = fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s x WHERE x.id = $1::uuid AND (
 			x.assigned_to = $2::uuid OR x.responsible_to = $2::uuid%s
-			OR EXISTS (SELECT 1 FROM user_group_members g WHERE g.group_id = x.assigned_group_id AND g.user_id = $2::uuid)
-			OR (x.assigned_to IS NULL AND x.assigned_group_id IS NULL)))`, k.Table, extra)
+			OR EXISTS (SELECT 1 FROM user_group_members g WHERE g.group_id = x.assigned_group_id AND g.user_id = $2::uuid)))`, k.Table, extra)
 	}
-	if err = h.db.QueryRow(r.Context(), q, id, u.ID).Scan(&ok); err != nil || !ok {
-		return ok, err
+	if err = h.db.QueryRow(r.Context(), q, id, u.ID).Scan(&ok); err != nil {
+		return false, err
+	}
+	if !ok { // ohne Zuständigen: wer ihn sieht
+		kind := refAlias(k.RefType)
+		if err = h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM `+k.Table+` x WHERE x.id = $1::uuid AND `+
+			fmt.Sprintf(ownerlessCond[kind], "x")+`)`, id).Scan(&ok); err != nil || !ok {
+			return false, err
+		}
+		return h.canViewRec(r, kind, id), nil
 	}
 	// an einer Anlage im Bau zählt Beteiligung nur für Mitglieder (recordLocked: Fehler = gesperrt)
 	if h.recordLocked(r.Context(), u.ID, string(u.Role), refAlias(k.RefType), id) {

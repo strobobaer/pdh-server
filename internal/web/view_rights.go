@@ -280,6 +280,32 @@ func (h *Handler) canViewRec(r *http.Request, refType, id string) bool {
 	return h.involvedIn(r.Context(), u.ID, refType, id)
 }
 
+// canViewExisting: wie canViewRec für Störung, Ticket, Aufgabe und Wartung, wenn die Antwort selbst
+// Inhalte zeigt (Anhänge, Protokoll, Alarmtext): canViewRec lässt fehlende Datensätze durch (die Seite
+// antwortet dann „nicht gefunden“) – hier braucht ein gelöschter Vorgang ein Recht seiner Art.
+func (h *Handler) canViewExisting(r *http.Request, refType, id string) bool {
+	if !h.canViewRec(r, refType, id) {
+		return false
+	}
+	st, ok := scopeTables[refType]
+	if !ok || !bareUUIDRe.MatchString(id) || h.db == nil {
+		return false
+	}
+	var exists bool
+	if err := h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM `+st.table+` WHERE id = $1::uuid)`, id).Scan(&exists); err != nil {
+		return false
+	}
+	if exists {
+		return true
+	}
+	for _, p := range apiWorkViewPerms[refType] {
+		if h.hasPermRec(r, p, refType, id) {
+			return true
+		}
+	}
+	return false
+}
+
 // canViewWork: Störung, Ticket, Aufgabe, Wartung – dieselbe Regel wie in den Listen
 // (view_scope.go). Fehler: nicht sichtbar.
 func (h *Handler) canViewWork(ctx context.Context, uid, role, refType, id string) bool {
@@ -292,7 +318,7 @@ func (h *Handler) canViewWork(ctx context.Context, uid, role, refType, id string
 		return false
 	}
 	// Stammabteilung eines Administrators: „beteiligt“ gilt erst innerhalb der Grenze
-	return !(role == "admin" && h.adminHomeRecordBlocked(ctx, uid, role, refType, id))
+	return !(h.gateSubject(uid, role) && h.adminHomeRecordBlocked(ctx, uid, role, refType, id))
 }
 
 // canViewRecAs: wie canViewRec für eine Person, die nicht aus der Web-Anmeldung kommt

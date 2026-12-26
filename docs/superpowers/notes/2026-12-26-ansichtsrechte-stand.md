@@ -33,10 +33,24 @@ Abteilungssicht wirkt (`sightCond`, `allowedIDsFor`, `recordInScope`) und in `ca
   Verknüpfungen) und aus Teilpaket 3 (Copilot, KI-Zugang, App, Suche, Messenger, Alarmseite,
   Chat-Verweise, „wurde umgewandelt“).
 - Zuweisen an eine Person ohne Ansichtsrecht bleibt möglich (`roleScopeForErr`, `boardAssigneeOK`).
-- Unverändert bleiben: Leitstand samt Fertigmeldung dort und die Summen im Projektbudget (nur
-  Rollen-Abteilung und Bau-Sperre).
+- Leitstand: für angemeldete Personen gilt die Regel wie überall; nur die Aktionen am Leitstand
+  (Zuweisen, Fertigmeldung dort) und die Summen im Projektbudget prüfen allein Rollen-Abteilung und
+  Bau-Sperre. Die öffentliche Tafel ohne Anmeldung, Terminal und Bildschirmschoner sind unverändert
+  (`TestViewScopeBoardsUnchanged`).
+- Zeit auf den Vorgang anderer buchen geht nur mit Sicht.
 - Projektmitglieder sehen die Vorgänge ihrer Anlagen im Bau wie Beteiligte, auch ohne Ansichtsrecht
-  (Projektmodus-Entwurf 4.2; `viewCond`).
+  (Projektmodus-Entwurf 4.2; `viewCond`). **Entschieden vom Anwender am 26.12.2026.**
+- Broker sehen zusätzlich die offenen, nicht zugewiesenen Vorgänge ihrer Arten.
+- Vorgänge ohne Zuständigen (**entschieden 26.12.2026**, vorher „W4“): Schalter
+  `rights.unassigned_open` unter Verwaltung → Security, Vorgabe aus. Aus: sehen, abschließen, bebuchen
+  nur mit Ansichtsrecht, als Beteiligter oder Broker. An: jede angemeldete Person; Abteilung der
+  Rolle, Stammabteilung, Verbot an der Person und Bau-Sperre gelten weiter. Wirkung allein in
+  `viewCond`; `completionInvolved` fragt dafür `canViewRec`. Zwischenspeicher 10 Sekunden.
+- Nach der Prüfung: Ladefehler der Rollen-Abteilung sperrt statt zu öffnen; Beteiligte ohne Recht
+  sehen ihre Vorgänge an der Anlage; Alarmseite, offene Alarme und Annehmen nur mit aktueller Sicht;
+  Anhänge, Checklisten und App wie `canViewRec`; Administrator mit Stammabteilung in Liste und Detail
+  gleich (auch als Beteiligter begrenzt); ähnliche Störungen nur sichtbare; Titel der
+  Kalibrieraufgabe nur mit Sicht.
 - Zeitmessung mit 50 000 Störungen, 2 000 Anlagen, 20 Abteilungen: Liste 5 ms, alle sichtbaren
   Kennungen 23 ms. Mit „NOT EXISTS“ je Zeile wären es 4,2 s gewesen; deshalb „NOT IN“.
 - Testaufbauten, deren Personen kein Ansichtsrecht hatten, bekommen es jetzt ausdrücklich
@@ -56,7 +70,12 @@ Abteilungssicht wirkt (`sightCond`, `allowedIDsFor`, `recordInScope`) und in `ca
 6. Browserprüfung.
 7. Die Abteilungsbedingung der Rolle (`sightCondTable`) nutzt noch „NOT EXISTS“ je Zeile (schon
    vorher so) – bei sehr vielen Vorgängen für Rollen mit Abteilung prüfen.
-8. Schon auf main rot: `TestConstructionSightCoverage` (Zähler „Wartung fällig“).
+8. Textvorschläge (`suggest.go`) stammen weiter aus allen Störungen und Tickets. Der Index fasst
+   Wendungen und Folgewörter ohne Kennungen zusammen; ein Filtern je Anfrage hieße, je Person alle
+   sichtbaren Kennungen zu laden und je Eintrag mitzuführen – zu teuer (galt schon vorher für die
+   Abteilung der Rolle).
+9. Der Text einer gespeicherten Copilot-Analyse stützt sich auf alle ähnlichen Fälle; gefiltert wird
+   nur die Trefferliste.
 
 ## Vor dem Einspielen (Pflicht)
 
@@ -79,3 +98,6 @@ SELECT r.key AS rolle, a.art,
 
 Dazu die Abfrage (2) aus Abschnitt 5 des Entwurfs (Ansichtsrechte nur in Abteilungen). Auch Konten für
 Anzeigetafeln mit Anmeldung prüfen.
+
+**Lauf auf `pipi` am 26.12.2026:** betroffen sind nur `bildschirmschoner` (technische Konten,
+2 aktiv; Aufgaben, Störungen, Tickets, Wartung) sowie `eka` und `ekv` (Aufgaben, 0 aktive Benutzer).

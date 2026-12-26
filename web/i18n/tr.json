@@ -7303,5 +7303,8 @@
   "auch in einem anderen Projekt eingeplant": "başka bir projede de planlı",
   "Übrige und nicht einzeln sichtbare Buchungen": "Diğer ve tek tek görünmeyen kayıtlar",
   "Personen und Abteilungen werden hier nicht gezeigt: Dafür fehlt dir das Recht „Planer ansehen (Schichtplan, Abwesenheiten, Wartungskalender)“.": "Kişiler ve bölümler burada gösterilmiyor: “Planlayıcıyı görüntüle (vardiya planı, devamsızlıklar, bakım takvimi)” yetkin yok.",
-  "Gerade viel los – nicht gespeichert. Bitte noch einmal speichern.": "Şu anda yoğunluk var – kaydedilmedi. Lütfen tekrar kaydet."
+  "Gerade viel los – nicht gespeichert. Bitte noch einmal speichern.": "Şu anda yoğunluk var – kaydedilmedi. Lütfen tekrar kaydet.",
+  "Vorgänge ohne Zuständigen": "Sorumlusu olmayan kayıtlar",
+  "Vorgänge ohne Zuständigen für alle sichtbar": "Sorumlusu olmayan kayıtlar herkese görünsün",
+  "Aus: Vorgänge ohne Person und Gruppe sieht und bearbeitet nur, wer das Ansichtsrecht hat oder sie verteilt. An: jede angemeldete Person; Abteilung, Verbote und Anlagen im Bau gelten weiter.": "Kapalı: kişisi ve grubu olmayan kayıtları yalnızca görüntüleme hakkı olan veya onları dağıtan görür ve işler. Açık: oturum açmış herkes; bölüm, yasaklar ve yapım aşamasındaki tesisler yine geçerlidir."
 }

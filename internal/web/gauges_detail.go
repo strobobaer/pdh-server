@@ -139,8 +139,8 @@ func (h *Handler) gaugeBriefBase(r *http.Request, g gaugeRec) *gaugeBrief {
 	b.MayReceive = b.CanIssue && g.Status == "external"
 	b.MayRetire = b.CanEdit && g.Status != "retired"
 	b.MayCalibrate = b.CanCalibrate && g.Status != "retired"
-	if u := getUser(r); g.TaskID != "" && h.recordLocked(r.Context(), u.ID, string(u.Role), "task", g.TaskID) {
-		b.G.TaskID = "" // Kalibrieraufgabe an einer Anlage im Bau: weder Titel noch Verweis
+	if g.TaskID != "" && !h.canViewRec(r, "task", g.TaskID) {
+		b.G.TaskID = "" // Kalibrieraufgabe ohne Sicht (auch an einer Anlage im Bau): weder Titel noch Verweis
 	} else if g.TaskID != "" {
 		_ = h.db.QueryRow(r.Context(), `SELECT title FROM tasks WHERE id = $1::uuid AND status NOT IN ('resolved', 'closed')`, g.TaskID).Scan(&b.TaskTitle)
 	}
