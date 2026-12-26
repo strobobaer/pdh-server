@@ -345,8 +345,9 @@ func (t *budgetTargets) add(project, kind, ref, stamp string) {
 }
 
 // budgetStampSQL: wovon die Sicht auf eine Aufgabe oder Wartung x abhängt (Anlage und Abteilungen).
-const budgetStampSQL = `concat_ws('|', x.infrastructure_id::text, to_jsonb(x)->>'department_id',
-	(SELECT to_jsonb(i)->>'department_id' FROM infrastructure i WHERE i.id = x.infrastructure_id))`
+// Als Liste, damit ein leeres Feld nicht an die Stelle eines anderen rückt.
+const budgetStampSQL = `jsonb_build_array(x.infrastructure_id, to_jsonb(x)->>'department_id',
+	(SELECT to_jsonb(i)->>'department_id' FROM infrastructure i WHERE i.id = x.infrastructure_id))::text`
 
 // budgetStill: behält nur Ziele, die im Stand der Abfrage noch so liegen wie bei der Rechteprüfung.
 func budgetStill(ctx context.Context, tx pgx.Tx, t budgetTargets, calcs map[string]*budgetCalc) (budgetTargets, error) {
