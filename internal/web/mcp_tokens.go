@@ -205,6 +205,7 @@ var mcpMsgs = map[string]string{
 	"del_pwdue":    "Dein Kennwort muss erst gewechselt werden. Nichts gelöscht.",
 	"del_nopw":     "Ohne Kennwort lässt sich nichts bestätigen. Nichts gelöscht.",
 	"del_sso":      "Bei „Nur SSO“ kann nur mit Kennwort-Ausnahme bestätigt werden. Nichts gelöscht.",
+	"del_busy":     "Gerade wird gebucht – bitte gleich noch einmal versuchen. Nichts gelöscht.",
 	"del_blocked":  "Auf der Aufgabe liegt gebuchte Zeit oder offene Arbeit vom Terminal. Nichts gelöscht.",
 	"saved":        "Gespeichert.",
 	"nohttps":      "Dafür braucht das PDH eine öffentliche https-Adresse (Einstellungen → E-Mail, „Adresse des PDH“).",

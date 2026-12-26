@@ -10,6 +10,26 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.430] – 2026-12-26
+
+### Neu
+- Jedes Projekt hat in der neuen Oberfläche den Reiter „Budget“: Plan und Ist für Material, eigene Arbeitszeit, Fremdfirmen und Sonstiges, gelb ab 80 % und rot ab 100 %.
+- Zeiten und Material der Projektaufgaben und der verbundenen Wartung zählen mit, jede Buchung genau einmal.
+- Kostenstellen haben Stundensätze mit „gültig ab“ und Verlauf; jede Buchung zählt mit dem Satz ihres Tages, ohne Satz zeigt das Budget nur Stunden.
+- Eine Rückgabe zählt im Budget mit dem mittleren Entnahmepreis des Teils im Projekt.
+- Ändern zwei Personen den Plan gleichzeitig, überschreibt PDH nichts still, sondern meldet es.
+- Werden Firmen zusammengeführt, werden ihre Projektpläne addiert.
+- Werden Kostenstellen zusammengeführt, bleiben die Buchungen der behaltenen unverändert bewertet; Stundensätze der Dublette gelten nur für Zeiten, in denen für sie noch keiner galt, und die Vorschau zeigt, welche.
+- Fehlt zu gebuchten Stunden ein Stundensatz, steht neben der Budget-Ampel „Stundensatz fehlt“.
+- Kosten von Fremdfirmen und sonstige Kosten werden von Hand erfasst.
+- Dashboard-Kachel „Budget über Plan“; die Kachel „Generalüberholungen“ zeigt die Budget-Ampel mit.
+
+### Behoben
+- Bleibt beim Verwerfen einer unklaren Lagerbuchung offen, ob sie noch läuft, wird sie danach nicht mehr unbemerkt doch verworfen.
+
+### Sicherheit
+- Neue Rechte „Projektbudget sehen“ und „Projektbudget bearbeiten“, je Abteilung. Durch das Update bekommen sie nur Administratoren, Asset-Manager, Manager und wer den Bereich Projekte verwaltet; Werker und Techniker nicht.
+
 ## [0.82.429] – 2026-12-26
 
 ### Neu
@@ -22,6 +42,9 @@ im Kapitel „Versionen & Updates“ an.
 - Beim Löschantrag stehen auch Ersteller, Anlagedatum, Status, Beschreibung, Verknüpfungen und offene Arbeit vom Terminal; hat die KI Titel oder Beschreibung kürzlich geändert, wird das mit dem früheren Wortlaut angezeigt.
 - Läuft auf der Aufgabe noch Arbeit am Terminal oder kommt während des Löschens eine Buchung oder ein Anhang dazu, wird nicht gelöscht.
 - Die Seite „KI-Zugang“ lässt sich nicht mehr in andere Seiten einbetten.
+- Rechte, Konto und KI-Zugang zählen im Augenblick des Löschens; während des Löschens kommt keine Zeit, Terminal-Arbeit oder Datei mehr dazu.
+- Verknüpfungen, die du nicht sehen darfst, werden beim Löschantrag nur erwähnt, ohne Art und Anzahl.
+- Wird ein KI-Zugang zurückgezogen oder läuft er ab, sind seine Löschanträge sofort erledigt.
 - Zum Bestätigen eines Löschantrags wird jedes Mal dein Kennwort verlangt, mit derselben Bremse gegen Fehlversuche wie bei der Anmeldung; ohne Kennwort (oder bei „Nur SSO“ ohne Ausnahme) lässt sich nur ablehnen.
 
 - Ein Löschantrag gilt 24 Stunden und nur für deine eigene Anmeldung im Browser – nicht mit Schlüssel, App, Terminal, Leitstand oder Karte.

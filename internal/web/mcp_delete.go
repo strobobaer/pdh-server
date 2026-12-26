@@ -5,13 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 	"unicode"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/core/assignees"
 	"pdh/internal/core/users"
@@ -49,6 +49,11 @@ func (h *Handler) mcpDeletePw(r *http.Request, u *users.User) (code, hint string
 }
 
 const mcpDeleteNoPath = "Störungen und Tickets lassen sich im PDH nicht löschen – auch nicht über den KI-Zugang. Erledigte Vorgänge wandern ins Archiv. Nichts beantragt."
+
+// mcpDeleteOpenSQL: ein Antrag (Alias d) wartet nur, solange er weder entschieden noch abgelaufen ist
+// UND sein KI-Zugang noch gilt – mit dem Zugang erledigt er sich sofort.
+const mcpDeleteOpenSQL = `(d.decided_at IS NULL AND d.expires_at > now() AND EXISTS (SELECT 1 FROM mcp_tokens k
+	WHERE k.id = d.token_id AND k.revoked_at IS NULL AND k.expires_at > now() AND k.scope = 'write'))`
 
 var errMCPDeleteDenied = errors.New("Keine Berechtigung: Löschen darf nur, wer Aufgaben in dieser Abteilung endgültig löschen darf (Bereichsadministrator Aufgaben).")
 
@@ -230,15 +235,16 @@ func (h *Handler) mcpWorkDeleteRequest(r *http.Request, raw json.RawMessage) (st
 		return fail(err)
 	}
 	var open int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM mcp_delete_requests WHERE user_id = $1::uuid AND decided_at IS NULL AND expires_at > now()`, u.ID).Scan(&open); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM mcp_delete_requests d WHERE d.user_id = $1::uuid AND `+mcpDeleteOpenSQL, u.ID).Scan(&open); err != nil {
 		return fail(err)
 	}
 	if open >= mcpDeleteMaxOpen {
 		return "", errors.New("Es warten schon zu viele Löschanträge – erst im PDH bestätigen oder ablehnen. Nichts beantragt.")
 	}
+	// Die Zeilensperre hält Titel und Beschreibung fest, bis der Stand gemerkt ist.
 	var title string
 	cond, args := sightSQL(h.requestScope(r), mcpDeleteKind, "t", 1)
-	if err := tx.QueryRow(ctx, `SELECT t.title FROM tasks t WHERE t.id = $1::uuid`+cond, append([]any{id}, args...)...).Scan(&title); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT t.title FROM tasks t WHERE t.id = $1::uuid`+cond+` FOR UPDATE OF t`, append([]any{id}, args...)...).Scan(&title); err != nil {
 		return fail(err)
 	}
 	title = mcpPlain(title)
@@ -290,6 +296,7 @@ type mcpDeleteView struct {
 	OldTitles, OldDescs   []string
 	Why                   string // warum nicht bestätigt werden kann
 	PwHint                string // warum es hier kein Kennwortfeld gibt
+	HiddenLinks           bool   // es gibt Verweise, die die Person nicht sehen darf
 	Loss                  mcpDeleteLoss
 }
 
@@ -305,10 +312,10 @@ func (h *Handler) listMCPDeletes(r *http.Request) ([]mcpDeleteView, error) {
 		return nil, nil
 	}
 	ctx := r.Context()
-	rows, err := h.db.Query(ctx, `SELECT id::text, record_id::text, title, reason, token_name, decision, stand, created_at, expires_at,
-		decided_at IS NULL AND expires_at > now()
-		FROM mcp_delete_requests WHERE user_id = $1::uuid
-		ORDER BY (decided_at IS NULL AND expires_at > now()) DESC, created_at DESC LIMIT 50`, u.ID)
+	rows, err := h.db.Query(ctx, `SELECT d.id::text, d.record_id::text, d.title, d.reason, d.token_name, d.decision, d.stand, d.created_at, d.expires_at,
+		`+mcpDeleteOpenSQL+`
+		FROM mcp_delete_requests d WHERE d.user_id = $1::uuid
+		ORDER BY 10 DESC, d.created_at DESC LIMIT 50`, u.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -344,42 +351,115 @@ func (h *Handler) listMCPDeletes(r *http.Request) ([]mcpDeleteView, error) {
 		}
 		v.Visible = true
 		_, v.PwHint = h.mcpDeletePw(r, u)
-		if v.Loss, err = mcpDeleteLossOf(ctx, h.db, v.RecordID); err != nil {
-			return nil, err
-		}
-		now, err := mcpDeleteStand(ctx, h.db, v.RecordID)
-		if err != nil {
-			return nil, err
-		}
-		v.Changed, v.Why = now != stands[i], v.Loss.Blocked()
-		cond, args := sightSQL(h.requestScope(r), mcpDeleteKind, "t", 1)
-		if err := h.db.QueryRow(ctx, `SELECT COALESCE(i.name, ''), trim(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')),
-				t.created_at, t.status::text, COALESCE(t.description, '')
-			FROM tasks t LEFT JOIN infrastructure i ON i.id = t.infrastructure_id LEFT JOIN users u ON u.id = t.created_by
-			WHERE t.id = $1::uuid`+cond, append([]any{v.RecordID}, args...)...).Scan(&v.Asset, &v.Creator, &v.Opened, &v.Status, &v.Desc); err != nil {
-			return nil, err
-		}
-		for _, s := range workKinds[mcpDeleteKind].Flow {
-			if s.Key == v.Status {
-				v.Status = s.Label
-			}
-		}
-		for i, f := range v.Loss.Files {
-			v.Loss.Files[i] = mcpPlain(f)
-		}
-		v.Asset, v.Creator, v.Desc = mcpPlain(v.Asset), mcpPlain(v.Creator), mcpExcerpt(v.Desc)
-		if err := h.mcpDeleteChanges(ctx, v); err != nil {
+		if err := h.mcpDeleteDetails(r, v, stands[i]); err != nil {
 			return nil, err
 		}
 	}
 	return out, nil
 }
 
+// mcpDeleteDetails liest Titel, Stand, Anhängendes und frühere Wortlaute aus EINER Momentaufnahme –
+// was die Seite zeigt, passt zu dem, womit der Stand verglichen wird.
+func (h *Handler) mcpDeleteDetails(r *http.Request, v *mcpDeleteView, asked string) error {
+	ctx := r.Context()
+	cond, args := sightSQL(h.requestScope(r), mcpDeleteKind, "t", 1)
+	tx, err := h.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if err := tx.QueryRow(ctx, `SELECT t.title, COALESCE(i.name, ''), trim(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')),
+			t.created_at, t.status::text, COALESCE(t.description, '')
+		FROM tasks t LEFT JOIN infrastructure i ON i.id = t.infrastructure_id LEFT JOIN users u ON u.id = t.created_by
+		WHERE t.id = $1::uuid`+cond, append([]any{v.RecordID}, args...)...).Scan(&v.Title, &v.Asset, &v.Creator, &v.Opened, &v.Status, &v.Desc); err != nil {
+		return err
+	}
+	if v.Loss, err = mcpDeleteLossOf(ctx, tx, v.RecordID); err != nil {
+		return err
+	}
+	now, err := mcpDeleteStand(ctx, tx, v.RecordID)
+	if err != nil {
+		return err
+	}
+	if err := mcpDeleteChanges(ctx, tx, v); err != nil {
+		return err
+	}
+	if err := tx.Rollback(ctx); err != nil { // nur gelesen; vor den Sichtprüfungen die Verbindung freigeben
+		return err
+	}
+	v.Changed, v.Why = now != asked, v.Loss.Blocked()
+	for _, s := range workKinds[mcpDeleteKind].Flow {
+		if s.Key == v.Status {
+			v.Status = s.Label
+		}
+	}
+	for i, f := range v.Loss.Files {
+		v.Loss.Files[i] = mcpPlain(f)
+	}
+	v.Title, v.Asset, v.Creator, v.Desc = mcpPlain(v.Title), mcpPlain(v.Asset), mcpPlain(v.Creator), mcpExcerpt(v.Desc)
+	v.Loss.Links, v.HiddenLinks, err = h.mcpDeleteSeenLinks(r, v.Loss.Links)
+	return err
+}
+
+// mcpDeleteSeenLinks trennt die Verweise nach der Sicht der Person. Verdeckte zählt die Seite weder
+// nach Art noch nach Anzahl; sie sagt nur, dass es welche gibt. Die Löschung bleibt möglich: Das
+// Löschrecht hängt an der Aufgabe, und ein Verbot ließe sich für die Person nicht auflösen.
+func (h *Handler) mcpDeleteSeenLinks(r *http.Request, links []string) (seen []string, hidden bool, err error) {
+	ctx, u := r.Context(), getUser(r)
+	for _, l := range links {
+		kind, id, _ := strings.Cut(l, ":")
+		ok := false
+		switch kind {
+		case "fault", "ticket":
+			p, err := h.workCan(r, kind, id)
+			if err != nil {
+				return nil, false, err
+			}
+			if p.Access == appWorkNotFound {
+				continue // inzwischen gelöscht
+			}
+			ok = p.Access == appWorkOK && !h.recordLocked(ctx, u.ID, string(u.Role), kind, id)
+		case "gauge", "calibration":
+			gauge := id
+			if kind == "calibration" {
+				if err := h.db.QueryRow(ctx, `SELECT gauge_id::text FROM gauge_calibrations WHERE id = $1::uuid`, id).Scan(&gauge); errors.Is(err, pgx.ErrNoRows) {
+					continue
+				} else if err != nil {
+					return nil, false, err
+				}
+			}
+			var exists bool
+			if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM gauges WHERE id = $1::uuid)`, gauge).Scan(&exists); err != nil {
+				return nil, false, err
+			}
+			if !exists {
+				continue
+			}
+			ok = h.gaugeCan(r, permGaugesView, gauge)
+		case "milestone":
+			var project string
+			if err := h.db.QueryRow(ctx, `SELECT project_id::text FROM project_milestones WHERE id = $1::uuid`, id).Scan(&project); errors.Is(err, pgx.ErrNoRows) {
+				continue
+			} else if err != nil {
+				return nil, false, err
+			}
+			ok = h.hasPermRec(r, permProjectsView, "project", project) && h.recordInScope(ctx, h.requestScope(r), "project", project) &&
+				!h.recordLocked(ctx, u.ID, string(u.Role), "project", project)
+		}
+		if ok {
+			seen = append(seen, l)
+		} else {
+			hidden = true
+		}
+	}
+	return seen, hidden, nil
+}
+
 // mcpDeleteChanges: wurden Titel oder Beschreibung in den letzten 30 Tagen über den KI-Zugang
 // geändert, steht das mit dem früheren Wortlaut dabei. Ältere Einträge ohne Feldangabe
 // („Geändert: Titel …“) ergeben nur den Hinweis.
-func (h *Handler) mcpDeleteChanges(ctx context.Context, v *mcpDeleteView) error {
-	rows, err := h.db.Query(ctx, `SELECT COALESCE(field_name, ''), COALESCE(old_value, '') FROM record_history
+func mcpDeleteChanges(ctx context.Context, db assignees.Q, v *mcpDeleteView) error {
+	rows, err := db.Query(ctx, `SELECT COALESCE(field_name, ''), COALESCE(old_value, '') FROM record_history
 		WHERE ref_type = $1 AND ref_id = $2::uuid AND action = 'work' AND created_at > now() - interval '30 days'
 		AND ((field_name IN ('title', 'description') AND message LIKE '%über den KI-Zugang%')
 			OR message LIKE 'Geändert: %Titel%über den KI-Zugang%' OR message LIKE 'Geändert: %Beschreibung%über den KI-Zugang%')
@@ -432,6 +512,7 @@ var (
 	errMCPDeleteGone    = errors.New("mcp: antrag nicht offen")
 	errMCPDeleteChanged = errors.New("mcp: seit dem antrag geändert")
 	errMCPDeleteBlocked = errors.New("mcp: blockiert")
+	errMCPDeleteBusy    = errors.New("mcp: prüfung nicht rechtzeitig fertig")
 )
 
 // MCPDeleteDecideWeb: POST /mcp-zugang/loeschen/{id} – bestätigen oder ablehnen.
@@ -451,8 +532,8 @@ func (h *Handler) MCPDeleteDecideWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// Nur der eigene Antrag: fremde und unbekannte lauten gleich.
 	var recordID, title, tokenName string
-	err := h.db.QueryRow(ctx, `SELECT record_id::text, title, token_name FROM mcp_delete_requests
-		WHERE id = $1::uuid AND user_id = $2::uuid AND decided_at IS NULL AND expires_at > now()`, id, u.ID).Scan(&recordID, &title, &tokenName)
+	err := h.db.QueryRow(ctx, `SELECT record_id::text, title, token_name FROM mcp_delete_requests d
+		WHERE id = $1::uuid AND user_id = $2::uuid AND `+mcpDeleteOpenSQL, id, u.ID).Scan(&recordID, &title, &tokenName)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		back("del_gone")
@@ -503,10 +584,24 @@ func (h *Handler) MCPDeleteDecideWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	archived, err := h.mcpDeleteRun(ctx, id, u.ID, recordID)
+	// Zwischen der Prüfung oben und hier liegt die Kennwortprüfung: unter den Sperren noch einmal,
+	// mit dem Konto, wie es jetzt in der Datenbank steht.
+	allowed := func(actx context.Context) bool {
+		fresh, err := h.userByID(actx, u.ID)
+		if err != nil || fresh == nil || !fresh.Active {
+			return false
+		}
+		now := r.WithContext(context.WithValue(actx, "user", fresh))
+		return h.hasPerm(now, permMCPUse) && h.hasPerm(now, permMCPWork) && h.mcpDeleteMay(now, recordID) == nil
+	}
+	archived, err := h.mcpDeleteRun(ctx, id, u.ID, recordID, allowed)
 	switch {
 	case errors.Is(err, errMCPDeleteGone):
 		back("del_gone")
+	case errors.Is(err, errMCPDeleteDenied):
+		back("del_denied")
+	case mcpDeleteBusy(err):
+		back("del_busy")
 	case errors.Is(err, errMCPDeleteChanged):
 		back("del_changed")
 	case errors.Is(err, errMCPDeleteBlocked):
@@ -527,9 +622,16 @@ func (h *Handler) MCPDeleteDecideWeb(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// mcpDeleteRun prüft unter Sperren und löscht in derselben Transaktion: Antrag offen, Zugang noch
-// gültig, Stand unverändert, keine gebuchte Zeit.
-func (h *Handler) mcpDeleteRun(ctx context.Context, reqID, uid, recordID string) (archived bool, err error) {
+// mcpDeleteBusy: eine Sperre war nicht zu bekommen (Buchung läuft gerade) – nichts gelöscht.
+func mcpDeleteBusy(err error) bool {
+	var pg *pgconn.PgError
+	return errors.Is(err, errMCPDeleteBusy) || errors.As(err, &pg) && (pg.Code == "55P03" || pg.Code == "40P01")
+}
+
+// mcpDeleteRun prüft unter Sperren und löscht in derselben Transaktion: Zugang noch gültig, Antrag
+// offen, Rechte, Stand unverändert, keine gebuchte Zeit. Sperren in dieser Reihenfolge: KI-Zugang
+// (vor dem Antrag – so löscht auch das Entfernen eines Zugangs), Antrag, Aufgabe, Buchungstabellen.
+func (h *Handler) mcpDeleteRun(ctx context.Context, reqID, uid, recordID string, allowed func(context.Context) bool) (archived bool, err error) {
 	if err := mcpRevokeStale(ctx, h.db, uid); err != nil {
 		return false, err
 	}
@@ -538,10 +640,18 @@ func (h *Handler) mcpDeleteRun(ctx context.Context, reqID, uid, recordID string)
 		return false, err
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	var stand string
-	err = tx.QueryRow(ctx, `SELECT d.stand FROM mcp_delete_requests d JOIN mcp_tokens t ON t.id = d.token_id
-		WHERE d.id = $1::uuid AND d.user_id = $2::uuid AND d.record_id = $3::uuid AND d.decided_at IS NULL AND d.expires_at > now()
-		AND t.revoked_at IS NULL AND t.expires_at > now() AND t.scope = 'write' FOR UPDATE OF d`, reqID, uid, recordID).Scan(&stand)
+	if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '3s'`); err != nil {
+		return false, err
+	}
+	// Die Teil-Sperre auf den Zugang lässt ein Zurückziehen bis nach dem Festschreiben warten.
+	var tokenID, stand string
+	err = tx.QueryRow(ctx, `SELECT t.id::text FROM mcp_tokens t
+		WHERE t.id = (SELECT token_id FROM mcp_delete_requests WHERE id = $1::uuid) AND t.user_id = $2::uuid
+		AND t.revoked_at IS NULL AND t.expires_at > now() AND t.scope = 'write' FOR SHARE`, reqID, uid).Scan(&tokenID)
+	if err == nil {
+		err = tx.QueryRow(ctx, `SELECT stand FROM mcp_delete_requests WHERE id = $1::uuid AND user_id = $2::uuid AND record_id = $3::uuid
+			AND token_id = $4::uuid AND decided_at IS NULL AND expires_at > now() FOR UPDATE`, reqID, uid, recordID, tokenID).Scan(&stand)
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, errMCPDeleteGone
 	}
@@ -554,6 +664,13 @@ func (h *Handler) mcpDeleteRun(ctx context.Context, reqID, uid, recordID string)
 		return false, errMCPDeleteChanged
 	}
 	if err != nil {
+		return false, err
+	}
+	// Zeiten, Terminal-Arbeit und Anhänge hängen ohne Fremdschlüssel an der Aufgabe. Bis zum
+	// Festschreiben (Millisekunden) schreibt dort niemand; was gerade läuft, wird abgewartet und
+	// von der Prüfung darunter gesehen. Bekannte Grenze wie beim Löschen im PDH überhaupt: Ein
+	// Buchungsweg, der die Aufgabe vorher geprüft hat und erst danach schreibt.
+	if _, err := tx.Exec(ctx, `LOCK TABLE time_entries, work_sessions, attachments IN SHARE ROW EXCLUSIVE MODE`); err != nil {
 		return false, err
 	}
 	now, err := mcpDeleteStand(ctx, tx, recordID)
@@ -573,19 +690,28 @@ func (h *Handler) mcpDeleteRun(ctx context.Context, reqID, uid, recordID string)
 	if h.mcpDeleteHook != nil {
 		h.mcpDeleteHook()
 	}
+	// Nach allem Warten, unmittelbar vor dem Löschen: Fristen nach der Uhr (now() steht seit Beginn
+	// der Transaktion) und die Rechte. Die Rechteprüfung nutzt eigene Verbindungen; damit sie unter
+	// den Tabellensperren nicht hängen bleibt, hat sie eine kurze Frist – sonst „gerade wird gebucht“.
+	var live bool
+	if err := tx.QueryRow(ctx, `SELECT d.expires_at > clock_timestamp() AND t.expires_at > clock_timestamp()
+		FROM mcp_delete_requests d JOIN mcp_tokens t ON t.id = d.token_id WHERE d.id = $1::uuid`, reqID).Scan(&live); err != nil {
+		return false, err
+	}
+	if !live {
+		return false, errMCPDeleteGone
+	}
+	actx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	ok := allowed(actx)
+	if actx.Err() != nil {
+		return false, errMCPDeleteBusy
+	}
+	if !ok {
+		return false, errMCPDeleteDenied
+	}
 	if archived, err = h.tasks.DeleteIn(ctx, tx, recordID); err != nil {
 		return false, err
-	}
-	// Zeiten, Terminal-Arbeit und Anhänge hängen ohne Fremdschlüssel an der Aufgabe: die
-	// Zeilensperre hält sie nicht auf. Deshalb unmittelbar vor dem Festschreiben noch einmal.
-	// Bekannte Grenze: Was zwischen dieser Abfrage und dem Commit festgeschrieben wird, bleibt
-	// ohne Aufgabe zurück – dafür bräuchte es Fremdschlüssel oder Sperren auf allen Buchungswegen.
-	late, err := mcpDeleteLossOf(ctx, tx, recordID)
-	if err != nil {
-		return false, err
-	}
-	if late.Times != loss.Times || late.Sessions != loss.Sessions || !slices.Equal(late.Files, loss.Files) {
-		return false, errMCPDeleteChanged
 	}
 	decision := "deleted"
 	if archived {

@@ -65,6 +65,8 @@ var permImplies = map[string][]string{
 	// Kennzeichen „geplant in produktionsfreier Zeit“ (Migration 463)
 	"faults.planned": {"faults.view"}, "tickets.planned": {"tickets.view"}, "tasks.planned": {"tasks.view"},
 	"projects.edit":    {"projects.view"},
+	// Projektbudget (Migration 483)
+	"projects.budget_view": {"projects.view"}, "projects.budget_edit": {"projects.budget_view"},
 	"maintenance.edit": {"maintenance.view"}, "maintenance.complete": {"maintenance.view"}, "maintenance.reopen": {"maintenance.view"},
 	"setup.edit": {"setup.view"}, "setup.reopen": {"setup.view"},
 	"downtime.edit": {"downtime.view"}, "downtime.reopen": {"downtime.view"},

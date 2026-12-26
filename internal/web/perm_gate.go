@@ -774,6 +774,8 @@ var gateRules = []gateRule{
 	gr(wPost, "projects.edit", "project", false, `^/projects`+gID+`/infrastructure$`),
 	// Generalüberholung (overhaul.go): der Handler verlangt zusätzlich das Bearbeiten-Recht der Gegenseite
 	gr(wPost, "projects.edit", "project", false, `^/projects`+gID+`/overhaul$`),
+	// Projektbudget (project_budget.go): Plan, Kosten erfassen und streichen
+	gr(wPost, permBudgetEdit, "project", false, `^/projects`+gID+`/budget(?:/costs(?:/[0-9a-fA-F-]{36}/remove)?)?$`),
 	gr(wPost, "maintenance.edit", "maintenance_task", false, `^/maintenance/tasks`+gID+`/overhaul$`),
 	// Meilensteine (milestones.go): anlegen, ändern, Reihenfolge – projects.edit am Projekt; endgültig löschen nur
 	// projects.admin. Der Status-Weg (…/status) prüft selbst: auch die verantwortliche Person des Meilensteins darf.

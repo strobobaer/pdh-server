@@ -49,6 +49,7 @@ type projectFrame struct {
 
 type projectActs struct {
 	Open, Task, Assign, People, Infra, Milestone workAct
+	Budget                                       bool // Reiter „Budget“ (nur mit dem Recht)
 }
 
 // ListURL: Liste mit den bleibenden Filtern.
@@ -188,7 +189,7 @@ func (h *Handler) projectNewAct(r *http.Request, lang string) workAct {
 func (h *Handler) projectActsFor(r *http.Request, lang, id string) projectActs {
 	if id == "" {
 		pick := workAct{Why: tr(lang, "Erst ein Projekt wählen – in der Liste oder links im Baum.")}
-		return projectActs{pick, pick, pick, pick, pick, pick}
+		return projectActs{Open: pick, Task: pick, Assign: pick, People: pick, Infra: pick, Milestone: pick}
 	}
 	noRight := func(perm string) workAct {
 		return workAct{Why: permWhy(lang, h.workPermLabels(r)(perm), false, nil)}
@@ -198,6 +199,7 @@ func (h *Handler) projectActsFor(r *http.Request, lang, id string) projectActs {
 	if gatePermOK("tasks.edit", func(p string) bool { return h.hasPerm(r, p) }) {
 		a.Task = ok
 	}
+	a.Budget = h.budgetSees(r, id)
 	edit := h.hasPermRec(r, "projects.edit", "project", id)
 	if edit {
 		a.Infra, a.Milestone = ok, ok
@@ -303,7 +305,7 @@ func projectPageActs(b *BaseData) pageActs {
 }
 
 // projectDetailTabs: die Reiter der Detailseite (project_detail.gohtml).
-var projectDetailTabs = []workTab{{"overview", "Übersicht", "ti-layout-dashboard"}, {"milestones", "Meilensteine", "ti-diamond"}, {"plan", "Zeitplan", "ti-chart-bar"}, {"fields", "Feldsätze", "ti-forms"},
+var projectDetailTabs = []workTab{{"overview", "Übersicht", "ti-layout-dashboard"}, {"milestones", "Meilensteine", "ti-diamond"}, {"plan", "Zeitplan", "ti-chart-bar"}, {"budget", "Budget", "ti-coin"}, {"fields", "Feldsätze", "ti-forms"},
 	{"docs", "Dokumente", "ti-paperclip"}, {"links", "Verknüpfungen", "ti-link"}, {"history", "Historie", "ti-history"}}
 
 // projectRecordGroups: die Gruppen zum gewählten Projekt (auch für die Kurzansicht).
@@ -344,6 +346,9 @@ func projectRecordGroups(b *BaseData) []ribbonGroup {
 
 	var tabs []ribbonItem
 	for _, t := range projectDetailTabs {
+		if t.Key == "budget" && !o.Budget { // ohne Recht fehlt der Reiter
+			continue
+		}
 		it := item("rtab-"+t.Key, t.Label, t.Icon, o.Open, "", "tab", t.Key)
 		if f.Page == "detail" && it.Why == "" {
 			it.Href, it.Action, it.Arg = "", "rec-tab", t.Key
