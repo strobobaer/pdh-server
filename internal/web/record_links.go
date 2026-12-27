@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"net/http"
@@ -69,10 +70,16 @@ func (h *Handler) recordViewContext(w http.ResponseWriter, r *http.Request) (fie
 
 func (h *Handler) renderFragment(w http.ResponseWriter, name string, data interface{}) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	var part bytes.Buffer
 	t, err := h.tmpl.Clone()
 	if err == nil {
-		err = bindLang(t, langOf(data)).ExecuteTemplate(w, name, data)
+		err = bindLang(t, langOf(data)).ExecuteTemplate(&part, name, data)
 	}
+	if err != nil && (renderStale(err) || renderUpdateRunning()) {
+		fmt.Fprint(w, `<div role="status" style="font-size:12px">Das PDH wird gerade aktualisiert – bitte gleich neu laden.</div>`)
+		return
+	}
+	_, _ = w.Write(part.Bytes())
 	if err != nil {
 		fmt.Fprintf(w, `<div style="color:var(--red);font-size:12px">%s</div>`, esc(err.Error()))
 	}

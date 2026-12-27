@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.457] – 2026-12-27
+
+### Behoben
+- Öffnest du während eines Updates eine Seite, kommt jetzt der Hinweis „Das PDH wird gerade aktualisiert“ statt eines Vorlagenfehlers. Das wirkt ab dem nächsten Update nach diesem.
+
 ## [0.82.456] – 2026-12-27
 
 ### Behoben
