@@ -376,7 +376,7 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Stand der Umgebungen
 
-- **`main`:** 0.82.443 (Fälligkeiten an Arbeitstagen Teil 1; davor Serverauslastung Stufe 2; davor Ansichtsrechte mit Abteilungsebene; davor Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
+- **`main`:** 0.82.447 (KI-Zugang „Einrichten“ Teil a, Ansichtsrechte-Folge, Designer D2-Rest, Löschsperre Wartungsaufträge; davor Fälligkeiten an Arbeitstagen Teil 1; davor Serverauslastung Stufe 2; davor Ansichtsrechte mit Abteilungsebene; davor Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
 - **`pipi`** (10.10.0.3, produktiv): 0.82.428 (26.12.2026). Domain ist **pipi.online** (`pipi.online`,
   `muss.pipi.online`, `home.pipi.online` zeigen das PDH).
 - **Testverbund** (`pdh`, `pdh-server`, Zeuge): läuft, 0.82.443 (26.12.2026).
@@ -443,19 +443,22 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     und startet den inzwischen aktiven Server neu; danach lässt sich der Partner mit demselben Commit nicht nachziehen („schon
     installiert“). Beides beheben. Auslöser war Überlast: `pdh-server` ist eine VM auf dem Entwicklungsrechner.
 
+17. **Zusatzmodul „Verkauf“** (Entwurf `2026-12-27-verkauf-modul-design.md` und Bauplan Paket 1 im Zweig `verkauf`, bestätigt
+    27.12.2026): Angebote, Rechnungen, Rechnungseingang, kleine Buchhaltung (SKR04, Bilanz zuschaltbar); im Testverbund an,
+    auf `pipi` aus. **Ganz hinten einreihen:** Bau erst, wenn die anderen Pakete fertig sind (Anwender 27.12.2026).
+
 ### Wartet auf den Anwender
 
 1. Alte Editoren und `label_templates`: Claude testet (automatisch und im Browser an lokaler Testinstanz) und legt eine
    Prüfliste vor; **entfernt wird erst nach dem OK des Anwenders** (25.12.2026). Stand 26.12.2026: **bleiben vorerst**.
-2. **`/uploads` auf „durchsetzen“:** **erst nach dem letzten Serverumzug** (Anwender 25.12.2026). Dann Zähler auf
-   Verwaltung → Security lesen, Cloudflare-Cache leeren, keine Cache-Regel und kein eigenes nginx-`location` für
-   `/uploads`. Notbremse: `UPDATE app_settings SET value='off' WHERE key='security.uploads_mode';`
+2. `/uploads` steht auf „durchsetzen“ (Anwender 26.12.2026; am Server nicht nachgesehen). Notbremse:
+   `UPDATE app_settings SET value='off' WHERE key='security.uploads_mode';`
 3. Vor dem Scharfschalten von `rights.admin_home` und `rights.hierarchy`: Folgepunkte im Archiv 2026-12-23.
 4. Entscheidungen: Vorgänge-Liste mit Detail (Fragen B, C). Veröffentlichung noch nicht geplant (nichts ändern).
    Entschieden 25.12.2026: Kennzeichen „Rüsten“ bleibt für alle sichtbar; zu langer Lösungsverlauf verliert die
    **ältesten** Einträge; `rights.admin_home`/`rights.hierarchy` werden **nach Abarbeitung der offenen Pakete** scharf
    geschaltet (vorher Punkt 3); Projektmodus: offene Wege prüfen und schließen, dann Schalter sichtbar machen.
-5. Zweites Sicherungsziel: **nach Abarbeitung der offenen Punkte** (Anwender 25.12.2026). Weiter: Datenschutz/Betriebsrat (noch zu klären) vor Telegram-/Mail-Einsatz und Personenauswertungen;
+5. Zweites Sicherungsziel: **kommt mit dem neuen NAS** (Anwender 26.12.2026). Weiter: Datenschutz/Betriebsrat (noch zu klären) vor Telegram-/Mail-Einsatz und Personenauswertungen;
    Telegram-Bot-Token und Mail-Eingang einrichten.
 6. **Nummern:** 0.90.0 vergibt nur der Anwender.
 
