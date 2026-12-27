@@ -379,8 +379,7 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 - **`main`:** 0.82.455 (Designer Seitenbedingung/Gruppierung, BM-Bestellung mit Min/Max und Übersicht; davor Fälligkeiten Paket 2, KI „Einrichten“ b und c; davor Rückfrage-Umbau, Verbund-Update-Fix, Protokollierung 3, Projektmodus C; davor KI-Zugang „Einrichten“ Teil a, Ansichtsrechte-Folge, Designer D2-Rest, Löschsperre Wartungsaufträge; davor Fälligkeiten an Arbeitstagen Teil 1; davor Serverauslastung Stufe 2; davor Ansichtsrechte mit Abteilungsebene; davor Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
 - **`pipi`** (10.10.0.3, produktiv): 0.82.428 (26.12.2026). Domain ist **pipi.online** (`pipi.online`,
   `muss.pipi.online`, `home.pipi.online` zeigen das PDH).
-- **Testverbund** (`pdh`, `pdh-server`, Zeuge): `pdh-server` aktiv auf 0.82.451, **`pdh` (.14) seit 27.12. 03:41 nicht erreichbar**
-  (beide VMs hart stehen geblieben); Automatik ist aus. Nach dem Start von `pdh`: Nachziehen prüfen, `pdh-ha maintenance off`, dann 0.82.455.
+- **Testverbund** (`pdh`, `pdh-server`, Zeuge): 0.82.455 (27.12.2026), `pdh` aktiv, Automatik an.
 - **10.10.0.202:** durch `pipi` abgelöst, als Rückweg gestoppt; ändert nur der Anwender.
 - Browserabnahme der Pakete ab 0.82.302 vom Anwender bestätigt (25.12.2026).
 
@@ -417,8 +416,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    Zuweisungs-Prüfung gilt nur für Eingaben (nicht Gruppen, Pläne, Abgleich, Verschieben im Kalender).
 6. **Betriebsmittel Teil 2–4** (Kurzentwurf nötig); Rückgabedatum ist mit 0.82.413 gebaut, am Kiosk-Terminal
    noch nicht im Browser geprüft. Bestellung beim Zentrallager, Min/Max-Automatik und Übersicht mit 0.82.455 gebaut
-   (Migration 530, `bm_order.go`, `bm_orders.go`); offen Browserprüfung. Offen: Fristenliste, Bereich(e), Fuhrpark-CSV,
-   Erfassungsseite samt Terminal, Schritt B (Anwenderentscheidung zu Bereich und Messwert-Grundlage steht aus).
+   (Migration 530, `bm_order.go`, `bm_orders.go`); offen Browserprüfung. Rest als Kurzentwurf `2026-12-27-betriebsmittel-rest-design.md` (ein Bereich, Fristenliste, Erfassen samt Terminal,
+   Fuhrpark-CSV auf den Messwerten; Anwender 27.12.: ein Bereich und Messwerte), **wartet auf Bestätigung**.
 7. **Protokollierung:** Stufe 2 (Wochenbericht, Vorgangsplanung, 0.82.425) und Stufe 3 (Projekt-/Meilensteinprotokoll,
    0.82.450) gebaut, offen Browserabnahme. Stufe 4 (Designer) ist durch den Dokumenten-Designer erledigt – dort gibt es
    Vorlagen für Wartungs- und Zeitprotokoll; Wochenbericht, Planung und Projektprotokoll nutzen die mitgelieferte Vorlage.
