@@ -4,6 +4,9 @@ Beschreibt, was das PDH für den Abgleich mit domainctl braucht. Gedacht zum Üb
 PDH-Sitzung. Stand: Entwurf vom 27.12.2026, geprüft gegen PDH 0.82.459. Im PDH ist noch nichts
 davon gebaut.
 
+Ergänzt am 27.12.2026 und vom Anwender bestätigt: Adressen nur aus dem eigenen Netz und über Tailscale;
+Datensicherung und Core-Einstellungen zählen zu den geschützten Rechten. Reihenfolge: nach dem Designer-Umzug.
+
 **Gilt nur für das PDH zu Hause.** Ohne Einschalten ändert sich an keinem PDH etwas.
 
 ## Kurz gesagt
@@ -54,6 +57,11 @@ Alle unter `/api/directory/v1`, nur über HTTPS, mit `Authorization: Bearer <Sch
 Abgleich aus, antwortet alles mit 404. Antworten sind JSON mit `Cache-Control: no-store`. Zu viele
 falsche Schlüssel: 429, wie bei der Anmeldung.
 
+**Nur aus dem eigenen Netz und über Tailscale.** Anfragen aus dem Internet, auch über den Cloudflare-Tunnel, bekommen
+404, auch mit richtigem Schlüssel. Hinter dem Tunnel kommt die Verbindung vom Server selbst: entscheidend ist die
+wirkliche Herkunft der Anfrage, nicht die Gegenstelle der Verbindung; lässt sie sich nicht sicher bestimmen, gilt
+die Anfrage als fremd.
+
 ### GET /stand
 
 ```json
@@ -80,7 +88,8 @@ falsche Schlüssel: 429, wie bei der Anmeldung.
 - `zustand`: `aktiv`, `gesperrt` oder `kopie`.
 - `nextcloud` ist das eingetragene Nextcloud-Konto, sonst leer. Nur zum Anzeigen in domainctl.
 - `geschuetzt: true` bei der Rolle `admin`, bei jeder Rolle mit Rechten zur Verwaltung von Benutzern,
-  Rollen, SSO oder Server, und bei allen Benutzern, die so ein Recht haben, auch über Einzelrechte.
+  Rollen, SSO, Server, Datensicherung oder Core-Einstellungen, und bei allen Benutzern, die so ein Recht haben, auch
+  über Einzelrechte.
 - Systemkonten, Bots, Terminals und externe Konten fehlen in der Liste ganz.
 - `server` ist im Verbund auf beiden Servern gleich. `schreibbar` ist auf dem Spiegel `false`.
 - Mit `ETag` und `If-None-Match`: unverändert heißt 304. domainctl fragt jede Minute.
@@ -159,3 +168,6 @@ Diese beiden Pakete werden genauer beschrieben, wenn domainctl so weit ist.
 4. `If-Match` veraltet: 412, nichts geändert.
 5. Sperren beendet eine offene Sitzung.
 6. Spiegel: lesen ja, schreiben 503.
+7. Anfrage aus dem Internet bzw. über den Cloudflare-Tunnel mit richtigem Schlüssel: 404. Aus dem eigenen Netz und
+   über Tailscale: erlaubt.
+8. Rolle mit Recht zu Datensicherung oder Core-Einstellungen: geschützt, Vergabe und Änderung 403.
