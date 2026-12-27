@@ -7742,6 +7742,8 @@
   "%d Vorschläge warten auf Übernahme": "%d proposals waiting to be applied",
   "Abteilung, Gruppe und nächster Leitstand als Kennung angeben oder leer lassen.": "Give department, group and next board as an ID or leave them empty.",
   "Bild- und gestaltete Folien legt ein Mensch auf der Seite an.": "Image and designed slides are created by a person on the page.",
+  "Bisher ganz zeigen": "Show previous value in full",
+  "Neu ganz zeigen": "Show new value in full",
   "Das wird neu angelegt.": "This will be created.",
   "Der Standard-Leitstand lässt sich nicht ausschalten.": "The default board cannot be switched off.",
   "Der Wert einer Zuordnung bleibt – für einen anderen Wert eine neue Zeile ohne id angeben.": "The value of a mapping stays – for another value give a new row without id.",

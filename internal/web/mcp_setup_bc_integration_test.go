@@ -199,6 +199,25 @@ func TestMCPSetupTeilBCIntegration(t *testing.T) {
 	apply(pc)
 	cid := str(`SELECT id::text FROM import_export_connections WHERE name = $1 AND NOT enabled AND direction = 'export'`, "KI Export "+sfx)
 
+	// Vorlage eines eingeschalteten Exports: nur Vorschlag, auch kein Zurücknehmen daran vorbei.
+	tv := ok("setup_change", "exportvorlagen", map[string]any{"values": map[string]any{"kind": "excel", "name": "KI Aktiv " + sfx}})
+	tv = ok("setup_change", "exportvorlagen", map[string]any{"id": tv.ID, "stand": tv.Stand, "values": map[string]any{"title": "Alt"}})
+	e.exec(`UPDATE import_export_connections SET enabled = true, config = config || jsonb_build_object('template_id', $2::text) WHERE id = $1::uuid`, cid, tv.ID)
+	entry := str(`SELECT id::text FROM mcp_setup_changes WHERE area = 'exportvorlagen' AND record_id = $1 AND NOT created AND undone_at IS NULL`, tv.ID)
+	if rec := web(h.MCPSetupUndoWeb, entry, nil); rec.Code == http.StatusSeeOther {
+		t.Error("Vorlage eines eingeschalteten Exports zurückgenommen")
+	}
+	tv = ok("setup_get", "exportvorlagen", map[string]any{"id": tv.ID})
+	refused(ak, "setup_change", map[string]any{"area": "exportvorlagen", "id": tv.ID, "stand": tv.Stand, "values": map[string]any{"title": "Neu"}}, "vorschlagen")
+	if got := str(`SELECT title FROM export_templates WHERE id = $1::uuid`, tv.ID); got != "Alt" {
+		t.Errorf("Vorlage direkt geändert: %s", got)
+	}
+	apply(ok("setup_propose", "exportvorlagen", map[string]any{"id": tv.ID, "stand": tv.Stand, "values": map[string]any{"title": "Neu"}}), "title")
+	if got := str(`SELECT title FROM export_templates WHERE id = $1::uuid`, tv.ID); got != "Neu" {
+		t.Errorf("Vorschlag nicht übernommen: %s", got)
+	}
+	e.exec(`UPDATE import_export_connections SET enabled = false, config = config - 'template_id' WHERE id = $1::uuid`, cid)
+
 	// Zuordnungen: ausgeschaltet direkt, eingeschaltet nur Vorschlag.
 	imp := str(`INSERT INTO import_export_connections (direction, kind, name, config) VALUES ('import', 'csv', $1, '{}') RETURNING id::text`, "KI Import "+sfx)
 	source := func(name string) string {
@@ -287,6 +306,24 @@ func TestMCPSetupTeilBCIntegration(t *testing.T) {
 	refused(ak, "setup_change", map[string]any{"area": "signaturen", "values": sig}, "Vorschlag")
 	refused(ak, "setup_propose", map[string]any{"area": "signaturen", "values": map[string]any{"name": "x", "html": "{Unbekannt}"}}, "Platzhalter")
 	apply(ok("setup_propose", "signaturen", map[string]any{"values": sig}))
+	// Lange Werte: die Freigabe zeigt sie ganz (aufklappbar), samt Adressen am Ende.
+	long := ok("setup_propose", "signaturen", map[string]any{"values": map[string]any{"name": "KI Lang " + sfx,
+		"html": "<p>" + strings.Repeat("x", 5000) + `<a href="https://example.org/ende-der-signatur">{Name}</a></p>`}})
+	lp := httptest.NewRecorder()
+	lu, err := h.userByID(e.ctx, admin)
+	e.must(err)
+	lrc := chi.NewRouteContext()
+	lrc.URLParams.Add("id", strings.TrimPrefix(long.URL, "/ki-vorschlag/"))
+	lreq := httptest.NewRequest("GET", "/x", nil)
+	lreq = withUser(lreq.WithContext(context.WithValue(lreq.Context(), chi.RouteCtxKey, lrc)), lu)
+	prop, found := h.mcpProposalFromRequest(lp, lreq)
+	if !found {
+		t.Fatal("Vorschlag mit langem Wert fehlt")
+	}
+	h.renderSetupProposal(lp, lreq, prop, http.StatusOK, "")
+	if body := lp.Body.String(); !strings.Contains(body, "example.org/ende-der-signatur") || !strings.Contains(body, "<details") {
+		t.Error("Freigabeseite zeigt den langen Wert nicht ganz")
+	}
 	str(`SELECT id::text FROM mail_signatures WHERE name = $1`, "KI Signatur "+sfx)
 	f := ok("setup_get", "firma", nil)
 	refused(ak, "setup_propose", map[string]any{"area": "firma", "stand": f.Stand, "values": map[string]any{"iban": "DE00"}}, "IBAN")

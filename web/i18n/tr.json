@@ -7742,6 +7742,8 @@
   "%d Vorschläge warten auf Übernahme": "%d öneri onay bekliyor",
   "Abteilung, Gruppe und nächster Leitstand als Kennung angeben oder leer lassen.": "Bölüm, grup ve sonraki panoyu kimlik olarak verin veya boş bırakın.",
   "Bild- und gestaltete Folien legt ein Mensch auf der Seite an.": "Resimli ve tasarlanmış slaytları bir kişi sayfada oluşturur.",
+  "Bisher ganz zeigen": "Önceki değerin tamamını göster",
+  "Neu ganz zeigen": "Yeni değerin tamamını göster",
   "Das wird neu angelegt.": "Bu yeni olarak oluşturulacak.",
   "Der Standard-Leitstand lässt sich nicht ausschalten.": "Standart pano kapatılamaz.",
   "Der Wert einer Zuordnung bleibt – für einen anderen Wert eine neue Zeile ohne id angeben.": "Bir eşlemenin değeri değişmez – başka bir değer için id olmadan yeni satır verin.",

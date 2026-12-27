@@ -45,8 +45,25 @@ func (h *Handler) setupRemember(ctx context.Context, r *http.Request, tx pgx.Tx,
 // setupDiffLine: ein Feld in „Vorher → Nachher“.
 type setupDiffLine struct{ Label, Old, New string }
 
-// setupValueText: Wert für die Anzeige.
+// Längen der gekürzten Anzeige: ein Text, eine Liste.
+const (
+	setupTextCut = 600
+	setupListCut = 4000
+)
+
+// setupValueText: Wert für die Anzeige, gekürzt (Liste der Änderungen).
 func setupValueText(f setupField, v any) string {
+	switch x := v.(type) {
+	case string:
+		return truncateRunes(setupValueFull(f, x), setupTextCut)
+	case []any, map[string]any:
+		return truncateRunes(setupValueFull(f, x), setupListCut)
+	}
+	return setupValueFull(f, v)
+}
+
+// setupValueFull: der ganze Wert – wer etwas freigibt, muss alles sehen können.
+func setupValueFull(f setupField, v any) string {
 	switch x := v.(type) {
 	case nil:
 		return "–"
@@ -59,7 +76,7 @@ func setupValueText(f setupField, v any) string {
 		if x == "" {
 			return "–"
 		}
-		return truncateRunes(x, 600)
+		return x
 	case map[string]any:
 		keys := make([]string, 0, len(x))
 		for k := range x {
@@ -68,24 +85,24 @@ func setupValueText(f setupField, v any) string {
 		sort.Strings(keys)
 		var lines []string
 		for _, k := range keys {
-			lines = append(lines, k+": "+setupValueText(setupField{}, x[k]))
+			lines = append(lines, k+": "+setupValueFull(setupField{}, x[k]))
 		}
 		if len(lines) == 0 {
 			return "–"
 		}
-		return truncateRunes(strings.Join(lines, "\n"), 4000)
+		return strings.Join(lines, "\n")
 	case float64:
 		return fmt.Sprint(x)
 	case []any:
 		var lines []string
 		if f.Items == nil {
 			for _, e := range x {
-				lines = append(lines, setupValueText(setupField{}, e))
+				lines = append(lines, setupValueFull(setupField{}, e))
 			}
 			if len(lines) == 0 {
 				return "–"
 			}
-			return truncateRunes(strings.Join(lines, ", "), 4000)
+			return strings.Join(lines, ", ")
 		}
 		for i, e := range x {
 			m := setupMap(e)
@@ -94,7 +111,7 @@ func setupValueText(f setupField, v any) string {
 				if sf.Key == "id" {
 					continue
 				}
-				if s := setupValueText(sf, m[sf.Key]); s != "–" && s != "nein" {
+				if s := setupValueFull(sf, m[sf.Key]); s != "–" && s != "nein" {
 					parts = append(parts, sf.Label+": "+s)
 				}
 			}
@@ -103,7 +120,7 @@ func setupValueText(f setupField, v any) string {
 		if len(lines) == 0 {
 			return "–"
 		}
-		return truncateRunes(strings.Join(lines, "\n"), 4000)
+		return strings.Join(lines, "\n")
 	}
 	return fmt.Sprint(v)
 }
@@ -365,6 +382,7 @@ func (h *Handler) setupProposalVisibleRef(r *http.Request, linkRef string) bool 
 
 type setupProposalRowView struct {
 	Field, Label, Old, New string
+	OldFull, NewFull       string // nur gefüllt, wenn die Zeile oben gekürzt ist
 	Allowed                bool // die Person darf dieses Feld übernehmen
 	Hidden                 bool // ohne Recht am Feld: Werte nicht zeigen
 }
@@ -412,6 +430,12 @@ func (h *Handler) renderSetupProposal(w http.ResponseWriter, r *http.Request, p 
 				Hidden: a.FieldCan != nil && !a.FieldCan(h, r, c.Field)}
 			if !row.Hidden {
 				row.Old, row.New = setupValueText(f, old), setupValueText(f, neu)
+				if full := setupValueFull(f, old); full != row.Old {
+					row.OldFull = full
+				}
+				if full := setupValueFull(f, neu); full != row.New {
+					row.NewFull = full
+				}
 			}
 			d.Rows = append(d.Rows, row)
 		}

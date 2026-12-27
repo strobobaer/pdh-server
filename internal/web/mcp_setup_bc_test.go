@@ -2,6 +2,7 @@ package web
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -52,6 +53,40 @@ func TestMCPSetupCredentialURLs(t *testing.T) {
 	}
 }
 
+// Signierte Adressen und prozentkodierte Parameternamen zählen als Zugangsdaten.
+func TestMCPSetupSignedURLs(t *testing.T) {
+	a := setupArea{Fields: []setupField{{Key: "url", Type: "text", Max: 2000}}}
+	for _, u := range []string{
+		"https://b.s3.amazonaws.com/x?X-Amz-Algorithm=AWS4&X-Amz-Signature=geheimwert",
+		"https://b.s3.amazonaws.com/x?X-Amz-Credential=geheimwert",
+		"https://storage.googleapis.com/x?X-Goog-Signature=geheimwert",
+		"https://a.blob.core.windows.net/x?sv=2022-11-02&se=2030-01-01&sr=b&sig=geheimwert",
+		"https://a.blob.core.windows.net/x?sv=geheimwert&se=geheimwert",
+		"https://host/x?to%6Ben=geheimwert",
+		"https://host/x?X%2DAmz%2DSignature=geheimwert",
+		"https://host/x?api%255Fkey=geheimwert",
+		"https://host/x?a=1;sessionToken=geheimwert",
+		"https://host/x#access_token=geheimwert",
+		`<a href="https://host/x?a=1&amp;s&#105;g=geheimwert">x</a>`,
+		"https://host/weiter?ziel=https%3A%2F%2Fandere%2F%3Ftoken%3Dgeheimwert",
+	} {
+		if err := a.check(map[string]any{"url": u}, false); err == nil {
+			t.Errorf("%s angenommen", u)
+		}
+		if got := setupRedact(u).(string); strings.Contains(got, "geheimwert") {
+			t.Errorf("%s nicht ausgeblendet: %s", u, got)
+		}
+	}
+	for _, u := range []string{"https://host/x?sv=1", "https://host/x?sortkey=name&q=50%+Rabatt", "https://host/x?design=2&monkey=3"} {
+		if err := a.check(map[string]any{"url": u}, false); err != nil {
+			t.Errorf("%s abgelehnt: %v", u, err)
+		}
+		if got := setupRedact(u).(string); got != u {
+			t.Errorf("%s verändert: %s", u, got)
+		}
+	}
+}
+
 // Was nur als Vorschlag geht (Spalte „nur Vorschlag“ des Entwurfs).
 func TestMCPSetupProposalRules(t *testing.T) {
 	only := map[string]bool{"exportverbindungen": true, "einkaufsbericht": true, "signaturen": true, "firma": true,
@@ -75,6 +110,9 @@ func TestMCPSetupProposalRules(t *testing.T) {
 	}
 	if !rule("exportzuordnungen", map[string]any{"enabled": true}, nil) || rule("exportzuordnungen", map[string]any{"enabled": false}, nil) {
 		t.Error("Zuordnungen eingeschalteter Verbindungen")
+	}
+	if !rule("exportvorlagen", map[string]any{"in_use": true}, nil) || rule("exportvorlagen", map[string]any{"in_use": false}, nil) || rule("exportvorlagen", nil, nil) {
+		t.Error("Vorlagen eingeschalteter Verbindungen")
 	}
 	for _, u := range []string{`/\evil.example/x`, "/\t/evil.example", "//evil.example", `https:\\evil.example`} {
 		if !setupInternetURL(u) {

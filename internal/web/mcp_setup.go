@@ -15,12 +15,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"math"
 	"net/http"
 	"reflect"
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -193,14 +195,82 @@ func (a setupArea) check(values map[string]any, propose bool) error {
 	return nil
 }
 
-// setupSecretInText: Adressen mit eingebetteten Zugangsdaten (Benutzer:Kennwort@… oder
-// ?token=…). Solche Werte nimmt „Einrichten“ weder an noch zeigt es sie.
+// Adressen mit eingebetteten Zugangsdaten (Benutzer:Kennwort@…, ?token=…, signierte Adressen).
+// Solche Werte nimmt „Einrichten“ weder an noch zeigt es sie.
 var (
 	setupUserinfoRe = regexp.MustCompile(`(?i)([a-z][a-z0-9+.\-]*://|(?:^|["'(=\s])//)[^/\s"'<>?#]*@`)
-	setupQueryKeyRe = regexp.MustCompile(`(?i)([?&;#](?:[a-z0-9]+[_\-])?(?:api_?key|access_?token|auth_?token|token|password|passwd|pwd|kennwort|secret|signature|sig|key|auth)=)[^&\s"'<>]+`)
+	// Parametername einer Adresse (auch prozentkodiert); der Wert beginnt hinter dem „=“.
+	setupParamRe    = regexp.MustCompile(`[?&;#]([^=&;#?/\s"'<>]+)=`)
+	setupParamEndRe = regexp.MustCompile(`[&#\s"'<>]`)
+	setupPercentRe  = regexp.MustCompile(`%[0-9a-fA-F]{2}`)
+	// Namen, die Zugangsdaten tragen: die ersten überall am Ende, die kurzen nur als eigenes Wort.
+	setupSecretParamRe = regexp.MustCompile(`(token|secret|password|passwd|kennwort|signature|api_?key|access_?key(_?id)?|private_?key|credentials?|authorization)$|(^|[_.])(sig|key|auth|pwd|pass|pw|jwt|sas|hmac)$`)
 )
 
 const setupRedacted = "•••"
+
+// setupUnescape: Prozentkodierung auflösen (auch doppelte); einzelne „%“ bleiben stehen.
+func setupUnescape(s string) string {
+	for range 3 {
+		s = setupPercentRe.ReplaceAllStringFunc(s, func(x string) string {
+			n, _ := strconv.ParseUint(x[1:], 16, 8)
+			return string([]byte{byte(n)})
+		})
+	}
+	return s
+}
+
+// setupSecretSpans: Stellen der Werte geheimer Parameter. Eine Azure-SAS ohne „sig“ erkennt man
+// an „sv“ zusammen mit „se“.
+func setupSecretSpans(s string) [][2]int {
+	found := setupParamRe.FindAllStringSubmatchIndex(s, -1)
+	names := make([]string, len(found))
+	for i, m := range found {
+		names[i] = strings.ReplaceAll(strings.ToLower(setupUnescape(s[m[2]:m[3]])), "-", "_")
+	}
+	sas := slices.Contains(names, "sv") && slices.Contains(names, "se")
+	var out [][2]int
+	for i, m := range found {
+		if !setupSecretParamRe.MatchString(names[i]) && !(sas && (names[i] == "sv" || names[i] == "se")) {
+			continue
+		}
+		from, to := m[1], len(s)
+		if end := setupParamEndRe.FindStringIndex(s[from:]); end != nil {
+			to = from + end[0]
+		}
+		if to > from && (len(out) == 0 || from >= out[len(out)-1][1]) {
+			out = append(out, [2]int{from, to})
+		}
+	}
+	return out
+}
+
+// setupHasSecret: auch hinter HTML-Zeichen und Prozentkodierung.
+func setupHasSecret(s string) bool {
+	u := html.UnescapeString(s)
+	for _, v := range []string{s, u, setupUnescape(u)} {
+		if setupUserinfoRe.MatchString(v) || len(setupSecretSpans(v)) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// setupRedactString: Werte ausblenden; geht das an der Stelle nicht (verschlüsselt geschrieben),
+// den ganzen Wert.
+func setupRedactString(s string) string {
+	s = setupUserinfoRe.ReplaceAllString(s, "${1}"+setupRedacted+"@")
+	spans := setupSecretSpans(s)
+	for i := len(spans) - 1; i >= 0; i-- {
+		s = s[:spans[i][0]] + setupRedacted + s[spans[i][1]:]
+	}
+	// Was schon ausgeblendet ist, zählt nicht mehr.
+	rest := strings.ReplaceAll(strings.ReplaceAll(s, setupRedacted+"@", ""), "="+setupRedacted, "=")
+	if setupHasSecret(rest) {
+		return setupRedacted
+	}
+	return s
+}
 
 func setupNoSecrets(label string, v any) error {
 	switch x := v.(type) {
@@ -208,7 +278,7 @@ func setupNoSecrets(label string, v any) error {
 		if strings.Contains(x, setupRedacted) {
 			return fmt.Errorf("„%s“: enthält ausgeblendete Zugangsdaten – das geht nur auf der Seite.", label)
 		}
-		if setupUserinfoRe.MatchString(x) || setupQueryKeyRe.MatchString(x) {
+		if setupHasSecret(x) {
 			return fmt.Errorf("„%s“: Adressen mit Zugangsdaten (Benutzer, Kennwort, Token) nimmt der KI-Zugang nicht an.", label)
 		}
 	case []any:
@@ -231,8 +301,7 @@ func setupNoSecrets(label string, v any) error {
 func setupRedact(v any) any {
 	switch x := v.(type) {
 	case string:
-		x = setupUserinfoRe.ReplaceAllString(x, "${1}"+setupRedacted+"@")
-		return setupQueryKeyRe.ReplaceAllString(x, "${1}"+setupRedacted)
+		return setupRedactString(x)
 	case []any:
 		out := make([]any, len(x))
 		for i, e := range x {

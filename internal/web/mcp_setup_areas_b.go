@@ -247,7 +247,9 @@ func setupExportCan(h *Handler, r *http.Request, _ string) bool {
 
 func setupExportTemplates() setupArea {
 	return setupArea{Key: "exportvorlagen", Label: "Export-Vorlage", Right: "export.write",
+		Help: "Verwendet eine eingeschaltete Export-Verbindung die Vorlage, ist sie nur als Vorschlag änderbar.",
 		Fields: []setupField{
+			{Key: "in_use", Label: "Von eingeschaltetem Export verwendet", Type: "bool", ReadOnly: true},
 			{Key: "kind", Label: "Art", Type: "enum", Options: []string{"pdf", "excel"}, CreateOnly: true},
 			{Key: "name", Label: "Name", Type: "text", Max: 150},
 			{Key: "title", Label: "Titel", Type: "text", Max: 200},
@@ -258,14 +260,30 @@ func setupExportTemplates() setupArea {
 		List: func(h *Handler, r *http.Request) ([]setupItem, error) {
 			return h.setupListItems(r.Context(), `SELECT id::text, name || ' (' || kind || ')' FROM export_templates ORDER BY lower(name) LIMIT 500`)
 		},
-		Lock: setupLockRows(`SELECT 1 FROM export_templates WHERE id = $1::uuid FOR UPDATE`),
+		// Auch die Export-Verbindungen: solange geschrieben wird, schaltet keine die Vorlage ein.
+		Lock: func(_ *Handler, ctx context.Context, tx pgx.Tx, id string) error {
+			if _, err := tx.Exec(ctx, `SELECT 1 FROM export_templates WHERE id = $1::uuid FOR UPDATE`, id); err != nil {
+				return err
+			}
+			_, err := tx.Exec(ctx, `SELECT 1 FROM import_export_connections WHERE direction = 'export' FOR SHARE`)
+			return err
+		},
+		NeedsProposal: func(cur, _ map[string]any) string {
+			if setupBool(cur, "in_use") {
+				return "Eine eingeschaltete Export-Verbindung verwendet diese Vorlage – sie ändert nur ein Mensch."
+			}
+			return ""
+		},
 		Load: func(_ *Handler, ctx context.Context, q setupDB, id string) (map[string]any, error) {
 			var kind, name, title, sheet, orient string
-			if err := q.QueryRow(ctx, `SELECT kind, name, title, sheet_name, orientation FROM export_templates WHERE id = $1::uuid`, id).
-				Scan(&kind, &name, &title, &sheet, &orient); err != nil {
+			var inUse bool
+			if err := q.QueryRow(ctx, `SELECT kind, name, title, sheet_name, orientation,
+					EXISTS (SELECT 1 FROM import_export_connections c WHERE c.direction = 'export' AND c.enabled AND c.config->>'template_id' = t.id::text)
+				FROM export_templates t WHERE id = $1::uuid`, id).
+				Scan(&kind, &name, &title, &sheet, &orient, &inUse); err != nil {
 				return nil, setupQueryState(err)
 			}
-			return map[string]any{"kind": kind, "name": name, "title": title, "sheet_name": sheet, "orientation": orient}, nil
+			return map[string]any{"in_use": inUse, "kind": kind, "name": name, "title": title, "sheet_name": sheet, "orientation": orient}, nil
 		},
 		Save: func(_ *Handler, r *http.Request, tx pgx.Tx, id string, cur, changed map[string]any) (string, error) {
 			state := setupMerge(cur, changed)

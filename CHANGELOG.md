@@ -19,7 +19,9 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Zuordnungen an einer eingeschalteten Export-Verbindung legt die KI nicht mehr direkt an, sondern schlägt sie vor.
-- Adressen mit eingebauten Zugangsdaten nimmt „Einrichten“ weder an noch zeigt es sie.
+- Eine Export-Vorlage, die eine eingeschaltete Verbindung verwendet, ändert die KI nur als Vorschlag – auch nicht über „Zurücknehmen“.
+- Adressen mit eingebauten Zugangsdaten, auch signierte Freigabe-Links, nimmt „Einrichten“ weder an noch zeigt es sie.
+- Auf der Vorschlagsseite lassen sich lange Werte vor dem Übernehmen ganz aufklappen.
 
 ## [0.82.447] – 2026-12-26
 
