@@ -464,7 +464,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     anlegende Formulare auf Seiten mit Standardgruppe bekommen `data-band-action`. „überfällig“ gegen den Ortstag
     (`listToday()`), nicht `CURRENT_DATE`.
 
-18. **„Shop“ als eigenes Programm** (Anwender 27.12.: eigene Software im selben Code-Bestand, eigene Datenbank, nur per
+18. **„PulseWerk“ (bisher „Shop“) als eigenes Programm** (Name vom Anwender bestätigt 27.12., noch nicht bei DPMA/Domains geprüft) (Anwender 27.12.: eigene Software im selben Code-Bestand, eigene Datenbank, nur per
     Schnittstelle mit dem PDH verbunden, läuft auch ohne PDH; Anmeldung, Oberfläche und Designer mitbenutzen. Ersetzt das
     Zusatzmodul: Entwurf und Plan vor dem Bau umschreiben. Name „Shop“, nicht „Verkauf“; Entwurf und Plan heißen noch so); spätere Ausbaustufe: Online-Shop (eigener Entwurf, öffentlich erreichbar getrennt absichern); einmaliger Umzug aus Papierkram über dessen API (Kunden, Leistungen, alte Rechnungen; kein laufender Abgleich) (Entwurf `2026-12-27-verkauf-modul-design.md` und Bauplan Paket 1 im Zweig `verkauf`, bestätigt
     27.12.2026): Angebote, Rechnungen, Rechnungseingang, kleine Buchhaltung (SKR04, Bilanz zuschaltbar). **Ganz hinten einreihen:** Bau erst, wenn die anderen Pakete fertig sind (Anwender 27.12.2026).
