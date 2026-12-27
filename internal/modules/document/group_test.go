@@ -35,12 +35,12 @@ func TestValidateGroupAndPageCondition(t *testing.T) {
 		change func(*Definition)
 		path   string
 	}{
-		"Spalte unbekannt":         {func(d *Definition) { d.Pages[0].Body[0].GroupBy = "gibtsnicht" }, "pages[0].body[0].group_by"},
-		"nicht summierbar":         {func(d *Definition) { d.Pages[0].Body[0].GroupSum = "infra" }, "pages[0].body[0].group_sum"},
-		"Summe ohne Gruppe":        {func(d *Definition) { d.Pages[0].Body[0].GroupBy = "" }, "pages[0].body[0].group_sum"},
-		"Summenspalte fehlt":       {func(d *Definition) { d.Pages[0].Body[0].Columns = d.Pages[0].Body[0].Columns[:1] }, "pages[0].body[0].group_sum"},
-		"Bedingung unbekannt":      {func(d *Definition) { d.Pages[1].When = "gibtsnicht" }, "pages[1].when"},
-		"Bedingung auf erster":     {func(d *Definition) { d.Pages[0].When = "times" }, "pages[0].when"},
+		"Spalte unbekannt":     {func(d *Definition) { d.Pages[0].Body[0].GroupBy = "gibtsnicht" }, "pages[0].body[0].group_by"},
+		"nicht summierbar":     {func(d *Definition) { d.Pages[0].Body[0].GroupSum = "infra" }, "pages[0].body[0].group_sum"},
+		"Summe ohne Gruppe":    {func(d *Definition) { d.Pages[0].Body[0].GroupBy = "" }, "pages[0].body[0].group_sum"},
+		"Summenspalte fehlt":   {func(d *Definition) { d.Pages[0].Body[0].Columns = d.Pages[0].Body[0].Columns[:1] }, "pages[0].body[0].group_sum"},
+		"Bedingung unbekannt":  {func(d *Definition) { d.Pages[1].When = "gibtsnicht" }, "pages[1].when"},
+		"Bedingung auf erster": {func(d *Definition) { d.Pages[0].When = "times" }, "pages[0].when"},
 	} {
 		d := groupDef()
 		c.change(&d)
