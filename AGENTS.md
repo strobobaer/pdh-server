@@ -473,6 +473,11 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (KNX, Siemens TIA Portal, WAGO, Linux), Leistungsstamm. Großhändler: Sonepar, FEGA & Schmitt, RS Components, Conrad,
     Reichelt. Wünsche sammeln, dann neuer Entwurf. Vorbild im Funktionsumfang:
     Powerbird (Hausmann & Wynen); eigene Software, nichts davon übernehmen (Oberfläche, Texte, Kataloge).
+    **Stufen (Anwender 27.12. bestätigt, Reihenfolge von 2/3 noch offen):** 1 Kunden, Leistungsstamm, Angebot,
+    Ausgangsrechnung mit E-Rechnung und Belege erfassen · 2 Programmierprojekte mit Zeiten (vorgeschlagen) · 3 Großhandel
+    (Datanorm, IDS/OCI) · danach Aufträge/Termine/App, Prüfprotokolle und Kundenanlagen, Buchhaltung mit Bilanz, DATEV,
+    GAEB, Online-Shop. **Lohnabrechnung nicht.** Gekaufte Leistungskataloge (z. B. KFE) nur einlesen, getrennt von eigenen
+    halten und nie an KI geben (Lizenz an der Quelle prüfen).
 
 19. **Alles in den neuen Designer** (Anwender 27.12.2026): alles, was heute nur der alte Editor kann (Ableitungen, mehrere Master,
     gesperrte Vorlagen, Prüfen/Freigeben …), zieht um; danach werden die alten Editoren nicht mehr benötigt. Dazu je Vorlagenart
