@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"sync"
 	"testing"
 
+	"pdh/internal/core/infrastructure"
 	"pdh/internal/core/users"
 	"pdh/internal/modules/inventory"
 )
@@ -345,6 +347,64 @@ func TestBMOrderSightTerminalAndWidgets(t *testing.T) {
 	}
 	if rec := o.postSys(term, "/bm/order/cancel", o.h.BMOrderCancelWeb, url.Values{"id": {id}}); rec.Code != http.StatusForbidden {
 		t.Errorf("Terminal storniert eine fremde Bestellung: HTTP %d", rec.Code)
+	}
+}
+
+// Übersicht und Bestell-Kacheln zählen keinen Bestand aus Unterlagerorten, die man nicht sehen darf.
+func TestBMOrderOverviewHiddenPlaces(t *testing.T) {
+	o := newBMOrderEnv(t, true)
+	foreign := o.e.id(`INSERT INTO storage_nodes (name, type, created_by, parent_id, department_id) VALUES ($1, 'regal', $2::uuid, $3::uuid, $4::uuid) RETURNING id::text`,
+		"BM Sperrfach "+o.e.sfx, o.boss, o.store, o.deptB)
+	t.Cleanup(func() {
+		_ = testdb.PurgeStock(context.Background(), o.e.pool, testdb.Scope{Nodes: []string{foreign}})
+		o.e.exec(`UPDATE storage_nodes SET active = false, parent_id = NULL WHERE id = $1::uuid`, foreign)
+	})
+	_, err := o.inv.Book(o.e.ctx, &inventory.BookMovementInput{PartID: o.partCons, Type: inventory.MovementIn, Qty: 7, StorageNodeID: foreign, Reference: "BM-Start"}, o.boss)
+	o.e.must(err)
+	o.e.exec(`INSERT INTO storage_part_levels (part_id, storage_node_id, min_qty, max_qty) VALUES ($1::uuid, $2::uuid, 5, 8)`, o.partCons, o.store)
+
+	overview := func(uid string) bmOvStore {
+		t.Helper()
+		h := o.ctxHandler()
+		r, err := h.areaRequest(context.WithValue(context.Background(), "user", &users.User{ID: uid, Role: users.Role(o.role)}), uid, "")
+		o.e.must(err)
+		list, err := h.bmOverview(r)
+		o.e.must(err)
+		for _, s := range list {
+			if s.Node == o.store {
+				return s
+			}
+		}
+		t.Fatalf("Terminal-Lager fehlt in der Übersicht")
+		return bmOvStore{}
+	}
+	// Freigabe nur in Abteilung A: das Fach der Abteilung B bleibt verborgen – keine Zahl, keine Ampel
+	s := overview(o.approver)
+	if len(s.Rows) != 1 || !s.Rows[0].Partial || s.Rows[0].Stock != "" || s.Rows[0].State != "" || s.Low != 0 || len(s.Places) != 0 {
+		t.Errorf("verborgener Bestand: %+v", s)
+	}
+	// wer das Fach sehen darf, bekommt Summe und Ampel
+	s = overview(o.central)
+	if len(s.Rows) != 1 || s.Rows[0].Partial || s.Rows[0].Stock != "7" || s.Rows[0].State != "ok" || len(s.Places) != 1 {
+		t.Errorf("sichtbarer Bestand: %+v", s)
+	}
+	// ohne Min/Max verrät die Übersicht das Teil nicht
+	o.e.exec(`DELETE FROM storage_part_levels WHERE storage_node_id = $1::uuid`, o.store)
+	if s = overview(o.approver); len(s.Rows) != 0 {
+		t.Errorf("Teil aus gesperrtem Fach sichtbar: %+v", s.Rows)
+	}
+	// Bestell-Kachel: keine Menge aus dem gesperrten Fach
+	o.e.exec(`INSERT INTO storage_part_levels (part_id, storage_node_id, min_qty, max_qty) VALUES ($1::uuid, $2::uuid, 5, 8)`, o.partCons, o.store)
+	h := o.ctxHandler()
+	h.infra = infrastructure.NewService(infrastructure.NewRepository(o.e.pool))
+	h.tmpl = loadTestTemplates(t)
+	t.Chdir("../..") // die Seiten lesen ihre Vorlagen vom Wurzelordner
+	rec := httptest.NewRecorder()
+	h.BMPage(rec, withUser(httptest.NewRequest(http.MethodGet, "/bm?tab=start&mode=bestellung&step=2&stelle="+o.store, nil),
+		&users.User{ID: o.orderer, Role: users.Role(o.role)}))
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(body, "im Terminal-Lager") || strings.Contains(body, "im Terminal-Lager: 7") {
+		t.Errorf("Bestell-Kachel mit gesperrtem Fach: HTTP %d", rec.Code)
 	}
 }
 

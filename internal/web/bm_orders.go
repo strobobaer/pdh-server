@@ -528,7 +528,12 @@ func (h *Handler) StartBMAutoOrders(ctx context.Context) {
 // ── Übersicht der Terminal-Lager ──────────────────────────────────────────────────────────────
 
 // bmOvRow: ein Artikel eines Terminal-Lagers (Bestand samt Unterorten) gegen Min/Max.
-type bmOvRow struct{ Part, Unit, Stock, Open, Min, Max, State string }
+// Partial: ein Teil des Bestands liegt in einem Unterlagerort, den die Person nicht sehen darf – dann ohne
+// Bestand und Ampel.
+type bmOvRow struct {
+	Part, Unit, Stock, Open, Min, Max, State string
+	Partial                                  bool
+}
 
 // bmOvPlace: Bestand an einem Unterlagerort.
 type bmOvPlace struct{ Path, Part, Qty, Unit string }
@@ -588,10 +593,14 @@ func (h *Handler) bmOverview(r *http.Request) ([]bmOvStore, error) {
 				o.Infra = tr(h.requestLang(r), constructionNeutralName)
 			}
 		}
-		if o.Rows, o.Low, err = h.bmOvRows(ctx, s.node); err != nil {
+		hidden, err := h.bmHiddenPlaces(ctx, rights, s.node)
+		if err != nil {
 			return nil, err
 		}
-		if o.Places, err = h.bmOvPlaces(r, rights, s.node); err != nil {
+		if o.Rows, o.Low, err = h.bmOvRows(ctx, s.node, hidden); err != nil {
+			return nil, err
+		}
+		if o.Places, err = h.bmOvPlaces(r, s.node, hidden); err != nil {
 			return nil, err
 		}
 		out = append(out, o)
@@ -600,17 +609,50 @@ func (h *Handler) bmOverview(r *http.Request) ([]bmOvStore, error) {
 	return out, nil
 }
 
-// bmOvRows: Artikel mit Min/Max oder Bestand am Lager; Zahl derer unter dem Minimum.
-func (h *Handler) bmOvRows(ctx context.Context, node string) ([]bmOvRow, int, error) {
+// bmHiddenPlaces: Unterlagerorte einer anderen Abteilung, an denen die Person nicht ausgeben, freigeben oder
+// verwalten darf. Ihr Bestand zählt in keiner Summe mit, die die Person sieht. Nie nil (SQL „= ANY“).
+func (h *Handler) bmHiddenPlaces(ctx context.Context, rights *bmOrderRights, node string) ([]string, error) {
+	rows, err := h.db.Query(ctx, inventory.BMSubtree(ctx)+`
+		SELECT sub.id::text FROM sub LEFT JOIN storage_department d ON d.storage_node_id = sub.id
+		WHERE sub.d > 0 AND COALESCE(d.department_id::text, '') <> COALESCE((SELECT department_id::text FROM storage_department WHERE storage_node_id = $1::uuid), '')`, node)
+	if err != nil {
+		return nil, err
+	}
+	var foreign []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		foreign = append(foreign, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := []string{}
+	for _, id := range foreign {
+		if !rights.has("bm.issue", id) && !rights.has("bm.approve", id) && !rights.has("bm.admin", id) {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+// bmOvRows: Artikel mit Min/Max oder sichtbarem Bestand am Lager; Zahl derer unter dem Minimum.
+func (h *Handler) bmOvRows(ctx context.Context, node string, hidden []string) ([]bmOvRow, int, error) {
 	rows, err := h.db.Query(ctx, inventory.BMSubtree(ctx)+`
 		SELECT sp.part_number || ' · ' || sp.name, COALESCE(sp.unit, ''), COALESCE(b.qty, 0)::float8,
 			COALESCE((SELECT SUM(i.qty) FROM bm_order_items i WHERE i.is_open AND i.part_id = sp.id AND i.target_node_id = $1::uuid), 0)::float8,
-			l.min_qty::float8, l.max_qty::float8
+			l.min_qty::float8, l.max_qty::float8, COALESCE(b.hidden, false)
 		FROM spare_parts sp
-		LEFT JOIN (SELECT part_id, SUM(qty) AS qty FROM spare_part_stock WHERE storage_node_id IN (SELECT id FROM sub) GROUP BY part_id) b ON b.part_id = sp.id
+		LEFT JOIN (SELECT part_id, SUM(qty) FILTER (WHERE NOT storage_node_id = ANY($2::uuid[])) AS qty,
+				bool_or(qty > 0 AND storage_node_id = ANY($2::uuid[])) AS hidden
+			FROM spare_part_stock WHERE storage_node_id IN (SELECT id FROM sub) GROUP BY part_id) b ON b.part_id = sp.id
 		LEFT JOIN storage_part_levels l ON l.part_id = sp.id AND l.storage_node_id = $1::uuid
 		WHERE l.part_id IS NOT NULL OR b.qty > 0
-		ORDER BY (l.min_qty IS NULL), sp.name, sp.id LIMIT 300`, node)
+		ORDER BY (l.min_qty IS NULL), sp.name, sp.id LIMIT 300`, node, hidden)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -621,15 +663,20 @@ func (h *Handler) bmOvRows(ctx context.Context, node string) ([]bmOvRow, int, er
 		var x bmOvRow
 		var stock, open float64
 		var mn, mx *float64
-		if err := rows.Scan(&x.Part, &x.Unit, &stock, &open, &mn, &mx); err != nil {
+		if err := rows.Scan(&x.Part, &x.Unit, &stock, &open, &mn, &mx, &x.Partial); err != nil {
 			return nil, 0, err
 		}
-		x.Stock = formatQty(stock)
+		if !x.Partial {
+			x.Stock = formatQty(stock)
+		}
 		if open > 0 {
 			x.Open = formatQty(open)
 		}
 		if mn != nil && mx != nil {
-			x.Min, x.Max, x.State = formatQty(*mn), formatQty(*mx), bmLevelState(stock, *mn, *mx)
+			x.Min, x.Max = formatQty(*mn), formatQty(*mx)
+			if !x.Partial {
+				x.State = bmLevelState(stock, *mn, *mx)
+			}
 			if x.State == "low" {
 				low++
 			}
@@ -639,53 +686,39 @@ func (h *Handler) bmOvRows(ctx context.Context, node string) ([]bmOvRow, int, er
 	return out, low, rows.Err()
 }
 
-// bmOvPlaces: Bestand je Unterlagerort. Ein Unterort einer anderen Abteilung erscheint nur mit Recht dort.
-func (h *Handler) bmOvPlaces(r *http.Request, rights *bmOrderRights, node string) ([]bmOvPlace, error) {
+// bmOvPlaces: Bestand je Unterlagerort, ohne die verborgenen Orte.
+func (h *Handler) bmOvPlaces(r *http.Request, node string, hidden []string) ([]bmOvPlace, error) {
 	ctx := r.Context()
 	rows, err := h.db.Query(ctx, inventory.BMSubtree(ctx)+`
-		SELECT s.storage_node_id::text, sp.part_number || ' · ' || sp.name, s.qty::float8, COALESCE(sp.unit, ''),
-			COALESCE(d.department_id::text, '') = COALESCE((SELECT department_id::text FROM storage_department WHERE storage_node_id = $1::uuid), '')
+		SELECT s.storage_node_id::text, sp.part_number || ' · ' || sp.name, s.qty::float8, COALESCE(sp.unit, '')
 		FROM spare_part_stock s JOIN sub ON sub.id = s.storage_node_id AND sub.d > 0 JOIN spare_parts sp ON sp.id = s.part_id
-		LEFT JOIN storage_department d ON d.storage_node_id = s.storage_node_id
-		WHERE s.qty > 0 ORDER BY s.storage_node_id, sp.name LIMIT 500`, node)
+		WHERE s.qty > 0 AND NOT s.storage_node_id = ANY($2::uuid[]) ORDER BY s.storage_node_id, sp.name LIMIT 500`, node, hidden)
 	if err != nil {
 		return nil, err
 	}
-	type raw struct {
-		node string
-		p    bmOvPlace
-		same bool
-	}
-	var list []raw
+	var out []bmOvPlace
+	var ids []string
 	for rows.Next() {
-		var x raw
+		var p bmOvPlace
+		var id string
 		var q float64
-		if err := rows.Scan(&x.node, &x.p.Part, &q, &x.p.Unit, &x.same); err != nil {
+		if err := rows.Scan(&id, &p.Part, &q, &p.Unit); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		x.p.Qty = formatQty(q)
-		list = append(list, x)
+		p.Qty = formatQty(q)
+		out, ids = append(out, p), append(ids, id)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	var ids []string
-	for _, x := range list {
-		ids = append(ids, x.node)
-	}
 	paths, err := h.bmNodePaths(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	var out []bmOvPlace
-	for _, x := range list {
-		if !x.same && !rights.has("bm.issue", x.node) && !rights.has("bm.approve", x.node) && !rights.has("bm.admin", x.node) {
-			continue
-		}
-		x.p.Path = paths[x.node]
-		out = append(out, x.p)
+	for i := range out {
+		out[i].Path = paths[ids[i]]
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out, nil
@@ -704,11 +737,16 @@ func (h *Handler) bmHasSource(ctx context.Context, node string) bool {
 // im Bezugslager liegt. Bestellen geht auch, wenn gerade nichts da ist.
 func (h *Handler) bmKioskOrderTiles(r *http.Request, d *BMData, k *bmKiosk, fail func(string, error)) {
 	ctx := r.Context()
-	args := []any{d.Stelle}
+	hidden, err := h.bmHiddenPlaces(ctx, h.bmOrderRights(r), d.Stelle)
+	if err != nil {
+		fail("unterlagerorte laden", err)
+		return
+	}
+	args := []any{d.Stelle, hidden}
 	cond := ""
 	if k.Search != "" {
 		args = append(args, "%"+escapeLike(k.Search)+"%")
-		cond = ` AND (sp.part_number ILIKE $2 OR sp.name ILIKE $2)`
+		cond = ` AND (sp.part_number ILIKE $3 OR sp.name ILIKE $3)`
 	}
 	lang := h.requestLang(r)
 	rows, err := h.db.Query(ctx, inventory.BMSubtree(ctx)+`, src AS (
@@ -716,7 +754,8 @@ func (h *Handler) bmKioskOrderTiles(r *http.Request, d *BMData, k *bmKiosk, fail
 			UNION ALL
 			SELECT c.id, src.d + 1 FROM storage_nodes c JOIN src ON c.parent_id = src.id WHERE c.active AND src.d < 50 AND c.id <> $1::uuid)
 		SELECT sp.id::text, sp.part_number, sp.name, COALESCE(sp.unit, ''), sp.price::float8, COALESCE(sp.description, ''), l.min_qty IS NOT NULL,
-			COALESCE((SELECT SUM(s.qty) FROM spare_part_stock s WHERE s.part_id = sp.id AND s.storage_node_id IN (SELECT id FROM sub)), 0)::float8
+			COALESCE((SELECT SUM(s.qty) FROM spare_part_stock s WHERE s.part_id = sp.id AND s.storage_node_id IN (SELECT id FROM sub) AND NOT s.storage_node_id = ANY($2::uuid[])), 0)::float8,
+			EXISTS (SELECT 1 FROM spare_part_stock s WHERE s.part_id = sp.id AND s.qty > 0 AND s.storage_node_id IN (SELECT id FROM sub) AND s.storage_node_id = ANY($2::uuid[]))
 		FROM spare_parts sp
 		LEFT JOIN storage_part_levels l ON l.part_id = sp.id AND l.storage_node_id = $1::uuid
 		WHERE sp.active AND (l.part_id IS NOT NULL OR EXISTS (SELECT 1 FROM spare_part_stock s WHERE s.part_id = sp.id AND s.qty > 0 AND s.storage_node_id IN (SELECT id FROM src)))`+cond+`
@@ -731,14 +770,17 @@ func (h *Handler) bmKioskOrderTiles(r *http.Request, d *BMData, k *bmKiosk, fail
 		var t bmKTile
 		var price, qty float64
 		var desc string
-		var level bool
-		if err := rows.Scan(&t.ID, &t.Number, &t.Name, &t.Unit, &price, &desc, &level, &qty); err != nil {
+		var level, partial bool
+		if err := rows.Scan(&t.ID, &t.Number, &t.Name, &t.Unit, &price, &desc, &level, &qty, &partial); err != nil {
 			fail("artikel lesen", err)
 			return
 		}
 		_, img := splitPartImage(desc)
 		t.Image, t.Key, t.Price = bmImageOK(img), "q_"+t.ID, formatMoney(price)
 		t.QtyText = tr(lang, "im Terminal-Lager") + ": " + formatQty(qty)
+		if partial {
+			t.QtyText = tr(lang, "im Terminal-Lager") + ": " + tr(lang, "nicht vollständig sichtbar")
+		}
 		t.Value = k.Basket[t.Key]
 		shown[t.Key] = true
 		if level && k.Search == "" {
