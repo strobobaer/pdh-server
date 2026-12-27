@@ -486,7 +486,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     gesperrte Vorlagen, Prüfen/Freigeben …), zieht um; danach werden die alten Editoren nicht mehr benötigt. Dazu je Vorlagenart
     mindestens eine Vorlage in Hoch- und Querformat, im neuen Designer. **Als Nächstes dran** (Anwender 27.12.: vor Betriebsmittel Teil 2/3). Entwurf bestätigt 27.12.
     (`2026-12-27-designer-umzug-design.md`, fünf Pakete). Paket 1 (Fehler und kleine Lücken,
-    `plans/2026-12-27-designer-umzug-paket1.md`) mit 0.82.460 gebaut; offen Browserprüfung. Danach Paket 2.
+    `plans/2026-12-27-designer-umzug-paket1.md`) mit 0.82.460 gebaut; offen Browserprüfung. Paket 2 (`plans/2026-12-27-designer-umzug-paket2.md`, 0.82.462) im Bau.
 
 20. **Lageplan-Auswahl** (Entwurf `2026-12-27-lageplan-design.md`, bestätigt 27.12.): Stufe 1 mit 0.82.459 gebaut
     (Migration 532, `siteplan_*.go`, `pdh-siteplan*.js`); offen Browserprüfung (Zeichnen, Touch, kompakte Auswahl, Widget).
@@ -494,7 +494,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 
 21. **Schnittstelle zu domainctl** (Entwurf `2026-12-27-domainctl-schnittstelle-design.md`, vom Anwender übergeben und samt zwei
     Ergänzungen bestätigt 27.12.2026; nichts gebaut): Zustand „Kopie“, Verknüpfung und Schlüssel, `/api/directory/v1`; später Ausfallwarnung
-    und Reservepasswort. Nur fürs PDH zu Hause, Vorgabe aus. **Nach dem Designer-Umzug** (Paket 1–3 zuerst).
+    und Reservepasswort. Nur fürs PDH zu Hause, Vorgabe aus. Paket 1–3 seit 27.12. **parallel** zum Designer im Bau (0.82.463, Migration 533; Anwender).
 
 ### Wartet auf den Anwender
 
