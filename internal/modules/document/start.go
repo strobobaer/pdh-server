@@ -22,6 +22,16 @@ func StartDefinition(k Kind) (Definition, bool) {
 	return Definition{}, false
 }
 
+// hasBody: steht auf irgendeiner Seite ein Objekt?
+func hasBody(d Definition) bool {
+	for _, p := range d.Pages {
+		if len(p.Body) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // RepairEmptyDrafts ergänzt Entwürfe ohne jede Seitengestaltung (bis 0.82.459 so angelegt) mit der Startfassung
 // ihrer Art. Ableitungen, freigegebene Stände und alles mit Seitengestaltung bleiben unverändert. Wiederholbar.
 func RepairEmptyDrafts(ctx context.Context, s Store) (int, error) {
@@ -45,8 +55,8 @@ func RepairEmptyDrafts(ctx context.Context, s Store) (int, error) {
 			return 0, err
 		}
 		old, err := Decode(raw)
-		if err != nil || len(old.Masters) > 0 {
-			continue // Unlesbares bleibt liegen
+		if err != nil || len(old.Masters) > 0 || hasBody(old) {
+			continue // Unlesbares und alles mit Inhalt bleibt liegen
 		}
 		def, ok := StartDefinition(Kind(kind))
 		if !ok {

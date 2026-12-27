@@ -428,9 +428,11 @@
       if (view.part === 'body' && view.page === i) { b.classList.add('df-on'); b.setAttribute('aria-current', 'page'); }
       tabsEl.appendChild(b);
     });
-    tabsEl.appendChild(btn(T('Seite hinzufügen'), 'ti-plus', function () {
+    var addPage = btn(T('Seite hinzufügen'), 'ti-plus', function () {
       stash(); if (B.pageChoice) S.allPages = allPagesAfterAdd(S.pages.length, S.allPages); S.pages.push([]); S.when.push(''); setDirty(true); view.part = 'body'; view.page = S.pages.length - 1; build();
-    }));
+    });
+    addPage.disabled = S.pages.length >= MAX_PAGES;
+    tabsEl.appendChild(addPage);
     var dupPage = btn(T('Seite kopieren'), 'ti-copy', function () {
       if (view.part !== 'body') return;
       stash();
