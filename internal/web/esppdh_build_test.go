@@ -756,7 +756,7 @@ func TestBuildFragment(t *testing.T) {
 	e.waitLog(t, ba, "Compiling")
 	w := esppdhDoB(e.h.EsppdhBuildPartWeb, http.MethodGet, a, ba, esppdhUser, true)
 	body := w.Body.String()
-	if w.Code != http.StatusOK || !strings.Contains(body, `hx-trigger="every 2s"`) || !strings.Contains(body, "/build/"+ba+"/cancel") || !strings.Contains(body, "Compiling") {
+	if w.Code != http.StatusOK || !strings.Contains(body, `hx-trigger="every 2s [`) || !strings.Contains(body, "/build/"+ba+"/cancel") || !strings.Contains(body, "Compiling") {
 		t.Errorf("laufender Lauf: %d\n%s", w.Code, body)
 	}
 	if w := esppdhDoB(e.h.EsppdhBuildPartWeb, http.MethodGet, b, ba, esppdhUser, true); w.Code != http.StatusNotFound {
@@ -792,7 +792,7 @@ func TestBuildOlderLogKeepsPolling(t *testing.T) {
 	cur := e.queue(t, id)
 	esppdhNextJob(t, fb)
 	page := esppdhDo(e.h.EsppdhDevicePage, "GET", "/import/esppdh/"+id, id, esppdhUser, nil).Body.String()
-	if !strings.Contains(page, `id="esp-build-`+cur+`"`) || !strings.Contains(page, `hx-trigger="every 2s"`) {
+	if !strings.Contains(page, `id="esp-build-`+cur+`"`) || !strings.Contains(page, `hx-trigger="every 2s [`) {
 		t.Fatal("laufender Bau fragt auf der Seite nicht nach")
 	}
 	if strings.Contains(page, `hx-target="#esp-build-`+cur+`"`) || strings.Contains(page, `hx-target="#esp-build"`) {
