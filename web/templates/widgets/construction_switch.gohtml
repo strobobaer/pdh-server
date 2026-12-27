@@ -40,7 +40,7 @@
   <p class="rec-sub">Diese Anlage liegt unter einer Anlage im Bau: <a href="/infrastructure/{{.RootID}}?tab=master">{{.RootPath}}</a>. Ein- und ausgeschaltet wird dort.</p>
   {{else}}
   <p class="rec-sub">Im Projektmodus sehen die Anlage und alle Unteranlagen nur die Personen eines Projekts – zum Beispiel während Aufbau und Inbetriebnahme.</p>
-  <form id="cm-form-{{.InfraID}}" method="post" action="/infrastructure/{{.InfraID}}/construction">
+  <form id="cm-form-{{.InfraID}}" method="post" action="/infrastructure/{{.InfraID}}/construction" data-band-action>
     <div class="cols">
       <div class="form-group"><label class="form-label" for="cm-project-{{.InfraID}}">Projekt</label>
         <select id="cm-project-{{.InfraID}}" name="project_id" class="form-input">
