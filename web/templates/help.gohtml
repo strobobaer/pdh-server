@@ -4481,6 +4481,39 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "pipinet") "Can" $can)}}
 </section>
 
+<section class="hb-ch" id="domainctl" data-title="Abgleich mit domainctl" data-pages="directory-sync">
+  <h2><i class="ti ti-refresh"></i> Abgleich mit domainctl</h2>
+  <p>Über eine eigene Schnittstelle kann das Programm <b>domainctl</b> (es verwaltet die Domänen-Konten) Benutzer im PDH lesen, anlegen, ändern und sperren. Die Vorgabe ist <b>aus</b>: ohne Einschalten ändert sich nichts.</p>
+  <h3>Drei Zustände eines Kontos</h3>
+  <ul>
+    <li><b>Aktiv</b> – ganz normal.</li>
+    <li><b>Gesperrt</b> – keine Anmeldung; der Nextcloud-Abgleich sperrt auch das Nextcloud-Konto.</li>
+    <li><b>Kopie</b> – von domainctl angelegt und noch nicht freigeschaltet. Keine Anmeldung, nicht in Auswahllisten, keine Nachrichten. Konto und Gruppen in Nextcloud bleiben <b>unberührt</b>.</li>
+  </ul>
+  <div class="hb-howto"><b><i class="ti ti-list-numbers"></i> So richtest du den Abgleich ein</b>
+    <ol class="hb-steps">
+      <li>Öffne <b>Verwaltung → Abgleich mit domainctl</b> (Recht „Abgleich mit domainctl einrichten“).</li>
+      <li><b>Schlüssel erzeugen</b> und sofort in domainctl eintragen – er wird nur einmal angezeigt. Ein neuer Schlüssel macht den alten ungültig.</li>
+      <li><b>Einschalten</b>.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-user-check"></i> So schaltest du eine Kopie frei</b>
+    <ol class="hb-steps">
+      <li>Auf derselben Seite unter <b>Kopien</b> bei der Person <b>Freischalten</b> wählen (Recht „Benutzer verwalten“).</li>
+      <li><b>Rolle</b> wählen. Ist noch kein Nextcloud-Konto eingetragen: das bestehende eintragen oder ein neues anlegen lassen.</li>
+      <li>Danach beim Benutzer ein <b>Passwort</b> setzen oder eine Karte anmelden.</li>
+    </ol></div>
+  <h3>Was domainctl nie darf</h3>
+  <ul>
+    <li><b>Geschützte Konten</b> ändern, sperren oder verknüpfen: Administratoren und alle, die ein Verwaltungsrecht haben (Benutzer, Rollen, Anmeldung, Server, Sicherung, Core-Einstellungen und ähnliche) – auch als Einzelrecht oder nur in einer Abteilung. Geschützte <b>Rollen</b> kann es nicht vergeben.</li>
+    <li>Passwörter, Karten, Telefonnummern oder Personaldaten lesen.</li>
+    <li>Eine Sperre aufheben, die im PDH gesetzt wurde.</li>
+  </ul>
+  <p>Jede Änderung steht im Verlauf der Person mit dem Urheber <b>domainctl</b>, mit altem und neuem Wert. Sperrt domainctl eine Person, enden alle ihre Anmeldungen, Schlüssel und App-Geräte; ein VPN-Zugang wird abgeschaltet und muss danach im PDH wieder eingeschaltet werden.</p>
+  <p><b>Erreichbar</b> ist die Schnittstelle (<code>/api/directory/v1</code>) nur mit HTTPS aus dem <b>eigenen Netz</b> oder über <b>Tailscale</b> – nie aus dem Internet und nie über den Cloudflare-Tunnel. Am Spiegelserver kann domainctl nur lesen.</p>
+  <p><b>Was tun?</b> Antwortet die Schnittstelle „nicht gefunden“, ist der Abgleich aus oder die Anfrage kommt nicht aus dem eigenen Netz. „Schlüssel falsch“: neuen erzeugen und eintragen. Nach vielen falschen Versuchen wartet die Adresse einige Minuten.</p>
+  {{template "hb-shots" (dict "Ref" (index $s "domainctl") "Can" $can)}}
+</section>
+
 <section class="hb-ch" id="server" data-title="Server-Einstellungen &amp; Ersteinrichtung" data-pages="server-config server-logs">
   <h2><i class="ti ti-adjustments-cog"></i> Server-Einstellungen &amp; Ersteinrichtung</h2>
   <p>Im Reiter <b>VPN</b> richtest du das WireGuard-VPN ins Maschinennetz ein (Dienst auf dem Server, Gateways, ausgehende Tunnel, alle Geräte) – siehe <a href="#hb-vpn-setup">VPN ins Maschinennetz</a>.</p>

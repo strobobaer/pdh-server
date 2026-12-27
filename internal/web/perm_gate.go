@@ -678,6 +678,9 @@ var gateRules = []gateRule{
 	gr(wPost, permSaverWindows, gateEverywhere, false, `^/admin/schoner-windows/signieren$`),
 	// Pipinet: Geräteidentität sperren – nur überall
 	gr(wPost, permDevicesAdmin, gateEverywhere, false, `^/admin/geraeteidentitaeten`+gID+`/sperren$`),
+	// Schnittstelle domainctl: Schalter und Schlüssel nur überall; eine Kopie freischalten heißt Benutzer verwalten
+	gr(wPost, permDirectorySync, gateEverywhere, false, `^/admin/domainctl$`),
+	gr(wPost, permManageUsers, gateEverywhere, false, `^/users`+gID+`/freischalten$`),
 	// Karte „Dieser Server“: Adresse fest einstellen, DNS ändern, bestätigen nur mit system.server_config
 	// (der Handler verlangt zusätzlich die Rolle Administrator, canServerConfig)
 	gr(wPost, "system.server_config", "", false, `^/admin/network/server/(?:fix|dns|edit|confirm)$`),

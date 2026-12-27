@@ -1,0 +1,33 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Kopie freischalten (directory_admin.go). Nur Farbvariablen und Abstandswerte. */}}
+<style>
+.da{display:flex;flex-direction:column;gap:var(--sp-4);max-width:640px}
+.da h1{font-size:var(--fs-xl);margin:0}
+.da form{display:flex;flex-direction:column;gap:var(--sp-3)}
+.da label{display:flex;flex-direction:column;gap:var(--sp-1)}
+.da .da-choice{flex-direction:row;align-items:center;gap:var(--sp-2)}
+.da fieldset{border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-2)}
+.da-note{font-size:var(--fs-sm);color:var(--muted);margin:0}
+.da-err{color:var(--err);margin:0}
+</style>
+<div class="da">
+  <h1>{{t "Freischalten"}}: {{.Name}}</h1>
+  <p class="da-note">{{t "Dieses Konto ist eine Kopie aus domainctl. Wähle die Rolle; danach ist es aktiv. Ein Passwort oder eine Karte vergibst du anschließend beim Benutzer."}}</p>
+  <p class="da-note">{{.Username}}{{if .Email}} · {{.Email}}{{end}}</p>
+  {{if .Error}}<p class="da-err" role="alert">{{t .Error}}</p>{{end}}
+  <form class="card" method="post" action="/users/{{.ID}}/freischalten">
+    <label>{{t "Rolle"}}
+      <select name="role" required>{{range .Roles}}<option value="{{.Key}}" {{if eq .Key $.Role}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+    </label>
+    {{if .AskNextcloud}}<fieldset>
+      <legend>{{t "Nextcloud-Konto"}}</legend>
+      <label class="da-choice"><input type="radio" name="nextcloud" value="bestehend" required> {{t "Bestehendes Konto eintragen"}}</label>
+      <label>{{t "Benutzer-ID in Nextcloud"}}<input type="text" name="nextcloud_id" maxlength="64" autocomplete="off"></label>
+      <label class="da-choice"><input type="radio" name="nextcloud" value="neu"> {{t "Neues Konto anlegen lassen"}}</label>
+      <p class="da-note">{{t "Gibt es schon ein gleichnamiges Konto in Nextcloud, übernimmt der Abgleich dieses."}}</p>
+    </fieldset>{{end}}
+    <div><button class="btn btn-primary" type="submit">{{t "Freischalten"}}</button></div>
+  </form>
+</div>
+{{end}}

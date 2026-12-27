@@ -501,9 +501,12 @@ func (h *Handler) GroupSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if err == nil && extraTree != nil {
 		// nur Mitglieder aus dem eigenen Baum ersetzen; Mitglieder anderer Abteilungen bleiben unberührt
 		_, err = tx.Exec(ctx, `DELETE FROM user_group_members m USING users u
-			WHERE m.group_id = $1::uuid AND u.id = m.user_id AND u.department_id::text = ANY($2::text[])`, id, extraTree)
+			WHERE m.group_id = $1::uuid AND u.id = m.user_id AND u.department_id::text = ANY($2::text[])
+			AND NOT u.directory_copy AND u.directory_lock = ''`, id, extraTree)
 	} else if err == nil {
-		_, err = tx.Exec(ctx, `DELETE FROM user_group_members WHERE group_id = $1::uuid`, id)
+		// Kopien und über domainctl Gesperrte stehen nicht im Formular: ihre Mitgliedschaft bleibt
+		_, err = tx.Exec(ctx, `DELETE FROM user_group_members m USING users u
+			WHERE m.group_id = $1::uuid AND u.id = m.user_id AND NOT u.directory_copy AND u.directory_lock = ''`, id)
 	}
 	for _, uid := range r.Form["member_ids"] {
 		if err != nil {

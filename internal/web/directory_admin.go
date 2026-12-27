@@ -1,0 +1,288 @@
+package web
+
+// Schnittstelle domainctl ↔ PDH: die Seite unter Verwaltung (Schalter, Schlüssel, Kopien), „Freischalten“
+// einer Kopie und das Widget. Recht: system.directory_sync; Freischalten: Benutzer verwalten.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/users"
+	"pdh/internal/integrations/nextcloud"
+)
+
+const permDirectorySync = "system.directory_sync"
+
+type directoryPerson struct {
+	ID, Name, Username string
+}
+
+// DirectoryAdminData: Seite „Abgleich mit domainctl“.
+type DirectoryAdminData struct {
+	BaseData
+	On, HasKey, Mirror   bool
+	NewKey               string // nur in der Antwort auf „Schlüssel erzeugen“
+	KeyCreated, Msg, Err string
+	Linked               int
+	Copies, Locked       []directoryPerson
+	CanActivate          bool
+}
+
+func (h *Handler) mayDirectoryAdmin(w http.ResponseWriter, r *http.Request) bool {
+	if h.rbac == nil || h.db == nil || !h.hasPermEverywhere(r, permDirectorySync) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return false
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	return true
+}
+
+func (h *Handler) directoryPeople(ctx context.Context, where string) []directoryPerson {
+	rows, err := h.db.Query(ctx, `SELECT id::text, trim(first_name || ' ' || last_name), username FROM users
+		WHERE `+where+` ORDER BY lower(last_name), lower(first_name), lower(username) LIMIT 500`)
+	if err != nil {
+		componentLog("domainctl").Error().Err(err).Msg("liste")
+		return nil
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[directoryPerson])
+	if err != nil {
+		componentLog("domainctl").Error().Err(err).Msg("liste")
+	}
+	return list
+}
+
+func (h *Handler) directoryAdminData(r *http.Request) DirectoryAdminData {
+	ctx := r.Context()
+	d := DirectoryAdminData{
+		BaseData: h.baseData(r, "directory-sync", "Abgleich mit domainctl", "domainctl"),
+		On:       h.directoryOn(ctx), HasKey: h.getUpdateSetting(ctx, keyDirectoryKey, "") != "", Mirror: h.Mirror().On,
+		Copies:      h.directoryPeople(ctx, "directory_copy"),
+		Locked:      h.directoryPeople(ctx, "directory_lock <> ''"),
+		CanActivate: h.hasPermEverywhere(r, permManageUsers),
+	}
+	if at, err := time.Parse(time.RFC3339, h.getUpdateSetting(ctx, keyDirectoryKeyAt, "")); err == nil && d.HasKey {
+		d.KeyCreated = at.Local().Format("02.01.2006 15:04")
+	}
+	if err := h.db.QueryRow(ctx, `SELECT COUNT(*) FROM directory_links`).Scan(&d.Linked); err != nil {
+		componentLog("domainctl").Error().Err(err).Msg("verknüpfungen zählen")
+	}
+	return d
+}
+
+// DirectoryAdminPage: GET /admin/domainctl
+func (h *Handler) DirectoryAdminPage(w http.ResponseWriter, r *http.Request) {
+	if !h.mayDirectoryAdmin(w, r) {
+		return
+	}
+	d := h.directoryAdminData(r)
+	d.Msg = directoryNotes[r.URL.Query().Get("note")]
+	h.render(w, "directory_sync", d)
+}
+
+var directoryNotes = map[string]string{
+	"ein": "Abgleich eingeschaltet.",
+	"aus": "Abgleich ausgeschaltet. Die Schnittstelle antwortet nicht mehr; Verknüpfungen und Konten bleiben.",
+}
+
+// DirectoryAdminSave: POST /admin/domainctl (action=on|off|key)
+func (h *Handler) DirectoryAdminSave(w http.ResponseWriter, r *http.Request) {
+	if !h.mayDirectoryAdmin(w, r) {
+		return
+	}
+	if h.Mirror().On {
+		http.Error(w, "Am Spiegel wird nichts geändert", http.StatusConflict)
+		return
+	}
+	ctx := r.Context()
+	log := componentLog("domainctl")
+	switch action := r.FormValue("action"); action {
+	case "on", "off":
+		value, note := "1", "ein"
+		if action == "off" {
+			value, note = "0", "aus"
+		}
+		if err := h.setUpdateSetting(ctx, keyDirectoryOn, value); err != nil {
+			log.Error().Err(err).Msg("schalter")
+			http.Error(w, "Das Speichern hat nicht geklappt", http.StatusInternalServerError)
+			return
+		}
+		log.Info().Str("von", getUser(r).ID).Str("schalter", note).Msg("abgleich umgeschaltet")
+		http.Redirect(w, r, "/admin/domainctl?note="+note, http.StatusSeeOther)
+	case "key":
+		key, err := h.directoryNewKey(ctx)
+		if err != nil {
+			log.Error().Err(err).Msg("schlüssel erzeugen")
+			http.Error(w, "Der Schlüssel ließ sich nicht erzeugen", http.StatusInternalServerError)
+			return
+		}
+		log.Info().Str("von", getUser(r).ID).Msg("neuer schlüssel erzeugt")
+		d := h.directoryAdminData(r) // ohne Umleitung: der Schlüssel steht nur in dieser Antwort
+		d.NewKey = key
+		h.render(w, "directory_sync", d)
+	default:
+		http.Error(w, "unbekannte Aktion", http.StatusBadRequest)
+	}
+}
+
+// ---- Freischalten ----
+
+// DirectoryActivateData: „Freischalten“ einer Kopie.
+type DirectoryActivateData struct {
+	BaseData
+	ID, Name, Username, Email, Role, Error string
+	Roles                                  []dirRoleOption
+	AskNextcloud                           bool
+}
+
+type dirRoleOption struct{ Key, Label string }
+
+// directoryCopy: die Kopie mit dieser ID (ok = es ist eine).
+func (h *Handler) directoryCopyOf(ctx context.Context, id string) (d DirectoryActivateData, ncID string, ok bool) {
+	if h.db == nil || !bareUUIDRe.MatchString(id) {
+		return d, "", false
+	}
+	err := h.db.QueryRow(ctx, `SELECT id::text, trim(first_name || ' ' || last_name), username, COALESCE(email, ''), role::text,
+			COALESCE(nextcloud_user_id, '') FROM users WHERE id = $1::uuid AND directory_copy AND NOT is_bot AND NOT is_system_user`, id).
+		Scan(&d.ID, &d.Name, &d.Username, &d.Email, &d.Role, &ncID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		componentLog("domainctl").Error().Err(err).Msg("kopie lesen")
+	}
+	return d, ncID, err == nil
+}
+
+// directoryMayGiveRole: Rang wie bei den Benutzerkonten; Administrator nur durch Administratoren.
+func (h *Handler) directoryMayGiveRole(r *http.Request, role string) bool {
+	return h.outranksRole(r, role) && (role != string(users.RoleAdmin) || h.actorIsAdmin(r))
+}
+
+// DirectoryActivatePage: GET /users/{id}/freischalten
+func (h *Handler) DirectoryActivatePage(w http.ResponseWriter, r *http.Request) {
+	h.directoryActivatePage(w, r, "")
+}
+
+func (h *Handler) directoryActivatePage(w http.ResponseWriter, r *http.Request, problem string) {
+	ctx := r.Context()
+	d, ncID, ok := h.directoryCopyOf(ctx, chi.URLParam(r, "id"))
+	if !ok {
+		http.Redirect(w, r, "/users", http.StatusSeeOther)
+		return
+	}
+	if h.rbac == nil || !h.hasPermEverywhere(r, permManageUsers) || !h.directoryMayGiveRole(r, d.Role) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	d.Error = problem
+	d.AskNextcloud = ncID == "" && (h.ncSyncOn(ctx) || nextcloud.UserClientFromEnv().Enabled())
+	for key, label := range h.roleLabelMap(ctx) {
+		if h.directoryMayGiveRole(r, key) {
+			d.Roles = append(d.Roles, dirRoleOption{key, label})
+		}
+	}
+	slices.SortFunc(d.Roles, func(a, b dirRoleOption) int { return strings.Compare(a.Label, b.Label) })
+	d.BaseData = h.baseData(r, "users", d.Name, "Team")
+	w.Header().Set("Cache-Control", "no-store")
+	h.render(w, "directory_activate", d)
+}
+
+// DirectoryActivateWeb: POST /users/{id}/freischalten – Rolle wählen, dann ist das Konto aktiv.
+func (h *Handler) DirectoryActivateWeb(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	d, ncID, ok := h.directoryCopyOf(ctx, chi.URLParam(r, "id"))
+	if h.rbac == nil || !h.hasPermEverywhere(r, permManageUsers) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	if !ok {
+		http.Redirect(w, r, "/users", http.StatusSeeOther)
+		return
+	}
+	role := r.FormValue("role")
+	if _, known := h.roleLabelMap(ctx)[role]; !known {
+		http.Error(w, "unbekannte Rolle", http.StatusBadRequest)
+		return
+	}
+	if !h.directoryMayGiveRole(r, d.Role) || !h.directoryMayGiveRole(r, role) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	account := ""
+	if ncID == "" {
+		switch r.FormValue("nextcloud") {
+		case "bestehend":
+			account = strings.TrimSpace(r.FormValue("nextcloud_id"))
+			if account == "" || len(account) > 64 {
+				h.directoryActivatePage(w, r, "Bitte die Benutzer-ID des bestehenden Nextcloud-Kontos eintragen.")
+				return
+			}
+			var taken bool
+			if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE lower(nextcloud_user_id) = lower($1))`, account).Scan(&taken); err != nil || taken {
+				h.directoryActivatePage(w, r, "Dieses Nextcloud-Konto ist schon bei jemand anderem eingetragen.")
+				return
+			}
+		case "neu":
+		default:
+			if h.ncSyncOn(ctx) {
+				h.directoryActivatePage(w, r, "Bitte wählen: bestehendes Nextcloud-Konto eintragen oder ein neues anlegen.")
+				return
+			}
+		}
+	}
+	err := h.directoryTx(ctx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT set_config('pdh.directory_release', 'on', true)`); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE users SET active = true, role = $2, updated_at = NOW(),
+				password_hash = CASE WHEN password_hash LIKE '!directory:%' THEN '' ELSE password_hash END,
+				nextcloud_user_id = COALESCE(NULLIF($3, ''), nextcloud_user_id)
+			WHERE id = $1::uuid AND directory_copy`, d.ID, role, account)
+		if err != nil || tag.RowsAffected() == 0 {
+			return errors.Join(err, errors.New("keine kopie mehr"))
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by)
+			VALUES ('user', $1::uuid, 'update', 'active', 'kopie', 'aktiv', $2, $3::uuid)`,
+			d.ID, "Kopie freigeschaltet (Rolle "+role+")", getUser(r).ID)
+		return err
+	})
+	if err != nil {
+		componentLog("domainctl").Error().Err(err).Str("user", d.ID).Msg("freischalten")
+		h.directoryActivatePage(w, r, "Das Freischalten hat nicht geklappt. Bitte noch einmal versuchen.")
+		return
+	}
+	componentLog("domainctl").Info().Str("user", d.ID).Str("von", getUser(r).ID).Msg("kopie freigeschaltet")
+	h.directoryChanged(ctx, d.ID)
+	msg := tr(h.requestLang(r), "Konto freigeschaltet. Bitte jetzt ein Passwort oder eine Karte vergeben.")
+	http.Redirect(w, r, "/users/"+d.ID+"?msg="+url.QueryEscape(msg), http.StatusSeeOther)
+}
+
+// ---- Widget ----
+
+func loadStatDirectory(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
+	var role string
+	if err := h.db.QueryRow(ctx, `SELECT role FROM users WHERE id = $1::uuid`, uid).Scan(&role); err != nil {
+		return nil, err
+	}
+	if h.rbac == nil {
+		return statData{Value: "–"}, nil
+	}
+	if all, _ := h.rbac.Scope(uid, role, permDirectorySync); !all { // wie die Seite: nur mit dem Recht überall
+		return statData{Value: "–"}, nil
+	}
+	var copies, linked int
+	if err := h.db.QueryRow(ctx, `SELECT (SELECT COUNT(*) FROM users WHERE directory_copy), (SELECT COUNT(*) FROM directory_links)`).Scan(&copies, &linked); err != nil {
+		return nil, err
+	}
+	sub := tr(ctxLang(ctx), "Kopien · %d verknüpft", linked)
+	if !h.directoryOn(ctx) {
+		sub = tr(ctxLang(ctx), "Abgleich ausgeschaltet")
+	}
+	return statData{Value: fmt.Sprint(copies), Sub: sub, Color: "blue", URL: "/admin/domainctl"}, nil
+}

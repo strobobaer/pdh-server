@@ -31,6 +31,9 @@ var testCopyStatements = []string{
 	// Verbindungen aller Art (Import, Export, MQTT, Efficio) und gespeicherte Abfragen
 	`UPDATE import_export_connections SET enabled = false, config = config - 'schedule_cron' - 'int_public_host' - 'int_public_pending'`,
 	`UPDATE connection_queries SET enabled = false, interval_minutes = 0`,
+	// Schnittstelle domainctl: aus, Schlüssel ungültig
+	`UPDATE app_settings SET value = '0' WHERE key = 'directory.enabled'`,
+	`DELETE FROM app_settings WHERE key = 'directory.key_sha256'`,
 	// Meldewege
 	`UPDATE addins SET enabled = false`,
 	`DELETE FROM push_subscriptions`,
