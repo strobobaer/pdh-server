@@ -294,10 +294,16 @@ func (h *Handler) workMoveOne(r *http.Request, k workKind, id, target string, wa
 	}
 	if target == waitStatus { // freier Tag als Wiedervorlage: Rückfrage (Rechte sind geprüft)
 		answer := duedate.AnswerFrom(r, false)
-		if !bulk { // beim Sammel-Verschieben hat WorkMoveBulkWeb gefragt; Abwesenheiten prüft der Nachlauf
-			if err := h.waitHand(ctx, k.Key, id, &wait, answer); err != nil {
-				return workMoveOutcome{code: http.StatusConflict, err: err}
+		if bulk {
+			// WorkMoveBulkWeb hat nur nach Wochenende und Feiertag gefragt. Die Abwesenheit wird hier je Vorgang
+			// geprüft, denn eine Wiedervorlage wird später nie verlegt; ohne „Trotzdem setzen“ scheitert nur er.
+			answer.Use = ""
+		}
+		if err := h.waitHand(ctx, k.Key, id, &wait, answer); err != nil {
+			if bulk {
+				err = errors.New(err.Error() + " " + tr(ctxLang(ctx), "Bitte diesen Vorgang einzeln verschieben."))
 			}
+			return workMoveOutcome{code: http.StatusConflict, err: err}
 		}
 	}
 	bt, err := h.workMoveStatus(ctx, k, id, rec, target, wait, u.ID)

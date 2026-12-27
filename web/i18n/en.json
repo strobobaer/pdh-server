@@ -7749,5 +7749,6 @@
   "Dokumentenprüfung": "Document review",
   "Wiedervorlage Ticket": "Follow-up ticket",
   "Wiedervorlage Aufgabe": "Follow-up task",
-  "Wiedervorlage Wartung": "Follow-up maintenance"
+  "Wiedervorlage Wartung": "Follow-up maintenance",
+  "Bitte diesen Vorgang einzeln verschieben.": "Please move this item on its own."
 }

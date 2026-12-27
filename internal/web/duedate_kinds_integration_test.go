@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -339,5 +340,43 @@ func TestDueDateTerminalWaitDefault(t *testing.T) {
 	}
 	if n := e.id(`SELECT count(*)::text FROM record_history WHERE ref_id = $1::uuid AND message = 'Wiedervorlage 05.03.2027'`, id); n != "1" {
 		t.Errorf("Verlauf nennt nicht den gesetzten Tag: %s", n)
+	}
+}
+
+// Sammel-Verschieben auf „wartet“: ist die zuständige Person an dem Tag nicht da, scheitert nur dieser Vorgang;
+// die Wiedervorlage wird später nie verlegt. „Trotzdem setzen“ gilt auch hier.
+func TestDueDateBulkWaitAbsence(t *testing.T) {
+	e := newWorkMoveEnv(t)
+	day := dueWorkday(t, e.pool, time.Now().AddDate(0, 0, 40)).Format(dayISO)
+	away, free := e.ticket("Urlaub", "open", e.worker), e.ticket("Da", "open", "")
+	e.exec(`INSERT INTO absences (user_id, type, status, start_date, end_date, days) VALUES ($1::uuid, 'vacation', 'approved', $2::date, $2::date, 1)`, e.worker, day)
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM absences WHERE user_id = $1::uuid`, e.worker)
+	})
+	move := func(header string, ids ...string) string {
+		t.Helper()
+		body := `{"ids":["` + strings.Join(ids, `","`) + `"],"status":"pending","wait_until":"` + day + `","wait_reason":"Teil"}`
+		req := httptest.NewRequest("POST", "/work/ticket/move", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		if header != "" {
+			req.Header.Set(duedate.HeaderAnswer, header)
+		}
+		rec := httptest.NewRecorder()
+		e.router.ServeHTTP(rec, withUser(req, e.bossU))
+		return rec.Body.String()
+	}
+	out := move("", away, free)
+	if s := e.status("tickets", away); s != "open" {
+		t.Errorf("abwesend: Status %s (%s)", s, out)
+	}
+	if s := e.status("tickets", free); s != "pending" {
+		t.Errorf("ohne Abwesenheit: Status %s (%s)", s, out)
+	}
+	if !strings.Contains(out, "nicht da") || !strings.Contains(out, "einzeln verschieben") {
+		t.Errorf("Hinweis fehlt: %s", out)
+	}
+	out = move("keep", away)
+	if got := e.id(`SELECT COALESCE(to_char(wait_until, 'YYYY-MM-DD'), '') FROM tickets WHERE id = $1::uuid`, away); got != day {
+		t.Errorf("Trotzdem setzen: %q (%s)", got, out)
 	}
 }

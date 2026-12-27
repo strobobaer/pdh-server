@@ -19,6 +19,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Geändert
 - Wer bei diesen Terminen von Hand einen freien Tag einträgt, wird vorher gefragt.
+- Beim Verschieben mehrerer Vorgänge nach „Wartet“ bleibt ein Vorgang stehen, wenn die zuständige Person an dem Tag nicht da ist; er lässt sich einzeln verschieben.
 
 ## [0.82.447] – 2026-12-26
 
