@@ -1,6 +1,6 @@
 # Lageplan-Auswahl – Entwurf
 
-Stand: 27.12.2026. Weg A vom Anwender gewählt, der Entwurf selbst ist noch zu bestätigen.
+Stand: 27.12.2026, vom Anwender bestätigt; Stufe 1 gebaut (0.82.459).
 
 ## Ziel
 
@@ -24,7 +24,7 @@ Vorgabe; niemand muss Pläne pflegen.
 
 **Pläne.** Ein Plan ist ein Bild mit Flächen. Es gibt genau einen **Geländeplan** (Startbild, gehört zu keiner Anlage)
 und höchstens einen Plan je Eintrag des Infrastrukturstamms. Bilder: PNG, JPG oder WebP, höchstens 10 MB, kein SVG.
-Sie liegen im Ablagebereich für Uploads, damit Sicherung und Spiegelung sie erfassen, und werden nur über einen Weg
+Sie liegen in der Datenbank, damit Sicherung und Spiegelung sie erfassen, und werden nur über einen Weg
 ausgeliefert, der die Sicht prüft.
 
 **Flächen.** Rechteck oder Vieleck, gespeichert in Anteilen des Bildes (0–1), damit sie bei jeder Bildschirmgröße
@@ -56,7 +56,7 @@ Beim Ersetzen eines Bildes bleiben die Flächen erhalten; der Editor weist darau
 
 ## Rechte und Sicht
 
-- Sehen: **genau wie im Auswahlbaum daneben.** Wer eine Anlage auswählen darf, sieht auch den Lageplan; es kommt keine
+- Sehen: **genau wie im Auswahlbaum daneben.** Wer eine Anlage auswählen darf, sieht auch den Lageplan; außer der Stammabteilung eines Administrators kommt keine
   zusätzliche Grenze dazu. Flächen zu Einträgen, die der Baum dieser Person nicht zeigt, werden nicht ausgeliefert, auch
   nicht ihr Name; ihren Plan gibt es für sie nicht. Das Widget öffnet Anlagenseiten und braucht deshalb zusätzlich das
   Ansehen der Anlagen.
