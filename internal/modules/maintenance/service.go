@@ -112,6 +112,11 @@ func (s *Service) SetPlanActive(ctx context.Context, id string, active bool) err
 	return s.repo.SetPlanActive(ctx, id, active)
 }
 
+// PlanActivated: Folgen des Einschaltens nachholen (siehe Repository.PlanActivated).
+func (s *Service) PlanActivated(ctx context.Context, id string) error {
+	return s.repo.PlanActivated(ctx, id)
+}
+
 func (s *Service) DuplicatePlan(ctx context.Context, id, userID string) (string, error) {
 	newID, err := s.repo.DuplicatePlan(ctx, id, userID)
 	if err == nil {
@@ -215,6 +220,11 @@ func (s *Service) UpdateDueDateHand(ctx context.Context, id string, due time.Tim
 
 func (s *Service) DeleteTask(ctx context.Context, id string) error {
 	return s.repo.DeleteTask(ctx, id)
+}
+
+// DropNewTask: eben angelegten Auftrag wieder entfernen (Repository.DropNewTask).
+func (s *Service) DropNewTask(ctx context.Context, id string) error {
+	return s.repo.DropNewTask(ctx, id)
 }
 
 // StartTask: Auftrag beginnen (in Arbeit).

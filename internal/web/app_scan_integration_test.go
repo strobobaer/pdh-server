@@ -181,7 +181,13 @@ func TestAppScan(t *testing.T) {
 		e.seed()
 		e.exec(`UPDATE user_permissions SET granted = false WHERE user_id = $1::uuid AND permission_id = (SELECT id FROM permissions WHERE key = 'maintenance.view')`, e.uid)
 		e.warm()
+		// beteiligt (zugewiesen): bleibt sichtbar wie in der Liste im Browser und in „Meine Vorgänge“
 		_, m := e.scan(e.infra)
+		if got := strings.Join(e.scanTitles(m), ","); got != "Stoerung,Wartung" {
+			t.Errorf("beteiligt: items %q", got)
+		}
+		e.exec(`UPDATE maintenance_tasks SET assigned_to = NULL WHERE title LIKE '%'||$1`, e.sfx)
+		_, m = e.scan(e.infra)
 		if got := strings.Join(e.scanTitles(m), ","); got != "Stoerung" {
 			t.Errorf("items %q", got)
 		}

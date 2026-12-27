@@ -165,8 +165,13 @@ func easyTextBack(r *http.Request, msg string, err error) string {
 }
 
 func readEasyTextForm(r *http.Request) (text, typ, kind string, err error) {
-	text = strings.Join(strings.Fields(r.FormValue("text")), " ")
-	typ, kind = r.FormValue("report_type"), r.FormValue("kind")
+	return checkEasyText(r.FormValue("text"), r.FormValue("report_type"), r.FormValue("kind"))
+}
+
+// checkEasyText, insertEasyText, updateEasyText: gemeinsamer Weg der Seite und des KI-Zugangs.
+func checkEasyText(rawText, rawType, rawKind string) (text, typ, kind string, err error) {
+	text = strings.Join(strings.Fields(rawText), " ")
+	typ, kind = rawType, rawKind
 	switch {
 	case utf8.RuneCountInString(text) < 3 || utf8.RuneCountInString(text) > 200:
 		err = errors.New("Meldetext: 3 bis 200 Zeichen")
@@ -176,6 +181,22 @@ func readEasyTextForm(r *http.Request) (text, typ, kind string, err error) {
 		err = errors.New("Unbekannte Art der Meldung")
 	}
 	return
+}
+
+// insertEasyText: neuer Text ans Ende der Reihenfolge.
+func (h *Handler) insertEasyText(ctx context.Context, q setupDB, text, typ, kind, uid string) (id string, err error) {
+	err = q.QueryRow(ctx, `INSERT INTO easy_report_texts (text, report_type, kind, created_by, sort)
+		VALUES ($1, $2, $3, $4::uuid, (SELECT COALESCE(MAX(sort), 0) + 1 FROM easy_report_texts)) RETURNING id::text`,
+		text, typ, kind, nullID(uid)).Scan(&id)
+	return id, err
+}
+
+func (h *Handler) updateEasyText(ctx context.Context, q setupDB, id, text, typ, kind string) error {
+	tag, err := q.Exec(ctx, `UPDATE easy_report_texts SET text = $2, report_type = $3, kind = $4, updated_at = NOW() WHERE id = $1::uuid`, id, text, typ, kind)
+	if err == nil && tag.RowsAffected() == 0 {
+		err = errors.New("Meldetext nicht gefunden")
+	}
+	return err
 }
 
 // EasyTextCreateWeb: POST /infrastructure/easy-texts – neuer Text im Katalog,
@@ -198,10 +219,7 @@ func (h *Handler) EasyTextCreateWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	var id string
-	// neue Texte ans Ende der Reihenfolge
-	err = h.db.QueryRow(ctx, `INSERT INTO easy_report_texts (text, report_type, kind, created_by, sort)
-		VALUES ($1, $2, $3, $4::uuid, (SELECT COALESCE(MAX(sort), 0) + 1 FROM easy_report_texts)) RETURNING id::text`,
-		text, typ, kind, nullID(getUser(r).ID)).Scan(&id)
+	id, err = h.insertEasyText(ctx, h.db, text, typ, kind, getUser(r).ID)
 	if err == nil {
 		if infra := r.FormValue("assign"); infra != "" {
 			if _, err = h.db.Exec(ctx, `INSERT INTO infra_easy_texts (infrastructure_id, text_id) VALUES ($1::uuid, $2::uuid) ON CONFLICT DO NOTHING`, infra, id); err == nil {
@@ -226,12 +244,7 @@ func (h *Handler) EasyTextUpdateWeb(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	text, typ, kind, err := readEasyTextForm(r)
 	if err == nil {
-		var tag interface{ RowsAffected() int64 }
-		tag, err = h.db.Exec(r.Context(), `UPDATE easy_report_texts SET text = $2, report_type = $3, kind = $4, updated_at = NOW() WHERE id = $1::uuid`,
-			chi.URLParam(r, "tid"), text, typ, kind)
-		if err == nil && tag.RowsAffected() == 0 {
-			err = errors.New("Meldetext nicht gefunden")
-		}
+		err = h.updateEasyText(r.Context(), h.db, chi.URLParam(r, "tid"), text, typ, kind)
 	}
 	if err != nil {
 		http.Redirect(w, r, easyTextBack(r, "", err), http.StatusSeeOther)

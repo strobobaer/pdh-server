@@ -280,7 +280,7 @@ func (h *Handler) canViewRec(r *http.Request, refType, id string) bool {
 	return h.involvedIn(r.Context(), u.ID, refType, id)
 }
 
-// canViewExisting: wie canViewRec für Störung, Ticket, Aufgabe und Wartung, wenn die Antwort selbst
+// canViewExisting: wie canViewRec für Störung, Ticket, Aufgabe, Wartung und Rüstzeit, wenn die Antwort selbst
 // Inhalte zeigt (Anhänge, Protokoll, Alarmtext): canViewRec lässt fehlende Datensätze durch (die Seite
 // antwortet dann „nicht gefunden“) – hier braucht ein gelöschter Vorgang ein Recht seiner Art.
 func (h *Handler) canViewExisting(r *http.Request, refType, id string) bool {
@@ -300,7 +300,7 @@ func (h *Handler) canViewExisting(r *http.Request, refType, id string) bool {
 	}
 	// Gelöscht: die Abteilung ist nicht mehr feststellbar – es zählt nur das Ansichtsrecht der Art ohne
 	// Abteilungsgrenze oder der Bereichsadministrator überall.
-	perms, work := apiWorkViewPerms[refType]
+	perms, work := workViewPerms[refType]
 	if !work {
 		return false
 	}
@@ -484,23 +484,78 @@ func (h *Handler) hiddenRecordRefs(r *http.Request) (refs, types []string) {
 // hiddenCategoryCounts: je Kategorie die Zahl der Datensätze des Typs, die die
 // Person nicht sehen darf. nil, wenn nichts zu verstecken ist (Typ ohne
 // Ansichtsrecht oder Recht überall). Damit zeigen Zähler nie mehr als die Liste.
-func (h *Handler) hiddenCategoryCounts(r *http.Request, module string) map[string]int {
+// ok = false: nicht zählbar – dann gar keine Zahlen zeigen.
+func (h *Handler) hiddenCategoryCounts(r *http.Request, module string) (hidden map[string]int, ok bool) {
+	if _, work := workViewPerms[module]; work {
+		return h.hiddenWorkCategoryCounts(r, module)
+	}
 	if h.viewsAll(r, module) || h.db == nil {
-		return nil
+		return nil, true
 	}
 	canView := h.viewFilter(r, module)
 	rows, err := h.db.Query(r.Context(), `SELECT category_id::text, record_id::text FROM record_categories WHERE module = $1`, module)
 	if err != nil {
 		componentLog("rechte").Error().Err(err).Str("typ", module).Msg("kategorie-zähler laden")
-		return nil
+		return nil, false
 	}
-	defer rows.Close()
-	out := map[string]int{}
+	var links [][2]string // erst lesen, dann prüfen: canView fragt selbst die Datenbank
 	for rows.Next() {
 		var cat, rec string
-		if rows.Scan(&cat, &rec) == nil && !canView(rec) {
-			out[cat]++
+		if err := rows.Scan(&cat, &rec); err != nil {
+			break
+		}
+		links = append(links, [2]string{cat, rec})
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		componentLog("rechte").Error().Err(err).Str("typ", module).Msg("kategorie-zähler laden")
+		return nil, false
+	}
+	out := map[string]int{}
+	for _, l := range links {
+		if !canView(l[1]) {
+			out[l[0]]++
 		}
 	}
-	return out
+	return out, true
+}
+
+// hiddenWorkCategoryCounts: je Kategorie die Vorgänge, die die Person nicht sieht (dieselbe Sicht wie
+// die Liste, view_scope.go); nil = sie sieht alle. Ein Fehler zählt alles als verborgen; geht auch
+// das nicht, ist ok = false.
+func (h *Handler) hiddenWorkCategoryCounts(r *http.Request, module string) (map[string]int, bool) {
+	if h.db == nil {
+		return nil, true
+	}
+	cond, args := sightCond(h.requestScope(r), module, "r", 1)
+	if cond == "" {
+		return nil, true
+	}
+	query := func(where string, args []any) (map[string]int, error) {
+		rows, err := h.db.Query(r.Context(), `SELECT rc.category_id::text, COUNT(*)::int FROM record_categories rc
+			WHERE rc.module = $1`+where+` GROUP BY rc.category_id`, args...)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		out := map[string]int{}
+		for rows.Next() {
+			var cat string
+			var n int
+			if err := rows.Scan(&cat, &n); err != nil {
+				return nil, err
+			}
+			out[cat] = n
+		}
+		return out, rows.Err()
+	}
+	out, err := query(` AND rc.record_id NOT IN (SELECT r.id FROM `+scopeTables[module].table+` r WHERE `+cond+`)`,
+		append([]any{module}, args...))
+	if err != nil {
+		componentLog("rechte").Error().Err(err).Str("typ", module).Msg("kategorie-zähler laden")
+		if out, err = query("", []any{module}); err != nil {
+			componentLog("rechte").Error().Err(err).Str("typ", module).Msg("kategorie-zähler laden")
+		}
+	}
+	return out, err == nil
 }

@@ -400,13 +400,15 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (Browserprüfung offen); Teil 3 Ressourcen mit 0.82.431 gebaut (Browserprüfung offen).
 1. **D9d** Ausfüllformulare: Terminal gebaut, Server-Schnittstelle der App mit 0.82.437 (`docs/app-formulare-api.md`).
    Offen: die App selbst (pdh-app, freigegeben 25.12.2026), Probe mit ihr und Browserprüfung am PC.
-2. **D2-Rest:** Wiederholbereiche, mehrere Seitenarten im Druck.
-3. **Ansichtsrechte mit Abteilungsebene:** Störungen, Tickets, Aufgaben, Wartung mit 0.82.441 gebaut (`view_scope.go`). Offen
-    (Folgepaket, `notes/2026-12-26-ansichtsrechte-stand.md`): Rüstzeiten/Stillstände, Titel in Zeitbuchungen und
-    Lagerbewegungen, Kategorien-/Partnerzahlen, Zeitmessung, Browserprüfung. **Vor dem Einspielen** die Abfrage aus der
-    Notiz laufen lassen (wer Sicht verliert).
-4. **KI-Zugang** (0.82.427): Anmeldung und Vorgänge gebaut. Offen: „Einrichten“, Wartung/Material/Zeiten (eigener Entwurf), Passkeys,
-    Abnahme mit claude.ai. Löschen von Aufgaben mit Bestätigung und Kennwort im PDH: mit 0.82.429 gebaut, offen Browserprüfung.
+2. **D2-Rest:** mit 0.82.446 gebaut (`protocol/repeat.go`, `protocol/pages.go`, `document/print.go`, Schalter `all_pages`).
+    Offen: Browserprüfung, Seitenbedingungen („Seite nur wenn …“), Gruppierung mit Zwischensummen.
+3. **Ansichtsrechte mit Abteilungsebene:** 0.82.441, Folgepaket (Rüstzeiten/Stillstände, Titel in Zeiten und Lager, Menü/Kacheln/App)
+    mit 0.82.445 gebaut; offen Browserprüfung. **Vor dem Einspielen** die Abfrage aus
+    `notes/2026-12-26-ansichtsrechte-stand.md` laufen lassen (wer Sicht verliert). Titel fremder Vorgänge nur über
+    `time_titles.go`; Menü und Übersichten über `seesKind` (`view_menu.go`).
+4. **KI-Zugang** (0.82.427): Anmeldung und Vorgänge gebaut; „Einrichten“ Teil a mit 0.82.444 (`mcp_setup*.go`, feste Bereichsliste; neue
+    Bereiche nur dort). Offen: Teil b (Abteilungen, Anlagen, Lagerorte, Teile, Rechte; samt Regel zu `io_mappings_create`) und c,
+    Browserprüfung, Wartung/Material/Zeiten (eigener Entwurf), Passkeys, Abnahme mit claude.ai. Löschen von Aufgaben mit Bestätigung und Kennwort im PDH: mit 0.82.429 gebaut, offen Browserprüfung.
 5. **Projektmodus:** seit 0.82.421 mit sichtbarem Schalter (offene Wege geschlossen). Offen: Teil C (Übergabe-Assistent,
    Wartungspläne ruhen, Menüband-Gruppe „Projekt“), Handbuch-Skizze, Browserprüfung.
 6. **Betriebsmittel Teil 2–4** (Kurzentwurf nötig); Rückgabedatum ist mit 0.82.413 gebaut, am Kiosk-Terminal
@@ -424,8 +426,6 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     offen Browserprüfung und Probe an echtem Linux-Server samt Verbund (Valkey umstellen, `occ`, „serverinfo“). Offen Stufe 3
     (Grafana-Dashboard). Andere Rechner (SNMP) später. Legt das PDH künftig etwas im Zwischenspeicher ab, den Hinweis
     „legt bisher nichts ab“ entfernen (`TestLoadCacheHasNoConsumerYet`).
-12. **Wartungsaufträge löschen** trotz gebuchter Zeit (`maintenance.Repository.DeleteTask`, auch `repo_plans.go:437`,
-    `overhaul.go:522` prüfen): wie bei Aufgaben sperren (Anwender 26.12.2026: „Sperren ja“), im Bau.
 13. **Anhänge gelöschter Aufgaben:** beim Löschen vorhandene Anhänge (Zeile und Datei) bleiben liegen.
 14. **Übersichtsseite Anlagen und Statistik Trockenkammern** (0.82.440, Migration 494, `plant_overview.go`,
     `chamber_stats.go`): gebaut, offen Browserprüfung (neuer Rahmen, Fiori/Fluent, hell/dunkel, Handy). Dauerregel:
@@ -499,6 +499,9 @@ Tailnet; TIA-Baustein in PLCSIM; SNMP an echten Geräten; Handscanner, Handy, To
 - **Aufgaben endgültig löschen** nur über `tasks.DeleteIn` (Sperren, keine gebuchte Zeit, keine offene Terminal-Arbeit);
   wer neu auf Aufgaben bucht, prüft nach dem Schreiben mit `timecheck.TargetGone`; wer Anhänge an Aufgaben anlegt,
   über `attachments.Repository.Save` oder danach in derselben Transaktion mit `attachments.CheckTarget`.
+- **Wartungsaufträge endgültig löschen** nur über `maintenance.Repository` (`DeleteTask`, `DropNewTask`; Sperren in
+  `maintenance/delete.go`, keine gebuchte Zeit, keine offene Terminal-Arbeit); auch „Plan ruhen lassen“ lässt solche stehen.
+  Wer neu auf Wartungsaufträge bucht, prüft nach dem Schreiben mit `timecheck.TargetGone`.
 - **Material:** Bewegungen sind unveränderlich; Tests räumen nur über `testdb.PurgeStock`/`testdb.ExecFrozen` auf. Buchen nur
   über `inventory.BookBatch`/`BookInTx`.
 - **Symbole:** ein Symbol je Vorgangsart aus `recordIcon`/`kindIcon` (Wächter `TestNoFixedKindSymbolsInSources`).

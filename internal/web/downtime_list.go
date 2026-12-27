@@ -19,17 +19,7 @@ func (h *Handler) downtimeLinkFaults(r *http.Request, entries []downtimeEntry) {
 	u := getUser(r)
 	if len(ids) > 0 && h.db != nil && h.rbac != nil && u != nil {
 		ctx := r.Context()
-		sight := h.scopeAllowedIDs(r, "fault")
-		check, batch := h.recordPermBatch(ctx, u.ID, string(u.Role), "fault", ids)
-		may := func(id string) bool {
-			if !sight.OK(id) {
-				return false
-			}
-			if batch {
-				return check(id, appViewPerm["fault"]) || check(id, "faults.edit")
-			}
-			return h.hasPermRec(r, appViewPerm["fault"], "fault", id) || h.hasPermRec(r, "faults.edit", "fault", id)
-		}
+		seen := h.sightIDs(ctx, h.requestScope(r), "fault", ids) // wie die Liste der Störungen
 		rows, err := h.db.Query(ctx, `SELECT id::text, title FROM faults WHERE id = ANY($1::uuid[])`, ids)
 		if err != nil {
 			componentLog("stillstand").Warn().Err(err).Msg("verknüpfte störungen")
@@ -43,7 +33,7 @@ func (h *Handler) downtimeLinkFaults(r *http.Request, entries []downtimeEntry) {
 			}
 			rows.Close()
 			for id := range titles { // erst nach dem Lesen prüfen (may fragt die Datenbank)
-				if !may(id) {
+				if !seen[id] {
 					delete(titles, id)
 				}
 			}

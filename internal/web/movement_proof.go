@@ -105,7 +105,7 @@ func (h *Handler) movementProofs(ctx context.Context, rows []MovementRow) error 
 // darin stehen.
 func (h *Handler) movesValueSum(ctx context.Context, f movesFilter) (sum float64, noPrice int, err error) {
 	where, args := f.where(true)
-	err = h.db.QueryRow(ctx, movesBaseSQL+` SELECT COALESCE(SUM(m.value_delta), 0)::float8,
+	err = h.db.QueryRow(ctx, f.movesRefSight.baseSQL()+` SELECT COALESCE(SUM(m.value_delta), 0)::float8,
 		COUNT(*) FILTER (WHERE m.value_delta IS NULL AND m.qty_after <> m.qty_before) FROM m`+where, args...).Scan(&sum, &noPrice)
 	return sum, noPrice, err
 }

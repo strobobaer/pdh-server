@@ -102,6 +102,11 @@ func TestDeptScopeIntegration(t *testing.T) {
 	for _, key := range []string{roleKey, ihRole, plainRole} {
 		grantViewsRole(t, pool, rb, key)
 	}
+	// Seit dem Folgepaket Ansichtsrechte zählen auch Rüstzeiten und Stillstände zur Sicht.
+	_, err = pool.Exec(ctx, `INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p
+		WHERE r.key = ANY($1) AND p.key IN ('setup.view', 'downtime.view') ON CONFLICT DO NOTHING`, []string{roleKey, ihRole, plainRole})
+	must(err)
+	must(rb.RefreshCache(ctx))
 	s := h.deptScopeFor(ctx, pUser, roleKey)
 	if s == nil || len(s.Departments) != 2 {
 		t.Fatalf("Scope Produktion A: %+v", s)

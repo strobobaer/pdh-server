@@ -268,7 +268,11 @@ func (h *Handler) apiAttachmentView(req *http.Request, refType, refID string) bo
 	case "project", "kvp":
 		return h.canViewRec(req, refType, refID)
 	case setupRef:
-		return h.setupCan(req, permSetupView, refID)
+		if h.hasPermHook != nil || h.db == nil || h.rbac == nil {
+			return h.mayViewRecord(req, permSetupView, setupRef, refID)
+		}
+		// wie Störung und Ticket: eine gelöschte Rüstzeit hat keine Abteilung mehr
+		return u != nil && u.ID != "" && h.canViewExisting(req, setupRef, refID)
 	case "infrastructure":
 		return h.canViewInfra(req) && h.hasPermRec(req, "infrastructure.view", "infrastructure", refID)
 	case refInfraMeasure: // Vergleichsbilder eines Messwerts: wer die Messwerte der Anlage sehen darf (measure_images.go)

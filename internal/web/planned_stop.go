@@ -447,10 +447,26 @@ func (h *Handler) plannedStopsFor(r *http.Request, ids []string) []plannedStopEn
 }
 
 func (h *Handler) plannedStopsVisible(r *http.Request, list []plannedStopEntry) []plannedStopEntry {
+	// dieselbe Menge wie die Listen der Vorgänge (view_scope.go): Ansichtsrecht oder beteiligt
+	ids := map[string][]string{}
+	for _, e := range list {
+		ref := plannedStopKinds[e.Kind].Ref
+		ids[ref] = append(ids[ref], e.ID)
+	}
+	seen := map[string]map[string]bool{}
+	for ref, l := range ids {
+		if h.db != nil && h.rbac != nil && h.hasPermHook == nil {
+			seen[ref] = h.sightIDs(r.Context(), h.requestScope(r), ref, l)
+		}
+	}
 	out := list[:0]
 	for _, e := range list {
 		k := plannedStopKinds[e.Kind]
-		if h.hasPermRec(r, k.View, k.Ref, e.ID) || h.hasPermRec(r, k.Edit, k.Ref, e.ID) {
+		if m, ok := seen[k.Ref]; ok {
+			if m[e.ID] {
+				out = append(out, e)
+			}
+		} else if h.hasPermRec(r, k.View, k.Ref, e.ID) || h.hasPermRec(r, k.Edit, k.Ref, e.ID) {
 			out = append(out, e)
 		}
 	}

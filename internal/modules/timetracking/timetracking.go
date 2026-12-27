@@ -770,7 +770,9 @@ type Handler struct {
 	DeleteOwnAllowed func(r *http.Request, id string) (status int, err error)
 	// ExportName: Anlagenname im Export für die anfragende Person (Anlagen im Bau, gesetzt von internal/web).
 	ExportName func(r *http.Request, infraID, name string) string
-	StartAllowed     func(r *http.Request, started time.Time) (status int, err error)
+	// MaskEntries: Titel nicht sichtbarer Vorgänge in unbestätigten Vorschlägen (gesetzt von internal/web).
+	MaskEntries  func(r *http.Request, entries []*TimeEntry)
+	StartAllowed func(r *http.Request, started time.Time) (status int, err error)
 }
 
 func NewHandler(svc *Service) *Handler {
@@ -940,6 +942,9 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		response.Fail(w, http.StatusInternalServerError, err)
 		return
+	}
+	if h.MaskEntries != nil {
+		h.MaskEntries(r, entries)
 	}
 	response.JSON(w, 200, entries)
 }

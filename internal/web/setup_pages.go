@@ -58,7 +58,7 @@ func setupDenied(w http.ResponseWriter, r *http.Request) {
 
 // SetupPage: GET /setup – Arbeitsbereich der Rüstzeiten.
 func (h *Handler) SetupPage(w http.ResponseWriter, r *http.Request) {
-	if !h.setupCan(r, permSetupView, "") {
+	if !h.seesArea(r, setupRef) {
 		setupDenied(w, r)
 		return
 	}
@@ -170,7 +170,7 @@ func (h *Handler) SetupDetailPage(w http.ResponseWriter, r *http.Request) {
 	if h.movedRedirect(w, r, recmove.KindSetup, id) { // umgewandelt (record_moved)
 		return
 	}
-	if !h.setupCan(r, permSetupView, id) {
+	if !h.mayViewRecord(r, permSetupView, setupRef, id) {
 		setupDenied(w, r)
 		return
 	}

@@ -354,10 +354,12 @@ type PlanInput struct {
 	CounterEvery   *float64  `json:"counter_every,omitempty"`
 	CounterBase    *float64  `json:"counter_base,omitempty"` // leer = jetziger Stand
 	// Altform der API: interval (daily…yearly) statt Einheit/Anzahl
-	Interval   Interval           `json:"interval,omitempty"`
-	FirstDueAt string             `json:"first_due_at,omitempty"`
-	due        duedate.HandResult // Merker des von Hand gesetzten nächsten Termins (CheckPlanDue)
-	dueBy      string
+	Interval   Interval `json:"interval,omitempty"`
+	FirstDueAt string   `json:"first_due_at,omitempty"`
+	// Inactive: neuer Plan ausgeschaltet anlegen (KI-Zugang „Einrichten“; nie aus der API).
+	Inactive bool               `json:"-"`
+	due      duedate.HandResult // Merker des von Hand gesetzten nächsten Termins (CheckPlanDue)
+	dueBy    string
 }
 
 // PlanChecklistInput: Vorlage am Plan mit Takt.

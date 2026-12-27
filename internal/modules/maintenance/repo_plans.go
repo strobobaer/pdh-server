@@ -8,13 +8,58 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"pdh/internal/core/duedate"
 )
 
-type Repository struct{ db *pgxpool.Pool }
+type Repository struct{ db repoDB }
 
-func NewRepository(db *pgxpool.Pool) *Repository { return &Repository{db: db} }
+// repoDB: Pool oder (über InTx) eine Transaktion.
+type repoDB interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Begin(ctx context.Context) (pgx.Tx, error)
+	BeginTx(ctx context.Context, opts pgx.TxOptions) (pgx.Tx, error)
+}
+
+// txConn: eine laufende Transaktion; eigene Transaktionen des Speichers werden zu Sicherungspunkten.
+type txConn struct{ pgx.Tx }
+
+func (t txConn) BeginTx(ctx context.Context, _ pgx.TxOptions) (pgx.Tx, error) { return t.Begin(ctx) }
+
+func NewRepository(db *pgxpool.Pool) *Repository {
+	if db == nil {
+		return &Repository{}
+	}
+	return &Repository{db: db}
+}
+
+// InTx: derselbe Speicher innerhalb einer Transaktion des Aufrufers. Nicht für Wege, die nach dem
+// Speichern benachrichtigen (neuer Auftrag aus dem Plan) – die laufen nach dem Festschreiben.
+func (r *Repository) InTx(tx pgx.Tx) *Repository { return &Repository{db: txConn{tx}} }
+
+// LockPlan: dieselbe Sperre je Plan, die auch Abschluss, Abgleich und Ausschalten nehmen, dazu die
+// Zeilen des Plans und seiner Checklisten gegen Änderungen über die Seite.
+func LockPlan(ctx context.Context, tx pgx.Tx, planID string) error {
+	if err := lockPlan(ctx, tx, planID); err != nil {
+		return err
+	}
+	for _, q := range []string{`SELECT 1 FROM maintenance_plans WHERE id = $1::uuid FOR UPDATE`,
+		`SELECT 1 FROM maintenance_plan_checklists WHERE plan_id = $1::uuid FOR UPDATE`} {
+		if _, err := tx.Exec(ctx, q, planID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// MarkPlanActive schaltet den Plan nur ein; Jahresplan und Auftrag entstehen mit SetPlanActive.
+func (r *Repository) MarkPlanActive(ctx context.Context, id string) error {
+	_, err := r.db.Exec(ctx, `UPDATE maintenance_plans SET active=true WHERE id=$1::uuid`, id)
+	return err
+}
 
 // ErrInput kennzeichnet Eingabefehler (HTTP 400 statt 500).
 var ErrInput = errors.New("ungültige eingabe")
@@ -221,11 +266,11 @@ func (r *Repository) CreatePlan(ctx context.Context, in *PlanInput, userID strin
 			assigned_to, responsible_to, assigned_group_id, cost_center_id, active, next_due_at, created_by, is_round)
 		VALUES ($1, $2, $3::maintenance_type, $4::uuid, $5::maintenance_interval, $6,
 			$7, $8, $9, $10, $11, $12::maintenance_priority,
-			$13::uuid, $14::uuid, $15::uuid, $16::uuid, true, $17, $18::uuid, $19)
+			$13::uuid, $14::uuid, $15::uuid, $16::uuid, $20, $17, $18::uuid, $19)
 		RETURNING id::text`,
 		in.Name, in.Description, in.Type, in.InfrastructureID, iv, days,
 		in.IntervalUnit, in.IntervalCount, in.ScheduleMode, in.LeadWorkdays, in.EstimatedMin, in.Priority,
-		nullID(in.AssignedTo), nullID(in.ResponsibleTo), nullID(in.AssignedGroupID), nullID(in.CostCenterID), next, userID, in.IsRound).Scan(&id)
+		nullID(in.AssignedTo), nullID(in.ResponsibleTo), nullID(in.AssignedGroupID), nullID(in.CostCenterID), next, userID, in.IsRound, !in.Inactive).Scan(&id)
 	if err != nil {
 		return "", err
 	}
@@ -418,9 +463,15 @@ func (r *Repository) SetPlanActive(ctx context.Context, id string, active bool) 
 	if _, err := r.db.Exec(ctx, `UPDATE maintenance_plans SET active=$2 WHERE id=$1::uuid`, id, active); err != nil {
 		return err
 	}
-	// wieder eingeschaltet: ein früher erzeugter Jahresplan entsteht von selbst neu
+	return r.PlanActivated(ctx, id)
+}
+
+// PlanActivated: was nach dem Einschalten folgt (Jahresplan, Auftrag) – aus dem jetzigen Stand des
+// Plans unter dessen Sperre. Schaltet selbst nichts ein: ein inzwischen ausgeschalteter Plan ruht.
+func (r *Repository) PlanActivated(ctx context.Context, id string) error {
+	// ein früher erzeugter Jahresplan entsteht von selbst neu
 	var yearPlan bool
-	_ = r.db.QueryRow(ctx, `SELECT year_plan_at IS NOT NULL FROM maintenance_plans WHERE id = $1::uuid`, id).Scan(&yearPlan)
+	_ = r.db.QueryRow(ctx, `SELECT year_plan_at IS NOT NULL AND active FROM maintenance_plans WHERE id = $1::uuid`, id).Scan(&yearPlan)
 	if yearPlan {
 		if _, err := r.GenerateYearPlan(ctx, id, "", time.Now()); err != nil {
 			return err
@@ -431,7 +482,7 @@ func (r *Repository) SetPlanActive(ctx context.Context, id string, active bool) 
 }
 
 // deactivatePlan: Plan ruht. Der offene Auftrag wird nur entfernt, wenn an ihm wirklich nichts erfasst ist
-// (kein Wert, kein Haken, kein Foto, kein Material, keine Maßnahme) – geprüft unter der Sperre des Auftrags,
+// (kein Wert, kein Haken, kein Foto, kein Material, keine Maßnahme, keine Zeit, keine offene Arbeit) – geprüft unter der Sperre des Auftrags,
 // sodass ein gleichzeitig gespeicherter erster Wert zählt. Sperren: erst der Plan, dann die Aufträge.
 func (r *Repository) deactivatePlan(ctx context.Context, id string) error {
 	tx, err := r.db.Begin(ctx)
@@ -453,8 +504,22 @@ func (r *Repository) deactivatePlan(ctx context.Context, id string) error {
 	if _, err := tx.Exec(ctx, `UPDATE maintenance_plans SET active=false WHERE id=$1::uuid`, id); err != nil {
 		return err
 	}
-	if len(untouched) > 0 {
-		if _, err := tx.Exec(ctx, `DELETE FROM maintenance_tasks mt WHERE mt.id = ANY($1::uuid[]) AND mt.status='open'
+	// Die Buchungstabellen nur sperren, wenn wirklich ein Auftrag entfernt würde – sonst scheiterte das
+	// Ruhenlassen an fremden Buchungen.
+	var removable bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM maintenance_tasks mt WHERE mt.id = ANY($1::uuid[]) AND mt.status='open' AND `+unbooked+`
+		AND NOT EXISTS (SELECT 1 FROM maintenance_task_steps s WHERE s.task_id = mt.id AND `+touchedOf("s")+`)
+		AND NOT EXISTS (SELECT 1 FROM maintenance_task_pending_parts p WHERE p.task_id = mt.id)
+		AND NOT EXISTS (SELECT 1 FROM maintenance_task_actions a WHERE a.task_id = mt.id))`, untouched).Scan(&removable); err != nil {
+		return err
+	}
+	if removable {
+		// gebuchte Zeit und offene Arbeit am Terminal zählen als erfasst: solche Aufträge bleiben stehen
+		// (nach der Sperre noch einmal geprüft)
+		if err := lockBookings(ctx, tx); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM maintenance_tasks mt WHERE mt.id = ANY($1::uuid[]) AND mt.status='open' AND `+unbooked+`
 			AND NOT EXISTS (SELECT 1 FROM maintenance_task_steps s WHERE s.task_id = mt.id AND `+touchedOf("s")+`)
 			AND NOT EXISTS (SELECT 1 FROM maintenance_task_pending_parts p WHERE p.task_id = mt.id)
 			AND NOT EXISTS (SELECT 1 FROM maintenance_task_actions a WHERE a.task_id = mt.id)
@@ -463,7 +528,7 @@ func (r *Repository) deactivatePlan(ctx context.Context, id string) error {
 		}
 		// Aufträge mit Lagerbuchungen (festgeschrieben) lassen sich nicht löschen: verwerfen und archivieren
 		if _, err := tx.Exec(ctx, `UPDATE maintenance_tasks mt SET status='skipped', archived_at = COALESCE(mt.archived_at, NOW()), updated_at = NOW()
-			WHERE mt.id = ANY($1::uuid[]) AND mt.status='open'
+			WHERE mt.id = ANY($1::uuid[]) AND mt.status='open' AND `+unbooked+`
 			AND NOT EXISTS (SELECT 1 FROM maintenance_task_steps s WHERE s.task_id = mt.id AND `+touchedOf("s")+`)
 			AND NOT EXISTS (SELECT 1 FROM maintenance_task_pending_parts p WHERE p.task_id = mt.id)
 			AND NOT EXISTS (SELECT 1 FROM maintenance_task_actions a WHERE a.task_id = mt.id)

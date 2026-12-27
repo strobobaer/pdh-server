@@ -32,6 +32,7 @@ type mcpToken struct {
 	ID, UserID, UserName, Name, Prefix string
 	Scope                              string // "read" (nur lesen) oder "write" (lesen und schreiben)
 	Kind                               string // "key" (Zugangsschlüssel) oder "connector" (Verbindung, mcp_oauth.go)
+	Setup                              bool   // Haken „Einrichten“ (mcp_setup.go)
 	Created, Expires                   time.Time
 	LastUsed, Revoked                  *time.Time
 }
@@ -83,17 +84,17 @@ func (h *Handler) mcpAuth(r *http.Request) (mcpToken, *users.User, bool) {
 	var t mcpToken
 	var last *time.Time
 	connector := strings.HasPrefix(raw, mcpAccessPrefix)
-	q := `SELECT id::text, user_id::text, name, prefix, scope, kind, created_at, expires_at, last_used_at
+	q := `SELECT id::text, user_id::text, name, prefix, scope, kind, created_at, expires_at, last_used_at, setup
 		FROM mcp_tokens WHERE token_hash = $1 AND kind = 'key' AND revoked_at IS NULL AND expires_at > now()`
 	if connector { // Zugriffs-Token einer Verbindung: nur, solange die Verbindung von außen erlaubt ist
 		if h.mcpConnectorOn(ctx) == "" {
 			return mcpToken{}, nil, false
 		}
-		q = `SELECT t.id::text, t.user_id::text, t.name, t.prefix, t.scope, t.kind, t.created_at, t.expires_at, t.last_used_at
+		q = `SELECT t.id::text, t.user_id::text, t.name, t.prefix, t.scope, t.kind, t.created_at, t.expires_at, t.last_used_at, t.setup
 			FROM mcp_oauth_pairs p JOIN mcp_tokens t ON t.id = p.token_id
 			WHERE p.access_hash = $1 AND p.access_expires > now() AND t.kind = 'connector' AND t.revoked_at IS NULL AND t.expires_at > now()`
 	}
-	err := h.db.QueryRow(ctx, q, mcpHash(raw)).Scan(&t.ID, &t.UserID, &t.Name, &t.Prefix, &t.Scope, &t.Kind, &t.Created, &t.Expires, &last)
+	err := h.db.QueryRow(ctx, q, mcpHash(raw)).Scan(&t.ID, &t.UserID, &t.Name, &t.Prefix, &t.Scope, &t.Kind, &t.Created, &t.Expires, &last, &t.Setup)
 	if err != nil {
 		return mcpToken{}, nil, false
 	}
@@ -149,6 +150,12 @@ type MCPAccessData struct {
 	Section string
 	Sel     *mcpToken
 	Conn    mcpConnView
+
+	// Einrichten (mcp_setup.go): Haken wählbar, neuer Schlüssel damit, Änderungen mit „Zurücknehmen“.
+	CanSetup   bool
+	NewSetup   bool
+	Changes    []setupChangeView // nur neuer Rahmen
+	ChangesErr bool
 
 	Deletes     []mcpDeleteView // eigene Löschanträge der KI (nur neuer Rahmen)
 	DeletesOpen int
@@ -207,6 +214,7 @@ var mcpMsgs = map[string]string{
 	"del_sso":      "Bei „Nur SSO“ kann nur mit Kennwort-Ausnahme bestätigt werden. Nichts gelöscht.",
 	"del_busy":     "Gerade wird gebucht – bitte gleich noch einmal versuchen. Nichts gelöscht.",
 	"del_blocked":  "Auf der Aufgabe liegt gebuchte Zeit oder offene Arbeit vom Terminal. Nichts gelöscht.",
+	"set_undone":   "Änderung zurückgenommen.",
 	"saved":        "Gespeichert.",
 	"nohttps":      "Dafür braucht das PDH eine öffentliche https-Adresse (Einstellungen → E-Mail, „Adresse des PDH“).",
 }
@@ -222,7 +230,7 @@ func mcpEndpoint(r *http.Request) string {
 
 func (h *Handler) listMCPTokens(ctx context.Context, userID string) ([]mcpToken, error) {
 	q := `SELECT t.id::text, t.user_id::text, COALESCE(NULLIF(trim(u.first_name || ' ' || u.last_name), ''), u.username),
-		t.name, t.prefix, t.scope, t.kind, t.created_at, t.expires_at, t.last_used_at, t.revoked_at
+		t.name, t.prefix, t.scope, t.kind, t.created_at, t.expires_at, t.last_used_at, t.revoked_at, t.setup
 		FROM mcp_tokens t JOIN users u ON u.id = t.user_id`
 	args := []any{}
 	if !h.Mirror().On {
@@ -243,7 +251,7 @@ func (h *Handler) listMCPTokens(ctx context.Context, userID string) ([]mcpToken,
 	var out []mcpToken
 	for rows.Next() {
 		var t mcpToken
-		if err := rows.Scan(&t.ID, &t.UserID, &t.UserName, &t.Name, &t.Prefix, &t.Scope, &t.Kind, &t.Created, &t.Expires, &t.LastUsed, &t.Revoked); err != nil {
+		if err := rows.Scan(&t.ID, &t.UserID, &t.UserName, &t.Name, &t.Prefix, &t.Scope, &t.Kind, &t.Created, &t.Expires, &t.LastUsed, &t.Revoked, &t.Setup); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -267,7 +275,8 @@ func (h *Handler) mcpAdminAll(r *http.Request) bool {
 
 func (h *Handler) mcpAccessData(r *http.Request) MCPAccessData {
 	d := MCPAccessData{BaseData: h.baseData(r, "mcp", "KI-Zugang (MCP)", "KI-Zugang (MCP)"),
-		IsAdmin: h.mcpAdminAll(r), Endpoint: mcpEndpoint(r), CanWrite: h.hasPerm(r, permMCPWrite)}
+		IsAdmin: h.mcpAdminAll(r), Endpoint: mcpEndpoint(r), CanWrite: h.hasPerm(r, permMCPWrite),
+		CanSetup: h.hasPerm(r, permMCPSetup)}
 	d.Plain = strings.HasPrefix(d.Endpoint, "http://")
 	var err error
 	if d.Tokens, err = h.listMCPTokens(r.Context(), getUser(r).ID); err != nil {
@@ -286,6 +295,10 @@ func (h *Handler) mcpAccessData(r *http.Request) MCPAccessData {
 			if v.Open {
 				d.DeletesOpen++
 			}
+		}
+		if d.Changes, err = h.listSetupChanges(r); err != nil {
+			componentLog("mcp").Warn().Err(err).Msg("mcp: änderungen lesen")
+			d.ChangesErr = true
 		}
 	}
 	if d.IsAdmin {
@@ -420,6 +433,12 @@ func (h *Handler) MCPTokenCreateWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		scope = mcpScopeWrite
 	}
+	// „Einrichten“ ist ein eigener Haken und braucht das Recht mcp.setup.
+	setup := r.FormValue("setup") == "1"
+	if setup && !h.hasPerm(r, permMCPSetup) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
 	ctx := r.Context()
 	fail := func(msg string) {
 		d := h.mcpAccessData(r)
@@ -433,7 +452,7 @@ func (h *Handler) MCPTokenCreateWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// Zählen und Anlegen unter der Sperre der Person: gleichzeitiges Anlegen überschreitet
 	// die Höchstzahl nicht.
-	added, err := h.mcpInsertToken(ctx, u.ID, name, secret, scope, days)
+	added, err := h.mcpInsertToken(ctx, u.ID, name, secret, scope, days, setup)
 	if err != nil {
 		componentLog("mcp").Error().Err(err).Msg("zugangsschlüssel anlegen")
 		fail(mcpMsgs["error"])
@@ -445,12 +464,12 @@ func (h *Handler) MCPTokenCreateWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	componentLog("mcp").Info().Str("user", u.ID).Str("name", name).Str("art", scope).Int("tage", days).Msg("zugangsschlüssel angelegt")
 	d := h.mcpAccessData(r)
-	d.NewToken, d.NewName, d.NewScope = secret, name, scope
+	d.NewToken, d.NewName, d.NewScope, d.NewSetup = secret, name, scope, setup
 	w.Header().Set("Cache-Control", "no-store")
 	h.mcpShowPage(w, r, &d, "schluessel")
 }
 
-func (h *Handler) mcpInsertToken(ctx context.Context, userID, name, secret, scope string, days int) (bool, error) {
+func (h *Handler) mcpInsertToken(ctx context.Context, userID, name, secret, scope string, days int, setup ...bool) (bool, error) {
 	if scope != mcpScopeWrite {
 		scope = mcpScopeRead
 	}
@@ -470,9 +489,9 @@ func (h *Handler) mcpInsertToken(ctx context.Context, userID, name, secret, scop
 	if n >= mcpMaxActive {
 		return false, nil
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO mcp_tokens (user_id, name, token_hash, prefix, scope, expires_at)
-		VALUES ($1::uuid, $2, $3, $4, $5, now() + make_interval(days => $6))`,
-		userID, name, mcpHash(secret), secret[:len(mcpTokenPrefix)+4], scope, days); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO mcp_tokens (user_id, name, token_hash, prefix, scope, expires_at, setup)
+		VALUES ($1::uuid, $2, $3, $4, $5, now() + make_interval(days => $6), $7)`,
+		userID, name, mcpHash(secret), secret[:len(mcpTokenPrefix)+4], scope, days, len(setup) > 0 && setup[0]); err != nil {
 		return false, err
 	}
 	return true, tx.Commit(ctx)

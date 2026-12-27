@@ -10,6 +10,56 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.447] – 2026-12-26
+
+### Geändert
+- Wartungsaufträge mit gebuchter Zeit oder offener Arbeit am Terminal werden nicht mehr gelöscht; erst die Zeitbuchungen entfernen (und bei Bedarf neu buchen) bzw. die Arbeit beenden.
+- „Plan ruhen lassen“ lässt einen offenen Auftrag mit gebuchter Zeit oder offener Arbeit am Terminal stehen.
+
+### Behoben
+- Auf einen inzwischen gelöschten Wartungsauftrag wird keine Zeit mehr neu gebucht oder gestartet.
+
+## [0.82.446] – 2026-12-26
+
+### Neu
+- Dokumenten-Designer: Wiederholbereich – ein Rahmen mit Texten, Feldern und Linien wird je Zeile einer Tabelle einmal gedruckt, auch in mehreren Spalten nebeneinander und über mehrere Seiten.
+- Mehrere Seitenarten im Druck: Mit „Alle Seiten drucken“ erscheinen alle Seiten eines Dokuments, jede mit dem Kopf und Fuß ihres Masters (auch in Word und Excel); ältere Fassungen drucken wie bisher nur die erste Seite.
+- Dashboard-Widget „Vorlagen in Arbeit“: offene Entwürfe, die du gestalten darfst, und Vorlagen in Prüfung, die du freigeben darfst.
+
+### Geändert
+- Ausfüllformulare mit mehreren Seiten drucken jetzt alle ausgefüllten Seiten; PDF sowie ein neuer Word- oder Excel-Export können deshalb mehr Seiten haben als bisher.
+
+### Behoben
+- Bei Ausfüllformularen mit mehreren Seiten fehlten im PDF die Antworten ab der zweiten Seite.
+
+## [0.82.445] – 2026-12-26
+
+### Sicherheit
+- Rüstzeiten und Stillstände sieht nur noch, wer das Ansichtsrecht (oder Bearbeiten) in der Abteilung der Anlage hat oder beteiligt ist – bei Stillständen auch die Anlagenverantwortlichen.
+- Zeitbuchungen, Export, Anwesenheit, Protokolle und Projektbudget zeigen bei Vorgängen, die du nicht sehen darfst, „Vorgang einer anderen Abteilung“ statt des Titels; Zeiten und Summen bleiben gleich.
+- Lagerbewegungen folgen derselben Sicht wie die Vorgangslisten: Das Verbot an der Person gilt auch dort, Aufgaben verlangen das Ansichtsrecht oder die Beteiligung.
+- Die Zahlen je Kategorie zählen nur Vorgänge, die du sehen darfst; lassen sie sich nicht sicher zählen, werden sie ausgeblendet.
+- Auch die Karte „Zu bestätigen“, die Zeiten-Schnittstelle und die Anzeige „steht“ an Anlagen verraten nichts mehr über Vorgänge, die du nicht sehen darfst.
+
+### Behoben
+- Wer an einem Vorgang nur beteiligt ist oder ihn nur bearbeiten darf, findet jetzt auch Menüpunkt, Kacheln, Widgets, App-Liste, Suche und Copilot dazu.
+- Beteiligte sehen ihre Stillstände auch im klassischen Rahmen („Meine Stillstände“ unter der Auswertung).
+
+### Geändert
+- Die Vorgangslisten bleiben auch bei sehr vielen Vorgängen für Rollen mit Abteilung schnell.
+
+## [0.82.444] – 2026-12-26
+
+### Neu
+- KI-Zugang „Einrichten“: Die KI legt auf Wunsch Checklistenvorlagen, Wartungspläne, Kategorien, Rüst- und Stillstandsgründe, Rüsttasten, Meldetexte und Standard-Fristen an oder ändert sie – neue Wartungspläne sind dabei ausgeschaltet.
+- Seite KI-Zugang → „KI-Änderungen“: Jede Änderung der KI steht mit „Vorher → Nachher“ da und lässt sich 90 Tage lang zurücknehmen, solange seither niemand etwas geändert hat.
+- Wartungsplan ein- oder ausschalten und die Tage bis zum Archivieren kann die KI nur vorschlagen; übernommen wird unter „KI-Vorschläge“.
+- Dashboard-Kachel „KI-Änderungen“.
+- Auf einen freien Tag legt die KI keinen Wartungstermin; sie bekommt den Arbeitstag davor genannt.
+
+### Sicherheit
+- Neues Recht „KI-Zugang (MCP): Einrichten“ (nur an Rollen mit „Rollen verwalten“) und eigener Haken „Einrichten“ beim Anlegen eines Schlüssels bzw. beim Freigeben; vorhandene Zugänge bekommen ihn nicht. Zusätzlich gilt immer das Recht der jeweiligen Seite samt Abteilung.
+
 ## [0.82.443] – 2026-12-26
 
 ### Neu

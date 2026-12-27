@@ -56,8 +56,8 @@ func isoDay(s string) string {
 // downtimeSightIDs: Anlagen, deren Stillstände die Person sieht (Recht je Abteilung, Anlagen im Bau, Grenze des
 // Administrators). r ist nil, wenn sie gar keine sehen darf. Für die beiden Stillstands-Widgets.
 func (h *Handler) downtimeSightIDs(ctx context.Context, uid string) (r *http.Request, ids []string, scope *deptScope, err error) {
-	r, err = h.areaRequest(ctx, uid, permDowntimeView+"|"+permDowntimeEdit)
-	if r == nil || err != nil {
+	r, err = h.areaRequest(ctx, uid, "")
+	if r == nil || err != nil || !h.seesKind(r, "downtime") {
 		return nil, nil, nil, err
 	}
 	u := getUser(r)
@@ -67,8 +67,9 @@ func (h *Handler) downtimeSightIDs(ctx context.Context, uid string) (r *http.Req
 	}
 	scope = h.requestScope(r)
 	gi.withoutBlocked(scope)
+	own := h.downtimeEntryPlants(ctx, scope)
 	for id := range gi.infraSet(terminalSlide{}) {
-		if h.downtimeSees(u.ID, string(u.Role), gi.depts[id]) {
+		if own[id] || h.downtimeSees(u.ID, string(u.Role), gi.depts[id]) {
 			ids = append(ids, id)
 		}
 	}
@@ -118,11 +119,10 @@ func loadListDowntimes(h *Handler, ctx context.Context, uid string, _ WidgetInst
 // loadListSetups: laufende Rüstzeiten (und Ordnung & Sauberkeit), die älteste zuerst. Rot,
 // wenn die Höchstdauer überschritten ist.
 func loadListSetups(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
-	r, err := h.areaRequest(ctx, uid, permSetupView)
-	if r == nil || err != nil {
+	r, err := h.areaRequest(ctx, uid, "")
+	if r == nil || err != nil || !h.seesKind(r, setupRef) {
 		return []listItem(nil), err
 	}
-	u := getUser(r)
 	cond, args := sightSQL(h.requestScope(r), setupRef, "s", 0)
 	rows, err := h.db.Query(ctx, `SELECT s.id::text, s.number, COALESCE(i.name, ''), s.started_at,
 			COALESCE(NULLIF(s.button_name, ''), sr.name, ''), s.origin, s.max_minutes, s.kind
@@ -141,29 +141,20 @@ func loadListSetups(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 		started                       time.Time
 	}
 	var list []setupRow
-	var ids []string
 	for rows.Next() {
 		var s setupRow
 		if err := rows.Scan(&s.id, &s.number, &s.plant, &s.started, &s.name, &s.origin, &s.max, &s.kind); err != nil {
 			return nil, err
 		}
-		list, ids = append(list, s), append(ids, s.id)
+		list = append(list, s)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	rows.Close()
-	// Recht je Rüstzeit wie auf der Detailseite (Abteilung der Anlage, Anlagen im Bau)
-	check, ok := h.recordPermBatch(ctx, u.ID, string(u.Role), setupRef, ids)
-	if !ok {
-		check = func(id, perm string) bool { return h.hasPermRec(r, perm, setupRef, id) }
-	}
 	lang := ctxLang(ctx)
 	var out []listItem
 	for _, s := range list {
-		if !check(s.id, permSetupView) {
-			continue
-		}
 		now := time.Now()
 		it := listItem{Icon: recordIcon(setupRef), Title: joinSub(ruesten.Number(s.number), tr(lang, s.name)),
 			Sub: joinSub(s.plant, s.started.In(workLocation).Format("02.01.2006 15:04")), URL: "/setup/" + s.id,

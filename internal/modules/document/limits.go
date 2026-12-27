@@ -26,13 +26,19 @@ func CheckLimits(d Definition) error {
 	if len(d.Pages) > maxPages || len(d.Masters) > maxMasters {
 		return LimitError{fmt.Sprintf("Höchstens %d Seitenarten und %d Master je Dokument.", maxPages, maxMasters)}
 	}
-	n := 0
+	n, repeats := 0, 0
 	var bad error
 	check := func(els []protocol.Element) {
 		for _, e := range els {
 			n++
 			if len(e.Text) > maxTextLen {
 				bad = LimitError{fmt.Sprintf("Ein Text ist zu lang (höchstens %d Zeichen).", maxTextLen)}
+			}
+			if e.Cols < 0 || e.Cols > maxRepeatCols || !(e.Gap >= 0 && e.Gap <= maxRepeatGap) {
+				bad = LimitError{fmt.Sprintf("Ein Wiederholbereich hat höchstens %d Spalten und %d mm Abstand.", maxRepeatCols, maxRepeatGap)}
+			}
+			if e.Type == protocol.ElRepeat {
+				repeats++
 			}
 			for _, v := range []float64{e.X, e.Y, e.W, e.H} {
 				if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v > maxCoord {
@@ -61,6 +67,9 @@ func CheckLimits(d Definition) error {
 	}
 	if bad != nil {
 		return bad
+	}
+	if repeats > maxRepeats {
+		return LimitError{fmt.Sprintf("Höchstens %d Wiederholbereiche je Dokument.", maxRepeats)}
 	}
 	if n > maxObjects {
 		return LimitError{fmt.Sprintf("Zu viele Objekte (höchstens %d).", maxObjects)}

@@ -210,7 +210,8 @@ type budgetTime struct {
 	Cents             *int64 // nil = ohne Stundensatz
 	Person, Text, Ref string
 	RefTitle, RefID   string
-	Visible           bool // Einzelzeile darf gezeigt werden
+	UserID            string // wer gebucht hat
+	Visible           bool   // Einzelzeile darf gezeigt werden
 }
 
 type budgetMaterial struct {
@@ -497,9 +498,19 @@ func (h *Handler) loadBudget(r *http.Request, id string) (*budgetCalc, error) {
 		}
 		return title
 	}
+	var foreign []timeRecRef
+	for _, t := range c.Time {
+		if t.UserID != u.ID {
+			foreign = append(foreign, timeRecRef{t.Ref, t.RefID})
+		}
+	}
+	hidden := h.hiddenTimeRefs(r, foreign)
 	for i, t := range c.Time {
 		if t.Ref == "task" {
 			c.Time[i].RefTitle = title(t.RefID, t.RefTitle)
+		}
+		if t.UserID != u.ID && hidden[timeRecRef{t.Ref, t.RefID}] { // Text = Titel des Vorgangs
+			c.Time[i].Text, c.Time[i].RefTitle = tr(h.requestLang(r), msgForeignRecord), ""
 		}
 	}
 	for i, m := range c.Materials {
@@ -701,14 +712,14 @@ func budgetTimeLoad(ctx context.Context, tx pgx.Tx, f timeFilter, t budgetTarget
 	rows, err := tx.Query(ctx, `SELECT te.started_at, te.duration_min, `+budgetTimeCents+`,
 			TRIM(u.first_name || ' ' || u.last_name), COALESCE(te.description, ''), te.ref_type::text,
 			COALESCE(CASE te.ref_type::text WHEN 'task' THEN (SELECT x.title FROM tasks x WHERE x.id = te.ref_id) END, ''),
-			COALESCE(`+vis+`, false), te.ref_id::text
+			COALESCE(`+vis+`, false), te.ref_id::text, te.user_id::text
 		`+budgetTimeFrom()+`
 		ORDER BY te.started_at DESC, te.id DESC`, args...)
 	if err != nil {
 		return err
 	}
 	if c.Time, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (t budgetTime, err error) {
-		err = row.Scan(&t.At, &t.Min, &t.Cents, &t.Person, &t.Text, &t.Ref, &t.RefTitle, &t.Visible, &t.RefID)
+		err = row.Scan(&t.At, &t.Min, &t.Cents, &t.Person, &t.Text, &t.Ref, &t.RefTitle, &t.Visible, &t.RefID, &t.UserID)
 		return
 	}); err != nil {
 		return err

@@ -72,24 +72,24 @@ Abteilungssicht wirkt (`sightCond`, `allowedIDsFor`, `recordInScope`) und in `ca
   (`grantViewsRole`, `grantViews`, `matEnv.allView`).
 - Keine Migration, kein neues Recht (Entscheidung Frage 5).
 
-## Offen (Folgepaket)
+## Folgepaket (gebaut 26.12.2026)
 
-1. Rüstzeiten und Stillstände: Liste wie Detailseite, „beteiligt“ angleichen (Gruppe bei Rüstzeiten,
-   Verantwortliche bei Stillständen).
-2. Titel des Vorgangs in Zeitbuchungen (`time_list.go`).
-3. Lagerbewegungen (`movement_ref.go`): eigene Abfrage – kennt „Wartung abschließen“ und das Verbot an
-   der Person nicht, Aufgaben noch ohne `tasks.view` (`appViewPerm["task"] = ""`).
-4. Zahlen bei Kategorien und Partner-Auswahl (`categories.go`, `partners.go`).
-5. Stellen, die zusätzlich das Recht „irgendwo“ verlangen (Menü, Kacheln, Suche, App-Liste,
-   Copilot): wer nur beteiligt ist oder nur bearbeiten darf, sieht dort weniger als in den Listen.
-6. Browserprüfung.
-7. Die Abteilungsbedingung der Rolle (`sightCondTable`) nutzt noch „NOT EXISTS“ je Zeile (schon
-   vorher so) – bei sehr vielen Vorgängen für Rollen mit Abteilung prüfen.
-8. Textvorschläge (`suggest.go`) stammen weiter aus allen Störungen und Tickets. Der Index fasst
-   Wendungen und Folgewörter ohne Kennungen zusammen; ein Filtern je Anfrage hieße, je Person alle
-   sichtbaren Kennungen zu laden und je Eintrag mitzuführen – zu teuer (galt schon vorher für die
-   Abteilung der Rolle).
-9. Die Sicht (`deptScopeForErr`) wird je Prüfung neu gebildet; je Anfrage zwischenspeichern.
+- Rüstzeiten und Stillstände stehen in `workViewPerms` (Ansicht oder Bearbeiten in der Abteilung der
+  Anlage, sonst beteiligt); bei Stillständen sehen auch die (geerbten) Anlagenverantwortlichen
+  (`scopeView`, nur Sicht). Rüstzeiten haben keine Gruppe – dort war nichts zu ergänzen.
+  Die Stillstands-Auswertung rechnet weiter nur über Anlagen mit Recht.
+- Titel fremder Vorgänge: `time_titles.go` (Zeitliste, Export, Baum, Ziel, Tagesleiste, Anwesenheit,
+  Protokoll, Projektbudget).
+- Lagerbewegungen: je Art die Bedingung aus `sightCond` mit Kennungen als Literalen (`movement_ref.go`).
+- Kategorie-Zahlen über dieselbe Sicht; die Partner-Zahlen und -Auswahlen gingen schon über `sightCond`.
+- Menü, Kacheln, Widgets, App, Messenger, KI-Zugang-Sichtbarkeit und Copilot: `view_menu.go`
+  (`seesKind`). Rechte zum Anlegen und Ändern sind unverändert.
+- Abteilung der Rolle als `IN`/`NOT IN` statt `EXISTS` je Zeile: 50 000 Störungen, 2 000 Anlagen,
+  20 Abteilungen: 1 228 ms → 17 ms. Menüprüfung für eine Person ohne Recht und Beteiligung: 8 ms je Art.
+- Sicht je lesender Anfrage zwischengespeichert (`scope_cache.go`, höchstens 5 s).
+
+Offen: Browserprüfung. Textvorschläge (`suggest.go`) stammen weiter aus allen Störungen und Tickets
+(der Index fasst Wendungen ohne Kennungen zusammen; Filtern je Anfrage wäre zu teuer).
 
 ## Vor dem Einspielen (Pflicht)
 
@@ -101,7 +101,9 @@ WITH arten(art, keys) AS (VALUES
   ('faults', ARRAY['faults.view','faults.edit','faults.resolve','faults.admin']),
   ('tickets', ARRAY['tickets.view','tickets.edit','tickets.resolve','tickets.admin']),
   ('tasks', ARRAY['tasks.view','tasks.edit','tasks.admin']),
-  ('maintenance', ARRAY['maintenance.view','maintenance.edit','maintenance.complete','maintenance.admin']))
+  ('maintenance', ARRAY['maintenance.view','maintenance.edit','maintenance.complete','maintenance.admin']),
+  ('setup', ARRAY['setup.view','setup.edit']),
+  ('downtime', ARRAY['downtime.view','downtime.edit']))
 SELECT r.key AS rolle, a.art,
        (SELECT count(*) FROM users u WHERE u.role::text = r.key AND u.active) AS aktive_benutzer
   FROM roles r CROSS JOIN arten a

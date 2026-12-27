@@ -284,7 +284,7 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 	if !h.calendarObligationLayer(r) {
 		delete(d.Show, "obligation")
 	}
-	if !guest && !h.hasPerm(r, "maintenance.view") {
+	if !guest && !h.viewCan(r, "maintenance.view") {
 		delete(d.Show, "maintenance_planned")
 	}
 	viewAll := h.canAbsenceViewAll(r)

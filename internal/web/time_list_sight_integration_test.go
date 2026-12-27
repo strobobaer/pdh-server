@@ -202,6 +202,12 @@ func TestTimeListConstructionSightViaRecord(t *testing.T) {
 		_, _ = e.pool.Exec(context.Background(), `UPDATE infrastructure SET construction_project_id = NULL, construction_since = NULL WHERE id = $1::uuid`, linie)
 	})
 	e.exec(`INSERT INTO project_members (project_id, user_id) VALUES ($1::uuid, $2::uuid)`, project, member)
+	// Titel fremder Vorgänge stehen nur bei denen, die die Vorgänge selbst sehen
+	for _, uid := range []string{lead, boss, member} {
+		for _, p := range []string{"faults.view", "tickets.view", "tasks.view", "maintenance.view"} {
+			e.grant(uid, p, "", true)
+		}
+	}
 	e.warm()
 
 	mark := "TVX" + e.sfx

@@ -11,6 +11,9 @@ import (
 func TestTimeDayPendingSuggestions(t *testing.T) {
 	w := newTWEnv(t)
 	u, col, other := w.person("ztdp"), w.person("ztdpc"), w.person("ztdpo")
+	// die Vorschläge hängen an keinem vorhandenen Ticket: ihren Text sieht nur, wer alle Tickets sieht
+	w.grant(u, "tickets.view", "", true)
+	w.warm()
 	mine := w.entry(u, "Meins", tdAt(2, 8, 0), tptr(tdAt(2, 9, 0)))
 	sugg := w.entry(u, "Vorschlag", tdAt(5, 13, 0), tptr(tdAt(5, 14, 30)))
 	foreign := w.entry(other, "Fremder Vorschlag", tdAt(5, 13, 0), tptr(tdAt(5, 14, 0)))

@@ -124,6 +124,7 @@ var Excluded = map[string]string{
 	"legal_proposals.source_id":            "Rechtsquelle eines Vorschlags, kein Vorgang",
 	"planned_stop_answers.record_id":       "Gemerktes „Nein“ zum geplanten Stillstand (Wartung, Aufgabe), kein Verweis",
 	"sync_comment_imports.comment_id":      "Kommentare behalten ihre Kennung (Kommentar bzw. Verlaufseintrag); target wird bei Rüstzeit, Ordnung & Sauberkeit und Stillstand „comment“",
+	"mcp_setup_changes.record_id":          "Rücknahme-Verlauf von „Einrichten“ (KI-Zugang): Kennung eines Stammdatensatzes (Checkliste, Plan, Kategorie, Grund, Taste, Meldetext), nie eines Vorgangs",
 	"mcp_delete_requests.record_id":        "Löschantrag des KI-Zugangs (nur Aufgaben, gilt 24 Stunden), kein Verweis",
 	"mcp_delete_requests.record_type":      "Löschantrag des KI-Zugangs, siehe mcp_delete_requests.record_id",
 	"field_sets.module":                    "Feldsatz-Definition, kein Datensatz",

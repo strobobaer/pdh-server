@@ -33,6 +33,7 @@ func (h *Handler) GuardAPI(u *users.Handler, i *infrastructure.Handler, t *timet
 	i.TreeFor = h.InfraAPITree // Anlagen im Bau in der Anlagen-Auswahl (construction_tree.go)
 	i.ListFor, i.StatsFor = h.APIInfraList, h.APIInfraStats
 	t.ExportName = h.constructionExportName
+	t.MaskEntries = h.apiTimeMask
 	t.DeleteOther = h.apiTimeDeleteOther
 	t.DeleteOwnAllowed, t.StartAllowed = h.apiTimeOwnDelete, h.apiTimeStart
 	a.WriteAllowed, a.ListAllowed, a.DeleteAllowed = h.apiAttachmentWrite, h.apiAttachmentList, h.apiAttachmentDelete
@@ -62,6 +63,21 @@ func (h *Handler) apiReq(r *http.Request, noPerm string) (req *http.Request, cod
 		return nil, http.StatusInternalServerError, "angemeldete person nicht lesbar"
 	}
 	return r.WithContext(context.WithValue(r.Context(), "user", u)), 0, ""
+}
+
+// apiTimeMask: eigene Buchungen der Schnittstelle wie in der Oberfläche (time_titles.go). Ohne
+// lesbare Person bleiben die Texte der unbestätigten Vorschläge weg.
+func (h *Handler) apiTimeMask(r *http.Request, entries []*timetracking.TimeEntry) {
+	req, code, _ := h.apiReq(r, apiNoPerm)
+	if code != 0 {
+		for _, e := range entries {
+			if e != nil && e.Pending {
+				e.Description = ""
+			}
+		}
+		return
+	}
+	h.maskTimeEntries(req, entries)
 }
 
 // ── Benutzer: dieselben Regeln wie in der Benutzerverwaltung (UserSaveWeb, UserDeactivateWeb) ──

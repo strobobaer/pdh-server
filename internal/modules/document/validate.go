@@ -156,7 +156,7 @@ var placeholderRe = regexp.MustCompile(`\{([a-zA-Z_][a-zA-Z0-9_]*)\}`)
 
 var allowedElements = []string{protocol.ElText, protocol.ElField, protocol.ElTable, protocol.ElKPI, protocol.ElImage,
 	protocol.ElPhotos, protocol.ElLine, protocol.ElBox, protocol.ElSignature,
-	protocol.ElDocHeader, protocol.ElHistory, protocol.ElPageNumber, protocol.ElDate}
+	protocol.ElDocHeader, protocol.ElHistory, protocol.ElPageNumber, protocol.ElDate, protocol.ElRepeat}
 
 // Validate prüft eine Definition gegen die Art. Leer = in Ordnung.
 func Validate(k Kind, d Definition) []Problem {
@@ -224,6 +224,11 @@ func Validate(k Kind, d Definition) []Problem {
 			add(p, "Kopf und Fuß dieses Dokuments steuern die Angaben im Dokument selbst; Master-Elemente gibt es hier nicht.")
 		}
 		checkMasterDesign(m, p, add)
+		for _, e := range append(append([]protocol.Element(nil), m.Header...), m.Footer...) {
+			if e.Type == protocol.ElRepeat {
+				add(p, "Ein Wiederholbereich gehört in den Inhalt, nicht in Kopf oder Fuß.")
+			}
+		}
 		checkElements(info, d.Format, m.Margin, m.Header, p+".header", add)
 		checkElements(info, d.Format, m.Margin, m.Footer, p+".footer", add)
 	}
@@ -240,6 +245,7 @@ func Validate(k Kind, d Definition) []Problem {
 			}
 		}
 		checkElements(info, d.Format, margin, pg.Body, p+".body", add)
+		checkRepeats(info, d, pg, p+".body", add)
 	}
 	if prof, ok := ProfileFor(k); ok {
 		ids := map[string]bool{}
@@ -329,7 +335,12 @@ func checkElements(info KindInfo, f Format, margin float64, els []protocol.Eleme
 	if len(info.Elements) > 0 {
 		allowed = info.Elements
 	}
+	owner := protocol.RepeatOf(els)
 	for i, e := range els {
+		cat := cat
+		if j := owner[i]; j >= 0 { // im Wiederholbereich zählen auch die Spalten seiner Quelle
+			cat = withColumns(cat, els[j].Source)
+		}
 		p := fmt.Sprintf("%s[%d]", path, i)
 		if e.Type == ElPlanGrid && info.Class == ClassShift {
 			continue // Größe und Lage bestimmt der Zeichner

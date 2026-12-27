@@ -28,6 +28,16 @@ type Letterhead struct {
 // WithLetterhead liefert die Vorlage mit dem Firmenkopf nach der Wahl des Dokuments. Ein Dokumentenkopf (ISO) bleibt
 // oberhalb erhalten.
 func (t Template) WithLetterhead(l Letterhead) Template {
+	if len(t.More) > 0 { // jede weitere Seitenart bekommt denselben Firmenkopf
+		more := make([]PageSet, len(t.More))
+		for i, ps := range t.More {
+			page := t.page(ps)
+			page.More = nil
+			more[i] = page.WithLetterhead(l).pageSet()
+			more[i].Body = ps.Body
+		}
+		t.More = more
+	}
 	switch t.HeadMode {
 	case FrameCompany, FrameNone:
 		var head []Element

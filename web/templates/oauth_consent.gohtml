@@ -68,6 +68,7 @@ button.primary,a.btn.primary{background:var(--accent);border-color:var(--accent)
     <form method="post" action="/oauth/consent" autocomplete="off">
       <input type="hidden" name="anfrage" value="{{.Ref}}">
       {{if .CanWrite}}<label class="check"><input type="checkbox" name="write" value="1"><span>{{t "Anlegen und ändern erlauben (nur mit deinen Rechten, gelöscht wird nie)"}}</span></label>{{end}}
+      {{if .CanSetup}}<label class="check"><input type="checkbox" name="setup" value="1"><span>{{t "Einrichten erlauben: Checklisten, Wartungspläne, Kategorien und Kataloge anlegen und ändern (nur mit deinen Rechten)"}}</span></label>{{end}}
       <label for="pw">{{t "Zur Bestätigung dein PDH-Kennwort"}}</label>
       <input id="pw" type="password" name="password" autocomplete="current-password">
       <div class="btns">

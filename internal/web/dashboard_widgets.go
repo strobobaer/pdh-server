@@ -95,6 +95,7 @@ var widgetDefs = []WidgetDef{
 	{Type: "list_projects", Name: "Offene Projekte", Kind: "project", Category: catLists, Size: 2, Perm: permProjectsView, Refresh: 300, Empty: "Keine offenen Projekte.", Desc: "Nicht abgeschlossene Projekte, der nächste Endtermin zuerst", load: loadListProjects},
 	{Type: "stat_tailnet", Name: "Tailnet-Zugang", icon: "ti-world-share", Category: catStats, Size: 1, Perm: permNetwork, Refresh: 300, Desc: "Ob dieser Server über Tailscale mit https erreichbar ist", load: loadStatTailnet},
 	{Type: "stat_mcp", Name: "KI-Zugang", icon: "ti-plug-connected", Category: catStats, Size: 1, Perm: permMCPUse + "|" + permMCPAdmin, Refresh: 600, Desc: "Deine gültigen Zugänge für KI-Werkzeuge (Claude-Verbindungen und Schlüssel), mit Hinweis vor dem Ablauf und bei wartenden Löschanträgen", load: loadStatMCP},
+	{Type: "stat_mcp_setup", Name: "KI-Änderungen", icon: "ti-arrow-back-up", Category: catStats, Size: 1, Perm: permMCPSetup, Refresh: 600, Desc: "Was die KI beim Einrichten in deinem Namen geändert hat – mit „Zurücknehmen“ auf der Seite KI-Zugang", load: loadStatMCPSetup},
 	{Type: "stat_users", Name: "Aktive Benutzer", icon: "ti-users", Category: catStats, Size: 1, Perm: permUsersManage, Refresh: 600, Desc: "Aktive Konten, davon deaktiviert", load: loadStatUsers},
 	{Type: "stat_users_never", Name: "Nie angemeldet", icon: "ti-user-off", Category: catStats, Size: 1, Perm: permUsersManage, Refresh: 600, Desc: "Aktive Personen, die sich noch nie angemeldet haben", load: loadStatUsersNever},
 	{Type: "list_users_open", Name: "Benutzer: offene Punkte", icon: "ti-user-question", Category: catLists, Size: 2, Perm: permUsersManage, Refresh: 600, Empty: "Bei allen Personen ist alles eingetragen.", Desc: "Aktive Personen ohne Abteilung, ohne Rolle oder nie angemeldet", load: loadListUsersOpen},
@@ -105,6 +106,7 @@ var widgetDefs = []WidgetDef{
 	{Type: "list_log_errors", Name: "Fehler im Protokoll", icon: "ti-file-analytics", Category: catLists, Size: 2, Perm: permSystemLogs, Refresh: 300, Single: true, Desc: "Anzahl und neueste Fehler der letzten 24 Stunden aus PDH und den Diensten am Server – nur für Administratoren mit dem Recht „Server-Protokoll ansehen“", load: loadListLogErrors},
 	{Type: "list_device_errors", Name: "Geräte mit Fehlermeldungen heute", icon: "ti-alert-circle", Category: catLists, Size: 2, Perm: permITMessages, Refresh: 300, Single: true, Empty: "Heute hat kein Gerät einen Fehler gemeldet.", Desc: "IT-Geräte, die seit Mitternacht Fehler gemeldet haben (Syslog), die meisten zuerst", load: loadListDeviceErrors},
 	{Type: "list_protocols", Name: "Protokolle zur Freigabe", icon: "ti-file-certificate", Category: catLists, Size: 2, Perm: permFormsView, Refresh: 300, Empty: "Nichts wartet auf deine Freigabe.", Desc: "Protokoll-Entwürfe, die du freigeben darfst: Wartung, Zeit, Wochenbericht und Vorgangsplanung", load: loadListProtocols},
+	{Type: "list_doc_drafts", Name: "Vorlagen in Arbeit", icon: "ti-edit", Category: catLists, Size: 2, Perm: permFormsView, Refresh: 300, Empty: "Keine Vorlage wartet auf dich.", Desc: "Vorlagen mit offenem Entwurf, die du gestalten darfst, und solche in Prüfung, die du freigeben darfst", load: loadListDocDrafts},
 	{Type: "list_form_drafts", Name: "Meine Formular-Entwürfe", icon: "ti-forms", Category: catLists, Size: 2, Perm: permFormsView, Refresh: 120, Empty: "Keine offenen Entwürfe.", Desc: "Deine angefangenen Ausfüllformulare, auch die aus der PDH-App, die noch nicht abgegeben sind", load: loadListFormDrafts},
 	{Type: "list_lab", Name: "Offene Prüfaufträge", icon: "ti-flask", Category: catLists, Size: 2, Perm: permLabView, Refresh: 300, Empty: "Keine offenen Prüfaufträge.", Desc: "Prüfaufträge im Labor, die noch nicht bewertet sind, der nächste Termin zuerst", load: loadListLab},
 	{Type: "list_obligations", Name: "Fällige Prüfpflichten", icon: "ti-clipboard-check", Category: catLists, Size: 2, Perm: "infrastructure.view|infrastructure.edit|infrastructure.obligations", Refresh: 600, Empty: "Keine Prüfung fällig.", Desc: "Prüfungen und Nachweise an Anlagen, die überfällig sind oder bald fällig werden", load: loadListObligations},
@@ -300,6 +302,7 @@ type WidgetCatalogGroup struct {
 
 func (h *Handler) canFn(r *http.Request) func(string) bool {
 	u := getUser(r)
+	seen := map[string]bool{}
 	return func(perm string) bool {
 		if perm == permSystemLogs { // wie die Protokollseite: zusätzlich Administrator
 			return h.canViewLogs(r)
@@ -307,7 +310,17 @@ func (h *Handler) canFn(r *http.Request) func(string) bool {
 		if perm == permLoadView { // wie die Seite: überall und nie in der Kurzsitzung am Leitstand
 			return h.canViewLoad(r)
 		}
-		return widgetPermOK(perm, func(p string) bool {
+		// „!“ davor: es braucht das Recht selbst (Schnellaktionen zum Anlegen)
+		list, raw := strings.CutPrefix(perm, "!")
+		return widgetPermOK(list, func(p string) bool {
+			if kind := viewPermKinds[p]; kind != "" && !raw {
+				v, ok := seen[kind]
+				if !ok {
+					v = h.seesKind(r, kind)
+					seen[kind] = v
+				}
+				return v
+			}
 			return h.rbac != nil && h.rbac.HasPermissionForUser(u.ID, string(u.Role), p)
 		})
 	}
@@ -822,8 +835,8 @@ func loadQuickActions(_ *Handler, ctx context.Context, _ string, _ WidgetInstanc
 		perm string
 	}{
 		{quickAction{"Neu anlegen", "ti-square-rounded-plus", "/assignments/new", "accent", "any"}, ""},
-		{quickAction{"Störung melden", recordIcon("fault"), "/faults?create=fault", "red", "fault"}, "faults.view"},
-		{quickAction{"Ticket anlegen", recordIcon("ticket"), "/tickets?create=ticket", "blue", "ticket"}, "tickets.view"},
+		{quickAction{"Störung melden", recordIcon("fault"), "/faults?create=fault", "red", "fault"}, "!faults.view|faults.edit"},
+		{quickAction{"Ticket anlegen", recordIcon("ticket"), "/tickets?create=ticket", "blue", "ticket"}, "!tickets.view|tickets.edit"},
 		{quickAction{"Idee einreichen", recordIcon("kvp"), "/kvp?tab=ideas&create=1", "green", ""}, ""},
 		{quickAction{"Rüstzeit erfassen", recordIcon("setup"), "/setup/new", "amber", ""}, permSetupEdit},
 		{quickAction{"Zeit erfassen", "ti-clock-play", "/time", "green", ""}, ""},

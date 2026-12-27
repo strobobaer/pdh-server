@@ -846,6 +846,8 @@ document.getElementById('start-form').addEventListener('submit', async function(
 
 // ── Tätigkeit (Kostenstellen) ───────────────────────────────
 window.teAct = { {{range .Entries}}{{if .ActivityID}}"{{.ID}}": "{{.ActivityID}}", {{end}}{{end}}{{range .PendingEntries}}{{if .ActivityID}}"{{.ID}}": "{{.ActivityID}}", {{end}}{{end}} };
+// Einträge mit verborgenem Titel: beim Bearbeiten nie einen Ersatztext senden
+window.teMasked = { {{range .PendingEntries}}{{if .Masked}}"{{.ID}}": true, {{end}}{{end}}{{range .Entries}}{{if .Masked}}"{{.ID}}": true, {{end}}{{end}} };
 // ── Anlage/Kostenstelle im Fenster „Eintrag bearbeiten“ ──────
 // k = Art des Ziels (plant, it_asset, other, leer = Vorgang), i = Anlage, n = Name der Anlage
 window.teInfra = { {{range .Entries}}"{{.ID}}": {k: "{{.TargetKind}}", i: "{{.InfraID}}", n: "{{.InfraName}}"}, {{end}}{{range .PendingEntries}}"{{.ID}}": {k: "{{.TargetKind}}", i: "{{.InfraID}}", n: "{{.InfraName}}"}, {{end}} };
@@ -884,6 +886,7 @@ function teAppendActivity(fd, prefix) {
   fd.append('activity_id', sel.value);
   // „Sonstiges“ ohne Text: Tätigkeit als Beschreibung
   var tk = fd.get('target_kind');
+  if (prefix === 'edit' && (window.teMasked || {})[document.getElementById('edit-id').value]) return;
   if (sel.value && (!tk || tk === 'other') && !fd.get('description').trim()) fd.set('description', sel.selectedOptions[0].text);
 }
 

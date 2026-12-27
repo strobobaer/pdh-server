@@ -185,6 +185,9 @@ type Definition struct {
 	Header  HeaderSpec `json:"doc_header"`
 	Masters []Master   `json:"masters"`
 	Pages   []Page     `json:"pages"`
+	// AllPages: alle Seitenarten drucken, jede mit ihrem Master. Fehlt es (alle früheren Revisionen), druckt nur die erste.
+	// Ausfüllformulare drucken immer alle Seiten mit Inhalt (print.go).
+	AllPages bool `json:"all_pages,omitempty"`
 	Locked  []string   `json:"locked,omitempty"`
 	Plan    *PlanSpec  `json:"plan,omitempty"` // nur Schichtplan (Sonderobjekt „Planraster“)
 	Mail    *MailSpec  `json:"mail,omitempty"` // nur Mail-Vorlagen
@@ -212,37 +215,6 @@ func nz(e []protocol.Element) []protocol.Element {
 		return []protocol.Element{}
 	}
 	return e
-}
-
-// ProtocolTemplate liefert die Vorlage für den Protokoll-Zeichner (erster Master, erste Seite).
-func (d Definition) ProtocolTemplate(key string, k protocol.Kind, name string) (protocol.Template, error) {
-	if len(d.Masters) == 0 || len(d.Pages) == 0 {
-		return protocol.Template{}, errors.New("die Definition hat keinen Master oder keine Seite")
-	}
-	m := d.Masters[0]
-	for _, mm := range d.Masters {
-		if mm.Key == d.Pages[0].Master {
-			m = mm
-		}
-	}
-	header, headerH, docH := m.Header, m.HeaderH, 0.0
-	if h, ok := docHeaderHeight[d.Header.Style]; ok {
-		// Dokumentenkopf: eigener Block ganz oben, der bisherige Kopf rückt darunter.
-		style := protocol.Style{}
-		if d.Header.Style == HeaderCompact {
-			style.Align = "compact"
-		}
-		header = []protocol.Element{{Type: protocol.ElDocHeader, X: 0, Y: 0, W: 210 - 2*m.Margin, H: h, Style: style}}
-		for _, e := range m.Header {
-			e.Y += h + 2
-			header = append(header, e)
-		}
-		headerH += h + 2
-		docH = h
-	}
-	return protocol.Template{Key: key, Kind: k, Name: name, Margin: m.Margin, HeaderH: headerH, FooterH: m.FooterH,
-		Header: header, Body: d.Pages[0].Body, Footer: m.Footer,
-		HeadMode: d.HeadMode, FootMode: d.FootMode, DocHeaderH: docH, Landscape: d.Format.Orientation == "L"}, nil
 }
 
 // docHeaderHeight: Höhe des Dokumentenkopfs je Stil in mm.

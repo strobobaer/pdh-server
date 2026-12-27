@@ -686,6 +686,7 @@ type mcpProposalRow struct {
 	Payload                                       fieldsetProposal
 	Map                                           *syncMapProposal
 	Profile                                       *extsync.Profile // nil = gelöscht
+	Setup                                         *setupProposal   // nur kind „setup“
 	Created, Expires                              time.Time
 	AppliedAt                                     *time.Time
 	AppliedByName                                 string
@@ -725,6 +726,9 @@ func (h *Handler) loadMCPProposal(ctx context.Context, id string) (*mcpProposalR
 				p.Profile, err = nil, nil
 			}
 		}
+	case mcpProposalSetup:
+		p.Setup = &setupProposal{}
+		err = json.Unmarshal(payload, p.Setup)
 	default:
 		err = errMCPProposalGone
 	}
@@ -758,7 +762,7 @@ type mcpProposalFieldView struct {
 // mcpProposalAccess: darf die Person diesen Vorschlag ansehen? Die Regel steht in
 // mcpProposalVisible (mcp_proposals.go) und gilt ebenso für die Liste „KI-Vorschläge“.
 func (h *Handler) mcpProposalAccess(r *http.Request, p *mcpProposalRow) bool {
-	return h.mcpProposalVisible(r, p.Kind, p.UserID, p.Profile != nil, mcpSyncDeptOf(p.Profile))
+	return h.mcpProposalVisible(r, p.Kind, p.UserID, p.Profile != nil, mcpSyncDeptOf(p.Profile), p.LinkRef)
 }
 
 func (h *Handler) renderMCPProposal(w http.ResponseWriter, r *http.Request, p *mcpProposalRow, status int, name, errText string) {
@@ -820,6 +824,10 @@ func (h *Handler) MCPProposalPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if p.Kind == mcpProposalSyncMap {
 		h.renderSyncMapProposal(w, r, p, http.StatusOK, nil, "")
+		return
+	}
+	if p.Kind == mcpProposalSetup {
+		h.renderSetupProposal(w, r, p, http.StatusOK, "")
 		return
 	}
 	h.renderMCPProposal(w, r, p, http.StatusOK, "", "")
@@ -937,6 +945,10 @@ func (h *Handler) MCPProposalDiscardWeb(w http.ResponseWriter, r *http.Request) 
 	fail := func(status int, msg string) {
 		if p.Kind == mcpProposalSyncMap {
 			h.renderSyncMapProposal(w, r, p, status, nil, msg)
+			return
+		}
+		if p.Kind == mcpProposalSetup {
+			h.renderSetupProposal(w, r, p, status, msg)
 			return
 		}
 		h.renderMCPProposal(w, r, p, status, "", msg)

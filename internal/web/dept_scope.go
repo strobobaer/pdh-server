@@ -64,8 +64,9 @@ type scopeTable struct {
 
 // scopeView: je Tabelle weitere Personen, die r nur sehen (keine Beteiligung, kein Bearbeiten).
 // Projekte: die Mitgliederliste (Projektmodus B1, project_members.go) – people ∪ view ist dieselbe
-// Menge wie die Sicht project_people.
+// Menge wie die Sicht project_people. Stillstände: die (auch geerbten) Verantwortlichen der Anlage.
 var scopeView = map[string]string{
+	"downtimes": `r.infrastructure_id IN (SELECT infrastructure_id FROM infrastructure_responsible WHERE responsible_to = $1::uuid)`,
 	"projects": `EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = r.id AND pm.user_id = $1::uuid)`,
 }
 
@@ -205,9 +206,10 @@ func sightCondTable(s *deptScope, st scopeTable, exempt bool, alias string, n in
 		if deps == nil {
 			deps = []string{}
 		}
+		// als IN / NOT IN (einmal gelesen), nicht EXISTS je Zeile: infrastructure_department ist rekursiv
 		cond := fmt.Sprintf(`(%[1]s.infrastructure_id IS NULL
-	   OR NOT EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = %[1]s.infrastructure_id)
-	   OR EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = %[1]s.infrastructure_id AND idp.department_id::text = ANY($%[2]d))`, alias, ph(deps))
+	   OR %[1]s.infrastructure_id NOT IN (SELECT idp.infrastructure_id FROM infrastructure_department idp WHERE idp.infrastructure_id IS NOT NULL)
+	   OR %[1]s.infrastructure_id IN (SELECT idp.infrastructure_id FROM infrastructure_department idp WHERE idp.department_id::text = ANY($%[2]d))`, alias, ph(deps))
 		if st.people != "" {
 			cond += "\n\t   OR " + scopePeople(st, alias, pUser)
 		}
@@ -293,6 +295,11 @@ func (h *Handler) deptScopeFor(ctx context.Context, userID, roleKey string) *dep
 // Bau-Sperre (ohne Abteilungsgrenze der Rolle, Vorgänge nur noch für Beteiligte) zurück; ohne
 // Einschränkung nil.
 func (h *Handler) deptScopeForErr(ctx context.Context, userID, roleKey string) (*deptScope, error) {
+	return cachedScope(ctx, userID, roleKey, func() (*deptScope, error) { return h.buildDeptScope(ctx, userID, roleKey) })
+}
+
+// buildDeptScope bildet die Sicht neu (deptScopeForErr hält sie je Anfrage).
+func (h *Handler) buildDeptScope(ctx context.Context, userID, roleKey string) (*deptScope, error) {
 	s, err := h.roleScopeForErr(ctx, userID, roleKey)
 	if h.db == nil {
 		return s, err
@@ -680,6 +687,7 @@ func kvpAttachmentTarget(path string) string {
 // Vorgaengen ausserhalb der eigenen Abteilung (Web-Oberflaeche).
 func (h *Handler) DepartmentScopeMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = withScopeCache(r)
 		if refType, id, ok := scopeTarget(r.URL.Path); ok {
 			if s := h.requestScope(r); s != nil {
 				// zuerst die Bau-Sperre (eigene Meldung), dann die Abteilung
@@ -752,6 +760,7 @@ func (h *Handler) APIDepartmentScope(inner http.Handler) http.Handler {
 	named := h.constructionNamesAPI(inner)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		next := inner // je Anfrage
+		r = withScopeCache(r)
 		path := strings.TrimPrefix(r.URL.Path, "/api/v1")
 		// Administrator mit Stammabteilung (admin_home_gate.go): handelnde Person und Abteilungsgrenze für alle Wege
 		r = h.withAPIAdminActor(r)

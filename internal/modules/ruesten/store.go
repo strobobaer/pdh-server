@@ -10,25 +10,30 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Store speichert Rüstzeiten, Gründe, Rüsttasten und die globalen Werte.
 // Bewusst ohne Auslöser auf setup_times: Rüstzeiten erzeugen keine
 // Benachrichtigungen (record_change_queue).
 type Store struct {
-	DB  *pgxpool.Pool
+	DB  DB
 	Now func() time.Time // Uhr; in Tests ersetzbar
 }
 
 // NewStore legt einen Speicher auf dem Datenbankpool an.
-func NewStore(db *pgxpool.Pool) *Store { return &Store{DB: db, Now: time.Now} }
+func NewStore(db DB) *Store { return &Store{DB: db, Now: time.Now} }
 
 func (s *Store) now() time.Time {
 	if s.Now != nil {
 		return s.Now()
 	}
 	return time.Now()
+}
+
+// DB: Pool oder Transaktion des Aufrufers.
+type DB interface {
+	dbq
+	Begin(ctx context.Context) (pgx.Tx, error)
 }
 
 // dbq ist der gemeinsame Teil von Pool und Transaktion.

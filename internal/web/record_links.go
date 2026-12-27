@@ -129,7 +129,7 @@ var historyModules = map[string]historyModule{
 	"part": historyModuleOf("part", func(h *Handler, r *http.Request, id string) bool { return h.canSeePart(r, id) }),
 	// Rüstzeit: SetupDetailPage (setup_pages.go) – permSetupView in der Abteilung der Rüstzeit
 	"setup": historyModuleOf("setup", func(h *Handler, r *http.Request, id string) bool {
-		return h.setupCan(r, permSetupView, id)
+		return h.mayViewRecord(r, permSetupView, setupRef, id)
 	}),
 	// Benutzer: UserDetailPage (user_detail.go) – eigenes Konto, Benutzerverwaltung oder unterstellte Person
 	"user": historyModuleOf("user", func(h *Handler, r *http.Request, id string) bool {

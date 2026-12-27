@@ -44,7 +44,7 @@
     <a class="cat-item {{if and $sel (eq $sel.ID .ID)}}active{{end}} {{if not .Active}}off{{end}}" style="--c:{{css .Color}}" href="/categories?c={{.ID}}">
       <span class="dot"><i class="ti {{.Icon}}"></i></span>
       <span class="n">#{{.Name}}</span>
-      <span class="c">{{.Count}}</span>
+      {{if ge .Count 0}}<span class="c">{{.Count}}</span>{{end}}
     </a>
     {{else}}<div class="cat-sub">Noch keine Kategorien.</div>{{end}}
   </div>
@@ -76,7 +76,7 @@
     {{end}}
 
     {{if .Selected}}
-    <div class="card-title" style="margin:6px 0 10px"><span style="font-size:15px">Datensätze mit <b style="color:{{css .Selected.Color}}">#{{.Selected.Name}}</b></span><span class="cat-sub">{{.Selected.Count}} insgesamt</span></div>
+    <div class="card-title" style="margin:6px 0 10px"><span style="font-size:15px">Datensätze mit <b style="color:{{css .Selected.Color}}">#{{.Selected.Name}}</b></span>{{if ge .Selected.Count 0}}<span class="cat-sub">{{.Selected.Count}} insgesamt</span>{{end}}</div>
     <div class="cat-grid">
       {{range .Groups}}
       <div class="card">

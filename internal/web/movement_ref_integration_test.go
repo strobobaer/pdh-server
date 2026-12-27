@@ -53,7 +53,7 @@ func newMREnv(t *testing.T) *mrEnv {
 	e.node, e.part = a.node("MR-Fach ", "fach", "", a.dA), a.part("MR-Teil ", "")
 	a.stock(e.part, e.node, 100)
 	other := a.person("mrot")
-	// Rolle mit Abteilung A: dann verbirgt die Abteilungssicht auch Aufgaben (kein eigenes Ansichtsrecht)
+	// Rolle mit Abteilung A: mit Ansichtsrechten nur in A bleiben die Vorgänge aus B verborgen
 	roleA := "mrrolle" + a.sfx
 	a.exec(`INSERT INTO roles (key, label, level, department_id) VALUES ($1, 'MR', 10, $2::uuid)`, roleA, a.dA)
 	t.Cleanup(func() { _, _ = a.pool.Exec(context.Background(), `DELETE FROM roles WHERE key = $1`, roleA) })
@@ -68,8 +68,8 @@ func newMREnv(t *testing.T) *mrEnv {
 	}
 	in := "@" + a.dA
 	e.blind = person("mrbl", roleA, "inventory.view"+in)
-	e.near = person("mrne", roleA, "inventory.view"+in, "faults.view"+in, "tickets.view"+in, "maintenance.view"+in, "infrastructure.view"+in)
-	e.seer = person("mrse", a.role, "inventory.view"+in, "faults.view", "tickets.view", "maintenance.view", "infrastructure.view")
+	e.near = person("mrne", roleA, "inventory.view"+in, "faults.view"+in, "tickets.view"+in, "maintenance.view"+in, "infrastructure.view"+in, "tasks.view"+in)
+	e.seer = person("mrse", a.role, "inventory.view"+in, "faults.view", "tickets.view", "maintenance.view", "infrastructure.view", "tasks.view")
 	e.keeper = person("mrke", a.role, "inventory.view"+in, "inventory.book@"+a.dB)
 	bookers = []string{other, e.blind}
 	a.warm()

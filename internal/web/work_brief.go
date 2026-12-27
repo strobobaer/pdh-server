@@ -91,7 +91,7 @@ func (h *Handler) WorkBrief(w http.ResponseWriter, r *http.Request) {
 // Arten prüfen auf der Detailseite nur die Abteilung (DepartmentScopeMiddleware).
 func (h *Handler) workKindViewOK(r *http.Request, k workKind, id string) bool {
 	if k.Key == setupRef {
-		return h.setupCan(r, permSetupView, id)
+		return h.mayViewRecord(r, permSetupView, setupRef, id)
 	}
 	return true
 }

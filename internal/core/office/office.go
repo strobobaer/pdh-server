@@ -68,7 +68,12 @@ type Block struct {
 	Para  *Para
 	Table *Table
 	Sheet string
+	// Frame: eigener Kopf und Fuß ab diesem Umbruch (nur mit Sheet); nil = wie bisher.
+	Frame *Frame
 }
+
+// Frame: Kopf und Fuß eines Abschnitts.
+type Frame struct{ Header, Footer []Block }
 
 // Doc: ein Ausdruck.
 type Doc struct {

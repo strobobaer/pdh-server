@@ -1324,7 +1324,7 @@ func (h *Handler) WorkSettingsWeb(w http.ResponseWriter, r *http.Request) {
 	if hasDue {
 		var err error
 		days, err = strconv.Atoi(r.FormValue("due_days"))
-		if err != nil || days < 1 || days > 365 {
+		if err != nil || !validDueDays(days) {
 			http.Redirect(w, r, back+url.QueryEscape("Die Standard-Frist muss zwischen 1 und 365 Tagen liegen"), http.StatusSeeOther)
 			return
 		}

@@ -54,7 +54,7 @@ func (h *Handler) partMovements(ctx context.Context, sight movesRefSight, partID
 		SELECT sm.created_at, sm.type::text, sm.transfer_id IS NOT NULL, sm.qty::float8, sm.qty_before::float8, sm.qty_after::float8,
 		       COALESCE(sm.storage_node_id::text, ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
 		       COALESCE(sm.reference, ''), COALESCE(sm.notes, ''),
-		       `+movesRefColsSQL(3)+`
+		       `+sight.colsSQL(3)+`
 		FROM stock_movements sm
 		LEFT JOIN users u ON u.id = sm.created_by`+movesRefJoins+`
 		WHERE sm.part_id = $1::uuid ORDER BY `+movesOrder(mode)+` LIMIT $2`, append([]any{partID, limit}, sight.args()...)...)

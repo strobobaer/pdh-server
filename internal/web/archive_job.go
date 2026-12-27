@@ -57,39 +57,63 @@ func (h *Handler) archiveDaysSetting(ctx context.Context, kind string) (int, err
 	if h.db == nil { // nur Tests ohne Datenbank
 		raw = h.getUpdateSetting(ctx, key, raw)
 	} else {
-		var v string
-		switch err := h.db.QueryRow(ctx, `SELECT value FROM app_settings WHERE key=$1`, key).Scan(&v); {
-		case err == nil:
-			raw = v
-		case errors.Is(err, pgx.ErrNoRows):
-		default:
-			return 0, fmt.Errorf("archiv-tage %s lesen: %w", kind, err)
-		}
+		return archiveDaysFrom(ctx, h.db, kind)
 	}
-	n, err := strconv.Atoi(strings.TrimSpace(raw))
-	if err != nil {
-		return appsettings.DefaultArchiveDays, nil
-	}
-	if n < 0 {
+	return archiveDaysValue(raw), nil
+}
+
+// archiveDaysFrom: wie archiveDaysSetting, über Pool oder Transaktion.
+func archiveDaysFrom(ctx context.Context, q setupDB, kind string) (int, error) {
+	key, ok := appsettings.ArchiveDaysKeys[kind]
+	if !ok {
 		return 0, nil
 	}
-	if n > appsettings.MaxArchiveDays {
-		return appsettings.MaxArchiveDays, nil
+	raw := strconv.Itoa(appsettings.DefaultArchiveDays)
+	var v string
+	switch err := q.QueryRow(ctx, `SELECT value FROM app_settings WHERE key=$1`, key).Scan(&v); {
+	case err == nil:
+		raw = v
+	case errors.Is(err, pgx.ErrNoRows):
+	default:
+		return 0, fmt.Errorf("archiv-tage %s lesen: %w", kind, err)
 	}
-	return n, nil
+	return archiveDaysValue(raw), nil
+}
+
+func archiveDaysValue(raw string) int {
+	n, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil {
+		return appsettings.DefaultArchiveDays
+	}
+	if n < 0 {
+		return 0
+	}
+	if n > appsettings.MaxArchiveDays {
+		return appsettings.MaxArchiveDays
+	}
+	return n
 }
 
 // saveArchiveDays prüft und speichert die Tage einer Art.
 func (h *Handler) saveArchiveDays(ctx context.Context, kind, raw string) error {
-	key, ok := appsettings.ArchiveDaysKeys[kind]
-	if !ok {
-		return errors.New("unbekannte Art")
-	}
-	n, err := parseArchiveDays(raw)
+	key, value, err := archiveDaysEntry(kind, raw)
 	if err != nil {
 		return err
 	}
-	return h.setUpdateSetting(ctx, key, strconv.Itoa(n))
+	return h.setUpdateSetting(ctx, key, value)
+}
+
+// archiveDaysEntry: geprüfter Schlüssel und Wert einer Art.
+func archiveDaysEntry(kind, raw string) (string, string, error) {
+	key, ok := appsettings.ArchiveDaysKeys[kind]
+	if !ok {
+		return "", "", errors.New("unbekannte Art")
+	}
+	n, err := parseArchiveDays(raw)
+	if err != nil {
+		return "", "", err
+	}
+	return key, strconv.Itoa(n), nil
 }
 
 // DowntimeSettingsWeb: POST /core/settings/downtime-web (archive_days) – Tage bis zum
