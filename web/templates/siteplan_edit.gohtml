@@ -1,0 +1,23 @@
+{{template "base" .}}
+{{define "content"}}
+<div class="page-header">
+  <h1><i class="ti ti-map-2"></i> {{t "Lageplan"}} – {{.Name}}</h1>
+</div>
+{{if .Node}}<p><a href="/infrastructure/{{.Node}}"><i class="ti ti-arrow-left"></i> {{.Name}}</a></p>{{end}}
+<div class="card">{{template "siteplan-editor" .}}</div>
+{{end}}
+{{define "scripts"}}<script src="{{uiURL "pdh-siteplan-edit.js"}}"></script>{{end}}
+
+{{/* Der Editor: auf der eigenen Seite und als Reiter der Anlage (nachgeladen). Aufbau in pdh-siteplan-edit.js. */}}
+{{define "siteplan-editor"}}
+<div class="sp-edit" data-siteplan-edit data-base="{{.Base}}" data-state="{{.StateJSON}}">
+  <p class="rec-sub">{{if .Node}}{{t "Lade ein Bild hoch und zeichne Flächen auf die Untereinträge. Ein Klick auf eine Fläche führt in der Auswahl eine Ebene tiefer."}}{{else}}{{t "Der Geländeplan ist das Startbild der Auswahl „Lageplan“. Lade ein Bild hoch und zeichne Flächen auf Gebäude, Hallen oder Anlagen."}}{{end}}</p>
+  <div class="sp-bar" data-sp-bar></div>
+  <div class="sp-msg" data-sp-msg role="status" aria-live="polite"></div>
+  <div class="sp-stage" data-sp-stage></div>
+  <div class="sp-target" data-sp-target hidden>
+    {{template "infra-tree-picker" (dict "TargetID" "sp-target-id" "SelectedLabelID" "sp-target-label" "Label" (t "Ziel der gewählten Fläche") "Name" "sp_target" "Lazy" true "EmptyLabel" (t "Noch kein Ziel gewählt"))}}
+  </div>
+  <div class="sp-list" data-sp-list></div>
+</div>
+{{end}}

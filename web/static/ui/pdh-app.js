@@ -655,6 +655,11 @@ async function loadInfraPicker(root){
 function infraPickerSavedMode(){try{return localStorage.getItem('pdh.infraPickerMode')==='cc'?'cc':'tree'}catch(e){return 'tree'}}
 function infraPickerSyncModeButtons(root){root.querySelectorAll('[data-infra-mode]').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.infraMode===(root.__infraMode||'tree'))))}
 function infraView(root){
+  // data-infra-root (Lageplan-Editor): nur die Untereinträge dieser Anlage
+  if(root.dataset && root.dataset.infraRoot){
+    const find=ns=>{ for(const n of (ns||[])){ if(n.id===root.dataset.infraRoot) return n; const s=find(n.children); if(s) return s; } return null; };
+    return find(root.__infraTree)?.children||[];
+  }
   // data-infra-types (z. B. Fuhrpark): nur Knoten dieser Typen, Vorfahren als Pfad – ohne Kostenstellen-Ansicht
   if(root.dataset && root.dataset.infraTypes){
     if(!root.__infraTypeView) root.__infraTypeView=buildInfraTypeView(root.__infraTree||[], root.dataset.infraTypes.split(/\s+/).filter(Boolean));

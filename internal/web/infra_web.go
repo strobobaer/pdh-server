@@ -501,11 +501,11 @@ func (h *Handler) infraCreateConstruction(w http.ResponseWriter, r *http.Request
 type InfraDetailData struct {
 	BaseData
 	PlannedStops     []plannedStopEntry // geplante Stillstände samt Unteranlagen (planned_stop.go)
-	HideMachineTabs  bool         // Typ ohne Maschinen-Reiter (Rüsten, Meldetexte, Stillstand); Nullwert = sichtbar
-	LinkCount        int          // Zahl am Reiter „Verknüpfungen“
-	Links            assetLinkSet // Standort, „Gehört zu“, „Versorgt“ (Block in den Stammdaten)
-	LinkSupplies     bool         // „Versorgt“ ist für diesen Typ erlaubt
-	LinkErr          error        // Laden der Verknüpfungen gescheitert
+	HideMachineTabs  bool               // Typ ohne Maschinen-Reiter (Rüsten, Meldetexte, Stillstand); Nullwert = sichtbar
+	LinkCount        int                // Zahl am Reiter „Verknüpfungen“
+	Links            assetLinkSet       // Standort, „Gehört zu“, „Versorgt“ (Block in den Stammdaten)
+	LinkSupplies     bool               // „Versorgt“ ist für diesen Typ erlaubt
+	LinkErr          error              // Laden der Verknüpfungen gescheitert
 	Node             InfraNodeView
 	Children         []InfraNodeView
 	Parent           *InfraNodeView
@@ -562,6 +562,7 @@ type InfraDetailData struct {
 	ReadingsTab      bool                 // Reiter „Messwerte“: Anlage hat Messgrößen (readings_web.go)
 	GaugeTab         bool                 // Reiter „Messmittel“: gauges.view für diese Anlage (gauges_detail.go)
 	BMTab            bool                 // Reiter „Betriebsmittel“: etwas darauf gebucht (infra_bm_tab.go)
+	SitePlanTab      bool                 // Reiter „Lageplan“: Editor (siteplan_edit.go)
 }
 
 func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
@@ -703,6 +704,8 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 			data.Parent = &pv
 		}
 	}
+	// Reiter „Lageplan“ (siteplan_edit.go): nur neuer Rahmen, nur aktive Anlagen mit Bearbeiten-Recht
+	data.SitePlanTab = data.NewFrame && data.CanEditInfra && node.Active && h.hasPermRec(r, permSitePlanEdit, "infrastructure", id)
 	if data.NewFrame {
 		nodes, loadErr := h.infraTreeForErr(r)
 		if loadErr != nil {
@@ -711,7 +714,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 		h.attachInfraFrame(r, &data.BaseData, &infraFrame{Page: "detail", ID: id, Name: data.Node.Name, Prj: h.infraProjectBandFor(r, id, data.ConstructionCard),
 			Edit: data.CanEditInfra && h.hasPermRec(r, "infrastructure.edit", "infrastructure", id),
 			Tabs: infraDetailTabs(infraTabFlags{Type: data.Node.Type, CanEdit: data.CanEditInfra, HideMachine: data.HideMachineTabs,
-				HMI: data.HMI.View || data.HMI.Manage || data.HMI.Kiosk, ESPPDH: data.ESPPDHTab, Gauge: data.GaugeTab, Readings: data.ReadingsTab, Top: data.CompanyTab, BM: data.BMTab})}, nodes, id)
+				HMI: data.HMI.View || data.HMI.Manage || data.HMI.Kiosk, ESPPDH: data.ESPPDHTab, Gauge: data.GaugeTab, Readings: data.ReadingsTab, Top: data.CompanyTab, BM: data.BMTab, SitePlan: data.SitePlanTab})}, nodes, id)
 	}
 	t, _ := h.tmpl.Clone()
 	t = bindLang(t, data.Lang)

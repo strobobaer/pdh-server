@@ -26,17 +26,18 @@ type infraFrame struct {
 	Page string // list | detail
 	// ID, Name, Parent: die gewählte Anlage (Detailseite bzw. aufgeklappte Zeile), "" = keine.
 	ID, Name string
-	Edit     bool      // Bearbeiten-Recht an genau dieser Anlage
-	Locked   bool      // Hinweisseite „Anlage im Bau“: alle Tasten grau mit Grund
-	Tabs     []workTab // Reiter der Anlagenseite für diese Anlage
+	Edit     bool              // Bearbeiten-Recht an genau dieser Anlage
+	Locked   bool              // Hinweisseite „Anlage im Bau“: alle Tasten grau mit Grund
+	Tabs     []workTab         // Reiter der Anlagenseite für diese Anlage
 	Prj      *infraProjectBand // Gruppe „Projekt“ (Projektmodus); nil = nicht zeigen
+	SiteEdit bool              // Taste „Lageplan Gelände“ (Bearbeiten ohne Abteilungsbeschränkung)
 }
 
 // infraProjectBand: Stand des Projektmodus der gewählten Anlage für das Menüband.
 type infraProjectBand struct {
-	ProjectID         string // Projekt, falls die Anlage im Bau ist (auch geerbt)
-	Own               bool   // sie trägt das Kennzeichen selbst
-	CanSwitch         bool   // Sonderrecht „Anlagen im Bau“ an ihr
+	ProjectID string // Projekt, falls die Anlage im Bau ist (auch geerbt)
+	Own       bool   // sie trägt das Kennzeichen selbst
+	CanSwitch bool   // Sonderrecht „Anlagen im Bau“ an ihr
 }
 
 // infraTabFlags: welche Reiter eine Anlage hat – dieselben Bedingungen wie infra_detail.gohtml.
@@ -44,6 +45,7 @@ type infraTabFlags struct {
 	Type                                                    string
 	CanEdit, HideMachine, HMI, ESPPDH, Gauge, Top, Readings bool
 	BM                                                      bool // Betriebsmittel gebucht
+	SitePlan                                                bool // Reiter „Lageplan“ (Bearbeiten an dieser Anlage)
 }
 
 // infraDetailTabs: die Reiter in der Reihenfolge der Vorlage (TestInfraDetailTabsMatchTemplate).
@@ -67,6 +69,7 @@ func infraDetailTabs(f infraTabFlags) []workTab {
 		{true, workTab{"events", "Anlagen-Historie", "ti-timeline"}},
 		{true, workTab{"fields", "Feldsätze", "ti-forms"}},
 		{true, workTab{"docs", "Dokumente", "ti-paperclip"}},
+		{f.SitePlan, workTab{"plan", "Lageplan", "ti-map-2"}},
 		{f.HMI, workTab{"hmi", "HMI", "ti-device-desktop-analytics"}},
 		{f.ESPPDH, workTab{"esppdh", "ESPPDH", "ti-cpu"}},
 		{f.Gauge, workTab{"gauges", "Messmittel", "ti-ruler-measure"}},
@@ -90,7 +93,8 @@ func (h *Handler) infraTabsFor(r *http.Request, id, typ, parentID string, canEdi
 	hmi.Kiosk = h.kioskPerm(r, permHMIKiosk, id)
 	return infraDetailTabs(infraTabFlags{Type: typ, CanEdit: canEdit, HideMachine: infraDetailHideTabs(typ),
 		HMI: hmi.View || hmi.Manage || hmi.Kiosk, ESPPDH: h.infraESPPDHTab(r, id), Gauge: h.infraGaugeTab(r, id), Readings: h.infraReadingsTab(r, id),
-		Top: companyTabFor(parentID, h.canViewInfra(r)), BM: h.infraBMTab(r.Context(), id)})
+		Top: companyTabFor(parentID, h.canViewInfra(r)), BM: h.infraBMTab(r.Context(), id),
+		SitePlan: canEdit && h.hasPermRec(r, permSitePlanEdit, "infrastructure", id)})
 }
 
 // infraTreeInput: Eingaben von buildInfraTree. Nodes: der sichtbare Baum (mit Bau-Sperre, ggf.
@@ -195,6 +199,7 @@ func (h *Handler) attachInfraFrame(r *http.Request, b *BaseData, f *infraFrame, 
 		}
 		f.Tree = &v
 	}
+	f.SiteEdit = h.hasPermEverywhere(r, permSitePlanEdit)
 	b.InfraFrame = f
 	b.RecState = h.infraRecState(r, f) // Taste Status (record_status_ribbon.go)
 	b.Settings = nil                   // nie zwei Bäume (settings_frame.go)
@@ -265,6 +270,10 @@ func infraFramePageActs(b *BaseData) pageActs {
 	}
 
 	a := pageActs{Std: std, Band: []ribbonGroup{{Label: l(infraBandGroup), Items: acts}, {Label: l(infraTabsGroup), Items: []ribbonItem{tabs}}}}
+	if f.SiteEdit {
+		a.Band = append(a.Band, ribbonGroup{Label: l("Lageplan"), Items: []ribbonItem{{Key: "infra-siteplan", Label: l("Lageplan Gelände"),
+			Icon: "ti-map-2", Href: "/lageplan/gelaende", Tip: l("Startbild der Auswahl „Lageplan“ bearbeiten")}}})
+	}
 	if p := f.Prj; p != nil && f.ID != "" && !f.Locked {
 		a.Band = append(a.Band, infraProjectGroup(b, base, p))
 	}

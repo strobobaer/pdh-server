@@ -1272,6 +1272,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/planner/closures/{day}/delete", h.PlannerClosureWeb)
 	r.Get("/lageplan/daten", h.SitePlanData)      // Lageplan-Auswahl (siteplan_web.go)
 	r.Get("/lageplan/bild/{id}", h.SitePlanImage)
+	h.sitePlanRoutes(r) // Editor (siteplan_edit.go)
 	r.Get("/infrastructure", h.Infrastructure)
 	r.Get(chamberStatsURL, h.ChamberStatsWeb) // Statistik Trockenkammern (chamber_stats.go)
 	r.Get(equipmentURL, h.EquipmentWeb)        // Bereich Betriebsmittel (equipment_web.go)
