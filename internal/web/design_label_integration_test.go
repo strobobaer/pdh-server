@@ -143,7 +143,9 @@ func TestDesignLabelPages(t *testing.T) {
 	if _, err := e.pool.Exec(t.Context(), `INSERT INTO app_settings(key,value) VALUES ($1,'1') ON CONFLICT (key) DO UPDATE SET value='1'`, settingLabelEditorFallback); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { e.pool.Exec(context.Background(), `DELETE FROM app_settings WHERE key=$1`, settingLabelEditorFallback) })
+	t.Cleanup(func() {
+		e.pool.Exec(context.Background(), `DELETE FROM app_settings WHERE key=$1`, settingLabelEditorFallback)
+	})
 	if w := do(designer, "GET", loc, "", ""); w.Code != http.StatusOK {
 		t.Errorf("Rückfall: alter Editor erwartet, %d", w.Code)
 	}

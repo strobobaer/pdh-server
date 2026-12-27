@@ -186,7 +186,7 @@ func (h *Handler) DesignLabelEdit(w http.ResponseWriter, r *http.Request) {
 		"size": map[string]any{"key": size.Key, "w": size.W, "h": size.H}, "sizes": designLabelSizes(), "elements": l.Elements, "fields": fields, "insert": h.designInsertBoot(lang, doc),
 		"sample": h.labelSampleValues(r, t.Kind, r.URL.Query().Get("part")), "logo": h.labelLogo(),
 		"limits": map[string]float64{"minW": labelMinW, "maxW": labelMaxW, "minH": labelMinH, "maxH": labelMaxH},
-		"urls": map[string]string{"save": "/design/d/" + doc.ID + "/label-save", "preview": "/design/d/" + doc.ID + "/label-preview"},
+		"urls":   map[string]string{"save": "/design/d/" + doc.ID + "/label-save", "preview": "/design/d/" + doc.ID + "/label-preview"},
 	}
 	if d, n, ok := qrPathData(h.publicBaseURL(r) + labelSamplePath(t.Kind)); ok {
 		boot["qr"] = map[string]any{"d": d, "n": n}

@@ -27,3 +27,14 @@
 .dw-kind:last-child{border-bottom:0}
 .dw-kind-name{font-weight:600}
 .dw-kind-n,.dw-kind-old{color:var(--muted)}
+/* Etiketten-Aktionen: aufklappbare Zeilen; Breite und Höhe nur bei „Eigene Größe“ */
+.dw-label form{margin:0}
+.dw-label summary{list-style:none;cursor:pointer}
+.dw-label summary::-webkit-details-marker{display:none}
+.dw-label details[open]{flex-basis:100%}
+.dw-pop{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center}
+.dw-label .dw-pop{margin-top:var(--sp-2)}
+.dw-pop .form-input{width:auto;min-width:0;max-width:100%}
+.dw-pop input[type=number]{width:7rem}
+.dw-custom{display:none;flex-wrap:wrap;gap:var(--sp-2)}
+.dw-size:has(option[value="custom"]:checked) .dw-custom{display:flex}

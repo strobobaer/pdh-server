@@ -11,6 +11,8 @@
 {{end}}
 <div class="dw-center">
   <div class="dw-main">
+    {{if .Message}}<div class="rec-msg ok" role="status">{{.Message}}</div>{{end}}
+    {{if .Error}}<div class="rec-msg err" role="alert">{{.Error}}</div>{{end}}
     {{with .Sel}}
     <section class="dw-card" aria-labelledby="dw-props">
       <h2 id="dw-props">{{t "Eigenschaften"}}</h2>
@@ -27,6 +29,40 @@
         {{if .Revisions}}<a class="btn btn-small" href="{{.Revisions}}"><i class="ti ti-versions"></i> {{t "Revisionen und Freigabe"}}</a>{{end}}
         {{if .Old}}<a class="btn btn-small{{if not (or .Edit .NewDraft)}} btn-primary{{end}}" href="{{.Old}}"><i class="ti {{if $.NewFrame}}ti-table{{else}}ti-pencil{{end}}"></i> {{t "Im alten Editor öffnen"}}</a>{{end}}
       </div>
+      {{with .Label}}
+      <div class="dw-acts dw-label">
+        <details><summary class="btn btn-small"><i class="ti ti-copy"></i> {{t "Kopieren"}}</summary>
+          <form class="dw-pop" method="post" action="/labels/designer" data-band-action>
+            <input type="hidden" name="back" value="design"><input type="hidden" name="kind" value="{{.Kind}}"><input type="hidden" name="from" value="{{.ID}}">
+            <input class="form-input" name="name" required maxlength="80" placeholder="{{t "Name der Kopie"}}" aria-label="{{t "Name der Kopie"}}">
+            <button class="btn btn-small btn-primary" type="submit">{{t "Anlegen"}}</button>
+          </form>
+        </details>
+        <details><summary class="btn btn-small"><i class="ti ti-forms"></i> {{t "Umbenennen"}}</summary>
+          <form class="dw-pop" method="post" action="/labels/designer/{{.ID}}/rename" data-band-action>
+            <input type="hidden" name="back" value="design">
+            <input class="form-input" name="name" required maxlength="80" value="{{.Name}}" aria-label="{{t "Name der Vorlage"}}">
+            <button class="btn btn-small btn-primary" type="submit">{{t "Speichern"}}</button>
+          </form>
+        </details>
+        <form method="post" action="/labels/designer/{{.ID}}/default" data-band-action>
+          <input type="hidden" name="back" value="design"><input type="hidden" name="on" value="{{if .IsDefault}}0{{else}}1{{end}}">
+          <button class="btn btn-small" type="submit"><i class="ti ti-star"></i> {{if .IsDefault}}{{t "Standard aufheben"}}{{else}}{{t "Als Standard"}}{{end}}</button>
+        </form>
+        {{if .SizeDefault}}
+        <form method="post" action="/labels/designer/{{.ID}}/clear-size" data-band-action>
+          <input type="hidden" name="back" value="design">
+          <button class="btn btn-small" type="submit"><i class="ti ti-x"></i> {{t "Vorgabe aufheben"}}</button>
+        </form>
+        {{end}}
+        {{if .CanDelete}}
+        <form method="post" action="/labels/designer/{{.ID}}/delete" data-band-action data-pdh-confirm="{{t "Vorlage wirklich löschen?"}} {{.Name}}" data-pdh-confirm-ok="{{t "Löschen"}}" data-pdh-confirm-danger="1">
+          <input type="hidden" name="back" value="design">
+          <button class="btn btn-small btn-danger" type="submit"><i class="ti ti-trash"></i> {{t "Löschen"}}</button>
+        </form>
+        {{end}}
+      </div>
+      {{end}}
       <p class="dw-why">{{if .CanEdit}}{{t "Gestalten: erlaubt"}}{{else}}{{t "Gestalten: dafür fehlt dir das Recht in dieser Abteilung"}}{{end}}</p>
       <p class="dw-why">{{if .CanRelease}}{{t "Freigeben: erlaubt"}}{{else}}{{t "Freigeben: dafür fehlt dir das Recht in dieser Abteilung"}}{{end}}</p>
       <p class="dw-why">{{if .CanDelete}}{{t "Löschen: erlaubt"}}{{else}}{{t "Löschen: dafür fehlt dir das Recht in dieser Abteilung"}}{{end}}</p>
@@ -102,6 +138,26 @@
       {{else}}<p class="dw-lead">{{t "Den Schalter stellt die Design-Administration ein."}}</p>{{end}}
     </section>
     {{end}}{{end}}
+
+    {{with .NewLabel}}
+    <section class="dw-card" aria-labelledby="dw-new-label">
+      <h2 id="dw-new-label">{{t "Neue Vorlage"}}</h2>
+      <form class="dw-pop dw-size" method="post" action="/labels/designer" data-band-action>
+        <input type="hidden" name="back" value="design"><input type="hidden" name="kind" value="{{.Kind}}">
+        <input class="form-input" name="name" required maxlength="80" placeholder="{{t "Name der Vorlage"}}" aria-label="{{t "Name der Vorlage"}}">
+        <select class="form-input" name="size" aria-label="{{t "Größe"}}">
+          <option value="">{{t "Übliche Größe"}}</option>
+          {{range $.LabelSizes}}<option value="{{.Key}}">{{.Label}}</option>{{end}}
+          <option value="custom">{{t "Eigene Größe"}}</option>
+        </select>
+        <span class="dw-custom">
+          <input class="form-input" type="number" name="w" min="20" max="210" step="0.1" placeholder="{{t "Breite (mm)"}}" aria-label="{{t "Breite (mm)"}}">
+          <input class="form-input" type="number" name="h" min="10" max="297" step="0.1" placeholder="{{t "Höhe (mm)"}}" aria-label="{{t "Höhe (mm)"}}">
+        </span>
+        <button class="btn btn-small btn-primary" type="submit">{{t "Anlegen"}}</button>
+      </form>
+    </section>
+    {{end}}
 
     {{if and .Kind (not .Sel)}}
     <section class="dw-card" aria-labelledby="dw-docs">
