@@ -312,7 +312,7 @@
       areas.forEach(function (a, i) {
         var row = el('div', 'sp-row' + (i === sel ? ' is-sel' : ''));
         var head = el('div', 'sp-row-head');
-        var name = button(a.moved || !a.target ? 'ti-alert-triangle' : 'ti-vector', (i + 1) + '. ' + areaName(a), function () { select(i); });
+        var name = button(a.moved || !a.target ? 'ti-alert-octagon' : 'ti-vector', (i + 1) + '. ' + areaName(a), function () { select(i); });
         name.setAttribute('aria-pressed', String(i === sel));
         head.appendChild(name);
         head.appendChild(button('ti-x', T('Fläche löschen'), function () { removeArea(i); }));
@@ -366,6 +366,9 @@
     win.addEventListener('beforeunload', function (e) {
       if (dirty && root.isConnected) { e.preventDefault(); e.returnValue = ''; }
     });
+
+    // Bildschirmschoner: bei ungespeicherten Flächen sperren statt abmelden
+    (win.pdhDirtyChecks = win.pdhDirtyChecks || []).push(function () { return root.isConnected && (dirty || busy); });
 
     load(JSON.parse(root.getAttribute('data-state')));
   }

@@ -40,8 +40,9 @@ const (
 
 // sitePlanRoutes: die Wege des Editors.
 func (h *Handler) sitePlanRoutes(r chi.Router) {
+	r.Get("/infrastructure/{id}/lageplan", h.SitePlanEditor)
+	r.Get("/lageplan/gelaende", h.SitePlanEditor)
 	for _, base := range []string{"/infrastructure/{id}/lageplan", "/lageplan/gelaende"} {
-		r.Get(base, h.SitePlanEditor)
 		r.Post(base+"/bild", h.SitePlanImageSave)
 		r.Post(base+"/flaechen", h.SitePlanAreasSave)
 		r.Post(base+"/entfernen", h.SitePlanRemove)
