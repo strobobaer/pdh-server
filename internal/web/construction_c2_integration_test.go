@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/users"
 	"pdh/internal/modules/maintenance"
@@ -130,9 +131,14 @@ func TestConstructionCGuardMembership(t *testing.T) {
 	// während des Speicherns lässt sich das Mitglied nicht entfernen
 	var removeErr error
 	e.during = func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 700*time.Millisecond)
-		defer cancel()
-		_, removeErr = e.pool.Exec(ctx, `DELETE FROM project_members WHERE project_id = $1::uuid AND user_id = $2::uuid`, e.project, e.m)
+		// Zeitgrenze in der Datenbank: Ein nur hier abgebrochenes Löschen führte der Server nach der Sperre noch aus.
+		removeErr = pgx.BeginFunc(context.Background(), e.pool, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(context.Background(), `SET LOCAL lock_timeout = '700ms'`); err != nil {
+				return err
+			}
+			_, err := tx.Exec(context.Background(), `DELETE FROM project_members WHERE project_id = $1::uuid AND user_id = $2::uuid`, e.project, e.m)
+			return err
+		})
 	}
 	if rec := e.post(e.m, "/tickets/"+e.ticket+"/edit", url.Values{"assigned_to": {e.m}}); e.form == nil || removeErr == nil || !e.isMember(e.m) {
 		t.Errorf("Entfernen während des Speicherns: HTTP %d, Fehler %v, Mitglied %v", rec.Code, removeErr, e.isMember(e.m))
