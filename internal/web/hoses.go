@@ -581,10 +581,10 @@ func (h *Handler) createHoseSuccessor(r *http.Request, oldID, token string, x ho
 	if _, err := tx.Exec(ctx, `UPDATE infra_plan_areas SET target_id = $2::uuid WHERE target_id = $1::uuid`, oldID, node.ID); err != nil {
 		return "", err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE infra_plans SET infrastructure_id = $2::uuid, rev = rev + 1 WHERE infrastructure_id = $1::uuid`, oldID, node.ID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE infra_plans SET infrastructure_id = $2::uuid, rev = nextval('infra_plans_rev') WHERE infrastructure_id = $1::uuid`, oldID, node.ID); err != nil {
 		return "", err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE infra_plans p SET rev = rev + 1 WHERE EXISTS (SELECT 1 FROM infra_plan_areas a WHERE a.plan_id = p.id AND a.target_id = $1::uuid)`, node.ID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE infra_plans p SET rev = nextval('infra_plans_rev') WHERE EXISTS (SELECT 1 FROM infra_plan_areas a WHERE a.plan_id = p.id AND a.target_id = $1::uuid)`, node.ID); err != nil {
 		return "", err
 	}
 	if err := historyTx(ctx, tx, "infrastructure", node.ID, "create", "", "", x.Name, "Schlauch als Nachfolger von „"+oldName+"“ angelegt", uid); err != nil {

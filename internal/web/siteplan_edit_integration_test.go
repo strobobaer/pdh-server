@@ -137,21 +137,22 @@ func TestSitePlanEdit(t *testing.T) {
 	}
 
 	st := siteState(t, siteUpload(t, rt, all, site, img, 0))
-	if st.Rev != 1 || st.Image == "" {
+	if st.Rev == 0 || st.Image == "" {
 		t.Fatalf("Stand nach Upload: %+v", st)
 	}
 	if w := siteUpload(t, rt, all, site, img, 0); w.Code != 409 {
 		t.Errorf("zweiter Upload mit altem Stand: %d", w.Code)
 	}
 
-	st = siteState(t, siteSave(rt, all, site, 1, e.halle, side))
-	if st.Rev != 2 || len(st.Areas) != 2 || st.Areas[0].Name == "" {
+	first := st.Rev
+	st = siteState(t, siteSave(rt, all, site, first, e.halle, side))
+	if st.Rev <= first || len(st.Areas) != 2 || st.Areas[0].Name == "" {
 		t.Fatalf("gespeichert: %+v", st)
 	}
-	if w := siteSave(rt, all, site, 1, e.halle); w.Code != 409 {
+	if w := siteSave(rt, all, site, first, e.halle); w.Code != 409 {
 		t.Errorf("veralteter Stand: %d", w.Code)
 	}
-	if w := siteCall(rt, all, http.MethodPost, site+"/entfernen", "application/x-www-form-urlencoded", []byte("stand=1")); w.Code != 409 {
+	if w := siteCall(rt, all, http.MethodPost, site+"/entfernen", "application/x-www-form-urlencoded", []byte("stand="+strconv.Itoa(first))); w.Code != 409 {
 		t.Errorf("Entfernen mit altem Stand: %d", w.Code)
 	}
 
@@ -203,6 +204,14 @@ func TestSitePlanEdit(t *testing.T) {
 		t.Errorf("verschoben: %+v", st.Areas)
 	}
 	st = siteState(t, siteSave(rt, all, halle, st.Rev, e.linie, e.presse))
+	// verschobenes Ziel: weder ändern noch vervielfachen
+	body := `{"stand":` + strconv.Itoa(st.Rev) + `,"areas":[{"target":"` + e.presse + `","points":[[0,0],[1,0],[1,1]]}]}`
+	if w := siteCall(rt, all, http.MethodPost, halle+"/flaechen", "application/json", []byte(body)); w.Code != 400 {
+		t.Errorf("verschobenes Ziel geändert: %d", w.Code)
+	}
+	if w := siteSave(rt, all, halle, st.Rev, e.presse, e.presse); w.Code != 400 {
+		t.Errorf("verschobenes Ziel verdoppelt: %d", w.Code)
+	}
 
 	// Bild ersetzen behält die Flächen
 	st = siteState(t, siteUpload(t, rt, all, halle, img, st.Rev))
@@ -214,6 +223,11 @@ func TestSitePlanEdit(t *testing.T) {
 	}
 	if n := e.id(`SELECT count(*)::text FROM infra_plans WHERE infrastructure_id = $1::uuid`, e.halle); n != "0" {
 		t.Errorf("Plan noch da: %s", n)
+	}
+	// neu angelegt: der Stand von vorher passt nie wieder
+	again := siteState(t, siteUpload(t, rt, all, halle, img, 0))
+	if w := siteSave(rt, all, halle, st.Rev, e.linie); w.Code != 409 || again.Rev <= st.Rev {
+		t.Errorf("Stand vor dem Entfernen: %d (neu %d, alt %d)", w.Code, again.Rev, st.Rev)
 	}
 
 	// stillgelegte Anlage: kein Editor

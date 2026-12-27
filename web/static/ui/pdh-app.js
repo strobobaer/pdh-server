@@ -530,6 +530,21 @@ function selectInfra(btn){
   infraPickerPick(root, btn.dataset.infraId || '', btn.dataset.infraName);
   btn.closest('.infra-picker-row')?.classList.add('is-focus');
 }
+// Manche Seiten sperren Einträge per CSS auf [data-infra-node] (z. B. „Übergeordnet“: die Anlage selbst).
+// Gesperrte und so ausgeblendete Einträge gibt es im Lageplan samt Unteranlagen nicht.
+function infraPickerPrune(root, nodes){
+  const probe=document.createElement('div');
+  probe.className='infra-picker-node';
+  root.appendChild(probe);
+  const walk=list=>(list||[]).filter(n=>{
+    if(n.locked) return false;
+    probe.setAttribute('data-infra-node', n.id);
+    return getComputedStyle(probe).display!=='none';
+  }).map(n=>({...n, children:walk(n.children)}));
+  const out=walk(nodes);
+  probe.remove();
+  return out;
+}
 // Auswahl übernehmen (Baum und Lageplan).
 function infraPickerPick(root, id, name){
   const target=document.getElementById(root.dataset.target);
@@ -720,7 +735,7 @@ function infraPickerRender(root){
   const compact=root.closest?.('[data-infra-compact].is-open');
   if(plan && box){
     const types=(root.dataset.infraTypes||'').split(/\s+/).filter(Boolean);
-    window.pdhSitePlan(box, root.__infraTree||[], root.__infraPlans, n=>infraPickerPick(root, n.id, n.name), types, root.__infraFocus||'');
+    window.pdhSitePlan(box, infraPickerPrune(root, root.__infraTree), root.__infraPlans, n=>infraPickerPick(root, n.id, n.name), types, root.__infraFocus||'');
   }else renderInfraPicker(root, q ? filterInfraTree(infraView(root), q) : infraView(root));
   if(compact) placeInfraCompact(compact);
 }

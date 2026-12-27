@@ -43,7 +43,7 @@
     var plan = planOf(plans, current), areas = [], covered = {};
     ((plan && plan.areas) || []).forEach(function (a) {
       var p = path(tree, a.target), n = p && p[p.length - 1];
-      if (!n || n.locked) return;
+      if (!n || p.some(function (x) { return x.locked; })) return;
       covered[n.id] = true;
       areas.push({ id: n.id, name: n.name, type: n.type, points: a.points, action: action(n) });
     });

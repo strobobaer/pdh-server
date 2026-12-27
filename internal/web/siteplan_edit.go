@@ -267,7 +267,7 @@ func (h *Handler) SitePlanImageSave(w http.ResponseWriter, r *http.Request) {
 		sql = `INSERT INTO infra_plans (infrastructure_id, image, mime, width, height, updated_by)
 			VALUES (NULLIF($1,'')::uuid, $2, $3, $4, $5, $6::uuid) ON CONFLICT DO NOTHING`
 	} else {
-		sql = `UPDATE infra_plans SET image = $2, mime = $3, width = $4, height = $5, updated_by = $6::uuid, updated_at = NOW(), rev = rev + 1
+		sql = `UPDATE infra_plans SET image = $2, mime = $3, width = $4, height = $5, updated_by = $6::uuid, updated_at = NOW(), rev = nextval('infra_plans_rev')
 			WHERE COALESCE(infrastructure_id::text, '') = $1 AND rev = $7`
 	}
 	args := []any{c.node, data, mime, width, height, getUser(r).ID}
@@ -348,7 +348,7 @@ func (h *Handler) sitePlanWriteAreas(ctx context.Context, c sitePlanCtx, userID 
 	defer func() { _ = tx.Rollback(ctx) }()
 	var plan string
 	// der Stand wird in derselben Anweisung geprüft und weitergezählt (zugleich Sperre des Plans)
-	err = tx.QueryRow(ctx, `UPDATE infra_plans SET rev = rev + 1, updated_by = $3::uuid, updated_at = NOW()
+	err = tx.QueryRow(ctx, `UPDATE infra_plans SET rev = nextval('infra_plans_rev'), updated_by = $3::uuid, updated_at = NOW()
 		WHERE COALESCE(infrastructure_id::text, '') = $1 AND rev = $2 RETURNING id::text`, c.node, stand, userID).Scan(&plan)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errSitePlanStale
@@ -361,7 +361,7 @@ func (h *Handler) sitePlanWriteAreas(ctx context.Context, c sitePlanCtx, userID 
 		return err
 	}
 	var hidden []sitePlanArea
-	known := map[string]bool{}
+	kept := map[string]int{} // gespeicherte Flächen je Ziel und Form
 	for rows.Next() {
 		var a sitePlanArea
 		var raw []byte
@@ -373,7 +373,7 @@ func (h *Handler) sitePlanWriteAreas(ctx context.Context, c sitePlanCtx, userID 
 			rows.Close()
 			return err
 		}
-		known[a.Target] = true
+		kept[sitePlanAreaKey(a)]++
 		if !c.tree.visible[a.Target] {
 			hidden = append(hidden, a)
 		}
@@ -382,10 +382,18 @@ func (h *Handler) sitePlanWriteAreas(ctx context.Context, c sitePlanCtx, userID 
 		return err
 	}
 	for _, a := range areas {
-		// neu nur auf sichtbare Untereinträge; ein verschobenes Ziel darf stehen bleiben
-		if !c.tree.visible[a.Target] || (!known[a.Target] && (a.Target == c.node || !c.tree.under(a.Target, c.node))) {
+		if !c.tree.visible[a.Target] {
 			return errSitePlanTarget
 		}
+		if a.Target != c.node && c.tree.under(a.Target, c.node) {
+			continue
+		}
+		// liegt nicht (mehr) darunter: nur unverändert stehen lassen, nicht ändern oder vervielfachen
+		k := sitePlanAreaKey(a)
+		if kept[k] == 0 {
+			return errSitePlanTarget
+		}
+		kept[k]--
 	}
 	if len(areas)+len(hidden) > sitePlanMaxAreas {
 		return errSitePlanMany
@@ -404,6 +412,12 @@ func (h *Handler) sitePlanWriteAreas(ctx context.Context, c sitePlanCtx, userID 
 		}
 	}
 	return tx.Commit(ctx)
+}
+
+// sitePlanAreaKey: Ziel und Ecken einer Fläche.
+func sitePlanAreaKey(a sitePlanArea) string {
+	raw, _ := json.Marshal(a.Points)
+	return a.Target + string(raw)
 }
 
 // SitePlanRemove: POST …/entfernen („stand“) – Plan samt Bild und Flächen löschen.

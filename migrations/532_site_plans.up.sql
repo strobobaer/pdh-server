@@ -1,6 +1,9 @@
 -- Lageplan-Auswahl (0.82.459): je Anlage höchstens ein Plan (Bild in der Datenbank, damit Sicherung und Spiegelung
 -- ihn erfassen), dazu höchstens ein Geländeplan ohne Anlage; Flächen in Anteilen des Bildes (0–1).
--- rev zählt jede Änderung: Wer mit einem alten Stand speichert, bekommt eine Meldung.
+-- rev kommt aus einer Folge und wiederholt sich nie, auch nicht nach Entfernen und Neuanlegen: Wer mit einem
+-- alten Stand speichert, bekommt eine Meldung.
+
+CREATE SEQUENCE IF NOT EXISTS infra_plans_rev;
 
 CREATE TABLE IF NOT EXISTS infra_plans (
     id                UUID PRIMARY KEY DEFAULT pdh_uuid_v7(),
@@ -9,7 +12,7 @@ CREATE TABLE IF NOT EXISTS infra_plans (
     mime              TEXT NOT NULL CHECK (mime IN ('image/png', 'image/jpeg', 'image/webp')),
     width             INTEGER NOT NULL CHECK (width > 0),
     height            INTEGER NOT NULL CHECK (height > 0),
-    rev               INTEGER NOT NULL DEFAULT 1,
+    rev               INTEGER NOT NULL DEFAULT nextval('infra_plans_rev'),
     updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_by        UUID REFERENCES users(id) ON DELETE SET NULL
 );

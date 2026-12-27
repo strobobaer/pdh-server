@@ -21,46 +21,38 @@ type sitePlanArea struct {
 	Points [][2]float64 `json:"points"`
 }
 
-const sitePlanCols = `p.id::text, COALESCE(p.infrastructure_id::text, ''), p.width, p.height, p.rev`
-
-// loadSitePlans: alle Pläne samt Flächen, ohne die Bilder. Ungefiltert – die Sicht prüft der Aufrufer.
+// loadSitePlans: alle Pläne samt Flächen, ohne die Bilder – in einer Anweisung, damit Stand und Flächen
+// zusammenpassen. Ungefiltert – die Sicht prüft der Aufrufer.
 func (h *Handler) loadSitePlans(ctx context.Context) ([]*sitePlan, error) {
-	rows, err := h.db.Query(ctx, `SELECT `+sitePlanCols+` FROM infra_plans p ORDER BY p.infrastructure_id NULLS FIRST`)
+	rows, err := h.db.Query(ctx, `SELECT p.id::text, COALESCE(p.infrastructure_id::text, ''), p.width, p.height, p.rev,
+			COALESCE(a.target_id::text, ''), a.points
+		FROM infra_plans p LEFT JOIN infra_plan_areas a ON a.plan_id = p.id
+		ORDER BY p.infrastructure_id NULLS FIRST, p.id, a.position, a.id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []*sitePlan
-	byID := map[string]*sitePlan{}
+	var p *sitePlan
 	for rows.Next() {
-		p := &sitePlan{}
-		if err := rows.Scan(&p.ID, &p.Node, &p.Width, &p.Height, &p.Rev); err != nil {
-			return nil, err
-		}
-		out = append(out, p)
-		byID[p.ID] = p
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	areas, err := h.db.Query(ctx, `SELECT plan_id::text, target_id::text, points FROM infra_plan_areas ORDER BY plan_id, position, id`)
-	if err != nil {
-		return nil, err
-	}
-	defer areas.Close()
-	for areas.Next() {
-		var plan string
+		var x sitePlan
 		var a sitePlanArea
 		var raw []byte
-		if err := areas.Scan(&plan, &a.Target, &raw); err != nil {
+		if err := rows.Scan(&x.ID, &x.Node, &x.Width, &x.Height, &x.Rev, &a.Target, &raw); err != nil {
 			return nil, err
+		}
+		if p == nil || p.ID != x.ID {
+			c := x
+			p = &c
+			out = append(out, p)
+		}
+		if a.Target == "" {
+			continue
 		}
 		if err := json.Unmarshal(raw, &a.Points); err != nil {
 			return nil, err
 		}
-		if p := byID[plan]; p != nil {
-			p.Areas = append(p.Areas, a)
-		}
+		p.Areas = append(p.Areas, a)
 	}
-	return out, areas.Err()
+	return out, rows.Err()
 }

@@ -88,6 +88,8 @@
     function send(path, opts, done) {
       if (busy) return;
       busy = true;
+      root.inert = true; // was währenddessen geändert würde, ginge verloren
+      drag = null;
       say(T('Wird gespeichert …'));
       win.fetch(base + path, Object.assign({ method: 'POST', credentials: 'same-origin', pdhQuiet: true }, opts)).then(function (r) {
         var type = r.headers.get('Content-Type') || '';
@@ -99,10 +101,12 @@
         });
       }).then(function (s) {
         busy = false;
+        root.inert = false;
         load(s);
         say(done || T('Gespeichert'));
       }).catch(function (e) {
         busy = false;
+        root.inert = false;
         say(e.message, true);
       });
     }

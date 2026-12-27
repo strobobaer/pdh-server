@@ -141,8 +141,9 @@ func (h *Handler) SitePlanImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var node, mime string
+	var rev int
 	var data []byte
-	err := h.db.QueryRow(r.Context(), `SELECT COALESCE(infrastructure_id::text, ''), mime, image FROM infra_plans WHERE id = $1::uuid`, id).Scan(&node, &mime, &data)
+	err := h.db.QueryRow(r.Context(), `SELECT COALESCE(infrastructure_id::text, ''), rev, mime, image FROM infra_plans WHERE id = $1::uuid`, id).Scan(&node, &rev, &mime, &data)
 	if errors.Is(err, pgx.ErrNoRows) {
 		notFound()
 		return
@@ -163,11 +164,18 @@ func (h *Handler) SitePlanImage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	hd := w.Header()
+	// jedes Mal nachfragen: wer die Sicht verliert, bekommt das Bild auch nicht mehr aus dem Zwischenspeicher
+	etag := `"` + strconv.Itoa(rev) + `"`
+	hd.Set("ETag", etag)
+	hd.Set("Cache-Control", "private, no-cache")
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
 	hd.Set("Content-Type", mime)
 	hd.Set("Content-Length", strconv.Itoa(len(data)))
 	hd.Set("X-Content-Type-Options", "nosniff")
 	hd.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	hd.Set("Content-Disposition", "inline")
-	hd.Set("Cache-Control", "private, max-age=3600")
 	_, _ = w.Write(data)
 }
