@@ -393,6 +393,14 @@ func TestBMOrderOverviewHiddenPlaces(t *testing.T) {
 	if s = overview(o.approver); len(s.Rows) != 0 {
 		t.Errorf("Teil aus gesperrtem Fach sichtbar: %+v", s.Rows)
 	}
+	// die Höchstzahl der Zeilen gilt für Sichtbares: verborgene Artikel verdrängen keine sichtbaren
+	defer func(n int) { bmOvRowLimit = n }(bmOvRowLimit)
+	bmOvRowLimit = 1
+	_, err = o.inv.Book(o.e.ctx, &inventory.BookMovementInput{PartID: o.partRet, Type: inventory.MovementIn, Qty: 2, StorageNodeID: o.store, Reference: "BM-Start"}, o.boss)
+	o.e.must(err)
+	if s = overview(o.approver); len(s.Rows) != 1 || s.Rows[0].Stock != "2" {
+		t.Errorf("sichtbarer Artikel verdrängt: %+v", s.Rows)
+	}
 	// Bestell-Kachel: keine Menge aus dem gesperrten Fach
 	o.e.exec(`INSERT INTO storage_part_levels (part_id, storage_node_id, min_qty, max_qty) VALUES ($1::uuid, $2::uuid, 5, 8)`, o.partCons, o.store)
 	h := o.ctxHandler()

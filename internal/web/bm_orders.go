@@ -632,6 +632,9 @@ func (x *bmOrderRights) visible(b bmPartStock) (sum float64, seen []int, partial
 	return sum, seen, partial
 }
 
+// Höchstzahl der Artikelzeilen je Terminal-Lager (Variable für den Test).
+var bmOvRowLimit = 300
+
 // bmOvStock: Artikel mit Min/Max oder sichtbarem Bestand, Bestand je Unterlagerort und Zahl unter dem Minimum.
 func (h *Handler) bmOvStock(ctx context.Context, rights *bmOrderRights, node string) ([]bmOvRow, []bmOvPlace, int, error) {
 	rows, err := h.db.Query(ctx, inventory.BMSubtree(ctx)+`
@@ -642,7 +645,7 @@ func (h *Handler) bmOvStock(ctx context.Context, rights *bmOrderRights, node str
 		LEFT JOIN `+bmStockByPart+` b ON b.part_id = sp.id
 		LEFT JOIN storage_part_levels l ON l.part_id = sp.id AND l.storage_node_id = $1::uuid
 		WHERE l.part_id IS NOT NULL OR b.part_id IS NOT NULL
-		ORDER BY (l.min_qty IS NULL), sp.name, sp.id LIMIT 300`, node)
+		ORDER BY (l.min_qty IS NULL), sp.name, sp.id`, node) // die Höchstzahl greift erst nach der Sichtprüfung
 	if err != nil {
 		return nil, nil, 0, err
 	}
@@ -673,6 +676,9 @@ func (h *Handler) bmOvStock(ctx context.Context, rights *bmOrderRights, node str
 		sum, seen, partial := rights.visible(x.stock)
 		if x.mn == nil && len(seen) == 0 { // ohne Min/Max und nichts Sichtbares: das Teil bleibt unerwähnt
 			continue
+		}
+		if len(out) >= bmOvRowLimit {
+			break
 		}
 		o := x.row
 		o.Partial = partial
