@@ -16,7 +16,7 @@
     <button class="btn" type="submit"><i class="ti ti-player-stop"></i> Projektmodus beenden</button>
   </form>
   {{else}}{{with .Handover}}
-  <form method="post" action="/infrastructure/{{$.InfraID}}/construction/off" id="handover" style="margin-top:var(--sp-3)"
+  <form method="post" action="/infrastructure/{{$.InfraID}}/construction/off" id="handover" data-band-action style="margin-top:var(--sp-3)"
         data-pdh-confirm="In Betrieb übergeben? Danach sehen wieder alle mit Recht die Anlage und ihre Vorgänge.">
     <h4 style="margin:0 0 var(--sp-2)">In den Betrieb übergeben</h4>
     <ul class="handover-list" style="list-style:none;margin:0 0 var(--sp-2);padding:0">
