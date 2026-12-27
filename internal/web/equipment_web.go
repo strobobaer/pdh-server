@@ -39,6 +39,12 @@ func equipmentBranch(key string) bool {
 	return false
 }
 
+// canViewEquipment: equipment.view und zusätzlich das Ansehen der Anlagen – es sind dieselben Datensätze,
+// und die Zeilen führen auf die Anlagenseiten.
+func (h *Handler) canViewEquipment(r *http.Request) bool {
+	return getUser(r) != nil && h.hasPerm(r, permEquipmentView) && h.canViewInfra(r)
+}
+
 // equipmentSight: die Anlagen, die die Person im Bereich Betriebsmittel sehen darf.
 type equipmentSight struct {
 	flat      []InfraNodeView          // ganzer Baum in Baumreihenfolge (nur zum Ablaufen, nie zum Anzeigen)
@@ -50,7 +56,7 @@ type equipmentSight struct {
 func (h *Handler) equipmentSightFor(r *http.Request) (equipmentSight, error) {
 	s := equipmentSight{nodes: map[string]InfraNodeView{}, parent: map[string]string{}, locatedAt: map[string]string{}}
 	u := getUser(r)
-	if u == nil || h.db == nil || !h.hasPerm(r, permEquipmentView) {
+	if u == nil || h.db == nil || !h.canViewEquipment(r) {
 		return s, nil
 	}
 	ctx := r.Context()
@@ -209,7 +215,7 @@ type EquipmentPageData struct {
 
 // EquipmentWeb: GET /betriebsmittel.
 func (h *Handler) EquipmentWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.hasPerm(r, permEquipmentView) {
+	if !h.canViewEquipment(r) {
 		http.Error(w, tr(h.requestLang(r), "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}

@@ -99,6 +99,7 @@ func TestEquipmentPageSight(t *testing.T) {
 
 	onlyA := e.newFrameUser("eqa", "equipment.view@"+e.dA, "infrastructure.view", "bereich.betriebsmittel")
 	none := e.newFrameUser("eqn", "infrastructure.view", "bereich.betriebsmittel")
+	noInfra := e.newFrameUser("eqi", "equipment.view", "bereich.betriebsmittel")
 	e.warm()
 	e.inRepoRoot()
 
@@ -114,6 +115,11 @@ func TestEquipmentPageSight(t *testing.T) {
 	e.wants(onlyA, equipmentURL+"?zweig=quatsch", []string{`data-wa-row="` + hose + `"`, `data-wa-row="` + car + `"`, `data-wa-row="` + hall + `"`}, nil)
 	if code, _ := e.page(none, equipmentURL); code != http.StatusForbidden {
 		t.Errorf("ohne equipment.view: %d", code)
+	}
+	for _, u := range []string{equipmentURL, equipmentDeadlinesURL} {
+		if code, _ := e.page(noInfra, u); code != http.StatusForbidden {
+			t.Errorf("%s ohne infrastructure.view: %d", u, code)
+		}
 	}
 }
 

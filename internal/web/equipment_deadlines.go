@@ -205,7 +205,7 @@ func (e equipmentDeadline) Overdue() bool {
 // EquipmentDeadlinesWeb: GET /betriebsmittel/fristen (?export=csv).
 func (h *Handler) EquipmentDeadlinesWeb(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
-	if !h.hasPerm(r, permEquipmentView) {
+	if !h.canViewEquipment(r) {
 		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}
