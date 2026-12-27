@@ -1398,13 +1398,28 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Speichern</b>, <b>Vorschau</b> ansehen.</li>
     </ol>
     Ohne den Haken druckt nur die erste Seite – so wie bei allen älteren Fassungen. Ausfüllformulare drucken immer alle ausgefüllten Seiten. In <b>Word</b> und <b>Excel</b> steht jede weitere Seitenart auf einer neuen Seite bzw. einem eigenen Blatt mit ihrem Kopf und Fuß; die Seitenränder sind dort die der ersten Seite. Den Haken gibt es nur bei Protokollen und Scheinen.</div>
+  <div class="hb-howto"><b><i class="ti ti-filter"></i> So druckst du eine Seite nur bei Bedarf</b>
+    <ol class="hb-steps">
+      <li>Im Designer die zweite oder eine spätere Seite wählen und kein Objekt markieren.</li>
+      <li>Rechts bei <b>Seite nur, wenn Inhalt da ist</b> ein Feld oder eine Tabelle wählen.</li>
+      <li><b>Speichern</b>.</li>
+    </ol>
+    Ist das Feld oder die Tabelle leer, entfällt die Seite samt ihren Folgeblättern. Die erste Seite wird immer gedruckt. Die Bedingung wirkt nur mit <b>Alle Seiten drucken</b> und gilt nur für Protokolle und Scheine. Die <b>Vorschau</b> arbeitet mit Beispieldaten; eine Seite mit Bedingung kann dort fehlen.</div>
+  <div class="hb-howto"><b><i class="ti ti-list-tree"></i> So gruppierst du mit Zwischensummen</b>
+    <ol class="hb-steps">
+      <li>Die <b>Tabelle</b> oder den <b>Wiederholbereich</b> markieren.</li>
+      <li>Rechts bei <b>Gruppieren nach</b> eine Spalte wählen, zum Beispiel <code>infra</code> für die Anlage.</li>
+      <li>Wenn angeboten, bei <b>Zwischensumme je Gruppe</b> die Spalte wählen: <code>duration</code> (Zeiten) oder <code>qty</code> (Ersatzteile und Positionen). Bei einer Tabelle muss die Spalte unter <b>Spalten</b> stehen.</li>
+      <li><b>Speichern</b>.</li>
+    </ol>
+    Jede Gruppe bekommt eine Überschrift, in der Reihenfolge ihres ersten Eintrags. Die eigenen Überschriften und Summen der Quelle (zum Beispiel je Person und Tag) entfallen dann. Unbestätigte Buchungen zählen nicht mit. Mengen mit verschiedenen Einheiten werden getrennt summiert; lässt sich ein Wert nicht lesen, steht „–“.</div>
   <div class="hb-howto"><b><i class="ti ti-layout-grid"></i> So legst du einen Wiederholbereich an</b>
     <ol class="hb-steps">
       <li>Im Designer <b>Wiederholbereich</b> einfügen und rechts die <b>Quelle</b> wählen (eine Tabelle des Protokolls).</li>
       <li>Den Rahmen so groß ziehen wie <b>eine</b> Karte. Texte, Felder, Kennzahlen, Bilder, Linien und Kästen ganz hineinlegen. <code>{Spalte}</code> setzt den Wert der Zeile ein.</li>
       <li><b>Spalten nebeneinander</b> und <b>Abstand</b> wählen. <b>Vorschau</b> ansehen, speichern.</li>
     </ol>
-    Jede Zeile der Quelle wird einmal gedruckt. Ist das Blatt voll, geht es auf dem nächsten weiter; eine Karte wird nie zerschnitten. Lange Texte schieben darunter liegende Objekte der Karte nach unten; ist eine Karte höher als eine Seite, endet der Text mit „…“. Summenzeilen werden ausgelassen, Gruppenzeilen stehen als Überschrift. Grenzen: höchstens 10 Wiederholbereiche, 10 Spalten, 30 Objekte je Rahmen und 2000 Einträge. In Word und Excel stehen die Karten als Tabelle; Linien und Kästen fehlen dort.</div>
+    Jede Zeile der Quelle wird einmal gedruckt. Ist das Blatt voll, geht es auf dem nächsten weiter; eine Karte wird nie zerschnitten. Lange Texte schieben darunter liegende Objekte der Karte nach unten; ist eine Karte höher als eine Seite, endet der Text mit „…“. Summenzeilen der Quelle werden ausgelassen, Gruppenzeilen stehen als Überschrift. Grenzen: höchstens 10 Wiederholbereiche, 10 Spalten, 30 Objekte je Rahmen und 2000 Einträge. In Word und Excel stehen die Karten als Tabelle; Linien und Kästen fehlen dort.</div>
   <p>Jemand mit „Formulare verwalten“, der selbst freigibt, weil niemand sonst freigeben darf, wird allen Verwaltern gemeldet. Drucken und PDF brauchen das Recht „Formulare drucken“.</p>
   <div class="hb-howto"><b><i class="ti ti-file-plus"></i> So legst du ein Dokument an</b>
     <ol class="hb-steps">
@@ -2774,6 +2789,28 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Abholen:</b> In Schritt 3 der Ausgabe die Reservierung der Person ankreuzen – sie sind <b>nicht vorangekreuzt</b>, und die Zusammenfassung nennt nur die angekreuzten. Die reservierte Menge wird dann ausgegeben. <b>Stornieren</b> darf die Person selbst, wer sie angelegt hat oder wer das Recht <b>Betriebsmittel freigeben</b> hat; die Menge geht zurück ins Lager.</li>
       <li>Nicht abgeholte Reservierungen <b>verfallen</b> von selbst, wenn der Abholtag länger als die eingestellte Zahl Tage zurückliegt (Vorgabe 7; einstellbar unter <b>Ausgabestellen</b> › Reservierungen, 1 bis 90).</li>
     </ol></div>
+  <div class="hb-howto" id="bm-bestellen"><b><i class="ti ti-truck-delivery"></i> So bestellst du beim Zentrallager</b>
+    <ol class="hb-steps">
+      <li>Am Terminal oder unter <b>Material › Betriebsmittelausgabe</b> das <b>Terminal-Lager</b> wählen und die Kachel <b>Bestellung</b> antippen (Recht <b>Betriebsmittel bestellen</b>). Die Kachel erscheint nur, wenn beim Terminal-Lager ein <b>Bezugslager</b> eingetragen ist.</li>
+      <li>Artikel und Mengen wählen, <b>Weiter</b>, dann <b>Bestellen</b>. Artikel mit Mindest- und Höchstbestand stehen oben.</li>
+      <li>Ist beim Terminal-Lager <b>Freigabe nötig</b>, wartet die Bestellung. Sonst ist die Menge im Zentrallager sofort reserviert. Liegt dort weniger, wird reserviert, was da ist.</li>
+      <li>Die <b>verantwortliche Person der Anlage</b> des Terminal-Lagers bekommt eine Nachricht.</li>
+      <li><b>Freigeben:</b> Reiter <b>Bestellungen</b> (Recht <b>Betriebsmittel freigeben</b> am Terminal-Lager oder Zentrallager, oder verantwortliche Person der Anlage).</li>
+      <li><b>Stornieren:</b> dieselben Personen und wer bestellt hat. Die reservierte Menge ist dann wieder frei. Am Terminal stornierst du nur deine eigene Bestellung.</li>
+    </ol></div>
+  <div class="hb-howto" id="bm-buchen"><b><i class="ti ti-arrows-exchange"></i> So bucht das Zentrallager eine Bestellung</b>
+    <ol class="hb-steps">
+      <li>Reiter <b>Bestellungen</b>: Bei einer reservierten Bestellung <b>Buchen</b> drücken (Recht <b>Betriebsmittel ausgeben</b> am Zentrallager).</li>
+      <li>PDH lagert die ganze Menge in das Terminal-Lager um. Reicht der Bestand nicht, wird nichts gebucht. Erst Ware zubuchen oder die Bestellung stornieren.</li>
+    </ol></div>
+  <div class="hb-howto" id="bm-minmax"><b><i class="ti ti-chart-bar"></i> Mindestbestand: Bestellung von selbst</b>
+    <ol class="hb-steps">
+      <li>Fällt der Bestand samt offenen Bestellungen unter das <b>Minimum</b>, legt PDH eine Bestellung bis zum <b>Maximum</b> an. Es gilt dieselbe Freigabe-Regel. Das geschieht nach der Buchung, spätestens nach etwa einer Minute.</li>
+      <li>Je Artikel und Lager gibt es nie zwei offene Bestellungen der Automatik.</li>
+      <li>Stornierst du eine Bestellung der Automatik, kommt sie erst wieder, wenn sich am Terminal-Lager etwas bewegt oder du Minimum und Maximum neu speicherst.</li>
+      <li>Reiter <b>Übersicht</b>: Bestände der Terminal-Lager und Unterlagerorte gegen Minimum und Maximum. Du siehst sie, wenn du am Terminal-Lager oder Zentrallager ausgeben, freigeben oder verwalten darfst. Liegt ein Teil auch in einem Unterlagerort einer anderen Abteilung, den du nicht sehen darfst, steht <b>nicht vollständig sichtbar</b> statt Bestand und Ampel.</li>
+    </ol>
+    Dashboard: Widgets <b>Betriebsmittel-Bestellungen</b> und <b>Offene Betriebsmittel-Bestellungen</b>.</div>
   <p><b>Bestand</b> zeigt, was an der Ausgabestelle liegt, bucht Zu- und Abgang ohne Person (Wareneingang, Bruch) und listet, wer noch etwas hat. Die <b>Auswertung</b> zeigt alle Ausgaben und Rückgaben eines Zeitraums mit Kosten und lässt sich als CSV laden.</p>
   <p><b>An der Anlage:</b> Ist etwas auf eine Anlage gebucht, hat sie (auch die übergeordneten) den Reiter <b>Betriebsmittel</b>: je Artikel ausgegeben, zurück, Bruch/Schwund und die Kosten, samt Unteranlagen. Stornierte und berichtigte Stände zählen nicht. Die Summen sieht jede Person, die die Anlage sieht; die einzelnen Buchungen anderer nur, wer an der Ausgabestelle <b>ausgeben</b> darf.</p>
   <div class="hb-howto" id="bm-berichtigen"><b><i class="ti ti-edit"></i> So berichtigst oder stornierst du eine Ausgabe</b>
@@ -2797,7 +2834,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Auf der Liste das Terminal-Lager anklicken und je Teil <b>Minimum</b> und <b>Maximum</b> eintragen. Beide Felder leer lassen entfernt den Eintrag.</li>
       <li>Weiter unten bei <b>Terminals</b> dem Terminal sein Lager <b>zuordnen</b>. In der Benutzerverwaltung des Terminals muss zusätzlich die Funktion <b>Betriebsmittel-Lager</b> eingeschaltet sein.</li>
     </ol>
-    Am Terminal erscheint dann die Kachel <b>Betriebsmittel-Lager</b>. Dort kann man aus dem eigenen Terminal-Lager ausgeben und zurücknehmen – mit Karte ist die Person mit der Karte die Buchende <b>und</b> die Empfängerin; nur in der Betriebsart „ohne Karte“ wählt man die Person per Namen. Ein Terminal ordnest du nur zu, wenn du <b>Betriebsmittelausgabe verwalten</b> am bisherigen und am neuen Lager sowie in der Abteilung des Terminals hast. Beim <b>Aufheben</b> eines Terminal-Lagers werden alle Zuordnungen gelöst und die Ausgabestelle zurückgenommen, wenn erst das Terminal-Lager sie gesetzt hat. Zugang, Abgang und Verwaltung gibt es am Terminal nicht.</div>
+    Am Terminal erscheint dann die Kachel <b>Betriebsmittel-Lager</b>. Dort kann man aus dem eigenen Terminal-Lager ausgeben, zurücknehmen und <a href="#bm-bestellen">beim Zentrallager bestellen</a> – mit Karte ist die Person mit der Karte die Buchende <b>und</b> die Empfängerin; nur in der Betriebsart „ohne Karte“ wählt man die Person per Namen. Ein Terminal ordnest du nur zu, wenn du <b>Betriebsmittelausgabe verwalten</b> am bisherigen und am neuen Lager sowie in der Abteilung des Terminals hast. Beim <b>Aufheben</b> eines Terminal-Lagers werden alle Zuordnungen gelöst und die Ausgabestelle zurückgenommen, wenn erst das Terminal-Lager sie gesetzt hat. Zugang, Abgang und Verwaltung gibt es am Terminal nicht.</div>
   {{template "hb-shots" (dict "Ref" (index $s "bm") "Can" $can)}}
 </section>
 <section class="hb-ch" id="inventory" data-title="Ersatzteile"data-pages="inventory inventory-scan inventory-boms inventory-book inventory-transfer inventory-stocktake">

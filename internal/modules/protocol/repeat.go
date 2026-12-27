@@ -115,6 +115,15 @@ func overlay(base map[string]string, keys []string, row Row) map[string]string {
 	return m
 }
 
+// cutFooter: die Zwischensumme einer Gruppe, von der nicht alle Einträge gedruckt werden; sie zählt trotzdem alle.
+func cutFooter(footer string) string {
+	const mark = " (samt nicht gedruckter Einträge)"
+	if strings.HasSuffix(footer, mark) {
+		return footer
+	}
+	return footer + mark
+}
+
 func restNote(n int) string {
 	return "… " + strconv.Itoa(n) + " weitere Einträge nicht gedruckt."
 }
@@ -244,7 +253,7 @@ func (r *renderer) cardMember(m Element, x, y, limit float64, row Row) {
 }
 
 func (r *renderer) repeat(e Element) {
-	t := r.d.Tables[e.Source]
+	t := r.tableFor(e)
 	x := r.left + e.X
 	cols := max(e.Cols, 1)
 	width := float64(cols)*e.W + float64(cols-1)*e.Gap
@@ -366,10 +375,42 @@ func (r *renderer) repeat(e Element) {
 		line, lineH, started = nil, 0, true
 		return true
 	}
-	for _, row := range repeatRows(t) {
+	// foot: die Zwischensumme einer Gruppe über die ganze Breite, unter ihrer letzten Reihe.
+	foot := func(text string) bool {
+		lh := r.setStyle(e.Style, true)
+		need := lh + 2*rowPad
+		if started {
+			need += e.Gap
+		}
+		if !room(need) {
+			return false
+		}
+		gap()
+		lh = r.setStyle(e.Style, true)
+		r.cell(x+rowPad, r.y+rowPad, width-2*rowPad, lh, clean(text), "R")
+		r.y += lh + 2*rowPad
+		started = true
+		return true
+	}
+	rows := repeatRows(t)
+	stop := len(rows) // ab hier hat die Seitengrenze abgebrochen
+	lost := false     // dabei gingen Karten verloren (sonst fehlt nur die Summenzeile)
+	for i, row := range rows {
+		if row.Sum {
+			if !flush() {
+				stop, lost = i, true
+				break
+			}
+			if !foot(row.footer) {
+				stop = i
+				break
+			}
+			continue
+		}
 		if row.Group != "" {
 			// eine Reihe davor zuerst
 			if len(line) > 0 && !flush() {
+				stop, lost = i, true
 				break
 			}
 			heads = append(heads, row.Group)
@@ -381,17 +422,30 @@ func (r *renderer) repeat(e Element) {
 		r.fields = base
 		lineH = max(lineH, h)
 		if len(line) == cols && !flush() {
+			stop, lost = i, true
 			break
 		}
 	}
 	flush()
+	// Die an der Seitengrenze nicht mehr gezeichnete Zwischensumme nachtragen – auch wenn alle Datensätze gedruckt sind.
+	for _, row := range rows[stop:] {
+		if row.Sum {
+			text := row.footer
+			if lost {
+				text = cutFooter(text)
+			}
+			r.y += 1
+			note(text)
+			break
+		}
+	}
 	if done < total {
 		r.y += 1
 		note(restNote(total - done))
 	}
 }
 
-// repeatRows: die Zeilen eines Wiederholbereichs ohne Summen, höchstens MaxRepeatRecords Datensätze. Überschriften direkt vor
+// repeatRows: die Zeilen eines Wiederholbereichs ohne Summen der Quelle (nur die Zwischensummen der Gruppierung), höchstens MaxRepeatRecords Datensätze. Überschriften direkt vor
 // einem Datensatz bleiben immer; nur Überschriften ohne Datensatz (es folgt eine weitere oder das Ende) sind zusätzlich auf
 // MaxRepeatRecords begrenzt, damit sie weder die Ausgabe sprengen noch Datensätze verdrängen.
 func repeatRows(t Table) []Row {
@@ -403,8 +457,11 @@ func repeatRows(t Table) []Row {
 		out = append(out, rows[:n]...)
 		empty += n
 	}
-	for _, row := range t.Rows {
+	for i, row := range t.Rows {
 		if row.Sum {
+			if row.footer != "" { // folgt immer auf einen Datensatz
+				out = append(out, row)
+			}
 			continue
 		}
 		if row.Group != "" {
@@ -423,6 +480,20 @@ func repeatRows(t Table) []Row {
 		}
 		out = append(out, row)
 		if seen++; seen == MaxRepeatRecords {
+			// endet die Grenze in einer Gruppe, gehört deren Zwischensumme trotzdem dazu
+			cut := false
+			for _, rest := range t.Rows[i+1:] {
+				if rest.Group != "" {
+					break
+				}
+				if rest.footer != "" {
+					if cut {
+						rest.footer = cutFooter(rest.footer)
+					}
+					return append(out, rest)
+				}
+				cut = cut || !rest.Sum
+			}
 			return out
 		}
 	}
@@ -432,7 +503,7 @@ func repeatRows(t Table) []Row {
 
 // officeRepeat: je Reihe eine Tabellenzeile mit Cols Karten; in einer Karte stehen die Objekte untereinander.
 func (r *renderer) officeRepeat(e Element) *office.Block {
-	t := r.d.Tables[e.Source]
+	t := r.tableFor(e)
 	cols := max(e.Cols, 1)
 	total := records(t)
 	if total == 0 {
@@ -464,6 +535,11 @@ func (r *renderer) officeRepeat(e Element) *office.Block {
 	}
 	seen := 0
 	for _, row := range repeatRows(t) {
+		if row.Sum {
+			flush()
+			out.Rows = append(out.Rows, office.Row{Cells: []office.Cell{{Paras: []office.Para{{Text: row.footer, Bold: true, Align: "R"}}, Span: cols}}})
+			continue
+		}
 		if row.Group != "" {
 			flush()
 			out.Rows = append(out.Rows, office.Row{Cells: []office.Cell{{Paras: []office.Para{{Text: row.Group, Bold: true}}, Span: cols, Fill: "FAF6E8"}}})

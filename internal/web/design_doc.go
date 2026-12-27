@@ -228,7 +228,15 @@ func mergeDocCanvas(old document.Definition, in docSaveIn) (document.Definition,
 		if i < len(old.Pages) {
 			master = old.Pages[i].Master
 		}
-		pages = append(pages, document.Page{Master: master, Body: nzEls(body)})
+		when := ""
+		switch {
+		case i == 0: // die erste Seite wird immer gedruckt
+		case pg.When != nil:
+			when = *pg.When
+		case i < len(old.Pages):
+			when = old.Pages[i].When
+		}
+		pages = append(pages, document.Page{Master: master, Body: nzEls(body), When: when})
 	}
 	def.Pages = pages
 	if in.AllPages != nil {
@@ -497,7 +505,7 @@ func (h *Handler) DesignDocEdit(w http.ResponseWriter, r *http.Request) {
 			fields = append(fields, map[string]string{"key": k, "label": tr(lang, info.Catalog.Fields[k])})
 		}
 		for t, cols := range info.Catalog.Tables {
-			tables = append(tables, map[string]string{"key": t, "cols": strings.Join(cols, ",")})
+			tables = append(tables, map[string]string{"key": t, "cols": strings.Join(cols, ","), "sums": strings.Join(document.SummableColumns(t), ",")})
 		}
 		sort.Slice(tables, func(i, j int) bool { return tables[i]["key"] < tables[j]["key"] })
 		for _, k := range sortedKeys(info.Catalog.Images) {
@@ -517,6 +525,11 @@ func (h *Handler) DesignDocEdit(w http.ResponseWriter, r *http.Request) {
 		boot["fields"], boot["tables"], boot["images"], boot["photos"] = fields, tables, images, photos
 		boot["elements"] = document.ElementsFor(kind)
 		boot["allPages"], boot["pageChoice"] = def.AllPages, document.PagesChoice(kind)
+		pageWhen := make([]string, len(def.Pages))
+		for i, pg := range def.Pages {
+			pageWhen[i] = pg.When
+		}
+		boot["pageWhen"] = pageWhen
 		boot["docHeader"] = def.Header.Style
 		if boot["docHeader"] == "" {
 			boot["docHeader"] = document.HeaderOff

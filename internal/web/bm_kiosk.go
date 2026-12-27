@@ -32,7 +32,7 @@ const (
 	bmTopCount           = 8
 )
 
-var bmModes = map[string]string{"ausgabe": "Ausgabe", "rueckgabe": "Rückgabe", "reservierung": "Reservierung"}
+var bmModes = map[string]string{"ausgabe": "Ausgabe", "rueckgabe": "Rückgabe", "reservierung": "Reservierung", "bestellung": "Bestellung"}
 
 // bmKTile: eine Artikel-Kachel (Ausgabe, Reservierung) oder ein Rückgabe-Posten.
 type bmKTile struct {
@@ -73,6 +73,8 @@ type bmKDue struct{ Name, Part, Value string }
 type bmKiosk struct {
 	Step, Mode, ModeLabel        string
 	CanIssue, CanOrder           bool // an der gewählten Ausgabestelle
+	CanStock                     bool // Terminal-Lager mit Bezugslager: beim Zentrallager bestellen
+	Orders                       []bmOrderRow
 	ShowPrice                    bool
 	Top, All                     []bmKTile
 	Held                         []bmKTile
@@ -132,7 +134,7 @@ func bmPlaceSel(v url.Values) map[string]string {
 }
 
 func bmKioskPerm(mode string) string {
-	if mode == "reservierung" {
+	if mode == "reservierung" || mode == "bestellung" {
 		return "bm.order"
 	}
 	return "bm.issue"
@@ -235,11 +237,13 @@ func (h *Handler) bmKioskLoad(r *http.Request, d *BMData, canIssue, canOrder boo
 		d.Stelle, d.StelleLabel = d.Stellen[0].Value, d.Stellen[0].Label
 	}
 	k.CanIssue, k.CanOrder = pathI[d.Stelle] != "" && d.Stelle != "", pathO[d.Stelle] != "" && d.Stelle != ""
+	k.CanStock = k.CanOrder && h.bmHasSource(ctx, d.Stelle)
 	k.Mode = q.Get("mode")
 	switch {
 	case bmModes[k.Mode] == "", d.Stelle == "":
 		k.Mode = ""
-	case k.Mode == "reservierung" && !k.CanOrder, k.Mode != "reservierung" && !k.CanIssue:
+	case k.Mode == "reservierung" && !k.CanOrder, k.Mode == "bestellung" && !k.CanStock,
+		(k.Mode == "ausgabe" || k.Mode == "rueckgabe") && !k.CanIssue:
 		k.Mode = ""
 	}
 	k.ModeLabel = bmModes[k.Mode]
@@ -291,6 +295,15 @@ func (h *Handler) bmKioskStep1(r *http.Request, d *BMData, k *bmKiosk, fail func
 		return
 	}
 	actor, _ := h.bmActor(r)
+	orders, err := h.bmOrders(r, "", false)
+	if err != nil {
+		fail("bestellungen laden", err)
+	}
+	for _, o := range orders {
+		if o.Target == d.Stelle {
+			k.Orders = append(k.Orders, o)
+		}
+	}
 	approve := h.hasPermRec(r, "bm.approve", "storage", d.Stelle)
 	// Reservierungen mit Namen sehen nur Berechtigte (Ausgabe oder Freigabe an der Stelle), sonst nur die eigenen
 	seeAll := approve || h.hasPermRec(r, "bm.issue", "storage", d.Stelle)
@@ -322,6 +335,10 @@ func (h *Handler) bmKioskStep1(r *http.Request, d *BMData, k *bmKiosk, fail func
 // bmKioskStep2: Artikel-Kacheln (Ausgabe, Reservierung) oder Rückgabe-Posten der Person.
 func (h *Handler) bmKioskStep2(r *http.Request, d *BMData, k *bmKiosk, fail func(string, error)) {
 	ctx := r.Context()
+	if k.Mode == "bestellung" {
+		h.bmKioskOrderTiles(r, d, k, fail)
+		return
+	}
 	if k.Mode == "rueckgabe" {
 		bmPersonLinks(d, k, r.URL.Query()) // Namenssuche: Treffer zum Auswählen
 		if d.Person != "" {

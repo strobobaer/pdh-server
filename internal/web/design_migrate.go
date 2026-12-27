@@ -176,6 +176,7 @@ func designMigrateTry(doc *document.Document, def document.Definition) designMig
 	for _, p := range pages {
 		in.Pages = append(in.Pages, struct {
 			Body []protocol.Element `json:"body"`
+			When *string            `json:"when"`
 		}{Body: p})
 	}
 	var merged document.Definition

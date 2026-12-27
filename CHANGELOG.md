@@ -10,6 +10,26 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.455] – 2026-12-27
+
+### Neu
+- Betriebsmittel für ein Terminal-Lager bestellst du jetzt am Terminal oder im PDH beim Zentrallager (Kachel „Bestellung“).
+- Mit „Freigabe nötig“ wartet die Bestellung auf „Freigeben“, sonst ist die Menge im Zentrallager sofort reserviert.
+- Die verantwortliche Person der Anlage wird benachrichtigt und kann freigeben oder stornieren.
+- Im neuen Reiter „Bestellungen“ bucht das Zentrallager eine Bestellung mit „Buchen“ in das Terminal-Lager um.
+- Fällt ein Terminal-Lager unter den Mindestbestand, entsteht von selbst eine Bestellung bis zum Höchstbestand.
+- Neuer Reiter „Übersicht“ mit den Beständen der Terminal-Lager und ihrer Unterlagerorte gegen Mindest- und Höchstbestand.
+- Neue Dashboard-Widgets „Betriebsmittel-Bestellungen“ und „Offene Betriebsmittel-Bestellungen“.
+
+### Sicherheit
+- Bestellen, Freigeben, Stornieren und Buchen prüfen die Rechte je Lagerort und Abteilung; am Terminal wird nur bestellt und die eigene Bestellung storniert.
+
+## [0.82.454] – 2026-12-27
+
+### Neu
+- Formular-Designer: Eine zweite oder spätere Seite eines Protokolls oder Scheins lässt sich nur dann drucken, wenn ein gewähltes Feld oder eine Tabelle Inhalt hat.
+- Formular-Designer: Tabellen und Wiederholbereiche lassen sich nach einer Spalte gruppieren, auf Wunsch mit Zwischensumme je Gruppe (Dauer bzw. Menge).
+
 ## [0.82.453] – 2026-12-27
 
 ### Neu

@@ -134,6 +134,9 @@
   </tbody></table>
   {{end}}
 
+  {{if eq .Tab "bestellungen"}}{{template "bm-orders" .}}{{end}}
+  {{if eq .Tab "uebersicht"}}{{template "bm-overview" .}}{{end}}
+
   {{template "bm-extra" .}}
 </div>
 {{end}}
@@ -177,6 +180,46 @@
 {{end}}
 {{end}}
 {{end}}
+{{define "bm-orders"}}
+<h2>{{t "Offene Bestellungen"}}</h2>
+<p class="muted">{{t "Bestellungen der Terminal-Lager beim Zentrallager. „Buchen“ lagert die Ware vom Zentrallager in das Terminal-Lager um."}}</p>
+<table class="table"><thead><tr><th>{{t "Zeitpunkt"}}</th><th>{{t "Terminal-Lager"}}</th><th>{{t "Bezugslager"}}</th><th>{{t "Artikel"}}</th><th>{{t "Status"}}</th><th></th></tr></thead><tbody>
+{{range .Orders}}<tr>
+  <td>{{.At}}<br><small class="muted">{{.OriginText}}{{if .By}} · {{.By}}{{end}}</small></td>
+  <td>{{.TargetPath}}</td><td>{{.SourcePath}}</td>
+  <td>{{range .Lines}}<div><strong>{{.Qty}} {{.Unit}}</strong> {{.Name}}{{if .Reserved}} <span class="badge">{{t "davon reserviert"}}: {{.Reserved}}</span>{{end}}</div>{{end}}{{if .Note}}<small class="muted">{{.Note}}</small>{{end}}</td>
+  <td>{{.StatusText}}</td>
+  <td>{{if .CanApprove}}<form method="post" action="/bm/order/approve" class="inline"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn-small btn-primary" type="submit">{{t "Freigeben"}}</button></form>{{end}}
+    {{if .CanBook}}<form method="post" action="/bm/order/book" class="inline"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-arrows-exchange" aria-hidden="true"></i> {{t "Buchen"}}</button></form>{{end}}
+    {{if .CanCancel}}<form method="post" action="/bm/order/cancel" class="inline" data-pdh-confirm="{{t "Bestellung stornieren?"}}"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn-small" type="submit">{{t "Stornieren"}}</button></form>{{end}}</td>
+</tr>{{else}}<tr><td colspan="6">{{t "Nichts offen."}}</td></tr>{{end}}
+</tbody></table>
+{{if .OrdersDone}}
+<h2>{{t "Zuletzt abgeschlossen"}}</h2>
+<table class="table"><tbody>
+{{range .OrdersDone}}<tr><td>{{.At}}</td><td>{{.TargetPath}}</td><td>{{.Summary}}</td><td>{{.StatusText}}</td></tr>{{end}}
+</tbody></table>
+{{end}}
+{{end}}
+{{define "bm-overview"}}
+<h2>{{t "Übersicht der Terminal-Lager"}}</h2>
+<p class="muted">{{t "Bestand samt Unterlagerorten gegen Mindest- und Höchstbestand. Rot: unter dem Minimum. Gelb: über dem Maximum."}}</p>
+{{range .Overview}}
+<section class="bm-ov">
+  <h3>{{.Path}}{{if .Infra}} <span class="muted">· {{.Infra}}</span>{{end}}{{if .Low}} <span class="badge b-red">{{t "unter Minimum"}}: {{.Low}}</span>{{end}}</h3>
+  <table class="table"><thead><tr><th>{{t "Teil"}}</th><th>{{t "Bestand"}}</th><th>{{t "bestellt"}}</th><th>{{t "Minimum"}}</th><th>{{t "Maximum"}}</th><th></th></tr></thead><tbody>
+  {{range .Rows}}<tr{{if .State}} class="bm-level-{{.State}}"{{end}}><td>{{.Part}}</td><td>{{if .Partial}}<span class="muted">{{t "nicht vollständig sichtbar"}}</span>{{else}}{{.Stock}} {{.Unit}}{{end}}</td><td>{{.Open}}</td><td>{{.Min}}</td><td>{{.Max}}</td>
+    <td>{{if eq .State "low"}}<span class="badge b-red">{{t "unter Minimum"}}</span>{{else if eq .State "high"}}<span class="badge b-amber">{{t "über Maximum"}}</span>{{else if eq .State "ok"}}<span class="badge b-green">{{t "in Ordnung"}}</span>{{end}}</td></tr>
+  {{else}}<tr><td colspan="6">{{t "Kein Bestand."}}</td></tr>{{end}}
+  </tbody></table>
+  {{if .Places}}
+  <table class="table"><thead><tr><th>{{t "Unterlagerort"}}</th><th>{{t "Teil"}}</th><th>{{t "Bestand"}}</th></tr></thead><tbody>
+  {{range .Places}}<tr><td>{{.Path}}</td><td>{{.Part}}</td><td>{{.Qty}} {{.Unit}}</td></tr>{{end}}
+  </tbody></table>
+  {{end}}
+</section>
+{{else}}<p class="muted">{{t "Noch kein Terminal-Lager."}}</p>{{end}}
+{{end}}
 {{define "bm-nav"}}
   <link rel="stylesheet" href="{{uiURL "pdh-bm.css"}}">
   <nav class="tabs" aria-label="{{t "Betriebsmittelausgabe"}}">
@@ -190,7 +233,7 @@
   <ol class="bmk-steps" aria-label="{{t "Schritte"}}">
     <li{{if eq $k.Step "1"}} class="on" aria-current="step"{{end}}>1 {{t "Was"}}</li>
     <li{{if eq $k.Step "2"}} class="on" aria-current="step"{{end}}>2 {{t "Artikel"}}</li>
-    <li{{if or (eq $k.Step "3") (eq $k.Step "done")}} class="on" aria-current="step"{{end}}>3 {{t "Person & Buchen"}}</li>
+    <li{{if or (eq $k.Step "3") (eq $k.Step "done")}} class="on" aria-current="step"{{end}}>3 {{if eq $k.Mode "bestellung"}}{{t "Bestellen"}}{{else}}{{t "Person & Buchen"}}{{end}}</li>
   </ol>
 
   {{if eq $k.Step "1"}}
@@ -206,7 +249,15 @@
     {{if $k.CanIssue}}<a class="bmk-mode" href="/bm?tab=start&amp;mode=ausgabe&amp;step=2&amp;stelle={{.Stelle}}"><i class="ti ti-hand-grab" aria-hidden="true"></i><span>{{t "Ausgabe"}}</span></a>
     <a class="bmk-mode" href="/bm?tab=start&amp;mode=rueckgabe&amp;step=2&amp;stelle={{.Stelle}}"><i class="ti ti-arrow-back-up" aria-hidden="true"></i><span>{{t "Rückgabe"}}</span></a>{{end}}
     {{if $k.CanOrder}}<a class="bmk-mode" href="/bm?tab=start&amp;mode=reservierung&amp;step=2&amp;stelle={{.Stelle}}"><i class="ti ti-calendar-event" aria-hidden="true"></i><span>{{t "Reservierung"}}</span></a>{{end}}
+    {{if $k.CanStock}}<a class="bmk-mode" href="/bm?tab=start&amp;mode=bestellung&amp;step=2&amp;stelle={{.Stelle}}"><i class="ti ti-truck-delivery" aria-hidden="true"></i><span>{{t "Bestellung"}}</span></a>{{end}}
   </div>
+  {{if $k.Orders}}
+  <h2 class="bmk-h">{{t "Offene Bestellungen"}}</h2>
+  <ul class="bmk-res">
+    {{range $k.Orders}}<li><span><strong>{{.Summary}}</strong> · {{.StatusText}} · {{.At}}</span>
+      {{if .CanCancel}}<form method="post" action="/bm/order/cancel" class="inline"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="tab" value="start"><button class="btn" type="submit"><i class="ti ti-x" aria-hidden="true"></i> {{t "Stornieren"}}</button></form>{{end}}</li>{{end}}
+  </ul>
+  {{end}}
   {{if $k.OpenReservations}}
   <h2 class="bmk-h">{{t "Offene Reservierungen"}}</h2>
   <ul class="bmk-res">
@@ -279,13 +330,14 @@
   {{else}}<p class="muted">{{t "Anlage wählen – die Kostenstelle wird von der Anlage übernommen – oder eine Kostenstelle wählen."}}</p>{{end}}
   {{end}}
 
-  {{if .CardLocked}}<p class="bm-person"><i class="ti ti-user" aria-hidden="true"></i> <strong>{{.PersonName}}</strong></p>
+  {{if eq $k.Mode "bestellung"}}
+  {{else if .CardLocked}}<p class="bm-person"><i class="ti ti-user" aria-hidden="true"></i> <strong>{{.PersonName}}</strong></p>
   {{else if .PersonName}}<p class="bm-person"><i class="ti ti-user" aria-hidden="true"></i> <strong>{{.PersonName}}</strong> <a class="btn" href="{{$k.BackHref}}">{{t "Andere Person"}}</a></p>
   {{else}}{{template "bm-person" .}}{{end}}
 
 
 
-  <form method="post" action="{{if eq $k.Mode "rueckgabe"}}/bm/return{{else if eq $k.Mode "reservierung"}}/bm/reserve{{else}}/bm/issue{{end}}" class="bmk-book"{{if $k.Dues}} data-free-day{{end}}>
+  <form method="post" action="{{if eq $k.Mode "rueckgabe"}}/bm/return{{else if eq $k.Mode "reservierung"}}/bm/reserve{{else if eq $k.Mode "bestellung"}}/bm/order/create{{else}}/bm/issue{{end}}" class="bmk-book"{{if $k.Dues}} data-free-day{{end}}>
     <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="tab" value="start"><input type="hidden" name="mode" value="{{$k.Mode}}">
     <input type="hidden" name="stelle" value="{{.Stelle}}">{{if .Person}}<input type="hidden" name="person" value="{{.Person}}">{{end}}
     {{range $k.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
@@ -298,7 +350,8 @@
     <div class="bmk-actions">
       <a class="btn bmk-btn" href="{{$k.BackHref}}" data-bmk-back><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Zurück"}}</a>
       <a class="btn bmk-btn" href="/bm?tab=start&amp;stelle={{.Stelle}}" data-bmk-cancel data-pdh-confirm="{{t "Abbrechen? Der Korb wird geleert."}}" data-pdh-confirm-ok="{{t "Korb leeren"}}"><i class="ti ti-x" aria-hidden="true"></i> {{t "Abbrechen"}}</a>
-      <button class="btn btn-primary bmk-btn bmk-go" type="submit"{{if or (not .Person) (and (eq $k.Mode "ausgabe") $k.NoCost)}} disabled{{end}}><i class="ti ti-check" aria-hidden="true"></i> {{t "Buchen"}}</button>
+      {{if eq $k.Mode "bestellung"}}<button class="btn btn-primary bmk-btn bmk-go" type="submit"{{if not $k.Lines}} disabled{{end}}><i class="ti ti-truck-delivery" aria-hidden="true"></i> {{t "Bestellen"}}</button>
+      {{else}}<button class="btn btn-primary bmk-btn bmk-go" type="submit"{{if or (not .Person) (and (eq $k.Mode "ausgabe") $k.NoCost)}} disabled{{end}}><i class="ti ti-check" aria-hidden="true"></i> {{t "Buchen"}}</button>{{end}}
     </div>
   </form>
   {{end}}

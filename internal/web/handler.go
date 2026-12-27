@@ -51,6 +51,7 @@ import (
 	"pdh/internal/modules/it"
 	"pdh/internal/modules/maintenance"
 	"pdh/internal/modules/projects"
+	"pdh/internal/modules/protocol"
 	"pdh/internal/modules/tasks"
 	"pdh/internal/modules/tickets"
 	"pdh/internal/modules/timetracking"
@@ -986,6 +987,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/bm/person", h.BMPersonWeb)                   // Person über Namen oder Karte suchen (Karte nie in der Adresse)
 	r.Post("/bm/reserve", h.BMReserveWeb)                 // Reservierung (bm_kiosk.go, 0.82.141)
 	r.Post("/bm/reservation/cancel", h.BMReservationCancelWeb)
+	r.Post("/bm/order/create", h.BMOrderCreateWeb)   // Bestellung beim Zentrallager (bm_orders.go)
+	r.Post("/bm/order/approve", h.BMOrderApproveWeb) // freigeben und reservieren
+	r.Post("/bm/order/cancel", h.BMOrderCancelWeb)
+	r.Post("/bm/order/book", h.BMOrderBookWeb) // umbuchen
 	r.Post("/bm/settings", h.BMSettingsWeb)            // Tage bis zum Verfall
 	r.Get("/inventory/lookup", h.InventoryLookupWeb)   // Barcode → Teil
 	r.Get("/scan", h.ScanWeb)                          // Widget „Scannen“: Code → Anlage, Teil, Kanban (scan.go)
@@ -3474,14 +3479,7 @@ func timeRefDot(t timetracking.RefType) string {
 	}
 }
 
-func durationText(min int) string {
-	h := min / 60
-	m := min % 60
-	if h > 0 {
-		return fmt.Sprintf("%dh %02dmin", h, m)
-	}
-	return fmt.Sprintf("%dmin", m)
-}
+func durationText(min int) string { return protocol.DurationText(min) }
 
 func timeEntryView(e *timetracking.TimeEntry) TimeEntryView {
 	startedLocal := e.StartedAt.In(time.Local)

@@ -244,6 +244,16 @@ func Validate(k Kind, d Definition) []Problem {
 				margin = m.Margin
 			}
 		}
+		if pg.When != "" {
+			switch {
+			case i == 0:
+				add(p+".when", "Die erste Seite wird immer gedruckt und kann keine Bedingung haben.")
+			case !PagesChoice(k):
+				add(p+".when", "Eine Seitenbedingung gibt es nur bei Protokollen und Scheinen.")
+			case !info.Catalog.has(pg.When):
+				add(p+".when", "Die Bedingung „%s“ verweist auf nichts Bekanntes.", pg.When)
+			}
+		}
 		checkElements(info, d.Format, margin, pg.Body, p+".body", add)
 		checkRepeats(info, d, pg, p+".body", add)
 	}
@@ -408,13 +418,43 @@ func checkElements(info KindInfo, f Format, margin float64, els []protocol.Eleme
 				add(p+".source", "Die Fotoreihe „%s“ gibt es nicht.", e.Source)
 			}
 		}
-		if e.When != "" {
-			_, f := cat.Fields[e.When]
-			_, t := cat.Tables[e.When]
-			if !f && !t {
-				add(p+".when", "Die Bedingung „%s“ verweist auf nichts Bekanntes.", e.When)
-			}
+		if e.When != "" && !cat.has(e.When) {
+			add(p+".when", "Die Bedingung „%s“ verweist auf nichts Bekanntes.", e.When)
 		}
+		if e.Type == protocol.ElTable || e.Type == protocol.ElRepeat {
+			checkGroup(cat, e, p, add)
+		}
+	}
+}
+
+// has: ist key ein Feld oder eine Tabelle des Katalogs (Ziel einer Bedingung)?
+func (c Catalog) has(key string) bool {
+	_, f := c.Fields[key]
+	_, t := c.Tables[key]
+	return f || t
+}
+
+// summable: die Spalten einer Quelle, deren Werte sich addieren lassen (Dauer, Menge).
+var summable = map[string][]string{"times": {"duration"}, "parts": {"qty"}, "items": {"qty"}}
+
+// SummableColumns: die Spalten der Quelle, für die es eine Zwischensumme gibt.
+func SummableColumns(source string) []string { return summable[source] }
+
+// checkGroup prüft Gruppierung und Zwischensumme einer Tabelle oder eines Wiederholbereichs.
+func checkGroup(cat Catalog, e protocol.Element, p string, add func(string, string, ...any)) {
+	if e.GroupBy != "" && !slices.Contains(cat.Tables[e.Source], e.GroupBy) {
+		add(p+".group_by", "Die Spalte „%s“ gibt es in der Tabelle „%s“ nicht.", e.GroupBy, e.Source)
+	}
+	if e.GroupSum == "" {
+		return
+	}
+	switch {
+	case e.GroupBy == "":
+		add(p+".group_sum", "Eine Zwischensumme braucht eine Gruppierung.")
+	case !slices.Contains(SummableColumns(e.Source), e.GroupSum):
+		add(p+".group_sum", "Die Spalte „%s“ lässt sich nicht summieren.", e.GroupSum)
+	case e.Type == protocol.ElTable && !slices.ContainsFunc(e.Columns, func(c protocol.Column) bool { return c.Key == e.GroupSum }):
+		add(p+".group_sum", "Die Summenspalte „%s“ steht nicht in den Spalten der Tabelle.", e.GroupSum)
 	}
 }
 

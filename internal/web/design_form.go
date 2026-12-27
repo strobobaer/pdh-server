@@ -195,6 +195,9 @@ func formFromKern(e protocol.Element) protocol.Element {
 	if e.Type != protocol.ElRepeat {
 		e.Cols, e.Gap = 0, 0
 	}
+	if e.Type != protocol.ElRepeat && e.Type != protocol.ElTable {
+		e.GroupBy, e.GroupSum = "", ""
+	}
 	if !protocol.IsInput(e.Type) {
 		e.Input = nil
 	}
@@ -278,6 +281,7 @@ type formSaveIn struct {
 	Refs    map[string]string `json:"refs"`
 	Pages   []struct {
 		Body []protocol.Element `json:"body"`
+		When *string            `json:"when"` // nur Protokolle und Scheine: „Seite nur wenn“ (fehlt = unverändert)
 	} `json:"pages"`
 	Header []protocol.Element `json:"header"`
 	Footer []protocol.Element `json:"footer"`

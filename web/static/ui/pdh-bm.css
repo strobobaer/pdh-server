@@ -86,3 +86,8 @@ nav.tabs .tab.active{border-color:var(--accent);background:var(--info-soft);font
 /* Reiter „Geliehen“: überfällige Leihen (bm.gohtml) */
 .bm-overdue td{color:var(--err)}
 tr[aria-current="true"] td{background:var(--info-soft)}
+
+/* Übersicht der Terminal-Lager: Zustand gegen Min/Max (0.82.455) */
+.bm-level-low td{color:var(--err)}
+.bm-level-high td{color:var(--warn)}
+.bm-ov{margin-bottom:var(--sp-4)}

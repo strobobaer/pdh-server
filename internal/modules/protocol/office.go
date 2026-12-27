@@ -64,7 +64,7 @@ func Office(t Template, d Data, s Stamp) *office.Doc {
 	}
 	// Weitere Seitenarten beginnen eine neue Seite (Word: eigener Abschnitt, Excel: eigenes Blatt) mit Kopf und Fuß ihres
 	// Masters. Die Seitenränder bleiben die der ersten Seitenart.
-	for i, ps := range t.More {
+	for i, ps := range r.printed(t.More) {
 		w := pageW - 2*ps.Margin
 		doc.Body = append(doc.Body, office.Block{Sheet: "Seite " + strconv.Itoa(i+2),
 			Frame: &office.Frame{Header: draft(r.officeBlocks(ps.Header, w)), Footer: r.officeBlocks(ps.Footer, w)}})
@@ -402,7 +402,7 @@ func (r *renderer) officeColumns(els []Element, width float64) []office.Block {
 }
 
 func (r *renderer) officeTable(e Element) *office.Block {
-	data := r.d.Tables[e.Source]
+	data := r.tableFor(e)
 	if len(data.Rows) == 0 {
 		if data.Empty == "" {
 			return nil

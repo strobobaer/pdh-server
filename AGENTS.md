@@ -401,8 +401,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (Browserprüfung offen); Teil 3 Ressourcen mit 0.82.431 gebaut (Browserprüfung offen).
 1. **D9d** Ausfüllformulare: Terminal gebaut, Server-Schnittstelle der App mit 0.82.437 (`docs/app-formulare-api.md`).
    Offen: die App selbst (pdh-app, freigegeben 25.12.2026), Probe mit ihr und Browserprüfung am PC.
-2. **D2-Rest:** mit 0.82.446 gebaut (`protocol/repeat.go`, `protocol/pages.go`, `document/print.go`, Schalter `all_pages`).
-    Offen: Browserprüfung, Seitenbedingungen („Seite nur wenn …“), Gruppierung mit Zwischensummen.
+2. **D2-Rest:** mit 0.82.446 gebaut (`protocol/repeat.go`, `protocol/pages.go`, `document/print.go`, Schalter `all_pages`),
+    Seitenbedingung („Seite nur wenn …“) und Gruppierung mit Zwischensummen mit 0.82.454 (`protocol/group.go`).
+    Offen: Browserprüfung.
 3. **Ansichtsrechte mit Abteilungsebene:** 0.82.441, Folgepaket (Rüstzeiten/Stillstände, Titel in Zeiten und Lager, Menü/Kacheln/App)
     mit 0.82.445 gebaut; offen Browserprüfung. **Vor dem Einspielen** die Abfrage aus
     `notes/2026-12-26-ansichtsrechte-stand.md` laufen lassen (wer Sicht verliert). Titel fremder Vorgänge nur über
@@ -415,7 +416,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    ruhende Wartungspläne, Gruppe „Projekt“, Zuweisungs-Warnung, Art „Abnahme“, Widget); offen Browserprüfung. Die
    Zuweisungs-Prüfung gilt nur für Eingaben (nicht Gruppen, Pläne, Abgleich, Verschieben im Kalender).
 6. **Betriebsmittel Teil 2–4** (Kurzentwurf nötig); Rückgabedatum ist mit 0.82.413 gebaut, am Kiosk-Terminal
-   noch nicht im Browser geprüft.
+   noch nicht im Browser geprüft. Bestellung beim Zentrallager, Min/Max-Automatik und Übersicht mit 0.82.455 gebaut
+   (Migration 530, `bm_order.go`, `bm_orders.go`); offen Browserprüfung. Offen: Fristenliste, Bereich(e), Fuhrpark-CSV,
+   Erfassungsseite samt Terminal, Schritt B (Anwenderentscheidung zu Bereich und Messwert-Grundlage steht aus).
 7. **Protokollierung:** Stufe 2 (Wochenbericht, Vorgangsplanung, 0.82.425) und Stufe 3 (Projekt-/Meilensteinprotokoll,
    0.82.450) gebaut, offen Browserabnahme. Stufe 4 (Designer) ist durch den Dokumenten-Designer erledigt – dort gibt es
    Vorlagen für Wartungs- und Zeitprotokoll; Wochenbericht, Planung und Projektprotokoll nutzen die mitgelieferte Vorlage.

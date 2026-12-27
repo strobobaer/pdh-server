@@ -399,6 +399,7 @@ func main() {
 		webHandler.StartObligationReminders(context.Background())
 		webHandler.StartGaugeTasks(context.Background()) // Kalibrier-Aufgaben der Messmittel (gauges_job.go)
 		webHandler.StartBMExpiry(context.Background())   // nicht abgeholte Reservierungen der Ausgabestellen verfallen lassen (bm_kiosk.go)
+		webHandler.StartBMAutoOrders(context.Background()) // Mindestbestände der Terminal-Lager: Bestellungen anlegen (bm_orders.go)
 		webHandler.StartNextcloudAdminSync(context.Background())                         // Dienstkonto pdhNCadmin: PDH-Passwort hat Vorrang
 		webHandler.StartMailBridge(context.Background())                                 // lokales SMTP-Relais: Nextcloud versendet über den Mailweg des PDH
 		webHandler.StartSSOWatch(context.Background()) // Ausfall des SSO-Anbieters beobachten (sso_only.go)

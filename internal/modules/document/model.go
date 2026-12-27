@@ -175,6 +175,8 @@ type Master struct {
 type Page struct {
 	Master string             `json:"master"`
 	Body   []protocol.Element `json:"body"`
+	// When: „Seite nur wenn“ (nicht auf der ersten Seite): das Feld oder die Tabelle hat Inhalt. Nur Protokolle und Scheine.
+	When string `json:"when,omitempty"`
 }
 
 // Definition ist der Inhalt einer Revision (Schema 1).
