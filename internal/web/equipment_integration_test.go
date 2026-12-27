@@ -1,6 +1,6 @@
 //go:build integration
 
-// Bereich „Betriebsmittel“ (0.82.457): Sicht und Abteilungsgrenze der beiden Seiten.
+// Bereich „Betriebsmittel“ (0.82.458): Sicht und Abteilungsgrenze der beiden Seiten.
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run Equipment ./internal/web/
 package web
 

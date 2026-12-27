@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -2257,20 +2258,31 @@ func (h *Handler) render(w http.ResponseWriter, tmpl string, data interface{}) {
 		return
 	}
 	if _, err2 := t.ParseFiles("web/templates/" + tmpl + ".gohtml"); err2 != nil {
-		if renderStale(err2) {
+		if renderStale(err2) || renderUpdateRunning() {
 			renderUpdating(w)
 			return
 		}
 		http.Error(w, "Parse: "+err2.Error(), 500)
 		return
 	}
-	if err3 := t.ExecuteTemplate(w, frameTemplateName(data), data); err3 != nil { // klassisch oder neuer Rahmen (ui_frame.go)
-		if renderStale(err3) {
-			renderUpdating(w)
-			return
-		}
-		http.Error(w, "Template-Fehler: "+err3.Error(), 500)
+	var page bytes.Buffer // erst ganz aufbauen: während eines Updates darf keine halbe Seite hinausgehen
+	err3 := t.ExecuteTemplate(&page, frameTemplateName(data), data) // klassisch oder neuer Rahmen (ui_frame.go)
+	if err3 != nil && (renderStale(err3) || renderUpdateRunning()) {
+		renderUpdating(w)
+		return
 	}
+	if err3 != nil {
+		http.Error(w, "Template-Fehler: "+err3.Error(), 500)
+		return
+	}
+	_, _ = w.Write(page.Bytes())
+}
+
+// renderUpdateRunning: Die Datei VERSION auf der Platte weicht vom laufenden Programm ab – die Seitendateien sind schon
+// neu, der Neustart steht noch aus. Dann ist auch ein fehlendes Feld kein Programmfehler.
+func renderUpdateRunning() bool {
+	disk, err := os.ReadFile("VERSION")
+	return err == nil && strings.TrimSpace(string(disk)) != pdh.Version()
 }
 
 // renderStale: Die Seitendatei auf der Platte ist neuer als das laufende Programm – sie

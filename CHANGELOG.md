@@ -24,6 +24,11 @@ im Kapitel „Versionen & Updates“ an.
 - Neues Recht „Betriebsmittel: Administrator“: Es bekommt, wer Anlagen-Administrator ist, in derselben Abteilung.
 - Neues Anzeigerecht „Bereich Betriebsmittel anzeigen“: Es bekommt, wer den Bereich „Anlagen“ sieht.
 
+## [0.82.457] – 2026-12-27
+
+### Behoben
+- Öffnest du während eines Updates eine Seite, kommt jetzt der Hinweis „Das PDH wird gerade aktualisiert“ statt eines Vorlagenfehlers. Das wirkt ab dem nächsten Update nach diesem.
+
 ## [0.82.456] – 2026-12-27
 
 ### Behoben

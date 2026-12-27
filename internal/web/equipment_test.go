@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Bereich „Betriebsmittel“ (0.82.457): Platz in der Leiste, seine zwei Seiten und dass eine
+// Bereich „Betriebsmittel“ (0.82.458): Platz in der Leiste, seine zwei Seiten und dass eine
 // gespeicherte Zuordnung der Firma mit den bisherigen 12 Bereichen nichts verliert.
 func TestEquipmentArea(t *testing.T) {
 	at := -1

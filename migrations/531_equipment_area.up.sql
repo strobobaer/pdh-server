@@ -1,4 +1,4 @@
--- Bereich „Betriebsmittel“ (0.82.457): Anzeigerecht des Bereichs, Ansehen der Seiten und
+-- Bereich „Betriebsmittel“ (0.82.458): Anzeigerecht des Bereichs, Ansehen der Seiten und
 -- Bereichsadministrator. Niemand verliert etwas: Die neuen Rechte bekommt, wer heute das
 -- jeweilige Vorbild hat – Rollen und Einzelrechte, je in derselben Abteilung; ein Einzelverbot
 -- am Vorbild gilt auch für das neue Recht.

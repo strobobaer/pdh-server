@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// Bereich „Betriebsmittel“ (0.82.457, Entwurf docs/superpowers/specs/2026-12-27-betriebsmittel-rest-design.md):
+// Bereich „Betriebsmittel“ (0.82.458, Entwurf docs/superpowers/specs/2026-12-27-betriebsmittel-rest-design.md):
 // „Geräte & Fahrzeuge“ (Baum nach Zweigen und Liste) und „Prüffristen“ (equipment_deadlines.go). Es sind
 // dieselben Anlagen wie unter Infrastruktur. Sichtbar ist, was der Anlagenbaum zeigt (aktiv, nicht gesperrt
 // im Bau) UND in der Reichweite von equipment.view liegt; Anlagen ohne Abteilung sieht, wer das Recht

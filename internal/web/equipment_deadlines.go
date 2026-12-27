@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Betriebsmittel › Prüffristen (/betriebsmittel/fristen, 0.82.457): die Einträge „Prüfungen & Nachweise“
+// Betriebsmittel › Prüffristen (/betriebsmittel/fristen, 0.82.458): die Einträge „Prüfungen & Nachweise“
 // aller Anlagen, auch der Maschinen. Sicht: Anlage in der Reichweite von equipment.view (equipmentSightFor)
 // und Eintrag nach der Regel der Prüfpflichten (obligationSight, Cybersecurity nur mit Recht).
 
@@ -18,7 +18,7 @@ const equipmentDeadlineLimit = 1000
 var equipmentDueFilters = []struct {
 	Key, Label string
 	Days       int
-}{{"ueberfaellig", "überfällig", -1}, {"30", "in 30 Tagen", 30}, {"90", "in 90 Tagen", 90}}
+}{{"ueberfaellig", "überfällig", -1}, {"30", "bis 30 Tage (mit überfälligen)", 30}, {"90", "bis 90 Tage (mit überfälligen)", 90}}
 
 type equipmentDeadline struct {
 	obligationView
