@@ -20,7 +20,7 @@
   {{else}}<p class="ms-empty">{{t "Noch keine Meilensteine."}}</p>{{end}}
 
   {{if .CanEdit}}
-  <form class="ms-new card" hx-post="/projects/{{.ProjectID}}/milestones" hx-target="#ms-pane" hx-swap="outerHTML" aria-label="{{t "Neuer Meilenstein"}}">
+  <form class="ms-new card" data-band-action hx-post="/projects/{{.ProjectID}}/milestones" hx-target="#ms-pane" hx-swap="outerHTML" aria-label="{{t "Neuer Meilenstein"}}">
     <div class="card-title">{{t "Neuer Meilenstein"}}</div>
     <div class="ms-grid">
       <div class="form-group"><label class="form-label" for="ms-new-name">{{t "Name"}}</label>

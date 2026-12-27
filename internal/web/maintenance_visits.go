@@ -45,6 +45,11 @@ func maintPlural(n int, one, many string) string {
 	return strconv.Itoa(n) + " " + many
 }
 
+// countText: „1 Ticket“ bzw. „3 Tickets“ in der Sprache lang.
+func countText(lang string, n int, one, many string) string {
+	return maintPlural(n, tr(lang, one), tr(lang, many))
+}
+
 func yearPlanFragment(w http.ResponseWriter, ok bool, text string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if !ok {

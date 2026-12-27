@@ -222,7 +222,7 @@ async function saveMatrixCell(cb){
 async function saveDerivedCell(cb){
   cb.checked = true;
   const via = (cb.getAttribute('aria-label') || '').split('abgeleitet durch ')[1] || '';
-  if(!confirm('Abgeleitet durch ' + via + '. Als eigenes Recht ausdrücklich speichern?\n\nEs gilt in der Abteilung, die am Häkchen eingestellt ist – sonst überall. Gilt das auslösende Recht nur in einer Abteilung, bitte erst dort die Abteilung einstellen.')) return;
+  if(!(await pdhConfirm('Abgeleitet durch ' + via + '. Als eigenes Recht ausdrücklich speichern?\n\nEs gilt in der Abteilung, die am Häkchen eingestellt ist – sonst überall. Gilt das auslösende Recht nur in einer Abteilung, bitte erst dort die Abteilung einstellen.'))) return;
   cb.removeAttribute('data-derived'); cb.classList.remove('pm-derived');
   cb.onchange = function(){ saveMatrixCell(cb); };
   await saveMatrixCell(cb);
@@ -300,10 +300,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if(db && !cb.checked && db.dataset.dep){ db.dataset.dep = ''; db.classList.remove('set'); db.innerHTML = '<i class="ti ti-building" aria-hidden="true"></i>'; }
     pmSync(cb.closest('tbody')); changed();
   };
-  window.saveDerivedCell = function(cb){
+  window.saveDerivedCell = async function(cb){
     cb.checked = true;
     const via = (cb.getAttribute('aria-label') || '').split('abgeleitet durch ')[1] || '';
-    if(!confirm('Abgeleitet durch ' + via + '. Als eigenes Recht ausdrücklich speichern?\n\nEs gilt in der Abteilung, die am Häkchen eingestellt ist – sonst überall. Gilt das auslösende Recht nur in einer Abteilung, bitte erst dort die Abteilung einstellen.')) return;
+    if(!(await pdhConfirm('Abgeleitet durch ' + via + '. Als eigenes Recht ausdrücklich speichern?\n\nEs gilt in der Abteilung, die am Häkchen eingestellt ist – sonst überall. Gilt das auslösende Recht nur in einer Abteilung, bitte erst dort die Abteilung einstellen.'))) return;
     cb.removeAttribute('data-derived'); cb.classList.remove('pm-derived');
     cb.onchange = function(){ window.saveMatrixCell(cb); };
     const v = cb.closest('td').querySelector('.pm-via'); if(v) v.remove();

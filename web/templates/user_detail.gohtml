@@ -743,14 +743,14 @@ async function pdhOpenDirectChat(userId){
 }
 
 async function pdhDeactivateUser(userId){
-  if(!confirm('Benutzer deaktivieren? Die Person kann sich danach nicht mehr anmelden.')) return;
+  if(!(await pdhConfirm('Benutzer deaktivieren? Die Person kann sich danach nicht mehr anmelden.'))) return;
   const res = await fetch('/users/' + userId + '/deactivate-web', {method: 'DELETE', credentials: 'same-origin'});
   if(res.ok) location.href = '/users/' + userId + '?msg=' + encodeURIComponent('Benutzer deaktiviert');
   else alert('Deaktivieren fehlgeschlagen: ' + (await res.text()));
 }
 
 async function pdhMakeAdmin(userId, name){
-  if(!confirm(name + ' wirklich zum Administrator machen?')) return;
+  if(!(await pdhConfirm(name + ' wirklich zum Administrator machen?'))) return;
   const res = await fetch('/users/' + userId + '/role-web', {method: 'POST', credentials: 'same-origin',
     headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'role=admin'});
   if(res.ok) location.href = '/users/' + userId + '?tab=perms&msg=' + encodeURIComponent('Rolle auf Administrator geändert');

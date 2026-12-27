@@ -36,7 +36,7 @@
   {{if .BulkDone}}<div style="font-size:13px;padding:10px 12px;border-radius:8px;margin-bottom:10px;background:rgba(16,185,129,.12);color:var(--green)"><i class="ti ti-circle-check"></i> <b>{{.BulkDone}}</b>{{if .OpenID}} – im Baum unten markiert{{end}}. Weitere anlegen oder mit <b>Fertig</b> schließen.</div>{{end}}
   {{if .BulkErr}}<div style="font-size:13px;padding:10px 12px;border-radius:8px;margin-bottom:10px;background:rgba(239,68,68,.12);color:var(--red)"><i class="ti ti-alert-circle"></i> Nichts angelegt: {{.BulkErr}}</div>{{end}}
   <p style="font-size:12px;color:var(--muted);margin:-4px 0 10px">Ziel wählen, dann je Ebene einen Bereich „von–bis“. Was es unter dem Ziel schon gibt, wird übernommen – so lassen sich auch Plätze in bestehende Fächer ergänzen.</p>
-  <form method="post" action="/storage/bulk" id="storage-bulk-form" onsubmit="return confirm(document.getElementById('sb-total').textContent + ' – jetzt anlegen?')">
+  <form method="post" action="/storage/bulk" id="storage-bulk-form" onsubmit="return pdhSubmitAsk(event, document.getElementById('sb-total').textContent + ' – jetzt anlegen?')">
     <div class="form-group"><label class="form-label">Ziel (Lagerort, Regal oder Fach)</label>
       <select name="parent_id" class="form-input" required>
         <option value="">– bitte wählen –</option>

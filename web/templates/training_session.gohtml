@@ -155,9 +155,9 @@
 const TS_ID = '{{.Session.ID}}';
 const TS_LAST = {{.LastContent}};
 let tsWho = null, tsDrawn = false;
-function tsTakeLast(){
+async function tsTakeLast(){
   const ta = document.getElementById('ts-content');
-  if(ta.value.trim() && !confirm('Vorhandene Stichpunkte ersetzen?')) return;
+  if(ta.value.trim() && !(await pdhConfirm('Vorhandene Stichpunkte ersetzen?'))) return;
   ta.value = TS_LAST;
 }
 function tsSign(who, name){

@@ -40,7 +40,7 @@ die Symbol-Tabelle: {{icon "action.<Aktion>"}} – änderbar unter /admin/icons.
 {{- $showInlineLabel := or (eq $action "filter") .ShowLabel -}}
 {{- if .Href }}
 <a href="{{.Href}}" {{if .ID}}id="{{.ID}}"{{end}} class="{{$variant}} btn-icon {{if $showInlineLabel}}btn-icon-labeled{{end}} {{.Class}}" style="{{css .Style}}" aria-label="{{$label}}" title="{{$label}}"
-   {{if .OnClick}}onclick="{{safeJS .OnClick}}"{{else if .Confirm}}onclick="return confirm('{{.Confirm}}')"{{end}}
+   {{if .OnClick}}onclick="{{safeJS .OnClick}}"{{else if .Confirm}}data-pdh-confirm="{{.Confirm}}"{{end}}
    {{if .HxGet}}hx-get="{{.HxGet}}"{{end}}
    {{if .HxPost}}hx-post="{{.HxPost}}"{{end}}
    {{if .HxDelete}}hx-delete="{{.HxDelete}}"{{end}}
@@ -56,7 +56,7 @@ die Symbol-Tabelle: {{icon "action.<Aktion>"}} – änderbar unter /admin/icons.
 {{- else }}
 <button type="{{if .Type}}{{.Type}}{{else}}button{{end}}" {{if .ID}}id="{{.ID}}"{{end}} class="{{$variant}} btn-icon {{if $showInlineLabel}}btn-icon-labeled{{end}} {{.Class}}" style="{{css .Style}}" aria-label="{{$label}}" title="{{$label}}"
    {{if .Disabled}}disabled{{end}}
-   {{if .OnClick}}onclick="{{safeJS .OnClick}}"{{else if .Confirm}}onclick="return confirm('{{.Confirm}}')"{{end}}
+   {{if .OnClick}}onclick="{{safeJS .OnClick}}"{{else if .Confirm}}data-pdh-confirm="{{.Confirm}}"{{end}}
    {{if .HxGet}}hx-get="{{.HxGet}}"{{end}}
    {{if .HxPost}}hx-post="{{.HxPost}}"{{end}}
    {{if .HxDelete}}hx-delete="{{.HxDelete}}"{{end}}

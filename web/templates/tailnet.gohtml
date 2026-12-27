@@ -114,7 +114,7 @@
   {{else if .CardMode.TailnetOnly}}
   <form method="POST" action="/admin/network/card-mode"><input type="hidden" name="back" value="tailnet"><input type="hidden" name="on" value="0"><button class="btn btn-small" type="submit"><i class="ti ti-power" aria-hidden="true"></i> {{t "Karten wieder wie in den Netzen eingestellt zulassen"}}</button></form>
   {{else if .CardMode.CanOn}}
-  <form method="POST" action="/admin/network/card-mode" data-confirm="{{t "Karten nur noch über das Tailnet zulassen? Terminals, die nicht über das Tailnet kommen, können sich dann nicht mehr mit Karte anmelden."}}" onsubmit="return confirm(this.dataset.confirm)"><input type="hidden" name="back" value="tailnet"><input type="hidden" name="on" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-shield-lock" aria-hidden="true"></i> {{t "Karten nur über das Tailnet"}}</button></form>
+  <form method="POST" action="/admin/network/card-mode" data-pdh-confirm="{{t "Karten nur noch über das Tailnet zulassen? Terminals, die nicht über das Tailnet kommen, können sich dann nicht mehr mit Karte anmelden."}}"><input type="hidden" name="back" value="tailnet"><input type="hidden" name="on" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-shield-lock" aria-hidden="true"></i> {{t "Karten nur über das Tailnet"}}</button></form>
   {{else}}
   <div class="rec-sub">{{.CardMode.Reason}}</div>
   {{end}}

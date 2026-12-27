@@ -22,7 +22,7 @@
 
 {{with .Report}}
 <div class="ch-kpis">
-  <div class="card"><b>{{if $.NoTickets}}–{{else}}{{.Failures}}{{end}}</b><span>{{t "Bauteil-Ausfälle"}}</span><small>{{if $.NoTickets}}{{t "keine Berechtigung"}}{{else}}{{t "%d laufen noch" .Running}}{{end}}</small></div>
+  <div class="card"><b>{{if $.NoTickets}}–{{else}}{{.Failures}}{{end}}</b><span>{{t "Bauteil-Ausfälle"}}</span><small>{{if $.NoTickets}}{{t "keine Berechtigung"}}{{else}}{{if eq .Running 1}}{{t "1 läuft noch"}}{{else}}{{t "%d laufen noch" .Running}}{{end}}{{end}}</small></div>
   <div class="card"><b>{{.Faults}}</b><span>{{t "Störungen"}}</span></div>
   <div class="card"><b>{{.Tickets}}</b><span>{{t "Tickets"}}</span><small>{{t "mit den Tickets der Ausfälle"}}</small></div>
   <div class="card"><b>{{.Discarded}}</b><span>{{t "Verworfen"}}</span><small>{{t "nicht mitgezählt"}}</small></div>
@@ -72,5 +72,5 @@
 {{define "ch-counts"}}{{if .}}<div class="ch-scroll"><table class="ch-table"><tbody>{{range .}}<tr>
   <td>{{if .URL}}<a href="{{.URL}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}{{with .Sub}}<small> · {{.}}</small>{{end}}</td>
   <td class="ch-num"><span>{{.N}}</span><i class="ch-bar" style="width:{{.Pct}}%" aria-hidden="true"></i></td>
-  <td class="ch-none">{{if .Running}}{{t "%d laufen noch" .Running}}{{end}}</td></tr>{{end}}</tbody></table></div>
+  <td class="ch-none">{{if .Running}}{{if eq .Running 1}}{{t "1 läuft noch"}}{{else}}{{t "%d laufen noch" .Running}}{{end}}{{end}}</td></tr>{{end}}</tbody></table></div>
 {{else}}<p class="ch-none">{{t "Nichts im Zeitraum."}}</p>{{end}}{{end}}

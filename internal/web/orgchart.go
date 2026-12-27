@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"html/template"
 	"net/http"
 )
 
@@ -82,7 +83,7 @@ type OrgChartUser struct {
 	ID        string
 	FullName  string
 	Initials  string
-	AvatarBg  string
+	AvatarBg  template.CSS
 	AvatarURL string
 	CanManage bool // Rang des angemeldeten Benutzers reicht, um diesen Benutzer zu verschieben
 }

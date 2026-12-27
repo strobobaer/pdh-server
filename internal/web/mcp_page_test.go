@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -69,5 +70,19 @@ func TestMCPTreeAndStat(t *testing.T) {
 	}
 	if s := mcpStat("de", 3, 1, 2); !s.Alert {
 		t.Errorf("%+v", s)
+	}
+}
+
+// Baum: die Wurzel heißt nicht wie der Zweig „Meine Zugänge“ (stand doppelt), und das Kennwortfeld im Löschantrag ist gestaltet.
+func TestMCPTreeRootAndPasswordField(t *testing.T) {
+	src, err := os.ReadFile("mcp_page.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(src), `l("Meine Zugänge"), "ti-plug-connected"`) {
+		t.Error("Wurzel des Baums heißt wie der Zweig „Meine Zugänge“")
+	}
+	if !strings.Contains(readTemplate(t, "mcp_access.gohtml"), `<input type="password" class="form-input mcp-pw"`) {
+		t.Error("Kennwortfeld im Löschantrag ohne Gestaltung")
 	}
 }

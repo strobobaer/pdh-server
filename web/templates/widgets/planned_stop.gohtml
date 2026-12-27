@@ -13,7 +13,7 @@
   {{if .MayEdit}}{{if .HasInfra}}
   <details>
     <summary style="cursor:pointer;font-size:13px">{{if .Has}}{{t "Zeitraum ändern"}}{{else}}{{t "Stillstand planen"}}{{end}}</summary>
-    <form method="post" action="{{.Base}}/period" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:8px">
+    <form {{if .Has}}data-band-save {{end}}method="post" action="{{.Base}}/period" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:8px">
       <input type="hidden" name="on" value="1">
       <label class="form-group" style="margin:0"><span class="form-label">{{t "Von"}}</span><input type="datetime-local" name="from" class="form-input" value="{{.FromISO}}" required></label>
       <label class="form-group" style="margin:0"><span class="form-label">{{t "Bis"}}</span><input type="datetime-local" name="to" class="form-input" value="{{.ToISO}}" required></label>

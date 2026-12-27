@@ -120,8 +120,8 @@
     'rec-post': function (arg, el) { recPost(arg, el && el.dataset ? el.dataset.ribbonConfirm : ''); },
     // laufenden Stillstand beenden (downtime_tree.go): bestätigen, senden, Seite neu laden
     'rec-end': function (arg, el) {
-      if (!ownPath(arg) || !window.confirm((el && el.dataset && el.dataset.ribbonConfirm) || T('Diesen Stillstand jetzt beenden?'))) return;
-      withGuard(function () {
+      if (!ownPath(arg)) return;
+      ask((el && el.dataset && el.dataset.ribbonConfirm) || T('Diesen Stillstand jetzt beenden?')).then(function (ok) { if (ok) withGuard(function () {
         formPost(arg, {}).then(function (r) {
           var u = null;
           if (r && r.redirected) { try { u = new URL(r.url); } catch (e) { u = null; } }
@@ -129,7 +129,7 @@
           noteAfterReload(T('Stillstand beendet.'));
           location.reload();
         }).catch(failed);
-      });
+      }); });
     },
     // Aus dem Archiv zurückholen: Fenster vom Server (pdh-app.js, record_reopen.go)
     'rec-reopen': function (arg) { if (typeof window.pdhReopen === 'function') window.pdhReopen(arg); },
@@ -264,7 +264,8 @@
   // Formular-Eintrag im Band mit Rückfrage (z. B. „Server neu starten“): erst fragen, dann senden
   window.addEventListener('submit', function (e) {
     var f = e.target, q = f && f.dataset ? f.dataset.ribbonConfirm : '';
-    if (q && f.classList.contains('ribbon-form') && !window.confirm(q)) { e.preventDefault(); e.stopPropagation(); }
+    if (!q || !f.classList.contains('ribbon-form')) return;
+    if (window.pdhSubmitAsk) window.pdhSubmitAsk(e, q); else e.preventDefault(); // ohne Rückfrage nie senden
   }, true);
   function treeEdit(on) {
     document.documentElement.classList.toggle('tree-edit', on);
@@ -317,9 +318,12 @@
     var to = el ? el.getAttribute('data-edit-after') : '';
     if (ownPath(to)) location.href = to; else location.reload();
   }
+  // Rückfrage im PDH-Fenster (pdh-dialog.js); ohne das Fenster (Logiktests) fragt der Browser
+  function ask(q) { return window.pdhConfirm ? window.pdhConfirm(q) : Promise.resolve(window.confirm(q)); }
   function confirmPost(url, fields, question, okMsg) {
-    if (!window.confirm(question)) return;
-    withGuard(function () { formPost(url, fields).then(function () { noteAfterReload(okMsg); location.reload(); }).catch(failed); });
+    ask(question).then(function (ok) {
+      if (ok) withGuard(function () { formPost(url, fields).then(function () { noteAfterReload(okMsg); location.reload(); }).catch(failed); });
+    });
   }
   window.pdhFrame.timePost = timePost;
   window.pdhFrame.formPost = formPost; // Buchen ohne Neuladen (pdh-time-manual.js)
@@ -336,8 +340,8 @@
   // Löschen mit Nachfrage; danach zur Liste – dorthin, wohin der Server weiterleitet, sonst
   // zum Zurück-Verweis der Seite. Leitet der Server auf dieselbe Seite zurück, ging es schief.
   function recPost(url, question) {
-    if (!ownPath(url) || !window.confirm(question || T('Vorgang endgültig löschen?'))) return;
-    withGuard(function () {
+    if (!ownPath(url)) return;
+    ask(question || T('Vorgang endgültig löschen?')).then(function (ok) { if (ok) withGuard(function () {
       formPost(url, {}).then(function (r) {
         var dest = '', u = null;
         if (r && r.redirected) { try { u = new URL(r.url); } catch (e) { u = null; } }
@@ -355,7 +359,7 @@
         noteAfterReload(T('Gelöscht.'));
         location.href = ownPath(dest) ? dest : '/';
       }).catch(failed);
-    });
+    }); });
   }
   // Element per Kennung zeigen (verstecktes Formular), hinscrollen, erstes Feld fokussieren
   function showEl(id) {

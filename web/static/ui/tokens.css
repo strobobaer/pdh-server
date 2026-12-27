@@ -61,3 +61,11 @@ html[data-style="fiori"][data-theme="light"]{
   --row-alt:color-mix(in srgb,var(--text) 5%,transparent);
   --chat:var(--accent2);--chat-soft:color-mix(in srgb,var(--chat) 14%,transparent)
 }
+
+/* Datums- und Zeitfelder: ohne color-scheme zeichnet der Browser das Kalendersymbol dunkel auf dunkel (unsichtbar) */
+:where(input[type="date"],input[type="time"],input[type="datetime-local"],input[type="month"],input[type="week"]){color-scheme:dark}
+html[data-theme="light"] :where(input[type="date"],input[type="time"],input[type="datetime-local"],input[type="month"],input[type="week"]){color-scheme:light}
+
+/* Flächen mit weißer Schrift (grüne Abschlussknöpfe, Kürzel-Kreise): mindestens 4,5 : 1 in hell und dunkel */
+:root{--ok-fill:color-mix(in srgb,var(--green) 65%,black);
+  --av-1:#4f46e5;--av-2:#047857;--av-3:#b45309;--av-4:#b91c1c;--av-5:#1d4ed8;--av-6:#6d28d9;--av-7:#be185d}

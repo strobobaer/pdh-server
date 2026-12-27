@@ -10,6 +10,31 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.448] – 2026-12-27
+
+### Behoben
+- Nach einer Rückfrage („Stillstand beenden?“, „Server neu starten?“, „Löschen?“, Sammel-Freigabe) wird die Aktion nach „Ja“ wieder ausgeführt; bei „Abbrechen“ passiert nichts.
+- Beim Löschen einer Abfrage am Import/Export wird jetzt auch die zweite Frage („Zuordnungen mitlöschen?“) beachtet.
+- „Speichern“ im Menüband speichert auf den Detailseiten von Wartung, Störung, Ticket und Aufgabe wieder geänderte Formulare, statt „Keine Änderung zu speichern“ zu melden.
+- „Speichern“ im Menüband speichert in den Server-Einstellungen auch ein neues Ziel im Cloudflare-Tunnel und den Syslog-Empfang.
+- Designer: „Text“ und „Linie“ aus der Werkzeugleiste liegen wieder innerhalb der Seite.
+- Die Widgets „KI-Zugang“ und „Tailnet-Zugang“ zeigen wieder ihre Kennzahl.
+- „Überfällig“ bei Wartungen und Prüfungen (Übersicht Anlagen, Schnellübersicht, Widget „Wartung fällig“, Plan im Bericht) rechnet nach dem Ortstag wie die Liste.
+- Bei genau einem steht die Einzahl („1 Ticket“, „1 Anlage“).
+- Excel „Statistik Trockenkammern“: „Gemeldet“ und „Behoben“ sind Datumswerte, die Dauer ist eine Zahl.
+- Dunkle Darstellung: Das Kalendersymbol in Datums- und Zeitfeldern ist wieder sichtbar.
+- Grüne Abschlussknöpfe und die Kürzel-Kreise sind besser lesbar.
+- KI-Zugang: „Meine Zugänge“ steht nur noch einmal im Baum, das Kennwortfeld im Löschantrag ist gestaltet.
+- „Speichern“ im Menüband sendet auf den Detailseiten der Vorgänge nur Formulare zum Bearbeiten – nie solche, die buchen, beenden (z. B. eine laufende Rüstzeit), anlegen oder löschen.
+- Rückfragen führen nach „Ja“ genau die gefragte Aktion aus; vor dem „Ja“ passiert nichts und nichts läuft doppelt.
+- „Speichern“ im Menüband legt keine Meilensteine, Projektmitglieder oder KVP-Maßnahmen mehr an; beim geplanten Stillstand speichert es „Zeitraum ändern“.
+- Die Update-Anzeige im Verbund lädt nicht nach, solange eine Rückfrage offen ist.
+- „Abfrage löschen“: Die Taste Esc bei der zweiten Frage bricht ab, statt die Abfrage zu löschen.
+- Lädt eine Karte oder Seite nach, während eine Rückfrage offen ist, wird nichts anderes ausgeführt: Die Karte wartet, sonst erscheint „Nicht ausgeführt“.
+- Bei Protokoll-Freigabe und „Seite entfernen“ im Gestalter gilt die Auswahl, nach der gefragt wurde.
+- „Wartung abbrechen“ auf der Sperrseite fragt wieder nach.
+- Die Taste Esc in einer Rückfrage schließt nicht mehr den Abschluss-Assistenten dahinter.
+
 ## [0.82.447] – 2026-12-26
 
 ### Geändert

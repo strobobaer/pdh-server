@@ -979,7 +979,7 @@ func (h *Handler) planItems(ctx context.Context, sel reportSel, types []reportTy
 			w := workTables[t.Key]
 			day := sqlPlanDay("r", "r.due_date") + "::date"
 			where := fmt.Sprintf(` AND r.status::text IN ('%[1]s') AND (%[2]s BETWEEN $1::date AND $2::date
-				OR %[2]s < CURRENT_DATE AND r.status::text <> '%[3]s')`, strings.Join(w.open, "','"), day, waitStatus)
+				OR %[2]s < '%[4]s'::date AND r.status::text <> '%[3]s')`, strings.Join(w.open, "','"), day, waitStatus, today)
 			list, err = h.workItems(ctx, sel, t.Key, where, []any{sel.From.Format("2006-01-02"), sel.To.Format("2006-01-02")})
 			if err == nil && t.Key == "maintenance" {
 				var visits []reportItem

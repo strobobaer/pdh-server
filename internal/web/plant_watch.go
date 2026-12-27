@@ -217,8 +217,8 @@ func watchStatsSQL(sub string, c watchStatsCond) string {
 			COUNT(*) FILTER (WHERE severity = 'critical' AND NOT planned_offhours) crit, COUNT(*) FILTER (WHERE planned_offhours) p FROM faults wf
 			WHERE status IN ('detected','analyzing','in_progress','pending') AND archived_at IS NULL` + c.Fault + ` GROUP BY 1) f ON f.infrastructure_id = s.id
 		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM maintenance_tasks wm
-			WHERE status::text IN ('open','in_progress') AND archived_at IS NULL AND due_date::date < CURRENT_DATE` + c.Maint + ` GROUP BY 1) m ON m.infrastructure_id = s.id
-		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM infra_obligations wo WHERE next_due < CURRENT_DATE AND kind <> 'cybersecurity' AND status <> 'superseded'` + c.Oblig + ` GROUP BY 1) o ON o.infrastructure_id = s.id
+			WHERE status::text IN ('open','in_progress') AND archived_at IS NULL AND due_date < ` + sqlDayStart(0) + c.Maint + ` GROUP BY 1) m ON m.infrastructure_id = s.id
+		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM infra_obligations wo WHERE next_due < ` + sqlLocalToday() + ` AND kind <> 'cybersecurity' AND status <> 'superseded'` + c.Oblig + ` GROUP BY 1) o ON o.infrastructure_id = s.id
 		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM infra_components WHERE nok GROUP BY 1) c ON c.infrastructure_id = s.id
 		LEFT JOIN (SELECT infrastructure_id, COUNT(*) FILTER (WHERE NOT planned_offhours) n,
 			COUNT(*) FILTER (WHERE priority::text = 'critical' AND NOT planned_offhours) crit, COUNT(*) FILTER (WHERE planned_offhours) p FROM tickets wt

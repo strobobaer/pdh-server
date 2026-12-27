@@ -526,7 +526,7 @@ async function mtNewList(f){
 }
 async function mtRename(id, name){ try{ mtRedraw(await mtSend(MT_API + '/checklists/' + id, 'PUT', {name})); }catch(e){ alert(e.message); } }
 async function mtDelList(id, plans){
-  if(!confirm(plans ? 'Diese Checkliste hängt an ' + plans + ' Plan/Plänen und wird dort entfernt. Löschen?' : 'Checkliste löschen?')) return;
+  if(!(await pdhConfirm(plans ? 'Diese Checkliste hängt an ' + plans + ' Plan/Plänen und wird dort entfernt. Löschen?' : 'Checkliste löschen?'))) return;
   try{ await mtJSON(MT_API + '/checklists/' + id, {method:'DELETE'}); mtLoad(); }catch(e){ alert(e.message); }
 }
 function mtAddType(f){ f.querySelector('.mt-add-num').hidden = f.elements.item_type.value !== 'number'; }
@@ -563,7 +563,7 @@ async function mtSaveItem(tid, iid, btn){
   try{ await mtSend(MT_API + '/checklist-items/' + iid, 'PUT', body); mtRedraw(await mtNormalize(await mtJSON(MT_API + '/checklists/' + tid))); }catch(e){ alert(e.message); }
 }
 async function mtDelItem(tid, iid){
-  if(!confirm('Punkt entfernen? Bereits erfasste Ergebnisse bleiben erhalten.')) return;
+  if(!(await pdhConfirm('Punkt entfernen? Bereits erfasste Ergebnisse bleiben erhalten.'))) return;
   try{ await mtJSON(MT_API + '/checklist-items/' + iid, {method:'DELETE'}); mtRedraw(await mtJSON(MT_API + '/checklists/' + tid)); }catch(e){ alert(e.message); }
 }
 async function mtMove(tid, iid, d){

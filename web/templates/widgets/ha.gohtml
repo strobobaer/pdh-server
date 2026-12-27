@@ -54,7 +54,7 @@
 
 {{/* Fortschritt eines laufenden Auftrags (Daten: ha.UpdateView). Lädt sich alle 5 s selbst nach. */}}
 {{define "maint-progress"}}
-<div id="ha-update-progress" class="vp-msg" role="status" hx-get="/admin/server-config?tab=dr" hx-trigger="every 5s" hx-select="#ha-update-progress" hx-target="this" hx-swap="outerHTML">
+<div id="ha-update-progress" class="vp-msg" role="status" hx-get="/admin/server-config?tab=dr" hx-trigger="every 5s [!document.documentElement.classList.contains('pdh-ask-open')]" hx-on::before-swap="if(document.documentElement.classList.contains('pdh-ask-open'))event.detail.shouldSwap=false" hx-select="#ha-update-progress" hx-target="this" hx-swap="outerHTML">
   <i class="ti ti-loader"></i> <b>{{if .RollingBack}}{{t "Update wird zurückgesetzt"}}{{else if eq .Phase "nachfrage"}}{{t "Update wartet auf Bestätigung"}}{{else if eq .Kind "os"}}{{t "Betriebssystem-Update läuft"}}{{else}}{{t "Update läuft"}}{{end}}</b>{{if and .ToVersion (ne .Phase "nachfrage")}} – {{.FromVersion}} → {{.ToVersion}}{{end}}
   <div class="vp-meta">{{.Text}}</div>
   <progress value="{{.Percent}}" max="100" style="width:100%;accent-color:var(--accent)">{{.Percent}} %</progress>
@@ -64,7 +64,7 @@
   {{if or (and .CanConfirm (eq .Phase "nachfrage")) (and .CanAbort (or (eq .Phase "nachfrage") (eq .Phase "vorbereiten") (eq .Phase "pruefen_vorher") (eq .Phase "countdown")))}}
   <div class="mb-act" style="display:flex;gap:6px;margin-top:8px">
     {{if and .CanConfirm (eq .Phase "nachfrage")}}<form method="post" action="/wartung/durchfuehren" data-pdh-confirm="{{t "Update jetzt durchführen?"}}"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-player-play"></i> {{t "Durchführen"}}</button></form>{{end}}
-    {{if .CanAbort}}<form method="post" action="/wartung/abbrechen" onsubmit="return confirm('{{if eq .Phase "nachfrage"}}{{t "Update absagen?"}}{{else}}{{t "Update abbrechen und zurücksetzen?"}}{{end}}')"><button class="btn btn-small" type="submit"><i class="ti ti-player-stop"></i> {{if eq .Phase "nachfrage"}}{{t "Absagen"}}{{else}}{{t "Abbrechen"}}{{end}}</button></form>{{end}}
+    {{if .CanAbort}}<form method="post" action="/wartung/abbrechen" data-pdh-confirm="{{if eq .Phase "nachfrage"}}{{t "Update absagen?"}}{{else}}{{t "Update abbrechen und zurücksetzen?"}}{{end}}"><button class="btn btn-small" type="submit"><i class="ti ti-player-stop"></i> {{if eq .Phase "nachfrage"}}{{t "Absagen"}}{{else}}{{t "Abbrechen"}}{{end}}</button></form>{{end}}
   </div>
   {{end}}
 </div>
@@ -128,7 +128,7 @@
     {{if .CanJoinNode}}<form method="post" action="/admin/server-config/ha/join-code"><input type="hidden" name="role" value="node"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-key"></i> Beitrittscode: zweiter Server</button></form>{{end}}
     {{if .CanJoinWitness}}<form method="post" action="/admin/server-config/ha/join-code"><input type="hidden" name="role" value="witness"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-key"></i> Beitrittscode: Zeuge</button></form>{{end}}
     {{if .CanCommand}}<form method="post" action="/admin/server-config/ha/maintenance">{{if .Status.Maint}}<input type="hidden" name="on" value="0"><button class="btn btn-small" type="submit"><i class="ti ti-player-play"></i> Automatik an</button>{{else}}<input type="hidden" name="on" value="1"><button class="btn btn-small" type="submit"><i class="ti ti-player-pause"></i> Automatik aus (Wartung)</button>{{end}}</form>{{end}}
-    {{if .CanSwap}}<form method="post" action="/admin/server-config/ha/command"{{if $.NewFrame}} data-band-action{{end}}{{if .HasMirror}} onsubmit="return confirm('Rollen tauschen? Dateien werden erst mit Teil 6 gespiegelt – auf dem anderen Knoten fehlen neue Anhänge.')"{{end}}><input type="hidden" name="cmd" value="swap"><button class="btn btn-small" type="submit"><i class="ti ti-arrows-exchange"></i> Rollen tauschen</button></form>{{end}}
+    {{if .CanSwap}}<form method="post" action="/admin/server-config/ha/command"{{if $.NewFrame}} data-band-action{{end}}{{if .HasMirror}} data-pdh-confirm="Rollen tauschen? Dateien werden erst mit Teil 6 gespiegelt – auf dem anderen Knoten fehlen neue Anhänge."{{end}}><input type="hidden" name="cmd" value="swap"><button class="btn btn-small" type="submit"><i class="ti ti-arrows-exchange"></i> Rollen tauschen</button></form>{{end}}
   </div>
 
   {{if .HasPeers}}

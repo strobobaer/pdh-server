@@ -443,7 +443,14 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     und startet den inzwischen aktiven Server neu; danach lässt sich der Partner mit demselben Commit nicht nachziehen („schon
     installiert“). Beides beheben. Auslöser war Überlast: `pdh-server` ist eine VM auf dem Entwicklungsrechner.
 
-17. **Zusatzmodul „Verkauf“** (Entwurf `2026-12-27-verkauf-modul-design.md` und Bauplan Paket 1 im Zweig `verkauf`, bestätigt
+17. **Fehler aus der Browserprüfung** (0.82.448): behoben. Dauerregeln: **kein neues `confirm(`** (`TestNoNewConfirmCalls`) –
+    `data-pdh-confirm`, `hx-confirm`, `await pdhConfirm(…)` (`null` = mit Esc geschlossen) oder, wenn die Frage erst beim
+    Absenden feststeht, `onsubmit="return pdhSubmitAsk(event, …)"`. Ereignisse werden nie erneut ausgelöst.
+    Vorgangs-Detailseiten haben keine Standardgruppe: „Speichern“ sendet dort nur Formulare mit `data-band-save`;
+    anlegende Formulare auf Seiten mit Standardgruppe bekommen `data-band-action`. „überfällig“ gegen den Ortstag
+    (`listToday()`), nicht `CURRENT_DATE`.
+
+18. **Zusatzmodul „Verkauf“** (Entwurf `2026-12-27-verkauf-modul-design.md` und Bauplan Paket 1 im Zweig `verkauf`, bestätigt
     27.12.2026): Angebote, Rechnungen, Rechnungseingang, kleine Buchhaltung (SKR04, Bilanz zuschaltbar); im Testverbund an,
     auf `pipi` aus. **Ganz hinten einreihen:** Bau erst, wenn die anderen Pakete fertig sind (Anwender 27.12.2026).
 

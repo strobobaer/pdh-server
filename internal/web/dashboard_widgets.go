@@ -457,8 +457,9 @@ func loadStatMaintenance(h *Handler, ctx context.Context, uid string, _ WidgetIn
 	var due, overdue int
 	cond, args := sightSQL(h.scopeForUserID(ctx, uid), "maintenance_task", "r", 0)
 	// due_date ist ein Zeitpunkt – fällig ist alles bis einschließlich heute (Chip „Fällig“)
-	err := h.db.QueryRow(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE due_date::date < CURRENT_DATE) FROM maintenance_tasks r
-		WHERE status::text IN ('open','in_progress') AND due_date::date <= CURRENT_DATE AND archived_at IS NULL`+cond, args...).Scan(&due, &overdue)
+	today := listToday() // beide Grenzen vom selben Tag (Mitternacht)
+	err := h.db.QueryRow(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE due_date < `+sqlDayAt(today, 0)+`) FROM maintenance_tasks r
+		WHERE status::text IN ('open','in_progress') AND due_date < `+sqlDayAt(today, 1)+` AND archived_at IS NULL`+cond, args...).Scan(&due, &overdue)
 	return statData{Value: fmt.Sprint(due), Sub: tr(ctxLang(ctx), "%d überfällig", overdue), Color: "amber", URL: "/maintenance?tab=items&chip=due", Alert: overdue > 0}, err
 }
 

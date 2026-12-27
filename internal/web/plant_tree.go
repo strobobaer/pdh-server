@@ -196,7 +196,7 @@ func buildWatchTree(in watchTreeInput) treeView {
 	}
 	v.Nodes, _, _ = assembleTree(treeAssembleInput{Nodes: plantFlat(in.Infra), Keep: keep, Mark: mark, NoCounts: true,
 		NodeURL: func(id string) string { return watchURL(in.BoardID, id, in.Only) }})
-	v.Summary = fmt.Sprintf(tr(in.Lang, "%d Anlagen"), len(in.Cards))
+	v.Summary = countText(in.Lang, len(in.Cards), "Anlage", "Anlagen")
 	return v
 }
 

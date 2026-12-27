@@ -96,8 +96,13 @@
   // Seitenleiste, mit mindestens einem Text- oder Auswahlfeld (reine Häkchenlisten sind Sammelaktionen), nicht
   // mit data-band-action und nicht, wenn ihr Knopf löscht. data-band-save: auch ohne Text- oder Auswahlfeld
   // (ein Häkchen mit Bezug, z. B. „Generalüberholung“ lösen)
+  // „Speichern“ steht im Band: als Standardgruppe oder (Vorgangs-Detailseiten) in der Gruppe „Bearbeiten“
+  function saveKey() { return group() || $('.ribbon [data-ribbon-action="std-save"]'); }
   function ownForm(f) {
-    if (f.tagName !== 'FORM' || !group() || f.hasAttribute('data-band-action') || f.closest('dialog, aside, nav, .ribbon')) return false;
+    if (f.tagName !== 'FORM' || !saveKey() || f.hasAttribute('data-band-action') || f.closest('dialog, aside, nav, .ribbon')) return false;
+    // Seiten ohne Standardgruppe (Vorgangs-Detailseiten) haben auch Formulare, die buchen, beenden oder anlegen:
+    // dort sendet „Speichern“ nur, was ausdrücklich mit data-band-save markiert ist
+    if (!group() && !f.hasAttribute('data-band-save')) return false;
     if (!f.hasAttribute('hx-post') && (f.getAttribute('method') || '').toLowerCase() !== 'post') return false;
     // löscht der Speichern-Knopf selbst? (ein Lösch-Knopf daneben, z. B. am IT-Asset, zählt nicht)
     var s = f.querySelector('button:not([type="button"]):not([type="reset"]), input[type="submit"]');
@@ -275,10 +280,15 @@
       if (window.pdhEdit && window.pdhEdit.active && window.pdhEdit.active()) { window.pdhFrame.run('save-edit', ''); return; }
       status('ok', T('Keine Änderung zu speichern.'));
     },
-    cancel: function () {
+    cancel: function (confirmed) {
       if (!dirty()) { status('ok', T('Keine Änderung zu verwerfen.')); return; }
       var edit = window.pdhEdit && window.pdhEdit.dirty && window.pdhEdit.dirty(), list = units();
-      if ((reg.cards || edit || list.length) && !window.confirm(T('Änderungen verwerfen?'))) return;
+      if (!confirmed && (reg.cards || edit || list.length)) {
+        // Rückfrage im PDH-Fenster; ohne das Fenster (Logiktests) fragt der Browser
+        var self = this, q = T('Änderungen verwerfen?');
+        (window.pdhConfirm ? window.pdhConfirm(q) : Promise.resolve(window.confirm(q))).then(function (ok) { if (ok) self.cancel(true); });
+        return;
+      }
       if (reg.cancel) { reg.cancel(); return; }
       var card = reg.cards && openCard();
       if (card) { card.style.display = 'none'; list.forEach(function (f) { if (card.contains(f)) f.removeAttribute('data-rec-dirty'); }); refresh(); return; }

@@ -423,7 +423,7 @@ async function mpSave(){
   return false;
 }
 async function mpActive(on){
-  if(!on && !confirm('Plan ruhen lassen? Der noch nicht begonnene Auftrag wird entfernt, es entstehen keine neuen Termine.')) return;
+  if(!on && !(await pdhConfirm('Plan ruhen lassen? Der noch nicht begonnene Auftrag wird entfernt, es entstehen keine neuen Termine.'))) return;
   try{
     const res = await fetch('/api/v1/maintenance/plans/' + MP_PLAN.id + '/active', {method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body: JSON.stringify({active: on})});
     if(!res.ok){ const j = await res.json().catch(() => ({})); throw new Error(j.error || ('HTTP ' + res.status)); }

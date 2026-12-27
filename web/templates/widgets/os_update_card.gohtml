@@ -1,6 +1,6 @@
 {{/* Core-Einstellungen: Karte „Betriebssystem“ (Daten: osView, internal/web/os_updates.go). Farben und Ränder nur über Variablen. */}}
 {{define "os-update-card"}}
-<div class="card os-card" id="os-update"{{if .Job}} hx-get="/core/settings{{if .Framed}}?abschnitt=betriebssystem{{end}}" hx-trigger="every 5s" hx-select="#os-update" hx-target="this" hx-swap="outerHTML"{{end}}>
+<div class="card os-card" id="os-update"{{if .Job}} hx-get="/core/settings{{if .Framed}}?abschnitt=betriebssystem{{end}}" hx-trigger="every 5s [!document.documentElement.classList.contains('pdh-ask-open')]" hx-select="#os-update" hx-target="this" hx-swap="outerHTML"{{end}}>
   <style>
     #os-update dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 12px;font-size:13px;margin:0}
     #os-update dt{color:var(--muted)}

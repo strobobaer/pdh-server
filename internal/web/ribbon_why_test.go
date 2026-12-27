@@ -242,7 +242,7 @@ func TestRecTimeUsesStartWeb(t *testing.T) {
 	}
 	// Löschen nur an eigene Pfade, Fehler über die Weiterleitung erkannt
 	js := uiFile(t, "pdh-frame.js")
-	for _, want := range []string{"function ownPath(u)", "if (!ownPath(url) || !window.confirm(", "u.pathname === location.pathname", "location.href = ownPath(dest) ? dest : '/';"} {
+	for _, want := range []string{"function ownPath(u)", "if (!ownPath(url)) return;", "ask(question || T('Vorgang endgültig löschen?'))", "u.pathname === location.pathname", "location.href = ownPath(dest) ? dest : '/';"} {
 		if !strings.Contains(js, want) {
 			t.Errorf("rec-post ohne %q", want)
 		}

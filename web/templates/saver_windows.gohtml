@@ -166,7 +166,7 @@
             <button class="btn btn-small" type="submit">{{t "Umhängen"}}</button></form>
           {{end}}
           {{if ne .Reason "hand"}}<form method="post" action="/admin/schoner-windows/pc/{{.ID}}"><input type="hidden" name="aktion" value="sperren"><button class="btn btn-small" type="submit"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Sperren"}}</button></form>{{end}}
-          <form method="post" action="/admin/schoner-windows/pc/{{.ID}}" onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "PC entfernen? Er kann danach mit einem neuen Verteilcode wieder gekoppelt werden."}}"><input type="hidden" name="aktion" value="entfernen"><button class="btn btn-small" type="submit"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Entfernen"}}</button></form>
+          <form method="post" action="/admin/schoner-windows/pc/{{.ID}}" data-pdh-confirm="{{t "PC entfernen? Er kann danach mit einem neuen Verteilcode wieder gekoppelt werden."}}"><input type="hidden" name="aktion" value="entfernen"><button class="btn btn-small" type="submit"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Entfernen"}}</button></form>
         </div>
         {{end}}
       </div>

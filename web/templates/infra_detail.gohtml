@@ -264,7 +264,7 @@
     <div class="card-title" style="flex-wrap:wrap;gap:8px">
       <span><i class="ti {{$g.Icon}}"></i> {{$g.Label}} <b>{{len $g.Slots}}</b>{{if $g.NOKCount}} <span class="badge b-red">{{$g.NOKCount}} NOK</span>{{end}}</span>
       {{if $.CanEditInfra}}<form method="post" action="/infrastructure/{{$.Node.ID}}/components/{{$g.Key}}/count" class="cp-count"
-        onsubmit="const n=+this.count.value, had={{len $g.Slots}}; return n>=had || confirm('Anzahl auf '+n+' verringern? Die Kacheln '+(n+1)+' bis '+had+' werden mit ihren Angaben gelöscht.')">
+        onsubmit="const n=+this.count.value, had={{len $g.Slots}}; return n>=had || pdhSubmitAsk(event, 'Anzahl auf '+n+' verringern? Die Kacheln '+(n+1)+' bis '+had+' werden mit ihren Angaben gelöscht.')">
         <label>Anzahl <input type="number" name="count" min="0" max="99" value="{{len $g.Slots}}" class="form-input" aria-label="Anzahl {{$g.Label}}"></label>
         <button class="btn btn-small" type="submit">Übernehmen</button>
       </form>{{end}}
@@ -848,7 +848,7 @@ document.addEventListener('click', async e => {
   const del = e.target.closest('[data-hmi-del]');
   if(del){
     const x = hmiItems.find(i => i.id === del.dataset.hmiDel);
-    if(!x || !confirm('HMI „' + x.name + '“ löschen? Das Zugriffsprotokoll wird mitgelöscht.')) return;
+    if(!x || !(await pdhConfirm('HMI „' + x.name + '“ löschen? Das Zugriffsprotokoll wird mitgelöscht.'))) return;
     try{ await hmiJSON('/infrastructure/' + HMI_INFRA + '/hmis/' + encodeURIComponent(x.id) + '/delete', {method:'POST'}); hmiLoad(); }
     catch(err){ alert(err.message); }
   }

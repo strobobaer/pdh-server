@@ -95,7 +95,11 @@
 
   // Was die Fläche bei Dokumenten annimmt; der Wiederholbereich hat eine eigene Zeichnung und steht deshalb in keiner der beiden Listen.
   function docTypes() { return PLAIN_TYPES.concat(OTHER_TYPES, 'repeat'); }
-  var pure = { docTypes: docTypes, repeatOwner: repeatOwner, allPagesAfterAdd: allPagesAfterAdd, PT: PT, newKey: newKey, newInput: newInput, inputHeight: inputHeight, bottomOf: bottomOf, extFor: extFor,
+  // Wer eine Breite mitgibt (Text, Linie: volle Breite), beginnt am linken Rand – sonst griffe die Vorgabe x = 10 % der
+  // Zeichnung und das Objekt ragte rechts über die Seite hinaus (Server: „Das Objekt liegt außerhalb der Seite“).
+  function leftAligned(base) { if (base.w && !own(base, 'x')) base.x = 0; return base; }
+
+  var pure = { leftAligned: leftAligned, docTypes: docTypes, repeatOwner: repeatOwner, allPagesAfterAdd: allPagesAfterAdd, PT: PT, newKey: newKey, newInput: newInput, inputHeight: inputHeight, bottomOf: bottomOf, extFor: extFor,
     geomChanged: geomChanged, toWire: toWire, parseColumns: parseColumns, columnsText: columnsText, IN_TYPES: IN_TYPES, KEY_RE: KEY_RE };
   G.PDHFormDesigner = pure;
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
@@ -383,8 +387,16 @@
       if (view.part !== 'body') { say(T('Wähle zuerst eine Seite.'), true); return; }
       stash();
       var n = S.pages[view.page].length;
-      if (n && !G.confirm(T('Die Seite hat {n} Objekte. Wirklich entfernen?').replace('{n}', n))) return;
-      S.pages.splice(view.page, 1); S.ext.splice(view.page, 1); view.page = Math.max(0, view.page - 1); setDirty(true); build();
+      var page = S.pages[view.page]; // vor der Rückfrage merken
+      var drop = function () {
+        var i = S.pages.indexOf(page);
+        if (i < 0 || S.pages.length < 2) return;
+        S.pages.splice(i, 1); S.ext.splice(i, 1); view.page = Math.max(0, i - 1); setDirty(true); build();
+      };
+      if (!n) { drop(); return; }
+      // Rückfrage im PDH-Fenster; ohne das Fenster (Logiktests) fragt der Browser
+      var q = T('Die Seite hat {n} Objekte. Wirklich entfernen?').replace('{n}', n);
+      (G.pdhConfirm ? G.pdhConfirm(q) : Promise.resolve(G.confirm(q))).then(function (ok) { if (ok) drop(); });
     });
     tabsEl.appendChild(rm);
     tabsEl.appendChild(el('span', 'df-sep'));
@@ -397,7 +409,7 @@
     if (fixed()) { say(T('Kopf und Fuß der Firma lassen sich hier nicht ändern. Wähle rechts „eigener“, um selbst zu gestalten.'), true); return null; }
     if (!api) { say(T('Hier gibt es keine Fläche.'), true); return null; }
     var cs = canvasSize(), cur = api.serialize().pages[0].body, y = cur.length ? bottomOf(cur) + 3 : 0;
-    var base = p || {};
+    var base = leftAligned(p || {});
     if (view.part === 'body' && !own(base, 'y')) {
       base.y = r2(y);
       if (y + (base.h || 8) > cs.h) { S.ext[view.page] = (S.ext[view.page] || 1) + 1; stash(); api.destroy(); api = null; build(); }

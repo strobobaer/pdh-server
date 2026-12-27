@@ -62,8 +62,8 @@ function overviewMappingContextItems(row, direction){
   }});
   if(canWrite){
     items.push({separator: true});
-    items.push({label: 'Löschen', icon: 'ti-trash', danger: true, onClick: function(){
-      if(!confirm('Zuordnung "' + row.dataset.mappingName + '" wirklich löschen?')) return;
+    items.push({label: 'Löschen', icon: 'ti-trash', danger: true, onClick: async function(){
+      if(!(await pdhConfirm('Zuordnung "' + row.dataset.mappingName + '" wirklich löschen?'))) return;
       const form = document.createElement('form');
       form.method = 'POST';
       form.action = '/' + direction + '/connections/' + row.dataset.connId + '/mappings/' + row.dataset.mappingId + '/delete-web';

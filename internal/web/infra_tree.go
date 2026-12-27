@@ -124,7 +124,7 @@ func buildInfraTree(in infraTreeInput) treeView {
 	v := treeView{Kind: infraTreeKind, Base: "/infrastructure", Plural: tr(in.Lang, "Anlagen"), Selected: in.Sel,
 		ListURL: infraTreeURL("", in.Tag), RootLabel: tr(in.Lang, "Alle Anlagen"), TreeLabel: tr(in.Lang, "Anlagen"),
 		FilterNodes: true, NoCounts: true,
-		Summary: fmt.Sprintf(tr(in.Lang, "%d Gebäude · %d Linien · %d Anlagen · %d Geräte"),
+		Summary: infraSummary(in.Lang,
 			counts["building"], counts["line"], counts["plant"], counts["device"])}
 	if in.Tag != "" { // der Kategorie-Filter der Adresse bleibt sichtbar und lässt sich aufheben
 		name := in.TagName
@@ -383,4 +383,10 @@ func (h *Handler) InfraBrief(w http.ResponseWriter, r *http.Request) {
 	d.Partners = slices.DeleteFunc(d.Partners, func(p PartnerLink) bool { return strings.EqualFold(p.Role, "manufacturer") })
 	w.Header().Set("Cache-Control", "no-store")
 	h.renderFragment(w, "infra-brief", d)
+}
+
+// infraSummary: Zählzeile unter dem Anlagenbaum.
+func infraSummary(lang string, buildings, lines, plants, devices int) string {
+	return strings.Join([]string{countText(lang, buildings, "Gebäude", "Gebäude"), countText(lang, lines, "Linie", "Linien"),
+		countText(lang, plants, "Anlage", "Anlagen"), countText(lang, devices, "Gerät", "Geräte")}, " · ")
 }
