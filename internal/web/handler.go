@@ -1444,6 +1444,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/time/{id}/edit-web", h.TimeEditWeb)
 	r.Post("/records/{refType}/{id}/people", h.RecordPeopleWeb) // war PUT, wird von Cloudflare/Nginx blockiert
 	r.Get("/records/{refType}/{id}/group-options", h.RecordGroupOptionsWeb)
+	r.Get("/records/{refType}/{id}/construction-assign", h.RecordConstructionAssignWeb) // Projektmodus: Nicht-Mitglieder
 	r.Post("/records/{refType}/{id}/group", h.RecordGroupWeb)                // war PUT, wird von Cloudflare/Nginx blockiert
 	r.Post("/records/{refType}/{id}/plant-stopped", h.RecordPlantStoppedWeb) // „Anlage steht“ (push.go)
 	// Push-Benachrichtigungen aufs Handy (push.go)

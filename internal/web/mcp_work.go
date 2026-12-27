@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -285,6 +286,51 @@ func (h *Handler) mcpWorkPeople(ctx context.Context, ids []string) ([]string, er
 	return ids, nil
 }
 
+// mcpWorkMembers: Anlage im Bau beim Ändern (vor der Schreibtransaktion gelesen). Neu Zugewiesene müssen
+// Projektmitglieder sein; beim Umhängen auf eine solche Anlage auch die, deren Zuweisung unverändert bleibt
+// (asset = neue Anlage, leer = unverändert; setPeople/setResp = das Feld wird ersetzt).
+func (h *Handler) mcpWorkMembers(ctx context.Context, kind, id, asset string, setPeople bool, people []string, setResp bool, responsible string) (constructionNeed, error) {
+	_, stored, err := h.recordScopeErr(ctx, kind, id)
+	if err != nil {
+		return constructionNeed{}, errors.New("Der Vorgang konnte nicht geprüft werden.")
+	}
+	team, resp, err := h.constructionHeld(ctx, kind, id)
+	if err != nil {
+		return constructionNeed{}, errors.New("Die Zuständigen konnten nicht geprüft werden.")
+	}
+	target := strings.ToLower(stored)
+	moved := asset != "" && !strings.EqualFold(asset, target)
+	if moved {
+		target = asset
+	}
+	var who []string
+	if setPeople {
+		who = append(who, people...)
+	}
+	if responsible != "" {
+		who = append(who, responsible)
+	}
+	if moved {
+		if !setPeople {
+			for p := range team {
+				who = append(who, p)
+			}
+		}
+		if !setResp && resp != "" {
+			who = append(who, resp)
+		}
+	} else {
+		who = slices.DeleteFunc(who, func(p string) bool { return team[p] || p == resp })
+	}
+	slices.Sort(who)
+	need, err := h.constructionNeedFor(ctx, target, slices.Compact(who))
+	if err != nil {
+		componentLog("mcp").Error().Err(err).Msg("anlage im bau: zuweisung prüfen")
+		return constructionNeed{}, errors.New(msgConstructionLocked)
+	}
+	return need, nil
+}
+
 // mcpWorkAsset: Anlage, an der die Person anlegen bzw. zuordnen darf: vorhanden, sichtbar oder
 // mit Recht an der Anlage, nicht wegen „im Bau“ gesperrt.
 func (h *Handler) mcpWorkAsset(r *http.Request, kind, id string) error {
@@ -395,6 +441,28 @@ func (h *Handler) mcpWorkCreate(r *http.Request, raw json.RawMessage) (string, e
 	stopped := a.Bool("plant_stopped")
 	if stopped && (kind == "task" || infra == nil) {
 		return "", errors.New("„Anlage steht“ gibt es nur bei Störung und Ticket mit Anlage.")
+	}
+
+	if infra != nil { // Anlage im Bau: nur Projektmitglieder werden zugewiesen
+		who := append([]string{}, people...)
+		if responsible != nil {
+			who = append(who, *responsible)
+		}
+		need, err := h.constructionNeedFor(ctx, *infra, who)
+		if err != nil {
+			componentLog("mcp").Error().Err(err).Msg("anlage im bau: zuweisung prüfen")
+			return "", errors.New(msgConstructionLocked)
+		}
+		if len(need.ids) > 0 { // die Transaktion hält die Mitgliedschaften fest, bis angelegt ist
+			lock, err := h.db.Begin(ctx)
+			if err != nil {
+				return "", errors.New(h.errText(r, err))
+			}
+			defer func() { _ = lock.Rollback(context.WithoutCancel(ctx)) }()
+			if err := need.denied(ctx, lock); err != nil {
+				return "", err
+			}
+		}
 	}
 
 	var id string
@@ -562,6 +630,12 @@ func (h *Handler) mcpWorkUpdate(r *http.Request, raw json.RawMessage) (string, e
 		}
 	}
 
+	// vor der Transaktion lesen; hat sich der Vorgang dazwischen geändert, passt sein „stand“ nicht mehr
+	need, err := h.mcpWorkMembers(ctx, kind, id, asset, a.Has("assignees"), people, a.Has("responsible_id"), responsible)
+	if err != nil {
+		return "", err
+	}
+
 	// Alles in einer Transaktion: Zeile sperren, Stand noch einmal prüfen, schreiben.
 	tx, current, err := h.mcpWorkBegin(r, a, kind, id)
 	if err != nil {
@@ -570,6 +644,9 @@ func (h *Handler) mcpWorkUpdate(r *http.Request, raw json.RawMessage) (string, e
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	if closedStatus[current] {
 		return "", errors.New("Der Vorgang ist abgeschlossen oder archiviert – erst wieder öffnen (work_reopen).")
+	}
+	if err := need.denied(ctx, tx); err != nil {
+		return "", err
 	}
 	table := completionKinds[kind].Table
 	fail := func(err error) (string, error) { return "", errors.New(h.errText(r, err) + " Nichts geändert.") }

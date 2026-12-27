@@ -67,7 +67,7 @@ func obligationReq(t *testing.T, kind string, kv ...string) *http.Request {
 }
 
 func TestObligationKindDefs(t *testing.T) {
-	want := []string{"inspection", "replacement", "risk_assessment", "cybersecurity", "specification"}
+	want := []string{"inspection", "replacement", "risk_assessment", "cybersecurity", "specification", "acceptance"}
 	if len(obligationKindDefs) != len(want) {
 		t.Fatalf("Arten: %d", len(obligationKindDefs))
 	}
@@ -79,8 +79,8 @@ func TestObligationKindDefs(t *testing.T) {
 			t.Errorf("obligationKindDefOf(%s): %+v %v", k, d, ok)
 		}
 	}
-	if _, ok := obligationKindDefOf("acceptance"); ok {
-		t.Error("acceptance gehört nicht dazu")
+	if _, ok := obligationKindDefOf("foo"); ok {
+		t.Error("foo gehört nicht dazu")
 	}
 	if obligationKinds["specification"] != "Pflichtenheft" || obligationKinds["cybersecurity"] != "Cybersecurity" {
 		t.Errorf("Bezeichnungen: %v", obligationKinds)
@@ -154,8 +154,8 @@ func TestReadObligationFormVersion(t *testing.T) {
 	if err != nil || in.version != "1.2" || in.partnerID != "0191a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b" {
 		t.Errorf("Pflichtenheft: %+v %v", in, err)
 	}
-	if _, err := readObligationForm(obligationReq(t, "", "kind", "acceptance", "title", "T", "interval_months", "0", "remind_days", "0")); err == nil || err.Error() != "Bitte die Art wählen" {
-		t.Errorf("acceptance: %v", err)
+	if _, err := readObligationForm(obligationReq(t, "", "kind", "foo", "title", "T", "interval_months", "0", "remind_days", "0")); err == nil || err.Error() != "Bitte die Art wählen" {
+		t.Errorf("foo: %v", err)
 	}
 	if _, err := readObligationForm(obligationReq(t, "", "kind", "specification", "title", "T", "interval_months", "0", "remind_days", "0")); err == nil {
 		t.Error("Pflichtenheft ohne Typ muss scheitern")

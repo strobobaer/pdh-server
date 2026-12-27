@@ -10,6 +10,22 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.451] – 2026-12-27
+
+### Neu
+- Anlagen im Bau übergibst du jetzt mit einer Prüfliste in den Betrieb: Pflichtenheft, Gefährdungsbeurteilung, Abnahme, Cybersecurity und offene Vorgänge; offene Punkte warnen und verlangen einen Grund, sperren aber nicht.
+- Neue Menüband-Gruppe „Projekt“ an der Anlage mit Projektmodus, Mitgliedern und „In Betrieb übergeben“.
+- Neue Art „Abnahme“ bei den Prüfungen und Nachweisen einer Anlage.
+- Neues Dashboard-Widget „Vor der Übergabe“ mit den Anlagen im Bau und der Zahl ihrer offenen Punkte.
+
+### Geändert
+- Wartungspläne an Anlagen im Bau ruhen bis zur Übergabe; danach laufen sie ab dem Übergabetag, ohne liegengebliebene Termine nachzuholen.
+- „Projektmodus beenden“ heißt jetzt „In Betrieb übergeben“ und trägt die Inbetriebnahme ein, wenn das Feld leer ist.
+
+### Sicherheit
+- Die Übergabe-Prüfliste zählt nur Vorgänge und Nachweise, die man selbst sehen darf; wer nicht alles sieht, gibt beim Übergeben immer einen Grund an.
+- An Anlagen im Bau wird niemand mehr neu zugewiesen, der nicht im Projekt ist; die Person zuerst auf der Projektseite aufnehmen. Das gilt auch beim Besetzen geplanter Wartungstermine.
+
 ## [0.82.450] – 2026-12-27
 
 ### Neu

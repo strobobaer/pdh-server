@@ -29,6 +29,14 @@ type infraFrame struct {
 	Edit     bool      // Bearbeiten-Recht an genau dieser Anlage
 	Locked   bool      // Hinweisseite „Anlage im Bau“: alle Tasten grau mit Grund
 	Tabs     []workTab // Reiter der Anlagenseite für diese Anlage
+	Prj      *infraProjectBand // Gruppe „Projekt“ (Projektmodus); nil = nicht zeigen
+}
+
+// infraProjectBand: Stand des Projektmodus der gewählten Anlage für das Menüband.
+type infraProjectBand struct {
+	ProjectID         string // Projekt, falls die Anlage im Bau ist (auch geerbt)
+	Own               bool   // sie trägt das Kennzeichen selbst
+	CanSwitch         bool   // Sonderrecht „Anlagen im Bau“ an ihr
 }
 
 // infraTabFlags: welche Reiter eine Anlage hat – dieselben Bedingungen wie infra_detail.gohtml.
@@ -257,6 +265,9 @@ func infraFramePageActs(b *BaseData) pageActs {
 	}
 
 	a := pageActs{Std: std, Band: []ribbonGroup{{Label: l(infraBandGroup), Items: acts}, {Label: l(infraTabsGroup), Items: []ribbonItem{tabs}}}}
+	if p := f.Prj; p != nil && f.ID != "" && !f.Locked {
+		a.Band = append(a.Band, infraProjectGroup(b, base, p))
+	}
 	if f.Page == "list" {
 		q := b.reqQuery
 		a.Band = append(a.Band,
@@ -265,6 +276,33 @@ func infraFramePageActs(b *BaseData) pageActs {
 			listBandGroup(b, listURL("/infrastructure", q, map[string]string{"export": "csv", "open": "", "liste": "", "msg": "", "err": ""})))
 	}
 	return a
+}
+
+// infraProjectGroup: Gruppe „Projekt“ der Anlagenseite – ohne Recht oder außerhalb eines Baus grau mit Grund.
+func infraProjectGroup(b *BaseData, base string, p *infraProjectBand) ribbonGroup {
+	l := func(s string) string { return tr(b.Lang, s) }
+	card := base + "?tab=master#construction-card"
+	mode := ribbonItem{Key: "prj-mode", Label: l("Projektmodus"), Icon: "ti-barrier-block", Href: card}
+	members := ribbonItem{Key: "prj-members", Label: l("Mitglieder"), Icon: "ti-users"}
+	over := ribbonItem{Key: "prj-handover", Label: l("In Betrieb übergeben"), Icon: "ti-transfer-in"}
+	if !p.CanSwitch {
+		mode.Href, mode.Why = "", l("Dafür fehlt das Recht ‚Anlagen im Bau‘.")
+		over.Why = mode.Why
+	}
+	switch {
+	case p.ProjectID == "":
+		members.Why = l("Diese Anlage ist nicht im Bau.")
+		over.Why = members.Why
+	case !p.Own && over.Why == "":
+		over.Why = l("Übergeben wird an der übergeordneten Anlage, die im Bau ist.")
+	}
+	if p.ProjectID != "" {
+		members.Href = "/projects/" + url.PathEscape(p.ProjectID)
+	}
+	if over.Why == "" {
+		over.Href = base + "?tab=master#handover"
+	}
+	return ribbonGroup{Label: l("Projekt"), Items: []ribbonItem{mode, members, over}}
 }
 
 // infraBriefGroups: aus dem Band der Liste die Gruppen, die die Kurzansicht tauscht.

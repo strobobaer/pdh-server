@@ -98,7 +98,8 @@
           <select data-team-select name="responsible_to" class="form-input"><option value="">Nicht gesetzt</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $f.ResponsibleID}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select></div>
         <div class="form-group"><span class="form-label">Zuständig</span>
           {{template "assignee-picker" (dict "Name" "assignees" "Users" .Users "Selected" $f.Assigned "Marker" true "Rec" true)}}</div>
-          {{template "team-all"}}
+          {{template "team-all"}}{{if $.NewFrame}}
+          <div hx-get="/records/fault/{{$f.ID}}/construction-assign" hx-trigger="load" hx-target="this" hx-swap="outerHTML"></div>{{end}}
         <div class="form-group"><label class="form-label">Zugewiesene Gruppe</label>
           <select name="assigned_group_id" class="form-input" hx-get="/records/fault/{{$f.ID}}/group-options" hx-trigger="load" hx-target="this" hx-swap="innerHTML"><option value="__keep__">Lädt…</option></select></div>
       </div>

@@ -39,6 +39,7 @@ type constructionProjectOption struct{ ID, Name string }
 
 // constructionCard: Karte „Projektmodus“ im Reiter Stammdaten der Anlage.
 type constructionCard struct {
+	NewFrame bool // die Übergabe mit Prüfliste nur im neuen Rahmen
 	Show, CanSwitch    bool // Schalter an und Sonderrecht an der Anlage
 	On                 bool // die Anlage trägt selbst das Kennzeichen
 	Inherited          bool // sie liegt unter einer Anlage im Bau
@@ -48,6 +49,7 @@ type constructionCard struct {
 	Since              string
 	Projects           []constructionProjectOption
 	CanCreateProject   bool
+	Handover           *handoverList // Prüfliste der Übergabe (construction_handover.go); nil = nicht im Bau
 }
 
 const (
@@ -71,6 +73,9 @@ func (e *errConstructionUser) Error() string { return e.msg }
 const constructionSubtree = `WITH RECURSIVE sub AS (
 	SELECT id FROM infrastructure WHERE id = $1::uuid
 	UNION ALL SELECT c.id FROM infrastructure c JOIN sub ON c.parent_id = sub.id)`
+
+// constructionKindTable: Tabelle einer Vorgangsart.
+func constructionKindTable(kind string) string { return archive.Kinds[kind].Table }
 
 // constructionOpenCond: offene, nicht archivierte Vorgänge der Art an einer Anlage des Teilbaums.
 func constructionOpenCond(kind string) string {
@@ -498,60 +503,6 @@ func (h *Handler) setConstruction(ctx context.Context, tx pgx.Tx, r *http.Reques
 	return historyTx(ctx, tx, "project", projectID, "update", "construction", "", path, "Projektmodus eingeschaltet an „"+path+"“", uid)
 }
 
-// InfraConstructionOffWeb: POST /infrastructure/{id}/construction/off – Projektmodus beenden (bis
-// Teil C ohne Übergabe-Assistent).
-func (h *Handler) InfraConstructionOffWeb(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	_ = r.ParseForm()
-	if !h.constructionGate(w, r, id, true) {
-		return
-	}
-	back := "/infrastructure/" + id + "?tab=master"
-	ctx := r.Context()
-	u := getUser(r)
-	tx, err := h.db.Begin(ctx)
-	if err != nil {
-		infraRedirect(w, r, back, "", err)
-		return
-	}
-	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := lockConstruction(ctx, tx); err != nil {
-		infraRedirect(w, r, back, "", err)
-		return
-	}
-	var projectID, projectName string
-	err = tx.QueryRow(ctx, `SELECT i.construction_project_id::text, COALESCE(p.name, '') FROM infrastructure i
-		LEFT JOIN projects p ON p.id = i.construction_project_id
-		WHERE i.id = $1::uuid AND i.construction_project_id IS NOT NULL FOR UPDATE OF i`, id).Scan(&projectID, &projectName)
-	if errors.Is(err, pgx.ErrNoRows) {
-		infraRedirect(w, r, back, "", errors.New(msgConstructionNotOn))
-		return
-	} else if err != nil {
-		infraRedirect(w, r, back, "", err)
-		return
-	}
-	if _, err := tx.Exec(ctx, `UPDATE infrastructure SET construction_project_id = NULL, construction_since = NULL, construction_by = NULL, updated_at = NOW()
-		WHERE id = $1::uuid`, id); err != nil {
-		infraRedirect(w, r, back, "", database.Refused(err))
-		return
-	}
-	path := h.infraPathTx(ctx, tx, id)
-	if err := historyTx(ctx, tx, "infrastructure", id, "update", "construction", projectName, "", "Projektmodus beendet – Projekt „"+projectName+"“", u.ID); err != nil {
-		infraRedirect(w, r, back, "", err)
-		return
-	}
-	if err := historyTx(ctx, tx, "project", projectID, "update", "construction", path, "", "Projektmodus beendet an „"+path+"“", u.ID); err != nil {
-		infraRedirect(w, r, back, "", err)
-		return
-	}
-	if err := tx.Commit(ctx); err != nil {
-		infraRedirect(w, r, back, "", err)
-		return
-	}
-	h.forgetConstruction()
-	infraRedirect(w, r, back, "Projektmodus beendet – die Anlage ist wieder für alle mit Recht sichtbar.", nil)
-}
-
 // historyTx: Eintrag in der Historie innerhalb der Transaktion (wie addHistory).
 func historyTx(ctx context.Context, tx pgx.Tx, refType, id, action, field, oldValue, newValue, message, userID string) error {
 	_, err := tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by)
@@ -611,6 +562,14 @@ func (h *Handler) constructionCardFor(r *http.Request, id string) constructionCa
 			return c
 		}
 		c.On, c.Since = true, since.Local().Format("02.01.2006 15:04")
+		c.NewFrame = h.newFrameFor(r)
+		if list, err := h.handoverChecks(r, h.db, h.requestLang(r), id); err != nil {
+			componentLog("rechte").Error().Err(err).Msg("anlage im bau: prüfliste der übergabe")
+			c.Err = "Die Prüfliste der Übergabe konnte nicht gelesen werden."
+			return c
+		} else {
+			c.Handover = &list
+		}
 	case root != "":
 		c.Inherited, c.RootID, c.RootPath = true, root, h.infraPath(ctx, root)
 	default:

@@ -484,6 +484,7 @@ ti-tools
 ti-tools-off
 ti-topology-star-3
 ti-transfer
+ti-transfer-in
 ti-trash
 ti-trash-x
 ti-trending-up

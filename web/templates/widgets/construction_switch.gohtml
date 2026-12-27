@@ -10,10 +10,32 @@
   <p style="margin:0 0 var(--sp-2)"><span class="im-bau-badge im-bau-member">Im Bau</span>
     Projekt <a href="/projects/{{.ProjectID}}">{{.Project}}</a>{{with .Since}} · seit {{.}}{{end}}</p>
   <p class="rec-sub">Die Anlage und alle Unteranlagen sehen nur die Personen des Projekts und wer das Sonderrecht „Anlagen im Bau“ hat.</p>
+  {{if not .NewFrame}}
   <form method="post" action="/infrastructure/{{.InfraID}}/construction/off" style="display:flex;justify-content:flex-end;margin-top:var(--sp-3)"
         data-pdh-confirm="Projektmodus beenden? Danach sehen wieder alle mit Recht die Anlage und ihre Vorgänge.">
     <button class="btn" type="submit"><i class="ti ti-player-stop"></i> Projektmodus beenden</button>
   </form>
+  {{else}}{{with .Handover}}
+  <form method="post" action="/infrastructure/{{$.InfraID}}/construction/off" id="handover" style="margin-top:var(--sp-3)"
+        data-pdh-confirm="In Betrieb übergeben? Danach sehen wieder alle mit Recht die Anlage und ihre Vorgänge.">
+    <h4 style="margin:0 0 var(--sp-2)">In den Betrieb übergeben</h4>
+    <ul class="handover-list" style="list-style:none;margin:0 0 var(--sp-2);padding:0">
+      {{range .Items}}<li data-ok="{{if .OK}}1{{else if .Unknown}}?{{else}}0{{end}}" style="display:flex;gap:var(--sp-2);align-items:baseline">
+        <i class="ti {{if .OK}}ti-circle-check{{else if .Unknown}}ti-help-circle{{else}}ti-alert-circle{{end}}" style="color:var({{if .OK}}--ok{{else if .Unknown}}--muted{{else}}--warn{{end}})" aria-hidden="true"></i>
+        <span>{{if .Link}}<a href="{{.Link}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}<span class="sr-only"> – {{if .OK}}erfüllt{{else if .Unknown}}nicht prüfbar{{else}}offen{{end}}</span>{{with .Detail}} <span class="rec-sub">({{.}})</span>{{end}}</span></li>{{end}}
+    </ul>
+    {{if or .Open .Partial}}
+    <p class="rec-sub" style="margin:0 0 var(--sp-1)">{{if .Open}}{{.Open}} Punkte sind offen. Du kannst trotzdem übergeben{{else}}Du siehst nicht alles an dieser Anlage. Du kannst übergeben{{end}} – der Grund steht in der Historie.</p>
+    <div class="form-group"><label class="form-label" for="handover-reason">Grund für die Übergabe{{if .Open}} mit offenen Punkten{{end}} *</label>
+      <textarea id="handover-reason" name="reason" class="form-input" rows="2" maxlength="500" required></textarea></div>
+    {{end}}
+    <label style="display:flex;align-items:center;gap:var(--sp-2)"><input type="checkbox" name="year_plan" value="1" checked> Jahresplan für die Wartungspläne erzeugen</label>
+    <p class="rec-sub" style="margin:var(--sp-1) 0 var(--sp-2)">Die Wartungspläne ruhen, solange die Anlage im Bau ist, und laufen ab dem Übergabetag.</p>
+    <div style="display:flex;justify-content:flex-end">
+      <button class="btn btn-primary" type="submit"><i class="ti ti-transfer-in"></i> In Betrieb übergeben</button>
+    </div>
+  </form>
+  {{end}}{{end}}
   {{else if .Inherited}}
   <p class="rec-sub">Diese Anlage liegt unter einer Anlage im Bau: <a href="/infrastructure/{{.RootID}}?tab=master">{{.RootPath}}</a>. Ein- und ausgeschaltet wird dort.</p>
   {{else}}
@@ -68,3 +90,11 @@
   </select>
 </div>
 {{end}}{{end}}
+
+{{/* Zuweisen an Nicht-Mitglieder (construction_assign.go): Warnung im Block „Personen“; pdh-team.js */}}
+{{define "construction-assign"}}
+<div class="cm-assign" data-cm-assign data-members="{{.Members}}">
+  <p class="rec-sub" data-cm-warn role="alert" hidden style="margin:var(--sp-1) 0;color:var(--warn)"><i class="ti ti-alert-circle" aria-hidden="true"></i>
+    {{t "Kein Projektmitglied – ohne Aufnahme wird nicht zugewiesen:"}} <b data-cm-names></b></p>
+</div>
+{{end}}

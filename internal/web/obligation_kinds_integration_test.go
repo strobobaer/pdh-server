@@ -27,7 +27,7 @@ func TestObligationKindsMigration(t *testing.T) {
 		t.Fatalf("specification: %v", err)
 	}
 	for name, err := range map[string]error{
-		"acceptance":  ins("acceptance", "", "", "{}"),
+		"art foo":    ins("foo", "", "", "{}"),
 		"status foo":  ins("inspection", "foo", "", "{}"),
 	} {
 		var pe *pgconn.PgError

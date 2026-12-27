@@ -1,11 +1,11 @@
 package web
 
 import (
-	"slices"
 	"context"
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -602,6 +602,9 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	data.HMIBar = h.sortBar(r, "hmi", h.sortMode(r, "hmi"), r.URL.Path+"?tab=hmi", "")
 	obMode := h.sortMode(r, "obligations")
 	data.ObKinds = h.obligationKindsOf(ctx, r, id, obMode)
+	if !data.NewFrame { // „Abnahme“ gibt es nur im neuen Rahmen
+		data.ObKinds = slices.DeleteFunc(data.ObKinds, func(k obligationKindView) bool { return k.Def.Key == "acceptance" })
+	}
 	data.ObligationBar = h.sortBar(r, "obligations", obMode, r.URL.Path+"?tab=checks", "")
 	data.ObligationDue, data.ObligationCount, data.ObligationHasLog = obligationSummary(data.ObKinds)
 	data.ObEditKinds = obligationEditKinds(data.ObKinds)
@@ -705,7 +708,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 		if loadErr != nil {
 			data.Error = infraErrText(loadErr)
 		}
-		h.attachInfraFrame(r, &data.BaseData, &infraFrame{Page: "detail", ID: id, Name: data.Node.Name,
+		h.attachInfraFrame(r, &data.BaseData, &infraFrame{Page: "detail", ID: id, Name: data.Node.Name, Prj: h.infraProjectBandFor(r, id, data.ConstructionCard),
 			Edit: data.CanEditInfra && h.hasPermRec(r, "infrastructure.edit", "infrastructure", id),
 			Tabs: infraDetailTabs(infraTabFlags{Type: data.Node.Type, CanEdit: data.CanEditInfra, HideMachine: data.HideMachineTabs,
 				HMI: data.HMI.View || data.HMI.Manage || data.HMI.Kiosk, ESPPDH: data.ESPPDHTab, Gauge: data.GaugeTab, Readings: data.ReadingsTab, Top: data.CompanyTab, BM: data.BMTab})}, nodes, id)
