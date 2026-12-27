@@ -31,6 +31,12 @@ type TransferOpts struct {
 	// Claim läuft als Erstes in der Transaktion (Einmal-Kennung, wie BookBatchOpts.BeforeBook).
 	// Ein Fehler bricht die Umbuchung ab und wird unverändert zurückgegeben.
 	Claim func(ctx context.Context, tx pgx.Tx) error
+	// Done läuft nach den Bewegungen noch in der Transaktion (mit der Kennung der Umbuchung), z. B. um
+	// einen Auftrag abzuschließen. Ein Fehler bricht alles ab.
+	Done func(ctx context.Context, tx pgx.Tx, transferID string) error
+	// MaxItems hebt die Grenze MaxTransferItems an, wenn der Aufrufer die Positionen selbst bildet
+	// (eine Bestellung kann aus vielen Fächern kommen).
+	MaxItems int
 }
 
 // stockKey: ein Teil an einem Lagerort.
@@ -50,8 +56,8 @@ func (s *Service) Transfer(ctx context.Context, items []TransferItem, userID str
 	if len(items) == 0 {
 		return "", nil, errors.New("keine Position")
 	}
-	if len(items) > MaxTransferItems {
-		return "", nil, fmt.Errorf("höchstens %d Positionen je Umbuchung", MaxTransferItems)
+	if limit := max(MaxTransferItems, opts.MaxItems); len(items) > limit {
+		return "", nil, fmt.Errorf("höchstens %d Positionen je Umbuchung", limit)
 	}
 	items = append([]TransferItem(nil), items...) // die Eingabe des Aufrufers bleibt unverändert
 	var parts, nodes []string                     // ohne Doppelte, sortiert
@@ -166,6 +172,11 @@ func (s *Service) Transfer(ctx context.Context, items []TransferItem, userID str
 	for _, n := range order {
 		if err := bookTx(ctx, tx, moves[n]); err != nil {
 			return "", nil, fail(n/2, err)
+		}
+	}
+	if opts.Done != nil {
+		if err := opts.Done(ctx, tx, id); err != nil {
+			return "", nil, err
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {

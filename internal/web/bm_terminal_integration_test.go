@@ -22,6 +22,9 @@ func TestBMTerminalStore(t *testing.T) {
 	store := e.id(`INSERT INTO storage_nodes (name, type, created_by, department_id) VALUES ($1, 'lagerort', $2::uuid, $3::uuid) RETURNING id::text`, "BM Terminal-Lager "+e.sfx, b.boss, b.deptA)
 	t.Cleanup(func() {
 		_, _ = e.pool.Exec(e.ctx, `UPDATE terminal_settings SET bm_node_id = NULL WHERE bm_node_id = $1::uuid`, store)
+		o := bmOrderCleanup()
+		_, _ = e.pool.Exec(e.ctx, o[0], store)
+		_, _ = e.pool.Exec(e.ctx, o[1], store)
 		_ = testdb.ExecFrozen(e.ctx, e.pool, `DELETE FROM bm_issues WHERE storage_node_id = $1::uuid`, store)
 		_ = testdb.PurgeStock(e.ctx, e.pool, testdb.Scope{Nodes: []string{store}})
 		_, _ = e.pool.Exec(e.ctx, `DELETE FROM spare_part_stock WHERE storage_node_id = $1::uuid`, store)
@@ -102,6 +105,14 @@ func TestBMTerminalStore(t *testing.T) {
 	if rec := b.postSys(term, "/bm/levels", b.h.BMLevelsWeb, lv("1", "3")); rec.Code != http.StatusForbidden {
 		t.Errorf("Min/Max am Terminal: HTTP %d", rec.Code)
 	}
+
+	// seit 0.82.455 legt die Automatik nach Min/Max eine Bestellung an: erst stornieren, dann aufheben
+	var order string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT id::text FROM bm_orders WHERE target_node_id = $1::uuid AND origin = 'auto' AND status IN ('pending', 'released')`, store).Scan(&order))
+	if _, er := redirectMsg(t, b.post(b.admin, "/bm/store/delete", b.h.BMStoreDeleteWeb, url.Values{"node": {store}})); er == "" {
+		t.Error("Terminal-Lager trotz offener Bestellung aufgehoben")
+	}
+	e.must(b.inv.BMCancelOrder(e.ctx, order, b.boss))
 
 	// Aufheben: Zuordnung und Mindestbestände fallen weg
 	if _, er := redirectMsg(t, b.post(b.admin, "/bm/store/delete", b.h.BMStoreDeleteWeb, url.Values{"node": {store}})); er != "" {

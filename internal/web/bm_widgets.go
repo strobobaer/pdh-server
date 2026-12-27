@@ -58,3 +58,49 @@ func loadListLoans(h *Handler, ctx context.Context, uid string, _ WidgetInstance
 	}
 	return out, nil
 }
+
+// Widgets „Betriebsmittel-Bestellungen“ (0.82.455): Sicht wie im Reiter „Bestellungen“.
+
+func (h *Handler) bmWidgetOrders(ctx context.Context, uid string) ([]bmOrderRow, error) {
+	r, err := h.areaRequest(ctx, uid, "")
+	if r == nil || err != nil {
+		return nil, err
+	}
+	return h.bmOrders(r, "", false)
+}
+
+func loadStatBMOrders(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
+	rows, err := h.bmWidgetOrders(ctx, uid)
+	if err != nil {
+		return nil, err
+	}
+	pending, todo := 0, false
+	for _, x := range rows {
+		if x.Status == inventory.BMOrderPending {
+			pending++
+		}
+		todo = todo || x.CanApprove || x.CanBook
+	}
+	d := statData{Value: fmt.Sprint(len(rows)), Sub: fmt.Sprintf(tr(ctxLang(ctx), "%d warten auf Freigabe"), pending), Color: "blue", URL: "/bm?tab=bestellungen", Alert: todo}
+	if todo {
+		d.Color = "amber"
+	}
+	return d, nil
+}
+
+func loadListBMOrders(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
+	rows, err := h.bmWidgetOrders(ctx, uid)
+	if err != nil {
+		return nil, err
+	}
+	var out []listItem
+	for _, x := range rows[:min(len(rows), widgetRows)] {
+		it := listItem{Icon: "ti-truck-delivery", Title: x.TargetPath, Sub: joinSub(x.Summary(), x.At),
+			URL: "/bm?tab=bestellungen", Badge: x.StatusText, BadgeClass: "b-blue"}
+		if x.Status == inventory.BMOrderPending {
+			it.BadgeClass = "b-amber"
+		}
+		out = append(out, it)
+	}
+	return out, nil
+}

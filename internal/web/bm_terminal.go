@@ -101,7 +101,22 @@ func (h *Handler) bmExtraTabs(r *http.Request) ([]bmTab, bool) {
 	if h.bmIsTerminal(r) {
 		return t, false
 	}
-	if h.hasPerm(r, "bm.admin") {
+	canAdmin, canApprove, canIssue := h.hasPerm(r, "bm.admin"), h.hasPerm(r, "bm.approve"), h.hasPerm(r, "bm.issue")
+	orders := canAdmin || canApprove || canIssue || h.hasPerm(r, "bm.order")
+	if !orders { // Anlagenverantwortliche ohne Betriebsmittelrecht
+		list, err := h.bmOrders(r, "", false)
+		if err != nil {
+			componentLog("bm").Error().Err(err).Msg("bestellungen laden")
+		}
+		orders = len(list) > 0
+	}
+	if orders {
+		t = append(t, bmTab{"bestellungen", "Bestellungen", "ti-truck-delivery"})
+	}
+	if canAdmin || canApprove || canIssue {
+		t = append(t, bmTab{"uebersicht", "Übersicht", "ti-chart-bar"})
+	}
+	if canAdmin {
 		t = append(t, bmTab{"lager", "Terminal-Lager", "ti-building-store"})
 	}
 	return t, len(t) > 0
@@ -119,6 +134,23 @@ type bmLagerData struct {
 
 // bmExtraLoad lädt die Daten der zusätzlichen Reiter.
 func (h *Handler) bmExtraLoad(r *http.Request, d *BMData, fail func(string, error)) {
+	switch d.Tab {
+	case "bestellungen":
+		var err error
+		if d.Orders, err = h.bmOrders(r, "", false); err != nil {
+			fail("bestellungen laden", err)
+		}
+		if d.OrdersDone, err = h.bmOrders(r, "", true); err != nil {
+			fail("abgeschlossene bestellungen laden", err)
+		}
+		return
+	case "uebersicht":
+		var err error
+		if d.Overview, err = h.bmOverview(r); err != nil {
+			fail("übersicht der terminal-lager laden", err)
+		}
+		return
+	}
 	if d.Tab != "lager" || !h.hasPerm(r, "bm.admin") {
 		return
 	}
@@ -378,6 +410,7 @@ func (h *Handler) BMStoreWeb(w http.ResponseWriter, r *http.Request) {
 		bmBackLager(w, r, node, "", err)
 		return
 	}
+	h.bmAutoStore(ctx, node)
 	bmBackLager(w, r, node, tr(lang, "Gespeichert."), nil)
 }
 
@@ -497,6 +530,7 @@ func (h *Handler) BMLevelsWeb(w http.ResponseWriter, r *http.Request) {
 		bmBackLager(w, r, node, "", err)
 		return
 	}
+	h.bmAutoStore(ctx, node)
 	bmBackLager(w, r, node, tr(lang, "Gespeichert."), nil)
 }
 
