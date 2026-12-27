@@ -607,7 +607,7 @@
         {{if $o.OpenTaskID}}<div class="rec-sub"><a href="/maintenance/tasks/{{$o.OpenTaskID}}"><i class="ti {{kindIcon "maintenance"}}"></i> {{t "Offener Wartungsauftrag"}}</a></div>{{end}}
         {{if and $spec $o.ReleasedOn (or (eq $o.Status "released") (eq $o.Status "accepted"))}}<div class="rec-sub">{{if eq $o.Status "accepted"}}{{t "Abgenommen"}}{{else}}{{t "Freigegeben"}}{{end}}{{if $o.ReleasedBy}} {{t "von"}} {{$o.ReleasedBy}}{{end}} {{t "am"}} {{$o.ReleasedOn}}</div>{{end}}</div>
       <div style="text-align:right;white-space:nowrap">{{if $spec}}<span class="badge {{$o.StatusClass}}">{{t $o.StatusLabel}}</span> {{end}}{{if $o.ShowState}}<span class="badge {{$o.StateClass}}">{{$o.StateLabel}}</span>{{end}}
-        <div class="rec-sub">{{if and $o.NextDue (not $old)}}fällig {{$o.NextDue}}{{end}}{{if $o.LastDone}} · zuletzt {{$o.LastDone}}{{end}}</div></div>
+        <div class="rec-sub">{{if and $o.NextDue (not $old)}}fällig {{$o.NextDue}}{{if $o.WorkDay}} · {{t "Prüftermin"}} {{$o.WorkDay}}{{end}}{{end}}{{if $o.LastDone}} · zuletzt {{$o.LastDone}}{{end}}</div></div>
       <template class="rx-more">
         {{if $o.Notes}}<div class="rec-sub" style="flex-basis:100%;white-space:pre-wrap">{{$o.Notes}}</div>{{end}}
         {{if and $rt.Edit (not $old)}}<button type="button" class="btn btn-small cw-finish" onclick="obToggle(this,'.ob-done')"><i class="ti ti-circle-check"></i> Erledigt erfassen</button>{{end}}
@@ -657,7 +657,7 @@
      Die Felder einer Art stehen in einem Block mit data-ob-kinds; pdh (obSync) blendet die Blöcke der nicht
      gewählten Art aus und deaktiviert sie. Ohne Skript sind alle sichtbar. Ein Status kommt nie aus dem Formular. */}}
 {{define "obligation-form"}}{{$o := .O}}{{$kind := .Kind}}{{$ed := .EditKinds}}{{$opt := obOptions}}{{$partners := .Partners}}{{$orderDefault := .Orders}}{{$orders := false}}{{range $ed}}{{if or (eq .Key "inspection") (eq .Key "replacement")}}{{$orders = true}}{{end}}{{end}}
-<form class="rec-form ob-form" method="post" action="{{.Action}}">
+<form class="rec-form ob-form" method="post" action="{{.Action}}" data-free-day>
   <div class="cols">
     <div class="form-group"><label class="form-label">{{t "Art"}}</label>
       <select name="kind" class="form-input">{{range $ed}}<option value="{{.Key}}" {{if eq .Key $kind}}selected{{end}}>{{t .Label}}</option>{{end}}</select></div>

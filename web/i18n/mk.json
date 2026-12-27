@@ -7845,5 +7845,15 @@
   "Unbekannter Verbindungstyp": "Непознат тип на врска",
   "Ungültige Eingabe – bitte die Form wie bei setup_get angeben.": "Неважечки внес – користете ја истата форма како кај setup_get.",
   "Was die KI beim Einrichten in deinem Namen geändert hat, mit „Zurücknehmen“, und Vorschläge, die auf die Übernahme warten": "Што сменила ВИ во ваше име при поставувањето, со „Врати“, и предлози што чекаат да се преземат",
-  "Zurücknehmen würde die Vorlage löschen – das darf nur, wer diesen Bereich verwaltet.": "Враќањето би ја избришало предлошката – тоа смее само администраторот на оваа област."
+  "Zurücknehmen würde die Vorlage löschen – das darf nur, wer diesen Bereich verwaltet.": "Враќањето би ја избришало предлошката – тоа смее само администраторот на оваа област.",
+  "Prüftermin": "Термин за проверка",
+  "Prüftermin (Arbeitstag)": "Термин за проверка (работен ден)",
+  "Leihe (Rückgabe)": "Позајмица (враќање)",
+  "KVP-Rückmeldung": "КВП повратна информација",
+  "KVP-Maßnahme": "КВП мерка",
+  "Dokumentenprüfung": "Проверка на документ",
+  "Wiedervorlage Ticket": "Повторен потсетник – тикет",
+  "Wiedervorlage Aufgabe": "Повторен потсетник – задача",
+  "Wiedervorlage Wartung": "Повторен потсетник – одржување",
+  "Bitte diesen Vorgang einzeln verschieben.": "Преместете го овој предмет поединечно."
 }

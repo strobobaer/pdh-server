@@ -32,6 +32,7 @@ import (
 
 	"pdh/internal/core/actionnote"
 	"pdh/internal/core/assignees"
+	"pdh/internal/core/duedate"
 	"pdh/internal/core/urgency"
 	"pdh/internal/core/users"
 )
@@ -789,6 +790,12 @@ func (h *Handler) vorgSetWaiting(ctx context.Context, k vorgKind, id string, unt
 	}
 	if tag.RowsAffected() != 1 {
 		return false, nil
+	}
+	// niemand hat ein Datum gewählt: die Wiedervorlage liegt an einem Arbeitstag, der Verlauf nennt ihn
+	if ref := waitRef(k.Type); ref != "" {
+		if day, moved := duedate.ApplyDefault(ctx, h.db, ref, id); moved {
+			msg = strings.Replace(msg, until.Format("02.01.2006"), day.Format("02.01.2006"), 1)
+		}
 	}
 	h.vorgHistory(ctx, historyRef(k.Type), id, "status", "status", "in_progress", "pending", msg, by, via, place, people)
 	return true, nil

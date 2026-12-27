@@ -5,6 +5,7 @@
 package web
 
 import (
+	"math"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"pdh/internal/core/duedate"
 	"pdh/internal/core/infrastructure"
 	"pdh/internal/core/users"
 	"pdh/internal/modules/inventory"
@@ -76,8 +78,11 @@ func (b *bmEnv) loss(t *testing.T, uid, move, qty string, charge bool) (string, 
 func TestBMLoanIssueDueAndNoCost(t *testing.T) {
 	b := newBMLoanEnv(t)
 	move := b.issueLoan(t, "3")
-	if got := b.due(t, move); got != bmDay(14) {
-		t.Errorf("Vorbelegung: %q, erwartet %q", got, bmDay(14))
+	// die Vorbelegung (heute + Leihdauer) liegt ohne Nachfrage an einem Arbeitstag
+	res, err := duedate.Resolve(context.Background(), b.e.pool, listToday().AddDate(0, 0, 14), []string{b.person}, listToday())
+	b.e.must(err)
+	if got := b.due(t, move); got != res.Day.Format("2006-01-02") {
+		t.Errorf("Vorbelegung: %q, erwartet %q", got, res.Day.Format("2006-01-02"))
 	}
 	if c := b.sumCost(t); c != 0 {
 		t.Errorf("Leihe kostet bei der Ausgabe nichts: %v", c)
@@ -247,7 +252,7 @@ func TestBMLoanWhoDecides(t *testing.T) {
 		t.Fatal(er)
 	}
 	extend := func(uid, due string) int {
-		return b.post(uid, "/bm/loan/extend", b.h.BMLoanExtendWeb, url.Values{"movement": {move}, "due": {due}}).Code
+		return b.post(uid, "/bm/loan/extend", b.h.BMLoanExtendWeb, url.Values{"movement": {move}, "due": {due}, "confirm_due": {"1"}}).Code
 	}
 	for _, uid := range []string{stranger, b.issuer, b.person} {
 		if c := extend(uid, bmDay(30)); c != http.StatusForbidden {
@@ -296,6 +301,12 @@ func TestBMLoanNotices(t *testing.T) {
 		}
 		return out
 	}
+	// das vorgeschlagene Datum liegt an einem Arbeitstag: die Meldungen zählen ab dem gespeicherten Tag
+	day, err := time.ParseInLocation("2006-01-02", b.due(t, move), listToday().Location())
+	b.e.must(err)
+	shift := int(math.Round(day.Sub(listToday()).Hours()/24)) - 14
+	base := at
+	at = func(d int) map[string]string { return base(d + shift) }
 	if n := at(12); len(n) != 0 {
 		t.Errorf("zwei Tage vorher: %v", n)
 	}
@@ -319,7 +330,7 @@ func TestBMLoanNotices(t *testing.T) {
 	}
 	// Verlängern: neu erinnern
 	b.e.must(b.inv.BMExtend(ctx, move, listToday().AddDate(0, 0, 40), station, listToday()))
-	if n := at(39); n[b.person] == "" {
+	if n := base(39); n[b.person] == "" { // von Hand verlängert: nicht verlegt
 		t.Errorf("Erinnerung nach Verlängerung: %v", n)
 	}
 	// nach der Rückgabe keine Meldung mehr

@@ -7845,5 +7845,15 @@
   "Unbekannter Verbindungstyp": "Bilinmeyen bağlantı türü",
   "Ungültige Eingabe – bitte die Form wie bei setup_get angeben.": "Geçersiz giriş – lütfen setup_get'teki biçimi kullanın.",
   "Was die KI beim Einrichten in deinem Namen geändert hat, mit „Zurücknehmen“, und Vorschläge, die auf die Übernahme warten": "Yapay zekânın kurulumda sizin adınıza değiştirdikleri, “Geri al” ile, ve onay bekleyen öneriler",
-  "Zurücknehmen würde die Vorlage löschen – das darf nur, wer diesen Bereich verwaltet.": "Geri almak şablonu silerdi – bunu yalnızca bu alanın yöneticisi yapabilir."
+  "Zurücknehmen würde die Vorlage löschen – das darf nur, wer diesen Bereich verwaltet.": "Geri almak şablonu silerdi – bunu yalnızca bu alanın yöneticisi yapabilir.",
+  "Prüftermin": "Kontrol tarihi",
+  "Prüftermin (Arbeitstag)": "Kontrol tarihi (iş günü)",
+  "Leihe (Rückgabe)": "Ödünç (iade)",
+  "KVP-Rückmeldung": "KVP geri bildirimi",
+  "KVP-Maßnahme": "KVP önlemi",
+  "Dokumentenprüfung": "Doküman incelemesi",
+  "Wiedervorlage Ticket": "Talep hatırlatması",
+  "Wiedervorlage Aufgabe": "Görev hatırlatması",
+  "Wiedervorlage Wartung": "Bakım hatırlatması",
+  "Bitte diesen Vorgang einzeln verschieben.": "Lütfen bu işi tek başına taşıyın."
 }

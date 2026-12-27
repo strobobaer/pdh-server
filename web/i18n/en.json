@@ -7845,5 +7845,15 @@
   "Unbekannter Verbindungstyp": "Unknown connection type",
   "Ungültige Eingabe – bitte die Form wie bei setup_get angeben.": "Invalid input – please use the same form as in setup_get.",
   "Was die KI beim Einrichten in deinem Namen geändert hat, mit „Zurücknehmen“, und Vorschläge, die auf die Übernahme warten": "What the AI changed for you while setting up, with “Undo”, and proposals waiting to be applied",
-  "Zurücknehmen würde die Vorlage löschen – das darf nur, wer diesen Bereich verwaltet.": "Undoing would delete the template – only an administrator of this area may do that."
+  "Zurücknehmen würde die Vorlage löschen – das darf nur, wer diesen Bereich verwaltet.": "Undoing would delete the template – only an administrator of this area may do that.",
+  "Prüftermin": "Inspection date",
+  "Prüftermin (Arbeitstag)": "Inspection date (working day)",
+  "Leihe (Rückgabe)": "Loan (return)",
+  "KVP-Rückmeldung": "CIP feedback",
+  "KVP-Maßnahme": "CIP action",
+  "Dokumentenprüfung": "Document review",
+  "Wiedervorlage Ticket": "Follow-up ticket",
+  "Wiedervorlage Aufgabe": "Follow-up task",
+  "Wiedervorlage Wartung": "Follow-up maintenance",
+  "Bitte diesen Vorgang einzeln verschieben.": "Please move this item on its own."
 }

@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.453] – 2026-12-27
+
+### Neu
+- Fälligkeiten an Arbeitstagen gelten jetzt auch für Prüfpflichten, Messmittel, Leihen, Meilensteine, KVP-Termine, Dokumentenprüfungen und Wiedervorlagen; vorhandene offene Termine werden ab heute umgestellt.
+- Bei Prüfpflichten und Messmitteln bleibt die Frist stehen; daneben steht der Prüftermin am letzten Arbeitstag davor.
+- Die Liste und das Widget „Verschobene Fälligkeiten“ zeigen auch diese Termine, jeweils nur mit der Sicht auf den Eintrag.
+
+### Geändert
+- Wer bei diesen Terminen von Hand einen freien Tag einträgt, wird vorher gefragt.
+- Beim Verschieben mehrerer Vorgänge nach „Wartet“ bleibt ein Vorgang stehen, wenn die zuständige Person an dem Tag nicht da ist; er lässt sich einzeln verschieben.
+
 ## [0.82.452] – 2026-12-27
 
 ### Neu

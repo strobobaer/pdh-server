@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"pdh/internal/core/duedate"
 	"pdh/internal/core/users"
 )
 
@@ -28,6 +29,7 @@ func (e *workMoveEnv) completionCall(method string, u *users.User, kind, id, bod
 	e.t.Helper()
 	req := httptest.NewRequest(method, "/complete/"+kind+"/"+id, bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(duedate.HeaderAnswer, "keep")
 	rc := chi.NewRouteContext()
 	rc.URLParams.Add("type", kind)
 	rc.URLParams.Add("id", id)

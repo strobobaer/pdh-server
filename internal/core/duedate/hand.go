@@ -16,6 +16,8 @@ type HandInput struct {
 	People  []string  // beim Anlegen (bzw. geplanter Termin): die zuständigen Personen
 	Day     time.Time // eingegebener Tag
 	Exempt  bool      // beim Anlegen: Maschinenstillstand
+	// Deadline: eine Frist, die nie nach hinten rückt (ein späterer Vorschlag wird nicht gemacht).
+	Deadline bool
 }
 
 // HandResult: was gespeichert werden soll.
@@ -58,6 +60,7 @@ func Hand(ctx context.Context, q Execer, in HandInput, a Answer) (HandResult, er
 				return fail(err)
 			}
 			current, exempt = rec.due, rec.exempt
+			in.Deadline = in.Deadline || rec.deadline
 			if people == nil {
 				if people, err = People(ctx, q, in.RefType, in.ID); err != nil {
 					return fail(err)
@@ -77,6 +80,9 @@ func Hand(ctx context.Context, q Execer, in HandInput, a Answer) (HandResult, er
 	fe, err := Check(ctx, q, res.Day, people, time.Now())
 	if err != nil {
 		return fail(err)
+	}
+	if fe != nil && (in.Deadline || kinds[in.RefType].derived) && fe.Suggest.After(fe.Day) {
+		fe = nil // nichts davor frei: die Frist gilt
 	}
 	switch {
 	case fe == nil:

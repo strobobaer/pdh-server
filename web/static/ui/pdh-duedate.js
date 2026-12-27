@@ -99,13 +99,16 @@
     W.alert(text || T('Nicht gespeichert'));
   }
 
-  // Planer: gewöhnliches Formular – per fetch senden, damit die Rückfrage erscheinen kann.
+  // Planer und Formulare mit data-free-day: gewöhnliche Formulare – per fetch senden, damit die Rückfrage
+  // erscheinen kann. Speichert das Menüband (pdh-save.js, _pdhVia), sendet es selbst per fetch.
   document.addEventListener('submit', function (e) {
     var f = e.target;
     var action = f && f.getAttribute && f.getAttribute('action') || '';
-    if (e.defaultPrevented || action.indexOf('/planner/maintenance') !== 0) return;
+    if (e.defaultPrevented || f._pdhVia || (action.indexOf('/planner/maintenance') !== 0 && !(f.hasAttribute && f.hasAttribute('data-free-day')))) return;
     e.preventDefault();
-    var body = new URLSearchParams(new FormData(f));
+    var data = new FormData(f);
+    if (e.submitter && e.submitter.name) data.append(e.submitter.name, e.submitter.value || '');
+    var body = f.getAttribute('enctype') === 'multipart/form-data' ? data : new URLSearchParams(data);
     W.fetch(action, { method: 'POST', credentials: 'same-origin', body: body }).then(function (res) {
       if (res.redirected || res.ok) { W.location.assign(res.url); return; }
       // abgelehnt: die Eingabe bleibt stehen; die Meldung zeigt der Rahmen (pdh-app.js), sonst hier

@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/core/duedate"
 	recorigin "pdh/internal/core/origin"
 	"pdh/internal/modules/attachments"
 	"pdh/internal/modules/tickets"
@@ -210,7 +211,13 @@ func (h *Handler) GaugeCalibrateWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	next := gaugeAddMonths(*done, months)
+	// zwischen dem vorverlegten Termin und der Frist kalibriert: der Rhythmus zählt ab der Frist
+	base, err := duedate.RhythmBase(ctx, tx, duedate.Gauge, id, *done)
+	if err != nil {
+		gaugeBack(w, r, id, "calib", "", plainErr(err))
+		return
+	}
+	next := gaugeAddMonths(base, months)
 	switch {
 	case older: // nur Verlauf (und Schein): nichts am Messmittel ändern
 	case result == "not_calibratable": // ausmustern, Frist bleibt

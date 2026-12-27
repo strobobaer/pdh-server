@@ -129,6 +129,8 @@ func TestProtocolProjectSightAndFixIntegration(t *testing.T) {
 	router.Post("/projects/{id}/milestones/{mid}/status", f.h.MilestoneStatusWeb)
 	router.Post("/projects/{id}/milestones/{mid}", f.h.MilestoneUpdateWeb)
 	do := func(path string, form url.Values) {
+		// der Termin kann je nach Ausführungstag auf ein Wochenende fallen: so lassen statt Rückfrage (409)
+		form.Set("confirm_due", "1")
 		req := f.req(f.boss, "POST", path, form)
 		req.Header.Set("HX-Request", "true")
 		router.ServeHTTP(httptest.NewRecorder(), req.WithContext(context.WithValue(req.Context(), "user", getUser(req))))

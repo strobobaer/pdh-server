@@ -19,7 +19,8 @@ func TestDueDateWriters(t *testing.T) {
 		n   int
 		why string
 	}{
-		"internal/core/duedate/store.go":               {1, "die Regel selbst"},
+		"internal/core/duedate/store.go":               {2, "die Regel selbst (SetDue, Kalibrieraufgabe in Follow)"},
+		"internal/core/duedate/kinds.go":               {1, "die Regel selbst (KVP-Maßnahme)"},
 		"internal/core/recmove/recmove.go":             {1, "Umwandeln: Datum wird übernommen, Merker der Störung entfällt bzw. Nachlauf über due_dirty"},
 		"internal/modules/extsync/target.go":           {1, "Fremdsystem: nie verlegt"},
 		"internal/modules/maintenance/measure_auto.go": {1, "Apply nach dem Anlegen"},
@@ -48,6 +49,67 @@ func TestDueDateWriters(t *testing.T) {
 	for rel, n := range found {
 		if a, ok := allowed[rel]; !ok || n != a.n {
 			t.Errorf("%s: %d Schreibstellen für due_date, erwartet %d – neue Stellen müssen internal/core/duedate beachten", rel, n, a.n)
+		}
+	}
+	for rel := range allowed {
+		if found[rel] == 0 {
+			t.Errorf("%s: keine Schreibstelle mehr gefunden – Ausnahme streichen bzw. Suchmuster prüfen", rel)
+		}
+	}
+}
+
+// Dieselbe Regel für die übrigen Arten (duedate/kinds.go): Spalte je Tabelle.
+func TestDueDateKindWriters(t *testing.T) {
+	literal := regexp.MustCompile("`[^`]*`|\"(?:[^\"\\\\\n]|\\\\.)*\"")
+	tables := []struct{ table, cols string }{
+		{"infra_obligations", "next_due"}, {"gauges", "next_due"}, {"bm_loans", "due_on"},
+		{"project_milestones", "planned_date|forecast_date"}, {"kvp_ideas", "due_date|feedback_due"},
+		{"kvp_actions", "due_date"}, {"ms_documents", "next_review"},
+		{"tickets", "wait_until"}, {"tasks", "wait_until"}, {"maintenance_tasks", "wait_until"},
+	}
+	// zusammengesetztes SQL ohne Tabellenname im selben Stück
+	set := regexp.MustCompile(`(?is)\b(next_due|due_on|forecast_date|planned_date|feedback_due|next_review|wait_until)\s*=\s*(\$|CASE\b|NULL\b)`)
+	allowed := map[string]struct {
+		n   int
+		why string
+	}{
+		"internal/core/duedate/kinds.go":                {5, "die Regel selbst"},
+		"internal/core/recmove/recmove.go":              {1, "Umwandeln: Wiedervorlage wird übernommen, Nachlauf über due_dirty"},
+		"internal/modules/inventory/bm_issue.go":        {1, "Confirm oder Apply in derselben Transaktion; Handeingabe: bmAskDueDays"},
+		"internal/modules/inventory/bm_loan.go":         {1, "BMExtend: askDay und Remember beim Aufrufer"},
+		"internal/modules/inventory/campaign_finish.go": {1, "Inventurkampagne (eigene Art, nicht erfasst)"},
+		"internal/modules/maintenance/obligation.go":    {1, "gerechnete Frist (RhythmBase), Termin davor über den Nachlauf"},
+		"internal/web/bm_loan.go":                       {2, "nur Erinnerungsmerker"},
+		"internal/web/gauges_detail.go":                 {1, "Anlegen: askDay davor; Nachlauf über due_dirty"},
+		"internal/web/gauges_ops.go":                    {1, "gerechnete Frist (RhythmBase), Termin davor über den Nachlauf"},
+		"internal/web/hoses.go":                         {2, "gerechnete Fristen, Termin davor über den Nachlauf"},
+		"internal/web/infra_obligation_rights.go":       {1, "neue Fassung übernimmt die Frist, Nachlauf über due_dirty"},
+		"internal/web/infra_obligations.go":             {2, "askDay davor, Remember in derselben Transaktion"},
+		"internal/web/kvp.go":                           {3, "Planen und Maßnahme: kvpAskDay; Rückmeldung: Apply nach dem Anlegen"},
+		"internal/web/milestones.go":                    {5, "msAskDay/askISO davor; Umsortieren ändert kein Datum"},
+		"internal/web/ms.go":                            {2, "gerechnet: Apply nach Freigabe und Stammdaten"},
+		"internal/web/obligation_orders.go":             {1, "nur Merker des Auftragslaufs"},
+		"internal/web/protocol_project.go":              {1, "Festsetzen bei der Freigabe: liest die Termine nur (baseline_date), ändert keinen"},
+		"internal/web/terminal_vorgaenge.go":            {1, "Vorgabe: ApplyDefault danach"},
+		"internal/web/terminal_zeit_weiter.go":          {1, "Vorgabe: ApplyDefault danach"},
+		"internal/web/wait.go":                          {1, "askWait/waitHand davor, Remember in derselben Transaktion"},
+	}
+	found := map[string]int{}
+	scanGoSources(t, func(rel string, src []byte) {
+		for _, s := range literal.FindAllString(string(src), -1) {
+			hit := set.MatchString(s)
+			for _, x := range tables {
+				hit = hit || (regexp.MustCompile(`(?is)\b(INSERT\s+INTO|UPDATE(\s+ONLY)?)\s+`+x.table+`\b`).MatchString(s) &&
+					regexp.MustCompile(`\b(`+x.cols+`)\b`).MatchString(s))
+			}
+			if hit {
+				found[rel]++
+			}
+		}
+	})
+	for rel, n := range found {
+		if a, ok := allowed[rel]; !ok || n != a.n {
+			t.Errorf("%s: %d Schreibstellen für eine Fälligkeit, erwartet %d – neue Stellen müssen internal/core/duedate beachten", rel, n, a.n)
 		}
 	}
 	for rel := range allowed {

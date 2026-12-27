@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"pdh/internal/core/duedate"
 	"pdh/internal/core/listsort"
 	"pdh/internal/modules/attachments"
 	"pdh/internal/modules/maintenance"
@@ -53,6 +54,7 @@ type obligationView struct {
 	Files                                   []obligationFile
 	CreateTask, MonthEnd                    bool   // Schalter „Wartungsauftrag erzeugen“, „zum Monatsende“
 	OpenTaskID                              string // offener Wartungsauftrag der Pflicht
+	WorkDay                                 string // Prüftermin an einem Arbeitstag vor der Frist (TT.MM.JJJJ)
 }
 
 // obligationHasOrders: Arten mit Frist, aus denen ein Wartungsauftrag entstehen kann.
@@ -146,7 +148,9 @@ const obligationSelect = `SELECT o.id::text, o.infrastructure_id::text, COALESCE
 	COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), ''),
 	o.status, o.version, COALESCE(o.partner_id::text, ''), COALESCE(bp.name, ''), o.details,
 	COALESCE(NULLIF(TRIM(ru.first_name || ' ' || ru.last_name), ''), ''), o.released_at, o.create_task, o.month_end,
-	COALESCE((SELECT t.id::text FROM maintenance_tasks t WHERE t.obligation_id = o.id AND t.status IN ('open', 'in_progress', 'pending') LIMIT 1), '')
+	COALESCE((SELECT t.id::text FROM maintenance_tasks t WHERE t.obligation_id = o.id AND t.status IN ('open', 'in_progress', 'pending') LIMIT 1), ''),
+	COALESCE((SELECT to_char(s.set_day, 'DD.MM.YYYY') FROM due_shifts s WHERE s.ref_type = 'obligation' AND s.ref_id = o.id
+		AND s.planned_day = o.next_due AND s.set_day <> s.planned_day), '')
 	FROM infra_obligations o
 	JOIN infrastructure i ON i.id = o.infrastructure_id
 	LEFT JOIN users u ON u.id = o.responsible_to
@@ -169,7 +173,7 @@ func (h *Handler) scanObligations(ctx context.Context, where string, args ...any
 		if rows.Scan(&o.ID, &o.InfraID, &o.InfraName, &o.Kind, &o.Title, &o.Basis, &o.Inspector, &o.Notes,
 			&o.IntervalMonths, &o.RemindDays, &last, &next, &o.ResponsibleID, &o.ResponsibleName,
 			&o.Status, &o.Version, &o.PartnerID, &o.PartnerName, &details, &o.ReleasedBy, &released,
-			&o.CreateTask, &o.MonthEnd, &o.OpenTaskID) != nil {
+			&o.CreateTask, &o.MonthEnd, &o.OpenTaskID, &o.WorkDay) != nil {
 			continue
 		}
 		o.KindLabel = obligationKinds[o.Kind]
@@ -414,6 +418,24 @@ func (h *Handler) InfraObligationSaveWeb(w http.ResponseWriter, r *http.Request)
 		back(errObligationDenied)
 		return
 	}
+	// freier Tag bei einer von Hand eingetragenen Fälligkeit: Rückfrage
+	var check duedate.HandResult
+	if in.nextDue != nil && strings.TrimSpace(r.FormValue("next_due")) != "" {
+		people := []string{}
+		if in.responsible != "" {
+			if _, perr := uuid.Parse(in.responsible); perr == nil {
+				people = []string{in.responsible}
+			}
+		}
+		var ok bool
+		if check, ok = h.askDay(w, r, duedate.HandInput{RefType: duedate.Obligation, ID: oid, People: people, Day: *in.nextDue}); !ok {
+			return
+		}
+		if y, m, d := check.Day.Date(); !check.Day.Equal(duedate.Day(*in.nextDue)) {
+			use := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+			in.nextDue = &use
+		}
+	}
 	detailsJSON, err := json.Marshal(in.details)
 	if err != nil {
 		back(errors.New("Die Angaben konnten nicht gespeichert werden"))
@@ -425,11 +447,16 @@ func (h *Handler) InfraObligationSaveWeb(w http.ResponseWriter, r *http.Request)
 		if in.kind == "specification" {
 			status = "draft"
 		}
-		err = h.db.QueryRow(ctx, `INSERT INTO infra_obligations (infrastructure_id, kind, title, basis, inspector, interval_months, last_done, next_due, remind_days, responsible_to, notes, created_by,
+		err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+			if err := tx.QueryRow(ctx, `INSERT INTO infra_obligations (infrastructure_id, kind, title, basis, inspector, interval_months, last_done, next_due, remind_days, responsible_to, notes, created_by,
 				version, partner_id, details, status, create_task, month_end)
 			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10::uuid, $11, $12::uuid, $13, $14::uuid, $15::jsonb, $16, $17, $18) RETURNING id::text`,
-			infraID, in.kind, in.title, in.basis, in.inspector, in.interval, in.lastDone, in.nextDue, in.remind, nullID(in.responsible), in.notes, nullID(getUser(r).ID),
-			in.version, nullID(in.partnerID), string(detailsJSON), status, in.createTask, in.monthEnd).Scan(&oid)
+				infraID, in.kind, in.title, in.basis, in.inspector, in.interval, in.lastDone, in.nextDue, in.remind, nullID(in.responsible), in.notes, nullID(getUser(r).ID),
+				in.version, nullID(in.partnerID), string(detailsJSON), status, in.createTask, in.monthEnd).Scan(&oid); err != nil {
+				return err
+			}
+			return rememberDay(ctx, tx, duedate.Obligation, oid, check, getUser(r).ID)
+		})
 	} else {
 		// Wechselt die Art von oder zu „Pflichtenheft“, beginnt der Status neu; sonst bleibt er.
 		kindChanged := in.kind != oldKind
@@ -488,6 +515,9 @@ func (h *Handler) InfraObligationSaveWeb(w http.ResponseWriter, r *http.Request)
 			tx.Rollback(ctx)
 			back(h.obligationLockedErr(ctx, oid))
 			return
+		}
+		if err == nil {
+			err = rememberDay(ctx, tx, duedate.Obligation, oid, check, getUser(r).ID)
 		}
 		if err == nil {
 			err = tx.Commit(ctx)

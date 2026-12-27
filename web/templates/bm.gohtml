@@ -86,7 +86,7 @@
   <table class="table"><thead><tr><th>{{t "Person"}}</th><th>{{t "Artikel"}}</th><th>{{t "Menge"}}</th><th>{{t "seit"}}</th><th>{{t "bis"}}</th><th>{{t "Ausgabestelle"}}</th><th></th></tr></thead><tbody>
   {{range .Loans}}<tr{{if .Overdue}} class="bm-overdue"{{end}}{{if eq .Movement $.Lot}} aria-current="true"{{end}}><td>{{.Person}}</td><td>{{.Number}} · {{.Name}}</td><td>{{.Qty}} {{.Unit}}</td><td>{{.Since}}</td><td>{{if .Due}}{{.Due}}{{else}}–{{end}}{{if .Overdue}} <span class="badge b-red">{{t "überfällig"}}</span>{{end}}</td><td>{{.Stelle}}</td>
     <td>{{if .CanDecide}}<details{{if eq .Movement $.Lot}} open{{end}}><summary>{{t "Entscheiden"}}</summary>
-      <form method="post" action="/bm/loan/extend" class="bm-pick"><input type="hidden" name="movement" value="{{.Movement}}">
+      <form data-free-day method="post" action="/bm/loan/extend" class="bm-pick"><input type="hidden" name="movement" value="{{.Movement}}">
         <label>{{t "Neues Rückgabedatum"}} <input class="form-input" type="date" name="due" min="{{$.Today}}" value="{{.DueISO}}" required></label>
         <button class="btn btn-small" type="submit">{{t "Verlängern"}}</button></form>
       <form method="post" action="/bm/loan/loss" class="bm-pick"><input type="hidden" name="movement" value="{{.Movement}}"><input type="hidden" name="once" value="{{$.Once}}-{{.Movement}}">
@@ -285,7 +285,7 @@
 
 
 
-  <form method="post" action="{{if eq $k.Mode "rueckgabe"}}/bm/return{{else if eq $k.Mode "reservierung"}}/bm/reserve{{else}}/bm/issue{{end}}" class="bmk-book">
+  <form method="post" action="{{if eq $k.Mode "rueckgabe"}}/bm/return{{else if eq $k.Mode "reservierung"}}/bm/reserve{{else}}/bm/issue{{end}}" class="bmk-book"{{if $k.Dues}} data-free-day{{end}}>
     <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="tab" value="start"><input type="hidden" name="mode" value="{{$k.Mode}}">
     <input type="hidden" name="stelle" value="{{.Stelle}}">{{if .Person}}<input type="hidden" name="person" value="{{.Person}}">{{end}}
     {{range $k.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}

@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,7 +15,11 @@ import (
 const duedateSettle = 5 * time.Second // erst nach dem Speichern zusammengehöriger Angaben rechnen
 
 // duedateLinks: Zieladresse je Vorgangsart im Hinweis und in der Liste.
-var duedateLinks = map[string]string{duedate.Ticket: "/tickets/", duedate.Task: "/tasks/", duedate.Maintenance: "/maintenance/tasks/"}
+var duedateLinks = map[string]string{duedate.Ticket: "/tickets/", duedate.Task: "/tasks/", duedate.Maintenance: "/maintenance/tasks/",
+	duedate.WaitTicket: "/tickets/", duedate.WaitTask: "/tasks/", duedate.WaitMaintenance: "/maintenance/tasks/"}
+
+// dueBaseRef: die Vorgangsart hinter einer Wiedervorlage.
+var dueBaseRef = map[string]string{duedate.WaitTicket: duedate.Ticket, duedate.WaitTask: duedate.Task, duedate.WaitMaintenance: duedate.Maintenance}
 
 // StartDueDates: jede Minute die vorgemerkten Vorgänge nachrechnen (einmal am Tag alle).
 func (h *Handler) StartDueDates(ctx context.Context) {
@@ -76,10 +81,6 @@ func (h *Handler) notifyDueAway(ctx context.Context) {
 	// „verlegt“ nur, wo wirklich verschoben wurde
 	moved, stayed := map[string][]string{}, map[string][]string{}
 	for _, rec := range list {
-		link, ok := duedateLinks[rec.refType]
-		if !ok {
-			continue
-		}
 		to, err := h.dueAwayRecipients(ctx, rec.refType, rec.id)
 		if err != nil {
 			componentLog("faelligkeit").Warn().Err(err).Str("id", rec.id).Msg("empfänger nicht ermittelbar")
@@ -89,8 +90,19 @@ func (h *Handler) notifyDueAway(ctx context.Context) {
 		if rec.moved {
 			lines = moved
 		}
-		for _, uid := range h.constructionRecipients(ctx, rec.refType, rec.id, to) {
-			lines[uid] = append(lines[uid], link+rec.id)
+		line := duedateURL // die Liste zeigt nur, was die Person sehen darf
+		if link, ok := duedateLinks[rec.refType]; ok {
+			line = link + rec.id
+			base := rec.refType
+			if b, ok := dueBaseRef[base]; ok {
+				base = b
+			}
+			to = h.constructionRecipients(ctx, base, rec.id, to)
+		}
+		for _, uid := range to {
+			if !slices.Contains(lines[uid], line) {
+				lines[uid] = append(lines[uid], line)
+			}
 		}
 	}
 	send := func(lines map[string][]string, head string) {
@@ -120,7 +132,12 @@ func (h *Handler) dueAwayRecipients(ctx context.Context, refType, id string) ([]
 		out = append(out, boss...)
 	}
 	if len(out) == 0 {
-		out = h.brokerIDs(ctx, refType)
+		if b, ok := dueBaseRef[refType]; ok {
+			refType = b
+		}
+		if _, ok := duedateLinks[refType]; ok {
+			out = h.brokerIDs(ctx, refType)
+		}
 	}
 	if len(out) == 0 {
 		out = h.adminIDs(ctx)

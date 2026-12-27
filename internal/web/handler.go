@@ -29,7 +29,6 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"pdh"
-	"pdh/internal/core/duedate"
 	"pdh/internal/core/infrastructure"
 	"pdh/internal/core/mqttbroker"
 	"pdh/internal/core/mqttimport"
@@ -1268,9 +1267,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get(chamberStatsURL, h.ChamberStatsWeb) // Statistik Trockenkammern (chamber_stats.go)
 	// Verschobene Fälligkeiten (duedate_web.go)
 	r.Get(duedateURL, h.DueShiftsWeb)
-	r.Post("/tickets/{id}/due-shift/{action}", h.dueShiftAction(duedate.Ticket))
-	r.Post("/tasks/{id}/due-shift/{action}", h.dueShiftAction(duedate.Task))
-	r.Post("/maintenance/tasks/{id}/due-shift/{action}", h.dueShiftAction(duedate.Maintenance))
+	r.Post("/faelligkeiten/{kind}/{id}/{action}", h.dueShiftAction)
 	// Anlagen-Schnellübersicht (plant_watch.go)
 	r.Get("/plant-watch", h.PlantWatchWeb)
 	// VPN ins Maschinennetz: eigene Geräte (vpn.go); Verwaltung unter Server-Einstellungen
@@ -4384,6 +4381,10 @@ func (h *Handler) TicketStatusWeb(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, tr(ctxLang(r.Context()), "Vorgang nicht gefunden"), http.StatusNotFound)
 			return
 		}
+	}
+	// freier Tag als Wiedervorlage: Rückfrage (vor jeder Änderung)
+	if string(status) == waitStatus && !h.askWait(w, r, "ticket", id, &wait) {
+		return
 	}
 	if err := h.tickets.UpdateStatus(r.Context(), id, status, u.ID); err != nil {
 		if writeRootCauseErr(w, err) {

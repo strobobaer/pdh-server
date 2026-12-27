@@ -293,6 +293,7 @@ func (h *Handler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 		// Wiedervorlage bei „pending“, freiwillig
 		WaitUntil  string `json:"wait_until"`
 		WaitReason string `json:"wait_reason"`
+		ConfirmDue bool   `json:"confirm_due"` // freier Tag ausdrücklich bestätigt
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		response.Error(w, 400, "ungültige eingabe")
@@ -307,6 +308,18 @@ func (h *Handler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// freier Tag als Wiedervorlage: Rückfrage vor jeder Änderung
+	var check duedate.HandResult
+	if !until.IsZero() {
+		var err error
+		check, err = duedate.Hand(r.Context(), h.svc.repo.db, duedate.HandInput{RefType: duedate.WaitTask, ID: chi.URLParam(r, "id"), Day: until}, duedate.AnswerFrom(r, in.ConfirmDue))
+		if duedate.WriteFreeDay(w, err) {
+			return
+		}
+		if y, m, d := check.Day.Date(); !check.Day.Equal(duedate.Day(until)) {
+			until = time.Date(y, m, d, 0, 0, 0, 0, until.Location())
+		}
+	}
 	if err := h.svc.UpdateStatus(r.Context(), chi.URLParam(r, "id"), in.Status, uid(r)); errors.Is(err, ErrAlreadyClosed) {
 		response.Fail(w, http.StatusConflict, err)
 		return
@@ -314,7 +327,12 @@ func (h *Handler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 		response.Fail(w, http.StatusBadRequest, err)
 		return
 	}
-	if err := waitdate.Set(r.Context(), h.svc.repo.db, "tasks", chi.URLParam(r, "id"), until, reason, uid(r)); err != nil {
+	if err := pgx.BeginFunc(r.Context(), h.svc.repo.db, func(tx pgx.Tx) error {
+		if err := waitdate.Set(r.Context(), tx, "tasks", chi.URLParam(r, "id"), until, reason, uid(r)); err != nil {
+			return err
+		}
+		return duedate.Remember(r.Context(), tx, duedate.WaitTask, chi.URLParam(r, "id"), check, uid(r))
+	}); err != nil {
 		response.Fail(w, 500, err)
 		return
 	}

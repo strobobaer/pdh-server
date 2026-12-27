@@ -630,6 +630,12 @@ func (h *Handler) mcpWorkUpdate(r *http.Request, raw json.RawMessage) (string, e
 		}
 	}
 
+	if a.Has("status") && status == waitStatus { // freier Tag als Wiedervorlage: ebenfalls nur mit confirm_due
+		if err := h.waitHand(ctx, kind, id, &wait, duedate.Answer{Keep: a.Bool("confirm_due")}); err != nil {
+			return "", mcpFreeDay(err)
+		}
+	}
+
 	// vor der Transaktion lesen; hat sich der Vorgang dazwischen geändert, passt sein „stand“ nicht mehr
 	need, err := h.mcpWorkMembers(ctx, kind, id, asset, a.Has("assignees"), people, a.Has("responsible_id"), responsible)
 	if err != nil {
