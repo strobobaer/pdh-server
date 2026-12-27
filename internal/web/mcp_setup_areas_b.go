@@ -261,11 +261,13 @@ func setupExportTemplates() setupArea {
 			return h.setupListItems(r.Context(), `SELECT id::text, name || ' (' || kind || ')' FROM export_templates ORDER BY lower(name) LIMIT 500`)
 		},
 		// Auch die Export-Verbindungen: solange geschrieben wird, schaltet keine die Vorlage ein.
+		// Tabellensperre, weil Zeilensperren neu angelegte Verbindungen nicht erfassen. Wer
+		// Verbindungen schreibt, sperrt keine Vorlage – so entsteht kein Kreis.
 		Lock: func(_ *Handler, ctx context.Context, tx pgx.Tx, id string) error {
 			if _, err := tx.Exec(ctx, `SELECT 1 FROM export_templates WHERE id = $1::uuid FOR UPDATE`, id); err != nil {
 				return err
 			}
-			_, err := tx.Exec(ctx, `SELECT 1 FROM import_export_connections WHERE direction = 'export' FOR SHARE`)
+			_, err := tx.Exec(ctx, `LOCK TABLE import_export_connections IN SHARE MODE`)
 			return err
 		},
 		NeedsProposal: func(cur, _ map[string]any) string {

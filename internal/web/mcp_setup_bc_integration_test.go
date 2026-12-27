@@ -199,6 +199,25 @@ func TestMCPSetupTeilBCIntegration(t *testing.T) {
 	apply(pc)
 	cid := str(`SELECT id::text FROM import_export_connections WHERE name = $1 AND NOT enabled AND direction = 'export'`, "KI Export "+sfx)
 
+	// Während die Vorlage geschrieben wird, kommt auch keine neue Verbindung dazu.
+	lv := ok("setup_change", "exportvorlagen", map[string]any{"values": map[string]any{"kind": "excel", "name": "KI Sperre " + sfx}})
+	area, _ := setupAreaByKey("exportvorlagen")
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	defer tx.Rollback(context.Background()) //nolint:errcheck
+	e.must(area.Lock(h, e.ctx, tx, lv.ID))
+	other, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	defer other.Rollback(context.Background()) //nolint:errcheck
+	_, err = other.Exec(e.ctx, `SET LOCAL lock_timeout = '300ms'`)
+	e.must(err)
+	if _, err := other.Exec(e.ctx, `INSERT INTO import_export_connections (direction, kind, name, config, enabled)
+		VALUES ('export', 'excel', $1, jsonb_build_object('template_id', $2::text), true)`, "KI Parallel "+sfx, lv.ID); err == nil {
+		t.Error("parallel neue Verbindung trotz Sperre angelegt")
+	}
+	e.must(other.Rollback(e.ctx))
+	e.must(tx.Rollback(e.ctx))
+
 	// Vorlage eines eingeschalteten Exports: nur Vorschlag, auch kein Zurücknehmen daran vorbei.
 	tv := ok("setup_change", "exportvorlagen", map[string]any{"values": map[string]any{"kind": "excel", "name": "KI Aktiv " + sfx}})
 	tv = ok("setup_change", "exportvorlagen", map[string]any{"id": tv.ID, "stand": tv.Stand, "values": map[string]any{"title": "Alt"}})

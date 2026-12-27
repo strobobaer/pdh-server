@@ -226,7 +226,8 @@ func setupSecretSpans(s string) [][2]int {
 	found := setupParamRe.FindAllStringSubmatchIndex(s, -1)
 	names := make([]string, len(found))
 	for i, m := range found {
-		names[i] = strings.ReplaceAll(strings.ToLower(setupUnescape(s[m[2]:m[3]])), "-", "_")
+		// Ränder wie bei „__token__“ oder „token[]“ zählen nicht.
+		names[i] = strings.Trim(strings.ReplaceAll(strings.ToLower(setupUnescape(s[m[2]:m[3]])), "-", "_"), "_.[] ")
 	}
 	sas := slices.Contains(names, "sv") && slices.Contains(names, "se")
 	var out [][2]int
