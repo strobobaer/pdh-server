@@ -192,6 +192,10 @@ func (h *Handler) directoryTx(ctx context.Context, fn func(tx pgx.Tx) error) err
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('pdh.directory'))`); err != nil {
 		return err
 	}
+	// Rechte bleiben bis zum Ende stehen, damit die Schutzprüfung auch beim Schreiben noch gilt.
+	if _, err := tx.Exec(ctx, `LOCK TABLE role_permissions, user_permissions IN SHARE MODE`); err != nil {
+		return err
+	}
 	if err := fn(tx); err != nil {
 		return err
 	}
@@ -373,7 +377,7 @@ func (h *Handler) directoryPatchUser(ctx context.Context, id, stand string, in d
 	var out dirUser
 	var changed []string
 	var locked bool
-	var vpn int64
+	var vpn bool
 	var devices []string
 	err := h.directoryTx(ctx, func(tx pgx.Tx) error {
 		changed, locked = nil, false
@@ -509,7 +513,12 @@ func (h *Handler) directoryPatchUser(ctx context.Context, id, stand string, in d
 			}
 			if *in.Gesperrt {
 				locked = true
-				if vpn, devices, err = directoryEndAccess(ctx, tx, id); err != nil {
+				if _, devices, err = directoryEndAccess(ctx, tx, id); err != nil {
+					return err
+				}
+				// Auch schon abgeschaltete Zugänge zählen: Schlug das Anwenden beim letzten Mal fehl,
+				// holt erneutes Sperren es nach.
+				if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM vpn_peers WHERE user_id = $1::uuid)`, id).Scan(&vpn); err != nil {
 					return err
 				}
 			}
@@ -529,9 +538,13 @@ func (h *Handler) directoryPatchUser(ctx context.Context, id, stand string, in d
 			appDeviceCache.forget(d)
 		}
 		adminHomeRevoke(out.ID, "")
-		if vpn > 0 {
+		if vpn {
 			if err := h.vpnApply(context.WithoutCancel(ctx)); err != nil {
-				componentLog("domainctl").Warn().Err(err).Str("user", out.ID).Msg("vpn nach dem sperren nicht angewendet")
+				componentLog("domainctl").Error().Err(err).Str("user", out.ID).Msg("vpn nach dem sperren nicht angewendet")
+				note := context.WithoutCancel(ctx)
+				_ = h.directoryTx(note, func(tx pgx.Tx) error {
+					return directoryHistory(note, tx, out.ID, "update", "vpn", "", "", "VPN-Sperre noch nicht angewendet – bitte unter VPN prüfen")
+				})
 			}
 		}
 	}

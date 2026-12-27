@@ -22,6 +22,7 @@ import (
 
 	"pdh/internal/core/users"
 	"pdh/pkg/middleware"
+	"github.com/jackc/pgx/v5"
 )
 
 type dirEnv struct {
@@ -552,6 +553,31 @@ func TestDirectoryLockEndsSessions(t *testing.T) {
 }
 
 // Test 6: am Spiegel Lesen ja, Schreiben 503.
+// Während die Schnittstelle schreibt, darf niemand Rechte ändern: sonst gälte die Schutzprüfung von vorher.
+func TestDirectoryRightsFrozenWhileWriting(t *testing.T) {
+	e := newDirEnv(t)
+	err := e.h.directoryTx(e.ctx, func(pgx.Tx) error {
+		for _, table := range []string{"role_permissions", "user_permissions"} {
+			other, err := e.pool.Begin(e.ctx)
+			if err != nil {
+				return err
+			}
+			_, err = other.Exec(e.ctx, `SET LOCAL lock_timeout = '500ms'`)
+			if err == nil {
+				_, err = other.Exec(e.ctx, `DELETE FROM `+table+` WHERE FALSE`)
+			}
+			_ = other.Rollback(e.ctx)
+			if err == nil {
+				t.Errorf("%s ließ sich während des Schreibens ändern", table)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDirectoryMirror(t *testing.T) {
 	e := newDirEnv(t)
 	id := e.member("dirmr", "viewer")
