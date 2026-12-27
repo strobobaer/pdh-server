@@ -51,6 +51,7 @@ import (
 	"pdh/internal/modules/it"
 	"pdh/internal/modules/maintenance"
 	"pdh/internal/modules/projects"
+	"pdh/internal/modules/protocol"
 	"pdh/internal/modules/tasks"
 	"pdh/internal/modules/tickets"
 	"pdh/internal/modules/timetracking"
@@ -3474,14 +3475,7 @@ func timeRefDot(t timetracking.RefType) string {
 	}
 }
 
-func durationText(min int) string {
-	h := min / 60
-	m := min % 60
-	if h > 0 {
-		return fmt.Sprintf("%dh %02dmin", h, m)
-	}
-	return fmt.Sprintf("%dmin", m)
-}
+func durationText(min int) string { return protocol.DurationText(min) }
 
 func timeEntryView(e *timetracking.TimeEntry) TimeEntryView {
 	startedLocal := e.StartedAt.In(time.Local)

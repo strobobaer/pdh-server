@@ -94,12 +94,21 @@
   function allPagesAfterAdd(before, all) { return before === 1 ? true : all; }
 
   // Was die Fläche bei Dokumenten annimmt; der Wiederholbereich hat eine eigene Zeichnung und steht deshalb in keiner der beiden Listen.
+  // Seitenbedingungen nach dem Entfernen der Seite i; die neue erste Seite wird immer gedruckt.
+  function dropWhen(list, i) { var out = list.slice(); out.splice(i, 1); if (out.length) out[0] = ''; return out; }
+  // Gruppierung ändern: ohne Gruppe gibt es keine Zwischensumme; eine neue Quelle hat andere Spalten.
+  function groupPatch(key, value) {
+    var p = {}; p[key] = value || undefined;
+    if (key === 'source') { p.group_by = undefined; p.group_sum = undefined; }
+    if (key === 'group_by' && !value) p.group_sum = undefined;
+    return p;
+  }
   function docTypes() { return PLAIN_TYPES.concat(OTHER_TYPES, 'repeat'); }
   // Wer eine Breite mitgibt (Text, Linie: volle Breite), beginnt am linken Rand – sonst griffe die Vorgabe x = 10 % der
   // Zeichnung und das Objekt ragte rechts über die Seite hinaus (Server: „Das Objekt liegt außerhalb der Seite“).
   function leftAligned(base) { if (base.w && !own(base, 'x')) base.x = 0; return base; }
 
-  var pure = { leftAligned: leftAligned, docTypes: docTypes, repeatOwner: repeatOwner, allPagesAfterAdd: allPagesAfterAdd, PT: PT, newKey: newKey, newInput: newInput, inputHeight: inputHeight, bottomOf: bottomOf, extFor: extFor,
+  var pure = { dropWhen: dropWhen, groupPatch: groupPatch, leftAligned: leftAligned, docTypes: docTypes, repeatOwner: repeatOwner, allPagesAfterAdd: allPagesAfterAdd, PT: PT, newKey: newKey, newInput: newInput, inputHeight: inputHeight, bottomOf: bottomOf, extFor: extFor,
     geomChanged: geomChanged, toWire: toWire, parseColumns: parseColumns, columnsText: columnsText, IN_TYPES: IN_TYPES, KEY_RE: KEY_RE };
   G.PDHFormDesigner = pure;
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
@@ -274,6 +283,7 @@
 
   var fmt = B.format;
   var S = { allPages: !!B.allPages, pages: copy(B.pages), header: copy(B.header), footer: copy(B.footer), refs: copy(B.refs), docHeader: B.docHeader || '', margin: B.margin, headerH: B.headerH, footerH: B.footerH, ext: [] };
+  S.when = S.pages.map(function (p, i) { return (B.pageWhen || [])[i] || ''; });
   var view = { part: B.isLetterhead ? 'header' : 'body', page: 0 };
   // Firmenweiter Kopf und Fuß: LH ist der freigegebene Stand (nur zum Ansehen). Je Teil 'company', 'own' oder 'none'.
   var LH = B.letterhead || null;
@@ -380,7 +390,7 @@
       tabsEl.appendChild(b);
     });
     tabsEl.appendChild(btn(T('Seite hinzufügen'), 'ti-plus', function () {
-      stash(); if (B.pageChoice) S.allPages = allPagesAfterAdd(S.pages.length, S.allPages); S.pages.push([]); setDirty(true); view.part = 'body'; view.page = S.pages.length - 1; build();
+      stash(); if (B.pageChoice) S.allPages = allPagesAfterAdd(S.pages.length, S.allPages); S.pages.push([]); S.when.push(''); setDirty(true); view.part = 'body'; view.page = S.pages.length - 1; build();
     }));
     var rm = btn(T('Seite entfernen'), 'ti-trash', function () {
       if (S.pages.length < 2) { say(T('Die letzte Seite bleibt.'), true); return; }
@@ -391,7 +401,7 @@
       var drop = function () {
         var i = S.pages.indexOf(page);
         if (i < 0 || S.pages.length < 2) return;
-        S.pages.splice(i, 1); S.ext.splice(i, 1); view.page = Math.max(0, i - 1); setDirty(true); build();
+        S.pages.splice(i, 1); S.ext.splice(i, 1); S.when = dropWhen(S.when, i); view.page = Math.max(0, i - 1); setDirty(true); build();
       };
       if (!n) { drop(); return; }
       // Rückfrage im PDH-Fenster; ohne das Fenster (Logiktests) fragt der Browser
@@ -565,6 +575,10 @@
       panel.appendChild(row(T('Alle Seiten drucken'), inp('checkbox', S.allPages, function (v) { S.allPages = !!v; setDirty(true); })));
       panel.appendChild(el('p', 'df-hint', T('Ohne Haken druckt nur die erste Seite.')));
     }
+    if (DOC && B.pageChoice && view.part === 'body' && view.page > 0) {
+      panel.appendChild(row(T('Seite nur, wenn Inhalt da ist'), sel(whenOptions(), S.when[view.page] || '', function (v) { S.when[view.page] = v; setDirty(true); })));
+      panel.appendChild(el('p', 'df-hint', T('Ist das gewählte Feld oder die Tabelle leer, wird diese Seite nicht gedruckt.')));
+    }
     if (DOC && (B.docHeaders || []).length) {
       panel.appendChild(row(T('Dokumentenkopf'), sel(B.docHeaders.map(function (m) { return [m.key, m.label]; }), S.docHeader || 'off', function (v) { S.docHeader = v; setDirty(true); })));
     }
@@ -619,7 +633,7 @@
     return cols.concat((B.fields || []).filter(function (x) { return !f || colsOf(f.source).indexOf(x.key) < 0; }).map(function (x) { return [x.key, x.label]; }));
   }
   function repeatProps(o) {
-    panel.appendChild(row(T('Quelle'), sel((B.tables || []).map(function (x) { return [x.key, x.key]; }), o.source, function (v) { patch(o, { source: v }); render(); })));
+    panel.appendChild(row(T('Quelle'), sel((B.tables || []).map(function (x) { return [x.key, x.key]; }), o.source, function (v) { patch(o, groupPatch('source', v)); render(); })));
     panel.appendChild(row(T('Spalten nebeneinander'), inp('number', o.cols || 1, function (v) {
       var n = clamp(Math.round(Number(v) || 1), 1, 10); patch(o, { cols: n > 1 ? n : undefined });
     }, { min: 1, max: 10, step: '1' })));
@@ -630,6 +644,25 @@
     panel.appendChild(row(T('Ohne Inhalt weglassen'), inp('checkbox', o.hide_empty, function (v) { patch(o, { hide_empty: v ? true : undefined }); })));
     panel.appendChild(el('p', 'df-hint', T('Lege Texte, Felder und Linien ganz in den Rahmen. Sie werden je Zeile der Quelle einmal gedruckt. Platzhalter im Rahmen:')));
     panel.appendChild(el('p', 'df-hint', colsOf(o.source).map(function (c) { return '{' + c + '}'; }).join(' ')));
+    groupProps(o);
+  }
+  // Gruppierung von Tabelle und Wiederholbereich, mit Zwischensumme, wo die Quelle summierbare Spalten hat.
+  function groupProps(o) {
+    var cols = colsOf(o.source);
+    if (!DOC || !cols.length) return;
+    panel.appendChild(row(T('Gruppieren nach'), sel([['', T('nicht gruppieren')]].concat(cols.map(function (c) { return [c, c]; })), o.group_by || '', function (v) {
+      patch(o, groupPatch('group_by', v)); render();
+    })));
+    if (!o.group_by) return;
+    var sums = [];
+    (B.tables || []).forEach(function (t) { if (t.key === o.source) sums = String(t.sums || '').split(',').filter(Boolean); });
+    if (sums.length) panel.appendChild(row(T('Zwischensumme je Gruppe'), sel([['', T('keine')]].concat(sums.map(function (c) { return [c, c]; })), o.group_sum || '', function (v) {
+      patch(o, groupPatch('group_sum', v)); render();
+    })));
+    panel.appendChild(el('p', 'df-hint', T('Überschriften und Summen der Quelle entfallen beim Gruppieren.')));
+  }
+  function whenOptions() {
+    return [['', T('immer')]].concat((B.fields || []).map(function (f) { return [f.key, f.label]; }), (B.tables || []).map(function (x) { return [x.key, x.key]; }));
   }
   function textProps(o) {
     var t = o.type;
@@ -642,8 +675,9 @@
     }
     if (t === 'signature') panel.appendChild(row(T('Beschriftungen (mit | getrennt)'), inp('text', o.text, function (v) { patch(o, { text: v.slice(0, 400) }); })));
     if (t === 'table') {
-      panel.appendChild(row(T('Quelle'), sel((B.tables || []).map(function (x) { return [x.key, x.key]; }), o.source, function (v) { patch(o, { source: v }); })));
+      panel.appendChild(row(T('Quelle'), sel((B.tables || []).map(function (x) { return [x.key, x.key]; }), o.source, function (v) { patch(o, groupPatch('source', v)); render(); })));
       panel.appendChild(row(T('Spalten (Schlüssel|Titel|Breite|Ausrichtung)'), area(columnsText(o.columns), function (v) { patch(o, { columns: parseColumns(v) }); }, 4)));
+      groupProps(o);
     }
     if (t === 'repeat') repeatProps(o);
     if (DOC) docProps(o);
@@ -667,8 +701,7 @@
     if (t === 'image') panel.appendChild(row(T('Bild'), sel((B.images || []).map(function (f) { return [f.key, f.label]; }), o.field, function (v) { patch(o, { field: v }); })));
     if (t === 'photos') panel.appendChild(row(T('Quelle'), sel((B.photos || []).map(function (f) { return [f.key, f.label]; }), o.source, function (v) { patch(o, { source: v }); })));
     if (t === 'text' || t === 'field' || t === 'table' || t === 'photos' || t === 'kpi') {
-      var whenOpts = [['', T('immer')]].concat((B.fields || []).map(function (f) { return [f.key, f.label]; }), (B.tables || []).map(function (x) { return [x.key, x.key]; }));
-      panel.appendChild(row(T('Nur, wenn Inhalt da ist'), sel(whenOpts, o.when || '', function (v) { patch(o, { when: v || undefined }); })));
+      panel.appendChild(row(T('Nur, wenn Inhalt da ist'), sel(whenOptions(), o.when || '', function (v) { patch(o, { when: v || undefined }); })));
       panel.appendChild(row(T('Ohne Inhalt weglassen'), inp('checkbox', o.hide_empty, function (v) { patch(o, { hide_empty: v ? true : undefined }); })));
     }
     if (t === 'table') panel.appendChild(row(T('Gitternetz mit Kopfzeile'), inp('checkbox', o.style.grid, function (v) { stylePatch(o, 'grid', v ? true : null); })));
@@ -771,7 +804,7 @@
       head_mode: LH ? (S.headMode === 'company' ? '' : S.headMode) : undefined, foot_mode: LH ? (S.footMode === 'company' ? '' : S.footMode) : undefined,
       all_pages: DOC && B.pageChoice ? S.allPages : undefined,
       edited: edited, note: noteIn.value, reflow: S.pages.some(function (p) { return geomChanged(orig, p); }), margin: S.margin, header_h: S.headerH, footer_h: S.footerH, refs: DOC ? undefined : S.refs, doc_header: DOC ? S.docHeader : undefined,
-      pages: S.pages.map(function (p) { return { body: wireList(p) }; }), header: wireList(S.header), footer: wireList(S.footer)
+      pages: S.pages.map(function (p, i) { return { body: wireList(p), when: DOC && B.pageChoice ? S.when[i] || '' : undefined }; }), header: wireList(S.header), footer: wireList(S.footer)
     };
     saving = true; saveBtn.disabled = true; say(T('Speichert …'));
     savePromise = fetch(B.urls.save, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })

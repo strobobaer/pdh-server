@@ -84,3 +84,14 @@ test('Objekt in voller Breite beginnt am linken Rand (Text und Linie lagen sonst
   assert.deepEqual(F.leftAligned({ w: 180, x: 12 }), { w: 180, x: 12 });
   assert.deepEqual(F.leftAligned({}), {});
 });
+
+test('Seitenbedingungen nach dem Entfernen: die neue erste Seite hat keine', () => {
+  assert.deepEqual(F.dropWhen(['', 'parts', 'notes'], 1), ['', 'notes']);
+  assert.deepEqual(F.dropWhen(['', 'parts'], 0), ['']);
+});
+
+test('Gruppierung: ohne Gruppe keine Summe, neue Quelle räumt beides', () => {
+  assert.deepEqual(F.groupPatch('group_by', 'infra'), { group_by: 'infra' });
+  assert.deepEqual(F.groupPatch('group_by', ''), { group_by: undefined, group_sum: undefined });
+  assert.deepEqual(F.groupPatch('source', 'parts'), { source: 'parts', group_by: undefined, group_sum: undefined });
+});

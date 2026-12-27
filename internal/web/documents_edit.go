@@ -504,7 +504,9 @@ func (h *Handler) docEditSave(r *http.Request, doc *document.Document, rev *docu
 		}
 		e.Type = strings.TrimSpace(r.PostFormValue(p + "type"))
 		e.Text, e.Field = r.PostFormValue(p+"text"), strings.TrimSpace(r.PostFormValue(p+"field"))
-		e.Source = strings.TrimSpace(r.PostFormValue(p + "source"))
+		if src := strings.TrimSpace(r.PostFormValue(p + "source")); src != e.Source {
+			e.Source, e.GroupBy, e.GroupSum = src, "", "" // Gruppierung gilt nur für die alte Quelle
+		}
 		e.When = strings.TrimSpace(r.PostFormValue(p + "when"))
 		e.HideEmpty = r.PostFormValue(p+"hide") != ""
 		var ok [5]bool
@@ -627,6 +629,7 @@ func (h *Handler) docEditSave(r *http.Request, doc *document.Document, rev *docu
 			return bad("Die letzte Seitenart bleibt.")
 		}
 		def.Pages = append(def.Pages[:seite], def.Pages[seite+1:]...)
+		def.Pages[0].When = "" // die erste Seite wird immer gedruckt
 		next = 0
 	case "master_neu":
 		src := def.Masters[mi]

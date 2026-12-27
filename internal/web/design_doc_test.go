@@ -425,3 +425,31 @@ func TestDocMergeAllPagesAndRepeat(t *testing.T) {
 		t.Errorf("Spalten/Abstand: %+v / %+v", rep, other)
 	}
 }
+
+// Seitenbedingung und Gruppierung: Speichern übernimmt sie, ohne Angabe bleibt die Bedingung; die erste Seite hat keine.
+func TestDocMergePageConditionAndGroup(t *testing.T) {
+	old := docSampleDefs()["rich"]
+	old.Pages[1].When = "notes"
+	in := docRoundTrip(t, old)
+	m, err := mergeDocCanvas(old, in)
+	if err != nil || m.Pages[1].When != "notes" {
+		t.Fatalf("ohne Angabe: %v %q", err, m.Pages[1].When)
+	}
+	when, none := "parts", ""
+	in.Pages[0].When, in.Pages[1].When = &when, &when
+	in.Pages[0].Body = append(in.Pages[0].Body, protocol.Element{Type: protocol.ElTable, Source: "parts", W: 80, H: 20, GroupBy: "name", GroupSum: "qty"},
+		protocol.Element{Type: protocol.ElText, Text: "x", W: 40, H: 6, GroupBy: "name", GroupSum: "qty"})
+	m, err = mergeDocCanvas(old, in)
+	if err != nil || m.Pages[0].When != "" || m.Pages[1].When != "parts" {
+		t.Fatalf("mit Angabe: %v %q %q", err, m.Pages[0].When, m.Pages[1].When)
+	}
+	b := m.Pages[0].Body
+	table, other := b[len(b)-2], b[len(b)-1]
+	if table.GroupBy != "name" || table.GroupSum != "qty" || other.GroupBy != "" || other.GroupSum != "" {
+		t.Errorf("Gruppierung: %+v / %+v", table, other)
+	}
+	in.Pages[1].When = &none
+	if m, err = mergeDocCanvas(old, in); err != nil || m.Pages[1].When != "" {
+		t.Errorf("Bedingung entfernen: %v %q", err, m.Pages[1].When)
+	}
+}

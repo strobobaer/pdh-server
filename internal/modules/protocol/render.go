@@ -149,7 +149,7 @@ func RenderWith(t Template, d Data, s Stamp, o RenderOptions) ([]byte, error) {
 	r.docFields()
 	r.newPage()
 	r.body()
-	for _, ps := range t.More {
+	for _, ps := range r.printed(t.More) {
 		r.usePage(ps)
 		r.newPage()
 		r.body()
@@ -674,7 +674,7 @@ func (r *renderer) photos(paths []string, x, y, width float64) {
 }
 
 func (r *renderer) table(e Element) {
-	t := r.d.Tables[e.Source]
+	t := r.tableFor(e)
 	x := r.left + e.X
 	grid := e.Style.Grid
 	pad := 0.0

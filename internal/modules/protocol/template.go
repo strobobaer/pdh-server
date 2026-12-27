@@ -170,6 +170,9 @@ type Element struct {
 	// Nur Wiederholbereich: Spalten nebeneinander (0 = 1) und Abstand zwischen den Wiederholungen in mm.
 	Cols int     `json:"cols,omitempty"`
 	Gap  float64 `json:"gap,omitempty"`
+	// Tabelle und Wiederholbereich: Spalte, nach der gruppiert wird, und Spalte mit Zwischensumme je Gruppe (group.go).
+	GroupBy  string `json:"group_by,omitempty"`
+	GroupSum string `json:"group_sum,omitempty"`
 	Live      *Live    `json:"live,omitempty"`       // nur bei Type „live“ (Folien)
 	// Nur Etiketten (Dokumentarten label.*): Zeilenzahl, Zeichengrenze, Vorsatz, ausgeblendet.
 	Lines  int    `json:"lines,omitempty"`
@@ -327,4 +330,6 @@ type Row struct {
 	Tone   string            `json:"tone,omitempty"` // ok, bad – färbt die Spalte „rating“
 	Sub    string            `json:"sub,omitempty"`  // kleine zweite Zeile unter der ersten Spalte
 	Photos []string          `json:"photos,omitempty"`
+
+	footer string // Zwischensumme einer Gruppe als eine Zeile, für den Wiederholbereich (group.go)
 }
