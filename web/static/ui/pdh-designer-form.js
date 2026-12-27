@@ -13,6 +13,7 @@
   var PLAIN_TYPES = ['text', 'field', 'table', 'line', 'box', 'signature'];
   var OTHER_TYPES = ['photos', 'kpi', 'image', 'docheader', 'history', 'pagenumber', 'date'];
   var KEY_BASE = { 'in.text': 'text', 'in.number': 'zahl', 'in.date': 'datum', 'in.choice': 'auswahl', 'in.check': 'haken', 'in.photo': 'foto', 'in.sign': 'unterschrift', 'in.ref': 'bezug' };
+  var MAX_PAGES = 50; // wie designFormMaxPages
   var KEY_RE = /^[a-z][a-z0-9_]{0,39}$/;
 
   function r2(v) { return Math.round(v * 100) / 100; }
@@ -93,6 +94,35 @@
   // die schon mehrere Seiten hatten, bleibt die Wahl.
   function allPagesAfterAdd(before, all) { return before === 1 ? true : all; }
 
+  // Seite i samt Inhalt kopieren; die Kopie steht dahinter. Sie bekommt keine Objektkennungen und je Eingabeobjekt eine neue
+  // Schlüsselkennung (taken: schon belegte), Bedingungen innerhalb der Seite folgen den neuen Kennungen.
+  function copyPage(state, i, taken) {
+    var used = {}, renamed = {};
+    Object.keys(taken || {}).forEach(function (k) { used[k] = true; });
+    var page = copy(state.pages[i]);
+    page.forEach(function (o) {
+      delete o.id;
+      if (!o.input) return;
+      var key = newKey(o.type, used);
+      used[key] = true;
+      if (o.input.key) renamed[o.input.key] = key;
+      o.input.key = key;
+    });
+    page.forEach(function (o) {
+      var si = o.input && o.input.show_if;
+      if (si && own(renamed, si.key)) si.key = renamed[si.key];
+    });
+    var pages = state.pages.slice(), ext = [], when = [];
+    pages.splice(i + 1, 0, page);
+    for (var j = 0; j < pages.length; j++) {
+      var from = j <= i ? j : j - 1;
+      ext.push(state.ext[from]);
+      when.push((state.when || [])[from] || '');
+    }
+    if (i === 0) when[1] = ''; // wie auf der ersten Seite: keine Bedingung
+    return { pages: pages, ext: ext, when: when };
+  }
+
   // Was die Fläche bei Dokumenten annimmt; der Wiederholbereich hat eine eigene Zeichnung und steht deshalb in keiner der beiden Listen.
   // Seitenbedingungen nach dem Entfernen der Seite i; die neue erste Seite wird immer gedruckt.
   function dropWhen(list, i) { var out = list.slice(); out.splice(i, 1); if (out.length) out[0] = ''; return out; }
@@ -117,7 +147,7 @@
   // Zeichnung und das Objekt ragte rechts über die Seite hinaus (Server: „Das Objekt liegt außerhalb der Seite“).
   function leftAligned(base) { if (base.w && !own(base, 'x')) base.x = 0; return base; }
 
-  var pure = { extraTools: extraTools, condProps: condProps, dropWhen: dropWhen, groupPatch: groupPatch, leftAligned: leftAligned, docTypes: docTypes, repeatOwner: repeatOwner, allPagesAfterAdd: allPagesAfterAdd, PT: PT, newKey: newKey, newInput: newInput, inputHeight: inputHeight, bottomOf: bottomOf, extFor: extFor,
+  var pure = { copyPage: copyPage, extraTools: extraTools, condProps: condProps, dropWhen: dropWhen, groupPatch: groupPatch, leftAligned: leftAligned, docTypes: docTypes, repeatOwner: repeatOwner, allPagesAfterAdd: allPagesAfterAdd, PT: PT, newKey: newKey, newInput: newInput, inputHeight: inputHeight, bottomOf: bottomOf, extFor: extFor,
     geomChanged: geomChanged, toWire: toWire, parseColumns: parseColumns, columnsText: columnsText, IN_TYPES: IN_TYPES, KEY_RE: KEY_RE };
   G.PDHFormDesigner = pure;
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
@@ -401,6 +431,17 @@
     tabsEl.appendChild(btn(T('Seite hinzufügen'), 'ti-plus', function () {
       stash(); if (B.pageChoice) S.allPages = allPagesAfterAdd(S.pages.length, S.allPages); S.pages.push([]); S.when.push(''); setDirty(true); view.part = 'body'; view.page = S.pages.length - 1; build();
     }));
+    var dupPage = btn(T('Seite kopieren'), 'ti-copy', function () {
+      if (view.part !== 'body') return;
+      stash();
+      var taken = takenKeys();
+      Object.keys(released).forEach(function (k) { taken[k] = true; }); // freigegebene Kennungen bleiben am Original
+      var next = copyPage({ pages: S.pages, ext: S.ext, when: S.when }, view.page, taken);
+      if (B.pageChoice) S.allPages = allPagesAfterAdd(S.pages.length, S.allPages);
+      S.pages = next.pages; S.ext = next.ext; S.when = next.when; view.page += 1; setDirty(true); build();
+    });
+    dupPage.disabled = view.part !== 'body' || S.pages.length >= MAX_PAGES;
+    tabsEl.appendChild(dupPage);
     var rm = btn(T('Seite entfernen'), 'ti-trash', function () {
       if (S.pages.length < 2) { say(T('Die letzte Seite bleibt.'), true); return; }
       if (view.part !== 'body') { say(T('Wähle zuerst eine Seite.'), true); return; }

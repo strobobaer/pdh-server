@@ -109,3 +109,26 @@ test('„Nur wenn“ und „Ohne Inhalt weglassen“ bei Texten und Tabellen, ni
   assert.deepEqual(F.condProps('doc', 'kpi'), ['when', 'hide_empty']);
   assert.deepEqual(F.condProps('fill', 'in.text'), []);
 });
+
+test('Seite kopieren: hinter dem Original, neue Schlüsselkennungen, ohne Objektkennungen, Original unverändert', () => {
+  const state = {
+    pages: [[{ id: 'a', type: 'text', x: 0, y: 0 }, { id: 'b', type: 'in.text', x: 0, y: 10, input: { key: 'text', label: 'Name' } },
+      { id: 'c', type: 'in.text', x: 0, y: 30, input: { key: 'bemerkung', label: 'Mehr', show_if: { key: 'text', op: 'set' } } }], [{ id: 'z', type: 'line' }]],
+    ext: [2], when: ['', 'subject']
+  };
+  const before = JSON.stringify(state);
+  const got = F.copyPage(state, 0, { text: true, bemerkung: true });
+  assert.equal(JSON.stringify(state), before, 'Original unverändert');
+  assert.equal(got.pages.length, 3);
+  assert.deepEqual(got.pages[0], state.pages[0]);
+  assert.deepEqual(got.pages[2], state.pages[1], 'die folgende Seite rückt nach hinten');
+  const c = got.pages[1];
+  assert.ok(c.every((o) => !('id' in o)), 'keine Kennungen');
+  assert.equal(c[1].input.key, 'text_2');
+  assert.equal(c[1].input.label, 'Name');
+  assert.equal(c[2].input.key, 'text_3', 'belegt ist auch die eben vergebene');
+  assert.equal(c[2].input.show_if.key, 'text_2', 'die Bedingung folgt der Kopie');
+  assert.deepEqual(got.ext, [2, 2, undefined]);
+  assert.deepEqual(got.when, ['', '', 'subject']);
+  assert.deepEqual(F.copyPage(state, 1, {}).when, ['', 'subject', 'subject']);
+});
