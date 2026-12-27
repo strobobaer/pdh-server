@@ -30,3 +30,10 @@ test('planBlocks: Firmenkopf, ohne Kopf und eigener Fuß', () => {
   assert.deepEqual(S.planBlocks(all, 'company', 'company'), ['lhead', 'title', 'grid', 'lfoot']);
   assert.deepEqual(S.planBlocks(all, 'none', 'own'), ['title', 'grid', 'legal', 'pages']);
 });
+
+test('Zur Prüfung: nie mit ungespeicherten Änderungen oder während des Speicherns', () => {
+  for (const [dirty, saving] of [[true, false], [false, true], [true, true]]) {
+    assert.deepEqual(S.submitStep(dirty, saving, 'd1', 2), { msg: 'Bitte zuerst speichern.' });
+  }
+  assert.deepEqual(S.submitStep(false, false, 'd1', 2), { url: '/documents/d1/revisions/2/submit?back=design' });
+});

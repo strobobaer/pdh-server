@@ -45,7 +45,12 @@
     return out;
   }
 
-  var pure = { paragraphs: paragraphs, expand: expand, legendOrdered: legendOrdered, planBlocks: planBlocks };
+  // „Zur Prüfung“ aus dem Menüband: eingereicht wird nur der gespeicherte Stand.
+  function submitStep(dirty, saving, doc, rev) {
+    if (dirty || saving) return { msg: 'Bitte zuerst speichern.' };
+    return { url: '/documents/' + encodeURIComponent(doc) + '/revisions/' + encodeURIComponent(rev) + '/submit?back=design' };
+  }
+  var pure = { submitStep: submitStep, paragraphs: paragraphs, expand: expand, legendOrdered: legendOrdered, planBlocks: planBlocks };
   G.PDHDesignerSpecial = pure;
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
 
@@ -219,7 +224,7 @@
         saving = false;
         if (res.s === 200 && res.j.ok) {
           edited = res.j.edited || ''; problems = res.j.problems || [];
-          setDirty(false); showProblems(); say(T('Gespeichert – als Entwurf. Zur Prüfung einreichst du auf der Seite des Dokuments.'));
+          setDirty(false); showProblems(); say(T(document.querySelector('[data-ribbon-arg="submit"]') ? 'Gespeichert – als Entwurf. Zur Prüfung: Menüband, Gruppe „Datei“.' : 'Gespeichert – als Entwurf. Zur Prüfung einreichst du auf der Seite des Dokuments.'));
         } else {
           saveBtn.disabled = false;
           say((res.j && res.j.error) || T('Das Speichern ist fehlgeschlagen.'), true);
@@ -229,6 +234,18 @@
       .catch(function () { saving = false; saveBtn.disabled = false; say(T('Keine Verbindung zum Server.'), true); });
   }
   saveBtn.addEventListener('click', save);
+  var submitted = false;
+  G.addEventListener('pageshow', function () { submitted = false; }); // „Zurück“ des Browsers
+  document.addEventListener('pdh:design', function (e) {
+    if (!e.detail || e.detail.cmd !== 'submit' || submitted) return;
+    var step = submitStep(dirty, saving, B.doc, B.rev);
+    if (step.msg) { say(T(step.msg), true); return; }
+    submitted = true;
+    var f = document.createElement('form');
+    f.method = 'post'; f.action = step.url; f.hidden = true;
+    document.body.appendChild(f);
+    f.submit();
+  });
   noteIn.addEventListener('input', function () { if (!dirty) setDirty(true); });
   (G.pdhDirtyChecks = G.pdhDirtyChecks || []).push(function () { return dirty || saving; });
   G.addEventListener('beforeunload', function (ev) { if (dirty) { ev.preventDefault(); ev.returnValue = ''; } });

@@ -34,6 +34,14 @@ func designEditActs(b *BaseData, k designEditKind, row designDocRow) pageActs {
 		save = ribbonItem{Key: "design-save", Label: l("Speichern"), Icon: "ti-device-floppy", Primary: true, Why: permWhy(b.Lang, l("Gestalten"), false, nil)}
 	}
 	file := []ribbonItem{save}
+	if f := row.Flow; f != nil && f.State == document.StateDraft { // nur Arten mit Prüfung (designFlowFor)
+		submit := ribbonItem{Key: "design-submit", Label: l("Zur Prüfung"), Icon: "ti-send", Action: "design-cmd", Arg: "submit",
+			Tip: l("Reicht den gespeicherten Entwurf zur Prüfung ein")}
+		if !f.CanSubmit {
+			submit = ribbonItem{Key: "design-submit", Label: l("Zur Prüfung"), Icon: "ti-send", Why: f.Why}
+		}
+		file = append(file, submit)
+	}
 	if k.Print != "" {
 		file = append(file, ribbonItem{Key: "design-print", Label: l("Etiketten drucken"), Icon: "ti-printer", Href: k.Print, Blank: true})
 	}

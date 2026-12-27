@@ -147,7 +147,12 @@
   // Zeichnung und das Objekt ragte rechts über die Seite hinaus (Server: „Das Objekt liegt außerhalb der Seite“).
   function leftAligned(base) { if (base.w && !own(base, 'x')) base.x = 0; return base; }
 
-  var pure = { copyPage: copyPage, extraTools: extraTools, condProps: condProps, dropWhen: dropWhen, groupPatch: groupPatch, leftAligned: leftAligned, docTypes: docTypes, repeatOwner: repeatOwner, allPagesAfterAdd: allPagesAfterAdd, PT: PT, newKey: newKey, newInput: newInput, inputHeight: inputHeight, bottomOf: bottomOf, extFor: extFor,
+  // „Zur Prüfung“ aus dem Menüband: eingereicht wird nur der gespeicherte Stand.
+  function submitStep(dirty, saving, doc, rev) {
+    if (dirty || saving) return { msg: 'Bitte zuerst speichern.' };
+    return { url: '/documents/' + encodeURIComponent(doc) + '/revisions/' + encodeURIComponent(rev) + '/submit?back=design' };
+  }
+  var pure = { submitStep: submitStep, copyPage: copyPage, extraTools: extraTools, condProps: condProps, dropWhen: dropWhen, groupPatch: groupPatch, leftAligned: leftAligned, docTypes: docTypes, repeatOwner: repeatOwner, allPagesAfterAdd: allPagesAfterAdd, PT: PT, newKey: newKey, newInput: newInput, inputHeight: inputHeight, bottomOf: bottomOf, extFor: extFor,
     geomChanged: geomChanged, toWire: toWire, parseColumns: parseColumns, columnsText: columnsText, IN_TYPES: IN_TYPES, KEY_RE: KEY_RE };
   G.PDHFormDesigner = pure;
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
@@ -879,7 +884,7 @@
         if (res.s === 200 && res.j.ok) {
           edited = res.j.edited || ''; problems = res.j.problems || [];
           if (body.reflow) { S.pages.forEach(function (p) { sortLikeServer(p); }); }
-          origin(); setDirty(false); showProblems(); say(T('Gespeichert – als Entwurf. Zur Prüfung einreichst du auf der Seite des Dokuments.'));
+          origin(); setDirty(false); showProblems(); say(T(document.querySelector('[data-ribbon-arg="submit"]') ? 'Gespeichert – als Entwurf. Zur Prüfung: Menüband, Gruppe „Datei“.' : 'Gespeichert – als Entwurf. Zur Prüfung einreichst du auf der Seite des Dokuments.'));
           if (body.reflow && api) { var keep = api.selection(); build(); if (keep.length && api) api.select(keep); } else { render(); outline(); }
         } else {
           saveBtn.disabled = false;
@@ -899,6 +904,18 @@
     idx.forEach(function (e, i) { list[i] = e.o; });
   }
   saveBtn.addEventListener('click', save);
+  var submitted = false;
+  G.addEventListener('pageshow', function () { submitted = false; }); // „Zurück“ des Browsers
+  document.addEventListener('pdh:design', function (e) {
+    if (!e.detail || e.detail.cmd !== 'submit' || submitted) return;
+    var step = submitStep(dirty, saving, B.doc, B.rev);
+    if (step.msg) { say(T(step.msg), true); return; }
+    submitted = true;
+    var f = document.createElement('form');
+    f.method = 'post'; f.action = step.url; f.hidden = true;
+    document.body.appendChild(f);
+    f.submit();
+  });
   noteIn.addEventListener('input', function () { if (!dirty) setDirty(true); });
   (G.pdhDirtyChecks = G.pdhDirtyChecks || []).push(function () { return dirty || saving; });
   G.addEventListener('beforeunload', function (ev) { if (dirty) { ev.preventDefault(); ev.returnValue = ''; } });

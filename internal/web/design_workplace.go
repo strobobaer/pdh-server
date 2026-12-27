@@ -383,6 +383,7 @@ func (h *Handler) attachDesignEditFrame(r *http.Request, b *BaseData, page strin
 		rows[x.ID] = h.designRow(r, b.Lang, x, hideOld)
 	}
 	own := h.designRow(r, b.Lang, doc, hideOld)
+	own.Flow = h.designFlowFor(r, doc)
 	f := &areaFrame{Key: page, Acts: designEditActs(b, kind, own)}
 	if areaTreeWanted(r, b) {
 		v := buildDesignTree(b.Lang, visible, doc.Kind, doc.ID, rows)

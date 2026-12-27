@@ -334,3 +334,36 @@ func TestDesignFlowPanel(t *testing.T) {
 	check("Revision 2", author, []string{form("2", "delete"), band("2", "delete"), `data-pdh-confirm="Diesen Entwurf wirklich löschen?"`,
 		`data-ribbon-confirm="Diesen Entwurf wirklich löschen?"`, "Entwurf löschen"}, nil)
 }
+
+// Das Menüband der Zeichenfläche bekommt die Taste aus dem Stand des Dokuments.
+func TestDesignFlowCanvasSubmit(t *testing.T) {
+	e := newProtoEnv(t)
+	author := e.person("fca", "", flowPerms()...)
+	e.warm()
+	id := e.flowDoc(author)
+	has := func() bool {
+		t.Helper()
+		doc, err := e.h.docStore().Get(e.ctx, e.pool, id)
+		e.must(err)
+		b := &BaseData{Lang: "de", NewFrame: true}
+		e.h.attachDesignEditFrame(e.req(author, "GET", "/design", nil), b, "design-doc", doc, designEditKindFor(document.Kind(doc.Kind), ""))
+		if b.AreaFrame == nil {
+			t.Fatal("kein Rahmen")
+		}
+		for _, g := range b.AreaFrame.Acts.Band {
+			for _, it := range g.Items {
+				if it.Key == "design-submit" {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if !has() {
+		t.Error("Entwurf: Taste fehlt")
+	}
+	e.exec(`UPDATE document_revisions SET state = 'review', fingerprint = repeat('a', 64) WHERE document_id = $1::uuid`, id)
+	if has() {
+		t.Error("in Prüfung: Taste zu viel")
+	}
+}
