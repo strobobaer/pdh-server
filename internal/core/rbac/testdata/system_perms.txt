@@ -5,6 +5,7 @@ system.certs_admin
 system.cleanup
 system.cloudflare
 system.defaults
+system.directory_sync
 system.file_mirror
 system.file_mirror_admin
 system.load_manage
