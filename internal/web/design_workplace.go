@@ -245,6 +245,9 @@ func (h *Handler) designRow(r *http.Request, lang string, doc *document.Document
 	if document.IsLabel(document.Kind(doc.Kind)) && row.CanEdit && h.canLabelDesign(r) && !h.labelEditorLegacy(r.Context()) {
 		row.Edit = "/design/d/" + doc.ID + "/edit"
 	}
+	if doc.Kind == string(document.KindSlide) && row.CanEdit {
+		row.Edit = "/design/d/" + doc.ID + "/edit" // Daten- und Textfolien leitet DesignSlideEdit zum Infobildschirm weiter
+	}
 	if document.IsFill(document.Kind(doc.Kind)) && row.CanEdit && formDraftRev(doc) > 0 && !h.formEditorLegacy(r.Context()) && h.formEditHref(r, doc, nil) == "/design/d/"+doc.ID+"/edit" {
 		row.Edit = "/design/d/" + doc.ID + "/edit" // nur mit offenem Entwurf; sonst legt man auf der Seite des Dokuments eine Revision an
 	}
@@ -276,11 +279,12 @@ func (h *Handler) attachDesignEditFrame(r *http.Request, b *BaseData, page strin
 		return
 	}
 	visible := h.designVisibleDocs(r)
+	hideOld := h.oldEditorsHidden(r.Context())
 	rows := map[string]designDocRow{}
 	for _, x := range visible {
-		rows[x.ID] = h.designRow(r, b.Lang, x, false)
+		rows[x.ID] = h.designRow(r, b.Lang, x, hideOld)
 	}
-	own := h.designRow(r, b.Lang, doc, h.oldEditorsHidden(r.Context()))
+	own := h.designRow(r, b.Lang, doc, hideOld)
 	f := &areaFrame{Key: page, Acts: designEditActs(b, kind, own)}
 	if areaTreeWanted(r, b) {
 		v := buildDesignTree(b.Lang, visible, doc.Kind, doc.ID, rows)
@@ -364,11 +368,11 @@ func designPageActs(b *BaseData, d *designPageData, detail bool) pageActs {
 	if !needs(permFormsView, permFormsCreate)(b) {
 		forms = areaGate(b.Lang, ribbonItem{Key: "design-forms", Label: l("Formulare"), Icon: "ti-forms"}, workAct{Why: permWhy(b.Lang, l("Formulare lesen und verwenden"), false, nil)})
 	}
-	labels := ribbonItem{Key: "design-labels", Label: l("Etiketten"), Icon: "ti-layout-board-split", Href: "/labels/designer", Tip: l("Alter Editor: Etikettenvorlagen")}
+	labels := ribbonItem{Key: "design-labels", Label: l("Etiketten"), Icon: "ti-layout-board-split", Href: "/labels/designer", Tip: l("Vorlagen verwalten")}
 	if !(b.navCan == nil || b.labelDesign) {
 		labels = areaGate(b.Lang, ribbonItem{Key: "design-labels", Label: l("Etiketten"), Icon: "ti-layout-board-split"}, workAct{Why: permWhy(b.Lang, l("Etiketten gestalten"), false, nil)})
 	}
-	slides := ribbonItem{Key: "design-slides", Label: l("Infobildschirm"), Icon: "ti-slideshow", Href: "/terminal-slides", Tip: l("Alter Editor: Folien")}
+	slides := ribbonItem{Key: "design-slides", Label: l("Infobildschirm"), Icon: "ti-slideshow", Href: "/terminal-slides", Tip: l("Folien verwalten")}
 	if !(b.navCan == nil || b.slidesAll) {
 		slides = areaGate(b.Lang, ribbonItem{Key: "design-slides", Label: l("Infobildschirm"), Icon: "ti-slideshow"}, workAct{Why: permWhy(b.Lang, l("Folien des Infobildschirms gestalten"), false, nil)})
 	}
