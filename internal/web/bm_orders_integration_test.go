@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"pdh/pkg/testdb"
 	"strings"
 	"sync"
@@ -30,6 +32,11 @@ type bmOrderEnv struct {
 func newBMOrderEnv(t *testing.T, approval bool) *bmOrderEnv {
 	b := newBMEnv(t)
 	e := b.e
+	// andere Tests führen Migration 274 erneut aus und setzen damit die Ansicht zurück: Stand 530 herstellen
+	raw, err := os.ReadFile(filepath.Join("..", "..", "migrations", "530_bm_order_reservations.up.sql"))
+	e.must(err)
+	i := strings.Index(string(raw), "CREATE OR REPLACE VIEW")
+	e.exec(string(raw)[i:])
 	o := &bmOrderEnv{bmEnv: b}
 	o.resp = e.user("bmresp", b.role, false)
 	o.infra = e.id(`INSERT INTO infrastructure (name, type, responsible_to, department_id) VALUES ($1, 'plant', $2::uuid, $3::uuid) RETURNING id::text`,
