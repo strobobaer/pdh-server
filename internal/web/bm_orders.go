@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"pdh/internal/modules/inventory"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // Betriebsmittel-Bestellung im Web (0.82.455, Entwurf 2026-12-09-betriebsmittelausgabe, Teil 3): Bestellen beim
@@ -593,14 +595,17 @@ func (h *Handler) bmOverview(r *http.Request) ([]bmOvStore, error) {
 				o.Infra = tr(h.requestLang(r), constructionNeutralName)
 			}
 		}
-		hidden, err := h.bmHiddenPlaces(ctx, rights, s.node)
-		if err != nil {
-			return nil, err
-		}
-		if o.Rows, o.Low, err = h.bmOvRows(ctx, s.node, hidden); err != nil {
-			return nil, err
-		}
-		if o.Places, err = h.bmOvPlaces(r, s.node, hidden); err != nil {
+		if err := h.bmSnapshot(ctx, func(q bmQuerier) error {
+			hidden, err := h.bmHiddenPlaces(ctx, q, rights, s.node)
+			if err != nil {
+				return err
+			}
+			if o.Rows, o.Low, err = h.bmOvRows(ctx, q, s.node, hidden); err != nil {
+				return err
+			}
+			o.Places, err = h.bmOvPlaces(ctx, q, s.node, hidden)
+			return err
+		}); err != nil {
 			return nil, err
 		}
 		out = append(out, o)
@@ -609,10 +614,25 @@ func (h *Handler) bmOverview(r *http.Request) ([]bmOvStore, error) {
 	return out, nil
 }
 
+type bmQuerier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+// bmSnapshot: Sichtbarkeit und Bestand aus demselben Datenstand (ein gerade verschobener Lagerort darf
+// nicht an der Sperrliste vorbei in die Summe geraten).
+func (h *Handler) bmSnapshot(ctx context.Context, fn func(bmQuerier) error) error {
+	tx, err := h.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	return fn(tx)
+}
+
 // bmHiddenPlaces: Unterlagerorte einer anderen Abteilung, an denen die Person nicht ausgeben, freigeben oder
 // verwalten darf. Ihr Bestand zählt in keiner Summe mit, die die Person sieht. Nie nil (SQL „= ANY“).
-func (h *Handler) bmHiddenPlaces(ctx context.Context, rights *bmOrderRights, node string) ([]string, error) {
-	rows, err := h.db.Query(ctx, inventory.BMSubtree(ctx)+`
+func (h *Handler) bmHiddenPlaces(ctx context.Context, q bmQuerier, rights *bmOrderRights, node string) ([]string, error) {
+	rows, err := q.Query(ctx, inventory.BMSubtree(ctx)+`
 		SELECT sub.id::text FROM sub LEFT JOIN storage_department d ON d.storage_node_id = sub.id
 		WHERE sub.d > 0 AND COALESCE(d.department_id::text, '') <> COALESCE((SELECT department_id::text FROM storage_department WHERE storage_node_id = $1::uuid), '')`, node)
 	if err != nil {
@@ -641,8 +661,8 @@ func (h *Handler) bmHiddenPlaces(ctx context.Context, rights *bmOrderRights, nod
 }
 
 // bmOvRows: Artikel mit Min/Max oder sichtbarem Bestand am Lager; Zahl derer unter dem Minimum.
-func (h *Handler) bmOvRows(ctx context.Context, node string, hidden []string) ([]bmOvRow, int, error) {
-	rows, err := h.db.Query(ctx, inventory.BMSubtree(ctx)+`
+func (h *Handler) bmOvRows(ctx context.Context, q bmQuerier, node string, hidden []string) ([]bmOvRow, int, error) {
+	rows, err := q.Query(ctx, inventory.BMSubtree(ctx)+`
 		SELECT sp.part_number || ' · ' || sp.name, COALESCE(sp.unit, ''), COALESCE(b.qty, 0)::float8,
 			COALESCE((SELECT SUM(i.qty) FROM bm_order_items i WHERE i.is_open AND i.part_id = sp.id AND i.target_node_id = $1::uuid), 0)::float8,
 			l.min_qty::float8, l.max_qty::float8, COALESCE(b.hidden, false)
@@ -687,9 +707,8 @@ func (h *Handler) bmOvRows(ctx context.Context, node string, hidden []string) ([
 }
 
 // bmOvPlaces: Bestand je Unterlagerort, ohne die verborgenen Orte.
-func (h *Handler) bmOvPlaces(r *http.Request, node string, hidden []string) ([]bmOvPlace, error) {
-	ctx := r.Context()
-	rows, err := h.db.Query(ctx, inventory.BMSubtree(ctx)+`
+func (h *Handler) bmOvPlaces(ctx context.Context, q bmQuerier, node string, hidden []string) ([]bmOvPlace, error) {
+	rows, err := q.Query(ctx, inventory.BMSubtree(ctx)+`
 		SELECT s.storage_node_id::text, sp.part_number || ' · ' || sp.name, s.qty::float8, COALESCE(sp.unit, '')
 		FROM spare_part_stock s JOIN sub ON sub.id = s.storage_node_id AND sub.d > 0 JOIN spare_parts sp ON sp.id = s.part_id
 		WHERE s.qty > 0 AND NOT s.storage_node_id = ANY($2::uuid[]) ORDER BY s.storage_node_id, sp.name LIMIT 500`, node, hidden)
@@ -737,10 +756,16 @@ func (h *Handler) bmHasSource(ctx context.Context, node string) bool {
 // im Bezugslager liegt. Bestellen geht auch, wenn gerade nichts da ist.
 func (h *Handler) bmKioskOrderTiles(r *http.Request, d *BMData, k *bmKiosk, fail func(string, error)) {
 	ctx := r.Context()
-	hidden, err := h.bmHiddenPlaces(ctx, h.bmOrderRights(r), d.Stelle)
+	if err := h.bmSnapshot(ctx, func(q bmQuerier) error { return h.bmOrderTiles(r, q, d, k) }); err != nil {
+		fail("artikel laden", err)
+	}
+}
+
+func (h *Handler) bmOrderTiles(r *http.Request, q bmQuerier, d *BMData, k *bmKiosk) error {
+	ctx := r.Context()
+	hidden, err := h.bmHiddenPlaces(ctx, q, h.bmOrderRights(r), d.Stelle)
 	if err != nil {
-		fail("unterlagerorte laden", err)
-		return
+		return err
 	}
 	args := []any{d.Stelle, hidden}
 	cond := ""
@@ -749,7 +774,7 @@ func (h *Handler) bmKioskOrderTiles(r *http.Request, d *BMData, k *bmKiosk, fail
 		cond = ` AND (sp.part_number ILIKE $3 OR sp.name ILIKE $3)`
 	}
 	lang := h.requestLang(r)
-	rows, err := h.db.Query(ctx, inventory.BMSubtree(ctx)+`, src AS (
+	rows, err := q.Query(ctx, inventory.BMSubtree(ctx)+`, src AS (
 			SELECT source_node_id AS id, 0 AS d FROM bm_stores WHERE storage_node_id = $1::uuid
 			UNION ALL
 			SELECT c.id, src.d + 1 FROM storage_nodes c JOIN src ON c.parent_id = src.id WHERE c.active AND src.d < 50 AND c.id <> $1::uuid)
@@ -761,8 +786,7 @@ func (h *Handler) bmKioskOrderTiles(r *http.Request, d *BMData, k *bmKiosk, fail
 		WHERE sp.active AND (l.part_id IS NOT NULL OR EXISTS (SELECT 1 FROM spare_part_stock s WHERE s.part_id = sp.id AND s.qty > 0 AND s.storage_node_id IN (SELECT id FROM src)))`+cond+`
 		ORDER BY (l.min_qty IS NULL), sp.name, sp.id LIMIT 300`, args...)
 	if err != nil {
-		fail("artikel laden", err)
-		return
+		return err
 	}
 	defer rows.Close()
 	shown := map[string]bool{}
@@ -772,8 +796,7 @@ func (h *Handler) bmKioskOrderTiles(r *http.Request, d *BMData, k *bmKiosk, fail
 		var desc string
 		var level, partial bool
 		if err := rows.Scan(&t.ID, &t.Number, &t.Name, &t.Unit, &price, &desc, &level, &qty, &partial); err != nil {
-			fail("artikel lesen", err)
-			return
+			return err
 		}
 		_, img := splitPartImage(desc)
 		t.Image, t.Key, t.Price = bmImageOK(img), "q_"+t.ID, formatMoney(price)
@@ -795,4 +818,5 @@ func (h *Handler) bmKioskOrderTiles(r *http.Request, d *BMData, k *bmKiosk, fail
 		}
 	}
 	sort.Slice(k.Hidden, func(i, j int) bool { return k.Hidden[i].Name < k.Hidden[j].Name })
+	return rows.Err()
 }
