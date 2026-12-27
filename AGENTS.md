@@ -376,10 +376,10 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Stand der Umgebungen
 
-- **`main`:** 0.82.456 (Vorlagen und Firmenkopf direkt im neuen Designer bearbeiten; davor Designer Seitenbedingung/Gruppierung, BM-Bestellung mit Min/Max und Übersicht; davor Fälligkeiten Paket 2, KI „Einrichten“ b und c; davor Rückfrage-Umbau, Verbund-Update-Fix, Protokollierung 3, Projektmodus C; davor KI-Zugang „Einrichten“ Teil a, Ansichtsrechte-Folge, Designer D2-Rest, Löschsperre Wartungsaufträge; davor Fälligkeiten an Arbeitstagen Teil 1; davor Serverauslastung Stufe 2; davor Ansichtsrechte mit Abteilungsebene; davor Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
-- **`pipi`** (10.10.0.3, produktiv): 0.82.455 (27.12.2026, Angabe Anwender). Domain ist **pipi.online** (`pipi.online`,
+- **`main`:** 0.82.458 (Betriebsmittel Teil 1, Hinweis während eines Updates; davor Vorlagen und Firmenkopf direkt im neuen Designer bearbeiten; davor Designer Seitenbedingung/Gruppierung, BM-Bestellung mit Min/Max und Übersicht; davor Fälligkeiten Paket 2, KI „Einrichten“ b und c; davor Rückfrage-Umbau, Verbund-Update-Fix, Protokollierung 3, Projektmodus C; davor KI-Zugang „Einrichten“ Teil a, Ansichtsrechte-Folge, Designer D2-Rest, Löschsperre Wartungsaufträge; davor Fälligkeiten an Arbeitstagen Teil 1; davor Serverauslastung Stufe 2; davor Ansichtsrechte mit Abteilungsebene; davor Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
+- **`pipi`** (10.10.0.3, noch Testbetrieb, produktiv etwa ab 10.01.2027): 0.82.456 (27.12.2026). Domain ist **pipi.online** (`pipi.online`,
   `muss.pipi.online`, `home.pipi.online` zeigen das PDH).
-- **Testverbund** (`pdh`, `pdh-server`, Zeuge): 0.82.455 (27.12.2026), `pdh` aktiv, Automatik an.
+- **Testverbund** (`pdh`, `pdh-server`, Zeuge): 0.82.458 (27.12.2026), Automatik an.
 - **10.10.0.202:** durch `pipi` abgelöst, als Rückweg gestoppt; ändert nur der Anwender.
 - Browserabnahme der Pakete ab 0.82.302 vom Anwender bestätigt (25.12.2026).
 
@@ -417,7 +417,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 6. **Betriebsmittel Teil 2–4** (Kurzentwurf nötig); Rückgabedatum ist mit 0.82.413 gebaut, am Kiosk-Terminal
    noch nicht im Browser geprüft. Bestellung beim Zentrallager, Min/Max-Automatik und Übersicht mit 0.82.455 gebaut
    (Migration 530, `bm_order.go`, `bm_orders.go`); offen Browserprüfung. Rest als Kurzentwurf `2026-12-27-betriebsmittel-rest-design.md` (ein Bereich, Fristenliste, Erfassen samt Terminal,
-   Fuhrpark-CSV auf den Messwerten; Anwender 27.12.: ein Bereich und Messwerte), **wartet auf Bestätigung**.
+   Fuhrpark-CSV auf den Messwerten; bestätigt 27.12.). Teil 1 (Bereich „Betriebsmittel“, Geräte & Fahrzeuge, Prüffristen) mit
+   0.82.458 gebaut (Migration 531); offen Browserprüfung. Teil 2 und 3 nach dem Lageplan.
 7. **Protokollierung:** Stufe 2 (Wochenbericht, Vorgangsplanung, 0.82.425) und Stufe 3 (Projekt-/Meilensteinprotokoll,
    0.82.450) gebaut, offen Browserabnahme. Stufe 4 (Designer) ist durch den Dokumenten-Designer erledigt – dort gibt es
    Vorlagen für Wartungs- und Zeitprotokoll; Wochenbericht, Planung und Projektprotokoll nutzen die mitgelieferte Vorlage.
@@ -510,7 +511,8 @@ Tailnet; TIA-Baustein in PLCSIM; SNMP an echten Geräten; Handscanner, Handy, To
   `TestObligationOrderCompleteRecordsProof`, `TestObligationOrderClosedByDirectDone`.
 - Im vollen Lauf ab und zu rot, einzeln grün: `TestITNetRecipientsFallback`, `TestBuildKeepsLastThreeAndDeleteRemoves`,
   `TestWatchGrace`, `TestAlarmRecipients`, `TestStaticIPResume`, `TestStaticIPNetplanHangs`,
-  `TestMirrorTrashEmptyFromPeer`, `TestValkeyTuneRollbackStaysWithinBudget` (Zeitgrenze),
+  `TestMirrorTrashEmptyFromPeer`, `TestValkeyTuneRollbackStaysWithinBudget`, `TestStaticIPCommandsBounded` (Zeitgrenze),
+  `TestNetEditRealRouter`,
   `TestPeopleTreeSightIntegration` (nur mit vielen Restbenutzern).
 - Integrationstests: web mit `-timeout 45m` auf **frischer** Datenbank (Dokumentenmodul-Tests setzen
   Trigger-Funktionen zurück); Skripttests nur in Git Bash; übrige Pakete mit `-p 1`.
