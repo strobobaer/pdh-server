@@ -8008,5 +8008,17 @@
   "Abgleich ausgeschaltet": "Усогласувањето е исклучено",
   "Kopien aus domainctl, die auf das Freischalten warten, und die Zahl der verknüpften Konten": "Копии од domainctl што чекаат активирање и број на поврзани сметки",
   "Abgleich mit domainctl einrichten": "Поставување усогласување со domainctl",
-  "domainctl": "domainctl"
+  "domainctl": "domainctl",
+ "Protokoll, Schein, Formular, Plan oder Mail anlegen": "Креирај записник, потврда, образец, план или е-пошта",
+ "Reicht den gespeicherten Entwurf zur Prüfung ein": "Го поднесува зачуваниот нацрт на проверка",
+ "Gespeichert – als Entwurf. Zur Prüfung: Menüband, Gruppe „Datei“.": "Зачувано како нацрт. За проверка: лентата, група „Датотека“.",
+ "Bitte zuerst speichern.": "Прво зачувајте.",
+ "Etiketten legst du bei der Etikettenart an, Folien im Infobildschirm.": "Етикети се креираат кај видот на етикета, слајдови кај информативниот екран.",
+ "Zum Anlegen fehlt dir das Recht „Formulare erstellen“.": "Немате право „Креирање обрасци“ за креирање документи.",
+ "Dokument angelegt.": "Документот е креиран.",
+ "Zur Prüfung eingereicht.": "Поднесено на проверка.",
+ "Zurück an den Entwurf gegeben.": "Вратено во нацрт.",
+ "Freigegeben.": "Одобрено.",
+ "Dir fehlt das Recht „Formulare erstellen“ für dieses Dokument.": "Немате право „Креирање обрасци“ за овој документ.",
+ "Du hast diese Revision bearbeitet oder eingereicht. Eine zweite Person muss sie freigeben.": "Вие ја изменивте или поднесовте оваа ревизија. Друго лице мора да ја одобри."
 }

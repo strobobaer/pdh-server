@@ -179,16 +179,11 @@ func (h *Handler) DocumentList(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Dir fehlt das Recht „Formulare lesen und verwenden“.", http.StatusForbidden)
 		return
 	}
-	d.CompanyOK = h.formsAll(r, permFormsCreate)
 	d.CanSettings = h.formsAll(r, permFormsAdmin)
-	d.CanCreate = d.CompanyOK || h.hasPerm(r, permFormsCreate)
+	d.CreateKinds, d.Depts, d.CompanyOK, d.CanCreate = h.docCreateChoices(r)
 	for _, k := range document.Kinds() {
 		if info, ok := document.Info(k); ok {
-			o := docKindOpt{Key: string(k), Label: tr(d.Lang, info.Label)}
-			d.Kinds = append(d.Kinds, o)
-			if !document.IsLabel(k) && !document.IsLetterhead(k) && (!document.IsFill(k) || h.fillEnabled(r.Context())) {
-				d.CreateKinds = append(d.CreateKinds, o)
-			}
+			d.Kinds = append(d.Kinds, docKindOpt{Key: string(k), Label: tr(d.Lang, info.Label)})
 		}
 	}
 	d.KindsFilter = append(append([]docKindOpt(nil), d.Kinds...), docKindOpt{Key: string(document.KindSlide), Label: tr(d.Lang, "Folie")})
@@ -222,15 +217,42 @@ func (h *Handler) DocumentList(w http.ResponseWriter, r *http.Request) {
 			Binding: doc.Binding, Default: doc.IsDefault, Review: doc.BaseReview, BaseNumber: doc.BaseNumber})
 	}
 	d.More = len(list) == 500
-	for _, dep := range h.loadDepartments(r.Context()) {
-		d.Depts = append(d.Depts, protoOption{ID: dep.ID, Name: dep.Indent() + dep.Name})
-	}
 	h.render(w, "documents", d)
 }
 
-// DocumentCreate: POST /documents
+// docCreateChoices: was „Neues Dokument“ zur Wahl stellt (Liste „Formulare“ und Design-Arbeitsplatz). Etiketten, Folien
+// und der Firmenkopf entstehen auf ihren eigenen Wegen; ok: die Person darf überhaupt anlegen.
+func (h *Handler) docCreateChoices(r *http.Request) (kinds []docKindOpt, depts []protoOption, companyOK, ok bool) {
+	lang := h.requestLang(r)
+	companyOK = h.formsAll(r, permFormsCreate)
+	ok = companyOK || h.hasPerm(r, permFormsCreate)
+	for _, k := range document.Kinds() {
+		if info, found := document.Info(k); found && !document.IsLabel(k) && !document.IsLetterhead(k) && (!document.IsFill(k) || h.fillEnabled(r.Context())) {
+			kinds = append(kinds, docKindOpt{Key: string(k), Label: tr(lang, info.Label)})
+		}
+	}
+	for _, dep := range h.loadDepartments(r.Context()) {
+		depts = append(depts, protoOption{ID: dep.ID, Name: dep.Indent() + dep.Name})
+	}
+	return kinds, depts, companyOK, ok
+}
+
+// DocumentCreate: POST /documents. Mit back=design (Design-Arbeitsplatz) kehren Ablehnungen mit Meldung dorthin zurück, und
+// nach dem Anlegen geht es auf die Zeichenfläche bzw. zur Übersicht des Dokuments.
 func (h *Handler) DocumentCreate(w http.ResponseWriter, r *http.Request) {
+	fromDesign := r.FormValue("back") == "design"
+	fail := func(status int, msg string) {
+		if fromDesign {
+			http.Redirect(w, r, "/design?"+url.Values{"neu": {"1"}, "err": {tr(h.requestLang(r), msg)}}.Encode(), http.StatusSeeOther)
+			return
+		}
+		http.Error(w, tr(h.requestLang(r), msg), status)
+	}
 	if h.protoStandIn(r) {
+		if fromDesign {
+			fail(http.StatusForbidden, msgProtoStandIn)
+			return
+		}
 		http.Redirect(w, r, "/documents?err=standin", http.StatusSeeOther)
 		return
 	}
@@ -239,36 +261,36 @@ func (h *Handler) DocumentCreate(w http.ResponseWriter, r *http.Request) {
 	scope := r.FormValue("bereich")
 	dept := r.FormValue("abteilung")
 	if kind == document.KindSlide {
-		http.Error(w, tr(h.requestLang(r), "Folien legst du im Infobildschirm an."), http.StatusBadRequest)
+		fail(http.StatusBadRequest, "Folien legst du im Infobildschirm an.")
 		return
 	}
 	info, ok := document.Info(kind)
 	if document.IsLetterhead(kind) {
-		http.Error(w, tr(h.requestLang(r), msgLetterheadOnce), http.StatusBadRequest)
+		fail(http.StatusBadRequest, msgLetterheadOnce)
 		return
 	}
 	if ok && document.IsLabel(kind) {
-		http.Error(w, tr(h.requestLang(r), msgLabelDesigner), http.StatusBadRequest)
+		fail(http.StatusBadRequest, msgLabelDesigner)
 		return
 	}
 	if !ok || name == "" || len([]rune(name)) > 120 || (scope != document.ScopeCompany && scope != document.ScopeDepartment) {
-		http.Error(w, tr(h.requestLang(r), "Bitte Name, Art und Geltungsbereich angeben."), http.StatusBadRequest)
+		fail(http.StatusBadRequest, "Bitte Name, Art und Geltungsbereich angeben.")
 		return
 	}
 	if scope == document.ScopeDepartment && document.IsSpecial(kind) {
 		// Schichtplan-PDF und Mailtexte gelten für die ganze Firma; es gibt keine Abteilungsfassung.
-		http.Error(w, tr(h.requestLang(r), "Schichtplan-PDF und Mailtexte gibt es nur für die ganze Firma, nicht für eine Abteilung."), http.StatusBadRequest)
+		fail(http.StatusBadRequest, "Schichtplan-PDF und Mailtexte gibt es nur für die ganze Firma, nicht für eine Abteilung.")
 		return
 	}
 	doc := &document.Document{Kind: string(kind), Name: name, Scope: scope, OwnerID: getUser(r).ID, Binding: info.ArchiveRequired && scope == document.ScopeCompany}
 	if scope == document.ScopeDepartment {
 		if !isUUIDString(dept) || !h.hasPermIn(r, permFormsCreate, []string{dept}) {
-			http.Error(w, tr(h.requestLang(r), "Dir fehlt das Recht „Formulare erstellen“ in dieser Abteilung."), http.StatusForbidden)
+			fail(http.StatusForbidden, "Dir fehlt das Recht „Formulare erstellen“ in dieser Abteilung.")
 			return
 		}
 		doc.DepartmentID = dept
 	} else if !h.formsAll(r, permFormsCreate) {
-		http.Error(w, tr(h.requestLang(r), "Firmendokumente braucht es das Recht „Formulare erstellen“ in allen Abteilungen."), http.StatusForbidden)
+		fail(http.StatusForbidden, "Firmendokumente braucht es das Recht „Formulare erstellen“ in allen Abteilungen.")
 		return
 	}
 	def := document.Definition{Format: document.A4Portrait, Pages: []document.Page{{}}}
@@ -277,19 +299,29 @@ func (h *Handler) DocumentCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	tx, err := h.db.Begin(r.Context())
 	if err != nil {
-		http.Error(w, h.docMsg(r, err), http.StatusInternalServerError)
+		fail(http.StatusInternalServerError, h.docMsg(r, err))
 		return
 	}
 	defer tx.Rollback(r.Context())
 	if err := h.docStore().Create(r.Context(), tx, doc, def, docActor(r)); err != nil {
-		http.Error(w, h.docMsg(r, err), http.StatusConflict)
+		fail(http.StatusConflict, h.docMsg(r, err))
 		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {
-		http.Error(w, h.docMsg(r, err), http.StatusInternalServerError)
+		fail(http.StatusInternalServerError, h.docMsg(r, err))
 		return
 	}
-	http.Redirect(w, r, "/documents/"+doc.ID+"?ok=created", http.StatusSeeOther)
+	if !fromDesign {
+		http.Redirect(w, r, "/documents/"+doc.ID+"?ok=created", http.StatusSeeOther)
+		return
+	}
+	if fresh, err := h.docStore().Get(r.Context(), h.db, doc.ID); err == nil {
+		if edit := h.designRow(r, h.requestLang(r), fresh, true).Edit; edit != "" {
+			http.Redirect(w, r, edit, http.StatusSeeOther)
+			return
+		}
+	}
+	http.Redirect(w, r, designLink(doc.Kind, doc.ID)+"&"+url.Values{"msg": {tr(h.requestLang(r), docOKText["created"])}}.Encode(), http.StatusSeeOther)
 }
 
 func (h *Handler) docLoad(r *http.Request) (*document.Document, error) {
@@ -335,12 +367,7 @@ func (h *Handler) documentDetail(w http.ResponseWriter, r *http.Request, doc *do
 	if d.Dept == "" {
 		d.Dept = tr(d.Lang, "Alle Abteilungen")
 	}
-	d.Msg = tr(d.Lang, map[string]string{"created": "Dokument angelegt.", "rev": "Neue Revision angelegt.",
-		"submitted": "Zur Prüfung eingereicht.", "returned": "Zurück an den Entwurf gegeben.", "reviewed": "Als geprüft vermerkt.",
-		"released": "Freigegeben.", "derived": "Ableitung angelegt. Sie beginnt mit dem Inhalt der Firmenvorlage.",
-		"published": "Gespeichert.", "default": "Standardvorlage gesetzt.", "excreq": "Ausnahme beantragt.",
-		"excgranted": "Ausnahme genehmigt.", "excdenied": "Antrag abgelehnt.", "excrevoked": "Ausnahme zurückgenommen.",
-		"basechecked": "Die Ableitung passt zur Firmenvorlage.", "deleted": "Entwurf gelöscht."}[r.URL.Query().Get("ok")])
+	d.Msg = tr(d.Lang, docOKText[r.URL.Query().Get("ok")])
 	revs, err := h.docStore().Revisions(ctx, h.db, doc.ID)
 	if err != nil {
 		d.Err = h.docMsg(r, err)
@@ -371,20 +398,10 @@ func (h *Handler) documentDetail(w http.ResponseWriter, r *http.Request, doc *do
 		for _, p := range rev.Def.Pages {
 			row.Objects += len(p.Body)
 		}
-		okEdit, _ := h.docCan(r, doc, dactEdit)
-		switch rev.State {
-		case document.StateDraft:
-			row.CanEdit = okEdit
-			row.CanSubmit = okEdit
-			row.CanDelete = okEdit && rev.Rev > 1
-		case document.StateReview:
-			row.CanReturn, _ = h.docCan(r, doc, dactRelease)
-			row.CanRelease = false
-			if why, _ := h.releaseDenied(r, doc, rev); why == "" {
-				row.CanRelease = true
-			} else {
-				row.WhyRelease = tr(d.Lang, why)
-			}
+		f := h.docRevFlags(r, doc, rev)
+		row.CanEdit, row.CanSubmit, row.CanDelete, row.CanReturn, row.CanRelease = f.CanEdit, f.CanSubmit, f.CanDelete, f.CanReturn, f.CanRelease
+		if f.WhyRelease != "" {
+			row.WhyRelease = tr(d.Lang, f.WhyRelease)
 		}
 		d.Revs = append(d.Revs, row)
 	}
@@ -394,6 +411,43 @@ func (h *Handler) documentDetail(w http.ResponseWriter, r *http.Request, doc *do
 	}
 	h.docInheritDetail(r, doc, &d)
 	h.render(w, "document_detail", d)
+}
+
+// docRevFlags: was die Person mit dieser Revision tun darf; WhyRelease: warum nicht freigeben (deutsch, nur in Prüfung).
+type docRevFlags struct {
+	CanEdit, CanSubmit, CanDelete, CanReturn, CanRelease bool
+	WhyRelease                                           string
+}
+
+// docRevFlags: die eine Stelle für die Knöpfe einer Revision (Seite des Dokuments und Design-Arbeitsplatz).
+func (h *Handler) docRevFlags(r *http.Request, doc *document.Document, rev *document.Revision) (f docRevFlags) {
+	switch rev.State {
+	case document.StateDraft:
+		ok, _ := h.docCan(r, doc, dactEdit)
+		f.CanEdit, f.CanSubmit, f.CanDelete = ok, ok, ok && rev.Rev > 1
+	case document.StateReview:
+		f.CanReturn, _ = h.docCan(r, doc, dactRelease)
+		f.WhyRelease, _ = h.releaseDenied(r, doc, rev)
+		f.CanRelease = f.WhyRelease == ""
+	}
+	return f
+}
+
+// docOKText: Meldung nach einer Aktion an einem Dokument (Parameter „ok“ bzw. im Design-Arbeitsplatz „msg“).
+var docOKText = map[string]string{"created": "Dokument angelegt.", "rev": "Neue Revision angelegt.",
+	"submitted": "Zur Prüfung eingereicht.", "returned": "Zurück an den Entwurf gegeben.", "reviewed": "Als geprüft vermerkt.",
+	"released": "Freigegeben.", "derived": "Ableitung angelegt. Sie beginnt mit dem Inhalt der Firmenvorlage.",
+	"published": "Gespeichert.", "default": "Standardvorlage gesetzt.", "excreq": "Ausnahme beantragt.",
+	"excgranted": "Ausnahme genehmigt.", "excdenied": "Antrag abgelehnt.", "excrevoked": "Ausnahme zurückgenommen.",
+	"basechecked": "Die Ableitung passt zur Firmenvorlage.", "deleted": "Entwurf gelöscht."}
+
+// designBack: wohin eine Aktion aus dem Design-Arbeitsplatz (back=design) zurückführt. Jeder andere Wert gilt nicht,
+// die Adresse baut immer das PDH.
+func designBack(r *http.Request, doc *document.Document) (string, bool) {
+	if r.FormValue("back") != "design" {
+		return "", false
+	}
+	return designLink(doc.Kind, doc.ID), true
 }
 
 // revisionAction: gemeinsamer Rahmen der Revisions-Aktionen (Dokument laden, Revision lesen, Transaktion).
@@ -416,23 +470,35 @@ func (h *Handler) revisionAction(w http.ResponseWriter, r *http.Request, okCode 
 		return
 	}
 	defer tx.Rollback(r.Context())
+	back, fromDesign := designBack(r, doc)
+	fail := func(msg string) {
+		if fromDesign {
+			http.Redirect(w, r, back+"&"+url.Values{"err": {tr(h.requestLang(r), msg)}}.Encode(), http.StatusSeeOther)
+			return
+		}
+		h.documentDetail(w, r, doc, msg)
+	}
 	if err := run(tx, doc, rev); err != nil {
 		var refusal protoRefusal
 		if errors.As(err, &refusal) {
-			h.documentDetail(w, r, doc, tr(h.requestLang(r), string(refusal)))
+			fail(tr(h.requestLang(r), string(refusal)))
 			return
 		}
-		h.documentDetail(w, r, doc, h.docMsg(r, err))
+		fail(h.docMsg(r, err))
 		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {
-		h.documentDetail(w, r, doc, h.docMsg(r, err))
+		fail(h.docMsg(r, err))
 		return
 	}
 	for _, f := range after {
 		f(doc, rev)
 	}
-	http.Redirect(w, r, "/documents/"+doc.ID+"?ok="+url.QueryEscape(okCode), http.StatusSeeOther)
+	to := "/documents/" + doc.ID + "?ok=" + url.QueryEscape(okCode)
+	if fromDesign {
+		to = back + "&" + url.Values{"msg": {tr(h.requestLang(r), docOKText[okCode])}}.Encode()
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
 }
 
 func (h *Handler) docDeny(r *http.Request, doc *document.Document, action string) error {

@@ -132,3 +132,10 @@ test('Seite kopieren: hinter dem Original, neue Schlüsselkennungen, ohne Objekt
   assert.deepEqual(got.when, ['', '', 'subject']);
   assert.deepEqual(F.copyPage(state, 1, {}).when, ['', 'subject', 'subject']);
 });
+
+test('Zur Prüfung: nie mit ungespeicherten Änderungen oder während des Speicherns', () => {
+  for (const [dirty, saving] of [[true, false], [false, true], [true, true]]) {
+    assert.deepEqual(F.submitStep(dirty, saving, 'd1', 2), { msg: 'Bitte zuerst speichern.' });
+  }
+  assert.deepEqual(F.submitStep(false, false, 'd1', 2), { url: '/documents/d1/revisions/2/submit?back=design' });
+});

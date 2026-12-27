@@ -1503,7 +1503,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Rechts bei den Eigenschaften Beschriftung, Pflicht, Hilfetext und die Einstellungen der Art ausfüllen. Bei einer Auswahl steht ein Eintrag je Zeile.</li>
       <li>Mit <b>Sichtbar, wenn</b> blendest du ein Feld nur ein, wenn ein weiter oben stehendes Feld passt (zum Beispiel „Mangel“ ist „Ja“).</li>
       <li>Ohne Auswahl stehen rechts die Maße der Seite und der <b>Bezug des Formulars</b>: Du legst je Art (Anlage, Messmittel, Person, Lagerort, Vorgang) fest, ob der Bezug <b>Pflicht</b>, <b>erlaubt</b> oder <b>kein Bezug</b> ist.</li>
-      <li><b>Speichern</b>, dann auf der Seite des Dokuments <b>Zur Prüfung</b> und <b>Freigeben</b> wie bei jedem Dokument. Die Vorschau zeigt die Felder als leere Kästen. Der bisherige Editor bleibt über <b>Alter Editor</b> erreichbar.</li>
+      <li><b>Speichern</b>, dann <b>Zur Prüfung</b> und <b>Freigeben</b> wie bei jedem Dokument (im neuen Rahmen im Design-Arbeitsplatz, sonst auf der Seite des Dokuments). Die Vorschau zeigt die Felder als leere Kästen. Der bisherige Editor bleibt über <b>Alter Editor</b> erreichbar.</li>
     </ol></div>
   <p><b>Schlüsselkennung:</b> Jedes Eingabefeld hat eine Kennung (Kleinbuchstaben, Ziffern und Unterstrich). Sie bleibt über alle Revisionen gleich, weil ausgefüllte Formulare daran hängen; eine schon freigegebene Kennung lässt sich nicht mehr ändern. Eine freigegebene Revision ist unveränderlich, das Eingabeschema ist Teil ihres Fingerabdrucks.</p>
   <p><b>Ein- und ausschalten:</b> Der Formular-Administrator kann die Seite unter <b>Formulare › Einstellungen</b> mit „Ausfüllformulare einschalten“ ausschalten. Die Vorlagen bleiben erhalten.</p>
@@ -1518,11 +1518,23 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li><b>Design</b> öffnen, im Menüband unter <b>Firmenweiter Kopf und Fuß</b> <b>Hochformat</b> oder <b>Querformat</b> wählen und das Dokument anklicken.</li>
       <li>Drücke <b>Bearbeiten</b>. Ist die Vorlage freigegeben, legt das PDH dabei selbst eine neue Revision an und öffnet sie. Du gestaltest nur <b>Kopf</b> und <b>Fuß</b>: Logo, Texte, Felder, Linien, Kästen, Seitenzahl und Datum. Das Feld <b>Titel im Kopf</b> setzt die Überschrift des jeweiligen Ausdrucks ein. Speichern braucht das Recht <b>Firmenkopf gestalten</b>.</li>
-      <li>Mit <b>Freigabe</b> (in der Übersicht <b>Revisionen und Freigabe</b>) zur Prüfung einreichen und freigeben (Recht <b>Formulare freigeben</b>). Erst die <b>freigegebene</b> Fassung wird gedruckt.</li>
+      <li>Mit <b>Zur Prüfung</b> einreichen und mit <b>Freigeben</b> freigeben (Recht <b>Formulare freigeben</b>; siehe <b>Anlegen, prüfen, freigeben</b>). Erst die <b>freigegebene</b> Fassung wird gedruckt.</li>
     </ol>
     <p><b>Je Dokument wählen:</b> Beim Gestalten stehen rechts (beim Schichtplan in der Karte „Kopf und Fuß“) die Felder <b>Kopf</b> und <b>Fuß</b>: <b>Firmenkopf</b> (Vorgabe, hier nicht änderbar), <b>eigener</b> oder <b>ohne</b>. Ein früher gestalteter eigener Kopf bleibt gespeichert und gilt wieder, sobald du <b>eigener</b> wählst. Die Wahl wirkt wie jede Änderung an der Vorlage erst nach der Freigabe. Im bisherigen Editor (mehrere Master, gesperrte Vorlagen, Ableitungen) stehen dieselben Felder oben in der Leiste; sperrt die Firmenvorlage die Master, gilt ihre Wahl.</p>
     <p><b>Was sich nie ändert:</b> freigegebene Protokolle und abgegebene Formulare. Ihr PDF liegt fertig im PDH. Entwürfe und Scheine werden beim Öffnen neu erzeugt und tragen den aktuellen Firmenkopf.</p>
     <p>Die Startseiten-Kachel <b>Dokumente mit eigenem Kopf oder Fuß</b> zeigt, welche Vorlagen vom Firmenkopf abweichen.</p>
+  </div>
+  <div class="hb-howto" id="hb-freigabe"><b><i class="ti ti-checks"></i> Anlegen, prüfen, freigeben</b>
+    <p>Protokolle, Scheine, Ausfüllformulare, Schichtplan, Mails und der Firmenkopf laufen als Revision durch <b>Entwurf → Prüfung → freigegeben</b>. Im neuen Rahmen geht das alles im Design-Arbeitsplatz. Im klassischen Rahmen machst du es auf der Seite <b>Formulare</b>.</p>
+    <ol class="hb-steps">
+      <li><b>Anlegen:</b> Im Menüband <b>Neues Dokument</b> drücken, Name, Art, Geltungsbereich und bei Abteilungsdokumenten die Abteilung wählen, dann <b>Anlegen</b>. Du brauchst das Recht <b>Formulare erstellen</b>. Etiketten legst du bei der Etikettenart an, Folien im Infobildschirm.</li>
+      <li><b>Zur Prüfung:</b> Gestalten und <b>Speichern</b>, dann im Menüband <b>Zur Prüfung</b> (auf der Zeichenfläche oder in der Übersicht des Dokuments). Solange etwas nicht gespeichert ist, meldet das PDH <b>Bitte zuerst speichern.</b> Hat die Vorlage noch Fehler, steht die Meldung in der Übersicht.</li>
+      <li><b>Prüfen:</b> Dokument im Baum wählen und die <b>Vorschau</b> ansehen.</li>
+      <li><b>Freigeben:</b> <b>Freigeben</b> drücken und bestätigen. Danach ist die Revision unveränderlich. Hat sich der Stand inzwischen geändert, wird nichts freigegeben: Seite neu laden und noch einmal prüfen. Bei Firmendokumenten und Archivarten gibt eine zweite Person frei.</li>
+      <li><b>Zurückgeben:</b> <b>Grund</b> eintragen und <b>Zurückgeben</b>. Der Grund steht dann am Entwurf.</li>
+      <li><b>Entwurf löschen:</b> ab Revision 2; die freigegebene Revision davor gilt weiter.</li>
+    </ol>
+    <p>Die Knöpfe stehen auch im Menüband in der Gruppe <b>Freigabe</b>. Grau heißt: dir fehlt das Recht oder eine zweite Person muss freigeben; der Grund steht am Knopf. <b>Revisionen</b> öffnet die Seite des Dokuments mit dem Verlauf. Die Startseiten-Kachel <b>Vorlagen in Arbeit</b> führt direkt hierher.</p>
   </div>
   <div class="hb-howto"><b><i class="ti ti-palette"></i> So öffnest du eine Vorlage</b>
     <ol class="hb-steps">

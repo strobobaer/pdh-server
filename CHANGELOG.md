@@ -24,6 +24,14 @@ im Kapitel „Versionen & Updates“ an.
 - Administratoren und alle Konten mit Verwaltungsrechten sind geschützt; domainctl kann sie nicht ändern und keine solche Rolle vergeben.
 - Neues Recht „Abgleich mit domainctl einrichten“ (zunächst nur Administratoren).
 
+## [0.82.462] – 2026-12-27
+
+### Neu
+
+- Im Design-Arbeitsplatz (neue Oberfläche) legst du neue Dokumente direkt an.
+- Entwürfe gibst du dort und auf der Zeichenfläche zur Prüfung; zurückgeben, freigeben und Entwurf löschen gehen in der Übersicht des Dokuments und im Menüband.
+- Das Widget „Vorlagen in Arbeit“ führt in den Design-Arbeitsplatz.
+
 ## [0.82.461] – 2026-12-27
 
 ### Neu

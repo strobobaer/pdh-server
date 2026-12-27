@@ -8008,5 +8008,17 @@
   "Abgleich ausgeschaltet": "Eşitleme kapalı",
   "Kopien aus domainctl, die auf das Freischalten warten, und die Zahl der verknüpften Konten": "domainctl’den etkinleştirme bekleyen kopyalar ve bağlı hesap sayısı",
   "Abgleich mit domainctl einrichten": "domainctl eşitlemesini ayarla",
-  "domainctl": "domainctl"
+  "domainctl": "domainctl",
+ "Protokoll, Schein, Formular, Plan oder Mail anlegen": "Tutanak, fiş, form, plan veya e-posta oluştur",
+ "Reicht den gespeicherten Entwurf zur Prüfung ein": "Kaydedilen taslağı incelemeye gönderir",
+ "Gespeichert – als Entwurf. Zur Prüfung: Menüband, Gruppe „Datei“.": "Taslak olarak kaydedildi. İncelemeye göndermek için: şerit, “Dosya” grubu.",
+ "Bitte zuerst speichern.": "Lütfen önce kaydedin.",
+ "Etiketten legst du bei der Etikettenart an, Folien im Infobildschirm.": "Etiketler etiket türünde, slaytlar bilgi ekranında oluşturulur.",
+ "Zum Anlegen fehlt dir das Recht „Formulare erstellen“.": "Belge oluşturmak için “Form oluşturma” yetkiniz yok.",
+ "Dokument angelegt.": "Belge oluşturuldu.",
+ "Zur Prüfung eingereicht.": "İncelemeye gönderildi.",
+ "Zurück an den Entwurf gegeben.": "Taslağa geri gönderildi.",
+ "Freigegeben.": "Onaylandı.",
+ "Dir fehlt das Recht „Formulare erstellen“ für dieses Dokument.": "Bu belge için “Form oluşturma” yetkiniz yok.",
+ "Du hast diese Revision bearbeitet oder eingereicht. Eine zweite Person muss sie freigeben.": "Bu revizyonu siz düzenlediniz veya gönderdiniz. İkinci bir kişinin onaylaması gerekir."
 }
