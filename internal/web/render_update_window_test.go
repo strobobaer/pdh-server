@@ -40,8 +40,8 @@ func TestRenderDuringUpdate(t *testing.T) {
 			}
 		}
 		p, f := render()
-		if !strings.Contains(p.Body.String(), "Template-Fehler") || !strings.Contains(p.Body.String(), "davor") {
-			t.Fatalf("echter Fehler nicht sichtbar (%q): %s", disk, p.Body.String())
+		if p.Code != http.StatusInternalServerError || !strings.Contains(p.Body.String(), "Template-Fehler") || strings.Contains(p.Body.String(), "davor<") || strings.Contains(p.Body.String(), "<main>") {
+			t.Fatalf("echter Fehler: nur die Meldung mit 500 erwartet (%q): %d %s", disk, p.Code, p.Body.String())
 		}
 		if !strings.Contains(f.Body.String(), "FeldDerNeuenVersion") {
 			t.Fatalf("Teilseite verschluckt den echten Fehler: %s", f.Body.String())

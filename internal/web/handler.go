@@ -2269,10 +2269,11 @@ func (h *Handler) render(w http.ResponseWriter, tmpl string, data interface{}) {
 		renderUpdating(w)
 		return
 	}
-	_, _ = w.Write(page.Bytes())
 	if err3 != nil {
 		http.Error(w, "Template-Fehler: "+err3.Error(), 500)
+		return
 	}
+	_, _ = w.Write(page.Bytes())
 }
 
 // renderUpdateRunning: Die Datei VERSION auf der Platte weicht vom laufenden Programm ab – die Seitendateien sind schon
