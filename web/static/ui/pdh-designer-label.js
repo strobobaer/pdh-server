@@ -305,7 +305,7 @@
   function build(els) {
     if (api) api.destroy();
     var kdoc = { schema: 1, page: { w: size.w, h: size.h, unit: 'mm' }, pages: [{ id: 'p1', bg: '#ffffff', body: toKern(els, B.fields) }] };
-    api = K.create(canvas, { doc: kdoc, page: { w: size.w, h: size.h, unit: 'mm' }, types: TYPES, rotate: 'quarter', snap: true, step: 0.5 });
+    api = K.create(canvas, { doc: kdoc, page: { w: size.w, h: size.h, unit: 'mm' }, types: TYPES, rotate: 'quarter', snap: true, step: 0.1 });
     api.on('select', function () { render(); });
     api.on('change', function (e) {
       if (e && (e.kind === 'commit' || e.kind === 'restore')) { setDirty(true); refreshValues(); fieldList(); schedulePreview(); if (e.kind === 'restore') render(); }
