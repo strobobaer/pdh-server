@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"bytes"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -97,6 +98,10 @@ func TestSubtotalValues(t *testing.T) {
 		{[]string{"", "–"}, "–"},
 		{[]string{"2 Stk.", "viele"}, "–"},
 		{[]string{"45min", "2 Stk."}, "–"},
+		// große und kleine Anteile zusammen: nichts geht verloren (float64 rundete hier)
+		{[]string{"900000000000 Stk.", "0.000001 Stk."}, "900000000000.000001 Stk."},
+		{[]string{"100000000000,000001 l", "100000000000,000001 l"}, "200000000000,000002 l"},
+		{[]string{"0.1", "0.2", "-0.3"}, "0"},
 	} {
 		if got := subtotal(c.in); got != c.want {
 			t.Errorf("subtotal(%q) = %q, erwartet %q", c.in, got, c.want)
@@ -160,4 +165,60 @@ func TestPageCondition(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+// Kappt die Datensatzgrenze eine Gruppe, steht ihre Zwischensumme (über alle Datensätze) trotzdem da, gekennzeichnet.
+func TestGroupedRepeatLimitKeepsSubtotal(t *testing.T) {
+	tpl := Template{Margin: 15, Body: []Element{
+		{Type: ElRepeat, Source: "parts", W: 30, H: 5, Cols: 6, GroupBy: "name", GroupSum: "qty", Columns: []Column{{Key: "name"}, {Key: "qty"}}},
+		{Type: ElText, Text: "{qty}", W: 25, H: 4},
+	}}
+	parts := func(a, b int) Data {
+		var tab Table
+		for i := range a + b {
+			name := "A"
+			if i >= a {
+				name = "B"
+			}
+			tab.Rows = append(tab.Rows, Row{Cells: map[string]string{"name": name, "qty": "1 Stk."}})
+		}
+		return Data{Tables: map[string]Table{"parts": tab}}
+	}
+	cut := "Summe A: " + strconv.Itoa(MaxRepeatRecords+10) + " Stk. (samt nicht gedruckter Einträge)"
+	full := "Summe A: " + strconv.Itoa(MaxRepeatRecords) + " Stk."
+	for _, c := range []struct {
+		a, b int
+		want string
+	}{{MaxRepeatRecords + 10, 3, cut}, {MaxRepeatRecords, 3, full}} {
+		d := parts(c.a, c.b)
+		list, _ := traced(t, tpl, d)
+		find(t, list, c.want)
+		if has(list, "Summe B") || !has(list, "weitere Einträge nicht gedruckt") {
+			t.Fatalf("a=%d: Rest falsch", c.a)
+		}
+		if out := officeAll(Office(tpl, d, Stamp{}).Body); !strings.Contains(out, c.want+"|") || strings.Contains(out, "Summe B") {
+			t.Fatalf("a=%d: Word/Excel ohne %q", c.a, c.want)
+		}
+	}
+	// Die Tabelle hat keine Datensatzgrenze: sie druckt alles samt beider Summen.
+	table := Template{Margin: 15, Body: []Element{{Type: ElTable, Source: "parts", W: 80, H: 10, GroupBy: "name", GroupSum: "qty",
+		Columns: []Column{{Key: "name", W: 50}, {Key: "qty", W: 30}}}}}
+	list, _ := traced(t, table, parts(MaxRepeatRecords+10, 3))
+	find(t, list, "Summe A")
+	find(t, list, "Summe B")
+	find(t, list, "3 Stk.")
+}
+
+// Dasselbe an der Seitengrenze: was nicht mehr gedruckt wird, fehlt nicht in der Summe.
+func TestGroupedRepeatPageLimitKeepsSubtotal(t *testing.T) {
+	var tab Table
+	for range MaxRepeatPages + 50 {
+		tab.Rows = append(tab.Rows, Row{Cells: map[string]string{"name": "A", "qty": "1 Stk."}})
+	}
+	tpl := Template{Margin: 15, Body: []Element{
+		{Type: ElRepeat, Source: "parts", W: 80, H: 200, GroupBy: "name", GroupSum: "qty", Columns: []Column{{Key: "name"}, {Key: "qty"}}},
+		{Type: ElText, Text: "{qty}", W: 25, H: 4},
+	}}
+	list, _ := traced(t, tpl, Data{Tables: map[string]Table{"parts": tab}})
+	find(t, list, "Summe A: "+strconv.Itoa(MaxRepeatPages+50)+" Stk. (samt nicht gedruckter Einträge)")
 }

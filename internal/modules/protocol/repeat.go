@@ -115,6 +115,15 @@ func overlay(base map[string]string, keys []string, row Row) map[string]string {
 	return m
 }
 
+// cutFooter: die Zwischensumme einer Gruppe, von der nicht alle Einträge gedruckt werden; sie zählt trotzdem alle.
+func cutFooter(footer string) string {
+	const mark = " (samt nicht gedruckter Einträge)"
+	if strings.HasSuffix(footer, mark) {
+		return footer
+	}
+	return footer + mark
+}
+
 func restNote(n int) string {
 	return "… " + strconv.Itoa(n) + " weitere Einträge nicht gedruckt."
 }
@@ -383,9 +392,12 @@ func (r *renderer) repeat(e Element) {
 		started = true
 		return true
 	}
-	for _, row := range repeatRows(t) {
+	rows := repeatRows(t)
+	stop := len(rows) // erste Zeile, die an der Seitengrenze nicht mehr gedruckt wurde
+	for i, row := range rows {
 		if row.Sum {
 			if !flush() || !foot(row.footer) {
+				stop = i
 				break
 			}
 			continue
@@ -393,6 +405,7 @@ func (r *renderer) repeat(e Element) {
 		if row.Group != "" {
 			// eine Reihe davor zuerst
 			if len(line) > 0 && !flush() {
+				stop = i
 				break
 			}
 			heads = append(heads, row.Group)
@@ -404,12 +417,20 @@ func (r *renderer) repeat(e Element) {
 		r.fields = base
 		lineH = max(lineH, h)
 		if len(line) == cols && !flush() {
+			stop = i
 			break
 		}
 	}
 	flush()
 	if done < total {
 		r.y += 1
+		// die Zwischensumme der angeschnittenen Gruppe fehlt sonst
+		for _, row := range rows[stop:] {
+			if row.Sum {
+				note(cutFooter(row.footer))
+				break
+			}
+		}
 		note(restNote(total - done))
 	}
 }
@@ -426,7 +447,7 @@ func repeatRows(t Table) []Row {
 		out = append(out, rows[:n]...)
 		empty += n
 	}
-	for _, row := range t.Rows {
+	for i, row := range t.Rows {
 		if row.Sum {
 			if row.footer != "" { // folgt immer auf einen Datensatz
 				out = append(out, row)
@@ -449,6 +470,20 @@ func repeatRows(t Table) []Row {
 		}
 		out = append(out, row)
 		if seen++; seen == MaxRepeatRecords {
+			// endet die Grenze in einer Gruppe, gehört deren Zwischensumme trotzdem dazu
+			cut := false
+			for _, rest := range t.Rows[i+1:] {
+				if rest.Group != "" {
+					break
+				}
+				if rest.footer != "" {
+					if cut {
+						rest.footer = cutFooter(rest.footer)
+					}
+					return append(out, rest)
+				}
+				cut = cut || !rest.Sum
+			}
 			return out
 		}
 	}

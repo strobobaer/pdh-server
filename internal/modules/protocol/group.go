@@ -6,7 +6,7 @@ package protocol
 
 import (
 	"fmt"
-	"math"
+	"math/big"
 	"regexp"
 	"strconv"
 	"strings"
@@ -28,11 +28,11 @@ var (
 )
 
 // subtotal: die Summe gedruckter Werte – Dauern („1h 05min“) oder Mengen mit Einheit („2 Stk.“, je Einheit getrennt).
-// Leere Werte zählen nicht. Lässt sich ein Wert nicht lesen, steht „–“ da statt einer falschen Summe.
+// Gerechnet wird mit Brüchen (exakt, ohne Rundung). Leere Werte zählen nicht. Lässt sich ein Wert nicht lesen, steht „–“ da statt einer falschen Summe.
 func subtotal(values []string) string {
 	const none = "–"
 	minutes, durations := 0, 0
-	sums := map[string]float64{}
+	sums := map[string]*big.Rat{}
 	var units []string
 	comma := false
 	for _, v := range values {
@@ -52,14 +52,15 @@ func subtotal(values []string) string {
 			return none
 		}
 		comma = comma || strings.Contains(m[1], ",")
-		n, err := strconv.ParseFloat(strings.Replace(m[1], ",", ".", 1), 64)
-		if err != nil {
+		n, ok := new(big.Rat).SetString(strings.Replace(m[1], ",", ".", 1))
+		if !ok {
 			return none
 		}
-		if _, ok := sums[m[2]]; !ok {
+		if sums[m[2]] == nil {
+			sums[m[2]] = new(big.Rat)
 			units = append(units, m[2])
 		}
-		sums[m[2]] += n
+		sums[m[2]].Add(sums[m[2]], n)
 	}
 	switch {
 	case durations > 0 && len(units) == 0:
@@ -69,7 +70,8 @@ func subtotal(values []string) string {
 	}
 	parts := make([]string, len(units))
 	for i, u := range units {
-		n := strconv.FormatFloat(math.Round(sums[u]*1e6)/1e6, 'f', -1, 64)
+		// höchstens 6 Nachkommastellen je Wert (quantityRe), so ist auch die Summe genau
+		n := strings.TrimRight(strings.TrimRight(sums[u].FloatString(6), "0"), ".")
 		if comma {
 			n = strings.Replace(n, ".", ",", 1)
 		}
