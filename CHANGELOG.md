@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.463] – 2026-12-27
+
+### Neu
+
+- Schnittstelle zu domainctl (Verwaltung → Abgleich mit domainctl, Vorgabe aus): domainctl kann Benutzer lesen, als Kopie anlegen, verknüpfen, ändern und sperren.
+- Neuer Zustand „Kopie“: Das Konto kann sich nirgends anmelden, erscheint in keiner Auswahl und sein Nextcloud-Konto bleibt unberührt, bis es in der Benutzerverwaltung freigeschaltet wird.
+- Widget „Abgleich mit domainctl“: wartende Kopien und verknüpfte Konten.
+
+### Sicherheit
+
+- Die Schnittstelle antwortet nur mit HTTPS und eigenem Schlüssel aus dem eigenen Netz oder über Tailscale, nie aus dem Internet oder über den Cloudflare-Tunnel.
+- Administratoren und alle Konten mit Verwaltungsrechten sind geschützt; domainctl kann sie nicht ändern und keine solche Rolle vergeben.
+- Neues Recht „Abgleich mit domainctl einrichten“ (zunächst nur Administratoren).
+
 ## [0.82.461] – 2026-12-27
 
 ### Neu
