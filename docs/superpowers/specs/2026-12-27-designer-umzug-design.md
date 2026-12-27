@@ -1,6 +1,6 @@
 # Alles im neuen Designer – Entwurf
 
-Stand 27.12.2026, gegen 0.82.459. Status: **zur Bestätigung**.
+Stand 27.12.2026, gegen 0.82.459. Status: **bestätigt 27.12.2026** (Richtung über die Standardvorlage).
 
 ## Ziel
 
@@ -62,7 +62,7 @@ Kleine Lücken:
 
 - Im Designer: neues Dokument anlegen, zur Prüfung geben, mit Grund zurückgeben, freigeben, Entwurf löschen –
   im Menüband, mit denselben Rechten und Regeln wie auf `/documents`.
-- Widget „Vorlagen: Entwürfe und offene Prüfungen“ (nur, was die Person sehen darf).
+- Das vorhandene Widget „Vorlagen in Arbeit“ führt in den Designer.
 
 ### Paket 3 – Sperren, Ableitungen, mehrere Seitengestaltungen
 

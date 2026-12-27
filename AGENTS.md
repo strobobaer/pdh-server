@@ -484,7 +484,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 
 19. **Alles in den neuen Designer** (Anwender 27.12.2026): alles, was heute nur der alte Editor kann (Ableitungen, mehrere Master,
     gesperrte Vorlagen, Prüfen/Freigeben …), zieht um; danach werden die alten Editoren nicht mehr benötigt. Dazu je Vorlagenart
-    mindestens eine Vorlage in Hoch- und Querformat, im neuen Designer. **Als Nächstes dran** (Anwender 27.12.: direkt nach dem Lageplan, vor Betriebsmittel Teil 2/3); Entwurf in Arbeit.
+    mindestens eine Vorlage in Hoch- und Querformat, im neuen Designer. **Als Nächstes dran** (Anwender 27.12.: vor Betriebsmittel Teil 2/3). Entwurf bestätigt 27.12.
+    (`2026-12-27-designer-umzug-design.md`, fünf Pakete); Bauplan Paket 1
+    (`plans/2026-12-27-designer-umzug-paket1.md`) wartet auf das Ja zum Bau.
 
 20. **Lageplan-Auswahl** (Entwurf `2026-12-27-lageplan-design.md`, bestätigt 27.12.): Stufe 1 mit 0.82.459 gebaut
     (Migration 532, `siteplan_*.go`, `pdh-siteplan*.js`); offen Browserprüfung (Zeichnen, Touch, kompakte Auswahl, Widget).
