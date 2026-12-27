@@ -53,7 +53,7 @@ func TestStocktakePagesStorno(t *testing.T) {
 		t.Errorf("ohne Recht storniert: %d %s", code, loc)
 	}
 	out := list(storner)
-	for _, want := range []string{form, `name="reason"`, "data-confirm=", "Grund (Pflicht)"} {
+	for _, want := range []string{form, `name="reason"`, "data-pdh-confirm=", "Grund (Pflicht)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("mit Recht: %q fehlt", want)
 		}
