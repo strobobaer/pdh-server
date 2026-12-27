@@ -7910,5 +7910,10 @@
  "Zweig": "Ramură",
  "Fälligkeit": "Scadență",
  "Die ersten 1000 Fristen werden gezeigt. Bitte weiter filtern.": "Sunt afișate primele 1000 de termene. Vă rugăm să filtrați mai mult.",
- "Keine Prüffristen mit diesem Filter.": "Niciun termen de verificare pentru acest filtru."
+ "Keine Prüffristen mit diesem Filter.": "Niciun termen de verificare pentru acest filtru.",
+ "Revisionen und Freigabe": "Revizii și aprobare",
+ "Revisionen, Prüfen und Freigeben": "Revizii, verificare și aprobare",
+ "Legt eine neue Revision an und öffnet sie im Designer": "Creează o revizie nouă și o deschide în designer",
+ "Im Designer bearbeitet": "Editat în designer",
+ "Diese Vorlage lässt sich gerade nicht im Designer bearbeiten.": "Acest șablon nu poate fi editat acum în designer."
 }

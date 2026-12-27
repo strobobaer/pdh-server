@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.457] – 2026-12-27
+## [0.82.458] – 2026-12-27
 
 ### Neu
 
@@ -23,6 +23,14 @@ im Kapitel „Versionen & Updates“ an.
 - Neues Recht „Betriebsmittel ansehen“: Es bekommt, wer Anlagen ansehen darf, in derselben Abteilung; Einzelverbote gelten weiter.
 - Neues Recht „Betriebsmittel: Administrator“: Es bekommt, wer Anlagen-Administrator ist, in derselben Abteilung.
 - Neues Anzeigerecht „Bereich Betriebsmittel anzeigen“: Es bekommt, wer den Bereich „Anlagen“ sieht.
+
+## [0.82.456] – 2026-12-27
+
+### Behoben
+- Den firmenweiten Kopf und Fuß kannst du im Design-Arbeitsplatz wieder bearbeiten: „Bearbeiten“ legt bei einer freigegebenen Vorlage selbst eine neue Revision an und öffnet sie im neuen Designer.
+
+### Geändert
+- „Bearbeiten“ gibt es so auch für freigegebene Protokolle, Scheine, Formulare, Schichtplan und Mails, die der neue Designer beherrscht; „Freigabe“ führt zu den Revisionen.
 
 ## [0.82.455] – 2026-12-27
 

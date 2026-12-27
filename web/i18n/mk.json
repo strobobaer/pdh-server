@@ -7910,5 +7910,10 @@
  "Zweig": "Гранка",
  "Fälligkeit": "Доспевање",
  "Die ersten 1000 Fristen werden gezeigt. Bitte weiter filtern.": "Прикажани се првите 1000 рокови. Филтрирајте повеќе.",
- "Keine Prüffristen mit diesem Filter.": "Нема рокови за проверка со овој филтер."
+ "Keine Prüffristen mit diesem Filter.": "Нема рокови за проверка со овој филтер.",
+ "Revisionen und Freigabe": "Ревизии и одобрување",
+ "Revisionen, Prüfen und Freigeben": "Ревизии, проверка и одобрување",
+ "Legt eine neue Revision an und öffnet sie im Designer": "Создава нова ревизија и ја отвора во дизајнерот",
+ "Im Designer bearbeitet": "Уредено во дизајнерот",
+ "Diese Vorlage lässt sich gerade nicht im Designer bearbeiten.": "Овој шаблон моментално не може да се уредува во дизајнерот."
 }

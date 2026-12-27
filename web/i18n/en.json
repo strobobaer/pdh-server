@@ -7910,5 +7910,10 @@
  "Zweig": "Branch",
  "Fälligkeit": "Due",
  "Die ersten 1000 Fristen werden gezeigt. Bitte weiter filtern.": "The first 1000 deadlines are shown. Please narrow the filter.",
- "Keine Prüffristen mit diesem Filter.": "No inspection deadlines match this filter."
+ "Keine Prüffristen mit diesem Filter.": "No inspection deadlines match this filter.",
+ "Revisionen und Freigabe": "Revisions and release",
+ "Revisionen, Prüfen und Freigeben": "Revisions, review and release",
+ "Legt eine neue Revision an und öffnet sie im Designer": "Creates a new revision and opens it in the designer",
+ "Im Designer bearbeitet": "Edited in the designer",
+ "Diese Vorlage lässt sich gerade nicht im Designer bearbeiten.": "This template cannot be edited in the designer right now."
 }
