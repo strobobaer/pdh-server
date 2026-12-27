@@ -8,6 +8,7 @@
 .mcp-prop{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-3);align-items:center;margin:0}
 .mcp-msg{border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm);background:var(--bg2)}
 .mcp-new{border:1px solid var(--ok);background:var(--ok-soft);border-radius:var(--r-m);padding:var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-2)}
+.mcp-prop .mcp-pw{width:auto;flex:0 1 220px;min-width:0}
 .mcp-key{display:flex;gap:var(--sp-2);flex-wrap:wrap}
 .mcp-key input{flex:1 1 260px;min-width:0;font-family:monospace}
 .mcp-code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font-family:monospace;font-size:var(--fs-sm);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3)}
@@ -180,7 +181,7 @@
   <i class="ti ti-{{if .Connector}}plug-connected{{else}}key{{end}}" aria-hidden="true"></i>
   <div class="mcp-name"><b>{{if $neu}}<a href="/mcp-zugang?zugang={{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</b>
     <span>{{.UserName}} · {{if .Connector}}{{t "Verbindung"}}{{else}}{{.Prefix}}…{{end}} · {{if .Setup}}{{t "Vorgänge"}}: {{end}}{{if .CanWrite}}<b>{{t "lesen und schreiben"}}</b>{{else}}{{t "nur lesen"}}{{end}}{{if .Setup}} · <b>{{t "Einrichten"}}: {{t "ja"}}</b>{{end}} · {{t "angelegt"}} {{.Created.Format "02.01.2006"}} · {{if .Revoked}}{{t "zurückgezogen"}}{{else if .Active}}{{t "gültig bis"}} {{.Expires.Format "02.01.2006"}}{{else}}{{t "abgelaufen"}}{{end}}{{if .LastUsed}} · {{t "zuletzt genutzt"}} {{.LastUsed.Format "02.01.2006 15:04"}}{{end}}</span></div>
-  {{if .Active}}<form method="post" action="/mcp-zugang/{{.ID}}/revoke" onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "Zugangsschlüssel zurückziehen? Programme damit verlieren sofort den Zugang."}}">{{if $neu}}<input type="hidden" name="zurueck" value="{{$zurueck}}">{{end}}<button type="submit" class="btn btn-small"><i class="ti ti-ban"></i> {{t "Zurückziehen"}}</button></form>{{end}}
+  {{if .Active}}<form method="post" action="/mcp-zugang/{{.ID}}/revoke" data-pdh-confirm="{{t "Zugangsschlüssel zurückziehen? Programme damit verlieren sofort den Zugang."}}">{{if $neu}}<input type="hidden" name="zurueck" value="{{$zurueck}}">{{end}}<button type="submit" class="btn btn-small"><i class="ti ti-ban"></i> {{t "Zurückziehen"}}</button></form>{{end}}
 </div>
 {{end}}{{end}}
 
@@ -208,7 +209,7 @@
   {{if .Confirmable}}<form method="post" action="/mcp-zugang/loeschen/{{.ID}}" data-pdh-confirm="{{t "Wirklich endgültig löschen? Das lässt sich nicht rückgängig machen."}}" class="mcp-prop">
     <input type="hidden" name="decision" value="delete">
     <label><input type="checkbox" name="sure" value="1" required> {{t "Ja, endgültig löschen"}}</label>
-    <label>{{t "Dein Kennwort"}} <input type="password" name="password" required autocomplete="new-password"></label>
+    <label>{{t "Dein Kennwort"}} <input type="password" class="form-input mcp-pw" name="password" required autocomplete="new-password"></label>
     <button type="submit" class="btn btn-small"><i class="ti ti-trash"></i> {{t "Endgültig löschen"}}</button></form>{{end}}
   <form method="post" action="/mcp-zugang/loeschen/{{.ID}}"><input type="hidden" name="decision" value="reject">
     <button type="submit" class="btn btn-small"><i class="ti ti-ban"></i> {{t "Ablehnen"}}</button></form>

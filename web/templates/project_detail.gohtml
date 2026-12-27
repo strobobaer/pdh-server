@@ -88,7 +88,7 @@
     {{end}}
   </ul>
   {{if .CanManageMembers}}
-  <form hx-post="/projects/{{.Project.ID}}/members" hx-target="#project-members-result" hx-swap="innerHTML" style="display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-3)">
+  <form {{if .NewFrame}}data-band-action {{end}}hx-post="/projects/{{.Project.ID}}/members" hx-target="#project-members-result" hx-swap="innerHTML" style="display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-3)">
     <select name="user_id" class="form-input" style="flex:1;min-width:0" required aria-label="{{t "Person in die Mitgliederliste aufnehmen"}}">
       <option value="">{{t "Person wählen …"}}</option>
       {{range .MemberOptions}}<option value="{{.ID}}">{{.Name}}</option>{{end}}

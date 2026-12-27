@@ -54,7 +54,7 @@
 
 {{/* Fortschritt eines laufenden Auftrags (Daten: ha.UpdateView). Lädt sich alle 5 s selbst nach. */}}
 {{define "maint-progress"}}
-<div id="ha-update-progress" class="vp-msg" role="status" hx-get="/admin/server-config?tab=dr" hx-trigger="every 5s" hx-select="#ha-update-progress" hx-target="this" hx-swap="outerHTML">
+<div id="ha-update-progress" class="vp-msg" role="status" hx-get="/admin/server-config?tab=dr" hx-trigger="every 5s [!document.documentElement.classList.contains('pdh-ask-open')]" hx-on::before-swap="if(document.documentElement.classList.contains('pdh-ask-open'))event.detail.shouldSwap=false" hx-select="#ha-update-progress" hx-target="this" hx-swap="outerHTML">
   <i class="ti ti-loader"></i> <b>{{if .RollingBack}}{{t "Update wird zurückgesetzt"}}{{else if eq .Phase "nachfrage"}}{{t "Update wartet auf Bestätigung"}}{{else if eq .Kind "os"}}{{t "Betriebssystem-Update läuft"}}{{else}}{{t "Update läuft"}}{{end}}</b>{{if and .ToVersion (ne .Phase "nachfrage")}} – {{.FromVersion}} → {{.ToVersion}}{{end}}
   <div class="vp-meta">{{.Text}}</div>
   <progress value="{{.Percent}}" max="100" style="width:100%;accent-color:var(--accent)">{{.Percent}} %</progress>
@@ -64,7 +64,7 @@
   {{if or (and .CanConfirm (eq .Phase "nachfrage")) (and .CanAbort (or (eq .Phase "nachfrage") (eq .Phase "vorbereiten") (eq .Phase "pruefen_vorher") (eq .Phase "countdown")))}}
   <div class="mb-act" style="display:flex;gap:6px;margin-top:8px">
     {{if and .CanConfirm (eq .Phase "nachfrage")}}<form method="post" action="/wartung/durchfuehren" data-pdh-confirm="{{t "Update jetzt durchführen?"}}"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-player-play"></i> {{t "Durchführen"}}</button></form>{{end}}
-    {{if .CanAbort}}<form method="post" action="/wartung/abbrechen" onsubmit="return confirm('{{if eq .Phase "nachfrage"}}{{t "Update absagen?"}}{{else}}{{t "Update abbrechen und zurücksetzen?"}}{{end}}')"><button class="btn btn-small" type="submit"><i class="ti ti-player-stop"></i> {{if eq .Phase "nachfrage"}}{{t "Absagen"}}{{else}}{{t "Abbrechen"}}{{end}}</button></form>{{end}}
+    {{if .CanAbort}}<form method="post" action="/wartung/abbrechen" data-pdh-confirm="{{if eq .Phase "nachfrage"}}{{t "Update absagen?"}}{{else}}{{t "Update abbrechen und zurücksetzen?"}}{{end}}"><button class="btn btn-small" type="submit"><i class="ti ti-player-stop"></i> {{if eq .Phase "nachfrage"}}{{t "Absagen"}}{{else}}{{t "Abbrechen"}}{{end}}</button></form>{{end}}
   </div>
   {{end}}
 </div>
@@ -108,6 +108,7 @@
   {{if .Status.Observe}}<div class="vp-msg err"><i class="ti ti-eye"></i> <b>Automatische Umschaltung: Beobachtung.</b> Fällt ein Server aus, meldet der Dienst nur, was er tun würde. „Rollen tauschen“ und „Übernahme erzwingen“ wirken echt{{if .HasMirror}}, der Datenbank-Spiegel läuft{{end}}.</div>{{else}}<div class="vp-msg err"><i class="ti ti-bolt"></i> <b>Automatische Umschaltung: echt.</b> Zugangsweg wird erst mit Teil 5 umgeschaltet – nach einer Übernahme ist das PDH nur unter der Adresse des neuen aktiven Knotens erreichbar.</div>{{end}}
   {{if and .HasMirror (not .Status.SwapTested)}}<div class="vp-msg"><i class="ti ti-list-check"></i> <b>Pflicht-Testumschaltung offen:</b> einmal „Rollen tauschen“ und zurück. Erst danach lässt sich die automatische Umschaltung auf „echt“ stellen.</div>{{else if .HasMirror}}<p class="vp-hint"><i class="ti ti-circle-check"></i> Pflicht-Testumschaltung erledigt.</p>{{end}}
   {{range .Status.Warnings}}<div class="vp-msg err"><i class="ti ti-alert-triangle"></i> {{.}}</div>{{end}}
+  {{if and $.NewFrame .Status.CatchUp}}<form method="post" action="/admin/server-config/ha/catch-up" data-pdh-confirm="{{t "Nur den passiven Server auf den Stand dieses Servers bringen?"}}"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-refresh"></i> {{t "Partner nachziehen"}}</button></form>{{end}}
   {{if .WitnessStale}}<div class="vp-msg err"><i class="ti ti-alert-triangle"></i> <b>{{.WitnessStale}}</b> – {{t "Der Zeuge hat das Update nicht mitgemacht. Befehl auf dem Zeugen-Rechner ausführen:"}}<span class="vp-cmd"><code class="vp-key">{{.WitnessCmd}}</code></span></div>{{end}}
   {{if .VersionDiff}}<p class="vp-hint">Nach einem PDH-Update auf dem zweiten Server und dem Zeugen-Rechner ausführen:{{if .UpdateCmd}}<span class="vp-cmd"><code class="vp-key">{{.UpdateCmd}}</code></span>{{else}} <code>sudo bash /opt/pdh-ha-src/scripts/pdh-ha-join.sh --update &lt;Commit&gt;</code> – den Commit zeigt <code>pdh-ha version</code> auf dem ersten Server.{{end}} Zeuge als Container: siehe Handbuch.</p>{{end}}
   {{if .Status.Blocked}}<div class="vp-msg err"><i class="ti ti-lock"></i> <b>Übernahme gesperrt: {{.Status.Blocked}}</b><br>Die Automatik übernimmt solange nicht. Fällt der aktive Server sicher aus, hilft „Übernahme erzwingen“.</div>{{end}}
@@ -128,7 +129,7 @@
     {{if .CanJoinNode}}<form method="post" action="/admin/server-config/ha/join-code"><input type="hidden" name="role" value="node"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-key"></i> Beitrittscode: zweiter Server</button></form>{{end}}
     {{if .CanJoinWitness}}<form method="post" action="/admin/server-config/ha/join-code"><input type="hidden" name="role" value="witness"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-key"></i> Beitrittscode: Zeuge</button></form>{{end}}
     {{if .CanCommand}}<form method="post" action="/admin/server-config/ha/maintenance">{{if .Status.Maint}}<input type="hidden" name="on" value="0"><button class="btn btn-small" type="submit"><i class="ti ti-player-play"></i> Automatik an</button>{{else}}<input type="hidden" name="on" value="1"><button class="btn btn-small" type="submit"><i class="ti ti-player-pause"></i> Automatik aus (Wartung)</button>{{end}}</form>{{end}}
-    {{if .CanSwap}}<form method="post" action="/admin/server-config/ha/command"{{if $.NewFrame}} data-band-action{{end}}{{if .HasMirror}} onsubmit="return confirm('Rollen tauschen? Dateien werden erst mit Teil 6 gespiegelt – auf dem anderen Knoten fehlen neue Anhänge.')"{{end}}><input type="hidden" name="cmd" value="swap"><button class="btn btn-small" type="submit"><i class="ti ti-arrows-exchange"></i> Rollen tauschen</button></form>{{end}}
+    {{if .CanSwap}}<form method="post" action="/admin/server-config/ha/command"{{if $.NewFrame}} data-band-action{{end}}{{if .HasMirror}} data-pdh-confirm="Rollen tauschen? Dateien werden erst mit Teil 6 gespiegelt – auf dem anderen Knoten fehlen neue Anhänge."{{end}}><input type="hidden" name="cmd" value="swap"><button class="btn btn-small" type="submit"><i class="ti ti-arrows-exchange"></i> Rollen tauschen</button></form>{{end}}
   </div>
 
   {{if .HasPeers}}

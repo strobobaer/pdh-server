@@ -272,7 +272,7 @@ func TestRibbonActionsStock(t *testing.T) {
 
 func TestRecPostKeepsDefaultQuestion(t *testing.T) {
 	js := uiFile(t, "pdh-frame.js")
-	if !strings.Contains(js, "window.confirm(question || T('Vorgang endgültig löschen?'))") {
+	if !strings.Contains(js, "ask(question || T('Vorgang endgültig löschen?'))") {
 		t.Error("recPost fällt ohne Rückfrage nicht auf die Standardfrage zurück")
 	}
 	if !strings.Contains(actionBody(t, js, "rec-post"), "recPost(arg") {

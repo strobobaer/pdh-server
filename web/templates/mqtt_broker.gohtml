@@ -143,7 +143,7 @@ async function mqttCheckPost(path, fields){
 }
 async function mqttCheckAct(btn){
   const d = btn.dataset, box = document.getElementById('mqtt-checklist');
-  if(d.confirm && !confirm(d.confirm)) return;
+  if(d.confirm && !(await pdhConfirm(d.confirm))) return;
   btn.disabled = true;
   let out = {};
   try{

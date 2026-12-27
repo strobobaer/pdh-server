@@ -7,6 +7,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"pdh/internal/modules/attachments"
+	"pdh/pkg/database"
 )
 
 type Status string
@@ -222,11 +225,35 @@ func nullDate(s string) interface{} {
 // infrastructure.construction_project_id, ON DELETE RESTRICT, Migration 259).
 var ErrHasConstruction = errors.New("Das Projekt hat Anlagen im Bau – erst den Projektmodus beenden.")
 
+// Delete löscht das Projekt samt seinen Anhängen; die Dateien fallen erst nach dem Commit.
 func (r *Repository) Delete(ctx context.Context, id string) error {
-	_, err := r.db.Exec(ctx, `DELETE FROM projects WHERE id=$1`, id)
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // nach Commit ohne Wirkung
+	// Kein neuer Anhang zwischen Löschen und Commit (attachments.Save prüft danach, ob es das Projekt noch gibt).
+	if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '3s'`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `LOCK TABLE attachments IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+		return database.Refused(err)
+	}
+	_, err = tx.Exec(ctx, `DELETE FROM projects WHERE id=$1`, id)
 	var pe *pgconn.PgError
 	if errors.As(err, &pe) && (pe.Code == "23503" || pe.Code == "23001") && pe.ConstraintName == "infrastructure_construction_project_id_fkey" {
 		return ErrHasConstruction
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	removed, err := attachments.DeleteRecordRows(ctx, tx, "project", id)
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	attachments.RemoveFiles(ctx, r.db, removed)
+	return nil
 }

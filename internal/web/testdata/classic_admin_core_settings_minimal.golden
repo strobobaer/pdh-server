@@ -67,7 +67,7 @@
 </button>
 
       </form>
-      <form method="POST" action="/core/settings/install-update" onsubmit="return confirm(&#34;Update vom GitHub-Branch main herunterladen und installieren? Der Dienst wird dabei neu gestartet.&#34;)">
+      <form method="POST" action="/core/settings/install-update" data-pdh-confirm="Update vom GitHub-Branch main herunterladen und installieren? Der Dienst wird dabei neu gestartet.">
         <button class="btn btn-primary" type="submit" disabled title="Update-Agent nicht bereit oder kein Update verfügbar"><i class="ti ti-download"></i> Update installieren</button>
       </form>
     </div>

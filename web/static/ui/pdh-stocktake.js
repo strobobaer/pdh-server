@@ -359,16 +359,19 @@
       if (open.length) { say('warn', fill(T('Noch nicht gezählt: %d Zeile(n). Gebucht wird erst, wenn alle gezählt sind.'), open.length)); jump(open[0]); return; }
       if (loose) { say('warn', loose.querySelector('.mb-w').textContent); jump(loose); return; }
       var n = rs.filter(function (tr) { return parse(tr.dataset.ist) !== soll(tr); }).length;
-      if (!window.confirm(n ? fill(T('%d Korrektur(en) buchen und die Inventur abschließen?'), n) : T('Alles stimmt. Inventur abschließen?'))) return;
-      if (typed()) return;
-      lock(true);
-      say('busy', T('Buche …'));
-      call('/book', {}).then(leave).catch(function (e) {
-        // es fehlen Bestätigungen: mit Grund lässt sich trotzdem buchen (steht dann im Protokoll)
-        var why = e.unconfirmed ? String(window.prompt(e.error) || '').trim() : '';
-        if (why.length >= 10) { call('/book', { reason: why }).then(leave).catch(failed); return; }
-        failed(e);
-      });
+      // Rückfrage im PDH-Fenster; ohne das Fenster (Logiktests) fragt der Browser
+      var q = n ? fill(T('%d Korrektur(en) buchen und die Inventur abschließen?'), n) : T('Alles stimmt. Inventur abschließen?');
+      (window.pdhConfirm ? window.pdhConfirm(q) : Promise.resolve(window.confirm(q))).then(function (yes) { if (yes && !typed()) send(); });
+    });
+  }
+  function send() {
+    lock(true);
+    say('busy', T('Buche …'));
+    call('/book', {}).then(leave).catch(function (e) {
+      // es fehlen Bestätigungen: mit Grund lässt sich trotzdem buchen (steht dann im Protokoll)
+      var why = e.unconfirmed ? String(window.prompt(e.error) || '').trim() : '';
+      if (why.length >= 10) { call('/book', { reason: why }).then(leave).catch(failed); return; }
+      failed(e);
     });
   }
   function failed(e) { if (e.unsure) unsure(); else unlock(e); }

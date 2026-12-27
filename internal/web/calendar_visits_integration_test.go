@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"pdh/internal/core/duedate"
 	"pdh/internal/core/users"
 	"pdh/internal/modules/maintenance"
 )
@@ -241,9 +242,18 @@ func TestVisitStaffAndReset(t *testing.T) {
 	if w := f.postJSON(f.editA, f.roleEditA, f.h.MaintenanceVisitResetWeb, "/maintenance/visits/"+v.ID+"/reset", v.ID, `{}`); w.Code != http.StatusOK {
 		t.Fatalf("zurück zum Plan: %d %s", w.Code, w.Body.String())
 	}
+	want := v.CalcDay // fällt der gerechnete Tag auf einen freien Tag, gilt der Arbeitstag davor
+	for i := 0; i < 20; i++ {
+		fe, err := duedate.Check(ctx, f.pool, want, nil, time.Now())
+		f.must(err)
+		if fe == nil {
+			break
+		}
+		want = want.AddDate(0, 0, -1)
+	}
 	for _, x := range f.visits(pa) { // Kennungen können sich beim Neurechnen ändern
 		if x.CalcDay.Equal(v.CalcDay) {
-			if !x.Day.Equal(x.CalcDay) || x.DateManual || x.StaffManual || x.AssignedTo == nil || *x.AssignedTo != f.person || x.GroupID != nil {
+			if x.Day.Format(dayISO) != want.Format(dayISO) ||x.DateManual || x.StaffManual || x.AssignedTo == nil || *x.AssignedTo != f.person || x.GroupID != nil {
 				t.Errorf("nach „Zurück zum Plan“: %+v", x)
 			}
 			return

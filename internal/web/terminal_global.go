@@ -278,6 +278,7 @@ type terminalSlideJSON struct {
 	Plan         *planSlideData               `json:"plan,omitempty"`       // Planungsfolien (plan_*)
 	Tasks        *tasksSlideData              `json:"tasks,omitempty"`      // Aufgabenfolie
 	Year         *projectsYearData            `json:"year,omitempty"`       // Projekt-Jahresband
+	Milestones   *msSlideData                 `json:"ms,omitempty"`         // Meilensteine eines Projekts
 	Lives        map[string]terminalSlideJSON `json:"lives,omitempty"`      // Live-Objekte einer frei gestalteten Folie je Objektkennung
 	Values       map[string]slideValueJSON    `json:"values,omitempty"`     // Messwerte einer frei gestalteten Folie je Objektkennung
 	Doc          json.RawMessage              `json:"doc,omitempty"`        // frei gestaltete Folie (Art dokument): Objekte in Prozent der Folie

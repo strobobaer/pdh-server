@@ -56,6 +56,7 @@ var slideKindLabels = map[string]string{
 	slideKindPlanShifts: "Schichtplan", slideKindPlanAbsences: "Abwesenheiten",
 	slideKindPlanDuties: "Dienste und Bereitschaft", slideKindPlanMaint: "Wartungsplanung",
 	slideKindTasks: "Aufgaben", slideKindProjectsYear: "Projekte im Jahresband",
+	slideKindMilestones: "Meilensteine eines Projekts",
 }
 
 var slideNotices = map[string]string{
@@ -105,6 +106,7 @@ type terminalSlideFormData struct {
 	NoStatsUsers []string
 	Dashboards   []grafanaDashboard // vorhandene Grafana-Dashboards (Statistik-Kacheln) als Vorschläge
 	Departments  []slideDeptOption  // Abteilungen zur Auswahl (Planungsfolien)
+	Projects   []protoOption
 	ShiftPlans   []shiftPlanChoice  // Pläne zur Auswahl (Folie Schichtplan)
 	Rules        []slideRuleView    // Anzeigezeiten der Folie (D6)
 	RuleErr      string
@@ -191,6 +193,17 @@ func (h *Handler) TerminalSlidesPage(w http.ResponseWriter, r *http.Request) {
 			}
 		case slideKindTasks:
 			v.Summary = taskRangeLabel(time.Now(), s.TaskRange, s.TaskUntil) + " · " + slideDeptSummary(len(s.DepartmentIDs))
+		case slideKindMilestones:
+			var name string
+			var board bool
+			if h.db != nil && h.db.QueryRow(r.Context(), "SELECT name, milestone_board FROM projects WHERE id = NULLIF($1, '')::uuid", s.ProjectID).Scan(&name, &board) == nil && board {
+				v.Summary = "Freigegebenes Projekt"
+				if h.canViewRec(r, "project", s.ProjectID) {
+					v.Summary = name
+				}
+			} else {
+				v.Summary = "Projekt nicht freigegeben – die Folie entfällt"
+			}
 		case slideKindProjectsYear:
 			v.Summary = yearModeLabel(time.Now(), s.YearMode) + " · " + slideDeptSummary(len(s.DepartmentIDs))
 			if s.OnlyActive {
@@ -203,7 +216,7 @@ func (h *Handler) TerminalSlidesPage(w http.ResponseWriter, r *http.Request) {
 			case n == 1:
 				v.Summary = "1 Anlage"
 			default:
-				v.Summary = fmt.Sprintf("%d Anlagen", n)
+				v.Summary = maintPlural(n, "Anlage", "Anlagen")
 			}
 			var what []string
 			if s.ShowFaults {
@@ -326,7 +339,7 @@ func slideInfraSummary(n int) string {
 	case 1:
 		return "1 Anlage"
 	}
-	return fmt.Sprintf("%d Anlagen", n)
+	return maintPlural(n, "Anlage", "Anlagen")
 }
 
 // slideInfraFromForm liest die Anlagenauswahl (infra_ids, kommagetrennt, ohne Doppelte).
@@ -393,6 +406,9 @@ func (h *Handler) slideFormPage(w http.ResponseWriter, r *http.Request, s termin
 	}
 	if (slideIsPlan(s.Kind) || slideIsWork(s.Kind)) && h.db != nil {
 		d.Departments = h.slideDeptOptions(r.Context(), s.DepartmentIDs)
+	}
+	if (s.Kind == slideKindMilestones || h.newFrameFor(r)) && h.db != nil && h.projects != nil {
+		d.Projects = h.slideProjectOptions(r, s.ProjectID)
 	}
 	if h.db != nil {
 		d.ShiftPlans = h.shiftPlanOptions(r.Context(), normShiftPlanID(s.ShiftPlanID))
@@ -503,6 +519,8 @@ func slideFromRequest(w http.ResponseWriter, r *http.Request) (terminalSlide, st
 	case slideKindStatsFaults, slideKindStatsTickets, slideKindStatsSetup, slideKindStatsDown:
 		s.StatsDays, _ = strconv.Atoi(r.FormValue("stats_days"))
 		s.InfraIDs, msg = slideInfraFromForm(r, msg)
+	case slideKindMilestones:
+		s.ProjectID = strings.TrimSpace(r.FormValue("project_id"))
 	case slideKindTasks, slideKindProjectsYear:
 		s.TaskRange = strings.TrimSpace(r.FormValue("task_range"))
 		s.TaskUntil = parseFormDate(r.FormValue("task_until"))
@@ -608,6 +626,9 @@ func (h *Handler) TerminalSlideSaveWeb(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, pgx.ErrNoRows):
 			http.NotFound(w, r)
 		case errors.Is(err, errSlideNeedsImage):
+			s.Image = nil
+			h.slideFormPage(w, r, s, isNew, false, err.Error(), http.StatusUnprocessableEntity)
+		case errors.Is(err, errSlideNeedsProject):
 			s.Image = nil
 			h.slideFormPage(w, r, s, isNew, false, err.Error(), http.StatusUnprocessableEntity)
 		case errors.Is(err, errShiftPlanGone):

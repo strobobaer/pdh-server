@@ -254,6 +254,49 @@ func loadListConstruction(h *Handler, ctx context.Context, uid string, _ WidgetI
 	return out, nil
 }
 
+// loadListHandover: die Anlagen im Bau der Sicht (wie „Anlagen im Bau“) mit den offenen Punkten der
+// Prüfliste; wer übergeben darf, kommt direkt zur Übergabe, sonst zu den Nachweisen.
+func loadListHandover(h *Handler, ctx context.Context, uid string, inst WidgetInstance, can func(string) bool) (any, error) {
+	v, err := loadListConstruction(h, ctx, uid, inst, can)
+	items, _ := v.([]listItem)
+	if err != nil || len(items) == 0 {
+		return items, err
+	}
+	r, err := h.areaRequest(ctx, uid, "infrastructure.view|infrastructure.edit")
+	if r == nil || err != nil {
+		return []listItem(nil), err
+	}
+	lang := h.requestLang(r)
+	for i := range items {
+		id := strings.TrimPrefix(items[i].URL, "/infrastructure/")
+		list, err := h.handoverChecks(r, h.db, lang, id)
+		if err != nil {
+			return nil, err
+		}
+		open := tr(lang, "bereit zur Übergabe")
+		if list.Open > 0 {
+			open = tr(lang, "%d offene Punkte", list.Open)
+		}
+		if list.Partial { // nicht alles sichtbar: nichts Vollständiges behaupten
+			if list.Open == 0 {
+				open = tr(lang, "soweit für dich sichtbar")
+			} else {
+				open += " · " + tr(lang, "soweit für dich sichtbar")
+			}
+		}
+		if items[i].Sub != "" {
+			open += " · " + items[i].Sub
+		}
+		items[i].Sub, items[i].Icon = open, "ti-transfer-in"
+		if h.constructionMayIn(r, id) {
+			items[i].URL += "?tab=master#handover"
+		} else {
+			items[i].URL += "?tab=checks"
+		}
+	}
+	return items, nil
+}
+
 // ── Labor ────────────────────────────────────────────────────
 
 // loadListLab: offene Prüfaufträge, der nächste Termin zuerst.

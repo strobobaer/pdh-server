@@ -3,12 +3,13 @@
 // Bestätigungsknopf mit passendem Verb. Ersetzt das Browserfenster confirm(), das ganz oben am Fensterrand steht.
 //
 // Aufrufe:
-//   pdhConfirm({title, text, ok, cancel, danger}) -> Promise<boolean>     (oder pdhConfirm('Frage?'))
+//   pdhConfirm({title, text, ok, cancel, danger}) -> Promise<boolean|null>  (oder pdhConfirm('Frage?'))
+//     true: Bestätigungsknopf, false: zweiter Knopf, null: ohne Knopf geschlossen (Escape) – immer „nicht tun“
 //   data-pdh-confirm="Titel? Beschreibung …" an Formular, Knopf oder Link (optional data-pdh-confirm-ok="Löschen",
 //     data-pdh-confirm-danger="1|0", data-pdh-confirm-title="…")
 //   hx-confirm="…" an htmx-Elementen (Ereignis htmx:confirm)
-//   window.confirm(…) in alten Inline-Handlern (onsubmit/onclick/onchange): wird abgefangen, das Fenster gezeigt und die
-//     Aktion nach „Ja“ erneut ausgelöst; ohne Ereignis (Zeitgeber o. Ä.) gilt das Browserfenster.
+//   onsubmit="return pdhSubmitAsk(event, '…?')", wenn die Frage erst beim Absenden feststeht.
+//   window.confirm bleibt das Browserfenster (sofortige Antwort); keine neuen Aufrufe (TestNoNewConfirmCalls).
 // Texte kommen über pdhT() aus dem Datenblock pdh-boot, das Logo aus PDH_BOOT.brandLogo – keine Vorlagen-Syntax hier.
 (function () {
   'use strict';
@@ -56,6 +57,8 @@
   }
 
   var queue = Promise.resolve();
+  var asked = null; // Element, nach dem das offene Fenster fragt
+  var held = new Map(); // währenddessen zurückgehaltene Lade-Antworten: Ziel → Abruf
 
   function ask(o) {
     var run = function () { return new Promise(function (resolve) { open(o, resolve); }); };
@@ -66,6 +69,7 @@
 
   function open(o, done) {
     var opener = document.activeElement;
+    asked = o.el || opener;
     var d = document.createElement('dialog');
     d.className = 'pdh-ask' + (o.danger ? ' pdh-ask-danger' : '');
     d.setAttribute('aria-labelledby', 'pdh-ask-title');
@@ -83,18 +87,20 @@
     var yes = document.createElement('button'); yes.type = 'button'; yes.className = 'btn ' + (o.danger ? 'btn-danger' : 'btn-primary'); yes.textContent = o.ok;
     bar.appendChild(no); bar.appendChild(yes); d.appendChild(bar);
     document.body.appendChild(d);
-    var result = false, finished = false;
+    var result = null, finished = false; // null: ohne Knopf geschlossen (Escape)
     var finish = function () {
       if (finished) return; finished = true;
+      asked = null;
       document.documentElement.classList.remove('pdh-ask-open');
       if (d.parentNode) d.parentNode.removeChild(d);
       try { if (opener && opener.focus && document.contains(opener)) opener.focus(); } catch (e) { /* Auslöser weg */ }
       done(result);
+      // Zurückgehaltenes nach der Antwort frisch holen (auch ein einmaliges Laden geht so nicht verloren)
+      if (held.size) setTimeout(replay, 0);
     };
     yes.addEventListener('click', function () { result = true; d.close(); });
     no.addEventListener('click', function () { result = false; d.close(); });
     d.addEventListener('close', finish);
-    d.addEventListener('cancel', function () { result = false; }); // Escape
     document.documentElement.classList.add('pdh-ask-open');
     if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
     (o.danger ? no : yes).focus();
@@ -129,6 +135,40 @@
   }
   // „Abbrechen“ melden: ein Speichern über das Menüband (pdh-save.js, pdh-settings.js) wartet sonst weiter
   function cancelled(el) { try { el.dispatchEvent(new Event('pdh:confirm-cancel', { bubbles: true })); } catch (e) { /* ohne Ereignisse */ } }
+  // Inzwischen neu geladen oder ersetzt: nichts ausführen, aber nicht still verschlucken
+  function notDone(el) {
+    cancelled(el.isConnected === false ? document : el);
+    if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('error', T('Nicht ausgeführt'));
+  }
+  // Dasselbe Formular mit demselben Knopf absenden; ein ersetzter Knopf würde requestSubmit werfen lassen
+  function send(f, sub) {
+    if (f.isConnected === false || (sub && (sub.isConnected === false || (sub.form !== undefined && sub.form !== f)))) { notDone(f); return; }
+    released.add(f);
+    try { if (f.requestSubmit) f.requestSubmit(sub || undefined); else f.submit(); } finally { released.delete(f); }
+  }
+  // Nachladende Karten (htmx) ersetzen das gefragte Element nicht, solange die Frage offen ist; der nächste Abruf holt es nach
+  document.addEventListener('htmx:beforeSwap', function (e) {
+    var t = e.detail && e.detail.target;
+    if (!(asked && t && t.contains && t.contains(asked))) return;
+    e.detail.shouldSwap = false;
+    var rc = e.detail.requestConfig;
+    if (rc && rc.elt && String(rc.verb).toLowerCase() === 'get') {
+      // Pfad ohne die angehängten Werte (die hängt htmx beim Auslöser selbst wieder an), Ziel und Austauschart wie beim ersten Mal
+      var again = { source: rc.elt, target: t, path: rc.path };
+      if (e.detail.etc && e.detail.etc.swapOverride) again.swap = e.detail.etc.swapOverride;
+      held.set(t, again);
+    }
+  });
+  function replay() {
+    var list = held; held = new Map();
+    if (!window.htmx) return;
+    list.forEach(function (a) {
+      if (a.source.isConnected === false || a.target.isConnected === false) return;
+      var ctx = { source: a.source, target: a.target };
+      if (a.swap) ctx.swap = a.swap;
+      window.htmx.ajax('GET', a.path, ctx);
+    });
+  }
   function holder(t) { return t && t.closest ? t.closest('[data-pdh-confirm]') : null; }
 
   document.addEventListener('submit', function (e) {
@@ -136,10 +176,11 @@
     if (!f || !f.getAttribute || !f.hasAttribute('data-pdh-confirm') || released.has(f)) return;
     e.preventDefault(); e.stopImmediatePropagation();
     var sub = e.submitter || null;
-    ask(optsFor(f, sub)).then(function (ok) {
+    var o = optsFor(f, sub);
+    o.el = f;
+    ask(o).then(function (ok) {
       if (!ok) { cancelled(f); return; }
-      released.add(f);
-      try { if (f.requestSubmit) f.requestSubmit(sub || undefined); else f.submit(); } finally { released.delete(f); }
+      send(f, sub);
     });
   }, true);
 
@@ -147,8 +188,11 @@
     var el = holder(e.target);
     if (!el || el.tagName === 'FORM' || released.has(el)) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    ask(optsFor(el, el)).then(function (ok) {
+    var o = optsFor(el, el);
+    o.el = el;
+    ask(o).then(function (ok) {
       if (!ok) return;
+      if (el.isConnected === false) { notDone(el); return; }
       released.add(el);
       try { el.click(); } finally { released.delete(el); }
     });
@@ -171,29 +215,26 @@
       var label = (el.textContent || '').replace(/\s+/g, ' ').trim();
       if (label && label.length <= 24 && !/^(ok|ja|weiter)$/i.test(label)) d.ok = label;
     }
-    ask(d).then(function (ok) { if (ok) e.detail.issueRequest(true); else cancelled(el); });
+    d.el = el;
+    ask(d).then(function (ok) {
+      if (!ok) cancelled(el);
+      else if (el && el.isConnected === false) notDone(el);
+      else e.detail.issueRequest(true);
+    });
   });
 
-  // ---- window.confirm in alten Inline-Handlern -------------------------------------------------------------------------
-  var nativeConfirm = typeof window.confirm === 'function' ? window.confirm.bind(window) : null;
-  var pass = null;
-  window.confirm = function (msg) {
-    msg = String(msg == null ? '' : msg);
-    if (pass !== null && pass === msg) { pass = null; return true; }
-    var ev = window.event;
-    var el = ev && (ev.currentTarget || ev.target);
-    if (!ev || !el || !ev.type || !el.dispatchEvent) return nativeConfirm ? nativeConfirm(msg) : false;
-    var sub = ev.submitter || null, type = ev.type, init = ev;
-    var d = describe(msg, {});
-    if (sub) { var lb = (sub.textContent || '').replace(/\s+/g, ' ').trim(); if (lb && lb.length <= 24) d.ok = lb; }
-    ask(d).then(function (ok) {
-      if (!ok) return;
-      pass = msg;
-      try {
-        if (type === 'submit' && el.requestSubmit) el.requestSubmit(sub || undefined);
-        else if (type === 'click' && el.click) el.click();
-        else el.dispatchEvent(new init.constructor(type, init));
-      } finally { pass = null; }
+  // ---- Formulare, deren Frage erst beim Absenden feststeht: onsubmit="return pdhSubmitAsk(event, '…?')" ----------------
+  // Leere Frage: nichts zu fragen. Nach „Ja“ wird dasselbe Formular mit demselben Knopf abgesendet.
+  window.pdhSubmitAsk = function (e, msg) {
+    var f = e.target;
+    if (!msg || released.has(f)) return true;
+    e.preventDefault(); e.stopImmediatePropagation();
+    var sub = e.submitter || null;
+    var o = describe(String(msg), { ok: sub ? (sub.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 24) : '' });
+    o.el = f;
+    ask(o).then(function (ok) {
+      if (!ok) { cancelled(f); return; }
+      send(f, sub);
     });
     return false;
   };

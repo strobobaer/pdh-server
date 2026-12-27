@@ -26,7 +26,7 @@ func liveOf(s terminalSlide) protocol.Live {
 		Kind: s.Kind, Title: s.Title, Body: s.Body, InfraIDs: s.InfraIDs, ShowFaults: s.ShowFaults, ShowTickets: s.ShowTickets,
 		StatsDays: s.StatsDays, URL: s.URL, ReloadMinutes: s.ReloadMinutes, PlanRange: s.PlanRange, PlanDays: s.PlanDays,
 		DepartmentIDs: s.DepartmentIDs, ShiftPlanID: s.ShiftPlanID, TaskRange: s.TaskRange, TaskUntil: s.TaskUntil,
-		YearMode: s.YearMode, OnlyActive: s.OnlyActive,
+		YearMode: s.YearMode, OnlyActive: s.OnlyActive, ProjectID: s.ProjectID,
 	}
 }
 
@@ -36,6 +36,7 @@ func applyLive(s *terminalSlide, l protocol.Live) {
 	s.ShowFaults, s.ShowTickets, s.StatsDays, s.URL, s.ReloadMinutes = l.ShowFaults, l.ShowTickets, l.StatsDays, l.URL, l.ReloadMinutes
 	s.PlanRange, s.PlanDays, s.DepartmentIDs, s.ShiftPlanID = l.PlanRange, l.PlanDays, l.DepartmentIDs, l.ShiftPlanID
 	s.TaskRange, s.TaskUntil, s.YearMode, s.OnlyActive = l.TaskRange, l.TaskUntil, l.YearMode, l.OnlyActive
+	s.ProjectID = l.ProjectID
 }
 
 // slideDocName: Name des Dokuments – Titel der Folie (sonst die Art) und das Ende ihrer Kennung, damit er je Dokumentart

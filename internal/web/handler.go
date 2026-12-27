@@ -1012,6 +1012,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/protocols/{id}/release", h.ProtocolRelease)
 	r.Post("/protocols/{id}/send", h.ProtocolSend)
 	r.Post("/protocols/{id}/regenerate", h.ProtocolRegenerate)
+	r.Post("/protocols/{id}/texts", h.ProtocolTexts)
 	r.Post("/protocols/{id}/new-version", h.ProtocolNewVersion)
 	r.Post("/protocols/{id}/delete", h.ProtocolDelete)
 	// Formulare und Dokumente (documents.go)
@@ -1187,6 +1188,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/projects/{id}/milestones", h.MilestonesPaneWeb)
 	r.Get("/projects/{id}/milestones/{mid}/brief", h.MilestoneBriefWeb)
 	r.Post("/projects/{id}/milestones", h.MilestoneCreateWeb)
+	r.Post("/projects/{id}/milestones/board", h.MilestoneBoardWeb)
 	r.Post("/projects/{id}/milestones/{mid}", h.MilestoneUpdateWeb)
 	r.Post("/projects/{id}/milestones/{mid}/status", h.MilestoneStatusWeb)
 	r.Post("/projects/{id}/milestones/{mid}/move", h.MilestoneMoveWeb)
@@ -1442,6 +1444,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/time/{id}/edit-web", h.TimeEditWeb)
 	r.Post("/records/{refType}/{id}/people", h.RecordPeopleWeb) // war PUT, wird von Cloudflare/Nginx blockiert
 	r.Get("/records/{refType}/{id}/group-options", h.RecordGroupOptionsWeb)
+	r.Get("/records/{refType}/{id}/construction-assign", h.RecordConstructionAssignWeb) // Projektmodus: Nicht-Mitglieder
 	r.Post("/records/{refType}/{id}/group", h.RecordGroupWeb)                // war PUT, wird von Cloudflare/Nginx blockiert
 	r.Post("/records/{refType}/{id}/plant-stopped", h.RecordPlantStoppedWeb) // „Anlage steht“ (push.go)
 	// Push-Benachrichtigungen aufs Handy (push.go)
@@ -1599,6 +1602,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/ha/settings", h.HASettingsWeb)
 	r.Post("/admin/server-config/ha/window", h.HAWindowWeb) // Wartungsfenster (maint_window.go)
 	r.Post("/admin/server-config/ha/faulty-allow", h.HAFaultyAllowWeb)
+	r.Post("/admin/server-config/ha/catch-up", h.HACatchUpWeb) // nur den passiven Server nachziehen
 	r.Post("/admin/server-config/ha/mirror", h.HAMirrorWeb) // Datei-Spiegelung (ha_mirror.go)
 	r.Post("/admin/server-config/ha/mirror-run", h.HAMirrorRunWeb)
 	r.Post("/admin/server-config/ha/mirror-trash-empty", h.HAMirrorTrashEmptyWeb)
@@ -4780,7 +4784,7 @@ type UserView struct {
 	LastName        string
 	FullName        string
 	Initials        string
-	AvatarBg        string
+	AvatarBg        template.CSS
 	AvatarURL       string // Profilbild (avatar.go), "" = Initialen
 	RoleValue       string
 	RoleLabel       string
@@ -4836,8 +4840,9 @@ func (h *Handler) roleLabelMap(ctx context.Context) map[string]string {
 // Hintergrundfarbe fuer die runden Avatar-Kreise - gemeinsam genutzt von
 // Benutzerverwaltung und Organigramm, damit dieselbe Person ueberall
 // gleich aussieht.
-func avatarFor(firstName, lastName string) (initials, bg string) {
-	avatarBgs := []string{"#6366f1", "#10b981", "#f59e0b", "#ef4444", "#3b82f6", "#8b5cf6", "#ec4899"}
+func avatarFor(firstName, lastName string) (initials string, bg template.CSS) {
+	// Farben aus tokens.css (weiße Schrift mit mindestens 4,5 : 1)
+	avatarBgs := []template.CSS{"var(--av-1)", "var(--av-2)", "var(--av-3)", "var(--av-4)", "var(--av-5)", "var(--av-6)", "var(--av-7)"}
 	if len(firstName) > 0 {
 		initials += string([]rune(firstName)[:1])
 	}

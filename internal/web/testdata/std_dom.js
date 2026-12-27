@@ -41,7 +41,8 @@ function build(opts) {
     addEventListener(n, f) { (this.listeners[n] = this.listeners[n] || []).push(f); },
     getElementById(id) { return (opts.cards || {})[id] || null; },
     querySelector(s) {
-      if (s === '.ribbon-group[data-std-group]') return group;
+      if (s === '.ribbon-group[data-std-group]') return opts.noGroup ? null : group;
+      if (s === '.ribbon [data-ribbon-action="std-save"]') return opts.noGroup && !opts.ribbonSave ? null : buttons.save;
       if (s === 'dialog[open]') return null;
       if (s === '.rec-pane.active[data-pane]') return pane.name ? el({ 'data-pane': pane.name }) : null;
       return null;
@@ -310,6 +311,16 @@ function switchPane(t, name) {
     const box = { form: form, closest: () => form };
     (t.doc.listeners.change || []).forEach((f) => f({ target: box }));
     assert.strictEqual(form.attrs['data-rec-dirty'], band ? '1' : undefined, 'data-band-save ' + band);
+  }
+  // Vorgangs-Detailseite: keine Standardgruppe, „Speichern“ steht in der Gruppe „Bearbeiten“ (Wartung #md-edit)
+  // Dort zählen nur ausdrücklich markierte Formulare (data-band-save): „Speichern“ beendet, bucht und legt nie an
+  for (const [ribbonSave, marked] of [[true, true], [true, false], [false, true]]) {
+    t = build({ noGroup: true, ribbonSave });
+    const attrs = { method: 'post', 'hx-post': '/x' };
+    if (marked) attrs['data-band-save'] = '';
+    const form = el(attrs, { tagName: 'FORM', hasAttribute(n) { return n in this.attrs; }, querySelector(s) { return s.indexOf('select, textarea') === 0 ? {} : null; } });
+    (t.doc.listeners.input || []).forEach((f) => f({ target: { form, closest: () => form } }));
+    assert.strictEqual(form.attrs['data-rec-dirty'], ribbonSave && marked ? '1' : undefined, 'ohne Standardgruppe: ' + ribbonSave + ', markiert: ' + marked);
   }
   console.log('ok');
 })().catch((e) => { console.error(e); process.exit(1); });

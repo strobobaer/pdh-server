@@ -37,7 +37,7 @@
       <button class="btn btn-small" type="submit" title="Entfernen" aria-label="Ziel {{.Hostname}} entfernen"><i class="ti ti-trash"></i></button></form></td>
   </tr>{{else}}<tr><td colspan="3" class="sc-sub">Noch kein Ziel im Tunnel.</td></tr>{{end}}
 </table></div>
-<form hx-post="/admin/server-config/cloudflare/tunnel" hx-target="#cf-panel" hx-disabled-elt="find button" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin:8px 0 14px">
+<form hx-post="/admin/server-config/cloudflare/tunnel" hx-target="#cf-panel" {{if not .NewFrame}}hx-disabled-elt="find button" {{end}}style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin:8px 0 14px"{{if .NewFrame}} data-settings-form="Cloudflare: Ziel im Tunnel"{{end}}>
   <input type="hidden" name="action" value="save">
   <div class="form-group" style="margin:0"><label class="form-label">Öffentlicher Name</label><input class="form-input" name="hostname" required placeholder="nc.{{.Zone}}"></div>
   <div class="form-group" style="margin:0"><label class="form-label">Ziel am Server</label><input class="form-input" name="service" required placeholder="http://localhost:80"></div>

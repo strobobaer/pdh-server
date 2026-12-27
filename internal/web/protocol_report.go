@@ -162,7 +162,7 @@ func reportCacheOf(r *http.Request) *reportCache {
 func (h *Handler) reportPrewarm(r *http.Request, list []*protocol.Protocol) {
 	var recs []protocol.Record
 	for _, p := range list {
-		if p.Kind.Report() {
+		if p.Kind.Report() || p.Kind == protocol.KindProject {
 			recs = append(recs, p.Records...)
 		}
 	}
@@ -436,6 +436,8 @@ func (h *Handler) reportScopeDepts(ctx context.Context, scope, id string) ([]str
 		return []string{id}, nil
 	case scopeInfra:
 		return h.recordDepartmentsErr(ctx, "infrastructure", id)
+	case scopeProject:
+		return h.recordDepartmentsErr(ctx, "project", id)
 	}
 	return nil, nil
 }
@@ -979,7 +981,7 @@ func (h *Handler) planItems(ctx context.Context, sel reportSel, types []reportTy
 			w := workTables[t.Key]
 			day := sqlPlanDay("r", "r.due_date") + "::date"
 			where := fmt.Sprintf(` AND r.status::text IN ('%[1]s') AND (%[2]s BETWEEN $1::date AND $2::date
-				OR %[2]s < CURRENT_DATE AND r.status::text <> '%[3]s')`, strings.Join(w.open, "','"), day, waitStatus)
+				OR %[2]s < '%[4]s'::date AND r.status::text <> '%[3]s')`, strings.Join(w.open, "','"), day, waitStatus, today)
 			list, err = h.workItems(ctx, sel, t.Key, where, []any{sel.From.Format("2006-01-02"), sel.To.Format("2006-01-02")})
 			if err == nil && t.Key == "maintenance" {
 				var visits []reportItem

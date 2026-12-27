@@ -8,6 +8,10 @@
   <div class="ms-sum">
     <span class="ms-sum-n">{{t "%d von %d erreicht" .Sum.Reached .Sum.Total}}</span>
     {{if .Sum.Missed}}<span class="badge b-red">{{t "%d verpasst" .Sum.Missed}}</span>{{end}}
+    {{if .NewFrame}}
+    {{if .CanProtocol}}<a class="btn btn-small" href="/protocols/new?art=project&project={{.ProjectID}}"><i class="ti ti-file-certificate" aria-hidden="true"></i> {{t "Projektprotokoll"}}</a>{{end}}
+    {{if .CanEdit}}<button type="button" class="btn btn-small" aria-pressed="{{if .Board}}true{{else}}false{{end}}" hx-post="/projects/{{.ProjectID}}/milestones/board" hx-vals='{"on":"{{if .Board}}0{{else}}1{{end}}"}' hx-target="#ms-pane" hx-swap="outerHTML" title="{{t "Nur freigegebene Projekte erscheinen auf der Folie „Meilensteine eines Projekts“ (Name und Termin, keine Personen)."}}"><i class="ti ti-slideshow" aria-hidden="true"></i> {{if .Board}}{{t "Freigabe für den Infobildschirm zurücknehmen"}}{{else}}{{t "Für den Infobildschirm freigeben"}}{{end}}</button>{{end}}
+    {{end}}
   </div>
 
   {{range .Groups}}
@@ -20,7 +24,7 @@
   {{else}}<p class="ms-empty">{{t "Noch keine Meilensteine."}}</p>{{end}}
 
   {{if .CanEdit}}
-  <form class="ms-new card" hx-post="/projects/{{.ProjectID}}/milestones" hx-target="#ms-pane" hx-swap="outerHTML" aria-label="{{t "Neuer Meilenstein"}}">
+  <form class="ms-new card" data-band-action hx-post="/projects/{{.ProjectID}}/milestones" hx-target="#ms-pane" hx-swap="outerHTML" aria-label="{{t "Neuer Meilenstein"}}">
     <div class="card-title">{{t "Neuer Meilenstein"}}</div>
     <div class="ms-grid">
       <div class="form-group"><label class="form-label" for="ms-new-name">{{t "Name"}}</label>
@@ -51,7 +55,8 @@
       <span class="ms-dia" aria-hidden="true"></span>
       <span class="ms-main">
         <span class="ms-name">{{$m.Name}}</span>
-        <span class="ms-dates">{{t "geplant"}} {{$m.Planned}}{{if $m.Forecast}} · {{t "Prognose"}} {{$m.Forecast}}{{end}}{{if $m.Reached}} · {{t "erreicht"}} {{$m.Reached}}{{end}}{{with $m.DeltaText}} · <b>{{.}}</b>{{end}}</span>
+        <span class="ms-dates">{{t "geplant"}} {{$m.Planned}}{{if $m.Forecast}} · {{t "Prognose"}} {{$m.Forecast}}{{end}}{{if $m.Reached}} · {{t "erreicht"}} {{$m.Reached}}{{end}}{{with $m.DeltaText}} · <b>{{.}}</b>{{end}}{{if $m.Baseline}} · {{t "festgesetzt"}} {{$m.Baseline}} ({{$m.BaselineProtocol}}){{end}}</span>
+        {{with $m.ShiftReason}}<span class="ms-meta">{{t "Grund der Verschiebung"}}: {{.}}</span>{{end}}
         <span class="ms-meta">{{with $m.ResponsibleName}}<i class="ti ti-user" aria-hidden="true"></i> {{.}}{{end}}{{if $m.TaskTotal}} · <i class="ti ti-checklist" aria-hidden="true"></i> {{t "%d von %d Aufgaben" $m.TaskDone $m.TaskTotal}}{{end}}</span>
       </span>
       <span class="badge {{$m.StateClass}}"><i class="ti {{$m.StateIcon}}" aria-hidden="true"></i> {{t $m.StateLabel}}</span>
@@ -82,6 +87,8 @@
         <input type="hidden" name="act" value="forecast">
         <label class="form-label" for="ms-fc-{{$m.ID}}">{{t "Prognose"}}</label>
         <input id="ms-fc-{{$m.ID}}" class="form-input" type="date" name="forecast_date" value="{{$m.ForecastISO}}">
+        {{if $m.BaselineISO}}<label class="form-label" for="ms-why-{{$m.ID}}">{{t "Grund der Verschiebung"}}</label>
+        <input id="ms-why-{{$m.ID}}" class="form-input" name="reason" maxlength="500">{{end}}
         <button type="submit" class="btn btn-small">{{t "Prognose speichern"}}</button>
       </form>
       {{end}}
@@ -97,6 +104,7 @@
           <div class="form-group"><label class="form-label" for="ms-r-{{$m.ID}}">{{t "Verantwortlich"}}</label>
             <select id="ms-r-{{$m.ID}}" class="form-input" name="responsible_id"><option value="">{{t "Nicht gesetzt"}}</option>{{range $p.Users}}<option value="{{.ID}}"{{if eq .ID $m.ResponsibleID}} selected{{end}}>{{.Name}}</option>{{end}}</select></div>
           <div class="form-group ms-wide"><label class="form-label" for="ms-d-{{$m.ID}}">{{t "Beschreibung"}}</label><textarea id="ms-d-{{$m.ID}}" class="form-input" name="description" maxlength="4000" rows="2">{{$m.Description}}</textarea></div>
+          {{if $m.BaselineISO}}<div class="form-group ms-wide"><label class="form-label" for="ms-rs-{{$m.ID}}">{{t "Grund der Verschiebung (Pflicht, wenn sich der festgesetzte Termin ändert)"}}</label><input id="ms-rs-{{$m.ID}}" class="form-input" name="reason" maxlength="500"></div>{{end}}
         </div>
         <div class="ms-acts">
           {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit")}}

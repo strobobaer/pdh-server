@@ -28,7 +28,7 @@
       <form method="post" action="/mailin/{{.ID}}/ticket"><button type="submit" class="btn btn-small{{if not .ReplyLink}} btn-primary{{end}}">{{t "Ticket anlegen"}}</button></form>
       <form method="post" action="/mailin/{{.ID}}/fault"><button type="submit" class="btn btn-small{{if not .ReplyLink}} btn-primary{{end}}">{{t "Störung anlegen"}}</button></form>
       <form method="post" action="/mailin/{{.ID}}/discard"><button type="submit" class="btn btn-small"><i class="ti ti-x" aria-hidden="true"></i> {{t "Verwerfen"}}</button></form>
-      <form method="post" action="/mailin/{{.ID}}/block" onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "Mail verwerfen und den Absender sperren?"}}"><button type="submit" class="btn btn-small"><i class="ti ti-ban" aria-hidden="true"></i> {{t "Absender sperren"}}</button></form>
+      <form method="post" action="/mailin/{{.ID}}/block" data-pdh-confirm="{{t "Mail verwerfen und den Absender sperren?"}}"><button type="submit" class="btn btn-small"><i class="ti ti-ban" aria-hidden="true"></i> {{t "Absender sperren"}}</button></form>
       <form method="post" action="/mailin/{{.ID}}/blockdomain" data-pdh-confirm="{{t "Mail verwerfen und die ganze Domain des Absenders sperren? Dann werden Mails von allen Adressen dieser Domain verworfen."}}"><button type="submit" class="btn btn-small"><i class="ti ti-ban" aria-hidden="true"></i> {{t "Domain sperren"}}</button></form>
     </div>
     {{end}}

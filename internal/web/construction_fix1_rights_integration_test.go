@@ -109,7 +109,7 @@ func TestConstructionFix1RightsSelfJoin(t *testing.T) {
 	if rec := b.do(s, "", http.MethodPost, "/infrastructure/"+e.halle+"/construction", url.Values{"project_id": {p3}}); !redirectOK(rec) || b.mark(e.halle) != p3 || !b.member(p3, s) {
 		t.Fatalf("Gegenprobe Projekt ohne Bau: HTTP %d %s, Kennzeichen %q", rec.Code, rec.Header().Get("Location"), b.mark(e.halle))
 	}
-	if rec := b.do(s, "", http.MethodPost, "/infrastructure/"+e.halle+"/construction/off", nil); !redirectOK(rec) {
+	if rec := b.do(s, "", http.MethodPost, "/infrastructure/"+e.halle+"/construction/off", url.Values{"reason": {"Test"}}); !redirectOK(rec) {
 		t.Fatalf("Beenden: HTTP %d", rec.Code)
 	}
 	// Gegenprobe 2: s ist Projektleitung des Bauprojekts – das Einschalten geht

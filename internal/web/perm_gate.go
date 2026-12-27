@@ -543,7 +543,7 @@ var gateRules = []gateRule{
 	gr(wPost, permFormsAdmin, "", false, `^/protocols`+gID+`/delete$`),
 	gr(wPost, permFormsAdmin, "", false, `^/protocols/(?:automatik|zeitplan|trigger)(?:`+gID+`/delete)?$`),
 	gr(wPost, "forms.create", "", false, `^/protocols`+gID+`/send$`),
-	gr(wPost, permFormsCreate, "", false, `^/protocols(?:`+gID+`/(?:regenerate|new-version))?/?$`),
+	gr(wPost, permFormsCreate, "", false, `^/protocols(?:`+gID+`/(?:regenerate|new-version|texts))?/?$`),
 	// Ausfüllformulare (forms_fill_pages.go): ausfüllen mit forms.view (Abteilung und Besitz prüft der Handler), Storno nur forms.admin
 	gr(wPost, permFormsView, "", false, `^/forms`+gID+`/start$`),
 	gr(wPost, permFormsView, "", false, `^/forms/instances`+gID+`/(?:save|sign|discard)$`),
@@ -785,6 +785,7 @@ var gateRules = []gateRule{
 	// projects.admin. Der Status-Weg (…/status) prüft selbst: auch die verantwortliche Person des Meilensteins darf.
 	gr(wPost, "projects.edit", "project", false, `^/projects`+gID+`/milestones(?:/[0-9a-fA-F-]{36}(?:/move|/tasks)?)?$`),
 	gr(wPost, "projects.admin", "project", false, `^/projects`+gID+`/milestones/[0-9a-fA-F-]{36}/delete$`),
+	gr(wPost, "projects.edit", "project", false, `^/projects`+gID+`/milestones/board$`),
 	// ── IT ──
 	gr(wPost, "it.edit", "", false, `^(?:/api/v1)?/it/?$`),
 	gr(wAll, "it.edit", "it_asset", true, `^(?:/api/v1)?/it`+gID+`/(?:edit-web|status-web|status)$`),

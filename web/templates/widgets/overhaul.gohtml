@@ -26,7 +26,7 @@
   {{else if .NoInfra}}
     <p style="margin:0;color:var(--muted);font-size:var(--fs-xs)">{{t "Für eine Generalüberholung bitte zuerst die Anlage eintragen."}}</p>
   {{else}}
-    <form hx-post="{{.Action}}" hx-target="#overhaul-result" hx-swap="innerHTML" style="display:flex;gap:var(--sp-3);flex-wrap:wrap;align-items:flex-end">
+    <form hx-post="{{.Action}}" hx-target="#overhaul-result" hx-swap="innerHTML" data-band-action style="display:flex;gap:var(--sp-3);flex-wrap:wrap;align-items:flex-end">
       <label style="display:flex;gap:var(--sp-2);align-items:center"><input type="checkbox" name="on" value="1"> {{t "Generalüberholung"}}</label>
       <label class="form-group" style="margin:0;flex:1;min-width:0">
         <span class="form-label">{{if .PeerIsProject}}{{t "Projekt"}}{{else}}{{t "Wartung"}}{{end}}</span>

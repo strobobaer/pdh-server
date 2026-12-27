@@ -833,7 +833,7 @@ function teamMembers(teamId){
   });
 }
 async function removeTeamMember(teamId, uid){
-  if(!confirm(userName(uid) + ' aus dem Team entfernen?')) return;
+  if(!(await pdhConfirm(userName(uid) + ' aus dem Team entfernen?'))) return;
   try { await api('POST', `/chat/api/teams/${teamId}/members/${uid}/remove`); closeModal(); await bootstrap(); } catch(e){ toast(e.message, true); }
 }
 function addToGroup(){
@@ -845,16 +845,18 @@ function rename(){
   textModal(c.kind === 'channel' ? 'Kanal bearbeiten' : 'Gruppe umbenennen', c.name, c.description, async (name, desc) => { await api('POST', `/chat/api/conversations/${c.id}/rename`, {name, description: desc}); await bootstrap(); });
 }
 async function leave(){
-  if(!confirm('Chat verlassen?')) return;
-  try { await api('POST', `/chat/api/conversations/${S.current}/leave`); S.current = null; toggleSide(null); await bootstrap(); showWelcome(); } catch(e){ toast(e.message, true); }
+  const id = S.current;
+  if(!(await pdhConfirm('Chat verlassen?'))) return;
+  try { await api('POST', `/chat/api/conversations/${id}/leave`); S.current = null; toggleSide(null); await bootstrap(); showWelcome(); } catch(e){ toast(e.message, true); }
 }
 async function leaveTeam(teamId){
-  if(!confirm('Team verlassen?')) return;
+  if(!(await pdhConfirm('Team verlassen?'))) return;
   try { await api('POST', `/chat/api/teams/${teamId}/leave`); S.current = null; toggleSide(null); await bootstrap(); showWelcome(); } catch(e){ toast(e.message, true); }
 }
 async function archive(){
-  if(!confirm('Kanal archivieren? Er verschwindet für alle Teammitglieder.')) return;
-  try { await api('POST', `/chat/api/channels/${S.current}/archive`); S.current = null; toggleSide(null); await bootstrap(); showWelcome(); } catch(e){ toast(e.message, true); }
+  const id = S.current;
+  if(!(await pdhConfirm('Kanal archivieren? Er verschwindet für alle Teammitglieder.'))) return;
+  try { await api('POST', `/chat/api/channels/${id}/archive`); S.current = null; toggleSide(null); await bootstrap(); showWelcome(); } catch(e){ toast(e.message, true); }
 }
 
 // ── Echtzeit ────────────────────────────────────────────

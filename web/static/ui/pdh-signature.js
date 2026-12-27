@@ -153,8 +153,10 @@
       case 'source': {
         var toSource = !frame.hidden;
         if (toSource) { sync(); showSource(true); return; }
-        if (FULL.test(ta.value) && !window.confirm('In der Ansicht gehen <html>, <head> und <body> samt ihren Angaben verloren, sobald du etwas änderst. Trotzdem wechseln?')) return;
-        setBody(); showSource(false); msg.textContent = '';
+        var toView = function () { setBody(); showSource(false); msg.textContent = ''; };
+        if (!FULL.test(ta.value)) { toView(); break; }
+        var q = 'In der Ansicht gehen <html>, <head> und <body> samt ihren Angaben verloren, sobald du etwas änderst. Trotzdem wechseln?';
+        (window.pdhConfirm ? window.pdhConfirm(q) : Promise.resolve(window.confirm(q))).then(function (ok) { if (ok) toView(); });
         break;
       }
     }

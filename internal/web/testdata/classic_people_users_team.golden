@@ -106,7 +106,7 @@ function userRowContextItems(row){
   if(active && canManage){
     items.push({separator: true});
     items.push({label: 'Deaktivieren', icon: 'ti-user-off', danger: true, onClick: async function(){
-      if(!confirm('Benutzer deaktivieren?')) return;
+      if(!(await pdhConfirm('Benutzer deaktivieren?'))) return;
       const response = await fetch('/users/' + data.id + '/deactivate-web', {method:'DELETE', credentials:'same-origin'});
       if(response.ok) location.reload();
     }});
@@ -171,7 +171,7 @@ function userRowContextItems(row){
   if(active && canManage){
     items.push({separator: true});
     items.push({label: 'Deaktivieren', icon: 'ti-user-off', danger: true, onClick: async function(){
-      if(!confirm('Benutzer deaktivieren?')) return;
+      if(!(await pdhConfirm('Benutzer deaktivieren?'))) return;
       const response = await fetch('/users/' + data.id + '/deactivate-web', {method:'DELETE', credentials:'same-origin'});
       if(response.ok) location.reload();
     }});

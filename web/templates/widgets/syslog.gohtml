@@ -1,6 +1,6 @@
 {{/* Geräte im Netz (Syslog, syslog_web.go): Karte in den Server-Einstellungen und Reiter „Meldungen“ am IT-Asset */}}
 {{define "syslog-settings"}}
-<form class="card" method="post" action="/admin/server-config/syslog" id="syslog-card">
+<form class="card" method="post" action="/admin/server-config/syslog" id="syslog-card" data-settings-form="{{t "Geräte-Meldungen (Syslog)"}}">
   <div class="card-title"><span><i class="ti ti-device-desktop-analytics"></i> {{t "Geräte-Meldungen (Syslog)"}}</span>
     {{if .Listening}}<span class="badge b-green">{{t "läuft"}}</span>{{else if .Enabled}}<span class="badge b-amber">{{t "läuft nicht"}}</span>{{else}}<span class="badge b-gray">{{t "aus"}}</span>{{end}}</div>
   <p class="sc-sub">{{t "Switches, Router, Firewalls und andere Geräte schicken ihre Meldungen an diesen Server (UDP und TCP). Angenommen wird nur, was von der IP-Adresse eines IT-Assets kommt."}}</p>

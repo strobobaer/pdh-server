@@ -121,7 +121,7 @@
 </button>
 
       </form>
-      <form method="POST" action="/core/settings/install-update" onsubmit="return confirm(&#34;Update im Verbund installieren? Die Anwender werden dabei kurz abgemeldet.&#34;)">
+      <form method="POST" action="/core/settings/install-update" data-pdh-confirm="Update im Verbund installieren? Die Anwender werden dabei kurz abgemeldet.">
         <button class="btn btn-primary" type="submit" disabled title="Das Update wird vom aktiven Server gesteuert."><i class="ti ti-download"></i> Update im Verbund installieren</button>
       </form>
     </div>

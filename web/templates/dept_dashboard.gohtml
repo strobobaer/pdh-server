@@ -19,7 +19,7 @@ window.addEventListener('load', function () {
   // „Auf Vorgabe zurücksetzen“ leert das Dashboard – das gilt sofort für alle, die es sehen (auch im Leitstand).
   var base = {{.WidgetBase}};
   window.dwReset = async function () {
-    if (!confirm({{t "Dieses Dashboard leeren? Das gilt sofort für alle, die es sehen, auch im Leitstand."}})) return;
+    if (!(await pdhConfirm({{t "Dieses Dashboard leeren? Das gilt sofort für alle, die es sehen, auch im Leitstand."}}))) return;
     try {
       var r = await fetch(base + '/widgets', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({reset: true}), credentials: 'same-origin'});
       var j = await r.json().catch(function () { return {}; });

@@ -337,6 +337,9 @@ type protoDetailData struct {
 	Users                                                      []protoOption
 	Addresses                                                  string
 	Sends                                                      []protoSendRow
+	// Projektprotokoll: Teilnehmende und Beschlüsse
+	ProjectID, Participants, Decisions string
+	IsProject, CanTexts                bool
 }
 
 func (h *Handler) ProtocolDetail(w http.ResponseWriter, r *http.Request) {
@@ -371,6 +374,16 @@ func (h *Handler) protocolDetail(w http.ResponseWriter, r *http.Request, id, err
 		d.Released = p.ReleasedName + " · " + p.ReleasedAt.In(time.Local).Format("02.01.2006 15:04")
 	}
 	d.Msg = protoOKText(d.Lang, r.URL.Query().Get("ok"))
+	if p.Kind == protocol.KindProject {
+		d.IsProject, d.ProjectID = true, p.SubjectID
+		d.Participants, d.Decisions = p.Data.Fields["participants"], p.Data.Fields["decisions"]
+		d.CanTexts = p.State == protocol.StateDraft && frame.CanRegenerate
+		if errMsg != "" && r.Method == http.MethodPost && d.CanTexts { // Eingabe bleibt stehen
+			if r.PostForm.Has("participants") {
+				d.Participants, d.Decisions = r.PostFormValue("participants"), r.PostFormValue("decisions")
+			}
+		}
+	}
 	if p.NewerVersion > 0 {
 		if list, err := h.protoStore().List(ctx, protocol.Filter{Number: p.Number}); err == nil {
 			for _, o := range list {
@@ -604,6 +617,9 @@ type protoNewData struct {
 	Infras             []protoOption
 	Types              []protoOption
 	CanCreate          bool
+	// Projektprotokoll
+	Projects                []protoOption
+	Participants, Decisions string
 }
 
 func (h *Handler) ProtocolNew(w http.ResponseWriter, r *http.Request) {
@@ -617,8 +633,8 @@ func (h *Handler) protocolNew(w http.ResponseWriter, r *http.Request, errMsg str
 	if !protocol.Kind(d.Kind).Valid() {
 		d.Kind = string(protocol.KindMaintenance)
 	}
-	// Berichte legt nur der neue Rahmen an; klassisch bleibt die Seite wie bisher
-	if protocol.Kind(d.Kind).Report() && !d.NewFrame {
+	// Berichte und Projektprotokolle legt nur der neue Rahmen an; klassisch bleibt die Seite wie bisher
+	if (protocol.Kind(d.Kind).Report() || d.Kind == string(protocol.KindProject)) && !d.NewFrame {
 		d.Kind = string(protocol.KindMaintenance)
 	}
 	if !d.CanCreate {
@@ -681,6 +697,15 @@ func (h *Handler) protocolNew(w http.ResponseWriter, r *http.Request, errMsg str
 			chosen = r.PostForm["type"]
 		}
 		d.Types = typeOptions(d.Lang, reportTypesOf(kind), chosen)
+	case protocol.KindProject:
+		d.Projects = h.protoProjects(r, r.FormValue("project"))
+		var chosen []string
+		if r.Method == http.MethodPost {
+			chosen = r.PostForm["type"]
+			d.From, d.To = r.PostFormValue("von"), r.PostFormValue("bis")
+			d.Participants, d.Decisions = r.PostFormValue("participants"), r.PostFormValue("decisions")
+		}
+		d.Types = typeOptions(d.Lang, projectSections, chosen)
 	}
 	h.render(w, "protocol_new", d)
 }
@@ -771,6 +796,8 @@ func (h *Handler) ProtocolCreate(w http.ResponseWriter, r *http.Request) {
 		id, err = h.createTimeProtocolBy(r, sel)
 	case protocol.KindWeek, protocol.KindPlanning:
 		id, err = h.createReportProtocolBy(r, reportSelForm(r))
+	case protocol.KindProject:
+		id, err = h.createProjectProtocolBy(r, projectSelForm(r))
 	default:
 		err = protoRefusal("Bitte die Protokollart wählen.")
 	}
@@ -779,6 +806,35 @@ func (h *Handler) ProtocolCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/protocols/"+url.PathEscape(id)+"?ok=created", http.StatusSeeOther)
+}
+
+// protoProjects: die Projekte, die die Person sehen darf.
+func (h *Handler) protoProjects(r *http.Request, selected string) []protoOption {
+	if h.projects == nil {
+		return nil
+	}
+	set, err := h.projectsShown(r, "")
+	if err != nil {
+		componentLog("protokolle").Warn().Err(err).Msg("projekte nicht ladbar")
+		return nil
+	}
+	var out []protoOption
+	for _, p := range set.shown {
+		out = append(out, protoOption{ID: p.ID, Name: p.Name, Selected: p.ID == selected})
+	}
+	slices.SortFunc(out, func(a, b protoOption) int { return strings.Compare(a.Name, b.Name) })
+	return out
+}
+
+// projectSelForm: Auswahl eines Projektprotokolls aus dem Formular „Erstellen“.
+func projectSelForm(r *http.Request) projectSel {
+	loc := listToday().Location()
+	day := func(name string) time.Time {
+		t, _ := time.ParseInLocation("2006-01-02", r.PostFormValue(name), loc)
+		return t
+	}
+	return projectSel{ID: r.PostFormValue("project"), From: day("von"), To: day("bis"), Types: r.PostForm["type"],
+		Participants: r.PostFormValue("participants"), Decisions: r.PostFormValue("decisions")}
 }
 
 // reportSelForm: Auswahl aus dem Formular „Erstellen“. Wochenbericht: die Woche

@@ -88,9 +88,11 @@ type daemon struct {
 	cl    clusterConfig
 	p     ha.Persisted
 	carry ha.Output // Merkfelder für den nächsten Schritt
-	last  ha.Input  // letzter Schritt (Anzeige „Übernahme gesperrt“)
-	net   peerNet
-	codes joinCodes
+
+	restartHold time.Duration // bis dahin (mono) keine automatische Übernahme (guard.go)
+	last        ha.Input      // letzter Schritt (Anzeige „Übernahme gesperrt“)
+	net         peerNet
+	codes       joinCodes
 
 	views        map[string]peerView
 	cmd          ha.CommandKind
@@ -934,6 +936,7 @@ func (d *daemon) actionFailed(a ha.Action, err error) {
 	p := d.p
 	p.Maint = true
 	p.MaintSeq++
+	p.MaintWhy = ha.ShortWhy(fmt.Sprintf("Aktion %s fehlgeschlagen: %v", a.Kind, err))
 	pl := plan{}
 	if serr := d.saveFn(p); serr == nil {
 		d.p, d.unsaved = p, false
@@ -1296,7 +1299,7 @@ func (d *daemon) tickWitnessLocked(ctx context.Context) plan {
 		}
 		// Wartungsstand weiterreichen (gleiche Regel wie im Knoten)
 		if o.MaintSeq > p.MaintSeq {
-			p.Maint, p.MaintSeq = o.Maint, o.MaintSeq
+			p.Maint, p.MaintSeq, p.MaintWhy = o.Maint, o.MaintSeq, o.MaintWhy
 		} else if o.MaintSeq == p.MaintSeq && o.Maint {
 			p.Maint = true
 		}

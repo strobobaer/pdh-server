@@ -81,6 +81,10 @@ func (h *Handler) releaseProtocol(r *http.Request, id string) error {
 		return err
 	}
 	defer tx.Rollback(ctx)
+	fixed, err := msFix(ctx, tx, p, p.Number)
+	if err != nil {
+		return err
+	}
 	if err := h.protoStore().Release(ctx, tx, p.ID, p.GeneratedAt, at, u.ID, userFullName(r), self, protoFileName(p), data); err != nil {
 		if err == protocol.ErrNotDraft {
 			return protoRefusal("Das Protokoll wurde inzwischen freigegeben oder neu erzeugt. Bitte neu laden.")
@@ -94,6 +98,7 @@ func (h *Handler) releaseProtocol(r *http.Request, id string) error {
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
+	h.msFixHistory(context.WithoutCancel(ctx), p.SubjectID, p.Number, u.ID, fixed)
 	if p.Kind == protocol.KindMaintenance {
 		h.protoPublishReleased(context.WithoutCancel(ctx), p, data, u.ID)
 	}
@@ -159,6 +164,12 @@ func (h *Handler) protoRebuild(r *http.Request, p *protocol.Protocol) (*protocol
 		day := func(t time.Time) time.Time { y, m, d := t.Date(); return time.Date(y, m, d, 0, 0, 0, 0, loc) }
 		n, err := h.reportDraft(r, reportSel{Kind: p.Kind, Scope: p.SubjectType, ID: p.SubjectID,
 			From: day(*p.PeriodFrom), To: day(*p.PeriodTo), Types: strings.Split(p.Data.Fields["types"], ",")})
+		if err != nil {
+			return nil, err
+		}
+		next = n
+	case protocol.KindProject:
+		n, err := h.projectDraft(r, projectSelOf(p))
 		if err != nil {
 			return nil, err
 		}
@@ -314,6 +325,25 @@ func (h *Handler) createTimeProtocolBy(r *http.Request, sel timeSel) (string, er
 		return "", err
 	}
 	if !h.protoHasPerm(r, p, permFormsCreate) && !protoOwnOnly(p, getUser(r).ID) {
+		return "", protoRefusal("Dir fehlt das Recht für einen Teil der Daten.")
+	}
+	p.CreatedBy, p.Origin = getUser(r).ID, "manual"
+	if err := h.protoSaveNew(r.Context(), p); err != nil {
+		return "", err
+	}
+	return p.ID, nil
+}
+
+// createProjectProtocolBy: Projekt- oder Meilensteinprotokoll von Hand.
+func (h *Handler) createProjectProtocolBy(r *http.Request, sel projectSel) (string, error) {
+	if !h.hasPerm(r, permFormsCreate) {
+		return "", protoRefusal("Dir fehlt das Recht, Protokolle zu erstellen.")
+	}
+	p, err := h.projectDraft(r, sel)
+	if err != nil {
+		return "", err
+	}
+	if !h.protoHasPerm(r, p, permFormsCreate) {
 		return "", protoRefusal("Dir fehlt das Recht für einen Teil der Daten.")
 	}
 	p.CreatedBy, p.Origin = getUser(r).ID, "manual"

@@ -5,8 +5,8 @@ package protocol
 
 import "slices"
 
-// Kind ist die Protokollart. Weitere Arten (Projekt) kommen mit eigener
-// Vorlage dazu.
+// Kind ist die Protokollart. Jede Art hat eine eigene
+// mitgelieferte Vorlage.
 type Kind string
 
 const (
@@ -14,10 +14,11 @@ const (
 	KindTime        Kind = "time"
 	KindWeek        Kind = "week"     // Wochenbericht Vorgänge
 	KindPlanning    Kind = "planning" // Vorgangsplanung (Blick nach vorn)
+	KindProject     Kind = "project"  // Projekt- bzw. Meilensteinprotokoll
 )
 
 // Kinds: alle Arten in der Reihenfolge der Oberfläche.
-var Kinds = []Kind{KindMaintenance, KindTime, KindWeek, KindPlanning}
+var Kinds = []Kind{KindMaintenance, KindTime, KindWeek, KindPlanning, KindProject}
 
 // Report: Berichte über viele Vorgänge eines Bereichs (Wochenbericht, Planung).
 func (k Kind) Report() bool { return k == KindWeek || k == KindPlanning }
@@ -33,6 +34,8 @@ func (k Kind) Label() string {
 		return "Wochenbericht Vorgänge"
 	case KindPlanning:
 		return "Vorgangsplanung"
+	case KindProject:
+		return "Projektprotokoll"
 	}
 	return string(k)
 }
@@ -48,6 +51,8 @@ func (k Kind) Prefix() string {
 		return "WB"
 	case KindPlanning:
 		return "VP"
+	case KindProject:
+		return "PP"
 	}
 	return "PR"
 }
@@ -248,6 +253,7 @@ type Live struct {
 	TaskUntil     string   `json:"task_until,omitempty"`
 	YearMode      string   `json:"year_mode,omitempty"`
 	OnlyActive    bool     `json:"only_active,omitempty"`
+	ProjectID     string   `json:"project_id,omitempty"` // Folie „Meilensteine eines Projekts“
 }
 
 // Column einer Tabelle.

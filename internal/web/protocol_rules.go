@@ -94,6 +94,9 @@ type protoRulesData struct {
 	MaintUsers, TimeUsers               []protoOption
 	MaintEmails, TimeEmails             string
 	WeekUsers, PlanUsers                []protoOption
+	ProjectUsers                        []protoOption
+	ProjectEmails                       string
+	Projects, Sections                  []protoOption
 	WeekEmails, PlanEmails              string
 	WeekTypes, PlanTypes                []protoOption // Vorgangsarten der Berichte
 	Rules                               []protoRule
@@ -150,6 +153,8 @@ func (h *Handler) protocolAutomatik(w http.ResponseWriter, r *http.Request, errM
 	pu, pe := h.protoDefaults(ctx, protocol.KindPlanning)
 	d.WeekUsers, d.WeekEmails = h.protoUsers(ctx, wu), strings.Join(we, ", ")
 	d.PlanUsers, d.PlanEmails = h.protoUsers(ctx, pu), strings.Join(pe, ", ")
+	ju, je := h.protoDefaults(ctx, protocol.KindProject)
+	d.ProjectUsers, d.ProjectEmails = h.protoUsers(ctx, ju), strings.Join(je, ", ")
 	h.render(w, "protocol_rules", d)
 }
 
@@ -204,6 +209,8 @@ func (h *Handler) protoSubjectDepts(ctx context.Context, subjectType, id string)
 		return nil, nil // ganzes Unternehmen: nur mit dem Recht überall (mayRuleDepts)
 	case subjectType == scopeInfra && isUUIDString(id):
 		return h.recordDepartmentsErr(ctx, "infrastructure", id)
+	case subjectType == scopeProject && isUUIDString(id):
+		return h.recordDepartmentsErr(ctx, "project", id)
 	}
 	if sql == "" || !isUUIDString(id) {
 		return nil, protoRefusal("Bitte Person, Gruppe oder Abteilung wählen.")
@@ -242,6 +249,10 @@ func (h *Handler) mayRuleDepts(r *http.Request, depts []string) bool {
 
 // scheduleSubjectSeen: Regeln über eine Anlage nur für Personen, die sie sehen dürfen.
 func (h *Handler) scheduleSubjectSeen(r *http.Request, subjectType, id string) bool {
+	if subjectType == scopeProject {
+		exists, err := h.projectExists(r.Context(), id)
+		return err == nil && (!exists || h.canViewRec(r, "project", id)) // gelöscht: Regel bleibt verwaltbar
+	}
 	return subjectType != scopeInfra || !h.constructionSight(r).Locked(id) && h.canViewRec(r, "infrastructure", id)
 }
 
@@ -251,6 +262,8 @@ var protoPeriodNames = map[string]string{protocol.PeriodDay: "Vortag", protocol.
 // schedulePeriodOK: welche Zeiträume eine Art über den Zeitplan kennt.
 func schedulePeriodOK(k protocol.Kind, period string) bool {
 	switch k {
+	case protocol.KindProject:
+		return period == protocol.PeriodWeek || period == protocol.PeriodMonth
 	case protocol.KindWeek:
 		return period == protocol.PeriodWeek
 	case protocol.KindPlanning:
@@ -272,7 +285,7 @@ func protoScheduleSummary(lang string, x protoRule, subject string) string {
 		when = tr(lang, "monatlich am Tag") + " " + strconv.Itoa(x.Monthday)
 	}
 	period := protoPeriodNames[x.Period]
-	if k := protocol.Kind(x.Kind); k.Report() {
+	if k := protocol.Kind(x.Kind); k.Report() || k == protocol.KindProject {
 		subject = tr(lang, k.Label()) + " · " + subject
 	}
 	return when + " " + x.Clock + " · " + tr(lang, period) + " · " + subject
@@ -327,6 +340,8 @@ func (h *Handler) protocolSchedules(w http.ResponseWriter, r *http.Request, edit
 			subject = tr(d.Lang, "Ganzes Unternehmen")
 		case scopeInfra:
 			err = h.db.QueryRow(ctx, `SELECT name FROM infrastructure WHERE id = $1::uuid`, x.SubjectID).Scan(&subject)
+		case scopeProject:
+			err = h.db.QueryRow(ctx, `SELECT name FROM projects WHERE id = $1::uuid`, x.SubjectID).Scan(&subject)
 		default:
 			err = h.db.QueryRow(ctx, timeSubjects[x.SubjectType], x.SubjectID).Scan(&subject)
 		}
@@ -354,6 +369,10 @@ func (h *Handler) protocolSchedules(w http.ResponseWriter, r *http.Request, edit
 	}
 	d.WinDays = windowOptions(d.Lang, edit.WDays)
 	d.WeekTypes, d.PlanTypes = typeOptions(d.Lang, weekTypes, edit.Types), typeOptions(d.Lang, planTypes, edit.Types)
+	d.Sections = typeOptions(d.Lang, projectSections, edit.Types)
+	if d.NewFrame || edit.Kind == string(protocol.KindProject) {
+		d.Projects = h.protoProjects(r, pick(scopeProject))
+	}
 	for id, path := range infraPathByID(h.infraTreeFor(r)) {
 		d.Infras = append(d.Infras, protoOption{ID: id, Name: path, Selected: id == pick(scopeInfra)})
 	}
@@ -384,12 +403,14 @@ func (h *Handler) ProtocolScheduleSave(w http.ResponseWriter, r *http.Request) {
 	x.Weekday, _ = strconv.Atoi(v("weekday"))
 	x.Monthday, _ = strconv.Atoi(v("monthday"))
 	x.ValidFrom, x.ValidTo, x.WDays = strings.TrimSpace(v("valid_from")), strings.TrimSpace(v("valid_to")), parseWDays(r.PostForm["win_day"])
-	x.SubjectID = v(map[string]string{"person": "person", "group": "group", "department": "department", scopeInfra: "infra"}[x.SubjectType])
+	x.SubjectID = v(map[string]string{"person": "person", "group": "group", "department": "department", scopeInfra: "infra", scopeProject: "project"}[x.SubjectType])
 	switch protocol.Kind(x.Kind) {
 	case protocol.KindWeek:
 		x.Types = r.PostForm["week_type"]
 	case protocol.KindPlanning:
 		x.Types = r.PostForm["plan_type"]
+	case protocol.KindProject:
+		x.Types = r.PostForm["project_type"]
 	}
 	if err := h.saveProtocolSchedule(r, x); err != nil {
 		h.protocolSchedules(w, r, x, h.protoMessage(r, err))
@@ -439,7 +460,7 @@ func (h *Handler) saveProtocolSchedule(r *http.Request, x protoRule) error {
 		return protoRefusal("Bitte die Häufigkeit wählen.")
 	}
 	kind := protocol.Kind(x.Kind)
-	if kind != protocol.KindTime && !kind.Report() {
+	if kind != protocol.KindTime && kind != protocol.KindProject && !kind.Report() {
 		return protoRefusal("Bitte die Protokollart wählen.")
 	}
 	if !schedulePeriodOK(kind, x.Period) {
@@ -447,6 +468,11 @@ func (h *Handler) saveProtocolSchedule(r *http.Request, x protoRule) error {
 	}
 	types := []string{}
 	switch {
+	case kind == protocol.KindProject:
+		if x.SubjectType != scopeProject || !isUUIDString(x.SubjectID) || !h.canViewRec(r, "project", x.SubjectID) {
+			return msgPickProject
+		}
+		types = pickSections(x.Types)
 	case !kind.Report():
 		if _, ok := timeSubjects[x.SubjectType]; !ok {
 			return protoRefusal("Bitte Person, Gruppe oder Abteilung wählen.")

@@ -66,6 +66,7 @@ type cfPanel struct {
 	TunnelErr      string
 	Ingress        []cloudflare.Ingress
 	Targets        []cfTarget
+	NewFrame       bool // neuer Rahmen: „Speichern“ im Menüband sendet das neue Tunnel-Ziel
 }
 
 func (h *Handler) canCloudflare(r *http.Request) bool { return h.hasPerm(r, permCloudflare) }
@@ -378,7 +379,8 @@ func (h *Handler) cfLoadPanel(ctx context.Context, msg string, perr error) cfPan
 	return p
 }
 
-func (h *Handler) cfRender(w http.ResponseWriter, p cfPanel) {
+func (h *Handler) cfRender(w http.ResponseWriter, r *http.Request, p cfPanel) {
+	p.NewFrame = h.newFrameFor(r)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	t, err := h.tmpl.Clone()
 	if err == nil {
@@ -395,14 +397,14 @@ func (h *Handler) cfDone(w http.ResponseWriter, r *http.Request, what string, er
 	defer cancel()
 	if err != nil {
 		componentLog("cloudflare").Warn().Err(err).Str("von", getUser(r).ID).Msg(what)
-		h.cfRender(w, h.cfBuildPanel(ctx, "", err))
+		h.cfRender(w, r, h.cfBuildPanel(ctx, "", err))
 		return
 	}
 	componentLog("cloudflare").Info().Str("von", getUser(r).ID).Msg(what)
 	if h.db != nil {
 		h.notifyAdmins(ctx, "☁️ **Cloudflare geändert** von "+h.chatUserName(ctx, getUser(r).ID)+": "+what)
 	}
-	h.cfRender(w, h.cfBuildPanel(ctx, what, nil))
+	h.cfRender(w, r, h.cfBuildPanel(ctx, what, nil))
 }
 
 // CloudflarePanelWeb: GET /admin/server-config/cloudflare/panel (htmx)
@@ -413,7 +415,7 @@ func (h *Handler) CloudflarePanelWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
 	defer cancel()
-	h.cfRender(w, h.cfBuildPanel(ctx, "", nil))
+	h.cfRender(w, r, h.cfBuildPanel(ctx, "", nil))
 }
 
 // CloudflareDNSWeb: POST /admin/server-config/cloudflare/dns (action=save|proxy|delete)

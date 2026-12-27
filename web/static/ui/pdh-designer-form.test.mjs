@@ -78,3 +78,9 @@ test('zweite Seite schaltet „Alle Seiten drucken“ ein, weitere lassen die Wa
 test('die Fläche nimmt bei Dokumenten den Wiederholbereich an', () => {
   assert.ok(F.docTypes().includes('repeat'));
 });
+
+test('Objekt in voller Breite beginnt am linken Rand (Text und Linie lagen sonst außerhalb der Seite)', () => {
+  assert.deepEqual(F.leftAligned({ w: 180, h: 1 }), { w: 180, h: 1, x: 0 });
+  assert.deepEqual(F.leftAligned({ w: 180, x: 12 }), { w: 180, x: 12 });
+  assert.deepEqual(F.leftAligned({}), {});
+});

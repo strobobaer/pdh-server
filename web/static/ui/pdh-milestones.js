@@ -88,6 +88,7 @@
     return {
       id: btn.getAttribute('data-msp-mark'), date: btn.getAttribute('data-msp-date'),
       url: btn.getAttribute('data-msp-url') || '', deny: btn.getAttribute('data-msp-deny') || '',
+      base: btn.getAttribute('data-msp-base') || '', ask: btn.getAttribute('data-msp-ask') || '',
       from: p.getAttribute('data-from'), days: parseInt(p.getAttribute('data-days'), 10) || 1,
       width: track ? track.getBoundingClientRect().width : 1
     };
@@ -127,8 +128,15 @@
     },
     save: function (mark, iso) {
       if (!root.htmx) { this.restore(mark.id, mark.date); return; }
+      var values = { act: 'forecast', forecast_date: iso, view: 'plan' };
+      // festgesetzter Termin: ohne Grund wird nicht verschoben
+      if (mark.base && iso !== mark.base && iso !== mark.date) {
+        var why = String(root.prompt(mark.ask) || '').trim();
+        if (!why) { this.restore(mark.id, mark.date); return; }
+        values.reason = why;
+      }
       saving = { mark: mark };
-      root.htmx.ajax('POST', mark.url, { target: '#ms-plan', swap: 'outerHTML', values: { act: 'forecast', forecast_date: iso, view: 'plan' } });
+      root.htmx.ajax('POST', mark.url, { target: '#ms-plan', swap: 'outerHTML', values: values });
     },
     deny: function (text) { closePop(); note(text); }
   });

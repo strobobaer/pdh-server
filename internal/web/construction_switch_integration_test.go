@@ -188,7 +188,7 @@ func TestConstructionSwitch(t *testing.T) {
 	if rec := do(x, http.MethodPost, "/infrastructure/"+e.halle+"/construction/off", nil); rec.Code != http.StatusForbidden || mark(e.halle) == "" {
 		t.Errorf("X Beenden: HTTP %d statt 403", rec.Code)
 	}
-	if rec := do(admin, http.MethodPost, "/infrastructure/"+e.halle+"/construction/off", nil); !redirectOK(rec) || mark(e.halle) != "" {
+	if rec := do(admin, http.MethodPost, "/infrastructure/"+e.halle+"/construction/off", url.Values{"reason": {"Test"}}); !redirectOK(rec) || mark(e.halle) != "" {
 		t.Errorf("Beenden: HTTP %d %s, Kennzeichen %q", rec.Code, loc(rec), mark(e.halle))
 	}
 	if !history("infrastructure", e.halle, "Projektmodus beendet%") || !history("project", e.project, "Projektmodus beendet%") {
@@ -197,7 +197,7 @@ func TestConstructionSwitch(t *testing.T) {
 	if locked(n, e.presse) {
 		t.Error("n: Presse nach dem Beenden nicht sofort wieder sichtbar")
 	}
-	if rec := do(admin, http.MethodPost, "/infrastructure/"+e.halle+"/construction/off", nil); !redirectErr(rec) {
+	if rec := do(admin, http.MethodPost, "/infrastructure/"+e.halle+"/construction/off", url.Values{"reason": {"Test"}}); !redirectErr(rec) {
 		t.Errorf("zweites Beenden: HTTP %d %s", rec.Code, loc(rec))
 	}
 
@@ -210,7 +210,7 @@ func TestConstructionSwitch(t *testing.T) {
 	if np == "" || mark(e.linie) != np || e.id(`SELECT created_by::text FROM projects WHERE id = $1::uuid`, np) != admin {
 		t.Errorf("neues Projekt: %q, Kennzeichen %q", np, mark(e.linie))
 	}
-	if rec := do(admin, http.MethodPost, "/infrastructure/"+e.linie+"/construction/off", nil); !redirectOK(rec) {
+	if rec := do(admin, http.MethodPost, "/infrastructure/"+e.linie+"/construction/off", url.Values{"reason": {"Test"}}); !redirectOK(rec) {
 		t.Errorf("Beenden (neues Projekt): HTTP %d %s", rec.Code, loc(rec))
 	}
 

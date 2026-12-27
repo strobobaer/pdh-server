@@ -25,7 +25,7 @@
       <i class="ti {{.Icon}}" aria-hidden="true"></i>
       <div class="sva-name"><b>{{.Name}}</b><span>{{.URL}}{{if not .Embed}} · {{t "nur in neuem Fenster"}}{{end}}{{if .Roles}} · {{t "Rollen:"}} {{range $i, $r := .Roles}}{{if $i}}, {{end}}{{$r}}{{end}}{{end}}</span></div>
       <a class="btn btn-small" href="/admin/dienste?edit={{.ID}}"><i class="ti ti-edit"></i> {{t "Bearbeiten"}}</a>
-      <form method="post" action="/admin/dienste/{{.ID}}/delete" onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "Dienst endgültig löschen?"}}"><button type="submit" class="btn btn-small"><i class="ti ti-trash"></i> {{t "Löschen"}}</button></form>
+      <form method="post" action="/admin/dienste/{{.ID}}/delete" data-pdh-confirm="{{t "Dienst endgültig löschen?"}}"><button type="submit" class="btn btn-small"><i class="ti ti-trash"></i> {{t "Löschen"}}</button></form>
     </div>
     {{else}}<p class="sva-note">{{t "Noch kein Dienst eingetragen."}}</p>{{end}}
   </section>

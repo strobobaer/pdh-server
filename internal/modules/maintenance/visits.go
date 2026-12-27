@@ -160,7 +160,7 @@ func (r *Repository) fillVisits(ctx context.Context, tx pgx.Tx, planID, userID s
 		INSERT INTO maintenance_visits (plan_id, calc_day, day, assigned_to, assigned_group_id, created_by, updated_by)
 		SELECT mp.id, d::date, d::date, mp.assigned_to, mp.assigned_group_id, NULLIF($3, '')::uuid, NULLIF($3, '')::uuid
 		FROM maintenance_plans mp, unnest($2::text[]) AS d
-		WHERE mp.id = $1::uuid
+		WHERE mp.id = $1::uuid`+notInConstruction("mp")+`
 		  AND NOT EXISTS (SELECT 1 FROM maintenance_visits v WHERE v.plan_id = mp.id AND v.calc_day = d::date
 		                  AND NOT (v.state = 'ordered' AND v.task_id IS NULL)) -- Auftrag gelöscht: Tag wieder planen
 		  AND NOT EXISTS (SELECT 1 FROM maintenance_tasks mt WHERE mt.plan_id = mp.id

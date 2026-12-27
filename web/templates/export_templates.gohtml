@@ -120,8 +120,8 @@ function editTplFromRow(row){
   form.scrollIntoView({behavior:'smooth', block:'start'});
 }
 
-function deleteTplFromRow(row){
-  if(!confirm('Vorlage "' + row.dataset.tplName + '" wirklich löschen?')) return;
+async function deleteTplFromRow(row){
+  if(!(await pdhConfirm('Vorlage "' + row.dataset.tplName + '" wirklich löschen?'))) return;
   const form = document.createElement('form');
   form.method = 'POST';
   form.action = '/export/templates/' + row.dataset.tplId + '/delete-web';

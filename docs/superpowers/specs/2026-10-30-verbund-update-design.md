@@ -252,6 +252,9 @@ Vor Schritt 1 (und für den Rollentausch im Fenster):
 | Echter Ausfall oder Hand-Übernahme | Auftrag abbrechen, Meldung, kein weiterer automatischer Schritt |
 | Sperre länger als Höchstdauer | Zurücksetzen, Freigabe, Alarm |
 | Abbruch durch Administrator | Zurücksetzen, Freigabe; Protokoll mit Namen; X nicht fehlerhaft |
+| Übernahme/Abbruch, während der Agent noch baut | Der Agent fragt unmittelbar vor Austausch und Neustart nach (Auftrag, Amtszeit, Rolle, Partner); bei Nein oder ohne sichere Antwort wird nichts installiert und nicht neu gestartet; schon Getauschtes wird zurückgesetzt. Ab der Freigabe eines Neustarts keine automatische Übernahme für höchstens 60 s (Nachtrag 26.12.2026) |
+| Server auf unterschiedlichem Stand, kein Auftrag | „update start <Commit des aktiven>“ bzw. „Partner nachziehen“: nur der passive wird aktualisiert, kein Tausch, keine Sperre, nie herabstufen, nie neu aufsetzen |
+| Wartung automatisch eingeschaltet | Grund in den Warnungen samt nächstem Schritt. Wird **nicht** von allein beendet (nach einer gescheiterten Aktion entscheidet ein Mensch) |
 
 Meldungen laufen als pdh-ha-Ereignisse (`kind: alarm|info`) über den
 vorhandenen Weg (`haWatch` → `notifyAdmins`); auf dem Einzelserver über den

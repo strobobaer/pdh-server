@@ -147,6 +147,39 @@ func planningTemplate() Template {
 	return t
 }
 
+// projectTemplate: Projektprotokoll; ohne Aufgaben und Zeiten ist es das Meilensteinprotokoll
+// (abgewählte Abschnitte entfallen ganz).
+func projectTemplate() Template {
+	t := Template{Key: "builtin-project", Kind: KindProject, Name: "Projektprotokoll", Margin: 15, HeaderH: 29, FooterH: 9}
+	t.Header, t.Footer = frame("Projektprotokoll")
+	t.Body = []Element{{Type: ElText, Text: "{title}", X: 0, Y: 0, W: contentW, H: 6, Style: Style{Size: 13, Bold: true, Gray: 20}}}
+	kv, y := fields(8, [][2]string{{"Projekt", "project"}, {"Ziel", "goal"}, {"Leitung", "lead"}, {"Laufzeit", "runtime"},
+		{"Stand", "state"}, {"Berichtszeitraum", "period"}, {"Erstellt von", "creator"}})
+	t.Body = append(t.Body, kv...)
+	y += 3
+	text := func(title, field string) {
+		t.Body = append(t.Body, heading(title, y, field),
+			Element{Type: ElText, Text: "{" + field + "}", X: 0, Y: y + 9, W: contentW, H: 5, HideEmpty: true, When: field, Style: Style{Size: 9.5, Gray: 20}})
+		y += 18
+	}
+	text("Teilnehmende", "participants")
+	t.Body = append(t.Body, reportTable(y, "Meilensteine", "milestones", "has_milestones", []Column{{Key: "name", Title: "Meilenstein", W: 56},
+		{Key: "baseline", Title: "Festgesetzt", W: 21}, {Key: "current", Title: "Aktuell", W: 21}, {Key: "delta", Title: "Abweichung", W: 22, Align: "R"},
+		{Key: "status", Title: "Stand", W: 22}, {Key: "who", Title: "Verantwortlich", W: 38}})...)
+	y += 18
+	work := []Column{{Key: "number", Title: "Nummer", W: 20}, {Key: "title", Title: "Titel", W: 90},
+		{Key: "status", Title: "Stand", W: 30}, {Key: "who", Title: "Zuständig", W: 40}}
+	t.Body = append(t.Body, reportTable(y, "Erledigte Aufgaben und Vorgänge", "done", "has_tasks", work)...)
+	y += 18
+	t.Body = append(t.Body, reportTable(y, "Offene Aufgaben und Vorgänge", "open", "has_tasks", work)...)
+	y += 18
+	t.Body = append(t.Body, reportTable(y, "Zeiten (Summe)", "times", "has_time",
+		[]Column{{Key: "what", Title: "Gebucht auf", W: 140}, {Key: "duration", Title: "Dauer", W: 40, Align: "R"}})...)
+	y += 18
+	text("Beschlüsse", "decisions")
+	return t
+}
+
 // Builtin liefert die mitgelieferte Vorlage einer Art.
 func Builtin(kind Kind) Template {
 	switch kind {
@@ -156,6 +189,8 @@ func Builtin(kind Kind) Template {
 		return weekTemplate()
 	case KindPlanning:
 		return planningTemplate()
+	case KindProject:
+		return projectTemplate()
 	}
 	return maintenanceTemplate()
 }

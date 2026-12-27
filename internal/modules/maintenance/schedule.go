@@ -199,7 +199,7 @@ func (r *Repository) nextCandidate(ctx context.Context, q querier, planID string
 	c := &candidate{}
 	var next time.Time
 	if err := q.QueryRow(ctx, `SELECT lead_workdays, next_due_at, assigned_to::text, assigned_group_id::text
-		FROM maintenance_plans WHERE id = $1::uuid AND active`, planID).Scan(&lead, &next, &c.AssignedTo, &c.GroupID); err != nil {
+		FROM maintenance_plans WHERE id = $1::uuid AND active`+notInConstruction("maintenance_plans"), planID).Scan(&lead, &next, &c.AssignedTo, &c.GroupID); err != nil {
 		return nil, nil, err
 	}
 	c.CalcDay, c.Day = dayStart(next), dayStart(next)
