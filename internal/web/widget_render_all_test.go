@@ -16,6 +16,9 @@ func TestEveryWidgetHasBody(t *testing.T) {
 		if strings.HasPrefix(d.Type, "stat_") && d.Type != "stat_plant_state" {
 			data, want = statData{Value: "4711", URL: "/x", Color: "green"}, ">4711<"
 		}
+		if d.Type == "stat_due_shifts" { // eigene Darstellung mit zwei Zahlen
+			data = struct{ Shifted, Ask int }{4711, 1}
+		}
 		c, err := tmpl.Clone()
 		if err != nil {
 			t.Fatal(err)

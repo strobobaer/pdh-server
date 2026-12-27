@@ -392,7 +392,7 @@ func TestPKICodeSignCardRenders(t *testing.T) {
 	d := PKIPageData{CAName: "CA", CodeSign: true, CodeSignName: "PDH Code-Signatur", CodeSignValid: "01.01.2036",
 		CodeSignSHA1: strings.Repeat("AB", 20), CodeSignSHA256: strings.Repeat("cd", 32), CodeSignTool: true}
 	out = renderPage(t, tmpl, "pki", d)
-	for _, want := range []string{"Zertifikat erneuern", `name="confirm" value="1"`, "data-ask=", "zertifikat.cer", strings.Repeat("AB", 20), strings.Repeat("cd", 32)} {
+	for _, want := range []string{"Zertifikat erneuern", `name="confirm" value="1"`, "data-pdh-confirm=", "zertifikat.cer", strings.Repeat("AB", 20), strings.Repeat("cd", 32)} {
 		if !strings.Contains(out, want) {
 			t.Errorf("mit Zertifikat: %q fehlt", want)
 		}

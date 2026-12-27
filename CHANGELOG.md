@@ -61,7 +61,7 @@ im Kapitel „Versionen & Updates“ an.
 - „Speichern“ im Menüband speichert auf den Detailseiten von Wartung, Störung, Ticket und Aufgabe wieder geänderte Formulare, statt „Keine Änderung zu speichern“ zu melden.
 - „Speichern“ im Menüband speichert in den Server-Einstellungen auch ein neues Ziel im Cloudflare-Tunnel und den Syslog-Empfang.
 - Designer: „Text“ und „Linie“ aus der Werkzeugleiste liegen wieder innerhalb der Seite.
-- Die Widgets „KI-Zugang“ und „Tailnet-Zugang“ zeigen wieder ihre Kennzahl.
+- Die Widgets „KI-Zugang“, „KI-Änderungen“ und „Tailnet-Zugang“ zeigen wieder ihre Kennzahl.
 - „Überfällig“ bei Wartungen und Prüfungen (Übersicht Anlagen, Schnellübersicht, Widget „Wartung fällig“, Plan im Bericht) rechnet nach dem Ortstag wie die Liste.
 - Bei genau einem steht die Einzahl („1 Ticket“, „1 Anlage“).
 - Excel „Statistik Trockenkammern“: „Gemeldet“ und „Behoben“ sind Datumswerte, die Dauer ist eine Zahl.
