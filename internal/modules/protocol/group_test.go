@@ -222,3 +222,20 @@ func TestGroupedRepeatPageLimitKeepsSubtotal(t *testing.T) {
 	list, _ := traced(t, tpl, Data{Tables: map[string]Table{"parts": tab}})
 	find(t, list, "Summe A: "+strconv.Itoa(MaxRepeatPages+50)+" Stk. (samt nicht gedruckter Einträge)")
 }
+
+// Alle Datensätze passen noch bis zur Seitengrenze, nur die letzte Zwischensumme nicht mehr: sie fehlt trotzdem nicht.
+func TestGroupedRepeatPageLimitLastSubtotal(t *testing.T) {
+	var tab Table
+	for range MaxRepeatPages - 1 { // Blatt 1 trägt die Überschrift, jede Karte füllt ein eigenes Blatt
+		tab.Rows = append(tab.Rows, Row{Cells: map[string]string{"name": "A", "qty": "1 Stk."}})
+	}
+	tpl := Template{Margin: 15, Body: []Element{
+		{Type: ElRepeat, Source: "parts", W: 80, H: 272, GroupBy: "name", GroupSum: "qty", Columns: []Column{{Key: "name"}, {Key: "qty"}}},
+		{Type: ElText, Text: "{qty}", W: 25, H: 4},
+	}}
+	list, pages := traced(t, tpl, Data{Tables: map[string]Table{"parts": tab}})
+	find(t, list, "Summe A: "+strconv.Itoa(MaxRepeatPages-1)+" Stk.")
+	if pages != MaxRepeatPages || has(list, "weitere Einträge") || has(list, "samt nicht gedruckter") {
+		t.Fatalf("nicht der gemeinte Fall: %d Seiten", pages)
+	}
+}

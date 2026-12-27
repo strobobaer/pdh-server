@@ -393,10 +393,15 @@ func (r *renderer) repeat(e Element) {
 		return true
 	}
 	rows := repeatRows(t)
-	stop := len(rows) // erste Zeile, die an der Seitengrenze nicht mehr gedruckt wurde
+	stop := len(rows) // ab hier hat die Seitengrenze abgebrochen
+	lost := false     // dabei gingen Karten verloren (sonst fehlt nur die Summenzeile)
 	for i, row := range rows {
 		if row.Sum {
-			if !flush() || !foot(row.footer) {
+			if !flush() {
+				stop, lost = i, true
+				break
+			}
+			if !foot(row.footer) {
 				stop = i
 				break
 			}
@@ -405,7 +410,7 @@ func (r *renderer) repeat(e Element) {
 		if row.Group != "" {
 			// eine Reihe davor zuerst
 			if len(line) > 0 && !flush() {
-				stop = i
+				stop, lost = i, true
 				break
 			}
 			heads = append(heads, row.Group)
@@ -417,20 +422,25 @@ func (r *renderer) repeat(e Element) {
 		r.fields = base
 		lineH = max(lineH, h)
 		if len(line) == cols && !flush() {
-			stop = i
+			stop, lost = i, true
 			break
 		}
 	}
 	flush()
+	// Die an der Seitengrenze nicht mehr gezeichnete Zwischensumme nachtragen – auch wenn alle Datensätze gedruckt sind.
+	for _, row := range rows[stop:] {
+		if row.Sum {
+			text := row.footer
+			if lost {
+				text = cutFooter(text)
+			}
+			r.y += 1
+			note(text)
+			break
+		}
+	}
 	if done < total {
 		r.y += 1
-		// die Zwischensumme der angeschnittenen Gruppe fehlt sonst
-		for _, row := range rows[stop:] {
-			if row.Sum {
-				note(cutFooter(row.footer))
-				break
-			}
-		}
 		note(restNote(total - done))
 	}
 }
