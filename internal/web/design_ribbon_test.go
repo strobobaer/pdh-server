@@ -168,3 +168,28 @@ func firstTreeLeaf(nodes []treeNode) *treeLeaf {
 	}
 	return nil
 }
+
+// „Zur Prüfung“ gibt es auf der Zeichenfläche nur beim Entwurf einer Art mit Prüfung (Flow); ohne Recht grau mit Grund.
+func TestDesignEditActsSubmit(t *testing.T) {
+	find := func(flow *designFlow) *ribbonItem {
+		b := &BaseData{Lang: "de", NewFrame: true}
+		acts := designEditActs(b, designEditKindFor(document.KindFormWork, ""), designDocRow{ID: "d1", CanEdit: true, Flow: flow})
+		for _, g := range acts.Band {
+			for i := range g.Items {
+				if g.Items[i].Key == "design-submit" {
+					return &g.Items[i]
+				}
+			}
+		}
+		return nil
+	}
+	if find(nil) != nil || find(&designFlow{State: document.StateReview}) != nil {
+		t.Error("ohne Entwurf keine Taste")
+	}
+	if it := find(&designFlow{State: document.StateDraft, docRevFlags: docRevFlags{CanSubmit: true}}); it == nil || it.Action != "design-cmd" || it.Arg != "submit" || it.Why != "" {
+		t.Errorf("Entwurf: %+v", it)
+	}
+	if it := find(&designFlow{State: document.StateDraft, Why: "Kein Recht."}); it == nil || it.Why != "Kein Recht." || it.Action != "" {
+		t.Errorf("ohne Recht: %+v", it)
+	}
+}

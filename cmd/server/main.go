@@ -630,6 +630,8 @@ func main() {
 	r.Mount("/global", webHandler.GlobalDashboardRoutes())
 
 	// Web UI
+	// Schnittstelle domainctl: eigene Prüfung (aus, Herkunft, Schlüssel), directory_api.go
+	r.Mount("/api/directory/v1", webHandler.DirectoryAPI())
 	r.Mount("/", webHandler.Routes())
 
 	srv := &http.Server{Addr: addr, Handler: r,

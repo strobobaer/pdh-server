@@ -13,6 +13,22 @@
   <div class="dw-main">
     {{if .Message}}<div class="rec-msg ok" role="status">{{.Message}}</div>{{end}}
     {{if .Error}}<div class="rec-msg err" role="alert">{{.Error}}</div>{{end}}
+    {{with .NewDoc}}
+    <section class="dw-card" aria-labelledby="dw-new-doc">
+      <h2 id="dw-new-doc">{{t "Neues Dokument"}}</h2>
+      {{if .OK}}
+      <form class="dw-new" method="post" action="/documents" data-band-action>
+        <input type="hidden" name="back" value="design">
+        <label>{{t "Name"}}<input class="form-input" type="text" name="name" required maxlength="120"></label>
+        <label>{{t "Art"}}<select class="form-input" name="art">{{$art := .Art}}{{range .Kinds}}<option value="{{.Key}}"{{if eq .Key $art}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+        <label>{{t "Geltungsbereich"}}<select class="form-input" name="bereich">{{if .CompanyOK}}<option value="company">{{t "Firma"}}</option>{{end}}<option value="department">{{t "Abteilung"}}</option></select></label>
+        <label>{{t "Abteilung"}}<select class="form-input" name="abteilung"><option value="">{{t "(nur für Abteilungsdokumente)"}}</option>{{range .Depts}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
+        <div class="dw-acts"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Anlegen"}}</button></div>
+      </form>
+      <p class="dw-why">{{t "Etiketten legst du bei der Etikettenart an, Folien im Infobildschirm."}}</p>
+      {{else}}<p class="dw-why">{{t "Zum Anlegen fehlt dir das Recht „Formulare erstellen“."}}</p>{{end}}
+    </section>
+    {{end}}
     {{with .Sel}}
     <section class="dw-card" aria-labelledby="dw-props">
       <h2 id="dw-props">{{t "Eigenschaften"}}</h2>
@@ -23,6 +39,37 @@
         <dt>{{t "Abteilung"}}</dt><dd>{{.Dept}}</dd>
         <dt>{{t "Stand"}}</dt><dd>{{.State}} · {{t "Revision"}} {{.Rev}}</dd>
       </dl>
+      {{with .Flow}}
+      <div class="dw-flow" id="dw-flow">
+        {{if eq .State "draft"}}
+          {{if .ReturnNote}}<p class="rec-msg err" role="status">{{t "Zurückgegeben"}}: {{.ReturnNote}}</p>{{end}}
+          <div class="dw-acts">
+            {{if .CanSubmit}}<form method="post" action="/documents/{{$.Sel.ID}}/revisions/{{.Rev}}/submit" data-band-action>
+              <input type="hidden" name="back" value="design">
+              <button class="btn btn-small" type="submit"><i class="ti ti-send" aria-hidden="true"></i> {{t "Zur Prüfung"}}</button>
+            </form>{{end}}
+            {{if .CanDelete}}<form method="post" action="/documents/{{$.Sel.ID}}/revisions/{{.Rev}}/delete" data-band-action data-pdh-confirm="{{t "Diesen Entwurf wirklich löschen?"}}" data-pdh-confirm-ok="{{t "Löschen"}}" data-pdh-confirm-danger="1">
+              <input type="hidden" name="back" value="design">
+              <button class="btn btn-small btn-danger" type="submit"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Entwurf löschen"}}</button>
+            </form>{{end}}
+          </div>
+        {{else}}
+          <div class="dw-acts">
+            {{if .PreviewURL}}<a class="btn btn-small" href="{{.PreviewURL}}" target="_blank" rel="noopener"><i class="ti ti-eye" aria-hidden="true"></i> {{t "Vorschau"}}</a>{{end}}
+            {{if .CanRelease}}<form id="dw-release" method="post" action="/documents/{{$.Sel.ID}}/revisions/{{.Rev}}/release" data-band-action data-pdh-confirm="{{t "Revision freigeben? Danach ist sie unveränderlich."}}">
+              <input type="hidden" name="back" value="design"><input type="hidden" name="fp" value="{{.Fingerprint}}">
+              <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-check" aria-hidden="true"></i> {{t "Freigeben"}}</button>
+            </form>{{end}}
+          </div>
+          {{if .CanReturn}}<form id="dw-return" class="dw-pop dw-acts" method="post" action="/documents/{{$.Sel.ID}}/revisions/{{.Rev}}/return" data-band-action>
+            <input type="hidden" name="back" value="design">
+            <input class="form-input" type="text" name="grund" required maxlength="500" placeholder="{{t "Grund"}}" aria-label="{{t "Grund"}}">
+            <button class="btn btn-small" type="submit"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Zurückgeben"}}</button>
+          </form>{{end}}
+        {{end}}
+        {{if .Why}}<p class="dw-why">{{.Why}}</p>{{end}}
+      </div>
+      {{end}}
       <div class="dw-acts">
         {{if .Edit}}<a class="btn btn-small btn-primary" href="{{.Edit}}">{{if $.NewFrame}}<i class="ti ti-edit"></i> {{t "Bearbeiten"}}{{else}}<i class="ti ti-pencil"></i> {{t "Im Designer öffnen"}}{{end}}</a>{{end}}
         {{if .NewDraft}}<form method="POST" action="/design/d/{{.ID}}/draft"><button type="submit" class="btn btn-small btn-primary"><i class="ti ti-edit"></i> {{t "Bearbeiten"}}</button></form>{{end}}

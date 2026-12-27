@@ -71,6 +71,9 @@ type ncPerson struct {
 	WantID                                 string   // Benutzer-ID für ein neues Konto
 	Active, NCAdmin                        bool
 	Drives, DrivesWrite                    bool
+	// Copy: „Kopie“ (Schnittstelle domainctl) – Konto und Gruppen in Nextcloud bleiben unberührt.
+	// Release: nach dem Aufheben einer Sperre der Schnittstelle das Konto einer Kopie einmal freigeben.
+	Copy, Release bool
 }
 
 func (p ncPerson) name() string { return strings.TrimSpace(p.First + " " + p.Last) }
@@ -121,6 +124,7 @@ type ncSyncResult struct {
 	Drives   int      `json:"drives"`
 	Notes    []string `json:"notes,omitempty"`
 	Errors   []string `json:"errors,omitempty"`
+	Released []string `json:"-"` // PDH-IDs der Kopien, deren Konto freigegeben ist
 }
 
 func (r *ncSyncResult) fail(format string, a ...any) {
@@ -148,6 +152,28 @@ func hasFold(list []string, s string) bool {
 // gibt – verschwindet die im PDH, wird sie in Nextcloud gelöscht.
 func ncManagedUnit(id string) bool {
 	return strings.HasPrefix(id, ncGroupRolePrefix) || strings.HasPrefix(id, ncGroupDeptPrefix) || strings.HasPrefix(id, ncGroupTeamPrefix)
+}
+
+// ncCopyAccounts: Nextcloud-Konten (klein), die zu einer Kopie gehören. Ist bei der Kopie keines eingetragen,
+// zählt das gleichnamige Konto, solange es nicht bei jemand anderem eingetragen ist.
+func ncCopyAccounts(people []ncPerson) map[string]string {
+	linked := map[string]bool{}
+	for _, p := range people {
+		if p.NCID != "" {
+			linked[strings.ToLower(p.NCID)] = true
+		}
+	}
+	out := map[string]string{}
+	for _, p := range people {
+		switch {
+		case !p.Copy:
+		case p.NCID != "":
+			out[strings.ToLower(p.NCID)] = p.Username
+		case p.WantID != "" && !linked[strings.ToLower(p.WantID)]:
+			out[strings.ToLower(p.WantID)] = p.Username
+		}
+	}
+	return out
 }
 
 // ncSyncDirectory gleicht Nextcloud an das PDH an. serviceUser ist das Dienstkonto
@@ -189,8 +215,24 @@ func ncSyncDirectory(ctx context.Context, dir ncDirectory, people []ncPerson, gr
 			}
 		}
 	}
+	copies := ncCopyAccounts(people)
+	hasCopy := func(group string) bool { // im Zweifel ja: dann bleibt die Gruppe stehen
+		if len(copies) == 0 {
+			return false
+		}
+		ms, err := dir.GroupMembers(ctx, group)
+		if err != nil {
+			return true
+		}
+		for _, m := range ms {
+			if copies[strings.ToLower(m)] != "" {
+				return true
+			}
+		}
+		return false
+	}
 	for _, g := range have {
-		if ncManagedUnit(g.ID) && !wanted[g.ID] {
+		if ncManagedUnit(g.ID) && !wanted[g.ID] && !hasCopy(g.ID) {
 			if err := dir.DeleteGroup(ctx, g.ID); err != nil {
 				res.fail("Gruppe „%s“ löschen: %v", g.DisplayName, err)
 			}
@@ -204,6 +246,9 @@ func ncSyncDirectory(ctx context.Context, dir ncDirectory, people []ncPerson, gr
 			taken[strings.ToLower(p.NCID)] = p.Username
 		}
 	}
+	for id, name := range copies {
+		taken[id] = name
+	}
 	members := map[string]map[string]bool{} // Gruppe → Mitglieder (klein)
 	for _, p := range people {
 		if ctx.Err() != nil {
@@ -211,8 +256,26 @@ func ncSyncDirectory(ctx context.Context, dir ncDirectory, people []ncPerson, gr
 			return res
 		}
 		id := p.NCID
+		if p.Copy {
+			if !p.Release {
+				continue
+			}
+			if id != "" && remote[strings.ToLower(id)] {
+				if info, err := dir.UserInfo(ctx, id); err != nil {
+					res.fail("%s: %v", p.Username, err)
+					continue
+				} else if !info.Enabled {
+					if err := dir.SetEnabled(ctx, id, true); err != nil {
+						res.fail("%s freigeben: %v", p.Username, err)
+						continue
+					}
+				}
+			}
+			res.Released = append(res.Released, p.ID)
+			continue
+		}
 		if !p.Active {
-			if id == "" || !remote[strings.ToLower(id)] {
+			if id == "" || !remote[strings.ToLower(id)] || copies[strings.ToLower(id)] != "" {
 				continue
 			}
 			if info, err := dir.UserInfo(ctx, id); err != nil {
@@ -337,7 +400,7 @@ func ncSyncDirectory(ctx context.Context, dir ncDirectory, people []ncPerson, gr
 			continue
 		}
 		for _, m := range ms {
-			if members[g.ID][strings.ToLower(m)] {
+			if members[g.ID][strings.ToLower(m)] || copies[strings.ToLower(m)] != "" {
 				continue
 			}
 			if err := dir.RemoveFromGroup(ctx, m, g.ID); err != nil {
@@ -393,10 +456,11 @@ func (h *Handler) ncSyncLoad(ctx context.Context) ([]ncPerson, []ncGroupDef, err
 	rows, err := h.db.Query(ctx, `
 		SELECT u.id::text, u.username, u.first_name, u.last_name, COALESCE(u.email, ''), COALESCE(u.language, ''), u.role::text,
 		       COALESCE(u.department_id::text, ''), COALESCE(u.nextcloud_user_id, ''), u.active, u.nextcloud_admin,
+		       u.directory_copy, u.directory_nc_release,
 		       COALESCE((SELECT string_agg(m.group_id::text, ',') FROM user_group_members m
 		                   JOIN user_groups g ON g.id = m.group_id AND g.active WHERE m.user_id = u.id), '')
 		  FROM users u
-		 WHERE COALESCE(u.nextcloud_user_id, '') <> '' OR (u.active AND NOT u.is_system_user)
+		 WHERE COALESCE(u.nextcloud_user_id, '') <> '' OR (u.active AND NOT u.is_system_user) OR u.directory_copy
 		 ORDER BY u.username`)
 	if err != nil {
 		return nil, nil, err
@@ -406,7 +470,7 @@ func (h *Handler) ncSyncLoad(ctx context.Context) ([]ncPerson, []ncGroupDef, err
 	for rows.Next() {
 		var p ncPerson
 		var teams string
-		if err := rows.Scan(&p.ID, &p.Username, &p.First, &p.Last, &p.Email, &p.Lang, &p.Role, &p.DeptID, &p.NCID, &p.Active, &p.NCAdmin, &teams); err != nil {
+		if err := rows.Scan(&p.ID, &p.Username, &p.First, &p.Last, &p.Email, &p.Lang, &p.Role, &p.DeptID, &p.NCID, &p.Active, &p.NCAdmin, &p.Copy, &p.Release, &teams); err != nil {
 			return nil, nil, err
 		}
 		if teams != "" {
@@ -422,7 +486,7 @@ func (h *Handler) ncSyncLoad(ctx context.Context) ([]ncPerson, []ncGroupDef, err
 	}
 	for i := range people {
 		p := &people[i]
-		if p.NCID == "" && p.Active {
+		if p.NCID == "" && (p.Active || p.Copy) {
 			p.WantID = h.nextcloudIDForUser(ctx, p.ID, p.Username)
 		}
 		if h.rbac != nil {
@@ -457,6 +521,11 @@ func (h *Handler) runNextcloudSync(ctx context.Context) ncSyncResult {
 			h.addHistory(ctx, "user", p.ID, "update", "nextcloud_user_id", "", ncID, "Nextcloud-Konto „"+ncID+"“ beim Abgleich verknüpft", "")
 			return nil
 		})
+		if len(res.Released) > 0 { // das Konto ist einmal freigegeben; ab jetzt bleibt es wieder unberührt
+			if _, err := h.db.Exec(ctx, `UPDATE users SET directory_nc_release = false WHERE id = ANY($1::uuid[]) AND directory_copy`, res.Released); err != nil {
+				res.fail("Freigabe vermerken: %v", err)
+			}
+		}
 		if missing, aerr := h.ensureNextcloudApps(ctx); aerr != nil {
 			res.fail("Apps in Nextcloud: %v", aerr)
 		} else if len(missing) > 0 {

@@ -209,6 +209,7 @@ func TestSystemUserWriteRoutesNeedUsersSystem(t *testing.T) {
 		"/users/{id}/test-mail":                   "mayManageAccount (user_mail.go)",
 		"/users/{id}/cards":                       "Karte anlernen: Handler lehnt Systembenutzer selbst ab (CardAddWeb, user_cards.go)",
 		"/users/{id}/extra-role":                  "Zusatzrolle: Handler lehnt Systembenutzer selbst ab (extraTargetOK, extra_role.go)",
+		"/users/{id}/freischalten":                "nur Kopien aus domainctl; Systembenutzer schließt der Handler selbst aus (directoryCopyOf, directory_admin.go)",
 	}
 	have := map[string]bool{}
 	for _, rt := range routes {

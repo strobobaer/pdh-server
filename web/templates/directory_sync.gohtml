@@ -1,0 +1,54 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Schnittstelle domainctl (directory_admin.go). Nur Farbvariablen und Abstandswerte. Vorlage Einstellungen. */}}
+<style>
+.ds{display:flex;flex-direction:column;gap:var(--sp-4);max-width:900px}
+.ds h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.ds h2{font-size:var(--fs-md);margin:0 0 var(--sp-2)}
+.ds-note{font-size:var(--fs-sm);color:var(--muted);margin:0}
+.ds-key{display:block;overflow-wrap:anywhere;user-select:all;padding:var(--sp-2);border:1px solid var(--border);border-radius:var(--r-s);background:var(--bg2)}
+.ds-row{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;justify-content:space-between}
+.ds-list{display:flex;flex-direction:column;gap:var(--sp-2);margin:0;padding:0;list-style:none}
+</style>
+<div class="ds">
+  <h1><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Abgleich mit domainctl"}}</h1>
+  <p class="ds-note">{{t "Darüber liest und pflegt domainctl Benutzer im PDH. Geschützte Konten (Administratoren und alle mit Verwaltungsrechten) ändert domainctl nie. Die Schnittstelle antwortet nur im eigenen Netz und über Tailscale, nie aus dem Internet oder über den Cloudflare-Tunnel."}}</p>
+  {{if .Msg}}<div class="card" role="status"><p class="ds-note">{{t .Msg}}</p></div>{{end}}
+  {{if .Mirror}}<div class="card" role="status"><p class="ds-note"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Dieser Server ist gerade der Spiegel: nur zum Lesen."}}</p></div>{{end}}
+  {{if .NewKey}}<section class="card" role="status">
+    <h2>{{t "Neuer Schlüssel"}}</h2>
+    <p class="ds-note">{{t "Jetzt kopieren und in domainctl eintragen. Er wird nur dieses eine Mal angezeigt; der bisherige gilt nicht mehr."}}</p>
+    <code class="ds-key">{{.NewKey}}</code>
+  </section>{{end}}
+  <section class="card">
+    <h2>{{t "Schalter"}}</h2>
+    <div class="ds-row">
+      <span>{{if .On}}<i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Eingeschaltet"}}{{else}}<i class="ti ti-circle-off" aria-hidden="true"></i> {{t "Ausgeschaltet"}}{{end}}</span>
+      {{if not .Mirror}}<form method="post" action="/admin/domainctl">
+        <input type="hidden" name="action" value="{{if .On}}off{{else}}on{{end}}">
+        <button class="btn" type="submit">{{if .On}}{{t "Ausschalten"}}{{else}}{{t "Einschalten"}}{{end}}</button>
+      </form>{{end}}
+    </div>
+  </section>
+  <section class="card">
+    <h2>{{t "Schlüssel"}}</h2>
+    <div class="ds-row">
+      <span class="ds-note">{{if .HasKey}}{{t "Schlüssel vorhanden, erzeugt am"}} {{.KeyCreated}}{{else}}{{t "Noch kein Schlüssel erzeugt."}}{{end}}</span>
+      {{if not .Mirror}}<form method="post" action="/admin/domainctl" {{if .HasKey}}data-pdh-confirm="{{t "Neuen Schlüssel erzeugen? Der bisherige gilt sofort nicht mehr."}}"{{end}}>
+        <input type="hidden" name="action" value="key">
+        <button class="btn" type="submit"><i class="ti ti-key" aria-hidden="true"></i> {{t "Schlüssel erzeugen"}}</button>
+      </form>{{end}}
+    </div>
+    <p class="ds-note">{{t "Adresse für domainctl"}}: <code>/api/directory/v1</code> · {{t "nur mit HTTPS"}} · {{t "verknüpfte Konten"}}: {{.Linked}}</p>
+  </section>
+  <section class="card">
+    <h2>{{t "Kopien"}}</h2>
+    <p class="ds-note">{{t "Von domainctl angelegt, noch nicht freigeschaltet: keine Anmeldung, keine Auswahllisten, keine Nachrichten."}}</p>
+    {{if .Copies}}<ul class="ds-list">{{range .Copies}}<li class="ds-row"><span>{{.Name}} ({{.Username}})</span>{{if $.CanActivate}}<a class="btn btn-small" href="/users/{{.ID}}/freischalten">{{t "Freischalten"}}</a>{{end}}</li>{{end}}</ul>{{else}}<p class="ds-note">{{t "Keine Kopien."}}</p>{{end}}
+  </section>
+  {{if .Locked}}<section class="card">
+    <h2>{{t "Von domainctl gesperrt"}}</h2>
+    <ul class="ds-list">{{range .Locked}}<li>{{.Name}} ({{.Username}})</li>{{end}}</ul>
+  </section>{{end}}
+</div>
+{{end}}

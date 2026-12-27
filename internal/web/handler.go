@@ -68,6 +68,7 @@ type BaseData struct {
 	navCan        func(perm string) bool // Rechteprüfung für die Navigation (nav.go); nil = alles zeigen
 	navSees       func(kind string) bool // Vorgangsart sichtbar ohne Recht (beteiligt, view_menu.go)
 	devicesAdmin  bool                   // devices.admin überall (Menü Geräteidentitäten; die Seite verlangt es ebenso)
+	directorySync bool                   // system.directory_sync überall (Menü „Abgleich mit domainctl“)
 	slidesAll     bool                   // forms.slides überall (Menü Infobildschirm)
 	labelDesign   bool                   // forms.labels überall (Menü
 	fillOn        bool                   // Ausfüllformulare eingeschaltet (forms.fill.enabled) – nur für Menü und Seite
@@ -1883,6 +1884,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/gestaltung/lesebereich", h.FeedFirmSaveWeb)   // Firmenvorgabe des Lesebereichs (feed_columns.go)
 	r.Get("/admin/geraeteidentitaeten", h.DeviceIdentitiesPage)  // Pipinet: Geraeteidentitaeten (device_identity_page.go)
 	r.Post("/admin/geraeteidentitaeten/{id}/sperren", h.DeviceIdentityRevoke)
+	r.Get("/admin/domainctl", h.DirectoryAdminPage) // Schnittstelle domainctl (directory_admin.go)
+	r.Post("/admin/domainctl", h.DirectoryAdminSave)
+	r.Get("/users/{id}/freischalten", h.DirectoryActivatePage)
+	r.Post("/users/{id}/freischalten", h.DirectoryActivateWeb)
 	r.Get("/abteilung/freigeben", h.AdminHomeUnlock) // Kennwort für fremde Abteilung (admin_home.go)
 	r.Post("/abteilung/freigeben", h.AdminHomeUnlock)
 	r.Get("/admin/direktlinks", h.DirectLinksPage)                          // Direktlinks fuer Geraete-Seiten (direktlinks.go)
@@ -2545,6 +2550,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		b.fillOn = h.fillEnabled(r.Context())
 	}
 	b.devicesAdmin = b.navCan(permDevicesAdmin) && h.hasPermEverywhere(r, permDevicesAdmin)
+	b.directorySync = b.navCan(permDirectorySync) && h.hasPermEverywhere(r, permDirectorySync)
 	// Eintrag „Core-Einstellungen“ (nav.go): mindestens ein Abschnitt nach Einzelrecht
 	b.coreSec = h.coreSectionsFor(r, &b)
 	b.CanCoreSettings = coreSectionsAny(b.coreSec)

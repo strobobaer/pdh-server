@@ -218,7 +218,10 @@ ON CONFLICT (username) DO UPDATE SET
   nextcloud_display_name = EXCLUDED.nextcloud_display_name,
   nextcloud_synced = true,
   nextcloud_last_sync = NOW(),
-  updated_at = NOW();
+  updated_at = NOW()
+-- Kopien und über domainctl gesperrte Konten (PDH ab 0.82.463) bleiben unberührt
+WHERE COALESCE(to_jsonb(users)->>'directory_copy', 'false') <> 'true'
+  AND COALESCE(to_jsonb(users)->>'directory_lock', '') = '';
 SQL
 
   if [[ "${DRY_RUN}" == "1" ]]; then

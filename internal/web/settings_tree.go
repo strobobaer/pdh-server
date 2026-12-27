@@ -204,6 +204,7 @@ var settingsGroups = []settingsGroupDef{
 		navLeaf("direktlinks"),
 		navLeaf("appdevices"),
 		navLeaf("device-identities"),
+		navLeaf("directory-sync"),
 		navLeaf("printers"),
 		navLeaf("labeldesign"),
 		navLeaf("documents"),

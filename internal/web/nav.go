@@ -143,6 +143,7 @@ var navDefs = []navDef{
 	{navItem{"support", "/admin/support", "ti-lifebuoy", "Support", "support", false}, "admin", needs(permSupport)},
 	{navItem{"saver-device", "/schoner/geraet", "ti-device-desktop", "Bildschirmschoner dieses Geräts", "saver-device", false}, "admin", needs(permSaverAssign)},
 	{navItem{"device-identities", "/admin/geraeteidentitaeten", "ti-fingerprint", "Geräteidentitäten (Pipinet)", "device-identities", false}, "admin", func(b *BaseData) bool { return b.navCan == nil || b.devicesAdmin }},
+	{navItem{"directory-sync", "/admin/domainctl", "ti-refresh", "Abgleich mit domainctl", "directory-sync", false}, "admin", func(b *BaseData) bool { return b.navCan == nil || b.directorySync }},
 	{navItem{"saver-windows", "/admin/schoner-windows", "ti-brand-windows", "Bildschirmschoner für Windows", "saver-windows", false}, "admin", needs(permSaverWindows)},
 	{navItem{"categories", "/categories", "ti-hash", "Kategorien", "categories", false}, "admin", always},
 	{navItem{"serverload", "/admin/auslastung", "ti-activity", "Serverauslastung", "server-load", false}, "admin", needs(permLoadView)},

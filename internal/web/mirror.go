@@ -59,7 +59,8 @@ func mirrorAllowedWrite(path string) bool {
 		"/schoner/pc/anmelden":  // Bildschirmschoner-PC: Ausweis holen, am Spiegel ohne „zuletzt gesehen“ (screensaver_pc_api.go)
 		return true
 	}
-	return strings.HasPrefix(path, "/admin/server-config/ha/") || mirrorTIACheckRe.MatchString(path)
+	return strings.HasPrefix(path, "/admin/server-config/ha/") || mirrorTIACheckRe.MatchString(path) ||
+		strings.HasPrefix(path, "/api/directory/") // antwortet selbst mit 503 (directory_api.go) und erst nach den Prüfungen
 }
 
 // mirrorTIACheckRe: „Prüfen“ der Seite TIA-Baustein liest nur (Herunterladen

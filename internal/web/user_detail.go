@@ -160,6 +160,11 @@ func (h *Handler) UserDetailPage(w http.ResponseWriter, r *http.Request) {
 	}
 	u, err := h.users.GetByID(ctx, id)
 	if err != nil || u == nil {
+		// Kopie aus domainctl: sie ist nicht aktiv; wer Benutzer verwalten darf, kommt zum „Freischalten“
+		if _, _, ok := h.directoryCopyOf(ctx, id); ok && h.rbac != nil && h.hasPermEverywhere(r, permManageUsers) {
+			http.Redirect(w, r, "/users/"+id+"/freischalten", http.StatusFound)
+			return
+		}
 		http.Redirect(w, r, "/users", http.StatusFound)
 		return
 	}

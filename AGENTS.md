@@ -486,15 +486,17 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     gesperrte Vorlagen, Prüfen/Freigeben …), zieht um; danach werden die alten Editoren nicht mehr benötigt. Dazu je Vorlagenart
     mindestens eine Vorlage in Hoch- und Querformat, im neuen Designer. **Als Nächstes dran** (Anwender 27.12.: vor Betriebsmittel Teil 2/3). Entwurf bestätigt 27.12.
     (`2026-12-27-designer-umzug-design.md`, fünf Pakete). Paket 1 (Fehler und kleine Lücken,
-    `plans/2026-12-27-designer-umzug-paket1.md`) mit 0.82.460 gebaut; offen Browserprüfung. Paket 2 (`plans/2026-12-27-designer-umzug-paket2.md`, 0.82.462) im Bau.
+    `plans/2026-12-27-designer-umzug-paket1.md`) mit 0.82.460 gebaut; offen Browserprüfung. Paket 2 (`plans/2026-12-27-designer-umzug-paket2.md`: Anlegen, Prüfen, Freigeben im Designer) mit 0.82.462 gebaut; offen Browserprüfung.
 
 20. **Lageplan-Auswahl** (Entwurf `2026-12-27-lageplan-design.md`, bestätigt 27.12.): Stufe 1 mit 0.82.459 gebaut
     (Migration 532, `siteplan_*.go`, `pdh-siteplan*.js`); offen Browserprüfung (Zeichnen, Touch, kompakte Auswahl, Widget).
     Stufe 2 Terminal/Kiosk. Sicht: Auswahlbaum plus Stammabteilung eines Administrators (strenger als der Baum).
 
 21. **Schnittstelle zu domainctl** (Entwurf `2026-12-27-domainctl-schnittstelle-design.md`, vom Anwender übergeben und samt zwei
-    Ergänzungen bestätigt 27.12.2026; nichts gebaut): Zustand „Kopie“, Verknüpfung und Schlüssel, `/api/directory/v1`; später Ausfallwarnung
-    und Reservepasswort. Nur fürs PDH zu Hause, Vorgabe aus. Paket 1–3 seit 27.12. **parallel** zum Designer im Bau (0.82.463, Migration 533; Anwender).
+    Ergänzungen bestätigt 27.12.2026): Zustand „Kopie“, Verknüpfung und Schlüssel, `/api/directory/v1`; später Ausfallwarnung
+    und Reservepasswort. Nur fürs PDH zu Hause, Vorgabe aus. Paket 1–3 mit 0.82.463 gebaut (parallel zum Designer, Migration 533); offen Browserprüfung und Probe mit domainctl, danach Paket 4–5.
+    **Eingereiht (Anwender 27.12.):** kleines Paket Knopf „Sperre aufheben“ für Administratoren auf der Verwaltungsseite, damit
+    eine Sperre aus domainctl auch ohne domainctl gelöst werden kann (heute hebt sie nur domainctl auf).
 
 ### Wartet auf den Anwender
 
