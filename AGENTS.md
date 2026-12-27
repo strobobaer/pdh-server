@@ -468,6 +468,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Schnittstelle mit dem PDH verbunden, läuft auch ohne PDH; Anmeldung, Oberfläche und Designer mitbenutzen. Ersetzt das
     Zusatzmodul: Entwurf und Plan vor dem Bau umschreiben. Name „Shop“, nicht „Verkauf“; Entwurf und Plan heißen noch so); spätere Ausbaustufe: Online-Shop (eigener Entwurf, öffentlich erreichbar getrennt absichern); einmaliger Umzug aus Papierkram über dessen API (Kunden, Leistungen, alte Rechnungen; kein laufender Abgleich) (Entwurf `2026-12-27-verkauf-modul-design.md` und Bauplan Paket 1 im Zweig `verkauf`, bestätigt
     27.12.2026): Angebote, Rechnungen, Rechnungseingang, kleine Buchhaltung (SKR04, Bilanz zuschaltbar). **Ganz hinten einreihen:** Bau erst, wenn die anderen Pakete fertig sind (Anwender 27.12.2026).
+    **Erweitert (Anwender 27.12.): Software für das Elektrohandwerk.** Genannt: Schnittstelle zu Lieferanten,
+    Software-Programmierung (Bedeutung noch zu klären), Leistungsstamm. Wünsche sammeln, dann neuer Entwurf.
 
 19. **Alles in den neuen Designer** (Anwender 27.12.2026): alles, was heute nur der alte Editor kann (Ableitungen, mehrere Master,
     gesperrte Vorlagen, Prüfen/Freigeben …), zieht um; danach werden die alten Editoren nicht mehr benötigt. Dazu je Vorlagenart
