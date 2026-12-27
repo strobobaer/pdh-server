@@ -7896,5 +7896,10 @@
  "wartet auf Freigabe": "așteaptă aprobarea",
  "Übersicht der Terminal-Lager": "Prezentarea depozitelor de terminal",
  "über Maximum": "peste maxim",
- "nicht vollständig sichtbar": "nu este vizibil integral"
+ "nicht vollständig sichtbar": "nu este vizibil integral",
+ "Revisionen und Freigabe": "Revizii și aprobare",
+ "Revisionen, Prüfen und Freigeben": "Revizii, verificare și aprobare",
+ "Legt eine neue Revision an und öffnet sie im Designer": "Creează o revizie nouă și o deschide în designer",
+ "Im Designer bearbeitet": "Editat în designer",
+ "Diese Vorlage lässt sich gerade nicht im Designer bearbeiten.": "Acest șablon nu poate fi editat acum în designer."
 }

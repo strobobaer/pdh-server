@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.456] – 2026-12-27
+
+### Behoben
+- Den firmenweiten Kopf und Fuß kannst du im Design-Arbeitsplatz wieder bearbeiten: „Bearbeiten“ legt bei einer freigegebenen Vorlage selbst eine neue Revision an und öffnet sie im neuen Designer.
+
+### Geändert
+- „Bearbeiten“ gibt es so auch für freigegebene Protokolle, Scheine, Formulare, Schichtplan und Mails, die der neue Designer beherrscht; „Freigabe“ führt zu den Revisionen.
+
 ## [0.82.455] – 2026-12-27
 
 ### Neu

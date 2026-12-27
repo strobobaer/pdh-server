@@ -7896,5 +7896,10 @@
  "wartet auf Freigabe": "чека одобрување",
  "Übersicht der Terminal-Lager": "Преглед на магацините на терминалите",
  "über Maximum": "над максимум",
- "nicht vollständig sichtbar": "не е целосно видливо"
+ "nicht vollständig sichtbar": "не е целосно видливо",
+ "Revisionen und Freigabe": "Ревизии и одобрување",
+ "Revisionen, Prüfen und Freigeben": "Ревизии, проверка и одобрување",
+ "Legt eine neue Revision an und öffnet sie im Designer": "Создава нова ревизија и ја отвора во дизајнерот",
+ "Im Designer bearbeitet": "Уредено во дизајнерот",
+ "Diese Vorlage lässt sich gerade nicht im Designer bearbeiten.": "Овој шаблон моментално не може да се уредува во дизајнерот."
 }
