@@ -808,9 +808,9 @@ var gateRules = []gateRule{
 	gr(wPost, "inventory.storno", "", false, `^/inventory/movements`+gID+`/storno/?$`), // Storno (Sonderrecht): je Zeile und Ort prüft der Handler
 	gr(wPost, "inventory.book", "", false, `^/inventory/transfer/?$`),                  // Umbuchen: je Position und Ort prüft der Handler
 	// Betriebsmittelausgabe (bm.go): den Ort bzw. das Teil prüft der Handler (hasPermRec)
-	// /bm/person (bm.issue oder bm.order), /bm/reserve, /bm/reservation/cancel und /bm/loan/* (Verantwortliche,
-	// auch ohne Betriebsmittelrecht) prüft allein der Handler
-	gr(wPost, "bm.issue", "", false, `^/bm/(?:issue|return|move)/?$`),
+	// /bm/person (bm.issue oder bm.order), /bm/reserve, /bm/reservation/cancel, /bm/order/(create|approve|cancel)
+	// und /bm/loan/* (Verantwortliche, auch ohne Betriebsmittelrecht) prüft allein der Handler
+	gr(wPost, "bm.issue", "", false, `^/bm/(?:issue|return|move|order/book)/?$`),
 	gr(wPost, "inventory.correct", "", false, `^/bm/correct/?$`), // Berichtigen: Recht je Zeile und Ort prüft der Handler
 	gr(wPost, "bm.admin", "", false, `^/bm/(?:point|store|store/delete|levels|terminal|responsible|part/[0-9a-fA-F-]{36}/returnable)/?$`),
 	// Inventur: anlegen, zählen, ergänzen, abbrechen und buchen; Orte, Zeilen und inventory.correct

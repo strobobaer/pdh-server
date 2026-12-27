@@ -107,10 +107,13 @@ type BMData struct {
 	ReserveDays          int      // Reiter „Ausgabestellen“: Tage bis zum Verfall
 	Fix                  *bmFix   // Reiter „Auswertung“: Zeile berichtigen (bm_correct.go)
 	// Reiter „Geliehen“ (bm_loan.go): offene Leihen und Ausbuchungen; Lot: aus der Benachrichtigung
-	Loans      []bmLoanRow
-	Losses     []bmLossRow
-	Lot, Today string
-	People     []UserOption // Reiter „Ausgabestellen“: Auswahl der verantwortlichen Person
+	Loans []bmLoanRow
+	// Reiter „Bestellungen“ und „Übersicht“ (bm_orders.go)
+	Orders, OrdersDone []bmOrderRow
+	Overview           []bmOvStore
+	Losses             []bmLossRow
+	Lot, Today         string
+	People             []UserOption // Reiter „Ausgabestellen“: Auswahl der verantwortlichen Person
 }
 
 // bmActor: wer bucht? Personen mit ihrem Konto; ein Systembenutzer (Terminal) nur dort, wo der
@@ -921,7 +924,7 @@ func (h *Handler) BMBookWeb(kind inventory.BMKind) http.HandlerFunc {
 			fail(errors.New(msgConstructionLocked))
 			return
 		}
-				tg := inventory.BMTarget{PersonID: person, Notes: truncateRunes(r.FormValue("notes"), 500), Today: listToday()}
+		tg := inventory.BMTarget{PersonID: person, Notes: truncateRunes(r.FormValue("notes"), 500), Today: listToday()}
 		if kind == inventory.BMIssue {
 			dues := bmDues(r.Form)
 			for i := range items {
@@ -980,6 +983,7 @@ func (h *Handler) BMBookWeb(kind inventory.BMKind) http.HandlerFunc {
 			msg = tr(lang, "%d Position(en) zurückgenommen, Gutschrift %s €", len(res), formatMoney(-cost))
 		}
 		componentLog("bm").Info().Str("art", string(kind)).Str("person", person).Int("positionen", len(res)).Msg("betriebsmittel gebucht")
+		h.bmAutoStore(r.Context(), node) // Terminal-Lager unter dem Mindestbestand: gleich bestellen
 		bmBack(w, r, keep, msg, nil)
 	}
 }
@@ -1015,6 +1019,7 @@ func (h *Handler) BMMoveWeb(w http.ResponseWriter, r *http.Request) {
 		fail(err)
 		return
 	}
+	h.bmAutoStore(r.Context(), node)
 	msg := tr(lang, "%d Position(en) zugebucht", len(items))
 	if !in {
 		msg = tr(lang, "%d Position(en) abgebucht", len(items))
@@ -1073,6 +1078,15 @@ func (h *Handler) BMPointWeb(w http.ResponseWriter, r *http.Request) {
 		var openRes int // offene Reservierungen liegen als Menge am Ort: erst abholen oder stornieren
 		if err := tx.QueryRow(r.Context(), `SELECT COUNT(*) FROM bm_reservations WHERE storage_node_id = $1::uuid AND status = 'open'`, node).Scan(&openRes); err != nil {
 			bmBack(w, r, keep, "", err)
+			return
+		}
+		var openOrders int // Bestellungen holen hier ihre Ware: erst buchen oder stornieren
+		if err := tx.QueryRow(r.Context(), `SELECT COUNT(*) FROM bm_orders WHERE source_node_id = $1::uuid AND status IN ('pending', 'released')`, node).Scan(&openOrders); err != nil {
+			bmBack(w, r, keep, "", err)
+			return
+		}
+		if openOrders > 0 {
+			bmBack(w, r, keep, "", errors.New(tr(h.requestLang(r), "Die Ausgabestelle hat noch offene Bestellungen. Bitte erst buchen oder stornieren.")))
 			return
 		}
 		if openRes > 0 {

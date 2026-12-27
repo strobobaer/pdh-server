@@ -987,6 +987,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/bm/person", h.BMPersonWeb)                   // Person über Namen oder Karte suchen (Karte nie in der Adresse)
 	r.Post("/bm/reserve", h.BMReserveWeb)                 // Reservierung (bm_kiosk.go, 0.82.141)
 	r.Post("/bm/reservation/cancel", h.BMReservationCancelWeb)
+	r.Post("/bm/order/create", h.BMOrderCreateWeb)   // Bestellung beim Zentrallager (bm_orders.go)
+	r.Post("/bm/order/approve", h.BMOrderApproveWeb) // freigeben und reservieren
+	r.Post("/bm/order/cancel", h.BMOrderCancelWeb)
+	r.Post("/bm/order/book", h.BMOrderBookWeb) // umbuchen
 	r.Post("/bm/settings", h.BMSettingsWeb)            // Tage bis zum Verfall
 	r.Get("/inventory/lookup", h.InventoryLookupWeb)   // Barcode → Teil
 	r.Get("/scan", h.ScanWeb)                          // Widget „Scannen“: Code → Anlage, Teil, Kanban (scan.go)
