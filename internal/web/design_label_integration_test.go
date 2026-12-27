@@ -113,6 +113,22 @@ func TestDesignLabelPages(t *testing.T) {
 		}
 	}
 
+	// A4-Bogen: der Schlüssel bleibt beim Speichern und ist beim Öffnen wieder gewählt.
+	ver := regexp.MustCompile(`(?s)id="dl-boot"[^>]*>.*?"version":\s*"(\d+)"`).FindStringSubmatch(again)
+	if ver == nil {
+		t.Fatal("Zeichenfläche ohne Stand")
+	}
+	sheet := `{"name":"` + name + `","size":"a4-70x37","w":70,"h":37,"version":"` + ver[1] + `",` + elements + `}`
+	if w := do(designer, "POST", "/design/d/"+id+"/label-save", "application/json", sheet); w.Code != http.StatusOK {
+		t.Fatalf("A4-Bogen speichern: %d %s", w.Code, w.Body)
+	}
+	if tpl, err := h.getLabelTemplate(t.Context(), id); err != nil || tpl.Size().Key != "a4-70x37" {
+		t.Errorf("Größe nach dem Speichern: %q %v", tpl.Size().Key, err)
+	}
+	if p := do(designer, "GET", edit, "", "").Body.String(); !regexp.MustCompile(`"size":\s*\{[^}]*"key":\s*"a4-70x37"`).MatchString(p) {
+		t.Error("beim erneuten Öffnen ist der A4-Bogen nicht gewählt")
+	}
+
 	// Vorschau
 	prev := `{"size":"","w":70,"h":40,` + elements + `}`
 	pw := do(designer, "POST", "/design/d/"+id+"/label-preview", "application/json", prev)
@@ -127,7 +143,9 @@ func TestDesignLabelPages(t *testing.T) {
 	if _, err := e.pool.Exec(t.Context(), `INSERT INTO app_settings(key,value) VALUES ($1,'1') ON CONFLICT (key) DO UPDATE SET value='1'`, settingLabelEditorFallback); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { e.pool.Exec(context.Background(), `DELETE FROM app_settings WHERE key=$1`, settingLabelEditorFallback) })
+	t.Cleanup(func() {
+		e.pool.Exec(context.Background(), `DELETE FROM app_settings WHERE key=$1`, settingLabelEditorFallback)
+	})
 	if w := do(designer, "GET", loc, "", ""); w.Code != http.StatusOK {
 		t.Errorf("Rückfall: alter Editor erwartet, %d", w.Code)
 	}

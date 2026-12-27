@@ -288,3 +288,37 @@ func TestFormIDsStable(t *testing.T) {
 		t.Error("die eigene Kennung gehört dem Objekt, das sie trägt")
 	}
 }
+
+// Der Dokumentenkopf des Ausfüllformulars: gewählt wird gesetzt, ohne Angabe (alte offene Seite) bleibt er, Unsinn wird abgelehnt.
+func TestMergeFormDocHeader(t *testing.T) {
+	old := formSampleDef()
+	old.Header.Style = document.HeaderCompact
+	in := formRoundTrip(t, old)
+	if m, err := mergeFormDefinition(old, in, nil); err != nil || m.Header.Style != document.HeaderCompact {
+		t.Fatalf("ohne Angabe unverändert: %v %+v", err, m.Header)
+	}
+	st := document.HeaderISO
+	in.DocHeader = &st
+	if m, err := mergeFormDefinition(old, in, nil); err != nil || m.Header.Style != document.HeaderISO {
+		t.Fatalf("ISO-Kopf: %v %+v", err, m.Header)
+	}
+	bad := "x"
+	in.DocHeader = &bad
+	if _, err := mergeFormDefinition(old, in, nil); err == nil {
+		t.Error("ein unbekannter Dokumentenkopf darf nicht gespeichert werden")
+	}
+}
+
+// Seitenzahl und Datum dürfen auch im Inhalt stehen.
+func TestValidatePageNumberInBody(t *testing.T) {
+	for k, def := range map[document.Kind]document.Definition{
+		document.KindProtocolMaintenance: document.FromProtocolTemplate(protocol.Builtin(protocol.KindMaintenance)),
+		document.KindFormFill:            formSampleDef(),
+	} {
+		def.Pages[0].Body = append(def.Pages[0].Body, protocol.Element{Type: protocol.ElPageNumber, X: 0, Y: 250, W: 40, H: 5},
+			protocol.Element{Type: protocol.ElDate, X: 45, Y: 250, W: 40, H: 5})
+		if p := document.Validate(k, def); len(p) != 0 {
+			t.Errorf("%s: %v", k, p)
+		}
+	}
+}

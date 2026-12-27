@@ -759,6 +759,13 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <a class="dw-pl green"{{if .Links}} href="/infrastructure?zustand=gruen"{{end}}><i class="ti ti-circle-check" aria-hidden="true"></i><b>{{.Green}}</b><span>{{t "Grün"}}</span></a>{{if .CanDown}}
     <a class="dw-pl down"{{if .Links}} href="/infrastructure?zustand=stillstand"{{end}}><i class="ti {{kindIcon "downtime"}}" aria-hidden="true"></i><b>{{.Down}}</b><span>{{t "Stillstand"}}</span></a>{{end}}
   </div><div class="dw-cnt">{{if eq .Total 1}}1 {{t "Anlage"}}{{else}}{{t "%d Anlagen" .Total}}{{end}}</div>{{else}}<div class="dw-none">{{t "Keine Berechtigung."}}</div>{{end}}
+{{else if eq .Def.Type "stat_equipment_state"}}
+  {{with .Data}}<div class="dw-plants">
+    <a class="dw-pl red" href="{{.OverdueURL}}"><i class="ti ti-circle-x" aria-hidden="true"></i><b>{{.Overdue}}</b><span>{{t "Prüfungen überfällig"}}</span></a>
+    <a class="dw-pl amber" href="{{.SoonURL}}"><i class="ti ti-alert-circle" aria-hidden="true"></i><b>{{.Soon}}</b><span>{{t "Fällig in %d Tagen" .Days}}</span></a>
+    <a class="dw-pl" href="{{.OpenURL}}"><i class="ti ti-list-details" aria-hidden="true"></i><b>{{.Busy}}</b><span>{{t "Geräte mit offenen Vorgängen"}}</span></a>
+    <a class="dw-pl" href="{{.DevicesURL}}"><i class="ti ti-forklift" aria-hidden="true"></i><b>{{.Total}}</b><span>{{t "Geräte"}}</span></a>
+  </div><div class="dw-cnt">{{if eq .Open 1}}1 {{t "offener Vorgang"}}{{else}}{{t "%d offene Vorgänge" .Open}}{{end}}</div>{{else}}<div class="dw-none">{{t "Keine Berechtigung."}}</div>{{end}}
 {{else if eq .Def.Type "list_faults"}}
   <div class="dw-wv">
     <div class="wv-bar">{{with listCounter .Data}}<span class="wv-cnt" role="status">{{.}}</span>{{end}}<span class="wv-modes" role="group" aria-label="{{t "Ansicht"}}">

@@ -96,9 +96,9 @@ func TestAltEditorenUebernahmeJeArt(t *testing.T) {
 	}
 }
 
-// Lücke: Die Zeichenfläche bietet die A4-Bögen nicht zur Wahl an; die Vorlagenliste beim Anlegen schon.
-// Eine vorhandene A4-Vorlage behält ihre Größe.
-func TestAltEditorenA4BogenFehltAufZeichenflaeche(t *testing.T) {
+// Lücke geschlossen (0.82.460): Die Zeichenfläche bietet die A4-Bögen zur Wahl an, und eine vorhandene
+// A4-Vorlage behält ihre Größe.
+func TestAltEditorenA4BogenAufZeichenflaeche(t *testing.T) {
 	e := newATEnv(t)
 	u := e.user("alt-a4", "viewer", false)
 	for _, p := range []string{"forms.labels", permDesignEdit, permDesignView} {
@@ -122,8 +122,8 @@ func TestAltEditorenA4BogenFehltAufZeichenflaeche(t *testing.T) {
 	}
 	boot := body[start:]
 	boot = boot[:strings.Index(boot, "</script>")]
-	if strings.Contains(boot, "A4-Bogen") {
-		t.Error("Lücke geschlossen? A4-Bögen stehen zur Wahl")
+	if !strings.Contains(boot, "A4-Bogen") {
+		t.Error("A4-Bögen stehen nicht zur Wahl")
 	}
 	if !strings.Contains(boot, "a4-70x37") {
 		t.Error("Größe der A4-Vorlage ging verloren")

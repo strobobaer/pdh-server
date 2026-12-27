@@ -59,3 +59,16 @@ func TestClipCode(t *testing.T) {
 		t.Error("kurz verändert")
 	}
 }
+
+// Die Zeichenfläche bietet auch die A4-Bögen an.
+func TestDesignLabelSizesContainSheets(t *testing.T) {
+	got := map[any]bool{}
+	for _, s := range designLabelSizes() {
+		got[s["key"]] = true
+	}
+	for _, k := range []string{"62x29", "a4-70x37", "a4-105x42", "a4-70x42"} {
+		if !got[k] {
+			t.Errorf("%s fehlt", k)
+		}
+	}
+}

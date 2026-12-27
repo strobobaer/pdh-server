@@ -71,3 +71,9 @@ test('Größe wechseln: gedrehte Elemente tauschen die Achsen, Schrift folgt dem
   assert.ok(Math.abs(loc.size - Math.round(11 * Math.min(sx, sy) * 10) / 10) < 0.01);
   assert.equal(out[0].rot, undefined);
 });
+
+test('Pfeiltasten bewegen Etikettenobjekte in Schritten von 0,1 mm', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('./pdh-designer-label.js', import.meta.url), 'utf8');
+  assert.match(src, /K\.create\([^\n]*step: 0\.1[ ,}]/);
+});

@@ -18,7 +18,8 @@ const equipmentDeadlineLimit = 1000
 var equipmentDueFilters = []struct {
 	Key, Label string
 	Days       int
-}{{"ueberfaellig", "überfällig", -1}, {"30", "bis 30 Tage (mit überfälligen)", 30}, {"90", "bis 90 Tage (mit überfälligen)", 90}}
+}{{"ueberfaellig", "überfällig", -1}, {equipmentDueSoon, "in den nächsten 30 Tagen (ohne überfällige)", equipmentSoonDays},
+	{"30", "bis 30 Tage (mit überfälligen)", 30}, {"90", "bis 90 Tage (mit überfälligen)", 90}}
 
 type equipmentDeadline struct {
 	obligationView
@@ -122,7 +123,8 @@ func (h *Handler) equipmentDeadlines(r *http.Request, d *equipmentDeadlinesData)
 	for _, b := range equipmentBranches {
 		d.Branches = append(d.Branches, equipmentOption{b.Key, l(b.Label)})
 	}
-	d.Branches = append(d.Branches, equipmentOption{"machines", l("Maschinen")})
+	d.Branches = append(d.Branches, equipmentOption{"machines", l("Maschinen")},
+		equipmentOption{equipmentAllDevices, l("Alle Geräte (ohne Maschinen)")})
 	for _, k := range obligationKindDefs {
 		d.Kinds = append(d.Kinds, equipmentOption{k.Key, l(k.Label)})
 	}
@@ -166,7 +168,9 @@ func (h *Handler) equipmentDeadlines(r *http.Request, d *equipmentDeadlinesData)
 	}
 	var ids []string
 	for id, n := range s.nodes {
-		if (d.Zweig == "" || infraTypeGroup(n.Type) == d.Zweig) && (site == nil || site[id]) &&
+		group := infraTypeGroup(n.Type)
+		inBranch := d.Zweig == "" || group == d.Zweig || d.Zweig == equipmentAllDevices && equipmentBranch(group)
+		if inBranch && (site == nil || site[id]) &&
 			(d.Abteilung == "" || slices.ContainsFunc(deptOf[id], func(x string) bool { return slices.Contains(depts, x) })) {
 			ids = append(ids, id)
 		}
@@ -186,6 +190,8 @@ func (h *Handler) equipmentDeadlines(r *http.Request, d *equipmentDeadlinesData)
 		case f.Key != d.Faellig:
 		case f.Days < 0:
 			where += ` AND o.next_due < ` + sqlLocalToday()
+		case f.Key == equipmentDueSoon:
+			where += ` AND o.next_due BETWEEN ` + sqlLocalToday() + ` AND ` + sqlLocalToday() + ` + ` + itoa(f.Days)
 		default:
 			where += ` AND o.next_due <= ` + sqlLocalToday() + ` + ` + itoa(f.Days)
 		}

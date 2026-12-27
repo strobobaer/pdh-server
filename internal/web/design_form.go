@@ -288,6 +288,33 @@ type formSaveIn struct {
 	// Wahl je Dokument: "" = Firmenkopf, "own", "none"; fehlt = unverändert.
 	HeadMode *string `json:"head_mode"`
 	FootMode *string `json:"foot_mode"`
+	// Dokumentenkopf: off, iso oder compact; fehlt = unverändert.
+	DocHeader *string `json:"doc_header"`
+}
+
+// setDocHeader: die Wahl des Dokumentenkopfs übernehmen (Formular, Protokoll, Schein).
+func setDocHeader(def *document.Definition, style *string) error {
+	if style == nil {
+		return nil
+	}
+	if !slices.Contains([]string{document.HeaderOff, document.HeaderISO, document.HeaderCompact}, *style) {
+		return errors.New("Unbekannter Dokumentenkopf.")
+	}
+	def.Header.Style = *style
+	return nil
+}
+
+// docHeaderBoot: die Auswahl „Dokumentenkopf“ der Zeichenfläche.
+func docHeaderBoot(lang string, boot map[string]any, def document.Definition) {
+	boot["docHeader"] = def.Header.Style
+	if def.Header.Style == "" {
+		boot["docHeader"] = document.HeaderOff
+	}
+	boot["docHeaders"] = []map[string]string{
+		{"key": document.HeaderOff, "label": tr(lang, "Kein Dokumentenkopf")},
+		{"key": document.HeaderISO, "label": tr(lang, "ISO-Kopf")},
+		{"key": document.HeaderCompact, "label": tr(lang, "Kompakter Kopf")},
+	}
 }
 
 func nzEls(e []protocol.Element) []protocol.Element {
@@ -371,6 +398,9 @@ func mergeFormDefinition(old document.Definition, in formSaveIn, locked map[stri
 	}
 	def.Pages = pages
 	if err := setFrameModes(&def, in); err != nil {
+		return old, err
+	}
+	if err := setDocHeader(&def, in.DocHeader); err != nil {
 		return old, err
 	}
 	m.Header, m.Footer = nzEls(conv(in.Header)), nzEls(conv(in.Footer))
@@ -507,6 +537,7 @@ func (h *Handler) DesignFormEdit(w http.ResponseWriter, r *http.Request) {
 		boot["urls"].(map[string]string)["old"] = ""
 	}
 	h.letterheadBoot(r.Context(), boot, doc, def)
+	docHeaderBoot(lang, boot, def)
 	d := designFormData{BaseData: h.baseData(r, designFormPage, "Formular gestalten", "Design"), Boot: boot, Name: doc.Name, Number: doc.Number, Rev: rev.Rev, Alt: old, Detail: "/documents/" + doc.ID, Title: tr(lang, "Formular gestalten")}
 	h.attachDesignEditFrame(r, &d.BaseData, designFormPage, doc, designEditKindFor(document.Kind(doc.Kind), ""))
 	h.render(w, "design_form", d)

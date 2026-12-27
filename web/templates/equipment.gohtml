@@ -5,6 +5,7 @@
 <div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1400px">
   {{with .Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
   {{with .Branch}}<h2 style="font-size:var(--fs-lg);margin:0">{{t .}}</h2>{{end}}
+  {{if .Open}}<div class="rec-msg" role="status"><i class="ti ti-filter" aria-hidden="true"></i> <b>{{t "Geräte mit offenen Vorgängen"}}</b> ({{len .Rows}}) · <a href="/betriebsmittel?liste=1">{{t "Alle Geräte"}}</a> · <a href="/uebersicht/betriebsmittel">{{t "Zur Übersicht"}}</a></div>{{end}}
   {{template "list-tools" .Tools}}
   <div class="card" style="padding:0;overflow-x:auto">
     <table data-list-cols="betriebsmittel">

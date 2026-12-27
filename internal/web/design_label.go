@@ -156,6 +156,15 @@ type designLabelData struct {
 	HideOld   bool // Alte Editoren ausgeblendet (design_migrate.go)
 }
 
+// designLabelSizes: die Größen der Auswahl auf der Zeichenfläche (Rollen und A4-Bögen).
+func designLabelSizes() []map[string]any {
+	var sizes []map[string]any
+	for _, s := range labelSizes {
+		sizes = append(sizes, map[string]any{"key": s.Key, "label": s.Label, "w": s.W, "h": s.H})
+	}
+	return sizes
+}
+
 // DesignLabelEdit: GET /design/d/{id}/edit für Etiketten – die Zeichenfläche.
 func (h *Handler) DesignLabelEdit(w http.ResponseWriter, r *http.Request) {
 	doc, t, ok := h.designLabelDoc(w, r, false)
@@ -172,19 +181,12 @@ func (h *Handler) DesignLabelEdit(w http.ResponseWriter, r *http.Request) {
 	for _, f := range labelFieldsFor(t.Kind) {
 		fields = append(fields, map[string]string{"key": f.Key, "label": tr(lang, f.Label)})
 	}
-	var sizes []map[string]any
-	for _, s := range labelSizes {
-		if s.Sheet {
-			continue
-		}
-		sizes = append(sizes, map[string]any{"key": s.Key, "label": s.Label, "w": s.W, "h": s.H})
-	}
 	boot := map[string]any{
 		"id": doc.ID, "name": t.Name, "kind": t.Kind, "version": labelVersion(t.UpdatedAt),
-		"size": map[string]any{"key": size.Key, "w": size.W, "h": size.H}, "sizes": sizes, "elements": l.Elements, "fields": fields, "insert": h.designInsertBoot(lang, doc),
+		"size": map[string]any{"key": size.Key, "w": size.W, "h": size.H}, "sizes": designLabelSizes(), "elements": l.Elements, "fields": fields, "insert": h.designInsertBoot(lang, doc),
 		"sample": h.labelSampleValues(r, t.Kind, r.URL.Query().Get("part")), "logo": h.labelLogo(),
 		"limits": map[string]float64{"minW": labelMinW, "maxW": labelMaxW, "minH": labelMinH, "maxH": labelMaxH},
-		"urls": map[string]string{"save": "/design/d/" + doc.ID + "/label-save", "preview": "/design/d/" + doc.ID + "/label-preview"},
+		"urls":   map[string]string{"save": "/design/d/" + doc.ID + "/label-save", "preview": "/design/d/" + doc.ID + "/label-preview"},
 	}
 	if d, n, ok := qrPathData(h.publicBaseURL(r) + labelSamplePath(t.Kind)); ok {
 		boot["qr"] = map[string]any{"d": d, "n": n}

@@ -13,6 +13,7 @@
   var PLAIN_TYPES = ['text', 'field', 'table', 'line', 'box', 'signature'];
   var OTHER_TYPES = ['photos', 'kpi', 'image', 'docheader', 'history', 'pagenumber', 'date'];
   var KEY_BASE = { 'in.text': 'text', 'in.number': 'zahl', 'in.date': 'datum', 'in.choice': 'auswahl', 'in.check': 'haken', 'in.photo': 'foto', 'in.sign': 'unterschrift', 'in.ref': 'bezug' };
+  var MAX_PAGES = 50; // wie designFormMaxPages
   var KEY_RE = /^[a-z][a-z0-9_]{0,39}$/;
 
   function r2(v) { return Math.round(v * 100) / 100; }
@@ -93,6 +94,35 @@
   // die schon mehrere Seiten hatten, bleibt die Wahl.
   function allPagesAfterAdd(before, all) { return before === 1 ? true : all; }
 
+  // Seite i samt Inhalt kopieren; die Kopie steht dahinter. Sie bekommt keine Objektkennungen und je Eingabeobjekt eine neue
+  // Schlüsselkennung (taken: schon belegte), Bedingungen innerhalb der Seite folgen den neuen Kennungen.
+  function copyPage(state, i, taken) {
+    var used = {}, renamed = {};
+    Object.keys(taken || {}).forEach(function (k) { used[k] = true; });
+    var page = copy(state.pages[i]);
+    page.forEach(function (o) {
+      delete o.id;
+      if (!o.input) return;
+      var key = newKey(o.type, used);
+      used[key] = true;
+      if (o.input.key) renamed[o.input.key] = key;
+      o.input.key = key;
+    });
+    page.forEach(function (o) {
+      var si = o.input && o.input.show_if;
+      if (si && own(renamed, si.key)) si.key = renamed[si.key];
+    });
+    var pages = state.pages.slice(), ext = [], when = [];
+    pages.splice(i + 1, 0, page);
+    for (var j = 0; j < pages.length; j++) {
+      var from = j <= i ? j : j - 1;
+      ext.push(state.ext[from]);
+      when.push((state.when || [])[from] || '');
+    }
+    if (i === 0) when[1] = ''; // wie auf der ersten Seite: keine Bedingung
+    return { pages: pages, ext: ext, when: when };
+  }
+
   // Was die Fläche bei Dokumenten annimmt; der Wiederholbereich hat eine eigene Zeichnung und steht deshalb in keiner der beiden Listen.
   // Seitenbedingungen nach dem Entfernen der Seite i; die neue erste Seite wird immer gedruckt.
   function dropWhen(list, i) { var out = list.slice(); out.splice(i, 1); if (out.length) out[0] = ''; return out; }
@@ -104,11 +134,20 @@
     return p;
   }
   function docTypes() { return PLAIN_TYPES.concat(OTHER_TYPES, 'repeat'); }
+  // Objektarten im Inhalt, die es neben den Grundknöpfen der Werkzeugleiste gibt. Kopf und Fuß haben Seitenzahl und Datum schon.
+  // Dem Formular fehlen Tabellen, Bilder und Fotos als Quelle, deshalb weder Wiederholbereich noch Bild noch Fotoreihe.
+  function extraTools(profile, part, hasFields) {
+    if (part !== 'body') return [];
+    var out = profile === 'doc' ? [] : (hasFields ? ['kpi'] : []).concat('history', 'docheader');
+    return out.concat('pagenumber', 'date');
+  }
+  // „Nur, wenn“ und „Ohne Inhalt weglassen“: was der PDF-Zeichner ausblenden kann.
+  function condProps(profile, type) { return ['text', 'field', 'table', 'photos', 'kpi'].indexOf(type) >= 0 ? ['when', 'hide_empty'] : []; }
   // Wer eine Breite mitgibt (Text, Linie: volle Breite), beginnt am linken Rand – sonst griffe die Vorgabe x = 10 % der
   // Zeichnung und das Objekt ragte rechts über die Seite hinaus (Server: „Das Objekt liegt außerhalb der Seite“).
   function leftAligned(base) { if (base.w && !own(base, 'x')) base.x = 0; return base; }
 
-  var pure = { dropWhen: dropWhen, groupPatch: groupPatch, leftAligned: leftAligned, docTypes: docTypes, repeatOwner: repeatOwner, allPagesAfterAdd: allPagesAfterAdd, PT: PT, newKey: newKey, newInput: newInput, inputHeight: inputHeight, bottomOf: bottomOf, extFor: extFor,
+  var pure = { copyPage: copyPage, extraTools: extraTools, condProps: condProps, dropWhen: dropWhen, groupPatch: groupPatch, leftAligned: leftAligned, docTypes: docTypes, repeatOwner: repeatOwner, allPagesAfterAdd: allPagesAfterAdd, PT: PT, newKey: newKey, newInput: newInput, inputHeight: inputHeight, bottomOf: bottomOf, extFor: extFor,
     geomChanged: geomChanged, toWire: toWire, parseColumns: parseColumns, columnsText: columnsText, IN_TYPES: IN_TYPES, KEY_RE: KEY_RE };
   G.PDHFormDesigner = pure;
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
@@ -259,7 +298,7 @@
   // Protokolle und Scheine (Paket 5): Kennzahl, Bild und Fotoreihe zeigen, woher ihr Inhalt kommt.
   function firstKey(list) { return list && list[0] ? list[0].key : ''; }
   function labelOf(list, key) { var r = key; (list || []).forEach(function (x) { if (x.key === key) r = x.label; }); return r; }
-  if (DOC) K.register('kpi', {
+  K.register('kpi', {
     label: 'Kennzahl',
     defaults: function (p) { return { x: 0, y: 0, w: p.w / 3, h: 16, text: '', field: firstKey(B.fields), style: {} }; },
     draw: function (e, o, ctx) {
@@ -389,9 +428,22 @@
       if (view.part === 'body' && view.page === i) { b.classList.add('df-on'); b.setAttribute('aria-current', 'page'); }
       tabsEl.appendChild(b);
     });
-    tabsEl.appendChild(btn(T('Seite hinzufügen'), 'ti-plus', function () {
+    var addPage = btn(T('Seite hinzufügen'), 'ti-plus', function () {
       stash(); if (B.pageChoice) S.allPages = allPagesAfterAdd(S.pages.length, S.allPages); S.pages.push([]); S.when.push(''); setDirty(true); view.part = 'body'; view.page = S.pages.length - 1; build();
-    }));
+    });
+    addPage.disabled = S.pages.length >= MAX_PAGES;
+    tabsEl.appendChild(addPage);
+    var dupPage = btn(T('Seite kopieren'), 'ti-copy', function () {
+      if (view.part !== 'body') return;
+      stash();
+      var taken = takenKeys();
+      Object.keys(released).forEach(function (k) { taken[k] = true; }); // freigegebene Kennungen bleiben am Original
+      var next = copyPage({ pages: S.pages, ext: S.ext, when: S.when }, view.page, taken);
+      if (B.pageChoice) S.allPages = allPagesAfterAdd(S.pages.length, S.allPages);
+      S.pages = next.pages; S.ext = next.ext; S.when = next.when; view.page += 1; setDirty(true); build();
+    });
+    dupPage.disabled = view.part !== 'body' || S.pages.length >= MAX_PAGES;
+    tabsEl.appendChild(dupPage);
     var rm = btn(T('Seite entfernen'), 'ti-trash', function () {
       if (S.pages.length < 2) { say(T('Die letzte Seite bleibt.'), true); return; }
       if (view.part !== 'body') { say(T('Wähle zuerst eine Seite.'), true); return; }
@@ -435,6 +487,13 @@
     stash();
     place(type, { w: bodyW(), h: inputHeight(type, inp), input: inp });
   }
+  // Die zusätzlichen Objektarten der Ansicht als Knöpfe und Menüpunkte (nur, was die Dokumentart kennt).
+  var EXTRA_ICON = { kpi: 'ti-number', history: 'ti-history', docheader: 'ti-id', pagenumber: 'ti-number', date: 'ti-calendar' };
+  function extras() {
+    return extraTools(DOC ? 'doc' : 'fill', view.part, !!(B.fields || []).length).filter(allowed).map(function (t) {
+      return { label: T(TYPE_LABEL[t]), icon: EXTRA_ICON[t], fn: function () { place(t, t === 'history' || t === 'docheader' ? { w: bodyW() } : undefined); } };
+    });
+  }
   function toolButtons() {
     tools.textContent = '';
     if (fixed()) return;
@@ -449,6 +508,7 @@
     tools.appendChild(btn(T('Linie'), 'ti-minus', function () { place('line', { w: bodyW(), h: 1 }); }));
     tools.appendChild(btn(T('Kasten'), 'ti-square', function () { place('box'); }));
     tools.appendChild(btn(T('Unterschriftslinien'), 'ti-signature', function () { place('signature'); }));
+    extras().forEach(function (x) { tools.appendChild(btn(x.label, x.icon, x.fn)); });
     if (view.part !== 'body') {
       tools.appendChild(btn(T('Seitenzahl'), 'ti-number', function () { place('pagenumber'); }));
       tools.appendChild(btn(T('Datum'), 'ti-calendar', function () { place('date'); }));
@@ -481,6 +541,7 @@
     tools.appendChild(btn(T('Linie'), 'ti-minus', function () { place('line', { w: bodyW(), h: 1 }); }));
     tools.appendChild(btn(T('Kasten'), 'ti-square', function () { place('box'); }));
     if (allowed('signature')) tools.appendChild(btn(T('Unterschriftslinien'), 'ti-signature', function () { place('signature'); }));
+    extras().forEach(function (x) { tools.appendChild(btn(x.label, x.icon, x.fn)); });
     if (!body) {
       tools.appendChild(btn(T('Seitenzahl'), 'ti-number', function () { place('pagenumber'); }));
       tools.appendChild(btn(T('Datum'), 'ti-calendar', function () { place('date'); }));
@@ -579,7 +640,7 @@
       panel.appendChild(row(T('Seite nur, wenn Inhalt da ist'), sel(whenOptions(), S.when[view.page] || '', function (v) { S.when[view.page] = v; setDirty(true); })));
       panel.appendChild(el('p', 'df-hint', T('Ist das gewählte Feld oder die Tabelle leer, wird diese Seite nicht gedruckt.')));
     }
-    if (DOC && (B.docHeaders || []).length) {
+    if ((B.docHeaders || []).length) {
       panel.appendChild(row(T('Dokumentenkopf'), sel(B.docHeaders.map(function (m) { return [m.key, m.label]; }), S.docHeader || 'off', function (v) { S.docHeader = v; setDirty(true); })));
     }
     if ((B.refKinds || []).length) panel.appendChild(el('h3', 'df-h', T('Bezug des Formulars')));
@@ -680,7 +741,7 @@
       groupProps(o);
     }
     if (t === 'repeat') repeatProps(o);
-    if (DOC) docProps(o);
+    if (DOC) docProps(o); else { kpiProps(o); condRows(o); }
     if (t === 'text' || t === 'field' || t === 'kpi') {
       panel.appendChild(row(T('Schriftgröße (pt)'), inp('number', Math.round((o.style.size || 0) / PT * 10) / 10 || '', function (v) {
         var n = Number(v); stylePatch(o, 'size', isFinite(n) && n > 0 ? r2(clamp(n, 4, 72) * PT) : null);
@@ -692,18 +753,22 @@
   }
   // Eigenschaften der Protokoll- und Scheinobjekte (Paket 5): Quelle von Kennzahl, Bild und Fotoreihe, „nur wenn“, „ohne Inhalt weglassen“
   // und die Stilfelder des PDF-Zeichners (Gitternetz, Linie darunter, zusammen mit dem Folgenden, Grauwert).
+  function kpiProps(o) {
+    if (o.type !== 'kpi') return;
+    panel.appendChild(row(T('Bezeichnung'), inp('text', o.text, function (v) { patch(o, { text: v.slice(0, 200) }); })));
+    panel.appendChild(row(T('Feld'), sel(fieldOptions(o), o.field, function (v) { patch(o, { field: v }); })));
+  }
+  function condRows(o) {
+    if (!condProps(DOC ? 'doc' : 'fill', o.type).length) return;
+    panel.appendChild(row(T('Nur, wenn Inhalt da ist'), sel(whenOptions(), o.when || '', function (v) { patch(o, { when: v || undefined }); })));
+    panel.appendChild(row(T('Ohne Inhalt weglassen'), inp('checkbox', o.hide_empty, function (v) { patch(o, { hide_empty: v ? true : undefined }); })));
+  }
   function docProps(o) {
     var t = o.type;
-    if (t === 'kpi') {
-      panel.appendChild(row(T('Bezeichnung'), inp('text', o.text, function (v) { patch(o, { text: v.slice(0, 200) }); })));
-      panel.appendChild(row(T('Feld'), sel(fieldOptions(o), o.field, function (v) { patch(o, { field: v }); })));
-    }
+    kpiProps(o);
     if (t === 'image') panel.appendChild(row(T('Bild'), sel((B.images || []).map(function (f) { return [f.key, f.label]; }), o.field, function (v) { patch(o, { field: v }); })));
     if (t === 'photos') panel.appendChild(row(T('Quelle'), sel((B.photos || []).map(function (f) { return [f.key, f.label]; }), o.source, function (v) { patch(o, { source: v }); })));
-    if (t === 'text' || t === 'field' || t === 'table' || t === 'photos' || t === 'kpi') {
-      panel.appendChild(row(T('Nur, wenn Inhalt da ist'), sel(whenOptions(), o.when || '', function (v) { patch(o, { when: v || undefined }); })));
-      panel.appendChild(row(T('Ohne Inhalt weglassen'), inp('checkbox', o.hide_empty, function (v) { patch(o, { hide_empty: v ? true : undefined }); })));
-    }
+    condRows(o);
     if (t === 'table') panel.appendChild(row(T('Gitternetz mit Kopfzeile'), inp('checkbox', o.style.grid, function (v) { stylePatch(o, 'grid', v ? true : null); })));
     if (t === 'text' || t === 'field' || t === 'table' || t === 'kpi') {
       panel.appendChild(row(T('Linie darunter'), inp('checkbox', o.style.underline, function (v) { stylePatch(o, 'underline', v ? true : null); })));
@@ -803,7 +868,7 @@
     var body = {
       head_mode: LH ? (S.headMode === 'company' ? '' : S.headMode) : undefined, foot_mode: LH ? (S.footMode === 'company' ? '' : S.footMode) : undefined,
       all_pages: DOC && B.pageChoice ? S.allPages : undefined,
-      edited: edited, note: noteIn.value, reflow: S.pages.some(function (p) { return geomChanged(orig, p); }), margin: S.margin, header_h: S.headerH, footer_h: S.footerH, refs: DOC ? undefined : S.refs, doc_header: DOC ? S.docHeader : undefined,
+      edited: edited, note: noteIn.value, reflow: S.pages.some(function (p) { return geomChanged(orig, p); }), margin: S.margin, header_h: S.headerH, footer_h: S.footerH, refs: DOC ? undefined : S.refs, doc_header: (B.docHeaders || []).length ? S.docHeader : undefined,
       pages: S.pages.map(function (p, i) { return { body: wireList(p), when: DOC && B.pageChoice ? S.when[i] || '' : undefined }; }), header: wireList(S.header), footer: wireList(S.footer)
     };
     saving = true; saveBtn.disabled = true; say(T('Speichert …'));
@@ -864,6 +929,7 @@
         it.push(item(PX('Seitenzahl'), 'ti-number', function () { place('pagenumber'); }));
         it.push(item(PX('Datum'), 'ti-calendar', function () { place('date'); }));
       }
+      extras().forEach(function (x) { it.push(item(x.label, x.icon, x.fn)); });
       if (!DOC && body) (B.palette || []).forEach(function (p) { it.push(item(p.label, p.icon, function () { addInput(p.type); })); });
       return it;
     }

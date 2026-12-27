@@ -185,11 +185,10 @@ func (h *Handler) designDocDoc(w http.ResponseWriter, r *http.Request, asJSON bo
 // und Mail tragen ihre Einstellungen.
 type docSaveIn struct {
 	formSaveIn
-	DocHeader *string            `json:"doc_header"`
-	Plan      *document.PlanSpec `json:"plan"`
-	Size      string             `json:"size"` // a4 oder a3 (Schichtplan)
-	Mail      *document.MailSpec `json:"mail"`
-	AllPages  *bool              `json:"all_pages"` // alle Seiten drucken (fehlt = unverändert)
+	Plan     *document.PlanSpec `json:"plan"`
+	Size     string             `json:"size"` // a4 oder a3 (Schichtplan)
+	Mail     *document.MailSpec `json:"mail"`
+	AllPages *bool              `json:"all_pages"` // alle Seiten drucken (fehlt = unverändert)
 }
 
 // mergeDocCanvas setzt die Objekte der Zeichenfläche in den Entwurf (Seiten, Kopf, Fuß, Maße des Masters, Dokumentenkopf) und lässt alles
@@ -255,11 +254,8 @@ func mergeDocCanvas(old document.Definition, in docSaveIn) (document.Definition,
 	if in.FooterH != nil {
 		m.FooterH = fround(*in.FooterH, 2)
 	}
-	if in.DocHeader != nil {
-		if !slices.Contains([]string{document.HeaderOff, document.HeaderISO, document.HeaderCompact}, *in.DocHeader) {
-			return old, errors.New("Unbekannter Dokumentenkopf.")
-		}
-		def.Header.Style = *in.DocHeader
+	if err := setDocHeader(&def, in.DocHeader); err != nil {
+		return old, err
 	}
 	return def, nil
 }
@@ -530,17 +526,8 @@ func (h *Handler) DesignDocEdit(w http.ResponseWriter, r *http.Request) {
 			pageWhen[i] = pg.When
 		}
 		boot["pageWhen"] = pageWhen
-		boot["docHeader"] = def.Header.Style
-		if boot["docHeader"] == "" {
-			boot["docHeader"] = document.HeaderOff
-		}
-		boot["docHeaders"] = []map[string]string{
-			{"key": document.HeaderOff, "label": tr(lang, "Kein Dokumentenkopf")},
-			{"key": document.HeaderISO, "label": tr(lang, "ISO-Kopf")},
-			{"key": document.HeaderCompact, "label": tr(lang, "Kompakter Kopf")},
-		}
-		if document.IsLetterhead(kind) {
-			delete(boot, "docHeaders")
+		if !document.IsLetterhead(kind) {
+			docHeaderBoot(lang, boot, def)
 		}
 		h.attachDesignEditFrame(r, &d.BaseData, page, doc, designEditKindFor(kind, ""))
 	case document.DesignPlan:

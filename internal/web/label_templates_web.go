@@ -133,6 +133,31 @@ func labelListURL(kind string, key, msg string) string {
 	return "/labels/designer?" + v.Encode()
 }
 
+// labelBack: wohin eine Etiketten-Aktion aus dem Design-Arbeitsplatz (back=design) zurückführt. Jeder andere Wert gilt nicht,
+// so kann back nie zu einer frei gewählten Adresse umleiten.
+func labelBack(r *http.Request, kind, id string) (string, bool) {
+	if r.FormValue("back") != "design" {
+		return "", false
+	}
+	if kind == "" { // die Vorlage ließ sich nicht laden
+		return designLink("", ""), true
+	}
+	return designLink("label."+kind, id), true
+}
+
+// labelResultURL: Ziel nach einer Aktion mit Meldung (key msg oder err) – Arbeitsplatz oder Liste der Vorlagen.
+func labelResultURL(r *http.Request, kind, id, key, msg string) string {
+	to, ok := labelBack(r, kind, id)
+	if !ok {
+		return labelListURL(kind, key, msg)
+	}
+	sep := "?"
+	if strings.Contains(to, "?") {
+		sep = "&"
+	}
+	return to + sep + url.Values{key: {msg}}.Encode()
+}
+
 // LabelTemplateCreateWeb: POST /labels/designer – neu (from leer: Nachbildung der
 // mitgelieferten Gestaltung) oder Kopie einer Vorlage (from = ID).
 func (h *Handler) LabelTemplateCreateWeb(w http.ResponseWriter, r *http.Request) {
@@ -147,11 +172,15 @@ func (h *Handler) LabelTemplateCreateWeb(w http.ResponseWriter, r *http.Request)
 		id, err = h.copyLabelTemplate(r.Context(), kind, from, r.FormValue("name"), s, getUser(r).ID)
 	}
 	if err != nil {
-		http.Redirect(w, r, labelListURL(kind, "err", h.errText(r, err)), http.StatusSeeOther)
+		http.Redirect(w, r, labelResultURL(r, kind, from, "err", h.errText(r, err)), http.StatusSeeOther)
 		return
 	}
 	componentLog("etiketten").Info().Str("vorlage", id).Str("von", getUser(r).ID).Msg("vorlage angelegt")
-	http.Redirect(w, r, "/labels/designer/"+id, http.StatusSeeOther)
+	to := "/labels/designer/" + id
+	if _, ok := labelBack(r, kind, id); ok {
+		to = "/design/d/" + id + "/edit"
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
 }
 
 // labelAction: Vorlage laden, Recht prüfen, ausführen und zur Liste zurück.
@@ -170,11 +199,15 @@ func (h *Handler) labelAction(w http.ResponseWriter, r *http.Request, del bool, 
 		err = run(ctx, t)
 	}
 	if err != nil {
-		http.Redirect(w, r, labelListURL(t.Kind, "err", h.errText(r, err)), http.StatusSeeOther)
+		http.Redirect(w, r, labelResultURL(r, t.Kind, t.ID, "err", h.errText(r, err)), http.StatusSeeOther)
 		return
 	}
 	componentLog("etiketten").Info().Str("vorlage", t.ID).Str("name", t.Name).Str("aktion", done).Str("von", getUser(r).ID).Msg("vorlage geändert")
-	http.Redirect(w, r, labelListURL(t.Kind, "msg", tr(h.requestLang(r), done)), http.StatusSeeOther)
+	back := t.ID
+	if del {
+		back = "" // die Vorlage gibt es nicht mehr
+	}
+	http.Redirect(w, r, labelResultURL(r, t.Kind, back, "msg", tr(h.requestLang(r), done)), http.StatusSeeOther)
 }
 
 // LabelTemplateRenameWeb: POST /labels/designer/{id}/rename

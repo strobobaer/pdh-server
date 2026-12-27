@@ -41,8 +41,8 @@ nicht kann. Bei den Etiketten fehlt wenig. Entfernt, gelöscht oder umgebaut wur
 | Übernahme vorhandener Vorlagen (4 Arten, A4, eigene Größe, Standard, Vorgabe) | ja | `TestAltEditorenUebernahmeJeArt`, `TestLabelDocEnsureFromTable` |
 | Rechte (`forms.labels` + `design.edit`) | ja | `TestDesignLabelPages`, `TestLabelDocMigrationRights` |
 | Druck aus den Datensätzen (Lagerteil, Kanban) | ja | `TestLabelTemplatePrint`, `TestLabelTemplateKanban`, Browser (Lagerteil) |
-| Größe auf **A4-Bogen** umstellen | **nein** | `TestAltEditorenA4BogenFehltAufZeichenflaeche` |
-| Feinschritt mit den Pfeiltasten (alt 0,1 mm) | gröber: 0,5 mm | Code; Zahlenfelder gehen genau |
+| Größe auf **A4-Bogen** umstellen | ja (seit 0.82.460) | `TestAltEditorenA4BogenAufZeichenflaeche` |
+| Feinschritt mit den Pfeiltasten (alt 0,1 mm) | ja (seit 0.82.460) | `pdh-designer-label.test.mjs` |
 
 Nicht geprüft: echter Druck an Zebra und DYMO, Netzwerkdrucker, Druckbild auf Papier, Handy und Touch.
 
@@ -55,9 +55,11 @@ Nicht geprüft: echter Druck an Zebra und DYMO, Netzwerkdrucker, Druckbild auf P
 | **Teile für Ableitungen sperren** (auch einzelne Objekte) | **nein** |
 | **Ableitung der Firmenvorlage bearbeiten** | **nein** |
 | **Master kopieren/entfernen, „Firmenkopf als Master“**, verschiedene Master je Seitenart | **nein** |
-| Seitenart **kopieren** | nein, nur leere Seite hinzufügen |
+| Seitenart **kopieren** | ja (seit 0.82.460) |
 
 ## 3. Gefundene Fehler (nur gemeldet, nicht behoben)
+
+Stand 0.82.460: Fehler 2 und 4 sind behoben.
 
 1. **Sperren werden unerreichbar.** Ist „Alte Editoren ausblenden“ an, führt `?alt=1` zurück in den Designer. Sperren,
    Master und Firmenkopf kann man dann nicht mehr einstellen. Der Schalter lässt sich einschalten, obwohl noch keine
@@ -92,8 +94,7 @@ Auf dem produktiven Server. Nichts davon löscht etwas, außer Schritt 4 sagt es
 
 ## 5. Was beim Entfernen zu tun wäre
 
-**Vorher bauen:** Sperren, Ableitungen, Master/Firmenkopf, Seite kopieren im Designer; A4 in der Größenwahl;
-Fehler 1 bis 3 beheben.
+**Vorher bauen:** Sperren, Ableitungen, Master/Firmenkopf im Designer; Fehler 1 und 3 beheben.
 
 **Vorher prüfen** (je Server, nur lesend): Vorlagen in der alten Tabelle, zu denen es kein Dokument gibt, oder die
 jünger sind als ihr Dokument:

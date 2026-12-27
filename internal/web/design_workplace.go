@@ -91,8 +91,42 @@ type designDocRow struct {
 	Edit                                          string // Zeichenfläche des Designers (leer: noch keine für diese Art oder kein Recht)
 	Rev                                           int
 	CanEdit, CanRelease, CanDelete                bool
-	NewDraft                                      bool   // „Bearbeiten“ legt zuerst eine Revision an (design_draft.go)
-	Revisions                                     string // Seite mit Revisionen, Prüfen und Freigeben
+	NewDraft                                      bool             // „Bearbeiten“ legt zuerst eine Revision an (design_draft.go)
+	Revisions                                     string           // Seite mit Revisionen, Prüfen und Freigeben
+	Label                                         *designLabelActs // Aktionen der gewählten Etikettenvorlage (neuer Rahmen)
+}
+
+// designLabelActs: was die Person im Arbeitsplatz mit Etikettenvorlagen tun darf (Aktionen der Liste /labels/designer).
+type designLabelActs struct {
+	Kind, ID, Name         string
+	IsDefault, SizeDefault bool
+	CanCreate, CanDelete   bool
+}
+
+// designLabelActions: die Aktionen zur Art (doc nil: nur „Neue Vorlage“) oder zur gewählten Vorlage; nil ohne „Etiketten
+// gestalten“ und „Design: gestalten“ oder im Rückfall auf die alte Tabelle.
+func (h *Handler) designLabelActions(r *http.Request, kind document.Kind, doc *document.Document) *designLabelActs {
+	if !document.IsLabel(kind) || !h.canLabelDesign(r) || h.labelsLegacy(r.Context()) {
+		return nil
+	}
+	a := &designLabelActs{Kind: document.LabelKindOf(kind), CanCreate: true}
+	if doc == nil {
+		if !h.hasPermEverywhere(r, permDesignEdit) {
+			return nil
+		}
+		return a
+	}
+	if !h.designHas(r, permDesignEdit, doc) {
+		return nil
+	}
+	t, err := h.getLabelTemplate(r.Context(), doc.ID)
+	if err != nil {
+		componentLog("design").Warn().Err(err).Msg("etikettenvorlage laden")
+		return nil
+	}
+	a.ID, a.Name, a.IsDefault, a.SizeDefault = t.ID, t.Name, t.IsDefault, t.SizeDefault
+	a.CanDelete = h.canLabelDelete(r, t.Kind)
+	return a
 }
 
 type designPageData struct {
@@ -105,9 +139,12 @@ type designPageData struct {
 	CanEdit, CanRelease         bool
 	CanDelete, CanAdmin         bool
 	CanDashGlobal, ExtraProfile bool
-	Mig                         *designMigView // Bestandsmigration und Schalter (nur mit design.edit überall)
-	HideOld                     bool           // Alte Editoren ausgeblendet (design_migrate.go)
-	Manage                      bool           // Verwaltung in der Mitte: Karte „Alte Vorlagen übernehmen“ (Menüband, Rückkehr nach dem Übernehmen)
+	Mig                         *designMigView   // Bestandsmigration und Schalter (nur mit design.edit überall)
+	HideOld                     bool             // Alte Editoren ausgeblendet (design_migrate.go)
+	NewLabel                    *designLabelActs // gewählte Etikettenart ohne gewählte Vorlage: „Neue Vorlage“
+	LabelSizes                  []labelSize
+	Message, Error              string // Ergebnis einer Etiketten-Aktion
+	Manage                      bool   // Verwaltung in der Mitte: Karte „Alte Vorlagen übernehmen“ (Menüband, Rückkehr nach dem Übernehmen)
 }
 
 // designOldEditor: Adresse des alten Editors einer Dokumentart (bleibt bis zur Abschaltung, Entscheidung 3).
@@ -208,11 +245,18 @@ func (h *Handler) DesignWorkplace(w http.ResponseWriter, r *http.Request) {
 			if !document.IsLabel(document.Kind(doc.Kind)) && doc.Kind != string(document.KindSlide) {
 				c.Revisions = "/documents/" + doc.ID // Revisionen, Prüfen und Freigeben
 			}
+			if d.NewFrame {
+				c.Label = h.designLabelActions(r, document.Kind(doc.Kind), doc)
+			}
 			d.Sel = &c
 		}
 	}
+	d.LabelSizes, d.Message, d.Error = labelSizes, q.Get("msg"), q.Get("err")
+	if d.NewFrame && d.Sel == nil {
+		d.NewLabel = h.designLabelActions(r, document.Kind(d.Kind), nil)
+	}
 	sort.SliceStable(d.Rows, func(i, j int) bool { return d.Rows[i].Number < d.Rows[j].Number })
-	d.Manage =d.Mig != nil && (q.Get("verwalten") == "1" || q.Has("mig_ok") || q.Has("mig_skip") || q.Has("mig_flash") || q.Has("mig_err"))
+	d.Manage = d.Mig != nil && (q.Get("verwalten") == "1" || q.Has("mig_ok") || q.Has("mig_skip") || q.Has("mig_flash") || q.Has("mig_err"))
 	h.attachDesignFrame(r, &d.BaseData, &d, visible, rowsByID, selID)
 	h.render(w, "design", d)
 }
@@ -245,6 +289,9 @@ func (h *Handler) designRow(r *http.Request, lang string, doc *document.Document
 	if document.IsLabel(document.Kind(doc.Kind)) && row.CanEdit && h.canLabelDesign(r) && !h.labelEditorLegacy(r.Context()) {
 		row.Edit = "/design/d/" + doc.ID + "/edit"
 	}
+	if doc.Kind == string(document.KindSlide) && row.CanEdit {
+		row.Edit = "/design/d/" + doc.ID + "/edit" // Daten- und Textfolien leitet DesignSlideEdit zum Infobildschirm weiter
+	}
 	if document.IsFill(document.Kind(doc.Kind)) && row.CanEdit && formDraftRev(doc) > 0 && !h.formEditorLegacy(r.Context()) && h.formEditHref(r, doc, nil) == "/design/d/"+doc.ID+"/edit" {
 		row.Edit = "/design/d/" + doc.ID + "/edit" // nur mit offenem Entwurf; sonst legt man auf der Seite des Dokuments eine Revision an
 	}
@@ -276,11 +323,12 @@ func (h *Handler) attachDesignEditFrame(r *http.Request, b *BaseData, page strin
 		return
 	}
 	visible := h.designVisibleDocs(r)
+	hideOld := h.oldEditorsHidden(r.Context())
 	rows := map[string]designDocRow{}
 	for _, x := range visible {
-		rows[x.ID] = h.designRow(r, b.Lang, x, false)
+		rows[x.ID] = h.designRow(r, b.Lang, x, hideOld)
 	}
-	own := h.designRow(r, b.Lang, doc, h.oldEditorsHidden(r.Context()))
+	own := h.designRow(r, b.Lang, doc, hideOld)
 	f := &areaFrame{Key: page, Acts: designEditActs(b, kind, own)}
 	if areaTreeWanted(r, b) {
 		v := buildDesignTree(b.Lang, visible, doc.Kind, doc.ID, rows)
@@ -364,11 +412,11 @@ func designPageActs(b *BaseData, d *designPageData, detail bool) pageActs {
 	if !needs(permFormsView, permFormsCreate)(b) {
 		forms = areaGate(b.Lang, ribbonItem{Key: "design-forms", Label: l("Formulare"), Icon: "ti-forms"}, workAct{Why: permWhy(b.Lang, l("Formulare lesen und verwenden"), false, nil)})
 	}
-	labels := ribbonItem{Key: "design-labels", Label: l("Etiketten"), Icon: "ti-layout-board-split", Href: "/labels/designer", Tip: l("Alter Editor: Etikettenvorlagen")}
+	labels := ribbonItem{Key: "design-labels", Label: l("Etiketten"), Icon: "ti-layout-board-split", Href: "/labels/designer", Tip: l("Vorlagen verwalten")}
 	if !(b.navCan == nil || b.labelDesign) {
 		labels = areaGate(b.Lang, ribbonItem{Key: "design-labels", Label: l("Etiketten"), Icon: "ti-layout-board-split"}, workAct{Why: permWhy(b.Lang, l("Etiketten gestalten"), false, nil)})
 	}
-	slides := ribbonItem{Key: "design-slides", Label: l("Infobildschirm"), Icon: "ti-slideshow", Href: "/terminal-slides", Tip: l("Alter Editor: Folien")}
+	slides := ribbonItem{Key: "design-slides", Label: l("Infobildschirm"), Icon: "ti-slideshow", Href: "/terminal-slides", Tip: l("Folien verwalten")}
 	if !(b.navCan == nil || b.slidesAll) {
 		slides = areaGate(b.Lang, ribbonItem{Key: "design-slides", Label: l("Infobildschirm"), Icon: "ti-slideshow"}, workAct{Why: permWhy(b.Lang, l("Folien des Infobildschirms gestalten"), false, nil)})
 	}
