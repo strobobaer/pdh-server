@@ -464,9 +464,23 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     anlegende Formulare auf Seiten mit Standardgruppe bekommen `data-band-action`. „überfällig“ gegen den Ortstag
     (`listToday()`), nicht `CURRENT_DATE`.
 
-18. **Zusatzmodul „Shop“** (Anwender 27.12.: Name „Shop“, nicht „Verkauf“; Entwurf und Plan heißen noch so); spätere Ausbaustufe: Online-Shop (eigener Entwurf, öffentlich erreichbar getrennt absichern); einmaliger Umzug aus Papierkram über dessen API (Kunden, Leistungen, alte Rechnungen; kein laufender Abgleich) (Entwurf `2026-12-27-verkauf-modul-design.md` und Bauplan Paket 1 im Zweig `verkauf`, bestätigt
-    27.12.2026): Angebote, Rechnungen, Rechnungseingang, kleine Buchhaltung (SKR04, Bilanz zuschaltbar); im Testverbund an,
-    auf `pipi` aus. **Ganz hinten einreihen:** Bau erst, wenn die anderen Pakete fertig sind (Anwender 27.12.2026).
+18. **„PulseWerk“ (bisher „Shop“) als eigenes Programm** (Name vom Anwender bestätigt 27.12., noch nicht bei DPMA/Domains geprüft) (Anwender 27.12.: eigene Software im selben Code-Bestand, eigene Datenbank, nur per
+    Schnittstelle mit dem PDH verbunden, läuft auch ohne PDH; Anmeldung, Oberfläche und Designer mitbenutzen. Ersetzt das
+    Zusatzmodul: Entwurf und Plan vor dem Bau umschreiben. Name „Shop“, nicht „Verkauf“; Entwurf und Plan heißen noch so); spätere Ausbaustufe: Online-Shop (eigener Entwurf, öffentlich erreichbar getrennt absichern); einmaliger Umzug aus Papierkram über dessen API (Kunden, Leistungen, alte Rechnungen; kein laufender Abgleich) (Entwurf `2026-12-27-verkauf-modul-design.md` und Bauplan Paket 1 im Zweig `verkauf`, bestätigt
+    27.12.2026): Angebote, Rechnungen, Rechnungseingang, kleine Buchhaltung (SKR04, Bilanz zuschaltbar). **Ganz hinten einreihen:** Bau erst, wenn die anderen Pakete fertig sind (Anwender 27.12.2026).
+    **Erweitert (Anwender 27.12.): Software für das Elektrohandwerk.** Genannt: Schnittstelle zu Lieferanten,
+    Software-Programmierung für Kunden und Industrie
+    (KNX, Siemens TIA Portal, WAGO, Linux), Leistungsstamm. Großhändler: Sonepar, FEGA & Schmitt, RS Components, Conrad,
+    Reichelt. Wünsche sammeln, dann neuer Entwurf. Vorbild im Funktionsumfang:
+    Powerbird (Hausmann & Wynen); eigene Software, nichts davon übernehmen (Oberfläche, Texte, Kataloge).
+    **Stufen (Anwender 27.12. bestätigt, Reihenfolge von 2/3 noch offen):** 1 Kunden, Leistungsstamm, Angebot,
+    Ausgangsrechnung mit E-Rechnung und Belege erfassen · 2 Programmierprojekte mit Zeiten (vorgeschlagen) · 3 Großhandel
+    (Datanorm, IDS/OCI) · danach Aufträge/Termine/App, Prüfprotokolle und Kundenanlagen, Buchhaltung mit Bilanz, DATEV,
+    GAEB, Online-Shop. **Lohnabrechnung nicht.** Gekaufte Leistungskataloge (z. B. KFE) nur einlesen, getrennt von eigenen
+    halten und nie an KI geben (Lizenz an der Quelle prüfen).
+    **Weitere Wünsche (27.12.):** E-Rechnung, Wartungsverträge, Software-Pflegeverträge, wiederkehrende Rechnungen,
+    Lizenzgebühren; Leistungsstamm auch für IT-Themen und IT-Arbeiten. Erster Vorschlag:
+    `docs/superpowers/notes/2026-12-27-shop-leistungsliste-it.md`.
 
 19. **Alles in den neuen Designer** (Anwender 27.12.2026): alles, was heute nur der alte Editor kann (Ableitungen, mehrere Master,
     gesperrte Vorlagen, Prüfen/Freigeben …), zieht um; danach werden die alten Editoren nicht mehr benötigt. Dazu je Vorlagenart
