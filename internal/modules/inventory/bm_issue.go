@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/duedate"
 )
 
 // Betriebsmittelausgabe, Teil 1 (0.82.136, Entwurf 2026-12-09-betriebsmittelausgabe): Ausgabe an
@@ -43,6 +45,8 @@ type BMItem struct {
 	// Leihdauer des Teils; DueSet mit leerem DueOn = ohne Datum.
 	DueOn  string
 	DueSet bool
+	// DueConfirmed: das Datum wurde nach der Rückfrage „freier Tag“ bestätigt und bleibt.
+	DueConfirmed bool
 }
 
 // BMTarget: für wen und worauf ausgegeben wird.
@@ -317,6 +321,18 @@ func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BM
 			if lend {
 				if _, err := tx.Exec(ctx, `INSERT INTO bm_loans (movement_id, due_on) VALUES ($1, NULLIF($2, '')::date)`, mm.ID, due); err != nil {
 					return nil, err
+				}
+				// an einen Arbeitstag (duedate); ein bestätigtes Datum bleibt
+				if it.DueConfirmed && due != "" {
+					day, err := time.ParseInLocation("2006-01-02", due, duedate.Location)
+					if err != nil {
+						return nil, err
+					}
+					if err := duedate.Confirm(ctx, tx, duedate.Loan, mm.ID, day, actor); err != nil {
+						return nil, err
+					}
+				} else {
+					duedate.Apply(ctx, tx, duedate.Loan, mm.ID, true)
 				}
 			}
 			if ai == 0 {

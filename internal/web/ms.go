@@ -15,6 +15,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/duedate"
 )
 
 // Managementsysteme (/ms, migrations/134): gelenkte Dokumente – Handbücher,
@@ -792,6 +794,7 @@ func (h *Handler) MSActionWeb(w http.ResponseWriter, r *http.Request) {
 			msBack(w, r, id, "edit", "", err)
 			return
 		}
+		duedate.Apply(ctx, h.db, duedate.Document, id, true) // nächste Überprüfung: an einen Arbeitstag
 		if author != "" {
 			h.systemNotify(ctx, []string{author}, fmt.Sprintf("✅ **%s** (Fassung %d) ist freigegeben.", label, ver))
 		}
@@ -847,6 +850,9 @@ func (h *Handler) MSActionWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		if err == nil {
 			err = tx.Commit(ctx)
+		}
+		if err == nil {
+			duedate.Apply(ctx, h.db, duedate.Document, id, true)
 		}
 		msBack(w, r, id, "meta", "Stammdaten gespeichert", err)
 	case "withdraw", "restore":

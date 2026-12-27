@@ -40,6 +40,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/core/duedate"
 	"pdh/internal/core/timecheck"
 	"pdh/internal/core/users"
 )
@@ -443,6 +444,11 @@ func (h *Handler) zeitAskSettle(ctx context.Context, a zeitAsk, it zeitAskItem, 
 			componentLog("terminal").Warn().Err(err).Msg("vorgang warten (nachfrage)")
 		}
 		if err == nil && tag.RowsAffected() == 1 {
+			if ref := waitRef(it.Type); ref != "" {
+				if day, moved := duedate.ApplyDefault(ctx, h.db, ref, it.ID); moved {
+					until = day
+				}
+			}
 			h.vorgHistory(ctx, historyRef(it.Type), it.ID, "status", "status", "in_progress", "pending", head+" – auf „wartet“ gesetzt, Wiedervorlage "+until.Format("02.01.2006")+tail, by, via, place, people)
 			return zeitSettleWaits
 		}

@@ -83,9 +83,14 @@ func RecordProofTx(ctx context.Context, tx pgx.Tx, p Proof) (RecordedProof, erro
 		p.ObligationID, p.Done, p.Result, strings.TrimSpace(p.Note), p.UserID, p.TaskID).Scan(&out.LogID); err != nil {
 		return out, err
 	}
-	_, err := tx.Exec(ctx, `UPDATE infra_obligations SET last_done = $2, next_due = $3, reminded_due = NULL,
+	// zwischen dem vorverlegten Prüftermin und der Frist geprüft: der Rhythmus zählt ab der Frist
+	base, err := duedate.RhythmBase(ctx, tx, duedate.Obligation, p.ObligationID, p.Done)
+	if err != nil {
+		return out, err
+	}
+	_, err = tx.Exec(ctx, `UPDATE infra_obligations SET last_done = $2, next_due = $3, reminded_due = NULL,
 		overdue_reminded_due = NULL, updated_at = NOW() WHERE id = $1::uuid`,
-		p.ObligationID, p.Done, ObligationNextDue(p.Done, months, monthEnd))
+		p.ObligationID, p.Done, ObligationNextDue(base, months, monthEnd))
 	return out, err
 }
 
@@ -117,7 +122,17 @@ func CreateObligationTaskTx(ctx context.Context, tx pgx.Tx, o ObligationOrder) (
 		return "", nil
 	}
 	if err == nil { // der Auftrag an einem Arbeitstag; die Frist der Pflicht (next_due) bleibt
-		duedate.Apply(ctx, tx, duedate.Maintenance, id, true)
+		var confirmed bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM due_shifts s JOIN infra_obligations o ON o.id = s.ref_id
+			WHERE s.ref_type = $1 AND s.ref_id = $2::uuid AND s.confirmed_at IS NOT NULL AND s.planned_day = o.next_due)`,
+			duedate.Obligation, o.ObligationID).Scan(&confirmed); err != nil {
+			return "", err
+		}
+		if confirmed { // die Frist wurde bewusst auf einen freien Tag gelegt: der Auftrag bleibt dort
+			err = duedate.Confirm(ctx, tx, duedate.Maintenance, id, o.Due, "")
+		} else {
+			duedate.Apply(ctx, tx, duedate.Maintenance, id, true)
+		}
 	}
 	return id, err
 }

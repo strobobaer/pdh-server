@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"pdh/internal/core/duedate"
 	"pdh/internal/core/listsort"
 	"pdh/internal/core/users"
 	"pdh/pkg/appsettings"
@@ -1076,6 +1078,7 @@ func (h *Handler) KVPCreateWeb(w http.ResponseWriter, r *http.Request) {
 		kvpRedirect(w, r, back, "", err)
 		return
 	}
+	duedate.Apply(ctx, h.db, duedate.KVPFeedback, id, true) // Rückmeldung bis: an einen Arbeitstag
 	h.saveKVPMembers(ctx, id, r.Form["member_ids"])
 	h.addHistory(ctx, "kvp", id, "create", "", "", "submitted", "Vorschlag eingereicht", u.ID)
 	k, _ := h.loadKVP(ctx, id)
@@ -1403,8 +1406,16 @@ func (h *Handler) KVPPlanWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	due, err := optDate(r.FormValue("due_date"))
+	var check duedate.HandResult
+	if err == nil && r.FormValue("due_date") != "" {
+		var proceed bool
+		if due, check, proceed = h.kvpAskDay(w, r, duedate.KVP, k.ID, k.ResponsibleID, r.FormValue("due_date")); !proceed {
+			return
+		}
+	}
 	if err == nil {
-		_, err = h.db.Exec(r.Context(), `UPDATE kvp_ideas SET root_cause=$1, target=$2, due_date=$3::date, updated_at=NOW() WHERE id=$4::uuid`,
+		err = h.execDue(r.Context(), duedate.KVP, k.ID, check, getUser(r).ID,
+			`UPDATE kvp_ideas SET root_cause=$1, target=$2, due_date=$3::date, updated_at=NOW() WHERE id=$4::uuid`,
 			strings.TrimSpace(r.FormValue("root_cause")), strings.TrimSpace(r.FormValue("target")), due, k.ID)
 	}
 	if err == nil {
@@ -1557,9 +1568,23 @@ func (h *Handler) KVPActionAddWeb(w http.ResponseWriter, r *http.Request) {
 	if err == nil && (r.FormValue("responsible_id") == "" || due == nil) {
 		err = errors.New("KVP-Regel: Jede Maßnahme braucht eine/n Verantwortliche/n und einen Termin (Wer macht was bis wann?)")
 	}
+	var check duedate.HandResult
 	if err == nil {
-		_, err = h.db.Exec(r.Context(), `INSERT INTO kvp_actions (idea_id, description, responsible_id, due_date, created_by) VALUES ($1::uuid, $2, $3, $4::date, $5)`,
-			k.ID, desc, nullID(r.FormValue("responsible_id")), due, nullID(getUser(r).ID))
+		var proceed bool
+		if due, check, proceed = h.kvpAskDay(w, r, duedate.KVPAction, "", r.FormValue("responsible_id"), r.FormValue("due_date")); !proceed {
+			return
+		}
+	}
+	if err == nil {
+		err = pgx.BeginFunc(r.Context(), h.db, func(tx pgx.Tx) error {
+			var aid string
+			if err := tx.QueryRow(r.Context(), `INSERT INTO kvp_actions (idea_id, description, responsible_id, due_date, created_by)
+				VALUES ($1::uuid, $2, $3, $4::date, $5) RETURNING id::text`,
+				k.ID, desc, nullID(r.FormValue("responsible_id")), due, nullID(getUser(r).ID)).Scan(&aid); err != nil {
+				return err
+			}
+			return rememberDay(r.Context(), tx, duedate.KVPAction, aid, check, getUser(r).ID)
+		})
 	}
 	if err == nil {
 		h.addHistory(r.Context(), "kvp", k.ID, "update", "action", "", desc, "Maßnahme angelegt", getUser(r).ID)

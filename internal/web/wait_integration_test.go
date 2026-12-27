@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"pdh/internal/core/duedate"
 	"pdh/internal/core/users"
 	"pdh/internal/modules/tickets"
 	"pdh/pkg/middleware"
@@ -30,6 +31,7 @@ func (e *workMoveEnv) form(u *users.User, path, body string) (int, map[string]an
 	e.t.Helper()
 	req := httptest.NewRequest("POST", path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set(duedate.HeaderAnswer, "keep") // freier Tag: die Rückfrage prüft duedate_kinds
 	rec := httptest.NewRecorder()
 	e.router.ServeHTTP(rec, withUser(req, u))
 	var m map[string]any
@@ -193,7 +195,7 @@ func TestWaitQueriesAndCalendarMove(t *testing.T) {
 		t.Error("Filter Wiedervorlage fällig findet den Vorgang nicht")
 	}
 	// im Kalender verschieben ändert die Wiedervorlage, nicht die Fälligkeit
-	handled, err := e.h.moveWaitDate(e.ctx, "ticket", tid, time.Now().AddDate(0, 0, 3), e.boss)
+	handled, err := e.h.moveWaitDate(e.ctx, "ticket", tid, time.Now().AddDate(0, 0, 3), e.boss, duedate.Answer{Keep: true})
 	if !handled || err != nil {
 		t.Fatalf("verschieben: %v %v", handled, err)
 	}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -14,15 +13,6 @@ import (
 	"pdh/internal/core/assignees"
 	"pdh/internal/core/workdays"
 	"pdh/pkg/appsettings"
-)
-
-// Arten mit dieser Regel (Paket 2 ergänzt weitere in kinds). Störungen sind bewusst nicht dabei.
-const (
-	Ticket      = "ticket"
-	Task        = "task"
-	Maintenance = "maintenance_task"
-	// Plan: nur für den von Hand bestätigten „nächsten Termin“ eines Wartungsplans.
-	Plan = "maintenance_plan"
 )
 
 // Querier: Pool oder Transaktion.
@@ -39,81 +29,50 @@ type Beginner interface {
 	Begin(ctx context.Context) (pgx.Tx, error)
 }
 
-type kind struct {
-	table string
-	// SQL-Ausdrücke über die Zeile x
-	open, exempt, external string
-	dateOnly               bool // due_date ist DATE
-}
-
-const openStates = `x.status::text IN ('open','in_progress','pending') AND x.archived_at IS NULL`
-
-// runningStop: zu diesem Vorgang läuft gerade ein Stillstand.
-const runningStop = `EXISTS (SELECT 1 FROM downtimes d WHERE d.planned_id = x.id AND d.ended_at IS NULL AND d.archived_at IS NULL)`
-
-var kinds = map[string]kind{
-	Ticket: {table: "tickets", open: openStates,
-		exempt:   `x.plant_stopped OR ` + runningStop,
-		external: `EXISTS (SELECT 1 FROM sync_links l WHERE l.ref_type = 'ticket' AND l.ref_id = x.id)`},
-	Task: {table: "tasks", open: openStates, dateOnly: true,
-		exempt: `x.stop_from IS NOT NULL OR ` + runningStop,
-		// Kalibrieraufgaben folgen der Frist des Messmittels (Paket 2)
-		external: `EXISTS (SELECT 1 FROM gauges g WHERE g.calib_task_id = x.id)`},
-	Maintenance: {table: "maintenance_tasks", open: openStates,
-		exempt: `x.stop_from IS NOT NULL OR ` + runningStop, external: `false`},
-}
-
-// DaySQL: der Kalendertag der Fälligkeit (Ortszeit) des Vorgangs <alias>, unabhängig von der Zone der Sitzung.
-func DaySQL(refType, alias string) string {
-	if kinds[refType].dateOnly {
-		return alias + ".due_date"
-	}
-	return "pdh_local_day(" + alias + ".due_date)"
-}
-
-// Supported: für diese Art gilt die Regel.
-func Supported(refType string) bool { _, ok := kinds[refType]; return ok }
-
 type record struct {
 	due                    *time.Time
 	open, exempt, external bool
-	manual                 bool // Wartung: due_manual
+	manual                 bool // von Hand gesetzt: bei der Umstellung stehen lassen
+	deadline               bool // nie nach hinten verlegen
 }
 
 func load(ctx context.Context, q Querier, refType, id string, lock bool) (record, error) {
 	k := kinds[refType]
-	manual := "false"
-	if refType == Maintenance {
-		manual = "x.due_manual"
-	}
-	sql := `SELECT x.due_date, COALESCE(` + k.open + `, false), COALESCE(` + k.exempt + `, false), ` + k.external + `, ` + manual +
-		` FROM ` + k.table + ` x WHERE x.id = $1::uuid`
+	sql := `SELECT ` + k.dueExpr() + `, COALESCE(` + k.open + `, false), COALESCE(` + orFalse(k.exempt) + `, false), ` + orFalse(k.external) +
+		`, ` + orFalse(k.manual) + `, ` + orFalse(k.deadline) + ` FROM ` + k.table + ` x WHERE x.` + k.keyColumn() + ` = $1::uuid`
 	if lock {
 		sql += ` FOR UPDATE OF x`
 	}
 	var r record
-	err := q.QueryRow(ctx, sql, id).Scan(&r.due, &r.open, &r.exempt, &r.external, &r.manual)
+	err := q.QueryRow(ctx, sql, id).Scan(&r.due, &r.open, &r.exempt, &r.external, &r.manual, &r.deadline)
+	if err != nil || !r.open {
+		return r, err
+	}
+	if check := openChecks[refType]; check != nil {
+		r.open, err = check(ctx, q, id)
+	}
 	return r, err
 }
 
 // People: zuständige Personen des Vorgangs (ohne Person: nur Gruppe oder niemand).
 func People(ctx context.Context, q Execer, refType, id string) ([]string, error) {
-	switch refType {
-	case Ticket, Task:
+	k, ok := kinds[refType]
+	if !ok {
+		return nil, nil
+	}
+	if k.assignees != "" {
 		aq, ok := q.(assignees.Q)
 		if !ok {
 			return nil, fmt.Errorf("duedate: %T liest keine Zuständigen", q)
 		}
-		return assignees.List(ctx, aq, refType, id)
-	case Maintenance:
-		var u string
-		err := q.QueryRow(ctx, `SELECT COALESCE(assigned_to::text, '') FROM maintenance_tasks WHERE id = $1::uuid`, id).Scan(&u)
-		if err != nil || u == "" {
-			return nil, err
-		}
-		return []string{u}, nil
+		return assignees.List(ctx, aq, k.assignees, id)
 	}
-	return nil, nil
+	var u string
+	err := q.QueryRow(ctx, `SELECT COALESCE((`+k.people+`)::text, '')`, id).Scan(&u)
+	if err != nil || u == "" {
+		return nil, err
+	}
+	return []string{u}, nil
 }
 
 type entry struct {
@@ -167,6 +126,9 @@ type Options struct {
 	Now     time.Time // Null = jetzt
 	Quiet   bool      // beim Anlegen: kein Verlaufseintrag
 	Initial bool      // Umstellung nach dem Update: Handtermine erkennen und stehen lassen
+	By      string    // wer geändert hat ("" = der Nachlauf)
+	// Computed: den Termin hat niemand gewählt (Vorgabe), auch bei Arten, die sonst als Handtermin gelten.
+	Computed bool
 }
 
 // Change: was der Abgleich getan hat (Changed=false: nichts).
@@ -194,6 +156,17 @@ func Reconcile(ctx context.Context, db Beginner, refType, id string, o Options) 
 		return Change{}, err
 	}
 	return ch, nil
+}
+
+// ApplyDefault legt eine Vorgabe, die niemand gewählt hat (Wiedervorlage am Terminal), ohne Nachfrage an einen
+// Arbeitstag. Wie Apply; Fehler werden nur protokolliert.
+func ApplyDefault(ctx context.Context, db Beginner, refType, id string) (time.Time, bool) {
+	ch, err := Reconcile(ctx, db, refType, id, Options{Computed: true})
+	if err != nil {
+		log.Warn().Err(err).Str("bereich", "faelligkeit").Str("art", refType).Str("id", id).Msg("arbeitstag nicht geprüft, datum bleibt")
+		return time.Time{}, false
+	}
+	return ch.New, ch.Changed
 }
 
 // Apply: Reconcile nach dem Anlegen oder nach dem Wegfall eines Grundes; ein Fehler wird nur protokolliert.
@@ -224,6 +197,9 @@ func reconcile(ctx context.Context, tx pgx.Tx, refType, id string, o Options) (C
 	e, err := getEntry(ctx, tx, refType, id)
 	if err != nil {
 		return none, err
+	}
+	if kinds[refType].derived {
+		return reconcileDerived(ctx, tx, refType, id, due, e, o)
 	}
 	valid := e != nil && e.set.Equal(due) // sonst überholt
 	if valid && (e.confirmed || e.protected) {
@@ -258,7 +234,7 @@ func reconcile(ctx context.Context, tx pgx.Tx, refType, id string, o Options) (C
 		}
 	}
 	if !valid {
-		hand := rec.manual
+		hand := rec.manual && !o.Computed
 		if !hand && o.Initial {
 			if hand, err = handInHistory(ctx, tx, refType, id); err != nil {
 				return none, err
@@ -279,6 +255,9 @@ func reconcile(ctx context.Context, tx pgx.Tx, refType, id string, o Options) (C
 		}
 	}
 	res := cal.Place(planned, due, people, today)
+	if rec.deadline && !planned.Before(today) && res.Day.After(res.Planned) {
+		res.Day = res.Planned // die Frist rückt nie nach hinten
+	}
 	if res.Planned.Before(today) && res.Day.Equal(due) && !res.Away {
 		return none, nil // gerechneter Tag vorbei, der gesetzte geht noch: stehen lassen
 	}
@@ -298,7 +277,12 @@ func reconcile(ctx context.Context, tx pgx.Tx, refType, id string, o Options) (C
 		}
 		return Change{Changed: change, Old: due, New: res.Day}, err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO due_shifts (ref_type, ref_id, planned_day, set_day, reason, away)
+	return Change{Changed: change, Old: due, New: res.Day}, putShift(ctx, tx, refType, id, res)
+}
+
+// putShift merkt den verlegten Termin (ein unveränderter Eintrag bleibt, wie er ist).
+func putShift(ctx context.Context, tx pgx.Tx, refType, id string, res Result) error {
+	_, err := tx.Exec(ctx, `INSERT INTO due_shifts (ref_type, ref_id, planned_day, set_day, reason, away)
 		VALUES ($1, $2::uuid, $3::date, $4::date, $5, $6)
 		ON CONFLICT (ref_type, ref_id) DO UPDATE SET planned_day = excluded.planned_day, set_day = excluded.set_day,
 			reason = excluded.reason, away = excluded.away, protected = false, confirm_open = false, confirmed_at = NULL,
@@ -306,23 +290,135 @@ func reconcile(ctx context.Context, tx pgx.Tx, refType, id string, o Options) (C
 		WHERE (due_shifts.planned_day, due_shifts.set_day, due_shifts.reason, due_shifts.away, due_shifts.confirmed_at IS NULL)
 			IS DISTINCT FROM (excluded.planned_day, excluded.set_day, excluded.reason, excluded.away, true)`,
 		refType, id, res.Planned.Format(iso), res.Day.Format(iso), res.Reason, res.Away)
-	return Change{Changed: change, Old: due, New: res.Day}, err
+	return err
+}
+
+// reconcileDerived: die Frist (due) bleibt, wie sie ist; nur der Arbeitstag davor steht in due_shifts und gilt,
+// solange planned_day noch die Frist ist. Nie nach der Frist.
+func reconcileDerived(ctx context.Context, tx pgx.Tx, refType, id string, due time.Time, e *entry, o Options) (Change, error) {
+	var none Change
+	today := Day(o.Now)
+	valid := e != nil && e.planned.Equal(due)
+	current := due
+	if valid {
+		current = e.set
+	}
+	if valid && (e.confirmed || current.Before(today)) {
+		return none, nil // bestätigt bzw. der verlegte Tag ist schon vorbei
+	}
+	people, err := People(ctx, tx, refType, id)
+	if err != nil {
+		return none, err
+	}
+	cal := o.Cal
+	if cal == nil {
+		from, to := window(due, today)
+		if cal, err = Load(ctx, tx, from, to, nonNil(people)); err != nil {
+			return none, err
+		}
+	}
+	res := cal.Resolve(due, people, today)
+	if res.Day.After(due) {
+		res.Day = due
+	}
+	change := !res.Day.Equal(current)
+	if change {
+		msg := "Termin auf einen Arbeitstag vor der Frist verlegt"
+		if res.Day.Equal(due) {
+			msg = "Termin wieder am Tag der Frist"
+		}
+		if err := Follow(ctx, tx, refType, id, current, res.Day); err != nil {
+			return none, err
+		}
+		if err := history(ctx, tx, refType, id, current, res.Day, o, msg); err != nil {
+			return none, err
+		}
+	}
+	if !res.Shifted() && !res.Away {
+		if e != nil {
+			err = Forget(ctx, tx, refType, id)
+		}
+		return Change{Changed: change, Old: current, New: res.Day}, err
+	}
+	return Change{Changed: change, Old: current, New: res.Day}, putShift(ctx, tx, refType, id, res)
+}
+
+// Follow: die offene Kalibrieraufgabe zieht mit, solange sie noch auf dem bisherigen Termin steht.
+func Follow(ctx context.Context, tx pgx.Tx, refType, id string, from, to time.Time) error {
+	if refType != Gauge {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `UPDATE tasks t SET due_date = $3::date, updated_at = now() FROM gauges g
+		WHERE g.id = $1::uuid AND t.id = g.calib_task_id AND t.due_date = $2::date AND t.status::text NOT IN ('resolved', 'closed')`,
+		id, from.Format(iso), to.Format(iso))
+	return err
+}
+
+// history schreibt den Verlaufseintrag beim Datensatz bzw. seinem Stamm (ohne Eintrag: keiner).
+func history(ctx context.Context, tx pgx.Tx, refType, id string, from, to time.Time, o Options, message string) error {
+	k := kinds[refType]
+	if o.Quiet || k.history == "" {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by)
+		SELECT h.ref_type, h.ref_id, 'update', $2, $3, $4, $5, NULLIF($6, '')::uuid FROM (`+k.history+`) h(ref_type, ref_id)`,
+		id, k.field(), from.Format("02.01.2006"), to.Format("02.01.2006"), message, o.By)
+	return err
+}
+
+// History: Verlaufseintrag zu einer Änderung durch eine Person.
+func History(ctx context.Context, tx pgx.Tx, refType, id string, from, to time.Time, userID, message string) error {
+	return history(ctx, tx, refType, id, from, to, Options{By: userID}, message)
+}
+
+// EffectiveDay: der Tag, an dem etwas ansteht – bei abgeleiteten Arten der Arbeitstag vor der Frist, sonst die
+// Fälligkeit selbst. Null ohne Termin.
+func EffectiveDay(ctx context.Context, q Querier, refType, id string) (time.Time, error) {
+	rec, err := load(ctx, q, refType, id, false)
+	if err != nil || rec.due == nil {
+		return time.Time{}, err
+	}
+	due := Day(*rec.due)
+	if !kinds[refType].derived {
+		return due, nil
+	}
+	e, err := getEntry(ctx, q, refType, id)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if e != nil && e.planned.Equal(due) {
+		return e.set, nil
+	}
+	return due, nil
+}
+
+// RhythmBase: ab welchem Tag der nächste Termin nach einer Durchführung am done zählt. Wurde zwischen dem
+// verlegten Tag und der Frist erledigt, zählt die Frist – sonst wanderte der Termin mit jedem Mal nach vorn.
+// Vor dem Ändern der Frist in derselben Transaktion aufrufen. done behält seine Zeitzone.
+func RhythmBase(ctx context.Context, q Querier, refType, id string, done time.Time) (time.Time, error) {
+	rec, err := load(ctx, q, refType, id, false)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return done, nil
+	}
+	if err != nil || rec.due == nil {
+		return done, err
+	}
+	e, err := getEntry(ctx, q, refType, id)
+	if err != nil {
+		return done, err
+	}
+	due, d := Day(*rec.due), done.Format(iso)
+	if e == nil || e.confirmed || !e.planned.Equal(due) || d < e.set.Format(iso) || d >= due.Format(iso) {
+		return done, nil
+	}
+	return time.Date(due.Year(), due.Month(), due.Day(), 0, 0, 0, 0, done.Location()), nil
 }
 
 // write setzt die neue Fälligkeit (Uhrzeit bleibt), bei Wartung „anstehend ab“ dazu, schreibt den Verlauf und
 // nimmt den Änderungshinweis wieder aus der Warteschlange (sonst Benachrichtigungsflut).
 func write(ctx context.Context, tx pgx.Tx, refType, id string, rec record, day time.Time, o Options, message string) error {
 	k := kinds[refType]
-	var value any = OnDay(*rec.due, day)
-	if k.dateOnly {
-		value = day.Format(iso)
-	}
-	set := `due_date = $2, updated_at = now()`
-	if refType == Maintenance {
-		// der gerechnete Tag bleibt für den Rhythmus stehen
-		set += `, planned_for = CASE WHEN plan_id IS NOT NULL THEN COALESCE(planned_for, pdh_local_day(due_date)) ELSE planned_for END`
-	}
-	if _, err := tx.Exec(ctx, `UPDATE `+k.table+` SET `+set+` WHERE id = $1::uuid`, id, value); err != nil {
+	if err := SetDue(ctx, tx, refType, id, rec.due, day); err != nil {
 		return err
 	}
 	if refType == Maintenance {
@@ -331,15 +427,36 @@ func write(ctx context.Context, tx pgx.Tx, refType, id string, rec record, day t
 		}
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM record_change_queue WHERE record_id = $1::uuid AND kind = 'update' AND created_at = now()
-		AND fields <@ ARRAY['due_date','planned_for','upcoming_from']::text[]`, id); err != nil {
+		AND fields <@ $2::text[]`, id, k.columns()); err != nil {
 		return err
 	}
-	if o.Quiet {
-		return nil
+	return history(ctx, tx, refType, id, Day(*rec.due), day, o, message)
+}
+
+// SetDue schreibt die Fälligkeit eines Vorgangs auf den Tag day; old (kann fehlen) liefert die Uhrzeit. Nicht
+// für abgeleitete Arten (die Frist bleibt).
+func SetDue(ctx context.Context, q Execer, refType, id string, old *time.Time, day time.Time) error {
+	k, ok := kinds[refType]
+	if !ok || k.derived {
+		return fmt.Errorf("duedate: %s hat keine eigene Fälligkeit", refType)
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message)
-		VALUES ($1, $2::uuid, 'update', 'due_date', $3, $4, $5)`,
-		refType, id, Day(*rec.due).Format("02.01.2006"), day.Format("02.01.2006"), message)
+	var value any = day.Format(iso)
+	if !k.dateOnly {
+		t := Day(day).Add(12 * time.Hour)
+		if old != nil {
+			t = *old
+		}
+		value = OnDay(t, Day(day))
+	}
+	set := k.write
+	if set == "" {
+		set = `due_date = $2, updated_at = now()`
+	}
+	if refType == Maintenance {
+		// der gerechnete Tag bleibt für den Rhythmus stehen
+		set += `, planned_for = CASE WHEN plan_id IS NOT NULL THEN COALESCE(planned_for, pdh_local_day(due_date)) ELSE planned_for END`
+	}
+	_, err := q.Exec(ctx, `UPDATE `+k.table+` SET `+set+` WHERE `+k.keyColumn()+` = $1::uuid`, id, value)
 	return err
 }
 
@@ -376,6 +493,3 @@ func handInHistory(ctx context.Context, q Querier, refType, id string) (bool, er
 	}
 	return yes, err
 }
-
-// OpenSQL: Bedingung „Vorgang <alias> ist offen und nicht archiviert“ (für Listen).
-func OpenSQL(alias string) string { return strings.ReplaceAll(openStates, "x.", alias+".") }

@@ -586,27 +586,6 @@ func (h *Handler) LeitstandSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	name := strings.TrimSpace(r.FormValue("name"))
-	slug := strings.ToLower(strings.TrimSpace(r.FormValue("slug")))
-	subtitle := strings.TrimSpace(r.FormValue("subtitle"))
-	if name == "" || len([]rune(name)) > 120 || len([]rune(subtitle)) > 200 {
-		fail("Name fehlt oder ist zu lang (höchstens 120 Zeichen, Untertitel 200)")
-		return
-	}
-	if !leitstandSlugRe.MatchString(slug) {
-		fail("Adresse: 2 bis 59 Kleinbuchstaben, Ziffern oder Bindestriche, z. B. instandhaltung-halle-2")
-		return
-	}
-	var types []string
-	for _, t := range boardTypes {
-		if r.FormValue("type_"+t.Key) == "on" {
-			types = append(types, t.Key)
-		}
-	}
-	if len(types) == 0 {
-		fail("Mindestens eine Vorgangsart wählen")
-		return
-	}
 	var blocks []BoardBlock
 	if err := json.Unmarshal([]byte(r.FormValue("blocks")), &blocks); err != nil {
 		fail("Bausteine konnten nicht gelesen werden")
@@ -617,15 +596,77 @@ func (h *Handler) LeitstandSaveWeb(w http.ResponseWriter, r *http.Request) {
 		blocks = keepBoardRaster(old.Blocks, blocks)
 		blocks = keepOpaqueConfig(old.Blocks, blocks) // Grafana und Dashboard: Einstellung bleibt, die Seite kennt sie nicht
 	}
-	blocks = sanitizeBoardBlocks(blocks)
+	in := leitstandInput{Name: r.FormValue("name"), Slug: r.FormValue("slug"), Subtitle: r.FormValue("subtitle"),
+		Active: r.FormValue("active") == "on", Department: r.FormValue("department_id"), Group: r.FormValue("group_id"),
+		Blocks: blocks, Next: strings.TrimSpace(r.FormValue("rotate_next"))}
+	in.Rotate, _ = strconv.Atoi(r.FormValue("rotate_seconds"))
+	for _, t := range boardTypes {
+		if r.FormValue("type_"+t.Key) == "on" {
+			in.Types = append(in.Types, t.Key)
+		}
+	}
+	// Grafana-Stationen nur ändern, wer sie sehen darf – sonst bleiben sie, wie sie sind
+	if h.canStatistics(r) {
+		in.Grafana = h.validGrafanaIDs(r, r.Form["rotate_grafana"])
+	} else if old != nil {
+		in.Grafana = old.RotateGrafana
+	}
+	name, slug := strings.TrimSpace(in.Name), strings.ToLower(strings.TrimSpace(in.Slug))
+	id, err := h.storeLeitstand(r, h.db, id, old, in)
+	if err != nil {
+		var bad leitstandInputError
+		if errors.As(err, &bad) {
+			fail(string(bad))
+			return
+		}
+		fail("Nicht gespeichert: " + err.Error())
+		return
+	}
+	componentLog("leitstand").Info().Str("leitstand", slug).Str("user", getUser(r).ID).Msg("leitstand gespeichert")
+	http.Redirect(w, r, "/leitstaende/"+id+"?notice="+url.QueryEscape("Gespeichert – „"+name+"“ ist unter /global/b/"+slug+" erreichbar"), http.StatusSeeOther)
+}
+
+// leitstandInput: die Angaben eines Leitstands (Verwaltungsseite und KI-Zugang).
+type leitstandInput struct {
+	Name, Slug, Subtitle    string
+	Active                  bool
+	Department, Group, Next string
+	Types, Grafana          []string
+	Blocks                  []BoardBlock
+	Rotate                  int
+}
+
+// leitstandInputError: Meldung zu den Angaben (für die Anzeige).
+type leitstandInputError string
+
+func (e leitstandInputError) Error() string { return string(e) }
+
+// storeLeitstand prüft die Angaben und legt an (id "new") oder ändert. Das Recht am bisherigen
+// und am neuen Leitstand prüft der Aufrufer.
+func (h *Handler) storeLeitstand(r *http.Request, q setupDB, id string, old *leitstand, in leitstandInput) (string, error) {
+	ctx := r.Context()
+	name := strings.TrimSpace(in.Name)
+	slug := strings.ToLower(strings.TrimSpace(in.Slug))
+	subtitle := strings.TrimSpace(in.Subtitle)
+	if name == "" || len([]rune(name)) > 120 || len([]rune(subtitle)) > 200 {
+		return "", leitstandInputError("Name fehlt oder ist zu lang (höchstens 120 Zeichen, Untertitel 200)")
+	}
+	if !leitstandSlugRe.MatchString(slug) {
+		return "", leitstandInputError("Adresse: 2 bis 59 Kleinbuchstaben, Ziffern oder Bindestriche, z. B. instandhaltung-halle-2")
+	}
+	types := in.Types
+	if len(types) == 0 {
+		return "", leitstandInputError("Mindestens eine Vorgangsart wählen")
+	}
+	blocks := sanitizeBoardBlocks(in.Blocks)
 	var oldBlocks []BoardBlock
 	if old != nil {
 		oldBlocks = old.Blocks
 	}
 	blocks = h.dashBlocksFilter(r, blocks, oldBlocks) // nur Dashboards wählen, die die Person selbst sehen darf
 	blocksJSON, _ := json.Marshal(blocks)
-	rotate, _ := strconv.Atoi(r.FormValue("rotate_seconds"))
-	next := strings.TrimSpace(r.FormValue("rotate_next"))
+	rotate := in.Rotate
+	next := in.Next
 	// Weiterblättern: 0 = aus, sonst in die erlaubten Grenzen ziehen statt die Eingaben zu verwerfen
 	switch {
 	case rotate <= 0:
@@ -635,13 +676,7 @@ func (h *Handler) LeitstandSaveWeb(w http.ResponseWriter, r *http.Request) {
 	case rotate > maxRotateSeconds:
 		rotate = maxRotateSeconds
 	}
-	// Grafana-Stationen nur ändern, wer sie sehen darf – sonst bleiben sie, wie sie sind
-	var grafana []string
-	if h.canStatistics(r) {
-		grafana = h.validGrafanaIDs(r, r.Form["rotate_grafana"])
-	} else if old != nil {
-		grafana = old.RotateGrafana
-	}
+	grafana := in.Grafana
 	if next == id {
 		next = ""
 	}
@@ -654,29 +689,25 @@ func (h *Handler) LeitstandSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		return v
 	}
-	active := r.FormValue("active") == "on"
 	var err error
 	if id == "new" {
-		err = h.db.QueryRow(ctx, `INSERT INTO leitstaende (slug, name, subtitle, active, department_id, group_id, types, blocks, rotate_seconds, rotate_next, rotate_grafana)
+		err = q.QueryRow(ctx, `INSERT INTO leitstaende (slug, name, subtitle, active, department_id, group_id, types, blocks, rotate_seconds, rotate_next, rotate_grafana)
 			VALUES ($1, $2, $3, $4, $5::uuid, $6::uuid, $7, $8::jsonb, $9, $10::uuid, $11) RETURNING id::text`,
-			slug, name, subtitle, active, nullable(r.FormValue("department_id")), nullable(r.FormValue("group_id")),
+			slug, name, subtitle, in.Active, nullable(in.Department), nullable(in.Group),
 			strings.Join(types, ","), string(blocksJSON), rotate, nullable(next), strings.Join(grafana, ",")).Scan(&id)
 	} else {
-		_, err = h.db.Exec(ctx, `UPDATE leitstaende SET slug=$1, name=$2, subtitle=$3, active=(is_default OR $4), department_id=$5::uuid, group_id=$6::uuid,
+		_, err = q.Exec(ctx, `UPDATE leitstaende SET slug=$1, name=$2, subtitle=$3, active=(is_default OR $4), department_id=$5::uuid, group_id=$6::uuid,
 			types=$7, blocks=$8::jsonb, rotate_seconds=$9, rotate_next=$10::uuid, rotate_grafana=$12, updated_at=NOW() WHERE id=$11::uuid`,
-			slug, name, subtitle, active, nullable(r.FormValue("department_id")), nullable(r.FormValue("group_id")),
+			slug, name, subtitle, in.Active, nullable(in.Department), nullable(in.Group),
 			strings.Join(types, ","), string(blocksJSON), rotate, nullable(next), id, strings.Join(grafana, ","))
 	}
 	if err != nil {
 		if strings.Contains(err.Error(), "leitstaende_slug_key") {
-			fail("Die Adresse „" + slug + "“ ist schon vergeben")
-			return
+			return "", leitstandInputError("Die Adresse „" + slug + "“ ist schon vergeben")
 		}
-		fail("Nicht gespeichert: " + err.Error())
-		return
+		return "", err
 	}
-	componentLog("leitstand").Info().Str("leitstand", slug).Str("user", getUser(r).ID).Msg("leitstand gespeichert")
-	http.Redirect(w, r, "/leitstaende/"+id+"?notice="+url.QueryEscape("Gespeichert – „"+name+"“ ist unter /global/b/"+slug+" erreichbar"), http.StatusSeeOther)
+	return id, nil
 }
 
 // LeitstandDeleteWeb: POST /leitstaende/{id}/delete (nicht der Standard).

@@ -820,7 +820,10 @@ func (h *Handler) CalendarMoveWeb(w http.ResponseWriter, r *http.Request) {
 		completionJSON(w, http.StatusLocked, map[string]any{"error": h.archiveBlockMsg(r)})
 		return
 	}
-	if handled, err := h.moveWaitDate(ctx, in.Kind, in.ID, to, u.ID); handled { // wartet: Wiedervorlage verschieben
+	if handled, err := h.moveWaitDate(ctx, in.Kind, in.ID, to, u.ID, duedate.AnswerFrom(r, in.ConfirmDue)); handled { // wartet: Wiedervorlage verschieben
+		if duedate.WriteFreeDay(w, err) {
+			return
+		}
 		if err != nil {
 			completionJSON(w, http.StatusBadRequest, map[string]any{"error": plainErr(err)})
 			return

@@ -921,11 +921,14 @@ func (h *Handler) BMBookWeb(kind inventory.BMKind) http.HandlerFunc {
 			fail(errors.New(msgConstructionLocked))
 			return
 		}
-				tg := inventory.BMTarget{PersonID: person, Notes: truncateRunes(r.FormValue("notes"), 500), Today: listToday()}
+		tg := inventory.BMTarget{PersonID: person, Notes: truncateRunes(r.FormValue("notes"), 500), Today: listToday()}
 		if kind == inventory.BMIssue {
 			dues := bmDues(r.Form)
 			for i := range items {
 				items[i].DueOn, items[i].DueSet = dues["due_"+items[i].PartID]
+			}
+			if !h.bmAskDueDays(w, r, person, items) {
+				return
 			}
 		}
 		if kind == inventory.BMIssue {

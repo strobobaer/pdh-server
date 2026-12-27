@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"sort"
 	"strings"
 	"time"
 
@@ -44,8 +45,25 @@ func (h *Handler) setupRemember(ctx context.Context, r *http.Request, tx pgx.Tx,
 // setupDiffLine: ein Feld in „Vorher → Nachher“.
 type setupDiffLine struct{ Label, Old, New string }
 
-// setupValueText: Wert für die Anzeige.
+// Längen der gekürzten Anzeige: ein Text, eine Liste.
+const (
+	setupTextCut = 600
+	setupListCut = 4000
+)
+
+// setupValueText: Wert für die Anzeige, gekürzt (Liste der Änderungen).
 func setupValueText(f setupField, v any) string {
+	switch x := v.(type) {
+	case string:
+		return truncateRunes(setupValueFull(f, x), setupTextCut)
+	case []any, map[string]any:
+		return truncateRunes(setupValueFull(f, x), setupListCut)
+	}
+	return setupValueFull(f, v)
+}
+
+// setupValueFull: der ganze Wert – wer etwas freigibt, muss alles sehen können.
+func setupValueFull(f setupField, v any) string {
 	switch x := v.(type) {
 	case nil:
 		return "–"
@@ -58,11 +76,34 @@ func setupValueText(f setupField, v any) string {
 		if x == "" {
 			return "–"
 		}
-		return truncateRunes(x, 600)
+		return x
+	case map[string]any:
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		var lines []string
+		for _, k := range keys {
+			lines = append(lines, k+": "+setupValueFull(setupField{}, x[k]))
+		}
+		if len(lines) == 0 {
+			return "–"
+		}
+		return strings.Join(lines, "\n")
 	case float64:
 		return fmt.Sprint(x)
 	case []any:
 		var lines []string
+		if f.Items == nil {
+			for _, e := range x {
+				lines = append(lines, setupValueFull(setupField{}, e))
+			}
+			if len(lines) == 0 {
+				return "–"
+			}
+			return strings.Join(lines, ", ")
+		}
 		for i, e := range x {
 			m := setupMap(e)
 			var parts []string
@@ -70,7 +111,7 @@ func setupValueText(f setupField, v any) string {
 				if sf.Key == "id" {
 					continue
 				}
-				if s := setupValueText(sf, m[sf.Key]); s != "–" && s != "nein" {
+				if s := setupValueFull(sf, m[sf.Key]); s != "–" && s != "nein" {
 					parts = append(parts, sf.Label+": "+s)
 				}
 			}
@@ -79,7 +120,7 @@ func setupValueText(f setupField, v any) string {
 		if len(lines) == 0 {
 			return "–"
 		}
-		return truncateRunes(strings.Join(lines, "\n"), 4000)
+		return strings.Join(lines, "\n")
 	}
 	return fmt.Sprint(v)
 }
@@ -91,9 +132,49 @@ func setupDiff(a setupArea, before, after map[string]any, may func(field string)
 		if f.ReadOnly || reflect.DeepEqual(before[f.Key], after[f.Key]) || !may(f.Key) {
 			continue
 		}
-		out = append(out, setupDiffLine{Label: f.Label, Old: setupValueText(f, before[f.Key]), New: setupValueText(f, after[f.Key])})
+		old, neu := setupRedact(before[f.Key]), setupRedact(after[f.Key])
+		if f.Merge {
+			old, neu = setupMergeView(old, neu)
+		}
+		out = append(out, setupDiffLine{Label: f.Label, Old: setupValueText(f, old), New: setupValueText(f, neu)})
 	}
 	return out
+}
+
+// setupMergeView: bei Listen, in denen nicht Genanntes bleibt, nur das, was sich ändert.
+func setupMergeView(before, after any) (old, neu []any) {
+	b, _ := before.([]any)
+	a, _ := after.([]any)
+	byID := func(l []any) map[string]any {
+		out := map[string]any{}
+		for _, e := range l {
+			if id := setupStr(setupMap(e), "id"); id != "" {
+				out[id] = e
+			}
+		}
+		return out
+	}
+	was, now := byID(b), byID(a)
+	for _, e := range a {
+		id := setupStr(setupMap(e), "id")
+		o := was[id]
+		if id != "" && o != nil && reflect.DeepEqual(o, e) {
+			continue
+		}
+		neu = append(neu, e)
+		if o != nil {
+			old = append(old, o)
+		}
+	}
+	// Entfernt (nur beim Zurücknehmen): steht vorher, aber nicht mehr nachher.
+	if len(neu) == 0 {
+		for _, e := range b {
+			if now[setupStr(setupMap(e), "id")] == nil {
+				old = append(old, e)
+			}
+		}
+	}
+	return old, neu
 }
 
 // setupChangeView: eine Zeile auf der Seite KI-Zugang.
@@ -149,6 +230,9 @@ func (h *Handler) listSetupChanges(r *http.Request) ([]setupChangeView, error) {
 		_ = json.Unmarshal(x.after, &after)
 		if a.Visible != nil && !a.Visible(h, r, before, after) {
 			continue
+		}
+		if a.Shown != nil {
+			before, after = a.Shown(h, r, x.record, before), a.Shown(h, r, x.record, after)
 		}
 		x.v.AreaLabel, x.v.Lines = a.Label, setupDiff(a, before, after, func(k string) bool { return a.FieldCan == nil || a.FieldCan(h, r, k) })
 		if a.FieldCan != nil && len(x.v.Lines) == 0 {
@@ -223,7 +307,7 @@ func (h *Handler) setupUndo(r *http.Request, changeID string) error {
 			return nil
 		}
 		for _, k := range setupDiffKeys(a, before, after) {
-			if f, _ := a.field(k); !f.ReadOnly && !f.Propose {
+			if f, _ := a.field(k); !f.ReadOnly && !f.Propose && !f.CreateOnly {
 				changed[k] = before[k]
 			}
 		}
@@ -235,7 +319,7 @@ func (h *Handler) setupUndo(r *http.Request, changeID string) error {
 			return fail(err)
 		}
 		if len(changed) > 0 {
-			if _, err := a.Save(h, r, tx, record, cur, changed); err != nil {
+			if _, err := a.Save(h, r.WithContext(context.WithValue(r.Context(), setupCtxUndo, true)), tx, record, cur, changed); err != nil {
 				return fail(err)
 			}
 		}
@@ -298,6 +382,7 @@ func (h *Handler) setupProposalVisibleRef(r *http.Request, linkRef string) bool 
 
 type setupProposalRowView struct {
 	Field, Label, Old, New string
+	OldFull, NewFull       string // nur gefüllt, wenn die Zeile oben gekürzt ist
 	Allowed                bool // die Person darf dieses Feld übernehmen
 	Hidden                 bool // ohne Recht am Feld: Werte nicht zeigen
 }
@@ -310,6 +395,8 @@ type MCPSetupProposalData struct {
 	URL      string // Seite des Datensatzes
 	Rows     []setupProposalRowView
 	Pending  bool
+	New      bool // Vorschlag legt etwas an
+	Whole    bool // nur alles zusammen übernehmen
 	Expired  bool
 	CanApply bool
 	CanList  bool
@@ -328,17 +415,35 @@ func (h *Handler) renderSetupProposal(w http.ResponseWriter, r *http.Request, p 
 		}
 		for _, c := range p.Setup.Changes {
 			f, _ := a.field(c.Field)
+			old, neu := c.Old, c.New
+			if a.Shown != nil {
+				old = a.Shown(h, r, p.Setup.ID, map[string]any{c.Field: c.Old})[c.Field]
+				neu = a.Shown(h, r, p.Setup.ID, map[string]any{c.Field: c.New})[c.Field]
+			}
+			old, neu = setupRedact(old), setupRedact(neu)
+			if f.Merge {
+				old, neu = setupMergeView(old, neu)
+			}
 			allowed := may && (a.FieldCan == nil || a.FieldCan(h, r, c.Field))
 			d.CanApply = d.CanApply || allowed
 			row := setupProposalRowView{Field: c.Field, Label: f.Label, Allowed: allowed,
 				Hidden: a.FieldCan != nil && !a.FieldCan(h, r, c.Field)}
 			if !row.Hidden {
-				row.Old, row.New = setupValueText(f, c.Old), setupValueText(f, c.New)
+				row.Old, row.New = setupValueText(f, old), setupValueText(f, neu)
+				if full := setupValueFull(f, old); full != row.Old {
+					row.OldFull = full
+				}
+				if full := setupValueFull(f, neu); full != row.New {
+					row.NewFull = full
+				}
 			}
 			d.Rows = append(d.Rows, row)
 		}
 	}
 	d.Pending = p.AppliedAt == nil
+	// Ein neuer Eintrag entsteht nur als Ganzes.
+	d.Whole = ok && p.Setup.ID == "" && !a.Singleton
+	d.New = d.Whole
 	d.Expired = d.Pending && time.Now().After(p.Expires)
 	d.CanApply = d.CanApply && d.Pending && !d.Expired
 	if status != http.StatusOK {
@@ -372,8 +477,9 @@ func (h *Handler) MCPSetupApplyWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	var changes []setupProposalChange
 	var keys []string
+	create := p.Setup.ID == "" && !a.Singleton
 	for _, c := range p.Setup.Changes {
-		if chosen[c.Field] {
+		if chosen[c.Field] || create {
 			changes = append(changes, c)
 			keys = append(keys, c.Field)
 		}
@@ -399,10 +505,15 @@ func (h *Handler) MCPSetupApplyWeb(w http.ResponseWriter, r *http.Request) {
 	lock := mcpWorkLock("setup:"+a.Key, p.Setup.ID)
 	lock.Lock()
 	defer lock.Unlock()
+	newID := p.Setup.ID
+	applied := map[string]any{}
+	for _, c := range changes {
+		applied[c.Field] = c.New
+	}
 	// Belegen, prüfen und alle Felder übernehmen in einer Transaktion: ganz oder gar nicht,
 	// sonst bleibt der Vorschlag offen.
 	status, msg := http.StatusBadRequest, ""
-	err := h.setupTx(r, a, p.Setup.ID, true, func(ctx context.Context, tx pgx.Tx) error {
+	err := h.setupTx(r, a, p.Setup.ID, !create, func(ctx context.Context, tx pgx.Tx) error {
 		fail := func(code int, text string) error { status, msg = code, text; return errors.New(text) }
 		// Recht am Datensatz erst unter der Sperre.
 		var keys []string
@@ -423,25 +534,39 @@ func (h *Handler) MCPSetupApplyWeb(w http.ResponseWriter, r *http.Request) {
 		if tag.RowsAffected() != 1 {
 			return fail(http.StatusConflict, "Der Vorschlag ist inzwischen übernommen oder verworfen.")
 		}
-		cur, err := h.setupLoad(ctx, a, tx, p.Setup.ID)
+		var cur map[string]any
+		if !create {
+			var err error
+			if cur, err = h.setupLoad(ctx, a, tx, p.Setup.ID); err != nil {
+				return fail(http.StatusConflict, h.errText(r, err))
+			}
+			// Bei einem Datensatz zählt der ganze Stand (wer einen Plan einschaltet, schaltet ihn so
+			// ein, wie er beim Vorschlag war); bei Einstellungen nur das Feld.
+			if !a.Singleton && p.Setup.Stand != "" && setupStand(cur) != p.Setup.Stand {
+				return fail(http.StatusConflict, "Nicht übernommen – inzwischen geändert. Bitte die KI einen neuen Vorschlag machen lassen.")
+			}
+			for _, c := range changes {
+				if !reflect.DeepEqual(cur[c.Field], c.Old) {
+					f, _ := a.field(c.Field)
+					return fail(http.StatusConflict, "Nicht übernommen – inzwischen geändert: "+f.Label)
+				}
+			}
+		}
+		if a.Apply != nil {
+			for _, c := range changes {
+				if err := a.Apply(h, r, tx, p.Setup.ID, c.Field, c.New); err != nil {
+					return fail(http.StatusBadRequest, h.errText(r, err))
+				}
+			}
+			return nil
+		}
+		// Sonst wie beim Speichern der Seite, mit den Rechten der Person, die übernimmt.
+		id, err := a.Save(h, r, tx, p.Setup.ID, cur, applied)
 		if err != nil {
-			return fail(http.StatusConflict, h.errText(r, err))
+			return fail(http.StatusBadRequest, h.errText(r, err))
 		}
-		// Bei einem Datensatz zählt der ganze Stand (wer einen Plan einschaltet, schaltet ihn so
-		// ein, wie er beim Vorschlag war); bei Einstellungen nur das Feld.
-		if !a.Singleton && p.Setup.Stand != "" && setupStand(cur) != p.Setup.Stand {
-			return fail(http.StatusConflict, "Nicht übernommen – inzwischen geändert. Bitte die KI einen neuen Vorschlag machen lassen.")
-		}
-		for _, c := range changes {
-			if !reflect.DeepEqual(cur[c.Field], c.Old) {
-				f, _ := a.field(c.Field)
-				return fail(http.StatusConflict, "Nicht übernommen – inzwischen geändert: "+f.Label)
-			}
-		}
-		for _, c := range changes {
-			if err := a.Apply(h, r, tx, p.Setup.ID, c.Field, c.New); err != nil {
-				return fail(http.StatusBadRequest, h.errText(r, err))
-			}
+		if id != "" {
+			newID = id
 		}
 		return nil
 	})
@@ -452,11 +577,7 @@ func (h *Handler) MCPSetupApplyWeb(w http.ResponseWriter, r *http.Request) {
 		h.renderSetupProposal(w, r, p, status, msg)
 		return
 	}
-	applied := map[string]any{}
-	for _, c := range changes {
-		applied[c.Field] = c.New
-	}
-	h.setupAfter(r, a, p.Setup.ID, applied)
+	h.setupAfter(r, a, newID, applied)
 	componentLog("mcp").Info().Str("user", getUser(r).ID).Str("vorschlag", p.ID).Str("bereich", a.Key).Msg("einrichten: vorschlag übernommen")
 	http.Redirect(w, r, "/ki-vorschlag/"+p.ID, http.StatusSeeOther)
 }

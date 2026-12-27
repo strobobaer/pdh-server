@@ -17,6 +17,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"pdh/internal/core/duedate"
 	"pdh/internal/core/users"
 	"pdh/internal/modules/faults"
 	"pdh/internal/modules/tasks"
@@ -328,8 +329,13 @@ func TestVorgaengeWartenBehaeltZuweisung(t *testing.T) {
 		t.Errorf("Personen weg: %s", n)
 	}
 	// ohne Auswahl gilt eine Woche (wait.go)
-	if d := v.e.id(`SELECT (wait_until - CURRENT_DATE)::text FROM tickets WHERE id = $1::uuid`, v.ticket); d != "7" {
-		t.Errorf("Wiedervorlage in %s Tagen, erwartet 7", d)
+	// die Vorgabe liegt ohne Nachfrage an einem Arbeitstag
+	res, err := duedate.Resolve(v.e.ctx, v.e.pool, time.Now().AddDate(0, 0, 7), nil, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := v.e.id(`SELECT to_char(wait_until, 'YYYY-MM-DD') FROM tickets WHERE id = $1::uuid`, v.ticket); d != res.Day.Format(dayISO) {
+		t.Errorf("Wiedervorlage %s, erwartet %s", d, res.Day.Format(dayISO))
 	}
 	h := v.lastHistory("ticket", v.ticket)
 	if h.Via != vorgViaGewaehlt || h.People != 2 || !strings.Contains(h.Msg, "wartet") {

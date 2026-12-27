@@ -407,8 +407,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     `notes/2026-12-26-ansichtsrechte-stand.md` laufen lassen (wer Sicht verliert). Titel fremder Vorgänge nur über
     `time_titles.go`; Menü und Übersichten über `seesKind` (`view_menu.go`).
 4. **KI-Zugang** (0.82.427): Anmeldung und Vorgänge gebaut; „Einrichten“ Teil a mit 0.82.444 (`mcp_setup*.go`, feste Bereichsliste; neue
-    Bereiche nur dort). Offen: Teil b (Abteilungen, Anlagen, Lagerorte, Teile, Rechte; samt Regel zu `io_mappings_create`) und c,
-    Browserprüfung, Wartung/Material/Zeiten (eigener Entwurf), Passkeys, Abnahme mit claude.ai. Löschen von Aufgaben mit Bestätigung und Kennwort im PDH: mit 0.82.429 gebaut, offen Browserprüfung.
+    Bereiche nur dort). Teil b und c mit 0.82.452
+    (`mcp_setup_areas_b.go`, `_c.go`; „nur Vorschlag“ über `ProposeOnly`/`NeedsProposal`). Rechte, Benutzer und Stammdaten
+    (Abteilungen, Anlagen, Lagerorte, Teile) gehören nach dem Entwurf **nicht** zu „Einrichten“. Offen: Browserprüfung, Wartung/Material/Zeiten (eigener Entwurf), Passkeys, Abnahme mit claude.ai. Löschen von Aufgaben mit Bestätigung und Kennwort im PDH: mit 0.82.429 gebaut, offen Browserprüfung.
 5. **Projektmodus:** seit 0.82.421 mit sichtbarem Schalter. Teil C gebaut (0.82.451, Migration 503: Übergabe mit Prüfliste,
    ruhende Wartungspläne, Gruppe „Projekt“, Zuweisungs-Warnung, Art „Abnahme“, Widget); offen Browserprüfung. Die
    Zuweisungs-Prüfung gilt nur für Eingaben (nicht Gruppen, Pläne, Abgleich, Verschieben im Kalender).
@@ -439,11 +440,13 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 
 15. **Fälligkeiten nur an Arbeitstagen** (Entwurf `2026-12-26-faelligkeit-arbeitstage-design.md`, bestätigt 26.12.2026): immer
     vorverlegen, auch bei Abwesenheit; freie Tage nur von Hand nach Rückfrage. **Störungen und Maschinenstillstand sind ausgenommen.**
-    Paket 1 (Tickets, Aufgaben, Wartung; `internal/core/duedate`, Migration 495, Seite `/faelligkeiten`) mit 0.82.443 gebaut, offen
-    Browserprüfung. Danach Paket 2 (Prüfpflichten, Schläuche, Messmittel, Betriebsmittel, Meilensteine, KVP, Dokumentenprüfung,
-    Wiedervorlage). Dauerregel: Wer eine Fälligkeit von Tickets, Aufgaben oder Wartung neu schreibt, prüft Handeingaben mit
-    `duedate.Hand` und ruft nach dem Anlegen `duedate.Apply` (Wächter `TestDueDateWriters`).
-    Planaufträge an freien Tagen stehen an dem Tag nicht am Terminal – so lassen (Anwender 26.12.2026).
+    Paket 1 (Tickets, Aufgaben, Wartung; `internal/core/duedate`, Migration 495, Seite `/faelligkeiten`) mit 0.82.443, Paket 2
+    (Prüfpflichten, Messmittel, Leihen, Meilensteine, KVP, Dokumentenprüfung, Wiedervorlage; `kinds.go`, Migration 517) mit
+    0.82.453 gebaut; offen Browserprüfung. Dauerregeln: Wer eine Fälligkeit einer Art aus `duedate/kinds.go` neu schreibt, prüft
+    Handeingaben mit `duedate.Hand` (Merker mit `Remember` in derselben Transaktion) und ruft nach dem Anlegen `duedate.Apply`
+    (Wächter `TestDueDateWriters`, `TestDueDateKindWriters`). Bei Prüfpflichten und Messmitteln bleibt `next_due` die Frist, der
+    Arbeitstag steht nur in `due_shifts`. Von Hand gesetzte Meilenstein-, KVP- und Wiedervorlage-Tage werden nie von selbst
+    verlegt. Planaufträge an freien Tagen stehen an dem Tag nicht am Terminal – so lassen (Anwender 26.12.2026).
 
 16. **Verbund-Update, Fund 26.12.2026:** mit 0.82.449 behoben (Prüfung vor Einspielen und Neustart, „Partner nachziehen“, Hinweise
     mit nächstem Schritt). Offen: Probe am Testverbund. **0.82.449 selbst nur mit „Automatik aus“ einspielen** (danach wieder an,
