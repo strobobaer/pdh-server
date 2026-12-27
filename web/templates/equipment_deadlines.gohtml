@@ -1,0 +1,34 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Betriebsmittel › Prüffristen (equipment_deadlines.go, 0.82.457): Prüfpflichten aller Anlagen. */}}
+<div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1400px">
+  {{with .Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  <form class="lb-filter" method="get" action="/betriebsmittel/fristen" aria-label="{{t "Filter"}}">
+    <label class="lb-f"><span>{{t "Zweig"}}</span><select class="form-input" name="zweig"><option value="">{{t "alle"}}</option>{{range .Branches}}<option value="{{.Value}}"{{if eq .Value $.Zweig}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <label class="lb-f"><span>{{t "Standort"}}</span><select class="form-input" name="standort"><option value="">{{t "alle"}}</option>{{range .Sites}}<option value="{{.Value}}"{{if eq .Value $.Standort}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <label class="lb-f"><span>{{t "Abteilung"}}</span><select class="form-input" name="abteilung"><option value="">{{t "alle"}}</option>{{range .Depts}}<option value="{{.Value}}"{{if eq .Value $.Abteilung}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <label class="lb-f"><span>{{t "Art"}}</span><select class="form-input" name="art"><option value="">{{t "alle"}}</option>{{range .Kinds}}<option value="{{.Value}}"{{if eq .Value $.Art}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <label class="lb-f"><span>{{t "Fälligkeit"}}</span><select class="form-input" name="faellig"><option value="">{{t "alle"}}</option>{{range .Due}}<option value="{{.Value}}"{{if eq .Value $.Faellig}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <div class="lb-btns">
+      <button type="submit" class="btn btn-primary"><i class="ti ti-filter" aria-hidden="true"></i> {{t "Anwenden"}}</button>
+      {{if .Filtered}}<a class="btn" href="/betriebsmittel/fristen"><i class="ti ti-x" aria-hidden="true"></i> {{t "Zurücksetzen"}}</a>{{end}}
+    </div>
+  </form>
+  {{template "list-tools" .Tools}}
+  {{if .More}}<div class="alert alert-info" role="status">{{t "Die ersten 1000 Fristen werden gezeigt. Bitte weiter filtern."}}</div>{{end}}
+  <div class="card" style="padding:0;overflow-x:auto">
+    <table data-list-cols="prueffristen">
+      <thead><tr><th>{{t "Fällig"}}</th><th>{{t "Anlage"}}</th><th data-col="ort">{{t "Standort"}}</th><th data-col="art">{{t "Art"}}</th><th>{{t "Bezeichnung"}}</th><th data-col="wer">{{t "Zuständig"}}</th></tr></thead>
+      <tbody>{{range .Rows}}<tr>
+        <td>{{if .Overdue}}<span class="badge b-red">{{.NextDue}} · {{t "überfällig"}}</span>{{else}}{{or .NextDue "–"}}{{end}}</td>
+        <td class="lb-wrap">{{.InfraName}}</td>
+        <td class="lb-wrap" data-col="ort">{{or .Site "–"}}</td>
+        <td data-col="art">{{t .KindLabel}}</td>
+        <td class="lb-wrap"><a href="/infrastructure/{{.InfraID}}?tab=checks">{{.Title}}</a></td>
+        <td data-col="wer">{{or .ResponsibleName "–"}}</td>
+      </tr>{{end}}</tbody>
+    </table>
+    {{if not .Rows}}<div class="lb-empty">{{t "Keine Prüffristen mit diesem Filter."}}</div>{{end}}
+  </div>
+</div>
+{{end}}

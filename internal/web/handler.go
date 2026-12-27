@@ -1271,6 +1271,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/infrastructure", h.Infrastructure)
 	r.Get(chamberStatsURL, h.ChamberStatsWeb) // Statistik Trockenkammern (chamber_stats.go)
 	r.Get(equipmentURL, h.EquipmentWeb)        // Bereich Betriebsmittel (equipment_web.go)
+	r.Get(equipmentDeadlinesURL, h.EquipmentDeadlinesWeb)
 	// Verschobene Fälligkeiten (duedate_web.go)
 	r.Get(duedateURL, h.DueShiftsWeb)
 	r.Post("/faelligkeiten/{kind}/{id}/{action}", h.dueShiftAction)
