@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.454] – 2026-12-27
+
+### Neu
+- Formular-Designer: Eine zweite oder spätere Seite eines Protokolls oder Scheins lässt sich nur dann drucken, wenn ein gewähltes Feld oder eine Tabelle Inhalt hat.
+- Formular-Designer: Tabellen und Wiederholbereiche lassen sich nach einer Spalte gruppieren, auf Wunsch mit Zwischensumme je Gruppe (Dauer bzw. Menge).
+
 ## [0.82.451] – 2026-12-27
 
 ### Neu

@@ -244,7 +244,7 @@ func (r *renderer) cardMember(m Element, x, y, limit float64, row Row) {
 }
 
 func (r *renderer) repeat(e Element) {
-	t := r.d.Tables[e.Source]
+	t := r.tableFor(e)
 	x := r.left + e.X
 	cols := max(e.Cols, 1)
 	width := float64(cols)*e.W + float64(cols-1)*e.Gap
@@ -366,7 +366,30 @@ func (r *renderer) repeat(e Element) {
 		line, lineH, started = nil, 0, true
 		return true
 	}
+	// foot: die Zwischensumme einer Gruppe über die ganze Breite, unter ihrer letzten Reihe.
+	foot := func(text string) bool {
+		lh := r.setStyle(e.Style, true)
+		need := lh + 2*rowPad
+		if started {
+			need += e.Gap
+		}
+		if !room(need) {
+			return false
+		}
+		gap()
+		lh = r.setStyle(e.Style, true)
+		r.cell(x+rowPad, r.y+rowPad, width-2*rowPad, lh, clean(text), "R")
+		r.y += lh + 2*rowPad
+		started = true
+		return true
+	}
 	for _, row := range repeatRows(t) {
+		if row.Sum {
+			if !flush() || !foot(row.footer) {
+				break
+			}
+			continue
+		}
 		if row.Group != "" {
 			// eine Reihe davor zuerst
 			if len(line) > 0 && !flush() {
@@ -391,7 +414,7 @@ func (r *renderer) repeat(e Element) {
 	}
 }
 
-// repeatRows: die Zeilen eines Wiederholbereichs ohne Summen, höchstens MaxRepeatRecords Datensätze. Überschriften direkt vor
+// repeatRows: die Zeilen eines Wiederholbereichs ohne Summen der Quelle (nur die Zwischensummen der Gruppierung), höchstens MaxRepeatRecords Datensätze. Überschriften direkt vor
 // einem Datensatz bleiben immer; nur Überschriften ohne Datensatz (es folgt eine weitere oder das Ende) sind zusätzlich auf
 // MaxRepeatRecords begrenzt, damit sie weder die Ausgabe sprengen noch Datensätze verdrängen.
 func repeatRows(t Table) []Row {
@@ -405,6 +428,9 @@ func repeatRows(t Table) []Row {
 	}
 	for _, row := range t.Rows {
 		if row.Sum {
+			if row.footer != "" { // folgt immer auf einen Datensatz
+				out = append(out, row)
+			}
 			continue
 		}
 		if row.Group != "" {
@@ -432,7 +458,7 @@ func repeatRows(t Table) []Row {
 
 // officeRepeat: je Reihe eine Tabellenzeile mit Cols Karten; in einer Karte stehen die Objekte untereinander.
 func (r *renderer) officeRepeat(e Element) *office.Block {
-	t := r.d.Tables[e.Source]
+	t := r.tableFor(e)
 	cols := max(e.Cols, 1)
 	total := records(t)
 	if total == 0 {
@@ -464,6 +490,11 @@ func (r *renderer) officeRepeat(e Element) *office.Block {
 	}
 	seen := 0
 	for _, row := range repeatRows(t) {
+		if row.Sum {
+			flush()
+			out.Rows = append(out.Rows, office.Row{Cells: []office.Cell{{Paras: []office.Para{{Text: row.footer, Bold: true, Align: "R"}}, Span: cols}}})
+			continue
+		}
 		if row.Group != "" {
 			flush()
 			out.Rows = append(out.Rows, office.Row{Cells: []office.Cell{{Paras: []office.Para{{Text: row.Group, Bold: true}}, Span: cols, Fill: "FAF6E8"}}})

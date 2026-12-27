@@ -28,7 +28,11 @@ func (d Definition) ProtocolTemplate(key string, k protocol.Kind, name string) (
 			continue
 		}
 		p := d.pageTemplate(pg)
-		t.More = append(t.More, protocol.PageSet{Margin: p.Margin, HeaderH: p.HeaderH, FooterH: p.FooterH, DocHeaderH: p.DocHeaderH,
+		when := pg.When
+		if fill { // Ausfüllformulare drucken immer alle Seiten (sonst fehlten Antworten)
+			when = ""
+		}
+		t.More = append(t.More, protocol.PageSet{When: when, Margin: p.Margin, HeaderH: p.HeaderH, FooterH: p.FooterH, DocHeaderH: p.DocHeaderH,
 			Header: p.Header, Body: p.Body, Footer: p.Footer})
 	}
 	return t, nil

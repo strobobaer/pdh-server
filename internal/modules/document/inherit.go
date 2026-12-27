@@ -100,6 +100,8 @@ type OverlayPage struct {
 	// Locked: die gesperrten Objekte der Basisseite zum Zeitpunkt des Speicherns. Ändert die Basis ihre Sperren,
 	// erkennt Compatible den Unterschied („bitte prüfen“).
 	Locked []protocol.Element `json:"locked"`
+	// When: eigene Seitenbedingung; fehlt = die der Firmenvorlage.
+	When *string `json:"when,omitempty"`
 }
 
 // Empty: weicht nichts ab.
@@ -356,7 +358,7 @@ func CheckLocked(base, def Definition, open Open) []Problem {
 	if IsLocked(base, LockPages, open) {
 		ok := len(base.Pages) == len(def.Pages)
 		for i := 0; ok && i < len(base.Pages); i++ {
-			ok = base.Pages[i].Master == def.Pages[i].Master
+			ok = base.Pages[i].Master == def.Pages[i].Master && base.Pages[i].When == def.Pages[i].When
 		}
 		if !ok {
 			add("pages", "Der Seitenaufbau (Zahl der Seiten und ihr Master) ist von der Firmenvorlage gesperrt.")
@@ -454,7 +456,15 @@ func Diff(base, def Definition, open Open) Overlay {
 			if i < len(base.Pages) {
 				snap = lockedObjects(base.Pages[i])
 			}
-			ov.Pages = append(ov.Pages, OverlayPage{Master: p.Master, Body: body, Locked: nz(snap)})
+			op := OverlayPage{Master: p.Master, Body: body, Locked: nz(snap)}
+			baseWhen := ""
+			if i < len(base.Pages) {
+				baseWhen = base.Pages[i].When
+			}
+			if p.When != baseWhen {
+				op.When = &p.When
+			}
+			ov.Pages = append(ov.Pages, op)
 		}
 	}
 	return ov
@@ -498,6 +508,12 @@ func Resolve(base Definition, ov Overlay, open Open) Definition {
 				continue
 			}
 			pg := Page{Master: op.Master}
+			if bp != nil {
+				pg.When = bp.When
+			}
+			if op.When != nil && !pagesLocked {
+				pg.When = *op.When
+			}
 			if pagesLocked {
 				pg.Master = bp.Master
 			}

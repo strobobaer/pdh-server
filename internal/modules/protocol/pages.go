@@ -15,6 +15,19 @@ type PageSet struct {
 	Header     []Element `json:"header"`
 	Body       []Element `json:"body"`
 	Footer     []Element `json:"footer"`
+	// When: „Seite nur wenn“ – das genannte Feld oder die Tabelle hat Inhalt (wie Element.When).
+	When string `json:"when,omitempty"`
+}
+
+// printed: die weiteren Seitenarten, deren Bedingung erfüllt ist.
+func (r *renderer) printed(more []PageSet) []PageSet {
+	var out []PageSet
+	for _, ps := range more {
+		if ps.When == "" || r.hasContent(ps.When) {
+			out = append(out, ps)
+		}
+	}
+	return out
 }
 
 // page: die Vorlage mit den Angaben der Seitenart ps.
