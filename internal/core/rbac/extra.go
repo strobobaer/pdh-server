@@ -62,7 +62,7 @@ func init() {
 		"kvp.view", "kvp.manage", "kvp.admin", "work.board_move",
 		// Anlagen, Stillstände, Rüsten
 		"infrastructure.view", "infrastructure.edit", "infrastructure.readings", "infrastructure.obligations", "infrastructure.watch",
-		"infrastructure.construction", "infrastructure.admin", "downtime.view", "downtime.edit", "downtime.reopen", "downtime.admin",
+		"infrastructure.construction", "infrastructure.admin", "equipment.view", "equipment.admin", "downtime.view", "downtime.edit", "downtime.reopen", "downtime.admin",
 		"setup.view", "setup.edit", "setup.reopen", "setup.admin", "hmi.view", "hmi.control",
 		// Lager, Messmittel, Labor, Beschaffung, Betriebsmittel (ohne die firmenweiten Verwaltungsrechte)
 		"inventory.view", "inventory.create", "inventory.edit", "inventory.bom", "inventory.book", "inventory.audit",
@@ -77,7 +77,7 @@ func init() {
 		"ms.view", "ms.edit", "ms.approve", "legal.view", "legal.edit", "it.view", "it.edit", "printers.use",
 		"calendar.view", "statistics.view", "energy.view", "chat.use",
 		// Anzeige der Bereiche in der Seitenleiste (blenden nur aus)
-		"bereich.anlagen", "bereich.labor", "bereich.material", "bereich.messmittel", "bereich.planung", "bereich.vorgaenge", "bereich.wissen",
+		"bereich.anlagen", "bereich.betriebsmittel", "bereich.labor", "bereich.material", "bereich.messmittel", "bereich.planung", "bereich.vorgaenge", "bereich.wissen",
 	} {
 		extraAdminAllowed[k] = true
 	}

@@ -22,8 +22,8 @@ func TestAreaRightsMigration(t *testing.T) {
 	if n := mustInt(e, `SELECT count(*) FROM permissions WHERE key IN (`+all+`) AND category = $1`, areaPermCategory); n != len(areaPermKeys()) {
 		t.Fatalf("Rechte: %d, want %d", n, len(areaPermKeys()))
 	}
-	// Migration 315 legt die damaligen Bereiche an; „Design“ kam mit 438 und eigener Vergabe dazu.
-	keys := slices.DeleteFunc(areaPermKeys(), func(k string) bool { return k == "bereich.design" })
+	// Migration 315 legt die damaligen Bereiche an; „Design“ (438) und „Betriebsmittel“ (531) kamen mit eigener Vergabe dazu.
+	keys := slices.DeleteFunc(areaPermKeys(), func(k string) bool { return k == "bereich.design" || k == "bereich.betriebsmittel" })
 	in := "'" + strings.Join(keys, "','") + "'"
 	// Die Datei läuft in einer zurückgerollten Transaktion noch einmal auf einem Stand ohne
 	// die Rechte: jede Rolle (auch „terminal“) bekommt alle, nur der Bildschirmschoner keines.

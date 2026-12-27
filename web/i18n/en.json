@@ -7896,5 +7896,19 @@
  "wartet auf Freigabe": "waiting for approval",
  "Übersicht der Terminal-Lager": "Overview of terminal stores",
  "über Maximum": "above maximum",
- "nicht vollständig sichtbar": "not fully visible"
+ "nicht vollständig sichtbar": "not fully visible",
+ "Geräte & Fahrzeuge": "Equipment & vehicles",
+ "Prüffristen": "Inspection deadlines",
+ "Die Geräte konnten gerade nicht geladen werden.": "The equipment could not be loaded right now.",
+ "Alle Geräte": "All equipment",
+ "Druckluft, Hydraulik, Schläuche": "Compressed air, hydraulics, hoses",
+ "Anlagen bearbeiten": "Edit assets",
+ "Die Prüffristen konnten gerade nicht geladen werden.": "The inspection deadlines could not be loaded right now.",
+ "in 30 Tagen": "within 30 days",
+ "in 90 Tagen": "within 90 days",
+ "Keine Geräte sichtbar.": "No equipment visible.",
+ "Zweig": "Branch",
+ "Fälligkeit": "Due",
+ "Die ersten 1000 Fristen werden gezeigt. Bitte weiter filtern.": "The first 1000 deadlines are shown. Please narrow the filter.",
+ "Keine Prüffristen mit diesem Filter.": "No inspection deadlines match this filter."
 }

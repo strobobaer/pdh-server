@@ -7896,5 +7896,19 @@
  "wartet auf Freigabe": "чека одобрување",
  "Übersicht der Terminal-Lager": "Преглед на магацините на терминалите",
  "über Maximum": "над максимум",
- "nicht vollständig sichtbar": "не е целосно видливо"
+ "nicht vollständig sichtbar": "не е целосно видливо",
+ "Geräte & Fahrzeuge": "Опрема и возила",
+ "Prüffristen": "Рокови за проверка",
+ "Die Geräte konnten gerade nicht geladen werden.": "Опремата моментално не можеше да се вчита.",
+ "Alle Geräte": "Сета опрема",
+ "Druckluft, Hydraulik, Schläuche": "Компримиран воздух, хидраулика, црева",
+ "Anlagen bearbeiten": "Уредување постројки",
+ "Die Prüffristen konnten gerade nicht geladen werden.": "Роковите за проверка моментално не можеа да се вчитаат.",
+ "in 30 Tagen": "во рок од 30 дена",
+ "in 90 Tagen": "во рок од 90 дена",
+ "Keine Geräte sichtbar.": "Нема видлива опрема.",
+ "Zweig": "Гранка",
+ "Fälligkeit": "Доспевање",
+ "Die ersten 1000 Fristen werden gezeigt. Bitte weiter filtern.": "Прикажани се првите 1000 рокови. Филтрирајте повеќе.",
+ "Keine Prüffristen mit diesem Filter.": "Нема рокови за проверка со овој филтер."
 }

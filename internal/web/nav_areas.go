@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Bereichsleiste des neuen Rahmens (0.90.0 Teil 2, Entwurf 5.2): 9 Bereiche für alle
+// Bereichsleiste des neuen Rahmens (0.90.0 Teil 2, Entwurf 5.2): die Bereiche sind für alle
 // gleich, die Unterseiten eines Bereichs sind die Reiter. Jeder ändert nur Reihenfolge
 // und Favoriten (Entscheidung „Bereiche gleich, Favoriten“); die Firma legt die
 // Vorgabe fest (system.ui_defaults). Sichtbar ist nur, was navDefs mit dem Recht zeigt.
@@ -28,6 +28,7 @@ var navAreaDefs = []struct {
 	{"start", "Start", "ti-home", []string{"time", "dashboard", "leitstand"}},
 	{"vorgaenge", "Vorgänge", "ti-list-details", []string{"faults", "tickets", "tasks", "maintenance", "setup", "downtime", "kvp", "projects", "mailin", "duedates"}},
 	{"anlagen", "Anlagen", "ti-building-factory-2", []string{"infrastructure", "plantwatch", "chamberstats", "it", "vpn", "esppdh", "energy"}},
+	{"betriebsmittel", "Betriebsmittel", "ti-forklift", []string{"equipment", "equipment-deadlines"}},
 	{"material", "Material", "ti-package", []string{"inventory", "inventory-boms", "inventory-book", "inventory-transfer", "inventory-stocktake", "bm", "storage", "inventory-movements", "inventory-stock-at", "inventory-ledger-audit", "procurement", "purchases", "directory"}},
 	{"messmittel", "Messmittel", "ti-ruler-measure", []string{"gauges"}},
 	{"labor", "Labor", "ti-flask", []string{"lab", "lab-plans"}},

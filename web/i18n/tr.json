@@ -7896,5 +7896,19 @@
  "wartet auf Freigabe": "onay bekliyor",
  "Übersicht der Terminal-Lager": "Terminal depolarına genel bakış",
  "über Maximum": "azaminin üstünde",
- "nicht vollständig sichtbar": "tamamı görünmüyor"
+ "nicht vollständig sichtbar": "tamamı görünmüyor",
+ "Geräte & Fahrzeuge": "Ekipmanlar ve araçlar",
+ "Prüffristen": "Kontrol tarihleri",
+ "Die Geräte konnten gerade nicht geladen werden.": "Ekipmanlar şu anda yüklenemedi.",
+ "Alle Geräte": "Tüm ekipmanlar",
+ "Druckluft, Hydraulik, Schläuche": "Basınçlı hava, hidrolik, hortumlar",
+ "Anlagen bearbeiten": "Tesisleri düzenle",
+ "Die Prüffristen konnten gerade nicht geladen werden.": "Kontrol tarihleri şu anda yüklenemedi.",
+ "in 30 Tagen": "30 gün içinde",
+ "in 90 Tagen": "90 gün içinde",
+ "Keine Geräte sichtbar.": "Görünür ekipman yok.",
+ "Zweig": "Dal",
+ "Fälligkeit": "Vade",
+ "Die ersten 1000 Fristen werden gezeigt. Bitte weiter filtern.": "İlk 1000 tarih gösteriliyor. Lütfen filtreyi daraltın.",
+ "Keine Prüffristen mit diesem Filter.": "Bu filtreye uyan kontrol tarihi yok."
 }

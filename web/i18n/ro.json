@@ -7896,5 +7896,19 @@
  "wartet auf Freigabe": "așteaptă aprobarea",
  "Übersicht der Terminal-Lager": "Prezentarea depozitelor de terminal",
  "über Maximum": "peste maxim",
- "nicht vollständig sichtbar": "nu este vizibil integral"
+ "nicht vollständig sichtbar": "nu este vizibil integral",
+ "Geräte & Fahrzeuge": "Echipamente și vehicule",
+ "Prüffristen": "Termene de verificare",
+ "Die Geräte konnten gerade nicht geladen werden.": "Echipamentele nu au putut fi încărcate momentan.",
+ "Alle Geräte": "Toate echipamentele",
+ "Druckluft, Hydraulik, Schläuche": "Aer comprimat, hidraulică, furtunuri",
+ "Anlagen bearbeiten": "Editare instalații",
+ "Die Prüffristen konnten gerade nicht geladen werden.": "Termenele de verificare nu au putut fi încărcate momentan.",
+ "in 30 Tagen": "în 30 de zile",
+ "in 90 Tagen": "în 90 de zile",
+ "Keine Geräte sichtbar.": "Niciun echipament vizibil.",
+ "Zweig": "Ramură",
+ "Fälligkeit": "Scadență",
+ "Die ersten 1000 Fristen werden gezeigt. Bitte weiter filtern.": "Sunt afișate primele 1000 de termene. Vă rugăm să filtrați mai mult.",
+ "Keine Prüffristen mit diesem Filter.": "Niciun termen de verificare pentru acest filtru."
 }
