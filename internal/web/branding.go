@@ -463,13 +463,10 @@ func (h *Handler) BrandingSettingsWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = r.ParseForm()
-	name := strings.TrimSpace(r.FormValue("app_name"))
-	if len([]rune(name)) > 40 {
-		brandingRedirect(w, r, "", errors.New("Der Name darf höchstens 40 Zeichen lang sein."))
+	name, nameErr := checkBrandName(r.FormValue("app_name"))
+	if nameErr != nil {
+		brandingRedirect(w, r, "", nameErr)
 		return
-	}
-	if name == "" {
-		name = "PDH"
 	}
 	flag := func(k string) string {
 		if r.FormValue(k) == "1" {
@@ -486,6 +483,18 @@ func (h *Handler) BrandingSettingsWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	resetBrandingCache()
 	brandingRedirect(w, r, "Erscheinungsbild gespeichert.", err)
+}
+
+// checkBrandName: Name des PDH (Seite und KI-Zugang); leer = PDH.
+func checkBrandName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if len([]rune(name)) > 40 {
+		return "", errors.New("Der Name darf höchstens 40 Zeichen lang sein.")
+	}
+	if name == "" {
+		name = "PDH"
+	}
+	return name, nil
 }
 
 // LoginData: Anmeldeseite mit Erscheinungsbild.

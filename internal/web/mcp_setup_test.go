@@ -12,7 +12,9 @@ import (
 var setupSecretRe = regexp.MustCompile(`(?i)pass|kennw|secret|geheim|token|schl(ü|ue)ssel|api_?key|credential|zugangs|dsn|pin$|hash`)
 
 func TestMCPSetupAreasNoSecrets(t *testing.T) {
-	want := []string{"checklisten", "wartungsplaene", "kategorien", "ruestgruende", "stillstandsgruende", "ruesttasten", "meldetexte", "fristen", "archivtage"}
+	want := []string{"checklisten", "wartungsplaene", "kategorien", "ruestgruende", "stillstandsgruende", "ruesttasten", "meldetexte", "fristen", "archivtage",
+		"etiketten", "exportvorlagen", "exportzuordnungen", "folien", "leitstaende", "startseite", "schnellstart", "menue",
+		"exportverbindungen", "einkaufsbericht", "signaturen", "firma", "erscheinungsbild", "benachrichtigungen"}
 	areas := setupAreas()
 	if len(areas) != len(want) {
 		t.Fatalf("Bereiche: %d statt %d", len(areas), len(want))

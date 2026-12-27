@@ -192,23 +192,12 @@ func (h *Handler) M365SignatureSaveWeb(w http.ResponseWriter, r *http.Request) {
 	dept := strings.TrimSpace(r.FormValue("department"))
 	src := r.FormValue("html")
 	active := r.FormValue("active") == "1"
-	if name == "" {
-		m365Back(w, r, "signatures", "&sig="+id, "", errors.New("Bitte einen Namen eingeben"))
-		return
-	}
-	if bad := unknownSigPlaceholders(src); len(bad) > 0 {
-		m365Back(w, r, "signatures", "&sig="+id, "", fmt.Errorf("Unbekannte Platzhalter: %s", strings.Join(bad, ", ")))
+	if err := checkSignature(name, src); err != nil {
+		m365Back(w, r, "signatures", "&sig="+id, "", err)
 		return
 	}
 	var err error
-	if id == "" {
-		err = h.db.QueryRow(ctx, `INSERT INTO mail_signatures (name, department, html, active, updated_by) VALUES ($1,$2,$3,$4,$5::uuid) RETURNING id::text`,
-			name, dept, src, active, getUser(r).ID).Scan(&id)
-	} else {
-		_, err = h.db.Exec(ctx, `UPDATE mail_signatures SET name=$2, department=$3, html=$4, active=$5, updated_by=$6::uuid, updated_at=NOW() WHERE id=$1::uuid`,
-			id, name, dept, src, active, getUser(r).ID)
-	}
-	if err != nil {
+	if id, err = storeSignature(ctx, h.db, id, name, dept, src, active, getUser(r).ID); err != nil {
 		m365Back(w, r, "signatures", "&sig="+id, "", errors.New(friendlyDBError(err)))
 		return
 	}
@@ -217,6 +206,29 @@ func (h *Handler) M365SignatureSaveWeb(w http.ResponseWriter, r *http.Request) {
 		msg = fmt.Sprintf("Signatur gespeichert – aber zu lang für Exchange (%d von %d Zeichen)", len(signatureRuleHTML(src, companyFixedPlaceholders(h.company(ctx)))), sigMaxHTML)
 	}
 	m365Back(w, r, "signatures", "&sig="+id, msg, nil)
+}
+
+// checkSignature: Prüfung der Seite und des KI-Zugangs.
+func checkSignature(name, src string) error {
+	if name == "" {
+		return errors.New("Bitte einen Namen eingeben")
+	}
+	if bad := unknownSigPlaceholders(src); len(bad) > 0 {
+		return fmt.Errorf("Unbekannte Platzhalter: %s", strings.Join(bad, ", "))
+	}
+	return nil
+}
+
+// storeSignature legt an (id "") oder ändert; übertragen wird dabei nichts.
+func storeSignature(ctx context.Context, q setupDB, id, name, dept, src string, active bool, userID string) (string, error) {
+	if id == "" {
+		err := q.QueryRow(ctx, `INSERT INTO mail_signatures (name, department, html, active, updated_by) VALUES ($1,$2,$3,$4,$5::uuid) RETURNING id::text`,
+			name, dept, src, active, userID).Scan(&id)
+		return id, err
+	}
+	_, err := q.Exec(ctx, `UPDATE mail_signatures SET name=$2, department=$3, html=$4, active=$5, updated_by=$6::uuid, updated_at=NOW() WHERE id=$1::uuid`,
+		id, name, dept, src, active, userID)
+	return id, err
 }
 
 // M365SignatureDeleteWeb: POST /m365/signatures/{id}/delete

@@ -113,6 +113,7 @@ func init() {
 	}
 	mcpRegister(mcpTool{Name: "io_mappings_create", Write: true, Idempotent: false, Destructive: false, Needs: writeAny,
 		Description: "Legt Zuordnungen an einer Import-Verbindung bzw. Felder an einer Export-Verbindung an – über denselben Weg wie „Ausgewählte übernehmen“ im PDH: jede Zeile einzeln geprüft (Angaben, Abteilung der Anlage), Vorhandenes wird übersprungen, gelöscht oder geändert wird nichts. " +
+			"An einer eingeschalteten Export-Verbindung wird nichts angelegt; es entsteht ein Vorschlag, den ein Mensch im PDH übernimmt. " +
 			"Nicht an der Efficio-Ausgabe und nicht an „Berechnete Werte“. Das Ergebnis nennt angelegte, übersprungene und abgelehnte Zeilen mit Grund.",
 		Schema: obj(map[string]any{
 			"connection_id": connID,
@@ -867,6 +868,14 @@ func mcpIOMappingsCreate(h *Handler, r *http.Request, args json.RawMessage) (str
 				Note: mcpIONote(row.Str("note"), "", tok.Prefix)})
 			index = append(index, i)
 		}
+		// Eingeschaltet geht ein neues Feld beim nächsten Lauf hinaus: dann nur als Vorschlag.
+		var enabled bool
+		if err := h.db.QueryRow(r.Context(), `SELECT enabled FROM import_export_connections WHERE id = $1::uuid`, c.ID).Scan(&enabled); err != nil {
+			return "", errors.New(h.errText(r, err))
+		}
+		if enabled {
+			return h.mcpIOProposeExport(r, c.ID, c.Config, c.Allow, items, index, &res)
+		}
 		// Ein direkt angegebener Importwert geht beim nächsten Lauf hinaus – nur, wenn die
 		// Person ihn auch sehen darf (import.read an seiner Anlage, wie io_export_sources).
 		// Geprüft je Zeile unmittelbar vor dem Schreiben, mit der Anlage, die der
@@ -880,7 +889,22 @@ func mcpIOMappingsCreate(h *Handler, r *http.Request, args json.RawMessage) (str
 			case deny[0] || len(keep) == 0:
 				return bulkResult{Errors: []bulkError{{Error: "Diesen Importwert darf die Person nicht sehen"}}}
 			}
-			return h.bulkExportMappings(r.Context(), c.ID, uid, keep, c.Allow)
+			// Bis die Zeile steht, lässt sich die Verbindung nicht einschalten.
+			ctx := context.WithoutCancel(r.Context())
+			tx, err := h.db.Begin(ctx)
+			if err != nil {
+				return bulkResult{Errors: []bulkError{{Error: "Verbindung konnte nicht geprüft werden"}}}
+			}
+			defer tx.Rollback(ctx) //nolint:errcheck
+			var on bool
+			if err := tx.QueryRow(ctx, `SELECT enabled FROM import_export_connections WHERE id = $1::uuid FOR SHARE`, c.ID).Scan(&on); err != nil || on {
+				return bulkResult{Errors: []bulkError{{Error: "Die Verbindung wurde inzwischen eingeschaltet – bitte erneut aufrufen, dann entsteht ein Vorschlag"}}}
+			}
+			got := h.bulkExportMappings(r.Context(), c.ID, uid, keep, c.Allow)
+			if err := tx.Commit(ctx); err != nil {
+				componentLog("mcp").Warn().Err(err).Msg("export-zuordnung: sperre lösen")
+			}
+			return got
 		})
 	}
 	if res.Created > 0 {
@@ -907,6 +931,76 @@ func mcpIOMappingsCreate(h *Handler, r *http.Request, args json.RawMessage) (str
 		result["nicht_bearbeitet"] = run.Pending
 	}
 	return mcpIOOut(c.Config, result)
+}
+
+// mcpIOProposeExport: io_mappings_create an einer eingeschalteten Export-Verbindung. Geprüft wird
+// je Zeile wie beim Anlegen; geschrieben wird erst, wenn ein Mensch den Vorschlag übernimmt.
+func (h *Handler) mcpIOProposeExport(r *http.Request, connID string, config map[string]string, allow assetGuard,
+	items []exportMappingCreateInput, index []int, res *bulkResult) (string, error) {
+	ctx := r.Context()
+	a := setupExportMappings()
+	cur, err := h.setupLoad(ctx, a, h.db, connID)
+	if err != nil {
+		return "", h.setupErr(r, err)
+	}
+	have := map[string]bool{}
+	list, _ := cur["fields"].([]any)
+	for _, e := range list {
+		have[setupStr(setupMap(e), "import_mapping_id")] = true
+	}
+	skipped := 0
+	rows := []any{}
+	for j, in := range items {
+		if err := in.normalize(); err != nil {
+			res.fail(index[j], err.Error())
+			continue
+		}
+		keep, _, deny, err := h.mcpIOExportReadable(r, []exportMappingCreateInput{in}, []int{0})
+		if err != nil {
+			res.fail(index[j], "Importwert konnte nicht geprüft werden")
+			continue
+		}
+		if deny[0] || len(keep) == 0 {
+			res.fail(index[j], "Diesen Importwert darf die Person nicht sehen")
+			continue
+		}
+		asset, err := h.exportSourceAsset(ctx, in.ImportMappingID)
+		if err != nil {
+			res.fail(index[j], errExportSourceGone)
+			continue
+		}
+		if !allow(asset) {
+			res.fail(index[j], errAssetDenied)
+			continue
+		}
+		if have[in.ImportMappingID] {
+			skipped++
+			continue
+		}
+		have[in.ImportMappingID] = true
+		rows = append(rows, map[string]any{"import_mapping_id": in.ImportMappingID, "field_name": in.FieldName, "note": in.Note})
+	}
+	type problem struct {
+		Zeile int    `json:"zeile"`
+		Grund string `json:"grund"`
+	}
+	problems := make([]problem, 0, len(res.Errors))
+	for _, e := range res.Errors {
+		problems = append(problems, problem{e.Index, e.Error})
+	}
+	result := map[string]any{"angelegt": 0, "schon_vorhanden": skipped, "abgelehnt": problems}
+	if len(rows) > 0 {
+		p := setupProposal{Area: a.Key, ID: connID, Title: setupTitle(a, cur), Stand: setupStand(cur),
+			Changes: []setupProposalChange{{Field: "fields", Old: cur["fields"], New: rows}}}
+		pid, err := h.setupStoreProposal(r, a, p)
+		if err != nil {
+			return "", err
+		}
+		result["vorgeschlagen"] = len(rows)
+		result["vorschlag"] = mcpIOLink(h, "/ki-vorschlag/"+pid)
+		result["hinweis"] = "Die Verbindung ist eingeschaltet: nichts angelegt. Ein Mensch übernimmt den Vorschlag im PDH unter „KI-Vorschläge“ (7 Tage gültig). Zeilen zählen ab 0."
+	}
+	return mcpIOOut(config, result)
 }
 
 // mcpIOExportReadable: behält nur Zeilen, deren Importwert (import_mapping_id) an

@@ -797,6 +797,22 @@ func (h *Handler) pushSettingsView(ctx context.Context) pushSettingsView {
 	return v
 }
 
+// pushSettingsValues: die Regeln als Einstellungen (Seite und KI-Zugang).
+func pushSettingsValues(on, was bool, fault, ticket []string, repeat, maxMinutes int) map[string]string {
+	set := map[string]string{
+		keyPushEnabled:     map[bool]string{true: "1", false: "0"}[on],
+		keyPushGroupsFault: strings.Join(fault, ","),
+		keyPushGroupsTick:  strings.Join(ticket, ","),
+		keyPushRepeat:      strconv.Itoa(pushClamp(repeat, 30, 600, pushDefaultRepeat)),
+		keyPushMaxMinutes:  strconv.Itoa(pushClamp(maxMinutes, 5, 720, pushDefaultMax)),
+	}
+	if on && !was {
+		// erst ab jetzt angelegte Vorgaenge – keine Nachrichten fuer Altbestand
+		set[keyPushEnabledAt] = time.Now().UTC().Format(time.RFC3339)
+	}
+	return set
+}
+
 // PushSettingsWeb: POST /core/settings/push – Core-Einstellungen.
 func (h *Handler) PushSettingsWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.coreMay(r, permManageRoles) {
@@ -809,17 +825,7 @@ func (h *Handler) PushSettingsWeb(w http.ResponseWriter, r *http.Request) {
 	was := h.pushSettings(ctx).Enabled
 	rep, _ := strconv.Atoi(r.FormValue("repeat_seconds"))
 	mx, _ := strconv.Atoi(r.FormValue("max_minutes"))
-	set := map[string]string{
-		keyPushEnabled:     map[bool]string{true: "1", false: "0"}[on],
-		keyPushGroupsFault: strings.Join(splitIDs(strings.Join(r.Form["groups_fault"], ",")), ","),
-		keyPushGroupsTick:  strings.Join(splitIDs(strings.Join(r.Form["groups_ticket"], ",")), ","),
-		keyPushRepeat:      strconv.Itoa(pushClamp(rep, 30, 600, pushDefaultRepeat)),
-		keyPushMaxMinutes:  strconv.Itoa(pushClamp(mx, 5, 720, pushDefaultMax)),
-	}
-	if on && !was {
-		// erst ab jetzt angelegte Vorgaenge – keine Nachrichten fuer Altbestand
-		set[keyPushEnabledAt] = time.Now().UTC().Format(time.RFC3339)
-	}
+	set := pushSettingsValues(on, was, splitIDs(strings.Join(r.Form["groups_fault"], ",")), splitIDs(strings.Join(r.Form["groups_ticket"], ",")), rep, mx)
 	for k, val := range set {
 		if err := h.setUpdateSetting(ctx, k, val); err != nil {
 			http.Error(w, "Einstellung konnte nicht gespeichert werden", http.StatusInternalServerError)

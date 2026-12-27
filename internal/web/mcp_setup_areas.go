@@ -59,6 +59,12 @@ func setupAreas() []setupArea {
 	return []setupArea{
 		setupChecklists(), setupPlans(), setupCategories(), setupSetupReasons(), setupDowntimeReasons(),
 		setupButtonsArea(), setupEasyTexts(), setupDueDays(), setupArchiveDays(),
+		// Teil b (mcp_setup_areas_b.go)
+		setupLabelArea(), setupExportTemplates(), setupExportMappings(), setupSlides(), setupBoards(),
+		setupStartPage(), setupQuickstart(), setupMenu(),
+		setupExportConnections(), setupPurchaseReport(),
+		// Teil c (mcp_setup_areas_c.go)
+		setupSignatures(), setupCompany(), setupAppearance(), setupNotifications(),
 	}
 }
 

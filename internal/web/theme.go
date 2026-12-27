@@ -235,18 +235,8 @@ func (h *Handler) BrandingThemeWeb(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	theme := r.FormValue("theme")
 	color := strings.ToLower(strings.TrimSpace(r.FormValue("theme_color")))
-	if color != "" && !hexColorRe.MatchString(color) {
-		brandingRedirect(w, r, "", errors.New("Die Firmenfarbe muss als #RRGGBB angegeben werden, z. B. #0a7cc1."))
-		return
-	}
-	if theme == customTheme && color == "" {
-		brandingRedirect(w, r, "", errors.New("Für „Firmenfarbe“ bitte eine Farbe wählen."))
-		return
-	}
-	probe := h.branding()
-	probe.ThemeColor = color
-	if _, ok := probe.palette(theme); !ok {
-		brandingRedirect(w, r, "", errors.New("Unbekanntes Farbschema."))
+	if err := h.checkBrandTheme(theme, color); err != nil {
+		brandingRedirect(w, r, "", err)
 		return
 	}
 	user := "0"
@@ -275,6 +265,22 @@ func (h *Handler) BrandingThemeWeb(w http.ResponseWriter, r *http.Request) {
 	resetBrandingCache()
 	componentLog("konfiguration").Info().Str("farbschema", theme).Str("user", getUser(r).ID).Msg("farbschema gespeichert")
 	brandingRedirect(w, r, "Farbschema, Design-Stil und Schrift gespeichert.", err)
+}
+
+// checkBrandTheme: Farbschema und Firmenfarbe (Seite und KI-Zugang).
+func (h *Handler) checkBrandTheme(theme, color string) error {
+	if color != "" && !hexColorRe.MatchString(color) {
+		return errors.New("Die Firmenfarbe muss als #RRGGBB angegeben werden, z. B. #0a7cc1.")
+	}
+	if theme == customTheme && color == "" {
+		return errors.New("Für „Firmenfarbe“ bitte eine Farbe wählen.")
+	}
+	probe := h.branding()
+	probe.ThemeColor = color
+	if _, ok := probe.palette(theme); !ok {
+		return errors.New("Unbekanntes Farbschema.")
+	}
+	return nil
 }
 
 // ── Farbrechnung ────────────────────────────────────────────

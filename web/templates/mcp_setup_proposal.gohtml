@@ -9,7 +9,9 @@
 .kie-msg{border:1px solid var(--err);background:var(--err-soft);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm)}
 .kie-row{display:flex;gap:var(--sp-2);align-items:flex-start;padding:var(--sp-2) 0;border-bottom:1px solid var(--border);font-size:var(--fs-sm)}
 .kie-row:last-of-type{border-bottom:0}
-.kie-row span{flex:1;min-width:0;overflow-wrap:anywhere;white-space:pre-line}
+.kie-val{flex:1;min-width:0;overflow-wrap:anywhere;white-space:pre-line}
+.kie-val summary{cursor:pointer;color:var(--accent)}
+.kie-full{white-space:pre-wrap;max-height:60vh;overflow:auto;border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3)}
 .kie-actions{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-3)}
 </style>
 <div class="kie">
@@ -22,13 +24,14 @@
     <p class="kie-note">{{t "Vorgeschlagen"}}: {{.P.Created.Local.Format "02.01.2006 15:04"}}{{if .P.OwnerName}} · {{.P.OwnerName}}{{end}}
       {{if .P.AppliedAt}} · <b>{{t "übernommen"}}</b> {{.P.AppliedAt.Local.Format "02.01.2006 15:04"}}{{if .P.AppliedByName}} · {{.P.AppliedByName}}{{end}}
       {{else if .Expired}} · <b>{{t "abgelaufen"}}</b>{{else}} · {{t "gültig bis"}} {{.P.Expires.Local.Format "02.01.2006 15:04"}}{{end}}</p>
+    {{if .New}}<p class="kie-note">{{t "Das wird neu angelegt."}}</p>{{end}}
     {{if .URL}}<p class="kie-note"><a href="{{.URL}}"><i class="ti ti-external-link"></i> {{t "Datensatz öffnen"}}</a></p>{{end}}
     <form method="post" action="/ki-vorschlag/{{.P.ID}}/einrichten" id="kie-apply">
       {{range .Rows}}
-      <label class="kie-row">{{if and $.CanApply .Allowed}}<input type="checkbox" name="field" value="{{.Field}}" checked>{{end}}
-        <span><b>{{t .Label}}</b>
-{{if .Hidden}}{{t "ausgeblendet – keine Berechtigung"}}{{else}}{{t "Bisher"}}: {{.Old}}
-{{t "Neu"}}: {{.New}}{{end}}</span></label>
+      <div class="kie-row">{{if and $.CanApply .Allowed (not $.Whole)}}<input type="checkbox" id="kie-{{.Field}}" name="field" value="{{.Field}}" checked>{{end}}
+        <div class="kie-val"><label for="kie-{{.Field}}"><b>{{t .Label}}</b></label>
+{{if .Hidden}}{{t "ausgeblendet – keine Berechtigung"}}{{else}}{{if not $.New}}{{t "Bisher"}}: {{.Old}}
+{{end}}{{t "Neu"}}: {{.New}}{{end}}{{if .OldFull}}<details><summary>{{t "Bisher ganz zeigen"}}</summary><div class="kie-full">{{.OldFull}}</div></details>{{end}}{{if .NewFull}}<details><summary>{{t "Neu ganz zeigen"}}</summary><div class="kie-full">{{.NewFull}}</div></details>{{end}}</div></div>
       {{end}}
       {{if .CanApply}}<div class="kie-actions"><button type="submit" class="btn btn-primary"><i class="ti ti-check"></i> {{t "Übernehmen"}}</button></div>
       {{else if .Pending}}<p class="kie-note">{{t "Übernehmen kann, wer die betroffene Seite bearbeiten darf."}}</p>{{end}}

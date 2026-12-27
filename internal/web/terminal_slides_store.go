@@ -344,7 +344,11 @@ func (h *Handler) getTerminalSlide(ctx context.Context, id string) (terminalSlid
 	if !slideUUIDRe.MatchString(id) {
 		return terminalSlide{}, pgx.ErrNoRows
 	}
-	return scanSlide(h.db.QueryRow(ctx, `SELECT `+slideColumns+` FROM terminal_slides WHERE id = $1::uuid`, id))
+	return getTerminalSlideQ(ctx, h.db, id)
+}
+
+func getTerminalSlideQ(ctx context.Context, q setupDB, id string) (terminalSlide, error) {
+	return scanSlide(q.QueryRow(ctx, `SELECT `+slideColumns+` FROM terminal_slides WHERE id = $1::uuid`, id))
 }
 
 // saveTerminalSlide legt eine Folie an (ID leer, ans Ende) oder ändert sie
@@ -355,6 +359,25 @@ func (h *Handler) saveTerminalSlide(ctx context.Context, s *terminalSlide) error
 	if h.db == nil {
 		return errors.New("keine Datenbank")
 	}
+	// Folie und Dokument zusammen: eine Transaktion (Dokumenten-Designer, Migration 415).
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // nach Commit wirkungslos
+	if err := h.saveTerminalSlideTx(ctx, tx, s); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	h.notifySlideTerminals()
+	return nil
+}
+
+// saveTerminalSlideTx: prüfen und speichern in der Transaktion des Aufrufers (Seite und
+// KI-Zugang); die Terminals benachrichtigt der Aufrufer nach dem Festschreiben.
+func (h *Handler) saveTerminalSlideTx(ctx context.Context, tx pgx.Tx, s *terminalSlide) error {
 	if err := validateTerminalSlide(s); err != nil {
 		return err
 	}
@@ -383,12 +406,6 @@ func (h *Handler) saveTerminalSlide(ctx context.Context, s *terminalSlide) error
 	if s.Kind == slideKindImage && len(s.Image) > 0 {
 		img = s.Image
 	}
-	// Folie und Dokument zusammen: eine Transaktion (Dokumenten-Designer, Migration 415).
-	tx, err := h.db.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck // nach Commit wirkungslos
 	if s.ID == "" {
 		if s.Kind != slideKindImage {
 			imgType = ""
@@ -457,14 +474,7 @@ func (h *Handler) saveTerminalSlide(ctx context.Context, s *terminalSlide) error
 		}
 		s.SaverRevoked = was && !now
 	}
-	if err := h.syncSlideDocument(ctx, tx, s); err != nil {
-		return err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return err
-	}
-	h.notifySlideTerminals()
-	return nil
+	return h.syncSlideDocument(ctx, tx, s)
 }
 
 // deleteTerminalSlide löscht eine Folie (eine fehlende ist kein Fehler).

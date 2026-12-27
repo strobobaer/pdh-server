@@ -127,7 +127,17 @@ func (h *Handler) saveCompany(ctx context.Context, p companyProfile, userID stri
 	if h.db == nil {
 		return errors.New("keine Datenbank")
 	}
-	old := h.company(ctx)
+	changed, err := storeCompany(ctx, h.db, h.company(ctx), p, userID)
+	h.resetCompanyCache()
+	if err != nil {
+		return err
+	}
+	componentLog("stammdaten").Info().Str("von", userID).Str("felder", strings.Join(changed, ", ")).Msg("firmenstammdaten geändert")
+	return nil
+}
+
+// storeCompany schreibt die Stammdaten und nennt die geänderten Felder.
+func storeCompany(ctx context.Context, db setupDB, old, p companyProfile, userID string) ([]string, error) {
 	sets := make([]string, 0, len(companyFields))
 	args := make([]any, 0, len(companyFields)+1)
 	var changed []string
@@ -144,16 +154,11 @@ func (h *Handler) saveCompany(ctx context.Context, p companyProfile, userID stri
 	}
 	args = append(args, by)
 	q := `UPDATE company_profile SET ` + strings.Join(sets, ", ") + fmt.Sprintf(`, updated_at=NOW(), updated_by=$%d::uuid WHERE id`, len(args))
-	tag, err := h.db.Exec(ctx, q, args...)
+	tag, err := db.Exec(ctx, q, args...)
 	if err == nil && tag.RowsAffected() == 0 {
 		err = errors.New("Firmenstammdaten fehlen in der Datenbank (Migration 193)")
 	}
-	h.resetCompanyCache()
-	if err != nil {
-		return err
-	}
-	componentLog("stammdaten").Info().Str("von", userID).Str("felder", strings.Join(changed, ", ")).Msg("firmenstammdaten geändert")
-	return nil
+	return changed, err
 }
 
 var (
