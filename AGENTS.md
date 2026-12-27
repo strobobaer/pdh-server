@@ -474,7 +474,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 
 20. **Lageplan-Auswahl** (Anwender 27.12.2026, eingereiht nach Betriebsmittel Teil 1, vor Teil 2 und 3): Bild des
     Firmengel채ndes, per Klick auf Bereiche immer tiefer; Editor zum Zeichnen der Fl채chen und Zuordnen von Anlagen aus dem
-    Infrastrukturstamm; als Anlagenauswahl beim Anlegen von Vorg채ngen. Erst Entwurf, noch nicht begonnen.
+    Infrastrukturstamm; als Anlagenauswahl beim Anlegen von Vorg채ngen. Entwurf `2026-12-27-lageplan-design.md` (Weg A, je Ebene ein Bild),
+    wartet auf Best채tigung.
 
 ### Wartet auf den Anwender
 
