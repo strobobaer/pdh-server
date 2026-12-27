@@ -32,8 +32,8 @@ func newBMOrderEnv(t *testing.T, approval bool) *bmOrderEnv {
 	e := b.e
 	o := &bmOrderEnv{bmEnv: b}
 	o.resp = e.user("bmresp", b.role, false)
-	o.infra = e.id(`INSERT INTO infrastructure (name, type, level, created_by, responsible_to, department_id) VALUES ($1, 'anlage', 0, $2::uuid, $3::uuid, $4::uuid) RETURNING id::text`,
-		"BM Linie "+e.sfx, b.boss, o.resp, b.deptA)
+	o.infra = e.id(`INSERT INTO infrastructure (name, type, responsible_to, department_id) VALUES ($1, 'plant', $2::uuid, $3::uuid) RETURNING id::text`,
+		"BM Linie "+e.sfx, o.resp, b.deptA)
 	o.store = e.id(`INSERT INTO storage_nodes (name, type, created_by, department_id, issue_point) VALUES ($1, 'lagerort', $2::uuid, $3::uuid, true) RETURNING id::text`,
 		"BM Terminal-Lager "+e.sfx, b.boss, b.deptA)
 	o.sub = e.id(`INSERT INTO storage_nodes (name, type, created_by, parent_id) VALUES ($1, 'regal', $2::uuid, $3::uuid) RETURNING id::text`,
@@ -42,8 +42,9 @@ func newBMOrderEnv(t *testing.T, approval bool) *bmOrderEnv {
 		o.store, b.pointB, approval, o.infra)
 	t.Cleanup(func() {
 		bg := context.Background()
-		_, _ = e.pool.Exec(bg, `DELETE FROM bm_order_reservations WHERE item_id IN (SELECT id FROM bm_order_items WHERE target_node_id = $1::uuid)`, o.store)
-		_, _ = e.pool.Exec(bg, `DELETE FROM bm_orders WHERE target_node_id = $1::uuid`, o.store)
+		for _, q := range bmOrderCleanup() {
+			_, _ = e.pool.Exec(bg, q, o.store)
+		}
 		_, _ = e.pool.Exec(bg, `UPDATE terminal_settings SET bm_node_id = NULL WHERE bm_node_id = $1::uuid`, o.store)
 		_, _ = e.pool.Exec(bg, `DELETE FROM storage_part_levels WHERE storage_node_id = $1::uuid`, o.store)
 		_, _ = e.pool.Exec(bg, `DELETE FROM bm_stores WHERE storage_node_id = $1::uuid`, o.store)
@@ -64,6 +65,14 @@ func newBMOrderEnv(t *testing.T, approval bool) *bmOrderEnv {
 	e.grant(o.central, "bm.issue", b.deptB, true)
 	e.warm()
 	return o
+}
+
+// bmOrderCleanup: Aufräumen der Bestellungen eines Terminal-Lagers ($1).
+func bmOrderCleanup() []string {
+	return []string{
+		`DELETE FROM bm_order_reservations WHERE item_id IN (SELECT id FROM bm_order_items WHERE target_node_id = $1::uuid)`,
+		`DELETE FROM bm_orders WHERE target_node_id = $1::uuid`,
+	}
 }
 
 // order legt eine Bestellung über die Oberfläche an und gibt ihre Kennung zurück.
@@ -192,8 +201,8 @@ func TestBMOrderImmediateCancelAndShortfall(t *testing.T) {
 	if msgs != 1 {
 		t.Errorf("%d Nachrichten an die Anlagenverantwortliche", msgs)
 	}
-	if code, _, _ := o.act(t, o.outsider, "cancel", id); code != http.StatusForbidden {
-		t.Errorf("fremde Abteilung storniert: HTTP %d", code)
+	if code, _, _ := o.act(t, o.issuer, "cancel", id); code != http.StatusForbidden { // nur „ausgeben“ am Ziel
+		t.Errorf("ohne Freigabe- und Bestellrecht storniert: HTTP %d", code)
 	}
 	if code, _, er := o.act(t, o.resp, "cancel", id); code != http.StatusSeeOther || er != "" {
 		t.Fatalf("Anlagenverantwortliche storniert: %d %q", code, er)
