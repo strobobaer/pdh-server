@@ -196,3 +196,95 @@ func TestDesignFlowRefusals(t *testing.T) {
 		t.Errorf("fremdes back: %d %s", w.Code, w.Header().Get("Location"))
 	}
 }
+
+func TestDesignNewDocument(t *testing.T) {
+	e := newProtoEnv(t)
+	e.must(os.Chdir(e.cwd + "/../.."))
+	a := e.id(`INSERT INTO departments (name) VALUES ('Neu A ' || $1) RETURNING id::text`, e.sfx)
+	b := e.id(`INSERT INTO departments (name) VALUES ('Neu B ' || $1) RETURNING id::text`, e.sfx)
+	author := e.person("fna", "", flowPerms()...)
+	local := e.person("fnl", a, "design.view", "design.edit")
+	e.grant(local, "forms.view", a, true)
+	e.grant(local, "forms.create", a, true)
+	e.warm()
+	do := flowRouter(e)
+	form := func(name, kind, scope, dept string) url.Values {
+		return url.Values{"back": {"design"}, "name": {name}, "art": {kind}, "bereich": {scope}, "abteilung": {dept}}
+	}
+	docs := func(name string) int { return e.count(`SELECT count(*) FROM documents WHERE name = $1`, name) }
+
+	name := "Schein neu " + e.sfx
+	w := do(author, "POST", "/documents", form(name, string(document.KindFormWork), "company", ""))
+	loc := w.Header().Get("Location")
+	id := strings.TrimSuffix(strings.TrimPrefix(loc, "/design/d/"), "/edit")
+	if w.Code != http.StatusSeeOther || !isUUIDString(id) || loc != "/design/d/"+id+"/edit" {
+		t.Fatalf("anlegen: %d %s", w.Code, loc)
+	}
+	e.flowCleanup(id)
+
+	for label, c := range map[string]struct {
+		uid  string
+		form url.Values
+	}{
+		"fremde Abteilung":    {local, form("Fremd "+e.sfx, string(document.KindFormWork), "department", b)},
+		"ohne Abteilung":      {local, form("Ohne "+e.sfx, string(document.KindFormWork), "department", "")},
+		"Firma ohne Recht":    {local, form("Firma "+e.sfx, string(document.KindFormWork), "company", "")},
+		"ohne Name":           {author, form(" ", string(document.KindFormWork), "company", "")},
+		"Etikett":             {author, form("Etikett "+e.sfx, string(document.KindLabelPart), "company", "")},
+		"Folie":               {author, form("Folie "+e.sfx, string(document.KindSlide), "company", "")},
+		"Firmenkopf":          {author, form("Kopf "+e.sfx, string(document.KindLetterheadPortrait), "company", "")},
+		"Mail je Abteilung":   {author, form("Mail "+e.sfx, string(document.KindMailGeneral), "department", a)},
+	} {
+		w := do(c.uid, "POST", "/documents", c.form)
+		u, err := url.Parse(w.Header().Get("Location"))
+		if err != nil || w.Code != http.StatusSeeOther || u.Path != "/design" || u.Host != "" || u.Query().Get("neu") != "1" || u.Query().Get("err") == "" {
+			t.Errorf("%s: %d %s", label, w.Code, w.Header().Get("Location"))
+		}
+		if n := docs(c.form.Get("name")); n != 0 {
+			t.Errorf("%s: %d Dokumente angelegt", label, n)
+		}
+	}
+	// ohne back: wie bisher
+	if w := do(local, "POST", "/documents", url.Values{"name": {"Alt " + e.sfx}, "art": {string(document.KindFormWork)}, "bereich": {"company"}}); w.Code != http.StatusForbidden {
+		t.Errorf("ohne back: %d", w.Code)
+	}
+}
+
+func TestDesignNewButton(t *testing.T) {
+	e := newProtoEnv(t)
+	e.must(os.Chdir(e.cwd + "/../.."))
+	author := e.person("fba", "", flowPerms()...)
+	viewer := e.person("fbv", "", "design.view", "forms.view")
+	e.exec(`UPDATE users SET ui_frame = 'new' WHERE id = ANY($1::uuid[])`, []string{author, viewer})
+	e.warm()
+	do := flowRouter(e)
+	page := func(uid, target string) string {
+		t.Helper()
+		w := do(uid, "GET", target, nil)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: %d %.200s", target, w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	if body := page(author, "/design"); !strings.Contains(body, `href="/design?neu=1"`) || strings.Contains(body, `href="/documents#neu"`) {
+		t.Error("„Neues Dokument“ führt nicht in den Arbeitsplatz")
+	}
+	if body := page(viewer, "/design"); strings.Contains(body, `href="/design?neu=1"`) || !strings.Contains(body, "Neues Dokument – ") {
+		t.Error("ohne forms.create muss „Neues Dokument“ grau mit Grund sein")
+	}
+	body := page(author, "/design?neu=1")
+	for _, want := range []string{`action="/documents"`, `name="back" value="design"`, `name="bereich"`, `name="abteilung"`,
+		`<option value="` + string(document.KindFormWork) + `"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("Formular: %s fehlt", want)
+		}
+	}
+	for _, not := range []document.Kind{document.KindLabelPart, document.KindSlide, document.KindLetterheadPortrait} {
+		if strings.Contains(body, `<option value="`+string(not)+`"`) {
+			t.Errorf("Art %s darf nicht zur Wahl stehen", not)
+		}
+	}
+	if body := page(viewer, "/design?neu=1"); strings.Contains(body, `action="/documents"`) {
+		t.Error("ohne Recht darf es kein Formular geben")
+	}
+}

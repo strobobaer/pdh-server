@@ -142,9 +142,18 @@ type designPageData struct {
 	Mig                         *designMigView   // Bestandsmigration und Schalter (nur mit design.edit überall)
 	HideOld                     bool             // Alte Editoren ausgeblendet (design_migrate.go)
 	NewLabel                    *designLabelActs // gewählte Etikettenart ohne gewählte Vorlage: „Neue Vorlage“
+	NewDoc                      *designNewDoc    // ?neu=1: „Neues Dokument“ (nur neuer Rahmen)
 	LabelSizes                  []labelSize
 	Message, Error              string // Ergebnis einer Etiketten-Aktion
 	Manage                      bool   // Verwaltung in der Mitte: Karte „Alte Vorlagen übernehmen“ (Menüband, Rückkehr nach dem Übernehmen)
+}
+
+// designNewDoc: das Formular „Neues Dokument“ (Ziel POST /documents wie auf der Seite „Formulare“).
+type designNewDoc struct {
+	Kinds         []docKindOpt
+	Depts         []protoOption
+	CompanyOK, OK bool
+	Art           string // vorgewählte Art
 }
 
 // designOldEditor: Adresse des alten Editors einer Dokumentart (bleibt bis zur Abschaltung, Entscheidung 3).
@@ -252,7 +261,12 @@ func (h *Handler) DesignWorkplace(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d.LabelSizes, d.Message, d.Error = labelSizes, q.Get("msg"), q.Get("err")
-	if d.NewFrame && d.Sel == nil {
+	if d.NewFrame && d.Sel == nil && q.Get("neu") == "1" {
+		n := &designNewDoc{Art: d.Kind}
+		n.Kinds, n.Depts, n.CompanyOK, n.OK = h.docCreateChoices(r)
+		d.NewDoc = n
+	}
+	if d.NewFrame && d.Sel == nil && d.NewDoc == nil {
 		d.NewLabel = h.designLabelActions(r, document.Kind(d.Kind), nil)
 	}
 	sort.SliceStable(d.Rows, func(i, j int) bool { return d.Rows[i].Number < d.Rows[j].Number })
@@ -347,7 +361,7 @@ func (h *Handler) attachDesignFrame(r *http.Request, b *BaseData, d *designPageD
 	f := &areaFrame{Key: "design", Acts: designPageActs(b, d, sel != "")}
 	if areaTreeWanted(r, b) {
 		view := "list"
-		if sel != "" {
+		if sel != "" || d.NewDoc != nil {
 			view = "detail"
 		} else if d.Kind == "" {
 			view = "tree"
@@ -401,7 +415,7 @@ func designPageActs(b *BaseData, d *designPageData, detail bool) pageActs {
 	l := func(s string) string { return tr(b.Lang, s) }
 	acts := pageActs{Std: defaultStd(b, tplBaum)}
 	if b.navCan == nil || b.navCan(permFormsCreate) {
-		acts.Std.Item[stdNew] = stdItem{Label: l("Neues Dokument"), Href: "/documents#neu", Tip: l("Neue Dokumente legt bis zur Umstellung der Editoren die Formularverwaltung an")}
+		acts.Std.Item[stdNew] = stdItem{Label: l("Neues Dokument"), Href: "/design?neu=1", Tip: l("Protokoll, Schein, Formular, Plan oder Mail anlegen")}
 	} else {
 		acts.Std.Item[stdNew] = stdItem{Label: l("Neues Dokument"), Why: permWhy(b.Lang, l("Formulare erstellen"), false, nil)}
 	}

@@ -13,6 +13,22 @@
   <div class="dw-main">
     {{if .Message}}<div class="rec-msg ok" role="status">{{.Message}}</div>{{end}}
     {{if .Error}}<div class="rec-msg err" role="alert">{{.Error}}</div>{{end}}
+    {{with .NewDoc}}
+    <section class="dw-card" aria-labelledby="dw-new-doc">
+      <h2 id="dw-new-doc">{{t "Neues Dokument"}}</h2>
+      {{if .OK}}
+      <form class="dw-new" method="post" action="/documents" data-band-action>
+        <input type="hidden" name="back" value="design">
+        <label>{{t "Name"}}<input class="form-input" type="text" name="name" required maxlength="120"></label>
+        <label>{{t "Art"}}<select class="form-input" name="art">{{$art := .Art}}{{range .Kinds}}<option value="{{.Key}}"{{if eq .Key $art}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+        <label>{{t "Geltungsbereich"}}<select class="form-input" name="bereich">{{if .CompanyOK}}<option value="company">{{t "Firma"}}</option>{{end}}<option value="department">{{t "Abteilung"}}</option></select></label>
+        <label>{{t "Abteilung"}}<select class="form-input" name="abteilung"><option value="">{{t "(nur für Abteilungsdokumente)"}}</option>{{range .Depts}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
+        <div class="dw-acts"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Anlegen"}}</button></div>
+      </form>
+      <p class="dw-why">{{t "Etiketten legst du bei der Etikettenart an, Folien im Infobildschirm."}}</p>
+      {{else}}<p class="dw-why">{{t "Zum Anlegen fehlt dir das Recht „Formulare erstellen“."}}</p>{{end}}
+    </section>
+    {{end}}
     {{with .Sel}}
     <section class="dw-card" aria-labelledby="dw-props">
       <h2 id="dw-props">{{t "Eigenschaften"}}</h2>
