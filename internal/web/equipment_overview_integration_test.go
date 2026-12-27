@@ -87,11 +87,25 @@ func TestEquipmentOverview(t *testing.T) {
 	list := e.wants(full, equipmentURL+"?liste=1", []string{`data-wa-row="` + calm + `"`},
 		[]string{`data-wa-row="` + machine + `"`, `data-wa-row="` + alien + `"`})
 	total := strings.Count(list, "data-wa-row=")
-	if o.Total != total || o.Overdue != 1 || o.Soon != 2 || o.Busy != 1 || o.Open != 2 {
-		t.Errorf("Zahlen: %+v", o)
+	// Die Datenbank teilt sich der Lauf mit anderen Prüfungen (Geräte ohne Abteilung sieht jeder mit dem Recht):
+	// gezählt wird deshalb nur an den eigenen Geräten.
+	mine := func(o equipmentOverview) (late, soon, busy, open int) {
+		for _, d := range o.Devices {
+			if d.ID == car || d.ID == hose || d.ID == calm || d.ID == hall {
+				late, soon = late+d.Late, soon+d.Soon
+				if d.open() > 0 {
+					busy, open = busy+1, open+d.open()
+				}
+			}
+		}
+		return
 	}
-	if o := e.overview(blind); o.Busy != 0 || o.Open != 0 || o.Overdue != 1 {
-		t.Errorf("ohne Ticketrecht: %+v", o)
+	if late, soon, busy, open := mine(o); o.Total != total || late != 1 || soon != 2 || busy != 1 || open != 2 {
+		t.Errorf("Zahlen: %d/%d, überfällig %d, bald %d, mit Vorgängen %d, Vorgänge %d", o.Total, total, late, soon, busy, open)
+	}
+	b := e.overview(blind)
+	if late, _, busy, open := mine(b); busy != 0 || open != 0 || late != 1 {
+		t.Errorf("ohne Ticketrecht: überfällig %d, mit Vorgängen %d, Vorgänge %d", late, busy, open)
 	}
 	if o := e.overview(none); o.Total+o.Overdue+o.Soon+o.Busy+o.Open != 0 {
 		t.Errorf("ohne equipment.view: %+v", o)
@@ -107,13 +121,15 @@ func TestEquipmentOverview(t *testing.T) {
 
 	// Widgets
 	state, ok := e.widget(full, "stat_equipment_state").(*equipmentStateData)
-	if !ok || state == nil || state.Total != total || state.Overdue != 1 || state.Soon != 2 || state.Busy != 1 || state.Open != 2 {
+	if !ok || state == nil || state.Total != total || state.Overdue != o.Overdue || state.Soon != o.Soon || state.Busy != o.Busy || state.Open != o.Open {
 		t.Errorf("Kacheln: %+v", state)
 	}
 	hot, _ := e.widget(full, "list_equipment_hot").([]listItem)
 	var titles []string
 	for _, x := range hot {
-		titles = append(titles, x.Title)
+		if x.Title == carName || x.Title == hoseName || x.Title == calmName {
+			titles = append(titles, x.Title)
+		}
 	}
 	if !slices.Equal(titles, []string{carName, hoseName}) {
 		t.Errorf("auffälligste: %v", titles)
@@ -121,7 +137,9 @@ func TestEquipmentOverview(t *testing.T) {
 	due, _ := e.widget(full, "list_equipment_due").([]listItem)
 	titles = nil
 	for _, x := range due {
-		titles = append(titles, x.Title)
+		if strings.HasPrefix(x.Title, "EQO-") {
+			titles = append(titles, x.Title)
+		}
 	}
 	if !slices.Equal(titles, []string{late, today, soon, far}) {
 		t.Errorf("Fristen: %v", titles)
