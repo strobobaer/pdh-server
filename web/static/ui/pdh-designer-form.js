@@ -345,7 +345,7 @@
     return copy(part === 'header' ? LH.header : LH.footer).map(function (o) { o.x = r2(o.x * f); o.w = r2(o.w * f); return o; });
   }
   var api = null;
-  var dirty = false, saving = false, edited = B.edited || '';
+  var changes = 0, dirty = false, saving = false, edited = B.edited || '';
   var orig = {};
   function origin() { orig = {}; S.pages.forEach(function (p) { p.forEach(function (o) { orig[o.id] = { x: o.x, y: o.y }; }); }); }
   origin();
@@ -353,7 +353,7 @@
   var statusEl = document.getElementById('df-status'), saveBtn = document.getElementById('df-save'), noteIn = document.getElementById('df-note');
   noteIn.value = B.note || '';
   function say(msg, bad) { statusEl.textContent = msg || ''; statusEl.className = 'df-status' + (bad ? ' df-bad' : ''); }
-  function setDirty(v) { dirty = v; saveBtn.disabled = saving || !v; if (v) say(T('Nicht gespeichert')); }
+  function setDirty(v) { if (v) changes++; dirty = v; saveBtn.disabled = saving || !v; if (v) say(T('Nicht gespeichert')); }
 
   function bodyW() { return Math.max(10, r2(fmt.w - 2 * S.margin)); }
   function bodyH() { return Math.max(10, r2(fmt.h - 2 * S.margin - partH('header') - partH('footer'))); }
@@ -877,6 +877,7 @@
       pages: S.pages.map(function (p, i) { return { body: wireList(p), when: DOC && B.pageChoice ? S.when[i] || '' : undefined }; }), header: wireList(S.header), footer: wireList(S.footer)
     };
     saving = true; saveBtn.disabled = true; say(T('Speichert …'));
+    var sent = changes; // was danach noch geändert wird, ist nicht gespeichert
     savePromise = fetch(B.urls.save, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); })
       .then(function (res) {
@@ -885,6 +886,7 @@
           edited = res.j.edited || ''; problems = res.j.problems || [];
           if (body.reflow) { S.pages.forEach(function (p) { sortLikeServer(p); }); }
           origin(); setDirty(false); showProblems(); say(T(document.querySelector('[data-ribbon-arg="submit"]') ? 'Gespeichert – als Entwurf. Zur Prüfung: Menüband, Gruppe „Datei“.' : 'Gespeichert – als Entwurf. Zur Prüfung einreichst du auf der Seite des Dokuments.'));
+          if (changes !== sent) setDirty(true);
           if (body.reflow && api) { var keep = api.selection(); build(); if (keep.length && api) api.select(keep); } else { render(); outline(); }
         } else {
           saveBtn.disabled = false;
@@ -916,7 +918,7 @@
     document.body.appendChild(f);
     f.submit();
   });
-  noteIn.addEventListener('input', function () { if (!dirty) setDirty(true); });
+  noteIn.addEventListener('input', function () { setDirty(true); });
   (G.pdhDirtyChecks = G.pdhDirtyChecks || []).push(function () { return dirty || saving; });
   G.addEventListener('beforeunload', function (ev) { if (dirty) { ev.preventDefault(); ev.returnValue = ''; } });
   document.addEventListener('keydown', function (ev) {

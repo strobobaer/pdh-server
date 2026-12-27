@@ -274,7 +274,8 @@ func TestDesignFlowPanel(t *testing.T) {
 	second := e.person("fpb", "", flowPerms()...)
 	reader := e.person("fpl", "", "design.view", "forms.view")
 	classic := e.person("fpk", "", flowPerms()...)
-	e.exec(`UPDATE users SET ui_frame = 'new' WHERE id = ANY($1::uuid[])`, []string{author, second, reader})
+	noForms := e.person("fpn", "", "design.view", "design.edit")
+	e.exec(`UPDATE users SET ui_frame = 'new' WHERE id = ANY($1::uuid[])`, []string{author, second, reader, noForms})
 	e.exec(`UPDATE users SET ui_frame = 'classic' WHERE id = $1::uuid`, classic)
 	e.warm()
 	id := e.flowDoc(author)
@@ -321,6 +322,7 @@ func TestDesignFlowPanel(t *testing.T) {
 
 	flowBack(t, "zurückgeben", do(second, "POST", base+"1/return", url.Values{"back": {"design"}, "grund": {"Logo fehlt ganz"}}), id, "msg")
 	check("zurückgegeben", author, []string{"Logo fehlt ganz", form("1", "submit")}, nil)
+	check("zurückgegeben ohne Formular-Leserecht", noForms, []string{"Formulare lesen und verwenden"}, []string{"Logo fehlt ganz"})
 
 	flowBack(t, "einreichen", do(author, "POST", base+"1/submit", url.Values{"back": {"design"}}), id, "msg")
 	flowBack(t, "freigeben", do(second, "POST", base+"1/release", url.Values{"back": {"design"}, "fp": {e.revFP(id, 1)}}), id, "msg")

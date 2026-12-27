@@ -117,12 +117,13 @@ func (h *Handler) designFlowFor(r *http.Request, doc *document.Document) *design
 		return nil
 	}
 	lang := h.requestLang(r)
-	f := &designFlow{Rev: rev.Rev, State: rev.State, Fingerprint: rev.Fingerprint, ReturnNote: rev.ReturnNote}
+	f := &designFlow{Rev: rev.Rev, State: rev.State, Fingerprint: rev.Fingerprint}
 	// Die Aktionen laufen über /documents: ohne Leserecht dort gibt es das Dokument nicht.
 	if !h.formsHas(r, permFormsView, doc) {
 		f.Why = tr(lang, "Dir fehlt das Recht „Formulare lesen und verwenden“.")
 		return f
 	}
+	f.ReturnNote = rev.ReturnNote // Freitext: nur mit Leserecht
 	f.docRevFlags = h.docRevFlags(r, doc, rev)
 	f.PreviewURL = "/documents/" + doc.ID + "/revisions/" + strconv.Itoa(rev.Rev) + "/preview.pdf"
 	switch {
