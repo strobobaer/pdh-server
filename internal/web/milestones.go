@@ -641,12 +641,25 @@ func (h *Handler) MilestoneCreateWeb(w http.ResponseWriter, r *http.Request) {
 
 // msLoad: Meilenstein dieses Projekts (fremde Kennung = nicht gefunden).
 func (h *Handler) msLoad(ctx context.Context, projectID, mid string) (milestoneView, bool) {
-	if !bareUUIDRe.MatchString(mid) {
-		return milestoneView{}, false
-	}
-	m, err := scanMilestone(h.db.QueryRow(ctx, milestoneSelect+` WHERE m.id = $1::uuid AND m.project_id = $2::uuid`, mid, projectID), msToday())
+	m, err := h.msRead(ctx, projectID, mid)
 	return m, err == nil
 }
+
+// msRead: wie msLoad, mit Fehler – vor einem Schreiben darf ein Lesefehler nicht als „gibt es nicht“ gelten.
+func (h *Handler) msRead(ctx context.Context, projectID, mid string) (milestoneView, error) {
+	if !bareUUIDRe.MatchString(mid) {
+		return milestoneView{}, pgx.ErrNoRows
+	}
+	return scanMilestone(h.db.QueryRow(ctx, milestoneSelect+` WHERE m.id = $1::uuid AND m.project_id = $2::uuid`, mid, projectID), msToday())
+}
+
+// msChanged: die Rückfrage „freier Tag“ lief mit dem ungesperrten Stand before. Weichen Termine oder die
+// verantwortliche Person unter der Sperre davon ab, gilt ihre Antwort nicht – dann nicht schreiben.
+func msChanged(before, locked milestoneView) bool {
+	return before.PlannedISO != locked.PlannedISO || before.ForecastISO != locked.ForecastISO || before.ResponsibleID != locked.ResponsibleID
+}
+
+const msConflict = "Der Termin wurde inzwischen geändert – bitte den neuen Stand prüfen."
 
 // msLoadFail: nur eine fehlende Zeile heißt „gibt es nicht mehr“, nicht ein Sperr- oder Datenbankfehler.
 func msLoadFail(err error) string {
@@ -683,8 +696,15 @@ func (h *Handler) MilestoneUpdateWeb(w http.ResponseWriter, r *http.Request) {
 	in, bad := h.msParse(r)
 	personOK := bad != "" || h.msPersonOK(r.Context(), in.Responsible)
 	var check duedate.HandResult
+	var before milestoneView
 	if bad == "" {
-		if _, found := h.msLoad(r.Context(), id, mid); found {
+		var err error
+		before, err = h.msRead(r.Context(), id, mid)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			h.msReply(w, r, id, msLoadFail(err), false)
+			return
+		}
+		if err == nil {
 			var ok bool
 			if check, ok = h.msAskDay(w, r, mid, &in); !ok {
 				return
@@ -704,6 +724,10 @@ func (h *Handler) MilestoneUpdateWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if bad != "" {
 		h.msReply(w, r, id, bad, false)
+		return
+	}
+	if msChanged(before, old) {
+		h.msReply(w, r, id, msConflict, false)
 		return
 	}
 	if in.Responsible != old.ResponsibleID && !personOK {
@@ -767,9 +791,18 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	var check duedate.HandResult
 	asked := "" // der Tag, nach dem gefragt wurde
+	var pre milestoneView
+	setsForecast := false // nur dann zählt der Stand vor der Sperre
 	if act := r.FormValue("act"); act != "reach" && act != "drop" && r.Form.Has("forecast_date") {
+		setsForecast = true
 		day, valid := parseMsDate(r.FormValue("forecast_date"))
-		pre, found := h.msLoad(r.Context(), id, mid)
+		var err error
+		pre, err = h.msRead(r.Context(), id, mid)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			h.msReply(w, r, id, msLoadFail(err), false)
+			return
+		}
+		found := err == nil
 		may := edit || (u != nil && pre.ResponsibleID != "" && pre.ResponsibleID == u.ID && pre.Stored != msDropped && act != "restore")
 		refused := act == "forecast" && (pre.State == msReached || pre.State == msDropped)
 		if valid && found && may && !refused && day != "" && day != pre.ForecastISO {
@@ -860,6 +893,11 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if act == "reach" || act == "drop" {
 		forecast = m.ForecastISO
+	}
+	// auch Status und Erreichtdatum: davon hing ab, ob überhaupt gefragt wurde
+	if setsForecast && (msChanged(pre, m) || pre.Stored != m.Stored || pre.ReachedISO != m.ReachedISO) {
+		h.msReply(w, r, id, msConflict, false)
+		return
 	}
 	if asked != "" && forecast == asked {
 		forecast = check.Day.Format(msDateLayout)
