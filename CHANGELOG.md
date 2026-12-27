@@ -10,6 +10,23 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.460] – 2026-12-27
+
+### Neu
+
+- Im Ausfüllformular wählst du im Designer jetzt den Dokumentenkopf und blendest Texte und Tabellen über „Nur, wenn Inhalt da ist“ oder „Ohne Inhalt weglassen“ aus.
+- Ins Ausfüllformular lassen sich im Designer auch Kennzahl, Änderungshistorie, Dokumentenkopf, Seitenzahl und Datum einfügen.
+- Seitenzahl und Datum lassen sich bei Protokollen und Scheinen auch im Inhalt einer Seite setzen.
+- „Seite kopieren“ legt im Designer eine Seite samt Inhalt ein zweites Mal an.
+- Etiketten: A4-Bögen sind im Designer in drei Größen wählbar, und die Pfeiltasten schieben in Schritten von 0,1 mm.
+- Etikettenvorlagen lassen sich im Design-Arbeitsplatz anlegen, kopieren, umbenennen, löschen und als Standard setzen.
+
+### Behoben
+
+- Neu angelegte Protokoll- und Scheinvorlagen starten mit der mitgelieferten Gestaltung und lassen sich bearbeiten; schon angelegte leere Entwürfe werden beim Start ergänzt.
+- Eigene Folien haben im Design-Arbeitsplatz jetzt „Bearbeiten“.
+- Sind die alten Editoren ausgeblendet, steht „Alter Editor“ auch beim Gestalten nicht mehr im Baum.
+
 ## [0.82.459] – 2026-12-27
 
 ### Neu
