@@ -471,6 +471,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     gesperrte Vorlagen, Prüfen/Freigeben …), zieht um; danach werden die alten Editoren nicht mehr benötigt. Dazu je Vorlagenart
     mindestens eine Vorlage in Hoch- und Querformat, im neuen Designer. Erst Entwurf, noch nicht begonnen.
 
+20. **Lageplan-Auswahl** (Anwender 27.12.2026, eingereiht nach Betriebsmittel Teil 1, vor Teil 2 und 3): Bild des
+    Firmengeländes, per Klick auf Bereiche immer tiefer; Editor zum Zeichnen der Flächen und Zuordnen von Anlagen aus dem
+    Infrastrukturstamm; als Anlagenauswahl beim Anlegen von Vorgängen. Erst Entwurf, noch nicht begonnen.
+
 ### Wartet auf den Anwender
 
 1. Alte Editoren und `label_templates`: Claude testet (automatisch und im Browser an lokaler Testinstanz) und legt eine
