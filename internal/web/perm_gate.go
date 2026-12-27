@@ -879,6 +879,9 @@ var gateRules = []gateRule{
 	gr(wPost, "infrastructure.edit", "infrastructure", false, `^/infrastructure`+gID+`/work-times-web$`),
 	// Bäume per Ziehen umhängen (tree_move.go): Recht am Knoten hier, am Ziel prüft der Handler
 	gr(wPost, "infrastructure.edit", "infrastructure", false, `^/infrastructure`+gID+`/move$`),
+	// Lageplan-Editor (siteplan_edit.go): Anlagenplan in der Abteilung der Anlage, Geländeplan nur ohne Abteilungsbeschränkung
+	gr(wPost, "infrastructure.edit", "infrastructure", false, `^/infrastructure`+gID+`/lageplan/(?:bild|flaechen|entfernen)$`),
+	gr(wPost, "infrastructure.edit", gateEverywhere, false, `^/lageplan/gelaende/(?:bild|flaechen|entfernen)$`),
 	// Standort und Zugehörigkeit (asset_links_web.go): Recht am Gerät hier, Sicht auf das Ziel prüft saveAssetLinks
 	gr(wPost, "infrastructure.edit", "infrastructure", false, `^/infrastructure`+gID+`/links$`),
 	// Schläuche erfassen und Nachfolger (hoses.go); übergeordnete Anlage und Projektmodus prüft der Handler

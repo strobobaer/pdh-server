@@ -130,6 +130,7 @@ var Excluded = map[string]string{
 	"field_sets.module":                    "Feldsatz-Definition, kein Datensatz",
 	"sync_profiles.target_type":            "Grundziel des Profils, kein Datensatz",
 	"sync_map_entries.target_id":           "Zuordnung auf Stammdaten (Anlage, Grund …)",
+	"infra_plan_areas.target_id": "Lageplan-Fläche zeigt auf eine Anlage, kein Vorgang",
 	"infrastructure_responsible.source_id": "Herkunft einer Zuständigkeit (Anlage), kein Vorgang",
 	"terminal_pick_sources.ref_id":         "Gruppe, Abteilung oder Person der Terminal-Auswahl",
 	"due_shifts.ref_id":                    "Verlegte Fälligkeit (Migration 495): Ticket → Störung löscht den Eintrag (Störungen sind ausgenommen), sonst rechnet der Nachlauf neu",

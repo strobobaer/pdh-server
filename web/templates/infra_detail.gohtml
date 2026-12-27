@@ -94,6 +94,7 @@
   <a class="rec-tab" data-tab="events" href="?tab=events"><i class="ti ti-timeline"></i> Anlagen-Historie</a>
   <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
   <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
+  {{if .SitePlanTab}}<a class="rec-tab" data-tab="plan" href="?tab=plan"><i class="ti ti-map-2"></i> {{t "Lageplan"}}</a>{{end}}
   {{if or .HMI.View .HMI.Manage .HMI.Kiosk}}<a class="rec-tab" data-tab="hmi" href="?tab=hmi"><i class="ti ti-device-desktop-analytics"></i> HMI</a>{{end}}
   {{if .ESPPDHTab}}<a class="rec-tab" data-tab="esppdh" href="?tab=esppdh"><i class="ti ti-cpu"></i> ESPPDH</a>{{end}}
   {{if .GaugeTab}}<a class="rec-tab" data-tab="gauges" href="?tab=gauges"><i class="ti ti-ruler-measure"></i> {{t "Messmittel"}}</a>{{end}}
@@ -589,6 +590,7 @@
 {{end}}
 
 <!-- ── Verknüpfungen ── -->
+{{if .SitePlanTab}}<div class="rec-pane" data-pane="plan"><div hx-get="/infrastructure/{{.Node.ID}}/lageplan?teil=1" hx-trigger="intersect once" hx-swap="innerHTML"><p class="rec-sub">{{t "Wird geladen …"}}</p></div></div>{{end}}
 <div class="rec-pane" data-pane="links">{{if .Hoses}}{{template "hose-list" (dict "V" .Hoses "NodeID" .Node.ID)}}{{end}}{{template "record-links-slot" (dict "Module" "infrastructure" "ID" .Node.ID)}}</div>
 
 <!-- ── Änderungen ── -->
@@ -711,7 +713,7 @@
 </form>
 {{end}}
 
-{{define "context-list"}}
+{{define "context-list"}}{{if .SitePlanTab}}<script src="{{uiURL "pdh-siteplan-edit.js"}}" defer></script>{{end}}
 {{range .Children}}
 {{if .Locked}}<div class="act-item infra-locked" aria-label="{{.Name}} – {{t "im Bau, kein Zugang"}}">
   <div style="font-size:13px"><i class="ti {{.TypeIcon}}"></i></div>

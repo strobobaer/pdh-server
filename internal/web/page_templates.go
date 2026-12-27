@@ -133,6 +133,8 @@ var pageExtraUses = []pageUse{
 	{"kvp-detail", "KVP-Vorschlag", "kvp", "/kvp/{id}", "kvp", tplDetail},
 	{"setup-detail", "Rüstvorgang", "setup", "/setup/{id}", "setup", tplDetail},
 	{"infra-detail", "Anlage", "infrastructure", "/infrastructure/{id}", "infrastructure", tplDetail},
+	{"siteplan", "Lageplan Gelände", "infrastructure", "/lageplan/gelaende", "infrastructure", tplDetail},
+	{"siteplan-node", "Lageplan einer Anlage", "infrastructure", "/infrastructure/{id}/lageplan", "infrastructure", tplDetail},
 	{"asset-info", "Anlagen-Info (QR)", "asset-info", "/a/{id}", "infrastructure", tplDetail},
 	{"it-detail", "IT-Asset", "it", "/it/{id}", "it", tplDetail},
 	{"part-detail", "Ersatzteil", "inventory", "/inventory/{id}", "inventory", tplDetail},

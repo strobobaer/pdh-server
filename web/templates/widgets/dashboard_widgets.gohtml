@@ -816,6 +816,9 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <button class="btn btn-small" type="submit" title="{{t "Öffnen"}}" aria-label="{{t "Öffnen"}}"><i class="ti ti-arrow-right"></i></button>
     </form>
   </div>
+{{else if eq .Def.Type "site_plan"}}
+  <div class="dw-siteplan" data-siteplan-widget><a class="dw-more" href="/infrastructure">{{t "Anlagen öffnen"}} →</a></div>
+  <script>if(window.pdhSitePlanWidget) pdhSitePlanWidget();</script>
 {{else if eq .Def.Type "plant_watch"}}
   {{with .Data}}
   <div class="dw-pw-sum"><a href="/plant-watch?b={{.Board.ID}}"><i class="ti {{.Board.Icon}}"></i> {{.Board.Name}}</a><span><span class="dw-dot red"></span>{{.Red}}</span><span><span class="dw-dot amber"></span>{{.Amber}}</span><span>{{if eq .Total 1}}1 {{t "Anlage"}}{{else}}{{t "%d Anlagen" .Total}}{{end}}</span></div>

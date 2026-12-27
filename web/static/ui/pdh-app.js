@@ -527,12 +527,30 @@ function infraPickerSetLabel(root, id, name){
 function selectInfra(btn){
   const root=btn.closest('[data-infra-picker]');
   if(!root) return;
+  infraPickerPick(root, btn.dataset.infraId || '', btn.dataset.infraName);
+  btn.closest('.infra-picker-row')?.classList.add('is-focus');
+}
+// Manche Seiten sperren Einträge per CSS auf [data-infra-node] (z. B. „Übergeordnet“: die Anlage selbst).
+// Gesperrte und so ausgeblendete Einträge gibt es im Lageplan samt Unteranlagen nicht.
+function infraPickerPrune(root, nodes){
+  const probe=document.createElement('div');
+  probe.className='infra-picker-node';
+  root.appendChild(probe);
+  const walk=list=>(list||[]).filter(n=>{
+    if(n.locked) return false;
+    probe.setAttribute('data-infra-node', n.id);
+    return getComputedStyle(probe).display!=='none';
+  }).map(n=>({...n, children:walk(n.children)}));
+  const out=walk(nodes);
+  probe.remove();
+  return out;
+}
+// Auswahl übernehmen (Baum und Lageplan).
+function infraPickerPick(root, id, name){
   const target=document.getElementById(root.dataset.target);
-  const id=btn.dataset.infraId || '';
-  infraPickerSetLabel(root, id, btn.dataset.infraName);
+  infraPickerSetLabel(root, id, name);
   root.__infraFocus=id;
   root.querySelectorAll('.infra-picker-row.is-focus').forEach(r=>r.classList.remove('is-focus'));
-  btn.closest('.infra-picker-row')?.classList.add('is-focus');
   const box=root.closest('[data-infra-compact]');
   if(box) closeInfraCompact(box, true);
   if(target && target.value!==id){ target.value=id; infraPickerChanged(target); }
@@ -586,14 +604,16 @@ function placeInfraCompact(box){
   const scale=parseFloat(getComputedStyle(document.body).getPropertyValue('--ui-scale')) || 1;
   const r=box.getBoundingClientRect();
   const vw=document.documentElement.clientWidth, vh=window.innerHeight, gap=8;
-  const width=Math.min(380*scale, vw-2*gap);
+  // Lageplan braucht Platz für das Bild
+  const wide=!!box.querySelector('.infra-picker-tree.is-plan');
+  const width=Math.min((wide?640:380)*scale, vw-2*gap);
   const left=Math.max(gap, Math.min(r.left, vw-width-gap));
   const below=vh-r.bottom-gap, above=r.top-gap;
   const up=below<260 && above>below;
   panel.style.width=(width/scale)+'px';
   panel.style.left=((left-r.left)/scale)+'px';
   panel.classList.toggle('is-up', up);
-  panel.style.maxHeight=(Math.max(180, Math.min(440*scale, (up?above:below)-4))/scale)+'px';
+  panel.style.maxHeight=(Math.max(180, Math.min((wide?620:440)*scale, (up?above:below)-4))/scale)+'px';
 }
 // Erster sichtbarer Suchtreffer. Seiten blenden nicht wählbare Knoten per CSS aus
 // (z. B. das Element selbst und seine Unteranlagen als „Übergeordnet“) – ein
@@ -646,21 +666,51 @@ async function loadInfraPicker(root){
     root.__infraMode=infraPickerSavedMode();
     infraPickerSyncModeButtons(root);
     infraPickerReset(root);
+    infraPickerLoadPlans(root); // nicht abwarten: ohne Lageplan bleibt alles wie bisher
   }catch(e){
     if(box) box.innerHTML='<div class="infra-picker-empty" style="color:var(--red)">Infrastruktur konnte nicht geladen werden</div>';
   }
 }
 // Ansicht des Pickers: "tree" = nach Standort (Baum), "cc" = nach Kostenstelle.
 // Die Wahl gilt je Browser für alle Picker.
-function infraPickerSavedMode(){try{return localStorage.getItem('pdh.infraPickerMode')==='cc'?'cc':'tree'}catch(e){return 'tree'}}
-function infraPickerSyncModeButtons(root){root.querySelectorAll('[data-infra-mode]').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.infraMode===(root.__infraMode||'tree'))))}
+function infraPickerSavedMode(){try{const m=localStorage.getItem('pdh.infraPickerMode'); return m==='cc'||m==='plan'?m:'tree'}catch(e){return 'tree'}}
+// Ansicht „Lageplan“ (pdh-siteplan.js, nur neuer Rahmen): der Knopf kommt erst, wenn ein Geländeplan geliefert wurde.
+// Ohne ihn gilt eine gemerkte Wahl „plan“ als Baum (infraPickerPlanOn).
+async function infraPickerLoadPlans(root){
+  if(typeof window.pdhSitePlan!=='function' || root.hasAttribute('data-infra-noplan')) return;
+  let plans=null;
+  try{
+    const res=await fetch('/lageplan/daten',{pdhQuiet:true, credentials:'same-origin'});
+    if(res.ok) plans=(await res.json()).plans;
+  }catch(e){ plans=null; }
+  if(!window.pdhSitePlanReady(plans)) return;
+  root.__infraPlans=plans;
+  const group=root.querySelector('.infra-picker-mode');
+  if(group && !group.querySelector('[data-infra-mode="plan"]')){
+    const b=document.createElement('button');
+    b.type='button'; b.dataset.infraMode='plan'; b.setAttribute('aria-pressed','false');
+    b.innerHTML='<i class="ti ti-map-2"></i> '+escapeHtml(infraT('Lageplan'));
+    b.addEventListener('click', ()=>setInfraPickerMode(b));
+    group.appendChild(b);
+    group.classList.add('has-plan');
+  }
+  infraPickerSyncModeButtons(root);
+  if(infraPickerPlanOn(root)) infraPickerRender(root);
+}
+function infraPickerPlanOn(root){return root.__infraMode === 'plan' && !!root.__infraPlans}
+function infraPickerSyncModeButtons(root){root.querySelectorAll('[data-infra-mode]').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.infraMode===(root.__infraMode==='plan' && !root.__infraPlans ? 'tree' : root.__infraMode||'tree'))))}
 function infraView(root){
+  // data-infra-root (Lageplan-Editor): nur die Untereinträge dieser Anlage
+  if(root.dataset && root.dataset.infraRoot){
+    const find=ns=>{ for(const n of (ns||[])){ if(n.id===root.dataset.infraRoot) return n; const s=find(n.children); if(s) return s; } return null; };
+    return find(root.__infraTree)?.children||[];
+  }
   // data-infra-types (z. B. Fuhrpark): nur Knoten dieser Typen, Vorfahren als Pfad – ohne Kostenstellen-Ansicht
   if(root.dataset && root.dataset.infraTypes){
     if(!root.__infraTypeView) root.__infraTypeView=buildInfraTypeView(root.__infraTree||[], root.dataset.infraTypes.split(/\s+/).filter(Boolean));
     return root.__infraTypeView;
   }
-  if((root.__infraMode||'tree')!=='cc') return root.__infraTree||[];
+  if(root.__infraMode!=='cc') return root.__infraTree||[];
   if(!root.__infraCCView) root.__infraCCView=buildInfraCCView(root.__infraTree||[]);
   return root.__infraCCView;
 }
@@ -679,12 +729,20 @@ function infraPickerReset(root){
 }
 function infraPickerRender(root){
   const q=(root.querySelector('[data-infra-filter]')?.value||'').toLowerCase().trim();
-  renderInfraPicker(root, q ? filterInfraTree(infraView(root), q) : infraView(root));
+  const box=root.querySelector('[data-infra-tree]');
+  const plan=!q && infraPickerPlanOn(root); // eine Suche zeigt immer die Trefferliste
+  box?.classList?.toggle('is-plan', plan);
+  const compact=root.closest?.('[data-infra-compact].is-open');
+  if(plan && box){
+    const types=(root.dataset.infraTypes||'').split(/\s+/).filter(Boolean);
+    window.pdhSitePlan(box, infraPickerPrune(root, root.__infraTree), root.__infraPlans, n=>infraPickerPick(root, n.id, n.name), types, root.__infraFocus||'');
+  }else renderInfraPicker(root, q ? filterInfraTree(infraView(root), q) : infraView(root));
+  if(compact) placeInfraCompact(compact);
 }
 function setInfraPickerMode(btn){
   const root=btn.closest('[data-infra-picker]');
   if(!root) return;
-  root.__infraMode=btn.dataset.infraMode==='cc'?'cc':'tree';
+  root.__infraMode=['cc','plan'].includes(btn.dataset.infraMode)?btn.dataset.infraMode:'tree';
   try{localStorage.setItem('pdh.infraPickerMode', root.__infraMode)}catch(e){}
   infraPickerSyncModeButtons(root);
   if(root.__infraTree) infraPickerReset(root);
