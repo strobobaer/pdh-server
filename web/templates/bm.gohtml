@@ -208,7 +208,7 @@
 <section class="bm-ov">
   <h3>{{.Path}}{{if .Infra}} <span class="muted">· {{.Infra}}</span>{{end}}{{if .Low}} <span class="badge b-red">{{t "unter Minimum"}}: {{.Low}}</span>{{end}}</h3>
   <table class="table"><thead><tr><th>{{t "Teil"}}</th><th>{{t "Bestand"}}</th><th>{{t "bestellt"}}</th><th>{{t "Minimum"}}</th><th>{{t "Maximum"}}</th><th></th></tr></thead><tbody>
-  {{range .Rows}}<tr{{if .State}} class="bm-level-{{.State}}"{{end}}><td>{{.Part}}</td><td>{{.Stock}} {{.Unit}}</td><td>{{.Open}}</td><td>{{.Min}}</td><td>{{.Max}}</td>
+  {{range .Rows}}<tr{{if .State}} class="bm-level-{{.State}}"{{end}}><td>{{.Part}}</td><td>{{if .Partial}}<span class="muted">{{t "nicht vollständig sichtbar"}}</span>{{else}}{{.Stock}} {{.Unit}}{{end}}</td><td>{{.Open}}</td><td>{{.Min}}</td><td>{{.Max}}</td>
     <td>{{if eq .State "low"}}<span class="badge b-red">{{t "unter Minimum"}}</span>{{else if eq .State "high"}}<span class="badge b-amber">{{t "über Maximum"}}</span>{{else if eq .State "ok"}}<span class="badge b-green">{{t "in Ordnung"}}</span>{{end}}</td></tr>
   {{else}}<tr><td colspan="6">{{t "Kein Bestand."}}</td></tr>{{end}}
   </tbody></table>
