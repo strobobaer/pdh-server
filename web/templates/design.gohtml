@@ -23,7 +23,9 @@
       </dl>
       <div class="dw-acts">
         {{if .Edit}}<a class="btn btn-small btn-primary" href="{{.Edit}}">{{if $.NewFrame}}<i class="ti ti-edit"></i> {{t "Bearbeiten"}}{{else}}<i class="ti ti-pencil"></i> {{t "Im Designer öffnen"}}{{end}}</a>{{end}}
-        {{if .Old}}<a class="btn btn-small{{if not .Edit}} btn-primary{{end}}" href="{{.Old}}"><i class="ti {{if $.NewFrame}}ti-table{{else}}ti-pencil{{end}}"></i> {{t "Im alten Editor öffnen"}}</a>{{end}}
+        {{if .NewDraft}}<form method="POST" action="/design/d/{{.ID}}/draft"><button type="submit" class="btn btn-small btn-primary"><i class="ti ti-edit"></i> {{t "Bearbeiten"}}</button></form>{{end}}
+        {{if .Revisions}}<a class="btn btn-small" href="{{.Revisions}}"><i class="ti ti-versions"></i> {{t "Revisionen und Freigabe"}}</a>{{end}}
+        {{if .Old}}<a class="btn btn-small{{if not (or .Edit .NewDraft)}} btn-primary{{end}}" href="{{.Old}}"><i class="ti {{if $.NewFrame}}ti-table{{else}}ti-pencil{{end}}"></i> {{t "Im alten Editor öffnen"}}</a>{{end}}
       </div>
       <p class="dw-why">{{if .CanEdit}}{{t "Gestalten: erlaubt"}}{{else}}{{t "Gestalten: dafür fehlt dir das Recht in dieser Abteilung"}}{{end}}</p>
       <p class="dw-why">{{if .CanRelease}}{{t "Freigeben: erlaubt"}}{{else}}{{t "Freigeben: dafür fehlt dir das Recht in dieser Abteilung"}}{{end}}</p>

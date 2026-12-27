@@ -7896,5 +7896,10 @@
  "wartet auf Freigabe": "waiting for approval",
  "Übersicht der Terminal-Lager": "Overview of terminal stores",
  "über Maximum": "above maximum",
- "nicht vollständig sichtbar": "not fully visible"
+ "nicht vollständig sichtbar": "not fully visible",
+ "Revisionen und Freigabe": "Revisions and release",
+ "Revisionen, Prüfen und Freigeben": "Revisions, review and release",
+ "Legt eine neue Revision an und öffnet sie im Designer": "Creates a new revision and opens it in the designer",
+ "Im Designer bearbeitet": "Edited in the designer",
+ "Diese Vorlage lässt sich gerade nicht im Designer bearbeiten.": "This template cannot be edited in the designer right now."
 }

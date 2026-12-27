@@ -7896,5 +7896,10 @@
  "wartet auf Freigabe": "onay bekliyor",
  "Übersicht der Terminal-Lager": "Terminal depolarına genel bakış",
  "über Maximum": "azaminin üstünde",
- "nicht vollständig sichtbar": "tamamı görünmüyor"
+ "nicht vollständig sichtbar": "tamamı görünmüyor",
+ "Revisionen und Freigabe": "Sürümler ve onay",
+ "Revisionen, Prüfen und Freigeben": "Sürümler, inceleme ve onay",
+ "Legt eine neue Revision an und öffnet sie im Designer": "Yeni bir sürüm oluşturur ve tasarımcıda açar",
+ "Im Designer bearbeitet": "Tasarımcıda düzenlendi",
+ "Diese Vorlage lässt sich gerade nicht im Designer bearbeiten.": "Bu şablon şu anda tasarımcıda düzenlenemiyor."
 }

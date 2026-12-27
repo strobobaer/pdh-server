@@ -91,6 +91,8 @@ type designDocRow struct {
 	Edit                                          string // Zeichenfläche des Designers (leer: noch keine für diese Art oder kein Recht)
 	Rev                                           int
 	CanEdit, CanRelease, CanDelete                bool
+	NewDraft                                      bool   // „Bearbeiten“ legt zuerst eine Revision an (design_draft.go)
+	Revisions                                     string // Seite mit Revisionen, Prüfen und Freigeben
 }
 
 type designPageData struct {
@@ -200,6 +202,12 @@ func (h *Handler) DesignWorkplace(w http.ResponseWriter, r *http.Request) {
 		d.Rows = append(d.Rows, row)
 		if doc.ID == selID {
 			c := row
+			if c.Edit == "" {
+				c.NewDraft = h.designDraftPossible(r, doc)
+			}
+			if !document.IsLabel(document.Kind(doc.Kind)) && doc.Kind != string(document.KindSlide) {
+				c.Revisions = "/documents/" + doc.ID // Revisionen, Prüfen und Freigeben
+			}
 			d.Sel = &c
 		}
 	}
@@ -373,6 +381,12 @@ func designPageActs(b *BaseData, d *designPageData, detail bool) pageActs {
 		var doc []ribbonItem
 		if d.Sel.Edit != "" {
 			doc = append(doc, ribbonItem{Key: "design-open", Label: l("Bearbeiten"), Icon: "ti-edit", Href: d.Sel.Edit, Primary: true})
+		} else if d.Sel.NewDraft {
+			doc = append(doc, ribbonItem{Key: "design-open", Label: l("Bearbeiten"), Icon: "ti-edit", Post: "/design/d/" + d.Sel.ID + "/draft", Primary: true,
+				Tip: l("Legt eine neue Revision an und öffnet sie im Designer")})
+		}
+		if d.Sel.Revisions != "" {
+			doc = append(doc, ribbonItem{Key: "design-revisions", Label: l("Freigabe"), Icon: "ti-versions", Href: d.Sel.Revisions, Tip: l("Revisionen, Prüfen und Freigeben")})
 		}
 		if d.Sel.Old != "" {
 			doc = append(doc, ribbonItem{Key: "design-old", Label: l("Alter Editor"), Icon: "ti-table", Href: d.Sel.Old, Tip: l("Dieses Dokument im bisherigen Editor öffnen")})
