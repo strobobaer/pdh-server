@@ -51,6 +51,12 @@ func TestSlideDocsEqualToOldPath(t *testing.T) {
 			s.InfraIDs, s.DepartmentIDs = []string{infra}, []string{dept} // Listen von Anlagen und Abteilungen
 		}
 		s.Title = "D6 " + s.Kind + " " + e.sfx
+		if s.Kind == slideKindMilestones {
+			e.must(e.pool.QueryRow(e.ctx, `INSERT INTO projects (name, description, infrastructure_id, milestone_board, created_by)
+				VALUES ($1, '', $2::uuid, true, $3::uuid) RETURNING id::text`, "D6 Projekt "+e.sfx, infra, e.user("d6Pr", "admin", false)).Scan(&s.ProjectID))
+			project := s.ProjectID
+			t.Cleanup(func() { e.exec(`DELETE FROM projects WHERE id = $1::uuid`, project) })
+		}
 		if s.Kind == slideKindImage {
 			s.Image = slidePNG(t)
 		}

@@ -59,6 +59,7 @@ func (h *Handler) protoTick(ctx context.Context) {
 	}
 	h.runProtocolSchedules(ctx, time.Now())
 	h.runProtocolEvents(ctx)
+	h.remindMilestones(ctx, time.Now())
 }
 
 // protoKick: Trigger gleich nach einem Ereignis ausführen (sonst im nächsten Lauf).
@@ -169,7 +170,7 @@ func (h *Handler) runProtocolSchedule(ctx context.Context, id string, now time.T
 		return protoRefusal("Die Person, die die Regel angelegt hat, darf sie nicht mehr verwalten. Die Regel ruht.")
 	}
 	kind := protocol.Kind(kindText)
-	if !kind.Report() {
+	if !kind.Report() && kind != protocol.KindProject {
 		kind = protocol.KindTime
 	}
 	if !h.scheduleSubjectSeen(r, subjectType, subjectID) {
@@ -187,9 +188,12 @@ func (h *Handler) runProtocolSchedule(ctx context.Context, id string, now time.T
 		return done("Für diesen Zeitraum gibt es schon ein Protokoll.")
 	}
 	var p *protocol.Protocol
-	if kind.Report() {
+	switch {
+	case kind == protocol.KindProject:
+		p, err = h.projectDraft(r, projectSel{ID: subjectID, From: from, To: to, Types: recordTypes})
+	case kind.Report():
 		p, err = h.reportDraft(r, reportSel{Kind: kind, Scope: subjectType, ID: subjectID, From: from, To: to, Types: recordTypes})
-	} else {
+	default:
 		p, err = h.timeDraft(r, timeSel{Subject: subjectType, ID: subjectID, From: from, To: to})
 	}
 	if errors.Is(err, errProtoEmpty) {
@@ -202,7 +206,7 @@ func (h *Handler) runProtocolSchedule(ctx context.Context, id string, now time.T
 		return err
 	}
 	if !h.protoHasPerm(r, p, permFormsCreate) && !protoOwnOnly(p, owner) {
-		if kind.Report() {
+		if kind.Report() || kind == protocol.KindProject {
 			return protoRefusal("Die Person, die die Regel angelegt hat, darf diesen Bericht nicht erstellen. Die Regel ruht.")
 		}
 		return protoRefusal("Die Person, die die Regel angelegt hat, darf diese Zeiten nicht protokollieren. Die Regel ruht.")
@@ -407,6 +411,31 @@ func (h *Handler) protoTriggerMatches(ctx context.Context, t protoTrigger, ev pr
 			return false, err
 		}
 		return len(depts) > 0 && !slices.ContainsFunc(depts, func(d string) bool { return !slices.Contains(sub, d) }), nil
+	}
+	// Projektprotokoll: jede enthaltene Abteilungsgruppe muss die Abteilung berühren
+	if p != nil && p.Kind == protocol.KindProject {
+		touches := func(g []string) bool {
+			return slices.ContainsFunc(g, func(d string) bool { return slices.Contains(sub, d) })
+		}
+		if len(p.DeptGroups) == 0 || slices.ContainsFunc(p.DeptGroups, func(g []string) bool { return !touches(g) }) {
+			return false, nil
+		}
+		// Vorgänge ohne Anlage (oder Abteilung) stehen in keiner Gruppe: dann geht nichts an die Abteilung.
+		// Dasselbe gilt für das Projekt selbst (seine Meilensteine).
+		own, err := h.reportScopeDepts(ctx, p.SubjectType, p.SubjectID)
+		if err != nil || !touches(own) {
+			return false, err
+		}
+		for _, x := range p.Records {
+			if x.InfraID == "" {
+				return false, nil
+			}
+			of, err := h.recordDepartmentsErr(ctx, "infrastructure", x.InfraID)
+			if err != nil || !touches(of) {
+				return false, err
+			}
+		}
+		return true, nil
 	}
 	switch {
 	case p != nil && p.Kind == protocol.KindTime:

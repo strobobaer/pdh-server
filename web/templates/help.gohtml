@@ -1033,6 +1033,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Im Menüband steht in der Gruppe <b>Projekt</b> die Taste <b>Neuer Meilenstein</b>; über Strg+K findest du Meilensteine auch.</li>
       <li><b>Zeitstrahl auf der Startseite:</b> Unter <b>Startseite anpassen</b> das Widget <b>Projekt-Zeitstrahl</b> hinzufügen und in den Einstellungen die Projekte (oder „Meine Projekte“) und den Zeitraum wählen. Du siehst nur Projekte, die du sehen darfst. Am Handy steht darunter dieselbe Liste.</li>
     </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-bell"></i> Meilensteine im Blick behalten</b>
+    <ul>
+      <li><b>Widget „Nächste Meilensteine“</b> (Startseite anpassen, Gruppe Listen): die offenen Meilensteine aller Projekte, die du sehen darfst, nach Termin.</li>
+      <li><b>Erinnerung:</b> Vor dem Termin (Vorlauf des Projekts) bekommt die verantwortliche Person eine Nachricht. Ist der Termin vorbei, erhalten sie und die Projektleitung eine Nachricht, danach jede Woche. Abgeschlossene und pausierte Projekte erinnern nicht. Meilensteine, die beim Einführen der Erinnerungen (Update) schon überfällig waren, bleiben still; verschiebst du den Termin, gilt für den neuen wieder die Erinnerung. Kommt die Nachricht im Chat bei jemandem nicht an, wird sie kurz darauf nachgereicht; die E-Mail geht trotzdem hinaus.</li>
+      <li><b>Infobildschirm (neue Oberfläche):</b> Im Reiter <b>Meilensteine</b> des Projekts <b>Für den Infobildschirm freigeben</b> (nur mit dem Recht, das Projekt zu bearbeiten). Danach lässt sich die Folie <b>Meilensteine eines Projekts</b> anlegen.</li>
+      <li><b>Verschieben nach einem Protokoll:</b> Ist ein Termin in einem freigegebenen Projektprotokoll festgehalten, fragt das PDH bei jeder Verschiebung nach dem <b>Grund</b>.</li>
+    </ul></div>
   {{template "hb-fig-milestones"}}
   <div class="hb-howto"><b><i class="ti ti-chart-bar"></i> So geht's: Aufgaben mit einem Meilenstein verknüpfen</b>
     <ol class="hb-steps">
@@ -1309,7 +1316,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="protokolle" data-title="Protokolle" data-pages="protocols">
   <h2><i class="ti ti-file-certificate"></i> Protokolle</h2>
-  <p>Ein <b>Protokoll</b> hält fest, was gemacht wurde – als PDF, das nach der Freigabe nicht mehr geändert werden kann. Es gibt das <b>Wartungsprotokoll</b> (zu einem abgeschlossenen Wartungsauftrag) und das <b>Zeitprotokoll</b> (die Zeitbuchungen einer Person, Gruppe oder Abteilung in einem Zeitraum). In der neuen Oberfläche kommen der <b>Wochenbericht Vorgänge</b> und die <b>Vorgangsplanung</b> dazu. Jedes Protokoll hat eine Nummer, z. B. WP-2026-0001, ZP-2026-0001, WB-2026-0001 oder VP-2026-0001.</p>
+  <p>Ein <b>Protokoll</b> hält fest, was gemacht wurde – als PDF, das nach der Freigabe nicht mehr geändert werden kann. Es gibt das <b>Wartungsprotokoll</b> (zu einem abgeschlossenen Wartungsauftrag) und das <b>Zeitprotokoll</b> (die Zeitbuchungen einer Person, Gruppe oder Abteilung in einem Zeitraum). In der neuen Oberfläche kommen der <b>Wochenbericht Vorgänge</b> und die <b>Vorgangsplanung</b> sowie das <b>Projektprotokoll</b> samt <b>Meilensteinprotokoll</b> dazu. Jedes Protokoll hat eine Nummer, z. B. WP-2026-0001, ZP-2026-0001, WB-2026-0001, VP-2026-0001 oder PP-2026-0001.</p>
   <p><b>Wo:</b> In jedem Bereich steht im Menüband der Reiter <b>Protokollierung</b>. In der klassischen Oberfläche heißt der Menüpunkt <b>Protokolle</b>; die Knöpfe stehen dort auf der Seite.</p>
   <p>Ein Protokoll ist zuerst <b>Entwurf</b>, dann <b>Freigegeben</b> und nach dem Versand <b>Versendet</b>.</p>
   <p id="hb-protokoll-word-excel"><b>Als Word- oder Excel-Datei (neue Oberfläche):</b> Öffne das Protokoll und wähle im Menüband unter <b>Ausgabe</b> <b>Word</b> oder <b>Excel</b>; die Links stehen auch auf der Seite. Mehr dazu unter <a href="#dokumente">Formulare &amp; Dokumente</a>. Gültig bleibt das PDF; die Dateien sind zum Weiterbearbeiten.</p>
@@ -1329,8 +1336,17 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     Der <b>Wochenbericht</b> zeigt Kennzahlen (neu, erledigt, offen, überfällig, Stillstandzeit), Störungen, Tickets, Aufgaben, Wartungen, Rüstzeiten und Stillstände je Anlage und die Anlagen mit den meisten neuen Störungen. Die <b>Planung</b> zeigt, was an welchem Tag ansteht (auch Termine aus dem Jahresplan und Prüfpflichten), die Last je Person, nicht Zugewiesenes und Überfälliges.<br>
     Im Bericht steht nur, was du selbst sehen darfst; fehlt etwas, steht <b>Auszug</b> dabei. Öffnen kann ihn nur, wer <b>alle</b> enthaltenen Vorgänge sehen darf. Freigeben dürfen Personen mit dem Recht dazu und die Leitung der betroffenen Abteilung. <b>Neu erzeugen</b> liest den Stand neu.<br>
-    Ein <b>Trigger</b> mit Abteilung trifft einen Bericht nur, wenn sein Bereich (Abteilung oder Anlage) ganz in dieser Abteilung oder einer Unterabteilung liegt; den Bericht für das ganze Unternehmen nie.<br>
+    Ein <b>Trigger</b> mit Abteilung trifft einen Bericht nur, wenn sein Bereich (Abteilung oder Anlage) ganz in dieser Abteilung oder einer Unterabteilung liegt; den Bericht für das ganze Unternehmen nie. Ein Projektprotokoll geht nur dann an die Abteilung, wenn das Projekt und jeder enthaltene Vorgang eine Anlage dieser Abteilung hat.<br>
     Auf dem Dashboard zeigt das Widget <b>Protokolle zur Freigabe</b> (Gruppe Listen) die Entwürfe, die du freigeben darfst.</div>
+  <div class="hb-howto" id="hb-projektprotokoll"><b><i class="ti ti-file-certificate"></i> Projektprotokoll und Meilensteinprotokoll (neue Oberfläche)</b>
+    <ol class="hb-steps">
+      <li>Im Projekt im Menüband <b>Protokoll erstellen</b> wählen, oder unter <b>Erstellen</b> die Art <b>Projektprotokoll</b>.</li>
+      <li>Projekt, Zeitraum (ohne Angabe: seit Projektstart bis heute) und die Abschnitte wählen: <b>Meilensteine</b>, <b>Aufgaben</b>, <b>Zeiten</b>. Nur Meilensteine ergibt das <b>Meilensteinprotokoll</b>.</li>
+      <li><b>Teilnehmende</b> und <b>Beschlüsse</b> eintragen und <b>Erstellen</b>. Beides änderst du am Entwurf weiter und drückst <b>Speichern</b>.</li>
+    </ol>
+    Das Protokoll zeigt je Meilenstein den Termin aus dem letzten Protokoll, den aktuellen Termin, die Abweichung in Tagen, den Stand, die verantwortliche Person und den Grund einer Verschiebung, dazu erledigte und offene Aufgaben und die Zeitsumme ohne Namen.<br>
+    Mit der <b>Freigabe</b> werden die gezeigten Termine zum festgehaltenen Stand. Wer danach einen Termin verschiebt, muss einen <b>Grund</b> angeben. Hat sich seit dem Entwurf etwas geändert, lehnt die Freigabe ab: <b>Neu erzeugen</b> und dann freigeben.<br>
+    Wie beim Wochenbericht steht nur darin, was du sehen darfst (sonst <b>Auszug</b>), und öffnen kann es nur, wer alle enthaltenen Vorgänge sehen darf.</div>
   <div class="hb-howto"><b><i class="ti ti-check"></i> So gibst du frei</b>
     <ol class="hb-steps">
       <li>Das Protokoll öffnen (oder in der Liste anhaken) und <b>Freigeben</b>.</li>
@@ -1348,7 +1364,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-bolt"></i> Selbsttätig (nur „Formular-Administrator“)</b>
     <ul>
       <li><b>Automatik</b>: Wartungsprotokoll beim Abschluss anlegen ja oder nein, und die vorausgewählten Empfänger.</li>
-      <li><b>Zeitplan</b>: legt z. B. jeden Montag den Entwurf für die Vorwoche an – als Zeitprotokoll oder Wochenbericht, oder die Planung für die nächste Woche bzw. den nächsten Monat. Vergangene Termine werden nicht nachgeholt.</li>
+      <li><b>Zeitplan</b>: legt z. B. jeden Montag den Entwurf für die Vorwoche an – als Zeitprotokoll oder Wochenbericht, die Planung für die nächste Woche bzw. den nächsten Monat oder das Projektprotokoll für die Vorwoche bzw. den Vormonat. Vergangene Termine werden nicht nachgeholt.</li>
       <li><b>Trigger</b>: benachrichtigt nach einem Wartungsabschluss die Freigeber, oder stellt ein freigegebenes Protokoll zu: an feste Empfänger (E-Mail), als Anhang an die Anlage, auf ein <b>Netzlaufwerk</b> oder auf einem festen <b>Netzwerkdrucker</b>.</li>
       <li><b>Zeitfenster</b> (bei Zeitplan und Trigger): „Gültig ab/bis“ und Wochentage. Außerhalb des Fensters läuft die Regel nicht; ohne Angaben gilt sie immer.</li>
     </ul>
@@ -2439,6 +2455,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 <section class="hb-ch" id="infobildschirm" data-title="Infobildschirm" data-pages="terminal-slides saver-device saver-windows">
   <h2><i class="ti ti-slideshow"></i> Infobildschirm</h2>
   <p>Der <b>Infobildschirm</b> ist ein Terminal, das keine Anlage zeigt, sondern eine <b>Folienschau</b> für den ganzen Betrieb: ein Bild (z. B. ein Aushang), ein Text (z. B. eine Mitteilung) oder die aktuellen Störungen und Tickets ausgewählter Anlagen. Die Folien laufen der Reihe nach, jede so lange, wie ihre Dauer sagt. Das Terminal braucht dafür weder eine Anmeldung noch einen Kartenleser.</p>
+  <p><b>Folie „Meilensteine eines Projekts“ (neue Oberfläche):</b> zeigt Name und Termin der Meilensteine eines Projekts, erreichte mit Haken, verpasste rot – keine Personen. Wählbar sind nur Projekte, deren Meilensteine im Projekt <b>für den Infobildschirm freigegeben</b> wurden. Wird die Freigabe zurückgenommen, entfällt die Folie.</p>
   <div class="hb-howto"><b><i class="ti ti-slideshow"></i> So richtest du den Infobildschirm ein</b>
     <ol class="hb-steps">
       <li>Am Systembenutzer des Terminals das Kästchen <b>Globales Terminal (Infobildschirm)</b> anhaken und speichern (siehe <a href="#terminal">Anlagenterminal</a>).</li>

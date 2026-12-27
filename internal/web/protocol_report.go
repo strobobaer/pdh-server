@@ -162,7 +162,7 @@ func reportCacheOf(r *http.Request) *reportCache {
 func (h *Handler) reportPrewarm(r *http.Request, list []*protocol.Protocol) {
 	var recs []protocol.Record
 	for _, p := range list {
-		if p.Kind.Report() {
+		if p.Kind.Report() || p.Kind == protocol.KindProject {
 			recs = append(recs, p.Records...)
 		}
 	}
@@ -436,6 +436,8 @@ func (h *Handler) reportScopeDepts(ctx context.Context, scope, id string) ([]str
 		return []string{id}, nil
 	case scopeInfra:
 		return h.recordDepartmentsErr(ctx, "infrastructure", id)
+	case scopeProject:
+		return h.recordDepartmentsErr(ctx, "project", id)
 	}
 	return nil, nil
 }

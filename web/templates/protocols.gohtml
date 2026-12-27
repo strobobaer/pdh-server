@@ -22,9 +22,10 @@
     <select name="art" class="form-input">
       <option value="">{{t "Alle"}}</option>
       <option value="maintenance"{{if eq .Kind "maintenance"}} selected{{end}}>{{t "Wartungsprotokoll"}}</option>
-      <option value="time"{{if eq .Kind "time"}} selected{{end}}>{{t "Zeitprotokoll"}}</option>{{if or .NewFrame (eq .Kind "week") (eq .Kind "planning")}}
+      <option value="time"{{if eq .Kind "time"}} selected{{end}}>{{t "Zeitprotokoll"}}</option>{{if or .NewFrame (eq .Kind "week") (eq .Kind "planning") (eq .Kind "project")}}
       <option value="week"{{if eq .Kind "week"}} selected{{end}}>{{t "Wochenbericht Vorgänge"}}</option>
-      <option value="planning"{{if eq .Kind "planning"}} selected{{end}}>{{t "Vorgangsplanung"}}</option>{{end}}
+      <option value="planning"{{if eq .Kind "planning"}} selected{{end}}>{{t "Vorgangsplanung"}}</option>
+      <option value="project"{{if eq .Kind "project"}} selected{{end}}>{{t "Projektprotokoll"}}</option>{{end}}
     </select></label>
   <label class="lb-f"><span>{{t "Stand"}}</span>
     <select name="stand" class="form-input">

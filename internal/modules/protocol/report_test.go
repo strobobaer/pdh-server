@@ -20,8 +20,22 @@ func TestReportKinds(t *testing.T) {
 	if KindTime.Report() || KindMaintenance.Report() {
 		t.Error("Zeit und Wartung sind keine Berichte")
 	}
-	if len(Kinds) != 4 {
+	if len(Kinds) != 5 {
 		t.Errorf("Kinds = %v", Kinds)
+	}
+}
+
+// Meilensteine Stufe 3: die Projektart hat Nummernkreis und eigene Vorlage; abgewählte Abschnitte entfallen.
+func TestProjectKind(t *testing.T) {
+	if !KindProject.Valid() || KindProject.Report() || KindProject.Prefix() != "PP" || KindProject.Label() != "Projektprotokoll" {
+		t.Errorf("art: valid=%v report=%v prefix=%q label=%q", KindProject.Valid(), KindProject.Report(), KindProject.Prefix(), KindProject.Label())
+	}
+	b := Builtin(KindProject)
+	if b.Kind != KindProject {
+		t.Fatalf("keine eigene Vorlage (%q)", b.Key)
+	}
+	if _, err := Render(b, Data{Fields: map[string]string{"has_milestones": "1", "participants": "A"}}, Stamp{Draft: true}); err != nil {
+		t.Fatal(err)
 	}
 }
 

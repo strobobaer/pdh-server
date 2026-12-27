@@ -10,6 +10,21 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.450] – 2026-12-27
+
+### Neu
+- Projektprotokoll und Meilensteinprotokoll mit Entwurf, Freigabe, Versand, Zeitplan, PDF, Word und Excel; Teilnehmende und Beschlüsse lassen sich am Entwurf eintragen.
+- Widget „Nächste Meilensteine“ für die Startseite.
+- Folie „Meilensteine eines Projekts“ für den Infobildschirm, nur für dafür freigegebene Projekte und nur mit Name und Termin.
+- Erinnerungen an Meilensteine: vor dem Termin an die verantwortliche Person, nach Ablauf auch an die Projektleitung und dann wöchentlich. Eine nicht zugestellte Chat-Nachricht wird nachgereicht.
+- Meilensteine, die beim Update schon überfällig sind, bleiben still; erst ein verschobener Termin wird wieder erinnert.
+
+### Geändert
+- Die Freigabe eines Projektprotokolls hält die Meilenstein-Termine fest; wer sie danach verschiebt, muss einen Grund angeben.
+
+### Behoben
+- Beim Erstellen eines Wochenberichts oder einer Vorgangsplanung erscheint nicht mehr zusätzlich das Formular des Zeitprotokolls.
+
 ## [0.82.449] – 2026-12-27
 
 ### Neu

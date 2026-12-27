@@ -54,12 +54,13 @@
           <option value="plan_maint"{{if eq .Slide.Kind "plan_maint"}} selected{{end}}>Wartungsplanung</option>
           <option value="tasks"{{if eq .Slide.Kind "tasks"}} selected{{end}}>Aufgaben</option>
           <option value="projects_year"{{if eq .Slide.Kind "projects_year"}} selected{{end}}>Projekte im Jahresband</option>
+          {{if or .NewFrame (eq .Slide.Kind "milestones")}}<option value="milestones"{{if eq .Slide.Kind "milestones"}} selected{{end}}>Meilensteine eines Projekts</option>{{end}}
         </select></div>
       <div class="form-group"><label class="form-label" for="sf-duration">Dauer in Sekunden</label>
         <input id="sf-duration" name="duration" type="number" min="5" max="600" class="form-input" value="{{.Slide.DurationSeconds}}"></div>
     </div>
 
-    <div class="form-group"><label class="form-label" for="sf-title">Titel <span style="color:var(--muted);font-weight:400" data-sf-kind="image vorgaenge stats_faults stats_tickets stats_setup stats_downtime grafana website plan_shifts plan_absences plan_duties plan_maint tasks projects_year">(optional)</span></label>
+    <div class="form-group"><label class="form-label" for="sf-title">Titel <span style="color:var(--muted);font-weight:400" data-sf-kind="image vorgaenge stats_faults stats_tickets stats_setup stats_downtime grafana website plan_shifts plan_absences plan_duties plan_maint tasks projects_year milestones">(optional)</span></label>
       <input id="sf-title" name="title" class="form-input" maxlength="{{.MaxTitle}}" value="{{.Slide.Title}}"></div>
 
     <div data-sf-kind="image">
@@ -146,6 +147,15 @@
       <div class="sf-hint">Die Wochen zählen ab dieser Woche (Montag bis Sonntag). Gezeigt werden offene, laufende und wartende Aufgaben mit Fälligkeit; Aufgaben ohne Fälligkeit fehlen. Der Terminal-Benutzer braucht das Recht Aufgaben ansehen (<code>tasks.view</code>); die Abteilung einer Aufgabe ist die ihrer Anlage, Aufgaben ohne Anlage erscheinen nur bei einem Recht ohne Abteilungsgrenze.</div>
     </div>
 
+    {{if or .NewFrame (eq .Slide.Kind "milestones")}}
+    <div data-sf-kind="milestones" class="form-group"><label class="form-label" for="sf-project">Projekt</label>
+      <select id="sf-project" name="project_id" class="form-input">
+        <option value="">Bitte wählen</option>
+        {{range .Projects}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}
+      </select>
+      <div class="sf-hint">Zur Wahl stehen Projekte, die im Reiter „Meilensteine“ für den Infobildschirm freigegeben sind. Gezeigt werden Name und Termin, keine Personen. Der Terminal-Benutzer braucht das Recht Projekte ansehen (<code>projects.view</code>).</div>
+    </div>
+    {{end}}
     <div data-sf-kind="projects_year">
       <div class="sf-row">
         <div class="form-group"><label class="form-label" for="sf-year-mode">Jahresband</label>

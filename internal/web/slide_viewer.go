@@ -78,7 +78,7 @@ func (v slideViewer) deptOK(depts []string) bool {
 // slideIsData: Folien, die Daten des PDH zeigen (beim Schoner nur innerhalb der Abteilungsgrenze).
 func slideIsData(kind string) bool {
 	return kind == slideKindVorgaenge || slideIsStats(kind) || slideIsPlan(kind) || kind == slideKindTasks ||
-		kind == slideKindProjectsYear || kind == slideKindGrafana
+		kind == slideKindProjectsYear || kind == slideKindGrafana || kind == slideKindMilestones
 }
 
 // dataAllowed: dürfen überhaupt Datenfolien gezeigt werden?

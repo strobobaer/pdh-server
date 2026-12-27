@@ -48,7 +48,7 @@ type projectFrame struct {
 }
 
 type projectActs struct {
-	Open, Task, Assign, People, Infra, Milestone workAct
+	Open, Task, Assign, People, Infra, Milestone, Protocol workAct
 	Budget                                       bool // Reiter „Budget“ (nur mit dem Recht)
 }
 
@@ -189,7 +189,7 @@ func (h *Handler) projectNewAct(r *http.Request, lang string) workAct {
 func (h *Handler) projectActsFor(r *http.Request, lang, id string) projectActs {
 	if id == "" {
 		pick := workAct{Why: tr(lang, "Erst ein Projekt wählen – in der Liste oder links im Baum.")}
-		return projectActs{Open: pick, Task: pick, Assign: pick, People: pick, Infra: pick, Milestone: pick}
+		return projectActs{Open: pick, Task: pick, Assign: pick, People: pick, Infra: pick, Milestone: pick, Protocol: pick}
 	}
 	noRight := func(perm string) workAct {
 		return workAct{Why: permWhy(lang, h.workPermLabels(r)(perm), false, nil)}
@@ -200,6 +200,10 @@ func (h *Handler) projectActsFor(r *http.Request, lang, id string) projectActs {
 		a.Task = ok
 	}
 	a.Budget = h.budgetSees(r, id)
+	a.Protocol = noRight(permFormsCreate)
+	if h.hasPermRec(r, permFormsCreate, "project", id) {
+		a.Protocol = ok
+	}
 	edit := h.hasPermRec(r, "projects.edit", "project", id)
 	if edit {
 		a.Infra, a.Milestone = ok, ok
@@ -343,6 +347,11 @@ func projectRecordGroups(b *BaseData) []ribbonGroup {
 		ms.Href, ms.Action, ms.Arg = "", "rec-focus", "ms-new"
 	}
 	acts = append(acts, ms)
+	proto := item("prj-protocol", "Protokoll erstellen", "ti-file-text", o.Protocol, "")
+	if o.Protocol.OK && f.ID != "" {
+		proto.Href = "/protocols/new?art=project&project=" + url.QueryEscape(f.ID)
+	}
+	acts = append(acts, proto)
 
 	var tabs []ribbonItem
 	for _, t := range projectDetailTabs {

@@ -66,6 +66,13 @@ func (h *Handler) systemNotify(ctx context.Context, userIDs []string, body strin
 	if h.db == nil {
 		return
 	}
+	h.systemChat(ctx, userIDs, body)
+	h.mailSystemNotify(ctx, userIDs, body)
+}
+
+// systemChat: nur die Direktnachricht; Zahl der zugestellten.
+func (h *Handler) systemChat(ctx context.Context, userIDs []string, body string) int {
+	sent := 0
 	for _, uid := range uniqueStrings(userIDs) {
 		if uid == "" || uid == pdhSystemUserID {
 			continue
@@ -76,9 +83,11 @@ func (h *Handler) systemNotify(ctx context.Context, userIDs []string, body strin
 		}
 		if err != nil {
 			componentLog("benachrichtigung").Error().Err(err).Str("user", uid).Msg("pdh-system: hinweis nicht zugestellt")
+			continue
 		}
+		sent++
 	}
-	h.mailSystemNotify(ctx, userIDs, body)
+	return sent
 }
 
 // adminIDs: alle aktiven Administratoren.
