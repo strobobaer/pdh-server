@@ -91,7 +91,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Rechts</b> liegen senkrechte Reiter (Chat, Suche, Copilot, Aktivität, Hilfe). Ein Klick klappt die Leiste auf, ein zweiter wieder zu.</li>
     <li><b>Wer ist online?</b> Der Reiter <b>Aktivität</b> zeigt oben alle, die PDH gerade geöffnet haben (grüner Punkt), darunter aufklappbar die übrigen mit „zuletzt gesehen“ (z. B. „vor 20 Min.“, „gestern 14:10“). Die Liste aktualisiert sich alle 30 Sekunden; Terminals (Systembenutzer) erscheinen nicht.</li>
     <li><b>Nur was du darfst:</b> Die Navigation zeigt einen Bereich nur, wenn du dort wenigstens ein Recht hast. Ohne Recht für Tickets, Störungen, Wartung, Aufgaben, Kalender, Ersatzteile und Lager, IT-Assets oder Hersteller &amp; Lieferanten fehlt der Eintrag ganz. Fehlt dir einer, fragt dein Administrator unter <b>Rollen &amp; Rechte</b> nach.</li>
-    <li><b>Ausgeblendete Bereiche:</b> Ein Administrator kann ganze Bereiche (Vorgänge, Anlagen, Material, Messmittel, Labor, Planung, Wissen, Daten, Verwaltung, Dienste) für eine Rolle oder eine Person ausblenden. Sie fehlen dann links in der Leiste samt ihren Unterseiten und Favoriten, auch am Handy; in der klassischen Oberfläche fehlen die passenden Menüeinträge. <b>Start</b> ist immer da. Ein Eintrag, der in mehreren Bereichen steht (z. B. Zeiterfassung), bleibt über den sichtbaren Bereich erreichbar. Ausblenden ist kein Sperren (<a href="#area-rights">mehr</a>).</li>
+    <li><b>Ausgeblendete Bereiche:</b> Ein Administrator kann ganze Bereiche (Vorgänge, Anlagen, Betriebsmittel, Material, Messmittel, Labor, Planung, Wissen, Daten, Verwaltung, Dienste) für eine Rolle oder eine Person ausblenden. Sie fehlen dann links in der Leiste samt ihren Unterseiten und Favoriten, auch am Handy; in der klassischen Oberfläche fehlen die passenden Menüeinträge. <b>Start</b> ist immer da. Ein Eintrag, der in mehreren Bereichen steht (z. B. Zeiterfassung), bleibt über den sichtbaren Bereich erreichbar. Ausblenden ist kein Sperren (<a href="#area-rights">mehr</a>).</li>
     <li><b>Breite ändern:</b> Mit der Maus an den Innenrand der Navigation oder der aufgeklappten rechten Seitenleiste fahren – der Rand färbt sich, der Mauszeiger wird zu <b>↔</b>. Dann ziehen. Dein Browser merkt sich die Breite. <b>Doppelklick</b> auf den Rand stellt die Standardbreite wieder her. Mit der Tastatur: Rand mit Tab anwählen, dann Pfeiltasten. Auf Smartphone und Tablet entfällt das, dort fahren die Leisten über den Inhalt.</li>
     <li>Der <b>Hilfe-Reiter</b> rechts zeigt dir immer das passende Kapitel zur Seite, auf der du gerade bist.</li>
     <li><b>Abfragen erscheinen in der Mitte des Bildschirms.</b> Vor Löschen, Sperren, Verwerfen und ähnlichen Aktionen fragt PDH in einem Fenster nach, das immer mittig im sichtbaren Bereich liegt – auch wenn die Seite gescrollt ist. Oben steht das <b>Firmenlogo</b> (falls hinterlegt) und eine <b>Überschrift</b> mit der Aktion, darunter ein Satz, <b>was betroffen ist und was daraus folgt</b>. Der Knopf rechts nennt die Aktion („Löschen“, „Entfernen“, „Sperren“ …) statt „OK“ und ist bei unwiderruflichen Aktionen rot; <b>Abbrechen</b> oder Esc lässt alles, wie es war. Hinter dem Fenster scrollt die Seite nicht mit.</li>
@@ -2129,6 +2129,36 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   </ul>
   <p>Es gibt keine Auswertung nach Personen. Gezählt wird nur, was du auf den Seiten Tickets und Störungen auch sehen darfst. Die Kachel <b>Trockenkammern: Ausfälle</b> zeigt die Kammern der letzten 12 Monate.</p>
   {{template "hb-shots" (dict "Ref" (index $s "kammerstatistik") "Can" $can)}}
+</section>
+
+<section class="hb-ch" id="betriebsmittel" data-title="Betriebsmittel: Geräte, Fahrzeuge, Prüffristen" data-pages="equipment equipment-deadlines">
+  <h2><i class="ti ti-forklift"></i> Betriebsmittel</h2>
+  <p>Der Bereich <b>Betriebsmittel</b> (nur in der neuen Oberfläche) sammelt Fahrzeuge und Anhänger, Druckgeräte, Hydraulik und Schläuche sowie Gebäude. Es sind dieselben Einträge wie unter <b>Anlagen</b> – nur an einem eigenen Platz. Du brauchst das Recht <b>Betriebsmittel ansehen</b> und zusätzlich das Recht, Anlagen anzusehen.</p>
+  <div class="hb-howto"><b><i class="ti ti-forklift"></i> So geht's: Geräte &amp; Fahrzeuge</b>
+    <ol class="hb-steps">
+      <li>Klick links auf <b>Betriebsmittel</b>. Links steht der Baum mit <b>Fuhrpark</b>, <b>Druckluft, Hydraulik, Schläuche</b> und <b>Gebäude</b>.</li>
+      <li>Ein Klick auf einen Zweig zeigt in der Liste nur dessen Geräte. <b>Alle Geräte</b> zeigt wieder alles.</li>
+      <li>Ein Klick auf eine Zeile klappt die Kurzansicht auf. Ein Doppelklick öffnet die Seite des Geräts.</li>
+      <li>Die Spalte <b>Nächste Frist</b> zeigt die früheste Prüffrist. Überfälliges ist rot.</li>
+      <li>Ein neues Gerät legst du im Menüband mit <b>Neues Gerät</b> an. Dafür brauchst du das Recht, Anlagen zu bearbeiten.</li>
+    </ol>
+  </div>
+  <div class="hb-howto"><b><i class="ti ti-clipboard-check"></i> So geht's: Prüffristen</b>
+    <ol class="hb-steps">
+      <li>Im Menüband <b>Prüffristen</b> öffnen. Die Liste zeigt die Einträge aus „Prüfungen &amp; Nachweise“ aller Anlagen, auch der Maschinen. Die früheste Frist steht oben.</li>
+      <li>Oben nach <b>Zweig</b>, <b>Standort</b>, <b>Abteilung</b>, <b>Art</b> und <b>Fälligkeit</b> filtern. „alle“ hebt einen Filter wieder auf.</li>
+      <li>Ein <b>Standort</b> umfasst seine Unteranlagen und die Geräte, die dort ihren Standort haben.</li>
+      <li>Ein Klick auf die Bezeichnung öffnet den Reiter <b>Prüfungen &amp; Nachweise</b> der Anlage. Dort trägst du die Prüfung ein.</li>
+      <li>Im Menüband mit <b>Exportieren</b> (CSV) oder <b>Drucken</b> die gefilterte Liste ausgeben.</li>
+    </ol>
+  </div>
+  <ul>
+    <li>Du siehst nur Geräte und Fristen aus den Abteilungen, in denen du das Recht hast. Einträge ohne Abteilung sieht jeder mit dem Recht.</li>
+    <li>Prüffristen setzen zusätzlich voraus, dass du „Prüfungen &amp; Nachweise“ an der Anlage sehen darfst. Cybersecurity nur mit dem Recht dafür.</li>
+    <li>Gesperrte Anlagen im Bau und stillgelegte Anlagen stehen nicht in den Listen.</li>
+    <li>Die Liste zeigt höchstens 1000 Fristen. Gibt es mehr, filtere weiter. Der Export enthält alle gefilterten.</li>
+  </ul>
+  {{template "hb-shots" (dict "Ref" (index $s "betriebsmittel") "Can" $can)}}
 </section>
 
 <section class="hb-ch" id="firma" data-title="Firmenstammdaten" data-pages="infrastructure">
@@ -5104,6 +5134,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="admin" data-title="Administration" data-pages="roles dept-unlock icons ui-catalog ui-layout tree-order direktlinks support pki core-settings services service services-admin mcp mcp-proposals sso security">
   <h2><i class="ti ti-settings"></i> Administration</h2>
+  <p><b>Betriebsmittel</b> (Kategorie „Infrastruktur &amp; Anlagen“): <b>Betriebsmittel ansehen</b> und <b>Betriebsmittel: Administrator</b>, dazu das Anzeigerecht <b>Bereich Betriebsmittel anzeigen</b>. Beim Update bekam Ansehen, wer Anlagen ansehen durfte, Administrator, wer Anlagen-Administrator war, und das Anzeigerecht, wer den Bereich Anlagen sah – jeweils in derselben Abteilung. Mehr im Kapitel <a href="#betriebsmittel">Betriebsmittel</a>.</p>
   <p><b>Serverauslastung</b> (Kategorie „System &amp; Sicherheit“): <b>Serverauslastung ansehen</b> und <b>Serverauslastung: Warnungen einstellen</b>; beim Update bekam sie nur die Rolle Administrator. Mehr im Kapitel <a href="#serverauslastung">Serverauslastung</a>.</p>
   <p><b>Firmenkopf gestalten</b> (Kategorie „Formulare“): erlaubt, den <a href="#design">firmenweiten Kopf und Fuß</a> zu ändern und zur Prüfung einzureichen. Es gilt nur für alle Abteilungen. Beim Update bekam es, wer <b>Formulare verwalten</b> überall hat. Freigegeben wird mit <b>Formulare freigeben</b>.</p>
   <p><b>Rechte des Bereichs Design:</b> <b>Design: ansehen</b>, <b>gestalten und speichern</b>, <b>freigeben</b>, <b>löschen</b>, <b>Design-Administrator</b> und <b>globale Dashboards freigeben</b> (Kategorie „Design“ unter Rollen &amp; Rechte). Beim Update bekamen Rollen und Personen sie aus ihren bisherigen Rechten für Formulare, Infobildschirm und Etiketten; das Anzeigerecht <b>Bereich Design</b> blendet den Bereich nur ein oder aus. Mehr dazu im Kapitel <a href="#design">Design-Arbeitsplatz</a>.</p>
@@ -5301,7 +5332,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <b>Ausnahme:</b> „Terminal zum Linux-Host öffnen“ (<code>services.terminal</code>) steckt <b>nicht</b> im Bereichsadministrator „Dienste“ (<code>services.admin</code>). Es gilt nur überall, hat nach dem Update nur die Rolle Administrator und wird jeder Person einzeln und bewusst gegeben (<a href="#hostterm">mehr</a>).</div>
   <div class="hb-howto" id="area-rights"><b><i class="ti ti-eye-off"></i> So blendest du Bereiche aus</b> (Gruppe „Bereiche (nur Anzeige)“)
     <ol class="hb-steps">
-      <li><b>Rollen &amp; Rechte</b> öffnen. Ganz oben steht die Gruppe <b>Bereiche (nur Anzeige)</b> mit je einem Recht „Bereich … anzeigen“ für Vorgänge, Anlagen, Material, Messmittel, Labor, Planung, Wissen, Daten, Verwaltung und Dienste. <b>Start</b> hat keines und ist immer sichtbar.</li>
+      <li><b>Rollen &amp; Rechte</b> öffnen. Ganz oben steht die Gruppe <b>Bereiche (nur Anzeige)</b> mit je einem Recht „Bereich … anzeigen“ für Vorgänge, Anlagen, Betriebsmittel, Material, Messmittel, Labor, Planung, Wissen, Daten, Verwaltung und Dienste. <b>Start</b> hat keines und ist immer sichtbar.</li>
       <li>Bei der Rolle das Häkchen entfernen – der Bereich verschwindet beim nächsten Seitenaufruf aus der linken Leiste und dem klassischen Menü.</li>
       <li>Ausnahme für eine Person: im Benutzerstamm unter <b>Einzelrechte</b> das Recht erlauben oder verbieten. Ein Recht nur für eine Abteilung zeigt den Bereich ebenfalls.</li>
     </ol>

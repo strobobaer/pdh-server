@@ -10,6 +10,25 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.458] – 2026-12-27
+
+### Neu
+
+- In der neuen Oberfläche gibt es den Bereich „Betriebsmittel“ nach „Anlagen“.
+- „Geräte & Fahrzeuge“ zeigt Fuhrpark, Druckluft, Hydraulik und Schläuche sowie Gebäude als Baum und Liste mit Standort und nächster Prüffrist.
+- „Prüffristen“ listet die Fristen aller Anlagen, filterbar nach Zweig, Standort, Abteilung, Art und Fälligkeit, mit Drucken und CSV-Export.
+
+### Sicherheit
+
+- Neues Recht „Betriebsmittel ansehen“: Es bekommt, wer Anlagen ansehen darf, in derselben Abteilung; Einzelverbote gelten weiter.
+- Neues Recht „Betriebsmittel: Administrator“: Es bekommt, wer Anlagen-Administrator ist, in derselben Abteilung.
+- Neues Anzeigerecht „Bereich Betriebsmittel anzeigen“: Es bekommt, wer den Bereich „Anlagen“ sieht.
+
+## [0.82.457] – 2026-12-27
+
+### Behoben
+- Öffnest du während eines Updates eine Seite, kommt jetzt der Hinweis „Das PDH wird gerade aktualisiert“ statt eines Vorlagenfehlers. Das wirkt ab dem nächsten Update nach diesem.
+
 ## [0.82.456] – 2026-12-27
 
 ### Behoben

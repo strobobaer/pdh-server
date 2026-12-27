@@ -80,6 +80,7 @@ var permImplies = map[string][]string{
 	// Anlagen, IT, Lager, Beschaffung, Stammdaten
 	"infrastructure.edit": {"infrastructure.view"}, "infrastructure.obligations": {"infrastructure.view"},
 	"infrastructure.readings": {"infrastructure.view"}, "infrastructure.cyber": {"infrastructure.view"},
+	"equipment.admin": {"equipment.view"}, // Betriebsmittel (Migration 531)
 	"infrastructure.watch": {"infrastructure.view"}, "infrastructure.statistics": {"infrastructure.view"},
 	"it.edit":              {"it.view"}, "it.categories": {"it.view"}, "it.netsync": {"it.view"},
 	"it.messages": {"it.view"}, // Geräte-Meldungen (Syslog, Migration 486)
@@ -127,6 +128,7 @@ var permStandalone = map[string]string{
 	"forms.slides":                "Öffentliche Anzeige ohne Anmeldung: nur ausdrücklich, nur überall",
 	"services.view":               "Dienste: nur Lesestufe, es gibt kein Tätigkeitsrecht darüber",
 	"services.terminal":           "Shell auf dem Linux-Host: nur einzeln, nur überall",
+	"equipment.view":              "Bereich Betriebsmittel: eigene Lesestufe seiner Seiten; am einzelnen Gerät gelten weiter infrastructure.* und das Recht für Messwerte",
 	"lab.request":                 "Antrag stellen: schließt nicht ein, alle Prüfaufträge der Abteilung zu sehen",
 	"messenger.use":               "eigene Kanäle koppeln („Meine Kanäle“): betrifft nur die eigene Person, geht an alle Rollen und schließt kein Ansehen fremder Kopplungen ein",
 	"profile.start_choice":        "Startseite und Rücksprung nach Leerlauf selbst wählen (Mein Konto): betrifft nur die eigene Person, geht an alle Rollen und schließt kein Ansehen fremder Daten ein",

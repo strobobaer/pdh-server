@@ -1,0 +1,22 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Betriebsmittel › Geräte & Fahrzeuge (equipment_web.go, 0.82.458): Baum links, Liste in der Mitte.
+     Klick auf eine Zeile: Kurzansicht der Anlage, Doppelklick: Anlagenseite. */}}
+<div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1400px">
+  {{with .Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  {{with .Branch}}<h2 style="font-size:var(--fs-lg);margin:0">{{t .}}</h2>{{end}}
+  {{template "list-tools" .Tools}}
+  <div class="card" style="padding:0;overflow-x:auto">
+    <table data-list-cols="betriebsmittel">
+      <thead><tr><th>{{t "Name"}}</th><th data-col="art">{{t "Art"}}</th><th data-col="ort">{{t "Standort"}}</th><th data-col="frist">{{t "Nächste Frist"}}</th></tr></thead>
+      <tbody>{{range .Rows}}<tr data-wa-row="{{.ID}}" data-wa-brief="/infrastructure/{{.ID}}/brief" data-wa-detail="{{.URL}}" tabindex="0" aria-expanded="false">
+        <td class="lb-wrap" title="{{.Path}}"><a class="wa-title-link" href="{{.URL}}">{{.Name}}</a></td>
+        <td data-col="art">{{t .TypeLabel}}</td>
+        <td class="lb-wrap" data-col="ort">{{or .SiteName "–"}}</td>
+        <td data-col="frist">{{if .Overdue}}<span class="badge b-red">{{.DueText}} · {{t "überfällig"}}</span>{{else}}{{or .DueText "–"}}{{end}}</td>
+      </tr>{{end}}</tbody>
+    </table>
+    {{if not .Rows}}<div class="lb-empty">{{t "Keine Geräte sichtbar."}}</div>{{end}}
+  </div>
+</div>
+{{end}}
