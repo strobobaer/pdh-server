@@ -463,7 +463,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     anlegende Formulare auf Seiten mit Standardgruppe bekommen `data-band-action`. „überfällig“ gegen den Ortstag
     (`listToday()`), nicht `CURRENT_DATE`.
 
-18. **Zusatzmodul „Shop“** (Anwender 27.12.: Name „Shop“, nicht „Verkauf“; Entwurf und Plan heißen noch so) (Entwurf `2026-12-27-verkauf-modul-design.md` und Bauplan Paket 1 im Zweig `verkauf`, bestätigt
+18. **Zusatzmodul „Shop“** (Anwender 27.12.: Name „Shop“, nicht „Verkauf“; Entwurf und Plan heißen noch so); spätere Ausbaustufe: Online-Shop (eigener Entwurf, öffentlich erreichbar getrennt absichern) (Entwurf `2026-12-27-verkauf-modul-design.md` und Bauplan Paket 1 im Zweig `verkauf`, bestätigt
     27.12.2026): Angebote, Rechnungen, Rechnungseingang, kleine Buchhaltung (SKR04, Bilanz zuschaltbar); im Testverbund an,
     auf `pipi` aus. **Ganz hinten einreihen:** Bau erst, wenn die anderen Pakete fertig sind (Anwender 27.12.2026).
 
