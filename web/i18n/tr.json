@@ -7973,5 +7973,17 @@
   "offener Vorgang": "açık iş",
   "%d offene Vorgänge": "%d açık iş",
   "Alle Geräte (ohne Maschinen)": "Tüm cihazlar (makineler hariç)",
-  "in den nächsten 30 Tagen (ohne überfällige)": "önümüzdeki 30 günde (gecikenler hariç)"
+  "in den nächsten 30 Tagen (ohne überfällige)": "önümüzdeki 30 günde (gecikenler hariç)",
+ "Protokoll, Schein, Formular, Plan oder Mail anlegen": "Tutanak, fiş, form, plan veya e-posta oluştur",
+ "Reicht den gespeicherten Entwurf zur Prüfung ein": "Kaydedilen taslağı incelemeye gönderir",
+ "Gespeichert – als Entwurf. Zur Prüfung: Menüband, Gruppe „Datei“.": "Taslak olarak kaydedildi. İncelemeye göndermek için: şerit, “Dosya” grubu.",
+ "Bitte zuerst speichern.": "Lütfen önce kaydedin.",
+ "Etiketten legst du bei der Etikettenart an, Folien im Infobildschirm.": "Etiketler etiket türünde, slaytlar bilgi ekranında oluşturulur.",
+ "Zum Anlegen fehlt dir das Recht „Formulare erstellen“.": "Belge oluşturmak için “Form oluşturma” yetkiniz yok.",
+ "Dokument angelegt.": "Belge oluşturuldu.",
+ "Zur Prüfung eingereicht.": "İncelemeye gönderildi.",
+ "Zurück an den Entwurf gegeben.": "Taslağa geri gönderildi.",
+ "Freigegeben.": "Onaylandı.",
+ "Dir fehlt das Recht „Formulare erstellen“ für dieses Dokument.": "Bu belge için “Form oluşturma” yetkiniz yok.",
+ "Du hast diese Revision bearbeitet oder eingereicht. Eine zweite Person muss sie freigeben.": "Bu revizyonu siz düzenlediniz veya gönderdiniz. İkinci bir kişinin onaylaması gerekir."
 }

@@ -20,6 +20,7 @@ func loadListDocDrafts(h *Handler, ctx context.Context, uid string, _ WidgetInst
 	}
 	lang := ctxLang(ctx)
 	var out []listItem
+	newFrame := h.newFrameFor(r) // nur dort gibt es den Ablauf im Design-Arbeitsplatz
 	for _, d := range list {
 		if len(out) == widgetRows {
 			break
@@ -49,8 +50,12 @@ func loadListDocDrafts(h *Handler, ctx context.Context, uid string, _ WidgetInst
 			kind = info.Label
 		}
 		label, class := docStateLabel(d.OpenState)
+		href := "/documents/" + d.ID
+		if newFrame && !document.IsLabel(document.Kind(d.Kind)) && h.designSees(r, d) {
+			href = designLink(d.Kind, d.ID)
+		}
 		out = append(out, listItem{Icon: "ti-edit", Title: d.Number + " · " + d.Name, Sub: joinSub(tr(lang, kind), d.DepartmentName),
-			URL: "/documents/" + d.ID, Badge: tr(lang, label), BadgeClass: class})
+			URL: href, Badge: tr(lang, label), BadgeClass: class})
 	}
 	return out, nil
 }

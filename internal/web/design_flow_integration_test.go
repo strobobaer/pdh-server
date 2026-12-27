@@ -367,3 +367,52 @@ func TestDesignFlowCanvasSubmit(t *testing.T) {
 		t.Error("in Prüfung: Taste zu viel")
 	}
 }
+
+// Das Widget „Vorlagen in Arbeit“ führt im neuen Rahmen mit „Design: lesen“ in den Arbeitsplatz, sonst zum Dokument.
+func TestDocDraftsWidgetLinksDesigner(t *testing.T) {
+	e := newProtoEnv(t)
+	dept := e.id(`INSERT INTO departments (name) VALUES ('Widget ' || $1) RETURNING id::text`, e.sfx)
+	// Rechte nur in der eigenen Abteilung: so stehen fremde Entwürfe der geteilten Datenbank nicht im Widget.
+	person := func(name string, design bool) string {
+		uid := e.person(name, dept)
+		e.grant(uid, "forms.view", dept, true)
+		e.grant(uid, "forms.create", dept, true)
+		if design {
+			e.grant(uid, "design.view", dept, true)
+		}
+		return uid
+	}
+	neu, klassisch, ohne := person("fwn", true), person("fwk", true), person("fwo", false)
+	e.exec(`UPDATE users SET ui_frame = 'new' WHERE id = ANY($1::uuid[])`, []string{neu, ohne})
+	e.exec(`UPDATE users SET ui_frame = 'classic' WHERE id = $1::uuid`, klassisch)
+	e.warm()
+	def, _ := document.StartDefinition(document.KindFormWork)
+	d := &document.Document{Kind: string(document.KindFormWork), Name: "Widget " + e.sfx, Scope: document.ScopeDepartment, DepartmentID: dept, OwnerID: neu}
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	defer tx.Rollback(e.ctx) //nolint:errcheck // nach Commit wirkungslos
+	e.must(e.h.docStore().Create(e.ctx, tx, d, def, document.Actor{ID: neu, Name: "T"}))
+	e.must(tx.Commit(e.ctx))
+	e.flowCleanup(d.ID)
+	link := func(uid string) string {
+		t.Helper()
+		ctx := e.req(uid, "GET", "/", nil).Context()
+		out, err := loadListDocDrafts(e.h, ctx, uid, WidgetInstance{}, nil)
+		e.must(err)
+		items, _ := out.([]listItem)
+		for _, it := range items {
+			if strings.Contains(it.URL, d.ID) {
+				return it.URL
+			}
+		}
+		return ""
+	}
+	if got, want := link(neu), designLink(d.Kind, d.ID); got != want {
+		t.Errorf("neuer Rahmen: %q, erwartet %q", got, want)
+	}
+	for name, uid := range map[string]string{"klassisch": klassisch, "ohne design.view": ohne} {
+		if got := link(uid); got != "/documents/"+d.ID {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}

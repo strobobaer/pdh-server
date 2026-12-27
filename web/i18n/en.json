@@ -7973,5 +7973,17 @@
   "offener Vorgang": "open item",
   "%d offene Vorgänge": "%d open items",
   "Alle Geräte (ohne Maschinen)": "All devices (without machines)",
-  "in den nächsten 30 Tagen (ohne überfällige)": "in the next 30 days (without overdue)"
+  "in den nächsten 30 Tagen (ohne überfällige)": "in the next 30 days (without overdue)",
+ "Protokoll, Schein, Formular, Plan oder Mail anlegen": "Create a protocol, slip, form, plan or e-mail",
+ "Reicht den gespeicherten Entwurf zur Prüfung ein": "Submits the saved draft for review",
+ "Gespeichert – als Entwurf. Zur Prüfung: Menüband, Gruppe „Datei“.": "Saved as a draft. To submit for review: ribbon, group “File”.",
+ "Bitte zuerst speichern.": "Please save first.",
+ "Etiketten legst du bei der Etikettenart an, Folien im Infobildschirm.": "Create labels under the label type, slides in the info screen.",
+ "Zum Anlegen fehlt dir das Recht „Formulare erstellen“.": "You lack the permission “Create forms” to create documents.",
+ "Dokument angelegt.": "Document created.",
+ "Zur Prüfung eingereicht.": "Submitted for review.",
+ "Zurück an den Entwurf gegeben.": "Returned to draft.",
+ "Freigegeben.": "Released.",
+ "Dir fehlt das Recht „Formulare erstellen“ für dieses Dokument.": "You lack the permission “Create forms” for this document.",
+ "Du hast diese Revision bearbeitet oder eingereicht. Eine zweite Person muss sie freigeben.": "You edited or submitted this revision. A second person must release it."
 }

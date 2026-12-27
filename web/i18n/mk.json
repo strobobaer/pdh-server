@@ -7973,5 +7973,17 @@
   "offener Vorgang": "отворен предмет",
   "%d offene Vorgänge": "%d отворени предмети",
   "Alle Geräte (ohne Maschinen)": "Сите уреди (без машини)",
-  "in den nächsten 30 Tagen (ohne überfällige)": "во следните 30 дена (без задоцнети)"
+  "in den nächsten 30 Tagen (ohne überfällige)": "во следните 30 дена (без задоцнети)",
+ "Protokoll, Schein, Formular, Plan oder Mail anlegen": "Креирај записник, потврда, образец, план или е-пошта",
+ "Reicht den gespeicherten Entwurf zur Prüfung ein": "Го поднесува зачуваниот нацрт на проверка",
+ "Gespeichert – als Entwurf. Zur Prüfung: Menüband, Gruppe „Datei“.": "Зачувано како нацрт. За проверка: лентата, група „Датотека“.",
+ "Bitte zuerst speichern.": "Прво зачувајте.",
+ "Etiketten legst du bei der Etikettenart an, Folien im Infobildschirm.": "Етикети се креираат кај видот на етикета, слајдови кај информативниот екран.",
+ "Zum Anlegen fehlt dir das Recht „Formulare erstellen“.": "Немате право „Креирање обрасци“ за креирање документи.",
+ "Dokument angelegt.": "Документот е креиран.",
+ "Zur Prüfung eingereicht.": "Поднесено на проверка.",
+ "Zurück an den Entwurf gegeben.": "Вратено во нацрт.",
+ "Freigegeben.": "Одобрено.",
+ "Dir fehlt das Recht „Formulare erstellen“ für dieses Dokument.": "Немате право „Креирање обрасци“ за овој документ.",
+ "Du hast diese Revision bearbeitet oder eingereicht. Eine zweite Person muss sie freigeben.": "Вие ја изменивте или поднесовте оваа ревизија. Друго лице мора да ја одобри."
 }
