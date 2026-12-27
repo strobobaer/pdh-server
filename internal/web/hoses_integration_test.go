@@ -170,6 +170,19 @@ func TestHoseCaptureAndSuccessor(t *testing.T) {
 	if _, err := env.pool.Exec(ctx, `UPDATE infrastructure SET parent_id = $2::uuid WHERE id = $1::uuid`, old, machine); err != nil {
 		t.Fatal(err)
 	}
+	// Lageplan: Fläche auf den alten Schlauch und sein eigener Plan wandern auf den Nachfolger
+	for _, node := range []string{machine, old} {
+		var pid string
+		if err := env.pool.QueryRow(ctx, `INSERT INTO infra_plans (infrastructure_id, image, mime, width, height)
+			VALUES ($1::uuid, '\x00', 'image/png', 1, 1) RETURNING id::text`, node).Scan(&pid); err != nil {
+			t.Fatal(err)
+		}
+		if node == machine {
+			if _, err := env.pool.Exec(ctx, `INSERT INTO infra_plan_areas (plan_id, target_id, points) VALUES ($1::uuid, $2::uuid, '[[0,0],[1,0],[1,1]]')`, pid, old); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	f.Set("token", uuid.NewString())
 	loc = post("/infrastructure/"+old+"/hose-successor", f)
 	if !strings.Contains(loc, "msg=") {
@@ -191,6 +204,10 @@ func TestHoseCaptureAndSuccessor(t *testing.T) {
 	if n := count(`SELECT count(*) FROM record_field_values v JOIN field_defs d ON d.id = v.field_id
 		WHERE v.record_id = $1::uuid AND ((d.name = 'Anschluss A Größe/Gewinde' AND v.value = 'M22x1,5') OR (d.name = 'Hersteller-/Chargennummer' AND v.value = 'NEU'))`, next); n != 2 {
 		t.Fatalf("Feldwerte des Nachfolgers: %d", n)
+	}
+	if a, p := count(`SELECT count(*) FROM infra_plan_areas WHERE target_id = $1::uuid`, next),
+		count(`SELECT count(*) FROM infra_plans WHERE infrastructure_id = $1::uuid`, next); a != 1 || p != 1 {
+		t.Fatalf("Lageplan nicht übertragen: Flächen %d, Pläne %d", a, p)
 	}
 	// ein zweiter Nachfolger für den stillgelegten Schlauch wird abgelehnt
 	f.Set("token", uuid.NewString())

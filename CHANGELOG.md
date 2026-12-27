@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.459] – 2026-12-27
+
+### Neu
+
+- Anlagen lassen sich in der neuen Oberfläche auf einem Lageplan wählen: vom Gelände über die Halle bis zur Maschine.
+- Den Geländeplan und je Anlage einen eigenen Plan legst du an, indem du ein Bild hochlädst und darauf Flächen zeichnest.
+- Das neue Widget „Lageplan“ zeigt den Geländeplan auf der Startseite und öffnet die angetippte Anlage.
+- Beim Bauteiltausch übernimmt der Nachfolger Fläche und Plan.
+
+### Sicherheit
+
+- Der Lageplan zeigt nur Anlagen und Bilder, die du auch sonst sehen darfst; Pläne ändert nur, wer die Anlage bearbeiten darf.
+
 ## [0.82.458] – 2026-12-27
 
 ### Neu

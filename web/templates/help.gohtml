@@ -2093,6 +2093,36 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p class="hb-note">Dateien, die in eine Dokumentenablage (Netzlaufwerk, Nextcloud) kopiert werden, liegen dort nach den Rechten dieser Ablage.</p>
 </section>
 
+<section class="hb-ch" id="lageplan" data-title="Lageplan: Anlagen auf dem Bild wählen" data-pages="infrastructure">
+  <h2><i class="ti ti-map-2"></i> Lageplan</h2>
+  <p>Statt im Baum zu suchen, tippst du dich auf einem Bild zur Anlage: <b>Gelände → Halle → Maschine</b>. Den Lageplan gibt es nur in der neuen Oberfläche. Solange kein Geländeplan hochgeladen ist, sieht die Anlagenauswahl aus wie immer.</p>
+  {{template "hb-fig-siteplan"}}
+  <div class="hb-howto"><b><i class="ti ti-map-pin"></i> So geht's: eine Anlage auf dem Plan wählen</b>
+    <ol class="hb-steps">
+      <li>In der Anlagenauswahl (z. B. beim Melden) auf <b>Lageplan</b> umschalten. Die Wahl merkt sich der Browser.</li>
+      <li>Auf eine Fläche tippen: Du kommst eine Ebene tiefer. Hat der Eintrag nichts darunter, ist er gewählt.</li>
+      <li><b>Diese auswählen</b> nimmt den Eintrag, dessen Plan du gerade siehst – zum Beispiel die ganze Halle.</li>
+      <li>Der Pfad oben führt zurück. Einträge ohne Fläche stehen unter <b>Ohne Fläche</b>.</li>
+      <li>Wer im Suchfeld tippt, sieht wie gewohnt die Trefferliste.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-pencil"></i> So geht's: einen Plan anlegen</b>
+    <ol class="hb-steps">
+      <li><b>Geländeplan</b> (Startbild): in den Anlagen im Menüband unter <b>Lageplan</b> auf <b>Lageplan Gelände</b>. Dafür brauchst du „Infrastruktur bearbeiten“ ohne Beschränkung auf eine Abteilung.</li>
+      <li><b>Plan einer Anlage</b>: die Anlage öffnen, Reiter <b>Lageplan</b>. Dafür brauchst du „Infrastruktur bearbeiten“ für diese Anlage.</li>
+      <li>Ein Bild hochladen (PNG, JPEG oder WebP, höchstens 10 MB).</li>
+      <li><b>Rechteck</b> aufziehen oder mit <b>Ecken setzen</b> eine Form zeichnen (Doppelklick oder die erste Ecke schließt sie). Ohne Maus: <b>Fläche hinzufügen</b> und die Ecken in Prozent eintragen.</li>
+      <li>Jeder Fläche ein Ziel geben und <b>Speichern</b>.</li>
+    </ol></div>
+  <ul>
+    <li>Jede Person sieht auf dem Plan nur, was sie auch sonst sehen darf. Stillgelegte Einträge, Anlagen im Bau ohne Zugang und fremde Abteilungen fehlen.</li>
+    <li>Wurde ein Ziel im Baum umgehängt, erscheint es nicht mehr auf dem Plan. Im Editor steht es mit dem Hinweis „liegt nicht mehr darunter“ – dort neu zuordnen oder die Fläche löschen.</li>
+    <li>Hat inzwischen jemand anderes denselben Plan gespeichert, meldet das PDH das. Dann die Seite neu laden; überschrieben wird nichts.</li>
+    <li>Beim Bauteiltausch (Schlauchwechsel) übernimmt der Nachfolger Fläche und Plan.</li>
+    <li>Das Widget <b>Lageplan</b> zeigt den Geländeplan auf der Startseite. Ein Klick auf eine Anlage öffnet ihre Seite.</li>
+  </ul>
+  {{template "hb-shots" (dict "Ref" (index $s "lageplan") "Can" $can)}}
+</section>
+
 <section class="hb-ch" id="anlagen-uebersicht" data-title="Übersicht aller Anlagen" data-pages="infrastructure">
   <h2><i class="ti ti-building-factory-2"></i> Übersicht aller Anlagen</h2>
   <p>In der neuen Oberfläche beginnt der Bereich <b>Anlagen</b> mit seiner Übersicht. Links bleibt der Anlagenbaum, die Liste aller Anlagen findest du wie bisher im Reiter <b>Infrastruktur</b>.</p>
