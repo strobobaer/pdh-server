@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+<<<<<<< HEAD
+## [0.82.461] – 2026-12-27
+
+### Neu
+
+- Der Bereich Betriebsmittel beginnt mit einer Startseite für alle Geräte und Fahrzeuge: überfällige und bald fällige Prüfungen, Geräte mit offenen Vorgängen, auffälligste Geräte und nächste Prüffristen.
+- Dieselben Kacheln gibt es als Widgets für das Dashboard.
+- Die Prüffristen lassen sich auf „Alle Geräte (ohne Maschinen)“ und „in den nächsten 30 Tagen“ filtern.
+>>>>>>> bm-startseite
+
 ## [0.82.460] – 2026-12-27
 
 ### Neu
@@ -26,6 +36,7 @@ im Kapitel „Versionen & Updates“ an.
 - Neu angelegte Protokoll- und Scheinvorlagen starten mit der mitgelieferten Gestaltung und lassen sich bearbeiten; schon angelegte leere Entwürfe werden beim Start ergänzt.
 - Eigene Folien haben im Design-Arbeitsplatz jetzt „Bearbeiten“.
 - Sind die alten Editoren ausgeblendet, steht „Alter Editor“ auch beim Gestalten nicht mehr im Baum.
+=======
 
 ## [0.82.459] – 2026-12-27
 

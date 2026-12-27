@@ -7960,5 +7960,18 @@
  "liegt nicht mehr darunter": "artık bunun altında değil",
  "ohne Ziel": "hedefsiz",
  "Folien verwalten": "Slaytları yönet",
- "Seite kopieren": "Sayfayı kopyala"
+ "Seite kopieren": "Sayfayı kopyala",
+  "Geräte & Fahrzeuge nach Stand": "Cihaz ve araçların durumu",
+  "Prüfungen überfällig und bald fällig, Geräte mit offenen Vorgängen – jede Zahl führt in die Liste": "Geciken ve yaklaşan kontroller, açık işi olan cihazlar – her sayı listeye götürür",
+  "Auffälligste Geräte": "Dikkat gerektiren cihazlar",
+  "Geräte und Fahrzeuge mit überfälliger Prüfung oder offenem Vorgang, die dringendsten zuerst": "Kontrolü geciken veya açık işi olan cihaz ve araçlar, en acil olanlar önce",
+  "Nächste Prüffristen der Geräte": "Cihazların sıradaki kontrol tarihleri",
+  "Keine Prüffristen eingetragen.": "Kayıtlı kontrol tarihi yok.",
+  "Die nächsten Prüftermine der Geräte, Fahrzeuge und Gebäude, überfällige zuerst": "Cihaz, araç ve binaların sıradaki kontrol tarihleri, gecikenler önce",
+  "Fällig in %d Tagen": "%d gün içinde",
+  "Geräte mit offenen Vorgängen": "Açık işi olan cihazlar",
+  "offener Vorgang": "açık iş",
+  "%d offene Vorgänge": "%d açık iş",
+  "Alle Geräte (ohne Maschinen)": "Tüm cihazlar (makineler hariç)",
+  "in den nächsten 30 Tagen (ohne überfällige)": "önümüzdeki 30 günde (gecikenler hariç)"
 }

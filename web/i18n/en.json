@@ -7960,5 +7960,18 @@
  "liegt nicht mehr darunter": "is no longer below",
  "ohne Ziel": "no target",
  "Folien verwalten": "Manage slides",
- "Seite kopieren": "Copy page"
+ "Seite kopieren": "Copy page",
+  "Geräte & Fahrzeuge nach Stand": "Devices & vehicles by status",
+  "Prüfungen überfällig und bald fällig, Geräte mit offenen Vorgängen – jede Zahl führt in die Liste": "Inspections overdue and due soon, devices with open items – each number opens the list",
+  "Auffälligste Geräte": "Devices needing attention",
+  "Geräte und Fahrzeuge mit überfälliger Prüfung oder offenem Vorgang, die dringendsten zuerst": "Devices and vehicles with an overdue inspection or an open item, most urgent first",
+  "Nächste Prüffristen der Geräte": "Next inspection dates of devices",
+  "Keine Prüffristen eingetragen.": "No inspection dates entered.",
+  "Die nächsten Prüftermine der Geräte, Fahrzeuge und Gebäude, überfällige zuerst": "The next inspection dates of devices, vehicles and buildings, overdue first",
+  "Fällig in %d Tagen": "Due within %d days",
+  "Geräte mit offenen Vorgängen": "Devices with open items",
+  "offener Vorgang": "open item",
+  "%d offene Vorgänge": "%d open items",
+  "Alle Geräte (ohne Maschinen)": "All devices (without machines)",
+  "in den nächsten 30 Tagen (ohne überfällige)": "in the next 30 days (without overdue)"
 }

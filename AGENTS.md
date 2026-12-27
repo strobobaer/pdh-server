@@ -418,7 +418,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    noch nicht im Browser geprüft. Bestellung beim Zentrallager, Min/Max-Automatik und Übersicht mit 0.82.455 gebaut
    (Migration 530, `bm_order.go`, `bm_orders.go`); offen Browserprüfung. Rest als Kurzentwurf `2026-12-27-betriebsmittel-rest-design.md` (ein Bereich, Fristenliste, Erfassen samt Terminal,
    Fuhrpark-CSV auf den Messwerten; bestätigt 27.12.). Teil 1 (Bereich „Betriebsmittel“, Geräte & Fahrzeuge, Prüffristen) mit
-   0.82.458 gebaut (Migration 531); offen Browserprüfung. Teil 2 und 3 nach dem Lageplan.
+   0.82.458 gebaut (Migration 531); offen Browserprüfung. Startseite des Bereichs samt Widgets mit 0.82.461 (`equipment_overview.go`); offen Browserprüfung. Teil 2 und 3 nach dem Lageplan.
 7. **Protokollierung:** Stufe 2 (Wochenbericht, Vorgangsplanung, 0.82.425) und Stufe 3 (Projekt-/Meilensteinprotokoll,
    0.82.450) gebaut, offen Browserabnahme. Stufe 4 (Designer) ist durch den Dokumenten-Designer erledigt – dort gibt es
    Vorlagen für Wartungs- und Zeitprotokoll; Wochenbericht, Planung und Projektprotokoll nutzen die mitgelieferte Vorlage.

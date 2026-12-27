@@ -7960,5 +7960,18 @@
  "liegt nicht mehr darunter": "веќе не е под него",
  "ohne Ziel": "без цел",
  "Folien verwalten": "Управување со слајдови",
- "Seite kopieren": "Копирај страница"
+ "Seite kopieren": "Копирај страница",
+  "Geräte & Fahrzeuge nach Stand": "Уреди и возила според состојба",
+  "Prüfungen überfällig und bald fällig, Geräte mit offenen Vorgängen – jede Zahl führt in die Liste": "Задоцнети и наскоро доспевани проверки, уреди со отворени предмети – секој број води во листата",
+  "Auffälligste Geräte": "Уреди што бараат внимание",
+  "Geräte und Fahrzeuge mit überfälliger Prüfung oder offenem Vorgang, die dringendsten zuerst": "Уреди и возила со задоцнета проверка или отворен предмет, најитните прво",
+  "Nächste Prüffristen der Geräte": "Следни рокови за проверка на уредите",
+  "Keine Prüffristen eingetragen.": "Нема внесени рокови за проверка.",
+  "Die nächsten Prüftermine der Geräte, Fahrzeuge und Gebäude, überfällige zuerst": "Следните проверки на уреди, возила и згради, задоцнетите прво",
+  "Fällig in %d Tagen": "Доспеваат за %d дена",
+  "Geräte mit offenen Vorgängen": "Уреди со отворени предмети",
+  "offener Vorgang": "отворен предмет",
+  "%d offene Vorgänge": "%d отворени предмети",
+  "Alle Geräte (ohne Maschinen)": "Сите уреди (без машини)",
+  "in den nächsten 30 Tagen (ohne überfällige)": "во следните 30 дена (без задоцнети)"
 }

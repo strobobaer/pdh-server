@@ -7960,5 +7960,18 @@
  "liegt nicht mehr darunter": "nu se mai află dedesubt",
  "ohne Ziel": "fără țintă",
  "Folien verwalten": "Gestionare diapozitive",
- "Seite kopieren": "Copiază pagina"
+ "Seite kopieren": "Copiază pagina",
+  "Geräte & Fahrzeuge nach Stand": "Dispozitive și vehicule după stare",
+  "Prüfungen überfällig und bald fällig, Geräte mit offenen Vorgängen – jede Zahl führt in die Liste": "Verificări întârziate și scadente curând, dispozitive cu lucrări deschise – fiecare număr deschide lista",
+  "Auffälligste Geräte": "Dispozitive care necesită atenție",
+  "Geräte und Fahrzeuge mit überfälliger Prüfung oder offenem Vorgang, die dringendsten zuerst": "Dispozitive și vehicule cu verificare întârziată sau lucrare deschisă, cele mai urgente întâi",
+  "Nächste Prüffristen der Geräte": "Următoarele termene de verificare ale dispozitivelor",
+  "Keine Prüffristen eingetragen.": "Nu există termene de verificare.",
+  "Die nächsten Prüftermine der Geräte, Fahrzeuge und Gebäude, überfällige zuerst": "Următoarele verificări pentru dispozitive, vehicule și clădiri, cele întârziate întâi",
+  "Fällig in %d Tagen": "Scadente în %d zile",
+  "Geräte mit offenen Vorgängen": "Dispozitive cu lucrări deschise",
+  "offener Vorgang": "lucrare deschisă",
+  "%d offene Vorgänge": "%d lucrări deschise",
+  "Alle Geräte (ohne Maschinen)": "Toate dispozitivele (fără mașini)",
+  "in den nächsten 30 Tagen (ohne überfällige)": "în următoarele 30 de zile (fără întârziate)"
 }
