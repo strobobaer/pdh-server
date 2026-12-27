@@ -98,8 +98,8 @@ func (h *Handler) equipmentOverviewDue(r *http.Request, o *equipmentOverview, id
 		return err
 	}
 	defer rows.Close()
-	today := listToday().Format("2006-01-02")
-	soon := listToday().AddDate(0, 0, equipmentSoonDays).Format("2006-01-02")
+	now := listToday()
+	today, soon := now.Format("2006-01-02"), now.AddDate(0, 0, equipmentSoonDays).Format("2006-01-02")
 	for rows.Next() {
 		var d equipmentDue
 		if err := rows.Scan(&d.ID, &d.Kind, &d.Title, &d.Due); err != nil {

@@ -239,9 +239,10 @@ func (h *Handler) EquipmentWeb(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			componentLog("betriebsmittel").Error().Err(err).Msg("offene vorgänge laden")
 			d.Error = l("Die Geräte konnten gerade nicht geladen werden.")
-		}
-		for _, x := range o.Devices {
-			busy[x.ID] = x.open() > 0
+		} else { // nach einem Fehler sind die Zahlen unvollständig: keine Teilliste zeigen
+			for _, x := range o.Devices {
+				busy[x.ID] = x.open() > 0
+			}
 		}
 	}
 	for _, x := range rows {
