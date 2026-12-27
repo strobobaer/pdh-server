@@ -95,3 +95,17 @@ test('Gruppierung: ohne Gruppe keine Summe, neue Quelle räumt beides', () => {
   assert.deepEqual(F.groupPatch('group_by', ''), { group_by: undefined, group_sum: undefined });
   assert.deepEqual(F.groupPatch('source', 'parts'), { source: 'parts', group_by: undefined, group_sum: undefined });
 });
+
+test('zusätzliche Objektarten: im Formular Kennzahl, Historie, Dokumentenkopf; Seitenzahl und Datum auch im Inhalt', () => {
+  assert.deepEqual(F.extraTools('fill', 'body', true), ['kpi', 'history', 'docheader', 'pagenumber', 'date']);
+  assert.deepEqual(F.extraTools('doc', 'body', true), ['pagenumber', 'date']);
+  assert.deepEqual(F.extraTools('fill', 'body', false), ['history', 'docheader', 'pagenumber', 'date']);
+  assert.deepEqual(F.extraTools('fill', 'header', true), [], 'Kopf und Fuß haben Seitenzahl und Datum schon');
+});
+
+test('„Nur wenn“ und „Ohne Inhalt weglassen“ bei Texten und Tabellen, nicht bei Eingabeobjekten', () => {
+  assert.deepEqual(F.condProps('fill', 'text'), ['when', 'hide_empty']);
+  assert.deepEqual(F.condProps('fill', 'table'), ['when', 'hide_empty']);
+  assert.deepEqual(F.condProps('doc', 'kpi'), ['when', 'hide_empty']);
+  assert.deepEqual(F.condProps('fill', 'in.text'), []);
+});
