@@ -209,6 +209,7 @@ type EquipmentPageData struct {
 	BaseData
 	Rows   []equipmentRow
 	Branch string // Bezeichnung des gewählten Zweigs, "" = alle
+	Open   bool   // ?stand=offen: nur Geräte mit offenen Vorgängen (equipment_overview.go)
 	Tools  listTools
 	Error  string
 }
@@ -231,8 +232,20 @@ func (h *Handler) EquipmentWeb(w http.ResponseWriter, r *http.Request) {
 	if !equipmentBranch(branch) {
 		branch = ""
 	}
+	var busy map[string]bool
+	if d.Open = q.Get("stand") == equipmentStateOpen; d.Open {
+		busy = map[string]bool{}
+		o, err := h.equipmentOverviewFor(r)
+		if err != nil {
+			componentLog("betriebsmittel").Error().Err(err).Msg("offene vorgänge laden")
+			d.Error = l("Die Geräte konnten gerade nicht geladen werden.")
+		}
+		for _, x := range o.Devices {
+			busy[x.ID] = x.open() > 0
+		}
+	}
 	for _, x := range rows {
-		if branch == "" || x.Group == branch {
+		if (branch == "" || x.Group == branch) && (!d.Open || busy[x.ID]) {
 			d.Rows = append(d.Rows, x)
 		}
 	}
@@ -278,14 +291,32 @@ func (h *Handler) attachEquipmentFrame(r *http.Request, b *BaseData, rows []equi
 		listBandGroup(b, ""),
 	}, Start: []ribbonItem{neu}}}
 	if areaTreeWanted(r, b) {
-		v := buildEquipmentTree(rows, branch, b.Lang)
 		view := "tree"
-		if q := r.URL.Query(); q.Has("zweig") || q.Has("liste") {
+		if q := r.URL.Query(); q.Has("zweig") || q.Has("liste") || q.Has("stand") {
 			view = "list"
 		}
-		areaTreeHead(&v, "equipment", equipmentURL, l("Betriebsmittel"), l("Alle Geräte"), "ti-forklift", equipmentURL+"?liste=1", view)
-		v.BackURL = equipmentURL
-		f.Tree = &v
+		f.Tree = equipmentFrameTree(rows, branch, b.Lang, view)
 	}
 	attachAreaFrame(b, f)
+}
+
+// equipmentFrameTree: der Gerätebaum samt Kopf.
+func equipmentFrameTree(rows []equipmentRow, sel, lang, view string) *treeView {
+	v := buildEquipmentTree(rows, sel, lang)
+	areaTreeHead(&v, "equipment", equipmentURL, tr(lang, "Betriebsmittel"), tr(lang, "Alle Geräte"), "ti-forklift", equipmentURL+"?liste=1", view)
+	v.BackURL = equipmentURL
+	return &v
+}
+
+// attachEquipmentOverviewFrame: Startseite des Bereichs – Gerätebaum links, Band der Übersicht.
+func (h *Handler) attachEquipmentOverviewFrame(r *http.Request, b *BaseData) {
+	if !h.canViewEquipment(r) || !areaTreeWanted(r, b) {
+		return
+	}
+	rows, err := h.equipmentAssets(r)
+	if err != nil { // ohne Baum; die Kacheln melden den Fehler selbst
+		componentLog("betriebsmittel").Error().Err(err).Msg("gerätebaum laden")
+		return
+	}
+	attachAreaFrame(b, &areaFrame{Key: "equipment", Acts: overviewPageActs(b), Tree: equipmentFrameTree(rows, "", b.Lang, "detail")})
 }

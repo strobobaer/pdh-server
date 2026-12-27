@@ -13,7 +13,7 @@ func TestEveryWidgetHasBody(t *testing.T) {
 	for _, d := range widgetDefs {
 		var data any
 		want := ""
-		if strings.HasPrefix(d.Type, "stat_") && d.Type != "stat_plant_state" {
+		if strings.HasPrefix(d.Type, "stat_") && d.Type != "stat_plant_state" && d.Type != "stat_equipment_state" {
 			data, want = statData{Value: "4711", URL: "/x", Color: "green"}, ">4711<"
 		}
 		if d.Type == "stat_due_shifts" { // eigene Darstellung mit zwei Zahlen

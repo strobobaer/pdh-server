@@ -260,6 +260,10 @@ func buildAreasAssigned(b *BaseData, prefs uiAreaPrefs, want string, asg navAssi
 		if def.Key == "anlagen" && b.NewFrame && b.CanViewInfra && b.UserName != "" && !b.IsSystemUser && !b.IsBoardVisit {
 			a.start = overviewPlantsURL
 		}
+		// Betriebsmittel: ebenso (equipment_overview.go)
+		if def.Key == "betriebsmittel" && b.NewFrame && needsEquipment(b) && b.UserName != "" && !b.IsSystemUser && !b.IsBoardVisit {
+			a.start = overviewEquipmentURL
+		}
 		if len(a.Items) > 0 {
 			byKey[def.Key] = a
 		}

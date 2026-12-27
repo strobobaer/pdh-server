@@ -51,7 +51,7 @@ var overviewDefs = func() []WidgetDef {
 var overviewDefaultTypes = map[string][]string{
 	"vorgaenge":  {"stat_faults", "stat_tickets", "stat_maintenance", "stat_my_tasks", "list_faults", "list_mine", "list_downtimes", "list_planned_stops", "list_setups", "list_overhauls"},
 	"anlagen":    {"stat_plant_state", "stat_faults", "stat_tickets", "stat_maintenance", "stat_obligations", "list_plant_hot", "list_downtimes", "list_obligations", "list_faults", "list_planned_stops", "list_chamber_failures", "list_it"},
-	"betriebsmittel": {"stat_obligations", "list_obligations", "quickstart"},
+	"betriebsmittel": {"stat_equipment_state", "list_equipment_hot", "list_equipment_due", "quickstart"},
 	"material":   {"stat_stock", "stat_purchases", "list_stock", "list_purchases", "quickstart"},
 	"messmittel": {"stat_gauges", "list_gauges", "quickstart"},
 	"labor":      {"stat_lab", "list_lab", "quickstart"},
@@ -210,6 +210,11 @@ func (h *Handler) AreaOverviewPage(w http.ResponseWriter, r *http.Request) {
 	if key == overviewUsersKey {
 		label = tr(b.Lang, "Benutzerverwaltung")
 	}
+	// ohne Recht bleibt der Bereich Betriebsmittel leer: wie seine Seiten 403
+	if label == "" && key == "betriebsmittel" && !h.canViewEquipment(r) {
+		http.Error(w, tr(b.Lang, "Keine Berechtigung."), http.StatusForbidden)
+		return
+	}
 	if label == "" { // Bereich ausgeblendet oder leer
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
@@ -229,6 +234,9 @@ func (h *Handler) AreaOverviewPage(w http.ResponseWriter, r *http.Request) {
 		v := buildInfraTree(infraTreeInput{Nodes: nodes, All: nodes, Lang: d.Lang})
 		v.View = "detail"
 		d.InfraFrame = &infraFrame{Page: "overview", Tree: &v}
+	}
+	if key == "betriebsmittel" { // der Gerätebaum bleibt links
+		h.attachEquipmentOverviewFrame(r, &d.BaseData)
 	}
 	h.render(w, "area_overview", d)
 }

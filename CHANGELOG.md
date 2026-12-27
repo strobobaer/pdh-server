@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.461] – 2026-12-27
+
+### Neu
+
+- Der Bereich Betriebsmittel beginnt mit einer Startseite für alle Geräte und Fahrzeuge: überfällige und bald fällige Prüfungen, Geräte mit offenen Vorgängen, auffälligste Geräte und nächste Prüffristen.
+- Dieselben Kacheln gibt es als Widgets für das Dashboard.
+- Die Prüffristen lassen sich auf „Alle Geräte (ohne Maschinen)“ und „in den nächsten 30 Tagen“ filtern.
+
 ## [0.82.459] – 2026-12-27
 
 ### Neu
