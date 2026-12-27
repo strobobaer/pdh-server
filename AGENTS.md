@@ -479,7 +479,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     GAEB, Online-Shop. **Lohnabrechnung nicht.** Gekaufte Leistungskataloge (z. B. KFE) nur einlesen, getrennt von eigenen
     halten und nie an KI geben (Lizenz an der Quelle prüfen).
     **Weitere Wünsche (27.12.):** E-Rechnung, Wartungsverträge, Software-Pflegeverträge, wiederkehrende Rechnungen,
-    Lizenzgebühren; Leistungsstamm auch für IT-Themen und IT-Arbeiten.
+    Lizenzgebühren; Leistungsstamm auch für IT-Themen und IT-Arbeiten. Erster Vorschlag:
+    `docs/superpowers/notes/2026-12-27-shop-leistungsliste-it.md`.
 
 19. **Alles in den neuen Designer** (Anwender 27.12.2026): alles, was heute nur der alte Editor kann (Ableitungen, mehrere Master,
     gesperrte Vorlagen, Prüfen/Freigeben …), zieht um; danach werden die alten Editoren nicht mehr benötigt. Dazu je Vorlagenart
