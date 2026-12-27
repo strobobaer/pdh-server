@@ -728,6 +728,12 @@ func (d *daemon) runUpdateOp(ctx context.Context, j ha.UpdateJob, op, commit str
 	d.mu.Lock()
 	cur, role, term, pa, agent, self := d.commit, d.p.Role, d.p.Term, d.pgActorLocked(), d.up.agent, d.node.ID
 	d.mu.Unlock()
+	// Einspielschutz: Der Lauf fragt vor Tausch und Neustart, ob Auftrag und
+	// Amtszeit noch gelten. Nicht beim Zurückdrehen ohne Neustart – das stellt
+	// nur den laufenden Stand wieder her.
+	if op != ha.OpRollbackNoRestart {
+		ctx = withGuard(ctx, opGuard{Job: j.ID, Term: term, Op: op})
+	}
 	needPG := func() error {
 		if pa == nil {
 			return errors.New("Datenbank-Spiegel nicht eingerichtet")
@@ -768,7 +774,7 @@ func (d *daemon) runUpdateOp(ctx context.Context, j ha.UpdateJob, op, commit str
 			if err := unseal(); err != nil {
 				return err
 			}
-			return agent.Finish(ctx) // in der Vorbereitung gebaut (install_norestart)
+			return installRefusal(agent.Finish(ctx)) // in der Vorbereitung gebaut (install_norestart)
 		}
 		return installRefusal(agent.Install(ctx, commit, false))
 	case ha.OpInstallNoRestart:
@@ -792,7 +798,7 @@ func (d *daemon) runUpdateOp(ctx context.Context, j ha.UpdateJob, op, commit str
 				return fmt.Errorf("Wiedereingliederung fehlgeschlagen: %w", err)
 			}
 		}
-		return agent.Rollback(ctx, commit, noRestart)
+		return installRefusal(agent.Rollback(ctx, commit, noRestart))
 	case ha.OpFreeze:
 		if err := needPG(); err != nil {
 			return err
@@ -815,7 +821,7 @@ func (d *daemon) runUpdateOp(ctx context.Context, j ha.UpdateJob, op, commit str
 			return fmt.Errorf("Neuaufsetzen fehlgeschlagen: %w", err)
 		}
 		if commit != "" && commit != cur {
-			return agent.Install(ctx, commit, false)
+			return installRefusal(agent.Install(ctx, commit, false))
 		}
 		return nil
 	}
@@ -881,7 +887,7 @@ func (e noFaultError) Unwrap() error { return e.error }
 // verweigert (ha.InstallUnchangedMarker, z. B. nicht neuer als der
 // installierte Stand), liegt der Fehler nicht an X.
 func installRefusal(err error) error {
-	if err != nil && ha.InstallUnchanged(err.Error()) {
+	if err != nil && (ha.InstallUnchanged(err.Error()) || ha.InstallGuarded(err.Error())) {
 		return noFaultError{err}
 	}
 	return err

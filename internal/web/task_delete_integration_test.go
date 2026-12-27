@@ -90,7 +90,7 @@ func TestTaskDeleteWaitingBookingIntegration(t *testing.T) {
 		tx, err := e.pool.Begin(e.ctx)
 		e.must(err)
 		defer func() { _ = tx.Rollback(e.ctx) }()
-		_, err = e.h.tasks.DeleteIn(e.ctx, tx, task)
+		_, _, err = e.h.tasks.DeleteIn(e.ctx, tx, task)
 		e.must(err)
 		done := make(chan error, 1)
 		go func() { done <- book() }()

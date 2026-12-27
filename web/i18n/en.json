@@ -7545,6 +7545,8 @@
  "Ohne Haken druckt nur die erste Seite.": "Without the tick only the first page is printed.",
  "Vorlagen in Arbeit": "Templates in progress",
  "Vorlagen mit offenem Entwurf, die du gestalten darfst, und solche in Prüfung, die du freigeben darfst": "Templates with an open draft that you may design, and templates in review that you may release",
+  "Nur den passiven Server auf den Stand dieses Servers bringen?": "Bring only the passive server up to the version of this server?",
+  "Partner nachziehen": "Update partner",
   "Diese Termine wurden von Hand auf einen freien Tag gelegt. Sie bleiben unverändert.": "These dates were set by hand on a non-working day. They stay unchanged.",
   "Der Termin wurde inzwischen geändert – bitte den neuen Stand prüfen.": "The date has been changed in the meantime – please check the current value.",
   "Die Liste ist gekürzt. Angezeigt:": "The list is shortened. Shown:",

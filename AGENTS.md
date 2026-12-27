@@ -426,7 +426,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     offen Browserprüfung und Probe an echtem Linux-Server samt Verbund (Valkey umstellen, `occ`, „serverinfo“). Offen Stufe 3
     (Grafana-Dashboard). Andere Rechner (SNMP) später. Legt das PDH künftig etwas im Zwischenspeicher ab, den Hinweis
     „legt bisher nichts ab“ entfernen (`TestLoadCacheHasNoConsumerYet`).
-13. **Anhänge gelöschter Aufgaben:** beim Löschen vorhandene Anhänge (Zeile und Datei) bleiben liegen.
+13. **Anhänge gelöschter Aufgaben und Projekte:** mit 0.82.449 werden sie mitgelöscht (Zeilen im selben Schritt, Dateien nach dem
+    Commit). Offen: Altbestände aus früheren Löschungen bleiben liegen (kein Aufräumweg; unter `/uploads` als „verwaist“ nur für
+    Administratoren sichtbar). Aufräumen nur mit Zustimmung des Anwenders.
 14. **Übersichtsseite Anlagen und Statistik Trockenkammern** (0.82.440, Migration 494, `plant_overview.go`,
     `chamber_stats.go`): gebaut, offen Browserprüfung (neuer Rahmen, Fiori/Fluent, hell/dunkel, Handy). Dauerregel:
     Ampelzahlen nur über `watchStatsSQL`; Ausfälle je Bauteil = `infra_nok_tickets` ohne verworfene Meldungen.
@@ -439,9 +441,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     `duedate.Hand` und ruft nach dem Anlegen `duedate.Apply` (Wächter `TestDueDateWriters`).
     Planaufträge an freien Tagen stehen an dem Tag nicht am Terminal – so lassen (Anwender 26.12.2026).
 
-16. **Verbund-Update, Fund 26.12.2026:** Wird der Auftrag durch eine Übernahme abgebrochen, baut der Update-Agent trotzdem weiter
-    und startet den inzwischen aktiven Server neu; danach lässt sich der Partner mit demselben Commit nicht nachziehen („schon
-    installiert“). Beides beheben. Auslöser war Überlast: `pdh-server` ist eine VM auf dem Entwicklungsrechner.
+16. **Verbund-Update, Fund 26.12.2026:** mit 0.82.449 behoben (Prüfung vor Einspielen und Neustart, „Partner nachziehen“, Hinweise
+    mit nächstem Schritt). Offen: Probe am Testverbund. **0.82.449 selbst nur mit „Automatik aus“ einspielen** (danach wieder an,
+    kein „Übernahme erzwingen“): der Schutz wirkt erst beim Update danach.
+    Auslöser war Überlast: `pdh-server` ist eine VM auf dem Entwicklungsrechner.
 
 17. **Fehler aus der Browserprüfung** (0.82.448): behoben. Dauerregeln: **kein neues `confirm(`** (`TestNoNewConfirmCalls`) –
     `data-pdh-confirm`, `hx-confirm`, `await pdhConfirm(…)` (`null` = mit Esc geschlossen) oder, wenn die Frage erst beim

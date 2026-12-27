@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.449] – 2026-12-27
+
+### Neu
+- Ausfallschutz: Stehen die beiden Server auf unterschiedlichem Stand, bringt „Partner nachziehen“ nur den passiven Server auf den Stand des aktiven – ohne Rollentausch und ohne Unterbrechung.
+
+### Behoben
+- Wird ein Update durch eine Übernahme oder einen Abbruch beendet, installiert der Server danach nichts mehr und startet nicht neu.
+- Die Meldungen nennen bei unterschiedlichem Stand und bei automatisch eingeschalteter Wartung den nächsten Schritt.
+- Eine durch eine Übernahme abgebrochene Version gilt nicht mehr als fehlerhaft.
+- Beim endgültigen Löschen von Aufgaben und Projekten werden auch ihre Anhänge gelöscht.
+- Wichtig beim Einspielen dieser Version im Verbund: Vorher am aktiven Server „Automatik aus“ wählen und erst nach dem Abschluss wieder einschalten – der neue Schutz wirkt erst ab dem nächsten Update.
+
 ## [0.82.448] – 2026-12-27
 
 ### Behoben

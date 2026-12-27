@@ -69,6 +69,7 @@ type message struct {
 	Wall        time.Time `json:"wall"`
 	HostID      string    `json:"hostid,omitempty"`
 	MaintSeq    uint64    `json:"mseq"`
+	MaintWhy    string    `json:"mwhy,omitempty"` // Grund einer automatisch eingeschalteten Wartung
 	ClusterVer  uint64    `json:"cver"`
 	Sees        []string  `json:"sees,omitempty"`      // Gegenstellen, die der Absender gerade sieht
 	VotedFor    string    `json:"voted_for,omitempty"` // nur Zeuge

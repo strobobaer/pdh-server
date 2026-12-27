@@ -35,6 +35,7 @@ var settingsFormExceptions = map[string]string{
 	"/admin/server-config/ha/command":         "Ausfallschutz: Rollen tauschen bzw. Übernahme erzwingen (mit Bestätigung), Aktion",
 	"/admin/server-config/ha/remove":          "Ausfallschutz: Knoten entfernen, Aktion",
 	"/admin/server-config/ha/faulty-allow":    "Ausfallschutz: fehlerhaften Stand wieder zulassen, Aktion",
+	"/admin/server-config/ha/catch-up":        "Ausfallschutz: passiven Server nachziehen (mit Bestätigung), Aktion",
 	"/admin/server-config/update-window":      "Update-Fenster des Einzelservers: nur „Wieder zulassen“ ist unmarkiert (das Fensterformular trägt data-settings-form)",
 	"/admin/server-config/ha/vip-test":        "Ausfallschutz: Adresse testen (Prüfung, speichert nichts)",
 	"/admin/server-config/ha/hooks-run":       "Ausfallschutz: Skripte jetzt ausführen, Aktion",

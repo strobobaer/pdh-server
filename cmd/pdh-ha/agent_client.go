@@ -139,6 +139,11 @@ type agentUpdateReq struct {
 	Rollback  string `json:"rollback,omitempty"`
 	NoRestart bool   `json:"no_restart,omitempty"`
 	Finish    bool   `json:"finish,omitempty"`
+
+	// Einspielschutz (guard.go); ältere Agenten übergehen die Felder.
+	GuardJob  string `json:"guard_job,omitempty"`
+	GuardTerm uint64 `json:"guard_term,omitempty"`
+	GuardOp   string `json:"guard_op,omitempty"`
 }
 
 func (h *httpAgent) Install(ctx context.Context, commit string, noRestart bool) error {
@@ -240,6 +245,9 @@ func (h *httpAgent) run(ctx context.Context, r agentUpdateReq) error {
 	token := pdhEnv("PDH_UPDATE_AGENT_TOKEN")
 	if token == "" {
 		return errors.New("Token des Update-Agenten fehlt (PDH_UPDATE_AGENT_TOKEN in " + pdhEnvPath() + ")")
+	}
+	if g, ok := guardFrom(ctx); ok {
+		r.GuardJob, r.GuardTerm, r.GuardOp = g.Job, g.Term, g.Op
 	}
 	body, _ := json.Marshal(r)
 	wait := h.wait

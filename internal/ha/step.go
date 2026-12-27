@@ -177,7 +177,7 @@ func (s *stepper) observe() {
 			continue
 		}
 		if o.MaintSeq > s.p.MaintSeq {
-			s.p.Maint, s.p.MaintSeq = o.Maint, o.MaintSeq
+			s.p.Maint, s.p.MaintSeq, s.p.MaintWhy = o.Maint, o.MaintSeq, o.MaintWhy
 		} else if o.MaintSeq == s.p.MaintSeq && o.Maint {
 			s.p.Maint = true // gleicher Stand, verschieden: Wartung gewinnt
 		}
@@ -187,6 +187,7 @@ func (s *stepper) observe() {
 func (s *stepper) setMaint(on bool) {
 	s.p.Maint = on
 	s.p.MaintSeq++
+	s.p.MaintWhy = ""
 }
 
 // takeoverAllowed ist die einzige Stelle, die über eine automatische
@@ -198,6 +199,7 @@ func (s *stepper) takeoverAllowed() bool {
 	ok, reason := Allowed(in)
 	if reason == reasonMaxDay {
 		s.setMaint(true)
+		s.p.MaintWhy = "Zu viele Umschaltungen heute"
 		s.event("alarm", "Zu viele Umschaltungen heute – Automatik aus")
 	}
 	return ok
@@ -475,6 +477,7 @@ func (s *stepper) active() {
 	if pa := in.Partner; seen(pa) && pa.Role == Active && pa.Term == s.p.Term {
 		if !s.p.Maint {
 			s.setMaint(true)
+			s.p.MaintWhy = "Zwei aktive Server mit gleicher Amtszeit"
 			s.event("alarm", "Zwei aktive Server mit gleicher Amtszeit – Automatik aus")
 		}
 		return
@@ -546,6 +549,9 @@ func (s *stepper) unfence() {
 }
 
 func (s *stepper) passiveTrio() {
+	if s.in.RestartHold {
+		return // gleich startet hier ein Dienst neu (Einspielschutz)
+	}
 	in := s.in
 	real := in.Settings.Real()
 	granted := in.VoteGranted
@@ -597,6 +603,9 @@ func (s *stepper) passiveTrio() {
 }
 
 func (s *stepper) passiveDuo() {
+	if s.in.RestartHold {
+		return // gleich startet hier ein Dienst neu (Einspielschutz)
+	}
 	in := s.in
 	// Partner unbekannt (nil) → keine Übernahme; nil zählt nur beim Abschalten als weg.
 	if in.Partner != nil && absent(in.Partner, in.Now, in.Settings.TakeoverDuo) &&
