@@ -492,6 +492,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (Migration 532, `siteplan_*.go`, `pdh-siteplan*.js`); offen Browserprüfung (Zeichnen, Touch, kompakte Auswahl, Widget).
     Stufe 2 Terminal/Kiosk. Sicht: Auswahlbaum plus Stammabteilung eines Administrators (strenger als der Baum).
 
+21. **Schnittstelle zu domainctl** (Entwurf `2026-12-27-domainctl-schnittstelle-design.md`, vom Anwender übergeben 27.12.2026;
+    nicht bestätigt, nichts gebaut): Zustand „Kopie“, Verknüpfung und Schlüssel, `/api/directory/v1`; später Ausfallwarnung
+    und Reservepasswort. Nur fürs PDH zu Hause, Vorgabe aus. Reihenfolge offen.
+
 ### Wartet auf den Anwender
 
 1. Alte Editoren und `label_templates`: Claude testet (automatisch und im Browser an lokaler Testinstanz) und legt eine
