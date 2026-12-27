@@ -377,7 +377,7 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 ### Stand der Umgebungen
 
 - **`main`:** 0.82.455 (Designer Seitenbedingung/Gruppierung, BM-Bestellung mit Min/Max und Übersicht; davor Fälligkeiten Paket 2, KI „Einrichten“ b und c; davor Rückfrage-Umbau, Verbund-Update-Fix, Protokollierung 3, Projektmodus C; davor KI-Zugang „Einrichten“ Teil a, Ansichtsrechte-Folge, Designer D2-Rest, Löschsperre Wartungsaufträge; davor Fälligkeiten an Arbeitstagen Teil 1; davor Serverauslastung Stufe 2; davor Ansichtsrechte mit Abteilungsebene; davor Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
-- **`pipi`** (10.10.0.3, produktiv): 0.82.428 (26.12.2026). Domain ist **pipi.online** (`pipi.online`,
+- **`pipi`** (10.10.0.3, produktiv): 0.82.455 (27.12.2026, Angabe Anwender). Domain ist **pipi.online** (`pipi.online`,
   `muss.pipi.online`, `home.pipi.online` zeigen das PDH).
 - **Testverbund** (`pdh`, `pdh-server`, Zeuge): 0.82.455 (27.12.2026), `pdh` aktiv, Automatik an.
 - **10.10.0.202:** durch `pipi` abgelöst, als Rückweg gestoppt; ändert nur der Anwender.
