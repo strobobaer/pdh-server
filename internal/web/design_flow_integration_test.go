@@ -34,40 +34,18 @@ func flowRouter(e *protoEnv) func(uid, method, target string, form url.Values) *
 	}
 }
 
-// flowCleanup räumt das vom Test angelegte Dokument samt freigegebenen Revisionen weg.
+// flowCleanup räumt das vom Test angelegte Dokument samt freigegebenen Revisionen weg (die Revisionen folgen dem
+// Dokument; einzeln nacheinander, weil ALTER TABLE nicht mit offenen Prüfungen in einer Transaktion geht).
 func (e *protoEnv) flowCleanup(id string) {
 	e.t.Cleanup(func() {
 		bg := context.Background()
-		tx, err := e.pool.Begin(bg)
-		if err != nil {
-			return
+		_, _ = e.pool.Exec(bg, `ALTER TABLE document_revisions DISABLE TRIGGER USER`)
+		_, _ = e.pool.Exec(bg, `ALTER TABLE documents DISABLE TRIGGER USER`)
+		if _, err := e.pool.Exec(bg, `DELETE FROM documents WHERE id = $1::uuid`, id); err != nil {
+			e.t.Log("aufräumen:", err)
 		}
-		defer tx.Rollback(bg) //nolint:errcheck // nach Commit wirkungslos
-		for _, q := range []string{
-			`ALTER TABLE document_revisions DISABLE TRIGGER USER`,
-			`ALTER TABLE documents DISABLE TRIGGER USER`,
-		} {
-			if _, err := tx.Exec(bg, q); err != nil {
-				return
-			}
-		}
-		for _, q := range []string{
-			`DELETE FROM document_revisions WHERE document_id = $1::uuid`,
-			`DELETE FROM documents WHERE id = $1::uuid`,
-		} {
-			if _, err := tx.Exec(bg, q, id); err != nil {
-				return
-			}
-		}
-		for _, q := range []string{
-			`ALTER TABLE document_revisions ENABLE TRIGGER USER`,
-			`ALTER TABLE documents ENABLE TRIGGER USER`,
-		} {
-			if _, err := tx.Exec(bg, q); err != nil {
-				return
-			}
-		}
-		_ = tx.Commit(bg)
+		_, _ = e.pool.Exec(bg, `ALTER TABLE documents ENABLE TRIGGER USER`)
+		_, _ = e.pool.Exec(bg, `ALTER TABLE document_revisions ENABLE TRIGGER USER`)
 	})
 }
 
@@ -287,4 +265,72 @@ func TestDesignNewButton(t *testing.T) {
 	if body := page(viewer, "/design?neu=1"); strings.Contains(body, `action="/documents"`) {
 		t.Error("ohne Recht darf es kein Formular geben")
 	}
+}
+
+func TestDesignFlowPanel(t *testing.T) {
+	e := newProtoEnv(t)
+	e.must(os.Chdir(e.cwd + "/../.."))
+	author := e.person("fpa", "", flowPerms()...)
+	second := e.person("fpb", "", flowPerms()...)
+	reader := e.person("fpl", "", "design.view", "forms.view")
+	classic := e.person("fpk", "", flowPerms()...)
+	e.exec(`UPDATE users SET ui_frame = 'new' WHERE id = ANY($1::uuid[])`, []string{author, second, reader})
+	e.exec(`UPDATE users SET ui_frame = 'classic' WHERE id = $1::uuid`, classic)
+	e.warm()
+	id := e.flowDoc(author)
+	do := flowRouter(e)
+	page := func(uid string) string {
+		t.Helper()
+		w := do(uid, "GET", "/design?art="+string(document.KindFormWork)+"&doc="+id, nil)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%d %.200s", w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	check := func(step, uid string, want, not []string) {
+		t.Helper()
+		body := page(uid)
+		for _, s := range want {
+			if !strings.Contains(body, s) {
+				t.Errorf("%s: %q fehlt", step, s)
+			}
+		}
+		for _, s := range not {
+			if strings.Contains(body, s) {
+				t.Errorf("%s: %q darf nicht da sein", step, s)
+			}
+		}
+	}
+	base := "/documents/" + id + "/revisions/"
+	form := func(rev, action string) string { return `action="` + base + rev + "/" + action + `"` }
+	band := func(rev, action string) string { return `action="` + base + rev + "/" + action + `?back=design"` }
+
+	check("Entwurf", author, []string{form("1", "submit"), band("1", "submit"), `name="back" value="design"`, "Zur Prüfung"},
+		[]string{base + "1/delete", base + "1/release"})
+	check("Entwurf ohne Recht", reader, []string{`aria-label="Zur Prüfung – `, "Formulare erstellen"}, []string{base + "1/submit"})
+	check("klassisch", classic, nil, []string{base + "1/submit"})
+
+	flowBack(t, "einreichen", do(author, "POST", base+"1/submit", url.Values{"back": {"design"}}), id, "msg")
+	fp := e.revFP(id, 1)
+	check("Prüfung", second, []string{form("1", "release"), `name="fp" value="` + fp + `"`, form("1", "return"), `name="grund"`,
+		base + "1/preview.pdf", `href="#dw-release"`, `href="#dw-return"`, `data-pdh-confirm="Revision freigeben?`}, []string{base + "1/submit"})
+	check("Vier-Augen", author, []string{"Eine zweite Person muss sie freigeben.", `aria-label="Freigeben – `, form("1", "return")},
+		[]string{form("1", "release"), `href="#dw-release"`})
+	check("Prüfung ohne Recht", reader, []string{`aria-label="Freigeben – `, `aria-label="Zurückgeben – `, "Formulare freigeben"},
+		[]string{form("1", "release"), form("1", "return")})
+
+	flowBack(t, "zurückgeben", do(second, "POST", base+"1/return", url.Values{"back": {"design"}, "grund": {"Logo fehlt ganz"}}), id, "msg")
+	check("zurückgegeben", author, []string{"Logo fehlt ganz", form("1", "submit")}, nil)
+
+	flowBack(t, "einreichen", do(author, "POST", base+"1/submit", url.Values{"back": {"design"}}), id, "msg")
+	flowBack(t, "freigeben", do(second, "POST", base+"1/release", url.Values{"back": {"design"}, "fp": {e.revFP(id, 1)}}), id, "msg")
+	check("freigegeben", author, []string{"Revisionen"}, []string{base + "1/submit", `id="dw-flow"`})
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	defer tx.Rollback(e.ctx) //nolint:errcheck // nach Commit wirkungslos
+	_, err = e.h.docStore().NewRevision(e.ctx, tx, id, "Änderung", document.Actor{ID: author, Name: "T"})
+	e.must(err)
+	e.must(tx.Commit(e.ctx))
+	check("Revision 2", author, []string{form("2", "delete"), band("2", "delete"), `data-pdh-confirm="Diesen Entwurf wirklich löschen?"`,
+		`data-ribbon-confirm="Diesen Entwurf wirklich löschen?"`, "Entwurf löschen"}, nil)
 }

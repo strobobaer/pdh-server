@@ -398,20 +398,10 @@ func (h *Handler) documentDetail(w http.ResponseWriter, r *http.Request, doc *do
 		for _, p := range rev.Def.Pages {
 			row.Objects += len(p.Body)
 		}
-		okEdit, _ := h.docCan(r, doc, dactEdit)
-		switch rev.State {
-		case document.StateDraft:
-			row.CanEdit = okEdit
-			row.CanSubmit = okEdit
-			row.CanDelete = okEdit && rev.Rev > 1
-		case document.StateReview:
-			row.CanReturn, _ = h.docCan(r, doc, dactRelease)
-			row.CanRelease = false
-			if why, _ := h.releaseDenied(r, doc, rev); why == "" {
-				row.CanRelease = true
-			} else {
-				row.WhyRelease = tr(d.Lang, why)
-			}
+		f := h.docRevFlags(r, doc, rev)
+		row.CanEdit, row.CanSubmit, row.CanDelete, row.CanReturn, row.CanRelease = f.CanEdit, f.CanSubmit, f.CanDelete, f.CanReturn, f.CanRelease
+		if f.WhyRelease != "" {
+			row.WhyRelease = tr(d.Lang, f.WhyRelease)
 		}
 		d.Revs = append(d.Revs, row)
 	}
@@ -421,6 +411,26 @@ func (h *Handler) documentDetail(w http.ResponseWriter, r *http.Request, doc *do
 	}
 	h.docInheritDetail(r, doc, &d)
 	h.render(w, "document_detail", d)
+}
+
+// docRevFlags: was die Person mit dieser Revision tun darf; WhyRelease: warum nicht freigeben (deutsch, nur in Prüfung).
+type docRevFlags struct {
+	CanEdit, CanSubmit, CanDelete, CanReturn, CanRelease bool
+	WhyRelease                                           string
+}
+
+// docRevFlags: die eine Stelle für die Knöpfe einer Revision (Seite des Dokuments und Design-Arbeitsplatz).
+func (h *Handler) docRevFlags(r *http.Request, doc *document.Document, rev *document.Revision) (f docRevFlags) {
+	switch rev.State {
+	case document.StateDraft:
+		ok, _ := h.docCan(r, doc, dactEdit)
+		f.CanEdit, f.CanSubmit, f.CanDelete = ok, ok, ok && rev.Rev > 1
+	case document.StateReview:
+		f.CanReturn, _ = h.docCan(r, doc, dactRelease)
+		f.WhyRelease, _ = h.releaseDenied(r, doc, rev)
+		f.CanRelease = f.WhyRelease == ""
+	}
+	return f
 }
 
 // docOKText: Meldung nach einer Aktion an einem Dokument (Parameter „ok“ bzw. im Design-Arbeitsplatz „msg“).

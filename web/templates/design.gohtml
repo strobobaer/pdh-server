@@ -39,6 +39,37 @@
         <dt>{{t "Abteilung"}}</dt><dd>{{.Dept}}</dd>
         <dt>{{t "Stand"}}</dt><dd>{{.State}} · {{t "Revision"}} {{.Rev}}</dd>
       </dl>
+      {{with .Flow}}
+      <div class="dw-flow" id="dw-flow">
+        {{if eq .State "draft"}}
+          {{if .ReturnNote}}<p class="rec-msg err" role="status">{{t "Zurückgegeben"}}: {{.ReturnNote}}</p>{{end}}
+          <div class="dw-acts">
+            {{if .CanSubmit}}<form method="post" action="/documents/{{$.Sel.ID}}/revisions/{{.Rev}}/submit" data-band-action>
+              <input type="hidden" name="back" value="design">
+              <button class="btn btn-small" type="submit"><i class="ti ti-send" aria-hidden="true"></i> {{t "Zur Prüfung"}}</button>
+            </form>{{end}}
+            {{if .CanDelete}}<form method="post" action="/documents/{{$.Sel.ID}}/revisions/{{.Rev}}/delete" data-band-action data-pdh-confirm="{{t "Diesen Entwurf wirklich löschen?"}}" data-pdh-confirm-ok="{{t "Löschen"}}" data-pdh-confirm-danger="1">
+              <input type="hidden" name="back" value="design">
+              <button class="btn btn-small btn-danger" type="submit"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Entwurf löschen"}}</button>
+            </form>{{end}}
+          </div>
+        {{else}}
+          <div class="dw-acts">
+            {{if .PreviewURL}}<a class="btn btn-small" href="{{.PreviewURL}}" target="_blank" rel="noopener"><i class="ti ti-eye" aria-hidden="true"></i> {{t "Vorschau"}}</a>{{end}}
+            {{if .CanRelease}}<form id="dw-release" method="post" action="/documents/{{$.Sel.ID}}/revisions/{{.Rev}}/release" data-band-action data-pdh-confirm="{{t "Revision freigeben? Danach ist sie unveränderlich."}}">
+              <input type="hidden" name="back" value="design"><input type="hidden" name="fp" value="{{.Fingerprint}}">
+              <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-check" aria-hidden="true"></i> {{t "Freigeben"}}</button>
+            </form>{{end}}
+          </div>
+          {{if .CanReturn}}<form id="dw-return" class="dw-pop dw-acts" method="post" action="/documents/{{$.Sel.ID}}/revisions/{{.Rev}}/return" data-band-action>
+            <input type="hidden" name="back" value="design">
+            <input class="form-input" type="text" name="grund" required maxlength="500" placeholder="{{t "Grund"}}" aria-label="{{t "Grund"}}">
+            <button class="btn btn-small" type="submit"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Zurückgeben"}}</button>
+          </form>{{end}}
+        {{end}}
+        {{if .Why}}<p class="dw-why">{{.Why}}</p>{{end}}
+      </div>
+      {{end}}
       <div class="dw-acts">
         {{if .Edit}}<a class="btn btn-small btn-primary" href="{{.Edit}}">{{if $.NewFrame}}<i class="ti ti-edit"></i> {{t "Bearbeiten"}}{{else}}<i class="ti ti-pencil"></i> {{t "Im Designer öffnen"}}{{end}}</a>{{end}}
         {{if .NewDraft}}<form method="POST" action="/design/d/{{.ID}}/draft"><button type="submit" class="btn btn-small btn-primary"><i class="ti ti-edit"></i> {{t "Bearbeiten"}}</button></form>{{end}}

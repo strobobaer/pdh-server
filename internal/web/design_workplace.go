@@ -94,6 +94,45 @@ type designDocRow struct {
 	NewDraft                                      bool             // „Bearbeiten“ legt zuerst eine Revision an (design_draft.go)
 	Revisions                                     string           // Seite mit Revisionen, Prüfen und Freigeben
 	Label                                         *designLabelActs // Aktionen der gewählten Etikettenvorlage (neuer Rahmen)
+	Flow                                          *designFlow      // Prüfen und Freigeben der offenen Revision (gewählte Vorlage, neuer Rahmen)
+}
+
+// designFlow: die offene Revision der gewählten Vorlage. Why: Grund (übersetzt), warum die nächste Aktion nicht geht.
+type designFlow struct {
+	Rev                                             int
+	State, Fingerprint, PreviewURL, ReturnNote, Why string
+	docRevFlags
+}
+
+// designFlowFor: nil ohne offene Revision und bei Arten ohne Prüfung (Etiketten, Folien).
+func (h *Handler) designFlowFor(r *http.Request, doc *document.Document) *designFlow {
+	kind := document.Kind(doc.Kind)
+	info, ok := document.Info(kind)
+	if !ok || !info.ReleaseRequired || document.IsLabel(kind) || kind == document.KindSlide || doc.OpenRev == 0 {
+		return nil
+	}
+	rev, err := h.docStore().Revision(r.Context(), h.db, doc.ID, doc.OpenRev)
+	if err != nil {
+		componentLog("design").Error().Err(err).Str("dokument", doc.ID).Msg("offene revision laden")
+		return nil
+	}
+	lang := h.requestLang(r)
+	f := &designFlow{Rev: rev.Rev, State: rev.State, Fingerprint: rev.Fingerprint, ReturnNote: rev.ReturnNote}
+	// Die Aktionen laufen über /documents: ohne Leserecht dort gibt es das Dokument nicht.
+	if !h.formsHas(r, permFormsView, doc) {
+		f.Why = tr(lang, "Dir fehlt das Recht „Formulare lesen und verwenden“.")
+		return f
+	}
+	f.docRevFlags = h.docRevFlags(r, doc, rev)
+	f.PreviewURL = "/documents/" + doc.ID + "/revisions/" + strconv.Itoa(rev.Rev) + "/preview.pdf"
+	switch {
+	case rev.State == document.StateDraft && !f.CanSubmit:
+		_, why := h.docCan(r, doc, dactEdit)
+		f.Why = tr(lang, why)
+	case rev.State == document.StateReview && !f.CanRelease:
+		f.Why = tr(lang, f.WhyRelease)
+	}
+	return f
 }
 
 // designLabelActs: was die Person im Arbeitsplatz mit Etikettenvorlagen tun darf (Aktionen der Liste /labels/designer).
@@ -255,6 +294,7 @@ func (h *Handler) DesignWorkplace(w http.ResponseWriter, r *http.Request) {
 				c.Revisions = "/documents/" + doc.ID // Revisionen, Prüfen und Freigeben
 			}
 			if d.NewFrame {
+				c.Flow = h.designFlowFor(r, doc)
 				c.Label = h.designLabelActions(r, document.Kind(doc.Kind), doc)
 			}
 			d.Sel = &c
@@ -447,14 +487,14 @@ func designPageActs(b *BaseData, d *designPageData, detail bool) pageActs {
 			doc = append(doc, ribbonItem{Key: "design-open", Label: l("Bearbeiten"), Icon: "ti-edit", Post: "/design/d/" + d.Sel.ID + "/draft", Primary: true,
 				Tip: l("Legt eine neue Revision an und öffnet sie im Designer")})
 		}
-		if d.Sel.Revisions != "" {
-			doc = append(doc, ribbonItem{Key: "design-revisions", Label: l("Freigabe"), Icon: "ti-versions", Href: d.Sel.Revisions, Tip: l("Revisionen, Prüfen und Freigeben")})
-		}
 		if d.Sel.Old != "" {
 			doc = append(doc, ribbonItem{Key: "design-old", Label: l("Alter Editor"), Icon: "ti-table", Href: d.Sel.Old, Tip: l("Dieses Dokument im bisherigen Editor öffnen")})
 		}
 		if len(doc) > 0 {
 			acts.Band = append(acts.Band, ribbonGroup{Label: l("Dokument"), Items: doc})
+		}
+		if d.Sel.Revisions != "" {
+			acts.Band = append(acts.Band, ribbonGroup{Label: l("Freigabe"), Items: designFlowItems(b, d.Sel)})
 		}
 	}
 	if d != nil && d.Mig != nil { // Bestandsübernahme und Schalter „Alte Editoren ausblenden“ (Karte in der Mitte)
@@ -463,6 +503,34 @@ func designPageActs(b *BaseData, d *designPageData, detail bool) pageActs {
 	}
 	acts.Band = append(acts.Band, ribbonGroup{Label: l("Alte Editoren"), Items: []ribbonItem{forms, labels, slides}})
 	return acts
+}
+
+// designFlowItems: die Tasten der Gruppe „Freigabe“. Freigeben und Zurückgeben springen zum Formular in der Mitte (Stand
+// bzw. Grund); ohne Recht sind sie grau mit Grund.
+func designFlowItems(b *BaseData, sel *designDocRow) []ribbonItem {
+	l := func(s string) string { return tr(b.Lang, s) }
+	var out []ribbonItem
+	if f := sel.Flow; f != nil {
+		post := "/documents/" + sel.ID + "/revisions/" + strconv.Itoa(f.Rev) + "/"
+		item := func(can bool, it ribbonItem) {
+			if !can {
+				it = ribbonItem{Key: it.Key, Label: it.Label, Icon: it.Icon, Why: f.Why}
+			}
+			out = append(out, it)
+		}
+		switch f.State {
+		case document.StateDraft:
+			item(f.CanSubmit, ribbonItem{Key: "design-submit", Label: l("Zur Prüfung"), Icon: "ti-send", Post: post + "submit?back=design"})
+			if f.Rev > 1 {
+				item(f.CanDelete, ribbonItem{Key: "design-delete-draft", Label: l("Entwurf löschen"), Icon: "ti-trash", Post: post + "delete?back=design",
+					Confirm: l("Diesen Entwurf wirklich löschen?")})
+			}
+		case document.StateReview:
+			item(f.CanRelease, ribbonItem{Key: "design-release", Label: l("Freigeben"), Icon: "ti-check", Href: "#dw-release"})
+			item(f.CanReturn, ribbonItem{Key: "design-return", Label: l("Zurückgeben"), Icon: "ti-arrow-back-up", Href: "#dw-return"})
+		}
+	}
+	return append(out, ribbonItem{Key: "design-revisions", Label: l("Revisionen"), Icon: "ti-versions", Href: sel.Revisions, Tip: l("Revisionen, Prüfen und Freigeben")})
 }
 
 // designSample: das Beispieldokument der Prüfseite – eine Folie mit Text (Absätze, Farben, Schrift), Kasten und Linie. Es
