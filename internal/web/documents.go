@@ -335,12 +335,7 @@ func (h *Handler) documentDetail(w http.ResponseWriter, r *http.Request, doc *do
 	if d.Dept == "" {
 		d.Dept = tr(d.Lang, "Alle Abteilungen")
 	}
-	d.Msg = tr(d.Lang, map[string]string{"created": "Dokument angelegt.", "rev": "Neue Revision angelegt.",
-		"submitted": "Zur Prüfung eingereicht.", "returned": "Zurück an den Entwurf gegeben.", "reviewed": "Als geprüft vermerkt.",
-		"released": "Freigegeben.", "derived": "Ableitung angelegt. Sie beginnt mit dem Inhalt der Firmenvorlage.",
-		"published": "Gespeichert.", "default": "Standardvorlage gesetzt.", "excreq": "Ausnahme beantragt.",
-		"excgranted": "Ausnahme genehmigt.", "excdenied": "Antrag abgelehnt.", "excrevoked": "Ausnahme zurückgenommen.",
-		"basechecked": "Die Ableitung passt zur Firmenvorlage.", "deleted": "Entwurf gelöscht."}[r.URL.Query().Get("ok")])
+	d.Msg = tr(d.Lang, docOKText[r.URL.Query().Get("ok")])
 	revs, err := h.docStore().Revisions(ctx, h.db, doc.ID)
 	if err != nil {
 		d.Err = h.docMsg(r, err)
@@ -396,6 +391,23 @@ func (h *Handler) documentDetail(w http.ResponseWriter, r *http.Request, doc *do
 	h.render(w, "document_detail", d)
 }
 
+// docOKText: Meldung nach einer Aktion an einem Dokument (Parameter „ok“ bzw. im Design-Arbeitsplatz „msg“).
+var docOKText = map[string]string{"created": "Dokument angelegt.", "rev": "Neue Revision angelegt.",
+	"submitted": "Zur Prüfung eingereicht.", "returned": "Zurück an den Entwurf gegeben.", "reviewed": "Als geprüft vermerkt.",
+	"released": "Freigegeben.", "derived": "Ableitung angelegt. Sie beginnt mit dem Inhalt der Firmenvorlage.",
+	"published": "Gespeichert.", "default": "Standardvorlage gesetzt.", "excreq": "Ausnahme beantragt.",
+	"excgranted": "Ausnahme genehmigt.", "excdenied": "Antrag abgelehnt.", "excrevoked": "Ausnahme zurückgenommen.",
+	"basechecked": "Die Ableitung passt zur Firmenvorlage.", "deleted": "Entwurf gelöscht."}
+
+// designBack: wohin eine Aktion aus dem Design-Arbeitsplatz (back=design) zurückführt. Jeder andere Wert gilt nicht,
+// die Adresse baut immer das PDH.
+func designBack(r *http.Request, doc *document.Document) (string, bool) {
+	if r.FormValue("back") != "design" {
+		return "", false
+	}
+	return designLink(doc.Kind, doc.ID), true
+}
+
 // revisionAction: gemeinsamer Rahmen der Revisions-Aktionen (Dokument laden, Revision lesen, Transaktion).
 func (h *Handler) revisionAction(w http.ResponseWriter, r *http.Request, okCode string,
 	run func(tx pgx.Tx, doc *document.Document, rev *document.Revision) error, after ...func(doc *document.Document, rev *document.Revision)) {
@@ -416,23 +428,35 @@ func (h *Handler) revisionAction(w http.ResponseWriter, r *http.Request, okCode 
 		return
 	}
 	defer tx.Rollback(r.Context())
+	back, fromDesign := designBack(r, doc)
+	fail := func(msg string) {
+		if fromDesign {
+			http.Redirect(w, r, back+"&"+url.Values{"err": {tr(h.requestLang(r), msg)}}.Encode(), http.StatusSeeOther)
+			return
+		}
+		h.documentDetail(w, r, doc, msg)
+	}
 	if err := run(tx, doc, rev); err != nil {
 		var refusal protoRefusal
 		if errors.As(err, &refusal) {
-			h.documentDetail(w, r, doc, tr(h.requestLang(r), string(refusal)))
+			fail(tr(h.requestLang(r), string(refusal)))
 			return
 		}
-		h.documentDetail(w, r, doc, h.docMsg(r, err))
+		fail(h.docMsg(r, err))
 		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {
-		h.documentDetail(w, r, doc, h.docMsg(r, err))
+		fail(h.docMsg(r, err))
 		return
 	}
 	for _, f := range after {
 		f(doc, rev)
 	}
-	http.Redirect(w, r, "/documents/"+doc.ID+"?ok="+url.QueryEscape(okCode), http.StatusSeeOther)
+	to := "/documents/" + doc.ID + "?ok=" + url.QueryEscape(okCode)
+	if fromDesign {
+		to = back + "&" + url.Values{"msg": {tr(h.requestLang(r), docOKText[okCode])}}.Encode()
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
 }
 
 func (h *Handler) docDeny(r *http.Request, doc *document.Document, action string) error {
