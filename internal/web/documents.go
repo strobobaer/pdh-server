@@ -272,8 +272,8 @@ func (h *Handler) DocumentCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	def := document.Definition{Format: document.A4Portrait, Pages: []document.Page{{}}}
-	if sd, ok := document.DefaultDefinition(kind); ok {
-		def = sd // Schichtplan und Mail starten mit der mitgelieferten Fassung
+	if sd, ok := document.StartDefinition(kind); ok {
+		def = sd // mit der mitgelieferten Fassung, sonst ließe sich die Vorlage nicht bearbeiten
 	}
 	tx, err := h.db.Begin(r.Context())
 	if err != nil {
@@ -773,5 +773,8 @@ func (h *Handler) StartDocuments(ctx context.Context) {
 	}
 	if err := h.EnsureLabelDocuments(ctx); err != nil {
 		componentLog("formulare").Error().Err(err).Msg("etikettenvorlagen übernehmen")
+	}
+	if _, err := document.RepairEmptyDrafts(ctx, h.docStore()); err != nil {
+		componentLog("formulare").Error().Err(err).Msg("leere entwürfe ergänzen")
 	}
 }
