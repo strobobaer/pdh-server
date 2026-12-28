@@ -17,7 +17,7 @@ func TestEquipmentArea(t *testing.T) {
 	if at < 0 || at+1 >= len(navAreaDefs) || navAreaDefs[at+1].Key != "betriebsmittel" {
 		t.Fatalf("Bereich „Betriebsmittel“ fehlt nach „Anlagen“")
 	}
-	if got := strings.Join(navAreaDefs[at+1].Items, ","); got != "equipment,equipment-deadlines" {
+	if got := strings.Join(navAreaDefs[at+1].Items, ","); got != "equipment,equipment-capture,equipment-readings,equipment-deadlines" {
 		t.Errorf("Seiten des Bereichs: %s", got)
 	}
 	if maxNavAreas != 13 {
@@ -42,7 +42,7 @@ func TestEquipmentArea(t *testing.T) {
 			t.Errorf("Bereich %s verändert: %+v", a.Key, got.Areas[i])
 		}
 	}
-	if last := got.Areas[12]; last.Key != "betriebsmittel" || strings.Join(last.Items, ",") != "equipment,equipment-deadlines" {
+	if last := got.Areas[12]; last.Key != "betriebsmittel" || strings.Join(last.Items, ",") != "equipment,equipment-capture,equipment-readings,equipment-deadlines" {
 		t.Errorf("neuer Bereich: %+v", last)
 	}
 }

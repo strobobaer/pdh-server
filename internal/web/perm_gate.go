@@ -902,6 +902,8 @@ var gateRules = []gateRule{
 	gr(wPost, permReadings, "", false, `^/readings/import/(?:preview|apply)$`),
 	// Tanken (fuel_web.go): Recht „Anlagenwerte eintragen“ oder „Infrastruktur bearbeiten“ irgendwo; je Anlage prüft der Handler (mayEnterReadings)
 	gr(wPost, permReadings, "", false, `^/infrastructure`+gID+`/fuel$`),
+	// Betriebsmittel „Erfassen“ und „Erfasste Werte“ (equipment_capture.go, equipment_readings.go): Recht irgendwo; das Gerät prüft der Handler
+	gr(wPost, permReadings, "", false, `^/betriebsmittel/(?:erfassen|werte`+gID+`/ungueltig)$`),
 	gr(wPost, "infrastructure.admin", "infrastructure", false, `^/infrastructure`+gID+`/obligations`+gID+`/delete$`), // zweite Sperre neben dem Handler (obligationAccess)
 	gr(wPost, "inventory.edit", "storage", false, `^/storage`+gID+`/move$`),
 	gr(wPost, permCompanyEdit, "", false, `^/infrastructure/company(/fiscal)?$`), // überall: canEditCompany
