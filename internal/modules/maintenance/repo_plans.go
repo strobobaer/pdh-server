@@ -262,12 +262,6 @@ func (r *Repository) createPlan(ctx context.Context, in *PlanInput, userID, copy
 	}
 	in.Assignees = assignees.Reconcile(nil, in.Assignees, in.AssignedTo)
 	in.AssignedTo = assignees.Main(in.Assignees, in.AssignedTo)
-	if in.Assignees != nil {
-		// vor dem Anlegen: danach stünde die Hauptperson schon in der Liste und gälte als Bestand
-		if _, err := assignees.Check(ctx, r.db, in.Assignees); err != nil {
-			return "", assigneeErr(err)
-		}
-	}
 	next := dayStart(time.Now())
 	if d, err := time.ParseInLocation("2006-01-02", in.NextDueAt, time.Local); err == nil {
 		next = d
@@ -278,6 +272,22 @@ func (r *Repository) createPlan(ctx context.Context, in *PlanInput, userID, copy
 		return "", err
 	}
 	defer tx.Rollback(ctx)
+	if in.Assignees != nil {
+		// vor dem Anlegen: danach stünde die Hauptperson schon in der Liste und gälte als Bestand. Die
+		// Sperre hält ein gleichzeitiges Deaktivieren bis zum Speichern auf.
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id::text = ANY($1::text[]) ORDER BY id FOR SHARE`, []string(in.Assignees)); err != nil {
+			return "", err
+		}
+		if _, err := assignees.Check(ctx, tx, in.Assignees); err != nil {
+			return "", assigneeErr(err)
+		}
+	}
+	if copyOf != "" {
+		// Hauptperson und weitere Zuständige aus demselben Stand der Vorlage
+		if err := tx.QueryRow(ctx, `SELECT assigned_to::text FROM maintenance_plans WHERE id = $1::uuid FOR SHARE`, copyOf).Scan(&in.AssignedTo); err != nil {
+			return "", err
+		}
+	}
 	var id string
 	err = tx.QueryRow(ctx, `
 		INSERT INTO maintenance_plans (name, description, type, infrastructure_id, interval_type, interval_days,
