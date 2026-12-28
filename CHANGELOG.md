@@ -22,10 +22,10 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Geändert
 - Schließt die KI einen Vorgang ab, gilt der Abschluss sofort; die Arbeitszeit dazu wartet jetzt auf deine Bestätigung im PDH.
-- Läuft auf dem Vorgang noch deine Zeit oder wartet noch eine Entnahme, schließt die KI ihn nicht ab.
+- Läuft auf dem Vorgang noch deine Zeit, wartet noch eine Entnahme oder ist noch Material reserviert, schließt die KI ihn nicht ab.
 
 ### Behoben
-- Reserviertes Material wurde beim Abschluss über die KI ohne Nachfrage verbraucht. Die KI nennt es jetzt vorher und fragt.
+- Reserviertes Material wurde beim Abschluss über die KI ohne Nachfrage verbraucht. Jetzt schließt die KI einen Vorgang mit reserviertem Material nicht ab, sondern nennt die Teile und den Link; verbraucht wird es nur, wenn du selbst im PDH abschließt.
 
 ### Sicherheit
 - Die drei Bereiche sind nach dem Update ausgeschaltet. Einschalten kann sie nur die Verwaltung des KI-Zugangs; am Schalter „Zeiten“ steht ein Hinweis zu Datenschutz und Betriebsrat.

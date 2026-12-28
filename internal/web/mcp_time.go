@@ -591,6 +591,7 @@ func init() {
 }
 
 var (
+	mcpNoPartsArg = map[string]any{"type": "boolean", "description": "kein Material verwendet, oder es ist schon als Entnahme gebucht (nur wenn die Person das sagt). Ist am Vorgang noch Material reserviert, schließt nur die Person im PDH ab"}
 	mcpMinutesArg = map[string]any{"type": "integer", "description": "Arbeitszeit in Minuten; 0, wenn sie schon gebucht oder vorgeschlagen ist"}
 	mcpStartArg   = map[string]any{"type": "string", "description": "Beginn der Arbeitszeit JJJJ-MM-TTTHH:MM (Ortszeit); ohne Angabe endet sie jetzt"}
 )

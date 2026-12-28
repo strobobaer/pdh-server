@@ -7,7 +7,7 @@ Version vorläufig 0.82.486, Migrationen 553–555 (556 bleibt Reserve). Je Schr
 
 | Nr. | Inhalt | Dateien |
 |---|---|---|
-| 1 | **Paket 0:** Reservierungen vor dem Abschluss nennen, `use_reserved`; „kein Material“ und Reservierung schließen sich aus | `mcp_work.go` |
+| 1 | **Paket 0:** Reservierungen vor dem Abschluss nennen; ist Material reserviert, schließt nur ein Mensch im PDH ab (`inventory.KeepReserved`) | `mcp_work.go` |
 | 2 | **Grundlage:** drei Rechte (Migration 553), Schalter je Bereich (`mcp.area.*`, ab Werk aus), Hinweis am Schalter „Zeiten“, Aufruf bei „aus“ nennt den Schalter, `request_id` je Werkzeug als Pflicht möglich | `mcp_areas.go`, `mcp.go`, `mcp_registry.go`, `mcp_access.gohtml`, `hierarchy.go`, `twofa.go` |
 | 3 | **Paket 1 Wartung:** `get_record` mit Checkliste, Reservierungen, Prüfpflicht und `stand`; `maint_create`, `maint_update`, `maint_steps`, `maint_action`, `maint_finish` | `mcp_maint.go`, `maintenance/steps.go` |
 | 4 | **Vorschlagsweg:** Arten `time` und `stock` (Migration 554: `token_id`), 24 Stunden, Bestätigungsseite, `POST /ki-vorschlag/{id}/buchen`, Verwerfen, Liste, Benachrichtigung | `mcp_booking.go`, `mcp_booking.gohtml` |

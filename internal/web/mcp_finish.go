@@ -11,11 +11,14 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+
+	"pdh/internal/modules/inventory"
 )
 
 // Abschließen über den KI-Zugang – für work_finish und maint_finish derselbe Weg: der Assistent im
-// Web (CompletionWeb). Reserviertes Material wird beim Abschluss zu einer bleibenden Buchung; die
-// Person muss es vorher gehört haben (use_reserved, gebunden an den „stand“).
+// Web (CompletionWeb). Reserviertes Material würde beim Abschluss zu einer bleibenden Buchung; die bestätigt
+// immer ein Mensch im PDH. Deshalb schließt die KI einen Vorgang mit Reservierungen nicht ab – geprüft vorher,
+// damit nichts geschrieben wird, und noch einmal in der Abschluss-Transaktion (inventory.KeepReserved).
 
 // mcpRecorder: nimmt die Antwort des Abschluss-Assistenten entgegen.
 type mcpRecorder struct {
@@ -50,7 +53,7 @@ func (p mcpReservedPart) String() string {
 	return s
 }
 
-// mcpReservedParts: was beim Abschluss des Vorgangs verbraucht würde.
+// mcpReservedParts: das am Vorgang vorgemerkte Material.
 func (h *Handler) mcpReservedParts(ctx context.Context, kind, id string) ([]mcpReservedPart, error) {
 	ref := mcpScopeRef(kind)
 	rows, err := h.db.Query(ctx, `SELECT m.id::text, m.part_id::text, COALESCE(sp.name, ''), COALESCE(sp.part_number, ''), m.qty::float8,
@@ -78,23 +81,6 @@ func mcpReservedText(parts []mcpReservedPart) string {
 		l = append(l, p.String())
 	}
 	return strings.Join(l, "; ")
-}
-
-// mcpMaterialAnswer: Angaben zum Material gegen das Reservierte. Ein Fehler heißt: nichts geschrieben.
-func mcpMaterialAnswer(parts []mcpReservedPart, noParts, useReserved bool) error {
-	switch {
-	case len(parts) == 0 && useReserved:
-		return errors.New("Am Vorgang ist kein Material reserviert – use_reserved weglassen. Nichts geändert.")
-	case len(parts) == 0:
-		return nil // ob „kein Material“ fehlt, sagt der Assistent
-	case noParts:
-		return &mcpDetailError{msg: fmt.Sprintf("Am Vorgang ist noch Material reserviert (%d) – „kein Material“ passt nicht dazu. Nichts geändert.", len(parts)),
-			detail: "Reserviert: " + mcpReservedText(parts) + ". Die Person fragen: verbraucht (use_reserved=true) oder im PDH am Vorgang zurückgeben."}
-	case !useReserved:
-		return &mcpDetailError{msg: fmt.Sprintf("Am Vorgang ist Material reserviert (%d). Beim Abschließen wird es als Verbrauch gebucht; das lässt sich nicht zurücknehmen. Nichts geändert.", len(parts)),
-			detail: "Reserviert: " + mcpReservedText(parts) + ". Diese Teile der Person nennen und nur nach ihrer Zustimmung mit use_reserved=true abschließen."}
-	}
-	return nil
 }
 
 func (h *Handler) mcpWorkFinish(r *http.Request, raw json.RawMessage) (string, error) {
@@ -137,8 +123,10 @@ func (h *Handler) mcpFinish(r *http.Request, a mcpArgs, kind, id string, p appWo
 		componentLog("mcp").Error().Err(err).Str("id", id).Msg("reserviertes material lesen")
 		return "", errors.New("Das reservierte Material konnte nicht gelesen werden – bitte später erneut versuchen. Nichts geändert.")
 	}
-	if err := mcpMaterialAnswer(parts, a.Bool("no_parts"), a.Bool("use_reserved")); err != nil {
-		return "", err
+	if len(parts) > 0 {
+		return "", &mcpDetailError{msg: fmt.Sprintf("Am Vorgang ist noch Material reserviert (%d). Verbrauch bucht nur die Person selbst. Nichts geändert.", len(parts)),
+			detail: "Reserviert: " + mcpReservedText(parts) + ". Die Person muss den Vorgang selbst im PDH abschließen (dann gilt es als verbraucht) oder die Reservierung dort auflösen: " +
+				h.publicBaseURL(r) + workKinds[kind].Detail + id}
 	}
 	if err := h.mcpWaitingStock(r, kind, id); err != nil {
 		return "", err
@@ -157,7 +145,7 @@ func (h *Handler) mcpFinish(r *http.Request, a mcpArgs, kind, id string, p appWo
 	rc := chi.NewRouteContext()
 	rc.URLParams.Add("type", kind)
 	rc.URLParams.Add("id", id)
-	req := r.Clone(context.WithValue(context.WithValue(ctx, chi.RouteCtxKey, rc), completionProposedKey{}, true))
+	req := r.Clone(inventory.KeepReserved(context.WithValue(context.WithValue(ctx, chi.RouteCtxKey, rc), completionProposedKey{}, true)))
 	req.Method = http.MethodPost
 	req.Body = io.NopCloser(bytes.NewReader(body))
 	rec := &mcpRecorder{code: http.StatusOK, header: http.Header{}}

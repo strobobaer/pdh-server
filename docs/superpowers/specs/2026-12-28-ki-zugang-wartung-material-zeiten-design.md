@@ -52,9 +52,11 @@ Jede Buchung der KI ist als solche erkennbar.
 | Eigene Zeit | sofort | nur deine Zeit, im laufenden Monat von dir änderbar; `work_finish` bucht sie heute schon so |
 | Zeit anderer Personen | **gar nicht** | siehe Abschnitt 9 |
 
-**Reserviertes Material beim Abschluss [F]:** Beim Abschließen werden Reservierungen zum Verbrauch, also zu einer bleibenden Buchung.
-Die KI muss dir die Teile vorher nennen und mit `use_reserved` bestätigen, dass du zugestimmt hast. Ohne diese Angabe wird nichts abgeschlossen.
-Das gilt dann auch für `work_finish`, das heute nichts dazu sagt.
+**Reserviertes Material beim Abschluss:** Beim Abschließen werden Reservierungen zum Verbrauch, also zu einer bleibenden Buchung.
+Material bestätigst du immer selbst im PDH (Abschnitt 14, Antwort 1). Ist am Vorgang noch Material reserviert, lehnt das PDH den Abschluss
+über die KI deshalb ab, nennt die Teile und den Link: im PDH abschließen oder die Reservierung dort auflösen. Eine Zustimmung über die KI
+(`use_reserved` im ersten Entwurf) gibt es nicht. Geprüft wird vorher und noch einmal in der Abschluss-Transaktion unter der Sperre des
+Vorgangs. Das gilt für `maint_finish` und `work_finish`.
 
 ## 5. Werkzeuge
 
@@ -70,7 +72,7 @@ Betrachter schreiben nie. Unbekannt und nicht sichtbar heißt gleich: „nicht g
 | `maint_update` | `stand`; Fälligkeit, Zuständige, Priorität | `maintenance.edit` am Auftrag oder beteiligt |
 | `maint_steps` | bis 50 Punkte **[F]** mit Kennung, Wert oder „erledigt“, Version, Bemerkung | wie `maint_update` |
 | `maint_action` | Maßnahme | wie im PDH am Auftrag |
-| `maint_finish` | `stand`, Kommentar, Minuten, „kein Material“ oder `use_reserved` | `maintenance.complete` am Auftrag oder beteiligt |
+| `maint_finish` | `stand`, Kommentar, Minuten, „kein Material“ | `maintenance.complete` am Auftrag oder beteiligt |
 
 - **Checkliste ganz oder gar nicht [F]:** Passt ein Punkt nicht, wird keiner gespeichert; die Antwort nennt jeden Fehler.
 - **Nie pauschal abhaken:** Die KI liest die offenen Punkte vor. „Alles in Ordnung“ gilt nur für Punkte zum Abhaken, nie für Messwerte.
@@ -176,7 +178,7 @@ Reihenfolge wie gezeigt: Wartung bringt am meisten, Material braucht die meiste 
 ## 12. Für den Bauenden
 
 - **Prüfkern:** `workCan` kennt „maintenance“ schon. `mcpWorkStandOn` sucht die Maßnahmen dagegen direkt unter der Art; in `actionModules` heißt sie `maintenance_task`. Über `myWorkKind[kind].scopeRef` umsetzen; `mcpWorkMayEdit` ebenso prüfen. `mcpWorkKinds` **nicht** erweitern (sonst öffnen sich alle `work_…`).
-- **`stand` der Wartung** umfasst auch Punkte (Kennung, Version) und Reservierungen. `use_reserved` gilt nur für den Stand, den die Person gehört hat.
+- **`stand` der Wartung** umfasst auch Punkte (Kennung, Version) und Reservierungen.
 - **Punkte:** alle über `SaveStepTx` in einer Transaktion mit `Version`; nach dem Commit je Punkt die Hooks der Messwerte (heute in `saveStepWith`). Bau-Sperre je Punkt mit `constructionStepLocked`.
 - **Abschluss** nur über den Weg des Assistenten (`CompletionWeb`), `closed` und `warning` auswerten. Prüfpflicht vorher erkennen und ablehnen.
 - **Fälligkeit:** `duedate.Hand`, `Remember` und `AfterDueChangeTx` in derselben Transaktion; nach dem Anlegen `duedate.Apply`.

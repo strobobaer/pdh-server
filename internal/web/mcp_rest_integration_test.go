@@ -41,6 +41,8 @@ func newKIEnv(t *testing.T, role string) *kiEnv {
 	k.h.maint = maintenance.NewService(maintenance.NewRepository(e.pool))
 	k.h.inv = inventory.NewService(inventory.NewRepository(e.pool))
 	faults.SetInventoryService(k.h.inv)
+	tickets.SetInventoryService(k.h.inv)
+	tasks.SetInventoryService(k.h.inv)
 	maintenance.SetInventoryService(k.h.inv)
 	k.h.time = timetracking.NewService(timetracking.NewRepository(e.pool))
 	k.me = k.person("ki-ich", role)
@@ -158,36 +160,30 @@ func (k *kiEnv) fault(title string) string {
 	return k.ok("work_create", map[string]any{"type": "fault", "title": title, "asset_id": k.infra})["id"].(string)
 }
 
-// Reserviertes Material wird vor dem Abschluss genannt und nur mit Zustimmung verbraucht.
+// Reserviertes Material: Die KI nennt es, schließt aber nicht ab – verbraucht wird es nur im PDH.
 func TestKIRestReservedMaterial(t *testing.T) {
 	k := newKIEnv(t, "admin")
 	part, node := k.part("Lager 6205", "", 5)
 	id := k.fault("Lager defekt")
-	_, err := k.h.inv.Reserve(k.ctx, "fault", id, part, node, 2, k.me)
+	res, err := k.h.inv.Reserve(k.ctx, "fault", id, part, node, 2, k.me)
 	k.must(err)
 	args := map[string]any{"type": "fault", "id": id, "stand": k.stand("fault", id), "comment": "Lager getauscht", "root_cause": "Verschleiß", "minutes": 5}
 	k.fails("work_finish", args, "2 Stk Lager 6205")
 	args["no_parts"] = true
-	k.fails("work_finish", args, "use_reserved")
+	k.fails("work_finish", args, "im PDH abschließen")
 	if n := k.count(`SELECT count(*) FROM mcp_calls WHERE user_id = $1::uuid AND error LIKE '%Lager 6205%'`, k.me); n != 0 {
 		t.Error("Teilename steht im KI-Protokoll")
 	}
-	delete(args, "no_parts")
-	args["use_reserved"] = true
-	// Eine weitere Reservierung ändert den Stand: die Zustimmung gilt nur für das Gehörte
-	_, err = k.h.inv.Reserve(k.ctx, "fault", id, part, node, 1, k.me)
+	// Reservierung im PDH aufgelöst: jetzt geht es
+	_, err = k.h.inv.ReturnReservation(k.ctx, "fault", id, res, 0, k.me)
 	k.must(err)
-	k.fails("work_finish", args, "inzwischen geändert")
 	args["stand"] = k.stand("fault", id)
 	if out := k.ok("work_finish", args); out["closed"] != true {
 		t.Fatalf("nicht abgeschlossen: %v", out)
 	}
-	if n := k.count(`SELECT count(*) FROM stock_movements WHERE fault_id = $1::uuid AND type::text = 'consume'`, id); n != 2 {
+	if n := k.count(`SELECT count(*) FROM stock_movements WHERE fault_id = $1::uuid AND type::text = 'consume'`, id); n != 0 {
 		t.Errorf("Verbrauch: %d Bewegungen", n)
 	}
-	// ohne Reservierung passt use_reserved nicht
-	id = k.fault("Ohne Material")
-	k.fails("work_finish", map[string]any{"type": "fault", "id": id, "stand": k.stand("fault", id), "comment": "Nichts nötig", "root_cause": "x", "minutes": 5, "use_reserved": true}, "kein Material reserviert")
 }
 
 // area schaltet einen Bereich ein; am Testende wieder aus.

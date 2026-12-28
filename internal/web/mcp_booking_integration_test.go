@@ -424,8 +424,15 @@ func TestKIRestStock(t *testing.T) {
 		}
 	}
 	// Eine wartende Entnahme hält den Abschluss auf
-	fin := map[string]any{"type": "fault", "id": f, "stand": k.stand("fault", f), "comment": "x", "root_cause": "y", "use_reserved": true, "minutes": 5}
+	fin := map[string]any{"type": "fault", "id": f, "stand": k.stand("fault", f), "comment": "x", "root_cause": "y", "no_parts": true, "minutes": 5}
+	k.fails("work_finish", fin, "noch Material reserviert")
+	resID := k.id(`SELECT id::text FROM fault_pending_parts WHERE fault_id = $1::uuid`, f)
+	_, err := k.h.inv.ReturnReservation(k.ctx, "fault", f, resID, 0, k.me)
+	k.must(err)
+	fin["stand"] = k.stand("fault", f)
 	k.fails("work_finish", fin, "wartet noch eine Materialentnahme")
+	_, err = k.h.inv.Reserve(k.ctx, "fault", f, part, node, 1, k.me)
+	k.must(err)
 	k.book(id, 303)
 	k.book(id, 409)
 	if k.qty(part, node) != 2 || k.count(`SELECT count(*) FROM stock_movements WHERE fault_id = $1::uuid AND type::text = 'out' AND notes LIKE '%über den KI-Zugang, von % bestätigt%'`, f) != 1 {
@@ -441,7 +448,7 @@ func TestKIRestStock(t *testing.T) {
 		t.Error("Position nicht markiert")
 	}
 	// Inzwischen fehlt der Bestand: nichts gebucht, die Seite sagt warum
-	_, err := k.h.inv.Book(k.ctx, &inventory.BookMovementInput{PartID: part, Type: inventory.MovementOut, Qty: 1, StorageNodeID: node}, k.me)
+	_, err = k.h.inv.Book(k.ctx, &inventory.BookMovementInput{PartID: part, Type: inventory.MovementOut, Qty: 1, StorageNodeID: node}, k.me)
 	k.must(err)
 	if s := k.book(id, 409); !strings.Contains(s, "Bestand reicht nicht") || k.qty(part, node) != 1 {
 		t.Errorf("ohne Bestand: %.300s", s)

@@ -552,10 +552,6 @@ func (h *Handler) mcpWorkCreate(r *http.Request, raw json.RawMessage) (string, e
 var mcpConfirmDue = map[string]any{"type": "boolean",
 	"description": "Fälligkeit trotz freiem Tag setzen – nur nach ausdrücklicher Bestätigung der Person"}
 
-// mcpUseReserved: Zustimmung zum Verbrauch des reservierten Materials beim Abschließen.
-var mcpUseReserved = map[string]any{"type": "boolean",
-	"description": "reserviertes Material (get_record) als verbraucht buchen – nur, wenn die Person die Teile gehört und zugestimmt hat"}
-
 // mcpFreeDay: die Rückfrage als Fehlertext mit dem Weg, sie zu beantworten.
 func mcpFreeDay(err error) error {
 	return fmt.Errorf("%w Bitte die Person fragen: anderes Datum nehmen oder mit confirm_due=true trotzdem setzen. Nichts geändert.", err)
@@ -952,8 +948,7 @@ func init() {
 	write("work_finish", "Vorgang abschließen wie der Assistent im PDH. Der Abschluss gilt sofort; die Arbeitszeit wird nur vorgeschlagen, die Person bestätigt sie im PDH – das immer dazusagen. Fehlende Angaben bei der Person erfragen, nie erfinden. "+
 		"Nur bei closed=true ist der Vorgang abgeschlossen; warning immer an die Person weitergeben.",
 		map[string]any{"type": typ, "id": id, "stand": stand, "comment": str("was gemacht wurde"), "root_cause": str("Ursache"),
-			"no_parts":         map[string]any{"type": "boolean", "description": "kein Material verwendet (nur wenn die Person das sagt)"},
-			"use_reserved":     mcpUseReserved,
+			"no_parts":         mcpNoPartsArg,
 			"minutes":          mcpMinutesArg,
 			"start":            mcpStartArg,
 			"colleagues":       mcpColleaguesArg,
