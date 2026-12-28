@@ -278,6 +278,12 @@ Adresse, Schlüssel und Fingerabdruck der Geräte kommen aus `PUT /geraete`, die
   antwortet, er wartet **nicht** auf die 24 Stunden. „Kennwort bei Ausfall des Anbieters öffnen“
   (`sso_only.go`) bleibt dafür aus.
 
+## Nachtrag PDH (28.12.2026): Zeiten einstellbar
+
+Vorgabe des Anwenders: **Warnzeit** und **Zeit bis zum Ticket** sind im PDH getrennt einstellbar (Verwaltung → domainctl).
+Vorgabe je 24 Stunden. Festlegung Claude: je 5 Minuten bis 4 Tage, das Ticket nie vor der Warnung. Das Ende der
+Kopplung nach 5 Tagen bleibt fest, weil beide Seiten dafür gleich zählen müssen. domainctl zählt für sich weiter.
+
 ## Paket 5: Anmeldung und Reservepasswort (noch nicht gebaut)
 
 | Angabe | Stand |
