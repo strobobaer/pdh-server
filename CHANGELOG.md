@@ -14,14 +14,14 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Neu
 - Export „Fuhrpark-CSV“: Die tägliche Datei für das Energiemanagement kann jetzt auch Druckgeräte, Hydraulikaggregate, Schlauchleitungen, Gebäude, Gebäudeteile und Gebäudetechnik enthalten. Du kreuzt an, was hinein soll; vorhandene Exporte liefern unverändert nur Fahrzeuge und Anhänger.
-- Verwaltung › „Anhänge aufräumen“ (nur Administratoren): zeigt Anhänge von Vorgängen, die es nicht mehr gibt, mit Größe und Summe, und löscht die ausgewählten nach Rückfrage. Von selbst löscht das PDH nichts.
+- Verwaltung › „Anhänge aufräumen“ (nur Administratoren): zeigt Anhänge von Vorgängen, die es nicht mehr gibt, mit Größe und Summe, und löscht die ausgewählten nach Rückfrage. Steht noch irgendwo ein Verweis auf die Datei, bleibt sie. Von selbst löscht das PDH nichts.
 - Neues Widget „Anhänge gelöschter Vorgänge“ mit Zahl und Größe.
 
 ### Geändert
 - Folien: „Folie duplizieren“ geht nicht mehr, wenn die Folie Daten zeigt, die du nicht sehen darfst oder die es nicht mehr gibt. Das PDH sagt das, ohne den Namen zu nennen.
 
 ### Sicherheit
-- Meldest du dich mit einem Ersatzcode an, wird jetzt auch die PDH-App auf allen deinen Geräten abgemeldet. Du bekommst darüber eine Nachricht und koppelst dein neues Telefon wieder.
+- Meldest du dich mit einem Ersatzcode an, wird jetzt auch die PDH-App auf allen deinen Geräten abgemeldet. Du bekommst darüber eine Nachricht und koppelst dein neues Telefon wieder. Wird im selben Moment ein Gerät freigegeben, lehnt das PDH die Freigabe ab.
 - Neues Recht „Anhänge gelöschter Vorgänge aufräumen“, ab Werk nur bei Administratoren. Mit der Grenze der Stammabteilung ist die Seite gesperrt.
 
 ## [0.82.482] – 2026-12-28

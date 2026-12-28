@@ -432,5 +432,5 @@ func (h *Handler) purgeBackup(ctx context.Context, userID string, withUploads bo
 func purgeRemoveFile(ctx context.Context, db interface {
 	Begin(ctx context.Context) (pgx.Tx, error)
 }, f string) {
-	attachments.RemoveUnusedFile(ctx, db, f)
+	_ = attachments.RemoveUnusedFile(ctx, db, f)
 }

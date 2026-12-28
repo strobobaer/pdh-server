@@ -11,8 +11,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/users"
 	"pdh/internal/modules/attachments"
@@ -36,6 +39,7 @@ func newACEnv(t *testing.T) *acEnv {
 	t.Cleanup(func() {
 		bg := context.Background()
 		_, _ = e.pool.Exec(bg, `DELETE FROM record_history WHERE ref_type = 'attachment' AND created_by = $1::uuid`, u.ID)
+		_, _ = e.pool.Exec(bg, `DELETE FROM attachment_cleanup_files WHERE replace(filepath, E'\\', '/') LIKE '%' || $1 || '/%'`, e.dir)
 		_, _ = e.pool.Exec(bg, `DELETE FROM attachments WHERE replace(filepath, E'\\', '/') LIKE '%' || $1 || '/%'`, e.dir)
 		_ = os.RemoveAll(full)
 		_ = os.Remove(attachments.UploadDir) // nur wenn leer
@@ -68,9 +72,15 @@ func (e *acEnv) exists(id string) bool {
 	return e.id(`SELECT EXISTS (SELECT 1 FROM attachments WHERE id = $1::uuid)::text`, id) == "true"
 }
 
+// orphan: gilt der Anhang als verwaist (kein Vorgang, kein Verweis)?
 func (e *acEnv) orphan(id string) bool {
 	e.t.Helper()
-	return e.id(attachCleanupSQL(true)+`SELECT EXISTS (SELECT 1 FROM orphan)::text`, id) == "true"
+	if e.id(attachCleanupSQL(true)+`SELECT EXISTS (SELECT 1 FROM orphan)::text`, []string{id}) != "true" {
+		return false
+	}
+	used, err := attachments.Linked(e.ctx, e.pool, []attachments.LinkTarget{{ID: id, Path: e.id(`SELECT filepath FROM attachments WHERE id = $1::uuid`, id)}})
+	e.must(err)
+	return !used[id]
 }
 
 func (e *acEnv) call(u *users.User, ids ...string) *httptest.ResponseRecorder {
@@ -228,4 +238,166 @@ func TestAttachCleanupRights(t *testing.T) {
 	}
 	e.adminMode("on")
 	denied("Administrator mit Stammabteilung", e.admin)
+}
+
+// Ein Verweis in irgendeiner Text-, JSON- oder Listenspalte hält den Anhang – auch in Tabellen, die es heute nicht gibt,
+// und in jeder Schreibweise.
+func TestAttachCleanupLinksKeep(t *testing.T) {
+	e := newACEnv(t)
+	att := func(name string) string { // eindeutiger Name, der sonst nirgends steht
+		own := e.id(`SELECT replace(gen_random_uuid()::text, '-', '')`)[:16]
+		return e.attach("ticket", "", "anzeige.txt", e.dir+"/"+strings.Replace(name, ".", own+".", 1))
+	}
+	tab := "zz_links_" + e.sfx
+	e.exec(`CREATE TABLE ` + tab + ` (a text, j jsonb, l text[], attachment_id uuid)`)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DROP TABLE `+tab) })
+	file := func(id string) string {
+		return filepath.Base(e.id(`SELECT filepath FROM attachments WHERE id = $1::uuid`, id))
+	}
+	keep := map[string]string{}
+	add := func(name, col, cast string, value func(id string) string, fname string) {
+		id := att(fname)
+		if !e.orphan(id) {
+			t.Fatalf("%s: schon vor dem Verweis nicht verwaist", name)
+		}
+		e.exec(`INSERT INTO `+tab+` (`+col+`) VALUES ($1::text`+cast+`)`, value(id))
+		keep[name] = id
+	}
+	add("Text roh", "a", "", func(id string) string { return "siehe /uploads/ticket/" + file(id) + " danke" }, "foto alt.jpg")
+	add("Text URL-kodiert", "a", "", func(id string) string { return "[Bild](/uploads/ticket/" + url.PathEscape(file(id)) + ")" }, "Prüfplan Größe.pdf")
+	add("Text mit Plus", "a", "", func(id string) string { return "?datei=" + url.QueryEscape(file(id)) }, "Maß und Zahl.pdf")
+	add("JSON", "j", "::jsonb", func(id string) string { return `{"o":[{"src":"/uploads/ticket/` + file(id) + `"}]}` }, "bild.png")
+	add("Liste", "l", "::text[]", func(id string) string { return `{x,"` + file(id) + `"}` }, "liste.png")
+	add("Kennung im Text", "a", "", func(id string) string { return "/attachments/" + strings.ToUpper(id) }, "kennung.png")
+	add("Kennung als Spalte", "attachment_id", "::uuid", func(id string) string { return id }, "spalte.png")
+
+	real := func(name, q string, args ...any) {
+		id := att("echt.png")
+		e.exec(q, append([]any{file(id)}, args...)...)
+		keep[name] = id
+	}
+	tk := e.ticket()
+	real("Beschreibung", `UPDATE tickets SET description = 'x /uploads/ticket/' || $1 WHERE id = $2::uuid`, tk)
+	real("Kommentar", `INSERT INTO ticket_comments (ticket_id, user_id, text) VALUES ($2::uuid, $3::uuid, 'Bild: /uploads/t/' || $1)`, tk, e.admin.ID)
+	real("Profilbild", `UPDATE users SET avatar_path = $1 WHERE id = $2::uuid`, e.admin.ID)
+	real("Verlauf mit Adresse", `INSERT INTO record_history (ref_type, ref_id, action, message, created_by) VALUES ('attachment', gen_random_uuid(), 'x', '/uploads/t/' || $1, $2::uuid)`, e.admin.ID)
+	free := att("frei.png")
+	e.exec(`INSERT INTO record_history (ref_type, ref_id, action, message, created_by) VALUES ('attachment', gen_random_uuid(), 'x', $1 || ' ' || $2, $3::uuid)`, file(free), free, e.admin.ID)
+
+	var targets []attachments.LinkTarget
+	for _, id := range append(slices.Collect(mapsValues(keep)), free) {
+		targets = append(targets, attachments.LinkTarget{ID: id, Path: e.id(`SELECT filepath FROM attachments WHERE id = $1::uuid`, id)})
+	}
+	used, err := attachments.Linked(e.ctx, e.pool, targets)
+	e.must(err)
+	for name, id := range keep {
+		if !used[id] {
+			t.Errorf("%s: Verweis nicht gefunden", name)
+		}
+	}
+	if used[free] {
+		t.Error("bloßer Name im Verlauf zählt als Verweis")
+	}
+	// Seite und Löschen
+	id := keep["Text URL-kodiert"]
+	if body := e.call(e.admin).Body.String(); strings.Contains(body, id) || !strings.Contains(body, free) || !strings.Contains(body, "Nicht in der Liste") {
+		t.Error("Liste zeigt verlinkten Anhang oder nennt die übersprungenen nicht")
+	}
+	e.call(e.admin, id, keep["JSON"])
+	if !e.exists(id) || !e.exists(keep["JSON"]) {
+		t.Error("verlinkter Anhang gelöscht")
+	}
+}
+
+func mapsValues(m map[string]string) func(func(string) bool) {
+	return func(yield func(string) bool) {
+		for _, v := range m {
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+// Wächter: Die Suche nimmt ihre Spalten aus dem Schema. Neu zu entscheiden ist nur, wenn ein Spaltentyp oder eine
+// Binärspalte dazukommt, in der ein Verweis stehen könnte.
+func TestAttachCleanupColumnTypesKnown(t *testing.T) {
+	e := newACEnv(t)
+	rows, err := e.pool.Query(e.ctx, `SELECT DISTINCT CASE WHEN t.typname = 'bytea' THEN c.relname || '.' || a.attname ELSE t.typname END
+		FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_type t ON t.oid = a.atttypid
+		WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND a.attnum > 0 AND NOT a.attisdropped
+			AND t.typcategory <> 'S' AND t.typtype <> 'e' AND c.relname NOT LIKE 'zz%'`)
+	e.must(err)
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	e.must(err)
+	known := strings.Fields(`uuid _uuid timestamptz date time bool int2 int4 int8 _int4 _int8 numeric float8 jsonb _text
+		design_fonts.bold design_fonts.regular device_identities.pub_cur device_identities.pub_prev doc_assets.data energy_export_files.content
+		form_attachments.data form_instances.pdf_data infra_plans.image ledger_seals.hash ledger_seals.prev_hash passkey_used.challenge_hash
+		protocols.pdf screensaver_pc_programs.data sync_profiles.logo terminal_slides.image user_passkeys.credential_id user_passkeys.public_key`)
+	for _, x := range got {
+		if !slices.Contains(known, x) {
+			t.Errorf("%s: Kann hier ein Verweis auf einen Anhang stehen? Dann attachments.Linked erweitern, sonst hier eintragen.", x)
+		}
+	}
+}
+
+// Lässt sich die Datei nicht löschen, sagt die Seite das, nennt sie und kann es noch einmal versuchen. Ein Verweis, der
+// nach dem Löschen des Eintrags dazukommt, hält die Datei.
+func TestAttachCleanupFileStays(t *testing.T) {
+	e := newACEnv(t)
+	stuck := e.dir + "/klemmt.txt" // ein Ordner mit Inhalt lässt sich nicht wie eine Datei löschen
+	e.must(os.MkdirAll(filepath.Join(attachments.UploadDir, stuck, "x"), 0o755))
+	id := e.attach("ticket", "", "Klemmt.txt", `\uploads\`+strings.ReplaceAll(stuck, "/", `\`))
+	ok := e.attach("ticket", "", "geht.txt", "/uploads/"+e.file("geht.txt"))
+	loc := func(w interface{ Header() http.Header }) string {
+		s, _ := url.QueryUnescape(w.Header().Get("Location"))
+		return s
+	}
+	if l := loc(e.call(e.admin, id, ok)); !strings.Contains(l, "err=Gelöscht: 2") || !strings.Contains(l, "Eintrag gelöscht, Datei nicht: Klemmt.txt.") {
+		t.Fatalf("Meldung: %s", l)
+	}
+	if e.exists(id) || e.exists(ok) || e.there("geht.txt") || !e.there("klemmt.txt") {
+		t.Error("Einträge oder Dateien falsch")
+	}
+	if body := e.call(e.admin).Body.String(); !strings.Contains(body, "Dateien noch nicht entfernt") || !strings.Contains(body, "Klemmt.txt</li>") || strings.Contains(body, "geht.txt</li>") {
+		t.Error("übrige Datei steht nicht auf der Seite")
+	}
+	retry := func() string {
+		w := httptest.NewRecorder()
+		e.h.AttachCleanupWeb(w, sessionReq("POST", attachCleanupURL, e.admin, url.Values{"retry": {"1"}}))
+		return loc(w)
+	}
+	if l := retry(); !strings.Contains(l, "Eintrag gelöscht, Datei nicht: Klemmt.txt") {
+		t.Errorf("zweiter Versuch: %s", l)
+	}
+	e.must(os.Remove(filepath.Join(attachments.UploadDir, stuck, "x")))
+	e.exec(`UPDATE users SET avatar_path = $1 WHERE id = $2::uuid`, stuck, e.admin.ID)
+	if l := retry(); !strings.Contains(l, "Klemmt.txt") || !e.there("klemmt.txt") {
+		t.Errorf("neuer Verweis: %s", l)
+	}
+	e.exec(`UPDATE users SET avatar_path = NULL WHERE id = $1::uuid`, e.admin.ID)
+	if l := retry(); !strings.Contains(l, "msg=") || e.there("klemmt.txt") {
+		t.Errorf("letzter Versuch: %s", l)
+	}
+	if n := e.id(`SELECT count(*)::text FROM attachment_cleanup_files WHERE attachment_id IN ($1::uuid, $2::uuid)`, id, ok); n != "0" {
+		t.Errorf("%s Vermerke übrig", n)
+	}
+}
+
+// Die Kopie in Nextcloud heißt nach dem bereinigten Namen; ein anderer Anhang kann dieselbe meinen.
+func TestAttachCleanupSharedCopy(t *testing.T) {
+	e := newACEnv(t)
+	a := e.attach("ticket", "", "Plan: A.pdf", e.dir+"/1.pdf")
+	ref := e.id(`SELECT ref_id::text FROM attachments WHERE id = $1::uuid`, a)
+	row := attachments.Attachment{ID: a, RefType: "ticket", RefID: ref, Filename: "Plan: A.pdf"}
+	check := func(want bool) {
+		t.Helper()
+		if got, err := attachments.SharesCopy(e.ctx, e.pool, row); err != nil || got != want {
+			t.Errorf("gemeinsame Kopie: %v (%v), erwartet %v", got, err, want)
+		}
+	}
+	e.attach("ticket", ref, "Plan B.pdf", e.dir+"/2.pdf")
+	check(false)
+	e.attach("ticket", ref, "Plan- A.pdf", e.dir+"/3.pdf")
+	check(true)
 }

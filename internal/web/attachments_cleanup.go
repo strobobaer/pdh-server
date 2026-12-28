@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"net/url"
 	"slices"
@@ -53,9 +52,11 @@ func attachCleanupLabel(ref string) string {
 	return ref
 }
 
-// attachCleanupSQL: Abfrage aller verwaisten Anhänge als Tabelle „orphan“; one: nur der Anhang $1. Verwaist heißt: Den
-// Vorgang gibt es unter keiner Art mehr, er wurde nicht umgewandelt, und nichts anderes nennt den Anhang oder seine Datei.
-func attachCleanupSQL(one bool) string {
+// attachCleanupSQL: Abfrage der Anhänge ohne Vorgang als Tabelle „orphan“; some: nur die Anhänge $1 (uuid[]). Den Vorgang
+// gibt es unter keiner Art mehr, er wurde nicht umgewandelt, und keine feste Spalte nennt den Anhang oder seine Datei.
+// Ob ein Text, eine Folie oder ein Dokument darauf verweist, prüft zusätzlich attachments.Linked (teurer, deshalb nur für
+// die gezeigten und die gewählten).
+func attachCleanupSQL(some bool) string {
 	var refs, gone []string
 	for _, k := range attachCleanupKinds {
 		refs = append(refs, "'"+k.Ref+"'")
@@ -64,12 +65,12 @@ func attachCleanupSQL(one bool) string {
 	// Umwandeln: auch ein Stillstand kann aus einem Vorgang entstanden sein
 	gone = append(gone, "NOT EXISTS (SELECT 1 FROM downtimes x WHERE x.id = a.ref_id)")
 	only := ""
-	if one {
-		only = "a.id = $1::uuid AND "
+	if some {
+		only = "a.id = ANY($1::uuid[]) AND "
 	}
 	return `WITH candidate AS MATERIALIZED (
 		SELECT a.id, a.ref_type, a.ref_id, a.filename, a.filepath, a.size_bytes, a.created_at,
-			regexp_replace(replace(a.filepath, E'\\', '/'), '^/?(uploads/)?', '') AS rel
+			` + attachments.NormPathSQL("a.filepath") + ` AS rel
 		  FROM attachments a
 		 WHERE ` + only + `a.ref_type IN (` + strings.Join(refs, ", ") + `)
 		   AND a.created_at < now() - interval '1 day'
@@ -97,6 +98,14 @@ func (h *Handler) mayAttachCleanup(r *http.Request) bool {
 	return getUser(r) != nil && h.actorIsAdmin(r) && h.hasPermEverywhere(r, permAttachCleanup) && !h.adminHomeRestricted(r)
 }
 
+// attachCleanupBatch, attachCleanupBatches: Die Liste prüft die ältesten Anhänge stapelweise auf Verweise, bis die Seite
+// voll ist, höchstens so viele Stapel.
+const (
+	attachCleanupBatch   = 200
+	attachCleanupBatches = 10
+	attachCleanupTimeout = time.Minute
+)
+
 type attachCleanupRow struct {
 	ID, Name, Kind, Size, URL string
 	At                        time.Time
@@ -111,23 +120,64 @@ type attachCleanupDone struct {
 type AttachCleanupData struct {
 	BaseData
 	Rows     []attachCleanupRow
-	Total    int
+	Total    int // ohne Vorgang, noch ohne Prüfung auf Verweise
 	Size     string
+	Linked   int // davon beim Laden der Liste übersprungen, weil etwas auf sie verweist
+	Files    []string
 	Done     []attachCleanupDone
 	Mirror   bool
 	Max      int
 	Msg, Err string
 }
 
-// attachCleanupTotal: Zahl und Größe aller verwaisten Anhänge.
+// attachCleanupTotal: Zahl und Größe aller Anhänge ohne Vorgang.
 func (h *Handler) attachCleanupTotal(ctx context.Context) (n int, size int64, err error) {
 	err = h.db.QueryRow(ctx, attachCleanupSQL(false)+`SELECT count(*), COALESCE(sum(size_bytes::bigint), 0) FROM orphan`).Scan(&n, &size)
 	return n, size, err
 }
 
+// attachCleanupList: die ältesten verwaisten Anhänge, auf die auch kein Text verweist.
+func (h *Handler) attachCleanupList(ctx context.Context, lang string) (out []attachCleanupRow, linked int, err error) {
+	for n := 0; n < attachCleanupBatches; n++ {
+		rows, err := h.db.Query(ctx, attachCleanupSQL(false)+`SELECT id::text, filename, ref_type, size_bytes::bigint, rel, created_at
+			FROM orphan ORDER BY created_at, id LIMIT $1 OFFSET $2`, attachCleanupBatch, n*attachCleanupBatch)
+		if err != nil {
+			return nil, 0, err
+		}
+		var targets []attachments.LinkTarget
+		batch, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (x attachCleanupRow, err error) {
+			var ref, rel string
+			var b int64
+			err = row.Scan(&x.ID, &x.Name, &ref, &b, &rel, &x.At)
+			x.Kind, x.Size = tr(lang, attachCleanupLabel(ref)), humanSize(b)
+			x.URL = (&url.URL{Path: "/uploads/" + rel}).String()
+			targets = append(targets, attachments.LinkTarget{ID: x.ID, Path: rel})
+			return x, err
+		})
+		if err != nil {
+			return nil, 0, err
+		}
+		used, err := attachments.Linked(ctx, h.db, targets)
+		if err != nil {
+			return nil, 0, err
+		}
+		for _, x := range batch {
+			if used[x.ID] {
+				linked++
+			} else if out = append(out, x); len(out) == attachCleanupMax {
+				return out, linked, nil
+			}
+		}
+		if len(batch) < attachCleanupBatch {
+			break
+		}
+	}
+	return out, linked, nil
+}
+
 func (h *Handler) attachCleanupData(r *http.Request) (AttachCleanupData, error) {
-	ctx := r.Context()
-	lang := h.requestLang(r)
+	ctx, stop := context.WithTimeout(r.Context(), attachCleanupTimeout)
+	defer stop()
 	d := AttachCleanupData{BaseData: h.baseData(r, "attachments-cleanup", "Anhänge aufräumen", "Anhänge aufräumen"),
 		Mirror: h.Mirror().On, Max: attachCleanupMax, Msg: r.URL.Query().Get("msg"), Err: r.URL.Query().Get("err")}
 	n, size, err := h.attachCleanupTotal(ctx)
@@ -135,19 +185,14 @@ func (h *Handler) attachCleanupData(r *http.Request) (AttachCleanupData, error) 
 		return d, err
 	}
 	d.Total, d.Size = n, humanSize(size)
-	rows, err := h.db.Query(ctx, attachCleanupSQL(false)+`SELECT id::text, filename, ref_type, size_bytes::bigint, rel, created_at
-		FROM orphan ORDER BY created_at, id LIMIT $1`, attachCleanupMax)
+	if d.Rows, d.Linked, err = h.attachCleanupList(ctx, h.requestLang(r)); err != nil {
+		return d, err
+	}
+	rows, err := h.db.Query(ctx, `SELECT filename FROM attachment_cleanup_files ORDER BY created_at, attachment_id LIMIT $1`, attachCleanupMax)
 	if err != nil {
 		return d, err
 	}
-	if d.Rows, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (x attachCleanupRow, err error) {
-		var ref, rel string
-		var b int64
-		err = row.Scan(&x.ID, &x.Name, &ref, &b, &rel, &x.At)
-		x.Kind, x.Size = tr(lang, attachCleanupLabel(ref)), humanSize(b)
-		x.URL = (&url.URL{Path: "/uploads/" + rel}).String()
-		return x, err
-	}); err != nil {
+	if d.Files, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
 		return d, err
 	}
 	rows, err = h.db.Query(ctx, `SELECT COALESCE(v.message, ''), COALESCE(NULLIF(trim(u.first_name || ' ' || u.last_name), ''), u.username, ''), v.created_at
@@ -176,41 +221,100 @@ func (h *Handler) AttachCleanupPage(w http.ResponseWriter, r *http.Request) {
 	h.render(w, "attachments_cleanup", d)
 }
 
-// attachCleanupOne löscht einen Anhang, wenn er unter der Sperre immer noch verwaist ist (sonst pgx.ErrNoRows). shared:
-// Ein anderer Anhang desselben früheren Vorgangs heißt genauso und teilt sich die Kopie in Nextcloud.
-func (h *Handler) attachCleanupOne(ctx context.Context, id, uid string) (a attachments.Attachment, shared bool, err error) {
+// attachCleanupRows löscht die Einträge der gewählten Anhänge, die immer noch verwaist sind, alle oder keinen. Je Eintrag
+// bleibt eine Zeile in attachment_cleanup_files, bis auch die Datei weg ist.
+func (h *Handler) attachCleanupRows(ctx context.Context, ids []string, uid string) (gone []attachments.Attachment, err error) {
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
-		return a, false, err
+		return nil, err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck // nach dem Commit ohne Wirkung
+	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // nach dem Commit ohne Wirkung
+	load := func() (list []attachments.Attachment, targets []attachments.LinkTarget, err error) {
+		rows, err := tx.Query(ctx, attachCleanupSQL(true)+`SELECT id::text, ref_type, ref_id::text, filename, filepath, size_bytes FROM orphan ORDER BY id`, ids)
+		if err != nil {
+			return nil, nil, err
+		}
+		list, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (a attachments.Attachment, err error) {
+			err = row.Scan(&a.ID, &a.RefType, &a.RefID, &a.Filename, &a.Filepath, &a.SizeBytes)
+			targets = append(targets, attachments.LinkTarget{ID: a.ID, Path: a.Filepath})
+			return a, err
+		})
+		return list, targets, err
+	}
+	// Die Suche in allen Texten dauert; sie läuft vor der Sperre, damit währenddessen Hochladen weiter geht.
+	_, targets, err := load()
+	if err != nil {
+		return nil, err
+	}
+	used, err := attachments.Linked(ctx, tx, targets)
+	if err != nil {
+		return nil, err
+	}
 	if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '5s'`); err != nil {
-		return a, false, err
+		return nil, err
 	}
-	// Solange kommt kein Anhang dazu und keiner wechselt den Vorgang (Umwandeln)
+	// Ab jetzt kommt kein Anhang dazu und keiner wechselt den Vorgang (Umwandeln)
 	if _, err := tx.Exec(ctx, `LOCK TABLE attachments IN SHARE ROW EXCLUSIVE MODE`); err != nil {
-		return a, false, err
+		return nil, err
 	}
-	a.ID = id
-	if err := tx.QueryRow(ctx, attachCleanupSQL(true)+`SELECT ref_type, ref_id::text, filename, filepath, size_bytes FROM orphan`, id).
-		Scan(&a.RefType, &a.RefID, &a.Filename, &a.Filepath, &a.SizeBytes); err != nil {
-		return a, false, err
+	list, _, err := load()
+	if err != nil {
+		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM attachments WHERE id = $1::uuid`, id); err != nil {
-		return a, false, err
+	for _, a := range list {
+		if used[a.ID] {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO attachment_cleanup_files (attachment_id, ref_type, ref_id, filename, filepath)
+			VALUES ($1::uuid, $2, $3::uuid, $4, $5)`, a.ID, a.RefType, a.RefID, a.Filename, a.Filepath); err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM attachments WHERE id = $1::uuid`, a.ID); err != nil {
+			return nil, err
+		}
+		if err := writeHistory(ctx, tx, attachCleanupHistRef, a.ID, "attachment_cleanup", "Anhang", a.Filename, "",
+			a.Filename+" ("+attachCleanupLabel(a.RefType)+", "+humanSize(int64(a.SizeBytes))+")", uid); err != nil {
+			return nil, err
+		}
+		gone = append(gone, a)
 	}
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM attachments WHERE ref_type = $1 AND ref_id = $2::uuid AND filename = $3)`,
-		a.RefType, a.RefID, a.Filename).Scan(&shared); err != nil {
-		return a, false, err
-	}
-	if err := writeHistory(ctx, tx, attachCleanupHistRef, id, "attachment_cleanup", "Anhang", a.Filename, "",
-		a.Filename+" ("+attachCleanupLabel(a.RefType)+", "+humanSize(int64(a.SizeBytes))+")", uid); err != nil {
-		return a, false, err
-	}
-	return a, shared, tx.Commit(ctx)
+	return gone, tx.Commit(ctx)
 }
 
-// AttachCleanupWeb: POST /admin/anhaenge – die gewählten Anhänge (Felder id) endgültig löschen.
+// attachCleanupFiles entfernt nach dem Commit die gemerkten Dateien (die ältesten zuerst; ids leer = beliebige) und gibt die
+// Namen derer zurück, die noch da sind. Zuvor sucht es noch einmal in allen Spalten nach Verweisen: Bis hierher konnte
+// jemand die Datei neu verlinken. Es bleibt nur die Zeit zwischen dieser Suche und dem Löschen der Datei (Bruchteile
+// einer Sekunde bis wenige Sekunden); gegen Zeilen in attachments schützt zusätzlich die Sperre in RemoveUnusedFile.
+func (h *Handler) attachCleanupFiles(ctx context.Context, ids []string) (left []string, err error) {
+	rows, err := h.db.Query(ctx, `SELECT attachment_id::text, ref_type, ref_id::text, filename, filepath FROM attachment_cleanup_files
+		WHERE cardinality($1::uuid[]) = 0 OR attachment_id = ANY($1::uuid[]) ORDER BY created_at, attachment_id LIMIT $2`, ids, attachCleanupMax)
+	if err != nil {
+		return nil, err
+	}
+	var targets []attachments.LinkTarget
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (a attachments.Attachment, err error) {
+		err = row.Scan(&a.ID, &a.RefType, &a.RefID, &a.Filename, &a.Filepath)
+		targets = append(targets, attachments.LinkTarget{ID: a.ID, Path: a.Filepath})
+		return a, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	used, err := attachments.Linked(ctx, h.db, targets)
+	for _, a := range list {
+		if err != nil || used[a.ID] || attachments.RemoveUnusedFile(ctx, h.db, a.Filepath) != nil {
+			left = append(left, a.Filename)
+			continue
+		}
+		attachments.RemoveUnusedCopy(ctx, h.db, a)
+		if _, err := h.db.Exec(ctx, `DELETE FROM attachment_cleanup_files WHERE attachment_id = $1::uuid`, a.ID); err != nil {
+			componentLog("bereinigung").Error().Err(err).Str("anhang", a.ID).Msg("anhänge aufräumen: vermerk")
+		}
+	}
+	return left, err
+}
+
+// AttachCleanupWeb: POST /admin/anhaenge – die gewählten Anhänge (Felder id) endgültig löschen; retry=1: übrige Dateien.
 func (h *Handler) AttachCleanupWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.mayAttachCleanup(r) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
@@ -229,7 +333,10 @@ func (h *Handler) AttachCleanupWeb(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, attachCleanupURL+"?"+key+"="+url.QueryEscape(msg), http.StatusSeeOther)
 	}
 	ids := slices.Compact(slices.Sorted(slices.Values(r.PostForm["id"])))
+	retry := r.PostForm.Get("retry") == "1"
 	switch {
+	case retry:
+		ids = []string{}
 	case len(ids) == 0:
 		back("err", tr(lang, "Bitte mindestens einen Anhang auswählen."))
 		return
@@ -240,40 +347,53 @@ func (h *Handler) AttachCleanupWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(lang, "Ungültige Auswahl."), http.StatusBadRequest)
 		return
 	}
-	ctx, uid := r.Context(), getUser(r).ID
-	var size int64
-	done, kept := 0, 0
-	var failed error
-	for _, id := range ids {
-		a, shared, err := h.attachCleanupOne(ctx, id, uid)
-		if errors.Is(err, pgx.ErrNoRows) {
-			kept++
-			continue
-		}
+	uid := getUser(r).ID
+	msg := ""
+	if !retry {
+		ctx, stop := context.WithTimeout(r.Context(), attachCleanupTimeout)
+		defer stop()
+		gone, err := h.attachCleanupRows(ctx, ids, uid)
 		if err != nil {
-			failed = err
-			break
+			componentLog("bereinigung").Error().Err(err).Msg("anhänge aufräumen")
+			back("err", tr(lang, "Es wurde nichts gelöscht:")+" "+h.errText(r, err))
+			return
 		}
-		// Die Datei geht erst jetzt, nach dem Commit; sie bleibt, wenn ein anderer Anhang sie nennt.
-		if shared {
-			attachments.RemoveUnusedFile(context.WithoutCancel(ctx), h.db, a.Filepath)
-		} else {
-			attachments.RemoveFiles(ctx, h.db, attachments.Removed{a})
+		var size int64
+		kept := len(ids) - len(gone)
+		ids = ids[:0]
+		for _, a := range gone {
+			ids = append(ids, a.ID)
+			size += int64(a.SizeBytes)
+			componentLog("bereinigung").Info().Str("anhang", a.ID).Str("art", a.RefType).Str("vorgang", a.RefID).Str("benutzer", uid).Msg("verwaister anhang gelöscht")
 		}
-		done++
-		size += int64(a.SizeBytes)
-		componentLog("bereinigung").Info().Str("anhang", id).Str("art", a.RefType).Str("vorgang", a.RefID).Str("benutzer", uid).Msg("verwaister anhang gelöscht")
+		msg = tr(lang, "Gelöscht: %d (%s).", len(gone), humanSize(size))
+		if kept > 0 {
+			msg += " " + tr(lang, "Nicht gelöscht: %d – noch gebraucht oder schon weg.", kept)
+		}
+		if len(gone) == 0 {
+			back("msg", msg)
+			return
+		}
 	}
-	msg := tr(lang, "Gelöscht: %d (%s).", done, humanSize(size))
-	if kept > 0 {
-		msg += " " + tr(lang, "Nicht gelöscht: %d – noch gebraucht oder schon weg.", kept)
+	// Die Dateien gehen erst jetzt, nach dem Commit – auch wenn die Anfrage inzwischen abgebrochen ist.
+	ctx, stop := context.WithTimeout(context.WithoutCancel(r.Context()), attachCleanupTimeout)
+	defer stop()
+	left, err := h.attachCleanupFiles(ctx, ids)
+	switch {
+	case err != nil:
+		componentLog("bereinigung").Error().Err(err).Msg("anhänge aufräumen: dateien")
+		back("err", strings.TrimSpace(msg+" "+tr(lang, "Einträge gelöscht, Dateien nicht:")+" "+h.errText(r, err)))
+	case len(left) > 0:
+		names := strings.Join(left[:min(len(left), 5)], ", ")
+		if len(left) > 5 {
+			names += " …"
+		}
+		back("err", strings.TrimSpace(msg+" "+tr(lang, "Eintrag gelöscht, Datei nicht: %s. Unten kannst du es noch einmal versuchen.", names)))
+	case retry:
+		back("msg", tr(lang, "Die übrigen Dateien sind weg."))
+	default:
+		back("msg", msg)
 	}
-	if failed != nil {
-		componentLog("bereinigung").Error().Err(failed).Msg("anhänge aufräumen")
-		back("err", msg+" "+tr(lang, "Danach abgebrochen:")+" "+h.errText(r, failed))
-		return
-	}
-	back("msg", msg)
 }
 
 // loadStatAttachCleanup: Widget „Anhänge gelöschter Vorgänge“; Zahlen nur für die, die auch die Seite öffnen dürfen.

@@ -456,9 +456,11 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Andere Rechner (SNMP) später. Legt das PDH künftig etwas im Zwischenspeicher ab, den Hinweis
     „legt bisher nichts ab“ entfernen (`TestLoadCacheHasNoConsumerYet`).
 13. **Anhänge gelöschter Aufgaben und Projekte:** mit 0.82.449 werden sie mitgelöscht (Zeilen im selben Schritt, Dateien nach dem
-    Commit). Altbestände: Seite „Anhänge aufräumen“ mit 0.82.488 gebaut (Migration 559, `attachments_cleanup.go`; nur Administratoren
+    Commit). Altbestände: Seite „Anhänge aufräumen“ mit 0.82.488 gebaut (Migrationen 559/560, `attachments_cleanup.go`; nur Administratoren
     ohne Grenze der Stammabteilung, nur von Hand); offen Browserprüfung am Testverbund. Dauerregel: Als verwaist zählen nur die
-    Vorgangsarten in `attachCleanupKinds`. Wer Anhänge oder ihre Dateien an neuer Stelle verweist, ergänzt `attachCleanupSQL`.
+    Vorgangsarten in `attachCleanupKinds`. Verweise in Texten, JSON und
+    Kennungsspalten findet `attachments.Linked` von selbst aus dem Schema; neue Binärspalten und Spaltentypen meldet
+    `TestAttachCleanupColumnTypesKnown`.
 14. **Übersichtsseite Anlagen und Statistik Trockenkammern** (0.82.440, Migration 494, `plant_overview.go`,
     `chamber_stats.go`): gebaut, offen Browserprüfung (neuer Rahmen, Fiori/Fluent, hell/dunkel, Handy). Dauerregel:
     Ampelzahlen nur über `watchStatsSQL`; Ausfälle je Bauteil = `infra_nok_tickets` ohne verworfene Meldungen.

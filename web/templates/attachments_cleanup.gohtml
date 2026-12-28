@@ -5,6 +5,7 @@
 .ac{display:flex;flex-direction:column;gap:var(--sp-4);max-width:1000px}
 .ac h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
 .ac h2{font-size:var(--fs-lg);margin:0 0 var(--sp-2)}
+.ac-file{overflow-wrap:anywhere}
 .ac p{margin:0 0 var(--sp-2)}
 .ac-note{font-size:var(--fs-sm);color:var(--muted)}
 .ac-msg{border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);background:var(--bg2)}
@@ -27,7 +28,7 @@ html[data-style="fluent"] #ac-del:disabled{color:var(--muted)}
     <h2>{{t "Anhänge gelöschter Vorgänge"}}</h2>
     <p>{{t "Früher blieben beim endgültigen Löschen eines Vorgangs die Anhänge liegen. Hier entfernst du sie von Hand. Von selbst löscht das PDH nichts."}}</p>
     {{if .Rows}}
-    <p><b>{{t "Anhänge: %d, zusammen %s" .Total .Size}}</b>{{if gt .Total (len .Rows)}} <span class="ac-note">{{t "Gezeigt werden die %d ältesten." .Max}}</span>{{end}}</p>
+    <p><b>{{t "Anhänge: %d, zusammen %s" .Total .Size}}</b>{{if gt .Total .Max}} <span class="ac-note">{{t "Gezeigt werden höchstens %d, die ältesten zuerst." .Max}}</span>{{end}}</p>
     {{if .Mirror}}<p class="ac-note">{{t "Dieser Server ist gerade nicht der aktive. Bitte am aktiven Server aufräumen."}}</p>{{end}}
     <form method="post" action="/admin/anhaenge" id="ac-form" data-pdh-confirm="{{t "Die ausgewählten Anhänge endgültig löschen? Das lässt sich nicht zurücknehmen."}}">
       <div class="ac-bar">
@@ -35,7 +36,7 @@ html[data-style="fluent"] #ac-del:disabled{color:var(--muted)}
         <button class="btn btn-danger" type="submit" id="ac-del"{{if .Mirror}} disabled{{end}}><i class="ti ti-trash" aria-hidden="true"></i> {{t "Ausgewählte löschen"}}</button>
         <span class="ac-note" role="status"><span id="ac-n">0</span> {{t "ausgewählt"}}</span>
       </div>
-      <div class="ac-scroll"><table>
+      <div class="ac-scroll"><table class="ac-list">
         <thead><tr><th></th><th>{{t "Name"}}</th><th>{{t "Früher an"}}</th><th>{{t "Größe"}}</th><th>{{t "Datum"}}</th></tr></thead>
         <tbody>{{range .Rows}}<tr>
           <td><input type="checkbox" name="id" value="{{.ID}}" aria-label="{{t "Auswählen"}}: {{.Name}}"></td>
@@ -59,9 +60,19 @@ html[data-style="fluent"] #ac-del:disabled{color:var(--muted)}
       sync();
     })();
     </script>
-    {{else if not .Err}}<p>{{t "Es gibt keine Anhänge gelöschter Vorgänge."}}</p>{{end}}
-    <p class="ac-note">{{t "Aufgeführt sind nur Anhänge, deren Vorgang es sicher nicht mehr gibt und die nirgends sonst gebraucht werden. Vor dem Löschen prüft das PDH jeden noch einmal."}}</p>
+    {{else if and (not .Err) (not .Linked)}}<p>{{t "Es gibt keine Anhänge gelöschter Vorgänge."}}</p>{{end}}
+    {{if .Linked}}<p class="ac-note">{{t "Nicht in der Liste: %d Anhänge, deren Dateiname oder Kennung noch in einem Text, einer Folie oder einem Datensatz steht. Sie bleiben." .Linked}}</p>{{end}}
+    <p class="ac-note">{{t "Aufgeführt sind nur Anhänge, deren Vorgang es nicht mehr gibt und auf die in den Daten des PDH nichts mehr verweist: kein Text, kein Kommentar, kein Bild, keine Folie. In fertigen PDF-Dateien und in anderen Programmen sucht das PDH nicht. Vor dem Löschen prüft es jeden Anhang noch einmal."}}</p>
   </section>
+  {{if .Files}}
+  <section class="card">
+    <h2>{{t "Dateien noch nicht entfernt"}}</h2>
+    <p>{{t "Bei diesen Anhängen ist der Eintrag gelöscht, die Datei aber noch da: Sie ließ sich nicht löschen, oder inzwischen verweist wieder etwas auf sie."}}</p>
+    <ul>{{range .Files}}<li class="ac-file">{{.}}</li>{{end}}</ul>
+    <form method="post" action="/admin/anhaenge"><input type="hidden" name="retry" value="1">
+      <button class="btn" type="submit"{{if .Mirror}} disabled{{end}}><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Erneut versuchen"}}</button></form>
+  </section>
+  {{end}}
   {{if .Done}}
   <section class="card">
     <h2>{{t "Zuletzt gelöscht"}}</h2>
