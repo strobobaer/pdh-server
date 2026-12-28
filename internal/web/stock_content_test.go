@@ -205,7 +205,9 @@ func TestPartDetailTabsMatchTemplate(t *testing.T) {
 func TestStorageNodeTabsMatchTemplate(t *testing.T) {
 	d := stockDetailNewFrame(t)["storage_detail"].(StorageDetailData)
 	// „Werkzeuge“ gibt es nur im neuen Rahmen und nur mit dem Leserecht (toolingTabData.Show).
-	ohne := func(tree bool) string { return strings.Replace(workTabKeys(storageNodeTabs(tree)), "werkzeuge,", "", 1) }
+	ohne := func(tree bool) string {
+		return strings.Replace(workTabKeys(storageNodeTabs(tree)), "werkzeuge,", "", 1)
+	}
 	d.Tooling.Show = true
 	if got, want := renderedTabs(t, workContentRender(t, "storage_detail", d)), workTabKeys(storageNodeTabs(true)); got != want {
 		t.Errorf("Lagerort im Baum-Modus: Reiter %s, storageNodeTabs %s", got, want)
