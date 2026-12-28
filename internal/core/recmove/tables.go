@@ -123,6 +123,7 @@ var personLocked = map[string]bool{"time_entries": true, "work_sessions": true}
 // Excluded: Spalten, die keinen Vorgang bezeichnen oder anders mitziehen.
 var Excluded = map[string]string{
 	"legal_proposals.source_id":            "Rechtsquelle eines Vorschlags, kein Vorgang",
+	"legal_duties.source_id":               "Vorschrift einer Pflicht im Rechtskataster, kein Vorgang",
 	"planned_stop_answers.record_id":       "Gemerktes „Nein“ zum geplanten Stillstand (Wartung, Aufgabe), kein Verweis",
 	"sync_comment_imports.comment_id":      "Kommentare behalten ihre Kennung (Kommentar bzw. Verlaufseintrag); target wird bei Rüstzeit, Ordnung & Sauberkeit und Stillstand „comment“",
 	"mcp_setup_changes.record_id":          "Rücknahme-Verlauf von „Einrichten“ (KI-Zugang): Kennung eines Stammdatensatzes (Checkliste, Plan, Kategorie, Grund, Taste, Meldetext), nie eines Vorgangs",
