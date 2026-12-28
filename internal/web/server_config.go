@@ -202,6 +202,7 @@ type ServerConfigData struct {
 	NCSync         ncSyncView      // Reiter Nextcloud: Abgleich Benutzer, Gruppen, Laufwerke (nextcloud_sync.go)
 	TakeOverTotal  int             // Werte aus .env.docker, die noch nicht in der Datenbank sind
 	// Reiter „Passwörter“ (password_policy.go)
+	PortFallback    *portFallbackView // Start auf anderem Port als eingestellt (listen_port.go)
 	Policy          *users.PasswordPolicy
 	PasswordPending int
 	DataKey         DataKeyStatus // Karte „Datenschlüssel“ (secret_rewrite.go), nur im Reiter „Server“
@@ -273,6 +274,7 @@ func (h *Handler) ServerConfigPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sort.Strings(d.PendingImport)
+	d.PortFallback = portFallbackHint()
 	var firstImport time.Time
 	for _, s := range dbVals {
 		if s.DecryptErr != nil {
@@ -553,6 +555,9 @@ func (h *Handler) ServerConfigSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && group.Key == "database" && len(updates) > 0 && r.FormValue("force") != "1" {
 		err = testDBWith(r.Context(), updates)
+	}
+	if err == nil && group.Key == "server" {
+		err = checkListenSettings(h.requestLang(r), updates)
 	}
 	if err != nil {
 		serverConfigRedirect(w, r, group.Key, "", err)

@@ -8040,5 +8040,12 @@
   "Diese Konten darf domainctl nicht ändern, auch die Verknüpfung nicht. Gelöst wird sie hier; das Konto selbst bleibt unverändert.": "domainctl bu hesapları, bağlantıyı da, değiştiremez. Bağlantı buradan kaldırılır; hesabın kendisi değişmez.",
   "Verknüpfung mit dem Domänen-Konto lösen?": "Etki alanı hesabıyla bağlantı kaldırılsın mı?",
   "Verknüpfung lösen": "Bağlantıyı kaldır",
-  "Verknüpfung mit dem Domänen-Konto": "Etki alanı hesabı bağlantısı"
+  "Verknüpfung mit dem Domänen-Konto": "Etki alanı hesabı bağlantısı",
+  "Port: bitte eine Zahl zwischen 1 und 65535 eingeben. Nicht gespeichert.": "Port: lütfen 1 ile 65535 arasında bir sayı girin. Kaydedilmedi.",
+  "Port %d ist auf diesem Server schon von einem anderen Programm belegt (z. B. nginx auf 80 und 443). Nicht gespeichert – bitte einen freien Port wählen, üblich ist 8090.": "%d numaralı bağlantı noktası bu sunucuda başka bir program tarafından kullanılıyor (ör. 80 ve 443 üzerinde nginx). Kaydedilmedi – lütfen boş bir bağlantı noktası seçin, genellikle 8090.",
+  "Das PDH darf Port %d nicht öffnen (Ports unter 1024 brauchen ein besonderes Recht). Nicht gespeichert – bitte einen Port ab 1024 wählen, üblich ist 8090.": "PDH'nin %d numaralı bağlantı noktasını açmasına izin yok (1024 altındakiler özel yetki ister). Kaydedilmedi – lütfen 1024 ve üzeri bir bağlantı noktası seçin, genellikle 8090.",
+  "„%s“ ist keine Adresse dieses Servers. Nicht gespeichert – 0.0.0.0 steht für alle Netzwerkkarten, 127.0.0.1 für nur lokal.": "“%s” bu sunucunun bir adresi değil. Kaydedilmedi – 0.0.0.0 tüm ağ kartları, 127.0.0.1 yalnızca yerel demektir.",
+  "Port %d lässt sich nicht öffnen. Nicht gespeichert – Einzelheiten stehen im Server-Protokoll.": "%d numaralı bağlantı noktası açılamıyor. Kaydedilmedi – ayrıntılar sunucu günlüğünde.",
+  "Der eingestellte Port %d ließ sich beim Start nicht öffnen.": "Ayarlanan %d numaralı bağlantı noktası başlangıçta açılamadı.",
+  "Das PDH läuft stattdessen auf Port %d. Unten bei „Port“ einen freien Port eintragen und speichern.": "PDH bunun yerine %d numaralı bağlantı noktasında çalışıyor. Aşağıdaki “Port” alanına boş bir bağlantı noktası girip kaydedin."
 }
