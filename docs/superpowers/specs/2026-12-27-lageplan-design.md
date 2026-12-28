@@ -67,7 +67,7 @@ Beim Ersetzen eines Bildes bleiben die Flächen erhalten; der Editor weist darau
 ## Stufen
 
 1. Pläne, Editor, Auswahl am PC und Handy, Widget, Handbuch.
-2. Terminal und Kiosk (Fingertipp, große Flächen). Vom Anwender freigegeben 28.12.2026, gebaut mit 0.82.483
+2. Terminal und Kiosk (Fingertipp, große Flächen). Vom Anwender freigegeben 28.12.2026, gebaut mit 0.82.484
    (`plans/2026-12-28-lageplan-stufe2.md`).
 
 ## Offen für den Bau
