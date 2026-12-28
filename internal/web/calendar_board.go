@@ -62,6 +62,7 @@ type calChip struct {
 	// Wartungstermin aus dem Jahresplan (maintenance_planned)
 	Planned, OffPlan, Dropped    bool
 	AssigneeID, GroupID, PlanURL string
+	More                         string // weitere Zuständige (Namen) für das Fenster „Besetzen“
 }
 
 type calCell struct {
@@ -409,10 +410,11 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 			rs.Close()
 		}
 	}
-	addItem := func(kind, uid, title, link, tip string, day time.Time) {
+	// placeItem: Eintrag in der Zeile einer Person; false = Zeile nicht in der Auswahl
+	placeItem := func(kind, uid, title, link, tip string, day time.Time) bool {
 		c := cellOf(uid, day)
 		if c == nil {
-			return
+			return false
 		}
 		ch := calChipFor(calKindByKey(kind))
 		ch.Title, ch.URL, ch.Tip = title, link, tip
@@ -420,7 +422,20 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 			ch.Drag, ch.ID = "item", strings.TrimPrefix(link, id.url)
 		}
 		c.Items = append(c.Items, ch)
-		d.Counts[kind]++
+		return true
+	}
+	// addItem: ein Vorgang bei allen seinen Personen (keine = „Ohne Person“); gezählt wird er einmal
+	addItem := func(kind string, people []string, title, link, tip string, day time.Time) {
+		if len(people) == 0 {
+			people = []string{""}
+		}
+		placed := false
+		for _, uid := range people {
+			placed = placeItem(kind, uid, title, link, tip, day) || placed
+		}
+		if placed {
+			d.Counts[kind]++
+		}
 	}
 	// Sonderdienste (planner_duties.go)
 	if d.Show["duty"] && (h.canPlannerView(r) || embed) {
@@ -533,13 +548,7 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 			if group != "" {
 				tip += " · Gruppe " + group
 			}
-			if len(ppl) == 0 {
-				addItem(s.kind, "", title, s.url+id, tip, due)
-				continue
-			}
-			for _, uid := range ppl {
-				addItem(s.kind, uid, title, s.url+id, tip, due)
-			}
+			addItem(s.kind, ppl, title, s.url+id, tip, due)
 		}
 		rs.Close()
 	}
@@ -557,13 +566,13 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 			}
 			last := plannedStopDay(e.To.Add(-time.Second))
 			for ; !day.After(last) && !day.After(to); day = day.AddDate(0, 0, 1) {
-				addItem("planned_stop", "", e.InfraName+": "+e.Title, e.URL(), "Geplanter Stillstand: "+e.InfraName+" · "+e.Title+" · "+e.Range(), day)
+				addItem("planned_stop", nil, e.InfraName+": "+e.Title, e.URL(), "Geplanter Stillstand: "+e.InfraName+" · "+e.Title+" · "+e.Range(), day)
 			}
 		}
 	}
 	if d.Show["maintenance_planned"] && h.maint != nil {
-		// geplante Wartungstermine (Jahresplan): Person des Termins, sonst die
-		// verantwortliche des Plans; beauftragte stehen schon unter „Wartungen“
+		// geplante Wartungstermine (Jahresplan): alle Zuständigen des Termins, sonst die
+		// verantwortliche Person des Plans; beauftragte stehen schon unter „Wartungen“
 		visits, err := h.maint.Repo().VisitsInRange(ctx, from, to)
 		if err != nil {
 			componentLog("kalender").Warn().Err(err).Msg("wartungstermine laden")
@@ -586,17 +595,24 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 				}
 				canEdit = edit
 			}
-			uid := derefOr(v.AssignedTo, derefOr(v.ResponsibleTo, ""))
-			c := cellOf(uid, v.Day)
-			if c == nil {
-				continue
-			}
-			ch := calVisitChip(v)
+			ch := calVisitChip(v, guest)
 			if !ch.Dropped && canEdit {
 				ch.Drag, ch.ID = "visit", v.ID
 			}
-			c.Items = append(c.Items, ch)
-			d.Counts["maintenance_planned"]++
+			people := v.People()
+			if len(people) == 0 {
+				people = []string{""}
+			}
+			placed := false // in jeder Zeile einer zuständigen Person, gezählt einmal
+			for _, uid := range people {
+				if c := cellOf(uid, v.Day); c != nil {
+					c.Items = append(c.Items, ch)
+					placed = true
+				}
+			}
+			if placed {
+				d.Counts["maintenance_planned"]++
+			}
 		}
 	}
 	if d.Show["obligation"] {
@@ -611,7 +627,7 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 				var infraID, kind, title, infra, uid string
 				var due time.Time
 				if rs.Scan(&infraID, &kind, &title, &infra, &uid, &due) == nil {
-					addItem("obligation", uid, title, "/infrastructure/"+infraID+"?tab=checks", obligationKinds[kind]+": "+title+" · "+infra, due)
+					addItem("obligation", []string{uid}, title, "/infrastructure/"+infraID+"?tab=checks", obligationKinds[kind]+": "+title+" · "+infra, due)
 				}
 			}
 			rs.Close()
@@ -760,8 +776,9 @@ func calPrefAddPlanned(sv url.Values) {
 	}
 }
 
-// calVisitChip: Chip eines geplanten Wartungstermins (gestrichelt).
-func calVisitChip(v maintenance.Visit) calChip {
+// calVisitChip: Chip eines geplanten Wartungstermins (gestrichelt). Gäste am Leitstand sehen keine Namen
+// der Zuständigen (sie können aus fremden Abteilungen sein).
+func calVisitChip(v maintenance.Visit, guest bool) calChip {
 	ch := calChipFor(calKindByKey("maintenance_planned"))
 	ch.Planned, ch.OffPlan, ch.Dropped = true, v.OffPlan, v.State == maintenance.VisitDropped
 	ch.PlanURL = "/maintenance/plans/" + v.PlanID
@@ -774,6 +791,10 @@ func calVisitChip(v maintenance.Visit) calChip {
 	}
 	if v.InfraName != "" {
 		ch.Tip += " · " + v.InfraName
+	}
+	if len(v.Assignees) > 1 && !guest {
+		ch.Tip += " · " + assigneeNames(v.Assignees)
+		ch.More = assigneeNames(v.Assignees[1:])
 	}
 	if v.GroupName != "" {
 		ch.Tip += " · Gruppe " + v.GroupName

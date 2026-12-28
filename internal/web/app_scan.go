@@ -217,6 +217,7 @@ func (h *Handler) appAssetItems(r *http.Request, kind, id string) ([]map[string]
 	}
 	items := appWorkItems(rows)
 	h.appAddWait(ctx, items)
+	h.appAddAssignees(ctx, items)
 	return items, nil
 }
 

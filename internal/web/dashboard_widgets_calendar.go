@@ -136,7 +136,7 @@ func loadMyCalendar(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 		sc, sa := sightSQL(scope, "maintenance_plan", "mp", 3)
 		if rs, err := h.db.Query(ctx, `SELECT v.plan_id::text, mp.name, v.day FROM maintenance_visits v
 			JOIN maintenance_plans mp ON mp.id = v.plan_id
-			WHERE mp.active AND v.state = 'planned' AND v.assigned_to = $1::uuid AND v.day BETWEEN $2::date AND $3::date`+sc+`
+			WHERE mp.active AND v.state = 'planned' AND `+assignees.Cond(assignees.Visit, "v", "$1::uuid")+` AND v.day BETWEEN $2::date AND $3::date`+sc+`
 			ORDER BY v.day LIMIT 50`, append([]any{uid, today.Format(dayISO), to.Format(dayISO)}, sa...)...); err == nil {
 			k := calKindByKey("maintenance_planned")
 			for rs.Next() {

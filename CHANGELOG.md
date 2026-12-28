@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.487] – 2026-12-28
+## [0.82.483] – 2026-12-28
 
 ### Neu
 - Terminal: Die Anlage lässt sich auf dem Lageplan antippen – bei Störung, Ticket, Stillstand, Rüsten, Zeiterfassung und Formularen; die Liste bleibt daneben erhalten.
@@ -24,6 +24,27 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Ein Terminal bekommt nur die Lagepläne seiner Anlage und darunter, und nur mit gültiger Gerätekopplung; einen Plan darüber zeigt es nur, wenn ihn die Verwaltung für genau diesen Standort ausdrücklich auswählt.
+
+## [0.82.482] – 2026-12-28
+
+### Neu
+- Ein Vorgang mit mehreren Zuständigen erscheint jetzt überall bei jeder zuständigen Person: im Kalender, im Leitstand der Abteilung oder Gruppe, in „Mein Kalender“, in Outlook und in der Vorgangsplanung.
+- Geplante Wartungstermine übernehmen alle Zuständigen des Wartungsplans und geben sie an den Auftrag weiter.
+- PDH-App: Der Server liefert alle Zuständigen, und wer einen Vorgang bearbeiten darf, kann sich selbst dazunehmen oder herausnehmen; die Knöpfe dafür kommen mit einer neuen App-Version.
+
+### Geändert
+- Planer und Kalender: Wechselst du die Person, bleiben die weiteren Zuständigen eingetragen und stehen im Fenster; „niemand“ entfernt alle.
+- Der Planer warnt bei Wartungen, wenn irgendeine zuständige Person abwesend ist oder keine Schicht hat, nicht nur bei der ersten.
+- Wer am Terminal bei „Macht jemand weiter?“ übernimmt, wird zusätzlich zuständig und findet den Vorgang in den eigenen Listen.
+- Hinweise in Teams und über eine Antwort per E-Mail gehen an alle Zuständigen.
+
+### Behoben
+- Kalender, „Besetzen“ an einem geplanten Wartungstermin: „unverändert“ und „niemand“ sind jetzt getrennt; ist die Hauptperson nicht mehr aktiv, entfernt bloßes Speichern oder ein Wechsel der Gruppe niemanden mehr.
+
+### Sicherheit
+- Wartungskalender im Planer: Den Grund einer Abwesenheit (zum Beispiel „Krank“) liest nur noch, wer die Abwesenheiten dieser Abteilung sehen darf, und jede Person bei sich selbst; alle anderen lesen nur „abwesend“.
+- Leitstand ohne Anmeldung: Geplante Wartungstermine nennen dort keine Namen der Zuständigen.
+- Wer sich in der App oder am Terminal zu einem Vorgang dazunimmt oder ihn in der App beginnt, wird im Moment des Speicherns noch einmal geprüft; ist der Vorgang inzwischen abgeschlossen, verschoben oder das Recht entzogen, wird nichts eingetragen.
 
 ## [0.82.481] – 2026-12-28
 

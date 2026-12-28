@@ -8456,5 +8456,9 @@
   "Plan der Anlage des Terminals": "Terminalin tesisinin planı",
   "Das Terminal zeigt nur Pläne seiner Anlage und darunter. Ein Plan darüber (Halle, Gelände) erscheint nur, wenn du ihn hier ausdrücklich wählst: Dann ist am Terminal für alle das ganze Bild zu sehen, samt allen darauf eingezeichneten fremden Bereichen. Die Wahl gilt nur für diesen Standort und diesen Plan; wechselt einer davon, gilt wieder der Plan der Anlage des Terminals.": "Terminal yalnızca kendi tesisinin ve altındakilerin planlarını gösterir. Üstündeki bir plan (hol, saha) yalnızca burada açıkça seçersen görünür: O zaman terminalde herkes, üzerine çizilmiş tüm yabancı alanlarla birlikte resmin tamamını görür. Seçim yalnızca bu konum ve bu plan için geçerlidir; biri değişirse yine terminalin tesisinin planı geçerli olur.",
   "zeigt am Terminal das ganze Bild, auch eingezeichnete fremde Bereiche": "terminalde resmin tamamını, çizilmiş yabancı alanlar dahil gösterir",
-  "bisher gewählter Plan": "şimdiye kadar seçilen plan"
+  "bisher gewählter Plan": "şimdiye kadar seçilen plan",
+  ". Rot: eine zuständige Person ist an dem Tag abwesend. Gelb: keine Schicht an dem Tag oder niemand zugewiesen.": ". Kırmızı: görevlilerden biri o gün yok. Sarı: o gün vardiya yok veya kimse atanmamış.",
+  "– unverändert –": "– değişmedi –",
+  "Weitere Zuständige:": "Diğer görevliler:",
+  "Sie bleiben, wenn du die Person wechselst. „niemand“ entfernt alle.": "Kişiyi değiştirdiğinde kalırlar. “kimse” hepsini kaldırır."
 }
