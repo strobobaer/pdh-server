@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"pdh/internal/core/assignees"
+	"pdh/internal/core/rbac"
 	"regexp"
 	"sort"
 	"strings"
@@ -271,7 +272,7 @@ func (h *Handler) scopeForUserID(ctx context.Context, uid string) *deptScope {
 	var role string
 	var err error
 	if uid != "" {
-		err = h.db.QueryRow(ctx, `SELECT role FROM users WHERE id = $1::uuid`, uid).Scan(&role)
+		role, err = h.roleOf(ctx, uid)
 	}
 	if err == nil {
 		return h.deptScopeFor(ctx, uid, role)
@@ -396,7 +397,7 @@ func (h *Handler) scopeDepartments(ctx context.Context, roleKey string) ([]strin
 			SELECT c.id, down.depth + 1 FROM down JOIN departments c ON c.parent_id = down.id WHERE down.depth < 50
 		)
 		SELECT COALESCE((SELECT bool_or(is_global) FROM up), false),
-		       COALESCE((SELECT array_agg(DISTINCT id::text) FROM down), '{}')`, roleKey).Scan(&global, &deps)
+		       COALESCE((SELECT array_agg(DISTINCT id::text) FROM down), '{}')`, rbac.BaseRole(roleKey)).Scan(&global, &deps) // markierte Rolle (twofa.go) steht nicht in roles
 	if err != nil {
 		return nil, err
 	}
@@ -801,7 +802,7 @@ func (h *Handler) APIDepartmentScope(inner http.Handler) http.Handler {
 					apiDenyJSON(w, "Kein Zugriff")
 					return
 				}
-				u, err := h.users.GetByID(r.Context(), uid)
+				u, err := h.loadPerson(r.Context(), uid)
 				if err != nil || u == nil {
 					apiDenyJSON(w, "Kein Zugriff")
 					return
@@ -834,7 +835,7 @@ func (h *Handler) APIDepartmentScope(inner http.Handler) http.Handler {
 			deny()
 			return
 		}
-		u, err := h.users.GetByID(r.Context(), uid)
+		u, err := h.loadPerson(r.Context(), uid)
 		if err != nil || u == nil {
 			deny()
 			return

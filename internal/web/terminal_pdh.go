@@ -297,6 +297,7 @@ func (h *Handler) TerminalPDHOpen(w http.ResponseWriter, r *http.Request) {
 		deny()
 		return
 	}
+	tfaLimit(r.Context(), person) // Kartenperson (twofa.go)
 	u, err := h.userByID(r.Context(), person)
 	if err != nil || u == nil || !u.Active {
 		h.pdhHandoffRevoke(r, id)

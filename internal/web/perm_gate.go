@@ -902,6 +902,8 @@ var gateRules = []gateRule{
 	gr(wPost, permReadings, "", false, `^/readings/import/(?:preview|apply)$`),
 	// Tanken (fuel_web.go): Recht „Anlagenwerte eintragen“ oder „Infrastruktur bearbeiten“ irgendwo; je Anlage prüft der Handler (mayEnterReadings)
 	gr(wPost, permReadings, "", false, `^/infrastructure`+gID+`/fuel$`),
+	// Betriebsmittel „Erfassen“ und „Erfasste Werte“ (equipment_capture.go, equipment_readings.go): Recht irgendwo; das Gerät prüft der Handler
+	gr(wPost, permReadings, "", false, `^/betriebsmittel/(?:erfassen|werte`+gID+`/ungueltig)$`),
 	gr(wPost, "infrastructure.admin", "infrastructure", false, `^/infrastructure`+gID+`/obligations`+gID+`/delete$`), // zweite Sperre neben dem Handler (obligationAccess)
 	gr(wPost, "inventory.edit", "storage", false, `^/storage`+gID+`/move$`),
 	gr(wPost, permCompanyEdit, "", false, `^/infrastructure/company(/fiscal)?$`), // überall: canEditCompany
@@ -974,7 +976,7 @@ func (h *Handler) permissionGate(next http.Handler) http.Handler {
 		uid, present := h.requestCredentials(r)
 		var u *users.User
 		if uid != "" && h.users != nil {
-			if got, err := h.users.GetByID(r.Context(), uid); err == nil && got != nil {
+			if got, err := h.loadPerson(r.Context(), uid); err == nil && got != nil {
 				u = got
 			}
 		}
@@ -1194,8 +1196,8 @@ func (h *Handler) recordInvolvedErr(ctx context.Context, uid, refType, id string
 	if !h.constructionSightFor(ctx, uid, "").Active() {
 		return true, nil
 	}
-	var role string
-	if err := h.db.QueryRow(ctx, `SELECT role::text FROM users WHERE id = $1::uuid`, uid).Scan(&role); err != nil {
+	role, err := h.roleOf(ctx, uid)
+	if err != nil {
 		role = "" // nicht lesbar: ohne Rolle (weniger Rechte, also eher gesperrt)
 	}
 	if h.recordLocked(ctx, uid, role, refType, id) {

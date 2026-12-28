@@ -54,7 +54,7 @@ var extraRoleLabel = map[string]string{"": "Keine", rbac.ExtraKeyuser: "Keyuser"
 // gateSubject: gilt für diese Person die Abteilungsgrenze der Administratoren? Die Rolle „admin“ (mit Stammabteilung, je
 // nach Schalter) und die Zusatzrolle „Administrator“ (immer). Keine Abkürzung „Rolle admin = überall“ für den Zusatz-Administrator.
 func (h *Handler) gateSubject(uid, role string) bool {
-	if role == "admin" {
+	if rbac.BaseRole(role) == "admin" { // auch ohne zweiten Faktor (markierte Rolle, twofa.go) bleibt es die Rolle „admin“
 		return true
 	}
 	return uid != "" && h.rbac != nil && h.rbac.IsExtraAdmin(uid)

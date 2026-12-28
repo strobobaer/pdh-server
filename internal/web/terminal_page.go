@@ -124,6 +124,8 @@ type terminalPage struct {
 	MaterialTile   bool              // Neu: Kachel Material buchen (öffnet /inventory/book, 0.82.97)
 	BMTile         bool              // Neu: Kachel Betriebsmittel-Lager (öffnet /bm, 0.82.136)
 	FormTile       bool              // Neu: Kachel Formular (Ausfüllformulare, 0.82.387)
+	ErfTile        bool              // Neu: Kachel Erfassen (terminal_erfassen.go)
+	Erf            terminalErfPage   // Erfassen: Tanken und Zählerstände
 	Bar            leisteView        // Vorgangsleiste auf der Info-Seite (terminal_leiste.go)
 	Fn             terminalFnFlags   // Funktionen-Schalter des Terminal-Benutzers (terminal_functions.go): ausgeschaltet = Kachel und Seite entfallen
 	Scheme         string            // Farbschema: dark | light (Einstellung des Terminal-Benutzers)
@@ -188,6 +190,8 @@ func (h *Handler) terminalRoutes(r chi.Router) {
 	r.Post("/terminal/formular/speichern", h.terminalFnRoute(formTermSwitch, h.TerminalFormularSave))
 	r.Post("/terminal/formular/unterschrift", h.terminalFnRoute(formTermSwitch, h.TerminalFormularSign))
 	r.Post("/terminal/formular/abgeben", h.terminalFnRoute(formTermSwitch, h.TerminalFormularSubmit))
+	r.Get(terminalErfURL, h.terminalFnRoute("erfassen", h.TerminalErfassenPage)) // Tanken, Zählerstände (terminal_erfassen.go)
+	r.Post(terminalErfURL, h.terminalFnRoute("erfassen", h.TerminalErfassenSave))
 	r.Get("/terminal/zeit", h.terminalFnRoute("zeiterfassung", h.TerminalZeitPage))
 	r.Post("/terminal/zeit/buchen", h.terminalFnRoute("zeiterfassung", h.zeitWizRoute(h.TerminalZeitBuchen, zeitSlotBuchen)))
 	r.Post("/terminal/zeit/arbeit/start", h.terminalFnRoute("zeiterfassung", h.zeitWizRoute(h.TerminalZeitArbeitStart, zeitSlotStart)))
@@ -585,6 +589,7 @@ func (h *Handler) TerminalNeuPage(w http.ResponseWriter, r *http.Request) {
 			}
 			p.VorgTile = p.Fn.Vorgaenge
 			p.ZeitTile = p.Fn.Zeiterfassung
+			p.ErfTile = p.Fn.Erfassen
 			p.FormTile = p.Fn.Formular && h.fillEnabled(r.Context())
 			p.MaterialTile = p.Fn.Material && h.hasPerm(r, "inventory.book")
 			p.BMTile = p.Fn.BM && (h.hasPerm(r, "bm.issue") || h.hasPerm(r, "bm.order"))

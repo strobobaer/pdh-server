@@ -479,7 +479,7 @@ func chartOf(c readings.Config, rs []readings.Reading) *readingChart {
 	t0, t1 := pts[0].MeasuredAt, pts[len(pts)-1].MeasuredAt
 	span := t1.Sub(t0).Seconds()
 	y := func(v float64) float64 { return 150 - (v-lo)/(hi-lo)*140 }
-	ch := &readingChart{Low: readings.Format(lo), High: readings.Format(hi), From: t0.In(time.Local).Format("02.01.06"), To: t1.In(time.Local).Format("02.01.06")}
+	ch := &readingChart{Low: readings.Format(lo), High: readings.Format(hi), From: t0.In(workLocation).Format("02.01.06"), To: t1.In(workLocation).Format("02.01.06")}
 	var line []string
 	for i, p := range pts {
 		x := 8 + 584*float64(i)/float64(len(pts)-1)
@@ -487,7 +487,7 @@ func chartOf(c readings.Config, rs []readings.Reading) *readingChart {
 			x = 8 + 584*p.MeasuredAt.Sub(t0).Seconds()/span
 		}
 		line = append(line, fmt.Sprintf("%.1f,%.1f", x, y(*p.Num)))
-		title := p.MeasuredAt.In(time.Local).Format("02.01.2006") + ": " + readingValue(p)
+		title := p.MeasuredAt.In(workLocation).Format("02.01.2006") + ": " + readingValue(p)
 		if p.Implausible() { // rot und mit Text, Farbe allein genügt nicht
 			title += " – unplausibel: " + p.PlausText
 		}
@@ -542,7 +542,7 @@ func triState(b *bool) string {
 func (h *Handler) loadInfraReadings(r *http.Request, infraID string) (infraReadingsData, error) {
 	ctx := r.Context()
 	d := infraReadingsData{Lang: h.requestLang(r), InfraID: infraID, CanEnter: h.mayEnterReadings(r, infraID),
-		CanCfg: h.hasPermRec(r, "infrastructure.edit", "infrastructure", infraID), Today: time.Now().Format("2006-01-02T15:04")}
+		CanCfg: h.hasPermRec(r, "infrastructure.edit", "infrastructure", infraID), Today: captureNow()}
 	cfgs, err := readings.Configs(ctx, h.db, infraID, true)
 	if err != nil {
 		return d, err
@@ -564,14 +564,8 @@ func (h *Handler) loadInfraReadings(r *http.Request, infraID string) (infraReadi
 		return v
 	}
 	fs := readings.FuelOf(cfgs)
-	if fs.Tankable() && d.CanEnter {
-		d.Fuel = &fuelForm{HasKm: fs.Km != nil, HasHours: fs.Hours != nil, KmUnit: "km", HoursUnit: "h", At: d.Today}
-		if fs.Km != nil && fs.Km.Unit != "" {
-			d.Fuel.KmUnit = fs.Km.Unit
-		}
-		if fs.Hours != nil && fs.Hours.Unit != "" {
-			d.Fuel.HoursUnit = fs.Hours.Unit
-		}
+	if d.CanEnter {
+		d.Fuel = fuelFormOf(fs, d.Today)
 	}
 	owners, err := readings.LoadPlanOwners(ctx, h.db, infraID)
 	if err != nil {
@@ -599,7 +593,7 @@ func (h *Handler) loadInfraReadings(r *http.Request, infraID string) (infraReadi
 		var last *readings.Reading
 		for i := range rs {
 			x := rs[i]
-			row := readingRow{Reading: x, When: x.MeasuredAt.In(time.Local).Format("02.01.2006 15:04"), Val: readingValue(x),
+			row := readingRow{Reading: x, When: x.MeasuredAt.In(workLocation).Format("02.01.2006 15:04"), Val: readingValue(x),
 				Initial: x.Source == "initial", CanVoid: !x.Voided && (d.CanCfg || d.CanEnter && x.By == uid)}
 			if row.TaskID != "" && !seeTask(row.TaskID) {
 				row.TaskID, row.TaskTitle = "", ""
@@ -721,7 +715,7 @@ func (h *Handler) InfraReadingsCSV(w http.ResponseWriter, r *http.Request) {
 		if x.Num != nil {
 			cells[0] = val // Zahlen ohne Formelschutz
 		}
-		_ = cw.Write([]string{x.MeasuredAt.In(time.Local).Format("02.01.2006 15:04"), cells[0], cells[1], diff,
+		_ = cw.Write([]string{x.MeasuredAt.In(workLocation).Format("02.01.2006 15:04"), cells[0], cells[1], diff,
 			cells[2], source[x.Source], cells[3], cells[4]})
 	}
 }
@@ -738,24 +732,6 @@ func readingErrText(err error) string {
 	return "Speichern fehlgeschlagen."
 }
 
-// writeReading speichert einen Wert in eigener Transaktion und stößt Ticket und Zählerpläne an.
-func (h *Handler) writeReading(ctx context.Context, e readings.Entry) error {
-	tx, err := h.db.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
-	id, err := readings.Write(ctx, tx, e)
-	if err != nil {
-		return err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return err
-	}
-	h.afterReading(context.WithoutCancel(ctx), id, e.By)
-	return nil
-}
-
 // InfraReadingSaveWeb: POST /infrastructure/{id}/readings – Wert von Hand eintragen.
 func (h *Handler) InfraReadingSaveWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
@@ -763,35 +739,10 @@ func (h *Handler) InfraReadingSaveWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
 		return
 	}
-	field, value := r.FormValue("field"), strings.TrimSpace(r.FormValue("value"))
-	if !bareUUIDRe.MatchString(field) || value == "" {
-		h.renderInfraReadings(w, r, id, "", "Bitte einen Wert eintragen.", nil)
-		return
-	}
-	at := time.Time{}
-	if s := r.FormValue("at"); s != "" {
-		t, err := time.ParseInLocation("2006-01-02T15:04", s, time.Local)
-		if err != nil || t.After(time.Now().Add(5*time.Minute)) {
-			h.renderInfraReadings(w, r, id, "", "Der Zeitpunkt ist ungültig oder liegt in der Zukunft.", nil)
-			return
-		}
-		if time.Since(t) > time.Minute { // „jetzt“ nicht auf die Minute abschneiden
-			at = t
-		}
-	}
-	e := readings.Entry{InfraID: id, FieldID: field, Value: value, MeasuredAt: at, By: getUser(r).ID, Source: "manual",
-		Note: strings.TrimSpace(r.FormValue("note")), Reset: r.FormValue("reset") == "1", ConfirmRise: r.FormValue("confirm") == "1", ConfirmPlausible: r.FormValue("confirm_plausible") == "1" || r.FormValue("confirm") == "1"}
-	if len([]rune(e.Note)) > 500 {
-		h.renderInfraReadings(w, r, id, "", "Der Vermerk darf höchstens 500 Zeichen haben.", nil)
-		return
-	}
-	err := h.writeReading(r.Context(), e)
-	var le *readings.LowerError
-	var re *readings.RiseError
+	ask, err := h.saveReading(r.Context(), id, getUser(r).ID, readingInputOf(r), nil)
 	switch {
-	case errors.As(err, &le), errors.As(err, &re):
-		h.renderInfraReadings(w, r, id, "", "", &readingConfirm{FieldID: field, Value: value, At: r.FormValue("at"), Note: e.Note,
-			Text: err.Error(), Lower: errors.As(err, &le), Implausible: re != nil && re.Implausible})
+	case ask != nil:
+		h.renderInfraReadings(w, r, id, "", "", ask)
 	case err != nil:
 		h.renderInfraReadings(w, r, id, "", readingErrText(err), nil)
 	default:
@@ -812,46 +763,15 @@ func (h *Handler) InfraReadingVoidWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Eintrag nicht gefunden", http.StatusNotFound)
 		return
 	}
-	uid := getUser(r).ID
-	if x.By != uid && !h.hasPermRec(r, "infrastructure.edit", "infrastructure", id) {
-		http.Error(w, "Fremde Werte darf nur setzen, wer die Anlage bearbeiten darf.", http.StatusForbidden)
+	if err := h.mayVoidReading(r, *x); err != nil {
+		http.Error(w, err.Error(), http.StatusForbidden)
 		return
 	}
-	reason := strings.TrimSpace(r.FormValue("reason"))
-	if reason == "" || len([]rune(reason)) > 300 {
-		h.renderInfraReadings(w, r, id, "", "Bitte einen Grund angeben (höchstens 300 Zeichen).", nil)
-		return
-	}
-	if err := h.voidReading(ctx, *x, uid, reason); err != nil {
+	if err := h.voidReading(ctx, *x, getUser(r).ID, r.FormValue("reason")); err != nil {
 		h.renderInfraReadings(w, r, id, "", readingErrText(err), nil)
 		return
 	}
-	h.afterReading(context.WithoutCancel(ctx), rid, uid)
 	h.renderInfraReadings(w, r, id, "Eintrag ungültig gesetzt.", "", nil)
-}
-
-// voidReading setzt einen Eintrag ungültig und leert den zugehörigen Punkt eines offenen Auftrags.
-func (h *Handler) voidReading(ctx context.Context, x readings.Reading, uid, reason string) error {
-	tx, err := h.db.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
-	clear := x.TaskID != "" && x.StepID != ""
-	if clear {
-		if err := maintenance.LockTask(ctx, tx, x.TaskID); err != nil {
-			return err
-		}
-	}
-	if err := readings.Void(ctx, tx, x.ID, uid, reason); err != nil {
-		return err
-	}
-	if clear {
-		if err := maintenance.ClearVoidedStepTx(ctx, tx, x.TaskID, x.StepID, uid); err != nil {
-			return err
-		}
-	}
-	return tx.Commit(ctx)
 }
 
 // formNum: leeres Feld = NULL.
@@ -1288,7 +1208,7 @@ func (h *Handler) readingTicket(ctx context.Context, c readings.Config, x readin
 	if l := limitText(c); l != "" && x.Out() {
 		text += " (" + strings.TrimSpace(l) + ")"
 	}
-	text += ", erfasst am " + x.MeasuredAt.In(time.Local).Format("02.01.2006 15:04")
+	text += ", erfasst am " + x.MeasuredAt.In(workLocation).Format("02.01.2006 15:04")
 	if x.ByName != "" {
 		text += " von " + x.ByName
 	}

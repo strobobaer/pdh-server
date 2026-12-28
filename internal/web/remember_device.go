@@ -141,7 +141,8 @@ func (h *Handler) pauseDevice(r *http.Request, paused bool) error {
 func (h *Handler) restoreRemembered(w http.ResponseWriter, r *http.Request, target func(uid string) string) bool {
 	v := rememberValue(r)
 	if v == "" || h.db == nil || h.Mirror().On || r.Method != http.MethodGet ||
-		r.Header.Get("HX-Request") != "" || !strings.Contains(r.Header.Get("Accept"), "text/html") {
+		r.Header.Get("HX-Request") != "" || !strings.Contains(r.Header.Get("Accept"), "text/html") ||
+		pwaClient(r) { // installierte Web-App: nach 24 Stunden ohne Benutzung neu anmelden
 		return false
 	}
 	// Schleifenschutz: eben erst ausgestellt und trotzdem nicht angemeldet – dann hilft ein neues Token nicht.
@@ -156,6 +157,7 @@ func (h *Handler) restoreRemembered(w http.ResponseWriter, r *http.Request, targ
 	if err != nil {
 		return false
 	}
+	tfaLimit(r.Context(), uid) // gemerktes Gerät: nie mit zweitem Faktor
 	user, err := h.userByID(r.Context(), uid)
 	if err != nil || user == nil || user.IsSystemUser {
 		return false
@@ -168,6 +170,9 @@ func (h *Handler) restoreRemembered(w http.ResponseWriter, r *http.Request, targ
 	}
 	if due, _ := h.passwordChangeDue(r, user); due {
 		return false // erst das neue Passwort, über die Anmeldeseite
+	}
+	if has, err := h.totpActive(r.Context(), user.ID); err != nil || has {
+		return false // Konto mit zweitem Faktor: Code bei jeder Anmeldung
 	}
 	token, err := h.issueSession(user, "remember", h.requestOrigin(r))
 	if err != nil {

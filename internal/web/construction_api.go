@@ -136,7 +136,7 @@ func (h *Handler) constructionAPIWriteDenied(r *http.Request, path string) bool 
 	}
 	role := ""
 	if h.users != nil {
-		if u, err := h.users.GetByID(r.Context(), uid); err == nil && u != nil {
+		if u, err := h.loadPerson(r.Context(), uid); err == nil && u != nil {
 			role = string(u.Role)
 		}
 	}

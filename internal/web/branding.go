@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html/template"
 	"image"
 	_ "image/gif" // Formate fuer image.DecodeConfig
 	_ "image/jpeg"
@@ -520,6 +521,10 @@ type LoginData struct {
 	SSO       []ssoButton
 	SSOOnly   bool
 	SSOOutage bool
+	// Zwei-Faktor (twofa_login.go): QR-Code und Text zum Abtippen beim Einrichten, neue Ersatzcodes
+	QR     template.URL
+	Secret string
+	Codes  []string
 }
 
 func (d LoginData) Language() string { return d.Lang }

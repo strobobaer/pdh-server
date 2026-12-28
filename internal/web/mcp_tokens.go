@@ -99,6 +99,16 @@ func (h *Handler) mcpAuth(r *http.Request) (mcpToken, *users.User, bool) {
 		return mcpToken{}, nil, false
 	}
 	t.LastUsed = last
+	ctx, _ = withTFA(ctx)
+	var keyMFA bool
+	if err := h.db.QueryRow(ctx, `SELECT mfa FROM mcp_tokens WHERE id = $1::uuid`, t.ID).Scan(&keyMFA); err != nil {
+		return mcpToken{}, nil, false
+	}
+	if keyMFA {
+		tfaFull(ctx, t.UserID)
+	} else {
+		tfaLimit(ctx, t.UserID)
+	}
 	var u *users.User
 	if connector {
 		var ok bool
@@ -489,9 +499,9 @@ func (h *Handler) mcpInsertToken(ctx context.Context, userID, name, secret, scop
 	if n >= mcpMaxActive {
 		return false, nil
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO mcp_tokens (user_id, name, token_hash, prefix, scope, expires_at, setup)
-		VALUES ($1::uuid, $2, $3, $4, $5, now() + make_interval(days => $6), $7)`,
-		userID, name, mcpHash(secret), secret[:len(mcpTokenPrefix)+4], scope, days, len(setup) > 0 && setup[0]); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO mcp_tokens (user_id, name, token_hash, prefix, scope, expires_at, setup, mfa)
+		VALUES ($1::uuid, $2, $3, $4, $5, now() + make_interval(days => $6), $7, $8)`,
+		userID, name, mcpHash(secret), secret[:len(mcpTokenPrefix)+4], scope, days, len(setup) > 0 && setup[0], tfaIsFull(ctx, userID)); err != nil {
 		return false, err
 	}
 	return true, tx.Commit(ctx)

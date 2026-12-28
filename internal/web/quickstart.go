@@ -36,7 +36,7 @@ var quickDefaults = map[string][]string{
 	"start":      {"new:fault", "new:ticket", "page:faults", "page:tickets"},
 	"vorgaenge":  {"new:fault", "new:ticket", "new:task", "new:maintenance"},
 	"anlagen":    {"new:fault", "page:infrastructure", "page:plantwatch"},
-	"betriebsmittel": {"page:equipment", "page:equipment-deadlines"},
+	"betriebsmittel": {"page:equipment-capture", "page:equipment", "page:equipment-readings", "page:equipment-deadlines"},
 	"material":   {"page:inventory-book", "page:inventory", "page:storage", "page:purchases"},
 	"planung":    {"page:calendar", "page:shifts", "new:maintenance"},
 	"wissen":     {"page:ms", "page:trainings"},

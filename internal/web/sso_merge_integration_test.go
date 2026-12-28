@@ -58,7 +58,7 @@ func TestSSOFinishExternalUser(t *testing.T) {
 		r := httptest.NewRequest(http.MethodGet, "http://localhost/login/sso/callback/x", nil)
 		r.RemoteAddr = "127.0.0.1:5555"
 		rec := httptest.NewRecorder()
-		s.h.ssoFinish(rec, r, u, "sso", "test", map[string]interface{}{"sso": "test"}, "/")
+		s.h.ssoFinish(rec, r, u, "sso", "test", map[string]interface{}{"sso": "test"}, "/", true)
 		return rec
 	}
 	if !hasSession(finish()) {

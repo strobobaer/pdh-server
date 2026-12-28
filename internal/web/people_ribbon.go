@@ -46,7 +46,7 @@ func (h *Handler) peopleActsFor(r *http.Request, target string) peopleActs {
 	if target == "" || h.users == nil || h.db == nil {
 		return a
 	}
-	u, err := h.users.GetByID(r.Context(), target)
+	u, err := h.loadAccount(r.Context(), target)
 	if err != nil || u == nil {
 		return a
 	}
@@ -249,7 +249,7 @@ func (h *Handler) UserBriefWeb(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	u, err := h.users.GetByID(r.Context(), id)
+	u, err := h.loadAccount(r.Context(), id)
 	if err != nil || u == nil {
 		http.NotFound(w, r)
 		return

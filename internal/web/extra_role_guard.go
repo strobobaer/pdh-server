@@ -158,8 +158,8 @@ func (h *Handler) extraUserDecide(ctx context.Context, actorID, fp, targetID str
 	if err != nil || len(allowed) == 0 {
 		return http.StatusForbidden, msgAdminHomeUnread, "" // Fail-closed
 	}
-	var actorRole string
-	if err := h.db.QueryRow(ctx, `SELECT role::text FROM users WHERE id = $1::uuid`, actorID).Scan(&actorRole); err != nil || h.rbac == nil {
+	actorRole, err := h.roleOf(ctx, actorID)
+	if err != nil || h.rbac == nil {
 		return http.StatusForbidden, msgAdminHomeDeptErr, ""
 	}
 	// Eine neue oder geänderte Rolle darf nichts enthalten, was der Handelnde nicht selbst hat (Kontoübernahme)

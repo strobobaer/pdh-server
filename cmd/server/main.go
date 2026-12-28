@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/jackc/pgx/v5/pgxpool"
 	"context"
 	"fmt"
 	"html/template"
@@ -99,6 +100,17 @@ func main() {
 	}
 	defer db.Close()
 	log.Info().Msg("datenbank verbunden")
+
+	// „pdh 2fa-reset BENUTZER“: Zwei-Faktor eines Kontos am Server zurücksetzen (einziger Administrator ohne Telefon).
+	if len(os.Args) > 1 && os.Args[1] == "2fa-reset" {
+		reset2FA(db.Pool, os.Args[2:])
+		return
+	}
+	// „pdh 2fa-aus“: die Regel für alle am Server ausschalten (niemand kommt mehr mit vollen Rechten herein).
+	if len(os.Args) > 1 && os.Args[1] == "2fa-aus" {
+		switchOff2FA(db.Pool)
+		return
+	}
 
 	// Spiegelmodus: PostgreSQL-Standby bzw. schreibgeschützte Datenbank. Dann
 	// startet das PDH nur lesend, ohne Sicherung, Migration oder Hintergrunddienste.
@@ -498,6 +510,7 @@ func main() {
 	// bevor Abteilungs- und Rechteprüfung den Pfad ansehen (uuid_path.go)
 	r.Use(web.NonCanonicalUUIDPathMiddleware)
 	// Das Konto „Gast“ der Direktlinks lässt sich nicht ändern, löschen oder aktivieren (guest_account_guard.go)
+	r.Use(webHandler.TwoFactorMiddleware)
 	r.Use(web.GuestAccountGuardMiddleware)
 	// Wartungssperre während eines Updates: vor allen Routen und Schnittstellen (maint_lock.go)
 	r.Use(webHandler.MaintLockMiddleware)
@@ -764,4 +777,38 @@ func startupAppSetting(db *database.DB, key string) string {
 		return ""
 	}
 	return v
+}
+
+// switchOff2FA schaltet die Zwei-Faktor-Regel aus. Die zweiten Faktoren der Konten bleiben eingerichtet.
+func switchOff2FA(pool *pgxpool.Pool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := web.TwoFactorOff(ctx, pool); err != nil {
+		fmt.Fprintf(os.Stderr, "Ausschalten fehlgeschlagen: %v\n", err)
+		os.Exit(1)
+	}
+	log.Warn().Str("bereich", "auth").Msg("zwei-faktor-regel am server ausgeschaltet (pdh 2fa-aus)")
+	fmt.Println("Die Zwei-Faktor-Regel ist ausgeschaltet. Eingerichtete Konten fragen beim Anmelden weiter nach dem Code.")
+}
+
+// reset2FA: wird im Protokoll festgehalten; die Person ist danach überall abgemeldet.
+func reset2FA(pool *pgxpool.Pool, args []string) {
+	if len(args) != 1 || args[0] == "" {
+		fmt.Fprintln(os.Stderr, "Aufruf: pdh 2fa-reset BENUTZERNAME (oder E-Mail-Adresse)")
+		os.Exit(2)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	var id, name string
+	if err := pool.QueryRow(ctx, `SELECT id::text, username FROM users WHERE lower(username) = lower($1) OR lower(email) = lower($1)`,
+		args[0]).Scan(&id, &name); err != nil {
+		fmt.Fprintf(os.Stderr, "Konto %q nicht gefunden: %v\n", args[0], err)
+		os.Exit(1)
+	}
+	if err := web.ResetTwoFactor(ctx, pool, id); err != nil {
+		fmt.Fprintf(os.Stderr, "Zurücksetzen fehlgeschlagen: %v\n", err)
+		os.Exit(1)
+	}
+	log.Warn().Str("bereich", "auth").Str("user", id).Str("user_name", name).Msg("zwei-faktor am server zurückgesetzt (pdh 2fa-reset)")
+	fmt.Printf("Zwei-Faktor für %s zurückgesetzt. Alle Anmeldungen dieses Kontos sind beendet.\n", name)
 }

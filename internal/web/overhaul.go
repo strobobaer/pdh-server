@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"pdh/internal/core/users"
 	"pdh/internal/core/vorgnr"
 	"pdh/internal/modules/maintenance"
 	"pdh/internal/modules/projects"
@@ -123,7 +124,7 @@ func (h *Handler) overhaulSees(r *http.Request, side, id string) bool {
 	if u == nil || u.ID == "" {
 		return false
 	}
-	if string(u.Role) == "admin" && h.adminHomeRecordBlocked(r.Context(), u.ID, string(u.Role), ref, id) {
+	if u.Role.Base() == users.RoleAdmin && h.adminHomeRecordBlocked(r.Context(), u.ID, string(u.Role), ref, id) {
 		return false
 	}
 	return h.recordInvolved(r.Context(), u.ID, ref, id)

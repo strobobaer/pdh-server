@@ -273,7 +273,7 @@ func (h *Handler) AccountCardsPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/users/me", http.StatusSeeOther)
 		return
 	}
-	cur, err := h.users.GetByID(r.Context(), u.ID)
+	cur, err := h.loadAccount(r.Context(), u.ID)
 	if err != nil || cur == nil {
 		http.Redirect(w, r, "/users/me", http.StatusSeeOther)
 		return
@@ -296,7 +296,7 @@ func (h *Handler) AccountCardsEnroll(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	_ = r.ParseForm()
-	cur, err := h.users.GetByID(r.Context(), u.ID)
+	cur, err := h.loadAccount(r.Context(), u.ID)
 	if err != nil || cur == nil {
 		http.Error(w, "Konto nicht lesbar", http.StatusInternalServerError)
 		return

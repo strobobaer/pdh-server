@@ -140,6 +140,7 @@ html[data-style="fiori"] .sv-logo{border-radius:var(--r-m)}
 <form id="sv-form" method="post" action="/schoner/entsperren" novalidate>
   <h1 class="sv-title" id="sv-title">{{if .LockName}}{{t "Gesperrt – %s" .LockName}}{{else}}{{t "Gesperrt"}}{{end}}</h1>
   <div class="sv-field" id="sv-pw-row"><label for="sv-pw">{{t "Kennwort"}}</label><input type="password" id="sv-pw" autocomplete="current-password" autocapitalize="off" spellcheck="false" enterkeyhint="go"></div>
+  <div class="sv-field" id="sv-code-row" hidden><label for="sv-code">{{t "Code aus der Authenticator-App"}}</label><input type="text" id="sv-code" maxlength="20" inputmode="numeric" autocomplete="one-time-code" enterkeyhint="go"></div>
   <div class="sv-field" id="sv-card-row" hidden><label for="sv-card">{{t "Karte an den Leser halten"}}</label><input type="password" id="sv-card" autocomplete="off" spellcheck="false" inputmode="none"></div>
   <p class="sv-msg" id="sv-msg" aria-live="polite"></p>
   <div class="sv-row"><button type="submit" class="sv-btn primary" id="sv-submit">{{t "Entsperren"}}</button>{{if .Card}}<button type="button" class="sv-btn" id="sv-mode">{{t "Mit Karte"}}</button>{{end}}</div>

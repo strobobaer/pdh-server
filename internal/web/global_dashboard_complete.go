@@ -148,6 +148,7 @@ func (h *Handler) boardCompleteUser(r *http.Request) *coreusers.User {
 	if sub == "" {
 		return nil
 	}
+	tfaLimit(r.Context(), sub) // Karte am Leitstand (twofa.go)
 	u, err := h.userByID(r.Context(), sub)
 	if err != nil || u == nil || !u.Active {
 		return nil

@@ -26,6 +26,48 @@ im Kapitel „Versionen & Updates“ an.
 - Bilder von Grafana-Dashboards (Bild-Link) gibt es nur noch mit dem Recht „Statistik: Dashboards in Grafana bearbeiten“ und nur, wenn du den Inhalt sehen darfst.
 - Bei der Einrichtung von Grafana landen die Kennwörter der Datenbankbenutzer nicht mehr im Protokoll der Datenbank.
 
+## [0.82.469] – 2026-12-28
+
+### Neu
+- Zwei-Faktor-Anmeldung mit Microsoft Authenticator: unten links auf den Namen tippen, „Zwei-Faktor-Anmeldung“, QR-Code scannen; dazu 10 Ersatzcodes.
+- Verwaltung → „Zwei-Faktor-Anmeldung“: Regel für alle ein- oder ausschalten (ab Werk aus), Konten ansehen und den zweiten Faktor zurücksetzen; am Server mit „pdh 2fa-reset BENUTZERNAME“ und „pdh 2fa-aus“.
+- Widget „Konten ohne 2FA“ für die Benutzerverwaltung.
+
+### Geändert
+- Als App vom Startbildschirm geöffnet, bleibst du angemeldet, solange du das PDH benutzt; nach 24 Stunden ohne Benutzung meldest du dich neu an.
+- Eine Anmeldung über Microsoft, Nextcloud oder einen anderen Anbieter (SSO) gilt 24 Stunden.
+- Muss ein Konto mit Zwei-Faktor sein Kennwort wechseln, kommt zuerst der Code und danach das neue Kennwort.
+
+### Sicherheit
+- Ist die Regel eingeschaltet, gelten ohne zweiten Faktor nur die Rechte in der eigenen Stammabteilung; die Anmeldung mit Karte und das Öffnen aus Nextcloud zählen nicht als zweiter Faktor.
+- Konten mit Zwei-Faktor geben bei jeder Anmeldung mit Kennwort den Code ein; die Anmeldung nur mit Kennwort über die Schnittstelle und am Terminal ist für sie gesperrt.
+- Terminals, App-Geräte und KI-Zugänge zählen nur dann als „mit Zwei-Faktor“, wenn sie aus einer solchen Anmeldung neu gekoppelt wurden.
+- Wird der zweite Faktor eines Kontos eingerichtet, abgeschaltet oder zurückgesetzt, bekommt die Person eine Nachricht.
+- Die Regel ausschalten und den zweiten Faktor anderer zurücksetzen geht nur mit dem eigenen Kennwort oder einem Code; einschalten dürfen nur Administratoren.
+- Der letzte Administrator mit Zwei-Faktor kann bei eingeschalteter Regel weder abschalten noch gesperrt, gelöscht oder herabgestuft werden.
+
+## [0.82.468] – 2026-12-28
+
+### Neu
+
+- Betriebsmittel „Erfassen“: Fahrzeug oder Gerät suchen oder per QR-Code öffnen und Tanken, Kilometerstand oder andere Zählerstände eintragen – mit denselben Regeln wie im Reiter „Messwerte“.
+- Betriebsmittel „Erfasste Werte“: Liste der eingetragenen Werte aller Geräte nach Zeitraum, Standort und Zweig, mit CSV, Drucken und „Ungültig setzen“ mit Grund.
+- Terminal: Kachel „Erfassen“ für Tanken und Zählerstände, je Terminal einschaltbar (ab Werk aus). Mit Karte zählt die Person, ohne Karte gilt dieselbe Betriebsart wie beim Materialbuchen.
+- Widget „Erfassen“: Sprung zur Erfassung und die zuletzt eingetragenen Werte, auch auf der Startseite Betriebsmittel.
+
+### Geändert
+
+- Setzt jemand einen Messwert ungültig, steht das jetzt mit Wert, Grund und Person im Verlauf der Anlage – auch im Reiter „Messwerte“.
+- Reiter „Messwerte“: Bleibt der Zeitpunkt unverändert, gilt der Moment des Speicherns – auch wenn die Seite schon länger offen ist. Von Hand gehen nur noch übliche Dezimalzahlen, nicht mehr Schreibweisen wie „1e300“.
+
+### Behoben
+
+- Reiter „Messwerte“: Eine Tankung mit Zählerstand wird nicht mehr abgelehnt, wenn in derselben Minute schon ein kleinerer Stand eingetragen wurde.
+
+### Sicherheit
+
+- „Erfassen“, „Erfasste Werte“, CSV, Widget und Terminal zeigen nur Geräte, die die Person sehen darf; eintragen lässt sich nur mit dem Recht „Anlagenwerte eintragen und Zähler zurücksetzen“ oder „Anlagen bearbeiten“ in der Abteilung des Geräts.
+
 ## [0.82.467] – 2026-12-28
 
 ### Neu

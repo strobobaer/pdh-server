@@ -150,7 +150,7 @@ func (h *Handler) materialCheck(r *http.Request, typ, id string, act MaterialAct
 			return deny(unknown.Status, unknown.Msg)
 		}
 	}
-	if u.ID == "" || u.Role == users.RoleViewer {
+	if u.ID == "" || u.Role.Base() == users.RoleViewer {
 		return deny(http.StatusForbidden, materialNoPerm)
 	}
 	// Abteilung und Bau-Sperre des Vorgangs (recordPermCheck): ein Lesefehler verweigert

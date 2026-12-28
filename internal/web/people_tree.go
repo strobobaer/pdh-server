@@ -404,7 +404,7 @@ func (h *Handler) personVisible(r *http.Request, id string) bool {
 	if h.users == nil || h.db == nil {
 		return false
 	}
-	u, err := h.users.GetByID(r.Context(), id)
+	u, err := h.loadAccount(r.Context(), id)
 	if err != nil || u == nil {
 		return false
 	}

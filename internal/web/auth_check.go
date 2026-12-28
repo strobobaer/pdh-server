@@ -158,7 +158,7 @@ func (h *Handler) checkPassword(r *http.Request, identifier, password, method st
 // checkPasswordAt wie checkPassword; accept (nil = alle) prüft nach einem richtigen Passwort, ob die
 // Person hier angemeldet werden darf.
 func (h *Handler) checkPasswordAt(r *http.Request, identifier, password, method string, accept authAccept) authOutcome {
-	return h.verifyPassword(r, identifier, password, method, func(ctx context.Context) *users.User {
+	out := h.verifyPassword(r, identifier, password, method, func(ctx context.Context) *users.User {
 		u, err := h.authLookup(ctx, identifier)
 		if err != nil {
 			if !isNoRows(err) {
@@ -168,6 +168,16 @@ func (h *Handler) checkPasswordAt(r *http.Request, identifier, password, method 
 		}
 		return u
 	}, accept)
+	return h.limitOutcome(r, out)
+}
+
+// limitOutcome: eine neue Anmeldung mit Kennwort oder Karte hat noch keinen zweiten Faktor.
+func (h *Handler) limitOutcome(r *http.Request, out authOutcome) authOutcome {
+	if out.OK && out.User != nil {
+		tfaLimit(r.Context(), out.User.ID)
+		out.User = h.limitUser(r.Context(), out.User)
+	}
+	return out
 }
 
 // checkCurrentPassword prüft das aktuelle Passwort der angemeldeten Person (Mein Konto). Ein Konto
@@ -570,7 +580,7 @@ func (h *Handler) checkCardAt(r *http.Request, uid, method string, accept authAc
 		h.users.TouchCard(context.WithoutCancel(ctx), uid)
 	}
 	out.OK, out.User = true, u
-	return out
+	return h.limitOutcome(r, out)
 }
 
 // authBrakeNotice meldet eine neue Sperre: Warnung im Protokoll und eine Nachricht an die
@@ -721,6 +731,14 @@ func (h *Handler) apiLoginCheck(r *http.Request, identifier, password string) (s
 	case !out.OK:
 		// Eine Antwort für alle Gründe: Wer kein Konto hat, erfährt nicht, welche Namen es gibt.
 		return "", nil, http.StatusUnauthorized, "benutzername oder passwort falsch"
+	}
+	// Ein Kennwort allein reicht bei Konten mit zweitem Faktor nie.
+	switch has, err := h.totpActive(r.Context(), out.User.ID); {
+	case err != nil:
+		componentLog("auth").Error().Err(err).Msg("anmeldung: zweiten faktor prüfen")
+		return "", nil, http.StatusServiceUnavailable, msgAuthDown
+	case has:
+		return "", nil, http.StatusUnauthorized, "dieses konto nutzt zwei-faktor: anmeldung nur in der oberfläche"
 	}
 	token, err := h.issueSession(out.User, "pwd", out.Origin)
 	if err != nil {

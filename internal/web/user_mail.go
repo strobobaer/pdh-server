@@ -133,7 +133,7 @@ func mailResult(w http.ResponseWriter, ok bool, msg string) {
 // mailTarget: Person laden und prüfen, ob der Angemeldete ihre E-Mail-Einstellungen ändern darf.
 func (h *Handler) mailTarget(w http.ResponseWriter, r *http.Request) (id, email, name string, ok bool) {
 	id = chi.URLParam(r, "id")
-	u, err := h.users.GetByID(r.Context(), id)
+	u, err := h.loadAccount(r.Context(), id)
 	if err != nil || u == nil {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return "", "", "", false

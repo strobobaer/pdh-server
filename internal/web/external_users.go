@@ -236,7 +236,7 @@ func (h *Handler) UserExternalSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if !externalParse(w, r) {
 		return
 	}
-	cur, err := h.users.GetByID(ctx, id)
+	cur, err := h.loadAccount(ctx, id)
 	if err != nil || cur == nil || !cur.IsExternal {
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			componentLog("benutzer").Error().Err(err).Str("user", id).Msg("zeitarbeitskraft laden")

@@ -207,6 +207,7 @@ func (h *Handler) boardCreator(r *http.Request, rfidUID, pickID string) (*users.
 		return u, 0, ""
 	}
 	if pickID != "" && h.boardPickAllowed(r) {
+		tfaLimit(r.Context(), pickID) // nur gewählt, nicht angemeldet (twofa.go)
 		if u, err := h.userByID(r.Context(), pickID); err == nil && u != nil && u.Active && !u.IsSystemUser {
 			return u, 0, ""
 		}

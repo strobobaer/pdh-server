@@ -116,6 +116,10 @@ var navDefs = []navDef{
 	{navItem{"infrastructure", "/infrastructure", "ti-hierarchy-2", "Infrastruktur", "infrastructure", false}, "material", func(b *BaseData) bool { return b.CanViewInfra }},
 	{navItem{"chamberstats", chamberStatsURL, "ti-chart-bar", "Trockenkammern", "chamber-stats", false}, "material", newFrameOnly(needs(permChamberStats))},
 	{navItem{"equipment", equipmentURL, "ti-forklift", "Geräte & Fahrzeuge", "equipment", false}, "material", newFrameOnly(needsEquipment)},
+	{navItem{"equipment-capture", equipmentCaptureURL, "ti-gas-station", "Erfassen", "equipment-capture", false}, "material", newFrameOnly(func(b *BaseData) bool {
+		return !b.IsSystemUser && needsEquipment(b) && needs(permReadings, "infrastructure.edit")(b)
+	})}, // am Terminal: Kachel „Erfassen“
+	{navItem{"equipment-readings", equipmentReadingsURL, "ti-list-numbers", "Erfasste Werte", "equipment-readings", false}, "material", newFrameOnly(func(b *BaseData) bool { return !b.IsSystemUser && needsEquipment(b) })},
 	{navItem{"equipment-deadlines", equipmentDeadlinesURL, "ti-clipboard-check", "Prüffristen", "equipment-deadlines", false}, "material", newFrameOnly(needsEquipment)},
 	{navItem{"it", "/it", "ti-server-2", "IT-Assets", "it", false}, "material", needs("it.view", "it.edit")},
 	{navItem{"vpn", "/vpn", "ti-shield-lock", "VPN Maschinennetz", "vpn", false}, "material", func(b *BaseData) bool { return b.CanVPN }},
@@ -181,6 +185,7 @@ var navDefs = []navDef{
 	// Terminal zum Linux-Host (host_terminal.go): nur mit dem Recht überall, nie am Systembenutzer
 	{navItem{"hostterm", "/services/terminal", "ti-terminal-2", "Terminal", "hostterm", false}, "links", func(b *BaseData) bool { return b.CanHostTerminal }},
 	{navItem{"services-admin", "/admin/dienste", "ti-apps", "Dienste verwalten", "services-admin", false}, "admin", func(b *BaseData) bool { return b.CanServicesAdmin }},
+	{navItem{"two_factor", "/zwei-faktor", "ti-device-mobile-check", "Zwei-Faktor-Anmeldung", "two_factor", false}, "admin", needs(permSecurity)},
 	{navItem{"sso", "/admin/sso", "ti-key", "Anmeldung per SSO", "sso", false}, "admin", needs(permSSO)},
 	{navItem{"security", "/admin/security", "ti-shield-lock", "Security", "security", false}, "admin", needs(permSecurity)},
 	// Messenger (messenger.go): Telegram einrichten, Kopplungen ansehen und sperren

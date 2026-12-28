@@ -853,7 +853,7 @@ func (h *Handler) adminHomeBodyGuard(w http.ResponseWriter, r *http.Request) boo
 		gateDeny(w, r, msg, msg)
 		return true
 	}
-	u, err := h.users.GetByID(r.Context(), uid)
+	u, err := h.loadPerson(r.Context(), uid)
 	if err != nil || u == nil {
 		componentLog("rechte").Error().Err(err).Str("person", uid).Msg("Stammabteilung: Person der Schreibanfrage nicht ladbar")
 		return deny(msgAdminHomeUnread)

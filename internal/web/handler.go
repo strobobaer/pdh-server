@@ -182,6 +182,8 @@ type BaseData struct {
 	// Neuer Rahmen (ui_frame.go): eigene Wahl ('' wie Firma, classic, new) und Ergebnis
 	UIFrame  string
 	NewFrame bool
+	// TwoFactorHint: eben angemeldet, ohne zweiten Faktor (nur neuer Rahmen)
+	TwoFactorHint bool
 	Rail     areaView     // Bereiche, Reiter, Favoriten – nur im neuen Rahmen gefüllt (nav_areas.go)
 	Ribbon   []ribbonTab  // Menüband – nur im neuen Rahmen (ribbon.go)
 	Proto    *protoFrame  // Protokoll-Seiten: Stand für das Menüband (protocol_pages.go)
@@ -661,6 +663,7 @@ type Handler struct {
 	termEventsOnce   sync.Once
 	mlock            maintLock          // Wartungssperre während eines Updates (maint_lock.go)
 	sessionNotBefore atomic.Int64       // Sitzungen mit iat davor sind ungültig (app_settings session.not_before)
+	tfa              twoFactorSwitch    // Schalter „Zwei-Faktor“ (twofa.go)
 	apiAcc           apiAccounts        // Konten hinter Tokens der Schnittstelle (api_guard.go)
 	sessRev          sessionRevocations // beim Abmelden zurückgezogene Tokens (session_revoke.go)
 	authNetCache     authNetsCache      // Netze für innen/außen und Karten (auth_nets.go)
@@ -1278,6 +1281,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Get(chamberStatsURL, h.ChamberStatsWeb) // Statistik Trockenkammern (chamber_stats.go)
 	r.Get(equipmentURL, h.EquipmentWeb)        // Bereich Betriebsmittel (equipment_web.go)
 	r.Get(equipmentDeadlinesURL, h.EquipmentDeadlinesWeb)
+	r.Get(equipmentCaptureURL, h.EquipmentCaptureWeb) // Tanken und Zählerstände (equipment_capture.go)
+	r.Post(equipmentCaptureURL, h.EquipmentCaptureSaveWeb)
+	r.Get(equipmentReadingsURL, h.EquipmentReadingsWeb) // Erfasste Werte (equipment_readings.go)
+	r.Post(equipmentReadingsURL+"/{rid}/ungueltig", h.EquipmentReadingVoidWeb)
 	// Verschobene Fälligkeiten (duedate_web.go)
 	r.Get(duedateURL, h.DueShiftsWeb)
 	r.Post("/faelligkeiten/{kind}/{id}/{action}", h.dueShiftAction)
@@ -2221,6 +2228,16 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/login/change", h.LoginChangePage) // Pflichtwechsel (password_policy.go)
 	r.Post("/login/change", h.LoginChangePost)
 	r.Get("/logout", h.Logout)
+	r.Get("/login/2fa", h.LoginTwoFactorPage) // zweiter Faktor (twofa_login.go)
+	r.Post("/login/2fa", h.LoginTwoFactorPost)
+	r.Post("/session/aktiv", h.SessionActive) // gleitende Frist der installierten Web-App
+	r.Get("/zwei-faktor", h.TwoFactorPage)    // eigener zweiter Faktor, Schalter, Zurücksetzen (twofa_page.go)
+	r.Post("/zwei-faktor/einrichten", h.TwoFactorSetup)
+	r.Post("/zwei-faktor/bestaetigen", h.TwoFactorConfirm)
+	r.Post("/zwei-faktor/abschalten", h.TwoFactorDisable)
+	r.Post("/zwei-faktor/codes", h.TwoFactorCodes)
+	r.Post("/zwei-faktor/schalter", h.TwoFactorSwitchSave)
+	r.Post("/zwei-faktor/zuruecksetzen/{id}", h.TwoFactorResetUser)
 
 	// Bildschirmschoner (screensaver.go): ohne Sitzungsprüfung (saverPublicPath), eigene Prüfung mit dem Ausweis
 	r.Get("/schoner", h.SaverPage)
@@ -2576,6 +2593,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 	b.Nav = buildNav(&b, h.userNavLayout(r.Context(), u.ID)) // nach NewFrame: Seiten nur des neuen Rahmens
 	if b.NewFrame && !u.IsSystemUser {
 		b.TimeRunning = h.timeRunningFor(r.Context(), u.ID)
+		b.TwoFactorHint = twoFactorHintFor(r, u.ID) && page != "two_factor"
 	}
 	b.reqPath, b.reqQuery = r.URL.Path, r.URL.Query()
 	if b.NewFrame {
@@ -3597,7 +3615,24 @@ func (h *Handler) LoginPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user := out.User
-	if h.mirrorLoginRefused(w, r, user, "passwort", r.FormValue("email")) {
+	needCode, needEnrol, err := h.secondStep(r, user)
+	if err != nil {
+		componentLog("auth").Error().Err(err).Msg("zwei-faktor: konto prüfen")
+		h.render(w, "login", h.loginDataFor(r, "Anmeldung gerade nicht möglich. Bitte später erneut versuchen."))
+		return
+	}
+	check := user
+	if needCode { // die Rechte des Kontos gelten erst nach dem Code; hier nur, ob die Anmeldung hier erlaubt ist
+		c := *user
+		c.Role = user.Role.Base()
+		check = &c
+	}
+	if h.mirrorLoginRefused(w, r, check, "passwort", r.FormValue("email")) {
+		return
+	}
+	if needCode || needEnrol { // vor dem Pflichtwechsel: ohne den zweiten Schritt vergibt niemand ein neues Kennwort
+		authLog(r, true, "passwort", r.FormValue("email"), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "zweiter faktor steht aus")
+		h.startSecondStep(w, r, user, loginNext(r.FormValue("next")), needEnrol, "")
 		return
 	}
 	if due, reason := h.passwordChangeDue(r, user); due {
@@ -3606,7 +3641,7 @@ func (h *Handler) LoginPost(w http.ResponseWriter, r *http.Request) {
 		h.startPasswordChange(w, r, user, loginNext(r.FormValue("next")))
 		return
 	}
-	token, err := h.issueSession(user, "pwd", out.Origin)
+	token, err := h.issueBrowserSession(r, user, "pwd", out.Origin, false)
 	if err != nil {
 		authLog(r, false, "passwort", r.FormValue("email"), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "token: "+err.Error())
 		h.render(w, "login", h.loginDataFor(r, "Anmeldung fehlgeschlagen"))
@@ -3615,10 +3650,11 @@ func (h *Handler) LoginPost(w http.ResponseWriter, r *http.Request) {
 	setSessionCookie(w, r, &http.Cookie{Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: user.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	markWelcome(w) // Willkommensklang (sounds.go)
+	markTwoFactorHint(w, user.ID)
 	authLog(r, true, "passwort", r.FormValue("email"), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "")
 	h.scanJumpMark(w, r, user.ID, loginNext(r.FormValue("next"))) // Sitzung über den Sprung vom QR-Code (scan_jump.go)
 	h.forgetDevice(w, r)                                          // der Haken entscheidet jedes Mal neu
-	if r.FormValue("merken") == "1" && !user.IsSystemUser {
+	if r.FormValue("merken") == "1" && !user.IsSystemUser && !pwaClient(r) {
 		h.rememberDevice(w, r, user.ID)
 	}
 	http.Redirect(w, r, h.afterLogin(r.Context(), user.ID, loginNext(r.FormValue("next"))), http.StatusFound)
@@ -3659,7 +3695,7 @@ func (h *Handler) LoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 	if h.mirrorLoginRefused(w, r, user, "rfid", "Karte "+maskUID(uid)) {
 		return
 	}
-	token, err := h.issueSession(user, "card", out.Origin)
+	token, err := h.issueBrowserSession(r, user, "card", out.Origin, false)
 	if err != nil {
 		authLog(r, false, "rfid", "Karte "+maskUID(uid), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "token: "+err.Error())
 		h.render(w, "login", h.loginDataFor(r, "Anmeldung fehlgeschlagen"))
@@ -3778,6 +3814,7 @@ func (h *Handler) sessionToken(r *http.Request) (string, int64, string) {
 type sessionTok struct {
 	sub, device, scope, problem string
 	tsess, tdev                 string // PDH-Sitzung am Terminal (terminal_pdh.go): Sitzungs-ID und Geräte-ID
+	mfa, pwa                    bool   // zweiter Faktor nachgewiesen; installierte Web-App (gleitende Frist)
 	override                    bool   // Kurzsitzung (Override am Terminal, PDH-Sitzung am Terminal): Claim override
 	boardVisit                  bool   // Kurzsitzung aus dem Leitstand: Claim board_visit
 	amr, sso                    string // Art der Anmeldung (pwd, card, remember, sso) und SSO-Quelle (Anbieter-ID oder „nextcloud“)
@@ -3823,6 +3860,8 @@ func (h *Handler) parseSessionToken(raw string) sessionTok {
 	s.device, _ = claims["device"].(string)
 	s.tsess, _ = claims["tsess"].(string)
 	s.tdev, _ = claims["tdev"].(string)
+	s.mfa, _ = claims[claimMFA].(bool)
+	s.pwa, _ = claims["pwa"].(bool)
 	s.override, _ = claims["override"].(bool)
 	s.boardVisit, _ = claims["board_visit"].(bool)
 	s.amr, _ = claims["amr"].(string)
@@ -3983,9 +4022,11 @@ func (h *Handler) userByID(ctx context.Context, id string) (*users.User, error) 
 	var u *users.User
 	var err error
 	if h.userByIDFn != nil {
-		u, err = h.userByIDFn(ctx, id)
+		if u, err = h.userByIDFn(ctx, id); err == nil {
+			u = h.limitUser(ctx, u)
+		}
 	} else {
-		u, err = h.users.GetByID(ctx, id)
+		u, err = h.loadPerson(ctx, id)
 	}
 	// Einsatzende einer Zeitarbeitskraft überschritten: wie ein gesperrtes Konto – die laufende Sitzung endet
 	// mit dem nächsten Aufruf, noch bevor der Tageslauf (external_users.go) das Konto stilllegt.
@@ -5190,7 +5231,7 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	currentUser, err := h.users.GetByID(ctx, userID)
+	currentUser, err := h.loadAccount(ctx, userID)
 	if err != nil {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
@@ -5403,7 +5444,7 @@ func (h *Handler) UserRoleWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	id := chi.URLParam(r, "id")
 	r.ParseForm()
-	u, err := h.users.GetByID(r.Context(), id)
+	u, err := h.loadAccount(r.Context(), id)
 	if err != nil {
 		http.Error(w, "nicht gefunden", 404)
 		return
@@ -5899,6 +5940,12 @@ func (h *Handler) OverrideLoginWeb(w http.ResponseWriter, r *http.Request) {
 	// Genau ein Eintrag je Ausgang: Falsch, gebremst und gestört hat checkPassword schon geschrieben.
 	ovLogin := r.FormValue("email")
 	ovName := strings.TrimSpace(overrideUser.FirstName + " " + overrideUser.LastName)
+	overrideUser, codeMsg := h.confirmSecondFactor(r, overrideUser, r.FormValue("code"))
+	if codeMsg != "" {
+		authLog(r, false, "override", ovLogin, overrideUser.ID, ovName, "zweiter_faktor")
+		http.Redirect(w, r, "/?override_error=zweiter_faktor", http.StatusFound)
+		return
+	}
 	if !h.rbac.HasPermissionForUser(overrideUser.ID, string(overrideUser.Role), "system.override") {
 		authLog(r, false, "override", ovLogin, overrideUser.ID, ovName, "keine_berechtigung")
 		http.Redirect(w, r, "/?override_error=keine_berechtigung", http.StatusFound)
@@ -5918,7 +5965,7 @@ func (h *Handler) OverrideLoginWeb(w http.ResponseWriter, r *http.Request) {
 	}
 
 	overrideTTL := time.Duration(h.rbac.OverrideTimeoutMinutes()) * time.Minute
-	tokenStr, err := h.issueSessionWith(overrideUser, overrideTTL, "pwd", out.Origin, map[string]interface{}{"override": true})
+	tokenStr, err := h.issueSessionWith(overrideUser, overrideTTL, "pwd", out.Origin, map[string]interface{}{"override": true, claimMFA: tfaIsFull(r.Context(), overrideUser.ID)})
 	if err != nil {
 		authLog(r, false, "override", ovLogin, overrideUser.ID, ovName, "token")
 		http.Redirect(w, r, "/?override_error=token", http.StatusFound)

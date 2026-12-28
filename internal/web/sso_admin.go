@@ -593,6 +593,9 @@ func (h *Handler) SSOExemptSave(w http.ResponseWriter, r *http.Request) {
 	}
 	// Rang wie mayManageAccount: Ausnahmen nur für das eigene Konto oder Konten mit niedrigerem Rang.
 	target, terr := h.userByID(ctx, id)
+	if target != nil {
+		target.Role = target.Role.Base() // Ziel, nicht handelnde Person
+	}
 	if terr != nil || target == nil {
 		ssoAdminRedirect(w, r, "invalid")
 		return

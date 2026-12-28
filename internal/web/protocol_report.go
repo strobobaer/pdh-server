@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/core/users"
 	"pdh/internal/core/vorgnr"
 	"pdh/internal/modules/maintenance"
 	"pdh/internal/modules/protocol"
@@ -361,7 +362,7 @@ func (h *Handler) workVisible(r *http.Request, cache *reportCache, ref string, l
 		if !involved[x.ID] || cs.Locked(current[x.ID]) {
 			continue
 		}
-		if string(u.Role) == "admin" && decide("grenze", x.ID, func() bool {
+		if u.Role.Base() == users.RoleAdmin && decide("grenze", x.ID, func() bool {
 			return h.adminHomeRecordBlocked(ctx, u.ID, string(u.Role), t.scope, x.ID)
 		}) {
 			continue

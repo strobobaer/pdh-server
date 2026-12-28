@@ -28,7 +28,7 @@ var navAreaDefs = []struct {
 	{"start", "Start", "ti-home", []string{"time", "dashboard", "leitstand"}},
 	{"vorgaenge", "Vorgänge", "ti-list-details", []string{"faults", "tickets", "tasks", "maintenance", "setup", "downtime", "kvp", "projects", "mailin", "duedates"}},
 	{"anlagen", "Anlagen", "ti-building-factory-2", []string{"infrastructure", "plantwatch", "chamberstats", "it", "vpn", "esppdh", "energy"}},
-	{"betriebsmittel", "Betriebsmittel", "ti-forklift", []string{"equipment", "equipment-deadlines"}},
+	{"betriebsmittel", "Betriebsmittel", "ti-forklift", []string{"equipment", "equipment-capture", "equipment-readings", "equipment-deadlines"}},
 	{"material", "Material", "ti-package", []string{"inventory", "inventory-boms", "inventory-book", "inventory-transfer", "inventory-stocktake", "bm", "storage", "inventory-movements", "inventory-stock-at", "inventory-ledger-audit", "procurement", "purchases", "directory"}},
 	{"messmittel", "Messmittel", "ti-ruler-measure", []string{"gauges"}},
 	{"labor", "Labor", "ti-flask", []string{"lab", "lab-plans"}},
@@ -36,7 +36,7 @@ var navAreaDefs = []struct {
 	{"wissen", "Wissen", "ti-books", []string{"ms", "ms-handbook", "ms-process", "ms-instruction", "ms-form", "legal", "m365", "trainings"}},
 	{"daten", "Daten", "ti-chart-bar", []string{"statistics", "import", "export", "sync", "datanet"}},
 	{"design", "Design", "ti-palette", []string{"design"}},
-	{"verwaltung", "Verwaltung", "ti-settings", []string{"users", "orgunits", "orgchart", "cards", "roles", "core", "serverconfig", "serverload", "network", "tailnet", "backup", "cleanup", "printers", "labeldesign", "documents", "formfill", "appdevices", "kiosk", "leitstaende", "terminal-slides", "costcenters", "masterdata", "categories", "icons", "ui-catalog", "ui-layout", "direktlinks", "saver-device", "saver-windows", "device-identities", "directory-sync", "support", "services-admin", "mcp", "mcp-proposals", "sso", "security", "messenger"}},
+	{"verwaltung", "Verwaltung", "ti-settings", []string{"users", "orgunits", "orgchart", "cards", "roles", "core", "serverconfig", "serverload", "network", "tailnet", "backup", "cleanup", "printers", "labeldesign", "documents", "formfill", "appdevices", "kiosk", "leitstaende", "terminal-slides", "costcenters", "masterdata", "categories", "icons", "ui-catalog", "ui-layout", "direktlinks", "saver-device", "saver-windows", "device-identities", "directory-sync", "support", "services-admin", "mcp", "mcp-proposals", "two_factor", "sso", "security", "messenger"}},
 	{"dienste", "Dienste", "ti-apps", []string{"services", "hostterm", "nextcloud"}},
 }
 
