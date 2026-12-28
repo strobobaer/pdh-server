@@ -10,12 +10,30 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.468] – 2026-12-28
+## [0.82.466] – 2026-12-28
 
 ### Behoben
 - Ein belegter oder nicht erlaubter Port wird in den Server-Einstellungen nicht mehr gespeichert; die Meldung nennt den Grund und den nächsten Schritt.
 - Lässt sich der eingestellte Port beim Start nicht öffnen, läuft das PDH auf dem zuletzt funktionierenden Port (sonst 8090) weiter und zeigt in den Server-Einstellungen einen Hinweis; ein am Server fest vorgegebener Port bleibt unverändert.
 - Die Prüfung nach einem Update und der Ausfallschutz finden das PDH auch dann, wenn es auf einen anderen Port ausgewichen ist.
+
+## [0.82.465] – 2026-12-28
+
+### Neu
+
+- Im neuen Designer sperrst du in einer Firmenvorlage Teile und einzelne Objekte für Ableitungen.
+- Ableitungen gestaltest du jetzt im neuen Designer; Gesperrtes ist blass dargestellt und nicht zu ändern.
+- „Ableiten“ und „Erneut prüfen“ gibt es im Menüband des Design-Arbeitsplatzes.
+- Seitengestaltungen (Kopf, Fuß, Ränder) wählst du je Seite, kopierst und entfernst sie oder übernimmst den Firmenkopf.
+
+### Geändert
+
+- Der Designer öffnet jede Vorlage der gestalteten Arten; der alte Editor ist dafür nicht mehr nötig.
+- Das Widget „Vorlagen in Arbeit“ zeigt auch Ableitungen mit „bitte prüfen“.
+
+### Sicherheit
+
+- Sperren der Firmenvorlage prüft das PDH beim Speichern auf dem Server; gesperrte Objekte bleiben dabei unverändert erhalten.
 
 ## [0.82.464] – 2026-12-28
 

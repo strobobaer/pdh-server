@@ -75,7 +75,7 @@ type Revision struct {
 	SelfReleased                                         bool
 	SupersededByRev                                      int
 	Overlay                                              Overlay // nur bei einer Ableitung: ihre Abweichungen von der Basis
-	BaseRev                                              int     // nur von EffectiveFor gesetzt: Revision der Firmenvorlage, aus der die wirksame Fassung kam
+	BaseRev                                              int     // nur von EffectiveFor und beim Öffnen im Designer gesetzt: Revision der Firmenvorlage, aus der die wirksame Fassung kam
 }
 
 // Document ist ein Dokument mit Nummer. Current ist die freigegebene Revision (oder nil).
@@ -295,6 +295,8 @@ func (s Store) List(ctx context.Context, q Q, f Filter) ([]*Document, error) {
 		where = append(where, "d.current_revision_id IS NOT NULL")
 	case "open":
 		where = append(where, "EXISTS (SELECT 1 FROM document_revisions o WHERE o.document_id = d.id AND o.state IN ('draft', 'review'))")
+	case "basecheck": // Ableitungen, deren Firmenvorlage sich geändert hat
+		where = append(where, "d.base_review")
 	}
 	limit := f.Limit
 	if limit <= 0 || limit > 2000 {

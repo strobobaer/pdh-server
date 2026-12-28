@@ -222,43 +222,18 @@ func TestDocMergeHeaderReflowAndPages(t *testing.T) {
 }
 
 func TestDocDesignable(t *testing.T) {
-	doc := &document.Document{Kind: string(document.KindProtocolMaintenance)}
-	def := docSampleDefs()["rich"]
-	if docDesignable(doc, def) != "" {
-		t.Error("ein Protokoll mit einem Master ist bearbeitbar")
+	for _, k := range []document.Kind{document.KindProtocolMaintenance, document.KindScheduleShift} {
+		if why := docDesignable(&document.Document{Kind: string(k)}); why != "" {
+			t.Errorf("%s: %s", k, why)
+		}
+		if why := docDesignable(&document.Document{Kind: string(k), BaseID: "x"}); why != "" {
+			t.Errorf("%s als Ableitung: %s", k, why)
+		}
 	}
-	doc.BaseID = "x"
-	if docDesignable(doc, def) == "" {
-		t.Error("eine Ableitung bearbeitet der alte Editor")
-	}
-	doc.BaseID = ""
-	d2 := def
-	d2.Masters = append(append([]document.Master(nil), def.Masters...), document.Master{Key: "zweit"})
-	if docDesignable(doc, d2) != "" {
-		t.Error("ein zweiter, von keiner Seite genutzter Master bleibt unberührt und stört nicht")
-	}
-	d2b := d2
-	d2b.Pages = append(append([]document.Page(nil), d2.Pages...), document.Page{Master: "zweit", Body: []protocol.Element{}})
-	if docDesignable(doc, d2b) == "" {
-		t.Error("Seiten mit verschiedenen Mastern bearbeitet der alte Editor")
-	}
-	d3 := docSampleDefs()["rich"]
-	d3.Locked = []string{"header"}
-	d4 := docSampleDefs()["rich"]
-	d4.Pages[0].Body[0].Lock = true
-	if docDesignable(doc, d3) != "" || docDesignable(doc, d4) != "" || !docHasLocks(d3) || !docHasLocks(d4) || docHasLocks(def) {
-		t.Error("gesperrte Teile erkennt docHasLocks; ob der Designer die Firmenvorlage ändert, entscheidet docLockGuard (mit den Ableitungen)")
-	}
-	if docDesignable(&document.Document{Kind: string(document.KindFormFill)}, def) == "" || docDesignable(&document.Document{Kind: string(document.KindSlide)}, def) == "" {
-		t.Error("Formulare, Etiketten und Folien gestaltet ein anderes Profil")
-	}
-	plan, _ := document.DefaultDefinition(document.KindScheduleShift)
-	if docDesignable(&document.Document{Kind: string(document.KindScheduleShift)}, plan) != "" {
-		t.Error("der mitgelieferte Schichtplan ist bearbeitbar")
-	}
-	plan.Plan = nil
-	if docDesignable(&document.Document{Kind: string(document.KindScheduleShift)}, plan) == "" {
-		t.Error("ein Schichtplan ohne Einstellungen bearbeitet der alte Editor")
+	for _, k := range []document.Kind{document.KindFormFill, document.KindSlide} {
+		if docDesignable(&document.Document{Kind: string(k)}) == "" {
+			t.Errorf("%s gestaltet ein anderes Profil", k)
+		}
 	}
 }
 

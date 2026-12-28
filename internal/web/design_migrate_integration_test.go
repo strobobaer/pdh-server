@@ -133,7 +133,9 @@ func TestDesignMigrateIntegration(t *testing.T) {
 	// Rückfall-Schalter an: die Verweise sind sofort wieder da, auch bei eingeschaltetem Schalter
 	e.must(e.h.setAppSetting(e.ctx, settingDesignHideOld, "1"))
 	e.must(e.h.setAppSetting(e.ctx, settingFormEditorFallback, "1"))
-	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM app_settings WHERE key = $1`, settingFormEditorFallback) })
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM app_settings WHERE key = $1`, settingFormEditorFallback)
+	})
 	e.h.designMigForget()
 	if e.h.oldEditorsHidden(e.ctx) {
 		t.Error("mit eingeschaltetem Rückfall darf nichts ausgeblendet sein")

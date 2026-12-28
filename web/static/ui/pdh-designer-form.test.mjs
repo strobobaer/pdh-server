@@ -139,3 +139,105 @@ test('Zur Prüfung: nie mit ungespeicherten Änderungen oder während des Speich
   }
   assert.deepEqual(F.submitStep(false, false, 'd1', 2), { url: '/documents/d1/revisions/2/submit?back=design' });
 });
+
+test('unveränderte Objekte gehen wörtlich zurück, geänderte und neue in der Fassung der Fläche', () => {
+  const orig = [{ id: 'e1', type: 'text', x: 0, style: { size: 3.5278, x: 1 } }, { id: 'e2', type: 'line', x: 1 }];
+  const loaded = [{ id: 'e1', type: 'text', x: 0, style: { size: 3.53 }, name: 'Text 1', z: 0 }, { id: 'e2', type: 'line', x: 1, z: 1 }];
+  const now = [{ id: 'e2', type: 'line', x: 5, z: 0 }, { id: 'e1', type: 'text', x: 0, style: { size: 3.53 }, name: 'Text 1', z: 1 }, { id: 'n1', type: 'box', x: 2, z: 2 }];
+  const out = F.keepOriginals(orig, loaded, now);
+  assert.deepEqual(out[1], orig[0]);
+  assert.equal(out[0].x, 5);
+  assert.equal(out[2].id, 'n1');
+  assert.notEqual(out[1], orig[0], 'eine Kopie, nicht dasselbe Objekt');
+});
+
+// Öffnen im Kern, Ebenen ändern, speichern (Server: Reihenfolge der Liste, z = 0 fällt weg), wieder öffnen.
+globalThis.__PDHDesignerTest = {};
+await import('./pdh-designer.js');
+const D = globalThis.__PDHDesignerTest;
+const openAs = (list) => D.createModel({ page: { w: 210, h: 297, unit: 'mm' }, doc: { page: { w: 210, h: 297, unit: 'mm' }, pages: [{ id: 'p1', body: list }] } });
+const ids = (l) => l.map((o) => o.id).join('');
+function relayer(list, ops, fixed, reflow) {
+  const m = openAs(F.markFixed(list, fixed));
+  const loaded = m.serialize().pages[0].body;
+  ops(m);
+  const now = m.serialize().pages[0].body;
+  let out = F.keepOriginals(list, loaded, now);
+  out = F.withLayers(out, out, fixed);
+  if (reflow) out = F.withLayers(F.sortLikeServer(out), F.layerOrder(out), fixed);
+  const stored = JSON.parse(JSON.stringify(out)).map((o) => { if (!o.z) delete o.z; return o; });
+  return { now: ids(now), again: ids(openAs(stored).serialize().pages[0].body), stored };
+}
+const box = (id, y, z, more) => Object.assign({ id, type: 'box', x: 0, y, w: 10, h: 5, style: {} }, z ? { z } : {}, more);
+
+test('Ebenen: eine reine Änderung der Reihenfolge bleibt nach dem Neuladen', () => {
+  for (const zs of [[0, 0, 0, 0], [0, 1, 2, 3], [0, 0, 7, 0], [4, 5, 6, 7], [-3, -1, 0, 2]]) {
+    for (const reflow of [false, true]) {
+      for (const [who, mode] of [['a', 'front'], ['d', 'back'], ['b', 'forward'], ['c', 'back'], ['b', 'front']]) {
+        const list = [box('a', 30, zs[0]), box('b', 20, zs[1]), box('c', 10, zs[2]), box('d', 0, zs[3])];
+        const r = relayer(list, (m) => { m.select([who]); m.order(mode); }, {}, reflow);
+        assert.equal(r.again, r.now, `${zs} ${who} ${mode} reflow=${reflow}`);
+      }
+    }
+  }
+});
+
+test('Ebenen: Unberührtes und Gesperrtes bleibt wörtlich', () => {
+  const list = [box('a', 0), box('b', 10, 0, { lock: true }), box('c', 20), box('d', 30)];
+  const same = relayer(list, () => {}, {}, false);
+  assert.deepEqual(same.stored, list, 'ohne Änderung');
+  const r = relayer(list, (m) => { m.select(['a']); m.order('front'); }, {}, false);
+  assert.equal(r.again, 'bcda');
+  assert.deepEqual(r.stored.find((o) => o.id === 'b'), list[1], 'gesperrt: kein neues z');
+  assert.ok(r.stored.filter((o) => 'z' in o).length <= 1, 'nur das bewegte Objekt');
+  const f = relayer([box('a', 0), box('b', 10, 5), box('c', 20)], (m) => { m.select(['a']); m.order('front'); }, { b: true }, false);
+  assert.equal(f.stored.find((o) => o.id === 'b').z, 5, 'von der Firmenvorlage gesperrt: z bleibt');
+});
+
+test('Kopie der Kopie einer Gestaltung verweist auf die gespeicherte Vorlage', () => {
+  assert.equal(F.copySource({ key: 'standard' }), 'standard');
+  assert.equal(F.copySource({ key: 'master-2', from: 'standard' }), 'standard');
+});
+
+test('Ableitung: vor einer Seite mit gesperrten Objekten kommt keine dazu und keine weg', () => {
+  const pages = [[{ id: 'a' }], [{ id: 'b', lock: true }], [{ id: 'c' }]];
+  assert.equal(F.pinnedFrom(pages, 0, {}), true, 'Seite 1 entfernen');
+  assert.equal(F.pinnedFrom(pages, 1, {}), true, 'Seite 2 entfernen, Seite 1 kopieren');
+  assert.equal(F.pinnedFrom(pages, 2, {}), false, 'Seite 3 entfernen, Seite 2 kopieren');
+  assert.equal(F.pinnedFrom(pages, 2, { c: true }), true);
+  assert.equal(F.pinnedFrom(pages, 3, {}), false);
+});
+
+test('gesperrte Objekte: die Fläche bekommt die Markierung, der Server nie', () => {
+  const list = [{ id: 'a' }, { id: 'b', locked: false }];
+  const marked = F.markFixed(list, { a: true });
+  assert.equal(marked[0].fixed, true);
+  assert.equal(marked[0].locked, true);
+  assert.equal(marked[1].fixed, undefined);
+  assert.equal(list[0].fixed, undefined, 'der Ausgang bleibt unverändert');
+  assert.equal(F.toWire(marked[0]).fixed, undefined);
+});
+
+test('Name einer neuen Seitengestaltung ist frei', () => {
+  assert.equal(F.newMasterKey([{ key: 'standard' }]), 'master-2');
+  assert.equal(F.newMasterKey([{ key: 'standard' }, { key: 'master-2' }]), 'master-3');
+  assert.equal(F.newMasterKey([{ key: 'master-2' }]), 'master-3');
+});
+
+test('Seite kopieren in einer Ableitung: die Kopie ist nicht gesperrt', () => {
+  const st = { pages: [[{ id: 'a', type: 'text', lock: true, locked: true, fixed: true }]], ext: [1], when: [''] };
+  const out = F.copyPage(st, 0, {}, true);
+  assert.deepEqual(out.pages[1], [{ type: 'text' }]);
+  assert.equal(F.copyPage(st, 0, {}).pages[1][0].lock, true, 'die Firmenvorlage behält ihre Sperren');
+});
+
+test('Ebenen: ein freies Objekt bleibt unter dem nächsten festen, auch wenn es in der Liste dahinter steht', () => {
+  const F_ = { A: 1, C: 1, E: 1 };
+  const o = (id, z) => (z ? { id, z } : { id });
+  const by = { A: o('A', 1), B: o('B'), C: o('C', 2), D: o('D'), E: o('E', 4) };
+  const want = ['A', 'B', 'C', 'D', 'E'].map((k) => by[k]);
+  const list = ['D', 'A', 'C', 'E', 'B'].map((k) => by[k]);
+  const out = F.withLayers(list, want, F_);
+  assert.deepEqual(F.layerOrder(out).map((x) => x.id), ['A', 'B', 'C', 'D', 'E']);
+  assert.deepEqual(out.filter((x) => F_[x.id]).map((x) => x.z), [1, 2, 4]);
+});

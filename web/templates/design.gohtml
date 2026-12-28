@@ -70,6 +70,26 @@
         {{if .Why}}<p class="dw-why">{{.Why}}</p>{{end}}
       </div>
       {{end}}
+      {{with $.Derived}}
+      <p class="dw-why" role="note"><i class="ti ti-git-fork" aria-hidden="true"></i> {{t "Ableitung der Firmenvorlage"}} {{.Base}}.
+        {{if .Locked}}{{t "Gesperrt:"}} {{range $i, $l := .Locked}}{{if $i}}, {{end}}{{$l}}{{end}}.{{end}}
+        <a href="{{.Detail}}">{{t "Ausnahme beantragen auf der Seite des Dokuments"}}</a></p>
+      {{if .Review}}<p class="rec-msg err" role="status">{{t "Die Firmenvorlage hat sich geändert – bitte prüfen."}} {{.Review}}</p>
+      {{if .Check}}<form method="post" action="/documents/{{$.Sel.ID}}/base-check" data-band-action>
+        <input type="hidden" name="back" value="design">
+        <button class="btn btn-small" type="submit"><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Erneut prüfen"}}</button>
+      </form>{{end}}{{end}}
+      {{end}}
+      {{with $.Derive}}
+      <form class="dw-new" id="dw-derive" method="post" action="/documents/{{.ID}}/derive" data-band-action>
+        <h3>{{t "Ableiten"}}</h3>
+        <input type="hidden" name="back" value="design">
+        <label>{{t "Name"}}<input class="form-input" type="text" name="name" required maxlength="120" value="{{.Name}}"></label>
+        <label>{{t "Geltungsbereich"}}<select class="form-input" name="bereich">{{if .Depts}}<option value="department">{{t "Abteilung"}}</option>{{end}}{{if .Personal}}<option value="personal">{{t "Persönlich"}}</option>{{end}}</select></label>
+        {{if .Depts}}<label>{{t "Abteilung"}}<select class="form-input" name="abteilung">{{range .Depts}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>{{end}}
+        <div class="dw-acts"><button class="btn btn-small" type="submit"><i class="ti ti-git-fork" aria-hidden="true"></i> {{t "Ableiten"}}</button></div>
+      </form>
+      {{end}}
       <div class="dw-acts">
         {{if .Edit}}<a class="btn btn-small btn-primary" href="{{.Edit}}">{{if $.NewFrame}}<i class="ti ti-edit"></i> {{t "Bearbeiten"}}{{else}}<i class="ti ti-pencil"></i> {{t "Im Designer öffnen"}}{{end}}</a>{{end}}
         {{if .NewDraft}}<form method="POST" action="/design/d/{{.ID}}/draft"><button type="submit" class="btn btn-small btn-primary"><i class="ti ti-edit"></i> {{t "Bearbeiten"}}</button></form>{{end}}
