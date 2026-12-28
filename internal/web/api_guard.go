@@ -36,6 +36,7 @@ func (h *Handler) GuardAPI(u *users.Handler, i *infrastructure.Handler, t *timet
 	t.MaskEntries = h.apiTimeMask
 	t.DeleteOther = h.apiTimeDeleteOther
 	t.DeleteOwnAllowed, t.StartAllowed = h.apiTimeOwnDelete, h.apiTimeStart
+	t.RefAllowed = h.apiTimeRef // Vorgang nur, wenn die Person ihn sehen darf (time_refs.go)
 	a.WriteAllowed, a.ListAllowed, a.DeleteAllowed = h.apiAttachmentWrite, h.apiAttachmentList, h.apiAttachmentDelete
 	middleware.SetAccountCheck(h.apiAccount)
 }
@@ -380,7 +381,7 @@ var apiV1OpenWrites = map[string]string{
 	"POST /milestones/{id}/status": "msSees (Ansichtsrecht und Abteilung der Rolle), dann msSetStatus: projects.edit oder verantwortliche Person",
 
 	// Eigene Zeiten, Anhänge und Abwesenheiten
-	"POST /time":                          "eigene Zeit starten",
+	"POST /time":                          "eigene Zeit starten; Vorgang nur, wenn sichtbar (apiTimeRef)",
 	"POST /time/{id}/stop":                "nur eigene Zeit (user_id in der Abfrage)",
 	"DELETE /time/{id}":                   "eigene Zeit; fremde nur mit Recht in der Abteilung der Buchung (DeleteOther)",
 	"POST /shifts/absences":               "eigene mit absences.request, fremde mit absences.approve – prüft der Handler",

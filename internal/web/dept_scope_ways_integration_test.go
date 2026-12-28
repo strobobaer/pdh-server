@@ -8,6 +8,8 @@ package web
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -19,6 +21,7 @@ import (
 type deptWays struct {
 	*apiEnv
 	uid  string
+	home string            // Abteilung der Rolle
 	recs map[string]string // Art → Datensatz in Abteilung B
 }
 
@@ -49,6 +52,7 @@ func newDeptWays(t *testing.T) *deptWays {
 	e.exec(`INSERT INTO user_permissions (user_id, permission_id, granted) SELECT $1::uuid, id, true FROM permissions`, e.uid)
 	e.warm()
 	e.roleDept(a)
+	e.home = a
 	return e
 }
 
@@ -116,5 +120,59 @@ func TestDeptWaysMCP(t *testing.T) {
 	refuse("setup_propose", `{"request_id":"sp","area":"wartungsplaene","id":"`+plan+`","stand":"x","values":{"active":false}}`)
 	if out := e.tool(key, "setup_get", `{"area":"wartungsplaene"}`); strings.Contains(out, plan) {
 		t.Error("setup_get nennt den fremden Plan in der Liste")
+	}
+}
+
+// Zeit auf einen Vorgang starten (ref_type/ref_id im Inhalt): dieselbe Sicht wie die Oberfläche (timeRefVisible) –
+// Schnittstelle und Seite antworten gleich, unbekannt und fremd auch.
+func TestDeptWaysTimeStart(t *testing.T) {
+	e := newDeptWays(t)
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM time_entries WHERE user_id = $1::uuid`, e.uid)
+	})
+	u, err := e.h.userByID(e.ctx, e.uid)
+	e.must(err)
+	start := func(kind, id string) (api, web int) {
+		t.Helper()
+		w := e.call("POST", "/time", e.uid, e.roleTech, `{"ref_type":"`+kind+`","ref_id":"`+id+`","description":"DW"}`)
+		if strings.Contains(w.Body.String(), "Fremdsache") {
+			t.Errorf("%s: Antwort nennt den Vorgang: %s", kind, w.Body.String())
+		}
+		r := httptest.NewRequest("POST", "/time/start-web", strings.NewReader(url.Values{"ref_type": {kind}, "ref_id": {id}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		e.h.TimeStartWeb(rec, withUser(r, u))
+		return w.Code, rec.Code
+	}
+	refs := map[string]string{"ticket": "ticket", "fault": "fault", "task": "task", "maintenance": "maintenance_task", "project": "project"}
+	for kind, rec := range refs {
+		for what, id := range map[string]string{"fremd": e.recs[rec], "unbekannt": "01900000-0000-7000-8000-00000000aaaa"} {
+			if api, web := start(kind, id); api != http.StatusNotFound || web != http.StatusNotFound {
+				t.Errorf("%s %s: Schnittstelle %d, Seite %d, erwartet 404", kind, what, api, web)
+			}
+		}
+	}
+	if n := e.id(`SELECT count(*)::text FROM time_entries WHERE user_id = $1::uuid`, e.uid); n != "0" {
+		t.Errorf("%s Buchungen auf fremde Vorgänge", n)
+	}
+	// ohne Vorgang
+	if w := e.call("POST", "/time", e.uid, e.roleTech, `{"target_kind":"other","description":"Aufräumen"}`); w.Code != http.StatusCreated {
+		t.Errorf("Sonstiges: %d %s", w.Code, w.Body.String())
+	}
+	// zuständig oder beteiligt: in der fremden Abteilung weiter wie auf der Seite
+	e.exec(`UPDATE tickets SET assigned_to = $2::uuid WHERE id = $1::uuid`, e.recs["ticket"], e.uid)
+	e.exec(`UPDATE projects SET responsible_to = $2::uuid WHERE id = $1::uuid`, e.recs["project"], e.uid)
+	for _, kind := range []string{"ticket", "project"} {
+		if api, web := start(kind, e.recs[kind]); api != http.StatusCreated || web != http.StatusNoContent {
+			t.Errorf("zuständig, %s: Schnittstelle %d, Seite %d", kind, api, web)
+		}
+	}
+	// eigene Abteilung
+	own := e.infra("DW Linie A ", e.home, "")
+	for kind, rec := range refs {
+		e.exec(`UPDATE `+scopeTables[rec].table+` SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, e.recs[rec], own)
+		if api, web := start(kind, e.recs[rec]); api != http.StatusCreated && api != http.StatusOK || web != http.StatusNoContent {
+			t.Errorf("eigene Abteilung, %s: Schnittstelle %d, Seite %d", kind, api, web)
+		}
 	}
 }

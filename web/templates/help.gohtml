@@ -3609,7 +3609,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p><b>Board:</b> Beim Verschieben auf dem Board bucht PDH „1 h“, nämlich die Stunde bis jetzt. Ist davon nur ein Teil frei, wird die späteste freie Lücke dieser Stunde gebucht, mindestens 1 Minute lang („Gebucht wurden nur … Minuten – der Rest war schon gebucht.“); eine frühere, längere Lücke zählt nicht. Ist keine Lücke von mindestens 1 Minute frei, wird nichts gebucht: Der Vorgang wird ohne Zeit verschoben, und der Hinweis sagt es.</p>
   <div class="hb-howto"><b><i class="ti ti-api"></i> Für Betreiber von Fremdprogrammen: Schnittstelle <code>/api/v1/time</code></b>
     <ul>
-      <li><b>Start</b> beendet die laufende Zeit der Person. Derselbe Start noch einmal antwortet <code>200</code> mit dem Hinweis „Die Zeit läuft schon.“</li>
+      <li><b>Start</b> beendet die laufende Zeit der Person. Derselbe Start noch einmal antwortet <code>200</code> mit dem Hinweis „Die Zeit läuft schon.“ Ein Vorgang oder Projekt, das die Person nicht sehen darf, antwortet wie ein unbekanntes mit <code>404</code>.</li>
       <li>Ein zweiter <b>Stopp</b> antwortet <code>409</code> („Die Zeit läuft nicht mehr.“). Eine fremde oder ungültige Kennung antwortet <code>404</code>.</li>
       <li>Ablehnungen (Überschneidung, Ende vor Beginn, mehr als 5 Minuten in der Zukunft) antworten <code>409</code> mit einem Satz im Feld für die Fehlermeldung – nie mit Datenbanktext.</li>
       <li>Antworten auf einen Start nennen beendete Zeiten und Arbeiten (<code>stopped</code>); bei Arbeit am Terminal ohne Buchung fehlt die <code>id</code>.</li>

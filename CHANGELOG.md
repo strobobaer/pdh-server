@@ -18,6 +18,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Ist eine Rolle auf eine Abteilung begrenzt, gilt das jetzt auch beim Eintragen in Checklisten über die Schnittstelle sowie im KI-Zugang bei Feldwerten von Vorgängen und Projekten und beim Einrichten von Wartungsplänen: Daten anderer Abteilungen lassen sich dort nicht mehr lesen oder ändern.
+- Zeit lässt sich über die Schnittstelle nur noch auf Vorgänge und Projekte starten, die du in der Oberfläche sehen darfst; für Projekte gilt das jetzt auch beim Buchen im PDH selbst.
 
 ## [0.82.469] – 2026-12-28
 

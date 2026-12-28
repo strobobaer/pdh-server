@@ -70,6 +70,7 @@ func newAPIV1(pool *pgxpool.Pool, rb *rbac.Service) (*Handler, chi.Router, map[s
 	h := NewHandler(pool, nil, userSvc, shiftSvc, storageSvc, infraSvc, ticketSvc, faultSvc, maintSvc, invSvc, itSvc, timeSvc, checkSvc, taskSvc, projectSvc, rb, apiV1Secret)
 
 	h.GuardAPI(userH, infraH, timeH, attachH)
+	timeH.SetTargetResolver(h.TimeTargetResolverFor())
 	projectH := projects.NewHandler(projectSvc)
 	h.GuardMilestones(projectH)
 
