@@ -595,7 +595,7 @@ func directoryEndAccess(ctx context.Context, tx pgx.Tx, id string) (vpn int64, d
 		return 0, nil, err
 	}
 	for _, q := range []string{
-		`UPDATE users SET tokens_valid_after = date_trunc('second', now()) WHERE id = $1::uuid`,
+		endSessionsSQL,
 		`DELETE FROM mcp_oauth_pairs WHERE token_id IN (SELECT id FROM mcp_tokens WHERE user_id = $1::uuid)`,
 		`UPDATE mcp_tokens SET revoked_at = now() WHERE user_id = $1::uuid AND revoked_at IS NULL`,
 		`DELETE FROM login_devices WHERE user_id = $1::uuid`,

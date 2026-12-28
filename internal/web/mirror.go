@@ -44,7 +44,7 @@ var errMirrorNotCreated = errors.New("Im Spiegel nicht verfügbar – wird beim 
 // statt einer falschen Bestätigung.
 func mirrorAllowedWrite(path string) bool {
 	switch path {
-	case "/login", "/login/rfid", "/logout", "/lang", "/api/v1/users/login", "/admin/server-config/esppdh/install",
+	case "/login", "/login/rfid", "/login/2fa", "/login/passkey", "/login/passkey/start", "/logout", "/lang", "/api/v1/users/login", "/admin/server-config/esppdh/install",
 		"/admin/server-config/esppdh/check", "/admin/server-config/esppdh/rollback", "/admin/server-config/cloudflared/check",
 		// Zwischenspeicher: jeder Server hat seinen eigenen Valkey – installieren, prüfen, leeren und entfernen schreiben nichts
 		// in die Datenbank (ein- und ausschalten, „cache/mode“, bleibt dem aktiven Server vorbehalten)

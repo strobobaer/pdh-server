@@ -71,7 +71,7 @@
       <div class="app-req-list" role="radiogroup" aria-label="{{t "Person zuordnen"}}">
         {{$sel := .SelUser}}
         {{range .Users}}
-        <div class="app-req-user" data-search="{{.Name}} {{.Username}} {{.Dept}}" data-create="{{if .Create}}1{{end}}" data-use="{{if .Use}}1{{end}}">
+        <div class="app-req-user" data-search="{{.Name}} {{.Username}} {{.Dept}}" data-app-create="{{if .Create}}1{{end}}" data-use="{{if .Use}}1{{end}}">
           <label style="display:flex;gap:10px;align-items:flex-start;flex:1;min-width:0;cursor:pointer">
             <input type="radio" name="user_id" value="{{.ID}}" required {{if eq .ID $sel}}checked{{end}}>
             <span style="flex:1;min-width:0">
@@ -120,7 +120,7 @@
       var on = document.querySelector('.app-req-user input:checked');
       var warn = document.getElementById('app-nouse-warn');
       if (warn) warn.hidden = !on || on.closest('.app-req-user').getAttribute('data-use') === '1';
-      var may = !!on && on.closest('.app-req-user').getAttribute('data-create') === '1';
+      var may = !!on && on.closest('.app-req-user').getAttribute('data-app-create') === '1';
       createRow.hidden = !may;
       if (!may) createBox.checked = false;
     }

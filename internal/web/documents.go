@@ -74,6 +74,7 @@ type docDetailData struct {
 	HasOpen, IsLabel                              bool // IsLabel: Vorschau und Bearbeiten nur im Etiketten-Designer
 	Uses                                          int
 	Msg, Err                                      string
+	Pending                                       *docPending // Revision in Prüfung: Hinweis über der Tabelle
 
 	// Vererbung (D3)
 	Company, Derived, Standalone bool
@@ -90,6 +91,13 @@ type docDetailData struct {
 	Exceptions                   []docExcRow
 }
 
+// docPending: die Revision, die auf Freigabe wartet. Why: warum die Person sie nicht freigeben kann (übersetzt).
+type docPending struct {
+	Rev, Current int
+	Why          string
+	Settings     bool // die Person darf das Vier-Augen-Prinzip umstellen, und nur daran liegt es
+}
+
 type docSettingsData struct {
 	BaseData
 	Pattern, Example, Msg, Err string
@@ -102,6 +110,8 @@ type docSettingsData struct {
 	FillEnabled                bool
 	FormFallbacks              []formFallbackOpt // Rückfall je Scheinart (D8)
 	CanSlides                  bool
+	FourEyes                   bool   // Vier-Augen-Prinzip bei der Freigabe
+	FourEyesLast               string // letzte Änderung daran
 }
 
 func docStateLabel(s string) (label, class string) {
@@ -367,7 +377,11 @@ func (h *Handler) documentDetail(w http.ResponseWriter, r *http.Request, doc *do
 	if d.Dept == "" {
 		d.Dept = tr(d.Lang, "Alle Abteilungen")
 	}
-	d.Msg = tr(d.Lang, docOKText[r.URL.Query().Get("ok")])
+	okCode := r.URL.Query().Get("ok")
+	d.Msg = tr(d.Lang, docOKText[okCode])
+	if okCode == "published" || okCode == "default" { // beides gibt keine Revision frei
+		d.Msg += docValidText(d.Lang, doc)
+	}
 	revs, err := h.docStore().Revisions(ctx, h.db, doc.ID)
 	if err != nil {
 		d.Err = h.docMsg(r, err)
@@ -403,6 +417,9 @@ func (h *Handler) documentDetail(w http.ResponseWriter, r *http.Request, doc *do
 		if f.WhyRelease != "" {
 			row.WhyRelease = tr(d.Lang, f.WhyRelease)
 		}
+		if rev.State == document.StateReview {
+			d.Pending = &docPending{Rev: rev.Rev, Current: doc.CurrentRev, Why: row.WhyRelease, Settings: h.fourEyesLink(r, f.WhyRelease)}
+		}
 		d.Revs = append(d.Revs, row)
 	}
 	var n int
@@ -411,6 +428,21 @@ func (h *Handler) documentDetail(w http.ResponseWriter, r *http.Request, doc *do
 	}
 	h.docInheritDetail(r, doc, &d)
 	h.render(w, "document_detail", d)
+}
+
+// docValidText: welche Revision gilt und welche noch auf Freigabe wartet ("" ohne offene Revision).
+func docValidText(lang string, doc *document.Document) string {
+	if doc.OpenRev == 0 {
+		return ""
+	}
+	out := " " + tr(lang, "Es ist noch keine Revision freigegeben.")
+	if doc.CurrentRev > 0 {
+		out = " " + tr(lang, "Es gilt Revision %d.", doc.CurrentRev)
+	}
+	if doc.OpenState == document.StateReview {
+		return out + " " + tr(lang, "Revision %d wartet noch auf Freigabe.", doc.OpenRev)
+	}
+	return out + " " + tr(lang, "Revision %d ist noch ein Entwurf und nicht freigegeben.", doc.OpenRev)
 }
 
 // docRevFlags: was die Person mit dieser Revision tun darf; WhyRelease: warum nicht freigeben (deutsch, nur in Prüfung).
@@ -575,79 +607,114 @@ func (h *Handler) DocumentReturn(w http.ResponseWriter, r *http.Request) {
 
 // DocumentRelease: POST /documents/{id}/revisions/{rev}/release
 func (h *Handler) DocumentRelease(w http.ResponseWriter, r *http.Request) {
-	revokedSlide := ""
+	fu := &releaseFollowUp{h: h, r: r}
 	h.revisionAction(w, r, "released", func(tx pgx.Tx, doc *document.Document, rev *document.Revision) error {
-		selfRelease := false
-		err := h.docStore().ReleaseChecked(r.Context(), tx, rev.ID, docActor(r), r.PostFormValue("fp"), time.Now(), func(locked *document.Revision) (bool, error) {
-			why, self := h.releaseDenied(r, doc, locked)
-			if why != "" {
-				return false, protoRefusal(why)
-			}
-			selfRelease = self
-			return self, nil
-		})
+		err := h.docStore().ReleaseChecked(r.Context(), tx, rev.ID, docActor(r), r.PostFormValue("fp"), time.Now(), fu.decide(doc))
 		if errors.Is(err, document.ErrStale) {
 			return protoRefusal("Die Revision hat sich seit dem Öffnen der Seite geändert. Bitte neu laden und erneut prüfen.")
 		}
 		if err != nil {
 			return err
 		}
-		if selfRelease {
-			h.notifyFormsAdmins(r.Context(), doc.Number+" Revision "+strconv.Itoa(rev.Rev), userFullName(r))
+		return fu.inTx(tx, doc)
+	}, fu.after)
+}
+
+// DocumentSubmitRelease: POST /documents/{id}/revisions/{rev}/submit-release – reicht den gespeicherten Entwurf ein und gibt ihn
+// in derselben Transaktion frei („Freigeben“ im Designer). „stand“ ist der Stand, den die Person gesehen hat (DraftStamp). Bei
+// jedem Grund dagegen bleibt der Entwurf unverändert ein Entwurf.
+func (h *Handler) DocumentSubmitRelease(w http.ResponseWriter, r *http.Request) {
+	fu := &releaseFollowUp{h: h, r: r}
+	h.revisionAction(w, r, "released", func(tx pgx.Tx, doc *document.Document, rev *document.Revision) error {
+		if err := h.docDeny(r, doc, dactSubmit); err != nil {
+			return err
 		}
-		// Folie: Wer die Freigabe für den Bildschirmschoner nicht hat, behält sie bei einer geänderten Folie nicht
-		// (wie beim Speichern im Infobildschirm); die Änderung steht im Verlauf der Folie.
-		// Der Stand der Folie (updated_at) ändert sich bei jeder Freigabe: ein „Freigeben“ mit dem alten Stand wird abgelehnt.
-		if doc.Kind == string(document.KindSlide) {
-			var sid string
-			var revoked bool
-			err := tx.QueryRow(r.Context(), `
-				UPDATE terminal_slides t SET screensaver_release = t.screensaver_release AND $2::boolean, updated_at = NOW()
-				FROM (SELECT id, screensaver_release AS was FROM terminal_slides WHERE document_id = $1::uuid FOR UPDATE) prev
-				WHERE t.id = prev.id
-				RETURNING t.id::text, prev.was AND NOT $2::boolean`, doc.ID, h.mayReleaseSaver(r)).Scan(&sid, &revoked)
-			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-				return err
-			}
-			if revoked {
-				revokedSlide = sid
-			}
+		if err := h.docDeny(r, doc, dactRelease); err != nil {
+			return err
 		}
+		problems, err := h.docStore().SubmitRelease(r.Context(), tx, rev.ID, docActor(r), r.PostFormValue("stand"), time.Now(), fu.decide(doc))
+		if errors.Is(err, document.ErrStale) {
+			return protoRefusal("Der Entwurf hat sich seit dem Öffnen der Seite geändert. Bitte neu laden und erneut prüfen.")
+		}
+		if err != nil {
+			return err
+		}
+		if len(problems) > 0 {
+			return protoRefusal("Die Revision hat Fehler: " + problems[0].Error())
+		}
+		return fu.inTx(tx, doc)
+	}, fu.after)
+}
+
+// releaseFollowUp: was jede Freigabe nach sich zieht – für DocumentRelease und DocumentSubmitRelease gleich.
+type releaseFollowUp struct {
+	h            *Handler
+	r            *http.Request
+	self, sole   bool // Selbstfreigabe; sole: weil sonst niemand freigeben darf (sonst: Vier-Augen-Prinzip ausgeschaltet)
+	revokedSlide string
+}
+
+// decide wertet Recht und Vier-Augen-Prinzip mit der gesperrt gelesenen Revision aus.
+func (f *releaseFollowUp) decide(doc *document.Document) func(*document.Revision) (bool, error) {
+	return func(locked *document.Revision) (bool, error) {
+		why, self := f.h.releaseDenied(f.r, doc, locked)
+		if why != "" {
+			return false, protoRefusal(why)
+		}
+		f.self, f.sole = self, self && f.h.formsFourEyes(f.r.Context())
+		return self, nil
+	}
+}
+
+func (f *releaseFollowUp) inTx(tx pgx.Tx, doc *document.Document) error {
+	// Folie: Wer die Freigabe für den Bildschirmschoner nicht hat, behält sie bei einer geänderten Folie nicht
+	// (wie beim Speichern im Infobildschirm); die Änderung steht im Verlauf der Folie.
+	// Der Stand der Folie (updated_at) ändert sich bei jeder Freigabe: ein „Freigeben“ mit dem alten Stand wird abgelehnt.
+	if doc.Kind != string(document.KindSlide) {
 		return nil
-	}, func(doc *document.Document, rev *document.Revision) {
-		if revokedSlide != "" {
-			h.addHistory(r.Context(), "terminal_slide", revokedSlide, "update", "screensaver_release", slideReleaseText(true), slideReleaseText(false),
-				"Freigabe zurückgenommen: geändert ohne das Recht zur Freigabe", getUser(r).ID)
-		}
-		if doc.Scope == document.ScopeCompany {
-			h.notifyBaseChanged(r.Context(), doc, rev.Rev)
-		}
-		if doc.Kind == string(document.KindSlide) {
-			h.notifySlideTerminals() // eine frei gestaltete Folie ist freigegeben: Bildschirme neu laden
-		}
-	})
+	}
+	var sid string
+	var revoked bool
+	err := tx.QueryRow(f.r.Context(), `
+		UPDATE terminal_slides t SET screensaver_release = t.screensaver_release AND $2::boolean, updated_at = NOW()
+		FROM (SELECT id, screensaver_release AS was FROM terminal_slides WHERE document_id = $1::uuid FOR UPDATE) prev
+		WHERE t.id = prev.id
+		RETURNING t.id::text, prev.was AND NOT $2::boolean`, doc.ID, f.h.mayReleaseSaver(f.r)).Scan(&sid, &revoked)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	if revoked {
+		f.revokedSlide = sid
+	}
+	return nil
+}
+
+// after läuft nach dem Commit: Meldungen, Verlauf der Folie, Bildschirme.
+func (f *releaseFollowUp) after(doc *document.Document, rev *document.Revision) {
+	h, r := f.h, f.r
+	if f.self {
+		h.notifyFormsAdmins(r.Context(), doc.Number+" Revision "+strconv.Itoa(rev.Rev), userFullName(r), f.sole)
+	}
+	if f.revokedSlide != "" {
+		h.addHistory(r.Context(), "terminal_slide", f.revokedSlide, "update", "screensaver_release", slideReleaseText(true), slideReleaseText(false),
+			"Freigabe zurückgenommen: geändert ohne das Recht zur Freigabe", getUser(r).ID)
+	}
+	if doc.Scope == document.ScopeCompany {
+		h.notifyBaseChanged(r.Context(), doc, rev.Rev)
+	}
+	if doc.Kind == string(document.KindSlide) {
+		h.notifySlideTerminals() // eine frei gestaltete Folie ist freigegeben: Bildschirme neu laden
+	}
 }
 
 // notifyFormsAdmins meldet eine Selbstfreigabe (Ausnahme vom Vier-Augen-Prinzip) allen, die Formulare verwalten.
-func (h *Handler) notifyFormsAdmins(ctx context.Context, what, who string) {
-	if h.db == nil {
-		return
+// sole: niemand sonst darf freigeben; sonst ist das Vier-Augen-Prinzip ausgeschaltet.
+func (h *Handler) notifyFormsAdmins(ctx context.Context, what, who string, sole bool) {
+	why := ". Das Vier-Augen-Prinzip ist ausgeschaltet."
+	if sole {
+		why = ", weil niemand sonst freigeben darf."
 	}
-	rows, err := h.db.Query(ctx, `SELECT id::text, role FROM users WHERE active AND NOT is_bot AND NOT is_system_user`)
-	if err != nil {
-		return
-	}
-	var ids []string
-	for rows.Next() {
-		var id, role string
-		if rows.Scan(&id, &role) == nil {
-			if all, _ := h.rbac.Scope(id, role, permFormsAdmin); all {
-				ids = append(ids, id)
-			}
-		}
-	}
-	rows.Close()
-	h.systemNotify(ctx, ids, "Selbstfreigabe: "+who+" hat "+what+" freigegeben, weil niemand sonst freigeben darf.")
+	h.notifyFormsAdminsText(ctx, "Selbstfreigabe: "+who+" hat "+what+" freigegeben"+why)
 }
 
 // notifyFormsAdminsText schickt einen Text an alle, die Formulare in allen Abteilungen verwalten.
@@ -769,6 +836,13 @@ func (h *Handler) DocumentSettings(w http.ResponseWriter, r *http.Request) {
 				h.notifySlideTerminals()
 			}
 		}
+		// four_eyes_form: der angezeigte Stand. Nur was die Person umgestellt hat, wird gespeichert – eine alte Seite macht die
+		// Änderung einer anderen Person nicht rückgängig; ein Formular ohne den Schalter ändert ihn nie.
+		if was, on := r.FormValue("four_eyes_form"), r.FormValue("four_eyes") == "1"; was == "an" && !on || was == "aus" && on {
+			if err := h.saveFourEyes(r.Context(), on, getUser(r).ID); err != nil {
+				d.Err = h.docMsg(r, err)
+			}
+		}
 		if r.FormValue("fill_form") == "1" {
 			fe := "0"
 			if r.FormValue("fill_enabled") == "1" {
@@ -799,6 +873,7 @@ func (h *Handler) DocumentSettings(w http.ResponseWriter, r *http.Request) {
 			d.Err = h.docMsg(r, err)
 		}
 	}
+	d.FourEyes, d.FourEyesLast = h.formsFourEyes(r.Context()), h.fourEyesLast(r)
 	d.FillEnabled = h.fillEnabled(r.Context())
 	d.Fallback = h.appSetting(r.Context(), settingFormsFallback, "0") == "1"
 	d.FallbackSpecial = h.appSetting(r.Context(), settingFormsFallbackSpecial, "0") == "1"

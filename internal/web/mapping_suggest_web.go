@@ -95,7 +95,7 @@ func (h *Handler) suggestionsWeb(w http.ResponseWriter, r *http.Request, directi
 	if errors.As(err, &secretErr) {
 		err = nil
 	}
-	if err != nil || (direction == "export" && kind == efficioKind) {
+	if err != nil || (direction == "export" && fileExportKind(kind)) {
 		http.NotFound(w, r)
 		return
 	}

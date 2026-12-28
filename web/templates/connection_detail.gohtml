@@ -248,7 +248,7 @@
     {{if $d.CanWrite}}{{template "import-mapping-infra-dialog" (dict "Back" "page")}}{{end}}
     {{else}}<div class="rec-sub">Noch keine Zuordnungen. Eine Zuordnung verbindet einen Wert (Spalte einer Abfrage, Topic, Register …) mit einer Anlage – erst dann übernimmt PDH ihn.</div>{{end}}
   {{else}}
-    <div class="card-title"><span><i class="ti ti-map-pin"></i> Felder im Export</span><a class="btn btn-small" href="/export/connections/{{.ID}}/preview"><i class="ti ti-plus"></i> Felder auswählen</a>{{if and .CanWrite (ne .Kind "efficio")}}<button type="button" class="btn btn-small" hx-get="/export/connections/{{.ID}}/suggestions" hx-target="#cd-suggest" hx-swap="outerHTML"><i class="ti ti-wand"></i> Felder vorschlagen</button>{{end}}</div>
+    <div class="card-title"><span><i class="ti ti-map-pin"></i> Felder im Export</span><a class="btn btn-small" href="/export/connections/{{.ID}}/preview"><i class="ti ti-plus"></i> Felder auswählen</a>{{if and .CanWrite (ne .Kind "efficio") (ne .Kind "fuhrpark")}}<button type="button" class="btn btn-small" hx-get="/export/connections/{{.ID}}/suggestions" hx-target="#cd-suggest" hx-swap="outerHTML"><i class="ti ti-wand"></i> Felder vorschlagen</button>{{end}}</div>
     {{if .ExportMappings}}
     <table class="cd-tbl"><thead><tr><th>Zielfeld</th><th>Quelle</th><th>Anlage</th><th>Aktueller Wert</th><th>Zuletzt exportiert</th><th>Notiz</th></tr></thead>
     <tbody>{{range .ExportMappings}}<tr><td><b>{{.FieldName}}</b></td><td>{{.SourceName}}</td><td>{{.InfrastructureName}}</td>

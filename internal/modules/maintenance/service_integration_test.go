@@ -125,7 +125,8 @@ func TestServiceFlowIntegration(t *testing.T) {
 	if x, _ := svc.GetTaskByID(ctx, next.ID); x.Status != TaskPending {
 		t.Fatalf("warten: %s", x.Status)
 	}
-	must(svc.Accept(ctx, next.ID, user))
+	_, err = svc.Accept(ctx, next.ID, user, user)
+	must(err)
 	if x, _ := svc.GetTaskByID(ctx, next.ID); x.Status != TaskInProgress || x.AssignedTo == nil || *x.AssignedTo != user {
 		t.Fatalf("annehmen: %+v", x)
 	}

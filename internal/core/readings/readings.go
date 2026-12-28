@@ -235,7 +235,7 @@ func typedNumber(c Config, raw string) error {
 	return nil
 }
 
-// configSQL: alle Messgrößen, deren Feldsatz an der Anlage $1 gilt (zugewiesen oder automatisch).
+// configSQL: alle Messgrößen, deren Feldsatz an den Anlagen $1 gilt (zugewiesen oder automatisch).
 const configSQL = `SELECT i.id::text, i.name, f.id::text, f.name, fs.name, f.field_type, f.unit,
 		COALESCE((SELECT string_agg(o.value, E'\n' ORDER BY o.sort_order, lower(o.value)) FROM field_options o WHERE o.field_id = f.id AND o.active), ''),
 		m.kind, COALESCE(o.min_value, m.min_value), COALESCE(o.max_value, m.max_value), m.max_rise_per_day, m.bad_values,
@@ -248,7 +248,7 @@ const configSQL = `SELECT i.id::text, i.name, f.id::text, f.name, fs.name, f.fie
 		COALESCE(o.allow_backward, m.allow_backward),
 		COALESCE(o.plausible, m.plausible), COALESCE(o.plausible_pct, m.plausible_pct), COALESCE(o.plausible_abs, m.plausible_abs),
 		COALESCE(o.description, '')` + configFrom + `
-	WHERE i.id = $1::uuid AND ($2 = '' OR f.id::text = $2)`
+	WHERE i.id = ANY($1::uuid[]) AND ($2 = '' OR f.id::text = $2)`
 
 // configFrom: Anlagen und ihre aktiven Messgrößen (i, f, m, Abweichung o).
 const configFrom = `
@@ -266,8 +266,22 @@ func Configs(ctx context.Context, q Querier, infraID string, all bool) ([]Config
 	return configs(ctx, q, infraID, "", all)
 }
 
+// ConfigsOf: eingeschaltete Messgrößen mehrerer Anlagen mit einer Abfrage, nach Anlage.
+func ConfigsOf(ctx context.Context, q Querier, infraIDs []string) (map[string][]Config, error) {
+	list, err := configsOf(ctx, q, infraIDs, "", false)
+	out := map[string][]Config{}
+	for _, c := range list {
+		out[c.InfraID] = append(out[c.InfraID], c)
+	}
+	return out, err
+}
+
 func configs(ctx context.Context, q Querier, infraID, fieldID string, all bool) ([]Config, error) {
-	rows, err := q.Query(ctx, configSQL, infraID, strings.ToLower(fieldID))
+	return configsOf(ctx, q, []string{infraID}, fieldID, all)
+}
+
+func configsOf(ctx context.Context, q Querier, infraIDs []string, fieldID string, all bool) ([]Config, error) {
+	rows, err := q.Query(ctx, configSQL, infraIDs, strings.ToLower(fieldID))
 	if err != nil {
 		return nil, err
 	}

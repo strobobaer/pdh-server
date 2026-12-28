@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+
+	"pdh/internal/core/assignees"
 )
 
 // Vorschau eines Vorgangs fuer die Liste (Entwurf 5.3: „Am breiten Bildschirm
@@ -38,6 +40,9 @@ func (h *Handler) workPeekRow(r *http.Request, k workKind, id string) (workPeekD
 		          FROM task_assignees ta JOIN users au ON au.id = ta.user_id WHERE ta.task_id = r.id), g.name, '')`
 	case "setup":
 		userJoin = `COALESCE(r.assigned_to, r.created_by)`
+	}
+	if k.Key != "task" && assignees.Supported(k.Key) { // erste Person, weitere als „+n“
+		who = `COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), '') || ` + assigneeMoreSQL(k.Key, "r") + `, g.name, '')`
 	}
 	var due, waitUntil *time.Time
 	var created time.Time

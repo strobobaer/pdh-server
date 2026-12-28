@@ -171,17 +171,28 @@ func firstTreeLeaf(nodes []treeNode) *treeLeaf {
 
 // „Zur Prüfung“ gibt es auf der Zeichenfläche nur beim Entwurf einer Art mit Prüfung (Flow); ohne Recht grau mit Grund.
 func TestDesignEditActsSubmit(t *testing.T) {
-	find := func(flow *designFlow) *ribbonItem {
+	findKey := func(key string, flow *designFlow) *ribbonItem {
 		b := &BaseData{Lang: "de", NewFrame: true}
 		acts := designEditActs(b, designEditKindFor(document.KindFormWork, ""), designDocRow{ID: "d1", CanEdit: true, Flow: flow})
 		for _, g := range acts.Band {
 			for i := range g.Items {
-				if g.Items[i].Key == "design-submit" {
+				if g.Items[i].Key == key {
 					return &g.Items[i]
 				}
 			}
 		}
 		return nil
+	}
+	find := func(flow *designFlow) *ribbonItem { return findKey("design-submit", flow) }
+	// „Freigeben“ daneben: einreichen und freigeben in einem Schritt, sonst grau mit Grund
+	if it := findKey("design-release", &designFlow{State: document.StateDraft, CanDirect: true}); it == nil || it.Action != "design-cmd" || it.Arg != "release" || it.Why != "" {
+		t.Errorf("Freigeben: %+v", it)
+	}
+	if it := findKey("design-release", &designFlow{State: document.StateDraft, WhyDirect: "Zweite Person."}); it == nil || it.Why != "Zweite Person." || it.Action != "" {
+		t.Errorf("Freigeben gesperrt: %+v", it)
+	}
+	if findKey("design-release", nil) != nil || findKey("design-release", &designFlow{State: document.StateReview, CanDirect: true}) != nil {
+		t.Error("Freigeben ohne Entwurf")
 	}
 	if find(nil) != nil || find(&designFlow{State: document.StateReview}) != nil {
 		t.Error("ohne Entwurf keine Taste")

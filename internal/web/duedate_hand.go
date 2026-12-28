@@ -27,16 +27,22 @@ func (h *Handler) askDay(w http.ResponseWriter, r *http.Request, in duedate.Hand
 // askISO: wie askDay für ein Formularfeld JJJJ-MM-TT; liefert den zu speichernden Text. Ein leerer oder
 // ungültiger Wert bleibt, wie er ist (die Prüfung des Formulars meldet ihn).
 func (h *Handler) askISO(w http.ResponseWriter, r *http.Request, in duedate.HandInput, value string) (string, duedate.HandResult, bool) {
+	day, res, err := h.askISOFor(r.Context(), duedate.AnswerFrom(r, r.FormValue("confirm_due") == "1"), in, value)
+	return day, res, !duedate.WriteFreeDay(w, err)
+}
+
+// askISOFor: askISO ohne Anfrage und Antwort; der Fehler ist die Rückfrage (*duedate.FreeDayError).
+func (h *Handler) askISOFor(ctx context.Context, answer duedate.Answer, in duedate.HandInput, value string) (string, duedate.HandResult, error) {
 	day, err := time.ParseInLocation(dayISO, value, duedate.Location)
 	if err != nil {
-		return value, duedate.HandResult{}, true
+		return value, duedate.HandResult{}, nil
 	}
 	in.Day = day
-	res, ok := h.askDay(w, r, in)
-	if !ok {
-		return value, res, false
+	res, err := duedate.Hand(ctx, h.db, in, answer)
+	if err != nil {
+		return value, res, err
 	}
-	return res.Day.Format(dayISO), res, true
+	return res.Day.Format(dayISO), res, nil
 }
 
 // bmAskDueDays: Rückfrage für Rückgabedaten, die bei der Ausgabe von der Vorgabe (heute + Leihdauer) geändert

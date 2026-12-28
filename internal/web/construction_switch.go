@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/archive"
+	"pdh/internal/core/assignees"
 	"pdh/pkg/database"
 )
 
@@ -101,7 +102,8 @@ func constructionOutsidersSQL() string {
 	for _, k := range []string{"fault", "ticket", "maintenance_task", "setup"} {
 		t := archive.Kinds[k].Table
 		src = append(src, `SELECT assigned_to AS uid FROM `+t+` WHERE `+constructionOpenCond(k),
-			`SELECT responsible_to FROM `+t+` WHERE `+constructionOpenCond(k))
+			`SELECT responsible_to FROM `+t+` WHERE `+constructionOpenCond(k),
+			`SELECT ra.user_id FROM record_assignees ra WHERE ra.ref_type = '`+assignees.Ref(k)+`' AND ra.ref_id IN (SELECT id FROM `+t+` WHERE `+constructionOpenCond(k)+`)`)
 	}
 	// Beteiligte über die zugewiesene Gruppe (Rüstzeiten haben keine)
 	for _, k := range []string{"fault", "ticket", "maintenance_task", "task"} {

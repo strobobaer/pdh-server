@@ -35,6 +35,7 @@ func docDerivableKind(k document.Kind) bool {
 // Fehlen Gestaltung, Seite, Plan- oder Mailangaben, kommen die Vorgaben dazu, mit denen das PDH ohnehin druckt und versendet
 // – so öffnet der Designer jede Vorlage. Gespeichert wird davon erst, wenn die Person speichert.
 func (h *Handler) designOpenDef(ctx context.Context, doc *document.Document, rev *document.Revision) {
+	rev.Stamp = h.draftStamp(ctx, h.db, rev) // vor der wirksamen Fassung lesen (DraftStamp)
 	if doc.BaseID != "" && rev.State == document.StateDraft {
 		// Inhalt und Revision der Firmenvorlage aus demselben Stand; bei einem Fehler bleibt BaseRev 0 und Speichern wird abgelehnt.
 		rev.BaseRev = 0

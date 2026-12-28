@@ -326,3 +326,10 @@ test('Format umstellen ordnet die Objekte beim Speichern nicht um', () => {
   orig.b.x = 50; // vorher schon von Hand verschoben
   assert.equal(F.geomChanged(F.movedOrigin(orig, st.pages, out.pages), out.pages[0]), true);
 });
+
+test('Freigeben: nur gespeichert, mit dem gesehenen Stand', () => {
+  for (const [dirty, saving] of [[true, false], [false, true]]) {
+    assert.deepEqual(F.releaseStep(dirty, saving, 'd1', 2, 'abc'), { msg: 'Bitte zuerst speichern.' });
+  }
+  assert.deepEqual(F.releaseStep(false, false, 'd1', 2, 'abc'), { url: '/documents/d1/revisions/2/submit-release', fields: { back: 'design', stand: 'abc' } });
+});

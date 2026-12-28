@@ -52,7 +52,7 @@ func (h *Handler) StartEnergySampler(ctx context.Context) {
 	go sm.Start(ctx)
 }
 
-// StartEnergyExporter startet den Takt der Efficio-Exporte (nur am aktiven
+// StartEnergyExporter startet den Takt der Efficio- und Fuhrpark-Exporte (nur am aktiven
 // Server; auf dem Spiegel und in der Wartungssperre wird nichts abgelegt).
 func (h *Handler) StartEnergyExporter(ctx context.Context) {
 	if h.Mirror().On {
@@ -64,7 +64,7 @@ func (h *Handler) StartEnergyExporter(ctx context.Context) {
 		log.Warn().Msg("energiedaten: efficio-export nicht gestartet (keine datenbank)")
 		return
 	}
-	ex := &energie.Exporter{Store: st, Configs: h.efficioConfigs, Skip: h.MaintLocked}
+	ex := &energie.Exporter{Store: st, Configs: h.allFileExportConfigs, Skip: h.MaintLocked}
 	go ex.Start(ctx)
 }
 
@@ -173,7 +173,7 @@ func meterUserError(err error) bool {
 		errors.Is(err, energie.ErrFormulaScope) || errors.Is(err, energie.ErrCalcConsumption) ||
 		// Fassungen und Neurechnung (Paket 2b)
 		errors.As(err, &pe) || errors.As(err, &te) || errors.Is(err, energie.ErrPastDate) ||
-		errors.Is(err, energie.ErrVersionFixed) || errors.Is(err, energie.ErrNotCalc) || errors.Is(err, energie.ErrRecalcBusy)
+		errors.Is(err, energie.ErrVersionFixed) || errors.Is(err, energie.ErrNotCalc) || errors.Is(err, energie.ErrRecalcBusy) || errors.Is(err, energie.ErrStale)
 }
 
 // meterSaveStatus: HTTP-Status zum Fehler von meterSaveMessage.
@@ -183,7 +183,7 @@ func meterSaveStatus(err error) int {
 	switch {
 	case errors.Is(err, energie.ErrNotFound):
 		return http.StatusNotFound
-	case errors.Is(err, energie.ErrKeyTaken), errors.As(err, &inUse), errors.Is(err, energie.ErrRecalcBusy):
+	case errors.Is(err, energie.ErrKeyTaken), errors.As(err, &inUse), errors.Is(err, energie.ErrRecalcBusy), errors.Is(err, energie.ErrStale):
 		return http.StatusConflict
 	case errors.As(err, &pe) && pe.Code == "23503", meterUserError(err):
 		return http.StatusBadRequest

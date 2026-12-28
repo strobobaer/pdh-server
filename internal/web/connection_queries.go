@@ -845,15 +845,19 @@ func (h *Handler) connectionRow(ctx context.Context, id, direction string) (name
 	if err != nil {
 		return
 	}
-	// Kennwörter entschlüsseln; bei Fehler nur die öffentlichen Felder und der Fehler
-	config, serr := h.openConnJSON(cfg)
-	if serr != nil {
-		var pub map[string]string
-		_ = json.Unmarshal(cfg, &pub)
-		config = publicConnConfig(pub)
-		err = serr
-	}
+	config, err = h.connConfigOf(cfg)
 	return
+}
+
+// connConfigOf entschlüsselt die Kennwörter; bei Fehler nur die öffentlichen Felder und der Fehler.
+func (h *Handler) connConfigOf(raw []byte) (map[string]string, error) {
+	config, err := h.openConnJSON(raw)
+	if err != nil {
+		var pub map[string]string
+		_ = json.Unmarshal(raw, &pub)
+		return publicConnConfig(pub), err
+	}
+	return config, nil
 }
 
 // runAllConnQueries fuehrt alle aktiven Abfragen einer Verbindung aus.

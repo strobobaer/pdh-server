@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"pdh/internal/core/assignees"
 	"pdh/internal/core/duedate"
 	"pdh/internal/modules/maintenance"
 	"pdh/pkg/database"
@@ -153,7 +154,13 @@ func (h *Handler) applyGlobalBoardAction(r *http.Request, in GlobalBoardActionIn
 	switch in.Action {
 	case "accept":
 		if in.Type == "maintenance" {
-			return h.maint.Accept(ctx, in.ID, in.AssignedTo)
+			change, err := h.maint.Accept(ctx, in.ID, in.AssignedTo, actorID)
+			if err != nil {
+				return err
+			}
+			assignees.Notify(ctx, assignees.Maintenance, in.ID, change, actorID)
+			h.notifyDemoted(ctx, assignees.Maintenance, in.ID, change, actorID)
+			return nil
 		}
 		var table, open string
 		switch in.Type {

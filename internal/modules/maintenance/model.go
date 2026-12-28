@@ -13,6 +13,7 @@
 //     (Momentaufnahme) und werden im Abschluss-Assistenten abgearbeitet.
 package maintenance
 
+import "pdh/internal/core/assignees"
 import "pdh/internal/core/duedate"
 
 import "time"
@@ -86,7 +87,7 @@ type MaintenancePlan struct {
 	VisitCount       int        `json:"visit_count"`   // geplante Termine (Zustand „geplant“)
 	EstimatedMin     int        `json:"estimated_min"` // geplante Dauer
 	Priority         Priority   `json:"priority"`
-	AssignedTo       *string    `json:"assigned_to,omitempty"`
+	AssignedTo       *string    `json:"assigned_to,omitempty"` // Hauptperson
 	ResponsibleTo    *string    `json:"responsible_to,omitempty"`
 	AssignedGroupID  *string    `json:"assigned_group_id,omitempty"`
 	CostCenterID     *string    `json:"cost_center_id,omitempty"`
@@ -111,14 +112,17 @@ type MaintenancePlan struct {
 	IntervalDays int      `json:"interval_days"`
 
 	// Joined
-	InfraName        string           `json:"infra_name,omitempty"`
-	AssigneeName     string           `json:"assignee_name,omitempty"`
-	ResponsibleName  string           `json:"responsible_name,omitempty"`
-	GroupName        string           `json:"group_name,omitempty"`
-	CostCenterNumber string           `json:"cost_center_number,omitempty"`
-	CostCenterName   string           `json:"cost_center_name,omitempty"`
-	OpenTaskID       string           `json:"open_task_id,omitempty"`
-	Checklists       []*PlanChecklist `json:"checklists,omitempty"`
+	InfraName        string `json:"infra_name,omitempty"`
+	AssigneeName     string `json:"assignee_name,omitempty"`
+	ResponsibleName  string `json:"responsible_name,omitempty"`
+	GroupName        string `json:"group_name,omitempty"`
+	CostCenterNumber string `json:"cost_center_number,omitempty"`
+	CostCenterName   string `json:"cost_center_name,omitempty"`
+	OpenTaskID       string `json:"open_task_id,omitempty"`
+	AssigneeMore     int    `json:"assignee_more,omitempty"` // weitere Zuständige neben der Hauptperson
+	// Assignees: Vorgabe für die Aufträge, Hauptperson zuerst (nur GetPlan).
+	Assignees  []assignees.Person `json:"assignees,omitempty"`
+	Checklists []*PlanChecklist   `json:"checklists,omitempty"`
 }
 
 // MaintenanceTask: ein Wartungstermin (mit oder ohne Plan).
@@ -147,6 +151,12 @@ type MaintenanceTask struct {
 	UpcomingFrom     *time.Time `json:"upcoming_from,omitempty"` // „anstehend ab“ (nil = ab Fälligkeit)
 	DueManual        bool       `json:"due_manual"`              // Fälligkeit von Hand geändert
 	StaffManual      bool       `json:"staff_manual"`            // Person/Gruppe von Hand geändert
+
+	// Assignees: alle Zuständigen, Hauptperson zuerst (gelesen von GetTaskByID; beim Anlegen
+	// steht in assigneeIDs, wer mehr als die Hauptperson bekommen soll).
+	Assignees    []assignees.Person `json:"assignees,omitempty"`
+	AssigneeMore int                `json:"assignee_more,omitempty"`
+	assigneeIDs  []string
 
 	// Joined
 	InfraName        string             `json:"infra_name,omitempty"`
@@ -341,6 +351,7 @@ type PlanInput struct {
 	EstimatedMin     int                  `json:"estimated_min"`
 	Priority         Priority             `json:"priority"`
 	AssignedTo       *string              `json:"assigned_to,omitempty"`
+	Assignees        assignees.IDs        `json:"assignees,omitempty"` // alle, Hauptperson zuerst; fehlt = nur assigned_to gilt
 	ResponsibleTo    *string              `json:"responsible_to,omitempty"`
 	AssignedGroupID  *string              `json:"assigned_group_id,omitempty"`
 	CostCenterID     *string              `json:"cost_center_id,omitempty"`
@@ -360,6 +371,8 @@ type PlanInput struct {
 	Inactive bool               `json:"-"`
 	due      duedate.HandResult // Merker des von Hand gesetzten nächsten Termins (CheckPlanDue)
 	dueBy    string
+	// taskChanges: Zuständige offener Aufträge, die der Planänderung gefolgt sind (Hinweise nach dem Commit)
+	taskChanges map[string]assignees.Change
 }
 
 // PlanChecklistInput: Vorlage am Plan mit Takt.
@@ -382,9 +395,11 @@ type CreateTaskInput struct {
 	InfrastructureID string   `json:"infrastructure_id"`
 	Priority         Priority `json:"priority"`
 	AssignedTo       *string  `json:"assigned_to,omitempty"`
-	DueDate          string   `json:"due_date"`
-	CostCenterID     *string  `json:"cost_center_id,omitempty"`
-	TemplateIDs      []string `json:"template_ids,omitempty"` // Checklisten fuer Auftraege ohne Plan
+	// Assignees: alle Zuständigen, Hauptperson zuerst; fehlt = nur assigned_to
+	Assignees    assignees.IDs `json:"assignees,omitempty"`
+	DueDate      string        `json:"due_date"`
+	CostCenterID *string       `json:"cost_center_id,omitempty"`
+	TemplateIDs  []string      `json:"template_ids,omitempty"` // Checklisten fuer Auftraege ohne Plan
 	// ConfirmDue: die von Hand gesetzte Fälligkeit darf auf einem freien Tag liegen.
 	ConfirmDue bool `json:"confirm_due,omitempty"`
 	// due: Ergebnis der Handeingabe-Prüfung (CheckDue).

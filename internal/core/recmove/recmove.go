@@ -330,7 +330,8 @@ func blocked(ctx context.Context, q pgx.Tx, s *source, to string) (string, error
 			checks = append(checks,
 				check{`SELECT 1 FROM tickets WHERE id = $1::uuid AND app_request_id IS NOT NULL UNION ALL SELECT 1 FROM app_requests WHERE ticket_id = $1::uuid`,
 					"Das Ticket gehört zu einer App-Anfrage"},
-				check{`SELECT 1 FROM energy_threshold_state WHERE ticket_id = $1::uuid UNION ALL SELECT 1 FROM it_net_alarm_state WHERE ticket_id = $1::uuid`,
+				check{`SELECT 1 FROM energy_threshold_state WHERE ticket_id = $1::uuid UNION ALL SELECT 1 FROM it_net_alarm_state WHERE ticket_id = $1::uuid
+					UNION ALL SELECT 1 FROM directory_coupling WHERE ticket_id = $1::uuid`,
 					"Das Ticket gehört zu einem Alarm"},
 				check{`SELECT 1 FROM lab_orders WHERE ticket_id = $1::uuid`,
 					"Das Ticket gehört zu einem Prüfauftrag im Labor"},
@@ -1171,18 +1172,16 @@ func (m *mover) carry(ctx context.Context) error {
 			level, levelLabel = "severity", "Schwere"
 		}
 		var lvl, assigned, responsible, assignedName, responsibleName, group, cc, asset string
-		var assignedCount int
 		var due *time.Time
 		if err := m.tx.QueryRow(ctx, `SELECT o.`+level+`::text, o.due_date, COALESCE(o.assigned_to::text, ''), COALESCE(o.responsible_to::text, ''),
 				COALESCE((SELECT string_agg(COALESCE(NULLIF(trim(u.first_name || ' ' || u.last_name), ''), u.username), ', ' ORDER BY ra.position, ra.created_at, ra.user_id)
 					FROM record_assignees ra JOIN users u ON u.id = ra.user_id WHERE ra.ref_type = $2 AND ra.ref_id = o.id), `+userName("o.assigned_to")+`),
-				(SELECT count(*) FROM record_assignees ra WHERE ra.ref_type = $2 AND ra.ref_id = o.id),
 				`+userName("o.responsible_to")+`,
 				COALESCE((SELECT name FROM user_groups WHERE id = o.assigned_group_id), ''),
 				COALESCE((SELECT trim(number || ' ' || name) FROM cost_centers WHERE id = o.cost_center_id), ''),
 				COALESCE((SELECT name FROM it_assets WHERE id = o.it_asset_id), '')
 			FROM `+from+`s o WHERE o.id = $1::uuid`, m.s.id, from).
-			Scan(&lvl, &due, &assigned, &responsible, &assignedName, &assignedCount, &responsibleName, &group, &cc, &asset); err != nil {
+			Scan(&lvl, &due, &assigned, &responsible, &assignedName, &responsibleName, &group, &cc, &asset); err != nil {
 			return fmt.Errorf("umwandeln: angaben lesen: %w", err)
 		}
 		if l := levelLabels[lvl]; l != "" {
@@ -1196,8 +1195,8 @@ func (m *mover) carry(ctx context.Context) error {
 				WHERE id = $1::uuid`, m.newID, nilIfEmpty(assigned), nilIfEmpty(responsible)); err != nil {
 				return err
 			}
-			if assignedCount > 1 { // die Zielart hat nur eine zuständige Person: alle Namen vermerken
-				add("Zuständig", assignedName)
+			if err := assignees.Copy(ctx, m.tx, from, m.s.id, assignees.Setup, m.newID); err != nil { // auch die weiteren Zuständigen
+				return err
 			}
 		} else {
 			add("Zuständig", assignedName)
@@ -1217,6 +1216,9 @@ func (m *mover) carry(ctx context.Context) error {
 			WHERE id = $1::uuid`, m.newID, nilIfEmpty(assigned), nilIfEmpty(responsible)); err != nil {
 			return err
 		}
+		if err := assignees.Copy(ctx, m.tx, assignees.Setup, m.s.id, to, m.newID); err != nil {
+			return err
+		}
 		add("Taste", button)
 		if archived != nil && m.s.end == nil {
 			add("Im Archiv seit", archived.Local().Format("02.01.2006 15:04"))
@@ -1225,7 +1227,8 @@ func (m *mover) carry(ctx context.Context) error {
 		// Der Stillstand hat weder Zuständige noch eine Taste: als Vermerk.
 		var button, assignedName, responsibleName string
 		var archived *time.Time
-		if err := m.tx.QueryRow(ctx, `SELECT s.button_name, `+userName("s.assigned_to")+`, `+userName("s.responsible_to")+`, s.archived_at
+		if err := m.tx.QueryRow(ctx, `SELECT s.button_name, COALESCE((SELECT string_agg(COALESCE(NULLIF(trim(u.first_name || ' ' || u.last_name), ''), u.username), ', ' ORDER BY ra.position, ra.created_at, ra.user_id)
+				FROM record_assignees ra JOIN users u ON u.id = ra.user_id WHERE ra.ref_type = 'setup' AND ra.ref_id = s.id), ''), `+userName("s.responsible_to")+`, s.archived_at
 			FROM setup_times s WHERE s.id = $1::uuid`, m.s.id).Scan(&button, &assignedName, &responsibleName, &archived); err != nil {
 			return fmt.Errorf("umwandeln: angaben lesen: %w", err)
 		}

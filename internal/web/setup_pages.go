@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"pdh/internal/core/assignees"
 	"pdh/internal/core/recmove"
 	"pdh/internal/modules/ruesten"
 )
@@ -81,6 +82,9 @@ type SetupDetailData struct {
 	Reasons                         []ruesten.Reason
 	CanEdit, CanDelete              bool
 	Notice, Err                     string
+	Users                           []UserOption       // Auswahl „Zuständige“ (nur neuer Rahmen)
+	People                          []assignees.Person // Zuständige in Reihenfolge, erste = Schichtführer
+	MorePeople                      string             // Namen ab der zweiten Person
 }
 
 const setupFormLayout = "2006-01-02T15:04"
@@ -192,6 +196,14 @@ func (h *Handler) SetupDetailPage(w http.ResponseWriter, r *http.Request) {
 	if d.RecArchived = h.recordArchived(r.Context(), setupRef, id); d.RecArchived { // nur lesen (archive_guard.go)
 		d.CanEdit, d.CanDelete = false, false
 		d.RecReopen = h.reopenURLFor(r, setupRef, id)
+	}
+	if d.NewFrame {
+		if d.People = h.assigneesOf(r.Context(), setupRef, id); len(d.People) > 1 {
+			d.MorePeople = assigneeNames(d.People[1:])
+		}
+		if d.CanEdit {
+			d.Users = h.assigneeOptions(r.Context())
+		}
 	}
 	h.attachWorkTree(r, &d.BaseData, setupRef, workSel{ID: id, InfraID: e.InfraID, Open: e.Status == ruesten.StatusRunning, Archived: d.RecArchived}, nil) // nur im neuen Rahmen
 	h.render(w, "setup_detail", d)

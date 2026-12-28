@@ -132,6 +132,12 @@ func recordDeptQuery(refType string) string {
 	} else if refType == gaugeRef {
 		// Messmittel: eigene Abteilung, sonst die von Einsatz- und Aufbewahrungsort (Migration 269)
 		q = `SELECT department_id::text FROM gauge_department WHERE gauge_id = $1::uuid`
+	} else if refType == "milestone" {
+		// Meilenstein: die Abteilungen seines Projekts (Anlage und Gruppe)
+		q = `SELECT idp.department_id::text FROM project_milestones m JOIN projects r ON r.id = m.project_id
+				JOIN infrastructure_department idp ON idp.infrastructure_id = r.infrastructure_id WHERE m.id = $1::uuid
+			UNION SELECT g.department_id::text FROM project_milestones m JOIN projects r ON r.id = m.project_id
+				JOIN user_groups g ON g.id = r.assigned_group_id WHERE m.id = $1::uuid AND g.department_id IS NOT NULL`
 	} else if refType == deptDashRef {
 		// Dashboard einer Abteilung (Migration 449): die eigene Abteilung
 		q = `SELECT department_id::text FROM department_dashboards WHERE id = $1::uuid`
@@ -579,7 +585,7 @@ var gateRules = []gateRule{
 	gr(wPost, permFormsCreate, "", false, `^/documents`+gID+`/default$`), // Abteilung: forms.admin dort, Person: sie selbst – prüft der Handler
 	gr(wPost, permFormsCreate, docRef, false, `^/documents`+gID+`/(?:base-check|exceptions)$`),
 	gr(wPost, permFormsCreate, docRef, false, `^/documents`+gID+`/revisions(?:/[0-9]+/(?:submit|delete|edit))?$`),
-	gr(wPost, permFormsRelease, docRef, false, `^/documents`+gID+`/revisions/[0-9]+/(?:return|release)$`),
+	gr(wPost, permFormsRelease, docRef, false, `^/documents`+gID+`/revisions/[0-9]+/(?:return|release|submit-release)$`), // submit-release: das Recht zum Einreichen prüft der Handler zusätzlich
 	// ── Messmittel (gauges.go): Löschen nur Bereichsadministrator; die Ziel-Abteilungen beim Anlegen
 	// und Ändern prüft der Handler ──
 	gr(wPost, permGaugesAdmin, gaugeRef, false, `^/gauges`+gID+`/delete$`),
@@ -792,6 +798,12 @@ var gateRules = []gateRule{
 	gr(wPost, "projects.edit", "project", false, `^/projects`+gID+`/milestones(?:/[0-9a-fA-F-]{36}(?:/move|/tasks)?)?$`),
 	gr(wPost, "projects.admin", "project", false, `^/projects`+gID+`/milestones/[0-9a-fA-F-]{36}/delete$`),
 	gr(wPost, "projects.edit", "project", false, `^/projects`+gID+`/milestones/board$`),
+	// Schnittstelle (milestones_api.go): grob vorab; am Projekt des Meilensteins prüft der Handler (nicht sichtbar = 404).
+	// Erreichen und Status: apiV1OpenWrites
+	gr(wPost, "projects.edit", "project", false, apiV1+`/projects`+gID+`/milestones$`),
+	gr("PUT", "projects.edit", "", false, apiV1+`/milestones`+gID+`$`),
+	gr(wPost, "projects.edit", "", false, apiV1+`/milestones`+gID+`/tasks$`),
+	gr("DELETE", "projects.admin", "", false, apiV1+`/milestones`+gID+`$`),
 	// ── IT ──
 	gr(wPost, "it.edit", "", false, `^(?:/api/v1)?/it/?$`),
 	gr(wAll, "it.edit", "it_asset", true, `^(?:/api/v1)?/it`+gID+`/(?:edit-web|status-web|status)$`),
@@ -867,7 +879,7 @@ var gateRules = []gateRule{
 	gr(wPost, permEnergyAdmin, "", false, `^/energy/settings-web$`), // Einstellungen: nur Bereichsadministrator
 	// ── Rüstzeiten: anlegen, bearbeiten und beenden mit setup.edit (für den Datensatz in seiner Abteilung) ──
 	gr(wPost, permSetupEdit, "", false, `^/setup/?$`),
-	gr(wPost, permSetupEdit, setupRef, false, `^/setup`+gID+`/(?:edit|finish)-web$`),
+	gr(wPost, permSetupEdit, setupRef, false, `^/setup`+gID+`/(?:edit|finish|people)-web$`),
 	gr(wPost, permSetupEdit, gateEverywhere, false, `^/core/settings/setup-web$`),        // maximale Rüstzeit und Karenzzeit (firmenweit)
 	gr(wPost, permDowntimeEdit, gateEverywhere, false, `^/core/settings/downtime-web$`),  // Stillstände: Tage bis zum Archivieren (firmenweit)
 	gr(wPost, permTimeAdmin, gateEverywhere, false, `^/core/settings/time-web$`),         // Zeiterfassung: Regelarbeitszeit (firmenweit)

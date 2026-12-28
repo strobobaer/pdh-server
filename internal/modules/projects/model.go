@@ -5,9 +5,11 @@ import (
 	"errors"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"pdh/internal/core/assignees"
 	"pdh/internal/modules/attachments"
 	"pdh/pkg/database"
 )
@@ -38,27 +40,32 @@ type Project struct {
 	UpdatedAt        time.Time  `json:"updated_at"`
 
 	// Joined
-	ResponsibleName  string `json:"responsible_name,omitempty"`
-	AssigneeName     string `json:"assignee_name,omitempty"`
-	InfraName        string `json:"infra_name,omitempty"`
-	CostCenterNumber string `json:"cost_center_number,omitempty"`
-	CostCenterName   string `json:"cost_center_name,omitempty"`
-	TaskCount        int    `json:"task_count,omitempty"`
+	ResponsibleName string `json:"responsible_name,omitempty"`
+	AssigneeName    string `json:"assignee_name,omitempty"`
+	AssigneeMore    int    `json:"assignee_more,omitempty"` // weitere Zuständige neben der Hauptperson
+	// Assignees: alle Zuständigen, Hauptperson zuerst (nur GetByID); Mitglieder gehören nicht dazu
+	Assignees        []assignees.Person `json:"assignees,omitempty"`
+	InfraName        string             `json:"infra_name,omitempty"`
+	CostCenterNumber string             `json:"cost_center_number,omitempty"`
+	CostCenterName   string             `json:"cost_center_name,omitempty"`
+	TaskCount        int                `json:"task_count,omitempty"`
 
 	// OverhaulTaskID: nur beim Anlegen – Wartung, deren Generalüberholung das Projekt ist (Migration 474)
-	OverhaulTaskID *string `json:"-"`
+	OverhaulTaskID *string  `json:"-"`
+	assigneeIDs    []string // nur beim Anlegen: mehr als eine Person
 }
 
 type CreateProjectInput struct {
-	Name             string  `json:"name"`
-	Description      string  `json:"description"`
-	StartDate        string  `json:"start_date"`
-	EndDate          string  `json:"end_date"`
-	ResponsibleTo    *string `json:"responsible_to,omitempty"`
-	AssignedTo       *string `json:"assigned_to,omitempty"`
-	InfrastructureID *string `json:"infrastructure_id,omitempty"`
-	CostCenterID     *string `json:"cost_center_id,omitempty"`
-	OverhaulTaskID   *string `json:"-"` // setzt nur der Server (Generalüberholung)
+	Name             string        `json:"name"`
+	Description      string        `json:"description"`
+	StartDate        string        `json:"start_date"`
+	EndDate          string        `json:"end_date"`
+	ResponsibleTo    *string       `json:"responsible_to,omitempty"`
+	AssignedTo       *string       `json:"assigned_to,omitempty"`
+	Assignees        assignees.IDs `json:"assignees,omitempty"` // alle, Hauptperson zuerst; fehlt = nur assigned_to
+	InfrastructureID *string       `json:"infrastructure_id,omitempty"`
+	CostCenterID     *string       `json:"cost_center_id,omitempty"`
+	OverhaulTaskID   *string       `json:"-"` // setzt nur der Server (Generalüberholung)
 }
 
 type UpdateProjectInput struct {
@@ -88,14 +95,23 @@ type Repository struct{ db *pgxpool.Pool }
 func NewRepository(db *pgxpool.Pool) *Repository { return &Repository{db: db} }
 
 func (r *Repository) Create(ctx context.Context, p *Project) error {
-	return r.db.QueryRow(ctx, `
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `
 		INSERT INTO projects (id, name, description, start_date, end_date, responsible_to,
 			infrastructure_id, cost_center_id, created_by, assigned_to, overhaul_task_id)
 		VALUES (pdh_uuid_v7(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		RETURNING id, number, status, created_at, updated_at`,
-		p.Name, p.Description, p.StartDate, p.EndDate, p.ResponsibleTo,
-		p.InfrastructureID, p.CostCenterID, p.CreatedBy, p.AssignedTo, p.OverhaulTaskID,
-	).Scan(&p.ID, &p.Number, &p.Status, &p.CreatedAt, &p.UpdatedAt)
+			p.Name, p.Description, p.StartDate, p.EndDate, p.ResponsibleTo,
+			p.InfrastructureID, p.CostCenterID, p.CreatedBy, p.AssignedTo, p.OverhaulTaskID,
+		).Scan(&p.ID, &p.Number, &p.Status, &p.CreatedAt, &p.UpdatedAt); err != nil {
+			return err
+		}
+		if len(p.assigneeIDs) > 1 {
+			_, err := assignees.Set(ctx, tx, assignees.Project, p.ID, p.assigneeIDs, p.CreatedBy)
+			return err
+		}
+		return nil
+	})
 }
 
 const selectProjectColumns = `
@@ -104,7 +120,8 @@ const selectProjectColumns = `
 	COALESCE(u.first_name || ' ' || u.last_name, ''), COALESCE(i.name, ''),
 	COALESCE(cc.number, ''), COALESCE(cc.name, ''),
 	(SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id),
-	p.assigned_to, COALESCE(au.first_name || ' ' || au.last_name, '')`
+	p.assigned_to, COALESCE(au.first_name || ' ' || au.last_name, ''),
+	(SELECT GREATEST(count(*) - 1, 0) FROM record_assignees ra WHERE ra.ref_type = 'project' AND ra.ref_id = p.id)`
 
 const projectJoins = `
 	FROM projects p
@@ -118,13 +135,19 @@ func scanProject(row interface{ Scan(...interface{}) error }) (*Project, error) 
 	err := row.Scan(&p.ID, &p.Number, &p.Name, &p.Description, &p.StartDate, &p.EndDate, &p.Status,
 		&p.ResponsibleTo, &p.InfrastructureID, &p.CostCenterID, &p.CreatedBy, &p.CreatedAt, &p.UpdatedAt,
 		&p.ResponsibleName, &p.InfraName, &p.CostCenterNumber, &p.CostCenterName, &p.TaskCount,
-		&p.AssignedTo, &p.AssigneeName)
+		&p.AssignedTo, &p.AssigneeName, &p.AssigneeMore)
 	return p, err
 }
 
 func (r *Repository) GetByID(ctx context.Context, id string) (*Project, error) {
 	query := "SELECT " + selectProjectColumns + " " + projectJoins + " WHERE p.id=$1"
-	return scanProject(r.db.QueryRow(ctx, query, id))
+	p, err := scanProject(r.db.QueryRow(ctx, query, id))
+	if err != nil {
+		return p, err
+	}
+	m, err := assignees.Load(ctx, r.db, assignees.Project, []string{p.ID})
+	p.Assignees = m[p.ID]
+	return p, err
 }
 
 func (r *Repository) List(ctx context.Context, status Status) ([]*Project, error) {

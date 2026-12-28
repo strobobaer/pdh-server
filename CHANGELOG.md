@@ -10,6 +10,153 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.480] – 2026-12-28
+
+### Neu
+- Mehrere Zuständige gibt es jetzt auch bei Wartungen, Rüstzeiten, Projekten und IT-Geräten: bis zu zehn Personen, die erste ist hauptzuständig. Alle finden den Vorgang unter „meine“ und bekommen die Hinweise.
+- Wartungspläne geben ihre Zuständigen an neue und offene Aufträge weiter; von Hand besetzte Aufträge bleiben unverändert.
+- Beim Abschließen einer Wartung sind die übrigen Zuständigen unter „Wer war dabei?“ vorausgewählt.
+- Im Menüband geht „Diesen Vorgang zuweisen“ jetzt auch bei Rüstzeiten.
+
+### Geändert
+- „Annehmen“ im Leitstand und der Start am Terminal verdrängen bei Wartungen niemanden mehr: Die bisherige Person bleibt zuständig und bekommt einen Hinweis.
+
+### Sicherheit
+- Weitere Zuständige von Wartungen, Rüstzeiten, Projekten und IT-Geräten gelten als beteiligt und sehen den Datensatz auch, wenn er zu einer anderen Abteilung gehört. An Anlagen im Bau lassen sich weiterhin nur Personen des Projekts zuweisen. Projektmitglieder bekommen dadurch keine zusätzlichen Rechte.
+
+## [0.82.479] – 2026-12-28
+
+### Neu
+- Die PDH-App für Android lässt sich aus dem PDH herunterladen, ohne Store: App-Datei unter „App-Geräte“ ablegen, danach im Benutzermenü „App installieren“ öffnen und den QR-Code mit dem Telefon scannen.
+
+### Behoben
+- App-Konfiguration: Beim Freigeben eines Telefons lässt sich die Person wieder auswählen; bisher öffnete sich stattdessen „Neu anlegen“.
+
+### Sicherheit
+- Die App-Datei bekommt nur, wer einen Link aus „App installieren“ hat; er gilt eine Stunde. Ablegen dürfen sie nur Administratoren mit dem Recht für die Server-Einstellungen.
+
+## [0.82.478] – 2026-12-28
+
+### Neu
+- Energiedaten: Auf der Seite „Messstellen“ schlägt der Copilot im neuen Rahmen neue Formeln für berechnete Messstellen vor, zum Beispiel „Ab 1. Januar kommt Presse 4 in die Hallensumme“. Du siehst die Formel bisher und neu und übernimmst sie selbst; er plant frühestens ab morgen, nie rückwirkend.
+
+### Sicherheit
+- Vorschläge des Copilot für Messstellen brauchen das Recht „Messstellen pflegen“ an der Messstelle, auch beim Übernehmen; hat jemand die Messstelle oder eine Messstelle aus der Formel inzwischen geändert, wird der Vorschlag abgewiesen.
+- Auf der Seite „Messstellen“ bekommt der Copilot nur Messstellen, keine Vorgänge und keine Namen von Personen; geplante Fassungen sieht er nur, wo du sie selbst öffnen darfst.
+
+## [0.82.477] – 2026-12-28
+
+### Neu
+- QR-Codes scannen geht jetzt auch auf iPhone und iPad direkt mit der Kamera: Code in den Rahmen halten, die Anlage mit ihren offenen Vorgängen öffnet sich.
+- Neue Oberfläche: Am Handy steht „Scannen“ oben im Menüband, am Tablet dort im Reiter „Start“, ohne dass vorher ein Widget nötig ist.
+
+### Geändert
+- „Als App installieren“ erklärt auf iPhone und iPad, wie das PDH auf den Home-Bildschirm kommt.
+- Beim Scannen lässt sich die Nummer auch eintippen; ist die Kamera nicht freigegeben, sagt das PDH das und bietet ein Foto an.
+
+## [0.82.476] – 2026-12-28
+
+### Neu
+- „Freigeben“ direkt im Designer: Wer einreichen und freigeben darf, gibt einen gespeicherten Entwurf auf der Zeichenfläche oder in der Übersicht in einem Schritt frei. Hat die Vorlage Fehler, bleibt sie ein Entwurf.
+- Das Vier-Augen-Prinzip bei der Freigabe von Formularen lässt sich unter „Formulare › Einstellungen“ ausschalten (nur Formular-Administrator). Ab Werk bleibt es eingeschaltet.
+
+### Geändert
+- Kannst du eine Revision nicht freigeben, steht der Grund jetzt deutlich über den Revisionen und im Designer – beim Vier-Augen-Prinzip samt dem Weg, es auszuschalten.
+- „Veröffentlichen“ sagt jetzt, dass es keine Revision freigibt; die Meldung danach nennt die geltende und die noch wartende Revision.
+
+### Behoben
+- „Freigeben“ und „Zurückgeben“ im Menüband des Designers sprangen nur zum Knopf in der Mitte, oft ohne sichtbare Wirkung; jetzt lösen sie die Freigabe mit Rückfrage bzw. das Zurückgeben aus.
+- Die Übersicht im Designer zeigte „Freigeben: erlaubt“ auch ohne das Recht „Formulare freigeben“.
+
+### Sicherheit
+- Wer die eigene Revision bei ausgeschaltetem Vier-Augen-Prinzip freigibt, wird als Selbstfreigabe vermerkt und den Formular-Administratoren gemeldet; das Umschalten steht im Verlauf.
+
+## [0.82.475] – 2026-12-28
+
+### Neu
+- Meilensteine über die Schnittstelle: Fremdprogramme können Meilensteine eines Projekts lesen, anlegen, ändern, als erreicht melden, Aufgaben verknüpfen und löschen – mit denselben Rechten wie auf der Seite.
+- KI-Zugang: Claude kann die Meilensteine deiner Projekte lesen, zum Beispiel „Welche Meilensteine sind verpasst?“. Ändern kann Claude sie nicht.
+
+### Sicherheit
+- Ist eine Rolle auf eine Abteilung begrenzt, gilt das jetzt auch beim Eintragen in Checklisten über die Schnittstelle sowie im KI-Zugang bei Feldwerten von Vorgängen und Projekten und beim Einrichten von Wartungsplänen: Daten anderer Abteilungen lassen sich dort nicht mehr lesen oder ändern.
+- Zeit lässt sich über die Schnittstelle nur noch auf Vorgänge und Projekte starten, die du in der Oberfläche sehen darfst; für Projekte gilt das jetzt auch beim Buchen im PDH selbst.
+
+## [0.82.474] – 2026-12-28
+
+### Neu
+- Anmelden mit Face ID, Fingerabdruck oder Windows Hello (Passkey), ohne Kennwort und Code: einrichten unter „Zwei-Faktor-Anmeldung“, mehrere Geräte je Person, mit Namen und letzter Benutzung.
+- Ist in der App vom Startbildschirm eine neue Anmeldung fällig, fragt das PDH gleich nach dem Passkey, wenn er dort schon benutzt wurde.
+
+### Behoben
+- Wer sich unmittelbar nach dem Zurücksetzen von Zwei-Faktor neu anmeldet, bleibt angemeldet; bisher konnte diese Anmeldung sofort wieder enden.
+- Administratoren mit Zwei-Faktor kommen am Spiegelserver wieder herein: Die Eingabe des Codes war dort gesperrt.
+
+### Sicherheit
+- Ein Passkey zählt als zweiter Faktor und lässt sich nur mit Kennwort (oder frischer SSO-Anmeldung) und Code einrichten; er gilt nur unter den eingetragenen Adressen mit https.
+- Ein benutzter Ersatzcode beendet alle anderen Anmeldungen des Kontos (eine gekoppelte PDH-App sperrst du unter „App-Geräte“) und entfernt alle Passkeys; beim Abschalten und Zurücksetzen von Zwei-Faktor ist es ebenso. Zum Einrichten eines Passkeys gilt nur der Code aus der App.
+- Das Entfernen eines Passkeys beendet alle anderen Anmeldungen des Kontos.
+- Beim Einrichten und Entfernen eines Passkeys und beim Verdacht auf eine Kopie bekommt die Person eine Nachricht.
+
+## [0.82.473] – 2026-12-28
+
+### Behoben
+
+- KI-Zugang: Lässt sich ein Vorgang nicht abschließen, meldet die KI das jetzt mit dem Grund, statt „Abgeschlossen“ zu sagen und in den Verlauf zu schreiben.
+- KI-Zugang: Hinweise beim Abschließen, zum Beispiel zu einer nicht angelegten Stillstandszeit, kommen jetzt bei der KI an.
+- Wartungsaufträge: Scheitert das Fertigstellen, ist kein Material mehr gebucht und die Merkliste bleibt, wie sie war.
+- Wartungsaufträge: Stellen zwei Personen denselben Auftrag gleichzeitig fertig, wird das Material nur einmal gebucht.
+- Störungen, Tickets und Aufgaben: Scheitert das Abschließen, bleiben die Reservierungen am Vorgang und gelten nicht mehr als verbraucht.
+
+## [0.82.472] – 2026-12-28
+
+### Neu
+- Abgleich mit domainctl: „Koppeln aktivieren“ zeigt 120 Sekunden lang einen Code für domainctl; den Schlüssel tauschen beide Seiten danach selbst aus.
+- Eine Kopplung wird auf beiden Seiten gemeinsam gelöst; antwortet kein Gerät mehr, zum Beispiel nach einer Neuinstallation, lässt sie sich im PDH allein löschen. Benutzer und Verknüpfungen bleiben.
+- Ausfallwarnung: Meldet sich domainctl nicht mehr, bekommt die IT eine Warnung und genau ein Ticket (Vorgabe nach 24 Stunden, einstellbar von 5 Minuten bis 4 Tage); nach 5 Tagen endet die Kopplung.
+- Die Seite „Abgleich mit domainctl“ und das Widget zeigen, ob die Geräte von domainctl antworten und ob das Hauptgerät fehlt.
+
+### Geändert
+- Im Designer für den Schichtplan steht jetzt sichtbar, warum Logo, Anschrift oder Fuß grau sind und wie man sie ändert.
+
+### Sicherheit
+- Koppeln, gemeinsam lösen und allein löschen darf nur ein Administrator, der mit Zwei-Faktor angemeldet ist.
+- Beim Koppeln vergleicht das PDH sein eigenes Zertifikat mit dem, das domainctl sieht, und bricht ab, wenn jemand dazwischensitzt; der Code selbst wird nie übertragen.
+
+## [0.82.471] – 2026-12-28
+
+### Neu
+
+- In Grafana gibt es das Dashboard „Serverauslastung“ mit den Verläufen von Server, Diensten, Datenbank, Zwischenspeicher und Nextcloud; bei zwei Servern wählst du den Server aus.
+
+### Sicherheit
+
+- Dashboard und Datenquelle der Serverauslastung öffnen nur mit dem Recht „Serverauslastung ansehen“; die Grafana-Datenquelle „PDH“ liest die Messwerte nicht mehr.
+- Grafana-Momentaufnahmen und öffentliche Dashboards mit personenbezogenen Auswertungen oder der Serverauslastung lassen sich nur noch mit dem passenden Recht anlegen und ansehen; alle anderen bleiben wie bisher offen.
+- Ältere Grafana-Momentaufnahmen, deren Dashboard gelöscht ist, öffnen nur noch mit dem Recht für personenbezogene Auswertungen.
+- Grafana-Dashboards und Alarmregeln lassen sich nur noch speichern, wenn sie keine Datenquelle nennen, für die dir das Recht fehlt; Alarmregeln auf der Serverauslastung gibt es nicht.
+- Personenbezogene Datenquellen lassen sich in Grafana nicht mehr über die neue Abfrage-Schnittstelle oder über Alarmregeln erreichen.
+- Bilder von Grafana-Dashboards (Bild-Link) gibt es nur noch mit dem Recht „Statistik: Dashboards in Grafana bearbeiten“ und nur, wenn du den Inhalt sehen darfst.
+- Bei der Einrichtung von Grafana landen die Kennwörter der Datenbankbenutzer nicht mehr im Protokoll der Datenbank.
+
+## [0.82.470] – 2026-12-28
+
+### Neu
+
+- Export „Fuhrpark-CSV (Energiedaten)“: je Tag eine Datei für das Energiemanagement mit Betriebsstunden, Kilometerstand und Tankmenge der Fahrzeuge und Anhänger – zum Abholen, auf ein Netzlaufwerk oder per FTP/SFTP.
+- Fuhrpark-Export: Der erste Lauf liefert gleich die letzten 31 Tage, soweit es Werte gibt.
+- Fuhrpark-Export: Wird ein Wert nachgetragen oder ungültig gesetzt oder das Dateiformat geändert, entstehen alle betroffenen Dateien der letzten 31 Tage innerhalb von etwa 15 Minuten neu und werden erneut zugestellt.
+- Fuhrpark-Export: Je Gerät und Messgröße gibt es eine eindeutige, änderbare Kennung, die beim Umbenennen des Geräts gleich bleibt.
+- Widget „Energie-Exporte“: Zustand der Efficio- und Fuhrpark-Exporte mit letztem Lauf, wartenden Dateien und Fehlern.
+
+### Behoben
+
+- Efficio-Export: „Prüfen“ meldet nicht mehr fälschlich „Noch keine Felder“ und „kein Zeitplan“.
+
+### Sicherheit
+
+- Fuhrpark-Export: Einrichten, bedienen und herunterladen geht mit den vorhandenen Export-Rechten nur in Abteilungen, in denen die Person auch Betriebsmittel und Anlagen sehen darf.
+- Fuhrpark-Export: Wird die Abteilung geändert, entfernt das PDH die bisherigen Dateien und beginnt neu – so bleiben keine Zeilen fremder Abteilungen stehen.
+
 ## [0.82.469] – 2026-12-28
 
 ### Neu

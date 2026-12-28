@@ -23,12 +23,17 @@
           {{range .Users}}<option value="{{.ID}}"{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}
         </select>
       </div>
+      {{- if $.NewFrame}}
+      <div class="form-group"><span class="form-label">{{t "Zuständig – die erste Person ist hauptzuständig"}}</span>
+        {{template "assignee-picker" (dict "Users" $.Users "Marker" false)}}</div>
+      {{else}}
       <div class="form-group"><label class="form-label">Zugewiesen</label>
         <select data-team-select name="assigned_to" class="form-input">
           <option value="">Nicht zugewiesen</option>
           {{range .Users}}<option value="{{.ID}}"{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}
         </select>
       </div>
+      {{- end}}
       {{template "team-all"}}
     </div>
     {{/* Anlage oder Anlagenteil des Projekts – bestimmt auch die Abteilung, die es sieht */}}
@@ -96,6 +101,8 @@ async function submitProjectForm(form){
   const payload={name:fd.get('name'),description:fd.get('description'),start_date:fd.get('start_date'),end_date:fd.get('end_date')};
   if(fd.get('responsible_to')) payload.responsible_to=fd.get('responsible_to');
   if(fd.get('assigned_to')) payload.assigned_to=fd.get('assigned_to');
+  const who=form.querySelector('[data-asg]');
+  if(who&&window.pdhAssignees){ payload.assignees=window.pdhAssignees.get(who); if(payload.assignees[0]) payload.assigned_to=payload.assignees[0]; }
   if(fd.get('infrastructure_id')) payload.infrastructure_id=fd.get('infrastructure_id');
   const result=document.getElementById('project-create-result'); result.textContent='Speichere...';
   try{

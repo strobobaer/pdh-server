@@ -22,6 +22,27 @@ type Store struct {
 	DB  *pgxpool.Pool
 	Now func() time.Time
 	Loc *time.Location
+	tx  pgx.Tx // gesetzt von WithTx
+}
+
+// WithTx ist derselbe Speicher innerhalb der Transaktion tx: Fassungen prüfen und speichern dann
+// als Teil von tx (Zwischenstände), ohne eine zweite Verbindung zu holen.
+func (s *Store) WithTx(tx pgx.Tx) *Store {
+	c := *s
+	c.tx = tx
+	return &c
+}
+
+type txQuerier interface {
+	Querier
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
+func (s *Store) q() txQuerier {
+	if s.tx != nil {
+		return s.tx
+	}
+	return s.DB
 }
 
 func NewStore(db *pgxpool.Pool) *Store { return &Store{DB: db, Now: time.Now} }
@@ -217,9 +238,10 @@ func (s *Store) Units(ctx context.Context) ([]string, error) {
 }
 
 type meterRow struct {
-	id, key, infra, kind, formula, mapping string
-	factor                                 float64
-	vers                                   []verRow // Fassungen, aufsteigend
+	id, key, infra, kind, formula, mapping, unit string
+	factor                                       float64
+	active                                       bool
+	vers                                         []verRow // Fassungen, aufsteigend
 }
 
 // lockAndLoad sperrt die Tabelle (Formeln dürfen nicht gleichzeitig einen
@@ -229,7 +251,7 @@ func lockAndLoad(ctx context.Context, tx pgx.Tx) ([]meterRow, error) {
 		return nil, err
 	}
 	rows, err := tx.Query(ctx, `SELECT id::text, meter_key, infrastructure_id::text, kind, formula,
-		COALESCE(import_mapping_id::text, ''), factor FROM energy_meters`)
+		COALESCE(import_mapping_id::text, ''), factor, unit, active FROM energy_meters`)
 	if err != nil {
 		return nil, err
 	}
@@ -237,7 +259,7 @@ func lockAndLoad(ctx context.Context, tx pgx.Tx) ([]meterRow, error) {
 	idx := map[string]int{}
 	for rows.Next() {
 		var r meterRow
-		if err := rows.Scan(&r.id, &r.key, &r.infra, &r.kind, &r.formula, &r.mapping, &r.factor); err != nil {
+		if err := rows.Scan(&r.id, &r.key, &r.infra, &r.kind, &r.formula, &r.mapping, &r.factor, &r.unit, &r.active); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -399,6 +421,11 @@ func (s *Store) Save(ctx context.Context, m *Meter, userID string) (created bool
 	if cur != nil && cur.key != key {
 		if o := byKey[key]; o != nil && o.id != cur.id {
 			return false, ErrKeyTaken
+		}
+	}
+	if cur == nil || cur.key != key { // Kennungen der Tagesdateien landen im selben Energiemanagement
+		if err := dailyKeyTaken(ctx, tx, key); err != nil {
+			return false, err
 		}
 	}
 	if cur != nil {

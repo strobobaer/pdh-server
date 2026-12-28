@@ -34,6 +34,7 @@ it_perm.go	kein Vorgang	IT-Geräte und Messstellen: sichtbar mit Fachrecht – E
 esppdh_fw.go	kein Vorgang	Freigabe-Ticket nach Schlagwort und Nutzung eines Netzes durch Geräte (nur Kennung bzw. ja/nein)
 network.go	kein Vorgang	Seite Netzwerk: ob ein Netz von ESPPDH-Geräten genutzt wird, Kennung des Freigabe-Tickets
 energy_alarms.go	kein Vorgang	Hintergrundlauf: ist das eigene Alarm-Ticket noch offen
+export_fuhrpark.go	kein Vorgang	Hintergrundlauf: Fahrzeuge der eingestellten Abteilung, Anlagen im Bau nie dabei; Personen erst nach efficioCan/fleetScope (Export-, Betriebsmittel- und Anlagenrecht im ganzen Umfang)
 sync_ops.go	kein Vorgang	Abgleich-Protokoll: Verweis auf die Anlage eines Stillstands (nur Kennung, führt zur Hinweisseite)
 perm_gate.go	kein Vorgang	Quelle der Sperre für einzelne Datensätze: recordDeptQuery/recordScopeErr liefern Abteilungen und Anlage für recordPermFor, recordLocked und die Middleware
 handler.go	kein Vorgang	unassignedRecords liefert nur Kennungen; timeEntryDepts/deleteTimeEntry laufen erst nach timeEntryLocked (fremde Buchung an einer Anlage im Bau wie unbekannt)
@@ -79,3 +80,4 @@ view_scope.go	kein Vorgang	Teil der zentralen Sichtregel: baut die Ansichtsrecht
 chamber.go	kein Vorgang	liest zum Bauteil nur Kennung und Nummer des nOK-Tickets; die Seiten nehmen beides ohne tickets.view am Ticket weg (chamberTicketSight, hasPermRec samt Bau-Sperre), das Widget zeigt sie nicht
 nok_component.go	kein Vorgang	sperrt Ticketzeilen und sucht die Kennung des erledigten nOK-Tickets zum Vermerk am Bauteil; gibt keinen Titel und keinen Inhalt aus, Bestätigen verlangt das Recht an der Anlage (mayReportNOK)
 construction_assign.go	kein Vorgang	Zuweisen an Anlagen im Bau: liest beim geplanten Wartungstermin nur die Kennungen von Anlage und eingeteilter Person für die Mitgliedsprüfung – keinen Titel, keinen Inhalt
+directory_alive.go	kein Vorgang	sucht nur die Kennung des offenen eigenen Ausfall-Tickets (Vermerk statt zweitem Ticket); das Ticket selbst öffnet /tickets/{id} mit seiner Sicht

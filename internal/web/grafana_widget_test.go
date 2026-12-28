@@ -244,6 +244,9 @@ func TestGrafanaTemplatesMatchProvisioning(t *testing.T) {
 	}
 	// jedes mitgelieferte Dashboard hat eine Vorlage „ganzes Dashboard“
 	for uid := range dashes {
+		if grafanaLoadDashboards[uid] { // dafür gibt es das Widget „Serverauslastung“ des PDH
+			continue
+		}
 		whole := false
 		for _, tpl := range widgetTemplates {
 			if tpl.Type == "grafana" && tpl.Config["dash"] == uid && tpl.Config["panel"] == "" {
