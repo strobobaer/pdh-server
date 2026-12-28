@@ -53,7 +53,7 @@
 /* Einkaufsliste allein drucken (pdh-esp-vorlage.js setzt espt-print nur für den Druck) */
 @media print{
   html.espt-print body *{visibility:hidden}
-  html.espt-print .espt-buy,html.espt-print .espt-buy *{visibility:visible}
+  html.espt-print .espt-buy,html.espt-print .espt-buy *{visibility:visible;color-scheme:light;color:CanvasText;background:none}
   html.espt-print .espt-buy{position:absolute;inset:0 0 auto 0;border:0;box-shadow:none}
   html.espt-print :is(.app,.frame-app,.frame-body,.main-wrap,.frame-main,.main){display:block!important;position:static!important;height:auto!important;max-height:none!important;overflow:visible!important}
   html.espt-print .espt-noprint,html.espt-print .espt>:not(form),html.espt-print .espt-form>:not(.espt-buy){display:none!important}
