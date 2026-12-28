@@ -30,24 +30,24 @@ func free(t *testing.T) int {
 
 func TestCheck(t *testing.T) {
 	_, used := busy(t)
-	if err := Check("127.0.0.1", used, 0); !errors.Is(err, ErrInUse) {
+	if err := Check("127.0.0.1", used, Result{}); !errors.Is(err, ErrInUse) {
 		t.Fatalf("belegter Port: %v", err)
 	}
-	if err := Check("127.0.0.1", free(t), 0); err != nil {
+	if err := Check("127.0.0.1", free(t), Result{}); err != nil {
 		t.Fatalf("freier Port: %v", err)
 	}
 	// der eigene laufende Port gilt als frei, obwohl er belegt ist
-	if err := Check("127.0.0.1", used, used); err != nil {
+	if err := Check("127.0.0.1", used, Result{Host: "127.0.0.1", Port: used}); err != nil {
 		t.Fatalf("eigener Port: %v", err)
 	}
 	// fremde Adresse (TEST-NET-1) – auch beim eigenen Port
-	for _, cur := range []int{0, used} {
+	for _, cur := range []Result{{}, {Host: "127.0.0.1", Port: used}} {
 		if err := Check("192.0.2.1", used, cur); !errors.Is(err, ErrBadHost) {
-			t.Fatalf("fremde Adresse (laufend %d): %v", cur, err)
+			t.Fatalf("fremde Adresse (laufend %d): %v", cur.Port, err)
 		}
 	}
 	for _, p := range []int{0, -1, 65536} {
-		if err := Check("127.0.0.1", p, 0); !errors.Is(err, ErrRange) {
+		if err := Check("127.0.0.1", p, Result{}); !errors.Is(err, ErrRange) {
 			t.Fatalf("Port %d: %v", p, err)
 		}
 	}
@@ -166,5 +166,38 @@ func TestCandidates(t *testing.T) {
 	}
 	if c := Candidates("9000", dir); len(c) != 1 {
 		t.Fatal(c)
+	}
+}
+
+// Gleicher Port, andere Adresse: Dort kann schon ein anderes Programm lauschen.
+func TestCheckOtherAddressSamePort(t *testing.T) {
+	_, p := busy(t)
+	own := Result{Host: "127.0.0.1", Port: p}
+	if err := Check("0.0.0.0", p, own); err != nil {
+		t.Fatalf("alle Adressen, nichts belegt: %v", err)
+	}
+	var ip string
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && !n.IP.IsLoopback() && !n.IP.IsLinkLocalUnicast() {
+			ip = n.IP.String()
+			break
+		}
+	}
+	if ip == "" {
+		t.Skip("nur Loopback vorhanden")
+	}
+	other, err := net.Listen("tcp", Addr(ip, p))
+	if err != nil {
+		t.Skipf("Port auf %s nicht frei: %v", ip, err)
+	}
+	defer other.Close()
+	for _, next := range []string{ip, "0.0.0.0", ""} {
+		if err := Check(next, p, own); !errors.Is(err, ErrInUse) {
+			t.Errorf("%q: %v", next, err)
+		}
+	}
+	if err := Check("127.0.0.1", p, Result{Host: "0.0.0.0", Port: p}); err != nil {
+		t.Errorf("von allen Adressen auf eine: %v", err)
 	}
 }

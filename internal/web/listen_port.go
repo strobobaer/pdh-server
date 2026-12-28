@@ -31,7 +31,7 @@ func checkListenSettings(lang string, updates map[string]string) error {
 	}
 	host := listenValue(updates, "PDH_SERVER_HOST", "0.0.0.0")
 	port, _ := strconv.Atoi(listenValue(updates, "PDH_SERVER_PORT", strconv.Itoa(listenport.Default)))
-	err := listenport.Check(host, port, listenport.Active().Port)
+	err := listenport.Check(host, port, listenport.Active())
 	switch {
 	case err == nil:
 		return nil

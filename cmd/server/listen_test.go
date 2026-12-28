@@ -57,4 +57,21 @@ func TestOpenServerPort(t *testing.T) {
 		l2.Close()
 		t.Fatal("Port aus der Umgebung darf nicht ausweichen")
 	}
+	if p := listenport.RuntimePort(dir); p != "" {
+		t.Fatalf("Port-Datei des vorigen Laufs steht noch da: %q", p)
+	}
+
+	// Der Port dieses Servers geht dem aus der (gespiegelten) Datenbank vor.
+	l.Close()
+	if err := listenport.WriteRuntimePort(dir, good); err != nil {
+		t.Fatal(err)
+	}
+	l3, err := openServerPort("127.0.0.1", used, false, &memPort{v: used + 1}, dir, 100*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l3.Close()
+	if p := listenport.Active().Port; p != good {
+		t.Fatalf("eigener letzter Port %d, genommen %d", good, p)
+	}
 }

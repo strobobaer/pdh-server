@@ -50,7 +50,7 @@ func classify(err error) error {
 
 // Addr: Adresse zum Lauschen; „[::1]“ und „::1“ sind gleich.
 func Addr(host string, port int) string {
-	return net.JoinHostPort(strings.Trim(strings.TrimSpace(host), "[]"), strconv.Itoa(port))
+	return net.JoinHostPort(clean(host), strconv.Itoa(port))
 }
 
 func listen(host string, port int) (net.Listener, error) {
@@ -58,21 +58,52 @@ func listen(host string, port int) (net.Listener, error) {
 	return l, classify(err)
 }
 
-// Check: Kann das PDH hier lauschen? current ist der Port, auf dem es gerade selbst lauscht
-// (0 = keiner); er gilt als frei, geprüft wird dann nur die Adresse.
-func Check(host string, port, current int) error {
+// Check: Kann das PDH hier lauschen? current ist, worauf es gerade selbst lauscht (Port 0 = nichts);
+// das gilt als frei. Kommen mit einer anderen Adresse weitere dazu, müssen sie auf dem Port frei sein.
+func Check(host string, port int, current Result) error {
 	if port < 1 || port > 65535 {
 		return ErrRange
 	}
-	if port == current {
-		port = 0 // irgendein freier Port: prüft nur die Adresse
+	if port != current.Port {
+		return try(host, port)
 	}
+	if err := try(host, 0); err != nil { // irgendein freier Port: prüft nur die Adresse
+		return err
+	}
+	own, next := strings.Replace(clean(current.Host), "localhost", "127.0.0.1", 1), clean(host)
+	if own == next || wildcard(own) {
+		return nil
+	}
+	if !wildcard(next) {
+		return try(next, port)
+	}
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return err
+	}
+	for _, a := range addrs {
+		n, ok := a.(*net.IPNet)
+		if !ok || n.IP.IsLinkLocalUnicast() || n.IP.String() == own || (next == "0.0.0.0" && n.IP.To4() == nil) {
+			continue
+		}
+		if err := try(n.IP.String(), port); errors.Is(err, ErrInUse) {
+			return err
+		}
+	}
+	return nil
+}
+
+func try(host string, port int) error {
 	l, err := listen(host, port)
 	if err != nil {
 		return err
 	}
 	return l.Close()
 }
+
+func clean(host string) string { return strings.Trim(strings.TrimSpace(host), "[]") }
+
+func wildcard(host string) bool { return host == "" || host == "0.0.0.0" || host == "::" }
 
 // Options für Open.
 type Options struct {
@@ -86,6 +117,7 @@ type Options struct {
 
 // Result: Failed ist der eingestellte Port, wenn ausgewichen wurde (sonst 0).
 type Result struct {
+	Host   string
 	Port   int
 	Failed int
 	Reason error
@@ -112,7 +144,7 @@ func Open(o Options) (net.Listener, Result, error) {
 		l, err = openWait(o.Host, o.Port, o.Wait, o.Step)
 	}
 	if err == nil {
-		return l, Result{Port: o.Port}, nil
+		return l, Result{Host: o.Host, Port: o.Port}, nil
 	}
 	if o.Fixed || errors.Is(err, ErrBadHost) {
 		return nil, Result{}, err
@@ -122,7 +154,7 @@ func Open(o Options) (net.Listener, Result, error) {
 			continue
 		}
 		if l, e := openWait(o.Host, p, o.Wait/5, o.Step); e == nil {
-			return l, Result{Port: p, Failed: o.Port, Reason: err}, nil
+			return l, Result{Host: o.Host, Port: p, Failed: o.Port, Reason: err}, nil
 		}
 	}
 	return nil, Result{}, err
@@ -158,6 +190,9 @@ func WriteRuntimePort(dir string, port int) error {
 	}
 	return os.WriteFile(f, []byte(strconv.Itoa(port)+"\n"), 0o644)
 }
+
+// ClearRuntimePort entfernt die Angabe des vorigen Laufs: Solange das PDH startet, gilt nur der eingestellte Port.
+func ClearRuntimePort(dir string) { _ = os.Remove(runtimeFile(dir)) }
 
 // RuntimePort liest die Datei ("" = fehlt oder unbrauchbar). Der Agent läuft als root, die Datei
 // gehört dem Dienstbenutzer: nur eine kleine normale Datei, nur eine Portnummer.

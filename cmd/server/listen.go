@@ -52,8 +52,14 @@ func portText(p int) string { return strconv.Itoa(p) }
 // vorgegeben (fixed: PDH_SERVER_PORT aus systemd/Docker – pdh-ha, Update-Agent, nginx und Tunnel
 // fragen genau diesen ab), startet das PDH auf dem zuletzt funktionierenden Port bzw. 8090.
 func openServerPort(host string, port int, fixed bool, st portStore, dir string, wait time.Duration) (net.Listener, error) {
+	// Zuerst zählt, worauf dieser Server zuletzt lief; die Datenbank kommt im Verbund auch vom Partner.
+	last, _ := strconv.Atoi(listenport.RuntimePort(dir))
+	if last == 0 || last == port {
+		last = st.load()
+	}
+	listenport.ClearRuntimePort(dir)
 	l, res, err := listenport.Open(listenport.Options{
-		Host: host, Port: port, Fixed: fixed, LastOK: st.load(), Fallback: listenport.Default,
+		Host: host, Port: port, Fixed: fixed, LastOK: last, Fallback: listenport.Default,
 		Wait: wait, Step: 500 * time.Millisecond,
 	})
 	if err != nil {
