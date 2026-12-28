@@ -23,6 +23,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Behoben
 - ESPPDH, S0-Zähler: Die Leistung kommt jetzt alle 10 Sekunden, auch bei kleiner Last und bei 0 W. Bisher galt sie dann als veraltet. Vorhandene Geräte brauchen dafür eine neu gebaute Firmware.
+- Grafana, „Anlagen & Energie“: Bei Zählern steht jetzt der Verbrauch statt der Summe der Zählerstände. Die Rohstände der ESPPDH-Geräte zählen nicht doppelt.
 
 ## [0.82.487] – 2026-12-28
 
