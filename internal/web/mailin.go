@@ -17,12 +17,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/core/assignees"
 	recorigin "pdh/internal/core/origin"
 	"pdh/internal/core/mailin"
 	"pdh/internal/modules/attachments"
@@ -718,22 +720,26 @@ func (h *Handler) mailinCommentTx(ctx context.Context, tx pgx.Tx, msgID, refType
 	return err
 }
 
-// mailinNotifyReply sagt der zugewiesenen Person, dass eine Antwort per E-Mail am Vorgang eingegangen ist (nicht dem Verfasser selbst).
+// mailinNotifyReply sagt allen Zuständigen, dass eine Antwort per E-Mail am Vorgang eingegangen ist (nicht dem Verfasser selbst).
 func (h *Handler) mailinNotifyReply(ctx context.Context, refType, refID, author string) {
 	_, _, table, ok := mailinReplyTable(refType)
 	if !ok || h.db == nil {
 		return
 	}
-	var assignee, title string
-	if err := h.db.QueryRow(ctx, `SELECT COALESCE(assigned_to::text, ''), title FROM `+table+` WHERE id = $1::uuid`, refID).Scan(&assignee, &title); err != nil ||
-		assignee == "" || assignee == author {
+	people, err := assignees.List(ctx, h.db, refType, refID)
+	people = slices.DeleteFunc(people, func(p string) bool { return p == author })
+	if err != nil || len(people) == 0 {
+		return
+	}
+	var title string
+	if err := h.db.QueryRow(ctx, `SELECT title FROM `+table+` WHERE id = $1::uuid`, refID).Scan(&title); err != nil {
 		return
 	}
 	link := "/tickets/" + refID
 	if refType == "fault" {
 		link = "/faults/" + refID
 	}
-	h.systemNotify(ctx, []string{assignee}, "📧 Antwort per E-Mail: "+truncRunes(title, 100)+"\n"+link)
+	h.systemNotify(ctx, people, "📧 Antwort per E-Mail: "+truncRunes(title, 100)+"\n"+link)
 }
 
 func mailinSplit(s string) []string {

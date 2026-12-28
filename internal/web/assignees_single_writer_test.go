@@ -33,7 +33,7 @@ func TestRecordAssigneesSingleWriter(t *testing.T) {
 // Störungen, Aufgaben, Wartung (Auftrag, Plan), Rüstzeiten, Projekte oder IT-Geräte nimmt internal/core/assignees – oder wird hier mit Grund eingetragen.
 func TestSingleAssigneeWritersKnown(t *testing.T) {
 	writers := map[string]*regexp.Regexp{
-		"assigned_to":    regexp.MustCompile("(?is)(\\bUPDATE\\s+(tickets|faults|tasks|maintenance_tasks|maintenance_plans|setup_times|projects|it_assets|%s|`\\s*\\+[^+]*\\+\\s*`)\\s+SET\\s[^`]{0,800}?\\bassigned_to\\s*=|\\bINSERT\\s+INTO\\s+(tickets|faults|tasks|maintenance_tasks|maintenance_plans|setup_times|projects|it_assets)\\s*\\([^)]*\\bassigned_to\\b)"),
+		"assigned_to":    regexp.MustCompile("(?is)(\\bUPDATE\\s+(tickets|faults|tasks|maintenance_tasks|maintenance_plans|maintenance_visits|setup_times|projects|it_assets|%s|`\\s*\\+[^+]*\\+\\s*`)\\s+SET\\s[^`]{0,800}?\\bassigned_to\\s*=|\\bINSERT\\s+INTO\\s+(tickets|faults|tasks|maintenance_tasks|maintenance_plans|maintenance_visits|setup_times|projects|it_assets)\\s*\\([^)]*\\bassigned_to\\b)"),
 		"task_assignees": sqlWriteRe("task_assignees"),
 	}
 	allowed := map[string]map[string]string{
@@ -42,23 +42,18 @@ func TestSingleAssigneeWritersKnown(t *testing.T) {
 			"internal/core/recmove/recmove.go":      "Umwandeln: neuer Datensatz übernimmt die erste Person, der Rest folgt mit assignees.Copy",
 			"internal/modules/faults/repository.go": "Anlegen (auch das verknüpfte Ticket): erste Person",
 			"internal/modules/tickets/tickets.go":   "Anlegen: erste Person, weitere schreibt assignees.Save",
-			"internal/web/app_work_actions.go":      "App „Übernehmen“: nur freie Vorgänge (Paket 3: hinzufügen)",
-			"internal/web/assignment_board.go":      "Zuweisung durch den Broker: nur freie Vorgänge",
 			"internal/web/handler.go":               "Personen-Formular ohne Liste (klassischer Rahmen, ohne assignees_sent)",
 
 			"internal/modules/maintenance/repo_plans.go": "Wartungsplan anlegen und speichern: Hauptperson, die Liste schreibt assignees.Set",
+			"internal/modules/maintenance/visits.go":     "Jahresplan: neue Termine mit der Hauptperson des Plans, weitere mit assignees.VisitsFollowPlan",
 			"internal/modules/maintenance/repo_tasks.go": "Auftrag anlegen: Hauptperson, weitere schreibt assignees.Set",
 			"internal/modules/maintenance/schedule.go":   "Auftrag aus dem Plan: Hauptperson des Termins, weitere mit assignees.CopyOthers",
 			"internal/modules/maintenance/obligation.go": "Auftrag aus einer Prüfpflicht: verantwortliche Person",
 			"internal/modules/projects/model.go":         "Projekt anlegen: Hauptperson, weitere schreibt assignees.Set",
 			"internal/modules/it/it.go":                  "IT-Gerät: Hauptperson, die Liste schreibt assignees.Set",
 			"internal/modules/ruesten/store.go":          "Rüstzeit starten und nachtragen: Schichtführer der Anlage",
-			"internal/web/planner_maint.go":              "Planer Wartung: nur die Hauptperson, die übrigen bleiben (Paket 3)",
 		},
-		"task_assignees": {
-			"internal/web/app_work_actions.go": "App „Übernehmen“ (Sicht mit Schreib-Auslöser)",
-			"internal/web/assignment_board.go": "Zuweisung durch den Broker",
-		},
+		"task_assignees": {},
 	}
 	for what, re := range writers {
 		found := map[string]bool{}
@@ -91,14 +86,8 @@ func TestAssignedToConditionsKnown(t *testing.T) {
 	}
 	allowed := map[string]known{
 		"internal/modules/it/it.go":                  {1, "IT-Gerät (Schreiben)"},
-		"internal/modules/maintenance/repo_plans.go": {2, "Wartungsplan und Termine (Schreiben)"},
-		"internal/modules/maintenance/visits.go":     {2, "Wartungstermin (Schreiben: StaffVisit und MoveStaffVisit)"},
-		"internal/web/app_work_actions.go":           {1, "App „Übernehmen“: Schreiben an freien Vorgängen"},
-		"internal/web/assignment_board.go":           {1, "Broker: Schreiben an freien Vorgängen"},
-		"internal/web/dashboard_widgets_calendar.go": {1, "Wartungstermine"},
-		"internal/web/microsoft_calendar.go":         {1, "Wartungstermine"},
+		"internal/modules/maintenance/repo_plans.go": {1, "Wartungsplan (Schreiben)"},
 		"internal/web/planned_stop.go":               {1, "Wartung und Aufgabe in einer Abfrage; record_assignees und task_assignees stehen direkt daneben"},
-		"internal/web/planner_maint.go":              {1, "Planer Wartung (Schreiben)"},
 		"internal/web/work_board.go":                 {1, "assignees.Cond folgt nach der Fallunterscheidung"},
 	}
 	found := map[string]int{}

@@ -21,6 +21,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/core/assignees"
 	"pdh/internal/core/timecheck"
 )
 
@@ -347,6 +348,8 @@ func TestTerminalWeiterNiemandNoRight(t *testing.T) {
 func TestTerminalWeiterUebernehmenCard(t *testing.T) {
 	z := newWeiterEnv(t)
 	a := z.gehtVomVorgang(z.anna, attGehen)
+	_, err := assignees.Save(z.e.ctx, z.e.pool, assignees.Fault, z.fault, []string{z.anna, z.berta}, z.anna)
+	z.e.must(err)
 	z.pdhEnv.card(z.vgEnv.card)
 	if b := z.req("GET", "/terminal/zeit", nil, z.devCookie, nil).Body.String(); !strings.Contains(b, "Karla VGKarte übernimmt") || !strings.Contains(b, `data-card="Karla VGKarte"`) {
 		t.Error("Fenster ohne die Kartenperson")
@@ -361,6 +364,10 @@ func TestTerminalWeiterUebernehmenCard(t *testing.T) {
 	}
 	if n := z.count(`work_sessions WHERE user_id = $1::uuid AND ref_type = 'fault' AND ref_id = $2::uuid AND ended_at IS NULL`, z.vgEnv.card, z.fault); n != "1" {
 		t.Errorf("Arbeit der Kartenperson: %s", n)
+	}
+	// Wer weitermacht, ist zusätzlich zuständig; die bisherigen und die Hauptperson bleiben
+	if ids, err := assignees.List(z.e.ctx, z.e.pool, assignees.Fault, z.fault); err != nil || strings.Join(ids, ",") != z.anna+","+z.berta+","+z.vgEnv.card {
+		t.Errorf("Zuständige nach dem Übernehmen: %v %v", ids, err)
 	}
 	if st := z.status("faults", z.fault); st != "in_progress" {
 		t.Errorf("Status %s", st)

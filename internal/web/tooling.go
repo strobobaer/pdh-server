@@ -18,7 +18,7 @@ import (
 	"pdh/internal/core/tooling"
 )
 
-// Werkzeugarchiv (0.82.484, Entwurf docs/superpowers/specs/2026-12-28-werkzeugarchiv-design.md): Sägen, Fräser,
+// Werkzeugarchiv (0.82.488, Entwurf docs/superpowers/specs/2026-12-28-werkzeugarchiv-design.md): Sägen, Fräser,
 // Bohrer und Zerspaner mit Akte. Gebucht wird nur über internal/core/tooling. Diese Datei: Rechte, Sicht, Laden,
 // Liste und Baum. Weitere Teile:
 //

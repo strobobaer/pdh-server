@@ -52,6 +52,14 @@
     return s;
   }
 
+  // Formatvorlage: vollständiger Satz der Textangaben. Was die Vorlage nicht nennt, geht auf „wie die Folie“ zurück (null).
+  var STYLE_KEYS = ['size', 'bold', 'italic', 'align', 'fg', 'bg', 'font', 'line', 'valign'];
+  function textStylePatch(st) {
+    var s = kernStyle(st), out = {};
+    STYLE_KEYS.forEach(function (k) { out[k] = own(s, k) ? s[k] : null; });
+    return out;
+  }
+
   function kernObject(e, i) {
     var o = { id: e.id || 'o' + (i + 1), name: e.name || '', x: e.x, y: e.y, w: e.w, h: e.h, locked: !!e.locked, hidden: !!e.hidden };
     switch (e.type) {
@@ -192,7 +200,7 @@
     return (hi + 0.05) / (lo + 0.05);
   }
 
-  var pure = { toKernDoc: toKernDoc, toDef: toDef, contrast: contrast, kernObject: kernObject, serverElement: serverElement, PT: PT, PAGE: PAGE };
+  var pure = { toKernDoc: toKernDoc, toDef: toDef, contrast: contrast, textStylePatch: textStylePatch, kernObject: kernObject, serverElement: serverElement, PT: PT, PAGE: PAGE };
   G.PDHSlideDesigner = pure;
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
 
@@ -208,6 +216,7 @@
   var B = JSON.parse(document.getElementById('ds-boot').textContent);
   var D = G.pdhSlideDraw, K = G.PDHDesigner;
   if (!D || !K) return;
+  (B.fonts || []).forEach(function (f) { if (!f.css) D.addFont(f.key); }); // importierte Schriften kommen vom PDH
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -435,7 +444,7 @@
     assetURL: function (id) { return '/design/assets/' + id; }, resolve: vars
   });
   function paintMaster() {
-    canvas.style.color = master.fg;
+    canvas.style.setProperty('--d-fg', master.fg); // Textfarbe der Folie; „.pdh-d“ setzt sonst die der Oberfläche
     canvas.style.fontFamily = D.FONTS[master.font] || '';
   }
   paintMaster();
@@ -483,6 +492,20 @@
       .catch(function () { saving = false; saveBtn.disabled = false; say(T('Keine Verbindung zum Server.'), true); });
   }
   saveBtn.addEventListener('click', function () { save(false); });
+  // Designpaket: die gespeicherte Fassung als Datei (design_import.go)
+  function exportPack() {
+    if (dirty || saving) { say(T('Bitte erst speichern. Heruntergeladen wird die gespeicherte Fassung.'), true); return; }
+    var broken = function () { say(T('Das Herunterladen ist fehlgeschlagen. Bitte versuche es noch einmal.'), true); };
+    fetch(B.urls.export + '?check=1', { credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (j) {
+        if (!j.dropped) return true;
+        var q = T('Im Designpaket werden Objekte dieser Folie fehlen (Anzahl: {n}): Sie sind ausgeblendet oder zeigen Daten, die du nicht sehen darfst. Trotzdem herunterladen?').replace('{n}', j.dropped);
+        return G.pdhConfirm({ text: q, ok: T('Herunterladen') });
+      })
+      .then(function (ok) { if (ok) G.location.assign(B.urls.export); }, broken);
+  }
+  if (G.location && /[?&]note=import(&|$)/.test(G.location.search || '')) say(T('Die Folie ist übernommen und noch ausgeschaltet. Prüfe sie und schalte sie dann in der Folienliste ein.'));
   (G.pdhDirtyChecks = G.pdhDirtyChecks || []).push(function () { return dirty || saving; }); // Schoner: sperren statt abmelden
   G.addEventListener('beforeunload', function (ev) { if (dirty) { ev.preventDefault(); ev.returnValue = ''; } });
   document.addEventListener('keydown', function (ev) {
@@ -570,8 +593,42 @@
   blockSel.setAttribute('aria-label', T('Baustein einfügen'));
   var b0 = el('option', null, T('Baustein …')); b0.value = ''; blockSel.appendChild(b0);
   BLOCKS.forEach(function (b, i) { var op = el('option', null, T(b[0])); op.value = String(i); blockSel.appendChild(op); });
-  blockSel.addEventListener('change', function () { var i = blockSel.value; blockSel.value = ''; if (i !== '') BLOCKS[Number(i)][1](); });
+  // Importierte Bausteine (design_import.go): der Server legt ihre Bilder an dieser Folie an und liefert die Objekte
+  var libBlocks = B.blocks || [];
+  if (libBlocks.length) {
+    var bg = el('optgroup'); bg.label = T('Importiert');
+    libBlocks.forEach(function (b) { var op = el('option', null, b.name); op.value = 'lib:' + b.id; bg.appendChild(op); });
+    blockSel.appendChild(bg);
+  }
+  function addLibBlock(id) {
+    fetch(B.urls.block, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'id=' + encodeURIComponent(id) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        if (!res.ok || !Array.isArray(res.j.elements)) { say((res.j && res.j.error) || T('Der Baustein lässt sich nicht einsetzen.'), true); return; }
+        res.j.elements.forEach(function (e, i) { var o = kernObject(e, i); delete o.id; addObj(o.type, o); });
+      })
+      .catch(function () { say(T('Keine Verbindung zum Server.'), true); });
+  }
+  blockSel.addEventListener('change', function () {
+    var i = blockSel.value; blockSel.value = '';
+    if (i.indexOf('lib:') === 0) addLibBlock(i.slice(4)); else if (i !== '') BLOCKS[Number(i)][1]();
+  });
   tools.appendChild(blockSel);
+  // Importierte Formatvorlagen auf die gewählten Texte anwenden
+  if ((B.styles || []).length) {
+    var styleSel = el('select', 'form-input ds-sel');
+    styleSel.setAttribute('aria-label', T('Formatvorlage anwenden'));
+    var s0 = el('option', null, T('Formatvorlage …')); s0.value = ''; styleSel.appendChild(s0);
+    B.styles.forEach(function (x, i) { var op = el('option', null, x.name); op.value = String(i); styleSel.appendChild(op); });
+    styleSel.addEventListener('change', function () {
+      var i = styleSel.value; styleSel.value = '';
+      if (i === '') return;
+      var ids = api.selection().filter(function (id) { var o = api.get(id); return o && (o.type === 'stext' || o.type === 'clock' || o.type === 'value') && !o.locked; });
+      if (!ids.length) { say(T('Wähle zuerst einen Text auf der Fläche.'), true); return; }
+      api.update(ids, { style: textStylePatch(B.styles[Number(i)].style) });
+    });
+    tools.appendChild(styleSel);
+  }
   tools.appendChild(btn(T('Echte Daten zeigen'), 'ti-refresh', function () { loadPreview(); }, T('Zeigt Datenobjekte mit den Werten, die du selbst sehen darfst')));
   tools.appendChild(el('span', 'ds-sep'));
   tools.appendChild(btn(T('Rückgängig'), 'ti-arrow-back-up', function () { api.undo(); }));
@@ -1061,7 +1118,8 @@
       selected: textObj,
       say: function (m) { say(m); },
       menus: [
-        { label: PX('Datei'), items: [item(PX('Speichern'), 'ti-device-floppy', function () { if (!saveBtn.disabled) save(); }), item(PX('Vorschau'), 'ti-eye', function () { loadPreview(); })] },
+        { label: PX('Datei'), items: [item(PX('Speichern'), 'ti-device-floppy', function () { if (!saveBtn.disabled) save(); }), item(PX('Vorschau'), 'ti-eye', function () { loadPreview(); }),
+          item(PX('Als Designpaket herunterladen'), 'ti-file-export', exportPack)] },
         { label: PX('Bearbeiten'), items: [
           item(PX('Rückgängig'), 'ti-arrow-back-up', function () { api.undo(); }), item(PX('Wiederholen'), 'ti-arrow-forward-up', function () { api.redo(); }),
           item(PX('Duplizieren'), 'ti-copy', function () { api.duplicate(); }), item(PX('Löschen'), 'ti-trash', function () { api.remove(); }),

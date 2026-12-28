@@ -1,0 +1,50 @@
+/* Lageplan für Finger (pdhSitePlanTouch in pdh-siteplan.js): Terminal-Assistent, Material buchen, Betriebsmittel.
+   Das Terminal lädt pdh.css und tokens.css nicht – deshalb alle Werte mit Rückfall. Tasten mindestens 64 px. */
+.spt{position:relative;flex:1 1 0;min-width:0;min-height:0;overflow:hidden;border:2px solid var(--border);border-radius:var(--r-m,14px);background:var(--bg2);touch-action:none;-webkit-user-select:none;user-select:none}
+.spt.spt-page{height:var(--spt-h,min(60vh,520px));min-height:170px;flex:none}
+/* auf der Seite rollt nur die Seite; „Buchen“ schwebt nicht über dem Plan */
+.infra-picker-tree.is-plan:has(>.spt-view){max-height:none;overflow:visible}
+.mb:has(.mb-target:not([hidden]) .infra-picker-tree.is-plan>.spt-view) .mb-go{position:static}
+@media (max-height:420px){.mb-touch .mb-go{position:static}} /* Handy quer: die Leiste verdeckte die halbe Seite */
+.spt.spt-page:not(.is-zoomed),.spt.spt-page:not(.is-zoomed) .spt-world{touch-action:pan-y}
+.spt-world{position:absolute;left:0;top:0;transform-origin:0 0;touch-action:none;cursor:pointer}
+.spt.is-zoomed .spt-world{touch-action:none}
+.spt-world img{display:block;width:100%;height:100%;pointer-events:none;-webkit-user-drag:none}
+.spt-world svg,.spt-world .sp-dots{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+.spt-world .sp-area{fill:color-mix(in srgb,var(--accent) 22%,transparent);stroke:var(--accent);stroke-width:3;vector-effect:non-scaling-stroke}
+.spt-world .sp-area.is-sel{fill:color-mix(in srgb,var(--accent) 50%,transparent)}
+.spt-world .sp-area.is-off{stroke-dasharray:4 4}
+/* die Beschriftung ist nur für die Tastatur ein Knopf – ein Finger trifft immer die Fläche darunter (pdhSitePlanHit) */
+.spt-world .sp-tag{position:absolute;transform:translate(-50%,-50%);box-sizing:border-box;max-width:11em;min-height:0;margin:0;padding:2px 8px;border:1px solid var(--border);border-radius:var(--r-s,8px);background:var(--bg2);color:var(--text);font:inherit;font-size:max(14px,.8em);font-weight:700;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.spt-world .sp-tag.is-under{opacity:0}
+.spt-world .sp-tag:focus-visible{opacity:1;z-index:1;outline:3px solid var(--accent)}
+.spt-bar{display:flex;gap:8px}
+.spt-btn{flex:1 1 0;min-width:64px;min-height:64px;padding:0 10px;border:2px solid var(--border);border-radius:var(--r-m,14px);background:var(--bg3,var(--bg2));color:var(--text);font:inherit;font-weight:700;line-height:1.2;cursor:pointer;overflow:hidden;text-overflow:ellipsis}
+.spt-btn:disabled{opacity:.45;cursor:default}
+.spt-btn.is-main{border-color:var(--accent)}
+.spt-btn.on{border-color:var(--accent);background:var(--accent);color:var(--on-accent,var(--bg2))}
+.spt-btn:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
+/* „Welche?“ liegt über dem Plan */
+.spt-ask{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--bg);color:var(--text)}
+.spt-ask>b{flex:none;font-size:1.1em}
+.spt-ask-list{flex:1 1 auto;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));grid-auto-rows:minmax(64px,auto);align-content:start;gap:8px}
+.spt-ask>.spt-btn{flex:none}
+/* Assistent: Plan links, Tasten rechts; hochkant darunter */
+.spt-split{flex:1 1 0;min-height:0;display:flex;gap:12px}
+.spt-side{flex:none;width:272px;display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:8px}
+.spt-side .spt-bar{grid-column:1/-1}
+.spt-side .spt-btn{min-width:0}
+@media (orientation:portrait){.spt-split{flex-direction:column}.spt-side{width:auto}}
+/* Handy quer: Tasten bleiben neben dem Plan, dafür schmaler und niedriger */
+@media (orientation:landscape) and (max-height:420px){.spt-split{gap:8px}.spt-side{width:min(272px,42%);gap:6px}.spt-side .spt-bar{gap:6px}.spt-side .spt-btn{min-height:44px;padding:0 6px;font-size:14px}}
+/* Auswahlbaustein auf einer Seite (Material buchen) und im Fenster (Betriebsmittel) */
+.spt-view .spt-host{display:flex;flex-direction:column}
+.spt-view .spt-bar{margin-top:8px}
+.sp-plans{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.spt-view .sp-crumbs .btn,.spt-view .sp-plans .btn,.spt-view .sp-rest .infra-picker-select{min-height:48px}
+.spt-dialog{box-sizing:border-box;width:min(1100px,96vw);max-height:96vh;padding:16px;border:1px solid var(--border);border-radius:var(--r-m,14px);background:var(--bg2);color:var(--text)}
+.spt-dialog::backdrop{background:color-mix(in srgb,var(--bg) 70%,transparent)}
+/* Fenster: mittig, Plan und Tasten passen auch auf 480 px Höhe, „Abbrechen“ bleibt stehen */
+.spt-dialog[open]{margin:auto;overflow-y:auto}
+.spt-dialog .spt.spt-page{height:calc(96vh - 260px);min-height:170px;max-height:520px}
+.spt-dialog>[data-bmk-plan-close]{position:sticky;bottom:0;margin-top:8px;width:100%;min-height:48px;background:var(--bg2);box-shadow:0 12px 0 12px var(--bg2)}

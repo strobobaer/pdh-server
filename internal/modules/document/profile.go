@@ -124,9 +124,15 @@ func Profiles() []Profile {
 	return out
 }
 
-// Schriften des Designers (Schlüssel aus fester Liste, wie die Textfolie seit 0.82.331). Mitgelieferte Schriften
-// kommen mit Paket 1 dazu.
-var FontKeys = []string{"system", "arial", "verdana", "serif", "mono"}
+// Schriften des Designers (Schlüssel aus fester Liste, wie die Textfolie seit 0.82.331): Systemschriften und die
+// mitgelieferten protocol.BundledFonts. Dazu kommen importierte Schriften mit einer Kennung nach ImportFontRe.
+var FontKeys = []string{"system", "arial", "verdana", "serif", "mono", "inter", "roboto"}
+
+// ImportFontRe: Schlüssel einer importierten Schrift (Tabelle design_fonts). Ob es sie gibt, prüft der Server beim Speichern.
+var ImportFontRe = regexp.MustCompile(`^f[0-9a-f]{12}$`)
+
+// ValidFont: bekannter Schlüssel oder Form einer importierten Schrift.
+func ValidFont(k string) bool { return slices.Contains(FontKeys, k) || ImportFontRe.MatchString(k) }
 
 // Absatzarten eines Textobjekts (kein HTML: die Wiedergabe baut DOM-Knoten selbst).
 var ParaKinds = []string{"p", "h1", "h2", "li", "ol"}
@@ -187,7 +193,7 @@ func checkDesignerFields(p Profile, e protocol.Element, path string, add func(st
 			add(path+".style."+c.name, "Farben werden nur als #rrggbb angegeben.")
 		}
 	}
-	if s.Font != "" && !slices.Contains(FontKeys, s.Font) {
+	if s.Font != "" && !ValidFont(s.Font) {
 		add(path+".style.font", "Diese Schriftart gibt es nicht.")
 	}
 	if s.LineH != 0 && (s.LineH < minLineH || s.LineH > maxLineH) {
@@ -258,7 +264,7 @@ func checkMasterDesign(m Master, path string, add func(string, string, ...any)) 
 	if m.Fg != "" && !ValidColor(m.Fg) {
 		add(path+".fg", "Farben werden nur als #rrggbb angegeben.")
 	}
-	if m.Font != "" && !slices.Contains(FontKeys, m.Font) {
+	if m.Font != "" && !ValidFont(m.Font) {
 		add(path+".font", "Diese Schriftart gibt es nicht.")
 	}
 	if m.BgAsset != "" && !ValidAssetID(m.BgAsset) {

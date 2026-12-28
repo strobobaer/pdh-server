@@ -209,3 +209,67 @@ func TestMigration544(t *testing.T) {
 		}
 	}
 }
+
+// Migration 547 auf dem Stand davor: Termine behalten ihre Hauptperson; nicht von Hand besetzte bekommen
+// auch die weiteren aktiven Zuständigen des Plans. Wiederholbar, ohne Hinweise.
+func TestMigration547(t *testing.T) {
+	tx, ctx := testTx(t)
+	a, b, c := newUser(t, tx, ctx, "v1"), newUser(t, tx, ctx, "v2"), newUser(t, tx, ctx, "v3")
+	plan := newRecords(t, tx, ctx, a, a)[MaintPlan]
+	if _, err := Set(ctx, tx, MaintPlan, plan, []string{a, b, c}, a); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, tx, ctx, `UPDATE users SET active = false WHERE id = $1::uuid`, c)
+	visit := func(day, state string, hand bool) string {
+		var id string
+		if err := tx.QueryRow(ctx, `INSERT INTO maintenance_visits (plan_id, calc_day, day, assigned_to, state, staff_manual)
+			VALUES ($1::uuid, $2::date, $2::date, $3::uuid, $4, $5) RETURNING id::text`, plan, day, a, state, hand).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	want := map[string]string{visit("2030-01-01", "planned", false): a + "," + b, visit("2030-02-01", "planned", true): a, visit("2030-03-01", "ordered", false): a}
+	mustExec(t, tx, ctx, `SELECT set_config('pdh.assignee_sync', '1', true)`)
+	mustExec(t, tx, ctx, `DELETE FROM record_assignees WHERE ref_type = 'maintenance_visit'`)
+	mustExec(t, tx, ctx, `SELECT set_config('pdh.assignee_sync', '', true)`)
+	sql, err := os.ReadFile("../../../migrations/547_visit_assignees.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 2; i++ {
+		mustExec(t, tx, ctx, string(sql))
+		for id, w := range want {
+			if got := strings.Join(list(t, tx, ctx, Visit, id), ","); got != w || col(t, tx, ctx, "maintenance_visits", id) != a {
+				t.Fatalf("Lauf %d: %s, erwartet %s", i, got, w)
+			}
+		}
+	}
+	var n int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM record_change_queue WHERE module = 'maintenance_visit'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("Hinweise: %d %v", n, err)
+	}
+}
+
+// SetMain: nur die Hauptperson wechselt, die weiteren bleiben; leer entfernt ausdrücklich alle.
+func TestSetMainKeepsOthers(t *testing.T) {
+	tx, ctx := testTx(t)
+	a, b, c := newUser(t, tx, ctx, "s1"), newUser(t, tx, ctx, "s2"), newUser(t, tx, ctx, "s3")
+	tk := newTicket(t, tx, ctx, a, a)
+	step := func(user string, want ...string) {
+		t.Helper()
+		if _, err := SetMain(ctx, tx, Ticket, tk, user, a); err != nil {
+			t.Fatal(err)
+		}
+		if got := list(t, tx, ctx, Ticket, tk); strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Fatalf("SetMain: %v, erwartet %v", got, want)
+		}
+	}
+	if _, err := Set(ctx, tx, Ticket, tk, []string{a, b}, a); err != nil {
+		t.Fatal(err)
+	}
+	step(a, a, b)
+	step(c, c, b)
+	step(b, b)
+	step("")
+	step(a, a)
+}

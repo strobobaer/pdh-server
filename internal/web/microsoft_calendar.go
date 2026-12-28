@@ -383,7 +383,7 @@ func (h *Handler) microsoftCalendarSources(ctx context.Context, userID string, p
 		lk = lock("mp", &args)
 		rows, err = h.db.Query(ctx, `
 			SELECT v.id::text, mp.name, v.day FROM maintenance_visits v JOIN maintenance_plans mp ON mp.id = v.plan_id
-			WHERE v.assigned_to=$1::uuid AND v.state = 'planned' AND mp.active AND v.day BETWEEN CURRENT_DATE-30 AND CURRENT_DATE+365`+lk, args...)
+			WHERE `+assignees.Cond(assignees.Visit, "v", "$1::uuid")+` AND v.state = 'planned' AND mp.active AND v.day BETWEEN CURRENT_DATE-30 AND CURRENT_DATE+365`+lk, args...)
 		if err != nil {
 			return nil, err
 		}

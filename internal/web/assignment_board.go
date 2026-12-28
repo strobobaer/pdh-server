@@ -2,11 +2,15 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"pdh/internal/core/assignees"
 )
 
 // Zuweisung (Broker-Eingang): alle offenen, nicht zugewiesenen Vorgaenge der
@@ -104,32 +108,32 @@ func (h *Handler) AssignmentBoardAssign(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	free := unassignedSQL(ref == "task")
-	hand := staffManualSQL(ref)
-	var q string
-	switch {
-	case kind == "g":
-		q = fmt.Sprintf(`UPDATE %s SET assigned_group_id = $1::uuid%s WHERE id = $2::uuid AND %s`, table, hand, free)
-	case ref == "task":
-		q = `INSERT INTO task_assignees (task_id, user_id) SELECT id, $1::uuid FROM tasks WHERE id = $2::uuid AND ` + free
-	default:
-		q = fmt.Sprintf(`UPDATE %s SET assigned_to = $1::uuid, updated_at = NOW()%s WHERE id = $2::uuid AND %s`, table, hand, free)
+	var done bool
+	var err error
+	if kind == "u" {
+		done, err = h.assignFree(ctx, ref, table, id, who, u.ID, true) // samt Verlauf
+	} else {
+		var tag pgconn.CommandTag
+		tag, err = h.db.Exec(ctx, fmt.Sprintf(`UPDATE %s SET assigned_group_id = $1::uuid%s WHERE id = $2::uuid AND %s`,
+			table, staffManualSQL(ref), unassignedSQL(ref == "task")), who, id)
+		done = tag.RowsAffected() > 0
 	}
-	tag, err := h.db.Exec(ctx, q, who, id)
+	if errors.Is(err, assignees.ErrUnknownUser) {
+		assignBoardResult(w, false, err.Error())
+		return
+	}
 	if err != nil {
 		componentLog("zuweisung").Error().Err(err).Str("art", ref).Str("id", id).Msg("zuweisen fehlgeschlagen")
 		assignBoardResult(w, false, "Zuweisen hat nicht geklappt.")
 		return
 	}
-	if tag.RowsAffected() == 0 {
+	if !done {
 		assignBoardResult(w, false, "Schon vergeben – jemand anderes hat den Vorgang inzwischen zugewiesen.")
 		return
 	}
-	field, msg := "assigned_to", "Vom Broker zugewiesen"
 	if kind == "g" {
-		field, msg = "assigned_group_id", "Vom Broker der Gruppe zugewiesen"
+		h.addHistory(ctx, ref, id, "people", "assigned_group_id", "", who, "Vom Broker der Gruppe zugewiesen", u.ID)
 	}
-	h.addHistory(ctx, ref, id, "people", field, "", who, msg, u.ID)
 	assignBoardResult(w, true, "Zugewiesen an "+label)
 }
 

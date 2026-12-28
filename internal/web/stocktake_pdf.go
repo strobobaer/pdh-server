@@ -9,13 +9,13 @@ import (
 	"math"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/go-pdf/fpdf"
 	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/goregular"
-	"golang.org/x/image/font/sfnt"
+
+	"pdh/internal/modules/protocol"
 )
 
 // PDF der Inventur (Inventur Paket A, B6): Zählliste, Protokoll und Storno-Nachtrag. Die Daten
@@ -99,34 +99,15 @@ func (d *stDocument) hash() string {
 
 // ── Zeichen ──────────────────────────────────────────────────
 
-var stGlyphs = sync.OnceValue(func() *sfnt.Font {
-	f, err := sfnt.Parse(goregular.TTF)
-	if err != nil {
-		panic(err) // eingebaute Schrift
-	}
-	return f
-})
-
-// stPDFText: nur Zeichen, die die Schrift kennt – fpdf zeigt fehlende nicht und kommt mit
-// Zeichen oberhalb von U+FFFF nicht zurecht.
+// stPDFText: nur Zeichen, die sich drucken lassen – fpdf zeigt fehlende nicht und kommt mit Zeichen oberhalb von U+FFFF
+// nicht zurecht. Haken und Kreuz setzt das PDF aus der mitgelieferten Ersatzschrift (protocol.TextPDF).
 func stPDFText(s string) string {
-	var buf sfnt.Buffer
-	return strings.Map(func(r rune) rune {
-		switch r {
-		case '\n', '\r', '\t':
+	return protocol.PrintableText(strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\r' || r == '\t' {
 			return ' '
-		case '⌀':
-			return 'Ø'
-		case '✓':
-			return 'x'
 		}
-		if r <= 0xFFFF {
-			if i, err := stGlyphs().GlyphIndex(&buf, r); err == nil && i != 0 {
-				return r
-			}
-		}
-		return '?'
-	}, s)
+		return r
+	}, s))
 }
 
 // ── Zeichnen ─────────────────────────────────────────────────
@@ -138,7 +119,7 @@ const (
 )
 
 type stPDF struct {
-	*fpdf.Fpdf
+	*protocol.TextPDF
 	w, h, bottom float64 // nutzbare Breite, Seitenhöhe, unterer Rand des Inhalts
 }
 
@@ -161,7 +142,7 @@ func newSTPDFSize(orientation, size string, stamp time.Time, footer float64) *st
 	p.SetAutoPageBreak(false, 0) // Umbruch selbst, damit Kopfzeilen der Tabelle wiederkommen
 	p.AliasNbPages("{nb}")
 	w, h := p.GetPageSize()
-	return &stPDF{Fpdf: p, w: w - 2*stMargin, h: h, bottom: h - footer - 4}
+	return &stPDF{TextPDF: protocol.NewTextPDF(p), w: w - 2*stMargin, h: h, bottom: h - footer - 4}
 }
 
 func (p *stPDF) font(style string, size float64) { p.SetFont(stFont, style, size) }

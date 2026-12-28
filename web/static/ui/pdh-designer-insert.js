@@ -252,7 +252,7 @@
         var fs = el('select', 'form-input pdi-sel'); fs.setAttribute('aria-label', T('Schriftart'));
         F.family.options.forEach(function (o) { var op = el('option', null, o[1]); op.value = o[0]; fs.appendChild(op); });
         fs.addEventListener('change', function () { F.family.set(fs.value); });
-        g.appendChild(fs); refreshers.push(function (s) { fs.value = F.family.get(s) || ''; fs.disabled = !s; });
+        g.appendChild(fs); refreshers.push(function (s) { fs.value = (s && F.family.get(s)) || ''; fs.disabled = !s; });
       }
       var sz = el('input', 'form-input pdi-num'); sz.type = 'number'; sz.min = F.size.min || 4; sz.max = F.size.max || 72; sz.step = F.size.step || 0.5; sz.setAttribute('aria-label', T('Schriftgröße (pt)'));
       sz.title = T('Schriftgröße (pt)');

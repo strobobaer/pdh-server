@@ -1,0 +1,73 @@
+{{template "base" .}}
+{{define "content"}}
+<link rel="stylesheet" href="{{uiURL "pdh-design-wp.css"}}">
+{{if not .NewFrame}}
+<div class="proto-head"><h1>{{t "Design: Import"}}</h1><div class="proto-actions"><a class="btn btn-small" href="/design"><i class="ti ti-palette" aria-hidden="true"></i> {{t "Arbeitsplatz"}}</a></div></div>
+{{end}}
+<div class="dw-center">
+  <div class="dw-main">
+    {{if .Done}}<div class="rec-msg ok" role="status">{{.Done}}</div>{{end}}
+    {{if .Err}}<div class="rec-msg err" role="alert">{{.Err}}</div>{{end}}
+    <section class="dw-card" aria-labelledby="di-pack">
+      <h2 id="di-pack">{{t "Designpaket einlesen"}}</h2>
+      <p class="dw-lead">{{t "Ein Designpaket ist eine Datei „….pdhdesign.json“ aus einem PDH. Du lädst sie auf der Zeichenfläche einer Folie über „Datei“ herunter."}}</p>
+      <form class="dw-new" method="post" action="/design/import/pack" enctype="multipart/form-data" data-band-action>
+        <label>{{t "Datei (höchstens 20 MB)"}}<input class="form-input" type="file" name="file" accept=".json,application/json" required></label>
+        <label class="di-check"><span><input type="checkbox" name="slide" value="1"{{if .CanSlide}} checked{{else}} disabled{{end}}> {{t "Folie anlegen (bleibt ausgeschaltet)"}}</span></label>
+        <label class="di-check"><span><input type="checkbox" name="block" value="1"{{if not .CanLib}} disabled{{end}}> {{t "Als Baustein für alle Folien"}}</span></label>
+        <label class="di-check"><span><input type="checkbox" name="styles" value="1"{{if not .CanLib}} disabled{{end}}> {{t "Formatvorlagen übernehmen"}}</span></label>
+        {{if not .CanLib}}<span class="dw-why">{{t "Bausteine, Formatvorlagen und Schriften gelten für alle. Dafür brauchst du „Design-Administrator“ in allen Abteilungen."}}</span>{{end}}
+        {{if not .CanSlide}}<span class="dw-why">{{t "Zum Anlegen einer Folie brauchst du „Folien des Infobildschirms gestalten“ in allen Abteilungen."}}</span>{{end}}
+        <div class="dw-acts"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-file-import" aria-hidden="true"></i> {{t "Einlesen"}}</button></div>
+      </form>
+    </section>
+
+    <section class="dw-card" aria-labelledby="di-fonts">
+      <h2 id="di-fonts">{{t "Schriften"}}</h2>
+      <p class="dw-lead">{{t "Inter und Roboto bringt das PDH mit. Weitere Schriften liest du als TrueType-Datei (.ttf) ein. Nimm nur Schriften, deren Lizenz das Einbetten und Weitergeben erlaubt."}}</p>
+      {{if .Fonts}}
+      <div class="di-scroll"><table class="dw-table">
+        <thead><tr><th>{{t "Schrift"}}</th><th>{{t "Lizenz"}}</th><th>{{t "Stand"}}</th>{{if .CanLib}}<th>{{t "Aktion"}}</th>{{end}}</tr></thead>
+        <tbody>
+        {{range .Fonts}}<tr>
+          <td><strong>{{.Name}}</strong><span class="dw-why">{{if .Bold}}{{t "normal und fett"}}{{else}}{{t "nur normal"}}{{end}} · {{.KB}} KB</span>
+            {{if .Missing}}<span class="dw-why">{{t "Es fehlen Buchstaben für"}}: {{range $i, $m := .Missing}}{{if $i}}, {{end}}{{$m}}{{end}}</span>{{end}}</td>
+          <td>{{if .Copyright}}<span class="dw-why">{{.Copyright}}</span>{{end}}
+            {{if .License}}<details><summary>{{t "Lizenztext"}}</summary><p class="di-license">{{.License}}</p></details>{{else}}<span class="dw-why">{{t "Die Datei nennt keine Lizenz. Kläre sie vor dem Freischalten."}}</span>{{end}}
+            {{if .LicenseURL}}<span class="dw-why">{{.LicenseURL}}</span>{{end}}</td>
+          <td>{{if .Active}}{{t "freigeschaltet"}}{{else if .Accepted}}{{t "ausgeschaltet"}}{{else}}{{t "gesperrt – Lizenz noch nicht bestätigt"}}{{end}}</td>
+          {{if $.CanLib}}<td><div class="di-acts">
+            <form method="post" action="/design/import/fonts/{{.ID}}/active" data-band-action{{if not .Accepted}} data-pdh-confirm="{{t "Hast du die Lizenz gelesen, und erlaubt sie die Nutzung und das Einbetten?"}}" data-pdh-confirm-ok="{{t "Freischalten"}}"{{end}}>
+              {{if .Active}}<button class="btn btn-small" type="submit">{{t "Ausschalten"}}</button>{{else}}<input type="hidden" name="on" value="1"><button class="btn btn-small btn-primary" type="submit">{{t "Freischalten"}}</button>{{end}}
+            </form>
+            <form method="post" action="/design/import/fonts/{{.ID}}/delete" data-band-action data-pdh-confirm="{{t "Diese Schrift löschen?"}}" data-pdh-confirm-ok="{{t "Löschen"}}" data-pdh-confirm-danger="1"><button class="btn btn-small btn-danger" type="submit">{{t "Löschen"}}</button></form>
+          </div></td>{{end}}
+        </tr>{{end}}
+        </tbody>
+      </table></div>
+      {{else}}<p class="dw-why">{{t "Noch keine Schrift importiert."}}</p>{{end}}
+      {{if .CanLib}}
+      <form class="dw-new" method="post" action="/design/import/font" enctype="multipart/form-data" data-band-action>
+        <label>{{t "Normaler Schnitt (.ttf, höchstens 2 MB)"}}<input class="form-input" type="file" name="regular" accept=".ttf,font/ttf" required></label>
+        <label>{{t "Fetter Schnitt (wahlweise)"}}<input class="form-input" type="file" name="bold" accept=".ttf,font/ttf"></label>
+        <div class="dw-acts"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-typography" aria-hidden="true"></i> {{t "Schrift einlesen"}}</button></div>
+      </form>
+      {{end}}
+    </section>
+
+    <section class="dw-card" aria-labelledby="di-blocks">
+      <h2 id="di-blocks">{{t "Importierte Bausteine"}}</h2>
+      {{if .Blocks}}<ul class="dw-kinds">{{range .Blocks}}<li class="dw-kind"><span class="dw-kind-name">{{.Name}}</span><span class="dw-kind-n">{{.Info}}</span>
+        {{if $.CanLib}}<form method="post" action="/design/import/library/{{.ID}}/delete" data-band-action data-pdh-confirm="{{t "Diesen Eintrag löschen? Folien, die ihn schon nutzen, bleiben, wie sie sind."}}" data-pdh-confirm-ok="{{t "Löschen"}}" data-pdh-confirm-danger="1"><button class="btn btn-small btn-danger" type="submit">{{t "Löschen"}}</button></form>{{end}}</li>{{end}}</ul>
+      {{else}}<p class="dw-why">{{t "Noch kein Baustein importiert. Importierte Bausteine stehen auf der Zeichenfläche unter „Baustein …“."}}</p>{{end}}
+    </section>
+
+    <section class="dw-card" aria-labelledby="di-styles">
+      <h2 id="di-styles">{{t "Importierte Formatvorlagen"}}</h2>
+      {{if .Styles}}<ul class="dw-kinds">{{range .Styles}}<li class="dw-kind"><span class="dw-kind-name">{{.Name}}</span>
+        {{if $.CanLib}}<form method="post" action="/design/import/library/{{.ID}}/delete" data-band-action data-pdh-confirm="{{t "Diesen Eintrag löschen? Folien, die ihn schon nutzen, bleiben, wie sie sind."}}" data-pdh-confirm-ok="{{t "Löschen"}}" data-pdh-confirm-danger="1"><button class="btn btn-small btn-danger" type="submit">{{t "Löschen"}}</button></form>{{end}}</li>{{end}}</ul>
+      {{else}}<p class="dw-why">{{t "Noch keine Formatvorlage importiert. Sie stehen auf der Zeichenfläche unter „Formatvorlage …“."}}</p>{{end}}
+    </section>
+  </div>
+</div>
+{{end}}

@@ -1,5 +1,5 @@
 -- 550_tooling_usage.up.sql
--- Werkzeugarchiv, Paket 2 (0.82.485): Laufleistung und Wechselintervalle. Je Art beliebige Einheiten
+-- Werkzeugarchiv, Paket 2 (0.82.488): Laufleistung und Wechselintervalle. Je Art beliebige Einheiten
 -- (Betriebsstunden, Laufmeter, m³ …), Intervalle je Art oder je Werkzeug, Werte je Einsatz. Regelfall ist
 -- die Eingabe von Hand beim Ausbau; ein Zähler der Anlage ist nur ein Vorschlag, geschätzt wird nie. Fehlt ein
 -- Wert, gibt es keine Zeile oder value ist leer – nie 0. Nur hinzufügend; ältere Server ignorieren die Tabellen.

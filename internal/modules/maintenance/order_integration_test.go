@@ -88,7 +88,8 @@ func TestOrderFromVisit(t *testing.T) {
 	e.must(err)
 	vs := e.visits(id)
 	e.must(e.repo.MoveVisit(e.ctx, vs[0].ID, vday(2027, 3, 3), e.userB, at(2027, 1, 10, 9, 0)))
-	e.must(e.repo.StaffVisit(e.ctx, vs[0].ID, &e.userB, nil, e.userB))
+	_, _, err = e.repo.StaffVisit(e.ctx, vs[0].ID, VisitStaff{Person: e.userB}, e.userB)
+	e.must(err)
 	_, err = e.repo.EnsurePlanTasksAt(e.ctx, at(2027, 2, 24, 8, 0)) // 5 Arbeitstage vor Mi 03.03.
 	e.must(err)
 	ts := e.openTasks(id)

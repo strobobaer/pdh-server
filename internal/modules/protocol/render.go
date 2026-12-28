@@ -5,16 +5,11 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"pdh/internal/core/office"
 
 	"github.com/go-pdf/fpdf"
-	"golang.org/x/image/font/gofont/gobold"
-	"golang.org/x/image/font/gofont/goitalic"
-	"golang.org/x/image/font/gofont/goregular"
-	"golang.org/x/image/font/sfnt"
 )
 
 // Stamp: Nummer und Stand, die beim Drucken aufgebracht werden.
@@ -61,46 +56,8 @@ const (
 	photoH  = 32.0
 )
 
-var glyphFont = sync.OnceValue(func() *sfnt.Font {
-	f, err := sfnt.Parse(goregular.TTF)
-	if err != nil {
-		panic(err)
-	}
-	return f
-})
-
-// clean ersetzt Zeichen, die die Schrift nicht hat (fpdf stürzt sonst ab), und kürzt.
-func clean(s string) string {
-	var buf sfnt.Buffer
-	n := 0
-	return strings.Map(func(r rune) rune {
-		n++
-		if n > maxText {
-			return -1
-		}
-		switch r {
-		case '\n':
-			return r
-		case '\t':
-			return ' '
-		case '\r':
-			return -1
-		case '⌀':
-			return 'Ø'
-		case '✓':
-			return 'x'
-		}
-		if r <= 0xFFFF {
-			if i, err := glyphFont().GlyphIndex(&buf, r); err == nil && i != 0 {
-				return r
-			}
-		}
-		return '?'
-	}, s)
-}
-
 type renderer struct {
-	pdf     *fpdf.Fpdf
+	pdf     *TextPDF
 	t       Template
 	d       Data
 	s       Stamp
@@ -113,6 +70,8 @@ type renderer struct {
 	pageH   float64
 	trace   func(page int, x, y float64, text string)
 	images  map[string]*office.Image // Word/Excel: schon geladene Bilder (loadImage)
+	faces   map[string]*face         // geladene Schriften je Schlüssel (fonts.go)
+	slant   bool                     // Kursiv durch Schrägstellen
 }
 
 // Render baut das PDF (A4 hoch) aus Vorlage, Daten und Stempel.
@@ -129,10 +88,8 @@ func RenderWith(t Template, d Data, s Stamp, o RenderOptions) ([]byte, error) {
 	if t.Landscape {
 		orient, pageH = "L", 210.0
 	}
-	pdf := fpdf.New(orient, "mm", "A4", "")
-	pdf.AddUTF8FontFromBytes(font, "", goregular.TTF)
-	pdf.AddUTF8FontFromBytes(font, "B", gobold.TTF)
-	pdf.AddUTF8FontFromBytes(font, "I", goitalic.TTF)
+	pdf := NewTextPDF(fpdf.New(orient, "mm", "A4", ""))
+	pdf.add(goFace())
 	pdf.SetAutoPageBreak(false, 0)
 	pdf.SetCellMargin(0)
 	pdf.AliasNbPages("{nb}")
@@ -189,7 +146,7 @@ func (r *renderer) newPage() {
 }
 
 func (r *renderer) watermark() {
-	r.pdf.SetFont(font, "B", 90)
+	r.setFont("", "B", 90)
 	r.pdf.SetTextColor(226, 226, 226)
 	r.pdf.TransformBegin()
 	cx, cy := 105.0, 148.0
@@ -243,7 +200,7 @@ func (r *renderer) setStyle(st Style, bold bool) float64 {
 	case st.Italic:
 		mode = "I"
 	}
-	r.pdf.SetFont(font, mode, size)
+	r.setFont(st.Font, mode, size)
 	g := st.Gray
 	if g == 0 {
 		g = 20
@@ -258,7 +215,7 @@ func (r *renderer) wrap(text string, width float64) []string {
 		width = 4
 	}
 	var out []string
-	for _, para := range strings.Split(clean(text), "\n") {
+	for _, para := range strings.Split(r.clean(text), "\n") {
 		line, lineW := "", 0.0
 		space := r.pdf.GetStringWidth(" ")
 		for _, word := range strings.Fields(para) {
@@ -299,6 +256,11 @@ func (r *renderer) cell(x, y, w, h float64, text, align string) {
 		r.trace(r.pdf.PageNo(), x, y, text)
 	}
 	r.pdf.SetXY(x, y)
+	if r.slant && text != "" {
+		r.pdf.TransformBegin()
+		r.pdf.TransformSkewX(12, x, y+h*0.75)
+		defer r.pdf.TransformEnd()
+	}
 	r.pdf.CellFormat(w, h, text, "", 0, align, false, 0, "")
 }
 
@@ -512,15 +474,15 @@ func (r *renderer) draw(e Element, y float64) {
 		st := e.Style
 		lh := r.setStyle(st, false)
 		r.pdf.SetTextColor(100, 100, 100)
-		r.cell(x, y, labelW, lh, clean(e.Text), "L")
+		r.cell(x, y, labelW, lh, r.clean(e.Text), "L")
 		lh = r.setStyle(st, true)
 		r.lines(x+labelW, y, e.W-labelW, lh, r.wrap(r.fields[e.Field], e.W-labelW), "L")
 	case ElKPI:
-		r.pdf.SetFont(font, "B", 20)
+		r.setFont(e.Style.Font, "B", 20)
 		r.pdf.SetTextColor(20, 20, 20)
-		r.cell(x, y, e.W, 9, clean(r.fields[e.Field]), "C")
-		r.pdf.SetFont(font, "", 8)
-		r.cell(x, y+9, e.W, 4, clean(e.Text), "C")
+		r.cell(x, y, e.W, 9, r.clean(r.fields[e.Field]), "C")
+		r.setFont(e.Style.Font, "", 8)
+		r.cell(x, y+9, e.W, 4, r.clean(e.Text), "C")
 	case ElPhotos:
 		r.photos(r.d.Photos[e.Source], x, y, e.W)
 	case ElSignature:
@@ -550,7 +512,7 @@ func (r *renderer) input(e Element, x, y float64) {
 	if in == nil {
 		return
 	}
-	lh := r.setStyle(Style{Size: 8.5, Bold: true}, true)
+	lh := r.setStyle(Style{Size: 8.5, Bold: true, Font: e.Style.Font}, true)
 	r.pdf.SetTextColor(70, 70, 70)
 	label := in.Label
 	if in.Required {
@@ -559,11 +521,11 @@ func (r *renderer) input(e Element, x, y float64) {
 	if in.Unit != "" {
 		label += " [" + in.Unit + "]"
 	}
-	r.cell(x, y, e.W, lh, clean(label), "L")
+	r.cell(x, y, e.W, lh, r.clean(label), "L")
 	top := y + lh + 0.8
 	h := max(e.H-lh-0.8, 5)
 	r.pdf.SetDrawColor(150, 150, 150)
-	r.setStyle(Style{Size: 8.5}, false)
+	r.setStyle(Style{Size: 8.5, Font: e.Style.Font}, false)
 	r.pdf.SetTextColor(120, 120, 120)
 	if r.d.Answers != nil {
 		r.inputAnswer(e, in, r.d.Answers[in.Key], x, y, top, h, lh)
@@ -582,7 +544,7 @@ func (r *renderer) input(e Element, x, y float64) {
 			if yy+lh > y+max(e.H, lh*float64(len(in.Options)+1)+1) {
 				break
 			}
-			r.cell(x, yy, e.W, lh, clean(mark+o), "L")
+			r.cell(x, yy, e.W, lh, r.clean(mark+o), "L")
 			yy += lh
 		}
 	case ElInSign:
@@ -601,13 +563,13 @@ func (r *renderer) input(e Element, x, y float64) {
 // werden nur als Text gesetzt; zu lange Antworten laufen in der Feldhöhe zeilenweise weiter und werden dort gekürzt.
 func (r *renderer) inputAnswer(e Element, in *Input, a Answer, x, y, top, h, lh float64) {
 	r.pdf.SetTextColor(20, 20, 20)
-	r.setStyle(Style{Size: 9.5}, false)
-	lh = r.setStyle(Style{Size: 9.5}, false)
+	r.setStyle(Style{Size: 9.5, Font: e.Style.Font}, false)
+	lh = r.setStyle(Style{Size: 9.5, Font: e.Style.Font}, false)
 	switch e.Type {
 	case ElInCheck:
 		r.pdf.Rect(x, top, 4.5, 4.5, "D")
 		if a.Checked {
-			r.pdf.SetFont(font, "B", 10)
+			r.setFont(e.Style.Font, "B", 10)
 			r.cell(x, top, 4.5, 4.5, "X", "C")
 		}
 	case ElInChoice:
@@ -626,7 +588,7 @@ func (r *renderer) inputAnswer(e Element, in *Input, a Answer, x, y, top, h, lh 
 			if yy+lh > y+max(e.H, lh*float64(len(in.Options)+1)+1) {
 				break
 			}
-			r.cell(x, yy, e.W, lh, clean(m+o), "L")
+			r.cell(x, yy, e.W, lh, r.clean(m+o), "L")
 			yy += lh
 		}
 	case ElInPhoto:
@@ -639,11 +601,11 @@ func (r *renderer) inputAnswer(e Element, in *Input, a Answer, x, y, top, h, lh 
 			r.image(a.SignImage, x, y+lh+1, w, max(e.H-2*lh-4, 6))
 		}
 		r.hline(x, y+e.H-lh-1.5, w, 150)
-		r.setStyle(Style{Size: 7.5}, false)
+		r.setStyle(Style{Size: 7.5, Font: e.Style.Font}, false)
 		r.pdf.SetTextColor(70, 70, 70)
 		capt := strings.TrimSpace(a.SignedBy + " " + a.SignedAt)
 		if capt != "" {
-			r.cell(x, y+e.H-lh-1, w+20, lh, clean(capt), "L")
+			r.cell(x, y+e.H-lh-1, w+20, lh, r.clean(capt), "L")
 		}
 	default:
 		r.pdf.SetDrawColor(150, 150, 150)
@@ -682,13 +644,13 @@ func (r *renderer) table(e Element) {
 		pad = rowPad
 	}
 	if len(t.Rows) == 0 {
-		lh := r.setStyle(Style{Size: e.Style.Size, Italic: true, Gray: 90}, false)
+		lh := r.setStyle(Style{Size: e.Style.Size, Italic: true, Gray: 90, Font: e.Style.Font}, false)
 		if t.Empty != "" {
 			if r.y+lh > r.bottom {
 				r.newPage()
-				r.setStyle(Style{Size: e.Style.Size, Italic: true, Gray: 90}, false)
+				r.setStyle(Style{Size: e.Style.Size, Italic: true, Gray: 90, Font: e.Style.Font}, false)
 			}
-			r.cell(x, r.y, e.W, lh, clean(t.Empty), "L")
+			r.cell(x, r.y, e.W, lh, r.clean(t.Empty), "L")
 			r.y += lh + 1
 		}
 		return
@@ -707,7 +669,7 @@ func (r *renderer) table(e Element) {
 		r.pdf.SetDrawColor(150, 150, 150)
 		for _, c := range e.Columns {
 			r.pdf.Rect(cx, r.y, c.W, lh+2*pad+0.5, "FD")
-			r.cell(cx+pad, r.y+pad, c.W-2*pad, lh, clean(c.Title), c.Align)
+			r.cell(cx+pad, r.y+pad, c.W-2*pad, lh, r.clean(c.Title), c.Align)
 			cx += c.W
 		}
 		r.y += lh + 2*pad + 0.5
@@ -731,7 +693,7 @@ func (r *renderer) table(e Element) {
 			r.pdf.SetFillColor(250, 246, 232)
 			r.pdf.SetDrawColor(150, 150, 150)
 			r.pdf.Rect(x, r.y, e.W, lh+2*rowPad, "FD")
-			r.cell(x+rowPad, r.y+rowPad, e.W-2*rowPad, lh, clean(row.Group), "L")
+			r.cell(x+rowPad, r.y+rowPad, e.W-2*rowPad, lh, r.clean(row.Group), "L")
 			r.y += lh + 2*rowPad
 			continue
 		}
@@ -782,7 +744,7 @@ func (r *renderer) table(e Element) {
 				cx += c.W
 			}
 			if len(under) > 0 {
-				slh := r.setStyle(Style{Size: max(e.Style.Size-1.5, 7), Gray: 110}, false)
+				slh := r.setStyle(Style{Size: max(e.Style.Size-1.5, 7), Gray: 110, Font: e.Style.Font}, false)
 				r.lines(x+pad, r.y+pad+float64(max(n-from, 0))*lh, e.Columns[0].W-2*pad, slh, under, "L")
 			}
 			if e.Style.Underline && from+part == total {

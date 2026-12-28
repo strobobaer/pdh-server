@@ -683,13 +683,13 @@
 
         var render = function () {
           var view = loginView(reader, settings);
-          if (loggedIn || view === 'card') dialogOpen = false;
+          var btn = !loggedIn && (showPasswordButton(reader, settings) || view === 'password');
+          if (!btn) dialogOpen = false; // ohne den Knopf kein Dialog; ein funktionierender Leser schließt ihn nicht
           if (loggedIn) { padEvent('login'); clearInputs(); } // Karte hat angemeldet: halb getippte Eingaben verwerfen
           // Der Dialog Benutzer/Passwort öffnet nur auf ausdrücklichen Klick auf den Knopf, nie von selbst.
           var open = !loggedIn && dialogOpen;
           var noReader = !loggedIn && view === 'none';
           var fields = !loggedIn && (view === 'card_pin' || view === 'card_only');
-          var btn = !loggedIn && (showPasswordButton(reader, settings) || view === 'password');
           loginMsg.textContent = noReader ? 'Kein Kartenleser – Anmeldung nicht möglich' : '';
           loginMsg.hidden = !noReader;
           fieldsEl.hidden = !fields;

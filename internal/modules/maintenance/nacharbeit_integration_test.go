@@ -93,7 +93,10 @@ func TestVisitChangeLosesAgainstOrder(t *testing.T) {
 	if !IsInputError(err) || !strings.Contains(err.Error(), "Auftrag") {
 		t.Errorf("verschieben nach dem Beauftragen: %v", err)
 	}
-	err = race(vs[3].ID, func() error { return e.repo.StaffVisit(e.ctx, vs[3].ID, &e.userB, nil, e.userB) })
+	err = race(vs[3].ID, func() error {
+		_, _, err := e.repo.StaffVisit(e.ctx, vs[3].ID, VisitStaff{Person: e.userB}, e.userB)
+		return err
+	})
 	if !IsInputError(err) || !strings.Contains(err.Error(), "Auftrag") {
 		t.Errorf("besetzen nach dem Beauftragen: %v", err)
 	}

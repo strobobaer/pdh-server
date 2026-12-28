@@ -145,3 +145,11 @@ test('Datenobjekte: ein Live-Objekt ohne Einstellungen bleibt ein unverändertes
   const out = S.toDef(d, k, {});
   assert.deepEqual(out.pages[0].body[0], d.pages[0].body[0]);
 });
+test('Formatvorlage: nennt alle Textangaben, Fehlendes geht auf die Vorgabe zurück', () => {
+  const p = S.textStylePatch({ size: 20, bold: true, font: 'inter', fg: '#FFFFFF' });
+  assert.equal(p.size, Math.round(20 * S.PT * 100) / 100);
+  assert.equal(p.bold, true);
+  assert.equal(p.font, 'inter');
+  assert.equal(p.fg, '#ffffff');
+  for (const k of ['italic', 'align', 'bg', 'line', 'valign']) assert.equal(p[k], null, k);
+});

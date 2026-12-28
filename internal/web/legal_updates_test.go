@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -138,6 +139,11 @@ func TestLegalCatalog(t *testing.T) {
 	if len(legalCatalog) < 15 {
 		t.Fatalf("nur %d Einträge", len(legalCatalog))
 	}
+	// Prüftag ist das späteste Abrufdatum im Katalog, nicht die Systemuhr.
+	day := ""
+	for _, e := range legalCatalog {
+		day = max(day, e.Retrieved)
+	}
 	keys := map[string]bool{}
 	for _, e := range legalCatalog {
 		if keys[e.Key] || !strings.HasPrefix(e.Key, "bm-") {
@@ -145,7 +151,7 @@ func TestLegalCatalog(t *testing.T) {
 		}
 		keys[e.Key] = true
 		f := e.form()
-		if _, err := parseLegalForm(f, "2026-12-14"); err != nil {
+		if _, err := parseLegalForm(f, day); err != nil {
 			t.Errorf("%s: %v", e.Key, err)
 		}
 		if e.Rev < 1 || e.Title == "" || e.Citation == "" || e.Edition == "" || !strings.HasPrefix(e.URL, "https://") || e.Retrieved == "" {
@@ -256,5 +262,35 @@ func TestLegalPageRendersUpdates(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("Bearbeiten: %q fehlt", want)
 		}
+	}
+}
+
+// Maschinenverordnung und -richtlinie stehen nebeneinander: Für Altmaschinen bleibt die Richtlinie
+// die Fassung, nach der sie in Verkehr gebracht wurden, sie darf also nicht als „ersetzt“ gelten.
+func TestLegalCatalogMachinery(t *testing.T) {
+	found := map[string]legalShipped{}
+	for _, e := range legalCatalog {
+		if strings.HasPrefix(e.Key, "bm-masch-") {
+			found[e.Key] = e
+		}
+		if strings.HasPrefix(e.Replaces, "bm-masch-") {
+			t.Errorf("%s ersetzt %s", e.Key, e.Replaces)
+		}
+	}
+	for key, want := range map[string]string{"bm-masch-vo": "ab 20.01.2027", "bm-masch-rl": "bis 19.01.2027", "bm-masch-dg": "MaschinenDG"} {
+		e, ok := found[key]
+		if !ok || !strings.Contains(e.Title, want) || e.Replaces != "" || e.Retrieved < "2026-12-28" {
+			t.Errorf("%s: %+v", key, e)
+		}
+		if (e.Seen != "") != (key == "bm-masch-dg") || (e.Seen != "" && !regexp.MustCompile(`^ohne Standangabe \(Inhalt [0-9a-f]{12}\)$`).MatchString(e.Seen)) {
+			t.Errorf("%s: mitgelieferter Inhaltsstand %q", key, e.Seen)
+		}
+		// Eine Adresse mit festem Fassungsdatum zeigte bei der Wiedervorlage keine spätere Änderung.
+		if regexp.MustCompile(`-20\d{6}`).MatchString(e.URL) {
+			t.Errorf("%s: Link auf eine fest datierte Fassung: %s", key, e.URL)
+		}
+	}
+	if len(found) != 3 {
+		t.Errorf("%d Einträge zu Maschinen", len(found))
 	}
 }

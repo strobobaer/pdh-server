@@ -71,7 +71,7 @@ func (r *renderer) docHeader(e Element, x, y float64) {
 	if d == nil {
 		return
 	}
-	title := clean(d.Name)
+	title := cleanWith(hasGoOrFallback, d.Name) // die Schrift wird erst unten gewählt
 	left := "Dok.-Nr. " + d.Number + " · Revision " + strconv.Itoa(d.Revision)
 	page := "Seite " + r.fields["page"] + " von {nb}"
 	if e.Style.Align == "compact" {
@@ -98,7 +98,7 @@ func (r *renderer) docHeader(e Element, x, y float64) {
 	r.cell(x+c1+2, y+h/2+1.5, c2-c1-4, 4, "Revision "+strconv.Itoa(d.Revision), "L")
 	r.cell(x+c2+2, y+1.5, e.W-c2-4, 4, page, "L")
 	if d.ReleasedBy != "" {
-		r.cell(x+c2+2, y+h/2+1.5, e.W-c2-4, 4, clean(d.ReleasedBy), "L")
+		r.cell(x+c2+2, y+h/2+1.5, e.W-c2-4, 4, r.clean(d.ReleasedBy), "L")
 	}
 }
 
@@ -127,8 +127,8 @@ func (r *renderer) history(e Element, x, y float64) {
 		yy := y + float64(i+1)*lh + 0.6
 		r.cell(x, yy, 12, lh, strconv.Itoa(h.Rev), "L")
 		r.cell(x+12, yy, 24, lh, dateText(h.At), "L")
-		r.cell(x+36, yy, 40, lh, clean(h.Author), "L")
-		line := clean(strings.ReplaceAll(h.Note, "\n", " "))
+		r.cell(x+36, yy, 40, lh, r.clean(h.Author), "L")
+		line := r.clean(strings.ReplaceAll(h.Note, "\n", " "))
 		if w := e.W - 76; r.pdf.GetStringWidth(line) > w {
 			ws := r.wrap(line, w)
 			line = ws[0] + "…"

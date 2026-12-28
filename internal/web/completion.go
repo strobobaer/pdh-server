@@ -16,6 +16,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/core/actionnote"
 	"pdh/internal/core/readings"
@@ -851,7 +852,14 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 // completionInProgress setzt einen offenen Vorgang auf „in Bearbeitung“
 // (Assistent „geht noch weiter“, App „Annehmen“); changed: Status wurde geändert.
 func (h *Handler) completionInProgress(ctx context.Context, k completionKind, id string) (changed bool, err error) {
-	tag, err := h.db.Exec(ctx, fmt.Sprintf(`UPDATE %s SET status = 'in_progress', updated_at = NOW()
+	return completionInProgressOn(ctx, h.db, k, id)
+}
+
+// completionInProgressOn: über den Vorrat oder in einer laufenden Transaktion.
+func completionInProgressOn(ctx context.Context, q interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}, k completionKind, id string) (changed bool, err error) {
+	tag, err := q.Exec(ctx, fmt.Sprintf(`UPDATE %s SET status = 'in_progress', updated_at = NOW()
 		WHERE id = $1::uuid AND status::text IN ('open','detected','analyzing','pending')`, k.Table), id)
 	if err != nil {
 		return false, err

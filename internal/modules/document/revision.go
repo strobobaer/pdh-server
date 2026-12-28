@@ -90,6 +90,9 @@ func (s Store) NewRevision(ctx context.Context, tx pgx.Tx, docID, note string, a
 		str := string(j)
 		ovArg = &str
 	}
+	if err := lockSaved(ctx, tx, d, ovArg); err != nil {
+		return nil, err
+	}
 	raw, err := marshalDef(d)
 	if err != nil {
 		return nil, err
@@ -130,6 +133,9 @@ func (s Store) SaveDraft(ctx context.Context, tx pgx.Tx, revID string, def Defin
 	}
 	if r.Rev > 1 && strings.TrimSpace(note) == "" {
 		return ErrNoteNeeded
+	}
+	if err := lockSaved(ctx, tx, def, overlay); err != nil {
+		return err
 	}
 	_, err = tx.Exec(ctx, `UPDATE document_revisions SET definition = $2::jsonb, change_note = $3, edited_by = $4::uuid, edited_name = $5,
 		editors = ARRAY(SELECT DISTINCT x FROM unnest(editors || $4::uuid) AS x WHERE x IS NOT NULL), overlay = COALESCE($6::jsonb, overlay),

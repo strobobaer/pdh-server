@@ -98,6 +98,10 @@ func (h *Handler) SitePlanData(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(h.requestLang(r), "Bitte anmelden."), http.StatusUnauthorized)
 		return
 	}
+	if u := getUser(r); u.IsSystemUser { // Terminal: dieselbe Menge wie im Assistenten (terminal_siteplan.go)
+		h.terminalSitePlanData(w, r, u.ID)
+		return
+	}
 	out := []sitePlanOut{}
 	plans, err := h.loadSitePlans(r.Context())
 	if err != nil {
@@ -134,8 +138,23 @@ func (h *Handler) SitePlanImage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(lang, "Bitte anmelden."), http.StatusUnauthorized)
 		return
 	}
-	notFound := func() { http.Error(w, tr(lang, "Das Bild gibt es nicht."), http.StatusNotFound) }
 	id := chi.URLParam(r, "id")
+	if u := getUser(r); u.IsSystemUser {
+		h.terminalSitePlanImage(w, r, u.ID, id)
+		return
+	}
+	h.sitePlanSendImage(w, r, id, func(node string) (bool, error) {
+		if node == "" { // Geländeplan
+			return true, nil
+		}
+		visible, err := h.sitePlanVisible(r)
+		return visible[node], err
+	})
+}
+
+// sitePlanSendImage liefert das Bild eines Plans; sees entscheidet nach dem Laden über den Plan der Anlage node ("" = Gelände).
+func (h *Handler) sitePlanSendImage(w http.ResponseWriter, r *http.Request, id string, sees func(node string) (bool, error)) {
+	notFound := func() { http.Error(w, tr(h.requestLang(r), "Das Bild gibt es nicht."), http.StatusNotFound) }
 	if !isUUIDString(id) {
 		notFound()
 		return
@@ -152,16 +171,14 @@ func (h *Handler) SitePlanImage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
 		return
 	}
-	if node != "" {
-		visible, err := h.sitePlanVisible(r)
-		if err != nil {
-			http.Error(w, h.errText(r, err), http.StatusInternalServerError)
-			return
-		}
-		if !visible[node] {
-			notFound()
-			return
-		}
+	ok, err := sees(node)
+	if err != nil {
+		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
+		return
+	}
+	if !ok {
+		notFound()
+		return
 	}
 	hd := w.Header()
 	// jedes Mal nachfragen: wer die Sicht verliert, bekommt das Bild auch nicht mehr aus dem Zwischenspeicher

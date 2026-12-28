@@ -1,5 +1,5 @@
 -- 548_tooling.up.sql
--- Werkzeugarchiv (0.82.484, Entwurf 2026-12-28-werkzeugarchiv-design): Sägen, Fräser, Bohrer und
+-- Werkzeugarchiv (0.82.488, Entwurf 2026-12-28-werkzeugarchiv-design): Sägen, Fräser, Bohrer und
 -- Zerspaner mit Akte. Ein Werkzeug (tooling_items) sitzt in einem Einsatz (tooling_uses) an einer
 -- Einsatzstelle (tooling_places) einer Anlage. Jeder Schritt steht in tooling_events, samt dem
 -- Zustand davor (before): So lässt sich der letzte Schritt zurücknehmen, er bleibt sichtbar.

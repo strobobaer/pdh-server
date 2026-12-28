@@ -2,7 +2,7 @@
 // der Player (pdh-slides.js) zeichnen mit demselben Code, damit die Vorschau pixelgleich zur Wiedergabe ist.
 //
 //   window.pdhSlideDraw.draw(doc, opts) -> Element   doc = ScreenDoc des Servers (document/screen.go)
-//   window.pdhSlideDraw.FONTS             Schlüssel -> Schriftliste (nur Systemschriften, kein Webfont)
+//   window.pdhSlideDraw.FONTS             Schlüssel -> Schriftliste (Systemschriften und mitgelieferte)
 //
 // opts.assetURL(id) -> Adresse eines Bild-Assets (Standard: /design/assets/<id>), opts.onObject(el, obj) je Objekt.
 // Sicherheit: nur textContent und DOM-Methoden, nie HTML aus den Daten; Farben nur #rrggbb, Schriften nur aus der festen Liste,
@@ -16,7 +16,9 @@
     arial: 'Arial, Helvetica, "Liberation Sans", sans-serif',
     verdana: 'Verdana, Geneva, "DejaVu Sans", sans-serif',
     serif: 'Georgia, "Times New Roman", "Liberation Serif", serif',
-    mono: 'ui-monospace, Consolas, "Courier New", "Liberation Mono", monospace'
+    mono: 'ui-monospace, Consolas, "Courier New", "Liberation Mono", monospace',
+    inter: '"PDH Inter", system-ui, sans-serif',
+    roboto: '"PDH Roboto", system-ui, sans-serif'
   };
   var HEX = /^#[0-9a-f]{6}$/;
   var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -26,6 +28,50 @@
   function pct(v) { return num(v, -100, 200, 0) + '%'; }
   function color(c) { return typeof c === 'string' && HEX.test(c) ? c : ''; }
   function font(k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(FONTS, k) ? FONTS[k] : ''; }
+  // Importierte Schrift (Schlüssel aus design_fonts): Dateien kommen über dieselbe geprüfte Adresse wie die Bilder der Folie,
+  // normal unter <Schlüssel>, fett unter <Schlüssel>-b. Geladen wird erst, wenn die Schrift auf der Seite vorkommt. Jede Folie
+  // hat eine eigene Adresse: Geht die eine nicht (Folie inzwischen ausgeschaltet), gilt die der nächsten. Gehen
+  // alle nicht, versucht es ein Zeitgeber nach einer halben Minute wieder (höchstens zehnmal) – auch auf einer Folie, die
+  // stehen bleibt. Eine neue Adresse und jedes spätere Zeichnen versuchen es ebenfalls.
+  var IMPORT_FONT = /^f[0-9a-f]{12}$/, RETRY_MS = 30000, RETRY_MAX = 10;
+  var faces = {}; // <Schlüssel>[-b] -> { urls: {Adresse: Zeit des letzten Fehlers}, busy, ok, timer, retries }
+  function loadFace(name, family, weight) {
+    var f = faces[name], now = Date.now(), url = '';
+    if (f.busy || f.ok) return;
+    Object.keys(f.urls).forEach(function (u) { if (!url && (!f.urls[u] || now - f.urls[u] >= RETRY_MS)) url = u; });
+    if (!url) { retryLater(f, name, family, weight); return; }
+    var face;
+    try {
+      face = new FontFace(family, 'url("' + url + '")', { weight: weight, display: 'swap' });
+      document.fonts.add(face);
+    } catch (e) { f.urls[url] = now; retryLater(f, name, family, weight); return; } // dann gilt die Systemschrift
+    f.busy = true;
+    face.loaded.then(function () { f.busy = false; f.ok = true; }, function () {
+      document.fonts.delete(face);
+      f.busy = false;
+      f.urls[url] = Date.now();
+      loadFace(name, family, weight); // eine andere Folie kennt vielleicht eine gültige Adresse
+    });
+  }
+  function retryLater(f, name, family, weight) {
+    if (f.timer || f.retries >= RETRY_MAX) return;
+    f.retries++;
+    f.timer = setTimeout(function () { f.timer = 0; loadFace(name, family, weight); }, RETRY_MS + 100);
+  }
+  function addFont(k, assetURL) {
+    if (typeof k !== 'string' || !IMPORT_FONT.test(k)) return font(k);
+    var url = typeof assetURL === 'function' ? assetURL : defaultAssetURL;
+    if (typeof FontFace === 'function' && document.fonts && document.fonts.add) {
+      [['', '100 500'], ['-b', '600 900']].forEach(function (x) {
+        var name = k + x[0], u = url(name);
+        if (!faces[name]) faces[name] = { urls: {}, busy: false, ok: false, timer: 0, retries: 0 };
+        if (!Object.prototype.hasOwnProperty.call(faces[name].urls, u)) faces[name].urls[u] = 0;
+        loadFace(name, 'pdh-' + k, x[1]);
+      });
+    }
+    FONTS[k] = '"pdh-' + k + '", system-ui, sans-serif';
+    return FONTS[k];
+  }
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -174,6 +220,7 @@
     box.style.width = '100%'; box.style.aspectRatio = String(ratio);
     if (color(d.bg)) box.style.backgroundColor = color(d.bg);
     if (color(d.fg)) box.style.color = color(d.fg);
+    addFont(d.font, assetURL);
     if (font(d.font)) box.style.fontFamily = font(d.font);
     if (typeof d.bg_asset === 'string' && UUID.test(d.bg_asset)) {
       box.style.backgroundImage = 'url("' + assetURL(d.bg_asset) + '")';
@@ -210,6 +257,8 @@
           if (t === 'clock') watchClock(n, o.format);
           else if (hasRuns) drawText(o, n); else n.textContent = String(o.text || '');
           n.style.fontSize = num(o.size, 0.1, 59, 4) + 'cqw';
+          addFont(o.font, assetURL);
+          if (font(o.font)) n.style.fontFamily = font(o.font);
           if (o.bold) n.style.fontWeight = '700';
           if (o.italic) n.style.fontStyle = 'italic';
           n.style.textAlign = o.align === 'center' ? 'center' : o.align === 'right' ? 'right' : 'left';
@@ -238,5 +287,5 @@
     return box;
   }
 
-  window.pdhSlideDraw = { draw: draw, drawValue: drawValue, qrNode: qrNode, FONTS: FONTS, paragraphs: paragraphs, drawText: drawText, clockText: clockText };
+  window.pdhSlideDraw = { draw: draw, drawValue: drawValue, qrNode: qrNode, FONTS: FONTS, addFont: addFont, paragraphs: paragraphs, drawText: drawText, clockText: clockText };
 })();

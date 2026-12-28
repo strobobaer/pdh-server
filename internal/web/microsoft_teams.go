@@ -8,7 +8,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog/log"
+
+	"pdh/internal/core/assignees"
 )
 
 func (h *Handler) notifyMicrosoftTeamsBoardAction(in GlobalBoardActionInput, assignedTo *string) {
@@ -50,25 +53,34 @@ func (h *Handler) notifyMicrosoftTeamsBoardAction(in GlobalBoardActionInput, ass
 		}
 	}
 	senderObjectID := h.microsoftSenderObjectID(ctx)
-	for _, recipientID := range recipientIDs {
-		h.sendMicrosoftTeamsDirectMessage(ctx, token, senderObjectID, recipientID, message)
+	graphIDs, err := h.microsoftGraphUserIDs(ctx, recipientIDs)
+	if err != nil {
+		log.Warn().Err(err).Msg("Microsoft Teams recipients unavailable")
+		return
+	}
+	for _, graphUserID := range graphIDs {
+		if graphUserID != senderObjectID {
+			h.sendMicrosoftTeamsDirectMessage(ctx, token, graphUserID, message)
+		}
 	}
 }
 
-// sendMicrosoftTeamsDirectMessage schickt message per 1:1-Chat an einen
-// einzelnen Empfaenger - ausgelagert aus notifyMicrosoftTeamsBoardAction,
-// da eine Aufgabe jetzt mehrere Zugewiesene gleichzeitig haben kann.
-func (h *Handler) sendMicrosoftTeamsDirectMessage(ctx context.Context, token, senderObjectID, recipientID, message string) {
-	var graphUserID string
-	if err := h.db.QueryRow(ctx, `
-		SELECT microsoft_user_id FROM microsoft_directory_users
-		WHERE tenant_id=$1 AND pdh_user_id=$2::uuid AND account_enabled=true`,
-		h.microsoftCfg().TenantID, recipientID).Scan(&graphUserID); err != nil || graphUserID == "" {
-		return
+// microsoftGraphUserIDs: die Microsoft-Konten der Personen in einer Abfrage, in deren Reihenfolge;
+// Personen ohne aktives Konto fehlen.
+func (h *Handler) microsoftGraphUserIDs(ctx context.Context, userIDs []string) ([]string, error) {
+	rows, err := h.db.Query(ctx, `SELECT microsoft_user_id FROM microsoft_directory_users
+		WHERE tenant_id = $1 AND pdh_user_id = ANY($2::uuid[]) AND account_enabled AND microsoft_user_id <> ''
+		ORDER BY array_position($2::uuid[], pdh_user_id), microsoft_user_id`, h.microsoftCfg().TenantID, userIDs)
+	if err != nil {
+		return nil, err
 	}
-	if graphUserID == senderObjectID {
-		return
-	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// sendMicrosoftTeamsDirectMessage schickt message per 1:1-Chat an ein
+// einzelnes Microsoft-Konto - ausgelagert aus notifyMicrosoftTeamsBoardAction,
+// da ein Vorgang mehrere Zuständige haben kann.
+func (h *Handler) sendMicrosoftTeamsDirectMessage(ctx context.Context, token, graphUserID, message string) {
 	var chat struct {
 		ID string `json:"id"`
 	}
@@ -134,36 +146,9 @@ func (h *Handler) globalBoardTitle(ctx context.Context, refType, id string) (str
 	return title, err
 }
 
-// globalBoardAssignees liefert die aktuell zugewiesenen Konten eines
-// Vorgangs - bei Störung/Ticket/Wartung hoechstens eines (einzelne
-// assigned_to-Spalte), bei Aufgaben moeglicherweise mehrere (task_assignees).
+// globalBoardAssignees liefert alle zuständigen Konten eines Vorgangs, die Hauptperson zuerst.
 func (h *Handler) globalBoardAssignees(ctx context.Context, refType, id string) ([]string, error) {
-	tables := map[string]string{"fault": "faults", "ticket": "tickets", "maintenance": "maintenance_tasks"}
-	if table, ok := tables[refType]; ok {
-		var assignedTo *string
-		query := "SELECT assigned_to::text FROM " + table + " WHERE id=$1::uuid"
-		if err := h.db.QueryRow(ctx, query, id).Scan(&assignedTo); err != nil || assignedTo == nil {
-			return nil, err
-		}
-		return []string{*assignedTo}, nil
-	}
-	if refType != "task" {
-		return nil, fmt.Errorf("unsupported board type")
-	}
-	rows, err := h.db.Query(ctx, `SELECT user_id::text FROM task_assignees WHERE task_id=$1::uuid`, id)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var ids []string
-	for rows.Next() {
-		var uid string
-		if err := rows.Scan(&uid); err != nil {
-			return nil, err
-		}
-		ids = append(ids, uid)
-	}
-	return ids, rows.Err()
+	return assignees.List(ctx, h.db, refType, id)
 }
 
 func microsoftActionLabel(action string) string {

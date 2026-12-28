@@ -1,4 +1,4 @@
--- Bereich „Werkzeuge“ (0.82.484): Anzeigerecht des Bereichs und die Rechte des Werkzeugarchivs.
+-- Bereich „Werkzeuge“ (0.82.488): Anzeigerecht des Bereichs und die Rechte des Werkzeugarchivs.
 -- Niemand verliert etwas: Die neuen Rechte bekommt, wer heute das jeweilige Vorbild hat – Rollen und
 -- Einzelrechte, je in derselben Abteilung; ein Einzelverbot am Vorbild gilt auch für das neue Recht.
 --   bereich.anlagen      -> bereich.werkzeuge

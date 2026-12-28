@@ -18,6 +18,7 @@ web/static/vendor/chartjs/** -text
 web/static/vendor/xlsx/** -text
 web/static/vendor/mammoth/** -text
 web/static/vendor/fonts/** -text
+internal/modules/protocol/fonts/** -text
 web/static/vendor/xterm/** -text
 # Vertragstexte der Seite Support: immer LF
 internal/web/support_docs/** text eol=lf

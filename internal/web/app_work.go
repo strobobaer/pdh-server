@@ -8,6 +8,7 @@ import (
 	"pdh/internal/core/assignees"
 	"pdh/internal/core/urgency"
 	"pdh/internal/core/vorgnr"
+	"slices"
 	"strings"
 	"time"
 
@@ -141,6 +142,30 @@ func (h *Handler) appAddWait(ctx context.Context, items []map[string]any) {
 	}
 }
 
+// appAddAssignees: „assignees“ – alle Zuständigen [{id, name}], die Hauptperson zuerst; niemand = [].
+// Eine Abfrage je Vorgangsart, nicht je Vorgang.
+func (h *Handler) appAddAssignees(ctx context.Context, items []map[string]any) {
+	ids := map[string][]string{}
+	for _, it := range items {
+		kind, _ := it["type"].(string)
+		id, _ := it["id"].(string)
+		ids[kind] = append(ids[kind], id)
+	}
+	for kind, list := range ids {
+		people, err := assignees.Load(ctx, h.db, historyRef(kind), list)
+		if err != nil { // ohne das Feld: die App zeigt den Vorgang wie bisher
+			componentLog("app").Warn().Err(err).Str("art", kind).Msg("app: zuständige lesen")
+			continue
+		}
+		for _, it := range items {
+			if it["type"] == kind {
+				id, _ := it["id"].(string)
+				it["assignees"] = append([]assignees.Person{}, people[id]...)
+			}
+		}
+	}
+}
+
 // AppWorkAPI: GET /api/app/v1/work – „Meine Vorgänge“ der App. Arten =
 // allowed_types des Geräts ∩ Ansichtsrecht des Benutzers (wie das Widget).
 func (h *Handler) AppWorkAPI(w http.ResponseWriter, r *http.Request) {
@@ -164,6 +189,7 @@ func (h *Handler) AppWorkAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	items := appWorkItems(rows)
 	h.appAddWait(r.Context(), items)
+	h.appAddAssignees(r.Context(), items)
 	terminalJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
@@ -202,9 +228,12 @@ const (
 //	Comment – Kommentar schreiben (nur Ticket, nicht abgeschlossen)
 //	Step    – Checklistenschritt erfassen (nur Wartung, Bearbeiten-Recht oder beteiligt, offen)
 //	Finish  – abschließen (canFinish)
+//	Join    – sich zusätzlich zuständig machen (Recht wie Start, noch nicht zuständig, noch Platz)
+//	Leave   – sich aus den Zuständigen nehmen (Recht wie Start, zuständig)
 type appWorkPerms struct {
 	Access                               appWorkAccess
 	Start, Action, Comment, Step, Finish bool
+	Join, Leave                          bool
 	Closed                               bool // abgeschlossen oder archiviert (nur bei appWorkOK)
 }
 
@@ -277,6 +306,14 @@ func (h *Handler) workCan(r *http.Request, kind, id string) (appWorkPerms, error
 	p.Comment = kind == "ticket" && h.tickets != nil
 	p.Step = kind == "maintenance" && (h.hasPermRec(r, k.EditPerm, ref, id) || involved)
 	p.Finish = h.canFinish(r, k, id)
+	if p.Start {
+		people, err := assignees.List(ctx, h.db, ref, id)
+		if err != nil {
+			return appWorkPerms{}, err
+		}
+		p.Leave = slices.Contains(people, strings.ToLower(u.ID))
+		p.Join = !p.Leave && len(people) < assignees.Max
+	}
 	return p, nil
 }
 
@@ -497,12 +534,14 @@ func (h *Handler) appWorkRespondHint(w http.ResponseWriter, r *http.Request, kin
 		"type": kind, "id": id, "number": "", "title": d.Title, "description": d.Description, "status": d.Status, "priority": d.Priority,
 		"asset": map[string]string{"id": d.AssetID, "name": d.AssetName}, "due": nil,
 		"actions": d.Actions, "history": hist, "updated_at": d.UpdatedAt,
-		"can": map[string]bool{"start": p.Start, "action": p.Action, "comment": p.Comment, "step": p.Step, "finish": p.Finish},
+		"can": map[string]bool{"start": p.Start, "action": p.Action, "comment": p.Comment, "step": p.Step, "finish": p.Finish,
+			"join": p.Join, "leave": p.Leave},
 	}
 	if d.Due != "" {
 		out["due"] = d.Due
 	}
 	h.appAddWait(r.Context(), []map[string]any{out})
+	h.appAddAssignees(r.Context(), []map[string]any{out})
 	if d.Comments != nil {
 		out["comments"] = d.Comments
 	}

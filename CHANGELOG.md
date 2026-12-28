@@ -10,27 +10,87 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.485] – 2026-12-28
-
-### Neu
-- Werkzeuge: Beim Ausbau trägst du die Laufleistung ein, zum Beispiel Betriebsstunden, Stück oder Meter; die Einheiten sind je Art wählbar und lassen sich ergänzen.
-- Hat die Anlage einen Zähler, schlägt das PDH den Wert vor; übernommen wird er nur auf Knopfdruck, geschätzt wird nie.
-- Wechselintervalle nach Laufleistung und nach Tagen gibt es je Art und bei Bedarf je Werkzeug, mit einstellbarer Vorwarnung.
-- Einsatzstellen lassen sich nach Fälligkeit sortieren und filtern, dazu gibt es das Widget „Fällige Werkzeugwechsel“.
-- Die Zuständigen bekommen eine Meldung, wenn ein Wechsel bald fällig oder fällig ist; je Art lässt sich zusätzlich eine Aufgabe einschalten, die sich mit dem Wechsel von selbst erledigt.
-
-## [0.82.484] – 2026-12-28
+## [0.82.488] – 2026-12-28
 
 ### Neu
 - Neuer Bereich „Werkzeuge“: Sägebänder, Sägeblätter, Bohrer, Fräser und Zerspaner haben je eine Akte mit Einsätzen, Schärfungen und Verlauf.
 - Mit „Mehrere anlegen“ kommt eine Papierliste schnell ins PDH: oben die gemeinsamen Angaben, darunter eine Zeile je Werkzeug.
 - Der Assistent „Werkzeugwechsel“ bucht Ausbau und Einbau in einem Schritt, planmäßig oder außerplanmäßig mit Grund und Störung.
+- Beim Ausbau trägst du die Laufleistung ein, zum Beispiel Betriebsstunden, Stück oder Meter; die Einheiten sind je Art wählbar und lassen sich ergänzen.
+- Hat die Anlage einen passenden Zähler, schlägt das PDH einen Mindestwert mit dem Datum der Stände vor; übernommen wird er nur auf Knopfdruck, geschätzt wird nie.
 - „Geschärft zurück“ bucht mehrere Werkzeuge auf einmal; an der Schärfgrenze erscheint ein Hinweis.
+- Wechselintervalle nach Laufleistung und nach Tagen gibt es je Art und bei Bedarf je Werkzeug, mit einstellbarer Vorwarnung.
+- Die Zuständigen bekommen eine Meldung, wenn ein Wechsel bald fällig, fällig oder laut Zähler voraussichtlich fällig ist; je Art lässt sich eine Aufgabe einschalten, die sich mit dem Wechsel von selbst erledigt.
+- Einsatzstellen lassen sich nach Fälligkeit sortieren und filtern.
 - Ausmustern braucht ein eigenes Recht; alle anderen können es mit Grund vorschlagen.
-- Anlagen, Hersteller, Lieferanten und Lagerorte haben einen Reiter „Werkzeuge“, dazu gibt es vier Widgets und die Suche mit Strg+K.
+- Anlagen, Hersteller, Lieferanten und Lagerorte haben einen Reiter „Werkzeuge“, dazu gibt es fünf Widgets und die Suche mit Strg+K.
 
 ### Sicherheit
 - Neue Rechte „Werkzeuge“ (ansehen, Wechsel buchen, Schärfen buchen, ausmustern, anlegen und pflegen, Bereichsadministrator) und „Bereich Werkzeuge anzeigen“, alle auch je Abteilung. Wer bisher Anlagen ansehen, bearbeiten oder verwalten durfte, bekommt die passenden Rechte in derselben Abteilung.
+
+## [0.82.484] – 2026-12-28
+
+### Neu
+- Terminal: Die Anlage lässt sich auf dem Lageplan antippen – bei Störung, Ticket, Stillstand, Rüsten, Zeiterfassung und Formularen; die Liste bleibt daneben erhalten.
+- Lageplan am Terminal: mit zwei Fingern vergrößern, mit einem schieben; kleine Flächen haben einen größeren Tippbereich, und bei mehreren Treffern fragt das Terminal „Welche?“.
+- Benutzer › Stammdaten eines Terminals: einstellbar, ob die Auswahl mit der Liste oder dem Lageplan beginnt, mit welchem Plan, oder ob der Lageplan aus ist.
+- Betriebsmittelausgabe und Material buchen: Auch hier lässt sich die Anlage am Terminal auf dem Lageplan antippen.
+
+### Behoben
+- Terminal: „Mit Benutzer und Passwort“ öffnet die Anmeldung jetzt auch, wenn der Kartenleser funktioniert.
+- Material buchen: Am gekoppelten Terminal lässt sich die Anlage jetzt auswählen; bisher blieb die Auswahl dort leer.
+
+### Sicherheit
+- Ein Terminal bekommt nur die Lagepläne seiner Anlage und darunter, und nur mit gültiger Gerätekopplung; einen Plan darüber zeigt es nur, wenn ihn die Verwaltung für genau diesen Standort ausdrücklich auswählt.
+
+## [0.82.483] – 2026-12-28
+
+### Neu
+- Rechtsquellen: Das PDH schlägt die neue Maschinenverordnung (EU) 2023/1230, die ab 20.01.2027 gilt, das deutsche Durchführungsgesetz und die bisherige Maschinenrichtlinie für ältere Maschinen vor; eigene Einträge und Prüfpflichten bleiben unverändert.
+
+### Behoben
+- Rechtsquellen: Ein mitgeliefertes Gesetz, dessen amtliche Seite keinen Stand nennt, wird nach dem Übernehmen nicht mehr fälschlich als geändert gemeldet; wirkliche Änderungen werden weiter erkannt.
+
+## [0.82.482] – 2026-12-28
+
+### Neu
+- Ein Vorgang mit mehreren Zuständigen erscheint jetzt überall bei jeder zuständigen Person: im Kalender, im Leitstand der Abteilung oder Gruppe, in „Mein Kalender“, in Outlook und in der Vorgangsplanung.
+- Geplante Wartungstermine übernehmen alle Zuständigen des Wartungsplans und geben sie an den Auftrag weiter.
+- PDH-App: Der Server liefert alle Zuständigen, und wer einen Vorgang bearbeiten darf, kann sich selbst dazunehmen oder herausnehmen; die Knöpfe dafür kommen mit einer neuen App-Version.
+
+### Geändert
+- Planer und Kalender: Wechselst du die Person, bleiben die weiteren Zuständigen eingetragen und stehen im Fenster; „niemand“ entfernt alle.
+- Der Planer warnt bei Wartungen, wenn irgendeine zuständige Person abwesend ist oder keine Schicht hat, nicht nur bei der ersten.
+- Wer am Terminal bei „Macht jemand weiter?“ übernimmt, wird zusätzlich zuständig und findet den Vorgang in den eigenen Listen.
+- Hinweise in Teams und über eine Antwort per E-Mail gehen an alle Zuständigen.
+
+### Behoben
+- Kalender, „Besetzen“ an einem geplanten Wartungstermin: „unverändert“ und „niemand“ sind jetzt getrennt; ist die Hauptperson nicht mehr aktiv, entfernt bloßes Speichern oder ein Wechsel der Gruppe niemanden mehr.
+
+### Sicherheit
+- Wartungskalender im Planer: Den Grund einer Abwesenheit (zum Beispiel „Krank“) liest nur noch, wer die Abwesenheiten dieser Abteilung sehen darf, und jede Person bei sich selbst; alle anderen lesen nur „abwesend“.
+- Leitstand ohne Anmeldung: Geplante Wartungstermine nennen dort keine Namen der Zuständigen.
+- Wer sich in der App oder am Terminal zu einem Vorgang dazunimmt oder ihn in der App beginnt, wird im Moment des Speicherns noch einmal geprüft; ist der Vorgang inzwischen abgeschlossen, verschoben oder das Recht entzogen, wird nichts eingetragen.
+
+## [0.82.481] – 2026-12-28
+
+### Neu
+- Designer: Die Schriften Inter und Roboto bringt das PDH jetzt selbst mit. Folien, Infobildschirm und Ausdruck zeigen damit dieselbe Schrift, auch ohne Internet und mit türkischen, rumänischen und mazedonischen Buchstaben.
+- Design › Import: Folien, Bausteine und Formatvorlagen als Designpaket aus einem anderen PDH übernehmen. Eine übernommene Folie bleibt ausgeschaltet, bis du sie einschaltest.
+- Design › Import: eigene Schriften als TrueType-Datei einlesen und nach dem Lesen der Lizenz freischalten.
+- Folien gestalten: „Datei“ › „Als Designpaket herunterladen“ speichert die Folie samt Bildern als Datei.
+- Formulare, Protokolle und Scheine: Die Schriftart ist je Text und je Tabelle wählbar.
+
+### Behoben
+- Eine Schriftart, die nur für ein einzelnes Textfeld einer Folie gewählt war, erschien auf dem Infobildschirm nicht.
+- Folien gestalten: Text ohne eigene Farbe war auf der Zeichenfläche dunkel auf dunkel. Er steht jetzt wie auf dem Infobildschirm da.
+- Ausdrucke: „✓“ erschien als „x“ und „✗“ als „?“. Haken, Kreuze und Ankreuzkästchen stehen jetzt richtig da, auch in Inventur- und Schichtplan-Ausdrucken.
+
+### Sicherheit
+- Das PDH prüft Designpakete und Schriften beim Einlesen am Inhalt: feste Obergrenzen, keine Verweise nach außen, keine Skripte. Gespeichert wird nur der geprüfte Teil.
+- Ein heruntergeladenes Designpaket enthält keine ausgeblendeten Objekte und keine Daten, die du selbst nicht sehen darfst. Fehlt deshalb etwas, nennt das PDH vorher die Zahl der Objekte.
+- Folien gestalten: Auch bei Listen und Statistiken prüft das PDH beim Speichern, ob du die gewählten Anlagen und Projekte sehen darfst. Ein Objekt mit Daten, die du nicht sehen darfst, lässt sich nicht kopieren.
+- Schriften, Bausteine und Formatvorlagen für alle liest nur ein, wer „Design-Administrator“ in allen Abteilungen ist.
 
 ## [0.82.480] – 2026-12-28
 

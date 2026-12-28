@@ -39,6 +39,8 @@ const (
 	appOpComment = "comment"
 	appOpStep    = "step"
 	appOpFinish  = "finish"
+	appOpJoin    = "join"
+	appOpLeave   = "leave"
 )
 
 // appBase: der Stand des Vorgangs, auf dem ein Schritt aus der App beruht.
@@ -201,6 +203,9 @@ func appMergeText(op string, body []byte) (string, error) {
 // appWorkMerge führt einen Schritt mit base zusammen. false: keine Abweichung,
 // der Weg läuft wie in Paket 2 weiter. true: beantwortet (Hinweis, 403, 422 oder 503).
 func (h *Handler) appWorkMerge(w http.ResponseWriter, r *http.Request, op, kind, id string, p appWorkPerms, base *appBase, body []byte) bool {
+	if op == appOpJoin || op == appOpLeave { // hängt nicht am Status; abgeschlossen meldet appWorkWrite (409)
+		return false
+	}
 	ctx := r.Context()
 	k := completionKinds[kind]
 	var title, status string
@@ -335,6 +340,9 @@ func (h *Handler) appClosedMayAppend(r *http.Request, op, kind, id string) bool 
 // gespeichert“; wurde der Punkt damals gespeichert, gibt es keinen Hinweis, auch wenn
 // der Vorgang inzwischen geschlossen ist.
 func (h *Handler) appReplayHint(r *http.Request, op, kind, id string) string {
+	if op == appOpJoin || op == appOpLeave { // schreiben keinen Hinweis
+		return ""
+	}
 	ctx := r.Context()
 	if op == appOpStep {
 		if typ, _ := appStepResult(r); typ != appResultStepSkipped {
