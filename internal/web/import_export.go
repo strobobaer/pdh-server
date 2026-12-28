@@ -75,6 +75,7 @@ var exportKindOptions = []KindOption{
 	{"opcua", "OPC UA"},
 	{"modbus", "Modbus TCP"},
 	{"efficio", "Efficio-CSV (Energiedaten)"},
+	{"fuhrpark", "Fuhrpark-CSV (Energiedaten)"},
 }
 
 var importKindFields = map[string][]string{
@@ -111,6 +112,9 @@ var exportKindFields = map[string][]string{
 	// Efficio-CSV (Energiedaten): export_efficio.go
 	"efficio": {"run_minutes", "interval_minutes", "value_mode", "file_days", "retention_days", "file_prefix", "time_format", "time_base", "decimal_comma", "has_header", "encoding",
 		"target", "drive_id", "drive_folder", "ftp_host", "ftp_port", "ftp_username", "ftp_password", "ftp_folder", "ftp_tls", "sftp_auth", "sftp_key", "sftp_host_key", "filter_infra_ids", "filter_meter_keys"},
+	// Tägliche Datei der Fahrzeuge für das Energiemanagement: export_fuhrpark.go
+	"fuhrpark": {"retention_days", "file_prefix", "time_format", "time_base", "decimal_comma", "has_header", "encoding", fleetDeptField,
+		"target", "drive_id", "drive_folder", "ftp_host", "ftp_port", "ftp_username", "ftp_password", "ftp_folder", "ftp_tls", "sftp_auth", "sftp_key", "sftp_host_key"},
 }
 
 var booleanConfigFields = map[string]bool{
@@ -176,7 +180,9 @@ type ConnectionsPageData struct {
 	EfficioDrives  []KindOption       // Netzlaufwerke für „Import & Export“ (Ablage des Efficio-Exports)
 	EfficioDefault energie.Settings   // Vorgaben für neue Efficio-Exporte (Energiedaten → Einstellungen)
 	EfficioChoices []int
-	EfficioInfra   string // Anlagen-ID → Pfad als JSON (Anlagenfilter im Formular)
+	EfficioInfra   string       // Anlagen-ID → Pfad als JSON (Anlagenfilter im Formular)
+	FleetDepts     []KindOption // Abteilungen für „Nur Abteilung“ (Fuhrpark)
+	FleetAll       bool         // darf den Fuhrpark-Export für alle Abteilungen einrichten
 	Notice         string
 }
 
@@ -256,6 +262,7 @@ func (h *Handler) connectionsPage(w http.ResponseWriter, r *http.Request, direct
 			data.EfficioDrives = h.efficioDriveOptions(r.Context())
 			data.EfficioDefault, data.EfficioChoices = energie.DefaultSettings(), energie.MinuteChoices
 			data.EfficioInfra = h.efficioInfraJSON(r.Context(), conns)
+			data.FleetDepts, data.FleetAll = h.fleetDeptOptions(r, fleetStoredDepts(conns))
 			if st := h.energyStore(); st != nil {
 				data.EfficioDefault, _ = st.Settings(r.Context())
 			}
@@ -400,7 +407,11 @@ func (h *Handler) createConnection(w http.ResponseWriter, r *http.Request, direc
 		http.Redirect(w, r, base+"?notice="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
 	}
-	if err := h.validateEfficio(r.Context(), kind, config); err != nil {
+	err = h.validateEfficio(r.Context(), kind, config)
+	if err == nil {
+		err = h.fleetSaveError(r, "", kind, config)
+	}
+	if err != nil {
 		http.Redirect(w, r, base+"?notice="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
 	}
@@ -480,7 +491,11 @@ func (h *Handler) editConnection(w http.ResponseWriter, r *http.Request, directi
 		}
 		return
 	}
-	if err := h.validateEfficio(r.Context(), kind, config); err != nil {
+	err := h.validateEfficio(r.Context(), kind, config)
+	if err == nil {
+		err = h.fleetSaveError(r, id, kind, config)
+	}
+	if err != nil {
 		if r.FormValue("return_to") == "detail" {
 			http.Redirect(w, r, connectionBackPath(direction, id, "overview", "", err.Error()), http.StatusSeeOther)
 		} else {
@@ -555,6 +570,10 @@ func (h *Handler) deleteConnection(w http.ResponseWriter, r *http.Request, direc
 		return
 	}
 	id := chi.URLParam(r, "id")
+	if direction == "export" && !h.fleetConnAllowed(r, "export.write", id) {
+		http.Error(w, fleetDenied, http.StatusForbidden)
+		return
+	}
 	if direction == "import" {
 		if h.isCalcConnection(r.Context(), id) {
 			http.Redirect(w, r, base+"?notice="+url.QueryEscape(errCalcBuiltin), http.StatusSeeOther)
@@ -598,6 +617,10 @@ func (h *Handler) toggleConnection(w http.ResponseWriter, r *http.Request, direc
 		return
 	}
 	id := chi.URLParam(r, "id")
+	if direction == "export" && !h.fleetConnAllowed(r, "export.write", id) {
+		http.Error(w, fleetDenied, http.StatusForbidden)
+		return
+	}
 	if h.isCalcConnection(r.Context(), id) {
 		http.Error(w, errCalcBuiltin, http.StatusBadRequest)
 		return

@@ -31,6 +31,7 @@ var connFieldLabels = map[string]string{
 	"int_broker_username": "Broker-Benutzer", "int_broker_password": "Broker-Passwort", "int_max_clients": "Max. Clients",
 	"int_persistence_enabled": "Speichern", "int_retain_enabled": "Retain", "int_tls_cert_path": "TLS-Zertifikat",
 	"int_tls_key_path": "TLS-Schlüssel", "int_topic_filter": "Topic-Filter", "int_qos": "QoS",
+	fleetDeptField:    "Nur Abteilung",
 	"int_public_host": "Name des Brokers", "int_tls_port": "TLS-Port (mqtts)",
 	"url": "URL", "method": "Methode", "poll_interval_minutes": "Abruf-Intervall (Min.)",
 	"base_url": "Basis-URL", "auth_method": "Anmeldung", "bearer_token": "Bearer-Token", "api_key_header": "API-Key-Header", "api_key_value": "API-Key",
@@ -143,6 +144,12 @@ func connectionTools(direction, kind, id string, config map[string]string) []con
 		return []connTool{
 			{base + "efficio", "ti-files", "Dateien & Protokoll", "Erzeugte Dateien herunterladen, Läufe ansehen, Verbindung testen, jetzt exportieren"},
 			{"/energy/meters", "ti-gauge", "Messstellen", "Welche Messstellen exportiert werden"},
+		}
+	}
+	if direction == "export" && kind == fleetKind {
+		return []connTool{
+			{base + "efficio", "ti-files", "Dateien & Protokoll", "Tagesdateien herunterladen, Kennungen ändern, Läufe ansehen, Verbindung testen, jetzt exportieren"},
+			{equipmentReadingsURL, "ti-list-numbers", "Erfasste Werte", "Eingetragene Zählerstände und Tankungen der Geräte und Fahrzeuge"},
 		}
 	}
 	if direction == "export" {
@@ -258,7 +265,7 @@ func (h *Handler) connectionDetailPage(w http.ResponseWriter, r *http.Request, d
 			v = "•••••• (gesetzt)"
 		case booleanConfigFields[f]:
 			v = map[string]string{"true": "ja", "false": "nein"}[v]
-		case kind == efficioKind:
+		case fileExportKind(kind):
 			v = h.efficioDisplay(ctx, f, v)
 		case f == "template_id":
 			tpl := h.resolveExportTemplate(ctx, kind, v)
@@ -343,6 +350,13 @@ func (h *Handler) connectionDetailPage(w http.ResponseWriter, r *http.Request, d
 				}
 				d.Background = append(d.Background, connConfigRow{"Efficio-Export", "alle " + strconv.Itoa(int(ec.RunEvery/time.Minute)) + " Min. – " + st})
 			}
+		}
+		if kind == fleetKind {
+			st := "angehalten (Verbindung deaktiviert)"
+			if enabled {
+				st = "läuft"
+			}
+			d.Background = append(d.Background, connConfigRow{"Fuhrpark-Export", "eine Datei je Tag – " + st})
 		}
 		if h.exportCron != nil {
 			if next, ok := h.exportCron.Next(id); ok {

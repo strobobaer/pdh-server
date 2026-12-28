@@ -38,7 +38,7 @@ func (h *Handler) buildCopilotConn(ctx context.Context, r *http.Request, directi
 		return nil, errCopilotConnGone
 	}
 	return &copilotConn{Direction: direction, ID: id, Kind: kind, Name: name, Enabled: enabled, Config: config,
-		CanWrite:   h.canConnectionWrite(r, direction) && !(direction == "export" && kind == efficioKind),
+		CanWrite:   h.canConnectionWrite(r, direction) && !(direction == "export" && fileExportKind(kind)),
 		CanExecute: h.canConnectionExecute(r, direction),
 		Allow:      h.assetGuardFor(r, direction+".write")}, nil
 }

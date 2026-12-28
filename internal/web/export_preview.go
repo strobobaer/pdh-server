@@ -33,7 +33,7 @@ import (
 
 func exportableKind(kind string) bool {
 	switch kind {
-	case "excel", "csv", "pdf", "sqlite", "mysql", "mssql", "opcua", "modbus", efficioKind:
+	case "excel", "csv", "pdf", "sqlite", "mysql", "mssql", "opcua", "modbus", efficioKind, fleetKind:
 		return true
 	default:
 		return false
@@ -60,6 +60,8 @@ func exportKindLabel(kind string) string {
 		return "Modbus TCP"
 	case efficioKind:
 		return "Efficio-CSV"
+	case fleetKind:
+		return "Fuhrpark-CSV"
 	default:
 		return kind
 	}
@@ -118,7 +120,7 @@ func exportDestinationLabel(kind string, config map[string]string) string {
 		return strings.TrimSpace(config["endpoint_url"])
 	case "modbus":
 		return strings.TrimSpace(config["host"]) + ":" + firstNonEmpty(strings.TrimSpace(config["port"]), "502")
-	case efficioKind:
+	case efficioKind, fleetKind:
 		return efficioTargetLabel(config)
 	default:
 		return ""
@@ -139,7 +141,7 @@ func (h *Handler) ExportPreviewPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Verbindung nicht gefunden", http.StatusNotFound)
 		return
 	}
-	if kind == efficioKind { // keine Feldzuordnung: die Messstellen stehen unter Energiedaten
+	if fileExportKind(kind) { // keine Feldzuordnung: Messstellen bzw. Geräte stehen in den Energiedaten und Betriebsmitteln
 		http.Redirect(w, r, "/export/connections/"+id+"/efficio", http.StatusSeeOther)
 		return
 	}
@@ -186,6 +188,10 @@ func (h *Handler) ExportRunWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := chi.URLParam(r, "id")
+	if !h.fleetConnAllowed(r, "export.write", id) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
 	base := "/export/connections/" + id + "/preview"
 
 	count, _, err := h.runExport(r.Context(), id)
@@ -213,7 +219,7 @@ func (h *Handler) runExport(ctx context.Context, id string) (int, string, error)
 		return 0, "", err
 	}
 
-	if kind == efficioKind {
+	if fileExportKind(kind) {
 		res, err := h.efficioRun(ctx, id)
 		return res.Rows, efficioTargetLabel(config), err
 	}

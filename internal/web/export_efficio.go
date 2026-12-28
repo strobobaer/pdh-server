@@ -143,27 +143,8 @@ func efficioConfig(id string, cfg map[string]string, drive func(id string) (*net
 	if err = energie.CheckRetentionDays(c.RetentionDays); err != nil {
 		return c, err
 	}
-	if c.Prefix = strings.TrimSpace(cfg["file_prefix"]); c.Prefix == "" {
-		c.Prefix = "efficio"
-	}
-	if err = energie.CheckPrefix(c.Prefix); err != nil {
+	if err = fileExportFormat(cfg, &c, efficioKind); err != nil {
 		return c, err
-	}
-	tf, err := efficioChoice(cfg, "time_format", "dmy", "dmy", "iso")
-	if err != nil {
-		return c, err
-	}
-	tb, err := efficioChoice(cfg, "time_base", energie.TimeBaseLocal, energie.TimeBaseLocal, energie.TimeBaseUTC, energie.TimeBaseOffset)
-	if err != nil {
-		return c, err
-	}
-	enc, err := efficioChoice(cfg, "encoding", "utf-8", "utf-8", "windows-1252")
-	if err != nil {
-		return c, err
-	}
-	c.CSV = energie.CSVOptions{
-		TimeFormat: tf, TimeBase: tb, DecimalComma: efficioBool(cfg, "decimal_comma", true),
-		Header: efficioBool(cfg, "has_header", true), Encoding: enc, Loc: time.Local,
 	}
 	for _, k := range efficioList(cfg["filter_infra_ids"], ",;\r\n\t ") {
 		if !meterUUIDRe.MatchString(k) {
@@ -173,37 +154,71 @@ func efficioConfig(id string, cfg map[string]string, drive func(id string) (*net
 	}
 	c.MeterKeys = efficioList(cfg["filter_meter_keys"], ";\r\n")
 
+	c.Target, err = fileExportTarget(cfg, drive)
+	return c, err
+}
+
+// fileExportFormat: Dateiname und CSV-Format, gemeinsam für Efficio und Fuhrpark. prefix: Vorgabe für den Dateinamen.
+func fileExportFormat(cfg map[string]string, c *energie.ExportConfig, prefix string) error {
+	if c.Prefix = strings.TrimSpace(cfg["file_prefix"]); c.Prefix == "" {
+		c.Prefix = prefix
+	}
+	if err := energie.CheckPrefix(c.Prefix); err != nil {
+		return err
+	}
+	tf, err := efficioChoice(cfg, "time_format", "dmy", "dmy", "iso")
+	if err != nil {
+		return err
+	}
+	tb, err := efficioChoice(cfg, "time_base", energie.TimeBaseLocal, energie.TimeBaseLocal, energie.TimeBaseUTC, energie.TimeBaseOffset)
+	if err != nil {
+		return err
+	}
+	enc, err := efficioChoice(cfg, "encoding", "utf-8", "utf-8", "windows-1252")
+	if err != nil {
+		return err
+	}
+	c.CSV = energie.CSVOptions{
+		TimeFormat: tf, TimeBase: tb, DecimalComma: efficioBool(cfg, "decimal_comma", true),
+		Header: efficioBool(cfg, "has_header", true), Encoding: enc, Loc: time.Local,
+	}
+	return nil
+}
+
+// fileExportTarget: die Ablage, gemeinsam für Efficio und Fuhrpark. drive liefert ein Netzlaufwerk (darf nil
+// sein, solange die Ablage nicht „drive“ ist).
+func fileExportTarget(cfg map[string]string, drive func(id string) (*networkDrive, error)) (energie.Target, error) {
 	target, err := efficioChoice(cfg, "target", "pickup", "pickup", "drive", "ftp", "sftp")
 	if err != nil {
-		return c, err
+		return nil, err
 	}
 	switch target {
 	case "pickup":
-		c.Target = energie.PickupTarget{}
+		return energie.PickupTarget{}, nil
 	case "drive":
 		did := strings.TrimSpace(cfg["drive_id"])
 		if did == "" {
-			return c, errors.New("Bitte ein Netzlaufwerk wählen.")
+			return nil, errors.New("Bitte ein Netzlaufwerk wählen.")
 		}
 		sub, err := efficioSubfolder(cfg["drive_folder"], "Der Ordner auf dem Laufwerk", true)
 		if err != nil {
-			return c, err
+			return nil, err
 		}
 		if drive == nil {
-			return c, errors.New("Netzlaufwerke sind hier nicht verfügbar.")
+			return nil, errors.New("Netzlaufwerke sind hier nicht verfügbar.")
 		}
 		d, err := drive(did)
 		if err != nil || d == nil {
-			return c, errors.New("Das gewählte Netzlaufwerk gibt es nicht (mehr).")
+			return nil, errors.New("Das gewählte Netzlaufwerk gibt es nicht (mehr).")
 		}
 		if !d.UseImportExport {
-			return c, fmt.Errorf("Das Laufwerk „%s“ ist nicht für „Import & Export“ freigegeben.", d.Name)
+			return nil, fmt.Errorf("Das Laufwerk „%s“ ist nicht für „Import & Export“ freigegeben.", d.Name)
 		}
-		c.Target = energie.DirTarget{Dir: filepath.Join(d.Path(), filepath.FromSlash(sub))}
+		return energie.DirTarget{Dir: filepath.Join(d.Path(), filepath.FromSlash(sub))}, nil
 	case "ftp", "sftp":
 		host := strings.TrimSpace(cfg["ftp_host"])
 		if host == "" {
-			return c, fmt.Errorf("Bei %s fehlt der Server.", strings.ToUpper(target))
+			return nil, fmt.Errorf("Bei %s fehlt der Server.", strings.ToUpper(target))
 		}
 		def := 21
 		if target == "sftp" {
@@ -211,36 +226,35 @@ func efficioConfig(id string, cfg map[string]string, drive func(id string) (*net
 		}
 		port, err := efficioNumber(cfg, "ftp_port", def, "Port")
 		if err != nil {
-			return c, err
+			return nil, err
 		}
 		if port < 1 || port > 65535 {
-			return c, errors.New("Der Port muss zwischen 1 und 65535 liegen.")
+			return nil, errors.New("Der Port muss zwischen 1 und 65535 liegen.")
 		}
 		folder, err := efficioSubfolder(cfg["ftp_folder"], "Der Zielordner", false)
 		if err != nil {
-			return c, err
+			return nil, err
 		}
 		user, pass := strings.TrimSpace(cfg["ftp_username"]), cfg["ftp_password"]
 		if target == "ftp" {
-			c.Target = energie.FTPTarget{Host: host, Port: port, User: user, Password: pass, Folder: folder, ExplicitTLS: efficioBool(cfg, "ftp_tls", false)}
-			break
+			return energie.FTPTarget{Host: host, Port: port, User: user, Password: pass, Folder: folder, ExplicitTLS: efficioBool(cfg, "ftp_tls", false)}, nil
 		}
 		fp := strings.TrimSpace(cfg["sftp_host_key"])
 		if fp != "" && !efficioFPRe.MatchString(fp) {
-			return c, errors.New("Der Fingerabdruck muss so aussehen: SHA256:… (wie ihn „Verbindung testen“ anzeigt).")
+			return nil, errors.New("Der Fingerabdruck muss so aussehen: SHA256:… (wie ihn „Verbindung testen“ anzeigt).")
 		}
 		auth, err := efficioChoice(cfg, "sftp_auth", "password", "password", "key")
 		if err != nil {
-			return c, err
+			return nil, err
 		}
 		st := energie.SFTPTarget{Host: host, Port: port, User: user, Password: pass, Folder: folder, HostKey: fp}
 		if auth == "key" {
 			// nur der Schlüssel zählt – ein noch gespeichertes Kennwort wird nicht gesendet
 			st.KeyAuth, st.PrivateKey, st.Password = true, cfg["sftp_key"], ""
 		}
-		c.Target = st
+		return st, nil
 	}
-	return c, nil
+	return nil, errors.New("Ungültige Ablage.")
 }
 
 // efficioTargetLabel: die Ablage in Worten (für Übersicht und Fehlermeldungen).
@@ -274,12 +288,12 @@ func (h *Handler) efficioDriveLookup(ctx context.Context) func(string) (*network
 	return func(id string) (*networkDrive, error) { return h.loadDrive(ctx, id) }
 }
 
-// validateEfficio prüft beim Anlegen und Bearbeiten die Einstellungen einer Efficio-Verbindung.
+// validateEfficio prüft beim Anlegen und Bearbeiten die Einstellungen einer Efficio- oder Fuhrpark-Verbindung.
 func (h *Handler) validateEfficio(ctx context.Context, kind string, config map[string]string) error {
-	if kind != efficioKind {
+	if !fileExportKind(kind) {
 		return nil
 	}
-	_, err := efficioConfig("", config, h.efficioDriveLookup(ctx))
+	_, err := h.fileExportConfig(ctx, "", kind, config)
 	return err
 }
 
@@ -303,26 +317,36 @@ func efficioWarnOnce(id string, err error) {
 	}
 	efficioWarned.msg[id] = msg
 	if err != nil {
-		componentLog("energiedaten").Warn().Str("verbindung", id).Msg("efficio-export übersprungen: " + msg)
+		componentLog("energiedaten").Warn().Str("verbindung", id).Msg("export übersprungen: " + msg)
 	}
 }
 
-// efficioConfigs liefert die Einrichtung aller aktiven Efficio-Exporte (für den Takt).
+// efficioConfigs liefert die Einrichtung aller aktiven Efficio-Exporte (für die Neurechnung; Tagesdateien hängen
+// nicht an Messstellen).
 // Eine ungültige Einrichtung überspringt nur diesen Export.
 func (h *Handler) efficioConfigs(ctx context.Context) ([]energie.ExportConfig, error) {
-	rows, err := h.db.Query(ctx, `SELECT id::text, config FROM import_export_connections
-		WHERE direction = 'export' AND kind = 'efficio' AND enabled`)
+	return h.fileExportConfigs(ctx, efficioKind)
+}
+
+// allFileExportConfigs: Efficio- und Fuhrpark-Exporte für den Takt.
+func (h *Handler) allFileExportConfigs(ctx context.Context) ([]energie.ExportConfig, error) {
+	return h.fileExportConfigs(ctx, efficioKind, fleetKind)
+}
+
+func (h *Handler) fileExportConfigs(ctx context.Context, kinds ...string) ([]energie.ExportConfig, error) {
+	rows, err := h.db.Query(ctx, `SELECT id::text, kind, config FROM import_export_connections
+		WHERE direction = 'export' AND kind = ANY($1::text[]) AND enabled`, kinds)
 	if err != nil {
 		return nil, err
 	}
 	type item struct {
-		id  string
-		raw []byte
+		id, kind string
+		raw      []byte
 	}
 	var items []item
 	for rows.Next() {
 		var it item
-		if err := rows.Scan(&it.id, &it.raw); err != nil {
+		if err := rows.Scan(&it.id, &it.kind, &it.raw); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -339,7 +363,7 @@ func (h *Handler) efficioConfigs(ctx context.Context) ([]energie.ExportConfig, e
 			efficioWarnOnce(it.id, errors.New("Kennwort nicht lesbar"))
 			continue
 		}
-		c, err := efficioConfig(it.id, cfg, h.efficioDriveLookup(ctx))
+		c, err := h.fileExportConfig(ctx, it.id, it.kind, cfg)
 		if err != nil {
 			efficioWarnOnce(it.id, err)
 			continue
@@ -350,22 +374,22 @@ func (h *Handler) efficioConfigs(ctx context.Context) ([]energie.ExportConfig, e
 	return out, nil
 }
 
-// efficioRow liest eine Efficio-Verbindung samt entschlüsselter Konfiguration.
-func (h *Handler) efficioRow(ctx context.Context, id string) (name string, enabled bool, cfg map[string]string, err error) {
+// efficioRow liest eine Efficio- oder Fuhrpark-Verbindung samt entschlüsselter Konfiguration.
+func (h *Handler) efficioRow(ctx context.Context, id string) (name, kind string, enabled bool, cfg map[string]string, err error) {
 	if !meterUUIDRe.MatchString(id) {
-		return "", false, nil, errNotEfficio
+		return "", "", false, nil, errNotEfficio
 	}
-	name, kind, enabled, cfg, err := h.connectionRow(ctx, id, "export")
+	name, kind, enabled, cfg, err = h.connectionRow(ctx, id, "export")
 	if err != nil {
-		return name, enabled, cfg, err
+		return name, kind, enabled, cfg, err
 	}
-	if kind != efficioKind {
-		return "", false, nil, errNotEfficio
+	if !fileExportKind(kind) {
+		return "", "", false, nil, errNotEfficio
 	}
-	return name, enabled, cfg, nil
+	return name, kind, enabled, cfg, nil
 }
 
-var errNotEfficio = errors.New("Das ist keine Efficio-Verbindung.")
+var errNotEfficio = errors.New("Das ist kein Export von Energiedaten.")
 
 // efficioExporter: Exporter für Läufe von Hand. Er ruht nur auf dem Spiegel
 // (Wartungssperre betrifft nur den Takt).
@@ -379,20 +403,23 @@ func (h *Handler) efficioRun(ctx context.Context, id string) (energie.RunResult,
 	if h.energyStore() == nil {
 		return energie.RunResult{}, errors.New("keine Datenbank")
 	}
-	_, _, cfg, err := h.efficioRow(ctx, id)
+	_, kind, _, cfg, err := h.efficioRow(ctx, id)
 	if err != nil {
 		return energie.RunResult{}, err
 	}
-	ec, err := efficioConfig(id, cfg, h.efficioDriveLookup(ctx))
+	ec, err := h.fileExportConfig(ctx, id, kind, cfg)
 	if err != nil {
 		return energie.RunResult{}, err
 	}
 	return h.efficioExporter().Run(ctx, ec)
 }
 
-func efficioSummary(res energie.RunResult) string {
+func efficioSummary(kind string, res energie.RunResult) string {
 	switch res.Result {
 	case "nothing":
+		if kind == fleetKind {
+			return "Nichts zu tun: Alle Dateien sind auf dem neuesten Stand. Ohne Werte an einem Tag entsteht keine Datei."
+		}
 		return "Nichts zu tun: Es ist kein neues Intervall fällig."
 	case "partial":
 		return fmt.Sprintf("Lauf beendet: %d Zeilen, %d Datei(en) zugestellt – für %d Werte fehlte ein Messwert (siehe Protokoll).", res.Rows, res.Delivered, res.Missing)
@@ -401,12 +428,13 @@ func efficioSummary(res energie.RunResult) string {
 }
 
 // efficioCan: export.read bzw. export.write für diese Verbindung (mit Abteilungsebene;
-// Verbindungen haben keine eigene Abteilung, dann zählt das Recht überall).
+// Verbindungen haben keine eigene Abteilung, dann zählt das Recht überall). Beim Fuhrpark
+// zählt zusätzlich die eingestellte Abteilung (export_fuhrpark.go).
 func (h *Handler) efficioCan(r *http.Request, perm, id string) bool {
 	if h.hasPermHook != nil {
-		return h.hasPermHook(r, perm)
+		return h.hasPermHook(r, perm) && h.fleetConnAllowed(r, perm, id)
 	}
-	return h.hasPermRec(r, perm, "export_connection", id)
+	return h.hasPermRec(r, perm, "export_connection", id) && h.fleetConnAllowed(r, perm, id)
 }
 
 // ── Seite „Dateien & Protokoll“ ─────────────────────────────
@@ -440,6 +468,9 @@ type EfficioPageData struct {
 	Fingerprint               string // gesehener SFTP-Fingerabdruck, zur Bestätigung
 	FingerprintChange         bool   // ein bestätigter Fingerabdruck war schon gespeichert
 	IsSFTP                    bool
+	Fleet                     bool // Export „Fuhrpark“: Tagesdateien und Kennungen
+	KindLabel                 string
+	Keys                      []fleetKeyRow
 }
 
 func efficioBytes(n int) string {
@@ -469,7 +500,7 @@ func (h *Handler) EfficioPage(w http.ResponseWriter, r *http.Request) {
 // efficioPageData stellt die Seite zusammen; status != 0: Fehlerstatus statt Seite.
 func (h *Handler) efficioPageData(r *http.Request, id string) (EfficioPageData, int) {
 	ctx := r.Context()
-	name, enabled, cfg, err := h.efficioRow(ctx, id)
+	name, kind, enabled, cfg, err := h.efficioRow(ctx, id)
 	var secretErr *connSecretError
 	if errors.As(err, &secretErr) {
 		err = nil
@@ -484,6 +515,7 @@ func (h *Handler) efficioPageData(r *http.Request, id string) (EfficioPageData, 
 		ID: id, Name: name, Enabled: enabled, Mirror: h.Mirror().On,
 		CanWrite: h.efficioCan(r, "export.write", chi.URLParam(r, "id")),
 		Notice:   q.Get("notice"), Err: q.Get("err"), IsSFTP: cfg["target"] == "sftp",
+		Fleet: kind == fleetKind, KindLabel: exportKindLabel(kind),
 	}
 	if secretErr != nil {
 		d.Err = secretErr.Error()
@@ -501,16 +533,23 @@ func (h *Handler) efficioPageData(r *http.Request, id string) (EfficioPageData, 
 			}
 		}
 	}
-	ec, cerr := efficioConfig(id, cfg, h.efficioDriveLookup(ctx))
-	if cerr != nil {
+	ec, cerr := h.fileExportConfig(ctx, id, kind, cfg)
+	switch {
+	case cerr != nil:
 		d.ConfigErr = cerr.Error()
-	} else {
+	case d.Fleet:
+		d.Settings = h.fleetSettings(ctx, cfg, ec)
+		if d.Keys, err = h.fleetKeyRows(ctx, strings.TrimSpace(cfg[fleetDeptField])); err != nil {
+			componentLog("energiedaten").Error().Err(err).Msg("fuhrpark-export: kennungen laden")
+			d.Err = "Die Kennungen konnten nicht geladen werden."
+		}
+	default:
 		d.Settings = h.efficioSettings(ctx, ec)
 	}
 	pickup := cfg["target"] == "" || cfg["target"] == "pickup"
 
 	rows, err := h.db.Query(ctx, `SELECT id::text, name, period_start, period_end, rows, octet_length(content),
-			version, delivered_version, delivered_at, last_error, updated_at
+			version, delivered_version, delivered_at, last_error, updated_at, day, fetched_at IS NOT NULL
 		FROM energy_export_files WHERE connection_id = $1::uuid ORDER BY period_start DESC, name DESC LIMIT 100`, id)
 	if err != nil {
 		componentLog("energiedaten").Error().Err(err).Msg("efficio: dateien laden")
@@ -520,18 +559,23 @@ func (h *Handler) efficioPageData(r *http.Request, id string) (EfficioPageData, 
 			var f EfficioFileView
 			var ps, pe, upd time.Time
 			var size, ver, dver int
-			var dat *time.Time
+			var dat, day *time.Time
 			var lerr string
-			if err := rows.Scan(&f.ID, &f.Name, &ps, &pe, &f.Rows, &size, &ver, &dver, &dat, &lerr, &upd); err != nil {
+			var fetched bool
+			if err := rows.Scan(&f.ID, &f.Name, &ps, &pe, &f.Rows, &size, &ver, &dver, &dat, &lerr, &upd, &day, &fetched); err != nil {
 				continue
 			}
 			f.Size, f.Updated = efficioBytes(size), upd.Local().Format("02.01.2006 15:04")
-			if pe.After(ps) {
+			if day != nil {
+				f.Period = day.Format("02.01.2006")
+			} else if pe.After(ps) {
 				f.Period = ps.Local().Format("02.01.2006 15:04") + " – " + pe.Local().Format("02.01.2006 15:04")
 			} else {
 				f.Period = ps.Local().Format("02.01.2006 15:04")
 			}
 			switch {
+			case pickup && day != nil && ver > 1 && !fetched:
+				f.Delivery = "geändert – zum Abholen bereit"
 			case pickup:
 				f.Delivery = "zum Abholen bereit"
 			case dver >= ver && dat != nil:
@@ -650,6 +694,11 @@ func (h *Handler) efficioSettings(ctx context.Context, ec energie.ExportConfig) 
 	return rows
 }
 
+func (h *Handler) connKind(ctx context.Context, id string) (kind string) {
+	_ = h.db.QueryRow(ctx, `SELECT kind FROM import_export_connections WHERE id = $1::uuid`, id).Scan(&kind)
+	return kind
+}
+
 // EfficioRunWeb: POST /export/connections/{id}/efficio/run-web – Jetzt exportieren.
 func (h *Handler) EfficioRunWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.efficioCan(r, "export.write", chi.URLParam(r, "id")) {
@@ -672,7 +721,7 @@ func (h *Handler) EfficioRunWeb(w http.ResponseWriter, r *http.Request) {
 		componentLog("energiedaten").Warn().Str("verbindung", id).Err(err).Msg("efficio: lauf von hand")
 		http.Redirect(w, r, back+"err="+url.QueryEscape("Der Lauf ist fehlgeschlagen: "+err.Error()), http.StatusSeeOther)
 	default:
-		http.Redirect(w, r, back+"notice="+url.QueryEscape(efficioSummary(res)), http.StatusSeeOther)
+		http.Redirect(w, r, back+"notice="+url.QueryEscape(efficioSummary(h.connKind(ctx, id), res)), http.StatusSeeOther)
 	}
 }
 
@@ -692,7 +741,7 @@ func (h *Handler) EfficioTestWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
 	defer cancel()
-	_, _, cfg, err := h.efficioRow(ctx, id)
+	_, kind, _, cfg, err := h.efficioRow(ctx, id)
 	if errors.Is(err, errNotEfficio) {
 		http.NotFound(w, r)
 		return
@@ -711,7 +760,7 @@ func (h *Handler) EfficioTestWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		cfg["sftp_host_key"] = confirm
 	}
-	ec, err := efficioConfig(id, cfg, h.efficioDriveLookup(ctx))
+	ec, err := h.fileExportConfig(ctx, id, kind, cfg)
 	if err != nil {
 		http.Redirect(w, r, back+"err="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
@@ -753,7 +802,7 @@ func (h *Handler) EfficioKeyWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	_, _, cfg, err := h.efficioRow(ctx, id)
+	_, _, _, cfg, err := h.efficioRow(ctx, id)
 	if errors.Is(err, errNotEfficio) {
 		http.NotFound(w, r)
 		return
@@ -796,7 +845,7 @@ func (h *Handler) efficioSaveKey(ctx context.Context, id, priv string) error {
 		return err
 	}
 	var raw []byte
-	if err := h.db.QueryRow(ctx, `SELECT config FROM import_export_connections WHERE id = $1::uuid AND direction = 'export' AND kind = 'efficio'`, id).Scan(&raw); err != nil {
+	if err := h.db.QueryRow(ctx, `SELECT config FROM import_export_connections WHERE id = $1::uuid AND direction = 'export' AND kind = ANY($2::text[])`, id, []string{efficioKind, fleetKind}).Scan(&raw); err != nil {
 		return err
 	}
 	cfg := map[string]string{}
@@ -817,7 +866,7 @@ func (h *Handler) efficioSaveKey(ctx context.Context, id, priv string) error {
 // (alle anderen Felder, auch das verschlüsselte Kennwort, bleiben unberührt).
 func (h *Handler) efficioSaveHostKey(ctx context.Context, id, fp string) error {
 	var raw []byte
-	if err := h.db.QueryRow(ctx, `SELECT config FROM import_export_connections WHERE id = $1::uuid AND direction = 'export' AND kind = 'efficio'`, id).Scan(&raw); err != nil {
+	if err := h.db.QueryRow(ctx, `SELECT config FROM import_export_connections WHERE id = $1::uuid AND direction = 'export' AND kind = ANY($2::text[])`, id, []string{efficioKind, fleetKind}).Scan(&raw); err != nil {
 		return err
 	}
 	cfg := map[string]string{}
@@ -849,7 +898,7 @@ func (h *Handler) EfficioDownload(w http.ResponseWriter, r *http.Request) {
 	var cfgRaw []byte
 	if err := h.db.QueryRow(r.Context(), `SELECT f.name, f.content, c.config
 		FROM energy_export_files f JOIN import_export_connections c ON c.id = f.connection_id
-		WHERE f.id = $2::uuid AND f.connection_id = $1::uuid AND c.kind = 'efficio'`, id, fid).Scan(&name, &content, &cfgRaw); err != nil {
+		WHERE f.id = $2::uuid AND f.connection_id = $1::uuid AND c.kind = ANY($3::text[])`, id, fid, []string{efficioKind, fleetKind}).Scan(&name, &content, &cfgRaw); err != nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -875,6 +924,8 @@ func (h *Handler) EfficioDownload(w http.ResponseWriter, r *http.Request) {
 // efficioDisplay: Anzeige eines Konfigurationswerts auf der Verbindungsseite.
 func (h *Handler) efficioDisplay(ctx context.Context, field, v string) string {
 	switch field {
+	case fleetDeptField:
+		return h.deptName(ctx, v)
 	case "value_mode":
 		if v == energie.ModeDelta {
 			return "Zuwachs im Intervall"

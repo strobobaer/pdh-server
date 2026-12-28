@@ -158,65 +158,9 @@
           <input id="f_efficio_retention_days" type="number" min="1" max="3650" name="f_efficio_retention_days" class="form-input" value="{{$s.RetentionDays}}"></div>
         <div class="form-group"><label class="form-label" for="f_efficio_file_prefix">Dateiname beginnt mit</label>
           <input id="f_efficio_file_prefix" name="f_efficio_file_prefix" class="form-input" maxlength="40" value="{{$s.Prefix}}"></div>
-        <div class="form-group"><label class="form-label" for="f_efficio_time_format">Zeitformat</label>
-          <select id="f_efficio_time_format" name="f_efficio_time_format" class="form-input">
-            <option value="dmy"{{if eq $s.TimeFormat "dmy"}} selected{{end}}>TT.MM.JJJJ hh:mm</option>
-            <option value="iso"{{if eq $s.TimeFormat "iso"}} selected{{end}}>JJJJ-MM-TT hh:mm</option></select></div>
-        <div class="form-group"><label class="form-label" for="f_efficio_time_base">Zeitbezug</label>
-          <select id="f_efficio_time_base" name="f_efficio_time_base" class="form-input">
-            <option value="local"{{if eq $s.TimeBase "local"}} selected{{end}}>Ortszeit</option>
-            <option value="utc"{{if eq $s.TimeBase "utc"}} selected{{end}}>UTC (Tagesdateien ab UTC-Mitternacht)</option>
-            <option value="offset"{{if eq $s.TimeBase "offset"}} selected{{end}}>Ortszeit mit Zeitzonenangabe (z. B. +02:00)</option></select></div>
-        <div class="form-group"><label class="form-label" for="f_efficio_encoding">Zeichensatz</label>
-          <select id="f_efficio_encoding" name="f_efficio_encoding" class="form-input">
-            <option value="utf-8"{{if eq $s.Encoding "utf-8"}} selected{{end}}>UTF-8</option>
-            <option value="windows-1252"{{if eq $s.Encoding "windows-1252"}} selected{{end}}>Windows-1252</option></select></div>
+        {{template "export-file-format" (dict "K" "efficio" "S" $s "Drives" $.EfficioDrives)}}
       </div>
-      <div style="display:flex;gap:18px;flex-wrap:wrap;margin:6px 0 10px">
-        <label style="display:flex;align-items:center;gap:8px;font-size:13px"><input type="checkbox" name="f_efficio_decimal_comma"{{if $s.DecimalComma}} checked{{end}}> Dezimalkomma</label>
-        <label style="display:flex;align-items:center;gap:8px;font-size:13px"><input type="checkbox" name="f_efficio_has_header"{{if $s.Header}} checked{{end}}> Kopfzeile</label>
-      </div>
-      <div class="grid2" style="gap:10px">
-        <div class="form-group"><label class="form-label" for="f_efficio_target">Ablage</label>
-          <select id="f_efficio_target" name="f_efficio_target" class="form-input" onchange="efficioTargetChanged()">
-            <option value="pickup">Zum Abholen im PDH</option>
-            <option value="drive">Netzlaufwerk</option>
-            <option value="ftp">FTP</option>
-            <option value="sftp">SFTP</option></select></div>
-      </div>
-      <div class="efficio-target" data-target="drive" hidden>
-        <div class="grid2" style="gap:10px">
-          <div class="form-group"><label class="form-label" for="f_efficio_drive_id">Netzlaufwerk</label>
-            <select id="f_efficio_drive_id" name="f_efficio_drive_id" class="form-input">
-              <option value="">– wählen –</option>
-              {{range .EfficioDrives}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></div>
-          <div class="form-group"><label class="form-label" for="f_efficio_drive_folder">Ordner auf dem Laufwerk <span style="color:var(--muted);font-weight:400">(optional)</span></label>
-            <input id="f_efficio_drive_folder" name="f_efficio_drive_folder" class="form-input" placeholder="z. B. energie/efficio"></div>
-        </div>
-        <p style="font-size:11px;color:var(--muted);margin:-4px 0 10px">Zur Wahl stehen Laufwerke mit „Import &amp; Export“. Der Ordner muss auf dem Laufwerk schon vorhanden sein.</p>
-      </div>
-      <div class="efficio-target" data-target="ftp sftp" hidden>
-        <div class="grid2" style="gap:10px">
-          <div class="form-group"><label class="form-label" for="f_efficio_ftp_host">Server</label><input id="f_efficio_ftp_host" name="f_efficio_ftp_host" class="form-input"></div>
-          <div class="form-group"><label class="form-label" for="f_efficio_ftp_port">Port <span style="color:var(--muted);font-weight:400">(leer: 21 bzw. 22)</span></label><input id="f_efficio_ftp_port" type="number" min="1" max="65535" name="f_efficio_ftp_port" class="form-input"></div>
-          <div class="form-group"><label class="form-label" for="f_efficio_ftp_username">Benutzer</label><input id="f_efficio_ftp_username" name="f_efficio_ftp_username" class="form-input" autocomplete="off"></div>
-          <div class="form-group"><label class="form-label" for="f_efficio_ftp_password">Kennwort</label><input id="f_efficio_ftp_password" type="password" name="f_efficio_ftp_password" class="form-input" autocomplete="new-password"></div>
-          <div class="form-group"><label class="form-label" for="f_efficio_ftp_folder">Zielordner <span style="color:var(--muted);font-weight:400">(optional)</span></label><input id="f_efficio_ftp_folder" name="f_efficio_ftp_folder" class="form-input" placeholder="/"></div>
-        </div>
-      </div>
-      <div class="efficio-target" data-target="ftp" hidden>
-        <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:6px 0 10px"><input type="checkbox" name="f_efficio_ftp_tls"> Verschlüsselt (FTP mit TLS)</label>
-      </div>
-      <div class="efficio-target" data-target="sftp" hidden>
-        <div class="form-group"><label class="form-label" for="f_efficio_sftp_auth">Anmeldung</label>
-          <select id="f_efficio_sftp_auth" name="f_efficio_sftp_auth" class="form-input">
-            <option value="password">Kennwort</option>
-            <option value="key">Schlüssel (das PDH erzeugt ein eigenes Schlüsselpaar)</option></select></div>
-        <p style="font-size:11px;color:var(--muted);margin:-4px 0 10px">Mit <b>Schlüssel</b> bleibt das Kennwort-Feld leer. Nach dem Speichern unter „Dateien &amp; Protokoll“ den Schlüssel erzeugen und den öffentlichen Schlüssel am SFTP-Server hinterlegen.</p>
-        <div class="form-group"><label class="form-label" for="f_efficio_sftp_host_key">Fingerabdruck des Servers</label>
-          <input id="f_efficio_sftp_host_key" name="f_efficio_sftp_host_key" class="form-input" placeholder="SHA256:… – leer lassen, dann zeigt „Verbindung testen“ ihn zur Bestätigung"></div>
-        <p style="font-size:11px;color:var(--muted);margin:-4px 0 10px">SFTP verbindet nur mit einem bestätigten Server. Nach dem Speichern: unter „Dateien &amp; Protokoll“ <b>Verbindung testen</b>, den angezeigten Fingerabdruck prüfen und bestätigen.</p>
-      </div>
+      {{template "export-file-target" (dict "K" "efficio" "S" $s "Drives" $.EfficioDrives)}}
       <div class="grid2" style="gap:10px">
         <div class="form-group"><label class="form-label" for="f_efficio_filter_meter_keys">Nur diese Messstellen <span style="color:var(--muted);font-weight:400">(IDs, je Zeile eine; leer = alle)</span></label>
           <textarea id="f_efficio_filter_meter_keys" name="f_efficio_filter_meter_keys" class="form-input" rows="2"></textarea></div>
@@ -231,6 +175,22 @@
       </div>
     </div>
 
+    <div class="kind-fields" id="fields-fuhrpark" hidden>
+      <p style="font-size:12px;color:var(--muted);margin:0 0 10px">{{t "Liefert je Tag eine Datei mit Betriebsstunden, Kilometerstand und Tankmenge der Fahrzeuge und Anhänger"}} (<code>Zeitstempel;Kennung;Wert</code>). {{t "Die Kennungen stehen nach dem Speichern unter „Dateien & Protokoll“."}}</p>
+      <div class="grid2" style="gap:10px">
+        <div class="form-group"><label class="form-label" for="f_fuhrpark_filter_department_id">{{t "Nur Abteilung"}} <span style="color:var(--muted);font-weight:400">({{t "mit Unterabteilungen"}})</span></label>
+          <select id="f_fuhrpark_filter_department_id" name="f_fuhrpark_filter_department_id" class="form-input">
+            <option value="">{{if .FleetAll}}{{t "alle Fahrzeuge und Anhänger"}}{{else}}{{t "– wählen –"}}{{end}}</option>
+            {{range .FleetDepts}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></div>
+        <div class="form-group"><label class="form-label" for="f_fuhrpark_retention_days">{{t "Aufbewahrung in Tagen"}} <span style="color:var(--muted);font-weight:400">({{t "mindestens 32"}})</span></label>
+          <input id="f_fuhrpark_retention_days" type="number" min="32" max="3650" name="f_fuhrpark_retention_days" class="form-input" value="90"></div>
+        <div class="form-group"><label class="form-label" for="f_fuhrpark_file_prefix">{{t "Dateiname beginnt mit"}}</label>
+          <input id="f_fuhrpark_file_prefix" name="f_fuhrpark_file_prefix" class="form-input" maxlength="40" value="fuhrpark"></div>
+        {{template "export-file-format" (dict "K" "fuhrpark" "S" $s "Drives" $.EfficioDrives)}}
+      </div>
+      {{template "export-file-target" (dict "K" "fuhrpark" "S" $s "Drives" $.EfficioDrives)}}
+    </div>
+
     <div style="display:flex;gap:8px;margin-top:10px">
       <button type="submit" class="btn btn-primary" id="conn-submit"><i class="ti ti-plus"></i> Verbindung anlegen</button>
       <button type="button" class="btn" id="conn-cancel" onclick="resetConnForm()" hidden>Abbrechen</button>
@@ -242,16 +202,84 @@
 {{template "connection-list" (dict "Direction" "export" "Connections" .Connections "CanWrite" .CanWrite "CanExecute" .CanExecute)}}
 {{end}}
 
+{{/* Zeit- und Zeichenformat der Dateien (Efficio und Fuhrpark). Dict: K (Art), S (energie.Settings), Drives. */}}
+{{define "export-file-format"}}
+        <div class="form-group"><label class="form-label" for="f_{{.K}}_time_format">Zeitformat</label>
+          <select id="f_{{.K}}_time_format" name="f_{{.K}}_time_format" class="form-input">
+            <option value="dmy"{{if eq .S.TimeFormat "dmy"}} selected{{end}}>TT.MM.JJJJ hh:mm</option>
+            <option value="iso"{{if eq .S.TimeFormat "iso"}} selected{{end}}>JJJJ-MM-TT hh:mm</option></select></div>
+        <div class="form-group"><label class="form-label" for="f_{{.K}}_time_base">Zeitbezug</label>
+          <select id="f_{{.K}}_time_base" name="f_{{.K}}_time_base" class="form-input">
+            <option value="local"{{if eq .S.TimeBase "local"}} selected{{end}}>Ortszeit</option>
+            <option value="utc"{{if eq .S.TimeBase "utc"}} selected{{end}}>UTC{{if eq .K "efficio"}} (Tagesdateien ab UTC-Mitternacht){{end}}</option>
+            <option value="offset"{{if eq .S.TimeBase "offset"}} selected{{end}}>Ortszeit mit Zeitzonenangabe (z. B. +02:00)</option></select></div>
+        <div class="form-group"><label class="form-label" for="f_{{.K}}_encoding">Zeichensatz</label>
+          <select id="f_{{.K}}_encoding" name="f_{{.K}}_encoding" class="form-input">
+            <option value="utf-8"{{if eq .S.Encoding "utf-8"}} selected{{end}}>UTF-8</option>
+            <option value="windows-1252"{{if eq .S.Encoding "windows-1252"}} selected{{end}}>Windows-1252</option></select></div>
+{{end}}
+
+{{/* Dezimalkomma, Kopfzeile und Ablage der Dateien, wie export-file-format. */}}
+{{define "export-file-target"}}
+      <div style="display:flex;gap:18px;flex-wrap:wrap;margin:6px 0 10px">
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px"><input type="checkbox" name="f_{{.K}}_decimal_comma"{{if .S.DecimalComma}} checked{{end}}> Dezimalkomma</label>
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px"><input type="checkbox" name="f_{{.K}}_has_header"{{if .S.Header}} checked{{end}}> Kopfzeile</label>
+      </div>
+      <div class="grid2" style="gap:10px">
+        <div class="form-group"><label class="form-label" for="f_{{.K}}_target">Ablage</label>
+          <select id="f_{{.K}}_target" name="f_{{.K}}_target" class="form-input" onchange="efficioTargetChanged()">
+            <option value="pickup">Zum Abholen im PDH</option>
+            <option value="drive">Netzlaufwerk</option>
+            <option value="ftp">FTP</option>
+            <option value="sftp">SFTP</option></select></div>
+      </div>
+      <div class="efficio-target" data-target="drive" hidden>
+        <div class="grid2" style="gap:10px">
+          <div class="form-group"><label class="form-label" for="f_{{.K}}_drive_id">Netzlaufwerk</label>
+            <select id="f_{{.K}}_drive_id" name="f_{{.K}}_drive_id" class="form-input">
+              <option value="">– wählen –</option>
+              {{range .Drives}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></div>
+          <div class="form-group"><label class="form-label" for="f_{{.K}}_drive_folder">Ordner auf dem Laufwerk <span style="color:var(--muted);font-weight:400">(optional)</span></label>
+            <input id="f_{{.K}}_drive_folder" name="f_{{.K}}_drive_folder" class="form-input" placeholder="z. B. energie/{{.K}}"></div>
+        </div>
+        <p style="font-size:11px;color:var(--muted);margin:-4px 0 10px">Zur Wahl stehen Laufwerke mit „Import &amp; Export“. Der Ordner muss auf dem Laufwerk schon vorhanden sein.</p>
+      </div>
+      <div class="efficio-target" data-target="ftp sftp" hidden>
+        <div class="grid2" style="gap:10px">
+          <div class="form-group"><label class="form-label" for="f_{{.K}}_ftp_host">Server</label><input id="f_{{.K}}_ftp_host" name="f_{{.K}}_ftp_host" class="form-input"></div>
+          <div class="form-group"><label class="form-label" for="f_{{.K}}_ftp_port">Port <span style="color:var(--muted);font-weight:400">(leer: 21 bzw. 22)</span></label><input id="f_{{.K}}_ftp_port" type="number" min="1" max="65535" name="f_{{.K}}_ftp_port" class="form-input"></div>
+          <div class="form-group"><label class="form-label" for="f_{{.K}}_ftp_username">Benutzer</label><input id="f_{{.K}}_ftp_username" name="f_{{.K}}_ftp_username" class="form-input" autocomplete="off"></div>
+          <div class="form-group"><label class="form-label" for="f_{{.K}}_ftp_password">Kennwort</label><input id="f_{{.K}}_ftp_password" type="password" name="f_{{.K}}_ftp_password" class="form-input" autocomplete="new-password"></div>
+          <div class="form-group"><label class="form-label" for="f_{{.K}}_ftp_folder">Zielordner <span style="color:var(--muted);font-weight:400">(optional)</span></label><input id="f_{{.K}}_ftp_folder" name="f_{{.K}}_ftp_folder" class="form-input" placeholder="/"></div>
+        </div>
+      </div>
+      <div class="efficio-target" data-target="ftp" hidden>
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:6px 0 10px"><input type="checkbox" name="f_{{.K}}_ftp_tls"> Verschlüsselt (FTP mit TLS)</label>
+      </div>
+      <div class="efficio-target" data-target="sftp" hidden>
+        <div class="form-group"><label class="form-label" for="f_{{.K}}_sftp_auth">Anmeldung</label>
+          <select id="f_{{.K}}_sftp_auth" name="f_{{.K}}_sftp_auth" class="form-input">
+            <option value="password">Kennwort</option>
+            <option value="key">Schlüssel (das PDH erzeugt ein eigenes Schlüsselpaar)</option></select></div>
+        <p style="font-size:11px;color:var(--muted);margin:-4px 0 10px">Mit <b>Schlüssel</b> bleibt das Kennwort-Feld leer. Nach dem Speichern unter „Dateien &amp; Protokoll“ den Schlüssel erzeugen und den öffentlichen Schlüssel am SFTP-Server hinterlegen.</p>
+        <div class="form-group"><label class="form-label" for="f_{{.K}}_sftp_host_key">Fingerabdruck des Servers</label>
+          <input id="f_{{.K}}_sftp_host_key" name="f_{{.K}}_sftp_host_key" class="form-input" placeholder="SHA256:… – leer lassen, dann zeigt „Verbindung testen“ ihn zur Bestätigung"></div>
+        <p style="font-size:11px;color:var(--muted);margin:-4px 0 10px">SFTP verbindet nur mit einem bestätigten Server. Nach dem Speichern: unter „Dateien &amp; Protokoll“ <b>Verbindung testen</b>, den angezeigten Fingerabdruck prüfen und bestätigen.</p>
+      </div>
+{{end}}
+
 {{define "scripts"}}
 <script>
 // Export-spezifisch; Tabelle, Bearbeiten & Co. kommen aus widgets/connection_list.gohtml
 const CONN_BOOL_FIELDS = ['use_tls','allow_write','decimal_comma','has_header','ftp_tls','trust_cert'];
-// Efficio: je nach Ablage nur die passenden Felder zeigen
+// Efficio und Fuhrpark: je nach Ablage nur die passenden Felder zeigen
 function efficioTargetChanged(){
-  const sel = document.getElementById('f_efficio_target');
-  if(!sel) return;
-  document.querySelectorAll('.efficio-target').forEach(function(el){
-    el.hidden = el.dataset.target.split(' ').indexOf(sel.value) === -1;
+  ['efficio', 'fuhrpark'].forEach(function(kind){
+    const sel = document.getElementById('f_' + kind + '_target');
+    if(!sel) return;
+    document.querySelectorAll('#fields-' + kind + ' .efficio-target').forEach(function(el){
+      el.hidden = el.dataset.target.split(' ').indexOf(sel.value) === -1;
+    });
   });
 }
 // Anlagenfilter: IDs im versteckten Feld (kommagetrennt), Anzeige als Namen
@@ -297,7 +325,7 @@ function efficioInfraAdd(){
 document.getElementById('efficio-infra-pick')?.addEventListener('change', function(){ if(this.value) efficioInfraAdd(); });
 function connFormSync(){ opcuaAuthModeChanged(); efficioTargetChanged(); efficioInfraRender(); }
 function connPageItems(row){
-  if(row.dataset.connKind === 'efficio') return [{label: 'Dateien & Protokoll', icon: 'ti-files', onClick: function(){
+  if(row.dataset.connKind === 'efficio' || row.dataset.connKind === 'fuhrpark') return [{label: 'Dateien & Protokoll', icon: 'ti-files', onClick: function(){
     window.location = '/export/connections/' + row.dataset.connId + '/efficio';
   }}];
   const exportableKinds = ['excel', 'csv', 'pdf', 'sqlite', 'mysql', 'mssql', 'opcua', 'modbus'];
