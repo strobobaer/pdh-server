@@ -71,7 +71,7 @@ func (k *kiEnv) page(uid, id string, want int) string {
 
 func (k *kiEnv) book(id string, want int, persons ...string) string {
 	k.t.Helper()
-	code, body := k.browser(k.me, id, "buchen", url.Values{"person": persons}, nil)
+	code, body := k.browser(k.me, id, "buchen", kiForm(persons...), nil)
 	if i := strings.Index(body, `class="kib-msg"`); i > 0 {
 		body = body[i:]
 	}
@@ -241,7 +241,7 @@ func TestKIRestProposalGuards(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			codes[i], _ = k.browser(k.me, id, "buchen", nil, nil)
+			codes[i], _ = k.browser(k.me, id, "buchen", kiForm(), nil)
 		}()
 	}
 	wg.Wait()

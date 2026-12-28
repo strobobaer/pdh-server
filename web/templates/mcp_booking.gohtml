@@ -69,10 +69,12 @@
       <p class="kib-note">{{t "War dabei – die Zeit wird unbestätigt eingetragen, jede Person bestätigt sie selbst. Wer nicht dabei war, wird abgewählt."}}</p>
       <div class="kib-people">{{range .People}}<label><input type="checkbox" name="person" value="{{.ID}}" checked> {{.Name}}</label>{{end}}</div>
       {{end}}
+      {{range .Seen}}<input type="hidden" name="gesehen" value="{{.}}">{{end}}
+      <input type="hidden" name="ganz" value="1">
     </form>
     {{end}}
     <div class="kib-actions">
-      {{if .CanApply}}<button type="submit" form="kib-book" class="btn btn-primary"><i class="ti ti-check"></i> {{t "Buchen"}}</button>{{end}}
+      {{if .CanApply}}<button type="submit" form="kib-book" class="btn btn-primary"><i class="ti ti-check"></i> {{if .Seen}}{{t "Trotzdem buchen"}}{{else}}{{t "Buchen"}}{{end}}</button>{{end}}
       {{if .CanDiscard}}<form method="post" action="/ki-vorschlag/{{$p.ID}}/verwerfen" data-pdh-confirm="{{t "Vorschlag verwerfen?"}}">
         <button type="submit" class="btn"><i class="ti ti-trash"></i> {{t "Verwerfen"}}</button>
       </form>{{end}}

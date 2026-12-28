@@ -170,6 +170,29 @@ func lockStocktakeShared(ctx context.Context, tx pgx.Tx) error {
 	return err
 }
 
+// LockStock nimmt die Sperren einer Buchung vorab, in derselben Reihenfolge wie BookBatchWith und Transfer:
+// Inventursperre geteilt, dann die Teile sortiert. Für Prüfungen in BeforeBook bzw. Claim, die den Bestand oder
+// vorhandene Buchungen lesen – danach ändert sie bis zum Commit niemand mehr.
+func LockStock(ctx context.Context, tx pgx.Tx, parts []string) error {
+	if err := lockStocktakeShared(ctx, tx); err != nil {
+		return err
+	}
+	list := make([]string, len(parts))
+	for i, p := range parts {
+		list[i] = normID(p)
+	}
+	sort.Strings(list)
+	for i, p := range list {
+		if i > 0 && p == list[i-1] {
+			continue
+		}
+		if err := lockPart(ctx, tx, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // AreaLockedError: der Lagerort liegt im Bereich einer offenen Inventur (er selbst oder ein
 // Oberort gehört dazu) – gebucht wird erst nach dem Buchen oder Abbrechen der Inventur.
 type AreaLockedError struct{ Node, Number string }

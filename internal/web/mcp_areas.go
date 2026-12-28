@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"slices"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // Bereiche des KI-Zugangs mit eigenem Schalter: Wartung, Material und Zeiten. Ab Werk aus – vorhandene
@@ -81,12 +83,23 @@ func (h *Handler) MCPAreaSwitchWeb(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("on") == "1" {
 		on = "1"
 	}
-	if _, err := h.db.Exec(r.Context(), `INSERT INTO app_settings (key, value) VALUES ($1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, mcpAreaKeyPrefix+a.Key, on); err != nil {
+	// Ausschalten verwirft die wartenden Vorschläge des Bereichs endgültig, in derselben Transaktion:
+	// Wiedereinschalten macht sie nicht wieder buchbar.
+	ctx, dropped := r.Context(), int64(0)
+	if err := pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO app_settings (key, value) VALUES ($1, $2)
+			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, mcpAreaKeyPrefix+a.Key, on); err != nil || on == "1" {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE mcp_proposals SET expires_at = clock_timestamp() WHERE applied_at IS NULL AND expires_at > clock_timestamp()
+			AND kind = ANY($2) AND $1::text IN (payload->>'area', payload->>'also')`, a.Key, []string{mcpProposalTime, mcpProposalStock})
+		dropped = tag.RowsAffected()
+		return err
+	}); err != nil {
 		componentLog("mcp").Error().Err(err).Str("bereich", a.Key).Msg("ki-zugang: bereich umschalten")
 		msg = "error"
 	} else {
-		componentLog("mcp").Info().Str("user", getUser(r).ID).Str("bereich", a.Key).Str("an", on).Msg("ki-zugang: bereich umgeschaltet")
+		componentLog("mcp").Info().Str("user", getUser(r).ID).Str("bereich", a.Key).Str("an", on).Int64("verworfen", dropped).Msg("ki-zugang: bereich umgeschaltet")
 	}
 	http.Redirect(w, r, "/mcp-zugang?bereich=bereiche&msg="+msg, http.StatusSeeOther)
 }

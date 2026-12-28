@@ -6,10 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/modules/inventory"
 )
 
 // Buchungsvorschläge des KI-Zugangs (Zeit und Material): Die KI bucht nie selbst. Sie legt einen Vorschlag
@@ -32,28 +35,53 @@ const (
 // bookingProposal: Inhalt eines Buchungsvorschlags (mcp_proposals.payload).
 type bookingProposal struct {
 	// Area: Schalter, an dem der Vorschlag hängt. Leer: eigene Zeit aus work_finish (kein eigener Bereich).
-	Area  string         `json:"area"`
+	Area string `json:"area"`
+	// Also: zweiter Bereich, an dem er ebenfalls hängt („war dabei“ aus einem Abschluss: Zeiten).
+	Also  string         `json:"also,omitempty"`
 	Time  *timeProposal  `json:"time,omitempty"`
 	Stock *stockProposal `json:"stock,omitempty"`
 }
 
 // mcpBookingOpenSQL: ein Buchungsvorschlag (Alias p) wartet nur, solange er weder gebucht noch abgelaufen ist,
-// sein KI-Zugang noch schreiben darf und sein Bereich eingeschaltet ist.
+// sein KI-Zugang noch schreiben darf und seine Bereiche eingeschaltet sind.
 const mcpBookingOpenSQL = `(p.applied_at IS NULL AND p.expires_at > clock_timestamp()
 	AND EXISTS (SELECT 1 FROM mcp_tokens k WHERE k.id = p.token_id AND k.revoked_at IS NULL AND k.expires_at > clock_timestamp() AND k.scope = 'write')
-	AND (COALESCE(p.payload->>'area', '') = '' OR EXISTS (SELECT 1 FROM app_settings s WHERE s.key = '` + mcpAreaKeyPrefix + `' || (p.payload->>'area') AND s.value = '1')))`
+	AND NOT EXISTS (SELECT 1 FROM unnest(ARRAY[p.payload->>'area', p.payload->>'also']) a WHERE COALESCE(a, '') <> ''
+		AND NOT EXISTS (SELECT 1 FROM app_settings s WHERE s.key = '` + mcpAreaKeyPrefix + `' || a AND s.value = '1')))`
+
+// areas: die Schalter, an denen der Vorschlag hängt.
+func (b bookingProposal) areas() []string {
+	return slices.DeleteFunc([]string{b.Area, b.Also}, func(a string) bool { return a == "" })
+}
+
+// record: Vorgang, den die Buchung sperrt, mit der Art aus archive.Kinds ("" = keiner: Anlage, IT-Gerät,
+// Sonstiges, Zugang, Umbuchung).
+func (b bookingProposal) record() (kind, id string) {
+	switch {
+	case b.Time != nil && timeRefKnown(b.Time.Kind):
+		return mcpScopeRef(b.Time.Kind), b.Time.ID
+	case b.Stock != nil && b.Stock.RefID != "" && b.Stock.RefType != "asset":
+		return mcpStockRefs[b.Stock.RefType], b.Stock.RefID
+	}
+	return "", ""
+}
 
 func mcpBookingKind(kind string) bool { return kind == mcpProposalTime || kind == mcpProposalStock }
 
-// mcpBookingMay: hat die Person (noch) das Recht des KI-Zugangs, unter dem der Vorschlag entstand?
-func (h *Handler) mcpBookingMay(r *http.Request, area string) bool {
-	perm := permMCPWork
-	if a, ok := mcpAreaByKey(area); ok {
-		perm = a.Perm
-	} else if area != "" {
-		return false
+// mcpBookingMay: hat die Person (noch) alle Rechte des KI-Zugangs, unter denen der Vorschlag entstand?
+func (h *Handler) mcpBookingMay(r *http.Request, b bookingProposal) bool {
+	perms := []string{permMCPUse}
+	if b.Area == "" { // eigene Zeit aus work_finish
+		perms = append(perms, permMCPWork)
 	}
-	return h.hasPerm(r, permMCPUse) && h.hasPerm(r, perm)
+	for _, key := range b.areas() {
+		a, ok := mcpAreaByKey(key)
+		if !ok {
+			return false
+		}
+		perms = append(perms, a.Perm)
+	}
+	return !slices.ContainsFunc(perms, func(p string) bool { return !h.hasPerm(r, p) })
 }
 
 // mcpBookingAdd legt einen Vorschlag für die angemeldete Person an und benachrichtigt sie. link ist der Bezug
@@ -69,9 +97,20 @@ func (h *Handler) mcpBookingAdd(r *http.Request, kind, link, summary string, p b
 	if err != nil {
 		return "", fail
 	}
-	var id string
+	var id, off string
 	open := 0
 	err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		// Schalter festhalten: Wer den Bereich gerade ausschaltet, soll auch diesen Vorschlag verwerfen
+		for _, a := range p.areas() {
+			var x int
+			switch err := tx.QueryRow(ctx, `SELECT 1 FROM app_settings WHERE key = $1 AND value = '1' FOR SHARE`, mcpAreaKeyPrefix+a).Scan(&x); {
+			case errors.Is(err, pgx.ErrNoRows):
+				off = a
+				return nil
+			case err != nil:
+				return err
+			}
+		}
 		// Sperre auf die Person: zwei gleichzeitige Aufrufe zählen nacheinander
 		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1::uuid FOR UPDATE`, uid); err != nil {
 			return err
@@ -90,6 +129,9 @@ func (h *Handler) mcpBookingAdd(r *http.Request, kind, link, summary string, p b
 	if err != nil {
 		componentLog("mcp").Error().Err(err).Str("art", kind).Msg("buchungsvorschlag speichern")
 		return "", fail
+	}
+	if off != "" {
+		return "", errors.New(mcpAreaOff(off))
 	}
 	if id == "" {
 		return "", fmt.Errorf("Es warten schon %d Buchungsvorschläge – bitte die Person, sie im PDH unter „KI-Vorschläge“ zu bestätigen oder zu verwerfen. Nichts gebucht.", open)
@@ -130,21 +172,68 @@ func (h *Handler) mcpBookingOpen(ctx context.Context, uid, kind, link string) (m
 	return out, rows.Err()
 }
 
-// mcpBookingClaim setzt den Vorschlag in der Buchungstransaktion auf erledigt. Keine Zeile getroffen heißt:
-// schon gebucht, verworfen, abgelaufen, Zugang zurückgezogen oder Bereich ausgeschaltet – dann wird nichts gebucht.
-func mcpBookingClaim(id, uid string) func(ctx context.Context, tx pgx.Tx) error {
-	return func(ctx context.Context, tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE mcp_proposals p SET applied_at = clock_timestamp(), applied_by = $2::uuid
-			WHERE p.id = $1::uuid AND p.user_id = $2::uuid AND `+mcpBookingOpenSQL, id, uid)
-		if err != nil {
-			return err
-		}
-		if tag.RowsAffected() != 1 {
-			return errMCPProposalGone
-		}
-		return nil
+// errBookingBroken: eine Prüfung ließ sich nicht ausführen – dann wird nichts gebucht.
+var errBookingBroken = uiError("Die Buchung konnte nicht geprüft werden – bitte später erneut versuchen.")
+
+// errBookingAgain: Seit dem Anzeigen gibt es dieselbe Buchung noch einmal – die Person bestätigt sie ausdrücklich.
+var errBookingAgain = uiError("Seit dem Öffnen der Seite gab es dieselbe Buchung noch einmal. Ist sie trotzdem richtig, bestätige sie mit „Trotzdem buchen“.")
+
+// mcpBookingSlots: Die Prüfungen in der Buchungstransaktion lesen über weitere Verbindungen. Höchstens vier
+// Bestätigungen gleichzeitig, damit sie sich die Verbindungen nicht gegenseitig nehmen.
+var mcpBookingSlots = make(chan struct{}, 4)
+
+// mcpBookingClaim läuft als Erstes in der Buchungstransaktion: Es sperrt den Vorschlag, dann seinen Vorgang, und
+// liest danach alles neu – Frist, KI-Zugang und Schalter (mcpBookingOpenSQL), die Person, ihre Rechte und ihre
+// Stammabteilung. Die Anfrage kommt mit dem neuen Stand der Person zurück; die fachlichen Prüfungen
+// (stockProposalCheck, timeProposalCheck) laufen damit noch einmal. errMCPProposalGone: schon gebucht,
+// verworfen, abgelaufen, Zugang zurückgezogen oder Bereich ausgeschaltet.
+//
+// Auf die Rechte selbst gibt es keine Sperre: Ein Entzug im Augenblick nach dieser Prüfung zählt als später.
+func (h *Handler) mcpBookingClaim(ctx context.Context, tx pgx.Tx, r *http.Request, p *mcpProposalRow) (*http.Request, error) {
+	uid := getUser(r).ID
+	broken := func(err error) error {
+		componentLog("mcp").Error().Err(err).Str("vorschlag", p.ID).Msg("ki-vorschlag beim buchen prüfen")
+		return errBookingBroken
 	}
+	var x int
+	switch err := tx.QueryRow(ctx, `SELECT 1 FROM mcp_proposals WHERE id = $1::uuid AND user_id = $2::uuid AND applied_at IS NULL FOR UPDATE`, p.ID, uid).Scan(&x); {
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil, errMCPProposalGone
+	case err != nil:
+		return nil, broken(err)
+	}
+	if kind, id := p.Booking.record(); kind != "" {
+		if err := inventory.LockRecord(ctx, tx, kind, id); err != nil {
+			return nil, broken(err)
+		}
+	}
+	tag, err := tx.Exec(ctx, `UPDATE mcp_proposals p SET applied_at = clock_timestamp(), applied_by = $2::uuid
+		WHERE p.id = $1::uuid AND p.user_id = $2::uuid AND `+mcpBookingOpenSQL, p.ID, uid)
+	if err != nil {
+		return nil, broken(err)
+	}
+	if tag.RowsAffected() != 1 {
+		return nil, errMCPProposalGone
+	}
+	u, err := h.userByID(ctx, uid)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows): // gesperrt oder Einsatz beendet
+		return nil, errMCPProposalGone
+	case err != nil:
+		return nil, broken(err)
+	}
+	if err := h.rbac.RefreshCache(ctx); err != nil {
+		return nil, broken(err)
+	}
+	adminHomeCacheClear()
+	now := r.WithContext(context.WithValue(r.Context(), "user", u))
+	if !h.mcpBookingMay(now, *p.Booking) {
+		return nil, errBookingNoRight
+	}
+	return now, nil
 }
+
+var errBookingNoRight = uiError("Dir fehlt inzwischen das Recht für diesen Bereich des KI-Zugangs.")
 
 // ── Seite ───────────────────────────────────────────────────
 
@@ -166,7 +255,8 @@ type MCPBookingData struct {
 	Lines      []bookingLine
 	People     []UserOption // „war dabei“, abwählbar
 	Warnings   []string
-	Problem    string // warum es gerade nicht geht
+	Seen       []string // gleiche Buchungen, die diese Seite zeigt; andere fragen beim Buchen noch einmal nach
+	Problem    string   // warum es gerade nicht geht
 	Error      string
 	Pending    bool
 	Expired    bool
@@ -190,8 +280,8 @@ func (h *Handler) renderBookingProposal(w http.ResponseWriter, r *http.Request, 
 	if err != nil && d.Pending && !d.Expired {
 		d.Problem = err.Error()
 	}
-	if d.Pending && !d.Expired && !h.mcpBookingMay(r, p.Booking.Area) {
-		d.Problem = tr(d.Lang, "Dir fehlt inzwischen das Recht für diesen Bereich des KI-Zugangs.")
+	if d.Pending && !d.Expired && !h.mcpBookingMay(r, *p.Booking) {
+		d.Problem = tr(d.Lang, errBookingNoRight.Error())
 	}
 	d.CanApply = d.Pending && !d.Expired && d.Problem == ""
 	if status != http.StatusOK {
@@ -208,6 +298,7 @@ func (h *Handler) MCPBookingApplyWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Bestätigen geht nur angemeldet im Browser und nicht während einer Wartung des PDH.", http.StatusForbidden)
 		return
 	}
+	formErr := r.ParseForm()
 	p, ok := h.mcpProposalFromRequest(w, r)
 	if !ok {
 		return
@@ -224,15 +315,23 @@ func (h *Handler) MCPBookingApplyWeb(w http.ResponseWriter, r *http.Request) {
 	case !p.Live:
 		h.renderBookingProposal(w, r, p, http.StatusGone, tr(lang, "Der Vorschlag gilt nicht mehr – bitte die KI einen neuen machen lassen."))
 		return
-	case !h.mcpBookingMay(r, p.Booking.Area):
+	case !h.mcpBookingMay(r, *p.Booking):
 		h.renderBookingProposal(w, r, p, http.StatusForbidden, "")
+		return
+	case formErr != nil || r.PostForm.Get("ganz") != "1": // „ganz“ steht am Ende des Formulars
+		h.renderBookingProposal(w, r, p, http.StatusBadRequest, tr(lang, "Das Formular kam nicht vollständig an. Bitte noch einmal prüfen und buchen. Nichts gebucht."))
+		return
+	}
+	select {
+	case mcpBookingSlots <- struct{}{}:
+		defer func() { <-mcpBookingSlots }()
+	case <-r.Context().Done():
 		return
 	}
 	var err error
 	if p.Booking.Stock != nil {
-		err = h.applyStockProposal(r, p)
+		err = h.applyStockProposal(r, p, r.PostForm["gesehen"])
 	} else {
-		_ = r.ParseForm()
 		err = h.applyTimeProposal(r, p, r.PostForm["person"])
 	}
 	if errors.Is(err, errMCPProposalGone) { // zweites Fenster, Doppelklick, gerade abgelaufen
@@ -245,7 +344,7 @@ func (h *Handler) MCPBookingApplyWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		h.renderBookingProposal(w, r, p, http.StatusConflict, strings.TrimSpace(err.Error()+" "+tr(lang, "Nichts gebucht.")))
+		h.renderBookingProposal(w, r, p, http.StatusConflict, strings.TrimSpace(tr(lang, err.Error())+" "+tr(lang, "Nichts gebucht.")))
 		return
 	}
 	componentLog("mcp").Info().Str("user", getUser(r).ID).Str("vorschlag", p.ID).Str("art", p.Kind).Msg("ki-vorschlag gebucht")

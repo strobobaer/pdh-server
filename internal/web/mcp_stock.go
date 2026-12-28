@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -220,27 +221,29 @@ func (h *Handler) stockBusy(ctx context.Context, node string) (string, error) {
 }
 
 // stockDoubles: Positionen, die es in den letzten 24 Stunden schon als Buchung oder wartenden Vorschlag gab
-// (Teil, Platz, Bezug, Menge). skip: der Vorschlag selbst.
-func (h *Handler) stockDoubles(r *http.Request, s stockProposal, tgt bookTarget, skip string) (map[int]bool, error) {
+// (Teil, Platz, Bezug, Menge), dazu die Kennungen dieser Buchungen und Vorschläge. skip: der Vorschlag selbst.
+func (h *Handler) stockDoubles(r *http.Request, s stockProposal, tgt bookTarget, skip string) (map[int]bool, []string, error) {
 	ctx := r.Context()
 	typ := map[string]string{"out": string(inventory.MovementOut), "in": string(inventory.MovementIn), "return": string(inventory.MovementIn), "transfer": string(inventory.MovementTransfer)}[s.Art]
 	out := map[int]bool{}
+	var ids []string
 	for i, it := range s.Items {
-		var hit bool
-		if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM stock_movements m WHERE m.part_id = $1::uuid AND m.storage_node_id = $2::uuid
+		var hits []string
+		if err := h.db.QueryRow(ctx, `SELECT COALESCE(array_agg(m.id::text), '{}') FROM stock_movements m WHERE m.part_id = $1::uuid AND m.storage_node_id = $2::uuid
 			AND m.type::text = $3 AND abs(m.qty - $4::numeric) < 0.0005 AND m.created_at > now() - interval '24 hours'
 			AND CASE WHEN $5 = '' THEN num_nonnulls(m.fault_id, m.ticket_id, m.task_id, m.maintenance_task_id, m.infrastructure_id) = 0
-				ELSE $5 IN (m.fault_id::text, m.ticket_id::text, m.task_id::text, m.maintenance_task_id::text, m.infrastructure_id::text) END)`,
-			it.Part, it.Node, typ, it.Qty, tgt.ID).Scan(&hit); err != nil {
-			return nil, err
+				ELSE $5 IN (m.fault_id::text, m.ticket_id::text, m.task_id::text, m.maintenance_task_id::text, m.infrastructure_id::text) END`,
+			it.Part, it.Node, typ, it.Qty, tgt.ID).Scan(&hits); err != nil {
+			return nil, nil, err
 		}
-		if hit {
+		if len(hits) > 0 {
 			out[i] = true
+			ids = append(ids, hits...)
 		}
 	}
 	open, err := h.mcpBookingOpen(ctx, getUser(r).ID, mcpProposalStock, s.link())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for id, p := range open {
 		if id == skip || p.Stock == nil || p.Stock.Art != s.Art {
@@ -250,11 +253,13 @@ func (h *Handler) stockDoubles(r *http.Request, s stockProposal, tgt bookTarget,
 			for _, o := range p.Stock.Items {
 				if it == o {
 					out[i] = true
+					ids = append(ids, id)
 				}
 			}
 		}
 	}
-	return out, nil
+	slices.Sort(ids)
+	return out, slices.Compact(ids), nil
 }
 
 // mcpWaitingStock: Wartet zu dem Vorgang noch eine Entnahme, wird er über die KI nicht abgeschlossen – nach
@@ -296,7 +301,7 @@ func (h *Handler) stockProposalView(r *http.Request, p *mcpProposalRow, d *MCPBo
 	if err != nil {
 		return bookingErrText(err)
 	}
-	double, err := h.stockDoubles(r, s, tgt, p.ID)
+	double, ids, err := h.stockDoubles(r, s, tgt, p.ID)
 	if err != nil {
 		componentLog("mcp").Error().Err(err).Msg("gleiche materialbuchungen lesen")
 		return errors.New(tr(lang, "Gleiche Buchungen konnten nicht geprüft werden – bitte die Seite neu laden."))
@@ -307,11 +312,12 @@ func (h *Handler) stockProposalView(r *http.Request, p *mcpProposalRow, d *MCPBo
 	if len(double) > 0 {
 		d.Warnings = append(d.Warnings, tr(lang, "Dieselbe Buchung gab es in den letzten 24 Stunden schon, oder sie wartet als weiterer Vorschlag. Die Positionen sind markiert."))
 	}
-	d.Lines = lines
+	d.Lines, d.Seen = lines, ids
 	return nil
 }
 
-func (h *Handler) applyStockProposal(r *http.Request, p *mcpProposalRow) error {
+// applyStockProposal bucht. seen: die gleichen Buchungen, die die Person auf der Seite gesehen hat.
+func (h *Handler) applyStockProposal(r *http.Request, p *mcpProposalRow, seen []string) error {
 	ctx, u := r.Context(), getUser(r)
 	s := *p.Booking.Stock
 	tgt, _, err := h.stockProposalCheck(r, s)
@@ -320,13 +326,47 @@ func (h *Handler) applyStockProposal(r *http.Request, p *mcpProposalRow) error {
 	}
 	me := firstNonEmpty(strings.TrimSpace(u.FirstName+" "+u.LastName), u.Username)
 	note := strings.TrimSpace(s.Note + " (über den KI-Zugang, von " + me + " bestätigt)")
-	claim := mcpBookingClaim(p.ID, u.ID)
+	parts := make([]string, len(s.Items))
+	for i, it := range s.Items {
+		parts[i] = it.Part
+	}
+	// In der Buchungstransaktion, mit gesperrtem Vorschlag, Vorgang und Teilen: alles noch einmal prüfen.
+	var refused error
+	claim := func(ctx context.Context, tx pgx.Tx) error {
+		now, err := h.mcpBookingClaim(ctx, tx, r, p)
+		if err != nil {
+			refused = err
+			return err
+		}
+		if err := inventory.LockStock(ctx, tx, parts); err != nil {
+			return err
+		}
+		tgt, _, err := h.stockProposalCheck(now, s)
+		if err != nil {
+			refused = bookingErrText(err)
+			return err
+		}
+		_, ids, err := h.stockDoubles(now, s, tgt, p.ID)
+		if err != nil {
+			componentLog("mcp").Error().Err(err).Msg("gleiche materialbuchungen lesen")
+			refused = errBookingBroken
+			return err
+		}
+		if slices.ContainsFunc(ids, func(id string) bool { return !slices.Contains(seen, id) }) {
+			refused = errBookingAgain
+			return refused
+		}
+		return nil
+	}
 	if s.Art == "transfer" {
 		items := make([]inventory.TransferItem, len(s.Items))
 		for i, it := range s.Items {
 			items[i] = inventory.TransferItem{PartID: it.Part, FromNodeID: it.Node, ToNodeID: it.To, Qty: it.Qty}
 		}
 		_, _, err = h.inv.Transfer(ctx, items, u.ID, inventory.TransferOpts{Reference: s.Reference, Notes: note, Claim: claim})
+		if refused != nil {
+			return refused
+		}
 		return stockBookErr(err)
 	}
 	items := make([]inventory.BatchItem, len(s.Items))
@@ -334,6 +374,9 @@ func (h *Handler) applyStockProposal(r *http.Request, p *mcpProposalRow) error {
 		items[i] = bookItem(s.Art, tgt, it.Part, it.Node, it.Qty, s.Reference, note, "")
 	}
 	res, err := h.inv.BookBatchWith(ctx, items, u.ID, inventory.BookBatchOpts{BeforeBook: claim})
+	if refused != nil {
+		return refused
+	}
 	if err != nil {
 		return stockBookErr(err)
 	}
@@ -342,8 +385,8 @@ func (h *Handler) applyStockProposal(r *http.Request, p *mcpProposalRow) error {
 }
 
 func stockBookErr(err error) error {
-	if err == nil || errors.Is(err, errMCPProposalGone) {
-		return err
+	if err == nil {
+		return nil
 	}
 	return errors.New(friendlyPartError(triggerError(err)))
 }
@@ -504,7 +547,7 @@ func (h *Handler) mcpStockPropose(r *http.Request, raw json.RawMessage) (string,
 	if err != nil {
 		return "", err
 	}
-	double, err := h.stockDoubles(r, s, tgt, "")
+	double, _, err := h.stockDoubles(r, s, tgt, "")
 	if err != nil {
 		componentLog("mcp").Error().Err(err).Msg("gleiche materialbuchungen lesen")
 		return "", errors.New("Gleiche Buchungen konnten nicht geprüft werden – bitte später erneut versuchen. Nichts gebucht.")

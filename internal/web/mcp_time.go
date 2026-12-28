@@ -217,12 +217,12 @@ func (h *Handler) mcpBookingURL(r *http.Request, id string) string {
 
 // mcpTimeAdd legt den geprüften Vorschlag an (mcpTimePlan vorher aufrufen).
 func (h *Handler) mcpTimeAdd(r *http.Request, area string, t timeProposal) (string, error) {
-	if len(t.Colleagues) > 0 {
-		area = mcpAreaTime // Kolleginnen und Kollegen nur, solange „Zeiten“ eingeschaltet ist
+	b := bookingProposal{Area: area, Time: &t}
+	if len(t.Colleagues) > 0 && area != mcpAreaTime {
+		b.Also = mcpAreaTime // Kolleginnen und Kollegen nur, solange auch „Zeiten“ eingeschaltet ist
 	}
 	s := t.Start.In(workLocation)
-	return h.mcpBookingAdd(r, mcpProposalTime, t.link(), "Zeit "+s.Format("02.01.2006 15:04")+"–"+mcpClock(t.End)+" ("+durationText(t.minutes())+")",
-		bookingProposal{Area: area, Time: &t})
+	return h.mcpBookingAdd(r, mcpProposalTime, t.link(), "Zeit "+s.Format("02.01.2006 15:04")+"–"+mcpClock(t.End)+" ("+durationText(t.minutes())+")", b)
 }
 
 // mcpFinishTime: Zeit zu einem Abschluss. nil = nichts vorzuschlagen (schon gebucht oder wartet schon).
@@ -371,14 +371,19 @@ func (h *Handler) applyTimeProposal(r *http.Request, p *mcpProposalRow, persons 
 		}
 	}
 	t.Colleagues = chosen
-	in, _, err := h.timeProposalCheck(r, t)
-	if err != nil {
-		return err
-	}
 	me := strings.TrimSpace(u.FirstName + " " + u.LastName)
 	tw := h.timeWriter()
-	err = tw.InTx(ctx, func(tx pgx.Tx) error {
-		if err := mcpBookingClaim(p.ID, u.ID)(ctx, tx); err != nil {
+	var refused error
+	err := tw.InTx(ctx, func(tx pgx.Tx) error {
+		// mit gesperrtem Vorschlag und Vorgang prüfen, nicht vorher: Bis hierher kann sich alles geändert haben
+		now, err := h.mcpBookingClaim(ctx, tx, r, p)
+		if err != nil {
+			refused = err
+			return err
+		}
+		in, _, err := h.timeProposalCheck(now, t)
+		if err != nil {
+			refused = err
 			return err
 		}
 		if t.Finish && t.Kind == "maintenance" { // Dauer am Auftrag, wie sie der Assistent beim Abschließen einträgt
@@ -418,8 +423,8 @@ func (h *Handler) applyTimeProposal(r *http.Request, p *mcpProposalRow, persons 
 		}
 		return nil
 	})
-	if errors.Is(err, errMCPProposalGone) {
-		return err
+	if refused != nil {
+		return refused
 	}
 	if err != nil {
 		_, msg := h.timeFail(r, err)
