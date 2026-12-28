@@ -330,7 +330,8 @@ func blocked(ctx context.Context, q pgx.Tx, s *source, to string) (string, error
 			checks = append(checks,
 				check{`SELECT 1 FROM tickets WHERE id = $1::uuid AND app_request_id IS NOT NULL UNION ALL SELECT 1 FROM app_requests WHERE ticket_id = $1::uuid`,
 					"Das Ticket gehört zu einer App-Anfrage"},
-				check{`SELECT 1 FROM energy_threshold_state WHERE ticket_id = $1::uuid UNION ALL SELECT 1 FROM it_net_alarm_state WHERE ticket_id = $1::uuid`,
+				check{`SELECT 1 FROM energy_threshold_state WHERE ticket_id = $1::uuid UNION ALL SELECT 1 FROM it_net_alarm_state WHERE ticket_id = $1::uuid
+					UNION ALL SELECT 1 FROM directory_coupling WHERE ticket_id = $1::uuid`,
 					"Das Ticket gehört zu einem Alarm"},
 				check{`SELECT 1 FROM lab_orders WHERE ticket_id = $1::uuid`,
 					"Das Ticket gehört zu einem Prüfauftrag im Labor"},

@@ -376,7 +376,7 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Stand der Umgebungen
 
-- **`main`:** 0.82.470 (Betriebsmittel Teil 3; davor Zwei-Faktor-Anmeldung; davor Betriebsmittel Teil 2; davor Designer-Umzug Paket 4; davor Schutz vor belegtem Port; davor Designer-Umzug Paket 3; davor Sperre aus domainctl aufheben, Verknüpfung lösen; davor domainctl-Schnittstelle; davor Designer-Umzug Paket 2; davor Startseite Betriebsmittel; davor Designer-Umzug Paket 1; davor Lageplan-Auswahl; davor Betriebsmittel Teil 1, Hinweis während eines Updates; davor Vorlagen und Firmenkopf direkt im neuen Designer bearbeiten; davor Designer Seitenbedingung/Gruppierung, BM-Bestellung mit Min/Max und Übersicht; davor Fälligkeiten Paket 2, KI „Einrichten“ b und c; davor Rückfrage-Umbau, Verbund-Update-Fix, Protokollierung 3, Projektmodus C; davor KI-Zugang „Einrichten“ Teil a, Ansichtsrechte-Folge, Designer D2-Rest, Löschsperre Wartungsaufträge; davor Fälligkeiten an Arbeitstagen Teil 1; davor Serverauslastung Stufe 2; davor Ansichtsrechte mit Abteilungsebene; davor Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
+- **`main`:** 0.82.471 (Serverauslastung Stufe 3; davor Betriebsmittel Teil 3; davor Zwei-Faktor-Anmeldung; davor Betriebsmittel Teil 2; davor Designer-Umzug Paket 4; davor Schutz vor belegtem Port; davor Designer-Umzug Paket 3; davor Sperre aus domainctl aufheben, Verknüpfung lösen; davor domainctl-Schnittstelle; davor Designer-Umzug Paket 2; davor Startseite Betriebsmittel; davor Designer-Umzug Paket 1; davor Lageplan-Auswahl; davor Betriebsmittel Teil 1, Hinweis während eines Updates; davor Vorlagen und Firmenkopf direkt im neuen Designer bearbeiten; davor Designer Seitenbedingung/Gruppierung, BM-Bestellung mit Min/Max und Übersicht; davor Fälligkeiten Paket 2, KI „Einrichten“ b und c; davor Rückfrage-Umbau, Verbund-Update-Fix, Protokollierung 3, Projektmodus C; davor KI-Zugang „Einrichten“ Teil a, Ansichtsrechte-Folge, Designer D2-Rest, Löschsperre Wartungsaufträge; davor Fälligkeiten an Arbeitstagen Teil 1; davor Serverauslastung Stufe 2; davor Ansichtsrechte mit Abteilungsebene; davor Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
 - **`pipi`** (10.10.0.3, noch Testbetrieb, produktiv etwa ab 10.01.2027): 0.82.461 (27.12.2026). Adresse ist **`https://pipi.online`**
   (Tunnelziel `http://localhost:8090`). Der PDH-Port muss **8090** bleiben: mit 443 aus den Server-Einstellungen startete das PDH am 27.12.
   nicht (nginx belegt den Port); seither steht `PDH_SERVER_PORT=8090` in `/etc/pdh/pdh.env` (hat Vorrang vor der Oberfläche).
@@ -438,8 +438,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Teil 1 (Dienste am Server samt Nextcloud) mit 0.82.411 gebaut, Teil 2 (Zusatzdienste) mit 0.82.420, Teil 3 (Syslog) mit 0.82.433; offen Browserprüfung aller drei und Probe mit echten Geräten samt Port 514 an einem Linux-Server.
 11. **Serverauslastung** (Entwurf `2026-12-26-serverauslastung-design.md`, bestätigt 26.12.2026): Stufe 1 (0.82.438) und
     Stufe 2 (0.82.442: Zwischenspeicher, Nextcloud, Kachel „Optimierung“ – an der Datenbank ändert das PDH nichts) gebaut;
-    offen Browserprüfung und Probe an echtem Linux-Server samt Verbund (Valkey umstellen, `occ`, „serverinfo“). Offen Stufe 3
-    (Grafana-Dashboard). Andere Rechner (SNMP) später. Legt das PDH künftig etwas im Zwischenspeicher ab, den Hinweis
+    Stufe 3 (0.82.471, Grafana-Dashboard, Migration 539, `grafana_load.go`) gebaut; offen Browserprüfung aller Stufen und Probe an
+    echtem Linux-Server samt Verbund (Valkey umstellen, `occ`, „serverinfo“, Dashboard nach Rollentausch). Messwerte liest in
+    Grafana nur `pdh_stat_load` über `stat_load` (neue `server_load*`-Tabellen sind für „PDH“ von selbst gesperrt).
+    Andere Rechner (SNMP) später. Legt das PDH künftig etwas im Zwischenspeicher ab, den Hinweis
     „legt bisher nichts ab“ entfernen (`TestLoadCacheHasNoConsumerYet`).
 13. **Anhänge gelöschter Aufgaben und Projekte:** mit 0.82.449 werden sie mitgelöscht (Zeilen im selben Schritt, Dateien nach dem
     Commit). Offen: Altbestände aus früheren Löschungen bleiben liegen (kein Aufräumweg; unter `/uploads` als „verwaist“ nur für
@@ -505,12 +507,16 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 
 21. **Schnittstelle zu domainctl** (Entwurf `2026-12-27-domainctl-schnittstelle-design.md`, vom Anwender übergeben und samt zwei
     Ergänzungen bestätigt 27.12.2026): Zustand „Kopie“, Verknüpfung und Schlüssel, `/api/directory/v1`; später Ausfallwarnung
-    und Reservepasswort. Nur fürs PDH zu Hause, Vorgabe aus. Paket 1–3 mit 0.82.463 gebaut (parallel zum Designer, Migration 533); offen Browserprüfung und Probe mit domainctl, danach Paket 4–5.
+    und Reservepasswort. Nur fürs PDH zu Hause, Vorgabe aus. Paket 1–3 mit 0.82.463 gebaut (parallel zum Designer, Migration 533); offen Browserprüfung und Probe mit domainctl, danach Paket 5.
     Knopf „Sperre aufheben“ auf der Verwaltungsseite (Sperre aus domainctl ohne domainctl lösen) mit 0.82.464 gebaut; offen
     Browserprüfung. Dauerregel: Wer im PDH ein Konto deaktiviert, leert `directory_lock` (Vorrang vor domainctl). Ebenfalls dort
     „Verknüpfung lösen“ für geschützte Konten.
-    **Auftrag (Anwender 28.12.):** domainctl-Issue 28: Kopplung samt Paket 4, Bau nach der Zwei-Faktor-Anmeldung (nächste freie Nummer);
-    danach als eigener Commit `gofmt -w .` (die Prüfung auf GitHub bricht daran ab), erst wenn kein anderer Zweig offen ist.
+    **Kopplung und Paket 4 (Ausfallwarnung)** mit 0.82.472 gebaut (Migration 541, `directory_pair.go`, `directory_couple_*.go`,
+    `directory_alive.go`); offen Browserprüfung und Probe mit echtem domainctl. Die Übernahme per Knopf gehört zu Paket 5
+    (Reservepasswort). Dauerregeln: Koppeln, Lösen und Alleinlöschen nur über `directoryMayPair`; Schlüssel nur unter der
+    Zeilensperre `lockDirectoryCoupling` ändern; Ende nach 5 Tagen ist fest, Warn- und Ticketzeit sind einstellbar.
+    **Offen (Anwender 28.12.):** eigener Commit `gofmt -w .` (die Prüfung auf GitHub bricht daran ab), erst wenn kein anderer
+    Zweig offen ist.
 
 22. **Zwei-Faktor-Anmeldung** (Entwurf `2026-12-28-zwei-faktor-design.md`, „gleich bauen“ 28.12.): TOTP (Microsoft Authenticator),
     mindestens ein Administrator Pflicht, ohne 2FA nur Rechte der Stammabteilung (Schalter ab Werk aus), SSO 24 h. Mit 0.82.469

@@ -25,13 +25,59 @@ const directoryBodyMax = 64 << 10
 func (h *Handler) DirectoryAPI() http.Handler {
 	rt := chi.NewRouter()
 	rt.NotFound(func(w http.ResponseWriter, _ *http.Request) { directoryNotFound(w) })
+	rt.Put("/geraete", h.directoryDevicesAPI)
+	rt.Post("/kopplung/loesen", h.directoryReleaseAPI)
 	rt.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) { directoryNotFound(w) })
 	rt.Get("/stand", h.directoryStandAPI)
 	rt.Post("/benutzer", h.directoryCreateAPI)
 	rt.Patch("/benutzer/{id}", h.directoryPatchAPI)
 	rt.Put("/benutzer/{id}/verknuepfung", h.directoryLinkAPI)
 	rt.Delete("/benutzer/{id}/verknuepfung", h.directoryUnlinkAPI)
-	return h.directoryGate(rt)
+	gated := h.directoryGate(rt)
+	// Koppeln kommt ohne Schlüssel und bei noch ausgeschalteter Schnittstelle: eigene Prüfung (directory_pair.go)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == directoryAPIPath+"/kopplung":
+			h.directoryPairAPI(w, r)
+		case r.Method == http.MethodPost && r.URL.Path == directoryAPIPath+"/kopplung/zertifikat":
+			h.directoryCertAPI(w, r)
+		default:
+			gated.ServeHTTP(w, r)
+		}
+	})
+}
+
+// directoryBlocked: zu viele Fehlversuche dieses Absenders (eigene Zählung, sperrt keine Anmeldung)?
+func (h *Handler) directoryBlocked(w http.ResponseWriter, r *http.Request, sender string) bool {
+	now := time.Now()
+	until, err := h.throttle().Blocked(r.Context(), sender, now)
+	if err != nil {
+		directoryFail(w, http.StatusServiceUnavailable, "Das PDH kann die Anfrage gerade nicht prüfen.", "")
+		return true
+	}
+	if until.After(now) {
+		w.Header().Set("Retry-After", strconv.Itoa(int(until.Sub(now).Seconds())+1))
+		directoryFail(w, http.StatusTooManyRequests, "Zu viele Fehlversuche. Bitte später noch einmal.", "")
+		return true
+	}
+	return false
+}
+
+func (h *Handler) directoryCountFail(r *http.Request, sender, what string) {
+	if _, err := h.throttle().FailSender(r.Context(), sender, time.Now()); err != nil {
+		componentLog("domainctl").Warn().Err(err).Msg("fehlversuch nicht gezählt")
+	}
+	componentLog("domainctl").Warn().Str("pfad", r.URL.Path).Msg(what)
+}
+
+func directoryReadOnly(w http.ResponseWriter) {
+	directoryFail(w, http.StatusServiceUnavailable, "Dieser Server nimmt gerade keine Änderungen an (Spiegel oder Wartung).", "")
+}
+
+// directoryBearer: der Schlüssel der Anfrage ("" = keiner).
+func directoryBearer(r *http.Request) string {
+	key, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	return strings.TrimSpace(key)
 }
 
 // directoryGate: aus → 404; fremde Herkunft → 404 (auch mit richtigem Schlüssel); zu viele Fehlversuche → 429;
@@ -44,28 +90,24 @@ func (h *Handler) directoryGate(next http.Handler) http.Handler {
 			directoryNotFound(w)
 			return
 		}
-		// eigene Zählung: Fehlversuche hier sperren keine Anmeldung derselben Adresse
 		sender := "verzeichnis:" + senderKey(h.requestOrigin(r))
-		now := time.Now()
-		if until, err := h.throttle().Blocked(ctx, sender, now); err != nil {
-			directoryFail(w, http.StatusServiceUnavailable, "Das PDH kann die Anfrage gerade nicht prüfen.", "")
-			return
-		} else if until.After(now) {
-			w.Header().Set("Retry-After", strconv.Itoa(int(until.Sub(now).Seconds())+1))
-			directoryFail(w, http.StatusTooManyRequests, "Zu viele falsche Schlüssel. Bitte später noch einmal.", "")
+		if h.directoryBlocked(w, r, sender) {
 			return
 		}
-		key, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok || !directoryKeyMatches(h.getUpdateSetting(ctx, keyDirectoryKey, ""), strings.TrimSpace(key)) {
-			if _, err := h.throttle().FailSender(ctx, sender, now); err != nil {
-				componentLog("domainctl").Warn().Err(err).Msg("fehlversuch nicht gezählt")
+		key := directoryBearer(r)
+		if !directoryKeyMatches(h.getUpdateSetting(ctx, keyDirectoryKey, ""), key) {
+			// Ging die Antwort auf das gemeinsame Lösen verloren, bekommt derselbe Schlüssel sie nur hier noch einmal.
+			if r.Method == http.MethodPost && r.URL.Path == directoryAPIPath+"/kopplung/loesen" && h.directoryJustReleased(ctx, key) {
+				directoryJSON(w, http.StatusOK, map[string]bool{"geloest": true})
+				return
 			}
-			componentLog("domainctl").Warn().Str("pfad", r.URL.Path).Msg("falscher oder fehlender schlüssel")
+			h.directoryCountFail(r, sender, "falscher oder fehlender schlüssel")
 			directoryFail(w, http.StatusUnauthorized, "Schlüssel fehlt oder ist falsch.", "")
 			return
 		}
+		h.dir.alive.Store(true) // jede gültige Anfrage ist ein Lebenszeichen (directory_alive.go)
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !h.directoryWritable() {
-			directoryFail(w, http.StatusServiceUnavailable, "Dieser Server nimmt gerade keine Änderungen an (Spiegel oder Wartung).", "")
+			directoryReadOnly(w)
 			return
 		}
 		next.ServeHTTP(w, r)

@@ -8,24 +8,93 @@
 .ds-note{font-size:var(--fs-sm);color:var(--muted);margin:0}
 .ds-key{display:block;overflow-wrap:anywhere;user-select:all;padding:var(--sp-2);border:1px solid var(--border);border-radius:var(--r-s);background:var(--bg2)}
 .ds-row{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;justify-content:space-between}
+.ds-code{font-family:var(--mono,ui-monospace,Consolas,monospace);font-size:var(--fs-xl);letter-spacing:.08em;user-select:all;overflow-wrap:anywhere}
+.ds-warn{color:var(--err)}
+.ds-time{width:7em}
 .ds-list{display:flex;flex-direction:column;gap:var(--sp-2);margin:0;padding:0;list-style:none}
 </style>
 <div class="ds">
   <h1><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Abgleich mit domainctl"}}</h1>
   <p class="ds-note">{{t "Darüber liest und pflegt domainctl Benutzer im PDH. Geschützte Konten (Administratoren und alle mit Verwaltungsrechten) ändert domainctl nie. Die Schnittstelle antwortet nur im eigenen Netz und über Tailscale, nie aus dem Internet oder über den Cloudflare-Tunnel."}}</p>
   {{if .Msg}}<div class="card" role="status"><p class="ds-note">{{t .Msg}}</p></div>{{end}}
+  {{if .Err}}<div class="card" role="alert"><p class="ds-note ds-warn"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t .Err}}</p></div>{{end}}
   {{if .Mirror}}<div class="card" role="status"><p class="ds-note"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Dieser Server ist gerade der Spiegel: nur zum Lesen."}}</p></div>{{end}}
   {{if .NewKey}}<section class="card" role="status">
     <h2>{{t "Neuer Schlüssel"}}</h2>
     <p class="ds-note">{{t "Jetzt kopieren und in domainctl eintragen. Er wird nur dieses eine Mal angezeigt; der bisherige gilt nicht mehr."}}</p>
     <code class="ds-key">{{.NewKey}}</code>
   </section>{{end}}
+  {{with .Pair}}<section class="card" id="ds-pair"{{if .Watch}} data-watch="{{.Watch}}"{{end}}>
+    <h2>{{t "Kopplung"}}</h2>
+    {{if .Coupled}}
+    <p class="ds-note"><i class="ti ti-link" aria-hidden="true"></i> {{t "Gekoppelt seit"}} {{.CoupledAt}}{{if .Device}} · {{t "Gerät"}} {{.Device}}{{end}} · {{t "letztes Lebenszeichen"}} {{.LastAlive}}</p>
+    {{if .Silent}}<p class="ds-note ds-warn" role="status"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Kein Lebenszeichen seit"}} {{.Silent}}. {{t "Nach 5 Tagen endet die Kopplung von selbst."}}{{if .TicketID}} <a href="/tickets/{{.TicketID}}">{{t "Ticket öffnen"}}</a>{{end}}</p>{{end}}
+    {{if .MainMissing}}<p class="ds-note ds-warn" role="status"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Das Hauptgerät antwortet nicht, ein anderes Gerät schon."}}</p>{{end}}
+    {{if .Devices}}<ul class="ds-list">{{range .Devices}}<li class="ds-row"><span><i class="ti {{if .OK}}ti-circle-check{{else}}ti-circle-off{{end}}" aria-hidden="true"></i> {{.Name}}{{if .Main}} · {{t "Hauptgerät"}}{{end}}</span><span class="ds-note">{{t .State}}{{if .DomainBad}} · {{t "Domäne läuft nicht"}}{{end}} · {{t "zuletzt"}} {{.LastOK}}</span></li>{{end}}</ul>{{else}}<p class="ds-note">{{t "domainctl hat noch keine Geräte gemeldet."}}</p>{{end}}
+    {{if .WantRest}}<p class="ds-note ds-warn" role="status"><i class="ti ti-unlink" aria-hidden="true"></i> {{t "domainctl möchte die Kopplung lösen."}} {{t "Noch"}} <b data-rest="{{.WantRest}}">{{.WantRest}}</b> s</p>{{end}}
+    {{if .ReleaseRest}}<p class="ds-note" role="status">{{t "Lösen im PDH bestätigt. Jetzt auch in domainctl bestätigen."}} {{t "Noch"}} <b data-rest="{{.ReleaseRest}}">{{.ReleaseRest}}</b> s</p>{{end}}
+    {{else if .WindowOpen}}
+    {{if .Code}}<p class="ds-note">{{t "Gib diesen Code jetzt in domainctl ein. Er gilt einmal und nur so lange, wie das Fenster offen ist."}}</p>
+    <p class="ds-code">{{.Code}}</p>{{else}}<p class="ds-note">{{t "Ein Administrator koppelt gerade."}}</p>{{end}}
+    <p class="ds-note" role="status">{{t "Noch"}} <b data-rest="{{.CodeRest}}">{{.CodeRest}}</b> s</p>
+    {{if .Seen}}<p class="ds-note ds-warn">{{t "Das PDH konnte sein eigenes Zertifikat nicht lesen. Vergleiche diesen Fingerabdruck mit dem Zertifikat dieses Servers und bestätige nur bei Gleichheit in domainctl:"}}</p>
+    <code class="ds-key">{{.Seen}}</code>{{end}}
+    {{else}}<p class="ds-note">{{t "Nicht gekoppelt. Beim Koppeln tauschen PDH und domainctl den Schlüssel selbst aus; ein von Hand erzeugter Schlüssel gilt danach nicht mehr."}}</p>{{end}}
+    {{if not $.Mirror}}<div class="ds-row">
+      {{if .MayPair}}{{if .Coupled}}{{if not .ReleaseRest}}<form method="post" action="/admin/domainctl" data-pdh-confirm="{{t "Kopplung lösen? Bestätige es danach innerhalb von 120 Sekunden auch in domainctl. Benutzer und Verknüpfungen bleiben."}}">
+        <input type="hidden" name="action" value="release"><button class="btn" type="submit"><i class="ti ti-unlink" aria-hidden="true"></i> {{t "Kopplung lösen"}}</button></form>{{end}}
+      <form method="post" action="/admin/domainctl" data-pdh-confirm="{{t "Kopplung allein löschen? Das geht nur, wenn kein Gerät antwortet, zum Beispiel nach einer Neuinstallation. Benutzer und Verknüpfungen bleiben."}}">
+        <input type="hidden" name="action" value="drop"><button class="btn" type="submit"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Allein löschen"}}</button></form>
+      {{else if not .WindowOpen}}<form method="post" action="/admin/domainctl"><input type="hidden" name="action" value="pair">
+        <button class="btn" type="submit"><i class="ti ti-link" aria-hidden="true"></i> {{t "Koppeln aktivieren"}}</button></form>{{end}}
+      {{else}}<p class="ds-note"><i class="ti ti-shield-lock" aria-hidden="true"></i> {{t "Koppeln und Lösen darf nur ein Administrator, der mit Zwei-Faktor angemeldet ist."}} <a href="/zwei-faktor">{{t "Zwei-Faktor-Anmeldung"}}</a></p>{{end}}
+      {{if or .WindowOpen .ReleaseRest}}<form method="post" action="/admin/domainctl"><input type="hidden" name="action" value="{{if .WindowOpen}}pair-cancel{{else}}release-cancel{{end}}">
+        <button class="btn" type="submit">{{t "Abbrechen"}}</button></form>{{end}}
+    </div>{{end}}
+  </section>
+  <section class="card">
+    <h2>{{t "Ausfallwarnung"}}</h2>
+    <p class="ds-note">{{t "Meldet sich domainctl nicht mehr, bekommt die IT erst eine Warnung und dann genau ein Ticket. Erlaubt sind 5 Minuten bis 4 Tage (96 Stunden), das Ticket nie vor der Warnung. Nach 5 Tagen endet die Kopplung."}}</p>
+    <form method="post" action="/admin/domainctl" class="ds-row"><input type="hidden" name="action" value="times">
+      <label>{{t "Warnung nach"}} <input class="ds-time" type="number" name="warn_n" min="1" max="5760" required value="{{.WarnN}}"{{if $.Mirror}} disabled{{end}}>
+        <select name="warn_u" aria-label="{{t "Einheit der Warnzeit"}}"{{if $.Mirror}} disabled{{end}}><option value="h"{{if .WarnHours}} selected{{end}}>{{t "Stunden"}}</option><option value="min"{{if not .WarnHours}} selected{{end}}>{{t "Minuten"}}</option></select></label>
+      <label>{{t "Ticket nach"}} <input class="ds-time" type="number" name="ticket_n" min="1" max="5760" required value="{{.TicketN}}"{{if $.Mirror}} disabled{{end}}>
+        <select name="ticket_u" aria-label="{{t "Einheit der Ticketzeit"}}"{{if $.Mirror}} disabled{{end}}><option value="h"{{if .TickHour}} selected{{end}}>{{t "Stunden"}}</option><option value="min"{{if not .TickHour}} selected{{end}}>{{t "Minuten"}}</option></select></label>
+      {{if not $.Mirror}}<button class="btn" type="submit">{{t "Speichern"}}</button>{{end}}
+    </form>
+  </section>{{end}}
+  {{if .Pair.Watch}}<script>
+  (function(){
+    var card = document.getElementById('ds-pair'), end = Date.now();
+    var reload = function(){
+      var a = document.activeElement;
+      if(a && a.classList.contains('ds-time')) return; // laufende Eingabe nicht verwerfen
+      location.replace('/admin/domainctl');
+    };
+    card.querySelectorAll('[data-rest]').forEach(function(b){ b.dataset.end = end + 1000 * b.dataset.rest; });
+    setInterval(function(){
+      card.querySelectorAll('[data-rest]').forEach(function(b){
+        var left = Math.max(0, Math.ceil((b.dataset.end - Date.now()) / 1000));
+        b.textContent = left;
+        if(!left) reload();
+      });
+    }, 1000);
+    setInterval(async function(){
+      if(document.hidden) return;
+      try {
+        var res = await fetch('/admin/domainctl/stand', {credentials: 'same-origin'});
+        if(res.ok && (await res.json()).stand !== card.dataset.watch) reload();
+      } catch(e) {}
+    }, 3000);
+  })();
+  </script>{{end}}
   <section class="card">
     <h2>{{t "Schalter"}}</h2>
     <div class="ds-row">
       <span>{{if .On}}<i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Eingeschaltet"}}{{else}}<i class="ti ti-circle-off" aria-hidden="true"></i> {{t "Ausgeschaltet"}}{{end}}</span>
       {{if not .Mirror}}<form method="post" action="/admin/domainctl">
         <input type="hidden" name="action" value="{{if .On}}off{{else}}on{{end}}">
+        {{if and .On .Pair.Coupled}}<p class="ds-note">{{t "Ausgeschaltet ruht die Kopplung: keine Abfragen, keine Warnung."}}</p>{{end}}
         <button class="btn" type="submit">{{if .On}}{{t "Ausschalten"}}{{else}}{{t "Einschalten"}}{{end}}</button>
       </form>{{end}}
     </div>
@@ -34,7 +103,7 @@
     <h2>{{t "Schlüssel"}}</h2>
     <div class="ds-row">
       <span class="ds-note">{{if .HasKey}}{{t "Schlüssel vorhanden, erzeugt am"}} {{.KeyCreated}}{{else}}{{t "Noch kein Schlüssel erzeugt."}}{{end}}</span>
-      {{if not .Mirror}}<form method="post" action="/admin/domainctl" {{if .HasKey}}data-pdh-confirm="{{t "Neuen Schlüssel erzeugen? Der bisherige gilt sofort nicht mehr."}}"{{end}}>
+      {{if not (or .Mirror .Pair.Coupled .Pair.WindowOpen)}}<form method="post" action="/admin/domainctl" {{if .HasKey}}data-pdh-confirm="{{t "Neuen Schlüssel erzeugen? Der bisherige gilt sofort nicht mehr."}}"{{end}}>
         <input type="hidden" name="action" value="key">
         <button class="btn" type="submit"><i class="ti ti-key" aria-hidden="true"></i> {{t "Schlüssel erzeugen"}}</button>
       </form>{{end}}
