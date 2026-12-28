@@ -249,3 +249,98 @@ func TestTemplateReusesExisting(t *testing.T) {
 		t.Errorf("Bestand: %v", n)
 	}
 }
+
+// Gerät gelöscht und mit derselben Kennung neu angelegt: Der berechnete Wert „läuft“ wird übernommen – mit der neuen
+// Schwelle –, nicht doppelt angelegt.
+func TestTemplateRecreateReusesState(t *testing.T) {
+	e := tplEnv(t)
+	ctx := context.Background()
+	slug := "neu-" + e.sfx
+	id := e.tplCreate(t, "maschine", slug, espTplAll)
+	state, _, err := esppdhStateValue(ctx, e.pool, id)
+	if err != nil || state == "" {
+		t.Fatal(state, err)
+	}
+	for _, thr := range []string{"1", "2,5"} {
+		if _, err := e.pool.Exec(ctx, `DELETE FROM esppdh_devices WHERE id = $1::uuid`, id); err != nil {
+			t.Fatal(err)
+		}
+		d, tpl := e.tplDevice(t, "maschine", slug)
+		d.Tpl.Params["threshold"] = thr
+		parts, _, err := e.h.esppdhProvision(ctx, nil, d, tpl, espTplAll, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range parts {
+			if p.State != "have" {
+				t.Errorf("Schwelle %s, Übersicht: %+v", thr, p)
+			}
+		}
+		if id, _, err = e.h.esppdhCreateTpl(ctx, d, tpl, espTplAll, "mqtt-kennwort-test-1234", "ap-kennwort-test-1234", esppdhUser.ID, uuid.NewString()); err != nil {
+			t.Fatal(err)
+		}
+		if n := e.tplCounts(t); n != [4]int{1, 1, 1, 1} {
+			t.Errorf("Schwelle %s: Gerät, Zuordnung, berechneter Wert, Messstelle = %v", thr, n)
+		}
+		got, _, err := esppdhStateValue(ctx, e.pool, id)
+		var formula string
+		_ = e.pool.QueryRow(ctx, `SELECT formula FROM calc_versions WHERE mapping_id = $1::uuid ORDER BY valid_from DESC, created_at DESC LIMIT 1`, state).Scan(&formula)
+		if err != nil || got != state || formula != "WENN(STROM >= "+thr+"; 1; 0)" {
+			t.Errorf("Schwelle %s: Wert %s (%s), Formel %q, %v", thr, got, state, formula, err)
+		}
+	}
+}
+
+// Umzug an eine andere Anlage: Zuordnung, Messstelle und berechneter Wert bleiben, wo sie sind. Die Übersicht sagt
+// es und bietet keinen zweiten Satz auf dasselbe Thema an – auch nicht, wenn die Zuordnung schon vor dem Gerät da war.
+func TestTemplateMovedDevice(t *testing.T) {
+	e := tplEnv(t)
+	ctx := context.Background()
+	d, tpl := e.tplDevice(t, "maschine", "umzug-"+e.sfx)
+	if _, err := e.pool.Exec(ctx, `INSERT INTO import_mappings (connection_id, source_ref, infrastructure_id, name) VALUES ($1::uuid, $2, $3::uuid, 'von Hand')`,
+		e.conn, tpl.ValueTopic(d.Slug, tpl.Main), e.infra); err != nil {
+		t.Fatal(err)
+	}
+	id := e.tplCreate(t, "maschine", d.Slug, espTplAll)
+	var other string
+	if err := e.pool.QueryRow(ctx, `INSERT INTO infrastructure (name, type) VALUES ($1, 'plant') RETURNING id::text`, "ESP-Umzug "+e.sfx).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM esppdh_devices WHERE id = $1::uuid`, id)
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM infrastructure WHERE id = $1::uuid`, other)
+	})
+	before := e.tplCounts(t)
+	if _, err := e.pool.Exec(ctx, `UPDATE esppdh_devices SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, id, other); err != nil {
+		t.Fatal(err)
+	}
+	d, err := e.h.esppdhLoad(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts, _, err := e.h.esppdhProvision(ctx, nil, d, tpl, espTplAll, "")
+	if err != nil || len(parts) != 3 {
+		t.Fatal(parts, err)
+	}
+	for _, p := range parts {
+		if p.State != "have" || !strings.Contains(p.Why, "bisherigen Anlage") {
+			t.Errorf("nach dem Umzug: %+v", p)
+		}
+	}
+	if made, err := e.h.esppdhComplete(ctx, id, espTplAll, esppdhUser.ID); err != nil || made.any() {
+		t.Errorf("nach dem Umzug ergänzt: %+v %v", made, err)
+	}
+	if n := e.tplCounts(t); n[1] != before[1] || n[2] != before[2] || n[3] != before[3] {
+		t.Errorf("Bestand an der alten Anlage: %v, vorher %v", n, before)
+	}
+
+	// neues Gerät mit derselben Kennung an der anderen Anlage: eigener Satz, aber mit Hinweis
+	if _, err := e.pool.Exec(ctx, `DELETE FROM esppdh_devices WHERE id = $1::uuid`, id); err != nil {
+		t.Fatal(err)
+	}
+	n, _ := e.tplDevice(t, "maschine", d.Slug)
+	n.InfraID = other
+	if parts, _, err = e.h.esppdhProvision(ctx, nil, n, tpl, espTplAll, ""); err != nil || parts[0].State != "new" || !strings.Contains(parts[0].Why, "anderen Anlage") {
+		t.Errorf("neu an anderer Anlage: %+v %v", parts, err)
+	}
+}

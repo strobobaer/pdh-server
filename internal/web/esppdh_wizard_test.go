@@ -643,3 +643,39 @@ func TestESPPDHLimitTickPowerFallsToZero(t *testing.T) {
 	f.run("0", now.Add(-5*time.Second), now)
 	f.want("0 W, wieder gemeldet", "sent", 1)
 }
+
+// Schaltet eine zweite Person die Meldung nicht selbst ein, sagt die Seite ihr, wer sie bekommt – nie „an dich“.
+func TestESPPDHLimitCardNamesRecipients(t *testing.T) {
+	e := tplEnv(t)
+	u := e.wizUser(t)
+	id := e.tplCreate(t, "maschine", "wer-"+e.sfx, espTplAll)
+	page := func(v *users.User) string {
+		return esppdhDo(e.h.EsppdhDevicePage, "GET", "/import/esppdh/"+id, id, v, nil).Body.String()
+	}
+	if b := page(u); !strings.Contains(b, "und an dich") {
+		t.Error("Meldung aus: wer sie einschaltet, bekommt sie – das fehlt")
+	}
+	if _, err := e.pool.Exec(context.Background(), `UPDATE esppdh_devices SET limit_max = 10, limit_notify = true, limit_notify_by = $2::uuid WHERE id = $1::uuid`, id, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if b := page(u); !strings.Contains(b, "und an dich") || !strings.Contains(b, "Bekommt gerade: Vera Vorlage.") {
+		t.Error("eigene Meldung: Empfänger fehlt")
+	}
+	b := page(esppdhUser)
+	if strings.Contains(b, "und an dich") || !strings.Contains(b, "und an Vera Vorlage") || !strings.Contains(b, "Bekommt gerade: Vera Vorlage.") {
+		t.Error("zweite Person: Die Seite sagt nicht, wer die Meldung bekommt")
+	}
+}
+
+// Bürde außerhalb des sinnvollen Bereichs: ein Hinweis in „Prüfen“, keine Sperre.
+func TestESPPDHWizardBurdenHint(t *testing.T) {
+	e := tplEnv(t)
+	u := e.wizUser(t)
+	for burden, want := range map[string]string{"20": "", "40": "nur bis etwa 50 A", "2": "kleine Ströme"} {
+		w := esppdhDo(e.h.EsppdhWizardPage, "POST", esppdhWizardURL, "", u, e.wizForm("maschine", "4", url.Values{"a_clamp": {"100A/50mA"}, "a_burden": {burden}}))
+		b := w.Body.String()
+		if w.Code != http.StatusOK || !strings.Contains(b, "Das wird angelegt") || strings.Contains(b, "espt-hint") != (want != "") || !strings.Contains(b, want) {
+			t.Errorf("Bürde %s: %d, Hinweis %v", burden, w.Code, strings.Contains(b, "espt-hint"))
+		}
+	}
+}

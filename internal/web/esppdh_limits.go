@@ -363,7 +363,7 @@ func (h *Handler) esppdhSaveLimits(ctx context.Context, d esppdhDevice, lo, hi *
 		return err
 	}
 	if changed {
-		id, err := esppdhStateValue(ctx, tx, d.ID)
+		id, _, err := esppdhStateValue(ctx, tx, d.ID)
 		if err != nil {
 			return err
 		}

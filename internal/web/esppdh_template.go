@@ -107,26 +107,34 @@ func (m esppdhMade) any() bool { return m.Mapping+m.Calc+m.Meter > 0 }
 
 // esppdhMapping: Zuordnung des Themas – an der Anlage des Geräts oder von der Vorlage für dieses
 // Gerät angelegt (nach einem Umzug des Geräts).
-func esppdhMapping(ctx context.Context, q esppdhQuerier, d esppdhDevice, topic string) (id string, err error) {
-	err = q.QueryRow(ctx, `SELECT id::text FROM import_mappings
+func esppdhMapping(ctx context.Context, q esppdhQuerier, d esppdhDevice, topic string) (id, infra string, err error) {
+	err = q.QueryRow(ctx, `SELECT id::text, infrastructure_id::text FROM import_mappings
 		WHERE connection_id = $1::uuid AND source_ref = $2
 		  AND (infrastructure_id = $3::uuid OR esppdh_device_id = NULLIF($4, '')::uuid)
-		ORDER BY (esppdh_device_id = NULLIF($4, '')::uuid) DESC NULLS LAST, created_at, id LIMIT 1`, d.ConnID, topic, d.InfraID, d.ID).Scan(&id)
+		ORDER BY (esppdh_device_id = NULLIF($4, '')::uuid) DESC NULLS LAST, created_at, id LIMIT 1`, d.ConnID, topic, d.InfraID, d.ID).Scan(&id, &infra)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
+		return "", "", nil
 	}
-	return id, err
+	return id, infra, err
+}
+
+// esppdhMovedWhy: Das Gerät ist umgezogen, sein Teil an der bisherigen Anlage geblieben ("" = gleiche Anlage).
+func esppdhMovedWhy(d esppdhDevice, infra string) string {
+	if infra == d.InfraID {
+		return ""
+	}
+	return "Liegt noch an der bisherigen Anlage des Geräts. Alte und neue Werte stehen dort – das PDH verschiebt sie nicht von selbst."
 }
 
 // esppdhMeterOf: vorhandene Messstelle über der Zuordnung bzw. mit der Formel (eingeschaltete zuerst).
-func esppdhMeterOf(ctx context.Context, q esppdhQuerier, mapID, formula, kind string) (id, key string, active bool, err error) {
-	err = q.QueryRow(ctx, `SELECT id::text, meter_key, active FROM energy_meters
+func esppdhMeterOf(ctx context.Context, q esppdhQuerier, mapID, formula, kind string) (id, key, infra string, active bool, err error) {
+	err = q.QueryRow(ctx, `SELECT id::text, meter_key, COALESCE(infrastructure_id::text, ''), active FROM energy_meters
 		WHERE kind = $3 AND formula = $2 AND ($1 = '' OR import_mapping_id = NULLIF($1, '')::uuid)
-		ORDER BY active DESC, created_at, id LIMIT 1`, mapID, formula, kind).Scan(&id, &key, &active)
+		ORDER BY active DESC, created_at, id LIMIT 1`, mapID, formula, kind).Scan(&id, &key, &infra, &active)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", "", false, nil
+		return "", "", "", false, nil
 	}
-	return id, key, active, err
+	return id, key, infra, active, err
 }
 
 // esppdhMeterKey: Vorschlag für die Messstellen-ID.
@@ -156,15 +164,15 @@ func (h *Handler) esppdhProvision(ctx context.Context, tx pgx.Tx, d esppdhDevice
 	missing := func(label string) string { return "Dafür fehlt das Recht „" + label + "“ an dieser Anlage. Wer es hat, kann es später ergänzen." }
 	meter := func(m energie.Meter, mapID, base string) (key string, err error) {
 		p := esppdhPart{Kind: "Messstelle", Name: m.Name}
-		id, key, active, err := "", "", true, error(nil)
+		id, infra, active := "", "", true
 		if mapID != "" || m.Formula != "" { // ohne Quelle gibt es auch noch keine Messstelle dazu
-			if id, key, active, err = esppdhMeterOf(ctx, q, mapID, m.Formula, m.Kind); err != nil {
+			if id, key, infra, active, err = esppdhMeterOf(ctx, q, mapID, m.Formula, m.Kind); err != nil {
 				return "", err
 			}
 		}
 		switch {
 		case id != "":
-			p.State, p.Sub = "have", key
+			p.State, p.Sub, p.Why = "have", key, esppdhMovedWhy(d, infra)
 			if !active {
 				p.Why = "Die Messstelle ist ausgeschaltet."
 			}
@@ -203,17 +211,29 @@ func (h *Handler) esppdhProvision(ctx context.Context, tx pgx.Tx, d esppdhDevice
 	for _, v := range t.Values {
 		topic := t.ValueTopic(d.Slug, v.Key)
 		p := esppdhPart{Kind: "Zuordnung", Name: d.Name + " – " + v.Label, Sub: topic}
-		mapID, err := esppdhMapping(ctx, q, d, topic)
+		mapID, mapInfra, err := esppdhMapping(ctx, q, d, topic)
 		if err != nil {
 			return nil, made, err
 		}
 		switch {
 		case mapID != "":
-			p.State = "have"
+			p.State, p.Why = "have", esppdhMovedWhy(d, mapInfra)
+			if tx != nil { // gehört jetzt zum Gerät: nach einem Umzug findet es sie wieder
+				if _, err := tx.Exec(ctx, `UPDATE import_mappings SET esppdh_device_id = $2::uuid WHERE id = $1::uuid AND esppdh_device_id IS NULL`, mapID, d.ID); err != nil {
+					return nil, made, err
+				}
+			}
 		case !g.Mapping:
 			p.State, p.Why = "missing", missing(g.MappingLabel)
 		case tx == nil:
 			p.State = "new"
+			var twice bool
+			if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM import_mappings WHERE connection_id = $1::uuid AND source_ref = $2)`, d.ConnID, topic).Scan(&twice); err != nil {
+				return nil, made, err
+			}
+			if twice {
+				p.Why = "Dieses Thema ist schon an einer anderen Anlage zugeordnet, z. B. von einem gelöschten Gerät mit derselben Kennung. Beide bekommen dann dieselben Werte – besser eine andere Kennung nehmen."
+			}
 		default:
 			if err := tx.QueryRow(ctx, `INSERT INTO import_mappings (connection_id, source_ref, infrastructure_id, name, note, created_by, esppdh_device_id)
 				VALUES ($1::uuid, $2, $3::uuid, $4, $5, NULLIF($6, '')::uuid, $7::uuid) RETURNING id::text`,
@@ -258,14 +278,39 @@ func (h *Handler) esppdhProvision(ctx context.Context, tx pgx.Tx, d esppdhDevice
 			return nil, made, errors.New("die Schwelle fehlt")
 		}
 		formula := esppdhThresholdFormula(*thr)
-		id, err := esppdhStateValue(ctx, q, d.ID)
+		id, infra, err := esppdhStateValue(ctx, q, d.ID)
 		if err != nil {
 			return nil, made, err
 		}
+		old := formula
+		if id == "" && mainMap != "" { // Rest eines gelöschten Geräts mit derselben Kennung
+			if id, old, err = esppdhOrphanState(ctx, q, d.InfraID, mainMap, formula); err != nil {
+				return nil, made, err
+			}
+			infra = d.InfraID
+			if id != "" && tx != nil && (old == formula || g.Mapping) {
+				if _, err := tx.Exec(ctx, `UPDATE import_mappings SET esppdh_device_id = $2::uuid WHERE id = $1::uuid`, id, d.ID); err != nil {
+					return nil, made, err
+				}
+				if old != formula {
+					was := d
+					was.Tpl.Key = t.Key
+					was.Tpl.Params = map[string]string{t.Threshold: strings.TrimSuffix(strings.TrimPrefix(old, "WENN(STROM >= "), "; 1; 0)")}
+					if err := h.esppdhSaveThreshold(ctx, tx, was, id, *thr, uid); err != nil {
+						return nil, made, err
+					}
+					made.Calc++
+				}
+			}
+		}
 		p.Sub = formula
 		switch {
+		case id != "" && old != formula && !g.Mapping:
+			p.State, p.Why = "missing", missing(g.MappingLabel)
+		case id != "" && old != formula:
+			p.State, p.Why = "have", "Der vorhandene Wert bekommt die neue Schwelle."
 		case id != "":
-			p.State = "have"
+			p.State, p.Why = "have", esppdhMovedWhy(d, infra)
 		case !g.Mapping:
 			p.State, p.Why = "missing", missing(g.MappingLabel)
 		case tx == nil:
@@ -291,16 +336,30 @@ func (h *Handler) esppdhProvision(ctx context.Context, tx pgx.Tx, d esppdhDevice
 }
 
 // esppdhStateValue: der berechnete Wert „läuft“, den die Vorlage zum Gerät angelegt hat ("" = keiner).
-func esppdhStateValue(ctx context.Context, q esppdhQuerier, devID string) (id string, err error) {
+func esppdhStateValue(ctx context.Context, q esppdhQuerier, devID string) (id, infra string, err error) {
 	if devID == "" {
-		return "", nil
+		return "", "", nil
 	}
-	err = q.QueryRow(ctx, `SELECT m.id::text FROM import_mappings m JOIN calc_values c ON c.mapping_id = m.id
-		WHERE m.esppdh_device_id = $1::uuid ORDER BY m.created_at, m.id LIMIT 1`, devID).Scan(&id)
+	err = q.QueryRow(ctx, `SELECT m.id::text, m.infrastructure_id::text FROM import_mappings m JOIN calc_values c ON c.mapping_id = m.id
+		WHERE m.esppdh_device_id = $1::uuid ORDER BY m.created_at, m.id LIMIT 1`, devID).Scan(&id, &infra)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
+		return "", "", nil
 	}
-	return id, err
+	return id, infra, err
+}
+
+// esppdhOrphanState: berechneter Wert „läuft“ über derselben Zuordnung, der zu keinem Gerät mehr gehört, samt seiner
+// geltenden Formel ("" = keiner). Nur unveränderte Formeln der Vorlage; die mit derselben Schwelle zuerst.
+func esppdhOrphanState(ctx context.Context, q esppdhQuerier, infraID, mapID, formula string) (id, old string, err error) {
+	err = q.QueryRow(ctx, `SELECT m.id::text, v.formula FROM import_mappings m JOIN calc_values c ON c.mapping_id = m.id
+		CROSS JOIN LATERAL (SELECT id, formula FROM calc_versions WHERE mapping_id = m.id ORDER BY valid_from DESC, created_at DESC LIMIT 1) v
+		JOIN calc_inputs i ON i.version_id = v.id AND i.short_name = 'STROM' AND i.input_mapping_id = $2::uuid
+		WHERE m.infrastructure_id = $1::uuid AND m.esppdh_device_id IS NULL AND v.formula ~ '^WENN\(STROM >= [0-9,]+; 1; 0\)$'
+		ORDER BY v.formula = $3 DESC, m.created_at, m.id LIMIT 1`, infraID, mapID, formula).Scan(&id, &old)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", nil
+	}
+	return id, old, err
 }
 
 // ── Anlegen ──────────────────────────────────────────────────
