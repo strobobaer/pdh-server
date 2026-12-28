@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.477] – 2026-12-28
+## [0.82.478] – 2026-12-28
 
 ### Neu
 - Mehrere Zuständige gibt es jetzt auch bei Wartungen, Rüstzeiten, Projekten und IT-Geräten: bis zu zehn Personen, die erste ist hauptzuständig. Alle finden den Vorgang unter „meine“ und bekommen die Hinweise.
@@ -23,6 +23,16 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Weitere Zuständige von Wartungen, Rüstzeiten, Projekten und IT-Geräten gelten als beteiligt und sehen den Datensatz auch, wenn er zu einer anderen Abteilung gehört. An Anlagen im Bau lassen sich weiterhin nur Personen des Projekts zuweisen. Projektmitglieder bekommen dadurch keine zusätzlichen Rechte.
+
+## [0.82.477] – 2026-12-28
+
+### Neu
+- QR-Codes scannen geht jetzt auch auf iPhone und iPad direkt mit der Kamera: Code in den Rahmen halten, die Anlage mit ihren offenen Vorgängen öffnet sich.
+- Neue Oberfläche: Am Handy steht „Scannen“ oben im Menüband, am Tablet dort im Reiter „Start“, ohne dass vorher ein Widget nötig ist.
+
+### Geändert
+- „Als App installieren“ erklärt auf iPhone und iPad, wie das PDH auf den Home-Bildschirm kommt.
+- Beim Scannen lässt sich die Nummer auch eintippen; ist die Kamera nicht freigegeben, sagt das PDH das und bietet ein Foto an.
 
 ## [0.82.476] – 2026-12-28
 

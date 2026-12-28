@@ -312,7 +312,7 @@ func TestBuildWorkRecActs(t *testing.T) {
 		t.Errorf("Wartung löschen als Admin: %+v", a.Delete)
 	}
 
-	// Rüstzeit: Beenden statt Fertigstellen, Zuweisen (seit 0.82.476), keine Zeit, kein Material
+	// Rüstzeit: Beenden statt Fertigstellen, Zuweisen (seit 0.82.478), keine Zeit, kein Material
 	a = buildWorkRecActs(base(setupRef, permSetupEdit))
 	if a.Complete != (workAct{}) || !a.Finish.OK || a.Finish.Arg != "/setup/id1/finish-web" {
 		t.Errorf("Rüstzeit Beenden: Complete=%+v Finish=%+v", a.Complete, a.Finish)
