@@ -2,14 +2,13 @@ package web
 
 import (
 	"context"
+	"errors"
 	"math"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
-
-	"pdh/pkg/database"
 )
 
 // Zeitplan am Projekt und Verknüpfung Meilenstein ↔ Aufgaben (Meilensteine Paket 2, Migration 355).
@@ -328,44 +327,54 @@ func (h *Handler) MilestoneTasksWeb(w http.ResponseWriter, r *http.Request) {
 		h.msReply(w, r, id, msNoEdit, false)
 		return
 	}
-	m, found := h.msLoad(r.Context(), id, mid)
-	if !found {
-		h.msReply(w, r, id, "Diesen Meilenstein gibt es nicht mehr.", false)
-		return
-	}
 	_ = r.ParseForm()
+	auto := r.PostForm.Get("auto") == "1"
+	h.msAnswer(w, r, id, h.msSetTasks(r.Context(), h.constructionSight(r), id, mid, r.PostForm["task_id"], &auto, msOpFor(r)), "Gespeichert.")
+}
+
+// msSetTasks setzt die verknüpften Aufgaben (von den sichtbaren genau taskIDs) und, wenn genannt, die Automatik.
+// Das Recht ist geprüft.
+func (h *Handler) msSetTasks(ctx context.Context, cs constructionSight, id, mid string, taskIDs []string, setAuto *bool, op msOp) error {
+	m, err := h.msRead(ctx, id, mid)
+	if err != nil {
+		return msLoadFail(err)
+	}
+	if err := msCheckStand(ctx, h.db, mid, op); err != nil {
+		return err
+	}
 	want := map[string]bool{}
-	for _, t := range r.PostForm["task_id"] {
+	for _, t := range taskIDs {
 		if !bareUUIDRe.MatchString(t) {
-			h.msReply(w, r, id, "Diese Aufgabe gehört nicht zum Projekt.", false)
-			return
+			return msRefuse(http.StatusBadRequest, "Diese Aufgabe gehört nicht zum Projekt.")
 		}
 		want[strings.ToLower(t)] = true
 	}
-	auto := r.PostForm.Get("auto") == "1"
-	added, removed, err := h.saveMilestoneTasks(r.Context(), h.constructionSight(r), id, mid, want, auto)
-	if err == errMsForeignTask {
-		h.msReply(w, r, id, "Diese Aufgabe gehört nicht zum Projekt.", false)
-		return
+	auto := m.Auto
+	if setAuto != nil {
+		auto = *setAuto
 	}
-	if err != nil {
-		componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("aufgaben verknüpfen")
-		h.msReply(w, r, id, database.UserError(err).Error(), false)
-		return
+	added, removed, err := h.saveMilestoneTasks(ctx, cs, id, mid, want, auto, op)
+	var refused *msFail
+	switch {
+	case err == errMsForeignTask:
+		return msRefuse(http.StatusBadRequest, "Diese Aufgabe gehört nicht zum Projekt.")
+	case errors.As(err, &refused):
+		return err
+	case err != nil:
+		return msDBFail(id, "aufgaben verknüpfen", err)
 	}
-	actor := getUser(r).ID
 	// nur Zahlen: Titel von Aufgaben an Anlagen im Bau dürfen nicht in die Historie
 	if added+removed > 0 {
-		h.msHistory(r.Context(), id, mid, "„"+m.Name+"“: verknüpfte Aufgaben geändert (+"+itoa(added)+", −"+itoa(removed)+")", "tasks", "", "", actor)
+		h.msHistory(ctx, id, mid, "„"+m.Name+"“: verknüpfte Aufgaben geändert (+"+itoa(added)+", −"+itoa(removed)+")", "tasks", "", "", op.Actor)
 	}
 	if auto != m.Auto {
 		mode := "von Hand"
 		if auto {
 			mode = "automatisch, wenn alle verknüpften Aufgaben erledigt sind"
 		}
-		h.msHistory(r.Context(), id, mid, "„"+m.Name+"“: Erreichen ab jetzt "+mode, "auto", "", mode, actor)
+		h.msHistory(ctx, id, mid, "„"+m.Name+"“: Erreichen ab jetzt "+mode, "auto", "", mode, op.Actor)
 	}
-	h.msReply(w, r, id, "Gespeichert.", true)
+	return nil
 }
 
 type msError string
@@ -376,7 +385,7 @@ const errMsForeignTask = msError("aufgabe nicht im projekt")
 
 // saveMilestoneTasks: eine Transaktion. Sperrreihenfolge wie beim Erledigen einer Aufgabe (erst die
 // Aufgaben, dann der Meilenstein), damit ein gleichzeitiges Erledigen die neue Verknüpfung sieht.
-func (h *Handler) saveMilestoneTasks(ctx context.Context, cs constructionSight, projectID, mid string, want map[string]bool, auto bool) (added, removed int, err error) {
+func (h *Handler) saveMilestoneTasks(ctx context.Context, cs constructionSight, projectID, mid string, want map[string]bool, auto bool, op msOp) (added, removed int, err error) {
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return 0, 0, err
@@ -413,6 +422,9 @@ func (h *Handler) saveMilestoneTasks(ctx context.Context, cs constructionSight, 
 		seen = append(seen, t)
 	}
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM project_milestones WHERE id = $1::uuid FOR UPDATE`, mid); err != nil {
+		return 0, 0, err
+	}
+	if err := msCheckStand(ctx, tx, mid, op); err != nil {
 		return 0, 0, err
 	}
 	tag, err := tx.Exec(ctx, `DELETE FROM project_milestone_tasks WHERE milestone_id = $1::uuid

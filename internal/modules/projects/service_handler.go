@@ -90,6 +90,9 @@ type Handler struct {
 	// LockPeople: hält die Sperre der Anlagen im Bau, solange Prüfung (PeopleAllowed) und Schreiben
 	// laufen, damit zwischen beiden niemand den Projektmodus einschaltet (nil = ohne Sperre).
 	LockPeople func(ctx context.Context) (release func(), err error)
+	// MilestoneList, MilestoneCreate: Meilensteine des Projekts (internal/web/milestones_api.go); ohne sie gibt es
+	// die Wege nicht.
+	MilestoneList, MilestoneCreate http.HandlerFunc
 }
 
 // assetDenied: neue Anlage angegeben, aber nicht erlaubt?
@@ -110,6 +113,10 @@ func (h *Handler) Routes(jwtSecret string) chi.Router {
 	r.Get("/{id}", h.GetByID)
 	r.Post("/{id}/edit", h.Update)
 	r.Delete("/{id}", h.Delete)
+	if h.MilestoneList != nil && h.MilestoneCreate != nil {
+		r.Get("/{id}/milestones", h.MilestoneList)
+		r.Post("/{id}/milestones", h.MilestoneCreate)
+	}
 
 	return r
 }

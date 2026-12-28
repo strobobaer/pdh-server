@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.475] – 2026-12-28
+
+### Neu
+- Meilensteine über die Schnittstelle: Fremdprogramme können Meilensteine eines Projekts lesen, anlegen, ändern, als erreicht melden, Aufgaben verknüpfen und löschen – mit denselben Rechten wie auf der Seite.
+- KI-Zugang: Claude kann die Meilensteine deiner Projekte lesen, zum Beispiel „Welche Meilensteine sind verpasst?“. Ändern kann Claude sie nicht.
+
 ## [0.82.469] – 2026-12-28
 
 ### Neu

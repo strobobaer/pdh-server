@@ -8173,5 +8173,14 @@
   "Das Seitenformat ist von der Firmenvorlage gesperrt.": "The page format is locked by the company template.",
   "Beim Umstellen passen sich Lage und Breite der Objekte an; Höhen bleiben, und kein Objekt geht verloren.": "Changing the format adjusts the position and width of the objects; heights stay, and no object is lost.",
   "Von der Firmenvorlage gesperrte Objekte passen nicht auf dieses Format. Das Format bleibt.": "Objects locked by the company template do not fit this format. The format stays.",
-  "Im neuen Format liegen Objekte außerhalb der Seite. Rücke sie auf die Seite und speichere noch einmal.": "In the new format some objects are outside the page. Move them onto the page and save again."
+  "Im neuen Format liegen Objekte außerhalb der Seite. Rücke sie auf die Seite und speichere noch einmal.": "In the new format some objects are outside the page. Move them onto the page and save again.",
+  "Der Meilenstein wurde inzwischen geändert – bitte neu lesen und die Änderung prüfen.": "The milestone has been changed in the meantime – please read it again and check your change.",
+  "Diese request_id wurde schon für einen anderen Auftrag verwendet.": "This request_id has already been used for a different request.",
+  "Dieses Projekt gibt es nicht.": "This project does not exist.",
+  "Die Anfrage ist kein gültiges JSON.": "The request is not valid JSON.",
+  "Dieses Feld kennt die Schnittstelle nicht:": "The interface does not know this field:",
+  "„stand“ fehlt – den Meilenstein zuerst lesen und dessen stand mitschicken.": "“stand” is missing – read the milestone first and send its stand along.",
+  "Bitte je neuem Meilenstein eine eigene request_id mitschicken (höchstens 120 Zeichen).": "Please send a separate request_id for each new milestone (at most 120 characters).",
+  "status ist open, at_risk oder dropped (dropped ohne forecast_date); „erreicht“ hat den eigenen Weg /reach.": "status is open, at_risk or dropped (dropped without forecast_date); “reached” has its own path /reach.",
+  "„task_ids“ fehlt – eine leere Liste löst alle Verknüpfungen.": "“task_ids” is missing – an empty list removes all links."
 }

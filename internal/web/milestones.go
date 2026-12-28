@@ -39,6 +39,8 @@ const (
 // msNoEdit: Hinweis ohne Recht (Menüband und Meldungen).
 const msNoEdit = "Keine Berechtigung: Meilensteine ändert, wer das Projekt bearbeiten darf."
 
+const msNoDelete = "Endgültig löschen darf nur der Bereichsadministrator. Setze den Meilenstein sonst auf „Entfällt“."
+
 // milestoneState: Anzeigezustand aus Datum und Speicherstatus. Alle Daten als ISO-Text
 // („2026-12-31“, leer = nicht gesetzt), today ebenso.
 func milestoneState(stored, planned, forecast, reached, today string) string {
@@ -505,33 +507,114 @@ func parseMsDate(s string) (string, bool) {
 
 func (h *Handler) msParse(r *http.Request) (msInput, string) {
 	_ = r.ParseForm()
-	in := msInput{
-		Name:        strings.TrimSpace(r.FormValue("name")),
-		Description: strings.TrimSpace(r.FormValue("description")),
-		Phase:       strings.TrimSpace(r.FormValue("phase")),
-		Responsible: strings.TrimSpace(r.FormValue("responsible_id")),
-	}
+	in := msInput{Name: r.FormValue("name"), Description: r.FormValue("description"), Phase: r.FormValue("phase"),
+		Planned: r.FormValue("planned_date"), Forecast: r.FormValue("forecast_date"), Responsible: r.FormValue("responsible_id")}
+	return in, in.check()
+}
+
+// check vereinheitlicht und prüft die Angaben (Seite und Schnittstelle); liefert die Meldung.
+func (in *msInput) check() string {
+	in.Name, in.Description, in.Phase = strings.TrimSpace(in.Name), strings.TrimSpace(in.Description), strings.TrimSpace(in.Phase)
+	in.Responsible = strings.TrimSpace(in.Responsible)
 	switch {
 	case in.Name == "":
-		return in, "Bitte einen Namen eingeben."
+		return "Bitte einen Namen eingeben."
 	case len([]rune(in.Name)) > 200:
-		return in, "Der Name ist zu lang (höchstens 200 Zeichen)."
+		return "Der Name ist zu lang (höchstens 200 Zeichen)."
 	case len([]rune(in.Description)) > 4000:
-		return in, "Die Beschreibung ist zu lang."
+		return "Die Beschreibung ist zu lang."
 	case len([]rune(in.Phase)) > 80:
-		return in, "Die Phase ist zu lang (höchstens 80 Zeichen)."
+		return "Die Phase ist zu lang (höchstens 80 Zeichen)."
 	}
 	var ok bool
-	if in.Planned, ok = parseMsDate(r.FormValue("planned_date")); !ok || in.Planned == "" {
-		return in, "Bitte den geplanten Termin als Datum eingeben."
+	if in.Planned, ok = parseMsDate(in.Planned); !ok || in.Planned == "" {
+		return "Bitte den geplanten Termin als Datum eingeben."
 	}
-	if in.Forecast, ok = parseMsDate(r.FormValue("forecast_date")); !ok {
-		return in, "Der prognostizierte Termin ist kein gültiges Datum."
+	if in.Forecast, ok = parseMsDate(in.Forecast); !ok {
+		return "Der prognostizierte Termin ist kein gültiges Datum."
 	}
 	if in.Responsible != "" && !bareUUIDRe.MatchString(in.Responsible) {
-		return in, "Diese Person gibt es nicht."
+		return "Diese Person gibt es nicht."
 	}
-	return in, ""
+	return ""
+}
+
+// msFail: Ablehnung einer Änderung mit Text für die Anzeige; Code nutzt nur die Schnittstelle.
+type msFail struct {
+	Code int
+	Msg  string
+}
+
+func (e *msFail) Error() string { return e.Msg }
+
+func msRefuse(code int, msg string) error { return &msFail{Code: code, Msg: msg} }
+
+// msDBFail: Datenbankfehler protokollieren und ohne Datenbanktext melden.
+func msDBFail(projectID, what string, err error) error {
+	componentLog("projekte").Error().Err(err).Str("projekt", projectID).Msg(what)
+	return msRefuse(http.StatusInternalServerError, database.UserError(err).Error())
+}
+
+// msOp: wer schreibt, die Antwort auf die Rückfrage „freier Tag“ und der gelesene Stand. Stand leer = nicht
+// prüfen (die Seite); die Schnittstelle verlangt ihn.
+type msOp struct {
+	Actor  string
+	Answer duedate.Answer
+	Stand  string
+}
+
+func msOpFor(r *http.Request) msOp {
+	return msOp{Actor: getUser(r).ID, Answer: duedate.AnswerFrom(r, r.FormValue("confirm_due") == "1")}
+}
+
+const msStale = "Der Meilenstein wurde inzwischen geändert – bitte neu lesen und die Änderung prüfen."
+
+// msStands: Fingerabdruck je Meilenstein samt verknüpften Aufgaben, ohne Reihenfolge und Erinnerungen. Vor den
+// Angaben lesen: ein überholter Stand wird dann beim Schreiben abgelehnt, nie umgekehrt.
+func msStands(ctx context.Context, q msQuerier, ids []string) (map[string]string, error) {
+	rows, err := q.Query(ctx, `SELECT m.id::text, md5((to_jsonb(m) - ARRAY['sort_order', 'created_at', 'updated_at', 'notified_due_at',
+			'notified_missed_at', 'reminder_silent_date', 'request_id', 'request_hash'])::text || COALESCE((SELECT string_agg(mt.task_id::text, ',' ORDER BY mt.task_id)
+				FROM project_milestone_tasks mt WHERE mt.milestone_id = m.id), ''))
+		FROM project_milestones m WHERE m.id = ANY($1::uuid[])`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[string]string, len(ids))
+	for rows.Next() {
+		var id, stand string
+		if err := rows.Scan(&id, &stand); err != nil {
+			return nil, err
+		}
+		out[id] = stand
+	}
+	return out, rows.Err()
+}
+
+// msCheckStand: gilt der mitgegebene Stand noch? Endgültig nur unter der Zeilensperre.
+func msCheckStand(ctx context.Context, q msQuerier, mid string, op msOp) error {
+	if op.Stand == "" {
+		return nil
+	}
+	stands, err := msStands(ctx, q, []string{mid})
+	if err != nil {
+		return msRefuse(http.StatusInternalServerError, database.UserError(err).Error())
+	}
+	if stands[mid] != op.Stand {
+		return msRefuse(http.StatusConflict, msStale)
+	}
+	return nil
+}
+
+// msAnswer: Antwort der Seite auf das Ergebnis einer Änderung.
+func (h *Handler) msAnswer(w http.ResponseWriter, r *http.Request, projectID string, err error, done string) {
+	switch {
+	case duedate.WriteFreeDay(w, err):
+	case err != nil:
+		h.msReply(w, r, projectID, err.Error(), false)
+	default:
+		h.msReply(w, r, projectID, done, true)
+	}
 }
 
 const msReasonMax = 500
@@ -539,12 +622,12 @@ const msReasonMax = 500
 // msReason: Grund der Verschiebung. Weicht ein festgesetzter Termin ab, ist er Pflicht; zurück auf
 // den festgesetzten Termin entfällt er. Ohne Terminänderung bleibt der bisherige (ein neuer
 // Wortlaut ersetzt ihn). Zweiter Rückgabewert: Meldung.
-func msReason(r *http.Request, old milestoneView, planned, forecast string) (string, string) {
+func msReason(given string, old milestoneView, planned, forecast string) (string, string) {
 	eff := forecast
 	if eff == "" {
 		eff = planned
 	}
-	given := strings.TrimSpace(r.FormValue("reason"))
+	given = strings.TrimSpace(given)
 	switch {
 	case len([]rune(given)) > msReasonMax:
 		return "", "Der Grund ist zu lang (höchstens 500 Zeichen)."
@@ -563,18 +646,21 @@ func msReason(r *http.Request, old milestoneView, planned, forecast string) (str
 
 // msAskDay: Rückfrage für den wirksamen Termin eines Meilensteins (Prognose, sonst geplant). „Vorschlag
 // nehmen“ ändert genau diesen. Ein unveränderter Termin fragt nicht.
-func (h *Handler) msAskDay(w http.ResponseWriter, r *http.Request, mid string, in *msInput) (duedate.HandResult, bool) {
+func (h *Handler) msAskDay(ctx context.Context, answer duedate.Answer, mid string, in *msInput) (duedate.HandResult, error) {
 	field := &in.Planned
 	if in.Forecast != "" {
 		field = &in.Forecast
 	}
-	people := []string{}
-	if in.Responsible != "" {
-		people = []string{in.Responsible}
-	}
-	value, res, ok := h.askISO(w, r, duedate.HandInput{RefType: duedate.Milestone, ID: mid, People: people}, *field)
+	value, res, err := h.askISOFor(ctx, answer, duedate.HandInput{RefType: duedate.Milestone, ID: mid, People: msPeople(in.Responsible)}, *field)
 	*field = value
-	return res, ok
+	return res, err
+}
+
+func msPeople(responsible string) []string {
+	if responsible == "" {
+		return []string{}
+	}
+	return []string{responsible}
 }
 
 // msPersonOK: aktive, echte Person (kein Systembenutzer) als Verantwortliche.
@@ -607,36 +693,63 @@ func (h *Handler) MilestoneCreateWeb(w http.ResponseWriter, r *http.Request) {
 		h.msReply(w, r, id, bad, false)
 		return
 	}
-	if !h.msPersonOK(r.Context(), in.Responsible) {
-		h.msReply(w, r, id, "Diese Person kann nicht verantwortlich sein.", false)
-		return
+	_, err := h.msCreate(r.Context(), id, in, msOpFor(r), msRequest{})
+	h.msAnswer(w, r, id, err, "Meilenstein angelegt.")
+}
+
+// msRequest: Kennung eines Auftrags der Schnittstelle und Fingerabdruck seines Inhalts (Migration 543).
+type msRequest struct{ ID, Hash string }
+
+// msRequested: der mit diesem Auftrag schon angelegte Meilenstein ("" = noch keiner). Dieselbe Kennung mit
+// anderem Inhalt ist ein Konflikt.
+func (h *Handler) msRequested(ctx context.Context, actor string, req msRequest) (string, error) {
+	var mid, hash string
+	err := h.db.QueryRow(ctx, `SELECT id::text, COALESCE(request_hash, '') FROM project_milestones WHERE created_by = $1::uuid AND request_id = $2`,
+		actor, req.ID).Scan(&mid, &hash)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return "", nil
+	case err != nil:
+		return "", msRefuse(http.StatusInternalServerError, database.UserError(err).Error())
+	case hash != req.Hash:
+		return "", msRefuse(http.StatusConflict, "Diese request_id wurde schon für einen anderen Auftrag verwendet.")
 	}
-	actor := getUser(r).ID
-	check, ok := h.msAskDay(w, r, "", &in)
-	if !ok {
-		return
+	return mid, nil
+}
+
+// msCreate legt einen Meilenstein am Ende der Liste an. Recht und Angaben (check) sind geprüft.
+func (h *Handler) msCreate(ctx context.Context, id string, in msInput, op msOp, req msRequest) (string, error) {
+	if !h.msPersonOK(ctx, in.Responsible) {
+		return "", msRefuse(http.StatusBadRequest, "Diese Person kann nicht verantwortlich sein.")
+	}
+	check, err := h.msAskDay(ctx, op.Answer, "", &in)
+	if err != nil {
+		return "", err
 	}
 	var mid string
-	err := h.db.QueryRow(r.Context(), `
-		INSERT INTO project_milestones (project_id, name, description, phase, sort_order, planned_date, forecast_date, responsible_id, created_by)
+	err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `
+		INSERT INTO project_milestones (project_id, name, description, phase, sort_order, planned_date, forecast_date, responsible_id, created_by, request_id, request_hash)
 		VALUES ($1::uuid, $2, $3, $4,
 		        COALESCE((SELECT MAX(sort_order) + 10 FROM project_milestones WHERE project_id = $1::uuid), 10),
-		        $5::date, NULLIF($6, '')::date, NULLIF($7, '')::uuid, $8::uuid)
-		RETURNING id::text`, id, in.Name, in.Description, in.Phase, in.Planned, in.Forecast, in.Responsible, actor).Scan(&mid)
-	if err != nil {
-		componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("meilenstein anlegen")
-		h.msReply(w, r, id, database.UserError(err).Error(), false)
-		return
-	}
-	if check.Confirmed || check.Unchecked {
-		if err := pgx.BeginFunc(r.Context(), h.db, func(tx pgx.Tx) error {
-			return rememberDay(r.Context(), tx, duedate.Milestone, mid, check, actor)
-		}); err != nil {
-			componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("meilenstein: freien tag merken")
+		        $5::date, NULLIF($6, '')::date, NULLIF($7, '')::uuid, $8::uuid, NULLIF($9, ''), NULLIF($10, ''))
+		ON CONFLICT (created_by, request_id) WHERE request_id IS NOT NULL DO NOTHING
+		RETURNING id::text`, id, in.Name, in.Description, in.Phase, in.Planned, in.Forecast, in.Responsible, op.Actor, req.ID, req.Hash).Scan(&mid); err != nil {
+			return err
 		}
+		if check.Confirmed || check.Unchecked {
+			return rememberDay(ctx, tx, duedate.Milestone, mid, check, op.Actor)
+		}
+		return nil
+	})
+	if errors.Is(err, pgx.ErrNoRows) && req.ID != "" { // derselbe Auftrag war gleichzeitig schneller
+		return h.msRequested(ctx, op.Actor, req)
 	}
-	h.msHistory(r.Context(), id, mid, "Meilenstein „"+in.Name+"“ angelegt (geplant "+isoToDE(in.Planned)+")", "created", "", in.Name, actor)
-	h.msReply(w, r, id, "Meilenstein angelegt.", true)
+	if err != nil {
+		return "", msDBFail(id, "meilenstein anlegen", err)
+	}
+	h.msHistory(ctx, id, mid, "Meilenstein „"+in.Name+"“ angelegt (geplant "+isoToDE(in.Planned)+")", "created", "", in.Name, op.Actor)
+	return mid, nil
 }
 
 // msLoad: Meilenstein dieses Projekts (fremde Kennung = nicht gefunden).
@@ -662,11 +775,11 @@ func msChanged(before, locked milestoneView) bool {
 const msConflict = "Der Termin wurde inzwischen geändert – bitte den neuen Stand prüfen."
 
 // msLoadFail: nur eine fehlende Zeile heißt „gibt es nicht mehr“, nicht ein Sperr- oder Datenbankfehler.
-func msLoadFail(err error) string {
+func msLoadFail(err error) error {
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "Diesen Meilenstein gibt es nicht mehr."
+		return msRefuse(http.StatusNotFound, "Diesen Meilenstein gibt es nicht mehr.")
 	}
-	return database.UserError(err).Error()
+	return msRefuse(http.StatusInternalServerError, database.UserError(err).Error())
 }
 
 // msLoadLocked sperrt den Meilenstein bis zum Ende der Transaktion und liest ihn danach: eine
@@ -692,88 +805,83 @@ func (h *Handler) MilestoneUpdateWeb(w http.ResponseWriter, r *http.Request) {
 		h.msReply(w, r, id, msNoEdit, false)
 		return
 	}
-	// Prüfungen über den Verbindungspool vor der Zeilensperre
 	in, bad := h.msParse(r)
-	personOK := bad != "" || h.msPersonOK(r.Context(), in.Responsible)
-	var check duedate.HandResult
-	var before milestoneView
-	if bad == "" {
-		var err error
-		before, err = h.msRead(r.Context(), id, mid)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			h.msReply(w, r, id, msLoadFail(err), false)
-			return
-		}
-		if err == nil {
-			var ok bool
-			if check, ok = h.msAskDay(w, r, mid, &in); !ok {
-				return
-			}
-		}
-	}
-	tx, err := h.db.Begin(r.Context())
+	err := h.msUpdate(r.Context(), id, mid, func(milestoneView) (msInput, string) { return in, bad }, r.FormValue("reason"), msOpFor(r))
+	h.msAnswer(w, r, id, err, "Gespeichert.")
+}
+
+// msUpdate ändert die Stammdaten; build liefert aus dem bisherigen Stand die neuen, geprüften Angaben oder eine
+// Meldung. Das Recht ist geprüft.
+func (h *Handler) msUpdate(ctx context.Context, id, mid string, build func(old milestoneView) (msInput, string), given string, op msOp) error {
+	// Prüfungen über den Verbindungspool vor der Zeilensperre
+	before, err := h.msRead(ctx, id, mid)
 	if err != nil {
-		h.msReply(w, r, id, database.UserError(err).Error(), false)
-		return
+		return msLoadFail(err)
 	}
-	defer tx.Rollback(context.WithoutCancel(r.Context()))
-	old, err := msLoadLocked(r.Context(), tx, id, mid)
-	if err != nil {
-		h.msReply(w, r, id, msLoadFail(err), false)
-		return
+	if err := msCheckStand(ctx, h.db, mid, op); err != nil {
+		return err
 	}
+	in, bad := build(before)
 	if bad != "" {
-		h.msReply(w, r, id, bad, false)
-		return
+		return msRefuse(http.StatusBadRequest, bad)
+	}
+	if in.Responsible != before.ResponsibleID && !h.msPersonOK(ctx, in.Responsible) {
+		return msRefuse(http.StatusBadRequest, "Diese Person kann nicht verantwortlich sein.")
+	}
+	check, err := h.msAskDay(ctx, op.Answer, mid, &in)
+	if err != nil {
+		return err
+	}
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return msLoadFail(err)
+	}
+	defer tx.Rollback(context.WithoutCancel(ctx))
+	old, err := msLoadLocked(ctx, tx, id, mid)
+	if err != nil {
+		return msLoadFail(err)
+	}
+	if err := msCheckStand(ctx, tx, mid, op); err != nil {
+		return err
 	}
 	if msChanged(before, old) {
-		h.msReply(w, r, id, msConflict, false)
-		return
+		return msRefuse(http.StatusConflict, msConflict)
 	}
-	if in.Responsible != old.ResponsibleID && !personOK {
-		h.msReply(w, r, id, "Diese Person kann nicht verantwortlich sein.", false)
-		return
-	}
-	reason, bad := msReason(r, old, in.Planned, in.Forecast)
+	reason, bad := msReason(given, old, in.Planned, in.Forecast)
 	if bad != "" {
-		h.msReply(w, r, id, bad, false)
-		return
+		return msRefuse(http.StatusBadRequest, bad)
 	}
-	actor := getUser(r).ID
-	_, err = tx.Exec(r.Context(), `UPDATE project_milestones SET name = $3, description = $4, phase = $5,
+	_, err = tx.Exec(ctx, `UPDATE project_milestones SET name = $3, description = $4, phase = $5,
 			planned_date = $6::date, forecast_date = NULLIF($7, '')::date, responsible_id = NULLIF($8, '')::uuid, shift_reason = $9, updated_at = now()
 		WHERE id = $1::uuid AND project_id = $2::uuid`, mid, id, in.Name, in.Description, in.Phase, in.Planned, in.Forecast, in.Responsible, reason)
 	if err == nil {
-		err = rememberDay(r.Context(), tx, duedate.Milestone, mid, check, actor)
+		err = rememberDay(ctx, tx, duedate.Milestone, mid, check, op.Actor)
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
 	}
 	if err != nil {
-		componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("meilenstein ändern")
-		h.msReply(w, r, id, database.UserError(err).Error(), false)
-		return
-	}
-	if err := tx.Commit(r.Context()); err != nil {
-		h.msReply(w, r, id, database.UserError(err).Error(), false)
-		return
+		return msDBFail(id, "meilenstein ändern", err)
 	}
 	if in.Name != old.Name {
-		h.msHistory(r.Context(), id, mid, "Name „"+old.Name+"“ → „"+in.Name+"“", "name", old.Name, in.Name, actor)
+		h.msHistory(ctx, id, mid, "Name „"+old.Name+"“ → „"+in.Name+"“", "name", old.Name, in.Name, op.Actor)
 	}
 	if in.Planned != old.PlannedISO {
-		h.msHistory(r.Context(), id, mid, "„"+in.Name+"“: geplant "+isoToDE(old.PlannedISO)+" → "+isoToDE(in.Planned), "planned", old.PlannedISO, in.Planned, actor)
+		h.msHistory(ctx, id, mid, "„"+in.Name+"“: geplant "+isoToDE(old.PlannedISO)+" → "+isoToDE(in.Planned), "planned", old.PlannedISO, in.Planned, op.Actor)
 	}
 	if in.Forecast != old.ForecastISO {
-		h.msHistory(r.Context(), id, mid, "„"+in.Name+"“: Prognose "+dashIfEmpty(isoToDE(old.ForecastISO))+" → "+dashIfEmpty(isoToDE(in.Forecast)), "forecast", old.ForecastISO, in.Forecast, actor)
+		h.msHistory(ctx, id, mid, "„"+in.Name+"“: Prognose "+dashIfEmpty(isoToDE(old.ForecastISO))+" → "+dashIfEmpty(isoToDE(in.Forecast)), "forecast", old.ForecastISO, in.Forecast, op.Actor)
 	}
 	if reason != "" && reason != old.ShiftReason {
-		h.msHistory(r.Context(), id, mid, "„"+in.Name+"“: Grund der Verschiebung: "+reason, "shift_reason", old.ShiftReason, reason, actor)
+		h.msHistory(ctx, id, mid, "„"+in.Name+"“: Grund der Verschiebung: "+reason, "shift_reason", old.ShiftReason, reason, op.Actor)
 	}
 	if in.Responsible != old.ResponsibleID {
-		h.msHistory(r.Context(), id, mid, "„"+in.Name+"“: Verantwortliche Person geändert", "responsible", old.ResponsibleID, in.Responsible, actor)
+		h.msHistory(ctx, id, mid, "„"+in.Name+"“: Verantwortliche Person geändert", "responsible", old.ResponsibleID, in.Responsible, op.Actor)
 	}
 	if in.Phase != old.Phase || in.Description != old.Description {
-		h.msHistory(r.Context(), id, mid, "„"+in.Name+"“: Phase oder Beschreibung geändert", "details", old.Phase, in.Phase, actor)
+		h.msHistory(ctx, id, mid, "„"+in.Name+"“: Phase oder Beschreibung geändert", "details", old.Phase, in.Phase, op.Actor)
 	}
-	h.msReply(w, r, id, "Gespeichert.", true)
+	return nil
 }
 
 // MilestoneStatusWeb: POST /projects/{id}/milestones/{mid}/status – act = reach | reopen | risk | open |
@@ -784,85 +892,88 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.msWriteGate(w, r, id) {
 		return
 	}
-	u := getUser(r)
-	edit := h.mayEditMilestones(r, id) // über den Verbindungspool, deshalb vor der Zeilensperre
+	_ = r.ParseForm()
+	err := h.msSetStatus(r.Context(), id, mid, msStatusInput{Act: r.FormValue("act"), SetsForecast: r.Form.Has("forecast_date"),
+		Forecast: r.FormValue("forecast_date"), ReachedOn: r.FormValue("reached_date"), Reason: r.FormValue("reason")}, h.mayEditMilestones(r, id), msOpFor(r))
+	h.msAnswer(w, r, id, err, "Gespeichert.")
+}
+
+// msStatusInput: Statuswechsel (Act wie bei MilestoneStatusWeb).
+type msStatusInput struct {
+	Act          string
+	SetsForecast bool // Forecast gilt; sonst bleibt die Prognose
+	Forecast     string
+	ReachedOn    string // leer = heute
+	Reason       string
+}
+
+// msSetStatus setzt Status oder Prognose. edit: darf die Person das Projekt bearbeiten (vor der Zeilensperre
+// geprüft)? Sonst gilt nur, was der verantwortlichen Person erlaubt ist.
+func (h *Handler) msSetStatus(ctx context.Context, id, mid string, in msStatusInput, edit bool, op msOp) error {
+	act := in.Act
 	// freier Tag bei einer neu eingetragenen Prognose: Rückfrage, ebenfalls vor der Zeilensperre und
 	// erst für jemanden, der die Prognose auch setzen darf
-	_ = r.ParseForm()
 	var check duedate.HandResult
 	asked := "" // der Tag, nach dem gefragt wurde
 	var pre milestoneView
 	setsForecast := false // nur dann zählt der Stand vor der Sperre
-	if act := r.FormValue("act"); act != "reach" && act != "drop" && r.Form.Has("forecast_date") {
+	if act != "reach" && act != "drop" && in.SetsForecast {
 		setsForecast = true
-		day, valid := parseMsDate(r.FormValue("forecast_date"))
+		day, valid := parseMsDate(in.Forecast)
 		var err error
-		pre, err = h.msRead(r.Context(), id, mid)
+		pre, err = h.msRead(ctx, id, mid)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			h.msReply(w, r, id, msLoadFail(err), false)
-			return
+			return msLoadFail(err)
 		}
 		found := err == nil
-		may := edit || (u != nil && pre.ResponsibleID != "" && pre.ResponsibleID == u.ID && pre.Stored != msDropped && act != "restore")
+		may := edit || (pre.ResponsibleID != "" && pre.ResponsibleID == op.Actor && pre.Stored != msDropped && act != "restore")
 		refused := act == "forecast" && (pre.State == msReached || pre.State == msDropped)
 		if valid && found && may && !refused && day != "" && day != pre.ForecastISO {
-			people := []string{}
-			if pre.ResponsibleID != "" {
-				people = []string{pre.ResponsibleID}
-			}
-			var ok bool
-			if _, check, ok = h.askISO(w, r, duedate.HandInput{RefType: duedate.Milestone, ID: mid, People: people}, day); !ok {
-				return
+			if _, check, err = h.askISOFor(ctx, op.Answer, duedate.HandInput{RefType: duedate.Milestone, ID: mid, People: msPeople(pre.ResponsibleID)}, day); err != nil {
+				return err
 			}
 			asked = day
 		}
 	}
-	tx, err := h.db.Begin(r.Context())
+	tx, err := h.db.Begin(ctx)
 	if err != nil {
-		h.msReply(w, r, id, database.UserError(err).Error(), false)
-		return
+		return msLoadFail(err)
 	}
-	defer tx.Rollback(context.WithoutCancel(r.Context()))
-	m, err := msLoadLocked(r.Context(), tx, id, mid)
+	defer tx.Rollback(context.WithoutCancel(ctx))
+	m, err := msLoadLocked(ctx, tx, id, mid)
 	if err != nil {
-		h.msReply(w, r, id, msLoadFail(err), false)
-		return
+		return msLoadFail(err)
 	}
-	responsible := u != nil && m.ResponsibleID != "" && m.ResponsibleID == u.ID
+	if err := msCheckStand(ctx, tx, mid, op); err != nil {
+		return err
+	}
+	responsible := m.ResponsibleID != "" && m.ResponsibleID == op.Actor
 	if !edit && !responsible {
-		h.msReply(w, r, id, msNoEdit, false)
-		return
+		return msRefuse(http.StatusForbidden, msNoEdit)
 	}
-	act := r.FormValue("act")
 	if m.Stored == msDropped && !edit { // ein entfallener Meilenstein bleibt Sache der Projektbearbeitung
-		h.msReply(w, r, id, "„Entfällt“ setzt, wer das Projekt bearbeiten darf.", false)
-		return
+		return msRefuse(http.StatusForbidden, "„Entfällt“ setzt, wer das Projekt bearbeiten darf.")
 	}
 	if (act == "drop" || act == "restore") && !edit {
-		h.msReply(w, r, id, "„Entfällt“ setzt, wer das Projekt bearbeiten darf.", false)
-		return
+		return msRefuse(http.StatusForbidden, "„Entfällt“ setzt, wer das Projekt bearbeiten darf.")
 	}
 	forecast := m.ForecastISO // ohne Feld „forecast_date“ bleibt die Prognose
-	if r.Form.Has("forecast_date") {
+	if in.SetsForecast {
 		var ok bool
-		if forecast, ok = parseMsDate(r.FormValue("forecast_date")); !ok {
-			h.msReply(w, r, id, "Der prognostizierte Termin ist kein gültiges Datum.", false)
-			return
+		if forecast, ok = parseMsDate(in.Forecast); !ok {
+			return msRefuse(http.StatusBadRequest, "Der prognostizierte Termin ist kein gültiges Datum.")
 		}
 	}
-	reachedOn, ok := parseMsDate(r.FormValue("reached_date"))
+	reachedOn, ok := parseMsDate(in.ReachedOn)
 	if !ok {
-		h.msReply(w, r, id, "Das Erreichtdatum ist kein gültiges Datum.", false)
-		return
+		return msRefuse(http.StatusBadRequest, "Das Erreichtdatum ist kein gültiges Datum.")
 	}
 	// Automatik: „erreicht“ setzt und nimmt allein die Datenbank (Migration 355)
 	if m.AutoActive && (act == "reach" || act == "reopen" || (m.State == msReached && (act == "risk" || act == "open"))) {
-		h.msReply(w, r, id, "Dieser Meilenstein wird automatisch erreicht, wenn alle verknüpften Aufgaben erledigt sind. Stelle ihn sonst bei den verknüpften Aufgaben auf Handbetrieb um.", false)
-		return
+		return msRefuse(http.StatusConflict, "Dieser Meilenstein wird automatisch erreicht, wenn alle verknüpften Aufgaben erledigt sind. Stelle ihn sonst bei den verknüpften Aufgaben auf Handbetrieb um.")
 	}
 	if act == "forecast" && (m.State == msReached || m.State == msDropped) {
-		h.msReply(w, r, id, "Die Prognose lässt sich nur bei einem offenen Meilenstein ändern.", false)
-		return
+		return msRefuse(http.StatusConflict, "Die Prognose lässt sich nur bei einem offenen Meilenstein ändern.")
 	}
 	today := msToday()
 	if reachedOn == "" {
@@ -873,8 +984,7 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 	switch act {
 	case "reach":
 		if reachedOn > today {
-			h.msReply(w, r, id, "Erreicht kann nur ein Termin bis heute sein.", false)
-			return
+			return msRefuse(http.StatusBadRequest, "Erreicht kann nur ein Termin bis heute sein.")
 		}
 		status, reached, msg = msReached, reachedOn, "erreicht am "+isoToDE(reachedOn)
 	case "reopen", "restore":
@@ -888,16 +998,14 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 	case "forecast":
 		status = m.Stored
 	default:
-		h.msReply(w, r, id, "Unbekannte Aktion.", false)
-		return
+		return msRefuse(http.StatusBadRequest, "Unbekannte Aktion.")
 	}
 	if act == "reach" || act == "drop" {
 		forecast = m.ForecastISO
 	}
 	// auch Status und Erreichtdatum: davon hing ab, ob überhaupt gefragt wurde
 	if setsForecast && (msChanged(pre, m) || pre.Stored != m.Stored || pre.ReachedISO != m.ReachedISO) {
-		h.msReply(w, r, id, msConflict, false)
-		return
+		return msRefuse(http.StatusConflict, msConflict)
 	}
 	if asked != "" && forecast == asked {
 		forecast = check.Day.Format(msDateLayout)
@@ -905,9 +1013,8 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 	reason := m.ShiftReason
 	if act != "reach" && act != "drop" {
 		var bad string
-		if reason, bad = msReason(r, m, m.PlannedISO, forecast); bad != "" {
-			h.msReply(w, r, id, bad, false)
-			return
+		if reason, bad = msReason(in.Reason, m, m.PlannedISO, forecast); bad != "" {
+			return msRefuse(http.StatusBadRequest, bad)
 		}
 	}
 	if act == "forecast" || act == "risk" || act == "open" {
@@ -917,48 +1024,40 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 		if act == "forecast" {
 			newStatus = ""
 		}
-		tag, err := tx.Exec(r.Context(), `UPDATE project_milestones SET status = COALESCE(NULLIF($3, ''), status),
+		tag, err := tx.Exec(ctx, `UPDATE project_milestones SET status = COALESCE(NULLIF($3, ''), status),
 				forecast_date = NULLIF($4, '')::date, shift_reason = $5, updated_at = now()
 			WHERE id = $1::uuid AND project_id = $2::uuid AND reached_date IS NULL AND status NOT IN ('reached', 'dropped')`, mid, id, newStatus, forecast, reason)
 		if err != nil {
-			componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("meilenstein status")
-			h.msReply(w, r, id, database.UserError(err).Error(), false)
-			return
+			return msDBFail(id, "meilenstein status", err)
 		}
 		if tag.RowsAffected() == 0 {
 			refused := "Das geht nur bei einem offenen Meilenstein."
 			if act == "forecast" {
 				refused = "Die Prognose lässt sich nur bei einem offenen Meilenstein ändern."
 			}
-			h.msReply(w, r, id, refused, false)
-			return
+			return msRefuse(http.StatusConflict, refused)
 		}
-	} else if _, err := tx.Exec(r.Context(), `UPDATE project_milestones SET status = $3, reached_date = NULLIF($4, '')::date,
+	} else if _, err := tx.Exec(ctx, `UPDATE project_milestones SET status = $3, reached_date = NULLIF($4, '')::date,
 			forecast_date = NULLIF($5, '')::date, shift_reason = $6, updated_at = now()
 		WHERE id = $1::uuid AND project_id = $2::uuid`, mid, id, status, reached, forecast, reason); err != nil {
-		componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("meilenstein status")
-		h.msReply(w, r, id, database.UserError(err).Error(), false)
-		return
+		return msDBFail(id, "meilenstein status", err)
 	}
-	if err := rememberDay(r.Context(), tx, duedate.Milestone, mid, check, u.ID); err != nil {
-		componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("meilenstein: freien tag merken")
-		h.msReply(w, r, id, database.UserError(err).Error(), false)
-		return
+	if err := rememberDay(ctx, tx, duedate.Milestone, mid, check, op.Actor); err != nil {
+		return msDBFail(id, "meilenstein: freien tag merken", err)
 	}
-	if err := tx.Commit(r.Context()); err != nil {
-		h.msReply(w, r, id, database.UserError(err).Error(), false)
-		return
+	if err := tx.Commit(ctx); err != nil {
+		return msLoadFail(err)
 	}
 	switch {
 	case act != "forecast":
-		h.msHistory(r.Context(), id, mid, "„"+m.Name+"“: "+msg, "status", m.Stored, status, u.ID)
+		h.msHistory(ctx, id, mid, "„"+m.Name+"“: "+msg, "status", m.Stored, status, op.Actor)
 	case forecast != m.ForecastISO:
-		h.msHistory(r.Context(), id, mid, "„"+m.Name+"“: Prognose "+dashIfEmpty(isoToDE(m.ForecastISO))+" → "+dashIfEmpty(isoToDE(forecast)), "forecast", m.ForecastISO, forecast, u.ID)
+		h.msHistory(ctx, id, mid, "„"+m.Name+"“: Prognose "+dashIfEmpty(isoToDE(m.ForecastISO))+" → "+dashIfEmpty(isoToDE(forecast)), "forecast", m.ForecastISO, forecast, op.Actor)
 	}
 	if reason != "" && reason != m.ShiftReason {
-		h.msHistory(r.Context(), id, mid, "„"+m.Name+"“: Grund der Verschiebung: "+reason, "shift_reason", m.ShiftReason, reason, u.ID)
+		h.msHistory(ctx, id, mid, "„"+m.Name+"“: Grund der Verschiebung: "+reason, "shift_reason", m.ShiftReason, reason, op.Actor)
 	}
-	h.msReply(w, r, id, "Gespeichert.", true)
+	return nil
 }
 
 // MilestoneMoveWeb: POST /projects/{id}/milestones/{mid}/move – dir = up | down (Reihenfolge tauschen).
@@ -1028,20 +1127,36 @@ func (h *Handler) MilestoneDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !h.mayAdminMilestones(r, id) {
-		h.msReply(w, r, id, "Endgültig löschen darf nur der Bereichsadministrator. Setze den Meilenstein sonst auf „Entfällt“.", false)
+		h.msReply(w, r, id, msNoDelete, false)
 		return
 	}
-	m, found := h.msLoad(r.Context(), id, mid)
-	if !found {
-		h.msReply(w, r, id, "Diesen Meilenstein gibt es nicht mehr.", false)
-		return
+	h.msAnswer(w, r, id, h.msDelete(r.Context(), id, mid, msOpFor(r)), "Meilenstein gelöscht.")
+}
+
+// msDelete löscht endgültig samt Verlauf; am Projekt bleibt die Zeile „gelöscht“. Das Recht ist geprüft.
+func (h *Handler) msDelete(ctx context.Context, id, mid string, op msOp) error {
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return msLoadFail(err)
 	}
-	if _, err := h.db.Exec(r.Context(), `DELETE FROM project_milestones WHERE id = $1::uuid AND project_id = $2::uuid`, mid, id); err != nil {
-		componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("meilenstein löschen")
-		h.msReply(w, r, id, database.UserError(err).Error(), false)
-		return
+	defer tx.Rollback(context.WithoutCancel(ctx))
+	m, err := msLoadLocked(ctx, tx, id, mid)
+	if err != nil {
+		return msLoadFail(err)
 	}
-	_, _ = h.db.Exec(r.Context(), `DELETE FROM record_history WHERE ref_type = 'milestone' AND ref_id = $1`, mid)
-	h.addHistory(r.Context(), "project", id, "update", "milestone", m.Name, "", "Meilenstein „"+m.Name+"“ gelöscht", getUser(r).ID)
-	h.msReply(w, r, id, "Meilenstein gelöscht.", true)
+	if err := msCheckStand(ctx, tx, mid, op); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `DELETE FROM project_milestones WHERE id = $1::uuid AND project_id = $2::uuid`, mid, id)
+	if err == nil {
+		_, err = tx.Exec(ctx, `DELETE FROM record_history WHERE ref_type = 'milestone' AND ref_id = $1`, mid)
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		return msDBFail(id, "meilenstein löschen", err)
+	}
+	h.addHistory(ctx, "project", id, "update", "milestone", m.Name, "", "Meilenstein „"+m.Name+"“ gelöscht", op.Actor)
+	return nil
 }

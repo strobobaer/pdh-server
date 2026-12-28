@@ -335,6 +335,7 @@ var apiV1OpenReads = map[string]string{
 	"GET /tasks": "APIDepartmentScope", "GET /tasks/{id}": "APIDepartmentScope", "GET /tasks/{id}/actions": "APIDepartmentScope",
 	"GET /tasks/{id}/parts-usage": "APIDepartmentScope", "GET /tasks/{id}/pending-parts": "APIDepartmentScope",
 	"GET /projects": "APIDepartmentScope und Ansichtsrecht projects.view", "GET /projects/{id}": "APIDepartmentScope und Ansichtsrecht projects.view",
+	"GET /projects/{id}/milestones": "APIDepartmentScope und canViewRec am Projekt (msAPIProject)", "GET /milestones/{id}": "canViewRec am Projekt des Meilensteins (msAPITarget)",
 	"GET /maintenance/plans": "APIDepartmentScope", "GET /maintenance/plans/{id}": "APIDepartmentScope", "GET /maintenance/tasks": "APIDepartmentScope",
 	"GET /maintenance/tasks/due": "APIDepartmentScope", "GET /maintenance/tasks/{id}": "APIDepartmentScope", "GET /maintenance/tasks/{id}/steps": "APIDepartmentScope",
 	"GET /maintenance/tasks/{id}/actions": "APIDepartmentScope", "GET /maintenance/tasks/{id}/parts-usage": "APIDepartmentScope",

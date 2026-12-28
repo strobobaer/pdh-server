@@ -8173,5 +8173,14 @@
   "Das Seitenformat ist von der Firmenvorlage gesperrt.": "Formatul paginii este blocat de șablonul firmei.",
   "Beim Umstellen passen sich Lage und Breite der Objekte an; Höhen bleiben, und kein Objekt geht verloren.": "La schimbarea formatului se adaptează poziția și lățimea obiectelor; înălțimile rămân și niciun obiect nu se pierde.",
   "Von der Firmenvorlage gesperrte Objekte passen nicht auf dieses Format. Das Format bleibt.": "Obiectele blocate de șablonul firmei nu încap pe acest format. Formatul rămâne.",
-  "Im neuen Format liegen Objekte außerhalb der Seite. Rücke sie auf die Seite und speichere noch einmal.": "În noul format există obiecte în afara paginii. Mutați-le pe pagină și salvați din nou."
+  "Im neuen Format liegen Objekte außerhalb der Seite. Rücke sie auf die Seite und speichere noch einmal.": "În noul format există obiecte în afara paginii. Mutați-le pe pagină și salvați din nou.",
+  "Der Meilenstein wurde inzwischen geändert – bitte neu lesen und die Änderung prüfen.": "Jalonul a fost modificat între timp – citiți-l din nou și verificați modificarea.",
+  "Diese request_id wurde schon für einen anderen Auftrag verwendet.": "Acest request_id a fost deja folosit pentru o altă cerere.",
+  "Dieses Projekt gibt es nicht.": "Acest proiect nu există.",
+  "Die Anfrage ist kein gültiges JSON.": "Cererea nu este un JSON valid.",
+  "Dieses Feld kennt die Schnittstelle nicht:": "Interfața nu cunoaște acest câmp:",
+  "„stand“ fehlt – den Meilenstein zuerst lesen und dessen stand mitschicken.": "Lipsește „stand” – citiți mai întâi jalonul și trimiteți valoarea stand a acestuia.",
+  "Bitte je neuem Meilenstein eine eigene request_id mitschicken (höchstens 120 Zeichen).": "Trimiteți câte un request_id propriu pentru fiecare jalon nou (cel mult 120 de caractere).",
+  "status ist open, at_risk oder dropped (dropped ohne forecast_date); „erreicht“ hat den eigenen Weg /reach.": "status este open, at_risk sau dropped (dropped fără forecast_date); „atins” are propria cale /reach.",
+  "„task_ids“ fehlt – eine leere Liste löst alle Verknüpfungen.": "Lipsește „task_ids” – o listă goală elimină toate legăturile."
 }

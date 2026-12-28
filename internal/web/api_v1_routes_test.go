@@ -70,6 +70,8 @@ func newAPIV1(pool *pgxpool.Pool, rb *rbac.Service) (*Handler, chi.Router, map[s
 	h := NewHandler(pool, nil, userSvc, shiftSvc, storageSvc, infraSvc, ticketSvc, faultSvc, maintSvc, invSvc, itSvc, timeSvc, checkSvc, taskSvc, projectSvc, rb, apiV1Secret)
 
 	h.GuardAPI(userH, infraH, timeH, attachH)
+	projectH := projects.NewHandler(projectSvc)
+	h.GuardMilestones(projectH)
 
 	mounts := map[string]chi.Router{
 		"/users":          userH.Routes(apiV1Secret),
@@ -80,7 +82,8 @@ func newAPIV1(pool *pgxpool.Pool, rb *rbac.Service) (*Handler, chi.Router, map[s
 		"/directory":      directory.NewHandler(directory.NewService(directory.NewRepository(pool))).Routes(apiV1Secret),
 		"/tickets":        tickets.NewHandler(ticketSvc).Routes(apiV1Secret),
 		"/tasks":          tasks.NewHandler(taskSvc).Routes(apiV1Secret),
-		"/projects":       projects.NewHandler(projectSvc).Routes(apiV1Secret),
+		"/projects":       projectH.Routes(apiV1Secret),
+		"/milestones":     NewMilestoneAPI(h).Routes(apiV1Secret),
 		"/faults":         faults.NewHandler(faultSvc).Routes(apiV1Secret),
 		"/time":           timeH.Routes(apiV1Secret),
 		"/maintenance":    maintenance.NewHandler(maintSvc).Routes(apiV1Secret),
