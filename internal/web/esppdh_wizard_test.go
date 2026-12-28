@@ -385,7 +385,7 @@ func TestESPPDHHour(t *testing.T) {
 	tpl, _ := esppdh.TemplateByKey("stueckzahl")
 	topic := tpl.ValueTopic(slug, tpl.Main)
 	now := time.Now().Truncate(time.Minute)
-	if v, note := e.h.esppdhHour(ctx, e.conn, topic, now); v != nil || note == "" {
+	if v, _, note := e.h.esppdhHour(ctx, e.conn, topic, now); v != nil || note == "" {
 		t.Errorf("ohne Werte: %v %q", v, note)
 	}
 	if _, err := e.pool.Exec(ctx, `INSERT INTO energy_values (meter_id, ts, value)
@@ -393,14 +393,14 @@ func TestESPPDHHour(t *testing.T) {
 		WHERE m.infrastructure_id = $1::uuid AND m.formula <> ''`, e.infra, now); err != nil {
 		t.Fatal(err)
 	}
-	if v, note := e.h.esppdhHour(ctx, e.conn, topic, now); v == nil || *v != 120 {
+	if v, _, note := e.h.esppdhHour(ctx, e.conn, topic, now); v == nil || *v != 120 {
 		t.Errorf("volle Stunde: %v %q, erwartet 120", v, note)
 	}
 	if _, err := e.pool.Exec(ctx, `DELETE FROM energy_values WHERE meter_id IN (SELECT id FROM energy_meters WHERE infrastructure_id = $1::uuid) AND ts > $2 AND ts < $3`,
 		e.infra, now.Add(-40*time.Minute), now.Add(-20*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if v, _ := e.h.esppdhHour(ctx, e.conn, topic, now); v != nil {
+	if v, _, _ := e.h.esppdhHour(ctx, e.conn, topic, now); v != nil {
 		t.Errorf("mit Lücke: %v", *v)
 	}
 }
@@ -428,21 +428,74 @@ func TestESPPDHHourWindow(t *testing.T) {
 		}
 	}
 	set("true")
-	if v, note := e.h.esppdhHour(ctx, e.conn, topic, now); v == nil || *v != 0 {
+	if v, _, note := e.h.esppdhHour(ctx, e.conn, topic, now); v == nil || *v != 0 {
 		t.Errorf("Zuwachs vor der Stunde zählt mit: %v %q", v, note)
 	}
 	set("g NOT BETWEEN 10 AND 17") // acht fehlen in der Stunde; mit denen davor wären es genug
-	if v, note := e.h.esppdhHour(ctx, e.conn, topic, now); v != nil || note == "" {
+	if v, _, note := e.h.esppdhHour(ctx, e.conn, topic, now); v != nil || note == "" {
 		t.Errorf("Lücke in der Stunde: %v %q", v, note)
 	}
 	set("g <> 60") // ohne Anfangswert keine Aussage
-	if v, _ := e.h.esppdhHour(ctx, e.conn, topic, now); v != nil {
+	if v, _, _ := e.h.esppdhHour(ctx, e.conn, topic, now); v != nil {
 		t.Errorf("ohne Anfangswert: %v", *v)
 	}
 	set("g >= 6") // letzter Wert zu alt
-	if v, _ := e.h.esppdhHour(ctx, e.conn, topic, now); v != nil {
+	if v, _, _ := e.h.esppdhHour(ctx, e.conn, topic, now); v != nil {
 		t.Errorf("letzter Wert zu alt: %v", *v)
 	}
+}
+
+// espTick: Gerät mit Meldung über 10 A und die Läufe der Prüfung.
+type espTick struct {
+	t        *testing.T
+	e        *esppdhEnvT
+	id, slug string
+}
+
+func (e *esppdhEnvT) newTick(t *testing.T, name string) *espTick {
+	t.Helper()
+	u := e.wizUser(t)
+	f := &espTick{t: t, e: e, slug: name + "-" + e.sfx}
+	f.id = e.tplCreate(t, "maschine", f.slug, espTplAll)
+	if _, err := e.pool.Exec(context.Background(), `UPDATE esppdh_devices SET limit_max = 10, limit_notify = true, limit_notify_by = $2::uuid WHERE id = $1::uuid`, f.id, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func (f *espTick) source(val string, at time.Time) fakeTopics {
+	return fakeTopics{running: true, vals: []mqttbroker.TopicValue{{Topic: "esppdh/" + f.slug + "/sct013-1/strom", Payload: val, At: at}}}
+}
+
+func (f *espTick) run(val string, at, now time.Time) {
+	f.e.h.topicSrc = f.source(val, at)
+	f.e.h.esppdhLimitTick(context.Background(), now)
+}
+
+func (f *espTick) want(what, state string, msgs int) {
+	f.t.Helper()
+	var s string
+	var n int
+	if err := f.e.pool.QueryRow(context.Background(), `SELECT limit_state, (SELECT count(*) FROM chat_messages WHERE body LIKE '%' || $2 || '%außerhalb der Grenzen%')
+		FROM esppdh_devices WHERE id = $1::uuid`, f.id, "ESP "+f.slug).Scan(&s, &n); err != nil {
+		f.t.Fatal(err)
+	}
+	if s != state || n != msgs {
+		f.t.Errorf("%s: Merker %q, %d Nachrichten – erwartet %q, %d", what, s, n, state, msgs)
+	}
+}
+
+// Zwei Läufe über denselben Messwert sind keine zwei Messungen: gemeldet wird erst mit einem neueren Wert außerhalb.
+func TestESPPDHLimitTickNeedsNewerValue(t *testing.T) {
+	e := tplEnv(t)
+	f := e.newTick(t, "neuer")
+	now := time.Now()
+	f.run("11", now, now)
+	f.want("erster Wert", "out", 0)
+	f.run("11", now, now.Add(time.Minute/4))
+	f.want("derselbe Wert noch einmal", "out", 0)
+	f.run("11", now.Add(20*time.Second), now.Add(time.Minute/2))
+	f.want("neuerer Wert", "sent", 1)
 }
 
 // Kleine Grenzen und Schwellen bleiben beim Anzeigen und erneuten Speichern, wie sie eingegeben wurden.

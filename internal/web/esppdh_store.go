@@ -107,7 +107,7 @@ func esppdhScan(row pgx.Row) (esppdhDevice, error) {
 		&d.SegmentID, &d.NetName, &d.NetSubnet,
 		&d.UseTLS, &d.Locked, &d.BuiltHash, &d.Note, &d.mqttEnc, &d.apEnc, &d.mqttHash, &d.CreatedAt, &d.UpdatedAt, &d.BlockCount,
 		&d.WebEnabled, &d.webEnc, &d.otaEnc,
-		&t.Key, &t.Version, &params, &t.Min, &t.Max, &t.Notify, &t.NotifyBy, &t.NotifyName, &t.State, &t.SentAt,
+		&t.Key, &t.Version, &params, &t.Min, &t.Max, &t.Notify, &t.NotifyBy, &t.NotifyName, &t.State, &t.SentAt, &t.OutAt,
 		&t.SafetyName, &t.SafetyAt, &t.CheckedName, &t.CheckedAt)
 	if json.Unmarshal(params, &t.Params) != nil || t.Params == nil {
 		t.Params = map[string]string{}

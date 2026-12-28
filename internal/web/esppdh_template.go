@@ -43,7 +43,7 @@ type esppdhTpl struct {
 	Notify                  bool
 	NotifyBy, NotifyName    string
 	State                   string // '' | out | sent (Merker der Meldung)
-	SentAt                  *time.Time
+	SentAt, OutAt           *time.Time // zuletzt gemeldet; Zeit des ersten Werts außerhalb (Migration 566)
 	SafetyName, CheckedName string // wer den Hinweis bzw. den plausiblen Wert bestätigt hat
 	SafetyAt, CheckedAt     *time.Time
 }
@@ -55,7 +55,7 @@ func esppdhNameSQL(col string) string {
 
 // esppdhTplCols: Spalten zu esppdhTpl, in der Reihenfolge von esppdhScan.
 var esppdhTplCols = `d.template_key, d.template_version, d.template_params, d.limit_min, d.limit_max, d.limit_notify,
-		COALESCE(d.limit_notify_by::text, ''), ` + esppdhNameSQL("d.limit_notify_by") + `, d.limit_state, d.limit_sent_at,
+		COALESCE(d.limit_notify_by::text, ''), ` + esppdhNameSQL("d.limit_notify_by") + `, d.limit_state, d.limit_sent_at, d.limit_out_at,
 		` + esppdhNameSQL("d.safety_by") + `, d.safety_at, ` + esppdhNameSQL("d.checked_by") + `, d.checked_at`
 
 // template: Vorlage des Geräts; ok falsch = ohne Vorlage angelegt oder die Vorlage gibt es nicht mehr.

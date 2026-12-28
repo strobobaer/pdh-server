@@ -30,7 +30,7 @@ import (
 const (
 	esppdhLimitEvery  = time.Minute
 	esppdhLimitRepeat = time.Hour
-	esppdhHourMinutes = 55 // so viele der 61 Minutenwerte braucht eine auswertbare Stunde
+	esppdhHourMinutes = 55              // so viele der 61 Minutenwerte braucht eine auswertbare Stunde
 	esppdhHourLag     = 5 * time.Minute // so alt darf ihr letzter Wert sein
 )
 
@@ -41,8 +41,9 @@ type esppdhLight struct {
 	Badge, Icon  string
 	Name, Value  string // Hauptwert mit Einheit ("" = keiner)
 	Hint         string
-	Fresh        bool // aktueller Wert liegt vor
-	Checked, Out bool // gegen Grenzen geprüft; außerhalb
+	Fresh        bool      // aktueller Wert liegt vor
+	Checked, Out bool      // gegen Grenzen geprüft; außerhalb
+	At           time.Time // Zeit des geprüften Werts
 }
 
 // esppdhReading: der letzte Hauptwert eines Geräts.
@@ -55,6 +56,7 @@ type esppdhReading struct {
 
 	// Menge der letzten Stunde (nur Vorlagen mit Hourly); HourNote: warum es keine gibt
 	Hour     *float64
+	HourAt   time.Time // ihr letzter Minutenwert
 	HourNote string
 }
 
@@ -100,16 +102,16 @@ func esppdhLightOf(d esppdhDevice, t esppdh.Template, r esppdhReading, now time.
 	if d.Tpl.Min == nil && d.Tpl.Max == nil {
 		return l
 	}
-	check := val
+	check, at := val, r.At
 	if t.Hourly {
 		if r.Hour == nil { // nie „in Ordnung“: gegen die Grenze wurde nichts geprüft
 			l.Key, l.Label, l.Badge, l.Icon, l.Hint = "unchecked", "nicht prüfbar", "b-gray", "ti-help-circle", r.HourNote
 			return l
 		}
-		check = *r.Hour
+		check, at = *r.Hour, r.HourAt
 		l.Hint = esppdh.GermanNumber(check) + " " + t.LimitUnit + " in der letzten Stunde"
 	}
-	l.Checked = true
+	l.Checked, l.At = true, at.Truncate(time.Microsecond) // so genau speichert die Datenbank
 	if (d.Tpl.Min != nil && check < *d.Tpl.Min) || (d.Tpl.Max != nil && check > *d.Tpl.Max) {
 		l.Out = true
 		l.Key, l.Label, l.Badge, l.Icon = "out", "außerhalb", "b-red", "ti-alert-triangle"
@@ -180,7 +182,7 @@ func (h *Handler) esppdhLights(ctx context.Context, devs []esppdhDevice, now tim
 		v, has := b.vals[topic]
 		r := esppdhReading{Broker: b.ok, Has: has, Text: v.Payload, At: v.At, Stale: stale}
 		if t.Hourly && (d.Tpl.Min != nil || d.Tpl.Max != nil) {
-			r.Hour, r.HourNote = h.esppdhHour(ctx, d.ConnID, topic, now)
+			r.Hour, r.HourAt, r.HourNote = h.esppdhHour(ctx, d.ConnID, topic, now)
 		}
 		out[d.ID] = esppdhLightOf(d, t, r, now)
 	}
@@ -189,9 +191,9 @@ func (h *Handler) esppdhLights(ctx context.Context, devs []esppdhDevice, now tim
 
 // esppdhHour: Zuwachs der letzten 60 Minuten der berechneten Zähler-Messstelle über dem Rohstand des Themas.
 // nil samt Grund, wenn die Messstelle fehlt oder in der Stunde Werte fehlen.
-func (h *Handler) esppdhHour(ctx context.Context, connID, topic string, now time.Time) (*float64, string) {
+func (h *Handler) esppdhHour(ctx context.Context, connID, topic string, now time.Time) (*float64, time.Time, string) {
 	if h.db == nil {
-		return nil, ""
+		return nil, time.Time{}, ""
 	}
 	var id string
 	err := h.db.QueryRow(ctx, `SELECT v.id::text FROM import_mappings m
@@ -199,7 +201,7 @@ func (h *Handler) esppdhHour(ctx context.Context, connID, topic string, now time
 		JOIN energy_meters v ON v.formula = '[' || r.meter_key || ']' AND v.kind = 'counter' AND v.active
 		WHERE m.connection_id = $1::uuid AND m.source_ref = $2 ORDER BY v.created_at, v.id LIMIT 1`, connID, topic).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, "Für die Grenze fehlt die Messstelle – unten „Fehlendes ergänzen“."
+		return nil, time.Time{}, "Für die Grenze fehlt die Messstelle – unten „Fehlendes ergänzen“."
 	}
 	var n int
 	var first, last *float64
@@ -213,13 +215,13 @@ func (h *Handler) esppdhHour(ctx context.Context, connID, topic string, now time
 	}
 	if err != nil {
 		componentLog("esppdh").Error().Err(err).Msg("menge der letzten stunde lesen")
-		return nil, "Die Menge der letzten Stunde ließ sich nicht lesen."
+		return nil, time.Time{}, "Die Menge der letzten Stunde ließ sich nicht lesen."
 	}
 	if to == nil || first == nil || last == nil || n < esppdhHourMinutes {
-		return nil, "Für die letzte Stunde fehlen Werte – geprüft wird wieder nach einer vollen Stunde."
+		return nil, time.Time{}, "Für die letzte Stunde fehlen Werte – geprüft wird wieder nach einer vollen Stunde."
 	}
 	v := math.Round((*last-*first)*1000) / 1000
-	return &v, ""
+	return &v, *to, ""
 }
 
 // ── Grenzen speichern ────────────────────────────────────────
@@ -356,7 +358,7 @@ func (h *Handler) esppdhSaveLimits(ctx context.Context, d esppdhDevice, lo, hi *
 	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err := tx.Exec(ctx, `UPDATE esppdh_devices SET limit_min = $2, limit_max = $3, template_params = $4,
 			limit_notify_by = CASE WHEN NOT $5 THEN NULL WHEN limit_notify AND limit_notify_by IS NOT NULL THEN limit_notify_by ELSE NULLIF($6, '')::uuid END,
-			limit_notify = $5, limit_state = '', updated_at = now()
+			limit_notify = $5, limit_state = '', limit_out_at = NULL, updated_at = now()
 		WHERE id = $1::uuid`, d.ID, lo, hi, raw, notify, uid); err != nil {
 		return err
 	}
@@ -474,7 +476,8 @@ func (h *Handler) StartESPPDHLimits(ctx context.Context) {
 	}()
 }
 
-// esppdhLimitTick: Gemeldet wird beim zweiten Lauf in Folge außerhalb – ein einzelner Ausreißer meldet nichts. Kein
+// esppdhLimitTick: Gemeldet wird, wenn auch ein neuerer Wert außerhalb liegt – ein einzelner Ausreißer meldet nichts,
+// derselbe Wert zählt nie zweimal. Kein
 // Wert (Gerät schweigt, Broker aus) lässt den Merker stehen.
 func (h *Handler) esppdhLimitTick(ctx context.Context, now time.Time) {
 	lg := componentLog("esppdh")
@@ -489,20 +492,20 @@ func (h *Handler) esppdhLimitTick(ctx context.Context, now time.Time) {
 		if !l.Checked {
 			continue
 		}
-		next, sent := d.Tpl.State, false
+		next, sent, outAt := d.Tpl.State, false, d.Tpl.OutAt
 		switch {
 		case !l.Out:
-			next = ""
-		case d.Tpl.State == "":
-			next = "out"
-		case d.Tpl.State == "out" && (d.Tpl.SentAt == nil || now.Sub(*d.Tpl.SentAt) >= esppdhLimitRepeat):
+			next, outAt = "", nil
+		case d.Tpl.State == "" || (d.Tpl.State == "out" && outAt == nil):
+			next, outAt = "out", &l.At
+		case d.Tpl.State == "out" && l.At.After(*outAt) && (d.Tpl.SentAt == nil || now.Sub(*d.Tpl.SentAt) >= esppdhLimitRepeat):
 			next, sent = "sent", true
 		}
-		if next == d.Tpl.State {
+		if next == d.Tpl.State && outAt == d.Tpl.OutAt {
 			continue
 		}
-		tag, err := h.db.Exec(ctx, `UPDATE esppdh_devices SET limit_state = $2, limit_sent_at = CASE WHEN $4 THEN $5 ELSE limit_sent_at END
-			WHERE id = $1::uuid AND limit_state = $3 AND limit_notify AND NOT locked`, d.ID, next, d.Tpl.State, sent, now)
+		tag, err := h.db.Exec(ctx, `UPDATE esppdh_devices SET limit_state = $2, limit_sent_at = CASE WHEN $4 THEN $5 ELSE limit_sent_at END, limit_out_at = $6
+			WHERE id = $1::uuid AND limit_state = $3 AND limit_notify AND NOT locked`, d.ID, next, d.Tpl.State, sent, now, outAt)
 		if err != nil {
 			lg.Error().Err(err).Str("gerät", d.Slug).Msg("merker der meldung schreiben")
 			continue
