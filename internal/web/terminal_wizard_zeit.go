@@ -15,7 +15,7 @@ import (
 // terminalZeitWizard ist der Eintrag des Assistenten.
 func terminalZeitWizard() terminalWizardDef {
 	return terminalWizardDef{
-		Fn: "zeit", Switch: "zeiterfassung", Title: "Zeiterfassung",
+		Fn: "zeit", Switch: "zeiterfassung", Title: "Zeiterfassung", Pick: true,
 		Actor: func(h *Handler, r *http.Request, uid, infra string) setupActor { return h.terminalExtActor(r, uid, infra) },
 		Ext:   func(h *Handler, r *http.Request, p terminalPage, uid string) (any, string, error) { v, err := h.zeitExt(r, p, uid); return v, "", err },
 		ExtRead: map[string]func(h *Handler, r *http.Request, p terminalPage, uid string) (any, error){

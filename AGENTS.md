@@ -517,7 +517,11 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 
 20. **Lageplan-Auswahl** (Entwurf `2026-12-27-lageplan-design.md`, bestätigt 27.12.): Stufe 1 mit 0.82.459 gebaut
     (Migration 532, `siteplan_*.go`, `pdh-siteplan*.js`); offen Browserprüfung (Zeichnen, Touch, kompakte Auswahl, Widget).
-    Stufe 2 Terminal/Kiosk. Sicht: Auswahlbaum plus Stammabteilung eines Administrators (strenger als der Baum).
+    Sicht: Auswahlbaum plus Stammabteilung eines Administrators (strenger als der Baum).
+    Stufe 2 (Terminal und Kiosk, `plans/2026-12-28-lageplan-stufe2.md`) mit 0.82.484 gebaut (Migration 557, `terminal_siteplan.go`,
+    `pdhSitePlanTouch`, `pdh-siteplan-touch.css`); offen Probe am echten Terminal (Raspberry Pi, Handschuhe). Dauerregeln: Terminals bekommen
+    Pläne und Bilder nur über `terminalSitePlansFor` (Baum des Terminals, Gerätesitzung); ein Plan oberhalb der Terminal-Anlage
+    nur mit ausdrücklicher Wahl für genau diese Terminal-Anlage (`site_plan_above_for`). Gezeichnet wird nur in `pdh-siteplan.js` (`shapes`), Treffer nur über `pdhSitePlanHit`.
 
 21. **Schnittstelle zu domainctl** (Entwurf `2026-12-27-domainctl-schnittstelle-design.md`, vom Anwender übergeben und samt zwei
     Ergänzungen bestätigt 27.12.2026): Zustand „Kopie“, Verknüpfung und Schlüssel, `/api/directory/v1`; später Ausfallwarnung
@@ -559,7 +563,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Anhänge gelöschter Vorgänge (nur Administratoren, nur von Hand); Lageplan Stufe 2 (Terminal/Kiosk) gleich bauen. Danach je ein Kurzentwurf für
     Rechtskataster, ESPPDH-Vorlagen für Messaufgaben und SSH im Verbund (alle drei gewünscht). Entwürfe
     geschrieben und Fragen beantwortet 28.12. (Zweig `kurzentwuerfe-1228`): Kataster mit Vorschlägen samt Quelle, eine Person bestätigt, Pflichten ohne
-    Anlage als eigene Etappe, **Maschinenverordnung vorziehen** (gilt ab 20.01.2027); ESPPDH beginnt mit Energie/Zähler/Stückzahl; SSH-Schlüssel an beiden
+    Anlage als eigene Etappe, **Maschinenverordnung vorgezogen** (gilt ab 20.01.2027; mit 0.82.483 gebaut, keine Migration, offen Browserprüfung am Testverbund und EUR-Lex-Nachtrag, sobald die Änderung aus 2025/0134/COD im Amtsblatt steht); ESPPDH beginnt mit Energie/Zähler/Stückzahl; SSH-Schlüssel an beiden
     Servern, Cloudflare-Zugang bei jedem Rollentausch **immer schließen**, nur der aktive Server, höchstens 24 Stunden. Lageplan am Terminal: Plan oberhalb
     der eigenen Anlage nur nach ausdrücklicher Wahl mit Warnhinweis.
 

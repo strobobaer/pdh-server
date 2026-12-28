@@ -10,6 +10,29 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.484] – 2026-12-28
+
+### Neu
+- Terminal: Die Anlage lässt sich auf dem Lageplan antippen – bei Störung, Ticket, Stillstand, Rüsten, Zeiterfassung und Formularen; die Liste bleibt daneben erhalten.
+- Lageplan am Terminal: mit zwei Fingern vergrößern, mit einem schieben; kleine Flächen haben einen größeren Tippbereich, und bei mehreren Treffern fragt das Terminal „Welche?“.
+- Benutzer › Stammdaten eines Terminals: einstellbar, ob die Auswahl mit der Liste oder dem Lageplan beginnt, mit welchem Plan, oder ob der Lageplan aus ist.
+- Betriebsmittelausgabe und Material buchen: Auch hier lässt sich die Anlage am Terminal auf dem Lageplan antippen.
+
+### Behoben
+- Terminal: „Mit Benutzer und Passwort“ öffnet die Anmeldung jetzt auch, wenn der Kartenleser funktioniert.
+- Material buchen: Am gekoppelten Terminal lässt sich die Anlage jetzt auswählen; bisher blieb die Auswahl dort leer.
+
+### Sicherheit
+- Ein Terminal bekommt nur die Lagepläne seiner Anlage und darunter, und nur mit gültiger Gerätekopplung; einen Plan darüber zeigt es nur, wenn ihn die Verwaltung für genau diesen Standort ausdrücklich auswählt.
+
+## [0.82.483] – 2026-12-28
+
+### Neu
+- Rechtsquellen: Das PDH schlägt die neue Maschinenverordnung (EU) 2023/1230, die ab 20.01.2027 gilt, das deutsche Durchführungsgesetz und die bisherige Maschinenrichtlinie für ältere Maschinen vor; eigene Einträge und Prüfpflichten bleiben unverändert.
+
+### Behoben
+- Rechtsquellen: Ein mitgeliefertes Gesetz, dessen amtliche Seite keinen Stand nennt, wird nach dem Übernehmen nicht mehr fälschlich als geändert gemeldet; wirkliche Änderungen werden weiter erkannt.
+
 ## [0.82.482] – 2026-12-28
 
 ### Neu
