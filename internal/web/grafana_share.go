@@ -1,0 +1,483 @@
+package web
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+)
+
+// Werte ohne Datenquelle: Momentaufnahmen tragen sie selbst, öffentliche Dashboards fragen sie am Benutzer vorbei ab, und
+// über laufende Nummern ist nicht zu sehen, welche Quelle gemeint ist. grafanaGuard sieht nur den Aufruf; was er dort nicht
+// entscheiden kann, klärt grafanaContentCheck mit einer Rückfrage bei Grafana. Gesperrt ist nur, was Serverauslastung oder
+// Personendaten trägt. Bleibt die Antwort aus, bleibt der Weg zu.
+
+// grafanaSealKey: Kennzeichnung im Inhalt einer Momentaufnahme – welche Rechte zum Ansehen nötig sind. Das PDH schreibt sie
+// beim Anlegen (immer, auch „keine“); Grafana bewahrt unbekannte Felder auf (geprüft mit 11.2 und 13.0).
+const grafanaSealKey = "pdhRechte"
+
+// grafanaSeal: welche gesperrten Inhalte ein Dashboard oder eine Momentaufnahme trägt.
+type grafanaSeal struct {
+	Person bool `json:"person"`
+	Load   bool `json:"load"`
+}
+
+func (s grafanaSeal) or(o grafanaSeal) grafanaSeal {
+	return grafanaSeal{Person: s.Person || o.Person, Load: s.Load || o.Load}
+}
+
+// denied: Grund, warum die Person den Inhalt nicht sieht; "" = erlaubt.
+func (s grafanaSeal) denied(a grafanaAccess) string {
+	switch {
+	case s.Person && !a.Persons:
+		return "Der Inhalt enthält personenbezogene Auswertungen"
+	case s.Load && !a.Load:
+		return "Der Inhalt enthält die Serverauslastung"
+	}
+	return ""
+}
+
+const grafanaUnclear = "Grafana gibt keine Auskunft über den Inhalt"
+
+// grafanaSetupCall: Aufruf an Grafana mit der Anmeldung des PDH (nur über die interne Adresse).
+func grafanaSetupCall(ctx context.Context, method, path string, body []byte) (int, []byte, error) {
+	req, err := http.NewRequestWithContext(ctx, method, grafanaInternalURL()+grafanaProxyPath+path, bytes.NewReader(body))
+	if err != nil {
+		return 0, nil, err
+	}
+	req.Header.Set("X-WEBAUTH-USER", grafanaSetupUser)
+	req.Header.Set("X-WEBAUTH-ROLE", "Admin")
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, grafanaWriteMax))
+	return resp.StatusCode, b, err
+}
+
+// grafanaDashSeal: was das gespeicherte Dashboard trägt. found = false: Grafana kennt es nicht.
+func grafanaDashSeal(ctx context.Context, uid string) (s grafanaSeal, found bool, err error) {
+	low := strings.ToLower(uid)
+	s = grafanaSeal{Person: grafanaPersonDashboards[low], Load: grafanaLoadDashboards[low]}
+	if s != (grafanaSeal{}) {
+		return s, true, nil
+	}
+	code, b, err := grafanaSetupCall(ctx, http.MethodGet, "/api/dashboards/uid/"+url.PathEscape(uid), nil)
+	if err == nil && code != http.StatusOK && code != http.StatusNotFound { // Grafana 13: Dashboards im neuen Aufbau
+		code, b, err = grafanaSetupCall(ctx, http.MethodGet, "/apis/dashboard.grafana.app/v2/namespaces/default/dashboards/"+url.PathEscape(uid), nil)
+	}
+	switch {
+	case err != nil:
+		return s, false, err
+	case code == http.StatusNotFound:
+		return s, false, nil
+	case code != http.StatusOK:
+		return s, false, fmt.Errorf("Dashboard nicht lesbar (HTTP %d)", code)
+	}
+	v, ok := grafanaParse(b)
+	o, _ := v.(grafanaObj)
+	content := o.get("dashboard")
+	if content == nil {
+		content = o.get("spec")
+	}
+	if !ok || content == nil {
+		return s, false, fmt.Errorf("Dashboard nicht lesbar")
+	}
+	refs := grafanaCollect(content, false)
+	s = grafanaSeal{Person: refs.person, Load: refs.load}
+	libs, err := grafanaLibSeal(ctx, refs.libs)
+	return s.or(libs), true, err
+}
+
+// grafanaLibSeal: was die Bibliotheks-Panels tragen (ihr Inhalt steht nicht im Dashboard).
+func grafanaLibSeal(ctx context.Context, uids []string) (grafanaSeal, error) {
+	var s grafanaSeal
+	slices.Sort(uids)
+	for _, uid := range slices.Compact(uids) {
+		code, b, err := grafanaSetupCall(ctx, http.MethodGet, "/api/library-elements/"+url.PathEscape(uid), nil)
+		if err != nil {
+			return s, err
+		}
+		if code == http.StatusNotFound {
+			continue
+		}
+		v, ok := grafanaParse(b)
+		if code != http.StatusOK || !ok {
+			return s, fmt.Errorf("Bibliotheks-Panel nicht lesbar (HTTP %d)", code)
+		}
+		refs := grafanaCollect(v, false)
+		s = s.or(grafanaSeal{Person: refs.person, Load: refs.load})
+	}
+	return s, nil
+}
+
+// Grafana legt in die Werte einer Momentaufnahme den Abfragetext (meta.executedQueryString), nicht aber die Datenquelle.
+var (
+	grafanaPersonSQLRe = regexp.MustCompile(`(?i)\bstat_person\b`)
+	grafanaLoadSQLRe   = regexp.MustCompile(`(?i)\bstat_load\b|\bserver_load_`)
+)
+
+func grafanaSQLSeal(x any) grafanaSeal {
+	var s grafanaSeal
+	switch t := x.(type) {
+	case grafanaObj:
+		for _, f := range t {
+			s = s.or(grafanaSQLSeal(f.val))
+		}
+	case []any:
+		for _, e := range t {
+			s = s.or(grafanaSQLSeal(e))
+		}
+	case string:
+		s = grafanaSeal{Person: grafanaPersonSQLRe.MatchString(t), Load: grafanaLoadSQLRe.MatchString(t)}
+	}
+	return s
+}
+
+// grafanaSnapSeal: was der Inhalt einer Momentaufnahme trägt – genannte Quellen, Abfragetexte und das Dashboard, aus dem
+// sie stammt. known = false: Das Dashboard gibt es nicht (mehr), der Inhalt ist nur nach Augenschein geprüft.
+func grafanaSnapSeal(ctx context.Context, dash any) (s grafanaSeal, known bool, err error) {
+	o, _ := dash.(grafanaObj)
+	refs := grafanaCollect(dash, false)
+	s = grafanaSeal{Person: refs.person, Load: refs.load}.or(grafanaSQLSeal(dash))
+	uids := []string{o.str("uid")}
+	if sn, ok := o.get("snapshot").(grafanaObj); ok {
+		uids = append(uids, grafanaUIDFromURL(sn.str("originalUrl")))
+	}
+	slices.Sort(uids)
+	for _, uid := range slices.Compact(uids) {
+		if uid == "" {
+			continue
+		}
+		d, found, err := grafanaDashSeal(ctx, uid)
+		if err != nil {
+			return s, false, err
+		}
+		s, known = s.or(d), known || found
+	}
+	libs, err := grafanaLibSeal(ctx, refs.libs)
+	return s.or(libs), known, err
+}
+
+// grafanaSnapPath: gehört der Weg zu den Momentaufnahmen mit Inhalt (alte und neue Schnittstelle)?
+func grafanaSnapPath(seg []string) bool {
+	if len(seg) >= 2 && seg[0] == "api" && strings.EqualFold(seg[1], "snapshots") {
+		return true
+	}
+	return len(seg) >= 3 && seg[0] == "apis" && (seg[1] == "dashboardsnapshot.grafana.app" ||
+		seg[1] == "dashboard.grafana.app" && slices.Contains(seg[2:], "snapshots"))
+}
+
+// grafanaContentCheck klärt mit Rückfragen bei Grafana, was grafanaGuard am Aufruf allein nicht sieht. Rückgabe: der Inhalt,
+// der weitergeht (Momentaufnahmen bekommen ihre Kennzeichnung), und der Grund einer Ablehnung ("" = erlaubt).
+func grafanaContentCheck(ctx context.Context, method, rawPath string, body []byte, a grafanaAccess) ([]byte, string) {
+	p, seg := grafanaPathOf(rawPath)
+	lp := strings.ToLower(p)
+	switch {
+	case grafanaSnapPath(seg) && strings.EqualFold(method, http.MethodPost):
+		return grafanaSealSnapshot(ctx, body, a)
+	case a.Persons && a.Load:
+		return body, ""
+	case strings.HasPrefix(lp, "/api/public/dashboards/"):
+		return body, grafanaPublicDenied(ctx, seg[3], a)
+	case len(seg) >= 5 && strings.HasPrefix(lp, "/api/dashboards/uid/") && strings.EqualFold(seg[4], "public-dashboards") &&
+		grafanaWrites(method) && !strings.EqualFold(method, http.MethodDelete):
+		s, _, err := grafanaDashSeal(ctx, seg[3])
+		if err != nil {
+			return body, grafanaUnclear
+		}
+		return body, s.denied(a)
+	}
+	if a.Load || !a.Persons { // Nummern ohne Personenrecht hat grafanaGuard schon abgelehnt
+		return body, ""
+	}
+	return body, grafanaNumbersDenied(ctx, method, p, seg, body)
+}
+
+// grafanaSealSnapshot prüft eine neue Momentaufnahme und schreibt ihre Kennzeichnung hinein.
+func grafanaSealSnapshot(ctx context.Context, body []byte, a grafanaAccess) ([]byte, string) {
+	const why = "Momentaufnahme nicht prüfbar"
+	// Zuerst eindeutig machen (doppelte und anders geschriebene Felder): geprüft und weitergegeben wird derselbe Inhalt.
+	// Zahlen bleiben unverändert (json.Number).
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	var m map[string]any
+	if !json.Valid(body) || dec.Decode(&m) != nil {
+		return body, why
+	}
+	d, _ := m["dashboard"].(map[string]any)
+	if d == nil {
+		return body, why
+	}
+	external := false
+	for k, v := range m {
+		if k != "dashboard" && grafanaFold(k) == "dashboard" {
+			delete(m, k)
+		}
+		if on, _ := v.(bool); on && grafanaFold(k) == "external" {
+			external = true
+		}
+	}
+	for k := range d {
+		if strings.EqualFold(k, grafanaSealKey) {
+			delete(d, k)
+		}
+	}
+	plain, err := json.Marshal(d)
+	if err != nil {
+		return body, why
+	}
+	dash, ok := grafanaParse(plain)
+	if !ok {
+		return body, why
+	}
+	s, known, err := grafanaSnapSeal(ctx, dash)
+	if err != nil {
+		return body, grafanaUnclear
+	}
+	if !known { // ohne gespeichertes Dashboard kann alles darin stecken, was die Person sieht
+		s = s.or(grafanaSeal{Person: a.Persons, Load: a.Load})
+	}
+	if no := s.denied(a); no != "" {
+		return body, no
+	}
+	if external && s != (grafanaSeal{}) {
+		return body, "Personenbezogene Auswertungen und Serverauslastung gehen nicht an einen fremden Dienst"
+	}
+	d[grafanaSealKey] = s
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false)
+	if enc.Encode(m) != nil {
+		return body, why
+	}
+	return out.Bytes(), ""
+}
+
+// grafanaPublicDenied: das Dashboard hinter der Kennung eines öffentlichen Dashboards.
+func grafanaPublicDenied(ctx context.Context, token string, a grafanaAccess) string {
+	for page := 1; page <= 20; page++ {
+		code, b, err := grafanaSetupCall(ctx, http.MethodGet, fmt.Sprintf("/api/dashboards/public-dashboards?perpage=1000&page=%d", page), nil)
+		var l struct {
+			PublicDashboards []struct {
+				AccessToken  string `json:"accessToken"`
+				DashboardUID string `json:"dashboardUid"`
+			} `json:"publicDashboards"`
+		}
+		if err != nil || code != http.StatusOK || json.Unmarshal(b, &l) != nil {
+			return grafanaUnclear
+		}
+		for _, d := range l.PublicDashboards {
+			if d.AccessToken != token {
+				continue
+			}
+			s, _, err := grafanaDashSeal(ctx, d.DashboardUID)
+			if err != nil {
+				return grafanaUnclear
+			}
+			return s.denied(a)
+		}
+		if len(l.PublicDashboards) < 1000 {
+			break
+		}
+	}
+	return "Öffentliches Dashboard nicht gefunden"
+}
+
+// grafanaNumbersDenied: mit Personenrecht, aber ohne Serverauslastung – meint eine laufende Nummer die Auslastung?
+func grafanaNumbersDenied(ctx context.Context, method, p string, seg []string, body []byte) string {
+	const why = "Datenquelle oder Dashboard der Serverauslastung"
+	var sources, dashes []string
+	switch {
+	case grafanaQueryPath(method, p):
+		refs, _ := grafanaDsRefs(body)
+		sources = refs.ids
+	case strings.EqualFold(p, "/api/dashboards/calculate-diff"):
+		v, _ := grafanaParse(body)
+		o, _ := v.(grafanaObj)
+		for _, f := range o { // base und new, auch doppelt
+			side, _ := f.val.(grafanaObj)
+			for _, n := range side {
+				if strings.EqualFold(n.key, "dashboardId") {
+					dashes = append(dashes, fmt.Sprint(n.val))
+				}
+			}
+		}
+	case len(seg) >= 4 && seg[0] == "api" && strings.EqualFold(seg[1], "datasources") && (strings.EqualFold(seg[2], "proxy") || strings.EqualFold(seg[2], "id")) && isAllDigits(seg[3]):
+		sources = []string{seg[3]}
+	case len(seg) >= 3 && seg[0] == "api" && strings.EqualFold(seg[1], "datasources") && isAllDigits(seg[2]):
+		sources = []string{seg[2]}
+	case len(seg) >= 4 && seg[0] == "api" && strings.EqualFold(seg[1], "dashboards") && strings.EqualFold(seg[2], "id"):
+		dashes = []string{seg[3]}
+	}
+	if len(sources) > 0 {
+		code, b, err := grafanaSetupCall(ctx, http.MethodGet, "/api/datasources", nil)
+		var l []struct {
+			ID  json.Number `json:"id"`
+			UID string      `json:"uid"`
+		}
+		if err != nil || code != http.StatusOK || json.Unmarshal(b, &l) != nil {
+			return grafanaUnclear
+		}
+		known := map[string]string{}
+		for _, d := range l {
+			known[d.ID.String()] = d.UID
+		}
+		for _, id := range sources {
+			if uid := known[id]; uid == "" || strings.EqualFold(uid, grafanaLoadDS) {
+				return why
+			}
+		}
+	}
+	for _, id := range dashes {
+		code, b, err := grafanaSetupCall(ctx, http.MethodGet, "/api/search?dashboardIds="+url.QueryEscape(id), nil)
+		var l []struct {
+			UID string `json:"uid"`
+		}
+		if err != nil || code != http.StatusOK || json.Unmarshal(b, &l) != nil {
+			return grafanaUnclear
+		}
+		if !isAllDigits(id) || slices.ContainsFunc(l, func(d struct {
+			UID string `json:"uid"`
+		}) bool {
+			return grafanaLoadDashboards[strings.ToLower(d.UID)]
+		}) {
+			return why
+		}
+	}
+	return ""
+}
+
+// grafanaAnswerCheck: Antworten, die erst am Inhalt zu beurteilen sind; nil = unverändert durchreichen. Die Prüfung liefert
+// den Inhalt, der an den Browser geht, und den Grund einer Ablehnung.
+func grafanaAnswerCheck(method, rawPath string, a grafanaAccess) func(ctx context.Context, b []byte) ([]byte, string) {
+	if (a.Persons && a.Load) || !strings.EqualFold(method, http.MethodGet) {
+		return nil
+	}
+	_, seg := grafanaPathOf(rawPath)
+	if grafanaSnapPath(seg) {
+		return func(ctx context.Context, b []byte) ([]byte, string) { return b, grafanaSnapDenied(ctx, b, a) }
+	}
+	if !a.Load && grafanaDashList(seg) {
+		return func(_ context.Context, b []byte) ([]byte, string) { return grafanaListWithoutLoad(b) }
+	}
+	return nil
+}
+
+// grafanaDashList: Liste der Dashboards samt Inhalt (neue Schnittstelle).
+func grafanaDashList(seg []string) bool {
+	return len(seg) >= 3 && seg[0] == "apis" && seg[1] == "dashboard.grafana.app" && seg[len(seg)-1] == "dashboards"
+}
+
+// grafanaSnapDenied: darf die Person diese Momentaufnahme sehen? Ohne Kennzeichnung (vor 0.82.471 angelegt) zählt der
+// Inhalt; ist die Herkunft nicht mehr feststellbar, kann er Personendaten tragen.
+func grafanaSnapDenied(ctx context.Context, b []byte, a grafanaAccess) string {
+	v, ok := grafanaParse(b)
+	if !ok {
+		return "Momentaufnahme nicht prüfbar"
+	}
+	var found []grafanaObj
+	var walk func(x any)
+	walk = func(x any) {
+		switch t := x.(type) {
+		case grafanaObj:
+			for _, f := range t {
+				if d, ok := f.val.(grafanaObj); ok && strings.EqualFold(f.key, "dashboard") {
+					found = append(found, d)
+					continue
+				}
+				walk(f.val)
+			}
+		case []any:
+			for _, e := range t {
+				walk(e)
+			}
+		}
+	}
+	walk(v)
+	if o, ok := v.(grafanaObj); ok && len(found) == 0 && (o.get("panels") != nil || o.get("elements") != nil || o.get(grafanaSealKey) != nil) {
+		found = append(found, o) // der Inhalt selbst, ohne Hülle
+	}
+	for _, d := range found {
+		var s grafanaSeal
+		if m, ok := d.get(grafanaSealKey).(grafanaObj); ok {
+			s.Person, _ = m.get("person").(bool)
+			s.Load, _ = m.get("load").(bool)
+		} else {
+			var known bool
+			var err error
+			if s, known, err = grafanaSnapSeal(ctx, d); err != nil {
+				return grafanaUnclear
+			}
+			s.Person = s.Person || !known
+		}
+		if why := s.denied(a); why != "" {
+			return why
+		}
+	}
+	return ""
+}
+
+// grafanaListWithoutLoad nimmt das Dashboard der Serverauslastung aus der Liste; alles andere bleibt unverändert.
+func grafanaListWithoutLoad(b []byte) ([]byte, string) {
+	const why = "Liste der Dashboards nicht prüfbar"
+	var top map[string]json.RawMessage
+	if json.Unmarshal(b, &top) != nil {
+		return nil, why
+	}
+	for _, key := range []string{"items", "rows"} {
+		raw, ok := top[key]
+		if !ok {
+			continue
+		}
+		var items []json.RawMessage
+		if json.Unmarshal(raw, &items) != nil {
+			return nil, why
+		}
+		keep := make([]json.RawMessage, 0, len(items))
+		for _, it := range items {
+			type meta struct {
+				Metadata struct {
+					Name string `json:"name"`
+				} `json:"metadata"`
+			}
+			var m struct {
+				meta
+				Object meta `json:"object"`
+			}
+			if json.Unmarshal(it, &m) != nil {
+				return nil, why
+			}
+			if !grafanaLoadDashboards[strings.ToLower(m.Metadata.Name)] && !grafanaLoadDashboards[strings.ToLower(m.Object.Metadata.Name)] {
+				keep = append(keep, it)
+			}
+		}
+		nb, err := json.Marshal(keep)
+		if err != nil {
+			return nil, why
+		}
+		top[key] = nb
+	}
+	nb, err := json.Marshal(top)
+	if err != nil {
+		return nil, why
+	}
+	return nb, ""
+}
+
+// grafanaRefuse: Ablehnung mit einem Text, den Grafana dem Anwender zeigt.
+func grafanaRefuse(w http.ResponseWriter, code int, msg string) {
+	b, _ := json.Marshal(map[string]string{"message": msg})
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(code)
+	_, _ = w.Write(b)
+}

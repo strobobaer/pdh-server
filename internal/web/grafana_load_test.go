@@ -51,9 +51,9 @@ func TestGrafanaLoadGuard(t *testing.T) {
 		{"Abfrage Betrachter ohne Recht", "POST", q, load, viewer, false},
 		{"Abfrage gemischt, Kennung groß", "POST", q, mixed, editor, false},
 		{"Abfrage über Namen", "POST", q, byName, editor, false},
-		{"Abfrage über Nummer", "POST", q, byID, editor, false},
+		{"Abfrage über Nummer: klärt grafanaContentCheck", "POST", q, byID, editor, true},
+		{"Abfrage über Nummer ohne Personenrecht", "POST", q, byID, loadOnly, false},
 		{"neue Abfrage-API", "POST", newQ, load, editor, false},
-		{"neue Abfrage-API über Nummer", "POST", newQ, byID, editor, false},
 		{"neue Abfrage-API andere Quelle", "POST", newQ, stat, editor, true},
 		{"andere Quelle bleibt offen", "POST", q, stat, editor, true},
 		{"Abfrage mit Recht", "POST", q, load, full, true},
@@ -64,7 +64,8 @@ func TestGrafanaLoadGuard(t *testing.T) {
 		{"Datenquelle ändern", "PUT", "/grafana/api/datasources/uid/pdh-server-load", "{}", editor, false},
 		{"Datenquelle Proxy", "GET", "/grafana/api/datasources/proxy/uid/pdh-server-load/x", "", editor, false},
 		{"Datenquelle über Namen", "GET", "/grafana/api/datasources/name/PDH%20Serverauslastung", "", editor, false},
-		{"Datenquelle über Nummer", "PUT", "/grafana/api/datasources/4", "{}", editor, false},
+		{"Datenquelle über Nummer: klärt grafanaContentCheck", "PUT", "/grafana/api/datasources/4", "{}", editor, true},
+		{"Datenquelle über Nummer ohne Personenrecht", "PUT", "/grafana/api/datasources/4", "{}", loadOnly, false},
 		{"Datenquelle Betrachter mit Recht", "GET", "/grafana/api/datasources/uid/pdh-server-load", "", viewerLoad, true},
 		{"Datenquelle Betrachter ohne Recht", "GET", "/grafana/api/datasources/uid/pdh-server-load", "", viewer, false},
 
@@ -77,13 +78,10 @@ func TestGrafanaLoadGuard(t *testing.T) {
 		{"Dashboard mit Quelle speichern mit Recht", "POST", "/grafana/api/dashboards/db", save, full, true},
 		{"Inhalt nicht lesbar", "POST", "/grafana/api/dashboards/db", "datasourceUid: pdh-server-load", editor, false},
 		{"Anlegen mit der Kennung", "POST", "/grafana/api/datasources", `{"uid":"pdh-server-load"}`, editor, false},
-		{"Quelle tief verschachtelt", "POST", "/grafana/api/dashboards/db", strings.Repeat(`{"a":`, 40) + `"pdh-server-load"` + strings.Repeat(`}`, 40), editor, false},
+		{"Quelle tief verschachtelt", "POST", "/grafana/api/dashboards/db", strings.Repeat(`{"a":`, 40) + `{"datasource":"pdh-server-load"}` + strings.Repeat(`}`, 40), editor, false},
 
-		{"Momentaufnahme lesen", "GET", "/grafana/api/snapshots/abc", "", editor, false},
-		{"Momentaufnahmen auflisten", "GET", "/grafana/api/dashboard/snapshots", "", editor, false},
-		{"Momentaufnahme Seite", "GET", "/grafana/dashboard/snapshot/abc", "", viewer, false},
-		{"öffentliches Dashboard", "POST", "/grafana/api/public/dashboards/abc/panels/1/query", "{}", editor, false},
-		{"Momentaufnahme mit allen Rechten", "GET", "/grafana/api/snapshots/abc", "", full, true},
+		// Inhalt von Momentaufnahmen und öffentlichen Dashboards: TestGrafanaShareRightsIntegration
+		{"Seite einer Momentaufnahme", "GET", "/grafana/dashboard/snapshot/abc", "", viewer, true},
 		{"Oberfläche bleibt", "GET", "/grafana/public/build/app.js", "", viewer, true},
 	} {
 		got, why := grafanaGuard(c.method, c.path, []byte(c.body), c.a, wall)

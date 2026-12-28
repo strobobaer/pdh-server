@@ -994,7 +994,7 @@
             "type": "grafana-postgresql-datasource",
             "uid": "pdh-server-load"
           },
-          "rawSql": "SELECT \"time\", 'Datenordner' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = (SELECT node FROM stat_load.minute WHERE node LIKE 'nc:%' ORDER BY at DESC LIMIT 1) AND metric = 'nc.data' ORDER BY 1"
+          "rawSql": "SELECT \"time\", 'Datenordner' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = (SELECT node FROM stat_load.minute WHERE node LIKE 'nc:%' AND at > now() - interval '1 day' ORDER BY at DESC LIMIT 1) AND metric = 'nc.data' ORDER BY 1"
         },
         {
           "refId": "B",
@@ -1004,7 +1004,7 @@
             "type": "grafana-postgresql-datasource",
             "uid": "pdh-server-load"
           },
-          "rawSql": "SELECT \"time\", 'Frei' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = (SELECT node FROM stat_load.minute WHERE node LIKE 'nc:%' ORDER BY at DESC LIMIT 1) AND metric = 'nc.free' ORDER BY 1"
+          "rawSql": "SELECT \"time\", 'Frei' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = (SELECT node FROM stat_load.minute WHERE node LIKE 'nc:%' AND at > now() - interval '1 day' ORDER BY at DESC LIMIT 1) AND metric = 'nc.free' ORDER BY 1"
         }
       ]
     },
@@ -1053,7 +1053,7 @@
             "type": "grafana-postgresql-datasource",
             "uid": "pdh-server-load"
           },
-          "rawSql": "SELECT \"time\", 'Aktive Benutzer' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = (SELECT node FROM stat_load.minute WHERE node LIKE 'nc:%' ORDER BY at DESC LIMIT 1) AND metric = 'nc.active' ORDER BY 1"
+          "rawSql": "SELECT \"time\", 'Aktive Benutzer' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = (SELECT node FROM stat_load.minute WHERE node LIKE 'nc:%' AND at > now() - interval '1 day' ORDER BY at DESC LIMIT 1) AND metric = 'nc.active' ORDER BY 1"
         }
       ]
     },
@@ -1102,7 +1102,7 @@
             "type": "grafana-postgresql-datasource",
             "uid": "pdh-server-load"
           },
-          "rawSql": "SELECT \"time\", 'Minuten' AS metric, max AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = (SELECT node FROM stat_load.minute WHERE node LIKE 'nc:%' ORDER BY at DESC LIMIT 1) AND metric = 'nc.cron_age' ORDER BY 1"
+          "rawSql": "SELECT \"time\", 'Minuten' AS metric, max AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = (SELECT node FROM stat_load.minute WHERE node LIKE 'nc:%' AND at > now() - interval '1 day' ORDER BY at DESC LIMIT 1) AND metric = 'nc.cron_age' ORDER BY 1"
         }
       ]
     }

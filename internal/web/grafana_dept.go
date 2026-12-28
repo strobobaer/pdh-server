@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -67,20 +66,7 @@ func (h *Handler) grafanaDeptSource(ctx context.Context, userID string) (string,
 // grafanaEnsureSource legt die Datenquelle nach dem Muster von „PDH Statistik“ an oder bringt sie auf Stand.
 func grafanaEnsureSource(ctx context.Context, uid, name, role, password string) error {
 	admin := func(method, path string, body []byte) (int, []byte, error) {
-		req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(grafanaInternalURL(), "/")+grafanaProxyPath+path, bytes.NewReader(body))
-		if err != nil {
-			return 0, nil, err
-		}
-		req.Header.Set("X-WEBAUTH-USER", grafanaSetupUser)
-		req.Header.Set("X-WEBAUTH-ROLE", "Admin")
-		req.Header.Set("Content-Type", "application/json")
-		resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
-		if err != nil {
-			return 0, nil, err
-		}
-		defer resp.Body.Close()
-		b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		return resp.StatusCode, b, err
+		return grafanaSetupCall(ctx, method, path, body)
 	}
 	code, b, err := admin(http.MethodGet, "/api/datasources/uid/"+grafanaStatDS, nil)
 	if err != nil || code != http.StatusOK {

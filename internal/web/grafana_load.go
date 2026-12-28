@@ -11,7 +11,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -20,62 +19,139 @@ import (
 	"pdh/internal/core/grafanadb"
 )
 
+// grafanaLoad*: Stand der Einrichtung. Sie läuft im Hintergrund, höchstens einmal gleichzeitig – ein hängendes Grafana
+// hält damit keinen anderen Aufruf auf.
 var (
-	grafanaLoadMu   sync.Mutex
-	grafanaLoadNext time.Time // davor wird nicht erneut eingerichtet
+	grafanaLoadMu      sync.Mutex
+	grafanaLoadNext    time.Time     // davor wird nicht erneut eingerichtet
+	grafanaLoadRunning chan struct{} // laufende Einrichtung; geschlossen, wenn sie fertig ist
+	grafanaLoadReady   bool          // in diesem Lauf des PDH schon einmal gelungen
 )
 
 const (
 	grafanaLoadRecheck = 5 * time.Minute
 	grafanaLoadRetry   = time.Minute
-	// grafanaWriteMax: größter Inhalt eines ändernden Aufrufs, den der Durchreicher prüft.
-	grafanaWriteMax = 8 << 20
+	grafanaLoadWait    = 3 * time.Second // so lange wartet, wer die Datenquelle selbst braucht, auf die erste Einrichtung
+	// grafanaWriteMax: größter Inhalt, den der Durchreicher prüft (Dashboards, Momentaufnahmen, hochgeladene Dateien).
+	grafanaWriteMax = 32 << 20
+	// grafanaViewerMax: dasselbe ohne Bearbeitungsrecht – dort geht nur wenig Kleines durch.
+	grafanaViewerMax = 1 << 20
 )
 
-// grafanaLoadSource legt die Datenquelle an oder bringt sie auf Stand. Ein Fehler steht nur im Protokoll: Die übrigen
-// Dashboards laufen weiter.
-func (h *Handler) grafanaLoadSource(ctx context.Context) {
+// grafanaLoadSource legt die Datenquelle an oder bringt sie auf Stand. needed: Dieser Aufruf braucht sie; er wartet kurz,
+// wenn es sie noch nie gab. Ein Fehler steht nur im Protokoll: Die übrigen Dashboards laufen weiter.
+func (h *Handler) grafanaLoadSource(ctx context.Context, needed bool) {
 	pw := os.Getenv("PDH_GRAFANA_DB_PASSWORD")
 	if pw == "" || !grafanaProxyEnabled() {
 		return
 	}
 	grafanaLoadMu.Lock()
-	defer grafanaLoadMu.Unlock()
-	if time.Now().Before(grafanaLoadNext) {
+	if grafanaLoadRunning == nil {
+		if time.Now().Before(grafanaLoadNext) {
+			grafanaLoadMu.Unlock()
+			return
+		}
+		grafanaLoadRunning = make(chan struct{})
+		go h.grafanaLoadSetup(context.WithoutCancel(ctx), pw, grafanaLoadRunning)
+	}
+	done, ready := grafanaLoadRunning, grafanaLoadReady
+	grafanaLoadMu.Unlock()
+	if !needed || ready {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	select {
+	case <-done:
+	case <-ctx.Done():
+	case <-time.After(grafanaLoadWait):
+	}
+}
+
+func (h *Handler) grafanaLoadSetup(ctx context.Context, pw string, done chan struct{}) {
+	ok := false
+	defer func() {
+		grafanaLoadMu.Lock()
+		grafanaLoadNext = time.Now().Add(grafanaLoadRetry)
+		if ok {
+			grafanaLoadNext, grafanaLoadReady = time.Now().Add(grafanaLoadRecheck), true
+		}
+		grafanaLoadRunning = nil
+		grafanaLoadMu.Unlock()
+		close(done)
+	}()
+	defer h.loadRecover()
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	if err := grafanaEnsureSource(ctx, grafanaLoadDS, grafanaLoadDSName, grafanadb.LoadRole, grafanadb.LoadPassword(pw)); err != nil {
 		componentLog("grafana").Warn().Err(err).Msg("grafana: datenquelle der serverauslastung nicht eingerichtet")
-		grafanaLoadNext = time.Now().Add(grafanaLoadRetry)
 		return
 	}
-	grafanaLoadNext = time.Now().Add(grafanaLoadRecheck)
+	ok = true
 }
 
-// grafanaBodyReader: wie der Inhalt dieses Aufrufs zum Prüfen gelesen wird; nil = gar nicht.
-func grafanaBodyReader(r *http.Request) func(*http.Request) ([]byte, bool) {
-	p := strings.TrimPrefix(path.Clean(r.URL.Path), grafanaProxyPath)
+// grafanaNeedsLoad: Dashboard oder Abfrage der Serverauslastung.
+func grafanaNeedsLoad(rawPath string, body []byte) bool {
+	lp := strings.ToLower(rawPath)
+	return strings.Contains(lp, grafanaLoadUID) || strings.Contains(lp, grafanaLoadDS) || bytes.Contains(body, []byte(grafanaLoadDS))
+}
+
+// grafanaBodyReader: wie der Inhalt dieses Aufrufs zum Prüfen gelesen wird; nil = gar nicht (er läuft ungelesen durch).
+func grafanaBodyReader(r *http.Request, a grafanaAccess) func(*http.Request) ([]byte, bool) {
+	p, seg := grafanaPathOf(r.URL.Path)
 	switch {
 	case grafanaQueryPath(r.Method, p):
 		return grafanaReadBody
-	case grafanaWrites(r.Method):
-		return grafanaReadWrite
+	case !grafanaWrites(r.Method):
+		return nil
+	case a.Persons && a.Load && !grafanaAlertPath(strings.ToLower(p)) && !grafanaSnapPath(seg):
+		return nil // nichts ist gesperrt
+	case !a.Edit:
+		return func(r *http.Request) ([]byte, bool) { return grafanaReadWrite(r, grafanaViewerMax) }
 	}
-	return nil
+	return func(r *http.Request) ([]byte, bool) { return grafanaReadWrite(r, grafanaWriteMax) }
 }
 
-// grafanaReadWrite liest den Inhalt eines ändernden Aufrufs (begrenzt) und legt ihn unverändert zurück.
-func grafanaReadWrite(r *http.Request) ([]byte, bool) {
-	b, err := io.ReadAll(io.LimitReader(r.Body, grafanaWriteMax+1))
-	_ = r.Body.Close()
-	if err != nil || len(b) > grafanaWriteMax {
+// grafanaReadWrite liest den Inhalt eines ändernden Aufrufs (begrenzt) und legt ihn unverändert zurück. Ein gepackter Inhalt
+// wäre nicht prüfbar und wird abgelehnt.
+func grafanaReadWrite(r *http.Request, limit int64) ([]byte, bool) {
+	if enc := r.Header.Get("Content-Encoding"); enc != "" && !strings.EqualFold(enc, "identity") {
 		return nil, false
 	}
+	b, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+	_ = r.Body.Close()
+	if err != nil || int64(len(b)) > limit {
+		return nil, false
+	}
+	grafanaSetBody(r, b)
+	return b, true
+}
+
+func grafanaSetBody(r *http.Request, b []byte) {
 	r.Body = io.NopCloser(bytes.NewReader(b))
 	r.ContentLength = int64(len(b))
-	return b, true
+	r.Header.Del("Content-Length")
+}
+
+// grafanaTooBig: Meldung, wenn der Inhalt nicht gelesen werden konnte.
+func grafanaTooBig(r *http.Request, a grafanaAccess) string {
+	p, _ := grafanaPathOf(r.URL.Path)
+	switch {
+	case grafanaQueryPath(r.Method, p):
+		return "Abfrage zu groß oder nicht lesbar"
+	case !a.Edit:
+		return "Inhalt zu groß oder nicht lesbar (höchstens 1 MB)"
+	}
+	return "Inhalt zu groß oder nicht lesbar: Dashboards, Momentaufnahmen und Dateien dürfen höchstens 32 MB haben und nicht gepackt sein"
+}
+
+// grafanaHeaderSources: Datenquellen, die ein Import von Prometheus-Regeln im Kopf nennt statt im Inhalt.
+func grafanaHeaderSources(r *http.Request) []byte {
+	var out []string
+	for k, v := range r.Header {
+		if strings.Contains(strings.ToLower(k), "datasource") {
+			out = append(out, v...)
+		}
+	}
+	return []byte(strings.Join(out, "\n"))
 }
 
 // grafanaUsesStat: nennt die Abfrage die Datenquelle „PDH Statistik“? Nur dann braucht ein Betrachter die seiner Abteilung.

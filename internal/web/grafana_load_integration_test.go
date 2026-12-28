@@ -11,7 +11,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"pdh/internal/core/grafanadb"
 )
@@ -50,11 +49,7 @@ func TestGrafanaServerLoadRightsIntegration(t *testing.T) {
 	const pw = "s3-geheim-grafana"
 	t.Setenv("PDH_GRAFANA_INTERNAL_URL", gf.URL)
 	t.Setenv("PDH_GRAFANA_DB_PASSWORD", pw)
-	reset := func() {
-		grafanaLoadMu.Lock()
-		grafanaLoadNext = time.Time{}
-		grafanaLoadMu.Unlock()
-	}
+	reset := grafanaLoadReset
 	reset()
 	t.Cleanup(reset)
 
@@ -152,7 +147,7 @@ func TestGrafanaServerLoadRightsIntegration(t *testing.T) {
 	// ohne Grafana: keine Einrichtung, kein Fehler
 	t.Setenv("PDH_GRAFANA_INTERNAL_URL", "")
 	reset()
-	e.h.grafanaLoadSource(ctx)
+	e.h.grafanaLoadSource(ctx, true)
 	if len(created) != 1 {
 		t.Error("ohne Grafana eingerichtet")
 	}
@@ -193,9 +188,7 @@ func TestGrafanaLoadRealGrafana(t *testing.T) {
 	query := `{"queries":[{"refId":"A","datasource":{"type":"grafana-postgresql-datasource","uid":"pdh-server-load"},"format":"table","rawQuery":true,` +
 		`"rawSql":"SELECT avg FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE metric = 'cpu' AND node = 'e2e-s3'"}],"from":"now-1h","to":"now"}`
 	for i := 0; i < 2; i++ { // zweimal: anlegen und auffrischen
-		grafanaLoadMu.Lock()
-		grafanaLoadNext = time.Time{}
-		grafanaLoadMu.Unlock()
+		grafanaLoadReset()
 		if code, out := call(with, "POST", "/grafana/api/ds/query", query); code != http.StatusOK || !strings.Contains(out, "42.5") {
 			t.Fatalf("mit Recht, Lauf %d: HTTP %d %s", i+1, code, out)
 		}

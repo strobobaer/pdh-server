@@ -19,8 +19,11 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 
 - Dashboard und Datenquelle der Serverauslastung öffnen nur mit dem Recht „Serverauslastung ansehen“; die Grafana-Datenquelle „PDH“ liest die Messwerte nicht mehr.
-- Grafana-Momentaufnahmen und öffentliche Dashboards gibt es nur noch mit den Rechten für personenbezogene Auswertungen und Serverauslastung.
+- Grafana-Momentaufnahmen und öffentliche Dashboards mit personenbezogenen Auswertungen oder der Serverauslastung lassen sich nur noch mit dem passenden Recht anlegen und ansehen; alle anderen bleiben wie bisher offen.
+- Ältere Grafana-Momentaufnahmen, deren Dashboard gelöscht ist, öffnen nur noch mit dem Recht für personenbezogene Auswertungen.
+- Grafana-Dashboards und Alarmregeln lassen sich nur noch speichern, wenn sie keine Datenquelle nennen, für die dir das Recht fehlt; Alarmregeln auf der Serverauslastung gibt es nicht.
 - Personenbezogene Datenquellen lassen sich in Grafana nicht mehr über die neue Abfrage-Schnittstelle oder über Alarmregeln erreichen.
+- Bei der Einrichtung von Grafana landen die Kennwörter der Datenbankbenutzer nicht mehr im Protokoll der Datenbank.
 
 ## [0.82.465] – 2026-12-28
 

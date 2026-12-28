@@ -58,3 +58,18 @@ func TestInstallScriptLoadRole(t *testing.T) {
 		t.Errorf("Skript: %s, PDH: %s", out, LoadPassword(pw))
 	}
 }
+
+// Kennwörter der Datenbankbenutzer: Vor der ersten Anweisung schaltet das Skript die Protokollierung für seine Sitzung ab.
+func TestInstallScriptNoPasswordInLog(t *testing.T) {
+	b, err := os.ReadFile("../../../scripts/install-grafana.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	first := strings.Index(s, "SELECT format('CREATE ROLE")
+	for _, want := range []string{"SET log_statement = 'none';", "SET log_min_duration_statement = -1;", "SET log_min_error_statement = 'panic';"} {
+		if i := strings.Index(s, want); i < 0 || i > first {
+			t.Errorf("%q fehlt vor dem ersten Kennwort", want)
+		}
+	}
+}

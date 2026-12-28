@@ -169,3 +169,55 @@ func TestServerLoadRoleIntegration(t *testing.T) {
 		}
 	}
 }
+
+// Nach dem Rücksetzen auf ein älteres Programm liest „PDH“ die Messwerte wieder; der nächste Start des neuen entzieht sie.
+func TestServerLoadAfterRollbackIntegration(t *testing.T) {
+	pool := statPool(t)
+	ctx := context.Background()
+	const pw = "s3-test-pw-0123456789"
+	if err := EnsureReader(ctx, pool, pw); err != nil {
+		t.Fatal(err)
+	}
+	can := func(q string) bool {
+		t.Helper()
+		var ok bool
+		if err := pool.QueryRow(ctx, q).Scan(&ok); err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	const table = `SELECT has_table_privilege('pdh_grafana', 'public.server_load_minute', 'SELECT')`
+	const column = `SELECT has_any_column_privilege('pdh_grafana', 'public.server_load_minute', 'SELECT')`
+	// so vergab es das alte Programm, samt einem Recht auf einzelne Spalten
+	for _, q := range []string{
+		`GRANT SELECT ON ALL TABLES IN SCHEMA public TO pdh_grafana`,
+		`GRANT SELECT (node, value) ON public.server_load_minute TO pdh_grafana`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !can(table) {
+		t.Fatal("Vorbereitung: altes Recht fehlt")
+	}
+	if err := EnsureReader(ctx, pool, pw); err != nil {
+		t.Fatal(err)
+	}
+	if can(table) || can(column) { // REVOKE an der Tabelle nimmt auch Spaltenrechte
+		t.Error("„PDH“ liest die Messwerte nach dem erneuten Update weiter")
+	}
+	if !can(`SELECT has_table_privilege('pdh_grafana', 'public.infrastructure', 'SELECT')`) {
+		t.Error("übrige Tabellen nicht mehr lesbar")
+	}
+}
+
+// Nextcloud-Felder: nur die Anbindung des letzten Tages, ohne die ganze Minutentabelle zu lesen.
+func TestServerLoadNextcloudRecent(t *testing.T) {
+	b, err := os.ReadFile("../../../grafana/provisioning/dashboards/pdh-serverauslastung.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, m := strings.Count(string(b), "LIKE 'nc:%'"), strings.Count(string(b), "LIKE 'nc:%' AND at > now() - interval '1 day'"); n == 0 || n != m {
+		t.Errorf("%d von %d Unterabfragen sind auf einen Tag begrenzt", m, n)
+	}
+}

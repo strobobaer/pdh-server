@@ -141,15 +141,21 @@ func grafanaDropDsIDs(body []byte) []byte {
 	return out.Bytes()
 }
 
-// grafanaGuard entscheidet, ob ein Aufruf an Grafana durchgereicht wird. p ist der Pfad ohne Anfangsteil „/grafana“.
-// body nur bei /api/ds/query. wall: die freigegebenen Dashboards (nur für Wandbildschirme gebraucht).
-func grafanaGuard(method, rawPath string, body []byte, a grafanaAccess, wall map[string]bool) (bool, string) {
+// grafanaPathOf: bereinigter Pfad ohne „/grafana“ und seine Teile (beim Bild eines Dashboards ohne „render“).
+func grafanaPathOf(rawPath string) (string, []string) {
 	p := path.Clean("/" + strings.TrimPrefix(strings.TrimPrefix(rawPath, grafanaProxyPath), "/"))
 	seg := strings.Split(strings.Trim(p, "/"), "/")
-	if len(seg) > 1 && seg[0] == "render" { // Bild eines Dashboards
+	if len(seg) > 1 && seg[0] == "render" {
 		seg = seg[1:]
 	}
-	full := a.Persons && a.Load
+	return p, seg
+}
+
+// grafanaGuard entscheidet am Aufruf allein, ob er durchgereicht wird; was nur Grafana weiß (Inhalt von Momentaufnahmen und
+// öffentlichen Dashboards, laufende Nummern), prüft danach grafanaContentCheck.
+// body: Inhalt bei Abfragen und ändernden Aufrufen. wall: die freigegebenen Dashboards (nur für Wandbildschirme gebraucht).
+func grafanaGuard(method, rawPath string, body []byte, a grafanaAccess, wall map[string]bool) (bool, string) {
+	p, seg := grafanaPathOf(rawPath)
 	// Dashboard-Kennung aus dem Pfad: /d/<uid>, /d-solo/<uid>, /api/dashboards/uid/<uid>[/…]
 	uid := ""
 	switch {
@@ -164,6 +170,8 @@ func grafanaGuard(method, rawPath string, body []byte, a grafanaAccess, wall map
 			uid = seg[i+1]
 		} else if i >= 0 && !a.Persons && strings.EqualFold(method, http.MethodGet) {
 			return false, "Liste aller Dashboards samt Inhalt"
+		} else if i >= 0 && !a.Load && slices.Contains(seg[:i], "watch") {
+			return false, "laufende Beobachtung aller Dashboards samt Inhalt" // die Liste selbst: grafanaListWithoutLoad
 		}
 	}
 	if uid != "" && grafanaPersonDashboards[strings.ToLower(uid)] && !a.Persons {
@@ -174,29 +182,23 @@ func grafanaGuard(method, rawPath string, body []byte, a grafanaAccess, wall map
 	}
 	lp := strings.ToLower(p)
 	named := strings.ReplaceAll(lp, "%20", " ")
-	if !full {
-		// Momentaufnahmen und öffentliche Dashboards tragen Werte ohne Datenquelle
-		for _, pre := range []string{"/api/snapshots", "/api/dashboard/snapshots", "/dashboard/snapshot", "/apis/dashboardsnapshot.grafana.app",
-			"/api/public/", "/public-dashboards"} {
-			if strings.HasPrefix(lp, pre) {
-				return false, "Momentaufnahme oder öffentliches Dashboard"
-			}
-		}
-		// Wege, die ein gesperrtes Dashboard oder dessen Datenquelle über Namen oder Nummer erreichen
+	if !a.Persons {
+		// Wege, die ein personenbezogenes Dashboard oder dessen Datenquelle über Namen oder Nummer erreichen
 		for _, pre := range []string{"/api/dashboards/db/", "/dashboard/db/", "/api/dashboards/id/", "/api/datasources/proxy/", "/api/datasources/name/", "/api/datasources/id/"} {
 			if strings.HasPrefix(lp, pre) {
 				return false, "Datenquelle oder Dashboard über Namen/Nummer"
 			}
 		}
-		if !a.Persons && (strings.Contains(lp, grafanaPersonDS) || strings.Contains(named, strings.ToLower(grafanaPersonDSName))) {
+		if strings.Contains(lp, grafanaPersonDS) || strings.Contains(named, strings.ToLower(grafanaPersonDSName)) {
 			return false, "personenbezogene Datenquelle"
-		}
-		if !a.Load && (strings.Contains(lp, grafanaLoadDS) || strings.Contains(named, strings.ToLower(grafanaLoadDSName))) {
-			return false, "Datenquelle der Serverauslastung"
 		}
 		if len(seg) >= 3 && seg[0] == "api" && seg[1] == "datasources" && isAllDigits(seg[2]) {
 			return false, "Datenquelle über Nummer"
 		}
+	}
+	if !a.Load && (strings.Contains(lp, grafanaLoadDS) || strings.Contains(named, strings.ToLower(grafanaLoadDSName)) ||
+		strings.HasPrefix(lp, "/api/dashboards/db/serverauslastung") || strings.HasPrefix(lp, "/dashboard/db/serverauslastung")) {
+		return false, "Datenquelle der Serverauslastung"
 	}
 	// Grafana fragt seine Schalter per POST ab; gelesen wird dabei nur
 	if strings.EqualFold(method, http.MethodPost) && len(seg) >= 2 && seg[0] == "apis" && seg[1] == "features.grafana.app" &&
@@ -222,7 +224,7 @@ func grafanaGuard(method, rawPath string, body []byte, a grafanaAccess, wall map
 		if !a.Load && refs.load {
 			return false, "Datenquelle der Serverauslastung"
 		}
-		if !full && refs.byID {
+		if !a.Persons && refs.byID { // mit Personenrecht klärt grafanaContentCheck die Nummer
 			return false, "Datenquelle über Nummer"
 		}
 		return true, ""
@@ -247,23 +249,25 @@ func grafanaWrites(method string) bool {
 // grafanaWriteAllowed: auch Speichern, Alarmregeln und Alarmproben dürfen keine gesperrte Datenquelle nennen.
 // Alarme auf der Serverauslastung gibt es gar nicht: Ihr Stand trüge die Werte zu allen (das PDH warnt selbst).
 func grafanaWriteAllowed(method, lp string, body []byte, a grafanaAccess) (bool, string) {
-	alert := strings.Contains(lp, "ruler") || strings.Contains(lp, "provisioning") || strings.Contains(lp, "alert") || strings.Contains(lp, "/convert/")
+	dashboards := strings.HasPrefix(lp, "/api/dashboards/") || strings.HasPrefix(lp, "/apis/dashboard.grafana.app/")
+	alert := !dashboards && grafanaAlertPath(lp)
 	if !grafanaWrites(method) || len(body) == 0 || (a.Persons && a.Load && !alert) {
 		return true, ""
 	}
-	refs, ok := grafanaDsRefs(body)
+	// Datenquellen selbst tragen ihre Kennung in Feldern wie „uid“ und „name“; Teiländerungen nennen nicht immer das Feld
+	refs := grafanaWriteRefs(body, strings.Contains(lp, "datasource") || strings.EqualFold(method, http.MethodPatch))
 	switch {
-	case !ok:
-		if a.Persons && a.Load {
-			return true, ""
-		}
-		return false, "Inhalt nicht prüfbar"
 	case refs.load && (!a.Load || alert):
 		return false, "Datenquelle der Serverauslastung"
 	case refs.person && !a.Persons:
 		return false, "personenbezogene Datenquelle"
 	}
 	return true, ""
+}
+
+// grafanaAlertPath: Wege der Alarmregeln (alte und neue Schnittstelle, Bereitstellung, Umwandlung aus Prometheus).
+func grafanaAlertPath(lp string) bool {
+	return strings.Contains(lp, "ruler") || strings.Contains(lp, "provisioning") || strings.Contains(lp, "alert") || strings.Contains(lp, "/convert/")
 }
 
 // grafanaViewerAllowed: ohne Bearbeitungsrecht nur die geprüften Statistik-Datenquellen; schreibend nur, was Grafana
@@ -360,63 +364,6 @@ func grafanaWallAllowed(method, p string, seg []string, uid string, body []byte,
 		return true, ""
 	}
 	return false, "für Wandbildschirme nicht vorgesehen"
-}
-
-// grafanaDsRefs: welche Datenquellen eine Abfrage nennt (nur Kennungen, Namen und Nummern).
-type grafanaDsRef struct {
-	uids   []string
-	person bool // die personenbezogene Datenquelle (Kennung oder Name) kommt vor
-	load   bool // die Datenquelle der Serverauslastung kommt vor
-	byID   bool // Datenquelle über eine Nummer (datasourceId) – nicht prüfbar
-}
-
-func grafanaDsRefs(body []byte) (grafanaDsRef, bool) {
-	var out grafanaDsRef
-	var v any
-	if err := json.Unmarshal(body, &v); err != nil {
-		return out, false
-	}
-	var walk func(x any)
-	walk = func(x any) {
-		// ohne Tiefengrenze: die JSON-Bibliothek begrenzt die Schachtelung selbst
-		switch t := x.(type) {
-		case map[string]any:
-			for k, val := range t {
-				if strings.EqualFold(k, "datasourceId") {
-					out.byID = true
-				}
-				if strings.EqualFold(k, "datasource") {
-					switch d := val.(type) {
-					case map[string]any:
-						if u, ok := d["uid"].(string); ok {
-							out.uids = append(out.uids, u)
-						}
-					case string:
-						out.uids = append(out.uids, d)
-					}
-				}
-				walk(val)
-			}
-		case []any:
-			for _, e := range t {
-				walk(e)
-			}
-		case string:
-			if strings.EqualFold(t, grafanaPersonDS) || strings.EqualFold(t, grafanaPersonDSName) {
-				out.person = true
-			}
-			if strings.EqualFold(t, grafanaLoadDS) || strings.EqualFold(t, grafanaLoadDSName) {
-				out.load = true
-			}
-		}
-	}
-	walk(v)
-	for _, u := range out.uids {
-		if strings.EqualFold(u, grafanaPersonDS) || strings.EqualFold(u, grafanaPersonDSName) {
-			out.person = true
-		}
-	}
-	return out, true
 }
 
 // grafanaEmbedPath: Pfad eines Dashboards aus seiner Adresse (/d/<uid>/…), "" wenn keine Kennung erkennbar ist.

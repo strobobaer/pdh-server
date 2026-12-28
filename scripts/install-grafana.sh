@@ -110,6 +110,12 @@ if [[ $db_local -eq 1 ]] && id postgres >/dev/null 2>&1 && command -v psql >/dev
     pw_sql="${reader_pw//\\/\\\\}"
     pw_sql="${pw_sql//\'/\\\'}"
     { printf "\\set pw '%s'\n\\set loadpw '%s'\n" "$pw_sql" "$load_pw"; cat <<'SQL'
+-- Die Kennwörter stehen gleich im Text der Anweisungen: für diese Sitzung nichts davon ins Server-Protokoll
+SET log_statement = 'none';
+SET log_min_duration_statement = -1;
+SET log_min_error_statement = 'panic';
+SET pg_stat_statements.track_utility = off;
+SET pgaudit.log = 'none';
 SELECT format('CREATE ROLE pdh_grafana LOGIN PASSWORD %L', :'pw') WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pdh_grafana') \gexec
 SELECT format('ALTER ROLE pdh_grafana LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE', :'pw') \gexec
 ALTER ROLE pdh_grafana SET default_transaction_read_only = on;
