@@ -585,7 +585,7 @@ var gateRules = []gateRule{
 	gr(wPost, permFormsCreate, "", false, `^/documents`+gID+`/default$`), // Abteilung: forms.admin dort, Person: sie selbst – prüft der Handler
 	gr(wPost, permFormsCreate, docRef, false, `^/documents`+gID+`/(?:base-check|exceptions)$`),
 	gr(wPost, permFormsCreate, docRef, false, `^/documents`+gID+`/revisions(?:/[0-9]+/(?:submit|delete|edit))?$`),
-	gr(wPost, permFormsRelease, docRef, false, `^/documents`+gID+`/revisions/[0-9]+/(?:return|release)$`),
+	gr(wPost, permFormsRelease, docRef, false, `^/documents`+gID+`/revisions/[0-9]+/(?:return|release|submit-release)$`), // submit-release: das Recht zum Einreichen prüft der Handler zusätzlich
 	// ── Messmittel (gauges.go): Löschen nur Bereichsadministrator; die Ziel-Abteilungen beim Anlegen
 	// und Ändern prüft der Handler ──
 	gr(wPost, permGaugesAdmin, gaugeRef, false, `^/gauges`+gID+`/delete$`),

@@ -97,6 +97,7 @@ fieldset.rec-pin-ro{border:0;padding:0;margin:0;min-width:0}
 .rec-msg{font-size:12px;padding:8px 12px;border-radius:8px;margin-bottom:12px}
 .rec-msg.ok{background:rgba(16,185,129,.12);color:var(--green)}
 .rec-msg.err{background:rgba(239,68,68,.12);color:var(--red)}
+.rec-msg.warn{background:var(--warn-soft);color:var(--text);border-color:var(--warn)}
 .rec-form .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 12px}
 .rec-compare{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media (max-width:700px){.rec-compare{grid-template-columns:1fr}.rec-l{width:120px}}

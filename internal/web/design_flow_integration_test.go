@@ -306,17 +306,18 @@ func TestDesignFlowPanel(t *testing.T) {
 	form := func(rev, action string) string { return `action="` + base + rev + "/" + action + `"` }
 	band := func(rev, action string) string { return `action="` + base + rev + "/" + action + `?back=design"` }
 
-	check("Entwurf", author, []string{form("1", "submit"), band("1", "submit"), `name="back" value="design"`, "Zur Prüfung"},
-		[]string{base + "1/delete", base + "1/release"})
+	// author und second dürfen freigeben: Vier-Augen sperrt die Taste im Entwurf mit Grund
+	check("Entwurf", author, []string{form("1", "submit"), band("1", "submit"), `name="back" value="design"`, "Zur Prüfung", base + "1/preview.pdf",
+		`aria-label="Freigeben – `, "Freigeben geht hier nicht:", "Eine zweite Person mit dem Recht"}, []string{base + "1/delete", base + "1/release", base + "1/submit-release"})
 	check("Entwurf ohne Recht", reader, []string{`aria-label="Zur Prüfung – `, "Formulare erstellen"}, []string{base + "1/submit"})
 	check("klassisch", classic, nil, []string{base + "1/submit"})
 
 	flowBack(t, "einreichen", do(author, "POST", base+"1/submit", url.Values{"back": {"design"}}), id, "msg")
 	fp := e.revFP(id, 1)
 	check("Prüfung", second, []string{form("1", "release"), `name="fp" value="` + fp + `"`, form("1", "return"), `name="grund"`,
-		base + "1/preview.pdf", `href="#dw-release"`, `href="#dw-return"`, `data-pdh-confirm="Revision freigeben?`}, []string{base + "1/submit"})
-	check("Vier-Augen", author, []string{"Eine zweite Person muss sie freigeben.", `aria-label="Freigeben – `, form("1", "return")},
-		[]string{form("1", "release"), `href="#dw-release"`})
+		base + "1/preview.pdf", `data-ribbon-arg="dw-release"`, `data-ribbon-arg="dw-return"`, `data-pdh-confirm="Revision freigeben?`}, []string{base + "1/submit"})
+	check("Vier-Augen", author, []string{"In Prüfung – du kannst diese Revision nicht freigeben.", "Eine zweite Person mit dem Recht", "Vier-Augen-Prinzip", `aria-label="Freigeben – `, form("1", "return")},
+		[]string{form("1", "release"), `data-ribbon-arg="dw-release"`})
 	check("Prüfung ohne Recht", reader, []string{`aria-label="Freigeben – `, `aria-label="Zurückgeben – `, "Formulare freigeben"},
 		[]string{form("1", "release"), form("1", "return")})
 

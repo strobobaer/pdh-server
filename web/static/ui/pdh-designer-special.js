@@ -50,7 +50,12 @@
     if (dirty || saving) return { msg: 'Bitte zuerst speichern.' };
     return { url: '/documents/' + encodeURIComponent(doc) + '/revisions/' + encodeURIComponent(rev) + '/submit?back=design' };
   }
-  var pure = { submitStep: submitStep, paragraphs: paragraphs, expand: expand, legendOrdered: legendOrdered, planBlocks: planBlocks };
+  // „Freigeben“ aus dem Menüband: einreichen und freigeben in einem Schritt, ebenfalls nur mit dem gespeicherten Stand.
+  function releaseStep(dirty, saving, doc, rev, stamp) {
+    if (dirty || saving) return { msg: 'Bitte zuerst speichern.' };
+    return { url: '/documents/' + encodeURIComponent(doc) + '/revisions/' + encodeURIComponent(rev) + '/submit-release', fields: { back: 'design', stand: stamp || '' } };
+  }
+  var pure = { releaseStep: releaseStep, submitStep: submitStep, paragraphs: paragraphs, expand: expand, legendOrdered: legendOrdered, planBlocks: planBlocks };
   G.PDHDesignerSpecial = pure;
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
 
@@ -74,7 +79,7 @@
   var statusEl = document.getElementById('ds-status'), saveBtn = document.getElementById('ds-save'), noteIn = document.getElementById('ds-note');
   var probEl = document.getElementById('ds-problems');
   noteIn.value = B.note || '';
-  var changes = 0, dirty = false, saving = false, edited = B.edited || '';
+  var changes = 0, dirty = false, saving = false, edited = B.edited || '', stamp = B.stamp || '';
   function say(msg, bad) { statusEl.textContent = msg || ''; statusEl.className = 'df-status' + (bad ? ' df-bad' : ''); }
   function setDirty(v) { if (v) changes++; dirty = v; saveBtn.disabled = saving || !v; if (v) say(T('Nicht gespeichert')); }
 
@@ -226,8 +231,8 @@
       .then(function (res) {
         saving = false;
         if (res.s === 200 && res.j.ok) {
-          edited = res.j.edited || ''; problems = res.j.problems || [];
-          setDirty(false); showProblems(); say(T(document.querySelector('[data-ribbon-arg="submit"]') ? 'Gespeichert – als Entwurf. Zur Prüfung: Menüband, Gruppe „Datei“.' : 'Gespeichert – als Entwurf. Zur Prüfung einreichst du auf der Seite des Dokuments.'));
+          edited = res.j.edited || ''; stamp = res.j.stamp || ''; problems = res.j.problems || [];
+          setDirty(false); showProblems(); say(T(document.querySelector('[data-ribbon-arg="submit"]') ? 'Gespeichert – als Entwurf. Zur Prüfung oder Freigeben: Menüband, Gruppe „Datei“.' : 'Gespeichert – als Entwurf. Zur Prüfung einreichst du auf der Seite des Dokuments.'));
           if (changes !== sent) setDirty(true);
         } else {
           saveBtn.disabled = false;
@@ -245,10 +250,30 @@
     var step = submitStep(dirty, saving, B.doc, B.rev);
     if (step.msg) { say(T(step.msg), true); return; }
     submitted = true;
+    sendStep(step);
+  });
+  function sendStep(step) {
     var f = document.createElement('form');
     f.method = 'post'; f.action = step.url; f.hidden = true;
+    Object.keys(step.fields || {}).forEach(function (k) {
+      var i = document.createElement('input');
+      i.type = 'hidden'; i.name = k; i.value = step.fields[k];
+      f.appendChild(i);
+    });
     document.body.appendChild(f);
     f.submit();
+  }
+  document.addEventListener('pdh:design', function (e) {
+    if (!e.detail || e.detail.cmd !== 'release' || submitted) return;
+    var step = releaseStep(dirty, saving, B.doc, B.rev, stamp);
+    if (step.msg) { say(T(step.msg), true); return; }
+    submitted = true; // auch während der Rückfrage kein zweites Absenden
+    var ask = G.pdhConfirm ? G.pdhConfirm({ text: T('Revision freigeben? Danach ist sie unveränderlich.'), ok: T('Freigeben') }) : Promise.resolve(false);
+    ask.then(function (ok) {
+      var now = ok ? releaseStep(dirty, saving, B.doc, B.rev, stamp) : null; // seit der Frage nichts geändert?
+      if (!now || now.msg) { submitted = false; if (now) say(T(now.msg), true); return; }
+      sendStep(now);
+    }, function () { submitted = false; });
   });
   noteIn.addEventListener('input', function () { setDirty(true); });
   (G.pdhDirtyChecks = G.pdhDirtyChecks || []).push(function () { return dirty || saving; });
