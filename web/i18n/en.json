@@ -7122,6 +7122,7 @@
  "Dieses Dokument druckt keinen Fuß.": "This document prints no footer.",
  "Kopf und Fuß der Firma lassen sich hier nicht ändern. Wähle rechts „eigener“, um selbst zu gestalten.": "The company header and footer cannot be changed here. Choose “own” on the right to design your own.",
  "Gilt nur bei eigenem Kopf bzw. Fuß.": "Applies only to your own header or footer.",
+ "Graue Haken kommen aus dem Firmenkopf bzw. Firmenfuß. Zum Ändern oben bei Kopf oder Fuß „eigener“ wählen.": "Grey boxes come from the company header or footer. To change them, choose “own” above for header or footer.",
  "Den Firmenkopf kann man nicht löschen.": "The company header cannot be deleted.",
  "Dir fehlt das Recht „Firmenkopf gestalten“ in allen Abteilungen.": "You lack the permission “Design company header” for all departments.",
  "Den Firmenkopf gibt es je Format nur einmal für die ganze Firma; er wird nicht angelegt, abgeleitet oder veröffentlicht.": "There is only one company header per format for the whole company; it is not created, derived or published.",
