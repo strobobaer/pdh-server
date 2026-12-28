@@ -71,7 +71,7 @@ func (u *User) TokenStale(iat int64) bool {
 }
 
 // TokenLead: höchstens so weit (Sekunden) liegt die Ausstellungszeit eines neuen Tokens in der Zukunft.
-const TokenLead = 2
+const TokenLead = 10
 
 // TokenIAT: Ausstellungszeit für ein Token, das jetzt für dieses frisch geladene Konto entsteht. Die Grenze steht nach
 // „Alle Anmeldungen beenden“ auf dem Beginn der nächsten Sekunde, damit auch Tokens derselben Sekunde enden; wer sich

@@ -22,7 +22,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Ein Passkey zählt als zweiter Faktor und lässt sich nur mit Kennwort (oder frischer SSO-Anmeldung) und Code einrichten; er gilt nur unter den eingetragenen Adressen mit https.
-- Ein benutzter Ersatzcode beendet alle anderen Anmeldungen des Kontos und entfernt alle Passkeys; beim Abschalten und Zurücksetzen von Zwei-Faktor ist es ebenso. Zum Einrichten eines Passkeys gilt nur der Code aus der App.
+- Ein benutzter Ersatzcode beendet alle anderen Anmeldungen des Kontos (eine gekoppelte PDH-App sperrst du unter „App-Geräte“) und entfernt alle Passkeys; beim Abschalten und Zurücksetzen von Zwei-Faktor ist es ebenso. Zum Einrichten eines Passkeys gilt nur der Code aus der App.
 - Das Entfernen eines Passkeys beendet alle anderen Anmeldungen des Kontos.
 - Beim Einrichten und Entfernen eines Passkeys und beim Verdacht auf eine Kopie bekommt die Person eine Nachricht.
 
