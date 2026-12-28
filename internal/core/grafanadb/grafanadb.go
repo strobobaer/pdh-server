@@ -45,11 +45,17 @@ var blockedColumns = map[string]bool{
 
 // SensitiveColumn: wie Sensitive, zusätzlich mit den Sperren je Tabelle.
 func SensitiveColumn(table, column string) bool {
-	return blockedTables[table] || blockedColumns[table+"."+column] || Sensitive(column)
+	return TableBlocked(table) || blockedColumns[table+"."+column] || Sensitive(column)
 }
 
+// blockedPrefix: Messwerte der Serverauslastung liest nur die Leserolle pdh_stat_load über die Sichten im Schema
+// stat_load (Recht system.load_view) – nie die Datenquelle „PDH“.
+const blockedPrefix = "server_load"
+
 // TableBlocked meldet, ob Grafana die Tabelle gar nicht lesen darf.
-func TableBlocked(table string) bool { return blockedTables[table] }
+func TableBlocked(table string) bool {
+	return blockedTables[table] || strings.HasPrefix(table, blockedPrefix)
+}
 
 // EnsureReader legt den Benutzer an (oder setzt sein Passwort) und vergibt die Leserechte.
 func EnsureReader(ctx context.Context, db *pgxpool.Pool, password string) error {
