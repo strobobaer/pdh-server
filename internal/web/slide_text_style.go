@@ -29,8 +29,8 @@ var slideTextFonts = []slideTextFont{
 	{"verdana", "Verdana (breit, gut lesbar)", `Verdana, Geneva, "DejaVu Sans", sans-serif`},
 	{"serif", "Serifenschrift (Georgia)", `Georgia, "Times New Roman", "Liberation Serif", serif`},
 	{"mono", "Festbreitenschrift", `ui-monospace, Consolas, "Courier New", "Liberation Mono", monospace`},
-	{"inter", "Inter (mitgeliefert)", `Inter, system-ui, sans-serif`},
-	{"roboto", "Roboto (mitgeliefert)", `Roboto, system-ui, sans-serif`},
+	{"inter", "Inter (mitgeliefert)", `"PDH Inter", system-ui, sans-serif`},
+	{"roboto", "Roboto (mitgeliefert)", `"PDH Roboto", system-ui, sans-serif`},
 }
 
 // slideTextColors: Schnellfarben im Editor (Name, Wert).

@@ -311,8 +311,8 @@
     verdana: 'Verdana, Geneva, "DejaVu Sans", sans-serif',
     serif: 'Georgia, "Times New Roman", "Liberation Serif", serif',
     mono: 'ui-monospace, Consolas, "Courier New", "Liberation Mono", monospace',
-    inter: 'Inter, system-ui, sans-serif',
-    roboto: 'Roboto, system-ui, sans-serif'
+    inter: '"PDH Inter", system-ui, sans-serif',
+    roboto: '"PDH Roboto", system-ui, sans-serif'
   };
 
   var el = function (tag, cls, text) {

@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"image"
 	"image/png"
 	"mime/multipart"
@@ -15,10 +17,12 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/goregular"
 
+	"pdh/internal/core/ttf"
 	"pdh/internal/modules/designpack"
 	"pdh/internal/modules/document"
 	"pdh/internal/modules/protocol"
@@ -101,7 +105,9 @@ func TestDesignImportPackIntegration(t *testing.T) {
 		t.Fatalf("eigenes Paket nicht lesbar: %v", err)
 	}
 	slides := func() int { return e.count(`SELECT count(*) FROM terminal_slides WHERE title = $1`, title) }
-	lib := func() int { return e.count(`SELECT count(*) FROM design_library WHERE name LIKE '%' || $1 || '%'`, e.sfx) }
+	lib := func() int {
+		return e.count(`SELECT count(*) FROM design_library WHERE name LIKE '%' || $1 || '%'`, e.sfx)
+	}
 	file := map[string][]byte{"file": pack}
 
 	// Rechte: nur in einer Abteilung, ohne Folienrecht, Bibliothek ohne Design-Administrator
@@ -268,4 +274,164 @@ func TestDesignImportFontIntegration(t *testing.T) {
 	if c := change(h.DesignImportFontDelete, admin, url.Values{}); c != http.StatusSeeOther || e.count(`SELECT count(*) FROM design_fonts WHERE id = $1::uuid`, id) != 0 {
 		t.Errorf("Löschen: %d", c)
 	}
+}
+
+// Datenbezüge: Was die Person nicht sieht, nimmt sie weder beim Herunterladen mit noch über ein Paket oder das Speichern auf.
+func TestDesignSlideDataSightIntegration(t *testing.T) {
+	e := newProtoEnv(t)
+	e.must(os.Chdir(e.cwd + "/../.."))
+	h := e.h
+	admin := e.person("diSight", "", "design.view", "design.edit", "forms.slides", "infrastructure.view", "projects.view")
+	blind := e.person("diBlind", "", "design.view", "design.edit", "forms.slides")
+	e.warm()
+	_, infra := e.task(admin)
+	project := e.id(`INSERT INTO projects (name, created_by) VALUES ($1, $2::uuid) RETURNING id::text`, "DI Projekt "+e.sfx, admin)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), "DELETE FROM projects WHERE id = $1::uuid", project) })
+
+	live := func(id string, l protocol.Live) protocol.Element {
+		return protocol.Element{Type: protocol.ElLive, ID: id, X: 10, Y: 60, W: 100, H: 60, Live: &l}
+	}
+	list := protocol.Live{Kind: "vorgaenge", ShowFaults: true, InfraIDs: []string{infra}}
+	stats := protocol.Live{Kind: "stats_faults", StatsDays: 7, InfraIDs: []string{infra}}
+	open := protocol.Live{Kind: "stats_tickets", StatsDays: 7}
+	def := document.SlideTemplateDefinition("title", "DI Sicht "+e.sfx)
+	hidden := live("weg", list)
+	hidden.Hidden = true
+	def.Pages[0].Body = append(def.Pages[0].Body, live("liste", list), live("stat", stats), live("offen", open), hidden)
+
+	ra, rb := e.req(admin, "GET", "/", nil), e.req(blind, "GET", "/", nil)
+	if msg := h.designSlideCheckData(ra, document.Definition{}, def); msg != "" {
+		t.Errorf("mit Recht: %s", msg)
+	}
+	for name, l := range map[string]protocol.Live{"Liste": list, "Statistik": stats,
+		"fremde Anlage": {Kind: "stats_faults", StatsDays: 7, InfraIDs: []string{testSlideDocID}},
+		"Projekt":       {Kind: "stats_faults", StatsDays: 7, ProjectID: project}} {
+		d := document.SlideTemplateDefinition("title", "x")
+		d.Pages[0].Body = append(d.Pages[0].Body, live("a", l))
+		if h.designSlideCheckData(rb, document.Definition{}, d) == "" {
+			t.Errorf("%s ohne Recht angenommen", name)
+		}
+		if name == "fremde Anlage" && h.designSlideCheckData(ra, document.Definition{}, d) == "" {
+			t.Error("Anlage, die es nicht gibt, angenommen")
+		}
+		// schon vorhandene Bezüge blockieren niemanden, der etwas anderes ändert
+		c := document.SlideTemplateDefinition("title", "x")
+		l.Title = "neu"
+		c.Pages[0].Body = append(c.Pages[0].Body, live("a", l))
+		if msg := h.designSlideCheckData(rb, d, c); msg != "" {
+			t.Errorf("%s unverändert: %s", name, msg)
+		}
+	}
+
+	s := terminalSlide{Kind: slideKindDokument, Title: "DI Sicht " + e.sfx, DurationSeconds: 10}
+	e.must(h.saveTerminalSlide(e.ctx, &s))
+	t.Cleanup(func() { _ = h.deleteTerminalSlide(context.Background(), s.ID) })
+	e.must(h.publishSlideDefinition(e.ctx, s.DocumentID, "", def, "DI"))
+	for uid, want := range map[string]string{admin: "liste,stat,offen", blind: "offen"} {
+		w := httptest.NewRecorder()
+		h.DesignSlideExport(w, withURLID(e.req(uid, "GET", "/design/d/"+s.DocumentID+"/export", nil), s.DocumentID))
+		p, err := designpack.Read(w.Body.Bytes())
+		if err != nil {
+			t.Fatalf("%d %v", w.Code, err)
+		}
+		var got []string
+		for _, o := range p.Definition().AllDataObjects() {
+			got = append(got, o.OID)
+		}
+		if strings.Join(got, ",") != want {
+			t.Errorf("Export: %v statt %s", got, want)
+		}
+	}
+}
+
+// Löschen und Speichern zugleich: Entweder zählt die neue Verwendung mit, oder das Speichern merkt, dass die Schrift weg ist.
+func TestDesignFontLocksIntegration(t *testing.T) {
+	e := newProtoEnv(t)
+	e.must(os.Chdir(e.cwd + "/../.."))
+	h := e.h
+	admin := e.person("diLock", "", "design.view", "design.edit", "design.admin", "forms.slides")
+	e.warm()
+	clean := func() {
+		_, _ = e.pool.Exec(context.Background(), "DELETE FROM design_fonts WHERE name LIKE 'ZZ%'")
+		designFontCache.Clear()
+	}
+	clean()
+	t.Cleanup(clean)
+	font := func(key string) string {
+		return e.id(`INSERT INTO design_fonts (key, name, regular, active, accepted_at, reserved, missing)
+			VALUES ($1, 'ZZ', $2, true, now(), true, '{Türkisch}') RETURNING id::text`, key, goregular.TTF)
+	}
+	const key = "f0000000000a1"
+	id := font(key)
+	if rows, err := h.designFontRows(e.ctx, "de"); err != nil || !slicesContainsFont(rows, "Eigene Schrift auf Basis von ZZ", "Türkisch") {
+		t.Errorf("Liste: %v %+v", err, rows)
+	}
+	del := func() int {
+		w := httptest.NewRecorder()
+		h.DesignImportFontDelete(w, withURLID(e.req(admin, "POST", "/design/import/fonts/"+id+"/delete", url.Values{}), id))
+		return w.Code
+	}
+	s := terminalSlide{Kind: slideKindDokument, Title: "DI Sperre " + e.sfx, DurationSeconds: 10}
+	e.must(h.saveTerminalSlide(e.ctx, &s))
+	t.Cleanup(func() { _ = h.deleteTerminalSlide(context.Background(), s.ID) })
+	def := document.SlideTemplateDefinition("title", "x")
+	def.Pages[0].Body[0].Style.Font = key
+
+	// Speichern läuft noch, während gelöscht wird
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	_, err = h.docStore().PublishSlide(e.ctx, tx, s.DocumentID, "", def, "DI")
+	e.must(err)
+	done := make(chan int, 1)
+	go func() { done <- del() }()
+	select {
+	case c := <-done:
+		t.Errorf("Löschen wartet nicht: %d", c)
+	case <-time.After(700 * time.Millisecond):
+	}
+	e.must(tx.Commit(e.ctx))
+	if c := <-done; c != http.StatusUnprocessableEntity || e.count("SELECT count(*) FROM design_fonts WHERE key = $1", key) != 1 {
+		t.Errorf("benutzte Schrift gelöscht: %d", c)
+	}
+
+	// Schrift ist weg: Speichern meldet es, der Zwischenspeicher gibt sie nicht mehr her
+	if _, ok := loadDesignFont(e.ctx, e.pool, key); !ok {
+		t.Fatal("Schrift nicht lesbar")
+	}
+	_, err = e.pool.Exec(e.ctx, "UPDATE design_fonts SET accepted_at = NULL WHERE key = $1", key)
+	e.must(err)
+	if _, ok := loadDesignFont(e.ctx, e.pool, key); ok {
+		t.Error("ohne Lizenzbestätigung aus dem Zwischenspeicher geliefert")
+	}
+	def.Pages[0].Body[0].Style.Font = "f0000000000a2"
+	if err := h.publishSlideDefinition(e.ctx, s.DocumentID, "", def, "DI"); !errors.Is(err, document.ErrFontGone) {
+		t.Errorf("gelöschte Schrift gespeichert: %v", err)
+	}
+
+	// Höchstzahl gilt auch bei gleichzeitigem Einlesen
+	for n := e.count("SELECT count(*) FROM design_fonts"); n < designFontsMax-1; n++ {
+		font(fmt.Sprintf("f%012x", 0xb000+n))
+	}
+	errs := make(chan error, 4)
+	for i := 0; i < 4; i++ {
+		go func() {
+			f := &ttf.Font{Family: "ZZ", Data: append(append([]byte(nil), goregular.TTF...), byte(i))}
+			errs <- h.designFontStore(context.Background(), f, nil, "ZZ", false, admin)
+		}()
+	}
+	for i := 0; i < 4; i++ {
+		<-errs
+	}
+	if n := e.count("SELECT count(*) FROM design_fonts"); n != designFontsMax {
+		t.Errorf("%d Schriften statt %d", n, designFontsMax)
+	}
+}
+
+func slicesContainsFont(rows []designFontRow, name, missing string) bool {
+	for _, f := range rows {
+		if f.Name == name && strings.Join(f.Missing, ",") == missing {
+			return true
+		}
+	}
+	return false
 }

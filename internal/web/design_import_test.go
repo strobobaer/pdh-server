@@ -1,15 +1,18 @@
 package web
 
 import (
+	"os"
 	"strings"
 	"testing"
+
+	"golang.org/x/image/font/gofont/goregular"
 )
 
 // Jeder Schreibweg des Imports steht unter einer Regel; Schriften und Bibliothek nur für den Design-Administrator.
 func TestDesignImportWritesAreGated(t *testing.T) {
 	for path, want := range map[string]string{
-		"/design/import/pack": permDesignEdit,
-		"/design/import/font": permDesignAdmin,
+		"/design/import/pack":                                  permDesignEdit,
+		"/design/import/font":                                  permDesignAdmin,
 		"/design/import/fonts/" + testSlideDocID + "/active":   permDesignAdmin,
 		"/design/import/fonts/" + testSlideDocID + "/delete":   permDesignAdmin,
 		"/design/import/library/" + testSlideDocID + "/delete": permDesignAdmin,
@@ -43,5 +46,49 @@ func TestDesignImportPageRenders(t *testing.T) {
 	d.CanLib = false
 	if out = renderPage(t, tmpl, "design_import", d); strings.Contains(out, `/design/import/font"`) || strings.Contains(out, "/design/import/fonts/") || !strings.Contains(out, `action="/design/import/pack"`) {
 		t.Error("ohne Design-Administrator keine Schriften und kein Löschen")
+	}
+}
+
+// Fehlt eine Sprache nur im Fettschnitt, zählt sie als fehlend. Ein vorbehaltener Name erscheint nur als Herkunft.
+func TestDesignFontMissingCountsBold(t *testing.T) {
+	inter, err := os.ReadFile("../modules/protocol/fonts/inter-bold.ttf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := designFontMissing(inter, nil); len(m) != 0 {
+		t.Errorf("Inter: %v", m)
+	}
+	poor := goregular.TTF
+	alone := designFontMissing(poor, nil)
+	if got := designFontMissing(inter, poor); strings.Join(got, ",") != strings.Join(alone, ",") {
+		t.Errorf("Fettschnitt: %v statt %v", got, alone)
+	}
+	if got := designFontMissing(inter, []byte("kaputt")); len(got) != len(fontLanguages) {
+		t.Errorf("nicht lesbar: %v", got)
+	}
+	if designFontLabel("de", "X", false) != "X" || designFontLabel("de", "X", true) != "Eigene Schrift auf Basis von X" {
+		t.Error("Anzeigename")
+	}
+}
+
+// Keine Seite meldet „Roboto“ oder „Inter“ global an: Altbestand mit diesen Namen in der Schriftliste sähe sonst anders aus.
+func TestSlideFontsUseOwnFamilies(t *testing.T) {
+	css, err := os.ReadFile("../../web/static/vendor/fonts/pdh-folien.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range strings.Split(string(css), "\n") {
+		if strings.Contains(l, "font-family:") && !strings.Contains(l, "'PDH Inter'") && !strings.Contains(l, "'PDH Roboto'") {
+			t.Errorf("fremder Name: %s", l)
+		}
+	}
+	for _, name := range []string{"screensaver", "terminal", "design_slide", "design_form", "design_check", "terminal_slide_form"} {
+		b, err := os.ReadFile("../../web/templates/" + name + ".gohtml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s := string(b); strings.Contains(s, "fonts/roboto.css") || strings.Contains(s, "fonts/inter.css") || !strings.Contains(s, "fonts/pdh-folien.css") {
+			t.Errorf("%s: Schriften nicht unter eigenem Namen eingebunden", name)
+		}
 	}
 }

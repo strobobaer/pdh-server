@@ -8375,5 +8375,11 @@
   "nur normal": "doar normal",
   "{n} Objekte": "{n} obiecte",
   "Inter (mitgeliefert)": "Inter (inclus)",
-  "Roboto (mitgeliefert)": "Roboto (inclus)"
+  "Roboto (mitgeliefert)": "Roboto (inclus)",
+  "Das Designpaket enthält zu viele Einträge.": "Pachetul de design conține prea multe înregistrări.",
+  "Das Dokument hat zu viele Einträge.": "Documentul are prea multe înregistrări.",
+  "Die Folie hat zu viele oder zu große Bilder für ein Designpaket. Erlaubt sind 20 Bilder mit zusammen 12 MB.": "Diapozitivul are prea multe imagini sau imagini prea mari pentru un pachet de design. Sunt permise 20 de imagini cu un total de 12 MB.",
+  "Eigene Schrift auf Basis von {name}": "Font propriu bazat pe {name}",
+  "Eine Anlage, eine Abteilung, einen Schichtplan oder ein Projekt aus einem Datenobjekt gibt es hier nicht, oder du darfst es nicht sehen.": "Un utilaj, un departament, un plan de ture sau un proiect dintr-un obiect de date nu există aici sau nu ai voie să îl vezi.",
+  "Eine benutzte Schrift gibt es hier nicht mehr. Bitte eine andere wählen.": "Un font folosit nu mai există aici. Alege altul."
 }

@@ -95,21 +95,22 @@ func slideDataKey(def document.Definition) string {
 }
 
 // designSlideCheckData prüft die Datenobjekte, die gegenüber dem bisherigen Stand neu oder geändert sind: Einstellungen
-// eines Live-Objekts müssen die Prüfung der Datenfolien bestehen, eine Quelle muss es geben und die Person muss sie sehen
-// dürfen. Unveränderte Objekte bleiben unberührt – wer ohne das Recht an der Quelle andere Teile der Folie ändert, soll
+// eines Live-Objekts müssen die Prüfung der Datenfolien bestehen; jede Quelle, Anlage und jedes Projekt muss es geben und die
+// Person muss sie sehen dürfen (auch bei Listen und Statistiken). Unveränderte Objekte bleiben unberührt – wer ohne das Recht an der Quelle andere Teile der Folie ändert, soll
 // nicht blockiert werden. Liefert den Text des Fehlers oder "".
 func (h *Handler) designSlideCheckData(r *http.Request, prev, def document.Definition) string {
 	lang := h.requestLang(r)
 	before := map[string]string{}
-	for _, o := range prev.DataObjects() {
+	known := map[string]bool{} // Bezüge, die schon in der Folie stehen
+	for _, o := range prev.AllDataObjects() {
 		b, _ := json.Marshal(o)
 		before[o.OID] = string(b)
+		for _, ref := range liveRefs(o.Live) {
+			known[ref.key()] = true
+		}
 	}
-	for _, o := range def.DataObjects() {
-		b, _ := json.Marshal(o)
-		same := before[o.OID] == string(b)
-		switch {
-		case o.Live != nil:
+	for _, o := range def.AllDataObjects() { // auch verdeckte: eingeblendet wären sie sonst nie geprüft
+		if o.Live != nil {
 			ps := terminalSlide{ID: "x", Active: true}
 			applyLive(&ps, *o.Live)
 			if !slices.Contains(document.EmbedLiveKinds, ps.Kind) {
@@ -118,18 +119,82 @@ func (h *Handler) designSlideCheckData(r *http.Request, prev, def document.Defin
 			if err := validateTerminalSlide(&ps); err != nil {
 				return tr(lang, "Die Einstellungen eines Datenobjekts sind nicht gültig: ") + h.errText(r, err)
 			}
-		case o.Value != nil && !same:
-			infra, ok, err := h.slideValueInfra(r.Context(), *o.Value)
-			if err != nil {
+		}
+		if b, _ := json.Marshal(o); before[o.OID] == string(b) {
+			continue
+		}
+		if msg := h.slideDataProblem(r, o, known); msg != "" {
+			return msg
+		}
+	}
+	return ""
+}
+
+// liveRef: ein Bezug eines Live-Objekts auf einen Datensatz.
+type liveRef struct{ kind, id string }
+
+func (l liveRef) key() string { return l.kind + ":" + strings.ToLower(l.id) }
+
+// liveRefs: alle Bezüge, auch solche, die für die gewählte Art nichts bewirken – sie stünden sonst ungeprüft in der Folie.
+func liveRefs(l *protocol.Live) []liveRef {
+	if l == nil {
+		return nil
+	}
+	var out []liveRef
+	for _, id := range l.InfraIDs {
+		out = append(out, liveRef{"infra", id})
+	}
+	for _, id := range l.DepartmentIDs {
+		out = append(out, liveRef{"dept", id})
+	}
+	if l.ShiftPlanID != "" {
+		out = append(out, liveRef{"plan", l.ShiftPlanID})
+	}
+	if l.ProjectID != "" {
+		out = append(out, liveRef{"project", l.ProjectID})
+	}
+	return out
+}
+
+// slideRefQueries: gibt es den Datensatz? Bei Anlagen und Projekten zählt außerdem, ob die Person ihn sehen darf. Namen von
+// Abteilungen und Schichtplänen sieht ohnehin jeder Angemeldete.
+var slideRefQueries = map[string]string{
+	"infra":   `SELECT EXISTS (SELECT 1 FROM infrastructure WHERE id = $1::uuid AND active AND hidden_at IS NULL)`,
+	"dept":    `SELECT EXISTS (SELECT 1 FROM departments WHERE id = $1::uuid AND active)`,
+	"plan":    `SELECT EXISTS (SELECT 1 FROM shift_plans WHERE id = $1::uuid)`,
+	"project": `SELECT EXISTS (SELECT 1 FROM projects WHERE id = $1::uuid)`,
+}
+
+// slideDataProblem: Gibt es alles, worauf das Datenobjekt zeigt, und darf die Person es sehen? known: Bezüge, die nicht mehr
+// geprüft werden. Liefert den Text des Fehlers oder "".
+func (h *Handler) slideDataProblem(r *http.Request, o document.DataObject, known map[string]bool) string {
+	lang := h.requestLang(r)
+	for _, ref := range liveRefs(o.Live) {
+		if known[ref.key()] {
+			continue
+		}
+		ok := slideUUIDRe.MatchString(ref.id)
+		if ok {
+			if err := h.db.QueryRow(r.Context(), slideRefQueries[ref.kind], ref.id).Scan(&ok); err != nil {
 				return h.errText(r, err)
 			}
-			if !ok {
-				return tr(lang, "Die Quelle eines Messwerts gibt es nicht.")
-			}
-			if !h.hasPermRec(r, slideValuePerm(o.Value.Src), "infrastructure", infra) ||
-				(o.Value.Src == protocol.ValueSrcMeasure && !h.maySeeReadings(r, infra)) {
-				return tr(lang, "Diese Quelle darfst du nicht verwenden: Dir fehlt das Recht, den Wert zu sehen.")
-			}
+		}
+		// eine Meldung für „gibt es nicht“ und „darfst du nicht sehen“: sie soll nicht verraten, ob es den Datensatz gibt
+		if !ok || (ref.kind == "infra" && !h.maySeeReadings(r, ref.id)) || (ref.kind == "project" && !h.canViewRec(r, "project", ref.id)) {
+			return tr(lang, "Eine Anlage, eine Abteilung, einen Schichtplan oder ein Projekt aus einem Datenobjekt gibt es hier nicht, oder du darfst es nicht sehen.")
+		}
+	}
+	if o.Value != nil {
+		infra, ok, err := h.slideValueInfra(r.Context(), *o.Value)
+		if err != nil {
+			return h.errText(r, err)
+		}
+		if !ok {
+			return tr(lang, "Die Quelle eines Messwerts gibt es nicht.")
+		}
+		if !h.hasPermRec(r, slideValuePerm(o.Value.Src), "infrastructure", infra) || !h.maySeeInfraRec(r, infra) ||
+			(o.Value.Src == protocol.ValueSrcMeasure && !h.maySeeReadings(r, infra)) {
+			return tr(lang, "Diese Quelle darfst du nicht verwenden: Dir fehlt das Recht, den Wert zu sehen.")
 		}
 	}
 	return ""

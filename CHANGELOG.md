@@ -21,9 +21,12 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Behoben
 - Eine Schriftart, die nur für ein einzelnes Textfeld einer Folie gewählt war, erschien auf dem Infobildschirm nicht.
+- Ausdrucke: „✓“ erschien als „x“ und „✗“ als „?“. Haken, Kreuze und Ankreuzkästchen stehen jetzt richtig da, auch in Inventur- und Schichtplan-Ausdrucken.
 
 ### Sicherheit
 - Das PDH prüft Designpakete und Schriften beim Einlesen am Inhalt: feste Obergrenzen, keine Verweise nach außen, keine Skripte. Gespeichert wird nur der geprüfte Teil.
+- Ein heruntergeladenes Designpaket enthält keine ausgeblendeten Objekte und keine Daten, die du selbst nicht sehen darfst.
+- Folien gestalten: Auch bei Listen und Statistiken prüft das PDH beim Speichern, ob du die gewählten Anlagen und Projekte sehen darfst.
 - Schriften, Bausteine und Formatvorlagen für alle liest nur ein, wer „Design-Administrator“ in allen Abteilungen ist.
 
 ## [0.82.475] – 2026-12-28

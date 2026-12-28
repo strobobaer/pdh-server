@@ -8375,5 +8375,11 @@
   "nur normal": "само нормален",
   "{n} Objekte": "{n} објекти",
   "Inter (mitgeliefert)": "Inter (вклучен)",
-  "Roboto (mitgeliefert)": "Roboto (вклучен)"
+  "Roboto (mitgeliefert)": "Roboto (вклучен)",
+  "Das Designpaket enthält zu viele Einträge.": "Дизајн-пакетот содржи премногу записи.",
+  "Das Dokument hat zu viele Einträge.": "Документот има премногу записи.",
+  "Die Folie hat zu viele oder zu große Bilder für ein Designpaket. Erlaubt sind 20 Bilder mit zusammen 12 MB.": "Слајдот има премногу или преголеми слики за дизајн-пакет. Дозволени се 20 слики со вкупно 12 MB.",
+  "Eigene Schrift auf Basis von {name}": "Сопствен фонт врз основа на {name}",
+  "Eine Anlage, eine Abteilung, einen Schichtplan oder ein Projekt aus einem Datenobjekt gibt es hier nicht, oder du darfst es nicht sehen.": "Постројка, оддел, распоред на смени или проект од податочен објект не постои овде или немаш право да го видиш.",
+  "Eine benutzte Schrift gibt es hier nicht mehr. Bitte eine andere wählen.": "Користен фонт повеќе не постои овде. Избери друг."
 }

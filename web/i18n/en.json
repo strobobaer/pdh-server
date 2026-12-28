@@ -8375,5 +8375,11 @@
   "nur normal": "regular only",
   "{n} Objekte": "{n} objects",
   "Inter (mitgeliefert)": "Inter (included)",
-  "Roboto (mitgeliefert)": "Roboto (included)"
+  "Roboto (mitgeliefert)": "Roboto (included)",
+  "Das Designpaket enthält zu viele Einträge.": "The design package contains too many entries.",
+  "Das Dokument hat zu viele Einträge.": "The document has too many entries.",
+  "Die Folie hat zu viele oder zu große Bilder für ein Designpaket. Erlaubt sind 20 Bilder mit zusammen 12 MB.": "The slide has too many or too large images for a design package. Up to 20 images with a total of 12 MB are allowed.",
+  "Eigene Schrift auf Basis von {name}": "Custom font based on {name}",
+  "Eine Anlage, eine Abteilung, einen Schichtplan oder ein Projekt aus einem Datenobjekt gibt es hier nicht, oder du darfst es nicht sehen.": "An asset, department, shift plan or project used by a data object does not exist here, or you are not allowed to see it.",
+  "Eine benutzte Schrift gibt es hier nicht mehr. Bitte eine andere wählen.": "A font in use no longer exists here. Please choose another one."
 }

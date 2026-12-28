@@ -17,8 +17,8 @@
     verdana: 'Verdana, Geneva, "DejaVu Sans", sans-serif',
     serif: 'Georgia, "Times New Roman", "Liberation Serif", serif',
     mono: 'ui-monospace, Consolas, "Courier New", "Liberation Mono", monospace',
-    inter: 'Inter, system-ui, sans-serif',
-    roboto: 'Roboto, system-ui, sans-serif'
+    inter: '"PDH Inter", system-ui, sans-serif',
+    roboto: '"PDH Roboto", system-ui, sans-serif'
   };
   var HEX = /^#[0-9a-f]{6}$/;
   var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -29,14 +29,38 @@
   function color(c) { return typeof c === 'string' && HEX.test(c) ? c : ''; }
   function font(k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(FONTS, k) ? FONTS[k] : ''; }
   // Importierte Schrift (Schlüssel aus design_fonts): Dateien kommen über dieselbe geprüfte Adresse wie die Bilder der Folie,
-  // normal unter <Schlüssel>, fett unter <Schlüssel>-b. Geladen wird erst, wenn die Schrift auf der Seite vorkommt.
-  var IMPORT_FONT = /^f[0-9a-f]{12}$/;
+  // normal unter <Schlüssel>, fett unter <Schlüssel>-b. Geladen wird erst, wenn die Schrift auf der Seite vorkommt. Jede Folie
+  // hat eine eigene Adresse: Geht die eine nicht (Folie inzwischen ausgeschaltet), gilt die der nächsten. Nach einem Fehler
+  // versucht es das nächste Zeichnen wieder, dieselbe Adresse frühestens nach einer halben Minute.
+  var IMPORT_FONT = /^f[0-9a-f]{12}$/, RETRY_MS = 30000;
+  var faces = {}; // <Schlüssel>[-b] -> { urls: {Adresse: Zeit des letzten Fehlers}, busy, ok }
+  function loadFace(name, family, weight) {
+    var f = faces[name], now = Date.now(), url = '';
+    if (f.busy || f.ok) return;
+    Object.keys(f.urls).forEach(function (u) { if (!url && (!f.urls[u] || now - f.urls[u] >= RETRY_MS)) url = u; });
+    if (!url) return;
+    var face;
+    try {
+      face = new FontFace(family, 'url("' + url + '")', { weight: weight, display: 'swap' });
+      document.fonts.add(face);
+    } catch (e) { f.urls[url] = now; return; } // dann gilt die Systemschrift
+    f.busy = true;
+    face.loaded.then(function () { f.busy = false; f.ok = true; }, function () {
+      document.fonts.delete(face);
+      f.busy = false;
+      f.urls[url] = Date.now();
+      loadFace(name, family, weight); // eine andere Folie kennt vielleicht eine gültige Adresse
+    });
+  }
   function addFont(k, assetURL) {
-    if (typeof k !== 'string' || !IMPORT_FONT.test(k) || font(k)) return font(k);
+    if (typeof k !== 'string' || !IMPORT_FONT.test(k)) return font(k);
     var url = typeof assetURL === 'function' ? assetURL : defaultAssetURL;
     if (typeof FontFace === 'function' && document.fonts && document.fonts.add) {
       [['', '100 500'], ['-b', '600 900']].forEach(function (x) {
-        try { document.fonts.add(new FontFace('pdh-' + k, 'url("' + url(k + x[0]) + '")', { weight: x[1], display: 'swap' })); } catch (e) { /* dann gilt die Systemschrift */ }
+        var name = k + x[0], u = url(name);
+        if (!faces[name]) faces[name] = { urls: {}, busy: false, ok: false };
+        if (!Object.prototype.hasOwnProperty.call(faces[name].urls, u)) faces[name].urls[u] = 0;
+        loadFace(name, 'pdh-' + k, x[1]);
       });
     }
     FONTS[k] = '"pdh-' + k + '", system-ui, sans-serif';

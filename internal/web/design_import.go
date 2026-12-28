@@ -124,9 +124,29 @@ var fontLanguages = []struct{ Name, Chars string }{
 	{"Türkisch", "ğĞıİşŞçÇ"}, {"Rumänisch", "ăĂâÂîÎșȘțȚ"}, {"Mazedonisch", "абвгдѓежзѕијклљмнњопрстќуфхцчџшАБЃЅЈЉЊЌЏШ"},
 }
 
+// designFontMissing: Sprachen, die sich mit der Schrift nicht vollständig drucken lassen. Zählt auch der Fettschnitt: Er hat
+// manchmal weniger Zeichen als der normale.
+func designFontMissing(regular, bold []byte) []string {
+	out := []string{}
+	for _, l := range fontLanguages {
+		if !ttf.Covers(regular, l.Chars) || (len(bold) > 0 && !ttf.Covers(bold, l.Chars)) {
+			out = append(out, l.Name)
+		}
+	}
+	return out
+}
+
+// designFontLabel: Anzeigename. Einen vorbehaltenen Namen trägt die umgebaute Schrift nicht selbst, sie nennt nur ihre Herkunft.
+func designFontLabel(lang, name string, reserved bool) string {
+	if !reserved {
+		return name
+	}
+	return strings.ReplaceAll(tr(lang, "Eigene Schrift auf Basis von {name}"), "{name}", name)
+}
+
 func (h *Handler) designFontRows(ctx context.Context, lang string) ([]designFontRow, error) {
 	rows, err := h.db.Query(ctx, `SELECT id::text, key, name, copyright, license, license_url, bold IS NOT NULL, active, accepted_at IS NOT NULL,
-		(length(regular) + COALESCE(length(bold), 0) + 1023) / 1024, regular FROM design_fonts ORDER BY lower(name), created_at`)
+		(length(regular) + COALESCE(length(bold), 0) + 1023) / 1024, reserved, missing FROM design_fonts ORDER BY lower(name), created_at`)
 	if err != nil {
 		return nil, err
 	}
@@ -134,14 +154,14 @@ func (h *Handler) designFontRows(ctx context.Context, lang string) ([]designFont
 	var out []designFontRow
 	for rows.Next() {
 		var f designFontRow
-		var reg []byte
-		if err := rows.Scan(&f.ID, &f.Key, &f.Name, &f.Copyright, &f.License, &f.LicenseURL, &f.Bold, &f.Active, &f.Accepted, &f.KB, &reg); err != nil {
+		var reserved bool
+		var missing []string
+		if err := rows.Scan(&f.ID, &f.Key, &f.Name, &f.Copyright, &f.License, &f.LicenseURL, &f.Bold, &f.Active, &f.Accepted, &f.KB, &reserved, &missing); err != nil {
 			return nil, err
 		}
-		for _, l := range fontLanguages {
-			if !ttf.Covers(reg, l.Chars) {
-				f.Missing = append(f.Missing, tr(lang, l.Name))
-			}
+		f.Name = designFontLabel(lang, f.Name, reserved)
+		for _, l := range missing {
+			f.Missing = append(f.Missing, tr(lang, l))
 		}
 		if !strings.HasPrefix(f.LicenseURL, "https://") && !strings.HasPrefix(f.LicenseURL, "http://") {
 			f.LicenseURL = ""
@@ -248,7 +268,13 @@ func (h *Handler) DesignImportPack(w http.ResponseWriter, r *http.Request) {
 		fail(tr(lang, "Es ist nichts zum Übernehmen ausgewählt, oder die Datei enthält es nicht."))
 		return
 	}
-	if msg := h.designFontProblem(r, nil, p.Fonts()); msg != "" {
+	used := append(designpack.BlockFonts(blocks), designpack.StyleFonts(styles)...) // nur, was wirklich übernommen wird
+	if wantSlide {
+		used = append(used, def.Fonts()...)
+	}
+	slices.Sort(used)
+	used = slices.Compact(used)
+	if msg := h.designFontProblem(r, nil, used); msg != "" {
 		fail(msg)
 		return
 	}
@@ -258,7 +284,7 @@ func (h *Handler) DesignImportPack(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	docID, err := h.designImportStore(r, p, wantSlide, blocks, styles)
+	docID, err := h.designImportStore(r, p, wantSlide, blocks, styles, used)
 	if err != nil {
 		componentLog("design").Error().Err(err).Msg("designpaket übernehmen")
 		fail(h.errText(r, err))
@@ -273,13 +299,16 @@ func (h *Handler) DesignImportPack(w http.ResponseWriter, r *http.Request) {
 }
 
 // designImportStore legt alles in einem Schritt an: entweder ist die ganze Auswahl übernommen oder nichts.
-func (h *Handler) designImportStore(r *http.Request, p *designpack.Pack, slide bool, blocks []designpack.Block, styles []designpack.Style) (string, error) {
+func (h *Handler) designImportStore(r *http.Request, p *designpack.Pack, slide bool, blocks []designpack.Block, styles []designpack.Style, fonts []string) (string, error) {
 	ctx, uid := r.Context(), formsUserID(r)
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return "", err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // nach Commit wirkungslos
+	if err := document.LockFonts(ctx, tx, fonts); err != nil {
+		return "", err
+	}
 	docID := ""
 	if slide {
 		s := terminalSlide{Kind: slideKindDokument, Title: p.Name, DurationSeconds: slideDefaultSeconds, Active: false}
@@ -395,32 +424,47 @@ func (h *Handler) DesignImportFont(w http.ResponseWriter, r *http.Request) {
 		fail(tr(lang, "Die Schrift lässt sich in Ausdrucken nicht verwenden."))
 		return
 	}
-	ctx := r.Context()
-	var n int
-	if err := h.db.QueryRow(ctx, `SELECT count(*) FROM design_fonts`).Scan(&n); err != nil {
-		fail(h.errText(r, err))
-		return
-	}
-	if n >= designFontsMax {
-		fail(h.errText(r, errDesignImportFull))
-		return
-	}
 	name := reg.Family
 	if st := reg.Style; st != "" && !strings.EqualFold(st, "regular") && !strings.EqualFold(st, "standard") {
 		name += " " + st
 	}
-	tag, err := h.db.Exec(ctx, `INSERT INTO design_fonts (key, name, copyright, license, license_url, regular, bold, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, '')::uuid) ON CONFLICT (key) DO NOTHING`,
-		designFontKey(reg.Data, bold), name, reg.Copyright, reg.License, reg.LicenseURL, reg.Data, bold, formsUserID(r))
-	if err != nil {
+	reserved := reg.Reserved || (files[1] != nil && files[1].Reserved)
+	if err := h.designFontStore(r.Context(), reg, bold, name, reserved, formsUserID(r)); err != nil {
 		fail(h.errText(r, err))
 		return
 	}
-	if tag.RowsAffected() == 0 {
-		fail(tr(lang, "Diese Schrift gibt es schon."))
-		return
-	}
 	http.Redirect(w, r, "/design/import?n=schrift", http.StatusSeeOther)
+}
+
+var errDesignFontExists = errors.New("Diese Schrift gibt es schon.")
+
+// designFontStore zählt und speichert in einem Schritt; zwei gleichzeitige Importe kommen nicht über die Höchstzahl.
+func (h *Handler) designFontStore(ctx context.Context, reg *ttf.Font, bold []byte, name string, reserved bool, uid string) error {
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // nach Commit wirkungslos
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('design_fonts'))`); err != nil {
+		return err
+	}
+	var n int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM design_fonts`).Scan(&n); err != nil {
+		return err
+	}
+	if n >= designFontsMax {
+		return errDesignImportFull
+	}
+	tag, err := tx.Exec(ctx, `INSERT INTO design_fonts (key, name, copyright, license, license_url, regular, bold, reserved, missing, created_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, '')::uuid) ON CONFLICT (key) DO NOTHING`,
+		designFontKey(reg.Data, bold), name, reg.Copyright, reg.License, reg.LicenseURL, reg.Data, bold, reserved, designFontMissing(reg.Data, bold), uid)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return errDesignFontExists
+	}
+	return tx.Commit(ctx)
 }
 
 // designFontKey: Schlüssel aus dem Inhalt. Dieselben Dateien ergeben in jedem PDH denselben Schlüssel.
@@ -449,20 +493,30 @@ var errDesignFontUsed = errors.New("Diese Schrift wird in Vorlagen benutzt und b
 // DesignImportFontDelete: POST /design/import/fonts/{id}/delete – nur, solange keine Revision und keine Bibliothek sie nutzt.
 func (h *Handler) DesignImportFontDelete(w http.ResponseWriter, r *http.Request) {
 	h.designImportChange(w, r, func(ctx context.Context, id string) (string, error) {
+		tx, err := h.db.Begin(ctx)
+		if err != nil {
+			return "", err
+		}
+		defer tx.Rollback(ctx) //nolint:errcheck // nach Commit wirkungslos
+		// Erst sperren, dann nachsehen: Wer gerade mit dieser Schrift speichert (document.LockFonts), ist danach fertig und
+		// zählt mit; wer später kommt, wartet und findet sie nicht mehr.
 		var key string
-		if err := h.db.QueryRow(ctx, `SELECT key FROM design_fonts WHERE id = $1::uuid`, id).Scan(&key); errors.Is(err, pgx.ErrNoRows) {
+		if err := tx.QueryRow(ctx, `SELECT key FROM design_fonts WHERE id = $1::uuid FOR UPDATE`, id).Scan(&key); errors.Is(err, pgx.ErrNoRows) {
 			return "weg", nil
 		} else if err != nil {
 			return "", err
 		}
-		tag, err := h.db.Exec(ctx, `DELETE FROM design_fonts f WHERE id = $1::uuid
-			AND NOT EXISTS (SELECT 1 FROM document_revisions WHERE definition::text LIKE '%"' || f.key || '"%')
+		tag, err := tx.Exec(ctx, `DELETE FROM design_fonts f WHERE id = $1::uuid
+			AND NOT EXISTS (SELECT 1 FROM document_revisions WHERE definition::text LIKE '%"' || f.key || '"%' OR overlay::text LIKE '%"' || f.key || '"%')
 			AND NOT EXISTS (SELECT 1 FROM design_library WHERE payload::text LIKE '%"' || f.key || '"%')`, id)
 		if err != nil {
 			return "", err
 		}
 		if tag.RowsAffected() == 0 {
 			return "", errDesignFontUsed
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return "", err
 		}
 		designFontCache.Delete(key)
 		return "weg", nil
@@ -519,11 +573,18 @@ func (h *Handler) DesignSlideExport(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(lang, "Die Folie lässt sich nicht lesen."), http.StatusInternalServerError)
 		return
 	}
+	// Nur was die Person hier selbst sieht, verlässt das PDH: Verdecktes und Daten fremder Anlagen oder Projekte bleiben da.
+	def.ForExport(func(o document.DataObject) bool { return h.slideDataProblem(r, o, nil) == "" })
 	var images []designpack.Image
-	for _, id := range def.AssetIDs() {
+	size := 0
+	for i, id := range def.AssetIDs() {
 		a, err := h.docStore().GetAsset(ctx, h.db, id)
 		if err != nil || a.DocumentID != doc.ID {
 			http.Error(w, tr(lang, "Ein Bild der Folie fehlt."), http.StatusUnprocessableEntity)
+			return
+		}
+		if size += len(a.Data); i >= designpack.MaxImages || size > designpack.MaxImageBytes {
+			http.Error(w, tr(lang, "Die Folie hat zu viele oder zu große Bilder für ein Designpaket. Erlaubt sind 20 Bilder mit zusammen 12 MB."), http.StatusUnprocessableEntity)
 			return
 		}
 		images = append(images, designpack.NewImage(a.ID, a.Name, a.Data))
@@ -584,7 +645,14 @@ func (h *Handler) DesignSlideBlock(w http.ResponseWriter, r *http.Request) {
 	for _, im := range b.Images {
 		used = append(used, im.ID)
 	}
-	m, err := h.designSaveImages(ctx, h.db, doc.ID, b.Images, used, formsUserID(r))
+	var m map[string]string
+	tx, err := h.db.Begin(ctx) // alle Bilder oder keines, auch wenn die Verbindung abbricht
+	if err == nil {
+		defer tx.Rollback(ctx) //nolint:errcheck // nach Commit wirkungslos
+		if m, err = h.designSaveImages(ctx, tx, doc.ID, b.Images, used, formsUserID(r)); err == nil {
+			err = tx.Commit(ctx)
+		}
+	}
 	if err != nil {
 		slideJSON(w, http.StatusInternalServerError, map[string]any{"error": h.errText(r, err)})
 		return
@@ -620,7 +688,9 @@ func (h *Handler) designLibraryBoot(ctx context.Context) (blocks, styles []map[s
 
 type designFont struct{ regular, bold []byte }
 
-// designFontCache: freigeschaltete Schriften je Schlüssel. Der Schlüssel kommt aus dem Inhalt, ein Treffer veraltet nie.
+// designFontCache: Dateien je Schlüssel. Der Schlüssel kommt aus dem Inhalt, die Datei veraltet nie. Ob es die Schrift noch gibt
+// und ihre Lizenz bestätigt ist, fragt loadDesignFont trotzdem jedes Mal (auch ein anderer Server kann sie gelöscht haben).
+// Ausgeschaltet heißt nur: nicht mehr zur Auswahl. Vorlagen, die sie nutzen, behalten sie.
 var designFontCache sync.Map
 
 func loadDesignFont(ctx context.Context, db *pgxpool.Pool, key string) (designFont, bool) {
@@ -628,6 +698,16 @@ func loadDesignFont(ctx context.Context, db *pgxpool.Pool, key string) (designFo
 		return designFont{}, false
 	}
 	if v, ok := designFontCache.Load(key); ok {
+		var valid bool
+		err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM design_fonts WHERE key = $1 AND accepted_at IS NOT NULL)`, key).Scan(&valid)
+		if err != nil {
+			componentLog("design").Error().Err(err).Str("schrift", key).Msg("importierte schrift prüfen")
+			return designFont{}, false
+		}
+		if !valid {
+			designFontCache.Delete(key)
+			return designFont{}, false
+		}
 		return v.(designFont), true
 	}
 	var f designFont
@@ -680,7 +760,7 @@ func (h *Handler) designFonts(ctx context.Context, lang string, used []string) [
 	if h.db == nil {
 		return out
 	}
-	rows, err := h.db.Query(ctx, `SELECT key, name FROM design_fonts WHERE accepted_at IS NOT NULL AND (active OR key = ANY($1)) ORDER BY lower(name)`, append([]string{}, used...))
+	rows, err := h.db.Query(ctx, `SELECT key, name, reserved FROM design_fonts WHERE accepted_at IS NOT NULL AND (active OR key = ANY($1)) ORDER BY lower(name)`, append([]string{}, used...))
 	if err != nil {
 		componentLog("design").Error().Err(err).Msg("importierte schriften lesen")
 		return out
@@ -688,8 +768,9 @@ func (h *Handler) designFonts(ctx context.Context, lang string, used []string) [
 	defer rows.Close()
 	for rows.Next() {
 		var key, name string
-		if rows.Scan(&key, &name) == nil {
-			out = append(out, map[string]any{"key": key, "label": name, "css": "", "pick": true})
+		var reserved bool
+		if rows.Scan(&key, &name, &reserved) == nil {
+			out = append(out, map[string]any{"key": key, "label": designFontLabel(lang, name, reserved), "css": "", "pick": true})
 		}
 	}
 	return out

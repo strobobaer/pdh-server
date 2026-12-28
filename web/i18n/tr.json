@@ -8375,5 +8375,11 @@
   "nur normal": "yalnızca normal",
   "{n} Objekte": "{n} nesne",
   "Inter (mitgeliefert)": "Inter (dahil)",
-  "Roboto (mitgeliefert)": "Roboto (dahil)"
+  "Roboto (mitgeliefert)": "Roboto (dahil)",
+  "Das Designpaket enthält zu viele Einträge.": "Tasarım paketinde çok fazla kayıt var.",
+  "Das Dokument hat zu viele Einträge.": "Belgede çok fazla kayıt var.",
+  "Die Folie hat zu viele oder zu große Bilder für ein Designpaket. Erlaubt sind 20 Bilder mit zusammen 12 MB.": "Slaytta bir tasarım paketi için çok fazla veya çok büyük resim var. Toplam 12 MB ile 20 resme izin verilir.",
+  "Eigene Schrift auf Basis von {name}": "{name} temelli özel yazı tipi",
+  "Eine Anlage, eine Abteilung, einen Schichtplan oder ein Projekt aus einem Datenobjekt gibt es hier nicht, oder du darfst es nicht sehen.": "Bir veri nesnesindeki tesis, bölüm, vardiya planı veya proje burada yok ya da onu görme yetkin yok.",
+  "Eine benutzte Schrift gibt es hier nicht mehr. Bitte eine andere wählen.": "Kullanılan bir yazı tipi artık burada yok. Lütfen başka birini seç."
 }

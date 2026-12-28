@@ -15,6 +15,10 @@ CREATE TABLE IF NOT EXISTS design_fonts (
     license_url text NOT NULL DEFAULT '',
     regular     bytea NOT NULL,
     bold        bytea,
+    -- Der Urheber behält sich den Namen vor (OFL „Reserved Font Name“): Anzeige „auf Basis von …“, in der Datei steht ein neutraler Name.
+    reserved    boolean NOT NULL DEFAULT false,
+    -- Sprachen, deren Buchstaben im normalen oder im fetten Schnitt fehlen (beim Einlesen geprüft)
+    missing     text[] NOT NULL DEFAULT '{}',
     active      boolean NOT NULL DEFAULT false,
     created_by  uuid REFERENCES users(id) ON DELETE SET NULL,
     created_at  timestamptz NOT NULL DEFAULT now(),
