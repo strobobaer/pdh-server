@@ -281,37 +281,44 @@ func (h *Handler) attachCleanupRows(ctx context.Context, ids []string, uid strin
 	return gone, tx.Commit(ctx)
 }
 
-// attachCleanupFiles entfernt nach dem Commit die gemerkten Dateien (die ältesten zuerst; ids leer = beliebige) und gibt die
-// Namen derer zurück, die noch da sind. Zuvor sucht es noch einmal in allen Spalten nach Verweisen: Bis hierher konnte
-// jemand die Datei neu verlinken. Es bleibt nur die Zeit zwischen dieser Suche und dem Löschen der Datei (Bruchteile
-// einer Sekunde bis wenige Sekunden); gegen Zeilen in attachments schützt zusätzlich die Sperre in RemoveUnusedFile.
+// attachCleanupFiles entfernt nach dem Commit die gemerkten Dateien samt Kopie in Nextcloud (die ältesten zuerst; ids leer
+// = alle) und gibt die Namen derer zurück, die noch da sind. Zuvor sucht es noch einmal in allen Spalten nach Verweisen: Bis
+// hierher konnte jemand die Datei neu verlinken. Es bleibt nur die Zeit zwischen dieser Suche und dem Löschen der Datei
+// (Bruchteile einer Sekunde bis wenige Sekunden); gegen Zeilen in attachments schützt zusätzlich die Sperre in
+// RemoveUnusedFile.
 func (h *Handler) attachCleanupFiles(ctx context.Context, ids []string) (left []string, err error) {
-	rows, err := h.db.Query(ctx, `SELECT attachment_id::text, ref_type, ref_id::text, filename, filepath FROM attachment_cleanup_files
-		WHERE cardinality($1::uuid[]) = 0 OR attachment_id = ANY($1::uuid[]) ORDER BY created_at, attachment_id LIMIT $2`, ids, attachCleanupMax)
-	if err != nil {
-		return nil, err
-	}
-	var targets []attachments.LinkTarget
-	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (a attachments.Attachment, err error) {
-		err = row.Scan(&a.ID, &a.RefType, &a.RefID, &a.Filename, &a.Filepath)
-		targets = append(targets, attachments.LinkTarget{ID: a.ID, Path: a.Filepath})
-		return a, err
-	})
-	if err != nil {
-		return nil, err
-	}
-	used, err := attachments.Linked(ctx, h.db, targets)
-	for _, a := range list {
-		if err != nil || used[a.ID] || attachments.RemoveUnusedFile(ctx, h.db, a.Filepath) != nil {
-			left = append(left, a.Filename)
-			continue
+	seen := []string{} // jeder Vermerk kommt je Aufruf einmal dran, auch wenn er stehen bleibt
+	for {
+		rows, err := h.db.Query(ctx, `SELECT attachment_id::text, ref_type, ref_id::text, filename, filepath FROM attachment_cleanup_files
+			WHERE (cardinality($1::uuid[]) = 0 OR attachment_id = ANY($1::uuid[])) AND attachment_id <> ALL($3::uuid[])
+			ORDER BY created_at, attachment_id LIMIT $2`, ids, attachCleanupMax, seen)
+		if err != nil {
+			return left, err
 		}
-		attachments.RemoveUnusedCopy(ctx, h.db, a)
-		if _, err := h.db.Exec(ctx, `DELETE FROM attachment_cleanup_files WHERE attachment_id = $1::uuid`, a.ID); err != nil {
-			componentLog("bereinigung").Error().Err(err).Str("anhang", a.ID).Msg("anhänge aufräumen: vermerk")
+		var targets []attachments.LinkTarget
+		list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (a attachments.Attachment, err error) {
+			err = row.Scan(&a.ID, &a.RefType, &a.RefID, &a.Filename, &a.Filepath)
+			targets = append(targets, attachments.LinkTarget{ID: a.ID, Path: a.Filepath})
+			return a, err
+		})
+		if err != nil || len(list) == 0 {
+			return left, err
+		}
+		used, err := attachments.Linked(ctx, h.db, targets)
+		if err != nil {
+			return left, err
+		}
+		for _, a := range list {
+			seen = append(seen, a.ID)
+			if used[a.ID] || attachments.RemoveUnusedFile(ctx, h.db, a.Filepath) != nil || attachments.RemoveUnusedCopy(ctx, h.db, a) != nil {
+				left = append(left, a.Filename)
+				continue
+			}
+			if _, err := h.db.Exec(ctx, `DELETE FROM attachment_cleanup_files WHERE attachment_id = $1::uuid`, a.ID); err != nil {
+				componentLog("bereinigung").Error().Err(err).Str("anhang", a.ID).Msg("anhänge aufräumen: vermerk")
+			}
 		}
 	}
-	return left, err
 }
 
 // AttachCleanupWeb: POST /admin/anhaenge – die gewählten Anhänge (Felder id) endgültig löschen; retry=1: übrige Dateien.
