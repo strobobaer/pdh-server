@@ -1,6 +1,7 @@
 // Logiktests der Formular-Umsetzung (ohne Browser): node --test web/static/ui/pdh-designer-form.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const F = createRequire(import.meta.url)('./pdh-designer-form.js');
@@ -240,4 +241,57 @@ test('Ebenen: ein freies Objekt bleibt unter dem nächsten festen, auch wenn es 
   const out = F.withLayers(list, want, F_);
   assert.deepEqual(F.layerOrder(out).map((x) => x.id), ['A', 'B', 'C', 'D', 'E']);
   assert.deepEqual(out.filter((x) => F_[x.id]).map((x) => x.z), [1, 2, 4]);
+});
+
+// ---------- Format umstellen (Paket 4) ----------
+
+const CASES = JSON.parse(readFileSync(new URL('../../../internal/modules/document/testdata/reformat.json', import.meta.url), 'utf8'));
+
+test('Format umstellen: dieselben Beispiele wie document.reformatList', () => {
+  assert.ok(CASES.length >= 4);
+  for (const c of CASES) assert.deepEqual(F.reformatList(c.in, c.from, c.to), c.out, c.name);
+});
+
+const hoch = () => ({
+  masters: [{ key: 'standard', margin: 15, headerH: 10, footerH: 5, header: [{ id: 'h', type: 'text', x: 0, y: 0, w: 180, h: 5 }], footer: [] }],
+  pages: [[{ id: 'a', type: 'text', x: 0, y: 0, w: 180, h: 5, z: 4 }, { id: 'b', type: 'text', x: 90, y: 0, w: 90, h: 5 }], []], pm: ['standard', 'standard']
+});
+
+test('Format umstellen: hoch nach quer rechnet Seiten, Kopf und Fuß um', () => {
+  const st = hoch(), out = F.reformatState(st, 210, 297, {}, false);
+  assert.deepEqual(out.pages[0], [{ id: 'a', type: 'text', x: 0, y: 0, w: 267, h: 5, z: 4 }, { id: 'b', type: 'text', x: 133.5, y: 0, w: 133.5, h: 5 }]);
+  assert.equal(out.masters[0].header[0].w, 267);
+  assert.equal(out.pages.length, 2);
+  assert.equal(st.pages[0][0].w, 180, 'der Ausgang bleibt unverändert');
+});
+
+test('Format umstellen in einer Ableitung: Gesperrtes bleibt wörtlich, und passt es nicht, bleibt das Format', () => {
+  const st = hoch();
+  const quer = F.reformatState(st, 210, 297, { a: true }, true);
+  assert.deepEqual(quer.pages[0][0], st.pages[0][0]);
+  assert.equal(quer.pages[0][1].x, 133.5);
+  assert.deepEqual(quer.masters[0].header, st.masters[0].header, 'gesperrter Kopf');
+  const wide = { masters: [{ key: 'standard', margin: 15, header: [], footer: [] }], pages: [[{ id: 'a', type: 'text', x: 0, y: 0, w: 250, h: 5 }]], pm: ['standard'] };
+  assert.equal(F.reformatState(wide, 297, 210, { a: true }, false), null);
+  assert.ok(F.reformatState(wide, 297, 210, {}, false));
+  wide.pages = [[]]; wide.masters[0].header = [{ id: 'k', type: 'text', x: 0, y: 0, w: 250, h: 5 }];
+  assert.equal(F.reformatState(wide, 297, 210, {}, true), null, 'gesperrter Kopf passt nicht');
+});
+
+test('Format umstellen: ein gesperrter Wiederholbereich hält auch seine freien Objekte', () => {
+  const list = [{ id: 'r', type: 'repeat', x: 0, y: 0, w: 80, h: 20, cols: 2, gap: 5 }, { id: 'k', type: 'text', x: 1, y: 1, w: 78, h: 5 }, { id: 'n', type: 'text', x: 0, y: 30, w: 180, h: 5 }];
+  const out = F.reformatList(list, 180, 267, { r: true });
+  assert.deepEqual(out.slice(0, 2), list.slice(0, 2));
+  assert.equal(out[2].w, 267);
+  assert.deepEqual(F.reformatList(list, 180, 267, { k: true }).slice(0, 2), list.slice(0, 2));
+});
+
+test('Format umstellen ordnet die Objekte beim Speichern nicht um', () => {
+  const st = hoch(), orig = { a: { x: 0, y: 0 }, b: { x: 90, y: 0 } };
+  st.pages[0].reverse(); // die gespeicherte Reihenfolge folgt nicht der Lage
+  const out = F.reformatState(st, 210, 297, {}, false);
+  assert.equal(F.geomChanged(orig, out.pages[0]), true);
+  assert.equal(F.geomChanged(F.movedOrigin(orig, st.pages, out.pages), out.pages[0]), false);
+  orig.b.x = 50; // vorher schon von Hand verschoben
+  assert.equal(F.geomChanged(F.movedOrigin(orig, st.pages, out.pages), out.pages[0]), true);
 });

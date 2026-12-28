@@ -222,7 +222,41 @@ func designApplyRules(doc *document.Document, old document.Definition, def *docu
 	}
 	designKeep(old, def, keepRules{company: company, derived: derived, unlocked: unlocked,
 		masters: slices.Contains(old.Locked, document.LockMasters) || slices.Contains(def.Locked, document.LockMasters)})
+	return designSetFormat(document.Kind(doc.Kind), derived, def, in.Format)
+}
+
+// msgFormatLocked: das Umstellen lässt gesperrte Objekte, wie sie sind; passen sie nicht, bleibt das Format.
+const msgFormatLocked = "Von der Firmenvorlage gesperrte Objekte passen nicht auf dieses Format. Das Format bleibt."
+
+// designSetFormat: das gewählte Seitenformat übernehmen. Lage und Breite hat die Zeichenfläche schon umgerechnet
+// (pdh-designer-form.js, reformatState). Ob das Format gesperrt ist, prüft wie bei allem anderen der Speicher (CheckLocked).
+func designSetFormat(kind document.Kind, derived bool, def *document.Definition, key string) error {
+	if key == "" || key == document.FormatKey(def.Format) {
+		return nil
+	}
+	f, ok := document.FormatByKey(kind, key)
+	if !ok {
+		return errors.New("Die Eingabe ist ungültig.")
+	}
+	def.Format = f
+	if derived && document.LockedOverflow(*def, slices.Contains(def.Locked, document.LockMasters)) {
+		return errors.New(msgFormatLocked)
+	}
 	return nil
+}
+
+// formatLabels: Beschriftung der Formate (Schlüssel wie document.FormatKey).
+var formatLabels = map[string]string{"a4p": "A4 hoch", "a4l": "A4 quer", "a3l": "A3 quer"}
+
+// formatBoot: die Auswahl „Format“ der Zeichenfläche.
+func formatBoot(lang string, boot map[string]any, kind document.Kind, def document.Definition) {
+	info, _ := document.Info(kind)
+	var list []map[string]any
+	for _, f := range info.Formats {
+		k := document.FormatKey(f)
+		list = append(list, map[string]any{"key": k, "label": tr(lang, formatLabels[k]), "w": f.W, "h": f.H, "orientation": f.Orientation})
+	}
+	boot["formatKey"], boot["formats"] = document.FormatKey(def.Format), list
 }
 
 // designFrameBoot: Angaben der Zeichenfläche zu Seitengestaltungen und Sperren. baseRev: die Revision der Firmenvorlage, aus der def
@@ -240,6 +274,7 @@ func (h *Handler) designFrameBoot(r *http.Request, boot map[string]any, doc *doc
 		list = append(list, map[string]any{"key": m.Key, "margin": m.Margin, "headerH": m.HeaderH, "footerH": m.FooterH, "header": masters[i].header, "footer": masters[i].footer})
 	}
 	boot["masters"], boot["pageMaster"] = list, pageMaster
+	formatBoot(lang, boot, kind, def)
 	if !document.IsLetterhead(kind) {
 		fk := document.FirmenkopfMaster()
 		conv := func(els []protocol.Element) []protocol.Element {
@@ -265,7 +300,7 @@ func (h *Handler) designFrameBoot(r *http.Request, boot map[string]any, doc *doc
 	if err != nil {
 		// Ohne Sperrangaben alles fest: lieber nichts ändern lassen; speichern prüft der Speicher ohnehin.
 		componentLog("design").Error().Err(err).Str("dokument", doc.ID).Msg("sperren der ableitung laden")
-		lk = docEditLocks{Masters: true, Header: true, Pages: true}
+		lk = docEditLocks{Masters: true, Header: true, Pages: true, Format: true}
 	}
 	fixed := []string{}
 	pages, _, _ := formBody(def)
@@ -296,7 +331,7 @@ func (h *Handler) designFrameBoot(r *http.Request, boot map[string]any, doc *doc
 		review = doc.BaseReviewNote
 	}
 	boot["baseRev"] = baseRev
-	boot["derived"] = map[string]any{"base": doc.BaseNumber, "masters": lk.Masters, "header": lk.Header, "pages": lk.Pages,
+	boot["derived"] = map[string]any{"base": doc.BaseNumber, "masters": lk.Masters, "header": lk.Header, "pages": lk.Pages, "format": lk.Format,
 		"fixed": fixed, "locked": labels, "review": review, "detail": "/documents/" + doc.ID}
 }
 

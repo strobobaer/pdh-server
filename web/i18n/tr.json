@@ -8060,5 +8060,9 @@
   "Diese Konten darf domainctl nicht ändern, auch die Verknüpfung nicht. Gelöst wird sie hier; das Konto selbst bleibt unverändert.": "domainctl bu hesapları, bağlantıyı da, değiştiremez. Bağlantı buradan kaldırılır; hesabın kendisi değişmez.",
   "Verknüpfung mit dem Domänen-Konto lösen?": "Etki alanı hesabıyla bağlantı kaldırılsın mı?",
   "Verknüpfung lösen": "Bağlantıyı kaldır",
-  "Verknüpfung mit dem Domänen-Konto": "Etki alanı hesabı bağlantısı"
+  "Verknüpfung mit dem Domänen-Konto": "Etki alanı hesabı bağlantısı",
+  "A4 hoch": "A4 dikey",
+  "Das Seitenformat ist von der Firmenvorlage gesperrt.": "Sayfa biçimi firma şablonu tarafından kilitlenmiştir.",
+  "Beim Umstellen passen sich Lage und Breite der Objekte an; Höhen bleiben, und kein Objekt geht verloren.": "Biçim değiştirilince nesnelerin konumu ve genişliği uyarlanır; yükseklikler kalır ve hiçbir nesne kaybolmaz.",
+  "Von der Firmenvorlage gesperrte Objekte passen nicht auf dieses Format. Das Format bleibt.": "Firma şablonunun kilitlediği nesneler bu biçime sığmıyor. Biçim değişmez."
 }

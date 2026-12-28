@@ -8060,5 +8060,9 @@
   "Diese Konten darf domainctl nicht ändern, auch die Verknüpfung nicht. Gelöst wird sie hier; das Konto selbst bleibt unverändert.": "domainctl may not change these accounts, not even the link. Remove it here; the account itself stays unchanged.",
   "Verknüpfung mit dem Domänen-Konto lösen?": "Remove the link to the domain account?",
   "Verknüpfung lösen": "Remove link",
-  "Verknüpfung mit dem Domänen-Konto": "Link to the domain account"
+  "Verknüpfung mit dem Domänen-Konto": "Link to the domain account",
+  "A4 hoch": "A4 portrait",
+  "Das Seitenformat ist von der Firmenvorlage gesperrt.": "The page format is locked by the company template.",
+  "Beim Umstellen passen sich Lage und Breite der Objekte an; Höhen bleiben, und kein Objekt geht verloren.": "Changing the format adjusts the position and width of the objects; heights stay, and no object is lost.",
+  "Von der Firmenvorlage gesperrte Objekte passen nicht auf dieses Format. Das Format bleibt.": "Objects locked by the company template do not fit this format. The format stays."
 }

@@ -8060,5 +8060,9 @@
   "Diese Konten darf domainctl nicht ändern, auch die Verknüpfung nicht. Gelöst wird sie hier; das Konto selbst bleibt unverändert.": "domainctl nu poate modifica aceste conturi, nici legătura. Aceasta se rupe aici; contul rămâne neschimbat.",
   "Verknüpfung mit dem Domänen-Konto lösen?": "Rupeți legătura cu contul de domeniu?",
   "Verknüpfung lösen": "Rupe legătura",
-  "Verknüpfung mit dem Domänen-Konto": "Legătura cu contul de domeniu"
+  "Verknüpfung mit dem Domänen-Konto": "Legătura cu contul de domeniu",
+  "A4 hoch": "A4 portret",
+  "Das Seitenformat ist von der Firmenvorlage gesperrt.": "Formatul paginii este blocat de șablonul firmei.",
+  "Beim Umstellen passen sich Lage und Breite der Objekte an; Höhen bleiben, und kein Objekt geht verloren.": "La schimbarea formatului se adaptează poziția și lățimea obiectelor; înălțimile rămân și niciun obiect nu se pierde.",
+  "Von der Firmenvorlage gesperrte Objekte passen nicht auf dieses Format. Das Format bleibt.": "Obiectele blocate de șablonul firmei nu încap pe acest format. Formatul rămâne."
 }

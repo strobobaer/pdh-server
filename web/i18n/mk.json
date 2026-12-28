@@ -8060,5 +8060,9 @@
   "Diese Konten darf domainctl nicht ändern, auch die Verknüpfung nicht. Gelöst wird sie hier; das Konto selbst bleibt unverändert.": "domainctl не смее да ги менува овие сметки, ни врската. Таа се прекинува тука; самата сметка останува непроменета.",
   "Verknüpfung mit dem Domänen-Konto lösen?": "Да се прекине врската со доменската сметка?",
   "Verknüpfung lösen": "Прекини врска",
-  "Verknüpfung mit dem Domänen-Konto": "Врска со доменската сметка"
+  "Verknüpfung mit dem Domänen-Konto": "Врска со доменската сметка",
+  "A4 hoch": "A4 вертикално",
+  "Das Seitenformat ist von der Firmenvorlage gesperrt.": "Форматот на страницата е заклучен од шаблонот на фирмата.",
+  "Beim Umstellen passen sich Lage und Breite der Objekte an; Höhen bleiben, und kein Objekt geht verloren.": "При промена на форматот се прилагодуваат положбата и ширината на објектите; висините остануваат и ниту еден објект не се губи.",
+  "Von der Firmenvorlage gesperrte Objekte passen nicht auf dieses Format. Das Format bleibt.": "Објектите заклучени од шаблонот на фирмата не се вклопуваат во овој формат. Форматот останува."
 }
