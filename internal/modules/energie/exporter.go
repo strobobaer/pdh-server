@@ -43,7 +43,8 @@ func (PickupTarget) Test(context.Context) (string, error) {
 	return "Die Dateien liegen im PDH zum Abholen bereit.", nil
 }
 
-// ExportConfig ist die Einrichtung eines Efficio-Exports.
+// ExportConfig ist die Einrichtung eines Exports: Minutenwerte der Messstellen (Efficio) oder, mit Daily,
+// eine Datei je Tag (daily.go); dann gelten Mode, Interval, RunEvery, FileDays und die Filter nicht.
 type ExportConfig struct {
 	ConnectionID, Prefix, Mode string
 	Interval                   time.Duration // Werteraster: Abstand der Zeilen (Vorgabe 1 min)
@@ -52,6 +53,7 @@ type ExportConfig struct {
 	CSV                        CSVOptions
 	InfraIDs, MeterKeys        []string // leer: alle Messstellen mit „exportieren“
 	Target                     Target
+	Daily                      DailySource
 }
 
 // RunResult ist das Ergebnis eines Exportlaufs.
@@ -133,9 +135,10 @@ func (e *Exporter) run(ctx context.Context, c ExportConfig, logNothing bool) (re
 	started := e.Store.now()
 	// Während einer Neurechnung bleibt jede Datei, wie sie ist: danach erzeugt
 	// die Neurechnung die nicht verschickten neu, und der Export macht weiter.
+	// Tagesdateien hängen nicht an Messstellen und laufen weiter.
 	if _, active, aerr := activeRun(ctx, e.Store.DB); aerr != nil {
 		return res, aerr
-	} else if active {
+	} else if active && c.Daily == nil {
 		res.Result = "nothing"
 		res.Notes = []string{"Neurechnung läuft – der Export folgt, sobald sie fertig ist."}
 		if logNothing { // nur der von Hand gestartete Lauf steht im Protokoll
@@ -157,7 +160,12 @@ func (e *Exporter) run(ctx context.Context, c ExportConfig, logNothing bool) (re
 			err = perr
 		}
 	}()
-	if err = e.generate(ctx, c, &res); err != nil {
+	if c.Daily != nil {
+		err = e.generateDaily(ctx, c, logNothing, &res)
+	} else {
+		err = e.generate(ctx, c, &res)
+	}
+	if err != nil {
 		return res, err
 	}
 	derr := e.deliver(ctx, c, &res)
