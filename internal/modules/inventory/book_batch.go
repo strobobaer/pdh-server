@@ -281,6 +281,11 @@ func (s *Service) BookBatchWith(ctx context.Context, items []BatchItem, userID s
 			return nil, err
 		}
 	}
+	// Reservieren geht nur am offenen Vorgang, und er bleibt es bis zum Commit (wie Reserve). Der Vorgang steht in
+	// der Sperrreihenfolge vor Inventursperre und Teil (lockOpenRecord); mehrere in fester Reihenfolge.
+	if i, err := lockReserveRecords(ctx, tx, items); err != nil {
+		return nil, fmt.Errorf("Position %d: %w", i+1, err)
+	}
 	// Inventursperre vor allen Zeilensperren (siehe lockStocktakeShared)
 	if err := lockStocktakeShared(ctx, tx); err != nil {
 		return nil, err
@@ -324,6 +329,28 @@ func (s *Service) BookBatchWith(ctx context.Context, items []BatchItem, userID s
 		PublishBooked(r.Move)
 	}
 	return res, nil
+}
+
+// lockReserveRecords sperrt die Vorgänge aller Reservierungen (lockOpenRecord). Bei einem Fehler die Nummer der
+// Position, zu der er gehört.
+func lockReserveRecords(ctx context.Context, tx pgx.Tx, items []BatchItem) (int, error) {
+	var order []int
+	for i, it := range items {
+		if it.Reserve != nil {
+			order = append(order, i)
+		}
+	}
+	key := func(i int) string { return items[i].Reserve.Kind + ":" + normID(items[i].Reserve.RefID) }
+	sort.SliceStable(order, func(a, b int) bool { return key(order[a]) < key(order[b]) })
+	for n, i := range order {
+		if n > 0 && key(i) == key(order[n-1]) {
+			continue
+		}
+		if err := lockOpenRecord(ctx, tx, items[i].Reserve.Kind, items[i].Reserve.RefID); err != nil {
+			return i, err
+		}
+	}
+	return 0, nil
 }
 
 // reserveTx: Reservierung in der Transaktion des Aufrufers – Bestand frei prüfen, Eintrag in
