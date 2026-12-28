@@ -17,7 +17,12 @@ Entwurf: `../specs/2026-12-26-serverauslastung-design.md`, „Widget und Grafana
 - `grafanaGuard` entscheidet am Aufruf, `grafanaContentCheck` klärt mit Rückfragen bei Grafana: Momentaufnahmen (bekommen
   beim Anlegen die Kennzeichnung `pdhRechte`), öffentliche Dashboards, laufende Nummern. `grafanaAnswerCheck` prüft
   Antworten: Momentaufnahmen und die Liste der Dashboards samt Inhalt (ohne das Lastdashboard).
-- Ändernde Aufrufe: nur Felder, die eine Datenquelle bezeichnen (`grafana_refs.go`); was kein JSON ist, als Text.
+- Ändernde Aufrufe: nur Felder, die eine Datenquelle bezeichnen (`grafana_refs.go`). Grafana liest nur den ersten
+  JSON-Wert; was nicht genau ein gültiger JSON-Wert ist, wird deshalb abgelehnt. YAML nur unter `/apis/` und `/api/convert/`,
+  hochgeladene Dateien einzeln (Bilder oder vollständig lesbar).
+- Je geprüftem Aufruf höchstens 10 s und 100 Rückfragen bei Grafana, höchstens vier große Inhalte gleichzeitig.
+- Bilder (`/render/…`) ruft Grafana am Durchreicher vorbei ab: nur mit Bearbeitungsrecht und nur, wenn der Inhalt vorher
+  feststeht (Dashboard ohne wählbare Datenquelle, Momentaufnahme, öffentliches Dashboard).
 
 Bekannte Grenzen:
 
@@ -25,6 +30,7 @@ Bekannte Grenzen:
   Durchreicher kennt die Sperre der Auslastung nicht. Solange es läuft, können Grafana-Bearbeiter die Messwerte lesen
   (keine Personendaten). Der nächste Start des neuen Programms entzieht die Rechte selbst (`EnsureReader`, bei jedem Start).
 - Aus einer Kopie des Lastdashboards unter anderem Namen ist der Aufbau (ohne Werte) für Bearbeiter lesbar.
+- Zwischen der Prüfung eines öffentlichen Dashboards und seiner Abfrage kann jemand das Dashboard ändern.
 - Wer ein Recht hat und Werte vor dem Speichern des Dashboards aufnimmt, ohne dass der Abfragetext das Schema nennt,
   bekommt keine Kennzeichnung für diese Werte.
 - Das PDH selbst setzt Kennwörter der Datenbankbenutzer beim Start per `ALTER ROLE`; ohne Superuser-Recht lässt sich die

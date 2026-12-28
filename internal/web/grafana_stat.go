@@ -141,14 +141,21 @@ func grafanaDropDsIDs(body []byte) []byte {
 	return out.Bytes()
 }
 
-// grafanaPathOf: bereinigter Pfad ohne „/grafana“ und seine Teile (beim Bild eines Dashboards ohne „render“).
+// grafanaPathOf: bereinigter Pfad ohne „/grafana“ und seine Teile; beim Bild einer Seite (/render/…) der Pfad dieser Seite.
 func grafanaPathOf(rawPath string) (string, []string) {
 	p := path.Clean("/" + strings.TrimPrefix(strings.TrimPrefix(rawPath, grafanaProxyPath), "/"))
 	seg := strings.Split(strings.Trim(p, "/"), "/")
-	if len(seg) > 1 && seg[0] == "render" {
+	if grafanaIsRender(rawPath) {
 		seg = seg[1:]
+		p = "/" + strings.Join(seg, "/")
 	}
 	return p, seg
+}
+
+// grafanaIsRender: Bild einer Seite. Grafana ruft sie dafür selbst auf, am Durchreicher vorbei (grafanaRenderDenied).
+func grafanaIsRender(rawPath string) bool {
+	p := path.Clean("/" + strings.TrimPrefix(strings.TrimPrefix(rawPath, grafanaProxyPath), "/"))
+	return strings.HasPrefix(strings.ToLower(p), "/render/")
 }
 
 // grafanaGuard entscheidet am Aufruf allein, ob er durchgereicht wird; was nur Grafana weiß (Inhalt von Momentaufnahmen und
@@ -254,9 +261,10 @@ func grafanaWriteAllowed(method, lp string, body []byte, a grafanaAccess) (bool,
 	if !grafanaWrites(method) || len(body) == 0 || (a.Persons && a.Load && !alert) {
 		return true, ""
 	}
-	// Datenquellen selbst tragen ihre Kennung in Feldern wie „uid“ und „name“; Teiländerungen nennen nicht immer das Feld
-	refs := grafanaWriteRefs(body, strings.Contains(lp, "datasource") || strings.EqualFold(method, http.MethodPatch))
+	refs, ok := grafanaWriteRefs(method, lp, body)
 	switch {
+	case !ok:
+		return false, "Inhalt nicht vollständig lesbar"
 	case refs.load && (!a.Load || alert):
 		return false, "Datenquelle der Serverauslastung"
 	case refs.person && !a.Persons:
@@ -267,7 +275,8 @@ func grafanaWriteAllowed(method, lp string, body []byte, a grafanaAccess) (bool,
 
 // grafanaAlertPath: Wege der Alarmregeln (alte und neue Schnittstelle, Bereitstellung, Umwandlung aus Prometheus).
 func grafanaAlertPath(lp string) bool {
-	return strings.Contains(lp, "ruler") || strings.Contains(lp, "provisioning") || strings.Contains(lp, "alert") || strings.Contains(lp, "/convert/")
+	return strings.Contains(lp, "ruler") || strings.Contains(lp, "provisioning") || strings.Contains(lp, "alert") ||
+		strings.Contains(lp, "/convert/") || strings.HasPrefix(lp, "/api/v1/") // auch Proben (eval, rule/test)
 }
 
 // grafanaViewerAllowed: ohne Bearbeitungsrecht nur die geprüften Statistik-Datenquellen; schreibend nur, was Grafana

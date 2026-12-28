@@ -123,7 +123,16 @@ func TestGrafanaShareRealGrafana(t *testing.T) {
 		t.Errorf("Datenquellen: %s", b)
 	}
 	// Alarmregeln als YAML
-	if code, out := call(editor, "POST", "/grafana/api/convert/prometheus/config/v1/rules/x", "a: pdh-server-load\n"); code != http.StatusForbidden {
+	if code, out := call(editor, "POST", "/grafana/api/convert/prometheus/config/v1/rules/x", "datasource_uid: pdh-server-load\n"); code != http.StatusForbidden {
 		t.Errorf("YAML mit gesperrter Quelle: HTTP %d %.200s", code, out)
+	}
+	// Grafana liest nur den ersten Wert: umschriebene Kennung, rohes DEL und Anhang
+	for _, p := range []string{"/grafana/api/v1/eval", "/grafana/api/ruler/grafana/api/v1/rules/x"} {
+		for _, who := range []string{editor, full} {
+			body := `{"data":[{"refId":"A","datasourceUid":"pdh\u002dserver-load","model":{"rawSql":"SELECT 1","x":"` + "\x7f" + `"}}],"condition":"A"} junk`
+			if code, out := call(who, "POST", p, body); code != http.StatusForbidden {
+				t.Errorf("%s mit Anhang: HTTP %d %.200s", p, code, out)
+			}
+		}
 	}
 }

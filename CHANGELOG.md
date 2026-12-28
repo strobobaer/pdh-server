@@ -23,6 +23,7 @@ im Kapitel „Versionen & Updates“ an.
 - Ältere Grafana-Momentaufnahmen, deren Dashboard gelöscht ist, öffnen nur noch mit dem Recht für personenbezogene Auswertungen.
 - Grafana-Dashboards und Alarmregeln lassen sich nur noch speichern, wenn sie keine Datenquelle nennen, für die dir das Recht fehlt; Alarmregeln auf der Serverauslastung gibt es nicht.
 - Personenbezogene Datenquellen lassen sich in Grafana nicht mehr über die neue Abfrage-Schnittstelle oder über Alarmregeln erreichen.
+- Bilder von Grafana-Dashboards (Bild-Link) gibt es nur noch mit dem Recht „Statistik: Dashboards in Grafana bearbeiten“ und nur, wenn du den Inhalt sehen darfst.
 - Bei der Einrichtung von Grafana landen die Kennwörter der Datenbankbenutzer nicht mehr im Protokoll der Datenbank.
 
 ## [0.82.467] – 2026-12-28

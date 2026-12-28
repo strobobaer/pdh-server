@@ -8,6 +8,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -143,15 +144,72 @@ func grafanaTooBig(r *http.Request, a grafanaAccess) string {
 	return "Inhalt zu groß oder nicht lesbar: Dashboards, Momentaufnahmen und Dateien dürfen höchstens 32 MB haben und nicht gepackt sein"
 }
 
-// grafanaHeaderSources: Datenquellen, die ein Import von Prometheus-Regeln im Kopf nennt statt im Inhalt.
-func grafanaHeaderSources(r *http.Request) []byte {
-	var out []string
-	for k, v := range r.Header {
-		if strings.Contains(strings.ToLower(k), "datasource") {
-			out = append(out, v...)
+// grafanaHeaderDenied: Ein Import von Prometheus-Regeln nennt die Datenquelle im Kopf statt im Inhalt.
+func grafanaHeaderDenied(r *http.Request, a grafanaAccess) string {
+	if !grafanaWrites(r.Method) {
+		return ""
+	}
+	p, _ := grafanaPathOf(r.URL.Path)
+	for k, vals := range r.Header {
+		if !strings.Contains(strings.ToLower(k), "datasource") {
+			continue
+		}
+		for _, v := range vals {
+			v = strings.TrimSpace(v)
+			switch {
+			case grafanaIsLoadDS(v) && (!a.Load || grafanaAlertPath(strings.ToLower(p))):
+				return "Datenquelle der Serverauslastung"
+			case grafanaIsPersonDS(v) && !a.Persons:
+				return "personenbezogene Datenquelle"
+			}
 		}
 	}
-	return []byte(strings.Join(out, "\n"))
+	return ""
+}
+
+// Prüfungen halten Inhalt und Antwort im Speicher und fragen bei Grafana zurück – beides begrenzt.
+const (
+	grafanaAskMax   = 100     // Rückfragen je Aufruf
+	grafanaBigCheck = 1 << 20 // ab hier zählt eine Prüfung als groß
+)
+
+var (
+	grafanaCheckTime = 10 * time.Second       // Gesamtfrist der Prüfung eines Aufrufs
+	grafanaBigSlots  = make(chan struct{}, 4) // gleichzeitig gepufferte große Inhalte
+)
+
+type grafanaAskKey struct{}
+
+// grafanaCheckCtx: Frist und Zahl der Rückfragen für die Prüfung eines Aufrufs.
+func grafanaCheckCtx(ctx context.Context) (context.Context, context.CancelFunc) {
+	left := grafanaAskMax
+	return context.WithTimeout(context.WithValue(ctx, grafanaAskKey{}, &left), grafanaCheckTime)
+}
+
+// grafanaAsk: Rückfrage bei Grafana innerhalb der Prüfung eines Aufrufs (grafanaCheckCtx).
+func grafanaAsk(ctx context.Context, path string) (int, []byte, error) {
+	left, _ := ctx.Value(grafanaAskKey{}).(*int)
+	if left == nil || *left <= 0 {
+		return 0, nil, errors.New("zu viele Rückfragen bei Grafana")
+	}
+	*left--
+	return grafanaSetupCall(ctx, http.MethodGet, path, nil)
+}
+
+// grafanaBigSlot wartet auf einen Platz für einen großen Inhalt (size < 0: Größe unbekannt). ok = false: alle belegt.
+func grafanaBigSlot(ctx context.Context, size int64) (release func(), ok bool) {
+	if size >= 0 && size <= grafanaBigCheck {
+		return func() {}, true
+	}
+	t := time.NewTimer(grafanaCheckTime)
+	defer t.Stop()
+	select {
+	case grafanaBigSlots <- struct{}{}:
+		return func() { <-grafanaBigSlots }, true
+	case <-ctx.Done():
+	case <-t.C:
+	}
+	return func() {}, false
 }
 
 // grafanaUsesStat: nennt die Abfrage die Datenquelle „PDH Statistik“? Nur dann braucht ein Betrachter die seiner Abteilung.

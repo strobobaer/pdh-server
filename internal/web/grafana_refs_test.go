@@ -39,18 +39,73 @@ func TestGrafanaWriteRefs(t *testing.T) {
 
 		{"YAML-Alarmregeln", "POST", conv, "groups:\n  - name: PDH\n    rules:\n      - alert: Test\n        expr: up == 0\n", editor, true},
 		{"YAML mit gesperrter Quelle", "POST", conv, "groups:\n  - name: a\n    datasource_uid: pdh-server-load\n", editor, false},
-		{"YAML umschrieben", "POST", conv, "a: \"pdh\\x2dserver\\u002dload\"\n", editor, false},
-		{"YAML mit allen Rechten: kein Alarm auf der Last", "POST", conv, "a: pdh-server-load\n", full, false},
-		{"Bild hochladen", "POST", "/grafana/api/storage/upload", "--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.png\"\r\n\r\n\x89PNG\x00\xff\r\n--b--", editor, true},
-		{"Hochladen mit gesperrter Quelle", "POST", "/grafana/api/storage/upload", "--b\r\n\r\n{\"uid\":\"pdh-server-load\"}\r\n--b--", editor, false},
+		{"YAML umschrieben", "POST", conv, "datasource_uid: \"pdh\\x2dserver\\u002dload\"\n", editor, false},
+		{"YAML mit allen Rechten: kein Alarm auf der Last", "POST", conv, "datasource_uid: pdh-server-load\n", full, false},
+		{"Bild hochladen", "POST", "/grafana/api/storage/upload", "--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.png\"\r\n\r\n\x89PNG\r\n\x1a\n\x00\xff\r\n--b--", editor, true},
+		{"Hochladen mit gesperrter Quelle", "POST", "/grafana/api/storage/upload", "--b\r\nContent-Disposition: form-data; name=\"file\"\r\n\r\n{\"uid\":\"pdh-server-load\"}\r\n--b--", editor, false},
 		{"eigenes Dashboard „alert“ mit Recht", "PUT", "/grafana/apis/dashboard.grafana.app/v1/namespaces/default/dashboards/alerts", `{"spec":{"panels":[{"datasource":{"uid":"pdh-server-load"}}]}}`, full, true},
 	} {
 		if got, why := grafanaGuard(c.method, c.path, []byte(c.body), c.a, nil); got != c.want {
 			t.Errorf("%s: %v (%s), erwartet %v", c.name, got, why, c.want)
 		}
 	}
-	// sehr tief verschachtelt: kein Absturz
-	if ok, _ := grafanaGuard("POST", db, []byte(strings.Repeat("[", 1<<20)), editor, nil); !ok {
-		t.Log("abgelehnt")
+	// sehr tief verschachtelt: lesbar bis zur Grenze der JSON-Bibliothek, darüber abgelehnt – nie ein Absturz
+	deep := func(n int) string { return strings.Repeat("[", n) + strings.Repeat("]", n) }
+	if ok, why := grafanaGuard("POST", db, []byte(deep(5000)), editor, nil); !ok {
+		t.Errorf("5000 Ebenen: %s", why)
+	}
+	if ok, _ := grafanaGuard("POST", db, []byte(deep(1<<20)), editor, nil); ok {
+		t.Error("eine Million Ebenen durchgelassen")
+	}
+}
+
+// Grafana liest nur den ersten JSON-Wert. Alles, was nicht genau ein gültiger Wert ist, bleibt deshalb draußen.
+func TestGrafanaWriteOnlyWholeJSON(t *testing.T) {
+	editor := grafanaAccess{View: true, Edit: true, Persons: true}
+	full := grafanaAccess{View: true, Edit: true, Persons: true, Load: true}
+	ref := `{"data":[{"datasourceUid":"pdh\u002dserver-load","x":"\u007f"}]}`
+	raw := "{\"data\":[{\"datasourceUid\":\"pdh\\u002dserver-load\",\"x\":\"\x7f\"}]}"
+	good := `{"data":[{"datasourceUid":"pdh-stat"}]}`
+	for name, body := range map[string]string{
+		"umschrieben": ref, "DEL": raw, "Anhang": ref + " junk", "DEL und Anhang": raw + " junk", "zwei Werte": good + ref,
+		"zweiter Wert davor": ref + good, "BOM": "\ufeff" + ref, "doppelte Schlüssel": `{"data":[{"datasourceUid":"pdh-server-load","datasourceUid":"pdh-stat"}]}`,
+		"Schlüssel groß": `{"DATA":[{"DATASOURCEUID":"PDH-Server-Load"}]}`, "Formular": "data=%7B%22datasourceUid%22%3A%22pdh%2Dserver%2Dload%22%7D",
+		"YAML": "data:\n  - datasourceUid: pdh-server-load\n", "nur Anhang harmlos": good + " junk",
+	} {
+		for _, p := range []string{"/grafana/api/v1/eval", "/grafana/api/ruler/grafana/api/v1/rules/abc", "/grafana/api/v1/provisioning/alert-rules",
+			"/grafana/apis/rules.alerting.grafana.app/v0alpha1/namespaces/default/alertrules", "/grafana/api/convert/prometheus/config/v1/rules/x"} {
+			for who, a := range map[string]grafanaAccess{"ohne Lastrecht": editor, "mit allen Rechten": full} {
+				if ok, _ := grafanaGuard("POST", p, []byte(body), a, nil); ok {
+					t.Errorf("%s an %s %s durchgelassen", name, p, who)
+				}
+			}
+		}
+		if ok, _ := grafanaGuard("POST", "/grafana/api/dashboards/db", []byte(body), editor, nil); ok {
+			t.Errorf("%s: Dashboard durchgelassen", name)
+		}
+	}
+	for _, c := range []struct {
+		name, method, path, body string
+		a                        grafanaAccess
+		want                     bool
+	}{
+		{"gültiges JSON", "POST", "/grafana/api/v1/eval", good, editor, true},
+		{"gültiges JSON mit Leerraum", "POST", "/grafana/api/v1/eval", "\n" + good + "\n", full, true},
+		{"YAML an die neue Schnittstelle", "POST", "/grafana/apis/dashboard.grafana.app/v1/namespaces/default/dashboards", "spec:\n  title: a\n", editor, true},
+		{"YAML kaputt", "POST", "/grafana/apis/dashboard.grafana.app/v1/namespaces/default/dashboards", "a: [", editor, false},
+		{"YAML: Kommentar und Titel", "POST", "/grafana/api/convert/prometheus/config/v1/rules/x", "# PDH Serverauslastung\ngroups:\n  - name: PDH Serverauslastung\n", editor, true},
+		{"YAML kaputt am Umwandler", "POST", "/grafana/api/convert/prometheus/config/v1/rules/x", "a: \"\x7f", editor, false},
+		{"Datei ist weder Bild noch lesbar", "POST", "/grafana/api/storage/upload", "--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.bin\"\r\n\r\n\x00\x01\x7f\r\n--b--\r\n", editor, false},
+		{"Upload ohne Aufbau", "POST", "/grafana/api/storage/upload", "irgendwas", editor, false},
+
+		{"PATCH: Titel heißt so", "PATCH", "/grafana/apis/dashboard.grafana.app/v1/namespaces/default/dashboards/x", `[{"op":"replace","path":"/spec/title","value":"PDH Serverauslastung"}]`, editor, true},
+		{"PATCH zusammenführen: Titel", "PATCH", "/grafana/apis/folder.grafana.app/v1/namespaces/default/folders/x", `{"spec":{"title":"PDH Serverauslastung"}}`, editor, true},
+		{"PATCH kopiert in eine Datenquelle", "PATCH", "/grafana/apis/dashboard.grafana.app/v1/namespaces/default/dashboards/x", `[{"op":"copy","from":"/spec/title","path":"/spec/panels/0/datasource/uid"}]`, editor, false},
+		{"PATCH ganzes Panel", "PATCH", "/grafana/apis/dashboard.grafana.app/v1/namespaces/default/dashboards/x", `[{"op":"add","path":"/spec/panels/0","value":{"datasource":{"uid":"pdh-server-load"}}}]`, editor, false},
+		{"Platzhalter, Panel heißt so", "POST", "/grafana/api/dashboards/db", `{"dashboard":{"panels":[{"title":"PDH Serverauslastung","datasource":{"uid":"${ds}"}}]}}`, editor, true},
+	} {
+		if got, why := grafanaGuard(c.method, c.path, []byte(c.body), c.a, nil); got != c.want {
+			t.Errorf("%s: %v (%s), erwartet %v", c.name, got, why, c.want)
+		}
 	}
 }

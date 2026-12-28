@@ -3,6 +3,7 @@
 package web
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -28,8 +29,10 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 		"eigenes":              `{"uid":"eigenes","title":"PDH Personen","panels":[{"title":"PDH Serverauslastung","datasource":{"uid":"pdh-stat"}}]}`,
 		"kopie-last":           dash("kopie-last", "pdh-server-load"),
 		"kopie-person":         dash("kopie-person", "pdh-stat-person"),
+		"waehlbar":       `{"uid":"waehlbar","elements":{"p":{"datasource":{"name":"${ds}"}}}}`,
 		"mit-bibliothek":       `{"uid":"mit-bibliothek","panels":[{"libraryPanel":{"uid":"lib-last","name":"x"}}]}`,
-		"pdh-serverauslastung": dash("pdh-serverauslastung", "pdh-server-load"),
+		// jemand hat ein Personen-Panel ergänzt
+		"pdh-serverauslastung": `{"uid":"pdh-serverauslastung","panels":[{"datasource":{"uid":"pdh-server-load"}},{"datasource":{"uid":"pdh-stat-person"}}]}`,
 		"pdh-personen-zeit":    dash("pdh-personen-zeit", "pdh-stat-person"),
 	}
 	var mu sync.Mutex
@@ -40,6 +43,12 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 		"alt-weg":    json.RawMessage(`{"uid":"geloescht","snapshot":{"originalUrl":"/d/geloescht"},"panels":[]}`),
 	}
 	broken := false
+	libCalls := 0
+	many := []string{}
+	for i := range 500 {
+		many = append(many, fmt.Sprintf(`{"libraryPanel":{"uid":"viele-%d"}}`, i))
+	}
+	dashboards["viele"] = `{"uid":"viele","panels":[` + strings.Join(many, ",") + `]}`
 	gf := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		mu.Lock()
@@ -57,9 +66,22 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 					return
 				}
 				notFound()
+			case p == "/apis/dashboard.grafana.app/v2/namespaces/default/dashboards/nur-neu":
+				_, _ = w.Write([]byte(`{"kind":"Dashboard","metadata":{"name":"nur-neu"},"spec":{"elements":{"p":{"spec":{"data":{"spec":{"queries":[{"spec":{"query":{"datasource":{"name":"pdh-server-load"}}}}]}}}}}}}`))
+			case strings.HasPrefix(p, "/api/snapshots/"):
+				d, ok := snaps[strings.TrimPrefix(p, "/api/snapshots/")]
+				if !ok {
+					notFound()
+					return
+				}
+				_, _ = w.Write([]byte(`{"meta":{"isSnapshot":true},"dashboard":` + string(d) + `}`))
+			case strings.HasPrefix(p, "/api/library-elements/viele-"):
+				libCalls++
+				_, _ = w.Write([]byte(`{"result":{"model":{}}}`))
 			case p == "/api/dashboards/public-dashboards":
 				_, _ = w.Write([]byte(`{"publicDashboards":[{"accessToken":"tok-ok","dashboardUid":"pdh-betrieb"},{"accessToken":"tok-last","dashboardUid":"kopie-last"},
-					{"accessToken":"tok-person","dashboardUid":"kopie-person"}],"totalCount":3,"page":1,"perPage":1000}`))
+					{"accessToken":"tok-beides","dashboardUid":"pdh-serverauslastung"},{"accessToken":"tok-neu","dashboardUid":"nur-neu"},
+					{"accessToken":"tok-weg","dashboardUid":"geloescht"},{"accessToken":"tok-person","dashboardUid":"kopie-person"}],"totalCount":3,"page":1,"perPage":1000}`))
 			case p == "/api/datasources":
 				_, _ = w.Write([]byte(`[{"id":1,"uid":"pdh-stat"},{"id":2,"uid":"pdh-stat-person"},{"id":3,"uid":"pdh-postgres"},{"id":4,"uid":"pdh-server-load"}]`))
 			case p == "/api/library-elements/lib-last":
@@ -78,7 +100,7 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 			var c struct {
 				Dashboard json.RawMessage `json:"dashboard"`
 			}
-			_ = json.Unmarshal(b, &c)
+			_ = json.NewDecoder(bytes.NewReader(b)).Decode(&c) // wie Grafana: nur der erste Wert
 			key := fmt.Sprintf("neu%d", len(snaps))
 			snaps[key] = c.Dashboard
 			_, _ = w.Write([]byte(`{"key":"` + key + `"}`))
@@ -154,6 +176,7 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 	check("Aufnahme mit Bibliotheks-Panel der Last", persons, "POST", "/grafana/api/snapshots", snapOf("mit-bibliothek", ""), no)
 	check("Aufnahme einer Personen-Kopie", load, "POST", "/grafana/api/snapshots", snapOf("kopie-person", ""), no)
 	check("Aufnahme mit Abfragetext der Last", editor, "POST", "/grafana/api/snapshots", snapOf("eigenes", `"executedQueryString":"SELECT 1 FROM stat_load.minute"`), no)
+	check("Aufnahme mit Anhang", persons, "POST", "/grafana/api/snapshots", snapOf("kopie-last", "")+" x", no)
 	check("Last nie an den fremden Dienst", full, "POST", "/grafana/api/snapshots", strings.Replace(snapOf("kopie-last", ""), `{"name"`, `{"external":true,"name"`, 1), no)
 	loadSnap := create("Aufnahme der Last mit Recht", load, "kopie-last", "")
 	personSnap := create("Aufnahme Personen mit Recht", persons, "kopie-person", "")
@@ -201,6 +224,29 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 	check("öffentlich Last", persons, "POST", "/grafana/api/public/dashboards/tok-last/panels/1/query", "{}", no)
 	check("öffentlich Last mit Recht", load, "POST", "/grafana/api/public/dashboards/tok-last/panels/1/query", "{}", yes)
 	check("öffentlich Personen", load, "GET", "/grafana/api/public/dashboards/tok-person", "", no)
+	check("öffentlich: Lastdashboard mit Personen-Panel", load, "GET", "/grafana/api/public/dashboards/tok-beides", "", no)
+	check("öffentlich: nur über die neue Schnittstelle lesbar", persons, "GET", "/grafana/api/public/dashboards/tok-neu", "", no)
+	check("öffentlich: Dashboard weg", persons, "GET", "/grafana/api/public/dashboards/tok-weg", "", no)
+	check("veröffentlichen: unbekanntes Dashboard", editor, "POST", "/grafana/api/dashboards/uid/geloescht/public-dashboards", `{"isEnabled":true}`, no)
+	check("veröffentlichen: neuer Aufbau", persons, "POST", "/grafana/api/dashboards/uid/nur-neu/public-dashboards", `{"isEnabled":true}`, no)
+	check("sehr viele Bibliotheks-Panels", editor, "POST", "/grafana/api/dashboards/uid/viele/public-dashboards", `{"isEnabled":true}`, no)
+	if libCalls > 100 {
+		t.Errorf("%d Rückfragen für einen Aufruf", libCalls)
+	}
+
+	// Bilder erzeugt Grafana am PDH vorbei: dieselbe Prüfung vorher
+	key := func(p string) string { return "/grafana/render/dashboard/snapshot/" + strings.TrimPrefix(p, "/grafana/api/snapshots/") }
+	check("Bild einer unbedenklichen Aufnahme", editor, "GET", key(plain), "", yes)
+	check("Bild einer Last-Aufnahme", persons, "GET", key(loadSnap), "", no)
+	check("Bild einer Personen-Aufnahme", load, "GET", key(personSnap), "", no)
+	check("Bild einer unbekannten Aufnahme", editor, "GET", key("/grafana/api/snapshots/gibtsnicht"), "", no)
+	check("Bild einer Last-Kopie", persons, "GET", "/grafana/render/d-solo/kopie-last/x?panelId=1", "", no)
+	check("Bild eines unbedenklichen Dashboards", editor, "GET", "/grafana/render/d-solo/eigenes/x?panelId=1", "", yes)
+	check("Bild mit wählbarer Datenquelle", persons, "GET", "/grafana/render/d/waehlbar/x?var-ds=pdh-server-load", "", no)
+	check("Bild einer freien Abfrage", persons, "GET", "/grafana/render/explore?left=x", "", no)
+	check("Bild über öffentliches Dashboard", persons, "GET", "/grafana/render/public-dashboards/tok-last", "", no)
+	check("Bild für Betrachter: ohne Abteilungsgrenze", viewer, "GET", "/grafana/render/d-solo/pdh-betrieb/x", "", no)
+	check("Bild mit allen Rechten", full, "GET", "/grafana/render/explore?left=x", "", yes)
 	check("öffentlich unbekannt", editor, "GET", "/grafana/api/public/dashboards/gibtsnicht", "", no)
 	check("veröffentlichen unbedenklich", editor, "POST", "/grafana/api/dashboards/uid/eigenes/public-dashboards", `{"isEnabled":true}`, yes)
 	check("veröffentlichen Last-Kopie", persons, "POST", "/grafana/api/dashboards/uid/kopie-last/public-dashboards", `{"isEnabled":true}`, no)

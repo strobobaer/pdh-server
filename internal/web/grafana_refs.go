@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
+	"mime/multipart"
+	"net/http"
 	"slices"
 	"strings"
 
@@ -12,8 +15,9 @@ import (
 
 // Welche Datenquellen nennt ein Aufruf an Grafana? Zwei Maßstäbe:
 //   - Datenabfragen (grafanaDsRefs): jede Zeichenkette, die genau Kennung oder Name einer gesperrten Quelle ist.
-//   - Ändernde Aufrufe (grafanaWriteRefs): nur Felder, die eine Datenquelle bezeichnen – ein Ordner oder ein Panel darf
-//     „PDH Personen“ heißen. Steht in so einem Feld ein Platzhalter, zählt wieder jede Zeichenkette.
+//   - Ändernde Aufrufe (grafanaWriteRefs): nur Felder, die eine Datenquelle bezeichnen, samt den Variablen und Eingaben,
+//     auf die sie verweisen können – ein Ordner oder ein Panel darf „PDH Personen“ heißen.
+// Was sich nicht vollständig lesen lässt, geht nicht durch: Grafana liest oft nur den Anfang und nähme etwas anderes als geprüft.
 
 // grafanaDsRef: welche Datenquellen eine Abfrage nennt (nur Kennungen, Namen und Nummern).
 type grafanaDsRef struct {
@@ -22,6 +26,7 @@ type grafanaDsRef struct {
 	person bool     // die personenbezogene Datenquelle (Kennung oder Name) kommt vor
 	load   bool     // die Datenquelle der Serverauslastung kommt vor
 	byID   bool     // Datenquelle über eine Nummer (datasourceId) – nur mit Rückfrage bei Grafana prüfbar
+	varDS  bool     // eine Datenquelle ist ein Platzhalter
 	libs   []string // Bibliotheks-Panels (Kennung): Ihr Inhalt steht nicht im Dashboard
 }
 
@@ -118,14 +123,13 @@ func grafanaDsRefs(body []byte) (grafanaDsRef, bool) {
 // grafanaCollect sammelt die Datenquellen. all: jede Zeichenkette zählt; sonst nur Felder, die eine Datenquelle bezeichnen.
 func grafanaCollect(root any, all bool) grafanaDsRef {
 	var out grafanaDsRef
-	anyPerson, anyLoad, placeholder := false, false, false
 	var walk func(x any, scan bool)
 	walk = func(x any, scan bool) {
 		switch t := x.(type) {
 		case grafanaObj:
 			kind := grafanaFold(t.str("type") + " " + t.str("kind"))
-			// Auswahl einer Datenquelle (Variable, Import-Eingabe) oder einzelne Änderung mit Pfad und Wert (JSON Patch)
-			scan = scan || strings.Contains(kind, "datasource") || (t.get("op") != nil && t.get("path") != nil)
+			// Auswahl einer Datenquelle: Variable, Eingabe beim Import
+			scan = scan || strings.Contains(kind, "datasource")
 			for _, f := range t {
 				k := grafanaFold(f.key)
 				switch k {
@@ -133,9 +137,15 @@ func grafanaCollect(root any, all bool) grafanaDsRef {
 					out.byID = true
 					out.ids = append(out.ids, fmt.Sprint(f.val))
 				case "datasource":
+					variable := func(v any) {
+						s, _ := v.(string)
+						out.varDS = out.varDS || strings.Contains(s, "$") || strings.Contains(s, "[[")
+					}
+					variable(f.val)
 					switch d := f.val.(type) {
 					case grafanaObj:
 						for _, df := range d {
+							variable(df.val)
 							if s, ok := df.val.(string); ok && strings.EqualFold(df.key, "uid") {
 								out.uids = append(out.uids, s)
 							}
@@ -148,72 +158,163 @@ func grafanaCollect(root any, all bool) grafanaDsRef {
 						out.libs = append(out.libs, d.str("uid"))
 					}
 				}
-				if (k == "label" || k == "description") && kind == "datasource " {
-					walk(f.val, false) // Beschriftung einer Import-Eingabe: nur Anzeige
+				if k == "label" || k == "description" {
+					walk(f.val, all) // nur Anzeige
 					continue
 				}
-				walk(f.val, scan || strings.Contains(k, "datasource") || slices.Contains([]string{"inputs", "__inputs", "targetuid", "sourceuid"}, k))
+				walk(f.val, scan || grafanaSourceKey(k))
 			}
 		case []any:
 			for _, e := range t {
 				walk(e, scan)
 			}
 		case string:
-			anyPerson = anyPerson || grafanaIsPersonDS(t)
-			anyLoad = anyLoad || grafanaIsLoadDS(t)
 			if scan {
 				out.person = out.person || grafanaIsPersonDS(t)
 				out.load = out.load || grafanaIsLoadDS(t)
-				placeholder = placeholder || strings.Contains(t, "$") || strings.Contains(t, "[[")
 			}
 		}
 	}
-	walk(root, false)
-	if all || placeholder {
-		out.person, out.load = anyPerson, anyLoad
-	}
+	walk(root, all)
 	return out
 }
 
-// grafanaWriteRefs: Datenquellen in einem ändernden Aufruf. all wie bei grafanaCollect. Was kein JSON ist (Alarmregeln als
-// YAML, hochgeladene Dateien), wird als Text durchsucht; YAML zusätzlich gelesen, weil es Zeichen umschreiben kann.
-func grafanaWriteRefs(body []byte, all bool) grafanaDsRef {
-	if v, ok := grafanaParse(body); ok {
-		return grafanaCollect(v, all)
+// grafanaSourceKey: Felder, die eine Datenquelle bezeichnen oder den Wert für ihren Platzhalter liefern.
+func grafanaSourceKey(folded string) bool {
+	return strings.Contains(folded, "datasource") || slices.Contains([]string{"inputs", "__inputs", "templating", "variables", "targetuid", "sourceuid"}, folded)
+}
+
+// grafanaWriteRefs: Datenquellen in einem ändernden Aufruf (lp: Pfad in Kleinbuchstaben). ok = false: nicht vollständig
+// lesbar. Nur JSON – YAML allein dort, wo Grafana es annimmt; hochgeladene Dateien einzeln.
+func grafanaWriteRefs(method, lp string, body []byte) (grafanaDsRef, bool) {
+	if strings.HasPrefix(lp, "/api/storage/upload") {
+		return grafanaUploadRefs(body)
 	}
-	var out grafanaDsRef
-	text := func(low string) {
-		out.person = out.person || strings.Contains(low, grafanaPersonDS) || strings.Contains(low, strings.ToLower(grafanaPersonDSName))
-		out.load = out.load || strings.Contains(low, grafanaLoadDS) || strings.Contains(low, strings.ToLower(grafanaLoadDSName))
-	}
-	text(string(bytes.ToLower(body)))
-	var walk func(x any)
-	walk = func(x any) {
-		switch t := x.(type) {
-		case map[string]any:
-			for k, v := range t {
-				text(strings.ToLower(k))
-				walk(v)
-			}
-		case map[any]any:
-			for k, v := range t {
-				walk(k)
-				walk(v)
-			}
-		case []any:
-			for _, e := range t {
-				walk(e)
-			}
-		case string:
-			text(strings.ToLower(t))
+	v, ok := grafanaParse(body)
+	if !ok && (strings.HasPrefix(lp, "/apis/") || strings.HasPrefix(lp, "/api/convert/")) {
+		v, ok = grafanaParseYAML(body)
+		switch v.(type) {
+		case grafanaObj, []any:
+		default:
+			ok = false // bloßer Text, z. B. ein Formular
 		}
 	}
-	dec := yaml.NewDecoder(bytes.NewReader(body))
+	if !ok {
+		return grafanaDsRef{}, false
+	}
+	if ops, isList := v.([]any); isList && strings.EqualFold(method, http.MethodPatch) {
+		return grafanaPatchRefs(ops)
+	}
+	// Datenquellen selbst tragen ihre Kennung in Feldern wie „uid“ und „name“
+	return grafanaCollect(v, strings.HasPrefix(lp, "/api/datasources") || strings.HasPrefix(lp, "/apis/") && strings.Contains(strings.SplitN(lp, "/", 4)[2], "datasource")), true
+}
+
+// grafanaPatchRefs: JSON Patch – ob ein Wert eine Datenquelle bezeichnet, sagt der Pfad. Kopieren und Verschieben dorthin
+// ist nicht prüfbar (der Wert steht im gespeicherten Dashboard).
+func grafanaPatchRefs(ops []any) (grafanaDsRef, bool) {
+	var out grafanaDsRef
+	for _, op := range ops {
+		o, ok := op.(grafanaObj)
+		if !ok {
+			return out, false
+		}
+		source, from := false, false
+		for _, f := range o {
+			switch s, _ := f.val.(string); grafanaFold(f.key) {
+			case "path":
+				for _, part := range strings.Split(grafanaFold(s), "/") {
+					source = source || grafanaSourceKey(part)
+				}
+			case "from":
+				from = true
+			}
+		}
+		if source && from {
+			return out, false
+		}
+		refs := grafanaCollect(o, source)
+		out.person, out.load = out.person || refs.person, out.load || refs.load
+	}
+	return out, true
+}
+
+// grafanaUploadRefs: hochgeladene Dateien. Bilder tragen keine Datenquelle; alles andere muss lesbar sein, und jede
+// Zeichenkette zählt.
+func grafanaUploadRefs(body []byte) (grafanaDsRef, bool) {
+	var out grafanaDsRef
+	head, _, ok := bytes.Cut(body, []byte("\r\n"))
+	if !ok || !bytes.HasPrefix(head, []byte("--")) || len(head) < 3 {
+		return out, false
+	}
+	mr := multipart.NewReader(bytes.NewReader(body), string(head[2:]))
+	for {
+		part, err := mr.NextRawPart()
+		if err == io.EOF {
+			return out, true
+		}
+		if err != nil {
+			return out, false
+		}
+		b, err := io.ReadAll(part)
+		if err != nil {
+			return out, false
+		}
+		if strings.HasPrefix(http.DetectContentType(b), "image/") {
+			continue
+		}
+		v, ok := grafanaParse(b)
+		if !ok {
+			v, ok = grafanaParseYAML(b)
+		}
+		if !ok {
+			return out, false
+		}
+		refs := grafanaCollect(v, true)
+		out.person, out.load = out.person || refs.person, out.load || refs.load
+	}
+}
+
+// grafanaParseYAML liest YAML vollständig (alle Dokumente) in denselben Baum wie grafanaParse.
+func grafanaParseYAML(b []byte) (any, bool) {
+	dec := yaml.NewDecoder(bytes.NewReader(b))
+	docs := []any{}
 	for {
 		var v any
-		if err := dec.Decode(&v); err != nil {
-			return out // Ende, oder kein YAML: dann bleibt es bei der Textsuche
+		err := dec.Decode(&v)
+		if err == io.EOF {
+			break
 		}
-		walk(v)
+		if err != nil {
+			return nil, false
+		}
+		docs = append(docs, grafanaFromYAML(v))
 	}
+	if len(docs) == 1 {
+		return docs[0], true
+	}
+	return docs, true
+}
+
+func grafanaFromYAML(x any) any {
+	switch t := x.(type) {
+	case map[string]any:
+		o := grafanaObj{}
+		for k, v := range t {
+			o = append(o, grafanaField{k, grafanaFromYAML(v)})
+		}
+		return o
+	case map[any]any:
+		o := grafanaObj{}
+		for k, v := range t {
+			o = append(o, grafanaField{fmt.Sprint(k), grafanaFromYAML(v)})
+		}
+		return o
+	case []any:
+		l := make([]any, 0, len(t))
+		for _, e := range t {
+			l = append(l, grafanaFromYAML(e))
+		}
+		return l
+	}
+	return x
 }
