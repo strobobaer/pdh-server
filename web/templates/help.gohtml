@@ -3742,14 +3742,17 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <ul>
     <li>Den Code fragt das PDH bei <b>jeder</b> Anmeldung mit Kennwort. „Auf diesem Gerät angemeldet bleiben“ gilt dann nicht.</li>
     <li>Ist die Regel eingeschaltet, gelten <b>ohne</b> Zwei-Faktor nur deine Rechte in deiner eigenen Abteilung. Verwaltung geht dann nicht.</li>
-    <li>Die Anmeldung <b>mit Karte</b> zählt nicht als Zwei-Faktor. Die Anmeldung über Microsoft, Nextcloud oder einen anderen Anbieter (SSO) zählt und gilt 24 Stunden.</li>
+    <li>Die Anmeldung <b>mit Karte</b> zählt nicht als Zwei-Faktor. Die Anmeldung über Microsoft oder einen anderen Anbieter (SSO) zählt und gilt 24 Stunden.</li>
+    <li>Öffnest du das PDH <b>aus Nextcloud</b>, zählt das nicht als Zwei-Faktor: Hast du Zwei-Faktor eingerichtet, fragt das PDH nach dem Code.</li>
+    <li>Musst du dein Kennwort wechseln, gibst du zuerst den Code ein und vergibst danach das neue Kennwort.</li>
+    <li>Wird Zwei-Faktor für dein Konto eingerichtet, abgeschaltet oder zurückgesetzt, bekommst du eine Nachricht. Warst du das nicht, melde dich sofort bei der IT.</li>
     <li>Terminals, App-Geräte und KI-Zugänge zählen nur, wenn sie aus einer Anmeldung mit Zwei-Faktor gekoppelt wurden.</li>
     <li>Die Anmeldung über die Schnittstelle nur mit Kennwort geht für Konten mit Zwei-Faktor nicht.</li>
   </ul>
   <h3>Telefon verloren</h3>
-  <p>Melde dich mit einem Ersatzcode an. Oder eine Person mit dem Recht <b>Benutzer verwalten</b> drückt auf dieser Seite <b>Zurücksetzen</b>. Gibt es nur einen Administrator, führt die IT am Server <code>pdh 2fa-reset BENUTZERNAME</code> aus. Beides wird protokolliert.</p>
+  <p>Melde dich mit einem Ersatzcode an. Oder eine Person mit dem Recht <b>Benutzer verwalten</b> gibt auf dieser Seite das eigene Kennwort oder einen Code aus der eigenen App ein und drückt <b>Zurücksetzen</b>. Gibt es nur einen Administrator, führt die IT am Server <code>pdh 2fa-reset BENUTZERNAME</code> aus. Beides wird protokolliert.</p>
   <h3>Für alle einschalten</h3>
-  <p>Einschalten darf nur, wer das Recht <b>Security</b> hat und selbst mit Zwei-Faktor angemeldet ist. Die Seite zeigt vorher, wie viele Konten Rechte verlieren würden. Das Widget <b>Konten ohne 2FA</b> zeigt den Stand auf der Startseite.</p>
+  <p>Einschalten darf nur ein Administrator mit dem Recht <b>Security</b>, der selbst mit Zwei-Faktor angemeldet ist. Zum <b>Ausschalten</b> fragt das PDH nach deinem Kennwort oder einem Code aus der App. Kommt niemand mehr mit vollen Rechten herein, schaltet die IT die Regel am Server mit <code>pdh 2fa-aus</code> aus. Die Seite zeigt vorher, wie viele Konten Rechte verlieren würden. Das Widget <b>Konten ohne 2FA</b> zeigt den Stand auf der Startseite.</p>
   <h3>App vom Startbildschirm</h3>
   <p>Öffnest du das PDH am Handy als App vom Startbildschirm, bleibst du angemeldet, solange du es benutzt. Nach <b>24 Stunden ohne Benutzung</b> meldest du dich neu an.</p>
   {{template "hb-shots" (dict "Ref" (index $s "zwei-faktor") "Can" $can)}}

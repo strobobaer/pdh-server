@@ -14,17 +14,20 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Neu
 - Zwei-Faktor-Anmeldung mit Microsoft Authenticator: unten links auf den Namen tippen, „Zwei-Faktor-Anmeldung“, QR-Code scannen; dazu 10 Ersatzcodes.
-- Verwaltung → „Zwei-Faktor-Anmeldung“: Regel für alle ein- oder ausschalten (ab Werk aus), Konten ansehen und den zweiten Faktor zurücksetzen; am Server mit „pdh 2fa-reset BENUTZERNAME“.
+- Verwaltung → „Zwei-Faktor-Anmeldung“: Regel für alle ein- oder ausschalten (ab Werk aus), Konten ansehen und den zweiten Faktor zurücksetzen; am Server mit „pdh 2fa-reset BENUTZERNAME“ und „pdh 2fa-aus“.
 - Widget „Konten ohne 2FA“ für die Benutzerverwaltung.
 
 ### Geändert
 - Als App vom Startbildschirm geöffnet, bleibst du angemeldet, solange du das PDH benutzt; nach 24 Stunden ohne Benutzung meldest du dich neu an.
 - Eine Anmeldung über Microsoft, Nextcloud oder einen anderen Anbieter (SSO) gilt 24 Stunden.
+- Muss ein Konto mit Zwei-Faktor sein Kennwort wechseln, kommt zuerst der Code und danach das neue Kennwort.
 
 ### Sicherheit
-- Ist die Regel eingeschaltet, gelten ohne zweiten Faktor nur die Rechte in der eigenen Stammabteilung; Anmeldung mit Karte zählt nicht als zweiter Faktor.
+- Ist die Regel eingeschaltet, gelten ohne zweiten Faktor nur die Rechte in der eigenen Stammabteilung; die Anmeldung mit Karte und das Öffnen aus Nextcloud zählen nicht als zweiter Faktor.
 - Konten mit Zwei-Faktor geben bei jeder Anmeldung mit Kennwort den Code ein; die Anmeldung nur mit Kennwort über die Schnittstelle und am Terminal ist für sie gesperrt.
 - Terminals, App-Geräte und KI-Zugänge zählen nur dann als „mit Zwei-Faktor“, wenn sie aus einer solchen Anmeldung neu gekoppelt wurden.
+- Wird der zweite Faktor eines Kontos eingerichtet, abgeschaltet oder zurückgesetzt, bekommt die Person eine Nachricht.
+- Die Regel ausschalten und den zweiten Faktor anderer zurücksetzen geht nur mit dem eigenen Kennwort oder einem Code; einschalten dürfen nur Administratoren.
 - Der letzte Administrator mit Zwei-Faktor kann bei eingeschalteter Regel weder abschalten noch gesperrt, gelöscht oder herabgestuft werden.
 
 ## [0.82.465] – 2026-12-28

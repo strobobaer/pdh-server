@@ -13,13 +13,19 @@ Zum Entwurf `../specs/2026-12-28-zwei-faktor-design.md` (bindend), samt Nachtrag
 ## Bau
 
 1. **Eine Stelle:** Eine Sitzung ohne zweiten Faktor bekommt eine markierte Rolle (`rbac.Limit`). `Scope` rechnet
-   dann nur Abteilungsrechte, geschnitten mit der Stammabteilung. Positivliste der Bereiche (`rbac/twofa.go`):
-   Neues ohne Eintrag wirkt nicht. Alle Kurzschlüsse `Rolle == admin` greifen für markierte Rollen nicht.
+   dann nur Abteilungsrechte, geschnitten mit der Stammabteilung. Jedes Recht steht in `rbac/twofa.go` als erlaubt
+   oder gesperrt (`TestTwoFactorCoversAllPermissions`); ohne Eintrag wirkt es nicht. Kurzschlüsse `Rolle == admin`,
+   die etwas **erlauben**, greifen für markierte Rollen nicht. Vergleiche, die etwas **einschränken** (Stammabteilung
+   eines Administrators), nehmen die Grundrolle (`rbac.BaseRole`, `Role.Base()`), ebenso SQL mit `roles.key`.
+   Personen und Rollen einer Anfrage lädt nur `twofa_person.go` (`loadPerson`, `roleOf`; Ziele: `loadAccount`),
+   bewacht von `TestPersonsLoadedInOnePlace`.
 2. **Wer ist beschränkt:** Kopf-Middleware liest Cookie und Bearer (Claim `mfa`); Karte und Kennwort ohne Code
    merken die Person in der Anfrage vor; App-Geräte, KI-Zugang und Terminals nach ihrer Spalte `mfa`. Anfragen
    ohne persönliche Sitzung laden Personen immer beschränkt.
 3. `internal/core/totp` (RFC 6238, Testvektoren), Geheimnis verschlüsselt, Ersatzcodes als Prüfsumme, Code nur
-   einmal (`last_step`), Bremse in der Zeile.
+   einmal (`last_step`, `used_steps`), Bremse in der Zeile und je Absender (`totpCheckAt`). Ging die Uhr des Servers
+   vor, entscheidet `used_steps`. Am Spiegel laufen Bremse und benutzte Schritte im Speicher. **Bekannte Grenze:** Ein am
+   Spiegel benutzter Code gilt am aktiven Server in seinem Zeitfenster (höchstens 90 Sekunden) noch einmal.
 4. Migration 536: `user_totp`, `user_totp_backup`, Spalten `mfa`, Schalter (Werk: aus), Schutz des letzten
    Administrators mit 2FA als Datenbank-Auslöser.
 
@@ -28,7 +34,7 @@ Zum Entwurf `../specs/2026-12-28-zwei-faktor-design.md` (bindend), samt Nachtrag
 | Weg | Regel |
 |---|---|
 | Web: Anmeldeseite mit Kennwort | Mit 2FA erst Code, vorher keine Sitzung und kein Token. Ohne 2FA: beschränkte Sitzung. |
-| Web: Pflichtwechsel des Kennworts | wie Anmeldeseite (danach Code) |
+| Web: Pflichtwechsel des Kennworts | erst der Code (oder das Pflicht-Einrichten), dann das neue Kennwort; danach keine zweite Frage |
 | Web: Wartungsseite | Code im selben Formular; ohne gültigen Code keine Sitzung |
 | Schnellanmeldung (Override) mit Kennwort | Code im selben Formular |
 | Schnellanmeldung (Override) mit Karte | beschränkt |
@@ -38,9 +44,10 @@ Zum Entwurf `../specs/2026-12-28-zwei-faktor-design.md` (bindend), samt Nachtrag
 | Schnittstelle `/api/v1/users/login` | Konto mit 2FA: abgewiesen. Sonst beschränktes Token |
 | Bearer/Cookie an `/api/v1` | Claim `mfa` des Tokens; sonst beschränkt |
 | Basic-Anmeldung | gibt es nicht |
-| SSO (Microsoft, OIDC), Start aus Nextcloud | gilt als zweiter Faktor, Sitzung fest 24 h |
+| SSO (Microsoft, OIDC) | gilt als zweiter Faktor, Sitzung fest 24 h |
+| Start aus Nextcloud | kein zweiter Faktor: mit 2FA Code nachfragen, sonst beschränkt; kein frischer Nachweis |
 | Karte (Anmeldeseite, Leitstand, Messmittel, Betriebsmittel, Terminal) | beschränkt |
-| Leitstand: Name gewählt, Fertigmelde-Token, Kurzsitzung | beschränkt |
+| Leitstand: Name gewählt, Fertigmelde-Token (auf jedem Pfad), Kurzsitzung | beschränkt |
 | Gast: Meldeseite (`/e/`), Leitstand ohne Anmeldung | keine Person, unverändert |
 | Terminal: Kennwort am Gerät | Konto mit 2FA: abgewiesen (Karte nehmen); beschränkt |
 | Terminal: PDH-Sitzung der Kartenperson | beschränkt |
@@ -52,7 +59,8 @@ Zum Entwurf `../specs/2026-12-28-zwei-faktor-design.md` (bindend), samt Nachtrag
 | Web-Push | keine Anmeldung |
 | pgAdmin, Terminal zum Host, Grafana | aus der laufenden Web-Sitzung (Rechte beschränkt) |
 | Mail-Brücke, MQTT, Datennetz, ESPPDH, Verbund/Spiegel, Verzeichnis-Schlüssel (domainctl) | Maschinenschlüssel ohne Person – unverändert |
-| Kommandozeile `pdh 2fa-reset` | nur direkt am Server |
+| Messenger | beschränkt, auch in Funktionen, die nur die Benutzer-ID bekommen |
+| Kommandozeile `pdh 2fa-reset`, `pdh 2fa-aus` | nur direkt am Server; ohne Nachricht an die Person (Protokoll) |
 
 ## Installierte Web-App
 

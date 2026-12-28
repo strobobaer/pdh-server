@@ -505,10 +505,13 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 
 22. **Zwei-Faktor-Anmeldung** (Entwurf `2026-12-28-zwei-faktor-design.md`, „gleich bauen“ 28.12.): TOTP (Microsoft Authenticator),
     mindestens ein Administrator Pflicht, ohne 2FA nur Rechte der Stammabteilung (Schalter ab Werk aus), SSO 24 h. Mit 0.82.466
-    gebaut (Migration 536, `twofa*.go`, `core/totp`, `rbac/twofa.go`); offen Browserprüfung. Dauerregeln: Wer die Rolle einer
-    handelnden Person selbst aus Token oder Datenbank nimmt, führt sie durch `limitRole`/`limitUser`; Vergleiche mit
-    `users.RoleAdmin` für das Konto (nicht den Handelnden) über `Role.Base()`; neue Anmelde- oder Kopplungswege legen
-    fest, ob sie als „mit zweitem Faktor“ zählen (`tfaFull`/`tfaLimit`).
+    gebaut (Migration 536, `twofa*.go`, `core/totp`, `rbac/twofa.go`); offen Browserprüfung. Dauerregeln: Personen einer
+    Anfrage nur über `loadPerson`/`roleOf` laden, das verwaltete oder sich anmeldende Konto über `loadAccount`
+    (`twofa_person.go`, Wächter `TestPersonsLoadedInOnePlace`). Vergleiche mit „admin“, die etwas **einschränken**, und SQL
+    mit `roles.key` nehmen die Grundrolle (`Role.Base()`, `rbac.BaseRole`); solche, die etwas erlauben, bleiben streng.
+    Jedes neue Recht in `rbac/twofa.go` als erlaubt oder gesperrt einordnen. Codes nur über `totpCheckAt` prüfen. Neue
+    Anmelde- oder Kopplungswege legen fest, ob sie als „mit zweitem Faktor“ zählen (`tfaFull`/`tfaLimit`); der Start aus
+    Nextcloud zählt nicht.
     **Danach gleich (bestätigt 28.12.):** Passkeys mit Face ID auf iOS (auch Fingerabdruck, Windows Hello): einrichten nach
     Anmeldung mit Code, zählt als zweiter Faktor, Abfrage bei fälliger Neuanmeldung.
 

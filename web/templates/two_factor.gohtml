@@ -16,7 +16,8 @@
 .tfa code{user-select:all;overflow-wrap:anywhere}
 .tfa table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
 .tfa th,.tfa td{text-align:left;padding:var(--sp-1) var(--sp-2);border-bottom:1px solid var(--border);overflow-wrap:anywhere}
-.tfa td form{margin:0}
+.tfa td form{margin:0;align-items:center}
+.tfa .tfa-proof{width:11em}
 </style>
 <div class="tfa">
   <h1><i class="ti ti-device-mobile-check"></i> {{t "Zwei-Faktor-Anmeldung"}}</h1>
@@ -72,9 +73,11 @@
     <p>{{if .SwitchOn}}<b>{{t "Eingeschaltet."}}</b>{{else}}<b>{{t "Ausgeschaltet."}}</b>{{end}} {{t "Eingeschaltet gelten ohne Zwei-Faktor nur die Rechte in der eigenen Stammabteilung."}}</p>
     <p>{{t "Konten ohne Zwei-Faktor: %d" .Without}} · {{t "davon würden Rechte verlieren: %d" .Losing}}</p>
     <p class="tfa-note">{{t "Terminals, App-Geräte und KI-Zugänge gelten erst nach neuem Koppeln aus einer Anmeldung mit Zwei-Faktor als „mit“."}}</p>
-    {{if .MaySwitch}}
+    {{if and .MaySwitch .AdminOnly}}<p class="tfa-note">{{t "Einschalten dürfen nur Administratoren."}}</p>
+    {{else if .MaySwitch}}
     <form method="post" action="/zwei-faktor/schalter" data-pdh-confirm="{{if .SwitchOn}}{{t "Die Regel wirklich ausschalten?"}}{{else}}{{t "Die Regel wirklich einschalten?"}}{{end}}">
       <input type="hidden" name="on" value="{{if .SwitchOn}}0{{else}}1{{end}}">
+      {{if and .SwitchOn .NeedPassword}}<label>{{t "Kennwort oder Code aus der App"}}<input class="form-input" type="password" name="proof" required autocomplete="off"></label>{{end}}
       <button class="btn btn-primary" type="submit">{{if .SwitchOn}}{{t "Ausschalten"}}{{else}}{{t "Einschalten"}}{{end}}</button>
     </form>
     {{else}}<p class="tfa-note">{{t "Dafür musst du selbst mit Zwei-Faktor angemeldet sein."}}</p>{{end}}
@@ -84,12 +87,13 @@
   {{if .ShowAccounts}}
   <section class="card">
     <h2>{{t "Konten"}}</h2>
+    {{if .NeedPassword}}<p class="tfa-note">{{t "Zum Zurücksetzen dein eigenes Kennwort oder einen Code aus deiner App eingeben."}}</p>{{end}}
     <table>
       <thead><tr><th>{{t "Name"}}</th><th>{{t "Benutzername"}}</th><th>{{t "Zwei-Faktor"}}</th><th></th></tr></thead>
       <tbody>{{range .Accounts}}<tr>
         <td>{{.Name}}</td><td>{{.Login}}</td>
         <td>{{if .Active2FA}}{{t "eingerichtet"}}{{else if .Lose}}{{t "fehlt – verliert Rechte"}}{{else}}{{t "fehlt"}}{{end}}</td>
-        <td>{{if .CanReset}}<form method="post" action="/zwei-faktor/zuruecksetzen/{{.ID}}" data-pdh-confirm="{{t "Zwei-Faktor von %s zurücksetzen? Die Person wird überall abgemeldet." .Name}}"><button class="btn btn-small" type="submit">{{t "Zurücksetzen"}}</button></form>{{end}}</td>
+        <td>{{if .CanReset}}<form method="post" action="/zwei-faktor/zuruecksetzen/{{.ID}}" data-pdh-confirm="{{t "Zwei-Faktor von %s zurücksetzen? Die Person wird überall abgemeldet." .Name}}">{{if $.NeedPassword}}<input class="form-input tfa-proof" type="password" name="proof" required autocomplete="off" placeholder="{{t "Kennwort oder Code"}}" aria-label="{{t "Kennwort oder Code aus der App"}}">{{end}}<button class="btn btn-small" type="submit">{{t "Zurücksetzen"}}</button></form>{{end}}</td>
       </tr>{{end}}</tbody>
     </table>
   </section>
