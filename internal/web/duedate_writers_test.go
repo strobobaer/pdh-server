@@ -32,6 +32,7 @@ func TestDueDateWriters(t *testing.T) {
 		"internal/modules/tickets/tickets.go":          {3, "Service.workday: Apply; Handler prüfen mit Hand (updateDueDateHand: Datum und Merker gemeinsam)"},
 		"internal/web/duedate_web.go":                  {1, "moveDueDay: Handverschiebung nach Prüfung (Kalender, Zurücksetzen)"},
 		"internal/web/gauges_job.go":                   {1, "Kalibrieraufgaben folgen der Frist des Messmittels (Paket 2)"},
+		"internal/web/tooling_job.go":                  {1, "Apply nach dem Anlegen"},
 		"internal/web/mcp_work.go":                     {2, "Hand vor der Transaktion"},
 		"internal/web/planner_maint.go":                {1, "Hand vor dem Speichern; ein unveränderter Tag wird nicht geschrieben"},
 	}

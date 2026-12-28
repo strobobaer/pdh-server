@@ -194,6 +194,7 @@ type ChangeInput struct {
 	StorageID      string // Lagerort des ausgebauten Werkzeugs; leer = sein bisheriger
 	FaultID        string
 	Note           string
+	Values         Values // Laufleistung des ausgebauten Werkzeugs (usage.go)
 }
 
 // ChangeResult: was gebucht wurde.
@@ -253,7 +254,13 @@ func Change(ctx context.Context, tx pgx.Tx, in ChangeInput) (ChangeResult, error
 		}
 	}
 	if out := items[res.OutItem]; out != nil {
+		if err := endValues(ctx, tx, res.OutUse, at, in.Values, in.By); err != nil {
+			return res, err
+		}
 		if err := unmount(ctx, tx, out, res.OutUse, at, in); err != nil {
+			return res, err
+		}
+		if err := closeTask(ctx, tx, res.OutUse, "Werkzeug gewechselt."); err != nil {
 			return res, err
 		}
 	}
@@ -272,6 +279,9 @@ func Change(ctx context.Context, tx pgx.Tx, in ChangeInput) (ChangeResult, error
 		before := *it
 		it.Status, it.LastInfra = InUse, res.InfraID
 		if err := it.step(ctx, tx, before, event{action: "mount", use: res.InUse, at: at, by: in.By, note: noteIn(res.OutUse, in.Note)}); err != nil {
+			return res, err
+		}
+		if err := RefreshDue(ctx, tx, `u.id = $1::uuid`, res.InUse); err != nil {
 			return res, err
 		}
 	}
@@ -558,11 +568,17 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) error {
 	switch last.Action {
 	case "mount":
 		_, err = tx.Exec(ctx, `UPDATE tooling_uses SET voided_at = NOW() WHERE id = $1::uuid`, last.UseID)
+		if err == nil {
+			err = closeTask(ctx, tx, last.UseID, "Einbau zurückgenommen.")
+		}
 	case "unmount":
 		_, err = tx.Exec(ctx, `UPDATE tooling_uses SET ended_at = NULL, ended_by = NULL, end_note = '', unplanned = false, reason_id = NULL, fault_id = NULL
 			WHERE id = $1::uuid`, last.UseID)
 		if errors.Is(taken(err), ErrStale) {
 			return refuse("An der Einsatzstelle ist inzwischen ein anderes Werkzeug eingebaut. Bitte zuerst dessen Einbau zurücknehmen.")
+		}
+		if err == nil {
+			err = reopenTask(ctx, tx, last.UseID)
 		}
 	}
 	if err != nil {
@@ -572,6 +588,9 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) error {
 		return err
 	}
 	if err := it.save(ctx, tx, in.By); err != nil {
+		return err
+	}
+	if err := RefreshDue(ctx, tx, `u.item_id = $1::uuid`, it.id); err != nil {
 		return err
 	}
 	_, err = tx.Exec(ctx, `UPDATE tooling_events SET undone_at = NOW(), undone_by = NULLIF($2, '')::uuid, undo_note = $3 WHERE id = $1::uuid`,
@@ -590,6 +609,7 @@ type NewItem struct {
 	Status                                                                  string    // Stock (Vorgabe) oder Waiting
 	PlaceID                                                                 string    // schon eingebaut
 	Since                                                                   time.Time // eingebaut seit
+	StartValue                                                              *float64  // bisherige Laufleistung in der Haupteinheit der Art
 }
 
 // Create legt ein Werkzeug an; mit PlaceID ist es schon eingebaut.
@@ -630,6 +650,16 @@ func Create(ctx context.Context, tx pgx.Tx, in NewItem) (string, error) {
 	if _, err := tx.Exec(ctx, `INSERT INTO tooling_events (item_id, action, happened_at, recorded_by, status_after, storage_node_id)
 		VALUES ($1::uuid, 'create', NOW(), NULLIF($2, '')::uuid, $3, NULLIF($4, '')::uuid)`, id, in.By, in.Status, in.StorageID); err != nil {
 		return "", err
+	}
+	if in.StartValue != nil {
+		tag, err := tx.Exec(ctx, `INSERT INTO tooling_item_units (item_id, unit_id, start_value)
+			SELECT $1::uuid, unit_id, $3 FROM tooling_kind_units WHERE kind_id = $2::uuid AND main`, id, in.KindID, *in.StartValue)
+		if err != nil {
+			return "", err
+		}
+		if tag.RowsAffected() == 0 {
+			return "", refuse("Diese Art hat keine Einheit für die Laufleistung. Bitte unter „Arten und Gründe“ eine wählen.")
+		}
 	}
 	if in.PlaceID != "" {
 		_, err = Change(ctx, tx, ChangeInput{PlaceID: in.PlaceID, In: id, At: in.Since, By: in.By})
