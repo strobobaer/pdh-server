@@ -501,6 +501,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Drucker. Dauerregeln: Go und Zeichenfläche rechnen gleich um (`document/testdata/reformat.json`); mitgelieferte Vorlagen
     legt nur `document.EnsureShipped` an (Merker `forms.shipped.*`); was zum Ausfüllen angeboten wird, entscheidet nur `formFillable` (`forms_fill.go`);
     eine Ableitung merkt sich das Format ihrer Basis (`Overlay.BaseFormat`, fehlt = A4 hoch).
+    Freigeben im Designer und Schalter „Vier-Augen-Prinzip“ (`forms.four_eyes`, Vorgabe an) mit 0.82.476 gebaut, keine Migration;
+    offen Browserprüfung. Dauerregel: Aus dem Entwurf freigeben nur über `Store.SubmitRelease` mit dem Stand aus `DraftStamp`
+    („edited“ allein genügt nicht: bei Ableitungen ändert auch die Basis den Inhalt); den Stand immer vor der wirksamen Fassung lesen.
 
 20. **Lageplan-Auswahl** (Entwurf `2026-12-27-lageplan-design.md`, bestätigt 27.12.): Stufe 1 mit 0.82.459 gebaut
     (Migration 532, `siteplan_*.go`, `pdh-siteplan*.js`); offen Browserprüfung (Zeichnen, Touch, kompakte Auswahl, Widget).
