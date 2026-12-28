@@ -216,6 +216,10 @@ func TestDirectoryPDHDeactivationWins(t *testing.T) {
 			if got := e.row(id); !strings.Contains(got, "|f|f||") {
 				t.Errorf("%s %s: %s", way, kind, got)
 			}
+			// auch über die Schnittstelle steht die Übernahme im Verlauf
+			if n := e.id(`SELECT count(*)::text FROM record_history WHERE ref_type = 'user' AND ref_id = $1::uuid AND message LIKE 'Sperre aus domainctl im PDH übernommen%'`, id); n != "1" {
+				t.Errorf("%s %s: Verlauf %s", way, kind, n)
+			}
 			if code, out := e.call("PATCH", "/benutzer/"+id, `{"gesperrt":false}`, e.brief(id)["stand"].(string)); code != http.StatusForbidden {
 				t.Errorf("%s %s: domainctl hebt auf: %d %v", way, kind, code, out)
 			}

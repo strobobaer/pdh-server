@@ -5388,9 +5388,7 @@ func (h *Handler) UserDeactivateWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	h.apiAcc.forget(id)
 	if locked {
-		h.addHistory(r.Context(), "user", id, "update", "active", "gesperrt", "gesperrt",
-			"Sperre aus domainctl im PDH übernommen: domainctl kann sie nicht mehr aufheben", getUser(r).ID)
-		ncSyncSoon()
+		h.directoryKeptHistory(r.Context(), id, getUser(r).ID)
 	}
 	w.Header().Set("Content-Type", "text/html")
 	fmt.Fprintf(w, `<tr id="user-row-%s" style="opacity:.5">

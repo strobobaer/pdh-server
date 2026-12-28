@@ -517,3 +517,17 @@ func loadStatDirectory(h *Handler, ctx context.Context, uid string, _ WidgetInst
 	}
 	return statData{Value: fmt.Sprint(copies), Sub: sub, Color: "blue", URL: "/admin/domainctl"}, nil
 }
+
+// directoryKeptHistory: Eine Deaktivierung im PDH hat die Sperre aus domainctl übernommen. Nur wenn das auch
+// gelungen ist (Sperre leer, Konto inaktiv) – bei der Schnittstelle wird nach dem Schreiben geprüft.
+func (h *Handler) directoryKeptHistory(ctx context.Context, id, by string) {
+	if h.db != nil {
+		var done bool
+		if err := h.db.QueryRow(ctx, `SELECT NOT active AND directory_lock = '' FROM users WHERE id = $1::uuid`, id).Scan(&done); err != nil || !done {
+			return
+		}
+	}
+	h.addHistory(ctx, "user", id, "update", "active", "gesperrt", "gesperrt",
+		"Sperre aus domainctl im PDH übernommen: domainctl kann sie nicht mehr aufheben", by)
+	ncSyncSoon()
+}
