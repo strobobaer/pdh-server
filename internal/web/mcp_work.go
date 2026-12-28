@@ -1,12 +1,10 @@
 package web
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"net/http"
 	"slices"
@@ -14,7 +12,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/assignees"
@@ -114,24 +111,41 @@ func (h *Handler) mcpWorkOpen(r *http.Request, a mcpArgs) (kind, id string, p ap
 func (h *Handler) mcpWorkMayEdit(r *http.Request, kind, id string) bool {
 	u := getUser(r)
 	role := string(u.Role)
-	if h.hasPermRec(r, completionKinds[kind].EditPerm, kind, id) {
+	ref := mcpScopeRef(kind)
+	if h.hasPermRec(r, completionKinds[kind].EditPerm, ref, id) {
 		return true
 	}
-	return h.recordInvolved(r.Context(), u.ID, kind, id) &&
-		!(h.gateSubject(u.ID, role) && h.adminHomeRecordBlocked(r.Context(), u.ID, role, kind, id))
+	return h.recordInvolved(r.Context(), u.ID, ref, id) &&
+		!(h.gateSubject(u.ID, role) && h.adminHomeRecordBlocked(r.Context(), u.ID, role, ref, id))
 }
 
+// mcpScopeRef: Bezugsart eines Vorgangs (maintenance → maintenance_task).
+func mcpScopeRef(kind string) string {
+	if w, ok := myWorkKind[kind]; ok {
+		return w.scopeRef
+	}
+	return kind
+}
+
+// mcpPendingTable: Merkliste „Material“ (Reservierungen) der Vorgangsart.
+func mcpPendingTable(kind string) string { return mcpScopeRef(kind) + "_pending_parts" }
+
 // mcpWorkStand: Prüfwert über alles, was get_record zu einem Vorgang zeigt (Felder,
-// Maßnahmen, Kommentare, Zuständige).
+// Maßnahmen, Kommentare, Zuständige) samt reserviertem Material und Checkliste.
 func (h *Handler) mcpWorkStand(ctx context.Context, kind, id string) (string, error) {
 	return mcpWorkStandOn(ctx, h.db, kind, id)
 }
 
 func mcpWorkStandOn(ctx context.Context, db assignees.Q, kind, id string) (string, error) {
-	am := actionModules[kind]
+	ref := mcpScopeRef(kind) // „maintenance“ heißt bei Maßnahmen, Kommentaren und Merkliste maintenance_task
+	am := actionModules[ref]
 	q := `SELECT md5(to_jsonb(r)::text
-		|| COALESCE((SELECT string_agg(to_jsonb(x)::text, '|' ORDER BY x.id) FROM ` + am.ActionsTable + ` x WHERE x.` + am.FK + ` = r.id), '')`
-	if cm, ok := commentModules[kind]; ok {
+		|| COALESCE((SELECT string_agg(to_jsonb(x)::text, '|' ORDER BY x.id) FROM ` + am.ActionsTable + ` x WHERE x.` + am.FK + ` = r.id), '')
+		|| COALESCE((SELECT string_agg(to_jsonb(m)::text, '|' ORDER BY m.id) FROM ` + mcpPendingTable(kind) + ` m WHERE m.` + am.FK + ` = r.id), '')`
+	if kind == "maintenance" { // Checkliste: jeder gespeicherte Punkt ändert den Stand
+		q += ` || COALESCE((SELECT string_agg(s.id::text || ':' || s.version, '|' ORDER BY s.id) FROM maintenance_task_steps s WHERE s.task_id = r.id), '')`
+	}
+	if cm, ok := commentModules[ref]; ok {
 		q += ` || COALESCE((SELECT string_agg(to_jsonb(c)::text, '|' ORDER BY c.id) FROM ` + cm.CommentsTable + ` c WHERE c.` + cm.FK + ` = r.id), '')`
 	}
 	var sum string
@@ -524,6 +538,10 @@ func (h *Handler) mcpWorkCreate(r *http.Request, raw json.RawMessage) (string, e
 var mcpConfirmDue = map[string]any{"type": "boolean",
 	"description": "Fälligkeit trotz freiem Tag setzen – nur nach ausdrücklicher Bestätigung der Person"}
 
+// mcpUseReserved: Zustimmung zum Verbrauch des reservierten Materials beim Abschließen.
+var mcpUseReserved = map[string]any{"type": "boolean",
+	"description": "reserviertes Material (get_record) als verbraucht buchen – nur, wenn die Person die Teile gehört und zugestimmt hat"}
+
 // mcpFreeDay: die Rückfrage als Fehlertext mit dem Weg, sie zu beantworten.
 func mcpFreeDay(err error) error {
 	return fmt.Errorf("%w Bitte die Person fragen: anderes Datum nehmen oder mit confirm_due=true trotzdem setzen. Nichts geändert.", err)
@@ -833,96 +851,6 @@ func (h *Handler) mcpWorkAction(r *http.Request, raw json.RawMessage) (string, e
 
 // ── Abschließen und wieder öffnen ───────────────────────────
 
-// mcpRecorder: nimmt die Antwort des Abschluss-Assistenten entgegen.
-type mcpRecorder struct {
-	code   int
-	body   bytes.Buffer
-	header http.Header
-}
-
-func (m *mcpRecorder) Header() http.Header         { return m.header }
-func (m *mcpRecorder) WriteHeader(code int)        { m.code = code }
-func (m *mcpRecorder) Write(b []byte) (int, error) { return m.body.Write(b) }
-
-func (h *Handler) mcpWorkFinish(r *http.Request, raw json.RawMessage) (string, error) {
-	a, err := mcpParseArgs(raw)
-	if err != nil {
-		return "", err
-	}
-	kind, id, p, err := h.mcpWorkOpen(r, a)
-	if err != nil {
-		return "", err
-	}
-	mu := mcpWorkLock(kind, id)
-	mu.Lock()
-	defer mu.Unlock()
-	ctx := r.Context()
-	if p.Closed {
-		return "", errors.New("Der Vorgang ist bereits abgeschlossen oder archiviert.")
-	}
-	if !p.Finish {
-		return "", errors.New("Keine Berechtigung, diesen Vorgang abzuschließen.")
-	}
-	if err := h.mcpCheckStand(ctx, a, kind, id); err != nil {
-		return "", err
-	}
-	comment, err := mcpWorkText(a.Str("comment"), appTextMax, "Kommentar")
-	if err != nil {
-		return "", err
-	}
-	cause, err := mcpWorkText(a.Str("root_cause"), appTextMax, "Ursache")
-	if err != nil {
-		return "", err
-	}
-	body, err := json.Marshal(completionRequest{Finish: true, Comment: comment, RootCause: cause, NoParts: a.Bool("no_parts"),
-		Minutes: a.Int("minutes", 0, 0, mcpWorkMaxMinutes), DowntimeMin: a.Int("downtime_minutes", 0, 0, completionDowntimeMaxMin)})
-	if err != nil {
-		return "", err
-	}
-	// Derselbe Weg wie der Assistent im Web: Prüfungen, Zeitbuchung, Abschluss.
-	rc := chi.NewRouteContext()
-	rc.URLParams.Add("type", kind)
-	rc.URLParams.Add("id", id)
-	req := r.Clone(context.WithValue(ctx, chi.RouteCtxKey, rc))
-	req.Method = http.MethodPost
-	req.Body = io.NopCloser(bytes.NewReader(body))
-	rec := &mcpRecorder{code: http.StatusOK, header: http.Header{}}
-	h.CompletionWeb(rec, req)
-	var res struct {
-		Success bool   `json:"success"`
-		Closed  bool   `json:"closed"`
-		Error   string `json:"error"`
-		Message string `json:"message"`
-		Warning string `json:"warning"`
-	}
-	if err := json.Unmarshal(rec.body.Bytes(), &res); err != nil || rec.code >= 300 || !res.Success {
-		if res.Error == "" {
-			res.Error = "Abschließen fehlgeschlagen."
-		}
-		return "", errors.New(res.Error + " (Angaben: comment, root_cause, no_parts, minutes)")
-	}
-	text := strings.TrimSpace(res.Message + " " + res.Warning)
-	extra := map[string]any{"closed": res.Closed}
-	if res.Warning != "" {
-		extra["warning"] = res.Warning
-	}
-	if !res.Closed {
-		// „success“ heißt hier nur: Zeit und Kommentar sind gespeichert, der Vorgang ist noch offen. Kein Fehler,
-		// damit der neue Stand mitkommt und die Zeit beim nächsten Versuch nicht noch einmal gebucht wird.
-		mcpAddRef(r, kind+":"+id)
-		extra["ok"] = false
-		if text == "" {
-			text = "Gespeichert, aber noch nicht abgeschlossen."
-		}
-		return h.mcpWorkResultWith(ctx, kind, id, text+" (Der Vorgang ist weiter offen. Arbeitszeit und Kommentar sind gespeichert – beim nächsten Versuch minutes: 0 angeben.)", extra)
-	}
-	h.mcpWorkHistory(r, kind, id, "Abgeschlossen")
-	if text == "" {
-		text = "Abgeschlossen."
-	}
-	return h.mcpWorkResultWith(ctx, kind, id, text, extra)
-}
-
 func (h *Handler) mcpWorkReopen(r *http.Request, raw json.RawMessage) (string, error) {
 	a, err := mcpParseArgs(raw)
 	if err != nil {
@@ -1011,6 +939,7 @@ func init() {
 		"Nur bei closed=true ist der Vorgang abgeschlossen; warning immer an die Person weitergeben.",
 		map[string]any{"type": typ, "id": id, "stand": stand, "comment": str("was gemacht wurde"), "root_cause": str("Ursache"),
 			"no_parts":         map[string]any{"type": "boolean", "description": "kein Material verwendet (nur wenn die Person das sagt)"},
+			"use_reserved":     mcpUseReserved,
 			"minutes":          map[string]any{"type": "integer", "description": "Arbeitszeit in Minuten; 0 wenn schon gebucht"},
 			"downtime_minutes": map[string]any{"type": "integer", "description": "nur Störung: Stillstand in Minuten"}},
 		[]string{"type", "id", "stand", "comment"}, (*Handler).mcpWorkFinish)
