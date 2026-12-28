@@ -72,6 +72,10 @@ type mcpTool struct {
 	Write bool
 	// WritePerm: Recht des KI-Zugangs für dieses Schreibwerkzeug; leer = mcp.write.
 	WritePerm string
+	// Area: Bereich mit eigenem Schalter (mcp_areas.go); aus = nicht sichtbar, Aufruf nennt den Schalter.
+	Area string
+	// NeedID: request_id ist Pflicht (Material und Zeit).
+	NeedID bool
 	// RateClass: "read" (Standard), "write" (Standard bei Write) oder "external"
 	// (Fremddatenbank; eigener Takt, im Protokoll).
 	RateClass string
@@ -216,7 +220,10 @@ func (h *Handler) mcpVisible(r *http.Request, tok mcpToken, t mcpTool) bool {
 	if t.rateClass() == mcpRateExternal && !h.hasPerm(r, permMCPReadExternal) {
 		return false
 	}
-	return t.Needs == nil || t.Needs(h, r)
+	if t.Needs != nil && !t.Needs(h, r) {
+		return false
+	}
+	return t.Area == "" || h.mcpAreaOn(r.Context(), t.Area)
 }
 
 // mcpToolSchema: Eingabeschema samt request_id bei schreibenden Werkzeugen.
@@ -239,6 +246,10 @@ func (t mcpTool) inputSchema() map[string]any {
 			props["request_id"] = map[string]any{"type": "string", "maxLength": mcpRequestIDMax,
 				"description": "Kennung des Auftrags (frei gewählt, bei jedem Aufruf empfohlen, für jeden neuen Auftrag eine neue). Eine Kennung gilt je Werkzeug nur einmal: Derselbe erfolgreiche Auftrag liefert innerhalb von 24 Stunden das erste Ergebnis, statt noch einmal zu schreiben – so schadet ein erneutes Senden nach einem Verbindungsabbruch nicht. War der Auftrag nicht erfolgreich oder ist sein Ausgang unklar, läuft er mit derselben Kennung nie noch einmal. Ohne Kennung läuft jeder Aufruf neu."}
 		}
+	}
+	if t.NeedID {
+		req, _ := schema["required"].([]string)
+		schema["required"] = append(append([]string{}, req...), "request_id")
 	}
 	schema["properties"] = props
 	return schema
@@ -347,6 +358,9 @@ func (h *Handler) mcpCallTool(r *http.Request, tok mcpToken, t mcpTool, args jso
 		reqID = mcpRequestID(args)
 		if utf8.RuneCountInString(reqID) > mcpRequestIDMax {
 			return fmt.Sprintf("request_id zu lang – höchstens %d Zeichen.", mcpRequestIDMax), true
+		}
+		if t.NeedID && reqID == "" {
+			return "Bitte eine neue request_id mitgeben – ohne sie könnte ein wiederholter Aufruf doppelt buchen. Nichts geändert.", true
 		}
 	}
 

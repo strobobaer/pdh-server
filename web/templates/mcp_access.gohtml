@@ -20,6 +20,7 @@
 .mcp-diff th,.mcp-diff td{text-align:left;vertical-align:top;white-space:pre-line;overflow-wrap:anywhere;padding:var(--sp-1)}
 .mcp-name{flex:1 1 240px;min-width:0;display:flex;flex-direction:column}
 .mcp-name span{font-size:var(--fs-sm);color:var(--muted);overflow-wrap:anywhere}
+.mcp-name .mcp-warn{color:var(--text);background:var(--warn-soft);border-radius:var(--r-s);padding:var(--sp-1) var(--sp-2);margin-top:var(--sp-1)}
 .mcp-off{opacity:.6}
 .mcp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--sp-3)}
 .mcp-log-row{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);align-items:baseline;padding:var(--sp-2) 0;border-bottom:1px solid var(--border);font-size:var(--fs-sm)}
@@ -147,6 +148,25 @@
   {{end}}
 
   {{if .IsAdmin}}
+  {{if .Show "bereiche"}}
+  <section class="card" id="mcp-areas">
+    <div class="card-title"><span><i class="ti ti-toggle-right"></i> {{t "Bereiche"}}</span></div>
+    <p class="mcp-note">{{t "Diese Bereiche sind ab Werk ausgeschaltet. Eingeschaltet gelten sie für alle Zugänge „Anlegen und ändern“, immer mit den Rechten der Person. Ausschalten wirkt sofort; wartende Vorschläge des Bereichs verfallen."}}</p>
+    {{range .Areas}}
+    <div class="mcp-row" data-area="{{.Key}}">
+      <i class="ti {{.Icon}}" aria-hidden="true"></i>
+      <div class="mcp-name"><b>{{t .Label}}: {{if .On}}{{t "Eingeschaltet"}}{{else}}{{t "Ausgeschaltet"}}{{end}}</b>
+        <span>{{t .Text}}</span>
+        {{if .Note}}<span class="mcp-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t .Note}}</span>{{end}}</div>
+      <form method="post" action="/mcp-zugang/bereich"{{if and .Note (not .On)}} data-pdh-confirm="{{t .Note}}"{{end}}>
+        <input type="hidden" name="area" value="{{.Key}}">
+        {{if .On}}<button type="submit" class="btn btn-small" aria-label="{{t "Ausschalten"}}: {{t .Label}}"><i class="ti ti-player-stop"></i> {{t "Ausschalten"}}</button>
+        {{else}}<input type="hidden" name="on" value="1"><button type="submit" class="btn btn-small" aria-label="{{t "Einschalten"}}: {{t .Label}}"><i class="ti ti-player-play"></i> {{t "Einschalten"}}</button>{{end}}
+      </form>
+    </div>
+    {{end}}
+  </section>
+  {{end}}
   {{if .Show "alle"}}
   <section class="card">
     <div class="card-title"><span><i class="ti ti-users"></i> {{t "Alle Zugangsschlüssel"}}</span></div>

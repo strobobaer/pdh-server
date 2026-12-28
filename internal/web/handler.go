@@ -872,6 +872,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/mcp-zugang", h.MCPTokenCreateWeb)
 	r.Post("/mcp-zugang/{id}/revoke", h.MCPTokenRevokeWeb)
 	r.Post("/mcp-zugang/verbinden", h.MCPConnectWeb)                      // „Mit Claude verbinden“ (mcp_oauth.go)
+	r.Post("/mcp-zugang/bereich", h.MCPAreaSwitchWeb)                    // Schalter Wartung, Material, Zeiten
 	r.Post("/mcp-zugang/connector", h.MCPConnectorSwitchWeb)              // Schalter „Verbindung von außen erlauben“
 	r.Post("/mcp-zugang/loeschen/{id}", h.MCPDeleteDecideWeb)             // Löschantrag bestätigen oder ablehnen (mcp_delete.go)
 	r.Post("/mcp-zugang/aenderung/{id}/zuruecknehmen", h.MCPSetupUndoWeb) // KI-Änderung zurücknehmen: Recht der Seite (mcp_setup_changes.go)

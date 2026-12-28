@@ -5,6 +5,8 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -186,4 +188,72 @@ func TestKIRestReservedMaterial(t *testing.T) {
 	// ohne Reservierung passt use_reserved nicht
 	id = k.fault("Ohne Material")
 	k.fails("work_finish", map[string]any{"type": "fault", "id": id, "stand": k.stand("fault", id), "comment": "Nichts nötig", "root_cause": "x", "minutes": 5, "use_reserved": true}, "kein Material reserviert")
+}
+
+// area schaltet einen Bereich ein; am Testende wieder aus.
+func (k *kiEnv) area(keys ...string) {
+	k.t.Helper()
+	for _, a := range keys {
+		k.exec(`INSERT INTO app_settings (key, value) VALUES ($1, '1') ON CONFLICT (key) DO UPDATE SET value = '1'`, mcpAreaKeyPrefix+a)
+	}
+	k.t.Cleanup(func() {
+		_, _ = k.pool.Exec(context.Background(), `DELETE FROM app_settings WHERE key LIKE 'mcp.area.%'`)
+	})
+}
+
+// tools: Namen der Werkzeuge, die ein Schlüssel sieht.
+func (k *kiEnv) tools(key string) string {
+	k.t.Helper()
+	mcpResetRate()
+	return mcpCall(k.h, key, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`).Body.String()
+}
+
+// TestKIRestAreaSwitches: ab Werk aus, der Aufruf nennt den Schalter, umschalten darf nur die Verwaltung.
+func TestKIRestAreaSwitches(t *testing.T) {
+	k := newKIEnv(t, "admin")
+	k.exec(`DELETE FROM app_settings WHERE key LIKE 'mcp.area.%'`)
+	mcpTestRegister(t, mcpTool{Name: "zz_area_probe", Description: "Probe", Write: true, WritePerm: permMCPMaint, Area: mcpAreaMaint, NeedID: true,
+		Schema: map[string]any{"type": "object", "properties": map[string]any{}},
+		Run: func(*Handler, *http.Request, json.RawMessage) (string, error) { return `{"ok":true}`, nil }})
+
+	if strings.Contains(k.tools(k.key), "zz_area_probe") {
+		t.Fatal("ausgeschalteter Bereich steht in der Werkzeugliste")
+	}
+	k.fails("zz_area_probe", map[string]any{"request_id": "a1"}, "Der Bereich „Wartung“ ist für den KI-Zugang ausgeschaltet")
+
+	post := func(uid, area, on string, origin bool) int {
+		u, err := k.h.userByID(k.ctx, uid)
+		k.must(err)
+		req := httptest.NewRequest("POST", "/mcp-zugang/bereich", strings.NewReader("area="+area+"&on="+on))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if origin {
+			req.Header.Set("Sec-Fetch-Site", "cross-site")
+		}
+		rec := httptest.NewRecorder()
+		k.h.MCPAreaSwitchWeb(rec, req.WithContext(context.WithValue(req.Context(), "user", u)))
+		return rec.Code
+	}
+	fremd := k.person("ki-ohne", "technician")
+	if c := post(fremd, "maintenance", "1", false); c != 403 {
+		t.Fatalf("ohne mcp.admin: %d", c)
+	}
+	if c := post(k.me, "maintenance", "1", true); c != 403 {
+		t.Fatalf("fremde Seite: %d", c)
+	}
+	if c := post(k.me, "alles", "1", false); c != 403 {
+		t.Fatalf("unbekannter Bereich: %d", c)
+	}
+	k.area() // räumt auf
+	if c := post(k.me, "maintenance", "1", false); c != 303 || !k.h.mcpAreaOn(k.ctx, "maintenance") || k.h.mcpAreaOn(k.ctx, "time") {
+		t.Fatalf("einschalten: %d", c)
+	}
+	if !strings.Contains(k.tools(k.key), "zz_area_probe") {
+		t.Fatal("eingeschalteter Bereich fehlt in der Werkzeugliste")
+	}
+	k.fails("zz_area_probe", map[string]any{}, "request_id")
+	k.ok("zz_area_probe", map[string]any{"request_id": "a2"})
+	if c := post(k.me, "maintenance", "", false); c != 303 || k.h.mcpAreaOn(k.ctx, "maintenance") {
+		t.Fatalf("ausschalten: %d", c)
+	}
+	k.fails("zz_area_probe", map[string]any{"request_id": "a3"}, "ausgeschaltet")
 }

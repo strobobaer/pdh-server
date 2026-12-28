@@ -350,6 +350,9 @@ func (h *Handler) mcpDispatch(r *http.Request, tok mcpToken, req mcpRequest) (an
 			if known && t.Write && (t.Needs == nil || t.Needs(h, r)) && !h.mcpScopeAllows(r, tok, t) {
 				return mcpToolResult("Dieses Werkzeug ändert Daten und braucht „lesen und schreiben“ (Schlüssel) bzw. „Anlegen und ändern“ (Verbindung) sowie das passende Recht in der Gruppe „KI-Zugang“.", true), nil
 			}
+			if known && t.Area != "" && !h.mcpAreaOn(r.Context(), t.Area) && (t.Needs == nil || t.Needs(h, r)) && h.mcpScopeAllows(r, tok, t) {
+				return mcpToolResult(mcpAreaOff(t.Area), true), nil
+			}
 			return nil, &mcpError{Code: -32602, Message: "Unbekanntes Werkzeug: " + p.Name}
 		}
 		args := p.Arguments

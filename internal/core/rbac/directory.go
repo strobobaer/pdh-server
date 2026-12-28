@@ -55,7 +55,7 @@ var directorySafeKeys = directoryKeySet(`
 	m365.templates.manage
 	mailin.review
 	maintenance.complete maintenance.edit maintenance.reopen maintenance.view
-	mcp.connect mcp.read_external mcp.use mcp.work mcp.write
+	mcp.connect mcp.maintenance mcp.read_external mcp.stock mcp.time mcp.use mcp.work mcp.write
 	messenger.report messenger.use messenger.view
 	ms.approve ms.edit ms.manage ms.view
 	printers.use

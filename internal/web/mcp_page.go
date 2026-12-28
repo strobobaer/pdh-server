@@ -15,7 +15,7 @@ import (
 )
 
 // mcpSections: Abschnitte der Seite (?bereich=).
-var mcpSections = map[string]bool{"verbinden": true, "zugaenge": true, "schluessel": true, "alle": true, "protokoll": true, "loeschen": true, "aenderungen": true}
+var mcpSections = map[string]bool{"verbinden": true, "zugaenge": true, "schluessel": true, "alle": true, "protokoll": true, "loeschen": true, "aenderungen": true, "bereiche": true}
 
 // mcpConnView: Karte „Mit Claude verbinden“.
 type mcpConnView struct {
@@ -36,7 +36,7 @@ func (d MCPAccessData) Show(name string) bool {
 		return d.Section == name
 	}
 	switch name {
-	case "loeschen", "aenderungen": // Löschanträge und KI-Änderungen: nur im neuen Rahmen
+	case "loeschen", "aenderungen", "bereiche": // Löschanträge, KI-Änderungen und Bereiche: nur im neuen Rahmen
 		return false
 	case "verbinden":
 		return d.Section == "verbinden"
@@ -57,7 +57,7 @@ func (h *Handler) mcpPageState(r *http.Request, d *MCPAccessData) {
 	default:
 		d.Section = "zugaenge"
 	}
-	if (d.Section == "alle" || d.Section == "protokoll") && !d.IsAdmin {
+	if (d.Section == "alle" || d.Section == "protokoll" || d.Section == "bereiche") && !d.IsAdmin {
 		d.Section = "zugaenge"
 	}
 	if id := strings.ToLower(q.Get("zugang")); id != "" {
@@ -74,6 +74,9 @@ func (h *Handler) mcpPageState(r *http.Request, d *MCPAccessData) {
 		}
 	}
 	ctx := r.Context()
+	if d.IsAdmin && d.Section == "bereiche" {
+		d.Areas = h.mcpAreaList(ctx)
+	}
 	c := &d.Conn
 	c.CanConnect = h.hasPerm(r, permMCPUse) && h.hasPerm(r, permMCPConnect)
 	if h.db == nil {
@@ -147,6 +150,7 @@ func buildMCPTree(d *MCPAccessData, lang string) treeView {
 	}
 	if d.IsAdmin {
 		groups = append(groups, areaGroup{ID: "g:admin", Name: l("Verwaltung"), Icon: "ti-users", Leaves: []treeLeaf{
+			leaf("bereiche", l("Bereiche"), "/mcp-zugang?bereich=bereiche", "ti-toggle-right"),
 			leaf("alle", l("Alle Zugänge"), "/mcp-zugang?bereich=alle", "ti-users"),
 			leaf("protokoll", l("Protokoll"), "/mcp-zugang?bereich=protokoll", "ti-history"),
 		}})
@@ -173,6 +177,8 @@ func (h *Handler) mcpPageActs(r *http.Request, d *MCPAccessData) pageActs {
 		{Key: "mcp-deletes", Label: l("Löschanträge"), Icon: "ti-trash", Href: "/mcp-zugang?bereich=loeschen", Count: d.DeletesOpen},
 		{Key: "mcp-changes", Label: l("KI-Änderungen"), Icon: "ti-arrow-back-up", Href: setupChangesPath},
 		{Key: "mcp-proposals", Label: l("KI-Vorschläge"), Icon: "ti-sparkles", Href: "/ki-vorschlaege", Count: d.Proposals},
+		areaGate(b.Lang, ribbonItem{Key: "mcp-areas", Label: l("Bereiche"), Icon: "ti-toggle-right", Href: "/mcp-zugang?bereich=bereiche"},
+			areaAct(b.Lang, d.IsAdmin, l("KI-Zugang (MCP) verwalten"))),
 		areaGate(b.Lang, ribbonItem{Key: "mcp-log", Label: l("Protokoll"), Icon: "ti-history", Href: "/mcp-zugang?bereich=protokoll"},
 			areaAct(b.Lang, d.IsAdmin, l("KI-Zugang (MCP) verwalten"))),
 	}

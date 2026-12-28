@@ -60,6 +60,7 @@ var limitedAllowed = map[string]bool{
 	"legal.admin": true, "legal.edit": true, "legal.view": true, "leitstand.admin": true, "leitstand.manage": true,
 	"leitstand.upload": true, "maintenance.admin": true, "maintenance.complete": true, "maintenance.edit": true,
 	"maintenance.reopen": true, "maintenance.view": true, "mcp.connect": true, "mcp.use": true, "mcp.work": true,
+	"mcp.maintenance": true, "mcp.stock": true, "mcp.time": true,
 	"mcp.write": true, "messenger.report": true, "messenger.use": true, "messenger.view": true,
 	"ms.admin": true, "ms.approve": true, "ms.edit": true, "ms.manage": true, "ms.view": true,
 	"printers.manage": true, "printers.use": true, "procurement.admin": true, "procurement.contracts": true,
