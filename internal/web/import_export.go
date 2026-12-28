@@ -115,7 +115,7 @@ var exportKindFields = map[string][]string{
 	"efficio": {"run_minutes", "interval_minutes", "value_mode", "file_days", "retention_days", "file_prefix", "time_format", "time_base", "decimal_comma", "has_header", "encoding",
 		"target", "drive_id", "drive_folder", "ftp_host", "ftp_port", "ftp_username", "ftp_password", "ftp_folder", "ftp_tls", "sftp_auth", "sftp_key", "sftp_host_key", "filter_infra_ids", "filter_meter_keys"},
 	// Tägliche Datei der Fahrzeuge für das Energiemanagement: export_fuhrpark.go
-	"fuhrpark": {"retention_days", "file_prefix", "time_format", "time_base", "decimal_comma", "has_header", "encoding", fleetDeptField,
+	"fuhrpark": {"retention_days", "file_prefix", "time_format", "time_base", "decimal_comma", "has_header", "encoding", fleetDeptField, fleetTypeField,
 		"target", "drive_id", "drive_folder", "ftp_host", "ftp_port", "ftp_username", "ftp_password", "ftp_folder", "ftp_tls", "sftp_auth", "sftp_key", "sftp_host_key"},
 }
 
@@ -184,7 +184,8 @@ type ConnectionsPageData struct {
 	EfficioChoices []int
 	EfficioInfra   string       // Anlagen-ID → Pfad als JSON (Anlagenfilter im Formular)
 	FleetDepts     []KindOption // Abteilungen für „Nur Abteilung“ (Fuhrpark)
-	FleetAll       bool         // darf den Fuhrpark-Export für alle Abteilungen einrichten
+	FleetTypes     []fleetTypeChoice
+	FleetAll       bool // darf den Fuhrpark-Export für alle Abteilungen einrichten
 	Notice         string
 }
 
@@ -264,6 +265,7 @@ func (h *Handler) connectionsPage(w http.ResponseWriter, r *http.Request, direct
 			data.EfficioDrives = h.efficioDriveOptions(r.Context())
 			data.EfficioDefault, data.EfficioChoices = energie.DefaultSettings(), energie.MinuteChoices
 			data.EfficioInfra = h.efficioInfraJSON(r.Context(), conns)
+			data.FleetTypes = fleetTypeChoices()
 			data.FleetDepts, data.FleetAll = h.fleetDeptOptions(r, fleetStoredDepts(conns))
 			if st := h.energyStore(); st != nil {
 				data.EfficioDefault, _ = st.Settings(r.Context())
@@ -335,6 +337,8 @@ func buildConnectionConfig(r *http.Request, kind string, fields []string) map[st
 		normalizeMssqlRouteFields(config)
 	case "mysql":
 		normalizeRouteFields(config)
+	case fleetKind:
+		normalizeFleetTypes(config)
 	}
 	return config
 }
@@ -489,6 +493,9 @@ func (h *Handler) editConnection(w http.ResponseWriter, r *http.Request, directi
 	_ = json.Unmarshal(storedBytes, &stored)
 	config = keepStoredSecrets(config, stored, fields)
 	keepStoredRoute(config, stored, kind, r.Form)
+	if _, sent := r.Form["f_"+fleetKind+"_"+fleetTypeField]; kind == fleetKind && !sent { // Seite aus der Zeit vor der Auswahl
+		config[fleetTypeField] = stored[fleetTypeField]
+	}
 	if err := validateConnRoute(kind, config); err != nil {
 		if r.FormValue("return_to") == "detail" {
 			http.Redirect(w, r, connectionBackPath(direction, id, "overview", "", err.Error()), http.StatusSeeOther)

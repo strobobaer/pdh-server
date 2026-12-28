@@ -434,7 +434,7 @@ func mcpIOConnections(h *Handler, r *http.Request, args json.RawMessage) (string
 		case v.Richtung == "export" && v.Art == efficioKind:
 			v.Hinweis = "Efficio-Ausgabe der Energiedaten – Felder kommen von den Messstellen, nicht über io_mappings_create"
 		case v.Richtung == "export" && v.Art == fleetKind:
-			v.Hinweis = "Tagesdatei des Fuhrparks – Zeilen kommen von den Fahrzeugen, nicht über io_mappings_create"
+			v.Hinweis = "Tagesdatei der Betriebsmittel – Zeilen kommen von den Geräten und Fahrzeugen, nicht über io_mappings_create"
 		}
 		list = append(list, v)
 	}

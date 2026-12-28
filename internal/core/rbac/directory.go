@@ -55,7 +55,7 @@ var directorySafeKeys = directoryKeySet(`
 	m365.templates.manage
 	mailin.review
 	maintenance.complete maintenance.edit maintenance.reopen maintenance.view
-	mcp.connect mcp.read_external mcp.use mcp.work mcp.write
+	mcp.connect mcp.maintenance mcp.read_external mcp.stock mcp.time mcp.use mcp.work mcp.write
 	messenger.report messenger.use messenger.view
 	ms.approve ms.edit ms.manage ms.view
 	printers.use
@@ -122,7 +122,7 @@ var directoryProtectedKeys = directoryKeySet(`
 	setup.admin
 	shifts.admin
 	sync.admin sync.edit sync.run
-	system.admin_home_switch system.backup system.certs system.certs_admin system.cleanup system.cloudflare system.defaults system.directory_sync system.file_mirror system.file_mirror_admin system.load_manage system.load_view system.logs system.maintenance_abort system.maintenance_window system.manage_roles system.manage_users system.network system.network_admin system.nextcloud_drives system.nextcloud_drives_write system.nextcloud_sync system.omada system.os_update system.override system.pgadmin_sso system.security system.server_config system.service_update system.service_update_run system.snmp system.snmp_admin system.ssh system.sso system.tree_order system.ui_defaults system.unifi
+	system.admin_home_switch system.attachments_cleanup system.backup system.certs system.certs_admin system.cleanup system.cloudflare system.defaults system.directory_sync system.file_mirror system.file_mirror_admin system.load_manage system.load_view system.logs system.maintenance_abort system.maintenance_window system.manage_roles system.manage_users system.network system.network_admin system.nextcloud_drives system.nextcloud_drives_write system.nextcloud_sync system.omada system.os_update system.override system.pgadmin_sso system.security system.server_config system.service_update system.service_update_run system.snmp system.snmp_admin system.ssh system.sso system.tree_order system.ui_defaults system.unifi
 	tasks.admin
 	tickets.admin
 	timetracking.admin

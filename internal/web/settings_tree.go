@@ -182,6 +182,7 @@ var settingsGroups = []settingsGroupDef{
 		srvLeaf("system", "Update-Agent & Sicherungsordner", "ti-refresh", nil),
 		navLeaf("backup"),
 		navLeaf("cleanup"),
+		navLeaf("attachments-cleanup"),
 		navLeaf("support"),
 	}},
 	{"g:auslastung", "Serverauslastung", "ti-activity", []settingsLeafDef{

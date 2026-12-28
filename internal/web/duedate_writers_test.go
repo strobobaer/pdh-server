@@ -34,6 +34,7 @@ func TestDueDateWriters(t *testing.T) {
 		"internal/web/gauges_job.go":                   {1, "Kalibrieraufgaben folgen der Frist des Messmittels (Paket 2)"},
 		"internal/web/tooling_job.go":                  {1, "Apply nach dem Anlegen"},
 		"internal/web/mcp_work.go":                     {2, "Hand vor der Transaktion"},
+		"internal/web/mcp_maint.go":                    {1, "Hand vor der Transaktion, Merker in derselben"},
 		"internal/web/planner_maint.go":                {1, "Hand vor dem Speichern; ein unveränderter Tag wird nicht geschrieben"},
 	}
 	found := map[string]int{}

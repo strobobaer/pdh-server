@@ -3,6 +3,7 @@ package web
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"pdh/internal/modules/energie"
@@ -25,6 +26,32 @@ func TestFleetConfig(t *testing.T) {
 	} {
 		if _, err := fleetConfig("", cfg, nil); err == nil {
 			t.Errorf("%s: nicht abgewiesen", name)
+		}
+	}
+}
+
+func TestFleetTypes(t *testing.T) {
+	for in, want := range map[string]string{"": "vehicle,trailer", "hose,vehicle": "vehicle,hose", "building": "building", " trailer ": "trailer"} {
+		got, err := fleetTypes(map[string]string{fleetTypeField: in})
+		if err != nil || strings.Join(got, ",") != want {
+			t.Errorf("%q: %v %v", in, got, err)
+		}
+	}
+	for _, in := range []string{"-", "line", "vehicle,line", "vehicle,,hose", "vehicle,vehicle2"} {
+		if _, err := fleetConfig("", map[string]string{fleetTypeField: in}, nil); err == nil {
+			t.Errorf("%q angenommen", in)
+		}
+	}
+	// die Vorgabe steht leer in der Einrichtung, wie bei Exporten aus der Zeit vor der Auswahl
+	for in, want := range map[string]string{"trailer,vehicle": "", "": "", "hose,vehicle": "vehicle,hose", "-": "-"} {
+		cfg := map[string]string{fleetTypeField: in}
+		if normalizeFleetTypes(cfg); cfg[fleetTypeField] != want {
+			t.Errorf("%q gespeichert als %q", in, cfg[fleetTypeField])
+		}
+	}
+	for _, c := range fleetTypeChoices() {
+		if infraTypeGroup(c.Key) == "machines" {
+			t.Errorf("Maschine %s zur Wahl", c.Key)
 		}
 	}
 }
