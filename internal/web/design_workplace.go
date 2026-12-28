@@ -101,6 +101,10 @@ type designDocRow struct {
 type designFlow struct {
 	Rev                                             int
 	State, Fingerprint, PreviewURL, ReturnNote, Why string
+	Stamp                                           string // Entwurf: Stand für „Freigeben“ (DraftStamp)
+	CanDirect                                       bool   // Entwurf: einreichen und freigeben in einem Schritt
+	WhyDirect                                       string // sonst der Grund (übersetzt)
+	Settings                                        bool   // nur das Vier-Augen-Prinzip sperrt, und die Person darf es umstellen
 	docRevFlags
 }
 
@@ -121,11 +125,19 @@ func (h *Handler) designFlowFor(r *http.Request, doc *document.Document) *design
 	// Die Aktionen laufen über /documents: ohne Leserecht dort gibt es das Dokument nicht.
 	if !h.formsHas(r, permFormsView, doc) {
 		f.Why = tr(lang, "Dir fehlt das Recht „Formulare lesen und verwenden“.")
+		f.WhyDirect = f.Why
 		return f
 	}
 	f.ReturnNote = rev.ReturnNote // Freitext: nur mit Leserecht
 	f.docRevFlags = h.docRevFlags(r, doc, rev)
 	f.PreviewURL = "/documents/" + doc.ID + "/revisions/" + strconv.Itoa(rev.Rev) + "/preview.pdf"
+	if rev.State == document.StateDraft {
+		f.Stamp = h.draftStamp(r.Context(), h.db, rev)
+		why := h.draftReleaseDenied(r, doc, rev)
+		f.CanDirect, f.WhyDirect, f.Settings = why == "", tr(lang, why), h.fourEyesLink(r, why)
+	} else {
+		f.Settings = h.fourEyesLink(r, f.WhyRelease)
+	}
 	switch {
 	case rev.State == document.StateDraft && !f.CanSubmit:
 		_, why := h.docCan(r, doc, dactEdit)
@@ -295,6 +307,9 @@ func (h *Handler) DesignWorkplace(w http.ResponseWriter, r *http.Request) {
 			}
 			if !document.IsLabel(document.Kind(doc.Kind)) && doc.Kind != string(document.KindSlide) {
 				c.Revisions = "/documents/" + doc.ID // Revisionen, Prüfen und Freigeben
+			}
+			if c.Revisions != "" { // freigegeben wird mit „Formulare freigeben“, nicht mit „Design: freigeben“
+				c.CanRelease, _ = h.docCan(r, doc, dactRelease)
 			}
 			if d.NewFrame {
 				c.Flow = h.designFlowFor(r, doc)
@@ -518,29 +533,32 @@ func designPageActs(b *BaseData, d *designPageData, detail bool) pageActs {
 	return acts
 }
 
-// designFlowItems: die Tasten der Gruppe „Freigabe“. Freigeben und Zurückgeben springen zum Formular in der Mitte (Stand
-// bzw. Grund); ohne Recht sind sie grau mit Grund.
+// designFlowItems: die Tasten der Gruppe „Freigabe“. Freigeben und Zurückgeben lösen das Formular in der Mitte aus (es trägt
+// Stand und Rückfrage bzw. den Grund; ohne Grund springt der Browser ins leere Feld); ohne Recht sind sie grau mit Grund.
 func designFlowItems(b *BaseData, sel *designDocRow) []ribbonItem {
 	l := func(s string) string { return tr(b.Lang, s) }
 	var out []ribbonItem
 	if f := sel.Flow; f != nil {
 		post := "/documents/" + sel.ID + "/revisions/" + strconv.Itoa(f.Rev) + "/"
-		item := func(can bool, it ribbonItem) {
+		item := func(can bool, it ribbonItem, why string) {
 			if !can {
-				it = ribbonItem{Key: it.Key, Label: it.Label, Icon: it.Icon, Why: f.Why}
+				it = ribbonItem{Key: it.Key, Label: it.Label, Icon: it.Icon, Why: why}
 			}
 			out = append(out, it)
 		}
 		switch f.State {
 		case document.StateDraft:
-			item(f.CanSubmit, ribbonItem{Key: "design-submit", Label: l("Zur Prüfung"), Icon: "ti-send", Post: post + "submit?back=design"})
+			item(f.CanSubmit, ribbonItem{Key: "design-submit", Label: l("Zur Prüfung"), Icon: "ti-send", Post: post + "submit?back=design"}, f.Why)
+			item(f.CanDirect, ribbonItem{Key: "design-release", Label: l("Freigeben"), Icon: "ti-check", Action: "form-submit", Arg: "dw-release",
+				Tip: l("Reicht den gespeicherten Entwurf ein und gibt ihn gleich frei")}, f.WhyDirect)
 			if f.Rev > 1 {
 				item(f.CanDelete, ribbonItem{Key: "design-delete-draft", Label: l("Entwurf löschen"), Icon: "ti-trash", Post: post + "delete?back=design",
-					Confirm: l("Diesen Entwurf wirklich löschen?")})
+					Confirm: l("Diesen Entwurf wirklich löschen?")}, f.Why)
 			}
 		case document.StateReview:
-			item(f.CanRelease, ribbonItem{Key: "design-release", Label: l("Freigeben"), Icon: "ti-check", Href: "#dw-release"})
-			item(f.CanReturn, ribbonItem{Key: "design-return", Label: l("Zurückgeben"), Icon: "ti-arrow-back-up", Href: "#dw-return"})
+			item(f.CanRelease, ribbonItem{Key: "design-release", Label: l("Freigeben"), Icon: "ti-check", Action: "form-submit", Arg: "dw-release"}, f.Why)
+			item(f.CanReturn, ribbonItem{Key: "design-return", Label: l("Zurückgeben"), Icon: "ti-arrow-back-up", Action: "form-submit", Arg: "dw-return",
+				Tip: l("Zuerst in der Mitte den Grund eintragen")}, f.Why)
 		}
 	}
 	return append(out, ribbonItem{Key: "design-revisions", Label: l("Revisionen"), Icon: "ti-versions", Href: sel.Revisions, Tip: l("Revisionen, Prüfen und Freigeben")})

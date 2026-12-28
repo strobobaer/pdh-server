@@ -322,7 +322,7 @@ func (c *copilotEnergy) energyRowInput(row *proposalRow, m *energie.Meter, plann
 	if !m.Virtual() {
 		return in, meterSaveMessage(energie.ErrNotCalc)
 	}
-	if !c.CanEdit(m.ID) {
+	if !c.CanEdit(m.ID) || !c.CanView(m.ID) { // „bisher“ zeigt auch geplante Fassungen: ohne Ansehen kein Vorschlag
 		return in, errMeterEditDenied
 	}
 	day, err := time.Parse("2006-01-02", row.ValidFrom)
@@ -460,7 +460,7 @@ func (c *copilotEnergy) apply(ctx context.Context, h *Handler, p *mappingProposa
 	}
 	for _, r := range p.Rows { // die Messstellen eines Vorschlags ändern sich nicht mehr
 		if _, ok := canEdit[r.MeterID]; !ok && r.StandMeter != "" {
-			canEdit[r.MeterID] = c.CanEdit(r.MeterID)
+			canEdit[r.MeterID] = c.CanEdit(r.MeterID) && c.CanView(r.MeterID)
 		}
 	}
 
@@ -483,6 +483,7 @@ func (c *copilotEnergy) apply(ctx context.Context, h *Handler, p *mappingProposa
 	}
 	c = &copilotEnergy{store: c.store.WithTx(tx), CanWrite: c.CanWrite,
 		CanEdit: func(id string) bool { return canEdit[id] },
+		CanView: func(id string) bool { return canEdit[id] },
 		Meters:  func() ([]energie.Meter, error) { return meters, nil }}
 	stands := func() ([]energie.Stand, error) {
 		in := make([]energie.VersionInput, len(p.Rows))

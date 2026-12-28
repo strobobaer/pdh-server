@@ -156,3 +156,24 @@ func TestScanWidgetWiring(t *testing.T) {
 		t.Error("pdh-scan.js: Vorlagen-Syntax oder Kommentar-Route")
 	}
 }
+
+// „Scannen“ im Menüband: für angemeldete Personen, nicht am Terminal; ohne BarcodeDetector (iPhone, iPad) liest jsQR.
+func TestRibbonScan(t *testing.T) {
+	d := frameData(t, nil)
+	if !hasAction(group(tab(d.Ribbon, "start"), "Scannen"), "scan") {
+		t.Error("Scannen fehlt im Band Start")
+	}
+	d = frameData(t, func(b *BaseData) { b.IsSystemUser = true })
+	if hasAction(group(tab(d.Ribbon, "start"), "Scannen"), "scan") {
+		t.Error("Scannen steht am Terminal")
+	}
+	if !strings.Contains(uiFile(t, "pdh-frame.js"), "'scan': function") {
+		t.Error("Aktion „scan“ fehlt in pdh-frame.js")
+	}
+	if !strings.Contains(uiFile(t, "pdh-viewer.js"), "PDH_BOOT.jsqrURL") {
+		t.Error("jsQR wird nicht geladen")
+	}
+	if out := renderFrameForTest(t, "server_config", frameData(t, nil)); !strings.Contains(strings.ReplaceAll(out, `\/`, "/"), vendorURL("jsqr/jsQR.js")) {
+		t.Error("Adresse von jsQR fehlt im Datenblock")
+	}
+}

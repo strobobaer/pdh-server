@@ -4,6 +4,7 @@
 {{define "ui-head"}}<script id="pdh-boot" type="application/json">{{dict
     "version" appVersion
     "sortableURL" (vendorURL "sortablejs/Sortable.min.js")
+    "jsqrURL" (vendorURL "jsqr/jsQR.js")
     "fonts" .Look.FontsMap
     "isSystemUser" .IsSystemUser
     "isOverride" (or .IsOverrideSession .IsBoardVisit)
@@ -151,6 +152,18 @@
       "Ohne Zuständigen" (t "Ohne Zuständigen")
       " · Doppelklick öffnet" (t " · Doppelklick öffnet")
       "Abbrechen" (t "Abbrechen")
+      "Code scannen" (t "Code scannen")
+      "Foto aufnehmen" (t "Foto aufnehmen")
+      "Kein Code erkannt. Nummer unter dem Code eintippen:" (t "Kein Code erkannt. Nummer unter dem Code eintippen:")
+      "Kein QR-Code erkannt. Strichcodes kann dieser Browser nicht lesen – Nummer unter dem Code eintippen:" (t "Kein QR-Code erkannt. Strichcodes kann dieser Browser nicht lesen – Nummer unter dem Code eintippen:")
+      "Dieser Browser kann keine Codes lesen. Nummer unter dem Code eintippen:" (t "Dieser Browser kann keine Codes lesen. Nummer unter dem Code eintippen:")
+      "Nummer unter dem Code eintippen:" (t "Nummer unter dem Code eintippen:")
+      "Nummer eintippen" (t "Nummer eintippen")
+      "Kamera startet …" (t "Kamera startet …")
+      "QR-Code oder Barcode in den Rahmen halten" (t "QR-Code oder Barcode in den Rahmen halten")
+      "QR-Code in den Rahmen halten" (t "QR-Code in den Rahmen halten")
+      "Die Kamera ist nicht freigegeben. Erlaube sie in den Einstellungen des Browsers oder nimm ein Foto vom Code auf." (t "Die Kamera ist nicht freigegeben. Erlaube sie in den Einstellungen des Browsers oder nimm ein Foto vom Code auf.")
+      "Auf iPhone und iPad: das PDH in Safari öffnen, auf „Teilen“ tippen (je nach Version zuerst auf „…“), dann „Zum Home-Bildschirm“ und „Hinzufügen“ wählen. Das PDH startet danach wie eine App." (t "Auf iPhone und iPad: das PDH in Safari öffnen, auf „Teilen“ tippen (je nach Version zuerst auf „…“), dann „Zum Home-Bildschirm“ und „Hinzufügen“ wählen. Das PDH startet danach wie eine App.")
       "Noch nichts geöffnet" (t "Noch nichts geöffnet")
       "Schließen" (t "Schließen")
       "Alle schließen" (t "Alle schließen")

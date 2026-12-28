@@ -219,6 +219,12 @@ func TestEnergyCopilotRights(t *testing.T) {
 	if _, err := d.exec(ctx, "propose_energy", raw); err != nil || c.Proposal.Rows[0].Problem != errMeterEditDenied {
 		t.Errorf("ohne Recht an der Messstelle: %+v %v", c.Proposal, err)
 	}
+	// Bearbeiten ohne Ansehen: kein Vorschlag, denn „bisher“ würde eine geplante Formel verraten
+	c.CanEdit = func(string) bool { return true }
+	c.CanView = func(id string) bool { return id != e.v }
+	if _, err := d.exec(ctx, "propose_energy", raw); err != nil || c.Proposal.Rows[0].Valid || c.Proposal.Rows[0].Problem != errMeterEditDenied {
+		t.Errorf("ohne Ansehen der Messstelle: %+v %v", c.Proposal, err)
+	}
 	// Vorschlag einer anderen Person
 	if _, err := e.h.loadProposal(ctx, p.ID, e.a); err == nil {
 		t.Error("fremder Vorschlag lesbar")
