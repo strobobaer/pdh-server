@@ -86,8 +86,19 @@
     if (!q) return;
     e.preventDefault();
     var el = e.detail.requestConfig && e.detail.requestConfig.elt || e.detail.elt;
+    var cfg = e.detail.requestConfig || {}, etc = e.detail.etc || {};
     ask(q).then(function (answer) {
-      if (!answer) return;
+      if (!answer) {
+        // wer die Anzeige schon verändert hat (gezogene Raute im Zeitplan), nimmt das zurück
+        document.dispatchEvent(new CustomEvent('pdh:free-day-cancel', { detail: { path: cfg.path || '' } }));
+        return;
+      }
+      // htmx.ajax ohne Auslöser (elt = body): kein Klick, der die Anfrage wiederholt – selbst noch einmal senden
+      if (el === document.body) {
+        var headers = {}; headers[ANSWER] = answer;
+        W.htmx.ajax(cfg.verb, cfg.path, { target: cfg.target, swap: etc.swapOverride, values: cfg.unfilteredParameters, headers: headers });
+        return;
+      }
       answers.set(el, answer);
       if (el.tagName === 'FORM' && el.requestSubmit) el.requestSubmit(); else W.htmx.trigger(el, 'click');
     });

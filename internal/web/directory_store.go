@@ -663,15 +663,24 @@ func (h *Handler) directoryUnlinkUser(ctx context.Context, id string) (dirUser, 
 			out = u
 			return nil
 		}
-		if _, err := tx.Exec(ctx, `DELETE FROM directory_links WHERE user_id = $1::uuid`, u.ID); err != nil {
-			return err
-		}
-		if err := directoryHistory(ctx, tx, u.ID, "update", "directory_link", u.Kennung, "", "Verknüpfung mit dem Domänen-Konto "+u.Kennung+" gelöst"); err != nil {
+		if err := directoryDropLink(ctx, tx, u.ID, u.Kennung, directoryUserID, "domainctl: "); err != nil {
 			return err
 		}
 		return h.directoryReload(ctx, tx, u.ID, &out)
 	})
 	return out, err
+}
+
+// directoryDropLink löst die Verknüpfung und vermerkt es im Verlauf (Schnittstelle und Verwaltungsseite).
+// Das Konto selbst bleibt, wie es ist.
+func directoryDropLink(ctx context.Context, tx pgx.Tx, id, kennung, by, who string) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM directory_links WHERE user_id = $1::uuid`, id); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by)
+		VALUES ('user', $1::uuid, 'update', 'directory_link', $2, '', $3, $4::uuid)`,
+		id, kennung, who+"Verknüpfung mit dem Domänen-Konto "+kennung+" gelöst", by)
+	return err
 }
 
 func (h *Handler) directoryReload(ctx context.Context, tx pgx.Tx, id string, out *dirUser) error {
