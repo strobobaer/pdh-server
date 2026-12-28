@@ -30,7 +30,7 @@ im Kapitel „Versionen & Updates“ an.
 - Folien gestalten: Auch bei Listen und Statistiken prüft das PDH beim Speichern, ob du die gewählten Anlagen und Projekte sehen darfst. Ein Objekt mit Daten, die du nicht sehen darfst, lässt sich nicht kopieren.
 - Schriften, Bausteine und Formatvorlagen für alle liest nur ein, wer „Design-Administrator“ in allen Abteilungen ist.
 
-## [0.82.481] – 2026-12-28
+## [0.82.480] – 2026-12-28
 
 ### Neu
 - Mehrere Zuständige gibt es jetzt auch bei Wartungen, Rüstzeiten, Projekten und IT-Geräten: bis zu zehn Personen, die erste ist hauptzuständig. Alle finden den Vorgang unter „meine“ und bekommen die Hinweise.
