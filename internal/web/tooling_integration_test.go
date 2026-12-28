@@ -80,7 +80,7 @@ func (e *tlEnv) tool(name, dept, node string) string {
 }
 
 func (e *tlEnv) shelf(name, dept string) string {
-	id := e.id(`INSERT INTO storage_nodes (name, type, department_id, created_by) VALUES ($1 || $2::text, 'regal', $3::uuid, $4::uuid) RETURNING id::text`, name, e.sfx, dept, e.srEnv.person("tlshelf"))
+	id := e.id(`INSERT INTO storage_nodes (name, type, department_id, created_by) VALUES ($1 || $2::text, 'regal', $3::uuid, $4::uuid) RETURNING id::text`, name, e.sfx, dept, e.srEnv.person("tlshelf"+strings.ToLower(strings.ReplaceAll(name, " ", ""))))
 	e.t.Cleanup(func() {
 		e.clean()
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM storage_nodes WHERE id = $1::uuid`, id)
@@ -167,7 +167,11 @@ func (e *tlEnv) reading(infra, field, at, v string) {
 func wantCode(t *testing.T, what string, w *httptest.ResponseRecorder, code int) {
 	t.Helper()
 	if w.Code != code {
-		t.Fatalf("%s: %d, erwartet %d: %s", what, w.Code, code, w.Body.String())
+		body := w.Body.String()
+		if _, alert, ok := strings.Cut(body, `role="alert"`); ok { // ganze Seiten machen die Ausgabe unlesbar
+			body = alert
+		}
+		t.Fatalf("%s: %d, erwartet %d: %.300s", what, w.Code, code, body)
 	}
 }
 
@@ -621,7 +625,7 @@ func TestToolingMeterSource(t *testing.T) {
 		e.reading(pA, field, at, v)
 	}
 	// gezählt wird erst ab dem ersten Stand nach dem Einbau: 1130 - 1010, nicht 1130 - 1000
-	wantBody(t, "Vorschlag", e.get(uid, "/werkzeuge/wechsel?stelle="+s), []string{"Vorschlag laut Zähler: mindestens 120 h", "06.01.2026", "20.01.2026", `data-value="120"`, "Stand fehlt", "laut Zähler voraussichtlich fällig"}, []string{`value="120" `, "Wechsel fällig"})
+	wantBody(t, "Vorschlag", e.get(uid, "/werkzeuge/wechsel?stelle="+s), []string{"Vorschlag laut Zähler: mindestens 120 h", "06.01.2026", "20.01.2026", `data-value="120"`, "Stand fehlt", "laut Zähler voraussichtlich fällig"}, []string{` value="120"`, "Wechsel fällig"})
 	// zum gewählten Zeitpunkt
 	w := e.do("GET", "/werkzeuge/wechsel/vorschlag?stelle="+s+"&at=2026-01-13T08:00", uid, nil)
 	wantCode(t, "Vorschlag zum Zeitpunkt", w, 200)
@@ -865,9 +869,9 @@ func TestToolingStaleForms(t *testing.T) {
 		t.Errorf("0.500 gespeichert als %s", value())
 	}
 	// Schärfen: dieselbe Seite noch einmal abgesendet, mit neuer Einmal-Kennung
-	last := e.last(t1)
+	last, lager := e.last(t1), e.shelf("TL ", e.dA)
 	for i, code := range []int{303, 422} {
-		f := url.Values{"ids": {t1}, "letzter_" + t1: {last}, "cost_" + t1: {"12,50"}, "once": {"sh" + string(rune('a'+i)) + e.sfx}}
+		f := url.Values{"ids": {t1}, "letzter_" + t1: {last}, "cost_" + t1: {"12,50"}, "storage_node_id": {lager}, "once": {"sh" + string(rune('a'+i)) + e.sfx}}
 		wantCode(t, "geschärft", e.do("POST", "/werkzeuge/schaerfen", uid, f), code)
 	}
 	if n := e.str(`SELECT sharpen_count::text FROM tooling_items WHERE id = $1::uuid`, t1); n != "1" {
