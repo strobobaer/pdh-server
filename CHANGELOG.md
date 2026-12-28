@@ -10,6 +10,26 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.481] – 2026-12-28
+
+### Neu
+- Designer: Die Schriften Inter und Roboto bringt das PDH jetzt selbst mit. Folien, Infobildschirm und Ausdruck zeigen damit dieselbe Schrift, auch ohne Internet und mit türkischen, rumänischen und mazedonischen Buchstaben.
+- Design › Import: Folien, Bausteine und Formatvorlagen als Designpaket aus einem anderen PDH übernehmen. Eine übernommene Folie bleibt ausgeschaltet, bis du sie einschaltest.
+- Design › Import: eigene Schriften als TrueType-Datei einlesen und nach dem Lesen der Lizenz freischalten.
+- Folien gestalten: „Datei“ › „Als Designpaket herunterladen“ speichert die Folie samt Bildern als Datei.
+- Formulare, Protokolle und Scheine: Die Schriftart ist je Text und je Tabelle wählbar.
+
+### Behoben
+- Eine Schriftart, die nur für ein einzelnes Textfeld einer Folie gewählt war, erschien auf dem Infobildschirm nicht.
+- Folien gestalten: Text ohne eigene Farbe war auf der Zeichenfläche dunkel auf dunkel. Er steht jetzt wie auf dem Infobildschirm da.
+- Ausdrucke: „✓“ erschien als „x“ und „✗“ als „?“. Haken, Kreuze und Ankreuzkästchen stehen jetzt richtig da, auch in Inventur- und Schichtplan-Ausdrucken.
+
+### Sicherheit
+- Das PDH prüft Designpakete und Schriften beim Einlesen am Inhalt: feste Obergrenzen, keine Verweise nach außen, keine Skripte. Gespeichert wird nur der geprüfte Teil.
+- Ein heruntergeladenes Designpaket enthält keine ausgeblendeten Objekte und keine Daten, die du selbst nicht sehen darfst. Fehlt deshalb etwas, nennt das PDH vorher die Zahl der Objekte.
+- Folien gestalten: Auch bei Listen und Statistiken prüft das PDH beim Speichern, ob du die gewählten Anlagen und Projekte sehen darfst. Ein Objekt mit Daten, die du nicht sehen darfst, lässt sich nicht kopieren.
+- Schriften, Bausteine und Formatvorlagen für alle liest nur ein, wer „Design-Administrator“ in allen Abteilungen ist.
+
 ## [0.82.480] – 2026-12-28
 
 ### Neu

@@ -364,6 +364,12 @@
   var B = JSON.parse(document.getElementById('df-boot').textContent);
   var K = G.PDHDesigner;
   if (!K) return;
+  // Schriften des Dokuments: feste mit ihrer CSS-Angabe, importierte („f…“) lädt pdh-slide-draw.js erst bei Benutzung vom PDH.
+  var FONT_CSS = {};
+  (B.fonts || []).forEach(function (f) {
+    var css = f.css || (G.pdhSlideDraw && G.pdhSlideDraw.addFont ? G.pdhSlideDraw.addFont(f.key) : '');
+    if (css) FONT_CSS[f.key] = css;
+  });
   // Paket 5: dieselbe Zeichenfläche gestaltet Protokolle und Scheine (profile doc): keine Eingabeobjekte, keine Bezüge, dafür Kennzahl,
   // Bild, Fotoreihe, Historie, Dokumentenkopf und der Dokumentenkopf des Dokuments.
   var DOC = B.profile === 'doc';
@@ -643,7 +649,7 @@
     }
     loadedFrom = viewList();
     var kdoc = { schema: 1, page: { w: cs.w, h: cs.h, unit: 'mm' }, pages: [{ id: 'p1', bg: '#ffffff', body: markFixed(loadedFrom, FIXED) }] };
-    api = K.create(canvas, { doc: kdoc, page: { w: cs.w, h: cs.h, unit: 'mm' }, types: kernTypes(), rotate: false, snap: true, step: 0.5, minSize: 0, readOnly: frozen() });
+    api = K.create(canvas, { fonts: FONT_CSS, doc: kdoc, page: { w: cs.w, h: cs.h, unit: 'mm' }, types: kernTypes(), rotate: false, snap: true, step: 0.5, minSize: 0, readOnly: frozen() });
     loadedAs = api.serialize().pages[0].body;
     if (view.part === 'body') {
       for (var k = 1; k < (S.ext[view.page] || 1); k++) { try { api.addGuide('y', r2(bodyH() * k)); } catch (e) { /* Hilfslinie nur Anzeige */ } }
@@ -1068,6 +1074,9 @@
     }
     if (t === 'repeat') repeatProps(o);
     if (DOC) docProps(o); else { kpiProps(o); condRows(o); }
+    if (t === 'text' || t === 'field' || t === 'kpi' || t === 'table') {
+      panel.appendChild(row(T('Schriftart'), sel(fontOptions(o), o.style.font || '', function (v) { stylePatch(o, 'font', v || null); })));
+    }
     if (t === 'text' || t === 'field' || t === 'kpi') {
       panel.appendChild(row(T('Schriftgröße (pt)'), inp('number', Math.round((o.style.size || 0) / PT * 10) / 10 || '', function (v) {
         var n = Number(v); stylePatch(o, 'size', isFinite(n) && n > 0 ? r2(clamp(n, 4, 72) * PT) : null);
@@ -1076,6 +1085,12 @@
       panel.appendChild(row(T('Kursiv'), inp('checkbox', o.style.italic, function (v) { stylePatch(o, 'italic', v ? true : null); })));
       panel.appendChild(row(T('Ausrichtung'), sel([['left', T('Links')], ['center', T('Zentriert')], ['right', T('Rechts')]], o.style.align || 'left', function (v) { stylePatch(o, 'align', v === 'left' ? null : v); })));
     }
+  }
+  // Schriften des Ausdrucks: Standard, mitgelieferte und importierte (Datenblock „fonts“). Eine früher gesetzte andere bleibt wählbar.
+  function fontOptions(o) {
+    var out = [['', T('Standard')]].concat((B.fonts || []).filter(function (f) { return f.pick; }).map(function (f) { return [f.key, f.label]; }));
+    if (o && o.style.font && !out.some(function (x) { return x[0] === o.style.font; })) out.push([o.style.font, o.style.font]);
+    return out;
   }
   // Eigenschaften der Protokoll- und Scheinobjekte (Paket 5): Quelle von Kennzahl, Bild und Fotoreihe, „nur wenn“, „ohne Inhalt weglassen“
   // und die Stilfelder des PDF-Zeichners (Gitternetz, Linie darunter, zusammen mit dem Folgenden, Grauwert).
@@ -1343,6 +1358,7 @@
         return PX('{n} Objekte aus dem KI-Vorschlag angelegt.').replace('{n}', n);
       } } : null,
       fonts: {
+        family: { options: fontOptions(null), get: function (o) { return o.style.font || ''; }, set: function (v) { var o = styleObj(); if (o) stylePatch(o, 'font', v || null); } },
         size: { min: 4, max: 72, step: 0.5, get: function (o) { return Math.round((o.style.size || 0) / PT * 10) / 10 || ''; }, set: function (n) { var o = styleObj(); if (o) stylePatch(o, 'size', r2(clamp(n, 4, 72) * PT)); } },
         bold: { get: function (o) { return !!o.style.bold; }, set: function (v) { var o = styleObj(); if (o) stylePatch(o, 'bold', v ? true : null); } },
         italic: { get: function (o) { return !!o.style.italic; }, set: function (v) { var o = styleObj(); if (o) stylePatch(o, 'italic', v ? true : null); } },

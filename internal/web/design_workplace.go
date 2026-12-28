@@ -190,6 +190,7 @@ type designPageData struct {
 	More                        bool
 	CanEdit, CanRelease         bool
 	CanDelete, CanAdmin         bool
+	CanImport                   bool // Import-Seite (design_import.go)
 	CanDashGlobal, ExtraProfile bool
 	Mig                         *designMigView   // Bestandsmigration und Schalter (nur mit design.edit überall)
 	HideOld                     bool             // Alte Editoren ausgeblendet (design_migrate.go)
@@ -262,6 +263,8 @@ func (h *Handler) DesignWorkplace(w http.ResponseWriter, r *http.Request) {
 	d.CanEdit, d.CanRelease = h.hasPerm(r, permDesignEdit), h.hasPerm(r, permDesignRelease)
 	d.CanDelete, d.CanAdmin = h.hasPerm(r, permDesignDelete), h.hasPerm(r, permDesignAdmin)
 	d.CanDashGlobal = h.designAll(r, permDesignDashGlobal)
+	slideImp, libImp := h.designImportRights(r)
+	d.CanImport = slideImp || libImp
 
 	list, err := h.docStore().List(r.Context(), h.db, document.Filter{Limit: designTreeLimit})
 	if err != nil {
@@ -525,6 +528,11 @@ func designPageActs(b *BaseData, d *designPageData, detail bool) pageActs {
 			acts.Band = append(acts.Band, ribbonGroup{Label: l("Freigabe"), Items: designFlowItems(b, d.Sel)})
 		}
 	}
+	imp := ribbonItem{Key: "design-import", Label: l("Import"), Icon: "ti-file-import", Href: "/design/import", Tip: l("Folien, Bausteine, Formatvorlagen und Schriften aus einer Datei übernehmen")}
+	if d == nil || !d.CanImport {
+		imp = areaGate(b.Lang, ribbonItem{Key: "design-import", Label: l("Import"), Icon: "ti-file-import"}, workAct{Why: permWhy(b.Lang, l("Design: gestalten und speichern"), true, nil)})
+	}
+	acts.Band = append(acts.Band, ribbonGroup{Label: l("Austausch"), Items: []ribbonItem{imp}})
 	if d != nil && d.Mig != nil { // Bestandsübernahme und Schalter „Alte Editoren ausblenden“ (Karte in der Mitte)
 		acts.Band = append(acts.Band, ribbonGroup{Label: l("Verwaltung"), Items: []ribbonItem{{Key: "design-manage", Label: l("Alte Vorlagen übernehmen"), Icon: "ti-arrow-merge",
 			Href: "/design?verwalten=1#migrate", On: d.Manage, Tip: l("Bestehende Vorlagen ins neue Format übernehmen und die alten Editoren ausblenden")}}})

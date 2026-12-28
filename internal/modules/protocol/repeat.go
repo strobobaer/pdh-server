@@ -259,12 +259,12 @@ func (r *renderer) repeat(e Element) {
 	width := float64(cols)*e.W + float64(cols-1)*e.Gap
 	total := records(t)
 	note := func(text string) {
-		lh := r.setStyle(Style{Size: 8.5, Italic: true, Gray: 90}, false)
+		lh := r.setStyle(Style{Size: 8.5, Italic: true, Gray: 90, Font: e.Style.Font}, false)
 		if r.y+lh > r.bottom && r.pdf.PageNo() < MaxRepeatPages {
 			r.newPage()
-			r.setStyle(Style{Size: 8.5, Italic: true, Gray: 90}, false)
+			r.setStyle(Style{Size: 8.5, Italic: true, Gray: 90, Font: e.Style.Font}, false)
 		}
-		r.cell(x, r.y, width, lh, clean(text), "L")
+		r.cell(x, r.y, width, lh, r.clean(text), "L")
 		r.y += lh + 1
 	}
 	if total == 0 {
@@ -305,7 +305,7 @@ func (r *renderer) repeat(e Element) {
 		r.pdf.SetFillColor(250, 246, 232)
 		r.pdf.SetDrawColor(150, 150, 150)
 		r.pdf.Rect(x, r.y, width, lh+2*rowPad, "FD")
-		r.cell(x+rowPad, r.y+rowPad, width-2*rowPad, lh, clean(text), "L")
+		r.cell(x+rowPad, r.y+rowPad, width-2*rowPad, lh, r.clean(text), "L")
 		r.y += lh + 2*rowPad
 		started = true
 	}
@@ -387,7 +387,7 @@ func (r *renderer) repeat(e Element) {
 		}
 		gap()
 		lh = r.setStyle(e.Style, true)
-		r.cell(x+rowPad, r.y+rowPad, width-2*rowPad, lh, clean(text), "R")
+		r.cell(x+rowPad, r.y+rowPad, width-2*rowPad, lh, r.clean(text), "R")
 		r.y += lh + 2*rowPad
 		started = true
 		return true
