@@ -1,0 +1,1110 @@
+{
+  "uid": "pdh-serverauslastung",
+  "title": "Serverauslastung",
+  "tags": [
+    "pdh"
+  ],
+  "editable": false,
+  "schemaVersion": 39,
+  "version": 1,
+  "timezone": "browser",
+  "refresh": "1m",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "server",
+        "label": "Server",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "pdh-server-load"
+        },
+        "refresh": 2,
+        "sort": 0,
+        "query": "SELECT node AS __value, name AS __text FROM stat_load.servers ORDER BY last_seen DESC"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Prozessor",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-server-load"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", 'Mittel' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = ${server:sqlstring} AND metric = 'cpu' ORDER BY 1"
+        },
+        {
+          "refId": "B",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", 'Höchstwert' AS metric, max AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = ${server:sqlstring} AND metric = 'cpu' ORDER BY 1"
+        },
+        {
+          "refId": "C",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", 'Warten auf Festplatten' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = ${server:sqlstring} AND metric = 'iowait' ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Arbeitsspeicher und Swap",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-server-load"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", 'Arbeitsspeicher' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = ${server:sqlstring} AND metric = 'mem.pct' ORDER BY 1"
+        },
+        {
+          "refId": "B",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", 'Arbeitsspeicher Höchstwert' AS metric, max AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = ${server:sqlstring} AND metric = 'mem.pct' ORDER BY 1"
+        },
+        {
+          "refId": "C",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", 'Swap' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = ${server:sqlstring} AND metric = 'swap.pct' ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Last",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-server-load"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", 'Last 1 Minute' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = ${server:sqlstring} AND metric = 'load1' ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Temperatur",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-server-load"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "min": 0,
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", 'Mittel' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = ${server:sqlstring} AND metric = 'temp' ORDER BY 1"
+        },
+        {
+          "refId": "B",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", 'Höchstwert' AS metric, max AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = ${server:sqlstring} AND metric = 'temp' ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Laufwerke: belegt",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-server-load"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", substr(metric, 10) AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = ${server:sqlstring} AND metric LIKE 'disk.pct:%' ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Laufwerke: Lesen und Schreiben",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-server-load"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "min": 0,
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", substr(metric, 11) || ' Lesen' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = ${server:sqlstring} AND metric LIKE 'disk.read:%' ORDER BY 1"
+        },
+        {
+          "refId": "B",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", substr(metric, 12) || ' Schreiben' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = ${server:sqlstring} AND metric LIKE 'disk.write:%' ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Netzwerk",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-server-load"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "min": 0,
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", substr(metric, 8) || ' Empfang' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = ${server:sqlstring} AND metric LIKE 'net.rx:%' ORDER BY 1"
+        },
+        {
+          "refId": "B",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", substr(metric, 8) || ' Senden' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = ${server:sqlstring} AND metric LIKE 'net.tx:%' ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Dienste: Prozessor",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-server-load"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", substr(metric, 9) AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = ${server:sqlstring} AND metric LIKE 'svc.cpu:%' ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Dienste: Arbeitsspeicher",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-server-load"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", substr(metric, 9) AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = ${server:sqlstring} AND metric LIKE 'svc.mem:%' ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Datenbank: Verbindungen (Anteil der Grenze)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-server-load"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", 'Verbindungen' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = 'db' AND metric = 'db.conn_pct' ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Datenbank: Größe",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-server-load"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", 'Größe' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = 'db' AND metric = 'db.size' ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Datenbank: Trefferquote",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-server-load"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", 'Trefferquote' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = 'db' AND metric = 'db.cache_hit' ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Datenbank: blockierte Abfragen",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-server-load"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 48,
+        "w": 6,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", 'Blockiert' AS metric, max AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = 'db' AND metric = 'db.blocked' ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Datenbank: älteste Transaktion",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-server-load"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 48,
+        "w": 6,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", 'Alter' AS metric, max AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = 'db' AND metric = 'db.xact_age' ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Zwischenspeicher: Belegung und Trefferquote",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-server-load"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 56,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", 'Belegt' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = ${server:sqlstring} AND metric = 'cache.used_pct' ORDER BY 1"
+        },
+        {
+          "refId": "B",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", 'Treffer' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = ${server:sqlstring} AND metric = 'cache.hit_pct' ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "Zwischenspeicher: Einträge",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-server-load"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 56,
+        "w": 6,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", 'Einträge' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = ${server:sqlstring} AND metric = 'cache.keys' ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "Zwischenspeicher: Verdrängungen je Minute",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-server-load"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 56,
+        "w": 6,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", 'Verdrängungen' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = ${server:sqlstring} AND metric = 'cache.evicted' ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "Nextcloud: Datenordner und freier Platz",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-server-load"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 64,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", 'Datenordner' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = (SELECT node FROM stat_load.minute WHERE node LIKE 'nc:%' ORDER BY at DESC LIMIT 1) AND metric = 'nc.data' ORDER BY 1"
+        },
+        {
+          "refId": "B",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", 'Frei' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = (SELECT node FROM stat_load.minute WHERE node LIKE 'nc:%' ORDER BY at DESC LIMIT 1) AND metric = 'nc.free' ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "type": "timeseries",
+      "title": "Nextcloud: aktive Benutzer (letzte Stunde)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-server-load"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 64,
+        "w": 6,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", 'Aktive Benutzer' AS metric, avg AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = (SELECT node FROM stat_load.minute WHERE node LIKE 'nc:%' ORDER BY at DESC LIMIT 1) AND metric = 'nc.active' ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "type": "timeseries",
+      "title": "Nextcloud: Minuten seit den Hintergrundaufgaben",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pdh-server-load"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 64,
+        "w": 6,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "m",
+          "min": 0,
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pdh-server-load"
+          },
+          "rawSql": "SELECT \"time\", 'Minuten' AS metric, max AS value FROM stat_load.series($__timeFrom(), $__timeTo()) WHERE node = (SELECT node FROM stat_load.minute WHERE node LIKE 'nc:%' ORDER BY at DESC LIMIT 1) AND metric = 'nc.cron_age' ORDER BY 1"
+        }
+      ]
+    }
+  ]
+}

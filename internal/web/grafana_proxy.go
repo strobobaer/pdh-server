@@ -57,9 +57,10 @@ func (h *Handler) GrafanaProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body []byte
-	if grafanaIsDsQuery(r) {
+	read := grafanaBodyReader(r)
+	if read != nil {
 		var ok bool
-		if body, ok = grafanaReadBody(r); !ok {
+		if body, ok = read(r); !ok {
 			http.Error(w, "Abfrage zu groß oder nicht lesbar", http.StatusRequestEntityTooLarge)
 			return
 		}
@@ -79,7 +80,10 @@ func (h *Handler) GrafanaProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := getUser(r)
-	if acc.Restricted && grafanaIsDsQuery(r) {
+	if acc.Load {
+		h.grafanaLoadSource(r.Context())
+	}
+	if acc.Restricted && grafanaIsDsQuery(r) && grafanaUsesStat(body) {
 		// Betrachter fragen über die Datenquelle ihrer Abteilung
 		ds, err := h.grafanaDeptSource(r.Context(), u.ID)
 		if err != nil {
