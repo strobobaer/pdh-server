@@ -25,8 +25,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/assignees"
-	"pdh/internal/core/mailin"
 	recorigin "pdh/internal/core/origin"
+	"pdh/internal/core/mailin"
 	"pdh/internal/modules/attachments"
 	"pdh/internal/modules/faults"
 	"pdh/internal/modules/tickets"
@@ -66,8 +66,8 @@ type mailinMailbox struct {
 	LastPollAt, LastOKAt           *time.Time
 	LastError                      string
 	// Paket E2: Antworten, Schlüsselwörter (FaultKeyword schaltet die Störungswörter ein; Ticketwörter gelten, solange welche stehen)
-	ReplyComment, ReplyClosed     bool
-	FaultKeywords, TicketKeywords string
+	ReplyComment, ReplyClosed       bool
+	FaultKeywords, TicketKeywords   string
 }
 
 const mailinMailboxCols = `id::text, name, address, enabled, poll_minutes, default_kind, fault_keyword, strict_sender, trusted_authserv,
@@ -466,10 +466,7 @@ func (h *Handler) mailinCreateTx(ctx context.Context, tx pgx.Tx, mb mailinMailbo
 			return nil, err
 		}
 		out.RefType, out.RefID = "fault", f.ID
-		out.After = func() {
-			h.faults.AfterCreate(f)
-			h.dispatchToBrokers(context.WithoutCancel(ctx), "fault", f.ID, title, "medium", "", creator)
-		}
+		out.After = func() { h.faults.AfterCreate(f); h.dispatchToBrokers(context.WithoutCancel(ctx), "fault", f.ID, title, "medium", "", creator) }
 	default:
 		t, err := h.tickets.CreateInTx(ctx, tx, &tickets.CreateInput{Title: title, Description: desc, Priority: tickets.Priority("medium"),
 			InfrastructureID: infra, Tags: []string{}, Origin: recorigin.Mail, OriginLabel: mb.Name, ReporterName: reporter}, creator)
@@ -477,10 +474,7 @@ func (h *Handler) mailinCreateTx(ctx context.Context, tx pgx.Tx, mb mailinMailbo
 			return nil, err
 		}
 		out.RefType, out.RefID = "ticket", t.ID
-		out.After = func() {
-			h.tickets.AfterCreate(t)
-			h.dispatchToBrokers(context.WithoutCancel(ctx), "ticket", t.ID, title, "medium", "", creator)
-		}
+		out.After = func() { h.tickets.AfterCreate(t); h.dispatchToBrokers(context.WithoutCancel(ctx), "ticket", t.ID, title, "medium", "", creator) }
 	}
 	if _, err := tx.Exec(ctx, `UPDATE mailin_messages SET status = 'created', kind = $2, ref_type = $3, ref_id = $4::uuid, ref_code = $5,
 			decided_by = NULLIF($6, '')::uuid, decided_at = CASE WHEN $6 = '' THEN NULL ELSE now() END WHERE id = $1::uuid`,

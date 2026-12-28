@@ -46,7 +46,7 @@ const (
 	recObligationCyber = "infra_obligation_cyber"
 
 	protoMaxRecords = 2000
-	reportMaxDays   = 92
+	reportMaxDays     = 92
 
 	msgReportTooBig = protoRefusal("Zu viele Vorgänge. Bitte einen kleineren Bereich oder Zeitraum wählen.")
 )
@@ -476,8 +476,11 @@ func (h *Handler) reportScopeSQL(ctx context.Context, sel reportSel, infraExpr, 
 		n := len(*args)
 		cond := fmt.Sprintf(`EXISTS (SELECT 1 FROM infrastructure_department sd WHERE sd.infrastructure_id = %s AND sd.department_id::text = ANY($%d::text[]))`, infraExpr, n)
 		if ref != "" {
-			cond += fmt.Sprintf(` OR %s IS NULL AND EXISTS (SELECT 1 FROM users su WHERE su.department_id::text = ANY($%d::text[])
-				AND (`+assignees.Cond(ref, "r", "su.id")+` OR r.assigned_to IS NULL AND su.id = r.created_by))`, infraExpr, n)
+			// von den Zuständigen des Vorgangs aus, nicht über alle Personen der Abteilung
+			cond += fmt.Sprintf(` OR %[1]s IS NULL AND EXISTS (SELECT 1 FROM record_assignees sa JOIN users su ON su.id = sa.user_id
+					WHERE sa.ref_type = '%[3]s' AND sa.ref_id = r.id AND su.department_id::text = ANY($%[2]d::text[]))
+				OR %[1]s IS NULL AND r.assigned_to IS NULL AND EXISTS (SELECT 1 FROM users su WHERE su.id = r.created_by AND su.department_id::text = ANY($%[2]d::text[]))`,
+				infraExpr, n, assignees.Ref(ref))
 		}
 		return " AND (" + cond + ")", nil
 	}

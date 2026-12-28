@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog/log"
 
 	"pdh/internal/core/assignees"
@@ -52,25 +53,34 @@ func (h *Handler) notifyMicrosoftTeamsBoardAction(in GlobalBoardActionInput, ass
 		}
 	}
 	senderObjectID := h.microsoftSenderObjectID(ctx)
-	for _, recipientID := range recipientIDs {
-		h.sendMicrosoftTeamsDirectMessage(ctx, token, senderObjectID, recipientID, message)
+	graphIDs, err := h.microsoftGraphUserIDs(ctx, recipientIDs)
+	if err != nil {
+		log.Warn().Err(err).Msg("Microsoft Teams recipients unavailable")
+		return
+	}
+	for _, graphUserID := range graphIDs {
+		if graphUserID != senderObjectID {
+			h.sendMicrosoftTeamsDirectMessage(ctx, token, graphUserID, message)
+		}
 	}
 }
 
-// sendMicrosoftTeamsDirectMessage schickt message per 1:1-Chat an einen
-// einzelnen Empfaenger - ausgelagert aus notifyMicrosoftTeamsBoardAction,
+// microsoftGraphUserIDs: die Microsoft-Konten der Personen in einer Abfrage, in deren Reihenfolge;
+// Personen ohne aktives Konto fehlen.
+func (h *Handler) microsoftGraphUserIDs(ctx context.Context, userIDs []string) ([]string, error) {
+	rows, err := h.db.Query(ctx, `SELECT microsoft_user_id FROM microsoft_directory_users
+		WHERE tenant_id = $1 AND pdh_user_id = ANY($2::uuid[]) AND account_enabled AND microsoft_user_id <> ''
+		ORDER BY array_position($2::uuid[], pdh_user_id), microsoft_user_id`, h.microsoftCfg().TenantID, userIDs)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// sendMicrosoftTeamsDirectMessage schickt message per 1:1-Chat an ein
+// einzelnes Microsoft-Konto - ausgelagert aus notifyMicrosoftTeamsBoardAction,
 // da ein Vorgang mehrere Zuständige haben kann.
-func (h *Handler) sendMicrosoftTeamsDirectMessage(ctx context.Context, token, senderObjectID, recipientID, message string) {
-	var graphUserID string
-	if err := h.db.QueryRow(ctx, `
-		SELECT microsoft_user_id FROM microsoft_directory_users
-		WHERE tenant_id=$1 AND pdh_user_id=$2::uuid AND account_enabled=true`,
-		h.microsoftCfg().TenantID, recipientID).Scan(&graphUserID); err != nil || graphUserID == "" {
-		return
-	}
-	if graphUserID == senderObjectID {
-		return
-	}
+func (h *Handler) sendMicrosoftTeamsDirectMessage(ctx context.Context, token, graphUserID, message string) {
 	var chat struct {
 		ID string `json:"id"`
 	}
