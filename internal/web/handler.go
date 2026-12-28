@@ -2194,6 +2194,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/export/connections/{id}/efficio/run-web", h.EfficioRunWeb)
 	r.Post("/export/connections/{id}/efficio/test-web", h.EfficioTestWeb)
 	r.Post("/export/connections/{id}/efficio/key-web", h.EfficioKeyWeb)
+	r.Post("/export/connections/{id}/efficio/keys-web", h.FleetKeysWeb) // Kennungen des Fuhrpark-Exports (export_fuhrpark.go)
 	r.Post("/export/connections/{id}/mappings", h.ExportMappingCreateWeb)
 	r.Post("/export/connections/{id}/mappings/bulk", h.ExportMappingBulkWeb)
 	r.Get("/export/connections/{id}/suggestions", h.ExportSuggestionsWeb)

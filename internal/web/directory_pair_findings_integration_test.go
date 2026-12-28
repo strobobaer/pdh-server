@@ -1,6 +1,6 @@
 //go:build integration
 
-// Befunde der Prüfung zur Kopplung mit domainctl (0.82.473).
+// Befunde der Prüfung zur Kopplung mit domainctl (0.82.472).
 package web
 
 import (

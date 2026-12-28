@@ -1,6 +1,6 @@
 package web
 
-// Kopplung mit domainctl (0.82.473): Code, Beweis, Zeitfenster und die Adressen /kopplung, /kopplung/zertifikat,
+// Kopplung mit domainctl (0.82.472): Code, Beweis, Zeitfenster und die Adressen /kopplung, /kopplung/zertifikat,
 // /kopplung/loesen und /geraete. Der Code geht nie über die Leitung: Beide Seiten zeigen mit einem HMAC über den
 // Inhalt, dass sie ihn kennen. Code, Fenster und Bestätigungen stehen nur im Arbeitsspeicher.
 

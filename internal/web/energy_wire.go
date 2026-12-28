@@ -52,7 +52,7 @@ func (h *Handler) StartEnergySampler(ctx context.Context) {
 	go sm.Start(ctx)
 }
 
-// StartEnergyExporter startet den Takt der Efficio-Exporte (nur am aktiven
+// StartEnergyExporter startet den Takt der Efficio- und Fuhrpark-Exporte (nur am aktiven
 // Server; auf dem Spiegel und in der Wartungssperre wird nichts abgelegt).
 func (h *Handler) StartEnergyExporter(ctx context.Context) {
 	if h.Mirror().On {
@@ -64,7 +64,7 @@ func (h *Handler) StartEnergyExporter(ctx context.Context) {
 		log.Warn().Msg("energiedaten: efficio-export nicht gestartet (keine datenbank)")
 		return
 	}
-	ex := &energie.Exporter{Store: st, Configs: h.efficioConfigs, Skip: h.MaintLocked}
+	ex := &energie.Exporter{Store: st, Configs: h.allFileExportConfigs, Skip: h.MaintLocked}
 	go ex.Start(ctx)
 }
 

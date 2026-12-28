@@ -1,4 +1,4 @@
-# Bauplan: Kopplung mit domainctl und Ausfallwarnung (0.82.473)
+# Bauplan: Kopplung mit domainctl und Ausfallwarnung (0.82.472)
 
 Entwurf: `docs/superpowers/specs/2026-12-27-domainctl-schnittstelle-design.md`, Paket 4, dazu der Auftrag des Anwenders vom
 28.12.2026 (Kopplung). Aufgesetzt auf der Zwei-Faktor-Anmeldung. Paket 5 (Reservepasswort) und die Übernahme per Knopf

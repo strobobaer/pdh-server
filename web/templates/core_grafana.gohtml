@@ -85,7 +85,7 @@
   <p class="rec-sub" style="margin-top:0">{{t "Ein Wandbildschirm meldet sich über eine Terminal-Sitzung des PDH an (Benutzer mit dem Recht „Statistik: freigegebene Dashboards am Wandbildschirm anzeigen“, ohne das Recht „Statistik ansehen“). Er sieht nur die hier angehakten Dashboards – kein anderes und keine personenbezogenen."}}</p>
   <form method="post" action="/core/settings/grafana/wall">
     <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px">
-      {{range .Dashboards}}{{if and .UID (not .Persons)}}<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="uid" value="{{.UID}}" {{if .Wall}}checked{{end}}> {{.Title}} <code class="rec-sub">{{.UID}}</code></label>{{end}}{{end}}
+      {{range .Dashboards}}{{if and .UID (not .Persons) (ne .UID "pdh-serverauslastung")}}<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="uid" value="{{.UID}}" {{if .Wall}}checked{{end}}> {{.Title}} <code class="rec-sub">{{.UID}}</code></label>{{end}}{{end}}
     </div>
     {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit")}}
   </form>

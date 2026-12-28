@@ -80,6 +80,9 @@ func TestStatDashboardsPlannedIntegration(t *testing.T) {
 	group := regexp.MustCompile(`\$__timeGroupAlias\((\w+), '1\w'\)`)
 	files, _ := filepath.Glob("../../../grafana/provisioning/dashboards/*.json")
 	for _, f := range files {
+		if filepath.Base(f) == "pdh-serverauslastung.json" { // eigene Leserolle: load_integration_test.go
+			continue
+		}
 		raw, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
@@ -445,6 +448,9 @@ func TestStatDashboardsRunIntegration(t *testing.T) {
 		}
 		defer conn.Close(ctx)
 		for _, f := range files {
+			if filepath.Base(f) == "pdh-serverauslastung.json" { // eigene Leserolle: load_integration_test.go
+				continue
+			}
 			b, _ := os.ReadFile(f)
 			var dash struct {
 				Templating struct{ List []struct{ Query string } }

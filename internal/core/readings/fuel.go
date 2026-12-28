@@ -28,6 +28,14 @@ type FuelSet struct {
 // Gibt es mehrere gleichnamige Felder, gilt für Kilometerstand und Betriebsstunden das aus dem Feldsatz
 // der Tankmenge; bleiben danach mehrere, das mit der kleinsten Kennung (stabil, nie vom Zufall abhängig).
 func FuelOf(cfgs []Config) FuelSet {
+	if s := CountersOf(cfgs); s.Tank != nil {
+		return s
+	}
+	return FuelSet{}
+}
+
+// CountersOf wie FuelOf, aber auch an Geräten ohne Tankmenge (Betriebsstunden und Kilometer im Export „Fuhrpark“).
+func CountersOf(cfgs []Config) FuelSet {
 	pick := func(name, kind, set string) *Config {
 		var best *Config
 		for i := range cfgs {
@@ -46,10 +54,11 @@ func FuelOf(cfgs []Config) FuelSet {
 	}
 	var s FuelSet
 	s.Tank = pick(FuelFieldTank, KindConsumption, "")
-	if s.Tank == nil {
-		return s
+	sets := []string{""}
+	if s.Tank != nil { // erst derselbe Feldsatz, dann überall
+		sets = []string{s.Tank.SetName, ""}
 	}
-	for _, set := range []string{s.Tank.SetName, ""} { // erst derselbe Feldsatz, dann überall
+	for _, set := range sets {
 		if s.Km == nil {
 			s.Km = pick(FuelFieldKm, KindCounter, set)
 		}

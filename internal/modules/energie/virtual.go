@@ -10,7 +10,7 @@ import (
 const minuteLock = "energy_minute"
 
 // lockMinute nimmt minuteLock bis zum Ende der Transaktion.
-func lockMinute(ctx context.Context, q querier) error {
+func lockMinute(ctx context.Context, q Querier) error {
 	_, err := q.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, minuteLock)
 	return err
 }
@@ -79,7 +79,7 @@ func evalMinute(f *Formula, kind string, ref func(key string) (refValue, bool), 
 
 // pausedMeters nennt die Messstellen (IDs) einer laufenden Neurechnung; der
 // Minutentakt lässt sie aus, bis der Lauf sie freigibt.
-func pausedMeters(ctx context.Context, q querier) (map[string]bool, error) {
+func pausedMeters(ctx context.Context, q Querier) (map[string]bool, error) {
 	rows, err := q.Query(ctx, `SELECT unnest(meter_ids)::text FROM energy_recalc_runs WHERE state = 'running'`)
 	if err != nil {
 		return nil, err

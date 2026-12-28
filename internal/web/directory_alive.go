@@ -1,6 +1,6 @@
 package web
 
-// Lebenszeichen von domainctl (Paket 4, 0.82.473): Das PDH fragt jede Minute alle gemeldeten Geräte. Als
+// Lebenszeichen von domainctl (Paket 4, 0.82.472): Das PDH fragt jede Minute alle gemeldeten Geräte. Als
 // Lebenszeichen zählt jede richtige Antwort eines Geräts und jede gültige Anfrage von domainctl. Bleibt es still,
 // kommen eine Warnung und genau ein Ticket; nach fünf Tagen endet die Kopplung. Gezählt wird nur Zeit, in der das PDH
 // selbst lief und gefragt hat. Nur am aktiven Server (main.go).

@@ -1,4 +1,4 @@
--- Kopplung mit domainctl und Ausfallwarnung (0.82.473, Plan 2026-12-28-domainctl-kopplung.md). Vorgabe: nicht
+-- Kopplung mit domainctl und Ausfallwarnung (0.82.472, Plan 2026-12-28-domainctl-kopplung.md). Vorgabe: nicht
 -- gekoppelt, die Schnittstelle bleibt aus. Rein hinzufügend und wiederholbar.
 
 -- Genau eine Zeile. coupled_at NULL = nicht gekoppelt. Der Code beim Koppeln steht nie in der Datenbank.

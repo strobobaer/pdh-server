@@ -1,6 +1,6 @@
 //go:build integration
 
-// Kopplung mit domainctl und Ausfallwarnung (0.82.473, Plan 2026-12-28-domainctl-kopplung.md).
+// Kopplung mit domainctl und Ausfallwarnung (0.82.472, Plan 2026-12-28-domainctl-kopplung.md).
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run Directory ./internal/web/
 package web
 

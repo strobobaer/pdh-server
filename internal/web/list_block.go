@@ -225,11 +225,16 @@ func listGroupingGroup(b *BaseData, base string, grouped bool) ribbonGroup {
 // deptSubtree: die Abteilungen samt aller Unterabteilungen (für Abfragen mit
 // = ANY). Ein Fehler wird zurückgegeben – die Aufrufer zeigen dann nichts statt alles.
 func (h *Handler) deptSubtree(ctx context.Context, roots []string) ([]string, error) {
+	return deptSubtreeOf(ctx, h.db, roots)
+}
+
+// deptSubtreeOf wie deptSubtree, auch innerhalb einer Transaktion.
+func deptSubtreeOf(ctx context.Context, q rowQuerier, roots []string) ([]string, error) {
 	if len(roots) == 0 {
 		return nil, nil
 	}
 	var out []string
-	err := h.db.QueryRow(ctx, `WITH RECURSIVE d AS (
+	err := q.QueryRow(ctx, `WITH RECURSIVE d AS (
 			SELECT id, 0 AS depth FROM departments WHERE id::text = ANY($1::text[])
 			UNION ALL
 			SELECT c.id, d.depth + 1 FROM departments c JOIN d ON c.parent_id = d.id WHERE d.depth < 50
