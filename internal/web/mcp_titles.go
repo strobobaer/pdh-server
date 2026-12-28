@@ -12,6 +12,7 @@ var mcpToolTitles = map[string]string{
 	"statistics":          "Statistik zu Vorgängen lesen",
 	"import_values":       "Aktuelle Messwerte lesen",
 	"due_maintenance":     "Fällige Wartungen lesen",
+	"milestones":          "Meilensteine der Projekte lesen",
 	"work_options":        "Vorgänge: Auswahlwerte lesen",
 	"work_create":         "Vorgang anlegen (Störung, Ticket, Aufgabe)",
 	"work_update":         "Vorgang ändern",

@@ -275,13 +275,15 @@ func setupSaveChecklist(h *Handler, r *http.Request, tx pgx.Tx, id string, cur, 
 
 // ── Wartungspläne ───────────────────────────────────────────
 
-// setupPlanCan: wie der Plan-Editor – Recht in der Abteilung des Plans, Anlagen im Bau gesperrt.
+// setupPlanCan: wie der Plan-Editor – Recht in der Abteilung des Plans, innerhalb der Abteilung der Rolle, Anlagen im
+// Bau gesperrt.
 func setupPlanCan(h *Handler, r *http.Request, id string) bool {
 	if id == "" {
 		return h.hasPerm(r, "maintenance.edit")
 	}
 	u := getUser(r)
-	return h.hasPermRec(r, "maintenance.edit", "maintenance_plan", id) && !h.recordLocked(r.Context(), u.ID, string(u.Role), "maintenance_plan", id)
+	return h.hasPermRec(r, "maintenance.edit", "maintenance_plan", id) && h.recordInScope(r.Context(), h.requestScope(r), "maintenance_plan", id) &&
+		!h.recordLocked(r.Context(), u.ID, string(u.Role), "maintenance_plan", id)
 }
 
 // setupPlanInfra: Anlage, an der die Person Wartung planen darf.

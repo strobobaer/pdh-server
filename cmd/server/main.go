@@ -342,6 +342,8 @@ func main() {
 	webHandler := web.NewHandler(db.Pool, tmpl, userSvc, shiftSvc, storageSvc, infraSvc, ticketSvc, faultSvc, maintSvc, invSvc, itSvc, timeSvc, checkSvc, taskSvc, projectSvc, rbacSvc, cfg.Auth.JWTSecret)
 	timeHandler.SetTargetResolver(webHandler.TimeTargetResolverFor())                     // Zeit ohne Vorgang über /api/v1/time (Anlage, IT-Asset, Sonstiges)
 	projectHandler.PeopleAllowed = webHandler.MayChangeProjectPeople                      // Leitung eines Projekts mit Anlagen im Bau nur mit Leitung oder Sonderrecht
+	webHandler.GuardMilestones(projectHandler)                                            // Meilensteine eines Projekts über /api/v1/projects/{id}/milestones
+	milestoneHandler := web.NewMilestoneAPI(webHandler)                                   // einzelner Meilenstein über /api/v1/milestones
 	projectHandler.LockPeople = webHandler.HoldConstruction                               // Prüfung und Schreiben der Leitung unter der Sperre der Anlagen im Bau
 	projectHandler.ClearAllowed = webHandler.MayClearProjectAsset                         // Anlage entfernen nur mit Recht überall (sonst ohne Abteilung)
 	projectHandler.AssetAllowed = webHandler.MayUseProjectAsset                           // Projekt nur an eine Anlage hängen, für deren Abteilung projects.edit gilt
@@ -568,6 +570,7 @@ func main() {
 		r.Mount("/tickets", ticketHandler.Routes(cfg.Auth.JWTSecret))
 		r.Mount("/tasks", taskHandler.Routes(cfg.Auth.JWTSecret))
 		r.Mount("/projects", projectHandler.Routes(cfg.Auth.JWTSecret))
+		r.Mount("/milestones", milestoneHandler.Routes(cfg.Auth.JWTSecret))
 		r.Mount("/faults", faultHandler.Routes(cfg.Auth.JWTSecret))
 		r.Mount("/time", timeHandler.Routes(cfg.Auth.JWTSecret))
 		r.Mount("/maintenance", maintHandler.Routes(cfg.Auth.JWTSecret))

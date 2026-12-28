@@ -161,8 +161,12 @@ func mcpFieldsetPerms(m fieldModule) (view, edit string) {
 }
 
 // mcpFieldsetCanViewRecord: darf die Person die Feldwerte dieses Datensatzes lesen?
-// Je Datensatz mit Abteilung (hasPermRec bzw. assetGuardFor), nicht nur „irgendwo“.
+// Je Datensatz mit Abteilung (hasPermRec bzw. assetGuardFor), nicht nur „irgendwo“, und nur innerhalb der Abteilung
+// der Rolle.
 func (h *Handler) mcpFieldsetCanViewRecord(r *http.Request, m fieldModule, id string) bool {
+	if !h.recordInScope(r.Context(), h.requestScope(r), refAlias(m.Key), id) {
+		return false
+	}
 	if m.Key == "user" {
 		return h.canViewRecord(r, m, id)
 	}

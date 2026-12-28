@@ -2926,10 +2926,16 @@ func (h *Handler) addHistory(ctx context.Context, refType, id, action, field, ol
 	if h.db == nil {
 		return
 	}
-	_, _ = h.db.Exec(ctx, `
+	_ = writeHistory(ctx, h.db, refType, id, action, field, oldValue, newValue, message, userID)
+}
+
+// writeHistory: Verlaufseintrag über q, z. B. in der Transaktion der Änderung.
+func writeHistory(ctx context.Context, q identityExecer, refType, id, action, field, oldValue, newValue, message, userID string) error {
+	_, err := q.Exec(ctx, `
 		INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
 		refType, id, action, field, oldValue, newValue, message, nullID(userID))
+	return err
 }
 
 func (h *Handler) RecordPeopleWeb(w http.ResponseWriter, r *http.Request) {

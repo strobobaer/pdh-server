@@ -1040,6 +1040,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Infobildschirm (neue Oberfläche):</b> Im Reiter <b>Meilensteine</b> des Projekts <b>Für den Infobildschirm freigeben</b> (nur mit dem Recht, das Projekt zu bearbeiten). Danach lässt sich die Folie <b>Meilensteine eines Projekts</b> anlegen.</li>
       <li><b>Verschieben nach einem Protokoll:</b> Ist ein Termin in einem freigegebenen Projektprotokoll festgehalten, fragt das PDH bei jeder Verschiebung nach dem <b>Grund</b>.</li>
     </ul></div>
+  <div class="hb-howto" id="hb-meilensteine-api"><b><i class="ti ti-api"></i> Für Betreiber von Fremdprogrammen: Schnittstelle für Meilensteine</b>
+    <ul>
+      <li><b>Liste und Anlegen:</b> <code>/api/v1/projects/{Projekt}/milestones</code>. <b>Einzeln</b> lesen, ändern und löschen: <code>/api/v1/milestones/{Meilenstein}</code>, dazu <code>/reach</code> (erreicht), <code>/status</code> (offen, in Gefahr, entfällt, Prognose) und <code>/tasks</code> (Aufgaben verknüpfen).</li>
+      <li>Es gelten dieselben Rechte wie auf der Seite: ansehen, wer das Projekt sieht; ändern mit „Projekte bearbeiten“; löschen nur die Bereichsadministration. Die verantwortliche Person darf Erreicht, In Gefahr und Prognose setzen.</li>
+      <li>Jede Änderung nennt den zuletzt gelesenen <code>stand</code>. Hat inzwischen jemand anderes geändert, lehnt das PDH ab (<code>409</code>): neu lesen und noch einmal versuchen.</li>
+      <li>Beim Anlegen gehört eine eigene <code>request_id</code> dazu. Kommt derselbe Auftrag zweimal an, entsteht trotzdem nur ein Meilenstein.</li>
+      <li>Fällt der Termin auf einen freien Tag, fragt das PDH auch hier zurück (<code>409</code> mit <code>free_day</code>); <code>confirm_due: true</code> setzt ihn trotzdem.</li>
+    </ul></div>
   {{template "hb-fig-milestones"}}
   <div class="hb-howto"><b><i class="ti ti-chart-bar"></i> So geht's: Aufgaben mit einem Meilenstein verknüpfen</b>
     <ol class="hb-steps">
@@ -3624,7 +3632,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p><b>Board:</b> Beim Verschieben auf dem Board bucht PDH „1 h“, nämlich die Stunde bis jetzt. Ist davon nur ein Teil frei, wird die späteste freie Lücke dieser Stunde gebucht, mindestens 1 Minute lang („Gebucht wurden nur … Minuten – der Rest war schon gebucht.“); eine frühere, längere Lücke zählt nicht. Ist keine Lücke von mindestens 1 Minute frei, wird nichts gebucht: Der Vorgang wird ohne Zeit verschoben, und der Hinweis sagt es.</p>
   <div class="hb-howto"><b><i class="ti ti-api"></i> Für Betreiber von Fremdprogrammen: Schnittstelle <code>/api/v1/time</code></b>
     <ul>
-      <li><b>Start</b> beendet die laufende Zeit der Person. Derselbe Start noch einmal antwortet <code>200</code> mit dem Hinweis „Die Zeit läuft schon.“</li>
+      <li><b>Start</b> beendet die laufende Zeit der Person. Derselbe Start noch einmal antwortet <code>200</code> mit dem Hinweis „Die Zeit läuft schon.“ Ein Vorgang oder Projekt, das die Person nicht sehen darf, antwortet wie ein unbekanntes mit <code>404</code>.</li>
       <li>Ein zweiter <b>Stopp</b> antwortet <code>409</code> („Die Zeit läuft nicht mehr.“). Eine fremde oder ungültige Kennung antwortet <code>404</code>.</li>
       <li>Ablehnungen (Überschneidung, Ende vor Beginn, mehr als 5 Minuten in der Zukunft) antworten <code>409</code> mit einem Satz im Feld für die Fehlermeldung – nie mit Datenbanktext.</li>
       <li>Antworten auf einen Start nennen beendete Zeiten und Arbeiten (<code>stopped</code>); bei Arbeit am Terminal ohne Buchung fehlt die <code>id</code>.</li>
@@ -5829,10 +5837,10 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Unter <b>Zugangsschlüssel anlegen</b> einen Namen (z. B. „Claude Desktop Büro“) und die Laufzeit wählen. Bei <b>Art</b> „nur lesen“ lassen oder „lesen und schreiben“ wählen (siehe unten). <b>Anlegen</b>.</li>
       <li>Den Schlüssel sofort <b>kopieren</b> – er ist nur jetzt sichtbar.</li>
       <li>Die angezeigte Zeile für <b>Claude Code</b> im Terminal eingeben oder den Eintrag für <b>Claude Desktop</b> in dessen MCP-Einstellung übernehmen (Schlüssel und Adresse stehen schon drin).</li>
-      <li>Im KI-Werkzeug einfach fragen, z. B. „Welche Störungen sind an Presse 3 offen?“ oder „Haben wir noch Lager 6204?“.</li>
+      <li>Im KI-Werkzeug einfach fragen, z. B. „Welche Störungen sind an Presse 3 offen?“, „Welche Meilensteine sind verpasst?“ oder „Haben wir noch Lager 6204?“.</li>
     </ol>
     Ein Schlüssel gilt höchstens 365 Tage; <b>Zurückziehen</b> sperrt ihn sofort, ebenso das Sperren deines Benutzers. Wer „alle Zugangsschlüssel sehen und zurückziehen“ darf, sieht auf derselben Seite alle Schlüssel aller Benutzer. Jede Abfrage steht im Server-Protokoll (Bereich „mcp“, ohne Inhalte).</div>
-  <p><b>Art des Schlüssels.</b> Ein Schlüssel <b>nur lesen</b> (Standard) kann nichts ändern: Das KI-Werkzeug sucht und liest Vorgänge, Anlagen, Bestände, Kennzahlen, Messwerte und fällige Wartungen. Ein Schlüssel <b>lesen und schreiben</b> darf zusätzlich Zuordnungen und Abgleich-Entwürfe anlegen und testen, Feldsätze vorschlagen und Feldwerte setzen. Ihn kann nur anlegen, wer das Recht „KI-Zugang (MCP): Zuordnungen und Abgleich-Entwürfe anlegen und testen“ hat. Schlüssel von vor 0.82.94 sind „nur lesen“. Die Liste zeigt bei jedem Schlüssel die Art. Scharf schaltet und bestätigt immer ein Mensch im PDH.</p>
+  <p><b>Art des Schlüssels.</b> Ein Schlüssel <b>nur lesen</b> (Standard) kann nichts ändern: Das KI-Werkzeug sucht und liest Vorgänge, Anlagen, Bestände, Kennzahlen, Messwerte, fällige Wartungen und die Meilensteine der Projekte. Ein Schlüssel <b>lesen und schreiben</b> darf zusätzlich Zuordnungen und Abgleich-Entwürfe anlegen und testen, Feldsätze vorschlagen und Feldwerte setzen. Ihn kann nur anlegen, wer das Recht „KI-Zugang (MCP): Zuordnungen und Abgleich-Entwürfe anlegen und testen“ hat. Schlüssel von vor 0.82.94 sind „nur lesen“. Die Liste zeigt bei jedem Schlüssel die Art. Scharf schaltet und bestätigt immer ein Mensch im PDH.</p>
   <p><b>Berechtigungen in Claude.</b> In den Einstellungen des PDH-Konnektors legst du je Werkzeug fest, ob Claude es ohne Rückfrage, nur mit Rückfrage oder gar nicht nutzen darf. Die Werkzeuge tragen dort deutsche Namen, z. B. <b>Vorgang anlegen</b>. Stehen noch englische Namen da, den Konnektor in Claude einmal trennen und neu verbinden. Überschriften und Knöpfe der Seite gehören zu Claude und richten sich nach der dort eingestellten Sprache.</p>
   <p><b>Was das KI-Werkzeug kann</b> – jeweils nur mit deinen Fachrechten:</p>
   <ul>

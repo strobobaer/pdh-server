@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.475] – 2026-12-28
+
+### Neu
+- Meilensteine über die Schnittstelle: Fremdprogramme können Meilensteine eines Projekts lesen, anlegen, ändern, als erreicht melden, Aufgaben verknüpfen und löschen – mit denselben Rechten wie auf der Seite.
+- KI-Zugang: Claude kann die Meilensteine deiner Projekte lesen, zum Beispiel „Welche Meilensteine sind verpasst?“. Ändern kann Claude sie nicht.
+
+### Sicherheit
+- Ist eine Rolle auf eine Abteilung begrenzt, gilt das jetzt auch beim Eintragen in Checklisten über die Schnittstelle sowie im KI-Zugang bei Feldwerten von Vorgängen und Projekten und beim Einrichten von Wartungsplänen: Daten anderer Abteilungen lassen sich dort nicht mehr lesen oder ändern.
+- Zeit lässt sich über die Schnittstelle nur noch auf Vorgänge und Projekte starten, die du in der Oberfläche sehen darfst; für Projekte gilt das jetzt auch beim Buchen im PDH selbst.
+
 ## [0.82.474] – 2026-12-28
 
 ### Neu

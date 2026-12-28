@@ -427,8 +427,10 @@ func msFix(ctx context.Context, tx pgx.Tx, p *protocol.Protocol, number string) 
 
 func (h *Handler) msFixHistory(ctx context.Context, projectID, number, actor string, changed []msSnap) {
 	for _, m := range changed {
-		h.msHistory(ctx, projectID, m.ID, fmt.Sprintf("„%s“: Termin %s festgesetzt (%s)", m.Name, isoToDE(m.Effective), number),
-			"baseline", m.Baseline, m.Effective, actor)
+		if err := msHistory(ctx, h.db, projectID, m.ID, fmt.Sprintf("„%s“: Termin %s festgesetzt (%s)", m.Name, isoToDE(m.Effective), number),
+			"baseline", m.Baseline, m.Effective, actor); err != nil {
+			componentLog("projekte").Error().Err(err).Str("projekt", projectID).Msg("verlauf: termin festgesetzt")
+		}
 	}
 }
 
