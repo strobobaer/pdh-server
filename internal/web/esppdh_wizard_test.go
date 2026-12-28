@@ -404,3 +404,43 @@ func TestESPPDHHour(t *testing.T) {
 		t.Errorf("mit Lücke: %v", *v)
 	}
 }
+
+// Nur der Zuwachs genau einer Stunde zählt, nie eine Hochrechnung: 65 Minuten mit Lücken ergeben keine Menge, die es
+// so nicht gab.
+func TestESPPDHHourWindow(t *testing.T) {
+	e := tplEnv(t)
+	ctx := context.Background()
+	slug := "fenster-" + e.sfx
+	e.tplCreate(t, "stueckzahl", slug, espTplAll)
+	tpl, _ := esppdh.TemplateByKey("stueckzahl")
+	topic := tpl.ValueTopic(slug, tpl.Main)
+	now := time.Now().Truncate(time.Minute)
+	set := func(keep string) {
+		t.Helper()
+		if _, err := e.pool.Exec(ctx, `DELETE FROM energy_values WHERE meter_id IN (SELECT id FROM energy_meters WHERE infrastructure_id = $1::uuid)`, e.infra); err != nil {
+			t.Fatal(err)
+		}
+		// 100 Stück in den Minuten −70 bis −60, danach steht die Maschine
+		if _, err := e.pool.Exec(ctx, `INSERT INTO energy_values (meter_id, ts, value)
+			SELECT m.id, $2::timestamptz - make_interval(mins => g), CASE WHEN g >= 60 THEN 1000 - 10 * (g - 60) ELSE 1000 END
+			FROM energy_meters m, generate_series(0, 70) g WHERE m.infrastructure_id = $1::uuid AND m.formula <> '' AND `+keep, e.infra, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set("true")
+	if v, note := e.h.esppdhHour(ctx, e.conn, topic, now); v == nil || *v != 0 {
+		t.Errorf("Zuwachs vor der Stunde zählt mit: %v %q", v, note)
+	}
+	set("g NOT BETWEEN 10 AND 17") // acht fehlen in der Stunde; mit denen davor wären es genug
+	if v, note := e.h.esppdhHour(ctx, e.conn, topic, now); v != nil || note == "" {
+		t.Errorf("Lücke in der Stunde: %v %q", v, note)
+	}
+	set("g <> 60") // ohne Anfangswert keine Aussage
+	if v, _ := e.h.esppdhHour(ctx, e.conn, topic, now); v != nil {
+		t.Errorf("ohne Anfangswert: %v", *v)
+	}
+	set("g >= 6") // letzter Wert zu alt
+	if v, _ := e.h.esppdhHour(ctx, e.conn, topic, now); v != nil {
+		t.Errorf("letzter Wert zu alt: %v", *v)
+	}
+}

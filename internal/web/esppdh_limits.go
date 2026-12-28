@@ -30,7 +30,8 @@ import (
 const (
 	esppdhLimitEvery  = time.Minute
 	esppdhLimitRepeat = time.Hour
-	esppdhHourMinutes = 55 // so viele Minutenwerte braucht eine auswertbare Stunde
+	esppdhHourMinutes = 55 // so viele der 61 Minutenwerte braucht eine auswertbare Stunde
+	esppdhHourLag     = 5 * time.Minute // so alt darf ihr letzter Wert sein
 )
 
 // esppdhLight: Ampel eines Geräts. Symbol und Text sagen dasselbe wie die Farbe.
@@ -186,7 +187,7 @@ func (h *Handler) esppdhLights(ctx context.Context, devs []esppdhDevice, now tim
 	return out
 }
 
-// esppdhHour: Menge der letzten 60 Minuten der berechneten Zähler-Messstelle über dem Rohstand des Themas.
+// esppdhHour: Zuwachs der letzten 60 Minuten der berechneten Zähler-Messstelle über dem Rohstand des Themas.
 // nil samt Grund, wenn die Messstelle fehlt oder in der Stunde Werte fehlen.
 func (h *Handler) esppdhHour(ctx context.Context, connID, topic string, now time.Time) (*float64, string) {
 	if h.db == nil {
@@ -201,22 +202,23 @@ func (h *Handler) esppdhHour(ctx context.Context, connID, topic string, now time
 		return nil, "Für die Grenze fehlt die Messstelle – unten „Fehlendes ergänzen“."
 	}
 	var n int
-	var first, last float64
-	var from, to time.Time
+	var first, last *float64
+	var to *time.Time
 	if err == nil {
-		err = h.db.QueryRow(ctx, `SELECT count(*), COALESCE(min(ts), now()), COALESCE(max(ts), now()), COALESCE(min(value), 0), COALESCE(max(value), 0)
-			FROM (SELECT ts, value FROM energy_values WHERE meter_id = $1::uuid AND ts > $2 AND ts <= $3 ORDER BY ts DESC LIMIT 61) x`,
-			id, now.Add(-70*time.Minute), now).Scan(&n, &from, &to, &first, &last)
+		// genau 60 Minuten bis zum letzten Wert; Zuwachs = letzter minus Anfangswert, nie hochgerechnet
+		err = h.db.QueryRow(ctx, `WITH e AS (SELECT max(ts) AS ts FROM energy_values WHERE meter_id = $1::uuid AND ts > $2 AND ts <= $3)
+			SELECT e.ts, count(v.ts), max(v.value) FILTER (WHERE v.ts = e.ts - interval '60 minutes'), max(v.value) FILTER (WHERE v.ts = e.ts)
+			FROM e LEFT JOIN energy_values v ON v.meter_id = $1::uuid AND v.ts BETWEEN e.ts - interval '60 minutes' AND e.ts GROUP BY e.ts`,
+			id, now.Add(-esppdhHourLag), now).Scan(&to, &n, &first, &last)
 	}
 	if err != nil {
 		componentLog("esppdh").Error().Err(err).Msg("menge der letzten stunde lesen")
 		return nil, "Die Menge der letzten Stunde ließ sich nicht lesen."
 	}
-	span := to.Sub(from).Minutes()
-	if n < esppdhHourMinutes || span < esppdhHourMinutes || now.Sub(to) > 10*time.Minute {
-		return nil, "Noch keine volle Stunde ohne Lücke gemessen – die Grenze wird danach geprüft."
+	if to == nil || first == nil || last == nil || n < esppdhHourMinutes {
+		return nil, "Für die letzte Stunde fehlen Werte – geprüft wird wieder nach einer vollen Stunde."
 	}
-	v := math.Round((last-first)*60/span*10) / 10
+	v := math.Round((*last-*first)*1000) / 1000
 	return &v, ""
 }
 
