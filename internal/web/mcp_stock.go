@@ -71,11 +71,11 @@ func bookingErrText(err error) error {
 func (h *Handler) mcpStockTarget(r *http.Request, refType, refID string, returning bool) (bookTarget, error) {
 	kind, ok := mcpStockRefs[refType]
 	if !ok || !isUUIDString(refID) {
-		return bookTarget{}, errors.New("Bitte den Bezug angeben: ref_type (fault, ticket, task, maintenance oder asset) und ref_id. Nichts gebucht.")
+		return bookTarget{}, uiError("Bitte den Bezug angeben: ref_type (fault, ticket, task, maintenance oder asset) und ref_id. Nichts gebucht.")
 	}
 	u := getUser(r)
 	if h.recordLocked(r.Context(), u.ID, string(u.Role), kind, refID) {
-		return bookTarget{}, errors.New("Für diesen Vorgang fehlt das Recht zum Buchen.")
+		return bookTarget{}, uiError("Für diesen Vorgang fehlt das Recht zum Buchen.")
 	}
 	target, ref, infra := "", kind+":"+refID, ""
 	if kind == "infrastructure" {
@@ -83,8 +83,8 @@ func (h *Handler) mcpStockTarget(r *http.Request, refType, refID string, returni
 	}
 	tgt, _, err := h.checkBookTarget(r, "inventory.book", target, ref, infra, returning)
 	if err != nil {
-		if tgt := err.Error(); strings.Contains(tgt, "„") { // Titel des Vorgangs nicht ins Protokoll
-			return bookTarget{}, stockDetail("Der Vorgang ist für diese Buchung schon zu lange abgeschlossen oder nicht offen.", tgt)
+		if strings.Contains(err.Error(), "„") { // Titel des Vorgangs nicht ins Protokoll
+			return bookTarget{}, stockDetail("Der Vorgang ist für diese Buchung schon zu lange abgeschlossen oder nicht offen.", trErr(h.mcpLang(r), err))
 		}
 		return bookTarget{}, err
 	}
@@ -95,13 +95,13 @@ func (h *Handler) mcpStockTarget(r *http.Request, refType, refID string, returni
 func (h *Handler) stockProposalCheck(r *http.Request, s stockProposal) (tgt bookTarget, lines []bookingLine, err error) {
 	ctx, u := r.Context(), getUser(r)
 	if u.Role.Base() == "viewer" || !h.hasPerm(r, "inventory.book") {
-		return tgt, nil, errors.New("Keine Berechtigung, Material zu buchen.")
+		return tgt, nil, uiError("Keine Berechtigung, Material zu buchen.")
 	}
 	if mcpStockArts[s.Art] == "" {
-		return tgt, nil, errors.New("Art: out (Entnahme), in (Zugang), return (Rückgabe) oder transfer (Umbuchung). Nichts gebucht.")
+		return tgt, nil, uiError("Art: out (Entnahme), in (Zugang), return (Rückgabe) oder transfer (Umbuchung). Nichts gebucht.")
 	}
 	if len(s.Items) == 0 || len(s.Items) > mcpStockMax {
-		return tgt, nil, fmt.Errorf("Bitte 1 bis %d Positionen angeben. Nichts gebucht.", mcpStockMax)
+		return tgt, nil, trErrorf("Bitte 1 bis %d Positionen angeben. Nichts gebucht.", mcpStockMax)
 	}
 	if s.needsRef() {
 		if tgt, err = h.mcpStockTarget(r, s.RefType, s.RefID, s.Art == "return"); err != nil {
@@ -115,20 +115,21 @@ func (h *Handler) stockProposalCheck(r *http.Request, s stockProposal) (tgt book
 	have := map[string]float64{} // Bestand je Teil und Ort, fortgeschrieben über die Positionen
 	parts := map[string]BookPart{}
 	var bad []string
+	lang := h.mcpLang(r)
 	for i, it := range s.Items {
-		pos := fmt.Sprintf("Position %d: ", i+1)
+		pos := tr(lang, "Position %d:", i+1) + " "
 		p, known := parts[it.Part]
 		if !known {
 			if !isUUIDString(it.Part) {
-				bad = append(bad, pos+"Teil fehlt (part_id aus stock_find)")
+				bad = append(bad, pos+tr(lang, "Teil fehlt (part_id aus stock_find)"))
 				continue
 			}
 			if p, err = h.bookPartByID(r, it.Part, "inventory.book"); err != nil {
 				if !errors.Is(err, errBookNoPart) {
 					componentLog("mcp").Error().Err(err).Msg("teil für vorschlag lesen")
-					return tgt, nil, errors.New("Die Teile konnten nicht gelesen werden – bitte später erneut versuchen. Nichts gebucht.")
+					return tgt, nil, uiError("Die Teile konnten nicht gelesen werden – bitte später erneut versuchen. Nichts gebucht.")
 				}
-				bad = append(bad, pos+"Teil nicht gefunden oder keine Berechtigung")
+				bad = append(bad, pos+tr(lang, "Teil nicht gefunden oder keine Berechtigung"))
 				continue
 			}
 			parts[it.Part] = p
@@ -137,14 +138,14 @@ func (h *Handler) stockProposalCheck(r *http.Request, s stockProposal) (tgt book
 			}
 		}
 		if !(it.Qty > 0) || it.Qty >= 1e9 || math.Abs(it.Qty*1000-math.Round(it.Qty*1000)) > 1e-6 {
-			bad = append(bad, pos+"Menge muss größer als 0 sein, höchstens drei Nachkommastellen")
+			bad = append(bad, pos+tr(lang, "Menge muss größer als 0 sein, höchstens drei Nachkommastellen"))
 			continue
 		}
 		nodes := []string{it.Node}
 		if s.Art == "transfer" {
 			nodes = append(nodes, it.To)
 			if it.Node == it.To {
-				bad = append(bad, pos+"Von und Nach sind derselbe Lagerplatz")
+				bad = append(bad, pos+tr(lang, "Von und Nach sind derselbe Lagerplatz"))
 				continue
 			}
 		}
@@ -152,17 +153,17 @@ func (h *Handler) stockProposalCheck(r *http.Request, s stockProposal) (tgt book
 		for _, n := range nodes {
 			switch {
 			case !isUUIDString(n):
-				bad, fine = append(bad, pos+p.Name+": Lagerplatz fehlt. "+stockPlacesText(p, "")), false
+				bad, fine = append(bad, pos+p.Name+": "+tr(lang, "Lagerplatz fehlt.")+" "+stockPlacesText(lang, p, "")), false
 			case paths[n] == "" || !h.bookAllowedAt(r, "inventory.book", p.ID, n):
-				bad, fine = append(bad, pos+"Lagerplatz nicht gefunden oder dort fehlt das Recht zum Buchen"), false
+				bad, fine = append(bad, pos+tr(lang, "Lagerplatz nicht gefunden oder dort fehlt das Recht zum Buchen")), false
 			default:
 				no, err := h.stockBusy(ctx, n)
 				if err != nil {
 					componentLog("mcp").Error().Err(err).Msg("inventur am lagerplatz lesen")
-					return tgt, nil, errors.New("Die Inventur konnte nicht geprüft werden – bitte später erneut versuchen. Nichts gebucht.")
+					return tgt, nil, uiError("Die Inventur konnte nicht geprüft werden – bitte später erneut versuchen. Nichts gebucht.")
 				}
 				if no != "" {
-					bad, fine = append(bad, pos+"Am Lagerplatz „"+paths[n]+"“ läuft die Inventur "+no+" – bitte später erneut"), false
+					bad, fine = append(bad, pos+tr(lang, "Am Lagerplatz „%s“ läuft die Inventur %s – bitte später erneut", paths[n], no)), false
 				}
 			}
 			if !fine {
@@ -177,7 +178,7 @@ func (h *Handler) stockProposalCheck(r *http.Request, s stockProposal) (tgt book
 		after := before + it.Qty
 		if s.Art == "out" || s.Art == "transfer" {
 			if after = before - it.Qty; after < -0.0005 {
-				bad = append(bad, fmt.Sprintf("%s%s: Bestand reicht nicht – frei sind %s %s. %s", pos, p.Name, formatQty(max(before, 0)), p.Unit, stockPlacesText(p, it.Node)))
+				bad = append(bad, pos+tr(lang, "%s: Bestand reicht nicht – frei sind %s.", p.Name, formatQty(max(before, 0))+" "+p.Unit)+" "+stockPlacesText(lang, p, it.Node))
 				continue
 			}
 		}
@@ -197,7 +198,7 @@ func (h *Handler) stockProposalCheck(r *http.Request, s stockProposal) (tgt book
 }
 
 // stockPlacesText: Plätze mit Bestand, an denen die Person buchen darf (ohne den Platz skip).
-func stockPlacesText(p BookPart, skip string) string {
+func stockPlacesText(lang string, p BookPart, skip string) string {
 	var out []string
 	for _, l := range p.Locs {
 		if l.ID != skip && l.Qty > 0 && l.Path != "" {
@@ -205,9 +206,9 @@ func stockPlacesText(p BookPart, skip string) string {
 		}
 	}
 	if len(out) == 0 {
-		return "Kein anderer Platz mit Bestand, an dem du buchen darfst."
+		return tr(lang, "Kein anderer Platz mit Bestand, an dem du buchen darfst.")
 	}
-	return "Andere Plätze: " + strings.Join(out, "; ")
+	return tr(lang, "Andere Plätze:") + " " + strings.Join(out, "; ")
 }
 
 // stockBusy: Nummer der laufenden Inventur am Ort ("" = keine).
@@ -299,7 +300,7 @@ func (h *Handler) stockProposalView(r *http.Request, p *mcpProposalRow, d *MCPBo
 	fact("Referenz", s.Reference)
 	fact("Bemerkung", s.Note)
 	if err != nil {
-		return bookingErrText(err)
+		return errors.New(trErr(lang, bookingErrText(err)))
 	}
 	double, ids, err := h.stockDoubles(r, s, tgt, p.ID)
 	if err != nil {
@@ -573,7 +574,7 @@ func init() {
 	refTypes := []string{"fault", "ticket", "task", "maintenance", "asset"}
 	refType := map[string]any{"type": "string", "enum": refTypes, "description": "Bezug: Störung, Ticket, Aufgabe, Wartung oder Anlage (asset)"}
 	qty := map[string]any{"type": "number", "exclusiveMinimum": 0, "description": "Menge in der Einheit des Teils"}
-	mcpRegister(mcpTool{Name: "stock_find", ReadOnly: true, Idempotent: true, Area: mcpAreaStock,
+	mcpRegister(mcpTool{Name: "stock_find", ReadOnly: true, Idempotent: true, Area: mcpAreaStock, WriteKey: true,
 		Description: "Ersatzteile suchen (Nummer, Name, EAN) mit freier Menge je Lagerplatz, oder Lagerplätze nach Namen (place) – nur Plätze, an denen die Person buchen darf. Bei mehreren Treffern die Person wählen lassen.",
 		Schema:      map[string]any{"type": "object", "properties": map[string]any{"query": str("Suchtext für das Teil"), "place": str("Suchtext für einen Lagerplatz, z. B. für Zugang oder Umbuchung")}},
 		Needs:       func(h *Handler, r *http.Request) bool { return h.hasPerm(r, permMCPStock) && needs(h, r) }, Run: (*Handler).mcpStockFind})

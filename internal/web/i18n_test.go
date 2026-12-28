@@ -38,7 +38,7 @@ func i18nKeys(t *testing.T) map[string][]string {
 	// tr(…, "Text", …) mit woertlichem Text im Go-Code
 	trRe := regexp.MustCompile(`\btr\([^,()]+(?:\([^()]*\))?, "((?:[^"\\]|\\.)*)"`)
 	// uiError("Text"): Fehlermeldungen, die beim Ausgeben uebersetzt werden
-	errRe := regexp.MustCompile(`\buiError\("((?:[^"\\]|\\.)*)"\)`)
+	errRe := regexp.MustCompile(`\b(?:uiError|trErrorf)\("((?:[^"\\]|\\.)*)"[,)]`)
 	// netTx(Sprache, "Text", …): Texte der Karte „Adresse bearbeiten“ (network_server_edit.go)
 	netTxRe := regexp.MustCompile(`\bnetTx\([^,()]+, "((?:[^"\\]|\\.)*)"`)
 	goRe := regexp.MustCompile(`h\.baseData\(r, "[^"]*", "((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)"\)`)

@@ -70,6 +70,8 @@ type mcpTool struct {
 	// Write: braucht einen Schlüssel „lesen und schreiben“ und das Recht mcp.write;
 	// gesperrt am Spiegel und während der Wartung; immer im Protokoll.
 	Write bool
+	// WriteKey: liest nur, braucht aber trotzdem einen Zugang „Anlegen und ändern“ (eigene Zeiten, Lagerbestand).
+	WriteKey bool
 	// WritePerm: Recht des KI-Zugangs für dieses Schreibwerkzeug; leer = mcp.write.
 	WritePerm string
 	// Area: Bereich mit eigenem Schalter (mcp_areas.go); aus = nicht sichtbar, Aufruf nennt den Schalter.
@@ -202,7 +204,7 @@ func (h *Handler) mcpScopeAllows(r *http.Request, tok mcpToken, t mcpTool) bool 
 		return tok.Setup && h.hasPerm(r, permMCPSetup)
 	}
 	if !t.Write {
-		return true
+		return !t.WriteKey || tok.Scope == mcpScopeWrite
 	}
 	perm := t.WritePerm
 	if perm == "" {

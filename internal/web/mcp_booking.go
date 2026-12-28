@@ -329,10 +329,11 @@ func (h *Handler) MCPBookingApplyWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var err error
+	missing := 0
 	if p.Booking.Stock != nil {
 		err = h.applyStockProposal(r, p, r.PostForm["gesehen"])
 	} else {
-		err = h.applyTimeProposal(r, p, r.PostForm["person"])
+		missing, err = h.applyTimeProposal(r, p, r.PostForm["person"])
 	}
 	if errors.Is(err, errMCPProposalGone) { // zweites Fenster, Doppelklick, gerade abgelaufen
 		const msg = "Der Vorschlag ist inzwischen gebucht, verworfen oder abgelaufen."
@@ -344,11 +345,37 @@ func (h *Handler) MCPBookingApplyWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		h.renderBookingProposal(w, r, p, http.StatusConflict, strings.TrimSpace(tr(lang, err.Error())+" "+tr(lang, "Nichts gebucht.")))
+		text, none := trErr(lang, err), tr(lang, "Nichts gebucht.")
+		if !strings.Contains(text, none) {
+			text = strings.TrimSpace(text + " " + none)
+		}
+		h.renderBookingProposal(w, r, p, http.StatusConflict, text)
 		return
 	}
 	componentLog("mcp").Info().Str("user", getUser(r).ID).Str("vorschlag", p.ID).Str("art", p.Kind).Msg("ki-vorschlag gebucht")
-	http.Redirect(w, r, mcpProposalsPath+"?tab=erledigt&msg=booked", http.StatusSeeOther)
+	msg := "booked"
+	if missing > 0 {
+		msg = "booked_part"
+	}
+	http.Redirect(w, r, mcpProposalsPath+"?tab=erledigt&msg="+msg, http.StatusSeeOther)
+}
+
+// mcpLang: Sprache der Texte, die Werkzeug und Seite gemeinsam haben – für die KI deutsch wie alle Werkzeuge, auf
+// der Seite die der Person.
+func (h *Handler) mcpLang(r *http.Request) string {
+	if _, ok := mcpTokenFrom(r); ok {
+		return defaultLang
+	}
+	return h.requestLang(r)
+}
+
+// mcpForeignReasons: Ablehnungen aus gemeinsamen Prüfungen (ResolveTimeTarget, checkBookTarget), die auf der Seite
+// eines Vorschlags stehen können. Hier nur, damit sie in den Übersetzungen nicht fehlen.
+var mcpForeignReasons = []error{
+	uiError("Anlage nicht gefunden."), uiError("Anlage nicht gefunden"), uiError("IT-Asset nicht gefunden."),
+	uiError("Keine Berechtigung für IT-Assets."), uiError("Dieses IT-Asset gehört zu einer anderen Abteilung."),
+	uiError("Bitte beschreiben, woran gearbeitet wurde."), uiError("Für diese Anlage fehlt das Recht zum Buchen."),
+	uiError("Beginn und Ende dürfen höchstens 5 Minuten in der Zukunft liegen."), uiError("Vorgang ungültig"),
 }
 
 func mcpClock(t time.Time) string { return t.In(workLocation).Format("15:04") }

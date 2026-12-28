@@ -60,7 +60,7 @@ func (h *Handler) timeProposalInput(r *http.Request, t timeProposal) (*timetrack
 	in := &timetracking.CreateEntryInput{StartedAt: t.Start, EndedAt: &end, Description: t.Text}
 	text, fine := zeitText(t.Text)
 	if !fine {
-		return nil, errors.New("Der Text ist zu lang (höchstens 200 Zeichen).")
+		return nil, uiError("Der Text ist zu lang (höchstens 200 Zeichen).")
 	}
 	if !timeRefKnown(t.Kind) {
 		in.TargetKind = t.Kind
@@ -71,15 +71,15 @@ func (h *Handler) timeProposalInput(r *http.Request, t timeProposal) (*timetrack
 		case timetracking.TargetITAsset:
 			in.ITAssetID = &id
 			if h.recordLocked(ctx, u.ID, string(u.Role), "it_asset", id) {
-				return nil, errors.New("IT-Asset nicht gefunden.")
+				return nil, uiError("IT-Asset nicht gefunden.")
 			}
 		}
 		if code, msg := h.ResolveTimeTarget(r, u.ID, string(u.Role), in); code != 0 {
-			return nil, errors.New(msg)
+			return nil, errors.New(msg) // Texte aus ResolveTimeTarget: siehe mcpForeignReasons
 		}
 		return in, nil
 	}
-	no := errors.New("Vorgang nicht gefunden oder keine Berechtigung.")
+	no := uiError("Vorgang nicht gefunden oder keine Berechtigung.")
 	if !isUUIDString(t.ID) || h.recordLocked(ctx, u.ID, string(u.Role), t.Kind, t.ID) {
 		return nil, no
 	}
@@ -91,7 +91,7 @@ func (h *Handler) timeProposalInput(r *http.Request, t timeProposal) (*timetrack
 	if !t.Finish {
 		switch err := h.recordWritable(ctx, t.Kind, t.ID); {
 		case errors.Is(err, archive.ErrArchived):
-			return nil, errors.New("Der Vorgang ist archiviert – erst im PDH aus dem Archiv zurückholen.")
+			return nil, uiError("Der Vorgang ist archiviert – erst im PDH aus dem Archiv zurückholen.")
 		case err != nil:
 			return nil, errors.New(h.errText(r, err))
 		}
@@ -101,7 +101,7 @@ func (h *Handler) timeProposalInput(r *http.Request, t timeProposal) (*timetrack
 	if text != "" {
 		desc += " – " + text
 		if utf8.RuneCountInString(desc) > zeitTextMax {
-			return nil, errors.New("Der Text ist zusammen mit dem Titel des Vorgangs zu lang (höchstens 200 Zeichen).")
+			return nil, uiError("Der Text ist zusammen mit dem Titel des Vorgangs zu lang (höchstens 200 Zeichen).")
 		}
 	}
 	in.Description = desc
@@ -109,77 +109,85 @@ func (h *Handler) timeProposalInput(r *http.Request, t timeProposal) (*timetrack
 }
 
 // mcpColleagues: „war dabei“ – nur Personen, die der Assistent im PDH zur Wahl stellt (completionColleagues).
+// Fehlen kann eine Person, die es nicht gibt, die gesperrt ist oder die eigene; das beurteilt der Aufrufer.
 func (h *Handler) mcpColleagues(ctx context.Context, ids []string, self string) ([]UserOption, error) {
 	ids = assignees.Normalize(ids)
 	if len(ids) == 0 {
 		return nil, nil
 	}
 	if len(ids) > mcpTimePeople {
-		return nil, fmt.Errorf("Höchstens %d Mitarbeitende.", mcpTimePeople)
+		return nil, trErrorf("Höchstens %d Mitarbeitende.", mcpTimePeople)
 	}
-	no := errors.New("Eine der eingetragenen Personen gibt es nicht, sie ist gesperrt oder es ist die eigene Person.")
 	for _, id := range ids {
 		if !isUUIDString(id) {
-			return nil, no
+			return nil, errMCPColleague
 		}
 	}
 	rows, err := h.db.Query(ctx, `SELECT id::text, TRIM(first_name || ' ' || last_name) FROM users
 		WHERE id = ANY($1::uuid[]) AND active AND NOT is_bot AND NOT is_system_user AND id <> $2::uuid ORDER BY last_name, first_name, id`, ids, self)
 	if err != nil {
-		return nil, errors.New("Die Personen konnten nicht geprüft werden.")
+		return nil, uiError("Die Personen konnten nicht geprüft werden.")
 	}
 	defer rows.Close()
 	var out []UserOption
 	for rows.Next() {
 		var o UserOption
 		if err := rows.Scan(&o.ID, &o.Name); err != nil {
-			return nil, errors.New("Die Personen konnten nicht geprüft werden.")
+			return nil, uiError("Die Personen konnten nicht geprüft werden.")
 		}
 		out = append(out, o)
 	}
 	if rows.Err() != nil {
-		return nil, errors.New("Die Personen konnten nicht geprüft werden.")
-	}
-	if len(out) != len(ids) {
-		return nil, no
+		return nil, uiError("Die Personen konnten nicht geprüft werden.")
 	}
 	return out, nil
 }
 
-// timeProposalCheck: alles außer der Überschneidung – beim Vorschlagen und beim Bestätigen gleich.
-func (h *Handler) timeProposalCheck(r *http.Request, t timeProposal) (*timetracking.CreateEntryInput, []UserOption, error) {
+var errMCPColleague = uiError("Eine der eingetragenen Personen gibt es nicht, sie ist gesperrt oder es ist die eigene Person.")
+
+// timeProposalCheck: alles außer der Überschneidung. asked: wann der Vorschlag entstand; leer = er entsteht gerade.
+// Danach richtet sich die Monatsgrenze – sonst verfiele ein Vorschlag vom Monatsletzten vor „Gültig bis“. Wer von
+// „war dabei“ inzwischen fehlt, ist beim Vorschlagen ein Fehler, beim Bestätigen steht er nur nicht mehr in people.
+func (h *Handler) timeProposalCheck(r *http.Request, t timeProposal, asked time.Time) (*timetracking.CreateEntryInput, []UserOption, error) {
 	ctx, u := r.Context(), getUser(r)
 	if u.Role.Base() == "viewer" {
-		return nil, nil, errors.New("Keine Berechtigung: Als Betrachter kann nichts gebucht werden.")
+		return nil, nil, uiError("Keine Berechtigung: Als Betrachter kann nichts gebucht werden.")
 	}
 	end := t.End
 	if !end.After(t.Start) {
-		return nil, nil, errors.New("Das Ende muss nach dem Beginn liegen.")
+		return nil, nil, uiError("Das Ende muss nach dem Beginn liegen.")
 	}
 	if t.minutes() > mcpWorkMaxMinutes {
-		return nil, nil, errors.New("Höchstens 24 Stunden je Buchung.")
+		return nil, nil, uiError("Höchstens 24 Stunden je Buchung.")
 	}
 	if err := timecheck.Validate(t.Start, &end); err != nil {
 		return nil, nil, errors.New(h.errText(r, err))
 	}
 	// Nur der laufende Monat, auch wenn die Person im PDH mehr darf; die letzten 24 Stunden bleiben wie im
 	// Assistenten offen (Nachtschicht am Monatsersten, Bestätigung nach Mitternacht).
-	if t.Start.Before(correctMonthStart()) && time.Since(t.Start) > 24*time.Hour {
-		return nil, nil, errors.New("Über die KI wird nur im laufenden Monat gebucht. Ältere Zeiten bitte im PDH klären.")
+	fresh := asked.IsZero()
+	if fresh {
+		asked = time.Now()
+	}
+	if t.Start.Before(monthStart(asked)) && asked.Sub(t.Start) > 24*time.Hour {
+		return nil, nil, uiError("Über die KI wird nur im laufenden Monat gebucht. Ältere Zeiten bitte im PDH klären.")
 	}
 	in, err := h.timeProposalInput(r, t)
 	if err != nil {
 		return nil, nil, err
 	}
 	if t.Activity != "" && !h.activityExists(ctx, t.Activity) {
-		return nil, nil, errors.New("Tätigkeit nicht gefunden – Kennungen aus time_day verwenden.")
+		return nil, nil, uiError("Tätigkeit nicht gefunden – Kennungen aus time_day verwenden.")
 	}
 	people, err := h.mcpColleagues(ctx, t.Colleagues, u.ID)
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(people) > 0 && !timeRefKnown(t.Kind) {
-		return nil, nil, errors.New("„War dabei“ gibt es nur bei Störung, Ticket, Aufgabe und Wartung.")
+	if fresh && len(people) != len(assignees.Normalize(t.Colleagues)) {
+		return nil, nil, errMCPColleague
+	}
+	if len(t.Colleagues) > 0 && !timeRefKnown(t.Kind) {
+		return nil, nil, uiError("„War dabei“ gibt es nur bei Störung, Ticket, Aufgabe und Wartung.")
 	}
 	return in, people, nil
 }
@@ -187,7 +195,7 @@ func (h *Handler) timeProposalCheck(r *http.Request, t timeProposal) (*timetrack
 // mcpTimePlan: Prüfung beim Vorschlagen – dazu die eigene Belegung und eigene wartende Vorschläge. Uhrzeiten
 // und Titel stehen nur in den Einzelheiten für die KI, nie im Protokoll.
 func (h *Handler) mcpTimePlan(r *http.Request, t timeProposal) error {
-	in, _, err := h.timeProposalCheck(r, t)
+	in, _, err := h.timeProposalCheck(r, t, time.Time{})
 	if err != nil {
 		return err
 	}
@@ -288,7 +296,7 @@ func (h *Handler) timeProposalView(r *http.Request, p *mcpProposalRow, d *MCPBoo
 	fact := func(label, value string) { d.Facts = append(d.Facts, bookingFact{tr(lang, label), value}) }
 	fact("Tag", s.Format("02.01.2006"))
 	fact("Von – bis", s.Format("15:04")+" – "+mcpClock(t.End)+" ("+durationText(t.minutes())+")")
-	in, people, err := h.timeProposalCheck(r, t)
+	in, people, err := h.timeProposalCheck(r, t, p.Created)
 	if in != nil {
 		fact("Beschreibung", in.Description)
 	}
@@ -299,8 +307,14 @@ func (h *Handler) timeProposalView(r *http.Request, p *mcpProposalRow, d *MCPBoo
 		}
 	}
 	d.People = people
-	if err != nil || p.AppliedAt != nil {
+	if p.AppliedAt != nil {
 		return err
+	}
+	if err != nil {
+		return errors.New(trErr(lang, err))
+	}
+	if len(people) < len(t.Colleagues) {
+		d.Warnings = append(d.Warnings, tr(lang, "Nicht alle vorgeschlagenen Personen haben noch ein gültiges Konto. Für die fehlenden wird keine Zeit eingetragen."))
 	}
 	uid := getUser(r).ID
 	if err := h.timeWriter().Check(r.Context(), h.db, timecheck.Entry{UserID: uid, RefType: string(in.RefType), RefID: in.RefID, StartedAt: t.Start, EndedAt: in.EndedAt},
@@ -349,15 +363,16 @@ func (h *Handler) timeSameDay(r *http.Request, t timeProposal, skip string) ([]s
 	}
 	for id, p := range open {
 		if id != skip && p.Time != nil && p.Time.Start.Before(to) && p.Time.End.After(from) {
-			out = append(out, mcpClock(p.Time.Start)+"–"+mcpClock(p.Time.End)+" (Vorschlag)")
+			out = append(out, mcpClock(p.Time.Start)+"–"+mcpClock(p.Time.End)+" ("+tr(h.mcpLang(r), "Vorschlag")+")")
 		}
 	}
 	return out, nil
 }
 
 // applyTimeProposal bucht die eigene Zeit und die unbestätigten Zeiten der angehakten Mitarbeitenden, zusammen
-// mit „Vorschlag erledigt“ in einer Transaktion.
-func (h *Handler) applyTimeProposal(r *http.Request, p *mcpProposalRow, persons []string) error {
+// mit „Vorschlag erledigt“ in einer Transaktion. missing: angehakte Personen, deren Konto inzwischen gesperrt ist –
+// für sie wird nichts eingetragen.
+func (h *Handler) applyTimeProposal(r *http.Request, p *mcpProposalRow, persons []string) (missing int, err error) {
 	ctx, u := r.Context(), getUser(r)
 	t := *p.Booking.Time
 	keep := map[string]bool{}
@@ -374,17 +389,22 @@ func (h *Handler) applyTimeProposal(r *http.Request, p *mcpProposalRow, persons 
 	me := strings.TrimSpace(u.FirstName + " " + u.LastName)
 	tw := h.timeWriter()
 	var refused error
-	err := tw.InTx(ctx, func(tx pgx.Tx) error {
+	err = tw.InTx(ctx, func(tx pgx.Tx) error {
 		// mit gesperrtem Vorschlag und Vorgang prüfen, nicht vorher: Bis hierher kann sich alles geändert haben
 		now, err := h.mcpBookingClaim(ctx, tx, r, p)
 		if err != nil {
 			refused = err
 			return err
 		}
-		in, _, err := h.timeProposalCheck(now, t)
+		in, people, err := h.timeProposalCheck(now, t, p.Created)
 		if err != nil {
 			refused = err
 			return err
+		}
+		missing = len(t.Colleagues) - len(people)
+		t.Colleagues = t.Colleagues[:0:0]
+		for _, o := range people {
+			t.Colleagues = append(t.Colleagues, o.ID)
 		}
 		if t.Finish && t.Kind == "maintenance" { // Dauer am Auftrag, wie sie der Assistent beim Abschließen einträgt
 			if _, err := tx.Exec(ctx, `UPDATE maintenance_tasks SET duration_min = COALESCE(duration_min, 0) + $2, updated_at = now()
@@ -424,11 +444,11 @@ func (h *Handler) applyTimeProposal(r *http.Request, p *mcpProposalRow, persons 
 		return nil
 	})
 	if refused != nil {
-		return refused
+		return 0, refused
 	}
 	if err != nil {
 		_, msg := h.timeFail(r, err)
-		return errors.New(msg)
+		return 0, errors.New(msg)
 	}
 	if len(t.Colleagues) > 0 {
 		k := completionKinds[t.Kind]
@@ -436,7 +456,7 @@ func (h *Handler) applyTimeProposal(r *http.Request, p *mcpProposalRow, persons 
 		h.completionNotifyShared(context.WithoutCancel(ctx), k, t.ID, t.Colleagues, fmt.Sprintf("⏱ %s hat dich bei %s „%s“ als beteiligt eingetragen: %s–%s (%s). Bitte in der Zeiterfassung bestätigen: /time",
 			me, k.Label, title, t.Start.In(workLocation).Format("02.01. 15:04"), mcpClock(t.End), durationText(t.minutes())))
 	}
-	return nil
+	return missing, nil
 }
 
 // ── Werkzeuge ───────────────────────────────────────────────
@@ -572,7 +592,7 @@ func mcpBookingAnswer(url, text string) (string, error) {
 
 func init() {
 	str := func(d string) map[string]any { return map[string]any{"type": "string", "description": d} }
-	mcpRegister(mcpTool{Name: "time_day", ReadOnly: true, Idempotent: true, Area: mcpAreaTime,
+	mcpRegister(mcpTool{Name: "time_day", ReadOnly: true, Idempotent: true, Area: mcpAreaTime, WriteKey: true,
 		Description: "Eigene Zeitbuchungen der angemeldeten Person an einem Tag oder bis zu 7 Tagen, mit freien Zeiten, wählbaren Tätigkeiten und wartenden Vorschlägen. Zeiten anderer Personen sind nicht abrufbar.",
 		Schema: map[string]any{"type": "object", "properties": map[string]any{
 			"date": str("erster Tag JJJJ-MM-TT (Vorgabe heute)"),

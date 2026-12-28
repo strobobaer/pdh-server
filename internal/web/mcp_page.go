@@ -212,6 +212,9 @@ func loadStatMCP(h *Handler, ctx context.Context, uid string, _ WidgetInstance, 
 	d := mcpStat(ctxLang(ctx), all, conns, soon)
 	if bookings > 0 { // verfallen ebenfalls nach 24 Stunden, dann fehlt die Zeit oder das Material
 		d.Sub, d.Alert, d.URL = tr(ctxLang(ctx), "%d Buchungen warten auf Bestätigung", bookings), true, "/ki-vorschlaege"
+		if bookings == 1 {
+			d.Sub = tr(ctxLang(ctx), "1 Buchung wartet auf Bestätigung")
+		}
 	}
 	if deletes > 0 { // Bestätigen geht vor: Die Anträge verfallen nach 24 Stunden
 		d.Sub, d.Alert, d.URL = tr(ctxLang(ctx), "%d Löschanträge warten", deletes), true, "/mcp-zugang?bereich=loeschen"

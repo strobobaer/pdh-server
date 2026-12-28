@@ -151,12 +151,14 @@
   {{if .Show "bereiche"}}
   <section class="card" id="mcp-areas">
     <div class="card-title"><span><i class="ti ti-toggle-right"></i> {{t "Bereiche"}}</span></div>
-    <p class="mcp-note">{{t "Diese Bereiche sind ab Werk ausgeschaltet. Eingeschaltet gelten sie für alle Zugänge „Anlegen und ändern“, immer mit den Rechten der Person. Ausschalten wirkt sofort; wartende Vorschläge des Bereichs verfallen."}}</p>
+    <p class="mcp-note">{{t "Diese Bereiche sind ab Werk ausgeschaltet. Eingeschaltet gelten sie für alle Zugänge „Anlegen und ändern“, immer mit den Rechten der Person. Ausschalten wirkt sofort; wartende Vorschläge des Bereichs verfallen endgültig."}}</p>
     {{range .Areas}}
     <div class="mcp-row" data-area="{{.Key}}">
       <i class="ti {{.Icon}}" aria-hidden="true"></i>
       <div class="mcp-name"><b>{{t .Label}}: {{if .On}}{{t "Eingeschaltet"}}{{else}}{{t "Ausgeschaltet"}}{{end}}</b>
         <span>{{t .Text}}</span>
+        {{if .ReadErr}}<span>{{t "Wer den Bereich nutzen kann, lässt sich gerade nicht lesen."}}</span>
+        {{else}}<span class="mcp-area-people">{{if .On}}{{t "Personen, die ihn nutzen können:"}}{{else}}{{t "Personen, die ihn nach dem Einschalten nutzen können:"}}{{end}} <b>{{.People}}</b>{{if .Names}} ({{range $i, $n := .Names}}{{if $i}}, {{end}}{{$n}}{{end}}{{if .More}}, +{{.More}}{{end}}){{end}} · {{t "davon mit gültigem Zugang „Anlegen und ändern“:"}} <b>{{.WithKey}}</b>{{if $.CanManageRoles}} · <a href="/admin/roles">{{t "Rechte ansehen"}}</a>{{end}}</span>{{end}}
         {{if .Note}}<span class="mcp-warn"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t .Note}}</span>{{end}}</div>
       <form method="post" action="/mcp-zugang/bereich"{{if and .Note (not .On)}} data-pdh-confirm="{{t .Note}}"{{end}}>
         <input type="hidden" name="area" value="{{.Key}}">

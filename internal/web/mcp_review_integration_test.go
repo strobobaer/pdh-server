@@ -4,6 +4,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -538,5 +539,222 @@ func TestKIRestBrokenForm(t *testing.T) {
 	}
 	if k.times(k.me) != 0 || k.qty(part, node) != 5 {
 		t.Error("trotz kaputtem Formular gebucht")
+	}
+}
+
+// ── Zeit: Monatsgrenze und Personen beim Bestätigen ─────────
+
+// Die Monatsgrenze zählt am Vorschlag: Was „Gültig bis“ verspricht, lässt sich bis dahin auch buchen.
+func TestKIRestMonthEndProposal(t *testing.T) {
+	k := newKIEnv(t, "admin")
+	k.area(mcpAreaTime)
+	first := correctMonthStart()
+	for _, c := range []struct {
+		name  string
+		start time.Time // Beginn der Arbeit, 30 Minuten
+		asked time.Time
+		want  int
+	}{
+		{"am Monatsletzten vorgeschlagen", first.AddDate(0, 0, -10), first.Add(-time.Hour), 303},
+		{"im neuen Monat vorgeschlagen", first.AddDate(0, 0, -9), first.Add(time.Minute), 409},
+	} {
+		id := k.proposal("time_book", map[string]any{"type": "other", "text": c.name, "start": k.ago(60), "end": k.ago(50)})
+		k.exec(`UPDATE mcp_proposals SET created_at = $2, payload = jsonb_set(jsonb_set(payload, '{time,start}', to_jsonb($3::text)), '{time,end}', to_jsonb($4::text)) WHERE id = $1::uuid`,
+			id, c.asked, c.start.Format(time.RFC3339), c.start.Add(30*time.Minute).Format(time.RFC3339))
+		page := k.page(k.me, id, 200)
+		if got := strings.Contains(page, "/buchen"); got != (c.want == 303) {
+			t.Errorf("%s: Knopf „Buchen“ %v", c.name, got)
+		}
+		k.book(id, c.want)
+		k.exec(`DELETE FROM mcp_proposals WHERE id = $1::uuid AND applied_at IS NULL`, id)
+	}
+}
+
+// Ein gesperrtes Konto bei „war dabei“ hält die eigene Zeit nicht auf.
+func TestKIRestColleagueGone(t *testing.T) {
+	k := newKIEnv(t, "admin")
+	k.area(mcpAreaTime)
+	a, b := k.person("ki-weg", "technician"), k.person("ki-da", "technician")
+	f := k.fault("Zu dritt")
+	id := k.proposal("time_book", map[string]any{"type": "fault", "id": f, "start": k.ago(120), "end": k.ago(110), "colleagues": []string{a, b}})
+	seen := k.page(k.me, id, 200)
+	if strings.Count(seen, `name="person"`) != 2 {
+		t.Fatal("Personen fehlen")
+	}
+	k.exec(`UPDATE users SET active = false WHERE id = $1::uuid`, a)
+	page := k.page(k.me, id, 200)
+	if strings.Count(page, `name="person"`) != 1 || !strings.Contains(page, "keine Zeit eingetragen") || !strings.Contains(page, "/buchen") {
+		t.Errorf("Hinweis fehlt oder Buchen gesperrt: %d Personen", strings.Count(page, `name="person"`))
+	}
+	// Seite von vorher, a noch angehakt: b und die eigene Zeit werden gebucht, danach steht ein Hinweis
+	code, _ := k.browser(k.me, id, "buchen", kiForm(a, b), nil)
+	if code != 303 || k.times(k.me) != 1 || k.times(b) != 1 || k.times(a) != 0 {
+		t.Errorf("%d: ich %d, da %d, weg %d", code, k.times(k.me), k.times(b), k.times(a))
+	}
+	// beim Vorschlagen bleibt es ein Fehler – die KI fragt nach
+	k.reject("time_book", map[string]any{"type": "fault", "id": f, "start": k.ago(90), "end": k.ago(80), "confirm_same_day": true, "colleagues": []string{a}}, "gesperrt")
+}
+
+// ── Checkliste ──────────────────────────────────────────────
+
+func TestKIRestStepValues(t *testing.T) {
+	k := newKIEnv(t, "admin")
+	k.area(mcpAreaMaint)
+	id, s := k.maintTask(k.infra)
+	save := func(step map[string]any) map[string]any {
+		return map[string]any{"id": id, "steps": []map[string]any{step}}
+	}
+	for name, v := range map[string]any{"wahr/falsch": true, "Liste": []string{"a"}, "Objekt": map[string]any{"a": 1}, "leer": "", "Leerzeichen": "   "} {
+		k.fails("maint_steps", save(map[string]any{"id": s["text"], "value": v}), "kein Punkt wurde gespeichert")
+		if n := k.count(`SELECT count(*) FROM maintenance_task_steps WHERE id = $1::uuid AND value <> ''`, s["text"]); n != 0 {
+			t.Fatalf("%s gespeichert", name)
+		}
+	}
+	k.fails("maint_steps", save(map[string]any{"id": s["checkbox"], "done": true, "value": false}), "nimmt keinen Wert")
+	k.fails("maint_steps", save(map[string]any{"id": s["text"], "value": "x", "clear": true}), "value oder clear")
+	k.ok("maint_steps", save(map[string]any{"id": s["text"], "value": "rissig"}))
+	ver := func() int {
+		return k.count(`SELECT version FROM maintenance_task_steps WHERE id = $1::uuid`, s["text"])
+	}
+	old := ver()
+	hist := func() int {
+		return k.count(`SELECT count(*) FROM record_history WHERE ref_id = $1::uuid AND message LIKE 'Checkliste ausgefüllt%'`, id)
+	}
+	n := hist()
+	// derselbe Wert noch einmal: ehrlich „unverändert“
+	out := k.ok("maint_steps", save(map[string]any{"id": s["text"], "value": "rissig", "version": old}))
+	if !strings.Contains(out["text"].(string), "Nichts gespeichert") || !strings.Contains(string(mustJSON(out["steps"])), `"unchanged":true`) || ver() != old || hist() != n {
+		t.Errorf("unverändert: %v", out["text"])
+	}
+	// leeren nur ausdrücklich, mit Version
+	k.fails("maint_steps", save(map[string]any{"id": s["text"], "value": "", "version": old}), "clear=true")
+	k.fails("maint_steps", save(map[string]any{"id": s["text"], "clear": true}), "version")
+	out = k.ok("maint_steps", save(map[string]any{"id": s["text"], "clear": true, "version": old}))
+	if !strings.Contains(out["text"].(string), "1 Punkt gespeichert") || k.count(`SELECT count(*) FROM maintenance_task_steps WHERE id = $1::uuid AND value = ''`, s["text"]) != 1 {
+		t.Errorf("leeren: %v", out["text"])
+	}
+	// schon leer: nichts zu tun
+	if out = k.ok("maint_steps", save(map[string]any{"id": s["text"], "clear": true})); !strings.Contains(out["text"].(string), "Nichts gespeichert") {
+		t.Errorf("leeren ohne Inhalt: %v", out["text"])
+	}
+}
+
+// ── Reservieren am geschlossenen Vorgang, Lesewerkzeuge ─────
+
+func TestKIRestReserveClosed(t *testing.T) {
+	k := newKIEnv(t, "admin")
+	k.area(mcpAreaStock)
+	part, node := k.part("Welle", "", 5)
+	f := k.fault("Schon zu")
+	book := func(ref string) error {
+		_, err := k.h.inv.BookBatch(k.ctx, []inventory.BatchItem{{Reserve: &inventory.ReserveInput{Kind: "fault", RefID: ref, PartID: part, StorageNodeID: node, Qty: 1}}}, k.me)
+		return err
+	}
+	k.must(book(f))
+	k.exec(`UPDATE faults SET status = 'resolved', resolved_at = now() WHERE id = $1::uuid`, f)
+	if err := book(f); !errors.Is(err, inventory.ErrRecordClosed) {
+		t.Errorf("erledigt: %v", err)
+	}
+	k.exec(`UPDATE faults SET archived_at = now() WHERE id = $1::uuid`, f)
+	if err := book(f); !errors.Is(err, inventory.ErrRecordArchived) {
+		t.Errorf("archiviert: %v", err)
+	}
+	if err := book("01a2be17-0000-7000-8000-000000000000"); !errors.Is(err, inventory.ErrRecordUnknown) {
+		t.Errorf("unbekannt: %v", err)
+	}
+	if k.qty(part, node) != 5 { // die erste Reservierung gab der Abschluss frei (Auslöser), keine zweite kam dazu
+		t.Errorf("Bestand %d", k.qty(part, node))
+	}
+}
+
+// Eigene Zeiten und Lagerbestand liest die KI nur über einen Zugang „Anlegen und ändern“.
+func TestKIRestReadToolsNeedWriteKey(t *testing.T) {
+	k := newKIEnv(t, "admin")
+	k.area(mcpAreaTime, mcpAreaStock)
+	for _, name := range []string{"time_day", "stock_find"} {
+		if !strings.Contains(k.tools(k.key), `"`+name+`"`) {
+			t.Errorf("%s fehlt mit Schreibzugang", name)
+		}
+	}
+	k.exec(`UPDATE mcp_tokens SET scope = 'read' WHERE user_id = $1::uuid`, k.me)
+	for name, args := range map[string]map[string]any{"time_day": {}, "stock_find": {"query": "Welle"}} {
+		if strings.Contains(k.tools(k.key), `"`+name+`"`) {
+			t.Errorf("%s steht in der Liste eines Nur-lesen-Zugangs", name)
+		}
+		k.fails(name, args, "Anlegen und ändern")
+	}
+}
+
+// ── Sprache und Schalteranzeige ─────────────────────────────
+
+// Gründe auf der Seite stehen in der Sprache der Person, für die KI bleiben sie deutsch.
+func TestKIRestReasonsTranslated(t *testing.T) {
+	k := newKIEnv(t, "admin")
+	k.area(mcpAreaTime, mcpAreaStock)
+	part, node := k.part("Bolt", "", 5)
+	f := k.fault("Belt")
+	take := map[string]any{"kind": "out", "ref_type": "fault", "ref_id": f, "items": []map[string]any{{"part_id": part, "place_id": node, "qty": 3}}}
+	stock := k.proposal("stock_propose", take)
+	clock := k.proposal("time_book", map[string]any{"type": "fault", "id": f, "start": k.ago(120), "end": k.ago(110)})
+	k.exec(`UPDATE users SET language = 'en' WHERE id = $1::uuid`, k.me)
+	msg := regexp.MustCompile(`(?s)class="kib-msg".*?</div>`)
+	reason := func(id string) string {
+		return strings.Join(strings.Fields(msg.FindString(k.page(k.me, id, 200))), " ")
+	}
+	k.exec(`UPDATE spare_part_stock SET qty = 1 WHERE part_id = $1::uuid`, part)
+	if s := reason(stock); !strings.Contains(s, "not enough stock") || strings.Contains(s, "Bestand") {
+		t.Errorf("Bestand: %s", s)
+	}
+	if s := k.reject("stock_propose", take, "Bestand reicht nicht"); strings.Contains(s, "not enough") {
+		t.Errorf("KI bekommt Englisch: %s", s)
+	}
+	k.exec(`UPDATE faults SET status = 'resolved', resolved_at = now(), archived_at = now() WHERE id = $1::uuid`, f)
+	german := regexp.MustCompile(`\b(ist|nicht|der|die|das|Vorgang|Nichts|gebucht|bereits|abgeschlossen)\b`)
+	for name, id := range map[string]string{"Material": stock, "Zeit": clock} {
+		if s := reason(id); s == "" || german.MatchString(s) {
+			t.Errorf("%s: %s", name, s)
+		}
+		_, body := k.browser(k.me, id, "buchen", kiForm(), nil)
+		if s := strings.Join(strings.Fields(msg.FindString(body)), " "); s == "" || german.MatchString(s) {
+			t.Errorf("%s beim Buchen: %s", name, s)
+		}
+	}
+}
+
+// Am Schalter steht, wer den Bereich mit dem Einschalten nutzen kann.
+func TestKIRestAreaPeople(t *testing.T) {
+	k := newKIEnv(t, "admin")
+	p := k.person("ki-schalter", "kis"+k.sfx)
+	k.warm()
+	find := func(key string) mcpArea {
+		for _, a := range k.h.mcpAreaList(k.ctx) {
+			if a.Key == key {
+				return a
+			}
+		}
+		t.Fatal("Bereich fehlt")
+		return mcpArea{}
+	}
+	before := find(mcpAreaStock)
+	for _, q := range []string{permMCPUse, permMCPStock} {
+		k.grant(p, q, "", true)
+	}
+	k.warm()
+	if a := find(mcpAreaStock); a.People != before.People {
+		t.Error("ohne „Material buchen“ mitgezählt")
+	}
+	k.grant(p, "inventory.book", "", true)
+	k.warm()
+	a := find(mcpAreaStock)
+	if a.People != before.People+1 || a.WithKey != before.WithKey {
+		t.Errorf("Personen %d → %d, mit Zugang %d → %d", before.People, a.People, before.WithKey, a.WithKey)
+	}
+	k.token(p)
+	if a = find(mcpAreaStock); a.WithKey != before.WithKey+1 {
+		t.Errorf("mit Zugang: %d", a.WithKey)
+	}
+	k.exec(`UPDATE users SET active = false WHERE id = $1::uuid`, p)
+	if a = find(mcpAreaStock); a.People != before.People {
+		t.Error("gesperrte Person mitgezählt")
 	}
 }

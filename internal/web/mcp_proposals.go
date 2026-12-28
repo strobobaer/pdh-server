@@ -146,6 +146,8 @@ func (h *Handler) MCPProposalsPage(w http.ResponseWriter, r *http.Request) {
 		d.Msg = tr(d.Lang, "Vorschlag verworfen – nichts geändert.")
 	case "booked":
 		d.Msg = tr(d.Lang, "Gebucht.")
+	case "booked_part":
+		d.Msg = tr(d.Lang, "Gebucht. Für mindestens eine Person wurde keine Zeit eingetragen, weil ihr Konto gesperrt ist.")
 	case "gone":
 		d.Gone = true
 	}

@@ -26,9 +26,13 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Behoben
 - Reserviertes Material wurde beim Abschluss über die KI ohne Nachfrage verbraucht. Jetzt schließt die KI einen Vorgang mit reserviertem Material nicht ab, sondern nennt die Teile und den Link; verbraucht wird es nur, wenn du selbst im PDH abschließt.
+- An erledigten oder archivierten Vorgängen lässt sich auch in einer Sammelbuchung kein Material mehr reservieren.
 
 ### Sicherheit
-- Die drei Bereiche sind nach dem Update ausgeschaltet. Einschalten kann sie nur die Verwaltung des KI-Zugangs; am Schalter „Zeiten“ steht ein Hinweis zu Datenschutz und Betriebsrat.
+- Die drei Bereiche sind nach dem Update ausgeschaltet. Einschalten kann sie nur die Verwaltung des KI-Zugangs; am Schalter steht, wer den Bereich nutzen kann. Beim Ausschalten verfallen wartende Vorschläge endgültig.
+- Beim Bestätigen einer KI-Buchung prüft das PDH Zugang, Bereich, Rechte und Vorgang im Augenblick des Buchens neu. Kam dieselbe Materialbuchung inzwischen dazu, fragt es noch einmal nach.
+- Eigene Zeiten und Lagerbestände liest die KI nur über einen Zugang „Anlegen und ändern“.
+- Am Schalter „Zeiten“ steht ein Hinweis zu Datenschutz und Betriebsrat.
 - Neue Rechte „KI-Zugang (MCP)“ für Wartung, Material und Zeiten. Wer bisher Vorgänge über die KI bearbeiten durfte, hat sie schon.
 - Zeiten anderer Personen kann die KI nie lesen. Buchungsvorschläge sieht und bestätigt nur die eigene Person, angemeldet im Browser. Uhrzeiten, Namen, Teile und Mengen stehen nicht im KI-Protokoll.
 

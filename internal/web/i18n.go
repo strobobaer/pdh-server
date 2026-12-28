@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -100,6 +101,34 @@ func tr(lang, s string, args ...any) string {
 // Uebersetzungsschluessel und wird beim Ausgeben mit tr(lang, err.Error())
 // uebersetzt (der i18n-Test sammelt die Texte aus den uiError-Aufrufen).
 func uiError(s string) error { return errors.New(s) }
+
+// trError: wie uiError, mit Platzhaltern. Error() liefert den deutschen Text (Protokoll, KI-Werkzeuge), trErr
+// den in der Sprache der Person.
+type trError struct {
+	text string
+	args []any
+}
+
+func (e *trError) Error() string { return fmt.Sprintf(e.text, e.args...) }
+
+func trErrorf(text string, args ...any) error { return &trError{text, args} }
+
+// trWord: ein Platzhalter von trErrorf, der selbst übersetzt wird (z. B. „Störung“).
+type trWord string
+
+func trErr(lang string, err error) string {
+	var e *trError
+	if !errors.As(err, &e) {
+		return tr(lang, err.Error())
+	}
+	args := slices.Clone(e.args)
+	for i, a := range args {
+		if w, ok := a.(trWord); ok {
+			args[i] = tr(lang, string(w))
+		}
+	}
+	return tr(lang, e.text, args...)
+}
 
 type langCtxKey struct{}
 

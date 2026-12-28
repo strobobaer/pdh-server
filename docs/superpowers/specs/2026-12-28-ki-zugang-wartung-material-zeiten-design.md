@@ -202,3 +202,16 @@ Reihenfolge wie gezeigt: Wartung bringt am meisten, Material braucht die meiste 
 3. **„War dabei“:** Die KI darf Kolleginnen und Kollegen eintragen, aber unbestätigt; jede Person bestätigt ihre Zeit selbst (vorhandener Weg für unbestätigte Zeiten). Unbestätigtes zählt in keiner Summe. Zeiten anderer lesen darf die KI weiterhin nicht. Der Hinweis am Schalter „Zeiten“ (Datenschutz und Betriebsrat vorher klären) bleibt und nennt diesen Fall.
 4. **Prüfpflicht:** Die KI bereitet nur vor, der Mensch schließt im PDH ab.
 5. **Schalter:** alle drei Bereiche nach dem Update aus.
+
+## 15. Festlegungen aus der Prüfung (28.12.2026)
+- **Beim Bestätigen** liest das PDH in der Buchungstransaktion, nach dem Sperren von Vorschlag und Vorgang, alles neu: Zugang, Bereichsschalter,
+  Rechte des Bereichs, Fachrechte, Abteilung und Stammabteilung, Zustand des Vorgangs. Ein Entzug unmittelbar nach dieser Prüfung wird hingenommen.
+- **Ausschalten** eines Bereichs verwirft seine wartenden Vorschläge endgültig. `maint_finish` mit Kollegen hängt an Wartung **und** Zeiten.
+- **Gleiche Materialbuchung:** wird unter der Sperre der Teile noch einmal gesucht. Eine, die die Seite noch nicht gezeigt hat, verlangt eine zweite Bestätigung.
+- **Unvollständiges Formular:** nichts wird gebucht.
+- **Monatsgrenze** gilt für den Zeitpunkt des Vorschlags, damit „Gültig bis“ stimmt (längstens 24 Stunden über das Monatsende).
+- **Gesperrtes Konto bei „war dabei“:** Die Person entfällt mit Hinweis, der Rest wird gebucht. Beim Vorschlagen bleibt es ein Fehler.
+- **`maint_steps`:** nur Text und Zahl als Wert; leere Werte werden abgelehnt, geleert wird nur mit `clear=true` und Version. Unverändertes meldet das Werkzeug als „nichts gespeichert“.
+- **`time_day` und `stock_find`** nur für Zugänge „Anlegen und ändern“.
+- **Am Schalter** stehen Zahl und Namen der Personen, die den Bereich nutzen können, mit Verweis auf die Rechte. Migration 553 bleibt (alle mit `mcp.work`).
+- **Sprache:** Gründe auf der Bestätigungsseite in der Sprache der Person, Antworten an die KI deutsch.

@@ -694,10 +694,10 @@ func (h *Handler) bookRefLabel(ctx context.Context, kind, id string, returning b
 		var ok bool
 		if err := h.db.QueryRow(ctx, `SELECT r.title, ((`+k.Open+` AND r.archived_at IS NULL) OR `+k.Closed+` >= now() - make_interval(days => $2))
 			FROM `+k.Table+` r WHERE r.id = $1::uuid`, id, bookReturnDays).Scan(&title, &ok); err != nil {
-			return "", errors.New(k.Label + " nicht gefunden")
+			return "", trErrorf("%s nicht gefunden", trWord(k.Label))
 		}
 		if !ok {
-			return "", fmt.Errorf("%s „%s“ ist seit mehr als %d Tagen abgeschlossen", k.Label, title, bookReturnDays)
+			return "", trErrorf("%s „%s“ ist seit mehr als %d Tagen abgeschlossen", trWord(k.Label), title, bookReturnDays)
 		}
 		return k.Label + ": " + title, nil
 	}
