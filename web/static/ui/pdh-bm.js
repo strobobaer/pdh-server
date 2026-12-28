@@ -48,7 +48,10 @@
     // pdh-siteplan.js steht hinter diesem Skript: erst danach nachsehen
     var planReady = function () {
       if (!planBox || !planBox.showModal || typeof window.pdhSitePlan !== 'function') return;
-      get('/lageplan/daten').then(function (d) {
+      // am Terminal und in seiner Testansicht mit dem Baum des Terminals: /api/v1 nimmt keine Gerätesitzung an
+      (window.PDH_TERMINAL_INFRA ? get('/terminal/lageplan/daten').catch(function () { return {}; }) : Promise.resolve({})).then(function (d) {
+        return d.root ? d : get('/lageplan/daten');
+      }).then(function (d) {
         if (window.pdhSitePlanReady(d.plans, d.root)) { planBtn.hidden = false; planBtn.pdhPlans = d; }
       }).catch(function () { /* ohne Lageplan bleibt das Auswahlfeld */ });
     };
@@ -58,8 +61,7 @@
       var can = {};
       Array.prototype.forEach.call(pick.options, function (o) { if (o.value) can[o.value] = true; });
       planBtn.disabled = true;
-      // am Terminal kommt der Baum mit den Plänen: /api/v1 nimmt keine Gerätesitzung an
-      (d.nodes ? Promise.resolve({ data: window.pdhSitePlanTree(d.nodes, d.root) }) : get('/api/v1/infrastructure/tree')).then(function (t) {
+      (d.nodes ? Promise.resolve({ data: d.nodes }) : get('/api/v1/infrastructure/tree')).then(function (t) {
         planBtn.disabled = false;
         planBox.showModal(); // zuerst: die Fingerfläche misst beim Zeichnen
         window.pdhSitePlan(planBox.querySelector('[data-bmk-plan-view]'), t.data || [], d.plans, function (n) {
@@ -164,6 +166,7 @@
   // Esc = einen Schritt zurück (nicht in einem Auswahlfeld)
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape' || e.defaultPrevented) return;
+    if (document.querySelector('dialog[open]')) return; // Esc schließt nur das offene Fenster (Lageplan, Rückfrage)
     var a = e.target && e.target.tagName;
     if (a === 'SELECT' || a === 'INPUT' || a === 'TEXTAREA') return; // Esc in einem Feld gehört dem Feld
     var back = root.querySelector('[data-bmk-back]');

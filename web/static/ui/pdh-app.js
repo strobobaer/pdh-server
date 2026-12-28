@@ -658,6 +658,8 @@ async function loadInfraPicker(root){
   const box=root.querySelector('[data-infra-tree]');
   if(box) box.innerHTML='<div class="infra-picker-empty">Lade Baum...</div>';
   try{
+    root.__infraPlanData=undefined; // jedes Laden fragt frisch und vergisst die alten Flächen
+    root.__infraPlans=root.__infraSite=null;
     const own=await infraPickerTerminal(root);
     const res=own ? null : await fetch('/api/v1/infrastructure/tree',{pdhQuiet:true}); // lädt beim Öffnen jeder Seite: die Statusleiste behält ihre Meldung
     const json=own ? {success:true, data:own} : await res.json();
@@ -676,38 +678,44 @@ async function loadInfraPicker(root){
 // Ansicht des Pickers: "tree" = nach Standort (Baum), "cc" = nach Kostenstelle.
 // Die Wahl gilt je Browser für alle Picker.
 function infraPickerSavedMode(){try{const m=localStorage.getItem('pdh.infraPickerMode'); return m==='cc'||m==='plan'?m:'tree'}catch(e){return 'tree'}}
-// Pläne und am Terminal auch der Baum; ein Laden des Bausteins fragt nur einmal (danach vergessen, siehe unten)
+// Pläne und am Terminal auch der Baum; ein Laden des Bausteins fragt nur einmal (loadInfraPicker vergisst die Antwort).
+// Am Terminal und in seiner Testansicht antwortet /terminal/lageplan/daten; wer dort als Person arbeitet, bekommt eine
+// leere Menge und fragt wie am PC.
 async function infraPlanData(root){
   if(root.__infraPlanData!==undefined) return root.__infraPlanData;
-  let d=null;
-  try{
-    const res=await fetch('/lageplan/daten',{pdhQuiet:true, credentials:'same-origin'});
-    if(res.ok) d=await res.json();
-  }catch(e){ d=null; }
+  const get=async url=>{
+    try{ const res=await fetch(url,{pdhQuiet:true, credentials:'same-origin'}); return res.ok ? await res.json() : null; }catch(e){ return null; }
+  };
+  let d=window.PDH_TERMINAL_INFRA ? await get('/terminal/lageplan/daten') : null;
+  if(!d || !d.root) d=await get('/lageplan/daten');
   return root.__infraPlanData=d;
 }
-// Am Terminal mit Lageplan kommt der Anlagenbaum mit den Plänen (terminal_siteplan.go): die Schnittstelle /api/v1 nimmt
-// keine Gerätesitzung an. null = kein Terminal oder kein Lageplan, dann wie sonst.
+// Am Terminal kommt der Anlagenbaum immer mit dieser Antwort, auch ohne Lageplan (terminal_siteplan.go): die Schnittstelle
+// /api/v1 nimmt keine Gerätesitzung an. null = kein Terminal, dann wie sonst.
 async function infraPickerTerminal(root){
-  if(!window.PDH_TERMINAL_INFRA || typeof window.pdhSitePlanTree!=='function' || root.hasAttribute('data-infra-noplan')) return null;
+  if(!window.PDH_TERMINAL_INFRA) return null;
   const d=await infraPlanData(root);
-  const tree=d && d.nodes ? window.pdhSitePlanTree(d.nodes, d.root) : [];
-  return tree.length ? tree : null;
+  return d && d.nodes && d.nodes.length ? d.nodes : null;
 }
 // Ansicht „Lageplan“ (pdh-siteplan.js, nur neuer Rahmen): der Knopf kommt erst, wenn ein Geländeplan geliefert wurde.
 // Ohne ihn gilt eine gemerkte Wahl „plan“ als Baum (infraPickerPlanOn).
 async function infraPickerLoadPlans(root){
   if(typeof window.pdhSitePlan!=='function' || root.hasAttribute('data-infra-noplan')) return;
   const d=await infraPlanData(root);
-  root.__infraPlanData=undefined; // beim nächsten Laden frisch
   const plans=d && d.plans;
-  if(!window.pdhSitePlanReady(plans, d && d.root)) return;
+  const group=root.querySelector('.infra-picker-mode');
+  if(!window.pdhSitePlanReady(plans, d && d.root)){
+    // keine Pläne (mehr): der Knopf geht, es bleibt die Liste
+    group?.querySelector('[data-infra-mode="plan"]')?.remove();
+    group?.classList.remove('has-plan');
+    infraPickerSyncModeButtons(root);
+    return;
+  }
   root.__infraPlans=plans;
   // am Terminal (terminal_siteplan.go): Fingerfläche, nur die Anlage des Terminals; beginnt auf Wunsch mit dem Plan,
   // solange an diesem Gerät niemand eine andere Ansicht gewählt hat
   root.__infraSite=d.root ? {touch:true, root:d.root, start:d.start, top:d.top} : null;
   if(d.root && d.first){ let own=null; try{ own=localStorage.getItem('pdh.infraPickerMode'); }catch(e){} if(!own) root.__infraMode='plan'; }
-  const group=root.querySelector('.infra-picker-mode');
   if(group && !group.querySelector('[data-infra-mode="plan"]')){
     const b=document.createElement('button');
     b.type='button'; b.dataset.infraMode='plan'; b.setAttribute('aria-pressed','false');
