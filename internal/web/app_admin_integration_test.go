@@ -873,3 +873,72 @@ func (e *appAdmEnv) anon(target string) *httptest.ResponseRecorder {
 	e.adm.ServeHTTP(rec, httptest.NewRequest("GET", target, nil))
 	return rec
 }
+
+// Freigeben und Ersatzcode zugleich: Wer zuerst fertig ist, entscheidet – ein Gerät bleibt nie unbemerkt aktiv.
+func TestAppApproveAgainstEndAccess(t *testing.T) {
+	e := newAppAdmEnv(t)
+	dept := e.dept("E")
+	actor, uid := e.au("eadm", "admin", ""), e.au("etgt", "viewer", dept).ID
+	e.warm()
+	active := func() int {
+		return e.count(`SELECT count(*) FROM app_devices WHERE user_id = $1::uuid AND revoked_at IS NULL`, uid)
+	}
+	wait := func(what string, done <-chan struct{}) {
+		t.Helper()
+		select {
+		case <-done:
+			t.Fatalf("%s hat nicht gewartet", what)
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+	// Beenden läuft, die Freigabe wartet und wird abgelehnt
+	rq := e.request(dept)
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	defer tx.Rollback(e.ctx) //nolint:errcheck
+	_, err = endAppDevices(e.ctx, tx, uid, uid)
+	e.must(err)
+	done := make(chan struct{})
+	var rec *httptest.ResponseRecorder
+	go func() { defer close(done); rec = e.approve(rq, actor, rq.Code, uid, allAppTypes, false) }()
+	wait("Freigabe", done)
+	_, err = tx.Exec(e.ctx, endSessionsSQL, uid)
+	e.must(err)
+	e.must(tx.Commit(e.ctx))
+	<-done
+	if rec.Code != http.StatusConflict || active() != 0 || e.requestStatus(rq.ID) != "pending" {
+		t.Fatalf("Freigabe nach dem Beenden: %d, %d Geräte aktiv, %s", rec.Code, active(), e.requestStatus(rq.ID))
+	}
+	// Bewusst erneut freigegeben: geht
+	if rec = e.approve(rq, actor, rq.Code, uid, allAppTypes, false); active() != 1 {
+		t.Fatalf("erneute Freigabe: %d %s", rec.Code, rec.Body.String())
+	}
+	// Freigabe läuft (hält FOR SHARE und hat das Gerät schon eingetragen), das Beenden wartet und nimmt es mit
+	tx2, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	defer tx2.Rollback(e.ctx) //nolint:errcheck
+	_, err = tx2.Exec(e.ctx, `SELECT 1 FROM users WHERE id = $1::uuid FOR SHARE`, uid)
+	e.must(err)
+	_, pub := appTestKey(t)
+	_, err = tx2.Exec(e.ctx, `INSERT INTO app_devices (user_id, public_key, key_fingerprint, platform, label) VALUES ($1::uuid, $2, $3, 'android', 'Neu')`, uid, pub, appKeyFingerprint(pub))
+	e.must(err)
+	ended := make(chan struct{})
+	var n int
+	go func() {
+		defer close(ended)
+		tx3, err := e.pool.Begin(e.ctx)
+		if err != nil {
+			return
+		}
+		defer tx3.Rollback(e.ctx) //nolint:errcheck
+		if gone, err := endAppDevices(e.ctx, tx3, uid, uid); err == nil && tx3.Commit(e.ctx) == nil {
+			n = len(gone)
+		}
+	}()
+	wait("Beenden", ended)
+	e.must(tx2.Commit(e.ctx))
+	<-ended
+	if n != 2 || active() != 0 {
+		t.Errorf("Beenden nach der Freigabe: %d abgemeldet, %d noch aktiv", n, active())
+	}
+}
