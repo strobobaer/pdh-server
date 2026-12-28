@@ -6,10 +6,13 @@ const eq = (what, got, want) => { if (String(got) !== String(want)) fails.push(w
 const S = { w: 400, h: 200 }; // Fläche; das Bild (1000 × 500) passt genau hinein
 Object.defineProperty(dom.Node.prototype, 'clientWidth', { configurable: true, get() { return this.classList.contains('spt') ? S.w : 0; } });
 Object.defineProperty(dom.Node.prototype, 'clientHeight', { configurable: true, get() { return this.classList.contains('spt') ? S.h : 0; } });
-Object.defineProperty(dom.Node.prototype, 'offsetWidth', { configurable: true, get() { return this.classList.contains('sp-tag') ? 50 : 0; } });
-Object.defineProperty(dom.Node.prototype, 'offsetHeight', { configurable: true, get() { return 20; } });
-dom.Node.prototype.getBoundingClientRect = function () { return { left: 10, top: 20, width: S.w * S.f, height: S.h * S.f }; };
-S.f = 1;
+Object.defineProperty(dom.Node.prototype, 'offsetWidth', { configurable: true, get() { return this.classList.contains('spt') ? S.w + 2 * S.b : this.classList.contains('sp-tag') ? 50 : 0; } });
+Object.defineProperty(dom.Node.prototype, 'offsetHeight', { configurable: true, get() { return this.classList.contains('spt') ? S.h + 2 * S.b : 20; } });
+Object.defineProperty(dom.Node.prototype, 'clientLeft', { configurable: true, get() { return this.classList.contains('spt') ? S.b : 0; } });
+Object.defineProperty(dom.Node.prototype, 'clientTop', { configurable: true, get() { return this.classList.contains('spt') ? S.b : 0; } });
+// das Maß der Seite schließt den Rahmen ein, clientWidth/clientHeight nicht
+dom.Node.prototype.getBoundingClientRect = function () { return { left: 10, top: 20, width: (S.w + 2 * S.b) * S.f, height: (S.h + 2 * S.b) * S.f }; };
+S.f = 1; S.b = 0;
 const { body, document } = dom.open('<div id="box"></div>');
 document.createElementNS = (ns, t) => new dom.Node(t);
 global.window = { document };
@@ -52,7 +55,7 @@ const show = (opts, view) => {
   const t = w.pdhSitePlanTouch(c, view || v, a => got.push(a.id), opts);
   c.appendChild(t.bar);
   const world = c.querySelector('.spt-world');
-  const ev = (type, x, y, id) => world.fire(type, { pointerId: id || 1, clientX: 10 + x * S.f, clientY: 20 + y * S.f, button: 0 });
+  const ev = (type, x, y, id) => world.fire(type, { pointerId: id || 1, clientX: 10 + (x + S.b) * S.f, clientY: 20 + (y + S.b) * S.f, button: 0 });
   const tap = (x, y) => { ev('pointerdown', x, y); ev('pointerup', x, y); };
   return { c, got, world, ev, tap, t, ask: () => c.querySelector('.spt-ask'), btn: s => c.querySelectorAll('button').find(b => b.textContent === s) };
 };
@@ -111,7 +114,14 @@ S.f = 1.5;
 p = show();
 p.tap(300, 40);
 eq('mit Oberflächen-Zoom', p.got.join(), 'nachbar');
-S.f = 1;
+// Rahmen der Fläche: gerechnet wird ab der Innenkante, sonst träfe der Tipp nahe der Kante die Nachbarfläche
+S.b = 20;
+for (S.f of [1, 1.5]) {
+  p = show(null, { image: '/b', w: 1000, h: 500, areas: [big, nb] });
+  p.tap(195, 40); p.tap(205, 40); p.tap(5, 5); p.tap(395, 95);
+  eq('Rahmen, Faktor ' + S.f, p.got.join(), 'gross,nachbar,gross,nachbar');
+}
+S.f = 1; S.b = 0;
 // verdeckte Beschriftung: der Tipp nennt den Namen, bevor er wählt
 p = show({ on: 'a' }, { image: '/b', w: 1000, h: 500, areas: [area('a', box(.4, .2, .1, .2)), area('b', box(.5, .2, .12, .2))] });
 eq('zweite Beschriftung tritt zurück', p.world.querySelectorAll('.sp-tag').map(t => t.classList.contains('is-under')).join(), 'false,true');

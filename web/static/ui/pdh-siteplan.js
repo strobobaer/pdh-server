@@ -279,10 +279,11 @@
     }
 
     var fingers = {}, order = [], start = null, pinch = null;
-    // Ort in der Fläche; die Seite kann vergrößert sein (--ui-scale)
+    // Ort in der Fläche ab der Innenkante des Rahmens; die Seite kann vergrößert sein (--ui-scale). Das Rechteck der Seite
+    // schließt den Rahmen ein, deshalb Faktor aus offsetWidth und danach clientLeft/clientTop abziehen.
     function at(e) {
-      var r = stage.getBoundingClientRect(), f = r.width && stage.clientWidth ? r.width / stage.clientWidth : 1;
-      return [(e.clientX - r.left) / f, (e.clientY - r.top) / f];
+      var r = stage.getBoundingClientRect(), f = r.width && stage.offsetWidth ? r.width / stage.offsetWidth : 1;
+      return [(e.clientX - r.left) / f - (stage.clientLeft || 0), (e.clientY - r.top) / f - (stage.clientTop || 0)];
     }
     function two() {
       var a = fingers[order[0]], b = fingers[order[1]];
