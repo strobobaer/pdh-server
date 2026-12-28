@@ -19,5 +19,8 @@
    "out": [{"type": "text", "x": 166.52, "y": 0, "w": 13.48, "h": 5}, {"type": "box", "x": 159.78, "y": 6, "w": 20.22, "h": 5}, {"type": "box", "x": 3.37, "y": 12, "w": 0.01, "h": 5}, {"type": "box", "x": 0, "y": 18, "w": 180, "h": 5}, {"type": "line", "x": 180, "y": 24, "w": 0, "h": 5}]},
   {"name": "Spalten breiter als die Seite behalten ihr Verhältnis", "from": 180, "to": 90,
    "in": [{"type": "table", "source": "times", "x": 0, "y": 0, "w": 180, "h": 30, "columns": [{"key": "a", "w": 180}, {"key": "b", "w": 40}]}],
-   "out": [{"type": "table", "source": "times", "x": 0, "y": 0, "w": 90, "h": 30, "columns": [{"key": "a", "w": 90}, {"key": "b", "w": 20}]}]}
+   "out": [{"type": "table", "source": "times", "x": 0, "y": 0, "w": 90, "h": 30, "columns": [{"key": "a", "w": 90}, {"key": "b", "w": 20}]}]},
+  {"name": "neben der gekürzten Spalte behält ein Objekt seine Breite", "from": 267, "to": 180,
+   "in": [{"type": "repeat", "source": "times", "x": 200, "y": 0, "w": 90, "h": 30, "cols": 2}, {"type": "text", "x": 275, "y": 2, "w": 10, "h": 5}],
+   "out": [{"type": "repeat", "source": "times", "x": 134.83, "y": 0, "w": 22.58, "h": 30, "cols": 2}, {"type": "text", "x": 157.4, "y": 2, "w": 0.01, "h": 5}]}
 ]

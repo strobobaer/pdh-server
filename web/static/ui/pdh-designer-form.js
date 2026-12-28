@@ -254,13 +254,14 @@
     out.forEach(function (r, i) {
       if (r.type !== 'repeat' || !(r.cols > 1) || fixed[i]) return;
       var gap = r.gap || 0, room = mmDown((to - r.x - r.cols * r.w) / (r.cols - 1));
-      if (gap > room) { gap = Math.max(room, 0); r.gap = gap; }
+      if (gap > 0 && gap > room) { gap = Math.max(room, 0); r.gap = gap; }
       var w = mmDown((to - r.x - (r.cols - 1) * gap) / r.cols);
       if (!(r.w > w) || !(w > 0)) return;
       r.w = w;
       out.forEach(function (o, j) {
         if (repeatOwner(list, list[j]) !== list[i] || o.x + o.w <= r.x + w) return;
         o.x = Math.min(o.x, r.x + w); o.w = r2(r.x + w - o.x);
+        if (o.w <= 0 && list[j].w > 0) { o.x = r2(r.x + w - 0.01); o.w = 0.01; } // lag ganz neben der gekürzten Spalte
       });
     });
     return out;
@@ -318,7 +319,7 @@
     function list(l, m, h) {
       var fixed = keepSet(l, keep), room = r2(to - 2 * m), out = reformatList(l, r2(from - 2 * m), room, keep);
       out.forEach(function (o, i) { var n = Math.max(o.cols || 1, 1); if (fixed[i] && o.x + n * o.w + (n - 1) * (o.gap || 0) > room + 0.01) fits = false;
-        if (fixed[i] && h > 0 && ['text', 'table', 'repeat'].indexOf(o.type) < 0 && o.h > h + 0.01) fits = false; });
+        if (fixed[i] && h !== undefined && ['text', 'table', 'repeat'].indexOf(o.type) < 0 && o.h > h + 0.01) fits = false; });
       return out;
     }
     var margin = {};

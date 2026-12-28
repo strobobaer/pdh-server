@@ -95,6 +95,9 @@ func reformatList(els []protocol.Element, from, to float64) []protocol.Element {
 				if owner[j] == i && out[j].X+out[j].W > r.X+w {
 					out[j].X = min(out[j].X, r.X+w)
 					out[j].W = mmRound(r.X + w - out[j].X)
+					if out[j].W <= 0 && els[j].W > 0 { // lag ganz neben der gekürzten Spalte
+						out[j].X, out[j].W = mmRound(r.X+w-0.01), 0.01
+					}
 				}
 			}
 		}

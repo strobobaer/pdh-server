@@ -287,6 +287,8 @@ test('Format umstellen in einer Ableitung: Gesperrtes muss auch in der Höhe pas
   const kopf = st('table'); kopf.masters[0].headerH = 120; kopf.masters[0].footerH = 80;
   assert.equal(F.reformatState(kopf, 210, 297, {}, true, 210), null, 'gesperrter Kopf und Fuß');
   assert.ok(F.reformatState(kopf, 210, 297, {}, false, 210));
+  const voll = st('box'); voll.masters[0].headerH = 110; voll.masters[0].footerH = 80;
+  assert.equal(F.reformatState(voll, 210, 297, { a: true }, false, 210), null, 'neben Kopf und Fuß bleibt nichts');
 });
 
 test('Format hin und zurück: Unverändertes hat wieder genau seine alten Maße', () => {
