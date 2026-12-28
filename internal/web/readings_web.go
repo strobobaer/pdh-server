@@ -479,7 +479,7 @@ func chartOf(c readings.Config, rs []readings.Reading) *readingChart {
 	t0, t1 := pts[0].MeasuredAt, pts[len(pts)-1].MeasuredAt
 	span := t1.Sub(t0).Seconds()
 	y := func(v float64) float64 { return 150 - (v-lo)/(hi-lo)*140 }
-	ch := &readingChart{Low: readings.Format(lo), High: readings.Format(hi), From: t0.In(time.Local).Format("02.01.06"), To: t1.In(time.Local).Format("02.01.06")}
+	ch := &readingChart{Low: readings.Format(lo), High: readings.Format(hi), From: t0.In(workLocation).Format("02.01.06"), To: t1.In(workLocation).Format("02.01.06")}
 	var line []string
 	for i, p := range pts {
 		x := 8 + 584*float64(i)/float64(len(pts)-1)
@@ -487,7 +487,7 @@ func chartOf(c readings.Config, rs []readings.Reading) *readingChart {
 			x = 8 + 584*p.MeasuredAt.Sub(t0).Seconds()/span
 		}
 		line = append(line, fmt.Sprintf("%.1f,%.1f", x, y(*p.Num)))
-		title := p.MeasuredAt.In(time.Local).Format("02.01.2006") + ": " + readingValue(p)
+		title := p.MeasuredAt.In(workLocation).Format("02.01.2006") + ": " + readingValue(p)
 		if p.Implausible() { // rot und mit Text, Farbe allein genügt nicht
 			title += " – unplausibel: " + p.PlausText
 		}
@@ -542,7 +542,7 @@ func triState(b *bool) string {
 func (h *Handler) loadInfraReadings(r *http.Request, infraID string) (infraReadingsData, error) {
 	ctx := r.Context()
 	d := infraReadingsData{Lang: h.requestLang(r), InfraID: infraID, CanEnter: h.mayEnterReadings(r, infraID),
-		CanCfg: h.hasPermRec(r, "infrastructure.edit", "infrastructure", infraID), Today: time.Now().Format("2006-01-02T15:04")}
+		CanCfg: h.hasPermRec(r, "infrastructure.edit", "infrastructure", infraID), Today: captureNow()}
 	cfgs, err := readings.Configs(ctx, h.db, infraID, true)
 	if err != nil {
 		return d, err
@@ -593,7 +593,7 @@ func (h *Handler) loadInfraReadings(r *http.Request, infraID string) (infraReadi
 		var last *readings.Reading
 		for i := range rs {
 			x := rs[i]
-			row := readingRow{Reading: x, When: x.MeasuredAt.In(time.Local).Format("02.01.2006 15:04"), Val: readingValue(x),
+			row := readingRow{Reading: x, When: x.MeasuredAt.In(workLocation).Format("02.01.2006 15:04"), Val: readingValue(x),
 				Initial: x.Source == "initial", CanVoid: !x.Voided && (d.CanCfg || d.CanEnter && x.By == uid)}
 			if row.TaskID != "" && !seeTask(row.TaskID) {
 				row.TaskID, row.TaskTitle = "", ""
@@ -715,7 +715,7 @@ func (h *Handler) InfraReadingsCSV(w http.ResponseWriter, r *http.Request) {
 		if x.Num != nil {
 			cells[0] = val // Zahlen ohne Formelschutz
 		}
-		_ = cw.Write([]string{x.MeasuredAt.In(time.Local).Format("02.01.2006 15:04"), cells[0], cells[1], diff,
+		_ = cw.Write([]string{x.MeasuredAt.In(workLocation).Format("02.01.2006 15:04"), cells[0], cells[1], diff,
 			cells[2], source[x.Source], cells[3], cells[4]})
 	}
 }
@@ -1208,7 +1208,7 @@ func (h *Handler) readingTicket(ctx context.Context, c readings.Config, x readin
 	if l := limitText(c); l != "" && x.Out() {
 		text += " (" + strings.TrimSpace(l) + ")"
 	}
-	text += ", erfasst am " + x.MeasuredAt.In(time.Local).Format("02.01.2006 15:04")
+	text += ", erfasst am " + x.MeasuredAt.In(workLocation).Format("02.01.2006 15:04")
 	if x.ByName != "" {
 		text += " von " + x.ByName
 	}

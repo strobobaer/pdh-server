@@ -123,10 +123,11 @@ func stacked(s labelSize) bool { return s.W < s.H*1.2 }
 // Lagerplatz-Etiketten genau die bisherige Gestaltung, sonst eine Nachbildung.
 func defaultKindLayout(kind string, s labelSize) labelLayout {
 	var l labelLayout
+	fixed := s.Key != "" && !s.upright() // hochkant wie eine eigene Größe: Texte oben, QR-Code unten
 	switch {
-	case kind == "part" && (s.Key != "" || !stacked(s)):
+	case kind == "part" && (fixed || !stacked(s)):
 		l = defaultLabelLayout(s)
-		if s.Key != "" {
+		if fixed {
 			return l
 		}
 	case kind == "part":
@@ -151,7 +152,7 @@ func defaultKindLayout(kind string, s labelSize) labelLayout {
 		trimOverlaps(&l)
 	}
 	// Passt die Nachbildung nicht auf die Größe (oder die Nummer nicht in ihr Feld), die Zeilen neu verteilen
-	if !usableLayout(l) || asset && s.Key == "" && numberCut(l) {
+	if !usableLayout(l) || asset && !fixed && numberCut(l) {
 		l = rowFitLayout(kind, s)
 		l.fill(labelFieldsFor(kind), s, func(key string) labelElement {
 			return labelElement{Key: key, X: 0, Y: 0, W: s.W, H: 2.5, Size: 6, Lines: 1}
@@ -164,7 +165,7 @@ func defaultKindLayout(kind string, s labelSize) labelLayout {
 			}
 		}
 	}
-	if asset && s.Key == "" { // eigene Größe: die Nummer kleiner setzen statt abschneiden
+	if asset && !fixed { // eigene Größe: die Nummer kleiner setzen statt abschneiden
 		for i := range l.Elements {
 			if e := &l.Elements[i]; e.Key == "num" {
 				e.Size = math.Max(4, math.Min(e.Size, math.Floor(e.W/numberMMPerPt*10)/10))

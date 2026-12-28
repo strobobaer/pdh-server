@@ -1,7 +1,7 @@
 package web
 
 // Zeichnen des Schichtplan-PDF (Daten: shift_pdf.go): das Raster wie im Planer, eine Woche je Seite im
-// Querformat A4 oder A3, Schriften wie beim Inventurprotokoll (auch ș, ğ und Kyrillisch).
+// Querformat A4 oder A3 oder im Hochformat A4, Schriften wie beim Inventurprotokoll (auch ș, ğ und Kyrillisch).
 // Passt eine Woche nicht, werden zuerst Schrift und Zeilen kleiner, dann stehen zwei Namen
 // nebeneinander; erst danach gibt es eine Folgeseite mit wiederholtem Kopf.
 
@@ -18,10 +18,12 @@ const (
 	sfMargin   = stMargin
 	sfLabelA4  = 40.0
 	sfLabelA3  = 52.0
+	sfLabelA4P = 34.0
 	sfHeadH    = 9.4
 	sfSepH     = 4.8
 	sfMinScale = 0.72
 	sfFooterH  = 9.0
+	sfLegendH  = 3.8 // zweite Zeile der Legende, nur hoch
 )
 
 type sfColor struct{ r, g, b int }
@@ -51,6 +53,7 @@ type shiftSheet struct {
 	col   float64 // Breite eines Tages
 	scale float64 // Verkleinerung von Schrift und Zeilen
 	cols  int     // Namen nebeneinander je Feld
+	extra float64 // zusätzliche Höhe der Legende (hoch: zweite Zeile)
 
 	// Firmenkopf: Kopf- und Fußelemente und ihre Höhen (leer = nicht vom Firmenkopf).
 	painter   *protocol.FramePainter
@@ -213,7 +216,11 @@ func (s *shiftSheet) partH(p sfPart) float64 {
 
 // layout: größte Darstellung, bei der die Woche auf eine Seite passt. false = Folgeseiten nötig.
 func (s *shiftSheet) layout(parts []sfPart, avail float64) bool {
-	for _, cols := range []int{1, 2} {
+	maxCols := 2
+	if s.d.Portrait { // hoch sind die Tage zu schmal für zwei Namen nebeneinander, dafür ist die Seite höher
+		maxCols = 1
+	}
+	for cols := 1; cols <= maxCols; cols++ {
 		for scale := 1.0; scale >= sfMinScale-0.001; scale -= 0.04 {
 			s.cols, s.scale = cols, scale
 			sum := sfHeadH
@@ -225,7 +232,7 @@ func (s *shiftSheet) layout(parts []sfPart, avail float64) bool {
 			}
 		}
 	}
-	s.cols, s.scale = 2, 0.84
+	s.cols, s.scale = maxCols, 0.84
 	return false
 }
 
@@ -274,9 +281,13 @@ func renderShiftPDFWith(d *shiftPDFDoc, tpl shiftDocTemplate) ([]byte, error) {
 	if d.A3 {
 		size, label = "A3", sfLabelA3
 	}
-	s := &shiftSheet{stPDF: newSTPDFSize("L", size, d.Stamp, sfFooterH), d: d, tpl: tpl, label: label, scale: 1, cols: 1}
+	orient, extra := "L", 0.0
+	if d.Portrait {
+		orient, label, extra = "P", sfLabelA4P, sfLegendH
+	}
+	s := &shiftSheet{stPDF: newSTPDFSize(orient, size, d.Stamp, sfFooterH), d: d, tpl: tpl, label: label, scale: 1, cols: 1, extra: extra}
 	s.col = (s.w - s.label) / 7
-	s.bottom = s.h - sfMargin - sfFooterH
+	s.bottom = s.h - sfMargin - sfFooterH - s.extra
 	s.applyFrame()
 
 	logoW, logoH := 0.0, 0.0
@@ -358,7 +369,7 @@ func (s *shiftSheet) applyFrame() {
 	if f.FootMode == protocol.FrameCompany {
 		s.lh.Footer, s.lh.FooterH = lh.Footer, lh.FooterH
 		// 7 mm unterer Rand wie bei den Protokollen, darüber der Fuß, darüber die Legende
-		s.bottom = s.h - 7 - lh.FooterH - 5.5
+		s.bottom = s.h - 7 - lh.FooterH - 5.5 - s.extra
 	}
 	if s.lh.Header == nil && s.lh.Footer == nil {
 		return
@@ -417,7 +428,10 @@ func (s *shiftSheet) header(logoW, logoH *float64) {
 			*logoW, *logoH = 0, 0
 		}
 	}
-	const right = 70.0
+	right := 70.0
+	if d.Portrait {
+		right = 58
+	}
 	s.SetTextColor(100, 100, 100)
 	s.font("", 7.5)
 	for i, l := range []string{d.Company, d.Address} {
@@ -445,6 +459,10 @@ func (s *shiftSheet) header(logoW, logoH *float64) {
 		}
 	}
 	s.font("B", 9)
+	var more []string // hoch: was neben dem Stand keinen Platz hat, steht darunter in voller Breite
+	if all := strings.Join(info, "  ·  "); d.Portrait && s.GetStringWidth(stPDFText(all)) > wide {
+		info, more = info[:1], info[1:]
+	}
 	s.text(x, top+line, wide, 4.2, strings.Join(info, "  ·  "), "L")
 	if s.tpl.Stand {
 		stand := tr(lang, "Stand") + ": " + d.Stamp.In(workLocation).Format("02.01.2006 15:04")
@@ -457,6 +475,13 @@ func (s *shiftSheet) header(logoW, logoH *float64) {
 		s.SetTextColor(20, 20, 20)
 	}
 	y := max(top+line+5.2, top+*logoH+1)
+	if len(more) > 0 {
+		s.font("B", 9)
+		for _, l := range s.lines(strings.Join(more, "  ·  "), s.w) {
+			s.text(sfMargin, y, s.w, 4.2, l, "L")
+			y += 4.2
+		}
+	}
 	if len(d.Responsible) > 0 && s.tpl.Responsible {
 		s.font("B", 9.5)
 		for _, l := range s.lines(tr(lang, "Verantwortlich")+": "+strings.Join(d.Responsible, ", "), s.w) {
@@ -475,11 +500,14 @@ func (s *shiftSheet) footer() {
 	s.font("", 7)
 	s.SetTextColor(60, 60, 60)
 	item := func(text string, swatch func(x, y float64)) {
+		w := s.GetStringWidth(stPDFText(text)) + 1
+		if room := sfMargin + s.w - x - 4.4; s.extra > 0 && w > room && x > sfMargin && y < s.bottom+2 {
+			x, y = sfMargin, y+s.extra
+		}
 		if swatch != nil {
 			swatch(x, y+0.5)
 			x += 4.4
 		}
-		w := s.GetStringWidth(stPDFText(text)) + 1
 		s.text(x, y, min(w, sfMargin+s.w-x), 3.6, text, "L")
 		x += w + 4
 	}
@@ -509,6 +537,7 @@ func (s *shiftSheet) footer() {
 	if s.d.HasDraft && s.tpl.LegendDraft {
 		item("* = "+tr(lang, "Entwurf, noch nicht veröffentlicht"), nil)
 	}
+	y = s.bottom + 1.5 + s.extra
 	s.SetTextColor(110, 110, 110)
 	left := s.d.Legal
 	if left == "" {
@@ -521,7 +550,7 @@ func (s *shiftSheet) footer() {
 		s.text(sfMargin+s.w-35, y+4.6, 35, 3.6, tr(lang, "Seite %d von %s", s.PageNo(), "{nb}"), "R")
 	}
 	if s.painter != nil && len(s.lh.Footer) > 0 {
-		s.painter.Paint(s.lh.Footer, sfMargin, s.bottom+5.5)
+		s.painter.Paint(s.lh.Footer, sfMargin, s.bottom+5.5+s.extra)
 	}
 	s.SetTextColor(20, 20, 20)
 }
@@ -617,6 +646,12 @@ func (s *shiftSheet) chip(c shiftPDFChip, x, y, w float64, color string, short b
 	if c.Draft {
 		name += " *"
 	}
+	if s.d.Portrait && !short && !c.Wrap { // schmale Spalte: lieber „V. Nachname“ als ein abgeschnittener Name
+		s.fontS("", 8)
+		if s.GetStringWidth(stPDFText(name)) > s.chipFree(c, w) {
+			name = shortName(name)
+		}
+	}
 	lines := s.nameLines(c, name, s.chipFree(c, w))
 	s.fontS("", 8)
 	ty := y + 0.3*s.scale
@@ -632,16 +667,26 @@ func (s *shiftSheet) chip(c shiftPDFChip, x, y, w float64, color string, short b
 	}
 	for _, l := range s.chipNumbers(c) {
 		// lange Nummern kleiner statt abgeschnitten
-		for size := 6.8; size > 4.6; size -= 0.2 {
-			s.fontS("", size)
-			if s.GetStringWidth(stPDFText(l)) <= w-2 {
-				break
-			}
+		if !s.shrink(l, w-2) && s.d.Portrait { // hoch: lieber nur die Nummer als eine unvollständige
+			l = l[max(strings.IndexAny(l, "+(0123456789"), 0):]
+			s.shrink(l, w-2)
 		}
 		s.text(x+1.6, ty, w-2, 2.8*s.scale, l, "L")
 		ty += 2.7 * s.scale
 	}
 }
+
+// shrink verkleinert die Schrift (6,8 bis 4,8), bis die Zeile passt; false = sie passt auch klein nicht.
+func (s *shiftSheet) shrink(l string, width float64) bool {
+	for size := 6.8; size > 4.6; size -= 0.2 {
+		s.fontS("", size)
+		if s.GetStringWidth(stPDFText(l)) <= width {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *shiftSheet) row(row *shiftPDFRow, h float64) {
 	y := s.GetY()
 	color := sfParse(row.Color)

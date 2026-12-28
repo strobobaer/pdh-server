@@ -100,7 +100,7 @@
     var g = group(T('Seite'));
     var l = el('label', 'df-row'); l.appendChild(el('span', 'df-lab', T('Format')));
     var s = el('select', 'form-input');
-    [['a4', T('A4 quer')], ['a3', T('A3 quer')]].forEach(function (o) { var x = el('option', null, o[1]); x.value = o[0]; s.appendChild(x); });
+    [['a4p', T('A4 hoch')], ['a4', T('A4 quer')], ['a3', T('A3 quer')]].forEach(function (o) { var x = el('option', null, o[1]); x.value = o[0]; s.appendChild(x); });
     s.value = SIZE;
     s.addEventListener('change', function () { SIZE = s.value; setDirty(true); draw(); });
     l.appendChild(s); g.appendChild(l);
@@ -143,7 +143,7 @@
   function drawPlan() {
     preview.textContent = '';
     var sheet = el('div', 'ds-sheet');
-    sheet.style.aspectRatio = SIZE === 'a3' ? '420 / 297' : '297 / 210';
+    sheet.style.aspectRatio = { a3: '420 / 297', a4p: '210 / 297' }[SIZE] || '297 / 210';
     (B.letterheadModes ? planBlocks(PLAN, HEAD, FOOT) : planBlocks(PLAN)).forEach(function (k) {
       if (k === 'grid') { sheet.appendChild(el('div', 'ds-grid-blk', T(BLOCK_TEXT.grid))); return; }
       var b = el('div', 'ds-blk');

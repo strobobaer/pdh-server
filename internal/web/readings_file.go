@@ -317,14 +317,14 @@ func (h *Handler) buildFilePlan(r *http.Request, table [][]string, scope string)
 			}
 		}
 		if row.Status == "" {
-			switch at, err := readings.ParseWhen(row.WhenText, time.Local); {
+			switch at, err := readings.ParseWhen(row.WhenText, workLocation); {
 			case err != nil:
 				bad("%s", err.Error())
 			case at.After(now.Add(5 * time.Minute)):
-				bad("Der Zeitpunkt %s liegt in der Zukunft.", at.In(time.Local).Format("02.01.2006 15:04"))
+				bad("Der Zeitpunkt %s liegt in der Zukunft.", at.In(workLocation).Format("02.01.2006 15:04"))
 			default:
 				row.At = at
-				row.When = at.In(time.Local).Format("02.01.2006 15:04")
+				row.When = at.In(workLocation).Format("02.01.2006 15:04")
 			}
 		}
 		if row.Status == "" {

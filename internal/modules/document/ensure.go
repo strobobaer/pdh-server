@@ -11,8 +11,9 @@ import (
 const ProtocolImportNote = "Aus der Protokollierung übernommen"
 
 // EnsureProtocolDocuments legt je Protokollart ein Firmendokument mit Revision 1 „Übernommen“ an,
-// falls es noch keines gibt. Revision 1 ist sofort freigegeben (Freigeber „System“) – der einzige
-// Weg, der eine Revision ohne Prüfung freigibt. Wiederholbar und gleichzeitig ausführbar.
+// falls es noch keines gibt. Revision 1 ist sofort freigegeben (Freigeber „System“). Ohne Prüfung sind sonst nur die anderen
+// mitgelieferten Fassungen freigegeben (Scheine, Schichtplan, Mails, EnsureShipped) und Etiketten, die keine Prüfung kennen
+// (CreateReleased, ReviseReleased). Wiederholbar und gleichzeitig ausführbar.
 func EnsureProtocolDocuments(ctx context.Context, s Store, today time.Time) error {
 	ps := protocol.Store{DB: s.DB}
 	for _, k := range kindOrder {

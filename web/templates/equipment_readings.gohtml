@@ -1,6 +1,6 @@
 {{template "base" .}}
 {{define "content"}}
-{{/* Betriebsmittel › Erfasste Werte (equipment_readings.go, 0.82.469): Tankungen, Zählerstände und Messwerte aller Geräte. */}}
+{{/* Betriebsmittel › Erfasste Werte (equipment_readings.go, 0.82.468): Tankungen, Zählerstände und Messwerte aller Geräte. */}}
 <style>
 .er-void td{color:var(--muted)}
 .er-void .er-val{text-decoration:line-through}
@@ -22,7 +22,7 @@
     </div>
   </form>
   {{template "list-tools" .Tools}}
-  {{if .More}}<div class="alert alert-info" role="status">{{t "Die neuesten 1000 Werte werden gezeigt. Bitte den Zeitraum verkleinern."}}</div>{{end}}
+  {{if .More}}<div class="alert alert-info" role="status">{{printf (t "Gezeigt und gedruckt werden nur die neuesten %d von %d Werten. Für alle Werte bitte den Zeitraum verkleinern oder als CSV ausgeben.") (len .Rows) .Total}}</div>{{end}}
   <div class="card" style="padding:0;overflow-x:auto">
     <table data-list-cols="erfasste-werte">
       <thead><tr><th>{{t "Zeit"}}</th><th>{{t "Gerät"}}</th><th data-col="ort">{{t "Standort"}}</th><th>{{t "Messgröße"}}</th><th>{{t "Wert"}}</th><th data-col="wer">{{t "Person"}}</th><th data-col="quelle">{{t "Quelle"}}</th><th data-col="vermerk">{{t "Vermerk"}}</th><th class="lb-noprint"></th></tr></thead>

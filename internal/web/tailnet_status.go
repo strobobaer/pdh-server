@@ -10,11 +10,14 @@ import (
 	"os"
 	"os/exec"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"golang.org/x/sync/singleflight"
+
+	"pdh/internal/core/listenport"
 )
 
 // Seite „Tailnet“ (0.82.127): Zustand dieses Servers im Tailnet – hier nur lesend
@@ -215,10 +218,19 @@ type tsServeJSON struct {
 
 // pdhServerPort: Port, auf dem dieses PDH lauscht (Vorgabe 8090).
 func pdhServerPort() string {
-	if p := strings.TrimSpace(os.Getenv("PDH_SERVER_PORT")); p != "" {
+	if p := pdhListenPort(); p != "" {
 		return p
 	}
 	return "8090"
+}
+
+// pdhListenPort: der laufende Port (kann vom eingestellten abweichen: neu gespeichert oder beim
+// Start ausgewichen), sonst der Wert der Umgebung ("" = keiner).
+func pdhListenPort() string {
+	if p := listenport.Active().Port; p != 0 {
+		return strconv.Itoa(p)
+	}
+	return strings.TrimSpace(os.Getenv("PDH_SERVER_PORT"))
 }
 
 // serveTargetIsPDH: zeigt das Ziel auf localhost/127.0.0.1/::1 mit dem Port des PDH?

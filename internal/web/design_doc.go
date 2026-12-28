@@ -60,84 +60,23 @@ func (h *Handler) docEditorLegacyFor(ctx context.Context, kind string) bool {
 	return !document.IsLetterhead(document.Kind(kind)) && h.docEditorLegacy(ctx)
 }
 
-// docDesignable: kann der neue Editor diese Definition verlustfrei bearbeiten? Leer = ja, sonst der Grund (deutsch). Eine Ableitung der
-// Firmenvorlage und Seiten mit verschiedenen Mastern (Kopf und Fuß je Seitenart) bearbeitest du im bisherigen Editor. Eine Firmenvorlage mit
-// gesperrten Teilen geht nur, solange keine Ableitung darauf aufbaut (docLockGuard, braucht die Datenbank).
-func docDesignable(doc *document.Document, def document.Definition) string {
-	cls := document.DesignKind(document.Kind(doc.Kind))
-	if cls == "" {
+// docDesignable: gestaltet der Designer diese Art? Leer = ja. Seit 0.82.465 gibt es keine Vorlage dieser Arten mehr, die er
+// nicht öffnet (Ableitungen, Sperren, mehrere Seitengestaltungen: design_keep.go).
+func docDesignable(doc *document.Document) string {
+	if document.DesignKind(document.Kind(doc.Kind)) == "" {
 		return "Dieses Dokument gestaltest du nicht im Designer."
 	}
-	if doc.BaseID != "" {
-		return "Eine Ableitung der Firmenvorlage bearbeitest du im bisherigen Editor."
-	}
-	switch cls {
-	case document.DesignCanvas:
-		if len(def.Pages) == 0 || len(def.Masters) == 0 {
-			return "Dieses Dokument hat keine Seiten oder keinen Master; es lässt sich nur im bisherigen Editor bearbeiten."
-		}
-		if designMasterIdx(def) < 0 {
-			return "Dieses Dokument hat mehrere Master (Kopf und Fuß); es lässt sich nur im bisherigen Editor bearbeiten."
-		}
-	case document.DesignPlan:
-		if def.Plan == nil {
-			return "Dieser Schichtplan hat keine Einstellungen; er lässt sich nur im bisherigen Editor bearbeiten."
-		}
-	case document.DesignMail:
-		if def.Mail == nil {
-			return "Diese Mail-Vorlage hat keinen Text; sie lässt sich nur im bisherigen Editor bearbeiten."
-		}
-	}
 	return ""
-}
-
-// docHasLocks: trägt die Definition gesperrte Teile (Sperrliste oder gesperrte Objekte)?
-func docHasLocks(def document.Definition) bool {
-	if len(def.Locked) > 0 {
-		return true
-	}
-	for _, pg := range def.Pages {
-		for _, e := range pg.Body {
-			if e.Lock {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// docLockGuard: eine Firmenvorlage mit gesperrten Teilen ändert der Designer nur, solange keine Ableitung darauf aufbaut. Sonst
-// bekämen die Ableitungen mit neuen Kennungen an den gesperrten Objekten „Basis geändert – bitte prüfen“. Leer = erlaubt.
-func docLockGuard(ctx context.Context, q document.Q, doc *document.Document, def document.Definition) string {
-	if doc.BaseID != "" || !docHasLocks(def) {
-		return ""
-	}
-	var n int
-	if err := q.QueryRow(ctx, `SELECT count(*) FROM documents WHERE base_document_id = $1::uuid`, doc.ID).Scan(&n); err != nil || n > 0 {
-		return "Diese Firmenvorlage hat gesperrte Teile und es bauen Ableitungen darauf auf; sie lässt sich nur im bisherigen Editor bearbeiten."
-	}
-	return ""
-}
-
-// docDesignableFor: docDesignable samt Prüfung der gesperrten Teile gegen die Ableitungen.
-func (h *Handler) docDesignableFor(ctx context.Context, q document.Q, doc *document.Document, def document.Definition) string {
-	if why := docDesignable(doc, def); why != "" {
-		return why
-	}
-	return docLockGuard(ctx, q, doc, def)
 }
 
 // docEditHref: wohin „Bearbeiten“ eines Entwurfs führt – auf die Seite des Designers, im Rückfall, ohne das Recht dort oder bei einer
 // Definition, die der neue Editor nicht kennt, in den alten Editor.
-func (h *Handler) docEditHref(r *http.Request, doc *document.Document, def *document.Definition) string {
+func (h *Handler) docEditHref(r *http.Request, doc *document.Document) string {
 	old := "/documents/" + doc.ID + "/revisions/" + strconv.Itoa(max(formDraftRev(doc), 1)) + "/edit?alt=1"
 	if document.DesignKind(document.Kind(doc.Kind)) == "" || h.docEditorLegacyFor(r.Context(), doc.Kind) || formDraftRev(doc) == 0 {
 		return old
 	}
 	if ok, _ := h.docCan(r, doc, dactEdit); !ok || !h.designHas(r, permDesignEdit, doc) {
-		return old
-	}
-	if def != nil && h.docDesignableFor(r.Context(), h.db, doc, *def) != "" {
 		return old
 	}
 	return "/design/d/" + doc.ID + "/edit"
@@ -176,6 +115,7 @@ func (h *Handler) designDocDoc(w http.ResponseWriter, r *http.Request, asJSON bo
 	if err != nil || rev.State != document.StateDraft {
 		return fail(http.StatusConflict, "Die Revision ist kein Entwurf mehr. Bitte neu laden.")
 	}
+	h.designOpenDef(r.Context(), doc, rev)
 	return doc, rev, true
 }
 
@@ -186,7 +126,7 @@ func (h *Handler) designDocDoc(w http.ResponseWriter, r *http.Request, asJSON bo
 type docSaveIn struct {
 	formSaveIn
 	Plan     *document.PlanSpec `json:"plan"`
-	Size     string             `json:"size"` // a4 oder a3 (Schichtplan)
+	Size     string             `json:"size"` // Schlüssel aus planSizes (Schichtplan)
 	Mail     *document.MailSpec `json:"mail"`
 	AllPages *bool              `json:"all_pages"` // alle Seiten drucken (fehlt = unverändert)
 }
@@ -202,10 +142,6 @@ func mergeDocCanvas(old document.Definition, in docSaveIn) (document.Definition,
 	if err != nil {
 		return old, err
 	}
-	mi := designMasterIdx(def)
-	if mi < 0 {
-		return old, errors.New("Dieses Dokument hat mehrere Master (Kopf und Fuß); es lässt sich nur im bisherigen Editor bearbeiten.")
-	}
 	if len(in.Pages) < 1 || len(in.Pages) > designFormMaxPages {
 		return old, errors.New("Die Seitenzahl ist ungültig.")
 	}
@@ -216,26 +152,26 @@ func mergeDocCanvas(old document.Definition, in docSaveIn) (document.Definition,
 		}
 		return out
 	}
-	m := &def.Masters[mi]
-	pages := make([]document.Page, 0, len(in.Pages))
-	for i, pg := range in.Pages {
+	bodies := make([][]protocol.Element, 0, len(in.Pages))
+	for _, pg := range in.Pages {
 		body := conv(pg.Body)
 		if in.Reflow {
 			reflowByPosition(body)
 		}
-		master := m.Key
-		if i < len(old.Pages) {
-			master = old.Pages[i].Master
-		}
-		when := ""
+		bodies = append(bodies, body)
+	}
+	pages, err := mergeFrames(&def, old, in.formSaveIn, bodies, conv)
+	if err != nil {
+		return old, err
+	}
+	for i, pg := range in.Pages {
 		switch {
 		case i == 0: // die erste Seite wird immer gedruckt
 		case pg.When != nil:
-			when = *pg.When
+			pages[i].When = *pg.When
 		case i < len(old.Pages):
-			when = old.Pages[i].When
+			pages[i].When = old.Pages[i].When
 		}
-		pages = append(pages, document.Page{Master: master, Body: nzEls(body), When: when})
 	}
 	def.Pages = pages
 	if in.AllPages != nil {
@@ -243,16 +179,6 @@ func mergeDocCanvas(old document.Definition, in docSaveIn) (document.Definition,
 	}
 	if err := setFrameModes(&def, in.formSaveIn); err != nil {
 		return old, err
-	}
-	m.Header, m.Footer = nzEls(conv(in.Header)), nzEls(conv(in.Footer))
-	if in.Margin != nil {
-		m.Margin = fround(*in.Margin, 2)
-	}
-	if in.HeaderH != nil {
-		m.HeaderH = fround(*in.HeaderH, 2)
-	}
-	if in.FooterH != nil {
-		m.FooterH = fround(*in.FooterH, 2)
 	}
 	if err := setDocHeader(&def, in.DocHeader); err != nil {
 		return old, err
@@ -289,16 +215,37 @@ func mergeDocPlan(old document.Definition, in docSaveIn) (document.Definition, e
 	if err := setFrameModes(&def, in.formSaveIn); err != nil {
 		return old, err
 	}
-	switch in.Size {
-	case "a3":
-		def.Format = document.FormatA3Landscape
-	case "a4":
-		def.Format = document.FormatA4Landscape
-	case "":
-	default:
+	if in.Size != "" && !setPlanSize(&def, in.Size) {
 		return old, errors.New("Die Eingabe ist ungültig.")
 	}
 	return def, nil
+}
+
+// planSizes: die Formate des Schichtplans, wie sie die Auswahl im Designer und im Druckfenster nennt.
+var planSizes = map[string]document.Format{"a4": document.FormatA4Landscape, "a3": document.FormatA3Landscape, "a4p": document.A4Portrait}
+
+// planSizeOf: der Schlüssel aus planSizes zu einem Format (unbekannt: A4 quer).
+func planSizeOf(f document.Format) string {
+	for k, x := range planSizes {
+		if x == f {
+			return k
+		}
+	}
+	return "a4"
+}
+
+// setPlanSize stellt das Format des Schichtplans um; false = das Format gibt es nicht.
+func setPlanSize(def *document.Definition, size string) bool {
+	f, ok := planSizes[size]
+	switch {
+	case !ok:
+		return false
+	case (f.Orientation == "P") != (def.Format.Orientation == "P"): // das Planraster passt sich der Breite an
+		*def = document.Reformat(*def, f)
+	default:
+		def.Format = f
+	}
+	return true
 }
 
 // mergeDocMail: Betreff, Text und Schalter einer Mail (wie der alte Editor: ein Absatz je nicht leerer Zeile).
@@ -356,10 +303,6 @@ func (h *Handler) DesignDocSave(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": tr(lang, msgProtoStandIn)})
 		return
 	}
-	if why := h.docDesignableFor(r.Context(), h.db, doc, rev.Def); why != "" {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": tr(lang, why)})
-		return
-	}
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, designDocMaxBody))
 	var in docSaveIn
 	if err == nil {
@@ -378,11 +321,18 @@ func (h *Handler) DesignDocSave(w http.ResponseWriter, r *http.Request) {
 		}
 		edited = &t
 	}
+	if in.BaseRev != rev.BaseRev {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": tr(lang, msgBaseMoved), "conflict": true})
+		return
+	}
 	kind := document.Kind(doc.Kind)
 	var def document.Definition
 	switch document.DesignKind(kind) {
 	case document.DesignCanvas:
 		def, err = mergeDocCanvas(rev.Def, in)
+		if err == nil {
+			err = designApplyRules(doc, rev.Def, &def, in.formSaveIn)
+		}
 	case document.DesignPlan:
 		def, err = mergeDocPlan(rev.Def, in)
 	default:
@@ -398,6 +348,10 @@ func (h *Handler) DesignDocSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context()) //nolint:errcheck // nach Commit wirkungslos
+	if err := h.docStore().LockBase(r.Context(), tx, doc.ID); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": tr(lang, h.docMsg(r, err))})
+		return
+	}
 	if err := h.docStore().SaveDraft(r.Context(), tx, rev.ID, def, in.Note, edited, docActor(r)); err != nil {
 		status := http.StatusUnprocessableEntity
 		body := map[string]any{"error": tr(lang, h.docMsg(r, err))}
@@ -408,6 +362,10 @@ func (h *Handler) DesignDocSave(w http.ResponseWriter, r *http.Request) {
 			body["needNote"] = true
 		}
 		writeJSON(w, status, body)
+		return
+	}
+	if h.designBaseMoved(r.Context(), tx, doc, rev.BaseRev) { // Freigabe der Firmenvorlage während des Speicherns
+		writeJSON(w, http.StatusConflict, map[string]any{"error": tr(lang, msgBaseMoved), "conflict": true})
 		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {
@@ -466,7 +424,7 @@ func (h *Handler) DesignDocEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	lang := h.requestLang(r)
 	old := "/documents/" + doc.ID + "/revisions/" + strconv.Itoa(rev.Rev) + "/edit?alt=1"
-	if h.docEditorLegacyFor(r.Context(), doc.Kind) || h.docDesignableFor(r.Context(), h.db, doc, rev.Def) != "" {
+	if h.docEditorLegacyFor(r.Context(), doc.Kind) {
 		http.Redirect(w, r, old, http.StatusSeeOther)
 		return
 	}
@@ -529,13 +487,14 @@ func (h *Handler) DesignDocEdit(w http.ResponseWriter, r *http.Request) {
 		if !document.IsLetterhead(kind) {
 			docHeaderBoot(lang, boot, def)
 		}
+		h.designFrameBoot(r, boot, doc, def, rev.BaseRev)
 		h.attachDesignEditFrame(r, &d.BaseData, page, doc, designEditKindFor(kind, ""))
 	case document.DesignPlan:
 		tmpl = "design_special"
 		d.Plan = true
 		boot["plan"] = def.Plan
 		boot["headMode"], boot["footMode"], boot["letterheadModes"] = def.HeadMode, def.FootMode, true
-		boot["size"] = map[bool]string{true: "a3", false: "a4"}[def.Format.Size == "A3"]
+		boot["size"] = planSizeOf(def.Format)
 		var leg []map[string]string
 		for _, k := range document.LegendKeys {
 			leg = append(leg, map[string]string{"key": k, "label": tr(lang, shiftLegendLabels[k])})

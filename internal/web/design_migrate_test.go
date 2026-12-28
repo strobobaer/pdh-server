@@ -42,22 +42,21 @@ func TestDesignMigrateDefBlocked(t *testing.T) {
 	if _, why := designMigrateDef(&document.Document{Kind: string(document.KindProtocolMaintenance), BaseID: "x"}, def); !strings.Contains(why, "Ableitung") {
 		t.Errorf("Ableitung: %q", why)
 	}
-	two := def
-	two.Masters = append(append([]document.Master(nil), def.Masters...), def.Masters[0])
-	if _, why := designMigrateDef(&document.Document{Kind: string(document.KindProtocolMaintenance)}, two); !strings.Contains(why, "mehrere Master") {
-		t.Errorf("Mehr-Master: %q", why)
-	}
-	// Seiten mit verschiedenen Mastern bleiben im alten Weg
+	// Seiten mit verschiedenen Gestaltungen gehen seit 0.82.465: beide bleiben erhalten.
 	mixed := def
-	mixed.Masters = append(append([]document.Master(nil), def.Masters...), document.Master{Key: "zweit", Header: []protocol.Element{}, Footer: []protocol.Element{}})
+	mixed.Masters = append(append([]document.Master(nil), def.Masters...), document.Master{Key: "zweit", Margin: 7, Header: []protocol.Element{{Type: protocol.ElText, Text: "Kopf zwei", W: 50, H: 5}}, Footer: []protocol.Element{}})
 	mixed.Pages = append(append([]document.Page(nil), def.Pages...), document.Page{Master: "zweit", Body: []protocol.Element{}})
-	if _, why := designMigrateDef(&document.Document{Kind: string(document.KindProtocolMaintenance)}, mixed); !strings.Contains(why, "mehrere Master") {
-		t.Errorf("verschiedene Master: %q", why)
+	got, why := designMigrateDef(&document.Document{Kind: string(document.KindProtocolMaintenance)}, mixed)
+	if why != "" {
+		t.Fatalf("verschiedene Gestaltungen: %q", why)
+	}
+	if len(got.Masters) != 2 || got.Masters[1].Margin != 7 || len(got.Masters[1].Header) != 1 || got.Masters[1].Header[0].Text != "Kopf zwei" || got.Pages[len(got.Pages)-1].Master != "zweit" {
+		t.Errorf("Gestaltungen verändert: %+v", got.Masters)
 	}
 }
 
-// Gesperrte Teile einer Firmenvorlage (ohne Ableitungen) lassen sich umwandeln; sie bleiben dabei erhalten. Mit Ableitungen sperrt die
-// Datenbankprüfung (docLockGuard, Integrationstest).
+// Gesperrte Teile einer Firmenvorlage (ohne Ableitungen) lassen sich umwandeln; sie bleiben dabei erhalten. Mit Ableitungen prüft es der
+// Datenbankprüfung (Integrationstest).
 func TestDesignMigrateKeepsLocks(t *testing.T) {
 	doc := &document.Document{Kind: string(document.KindProtocolMaintenance)}
 	def := docSampleDefs()["rich"]
@@ -195,7 +194,7 @@ func TestDesignMigrateSpecialFillsDefaults(t *testing.T) {
 	if why != "" || got.Plan == nil || got.Plan.Title != document.DefaultPlanSpec().Title || len(got.Plan.Legend) != len(document.LegendKeys) {
 		t.Fatalf("Plan: %q %+v", why, got.Plan)
 	}
-	if designMigSpecialNeeded(document.KindScheduleShift, got) || docDesignable(doc, got) != "" {
+	if designMigSpecialNeeded(document.KindScheduleShift, got) || docDesignable(doc) != "" {
 		t.Error("danach ist der Plan fertig und bearbeitbar")
 	}
 	for _, k := range []document.Kind{document.KindMailNotify, document.KindMailProtocol, document.KindMailGeneral} {
@@ -236,7 +235,7 @@ func TestDesignWorkplaceMigrationRenders(t *testing.T) {
 	tmpl := loadTestTemplates(t)
 	v := &designMigView{Complete: false, Active: true, CanSwitch: true, SomethingToDo: true, HasResult: true, OK: 2, Skip: 1,
 		Rows: []designMigRow{{Key: "protocol.maintenance", Label: "Wartungsprotokoll", Total: 3, Done: 1, TodoN: 1, BlockedN: 1, Migratable: true, Pending: true,
-			Todo:    []designMigIssue{{ID: "1", Number: "PR-1", Name: "Alt", Reason: ""}},
+			Todo: []designMigIssue{{ID: "1", Number: "PR-1", Name: "Alt", Reason: ""}},
 			Blocked: []designMigIssue{{ID: "2", Number: "PR-2", Name: "Abgeleitet", Reason: "Ableitung"},
 				{ID: "3", Number: "PR-3", Name: "Ausgeblendet", Reason: designMigProofFailed, Force: true, Lines: []string{"Seite 1, Objekt 1 · hidden: true → –"}}}}}}
 	out := renderPage(t, tmpl, "design", designPageData{BaseData: BaseData{Lang: "de"}, Mig: v, Manage: true,

@@ -230,7 +230,7 @@ func TestFuelConfirmIsPerCounter(t *testing.T) {
 	}
 }
 
-// W2: Ein Füllstand „Tankmenge“ der Art Messwert bekommt keinen Tanken-Knopf; K5: Zeit auf die Minute,
+// W2: Ein Füllstand „Tankmenge“ der Art Messwert bekommt keinen Tanken-Knopf; ohne Zeitpunkt gilt jetzt mit Sekunden (0.82.468, wie der Einzelwert),
 // an der Tankmenge kein allgemeines Eintragsformular.
 func TestFuelKindAndCardForm(t *testing.T) {
 	f := newFuelEnv(t)
@@ -257,8 +257,8 @@ func TestFuelKindAndCardForm(t *testing.T) {
 	if r := f.post(f.actor, url.Values{"liters": {"10"}}); !strings.Contains(r.Body, "Tankung gespeichert") {
 		t.Fatalf("Tankung: %s", r.Body)
 	}
-	if n := f.count(`SELECT COUNT(*) FROM asset_readings WHERE infrastructure_id = $1::uuid AND field_id = $2::uuid AND date_trunc('minute', measured_at) = measured_at`, f.asset, f.tank); n != 1 {
-		t.Errorf("Zeitpunkt nicht auf die Minute gekürzt: %d", n)
+	if n := f.count(`SELECT COUNT(*) FROM asset_readings WHERE infrastructure_id = $1::uuid AND field_id = $2::uuid AND measured_at BETWEEN now() - interval '30 seconds' AND now() + interval '5 seconds'`, f.asset, f.tank); n != 1 {
+		t.Errorf("Zeitpunkt ist nicht jetzt: %d", n)
 	}
 }
 

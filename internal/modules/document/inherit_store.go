@@ -184,18 +184,25 @@ func (s Store) Derive(ctx context.Context, tx pgx.Tx, baseID string, d *Document
 // EffectiveDef: die wirksame Definition einer Revision. Bei einer Ableitung kommen gesperrte Teile immer aus der
 // aktuellen Basis, freie aus dem Overlay der Revision.
 func (s Store) EffectiveDef(ctx context.Context, q Q, doc *Document, rev *Revision) (Definition, error) {
+	def, _, err := s.EffectiveDefRev(ctx, q, doc, rev)
+	return def, err
+}
+
+// EffectiveDefRev ist EffectiveDef samt der Revision der Basis, aus der die Fassung zusammengesetzt ist (0 = keine Ableitung).
+// Beides kommt aus einer Abfrage; eine Freigabe der Basis dazwischen kann es nicht trennen.
+func (s Store) EffectiveDefRev(ctx context.Context, q Q, doc *Document, rev *Revision) (Definition, int, error) {
 	if doc.BaseID == "" {
-		return rev.Def, nil
+		return rev.Def, 0, nil
 	}
 	b, err := s.baseFor(ctx, q, doc.ID)
 	if err != nil || b == nil {
-		return rev.Def, err
+		return rev.Def, 0, err
 	}
 	open, err := s.openFor(ctx, q, doc.ID, b.Override)
 	if err != nil {
-		return rev.Def, err
+		return rev.Def, 0, err
 	}
-	return Resolve(b.Def, rev.Overlay, open), nil
+	return Resolve(b.Def, rev.Overlay, open), b.Rev, nil
 }
 
 // EffectiveDefAt ist EffectiveDef mit einer bestimmten, schon freigegebenen Revision der Basis – für die App, die einen
@@ -220,6 +227,13 @@ func (s Store) EffectiveDefAt(ctx context.Context, q Q, doc *Document, rev *Revi
 		return rev.Def, err
 	}
 	return Resolve(base.Def, rev.Overlay, open), nil
+}
+
+// LockBase hält die Firmenvorlage einer Ableitung bis zum Ende der Transaktion fest: Ihre Freigabe wartet so lange.
+// Am Anfang des Speicherns rufen – dieselbe Reihenfolge wie bei der Freigabe (erst Basis, dann Ableitung).
+func (s Store) LockBase(ctx context.Context, tx pgx.Tx, docID string) error {
+	_, err := tx.Exec(ctx, `SELECT 1 FROM documents WHERE id = (SELECT base_document_id FROM documents WHERE id = $1::uuid) FOR SHARE`, docID)
+	return err
 }
 
 // CurrentBaseRev: die Revision der Firmenvorlage, auf der eine Ableitung gerade aufbaut (0 = keine Ableitung).
@@ -417,7 +431,7 @@ func (s Store) Derived(ctx context.Context, q Q, baseID string) ([]*Document, er
 	for rows.Next() {
 		d := &Document{}
 		if err := rows.Scan(&d.ID, &d.Kind, &d.Name, &d.Number, &d.Scope, &d.DepartmentID, &d.OwnerID, &d.DepartmentName,
-			&d.IsDefault, &d.Binding, &d.BaseID, &d.BaseNumber, &d.AllowOverride, &d.BaseReview, &d.BaseReviewNote, &d.CurrentRev, &d.OpenRev, &d.OpenState, &d.CreatedAt, &d.UpdatedAt); err != nil {
+			&d.IsDefault, &d.Binding, &d.BaseID, &d.BaseNumber, &d.AllowOverride, &d.BaseReview, &d.BaseReviewNote, &d.CurrentRev, &d.OpenRev, &d.OpenState, &d.AsShipped, &d.CreatedAt, &d.UpdatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, d)

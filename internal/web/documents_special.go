@@ -27,6 +27,7 @@ type docSpecialData struct {
 	Shift, Mail, Protocol  bool
 	MailText               bool
 	A3                     bool
+	Portrait               bool // A4 hoch, im Designer gewählt
 	Plan                   document.PlanSpec
 	Legend                 []docSpecialLegend
 	Subject, Paragraphs    string
@@ -71,7 +72,7 @@ func (h *Handler) docSpecialEdit(w http.ResponseWriter, r *http.Request, doc *do
 	def := rev.Def
 	d := docSpecialData{BaseData: h.docBase(r, doc.Number+" "+doc.Name), ID: doc.ID, Number: doc.Number, Name: doc.Name, Kind: doc.Kind,
 		RevNum: rev.Rev, Shift: info.Class == document.ClassShift, Mail: info.Class == document.ClassMail, Note: rev.ChangeNote,
-		Err: errMsg, Derived: doc.BaseID != "", A3: def.Format.Size == "A3"}
+		Err: errMsg, Derived: doc.BaseID != "", A3: def.Format.Size == "A3", Portrait: planSizeOf(def.Format) == "a4p"}
 	if r.URL.Query().Get("ok") == "1" {
 		d.Msg = tr(d.Lang, "Gespeichert.")
 	}
@@ -101,7 +102,7 @@ func (h *Handler) docSpecialEdit(w http.ResponseWriter, r *http.Request, doc *do
 	for _, p := range document.Validate(document.Kind(doc.Kind), def) {
 		d.Problems = append(d.Problems, p.Path+": "+p.Text)
 	}
-	d.InDesigner = !h.docEditorLegacyFor(r.Context(), doc.Kind) && formDraftRev(doc) == rev.Rev && h.docDesignableFor(r.Context(), h.db, doc, def) == ""
+	d.InDesigner = !h.docEditorLegacyFor(r.Context(), doc.Kind) && formDraftRev(doc) == rev.Rev
 	h.render(w, "document_special", d)
 }
 
@@ -121,10 +122,8 @@ func (h *Handler) docSpecialSave(r *http.Request, doc *document.Document, rev *d
 			}
 		}
 		def.Plan = &p
-		if r.PostFormValue("format") == "a3" {
-			def.Format = document.FormatA3Landscape
-		} else {
-			def.Format = document.FormatA4Landscape
+		if !setPlanSize(&def, r.PostFormValue("format")) {
+			setPlanSize(&def, "a4")
 		}
 	case document.ClassMail:
 		m := document.MailSpec{Footer: r.PostFormValue("fusszeile") != "", Sender: r.PostFormValue("absender") != ""}
@@ -166,11 +165,12 @@ func (h *Handler) docSpecialSave(r *http.Request, doc *document.Document, rev *d
 }
 
 // shiftPreviewDoc: kleiner Beispielplan für die Vorschau des Dokuments „Schichtplan“.
-func shiftPreviewDoc(a3 bool) *shiftPDFDoc {
+func shiftPreviewDoc(size string) *shiftPDFDoc {
 	start := time.Date(2026, 12, 21, 0, 0, 0, 0, time.Local)
-	d := &shiftPDFDoc{Lang: "de", A3: a3, Title: []string{"Beispielabteilung"}, Stamp: time.Now(),
+	d := &shiftPDFDoc{Lang: "de", Title: []string{"Beispielabteilung"}, Stamp: time.Now(),
 		Company: "Muster Werke GmbH", Address: "Industriestraße 5 · 86150 Augsburg", Legal: "Muster Werke GmbH · HRB 1", By: "Beispielperson",
 		Responsible: []string{"Beispielperson"}, HasDraft: true, HasPending: true, HasExternal: true}
+	d.setSize(size)
 	var week shiftPDFWeek
 	for i := range week.Days {
 		week.Days[i] = shiftPDFDay{Date: start.AddDate(0, 0, i)}
@@ -192,9 +192,9 @@ func shiftPreviewDoc(a3 bool) *shiftPDFDoc {
 // docSpecialPreview: Vorschau eines Schichtplan- oder Mail-Dokuments (PDF bzw. HTML mit Beispielwerten).
 func (h *Handler) docSpecialPreview(w http.ResponseWriter, r *http.Request, doc *document.Document, def document.Definition, info document.KindInfo) {
 	if info.Class == document.ClassShift && def.Plan != nil {
-		pd := shiftPreviewDoc(def.Format.Size == "A3")
+		pd := shiftPreviewDoc(planSizeOf(def.Format))
 		pd.Logo = h.exportLogoFile() // wie im echten PDF: das Logo der Firma, sofern eingerichtet
-		frame, err := h.shiftFrame(r.Context(), &def, actorIDOf(r))
+		frame, err := h.shiftFrame(r.Context(), &def, !pd.Portrait, actorIDOf(r))
 		if err != nil {
 			http.Error(w, h.docMsg(r, err), http.StatusInternalServerError)
 			return

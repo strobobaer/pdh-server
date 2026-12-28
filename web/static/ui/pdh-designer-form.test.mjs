@@ -1,6 +1,7 @@
 // Logiktests der Formular-Umsetzung (ohne Browser): node --test web/static/ui/pdh-designer-form.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const F = createRequire(import.meta.url)('./pdh-designer-form.js');
@@ -138,4 +139,190 @@ test('Zur Prüfung: nie mit ungespeicherten Änderungen oder während des Speich
     assert.deepEqual(F.submitStep(dirty, saving, 'd1', 2), { msg: 'Bitte zuerst speichern.' });
   }
   assert.deepEqual(F.submitStep(false, false, 'd1', 2), { url: '/documents/d1/revisions/2/submit?back=design' });
+});
+
+test('unveränderte Objekte gehen wörtlich zurück, geänderte und neue in der Fassung der Fläche', () => {
+  const orig = [{ id: 'e1', type: 'text', x: 0, style: { size: 3.5278, x: 1 } }, { id: 'e2', type: 'line', x: 1 }];
+  const loaded = [{ id: 'e1', type: 'text', x: 0, style: { size: 3.53 }, name: 'Text 1', z: 0 }, { id: 'e2', type: 'line', x: 1, z: 1 }];
+  const now = [{ id: 'e2', type: 'line', x: 5, z: 0 }, { id: 'e1', type: 'text', x: 0, style: { size: 3.53 }, name: 'Text 1', z: 1 }, { id: 'n1', type: 'box', x: 2, z: 2 }];
+  const out = F.keepOriginals(orig, loaded, now);
+  assert.deepEqual(out[1], orig[0]);
+  assert.equal(out[0].x, 5);
+  assert.equal(out[2].id, 'n1');
+  assert.notEqual(out[1], orig[0], 'eine Kopie, nicht dasselbe Objekt');
+});
+
+// Öffnen im Kern, Ebenen ändern, speichern (Server: Reihenfolge der Liste, z = 0 fällt weg), wieder öffnen.
+globalThis.__PDHDesignerTest = {};
+await import('./pdh-designer.js');
+const D = globalThis.__PDHDesignerTest;
+const openAs = (list) => D.createModel({ page: { w: 210, h: 297, unit: 'mm' }, doc: { page: { w: 210, h: 297, unit: 'mm' }, pages: [{ id: 'p1', body: list }] } });
+const ids = (l) => l.map((o) => o.id).join('');
+function relayer(list, ops, fixed, reflow) {
+  const m = openAs(F.markFixed(list, fixed));
+  const loaded = m.serialize().pages[0].body;
+  ops(m);
+  const now = m.serialize().pages[0].body;
+  let out = F.keepOriginals(list, loaded, now);
+  out = F.withLayers(out, out, fixed);
+  if (reflow) out = F.withLayers(F.sortLikeServer(out), F.layerOrder(out), fixed);
+  const stored = JSON.parse(JSON.stringify(out)).map((o) => { if (!o.z) delete o.z; return o; });
+  return { now: ids(now), again: ids(openAs(stored).serialize().pages[0].body), stored };
+}
+const box = (id, y, z, more) => Object.assign({ id, type: 'box', x: 0, y, w: 10, h: 5, style: {} }, z ? { z } : {}, more);
+
+test('Ebenen: eine reine Änderung der Reihenfolge bleibt nach dem Neuladen', () => {
+  for (const zs of [[0, 0, 0, 0], [0, 1, 2, 3], [0, 0, 7, 0], [4, 5, 6, 7], [-3, -1, 0, 2]]) {
+    for (const reflow of [false, true]) {
+      for (const [who, mode] of [['a', 'front'], ['d', 'back'], ['b', 'forward'], ['c', 'back'], ['b', 'front']]) {
+        const list = [box('a', 30, zs[0]), box('b', 20, zs[1]), box('c', 10, zs[2]), box('d', 0, zs[3])];
+        const r = relayer(list, (m) => { m.select([who]); m.order(mode); }, {}, reflow);
+        assert.equal(r.again, r.now, `${zs} ${who} ${mode} reflow=${reflow}`);
+      }
+    }
+  }
+});
+
+test('Ebenen: Unberührtes und Gesperrtes bleibt wörtlich', () => {
+  const list = [box('a', 0), box('b', 10, 0, { lock: true }), box('c', 20), box('d', 30)];
+  const same = relayer(list, () => {}, {}, false);
+  assert.deepEqual(same.stored, list, 'ohne Änderung');
+  const r = relayer(list, (m) => { m.select(['a']); m.order('front'); }, {}, false);
+  assert.equal(r.again, 'bcda');
+  assert.deepEqual(r.stored.find((o) => o.id === 'b'), list[1], 'gesperrt: kein neues z');
+  assert.ok(r.stored.filter((o) => 'z' in o).length <= 1, 'nur das bewegte Objekt');
+  const f = relayer([box('a', 0), box('b', 10, 5), box('c', 20)], (m) => { m.select(['a']); m.order('front'); }, { b: true }, false);
+  assert.equal(f.stored.find((o) => o.id === 'b').z, 5, 'von der Firmenvorlage gesperrt: z bleibt');
+});
+
+test('Kopie der Kopie einer Gestaltung verweist auf die gespeicherte Vorlage', () => {
+  assert.equal(F.copySource({ key: 'standard' }), 'standard');
+  assert.equal(F.copySource({ key: 'master-2', from: 'standard' }), 'standard');
+});
+
+test('Ableitung: vor einer Seite mit gesperrten Objekten kommt keine dazu und keine weg', () => {
+  const pages = [[{ id: 'a' }], [{ id: 'b', lock: true }], [{ id: 'c' }]];
+  assert.equal(F.pinnedFrom(pages, 0, {}), true, 'Seite 1 entfernen');
+  assert.equal(F.pinnedFrom(pages, 1, {}), true, 'Seite 2 entfernen, Seite 1 kopieren');
+  assert.equal(F.pinnedFrom(pages, 2, {}), false, 'Seite 3 entfernen, Seite 2 kopieren');
+  assert.equal(F.pinnedFrom(pages, 2, { c: true }), true);
+  assert.equal(F.pinnedFrom(pages, 3, {}), false);
+});
+
+test('gesperrte Objekte: die Fläche bekommt die Markierung, der Server nie', () => {
+  const list = [{ id: 'a' }, { id: 'b', locked: false }];
+  const marked = F.markFixed(list, { a: true });
+  assert.equal(marked[0].fixed, true);
+  assert.equal(marked[0].locked, true);
+  assert.equal(marked[1].fixed, undefined);
+  assert.equal(list[0].fixed, undefined, 'der Ausgang bleibt unverändert');
+  assert.equal(F.toWire(marked[0]).fixed, undefined);
+});
+
+test('Name einer neuen Seitengestaltung ist frei', () => {
+  assert.equal(F.newMasterKey([{ key: 'standard' }]), 'master-2');
+  assert.equal(F.newMasterKey([{ key: 'standard' }, { key: 'master-2' }]), 'master-3');
+  assert.equal(F.newMasterKey([{ key: 'master-2' }]), 'master-3');
+});
+
+test('Seite kopieren in einer Ableitung: die Kopie ist nicht gesperrt', () => {
+  const st = { pages: [[{ id: 'a', type: 'text', lock: true, locked: true, fixed: true }]], ext: [1], when: [''] };
+  const out = F.copyPage(st, 0, {}, true);
+  assert.deepEqual(out.pages[1], [{ type: 'text' }]);
+  assert.equal(F.copyPage(st, 0, {}).pages[1][0].lock, true, 'die Firmenvorlage behält ihre Sperren');
+});
+
+test('Ebenen: ein freies Objekt bleibt unter dem nächsten festen, auch wenn es in der Liste dahinter steht', () => {
+  const F_ = { A: 1, C: 1, E: 1 };
+  const o = (id, z) => (z ? { id, z } : { id });
+  const by = { A: o('A', 1), B: o('B'), C: o('C', 2), D: o('D'), E: o('E', 4) };
+  const want = ['A', 'B', 'C', 'D', 'E'].map((k) => by[k]);
+  const list = ['D', 'A', 'C', 'E', 'B'].map((k) => by[k]);
+  const out = F.withLayers(list, want, F_);
+  assert.deepEqual(F.layerOrder(out).map((x) => x.id), ['A', 'B', 'C', 'D', 'E']);
+  assert.deepEqual(out.filter((x) => F_[x.id]).map((x) => x.z), [1, 2, 4]);
+});
+
+// ---------- Format umstellen (Paket 4) ----------
+
+const CASES = JSON.parse(readFileSync(new URL('../../../internal/modules/document/testdata/reformat.json', import.meta.url), 'utf8'));
+
+test('Format umstellen: dieselben Beispiele wie document.reformatList', () => {
+  assert.ok(CASES.length >= 4);
+  for (const c of CASES) assert.deepEqual(F.reformatList(c.in, c.from, c.to), c.out, c.name);
+});
+
+const hoch = () => ({
+  masters: [{ key: 'standard', margin: 15, headerH: 10, footerH: 5, header: [{ id: 'h', type: 'text', x: 0, y: 0, w: 180, h: 5 }], footer: [] }],
+  pages: [[{ id: 'a', type: 'text', x: 0, y: 0, w: 180, h: 5, z: 4 }, { id: 'b', type: 'text', x: 90, y: 0, w: 90, h: 5 }], []], pm: ['standard', 'standard']
+});
+
+test('Format umstellen: hoch nach quer rechnet Seiten, Kopf und Fuß um', () => {
+  const st = hoch(), out = F.reformatState(st, 210, 297, {}, false);
+  assert.deepEqual(out.pages[0], [{ id: 'a', type: 'text', x: 0, y: 0, w: 267, h: 5, z: 4 }, { id: 'b', type: 'text', x: 133.5, y: 0, w: 133.5, h: 5 }]);
+  assert.equal(out.masters[0].header[0].w, 267);
+  assert.equal(out.pages.length, 2);
+  assert.equal(st.pages[0][0].w, 180, 'der Ausgang bleibt unverändert');
+});
+
+test('Format umstellen in einer Ableitung: Gesperrtes bleibt wörtlich, und passt es nicht, bleibt das Format', () => {
+  const st = hoch();
+  const quer = F.reformatState(st, 210, 297, { a: true }, true);
+  assert.deepEqual(quer.pages[0][0], st.pages[0][0]);
+  assert.equal(quer.pages[0][1].x, 133.5);
+  assert.deepEqual(quer.masters[0].header, st.masters[0].header, 'gesperrter Kopf');
+  const wide = { masters: [{ key: 'standard', margin: 15, header: [], footer: [] }], pages: [[{ id: 'a', type: 'text', x: 0, y: 0, w: 250, h: 5 }]], pm: ['standard'] };
+  assert.equal(F.reformatState(wide, 297, 210, { a: true }, false), null);
+  assert.ok(F.reformatState(wide, 297, 210, {}, false));
+  wide.pages = [[]]; wide.masters[0].header = [{ id: 'k', type: 'text', x: 0, y: 0, w: 250, h: 5 }];
+  assert.equal(F.reformatState(wide, 297, 210, {}, true), null, 'gesperrter Kopf passt nicht');
+});
+
+test('Format umstellen in einer Ableitung: Gesperrtes muss auch in der Höhe passen', () => {
+  const st = (type) => ({ masters: [{ key: 'standard', margin: 15, headerH: 10, footerH: 5, header: [], footer: [] }], pages: [[{ id: 'a', type, x: 0, y: 0, w: 100, h: 180 }]], pm: ['standard'] });
+  assert.equal(F.reformatState(st('box'), 210, 297, { a: true }, false, 210), null);
+  assert.ok(F.reformatState(st('box'), 210, 297, {}, false, 210), 'frei: lässt sich nachrücken');
+  assert.ok(F.reformatState(st('table'), 210, 297, { a: true }, false, 210), 'eine Tabelle bricht um');
+  assert.ok(F.reformatState(st('box'), 297, 210, { a: true }, false, 297), 'hoch ist Platz');
+  const kopf = st('table'); kopf.masters[0].headerH = 120; kopf.masters[0].footerH = 80;
+  assert.equal(F.reformatState(kopf, 210, 297, {}, true, 210), null, 'gesperrter Kopf und Fuß');
+  assert.ok(F.reformatState(kopf, 210, 297, {}, false, 210));
+  const voll = st('box'); voll.masters[0].headerH = 110; voll.masters[0].footerH = 80;
+  assert.equal(F.reformatState(voll, 210, 297, { a: true }, false, 210), null, 'neben Kopf und Fuß bleibt nichts');
+});
+
+test('Format hin und zurück: Unverändertes hat wieder genau seine alten Maße', () => {
+  const st = { masters: [{ key: 'standard', margin: 15, header: [{ id: 'h', type: 'text', x: 7.77, y: 0, w: 33.33, h: 5 }], footer: [] }],
+    pages: [[{ id: 'a', type: 'text', x: 10.01, y: 0, w: 55.55, h: 5 }, { id: 'b', type: 'text', x: 20.02, y: 9, w: 44.44, h: 5 },
+      { id: 't', type: 'table', x: 0, y: 20, w: 179.99, h: 20, columns: [{ key: 'k', w: 33.33 }, { key: 'l', w: 0 }] }]], pm: ['standard'] };
+  const quer = F.reformatState(st, 210, 297, {}, false, 210);
+  const memo = F.formatMemo('a4p', st, quer);
+  const now = JSON.parse(JSON.stringify(quer));
+  now.pages[0][0].text = 'neu'; // Inhalt geändert, Lage nicht
+  now.pages[0][1].x += 5;
+  const plain = F.reformatState({ ...now, pm: ['standard'] }, 297, 210, {}, false, 297);
+  assert.notEqual(plain.pages[0][0].x, 10.01, 'ohne Merker bleibt ein Rest');
+  const back = F.formatBack(memo, now, plain);
+  assert.deepEqual(back.pages[0][0], { ...st.pages[0][0], text: 'neu' });
+  assert.deepEqual(back.pages[0][2], st.pages[0][2]);
+  assert.deepEqual(back.masters[0].header, st.masters[0].header);
+  assert.equal(back.pages[0][1].x, plain.pages[0][1].x, 'Verschobenes bleibt umgerechnet');
+});
+
+test('Format umstellen: ein gesperrter Wiederholbereich hält auch seine freien Objekte', () => {
+  const list = [{ id: 'r', type: 'repeat', x: 0, y: 0, w: 80, h: 20, cols: 2, gap: 5 }, { id: 'k', type: 'text', x: 1, y: 1, w: 78, h: 5 }, { id: 'n', type: 'text', x: 0, y: 30, w: 180, h: 5 }];
+  const out = F.reformatList(list, 180, 267, { r: true });
+  assert.deepEqual(out.slice(0, 2), list.slice(0, 2));
+  assert.equal(out[2].w, 267);
+  assert.deepEqual(F.reformatList(list, 180, 267, { k: true }).slice(0, 2), list.slice(0, 2));
+});
+
+test('Format umstellen ordnet die Objekte beim Speichern nicht um', () => {
+  const st = hoch(), orig = { a: { x: 0, y: 0 }, b: { x: 90, y: 0 } };
+  st.pages[0].reverse(); // die gespeicherte Reihenfolge folgt nicht der Lage
+  const out = F.reformatState(st, 210, 297, {}, false);
+  assert.equal(F.geomChanged(orig, out.pages[0]), true);
+  assert.equal(F.geomChanged(F.movedOrigin(orig, st.pages, out.pages), out.pages[0]), false);
+  orig.b.x = 50; // vorher schon von Hand verschoben
+  assert.equal(F.geomChanged(F.movedOrigin(orig, st.pages, out.pages), out.pages[0]), true);
 });

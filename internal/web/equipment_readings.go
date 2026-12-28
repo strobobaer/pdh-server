@@ -12,7 +12,7 @@ import (
 	"pdh/internal/core/readings"
 )
 
-// Betriebsmittel › Erfasste Werte (/betriebsmittel/werte, 0.82.469): Tankungen, Zählerstände und Messwerte der
+// Betriebsmittel › Erfasste Werte (/betriebsmittel/werte, 0.82.468): Tankungen, Zählerstände und Messwerte der
 // Geräte, Fahrzeuge und Gebäude nach Zeitraum und Standort. Bildschirm, CSV und Druck zeigen dieselben Zeilen.
 // Ungültigsetzen wie im Reiter „Messwerte“ (mayVoidReading, voidReading in readings_capture.go).
 
@@ -41,6 +41,7 @@ type equipmentReadingsData struct {
 	Branches, Sites    []equipmentOption
 	Back               string // Abfrage der Seite, damit der Filter nach dem Ungültigsetzen bleibt
 	More, Filtered     bool
+	Total              int // Werte im Filter, nur gezählt wenn More
 	CanCapture         bool
 	Tools              listTools
 	Message, Error     string
@@ -64,7 +65,7 @@ func (h *Handler) equipmentReadingsOf(ctx context.Context, s equipmentSight, ids
 	for _, x := range list {
 		_, site := s.site(x.InfraID)
 		out = append(out, equipmentReading{Reading: x, Name: s.nodes[x.InfraID].Name, Site: site, Field: fields[x.FieldID],
-			When: x.MeasuredAt.In(time.Local).Format("02.01.2006 15:04"), Val: readingValue(x), SourceLabel: readingSources[x.Source]})
+			When: x.MeasuredAt.In(workLocation).Format("02.01.2006 15:04"), Val: readingValue(x), SourceLabel: readingSources[x.Source]})
 	}
 	return out, nil
 }
@@ -123,6 +124,9 @@ func (h *Handler) equipmentReadings(r *http.Request, d *equipmentReadingsData) e
 	}
 	if len(rows) > d.limit {
 		rows, d.More = rows[:d.limit], true
+		if d.Total, err = readings.CountRecent(r.Context(), h.db, pick, from, to.AddDate(0, 0, 1)); err != nil {
+			return err
+		}
 	}
 	u := getUser(r)
 	enter, err := h.infraScopeAllowed(r.Context(), u, pick, permReadings, "infrastructure.edit")

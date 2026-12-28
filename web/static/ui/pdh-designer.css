@@ -9,6 +9,7 @@
 .pdh-d-obj{touch-action:none;cursor:move}
 .pdh-d-obj:focus-visible{outline:2px dashed var(--accent);outline-offset:1px}
 .pdh-d-obj.pdh-d-locked{cursor:default}
+.pdh-d-obj.pdh-d-fixed{opacity:.55}
 .pdh-d-hid{opacity:.25}
 .pdh-d-unknown,.pdh-d-err{display:flex;align-items:center;justify-content:center;border:1px dashed var(--err);color:var(--err);font-size:var(--fs-xs)}
 .pdh-d-ph{display:flex;align-items:center;justify-content:center;text-align:center;border:1px dashed var(--muted);color:var(--muted);background:var(--bg3);font-size:var(--fs-xs)}

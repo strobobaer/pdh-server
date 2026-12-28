@@ -6,7 +6,7 @@
 
 ## Festlegungen
 
-- Version 0.82.469, Migration 537 (nur die Schalterspalten `fn_erfassen`, `fn_erfassen_at`; keine neuen Rechte).
+- Version 0.82.468, Migration 537 (nur die Schalterspalten `fn_erfassen`, `fn_erfassen_at`; keine neuen Rechte).
 - **Ein Schreibweg:** Tanken, Einzelwert und Ungültigsetzen liegen in `readings_capture.go`; der Reiter „Messwerte“, die Seiten und das
   Terminal rufen dieselben Funktionen (`readings.Write` mit denselben Rückfragen). Keine zweite Regel-Fassung.
 - **Sicht:** Geräte, Fahrzeuge und Gebäude aus `equipmentSightFor`, dazu `infrastructure.view`; zum Eintragen

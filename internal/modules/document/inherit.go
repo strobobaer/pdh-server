@@ -91,6 +91,39 @@ type Overlay struct {
 	Pages    []OverlayPage `json:"pages,omitempty"`
 	// „Alle Seiten drucken“; nil = wie die Basis. Gesperrt zusammen mit dem Seitenaufbau.
 	AllPages *bool `json:"all_pages,omitempty"`
+	// Format der Basis, auf dem die eigenen Objekte entstanden sind. Fehlt es, war es A4 hoch: bis 0.82.466 das einzige Format
+	// aller ableitbaren Arten, und so bleiben Abweichungen auf A4 hoch gespeichert wie bisher. Mit eigenem Format gilt dieses.
+	BaseFormat *Format `json:"base_format,omitempty"`
+}
+
+// madeFor: die Seitenbreite, für die Lage und Breite der eigenen Objekte gelten.
+func (o Overlay) madeFor() float64 {
+	switch {
+	case o.Format != nil:
+		return Definition{Format: *o.Format}.width()
+	case o.BaseFormat != nil:
+		return Definition{Format: *o.BaseFormat}.width()
+	}
+	return A4Portrait.W
+}
+
+// formatDrift: Stehen in der Ableitung eigene Objekte, die für eine andere Seitenbreite entstanden sind als die, die jetzt gilt?
+// Die Firmenvorlage hat dann ihr Format umgestellt (oder gesperrt). masters: Kopf und Fuß der Ableitung gelten.
+func formatDrift(o Overlay, now Format, masters bool) bool {
+	if o.madeFor() == (Definition{Format: now}).width() {
+		return false
+	}
+	for _, p := range o.Pages {
+		if len(p.Body) > 0 {
+			return true
+		}
+	}
+	for _, m := range o.Masters {
+		if masters && len(m.Header)+len(m.Footer) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // OverlayPage: eine Seite des Overlays.
@@ -109,9 +142,11 @@ func (o Overlay) Empty() bool {
 	return o.Format == nil && o.Outputs == nil && o.Header == nil && len(o.Masters) == 0 && o.HeadMode == nil && o.FootMode == nil && len(o.Pages) == 0 && o.AllPages == nil
 }
 
-// sameElem: gleiches Objekt, ohne das Merkmal „gesperrt“ zu vergleichen.
+// sameElem: gleiches Objekt, ohne das Merkmal „gesperrt“ und ohne die Kennung zu vergleichen (der Designer vergibt sie beim
+// Speichern an freie Objekte; gedruckt ändert sie nichts).
 func sameElem(a, b protocol.Element) bool {
 	a.Lock, b.Lock = false, false
+	a.ID, b.ID = "", ""
 	return sameJSON(a, b)
 }
 
@@ -467,11 +502,16 @@ func Diff(base, def Definition, open Open) Overlay {
 			ov.Pages = append(ov.Pages, op)
 		}
 	}
+	if ov.Format == nil && base.width() != A4Portrait.W && (len(ov.Pages) > 0 || len(ov.Masters) > 0) {
+		f := base.Format
+		ov.BaseFormat = &f
+	}
 	return ov
 }
 
 // Resolve: die wirksame Definition einer Ableitung aus der aktuellen Basis und ihrem Overlay. Gesperrte Teile
-// kommen aus der Basis, freie aus dem Overlay.
+// kommen aus der Basis, freie aus dem Overlay. Hat die Basis inzwischen ein anderes Format, werden die eigenen Objekte
+// umgerechnet, damit der Entwurf brauchbar aufgeht; gedruckt wird so nichts, bis jemand geprüft hat (Compatible).
 func Resolve(base Definition, ov Overlay, open Open) Definition {
 	out := clone(base)
 	out.Masters, out.Pages = normMasters(out.Masters), normPages(out.Pages)
@@ -484,8 +524,17 @@ func Resolve(base Definition, ov Overlay, open Open) Definition {
 	if ov.Header != nil && !IsLocked(base, LockHeader, open) {
 		out.Header = *ov.Header
 	}
-	if ov.Masters != nil && !IsLocked(base, LockMasters, open) {
+	mastersFree := !IsLocked(base, LockMasters, open)
+	drift := formatDrift(ov, out.Format, mastersFree)
+	from, to := ov.madeFor(), out.width()
+	if ov.Masters != nil && mastersFree {
 		out.Masters = normMasters(ov.Masters)
+		for i, m := range out.Masters {
+			if drift {
+				out.Masters[i].Header = reformatList(m.Header, from-2*m.Margin, to-2*m.Margin)
+				out.Masters[i].Footer = reformatList(m.Footer, from-2*m.Margin, to-2*m.Margin)
+			}
+		}
 	}
 	if ov.HeadMode != nil && !IsLocked(base, LockMasters, open) {
 		out.HeadMode = *ov.HeadMode
@@ -517,6 +566,16 @@ func Resolve(base Definition, ov Overlay, open Open) Definition {
 			if pagesLocked {
 				pg.Master = bp.Master
 			}
+			if drift {
+				m := 0.0
+				for _, x := range out.Masters {
+					if x.Key == pg.Master {
+						m = x.Margin
+					}
+				}
+				op.Body = reformatList(op.Body, from-2*m, to-2*m)
+				op.Locked = reformatList(op.Locked, from-2*m, to-2*m) // zum Wiedererkennen inzwischen entsperrter Objekte
+			}
 			var body []protocol.Element
 			if bp != nil {
 				body = mergeBody(*bp, op, open[ExceptionObjects])
@@ -541,7 +600,11 @@ func Resolve(base Definition, ov Overlay, open Open) Definition {
 // Compatible prüft, ob ein Overlay auf der (neuen) Basis noch eine gültige Definition ergibt.
 func Compatible(k Kind, base Definition, ov Overlay, open Open) []Problem {
 	eff := Resolve(base, ov, open)
-	out := Validate(k, eff)
+	var out []Problem
+	if formatDrift(ov, eff.Format, !IsLocked(base, LockMasters, open)) {
+		out = append(out, Problem{"format", "Die Firmenvorlage hat ein anderes Seitenformat – bitte die eigenen Objekte dieser Ableitung in einer neuen Revision prüfen."})
+	}
+	out = append(out, Validate(k, eff)...)
 	// Neue gesperrte Objekte oder Seiten der Basis müssen in der wirksamen Fassung ankommen.
 	out = append(out, CheckLocked(base, eff, open)...)
 	return append(out, lockDrift(base, ov)...)
