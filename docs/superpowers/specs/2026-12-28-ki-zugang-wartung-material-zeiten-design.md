@@ -1,7 +1,7 @@
 # KI-Zugang: Wartung, Material und Zeiten – Entwurf, 28.12.2026
 
 Ergänzt `2026-12-05-mcp-connector-schreiben-design.md` (dort Paket 4 „später“). Stand: `main` 0.82.470.
-**Noch nicht bestätigt.** Mit **[F]** gekennzeichnet sind eigene Festlegungen, die der Anwender ändern kann.
+**Bestätigt mit den Antworten in Abschnitt 14 (Anwender 28.12.2026); sie gehen den übrigen Abschnitten vor.** Mit **[F]** gekennzeichnet sind eigene Festlegungen, die der Anwender ändern kann.
 Versions- und Migrationsnummern werden beim Bau vergeben.
 
 ## 1. Zweck
@@ -193,3 +193,10 @@ Reihenfolge wie gezeigt: Wartung bringt am meisten, Material braucht die meiste 
 3. **Soll die KI Kolleginnen und Kollegen als „war dabei“ eintragen dürfen (unbestätigt, sie bestätigen selbst)?** Empfehlung: vorerst nein, erst nach Klärung mit Datenschutz und Betriebsrat.
 4. **Soll die KI Wartungen aus einer Prüfpflicht nur vorbereiten, und du schließt sie im PDH ab?** Empfehlung: ja, weil daraus ein Prüfnachweis entsteht.
 5. **Sollen die drei Bereiche nach dem Update ausgeschaltet sein?** Empfehlung: ja; die Verwaltung schaltet sie einzeln ein.
+
+## 14. Antworten des Anwenders (28.12.2026)
+1. **Material:** immer im PDH bestätigen, nur Reservieren geht sofort.
+2. **Eigene Zeit:** auch sie wird nur vorgeschlagen und im PDH bestätigt. Das gilt für `time_book`, für die Minuten in `maint_finish` und ebenso für die Zeit in `work_finish`: Der Vorgang wird abgeschlossen, die Zeit wartet als Vorschlag.
+3. **„War dabei“:** Die KI darf Kolleginnen und Kollegen eintragen, aber unbestätigt; jede Person bestätigt ihre Zeit selbst (vorhandener Weg für unbestätigte Zeiten). Unbestätigtes zählt in keiner Summe. Zeiten anderer lesen darf die KI weiterhin nicht. Der Hinweis am Schalter „Zeiten“ (Datenschutz und Betriebsrat vorher klären) bleibt und nennt diesen Fall.
+4. **Prüfpflicht:** Die KI bereitet nur vor, der Mensch schließt im PDH ab.
+5. **Schalter:** alle drei Bereiche nach dem Update aus.
