@@ -17,6 +17,8 @@ Verwaltungsrechte und Rechte über die eigene Abteilung hinaus sollen nicht alle
 - **Notfall:** ein anderer Administrator setzt zurück; gibt es nur einen, ein Befehl direkt am Server.
 - **Wege ohne Passwortfeld:** Anmeldung mit Karte gibt keine Verwaltungsrechte. Bei SSO zählt, was der Anbieter prüft.
 - **SSO:** Eine SSO-Anmeldung gilt **24 Stunden**, danach neu anmelden.
+- **Installierte Web-App am Handy** (Nachtrag 28.12.): Die Anmeldung gilt, **solange sie benutzt wird**. Nach
+  **24 Stunden ohne Benutzung** neu anmelden. Das geht den 24 Stunden bei SSO vor.
 - Passkeys: später, nicht Teil.
 
 ## Wege
