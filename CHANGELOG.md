@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.479] – 2026-12-28
+## [0.82.480] – 2026-12-28
 
 ### Neu
 - Mehrere Zuständige gibt es jetzt auch bei Wartungen, Rüstzeiten, Projekten und IT-Geräten: bis zu zehn Personen, die erste ist hauptzuständig. Alle finden den Vorgang unter „meine“ und bekommen die Hinweise.
@@ -23,6 +23,17 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Weitere Zuständige von Wartungen, Rüstzeiten, Projekten und IT-Geräten gelten als beteiligt und sehen den Datensatz auch, wenn er zu einer anderen Abteilung gehört. An Anlagen im Bau lassen sich weiterhin nur Personen des Projekts zuweisen. Projektmitglieder bekommen dadurch keine zusätzlichen Rechte.
+
+## [0.82.479] – 2026-12-28
+
+### Neu
+- Die PDH-App für Android lässt sich aus dem PDH herunterladen, ohne Store: App-Datei unter „App-Geräte“ ablegen, danach im Benutzermenü „App installieren“ öffnen und den QR-Code mit dem Telefon scannen.
+
+### Behoben
+- App-Konfiguration: Beim Freigeben eines Telefons lässt sich die Person wieder auswählen; bisher öffnete sich stattdessen „Neu anlegen“.
+
+### Sicherheit
+- Die App-Datei bekommt nur, wer einen Link aus „App installieren“ hat; er gilt eine Stunde. Ablegen dürfen sie nur Administratoren mit dem Recht für die Server-Einstellungen.
 
 ## [0.82.478] – 2026-12-28
 

@@ -43,10 +43,15 @@ html[data-style="fiori"] .btn{border-radius:8px;font-weight:700}
   {{if .Brand.AppLogo}}<img class="logo" src="{{.Brand.AppLogo}}" alt="{{.Brand.AppName}}">{{end}}
   <p class="name">{{.Brand.AppName}}</p>
   <h1>{{t "PDH-App installieren"}}</h1>
-  {{if or .IOS .Android}}
-  <p class="text">{{t "Installiere die App aus dem Store und öffne sie danach hier mit dem Knopf unten – sie verbindet sich dann mit diesem Server."}}</p>
+  {{if or .IOS .Android .Package}}
+  <p class="text">{{if .Package}}{{t "Android: Lade die App herunter und öffne die Datei. Fragt Android nach, erlaube die Installation aus dieser Quelle. Komm danach hierher zurück und drücke den Knopf unten – die App verbindet sich dann mit diesem Server."}}{{else}}{{t "Installiere die App aus dem Store und öffne sie danach hier mit dem Knopf unten – sie verbindet sich dann mit diesem Server."}}{{end}}</p>
+  {{with .Package}}<a class="btn" href="{{.}}">{{t "App für Android herunterladen"}}</a>{{end}}
   {{with .IOS}}<a class="btn" href="{{.}}" rel="noopener">{{t "App für iPhone laden"}}</a>{{end}}
   {{with .Android}}<a class="btn" href="{{.}}" rel="noopener">{{t "App für Android laden"}}</a>{{end}}
+  <p class="sep">{{t "Schon installiert?"}}</p>
+  <a class="btn alt" href="{{.OpenURL}}">{{t "In der App öffnen"}}</a>
+  {{else if .Expired}}
+  <p class="text">{{t "Der Link ist abgelaufen. Öffne im PDH das Benutzermenü, wähle „App installieren“ und scanne den QR-Code neu."}}</p>
   <p class="sep">{{t "Schon installiert?"}}</p>
   <a class="btn alt" href="{{.OpenURL}}">{{t "In der App öffnen"}}</a>
   {{else}}

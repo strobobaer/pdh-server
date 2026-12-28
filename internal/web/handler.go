@@ -141,7 +141,7 @@ type BaseData struct {
 	CanPrinters            bool         // Nav-Link "Drucker" (printers.manage)
 	CanKioskTerminals      bool         // Nav-Link "Kiosk-Terminals" (hmi.manage)
 	CanAppUse              bool         // app.use
-	AppStoreSet            bool         // mindestens eine Store-Adresse der App ist eingetragen (nur bei CanAppUse gefüllt)
+	AppStoreSet            bool         // die App lässt sich installieren: Store-Adresse oder APK auf dem Server (nur bei CanAppUse gefüllt)
 	CanPrint               bool         // direkt auf eingerichtete Drucker drucken (printers.use)
 	CanCleanup             bool         // Nav-Link "Bereinigung"
 	CanServerConfig        bool         // Nav-Link "Server-Einstellungen" (nur Admins)
@@ -1767,6 +1767,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/app/devices", h.AppDevicesPage)
 	r.Post("/app/devices/{id}/revoke", h.AppDeviceRevokeWeb)
 	r.Post("/app/settings", h.AppSettingsSaveWeb)
+	r.Post("/app/package", h.AppPackageSaveWeb)
 	r.Get("/app/install", h.AppInstallPage)
 	r.Post("/users/{id}/devices/{dev}/revoke", h.TerminalDeviceRevokeWeb)
 	r.Post("/users/{id}/devices/{dev}/delete", h.TerminalDeviceDeleteWeb)

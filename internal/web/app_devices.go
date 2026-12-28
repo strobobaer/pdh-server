@@ -20,7 +20,8 @@ import (
 //	GET  /app/devices              Liste, offene Anfragen, Einstellungen (app.admin irgendwo)
 //	POST /app/devices/{id}/revoke  Gerät sperren
 //	POST /app/settings             App-Einstellungen speichern (nur Administrator mit system.server_config)
-//	GET  /app/install              QR-Code und Store-Knöpfe (app.use)
+//	POST /app/package              APK für Android ablegen (app_package.go)
+//	GET  /app/install              QR-Code, Store-Knöpfe und APK (app.use)
 //
 // Sichtbarkeit: ein Gerät zeigt die Liste nur, wenn der Handelnde app.admin in der
 // Abteilung des Benutzers hat (appAdminIn). Sperren zusätzlich nur, wenn seine Rolle
@@ -59,6 +60,8 @@ type appDevicesPageData struct {
 	Revoked     bool
 	Approved    bool
 	Rejected    bool
+	Package     *appPackage // abgelegte APK
+	PackageMsg  string      // „saved“ oder „removed“
 	Error       string
 }
 
@@ -160,6 +163,7 @@ func (h *Handler) renderAppDevices(w http.ResponseWriter, r *http.Request, statu
 		Revoked:     r.URL.Query().Get("revoked") == "1",
 		Approved:    r.URL.Query().Get("approved") == "1",
 		Rejected:    r.URL.Query().Get("rejected") == "1",
+		PackageMsg:  r.URL.Query().Get("package"),
 		Error:       msg,
 	}
 	var err error
@@ -170,6 +174,9 @@ func (h *Handler) renderAppDevices(w http.ResponseWriter, r *http.Request, statu
 		componentLog("app").Error().Err(err).Msg("app: geräteliste")
 		http.Error(w, "Geräteliste konnte nicht geladen werden", http.StatusInternalServerError)
 		return
+	}
+	if d.CanSettings {
+		d.Package = h.appPackage(r.Context())
 	}
 	if form != nil {
 		d.Form = *form
@@ -400,11 +407,14 @@ func (h *Handler) AppSettingsSaveWeb(w http.ResponseWriter, r *http.Request) {
 
 type appInstallPageData struct {
 	BaseData
-	QR        template.HTML
-	SetupURL  string
-	IOS       string
-	Android   string
-	Available bool // mindestens eine Store-Adresse gesetzt
+	QR         template.HTML
+	SetupURL   string // steckt im QR-Code, mit APK samt Ladeschlüssel
+	ShownURL   string // dieselbe Seite ohne Schlüssel
+	IOS        string
+	Android    string
+	Package    *appPackage // APK auf diesem Server
+	PackageURL string
+	Available  bool // Store-Adresse gesetzt oder APK abgelegt
 }
 
 // AppInstallPage: GET /app/install – QR-Code zur Einrichtungsseite, Store-Knöpfe.
@@ -419,7 +429,18 @@ func (h *Handler) AppInstallPage(w http.ResponseWriter, r *http.Request) {
 		IOS:      appStoreLink(h.appSetting(r.Context(), keyAppStorePrefix+"ios", "")),
 		Android:  appStoreLink(h.appSetting(r.Context(), keyAppStorePrefix+"android", "")),
 	}
-	d.Available = d.IOS != "" || d.Android != ""
+	d.ShownURL = d.SetupURL
+	if d.Package = h.appPackage(r.Context()); d.Package != nil {
+		k, err := h.appPackageToken()
+		if err != nil {
+			componentLog("app").Error().Err(err).Msg("app: ladeschlüssel")
+			http.Error(w, "Seite nicht verfügbar", http.StatusInternalServerError)
+			return
+		}
+		d.PackageURL = appPackageLink(k)
+		d.SetupURL += "?k=" + url.QueryEscape(k)
+	}
+	d.Available = d.IOS != "" || d.Android != "" || d.Package != nil
 	if !d.Available {
 		w.Header().Set("Cache-Control", "no-store")
 		h.render(w, "app_install", d)
