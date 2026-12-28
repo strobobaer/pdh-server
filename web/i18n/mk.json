@@ -8442,5 +8442,19 @@
   "Revision %d wartet noch auf Freigabe.": "Ревизијата %d сè уште чека одобрување.",
   "Vier-Augen-Prinzip bei der Freigabe von Formularen": "Принцип на четири очи при одобрување обрасци",
   "Zuerst in der Mitte den Grund eintragen": "Прво внесете ја причината во средината",
-  "Zuletzt geändert:": "Последна промена:"
+  "Zuletzt geändert:": "Последна промена:",
+  "Welche?": "Која?",
+  "Ganz": "Цело",
+  "Ganzen Plan zeigen": "Прикажи го целиот план",
+  "Vergrößern": "Зголеми",
+  "Verkleinern": "Намали",
+  "Auf dem Lageplan wählen": "Избери на планот на локацијата",
+  "Lageplan am Terminal": "План на локацијата на терминалот",
+  "zusätzlich – die Auswahl beginnt mit der Liste": "дополнително – изборот почнува со списокот",
+  "die Auswahl beginnt mit dem Lageplan": "изборот почнува со планот на локацијата",
+  "Lageplan beginnt mit": "Планот на локацијата почнува со",
+  "Plan der Anlage des Terminals": "План на постројката на терминалот",
+  "Das Terminal zeigt nur Pläne seiner Anlage und darunter. Ein Plan darüber (Halle, Gelände) erscheint nur, wenn du ihn hier wählst – das Bild zeigt dann auch andere Bereiche. Ohne Plan bleibt die Auswahl wie bisher.": "Терминалот прикажува само планови на својата постројка и под неа. План над неа (хала, терен) се појавува само ако го избереш тука – сликата тогаш прикажува и други области. Без план изборот останува како досега.",
+  "zeigt mehr als die Anlage des Terminals": "прикажува повеќе од постројката на терминалот",
+  "bisher gewählter Plan": "досега избран план"
 }

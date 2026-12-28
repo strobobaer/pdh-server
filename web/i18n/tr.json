@@ -8442,5 +8442,19 @@
   "Revision %d wartet noch auf Freigabe.": "%d. revizyon hâlâ onay bekliyor.",
   "Vier-Augen-Prinzip bei der Freigabe von Formularen": "Formların onaylanmasında dört göz ilkesi",
   "Zuerst in der Mitte den Grund eintragen": "Önce ortada nedeni girin",
-  "Zuletzt geändert:": "Son değişiklik:"
+  "Zuletzt geändert:": "Son değişiklik:",
+  "Welche?": "Hangisi?",
+  "Ganz": "Tümü",
+  "Ganzen Plan zeigen": "Tüm planı göster",
+  "Vergrößern": "Yakınlaştır",
+  "Verkleinern": "Uzaklaştır",
+  "Auf dem Lageplan wählen": "Yerleşim planında seç",
+  "Lageplan am Terminal": "Terminalde yerleşim planı",
+  "zusätzlich – die Auswahl beginnt mit der Liste": "ek olarak – seçim listeyle başlar",
+  "die Auswahl beginnt mit dem Lageplan": "seçim yerleşim planıyla başlar",
+  "Lageplan beginnt mit": "Yerleşim planı şununla başlar",
+  "Plan der Anlage des Terminals": "Terminalin tesisinin planı",
+  "Das Terminal zeigt nur Pläne seiner Anlage und darunter. Ein Plan darüber (Halle, Gelände) erscheint nur, wenn du ihn hier wählst – das Bild zeigt dann auch andere Bereiche. Ohne Plan bleibt die Auswahl wie bisher.": "Terminal yalnızca kendi tesisinin ve altındakilerin planlarını gösterir. Üstteki bir plan (hol, saha) yalnızca burada seçersen görünür – resim o zaman başka alanları da gösterir. Plan yoksa seçim eskisi gibi kalır.",
+  "zeigt mehr als die Anlage des Terminals": "terminalin tesisinden fazlasını gösterir",
+  "bisher gewählter Plan": "şimdiye kadar seçilen plan"
 }

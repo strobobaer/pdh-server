@@ -8442,5 +8442,19 @@
   "Revision %d wartet noch auf Freigabe.": "Revision %d is still waiting for release.",
   "Vier-Augen-Prinzip bei der Freigabe von Formularen": "Four-eyes principle when releasing forms",
   "Zuerst in der Mitte den Grund eintragen": "First enter the reason in the middle",
-  "Zuletzt geändert:": "Last changed:"
+  "Zuletzt geändert:": "Last changed:",
+  "Welche?": "Which one?",
+  "Ganz": "Whole",
+  "Ganzen Plan zeigen": "Show the whole plan",
+  "Vergrößern": "Zoom in",
+  "Verkleinern": "Zoom out",
+  "Auf dem Lageplan wählen": "Choose on the site plan",
+  "Lageplan am Terminal": "Site plan on the terminal",
+  "zusätzlich – die Auswahl beginnt mit der Liste": "in addition – the selection starts with the list",
+  "die Auswahl beginnt mit dem Lageplan": "the selection starts with the site plan",
+  "Lageplan beginnt mit": "Site plan starts with",
+  "Plan der Anlage des Terminals": "Plan of the terminal's asset",
+  "Das Terminal zeigt nur Pläne seiner Anlage und darunter. Ein Plan darüber (Halle, Gelände) erscheint nur, wenn du ihn hier wählst – das Bild zeigt dann auch andere Bereiche. Ohne Plan bleibt die Auswahl wie bisher.": "The terminal only shows plans of its own asset and below. A plan above it (hall, site) appears only if you choose it here – the picture then also shows other areas. Without a plan the selection stays as before.",
+  "zeigt mehr als die Anlage des Terminals": "shows more than the terminal's asset",
+  "bisher gewählter Plan": "previously chosen plan"
 }
