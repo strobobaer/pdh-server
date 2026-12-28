@@ -562,6 +562,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Anlage als eigene Etappe, **Maschinenverordnung vorgezogen** (gilt ab 20.01.2027; mit 0.82.483 gebaut, keine Migration, offen Browserprüfung am Testverbund und EUR-Lex-Nachtrag, sobald die Änderung aus 2025/0134/COD im Amtsblatt steht); ESPPDH beginnt mit Energie/Zähler/Stückzahl; SSH-Schlüssel an beiden
     Servern, Cloudflare-Zugang bei jedem Rollentausch **immer schließen**, nur der aktive Server, höchstens 24 Stunden. Lageplan am Terminal: Plan oberhalb
     der eigenen Anlage nur nach ausdrücklicher Wahl mit Warnhinweis.
+    **Rechtskataster Etappe 1 und 2** mit 0.82.489 gebaut (Migration 561, `legal_register.go`, `legal_duties*.go`, `legal_apply.go`); offen Browserprüfung am
+    Testverbund und Etappe 3 (Pflichten ohne Anlage). Dauerregeln: mitgelieferte Pflichten nur in `legal_duties_catalog.go`, nur mit selbst gelesener amtlicher
+    Quelle, geänderter Inhalt braucht einen neuen Schlüssel; das Kataster ändert nie eine Prüfpflicht außer der Verknüpfung `legal_duty_id`.
 
 ### Wartet auf den Anwender
 

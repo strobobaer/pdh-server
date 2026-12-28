@@ -10,6 +10,25 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.489] – 2026-12-28
+
+### Neu
+- Aus „Rechtsquellen“ wird das „Rechtskataster“: Im neuen Rahmen stehen links alle Vorschriften nach Gruppen, und je Vorschrift hältst du fest, ob sie für euch gilt, mit Begründung, Name und Tag.
+- Rechtskataster: Zu jeder Vorschrift gehören Pflichten mit Paragraf, Turnus, Zuständigen und Nachweis; ein Assistent führt beim Anlegen durch fünf kurze Schritte.
+- Rechtskataster: Das PDH schlägt Pflichten mit Gesetz, Paragraf, Link und Stand vor; jede wird einzeln übernommen oder verworfen, vorher entsteht keine Frist.
+- Rechtskataster: „Auf Anlagen anwenden“ legt nach einer Vorschau Prüfpflichten an mehreren Anlagen auf einmal an oder ordnet vorhandene zu, ohne sie zu ändern.
+- Prüfpflichten an der Anlage zeigen ihre Vorschrift und melden „Vorschrift geändert – bitte prüfen“, wenn sich die Quelle geändert hat; Fristen ändert das PDH nie selbst.
+- Das Rechtskataster lässt sich drucken und als CSV herunterladen, und ein neues Widget zeigt auf dem Dashboard, was zu prüfen ist.
+
+### Geändert
+- Rechtskataster: Neue Vorschriften brauchen im neuen Rahmen Fundstelle und Stand, außer bei eigenen Auflagen auch einen Link.
+
+### Behoben
+- Rechtskataster: Kündigt die amtliche Seite die Aufhebung eines Gesetzes an, erkennt die automatische Prüfung das jetzt als Änderung.
+
+### Sicherheit
+- Wer Prüfpflichten für alle Abteilungen pflegen darf, darf jetzt auch das Rechtskataster bearbeiten; Rechte mit Abteilungsgrenze und ausdrücklich entzogene Rechte bleiben unverändert.
+
 ## [0.82.483] – 2026-12-28
 
 ### Neu
