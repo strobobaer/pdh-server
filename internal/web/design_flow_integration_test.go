@@ -204,14 +204,14 @@ func TestDesignNewDocument(t *testing.T) {
 		uid  string
 		form url.Values
 	}{
-		"fremde Abteilung":    {local, form("Fremd "+e.sfx, string(document.KindFormWork), "department", b)},
-		"ohne Abteilung":      {local, form("Ohne "+e.sfx, string(document.KindFormWork), "department", "")},
-		"Firma ohne Recht":    {local, form("Firma "+e.sfx, string(document.KindFormWork), "company", "")},
-		"ohne Name":           {author, form(" ", string(document.KindFormWork), "company", "")},
-		"Etikett":             {author, form("Etikett "+e.sfx, string(document.KindLabelPart), "company", "")},
-		"Folie":               {author, form("Folie "+e.sfx, string(document.KindSlide), "company", "")},
-		"Firmenkopf":          {author, form("Kopf "+e.sfx, string(document.KindLetterheadPortrait), "company", "")},
-		"Mail je Abteilung":   {author, form("Mail "+e.sfx, string(document.KindMailGeneral), "department", a)},
+		"fremde Abteilung":  {local, form("Fremd "+e.sfx, string(document.KindFormWork), "department", b)},
+		"ohne Abteilung":    {local, form("Ohne "+e.sfx, string(document.KindFormWork), "department", "")},
+		"Firma ohne Recht":  {local, form("Firma "+e.sfx, string(document.KindFormWork), "company", "")},
+		"ohne Name":         {author, form(" ", string(document.KindFormWork), "company", "")},
+		"Etikett":           {author, form("Etikett "+e.sfx, string(document.KindLabelPart), "company", "")},
+		"Folie":             {author, form("Folie "+e.sfx, string(document.KindSlide), "company", "")},
+		"Firmenkopf":        {author, form("Kopf "+e.sfx, string(document.KindLetterheadPortrait), "company", "")},
+		"Mail je Abteilung": {author, form("Mail "+e.sfx, string(document.KindMailGeneral), "department", a)},
 	} {
 		w := do(c.uid, "POST", "/documents", c.form)
 		u, err := url.Parse(w.Header().Get("Location"))

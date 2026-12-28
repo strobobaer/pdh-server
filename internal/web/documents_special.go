@@ -101,7 +101,7 @@ func (h *Handler) docSpecialEdit(w http.ResponseWriter, r *http.Request, doc *do
 	for _, p := range document.Validate(document.Kind(doc.Kind), def) {
 		d.Problems = append(d.Problems, p.Path+": "+p.Text)
 	}
-	d.InDesigner = !h.docEditorLegacyFor(r.Context(), doc.Kind) && formDraftRev(doc) == rev.Rev && h.docDesignableFor(r.Context(), h.db, doc, def) == ""
+	d.InDesigner = !h.docEditorLegacyFor(r.Context(), doc.Kind) && formDraftRev(doc) == rev.Rev
 	h.render(w, "document_special", d)
 }
 

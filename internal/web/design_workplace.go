@@ -347,10 +347,10 @@ func (h *Handler) designRow(r *http.Request, lang string, doc *document.Document
 	if doc.Kind == string(document.KindSlide) && row.CanEdit {
 		row.Edit = "/design/d/" + doc.ID + "/edit" // Daten- und Textfolien leitet DesignSlideEdit zum Infobildschirm weiter
 	}
-	if document.IsFill(document.Kind(doc.Kind)) && row.CanEdit && formDraftRev(doc) > 0 && !h.formEditorLegacy(r.Context()) && h.formEditHref(r, doc, nil) == "/design/d/"+doc.ID+"/edit" {
+	if document.IsFill(document.Kind(doc.Kind)) && row.CanEdit && formDraftRev(doc) > 0 && !h.formEditorLegacy(r.Context()) && h.formEditHref(r, doc) == "/design/d/"+doc.ID+"/edit" {
 		row.Edit = "/design/d/" + doc.ID + "/edit" // nur mit offenem Entwurf; sonst legt man auf der Seite des Dokuments eine Revision an
 	}
-	if document.DesignKind(document.Kind(doc.Kind)) != "" && row.CanEdit && formDraftRev(doc) > 0 && !h.docEditorLegacyFor(r.Context(), doc.Kind) && h.docEditHref(r, doc, nil) == "/design/d/"+doc.ID+"/edit" {
+	if document.DesignKind(document.Kind(doc.Kind)) != "" && row.CanEdit && formDraftRev(doc) > 0 && !h.docEditorLegacyFor(r.Context(), doc.Kind) && h.docEditHref(r, doc) == "/design/d/"+doc.ID+"/edit" {
 		row.Edit = "/design/d/" + doc.ID + "/edit" // Protokolle, Scheine, Plan, Mail: nur mit offenem Entwurf
 	}
 	return row

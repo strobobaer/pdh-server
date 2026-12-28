@@ -6,6 +6,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -84,32 +85,35 @@ func TestDesignMigrateReasonsIntegration(t *testing.T) {
 		t.Errorf("danach: %+v", c)
 	}
 
-	// 2. Firmenvorlage mit gesperrten Teilen: ohne Ableitung umwandelbar (Sperren bleiben), mit Ableitung nicht
+	// 2. Firmenvorlage mit gesperrten Teilen und Ableitung: umwandelbar; gesperrte Objekte bleiben wörtlich. Die Ableitung selbst
+	// wird nie angefasst (ihr Aufbau kommt aus der Basis).
 	lk := builtin()
 	lk.Locked = []string{document.LockFormat}
+	lk.Pages[0].Body[0].Lock = true
 	dLk := release("Gesperrt", lk)
-	if c := classify(dLk); c.State != "todo" {
-		t.Fatalf("gesperrte Teile ohne Ableitung: %+v", c)
-	}
 	dv := &document.Document{Name: "Ableitung " + e.sfx, Scope: document.ScopePersonal, OwnerID: admin}
 	tx, err := e.pool.Begin(e.ctx)
 	e.must(err)
 	e.must(st.Derive(e.ctx, tx, dLk.ID, dv, actor))
 	e.must(tx.Commit(e.ctx))
 	e.h.designMigForget()
-	c := classify(dLk)
-	if c.State != "blocked" || !strings.Contains(c.Why, "Ableitungen") {
+	if c := classify(dLk); c.State != "todo" {
 		t.Errorf("gesperrte Teile mit Ableitung: %+v", c)
 	}
-	if why := e.h.docDesignableFor(e.ctx, e.pool, dLk, lk); why == "" {
-		t.Error("der Designer darf die Firmenvorlage mit Ableitungen nicht ändern")
-	}
-	if c := classify(dv); c.State != "blocked" || !strings.Contains(c.Why, "Ableitung") {
+	if c := classify(dv); c.State != "done" {
 		t.Errorf("Ableitung: %+v", c)
 	}
 	post(admin, "/design/migrate?art=all", url.Values{})
-	if g, _ := st.Get(e.ctx, e.pool, dLk.ID); g.OpenRev != 0 {
-		t.Error("die gesperrte Firmenvorlage mit Ableitung wurde angefasst")
+	g2, _ := st.Get(e.ctx, e.pool, dLk.ID)
+	if g2.OpenRev != 2 {
+		t.Fatalf("die gesperrte Firmenvorlage wurde nicht übernommen: %d", g2.OpenRev)
+	}
+	lr1, _ := st.Revision(e.ctx, e.pool, dLk.ID, 1)
+	lr2, _ := st.Revision(e.ctx, e.pool, dLk.ID, 2)
+	b1, _ := json.Marshal(lr1.Def.Pages[0].Body[0])
+	b2, _ := json.Marshal(lr2.Def.Pages[0].Body[0])
+	if string(b1) != string(b2) || len(lr2.Def.Locked) != 1 {
+		t.Errorf("gesperrtes Objekt oder Sperre verändert: %s / %s %v", b1, b2, lr2.Def.Locked)
 	}
 	if g, _ := st.Get(e.ctx, e.pool, dv.ID); g.OpenRev != 1 {
 		t.Errorf("die Ableitung wurde angefasst: %d", g.OpenRev)
@@ -119,7 +123,7 @@ func TestDesignMigrateReasonsIntegration(t *testing.T) {
 	rot := builtin()
 	rot.Pages[0].Body[0].Hidden = true
 	dRot := release("Ausgeblendet", rot)
-	c = classify(dRot)
+	c := classify(dRot)
 	if c.State != "blocked" || c.Why != designMigProofFailed || len(c.Diffs) == 0 {
 		t.Fatalf("Gleichheitsnachweis negativ: %+v", c)
 	}

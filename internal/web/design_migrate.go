@@ -10,10 +10,10 @@ package web
 //     oder für alle, Gleichheitsnachweis je Vorlage (die Definition wird geöffnet und gespeichert; bis auf die Kennungen der Objekte muss
 //     sie Byte für Byte gleich sein, sonst bleibt sie unberührt und wird mit Grund aufgeführt), Eintrag im Änderungsverlauf des Dokuments
 //     (Vermerk der Revision) und im Server-Protokoll. Freigegebenes wird nie überschrieben: Es entsteht eine neue Revision im Entwurf.
-//     Seit 0.82.376: mehrere Master gehen, wenn alle Seiten denselben nutzen; Firmenvorlagen mit Sperren gehen ohne Ableitungen
-//     (docLockGuard); Schichtplan und Mail ohne Angaben bekommen die mitgelieferten (designMigrateSpecial); scheitert nur der
-//     Gleichheitsnachweis, zeigt die Karte die Abweichungen und wandelt nach Bestätigung um (DesignMigrateForce, nie über „Alle“).
-//     Was der Designer nicht bearbeiten kann (Ableitung, Seiten mit verschiedenen Mastern), gilt nie als übernommen.
+//     Seit 0.82.376: mehrere Master gehen, wenn alle Seiten denselben nutzen; Schichtplan und Mail ohne Angaben bekommen die
+//     mitgelieferten (designMigrateSpecial); scheitert nur der Gleichheitsnachweis, zeigt die Karte die Abweichungen und wandelt nach
+//     Bestätigung um (DesignMigrateForce, nie über „Alle“). Seit 0.82.465 öffnet der Designer auch Ableitungen, gesperrte
+//     Firmenvorlagen und mehrere Master; eine Ableitung gilt als übernommen (ihr Aufbau kommt aus der Basis).
 //   - einen Schalter „Alte Editoren ausblenden“ (Einstellung design.hide_old_editors, Vorgabe aus). Er lässt sich nur einschalten,
 //     wenn (neue Editoren aktiv) UND (alle Vorlagen im neuen Format) gelten, und wirkt nur, solange beides weiter gilt; wird ein
 //     Rückfall-Schalter eingeschaltet oder kommt eine Vorlage im alten Format dazu, sind die Links sofort wieder da.
@@ -85,7 +85,8 @@ func designFormatDone(def document.Definition) bool {
 		}
 	}
 	for _, p := range def.Pages {
-		if len(p.Body) > 0 {
+		// gesperrte Objekte bleiben wörtlich (ohne Kennung), sonst passten die Ableitungen nicht mehr
+		if slices.ContainsFunc(p.Body, func(e protocol.Element) bool { return !e.Lock }) {
 			return false
 		}
 	}
@@ -164,20 +165,28 @@ func (t designMigTry) ProofOnlyCheck() bool {
 func designMigrateTry(doc *document.Document, def document.Definition) designMigTry {
 	kind := document.Kind(doc.Kind)
 	fill := document.IsFill(kind)
-	if fill {
-		if why := formDesignable(doc, def); why != "" {
+	if !fill {
+		if why := docDesignable(doc); why != "" {
 			return designMigTry{Why: why}
 		}
-	} else if why := docDesignable(doc, def); why != "" {
-		return designMigTry{Why: why}
+	}
+	if doc.BaseID != "" {
+		return designMigTry{Why: "Eine Ableitung wird nicht umgerechnet; ihr Aufbau kommt aus der Firmenvorlage."}
+	}
+	if len(def.Pages) == 0 || len(def.Masters) == 0 {
+		return designMigTry{Why: "Das Dokument lässt sich nicht umrechnen."}
 	}
 	pages, header, footer := formBody(def)
 	in := formSaveIn{Header: header, Footer: footer}
-	for _, p := range pages {
-		in.Pages = append(in.Pages, struct {
-			Body []protocol.Element `json:"body"`
-			When *string            `json:"when"`
-		}{Body: p})
+	for i, p := range pages {
+		master := def.Pages[i].Master
+		in.Pages = append(in.Pages, formPageIn{Body: p, Master: &master})
+	}
+	if designMasterIdx(def) < 0 { // Seiten mit verschiedenen Gestaltungen: jede einzeln mitgeben
+		_, masters := formKern(def)
+		for i, m := range def.Masters {
+			in.Masters = append(in.Masters, formMasterIn{Key: m.Key, Header: masters[i].header, Footer: masters[i].footer})
+		}
 	}
 	var merged document.Definition
 	var err error
@@ -185,6 +194,9 @@ func designMigrateTry(doc *document.Document, def document.Definition) designMig
 		merged, err = mergeFormDefinition(def, in, nil)
 	} else {
 		merged, err = mergeDocCanvas(def, docSaveIn{formSaveIn: in})
+	}
+	if err == nil {
+		err = designApplyRules(doc, def, &merged, in)
 	}
 	if err != nil {
 		return designMigTry{Why: "Das Dokument lässt sich nicht umrechnen."}
@@ -357,10 +369,10 @@ func designMigSpecialNeeded(kind document.Kind, def document.Definition) bool {
 // druckt und versendet das PDH mit genau diesen Vorgaben (shiftTemplateFor, mailSpecFor) – es ändert sich nur, dass der Designer
 // sie öffnen kann.
 func designMigrateSpecial(doc *document.Document, def document.Definition) (document.Definition, string) {
-	kind := document.Kind(doc.Kind)
 	if doc.BaseID != "" {
-		return def, "Eine Ableitung der Firmenvorlage bearbeitest du im bisherigen Editor."
+		return def, "Eine Ableitung wird nicht umgerechnet; ihr Aufbau kommt aus der Firmenvorlage."
 	}
+	kind := document.Kind(doc.Kind)
 	raw, err := document.Canonical(def)
 	if err != nil {
 		return def, "Das Dokument lässt sich nicht umrechnen."
@@ -404,6 +416,9 @@ func (h *Handler) designMigClassify(ctx context.Context, q document.Q, doc *docu
 	if doc.OpenRev > 0 {
 		num = doc.OpenRev
 	}
+	if doc.BaseID != "" {
+		return designMigClass{State: "done"} // eine Ableitung öffnet der Designer so, wie sie ist; umzurechnen ist nichts
+	}
 	if num == 0 {
 		return designMigClass{State: "done"} // ohne Revision gibt es nichts zu übernehmen und nichts zu drucken
 	}
@@ -412,9 +427,6 @@ func (h *Handler) designMigClassify(ctx context.Context, q document.Q, doc *docu
 		return designMigClass{State: "blocked", Why: "Die Revision lässt sich nicht lesen."}
 	}
 	if cls == document.DesignPlan || cls == document.DesignMail {
-		if doc.BaseID != "" {
-			return designMigClass{State: "blocked", Why: "Eine Ableitung der Firmenvorlage bearbeitest du im bisherigen Editor."}
-		}
 		if !designMigSpecialNeeded(kind, rev.Def) {
 			return designMigClass{State: "done"}
 		}
@@ -426,24 +438,13 @@ func (h *Handler) designMigClassify(ctx context.Context, q document.Q, doc *docu
 		}
 		return designMigClass{State: "todo", Why: "Die Angaben fehlen; die mitgelieferten werden ergänzt (Ausgabe wie bisher)."}
 	}
-	var why string
-	if document.IsFill(kind) {
-		why = formDesignable(doc, rev.Def)
-	} else if why = docDesignable(doc, rev.Def); why == "" {
-		why = docLockGuard(ctx, q, doc, rev.Def)
-	}
 	if designFormatDone(rev.Def) {
-		if why != "" {
-			return designMigClass{State: "blocked", Why: why}
-		}
 		return designMigClass{State: "done"}
 	}
 	if doc.OpenRev > 0 && doc.OpenState != document.StateDraft {
 		return designMigClass{State: "blocked", Why: "Die Revision ist in Prüfung. Nach Freigabe oder Rückgabe erneut übernehmen."}
 	}
-	if why != "" {
-		return designMigClass{State: "blocked", Why: why}
-	}
+
 	t := designMigrateTry(doc, rev.Def)
 	switch {
 	case t.Why != "":

@@ -294,7 +294,7 @@ func (h *Handler) DocumentEdit(w http.ResponseWriter, r *http.Request) {
 		(q.Get("alt") == "" || h.oldEditorsHidden(r.Context())) && q.Get("teil") == "" && q.Get("seite") == "" && q.Get("ok") == "" {
 		// Protokolle, Scheine, Schichtplan und Mails gestaltet der Designer (Paket 5); ?alt=1 öffnet den bisherigen Editor
 		// (nicht bei „Alte Editoren ausblenden“, design_migrate.go)
-		if href := h.docEditHref(r, doc, &rev.Def); href == "/design/d/"+doc.ID+"/edit" {
+		if href := h.docEditHref(r, doc); href == "/design/d/"+doc.ID+"/edit" {
 			http.Redirect(w, r, href, http.StatusSeeOther)
 			return
 		}
@@ -310,7 +310,7 @@ func (h *Handler) DocumentEdit(w http.ResponseWriter, r *http.Request) {
 	if q := r.URL.Query(); r.Method == http.MethodGet && document.IsFill(document.Kind(doc.Kind)) && rev.Rev == formDraftRev(doc) &&
 		(q.Get("alt") == "" || h.oldEditorsHidden(r.Context())) && q.Get("teil") == "" && q.Get("seite") == "" && q.Get("ok") == "" {
 		// Ausfüllformulare gestaltet der Designer (Paket 4); ?alt=1 öffnet den bisherigen Editor (nicht bei „Alte Editoren ausblenden“)
-		if href := h.formEditHref(r, doc, &rev.Def); href == "/design/d/"+doc.ID+"/edit" {
+		if href := h.formEditHref(r, doc); href == "/design/d/"+doc.ID+"/edit" {
 			http.Redirect(w, r, href, http.StatusSeeOther)
 			return
 		}
@@ -375,7 +375,7 @@ func (h *Handler) DocumentEdit(w http.ResponseWriter, r *http.Request) {
 	if rev.EditedAt != nil {
 		d.Edited = rev.EditedAt.Format(time.RFC3339Nano)
 	}
-	d.InDesigner = document.DesignKind(document.Kind(doc.Kind)) == document.DesignCanvas && !h.docEditorLegacyFor(r.Context(), doc.Kind) && formDraftRev(doc) == rev.Rev && h.docDesignableFor(r.Context(), h.db, doc, rev.Def) == ""
+	d.InDesigner = document.DesignKind(document.Kind(doc.Kind)) == document.DesignCanvas && !h.docEditorLegacyFor(r.Context(), doc.Kind) && formDraftRev(doc) == rev.Rev
 	for _, p := range docEditParts {
 		d.Teile = append(d.Teile, docEditPart{p.Key, tr(d.Lang, p.Label)})
 	}
