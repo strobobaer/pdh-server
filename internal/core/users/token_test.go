@@ -62,7 +62,7 @@ func TestIssueTokenRespectsLimit(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 		iat := int64(tok.Claims.(jwt.MapClaims)["iat"].(float64))
-		if u.TokenStale(iat) != c.stale || iat < now.Unix() || iat > time.Now().Unix()+2 {
+		if u.TokenStale(iat) != c.stale || iat < now.Unix() || iat > time.Now().Unix()+TokenLead {
 			t.Errorf("%s: iat %d (jetzt %d)", name, iat, now.Unix())
 		}
 	}
