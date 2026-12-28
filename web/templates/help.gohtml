@@ -6687,6 +6687,22 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     <p>Je Tag gibt es höchstens eine geplante Fassung. Ändern (Stift) und löschen (Papierkorb) lässt sich nur eine <b>geplante</b> Fassung. Einen Tippfehler am selben Tag behebst du mit dem Stift in der Zeile – das legt eine weitere Fassung „gültig ab heute“ an. Es gilt immer die Fassung mit dem spätesten Tag, der nicht in der Zukunft liegt.</p>
     <p>Für die Zeit vor dem Update kennt das PDH nur die damals geltende Formel (Fassung „Stand beim Update“). Wer eine berechnete Messstelle auf eine Quelle umstellt, verwirft ihre Fassungen.</p></div>
+  <div class="hb-howto" id="energiedaten-copilot"><b><i class="ti ti-brain"></i> So lässt du dir eine neue Formel vorschlagen</b> (Recht „Messstellen pflegen“)
+    <p>Im neuen Rahmen kennt der Copilot auf der Seite <b>Messstellen</b> deine Messstellen mit Formeln und geplanten Fassungen. Er schlägt nur vor – gespeichert wird erst, wenn du es übernimmst. Störungen, Aufgaben oder Ersatzteile kennt er auf dieser Seite nicht; frag danach auf einer anderen Seite.</p>
+    <ol class="hb-steps">
+      <li>Unter <b>Messstellen</b> rechts den Reiter <b>Copilot</b> aufklappen.</li>
+      <li>In einem Satz schreiben, was sich ab wann ändert, z. B. „Ab 1. Januar kommt Presse 4 in die Hallensumme“.</li>
+      <li>Unter der Antwort steht die <b>Änderungsliste</b>: je Zeile die Messstelle, die Formel <b>bisher</b> und <b>neu</b>, der Tag „gültig ab“ und eine kurze Begründung. Was nicht geht, steht mit Grund in Rot da.</li>
+      <li>Formel vergleichen, Haken bei Unerwünschtem entfernen und <b>Übernehmen</b> drücken. Die Fassung steht dann als <b>geplant</b> unter <b>Fassungen</b>, mit deinem Namen.</li>
+    </ol>
+    <ul>
+      <li>Der Copilot plant frühestens <b>ab morgen</b>, nie für heute oder rückwirkend. Rückwirkend rechnest nur du selbst neu (siehe unten).</li>
+      <li>Er plant neue Fassungen und ändert geplante. Messstellen anlegen oder löschen, Einheit, Art, Faktor und Quelle ändern oder eine geplante Fassung löschen machst du von Hand.</li>
+      <li>Je Vorschlag geht <b>eine Fassung je Messstelle</b>. Brauchst du mehrere, übernimm die erste und frag dann nach der nächsten.</li>
+      <li>Ein Vorschlag gilt 24 Stunden und nur für dich. Hat inzwischen jemand die Messstelle oder eine Messstelle aus der Formel geändert (auch Einheit, Faktor oder Quelle), weist das PDH ihn ab – frag dann einfach neu. Nach dem Neuladen der Seite ist die Liste weg.</li>
+      <li>Ohne das Recht „Messstellen pflegen“ erklärt der Copilot nur. Gilt dein Recht nur in einer Abteilung, gilt das auch hier.</li>
+      <li><b>Datenschutz:</b> Messstellen-IDs, Bezeichnungen, Anlagennamen, Formeln und letzte Werte gehen an Anthropic, Zugangsdaten von Verbindungen, Namen von Personen und Vorgänge nicht. Das geht nur mit Claude (Server-Einstellungen → Copilot).</li>
+    </ul></div>
   {{template "hb-fig-energie-fassungen"}}
   <div class="hb-howto" id="energiedaten-neurechnen"><b><i class="ti ti-calculator"></i> So rechnest du rückwirkend neu</b> (Recht „Messstellen löschen“, also Bereichsadministrator)
     <p>War eine Formel seit einem Tag falsch – z. B. „Presse 4 läuft schon seit dem 3. November“ –, rechnet das PDH die gespeicherten Minutenwerte ab diesem Tag neu.</p>

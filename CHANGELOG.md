@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.478] – 2026-12-28
+## [0.82.479] – 2026-12-28
 
 ### Neu
 - Mehrere Zuständige gibt es jetzt auch bei Wartungen, Rüstzeiten, Projekten und IT-Geräten: bis zu zehn Personen, die erste ist hauptzuständig. Alle finden den Vorgang unter „meine“ und bekommen die Hinweise.
@@ -23,6 +23,15 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Weitere Zuständige von Wartungen, Rüstzeiten, Projekten und IT-Geräten gelten als beteiligt und sehen den Datensatz auch, wenn er zu einer anderen Abteilung gehört. An Anlagen im Bau lassen sich weiterhin nur Personen des Projekts zuweisen. Projektmitglieder bekommen dadurch keine zusätzlichen Rechte.
+
+## [0.82.478] – 2026-12-28
+
+### Neu
+- Energiedaten: Auf der Seite „Messstellen“ schlägt der Copilot im neuen Rahmen neue Formeln für berechnete Messstellen vor, zum Beispiel „Ab 1. Januar kommt Presse 4 in die Hallensumme“. Du siehst die Formel bisher und neu und übernimmst sie selbst; er plant frühestens ab morgen, nie rückwirkend.
+
+### Sicherheit
+- Vorschläge des Copilot für Messstellen brauchen das Recht „Messstellen pflegen“ an der Messstelle, auch beim Übernehmen; hat jemand die Messstelle oder eine Messstelle aus der Formel inzwischen geändert, wird der Vorschlag abgewiesen.
+- Auf der Seite „Messstellen“ bekommt der Copilot nur Messstellen, keine Vorgänge und keine Namen von Personen; geplante Fassungen sieht er nur, wo du sie selbst öffnen darfst.
 
 ## [0.82.477] – 2026-12-28
 

@@ -1,4 +1,4 @@
-# Zuständige Paket 2 – Wartung, Rüstzeiten, Projekte, IT-Geräte (0.82.478)
+# Zuständige Paket 2 – Wartung, Rüstzeiten, Projekte, IT-Geräte (0.82.479)
 
 Entwurf: `docs/superpowers/specs/2026-12-16-zustaendige-design.md`. Paket 1 (Tickets, Störungen, Aufgaben) ist gebaut;
 Paket 3 (Planer, Leitstand, App, Terminal) folgt. Stillstand und KVP bekommen keine Liste.

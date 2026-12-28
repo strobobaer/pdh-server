@@ -86,7 +86,8 @@ type BaseData struct {
 	UserLastName  string
 	FaultID       string
 	CopilotRef    string // "fault:<id>" / "ticket:<id>": Seitenleiste lädt Copilot-Vorschläge (copilot_suggest.go)
-	CopilotConn   string // "import:<id>" / "export:<id>": Copilot kennt die Verbindung der Seite (copilot_mapping.go)
+	CopilotConn   string // "import:<id>" / "export:<id>": Copilot kennt die Verbindung der Seite (copilot_mapping.go); "energy": Messstellen (energy_copilot.go)
+	CopilotHint   string // Beispiel für diese Seite in der Copilot-Seitenleiste (Messstellen), schon übersetzt
 	CopilotNoWeb  bool   // Seite ohne den Haken „Im Internet nach einer Vorlage suchen“ (Berechnete Werte)
 	UserAvatar    string // eigenes Profilbild (avatar.go), "" = Symbol
 	// UserKey: Kürzel der Person für Ablagen im Browser (Liste „Geöffnet“), nicht
@@ -3307,7 +3308,13 @@ func (h *Handler) CopilotAskWeb(w http.ResponseWriter, r *http.Request) {
 	u := getUser(r)
 	// Frage von einer Verbindungsseite: Format und Leserecht zuerst
 	var conn *copilotConn
-	if ref := strings.TrimSpace(r.FormValue("conn")); ref != "" {
+	var energy *copilotEnergy // Frage von der Seite „Messstellen“ (energy_copilot.go)
+	if ref := strings.TrimSpace(r.FormValue("conn")); ref == proposalEnergy {
+		if energy = h.buildEnergyCopilot(r); energy == nil {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Kein Zugriff auf die Messstellen."})
+			return
+		}
+	} else if ref != "" {
 		m := copilotConnRe.FindStringSubmatch(ref)
 		if m == nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Ungültige Verbindung."})
@@ -3333,7 +3340,7 @@ func (h *Handler) CopilotAskWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Copilot mit PDH-Daten (copilot_data.go): liest mit den Rechten der fragenden Person
-	d := &copilotData{h: h, userID: u.ID, scope: scope, conn: conn, can: func(p string) bool { return h.viewCan(r, p) }}
+	d := &copilotData{h: h, userID: u.ID, scope: scope, conn: conn, energy: energy, can: func(p string) bool { return h.viewCan(r, p) }}
 	d.web = conn != nil && conn.Kind != calc.Kind && r.FormValue("web") == "1" // Vorlage aus dem Internet nur auf Wunsch, nie auf „Berechnete Werte“
 	d.limitProjects(r)                                                         // Projekte nur mit Ansichtsrecht oder als Beteiligte
 	d.limitStock(r)                                                            // Lager nur in den Abteilungen der Person
@@ -3351,6 +3358,9 @@ func (h *Handler) CopilotAskWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if conn != nil && conn.Proposal != nil {
 		out["proposal"] = proposalView(conn.Proposal)
+	}
+	if energy != nil && energy.Proposal != nil {
+		out["proposal"] = proposalView(energy.Proposal)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

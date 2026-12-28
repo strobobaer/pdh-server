@@ -1,6 +1,6 @@
 package web
 
-// Mehrere Zuständige (0.82.204, 0.82.478) in der Oberfläche: Formular „Personen und Gruppe“ an
+// Mehrere Zuständige (0.82.204, 0.82.479) in der Oberfläche: Formular „Personen und Gruppe“ an
 // Ticket, Störung, Wartungsauftrag, Projekt und Rüstzeit. Geschrieben wird nur über internal/core/assignees.
 
 import (

@@ -1528,6 +1528,7 @@ function copRenderLinks(msgs, links) {
 // wird erst mit „Übernehmen“ (POST /copilot/proposals/{id}/apply).
 function copRenderProposal(msgs, p) {
   const el = (tag, cls, text) => { const e = document.createElement(tag); if(cls) e.className = cls; if(text) e.textContent = text; return e; };
+  const put = (text, mark, value) => (typeof window.pdhT === 'function' ? window.pdhT(text) : text).replace(mark, () => value);
   const card = el('div', 'cop-diff');
   card.appendChild(el('div', 'cop-diff-head', p.summary || 'Vorschlag'));
   const rows = p.rows || [];
@@ -1554,9 +1555,14 @@ function copRenderProposal(msgs, p) {
     const body = el('div', 'cop-diff-body');
     const what = p.direction === 'export' ? (r.field || '') : (r.name || '');
     body.appendChild(el('div', '', (r.label || '') + (r.asset ? ' → ' + r.asset : '') + (what ? ' · ' + what : '')));
-    if(r.formula) body.appendChild(el('div', 'm', '= ' + r.formula));
+    if(r.formula_old){ // Fassung einer Messstelle (energy_copilot.go): bisher und neu untereinander
+      body.appendChild(el('div', 'm', put('bisher: {f}', '{f}', r.formula_old)));
+      body.appendChild(el('div', 'new', put('neu: {f}', '{f}', r.formula)));
+    } else if(r.formula) body.appendChild(el('div', 'm', '= ' + r.formula));
     if(r.probe) body.appendChild(el('div', 'm', 'Probe mit den Werten von jetzt: ' + r.probe));
-    if(r.valid_from) body.appendChild(el('div', 'm', 'gültig ab ' + r.valid_from));
+    if(r.valid_from) body.appendChild(el('div', 'm', r.valid_from_old && r.valid_from_old !== r.valid_from
+      ? put('gültig ab {d} (bisher {alt})', '{d}', r.valid_from).replace('{alt}', r.valid_from_old) : put('gültig ab {d}', '{d}', r.valid_from)));
+    if(r.valid_until) body.appendChild(el('div', 'm', put('gilt bis {d}, dann kommt die nächste geplante Fassung', '{d}', r.valid_until)));
     if(r.note) body.appendChild(el('div', 'm', r.note));
     if(r.reason) body.appendChild(el('div', 'm', r.reason));
     if(state) body.appendChild(el('div', 'm', state));
