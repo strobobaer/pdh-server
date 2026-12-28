@@ -1,4 +1,4 @@
-# Designer-Umzug Paket 4: Hoch- und Querformat, mitgelieferte Vorlagen (0.82.470)
+# Designer-Umzug Paket 4: Hoch- und Querformat, mitgelieferte Vorlagen (0.82.467)
 
 Entwurf: `docs/superpowers/specs/2026-12-27-designer-umzug-design.md`, Abschnitt „Paket 4“. Setzt auf Paket 3 (0.82.465) auf.
 

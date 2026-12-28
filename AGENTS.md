@@ -490,7 +490,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (`2026-12-27-designer-umzug-design.md`, fünf Pakete). Paket 1 (Fehler und kleine Lücken,
     `plans/2026-12-27-designer-umzug-paket1.md`) mit 0.82.460 gebaut; offen Browserprüfung. Paket 2 (`plans/2026-12-27-designer-umzug-paket2.md`: Anlegen, Prüfen, Freigeben im Designer) mit 0.82.462, Paket 3 (Sperren, Ableitungen, Seitengestaltungen; `design_keep.go`) mit 0.82.465 gebaut; offen Browserprüfung. Dauerregel: Die Fläche schickt Unverändertes wörtlich zurück (`keepOriginals`, `designKeep`).
     Paket 4 (`plans/2026-12-28-designer-umzug-paket4.md`: Hoch- und Querformat, mitgelieferte Vorlagen, Schichtplan „A4 hoch“,
-    Etiketten hochkant) mit 0.82.470 gebaut, keine Migration; offen Browserprüfung und Probe eines Hochkant-Etiketts am echten
+    Etiketten hochkant) mit 0.82.467 gebaut, keine Migration; offen Browserprüfung und Probe eines Hochkant-Etiketts am echten
     Drucker. Dauerregeln: Go und Zeichenfläche rechnen gleich um (`document/testdata/reformat.json`); mitgelieferte Vorlagen
     legt nur `document.EnsureShipped` an (Merker `forms.shipped.*`); was zum Ausfüllen angeboten wird, entscheidet nur `formFillable` (`forms_fill.go`);
     eine Ableitung merkt sich das Format ihrer Basis (`Overlay.BaseFormat`, fehlt = A4 hoch).
