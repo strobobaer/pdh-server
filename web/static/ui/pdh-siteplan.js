@@ -42,7 +42,8 @@
   }
 
   // Was auf der Ebene current ('' = Gelände) zu sehen ist. action: open = Ebene tiefer, pick = wählen,
-  // none = weder noch (gesperrt oder falsche Art). types: Liste der wählbaren Arten oder Prüfung function(knoten).
+  // none = weder noch (gesperrt oder falsche Art). types: Liste der wählbaren Arten oder Prüfung function(knoten); mit
+  // einer Prüfung (Liste eines Formulars, Auswahlfeld) stehen Einträge, unter denen nichts wählbar ist, ohne Namen da.
   function view(tree, plans, current, types) {
     var trail = current ? path(tree, current) : null;
     if (!trail) { current = ''; trail = []; }
@@ -51,8 +52,10 @@
       if (n.locked) return false;
       return typeof types === 'function' ? !!types(n) : !types || !types.length || types.indexOf(n.type) >= 0;
     };
+    var only = typeof types === 'function';
+    var leads = function (n) { return !n.locked && (selectable(n) || (n.children || []).some(leads)); };
     var action = function (n) {
-      if (n.locked) return 'none';
+      if (n.locked || (only && !leads(n))) return 'none';
       if ((n.children || []).length || planOf(plans, n.id)) return 'open';
       return selectable(n) ? 'pick' : 'none';
     };
@@ -61,9 +64,9 @@
       var p = path(tree, a.target), n = p && p[p.length - 1];
       if (!n || p.some(function (x) { return x.locked; })) return;
       covered[n.id] = true;
-      areas.push({ id: n.id, name: n.name, type: n.type, points: a.points, action: action(n) });
+      areas.push({ id: n.id, name: only && !leads(n) ? '' : n.name, type: n.type, points: a.points, action: action(n) });
     });
-    var rest = (node ? node.children || [] : tree || []).filter(function (n) { return !covered[n.id]; })
+    var rest = (node ? node.children || [] : tree || []).filter(function (n) { return !covered[n.id] && (!only || leads(n)); })
       .map(function (n) { return { id: n.id, name: n.name, type: n.type, locked: !!n.locked, action: action(n) }; });
     return {
       current: current,
@@ -116,6 +119,8 @@
       var on = run(a);
       if (on && polyClick) poly.addEventListener('click', function (e) { e.stopPropagation(); on(); });
       svg.appendChild(poly);
+      (polys[a.id] = polys[a.id] || []).push(poly);
+      if (!a.name) return; // nicht wählbar: nur der Umriss
       // die Beschriftung ist der Knopf für Tastatur und Finger
       var x = 0, y = 0;
       a.points.forEach(function (p) { x += p[0]; y += p[1]; });
@@ -126,7 +131,6 @@
       tag.style.top = (y / a.points.length * 100) + '%';
       labels.appendChild(tag);
       (tags[a.id] = tags[a.id] || []).push(tag);
-      (polys[a.id] = polys[a.id] || []).push(poly);
     });
     box.appendChild(svg);
     box.appendChild(labels);
@@ -347,6 +351,9 @@
     if (opts.root) { var rp = path(tree, opts.root); tree = rp ? [rp[rp.length - 1]] : []; }
     var above = !opts.root || !!planOf(plans, '');
     var current = start(tree, focus) || opts.start || '', places = {};
+    // Terminal: hat nur eine Unteranlage einen Plan, beginnt die Ansicht dort; mehrere stehen zur Auswahl (draw)
+    var below = opts.root && !above && !planOf(plans, opts.root) ? plans.filter(function (p) { return path(tree, p.node); }) : [];
+    if (below.length === 1 && (!current || current === opts.root)) current = below[0].node;
 
     function el(tag, cls, text) { return make(doc, tag, cls, text); }
     function button(cls, text, on) { return press(doc, cls, text, on); }
@@ -389,6 +396,15 @@
         var canvas = el('div', 'sp-canvas');
         shapes(canvas, v, run, true);
         wrap.appendChild(canvas);
+      }
+      if (below.length > 1 && v.current === opts.root) {
+        wrap.appendChild(el('div', 'sp-rest-title', T('Lageplan')));
+        var picks = el('div', 'sp-plans');
+        below.forEach(function (p) {
+          var way = path(tree, p.node).slice(1).map(function (n) { return n.name; }).join(' › ');
+          picks.appendChild(button('btn', way, function () { go(p.node); }));
+        });
+        wrap.appendChild(picks);
       }
       if (v.rest.length) {
         if (v.image) wrap.appendChild(el('div', 'sp-rest-title', T('Ohne Fläche')));

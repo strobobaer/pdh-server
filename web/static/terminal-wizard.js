@@ -180,6 +180,11 @@
     // Lageplan (terminal_siteplan.go, pdh-siteplan.js): zweiter Weg zur Anlage neben der Liste; ohne ihn bleibt alles wie bisher
     var site = data.site && typeof win.pdhSitePlanTouch === 'function' ? data.site : null;
     var siteTree = site ? win.pdhSitePlanTree(data.nodes, data.root) : null;
+    // Hat die Startebene keinen Plan (nur Unteranlagen haben einen): gleich der einzige Plan, bei mehreren die Auswahl
+    var SITE_PICK = '^plans';
+    if (site && !site.plans.some(function (p) { return p.node === site.start; })) {
+      site.start = site.plans.length === 1 ? site.plans[0].node : SITE_PICK;
+    }
     var s = {
       step: '', infra: '', infraName: '', nav: site && site.first ? site.start : data.root, plant: {}, once: '', onceUrl: '', sending: false, touched: false,
       person: data.person || '', loginOn: false, retry: false, pages: {}, done: false,
@@ -249,8 +254,8 @@
     // Ebene über at; null = es gibt keine ('' = der Plan über der Anlage des Terminals, nur in der Ansicht Lageplan)
     var levelUp = function (at) {
       if (s.siteOn && s.siteRest === at) return at; // erst die Liste „ohne Fläche“ schließen
-      if (at === '') return null;
-      if (at === data.root || !by[at]) return s.siteOn && sitePlanAt('') ? '' : null;
+      if (at === '' || at === SITE_PICK) return null;
+      if (at === data.root || !by[at]) return !s.siteOn ? null : sitePlanAt('') ? '' : site.start === SITE_PICK ? SITE_PICK : null;
       return by[by[at].parent] ? by[at].parent : data.root;
     };
     var syncButtons = function () {
@@ -321,6 +326,13 @@
       // false = die Liste ist dran (kein Lageplan oder umgeschaltet).
       site: function (o) {
         if (!site || !s.siteOn) return false;
+        if (o.at === SITE_PICK) {
+          ui.sub('Welcher Lageplan?');
+          ui.grid(site.plans.map(function (p) { return { id: p.node, label: plantLabel(p.node), run: function () { o.go(p.node); } }; })
+            .concat([{ id: '^list', label: 'Als Liste', cls: 'here', run: function () { s.siteOn = false; o.go(data.root); } }]),
+          function (it) { it.run(); }, 'plans:' + (o.key || s.step));
+          return true;
+        }
         var v = win.pdhSitePlanView(siteTree, site.plans, o.at, o.may ? function (n) { return o.may(n.id); } : null);
         if (!v.current && !v.image) v = win.pdhSitePlanView(siteTree, site.plans, data.root, o.may ? function (n) { return o.may(n.id); } : null);
         var up = levelUp(v.current), rest = s.siteRest === v.current;
@@ -2263,7 +2275,7 @@
       var asset = cur.kind === 'asset' && (cur.options || []).length > 0;
       if (asset && fSite(u, s, cur.options, s.pick && s.pick.kind === 'asset' ? s.pick.id : '', function (id) {
         u.touch();
-        s.pick = { kind: 'asset', id: id };
+        s.pick = s.pick && s.pick.kind === 'asset' && s.pick.id === id ? null : { kind: 'asset', id: id }; // nochmal tippen löst, wie in der Liste
         u.redraw();
       })) {
         var got = s.pick && s.pick.kind === 'asset' ? cur.options.filter(function (o) { return o.id === s.pick.id; })[0] : null;
@@ -2316,7 +2328,12 @@
       }), s.step);
     } else if (f.type === 'in.choice' || f.type === 'in.ref') {
       var asset = !!f.asset && !f.multi && (f.options || []).length > 0;
-      if (asset && fSite(u, s, f.options, s[key] || '', function (id) { u.touch(); s[key] = id; u.next(); })) return;
+      if (asset && fSite(u, s, f.options, s[key] || '', function (id) {
+        u.touch();
+        if (s[key] === id) { s[key] = ''; u.redraw(); return; } // nochmal tippen löst, wie in der Liste
+        s[key] = id;
+        u.next();
+      })) return;
       fOptions(u, (asset ? fSiteTile(u, s) : []).concat((f.options || []).map(function (o) {
         var on = [].concat(s[key] || []).indexOf(o.id) >= 0;
         return { id: o.id, label: o.label, on: on, pick: function () {

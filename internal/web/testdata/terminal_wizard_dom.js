@@ -106,6 +106,7 @@ function load(opts) {
     if (!opts.nosite) new Function('window', fs.readFileSync(process.argv[5], 'utf8'))(win);
     const el = document.getElementById('tw-data'), d = JSON.parse(el.textContent);
     d.site = opts.site;
+    Object.assign(d, opts.data || {}); // andere Funktion (zeit, formular) mit ihren Angaben
     el.textContent = JSON.stringify(d);
   }
   p.api = TW.start(document, win);
@@ -1925,6 +1926,58 @@ Object.assign(cases, {
     eq('lädt', p.note() + ' ' + p.next().disabled, 'Lädt … true');
   },
 
+  'Lageplan in der Zeiterfassung': async () => {
+    const p = load({ site: sitePlans(false), noreg: true, data: { fn: 'zeit', person: 'Anna', ext: { canAct: true, people: [], items: [], activities: [], can: { start: true } } } });
+    p.api.state.act = 'start'; p.api.state.ziel = 'plant'; step(p, 'anlage');
+    eq('Liste zuerst', p.q() + ' ' + p.tiles().slice(0, 2).join('|'), 'An welcher Anlage? Wurzel wählen|Lageplanauf dem Bild antippen');
+    await p.tap('Lageplan');
+    await touch(p, .75, .5);
+    eq('Unterebene', p.tiles().join('|'), 'K03 wählen|L1|L2|Eine Ebene hoch|Als Liste');
+    await p.tap('Eine Ebene hoch');
+    await touch(p, .25, .5);
+    eq('gewählt', p.api.state.plantId + ' ' + p.api.state.plantName + ' ' + (p.q() !== 'An welcher Anlage?'), fx.ids.K01 + ' K01 true');
+  },
+
+  'Lageplan im Formular: wählbar ist nur, was die Liste anbietet; nochmal tippen löst': async () => {
+    const p = load({ site: sitePlans(false), noreg: true, data: { fn: 'formular', person: 'Anna', ext: { forms: [], drafts: [] } } });
+    p.api.state.tpl = { name: 'Prüfung', refs: [{ kind: 'asset', label: 'Anlage', options: [{ id: fx.ids.K01, label: 'K01' }] }] };
+    step(p, 'bezug');
+    await p.tap('Lageplan');
+    eq('nur K01 mit Namen', p.all('.sp-tag').map(x => x.textContent).join('|') + ' ' + p.all('polygon').length + ' ' + side(p), 'K01 2 Als Liste|−|+|Ganz');
+    await touch(p, .75, .5);
+    eq('fremde Fläche: nichts', p.api.state.pick || '-', '-');
+    await touch(p, .25, .5);
+    eq('gewählt', p.api.state.pick.id + ' ' + p.text('[data-tw-sub]'), fx.ids.K01 + ' Gewählt: K01');
+    await touch(p, .25, .5);
+    eq('gelöst', p.api.state.pick + ' ' + p.all('polygon')[0].getAttribute('class'), 'null sp-area');
+    // Feld „Anlage“ im Formular
+    p.api.state.draft = { fields: [{ key: 'a', type: 'in.ref', label: 'Anlage', asset: true, options: [{ id: fx.ids.K01, label: 'K01' }] }, { key: 'b', type: 'in.check', label: 'Ja?' }] };
+    p.api.state.v_a = fx.ids.K01;
+    step(p, 'f:a');
+    await touch(p, .25, .5);
+    eq('Feld gelöst', JSON.stringify(p.api.state.v_a) + ' ' + p.q(), '"" Anlage');
+  },
+
+  'Lageplan: nur eine Unteranlage hat einen Plan, mehrere zur Auswahl': async () => {
+    const box = [[0, 0], [1, 0], [1, 1], [0, 1]], root = fx.ids.Wurzel;
+    const plan = (node, target) => ({ node, image: '/x', w: 1000, h: 500, areas: [{ target, points: box }] });
+    let p = load({ site: { root, start: root, first: false, plans: [plan(fx.ids.K03, fx.ids.L1)] } });
+    await p.tap('Lageplan');
+    eq('gleich der Plan', !!p.one('.spt') + ' ' + p.text('[data-tw-sub]'), 'true Wurzel › K03');
+    p = load({ site: { root, start: root, first: true, plans: [plan(fx.ids.K03, fx.ids.L1)] } });
+    eq('auch am Anfang', !!p.one('.spt'), true);
+    p = load({ site: { root, start: root, first: false, plans: [plan(fx.ids.K03, fx.ids.L1), plan(fx.ids.K02, fx.ids.K02)] } });
+    await p.tap('Lageplan');
+    eq('Auswahl', p.text('[data-tw-sub]') + ' ' + p.tiles().join('|'), 'Welcher Lageplan? K03|K02|Als Liste');
+    eq('Zurück gesperrt', p.one('[data-tw-back]').disabled, true);
+    await p.tap('K03');
+    eq('geöffnet', !!p.one('.spt') + ' ' + p.text('[data-tw-sub]'), 'true Wurzel › K03');
+    await p.click('[data-tw-back]'); await p.click('[data-tw-back]');
+    eq('wieder die Auswahl', p.text('[data-tw-sub]'), 'Welcher Lageplan?');
+    await p.tap('Als Liste');
+    eq('Liste', p.tiles()[0], 'Wurzel wählen');
+  },
+
   'Lageplan ohne Skript: die Liste bleibt': async () => {
     const p = load({ site: sitePlans(true), nosite: true });
     eq('Liste', p.tiles()[0] + '|' + p.tiles()[1], 'Wurzel wählen|K01');
@@ -1938,6 +1991,7 @@ function sitePlans(top) {
   if (top) plans.push({ node: '', image: '/h', w: 1000, h: 500, areas: [{ target: root, points: box(0, 1) }] });
   return { root, start: top ? '' : root, top: top ? 'Halle' : undefined, first: top, plans };
 }
+const step = (p, key) => { p.api.state.step = key; p.api.render(); };
 const side = p => p.all('.spt-side button').map(b => b.textContent).join('|');
 async function press(p, label) { p.all('.spt-side button').find(b => b.textContent === label).fire('click'); await tick(); }
 async function touch(p, x, y) {

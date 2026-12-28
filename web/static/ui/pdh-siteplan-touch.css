@@ -34,7 +34,8 @@
 /* Auswahlbaustein auf einer Seite (Material buchen) und im Fenster (Betriebsmittel) */
 .spt-view .spt-host{display:flex;flex-direction:column}
 .spt-view .spt-bar{margin-top:8px}
-.spt-view .sp-crumbs .btn,.spt-view .sp-rest .infra-picker-select{min-height:48px}
+.sp-plans{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.spt-view .sp-crumbs .btn,.spt-view .sp-plans .btn,.spt-view .sp-rest .infra-picker-select{min-height:48px}
 .spt-dialog{box-sizing:border-box;width:min(1100px,96vw);max-height:96vh;padding:16px;border:1px solid var(--border);border-radius:var(--r-m,14px);background:var(--bg2);color:var(--text)}
 .spt-dialog::backdrop{background:color-mix(in srgb,var(--bg) 70%,transparent)}
 /* Fenster: mittig, Plan und Tasten passen auch auf 480 px Höhe, „Abbrechen“ bleibt stehen */

@@ -147,11 +147,27 @@ const pick = (tr, pl, o, focus) => {
   w.pdhSitePlan(c, tr, pl, n => got.push(n.id), [], focus || '', o);
   return { c, got, crumbs: () => c.querySelector('.sp-crumbs').querySelectorAll('button').map(b => b.textContent).join('|') };
 };
+// nicht Wählbares hat keinen Namen und keine Ebene; wer Wählbares unter sich hat, bleibt der Weg dorthin
+const nested = [{ id: 'r', name: 'Linie', children: [{ id: 'x', name: 'Presse', children: [{ id: 'x1', name: 'Pumpe', children: [] }] }, { id: 'y', name: 'Ofen', children: [{ id: 'y1', name: 'Brenner', children: [] }] }, { id: 'z', name: 'Lager', children: [] }] }];
+const only = w.pdhSitePlanView(nested, [{ node: 'r', image: '/r', areas: [{ target: 'x', points: box(0, 0, .5, 1) }, { target: 'y', points: box(.5, 0, .5, 1) }] }], 'r', n => n.id === 'x1');
+eq('nur Wählbares mit Namen', only.areas.map(a => a.name + ':' + a.action).join('|') + ' / ' + only.rest.map(a => a.name).join(), 'Presse:open|:none / ');
+p = show(null, Object.assign({ w: 1000, h: 500 }, only));
+eq('Fläche ohne Beschriftung', p.world.querySelectorAll('.sp-tag').length + ' ' + p.world.querySelectorAll('polygon').length, '1 2');
+p.tap(300, 100);
+eq('und ohne Wirkung', p.got.length, 0);
 const wide = [{ id: 'werk', name: 'Werk', children: tree.concat([{ id: 'f', name: 'Fremd', children: [] }]) }];
 let q = pick(wide, plans, { touch: true, root: 'r', start: 'r' });
 eq('keine Ebene über der Wurzel', q.crumbs(), 'Linie|Diese auswählen');
 eq('Fingerfläche und Leiste', !!q.c.querySelector('.spt') + ' ' + q.c.querySelectorAll('.spt-btn').length, 'true 3');
 eq('ohne Fläche', q.c.querySelectorAll('.sp-rest button').map(b => b.textContent).join('|'), 'Ofen');
+// nur eine Unteranlage hat einen Plan: gleich dort; mehrere: Auswahl
+const planX = { node: 'x', image: '/x', w: 10, h: 5, areas: [{ target: 'x1', points: box(0, 0, 1, 1) }] }, planY = { node: 'y', image: '/y', w: 10, h: 5, areas: [{ target: 'y1', points: box(0, 0, 1, 1) }] };
+q = pick(nested, [planX], { touch: true, root: 'r', start: 'r' }, 'r');
+eq('einziger Plan', q.crumbs() + ' ' + !!q.c.querySelector('.spt'), 'Linie|Presse|Diese auswählen true');
+q = pick(nested, [planX, planY], { touch: true, root: 'r', start: 'r' }, 'r');
+eq('mehrere Pläne', q.c.querySelectorAll('.sp-plans button').map(b => b.textContent).join('|') + ' ' + q.c.querySelector('.spt'), 'Presse|Ofen null');
+q.c.querySelectorAll('.sp-plans button')[1].click();
+eq('Plan geöffnet', q.crumbs() + ' ' + !!q.c.querySelector('.spt'), 'Linie|Ofen|Diese auswählen true');
 q = pick(wide, plans.concat([{ node: '', image: '/h', w: 10, h: 5, areas: [{ target: 'r', points: box(0, 0, 1, 1) }] }]), { touch: true, root: 'r', start: '', top: 'Halle' });
 eq('Plan darüber', q.crumbs(), 'Halle');
 q = pick(wide, [{ node: '', image: '/g', areas: [{ target: 'werk', points: box(0, 0, 1, 1) }] }]);
