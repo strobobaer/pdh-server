@@ -197,7 +197,7 @@ func startAssign(b *BaseData) (ribbonItem, bool) {
 	l := func(s string) string { return tr(b.Lang, s) }
 	broker := b.IsBroker || b.CanManageRoles
 	w := b.Work
-	if w == nil || w.Kind.Key == "" || w.Kind.Key == setupRef { // Rüstzeiten haben kein Zuständig-Feld
+	if w == nil || w.Kind.Key == "" {
 		if !broker {
 			return ribbonItem{}, false
 		}

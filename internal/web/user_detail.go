@@ -370,9 +370,9 @@ func userResponsibilityWho(alias string) string {
 	return `($1::uuid IN (` + alias + `.assigned_to, ` + alias + `.responsible_to)` + userExtraAssignee(alias) + ` OR ` + alias + `.assigned_group_id IN (SELECT gm.group_id FROM user_group_members gm WHERE gm.user_id = $1::uuid))`
 }
 
-// userExtraAssignee: weitere Zuständige (Alias f = Störung, t = Ticket; andere Arten haben eine Person).
+// userExtraAssignee: weitere Zuständige (Alias f = Störung, t = Ticket, m = Wartung, p = Projekt; andere Arten haben eine Person).
 func userExtraAssignee(alias string) string {
-	ref := map[string]string{"f": assignees.Fault, "t": assignees.Ticket}[alias]
+	ref := map[string]string{"f": assignees.Fault, "t": assignees.Ticket, "m": assignees.Maintenance, "p": assignees.Project}[alias]
 	if ref == "" {
 		return ""
 	}

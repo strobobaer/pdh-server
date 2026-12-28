@@ -446,7 +446,9 @@ func buildWorkRecActs(in workRecInput) workRecActs {
 	if k.DoPath != "" { // Rüstzeit: Beenden per POST, nur laufend
 		out.Finish = onlyOpen(can(edit), why(edit), k.DoURL(id))
 	}
-	if k.Key != setupRef {
+	if k.Key == setupRef { // Feld im Reiter „Bearbeiten“, auch nach dem Ende (nachtragen)
+		out.Assign = act(editOK, why(edit), "assign")
+	} else {
 		out.Assign = onlyOpen(editOK, why(edit), "assign")
 	}
 	if waitKinds[k.Key] {

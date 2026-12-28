@@ -693,7 +693,7 @@ func boardItemUnion(faultWhere, ticketWhere, maintWhere, taskWhere string) strin
 			UNION ALL
 			SELECT m.id::text, 'maintenance', m.title, COALESCE(m.description, ''), m.status::text, m.priority::text,
 			       m.due_date::date::text,
-			       COALESCE(u.first_name || ' ' || u.last_name, g.name, ''),
+			       COALESCE(u.first_name || ' ' || u.last_name, g.name, '') || ` + assigneeMoreSQL("maintenance_task", "m") + `,
 			       COALESCE((SELECT cu.first_name || ' ' || cu.last_name FROM users cu WHERE cu.id = m.created_by), ''),
 			       m.created_at, '/maintenance/tasks/' || m.id::text, m.infrastructure_id, false
 			FROM maintenance_tasks m LEFT JOIN users u ON u.id = m.assigned_to LEFT JOIN user_groups g ON g.id = m.assigned_group_id

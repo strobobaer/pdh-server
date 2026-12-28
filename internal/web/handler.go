@@ -770,6 +770,7 @@ func NewHandler(
 	}
 	h.stocktakeProtocol = h.storeStocktakeDocument
 	assignees.SetRemovedHook(h.notifyUnassigned)
+	assignees.SetAddedHook(h.notifyAssigned)
 	h.construction = &constructionCache{load: h.loadConstructionSnapshot}
 	// Projektmodus schalten: freigegeben seit 0.82.421; PDH_CONSTRUCTION_PREVIEW=0 verbirgt den Schalter wieder
 	// (die Sperre bestehender Anlagen im Bau gilt unabhängig davon)
@@ -1826,6 +1827,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/setup/{id}", h.SetupDetailPage)
 	r.Post("/setup/{id}/edit-web", h.SetupEditWeb)
 	r.Post("/setup/{id}/finish-web", h.SetupFinishWeb)
+	r.Post("/setup/{id}/people-web", h.SetupPeopleWeb)
 	r.Post("/setup/{id}/delete-web", h.SetupDeleteWeb)
 	r.Post("/admin/departments", h.DepartmentSaveWeb)
 	r.Post("/admin/departments/{id}/delete", h.DepartmentDeleteWeb)
@@ -2713,8 +2715,11 @@ func (h *Handler) userOptions(ctx context.Context) []UserOption {
 
 // peopleTable: Datensatztypen mit den Spalten assigned_to und responsible_to.
 func peopleTable(refType string) (string, bool) {
-	if refType == "project" {
+	switch refType {
+	case "project":
 		return "projects", true
+	case setupRef:
+		return "setup_times", true
 	}
 	return recordTable(refType)
 }
@@ -2948,7 +2953,11 @@ func (h *Handler) RecordPeopleWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	r.ParseForm()
 	u := getUser(r)
-	// Ticket und Störung mit mehreren Zuständigen (assignees_web.go)
+	if refType == setupRef { // eigener Weg mit setup.edit (SetupPeopleWeb)
+		http.Error(w, "unbekannter datensatztyp", http.StatusBadRequest)
+		return
+	}
+	// mehrere Zuständige (assignees_web.go)
 	multi := r.Form.Get("assignees_sent") != "" && assignees.Supported(refType)
 	old := h.recordPeople(r.Context(), refType, id)
 	assigned := r.FormValue("assigned_to")
@@ -2970,6 +2979,13 @@ func (h *Handler) RecordPeopleWeb(w http.ResponseWriter, r *http.Request) {
 		UPDATE %s SET assigned_to=$1, responsible_to=$2, updated_at=NOW() WHERE id=$3`, table),
 			nullID(assigned), nullID(responsible), id)
 		if err != nil {
+			http.Error(w, database.UserError(err).Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+	if refType == assignees.Maintenance && !multi && old.AssignedID != assigned {
+		// von Hand besetzt: der Wartungsplan überschreibt die Zuständigen nicht mehr
+		if _, err := h.db.Exec(r.Context(), `UPDATE maintenance_tasks SET staff_manual = true WHERE id = $1::uuid`, id); err != nil {
 			http.Error(w, database.UserError(err).Error(), http.StatusInternalServerError)
 			return
 		}
@@ -4822,6 +4838,7 @@ type ITAssetDetailView struct {
 	WarrantyUntil    string
 	AssignedID       string
 	AssigneeName     string
+	Assigned         []assignees.Person // Zuständige in Reihenfolge
 	ResponsibleID    string
 	ResponsibleName  string
 	InfrastructureID string
@@ -6987,7 +7004,10 @@ func itAssetDetailView(a *it.Asset, cats map[string]it.Category) ITAssetDetailVi
 		Manufacturer: a.Manufacturer, ManufacturerName: a.ManufacturerName, Model: a.Model, SerialNo: a.SerialNo,
 		Location: a.Location, OS: a.OS,
 		AssigneeName: a.AssigneeName, InfraName: a.InfraName,
-		Notes: a.Notes, CreatedAgo: timeAgo(a.CreatedAt),
+		Notes: a.Notes, CreatedAgo: timeAgo(a.CreatedAt), Assigned: a.Assignees,
+	}
+	if len(a.Assignees) > 1 {
+		v.AssigneeName = assigneeNames(a.Assignees)
 	}
 	if a.PurchasedAt != nil {
 		v.PurchasedAt = *a.PurchasedAt
@@ -7038,6 +7058,9 @@ func (h *Handler) ITDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	// Anlage im Bau: Anzeige und Auswahl nur „… – Im Bau“, die gespeicherte Kennung bleibt Wert der
 	// Auswahl (Festlegung 15: Speichern ohne Anlagenwechsel geht über constructionKeep)
+	if data.NewFrame {
+		data.Users = h.assigneeOptions(ctx)
+	}
 	data.Asset.InfraName, _ = h.constructionInfraLabel(r, data.Asset.InfrastructureID, data.Asset.InfraName)
 	data.Supplier = h.itSupplierLink(ctx, id)
 	if data.Supplier != nil {
@@ -7094,6 +7117,10 @@ func (h *Handler) ITEditWeb(w http.ResponseWriter, r *http.Request) {
 		ResponsibleTo:    optionalID(r.FormValue("responsible_to")),
 		InfrastructureID: optionalID(r.FormValue("infrastructure_id")),
 		Notes:            r.FormValue("notes"),
+		UserID:           getUser(r).ID,
+	}
+	if r.Form.Get("assignees_sent") != "" { // Auswahl mehrerer Zuständiger (neuer Rahmen)
+		in.Assignees = append(assignees.IDs{}, r.Form["assignees"]...)
 	}
 	// Kategorie: aktiv, oder die bisherige des Assets (auch wenn inzwischen ausgeblendet).
 	current, err := h.it.GetByID(r.Context(), id)
@@ -7127,7 +7154,11 @@ func (h *Handler) ITEditWeb(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Bitte eine gültige Kategorie wählen.", http.StatusBadRequest)
 			return
 		}
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		if assignees.IsInput(err) {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		http.Error(w, database.UserError(err).Error(), http.StatusInternalServerError)
 		return
 	}
 	http.Redirect(w, r, "/it/"+id, http.StatusFound)

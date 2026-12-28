@@ -19,7 +19,7 @@ const (
 // workRowActs setzt RowDone und RowAssign der Zeilen. Fertigstellen: Bearbeiten-Recht der Art am Vorgang (Abteilung,
 // Bau-Sperre) oder beteiligt (zugewiesen, Gruppe, oder noch niemandem zugewiesen – wie completionInvolved, ohne
 // Betrachter). Zuweisen nur bei Vorgängen ohne Person und Gruppe und mit demselben Recht wie die Menüband-Taste
-// „Diesen Vorgang zuweisen“ (Bearbeiten-Recht am Vorgang); Rüstzeiten haben kein Zuständig-Feld.
+// „Diesen Vorgang zuweisen“ (Bearbeiten-Recht am Vorgang); Rüstzeiten kennen kein „ohne Zuweisung“.
 func (h *Handler) workRowActs(r *http.Request, k workKind, items []workCard) {
 	u := getUser(r)
 	if h.db == nil || u == nil || u.ID == "" || len(items) == 0 {

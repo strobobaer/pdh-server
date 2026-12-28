@@ -312,13 +312,16 @@ func TestBuildWorkRecActs(t *testing.T) {
 		t.Errorf("Wartung löschen als Admin: %+v", a.Delete)
 	}
 
-	// Rüstzeit: Beenden statt Fertigstellen, kein Zuweisen, keine Zeit, kein Material
+	// Rüstzeit: Beenden statt Fertigstellen, Zuweisen (seit 0.82.476), keine Zeit, kein Material
 	a = buildWorkRecActs(base(setupRef, permSetupEdit))
 	if a.Complete != (workAct{}) || !a.Finish.OK || a.Finish.Arg != "/setup/id1/finish-web" {
 		t.Errorf("Rüstzeit Beenden: Complete=%+v Finish=%+v", a.Complete, a.Finish)
 	}
-	if a.Assign != (workAct{}) || a.Time != (workAct{}) || a.Material != (workAct{}) || a.Status != (workAct{}) {
+	if !a.Assign.OK || a.Assign.Arg != "assign" || a.Time != (workAct{}) || a.Material != (workAct{}) || a.Status != (workAct{}) {
 		t.Errorf("Rüstzeit: Assign=%+v Time=%+v Material=%+v Status=%+v", a.Assign, a.Time, a.Material, a.Status)
+	}
+	if a := buildWorkRecActs(base(setupRef, "setup.view")); a.Assign.OK {
+		t.Errorf("Rüstzeit zuweisen ohne setup.edit: %+v", a.Assign)
 	}
 	if a.Delete.OK || a.Delete.Arg != "/setup/id1/delete-web" {
 		t.Errorf("Rüstzeit löschen ohne Admin: %+v", a.Delete)

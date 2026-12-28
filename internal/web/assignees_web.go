@@ -1,7 +1,7 @@
 package web
 
-// Mehrere Zuständige (0.82.204) in der Oberfläche: Formular „Personen und Gruppe“ an Ticket und
-// Störung. Geschrieben wird nur über internal/core/assignees.
+// Mehrere Zuständige (0.82.204, 0.82.476) in der Oberfläche: Formular „Personen und Gruppe“ an
+// Ticket, Störung, Wartungsauftrag, Projekt und Rüstzeit. Geschrieben wird nur über internal/core/assignees.
 
 import (
 	"context"
@@ -24,10 +24,47 @@ func (h *Handler) notifyUnassigned(ctx context.Context, refType, id string, remo
 	}
 }
 
+// notifyAssigned: Hinweis an neu Zuständige der Arten ohne Änderungshinweis (Rüstzeit, IT-Gerät);
+// alle anderen meldet die Änderungswarteschlange.
+func (h *Handler) notifyAssigned(ctx context.Context, refType, id string, added []string, _ string) {
+	if refType != assignees.Setup && refType != assignees.ITAsset {
+		return
+	}
+	if refType == assignees.Setup { // Anlage im Bau: nur wer den Vorgang sehen darf
+		added = h.constructionRecipients(ctx, refType, id, added)
+	}
+	for _, uid := range added {
+		h.systemNotify(ctx, []string{uid}, fmt.Sprintf("Du bist jetzt zuständig: %s.", h.recordNameFor(ctx, uid, refType, id)))
+	}
+}
+
+// notifyDemoted: „Annehmen“ und Start am Terminal – die bisherige Hauptperson bleibt zuständig
+// und erfährt, wer jetzt hauptzuständig ist.
+func (h *Handler) notifyDemoted(ctx context.Context, refType, id string, change assignees.Change, actor string) {
+	if len(change.Before) == 0 || len(change.After) < 2 {
+		return
+	}
+	old := change.Before[0]
+	if old == change.After[0] || old == actor || !slices.Contains(change.After, old) {
+		return
+	}
+	// das Lesen nach dem Commit kann fehlschlagen: dann ohne Namen
+	main := "eine andere Person"
+	if list := h.assigneesOf(ctx, refType, id); len(list) > 0 {
+		main = list[0].Name
+	}
+	h.systemNotify(ctx, []string{old}, fmt.Sprintf("%s wurde angenommen: hauptzuständig ist jetzt %s, du bleibst zuständig.",
+		h.recordNameFor(ctx, old, refType, id), main))
+}
+
 // recordNameFor: „Art „Titel““ für eine Benachrichtigung; ohne Sicht auf den Vorgang (Abteilung,
 // Anlage im Bau, oder bei einem Lesefehler) nur die Art.
 func (h *Handler) recordNameFor(ctx context.Context, uid, refType, id string) string {
+	refType = assignees.Ref(refType)
 	label := recordModules[refType].Label
+	if refType == assignees.ITAsset { // kein Vorgang, steht nicht in recordModules
+		label = "IT-Gerät"
+	}
 	if h.db == nil {
 		return label
 	}
@@ -40,6 +77,9 @@ func (h *Handler) recordNameFor(ctx context.Context, uid, refType, id string) st
 		return label
 	}
 	title := h.recordTitle(ctx, refType, id)
+	if refType == assignees.ITAsset {
+		_ = h.db.QueryRow(ctx, `SELECT name FROM it_assets WHERE id = $1::uuid`, id).Scan(&title)
+	}
 	if title == "" {
 		return label
 	}
@@ -67,18 +107,7 @@ func (h *Handler) acceptRecord(ctx context.Context, refType, id, table, open, us
 		return false, err
 	}
 	assignees.Notify(ctx, refType, id, change, actor)
-	if len(change.Before) > 0 && len(change.After) > 1 {
-		old := change.Before[0]
-		if old != change.After[0] && old != actor && slices.Contains(change.After, old) {
-			// das Lesen nach dem Commit kann fehlschlagen: dann ohne Namen
-			main := "eine andere Person"
-			if list := h.assigneesOf(ctx, refType, id); len(list) > 0 {
-				main = list[0].Name
-			}
-			h.systemNotify(ctx, []string{old}, fmt.Sprintf("%s wurde angenommen: hauptzuständig ist jetzt %s, du bleibst zuständig.",
-				h.recordNameFor(ctx, old, refType, id), main))
-		}
-	}
+	h.notifyDemoted(ctx, refType, id, change, actor)
 	return true, nil
 }
 
@@ -129,6 +158,12 @@ func (h *Handler) savePeopleWithAssignees(w http.ResponseWriter, r *http.Request
 	change, err := assignees.Set(ctx, tx, refType, id, r.Form["assignees"], u.ID)
 	if err != nil {
 		return fail(err)
+	}
+	if refType == assignees.Maintenance && change.Changed() {
+		// von Hand besetzt: spätere Änderungen am Wartungsplan überschreiben die Zuständigen nicht mehr
+		if _, err := tx.Exec(ctx, `UPDATE maintenance_tasks SET staff_manual = true, updated_at = NOW() WHERE id = $1::uuid`, id); err != nil {
+			return fail(err)
+		}
 	}
 	_, hasResponsible := r.Form["responsible_to"]
 	responsible := r.FormValue("responsible_to")

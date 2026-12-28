@@ -10,6 +10,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/assignees"
 )
 
 // Zusammenführen von Schritten, die das Telefon ohne Verbindung gesammelt hat
@@ -120,7 +122,7 @@ var appMergeHistoryWrite = func(ctx context.Context, h *Handler, ref, id, uid st
 const appHintStartDropped = "%s wollte bei %s „%s“ in der App mitarbeiten. Du kannst diese Person beim Abschließen als mitarbeitend eintragen."
 
 // appNotifyStartDropped benachrichtigt die Personen, denen der Vorgang zugewiesen ist
-// (assigned_to; bei Aufgaben alle task_assignees; nur eine Gruppe: niemand), nie den
+// (alle Zuständigen; nur eine Gruppe: niemand), nie den
 // Handelnden selbst. Nur zur Information: Fehler werden protokolliert, die Anfrage
 // gelingt trotzdem.
 func (h *Handler) appNotifyStartDropped(r *http.Request, k completionKind, id, title string) {
@@ -130,8 +132,8 @@ func (h *Handler) appNotifyStartDropped(r *http.Request, k completionKind, id, t
 		return
 	}
 	q := `SELECT assigned_to::text FROM ` + k.Table + ` WHERE id = $1::uuid AND assigned_to IS NOT NULL`
-	if k.Type == "task" {
-		q = `SELECT user_id::text FROM task_assignees WHERE task_id = $1::uuid`
+	if assignees.Supported(k.RefType) { // alle Zuständigen (Aufgabe, Ticket, Störung, Wartung)
+		q = `SELECT user_id::text FROM record_assignees WHERE ref_type = '` + assignees.Ref(k.RefType) + `' AND ref_id = $1::uuid`
 	}
 	rows, err := h.db.Query(ctx, q, id)
 	if err != nil {
