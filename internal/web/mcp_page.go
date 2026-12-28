@@ -188,7 +188,7 @@ func (h *Handler) mcpPageActs(r *http.Request, d *MCPAccessData) pageActs {
 
 // loadStatMCP: Widget „KI-Zugang“ – nur die eigenen gültigen Zugänge (wie „Meine Zugänge“).
 func loadStatMCP(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
-	var all, conns, soon, deletes int
+	var all, conns, soon, deletes, bookings int
 	if h.db != nil {
 		if !h.Mirror().On {
 			if err := mcpRevokeStale(ctx, h.db, uid); err != nil {
@@ -204,8 +204,15 @@ func loadStatMCP(h *Handler, ctx context.Context, uid string, _ WidgetInstance, 
 			WHERE d.user_id = $1::uuid AND `+mcpDeleteOpenSQL, uid).Scan(&deletes); err != nil {
 			return nil, err
 		}
+		if err := h.db.QueryRow(ctx, `SELECT count(*) FROM mcp_proposals p WHERE p.user_id = $1::uuid AND p.kind = ANY($2) AND `+mcpBookingOpenSQL,
+			uid, []string{mcpProposalTime, mcpProposalStock}).Scan(&bookings); err != nil {
+			return nil, err
+		}
 	}
 	d := mcpStat(ctxLang(ctx), all, conns, soon)
+	if bookings > 0 { // verfallen ebenfalls nach 24 Stunden, dann fehlt die Zeit oder das Material
+		d.Sub, d.Alert, d.URL = tr(ctxLang(ctx), "%d Buchungen warten auf Bestätigung", bookings), true, "/ki-vorschlaege"
+	}
 	if deletes > 0 { // Bestätigen geht vor: Die Anträge verfallen nach 24 Stunden
 		d.Sub, d.Alert, d.URL = tr(ctxLang(ctx), "%d Löschanträge warten", deletes), true, "/mcp-zugang?bereich=loeschen"
 	}

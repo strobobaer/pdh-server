@@ -44,6 +44,10 @@ const mcpInstructions = "PDH – Pulse Data Hub: Instandhaltung, Störungen, Tic
 	"Lesende Werkzeuge ändern nichts. Schreibende Werkzeuge (nur mit „Anlegen und ändern“ bzw. „lesen und schreiben“) legen Störungen, " +
 	"Tickets und Aufgaben an und bearbeiten sie (work_…) sowie Zuordnungen, Abgleich-Entwürfe, Vorlagen und Vorschläge; scharf schaltet " +
 	"und bestätigt immer ein Mensch im PDH. Löschen kann kein Werkzeug. " +
+	"Wartung (maint_…), Material (stock_…) und Zeiten (time_…) gibt es nur, wenn die Verwaltung den Bereich eingeschaltet hat. " +
+	"Arbeitszeit, Entnahme, Zugang, Rückgabe und Umbuchung werden nur vorgeschlagen: Gebucht ist erst, wenn die Person den Vorschlag innerhalb " +
+	"von 24 Stunden im PDH bestätigt – das immer mit dem Link sagen und nie „gebucht“ behaupten. Beginn, Ende, Teil, Lagerplatz und Menge " +
+	"kommen von der Person oder aus einem Lesewerkzeug, nie geschätzt. Wartungen aus einer Prüfpflicht nur vorbereiten; abschließen muss ein Mensch. " +
 	"Einrichten (setup_…, nur mit dem Haken „Einrichten“): zuerst setup_areas, vor setup_change mit setup_get lesen und dessen " +
 	"„stand“ mitgeben; was setup_change nicht darf, mit setup_propose vorschlagen. " +
 	"Vor work_update, work_finish und work_reopen den Vorgang mit get_record lesen und dessen „stand“ mitgeben. Fehlt beim Abschließen " +

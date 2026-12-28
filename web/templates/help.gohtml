@@ -5812,7 +5812,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   </ul>
   <h3 id="hb-mcp"><i class="ti ti-plug-connected"></i> KI-Zugang (MCP)</h3>
   <p>Über den KI-Zugang fragen Claude Desktop, Claude Code oder andere KI-Werkzeuge das PDH ab. Sie sehen genau das, was du im PDH sehen darfst (Rechte und Abteilung). Die Fragen und Antworten verarbeitet das KI-Werkzeug bei seinem Anbieter – nur Daten freigeben, die dorthin dürfen. Einstellungen der Verbindungen wie Rechner, Benutzernamen, Pfade und Abfragetexte gehen mit an den Anbieter, Kennwörter nie.</p>
-  <p><b>Die Seite.</b> Im neuen Rahmen steht links der Baum (Mit Claude verbinden, Zugangsschlüssel anlegen, Meine Zugänge mit Löschanträgen und KI-Änderungen; für die Verwaltung Alle Zugänge und Protokoll; KI-Vorschläge), in der Mitte genau dieser Bereich, die Aktionen stehen im Menüband. Aufs Dashboard kannst du die Kachel <b>KI-Zugang</b> legen: Zahl deiner gültigen Zugänge, mit Hinweis, wenn einer in sieben Tagen abläuft oder <a href="#hb-mcp-loeschen">Löschanträge</a> warten.</p>
+  <p><b>Die Seite.</b> Im neuen Rahmen steht links der Baum (Mit Claude verbinden, Zugangsschlüssel anlegen, Meine Zugänge mit Löschanträgen und KI-Änderungen; für die Verwaltung Alle Zugänge und Protokoll; KI-Vorschläge), in der Mitte genau dieser Bereich, die Aktionen stehen im Menüband. Aufs Dashboard kannst du die Kachel <b>KI-Zugang</b> legen: Zahl deiner gültigen Zugänge, mit Hinweis, wenn einer in sieben Tagen abläuft oder <a href="#hb-mcp-loeschen">Löschanträge</a> oder <a href="#hb-mcp-bestaetigen">Buchungen</a> warten.</p>
   <div class="hb-howto" id="hb-mcp-verbinden"><b><i class="ti ti-plug-connected"></i> So verbindest du Claude mit deiner PDH-Anmeldung</b>
     <ol class="hb-steps">
       <li>Die Verwaltung des KI-Zugangs schaltet einmal <b>Verbindung von außen erlauben</b> ein (auf <b>Mit Claude verbinden</b>). Das PDH braucht dafür eine öffentliche https-Adresse (<b>Adresse des PDH</b>).</li>
@@ -5828,7 +5828,42 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Der KI sagen, was zu tun ist, z. B. „Melde eine Störung an Presse 3: Sensor defekt“ oder „Schließ die Störung ab, 20 Minuten, kein Material, Ursache Kabelbruch“.</li>
       <li>Im PDH prüfen: Im Verlauf steht „über den KI-Zugang (Name)“, neue Störungen und Tickets haben die Herkunft <b>KI-Zugang</b>.</li>
     </ol>
-    Die KI darf <b>nie mehr als du</b> (Rechte, Abteilung, Anlagen im Bau, Archiv; die Stammabteilung eines Administrators gilt auch bei Vorgängen, an denen er beteiligt ist). Sie kann anlegen, ändern, kommentieren, Maßnahmen eintragen, abschließen (mit deiner Arbeitszeit) und wieder öffnen. <b>Selbst löschen kann sie nichts</b> – sie kann bei Aufgaben nur einen <a href="#hb-mcp-loeschen">Löschantrag</a> stellen. Titel, Beschreibung und Priorität ändert sie nur bei Aufgaben. Hat inzwischen jemand den Vorgang geändert, schreibt sie nichts und liest neu. Benachrichtigungen und Abgleich laufen wie von Hand. Wartungsaufträge, Material und freie Zeitbuchungen bearbeitet die KI noch nicht.</div>
+    Die KI darf <b>nie mehr als du</b> (Rechte, Abteilung, Anlagen im Bau, Archiv; die Stammabteilung eines Administrators gilt auch bei Vorgängen, an denen er beteiligt ist). Sie kann anlegen, ändern, kommentieren, Maßnahmen eintragen, abschließen und wieder öffnen. Der Abschluss gilt sofort, <b>deine Arbeitszeit</b> dazu wartet, bis du sie <a href="#hb-mcp-bestaetigen">bestätigst</a>; läuft am Vorgang noch deine Zeit, stoppst du sie zuerst selbst. <b>Selbst löschen kann sie nichts</b> – sie kann bei Aufgaben nur einen <a href="#hb-mcp-loeschen">Löschantrag</a> stellen. Titel, Beschreibung und Priorität ändert sie nur bei Aufgaben. Hat inzwischen jemand den Vorgang geändert, schreibt sie nichts und liest neu. Benachrichtigungen und Abgleich laufen wie von Hand. Wartung, Material und freie Zeiten sind eigene <a href="#hb-mcp-bereiche">Bereiche</a>.</div>
+  <div class="hb-howto" id="hb-mcp-bereiche"><b><i class="ti ti-toggle-left"></i> So schaltest du Wartung, Material und Zeiten für die KI ein</b>
+    <ol class="hb-steps">
+      <li>Als Verwaltung des KI-Zugangs <b>KI-Zugang (MCP)</b> öffnen. Unter <b>Bereiche</b> stehen <b>Wartung</b>, <b>Material</b> und <b>Zeiten</b>. Nach dem Update sind alle drei <b>aus</b>.</li>
+      <li>Vor <b>Zeiten</b> klären, ob Datenschutz und Betriebsrat zugestimmt haben: Arbeitszeiten sind Personendaten und gehen an den Anbieter der KI.</li>
+      <li>Den Bereich einschalten. In Claude den Konnektor neu laden, falls die neuen Werkzeuge fehlen.</li>
+    </ol>
+    Jede Person braucht zusätzlich das Recht des Bereichs (Gruppe „KI-Zugang“) und die üblichen Fachrechte. Wer bisher Vorgänge über die KI bearbeiten durfte, hat die drei Rechte schon. Ausschalten wirkt sofort: Die Werkzeuge verschwinden, und wartende Vorschläge des Bereichs lassen sich nicht mehr buchen.</div>
+  <div class="hb-howto" id="hb-mcp-wartung"><b><i class="ti ti-tool"></i> So lässt du die KI Wartungen vorbereiten und abschließen</b>
+    <ol class="hb-steps">
+      <li>Der KI sagen, was zu tun ist, z. B. „Leg eine Wartung an Presse 3 an: Führungen schmieren, fällig Freitag“ oder „Trag bei der Monatswartung ein: Ölstand geprüft, Druck 5,2 bar“.</li>
+      <li>Zum Abschließen Maßnahme, Arbeitszeit und Material nennen: „Schließ die Wartung ab, 30 Minuten, kein Material“.</li>
+      <li>Den Link zur Arbeitszeit öffnen und <a href="#hb-mcp-bestaetigen">bestätigen</a>.</li>
+    </ol>
+    Fehlt eine Pflichtangabe der Checkliste oder liegt ein Wert außerhalb der Grenzen, sagt die KI das und fragt nach. Fällt die Fälligkeit auf einen freien Tag, fragt sie ebenfalls. <b>Wartungen aus einer Prüfpflicht</b> bereitet die KI nur vor; abschließen muss sie ein Mensch im PDH. Wartungspläne ändert sie hier nicht.</div>
+  <div class="hb-howto" id="hb-mcp-material"><b><i class="ti ti-package"></i> So lässt du die KI Material suchen, reservieren und vorschlagen</b>
+    <ol class="hb-steps">
+      <li>Fragen: „Wo liegt noch Lager 6205?“ Die KI nennt nur Lagerplätze, an denen du buchen darfst.</li>
+      <li>Reservieren gilt sofort: „Reservier zwei Stück für die Störung an Presse 3“.</li>
+      <li>Entnahme, Zugang, Rückgabe und Umbuchung schlägt die KI nur vor: „Zwei Lager 6205 aus Regal 4 für die Störung entnommen“. Danach <a href="#hb-mcp-bestaetigen">bestätigen</a>.</li>
+    </ol>
+    Reicht der Bestand nicht, nennt die KI die freie Menge und andere Plätze. Läuft am Lagerplatz eine Inventur, geht nichts. Wartet zu einem Vorgang noch eine Entnahme, schließt die KI ihn nicht ab – erst buchen oder verwerfen. Ist Material reserviert, nennt sie es vor dem Abschluss und fragt, ob es verbraucht wurde. Bestand korrigieren kann die KI nicht.</div>
+  <div class="hb-howto" id="hb-mcp-zeiten"><b><i class="ti ti-clock"></i> So lässt du die KI deine Arbeitszeit vorschlagen</b>
+    <ol class="hb-steps">
+      <li>Mit Uhrzeit sagen: „Ich war heute von 8 bis 10 Uhr an Presse 3, Riemen gespannt“. Ohne Beginn und Ende fragt die KI nach; freie Zeiten sucht sie dir heraus.</li>
+      <li>Hat jemand mitgearbeitet: „Alex war dabei“. Das geht bei Störung, Ticket, Aufgabe und Wartung.</li>
+      <li>Den Vorschlag <a href="#hb-mcp-bestaetigen">bestätigen</a>.</li>
+    </ol>
+    Die KI liest nur <b>deine eigenen</b> Zeiten, nie die anderer – auch nicht als Vorgesetzte oder Verwaltung. Gebucht wird nur im laufenden Monat und nie in der Zukunft. Bestätigte Zeiten haben in der Zeitliste die Herkunft <b>KI-Zugang</b>. Ändern oder löschen kann die KI Zeiten nicht.</div>
+  <div class="hb-howto" id="hb-mcp-bestaetigen"><b><i class="ti ti-check"></i> So bestätigst du eine Zeit oder Materialbuchung der KI</b>
+    <ol class="hb-steps">
+      <li>Den Link der KI, die Benachrichtigung oder <b>Verwaltung → KI-Vorschläge</b> öffnen. Du musst im Browser angemeldet sein.</li>
+      <li>Prüfen: Tag, Uhrzeit und Vorgang, bei Material Teil, Lagerplatz, Menge und „frei jetzt → danach“. Wer nicht dabei war, wird abgewählt.</li>
+      <li><b>Buchen</b> drücken – oder <b>Verwerfen</b> und es der KI richtig sagen.</li>
+    </ol>
+    <b>Vorher ist nichts gebucht.</b> Beim Buchen prüft das PDH alles neu: Rechte, Überschneidungen, Bestand, Inventur. Geht es nicht, steht der Grund da, und der Vorschlag bleibt offen. Er gilt <b>24 Stunden</b> und verfällt sofort, wenn der KI-Zugang zurückgezogen oder der Bereich ausgeschaltet wird. Sehen und bestätigen kannst nur du. Kolleginnen und Kollegen bekommen ihre Zeit <b>unbestätigt</b> und bestätigen sie selbst in der Zeiterfassung; bis dahin zählt sie nirgends mit. Höchstens 20 Vorschläge dürfen gleichzeitig warten. Gab es dieselbe Materialbuchung in den letzten 24 Stunden schon, ist die Position markiert. Bestätigte Vorschläge bleiben 90 Tage sichtbar.</div>
   <div class="hb-howto" id="hb-mcp-einrichten"><b><i class="ti ti-settings"></i> So lässt du die KI das PDH einrichten</b>
     <ol class="hb-steps">
       <li>Du brauchst das Recht „KI-Zugang (MCP): Einrichten“ und das Recht der jeweiligen Seite (z. B. „Wartung bearbeiten“, „Kategorien verwalten“) in der passenden Abteilung.</li>
@@ -5895,10 +5930,10 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto" id="hb-ki-vorschlaege"><b><i class="ti ti-sparkles"></i> So findest du offene KI-Vorschläge</b>
     <ol class="hb-steps">
       <li><b>Verwaltung → KI-Vorschläge</b> öffnen. Der Eintrag steht direkt neben <b>KI-Zugang (MCP)</b>, auch mit Strg+K. Oben auf der Seite <b>KI-Zugang (MCP)</b> steht derselbe Verweis mit der Zahl der offenen Vorschläge.</li>
-      <li>Unter <b>Offen</b> stehen die Vorschläge, die noch jemand übernehmen kann: was vorgeschlagen ist, Art (Feldsatz oder Zuordnungsliste), von wem, wann und bis wann gültig. Unter <b>Erledigt/Abgelaufen</b> steht, wer einen Vorschlag wann übernommen hat.</li>
+      <li>Unter <b>Offen</b> stehen die Vorschläge, die noch jemand übernehmen kann: was vorgeschlagen ist, Art (z. B. Feldsatz, Zuordnungsliste, Zeit oder Material), von wem, wann und bis wann gültig. Unter <b>Erledigt/Abgelaufen</b> steht, wer einen Vorschlag wann übernommen hat.</li>
       <li><b>Öffnen</b>, prüfen und übernehmen oder verwerfen (siehe unten). Danach führt ein Knopf zurück zur Liste; nach dem Verwerfen bist du gleich wieder dort.</li>
     </ol>
-    Du siehst deine eigenen Vorschläge und die, die du übernehmen darfst: Feldsätze mit „Feldsätze verwalten“, Zuordnungslisten mit „Abgleich einrichten“ am Profil, Vorschläge zum Einrichten mit dem Recht der betroffenen Seite – auch nur in deiner Abteilung. Andere Vorschläge erscheinen nicht und zählen nicht mit. Die Seite öffnet, wer den KI-Zugang nutzen oder verwalten darf oder eines dieser beiden Rechte hat. Sie zeigt je Reiter die neuesten 200. Öffnest du einen Vorschlag, der inzwischen verworfen ist oder den du nicht sehen darfst, steht über der Liste „Diesen Vorschlag gibt es nicht mehr.“</div>
+    Du siehst deine eigenen Vorschläge und die, die du übernehmen darfst: Feldsätze mit „Feldsätze verwalten“, Zuordnungslisten mit „Abgleich einrichten“ am Profil, Vorschläge zum Einrichten mit dem Recht der betroffenen Seite – auch nur in deiner Abteilung. <b>Zeit</b> und <b>Material</b> sieht nur die Person selbst, auch keine Verwaltung. Andere Vorschläge erscheinen nicht und zählen nicht mit. Die Seite öffnet, wer den KI-Zugang nutzen oder verwalten darf oder eines dieser beiden Rechte hat. Sie zeigt je Reiter die neuesten 200. Öffnest du einen Vorschlag, der inzwischen verworfen ist oder den du nicht sehen darfst, steht über der Liste „Diesen Vorschlag gibt es nicht mehr.“</div>
   <div class="hb-howto" id="hb-ki-zuordnung"><b><i class="ti ti-list-check"></i> So übernimmst du Unteranlagen und Zuordnungsliste aus einem KI-Vorschlag</b>
     <ol class="hb-steps">
       <li>Im KI-Werkzeug sagen, worauf die Nummern zeigen sollen, z. B. „Nummer 17 ist die Linie 2 in Halle 1, 902 ihr Wickler – lege an, was fehlt“. Es braucht einen Schlüssel „lesen und schreiben“ und „Abgleich einrichten“ am Profil. Es nennt einen Link auf die Seite <b>KI-Vorschlag</b>; du findest den Vorschlag auch unter <b>Verwaltung → KI-Vorschläge</b>. Geändert ist noch nichts.</li>

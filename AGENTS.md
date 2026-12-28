@@ -412,7 +412,12 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 4. **KI-Zugang** (0.82.427): Anmeldung und Vorgänge gebaut; „Einrichten“ Teil a mit 0.82.444 (`mcp_setup*.go`, feste Bereichsliste; neue
     Bereiche nur dort). Teil b und c mit 0.82.452
     (`mcp_setup_areas_b.go`, `_c.go`; „nur Vorschlag“ über `ProposeOnly`/`NeedsProposal`). Rechte, Benutzer und Stammdaten
-    (Abteilungen, Anlagen, Lagerorte, Teile) gehören nach dem Entwurf **nicht** zu „Einrichten“. Offen: Browserprüfung, Wartung/Material/Zeiten (eigener Entwurf), Passkeys, Abnahme mit claude.ai. Löschen von Aufgaben mit Bestätigung und Kennwort im PDH: mit 0.82.429 gebaut, offen Browserprüfung.
+    (Abteilungen, Anlagen, Lagerorte, Teile) gehören nach dem Entwurf **nicht** zu „Einrichten“. Offen: Browserprüfung, Abnahme mit claude.ai.
+    **Wartung, Material und Zeiten** (Entwurf und Plan `2026-12-28-ki-zugang-wartung-material-zeiten`) mit 0.82.486 gebaut (Migrationen 553, 554;
+    `mcp_areas.go`, `mcp_maint.go`, `mcp_booking.go`, `mcp_time.go`, `mcp_stock.go`), alle drei Schalter ab Werk aus; offen Browserprüfung und
+    Probe mit claude.ai. Dauerregeln: Die KI bucht Zeit und Material nie selbst, nur über `mcpBookingAdd`; gebucht wird auf der Seite in derselben
+    Transaktion wie `mcpBookingClaim`. Einzelheiten (Namen, Uhrzeiten, Teile, Mengen) nur in `mcpDetailError.detail`, nie in Antworten oder
+    Meldungen, die ins KI-Protokoll gehen. Löschen von Aufgaben mit Bestätigung und Kennwort im PDH: mit 0.82.429 gebaut, offen Browserprüfung.
 5. **Projektmodus:** seit 0.82.421 mit sichtbarem Schalter. Teil C gebaut (0.82.451, Migration 503: Übergabe mit Prüfliste,
    ruhende Wartungspläne, Gruppe „Projekt“, Zuweisungs-Warnung, Art „Abnahme“, Widget); offen Browserprüfung. Die
    Zuweisungs-Prüfung gilt nur für Eingaben (nicht Gruppen, Pläne, Abgleich, Verschieben im Kalender).
