@@ -29,7 +29,7 @@ func TestPasskeyAddress(t *testing.T) {
 // Der Stand einer Frage gilt nur für Zweck, Adresse, Bindung und Person – und nur kurz.
 func TestPasskeyStateBound(t *testing.T) {
 	h := &Handler{jwtSecret: "test-geheimnis-test-geheimnis-123"}
-	good := passkeyState{Use: passkeyUseNew, Challenge: "c", RP: "pdh.example", Bind: "s", Sub: "p"}
+	good := passkeyState{Use: passkeyUseNew, Challenge: "c", RP: "pdh.example", Bind: "s", Sub: "p", Epoch: "7"}
 	raw, err := h.passkeySeal(good)
 	if err != nil {
 		t.Fatal(err)
@@ -43,6 +43,7 @@ func TestPasskeyStateBound(t *testing.T) {
 		"Sitzung": func(s *passkeyState) { s.Bind = "andere" },
 		"ohne":    func(s *passkeyState) { s.Bind = "" },
 		"Person":  func(s *passkeyState) { s.Sub = "andere" },
+		"Grenze":  func(s *passkeyState) { s.Epoch = "8" },
 	} {
 		s := good
 		change(&s)
@@ -50,7 +51,7 @@ func TestPasskeyStateBound(t *testing.T) {
 			t.Errorf("%s: fremder Stand angenommen", name)
 		}
 	}
-	old, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"use": good.Use, "ch": "c", "rp": good.RP, "bind": "s", "sub": "p",
+	old, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"use": good.Use, "ch": "c", "rp": good.RP, "bind": "s", "sub": "p", "ep": "7",
 		"exp": time.Now().Add(-time.Minute).Unix()}).SignedString(h.passkeyKey())
 	if _, err := h.passkeyOpen(old, good); err == nil {
 		t.Error("abgelaufener Stand angenommen")

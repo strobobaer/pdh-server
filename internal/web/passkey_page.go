@@ -88,6 +88,10 @@ func (h *Handler) PasskeySetup(w http.ResponseWriter, r *http.Request) {
 		twoFactorBack(w, r, "err", "kennwort")
 		return
 	}
+	if totpIsBackup(r.PostFormValue("code")) { // gar nicht erst prüfen: Er wäre verbraucht und nähme alle Passkeys mit
+		twoFactorBack(w, r, "err", "pk-app")
+		return
+	}
 	if res, err := h.totpCheckAt(r, u.ID, r.PostFormValue("code"), ""); err != nil || !res.OK {
 		twoFactorBack(w, r, "err", "code")
 		return
@@ -124,7 +128,7 @@ func (h *Handler) passkeyAsk(r *http.Request, u *users.User, rp passkeyRP) (ask,
 	if err != nil {
 		return "", "", err
 	}
-	state, err = h.passkeySeal(passkeyState{Use: passkeyUseNew, Challenge: sess.Challenge, RP: rp.ID, Bind: passkeySession(r), Sub: u.ID})
+	state, err = h.passkeySeal(passkeyState{Use: passkeyUseNew, Challenge: sess.Challenge, RP: rp.ID, Bind: passkeySession(r), Sub: u.ID, Epoch: passkeyEpoch(u)})
 	return string(raw), state, err
 }
 
@@ -136,7 +140,7 @@ func (h *Handler) PasskeyConfirm(w http.ResponseWriter, r *http.Request) {
 		twoFactorBack(w, r, "err", bad)
 		return
 	}
-	challenge, err := h.passkeyOpen(r.PostFormValue("stand"), passkeyState{Use: passkeyUseNew, RP: rp.ID, Bind: passkeySession(r), Sub: u.ID})
+	challenge, err := h.passkeyOpen(r.PostFormValue("stand"), passkeyState{Use: passkeyUseNew, RP: rp.ID, Bind: passkeySession(r), Sub: u.ID, Epoch: passkeyEpoch(u)})
 	if err == nil {
 		err = h.passkeyConsume(r.Context(), challenge)
 	}
@@ -155,7 +159,7 @@ func (h *Handler) PasskeyConfirm(w http.ResponseWriter, r *http.Request) {
 		if name == "" || hasControlChar(name) {
 			name = passkeyDeviceName(r.UserAgent())
 		}
-		if err = h.passkeyStore(r.Context(), u.ID, rp.ID, name, cred); err == nil {
+		if err = h.passkeyStore(r.Context(), u, rp.ID, name, cred); err == nil {
 			authLog(r, true, "passkey", u.Username, u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName), "eingerichtet")
 			h.ssoNotifyPerson(r.Context(), u.ID, passkeyNoticeOn(name))
 			passkeyRemember(w, r)
@@ -164,6 +168,8 @@ func (h *Handler) PasskeyConfirm(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	switch {
+	case errors.Is(err, errPasskeyStale): // seit Beginn Ersatzcode benutzt oder zurückgesetzt
+		twoFactorBack(w, r, "err", "pk-alt")
 	case errors.Is(err, errPasskeyFull):
 		twoFactorBack(w, r, "err", "pk-voll")
 	case errors.Is(err, errPasskeyDup):
@@ -206,24 +212,28 @@ func (h *Handler) PasskeyRemove(w http.ResponseWriter, r *http.Request) {
 		twoFactorBack(w, r, "err", "nachweis")
 		return
 	}
-	name := ""
+	name, gone := "", false
 	err := pgx.BeginFunc(r.Context(), h.db, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(r.Context(), `UPDATE users SET tokens_valid_after = date_trunc('second', now()) WHERE id = $1::uuid`, u.ID); err != nil {
+		if _, err := tx.Exec(r.Context(), endSessionsSQL, u.ID); err != nil {
 			return err
 		}
-		return tx.QueryRow(r.Context(), `DELETE FROM user_passkeys WHERE id = $1::uuid AND user_id = $2::uuid RETURNING name`, id, u.ID).Scan(&name)
+		err := tx.QueryRow(r.Context(), `DELETE FROM user_passkeys WHERE id = $1::uuid AND user_id = $2::uuid RETURNING name`, id, u.ID).Scan(&name)
+		if gone = errors.Is(err, pgx.ErrNoRows); gone { // schon weg (zweiter Reiter, Ersatzcode): Die Anmeldungen enden trotzdem
+			return nil
+		}
+		return err
 	})
-	if errors.Is(err, pgx.ErrNoRows) { // schon weg (zweiter Reiter, Ersatzcode)
-		twoFactorBack(w, r, "msg", "pk-weg")
-		return
-	}
 	if err != nil {
 		componentLog("auth").Error().Err(err).Msg("passkey: entfernen")
 		twoFactorBack(w, r, "err", "fehler")
 		return
 	}
-	authLog(r, true, "passkey", u.Username, u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName), "entfernt")
-	h.ssoNotifyPerson(r.Context(), u.ID, passkeyNoticeOff(name))
+	if gone {
+		authLog(r, true, "passkey", u.Username, u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName), "war schon entfernt, anmeldungen beendet")
+	} else {
+		authLog(r, true, "passkey", u.Username, u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName), "entfernt")
+		h.ssoNotifyPerson(r.Context(), u.ID, passkeyNoticeOff(name))
+	}
 	h.twoFactorForgetCaches(u.ID)
 	h.twoFactorKeepSession(w, r, u.ID, s)
 	twoFactorBack(w, r, "msg", "pk-weg")
@@ -248,7 +258,7 @@ func passkeyNoticeOff(name string) string {
 }
 
 func passkeyNoticeBackup() string {
-	return fmt.Sprintf("Für dein PDH-Konto wurde ein Ersatzcode benutzt (%s). Deine Passkeys sind deshalb entfernt; du kannst sie neu einrichten. Warst du das nicht, melde dich bitte sofort bei der IT.",
+	return fmt.Sprintf("Für dein PDH-Konto wurde ein Ersatzcode benutzt (%s). Deine Passkeys sind deshalb entfernt und alle anderen Anmeldungen beendet; Passkeys kannst du neu einrichten. Warst du das nicht, melde dich bitte sofort bei der IT.",
 		time.Now().Format("02.01.2006 15:04"))
 }
 

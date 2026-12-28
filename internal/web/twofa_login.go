@@ -105,7 +105,7 @@ func (h *Handler) startSecondStep(w http.ResponseWriter, r *http.Request, u *use
 	tok := ""
 	if err == nil {
 		tok, err = jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-			"sub": u.ID, "next": next, "enrol": print, "via": via, "iat": now.Unix(), "exp": now.Add(twoFATTL).Unix(),
+			"sub": u.ID, "next": next, "enrol": print, "via": via, "iat": u.TokenIAT(now), "exp": now.Add(twoFATTL).Unix(),
 		}).SignedString(h.twoFAKey())
 	}
 	if err != nil {
@@ -183,6 +183,7 @@ func (h *Handler) confirmSecondFactor(r *http.Request, u *users.User, code strin
 	tfaFull(r.Context(), u.ID)
 	c := *u
 	c.Role = u.Role.Base()
+	res.renew(&c)
 	return &c, ""
 }
 
@@ -287,6 +288,7 @@ func (h *Handler) LoginTwoFactorPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tfaFull(r.Context(), u.ID)
+	res.renew(u)
 	if p.Enrol != "" {
 		h.ssoNotifyPerson(r.Context(), u.ID, twoFactorNoticeOn())
 	}

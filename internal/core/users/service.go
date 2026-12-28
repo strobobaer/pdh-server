@@ -119,11 +119,12 @@ func (s *Service) LoginByRFID(ctx context.Context, uid string) (string, *User, e
 // aus. extraClaims wird optional in die Claims gemergt (z.B. "override":
 // true für Override-Sitzungen).
 func (s *Service) IssueToken(u *User, ttl time.Duration, extraClaims map[string]interface{}) (string, error) {
+	now := time.Now()
 	claims := jwt.MapClaims{
 		"sub":  u.ID,
 		"role": string(u.Role.Base()),
-		"exp":  time.Now().Add(ttl).Unix(),
-		"iat":  time.Now().Unix(),
+		"exp":  now.Add(ttl).Unix(),
+		"iat":  u.TokenIAT(now),
 	}
 	// Zufällige Kennung: zwei Anmeldungen desselben Benutzers in derselben Sekunde ergäben
 	// sonst dasselbe Token – Abmelden an einem Gerät zöge dann auch das andere zurück

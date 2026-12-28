@@ -72,6 +72,7 @@ var twoFactorMsgs = map[string]string{
 	"pk-doppelt": "Dieses Gerät hat schon einen Passkey.",
 	"pk-adresse": "Unter dieser Adresse gehen Passkeys nicht.",
 	"pk-erst":    "Richte zuerst den Code aus der Authenticator-App ein.",
+	"pk-app":     "Zum Einrichten brauchst du den Code aus der App. Dein Ersatzcode ist nicht verbraucht.",
 	"pk-alt":     "Die Anfrage ist abgelaufen. Bitte versuche es noch einmal.",
 	"pk-fehler":  "Das Gerät hat den Passkey nicht bestätigt. Bitte erneut versuchen.",
 }
@@ -387,11 +388,16 @@ func (h *Handler) TwoFactorDisable(w http.ResponseWriter, r *http.Request) {
 		twoFactorBack(w, r, "err", "kennwort")
 		return
 	}
-	if res, err := h.totpCheckAt(r, u.ID, r.PostFormValue("code"), ""); err != nil || !res.OK {
+	res, err := h.totpCheckAt(r, u.ID, r.PostFormValue("code"), "")
+	if err != nil || !res.OK {
 		twoFactorBack(w, r, "err", "code")
 		return
 	}
-	switch err := h.disableOwnTOTP(r.Context(), u.ID); {
+	err = h.disableOwnTOTP(r.Context(), u.ID)
+	if err != nil && res.Backup {
+		h.twoFactorKeepSession(w, r, u.ID, s)
+	}
+	switch {
 	case errors.Is(err, errLastTOTPAdmin):
 		twoFactorBack(w, r, "err", "letzter")
 		return
@@ -406,13 +412,7 @@ func (h *Handler) TwoFactorDisable(w http.ResponseWriter, r *http.Request) {
 	h.twoFactorForgetCaches(u.ID)
 	tfaLimit(r.Context(), u.ID)
 	s.mfa = false
-	// die neue Anmeldung dieser Person muss gelten (ResetTwoFactor setzt die Grenze eine Sekunde voraus)
-	if _, err := h.db.Exec(r.Context(), `UPDATE users SET tokens_valid_after = date_trunc('second', now()) WHERE id = $1::uuid`, u.ID); err != nil {
-		componentLog("auth").Error().Err(err).Msg("zwei-faktor: sitzung behalten")
-	}
-	if fresh, err := h.loadAccount(r.Context(), u.ID); err == nil && fresh != nil {
-		h.reissueSession(w, r, fresh, s)
-	}
+	h.twoFactorKeepSession(w, r, u.ID, s)
 	twoFactorBack(w, r, "msg", "aus")
 }
 
@@ -463,12 +463,16 @@ func (h *Handler) TwoFactorCodes(w http.ResponseWriter, r *http.Request) {
 		twoFactorBack(w, r, "err", "kennwort")
 		return
 	}
-	if res, err := h.totpCheckAt(r, u.ID, r.PostFormValue("code"), ""); err != nil || !res.OK {
+	res, err := h.totpCheckAt(r, u.ID, r.PostFormValue("code"), "")
+	if err != nil || !res.OK {
 		twoFactorBack(w, r, "err", "code")
 		return
 	}
+	if res.Backup { // der Ersatzcode hat alle Anmeldungen beendet
+		h.twoFactorKeepSession(w, r, u.ID, s)
+	}
 	var codes []string
-	err := pgx.BeginFunc(r.Context(), h.db, func(tx pgx.Tx) (err error) {
+	err = pgx.BeginFunc(r.Context(), h.db, func(tx pgx.Tx) (err error) {
 		codes, err = totpReplaceCodes(r.Context(), tx, u.ID)
 		return err
 	})

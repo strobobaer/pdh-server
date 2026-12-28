@@ -49,7 +49,8 @@ func passkeyRemember(w http.ResponseWriter, r *http.Request) {
 }
 
 // passkeyDue: Anmeldung fällig in der installierten Website auf einem Gerät mit Passkey – dann öffnet statt des
-// Leitstands die Anmeldeseite, und die fragt gleich nach dem Passkey. Nur ganze Seiten, keine Abfragen im Hintergrund.
+// Leitstands die Anmeldeseite, und die fragt gleich nach dem Passkey. Gibt es unter der Adresse keinen mehr, bleibt es
+// beim Leitstand. Nur ganze Seiten, keine Abfragen im Hintergrund.
 func (h *Handler) passkeyDue(r *http.Request) bool {
 	for _, name := range []string{pwaCookie, passkeyKnown} {
 		if c, err := r.Cookie(name); err != nil || c.Value != "1" {
@@ -59,8 +60,8 @@ func (h *Handler) passkeyDue(r *http.Request) bool {
 	if r.Method != http.MethodGet || r.URL.Path == "/logout" || r.Header.Get("Sec-Fetch-Dest") != "document" {
 		return false
 	}
-	_, ok := h.passkeyRPFor(r)
-	return ok
+	rp, ok := h.passkeyRPFor(r)
+	return ok && h.passkeyExists(r.Context(), "", rp.ID)
 }
 
 func passkeyBind(v string) string { return hex.EncodeToString(passkeyHash("browser/" + v)) }
@@ -196,6 +197,9 @@ func (h *Handler) passkeyCheck(r *http.Request, want *users.User) (v passkeyVerd
 		}
 		// Konto und Regeln vor der Transaktion lesen, auswerten erst nach der Unterschrift
 		u, err := h.loadAccount(ctx, uid.String())
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return skip, err // Störung der Datenbank: kein Fehlversuch
+		}
 		if err != nil || u == nil {
 			v.why = "konto unbekannt"
 			return totpResult{}, nil

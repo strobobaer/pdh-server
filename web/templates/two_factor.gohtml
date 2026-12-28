@@ -89,7 +89,7 @@
       <label>{{t "Code"}}<input class="form-input" name="code" required maxlength="20" autocomplete="one-time-code"></label>
       <button class="btn btn-primary" type="submit">{{t "Passkey einrichten"}}</button>
     </form>
-    <p class="tfa-note">{{t "Nimm den Code aus der App: Ein Ersatzcode entfernt alle Passkeys."}}</p>
+    <p class="tfa-note">{{t "Nimm den Code aus der App. Ein Ersatzcode geht hier nicht."}}</p>
     {{else}}
     <p class="tfa-note">{{if .PasskeyAddrs}}{{t "Unter dieser Adresse gehen Passkeys nicht. Öffne das PDH unter:"}} {{range $i, $a := .PasskeyAddrs}}{{if $i}}, {{end}}<a href="{{$a}}/zwei-faktor">{{$a}}</a>{{end}}{{else}}{{t "Passkeys brauchen eine öffentliche Adresse mit https und einem Namen. Die IT trägt sie in den Server-Einstellungen ein."}}{{end}}</p>
     {{end}}

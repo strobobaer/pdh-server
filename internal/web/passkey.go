@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -116,8 +117,18 @@ func newPasskeyUser(u *users.User) (*passkeyUser, error) {
 // ── Herausforderung ──────────────────────────────────────────
 
 // passkeyState: unterschriebener Stand zwischen Frage und Antwort. Bind bindet ihn an den Browser (Anmelden: Cookie)
-// bzw. an die Sitzung (Einrichten); Sub ist beim Einrichten die Person.
-type passkeyState struct{ Use, Challenge, RP, Bind, Sub string }
+// bzw. an die Sitzung (Einrichten); Sub und Epoch sind beim Einrichten die
+// Person und ihre Grenze der Anmeldungen (passkeyEpoch).
+type passkeyState struct{ Use, Challenge, RP, Bind, Sub, Epoch string }
+
+// passkeyEpoch: Grenze der Anmeldungen als Kennung. Ersatzcode, Zurücksetzen und Abschalten rücken sie weiter
+// (endSessionsSQL) – eine vorher begonnene Einrichtung passt dann nicht mehr.
+func passkeyEpoch(u *users.User) string {
+	if u.TokensValidAfter == nil {
+		return "-"
+	}
+	return strconv.FormatInt(u.TokensValidAfter.Unix(), 10)
+}
 
 const (
 	passkeyUseLogin = "anmelden"
@@ -128,7 +139,7 @@ func (h *Handler) passkeyKey() []byte { return append(h.twoFAKey(), "/passkey"..
 
 func (h *Handler) passkeySeal(s passkeyState) (string, error) {
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"use": s.Use, "ch": s.Challenge, "rp": s.RP, "bind": s.Bind,
-		"sub": s.Sub, "exp": time.Now().Add(passkeyTTL).Unix()}).SignedString(h.passkeyKey())
+		"sub": s.Sub, "ep": s.Epoch, "exp": time.Now().Add(passkeyTTL).Unix()}).SignedString(h.passkeyKey())
 }
 
 // passkeyOpen: nur ein Stand für denselben Zweck, dieselbe Adresse, dieselbe Bindung und Person.
@@ -144,7 +155,8 @@ func (h *Handler) passkeyOpen(raw string, want passkeyState) (string, error) {
 	}
 	c, _ := t.Claims.(jwt.MapClaims)
 	str := func(k string) string { v, _ := c[k].(string); return v }
-	if want.Bind == "" || str("use") != want.Use || str("rp") != want.RP || str("bind") != want.Bind || str("sub") != want.Sub || str("ch") == "" {
+	if want.Bind == "" || str("use") != want.Use || str("rp") != want.RP || str("bind") != want.Bind || str("sub") != want.Sub ||
+		str("ep") != want.Epoch || str("ch") == "" {
 		return "", errPasskeyStale
 	}
 	return str("ch"), nil
@@ -238,12 +250,21 @@ func (h *Handler) passkeyDescriptors(ctx context.Context, uid, rpID string) ([]p
 	})
 }
 
-// passkeyStore legt den Passkey an – nur mit eingerichtetem Code (user_totp bleibt bis zum Ende gesperrt).
-func (h *Handler) passkeyStore(ctx context.Context, uid, rpID, name string, c *webauthn.Credential) error {
+// passkeyStore legt den Passkey an – nur mit eingerichtetem Code (user_totp bleibt bis zum Ende gesperrt) und nur, wenn
+// seit dem Laden von u niemand zurückgesetzt oder einen Ersatzcode benutzt hat (beide sperren user_totp ebenso).
+func (h *Handler) passkeyStore(ctx context.Context, u *users.User, rpID, name string, c *webauthn.Credential) error {
+	uid := u.ID
 	return pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
 		var n int
 		if err := tx.QueryRow(ctx, `SELECT 1 FROM user_totp WHERE user_id = $1::uuid AND confirmed_at IS NOT NULL FOR UPDATE`, uid).Scan(&n); err != nil {
 			return err
+		}
+		cur := users.User{}
+		if err := tx.QueryRow(ctx, `SELECT tokens_valid_after FROM users WHERE id = $1::uuid`, uid).Scan(&cur.TokensValidAfter); err != nil {
+			return err
+		}
+		if passkeyEpoch(&cur) != passkeyEpoch(u) {
+			return errPasskeyStale
 		}
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM user_passkeys WHERE user_id = $1::uuid`, uid).Scan(&n); err != nil {
 			return err

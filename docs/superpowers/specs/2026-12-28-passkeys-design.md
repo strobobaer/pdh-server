@@ -21,7 +21,7 @@ Stand 28.12.2026. Umfang vom Anwender bestätigt. Baut auf `2026-12-28-zwei-fakt
 | Nachweis beim Einrichten | Kennwort (oder eben erst SSO) **und** Code, wie bei „Neue Ersatzcodes“ | Eine liegen gelassene Sitzung legt keinen Zugang an |
 | Nachweis beim Entfernen | Kennwort **oder** Code | nimmt nur Zugang weg; muss auch ohne Telefon gehen |
 | Entfernen | beendet alle anderen Anmeldungen der Person | Hauptfall ist ein verlorenes Gerät |
-| „Ersatzcodes entfernen Passkeys“ | Wer einen Ersatzcode **benutzt**, verliert alle Passkeys, mit Nachricht. Neue Ersatzcodes erzeugen entfernt nichts | Ersatzcode heißt: Telefon fehlt. **Auslegung, bitte bestätigen** |
+| „Ersatzcodes entfernen Passkeys“ | Wer einen Ersatzcode **benutzt**, verliert alle Passkeys, mit Nachricht, und alle anderen Anmeldungen enden. Beim Einrichten eines Passkeys gilt er nicht. Neue Ersatzcodes erzeugen entfernt nichts | Ersatzcode heißt: Telefon fehlt. **Auslegung, bitte bestätigen** |
 | Höchstzahl | 10 je Person | Übersicht |
 | „Nur SSO“ | Passkey gilt nur für die Ausnahmen, wie das Kennwort | sonst wäre die Regel umgangen |
 | Pflichtwechsel des Kennworts | wie nach dem Code | gleichwertig |
