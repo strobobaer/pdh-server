@@ -1,6 +1,6 @@
 # SSH im Verbund (Kurzentwurf, 28.12.2026)
 
-Zur Bestätigung durch den Anwender, noch nichts gebaut. Stand: `main` 0.82.482, am Code gelesen, nicht an
+**Status: bestätigt 28.12.2026**, noch nichts gebaut. Stand: `main` 0.82.482, am Code gelesen, nicht an
 einem Verbund ausprobiert. Führt „Paket 2 Verbund“ aus `2026-12-16-ssh-cloudflare-design.md` aus und
 **berichtigt dessen Abschnitt 5** (siehe unten).
 
@@ -31,16 +31,17 @@ gespiegelten Verbund startet `pdh-ha` den Tunnel aber **nur am aktiven Server** 
    den echten Fall.
 3. **Laufende Sitzungen:** Mit dem Tunnel endet jede SSH-Sitzung darüber. Das Browser-Terminal schließt mit
    klarer Meldung. Sitzungen lassen sich nicht auf den anderen Server mitnehmen.
-4. **Offener Zugang:** Frist und Zustand stehen in der Datenbank und wären nach dem Tausch da; der
-   SSH-Port des anderen Servers kann aber abweichen.
+4. **Offener Zugang:** Tunnel-Ziel, DNS-Name und Access-Anwendung liegen **bei Cloudflare**, nicht am Server. Sie
+   überleben also auch den Ausfall: Sobald der neue aktive Server den Tunnel startet, führte derselbe Name
+   zu **ihm**, obwohl ihn niemand dafür freigeschaltet hat.
 
 **Kein Problem:** SFTP. Schlüssel und Fingerabdruck der Gegenstelle liegen in der Datenbank. Nur eine Firewall
 der Gegenstelle muss beide Server zulassen.
 
 ## 3. Ziel und Umfang
 
-Im Verbund funktioniert der SSH-Zugang wie am Einzelserver, auch nach einem Rollentausch, und
-Entziehen wirkt sicher an **beiden** Servern.
+Ein Schlüssel gilt an beiden Servern und lässt sich an **beiden** sicher entziehen. Der Zugang über
+Cloudflare führt nur zum aktiven Server, ist höchstens 24 Stunden offen und **endet mit jedem Rollentausch**.
 
 **Nicht dabei:** Sitzungen übernehmen, private Schlüssel speichern, Host-Schlüssel zwischen den Servern
 kopieren, SSH-Zugriff auf andere Geräte, Zugang zum Zeugen, Änderungen am SSH-Dienst.
@@ -55,30 +56,58 @@ kopieren, SSH-Zugriff auf andere Geräte, Zugang zum Zeugen, Änderungen am SSH-
 - **Host-Schlüssel anzeigen, nicht teilen:** Die Karte zeigt die öffentlichen Host-Schlüssel **beider** Server
   als fertige Zeilen für `known_hosts`. SSH erlaubt mehrere je Name; die Warnung bleibt aus und
   erscheint nur noch, wenn wirklich etwas nicht stimmt.
-- **Zugang über Cloudflare:** ein Name, immer der aktive Server. Nach einem Tausch prüft der neue aktive
-  Server Port, SSH-Dienst und Access. Stimmt etwas nicht, schließt er den Zugang und meldet es.
+- **Zugang über Cloudflare:** ein Name, nur der aktive Server, im Verbund höchstens 24 Stunden („bis ich
+  ausschalte“ entfällt dort).
 - **Ehrliche Texte:** „Am anderen Server eingetragen, hier noch nicht“ statt „von Hand entfernt“.
+
+### Offener Zugang beim Rollentausch: immer schließen
+
+„Schließen“ heißt wie heute: Tunnel-Ziel, DNS-Name und die vom PDH angelegte Access-Anwendung bei Cloudflare
+entfernen. Danach ist neu freizuschalten, mit Recht und Kennwort.
+
+**Eine Freischaltung gehört zu einem Server und einer Amtszeit.** Beim Freischalten merkt sich das PDH beides; die
+Amtszeit zählt `pdh-ha` bei jeder Übernahme hoch. Passt eines nicht mehr, ist die Freischaltung ungültig, auch wenn
+die Rolle später zum ersten Server zurückkehrt oder die Frist noch liefe.
+
+| Fall | Was geschieht |
+|---|---|
+| **Geplanter Tausch, Verbund-Update** | Der aktive Server schließt, **bevor** er die Rolle abgibt. Gelingt das nicht (Cloudflare nicht erreichbar), wird der Tausch nicht aufgehalten; der neue Server schließt. |
+| **Harter Ausfall** | Der neue aktive Server schließt bei der Übernahme, möglichst vor dem Start des Tunnels, nicht erst beim nächsten 5-Minuten-Lauf. |
+| **Datenbank hinkte beim Ausfall nach** | Er verlässt sich nicht auf seine Datenbank, sondern sieht auch **bei Cloudflare** nach und entfernt, was das PDH dort als SSH-Zugang angelegt hat (Kennzeichen „PDH: SSH“). Fremde Einträge bleiben. |
+| **Cloudflare antwortet nicht** | Der Zugang gilt als „**wird noch geschlossen**“, nie als offen. Wiederholung jede Minute mit Warnung; bis zum Erfolg ist kein neues Freischalten möglich. Der Tunnel startet trotzdem, sonst wäre auch das PDH selbst von außen weg. |
+| **Alter Server kommt zurück** | Er kommt als passiver Server ohne Tunnel zurück und gleicht seine Datenbank mit dem aktiven ab. Ein alter Stand „offen“ bewirkt nichts: Hintergrundläufe dürfen **nur schließen**, nie öffnen oder etwas bei Cloudflare neu anlegen. |
+| **Alter Server wird wieder aktiv** | Neue Amtszeit, also ungültig: Auch er schließt zuerst. |
+
+Laufende SSH-Sitzungen enden beim Tausch ohnehin mit dem Tunnel. Ein Neustart des aktiven Servers **ohne**
+Rollentausch ändert nichts; der Zugang läuft bis zu seiner Frist.
 
 ## 5. Bedienung (neuer Rahmen)
 
 Server-Einstellungen → Cloudflare-Tunnel → Karte „SSH-Zugang“. Statt der Sperre „im Verbund später“:
 je Server eine Zeile mit Rolle, SSH-Dienst, Schlüssel (eingetragen / steht noch aus / entfernt) und
-Host-Fingerabdruck. Vor einem Rollentausch oder Verbund-Update steht der Hinweis, dass SSH-Sitzungen
-abbrechen, samt den gerade offenen Browser-Terminals; echte SSH-Sitzungen kennt das PDH nicht. Tipp im
-Handbuch: lange Arbeiten in `tmux` starten, dann laufen sie auf dem Server weiter.
+Host-Fingerabdruck. Beim Freischalten steht dabei: „Endet bei jedem Rollentausch, spätestens um …“.
+
+Vor einem Rollentausch oder Verbund-Update steht der Hinweis: „Der SSH-Zugang über Cloudflare wird geschlossen und
+ist danach neu freizuschalten“, samt den gerade offenen Browser-Terminals; echte SSH-Sitzungen kennt das PDH
+nicht. Danach zeigt die Karte „geschlossen wegen Rollentausch am … um …“, und wer freigeschaltet hatte,
+bekommt eine Meldung. Tipp im Handbuch: lange Arbeiten in `tmux` starten, dann laufen sie auf dem Server
+weiter; nach dem Schließen erreicht man sie im Firmennetz oder, wenn dieser Server wieder aktiv ist, nach
+neuem Freischalten.
 
 ## 6. Rechte, Sicherheit, Widget
 
 - **Kein neues Recht.** Schalten: `system.ssh` und „Cloudflare verwalten“; Schlüssel zusätzlich
   `services.terminal`; alles nur „überall“ und mit Kennwort. Abteilungen gibt es hier nicht, der Zugang
   betrifft den ganzen Server.
-- Access bleibt Pflicht, nur eingetragene E-Mail-Adressen, Frist wie bisher.
+- Access bleibt Pflicht, nur eingetragene E-Mail-Adressen. Die Höchstfrist von 24 Stunden prüft der Server, nicht
+  nur die Auswahlliste; ein vor dem Einrichten des Verbunds unbegrenzt geöffneter Zugang wird geschlossen.
+- **Im Zweifel zu:** Ist Rolle oder Amtszeit nicht sicher bekannt, wird nicht freigeschaltet.
 - Aufträge an den Partner nur vom aktiven Server, an die laufende Rolle gebunden und nur einmal gültig.
   Der Partner prüft den Schlüssel erneut wie heute der Agent und ändert nur Zeilen, die das PDH angelegt hat.
 - **Entziehen hat Vorrang:** Solange ein Schlüssel am Partner noch steht, bleibt eine Warnung sichtbar.
   Eine nachgeholte Eintragung darf ein späteres Entfernen nie rückgängig machen.
 - Jede Änderung steht im Verlauf mit Person, Zeit und Server und geht als Meldung an die Berechtigten.
-- **Widget** „Server-Zugänge“: SSH offen bis …, Schlüsselstand je Server, letzte Terminal-Sitzungen; nur für
+- **Widget** „Server-Zugänge“: SSH offen bis … / wird noch geschlossen / geschlossen wegen Rollentausch, Schlüsselstand je Server, letzte Terminal-Sitzungen; nur für
   Personen, die auch die Karte sehen.
 
 ## 7. Datenmodell (grob)
@@ -86,16 +115,22 @@ Handbuch: lange Arbeiten in `tmux` starten, dann laufen sie auf dem Server weite
 Kleine Tabelle `ssh_key_nodes` (Server, Fingerabdruck, Soll, Ist, Zeit) statt des einen gemerkten Werts;
 öffentliche Host-Schlüssel je Server aus dem Lebenszeichen von `pdh-ha`. Nie private Schlüssel.
 
+Zur Freischaltung (heute `ssh.cf.*` in `app_settings`) kommen: Server, Amtszeit, „wird noch geschlossen seit“ und
+der Grund des letzten Schließens.
+
 ## 8. Etappen
 
-1. **Ehrlicher Stand:** richtige Texte, Host-Schlüssel beider Server, Hinweis vor dem Rollentausch.
+1. **Ehrlicher Stand:** richtige Texte, Host-Schlüssel beider Server, Hinweis auf abbrechende Sitzungen vor dem
+   Rollentausch. Die Sperre im Verbund bleibt.
 2. **Schlüssel an beiden Servern** eintragen und entfernen, mit Nachholen; Widget.
-3. **SSH über Cloudflare im Verbund** freigeben.
-4. Nur auf Wunsch: gezielter Zugang zum passiven Server (Frage 3).
+3. **Schließen beim Rollentausch:** Bindung an Server und Amtszeit, Schließen vor dem Abgeben und bei der
+   Übernahme, Nachsehen bei Cloudflare, Wiederholen, Meldung.
+4. **SSH über Cloudflare im Verbund freigeben**, höchstens 24 Stunden. Erst wenn Etappe 3 geprüft ist.
 
-Prüfung im Labor-Verbund mit Attrappe für Cloudflare: Tausch bei offenem Zugang, Partner aus,
-Entfernen während der Partner aus ist. Danach Probe am echten Cloudflare-Konto; sie steht auch für den
-Einzelserver noch aus und sollte **vor** Etappe 3 erfolgen.
+Prüfung im Labor-Verbund mit Attrappe für Cloudflare, je Zeile der Tabelle in Abschnitt 4 ein Fall. Besonders:
+aktiven Server hart ausschalten, später wieder einschalten und zurücktauschen – der Zugang bleibt zu. Dazu
+Schlüssel entfernen, während der Partner aus ist. Danach Probe am echten Cloudflare-Konto; sie steht auch für
+den Einzelserver noch aus und sollte **vor** Etappe 4 erfolgen.
 
 ## 9. Risiken
 
@@ -103,26 +138,20 @@ Einzelserver noch aus und sollte **vor** Etappe 3 erfolgen.
   er weiter ab Werk nur für Verbindungen über den Tunnel, nicht direkt aus dem Netz.
 - **Partner dauerhaft weg:** Ein entfernter Schlüssel steht dort weiter, bis der Server zurückkommt. Die Karte
   nennt den Befehl zum Löschen von Hand.
+- **Lücke nach einem Ausfall:** Antwortet Cloudflare dem neuen Server beim Aufräumen nicht, der Tunnel steht aber,
+  ist der Name kurz weiter erreichbar. In dieser Zeit schützt Access (nur eingetragene Adressen) und die
+  SSH-Anmeldung selbst. Die Karte sagt das offen und nennt den Weg, den Zugang im Cloudflare-Konto zu schließen.
+- **Update aus der Ferne:** Wer ein Verbund-Update über diesen SSH-Zugang verfolgt, verliert ihn dabei. Das PDH im
+  Browser bleibt der Weg, um neu freizuschalten.
 - **Beide Server gestört:** Dann läuft auch die Frist nicht. Es bleibt der Schutz durch Access; der Zugang ist
   im Cloudflare-Konto zu schließen. SSH über Cloudflare ist kein Ersatz für den Zugang vor Ort.
 - **Verschiedene Versionen** während eines Updates: Kennt der Partner den Auftrag nicht, bleibt er offen.
 
-## 10. Offene Fragen
+## 10. Antworten des Anwenders (28.12.2026)
 
-**1. Soll ein Schlüssel an beiden Servern gelten?**
-- a) Ja, Eintragen und Entfernen immer an beiden **(Empfehlung)**
-- b) Je Schlüssel wählbar: dieser Server oder beide
-- c) Nein, wie heute je Server von Hand, nur mit richtigen Texten
-
-**2. Was geschieht mit einem offenen Cloudflare-Zugang bei einem Rollentausch?**
-- a) Er bleibt bis zur ursprünglichen Frist offen, der neue Server prüft ihn und meldet es **(Empfehlung)**
-- b) Er wird immer geschlossen und muss neu freigeschaltet werden
-- c) Bei geplantem Tausch bleibt er offen, bei einem Ausfall wird er geschlossen
-
-**3. Soll auch der passive Server über Cloudflare erreichbar sein?**
-- a) Nein, nur der aktive; den passiven erreicht man im Firmennetz oder über VPN **(Empfehlung)**
-- b) Ja, mit eigenem Tunnel und Namen je Server (eigenes, größeres Paket)
-
-**4. Soll „bis ich ausschalte“ im Verbund erlaubt sein?**
-- a) Nein, im Verbund höchstens 24 Stunden **(Empfehlung)**
-- b) Ja, wie am Einzelserver mit zweiter Bestätigung
+1. **Schlüssel:** gilt immer an beiden Servern, Eintragen und Entfernen ebenso (1a → Abschnitt 4).
+2. **Offener Zugang beim Rollentausch:** wird **immer geschlossen** und muss neu freigeschaltet werden (2b,
+   abweichend von der Empfehlung → Abschnitte 4 bis 9, Etappe 3).
+3. **Passiver Server:** über Cloudflare nicht erreichbar, nur im Firmennetz oder über VPN (3a). Ein eigener
+   Tunnel je Server entfällt.
+4. **Dauer:** im Verbund höchstens 24 Stunden (4a → Abschnitte 4 und 6).

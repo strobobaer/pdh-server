@@ -1,6 +1,6 @@
 # Rechtskataster (Kurzentwurf, 28.12.2026)
 
-Zur Bestätigung durch den Anwender, noch nichts gebaut. Stand: `main` 0.82.482. Versions- und
+**Status: bestätigt 28.12.2026**, noch nichts gebaut. Stand: `main` 0.82.482. Versions- und
 Migrationsnummern werden beim Bau vergeben. **Keine Rechtsberatung:** Das PDH ordnet und erinnert.
 Ob eine Vorschrift gilt und welche Frist richtig ist, entscheidet der Betrieb.
 
@@ -43,7 +43,10 @@ Die Seite „Rechtsquellen“ heißt künftig **„Rechtskataster“** (Adresse 
 - **An Anlagen:** „Auf Anlagen anwenden“ zeigt eine Liste zum Ankreuzen und legt nach Bestätigung
   gewöhnliche Prüfpflichten an. Frist, Erinnerung, Auftrag und Nachweis laufen wie heute. Vorhandene
   Prüfpflichten lassen sich zuordnen; der alte Text „Grundlage“ bleibt stehen.
-- **Betrieblich:** Pflicht mit eigener Frist und „Erledigt“ samt Datei, ohne Umweg über eine Anlage.
+- **Mitgelieferte Pflichten** kommen als Vorschlag mit Quelle (Gesetz, §, Link, Stand), nur zu den schon
+  gelieferten Vorschriften. Jeder wird einzeln übernommen oder verworfen; ein „Alle übernehmen“ gibt es
+  nicht. Verworfenes kommt nicht wieder. Ohne Bestätigung entsteht keine Pflicht und keine Frist.
+- **Betrieblich** (Etappe 3): Pflicht mit eigener Frist und „Erledigt“ samt Datei, ohne Umweg über eine Anlage.
 - **Menüband:** Neue Vorschrift, Neue Pflicht, Anwenden, Geprüft, Drucken/CSV (Kataster mit Stand).
 - **An der Anlage** wird aus „Grundlage“ eine Auswahl mit „+“; Freitext bleibt möglich.
 
@@ -59,7 +62,9 @@ geändert durch Art. 27 G v. 18.12.2025 I Nr. 347; abgerufen am 28.12.2026.
 
 - Es bleiben `legal.view`, `legal.edit`, `legal.admin`; **kein neues Recht**. Die Vorschriften gelten für
   das ganze Unternehmen, geändert wird nur mit dem Recht „überall“.
-- Offene Festlegung vom 14.12.2026: Bearbeiten soll, wer Prüfpflichten pflegt. Heute folgt `legal.edit` dem
+- **Bestätigen genügt durch eine Person** mit `legal.edit`: „Gilt für uns“, Vorschläge und Änderungen. Wer
+  bestätigt hat und wann, steht im Verlauf. Kein Vier-Augen-Prinzip.
+- Festlegung vom 14.12.2026: Bearbeiten soll, wer Prüfpflichten pflegt. Heute folgt `legal.edit` dem
   Recht für Dokumente (`ms.edit`, Migration 283). Eine Migration gibt es zusätzlich allen, die
   `infrastructure.obligations` **überall** haben; niemand verliert etwas.
 - Eine betriebliche Pflicht kann eine Abteilung haben. Dann sehen und erledigen sie nur Personen mit
@@ -84,12 +89,13 @@ bewertete Vorschriften; dieselbe Sicht wie die Seite. „Fällige Prüfpflichten
 
 ## 7. Etappen
 
+0. **Vorab: Startbestand Maschinen** als kleines Paket in der heutigen Seite „Rechtsquellen“, unabhängig vom
+   Rest und vor dem 20.01.2027: Maschinenrichtlinie 2006/42/EG und Maschinenverordnung (EU) 2023/1230 mit
+   deutschem Durchführungsgesetz. Bauplan mit Quellen: `../plans/2026-12-28-maschinenverordnung.md`.
 1. Vorschriften: Baum, Gruppen, „Gilt für uns“, Kurzfassung, gültig von/bis, Druck und CSV.
-2. Pflichten an Anlagen: Verknüpfung, „Auf Anlagen anwenden“, Hinweis bei Änderung, Widget.
-3. Betriebliche Pflichten mit Frist, Nachweis und Erinnerung.
-4. Startbestand Maschinen: Maschinenrichtlinie 2006/42/EG und Maschinenverordnung (EU) 2023/1230. Der
-   Wechsel ist für den 20.01.2027 vorgemerkt; Daten, Artikel, Link und Stand vor dem Bau an der amtlichen
-   Quelle prüfen. **Zeitkritisch**, kann vorgezogen werden.
+2. Pflichten an Anlagen: Verknüpfung, „Auf Anlagen anwenden“, mitgelieferte Vorschläge mit Quelle, Hinweis
+   bei Änderung, Widget.
+3. Betriebliche Pflichten (ohne Anlage, z. B. Unterweisung) mit Frist, Nachweis und Erinnerung.
 
 Handbuch-Kapitel „Rechtsquellen“ und Änderungsprotokoll je Etappe.
 
@@ -102,23 +108,10 @@ Handbuch-Kapitel „Rechtsquellen“ und Änderungsprotokoll je Etappe.
 - **Doppelte Prüfpflichten** beim Anwenden: gleiche Titel an der Anlage werden vorher angezeigt.
 - **Veraltete Links:** Die Erinnerung zur Prüfung von Hand ist dafür schon da.
 
-## 9. Offene Fragen
+## 9. Antworten des Anwenders (28.12.2026)
 
-**1. Pflichten ohne Anlage (z. B. Unterweisung) mit aufnehmen?**
-- a) Ja, als eigene Etappe nach den Anlagen **(Empfehlung)**
-- b) Nein, nur Pflichten an Anlagen
-- c) Ja, sofort in der ersten Etappe
-
-**2. Welche Pflichten liefert das PDH mit?**
-- a) Vorschläge mit Quelle für die schon gelieferten Vorschriften, jede einzeln zu bestätigen **(Empfehlung)**
-- b) Keine, der Betrieb trägt alles selbst ein
-- c) Nur für Gesetze und Verordnungen, nicht für DGUV und Technische Regeln
-
-**3. Wer bestätigt „Gilt für uns“ und Änderungen?**
-- a) Eine Person mit Bearbeitungsrecht genügt **(Empfehlung)**
-- b) Zwei Personen (Vier-Augen-Prinzip)
-- c) Nur der Bereichsadministrator
-
-**4. Den Startbestand Maschinen wegen des 20.01.2027 vorziehen?**
-- a) Ja, als kleines Paket in die heutige Seite, unabhängig vom Rest **(Empfehlung)**
-- b) Nein, zusammen mit dem Kataster
+1. **Pflichten ohne Anlage:** ja, als eigene Etappe nach den Anlagen (1a → Etappe 3).
+2. **Mitgelieferte Pflichten:** Vorschläge mit Quelle für die schon gelieferten Vorschriften, jede einzeln zu
+   bestätigen (2a → Abschnitt 3, Etappe 2).
+3. **Bestätigen:** eine Person mit Bearbeitungsrecht genügt (3a → Abschnitt 4).
+4. **Startbestand Maschinen:** wird wegen des 20.01.2027 vorgezogen (4a → Etappe 0).

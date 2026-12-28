@@ -1,6 +1,6 @@
 # ESPPDH-Vorlagen für Messaufgaben (Kurzentwurf, 28.12.2026)
 
-Zur Bestätigung durch den Anwender, noch nichts gebaut. Stand: `main` 0.82.482. Versions- und
+**Status: bestätigt 28.12.2026**, noch nichts gebaut. Stand: `main` 0.82.482. Versions- und
 Migrationsnummern werden beim Bau vergeben. Baut auf `2026-11-18-esppdh-design.md` und
 `2026-11-21-esppdh-sensoren-webserver-design.md` auf.
 
@@ -51,11 +51,15 @@ Programmtext auf dem Gerät (`lambda`), Ersatz für ein kalibriertes Messmittel.
 Auf der Seite ESPPDH im Menüband: **„Aus Vorlage“** neben „Neues Gerät“. Der Assistent hat fünf Schritte:
 
 1. **Aufgabe** wählen (Kacheln mit Skizze, was gemessen wird und was man braucht).
-2. **Gerät:** Name, Anlage, Platine, Netz. Unpassende Platinen sind grau, mit Grund.
+2. **Gerät:** Name, Anlage, Anschluss, Platine. Vorgeschlagen wird je nach Anschluss: **ESP32 DevKit bei WLAN,
+   Olimex ESP32-POE bei Kabel**; änderbar. Unpassende Platinen sind grau, mit Grund.
 3. **Angaben:** nur, was die Vorlage fragt, z. B. Impulse je kWh, Zangentyp, Sollstärke, Toleranz.
 4. **Prüfen:** Übersicht mit Pins, Anschlussbild, Einkaufsliste (druckbar) und allem, was angelegt wird.
 5. **Anlegen und in Betrieb nehmen:** bauen, aufspielen, dann eine Checkliste: Gerät meldet sich, Wert
    kommt an, Wert plausibel, falls nötig **Kalibrieren** mit bekanntem Maß (Datum, Person, Abweichung).
+
+**Grenzwerte:** Liegt ein Wert außerhalb, zeigen Gerät, Anlage und Widget das mit der Ampel. Eine **Meldung**
+lässt sich je Gerät zuschalten, ab Werk ist sie aus. Ein Ticket entsteht nie von selbst.
 
 Danach ist es ein gewöhnliches Gerät, das man frei ändern kann. Ändert sich die Vorlage, bleibt es, wie
 es ist; die Seite zeigt höchstens „neuere Fassung der Vorlage vorhanden“.
@@ -72,8 +76,9 @@ brauchen später eine Auslösung am Gerät.
 - Gerät aus Vorlage: `esppdh.edit` in der Abteilung der Anlage (`hasPermRec`), wie heute. Zuordnung, Formel
   und Messstelle legt der Assistent nur an, wenn die Person das jeweilige Recht hat; sonst steht dort,
   was fehlt und wer es ergänzen kann.
-- Eigene Vorlagen (Etappe 4): neues Recht `esppdh.templates` („Vorlagen anlegen und freigeben“), eingeordnet
-  unter `esppdh.view`; die Migration gibt es den Rollen, die `esppdh.admin` haben.
+- Eigene Vorlagen (Etappe 4) nur mit dem neuen Recht `esppdh.templates` („Vorlagen anlegen und freigeben“), eingeordnet
+  unter `esppdh.view`; die Migration gibt es den Rollen, die `esppdh.admin` haben. Wer nur Geräte anlegen darf, nutzt die Vorlagen,
+  ändert sie aber nicht.
 - Werte sehen wie heute mit `esppdh.values` und Sicht auf die Anlage.
 
 ## 6. Widget
@@ -84,14 +89,15 @@ meldet sich nicht). Sicht und Abteilungsgrenze wie auf der Seite; ohne `esppdh.v
 ## 7. Datenmodell (grob)
 
 - Mitgelieferte Vorlagen liegen als geprüfte Dateien im Programm, mit Schlüssel und Fassung.
-- `esppdh_devices`: Vorlagenschlüssel, Fassung und die Angaben aus Schritt 3.
+- `esppdh_devices`: Vorlagenschlüssel, Fassung, die Angaben aus Schritt 3 und „Meldung bei Grenzwert“ (aus).
 - `esppdh_calibrations` neu: Gerät, Baustein, Sollmaß, Anzeige, Korrektur, Person, Zeit; nur anhängen.
 - `esppdh_templates` erst in Etappe 4: eigene Vorlagen als Daten, geprüft gegen die Bausteinliste.
 - Zuordnungen, Formeln und Messstellen liegen in den vorhandenen Tabellen, mit Verweis auf das Gerät.
 
 ## 8. Etappen
 
-1. Assistent und die ersten Vorlagen mit heutigen Bausteinen, Zuordnung der Werte, Widget.
+1. Assistent und die Vorlagen mit heutigen Bausteinen: Energie, Zähler, Maschine läuft / steht, Stückzahl. Dazu
+   Zuordnung der Werte, Ampel, zuschaltbare Meldung und Widget.
 2. Neue Bausteine: DS18B20, SHT3x/BME280, Analogeingang 4–20 mA; dazu ihre Vorlagen.
 3. Abstandssensor, Kalibrierung, Vorlage Plattenstärke.
 4. Eigene Vorlagen und Vorschläge des Copiloten.
@@ -109,24 +115,10 @@ Mustergeräte in `samples.go`, damit neue ESPHome-Versionen auch die Vorlagen pr
   Staub ab. Vor Etappe 3 an echten Platten messen; ohne brauchbares Ergebnis keine Vorlage.
 - **Fremdeinfluss im Netz:** weiter ein eigener Broker-Zugang je Gerät; Vorlagen enthalten nie Kennwörter.
 
-## 10. Offene Fragen
+## 10. Antworten des Anwenders (28.12.2026)
 
-**1. Womit beginnen?**
-- a) Mit den Aufgaben, die heute schon gehen: Energie, Zähler, Maschine läuft, Stückzahl **(Empfehlung)**
-- b) Zuerst Temperatur und Raumklima
-- c) Zuerst Plattenstärke
-
-**2. Was passiert, wenn ein Wert außerhalb der Grenzen liegt?**
-- a) Nur Anzeige (Ampel, Widget); Meldung je Gerät zuschaltbar **(Empfehlung)**
-- b) Immer eine Nachricht an die zuständige Person
-- c) Zusätzlich selbsttätig ein Ticket
-
-**3. Wer darf später eigene Vorlagen anlegen?**
-- a) Nur Personen mit dem neuen Recht, zuerst die ESPPDH-Bereichsadministratoren **(Empfehlung)**
-- b) Alle, die Geräte anlegen dürfen
-- c) Keine eigenen Vorlagen, nur mitgelieferte
-
-**4. Welche Platine soll die Vorlage vorschlagen?**
-- a) ESP32 DevKit bei WLAN, Olimex ESP32-POE bei Kabel **(Empfehlung)**
-- b) Immer ein Gerät mit Netzwerkkabel
-- c) Kein Vorschlag, der Anwender wählt
+1. **Beginn:** mit dem, was heute schon geht: Energie, Zähler, Maschine läuft, Stückzahl (1a → Etappe 1).
+2. **Wert außerhalb der Grenzen:** Anzeige; Meldung je Gerät zuschaltbar, kein selbsttätiges Ticket
+   (2a → Abschnitt 3).
+3. **Eigene Vorlagen:** nur mit dem neuen Recht, zuerst die ESPPDH-Bereichsadministratoren (3a → Abschnitt 5).
+4. **Platine:** Vorschlag je nach Anschluss, ESP32 DevKit bei WLAN, Olimex ESP32-POE bei Kabel (4a → Abschnitt 3).
