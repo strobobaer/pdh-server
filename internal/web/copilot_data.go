@@ -49,7 +49,7 @@ type copilotData struct {
 	userID string
 	scope  *deptScope
 	can    func(string) bool
-	conn   *copilotConn // Frage von einer Verbindungsseite: zusätzliche Werkzeuge (copilot_mapping.go)
+	conn   *copilotConn   // Frage von einer Verbindungsseite: zusätzliche Werkzeuge (copilot_mapping.go)
 	energy *copilotEnergy // Frage von der Seite „Messstellen“ (energy_copilot.go)
 	// assetRead: Prüfung je Anlage (Fachrecht in der Abteilung der Anlage) für Messwerte
 	// (import_values, asset_overview). Der KI-Zugang (MCP) setzt es; nil = wie bisher.
