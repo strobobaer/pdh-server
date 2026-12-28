@@ -23,7 +23,7 @@ var directorySafeKeys = directoryKeySet(`
 	absences.approve absences.request absences.view_all
 	app.cockpit app.create app.forms app.sensors.view app.use
 	attendance.correct_own attendance.edit attendance.view
-	bereich.anlagen bereich.betriebsmittel bereich.daten bereich.design bereich.dienste bereich.labor bereich.material bereich.messmittel bereich.planung bereich.verwaltung bereich.vorgaenge bereich.wissen
+	bereich.anlagen bereich.betriebsmittel bereich.daten bereich.design bereich.dienste bereich.labor bereich.material bereich.messmittel bereich.planung bereich.verwaltung bereich.vorgaenge bereich.werkzeuge bereich.wissen
 	bm.approve bm.issue bm.order
 	calendar.view
 	categories.manage
@@ -74,6 +74,7 @@ var directorySafeKeys = directoryKeySet(`
 	terminal.selectable terminal.slides.edit terminal.test
 	tickets.edit tickets.planned tickets.reopen tickets.resolve tickets.view
 	timetracking.view_all
+	tooling.change tooling.edit tooling.retire tooling.sharpen tooling.view
 	trainings.manage
 	vpn.use
 	work.board_move
@@ -97,6 +98,7 @@ var directoryProtectedKeys = directoryKeySet(`
 	faults.admin
 	forms.admin
 	gauges.admin
+	tooling.admin
 	infrastructure.admin
 	inventory.admin
 	it.admin

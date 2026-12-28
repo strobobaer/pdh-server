@@ -81,3 +81,6 @@ chamber.go	kein Vorgang	liest zum Bauteil nur Kennung und Nummer des nOK-Tickets
 nok_component.go	kein Vorgang	sperrt Ticketzeilen und sucht die Kennung des erledigten nOK-Tickets zum Vermerk am Bauteil; gibt keinen Titel und keinen Inhalt aus, Bestätigen verlangt das Recht an der Anlage (mayReportNOK)
 construction_assign.go	kein Vorgang	Zuweisen an Anlagen im Bau: liest beim geplanten Wartungstermin nur die Kennungen von Anlage und eingeteilter Person für die Mitgliedsprüfung – keinen Titel, keinen Inhalt
 directory_alive.go	kein Vorgang	sucht nur die Kennung des offenen eigenen Ausfall-Tickets (Vermerk statt zweitem Ticket); das Ticket selbst öffnet /tickets/{id} mit seiner Sicht
+tooling.go	kein Vorgang	Werkzeugarchiv: Recht am Lagerort eines Werkzeugs (toolingStorageOK, Lagerorte liegen nie in einer Anlage im Bau); an Anlagen prüfen hasPermRec und toolingAtInfra (Bau-Sperre)
+tooling_change.go	kein Vorgang	Werkzeugwechsel: Störungen zum Verknüpfen nur der Anlage der Einsatzstelle, jede einzeln über canViewRec gefiltert; die Prüfung liest nur ja/nein
+tooling_detail.go	kein Vorgang	Einsätze eines Werkzeugs: Titel der verknüpften Störung nimmt toolingUsesShown ohne canViewRec weg

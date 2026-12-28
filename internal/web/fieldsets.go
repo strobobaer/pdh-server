@@ -42,6 +42,7 @@ var fieldModules = []fieldModule{
 	{"infrastructure", "Infrastruktur", "infrastructure", "type::text", "Typ", "", ""},
 	{"storage", "Lagerplätze", "storage_nodes", "type::text", "Lagertyp", "inventory.edit", ""},
 	{"business_partner", "Hersteller & Lieferanten", "business_partners", "category", "Kategorie", "directory.edit", "directory.view"},
+	{"tooling", "Werkzeuge", "tooling_items", "(SELECT k.name FROM tooling_kinds k WHERE k.id = kind_id)", "Art", permToolingEdit, permToolingView},
 	{"user", "Benutzer", "users", "role", "Rolle", "system.manage_users", "system.manage_users"},
 }
 

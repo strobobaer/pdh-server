@@ -132,6 +132,9 @@ func recordDeptQuery(refType string) string {
 	} else if refType == gaugeRef {
 		// Messmittel: eigene Abteilung, sonst die von Einsatz- und Aufbewahrungsort (Migration 269)
 		q = `SELECT department_id::text FROM gauge_department WHERE gauge_id = $1::uuid`
+	} else if refType == toolingRef {
+		// Werkzeug: eigene Abteilung, sonst die des Einsatz- bzw. Lagerorts (Migration 548)
+		q = `SELECT department_id::text FROM tooling_department WHERE item_id = $1::uuid`
 	} else if refType == "milestone" {
 		// Meilenstein: die Abteilungen seines Projekts (Anlage und Gruppe)
 		q = `SELECT idp.department_id::text FROM project_milestones m JOIN projects r ON r.id = m.project_id
@@ -173,6 +176,8 @@ func (h *Handler) recordDepartmentsBatch(ctx context.Context, refType string, id
 		q = `SELECT d.id::text, COALESCE(d.department_id, '` + docNoDept + `'::uuid)::text FROM documents d WHERE d.id = ANY($1::uuid[]) AND d.scope <> 'personal'`
 	case gaugeRef:
 		q = `SELECT gauge_id::text, department_id::text FROM gauge_department WHERE gauge_id = ANY($1::uuid[])`
+	case toolingRef:
+		q = `SELECT item_id::text, department_id::text FROM tooling_department WHERE item_id = ANY($1::uuid[])`
 	case partBomRef:
 		q = `SELECT id::text, department_id::text FROM part_boms WHERE id = ANY($1::uuid[]) AND department_id IS NOT NULL`
 	case labOrderRef:
@@ -475,6 +480,7 @@ var areaAdminPerm = map[string]string{
 	esppdhRef:   permESPAdmin,     // ESPPDH: Geräte endgültig löschen
 	appRef:      permAppAdmin,     // PDH-App: Geräte und Anfragen
 	gaugeRef:    permGaugesAdmin,  // Messmittel: endgültig löschen
+	toolingRef:  permToolingAdmin, // Werkzeuge: endgültig löschen
 	labOrderRef: permLabAdmin,     // Labor: Prüfaufträge endgültig löschen
 	labPlanRef:  permLabAdmin,     // Labor: Prüfpläne endgültig löschen
 	docRef:      permFormsAdmin,   // Formulare: Dokumente löschen (im Bereich Design: design.admin, siehe designHas)
@@ -600,6 +606,18 @@ var gateRules = []gateRule{
 	gr(wPost, permGaugesEdit, gaugeRef, false, `^/gauges`+gID+`/(?:edit|retire)$`),
 	gr(wPost, permGaugesCalibrate, gaugeRef, false, `^/gauges`+gID+`/(?:calibrate|ticket)$`),
 	gr(wPost, permGaugesIssue, gaugeRef, false, `^/gauges`+gID+`/(?:issue|return|send|receive)$`),
+	// ── Werkzeugarchiv (tooling*.go): Werkzeug an seiner Abteilung; Ziel-Abteilung, Anlage und Einsatzstelle prüft der
+	// Handler. Arten und Gründe gelten für alle Abteilungen. Zurücknehmen: das Recht hängt am Schritt (Handler) ──
+	gr(wPost, permToolingAdmin, toolingRef, false, `^/werkzeuge`+gID+`/delete$`),
+	gr(wPost, permToolingEdit, toolingRef, false, `^/werkzeuge`+gID+`/edit$`),
+	gr(wPost, permToolingSharpen, toolingRef, false, `^/werkzeuge`+gID+`/(?:geschaerft|lager|stumpf)$`),
+	gr(wPost, permToolingRetire, toolingRef, false, `^/werkzeuge`+gID+`/(?:ausmustern|ablehnen)$`),
+	gr(wPost, permToolingChange, toolingRef, false, `^/werkzeuge`+gID+`/vorschlag$`),
+	gr(wPost, permToolingView, toolingRef, false, `^/werkzeuge`+gID+`/zurueck$`),
+	gr(wPost, permToolingEdit, "", false, `^/werkzeuge(?:/reihe|/stellen(?:`+gID+`)?)?/?$`),
+	gr(wPost, permToolingChange, "", false, `^/werkzeuge/wechsel$`),
+	gr(wPost, permToolingSharpen, "", false, `^/werkzeuge/schaerfen$`),
+	gr(wPost, permToolingEdit, gateEverywhere, false, `^/werkzeuge/(?:arten|gruende)(?:`+gID+`)?$`),
 	// ── Labor (lab*.go): Löschen nur Bereichsadministrator; Anlage und Abteilung beim Anlegen und Ändern prüft der Handler ──
 	gr(wPost, permLabAdmin, labOrderRef, false, `^/lab`+gID+`/delete$`),
 	gr(wPost, permLabAdmin, labPlanRef, false, `^/lab/plans`+gID+`/delete$`),

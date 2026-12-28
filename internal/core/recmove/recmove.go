@@ -347,7 +347,8 @@ func blocked(ctx context.Context, q pgx.Tx, s *source, to string) (string, error
 			checks = append(checks,
 				check{`SELECT 1 FROM faults WHERE id = $1::uuid AND linked_ticket_id IS NOT NULL UNION ALL SELECT 1 FROM tickets WHERE linked_fault_id = $1::uuid`,
 					"Die Störmeldung ist mit einem Ticket verknüpft"},
-				check{`SELECT 1 FROM setup_times WHERE fault_id = $1::uuid`, "Die Störmeldung stammt aus einer Rüstzeit"})
+				check{`SELECT 1 FROM setup_times WHERE fault_id = $1::uuid`, "Die Störmeldung stammt aus einer Rüstzeit"},
+				check{`SELECT 1 FROM tooling_uses WHERE fault_id = $1::uuid`, "Die Störmeldung gehört zu einem Werkzeugwechsel"})
 		}
 		if isRecord(to) {
 			other := map[string]string{KindTicket: "einem anderen Ticket", KindFault: "einer anderen Störmeldung"}[to]

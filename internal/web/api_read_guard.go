@@ -287,6 +287,8 @@ func (h *Handler) apiAttachmentView(req *http.Request, refType, refID string) bo
 		return h.canMSView(req)
 	case refPurchase:
 		return h.hasPermRec(req, permPurchaseView, refPurchase, refID)
+	case toolingRef:
+		return h.toolingCan(req, permToolingView, refID)
 	case "maint_check_item":
 		return h.hasPerm(req, "maintenance.view") || h.hasPerm(req, "maintenance.edit") || h.hasPerm(req, "maintenance.complete")
 	case "help":

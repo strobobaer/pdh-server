@@ -297,6 +297,8 @@ func (h *Handler) apiAttachmentWrite(r *http.Request, refType, refID string) (in
 		ok = true // wer den Vorgang sieht; die Sicht prüft APIDepartmentScope
 	case setupRef:
 		ok = h.setupCan(req, permSetupEdit, refID)
+	case toolingRef: // Foto beim Wechsel oder Dokument in der Akte
+		ok = h.toolingCan(req, permToolingEdit, refID) || h.toolingCan(req, permToolingChange, refID)
 	case "infrastructure":
 		ok = h.canViewInfra(req)
 	case "inventory":

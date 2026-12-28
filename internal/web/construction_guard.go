@@ -216,6 +216,7 @@ var constructionWriteFields = []string{"infrastructure_id", "infra", "infra_ids"
 var constructionWriteFieldsIgnore = map[string]string{"asset_base": "Adresse der Bild-Assets einer Eigenen Folie (Anzeige am Bildschirm), keine Anlage", "bg_asset": "Kennung eines Bildes im Dokumentmodell (Design-Arbeitsplatz), keine Anlage","default_infrastructure_id": "Vorgabe-Anlage eines Postfachs (E-Mail-Eingang, nur mailin.admin überall); der Vorgang aus der Mail entsteht erst später", "measure_infra_id": "Ausgabe am Prüfpunkt (vom Server abgeleitete Anlage des Messpunkts), wird nie eingelesen",
 	"infra_name": "Text", "infrastructure_name": "Text", "infraPath": "Anzeige", "clear_infrastructure": "Ja/Nein",
 	"located_at_from": "Standort beim Öffnen der Stammdaten – nur Vergleich, ob inzwischen geändert (saveAssetLinks), ordnet nichts zu",
+	"last_infra":      "letzter Einsatzort im Merker eines Werkzeugs (core/tooling), kein Eingabefeld",
 	"part_of_shown":   "Kennungen von Verknüpfungen (Gehört zu), keine Anlage",
 	"part_of_keep":    "Kennungen von Verknüpfungen (Gehört zu), keine Anlage",
 	"part_of_add_pos": "Text (Position)",

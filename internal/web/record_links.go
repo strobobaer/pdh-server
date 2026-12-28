@@ -138,6 +138,8 @@ var historyModules = map[string]historyModule{
 	"setup": historyModuleOf("setup", func(h *Handler, r *http.Request, id string) bool {
 		return h.mayViewRecord(r, permSetupView, setupRef, id)
 	}),
+	// Werkzeug: ToolingPage (tooling_detail.go)
+	"tooling": historyModuleOf("tooling", func(h *Handler, r *http.Request, id string) bool { return h.toolingCan(r, permToolingView, id) }),
 	// Benutzer: UserDetailPage (user_detail.go) – eigenes Konto, Benutzerverwaltung oder unterstellte Person
 	"user": historyModuleOf("user", func(h *Handler, r *http.Request, id string) bool {
 		if getUser(r).ID == id || h.canManageUsers(r) {

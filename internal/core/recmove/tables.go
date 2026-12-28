@@ -46,6 +46,7 @@ var fkRefs = []fkRef{
 	{"app_requests", "ticket_id", "gesperrt (App-Anfrage)", DelBlock},
 	{"gauge_calibrations", "ticket_id", "gesperrt (Ticket aus einer Kalibrierung)", DelBlock},
 	{"lab_orders", "ticket_id", "gesperrt (Ticket zu einem Prüfauftrag)", DelBlock},
+	{"tooling_uses", "fault_id", "gesperrt (Störmeldung zu einem Werkzeugwechsel)", DelSetNull},
 	{"infra_nok_tickets", "ticket_id", "gesperrt (nOK-Meldung der Schnellübersicht)", DelBlock},
 	{"asset_reading_tickets", "ticket_id", "gesperrt (Ticket zu einem Anlagenwert)", DelCascade},
 }
