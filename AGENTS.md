@@ -500,6 +500,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Knopf „Sperre aufheben“ auf der Verwaltungsseite (Sperre aus domainctl ohne domainctl lösen) mit 0.82.464 gebaut; offen
     Browserprüfung. Dauerregel: Wer im PDH ein Konto deaktiviert, leert `directory_lock` (Vorrang vor domainctl). Ebenfalls dort
     „Verknüpfung lösen“ für geschützte Konten.
+    **Auftrag (Anwender 28.12.):** domainctl-Issue 28: Kopplung samt Paket 4 als 0.82.467, Bau nach 0.82.464 und 0.82.466 auf `main`;
+    danach als eigener Commit `gofmt -w .` (die Prüfung auf GitHub bricht daran ab), erst wenn kein anderer Zweig offen ist.
 
 22. **Zwei-Faktor-Anmeldung** (Entwurf `2026-12-28-zwei-faktor-design.md`, „gleich bauen“ 28.12.): TOTP (Microsoft Authenticator),
     mindestens ein Administrator Pflicht, ohne 2FA nur Rechte der Stammabteilung (Schalter ab Werk aus), SSO 24 h. Im Bau.
