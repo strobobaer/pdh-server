@@ -508,7 +508,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     **Danach gleich (bestätigt 28.12.):** Passkeys mit Face ID auf iOS (auch Fingerabdruck, Windows Hello): einrichten nach
     Anmeldung mit Code, zählt als zweiter Faktor, Abfrage bei fälliger Neuanmeldung.
 
-23. **Sägenarchiv** (Wunsch 28.12., noch ohne Entwurf): Sägebänder und Sägeblätter je Hersteller; Einsatzort (Anlagenauswahl), Einsatzbeginn und -ende,
+23. **Werkzeugarchiv/Sägenarchiv** (Wunsch 28.12., noch ohne Entwurf, **eigener Bereich**): Sägebänder, Sägeblätter, Forstnerbohrer, Fräser, Zerspaner je Hersteller; Einsatzort (Anlagenauswahl), Einsatzbeginn und -ende,
     Laufzeit, Schärfintervalle, letzter Wechsel mit Datum und Benutzer, außerplanmäßiger Wechsel mit Grund, Ausmusterung mit Grund, Datum, Benutzer;
     Schärfen intern (mit Zeit, zugewiesen wie Vorgänge) oder extern (Versanddatum, Grund beim externen Ausmustern); Assistent wie bei Vorgängen;
     Auswertungen zu Laufzeit, Laufleistung, Schärfungen. Offen: einreihen oder gleich entwerfen.
