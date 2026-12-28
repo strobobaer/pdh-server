@@ -469,7 +469,7 @@ func (h *Handler) RecordFieldsSaveWeb(w http.ResponseWriter, r *http.Request) {
 			if note := strings.TrimSpace(r.FormValue("plaus_note")); note != "" && r.FormValue("plaus_field") == c.f.ID {
 				entry.ConfirmPlausible, entry.Note = true, note // „Wert stimmt“ mit Grund
 			}
-			if err := h.writeReading(ctx, entry); err != nil {
+			if err := h.writeReading(ctx, entry, nil); err != nil {
 				var re *readings.RiseError
 				if errors.As(err, &re) && re.Implausible { // Rückfrage mit Grundfeld, die Eingaben bleiben
 					h.renderRecordFields(w, r, m, id, match, true, "", errors.New(readingErrText(err)), posted, c.f.ID)
@@ -486,7 +486,7 @@ func (h *Handler) RecordFieldsSaveWeb(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if measures[c.f.ID] && c.f.Type == "checkbox" { // Haken weg = „Nein“
-			if err := h.writeReading(ctx, readings.Entry{InfraID: id, FieldID: c.f.ID, Value: "Nein", By: u.ID, Source: "manual"}); err != nil {
+			if err := h.writeReading(ctx, readings.Entry{InfraID: id, FieldID: c.f.ID, Value: "Nein", By: u.ID, Source: "manual"}, nil); err != nil {
 				h.renderRecordFields(w, r, m, id, match, true, "", errors.New(readingErrText(err)), posted)
 				return
 			}
