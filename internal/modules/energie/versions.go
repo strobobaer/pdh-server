@@ -257,7 +257,7 @@ func usedByRun(rows []meterRow, runIDs map[string]bool, key string) bool {
 
 // activeRun liest den Lauf, der gerade läuft oder exportiert: seine
 // Messstellen (IDs); ok false, wenn keiner läuft.
-func activeRun(ctx context.Context, q querier) (ids map[string]bool, ok bool, err error) {
+func activeRun(ctx context.Context, q Querier) (ids map[string]bool, ok bool, err error) {
 	var list []string
 	err = q.QueryRow(ctx, `SELECT meter_ids::text[] FROM energy_recalc_runs
 		WHERE state IN ('running', 'exporting') LIMIT 1`).Scan(&list)
@@ -275,7 +275,7 @@ func activeRun(ctx context.Context, q querier) (ids map[string]bool, ok bool, er
 }
 
 // userName: angezeigter Name einer Person (leer ohne Person).
-func userName(ctx context.Context, q querier, userID string) string {
+func userName(ctx context.Context, q Querier, userID string) string {
 	var name string
 	if userID == "" {
 		return ""
@@ -289,7 +289,7 @@ func userName(ctx context.Context, q querier, userID string) string {
 // Fassung, die am Tag day gilt, wo sie abweicht – ohne die Basis zu
 // verschieben: die Basis ist der Zeitpunkt des letzten Werts, der Zuwachs der
 // neuen Bezüge zählt also ab der ersten Minute des Tages.
-func applyVersions(ctx context.Context, q querier, day time.Time) (int, error) {
+func applyVersions(ctx context.Context, q Querier, day time.Time) (int, error) {
 	tag, err := q.Exec(ctx, `
 		UPDATE energy_meters m SET formula = v.formula
 		  FROM (SELECT DISTINCT ON (meter_id) meter_id, formula FROM energy_formula_versions
@@ -310,7 +310,7 @@ func (s *Store) ApplyVersions(ctx context.Context, minute time.Time) (int, error
 }
 
 // earliestDay: Ortstag des ältesten gespeicherten Minutenwerts der Messstelle.
-func earliestDay(ctx context.Context, q querier, meterID string, loc *time.Location) (time.Time, bool, error) {
+func earliestDay(ctx context.Context, q Querier, meterID string, loc *time.Location) (time.Time, bool, error) {
 	var ts *time.Time
 	if err := q.QueryRow(ctx, `SELECT min(ts) FROM energy_values WHERE meter_id = $1::uuid`, meterID).Scan(&ts); err != nil {
 		return time.Time{}, false, err

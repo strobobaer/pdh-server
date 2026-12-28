@@ -530,7 +530,7 @@ func (d *recData) activeRunOn(day time.Time) []*recMeter {
 
 // startStates liest je Messstelle den letzten Wert bis at; sein Zeitpunkt
 // ist die Basis.
-func startStates(ctx context.Context, q querier, meters []*recMeter, at time.Time) (map[string]*recState, error) {
+func startStates(ctx context.Context, q Querier, meters []*recMeter, at time.Time) (map[string]*recState, error) {
 	ids := make([]string, len(meters))
 	out := map[string]*recState{}
 	for i, m := range meters {

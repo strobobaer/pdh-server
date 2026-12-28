@@ -60,7 +60,7 @@ type reading struct {
 func (sm *Sampler) load(ctx context.Context) ([]*sampleMeter, error) { return sm.loadQ(ctx, sm.Store.DB) }
 
 // loadQ ist load über q (in sampleMinute: die Transaktion unter minuteLock).
-func (sm *Sampler) loadQ(ctx context.Context, q querier) ([]*sampleMeter, error) {
+func (sm *Sampler) loadQ(ctx context.Context, q Querier) ([]*sampleMeter, error) {
 	rows, err := q.Query(ctx, `
 		SELECT m.id::text, m.meter_key, m.kind, m.formula, m.factor, COALESCE(m.import_mapping_id::text, ''),
 		       im.last_value, im.last_received_at, m.base_at, m.last_at
@@ -418,7 +418,7 @@ func (sm *Sampler) sampleMinute(ctx context.Context, minute time.Time, stale tim
 // stehen bei evalMinute (ein Rechenweg für Minutentakt und Neurechnung). Liegt
 // die Basis erst nach end (Änderung beim Speichern), gibt es keinen Wert und
 // die Basis bleibt.
-func evalVirtual(ctx context.Context, q querier, x *sampleMeter, byKey map[string]*sampleMeter,
+func evalVirtual(ctx context.Context, q Querier, x *sampleMeter, byKey map[string]*sampleMeter,
 	cur map[string]float64, last stamped, end time.Time) (v float64, ok, rebase bool) {
 	f, err := ParseFormula(x.formula)
 	if err != nil {
