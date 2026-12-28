@@ -171,10 +171,10 @@ func TestFleetExportSetupDeptLimit(t *testing.T) {
 	form := func(uid string) string {
 		return e.serve("/export", e.h.ExportPage, e.req("GET", "/export", uid, nil)).Body.String()
 	}
-	if b := form(all); !strings.Contains(b, `<option value="">alle Fahrzeuge und Anhänger`) || !strings.Contains(b, `value="`+e.dB+`"`) {
+	if b := form(all); !strings.Contains(b, `<option value="">alle Abteilungen`) || !strings.Contains(b, `value="`+e.dB+`"`) {
 		t.Error("Formular mit allen Rechten")
 	}
-	if b := form(onlyA); strings.Contains(b, `<option value="">alle Fahrzeuge und Anhänger`) || strings.Contains(b, `value="`+e.dB+`"`) || !strings.Contains(b, `value="`+e.dA+`"`) {
+	if b := form(onlyA); strings.Contains(b, `<option value="">alle Abteilungen`) || strings.Contains(b, `value="`+e.dB+`"`) || !strings.Contains(b, `value="`+e.dA+`"`) {
 		t.Error("Formular mit einer Abteilung")
 	}
 }
@@ -262,7 +262,7 @@ func TestFleetExportFileAndKeys(t *testing.T) {
 	}
 
 	// ohne Abteilung: alle Fahrzeuge und Anhänger, keine Anlage im Bau, kein Druckgerät
-	ms, err := e.h.fleetMeters(e.ctx, e.pool, "")
+	ms, err := e.h.fleetMeters(e.ctx, e.pool, nil)
 	e.must(err)
 	seen := map[string]bool{}
 	for _, m := range ms {
@@ -294,6 +294,80 @@ func TestFleetExportFileAndKeys(t *testing.T) {
 				t.Error("Neurechnung der Messstellen bekommt Tagesdateien")
 			}
 		}
+	}
+}
+
+// Andere Arten: Bestehende Exporte liefern unverändert nur Fahrzeuge und Anhänger; mit Auswahl kommen die Geräte der
+// gewählten Arten dazu – innerhalb derselben Abteilungsgrenze.
+func TestFleetExportTypes(t *testing.T) {
+	e := newFleetEnv(t)
+	onlyA := e.fleetPerson("fta", e.dA)
+	press, pressName := e.asset("FT-Presse ", "pressure_device", e.hall, "")
+	alien, alienName := e.asset("FT-Fremd ", "pressure_device", "", e.dB)
+	captureFields(e.atEnv, e.car, press, alien)
+	e.warm()
+	for _, id := range []string{e.car, press, alien} {
+		e.reading(id, e.km, 1000, time.Now().AddDate(0, 0, -3))
+	}
+	id := e.conn("FT-Datei ", e.dA, true) // Einrichtung ohne das neue Feld
+	base := "/export/connections/" + id
+	run := func() string {
+		t.Helper()
+		if w := e.post(onlyA, base+"/efficio/run-web", "/export/connections/{id}/efficio/run-web", e.h.EfficioRunWeb, nil); strings.Contains(w.Header().Get("Location"), "err=") {
+			t.Fatalf("Lauf: %s", w.Header().Get("Location"))
+		}
+		return e.lines(id)
+	}
+	types := func() (s string) {
+		e.must(e.pool.QueryRow(e.ctx, `SELECT COALESCE(config->>'equipment_types', 'fehlt') FROM import_export_connections WHERE id = $1::uuid`, id).Scan(&s))
+		return s
+	}
+	edit := func(v ...string) string {
+		t.Helper()
+		f := fleetForm("FT-Datei "+e.sfx, e.dA)
+		if len(v) > 0 {
+			f.Set("f_fuhrpark_equipment_types", v[0])
+		}
+		return e.post(onlyA, base+"/edit-web", "/export/connections/{id}/edit-web", e.h.ExportConnectionEditWeb, f).Header().Get("Location")
+	}
+	before := run()
+	if strings.Count(before, "\r\n") != 1 {
+		t.Fatalf("alte Einrichtung: %q", before)
+	}
+	if edit("vehicle,trailer"); types() != "" {
+		t.Errorf("Vorgabe gespeichert als %q", types())
+	}
+	if got := run(); got != before {
+		t.Errorf("Vorgabe ausdrücklich gewählt ändert die Datei: %q statt %q", got, before)
+	}
+	for _, bad := range []string{"-", "line"} {
+		if edit(bad); types() != "" {
+			t.Errorf("%q gespeichert", bad)
+		}
+	}
+	files := e.count(`SELECT count(*) FROM energy_export_files WHERE connection_id = $1::uuid`, id)
+	if edit("vehicle,pressure_device"); types() != "vehicle,pressure_device" {
+		t.Fatalf("Auswahl: %q", types())
+	}
+	got := run()
+	key := e.id(`SELECT export_key FROM equipment_export_keys WHERE infrastructure_id = $1::uuid AND size = 'km'`, press)
+	if !strings.Contains(got, strings.TrimSpace(before)) || !strings.Contains(got, ";"+key+";1000") || strings.Count(got, "\r\n") != 2 {
+		t.Errorf("mit Druckgeräten: %q", got)
+	}
+	if n := e.count(`SELECT count(*) FROM energy_export_files WHERE connection_id = $1::uuid`, id); n < files {
+		t.Errorf("andere Auswahl hat Dateien entfernt: %d statt %d", n, files)
+	}
+	e.inRepoRoot()
+	body := e.serve("/export/connections/{id}/efficio", e.h.EfficioPage, e.req("GET", base+"/efficio", onlyA, nil)).Body.String()
+	captureText(t, "Seite", body, []string{pressName, "Fahrzeug, Druckgerät"}, []string{alienName})
+	// eine Seite aus der Zeit vor der Auswahl schickt das Feld nicht mit
+	if edit(); types() != "vehicle,pressure_device" {
+		t.Errorf("ohne Feld gespeichert: %q", types())
+	}
+	// herausgenommen: Die vorhandenen Dateien behalten die Zeilen
+	edit("vehicle")
+	if again := run(); again != got {
+		t.Errorf("Art herausgenommen: %q statt %q", again, got)
 	}
 }
 
