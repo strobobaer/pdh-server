@@ -99,16 +99,7 @@ func (h *Handler) SitePlanData(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if u := getUser(r); u.IsSystemUser { // Terminal: dieselbe Menge wie im Assistenten (terminal_siteplan.go)
-		set, err := h.terminalSitePlansNow(r, u.ID)
-		if err != nil {
-			http.Error(w, h.errText(r, err), http.StatusInternalServerError)
-			return
-		}
-		if set == nil {
-			set = &terminalSitePlans{Plans: []sitePlanOut{}}
-		}
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		_ = json.NewEncoder(w).Encode(set)
+		h.terminalSitePlanData(w, r, u.ID)
 		return
 	}
 	out := []sitePlanOut{}
@@ -153,12 +144,15 @@ func (h *Handler) SitePlanImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.sitePlanSendImage(w, r, id, func(node string) (bool, error) {
+		if node == "" { // Geländeplan
+			return true, nil
+		}
 		visible, err := h.sitePlanVisible(r)
 		return visible[node], err
 	})
 }
 
-// sitePlanSendImage liefert das Bild eines Plans; sees entscheidet über den Plan einer Anlage (der Geländeplan hat keine).
+// sitePlanSendImage liefert das Bild eines Plans; sees entscheidet nach dem Laden über den Plan der Anlage node ("" = Gelände).
 func (h *Handler) sitePlanSendImage(w http.ResponseWriter, r *http.Request, id string, sees func(node string) (bool, error)) {
 	notFound := func() { http.Error(w, tr(h.requestLang(r), "Das Bild gibt es nicht."), http.StatusNotFound) }
 	if !isUUIDString(id) {
@@ -177,16 +171,14 @@ func (h *Handler) sitePlanSendImage(w http.ResponseWriter, r *http.Request, id s
 		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
 		return
 	}
-	if node != "" {
-		ok, err := sees(node)
-		if err != nil {
-			http.Error(w, h.errText(r, err), http.StatusInternalServerError)
-			return
-		}
-		if !ok {
-			notFound()
-			return
-		}
+	ok, err := sees(node)
+	if err != nil {
+		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
+		return
+	}
+	if !ok {
+		notFound()
+		return
 	}
 	hd := w.Header()
 	// jedes Mal nachfragen: wer die Sicht verliert, bekommt das Bild auch nicht mehr aus dem Zwischenspeicher

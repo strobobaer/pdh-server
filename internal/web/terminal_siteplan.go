@@ -8,6 +8,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -54,10 +55,64 @@ type terminalSitePlans struct {
 	First bool          `json:"first"`         // die Auswahl beginnt mit dem Lageplan
 	Plans []sitePlanOut `json:"plans"`
 
-	// Nodes: der Baum des Terminals – nur unter /lageplan/daten, denn die Schnittstelle /api/v1 weist Gerätesitzungen ab
-	Nodes []terminalWizNode `json:"nodes,omitempty"`
+	// Nodes: der Anlagenbaum des Terminals für die Auswahl auf Seiten des PDH – nur unter …/lageplan/daten und dort immer, auch
+	// ohne Plan: die Schnittstelle /api/v1 weist Gerätesitzungen ab
+	Nodes []*terminalTreeNode `json:"nodes,omitempty"`
 
-	ids map[string]bool // gelieferte Pläne – nur deren Bilder gibt es
+	ids  map[string]bool // gelieferte Pläne – nur deren Bilder gibt es
+	tree terminalPlantTree
+}
+
+// terminalTreeNode: ein Eintrag des Baums mit den Feldern der Anlagen-Auswahl (GET /api/v1/infrastructure/tree).
+type terminalTreeNode struct {
+	ID               string              `json:"id"`
+	Name             string              `json:"name"`
+	Type             string              `json:"type"`
+	CostCenterID     string              `json:"cost_center_id,omitempty"`
+	CostCenterNumber string              `json:"cost_center_number,omitempty"`
+	CostCenterName   string              `json:"cost_center_name,omitempty"`
+	Children         []*terminalTreeNode `json:"children,omitempty"`
+}
+
+// terminalTreeNodes: der Baum tree mit Typ und Kostenstelle. Die oberste Anlage nennt auch eine geerbte Kostenstelle, denn
+// was darüber liegt, kennt das Terminal nicht.
+func (h *Handler) terminalTreeNodes(ctx context.Context, tree terminalPlantTree) ([]*terminalTreeNode, error) {
+	ids := make([]string, 0, len(tree.Nodes))
+	for id := range tree.Nodes {
+		ids = append(ids, id)
+	}
+	rows, err := h.db.Query(ctx, `WITH RECURSIVE up AS (
+			SELECT id, parent_id, cost_center_id, 0 AS depth FROM infrastructure WHERE id = $2::uuid
+			UNION ALL SELECT i.id, i.parent_id, i.cost_center_id, up.depth + 1 FROM infrastructure i JOIN up ON i.id = up.parent_id
+				WHERE up.cost_center_id IS NULL AND up.depth < 50
+		), root AS (SELECT cost_center_id AS id FROM up WHERE cost_center_id IS NOT NULL LIMIT 1)
+		SELECT i.id::text, i.type::text, COALESCE(c.id::text, ''), COALESCE(c.number, ''), COALESCE(c.name, '')
+		FROM infrastructure i LEFT JOIN cost_centers c ON c.id = CASE WHEN i.id = $2::uuid THEN (SELECT id FROM root) ELSE i.cost_center_id END
+		WHERE i.id = ANY($1::uuid[])`, ids, tree.Root)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	by := map[string]*terminalTreeNode{}
+	for rows.Next() {
+		n := &terminalTreeNode{}
+		if err := rows.Scan(&n.ID, &n.Type, &n.CostCenterID, &n.CostCenterNumber, &n.CostCenterName); err != nil {
+			return nil, err
+		}
+		n.Name = tree.Nodes[n.ID].Name
+		by[n.ID] = n
+	}
+	if err := rows.Err(); err != nil || by[tree.Root] == nil {
+		return nil, err
+	}
+	for parent, kids := range tree.Kids {
+		for _, k := range kids {
+			if by[parent] != nil && by[k] != nil {
+				by[parent].Children = append(by[parent].Children, by[k])
+			}
+		}
+	}
+	return []*terminalTreeNode{by[tree.Root]}, nil
 }
 
 func terminalPlanImageURL(id string, rev int) string {
@@ -142,7 +197,8 @@ func (h *Handler) terminalPlanAbove(r *http.Request, node, root string) (name st
 	return name, err == nil, err
 }
 
-// terminalSitePlansNow: dieselbe Menge ohne Terminalseite (Bildweg, /lageplan/daten). nil = kein Lageplan.
+// terminalSitePlansNow: dieselbe Menge ohne Terminalseite (Bildweg, …/lageplan/daten). Ohne Lageplan sind nur Root und Nodes
+// gesetzt; nil = kein Terminalbildschirm oder keine Anlage.
 func (h *Handler) terminalSitePlansNow(r *http.Request, uid string) (*terminalSitePlans, error) {
 	if !h.terminalScreen(r) {
 		return nil, nil
@@ -159,11 +215,46 @@ func (h *Handler) terminalSitePlansNow(r *http.Request, uid string) (*terminalSi
 		return nil, err
 	}
 	tree := h.terminalPlantTree(r, infra, name)
-	set, err := h.terminalSitePlansFor(r, uid, tree)
-	if set != nil {
-		set.Nodes = terminalWizNodes(tree)
+	if !tree.ok(tree.Root) {
+		return nil, nil
 	}
-	return set, err
+	set, err := h.terminalSitePlansFor(r, uid, tree)
+	if set == nil {
+		if err != nil { // der Lageplan ist ein zusätzlicher Weg: die Liste geht auch ohne ihn
+			componentLog("terminal").Error().Err(err).Str("user", uid).Msg("lageplan am terminal laden")
+		}
+		set = &terminalSitePlans{Root: tree.Root, Start: tree.Root, Plans: []sitePlanOut{}}
+	}
+	set.tree = tree
+	return set, nil
+}
+
+// TerminalSitePlanData: GET /terminal/lageplan/daten – Anlagenbaum und Pläne des Terminals für die Auswahl auf „Material
+// buchen“ und in der Betriebsmittelausgabe. Anders als /lageplan/daten wirkt hier auch die Testansicht; wer kein
+// Terminalbildschirm ist, bekommt eine leere Menge.
+func (h *Handler) TerminalSitePlanData(w http.ResponseWriter, r *http.Request) {
+	h.terminalSitePlanData(w, r, h.terminalUserID(r))
+}
+
+func (h *Handler) terminalSitePlanData(w http.ResponseWriter, r *http.Request, uid string) {
+	w.Header().Set("Cache-Control", "no-store")
+	var set *terminalSitePlans
+	var err error
+	if uid != "" {
+		set, err = h.terminalSitePlansNow(r, uid)
+	}
+	if err == nil && set != nil {
+		set.Nodes, err = h.terminalTreeNodes(r.Context(), set.tree)
+	}
+	if err != nil {
+		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
+		return
+	}
+	if set == nil {
+		set = &terminalSitePlans{Plans: []sitePlanOut{}}
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_ = json.NewEncoder(w).Encode(set)
 }
 
 // TerminalSitePlanImage: GET /terminal/lageplan/bild/{id} – nur Bilder der Pläne, die dieses Terminal bekommt.
@@ -177,16 +268,11 @@ func (h *Handler) TerminalSitePlanImage(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *Handler) terminalSitePlanImage(w http.ResponseWriter, r *http.Request, uid, id string) {
-	set, err := h.terminalSitePlansNow(r, uid)
-	if err != nil {
-		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
-		return
-	}
-	if set == nil || !set.ids[id] {
-		http.Error(w, "Das Bild gibt es nicht.", http.StatusNotFound)
-		return
-	}
-	h.sitePlanSendImage(w, r, id, func(string) (bool, error) { return true, nil })
+	// erst das Bild, dann die Sicht: Was hinausgeht, war nach dem Laden noch erlaubt
+	h.sitePlanSendImage(w, r, id, func(string) (bool, error) {
+		set, err := h.terminalSitePlansNow(r, uid)
+		return set != nil && set.ids[id], err
+	})
 }
 
 // ---- Einstellung auf der Benutzerseite des Terminals ----

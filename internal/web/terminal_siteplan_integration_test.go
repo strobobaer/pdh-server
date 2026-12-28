@@ -5,6 +5,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -188,6 +189,68 @@ func TestTerminalSitePlanSight(t *testing.T) {
 	}
 	e.set("off", linie)
 	check("aus", "-", map[string]int{linie: 404})
+}
+
+// Der Anlagenbaum des Terminals kommt auch ohne Lageplan (aus, kein Plan): /api/v1 weist die Gerätesitzung ab. Mit Typ und
+// Kostenstelle (auch geerbter), sonst fehlen Beschriftung, Artenfilter und „Nach Kostenstelle“.
+func TestTerminalSitePlanTree(t *testing.T) {
+	e := newTermPlanEnv(t)
+	kst := e.id(`INSERT INTO cost_centers (number, name, created_by) VALUES (left($1, 20), 'TLKst', $2::uuid) RETURNING id::text`, "TL"+e.sfx, e.term)
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `UPDATE infrastructure SET cost_center_id = NULL WHERE cost_center_id = $1::uuid`, kst)
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM cost_centers WHERE id = $1::uuid`, kst)
+	})
+	e.exec(`UPDATE infrastructure SET cost_center_id = $2::uuid WHERE id = $1::uuid`, e.halle, kst)
+	read := func(path string, device bool) (*terminalSitePlans, string) {
+		t.Helper()
+		w := e.get(path, device)
+		var d terminalSitePlans
+		if w.Code != 200 {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body)
+		}
+		e.must(json.Unmarshal(w.Body.Bytes(), &d))
+		return &d, w.Body.String()
+	}
+	tree := func(what string, plans int) {
+		t.Helper()
+		for _, path := range []string{"/lageplan/daten", "/terminal/lageplan/daten"} {
+			d, body := read(path, true)
+			if d.Root != e.linie || len(d.Plans) != plans || len(d.Nodes) != 1 || len(d.Nodes[0].Children) != 1 {
+				t.Fatalf("%s %s: %s", what, path, body)
+			}
+			n, k := d.Nodes[0], d.Nodes[0].Children[0]
+			if n.ID != e.linie || n.Type == "" || n.CostCenterID != kst || n.CostCenterName != "TLKst" || k.ID != e.press || k.Type == "" || k.CostCenterID != "" {
+				t.Errorf("%s %s: %+v %+v", what, path, n, k)
+			}
+			if strings.Contains(body, e.fremd) || strings.Contains(body, e.halle) || strings.Contains(body, "TLHalle") {
+				t.Errorf("%s %s nennt mehr als die eigene Anlage: %s", what, path, body)
+			}
+		}
+	}
+	tree("ohne Plan", 0)
+	e.plan(e.linie, e.press)
+	tree("mit Plan", 1)
+	e.set("off", "")
+	tree("aus", 0)
+	for _, path := range []string{"/lageplan/daten", "/terminal/lageplan/daten"} {
+		if d, body := read(path, false); d.Root != "" || d.Nodes != nil {
+			t.Errorf("%s ohne Gerätesitzung: %s", path, body)
+		}
+	}
+}
+
+// Die Sicht wird nach dem Laden des Bildes geprüft, auch beim Geländeplan (der hat keine Anlage).
+func TestTerminalSitePlanImageCheckedAfterLoad(t *testing.T) {
+	e := newTermPlanEnv(t)
+	gelaende := e.plan("", e.linie)
+	for _, ok := range []bool{false, true} {
+		asked := 0
+		w := httptest.NewRecorder()
+		e.h.sitePlanSendImage(w, httptest.NewRequest("GET", "/", nil), gelaende, func(node string) (bool, error) { asked++; return ok, nil })
+		if asked != 1 || (w.Code == 200) != ok {
+			t.Errorf("Sicht %v: gefragt %d, Antwort %d", ok, asked, w.Code)
+		}
+	}
 }
 
 func (e *termPlanEnv) name(id string) string {
