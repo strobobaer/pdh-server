@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"sync"
 	"time"
@@ -123,6 +124,8 @@ type totpResult struct {
 	Backup bool          // mit einem Ersatzcode
 	// PasskeysGone: so viele Passkeys hat der Ersatzcode entfernt (das Telefon fehlt)
 	PasskeysGone int64
+	// Apps: PDH-Apps, die der Ersatzcode abgemeldet hat
+	Apps []endedApp
 	// ValidAfter: neue Grenze der Anmeldungen, nachdem ein Ersatzcode alle bisherigen beendet hat
 	ValidAfter *time.Time
 	// Unchecked: gar nicht verglichen (gebremst, nicht eingerichtet) – kein Fehlversuch des Absenders
@@ -155,10 +158,13 @@ func (h *Handler) totpCheckAt(r *http.Request, uid, code, enrol string) (totpRes
 	res, err := h.factorBrake(r, func(ctx context.Context) (totpResult, error) { return h.totpCheck(ctx, uid, code, enrol) })
 	if err == nil && res.Backup {
 		h.twoFactorForgetCaches(uid)
+		for _, a := range res.Apps {
+			appDeviceCache.forget(a.ID) // wirkt sofort, ohne die 30 Sekunden des Zwischenspeichers
+		}
 	}
-	if err == nil && res.PasskeysGone > 0 {
-		authLog(r, true, "zwei-faktor", "", uid, "", "ersatzcode benutzt: passkeys entfernt")
-		h.ssoNotifyPerson(r.Context(), uid, passkeyNoticeBackup())
+	if err == nil && (res.PasskeysGone > 0 || len(res.Apps) > 0) {
+		authLog(r, true, "zwei-faktor", "", uid, "", fmt.Sprintf("ersatzcode benutzt: passkeys entfernt: %d, pdh-apps abgemeldet: %d", res.PasskeysGone, len(res.Apps)))
+		h.ssoNotifyPerson(r.Context(), uid, backupCodeNotice(res.PasskeysGone > 0, len(res.Apps) > 0))
 	}
 	return res, err
 }
@@ -289,6 +295,14 @@ func (h *Handler) totpCheck(ctx context.Context, uid, code, enrol string) (totpR
 				return res, err
 			}
 			res.PasskeysGone = gone.RowsAffected()
+			if res.Apps, err = endAppDevices(ctx, tx, uid, uid); err != nil {
+				return res, err
+			}
+			for _, a := range res.Apps {
+				if err := writeHistory(ctx, tx, "user", uid, "app_device_revoked", "App-Gerät", "", a.Name, "App-Gerät abgemeldet (Ersatzcode benutzt): "+a.Name, uid); err != nil {
+					return res, err
+				}
+			}
 			// wer noch irgendwo angemeldet ist (das fehlende Telefon), ist es danach nicht mehr
 			if err := tx.QueryRow(ctx, endSessionsSQL+` RETURNING tokens_valid_after`, uid).Scan(&res.ValidAfter); err != nil {
 				return res, err

@@ -587,12 +587,12 @@ func directorySetLock(ctx context.Context, tx pgx.Tx, id string, lock bool) (str
 // directoryEndAccess beendet alle Sitzungen, Schlüssel und App-Zugänge einer gesperrten Person. Sie leben
 // auch nach dem Aufheben nicht wieder auf (Ausnahme VPN: abgeschaltet, im PDH wieder einschaltbar).
 func directoryEndAccess(ctx context.Context, tx pgx.Tx, id string) (vpn int64, devices []string, err error) {
-	rows, err := tx.Query(ctx, `UPDATE app_devices SET revoked_at = now() WHERE user_id = $1::uuid AND revoked_at IS NULL RETURNING id::text`, id)
+	apps, err := endAppDevices(ctx, tx, id, "")
 	if err != nil {
 		return 0, nil, err
 	}
-	if devices, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
-		return 0, nil, err
+	for _, a := range apps {
+		devices = append(devices, a.ID)
 	}
 	for _, q := range []string{
 		endSessionsSQL,
