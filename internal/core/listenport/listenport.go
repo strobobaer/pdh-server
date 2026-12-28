@@ -106,7 +106,11 @@ func openWait(host string, port int, wait, step time.Duration) (net.Listener, er
 
 // Open öffnet den eingestellten Port, sonst den zuletzt funktionierenden, sonst den Ersatzport.
 func Open(o Options) (net.Listener, Result, error) {
-	l, err := openWait(o.Host, o.Port, o.Wait, o.Step)
+	var l net.Listener
+	err := ErrRange // 0 hieße sonst „irgendein Port“
+	if o.Port >= 1 && o.Port <= 65535 {
+		l, err = openWait(o.Host, o.Port, o.Wait, o.Step)
+	}
 	if err == nil {
 		return l, Result{Port: o.Port}, nil
 	}

@@ -107,6 +107,16 @@ func TestOpen(t *testing.T) {
 	}
 }
 
+// Unsinn in der Einstellung („abc“ wird zu 0) darf keinen Zufallsport ergeben.
+func TestOpenInvalidPort(t *testing.T) {
+	last := free(t)
+	l, res, err := Open(opts(0, last))
+	if err != nil || res.Port != last {
+		t.Fatalf("%+v %v", res, err)
+	}
+	l.Close()
+}
+
 // Der alte Prozess hält den Port noch kurz: warten statt ausweichen.
 func TestOpenWaits(t *testing.T) {
 	old, used := busy(t)
