@@ -46,6 +46,7 @@ type DirectoryAdminData struct {
 	Locked               []directoryLocked
 	Protected            []directoryLocked // verknüpft und geschützt: nur das PDH kann die Verknüpfung lösen
 	CanActivate          bool
+	Pair                 DirectoryPairData // Kopplung und Lebenszeichen (directory_couple_admin.go)
 }
 
 func (h *Handler) mayDirectoryAdmin(w http.ResponseWriter, r *http.Request) bool {
@@ -80,6 +81,7 @@ func (h *Handler) directoryAdminData(r *http.Request) DirectoryAdminData {
 		Locked:      h.directoryLockedList(r),
 		Protected:   h.directoryProtectedLinks(r),
 		CanActivate: h.hasPermEverywhere(r, permManageUsers),
+		Pair:        h.directoryPairData(r),
 	}
 	if at, err := time.Parse(time.RFC3339, h.getUpdateSetting(ctx, keyDirectoryKeyAt, "")); err == nil && d.HasKey {
 		d.KeyCreated = at.Local().Format("02.01.2006 15:04")
@@ -195,21 +197,27 @@ func (h *Handler) DirectoryAdminPage(w http.ResponseWriter, r *http.Request) {
 	}
 	d := h.directoryAdminData(r)
 	d.Msg = directoryNotes[r.URL.Query().Get("note")]
+	d.Err = directoryErrs[r.URL.Query().Get("err")]
 	h.render(w, "directory_sync", d)
 }
 
 var directoryNotes = map[string]string{
-	"frei-aktiv": "Sperre aufgehoben. Das Konto ist wieder aktiv.",
-	"frei-kopie": "Sperre aufgehoben. Das Konto ist wieder eine Kopie.",
-	"nichts":     "Dieses Konto ist nicht über domainctl gesperrt. Nichts geändert.",
-	"geloest":    "Verknüpfung gelöst. Das Konto selbst ist unverändert.",
-	"unberuehrt": "Nichts geändert: Dieses Konto ist nicht verknüpft oder nicht geschützt.",
-	"dauerhaft":  "Konto dauerhaft im PDH gesperrt. domainctl kann die Sperre nicht mehr aufheben.",
-	"ein":        "Abgleich eingeschaltet.",
-	"aus":        "Abgleich ausgeschaltet. Die Schnittstelle antwortet nicht mehr; Verknüpfungen und Konten bleiben.",
+	"frei-aktiv":  "Sperre aufgehoben. Das Konto ist wieder aktiv.",
+	"frei-kopie":  "Sperre aufgehoben. Das Konto ist wieder eine Kopie.",
+	"nichts":      "Dieses Konto ist nicht über domainctl gesperrt. Nichts geändert.",
+	"geloest":     "Verknüpfung gelöst. Das Konto selbst ist unverändert.",
+	"unberuehrt":  "Nichts geändert: Dieses Konto ist nicht verknüpft oder nicht geschützt.",
+	"dauerhaft":   "Konto dauerhaft im PDH gesperrt. domainctl kann die Sperre nicht mehr aufheben.",
+	"ein":         "Abgleich eingeschaltet.",
+	"fenster":     "Koppeln aktiviert. Gib den Code jetzt in domainctl ein.",
+	"abgebrochen": "Abgebrochen. Nichts geändert.",
+	"loesen":      "Bestätigt. Bestätige das Lösen jetzt auch in domainctl.",
+	"geloescht":   "Kopplung gelöscht. Benutzer und Verknüpfungen sind unverändert.",
+	"zeiten":      "Zeiten gespeichert.",
+	"aus":         "Abgleich ausgeschaltet. Die Schnittstelle antwortet nicht mehr; Verknüpfungen und Konten bleiben.",
 }
 
-// DirectoryAdminSave: POST /admin/domainctl (action=on|off|key)
+// DirectoryAdminSave: POST /admin/domainctl (action=on|off|key und die Knöpfe der Kopplung, directory_couple_admin.go)
 func (h *Handler) DirectoryAdminSave(w http.ResponseWriter, r *http.Request) {
 	if !h.mayDirectoryAdmin(w, r) {
 		return
@@ -220,7 +228,11 @@ func (h *Handler) DirectoryAdminSave(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	log := componentLog("domainctl")
-	switch action := r.FormValue("action"); action {
+	action := r.PostFormValue("action")
+	if h.directoryPairAction(w, r, action) {
+		return
+	}
+	switch action {
 	case "on", "off":
 		value, note := "1", "ein"
 		if action == "off" {
@@ -235,6 +247,10 @@ func (h *Handler) DirectoryAdminSave(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/domainctl?note="+note, http.StatusSeeOther)
 	case "key":
 		key, err := h.directoryNewKey(ctx)
+		if errors.Is(err, errDirectoryCoupled) {
+			http.Redirect(w, r, "/admin/domainctl?err=gekoppelt", http.StatusSeeOther)
+			return
+		}
 		if err != nil {
 			log.Error().Err(err).Msg("schlüssel erzeugen")
 			http.Error(w, "Der Schlüssel ließ sich nicht erzeugen", http.StatusInternalServerError)
@@ -508,14 +524,32 @@ func loadStatDirectory(h *Handler, ctx context.Context, uid string, _ WidgetInst
 		(SELECT COUNT(*) FROM users WHERE directory_lock <> '')`).Scan(&copies, &linked, &locked); err != nil {
 		return nil, err
 	}
-	sub := tr(ctxLang(ctx), "Kopien · %d verknüpft", linked)
+	lang := ctxLang(ctx)
+	sub, alert := tr(lang, "Kopien · %d verknüpft", linked), false
+	st, err := h.directoryCoupling(ctx, h.db)
+	if err != nil {
+		return nil, err
+	}
 	if !h.directoryOn(ctx) {
-		sub = tr(ctxLang(ctx), "Abgleich ausgeschaltet")
+		sub = tr(lang, "Abgleich ausgeschaltet")
+	} else if st.Coupled() {
+		devs, err := h.directoryDeviceRows(ctx, h.db)
+		if err != nil {
+			return nil, err
+		}
+		switch {
+		case st.WarnedAt != nil:
+			sub, alert = tr(lang, "domainctl antwortet nicht"), true
+		case directoryMainMissing(devs):
+			sub, alert = tr(lang, "Hauptgerät antwortet nicht"), true
+		default:
+			sub += " · " + tr(lang, "gekoppelt")
+		}
 	}
 	if locked > 0 {
-		sub += " · " + tr(ctxLang(ctx), "%d gesperrt", locked)
+		sub += " · " + tr(lang, "%d gesperrt", locked)
 	}
-	return statData{Value: fmt.Sprint(copies), Sub: sub, Color: "blue", URL: "/admin/domainctl"}, nil
+	return statData{Value: fmt.Sprint(copies), Sub: sub, Color: "blue", URL: "/admin/domainctl", Alert: alert}, nil
 }
 
 // directoryKeptHistory: Eine Deaktivierung im PDH hat die Sperre aus domainctl übernommen. Nur wenn das auch
