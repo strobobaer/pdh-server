@@ -16,6 +16,7 @@ package web
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -796,7 +797,7 @@ func legalRebaseUpdate(ctx context.Context, tx pgx.Tx, sourceID, state, today st
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO legal_proposals (source_id, source_key, kind, origin, title, old_state, new_state, link, data, notified_at)
 		SELECT p.source_id, p.source_key, p.kind, p.origin, p.title, $2, $2, p.link,
-			p.data || jsonb_build_object('Edition', $2::text, 'Retrieved', $3::text), p.notified_at
+			(p.data - 'Seen') || jsonb_build_object('Edition', $2::text, 'Retrieved', $3::text), p.notified_at
 		FROM legal_proposals p JOIN legal_sources s ON s.id = p.source_id
 		WHERE p.id = $1::uuid AND NOT s.hand_edited AND (s.title, s.citation, s.url, s.mark, s.kind)
 			IS DISTINCT FROM (p.data->>'Title', p.data->>'Citation', p.data->>'URL', p.data->>'Mark', p.data->>'Kind')`,
@@ -852,9 +853,8 @@ func (h *Handler) legalDecide(ctx context.Context, id string, accept bool, userI
 	seen := ""
 	if e.Auto {
 		mode, months = "auto", 1
-		if !e.NoState { // ohne Standangabe passt der Katalogtext nie zum Abruf; leer = erster Abruf merkt nur
-			seen = e.Edition
-		}
+		// Ohne Standangabe der Quelle passt der Katalogtext nie zum Abruf: Dann zählt der Inhaltsstand.
+		seen = cmp.Or(e.Seen, e.Edition)
 	}
 	historyID := sourceID
 	switch {
@@ -879,7 +879,7 @@ func (h *Handler) legalDecide(ctx context.Context, id string, accept bool, userI
 			reminded_on = NULL, updated_by = NULLIF($10, '')::uuid, updated_at = now() WHERE id = $1::uuid`,
 			sourceID, e.Edition, e.Retrieved, e.Title, e.Citation, e.URL, e.Mark, e.Kind, seen, userID)
 		if err == nil {
-			err = legalDropFind(ctx, tx, sourceID, e.Edition)
+			err = legalDropFind(ctx, tx, sourceID, cmp.Or(e.Seen, e.Edition))
 		}
 	case accept: // neu oder ersetzt
 		checkURL := ""

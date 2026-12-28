@@ -17,7 +17,9 @@ type legalShipped struct {
 	Title, Citation, URL           string
 	Edition, Retrieved, Mark, Kind string
 	Auto                           bool // prüfbar bei gesetze-im-internet.de
-	NoState                        bool // die Quelle nennt keinen Stand: Der erste Abruf merkt ihn sich nur
+	// Seen: Nennt die Quelle keinen Stand, der Inhaltsstand am Abrufdatum, wie ihn legalStateFromZip
+	// bildet. Der Betrieb sieht daran auch Änderungen, die vor seinem ersten Abruf lagen.
+	Seen string
 }
 
 // form: der Eintrag als Formular (dieselben Prüfungen wie bei Handeingabe).
@@ -48,9 +50,9 @@ func (e legalShipped) read(day string) legalShipped {
 	return e
 }
 
-// withoutState: Die Quelle nennt keine Standangabe (siehe NoState).
-func (e legalShipped) withoutState() legalShipped {
-	e.NoState = true
+// seen: Inhaltsstand einer Quelle ohne Standangabe (siehe Seen).
+func (e legalShipped) seen(state string) legalShipped {
+	e.Seen = state
 	return e
 }
 
@@ -132,15 +134,17 @@ var legalCatalog = []legalShipped{
 	// Maschinen: alte und neue Fassung stehen nebeneinander, bewusst ohne Replaces – für Altmaschinen
 	// bleibt die Richtlinie maßgeblich. Die 9. ProdSV hat keinen eigenen Eintrag: Sie tritt mit Ablauf
 	// des 19.01.2027 außer Kraft und wäre danach nicht mehr prüfbar.
+	// Links ohne Fassungsdatum, sonst zeigte die Wiedervorlage keine spätere Änderung; die gelesene
+	// Fassung steht unter Stand.
 	legalRef("bm-masch-vo", "Maschinenverordnung (EU) 2023/1230 – Maschinen ab 20.01.2027",
-		"VO (EU) 2023/1230 Art. 54 (gilt ab 20.01.2027), Art. 52 (Übergang: vorher nach Richtlinie 2006/42/EG in Verkehr gebrachte Maschinen), Art. 3 Nr. 16 und Art. 18 (wer eine Maschine wesentlich verändert, gilt als Hersteller), Art. 10 Abs. 7 (Betriebsanleitung, auch digital), Anhang III (Sicherheitsanforderungen). Konsolidierte Fassung zur Information, verbindlich ist das Amtsblatt. Eine weitere Änderung zur Digitalisierung (Verfahren 2025/0134/COD, unterzeichnet 16.12.2026) lässt den Geltungsbeginn unverändert",
-		"https://eur-lex.europa.eu/legal-content/DE/TXT/HTML/?uri=CELEX:02023R1230-20260727",
+		"VO (EU) 2023/1230 Art. 54 (gilt ab 20.01.2027), Art. 52 (Übergang für Produkte, die vorher entsprechend der Richtlinie 2006/42/EG in Verkehr gebracht wurden), Art. 3 Nr. 16 und Art. 18 (wer ab dem 20.01.2027 eine Maschine wesentlich verändert, gilt dafür als Hersteller; ausgenommen nichtprofessionelle Nutzer an der eigenen Maschine für den Eigengebrauch), Art. 10 Abs. 7 (Betriebsanleitung, auch digital), Anhang III (Sicherheitsanforderungen). Konsolidierte Fassungen dienen nur zur Information, verbindlich ist das Amtsblatt. Eine weitere Änderung zur Digitalisierung (Verfahren 2025/0134/COD, unterzeichnet 16.12.2026) lässt den Geltungsbeginn unverändert",
+		"https://eur-lex.europa.eu/legal-content/DE/ALL/?uri=CELEX:32023R1230",
 		"Konsolidierte Fassung 27.07.2026, zuletzt geändert durch VO (EU) 2026/1744", "G", "gesetz").read("2026-12-28"),
 	legalRef("bm-masch-rl", "Maschinenrichtlinie 2006/42/EG – Maschinen bis 19.01.2027",
-		"Für Maschinen, die vor dem 20.01.2027 in Verkehr gebracht wurden. Aufgehoben zum 20.01.2027 durch VO (EU) 2023/1230 Art. 51 Abs. 2, Übergang Art. 52. In Deutschland umgesetzt durch die 9. ProdSV (außer Kraft mit Ablauf des 19.01.2027, dort § 10). Bei Umbauten an Altmaschinen Art. 18 der neuen Verordnung beachten",
-		"https://eur-lex.europa.eu/legal-content/DE/TXT/HTML/?uri=CELEX:02006L0042-20260530",
+		"Für Maschinen, die vor dem 20.01.2027 entsprechend dieser Richtlinie in Verkehr gebracht wurden: Sie dürfen weiter auf dem Markt bereitgestellt werden (VO (EU) 2023/1230 Art. 52 Abs. 1). Entsprach eine Maschine der Richtlinie nicht, gilt dieser Übergang nicht. Für die Marktüberwachung gilt bei diesen Maschinen seit 19.07.2023 Kapitel VI der Verordnung statt Art. 11 der Richtlinie. Aufgehoben zum 20.01.2027 (Art. 51 Abs. 2 der Verordnung). In Deutschland umgesetzt durch die 9. ProdSV (außer Kraft mit Ablauf des 19.01.2027, dort § 10). Wesentliche Veränderungen ab dem 20.01.2027: Art. 18 der Verordnung",
+		"https://eur-lex.europa.eu/legal-content/DE/ALL/?uri=CELEX:32006L0042",
 		"Konsolidierte Fassung 30.05.2026", "G", "gesetz").read("2026-12-28"),
 	legalLaw("bm-masch-dg", "MaschinenDG – Durchführungsgesetz zur Maschinenverordnung",
-		"MaschinenDG § 2 (Anleitung und Konformitätserklärung in deutscher Sprache), §§ 9–10 (Bußgeld, Strafe), § 11 (Übergang für vor dem 20.01.2027 in Verkehr gebrachte Maschinen), § 12 (im Wesentlichen ab 20.01.2027 anzuwenden)",
-		"/maschinendg/", "Ausfertigung 02.12.2025, BGBl. 2025 I Nr. 302").read("2026-12-28").withoutState(),
+		"MaschinenDG § 2 (Anleitung und Konformitätserklärung in deutscher Sprache), §§ 9–10 (Bußgeld, Strafe), § 11 (Übergang nur für Maschinen, die die Anforderungen der 9. ProdSV erfüllen und vor dem 20.01.2027 in Verkehr gebracht werden), § 12 (§§ 1, 2, 4 und 8–11 ab 20.01.2027 anzuwenden)",
+		"/maschinendg/", "Ausfertigung 02.12.2025, BGBl. 2025 I Nr. 302").read("2026-12-28").seen("ohne Standangabe (Inhalt 12557bc1b874)"),
 }

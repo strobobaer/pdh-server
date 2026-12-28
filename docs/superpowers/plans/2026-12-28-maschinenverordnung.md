@@ -1,6 +1,6 @@
 # Maschinenverordnung (EU) 2023/1230 in den Rechtsquellen (Bauplan, 28.12.2026)
 
-**Gebaut mit 0.82.489 (vorläufige Nummer).** Vorgezogenes kleines Paket (Etappe 0) aus
+**Gebaut mit 0.82.483.** Vorgezogenes kleines Paket (Etappe 0) aus
 `../specs/2026-12-28-rechtskataster-design.md`, Antwort 4a. Stand: `main` 0.82.482.
 
 **Ziel:** Vor dem **20.01.2027** bietet Wissen → Rechtsquellen die neue Verordnung, das deutsche
@@ -16,10 +16,10 @@ Recht (`legal.edit` überall, wie heute), keine neue Oberfläche und daher auch 
 |---|---|
 | Die Verordnung gilt ab **20.01.2027**; einzelne Teile schon früher (u. a. Art. 26–42 ab 20.01.2024) | VO (EU) 2023/1230 Art. 54 [1] |
 | Die Richtlinie 2006/42/EG wird zum 20.01.2027 aufgehoben. Verweise auf sie gelten als Verweise auf die Verordnung, zu lesen nach der Tabelle in Anhang XII | Art. 51 Abs. 2 [1] |
-| Maschinen, die nach der Richtlinie **vor dem 20.01.2027 in Verkehr gebracht** wurden, dürfen weiter bereitgestellt werden. Für das Marktaufsichtsverfahren gilt bei ihnen schon Kapitel VI der Verordnung | Art. 52 Abs. 1 [1] |
+| Maschinen, die **entsprechend der Richtlinie** und vor dem 20.01.2027 in Verkehr gebracht wurden, dürfen weiter bereitgestellt werden. Bei ihnen gilt für die Marktüberwachung seit 19.07.2023 Kapitel VI der Verordnung statt Art. 11 der Richtlinie | Art. 52 Abs. 1 [1] |
 | Alte EG-Baumusterprüfbescheinigungen bleiben bis zu ihrem Ablauf gültig | Art. 52 Abs. 2 [1] |
-| Wer eine Maschine **wesentlich verändert**, gilt dafür als Hersteller | Art. 3 Nr. 16, Art. 18 [1] |
-| Deutschland: Unterlagen auf Deutsch (§ 2), Bußgeld und Strafe (§§ 9, 10), Übergang für vor dem 20.01.2027 in Verkehr gebrachte Maschinen (§ 11); §§ 1, 2, 4 und 8–11 ab 20.01.2027 anzuwenden (§ 12) | MaschinenDG [3] |
+| Wer eine Maschine **wesentlich verändert**, gilt dafür als Hersteller, ab 20.01.2027 (Art. 18 steht nicht unter den früher geltenden Artikeln). Ausgenommen: nichtprofessionelle Nutzer an der eigenen Maschine für den Eigengebrauch | Art. 3 Nr. 16, Art. 18 [1] |
+| Deutschland: Unterlagen auf Deutsch (§ 2), Bußgeld und Strafe (§§ 9, 10), Übergang für Maschinen, die die 9. ProdSV erfüllen und vor dem 20.01.2027 in Verkehr gebracht werden (§ 11); §§ 1, 2, 4 und 8–11 ab 20.01.2027 anzuwenden (§ 12) | MaschinenDG [3] |
 | Die deutsche Maschinenverordnung (9. ProdSV) tritt mit Ablauf des 19.01.2027 außer Kraft (eingefügt durch dasselbe Gesetz wie das MaschinenDG) | 9. ProdSV § 10 [4] |
 
 1. VO (EU) 2023/1230, konsolidierte Fassung **27.07.2026**, geändert durch VO (EU) 2024/2748 und VO (EU) 2026/1744:
@@ -32,7 +32,7 @@ Recht (`legal.edit` überall, wie heute), keine neue Oberfläche und daher auch 
    https://www.gesetze-im-internet.de/gsgv_9/
 
 **Falle beim Datum:** Die ursprüngliche Fassung im Amtsblatt (L 165 v. 29.06.2023) nennt den 14.01.2027. Erst die
-Berichtigung ABl. L 169 v. 04.07.2023, S. 35 setzt den **20.01.2027**. Der Link führt deshalb auf die konsolidierte
+Berichtigung ABl. L 169 v. 04.07.2023, S. 35 setzt den **20.01.2027**. Gelesen wurde deshalb die konsolidierte
 Fassung. Sie dient nur zur Information, verbindlich ist das Amtsblatt; das steht auch im Eintrag.
 
 **Weitere Änderungen (an EUR-Lex nachgesehen am 28.12.2026):**
@@ -68,46 +68,39 @@ automatisch geprüft und liefe auf „nicht prüfbar“, sobald die Seite nach d
 
 ## 3. Die drei Einträge (`internal/web/legal_catalog.go`)
 
-Vorsatz `bm-` wie bisher (`TestLegalCatalog`), Rev 1, `Replaces` leer, **eigenes Abrufdatum** statt der gemeinsamen
-Konstante `legalRetrieved` (14.12.2026).
+Vorsatz `bm-` wie bisher, Rev 1, `Replaces` leer, **eigenes Abrufdatum** statt der gemeinsamen Konstante
+`legalRetrieved` (14.12.2026). Den genauen Wortlaut nennt der Katalog; hier nur das Wesentliche.
 
-**`bm-masch-vo`** – von Hand, Kennzeichen G, Art „gesetz“, Link [1]
-- Titel: „Maschinenverordnung (EU) 2023/1230 – Maschinen ab 20.01.2027“
-- Fundstelle: „VO (EU) 2023/1230 Art. 54 (gilt ab 20.01.2027), Art. 52 (Übergang: vorher nach Richtlinie 2006/42/EG in Verkehr
-  gebrachte Maschinen), Art. 3 Nr. 16 und Art. 18 (wer eine Maschine wesentlich verändert, gilt als Hersteller), Art. 10 Abs. 7
-  (Betriebsanleitung, auch digital), Anhang III (Sicherheitsanforderungen). Konsolidierte Fassung zur Information;
-  verbindlich ist das Amtsblatt. Eine weitere Änderung zur Digitalisierung (Verfahren 2025/0134/COD, unterzeichnet 16.12.2026)
-  lässt den Geltungsbeginn unverändert.“
-- Stand: „Konsolidierte Fassung 27.07.2026, zuletzt geändert durch VO (EU) 2026/1744“
+| Schlüssel | Titel | Prüfung | Stand |
+|---|---|---|---|
+| `bm-masch-vo` | Maschinenverordnung (EU) 2023/1230 – Maschinen ab 20.01.2027 | von Hand | Konsolidierte Fassung 27.07.2026 |
+| `bm-masch-rl` | Maschinenrichtlinie 2006/42/EG – Maschinen bis 19.01.2027 | von Hand | Konsolidierte Fassung 30.05.2026 |
+| `bm-masch-dg` | MaschinenDG – Durchführungsgesetz zur Maschinenverordnung | automatisch | Ausfertigung 02.12.2025 |
 
-**`bm-masch-rl`** – von Hand, G, „gesetz“, Link [2]
-- Titel: „Maschinenrichtlinie 2006/42/EG – Maschinen bis 19.01.2027“
-- Fundstelle: „Für Maschinen, die vor dem 20.01.2027 in Verkehr gebracht wurden. Aufgehoben zum 20.01.2027 durch VO (EU) 2023/1230
-  Art. 51 Abs. 2; Übergang Art. 52. In Deutschland umgesetzt durch die 9. ProdSV (außer Kraft mit Ablauf des
-  19.01.2027, dort § 10). Bei Umbauten an Altmaschinen Art. 18 der neuen Verordnung beachten.“
-- Stand: „Konsolidierte Fassung 30.05.2026“
-
-**`bm-masch-dg`** – automatisch, G, „gesetz“, Link [3]
-- Titel: „MaschinenDG – Durchführungsgesetz zur Maschinenverordnung“
-- Fundstelle: „MaschinenDG § 2 (Anleitung und Konformitätserklärung in deutscher Sprache), §§ 9–10 (Bußgeld, Strafe), § 11 (Übergang für
-  vor dem 20.01.2027 in Verkehr gebrachte Maschinen), § 12 (im Wesentlichen ab 20.01.2027 anzuwenden)“
-- Stand: „Ausfertigung 02.12.2025, BGBl. 2025 I Nr. 302“
+**Links ohne Fassungsdatum.** Eine fest datierte Fassung zeigte bei der Wiedervorlage keine spätere Änderung. Die Einträge führen
+auf die Übersichtsseiten [EU 2023/1230](https://eur-lex.europa.eu/legal-content/DE/ALL/?uri=CELEX:32023R1230) und
+[2006/42/EG](https://eur-lex.europa.eu/legal-content/DE/ALL/?uri=CELEX:32006L0042). Dort stehen die aktuelle und
+alle früheren konsolidierten Fassungen; am 28.12.2026 geöffnet, Titel und Angaben zum Rechtsakt auf Deutsch. Die kurzen
+ELI-Adressen (`https://eur-lex.europa.eu/eli/reg/2023/1230`) ließen sich nicht prüfen: EUR-Lex verlangte danach eine Prüfung
+gegen automatisierte Abrufe, die nicht umgangen wurde.
 
 ## 4. Schritte
 
 1. **Quellen erneut ansehen** (Bautag): Zeigt EUR-Lex eine neuere konsolidierte Fassung? Dann Art. 3, 10, 18, 51, 52, 54 erneut
    lesen, Link, Stand und Abrufdatum anpassen. Ist EUR-Lex nicht lesbar, das festhalten und nichts aus dem Gedächtnis ergänzen.
 2. **Falschmeldung verhindern** (Test zuerst). Das MaschinenDG hat in der XML-Datei keine Standangabe; der Prüflauf
-   bildet dann „ohne Standangabe (Inhalt …)“. `legalDecide` merkt sich beim Übernehmen aber den Katalogtext als gesehenen
-   Stand. Der erste Abruf würde deshalb sofort „Änderung gefunden“ melden. Lösung: Feld `NoState bool` in
-   `legalShipped`; ist es gesetzt, bleibt `seen_state` beim Übernehmen leer, und der erste Abruf merkt sich den Stand nur.
-   Für alle anderen Einträge ändert sich nichts.
-3. **Drei Einträge** aufnehmen; `legalLaw`/`legalRef` bleiben, Abrufdatum und `NoState` werden je Eintrag gesetzt.
+   bildet dann „ohne Standangabe (Inhalt …)“. `legalDecide` merkte sich beim Übernehmen aber den Katalogtext als gesehenen
+   Stand, der erste Abruf hätte sofort „Änderung gefunden“ gemeldet. Lösung: Feld `Seen` in `legalShipped` mit dem
+   Inhaltsstand vom 28.12.2026 (`12557bc1b874`); er wird beim Übernehmen als `seen_state` gesetzt. Er ist über neue
+   Erstellungsdaten stabil, weil der Prüflauf `builddate` vorher entfernt. So wird auch eine Änderung gemeldet, die
+   zwischen dem Abruf für den Katalog und dem ersten Abruf im Betrieb lag. Für alle anderen Einträge ändert sich nichts.
+3. **Drei Einträge** aufnehmen; `legalLaw`/`legalRef` bleiben, Abrufdatum und `Seen` werden je Eintrag gesetzt.
 4. **Tests:**
    - `TestLegalCatalog`: prüft heute gegen den 14.12.2026 und lehnte ein späteres Abrufdatum als „Zukunft“ ab. Prüftag ist
-     jetzt der heutige Tag.
+     jetzt das späteste Abrufdatum im Katalog, unabhängig von der Systemuhr.
    - Neu: Die drei Schlüssel sind da, keiner hat `Replaces`, beide Titel nennen den Stichtag.
-   - Integration: Eintrag mit `NoState` übernehmen, prüfen → kein Vorschlag; Inhalt ändern, prüfen → genau einer.
+   - Integration: Eintrag mit `Seen` übernehmen, prüfen → kein Vorschlag; Inhalt ändern → Vorschlag, auch wenn er sich schon
+     vor dem ersten Abruf geändert hat.
    - Integration: Betrieb mit selbst angelegter „Maschinenrichtlinie“ und Prüfpflicht mit dieser Grundlage → nach Abgleich
      und Übernahme aller drei sind beide unverändert, die Richtlinie steht nicht auf „ersetzt“. Verworfenes kommt nicht wieder.
 5. **Texte:** Handbuch-Kapitel „Rechtsquellen“ (kurzer Abschnitt „Maschinen: alt und neu“ mit Stichtag, Umbau, eigene

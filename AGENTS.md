@@ -559,7 +559,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Anhänge gelöschter Vorgänge (nur Administratoren, nur von Hand); Lageplan Stufe 2 (Terminal/Kiosk) gleich bauen. Danach je ein Kurzentwurf für
     Rechtskataster, ESPPDH-Vorlagen für Messaufgaben und SSH im Verbund (alle drei gewünscht). Entwürfe
     geschrieben und Fragen beantwortet 28.12. (Zweig `kurzentwuerfe-1228`): Kataster mit Vorschlägen samt Quelle, eine Person bestätigt, Pflichten ohne
-    Anlage als eigene Etappe, **Maschinenverordnung vorgezogen** (gilt ab 20.01.2027; mit 0.82.489 gebaut, keine Migration, offen Browserprüfung am Testverbund und EUR-Lex-Nachtrag, sobald die Änderung aus 2025/0134/COD im Amtsblatt steht); ESPPDH beginnt mit Energie/Zähler/Stückzahl; SSH-Schlüssel an beiden
+    Anlage als eigene Etappe, **Maschinenverordnung vorgezogen** (gilt ab 20.01.2027; mit 0.82.483 gebaut, keine Migration, offen Browserprüfung am Testverbund und EUR-Lex-Nachtrag, sobald die Änderung aus 2025/0134/COD im Amtsblatt steht); ESPPDH beginnt mit Energie/Zähler/Stückzahl; SSH-Schlüssel an beiden
     Servern, Cloudflare-Zugang bei jedem Rollentausch **immer schließen**, nur der aktive Server, höchstens 24 Stunden. Lageplan am Terminal: Plan oberhalb
     der eigenen Anlage nur nach ausdrücklicher Wahl mit Warnhinweis.
 

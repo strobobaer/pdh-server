@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.489] – 2026-12-28
+## [0.82.483] – 2026-12-28
 
 ### Neu
 - Rechtsquellen: Das PDH schlägt die neue Maschinenverordnung (EU) 2023/1230, die ab 20.01.2027 gilt, das deutsche Durchführungsgesetz und die bisherige Maschinenrichtlinie für ältere Maschinen vor; eigene Einträge und Prüfpflichten bleiben unverändert.

@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -138,6 +139,11 @@ func TestLegalCatalog(t *testing.T) {
 	if len(legalCatalog) < 15 {
 		t.Fatalf("nur %d Einträge", len(legalCatalog))
 	}
+	// Prüftag ist das späteste Abrufdatum im Katalog, nicht die Systemuhr.
+	day := ""
+	for _, e := range legalCatalog {
+		day = max(day, e.Retrieved)
+	}
 	keys := map[string]bool{}
 	for _, e := range legalCatalog {
 		if keys[e.Key] || !strings.HasPrefix(e.Key, "bm-") {
@@ -145,8 +151,7 @@ func TestLegalCatalog(t *testing.T) {
 		}
 		keys[e.Key] = true
 		f := e.form()
-		// Gegen heute, nicht gegen einen festen Tag: neue Einträge haben ein eigenes Abrufdatum.
-		if _, err := parseLegalForm(f, time.Now().In(workLocation).Format("2006-01-02")); err != nil {
+		if _, err := parseLegalForm(f, day); err != nil {
 			t.Errorf("%s: %v", e.Key, err)
 		}
 		if e.Rev < 1 || e.Title == "" || e.Citation == "" || e.Edition == "" || !strings.HasPrefix(e.URL, "https://") || e.Retrieved == "" {
@@ -277,8 +282,12 @@ func TestLegalCatalogMachinery(t *testing.T) {
 		if !ok || !strings.Contains(e.Title, want) || e.Replaces != "" || e.Retrieved < "2026-12-28" {
 			t.Errorf("%s: %+v", key, e)
 		}
-		if e.NoState != (key == "bm-masch-dg") {
-			t.Errorf("%s: ohne Standangabe=%v", key, e.NoState)
+		if (e.Seen != "") != (key == "bm-masch-dg") || (e.Seen != "" && !regexp.MustCompile(`^ohne Standangabe \(Inhalt [0-9a-f]{12}\)$`).MatchString(e.Seen)) {
+			t.Errorf("%s: mitgelieferter Inhaltsstand %q", key, e.Seen)
+		}
+		// Eine Adresse mit festem Fassungsdatum zeigte bei der Wiedervorlage keine spätere Änderung.
+		if regexp.MustCompile(`-20\d{6}`).MatchString(e.URL) {
+			t.Errorf("%s: Link auf eine fest datierte Fassung: %s", key, e.URL)
 		}
 	}
 	if len(found) != 3 {

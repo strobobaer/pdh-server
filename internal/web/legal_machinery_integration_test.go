@@ -5,6 +5,7 @@ package web
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"net/http"
 	"strings"
 	"testing"
@@ -28,57 +29,94 @@ func giiPlainZip(t *testing.T, build, text string) []byte {
 	return buf.Bytes()
 }
 
-// Ein Gesetz ohne Standangabe meldet nach dem Übernehmen keine Änderung, eine wirkliche danach schon.
-func TestLegalNoStateNoFalseChange(t *testing.T) {
-	e := newLegalEnv(t)
-	editor := e.person("lmno", "legal.edit")
-	slug := "0ohne_" + e.sfx
-	a := e.shipped("ohne", "LU Ohne Stand", "Ausfertigung 02.12.2025")
-	a.URL, a.Auto, a.NoState = "https://www.gesetze-im-internet.de/"+slug+"/", true, true
+// plainLaw: übernommenes Gesetz ohne Standangabe; seen ist der Inhalt beim Abruf für den Katalog,
+// *body die Antwort der Quelle.
+func (e *legalEnv) plainLaw(editor, name, seen string) (legalShipped, *[]byte) {
+	e.t.Helper()
+	slug := "0" + name + "_" + e.sfx
+	a := e.shipped(name, "LU "+name, "Ausfertigung 02.12.2025")
+	a.URL, a.Auto = "https://www.gesetze-im-internet.de/"+slug+"/", true
+	state, err := legalStateFromZip(giiPlainZip(e.t, "20260506", seen))
+	e.must(err)
+	a.Seen = state
 	e.syncShipped(a)
 	e.must(e.h.legalDecide(e.ctx, e.open(a.Title), true, editor))
-
-	body := giiPlainZip(t, "20261228", "Inhalt")
+	body := new([]byte)
 	other := e.h.legalTransport
 	e.h.legalTransport = legalRoundTrip(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Path == "/"+slug+"/xml.zip" {
-			return legalReply(200, body), nil
+			return legalReply(200, *body), nil
 		}
 		return other.RoundTrip(r)
 	})
+	return a, body
+}
+
+// Ein Gesetz ohne Standangabe meldet nach dem Übernehmen keine Änderung, eine wirkliche schon.
+func TestLegalNoStateNoFalseChange(t *testing.T) {
+	e := newLegalEnv(t)
+	editor := e.person("lmno", "legal.edit")
+	a, body := e.plainLaw(editor, "ohne", "Inhalt")
 	now := time.Now()
-	check := func() {
+	check := func(b []byte) string {
 		t.Helper()
+		*body = b
 		e.must(e.h.runLegalChecks(e.ctx, now))
 		now = now.AddDate(0, 2, 0)
+		return e.open(a.Title)
 	}
-	check()
-	if e.open(a.Title) != "" {
+	if check(giiPlainZip(t, "20261228", "Inhalt")) != "" {
 		t.Fatal("erste Prüfung meldet eine Änderung, obwohl nur die Standangabe fehlt")
 	}
-	if got := e.str(`SELECT edition || '|' || (checked_at IS NOT NULL)::text || '|' || seen_state FROM legal_sources WHERE key = $1`, a.Key); !strings.HasPrefix(got, a.Edition+"|true|ohne Standangabe (Inhalt ") {
+	if got := e.str(`SELECT edition || '|' || (checked_at IS NOT NULL)::text || '|' || seen_state FROM legal_sources WHERE key = $1`, a.Key); got != a.Edition+"|true|"+a.Seen {
 		t.Errorf("nach der ersten Prüfung: %s", got)
 	}
-	body = giiPlainZip(t, "20270228", "Inhalt") // nur neu erzeugt
-	check()
-	if e.open(a.Title) != "" {
+	if check(giiPlainZip(t, "20270228", "Inhalt")) != "" {
 		t.Error("neues Erstellungsdatum als Änderung gemeldet")
 	}
-	body = giiPlainZip(t, "20270428", "Geänderter Inhalt")
-	check()
-	prop := e.open(a.Title)
+	prop := check(giiPlainZip(t, "20270428", "Geänderter Inhalt"))
 	if prop == "" {
 		t.Fatal("wirkliche Änderung nicht erkannt")
 	}
 	e.must(e.h.legalDecide(e.ctx, prop, true, editor))
-	check()
-	if e.open(a.Title) != "" {
+	if check(giiPlainZip(t, "20270628", "Geänderter Inhalt")) != "" {
 		t.Error("übernommene Änderung erneut gemeldet")
 	}
-	body = giiZip(t, "20270828", "Stand", "Geändert durch Art. 1 G v. 1.8.2027")
-	check()
-	if e.open(a.Title) == "" {
+	if check(giiZip(t, "20270828", "Stand", "Geändert durch Art. 1 G v. 1.8.2027")) == "" {
 		t.Error("erste Standangabe nicht gemeldet")
+	}
+}
+
+// Änderte sich das Gesetz schon zwischen dem Abruf für den Katalog und dem ersten Abruf im
+// Betrieb, wird das gemeldet und nicht still als Ausgangsstand genommen.
+func TestLegalNoStateChangedBeforeFirstCheck(t *testing.T) {
+	e := newLegalEnv(t)
+	editor := e.person("lmvo", "legal.edit")
+	a, body := e.plainLaw(editor, "vorher", "Inhalt")
+	*body = giiPlainZip(t, "20270110", "Schon geändert")
+	now := time.Now()
+	e.must(e.h.runLegalChecks(e.ctx, now))
+	prop := e.open(a.Title)
+	if prop == "" {
+		t.Fatal("Änderung vor dem ersten Abruf still übernommen")
+	}
+	// Der Fund wird übernommen, während eine Berichtigung aus einem PDH-Update offen ist: Deren
+	// älterer Inhaltsstand darf den bestätigten nicht zurückdrehen.
+	b := a
+	b.Rev, b.Citation = 2, "Berichtigte Fundstelle"
+	e.syncShipped(b)
+	e.must(e.h.legalDecide(e.ctx, e.str(`SELECT id::text FROM legal_proposals WHERE title = $1 AND origin = 'check' AND status = 'open'`, a.Title), true, editor))
+	fix := e.open(a.Title)
+	if fix == "" {
+		t.Fatal("Berichtigung nicht mehr angeboten")
+	}
+	e.must(e.h.legalDecide(e.ctx, fix, true, editor))
+	e.must(e.h.runLegalChecks(e.ctx, now.AddDate(0, 2, 0)))
+	if e.open(a.Title) != "" {
+		t.Error("bestätigter Stand nach der Berichtigung erneut gemeldet")
+	}
+	if got := e.str(`SELECT citation FROM legal_sources WHERE key = $1`, a.Key); got != b.Citation {
+		t.Errorf("Berichtigung nicht übernommen: %s", got)
 	}
 }
 
@@ -95,6 +133,12 @@ func TestLegalMachineryKeepsOwn(t *testing.T) {
 	duties := func() string {
 		return e.str(`SELECT COALESCE(md5(string_agg(o::text, '|' ORDER BY o.id)), '') FROM infra_obligations o`)
 	}
+	e.exec(`INSERT INTO infra_obligations (infrastructure_id, kind, title, basis) VALUES ($1::uuid, 'inspection', $2, 'Maschinenrichtlinie 2006/42/EG')`,
+		e.str(`INSERT INTO infrastructure (name, type) VALUES ($1, 'plant') RETURNING id::text`, "LU Anlage "+e.sfx), "LU Prüfung "+e.sfx)
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM infra_obligations WHERE title = $1`, "LU Prüfung "+e.sfx)
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM infrastructure WHERE name = $1`, "LU Anlage "+e.sfx)
+	})
 	before, dutiesBefore := row(), duties()
 
 	var list []legalShipped
