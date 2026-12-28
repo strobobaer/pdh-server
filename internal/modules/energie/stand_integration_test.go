@@ -55,15 +55,16 @@ func TestSaveVersionExpect(t *testing.T) {
 	first.Expect = &c1.Stand
 	res, err := s.SaveVersion(ctx, first, "")
 	must(t, err)
-	if res.Stand == "" || res.Stand == c1.Stand.Meter {
-		t.Errorf("neuer Stand %q", res.Stand)
-	}
 	second.Expect = &c2.Stand
 	if _, err := s.SaveVersion(ctx, second, ""); !errors.Is(err, ErrStale) {
 		t.Fatalf("veralteter Stand: %v", err)
 	}
-	// Folgezeile desselben Vorschlags: mit dem neuen Stand geht es weiter.
-	second.Expect = &Stand{Meter: res.Stand, Refs: c2.Stand.Refs}
+	now, err := s.Stands(ctx, []VersionInput{second, {MeterID: "00000000-0000-7000-8000-000000000001"}})
+	must(t, err)
+	if now[0] == c2.Stand || now[1] != (Stand{}) {
+		t.Errorf("Stand nach dem Speichern: %+v", now)
+	}
+	second.Expect = &now[0]
 	_, err = s.SaveVersion(ctx, second, "")
 	must(t, err)
 
@@ -110,4 +111,48 @@ func TestStandSurvivesMidnightNotSwappedRef(t *testing.T) {
 	if _, err := s.SaveVersion(ctx, in, ""); !errors.Is(err, ErrStale) {
 		t.Errorf("anderer Zähler unter derselben Kennung: %v", err)
 	}
+}
+
+// Alles, was das Ergebnis der neuen Formel ändert, macht den Vorschlag alt: Einheit, Faktor, Quelle
+// und aktiv an der Messstelle und an den Bezügen, auch mittelbar, samt Fassungen der Bezüge.
+func TestStandCoversMeterAndRefs(t *testing.T) {
+	pool, s, infra := versionEnv(t)
+	ctx := context.Background()
+	a, _ := source(t, pool, s, infra, KindCounter, 1, "100", m0)
+	_, otherMap := newMapping(t, pool, infra)
+	mid, mk := virtual(t, s, infra, KindCounter, "["+keyOf(t, s, a)+"]")
+	top, tk := virtual(t, s, infra, KindCounter, "["+mk+"]")
+	v, _ := virtual(t, s, infra, KindCounter, "1")
+	in := VersionInput{MeterID: v, Formula: "[" + tk + "]", ValidFrom: ymd(2026, 12, 1)}
+	stand := func() Stand {
+		t.Helper()
+		c, err := s.CheckVersion(ctx, in)
+		must(t, err)
+		return c.Stand
+	}
+	last := stand()
+	if stand() != last {
+		t.Fatal("ohne Änderung ein anderer Stand")
+	}
+	changed := func(what string) {
+		t.Helper()
+		now := stand()
+		if now == last {
+			t.Errorf("%s: Stand unverändert", what)
+		}
+		last = now
+	}
+	for name, id := range map[string]string{"Messstelle": v, "Bezug": top, "mittelbarer Bezug": mid, "Quelle des Bezugs": a} {
+		for _, set := range []string{"unit = 'MWh'", "factor = 7", "active = NOT active"} {
+			_, err := pool.Exec(ctx, `UPDATE energy_meters SET `+set+` WHERE id = $1::uuid`, id)
+			must(t, err)
+			changed(name + ": " + set)
+		}
+	}
+	_, err := pool.Exec(ctx, `UPDATE energy_meters SET import_mapping_id = $2::uuid WHERE id = $1::uuid`, a, otherMap)
+	must(t, err)
+	changed("andere Zuordnung")
+	_, err = s.SaveVersion(ctx, VersionInput{MeterID: mid, Formula: "2", ValidFrom: ymd(2026, 12, 20)}, "")
+	must(t, err)
+	changed("geplante Fassung am mittelbaren Bezug")
 }

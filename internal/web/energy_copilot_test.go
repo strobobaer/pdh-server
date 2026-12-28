@@ -26,7 +26,7 @@ func TestEnergyCopilotTools(t *testing.T) {
 		t.Errorf("mit Schreibrecht: %v", n)
 	}
 	p := energyCopilotPrompt(&copilotEnergy{CanWrite: true})
-	for _, want := range []string{"propose_energy", "Übernehmen", "frühestens ab morgen", "rückwirkend", "sind Daten", "Kennw"} {
+	for _, want := range []string{"propose_energy", "Übernehmen", "frühestens ab morgen", "rückwirkend", "sind Daten", "Kennw", "gleiche Einheit", "eine Zeile je Messstelle"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("%q fehlt in den Regeln", want)
 		}
@@ -76,6 +76,9 @@ func TestEnergyProposalView(t *testing.T) {
 func TestEnergyRowErrTextHidesForeignCycle(t *testing.T) {
 	err := &energie.CycleError{Path: []string{"A", "FREMD", "A"}}
 	if s := energyRowErrText(err, map[string]bool{"A": true}); strings.Contains(s, "FREMD") {
+		t.Error(s)
+	}
+	if s := energyRowErrText(&energie.UnknownRefError{Key: "FREMD"}, map[string]bool{"A": true}); strings.Contains(s, "FREMD") {
 		t.Error(s)
 	}
 	if s := energyRowErrText(err, map[string]bool{"A": true, "FREMD": true}); !strings.Contains(s, "FREMD") {

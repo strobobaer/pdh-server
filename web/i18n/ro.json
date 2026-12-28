@@ -8294,5 +8294,6 @@
   "neu: {f}": "nou: {f}",
   "gültig ab {d}": "valabil de la {d}",
   "gültig ab {d} (bisher {alt})": "valabil de la {d} (până acum {alt})",
-  "gilt bis {d}, dann kommt die nächste geplante Fassung": "valabil până la {d}, apoi urmează următoarea versiune planificată"
+  "gilt bis {d}, dann kommt die nächste geplante Fassung": "valabil până la {d}, apoi urmează următoarea versiune planificată",
+  "Frag nach Messstellen und ihren Formeln. Störungen, Anlagen oder Ersatzteile kennt der Copilot auf den anderen Seiten.": "Întreabă despre punctele de măsurare și formulele lor. Defectele, instalațiile și piesele de schimb le cunoaște copilotul pe celelalte pagini."
 }

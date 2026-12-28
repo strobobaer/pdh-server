@@ -40,7 +40,7 @@ var (
 	ErrNotCalc      = errors.New("nur berechnete Messstellen haben Fassungen")
 	ErrRecalcBusy   = errors.New("es läuft gerade eine Neurechnung – bitte warten, bis sie fertig ist")
 	// ErrStale: seit dem Vorschlag hat jemand die Messstelle geändert (VersionInput.Expect).
-	ErrStale = errors.New("die Messstelle wurde seit dem Vorschlag geändert – bitte den Copilot neu fragen")
+	ErrStale = errors.New("die Messstelle oder eine Messstelle aus der Formel wurde seit dem Vorschlag geändert – bitte den Copilot neu fragen")
 )
 
 // PlannedExistsError: für den Tag gibt es schon eine geplante Fassung.

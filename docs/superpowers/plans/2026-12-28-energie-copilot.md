@@ -21,3 +21,7 @@ Fassungen nur vor (Änderungsliste, „Übernehmen“), nie eine in der Vergange
 - **Kein neues Recht:** vorschlagen und übernehmen mit `energy.edit` an der Messstelle, lesen mit `energy.view`.
 - **Kein Widget:** Ein Vorschlag gehört einer Person, gilt 24 Stunden und steht nur unter der Antwort in der
   Seitenleiste. Ein Zähler im Dashboard hätte kein Ziel, das er öffnen könnte.
+- **Eine Zeile je Messstelle und Vorschlag** (Prüfung 28.12.): Mehrere Fassungen nacheinander, sonst stimmen „bisher“ und
+  „gilt bis“ nicht.
+- **Übernehmen in einer Transaktion:** Person → Vorschlag → Messstellen sperren, prüfen, speichern, vermerken.
+- **Nur Energie-Werkzeuge auf „Messstellen“**, keine allgemeinen (keine Namen aus Vorgängen).

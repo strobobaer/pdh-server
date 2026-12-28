@@ -222,6 +222,12 @@ func (d *copilotData) exec(ctx context.Context, name string, raw json.RawMessage
 		return def
 	}
 	flag := func(k string) bool { b, _ := in[k].(bool); return b }
+	if d.energy != nil { // Seite „Messstellen“: nur ihre eigenen Werkzeuge
+		if out, known, err := d.energy.exec(ctx, d, name, in); known {
+			return out, err
+		}
+		return "", fmt.Errorf("unbekanntes Werkzeug %s", name)
+	}
 	switch name {
 	case "search":
 		var types []string
@@ -250,11 +256,6 @@ func (d *copilotData) exec(ctx context.Context, name string, raw json.RawMessage
 	}
 	if d.conn != nil {
 		if out, known, err := d.conn.exec(ctx, d, name, in); known {
-			return out, err
-		}
-	}
-	if d.energy != nil {
-		if out, known, err := d.energy.exec(ctx, d, name, in); known {
 			return out, err
 		}
 	}
@@ -986,6 +987,9 @@ func (h *Handler) askCopilot(ctx context.Context, d *copilotData, userName, ques
 	if cp == nil {
 		return "", nil, nil, errors.New("Copilot ist nicht eingerichtet")
 	}
+	if d.energy != nil {
+		return askEnergyCopilot(ctx, cp, d, question)
+	}
 	extra := ""
 	if faultID != "" {
 		extra = "\n" + h.faults.FaultContext(ctx, faultID)
@@ -1001,11 +1005,6 @@ func (h *Handler) askCopilot(ctx context.Context, d *copilotData, userName, ques
 			extra += copilotConnPrompt(d.conn, web)
 			tools = append(tools, copilotConnTools(d.conn.Direction, d.conn.CanWrite)...)
 		}
-	}
-	if d.energy != nil && cp.CanUseTools() { // Seite „Messstellen“: eigene Werkzeuge, nie Internet
-		userName = "nicht genannt" // hier gehen keine Personendaten hinaus
-		extra += energyCopilotPrompt(d.energy)
-		tools = append(tools, energyCopilotTools(d.energy.CanWrite)...)
 	}
 	system := copilotSystemPrompt(userName, extra)
 	if cp.CanUseTools() {

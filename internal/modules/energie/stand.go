@@ -15,8 +15,10 @@ import (
 // geändert hat.
 
 // Stand ist ein Fingerabdruck: Meter für die Messstelle mit allen Fassungen,
-// Refs für die Messstellen, die die neue Formel nennt. Die geltende Formel
-// allein zählt nicht mit – sie wechselt um Mitternacht planmäßig.
+// Refs für die Messstellen, die die neue Formel nennt, samt allen, auf denen
+// diese aufbauen. Enthalten ist, was das Ergebnis ändert (Art, Einheit, Faktor,
+// Quelle, aktiv, Fassungen). Die geltende Formel allein zählt nicht mit – sie
+// wechselt um Mitternacht planmäßig.
 type Stand struct{ Meter, Refs string }
 
 func fingerprint(parts []string) string {
@@ -24,27 +26,73 @@ func fingerprint(parts []string) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-// standOf bildet den Stand der Messstelle cur für die neue Formel src.
-func standOf(rows []meterRow, cur *meterRow, src string) Stand {
-	parts := []string{cur.id, cur.key, cur.kind, cur.infra}
-	for _, v := range cur.vers {
+// describe nennt alles an der Messstelle, was in den Stand gehört.
+func (r *meterRow) describe() string {
+	parts := []string{r.id, r.key, r.kind, r.unit, fmt.Sprint(r.factor), r.mapping, fmt.Sprint(r.active)}
+	for _, v := range r.vers {
 		parts = append(parts, fmt.Sprintf("%s|%s|%d|%s", v.id, sqlDay(v.validFrom), v.createdAt.UnixMicro(), v.formula))
 	}
+	if len(r.vers) == 0 {
+		parts = append(parts, r.formula)
+	}
+	return strings.Join(parts, "\x01")
+}
+
+// standOf bildet den Stand der Messstelle cur für die neue Formel src.
+func standOf(rows []meterRow, cur *meterRow, src string) Stand {
 	byKey := make(map[string]*meterRow, len(rows))
 	for i := range rows {
 		byKey[rows[i].key] = &rows[i]
 	}
-	refs := refsOf([]string{src})
-	sort.Strings(refs)
+	// alle Bezüge, auch mittelbare; die Messstelle selbst steckt schon in Meter
+	seen := map[string]bool{cur.key: true}
 	var list []string
-	for _, k := range refs {
-		if r := byKey[k]; r != nil {
-			list = append(list, k+"|"+r.id+"|"+r.kind)
-		} else {
-			list = append(list, k+"|")
+	for queue := refsOf([]string{src}); len(queue) > 0; {
+		k := queue[0]
+		queue = queue[1:]
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		r := byKey[k]
+		if r == nil {
+			list = append(list, k)
+			continue
+		}
+		list = append(list, r.describe())
+		fs := []string{r.formula}
+		if len(r.vers) > 0 {
+			fs = fs[:0]
+			for _, v := range r.vers {
+				fs = append(fs, v.formula)
+			}
+		}
+		queue = append(queue, refsOf(fs)...)
+	}
+	sort.Strings(list)
+	return Stand{Meter: fingerprint([]string{cur.infra, cur.describe()}), Refs: fingerprint(list)}
+}
+
+// Stands liefert den jetzigen Stand zu jeder Eingabe (leer, wenn es die
+// Messstelle nicht gibt). In einer Transaktion (WithTx) bleiben die Messstellen
+// danach bis zu ihrem Ende gesperrt: Niemand sonst kann sie dazwischen ändern.
+func (s *Store) Stands(ctx context.Context, in []VersionInput) ([]Stand, error) {
+	tx, err := s.q().Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	rows, err := lockAndLoad(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Stand, len(in))
+	for i, x := range in {
+		if cur := findMeter(rows, x.MeterID); cur != nil {
+			out[i] = standOf(rows, cur, strings.TrimSpace(x.Formula))
 		}
 	}
-	return Stand{Meter: fingerprint(parts), Refs: fingerprint(list)}
+	return out, tx.Commit(ctx)
 }
 
 // VersionCheck: Ergebnis einer Prüfung ohne Speichern.
@@ -70,7 +118,7 @@ func (s *Store) CheckVersion(ctx context.Context, in VersionInput) (VersionCheck
 
 // PlannedVersions liefert alle geplanten Fassungen je Messstelle, nach Tag.
 func (s *Store) PlannedVersions(ctx context.Context) (map[string][]Version, error) {
-	rows, err := s.DB.Query(ctx, `SELECT id::text, meter_id::text, valid_from, formula FROM energy_formula_versions
+	rows, err := s.q().Query(ctx, `SELECT id::text, meter_id::text, valid_from, formula FROM energy_formula_versions
 		WHERE valid_from > $1::date ORDER BY meter_id, valid_from, created_at, id`, sqlDay(s.today()))
 	if err != nil {
 		return nil, err

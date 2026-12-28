@@ -16,7 +16,8 @@ im Kapitel „Versionen & Updates“ an.
 - Energiedaten: Auf der Seite „Messstellen“ schlägt der Copilot im neuen Rahmen neue Formeln für berechnete Messstellen vor, zum Beispiel „Ab 1. Januar kommt Presse 4 in die Hallensumme“. Du siehst die Formel bisher und neu und übernimmst sie selbst; er plant frühestens ab morgen, nie rückwirkend.
 
 ### Sicherheit
-- Vorschläge des Copilot für Messstellen brauchen das Recht „Messstellen pflegen“ an der Messstelle, auch beim Übernehmen; hat jemand die Messstelle inzwischen geändert, wird der Vorschlag abgewiesen.
+- Vorschläge des Copilot für Messstellen brauchen das Recht „Messstellen pflegen“ an der Messstelle, auch beim Übernehmen; hat jemand die Messstelle oder eine Messstelle aus der Formel inzwischen geändert, wird der Vorschlag abgewiesen.
+- Auf der Seite „Messstellen“ bekommt der Copilot nur Messstellen, keine Vorgänge und keine Namen von Personen; geplante Fassungen sieht er nur, wo du sie selbst öffnen darfst.
 
 ## [0.82.475] – 2026-12-28
 

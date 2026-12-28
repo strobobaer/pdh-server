@@ -51,7 +51,6 @@ type VersionResult struct {
 	Version   Version
 	RunID     string
 	Unchanged bool
-	Stand     string // Stand.Meter nach dem Speichern (nur mit Expect)
 }
 
 // verRow ist eine Fassung, wie lockAndLoad sie liest (aufsteigend sortiert).
@@ -332,7 +331,7 @@ func (s *Store) EarliestDay(ctx context.Context, meterID string) (time.Time, boo
 
 // Versions liefert die Fassungen einer Messstelle, neueste zuerst, mit Status.
 func (s *Store) Versions(ctx context.Context, meterID string) ([]Version, error) {
-	rows, err := s.DB.Query(ctx, `SELECT id::text, valid_from, formula, created_by_name, created_at
+	rows, err := s.q().Query(ctx, `SELECT id::text, valid_from, formula, created_by_name, created_at
 		FROM energy_formula_versions WHERE meter_id = $1::uuid ORDER BY valid_from, created_at, id`, meterID)
 	if err != nil {
 		return nil, err
@@ -409,7 +408,7 @@ func (s *Store) saveVersion(ctx context.Context, in VersionInput, userID string,
 	today := s.today()
 	planned := from.After(today)
 
-	tx, err := s.DB.Begin(ctx)
+	tx, err := s.q().Begin(ctx)
 	if err != nil {
 		return res, info, err
 	}
@@ -592,15 +591,6 @@ func (s *Store) saveVersion(ctx context.Context, in VersionInput, userID string,
 	}
 	if dry {
 		return res, info, nil // die Transaktion wird verworfen
-	}
-	if in.Expect != nil { // der neue Stand, noch unter der Sperre gelesen
-		after, err := lockAndLoad(ctx, tx)
-		if err != nil {
-			return res, info, err
-		}
-		if m := findMeter(after, cur.id); m != nil {
-			res.Stand = standOf(after, m, src).Meter
-		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return res, info, err

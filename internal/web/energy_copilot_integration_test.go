@@ -85,10 +85,8 @@ func TestEnergyCopilotProposeAndApply(t *testing.T) {
 	if err != nil || !strings.Contains(list, e.v) || strings.Contains(list, e.a) || !strings.Contains(list, "["+e.ak+"]") {
 		t.Fatalf("energy_meters: %s %v", list, err)
 	}
-	p, out := e.propose(t,
-		energyRowIn{"op": "add", "meter_id": e.v, "formula": "[" + e.ak + "]*2", "valid_from": e.day(10)},
-		energyRowIn{"op": "add", "meter_id": e.v, "formula": "[" + e.ak + "]*3", "valid_from": e.day(20)})
-	if !strings.Contains(out, `"uebernehmbar":2`) || strings.Contains(out, p.Rows[0].StandMeter) {
+	p, out := e.propose(t, energyRowIn{"op": "add", "meter_id": e.v, "formula": "[" + e.ak + "]*2", "valid_from": e.day(10)})
+	if !strings.Contains(out, `"uebernehmbar":1`) || strings.Contains(out, p.Rows[0].StandMeter) {
 		t.Errorf("Ausgabe: %s", out)
 	}
 	if r := p.Rows[0]; r.FormulaOld != "["+e.ak+"]" || !strings.Contains(r.Label, "Summe V ["+e.vk+"]") || r.AssetPath == "" {
@@ -97,12 +95,16 @@ func TestEnergyCopilotProposeAndApply(t *testing.T) {
 	if n := len(e.versions(t)); n != 1 {
 		t.Fatalf("der Vorschlag hat gespeichert: %d", n)
 	}
-	// einzeln übernehmen: die zweite Zeile bleibt gültig, die erste geht nicht doppelt
+	// die Zeile geht nicht doppelt; eine weitere Fassung kommt mit dem nächsten Vorschlag
 	if code, res := e.apply(t, p.ID, "0"); code != 200 || res.Created != 1 || len(res.Errors) != 0 {
 		t.Fatalf("Zeile 1: %d %+v", code, res)
 	}
-	if _, res := e.apply(t, p.ID, "0,1"); res.Created != 1 || res.Skipped != 1 || len(res.Errors) != 0 {
-		t.Fatalf("Zeile 2: %+v", res)
+	if _, res := e.apply(t, p.ID, "0"); res.Created != 0 || res.Skipped != 1 || len(res.Errors) != 0 {
+		t.Fatalf("noch einmal: %+v", res)
+	}
+	p, _ = e.propose(t, energyRowIn{"op": "add", "meter_id": e.v, "formula": "[" + e.ak + "]*3", "valid_from": e.day(20)})
+	if _, res := e.apply(t, p.ID, "0"); res.Created != 1 {
+		t.Fatalf("zweite Fassung: %+v", res)
 	}
 	vs := e.versions(t)
 	if len(vs) != 3 || vs[0].Formula != "["+e.ak+"]*3" || vs[0].Status != energie.StatusPlanned || vs[0].CreatedBy != "Eva Muster" {
@@ -121,24 +123,25 @@ func TestEnergyCopilotProposeAndApply(t *testing.T) {
 func TestEnergyCopilotRejects(t *testing.T) {
 	e := newCopilotVersionEnv(t) // auch als Bereichsadministrator nie rückwirkend
 	f := "[" + e.ak + "]*2"
-	p, _ := e.propose(t,
-		energyRowIn{"op": "add", "meter_id": e.v, "formula": f, "valid_from": e.day(-1)},
-		energyRowIn{"op": "add", "meter_id": e.v, "formula": f, "valid_from": e.day(0)},
-		energyRowIn{"op": "add", "meter_id": e.v, "formula": f},
-		energyRowIn{"op": "add", "meter_id": e.a, "formula": f, "valid_from": e.day(5)},
-		energyRowIn{"op": "add", "meter_id": e.v, "formula": "[GIBT-ES-NICHT]", "valid_from": e.day(5)},
-		energyRowIn{"op": "add", "meter_id": e.v, "formula": "[" + e.vk + "]", "valid_from": e.day(5)},
-		energyRowIn{"op": "add", "meter_id": e.v, "formula": "MAX([" + e.ak + "]; 1)", "valid_from": e.day(6)},
-		energyRowIn{"op": "add", "meter_id": e.v, "formula": "[" + e.ak + "]", "valid_from": e.day(7)},
-		energyRowIn{"op": "delete", "meter_id": e.v},
-		energyRowIn{"op": "add", "meter_id": "00000000-0000-7000-8000-000000000001", "formula": f, "valid_from": e.day(5)})
+	rows := []energyRowIn{
+		{"op": "add", "meter_id": e.v, "formula": f, "valid_from": e.day(-1)},
+		{"op": "add", "meter_id": e.v, "formula": f, "valid_from": e.day(0)},
+		{"op": "add", "meter_id": e.v, "formula": f},
+		{"op": "add", "meter_id": e.a, "formula": f, "valid_from": e.day(5)},
+		{"op": "add", "meter_id": e.v, "formula": "[GIBT-ES-NICHT]", "valid_from": e.day(5)},
+		{"op": "add", "meter_id": e.v, "formula": "[" + e.vk + "]", "valid_from": e.day(5)},
+		{"op": "add", "meter_id": e.v, "formula": "MAX([" + e.ak + "]; 1)", "valid_from": e.day(6)},
+		{"op": "add", "meter_id": e.v, "formula": "[" + e.ak + "]", "valid_from": e.day(7)},
+		{"op": "delete", "meter_id": e.v},
+		{"op": "add", "meter_id": "00000000-0000-7000-8000-000000000001", "formula": f, "valid_from": e.day(5)}}
 	for i, want := range []string{errEnergyPast, errEnergyPast, "Datum", "Fassungen", "nbekannte Messstelle", "Zirkelbezug", "Funktionen", "gilt an dem Tag schon", errProposalDelete, errMeterUnknown} {
-		if r := p.Rows[i]; r.Valid || !strings.Contains(r.Problem, want) {
+		p, _ := e.propose(t, rows[i])
+		if r := p.Rows[0]; r.Valid || !strings.Contains(r.Problem, want) {
 			t.Errorf("Zeile %d: %q, erwartet %q", i+1, r.Problem, want)
 		}
-	}
-	if _, res := e.apply(t, p.ID, "0,1,2,3,4,5,6,7,8,9"); res.Created+res.Changed != 0 || len(res.Errors) != 10 || len(e.versions(t)) != 1 {
-		t.Errorf("abgelehnte Zeilen übernommen: %+v", res)
+		if _, res := e.apply(t, p.ID, "0"); res.Created+res.Changed != 0 || len(res.Errors) != 1 || len(e.versions(t)) != 1 {
+			t.Errorf("abgelehnte Zeile %d übernommen: %+v", i+1, res)
+		}
 	}
 }
 
@@ -242,6 +245,11 @@ func TestEnergyCopilotDepartments(t *testing.T) {
 		return m.ID
 	}
 	own, foreign := meter("ECO", place("Eigen", e.dA)), meter("ECF", place("Geheim", e.dB))
+	for id, f := range map[string]string{own: "11+1", foreign: "41+1"} {
+		if _, err := st.SaveVersion(ctx, energie.VersionInput{MeterID: id, Formula: f, ValidFrom: st.Today().AddDate(0, 0, 9)}, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
 	uid := e.person("ecop", permEnergyView+"@"+e.dA, permEnergyEdit+"@"+e.dA)
 
 	var list string
@@ -267,6 +275,9 @@ func TestEnergyCopilotDepartments(t *testing.T) {
 	}, e.req("POST", "/copilot/ask", uid, nil))
 	if !strings.Contains(list, own) || strings.Contains(list, "Geheim") {
 		t.Errorf("Liste nennt eine fremde Anlage: %s", list)
+	}
+	if !strings.Contains(list, foreign) || !strings.Contains(list, "11+1") || strings.Contains(list, "41+1") {
+		t.Errorf("geplante Fassungen nur mit Ansichtsrecht an der Messstelle: %s", list)
 	}
 	if !p.Rows[0].Valid || p.Rows[1].Valid || strings.Contains(p.Rows[1].AssetPath, "Geheim") {
 		t.Errorf("Vorschlag: %+v", p.Rows)
