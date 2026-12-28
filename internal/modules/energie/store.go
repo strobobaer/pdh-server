@@ -341,6 +341,18 @@ func kindsCompatible(a, b string) bool { return (a == KindInstant) == (b == Kind
 // Save legt eine Messstelle an oder aktualisiert sie. Ohne ID gilt: gleiche
 // Messstellen-ID an derselben Anlage aktualisiert, an anderer Anlage ErrKeyTaken.
 func (s *Store) Save(ctx context.Context, m *Meter, userID string) (created bool, err error) {
+	return s.save(ctx, m, userID, false)
+}
+
+// Create legt eine neue Messstelle an wie Save, ändert aber nie eine vorhandene: Ist die
+// Messstellen-ID schon vergeben – auch an derselben Anlage –, meldet es ErrKeyTaken.
+func (s *Store) Create(ctx context.Context, m *Meter, userID string) error {
+	m.ID = ""
+	_, err := s.save(ctx, m, userID, true)
+	return err
+}
+
+func (s *Store) save(ctx context.Context, m *Meter, userID string, createOnly bool) (created bool, err error) {
 	key := strings.TrimSpace(m.Key)
 	if !validKey(key) {
 		return false, ErrBadKey
@@ -370,7 +382,7 @@ func (s *Store) Save(ctx context.Context, m *Meter, userID string) (created bool
 		m.SourceID = ""
 	}
 
-	tx, err := s.DB.Begin(ctx)
+	tx, err := s.q().Begin(ctx) // in WithTx ein Sicherungspunkt der fremden Transaktion
 	if err != nil {
 		return false, err
 	}
@@ -413,7 +425,7 @@ func (s *Store) Save(ctx context.Context, m *Meter, userID string) (created bool
 			return false, ErrNotFound
 		}
 	case byKey[key] != nil:
-		if byKey[key].infra != m.InfraID {
+		if createOnly || byKey[key].infra != m.InfraID {
 			return false, ErrKeyTaken
 		}
 		cur = byKey[key]

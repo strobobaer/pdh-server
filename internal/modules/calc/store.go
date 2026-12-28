@@ -23,6 +23,21 @@ type Store struct {
 	DB    *pgxpool.Pool
 	Now   func() time.Time
 	Today func() time.Time
+	tx    pgx.Tx // gesetzt von WithTx
+}
+
+// WithTx: Save läuft als Teil der Transaktion tx (Sicherungspunkt); alles Übrige bleibt beim Pool.
+func (s *Store) WithTx(tx pgx.Tx) *Store {
+	c := *s
+	c.tx = tx
+	return &c
+}
+
+func (s *Store) begin(ctx context.Context) (pgx.Tx, error) {
+	if s.tx != nil {
+		return s.tx.Begin(ctx)
+	}
+	return s.DB.Begin(ctx)
 }
 
 func NewStore(db *pgxpool.Pool) *Store {
@@ -386,7 +401,7 @@ func (s *Store) save(ctx context.Context, in *SaveInput, userID string, dry bool
 	if err := s.normalize(in); err != nil {
 		return res, err
 	}
-	tx, err := s.DB.Begin(ctx)
+	tx, err := s.begin(ctx)
 	if err != nil {
 		return res, err
 	}
