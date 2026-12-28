@@ -448,10 +448,6 @@ func (r *Repository) updatePlanTx(ctx context.Context, tx pgx.Tx, id string, in 
 	if err != nil {
 		return err
 	}
-	var main *string // nach dem Leeren der Hauptperson rückt der nächste nach
-	if len(people) > 0 {
-		main = &people[0]
-	}
 	peopleChanged := strings.Join(oldPeople, ",") != strings.Join(people, ",")
 	staffChanged := peopleChanged || !sameID(oldGroup, nullID(in.AssignedGroupID))
 	nextDay := ""
@@ -493,8 +489,11 @@ func (r *Repository) updatePlanTx(ctx context.Context, tx pgx.Tx, id string, in 
 				return err
 			}
 		case staffChanged:
-			if _, err := tx.Exec(ctx, `UPDATE maintenance_visits SET assigned_to = $2::uuid, assigned_group_id = $3::uuid, updated_at = NOW()
-				WHERE plan_id = $1::uuid AND state = 'planned' AND NOT staff_manual`, id, main, nullID(in.AssignedGroupID)); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE maintenance_visits SET assigned_group_id = $2::uuid, updated_at = NOW()
+				WHERE plan_id = $1::uuid AND state = 'planned' AND NOT staff_manual`, id, nullID(in.AssignedGroupID)); err != nil {
+				return err
+			}
+			if err := assignees.VisitsFollowPlan(ctx, tx, id); err != nil {
 				return err
 			}
 		}

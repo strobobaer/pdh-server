@@ -181,6 +181,7 @@ var pageExtraUses = []pageUse{
 	{"document-settings", "Formulare: Einstellungen", "documents", "/documents/settings", "documents", tplEinst},
 	// Bereich Design (design_workplace.go): Prüfseite des Kerns
 	{"design-check", "Design: Prüfseite des Kerns", "design-check", "/design/check", "design", tplDetail},
+	{"design-import", "Design: Import", "design-import", "/design/import", "design", tplEinst},
 	{"design-slide", "Design: Folie gestalten", "design-slide", "/design/d/{id}/edit", "design", tplDetail},
 	{"design-label", "Design: Etikett gestalten", "design-label", "/design/d/{id}/edit", "design", tplDetail},
 	{"design-form", "Design: Formular gestalten", "design-form", "/design/d/{id}/edit", "design", tplDetail},

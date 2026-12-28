@@ -5,7 +5,8 @@
 // des Vorgangs ist immer der Hauptzuständige; zwei Auslöser der Migration 349 halten Spalte
 // und Tabelle gleich, auch wenn ein älterer Weg nur die Spalte schreibt. Wer mehrere
 // Zuständige setzt, geht ausschließlich über Set. Paket 1: Aufgaben, Tickets, Störungen;
-// Paket 2 (Migration 544): Wartungsaufträge und -pläne, Rüstzeiten, Projekte, IT-Geräte.
+// Paket 2 (Migration 544): Wartungsaufträge und -pläne, Rüstzeiten, Projekte, IT-Geräte;
+// Paket 3 (Migration 547): geplante Wartungstermine.
 package assignees
 
 import (
@@ -29,8 +30,9 @@ const (
 	Fault  = "fault"
 	Task   = "task"
 
-	Maintenance = "maintenance_task" // im Board und in Listen auch kurz „maintenance“ (Ref)
-	MaintPlan   = "maintenance_plan" // Vorgabe für die Aufträge des Plans
+	Maintenance = "maintenance_task"  // im Board und in Listen auch kurz „maintenance“ (Ref)
+	MaintPlan   = "maintenance_plan"  // Vorgabe für die Aufträge des Plans
+	Visit       = "maintenance_visit" // geplanter Termin aus dem Jahresplan, noch kein Auftrag
 	Setup       = "setup"
 	Project     = "project" // Mitglied des Projekts ist nicht Zuständiger
 	ITAsset     = "it_asset"
@@ -45,9 +47,13 @@ var (
 
 var tables = map[string]string{
 	Ticket: "tickets", Fault: "faults", Task: "tasks",
-	Maintenance: "maintenance_tasks", MaintPlan: "maintenance_plans", Setup: "setup_times",
+	Maintenance: "maintenance_tasks", MaintPlan: "maintenance_plans", Visit: "maintenance_visits", Setup: "setup_times",
 	Project: "projects", ITAsset: "it_assets",
 }
+
+// preset: Vorgabe für künftige Aufträge, selbst kein Vorgang – kein eigener Verlauf (den führt der
+// Wartungsplan) und keine Hinweise (die kommen vom Auftrag).
+func preset(refType string) bool { return refType == MaintPlan || refType == Visit }
 
 // Ref: die Art, unter der die Liste gespeichert ist (Board und Listen nennen den
 // Wartungsauftrag kurz „maintenance“). Wer refType in SQL einsetzt, nimmt immer Ref.
@@ -239,6 +245,16 @@ func Load(ctx context.Context, q Q, refType string, ids []string) (map[string][]
 	return out, rows.Err()
 }
 
+// JSON: SQL-Ausdruck mit den Zuständigen des Vorgangs <alias> als Liste [{"id","name"}] in Reihenfolge –
+// für Abfragen, die Zeile und Liste in einem Stand lesen (Ziel: []Person).
+func JSON(refType, alias string) string {
+	if !Supported(refType) {
+		panic("assignees.JSON: unbekannte Art " + refType)
+	}
+	return `COALESCE((SELECT json_agg(json_build_object('id', ju.id, 'name', trim(ju.first_name || ' ' || ju.last_name)) ORDER BY jr.position, jr.created_at, jr.user_id)
+		FROM record_assignees jr JOIN users ju ON ju.id = jr.user_id WHERE jr.ref_type = '` + Ref(refType) + `' AND jr.ref_id = ` + alias + `.id), '[]'::json)`
+}
+
 // Set ersetzt die Zuständigen des Vorgangs (Reihenfolge = Rang, die erste Person ist der
 // Hauptzuständige). Läuft in der Transaktion des Aufrufers: sperrt die Zeile des Vorgangs,
 // prüft neu hinzukommende Personen (aktiv; wer schon zuständig war, bleibt auch als
@@ -343,7 +359,7 @@ func set(ctx context.Context, tx pgx.Tx, refType, id string, ids []string, actor
 			ch.Removed = append(ch.Removed, b)
 		}
 	}
-	if ch.Changed() && refType != MaintPlan { // der Plan führt seinen Verlauf selbst (wie bei Gruppe und Person bisher)
+	if ch.Changed() && !preset(refType) {
 		if err := writeHistory(ctx, tx, refType, id, ch, actor); err != nil {
 			return ch, err
 		}
@@ -359,6 +375,71 @@ func Add(ctx context.Context, tx pgx.Tx, refType, id string, users []string, act
 		return Change{}, err
 	}
 	return Set(ctx, tx, refType, id, append(before, users...), actor)
+}
+
+// Remove nimmt eine Person heraus; war sie hauptzuständig, rückt die nächste nach.
+func Remove(ctx context.Context, tx pgx.Tx, refType, id, user, actor string) (Change, error) {
+	before, err := lockedList(ctx, tx, refType, id)
+	if err != nil {
+		return Change{}, err
+	}
+	user = strings.ToLower(strings.TrimSpace(user))
+	rest := make([]string, 0, len(before))
+	for _, b := range before {
+		if b != user {
+			rest = append(rest, b)
+		}
+	}
+	if len(rest) == len(before) {
+		return Change{Before: before, After: before}, nil
+	}
+	return Set(ctx, tx, refType, id, rest, actor)
+}
+
+// SetMain ersetzt nur die Hauptperson („Besetzen“ im Planer, Zuweisen an eine Person): die bisherige
+// macht user Platz, die weiteren Zuständigen bleiben in ihrer Reihenfolge. War user schon weiterer
+// Zuständiger, rückt die Person an die Spitze. user "" entfernt ausdrücklich alle.
+func SetMain(ctx context.Context, tx pgx.Tx, refType, id, user, actor string) (Change, error) {
+	before, err := lockedList(ctx, tx, refType, id)
+	if err != nil {
+		return Change{}, err
+	}
+	user = strings.ToLower(strings.TrimSpace(user))
+	if user == "" {
+		return Set(ctx, tx, refType, id, nil, actor)
+	}
+	if len(before) > 0 && before[0] == user {
+		return Change{Before: before, After: before}, nil
+	}
+	next := []string{user}
+	if len(before) > 0 {
+		next = append(next, before[1:]...)
+	}
+	return Set(ctx, tx, refType, id, next, actor)
+}
+
+// VisitsFollowPlan: die geplanten, nicht von Hand besetzten Termine des Plans bekommen dessen Liste
+// (Regel wie Follow, in einem Schritt für alle Termine).
+func VisitsFollowPlan(ctx context.Context, tx pgx.Tx, planID string) error {
+	const visits = `v.plan_id = $1::uuid AND v.state = 'planned' AND NOT v.staff_manual`
+	if _, err := tx.Exec(ctx, `DELETE FROM record_assignees ra USING maintenance_visits v
+		WHERE ra.ref_type = '`+Visit+`' AND ra.ref_id = v.id AND `+visits+`
+		  AND NOT EXISTS (SELECT 1 FROM record_assignees p WHERE p.ref_type = '`+MaintPlan+`' AND p.ref_id = v.plan_id AND p.user_id = ra.user_id)`, planID); err != nil {
+		return fmt.Errorf("zuständige der termine: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO record_assignees (ref_type, ref_id, user_id, position, created_by)
+		SELECT '`+Visit+`', v.id, p.user_id, p.rang, p.created_by
+		  FROM maintenance_visits v,
+		       (SELECT ra.user_id, ra.created_by, u.active, row_number() OVER (ORDER BY ra.position, ra.created_at, ra.user_id) AS rang
+		          FROM record_assignees ra JOIN users u ON u.id = ra.user_id
+		         WHERE ra.ref_type = '`+MaintPlan+`' AND ra.ref_id = $1::uuid) p
+		 WHERE `+visits+` AND (p.active OR p.rang = 1
+		       OR EXISTS (SELECT 1 FROM record_assignees x WHERE x.ref_type = '`+Visit+`' AND x.ref_id = v.id AND x.user_id = p.user_id))
+		ON CONFLICT (ref_type, ref_id, user_id) DO UPDATE SET position = EXCLUDED.position
+		 WHERE record_assignees.position <> EXCLUDED.position`, planID); err != nil {
+		return fmt.Errorf("zuständige der termine: %w", err)
+	}
+	return nil
 }
 
 // Promote macht eine Person zur hauptzuständigen („Annehmen“): alle anderen rücken nach
@@ -454,8 +535,8 @@ func SetRemovedHook(fn RemovedFunc) { removedHook.Store(&fn) }
 // Notify: nach dem Commit aufrufen, wenn mit Set in eigener Transaktion gespeichert wurde.
 func Notify(ctx context.Context, refType, id string, ch Change, actor string) {
 	refType = Ref(refType)
-	if refType == MaintPlan {
-		return // Vorgabe, kein Vorgang: Hinweise kommen vom Auftrag
+	if preset(refType) {
+		return
 	}
 	if fn := addedHook.Load(); fn != nil {
 		if added := others(ch.Added, actor); len(added) > 0 {

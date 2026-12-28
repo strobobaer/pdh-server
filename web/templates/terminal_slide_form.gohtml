@@ -26,6 +26,7 @@
 .sf-tprev span{font-size:5cqw;line-height:1.3;white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
 
+<link rel="stylesheet" href="{{vendorURL "fonts/pdh-folien.css"}}">
 <div class="sf-head">
   <a class="btn btn-small" href="/terminal-slides"><i class="ti ti-arrow-left" aria-hidden="true"></i> Zur Liste</a>
   <h1>{{if .IsNew}}Neue Folie{{else}}Folie bearbeiten{{end}}</h1>
@@ -93,7 +94,7 @@
             {{end}}
           </select></div>
       </div>
-      <div class="sf-hint">Standard: Hellgrau auf Schwarz mit der Systemschrift. Farben als <code>#RRGGBB</code>; die Schriften sind Systemschriften und brauchen kein Internet. <button type="button" class="btn btn-small" id="sf-tdefault">Standard setzen</button></div>
+      <div class="sf-hint">Standard: Hellgrau auf Schwarz mit der Systemschrift. Farben als <code>#RRGGBB</code>; die Schriften brauchen kein Internet. <b>Inter</b> und <b>Roboto</b> liefert das PDH mit, sie sehen auf jedem Bildschirm gleich aus. <button type="button" class="btn btn-small" id="sf-tdefault">Standard setzen</button></div>
       <div id="sf-contrast" class="sf-hint" role="alert" style="color:var(--amber)" hidden>Schrift und Hintergrund haben kaum Kontrast (unter 3 : 1). Der Text ist am Bildschirm schwer zu lesen.</div>
       <div class="form-group"><span class="form-label">Vorschau</span>
         <div id="sf-tprev" class="sf-tprev" aria-live="off"><b id="sf-tprev-t"></b><span id="sf-tprev-b"></span></div></div>

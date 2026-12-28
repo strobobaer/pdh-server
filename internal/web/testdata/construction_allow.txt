@@ -13,7 +13,6 @@
 # Es sind nur „B2“ und „kein Vorgang“ erlaubt (der Wächter lehnt jedes andere Ziel ab).
 
 # B2: kommt mit Paket B2 des Projektmodus
-app_work_actions.go	B2	App: Aufgabe nach Kennung übernehmen
 stock_scope.go	kein Vorgang	Lager: liest nur die Abteilung der Lagerorte und der Anlage am Teil, keine Namen
 stock_movements_list.go	kein Vorgang	Lager: Lagerbewegungen mit der Bau-Sperre aus movement_ref.go; gesperrt „Anlage im Bau“
 movement_proof.go	kein Vorgang	Lager: ursprüngliche Anlage einer berichtigten Ausgabe nur mit Bau-Sicht (sight.cs), sonst „Anlage im Bau“
@@ -29,6 +28,7 @@ sync_mapentries.go	B2	Abgleich: Zuordnungslisten an Anlagen
 plant_watch_nok.go	kein Vorgang	sucht nur die Kennung des offenen nOK-Tickets eines Bauteils (Vermerk statt zweitem Ticket); der Meldeweg selbst ist über das Formularfeld infra und die Bau-Sicht (watchBody, cs) gesperrt
 
 # kein Vorgang
+record_recheck.go	kein Vorgang	nur eine Prüfsumme (geändert ja/nein) unter der Schreibsperre; Sicht und Bau-Sperre prüft davor hasPermRec bzw. zeitStartFor, ausgegeben wird nichts
 construction_sight.go	kein Vorgang	Stand der Anlagen im Bau selbst (Quelle der Sperre)
 it_perm.go	kein Vorgang	IT-Geräte und Messstellen: sichtbar mit Fachrecht – Entscheidung des Anwenders 05.12.2026
 esppdh_fw.go	kein Vorgang	Freigabe-Ticket nach Schlagwort und Nutzung eines Netzes durch Geräte (nur Kennung bzw. ja/nein)

@@ -568,7 +568,7 @@ var gateRules = []gateRule{
 	gr(wPost, permMessengerSetup, gateEverywhere, false, `^/admin/messenger/telegram/(?:token|check|enable|disable|options)$`),
 	gr(wPost, permMessengerBlock, "", false, `^/admin/messenger/links`+gID+`/(?:block|unblock)$`),
 	// Bereich Design (design_assets.go): Bild-Assets hochladen – design.edit an der Abteilung des Dokuments
-	gr(wPost, permDesignEdit, docRef, false, `^/design/d`+gID+`/(?:assets|save|preview|label-save|label-preview|form-save|doc-save|draft|insert-ai|brand-image|image-use)$`),
+	gr(wPost, permDesignEdit, docRef, false, `^/design/d`+gID+`/(?:assets|save|preview|block|label-save|label-preview|form-save|doc-save|draft|insert-ai|brand-image|image-use)$`),
 	// Profil Folie (design_slide.go): Kopie und neue Folie legen eine Zeile des Infobildschirms an (forms.slides überall, im Handler
 	// über slidesAllowed); die Kopie braucht dazu das Gestalten des Dokuments
 	gr(wPost, permDesignEdit, docRef, false, `^/design/d`+gID+`/duplicate$`),
@@ -576,6 +576,10 @@ var gateRules = []gateRule{
 	gr(wPost, permDesignEdit, gateEverywhere, false, `^/design/migrate(?:/force)?$`),
 	gr(wPost, permDesignAdmin, gateEverywhere, false, `^/design/migrate/hide$`),
 	gr(wPost, permTerminalSlides, gateEverywhere, false, `^/design/slides/new$`),
+	// Import (design_import.go): Designpaket mit design.edit überall (Folie zusätzlich forms.slides, Bibliothek design.admin: im
+	// Handler); Schriften, Bausteine und Formatvorlagen gelten für alle – nur der Design-Administrator überall
+	gr(wPost, permDesignEdit, gateEverywhere, false, `^/design/import/pack$`),
+	gr(wPost, permDesignAdmin, gateEverywhere, false, `^/design/import/(?:font|fonts/[^/]+/(?:active|delete)|library/[^/]+/delete)$`),
 	gr(wPost, permFormsCreate, "", false, `^/documents/?$`),
 	gr(wPost, permFormsAdmin, "", false, `^/documents/settings$`),
 	gr(wPost, permFormsAdmin, docRef, false, `^/documents`+gID+`/delete$`),

@@ -3,7 +3,7 @@
 .pdh-d-scroll{flex:1;min-height:200px;overflow:auto;background:var(--bg);border:1px solid var(--border);border-radius:var(--r-m)}
 .pdh-d-stage{position:relative;touch-action:none;user-select:none;-webkit-user-select:none}
 .pdh-d-host{position:absolute;inset:0;box-shadow:var(--shadow-card);background:var(--bg2)}
-.pdh-d-page{outline:none}
+.pdh-d-page{outline:none;color:var(--d-fg,inherit)}
 .pdh-d-page:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .pdh-d-page[data-empty]::after{content:attr(data-empty);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:var(--fs-md);pointer-events:none}
 .pdh-d-obj{touch-action:none;cursor:move}

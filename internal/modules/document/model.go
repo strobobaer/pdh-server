@@ -248,6 +248,9 @@ func Fingerprint(d Definition) (string, error) {
 // Decode liest eine Definition. Das alte Protokoll-Template-JSON (Schlüssel header/body/footer
 // statt masters) wird dabei umgewandelt.
 func Decode(raw []byte) (Definition, error) {
+	if Items(raw) > MaxItems {
+		return Definition{}, ErrItems
+	}
 	var probe map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &probe); err != nil {
 		return Definition{}, fmt.Errorf("definition lesen: %w", err)

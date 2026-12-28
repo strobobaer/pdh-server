@@ -118,7 +118,7 @@ func TestStocktakePDFText(t *testing.T) {
 	for in, want := range map[string]string{
 		"Șurub țeavă İĞşı":  "Șurub țeavă İĞşı",
 		"Лежиште ѓќѕџљњ":    "Лежиште ѓќѕџљњ",
-		"⌀ 20 ✓\tok\nneu":   "Ø 20 x ok neu",
+		"⌀ 20 ✓\tok\nneu":   "Ø 20 ✓ ok neu",
 		"Lager 😀 中":         "Lager ? ?",
 		"„Zitat“ – 12 € ›…": "„Zitat“ – 12 € ›…",
 	} {
