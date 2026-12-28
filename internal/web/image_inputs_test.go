@@ -32,6 +32,7 @@ var (
 	// accept ohne Bilder und PDF: der Fänger fasst sie nicht an.
 	uncapturedInputs = map[string]int{
 		"backup.gohtml":              1, // Sicherung .zip
+		"design_import.gohtml":       3, // Designpaket (JSON) und Schriften (TTF), kein Bild
 		"inventory_boms.gohtml":      2, // Stücklisten-Import (CSV/XLSX), kein Bild
 		"lab_detail.gohtml":          1, // Labor: Import-Datei (CSV/Excel)
 		"readings_import.gohtml":     1, // Messwerte aus Datei (CSV/Excel), kein Bild
