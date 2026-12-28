@@ -557,7 +557,11 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     ändern Zuständige nicht ohne Recht. Start einer Wartung am Terminal macht hauptzuständig (so lassen). Offene kleine Pakete: Ersatzcode meldet auch die
     PDH-App ab; „Folie duplizieren“ lehnt nicht sichtbare Verweise ab; tägliche Datei auch für andere Betriebsmittel als den Fuhrpark; Aufräum-Seite für
     Anhänge gelöschter Vorgänge (nur Administratoren, nur von Hand); Lageplan Stufe 2 (Terminal/Kiosk) gleich bauen. Danach je ein Kurzentwurf für
-    Rechtskataster, ESPPDH-Vorlagen für Messaufgaben und SSH im Verbund (alle drei gewünscht).
+    Rechtskataster, ESPPDH-Vorlagen für Messaufgaben und SSH im Verbund (alle drei gewünscht). Entwürfe
+    geschrieben und Fragen beantwortet 28.12. (Zweig `kurzentwuerfe-1228`): Kataster mit Vorschlägen samt Quelle, eine Person bestätigt, Pflichten ohne
+    Anlage als eigene Etappe, **Maschinenverordnung vorziehen** (gilt ab 20.01.2027); ESPPDH beginnt mit Energie/Zähler/Stückzahl; SSH-Schlüssel an beiden
+    Servern, Cloudflare-Zugang bei jedem Rollentausch **immer schließen**, nur der aktive Server, höchstens 24 Stunden. Lageplan am Terminal: Plan oberhalb
+    der eigenen Anlage nur nach ausdrücklicher Wahl mit Warnhinweis.
 
 ### Wartet auf den Anwender
 
