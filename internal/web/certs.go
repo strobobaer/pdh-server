@@ -916,7 +916,7 @@ func (h *Handler) certDepsLive() certDeps {
 			host, _ := h.nextStartValue(ctx, cfHostKey)
 			origin, _ := h.nextStartValue(ctx, cfOriginKey)
 			// der Port, auf dem das PDH gerade läuft – ein geänderter gilt erst nach dem Neustart
-			port := os.Getenv("PDH_SERVER_PORT")
+			port := pdhListenPort()
 			if port == "" {
 				port, _ = h.nextStartValue(ctx, "PDH_SERVER_PORT")
 			}

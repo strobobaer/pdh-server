@@ -8,6 +8,7 @@ COPY go.mod go.sum ./
 COPY internal/ha ./internal/ha
 COPY internal/hostnet ./internal/hostnet
 COPY internal/core/sysload ./internal/core/sysload
+COPY internal/core/listenport ./internal/core/listenport
 COPY pkg/datakey ./pkg/datakey
 COPY cmd/pdh-ha ./cmd/pdh-ha
 COPY VERSION ./

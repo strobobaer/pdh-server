@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"pdh/internal/core/listenport"
 	"pdh/internal/ha"
 )
 
@@ -258,11 +259,27 @@ func (a *updateAgent) pdhHealthy(ctx context.Context, wantVersion, wantCommit st
 	}
 	port := a.pdhEnv("PDH_SERVER_PORT")
 	if !portRe.MatchString(port) {
-		port = "8090"
+		port = ""
 	}
+	// Ist das PDH ausgewichen (oder der Port in der Oberfläche geändert), steht der benutzte in
+	// logs/listen-port. Ohne Treffer gilt der Fehler des eingestellten Ports.
+	var first error
+	for i, p := range listenport.Candidates(port, a.repoDir) {
+		err := pdhHealthyAt(ctx, net.JoinHostPort(host, p), wantVersion, wantCommit)
+		if err == nil {
+			return nil
+		}
+		if i == 0 {
+			first = err
+		}
+	}
+	return first
+}
+
+func pdhHealthyAt(ctx context.Context, addr, wantVersion, wantCommit string) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+net.JoinHostPort(host, port)+"/health", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/health", nil)
 	if err != nil {
 		return err
 	}
