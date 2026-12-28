@@ -242,16 +242,22 @@ summary() {
   fi
 }
 
+# pdh-install.sh hat einen Neustart des PDH offen gelassen, weil die Einrichtung im
+# Browser schon lief: erst nach einem weiteren Aufruf zeigt das PDH die Zusatzdienste.
+restart_open() { grep -qs '^PDH_NEUSTART_OFFEN=.' "${PDH_ERST_SECRETS:-/etc/pdh/install-geheim.env}"; }
+
 next_steps() {
   echo
   log "So geht es weiter"
   case "$rolle" in
     einzel)
-      echo "1. Im Browser http://<Adresse>:8090/setup öffnen und den Einrichtungscode eingeben."
+      echo "1. Im Browser http://<Adresse>:8090/setup öffnen und den Einrichtungscode eingeben"
+      echo "   (anzeigen: sudo cat /opt/pdh-server/setup-code.txt). Ist das PDH schon eingerichtet, entfällt das."
       echo "2. Verwaltung → Gestaltung: Design, Farben und Startseite für alle festlegen."
       echo "3. Netzlaufwerk anlegen und unter Server-Einstellungen → Ausfallschutz die Sicherung einschalten." ;;
     erster)
-      echo "1. Im Browser http://<Adresse>:8090/setup öffnen (oder die Sicherung zurückspielen)."
+      echo "1. Im Browser http://<Adresse>:8090/setup öffnen und den Einrichtungscode eingeben"
+      echo "   (anzeigen: sudo cat /opt/pdh-server/setup-code.txt) – oder die Sicherung zurückspielen."
       echo "2. Server-Einstellungen → Ausfallschutz → Ausfallschutz einrichten."
       echo "3. Dort „Beitrittscode: zweiter Server“ wählen und dieses Skript auf dem zweiten Server starten."
       echo "4. Danach „Beitrittscode: Zeuge“ für den Zeugen."
@@ -263,6 +269,10 @@ next_steps() {
     zeuge)
       echo "Am aktiven Server prüfen: die Betriebsart steht auf „Trio“." ;;
   esac
+  if (( ! PLAN )) && [[ "$rolle" == einzel || "$rolle" == erster ]] && restart_open; then
+    echo "Wichtig: Nach der Einrichtung im Browser dieses Skript noch einmal mit denselben Angaben starten."
+    echo "   Erst dann zeigt das PDH die Zusatzdienste (z. B. Grafana, n8n) an."
+  fi
 }
 
 # ── Ablauf ───────────────────────────────────────────────────────────────

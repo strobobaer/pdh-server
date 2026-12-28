@@ -13,7 +13,7 @@
 #   * prüfen, ob n8n für den Unterpfad /n8n/ eingestellt ist – sonst die nötigen
 #     Umgebungsvariablen ausgeben (die Compose-Datei wird nicht verändert)
 #   * nginx: WebSockets für /code/, /n8n/, /pgadmin/ (configure-pdh-nginx-websockets.sh)
-#   * PDH neu starten
+#   * PDH neu starten (nicht mit PDH_OHNE_NEUSTART=1, so ruft es pdh-install.sh auf)
 set -Eeuo pipefail
 
 repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -155,7 +155,7 @@ if command -v nginx >/dev/null && [[ -f "$repo_dir/scripts/configure-pdh-nginx-w
   log "nginx: WebSockets für /code/, /n8n/, /pgadmin/"
   bash "$repo_dir/scripts/configure-pdh-nginx-websockets.sh" || warn "nginx-WebSockets nicht eingerichtet – siehe Meldung oben."
 fi
-if [[ $changed -eq 1 ]]; then
+if [[ $changed -eq 1 && "${PDH_OHNE_NEUSTART:-0}" != 1 ]]; then
   log "PDH neu starten"
   systemctl restart pdh
 fi
