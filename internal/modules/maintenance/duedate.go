@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/core/assignees"
 	"pdh/internal/core/duedate"
 )
 
@@ -18,8 +19,8 @@ func (s *Service) CheckDue(ctx context.Context, in *CreateTaskInput, a duedate.A
 	if err != nil {
 		return nil
 	}
-	var people []string
-	if p := nullID(in.AssignedTo); p != nil {
+	var people []string // die Hauptperson zählt
+	if p := nullID(assignees.Main(in.Assignees, in.AssignedTo)); p != nil {
 		people = []string{*p}
 	}
 	res, err := duedate.Hand(ctx, s.repo.db, duedate.HandInput{RefType: duedate.Maintenance, People: people, Day: day}, a)
@@ -60,7 +61,7 @@ func (s *Service) CheckPlanDue(ctx context.Context, planID string, in *PlanInput
 		return duedate.HandResult{}, nil
 	}
 	var people []string
-	if p := nullID(in.AssignedTo); p != nil {
+	if p := nullID(assignees.Main(in.Assignees, in.AssignedTo)); p != nil {
 		people = []string{*p}
 	}
 	ref := duedate.HandInput{RefType: duedate.Plan, ID: planID, Day: day, People: people}

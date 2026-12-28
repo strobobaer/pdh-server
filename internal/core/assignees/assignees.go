@@ -4,11 +4,13 @@
 // Mehrere Personen, die erste ist der Hauptzuständige (position 1). Die Spalte assigned_to
 // des Vorgangs ist immer der Hauptzuständige; zwei Auslöser der Migration 349 halten Spalte
 // und Tabelle gleich, auch wenn ein älterer Weg nur die Spalte schreibt. Wer mehrere
-// Zuständige setzt, geht ausschließlich über Set. Paket 1: Aufgaben, Tickets, Störungen.
+// Zuständige setzt, geht ausschließlich über Set. Paket 1: Aufgaben, Tickets, Störungen;
+// Paket 2 (Migration 544): Wartungsaufträge und -pläne, Rüstzeiten, Projekte, IT-Geräte.
 package assignees
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -26,6 +28,12 @@ const (
 	Ticket = "ticket"
 	Fault  = "fault"
 	Task   = "task"
+
+	Maintenance = "maintenance_task" // im Board und in Listen auch kurz „maintenance“ (Ref)
+	MaintPlan   = "maintenance_plan" // Vorgabe für die Aufträge des Plans
+	Setup       = "setup"
+	Project     = "project" // Mitglied des Projekts ist nicht Zuständiger
+	ITAsset     = "it_asset"
 )
 
 var (
@@ -35,15 +43,69 @@ var (
 	ErrUnknownUser = errors.New("Eine gewählte Person gibt es nicht oder sie ist nicht aktiv.")
 )
 
-var tables = map[string]string{Ticket: "tickets", Fault: "faults", Task: "tasks"}
+var tables = map[string]string{
+	Ticket: "tickets", Fault: "faults", Task: "tasks",
+	Maintenance: "maintenance_tasks", MaintPlan: "maintenance_plans", Setup: "setup_times",
+	Project: "projects", ITAsset: "it_assets",
+}
+
+// Ref: die Art, unter der die Liste gespeichert ist (Board und Listen nennen den
+// Wartungsauftrag kurz „maintenance“). Wer refType in SQL einsetzt, nimmt immer Ref.
+func Ref(refType string) string {
+	if refType == "maintenance" {
+		return Maintenance
+	}
+	return refType
+}
 
 // Supported: gehört die Art zu diesem Paket?
-func Supported(refType string) bool { _, ok := tables[refType]; return ok }
+func Supported(refType string) bool { _, ok := tables[Ref(refType)]; return ok }
 
 // Person: ein Zuständiger mit Namen.
 type Person struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+}
+
+// IDs: Zuständige in einer Eingabe der Schnittstelle; nimmt Kennungen und die beim Lesen
+// gelieferte Form {"id": …} an (wer einen Datensatz liest und zurückschickt, scheitert nicht).
+// nil = nicht geschickt.
+type IDs []string
+
+func (l *IDs) UnmarshalJSON(b []byte) error {
+	var raw []json.RawMessage
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		*l = nil
+		return nil
+	}
+	out := make(IDs, 0, len(raw))
+	for _, r := range raw {
+		var s string
+		if json.Unmarshal(r, &s) != nil {
+			var p Person
+			if err := json.Unmarshal(r, &p); err != nil {
+				return err
+			}
+			s = p.ID
+		}
+		out = append(out, s)
+	}
+	*l = out
+	return nil
+}
+
+// Main: Hauptperson einer Eingabe – die erste der Liste, ohne Liste die Einzelangabe.
+func Main(list IDs, single *string) *string {
+	if list == nil {
+		return single
+	}
+	if ids := Normalize(list); len(ids) > 0 {
+		return &ids[0]
+	}
+	return nil
 }
 
 // Change: was Set geändert hat (für Historie und Benachrichtigung).
@@ -71,6 +133,9 @@ func Normalize(ids []string) []string {
 	return out
 }
 
+// IsInput: Fehler der Eingabe (HTTP 400), Text für Anwender.
+func IsInput(err error) bool { return errors.Is(err, ErrTooMany) || errors.Is(err, ErrUnknownUser) }
+
 // Q: pgx.Tx oder Pool.
 type Q interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
@@ -82,6 +147,7 @@ func List(ctx context.Context, q Q, refType, id string) ([]string, error) {
 	if !Supported(refType) {
 		return nil, ErrUnknownRef
 	}
+	refType = Ref(refType)
 	rows, err := q.Query(ctx, `SELECT user_id::text FROM record_assignees
 		WHERE ref_type = $1 AND ref_id = $2::uuid ORDER BY position, created_at, user_id`, refType, id)
 	if err != nil {
@@ -108,6 +174,7 @@ func Load(ctx context.Context, q Q, refType string, ids []string) (map[string][]
 	if len(ids) == 0 {
 		return out, nil
 	}
+	refType = Ref(refType)
 	rows, err := q.Query(ctx, `SELECT ra.ref_id::text, u.id::text, trim(u.first_name || ' ' || u.last_name)
 		FROM record_assignees ra JOIN users u ON u.id = ra.user_id
 		WHERE ra.ref_type = $1 AND ra.ref_id = ANY($2::uuid[])
@@ -132,7 +199,31 @@ func Load(ctx context.Context, q Q, refType string, ids []string) (map[string][]
 // prüft neu hinzukommende Personen (aktiv; wer schon zuständig war, bleibt auch als
 // inzwischen Inaktiver), schreibt und liefert den Unterschied. Rechte prüft der Aufrufer.
 func Set(ctx context.Context, tx pgx.Tx, refType, id string, ids []string, actor string) (Change, error) {
+	return set(ctx, tx, refType, id, ids, actor, false)
+}
+
+// Follow setzt die Liste des Ziels auf die der Quelle (geänderter Wartungsplan → offener
+// Auftrag). Inzwischen Inaktive kommen nicht neu dazu, die Hauptperson der Quelle gilt immer.
+func Follow(ctx context.Context, tx pgx.Tx, fromType, fromID, toType, toID, actor string) (Change, error) {
+	rows, err := tx.Query(ctx, `SELECT ra.user_id::text FROM record_assignees ra JOIN users u ON u.id = ra.user_id
+		WHERE ra.ref_type = $1 AND ra.ref_id = $2::uuid
+		  AND (u.active OR ra.position = (SELECT min(position) FROM record_assignees WHERE ref_type = $1 AND ref_id = $2::uuid)
+		       OR EXISTS (SELECT 1 FROM record_assignees x WHERE x.ref_type = $3 AND x.ref_id = $4::uuid AND x.user_id = ra.user_id))
+		ORDER BY ra.position, ra.created_at, ra.user_id`, Ref(fromType), fromID, Ref(toType), toID)
+	if err != nil {
+		return Change{}, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return Change{}, err
+	}
+	return set(ctx, tx, toType, toID, ids, actor, true)
+}
+
+// set: trusted = Liste kommt aus dem Bestand, neue Personen und Anzahl sind schon geprüft.
+func set(ctx context.Context, tx pgx.Tx, refType, id string, ids []string, actor string, trusted bool) (Change, error) {
 	var ch Change
+	refType = Ref(refType)
 	table, ok := tables[refType]
 	if !ok {
 		return ch, ErrUnknownRef
@@ -162,10 +253,10 @@ func Set(ctx context.Context, tx pgx.Tx, refType, id string, ids []string, actor
 	}
 	// Höchstzahl nur, wenn jemand neu dazukommt: eine längere Liste aus dem Bestand darf
 	// umsortiert, gekürzt und unverändert gespeichert werden.
-	if len(ids) > Max && len(fresh) > 0 {
+	if !trusted && len(ids) > Max && len(fresh) > 0 {
 		return ch, ErrTooMany
 	}
-	if len(fresh) > 0 {
+	if !trusted && len(fresh) > 0 {
 		var active int
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM users WHERE id = ANY($1::uuid[]) AND active`, fresh).Scan(&active); err != nil {
 			return ch, err
@@ -207,7 +298,7 @@ func Set(ctx context.Context, tx pgx.Tx, refType, id string, ids []string, actor
 			ch.Removed = append(ch.Removed, b)
 		}
 	}
-	if ch.Changed() {
+	if ch.Changed() && refType != MaintPlan { // der Plan führt seinen Verlauf selbst (wie bei Gruppe und Person bisher)
 		if err := writeHistory(ctx, tx, refType, id, ch, actor); err != nil {
 			return ch, err
 		}
@@ -248,7 +339,7 @@ func Promote(ctx context.Context, tx pgx.Tx, refType, id, user, actor string) (C
 
 // lockedList sperrt die Zeile des Vorgangs und liest die Liste darunter.
 func lockedList(ctx context.Context, tx pgx.Tx, refType, id string) ([]string, error) {
-	table, ok := tables[refType]
+	table, ok := tables[Ref(refType)]
 	if !ok {
 		return nil, ErrUnknownRef
 	}
@@ -317,20 +408,40 @@ func SetRemovedHook(fn RemovedFunc) { removedHook.Store(&fn) }
 
 // Notify: nach dem Commit aufrufen, wenn mit Set in eigener Transaktion gespeichert wurde.
 func Notify(ctx context.Context, refType, id string, ch Change, actor string) {
+	refType = Ref(refType)
+	if refType == MaintPlan {
+		return // Vorgabe, kein Vorgang: Hinweise kommen vom Auftrag
+	}
+	if fn := addedHook.Load(); fn != nil {
+		if added := others(ch.Added, actor); len(added) > 0 {
+			(*fn)(ctx, refType, id, added, actor)
+		}
+	}
 	fn := removedHook.Load()
 	if fn == nil {
 		return
 	}
-	removed := make([]string, 0, len(ch.Removed))
-	for _, u := range ch.Removed {
-		if u != actor {
-			removed = append(removed, u)
-		}
-	}
-	if len(removed) > 0 {
+	if removed := others(ch.Removed, actor); len(removed) > 0 {
 		(*fn)(ctx, refType, id, removed, actor)
 	}
 }
+
+// others: ohne die Person, die selbst geändert hat.
+func others(ids []string, actor string) []string {
+	out := make([]string, 0, len(ids))
+	for _, u := range ids {
+		if u != actor {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// addedHook: Hinweis „jetzt zuständig“ für Arten ohne Änderungshinweis (Rüstzeit, IT-Gerät).
+var addedHook atomic.Pointer[RemovedFunc]
+
+// SetAddedHook meldet den Hinweis für neu Zuständige an; er kommt für jede Art außer dem Plan.
+func SetAddedHook(fn RemovedFunc) { addedHook.Store(&fn) }
 
 // writeHistory: ein Eintrag je Änderung mit Namen („Zuständige: + Anna, − Bernd“).
 func writeHistory(ctx context.Context, tx pgx.Tx, refType, id string, ch Change, actor string) error {
@@ -351,8 +462,28 @@ func writeHistory(ctx context.Context, tx pgx.Tx, refType, id string, ch Change,
 func Copy(ctx context.Context, tx pgx.Tx, fromType, fromID, toType, toID string) error {
 	if _, err := tx.Exec(ctx, `INSERT INTO record_assignees (ref_type, ref_id, user_id, position, created_by, created_at)
 		SELECT $3, $4::uuid, user_id, position, created_by, created_at FROM record_assignees WHERE ref_type = $1 AND ref_id = $2::uuid
-		ON CONFLICT (ref_type, ref_id, user_id) DO UPDATE SET position = EXCLUDED.position`, fromType, fromID, toType, toID); err != nil {
+		ON CONFLICT (ref_type, ref_id, user_id) DO UPDATE SET position = EXCLUDED.position`, Ref(fromType), fromID, Ref(toType), toID); err != nil {
 		return fmt.Errorf("zuständige übernehmen: %w", err)
+	}
+	return nil
+}
+
+// CopyOthers: die weiteren Zuständigen (ohne die Hauptperson der Quelle, nur aktive) hinter
+// die des Ziels setzen – neuer Wartungsauftrag aus dem Plan, neuer Plan aus einem Plan. Die
+// Hauptperson des Ziels steht schon in dessen Spalte und bleibt; höchstens Max Personen.
+func CopyOthers(ctx context.Context, tx pgx.Tx, fromType, fromID, toType, toID string) error {
+	if _, err := tx.Exec(ctx, `INSERT INTO record_assignees (ref_type, ref_id, user_id, position, created_by)
+		SELECT $3, $4::uuid, s.user_id, d.top + s.n, s.created_by
+		  FROM (SELECT ra.user_id, ra.created_by, row_number() OVER (ORDER BY ra.position, ra.created_at, ra.user_id) AS n
+		          FROM (SELECT *, row_number() OVER (ORDER BY position, created_at, user_id) AS rang
+		                  FROM record_assignees WHERE ref_type = $1 AND ref_id = $2::uuid) ra
+		          JOIN users u ON u.id = ra.user_id AND u.active
+		         WHERE ra.rang > 1
+		           AND NOT EXISTS (SELECT 1 FROM record_assignees x WHERE x.ref_type = $3 AND x.ref_id = $4::uuid AND x.user_id = ra.user_id)) s,
+		       (SELECT COALESCE(max(position), 0) AS top, count(*) AS have FROM record_assignees WHERE ref_type = $3 AND ref_id = $4::uuid) d
+		 WHERE d.have + s.n <= $5
+		ON CONFLICT (ref_type, ref_id, user_id) DO NOTHING`, Ref(fromType), fromID, Ref(toType), toID, Max); err != nil {
+		return fmt.Errorf("weitere zuständige übernehmen: %w", err)
 	}
 	return nil
 }
@@ -392,5 +523,5 @@ func Cond(refType, alias, param string) string {
 	if !Supported(refType) {
 		panic("assignees.Cond: unbekannte Art " + refType)
 	}
-	return `EXISTS (SELECT 1 FROM record_assignees ra WHERE ra.ref_type = '` + refType + `' AND ra.ref_id = ` + alias + `.id AND ra.user_id = ` + param + `)`
+	return `EXISTS (SELECT 1 FROM record_assignees ra WHERE ra.ref_type = '` + Ref(refType) + `' AND ra.ref_id = ` + alias + `.id AND ra.user_id = ` + param + `)`
 }

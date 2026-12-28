@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"pdh/internal/core/assignees"
 	"pdh/internal/core/duedate"
 
 	"github.com/rs/zerolog/log"
@@ -316,6 +317,12 @@ func (r *Repository) ensureTaskForPlan(ctx context.Context, planID, createdBy st
 		RETURNING id::text`, planID, validUserID(createdBy), c.AssignedTo, due, c.GroupID,
 		c.CalcDay.Format("2006-01-02"), orderOn.Format("2006-01-02"), c.DateManual, c.StaffManual).Scan(&id); err != nil {
 		return "", ignoreNoRows(err)
+	}
+	// weitere Zuständige aus dem Plan; ohne Hauptperson (Termin nur mit Gruppe besetzt) keine
+	if c.AssignedTo != nil {
+		if err := assignees.CopyOthers(ctx, tx, assignees.MaintPlan, planID, assignees.Maintenance, id); err != nil {
+			return "", err
+		}
 	}
 	if c.VisitID != "" {
 		if _, err := tx.Exec(ctx, `UPDATE maintenance_visits SET state = 'ordered', task_id = $2::uuid, updated_at = NOW() WHERE id = $1::uuid`, c.VisitID, id); err != nil {

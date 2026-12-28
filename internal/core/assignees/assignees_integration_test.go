@@ -166,7 +166,7 @@ func TestLimitsAndUsers(t *testing.T) {
 	if _, err := Set(ctx, tx, Ticket, none, []string{a}, a); err != ErrNotFound {
 		t.Fatalf("Vorgang: %v", err)
 	}
-	if _, err := Set(ctx, tx, "project", tk, []string{a}, a); err != ErrUnknownRef {
+	if _, err := Set(ctx, tx, "kvp", tk, []string{a}, a); err != ErrUnknownRef {
 		t.Fatalf("Art: %v", err)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"pdh/internal/core/assignees"
 	"pdh/internal/core/duedate"
 )
 
@@ -82,7 +83,8 @@ const planSelect = `
 	       COALESCE(mp.counter_field_id::text,''), mp.counter_mode, mp.counter_every, mp.counter_base,
 	       COALESCE(cf.name,''), COALESCE(cf.unit,''),
 	       (SELECT r.value_num FROM asset_readings r WHERE r.infrastructure_id = mp.infrastructure_id AND r.field_id = mp.counter_field_id
-	          AND r.voided_at IS NULL ORDER BY r.measured_at DESC, r.entered_at DESC LIMIT 1)
+	          AND r.voided_at IS NULL ORDER BY r.measured_at DESC, r.entered_at DESC LIMIT 1),
+	       (SELECT GREATEST(count(*) - 1, 0) FROM record_assignees ra WHERE ra.ref_type = 'maintenance_plan' AND ra.ref_id = mp.id)
 	FROM maintenance_plans mp
 	LEFT JOIN field_defs cf ON cf.id = mp.counter_field_id
 	LEFT JOIN infrastructure i ON i.id = mp.infrastructure_id
@@ -101,7 +103,7 @@ func scanPlan(row interface{ Scan(...interface{}) error }) (*MaintenancePlan, er
 		&p.Interval, &p.IntervalDays,
 		&p.InfraName, &p.AssigneeName, &p.ResponsibleName, &p.GroupName, &p.CostCenterNumber, &p.CostCenterName,
 		&p.OpenTaskID, &p.IsRound,
-		&p.CounterFieldID, &p.CounterMode, &p.CounterEvery, &p.CounterBase, &p.CounterName, &p.CounterUnit, &p.CounterNow)
+		&p.CounterFieldID, &p.CounterMode, &p.CounterEvery, &p.CounterBase, &p.CounterName, &p.CounterUnit, &p.CounterNow, &p.AssigneeMore)
 	return p, err
 }
 
@@ -131,7 +133,11 @@ func (r *Repository) GetPlan(ctx context.Context, id string) (*MaintenancePlan, 
 	if err != nil {
 		return nil, err
 	}
-	p.Checklists, err = r.PlanChecklists(ctx, id)
+	if p.Checklists, err = r.PlanChecklists(ctx, id); err != nil {
+		return p, err
+	}
+	m, err := assignees.Load(ctx, r.db, assignees.MaintPlan, []string{p.ID})
+	p.Assignees = m[p.ID]
 	return p, err
 }
 
@@ -139,6 +145,7 @@ func (r *Repository) GetPlan(ctx context.Context, id string) (*MaintenancePlan, 
 func normalizePlan(in *PlanInput) error {
 	in.Name = strings.TrimSpace(in.Name)
 	in.Description = strings.TrimSpace(in.Description)
+	in.AssignedTo = assignees.Main(in.Assignees, in.AssignedTo)
 	if in.Name == "" || len([]rune(in.Name)) > 255 {
 		return inputErr("Bitte einen Namen angeben (höchstens 255 Zeichen)")
 	}
@@ -274,6 +281,11 @@ func (r *Repository) CreatePlan(ctx context.Context, in *PlanInput, userID strin
 	if err != nil {
 		return "", err
 	}
+	if in.Assignees != nil {
+		if _, err := assignees.Set(ctx, tx, assignees.MaintPlan, id, in.Assignees, userID); err != nil {
+			return "", assigneeErr(err)
+		}
+	}
 	if in.CounterFieldID != "" {
 		if err := setCounterTx(ctx, tx, id, in); err != nil {
 			return "", err
@@ -312,7 +324,21 @@ func (r *Repository) UpdatePlan(ctx context.Context, id string, in *PlanInput) e
 	if err := r.updatePlanTx(ctx, tx, id, in); err != nil {
 		return doubleChecklistErr(err, "Checklisten nicht gespeichert")
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	for task, ch := range in.taskChanges {
+		assignees.Notify(ctx, assignees.Maintenance, task, ch, in.dueBy)
+	}
+	return nil
+}
+
+// assigneeErr: Eingabefehler der Zuständigen als HTTP 400.
+func assigneeErr(err error) error {
+	if assignees.IsInput(err) {
+		return inputErr(err.Error())
+	}
+	return err
 }
 
 // updatePlanTx: UpdatePlan in der Transaktion des Aufrufers (hält lockPlan).
@@ -335,15 +361,25 @@ func (r *Repository) updatePlanTx(ctx context.Context, tx pgx.Tx, id string, in 
 	var oldUnit, oldMode string
 	var oldCount int
 	var oldNext time.Time
-	var oldAssignee, oldGroup *string
+	var oldGroup *string
 	var yearPlan, active bool
-	if err := tx.QueryRow(ctx, `SELECT interval_unit, interval_count, schedule_mode, next_due_at, assigned_to::text, assigned_group_id::text,
+	if err := tx.QueryRow(ctx, `SELECT interval_unit, interval_count, schedule_mode, next_due_at, assigned_group_id::text,
 		year_plan_at IS NOT NULL, active FROM maintenance_plans WHERE id = $1::uuid`, id).
-		Scan(&oldUnit, &oldCount, &oldMode, &oldNext, &oldAssignee, &oldGroup, &yearPlan, &active); err != nil {
+		Scan(&oldUnit, &oldCount, &oldMode, &oldNext, &oldGroup, &yearPlan, &active); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return inputErr("Wartungsplan nicht gefunden")
 		}
 		return err
+	}
+	// Zuständige: ohne Liste gilt nur die Hauptperson (weitere bleiben), mit Liste genau diese
+	oldPeople, err := assignees.List(ctx, tx, assignees.MaintPlan, id)
+	if err != nil {
+		return err
+	}
+	if in.Assignees != nil {
+		if _, err := assignees.Set(ctx, tx, assignees.MaintPlan, id, in.Assignees, in.dueBy); err != nil {
+			return assigneeErr(err)
+		}
 	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE maintenance_plans SET name=$2, description=$3, type=$4::maintenance_type, infrastructure_id=$5::uuid,
@@ -379,14 +415,22 @@ func (r *Repository) updatePlanTx(ctx context.Context, tx pgx.Tx, id string, in 
 	// (sonst entstünde dort zusätzlich ein geplanter Termin und später ein zweiter Auftrag).
 	// Fälligkeit und Besetzung nur, wenn sie sich am Plan geändert haben und am Auftrag nicht von Hand gesetzt sind
 	dueChanged := next != nil && !dayStart(*next).Equal(dayStart(oldNext.Local()))
-	staffChanged := !sameID(oldAssignee, nullID(in.AssignedTo)) || !sameID(oldGroup, nullID(in.AssignedGroupID))
+	people, err := assignees.List(ctx, tx, assignees.MaintPlan, id)
+	if err != nil {
+		return err
+	}
+	var main *string // nach dem Leeren der Hauptperson rückt der nächste nach
+	if len(people) > 0 {
+		main = &people[0]
+	}
+	peopleChanged := strings.Join(oldPeople, ",") != strings.Join(people, ",")
+	staffChanged := peopleChanged || !sameID(oldGroup, nullID(in.AssignedGroupID))
 	nextDay := ""
 	if next != nil {
 		nextDay = next.Format("2006-01-02") // Kalendertag in Ortszeit, nicht ::date in der Zone der DB-Sitzung
 	}
 	if _, err := tx.Exec(ctx, `UPDATE maintenance_tasks mt SET title = mp.name, description = COALESCE(mp.description,''),
 			type = mp.type, infrastructure_id = mp.infrastructure_id, priority = mp.priority,
-			assigned_to = CASE WHEN $2 AND NOT mt.staff_manual THEN mp.assigned_to ELSE mt.assigned_to END,
 			assigned_group_id = CASE WHEN $2 AND NOT mt.staff_manual THEN mp.assigned_group_id ELSE mt.assigned_group_id END,
 			responsible_to = mp.responsible_to, cost_center_id = mp.cost_center_id,
 			due_date = CASE WHEN $3 AND NOT mt.due_manual THEN mp.next_due_at ELSE mt.due_date END,
@@ -394,6 +438,22 @@ func (r *Repository) updatePlanTx(ctx context.Context, tx pgx.Tx, id string, in 
 			updated_at = NOW()
 		FROM maintenance_plans mp WHERE mp.id = $1::uuid AND mt.plan_id = mp.id AND mt.status = 'open'`, id, staffChanged, dueChanged, nextDay); err != nil {
 		return err
+	}
+	if peopleChanged { // offene Aufträge folgen dem Plan, außer ihre Besetzung wurde von Hand geändert
+		tasks, err := queryIDs(ctx, tx, `SELECT id::text FROM maintenance_tasks WHERE plan_id = $1::uuid AND status = 'open' AND NOT staff_manual ORDER BY id`, id)
+		if err != nil {
+			return err
+		}
+		for _, task := range tasks {
+			ch, err := assignees.Follow(ctx, tx, assignees.MaintPlan, id, assignees.Maintenance, task, in.dueBy)
+			if err != nil {
+				return err
+			}
+			if in.taskChanges == nil {
+				in.taskChanges = map[string]assignees.Change{}
+			}
+			in.taskChanges[task] = ch
+		}
 	}
 	// geplante Termine: neuer Rhythmus → neu rechnen; nur neue Besetzung → übernehmen, wo nicht von Hand besetzt
 	if yearPlan && active { // wie RecalcVisits: nur bei erzeugtem Jahresplan eines aktiven Plans
@@ -405,7 +465,7 @@ func (r *Repository) updatePlanTx(ctx context.Context, tx pgx.Tx, id string, in 
 			}
 		case staffChanged:
 			if _, err := tx.Exec(ctx, `UPDATE maintenance_visits SET assigned_to = $2::uuid, assigned_group_id = $3::uuid, updated_at = NOW()
-				WHERE plan_id = $1::uuid AND state = 'planned' AND NOT staff_manual`, id, nullID(in.AssignedTo), nullID(in.AssignedGroupID)); err != nil {
+				WHERE plan_id = $1::uuid AND state = 'planned' AND NOT staff_manual`, id, main, nullID(in.AssignedGroupID)); err != nil {
 				return err
 			}
 		}
@@ -565,6 +625,9 @@ func (r *Repository) DuplicatePlan(ctx context.Context, id, userID string) (stri
 		EstimatedMin: p.EstimatedMin, Priority: p.Priority, AssignedTo: p.AssignedTo, ResponsibleTo: p.ResponsibleTo,
 		AssignedGroupID: p.AssignedGroupID, CostCenterID: p.CostCenterID, NextDueAt: p.NextDueAt.Local().Format("2006-01-02"),
 		IsRound: p.IsRound}
+	for _, a := range p.Assignees {
+		in.Assignees = append(in.Assignees, a.ID)
+	}
 	for _, c := range p.Checklists {
 		in.Checklists = append(in.Checklists, PlanChecklistInput{TemplateID: c.TemplateID, RhythmUnit: c.RhythmUnit, RhythmCount: c.RhythmCount,
 			InfrastructureID: c.InfrastructureID})
