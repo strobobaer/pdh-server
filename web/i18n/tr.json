@@ -8573,5 +8573,9 @@
   "Welche Betriebsmittel": "Hangi işletme araçları",
   "Zuletzt gelöscht": "Son silinenler",
   "ausgewählt": "seçildi",
-  "nur für Administratoren": "yalnızca yöneticiler için"
+  "nur für Administratoren": "yalnızca yöneticiler için",
+  "– Art wählen –": "– Tür seç –",
+  "Messstelle": "Ölçüm noktası",
+  "IT-Asset „%s“ endgültig löschen? Das geht nur, wenn keine Vorgänge, Zeiten oder Dateien daran hängen.": "“%s” BT varlığı kalıcı olarak silinsin mi? Bu yalnızca ona bağlı kayıt, süre veya dosya yoksa mümkündür.",
+  "Meldet es der Netz-Abgleich weiter, erscheint es dort wieder.": "Ağ eşitlemesi onu bildirmeye devam ederse orada yeniden görünür."
 }

@@ -8573,5 +8573,9 @@
   "Welche Betriebsmittel": "Кои работни средства",
   "Zuletzt gelöscht": "Последно избришани",
   "ausgewählt": "избрани",
-  "nur für Administratoren": "само за администратори"
+  "nur für Administratoren": "само за администратори",
+  "– Art wählen –": "– Избери вид –",
+  "Messstelle": "Мерно место",
+  "IT-Asset „%s“ endgültig löschen? Das geht nur, wenn keine Vorgänge, Zeiten oder Dateien daran hängen.": "Трајно да се избрише ИТ-уредот „%s“? Тоа е можно само ако на него нема поврзани записи, времиња или датотеки.",
+  "Meldet es der Netz-Abgleich weiter, erscheint es dort wieder.": "Ако мрежното усогласување и понатаму го пријавува, таму повторно ќе се појави."
 }
