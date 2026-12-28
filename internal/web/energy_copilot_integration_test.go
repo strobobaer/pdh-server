@@ -17,6 +17,7 @@ import (
 
 	"pdh/internal/core/users"
 	"pdh/internal/modules/energie"
+	"pdh/internal/modules/faults"
 )
 
 func (e *versionWebEnv) copilotReq(body url.Values, id string) *http.Request {
@@ -218,5 +219,85 @@ func TestEnergyCopilotRights(t *testing.T) {
 	// Vorschlag einer anderen Person
 	if _, err := e.h.loadProposal(ctx, p.ID, e.a); err == nil {
 		t.Error("fremder Vorschlag lesbar")
+	}
+}
+
+// Mit echten Rechten je Abteilung: Der Copilot nennt keine fremde Anlage, schlägt nur für
+// Messstellen der eigenen Abteilung vor – und die Seite kennt ihn nur im neuen Rahmen mit Claude.
+func TestEnergyCopilotDepartments(t *testing.T) {
+	e := newGaugeEnv(t)
+	e.inRepoRoot()
+	e.h.users = users.NewService(users.NewRepository(e.pool), "test", 1)
+	ctx := context.Background()
+	st := energie.NewStore(e.pool)
+	place := func(name, dept string) string {
+		return e.id(`INSERT INTO infrastructure (name, type, department_id) VALUES ($1 || $2::text, 'plant', $3::uuid) RETURNING id::text`, name, e.sfx, dept)
+	}
+	meter := func(key, infra string) string {
+		m := &energie.Meter{Key: key + e.sfx, Name: key + " " + e.sfx, InfraID: infra, Kind: energie.KindInstant, Formula: "1", Active: true}
+		if _, err := st.Save(ctx, m, ""); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = st.Delete(context.Background(), m.ID) })
+		return m.ID
+	}
+	own, foreign := meter("ECO", place("Eigen", e.dA)), meter("ECF", place("Geheim", e.dB))
+	uid := e.person("ecop", permEnergyView+"@"+e.dA, permEnergyEdit+"@"+e.dA)
+
+	var list string
+	var p *mappingProposal
+	day := st.Today().AddDate(0, 0, 5).Format("2006-01-02")
+	e.serve("/copilot/ask", func(w http.ResponseWriter, r *http.Request) {
+		c := e.h.buildEnergyCopilot(r)
+		if c == nil {
+			t.Fatal("kein Zugriff")
+		}
+		d := &copilotData{h: e.h, userID: uid, energy: c, can: func(string) bool { return true }}
+		var err error
+		if list, err = d.exec(ctx, "energy_meters", []byte(`{"limit":100,"query":"`+e.sfx+`"}`)); err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := json.Marshal(map[string]any{"summary": "x", "rows": []any{
+			energyRowIn{"op": "add", "meter_id": own, "formula": "2", "valid_from": day},
+			energyRowIn{"op": "add", "meter_id": foreign, "formula": "2", "valid_from": day}}})
+		if _, err = d.exec(ctx, "propose_energy", raw); err != nil {
+			t.Fatal(err)
+		}
+		p = c.Proposal
+	}, e.req("POST", "/copilot/ask", uid, nil))
+	if !strings.Contains(list, own) || strings.Contains(list, "Geheim") {
+		t.Errorf("Liste nennt eine fremde Anlage: %s", list)
+	}
+	if !p.Rows[0].Valid || p.Rows[1].Valid || strings.Contains(p.Rows[1].AssetPath, "Geheim") {
+		t.Errorf("Vorschlag: %+v", p.Rows)
+	}
+
+	page := func() string {
+		w := e.serve("/energy/meters", e.h.EnergyMetersPage, e.req("GET", "/energy/meters", uid, nil))
+		if w.Code != 200 {
+			t.Fatalf("Seite: %d", w.Code)
+		}
+		return w.Body.String()
+	}
+	claude := faults.NewService(faults.NewRepository(e.pool), faults.NewCopilot("sk-ant-test-0000000000", "", "", "", nil))
+	ollama := faults.NewService(faults.NewRepository(e.pool), faults.NewCopilot("", "", "", "", nil))
+	const hint = "kommt Presse 4 in die Hallensumme"
+	e.h.faults = claude
+	if body := page(); bootValue(t, body, "copilotConn") != "" || strings.Contains(body, hint) {
+		t.Error("klassischer Rahmen ist nicht unverändert")
+	}
+	e.exec(`UPDATE users SET ui_frame = 'new' WHERE id = $1::uuid`, uid)
+	if body := page(); bootValue(t, body, "copilotConn") != proposalEnergy || !strings.Contains(body, hint) {
+		t.Error("neuer Rahmen: Kennung oder Beispiel fehlt")
+	}
+	e.h.faults = ollama
+	if body := page(); bootValue(t, body, "copilotConn") != "" || strings.Contains(body, hint) {
+		t.Error("ohne Claude erscheint der Hinweis")
+	}
+
+	// ohne Ansichtsrecht: /copilot/ask lehnt ab, bevor ein Anbieter gefragt wird
+	r := e.req("POST", "/copilot/ask?q=Hallo&conn=energy", e.person("ecnone"), nil)
+	if w := e.serve("/copilot/ask", e.h.CopilotAskWeb, r); w.Code != http.StatusForbidden {
+		t.Errorf("ohne energy.view: %d %s", w.Code, w.Body.String())
 	}
 }

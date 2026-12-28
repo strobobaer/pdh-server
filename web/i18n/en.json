@@ -8287,5 +8287,12 @@
   "noch kein Lauf": "no run yet",
   "Einstellungen prüfen": "Check settings",
   "Datei wartet": "file waiting",
-  "Dateien warten": "files waiting"
+  "Dateien warten": "files waiting",
+  "Zum Beispiel: „Ab 1. Januar kommt Presse 4 in die Hallensumme.“ Der Copilot schlägt die neue Formel vor, übernehmen musst du sie selbst.": "For example: “From 1 January, press 4 is added to the hall total.” The copilot suggests the new formula; you have to apply it yourself.",
+  "Auf dieser Seite gehen Messstellen mit Formeln, letzten Werten und Anlagennamen an Anthropic – Zugangsdaten nie.": "On this page, metering points with formulas, latest values and asset names are sent to Anthropic – credentials never.",
+  "bisher: {f}": "before: {f}",
+  "neu: {f}": "new: {f}",
+  "gültig ab {d}": "valid from {d}",
+  "gültig ab {d} (bisher {alt})": "valid from {d} (previously {alt})",
+  "gilt bis {d}, dann kommt die nächste geplante Fassung": "valid until {d}, then the next planned version applies"
 }

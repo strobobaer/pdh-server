@@ -1003,6 +1003,7 @@ func (h *Handler) askCopilot(ctx context.Context, d *copilotData, userName, ques
 		}
 	}
 	if d.energy != nil && cp.CanUseTools() { // Seite „Messstellen“: eigene Werkzeuge, nie Internet
+		userName = "nicht genannt" // hier gehen keine Personendaten hinaus
 		extra += energyCopilotPrompt(d.energy)
 		tools = append(tools, energyCopilotTools(d.energy.CanWrite)...)
 	}

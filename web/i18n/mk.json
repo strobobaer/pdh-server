@@ -8287,5 +8287,12 @@
   "noch kein Lauf": "сè уште нема извршување",
   "Einstellungen prüfen": "Проверете ги поставките",
   "Datei wartet": "датотека чека",
-  "Dateien warten": "датотеки чекаат"
+  "Dateien warten": "датотеки чекаат",
+  "Zum Beispiel: „Ab 1. Januar kommt Presse 4 in die Hallensumme.“ Der Copilot schlägt die neue Formel vor, übernehmen musst du sie selbst.": "На пример: „Од 1 јануари пресата 4 влегува во збирот на халата.“ Copilot ја предлага новата формула, а ти мора самиот да ја преземеш.",
+  "Auf dieser Seite gehen Messstellen mit Formeln, letzten Werten und Anlagennamen an Anthropic – Zugangsdaten nie.": "На оваа страница мерните места со формули, последни вредности и имиња на постројки се испраќаат до Anthropic – податоците за пристап никогаш.",
+  "bisher: {f}": "досега: {f}",
+  "neu: {f}": "ново: {f}",
+  "gültig ab {d}": "важи од {d}",
+  "gültig ab {d} (bisher {alt})": "важи од {d} (досега {alt})",
+  "gilt bis {d}, dann kommt die nächste geplante Fassung": "важи до {d}, потоа следува следната планирана верзија"
 }

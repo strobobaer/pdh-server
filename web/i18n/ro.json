@@ -8287,5 +8287,12 @@
   "noch kein Lauf": "încă nicio rulare",
   "Einstellungen prüfen": "Verificați setările",
   "Datei wartet": "fișier în așteptare",
-  "Dateien warten": "fișiere în așteptare"
+  "Dateien warten": "fișiere în așteptare",
+  "Zum Beispiel: „Ab 1. Januar kommt Presse 4 in die Hallensumme.“ Der Copilot schlägt die neue Formel vor, übernehmen musst du sie selbst.": "De exemplu: „De la 1 ianuarie, presa 4 intră în totalul halei.” Copilot propune formula nouă; tu trebuie să o preiei.",
+  "Auf dieser Seite gehen Messstellen mit Formeln, letzten Werten und Anlagennamen an Anthropic – Zugangsdaten nie.": "Pe această pagină, punctele de măsurare cu formule, ultimele valori și numele instalațiilor sunt trimise către Anthropic – datele de acces niciodată.",
+  "bisher: {f}": "până acum: {f}",
+  "neu: {f}": "nou: {f}",
+  "gültig ab {d}": "valabil de la {d}",
+  "gültig ab {d} (bisher {alt})": "valabil de la {d} (până acum {alt})",
+  "gilt bis {d}, dann kommt die nächste geplante Fassung": "valabil până la {d}, apoi urmează următoarea versiune planificată"
 }
