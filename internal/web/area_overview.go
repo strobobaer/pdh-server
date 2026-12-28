@@ -52,6 +52,7 @@ var overviewDefaultTypes = map[string][]string{
 	"vorgaenge":  {"stat_faults", "stat_tickets", "stat_maintenance", "stat_my_tasks", "list_faults", "list_mine", "list_downtimes", "list_planned_stops", "list_setups", "list_overhauls"},
 	"anlagen":    {"stat_plant_state", "stat_faults", "stat_tickets", "stat_maintenance", "stat_obligations", "list_plant_hot", "list_downtimes", "list_obligations", "list_faults", "list_planned_stops", "list_chamber_failures", "list_it"},
 	"betriebsmittel": {"stat_equipment_state", "list_equipment_hot", "list_equipment_due", "list_equipment_captured", "quickstart"},
+	"werkzeuge":  {"stat_tooling", "list_tooling_waiting", "list_tooling_changes", "list_tooling_unplanned", "quickstart"},
 	"material":   {"stat_stock", "stat_purchases", "list_stock", "list_purchases", "quickstart"},
 	"messmittel": {"stat_gauges", "list_gauges", "quickstart"},
 	"labor":      {"stat_lab", "list_lab", "quickstart"},
@@ -215,6 +216,10 @@ func (h *Handler) AreaOverviewPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(b.Lang, "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}
+	if label == "" && key == "werkzeuge" && !h.hasPerm(r, permToolingView) {
+		http.Error(w, tr(b.Lang, "Keine Berechtigung."), http.StatusForbidden)
+		return
+	}
 	if label == "" { // Bereich ausgeblendet oder leer
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
@@ -237,6 +242,9 @@ func (h *Handler) AreaOverviewPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if key == "betriebsmittel" { // der Gerätebaum bleibt links
 		h.attachEquipmentOverviewFrame(r, &d.BaseData)
+	}
+	if key == "werkzeuge" { // der Werkzeugbaum bleibt links
+		h.attachToolingOverviewFrame(r, &d.BaseData)
 	}
 	h.render(w, "area_overview", d)
 }

@@ -1,0 +1,33 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Werkzeugarchiv: Einsatzstellen (tooling_places.go). */}}
+<div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1400px">
+  {{template "tooling-msgs" .}}
+  {{if and .CanEdit .ShowNew}}<form id="neu" method="post" action="/werkzeuge/stellen" class="card" data-band-action>
+    <div class="card-title"><span><i class="ti ti-map-pin" aria-hidden="true"></i> {{t "Neue Einsatzstelle"}}</span></div>
+    {{template "tooling-place-form" (dict "D" . "InfraLabel" .FormInfraLabel "Fixed" false "CanAddKind" .CanAddKind)}}
+    <div class="tl-btns" style="margin-top:var(--sp-3)"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Anlegen"}}</button><a class="btn" href="/werkzeuge/stellen">{{t "Schließen"}}</a></div>
+  </form>{{end}}
+  <form class="lb-filter" method="get" action="/werkzeuge/stellen" aria-label="{{t "Filter"}}">
+    <div class="lb-f"><span>{{t "Anlage"}}</span>{{template "infra-tree-picker" (dict "Compact" true "TargetID" "tp-infra" "SelectedLabelID" "tp-infra-label" "Label" (t "Anlage") "Name" "anlage" "Value" .Infra "SelectedLabel" .InfraLabel)}}</div>
+    <label class="lb-f"><span>{{t "Art"}}</span><select class="form-input" name="art"><option value="">{{t "alle"}}</option>{{range .Kinds}}<option value="{{.Value}}"{{if eq .Value $.Kind}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <label class="lb-f"><span>{{t "Zustand"}}</span><select class="form-input" name="zustand"><option value="">{{t "in Betrieb"}}</option><option value="leer"{{if eq .State "leer"}} selected{{end}}>{{t "leer"}}</option><option value="alle"{{if eq .State "alle"}} selected{{end}}>{{t "auch stillgelegte"}}</option></select></label>
+    <div class="lb-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-filter" aria-hidden="true"></i> {{t "Anwenden"}}</button><a class="btn" href="/werkzeuge/stellen"><i class="ti ti-x" aria-hidden="true"></i> {{t "Zurücksetzen"}}</a></div>
+  </form>
+  {{template "list-tools" .Tools}}
+  <div class="card" style="padding:0;overflow-x:auto"><table data-list-cols="einsatzstellen" class="lb-table">
+    <thead><tr><th>{{t "Anlage"}}</th><th>{{t "Einsatzstelle"}}</th><th data-col="art">{{t "Art"}}</th><th>{{t "Eingebaut"}}</th><th data-col="seit">{{t "seit"}}</th><th data-col="wer">{{t "Zuständig"}}</th><th></th></tr></thead>
+    <tbody>{{range .Rows}}<tr>
+      <td class="lb-wrap">{{.Infra}}</td>
+      <td class="lb-wrap"><a href="{{.URL}}">{{.Name}}</a>{{if not .Active}} <span class="badge b-gray">{{t "stillgelegt"}}</span>{{end}}</td>
+      <td data-col="art">{{.Kind}}</td>
+      <td class="lb-wrap">{{if .ItemID}}<a href="/werkzeuge/{{.ItemID}}">{{.Item}} · {{.ItemName}}</a>{{else if .UseID}}{{.ItemName}}{{else}}<span class="rec-sub">{{t "leer"}}</span>{{end}}</td>
+      <td data-col="seit">{{or .SinceText "–"}}</td>
+      <td data-col="wer">{{or .Responsible "–"}}</td>
+      <td>{{if .CanChange}}<a class="btn btn-small" href="/werkzeuge/wechsel?stelle={{.ID}}"><i class="ti ti-replace" aria-hidden="true"></i> {{t "Wechseln"}}</a>{{end}}</td>
+    </tr>{{end}}</tbody></table>
+    {{if not .Rows}}<div class="lb-empty">{{t "Keine Einsatzstellen mit diesem Filter."}}</div>{{end}}
+  </div>
+</div>
+{{end}}
+

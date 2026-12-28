@@ -120,6 +120,11 @@ var navDefs = []navDef{
 		return !b.IsSystemUser && needsEquipment(b) && needs(permReadings, "infrastructure.edit")(b)
 	})}, // am Terminal: Kachel „Erfassen“
 	{navItem{"equipment-readings", equipmentReadingsURL, "ti-list-numbers", "Erfasste Werte", "equipment-readings", false}, "material", newFrameOnly(func(b *BaseData) bool { return !b.IsSystemUser && needsEquipment(b) })},
+	{navItem{"tooling", toolingURL, "ti-blade", "Werkzeuge", "tooling", false}, "material", newFrameOnly(needs(permToolingView))},
+	{navItem{"tooling-change", toolingChangeURL, "ti-replace", "Werkzeugwechsel", "tooling-change", false}, "material", newFrameOnly(needs(permToolingChange))},
+	{navItem{"tooling-places", toolingPlacesURL, "ti-map-pin", "Einsatzstellen", "tooling-places", false}, "material", newFrameOnly(needs(permToolingView))},
+	{navItem{"tooling-sharpen", toolingSharpenURL, "ti-diamond", "Schärfen", "tooling-sharpen", false}, "material", newFrameOnly(needs(permToolingView))},
+	{navItem{"tooling-settings", toolingSettingsURL, "ti-adjustments", "Arten und Gründe", "tooling-settings", false}, "material", newFrameOnly(needs(permToolingEdit))},
 	{navItem{"equipment-deadlines", equipmentDeadlinesURL, "ti-clipboard-check", "Prüffristen", "equipment-deadlines", false}, "material", newFrameOnly(needsEquipment)},
 	{navItem{"it", "/it", "ti-server-2", "IT-Assets", "it", false}, "material", needs("it.view", "it.edit")},
 	{navItem{"vpn", "/vpn", "ti-shield-lock", "VPN Maschinennetz", "vpn", false}, "material", func(b *BaseData) bool { return b.CanVPN }},

@@ -1,0 +1,45 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Werkzeugarchiv: Arten und Gründe (tooling_settings.go). */}}
+{{$edit := .CanEdit}}
+<div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-4);max-width:1200px">
+  {{template "tooling-msgs" .}}
+  {{if not $edit}}<div class="rec-msg warn" role="note">{{t "Arten und Gründe gelten für alle Abteilungen. Ändern kann sie nur, wer Werkzeuge überall bearbeiten darf."}}</div>{{end}}
+  <section id="arten" style="display:flex;flex-direction:column;gap:var(--sp-2)"><h3 style="font-size:var(--fs-md);margin:0">{{t "Arten"}}</h3>
+    {{range .Kinds}}<details class="card"><summary><b>{{.Name}}</b> <span class="rec-sub">{{.Items}} {{t "Werkzeuge"}}{{if not .Sharpenable}} · {{t "wird nicht geschärft"}}{{end}}{{if not .Active}} · {{t "ausgeblendet"}}{{end}}</span></summary>
+      {{template "tooling-kind-form" (dict "K" . "Edit" $edit "New" false)}}</details>{{end}}
+    {{if $edit}}<details class="card"><summary><i class="ti ti-plus" aria-hidden="true"></i> {{t "Neue Art"}}</summary>{{template "tooling-kind-form" (dict "K" nil "Edit" true "New" true)}}</details>{{end}}
+  </section>
+  <section id="gruende" style="display:flex;flex-direction:column;gap:var(--sp-2)"><h3 style="font-size:var(--fs-md);margin:0">{{t "Gründe"}}</h3>
+    <div class="tl-form">{{template "tooling-reasons" (dict "Use" "change" "Title" "Außerplanmäßiger Wechsel" "Reasons" .Reasons "Edit" $edit)}}{{template "tooling-reasons" (dict "Use" "retire" "Title" "Ausmusterung" "Reasons" .Reasons "Edit" $edit)}}</div>
+  </section>
+</div>
+{{end}}
+
+{{define "tooling-kind-form"}}
+<form method="post" action="/werkzeuge/arten{{if not .New}}/{{.K.ID}}{{end}}" class="tl-form" style="margin-top:var(--sp-3)" data-band-action>
+  <fieldset class="tl-form tl-wide" style="border:0;padding:0;margin:0"{{if not .Edit}} disabled{{end}}>
+  <label class="tl-f"><span>{{t "Name"}} *</span><input class="form-input" name="name" maxlength="80" required value="{{if .K}}{{.K.Name}}{{end}}"></label>
+  <label class="tl-f"><span>{{t "Schärfen"}}</span><select class="form-input" name="sharpenable"><option value="1">{{t "wird geschärft"}}</option><option value="0"{{if .K}}{{if not .K.Sharpenable}} selected{{end}}{{end}}>{{t "wird nicht geschärft"}}</option></select></label>
+  <label class="tl-f"><span>{{t "Höchstzahl der Schärfungen"}}</span><input class="form-input" name="max_sharpenings" inputmode="numeric" maxlength="5" value="{{if .K}}{{.K.Max}}{{end}}" placeholder="{{t "leer = keine Grenze"}}"></label>
+  <label class="tl-f"><span>{{t "Welches Maß wird kleiner?"}}</span><input class="form-input" name="min_size_label" maxlength="80" value="{{if .K}}{{.K.SizeLabel}}{{end}}" placeholder="{{t "z. B. Bandbreite in mm"}}"></label>
+  <label class="tl-f"><span>{{t "Kleinstes Maß"}}</span><input class="form-input" name="min_size" inputmode="decimal" maxlength="12" value="{{if .K}}{{.K.Min}}{{end}}" placeholder="{{t "leer = keine Grenze"}}"></label>
+  <label class="tl-f"><span>{{t "Reihenfolge"}}</span><input class="form-input" name="sort" inputmode="numeric" maxlength="6" value="{{if .K}}{{.K.Sort}}{{end}}" placeholder="100"></label>
+  {{if not .New}}<label class="tl-f"><span>{{t "Auswahl"}}</span><select class="form-input" name="active"><option value="1">{{t "sichtbar"}}</option><option value="0"{{if not .K.Active}} selected{{end}}>{{t "ausgeblendet"}}</option></select></label>{{end}}
+  {{if .Edit}}<div class="tl-wide tl-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Speichern"}}</button></div>{{end}}
+  </fieldset>
+</form>
+{{end}}
+
+{{define "tooling-reasons"}}
+{{$use := .Use}}{{$edit := .Edit}}
+<div class="card"><div class="card-title"><span>{{t .Title}}</span></div>
+  <div style="display:flex;flex-direction:column;gap:var(--sp-2)">
+  {{range .Reasons}}{{if eq .Use $use}}<form method="post" action="/werkzeuge/gruende/{{.ID}}" class="tl-btns" data-band-action>
+    <input type="hidden" name="sort" value="{{.Sort}}"><input class="form-input" name="name" value="{{.Name}}" maxlength="80" required style="flex:1 1 9em;width:auto" aria-label="{{t "Name"}}"{{if not $edit}} disabled{{end}}>
+    <select class="form-input" name="active" style="width:auto" aria-label="{{t "Auswahl"}}"{{if not $edit}} disabled{{end}}><option value="1">{{t "sichtbar"}}</option><option value="0"{{if not .Active}} selected{{end}}>{{t "ausgeblendet"}}</option></select>
+    {{if $edit}}<button type="submit" class="btn btn-small" title="{{t "Speichern"}}" aria-label="{{t "Speichern"}}"><i class="ti ti-check" aria-hidden="true"></i></button>{{end}}</form>{{end}}{{end}}
+  {{if $edit}}<form method="post" action="/werkzeuge/gruende" class="tl-btns" data-band-action><input type="hidden" name="use" value="{{$use}}">
+    <input class="form-input" name="name" maxlength="80" required placeholder="{{t "Neuer Grund"}}" aria-label="{{t "Neuer Grund"}}" style="flex:1 1 9em;width:auto"><button type="submit" class="btn btn-small"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Anlegen"}}</button></form>{{end}}
+  </div></div>
+{{end}}

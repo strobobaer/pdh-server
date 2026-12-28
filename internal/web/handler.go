@@ -930,6 +930,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/inventory/boms/from-record", h.BomFromRecord)
 	r.Post("/inventory/boms/needs/{nid}/reserve", h.BomNeedReserve)
 	r.Post("/inventory/boms/needs/{nid}/delete", h.BomNeedDelete)
+	h.toolingRoutes(r) // Werkzeugarchiv (tooling.go)
 	// Messmittel und Kalibrierung (gauges.go, gauges_detail.go; Rechte je Route in perm_gate.go)
 	r.Get("/gauges", h.GaugesPage)
 	r.Get("/gauges/new", h.GaugeNewPage)

@@ -70,6 +70,7 @@ type StorageDetailData struct {
 	DeptOwn, DeptEff, DeptName string
 	DeptOptions                []deptOption
 	ParentOptions              []storageTarget
+	Tooling                    toolingTabData // Reiter „Werkzeuge“ samt Unterplätzen (tooling.go)
 }
 
 func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
@@ -101,6 +102,7 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 	d.Description, d.Location, d.Capacity = derefOr(desc, ""), derefOr(loc, ""), derefOr(cap, "")
 	d.TypeLabel, d.Icon = storageNodeLabels[d.Type], storageNodeIcons[d.Type]
 	d.BaseData = h.baseData(r, "storage", d.Name, "Unterplätze")
+	d.Tooling = h.toolingTab(r, d.NewFrame, toolingByStorage, id)
 
 	// Pfad (Brotkrumen) von der Wurzel bis zum Platz – nur sichtbare Orte
 	if rows, err := h.db.Query(ctx, `

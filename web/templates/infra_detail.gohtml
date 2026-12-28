@@ -98,6 +98,8 @@
   {{if or .HMI.View .HMI.Manage .HMI.Kiosk}}<a class="rec-tab" data-tab="hmi" href="?tab=hmi"><i class="ti ti-device-desktop-analytics"></i> HMI</a>{{end}}
   {{if .ESPPDHTab}}<a class="rec-tab" data-tab="esppdh" href="?tab=esppdh"><i class="ti ti-cpu"></i> ESPPDH</a>{{end}}
   {{if .GaugeTab}}<a class="rec-tab" data-tab="gauges" href="?tab=gauges"><i class="ti ti-ruler-measure"></i> {{t "Messmittel"}}</a>{{end}}
+  {{- if .ToolingTab}}
+  <a class="rec-tab" data-tab="werkzeuge" href="?tab=werkzeuge"><i class="ti ti-blade"></i> {{t "Werkzeuge"}}</a>{{end}}
   {{if .ReadingsTab}}<a class="rec-tab" data-tab="readings" href="?tab=readings"><i class="ti ti-chart-line"></i> {{t "Messwerte"}}</a>{{end}}
   {{if .CompanyTab}}<a class="rec-tab" data-tab="firma" href="?tab=firma"><i class="ti ti-building"></i> Firma</a>{{end}}
   <a class="rec-tab" data-tab="links" href="?tab=links"><i class="ti ti-link"></i> Verknüpfungen{{if .LinkCount}} <b>{{.LinkCount}}</b>{{end}}</a>
@@ -536,6 +538,12 @@
 <div class="rec-pane" data-pane="gauges">
   <div class="card"><div class="card-title"><span><i class="ti ti-ruler-measure" aria-hidden="true"></i> {{t "Messmittel an dieser Anlage"}}</span></div>
   <div hx-get="/infrastructure/{{.Node.ID}}/gauges" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">{{t "Wird geladen …"}}</p></div></div>
+</div>
+{{end}}
+{{if .ToolingTab}}{{/* Werkzeuge: Einsatzstellen, Bestückung und Einsätze samt Unteranlagen (tooling_places.go) */}}
+<div class="rec-pane" data-pane="werkzeuge">
+  <div class="card"><div class="card-title"><span><i class="ti ti-blade" aria-hidden="true"></i> {{t "Werkzeuge an dieser Anlage"}}</span></div>
+  <div hx-get="/infrastructure/{{.Node.ID}}/werkzeuge" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">{{t "Wird geladen …"}}</p></div></div>
 </div>
 {{end}}
 {{if .CompanyTab}}

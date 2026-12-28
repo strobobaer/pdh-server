@@ -1,0 +1,115 @@
+{{/* Werkzeugarchiv: gemeinsame Teile (tooling*.gohtml). */}}
+
+{{/* Auswahl mit „+“ (Arten, Gründe): ID = Kennung für pdh-select-add.js, URL = Ziel des „+“, CanAdd = Recht überall. */}}
+{{define "tooling-select"}}<div class="sel-add">
+  <select name="{{.Name}}" class="form-input" data-opt-field="{{.ID}}"{{if .Required}} required{{end}} aria-label="{{t .Label}}">
+    <option value="">{{t "– auswählen –"}}</option>
+    {{$v := .Value}}{{range .Options}}<option value="{{.Value}}"{{if eq .Value $v}} selected{{end}}>{{.Label}}</option>{{end}}
+  </select>
+  {{if .CanAdd}}<button type="button" class="btn btn-small sel-add-btn" data-add-url="{{.URL}}" data-add-field="{{.ID}}" data-add-perm="tooling.edit" title="{{t "Neuen Eintrag anlegen"}}" aria-label="{{t "Neuen Eintrag anlegen"}}"><i class="ti ti-plus" aria-hidden="true"></i></button>{{end}}
+</div>{{end}}
+
+{{/* Lagerort: Options, Value, Empty (Text der leeren Wahl) */}}
+{{define "tooling-storage"}}<select name="storage_node_id" class="form-input" aria-label="{{t "Lagerort"}}"><option value="">{{t .Empty}}</option>
+  {{$v := .Value}}{{range .Options}}<option value="{{.Value}}"{{if eq .Value $v}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}
+
+{{define "tooling-msgs"}}
+  {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}
+  {{with .Err}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+{{end}}
+
+{{/* Gemeinsame Stammdaten (Akte, Anlegen, Reihe): Punkt = toolingDetailData; .F sind die Formularwerte. */}}
+{{define "tooling-master"}}
+  <label class="tl-f"><span>{{t "Bezeichnung"}} *</span><input class="form-input" name="name" value="{{.F.Get "name"}}" maxlength="200" required placeholder="{{t "z. B. Sägeband 260 x 1,4"}}"></label>
+  <div class="tl-f"><span>{{t "Art"}} *</span>{{template "tooling-select" (dict "ID" "tooling-kind" "Name" "kind_id" "Label" "Art" "Options" .Kinds "Value" (.F.Get "kind_id") "Required" true "CanAdd" .CanAddKind "URL" "/werkzeuge/arten")}}</div>
+  <div>{{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" (t "Hersteller") "TargetID" "tl-manufacturer" "Name" "manufacturer_id" "Kind" "manufacturer" "Value" (.F.Get "manufacturer_id") "SelectedLabel" (.F.Get "manufacturer_label") "Empty" (t "– unbekannt –"))}}</div>
+  <label class="tl-f"><span>{{t "Typ / Artikelnummer"}}</span><input class="form-input" name="model_text" value="{{.F.Get "model_text"}}" maxlength="120"></label>
+  <label class="tl-f"><span>{{t "Maße"}}</span><input class="form-input" name="dims_text" value="{{.F.Get "dims_text"}}" maxlength="200"></label>
+  <div class="tl-f"><span>{{t "Lagerort"}}</span>{{template "tooling-storage" (dict "Options" .Storages "Value" (.F.Get "storage_node_id") "Empty" "– auswählen –")}}</div>
+  <label class="tl-f"><span>{{t "Abteilung"}}</span><select name="department_id" class="form-input"><option value="">{{t "– aus Einsatz- oder Lagerort –"}}</option>
+    {{$d := .F.Get "department_id"}}{{range .Depts}}<option value="{{.Value}}"{{if eq .Value $d}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+{{end}}
+
+{{define "tooling-more"}}
+  <div>{{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" (t "Lieferant") "TargetID" "tl-supplier" "Name" "supplier_id" "Kind" "supplier" "Value" (.F.Get "supplier_id") "SelectedLabel" (.F.Get "supplier_label"))}}</div>
+  <label class="tl-f"><span>{{t "Kaufdatum"}}</span><input class="form-input" type="date" name="purchased_on" value="{{.F.Get "purchased_on"}}"></label>
+  <label class="tl-f"><span>{{t "Preis (€)"}}</span><input class="form-input" name="price" value="{{.F.Get "price"}}" inputmode="decimal" maxlength="14"></label>
+  <label class="tl-f"><span>{{t "Höchstzahl der Schärfungen"}}</span><input class="form-input" name="max_sharpenings" value="{{.F.Get "max_sharpenings"}}" inputmode="numeric" maxlength="5" placeholder="{{t "leer = Vorgabe der Art"}}"></label>
+  <label class="tl-f"><span>{{t "Kleinstes Maß"}}</span><input class="form-input" name="min_size" value="{{.F.Get "min_size"}}" inputmode="decimal" maxlength="12" placeholder="{{t "leer = Vorgabe der Art"}}"></label>
+{{end}}
+
+{{/* Einsätze: Uses, Place (Einsatzort zeigen), Item (Werkzeug zeigen) */}}
+{{define "tooling-uses"}}
+{{$p := .Place}}{{$i := .Item}}
+{{if .Uses}}<div class="lb-scroll"><table class="lb-table">
+  <thead><tr>{{if $i}}<th>{{t "Werkzeug"}}</th>{{end}}{{if $p}}<th>{{t "Einsatzort"}}</th>{{end}}<th>{{t "Eingebaut"}}</th><th>{{t "Ausgebaut"}}</th><th class="lb-num">{{t "Tage"}}</th><th>{{t "Wechsel"}}</th><th>{{t "Bemerkung"}}</th></tr></thead>
+  <tbody>{{range .Uses}}<tr>
+    {{if $i}}<td class="lb-wrap">{{if .ItemID}}<a href="/werkzeuge/{{.ItemID}}">{{.Item}} · {{.ItemName}}</a>{{else}}{{.ItemName}}{{end}}</td>{{end}}
+    {{if $p}}<td class="lb-wrap">{{.Infra}}{{if .Place}} · <a href="/werkzeuge/stellen/{{.PlaceID}}">{{.Place}}</a>{{end}}</td>{{end}}
+    <td>{{.Start}}{{with .By}}<br><small class="rec-sub">{{.}}</small>{{end}}</td>
+    <td>{{if .Open}}<span class="badge b-blue">{{t "im Einsatz"}}</span>{{else}}{{.End}}{{with .EndBy}}<br><small class="rec-sub">{{.}}</small>{{end}}{{end}}</td>
+    <td class="lb-num">{{.Days}}</td>
+    <td class="lb-wrap">{{if .Open}}–{{else if .Unplanned}}<span class="badge b-red">{{t "außerplanmäßig"}}</span> {{.Reason}}{{if .FaultID}}<br><a href="/faults/{{.FaultID}}">{{.Fault}}</a>{{end}}{{else}}{{t "planmäßig"}}{{end}}</td>
+    <td class="lb-wrap">{{or .Note "–"}}</td>
+  </tr>{{end}}</tbody></table></div>
+{{else}}<p class="rec-sub">{{t "Noch kein Einsatz."}}</p>{{end}}
+{{end}}
+
+{{/* Reiter „Werkzeuge“ an der Anlage (InfraToolingWeb). */}}
+{{define "tooling-infra"}}
+<div style="display:flex;flex-direction:column;gap:var(--sp-3)">
+  {{with .Err}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  {{if .Places}}<div class="lb-scroll"><table class="lb-table">
+    <thead><tr>{{if .MultiInfra}}<th>{{t "Anlage"}}</th>{{end}}<th>{{t "Einsatzstelle"}}</th><th>{{t "Eingebaut"}}</th><th>{{t "seit"}}</th><th></th></tr></thead>
+    <tbody>{{range .Places}}<tr>
+      {{if $.MultiInfra}}<td class="lb-wrap">{{.Infra}}</td>{{end}}
+      <td class="lb-wrap"><a href="{{.URL}}">{{.Name}}</a> <small class="rec-sub">{{.Kind}}</small></td>
+      <td class="lb-wrap">{{if .ItemID}}<a href="/werkzeuge/{{.ItemID}}">{{.Item}} · {{.ItemName}}</a>{{else if .UseID}}{{.ItemName}}{{else}}<span class="rec-sub">{{t "leer"}}</span>{{end}}</td>
+      <td>{{or .SinceText "–"}}</td>
+      <td>{{if .CanChange}}<a class="btn btn-small" href="/werkzeuge/wechsel?stelle={{.ID}}"><i class="ti ti-replace" aria-hidden="true"></i> {{t "Wechseln"}}</a>{{end}}</td>
+    </tr>{{end}}</tbody></table></div>
+  {{else}}<p class="rec-sub">{{t "Noch keine Einsatzstelle. Eine Einsatzstelle ist der Platz, an dem ein Werkzeug sitzt, z. B. „Bandsäge 1 – Band“."}}</p>{{end}}
+  <div class="tl-btns">
+    {{if .CanEdit}}<a class="btn" href="/werkzeuge/stellen?neu=1&amp;anlage={{.InfraID}}#neu"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Einsatzstelle anlegen"}}</a>{{end}}
+    <span class="rec-sub">{{t "Wechsel gesamt"}}: <b>{{.Planned}}</b> {{t "planmäßig"}} · <b>{{.Unplanned}}</b> {{t "außerplanmäßig"}}</span>
+  </div>
+  {{if .Uses}}<h4 style="margin:0">{{t "Beendete Einsätze"}}</h4>{{template "tooling-uses" (dict "Uses" .Uses "Item" true "Place" true)}}
+  {{if .More}}<p class="rec-sub">{{t "Die letzten 50 Einsätze. Ältere stehen an der Einsatzstelle."}}</p>{{end}}{{end}}
+</div>
+{{end}}
+
+{{/* Reiter „Werkzeuge“ an Hersteller, Lieferant und Lagerort (toolingTabData). */}}
+{{define "tooling-tab"}}
+<div class="card"><div class="card-title"><span><i class="ti ti-blade" aria-hidden="true"></i> {{t "Werkzeuge"}}</span></div>
+  {{with .Err}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  {{if .Rows}}<div class="lb-scroll"><table class="lb-table">
+    <thead><tr><th>{{t "Nummer"}}</th><th>{{t "Bezeichnung"}}</th><th>{{t "Art"}}</th><th>{{t "Zustand"}}</th><th>{{t "Ort"}}</th><th class="lb-num">{{t "Schärfungen"}}</th></tr></thead>
+    <tbody>{{range .Rows}}<tr>
+      <td><a href="{{.URL}}">{{.Number}}</a>{{with .Engraved}} <small class="rec-sub">{{.}}</small>{{end}}</td>
+      <td class="lb-wrap">{{.Name}}</td><td>{{.Kind}}</td><td><span class="badge {{.StateClass}}">{{t .StateLabel}}</span></td>
+      <td class="lb-wrap">{{or .Where "–"}}</td><td class="lb-num">{{.Sharpenings}}</td></tr>{{end}}</tbody></table></div>
+  {{else}}<p class="rec-sub">{{t "Hier ist kein Werkzeug eingetragen."}}</p>{{end}}
+</div>
+{{end}}
+
+{{/* Formular einer Einsatzstelle: D = Seite (F, Kinds, Users, Groups), InfraLabel, Fixed (Anlage und Art stehen fest) */}}
+{{define "tooling-place-form"}}
+{{$f := .D.F}}
+<div class="tl-form">
+  {{if .Fixed}}<input type="hidden" name="infrastructure_id" value="{{$f.Get "infrastructure_id"}}"><input type="hidden" name="kind_id" value="{{$f.Get "kind_id"}}">
+  <div class="tl-f"><span>{{t "Anlage"}}</span><b>{{.InfraLabel}}</b><span class="rec-sub">{{t "Anlage und Art stehen nach dem ersten Einsatz fest."}}</span></div>
+  {{else}}<div class="tl-f"><span>{{t "Anlage"}} *</span>{{template "infra-tree-picker" (dict "Compact" true "TargetID" "tpf-infra" "SelectedLabelID" "tpf-infra-label" "Label" (t "Anlage") "EmptyLabel" (t "– auswählen –") "Value" ($f.Get "infrastructure_id") "SelectedLabel" .InfraLabel)}}</div>
+  <div class="tl-f"><span>{{t "Art der Werkzeuge"}} *</span>{{template "tooling-select" (dict "ID" "tooling-kind" "Name" "kind_id" "Label" "Art" "Options" .D.Kinds "Value" ($f.Get "kind_id") "Required" true "CanAdd" .CanAddKind "URL" "/werkzeuge/arten")}}</div>{{end}}
+  <label class="tl-f"><span>{{t "Bezeichnung"}} *</span><input class="form-input" name="name" value="{{$f.Get "name"}}" maxlength="120" required placeholder="{{t "z. B. Kopf links"}}"></label>
+  <label class="tl-f"><span>{{t "Zuständige Person"}}</span><select name="responsible_to" class="form-input"><option value="">{{t "– niemand –"}}</option>{{$v := $f.Get "responsible_to"}}{{range .D.Users}}<option value="{{.ID}}"{{if eq .ID $v}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+  <label class="tl-f"><span>{{t "Zuständige Gruppe"}}</span><select name="responsible_group_id" class="form-input"><option value="">{{t "– keine –"}}</option>{{$g := $f.Get "responsible_group_id"}}{{range .D.Groups}}<option value="{{.Value}}"{{if eq .Value $g}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+  <label class="tl-f"><span>{{t "Reihenfolge"}}</span><input class="form-input" name="sort" value="{{$f.Get "sort"}}" inputmode="numeric" maxlength="6" placeholder="100"></label>
+  <label class="tl-f tl-wide"><span>{{t "Notiz"}}</span><textarea class="form-input" name="notes" rows="2" maxlength="4000">{{$f.Get "notes"}}</textarea></label>
+</div>
+{{end}}
+
+{{/* Geschärft zurück: intern oder extern mit Schärfdienst */}}
+{{define "tooling-sharp-where"}}
+<div class="tl-f"><span>{{t "Wo geschärft?"}}</span><select name="wo" class="form-input" aria-label="{{t "Wo geschärft?"}}" data-tl-switch="wo"><option value="intern">{{t "intern"}}</option><option value="extern"{{if eq (.F.Get "wo") "extern"}} selected{{end}}>{{t "extern"}}</option></select></div>
+<div data-tl-when="wo=extern">{{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" (t "Schärfdienst") "TargetID" "tl-sharp-partner" "Name" "partner_id" "Kind" "all" "Value" (.F.Get "partner_id"))}}</div>
+{{end}}

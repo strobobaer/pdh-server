@@ -561,6 +561,7 @@ type InfraDetailData struct {
 	CompanyTab       bool                 // Reiter „Firma“: oberster Knoten (company_web.go)
 	ReadingsTab      bool                 // Reiter „Messwerte“: Anlage hat Messgrößen (readings_web.go)
 	GaugeTab         bool                 // Reiter „Messmittel“: gauges.view für diese Anlage (gauges_detail.go)
+	ToolingTab       bool                 // Reiter „Werkzeuge“: tooling.view für diese Anlage, nur neuer Rahmen (tooling_places.go)
 	BMTab            bool                 // Reiter „Betriebsmittel“: etwas darauf gebucht (infra_bm_tab.go)
 	SitePlanTab      bool                 // Reiter „Lageplan“: Editor (siteplan_edit.go)
 }
@@ -619,6 +620,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	data.HMI.Kiosk = h.kioskPerm(r, permHMIKiosk, id) // Reiter „HMI“ und Knöpfe: Recht für diese Anlage
 	data.ESPPDHTab = h.infraESPPDHTab(r, id)
 	data.GaugeTab = h.infraGaugeTab(r, id)
+	data.ToolingTab = data.NewFrame && h.infraToolingTab(r, id)
 	data.ReadingsTab = h.infraReadingsTab(r, id)
 	data.BMTab = h.infraBMTab(ctx, id)
 	data.ConstructionCard = h.constructionCardFor(r, id)
@@ -714,7 +716,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 		h.attachInfraFrame(r, &data.BaseData, &infraFrame{Page: "detail", ID: id, Name: data.Node.Name, Prj: h.infraProjectBandFor(r, id, data.ConstructionCard),
 			Edit: data.CanEditInfra && h.hasPermRec(r, "infrastructure.edit", "infrastructure", id),
 			Tabs: infraDetailTabs(infraTabFlags{Type: data.Node.Type, CanEdit: data.CanEditInfra, HideMachine: data.HideMachineTabs,
-				HMI: data.HMI.View || data.HMI.Manage || data.HMI.Kiosk, ESPPDH: data.ESPPDHTab, Gauge: data.GaugeTab, Readings: data.ReadingsTab, Top: data.CompanyTab, BM: data.BMTab, SitePlan: data.SitePlanTab})}, nodes, id)
+				HMI: data.HMI.View || data.HMI.Manage || data.HMI.Kiosk, ESPPDH: data.ESPPDHTab, Gauge: data.GaugeTab, Readings: data.ReadingsTab, Tooling: data.ToolingTab, Top: data.CompanyTab, BM: data.BMTab, SitePlan: data.SitePlanTab})}, nodes, id)
 	}
 	t, _ := h.tmpl.Clone()
 	t = bindLang(t, data.Lang)

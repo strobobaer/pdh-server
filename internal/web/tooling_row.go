@@ -1,0 +1,272 @@
+package web
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/tooling"
+)
+
+// Werkzeugarchiv: schnelle Reihenerfassung (/werkzeuge/reihe). Die vorhandene Liste gibt es nur auf Papier – ein
+// gemeinsamer Kopf und je Werkzeug eine Zeile mit eingravierter Nummer, Anfangsstand und Zustand. Gespeichert wird
+// alles oder nichts; danach steht die Seite mit demselben Kopf für die nächste Reihe bereit.
+
+const toolingRowMax = 100
+
+type toolingRow struct{ Engraved, Sharp, State, Place, Since, Err string }
+
+func (x toolingRow) empty() bool {
+	return x.Engraved == "" && x.Place == "" && x.Since == "" && (x.Sharp == "" || x.Sharp == "0") && (x.State == "" || x.State == tooling.Stock)
+}
+
+type toolingRowData struct {
+	toolingDetailData
+	Lines      []toolingRow
+	Count      string // Werkzeuge ohne eingravierte Nummer
+	Duplicates bool   // „trotzdem anlegen“ anbieten
+}
+
+// toolingRowKeep: Angaben des Kopfs, die nach dem Speichern stehen bleiben.
+var toolingRowKeep = []string{"name", "kind_id", "manufacturer_id", "manufacturer_label", "supplier_id", "supplier_label", "model_text", "dims_text",
+	"storage_node_id", "department_id", "purchased_on", "price", "max_sharpenings", "min_size", "notes"}
+
+func (h *Handler) toolingRowRender(w http.ResponseWriter, r *http.Request, d toolingRowData, status int) {
+	lang := h.requestLang(r)
+	d.BaseData = h.baseData(r, "tooling", "Mehrere Werkzeuge anlegen", tr(lang, "Werkzeuge"))
+	d.New, d.Once = true, newBookOnce()
+	_, places, err := h.toolingAll(r)
+	if err != nil {
+		componentLog("werkzeuge").Error().Err(err).Msg("werkzeuge laden")
+	}
+	h.toolingFormOptions(r, &d.toolingDetailData, places)
+	d.Places = h.toolingFreePlaces(r, places)
+	for len(d.Lines) < 10 {
+		d.Lines = append(d.Lines, toolingRow{})
+	}
+	band, _ := h.toolingBand(r, &d.BaseData)
+	attachAreaBand(&d.BaseData, "tooling", tplAktion, areaStd{None: true}, band)
+	h.toolingRenderStatus(w, status, "tooling_row", d)
+}
+
+// ToolingRowPage: GET /werkzeuge/reihe.
+func (h *Handler) ToolingRowPage(w http.ResponseWriter, r *http.Request) {
+	if !h.hasPerm(r, permToolingEdit) {
+		http.Error(w, tr(h.requestLang(r), "Keine Berechtigung."), http.StatusForbidden)
+		return
+	}
+	q := r.URL.Query()
+	d := toolingRowData{}
+	d.F, d.Msg = url.Values{}, q.Get("msg")
+	for _, k := range toolingRowKeep {
+		if q.Get(k) != "" {
+			d.F.Set(k, q.Get(k))
+		}
+	}
+	h.toolingRowRender(w, r, d, http.StatusOK)
+}
+
+func toolingRowLines(f url.Values) []toolingRow {
+	at := func(k string, i int) string {
+		if v := f[k]; i < len(v) {
+			return strings.TrimSpace(v[i])
+		}
+		return ""
+	}
+	var out []toolingRow
+	for i := range f["r_engraved"] {
+		out = append(out, toolingRow{Engraved: at("r_engraved", i), Sharp: at("r_sharp", i), State: at("r_state", i), Place: at("r_place", i), Since: at("r_since", i)})
+	}
+	return out
+}
+
+// toolingRowItems baut aus Kopf und Zeilen die Werkzeuge; Fehler stehen an der Zeile. at: Zeile je Werkzeug (-1 = ohne Nummer).
+func toolingRowItems(head tooling.NewItem, lines []toolingRow, count int, lang string) (items []tooling.NewItem, at []int, ok bool) {
+	ok = true
+	engraved, places := map[string]bool{}, map[string]bool{}
+	for i := range lines {
+		x := &lines[i]
+		if x.empty() {
+			continue
+		}
+		n, key := head, strings.ToLower(x.Engraved)
+		n.Engraved = x.Engraved
+		sharp, err := toolingCount(x.Sharp, "Bisherige Schärfungen")
+		if sharp != nil {
+			n.StartSharpenings = *sharp
+		}
+		switch {
+		case err != nil:
+		case len([]rune(x.Engraved)) > 60:
+			err = errors.New("Ein Text ist zu lang.")
+		case key != "" && engraved[key]:
+			err = errors.New("Diese Nummer steht zweimal in der Reihe.")
+		default:
+			if err = toolingStart(&n, x.State, x.Place, x.Since); err == nil && n.PlaceID != "" && places[n.PlaceID] {
+				err = errors.New("Diese Einsatzstelle steht zweimal in der Reihe.")
+			}
+		}
+		engraved[key], places[n.PlaceID] = true, true
+		if err != nil {
+			x.Err, ok = toolingErr(lang, err), false
+			continue
+		}
+		items, at = append(items, n), append(at, i)
+	}
+	for range count {
+		n := head
+		n.Engraved, n.Status = "", tooling.Stock
+		items, at = append(items, n), append(at, -1)
+	}
+	return items, at, ok
+}
+
+// ToolingRowWeb: POST /werkzeuge/reihe.
+func (h *Handler) ToolingRowWeb(w http.ResponseWriter, r *http.Request) {
+	lang, ctx, uid := h.requestLang(r), r.Context(), getUser(r).ID
+	if !h.hasPerm(r, permToolingEdit) {
+		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, tr(lang, "Die Eingabe konnte nicht gelesen werden."), http.StatusBadRequest)
+		return
+	}
+	f := r.PostForm
+	d := toolingRowData{Lines: toolingRowLines(f), Count: strings.TrimSpace(f.Get("anzahl"))}
+	d.F = f
+	fail := func(err error) {
+		d.Err = toolingErr(lang, err)
+		h.toolingRowRender(w, r, d, http.StatusUnprocessableEntity)
+	}
+	head, err := toolingMaster(f)
+	head.By = uid
+	if err != nil {
+		fail(err)
+		return
+	}
+	count := 0
+	if n, err := toolingCount(d.Count, "Anzahl"); err != nil {
+		fail(err)
+		return
+	} else if n != nil {
+		count = *n
+	}
+	if len(d.Lines)+count > toolingRowMax {
+		fail(fmt.Errorf("Höchstens %d Werkzeuge auf einmal.", toolingRowMax))
+		return
+	}
+	items, at, ok := toolingRowItems(head, d.Lines, count, lang)
+	if !ok {
+		fail(errors.New("Es wurde nichts gespeichert. Bitte die markierten Zeilen prüfen."))
+		return
+	}
+	if len(items) == 0 {
+		fail(errors.New("Bitte mindestens eine Zeile ausfüllen oder eine Anzahl angeben."))
+		return
+	}
+	if err := h.toolingRowCheck(r, items, at, &d, f.Get("doppelt") == "1"); err != nil {
+		fail(err)
+		return
+	}
+	first, last := "", ""
+	err = h.toolingTx(ctx, toolingOnce("tooling-row", toolingURL+"/reihe", uid, f.Get("once")), func(tx pgx.Tx) error {
+		for i, n := range items {
+			id, err := tooling.Create(ctx, tx, n)
+			if err != nil {
+				if at[i] >= 0 {
+					d.Lines[at[i]].Err = toolingErr(lang, err)
+				}
+				return err
+			}
+			if err := writeHistory(ctx, tx, toolingRef, id, "create", "", "", "", "Werkzeug angelegt", uid); err != nil {
+				return err
+			}
+			if err := tx.QueryRow(ctx, `SELECT number FROM tooling_items WHERE id = $1::uuid`, id).Scan(&last); err != nil {
+				return err
+			}
+			if first == "" {
+				first = last
+			}
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, errBookDone) {
+		fail(err)
+		return
+	}
+	keep := url.Values{}
+	for _, k := range toolingRowKeep {
+		if f.Get(k) != "" {
+			keep.Set(k, f.Get(k))
+		}
+	}
+	msg := fmt.Sprintf(tr(lang, "%s Werkzeuge angelegt: %s bis %s."), strconv.Itoa(len(items)), first, last)
+	if len(items) == 1 {
+		msg = fmt.Sprintf(tr(lang, "Werkzeug %s angelegt."), first)
+	}
+	if err != nil {
+		msg = tr(lang, "Diese Reihe ist schon angelegt.")
+	}
+	keep.Set("msg", msg)
+	http.Redirect(w, r, toolingURL+"/reihe?"+keep.Encode(), http.StatusSeeOther)
+}
+
+// toolingRowCheck: Rechte je Werkzeug und schon vergebene eingravierte Nummern derselben Art.
+func (h *Handler) toolingRowCheck(r *http.Request, items []tooling.NewItem, at []int, d *toolingRowData, allowTwice bool) error {
+	lang := h.requestLang(r)
+	var firstErr error
+	checked := map[string]error{}
+	for i, n := range items {
+		err, known := checked[n.PlaceID] // übrige Angaben sind in jeder Zeile gleich
+		if !known {
+			err = h.toolingNewAllowed(r, n)
+			checked[n.PlaceID] = err
+		}
+		if err != nil {
+			if at[i] >= 0 {
+				d.Lines[at[i]].Err = toolingErr(lang, err)
+			}
+			if firstErr == nil {
+				firstErr = err
+			}
+		}
+	}
+	if firstErr != nil || allowTwice {
+		return firstErr
+	}
+	var numbers []string
+	for _, n := range items {
+		if n.Engraved != "" {
+			numbers = append(numbers, strings.ToLower(n.Engraved))
+		}
+	}
+	rows, err := h.db.Query(r.Context(), `SELECT DISTINCT lower(engraved_no) FROM tooling_items WHERE kind_id = $1::uuid AND lower(engraved_no) = ANY($2) AND status <> 'retired'`,
+		items[0].KindID, numbers)
+	if err != nil {
+		return err
+	}
+	found, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	if len(found) == 0 {
+		return nil
+	}
+	has := map[string]bool{}
+	for _, s := range found {
+		has[s] = true
+	}
+	for i := range d.Lines {
+		if has[strings.ToLower(d.Lines[i].Engraved)] {
+			d.Lines[i].Err = tr(lang, "Diese eingravierte Nummer gibt es bei dieser Art schon.")
+		}
+	}
+	d.Duplicates = true
+	return errors.New("Es wurde nichts gespeichert. Mindestens eine eingravierte Nummer gibt es schon.")
+}

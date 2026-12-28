@@ -1,0 +1,131 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Werkzeugarchiv: Akte und „Neues Werkzeug“ (tooling_detail.go). */}}
+{{$id := .T.ID}}
+<div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1100px">
+  {{if not .New}}<div class="tl-head">
+    <h2 class="wt-dtitle">{{.T.Number}}{{with .T.Engraved}} ({{.}}){{end}} · {{.T.Name}}</h2>
+    <span class="badge {{.T.StateClass}}">{{t .T.StateLabel}}</span>
+    {{if .T.AtLimit}}<span class="badge b-red">{{t "Schärfgrenze erreicht"}}</span>{{end}}
+    {{if .Can.Admin}}<form method="post" action="{{.T.URL}}/delete" style="margin-left:auto" data-band-action data-pdh-confirm="{{t "Werkzeug endgültig löschen? Das geht nur ohne Einsatz und ohne Schärfung."}}"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
+  </div>{{end}}
+  {{template "tooling-msgs" .}}
+  {{if .New}}{{template "tooling-form-new" .}}{{else}}
+  <div class="rec-tabs rec-tabs-pin" role="tablist">
+    <a class="rec-tab{{if eq .Tab "overview"}} active{{end}}" data-pin-tab="overview" href="{{.T.URL}}"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Übersicht"}}</a>
+    {{if .Can.Edit}}<a class="rec-tab{{if eq .Tab "master"}} active{{end}}" data-pin-tab="master" href="{{.T.URL}}?tab=master"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Stammdaten"}}</a>{{end}}
+    <a class="rec-tab{{if eq .Tab "uses"}} active{{end}}" data-pin-tab="uses" href="{{.T.URL}}?tab=uses"><i class="ti ti-replace" aria-hidden="true"></i> {{t "Einsätze"}}{{if .Uses}} <b>{{len .Uses}}</b>{{end}}</a>
+    <a class="rec-tab{{if eq .Tab "sharpen"}} active{{end}}" data-pin-tab="sharpen" href="{{.T.URL}}?tab=sharpen"><i class="ti ti-diamond" aria-hidden="true"></i> {{t "Schärfungen"}}{{if .T.Sharpenings}} <b>{{.T.Sharpenings}}</b>{{end}}</a>
+    <a class="rec-tab{{if eq .Tab "docs"}} active{{end}}" data-pin-tab="docs" href="{{.T.URL}}?tab=docs"><i class="ti ti-files" aria-hidden="true"></i> {{t "Dokumente"}}</a>
+    <a class="rec-tab{{if eq .Tab "history"}} active{{end}}" data-pin-tab="history" href="{{.T.URL}}?tab=history"><i class="ti ti-history" aria-hidden="true"></i> {{t "Änderungen"}}</a>
+  </div>
+  {{template "rec-pins" "tooling"}}
+  <div class="rec-panes" data-pins-fetch><div class="rec-pane active" data-pins-body>
+  {{if eq .Tab "overview"}}{{template "tooling-overview" .}}
+  {{else if eq .Tab "master"}}
+    <form method="post" action="{{.T.URL}}/edit" class="tl-form" data-band-save>
+      <input type="hidden" name="stand" value="{{.F.Get "stand"}}">
+      {{template "tooling-master" .}}
+      <label class="tl-f"><span>{{t "Eingravierte Nummer"}}</span><input class="form-input" name="engraved_no" value="{{.F.Get "engraved_no"}}" maxlength="60"></label>
+      <label class="tl-f"><span>{{t "Seriennummer"}}</span><input class="form-input" name="serial_no" value="{{.F.Get "serial_no"}}" maxlength="120"></label>
+      {{template "tooling-more" .}}
+      <label class="tl-f"><span>{{if .T.SizeLabel}}{{.T.SizeLabel}}{{else}}{{t "Jetziges Maß"}}{{end}}</span><input class="form-input" name="last_size" value="{{.F.Get "last_size"}}" inputmode="decimal" maxlength="12"></label>
+      <label class="tl-f"><span>{{t "Bisherige Schärfungen (vor dem PDH)"}}</span><input class="form-input" name="start_sharpenings" value="{{.F.Get "start_sharpenings"}}" inputmode="numeric" maxlength="5"></label>
+      <label class="tl-f tl-wide"><span>{{t "Notiz"}}</span><textarea class="form-input" name="notes" rows="3" maxlength="4000">{{.F.Get "notes"}}</textarea></label>
+      <div class="tl-wide tl-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Speichern"}}</button></div>
+    </form>
+    <div class="card" style="margin-top:var(--sp-3)">{{template "record-fields-slot" (dict "Module" "tooling" "ID" $id)}}</div>
+  {{else if eq .Tab "uses"}}
+    <p class="rec-sub">{{t "Wechsel gesamt"}}: <b>{{.Planned}}</b> {{t "planmäßig"}} · <b>{{.Unplanned}}</b> {{t "außerplanmäßig"}}</p>
+    {{template "tooling-uses" (dict "Uses" .Uses "Place" true)}}
+  {{else if eq .Tab "sharpen"}}
+    <p class="rec-sub">{{t "Schärfungen gesamt"}}: <b>{{.T.Sharpenings}}</b>{{if .T.StartSharpenings}} ({{t "davon vor dem PDH"}}: {{.T.StartSharpenings}}){{end}}{{with .T.MaxEff}} · {{t "höchstens"}} {{.}}{{end}}</p>
+    {{if .Sharp}}<div class="lb-scroll"><table class="lb-table"><thead><tr><th>{{t "Datum"}}</th><th>{{t "Ergebnis"}}</th><th>{{t "Wo"}}</th><th class="lb-num">{{t "Maß"}}</th><th class="lb-num">{{t "Kosten (€)"}}</th><th>{{t "Gebucht von"}}</th><th>{{t "Bemerkung"}}</th></tr></thead>
+      <tbody>{{range .Sharp}}<tr><td>{{.At}}</td><td>{{t .Label}}</td><td>{{if .External}}{{t "extern"}}{{with .Partner}} · {{.}}{{end}}{{else}}{{t "intern"}}{{end}}</td><td class="lb-num">{{or .Size "–"}}</td><td class="lb-num">{{or .Cost "–"}}</td><td>{{or .By "–"}}</td><td class="lb-wrap">{{or .Note "–"}}</td></tr>{{end}}</tbody></table></div>
+    {{else}}<p class="rec-sub">{{t "Noch keine Schärfung gebucht."}}</p>{{end}}
+  {{else if eq .Tab "docs"}}
+    <div id="attachments-{{$id}}" data-attach-ref="tooling:{{$id}}" style="display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-bottom:var(--sp-3);min-height:20px"></div>
+    {{if or .Can.Edit .Can.Change}}<div class="tl-btns">
+      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-camera" aria-hidden="true"></i> {{t "Foto"}}<input type="file" accept="image/*" capture="environment" style="display:none" onchange="uploadFiles(this,'tooling','{{$id}}')" data-max-total-mb="60"></label>
+      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-file-upload" aria-hidden="true"></i> {{t "Dokument"}}<input type="file" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx" multiple style="display:none" onchange="uploadFiles(this,'tooling','{{$id}}')" data-max-total-mb="60"></label>
+    </div>{{end}}
+  {{else}}{{template "record-history-slot" (dict "Module" "tooling" "ID" $id)}}{{end}}
+  </div></div>
+  {{end}}
+</div>
+<script src="{{uiURL "pdh-tooling.js"}}"></script>
+{{end}}
+
+{{define "tooling-overview"}}
+{{$u := .T.URL}}
+<div style="display:flex;flex-direction:column;gap:var(--sp-3)">
+  {{if .T.PropReason}}<div class="card" style="border-color:var(--err)">
+    <b>{{t "Ausmustern vorgeschlagen"}}</b>: {{.T.PropReason}}{{with .T.PropNote}} – {{.}}{{end}}
+    <div class="rec-sub">{{.T.PropBy}}</div>
+    {{if .Can.Retire}}<div class="tl-btns" style="margin-top:var(--sp-2)"><a class="btn btn-primary" href="{{$u}}?aktion=ausmustern#aktion">{{t "Ausmustern"}}</a><a class="btn" href="{{$u}}?aktion=ablehnen#aktion">{{t "Vorschlag ablehnen"}}</a></div>{{end}}
+  </div>{{end}}
+  {{if .Action}}<div id="aktion">{{template "tooling-action" .}}</div>{{end}}
+  <div class="card"><dl class="tl-facts">
+    {{if .T.UseID}}<div><dt>{{t "Einsatzort"}}</dt><dd>{{.T.InfraPath}}{{if .T.PlaceName}} · <a href="/werkzeuge/stellen/{{.T.PlaceID}}">{{.T.PlaceName}}</a>{{end}}</dd></div>
+    <div><dt>{{t "Eingebaut seit"}}</dt><dd>{{.T.SinceText}}</dd></div>{{end}}
+    <div><dt>{{if .T.UseID}}{{t "Stammplatz im Lager"}}{{else}}{{t "Lagerort"}}{{end}}</dt><dd>{{or .T.StoragePath "–"}}</dd></div>
+    {{if and .T.LastInfraPath (not .T.UseID)}}<div><dt>{{t "Letzter Einsatzort"}}</dt><dd>{{.T.LastInfraPath}}</dd></div>{{end}}
+    <div><dt>{{t "Art"}}</dt><dd>{{.T.Kind}}</dd></div>
+    <div><dt>{{t "Hersteller"}}</dt><dd>{{if .T.Manufacturer}}{{.T.Manufacturer}}{{else}}{{t "unbekannt"}}{{end}}{{with .T.Model}} · {{.}}{{end}}</dd></div>
+    {{with .T.Dims}}<div><dt>{{t "Maße"}}</dt><dd>{{.}}</dd></div>{{end}}
+    {{if .T.LastSize}}<div><dt>{{if .T.SizeLabel}}{{.T.SizeLabel}}{{else}}{{t "Jetziges Maß"}}{{end}}</dt><dd>{{.F.Get "last_size"}}</dd></div>{{end}}
+    <div><dt>{{t "Schärfungen"}}</dt><dd>{{.T.Sharpenings}}{{with .T.MaxEff}} {{t "von höchstens"}} {{.}}{{end}}</dd></div>
+    <div><dt>{{t "Wechsel"}}</dt><dd>{{.Planned}} {{t "planmäßig"}} · {{.Unplanned}} {{t "außerplanmäßig"}}</dd></div>
+    {{with .T.Serial}}<div><dt>{{t "Seriennummer"}}</dt><dd>{{.}}</dd></div>{{end}}
+    {{with .T.Department}}<div><dt>{{t "Abteilung"}}</dt><dd>{{.}}</dd></div>{{end}}
+    {{with .T.Notes}}<div style="grid-column:1/-1"><dt>{{t "Notiz"}}</dt><dd style="white-space:pre-wrap">{{.}}</dd></div>{{end}}
+  </dl></div>
+  <div class="card"><div class="card-title"><span><i class="ti ti-history" aria-hidden="true"></i> {{t "Verlauf"}}</span></div>
+    {{if .Events}}<ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-2)">
+      {{range .Events}}<li><span{{if .Undone}} class="tl-undone"{{end}}><b>{{.At}}</b> · {{t .Label}}{{with .Place}} · {{.}}{{end}}{{with .Reason}} · {{.}}{{end}}{{with .Partner}} · {{.}}{{end}}{{with .Note}} · {{.}}{{end}}</span>
+        <div class="rec-sub">{{.By}}{{with .Recorded}} · {{t "eingetragen am"}} {{.}}{{end}}{{if .Undone}} · {{t "zurückgenommen am"}} {{.Undone}} {{.UndoneBy}}{{with .UndoNote}}: {{.}}{{end}}{{end}}</div></li>{{end}}
+    </ul>{{else}}<p class="rec-sub">{{t "Noch keine Einträge."}}</p>{{end}}
+  </div>
+</div>
+{{end}}
+
+{{define "tooling-action"}}
+{{$a := .Action}}{{$c := .Can}}
+{{$ok := or (and $c.Sharpen (or (eq $a "geschaerft") (eq $a "lager") (eq $a "stumpf"))) (and $c.Retire (or (eq $a "ausmustern") (eq $a "ablehnen"))) (and $c.Change (eq $a "vorschlag")) (and .CanUndo (eq $a "zurueck"))}}
+{{if $ok}}<form method="post" action="{{.T.URL}}/{{$a}}" class="card tl-form" data-band-action>
+  <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="at0" value="{{.Now}}">
+  <div class="card-title tl-wide"><span>{{if eq $a "geschaerft"}}{{t "Geschärft zurück"}}{{else if eq $a "lager"}}{{t "Ohne Schärfen ins Lager"}}{{else if eq $a "stumpf"}}{{t "Zum Schärfen legen"}}{{else if eq $a "ausmustern"}}{{t "Ausmustern"}}{{else if eq $a "ablehnen"}}{{t "Vorschlag ablehnen"}}{{else if eq $a "vorschlag"}}{{t "Ausmustern vorschlagen"}}{{else}}{{t "Letzten Schritt zurücknehmen"}}{{end}}</span></div>
+  {{if eq $a "zurueck"}}<input type="hidden" name="event" value="{{.Last.ID}}">
+    <p class="tl-wide" style="margin:0"><b>{{t .Last.Label}}</b> · {{.Last.At}} · {{.Last.By}}<br><span class="rec-sub">{{t "Der Schritt bleibt durchgestrichen im Verlauf stehen."}}</span></p>
+  {{else if ne $a "ablehnen"}}<label class="tl-f"><span>{{t "Zeitpunkt"}}</span><input class="form-input" type="datetime-local" name="at" value="{{.Now}}" max="{{.Now}}"></label>{{end}}
+  {{if or (eq $a "ausmustern") (eq $a "vorschlag")}}<div class="tl-f"><span>{{t "Grund"}} *</span>{{template "tooling-select" (dict "ID" "tooling-retire" "Name" "reason_id" "Label" "Grund" "Options" .RetireReasons "Value" "" "Required" true "CanAdd" .CanAddReason "URL" "/werkzeuge/gruende?use=retire")}}</div>{{end}}
+  {{if or (eq $a "geschaerft") (eq $a "lager") (eq $a "stumpf")}}<div class="tl-f"><span>{{t "Lagerort"}}</span>{{template "tooling-storage" (dict "Options" .Storages "Value" .T.StorageID "Empty" "– unverändert –")}}</div>{{end}}
+  {{if eq $a "geschaerft"}}{{template "tooling-sharp-where" .}}
+    <label class="tl-f"><span>{{if .T.SizeLabel}}{{.T.SizeLabel}}{{else}}{{t "Maß nach dem Schärfen"}}{{end}}</span><input class="form-input" name="size" inputmode="decimal" maxlength="12"></label>
+    <label class="tl-f"><span>{{t "Kosten (€)"}}</span><input class="form-input" name="cost" inputmode="decimal" maxlength="12"></label>{{end}}
+  <label class="tl-f tl-wide"><span>{{if eq $a "zurueck"}}{{t "Grund"}} *{{else}}{{t "Bemerkung"}}{{end}}</span><input class="form-input" name="note" maxlength="2000"{{if eq $a "zurueck"}} required{{end}}></label>
+  <div class="tl-wide tl-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Buchen"}}</button><a class="btn" href="{{.T.URL}}">{{t "Abbrechen"}}</a></div>
+</form>{{end}}
+{{end}}
+
+{{define "tooling-form-new"}}
+<form method="post" action="/werkzeuge" class="tl-form" data-band-action>
+  <input type="hidden" name="once" value="{{.F.Get "once"}}">
+  {{template "tooling-master" .}}
+  <label class="tl-f"><span>{{t "Eingravierte Nummer"}}</span><input class="form-input" name="engraved_no" value="{{.F.Get "engraved_no"}}" maxlength="60"></label>
+  <label class="tl-f"><span>{{t "Bisherige Schärfungen"}}</span><input class="form-input" name="start_sharpenings" value="{{.F.Get "start_sharpenings"}}" inputmode="numeric" maxlength="5"></label>
+  <div class="tl-f"><span>{{t "Zustand"}}</span><select name="zustand" class="form-input" data-tl-switch="zustand" aria-label="{{t "Zustand"}}">{{$z := .F.Get "zustand"}}
+    <option value="stock">{{t "scharf im Lager"}}</option><option value="waiting"{{if eq $z "waiting"}} selected{{end}}>{{t "wartet auf Schärfen"}}</option><option value="in_use"{{if eq $z "in_use"}} selected{{end}}>{{t "schon eingebaut"}}</option></select></div>
+  <label class="tl-f" data-tl-when="zustand=in_use"><span>{{t "Einsatzstelle"}}</span><select name="place_id" class="form-input"><option value="">{{t "– auswählen –"}}</option>
+    {{$p := .F.Get "place_id"}}{{range .Places}}<option value="{{.ID}}"{{if eq .ID $p}} selected{{end}}>{{.Infra}} · {{.Name}} ({{.Kind}})</option>{{end}}</select></label>
+  <label class="tl-f" data-tl-when="zustand=in_use"><span>{{t "Eingebaut seit"}}</span><input class="form-input" type="datetime-local" name="since" value="{{.F.Get "since"}}" max="{{.Now}}"></label>
+  <details class="tl-wide"><summary>{{t "Weitere Angaben"}}</summary><div class="tl-form" style="margin-top:var(--sp-3)">
+    <label class="tl-f"><span>{{t "Seriennummer"}}</span><input class="form-input" name="serial_no" value="{{.F.Get "serial_no"}}" maxlength="120"></label>
+    {{template "tooling-more" .}}
+    <label class="tl-f"><span>{{t "Jetziges Maß"}}</span><input class="form-input" name="last_size" value="{{.F.Get "last_size"}}" inputmode="decimal" maxlength="12"></label>
+    <label class="tl-f tl-wide"><span>{{t "Notiz"}}</span><textarea class="form-input" name="notes" rows="3" maxlength="4000">{{.F.Get "notes"}}</textarea></label>
+  </div></details>
+  <div class="tl-wide tl-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Anlegen"}}</button><a class="btn" href="/werkzeuge">{{t "Abbrechen"}}</a>
+    <a class="btn" href="/werkzeuge/reihe"><i class="ti ti-stack-push" aria-hidden="true"></i> {{t "Mehrere anlegen"}}</a></div>
+</form>
+{{end}}

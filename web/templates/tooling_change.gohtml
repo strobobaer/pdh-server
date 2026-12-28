@@ -1,0 +1,84 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Werkzeugarchiv: Assistent „Werkzeugwechsel“ (tooling_change.go, pdh-tooling.js). */}}
+<div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:900px">
+  {{template "tooling-msgs" .}}
+  {{if .Done}}{{template "tooling-change-done" .}}
+  {{else if .P}}{{template "tooling-change-form" .}}
+  {{else}}
+  <h3 style="font-size:var(--fs-md);margin:0">{{t "Wo wird gewechselt?"}}</h3>
+  {{with .InItem}}<p style="margin:0">{{t "Einbauen"}}: <b>{{.Number}} · {{.Name}}</b> <span class="rec-sub">({{.Kind}})</span></p>{{end}}
+  <form class="lb-filter" method="get" action="/werkzeuge/wechsel" aria-label="{{t "Filter"}}">
+    {{with .In}}<input type="hidden" name="rein" value="{{.}}">{{end}}
+    <div class="lb-f grow"><span>{{t "Anlage"}}</span>{{template "infra-tree-picker" (dict "Compact" true "TargetID" "tc-infra" "SelectedLabelID" "tc-infra-label" "Label" (t "Anlage") "Name" "anlage" "Value" .Infra "SelectedLabel" .InfraLabel "Submit" true)}}</div>
+  </form>
+  {{if .Places}}<div class="tl-pick" style="max-height:none">{{range .Places}}<a href="/werkzeuge/wechsel?stelle={{.ID}}{{with $.In}}&amp;rein={{.}}{{end}}"><i class="ti ti-map-pin" aria-hidden="true"></i><span><b>{{.Name}}</b><small>{{.Infra}}</small><small>{{if .UseID}}{{with .Item}}{{.}} · {{end}}{{.ItemName}}{{else}}{{t "leer"}}{{end}}</small></span></a>{{end}}</div>
+  {{else}}<div class="lb-empty">{{t "Hier gibt es keine passende Einsatzstelle, an der du wechseln darfst."}}{{if .InItem}} {{t "Die Einsatzstelle muss zur Art des Werkzeugs passen."}}{{end}}</div>{{end}}
+  {{end}}
+</div>
+<script src="{{uiURL "pdh-tooling.js"}}"></script>
+{{end}}
+
+{{define "tooling-change-form"}}
+{{$f := .F}}{{$out := .P.UseID}}{{$to := $f.Get "ziel"}}
+<form method="post" action="/werkzeuge/wechsel" class="card" style="display:flex;flex-direction:column;gap:var(--sp-4)" data-band-action data-tl-wizard>
+  <input type="hidden" name="stelle" value="{{.P.ID}}"><input type="hidden" name="einsatz" value="{{.P.UseID}}">
+  <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="at0" value="{{.Now}}">
+  <div><b>{{.P.Infra}} · {{.P.Name}}</b> <a class="rec-sub" href="/werkzeuge/wechsel">{{t "andere Einsatzstelle"}}</a>
+    <div>{{if $out}}{{t "Im Einsatz"}}: {{with .P.Item}}{{.}} · {{end}}{{.P.ItemName}} · {{t "seit"}} {{.P.SinceText}}{{else}}{{t "Die Einsatzstelle ist leer."}}{{end}}</div></div>
+  <ol class="tl-steps" data-tl-steps hidden></ol>
+  {{if $out}}<section class="tl-step" data-tl-step="{{t "Raus"}}"><h3>{{t "Raus"}}</h3>
+    <fieldset class="tl-choice"><legend>{{t "Warum?"}}</legend>
+      <label><input type="radio" name="warum" value="plan" data-tl-switch="warum"{{if ne ($f.Get "warum") "ausserplan"}} checked{{end}}> {{t "planmäßig"}}</label>
+      <label><input type="radio" name="warum" value="ausserplan" data-tl-switch="warum"{{if eq ($f.Get "warum") "ausserplan"}} checked{{end}}> {{t "außerplanmäßig"}}</label></fieldset>
+    <div class="tl-form" data-tl-when="warum=ausserplan">
+      <div class="tl-f"><span>{{t "Grund des außerplanmäßigen Wechsels"}} *</span>{{template "tooling-select" (dict "ID" "tooling-change" "Name" "reason_id" "Label" "Grund" "Options" .ChangeReasons "Value" ($f.Get "reason_id") "CanAdd" .CanAddReason "URL" "/werkzeuge/gruende?use=change")}}</div>
+      {{if .Faults}}<label class="tl-f"><span>{{t "Zugehörige Störung"}}</span><select name="fault_id" class="form-input"><option value="">{{t "– keine –"}}</option>{{$v := $f.Get "fault_id"}}{{range .Faults}}<option value="{{.Value}}"{{if eq .Value $v}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>{{end}}
+    </div>
+    <fieldset class="tl-choice"><legend>{{t "Wohin?"}}</legend>
+      {{if or (not .Out) .Out.Sharpenable}}<label><input type="radio" name="ziel" value="waiting" data-tl-switch="ziel"{{if eq $to "waiting"}} checked{{end}}> {{t "wartet auf Schärfen"}}</label>{{end}}
+      <label><input type="radio" name="ziel" value="stock" data-tl-switch="ziel"{{if eq $to "stock"}} checked{{end}}> {{t "ohne Schärfen ins Lager"}}</label>
+      {{if .CanRetire}}<label><input type="radio" name="ziel" value="retire" data-tl-switch="ziel"{{if eq $to "retire"}} checked{{end}}> {{t "ausmustern"}}</label>
+      {{else}}<label><input type="radio" name="ziel" value="propose" data-tl-switch="ziel"{{if eq $to "propose"}} checked{{end}}> {{t "Ausmustern vorschlagen"}}</label>{{end}}</fieldset>
+    <div class="tl-form">
+      <div class="tl-f" data-tl-when="ziel=retire,propose"><span>{{t "Grund für das Ausmustern"}} *</span>{{template "tooling-select" (dict "ID" "tooling-retire" "Name" "retire_reason_id" "Label" "Grund" "Options" .RetireReasons "Value" ($f.Get "retire_reason_id") "CanAdd" .CanAddReason "URL" "/werkzeuge/gruende?use=retire")}}</div>
+      <div class="tl-f" data-tl-when="ziel=waiting,stock,propose"><span>{{t "Lagerort"}}</span>{{template "tooling-storage" (dict "Options" .Storages "Value" ($f.Get "storage_node_id") "Empty" "– Stammplatz –")}}</div>
+      <label class="tl-f tl-wide"><span>{{t "Bemerkung"}}</span><input class="form-input" name="note" value="{{$f.Get "note"}}" maxlength="2000"></label>
+    </div>
+    {{with .Out}}<div class="tl-btns"><label class="btn btn-small" style="cursor:pointer"><i class="ti ti-camera" aria-hidden="true"></i> {{t "Foto zum Werkzeug"}}<input type="file" accept="image/*" capture="environment" style="display:none" onchange="uploadFiles(this,'tooling','{{.ID}}')" data-max-total-mb="60"></label>
+      <div data-attach-ref="tooling:{{.ID}}" style="display:flex;flex-wrap:wrap;gap:var(--sp-2)"></div></div>{{end}}
+  </section>{{end}}
+  <section class="tl-step" data-tl-step="{{t "Rein"}}"><h3>{{t "Rein"}}</h3>
+    {{if .Stock}}<input class="form-input" type="search" data-tl-filter placeholder="{{t "Nummer oder Gravur eingeben"}}" aria-label="{{t "Nummer oder Gravur eingeben"}}" autocomplete="off" hidden>
+    <div class="tl-pick" data-tl-list>{{$v := $f.Get "rein"}}{{range .Stock}}<label data-tl-find="{{.Number}} {{.Engraved}} {{.Name}} {{.Model}}"><input type="radio" name="rein" value="{{.ID}}" data-tl-label="{{.Number}} · {{.Name}}"{{if eq .ID $v}} checked{{end}}><span><b>{{.Number}}{{with .Engraved}} ({{.}}){{end}}</b> {{.Name}}<small>{{.Dims}}{{if and .Dims .StoragePath}} · {{end}}{{.StoragePath}}</small>{{if .AtLimit}}<small class="tl-err">{{t "Schärfgrenze erreicht"}}</small>{{end}}</span></label>{{end}}</div>
+    {{else}}<p class="rec-sub">{{t "Kein scharfes Werkzeug dieser Art im Lager."}}</p>{{end}}
+    {{if $out}}<label class="tl-btns"><input type="checkbox" name="nichts" value="1" data-tl-none{{if eq ($f.Get "nichts") "1"}} checked{{end}}> {{t "Nichts einbauen"}}</label>
+    {{else}}<label class="tl-f"><span>{{t "Bemerkung"}}</span><input class="form-input" name="note" value="{{$f.Get "note"}}" maxlength="2000"></label>{{end}}
+  </section>
+  <section class="tl-step" data-tl-step="{{t "Wann"}}"><h3>{{t "Wann"}}</h3>
+    <div class="tl-form"><label class="tl-f"><span>{{t "Zeitpunkt des Wechsels"}}</span><input class="form-input" type="datetime-local" name="at" value="{{$f.Get "at"}}"></label></div>
+  </section>
+  <section class="tl-step" data-tl-step="{{t "Prüfen"}}" data-tl-check><h3 data-tl-sumhead hidden>{{t "Prüfen"}}</h3>
+    <dl class="tl-facts" data-tl-summary hidden></dl>
+    <div class="tl-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Wechsel speichern"}}</button></div>
+  </section>
+  <div class="alert alert-error" role="alert" data-tl-msg hidden></div>
+  <div class="tl-btns" data-tl-nav hidden><button type="button" class="btn" data-tl-back><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Zurück"}}</button>
+    <button type="button" class="btn btn-primary" data-tl-next>{{t "Weiter"}} <i class="ti ti-arrow-right" aria-hidden="true"></i></button></div>
+</form>
+{{end}}
+
+{{define "tooling-change-done"}}
+<div class="card" style="display:flex;flex-direction:column;gap:var(--sp-3)">
+  <b>{{.P.Infra}} · {{.P.Name}}</b>
+  <dl class="tl-facts">
+    <div><dt>{{t "Jetzt eingebaut"}}</dt><dd>{{with .InItem}}<a href="{{.URL}}">{{.Number}} · {{.Name}}</a>{{else}}{{t "nichts"}}{{end}}</dd></div>
+    {{with .Removed}}<div><dt>{{t "Ausgebaut"}}</dt><dd><a href="/werkzeuge/{{.ItemID}}">{{.Item}} · {{.ItemName}}</a> <span class="badge {{$.OutClass}}">{{t $.OutState}}</span></dd></div>
+    <div><dt>{{t "Im Einsatz gewesen"}}</dt><dd>{{.Start}} – {{.End}} ({{.Days}} {{t "Tage"}})</dd></div>{{end}}
+  </dl>
+  <div class="tl-btns"><a class="btn btn-primary" href="/werkzeuge/wechsel"><i class="ti ti-replace" aria-hidden="true"></i> {{t "Nächster Wechsel"}}</a>
+    <a class="btn" href="{{.P.URL}}">{{t "Zur Einsatzstelle"}}</a>
+    <button type="button" class="btn" data-tl-fault data-infra="{{.P.InfraID}}" data-label="{{.P.Infra}}" hidden><i class="ti {{kindIcon "fault"}}" aria-hidden="true"></i> {{t "Störung melden"}}</button></div>
+  <p class="rec-sub">{{t "Falsch gebucht? In der Akte des Werkzeugs lässt sich der letzte Schritt mit „Zurücknehmen“ rückgängig machen."}}</p>
+</div>
+{{end}}

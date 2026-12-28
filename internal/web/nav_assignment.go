@@ -20,7 +20,7 @@ const (
 	keyNavAssignment   = "defaults.nav_assignment"
 	maxNavAreaLabelLen = 40
 	areaOutside        = "outside"
-	maxNavAreas        = 13
+	maxNavAreas        = 14
 )
 
 // navAssignedArea: ein Bereich der Leiste mit seinen Menüschlüsseln in Reihenfolge.

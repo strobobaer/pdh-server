@@ -1,0 +1,149 @@
+// Werkzeugarchiv: Schritte des Assistenten „Werkzeugwechsel“, abhängige Felder, weitere Zeilen der
+// Reihenerfassung. Ohne dieses Skript stehen alle Felder untereinander und lassen sich genauso absenden.
+(function () {
+  'use strict';
+  var all = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
+
+  // Feld [data-tl-when="name=a,b"] zeigen, wenn der Schalter [data-tl-switch=name] a oder b hat
+  function switches() {
+    var now = {};
+    all('[data-tl-switch]').forEach(function (s) {
+      if (s.type !== 'radio' || s.checked) now[s.getAttribute('data-tl-switch')] = s.value;
+    });
+    all('[data-tl-when]').forEach(function (el) {
+      var p = el.getAttribute('data-tl-when').split('=');
+      el.hidden = p[1].split(',').indexOf(now[p[0]]) < 0;
+      if (el.style.display === 'none' || el.hidden) el.style.display = el.hidden ? 'none' : '';
+    });
+  }
+
+  function none(form) { // „Nichts einbauen“ sperrt die Auswahl
+    var n = form.querySelector('[data-tl-none]');
+    all('[name=rein]', form).forEach(function (r) { r.disabled = !!(n && n.checked); });
+  }
+
+  function wizard(form) {
+    var steps = all('[data-tl-step]', form), at = 0;
+    var head = form.querySelector('[data-tl-steps]'), nav = form.querySelector('[data-tl-nav]');
+    var back = nav.querySelector('[data-tl-back]'), next = nav.querySelector('[data-tl-next]');
+    var sum = form.querySelector('[data-tl-summary]'), msg = form.querySelector('[data-tl-msg]');
+    form.noValidate = true; // Pflichtfelder prüft „Weiter“ je Schritt, der Server am Ende
+
+    function text(name) {
+      var el = all('[name="' + name + '"]', form).filter(function (x) { return !x.closest('[hidden]') || x.closest('[data-tl-step]'); });
+      for (var i = 0; i < el.length; i++) {
+        var x = el[i];
+        if (x.disabled) continue;
+        if (x.type === 'radio' || x.type === 'checkbox') {
+          if (x.checked) return x.getAttribute('data-tl-label') || x.parentNode.textContent.trim();
+        } else if (x.tagName === 'SELECT') {
+          if (x.value && !(x.closest('[data-tl-when]') || {}).hidden) return x.selectedOptions[0].textContent.trim();
+        } else if (x.value) {
+          return x.type === 'datetime-local' ? x.value.replace(/^(\d+)-(\d+)-(\d+)T(\d+:\d+).*$/, '$3.$2.$1 $4') : x.value;
+        }
+      }
+      return '';
+    }
+    function join() { return Array.prototype.filter.call(arguments, Boolean).join(' · '); }
+
+    function summary() {
+      sum.textContent = '';
+      var rows = [];
+      if (form.querySelector('[name=ziel]')) rows.push([pdhT('Raus'), join(text('warum'), text('reason_id'), text('ziel'), text('retire_reason_id'))]);
+      rows.push([pdhT('Rein'), text('nichts') || text('rein') || '–']);
+      rows.push([pdhT('Wann'), text('at')]);
+      if (text('note')) rows.push([pdhT('Bemerkung'), text('note')]);
+      rows.forEach(function (r) {
+        var d = document.createElement('div'), a = document.createElement('dt'), b = document.createElement('dd');
+        a.textContent = r[0];
+        b.textContent = r[1];
+        d.append(a, b);
+        sum.appendChild(d);
+      });
+    }
+
+    function missing(step) { // erstes fehlendes Pflichtfeld des Schritts
+      var need = function (name, text) {
+        var el = step.querySelector('[name="' + name + '"]');
+        return el && !el.value && !el.closest('[data-tl-when]').hidden ? [el, text] : null;
+      };
+      var m = need('reason_id', 'Bitte einen Grund wählen.') || need('retire_reason_id', 'Bitte einen Grund wählen.');
+      if (m) return m;
+      if (step.querySelector('[data-tl-list],[data-tl-none]') && !step.querySelector('[name=rein]:checked:not(:disabled)') && !step.querySelector('[data-tl-none]:checked')) {
+        return [step.querySelector('[name=rein],[data-tl-none]'), 'Bitte ein Werkzeug wählen.'];
+      }
+      return null;
+    }
+
+    function show(i, focus) {
+      at = Math.max(0, Math.min(steps.length - 1, i));
+      steps.forEach(function (s, n) { s.style.display = n === at ? '' : 'none'; });
+      all('li', head).forEach(function (li, n) { if (n === at) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); });
+      back.disabled = at === 0;
+      next.hidden = at === steps.length - 1;
+      next.style.display = next.hidden ? 'none' : '';
+      if (at === steps.length - 1) summary();
+      if (focus) { steps[at].tabIndex = -1; steps[at].focus({ preventScroll: true }); }
+    }
+
+    steps.forEach(function (s, n) {
+      var li = document.createElement('li');
+      li.textContent = (n + 1) + ' ' + s.getAttribute('data-tl-step');
+      head.appendChild(li);
+    });
+    head.hidden = nav.hidden = sum.hidden = false;
+    form.querySelector('[data-tl-sumhead]').hidden = false;
+    back.addEventListener('click', function () { msg.hidden = true; show(at - 1, true); });
+    next.addEventListener('click', function () {
+      var m = missing(steps[at]);
+      msg.hidden = !m;
+      if (m) { msg.textContent = pdhT(m[1]); m[0].focus(); return; }
+      show(at + 1, true);
+    });
+    form.addEventListener('keydown', function (e) { // Eingabetaste geht weiter, statt halb Fertiges abzusenden
+      if (e.key !== 'Enter' || at === steps.length - 1 || /^(BUTTON|A|TEXTAREA)$/.test(e.target.tagName)) return;
+      e.preventDefault();
+      next.click();
+    });
+    show(0);
+  }
+
+  function filter(input) { // Suche und Handscanner: genau ein Treffer wird gewählt
+    var q = input.value.trim().toLowerCase(), hits = [];
+    all('[data-tl-find]').forEach(function (l) {
+      var ok = l.getAttribute('data-tl-find').toLowerCase().indexOf(q) >= 0;
+      l.style.display = ok ? '' : 'none';
+      if (ok) hits.push(l);
+    });
+    if (q && hits.length === 1) {
+      var r = hits[0].querySelector('[name=rein]');
+      if (r && !r.disabled) r.checked = true;
+    }
+  }
+
+  function addRow(table) {
+    var body = table.tBodies[0], tr = body.rows[body.rows.length - 1].cloneNode(true);
+    all('input', tr).forEach(function (i) { i.value = ''; });
+    all('select', tr).forEach(function (s) { s.selectedIndex = 0; });
+    all('.tl-err', tr).forEach(function (e) { e.remove(); });
+    body.appendChild(tr);
+    tr.querySelector('input').focus();
+  }
+
+  document.addEventListener('change', function (e) {
+    if (e.target.matches('[data-tl-switch]')) switches();
+    if (e.target.matches('[data-tl-none]')) none(e.target.form);
+    if (e.target.matches('[data-tl-all]')) all('[data-tl-one]').forEach(function (c) { c.checked = e.target.checked; });
+  });
+  document.addEventListener('input', function (e) { if (e.target.matches('[data-tl-filter]')) filter(e.target); });
+  document.addEventListener('click', function (e) {
+    var add = e.target.closest('[data-tl-add-row]'), fault = e.target.closest('[data-tl-fault]');
+    if (add) addRow(document.querySelector('[data-tl-rows]'));
+    if (fault) window.pdhCreate('fault', { infra_id: fault.dataset.infra, infra_label: fault.dataset.label });
+  });
+
+  all('[data-tl-filter],[data-tl-add-row],[data-tl-all]').forEach(function (el) { el.hidden = false; });
+  if (typeof window.pdhCreate === 'function') all('[data-tl-fault]').forEach(function (el) { el.hidden = false; });
+  switches();
+  all('[data-tl-wizard]').forEach(function (f) { none(f); wizard(f); });
+})();

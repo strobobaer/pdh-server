@@ -1,0 +1,823 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/tooling"
+	"pdh/internal/modules/attachments"
+)
+
+// Werkzeugarchiv: Akte (Reiter Übersicht, Stammdaten, Einsätze, Schärfungen, Dokumente, Änderungen), Anlegen,
+// Ändern, Löschen und die Schritte an einem Werkzeug. tooling.go beschreibt das Ganze.
+
+// toolingUseRow: ein Einsatz.
+type toolingUseRow struct {
+	ID, ItemID, Item, ItemName, PlaceID, Place, InfraID, Infra string
+	Start, End, By, EndBy, Note, Reason, FaultID, Fault        string
+	Unplanned, Open                                            bool
+	Days                                                       int
+	StartedAt                                                  time.Time
+	EndedAt                                                    *time.Time
+}
+
+// toolingEventRow: ein Schritt des Verlaufs.
+type toolingEventRow struct {
+	ID, Action, Label, At, By, Recorded, Reason, Partner, Storage, Note, Place string
+	Size, Cost                                                                 string
+	External                                                                   bool
+	Undone, UndoneBy, UndoNote                                                 string // zurückgenommen
+}
+
+var toolingActionLabels = map[string]string{
+	"create": "Angelegt", "mount": "Eingebaut", "unmount": "Ausgebaut", "to_stock": "Ohne Schärfen ins Lager", "to_waiting": "Zum Schärfen gelegt",
+	"sharpen_start": "Zum Schärfen gegeben", "send": "Versendet", "sharpened": "Geschärft zurück", "back_blunt": "Ungeschärft zurück",
+	"propose": "Ausmustern vorgeschlagen", "decline": "Vorschlag abgelehnt", "retire": "Ausgemustert",
+}
+
+type toolingRights struct{ Edit, Change, Sharpen, Retire, Admin bool }
+
+type toolingDetailData struct {
+	BaseData
+	T                       toolingItem
+	New                     bool
+	Tab, Action, Msg, Err   string
+	Can                     toolingRights
+	F                       url.Values // Werte des Formulars (Stammdaten, Anlegen)
+	Uses                    []toolingUseRow
+	Events, Sharp           []toolingEventRow
+	Last                    toolingEventRow // letzter Schritt; ID "" = keiner
+	CanUndo                 bool
+	Kinds, Depts            []partnerOption
+	Storages, RetireReasons []partnerOption
+	Places                  []toolingPlaceRow // freie Einsatzstellen (nur beim Anlegen)
+	Now, Once               string
+	Planned, Unplanned      int
+	CanAddKind              bool
+	CanAddReason            bool
+}
+
+// toolingKindEverywhere: Arten und Gründe gelten für alle Abteilungen – ändern darf sie nur, wer tooling.edit überall hat.
+func (h *Handler) toolingKindEverywhere(r *http.Request) bool {
+	if !h.hasPerm(r, permToolingEdit) {
+		return false
+	}
+	all, _ := h.scopeHome(r, permToolingEdit)
+	return all
+}
+
+func (h *Handler) toolingUses(ctx context.Context, places toolingPlaces, cond string, limit int, args ...any) ([]toolingUseRow, error) {
+	rows, err := h.db.Query(ctx, `SELECT u.id::text, COALESCE(u.item_id::text, ''), COALESCE(i.number, ''), COALESCE(i.name, ''), p.id::text, p.name,
+			u.infrastructure_id::text, u.started_at, u.ended_at, COALESCE(TRIM(su.first_name || ' ' || su.last_name), ''),
+			COALESCE(TRIM(eu.first_name || ' ' || eu.last_name), ''), u.start_note, u.end_note, COALESCE(r.name, ''), u.unplanned,
+			COALESCE(u.fault_id::text, ''), COALESCE(f.title, '')
+		FROM tooling_uses u JOIN tooling_places p ON p.id = u.place_id
+		LEFT JOIN tooling_items i ON i.id = u.item_id
+		LEFT JOIN users su ON su.id = u.started_by LEFT JOIN users eu ON eu.id = u.ended_by
+		LEFT JOIN tooling_reasons r ON r.id = u.reason_id LEFT JOIN faults f ON f.id = u.fault_id
+		WHERE u.voided_at IS NULL AND `+cond+` ORDER BY u.started_at DESC, u.id DESC LIMIT `+strconv.Itoa(limit), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []toolingUseRow
+	for rows.Next() {
+		var u toolingUseRow
+		var startNote, endNote string
+		if err := rows.Scan(&u.ID, &u.ItemID, &u.Item, &u.ItemName, &u.PlaceID, &u.Place, &u.InfraID, &u.StartedAt, &u.EndedAt, &u.By, &u.EndBy,
+			&startNote, &endNote, &u.Reason, &u.Unplanned, &u.FaultID, &u.Fault); err != nil {
+			return nil, err
+		}
+		u.Start, u.End, u.Open, u.Note = toolingAt(&u.StartedAt), toolingAt(u.EndedAt), u.EndedAt == nil, joinSub(startNote, endNote)
+		end := time.Now()
+		if u.EndedAt != nil {
+			end = *u.EndedAt
+		}
+		u.Days = max(0, int(end.Sub(u.StartedAt).Hours()/24))
+		if u.Infra = places.infraName(u.InfraID); !places.sees(u.InfraID) {
+			u.Place, u.PlaceID, u.FaultID, u.Fault = "", "", "", ""
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+func (h *Handler) toolingEvents(ctx context.Context, places toolingPlaces, id string) ([]toolingEventRow, error) {
+	rows, err := h.db.Query(ctx, `SELECT e.id::text, e.action, e.happened_at, e.recorded_at, COALESCE(TRIM(b.first_name || ' ' || b.last_name), ''),
+			COALESCE(r.name, ''), COALESCE(bp.name, ''), COALESCE(e.storage_node_id::text, ''), e.external, e.size::float8, e.cost::float8, e.note,
+			COALESCE(p.name, ''), COALESCE(u.infrastructure_id::text, ''), e.undone_at, COALESCE(TRIM(ub.first_name || ' ' || ub.last_name), ''), e.undo_note
+		FROM tooling_events e LEFT JOIN users b ON b.id = e.recorded_by LEFT JOIN users ub ON ub.id = e.undone_by
+		LEFT JOIN tooling_reasons r ON r.id = e.reason_id LEFT JOIN business_partners bp ON bp.id = e.partner_id
+		LEFT JOIN tooling_uses u ON u.id = e.use_id LEFT JOIN tooling_places p ON p.id = u.place_id
+		WHERE e.item_id = $1::uuid ORDER BY e.seq DESC`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []toolingEventRow
+	for rows.Next() {
+		var e toolingEventRow
+		var at, rec time.Time
+		var undone *time.Time
+		var size, cost *float64
+		var node, place, infra string
+		if err := rows.Scan(&e.ID, &e.Action, &at, &rec, &e.By, &e.Reason, &e.Partner, &node, &e.External, &size, &cost, &e.Note,
+			&place, &infra, &undone, &e.UndoneBy, &e.UndoNote); err != nil {
+			return nil, err
+		}
+		e.Label, e.At, e.Size, e.Cost, e.Undone = toolingActionLabels[e.Action], toolingAt(&at), toolingNum(size), toolingNum(cost), toolingAt(undone)
+		if rec.Sub(at) > time.Hour {
+			e.Recorded = toolingAt(&rec)
+		}
+		if infra != "" {
+			e.Place = places.infraName(infra)
+			if places.sees(infra) {
+				e.Place = joinSub(e.Place, place)
+			}
+		}
+		e.Storage = stockNodePath(places.lang, node, places.storagePath, places.storageHidden)
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+func (h *Handler) toolingFormOptions(r *http.Request, d *toolingDetailData, places toolingPlaces) {
+	ctx := r.Context()
+	d.Kinds = h.simpleOptions(ctx, `SELECT id::text, name FROM tooling_kinds WHERE active OR id::text = $1 ORDER BY sort, lower(name)`, d.F.Get("kind_id"))
+	d.Depts = h.simpleOptions(ctx, `SELECT id::text, name FROM departments WHERE active ORDER BY lower(name), id`)
+	d.Storages = places.storages
+	d.CanAddKind = h.toolingKindEverywhere(r)
+	for _, k := range []string{"manufacturer", "supplier"} { // Namen der Auswahl für die Anzeige
+		if id := d.F.Get(k + "_id"); id != "" && d.F.Get(k+"_label") == "" {
+			var name string
+			if h.db.QueryRow(ctx, `SELECT name FROM business_partners WHERE id::text = $1`, id).Scan(&name) == nil {
+				d.F.Set(k+"_label", name)
+			}
+		}
+	}
+}
+
+// toolingFormValues: die gespeicherten Stammdaten als Formularwerte.
+func toolingFormValues(t toolingItem) url.Values {
+	v := url.Values{}
+	for k, s := range map[string]string{"name": t.Name, "kind_id": t.KindID, "engraved_no": t.Engraved, "manufacturer_id": t.ManufacturerID,
+		"manufacturer_label": t.Manufacturer, "supplier_id": t.SupplierID, "supplier_label": t.Supplier,
+		"model_text": t.Model, "serial_no": t.Serial, "dims_text": t.Dims, "storage_node_id": t.StorageID, "department_id": t.DepartmentID,
+		"notes": t.Notes, "price": toolingNum(t.Price), "min_size": toolingNum(t.MinOwn), "last_size": toolingNum(t.LastSize),
+		"start_sharpenings": strconv.Itoa(t.StartSharpenings), "stand": t.UpdatedAt.UTC().Format(time.RFC3339Nano)} {
+		v.Set(k, s)
+	}
+	if t.PurchasedOn != nil {
+		v.Set("purchased_on", t.PurchasedOn.Format("2006-01-02"))
+	}
+	if t.MaxOwn != nil {
+		v.Set("max_sharpenings", strconv.Itoa(*t.MaxOwn))
+	}
+	return v
+}
+
+// ToolingPage: GET /werkzeuge/{id}.
+func (h *Handler) ToolingPage(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if !bareUUIDRe.MatchString(id) || h.db == nil {
+		http.NotFound(w, r)
+		return
+	}
+	h.toolingRender(w, r, id, nil, "", http.StatusOK)
+}
+
+// toolingRender zeigt die Akte; form und msg nach einem Fehler beim Speichern der Stammdaten.
+func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id string, form url.Values, msg string, status int) {
+	ctx, q := r.Context(), r.URL.Query()
+	lang := h.requestLang(r)
+	t, err := h.loadTooling(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		http.Error(w, tr(lang, "Dieses Werkzeug gibt es nicht mehr."), http.StatusNotFound)
+		return
+	}
+	if err == nil && !h.toolingCan(r, permToolingView, id) {
+		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
+		return
+	}
+	var all []toolingItem
+	var places toolingPlaces
+	if err == nil {
+		all, places, err = h.toolingAll(r)
+	}
+	if err != nil {
+		componentLog("werkzeuge").Error().Err(err).Msg("werkzeug laden")
+		http.Error(w, tr(lang, "Das Werkzeug konnte gerade nicht geladen werden."), http.StatusInternalServerError)
+		return
+	}
+	places.fill(&t)
+	d := toolingDetailData{BaseData: h.baseData(r, "tooling", t.Number+" · "+t.Name, tr(lang, "Werkzeuge")), T: t, Tab: q.Get("tab"), Action: q.Get("aktion"),
+		Msg: q.Get("msg"), Err: q.Get("fehler"), Now: toolingNow(), Once: newBookOnce()}
+	d.Can = toolingRights{Edit: h.toolingCan(r, permToolingEdit, id), Change: h.toolingCan(r, permToolingChange, id),
+		Sharpen: h.toolingCan(r, permToolingSharpen, id), Retire: h.toolingCan(r, permToolingRetire, id), Admin: h.toolingCan(r, permToolingAdmin, id)}
+	if form != nil {
+		d.Tab, d.Err = "master", msg
+	}
+	switch d.Tab {
+	case "uses", "sharpen", "docs", "history":
+	case "master":
+		if !d.Can.Edit {
+			d.Tab = "overview"
+		}
+	default:
+		d.Tab = "overview"
+	}
+	if d.F = form; d.F == nil {
+		d.F = toolingFormValues(t)
+	}
+	if d.Events, err = h.toolingEvents(ctx, places, id); err == nil {
+		d.Uses, err = h.toolingUses(ctx, places, `u.item_id = $1::uuid`, 1000, id)
+	}
+	if err != nil {
+		componentLog("werkzeuge").Error().Err(err).Msg("verlauf laden")
+		d.Err = tr(lang, "Der Verlauf konnte gerade nicht geladen werden.")
+	}
+	for i := range d.Uses {
+		u := &d.Uses[i]
+		if u.FaultID != "" && !h.canViewRec(r, "fault", u.FaultID) {
+			u.FaultID, u.Fault = "", ""
+		}
+		if !u.Open {
+			if u.Unplanned {
+				d.Unplanned++
+			} else {
+				d.Planned++
+			}
+		}
+	}
+	for _, e := range d.Events {
+		if e.Undone == "" && e.Action != "create" && d.Last.ID == "" {
+			d.Last = e
+			d.CanUndo = toolingMayUndo(d.Can, e.Action)
+		}
+		if e.Undone == "" && (e.Action == "sharpened" || e.Action == "back_blunt") {
+			d.Sharp = append(d.Sharp, e)
+		}
+	}
+	if d.Tab == "master" {
+		h.toolingFormOptions(r, &d, places)
+	}
+	if d.Tab == "overview" {
+		d.Storages = places.storages
+		d.RetireReasons = toolingReasonOptions(h, ctx, "retire")
+		d.CanAddReason = h.toolingKindEverywhere(r)
+	}
+	h.attachToolingDetail(r, &d, all, places)
+	w.Header().Set("Cache-Control", "no-store")
+	if status != http.StatusOK {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(status)
+	}
+	h.render(w, "tooling_detail", d)
+}
+
+// toolingMayUndo: Wer den Schritt buchen darf, darf ihn auch zurücknehmen; eine Ausmusterung nur der Bereichsadministrator.
+func toolingMayUndo(can toolingRights, action string) bool {
+	switch action {
+	case "mount", "unmount", "propose":
+		return can.Change
+	case "sharpened", "to_stock", "to_waiting":
+		return can.Sharpen
+	case "decline":
+		return can.Retire
+	case "retire":
+		return can.Admin
+	}
+	return false
+}
+
+// toolingTabs: die Reiter der Akte (tooling_detail.gohtml).
+var toolingTabs = []workTab{{"overview", "Übersicht", "ti-info-circle"}, {"master", "Stammdaten", "ti-edit"}, {"uses", "Einsätze", "ti-replace"},
+	{"sharpen", "Schärfungen", "ti-diamond"}, {"docs", "Dokumente", "ti-files"}, {"history", "Änderungen", "ti-history"}}
+
+func (h *Handler) attachToolingDetail(r *http.Request, d *toolingDetailData, all []toolingItem, places toolingPlaces) {
+	b := &d.BaseData
+	if !b.NewFrame {
+		return
+	}
+	l := func(s string) string { return tr(b.Lang, s) }
+	label := h.workPermLabels(r)
+	band, _ := h.toolingBand(r, b)
+	band.Items = band.Items[1:3] // Neues Werkzeug, Mehrere anlegen
+	f := &areaFrame{Key: "tooling"}
+	f.Acts.Std = defaultStd(b, tplDetail)
+	f.Acts.Std.Item[stdNew] = stdItem{Absent: true}
+	if d.New {
+		f.Acts.Std.Item[stdSave] = stdItem{Absent: true}
+	} else {
+		f.Acts.Std.Item[stdCancel] = stdItem{Idle: l("Keine Änderung zu verwerfen.")}
+	}
+	if !d.New {
+		u, st := d.T.URL(), d.T.Status
+		act := func(key, text, icon, href, perm string, may, state bool, why string) ribbonItem {
+			a := areaAct(b.Lang, may, label(perm))
+			if may && !state {
+				a = workAct{Why: l(why)}
+			}
+			return areaGate(b.Lang, ribbonItem{Key: key, Label: l(text), Icon: icon, Href: href}, a)
+		}
+		change := act("tl-swap", "Wechseln", "ti-replace", toolingChangeURL+"?rein="+d.T.ID, permToolingChange, d.Can.Change,
+			st == tooling.Stock, "Einbauen lässt sich nur ein Werkzeug, das scharf im Lager liegt.")
+		if st == tooling.InUse {
+			change = act("tl-swap", "Wechseln", "ti-replace", toolingChangeURL+"?stelle="+d.T.PlaceID, permToolingChange, d.Can.Change,
+				d.T.PlaceID != "", "Die Einsatzstelle gehört zu einer anderen Abteilung.")
+		}
+		out := st == tooling.Stock || st == tooling.Waiting || st == tooling.Proposed
+		items := []ribbonItem{change,
+			act("tl-back", "Geschärft zurück", "ti-diamond", u+"?aktion=geschaerft#aktion", permToolingSharpen, d.Can.Sharpen,
+				d.T.Sharpenable && (st == tooling.Waiting || st == tooling.Stock), "In diesem Zustand lässt sich keine Schärfung buchen.")}
+		if st == tooling.Waiting {
+			items = append(items, act("tl-stock", "Ins Lager", "ti-building-warehouse", u+"?aktion=lager#aktion", permToolingSharpen, d.Can.Sharpen, true, ""))
+		} else if d.T.Sharpenable {
+			items = append(items, act("tl-blunt", "Zum Schärfen", "ti-hourglass", u+"?aktion=stumpf#aktion", permToolingSharpen, d.Can.Sharpen,
+				st == tooling.Stock, "Dieser Schritt geht im jetzigen Zustand nicht."))
+		}
+		const mounted = "Ein eingebautes Werkzeug wird beim Werkzeugwechsel ausgemustert."
+		if d.Can.Retire || !d.Can.Change {
+			items = append(items, act("tl-retire", "Ausmustern", "ti-archive", u+"?aktion=ausmustern#aktion", permToolingRetire, d.Can.Retire, out, mounted))
+		} else {
+			items = append(items, act("tl-propose", "Ausmustern vorschlagen", "ti-archive", u+"?aktion=vorschlag#aktion", permToolingChange, true,
+				out && st != tooling.Proposed, mounted))
+		}
+		undoPerm := permToolingChange
+		switch d.Last.Action {
+		case "sharpened", "to_stock", "to_waiting":
+			undoPerm = permToolingSharpen
+		case "decline":
+			undoPerm = permToolingRetire
+		case "retire":
+			undoPerm = permToolingAdmin
+		}
+		items = append(items, act("tl-undo", "Zurücknehmen", "ti-arrow-back-up", u+"?aktion=zurueck#aktion", undoPerm, d.CanUndo || d.Last.ID == "",
+			d.Last.ID != "", "Es gibt keinen Schritt zum Zurücknehmen."))
+		f.Acts.Band = append(f.Acts.Band, ribbonGroup{Label: l("Werkzeug"), Items: items})
+		f.Acts.Start = []ribbonItem{change}
+		var tabs []ribbonItem
+		for _, t := range toolingTabs {
+			it := ribbonItem{Key: "rtab-" + t.Key, Label: l(t.Label), Icon: t.Icon, Href: u + "?tab=" + t.Key}
+			if t.Key == "master" {
+				it = areaGate(b.Lang, it, areaAct(b.Lang, d.Can.Edit, label(permToolingEdit)))
+			}
+			tabs = append(tabs, it)
+		}
+		f.Acts.Band = append(f.Acts.Band, ribbonGroup{Label: l("Reiter"), Items: tabs})
+	}
+	f.Acts.Band = append(f.Acts.Band, band)
+	if areaTreeWanted(r, b) {
+		f.Tree = toolingTreeView(toolingFrameIn{all: all, places: places, sel: d.T.ID}, b.Lang, "detail")
+	}
+	attachAreaFrame(b, f)
+}
+
+// ── Anlegen und Ändern ──
+
+// toolingMaster liest die gemeinsamen Stammdaten (Anlegen, Reihe, Ändern).
+func toolingMaster(v url.Values) (tooling.NewItem, error) {
+	get := func(k string) string { return strings.TrimSpace(v.Get(k)) }
+	n := tooling.NewItem{Name: get("name"), KindID: get("kind_id"), Engraved: get("engraved_no"), ManufacturerID: get("manufacturer_id"),
+		Model: get("model_text"), SupplierID: get("supplier_id"), Serial: get("serial_no"), Dims: get("dims_text"), StorageID: get("storage_node_id"),
+		DepartmentID: get("department_id"), Notes: get("notes")}
+	switch {
+	case n.Name == "":
+		return n, errors.New("Bitte eine Bezeichnung angeben.")
+	case n.KindID == "":
+		return n, errors.New("Bitte eine Art wählen.")
+	}
+	for _, x := range []struct {
+		s   string
+		max int
+	}{{n.Name, 200}, {n.Engraved, 60}, {n.Model, 120}, {n.Serial, 120}, {n.Dims, 200}, {n.Notes, 4000}} {
+		if len([]rune(x.s)) > x.max {
+			return n, errors.New("Ein Text ist zu lang.")
+		}
+	}
+	for _, id := range []string{n.KindID, n.ManufacturerID, n.SupplierID, n.StorageID, n.DepartmentID} {
+		if id != "" && !bareUUIDRe.MatchString(id) {
+			return n, errors.New("Ungültige Auswahl.")
+		}
+	}
+	var err error
+	if n.PurchasedOn, err = parseISODate(get("purchased_on")); err != nil {
+		return n, errors.New("Das Kaufdatum ist ungültig.")
+	}
+	if n.Price, err = toolingPosNum(get("price"), "Preis"); err != nil {
+		return n, err
+	}
+	if n.MinSize, err = toolingPosNum(get("min_size"), "Kleinstes Maß"); err != nil {
+		return n, err
+	}
+	if n.LastSize, err = toolingPosNum(get("last_size"), "Jetziges Maß"); err != nil {
+		return n, err
+	}
+	for _, p := range []**float64{&n.MinSize, &n.LastSize} {
+		if *p != nil && **p == 0 {
+			*p = nil
+		}
+	}
+	if n.MaxSharpenings, err = toolingCount(get("max_sharpenings"), "Höchstzahl der Schärfungen"); err != nil {
+		return n, err
+	}
+	if n.MaxSharpenings != nil && *n.MaxSharpenings == 0 {
+		n.MaxSharpenings = nil
+	}
+	c, err := toolingCount(get("start_sharpenings"), "Bisherige Schärfungen")
+	if c != nil {
+		n.StartSharpenings = *c
+	}
+	return n, err
+}
+
+// toolingStart: Anfangszustand – scharf im Lager, stumpf oder schon eingebaut.
+func toolingStart(n *tooling.NewItem, state, place, since string) error {
+	switch state {
+	case "", tooling.Stock:
+		n.Status = tooling.Stock
+	case tooling.Waiting:
+		n.Status = tooling.Waiting
+	case tooling.InUse:
+		if !bareUUIDRe.MatchString(place) {
+			return errors.New("Bitte die Einsatzstelle wählen, an der das Werkzeug eingebaut ist.")
+		}
+		if strings.TrimSpace(since) == "" {
+			return errors.New("Bitte angeben, seit wann das Werkzeug eingebaut ist.")
+		}
+		at, err := toolingWhen(since, "")
+		if err != nil {
+			return err
+		}
+		n.Status, n.PlaceID, n.Since = tooling.Stock, place, at
+	default:
+		return errors.New("Ungültige Auswahl.")
+	}
+	return nil
+}
+
+// toolingPlaceInfra: Anlage einer Einsatzstelle ("" = gibt es nicht).
+func (h *Handler) toolingPlaceInfra(ctx context.Context, id string) (string, error) {
+	var infra string
+	err := h.db.QueryRow(ctx, `SELECT infrastructure_id::text FROM tooling_places WHERE id = $1::uuid`, id).Scan(&infra)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return infra, err
+}
+
+const toolingNoTarget = "Dafür fehlt dir das Recht in dieser Abteilung. Bitte eine Abteilung wählen, in der du Werkzeuge bearbeiten darfst."
+
+// toolingNewAllowed: Darf die Person dieses Werkzeug so anlegen? Eingebaut verlangt zusätzlich das Wechselrecht.
+func (h *Handler) toolingNewAllowed(r *http.Request, n tooling.NewItem) error {
+	infra := ""
+	if n.PlaceID != "" {
+		var err error
+		if infra, err = h.toolingPlaceInfra(r.Context(), n.PlaceID); err != nil {
+			return err
+		}
+		if infra == "" || !h.hasPermRec(r, permToolingChange, "infrastructure", infra) {
+			return errors.New("An dieser Einsatzstelle darfst du nicht wechseln.")
+		}
+	}
+	ok, err := h.toolingTargetOK(r, permToolingEdit, n.DepartmentID, infra, n.StorageID)
+	if err == nil && !ok {
+		err = errors.New(toolingNoTarget)
+	}
+	return err
+}
+
+// toolingNewRender: Seite „Neues Werkzeug“.
+func (h *Handler) toolingNewRender(w http.ResponseWriter, r *http.Request, form url.Values, msg string, status int) {
+	d := &toolingDetailData{BaseData: h.baseData(r, "tooling", "Neues Werkzeug", tr(h.requestLang(r), "Werkzeuge")), New: true, Tab: "master", F: form, Err: msg, Now: toolingNow()}
+	all, places, err := h.toolingAll(r)
+	if err != nil {
+		componentLog("werkzeuge").Error().Err(err).Msg("werkzeuge laden")
+	}
+	h.toolingFormOptions(r, d, places)
+	d.Places = h.toolingFreePlaces(r, places)
+	h.attachToolingDetail(r, d, all, places)
+	w.Header().Set("Cache-Control", "no-store")
+	if status != http.StatusOK {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(status)
+	}
+	h.render(w, "tooling_detail", *d)
+}
+
+// ToolingNewPage: GET /werkzeuge/neu.
+func (h *Handler) ToolingNewPage(w http.ResponseWriter, r *http.Request) {
+	if !h.hasPerm(r, permToolingEdit) {
+		http.Error(w, tr(h.requestLang(r), "Keine Berechtigung."), http.StatusForbidden)
+		return
+	}
+	h.toolingNewRender(w, r, url.Values{"once": {newBookOnce()}, "start_sharpenings": {"0"}, "kind_id": {r.URL.Query().Get("art")}}, "", http.StatusOK)
+}
+
+// ToolingCreateWeb: POST /werkzeuge.
+func (h *Handler) ToolingCreateWeb(w http.ResponseWriter, r *http.Request) {
+	lang := h.requestLang(r)
+	if !h.hasPerm(r, permToolingEdit) {
+		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, tr(lang, "Die Eingabe konnte nicht gelesen werden."), http.StatusBadRequest)
+		return
+	}
+	f, uid := r.PostForm, getUser(r).ID
+	n, err := toolingMaster(f)
+	if err == nil {
+		err = toolingStart(&n, f.Get("zustand"), f.Get("place_id"), f.Get("since"))
+	}
+	if err == nil {
+		err = h.toolingNewAllowed(r, n)
+	}
+	n.By = uid
+	var id string
+	if err == nil {
+		err = h.toolingTx(r.Context(), toolingOnce("tooling-new", toolingURL, uid, f.Get("once")), func(tx pgx.Tx) error {
+			if id, err = tooling.Create(r.Context(), tx, n); err != nil {
+				return err
+			}
+			return writeHistory(r.Context(), tx, toolingRef, id, "create", "", "", "", "Werkzeug angelegt", uid)
+		})
+	}
+	switch {
+	case errors.Is(err, errBookDone):
+		http.Redirect(w, r, toolingURL+"?liste=1&msg="+url.QueryEscape(tr(lang, "Dieses Werkzeug ist schon angelegt.")), http.StatusSeeOther)
+	case err != nil:
+		h.toolingNewRender(w, r, f, toolingErr(lang, err), http.StatusUnprocessableEntity)
+	default:
+		http.Redirect(w, r, toolingURL+"/"+id+"?msg="+url.QueryEscape(tr(lang, "Werkzeug angelegt.")), http.StatusSeeOther)
+	}
+}
+
+// ToolingEditWeb: POST /werkzeuge/{id}/edit.
+func (h *Handler) ToolingEditWeb(w http.ResponseWriter, r *http.Request) {
+	id, lang := chi.URLParam(r, "id"), h.requestLang(r)
+	if !bareUUIDRe.MatchString(id) || !h.toolingCan(r, permToolingEdit, id) {
+		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, tr(lang, "Die Eingabe konnte nicht gelesen werden."), http.StatusBadRequest)
+		return
+	}
+	f, ctx, uid := r.PostForm, r.Context(), getUser(r).ID
+	n, err := toolingMaster(f)
+	if err == nil {
+		err = h.toolingTx(ctx, nil, func(tx pgx.Tx) error {
+			old, err := scanTooling(tx.QueryRow(ctx, toolingSelect+` WHERE i.id = $1::uuid FOR UPDATE OF i`, id))
+			if errors.Is(err, pgx.ErrNoRows) {
+				return errors.New("Dieses Werkzeug gibt es nicht mehr.")
+			}
+			if err != nil {
+				return err
+			}
+			if s := f.Get("stand"); s != "" && s != old.UpdatedAt.UTC().Format(time.RFC3339Nano) {
+				return tooling.ErrStale
+			}
+			if !h.toolingCan(r, permToolingEdit, id) { // unter der Sperre noch einmal: die Abteilung kann sich geändert haben
+				return errors.New("Keine Berechtigung.")
+			}
+			if n.StorageID != old.StorageID || n.DepartmentID != old.DepartmentID { // nur ein neues Ziel prüfen
+				if ok, err := h.toolingTargetOK(r, permToolingEdit, n.DepartmentID, old.InfraID, n.StorageID); err != nil {
+					return err
+				} else if !ok {
+					return errors.New(toolingNoTarget)
+				}
+			}
+			if n.StorageID == "" && old.Status != tooling.InUse && old.StorageID != "" {
+				return errors.New("Bitte einen Lagerort wählen.")
+			}
+			if n.KindID != old.KindID {
+				if err := toolingKindChange(ctx, tx, old, n.KindID); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.Exec(ctx, `UPDATE tooling_items SET name = $2, kind_id = $3::uuid, engraved_no = $4, manufacturer_id = NULLIF($5, '')::uuid,
+					model_text = $6, supplier_id = NULLIF($7, '')::uuid, serial_no = $8, dims_text = $9, storage_node_id = NULLIF($10, '')::uuid,
+					department_id = NULLIF($11, '')::uuid, notes = $12, purchased_on = $13, price = $14, min_size = $15, last_size = $16,
+					max_sharpenings = $17, start_sharpenings = $18, updated_at = NOW(), updated_by = NULLIF($19, '')::uuid WHERE id = $1::uuid`,
+				id, n.Name, n.KindID, n.Engraved, n.ManufacturerID, n.Model, n.SupplierID, n.Serial, n.Dims, n.StorageID, n.DepartmentID, n.Notes,
+				n.PurchasedOn, n.Price, n.MinSize, n.LastSize, n.MaxSharpenings, n.StartSharpenings, uid); err != nil {
+				return err
+			}
+			now, err := scanTooling(tx.QueryRow(ctx, toolingSelect+` WHERE i.id = $1::uuid`, id))
+			if err != nil {
+				return err
+			}
+			return toolingHistory(ctx, tx, old, now, uid)
+		})
+	}
+	if err != nil {
+		h.toolingRender(w, r, id, f, toolingErr(lang, err), http.StatusUnprocessableEntity)
+		return
+	}
+	http.Redirect(w, r, toolingURL+"/"+id+"?tab=master&msg="+url.QueryEscape(tr(lang, "Gespeichert.")), http.StatusSeeOther)
+}
+
+// toolingKindChange: Die Art lässt sich nur ändern, solange das Werkzeug nicht eingebaut ist und sein Zustand zur
+// neuen Art passt.
+func toolingKindChange(ctx context.Context, tx pgx.Tx, old toolingItem, kind string) error {
+	var sharpenable bool
+	err := tx.QueryRow(ctx, `SELECT sharpenable FROM tooling_kinds WHERE id = $1::uuid`, kind).Scan(&sharpenable)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return errors.New("Diese Art gibt es nicht mehr.")
+	case err != nil:
+		return err
+	case old.Status == tooling.InUse:
+		return errors.New("Die Art lässt sich nicht ändern, solange das Werkzeug eingebaut ist.")
+	case !sharpenable && (old.Status == tooling.Waiting || old.Status == tooling.SharpInt || old.Status == tooling.SharpExt):
+		return errors.New("Diese Art wird nicht geschärft. Bitte das Werkzeug zuerst ins Lager legen.")
+	}
+	return nil
+}
+
+// toolingHistory schreibt je geändertem Feld eine Zeile in die Historie.
+func toolingHistory(ctx context.Context, tx pgx.Tx, old, now toolingItem, uid string) error {
+	day := func(t *time.Time) string {
+		if t == nil {
+			return ""
+		}
+		return t.Format("02.01.2006")
+	}
+	num := func(n *int) string {
+		if n == nil {
+			return ""
+		}
+		return strconv.Itoa(*n)
+	}
+	var oldNode, newNode string
+	if old.StorageID != now.StorageID {
+		if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT name FROM storage_nodes WHERE id::text = $1), ''), COALESCE((SELECT name FROM storage_nodes WHERE id::text = $2), '')`,
+			old.StorageID, now.StorageID).Scan(&oldNode, &newNode); err != nil {
+			return err
+		}
+	}
+	for _, x := range [][3]string{{"Bezeichnung", old.Name, now.Name}, {"Art", old.Kind, now.Kind}, {"Eingravierte Nummer", old.Engraved, now.Engraved},
+		{"Hersteller", old.Manufacturer, now.Manufacturer}, {"Typ / Artikelnummer", old.Model, now.Model}, {"Lieferant", old.Supplier, now.Supplier},
+		{"Seriennummer", old.Serial, now.Serial}, {"Maße", old.Dims, now.Dims}, {"Lagerort", oldNode, newNode}, {"Abteilung", old.Department, now.Department},
+		{"Notiz", old.Notes, now.Notes}, {"Kaufdatum", day(old.PurchasedOn), day(now.PurchasedOn)}, {"Preis", toolingNum(old.Price), toolingNum(now.Price)},
+		{"Kleinstes Maß", toolingNum(old.MinOwn), toolingNum(now.MinOwn)}, {"Jetziges Maß", toolingNum(old.LastSize), toolingNum(now.LastSize)},
+		{"Höchstzahl der Schärfungen", num(old.MaxOwn), num(now.MaxOwn)}, {"Bisherige Schärfungen", strconv.Itoa(old.StartSharpenings), strconv.Itoa(now.StartSharpenings)}} {
+		if x[1] == x[2] {
+			continue
+		}
+		if err := writeHistory(ctx, tx, toolingRef, now.ID, "update", x[0], x[1], x[2], x[0]+" geändert", uid); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ToolingDeleteWeb: POST /werkzeuge/{id}/delete – endgültig, nur Bereichsadministrator und nur ohne Einsatz und Schärfung.
+func (h *Handler) ToolingDeleteWeb(w http.ResponseWriter, r *http.Request) {
+	id, lang := chi.URLParam(r, "id"), h.requestLang(r)
+	if !bareUUIDRe.MatchString(id) || !h.isAreaAdmin(r, toolingRef, id) || !h.toolingCan(r, permToolingAdmin, id) {
+		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
+		return
+	}
+	ctx := r.Context()
+	var number string
+	var files attachments.Removed
+	err := h.toolingTx(ctx, nil, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `SELECT number FROM tooling_items WHERE id = $1::uuid`, id).Scan(&number); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return errors.New("Dieses Werkzeug gibt es nicht mehr.")
+			}
+			return err
+		}
+		if err := tooling.Delete(ctx, tx, id); err != nil {
+			return err
+		}
+		for _, table := range []string{"record_field_values", "record_field_sets"} {
+			if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE module = $1 AND record_id = $2::uuid`, toolingRef, id); err != nil {
+				return err
+			}
+		}
+		var err error
+		files, err = attachments.DeleteRecordRows(ctx, tx, toolingRef, id)
+		return err
+	})
+	if err != nil {
+		http.Redirect(w, r, toolingURL+"/"+id+"?fehler="+url.QueryEscape(toolingErr(lang, err)), http.StatusSeeOther)
+		return
+	}
+	attachments.RemoveFiles(ctx, h.db, files)
+	http.Redirect(w, r, toolingURL+"?liste=1&msg="+url.QueryEscape(fmt.Sprintf(tr(lang, "%s gelöscht."), number)), http.StatusSeeOther)
+}
+
+// ── Schritte an einem Werkzeug ──
+
+// toolingStepPerm: Recht je Schritt. „zurueck“ hängt am letzten Schritt (toolingMayUndo).
+var toolingStepPerm = map[string]string{"geschaerft": permToolingSharpen, "lager": permToolingSharpen, "stumpf": permToolingSharpen,
+	"ausmustern": permToolingRetire, "ablehnen": permToolingRetire, "vorschlag": permToolingChange, "zurueck": permToolingView}
+
+// ToolingStepWeb: POST /werkzeuge/{id}/{schritt} (toolingStepPerm).
+func (h *Handler) ToolingStepWeb(w http.ResponseWriter, r *http.Request) {
+	id, step, lang := chi.URLParam(r, "id"), chi.URLParam(r, "schritt"), h.requestLang(r)
+	perm := toolingStepPerm[step]
+	if perm == "" || !bareUUIDRe.MatchString(id) {
+		http.NotFound(w, r)
+		return
+	}
+	if !h.toolingCan(r, perm, id) {
+		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
+		return
+	}
+	ctx, uid := r.Context(), getUser(r).ID
+	note := strings.TrimSpace(r.FormValue("note"))
+	node, reason := strings.TrimSpace(r.FormValue("storage_node_id")), strings.TrimSpace(r.FormValue("reason_id"))
+	at, err := toolingWhen(r.FormValue("at"), r.FormValue("at0"))
+	if err == nil && (len([]rune(note)) > 2000 || (node != "" && !bareUUIDRe.MatchString(node)) || (reason != "" && !bareUUIDRe.MatchString(reason))) {
+		err = errors.New("Ungültige Auswahl.")
+	}
+	if err == nil && node != "" {
+		var ok bool
+		if ok, _, err = h.toolingStorageOK(r, perm, node); err == nil && !ok {
+			err = errors.New("Für diesen Lagerort fehlt dir das Recht.")
+		}
+	}
+	var in tooling.SharpenedInput
+	if err == nil && step == "geschaerft" {
+		in, err = toolingSharpenedInput(r, at, node, note, uid)
+		in.ItemID = id
+	}
+	msg := "Gespeichert."
+	if err == nil {
+		err = h.toolingTx(ctx, toolingOnce("tooling-step", toolingURL+"/"+id, uid, r.FormValue("once")), func(tx pgx.Tx) error {
+			switch step {
+			case "geschaerft":
+				msg = "Schärfung gebucht. Das Werkzeug liegt scharf im Lager."
+				return tooling.Sharpened(ctx, tx, in)
+			case "lager":
+				msg = "Das Werkzeug liegt im Lager."
+				return tooling.Move(ctx, tx, id, tooling.Stock, node, note, uid, at)
+			case "stumpf":
+				msg = "Das Werkzeug wartet auf Schärfen."
+				return tooling.Move(ctx, tx, id, tooling.Waiting, node, note, uid, at)
+			case "ausmustern":
+				msg = "Werkzeug ausgemustert."
+				return tooling.Retire(ctx, tx, tooling.RetireInput{ItemID: id, ReasonID: reason, Note: note, By: uid, At: at})
+			case "vorschlag":
+				msg = "Vorschlag gespeichert. Das Werkzeug wartet auf die Entscheidung."
+				return tooling.Propose(ctx, tx, tooling.RetireInput{ItemID: id, ReasonID: reason, Note: note, By: uid, At: at})
+			case "ablehnen":
+				msg = "Vorschlag abgelehnt."
+				return tooling.Decline(ctx, tx, id, uid, note)
+			}
+			msg = "Letzter Schritt zurückgenommen."
+			last, err := tooling.LastStep(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			can := toolingRights{Change: h.toolingCan(r, permToolingChange, id), Sharpen: h.toolingCan(r, permToolingSharpen, id),
+				Retire: h.toolingCan(r, permToolingRetire, id), Admin: h.toolingCan(r, permToolingAdmin, id)}
+			if last.ID != "" && !toolingMayUndo(can, last.Action) {
+				if last.Action == "retire" {
+					return errors.New("Eine Ausmusterung nimmt nur der Bereichsadministrator zurück.")
+				}
+				return errors.New("Keine Berechtigung.")
+			}
+			ev := r.FormValue("event")
+			if !bareUUIDRe.MatchString(ev) {
+				return tooling.ErrStale
+			}
+			return tooling.Undo(ctx, tx, tooling.UndoInput{ItemID: id, EventID: ev, By: uid, Note: note, Admin: can.Admin})
+		})
+	}
+	key, text := "msg", tr(lang, msg)
+	if err != nil && !errors.Is(err, errBookDone) {
+		key, text = "fehler", toolingErr(lang, err)
+	}
+	http.Redirect(w, r, toolingURL+"/"+id+"?"+key+"="+url.QueryEscape(text), http.StatusSeeOther)
+}
+
+// toolingSharpenedInput: Angaben zu „geschärft zurück“ (Akte und Seite Schärfen).
+func toolingSharpenedInput(r *http.Request, at time.Time, node, note, uid string) (tooling.SharpenedInput, error) {
+	in := tooling.SharpenedInput{StorageID: node, Note: note, By: uid, At: at, External: r.FormValue("wo") == "extern"}
+	if p := strings.TrimSpace(r.FormValue("partner_id")); p != "" && in.External {
+		if !bareUUIDRe.MatchString(p) {
+			return in, errors.New("Ungültige Auswahl.")
+		}
+		in.PartnerID = p
+	}
+	var err error
+	if in.Size, err = toolingPosNum(r.FormValue("size"), "Maß nach dem Schärfen"); err != nil {
+		return in, err
+	}
+	in.Cost, err = toolingPosNum(r.FormValue("cost"), "Kosten")
+	return in, err
+}

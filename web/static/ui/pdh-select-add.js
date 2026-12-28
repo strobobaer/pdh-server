@@ -37,13 +37,15 @@
     return out;
   }
 
-  function addOption(sel, value, choose) {
+  // key: Wert der Option, wenn er nicht der Name ist (Antwort des Servers mit „key“, z. B. Arten der Werkzeuge)
+  function addOption(sel, name, choose, key) {
+    var value = key || name;
     var found = null;
     for (var i = 0; i < sel.options.length; i++) if (sel.options[i].value === value) found = sel.options[i];
     if (!found) {
       found = document.createElement('option');
       found.value = value;
-      found.textContent = value;
+      found.textContent = name;
       sel.appendChild(found);
     }
     if (choose) {
@@ -77,8 +79,8 @@
       if (!v) { err.textContent = pdhT('Bitte einen Namen eingeben'); err.hidden = false; input.focus(); return; }
       ok.disabled = true;
       post(url, v).then(function (j) {
-        fieldsOf(id).forEach(function (s) { addOption(s, j.value, s === own); });
-        if (own && !fieldsOf(id).length) addOption(own, j.value, true);
+        fieldsOf(id).forEach(function (s) { addOption(s, j.value, s === own, j.key); });
+        if (own && !fieldsOf(id).length) addOption(own, j.value, true, j.key);
         d.close('ok');
       }).catch(function (e2) {
         err.textContent = e2.message || String(e2);

@@ -97,7 +97,7 @@ var rasterStammDefs = []rasterDef{
 var rasterStammPages = map[string]bool{
 	"infrastructure": true, "faults": true, "tickets": true, "tasks": true, "projects": true, "kvp": true,
 	"setup": true, "inventory": true, "users": true, "maintenance": true, "storage": true, "directory": true,
-	"gauges": true, "lab": true,
+	"gauges": true, "lab": true, "tooling": true,
 }
 
 // rasterStammSplit: hat die Seite die geteilte Anordnung (Kopf, Info, Allgemein statt Inhalt)?
