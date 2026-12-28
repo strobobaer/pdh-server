@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -196,7 +197,11 @@ func (h *Handler) milestonesIn(ctx context.Context, cs constructionSight, projec
 	if h.db == nil || len(projectIDs) == 0 {
 		return nil, nil
 	}
-	rows, err := h.db.Query(ctx, milestoneSelect+` WHERE m.project_id::text = ANY($1) ORDER BY m.project_id, m.sort_order, m.planned_date, m.created_at, m.id`, projectIDs)
+	return milestonesFrom(ctx, h.db, cs, projectIDs)
+}
+
+func milestonesFrom(ctx context.Context, q msQuerier, cs constructionSight, projectIDs []string) ([]milestoneView, error) {
+	rows, err := q.Query(ctx, milestoneSelect+` WHERE m.project_id::text = ANY($1) ORDER BY m.project_id, m.sort_order, m.planned_date, m.created_at, m.id`, projectIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -213,14 +218,14 @@ func (h *Handler) milestonesIn(ctx context.Context, cs constructionSight, projec
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	h.milestoneTaskStats(ctx, cs, out)
+	milestoneTaskStats(ctx, q, cs, out)
 	return out, nil
 }
 
 // milestoneTaskStats: Zahl der verknüpften und erledigten Aufgaben je Meilenstein (ohne Aufgaben an
 // gesperrten Anlagen im Bau); ein Fehler lässt die Zahlen bei 0.
-func (h *Handler) milestoneTaskStats(ctx context.Context, cs constructionSight, ms []milestoneView) {
-	if h.db == nil || len(ms) == 0 {
+func milestoneTaskStats(ctx context.Context, q msQuerier, cs constructionSight, ms []milestoneView) {
+	if len(ms) == 0 {
 		return
 	}
 	ids := make([]string, len(ms))
@@ -229,7 +234,7 @@ func (h *Handler) milestoneTaskStats(ctx context.Context, cs constructionSight, 
 		ids[i], idx[m.ID] = m.ID, i
 	}
 	lock, largs := projectTaskLock(cs, 1)
-	rows, err := h.db.Query(ctx, `SELECT mt.milestone_id::text, COUNT(*)::int,
+	rows, err := q.Query(ctx, `SELECT mt.milestone_id::text, COUNT(*)::int,
 		COUNT(*) FILTER (WHERE t.status::text IN ('resolved','closed'))::int
 		FROM project_milestone_tasks mt JOIN tasks t ON t.id = mt.task_id
 		WHERE mt.milestone_id::text = ANY($1) AND `+msCountableTask+strings.ReplaceAll(lock, "infrastructure_id", "t.infrastructure_id")+` GROUP BY mt.milestone_id`,
@@ -394,7 +399,7 @@ func (h *Handler) MilestoneBriefWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	brief.Auto = m.Auto
 	brief.CanEdit = h.mayEditMilestones(r, id) && !h.Mirror().On
-	tasks, err := h.milestoneBriefTasks(r, id, mid, lang)
+	tasks, err := milestoneBriefTasks(r.Context(), h.db, h.constructionSight(r), id, mid, lang)
 	if err != nil {
 		componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("aufgaben des meilensteins laden")
 		brief.TaskErr = true
@@ -512,11 +517,20 @@ func (h *Handler) msParse(r *http.Request) (msInput, string) {
 	return in, in.check()
 }
 
+const msNul = "Der Text enthält ein ungültiges Zeichen (Nullzeichen)."
+
+// hasNul: Nullzeichen kann die Datenbank nicht speichern.
+func hasNul(texts ...string) bool {
+	return slices.ContainsFunc(texts, func(s string) bool { return strings.ContainsRune(s, 0) })
+}
+
 // check vereinheitlicht und prüft die Angaben (Seite und Schnittstelle); liefert die Meldung.
 func (in *msInput) check() string {
 	in.Name, in.Description, in.Phase = strings.TrimSpace(in.Name), strings.TrimSpace(in.Description), strings.TrimSpace(in.Phase)
-	in.Responsible = strings.TrimSpace(in.Responsible)
+	in.Responsible = strings.ToLower(strings.TrimSpace(in.Responsible))
 	switch {
+	case hasNul(in.Name, in.Description, in.Phase):
+		return msNul
 	case in.Name == "":
 		return "Bitte einen Namen eingeben."
 	case len([]rune(in.Name)) > 200:
@@ -569,8 +583,8 @@ func msOpFor(r *http.Request) msOp {
 
 const msStale = "Der Meilenstein wurde inzwischen geändert – bitte neu lesen und die Änderung prüfen."
 
-// msStands: Fingerabdruck je Meilenstein samt verknüpften Aufgaben, ohne Reihenfolge und Erinnerungen. Vor den
-// Angaben lesen: ein überholter Stand wird dann beim Schreiben abgelehnt, nie umgekehrt.
+// msStands: Fingerabdruck je Meilenstein samt verknüpften Aufgaben, ohne Reihenfolge und Erinnerungen. Für eine
+// Antwort im selben Schnappschuss wie die Angaben lesen (msAPISnapshot).
 func msStands(ctx context.Context, q msQuerier, ids []string) (map[string]string, error) {
 	rows, err := q.Query(ctx, `SELECT m.id::text, md5((to_jsonb(m) - ARRAY['sort_order', 'created_at', 'updated_at', 'notified_due_at',
 			'notified_missed_at', 'reminder_silent_date', 'request_id', 'request_hash'])::text || COALESCE((SELECT string_agg(mt.task_id::text, ',' ORDER BY mt.task_id)
@@ -629,6 +643,8 @@ func msReason(given string, old milestoneView, planned, forecast string) (string
 	}
 	given = strings.TrimSpace(given)
 	switch {
+	case hasNul(given):
+		return "", msNul
 	case len([]rune(given)) > msReasonMax:
 		return "", "Der Grund ist zu lang (höchstens 500 Zeichen)."
 	case old.BaselineISO != "" && eff == old.BaselineISO:
@@ -673,9 +689,12 @@ func (h *Handler) msPersonOK(ctx context.Context, id string) bool {
 	return err == nil && n == 1
 }
 
-func (h *Handler) msHistory(ctx context.Context, projectID, mid, msg, field, oldV, newV, actor string) {
-	h.addHistory(ctx, "milestone", mid, "update", field, oldV, newV, msg, actor)
-	h.addHistory(ctx, "project", projectID, "update", "milestone", oldV, newV, "Meilenstein: "+msg, actor)
+// msHistory schreibt den Verlauf an Meilenstein und Projekt, in der Transaktion der Änderung.
+func msHistory(ctx context.Context, q identityExecer, projectID, mid, msg, field, oldV, newV, actor string) error {
+	if err := writeHistory(ctx, q, "milestone", mid, "update", field, oldV, newV, msg, actor); err != nil {
+		return err
+	}
+	return writeHistory(ctx, q, "project", projectID, "update", "milestone", oldV, newV, "Meilenstein: "+msg, actor)
 }
 
 // MilestoneCreateWeb: POST /projects/{id}/milestones – neuer Meilenstein am Ende der Liste.
@@ -693,7 +712,7 @@ func (h *Handler) MilestoneCreateWeb(w http.ResponseWriter, r *http.Request) {
 		h.msReply(w, r, id, bad, false)
 		return
 	}
-	_, err := h.msCreate(r.Context(), id, in, msOpFor(r), msRequest{})
+	_, _, err := h.msCreate(r.Context(), id, in, msOpFor(r), msRequest{})
 	h.msAnswer(w, r, id, err, "Meilenstein angelegt.")
 }
 
@@ -717,16 +736,16 @@ func (h *Handler) msRequested(ctx context.Context, actor string, req msRequest) 
 	return mid, nil
 }
 
-// msCreate legt einen Meilenstein am Ende der Liste an. Recht und Angaben (check) sind geprüft.
-func (h *Handler) msCreate(ctx context.Context, id string, in msInput, op msOp, req msRequest) (string, error) {
+// msCreate legt einen Meilenstein am Ende der Liste an; created = false: derselbe Auftrag war gleichzeitig
+// schneller. Recht und Angaben (check) sind geprüft.
+func (h *Handler) msCreate(ctx context.Context, id string, in msInput, op msOp, req msRequest) (mid string, created bool, err error) {
 	if !h.msPersonOK(ctx, in.Responsible) {
-		return "", msRefuse(http.StatusBadRequest, "Diese Person kann nicht verantwortlich sein.")
+		return "", false, msRefuse(http.StatusBadRequest, "Diese Person kann nicht verantwortlich sein.")
 	}
 	check, err := h.msAskDay(ctx, op.Answer, "", &in)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
-	var mid string
 	err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `
 		INSERT INTO project_milestones (project_id, name, description, phase, sort_order, planned_date, forecast_date, responsible_id, created_by, request_id, request_hash)
@@ -738,18 +757,23 @@ func (h *Handler) msCreate(ctx context.Context, id string, in msInput, op msOp, 
 			return err
 		}
 		if check.Confirmed || check.Unchecked {
-			return rememberDay(ctx, tx, duedate.Milestone, mid, check, op.Actor)
+			if err := rememberDay(ctx, tx, duedate.Milestone, mid, check, op.Actor); err != nil {
+				return err
+			}
 		}
-		return nil
+		return msHistory(ctx, tx, id, mid, "Meilenstein „"+in.Name+"“ angelegt (geplant "+isoToDE(in.Planned)+")", "created", "", in.Name, op.Actor)
 	})
-	if errors.Is(err, pgx.ErrNoRows) && req.ID != "" { // derselbe Auftrag war gleichzeitig schneller
-		return h.msRequested(ctx, op.Actor, req)
+	if errors.Is(err, pgx.ErrNoRows) && req.ID != "" {
+		mid, err = h.msRequested(ctx, op.Actor, req)
+		if err == nil && mid == "" { // inzwischen schon wieder gelöscht
+			err = msLoadFail(pgx.ErrNoRows)
+		}
+		return mid, false, err
 	}
 	if err != nil {
-		return "", msDBFail(id, "meilenstein anlegen", err)
+		return "", false, msDBFail(id, "meilenstein anlegen", err)
 	}
-	h.msHistory(ctx, id, mid, "Meilenstein „"+in.Name+"“ angelegt (geplant "+isoToDE(in.Planned)+")", "created", "", in.Name, op.Actor)
-	return mid, nil
+	return mid, true, nil
 }
 
 // msLoad: Meilenstein dieses Projekts (fremde Kennung = nicht gefunden).
@@ -763,7 +787,13 @@ func (h *Handler) msRead(ctx context.Context, projectID, mid string) (milestoneV
 	if !bareUUIDRe.MatchString(mid) {
 		return milestoneView{}, pgx.ErrNoRows
 	}
-	return scanMilestone(h.db.QueryRow(ctx, milestoneSelect+` WHERE m.id = $1::uuid AND m.project_id = $2::uuid`, mid, projectID), msToday())
+	return msReadFrom(ctx, h.db, projectID, mid)
+}
+
+func msReadFrom(ctx context.Context, q interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}, projectID, mid string) (milestoneView, error) {
+	return scanMilestone(q.QueryRow(ctx, milestoneSelect+` WHERE m.id = $1::uuid AND m.project_id = $2::uuid`, mid, projectID), msToday())
 }
 
 // msChanged: die Rückfrage „freier Tag“ lief mit dem ungesperrten Stand before. Weichen Termine oder die
@@ -791,8 +821,7 @@ func msLoadLocked(ctx context.Context, tx pgx.Tx, projectID, mid string) (milest
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM project_milestones WHERE id = $1::uuid AND project_id = $2::uuid FOR UPDATE`, mid, projectID); err != nil {
 		return milestoneView{}, err
 	}
-	m, err := scanMilestone(tx.QueryRow(ctx, milestoneSelect+` WHERE m.id = $1::uuid AND m.project_id = $2::uuid`, mid, projectID), msToday())
-	return m, err
+	return msReadFrom(ctx, tx, projectID, mid)
 }
 
 // MilestoneUpdateWeb: POST /projects/{id}/milestones/{mid} – Stammdaten ändern.
@@ -857,31 +886,28 @@ func (h *Handler) msUpdate(ctx context.Context, id, mid string, build func(old m
 	if err == nil {
 		err = rememberDay(ctx, tx, duedate.Milestone, mid, check, op.Actor)
 	}
+	note := func(changed bool, msg, field, oldV, newV string) {
+		if changed && err == nil {
+			err = msHistory(ctx, tx, id, mid, msg, field, oldV, newV, op.Actor)
+		}
+	}
+	note(in.Name != old.Name, "Name „"+old.Name+"“ → „"+in.Name+"“", "name", old.Name, in.Name)
+	note(in.Planned != old.PlannedISO, "„"+in.Name+"“: geplant "+isoToDE(old.PlannedISO)+" → "+isoToDE(in.Planned), "planned", old.PlannedISO, in.Planned)
+	note(in.Forecast != old.ForecastISO, msForecastText(in.Name, old.ForecastISO, in.Forecast), "forecast", old.ForecastISO, in.Forecast)
+	note(reason != "" && reason != old.ShiftReason, "„"+in.Name+"“: Grund der Verschiebung: "+reason, "shift_reason", old.ShiftReason, reason)
+	note(in.Responsible != old.ResponsibleID, "„"+in.Name+"“: Verantwortliche Person geändert", "responsible", old.ResponsibleID, in.Responsible)
+	note(in.Phase != old.Phase || in.Description != old.Description, "„"+in.Name+"“: Phase oder Beschreibung geändert", "details", old.Phase, in.Phase)
 	if err == nil {
 		err = tx.Commit(ctx)
 	}
 	if err != nil {
 		return msDBFail(id, "meilenstein ändern", err)
 	}
-	if in.Name != old.Name {
-		h.msHistory(ctx, id, mid, "Name „"+old.Name+"“ → „"+in.Name+"“", "name", old.Name, in.Name, op.Actor)
-	}
-	if in.Planned != old.PlannedISO {
-		h.msHistory(ctx, id, mid, "„"+in.Name+"“: geplant "+isoToDE(old.PlannedISO)+" → "+isoToDE(in.Planned), "planned", old.PlannedISO, in.Planned, op.Actor)
-	}
-	if in.Forecast != old.ForecastISO {
-		h.msHistory(ctx, id, mid, "„"+in.Name+"“: Prognose "+dashIfEmpty(isoToDE(old.ForecastISO))+" → "+dashIfEmpty(isoToDE(in.Forecast)), "forecast", old.ForecastISO, in.Forecast, op.Actor)
-	}
-	if reason != "" && reason != old.ShiftReason {
-		h.msHistory(ctx, id, mid, "„"+in.Name+"“: Grund der Verschiebung: "+reason, "shift_reason", old.ShiftReason, reason, op.Actor)
-	}
-	if in.Responsible != old.ResponsibleID {
-		h.msHistory(ctx, id, mid, "„"+in.Name+"“: Verantwortliche Person geändert", "responsible", old.ResponsibleID, in.Responsible, op.Actor)
-	}
-	if in.Phase != old.Phase || in.Description != old.Description {
-		h.msHistory(ctx, id, mid, "„"+in.Name+"“: Phase oder Beschreibung geändert", "details", old.Phase, in.Phase, op.Actor)
-	}
 	return nil
+}
+
+func msForecastText(name, oldISO, newISO string) string {
+	return "„" + name + "“: Prognose " + dashIfEmpty(isoToDE(oldISO)) + " → " + dashIfEmpty(isoToDE(newISO))
 }
 
 // MilestoneStatusWeb: POST /projects/{id}/milestones/{mid}/status – act = reach | reopen | risk | open |
@@ -926,6 +952,11 @@ func (h *Handler) msSetStatus(ctx context.Context, id, mid string, in msStatusIn
 			return msLoadFail(err)
 		}
 		found := err == nil
+		if found { // ein überholter Stand wird abgelehnt, bevor nach dem freien Tag gefragt wird
+			if err := msCheckStand(ctx, h.db, mid, op); err != nil {
+				return err
+			}
+		}
 		may := edit || (pre.ResponsibleID != "" && pre.ResponsibleID == op.Actor && pre.Stored != msDropped && act != "restore")
 		refused := act == "forecast" && (pre.State == msReached || pre.State == msDropped)
 		if valid && found && may && !refused && day != "" && day != pre.ForecastISO {
@@ -1045,17 +1076,20 @@ func (h *Handler) msSetStatus(ctx context.Context, id, mid string, in msStatusIn
 	if err := rememberDay(ctx, tx, duedate.Milestone, mid, check, op.Actor); err != nil {
 		return msDBFail(id, "meilenstein: freien tag merken", err)
 	}
+	var herr error
+	note := func(changed bool, msg, field, oldV, newV string) {
+		if changed && herr == nil {
+			herr = msHistory(ctx, tx, id, mid, msg, field, oldV, newV, op.Actor)
+		}
+	}
+	note(act != "forecast", "„"+m.Name+"“: "+msg, "status", m.Stored, status)
+	note(forecast != m.ForecastISO, msForecastText(m.Name, m.ForecastISO, forecast), "forecast", m.ForecastISO, forecast)
+	note(reason != "" && reason != m.ShiftReason, "„"+m.Name+"“: Grund der Verschiebung: "+reason, "shift_reason", m.ShiftReason, reason)
+	if herr != nil {
+		return msDBFail(id, "meilenstein: verlauf", herr)
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return msLoadFail(err)
-	}
-	switch {
-	case act != "forecast":
-		h.msHistory(ctx, id, mid, "„"+m.Name+"“: "+msg, "status", m.Stored, status, op.Actor)
-	case forecast != m.ForecastISO:
-		h.msHistory(ctx, id, mid, "„"+m.Name+"“: Prognose "+dashIfEmpty(isoToDE(m.ForecastISO))+" → "+dashIfEmpty(isoToDE(forecast)), "forecast", m.ForecastISO, forecast, op.Actor)
-	}
-	if reason != "" && reason != m.ShiftReason {
-		h.msHistory(ctx, id, mid, "„"+m.Name+"“: Grund der Verschiebung: "+reason, "shift_reason", m.ShiftReason, reason, op.Actor)
 	}
 	return nil
 }
@@ -1152,11 +1186,13 @@ func (h *Handler) msDelete(ctx context.Context, id, mid string, op msOp) error {
 		_, err = tx.Exec(ctx, `DELETE FROM record_history WHERE ref_type = 'milestone' AND ref_id = $1`, mid)
 	}
 	if err == nil {
+		err = writeHistory(ctx, tx, "project", id, "update", "milestone", m.Name, "", "Meilenstein „"+m.Name+"“ gelöscht", op.Actor)
+	}
+	if err == nil {
 		err = tx.Commit(ctx)
 	}
 	if err != nil {
 		return msDBFail(id, "meilenstein löschen", err)
 	}
-	h.addHistory(ctx, "project", id, "update", "milestone", m.Name, "", "Meilenstein „"+m.Name+"“ gelöscht", op.Actor)
 	return nil
 }

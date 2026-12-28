@@ -3,12 +3,14 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 )
 
 // Zeitplan am Projekt und Verknüpfung Meilenstein ↔ Aufgaben (Meilensteine Paket 2, Migration 355).
@@ -56,9 +58,9 @@ type planTask struct {
 }
 
 // projectTasksFor: die zählenden Aufgaben eines Projekts, die die Person sehen darf.
-func (h *Handler) projectTasksFor(ctx context.Context, cs constructionSight, projectID, lang string) ([]planTask, error) {
+func projectTasksFor(ctx context.Context, q msQuerier, cs constructionSight, projectID, lang string) ([]planTask, error) {
 	lock, largs := msTaskLock(cs, 1)
-	rows, err := h.db.Query(ctx, `SELECT t.id::text, t.title, t.status::text,
+	rows, err := q.Query(ctx, `SELECT t.id::text, t.title, t.status::text,
 			COALESCE(to_char(t.start_date, 'YYYY-MM-DD'), ''), COALESCE(to_char(t.due_date, 'YYYY-MM-DD'), '')
 		  FROM tasks t WHERE t.project_id = $1::uuid AND `+msCountableTask+lock+`
 		 ORDER BY COALESCE(t.start_date, t.due_date) NULLS LAST, t.due_date NULLS LAST, t.created_at, t.id`,
@@ -171,7 +173,7 @@ func (h *Handler) planViewFor(r *http.Request, projectID, msg string, ok bool) p
 	ms, err := h.milestonesOf(r.Context(), cs, projectID)
 	var tasks []planTask
 	if err == nil {
-		tasks, err = h.projectTasksFor(r.Context(), cs, projectID, lang)
+		tasks, err = projectTasksFor(r.Context(), h.db, cs, projectID, lang)
 	}
 	var start, end string
 	if err == nil {
@@ -291,12 +293,12 @@ func (h *Handler) ProjectPlanWeb(w http.ResponseWriter, r *http.Request) {
 // ── Verknüpfte Aufgaben ──────────────────────────────────
 
 // milestoneBriefTasks: Aufgabenliste der Kurzansicht (Linked markiert die verknüpften).
-func (h *Handler) milestoneBriefTasks(r *http.Request, projectID, mid, lang string) ([]planTask, error) {
-	all, err := h.projectTasksFor(r.Context(), h.constructionSight(r), projectID, lang)
+func milestoneBriefTasks(ctx context.Context, q msQuerier, cs constructionSight, projectID, mid, lang string) ([]planTask, error) {
+	all, err := projectTasksFor(ctx, q, cs, projectID, lang)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := h.db.Query(r.Context(), `SELECT task_id::text FROM project_milestone_tasks WHERE milestone_id = $1::uuid`, mid)
+	rows, err := q.Query(ctx, `SELECT task_id::text FROM project_milestone_tasks WHERE milestone_id = $1::uuid`, mid)
 	if err != nil {
 		return nil, err
 	}
@@ -335,8 +337,7 @@ func (h *Handler) MilestoneTasksWeb(w http.ResponseWriter, r *http.Request) {
 // msSetTasks setzt die verknüpften Aufgaben (von den sichtbaren genau taskIDs) und, wenn genannt, die Automatik.
 // Das Recht ist geprüft.
 func (h *Handler) msSetTasks(ctx context.Context, cs constructionSight, id, mid string, taskIDs []string, setAuto *bool, op msOp) error {
-	m, err := h.msRead(ctx, id, mid)
-	if err != nil {
+	if _, err := h.msRead(ctx, id, mid); err != nil {
 		return msLoadFail(err)
 	}
 	if err := msCheckStand(ctx, h.db, mid, op); err != nil {
@@ -349,11 +350,7 @@ func (h *Handler) msSetTasks(ctx context.Context, cs constructionSight, id, mid 
 		}
 		want[strings.ToLower(t)] = true
 	}
-	auto := m.Auto
-	if setAuto != nil {
-		auto = *setAuto
-	}
-	added, removed, err := h.saveMilestoneTasks(ctx, cs, id, mid, want, auto, op)
+	err := h.saveMilestoneTasks(ctx, cs, id, mid, want, setAuto, op)
 	var refused *msFail
 	switch {
 	case err == errMsForeignTask:
@@ -362,17 +359,6 @@ func (h *Handler) msSetTasks(ctx context.Context, cs constructionSight, id, mid 
 		return err
 	case err != nil:
 		return msDBFail(id, "aufgaben verknüpfen", err)
-	}
-	// nur Zahlen: Titel von Aufgaben an Anlagen im Bau dürfen nicht in die Historie
-	if added+removed > 0 {
-		h.msHistory(ctx, id, mid, "„"+m.Name+"“: verknüpfte Aufgaben geändert (+"+itoa(added)+", −"+itoa(removed)+")", "tasks", "", "", op.Actor)
-	}
-	if auto != m.Auto {
-		mode := "von Hand"
-		if auto {
-			mode = "automatisch, wenn alle verknüpften Aufgaben erledigt sind"
-		}
-		h.msHistory(ctx, id, mid, "„"+m.Name+"“: Erreichen ab jetzt "+mode, "auto", "", mode, op.Actor)
 	}
 	return nil
 }
@@ -383,37 +369,38 @@ func (e msError) Error() string { return string(e) }
 
 const errMsForeignTask = msError("aufgabe nicht im projekt")
 
-// saveMilestoneTasks: eine Transaktion. Sperrreihenfolge wie beim Erledigen einer Aufgabe (erst die
-// Aufgaben, dann der Meilenstein), damit ein gleichzeitiges Erledigen die neue Verknüpfung sieht.
-func (h *Handler) saveMilestoneTasks(ctx context.Context, cs constructionSight, projectID, mid string, want map[string]bool, auto bool, op msOp) (added, removed int, err error) {
+// saveMilestoneTasks: eine Transaktion samt Verlauf; auto nil lässt die Automatik, wie sie unter der Sperre
+// steht. Sperrreihenfolge wie beim Erledigen einer Aufgabe (erst die Aufgaben, dann der Meilenstein), damit ein
+// gleichzeitiges Erledigen die neue Verknüpfung sieht.
+func (h *Handler) saveMilestoneTasks(ctx context.Context, cs constructionSight, projectID, mid string, want map[string]bool, auto *bool, op msOp) error {
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
-		return 0, 0, err
+		return err
 	}
 	defer tx.Rollback(ctx)
 	lock, largs := msTaskLock(cs, 1)
 	rows, err := tx.Query(ctx, `SELECT t.id::text FROM tasks t WHERE t.project_id = $1::uuid AND `+msCountableTask+lock+` ORDER BY t.id FOR SHARE`,
 		append([]any{projectID}, largs...)...)
 	if err != nil {
-		return 0, 0, err
+		return err
 	}
 	visible := map[string]bool{}
 	for rows.Next() {
 		var t string
 		if err := rows.Scan(&t); err != nil {
 			rows.Close()
-			return 0, 0, err
+			return err
 		}
 		visible[t] = true
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return 0, 0, err
+		return err
 	}
 	ids := make([]string, 0, len(want))
 	for t := range want {
 		if !visible[t] {
-			return 0, 0, errMsForeignTask
+			return errMsForeignTask
 		}
 		ids = append(ids, t)
 	}
@@ -421,26 +408,45 @@ func (h *Handler) saveMilestoneTasks(ctx context.Context, cs constructionSight, 
 	for t := range visible {
 		seen = append(seen, t)
 	}
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM project_milestones WHERE id = $1::uuid FOR UPDATE`, mid); err != nil {
-		return 0, 0, err
+	old, err := msLoadLocked(ctx, tx, projectID, mid)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return msLoadFail(err)
+	}
+	if err != nil {
+		return err
 	}
 	if err := msCheckStand(ctx, tx, mid, op); err != nil {
-		return 0, 0, err
+		return err
 	}
 	tag, err := tx.Exec(ctx, `DELETE FROM project_milestone_tasks WHERE milestone_id = $1::uuid
 		AND task_id = ANY($2::uuid[]) AND NOT task_id = ANY($3::uuid[])`, mid, seen, ids)
 	if err != nil {
-		return 0, 0, err
+		return err
 	}
-	removed = int(tag.RowsAffected())
+	removed := tag.RowsAffected()
 	tag, err = tx.Exec(ctx, `INSERT INTO project_milestone_tasks (milestone_id, task_id)
 		SELECT $1::uuid, x FROM unnest($2::uuid[]) x ON CONFLICT DO NOTHING`, mid, ids)
 	if err != nil {
-		return 0, 0, err
+		return err
 	}
-	added = int(tag.RowsAffected())
-	if _, err := tx.Exec(ctx, `UPDATE project_milestones SET auto_from_tasks = $2, updated_at = now() WHERE id = $1::uuid`, mid, auto); err != nil {
-		return 0, 0, err
+	added := tag.RowsAffected()
+	if _, err := tx.Exec(ctx, `UPDATE project_milestones SET auto_from_tasks = COALESCE($2, auto_from_tasks), updated_at = now() WHERE id = $1::uuid`, mid, auto); err != nil {
+		return err
 	}
-	return added, removed, tx.Commit(ctx)
+	// nur Zahlen: Titel von Aufgaben an Anlagen im Bau dürfen nicht in die Historie
+	if added+removed > 0 {
+		if err := msHistory(ctx, tx, projectID, mid, fmt.Sprintf("„%s“: verknüpfte Aufgaben geändert (+%d, −%d)", old.Name, added, removed), "tasks", "", "", op.Actor); err != nil {
+			return err
+		}
+	}
+	if auto != nil && *auto != old.Auto {
+		mode := "von Hand"
+		if *auto {
+			mode = "automatisch, wenn alle verknüpften Aufgaben erledigt sind"
+		}
+		if err := msHistory(ctx, tx, projectID, mid, "„"+old.Name+"“: Erreichen ab jetzt "+mode, "auto", "", mode, op.Actor); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }

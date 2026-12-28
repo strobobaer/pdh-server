@@ -10,7 +10,7 @@ import (
 )
 
 // Werkzeug „milestones“ des KI-Zugangs (Entwurf 2026-12-16-projekt-meilensteine-design.md, Abschnitt 7): nur lesend.
-// Sicht wie das Widget „Nächste Meilensteine“ (projectsShown) bzw. wie der Reiter am Projekt (canViewRec).
+// Sicht wie das Widget „Nächste Meilensteine“ (projectsShown) bzw. wie der Reiter am Projekt (msSees).
 
 const mcpMilestoneRows = 100
 
@@ -38,7 +38,7 @@ func (h *Handler) mcpMilestones(r *http.Request, args json.RawMessage) (string, 
 	}
 	var ids []string
 	if pid := strings.ToLower(a.Str("project_id")); pid != "" {
-		if !bareUUIDRe.MatchString(pid) || !h.canViewRec(r, "project", pid) {
+		if !bareUUIDRe.MatchString(pid) || !h.msSees(r, pid) {
 			return "", errors.New("Dieses Projekt gibt es nicht, oder du darfst es nicht sehen.")
 		}
 		ids = []string{pid}

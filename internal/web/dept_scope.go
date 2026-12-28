@@ -634,6 +634,7 @@ var scopePaths = []struct {
 	{regexp.MustCompile(`^/tickets/` + uuidRe), "ticket"},
 	{regexp.MustCompile(`^/faults/` + uuidRe), "fault"},
 	{regexp.MustCompile(`^/maintenance/tasks/` + uuidRe), "maintenance_task"},
+	{regexp.MustCompile(`^/checklists/task/` + uuidRe), "maintenance_task"},
 	{regexp.MustCompile(`^/maintenance/plans/` + uuidRe), "maintenance_plan"},
 	{regexp.MustCompile(`^/tasks/` + uuidRe), "task"},
 	{regexp.MustCompile(`^/projects/` + uuidRe), "project"},

@@ -7,7 +7,8 @@ Für Betreiber von Fremdprogrammen. Quelle im Server: `internal/web/milestones_a
 - Basis `/api/v1`, Anmeldung wie bei allen Wegen dort: `Authorization: Bearer <Token>` (`POST /api/v1/users/login`).
 - Inhalt und Antwort sind JSON: `{"success": true, "data": …}` bzw. `{"success": false, "error": "Text"}`.
 - Daten sind Text `JJJJ-MM-TT`, leer = nicht gesetzt. Unbekannte Felder werden abgelehnt (400).
-- Es gelten dieselben Rechte und dieselbe Abteilungsgrenze wie auf der Projektseite.
+- Es gelten dieselben Rechte und dieselbe Abteilungsgrenze wie auf der Projektseite, auch die Abteilung der Rolle und
+  die Stammabteilung eines Administrators.
 
 | Weg | Wirkung | Recht |
 |---|---|---|
@@ -84,8 +85,9 @@ Dann entweder den Vorschlag als Datum senden oder denselben Aufruf mit `"confirm
 
 | Code | Bedeutung |
 |---|---|
-| 400 | Angabe fehlt oder ist ungültig |
-| 401 / 403 | nicht angemeldet / Recht fehlt |
-| 404 | gibt es nicht oder ist für die Person nicht sichtbar |
+| 400 | Angabe fehlt oder ist ungültig (auch Nullzeichen im Text) |
+| 401 | nicht angemeldet |
+| 403 | Recht fehlt; unter `/projects/{id}/milestones` auch: Projekt einer anderen Abteilung oder ohne Ansichtsrecht. Administrator mit Stammabteilung: auf allen Wegen, wenn das Projekt außerhalb liegt |
+| 404 | gibt es nicht; unter `/milestones/{id}` auch: für die Person nicht sichtbar |
 | 409 | `stand` überholt, `request_id` schon anders verwendet, freier Tag (`free_day`) oder im jetzigen Zustand nicht möglich |
 | 503 | Spiegelserver oder Wartung: später am aktiven Server wiederholen |

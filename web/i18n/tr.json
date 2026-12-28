@@ -8182,5 +8182,6 @@
   "„stand“ fehlt – den Meilenstein zuerst lesen und dessen stand mitschicken.": "“stand” eksik – önce kilometre taşını okuyun ve onun stand değerini gönderin.",
   "Bitte je neuem Meilenstein eine eigene request_id mitschicken (höchstens 120 Zeichen).": "Lütfen her yeni kilometre taşı için ayrı bir request_id gönderin (en fazla 120 karakter).",
   "status ist open, at_risk oder dropped (dropped ohne forecast_date); „erreicht“ hat den eigenen Weg /reach.": "status open, at_risk veya dropped olmalıdır (dropped, forecast_date olmadan); “ulaşıldı” için ayrı /reach yolu vardır.",
-  "„task_ids“ fehlt – eine leere Liste löst alle Verknüpfungen.": "“task_ids” eksik – boş bir liste tüm bağlantıları kaldırır."
+  "„task_ids“ fehlt – eine leere Liste löst alle Verknüpfungen.": "“task_ids” eksik – boş bir liste tüm bağlantıları kaldırır.",
+  "Der Text enthält ein ungültiges Zeichen (Nullzeichen).": "Metin geçersiz bir karakter içeriyor (boş karakter)."
 }

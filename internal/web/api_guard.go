@@ -376,8 +376,8 @@ var apiV1OpenWrites = map[string]string{
 	"DELETE /maintenance/tasks/{id}/pending-parts/{partItemID}": "PendingPartAllowed",
 
 	// Meilensteine: mit projects.edit am Projekt oder als verantwortliche Person des Meilensteins, wie auf der Seite
-	"POST /milestones/{id}/reach":  "msSetStatus: projects.edit oder verantwortliche Person",
-	"POST /milestones/{id}/status": "msSetStatus: projects.edit oder verantwortliche Person",
+	"POST /milestones/{id}/reach":  "msSees (Ansichtsrecht und Abteilung der Rolle), dann msSetStatus: projects.edit oder verantwortliche Person",
+	"POST /milestones/{id}/status": "msSees (Ansichtsrecht und Abteilung der Rolle), dann msSetStatus: projects.edit oder verantwortliche Person",
 
 	// Eigene Zeiten, Anhänge und Abwesenheiten
 	"POST /time":                          "eigene Zeit starten",

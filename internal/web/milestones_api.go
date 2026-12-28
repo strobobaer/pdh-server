@@ -131,12 +131,26 @@ func (h *Handler) msAPIPerson(w http.ResponseWriter, r *http.Request) *http.Requ
 	return req
 }
 
-// msAPIProject: Person und Sicht auf das Projekt.
+// msSees: Sicht auf ein Projekt über Schnittstelle und KI-Zugang – Ansichtsrecht oder beteiligt (canViewRec) und
+// innerhalb der Abteilung der Rolle (roles.department_id), wie auf der Projektseite.
+func (h *Handler) msSees(r *http.Request, projectID string) bool {
+	return h.canViewRec(r, "project", projectID) && h.recordInScope(r.Context(), h.requestScope(r), "project", projectID)
+}
+
+// msAPIProject: Person und Sicht auf ein vorhandenes Projekt.
 func (h *Handler) msAPIProject(w http.ResponseWriter, r *http.Request, id string) *http.Request {
 	if r = h.msAPIPerson(w, r); r == nil {
 		return nil
 	}
-	if !bareUUIDRe.MatchString(id) || !h.canViewRec(r, "project", id) {
+	ok := bareUUIDRe.MatchString(id) && h.msSees(r, id)
+	if ok {
+		var err error
+		if ok, err = h.projectExists(r.Context(), id); err != nil {
+			h.msAPIError(w, r, err)
+			return nil
+		}
+	}
+	if !ok {
 		h.msAPIError(w, r, msRefuse(http.StatusNotFound, "Dieses Projekt gibt es nicht."))
 		return nil
 	}
@@ -148,7 +162,7 @@ func (h *Handler) msAPITarget(w http.ResponseWriter, r *http.Request) (req *http
 	if r = h.msAPIPerson(w, r); r == nil {
 		return nil, "", ""
 	}
-	mid = chi.URLParam(r, "id")
+	mid = strings.ToLower(chi.URLParam(r, "id"))
 	err := error(pgx.ErrNoRows)
 	if bareUUIDRe.MatchString(mid) {
 		err = h.db.QueryRow(r.Context(), `SELECT project_id::text FROM project_milestones WHERE id = $1::uuid`, mid).Scan(&projectID)
@@ -157,7 +171,7 @@ func (h *Handler) msAPITarget(w http.ResponseWriter, r *http.Request) (req *http
 		h.msAPIError(w, r, err)
 		return nil, "", ""
 	}
-	if err != nil || !h.canViewRec(r, "project", projectID) {
+	if err != nil || !h.msSees(r, projectID) {
 		h.msAPIError(w, r, msLoadFail(pgx.ErrNoRows))
 		return nil, "", ""
 	}
@@ -194,19 +208,27 @@ func (h *Handler) msAPIOp(w http.ResponseWriter, r *http.Request, stand string, 
 	return op, true
 }
 
+// msAPISnapshot liest in einem Schnappschuss der Datenbank: „stand“ und Angaben einer Antwort gehören zusammen.
+func (h *Handler) msAPISnapshot(r *http.Request, read func(tx pgx.Tx) error) error {
+	return pgx.BeginTxFunc(r.Context(), h.db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, read)
+}
+
 // msAPIReply: der Meilenstein nach dem Lesen oder Ändern, mit den sichtbaren verknüpften Aufgaben.
 func (h *Handler) msAPIReply(w http.ResponseWriter, r *http.Request, code int, projectID, mid string) {
-	stands, err := msStands(r.Context(), h.db, []string{mid})
-	if err != nil {
-		h.msAPIError(w, r, err)
-		return
-	}
-	m, err := h.msRead(r.Context(), projectID, mid)
-	if err != nil {
-		h.msAPIError(w, r, msLoadFail(err))
-		return
-	}
-	tasks, err := h.milestoneBriefTasks(r, projectID, mid, h.requestLang(r))
+	ctx, cs, lang := r.Context(), h.constructionSight(r), h.requestLang(r)
+	var stands map[string]string
+	var m milestoneView
+	var tasks []planTask
+	err := h.msAPISnapshot(r, func(tx pgx.Tx) (err error) {
+		if m, err = msReadFrom(ctx, tx, projectID, mid); err != nil {
+			return msLoadFail(err)
+		}
+		if stands, err = msStands(ctx, tx, []string{mid}); err != nil {
+			return err
+		}
+		tasks, err = milestoneBriefTasks(ctx, tx, cs, projectID, mid, lang)
+		return err
+	})
 	if err != nil {
 		h.msAPIError(w, r, err)
 		return
@@ -226,32 +248,31 @@ func (h *Handler) msAPIReply(w http.ResponseWriter, r *http.Request, code int, p
 
 // msAPIList: GET /api/v1/projects/{id}/milestones – in der Reihenfolge der Seite.
 func (h *Handler) msAPIList(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
+	id := strings.ToLower(chi.URLParam(r, "id"))
 	if r = h.msAPIProject(w, r, id); r == nil {
 		return
 	}
-	rows, err := h.db.Query(r.Context(), `SELECT id::text FROM project_milestones WHERE project_id = $1::uuid`, id)
-	var ids []string
-	if err == nil {
-		ids, err = pgx.CollectRows(rows, pgx.RowTo[string])
-	}
+	cs := h.constructionSight(r)
 	var stands map[string]string
-	if err == nil {
-		stands, err = msStands(r.Context(), h.db, ids)
-	}
 	var ms []milestoneView
-	if err == nil {
-		ms, err = h.milestonesOf(r.Context(), h.constructionSight(r), id)
-	}
+	err := h.msAPISnapshot(r, func(tx pgx.Tx) (err error) {
+		if ms, err = milestonesFrom(r.Context(), tx, cs, []string{id}); err != nil {
+			return err
+		}
+		ids := make([]string, len(ms))
+		for i, m := range ms {
+			ids[i] = m.ID
+		}
+		stands, err = msStands(r.Context(), tx, ids)
+		return err
+	})
 	if err != nil {
 		h.msAPIError(w, r, err)
 		return
 	}
 	out := make([]msJSON, 0, len(ms))
 	for _, m := range ms {
-		if stands[m.ID] != "" { // gerade erst angelegt: beim nächsten Lesen
-			out = append(out, msToJSON(m, stands[m.ID]))
-		}
+		out = append(out, msToJSON(m, stands[m.ID]))
 	}
 	response.JSON(w, http.StatusOK, out)
 }
@@ -259,7 +280,7 @@ func (h *Handler) msAPIList(w http.ResponseWriter, r *http.Request) {
 // msAPICreate: POST /api/v1/projects/{id}/milestones – projects.edit am Projekt. Dieselbe request_id mit demselben
 // Inhalt liefert den schon angelegten Meilenstein (200 statt 201).
 func (h *Handler) msAPICreate(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
+	id := strings.ToLower(chi.URLParam(r, "id"))
 	if r = h.msAPIProject(w, r, id); r == nil {
 		return
 	}
@@ -285,6 +306,10 @@ func (h *Handler) msAPICreate(w http.ResponseWriter, r *http.Request) {
 		h.msAPIError(w, r, msRefuse(http.StatusBadRequest, "Bitte je neuem Meilenstein eine eigene request_id mitschicken (höchstens 120 Zeichen)."))
 		return
 	}
+	if hasNul(req.ID) {
+		h.msAPIError(w, r, msRefuse(http.StatusBadRequest, msNul))
+		return
+	}
 	in := msInput{Name: body.Name, Description: body.Description, Phase: body.Phase, Planned: body.Planned, Forecast: body.Forecast, Responsible: body.Responsible}
 	if bad := in.check(); bad != "" {
 		h.msAPIError(w, r, msRefuse(http.StatusBadRequest, bad))
@@ -294,15 +319,18 @@ func (h *Handler) msAPICreate(w http.ResponseWriter, r *http.Request) {
 	sum := sha256.Sum256(raw)
 	req.Hash = hex.EncodeToString(sum[:])
 	op := msOp{Actor: getUser(r).ID, Answer: duedate.AnswerFrom(r, body.ConfirmDue)}
-	code := http.StatusOK
+	created := false
 	mid, err := h.msRequested(r.Context(), op.Actor, req)
 	if err == nil && mid == "" {
-		code = http.StatusCreated
-		mid, err = h.msCreate(r.Context(), id, in, op, req)
+		mid, created, err = h.msCreate(r.Context(), id, in, op, req)
 	}
 	if err != nil {
 		h.msAPIError(w, r, err)
 		return
+	}
+	code := http.StatusOK
+	if created {
+		code = http.StatusCreated
 	}
 	h.msAPIReply(w, r, code, id, mid)
 }
