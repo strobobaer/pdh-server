@@ -44,6 +44,7 @@ var blockedTables = map[string]bool{
 var blockedColumns = map[string]bool{
 	"import_export_connections.config": true,
 	"connection_templates.payload":     true,
+	"directory_coupling.old_key_sha256": true,
 }
 
 // SensitiveColumn: wie Sensitive, zusätzlich mit den Sperren je Tabelle.

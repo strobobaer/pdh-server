@@ -1520,7 +1520,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Drücke <b>Bearbeiten</b>. Ist die Vorlage freigegeben, legt das PDH dabei selbst eine neue Revision an und öffnet sie. Du gestaltest nur <b>Kopf</b> und <b>Fuß</b>: Logo, Texte, Felder, Linien, Kästen, Seitenzahl und Datum. Das Feld <b>Titel im Kopf</b> setzt die Überschrift des jeweiligen Ausdrucks ein. Speichern braucht das Recht <b>Firmenkopf gestalten</b>.</li>
       <li>Mit <b>Zur Prüfung</b> einreichen und mit <b>Freigeben</b> freigeben (Recht <b>Formulare freigeben</b>; siehe <b>Anlegen, prüfen, freigeben</b>). Erst die <b>freigegebene</b> Fassung wird gedruckt.</li>
     </ol>
-    <p><b>Je Dokument wählen:</b> Beim Gestalten stehen rechts (beim Schichtplan in der Karte „Kopf und Fuß“) die Felder <b>Kopf</b> und <b>Fuß</b>: <b>Firmenkopf</b> (Vorgabe, hier nicht änderbar), <b>eigener</b> oder <b>ohne</b>. Ein früher gestalteter eigener Kopf bleibt gespeichert und gilt wieder, sobald du <b>eigener</b> wählst. Die Wahl wirkt wie jede Änderung an der Vorlage erst nach der Freigabe. Im bisherigen Editor stehen dieselben Felder oben in der Leiste; sperrt die Firmenvorlage „Kopf, Fuß und Ränder“, gilt ihre Wahl.</p>
+    <p><b>Je Dokument wählen:</b> Beim Gestalten stehen rechts (beim Schichtplan in der Karte „Kopf und Fuß“) die Felder <b>Kopf</b> und <b>Fuß</b>: <b>Firmenkopf</b> (Vorgabe, hier nicht änderbar), <b>eigener</b> oder <b>ohne</b>. Ein früher gestalteter eigener Kopf bleibt gespeichert und gilt wieder, sobald du <b>eigener</b> wählst. Beim Schichtplan sind Logo, Firmenname, Anschrift, Pflichtangaben und Seitenzahl grau, solange der Firmenkopf oder „ohne“ gewählt ist. Die Wahl wirkt wie jede Änderung an der Vorlage erst nach der Freigabe. Im bisherigen Editor stehen dieselben Felder oben in der Leiste; sperrt die Firmenvorlage „Kopf, Fuß und Ränder“, gilt ihre Wahl.</p>
     <p><b>Was sich nie ändert:</b> freigegebene Protokolle und abgegebene Formulare. Ihr PDF liegt fertig im PDH. Entwürfe und Scheine werden beim Öffnen neu erzeugt und tragen den aktuellen Firmenkopf.</p>
     <p>Die Startseiten-Kachel <b>Dokumente mit eigenem Kopf oder Fuß</b> zeigt, welche Vorlagen vom Firmenkopf abweichen.</p>
   </div>
@@ -4615,7 +4615,31 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Gesperrt</b> – keine Anmeldung; der Nextcloud-Abgleich sperrt auch das Nextcloud-Konto.</li>
     <li><b>Kopie</b> – von domainctl angelegt und noch nicht freigeschaltet. Keine Anmeldung, nicht in Auswahllisten, keine Nachrichten. Konto und Gruppen in Nextcloud bleiben <b>unberührt</b>.</li>
   </ul>
-  <div class="hb-howto"><b><i class="ti ti-list-numbers"></i> So richtest du den Abgleich ein</b>
+  <div class="hb-howto"><b><i class="ti ti-link"></i> So koppelst du das PDH mit domainctl</b>
+    <p>Dafür musst du <b>Administrator</b> und mit <b>Zwei-Faktor</b> angemeldet sein.</p>
+    <ol class="hb-steps">
+      <li>Starte das Koppeln in domainctl und gib dort die <b>LAN-Adresse</b> des PDH an – nicht die Adresse von <code>tailscale serve</code>, denn dort kann ein anderes Zertifikat vorliegen. Öffne im PDH <b>Verwaltung → Abgleich mit domainctl</b> und wähle <b>Koppeln aktivieren</b>.</li>
+      <li>Gib den angezeigten <b>Code</b> innerhalb von <b>120 Sekunden</b> in domainctl ein. Nach fünf falschen Versuchen schließt sich das Fenster – dann einfach neu aktivieren.</li>
+      <li>Zeigt das PDH einen <b>Fingerabdruck</b>, konnte es sein eigenes Zertifikat nicht lesen. Vergleiche ihn mit dem Zertifikat dieses Servers und bestätige in domainctl nur, wenn beide gleich sind. Meldet domainctl danach einen anderen, bricht das PDH das Koppeln ab.</li>
+      <li>Danach steht auf der Seite <b>Gekoppelt seit …</b>. Die Schnittstelle ist jetzt eingeschaltet; ein früher von Hand erzeugter Schlüssel gilt nicht mehr.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-unlink"></i> So löst du die Kopplung</b>
+    <ol class="hb-steps">
+      <li><b>Kopplung lösen</b> wählen und innerhalb von 120 Sekunden auch in domainctl bestätigen. Bestätigt nur eine Seite, bleibt die Kopplung.</li>
+      <li>Gibt es domainctl nicht mehr oder wurde es neu installiert: <b>Allein löschen</b>. Das geht nur, wenn in diesem Moment kein Gerät richtig antwortet.</li>
+    </ol>
+    <p>Benutzer und Verknüpfungen bleiben immer unverändert. Es enden nur der Schlüssel und die Geräteliste.</p></div>
+  <h3>Wenn domainctl ausfällt</h3>
+  <p>Gekoppelt fragt das PDH jede Minute alle Geräte von domainctl. Bleibt es still, bekommt die IT eine <b>Warnung</b> und danach <b>genau ein Ticket</b>. Die Zeiten stellst du unter <b>Ausfallwarnung</b> ein: Vorgabe 24 Stunden, erlaubt 5 Minuten bis 4 Tage, das Ticket nie vor der Warnung.</p>
+  <ul>
+    <li>Kommt domainctl wieder, stehen Uhrzeit und Dauer im Ticket. Geschlossen wird es <b>von Hand</b>.</li>
+    <li>Fehlt nur das <b>Hauptgerät</b> und ein anderes antwortet, zeigt die Seite das an. Es zählt nicht als Ausfall.</li>
+    <li>Nach <b>5 Tagen</b> ohne Lebenszeichen endet die Kopplung von selbst. Danach neu koppeln.</li>
+    <li>Zeiten, in denen das PDH selbst aus war oder gewartet wurde, zählen nicht mit.</li>
+    <li>Warnung und Ticket gehen an die Zuständigen für das IT-Netz (sonst an die Gruppe „IT“).</li>
+  </ul>
+  <p>Das Dashboard-Widget <b>Abgleich mit domainctl</b> zeigt auf einen Blick, ob die Geräte antworten, ob das Hauptgerät fehlt und wie viele Kopien warten.</p>
+  <div class="hb-howto"><b><i class="ti ti-list-numbers"></i> So richtest du den Abgleich ohne Kopplung ein</b>
     <ol class="hb-steps">
       <li>Öffne <b>Verwaltung → Abgleich mit domainctl</b> (Recht „Abgleich mit domainctl einrichten“).</li>
       <li><b>Schlüssel erzeugen</b> und sofort in domainctl eintragen – er wird nur einmal angezeigt. Ein neuer Schlüssel macht den alten ungültig.</li>
@@ -4648,7 +4672,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   </ul>
   <p>Jede Änderung steht im Verlauf der Person mit dem Urheber <b>domainctl</b>, mit altem und neuem Wert. Sperrt domainctl eine Person, enden alle ihre Anmeldungen, Schlüssel und App-Geräte; ein VPN-Zugang wird abgeschaltet und muss danach im PDH wieder eingeschaltet werden.</p>
   <p><b>Erreichbar</b> ist die Schnittstelle (<code>/api/directory/v1</code>) nur mit HTTPS aus dem <b>eigenen Netz</b> oder über <b>Tailscale</b> – nie aus dem Internet und nie über den Cloudflare-Tunnel. Am Spiegelserver kann domainctl nur lesen.</p>
-  <p><b>Was tun?</b> Antwortet die Schnittstelle „nicht gefunden“, ist der Abgleich aus oder die Anfrage kommt nicht aus dem eigenen Netz. „Schlüssel falsch“: neuen erzeugen und eintragen. Nach vielen falschen Versuchen wartet die Adresse einige Minuten.</p>
+  <p><b>Was tun?</b> Antwortet die Schnittstelle „nicht gefunden“, ist der Abgleich aus oder die Anfrage kommt nicht aus dem eigenen Netz. „Schlüssel falsch“: neu koppeln oder einen neuen Schlüssel erzeugen und eintragen. Nach vielen falschen Versuchen wartet die Adresse einige Minuten.</p>
   {{template "hb-shots" (dict "Ref" (index $s "domainctl") "Can" $can)}}
 </section>
 

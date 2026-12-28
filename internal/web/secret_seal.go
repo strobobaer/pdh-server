@@ -40,6 +40,7 @@ const (
 	purposeMessenger = "messenger"       // Bot-Token und Chat-Adressen der Messenger-Anbindung (messenger.go)
 	purposeMSToken   = "microsoft-token" // eigenes Textformat (Base64 ohne Präfix), siehe microsoft_account.go
 	purposeTOTP      = "totp-secret"     // Geheimnisse der Authenticator-App (twofa_store.go)
+	purposeDirectory = "directory-peer"  // Schlüssel für die Geräte von domainctl (directory_couple_store.go)
 )
 
 // secretKey bündelt den Zweck und den bisherigen (v1-)Schlüssel.

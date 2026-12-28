@@ -10,6 +10,21 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.472] – 2026-12-28
+
+### Neu
+- Abgleich mit domainctl: „Koppeln aktivieren“ zeigt 120 Sekunden lang einen Code für domainctl; den Schlüssel tauschen beide Seiten danach selbst aus.
+- Eine Kopplung wird auf beiden Seiten gemeinsam gelöst; antwortet kein Gerät mehr, zum Beispiel nach einer Neuinstallation, lässt sie sich im PDH allein löschen. Benutzer und Verknüpfungen bleiben.
+- Ausfallwarnung: Meldet sich domainctl nicht mehr, bekommt die IT eine Warnung und genau ein Ticket (Vorgabe nach 24 Stunden, einstellbar von 5 Minuten bis 4 Tage); nach 5 Tagen endet die Kopplung.
+- Die Seite „Abgleich mit domainctl“ und das Widget zeigen, ob die Geräte von domainctl antworten und ob das Hauptgerät fehlt.
+
+### Geändert
+- Im Designer für den Schichtplan steht jetzt sichtbar, warum Logo, Anschrift oder Fuß grau sind und wie man sie ändert.
+
+### Sicherheit
+- Koppeln, gemeinsam lösen und allein löschen darf nur ein Administrator, der mit Zwei-Faktor angemeldet ist.
+- Beim Koppeln vergleicht das PDH sein eigenes Zertifikat mit dem, das domainctl sieht, und bricht ab, wenn jemand dazwischensitzt; der Code selbst wird nie übertragen.
+
 ## [0.82.471] – 2026-12-28
 
 ### Neu

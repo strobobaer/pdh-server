@@ -507,12 +507,16 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 
 21. **Schnittstelle zu domainctl** (Entwurf `2026-12-27-domainctl-schnittstelle-design.md`, vom Anwender übergeben und samt zwei
     Ergänzungen bestätigt 27.12.2026): Zustand „Kopie“, Verknüpfung und Schlüssel, `/api/directory/v1`; später Ausfallwarnung
-    und Reservepasswort. Nur fürs PDH zu Hause, Vorgabe aus. Paket 1–3 mit 0.82.463 gebaut (parallel zum Designer, Migration 533); offen Browserprüfung und Probe mit domainctl, danach Paket 4–5.
+    und Reservepasswort. Nur fürs PDH zu Hause, Vorgabe aus. Paket 1–3 mit 0.82.463 gebaut (parallel zum Designer, Migration 533); offen Browserprüfung und Probe mit domainctl, danach Paket 5.
     Knopf „Sperre aufheben“ auf der Verwaltungsseite (Sperre aus domainctl ohne domainctl lösen) mit 0.82.464 gebaut; offen
     Browserprüfung. Dauerregel: Wer im PDH ein Konto deaktiviert, leert `directory_lock` (Vorrang vor domainctl). Ebenfalls dort
     „Verknüpfung lösen“ für geschützte Konten.
-    **Auftrag (Anwender 28.12.):** domainctl-Issue 28: Kopplung samt Paket 4, Bau nach der Zwei-Faktor-Anmeldung (nächste freie Nummer);
-    danach als eigener Commit `gofmt -w .` (die Prüfung auf GitHub bricht daran ab), erst wenn kein anderer Zweig offen ist.
+    **Kopplung und Paket 4 (Ausfallwarnung)** mit 0.82.472 gebaut (Migration 541, `directory_pair.go`, `directory_couple_*.go`,
+    `directory_alive.go`); offen Browserprüfung und Probe mit echtem domainctl. Die Übernahme per Knopf gehört zu Paket 5
+    (Reservepasswort). Dauerregeln: Koppeln, Lösen und Alleinlöschen nur über `directoryMayPair`; Schlüssel nur unter der
+    Zeilensperre `lockDirectoryCoupling` ändern; Ende nach 5 Tagen ist fest, Warn- und Ticketzeit sind einstellbar.
+    **Offen (Anwender 28.12.):** eigener Commit `gofmt -w .` (die Prüfung auf GitHub bricht daran ab), erst wenn kein anderer
+    Zweig offen ist.
 
 22. **Zwei-Faktor-Anmeldung** (Entwurf `2026-12-28-zwei-faktor-design.md`, „gleich bauen“ 28.12.): TOTP (Microsoft Authenticator),
     mindestens ein Administrator Pflicht, ohne 2FA nur Rechte der Stammabteilung (Schalter ab Werk aus), SSO 24 h. Mit 0.82.469

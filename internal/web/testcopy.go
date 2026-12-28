@@ -34,6 +34,9 @@ var testCopyStatements = []string{
 	// Schnittstelle domainctl: aus, Schlüssel ungültig
 	`UPDATE app_settings SET value = '0' WHERE key = 'directory.enabled'`,
 	`DELETE FROM app_settings WHERE key = 'directory.key_sha256'`,
+	`UPDATE directory_coupling SET coupled_at = NULL, device = '', peer_key_enc = '', old_key_sha256 = '', old_key_until = NULL,
+		last_alive = NULL, silent_seconds = 0, warned_at = NULL, ticket_at = NULL, ticket_id = NULL`,
+	`UPDATE directory_devices SET address = 'https://testkopie.invalid', fingerprint = repeat('0', 64), state = ''`,
 	// Meldewege
 	`UPDATE addins SET enabled = false`,
 	`DELETE FROM push_subscriptions`,

@@ -13,7 +13,8 @@ import (
 	"net"
 	"net/http"
 	"strings"
-	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 const (
@@ -110,10 +111,16 @@ func (h *Handler) directoryNewKey(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := h.setUpdateSetting(ctx, keyDirectoryKey, directoryKeyHash(key)); err != nil {
-		return "", err
-	}
-	return key, h.setUpdateSetting(ctx, keyDirectoryKeyAt, time.Now().UTC().Format(time.RFC3339))
+	return key, pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		st, err := lockDirectoryCoupling(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if st.Coupled() { // gekoppelt gibt es keinen Schlüssel von Hand
+			return errDirectoryCoupled
+		}
+		return directoryPutKey(ctx, tx, key)
+	})
 }
 
 func (h *Handler) directoryOn(ctx context.Context) bool {

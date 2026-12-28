@@ -967,3 +967,16 @@ func TestConvertArchiveCheckLocks(t *testing.T) {
 		t.Fatal("Quellvorgang während der Archivprüfung archivierbar (keine Sperre)")
 	}
 }
+
+// Das Ticket zu einem laufenden Ausfall von domainctl bleibt ein Ticket, sonst verlöre die Kopplung ihren Bezug.
+func TestConvertDirectoryOutageTicketBlocked(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	id := newTicket(t, pool, newInfra(t, pool), "domainctl meldet sich nicht", "open")
+	_, err := pool.Exec(ctx, `UPDATE directory_coupling SET ticket_id = $1::uuid`, id)
+	must(t, err)
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `UPDATE directory_coupling SET ticket_id = NULL`) })
+	if res := convert(t, pool, Request{FromKind: "ticket", FromID: id, ToKind: "fault", ActorID: systemUser}); res.Blocked == "" {
+		t.Error("Umwandeln des Ausfall-Tickets muss gesperrt sein")
+	}
+}
