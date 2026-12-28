@@ -18,6 +18,10 @@ im Kapitel „Versionen & Updates“ an.
 - Benutzer › Stammdaten eines Terminals: einstellbar, ob die Auswahl mit der Liste oder dem Lageplan beginnt, mit welchem Plan, oder ob der Lageplan aus ist.
 - Betriebsmittelausgabe und Material buchen: Auch hier lässt sich die Anlage am Terminal auf dem Lageplan antippen.
 
+### Behoben
+- Terminal: „Mit Benutzer und Passwort“ öffnet die Anmeldung jetzt auch, wenn der Kartenleser funktioniert.
+- Material buchen: Am gekoppelten Terminal lässt sich die Anlage jetzt auswählen; bisher blieb die Auswahl dort leer.
+
 ### Sicherheit
 - Ein Terminal bekommt nur die Lagepläne seiner Anlage und darunter, und nur mit gültiger Gerätekopplung; einen Plan darüber zeigt es nur, wenn ihn die Verwaltung für genau diesen Standort ausdrücklich auswählt.
 
