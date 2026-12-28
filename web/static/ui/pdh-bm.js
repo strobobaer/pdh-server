@@ -3,7 +3,7 @@
    einer Kachel legt 1 in den Korb, „–/+“ ändern die Menge, der Korb zählt mit, das Suchfeld filtert (Scanner:
    Enter wählt den einzigen Treffer), die Ausgabestelle wird je Gerät vorbelegt (nie von selbst gewählt), die
    Bestätigung springt nach 8 Sekunden zurück, Esc (außerhalb von Feldern) geht einen Schritt zurück,
-   angekreuzte Abholungen stehen in der Zusammenfassung. */
+   angekreuzte Abholungen stehen in der Zusammenfassung, die Anlage lässt sich auf dem Lageplan antippen. */
 (function () {
   'use strict';
   var root = document.getElementById('bmk');
@@ -32,6 +32,44 @@
     sel.addEventListener('change', function () {
       try { localStorage.setItem(KEY, sel.value); } catch (e) { /* egal */ }
     });
+  }
+
+  // Anlage auf dem Lageplan antippen (pdh-siteplan.js, nur neuer Rahmen): wählbar ist genau, was das Auswahlfeld anbietet.
+  // Der Knopf kommt erst, wenn es Pläne gibt; ohne sie bleibt das Auswahlfeld allein.
+  var planBtn = root.querySelector('[data-bmk-plan]');
+  if (planBtn) {
+    var get = function (url) {
+      return fetch(url, { credentials: 'same-origin', pdhQuiet: true }).then(function (r) {
+        if (!r.ok) throw new Error(String(r.status));
+        return r.json();
+      });
+    };
+    var planBox = document.querySelector('[data-bmk-plan-box]');
+    // pdh-siteplan.js steht hinter diesem Skript: erst danach nachsehen
+    var planReady = function () {
+      if (!planBox || !planBox.showModal || typeof window.pdhSitePlan !== 'function') return;
+      get('/lageplan/daten').then(function (d) {
+        if (window.pdhSitePlanReady(d.plans, d.root)) { planBtn.hidden = false; planBtn.pdhPlans = d; }
+      }).catch(function () { /* ohne Lageplan bleibt das Auswahlfeld */ });
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', planReady); else planReady();
+    planBtn.addEventListener('click', function () {
+      var pick = planBtn.closest('form').querySelector('select[name="anlage"]'), d = planBtn.pdhPlans;
+      var can = {};
+      Array.prototype.forEach.call(pick.options, function (o) { if (o.value) can[o.value] = true; });
+      planBtn.disabled = true;
+      get('/api/v1/infrastructure/tree').then(function (t) {
+        planBtn.disabled = false;
+        planBox.showModal(); // zuerst: die Fingerfläche misst beim Zeichnen
+        window.pdhSitePlan(planBox.querySelector('[data-bmk-plan-view]'), t.data || [], d.plans, function (n) {
+          planBox.close();
+          pick.value = n.id;
+          pick.dispatchEvent(new Event('change', { bubbles: true }));
+          pick.focus();
+        }, function (n) { return !!can[n.id]; }, pick.value, { touch: true, root: d.root, start: d.start, top: d.top });
+      }).catch(function () { planBtn.disabled = false; planBtn.hidden = true; pick.focus(); });
+    });
+    planBox.querySelector('[data-bmk-plan-close]').addEventListener('click', function () { planBox.close(); });
   }
 
   var form = root.querySelector('[data-bmk-form]');

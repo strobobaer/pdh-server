@@ -679,13 +679,18 @@ function infraPickerSavedMode(){try{const m=localStorage.getItem('pdh.infraPicke
 // Ohne ihn gilt eine gemerkte Wahl „plan“ als Baum (infraPickerPlanOn).
 async function infraPickerLoadPlans(root){
   if(typeof window.pdhSitePlan!=='function' || root.hasAttribute('data-infra-noplan')) return;
-  let plans=null;
+  let d=null;
   try{
     const res=await fetch('/lageplan/daten',{pdhQuiet:true, credentials:'same-origin'});
-    if(res.ok) plans=(await res.json()).plans;
-  }catch(e){ plans=null; }
-  if(!window.pdhSitePlanReady(plans)) return;
+    if(res.ok) d=await res.json();
+  }catch(e){ d=null; }
+  const plans=d && d.plans;
+  if(!window.pdhSitePlanReady(plans, d && d.root)) return;
   root.__infraPlans=plans;
+  // am Terminal (terminal_siteplan.go): Fingerfläche, nur die Anlage des Terminals; beginnt auf Wunsch mit dem Plan,
+  // solange an diesem Gerät niemand eine andere Ansicht gewählt hat
+  root.__infraSite=d.root ? {touch:true, root:d.root, start:d.start, top:d.top} : null;
+  if(d.root && d.first){ let own=null; try{ own=localStorage.getItem('pdh.infraPickerMode'); }catch(e){} if(!own) root.__infraMode='plan'; }
   const group=root.querySelector('.infra-picker-mode');
   if(group && !group.querySelector('[data-infra-mode="plan"]')){
     const b=document.createElement('button');
@@ -736,7 +741,7 @@ function infraPickerRender(root){
   const compact=root.closest?.('[data-infra-compact].is-open');
   if(plan && box){
     const types=(root.dataset.infraTypes||'').split(/\s+/).filter(Boolean);
-    window.pdhSitePlan(box, infraPickerPrune(root, root.__infraTree), root.__infraPlans, n=>infraPickerPick(root, n.id, n.name), types, root.__infraFocus||'');
+    window.pdhSitePlan(box, infraPickerPrune(root, root.__infraTree), root.__infraPlans, n=>infraPickerPick(root, n.id, n.name), types, root.__infraFocus||'', root.__infraSite);
   }else renderInfraPicker(root, q ? filterInfraTree(infraView(root), q) : infraView(root));
   if(compact) placeInfraCompact(compact);
 }

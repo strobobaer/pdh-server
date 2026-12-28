@@ -321,6 +321,7 @@
     {{range $k.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
     {{range $k.DueHidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
     <label>{{t "Anlage"}} <select class="form-input bmk-in" name="anlage"><option value="">–</option>{{range .Anlagen}}<option value="{{.Value}}"{{if eq .Value $k.Anlage}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    {{if .NewFrame}}<button class="btn bmk-btn" type="button" data-bmk-plan hidden><i class="ti ti-map-2" aria-hidden="true"></i> {{t "Auf dem Lageplan wählen"}}</button>{{end}}
     <label>{{t "oder Kostenstelle"}} <select class="form-input bmk-in" name="kst"><option value="">–</option>{{range .CostCenters}}<option value="{{.Value}}"{{if eq .Value $k.Kst}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
     <button class="btn bmk-btn" type="submit"><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Kostenstelle übernehmen"}}</button>
   </form>
@@ -364,6 +365,8 @@
   </div>
   {{end}}
 </div>
+{{if and .NewFrame (eq .K.Step "3")}}<link rel="stylesheet" href="{{uiURL "pdh-siteplan-touch.css"}}">
+<dialog class="spt-dialog" data-bmk-plan-box aria-label="{{t "Lageplan"}}"><div data-bmk-plan-view></div><button class="btn bmk-btn" type="button" data-bmk-plan-close>{{t "Abbrechen"}}</button></dialog>{{end}}
 <script src="{{uiURL "pdh-bm.js"}}"></script>
 {{end}}
 {{define "bm-person"}}
