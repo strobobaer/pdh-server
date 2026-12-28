@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"pdh/internal/core/readings"
 	"pdh/internal/modules/maintenance"
@@ -302,5 +303,106 @@ func TestEquipmentCaptureWidget(t *testing.T) {
 	}
 	if got, _ := names(none); got != "" {
 		t.Errorf("Widget ohne Recht: %q", got)
+	}
+}
+
+// Eine Seite hat mehrere Formulare mit derselben Einmal-Kennung: jedes speichert, nur dasselbe Absenden nicht zweimal.
+func TestEquipmentCaptureOncePerForm(t *testing.T) {
+	e := newECEnv(t)
+	car2, _ := e.asset("EC-Zweitwagen ", "vehicle", e.hall, "")
+	captureFields(e.atEnv, car2)
+	uid := e.newFrameUser("eco", "equipment.view@"+e.dA, "infrastructure.view", "infrastructure.readings@"+e.dA, ecArea)
+	e.warm()
+	e.inRepoRoot()
+	once, now := newBookOnce(), time.Now().In(workLocation).Format("2006-01-02T15:04")
+	send := func(want string, kv ...string) {
+		t.Helper()
+		w := e.save(uid, append([]string{"once", once, "at", now, "at0", now}, kv...)...)
+		if w.Code != http.StatusSeeOther || !strings.HasSuffix(w.Header().Get("Location"), "ok="+want) {
+			t.Errorf("%v: %d %q statt %q", kv, w.Code, w.Header().Get("Location"), want)
+		}
+	}
+	tank := []string{"geraet", e.car, "what", "tank", "liters", "40"}
+	send("tank", tank...)
+	send("doppelt", tank...)
+	send("wert", "geraet", e.car, "what", "wert", "field", e.km, "value", "1000")
+	send("wert", "geraet", e.car, "what", "wert", "field", e.hours, "value", "1000")
+	send("wert", "geraet", e.car, "what", "wert", "field", e.km, "value", "1001")
+	send("wert", "geraet", car2, "what", "wert", "field", e.km, "value", "1001")
+	send("doppelt", "geraet", e.car, "what", "wert", "field", e.km, "value", "1001")
+	if a, b, c, d := e.values(e.car, e.tank), e.values(e.car, e.km), e.values(e.car, e.hours), e.values(car2, e.km); a != 1 || b != 2 || c != 1 || d != 1 {
+		t.Errorf("Werte: %d %d %d %d", a, b, c, d)
+	}
+	// Rückfrage bestätigt: das ursprüngliche Formular (Zurück-Taste) speichert danach nicht noch einmal
+	low := []string{"geraet", e.car, "what", "wert", "field", e.km, "value", "5"}
+	if w := e.save(uid, append([]string{"once", once, "at", now, "at0", now}, low...)...); w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("Rückfrage: %d", w.Code)
+	}
+	if w := e.save(uid, append([]string{"once", once, "at", "", "reset", "1", "note", "neu"}, low...)...); w.Code != http.StatusSeeOther {
+		t.Fatalf("bestätigt: %d %s", w.Code, w.Body)
+	}
+	send("doppelt", low...)
+	if w := e.get(uid, equipmentCaptureURL+"?geraet="+e.car); w.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("Cache-Control: %q", w.Header().Get("Cache-Control"))
+	}
+}
+
+func TestEquipmentCaptureTime(t *testing.T) {
+	e := newECEnv(t)
+	uid := e.newFrameUser("ect", "equipment.view@"+e.dA, "infrastructure.view", "infrastructure.readings@"+e.dA, ecArea)
+	e.warm()
+	e.inRepoRoot()
+	stamp := func(d time.Duration) string { return time.Now().Add(d).In(workLocation).Format("2006-01-02T15:04") }
+	early, page := stamp(-26*time.Hour), stamp(-2*time.Hour)
+
+	// Fehler: Eingaben samt eigenem Zeitpunkt bleiben stehen
+	w := e.save(uid, "geraet", e.car, "once", newBookOnce(), "field", e.km, "value", "abc", "note", "EC-Notiz", "at", early, "at0", page)
+	captureText(t, "Einzelwert nach Fehler", w.Body.String(), []string{`name="at" class="form-input" value="` + early + `"`, "EC-Notiz", `value="abc"`}, nil)
+	w = e.save(uid, "geraet", e.car, "once", newBookOnce(), "what", "tank", "liters", "0", "at", early, "at0", page)
+	captureText(t, "Tankung nach Fehler", w.Body.String(), []string{`name="at" class="form-input" value="` + early + `"`}, nil)
+	// eigener Zeitpunkt wird gespeichert
+	if w := e.save(uid, "geraet", e.car, "once", newBookOnce(), "field", e.km, "value", "100", "at", early, "at0", page); w.Code != http.StatusSeeOther {
+		t.Fatalf("früherer Zeitpunkt: %d", w.Code)
+	}
+	if n := e.count(`SELECT COUNT(*) FROM asset_readings WHERE infrastructure_id = $1::uuid AND measured_at < now() - interval '25 hours'`, e.car); n != 1 {
+		t.Errorf("früherer Zeitpunkt nicht übernommen: %d", n)
+	}
+	// Seite lange offen: unveränderte Vorbelegung zählt als jetzt
+	if w := e.save(uid, "geraet", e.car, "once", newBookOnce(), "field", e.km, "value", "150", "at", page, "at0", page); w.Code != http.StatusSeeOther {
+		t.Fatalf("alte Vorbelegung: %d", w.Code)
+	}
+	// Tankung gleich nach einem Einzelwert (auch in derselben Minute)
+	if w := e.save(uid, "geraet", e.car, "once", newBookOnce(), "what", "tank", "liters", "20", "km", "151", "at", stamp(0), "at0", stamp(0)); w.Code != http.StatusSeeOther {
+		t.Fatalf("Tankung nach Einzelwert: %d %s", w.Code, w.Body)
+	}
+	if n := e.count(`SELECT COUNT(*) FROM asset_readings WHERE infrastructure_id = $1::uuid AND measured_at > now() - interval '2 minutes'`, e.car); n != 3 {
+		t.Errorf("Werte von jetzt: %d", n)
+	}
+	// nur übliche Dezimalzahlen
+	for _, v := range []string{"1e300", "0x1p10", "1_000", "9999999999999999"} {
+		if w := e.save(uid, "geraet", e.car, "once", newBookOnce(), "field", e.km, "value", v, "confirm", "1"); w.Code != http.StatusUnprocessableEntity {
+			t.Errorf("Wert %s: %d", v, w.Code)
+		}
+		if w := e.save(uid, "geraet", e.car, "once", newBookOnce(), "what", "tank", "liters", v); w.Code != http.StatusUnprocessableEntity {
+			t.Errorf("Liter %s: %d", v, w.Code)
+		}
+	}
+	if n := e.values(e.car, e.km); n != 3 {
+		t.Errorf("Zählerstände: %d", n)
+	}
+}
+
+// Bildschirm und Druck zeigen höchstens equipmentReadingsLimit Zeilen und nennen die Gesamtzahl.
+func TestEquipmentReadingsLimitHint(t *testing.T) {
+	e := newECEnv(t)
+	uid := e.newFrameUser("ecm", "equipment.view@"+e.dA, "infrastructure.view", ecArea)
+	e.warm()
+	e.inRepoRoot()
+	e.exec(`INSERT INTO asset_readings (infrastructure_id, field_id, value, value_num, unit, measured_at, source)
+		SELECT $1::uuid, $2::uuid, '5', 5, 'km', now() - make_interval(secs => g), 'manual' FROM generate_series(1, 1003) g`, e.car, e.km)
+	body := e.get(uid, equipmentReadingsURL).Body.String()
+	captureText(t, "Hinweis", body, []string{"Gezeigt und gedruckt werden nur die neuesten 1000 von 1003 Werten."}, nil)
+	if i := strings.Index(body, "Gezeigt und gedruckt"); i > 0 && strings.Contains(body[strings.LastIndex(body[:i], "<div"):i], "lb-noprint") {
+		t.Error("Hinweis fehlt im Druck")
 	}
 }

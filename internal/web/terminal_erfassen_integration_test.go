@@ -68,20 +68,26 @@ func TestTerminalErfassen(t *testing.T) {
 	// nur mit Karte: ohne Anmeldung nichts
 	e.must(v.h.saveTerminalVorgaengeModus(e.ctx, v.term, vorgModusNurKarte, v.term))
 	captureText(t, "nur Karte", get("").Body.String(), []string{"Bitte mit der Karte anmelden"}, []string{carName})
-	if w := post("geraet", car, "once", newBookOnce(), "field", km, "value", "10"); w.Code != http.StatusForbidden || n(car, km) != 0 {
+	w := post("geraet", car, "person", card, "once", newBookOnce(), "field", km, "value", "10")
+	if w.Code != http.StatusForbidden || n(car, km) != 0 {
 		t.Errorf("ohne Karte gespeichert: %d", w.Code)
 	}
+	captureText(t, "Anmeldung abgelaufen", w.Body.String(), []string{"Es ist nichts gespeichert", "Zurück", `data-mode="erfassen"`, `data-erf-card=""`}, []string{carName})
 
 	// mit Karte zählen die Rechte der Person; sie steht am Wert
 	v.pdhEnv.card(card)
 	captureText(t, "mit Karte", get("").Body.String(), []string{carName, parkedName}, []string{foreignName, otherName})
-	captureText(t, "Formular", get("?geraet="+car).Body.String(), []string{`name="liters"`, `name="person" value="` + card + `"`}, nil)
+	captureText(t, "Formular", get("?geraet="+car).Body.String(), []string{`name="liters"`, `name="person" value="` + card + `"`, `data-card-in="1"`, `data-erf-card="`}, []string{`data-erf-card=""`})
 	for _, id := range []string{foreign, other} {
 		if w := get("?geraet=" + id); w.Code != http.StatusNotFound {
 			t.Errorf("fremdes Gerät: %d", w.Code)
+		} else {
+			captureText(t, "fremdes Gerät", w.Body.String(), []string{"Gerät nicht gefunden", "Zurück", carName}, []string{foreignName, otherName})
 		}
 		if w := post("geraet", id, "person", card, "once", newBookOnce(), "field", km, "value", "10"); w.Code != http.StatusNotFound || n(id, km) != 0 {
 			t.Errorf("Speichern am fremden Gerät: %d", w.Code)
+		} else {
+			captureText(t, "Speichern am fremden Gerät", w.Body.String(), []string{"Es ist nichts gespeichert", "Zurück"}, []string{foreignName, otherName})
 		}
 	}
 	form := []string{"geraet", car, "person", card, "once", newBookOnce(), "what", "tank", "liters", "20", "km", "500"}
@@ -96,7 +102,7 @@ func TestTerminalErfassen(t *testing.T) {
 	}
 	// Zählerregeln wie am PC: kleiner fragt nach, Tausch mit Grund
 	once := newBookOnce()
-	w := post("geraet", car, "person", card, "once", once, "field", km, "value", "100")
+	w = post("geraet", car, "person", card, "once", once, "field", km, "value", "100")
 	captureText(t, "kleiner", w.Body.String(), []string{`name="reset" value="1"`}, nil)
 	if w.Code != http.StatusUnprocessableEntity || n(car, km) != 1 {
 		t.Errorf("kleinerer Stand: %d", w.Code)
@@ -119,6 +125,13 @@ func TestTerminalErfassen(t *testing.T) {
 		t.Errorf("ohne Recht gespeichert: %d", w.Code)
 	}
 	e.grant(v.term, "infrastructure.readings", v.dept, true)
+	e.warm()
+	// Eintragen ohne Ansehen reicht nicht – wie mit Karte
+	captureText(t, "Terminal ohne Leserecht", get("").Body.String(), []string{"Kein Gerät mit Messwerten"}, []string{carName})
+	if w := post("geraet", car, "once", newBookOnce(), "field", km, "value", "110"); w.Code != http.StatusNotFound || n(car, km) != 2 {
+		t.Errorf("ohne Leserecht gespeichert: %d", w.Code)
+	}
+	e.grant(v.term, "infrastructure.view", v.dept, true)
 	e.warm()
 	captureText(t, "ohne Karte", get("").Body.String(), []string{carName, parkedName}, []string{foreignName, otherName})
 	if w := post("geraet", car, "once", newBookOnce(), "field", km, "value", "110"); w.Code != http.StatusSeeOther {

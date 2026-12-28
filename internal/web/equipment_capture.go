@@ -2,12 +2,13 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/url"
 	"sort"
 	"strings"
-	"time"
 
 	"pdh/internal/core/readings"
 )
@@ -121,7 +122,9 @@ type captureField struct {
 	Last, LastAt string
 	Counter      bool
 	CanAdd       bool   // Recht „+“ am Auswahlfeld (fieldsets.options)
+	At           string // Zeitpunkt: Vorbelegung oder Eingabe
 	Draft, Note  string // Eingaben nach einem Fehler
+	Reset        bool
 }
 
 // Opts: Auswahlwerte für den Baustein „select-add“.
@@ -146,7 +149,7 @@ type captureForm struct {
 
 // captureFormFor: Formulare mit den letzten Werten und einer frischen Einmal-Kennung.
 func (h *Handler) captureFormFor(ctx context.Context, d captureDevice) (*captureForm, error) {
-	f := &captureForm{Device: d, Once: newBookOnce(), Now: time.Now().Format("2006-01-02T15:04")}
+	f := &captureForm{Device: d, Once: newBookOnce(), Now: captureNow()}
 	cfgs, err := readings.Configs(ctx, h.db, d.ID, false)
 	if err != nil {
 		return nil, err
@@ -157,13 +160,13 @@ func (h *Handler) captureFormFor(ctx context.Context, d captureDevice) (*capture
 		if fs.Tank != nil && c.FieldID == fs.Tank.FieldID {
 			continue
 		}
-		x := captureField{Config: c, Counter: c.Kind == readings.KindCounter}
+		x := captureField{Config: c, Counter: c.Kind == readings.KindCounter, At: f.Now}
 		last, err := readings.Last(ctx, h.db, d.ID, c.FieldID, "")
 		if err != nil {
 			return nil, err
 		}
 		if last != nil {
-			x.Last, x.LastAt = readingValue(*last), last.MeasuredAt.In(time.Local).Format("02.01.2006 15:04")
+			x.Last, x.LastAt = readingValue(*last), last.MeasuredAt.In(workLocation).Format("02.01.2006 15:04")
 		}
 		f.Fields = append(f.Fields, x)
 	}
@@ -179,6 +182,15 @@ var captureNotices = map[string]string{
 
 const captureStale = "Die Seite ist veraltet. Bitte neu laden."
 
+// captureOnceKey: die Kennung gilt für die ganze Seite mit mehreren Formularen. Erst zusammen mit Gerät, Formular,
+// Messgröße, Werten und Zeitpunkt bezeichnet sie einen Eintrag: dasselbe zweimal abgesendet speichert einmal, ein
+// anderes Formular derselben Seite speichert immer. Bestätigungen und Vermerke zählen nicht mit, sonst speicherte
+// das ursprüngliche Formular nach einer bestätigten Rückfrage noch einmal.
+func captureOnceKey(once, device string, values ...string) string {
+	sum := sha256.Sum256([]byte(strings.ToLower(device) + "\x00" + strings.Join(values, "\x00")))
+	return once + ":" + hex.EncodeToString(sum[:])
+}
+
 // captureSave trägt die Eingabe des Formulars ein: Tankung (what=tank) oder Einzelwert. ok ist der Schlüssel des
 // Hinweises ("" = nicht gespeichert, f zeigt Rückfrage oder Fehler). onceUser bindet die Einmal-Kennung an Person
 // bzw. Terminal; derselbe Absendevorgang speichert nur einmal. Rechte hat der Aufrufer geprüft.
@@ -189,24 +201,29 @@ func (h *Handler) captureSave(r *http.Request, f *captureForm, by, onceUser, pat
 		return ""
 	}
 	f.Once = once // Rückfrage und Fehler behalten die Kennung: gespeichert ist noch nichts
-	claim := captureClaim(pageOnceClaimTx(captureOnceKind, path, onceUser, once))
+	claim := func(values ...string) captureClaim {
+		return pageOnceClaimTx(captureOnceKind, path, onceUser, captureOnceKey(once, f.Device.ID, values...))
+	}
 	var err error
 	if r.FormValue("what") == "tank" {
 		in := fuelInputOf(r)
-		_, f.FuelConfirm, err = h.saveFuel(r.Context(), f.Device.ID, by, in, claim)
+		_, f.FuelConfirm, err = h.saveFuel(r.Context(), f.Device.ID, by, in, claim("tank", in.Liters, in.Km, in.Hours, in.At))
 		if err == nil && f.FuelConfirm == nil {
 			return "tank"
 		}
 		f.Fuel.fill(in.fuelDraft)
 	} else {
 		in := readingInputOf(r)
-		f.Confirm, err = h.saveReading(r.Context(), f.Device.ID, by, in, claim)
+		f.Confirm, err = h.saveReading(r.Context(), f.Device.ID, by, in, claim("wert", strings.ToLower(in.Field), in.Value, in.At))
 		if err == nil && f.Confirm == nil {
 			return "wert"
 		}
 		for i := range f.Fields {
 			if strings.EqualFold(f.Fields[i].FieldID, in.Field) {
-				f.Fields[i].Draft, f.Fields[i].Note = in.Value, in.Note
+				f.Fields[i].Draft, f.Fields[i].Note, f.Fields[i].Reset = in.Value, in.Note, in.Reset
+				if in.At != "" {
+					f.Fields[i].At = in.At
+				}
 			}
 		}
 	}
@@ -296,6 +313,7 @@ func (h *Handler) renderEquipmentCapture(w http.ResponseWriter, d *equipmentCapt
 		areaGate(d.Lang, ribbonItem{Key: "eq-new", Label: l("Neues Gerät"), Icon: "ti-plus", Href: "/infrastructure?new=1"},
 			areaAct(d.Lang, d.CanEditInfra, "Anlagen bearbeiten"))}
 	attachAreaBand(&d.BaseData, "equipment-capture", tplAktion, areaStd{None: true}, ribbonGroup{Label: l("Erfassen"), Items: items})
+	w.Header().Set("Cache-Control", "no-store") // die Zurück-Taste zeigt nie eine Seite mit verbrauchter Kennung
 	if status != http.StatusOK {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(status)

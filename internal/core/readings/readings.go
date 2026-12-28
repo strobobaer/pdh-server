@@ -213,6 +213,28 @@ func ParseNumber(s string) (float64, bool) {
 	return n, true
 }
 
+// typedMax: größter Betrag einer von Hand eingetippten Zahl.
+const typedMax = 1e12
+
+var typedRe = regexp.MustCompile(`^[+-]?[\d.,]*\d[\d.,]*$`)
+
+// typedNumber: Handeingaben sind Ziffern mit Komma oder Punkt – kein „1e300“, „0x10“ oder „1_000“, das
+// ParseNumber aus Quellen und Dateien annimmt.
+func typedNumber(c Config, raw string) error {
+	s := compact(raw)
+	if !c.Numeric() || s == "" {
+		return nil
+	}
+	n, ok := ParseNumber(s)
+	if !ok || !typedRe.MatchString(s) {
+		return inputf("%s: %s", c.Name, NumberError(s))
+	}
+	if math.Abs(n) > typedMax {
+		return inputf("%s: Die Zahl ist zu groß.", c.Name)
+	}
+	return nil
+}
+
 // configSQL: alle Messgrößen, deren Feldsatz an der Anlage $1 gilt (zugewiesen oder automatisch).
 const configSQL = `SELECT i.id::text, i.name, f.id::text, f.name, fs.name, f.field_type, f.unit,
 		COALESCE((SELECT string_agg(o.value, E'\n' ORDER BY o.sort_order, lower(o.value)) FROM field_options o WHERE o.field_id = f.id AND o.active), ''),
@@ -429,6 +451,13 @@ func Recent(ctx context.Context, q Querier, infraIDs []string, from, to time.Tim
 		ORDER BY r.measured_at DESC, r.entered_at DESC, r.id LIMIT $4`, infraIDs, from, to, limit)
 }
 
+// CountRecent: Anzahl der Einträge, die Recent ohne Obergrenze lieferte.
+func CountRecent(ctx context.Context, q Querier, infraIDs []string, from, to time.Time) (n int, err error) {
+	err = q.QueryRow(ctx, `SELECT COUNT(*) FROM asset_readings WHERE infrastructure_id = ANY($1::uuid[]) AND measured_at >= $2 AND measured_at < $3`,
+		infraIDs, from, to).Scan(&n)
+	return n, err
+}
+
 // WithMeasures: welche der Anlagen haben mindestens eine eingeschaltete Messgröße?
 func WithMeasures(ctx context.Context, q Querier, infraIDs []string) (map[string]bool, error) {
 	rows, err := q.Query(ctx, `SELECT DISTINCT i.id::text`+configFrom+`
@@ -515,6 +544,8 @@ type Entry struct {
 	ConfirmPlausible        bool // unplausibler Wert bestätigt („Wert stimmt“, der Grund steht in Note)
 	// PlausMarkOnly: Unplausibles nur kennzeichnen, nie nachfragen (Werte aus Quellen, Dateien, Formularen ohne Rückfrage).
 	PlausMarkOnly bool
+	// Typed: von Hand ins Formular getippt – nur übliche Dezimalzahlen bis typedMax (typedNumber).
+	Typed bool
 	// Config: schon geladene Messgröße (nur für viele Werte hintereinander, etwa aus einer Datei); leer = Write lädt sie.
 	Config *Config
 }
@@ -616,6 +647,11 @@ func Write(ctx context.Context, tx pgx.Tx, e Entry) (string, error) {
 		c = *e.Config
 	} else if c, err = Get(ctx, tx, e.InfraID, e.FieldID); err != nil {
 		return "", err
+	}
+	if e.Typed {
+		if err := typedNumber(c, e.Value); err != nil {
+			return "", err
+		}
 	}
 	value, num, err := normalize(c, e.Value)
 	if err != nil {

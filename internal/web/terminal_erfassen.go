@@ -12,7 +12,7 @@ import (
 //   - Geräte: Geräte, Fahrzeuge und Gebäude mit Messgröße im Anlagenbaum des Terminals oder mit Standort darin.
 //   - Mit Karte zählt die Person: ihre Rechte an der Anlage, sie steht am Wert.
 //   - Ohne Karte gilt die Regel vom Materialbuchen: nur in der Betriebsart „ohne Karte“ und nur mit dem Recht des
-//     Terminal-Benutzers in der Abteilung des Geräts.
+//     Terminal-Benutzers in der Abteilung des Geräts (ansehen und eintragen, wie bei einer Person).
 // Gespeichert wird über captureSave wie auf der Seite „Erfassen“ (equipment_capture.go, readings_capture.go).
 
 const terminalErfURL = "/terminal/erfassen"
@@ -21,6 +21,7 @@ const terminalErfURL = "/terminal/erfassen"
 type terminalErfPage struct {
 	Person   string // angemeldete Person ("" = ohne Karte)
 	PersonID string // für das verborgene Feld „person“: wechselt die Anmeldung, wird nichts gespeichert
+	Known    bool   // Anmeldung gelesen; sonst lädt terminal.js bei einem Kartenwechsel nicht neu (keine Schleife)
 	NeedCard bool   // ohne Karte darf hier nichts eingetragen werden
 	Query    string
 	Total    int
@@ -49,7 +50,8 @@ func (h *Handler) terminalErfActorFor(r *http.Request, uid string) (terminalErfA
 	}
 	if a.Card == nil {
 		return terminalErfActor{r2: r, id: uid, can: func(infraID string) bool {
-			return h.terminalRoleCan(r, uid, permReadings, infraID) || h.terminalRoleCan(r, uid, "infrastructure.edit", infraID)
+			return h.terminalRoleCan(r, uid, "infrastructure.view", infraID) &&
+				(h.terminalRoleCan(r, uid, permReadings, infraID) || h.terminalRoleCan(r, uid, "infrastructure.edit", infraID))
 		}}, true, nil
 	}
 	pr, person, err := h.formTermPerson(r, uid)
@@ -112,7 +114,29 @@ func (h *Handler) terminalErfDevices(r *http.Request, p terminalPage, act termin
 	return out, nil
 }
 
-const terminalErfFailed = "Die Daten konnten nicht geladen werden."
+const (
+	terminalErfFailed   = "Die Daten konnten nicht geladen werden."
+	terminalErfNotSaved = " Es ist nichts gespeichert."
+	terminalErfChanged  = "Die Anmeldung am Terminal hat gewechselt." + terminalErfNotSaved + " Bitte neu eintragen."
+)
+
+// terminalErfShow: die Terminalseite auch bei Fehlern – mit Meldung und „Zurück“, nie eine reine Textseite.
+func (h *Handler) terminalErfShow(w http.ResponseWriter, p terminalPage, status int, errText string) {
+	p.Erf.Error = errText
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	h.renderTerminal(w, p)
+}
+
+// pick: Geräteliste mit Suche.
+func (e *terminalErfPage) pick(list []captureDevice, q string) {
+	e.Query, e.Total = strings.TrimSpace(q), len(list)
+	e.Devices = captureSearch(list, e.Query)
+	if len(e.Devices) > captureListLimit {
+		e.Devices, e.More = e.Devices[:captureListLimit], true
+	}
+}
 
 // TerminalErfassenPage: GET /terminal/erfassen[?q=|?geraet=]
 func (h *Handler) TerminalErfassenPage(w http.ResponseWriter, r *http.Request) {
@@ -141,11 +165,11 @@ func (h *Handler) TerminalErfassenPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	p.Erf.Total = len(list)
 	if id := q.Get("geraet"); id != "" {
 		dev, ok := captureFind(list, id)
 		if !ok {
-			http.Error(w, "Gerät nicht gefunden.", http.StatusNotFound)
+			p.Erf.pick(list, "")
+			h.terminalErfShow(w, p, http.StatusNotFound, "Gerät nicht gefunden.")
 			return
 		}
 		if p.Erf.Form, err = h.captureFormFor(r.Context(), dev); err != nil {
@@ -154,16 +178,13 @@ func (h *Handler) TerminalErfassenPage(w http.ResponseWriter, r *http.Request) {
 		}
 		p.Erf.Message = captureNotices[q.Get("ok")]
 	} else {
-		p.Erf.Query = strings.TrimSpace(q.Get("q"))
-		p.Erf.Devices = captureSearch(list, p.Erf.Query)
-		if len(p.Erf.Devices) > captureListLimit {
-			p.Erf.Devices, p.Erf.More = p.Erf.Devices[:captureListLimit], true
-		}
+		p.Erf.pick(list, q.Get("q"))
 	}
 	h.renderTerminal(w, p)
 }
 
 func (e *terminalErfPage) fillActor(a terminalErfActor) {
+	e.Known = true
 	if a.card {
 		e.Person, e.PersonID = a.name, a.id
 	}
@@ -181,40 +202,44 @@ func (h *Handler) TerminalErfassenSave(w http.ResponseWriter, r *http.Request) {
 	act, can, err := h.terminalErfActorFor(r, uid)
 	if err != nil {
 		componentLog("terminal").Error().Err(err).Msg("erfassen: anmeldung lesen")
-		http.Error(w, terminalErfFailed, http.StatusInternalServerError)
+		h.terminalErfShow(w, p, http.StatusInternalServerError, terminalErfFailed+terminalErfNotSaved)
 		return
 	}
+	p.Erf.fillActor(act)
 	if !can {
-		http.Error(w, "Bitte mit der Karte anmelden.", http.StatusForbidden)
+		p.Erf.NeedCard = true
+		h.terminalErfShow(w, p, http.StatusForbidden, "Die Anmeldung ist abgelaufen."+terminalErfNotSaved)
 		return
 	}
+	changed := r.FormValue("person") != p.Erf.PersonID // inzwischen meldete sich jemand an oder ab
 	list, err := h.terminalErfDevices(r, p, act)
 	if err != nil {
 		componentLog("terminal").Error().Err(err).Msg("erfassen: geräte laden")
-		http.Error(w, terminalErfFailed, http.StatusInternalServerError)
+		h.terminalErfShow(w, p, http.StatusInternalServerError, terminalErfFailed+terminalErfNotSaved)
 		return
 	}
 	dev, ok := captureFind(list, r.FormValue("geraet"))
 	if !ok {
-		http.Error(w, "Gerät nicht gefunden.", http.StatusNotFound)
+		text := "Gerät nicht gefunden." + terminalErfNotSaved
+		if changed {
+			text = terminalErfChanged
+		}
+		p.Erf.pick(list, "")
+		h.terminalErfShow(w, p, http.StatusNotFound, text)
 		return
 	}
 	f, err := h.captureFormFor(r.Context(), dev)
 	if err != nil {
 		componentLog("terminal").Error().Err(err).Msg("erfassen: messgrößen laden")
-		http.Error(w, terminalErfFailed, http.StatusInternalServerError)
+		h.terminalErfShow(w, p, http.StatusInternalServerError, terminalErfFailed+terminalErfNotSaved)
 		return
 	}
-	p.Erf.fillActor(act)
 	p.Erf.Form = f
-	if r.FormValue("person") != p.Erf.PersonID { // inzwischen meldete sich jemand an oder ab
-		f.Error = "Die Anmeldung am Terminal hat gewechselt. Es ist nichts gespeichert – bitte neu eintragen."
+	if changed {
+		f.Error = terminalErfChanged
 	} else if done := h.captureSave(r.WithContext(act.r2.Context()), f, act.id, uid, terminalErfURL); done != "" {
 		http.Redirect(w, r, terminalErfURL+"?geraet="+url.QueryEscape(dev.ID)+"&ok="+done, http.StatusSeeOther)
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusUnprocessableEntity)
-	h.renderTerminal(w, p)
+	h.terminalErfShow(w, p, http.StatusUnprocessableEntity, "")
 }

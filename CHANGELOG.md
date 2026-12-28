@@ -22,6 +22,11 @@ im Kapitel „Versionen & Updates“ an.
 ### Geändert
 
 - Setzt jemand einen Messwert ungültig, steht das jetzt mit Wert, Grund und Person im Verlauf der Anlage – auch im Reiter „Messwerte“.
+- Reiter „Messwerte“: Bleibt der Zeitpunkt unverändert, gilt der Moment des Speicherns – auch wenn die Seite schon länger offen ist. Von Hand gehen nur noch übliche Dezimalzahlen, nicht mehr Schreibweisen wie „1e300“.
+
+### Behoben
+
+- Reiter „Messwerte“: Eine Tankung mit Zählerstand wird nicht mehr abgelehnt, wenn in derselben Minute schon ein kleinerer Stand eingetragen wurde.
 
 ### Sicherheit
 

@@ -8053,7 +8053,7 @@
   "Die Messwerte konnten nicht geladen werden.": "Измерените вредности не можеа да се вчитаат.",
   "Die Seite ist veraltet. Bitte neu laden.": "Страницата е застарена. Вчитајте ја повторно.",
   "Die Werte konnten gerade nicht geladen werden.": "Вредностите моментално не можеа да се вчитаат.",
-  "Die neuesten 1000 Werte werden gezeigt. Bitte den Zeitraum verkleinern.": "Се прикажуваат најновите 1000 вредности. Скратете го периодот.",
+  "Gezeigt und gedruckt werden nur die neuesten %d von %d Werten. Für alle Werte bitte den Zeitraum verkleinern oder als CSV ausgeben.": "Се прикажуваат и печатат само најновите %d од %d вредности. За сите вредности скратете го периодот или извезете како CSV.",
   "Dieser Eintrag ist schon gespeichert.": "Овој внес е веќе зачуван.",
   "Eintrag nicht gefunden": "Внесот не е пронајден",
   "Eintrag ungültig gesetzt.": "Внесот е означен како неважечки.",

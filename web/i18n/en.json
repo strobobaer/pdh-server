@@ -8053,7 +8053,7 @@
   "Die Messwerte konnten nicht geladen werden.": "The measured values could not be loaded.",
   "Die Seite ist veraltet. Bitte neu laden.": "This page is out of date. Please reload.",
   "Die Werte konnten gerade nicht geladen werden.": "The values could not be loaded right now.",
-  "Die neuesten 1000 Werte werden gezeigt. Bitte den Zeitraum verkleinern.": "The latest 1000 values are shown. Please shorten the period.",
+  "Gezeigt und gedruckt werden nur die neuesten %d von %d Werten. Für alle Werte bitte den Zeitraum verkleinern oder als CSV ausgeben.": "Only the latest %d of %d values are shown and printed. For all values, please shorten the period or export as CSV.",
   "Dieser Eintrag ist schon gespeichert.": "This entry is already saved.",
   "Eintrag nicht gefunden": "Entry not found",
   "Eintrag ungültig gesetzt.": "Entry marked as invalid.",

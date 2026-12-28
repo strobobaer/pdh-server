@@ -8053,7 +8053,7 @@
   "Die Messwerte konnten nicht geladen werden.": "Valorile măsurate nu au putut fi încărcate.",
   "Die Seite ist veraltet. Bitte neu laden.": "Pagina este învechită. Reîncărcați-o.",
   "Die Werte konnten gerade nicht geladen werden.": "Valorile nu au putut fi încărcate acum.",
-  "Die neuesten 1000 Werte werden gezeigt. Bitte den Zeitraum verkleinern.": "Sunt afișate cele mai noi 1000 de valori. Reduceți perioada.",
+  "Gezeigt und gedruckt werden nur die neuesten %d von %d Werten. Für alle Werte bitte den Zeitraum verkleinern oder als CSV ausgeben.": "Sunt afișate și tipărite doar cele mai noi %d din %d valori. Pentru toate valorile, scurtați perioada sau exportați ca CSV.",
   "Dieser Eintrag ist schon gespeichert.": "Această înregistrare este deja salvată.",
   "Eintrag nicht gefunden": "Înregistrarea nu a fost găsită",
   "Eintrag ungültig gesetzt.": "Înregistrarea a fost marcată ca nevalidă.",

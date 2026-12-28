@@ -467,7 +467,7 @@ body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.
 /* tw: Ende */
 </style>
 </head>
-<body{{if or .DeviceSession .Test}} class="{{if .DeviceSession}}has-gear{{else}}is-test-view{{end}}"{{end}}{{if .Test}} data-test="1"{{end}}{{if .LocalPortAttr}} data-local-port="{{.LocalPortAttr}}"{{end}}{{if .Fn.Vorgaenge}} data-vorgaenge="1"{{end}}{{if .Bar.Show}} data-vbar="1"{{end}}{{if .SetupCard}} data-card-in="1"{{end}} data-mode="{{.Mode}}"{{if .SaverSlides}} data-saver-slides="1"{{end}} data-idle="{{.Idle}}"{{if .SettingsEvents}} data-settings-events="1"{{end}}{{if .CardEvents}} data-card-events="1" data-card-notify="{{.CardNotify}}"{{if ne .Mode "schoner"}} data-manual-login="{{.ManualLogin}}" data-password-button="{{if .PasswordButton}}1{{else}}0{{end}}"{{end}}{{end}}>
+<body{{if or .DeviceSession .Test}} class="{{if .DeviceSession}}has-gear{{else}}is-test-view{{end}}"{{end}}{{if .Test}} data-test="1"{{end}}{{if .LocalPortAttr}} data-local-port="{{.LocalPortAttr}}"{{end}}{{if .Fn.Vorgaenge}} data-vorgaenge="1"{{end}}{{if .Bar.Show}} data-vbar="1"{{end}}{{if or .SetupCard .Erf.PersonID}} data-card-in="1"{{end}} data-mode="{{.Mode}}"{{if .Erf.Known}} data-erf-card="{{.Erf.Person}}"{{with .Erf.Form}} data-erf-device="{{.Device.ID}}"{{end}}{{end}}{{if .SaverSlides}} data-saver-slides="1"{{end}} data-idle="{{.Idle}}"{{if .SettingsEvents}} data-settings-events="1"{{end}}{{if .CardEvents}} data-card-events="1" data-card-notify="{{.CardNotify}}"{{if ne .Mode "schoner"}} data-manual-login="{{.ManualLogin}}" data-password-button="{{if .PasswordButton}}1{{else}}0{{end}}"{{end}}{{end}}>
 {{if .Test}}{{template "terminal-testbar" (dict "Name" .Test "Screen" true)}}{{end}}
 {{if .DeviceSession}}<a class="t-gear" href="{{.AdminURL}}" aria-label="Terminal-Einstellungen" title="Terminal-Einstellungen"><i class="ti ti-settings" aria-hidden="true"></i></a>{{end}}
 {{if .NoInfra}}
@@ -975,13 +975,14 @@ connect();
 {{else if eq .Mode "erfassen"}}
 <div class="t-head">
   <a class="t-btn" href="{{if .Erf.Form}}/terminal/erfassen{{else}}/terminal/neu{{end}}"><i class="ti ti-arrow-left" aria-hidden="true"></i> Zurück</a>
-  <div class="t-path"><b>{{if .Erf.Form}}{{.Erf.Form.Device.Name}}{{else}}Erfassen{{end}}</b>{{if .Erf.Person}} · {{.Erf.Person}}{{end}}</div>
+  <div class="t-path"><b>{{if .Erf.Form}}{{.Erf.Form.Device.Name}}{{else}}Erfassen{{end}}</b>{{if .Erf.Person}}<span data-erf-hide> · {{.Erf.Person}}</span>{{end}}</div>
   <div class="t-clock" data-clock>&nbsp;</div>
 </div>
 {{if .Erf.NeedCard}}
+{{if .Erf.Error}}<div class="t-rznote bad" role="alert">{{.Erf.Error}}</div>{{end}}
 <div class="t-none"><i class="ti ti-id-badge-2" aria-hidden="true"></i><p>Bitte mit der Karte anmelden</p><small>An diesem Terminal werden Werte nur mit Anmeldung eingetragen.</small></div>
 {{else}}{{$e := .Erf}}
-<div class="t-rz">
+<div class="t-rz" data-erf-hide>
   {{if $e.Message}}<div class="t-rznote" role="status">{{$e.Message}}</div>{{end}}
   {{if $e.Error}}<div class="t-rznote bad" role="alert">{{$e.Error}}</div>{{end}}
   {{if $e.Form}}{{$f := $e.Form}}
@@ -1020,7 +1021,7 @@ connect();
     <h2 class="t-rzh">{{.Name}}</h2>
     <input type="hidden" name="what" value="wert"><input type="hidden" name="geraet" value="{{$f.Device.ID}}"><input type="hidden" name="once" value="{{$f.Once}}"><input type="hidden" name="person" value="{{$e.PersonID}}"><input type="hidden" name="field" value="{{.FieldID}}">
     <div>{{if .Last}}Letzter Wert: <b>{{.Last}}</b> · {{.LastAt}}{{else}}Noch kein Wert erfasst.{{end}}</div>
-    {{if .Choices}}<div class="t-rzgrid">{{$d := .Draft}}{{range .Choices}}<label class="t-opt"><input type="radio" name="value" value="{{.}}" required{{if eq . $d}} checked{{end}}><span>{{.}}</span></label>{{end}}</div>
+    {{if .Choices}}<div class="t-rzgrid" role="radiogroup" aria-label="{{.Name}}">{{$d := .Draft}}{{range .Choices}}<label class="t-opt"><input type="radio" name="value" value="{{.}}" required{{if eq . $d}} checked{{end}}><span>{{.}}</span></label>{{end}}</div>
     {{else}}<label class="t-rzname">Wert{{if .Unit}} ({{.Unit}}){{end}}<input type="text" {{if .Numeric}}inputmode="decimal" {{end}}name="value" value="{{.Draft}}" required></label>{{end}}
     <button type="submit" class="t-btn primary big"><i class="ti ti-check" aria-hidden="true"></i> Wert speichern</button>
   </form>

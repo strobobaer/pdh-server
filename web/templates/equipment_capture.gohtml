@@ -53,7 +53,7 @@
       <div class="form-group"><label class="form-label" for="ec-l">{{t "Getankt (Liter)"}}</label><input id="ec-l" name="liters" class="form-input ec-big" inputmode="decimal" value="{{.Liters}}" required></div>
       {{if .HasKm}}<div class="form-group"><label class="form-label" for="ec-k">{{t "Kilometerstand"}} ({{.KmUnit}})</label><input id="ec-k" name="km" class="form-input ec-big" inputmode="decimal" value="{{.Km}}"></div>{{end}}
       {{if .HasHours}}<div class="form-group"><label class="form-label" for="ec-h">{{t "Betriebsstunden"}} ({{.HoursUnit}})</label><input id="ec-h" name="hours" class="form-input ec-big" inputmode="decimal" value="{{.Hours}}"></div>{{end}}
-      <div class="form-group"><label class="form-label" for="ec-t">{{t "Zeitpunkt"}}</label><input id="ec-t" type="datetime-local" name="at" class="form-input" value="{{.At}}" max="{{$f.Now}}"></div>
+      <div class="form-group"><label class="form-label" for="ec-t">{{t "Zeitpunkt"}}</label><input id="ec-t" type="datetime-local" name="at" class="form-input" value="{{.At}}" max="{{$f.Now}}"><input type="hidden" name="at0" value="{{$f.Now}}"></div>
       <div class="form-group ec-wide"><label class="form-label" for="ec-n">{{t "Vermerk"}}</label><input id="ec-n" name="note" class="form-input" maxlength="500" value="{{.Note}}"></div>
       <div class="ec-wide"><button type="submit" class="btn btn-primary ec-big"><i class="ti ti-check" aria-hidden="true"></i> {{t "Tankung speichern"}}</button></div>
     </form>
@@ -65,12 +65,12 @@
     <div class="ec-meta">{{if .Last}}{{t "Letzter Wert"}}: <strong>{{.Last}}</strong> · {{.LastAt}}{{else}}{{t "Noch kein Wert erfasst."}}{{end}}</div>
     <form class="ec-form" method="post" action="/betriebsmittel/erfassen" autocomplete="off" data-band-action>
       <input type="hidden" name="what" value="wert"><input type="hidden" name="geraet" value="{{$f.Device.ID}}"><input type="hidden" name="once" value="{{$f.Once}}"><input type="hidden" name="field" value="{{.FieldID}}">
-      <div class="form-group"><label class="form-label"{{if not .Choices}} for="ec-v-{{.FieldID}}"{{end}}>{{t "Wert"}}{{if .Unit}} ({{.Unit}}){{end}}</label>
-        {{if .Choices}}{{template "select-add" (dict "ID" .FieldID "CanAdd" .CanAdd "Name" "value" "Required" true "Value" .Draft "Options" .Opts)}}
+      <div class="form-group"><label class="form-label" for="ec-v-{{.FieldID}}">{{t "Wert"}}{{if .Unit}} ({{.Unit}}){{end}}</label>
+        {{if .Choices}}{{template "select-add" (dict "ID" .FieldID "InputID" (printf "ec-v-%s" .FieldID) "CanAdd" .CanAdd "Name" "value" "Required" true "Value" .Draft "Options" .Opts)}}
         {{else}}<input id="ec-v-{{.FieldID}}" name="value" class="form-input" {{if .Numeric}}inputmode="decimal"{{end}} value="{{.Draft}}" required>{{end}}</div>
-      <div class="form-group"><label class="form-label" for="ec-t-{{.FieldID}}">{{t "Zeitpunkt"}}</label><input id="ec-t-{{.FieldID}}" type="datetime-local" name="at" class="form-input" value="{{$f.Now}}" max="{{$f.Now}}"></div>
+      <div class="form-group"><label class="form-label" for="ec-t-{{.FieldID}}">{{t "Zeitpunkt"}}</label><input id="ec-t-{{.FieldID}}" type="datetime-local" name="at" class="form-input" value="{{.At}}" max="{{$f.Now}}"><input type="hidden" name="at0" value="{{$f.Now}}"></div>
       <div class="form-group"><label class="form-label" for="ec-n-{{.FieldID}}">{{t "Vermerk"}}</label><input id="ec-n-{{.FieldID}}" name="note" class="form-input" maxlength="500" value="{{.Note}}"></div>
-      {{if and .Backward .Counter}}<label class="ec-meta ec-wide"><input type="checkbox" name="reset" value="1"> {{t "Zähler wurde getauscht oder zurückgesetzt (Grund im Vermerk)"}}</label>{{end}}
+      {{if and .Backward .Counter}}<label class="ec-meta ec-wide"><input type="checkbox" name="reset" value="1"{{if .Reset}} checked{{end}}> {{t "Zähler wurde getauscht oder zurückgesetzt (Grund im Vermerk)"}}</label>{{end}}
       <div><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Wert speichern"}}</button></div>
     </form>
   </section>

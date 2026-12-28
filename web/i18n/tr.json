@@ -8053,7 +8053,7 @@
   "Die Messwerte konnten nicht geladen werden.": "Ölçüm değerleri yüklenemedi.",
   "Die Seite ist veraltet. Bitte neu laden.": "Sayfa güncel değil. Lütfen yeniden yükleyin.",
   "Die Werte konnten gerade nicht geladen werden.": "Değerler şu anda yüklenemedi.",
-  "Die neuesten 1000 Werte werden gezeigt. Bitte den Zeitraum verkleinern.": "En yeni 1000 değer gösteriliyor. Lütfen dönemi kısaltın.",
+  "Gezeigt und gedruckt werden nur die neuesten %d von %d Werten. Für alle Werte bitte den Zeitraum verkleinern oder als CSV ausgeben.": "Yalnızca en yeni %d değer (toplam %d) gösterilir ve yazdırılır. Tüm değerler için süreyi kısaltın veya CSV olarak dışa aktarın.",
   "Dieser Eintrag ist schon gespeichert.": "Bu kayıt zaten kaydedildi.",
   "Eintrag nicht gefunden": "Kayıt bulunamadı",
   "Eintrag ungültig gesetzt.": "Kayıt geçersiz olarak işaretlendi.",
