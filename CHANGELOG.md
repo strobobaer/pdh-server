@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.490] – 2026-12-28
+
+### Neu
+- ESPPDH: „Aus Vorlage“ legt ein Messgerät Schritt für Schritt an – für Energie, vorhandene Zähler, „Maschine läuft oder steht“ und Stückzahl, samt Zuordnungen und Messstellen.
+- ESPPDH-Vorlagen: Einkaufsliste zum Drucken und Anschlussbild; das Bild erscheint erst, wenn der Hinweis auf elektrische Gefahr bestätigt ist.
+- ESPPDH: Die Karte „Inbetriebnahme“ zeigt am Gerät, welcher Schritt noch fehlt.
+- ESPPDH: Geräte aus einer Vorlage haben eine Ampel mit eigenen Grenzen – am Gerät und an der Anlage.
+- ESPPDH: Je Gerät lässt sich eine Nachricht bei Grenzwert einschalten; ein Ticket entsteht dabei nie von selbst.
+- Dashboard: Widget „Messgeräte“ mit Ampel und letztem Wert, auffällige Geräte zuerst.
+- Zähler und Stückzahl aus einer Vorlage zählen nach einem Neustart des Geräts richtig weiter.
+
 ## [0.82.484] – 2026-12-28
 
 ### Neu

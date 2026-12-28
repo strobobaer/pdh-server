@@ -40,9 +40,9 @@
 .espt-qty{flex:none;min-width:32px;color:var(--muted)}
 .espt-start .ti{font-size:var(--fs-xl);color:var(--muted)}
 .espt-start .is-done .ti{color:var(--ok)}
-.espt-danger{border-color:var(--warn);background:var(--warn-soft)}
+.espt-inner,.espt .card.espt-danger.espt-danger{border:1px solid var(--warn);background:var(--warn-soft)}
 .espt-danger ul{margin:0 0 var(--sp-2) var(--sp-4);padding:0;font-size:var(--fs-md);line-height:1.5}
-.espt-inner{border:1px solid var(--warn);border-radius:var(--r-m);padding:var(--sp-3);margin:var(--sp-2) 0}
+.espt-inner{border-radius:var(--r-m);padding:var(--sp-3);margin:var(--sp-2) 0}
 .espt-inner ul{margin-bottom:0}
 .espt-okline{margin:0;font-weight:600}
 .espt-wire{margin:0 0 0 var(--sp-4);padding:0;font-size:var(--fs-sm);line-height:1.5}

@@ -8460,5 +8460,16 @@
   ". Rot: eine zuständige Person ist an dem Tag abwesend. Gelb: keine Schicht an dem Tag oder niemand zugewiesen.": ". Kırmızı: görevlilerden biri o gün yok. Sarı: o gün vardiya yok veya kimse atanmamış.",
   "– unverändert –": "– değişmedi –",
   "Weitere Zuständige:": "Diğer görevliler:",
-  "Sie bleiben, wenn du die Person wechselst. „niemand“ entfernt alle.": "Kişiyi değiştirdiğinde kalırlar. “kimse” hepsini kaldırır."
+  "Sie bleiben, wenn du die Person wechselst. „niemand“ entfernt alle.": "Kişiyi değiştirdiğinde kalırlar. “kimse” hepsini kaldırır.",
+  "Aus Vorlage": "Şablondan",
+  "Messgerät aus einer Vorlage anlegen": "Şablondan ölçüm cihazı oluştur",
+  "Messgeräte": "Ölçüm cihazları",
+  "Kein Messgerät angelegt.": "Oluşturulmuş ölçüm cihazı yok.",
+  "ESPPDH-Geräte mit Ampel: außerhalb der Grenzen und stumme zuerst, dazu der letzte Wert": "Durum ışıklı ESPPDH cihazları: önce sınır dışındakiler ve yanıt vermeyenler, son değerle birlikte",
+  "in Toleranz": "sınırlar içinde",
+  "außerhalb": "sınır dışı",
+  "meldet sich nicht": "yanıt vermiyor",
+  "verbunden": "bağlı",
+  "nicht verbunden": "bağlı değil",
+  "Messgerät aus Vorlage": "Şablondan ölçüm cihazı"
 }

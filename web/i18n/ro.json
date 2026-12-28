@@ -8460,5 +8460,16 @@
   ". Rot: eine zuständige Person ist an dem Tag abwesend. Gelb: keine Schicht an dem Tag oder niemand zugewiesen.": ". Roșu: o persoană atribuită lipsește în ziua respectivă. Galben: fără tură în ziua respectivă sau nimeni atribuit.",
   "– unverändert –": "– neschimbat –",
   "Weitere Zuständige:": "Alte persoane atribuite:",
-  "Sie bleiben, wenn du die Person wechselst. „niemand“ entfernt alle.": "Ele rămân când schimbi persoana. „nimeni” le elimină pe toate."
+  "Sie bleiben, wenn du die Person wechselst. „niemand“ entfernt alle.": "Ele rămân când schimbi persoana. „nimeni” le elimină pe toate.",
+  "Aus Vorlage": "Din șablon",
+  "Messgerät aus einer Vorlage anlegen": "Creează un aparat de măsură dintr-un șablon",
+  "Messgeräte": "Aparate de măsură",
+  "Kein Messgerät angelegt.": "Niciun aparat de măsură creat.",
+  "ESPPDH-Geräte mit Ampel: außerhalb der Grenzen und stumme zuerst, dazu der letzte Wert": "Aparate ESPPDH cu semafor: întâi cele în afara limitelor și cele care nu răspund, cu ultima valoare",
+  "in Toleranz": "în limite",
+  "außerhalb": "în afara limitelor",
+  "meldet sich nicht": "nu răspunde",
+  "verbunden": "conectat",
+  "nicht verbunden": "neconectat",
+  "Messgerät aus Vorlage": "Aparat de măsură din șablon"
 }

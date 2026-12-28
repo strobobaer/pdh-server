@@ -8460,5 +8460,16 @@
   ". Rot: eine zuständige Person ist an dem Tag abwesend. Gelb: keine Schicht an dem Tag oder niemand zugewiesen.": ". Црвено: задолжено лице е отсутно тој ден. Жолто: нема смена тој ден или никој не е доделен.",
   "– unverändert –": "– непроменето –",
   "Weitere Zuständige:": "Други задолжени лица:",
-  "Sie bleiben, wenn du die Person wechselst. „niemand“ entfernt alle.": "Тие остануваат кога ќе го смениш лицето. „никој“ ги отстранува сите."
+  "Sie bleiben, wenn du die Person wechselst. „niemand“ entfernt alle.": "Тие остануваат кога ќе го смениш лицето. „никој“ ги отстранува сите.",
+  "Aus Vorlage": "Од шаблон",
+  "Messgerät aus einer Vorlage anlegen": "Креирај мерен уред од шаблон",
+  "Messgeräte": "Мерни уреди",
+  "Kein Messgerät angelegt.": "Нема креиран мерен уред.",
+  "ESPPDH-Geräte mit Ampel: außerhalb der Grenzen und stumme zuerst, dazu der letzte Wert": "ESPPDH-уреди со семафор: прво оние надвор од границите и оние што не се јавуваат, со последната вредност",
+  "in Toleranz": "во граници",
+  "außerhalb": "надвор од границите",
+  "meldet sich nicht": "не се јавува",
+  "verbunden": "поврзано",
+  "nicht verbunden": "не е поврзано",
+  "Messgerät aus Vorlage": "Мерен уред од шаблон"
 }

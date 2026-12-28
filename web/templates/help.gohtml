@@ -6361,7 +6361,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li><a href="#hb-esp-env">Umgebung einrichten</a> – einmal je Server.</li>
       <li><a href="#netzwerk">WLAN für Geräte freigeben</a> – einmal je WLAN, auf der Seite Netzwerk.</li>
-      <li><a href="#hb-esp-new">Gerät anlegen</a>.</li>
+      <li><a href="#hb-esp-tpl">Gerät aus einer Vorlage</a> oder <a href="#hb-esp-new">von Hand anlegen</a>.</li>
       <li><a href="#hb-esp-blocks">Bausteine wählen und anschließen</a>.</li>
       <li><a href="#hb-esp-build">Firmware bauen</a>.</li>
       <li><a href="#hb-esp-flash">Firmware aufspielen (flashen)</a> – das erste Mal per USB.</li>
@@ -6416,6 +6416,52 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Ohne Internet</b> bleibt die Version, wie sie ist. Die Karte vermerkt, dass die Prüfung nicht möglich war. Das PDH läuft unverändert.</li>
     <li><b>Am Gerät:</b> Wurde die Firmware mit einer älteren ESPHome-Version gebaut als die, die der Server jetzt hat, zeigt die Seite des Geräts einen Hinweis. Neu bauen und flashen ist möglich, aber nicht nötig – das entscheidest du.</li>
   </ul>
+
+  <h3 id="hb-esp-tpl"><i class="ti ti-template"></i> Messgerät aus einer Vorlage</h3>
+  <p>Eine Vorlage nimmt dir das Auswählen der Bausteine ab. Sie legt das Gerät, die Zuordnungen und die Messstellen in einem Schritt an und zeigt, was du kaufen und wie du es anschließen musst. Es gibt vier Vorlagen: <b>Strom und Energie eines Verbrauchers</b>, <b>Vorhandener Stromzähler</b>, <b>Maschine läuft oder steht</b> und <b>Stückzahl</b>.</p>
+  {{template "hb-fig-esptpl"}}
+  <div class="hb-howto"><b><i class="ti ti-template"></i> So legst du ein Gerät aus einer Vorlage an</b>
+    <ol class="hb-steps">
+      <li><b>ESPPDH</b> öffnen und im Menüband <b>Aus Vorlage</b> drücken. Dafür brauchst du das Recht „ESPPDH-Geräte bearbeiten“ für die Anlage.</li>
+      <li><b>Aufgabe</b> antippen: Was möchtest du messen?</li>
+      <li><b>Gerät</b>: Name, Anlage, WLAN oder Kabel, Broker und Platine wählen. Platinen, die nicht passen, sind grau; der Grund steht dabei.</li>
+      <li><b>Angaben</b>: die wenigen Werte zur Messung eintragen, z. B. Impulse je kWh. Sie stehen am Zähler oder am Sensor. Grenzen für die Ampel kannst du hier gleich mit eintragen oder leer lassen.</li>
+      <li><b>Prüfen</b>: Du siehst alles, was angelegt wird, und die Einkaufsliste (mit <b>Drucken</b>).</li>
+      <li>Den Hinweis <b>„Achtung: elektrische Gefahr“</b> lesen und bestätigen. Erst dann erscheint das Anschlussbild, und erst dann lässt sich das Gerät anlegen. Wer und wann bestätigt hat, steht am Gerät.</li>
+      <li><b>Anlegen</b> drücken. Danach wie gewohnt <a href="#hb-esp-build">Firmware bauen</a> und <a href="#hb-esp-flash">aufspielen</a>. Die Karte <b>Inbetriebnahme</b> zeigt, was noch fehlt.</li>
+      <li>Kommt ein Wert an, mit der Anzeige am Zähler oder mit der Maschine vergleichen und <b>Der Wert ist plausibel</b> drücken.</li>
+    </ol></div>
+  <ul>
+    <li><b>Arbeiten am Schaltschrank oder an 230/400 V</b> darf nur eine Elektrofachkraft ausführen. Der Haken im Assistenten ersetzt sie nicht.</li>
+    <li><b>Fehlende Rechte:</b> Zuordnungen und Messstellen brauchen eigene Rechte an der Anlage. Fehlt dir eines, sagt es die Übersicht. Das Gerät wird trotzdem angelegt; wer das Recht hat, drückt später am Gerät <b>Fehlendes ergänzen</b>.</li>
+    <li><b>Nichts doppelt:</b> Gibt es Zuordnung oder Messstelle schon, nutzt das PDH sie und ändert sie nicht. Klappt ein Teil nicht, wird gar nichts angelegt.</li>
+    <li><b>Passt keine Vorlage,</b> nimm „Neues Gerät“ und wähle die Bausteine selbst.</li>
+  </ul>
+
+  <h3 id="hb-esp-restart"><i class="ti ti-rotate-clockwise"></i> Zähler nach einem Neustart</h3>
+  <p>Impulszähler und Stückzahl beginnen im Gerät nach einem Stromausfall oder Neustart wieder bei 0. Die Vorlage legt deshalb zwei Messstellen an: den <b>Rohstand des Geräts</b> und darüber die Messstelle, mit der du arbeitest. Diese rechnet nur mit dem Zuwachs und zählt nach dem Neustart weiter. Nimm für Auswertungen immer die Messstelle <b>ohne</b> den Zusatz „Rohstand des Geräts“.</p>
+  <ul>
+    <li>Was zwischen dem letzten gesendeten Wert und dem Neustart gezählt wurde, fehlt.</li>
+    <li>Fällt der Neustart in eine Lücke ohne Werte und hat das Gerät danach schon mehr gezählt als vorher, erkennt das PDH ihn nicht und zählt zu wenig – nie zu viel.</li>
+  </ul>
+
+  <h3 id="hb-esp-light"><i class="ti ti-traffic-lights"></i> Ampel und Meldung</h3>
+  <p>Geräte aus einer Vorlage haben eine Ampel. Du siehst sie am Gerät, im Reiter <b>ESPPDH</b> der Anlage und im Widget <b>Messgeräte</b> auf dem Dashboard.</p>
+  <table><thead><tr><th>Anzeige</th><th>Bedeutung</th></tr></thead><tbody>
+    <tr><td>in Toleranz</td><td>Der Wert liegt innerhalb deiner Grenzen.</td></tr>
+    <tr><td>außerhalb</td><td>Der Wert liegt unter „Mindestens“ oder über „Höchstens“.</td></tr>
+    <tr><td>läuft / steht / in Ordnung</td><td>Es kommt ein aktueller Wert, Grenzen sind nicht eingetragen.</td></tr>
+    <tr><td>meldet sich nicht</td><td>Es kam noch kein Wert oder der letzte ist zu alt (siehe <a href="#hb-esp-silent">Wenn sich das Gerät nicht meldet</a>).</td></tr>
+    <tr><td>kein Wert</td><td>Das Gerät sendet, misst aber nichts Gültiges. Prüfe den Anschluss.</td></tr>
+    <tr><td>unbekannt</td><td>Der Broker läuft an diesem Server nicht.</td></tr>
+  </tbody></table>
+  <div class="hb-howto"><b><i class="ti ti-bell"></i> So lässt du dich benachrichtigen</b>
+    <ol class="hb-steps">
+      <li>Das Gerät öffnen, Karte <b>Ampel und Meldung</b>.</li>
+      <li><b>Mindestens</b> und/oder <b>Höchstens</b> eintragen. Bei Zähler und Stückzahl gilt die Menge der letzten Stunde.</li>
+      <li><b>Meldung bei Grenzwert</b> ankreuzen (ab Werk aus) und <b>Grenzen speichern</b> drücken.</li>
+    </ol>
+    <p>Liegt der Wert zwei Minuten lang außerhalb, bekommen die verantwortliche Person der Anlage und wer die Meldung eingeschaltet hat eine Nachricht im PDH – höchstens einmal je Stunde und nur, wenn sie die Werte an der Anlage sehen dürfen. Ein Ticket entsteht nie von selbst.</p></div>
 
   <h3 id="hb-esp-new"><i class="ti ti-plus"></i> Gerät anlegen</h3>
   <div class="hb-howto"><b><i class="ti ti-cpu"></i> So legst du ein Gerät an</b>
