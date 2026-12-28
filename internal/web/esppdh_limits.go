@@ -492,35 +492,58 @@ func (h *Handler) esppdhLimitTick(ctx context.Context, now time.Time) {
 		if !l.Checked {
 			continue
 		}
-		next, sent, outAt := d.Tpl.State, false, d.Tpl.OutAt
+		next, outAt := d.Tpl.State, d.Tpl.OutAt
 		switch {
 		case !l.Out:
 			next, outAt = "", nil
 		case d.Tpl.State == "" || (d.Tpl.State == "out" && outAt == nil):
 			next, outAt = "out", &l.At
 		case d.Tpl.State == "out" && l.At.After(*outAt) && (d.Tpl.SentAt == nil || now.Sub(*d.Tpl.SentAt) >= esppdhLimitRepeat):
-			next, sent = "sent", true
+			if err := h.esppdhLimitSend(ctx, d, l, now); err != nil {
+				lg.Error().Err(err).Str("gerät", d.Slug).Msg("grenze verletzt, meldung nicht gesendet – neuer versuch im nächsten lauf")
+			}
+			continue
 		}
 		if next == d.Tpl.State && outAt == d.Tpl.OutAt {
 			continue
 		}
-		tag, err := h.db.Exec(ctx, `UPDATE esppdh_devices SET limit_state = $2, limit_sent_at = CASE WHEN $4 THEN $5 ELSE limit_sent_at END, limit_out_at = $6
-			WHERE id = $1::uuid AND limit_state = $3 AND limit_notify AND NOT locked`, d.ID, next, d.Tpl.State, sent, now, outAt)
-		if err != nil {
+		if _, err := h.db.Exec(ctx, `UPDATE esppdh_devices SET limit_state = $2, limit_out_at = $4
+			WHERE id = $1::uuid AND limit_state = $3 AND limit_notify AND NOT locked`, d.ID, next, d.Tpl.State, outAt); err != nil {
 			lg.Error().Err(err).Str("gerät", d.Slug).Msg("merker der meldung schreiben")
-			continue
 		}
-		if !sent || tag.RowsAffected() == 0 {
-			continue
-		}
-		to := h.esppdhLimitRecipients(ctx, d)
-		if len(to) == 0 {
-			lg.Warn().Str("gerät", d.Slug).Msg("grenze verletzt, aber niemand darf die meldung bekommen")
-			continue
-		}
-		d.InfraPath = h.infraPaths(ctx, []string{d.InfraID})[d.InfraID]
-		h.systemNotify(ctx, to, h.esppdhLimitMessage(d, l))
 	}
+}
+
+var errEsppdhNotSent = errors.New("keine Nachricht zugestellt")
+
+// esppdhLimitSend: Der Merker „gesendet“ gilt erst, wenn mindestens eine Nachricht zugestellt ist; bis dahin hält
+// er die Zeile fest, damit ein zweiter Lauf nicht dasselbe meldet. Ohne Empfänger bleibt es bei „außerhalb“ –
+// die Geräteseite sagt, dass niemand die Meldung bekommt.
+func (h *Handler) esppdhLimitSend(ctx context.Context, d esppdhDevice, l esppdhLight, now time.Time) error {
+	to := h.esppdhLimitRecipients(ctx, d)
+	if len(to) == 0 {
+		return nil
+	}
+	d.InfraPath = h.infraPaths(ctx, []string{d.InfraID})[d.InfraID]
+	body := h.esppdhLimitMessage(d, l)
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx, `UPDATE esppdh_devices SET limit_state = 'sent', limit_sent_at = $2
+		WHERE id = $1::uuid AND limit_state = 'out' AND limit_notify AND NOT locked`, d.ID, now)
+	if err != nil || tag.RowsAffected() == 0 {
+		return err
+	}
+	if h.systemChat(ctx, to, body) == 0 {
+		return errEsppdhNotSent
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	h.mailSystemNotify(ctx, to, body)
+	return nil
 }
 
 func (h *Handler) esppdhLimitMessage(d esppdhDevice, l esppdhLight) string {

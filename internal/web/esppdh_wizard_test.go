@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -496,6 +497,43 @@ func TestESPPDHLimitTickNeedsNewerValue(t *testing.T) {
 	f.want("derselbe Wert noch einmal", "out", 0)
 	f.run("11", now.Add(20*time.Second), now.Add(time.Minute/2))
 	f.want("neuerer Wert", "sent", 1)
+}
+
+// „gesendet“ gilt erst nach gelungenem Versand: Ohne Empfänger und nach einem Fehler kommt die Meldung im
+// nächsten Lauf; zwei gleichzeitige Läufe melden nur einmal.
+func TestESPPDHLimitTickRemembersOnlySent(t *testing.T) {
+	e := tplEnv(t)
+	ctx := context.Background()
+	f := e.newTick(t, "versand")
+	now := time.Now()
+	next := func() { now = now.Add(time.Minute); f.run("11", now, now) }
+	next()
+	e.allow[permESPView] = false // niemand darf die Meldung bekommen
+	next()
+	f.want("ohne Empfänger", "out", 0)
+	e.allow[permESPView] = true
+	fn := "zz_esp_" + e.sfx
+	if _, err := e.pool.Exec(ctx, `CREATE FUNCTION `+fn+`() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+		IF NEW.body LIKE '%versand-`+e.sfx+`%' THEN RAISE EXCEPTION 'probe'; END IF; RETURN NEW; END $$`); err != nil {
+		t.Fatal(err)
+	}
+	drop := func() { _, _ = e.pool.Exec(context.Background(), `DROP FUNCTION IF EXISTS `+fn+`() CASCADE`) }
+	t.Cleanup(drop)
+	if _, err := e.pool.Exec(ctx, `CREATE TRIGGER `+fn+` BEFORE INSERT ON chat_messages FOR EACH ROW EXECUTE FUNCTION `+fn+`()`); err != nil {
+		t.Fatal(err)
+	}
+	next()
+	f.want("Versand gescheitert", "out", 0)
+	drop()
+	now = now.Add(time.Minute)
+	e.h.topicSrc = f.source("11", now)
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Add(1)
+		go func() { defer wg.Done(); e.h.esppdhLimitTick(ctx, now) }()
+	}
+	wg.Wait()
+	f.want("gleichzeitige Läufe", "sent", 1)
 }
 
 // Kleine Grenzen und Schwellen bleiben beim Anzeigen und erneuten Speichern, wie sie eingegeben wurden.
