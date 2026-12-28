@@ -72,13 +72,13 @@ func myOpenWorkSQL(kind, cond string) string {
 	case "maintenance":
 		return `SELECT 'maintenance', r.id::text, ` + vorgnr.SQL(vorgnr.Wartung, "r") + `, r.title::text, r.status::text, r.priority::text` + cols + `, r.due_date::date, r.updated_at
 			FROM maintenance_tasks r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id
-			WHERE (r.assigned_to = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_group_id IN ` + myGroupIDs + `)
+			WHERE (r.assigned_to = $1::uuid OR ` + assignees.Cond(assignees.Maintenance, "r", "$1::uuid") + ` OR r.responsible_to = $1::uuid OR r.assigned_group_id IN ` + myGroupIDs + `)
 			  AND r.status::text IN ('open','in_progress','pending') AND r.archived_at IS NULL` + cond
 	case setupRef:
-		// laufende Rüstzeiten beim Anlagenverantwortlichen und beim Schichtführer (beendete nicht)
+		// laufende Rüstzeiten beim Anlagenverantwortlichen, beim Schichtführer und bei weiteren Zuständigen (beendete nicht)
 		return `SELECT 'setup', s.id::text, 'RZ-' || lpad(s.number::text, greatest(4, length(s.number::text)), '0'), (` + setupTitleSQL + `)::text, s.status::text, ''::text` + cols + `, NULL::date, s.updated_at
 			FROM setup_times s LEFT JOIN infrastructure i ON i.id = s.infrastructure_id
-			WHERE (s.responsible_to = $1::uuid OR s.assigned_to = $1::uuid) AND s.status = 'running' AND s.archived_at IS NULL AND s.kind = 'setup'` + cond
+			WHERE (s.responsible_to = $1::uuid OR s.assigned_to = $1::uuid OR ` + assignees.Cond(assignees.Setup, "s", "$1::uuid") + `) AND s.status = 'running' AND s.archived_at IS NULL AND s.kind = 'setup'` + cond
 	}
 	return ""
 }

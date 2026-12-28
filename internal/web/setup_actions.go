@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"pdh/internal/modules/ruesten"
+	"pdh/pkg/database"
 )
 
 // Rüstzeiten – Aktionen: anlegen, bearbeiten, beenden, löschen. Die Rechte
@@ -244,6 +246,29 @@ func (h *Handler) SetupFinishWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, setupBack(e.ID, noticeSetupFinished, nil), http.StatusSeeOther)
+}
+
+// SetupPeopleWeb: POST /setup/{id}/people-web – Zuständige der Rüstzeit (assignees in Reihenfolge,
+// die erste Person ist hauptzuständig und steht als Schichtführer).
+func (h *Handler) SetupPeopleWeb(w http.ResponseWriter, r *http.Request) {
+	e, ok := h.setupEntry(w, r, permSetupEdit)
+	if !ok {
+		return
+	}
+	_ = r.ParseForm()
+	if r.Form.Get("assignees_sent") == "" {
+		http.Error(w, "Es wurden keine Zuständigen geschickt.", http.StatusBadRequest)
+		return
+	}
+	if err := h.recordWritable(r.Context(), setupRef, e.ID); err != nil {
+		http.Error(w, database.UserError(err).Error(), refusedCode(err, http.StatusConflict))
+		return
+	}
+	if !h.savePeopleWithAssignees(w, r, setupRef, e.ID, "setup_times") {
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, `<span style="color:var(--green);font-size:12px"><i class="ti ti-check"></i> %s</span>`, tr(h.requestLang(r), "Zuständigkeit gespeichert"))
 }
 
 // SetupDeleteWeb: POST /setup/{id}/delete-web – endgültig löschen (nur

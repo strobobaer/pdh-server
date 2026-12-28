@@ -42,6 +42,7 @@ type constructionAssignRoute struct {
 
 var constructionAssignRoutes = []constructionAssignRoute{
 	{path: regexp.MustCompile(`^/(?:records|assignments)/(ticket|fault|maintenance_task|task|setup)/(` + uuidRe + `)(?:/people)?$`)},
+	{path: regexp.MustCompile(`^/setup/(` + uuidRe + `)/people-web$`), kind: setupRef},
 	{path: regexp.MustCompile(`^(?:/api/v1)?/tickets/(` + uuidRe + `)(?:/.*)?$`), kind: "ticket"},
 	{path: regexp.MustCompile(`^(?:/api/v1)?/faults/(` + uuidRe + `)(?:/.*)?$`), kind: "fault"},
 	{path: regexp.MustCompile(`^(?:/api/v1)?/tasks/(` + uuidRe + `)(?:/.*)?$`), kind: "task"},
@@ -214,6 +215,7 @@ func (h *Handler) constructionNeedFor(ctx context.Context, infraID string, peopl
 	need.project = info.ProjectID
 	rows, err := h.db.Query(ctx, `SELECT responsible_to::text FROM projects WHERE id = $1::uuid AND responsible_to IS NOT NULL
 		UNION SELECT assigned_to::text FROM projects WHERE id = $1::uuid AND assigned_to IS NOT NULL
+		UNION SELECT user_id::text FROM record_assignees WHERE ref_type = 'project' AND ref_id = $1::uuid
 		UNION SELECT created_by::text FROM projects WHERE id = $1::uuid AND created_by IS NOT NULL
 		UNION SELECT gm.user_id::text FROM projects p JOIN user_group_members gm ON gm.group_id = p.assigned_group_id WHERE p.id = $1::uuid`,
 		info.ProjectID)

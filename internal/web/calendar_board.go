@@ -462,7 +462,7 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 	// fällige Vorgänge: Person = zugewiesen (Aufgaben: alle Beteiligten), sonst „Ohne Person“
 	type src struct{ kind, table, open, url, people string }
 	srcs := []src{
-		{"maintenance", "maintenance_tasks", "t.status::text IN ('open', 'in_progress', 'pending')", "/maintenance/tasks/", calPeople},
+		{"maintenance", "maintenance_tasks", "t.status::text IN ('open', 'in_progress', 'pending')", "/maintenance/tasks/", calAssignees("maintenance_task")},
 		{"ticket", "tickets", "t.status::text IN ('open', 'in_progress', 'pending')", "/tickets/", calAssignees("ticket")},
 		{"fault", "faults", "t.status::text IN ('detected', 'analyzing', 'in_progress', 'pending')", "/faults/", calAssignees("fault")},
 		{"task", "tasks", "t.status IN ('open', 'in_progress', 'pending')", "/tasks/",
@@ -639,7 +639,8 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 		// Erst filtern, dann begrenzen: höchstens calendarProjectLimit sichtbare Projekte (nicht so
 		// viele vor dem Filter, sonst fielen sichtbare hinter unsichtbaren weg).
 		if rs, err := h.db.Query(ctx, `SELECT p.id::text, p.name, COALESCE(p.start_date, p.created_at::date), COALESCE(p.end_date, p.start_date, p.created_at::date),
-				ARRAY_REMOVE(ARRAY[p.responsible_to::text, p.assigned_to::text], NULL)
+				ARRAY_REMOVE(ARRAY[p.responsible_to::text] || ARRAY(SELECT ra.user_id::text FROM record_assignees ra
+					WHERE ra.ref_type = 'project' AND ra.ref_id = p.id AND ra.user_id IS DISTINCT FROM p.responsible_to ORDER BY ra.position), NULL)
 			FROM projects p WHERE p.status NOT IN ('completed', 'cancelled')
 			  AND COALESCE(p.start_date, p.created_at::date) <= $2 AND COALESCE(p.end_date, p.start_date, p.created_at::date) >= $1`+sc+`
 			ORDER BY 3`, args...); err == nil {
@@ -861,10 +862,7 @@ func (h *Handler) CalendarMoveWeb(w http.ResponseWriter, r *http.Request) {
 // Chips für Vorlagen: Tooltip enthält Konflikt
 func (c calCell) Busy() bool { return c.Absence != nil || c.Shift != nil || len(c.Items) > 0 }
 
-// calAssignees: alle Zuständigen (Tickets, Störungen, Aufgaben), sonst die verantwortliche Person.
+// calAssignees: alle Zuständigen (Tickets, Störungen, Aufgaben, Wartungen), sonst die verantwortliche Person.
 func calAssignees(refType string) string {
 	return `COALESCE(NULLIF(ARRAY(SELECT ra.user_id::text FROM record_assignees ra WHERE ra.ref_type = '` + refType + `' AND ra.ref_id = t.id), '{}'), ARRAY_REMOVE(ARRAY[t.responsible_to::text], NULL))`
 }
-
-// calPeople: zugewiesene Person, sonst die verantwortliche (Wartungen).
-const calPeople = `COALESCE(NULLIF(ARRAY_REMOVE(ARRAY[t.assigned_to::text], NULL), '{}'), ARRAY_REMOVE(ARRAY[t.responsible_to::text], NULL))`

@@ -57,6 +57,7 @@ func (h *Handler) notifyMaintenanceDone(ctx context.Context, p *maintProtocol, t
 	rows, err := h.db.Query(ctx, `SELECT DISTINCT u.id::text FROM maintenance_tasks mt
 		LEFT JOIN maintenance_plans mp ON mp.id = mt.plan_id
 		JOIN users u ON u.id IN (mt.responsible_to, mt.assigned_to, mt.created_by, mp.responsible_to)
+			OR u.id IN (SELECT ra.user_id FROM record_assignees ra WHERE ra.ref_type = 'maintenance_task' AND ra.ref_id = mt.id)
 		WHERE mt.id = $1::uuid AND u.active AND NOT u.is_bot AND NOT u.is_system_user
 		  AND u.id <> COALESCE(NULLIF($2, '')::uuid, '00000000-0000-0000-0000-000000000000'::uuid)`, taskID, userID)
 	if err != nil {

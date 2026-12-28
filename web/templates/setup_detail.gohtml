@@ -82,6 +82,8 @@
         <dt>Höchstdauer</dt><dd>{{.E.MaxMinutes}} Min. + {{.E.GraceMinutes}} Min. Karenzzeit</dd>
         <dt>Verantwortlich</dt><dd>{{if .E.ResponsibleName}}{{.E.ResponsibleName}}{{else}}–{{end}}</dd>
         <dt>Schichtführer</dt><dd>{{if .E.ShiftLeaderName}}{{.E.ShiftLeaderName}}{{else}}–{{end}}</dd>
+        {{- if and $.NewFrame .MorePeople}}
+        <dt>{{t "Weitere Zuständige"}}</dt><dd>{{.MorePeople}}</dd>{{end}}
         <dt>Erfasst</dt><dd>{{if eq .E.Origin "easy"}}an der Anlage{{else}}von Hand{{end}}</dd>
       </dl>
     </div>
@@ -96,6 +98,20 @@
     <div class="card-title">Rüstzeit korrigieren</div>
     {{template "setup-form" .}}
   </div>
+  {{- if $.NewFrame}}
+  <div class="card">
+    <div class="card-title">{{t "Zuständige"}}</div>
+    <form data-team-scope data-band-save hx-post="/setup/{{$id}}/people-web" hx-target="#setup-people-result">
+      <div class="form-group"><span class="form-label">{{t "Zuständig – die erste Person ist hauptzuständig"}}</span>
+        {{template "assignee-picker" (dict "Name" "assignees" "Users" $.Users "Selected" $.People "Marker" true "Rec" true)}}</div>
+      <p class="setup-sub">{{t "Die erste Person steht als Schichtführer an der Rüstzeit, alle weiteren sind genauso beteiligt."}}</p>
+      {{template "team-all"}}
+      <div hx-get="/records/setup/{{$id}}/construction-assign" hx-trigger="load" hx-target="this" hx-swap="outerHTML"></div>
+      <div id="setup-people-result" style="font-size:var(--fs-xs);margin-bottom:var(--sp-2)"></div>
+      {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit")}}
+    </form>
+  </div>
+  {{- end}}
 </div>
 {{end}}
 

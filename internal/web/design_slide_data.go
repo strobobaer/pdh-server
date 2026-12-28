@@ -5,10 +5,10 @@ package web
 // design.edit; was später gezeigt wird, entscheiden allein die Rechte des Betrachters (slide_data.go).
 
 import (
-	"errors"
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"slices"
