@@ -4,6 +4,7 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -299,6 +300,22 @@ func (t Template) Block(boardKey string, answers map[string]string) (Block, []st
 		}
 	}
 	return Block{Kind: t.Kind, Nr: 1, Params: p}, msgs
+}
+
+// Hints: Hinweise zu Angaben, die gehen, aber selten gemeint sind. Bürde: Bemessung siehe Feld „burden“ (blocks.go).
+func (t Template) Hints(answers map[string]string) []string {
+	if t.Kind != KindSCT013 || answers["clamp"] != clampCurrentOut {
+		return nil
+	}
+	b, ok := parseNumber(strings.TrimSpace(answers["burden"]), false)
+	switch {
+	case !ok || b <= 0:
+	case b > 20:
+		return []string{fmt.Sprintf("Bürde %s Ω: Die Zange misst damit nur bis etwa %s A. Höhere Ströme zeigt sie zu niedrig an und belastet den Pin. Für 100 A höchstens 20 Ω nehmen.", ExactNumber(b), GermanNumber(math.Round(2000/b)))}
+	case b < 5:
+		return []string{fmt.Sprintf("Bürde %s Ω: Das Signal ist sehr klein, kleine Ströme misst die Zange damit ungenau. Üblich sind 10 bis 20 Ω.", ExactNumber(b))}
+	}
+	return nil
 }
 
 // Number liest den Wert einer eigenen Angabe.

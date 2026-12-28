@@ -85,7 +85,7 @@
   </div>
   <div class="card esp-card">
     <div class="card-title"><span><i class="ti ti-traffic-lights" aria-hidden="true"></i> Ampel und Meldung <span class="rec-sub">(optional)</span></span></div>
-    {{template "esppdh-tpl-limits" (dict "T" .T "L" .L)}}
+    {{template "esppdh-tpl-limits" (dict "T" .T "L" .L "Other" "")}}
   </div>
   <div class="espt-nav"><button type="submit" name="to" value="4" class="btn btn-primary">Weiter <i class="ti ti-arrow-right" aria-hidden="true"></i></button>
     <button type="submit" name="to" value="2" class="btn" formnovalidate><i class="ti ti-arrow-left" aria-hidden="true"></i> Zurück</button></div>
@@ -94,6 +94,7 @@
   <div class="card esp-card">
     <div class="card-title"><span><i class="ti ti-list-details" aria-hidden="true"></i> Das wird angelegt</span></div>
     <dl class="espt-dl">{{range .Summary}}<dt>{{.Key}}</dt><dd>{{.Value}}</dd>{{end}}</dl>
+    {{range .Hints}}<p class="esp-note espt-hint"><i class="ti ti-info-circle" aria-hidden="true"></i> {{.}}</p>{{end}}
     {{template "esppdh-tpl-parts" .Parts}}
     {{if .Missing}}<p class="esp-note"><i class="ti ti-info-circle" aria-hidden="true"></i> Das Gerät wird trotzdem angelegt. Wer die fehlenden Rechte hat, ergänzt den Rest später auf der Seite des Geräts.</p>{{end}}
   </div>

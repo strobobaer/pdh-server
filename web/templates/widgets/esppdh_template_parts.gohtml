@@ -16,7 +16,7 @@
   <div class="form-group"><label class="form-label" for="espt-max">Höchstens ({{.T.LimitUnit}})</label><input id="espt-max" name="limit_max" class="form-input" inputmode="decimal" maxlength="20" value="{{.L.Max}}"></div>
   {{with .Thr}}<div class="form-group"><label class="form-label" for="espt-thr">{{.Label}}</label><input id="espt-thr" name="a_{{.Name}}" class="form-input" inputmode="decimal" maxlength="20" value="{{.Value}}"><div class="esp-help">Gilt sofort, ohne neue Firmware.</div></div>{{end}}
 </div>
-<label class="esp-check"><input type="checkbox" name="notify"{{if .L.Notify}} checked{{end}}> <span><b>Meldung bei Grenzwert</b> – Nachricht im PDH an die verantwortliche Person der Anlage und an dich, höchstens einmal je Stunde. Es entsteht nie ein Ticket.</span></label>
+<label class="esp-check"><input type="checkbox" name="notify"{{if .L.Notify}} checked{{end}}> <span><b>Meldung bei Grenzwert</b> – Nachricht im PDH an die verantwortliche Person der Anlage und an {{with .Other}}{{.}}{{else}}dich{{end}}, höchstens einmal je Stunde. Es entsteht nie ein Ticket.</span></label>
 {{end}}
 
 {{/* Zuordnungen, berechnete Werte und Messstellen: []esppdhPart */}}
@@ -62,8 +62,8 @@
   <div class="card-title"><span><i class="ti ti-traffic-lights" aria-hidden="true"></i> Ampel und Meldung</span> {{template "esppdh-light" .Light}}</div>
   <p class="esp-note">{{with .Light.Value}}<b>{{$.Light.Name}} {{.}}</b>. {{end}}{{with .Light.Hint}}{{.}} {{end}}{{if .Limits}}Erlaubt: {{.Limits}}.{{else}}Keine Grenzen eingetragen.{{end}}</p>
   {{if .CanEdit}}<form method="POST" action="/import/esppdh/{{.D.ID}}/grenzen" autocomplete="off">
-    {{template "esppdh-tpl-limits" (dict "T" .T "L" .LF "Thr" .Threshold)}}
-    {{if .D.Tpl.Notify}}<p class="esp-note">{{if .NobodyGets}}<i class="ti ti-alert-triangle" aria-hidden="true"></i> Diese Meldung bekäme gerade niemand: Keine der Personen darf die Werte an dieser Anlage sehen.{{else if .D.Tpl.NotifyName}}Eingeschaltet von {{.D.Tpl.NotifyName}}.{{end}}</p>{{end}}
+    {{template "esppdh-tpl-limits" (dict "T" .T "L" .LF "Thr" .Threshold "Other" .ByOther)}}
+    {{if .D.Tpl.Notify}}<p class="esp-note">{{if .NobodyGets}}<i class="ti ti-alert-triangle" aria-hidden="true"></i> Diese Meldung bekäme gerade niemand: Keine der Personen darf die Werte an dieser Anlage sehen.{{else}}{{with .Gets}}Bekommt gerade: {{.}}.{{end}}{{end}}{{with .ByOther}} Eingeschaltet von {{.}}. Willst du die Meldung statt {{.}} bekommen: den Haken entfernen, speichern und neu setzen.{{end}}</p>{{end}}
     <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> Grenzen speichern</button>
   </form>{{else}}<p class="esp-note">Meldung bei Grenzwert: {{if .D.Tpl.Notify}}an{{else}}aus{{end}}.</p>{{end}}
 </div>

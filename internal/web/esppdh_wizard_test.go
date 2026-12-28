@@ -661,7 +661,13 @@ func TestESPPDHLimitCardNamesRecipients(t *testing.T) {
 	if b := page(u); !strings.Contains(b, "und an dich") || !strings.Contains(b, "Bekommt gerade: Vera Vorlage.") {
 		t.Error("eigene Meldung: Empfänger fehlt")
 	}
-	b := page(esppdhUser)
+	u2 := &users.User{FirstName: "Zora", LastName: "Zweite", Role: "admin"}
+	if err := e.pool.QueryRow(context.Background(), `INSERT INTO users (username, email, first_name, last_name, password_hash, role, active, ui_frame)
+		VALUES ($1::text, $1::text || '@example.invalid', 'Zora', 'Zweite', 'x', 'admin', true, 'new') RETURNING id::text`, "espzwei"+e.sfx).Scan(&u2.ID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1::uuid`, u2.ID) })
+	b := page(u2)
 	if strings.Contains(b, "und an dich") || !strings.Contains(b, "und an Vera Vorlage") || !strings.Contains(b, "Bekommt gerade: Vera Vorlage.") {
 		t.Error("zweite Person: Die Seite sagt nicht, wer die Meldung bekommt")
 	}

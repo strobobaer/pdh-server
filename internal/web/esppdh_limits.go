@@ -584,6 +584,18 @@ func (h *Handler) esppdhLimitRecipients(ctx context.Context, d esppdhDevice) []s
 	return out
 }
 
+// esppdhNames: Namen der Personen, nach dem Alphabet.
+func (h *Handler) esppdhNames(ctx context.Context, ids []string) string {
+	if len(ids) == 0 {
+		return ""
+	}
+	var out string
+	if err := h.db.QueryRow(ctx, `SELECT COALESCE(string_agg(n, ', ' ORDER BY n), '') FROM (SELECT `+esppdhNameSQL("u.id")+` AS n FROM users u WHERE u.id::text = ANY($1)) q`, ids).Scan(&out); err != nil {
+		componentLog("esppdh").Error().Err(err).Msg("namen der empfänger lesen")
+	}
+	return out
+}
+
 // ── Widget ───────────────────────────────────────────────────
 
 const permESPWidget = permESPView + "|" + permESPEdit + "|" + permESPValues

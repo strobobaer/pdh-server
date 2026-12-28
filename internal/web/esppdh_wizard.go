@@ -81,6 +81,7 @@ type ESPPDHWizardData struct {
 	Pins       []esppdhKV
 	Summary    []esppdhKV
 	Missing    bool
+	Hints      []string // ungewöhnliche Angaben; sperren nichts
 }
 
 // esppdhDangerMark: Wert der Bestätigung – gilt nur für diese Vorlage in dieser Fassung.
@@ -266,7 +267,7 @@ func (h *Handler) EsppdhWizardPage(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Parts = parts
 	d.Missing = slices.ContainsFunc(parts, func(p esppdhPart) bool { return p.State == "missing" })
-	d.Buy, d.Pins = esppdhBuyList(dev, t), esppdhPinList(dev, t)
+	d.Buy, d.Pins, d.Hints = esppdhBuyList(dev, t), esppdhPinList(dev, t), t.Hints(params)
 	d.Summary = h.esppdhWizardSummary(ctx, dev, t, d)
 	h.esppdhWizardRender(w, r, &d, token)
 }
@@ -425,8 +426,10 @@ type esppdhTplView struct {
 	PartsErr    bool
 	CanComplete bool // mit den Rechten der Person lässt sich etwas ergänzen
 	Missing     bool
-	Newer       bool // es gibt eine neuere Fassung der Vorlage
-	NobodyGets  bool // Meldung an, aber niemand bekäme sie
+	Newer       bool   // es gibt eine neuere Fassung der Vorlage
+	NobodyGets  bool   // Meldung an, aber niemand bekäme sie
+	Gets        string // wer die Meldung gerade bekäme
+	ByOther     string // eingeschaltet von jemand anderem (Name)
 }
 
 func (h *Handler) esppdhTplCard(r *http.Request, pd *ESPPDHDevicePageData, d esppdhDevice, lf *esppdhLimitForm) *esppdhTplView {
@@ -468,6 +471,13 @@ func (h *Handler) esppdhTplCard(r *http.Request, pd *ESPPDHDevicePageData, d esp
 		v.Missing = v.Missing || p.State == "missing"
 	}
 	v.CanComplete = v.CanComplete && v.CanEdit
-	v.NobodyGets = d.Tpl.Notify && len(h.esppdhLimitRecipients(ctx, d)) == 0
+	if d.Tpl.Notify {
+		to := h.esppdhLimitRecipients(ctx, d)
+		v.NobodyGets = len(to) == 0
+		v.Gets = h.esppdhNames(ctx, to)
+		if d.Tpl.NotifyBy != "" && d.Tpl.NotifyBy != getUser(r).ID {
+			v.ByOther = d.Tpl.NotifyName
+		}
+	}
 	return v
 }
