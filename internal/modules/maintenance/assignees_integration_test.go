@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"pdh/internal/core/assignees"
 )
 
@@ -179,6 +181,7 @@ func TestVisitStaffedByHandNoOthers(t *testing.T) {
 		e.must(err)
 		_, err = e.repo.db.Exec(e.ctx, `INSERT INTO maintenance_visits (plan_id, calc_day, day, assigned_to, staff_manual) VALUES ($1::uuid, '2027-02-15', '2027-02-15', $2::uuid, $3)`, plan, e.userA, hand)
 		e.must(err)
+		e.must(pgx.BeginFunc(e.ctx, e.repo.db, func(tx pgx.Tx) error { return assignees.VisitsFollowPlan(e.ctx, tx, plan) })) // wie fillVisits
 		_, err = e.repo.EnsurePlanTasksAt(e.ctx, at(2027, 2, 8, 0, 30))
 		e.must(err)
 		want := map[bool]string{true: "A", false: "A,B"}[hand]
@@ -224,5 +227,79 @@ func TestPlanSingleAgainstList(t *testing.T) {
 	e.must(err)
 	if got := e.people(assignees.Maintenance, task.ID); got != "B,A" {
 		t.Errorf("neuer Auftrag: %s", got)
+	}
+}
+
+// Geplante Termine führen eine eigene Liste: neue und nicht von Hand besetzte folgen dem Plan,
+// Besetzen ersetzt nur die Hauptperson, „niemand“ entfernt alle, der Auftrag übernimmt die Liste des Termins.
+func TestVisitAssignees(t *testing.T) {
+	e := jpNew(t)
+	in := e.input(UnitMonth, 1, vday(2026, 12, 1))
+	in.AssignedTo, in.Assignees = nil, assignees.IDs{e.userA, e.userB}
+	zero := 0
+	in.LeadWorkdays = &zero
+	plan, err := e.svc.CreatePlan(e.ctx, in, e.userA)
+	e.must(err)
+	_, err = e.repo.db.Exec(e.ctx, `DELETE FROM maintenance_tasks WHERE plan_id = $1::uuid`, plan)
+	e.must(err)
+	_, err = e.repo.GenerateYearPlan(e.ctx, plan, e.userA, e.now)
+	e.must(err)
+	vs := planned(e.visits(plan))
+	for _, v := range vs {
+		if e.people(assignees.Visit, v.ID) != "A,B" || len(v.Assignees) != 2 || v.Assignees[1].Name != "Bert Plan" || len(v.People()) != 2 {
+			t.Fatalf("neuer Termin: %+v", v)
+		}
+	}
+	first, second, third := vs[0], vs[1], vs[2]
+	// nur die Gruppe ändern: Personen unverändert
+	e.must(e.repo.StaffVisit(e.ctx, first.ID, &e.userA, &e.group, e.userA))
+	if got := e.people(assignees.Visit, first.ID); got != "A,B" {
+		t.Fatalf("nur Gruppe: %s", got)
+	}
+	// weitere Person wird Hauptperson: ersetzt die bisherige
+	e.must(e.repo.StaffVisit(e.ctx, second.ID, &e.userB, nil, e.userA))
+	if got := e.people(assignees.Visit, second.ID); got != "B" {
+		t.Fatalf("Bert statt Anna: %s", got)
+	}
+	e.must(e.repo.MoveStaffVisit(e.ctx, third.ID, vday(2027, 2, 3), nil, nil, e.userA, e.now))
+	v, err := e.repo.GetVisit(e.ctx, third.ID)
+	e.must(err)
+	if v.AssignedTo != nil || len(v.Assignees) != 0 || !v.Day.Equal(vday(2027, 2, 3)) || !v.DateManual || !v.StaffManual {
+		t.Fatalf("niemand: %+v", v)
+	}
+	// Plan ändert die Reihenfolge: nur nicht von Hand besetzte Termine folgen
+	in.Assignees = assignees.IDs{e.userB, e.userA}
+	e.must(e.svc.UpdatePlan(e.ctx, plan, in, e.userA))
+	for _, v := range planned(e.visits(plan)) {
+		want := map[string]string{first.ID: "A,B", second.ID: "B", third.ID: ""}
+		w, hand := want[v.ID]
+		if !hand {
+			w = "B,A"
+		}
+		if got := e.people(assignees.Visit, v.ID); got != w || (w != "" && *v.AssignedTo != v.Assignees[0].ID) {
+			t.Fatalf("nach Planänderung %s: %s statt %s", v.Day.Format("2006-01-02"), got, w)
+		}
+	}
+	// der Auftrag übernimmt die Liste des Termins, auch des von Hand besetzten
+	_, err = e.repo.EnsurePlanTasksAt(e.ctx, at(2026, 12, 1, 0, 30))
+	e.must(err)
+	if ts := e.openTasks(plan); len(ts) != 1 || e.people(assignees.Maintenance, ts[0].ID) != "A,B" {
+		t.Fatalf("Auftrag: %+v", ts)
+	}
+	// zurück zum Plan: wieder die Liste des Plans
+	e.must(e.repo.ResetVisit(e.ctx, second.ID, e.userA, e.now))
+	for _, v := range planned(e.visits(plan)) {
+		if v.CalcDay.Equal(second.CalcDay) && e.people(assignees.Visit, v.ID) != "B,A" {
+			t.Fatalf("zurück zum Plan: %s", e.people(assignees.Visit, v.ID))
+		}
+	}
+	// kein Rest nach dem Löschen, keine Hinweise
+	var rest, hints int
+	_, err = e.repo.db.Exec(e.ctx, `DELETE FROM maintenance_visits WHERE plan_id = $1::uuid`, plan)
+	e.must(err)
+	e.must(e.repo.db.QueryRow(e.ctx, `SELECT (SELECT count(*) FROM record_assignees ra WHERE ra.ref_type = 'maintenance_visit' AND NOT EXISTS (SELECT 1 FROM maintenance_visits v WHERE v.id = ra.ref_id)),
+		(SELECT count(*) FROM record_change_queue WHERE module = 'maintenance_visit')`).Scan(&rest, &hints))
+	if rest != 0 || hints != 0 {
+		t.Fatalf("Reste %d, Hinweise %d", rest, hints)
 	}
 }

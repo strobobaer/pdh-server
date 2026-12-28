@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"pdh/internal/core/assignees"
 	"pdh/internal/core/duedate"
 )
 
@@ -34,6 +35,7 @@ type Visit struct {
 	CalcDay, Day                             time.Time
 	AssignedTo, GroupID, ResponsibleTo       *string
 	AssigneeName, GroupName                  string
+	Assignees                                []assignees.Person // alle Zuständigen, die erste ist AssignedTo
 	DateManual, StaffManual, OffPlan         bool
 	State                                    string
 	TaskID                                   *string
@@ -68,7 +70,34 @@ func (r *Repository) scanVisits(ctx context.Context, where string, args ...any) 
 		v.CalcDay, v.Day = civil(v.CalcDay), civil(v.Day)
 		out = append(out, v)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	ids := make([]string, 0, len(out))
+	for _, v := range out {
+		ids = append(ids, v.ID)
+	}
+	people, err := assignees.Load(ctx, r.db, assignees.Visit, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Assignees = people[out[i].ID]
+	}
+	return out, nil
+}
+
+// People: wer den Termin ausführt – alle Zuständigen, ohne sie die verantwortliche Person des Plans.
+func (v Visit) People() []string {
+	out := make([]string, 0, len(v.Assignees)+1)
+	for _, p := range v.Assignees {
+		out = append(out, p.ID)
+	}
+	if len(out) == 0 && v.ResponsibleTo != nil && *v.ResponsibleTo != "" {
+		out = append(out, *v.ResponsibleTo)
+	}
+	return out
 }
 
 // GetVisit liest einen geplanten Termin.
@@ -167,6 +196,9 @@ func (r *Repository) fillVisits(ctx context.Context, tx pgx.Tx, planID, userID s
 		                  AND mt.status IN ('open', 'in_progress', 'pending')
 		                  AND COALESCE(mt.planned_for, pdh_local_day(mt.due_date)) = d::date)`, planID, list, validUserID(userID))
 	if err != nil {
+		return 0, nil, err
+	}
+	if err := assignees.VisitsFollowPlan(ctx, tx, planID); err != nil { // weitere Zuständige des Plans
 		return 0, nil, err
 	}
 	if err := duedate.ShiftVisits(ctx, tx, nil, planID, now); err != nil {
@@ -293,30 +325,39 @@ func visitChanged(tag pgconn.CommandTag, err error) error {
 	return err
 }
 
-// StaffVisit besetzt einen geplanten Termin (nil = niemand).
+// StaffVisit besetzt einen geplanten Termin: assignedTo ersetzt die Hauptperson, die weiteren
+// Zuständigen bleiben; nil = niemand (entfernt alle).
 func (r *Repository) StaffVisit(ctx context.Context, visitID string, assignedTo, groupID *string, userID string) error {
-	if _, err := r.plannedVisit(ctx, visitID); err != nil {
-		return err
-	}
-	tag, err := r.db.Exec(ctx, `UPDATE maintenance_visits SET assigned_to = $2::uuid, assigned_group_id = $3::uuid,
-		staff_manual = true, updated_by = NULLIF($4, '')::uuid, updated_at = NOW() WHERE id = $1::uuid AND state = 'planned'`,
-		visitID, nullID(assignedTo), nullID(groupID), validUserID(userID))
-	return visitChanged(tag, err)
+	return r.staffVisit(ctx, visitID, "", assignedTo, groupID, userID)
 }
 
 // MoveStaffVisit setzt Tag und Besetzung in einem Schritt: entweder beides oder nichts.
 func (r *Repository) MoveStaffVisit(ctx context.Context, visitID string, day time.Time, assignedTo, groupID *string, userID string, now time.Time) error {
-	if _, err := r.plannedVisit(ctx, visitID); err != nil {
-		return err
-	}
 	if civil(day).Before(dayStart(now)) {
 		return inputErr("Ein geplanter Termin lässt sich nicht in die Vergangenheit legen")
 	}
-	tag, err := r.db.Exec(ctx, `UPDATE maintenance_visits SET day = $2::date, date_manual = true,
-		assigned_to = $3::uuid, assigned_group_id = $4::uuid, staff_manual = true,
-		updated_by = NULLIF($5, '')::uuid, updated_at = NOW() WHERE id = $1::uuid AND state = 'planned'`,
-		visitID, civil(day).Format("2006-01-02"), nullID(assignedTo), nullID(groupID), validUserID(userID))
-	return visitChanged(tag, err)
+	return r.staffVisit(ctx, visitID, civil(day).Format("2006-01-02"), assignedTo, groupID, userID)
+}
+
+// staffVisit: Besetzung und – mit day – der Tag als Handtermin in einer Transaktion.
+func (r *Repository) staffVisit(ctx context.Context, visitID, day string, assignedTo, groupID *string, userID string) error {
+	if _, err := r.plannedVisit(ctx, visitID); err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE maintenance_visits SET day = COALESCE(NULLIF($2, '')::date, day), date_manual = date_manual OR $2 <> '',
+			assigned_group_id = $3::uuid, staff_manual = true, updated_by = NULLIF($4, '')::uuid, updated_at = NOW()
+			WHERE id = $1::uuid AND state = 'planned'`, visitID, day, nullID(groupID), validUserID(userID))
+		if err := visitChanged(tag, err); err != nil {
+			return err
+		}
+		person := ""
+		if p := nullID(assignedTo); p != nil {
+			person = *assignedTo
+		}
+		_, err = assignees.SetMain(ctx, tx, assignees.Visit, visitID, person, validUserID(userID))
+		return assigneeErr(err)
+	})
 }
 
 // ResetVisit: „Zurück zum Plan“ – Handänderungen aufheben und den Plan neu
