@@ -193,7 +193,15 @@ func (h *Handler) itPageActs(r *http.Request, b *BaseData, a *it.Asset, netOpen 
 		if edit.OK {
 			pen.Href = "/it/" + id + "?edit=1"
 		}
-		items = append(items, stockGate(b.Lang, pen, edit),
+		del := ribbonItem{Key: "it-delete", Label: l("Löschen"), Icon: "ti-trash", Action: "rec-post", Arg: "/it/" + id + "/delete-web",
+			Confirm: fmt.Sprintf(l("IT-Asset „%s“ endgültig löschen? Das geht nur, wenn keine Vorgänge, Zeiten oder Dateien daran hängen."), a.Name)}
+		if a.NetSource != "" {
+			del.Confirm += " " + l("Meldet es der Netz-Abgleich weiter, erscheint es dort wieder.")
+		}
+		if can := areaAct(b.Lang, h.isAreaAdmin(r, "it_asset", a.ID), label(itNetPermAdmin)); !can.OK {
+			del = ribbonItem{Key: del.Key, Label: del.Label, Icon: del.Icon, Why: can.Why}
+		}
+		items = append(items, stockGate(b.Lang, pen, edit), del,
 			ribbonItem{Key: "it-qr", Label: l("QR & Vorgänge"), Icon: "ti-qrcode", Href: "/a/" + id, Tip: l("Infoseite mit offenen Vorgängen – Ziel des QR-Codes")},
 			ribbonItem{Key: "it-label", Label: l("Etikett drucken"), Icon: "ti-printer", Href: "/a/labels?it=" + id, Blank: true})
 	} else {
