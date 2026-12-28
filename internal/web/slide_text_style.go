@@ -19,8 +19,8 @@ const (
 	slideTextMinContrast = 3.0
 )
 
-// slideTextFont: eine wählbare Schriftart. Es sind nur Systemschriften (keine Webfonts, keine Netzabrufe),
-// damit die Anzeige am Terminal auch ohne Internet und ohne Lizenzfragen gleich aussieht.
+// slideTextFont: eine wählbare Schriftart: Systemschriften und die mitgelieferten Inter und Roboto (OFL). Diese kommen
+// vom PDH selbst (/vendor/<Version>/fonts/), nie aus dem Internet, und sehen auf jedem Gerät gleich aus.
 type slideTextFont struct{ Key, Label, CSS string }
 
 var slideTextFonts = []slideTextFont{
@@ -29,6 +29,8 @@ var slideTextFonts = []slideTextFont{
 	{"verdana", "Verdana (breit, gut lesbar)", `Verdana, Geneva, "DejaVu Sans", sans-serif`},
 	{"serif", "Serifenschrift (Georgia)", `Georgia, "Times New Roman", "Liberation Serif", serif`},
 	{"mono", "Festbreitenschrift", `ui-monospace, Consolas, "Courier New", "Liberation Mono", monospace`},
+	{"inter", "Inter (mitgeliefert)", `Inter, system-ui, sans-serif`},
+	{"roboto", "Roboto (mitgeliefert)", `Roboto, system-ui, sans-serif`},
 }
 
 // slideTextColors: Schnellfarben im Editor (Name, Wert).

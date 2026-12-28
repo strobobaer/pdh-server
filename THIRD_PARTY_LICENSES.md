@@ -227,6 +227,11 @@ liegen daneben.
 | Atkinson Hyperlegible | SIL Open Font License 1.1 | `web/static/vendor/fonts/OFL-atkinson.txt` | <https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegible> (Google Fonts, v12) |
 | Source Sans 3 | SIL Open Font License 1.1 | `web/static/vendor/fonts/OFL-source-sans.txt` | <https://github.com/google/fonts/tree/main/ofl/sourcesans3> (Google Fonts, v20) |
 
+Für Ausdrucke (PDF) liegen **Inter** und **Roboto** zusätzlich als TrueType-Dateien in
+`internal/modules/protocol/fonts/` (normal und fett, auf Latein, Griechisch und Kyrillisch beschränkt; zusammen rund
+220 KB, Lizenztexte daneben). Sie sind mit `scripts/schriften-pdf.py` aus den offiziellen Dateien von Google Fonts
+erzeugt und stehen weiter unter der SIL Open Font License 1.1. In ein PDF gelangen nur die benutzten Zeichen.
+
 Die PDF der Inventur (Zählliste, Protokoll, Storno-Nachtrag) betten die **Go-Schriften**
 (Go Regular, Go Bold; Bigelow & Holmes) als Teilmenge ein. Sie stecken im Modul `golang.org/x/image`
 (`font/gofont`) und stehen unter derselben BSD-3-Clause-Lizenz wie Go; der Lizenzhinweis steht

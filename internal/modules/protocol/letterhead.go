@@ -7,9 +7,6 @@ import (
 	"strconv"
 
 	"github.com/go-pdf/fpdf"
-	"golang.org/x/image/font/gofont/gobold"
-	"golang.org/x/image/font/gofont/goitalic"
-	"golang.org/x/image/font/gofont/goregular"
 )
 
 // Wahl je Dokument, getrennt für Kopf und Fuß. Leer = Firmenkopf (Vorgabe, auch für alle Vorlagen von früher).
@@ -91,9 +88,7 @@ type FramePainter struct{ r *renderer }
 
 // NewFramePainter lädt die Schriften in das PDF. Danach muss der Aufrufer seine Schrift neu setzen.
 func NewFramePainter(pdf *fpdf.Fpdf, d Data, s Stamp) *FramePainter {
-	pdf.AddUTF8FontFromBytes(font, "", goregular.TTF)
-	pdf.AddUTF8FontFromBytes(font, "B", gobold.TTF)
-	pdf.AddUTF8FontFromBytes(font, "I", goitalic.TTF)
+	addFace(pdf, goFace())
 	pdf.AliasNbPages("{nb}")
 	r := &renderer{pdf: pdf, d: d, s: s, fields: map[string]string{}}
 	for k, v := range d.Fields {

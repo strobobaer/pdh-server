@@ -304,13 +304,15 @@
     return dx >= 60 && dy < 40;
   }
 
-  // Schriftarten der Textfolie (Schlüssel wie slideTextFonts in slide_text_style.go): nur Systemschriften, keine Webfonts.
+  // Schriftarten der Textfolie (Schlüssel wie slideTextFonts in slide_text_style.go): Systemschriften und mitgelieferte.
   var TEXT_FONTS = {
     system: 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
     arial: 'Arial, Helvetica, "Liberation Sans", sans-serif',
     verdana: 'Verdana, Geneva, "DejaVu Sans", sans-serif',
     serif: 'Georgia, "Times New Roman", "Liberation Serif", serif',
-    mono: 'ui-monospace, Consolas, "Courier New", "Liberation Mono", monospace'
+    mono: 'ui-monospace, Consolas, "Courier New", "Liberation Mono", monospace',
+    inter: 'Inter, system-ui, sans-serif',
+    roboto: 'Roboto, system-ui, sans-serif'
   };
 
   var el = function (tag, cls, text) {
