@@ -21,6 +21,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Behoben
 - Eine Schriftart, die nur für ein einzelnes Textfeld einer Folie gewählt war, erschien auf dem Infobildschirm nicht.
+- Folien gestalten: Text ohne eigene Farbe war auf der Zeichenfläche dunkel auf dunkel. Er steht jetzt wie auf dem Infobildschirm da.
 - Ausdrucke: „✓“ erschien als „x“ und „✗“ als „?“. Haken, Kreuze und Ankreuzkästchen stehen jetzt richtig da, auch in Inventur- und Schichtplan-Ausdrucken.
 
 ### Sicherheit

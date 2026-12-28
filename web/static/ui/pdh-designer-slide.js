@@ -444,7 +444,7 @@
     assetURL: function (id) { return '/design/assets/' + id; }, resolve: vars
   });
   function paintMaster() {
-    canvas.style.color = master.fg;
+    canvas.style.setProperty('--d-fg', master.fg); // Textfarbe der Folie; „.pdh-d“ setzt sonst die der Oberfläche
     canvas.style.fontFamily = D.FONTS[master.font] || '';
   }
   paintMaster();
