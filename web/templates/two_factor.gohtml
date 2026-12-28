@@ -129,7 +129,7 @@
       <tbody>{{range .Accounts}}<tr>
         <td>{{.Name}}</td><td>{{.Login}}</td>
         <td>{{if .Active2FA}}{{t "eingerichtet"}}{{else if .Lose}}{{t "fehlt – verliert Rechte"}}{{else}}{{t "fehlt"}}{{end}}</td>
-        <td>{{if .CanReset}}<form method="post" action="/zwei-faktor/zuruecksetzen/{{.ID}}" data-pdh-confirm="{{t "Zwei-Faktor von %s zurücksetzen? Die Person wird überall abgemeldet." .Name}}">{{if $.NeedPassword}}<input class="form-input tfa-proof" type="password" name="proof" required autocomplete="off" placeholder="{{t "Kennwort oder Code"}}" aria-label="{{t "Kennwort oder Code aus der App"}}">{{end}}<button class="btn btn-small" type="submit">{{t "Zurücksetzen"}}</button></form>{{end}}</td>
+        <td>{{if .CanReset}}<form method="post" action="/zwei-faktor/zuruecksetzen/{{.ID}}" data-pdh-confirm="{{t "Zwei-Faktor von %s zurücksetzen? Die Person wird überall abgemeldet, auch in der PDH-App." .Name}}">{{if $.NeedPassword}}<input class="form-input tfa-proof" type="password" name="proof" required autocomplete="off" placeholder="{{t "Kennwort oder Code"}}" aria-label="{{t "Kennwort oder Code aus der App"}}">{{end}}<button class="btn btn-small" type="submit">{{t "Zurücksetzen"}}</button></form>{{end}}</td>
       </tr>{{end}}</tbody>
     </table>
   </section>

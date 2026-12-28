@@ -8072,7 +8072,7 @@
  "Zwei-Faktor für dein Konto abschalten?": "Dezactivezi doi factori pentru contul tău?",
  "Zwei-Faktor ist für dein Konto abgeschaltet.": "Doi factori este dezactivat pentru contul tău.",
  "Zwei-Faktor ist für dein Konto eingeschaltet.": "Doi factori este activ pentru contul tău.",
- "Zwei-Faktor von %s zurücksetzen? Die Person wird überall abgemeldet.": "Resetezi doi factori pentru %s? Persoana este deconectată peste tot.",
+ "Zwei-Faktor von %s zurücksetzen? Die Person wird überall abgemeldet, auch in der PDH-App.": "Resetezi doi factori pentru %s? Persoana este deconectată peste tot, și din aplicația PDH.",
  "Zwei-Faktor wurde zurückgesetzt. Die Person ist überall abgemeldet.": "Doi factori a fost resetat. Persoana este deconectată peste tot.",
  "Zwei-Faktor-Anmeldung": "Autentificare cu doi factori",
  "davon würden Rechte verlieren: %d": "dintre care ar pierde drepturi: %d",

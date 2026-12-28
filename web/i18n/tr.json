@@ -8072,7 +8072,7 @@
  "Zwei-Faktor für dein Konto abschalten?": "Hesabın için iki faktör kapatılsın mı?",
  "Zwei-Faktor ist für dein Konto abgeschaltet.": "Hesabın için iki faktör kapatıldı.",
  "Zwei-Faktor ist für dein Konto eingeschaltet.": "Hesabın için iki faktör açık.",
- "Zwei-Faktor von %s zurücksetzen? Die Person wird überall abgemeldet.": "%s için iki faktör sıfırlansın mı? Kişinin tüm oturumları kapatılır.",
+ "Zwei-Faktor von %s zurücksetzen? Die Person wird überall abgemeldet, auch in der PDH-App.": "%s için iki faktör sıfırlansın mı? Kişinin tüm oturumları, PDH uygulaması dahil, kapatılır.",
  "Zwei-Faktor wurde zurückgesetzt. Die Person ist überall abgemeldet.": "İki faktör sıfırlandı. Kişinin tüm oturumları kapatıldı.",
  "Zwei-Faktor-Anmeldung": "İki faktörlü giriş",
  "davon würden Rechte verlieren: %d": "yetki kaybedecek olan: %d",

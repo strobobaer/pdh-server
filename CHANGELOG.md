@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.488] – 2026-12-28
+
+### Sicherheit
+- Setzt ein Administrator die Zwei-Faktor-Anmeldung einer Person zurück (oder die IT mit `pdh 2fa-reset`), wird jetzt auch die PDH-App auf allen ihren Geräten abgemeldet. Die Person bekommt darüber eine Nachricht und koppelt ihr Telefon wieder.
+
 ## [0.82.487] – 2026-12-28
 
 ### Neu

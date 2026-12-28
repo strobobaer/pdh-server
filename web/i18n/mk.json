@@ -8072,7 +8072,7 @@
  "Zwei-Faktor für dein Konto abschalten?": "Да се исклучи двофакторската заштита за твојата сметка?",
  "Zwei-Faktor ist für dein Konto abgeschaltet.": "Двофакторската заштита е исклучена за твојата сметка.",
  "Zwei-Faktor ist für dein Konto eingeschaltet.": "Двофакторската заштита е вклучена за твојата сметка.",
- "Zwei-Faktor von %s zurücksetzen? Die Person wird überall abgemeldet.": "Да се ресетира двофакторската заштита на %s? Лицето се одјавува насекаде.",
+ "Zwei-Faktor von %s zurücksetzen? Die Person wird überall abgemeldet, auch in der PDH-App.": "Да се ресетира двофакторската заштита на %s? Лицето се одјавува насекаде, и во апликацијата PDH.",
  "Zwei-Faktor wurde zurückgesetzt. Die Person ist überall abgemeldet.": "Двофакторската заштита е ресетирана. Лицето е одјавено насекаде.",
  "Zwei-Faktor-Anmeldung": "Двофакторска најава",
  "davon würden Rechte verlieren: %d": "од нив би изгубиле права: %d",

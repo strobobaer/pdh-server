@@ -313,7 +313,20 @@ func TestTwoFactorReset(t *testing.T) {
 	if tok == nil {
 		t.Fatal("Anmeldung")
 	}
+	var app, other string
+	const addApp = `INSERT INTO app_devices (user_id, public_key, key_fingerprint, platform, label)
+		VALUES ($1::uuid, 'zz', gen_random_uuid()::text, 'android', 'ZZ') RETURNING id::text`
+	f.must(f.pool.QueryRow(f.ctx, addApp, uid).Scan(&app))
+	stranger, _ := authAccount(f.atEnv, "zz-reset2", "user", "richtig", false)
+	f.must(f.pool.QueryRow(f.ctx, addApp, stranger).Scan(&other))
 	f.must(ResetTwoFactor(f.ctx, f.pool, uid))
+	for id, want := range map[string]bool{app: true, other: false} { // nur die Apps dieser Person
+		var gone bool
+		f.must(f.pool.QueryRow(f.ctx, `SELECT revoked_at IS NOT NULL FROM app_devices WHERE id = $1::uuid`, id).Scan(&gone))
+		if gone != want {
+			t.Errorf("App abgemeldet: %v, erwartet %v", gone, want)
+		}
+	}
 	if in, _, _ := f.rights(tok, "infrastructure.view"); in {
 		t.Error("Sitzung nach dem Zurücksetzen noch gültig")
 	}

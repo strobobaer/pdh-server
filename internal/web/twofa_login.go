@@ -362,7 +362,7 @@ func twoFactorNoticeOff() string {
 }
 
 func twoFactorNoticeReset(by string) string {
-	return fmt.Sprintf("Die Zwei-Faktor-Anmeldung deines PDH-Kontos wurde zurückgesetzt (durch %s, %s). Du bist überall abgemeldet. Weißt du davon nichts, melde dich bitte sofort bei der IT.",
+	return fmt.Sprintf("Die Zwei-Faktor-Anmeldung deines PDH-Kontos wurde zurückgesetzt (durch %s, %s). Du bist überall abgemeldet, auch in der PDH-App. Weißt du davon nichts, melde dich bitte sofort bei der IT.",
 		by, time.Now().Format("02.01.2006 15:04"))
 }
 

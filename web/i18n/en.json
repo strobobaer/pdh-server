@@ -8072,7 +8072,7 @@
  "Zwei-Faktor für dein Konto abschalten?": "Turn off two-factor for your account?",
  "Zwei-Faktor ist für dein Konto abgeschaltet.": "Two-factor is turned off for your account.",
  "Zwei-Faktor ist für dein Konto eingeschaltet.": "Two-factor is turned on for your account.",
- "Zwei-Faktor von %s zurücksetzen? Die Person wird überall abgemeldet.": "Reset two-factor of %s? The person is signed out everywhere.",
+ "Zwei-Faktor von %s zurücksetzen? Die Person wird überall abgemeldet, auch in der PDH-App.": "Reset two-factor of %s? The person is signed out everywhere, including in the PDH app.",
  "Zwei-Faktor wurde zurückgesetzt. Die Person ist überall abgemeldet.": "Two-factor was reset. The person is signed out everywhere.",
  "Zwei-Faktor-Anmeldung": "Two-factor sign-in",
  "davon würden Rechte verlieren: %d": "of which would lose rights: %d",
