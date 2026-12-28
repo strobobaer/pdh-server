@@ -58,11 +58,12 @@
         <div class="esp-help">Nur Verbindungen mit eingebautem Broker.</div></div>
     </div>
     <fieldset class="espt-boards" data-espt-boards data-suggest-wlan="esp32dev" data-suggest-wired="olimex-poe"><legend class="form-label">Platine *</legend>
-      {{range .Boards}}{{$why := .WhyWLAN}}{{if eq $f.Net "wired"}}{{$why = .WhyWired}}{{end}}
-      <label class="espt-board{{if $why}} is-off{{end}}" data-why-wlan="{{.WhyWLAN}}" data-why-wired="{{.WhyWired}}">
-        <input type="radio" name="board_key" value="{{.Key}}"{{if .Selected}} checked{{end}}{{if and $why (not .Selected)}} disabled{{end}} required>
+      {{/* Hier sperrt nichts: Ohne Skript wüsste das Formular nichts vom Wechsel des Anschlusses. Die Wahl prüft der Server. */}}
+      {{range .Boards}}{{$both := and .WhyWLAN .WhyWired}}
+      <label class="espt-board{{if $both}} is-off{{end}}" data-why-wlan="{{.WhyWLAN}}" data-why-wired="{{.WhyWired}}">
+        <input type="radio" name="board_key" value="{{.Key}}"{{if .Selected}} checked{{end}} required>
         <span><b>{{.Label}}</b>{{if or (eq .Key "esp32dev") (eq .Key "olimex-poe")}} <span class="badge b-gray">{{if eq .Key "esp32dev"}}Vorschlag für WLAN{{else}}Vorschlag für Kabel{{end}}</span>{{end}}
-        <span class="esp-help" data-espt-why>{{$why}}</span></span></label>{{end}}
+        <span class="esp-help" data-espt-why>{{if $both}}{{.WhyWLAN}}{{else if .WhyWired}}Nicht mit Kabel: {{.WhyWired}}{{else if .WhyWLAN}}Nicht mit WLAN: {{.WhyWLAN}}{{end}}</span></span></label>{{end}}
     </fieldset>
     <div class="form-group"><label class="form-label" for="espt-note">Notiz <span class="rec-sub">(optional)</span></label>
       <input id="espt-note" name="note" class="form-input" maxlength="500" value="{{.F.Note}}"></div>

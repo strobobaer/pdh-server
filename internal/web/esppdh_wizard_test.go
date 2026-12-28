@@ -461,3 +461,27 @@ func TestESPPDHLimitsKeepPrecision(t *testing.T) {
 		t.Errorf("Formel der Schwelle: %q", s)
 	}
 }
+
+// Ohne Skript lässt sich nach dem Wechsel von WLAN auf Kabel die passende Platine wählen: Das HTML sperrt nichts,
+// der Grund nennt den Anschluss, und der Server lehnt eine falsche Wahl ab.
+func TestESPPDHWizardBoardsWithoutScript(t *testing.T) {
+	e := tplEnv(t)
+	u := e.wizUser(t)
+	b := esppdhDo(e.h.EsppdhWizardPage, "POST", esppdhWizardURL, "", u, e.wizForm("maschine", "2", nil)).Body.String()
+	boards := regexp.MustCompile(`<input type="radio" name="board_key"[^>]*>`).FindAllString(b, -1)
+	if len(boards) < 5 {
+		t.Fatalf("Platinen: %d", len(boards))
+	}
+	for _, in := range boards {
+		if strings.Contains(in, "disabled") {
+			t.Errorf("ohne Skript gesperrt: %s", in)
+		}
+	}
+	if !strings.Contains(b, "Nicht mit Kabel: Diese Platine hat keinen Netzwerkanschluss") {
+		t.Error("Grund nennt den Anschluss nicht")
+	}
+	w := esppdhDo(e.h.EsppdhWizardPage, "POST", esppdhWizardURL, "", u, e.wizForm("maschine", "3", url.Values{"net": {"wired"}}))
+	if !strings.Contains(w.Body.String(), "keinen Netzwerkanschluss (Kabel)") || strings.Contains(w.Body.String(), "– Angaben</span>") {
+		t.Error("Server nimmt eine Platine ohne Netzwerkanschluss mit Kabel an")
+	}
+}
