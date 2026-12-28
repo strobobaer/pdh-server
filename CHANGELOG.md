@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.483] – 2026-12-28
+## [0.82.484] – 2026-12-28
 
 ### Neu
 - Terminal: Die Anlage lässt sich auf dem Lageplan antippen – bei Störung, Ticket, Stillstand, Rüsten, Zeiterfassung und Formularen; die Liste bleibt daneben erhalten.
@@ -24,6 +24,14 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Ein Terminal bekommt nur die Lagepläne seiner Anlage und darunter, und nur mit gültiger Gerätekopplung; einen Plan darüber zeigt es nur, wenn ihn die Verwaltung für genau diesen Standort ausdrücklich auswählt.
+
+## [0.82.483] – 2026-12-28
+
+### Neu
+- Rechtsquellen: Das PDH schlägt die neue Maschinenverordnung (EU) 2023/1230, die ab 20.01.2027 gilt, das deutsche Durchführungsgesetz und die bisherige Maschinenrichtlinie für ältere Maschinen vor; eigene Einträge und Prüfpflichten bleiben unverändert.
+
+### Behoben
+- Rechtsquellen: Ein mitgeliefertes Gesetz, dessen amtliche Seite keinen Stand nennt, wird nach dem Übernehmen nicht mehr fälschlich als geändert gemeldet; wirkliche Änderungen werden weiter erkannt.
 
 ## [0.82.482] – 2026-12-28
 

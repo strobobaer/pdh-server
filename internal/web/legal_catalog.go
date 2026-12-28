@@ -17,6 +17,9 @@ type legalShipped struct {
 	Title, Citation, URL           string
 	Edition, Retrieved, Mark, Kind string
 	Auto                           bool // prüfbar bei gesetze-im-internet.de
+	// Seen: Nennt die Quelle keinen Stand, der Inhaltsstand am Abrufdatum, wie ihn legalStateFromZip
+	// bildet. Der Betrieb sieht daran auch Änderungen, die vor seinem ersten Abruf lagen.
+	Seen string
 }
 
 // form: der Eintrag als Formular (dieselben Prüfungen wie bei Handeingabe).
@@ -39,6 +42,18 @@ const (
 func legalLaw(key, title, citation, path, edition string) legalShipped {
 	return legalShipped{Key: key, Rev: 1, Title: title, Citation: citation, URL: legalGII + path,
 		Edition: edition, Retrieved: legalRetrieved, Mark: "G", Kind: "gesetz", Auto: true}
+}
+
+// read setzt ein eigenes Abrufdatum statt legalRetrieved.
+func (e legalShipped) read(day string) legalShipped {
+	e.Retrieved = day
+	return e
+}
+
+// seen: Inhaltsstand einer Quelle ohne Standangabe (siehe Seen).
+func (e legalShipped) seen(state string) legalShipped {
+	e.Seen = state
+	return e
 }
 
 // legalRef: alles andere – nur verlinkt, von Hand geprüft.
@@ -115,4 +130,21 @@ var legalCatalog = []legalShipped{
 	legalRef("bm-en-50678", "DIN EN 50678 (VDE 0701) – Prüfung elektrischer Geräte nach Reparatur",
 		"DIN EN 50678 (VDE 0701), Verweis und eigene Kurzfassung: Prüfung der Schutzmaßnahmen nach einer Reparatur. Kein Normtext",
 		"https://www.dinmedia.de/de/norm/din-en-50678/331987182", "2021-02", "S", "praxis"),
+
+	// Maschinen: alte und neue Fassung stehen nebeneinander, bewusst ohne Replaces – für Altmaschinen
+	// bleibt die Richtlinie maßgeblich. Die 9. ProdSV hat keinen eigenen Eintrag: Sie tritt mit Ablauf
+	// des 19.01.2027 außer Kraft und wäre danach nicht mehr prüfbar.
+	// Links ohne Fassungsdatum, sonst zeigte die Wiedervorlage keine spätere Änderung; die gelesene
+	// Fassung steht unter Stand.
+	legalRef("bm-masch-vo", "Maschinenverordnung (EU) 2023/1230 – Maschinen ab 20.01.2027",
+		"VO (EU) 2023/1230 Art. 54 (gilt ab 20.01.2027), Art. 52 (Übergang für Produkte, die vorher entsprechend der Richtlinie 2006/42/EG in Verkehr gebracht wurden), Art. 3 Nr. 16 und Art. 18 (wer ab dem 20.01.2027 eine Maschine wesentlich verändert, gilt dafür als Hersteller; ausgenommen nichtprofessionelle Nutzer an der eigenen Maschine für den Eigengebrauch), Art. 10 Abs. 7 (Betriebsanleitung, auch digital), Anhang III (Sicherheitsanforderungen). Konsolidierte Fassungen dienen nur zur Information, verbindlich ist das Amtsblatt. Eine weitere Änderung zur Digitalisierung (Verfahren 2025/0134/COD, unterzeichnet 16.12.2026) lässt den Geltungsbeginn unverändert",
+		"https://eur-lex.europa.eu/legal-content/DE/ALL/?uri=CELEX:32023R1230",
+		"Konsolidierte Fassung 27.07.2026, zuletzt geändert durch VO (EU) 2026/1744", "G", "gesetz").read("2026-12-28"),
+	legalRef("bm-masch-rl", "Maschinenrichtlinie 2006/42/EG – Maschinen bis 19.01.2027",
+		"Für Maschinen, die vor dem 20.01.2027 entsprechend dieser Richtlinie in Verkehr gebracht wurden: Sie dürfen weiter auf dem Markt bereitgestellt werden (VO (EU) 2023/1230 Art. 52 Abs. 1). Entsprach eine Maschine der Richtlinie nicht, gilt dieser Übergang nicht. Für die Marktüberwachung gilt bei diesen Maschinen seit 19.07.2023 Kapitel VI der Verordnung statt Art. 11 der Richtlinie. Aufgehoben zum 20.01.2027 (Art. 51 Abs. 2 der Verordnung). In Deutschland umgesetzt durch die 9. ProdSV (außer Kraft mit Ablauf des 19.01.2027, dort § 10). Wesentliche Veränderungen ab dem 20.01.2027: Art. 18 der Verordnung",
+		"https://eur-lex.europa.eu/legal-content/DE/ALL/?uri=CELEX:32006L0042",
+		"Konsolidierte Fassung 30.05.2026", "G", "gesetz").read("2026-12-28"),
+	legalLaw("bm-masch-dg", "MaschinenDG – Durchführungsgesetz zur Maschinenverordnung",
+		"MaschinenDG § 2 (Anleitung und Konformitätserklärung in deutscher Sprache), §§ 9–10 (Bußgeld, Strafe), § 11 (Übergang nur für Maschinen, die die Anforderungen der 9. ProdSV erfüllen und vor dem 20.01.2027 in Verkehr gebracht werden), § 12 (§§ 1, 2, 4 und 8–11 ab 20.01.2027 anzuwenden)",
+		"/maschinendg/", "Ausfertigung 02.12.2025, BGBl. 2025 I Nr. 302").read("2026-12-28").seen("ohne Standangabe (Inhalt 12557bc1b874)"),
 }
