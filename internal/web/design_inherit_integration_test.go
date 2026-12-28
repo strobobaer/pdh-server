@@ -612,4 +612,24 @@ func TestDesignInheritBaseRevMatchesContent(t *testing.T) {
 	if !e.h.designBaseMoved(e.ctx, e.pool, dv, 1) || e.h.designBaseMoved(e.ctx, e.pool, dv, 2) {
 		t.Error("Prüfung beim Speichern")
 	}
+	// Solange gespeichert wird, kann die Firmenvorlage nicht freigegeben werden (die Freigabe ändert ihre Zeile).
+	save, err := e.pool.Begin(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer save.Rollback(e.ctx) //nolint:errcheck
+	if err := e.h.docStore().LockBase(e.ctx, save, dv.ID); err != nil {
+		t.Fatal(err)
+	}
+	release, err := e.pool.Begin(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release.Rollback(e.ctx) //nolint:errcheck
+	if _, err := release.Exec(e.ctx, `SET LOCAL lock_timeout = '300ms'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := release.Exec(e.ctx, `UPDATE documents SET updated_at = now() WHERE id = $1::uuid`, dv.BaseID); err == nil {
+		t.Error("Firmenvorlage ließ sich während des Speicherns ändern")
+	}
 }

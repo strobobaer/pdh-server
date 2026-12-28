@@ -229,6 +229,13 @@ func (s Store) EffectiveDefAt(ctx context.Context, q Q, doc *Document, rev *Revi
 	return Resolve(base.Def, rev.Overlay, open), nil
 }
 
+// LockBase hält die Firmenvorlage einer Ableitung bis zum Ende der Transaktion fest: Ihre Freigabe wartet so lange.
+// Am Anfang des Speicherns rufen – dieselbe Reihenfolge wie bei der Freigabe (erst Basis, dann Ableitung).
+func (s Store) LockBase(ctx context.Context, tx pgx.Tx, docID string) error {
+	_, err := tx.Exec(ctx, `SELECT 1 FROM documents WHERE id = (SELECT base_document_id FROM documents WHERE id = $1::uuid) FOR SHARE`, docID)
+	return err
+}
+
 // CurrentBaseRev: die Revision der Firmenvorlage, auf der eine Ableitung gerade aufbaut (0 = keine Ableitung).
 func (s Store) CurrentBaseRev(ctx context.Context, q Q, docID string) (int, error) {
 	b, err := s.baseFor(ctx, q, docID)

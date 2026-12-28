@@ -103,12 +103,19 @@
     function zOf(o) { return typeof o.z === 'number' && o.z !== 0 ? o.z : pos(o); }
     function run(dir, free) {
       var z = new Map(), n = 0, prev = null, seq = dir > 0 ? want : want.slice().reverse();
-      seq.forEach(function (o) {
+      seq.forEach(function (o, k) {
         var cur = { z: zOf(o), i: pos(o) };
-        if (prev && dir * (cur.z - prev.z || cur.i - prev.i) < 0 && free(o)) {
-          cur.z = prev.z + (dir * (cur.i - prev.i) > 0 ? 0 : dir);
-          if (cur.z === 0) cur.z = dir;
-          z.set(o, cur.z); n++;
+        if (free(o)) {
+          var lo = prev && dir * (cur.z - prev.z || cur.i - prev.i) < 0, hi = null;
+          for (var j = k + 1; j < seq.length && !hi; j++) if (!free(seq[j])) hi = { z: zOf(seq[j]), i: pos(seq[j]) };
+          // Zu tief: hinter den Vorgänger. Zu hoch: vor das nächste feste Objekt, das selbst stehen bleibt.
+          var next = lo ? prev : (hi && dir * (cur.z - hi.z || cur.i - hi.i) > 0 ? hi : null);
+          if (next) {
+            var step = lo ? dir : -dir;
+            cur.z = next.z + (step * (cur.i - next.i) > 0 ? 0 : step);
+            if (cur.z === 0) cur.z = step;
+            z.set(o, cur.z); n++;
+          }
         }
         prev = cur;
       });

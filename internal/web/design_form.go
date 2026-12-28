@@ -676,6 +676,10 @@ func (h *Handler) DesignFormSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context()) //nolint:errcheck // nach Commit wirkungslos
+	if err := h.docStore().LockBase(r.Context(), tx, doc.ID); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": tr(lang, h.docMsg(r, err))})
+		return
+	}
 	if err := h.docStore().SaveDraft(r.Context(), tx, rev.ID, def, in.Note, edited, docActor(r)); err != nil {
 		status := http.StatusUnprocessableEntity
 		body := map[string]any{"error": tr(lang, h.docMsg(r, err))}

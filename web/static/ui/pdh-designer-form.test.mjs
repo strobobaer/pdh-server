@@ -230,3 +230,14 @@ test('Seite kopieren in einer Ableitung: die Kopie ist nicht gesperrt', () => {
   assert.deepEqual(out.pages[1], [{ type: 'text' }]);
   assert.equal(F.copyPage(st, 0, {}).pages[1][0].lock, true, 'die Firmenvorlage behält ihre Sperren');
 });
+
+test('Ebenen: ein freies Objekt bleibt unter dem nächsten festen, auch wenn es in der Liste dahinter steht', () => {
+  const F_ = { A: 1, C: 1, E: 1 };
+  const o = (id, z) => (z ? { id, z } : { id });
+  const by = { A: o('A', 1), B: o('B'), C: o('C', 2), D: o('D'), E: o('E', 4) };
+  const want = ['A', 'B', 'C', 'D', 'E'].map((k) => by[k]);
+  const list = ['D', 'A', 'C', 'E', 'B'].map((k) => by[k]);
+  const out = F.withLayers(list, want, F_);
+  assert.deepEqual(F.layerOrder(out).map((x) => x.id), ['A', 'B', 'C', 'D', 'E']);
+  assert.deepEqual(out.filter((x) => F_[x.id]).map((x) => x.z), [1, 2, 4]);
+});
