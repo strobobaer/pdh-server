@@ -18,6 +18,7 @@ type dailyEnv struct {
 	*expEnv
 	t              *testing.T
 	loc            *time.Location
+	set            string
 	km, hours, fue string
 	meters         []DailyMeter
 	tg             *probeTarget
@@ -30,17 +31,12 @@ func newDailyEnv(t *testing.T, now string) *dailyEnv {
 	must(t, err)
 	env.clock(now)
 	ctx := context.Background()
-	var set string
-	must(t, env.pool.QueryRow(ctx, `INSERT INTO field_sets (name, module) VALUES ($1, 'infrastructure') RETURNING id::text`, uniq("tagesdatei")).Scan(&set))
-	field := func(n string) (id string) {
-		must(t, env.pool.QueryRow(ctx, `INSERT INTO field_defs (field_set_id, name, field_type) VALUES ($1::uuid, $2, 'number') RETURNING id::text`, set, n).Scan(&id))
-		return id
-	}
-	env.km, env.hours, env.fue = field("km"), field("h"), field("l")
+	must(t, env.pool.QueryRow(ctx, `INSERT INTO field_sets (name, module) VALUES ($1, 'infrastructure') RETURNING id::text`, uniq("tagesdatei")).Scan(&env.set))
+	env.km, env.hours, env.fue = env.field("km"), env.field("h"), env.field("l")
 	t.Cleanup(func() {
 		c := context.Background()
-		_, _ = env.pool.Exec(c, `DELETE FROM asset_readings WHERE field_id = ANY($1::uuid[])`, []string{env.km, env.hours, env.fue})
-		_, _ = env.pool.Exec(c, `DELETE FROM field_sets WHERE id = $1::uuid`, set)
+		_, _ = env.pool.Exec(c, `DELETE FROM asset_readings WHERE field_id IN (SELECT id FROM field_defs WHERE field_set_id = $1::uuid)`, env.set)
+		_, _ = env.pool.Exec(c, `DELETE FROM field_sets WHERE id = $1::uuid`, env.set)
 	})
 	env.meters = []DailyMeter{
 		{InfraID: env.infra, Name: "Stapler Süd", Size: SizeHours, FieldID: env.hours},
@@ -49,8 +45,16 @@ func newDailyEnv(t *testing.T, now string) *dailyEnv {
 	}
 	env.cfg = ExportConfig{ConnectionID: env.conn, Prefix: "fuhrpark", RetentionDays: 90, Target: env.tg,
 		CSV:   CSVOptions{TimeFormat: "dmy", DecimalComma: true, Encoding: "utf-8", Loc: env.loc},
-		Daily: func(context.Context) ([]DailyMeter, error) { return env.meters, nil }}
+		Daily: env.source}
 	return env
+}
+
+func (e *dailyEnv) source(context.Context, Querier) ([]DailyMeter, error) { return e.meters, nil }
+
+func (e *dailyEnv) field(name string) (id string) {
+	e.t.Helper()
+	must(e.t, e.pool.QueryRow(context.Background(), `INSERT INTO field_defs (field_set_id, name, field_type) VALUES ($1::uuid, $2, 'number') RETURNING id::text`, e.set, name).Scan(&id))
+	return id
 }
 
 func (e *dailyEnv) at(s string) time.Time {
@@ -67,6 +71,11 @@ func (e *dailyEnv) read(field, at string, v float64) (id string) {
 	must(e.t, e.pool.QueryRow(context.Background(), `INSERT INTO asset_readings (infrastructure_id, field_id, value, value_num, measured_at)
 		VALUES ($1::uuid, $2::uuid, $3::float8::text, $3::float8, $4) RETURNING id::text`, e.infra, field, v, e.at(at)).Scan(&id))
 	return id
+}
+
+func (e *dailyEnv) saveKeys(k map[string]string) error {
+	_, err := e.s.SaveDailyKeys(context.Background(), e.source, k, "")
+	return err
 }
 
 func (e *dailyEnv) void(id string) {
@@ -136,11 +145,12 @@ func TestDailyValuesOfDay(t *testing.T) {
 		t.Errorf("vor Ablauf der Wartezeit: %+v", r)
 	}
 	e.clock("2026-06-11 00:03")
-	if r := e.tick(); r.Result != "ok" || r.Delivered != 1 {
+	if r := e.tick(); r.Result != "ok" || r.Delivered != 10 {
 		t.Errorf("%+v", r)
 	}
 	e.want("2026-06-10", "Stapler-Sued-BH;12,5 | Stapler-Sued-KM;100 | Stapler-Sued-TANK;50,3")
-	e.want("2026-06-09", "-")
+	e.want("2026-06-09", "Stapler-Sued-KM;100") // vorhandene Werte des Fensters kommen mit
+	e.want("2026-05-31", "-")
 
 	// Tag ohne Eintrag: die Stände bleiben, ohne Tankung keine Zeile.
 	e.clock("2026-06-12 00:03")
@@ -260,24 +270,178 @@ func TestDailyLimit31Days(t *testing.T) {
 	}
 }
 
-// Von Hand gleich nach dem Einrichten: der Vortag, ältere Tage nicht.
-func TestDailyManualFirstRun(t *testing.T) {
+// Die erste Nacht liefert das ganze Fenster, soweit es Werte gibt.
+func TestDailyFirstNightFillsWindow(t *testing.T) {
 	e := newDailyEnv(t, "2026-06-10 08:00")
-	e.read(e.km, "2026-06-01 09:00", 5)
-	r, err := e.e.Run(context.Background(), e.cfg)
-	must(t, err)
-	if strings.Join(r.Files, " ") != "fuhrpark_20260609.csv" {
+	e.read(e.km, "2026-04-01 09:00", 50)
+	e.read(e.km, "2026-06-05 09:00", 80)
+	e.begin()
+	e.clock("2026-06-11 00:03")
+	if r := e.tick(); len(r.Files) != 31 || r.Delivered != 31 {
 		t.Errorf("%+v", r)
 	}
-	e.cfg.CSV.TimeBase, e.cfg.CSV.Header = TimeBaseUTC, true
+	e.want("2026-05-10", "-")
+	e.want("2026-05-11", "Stapler-Sued-KM;50")
+	e.want("2026-06-05", "Stapler-Sued-KM;80")
+	e.want("2026-06-10", "Stapler-Sued-KM;80")
+}
+
+// Von Hand gleich nach dem Einrichten: sofort, bis zum Vortag.
+func TestDailyManualFirstRun(t *testing.T) {
+	e := newDailyEnv(t, "2026-06-10 08:00")
+	e.begin()
+	e.read(e.km, "2026-06-08 09:00", 5)
+	r, err := e.e.Run(context.Background(), e.cfg)
+	must(t, err)
+	if strings.Join(r.Files, " ") != "fuhrpark_20260608.csv fuhrpark_20260609.csv" {
+		t.Errorf("%+v", r)
+	}
+	e.read(e.km, "2026-06-09 09:00", 6)
+	if r := e.tick(); strings.Join(r.Files, " ") != "fuhrpark_20260609.csv" {
+		t.Errorf("Takt nach dem Lauf von Hand: %+v", r)
+	}
+}
+
+// Anderes Format: Alle Dateien des Fensters entstehen neu, damit am Ziel nichts gemischt liegt.
+func TestDailyFormatChange(t *testing.T) {
+	e := newDailyEnv(t, "2026-06-10 08:00")
+	e.begin()
+	e.read(e.km, "2026-06-08 09:00", 5.5)
 	e.clock("2026-06-11 00:03")
-	e.tick() // Zeitstempel in UTC, der Tag bleibt der Ortstag
-	if got := e.tg.content("fuhrpark_20260610.csv"); !strings.Contains(got, "\r\n10.06.2026 21:59;Stapler-Sued-KM;5") {
-		t.Errorf("UTC: %q", got)
+	e.tick()
+	for name, set := range map[string]func(){
+		"UTC mit Kopfzeile": func() { e.cfg.CSV.TimeBase, e.cfg.CSV.Header = TimeBaseUTC, true },
+		"Dezimalpunkt":      func() { e.cfg.CSV.DecimalComma = false },
+	} {
+		set()
+		if r := e.tick(); len(r.Files) != 3 || r.Delivered != 3 {
+			t.Errorf("%s: %+v", name, r)
+		}
+		if r := e.tick(); r.Result != "nothing" {
+			t.Errorf("%s, noch einmal: %+v", name, r)
+		}
 	}
-	if got := e.tg.content("fuhrpark_20260609.csv"); strings.Contains(got, "Zeitstempel") {
-		t.Error("Einstellung hat alte Datei geändert")
+	for _, d := range []string{"08", "10"} { // Zeitstempel in UTC, der Tag bleibt der Ortstag
+		if got := e.tg.content("fuhrpark_202606" + d + ".csv"); !strings.HasPrefix(got, "Zeitstempel") || !strings.Contains(got, "\r\n"+d+".06.2026 21:59;Stapler-Sued-KM;5.5") {
+			t.Errorf("%s: %q", d, got)
+		}
 	}
+}
+
+// Die Messgröße wechselt (anderes Feld): Tage vor dem ersten Eintrag im neuen Feld behalten den alten Stand.
+func TestDailyFieldReplaced(t *testing.T) {
+	e := newDailyEnv(t, "2026-06-10 08:00")
+	e.begin()
+	old := e.read(e.km, "2026-06-10 09:00", 100)
+	e.clock("2026-06-12 00:03")
+	e.tick()
+	km2 := e.field("km neu")
+	e.meters[1].FieldID = km2
+	if r := e.tick(); r.Result != "nothing" {
+		t.Errorf("Feldwechsel ändert alte Dateien: %+v", r)
+	}
+	e.read(km2, "2026-06-12 09:00", 5)
+	e.clock("2026-06-13 00:03")
+	e.tick()
+	e.want("2026-06-10", "Stapler-Sued-KM;100")
+	e.want("2026-06-11", "Stapler-Sued-KM;100")
+	e.want("2026-06-12", "Stapler-Sued-KM;5")
+	e.void(old)
+	e.tick()
+	e.want("2026-06-11", "")
+	e.want("2026-06-12", "Stapler-Sued-KM;5")
+}
+
+// Gerät nicht mehr im Export: Seine Zeilen bleiben und folgen Berichtigungen; ohne Gerät bleiben sie, wie sie sind.
+func TestDailyRetiredLines(t *testing.T) {
+	e := newDailyEnv(t, "2026-06-10 08:00")
+	e.begin()
+	e.read(e.km, "2026-06-10 09:00", 100)
+	wrong := e.read(e.km, "2026-06-10 12:00", 150)
+	e.clock("2026-06-11 00:03")
+	e.tick()
+	e.meters = nil
+	if r := e.tick(); r.Result != "nothing" {
+		t.Errorf("%+v", r)
+	}
+	e.void(wrong)
+	e.tick()
+	e.want("2026-06-10", "Stapler-Sued-KM;100")
+	_, err := e.pool.Exec(context.Background(), `DELETE FROM infrastructure WHERE id = $1::uuid`, e.infra)
+	must(t, err)
+	if r := e.tick(); r.Result != "nothing" {
+		t.Errorf("gelöschtes Gerät: %+v", r)
+	}
+	e.want("2026-06-10", "Stapler-Sued-KM;100")
+}
+
+func TestDailyZeroFuel(t *testing.T) {
+	e := newDailyEnv(t, "2026-06-10 08:00")
+	e.begin()
+	e.read(e.fue, "2026-06-10 09:00", 0)
+	e.read(e.fue, "2026-06-10 10:00", 0.00001)
+	e.clock("2026-06-11 00:03")
+	e.tick()
+	e.want("2026-06-10", "Stapler-Sued-TANK;0")
+}
+
+// Der Takt rechnet nur alle 15 Minuten neu, auch wenn das Ziel nicht erreichbar ist; von Hand geht es sofort.
+func TestDailyPassRhythm(t *testing.T) {
+	e := newDailyEnv(t, "2026-06-10 08:00")
+	ctx := context.Background()
+	e.begin()
+	e.read(e.km, "2026-06-10 09:00", 1)
+	pass := func(at string, calls int) {
+		t.Helper()
+		e.clock(at)
+		_ = e.e.Pass(ctx)
+		if n := e.tg.calls(); n != calls {
+			t.Errorf("%s: %d Zustellungen, erwartet %d", at, n, calls)
+		}
+	}
+	pass("2026-06-11 00:03", 1)
+	e.read(e.km, "2026-06-10 10:00", 2)
+	pass("2026-06-11 00:04", 1)
+	pass("2026-06-11 00:18", 2)
+	e.tg.put = func(context.Context, string) error { return errors.New("Ziel nicht erreichbar") }
+	e.read(e.km, "2026-06-10 11:00", 3)
+	pass("2026-06-11 00:33", 3)
+	pass("2026-06-11 00:34", 3)
+	if _, err := e.e.Run(ctx, e.cfg); err == nil || e.tg.calls() != 4 {
+		t.Errorf("von Hand: %v, %d Zustellungen", err, e.tg.calls())
+	}
+}
+
+// Während ein Lauf wartet, wandert die Kennung zu einem anderen Gerät: Der Lauf schreibt mit der neuen.
+func TestDailyKeysReadUnderLock(t *testing.T) {
+	e := newDailyEnv(t, "2026-06-10 08:00")
+	ctx := context.Background()
+	e.begin()
+	e.read(e.km, "2026-06-10 09:00", 5)
+	e.read(e.hours, "2026-06-10 09:00", 7)
+	e.clock("2026-06-11 00:03")
+	tx, err := e.pool.Begin(ctx)
+	must(t, err)
+	defer tx.Rollback(ctx)
+	_, err = tx.Exec(ctx, `SELECT 1 FROM energy_export_state WHERE connection_id = $1::uuid FOR UPDATE`, e.conn)
+	must(t, err)
+	done := make(chan error, 1)
+	go func() { _, err := e.e.run(ctx, e.cfg, false); done <- err }()
+	for i := 0; ; i++ {
+		var n int
+		must(t, e.pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%energy_export_state%'`).Scan(&n))
+		if n > 0 {
+			break
+		}
+		if i > 200 {
+			t.Fatal("Lauf wartet nicht auf die Sperre")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	must(t, e.saveKeys(map[string]string{e.meters[0].Owner(): "Stapler-Sued-KM", e.meters[1].Owner(): "Stapler-Sued-BH"}))
+	must(t, tx.Commit(ctx))
+	must(t, <-done)
+	e.want("2026-06-10", "Stapler-Sued-BH;5 | Stapler-Sued-KM;7")
 }
 
 // Rollentausch: Bei A fällt das Ziel aus, B stellt zu; danach geht nichts doppelt hinaus.
@@ -331,6 +495,36 @@ func TestDailyRoleChange(t *testing.T) {
 	}
 }
 
+// Ändert jemand die Einrichtung während der Zustellung, geht mit der alten nichts mehr hinaus.
+func TestDailyStopsOnConfigChange(t *testing.T) {
+	e := newDailyEnv(t, "2026-06-10 08:00")
+	ctx := context.Background()
+	e.begin()
+	e.read(e.km, "2026-06-08 09:00", 5)
+	e.clock("2026-06-11 00:03")
+	changed := false
+	e.cfg.Check = func(context.Context, Querier) error {
+		if changed {
+			return ErrConfigChanged
+		}
+		return nil
+	}
+	e.tg.put = func(context.Context, string) error { changed = true; return nil }
+	if r := e.tick(); r.Result != "nothing" || e.tg.calls() != 1 {
+		t.Errorf("Zustellung nach der Änderung: %+v, %d", r, e.tg.calls())
+	}
+	n := len(e.files(t))
+	e.read(e.km, "2026-06-01 09:00", 4)
+	if _, err := e.e.Run(ctx, e.cfg); !errors.Is(err, ErrConfigChanged) || len(e.files(t)) != n || e.tg.calls() != 1 {
+		t.Errorf("Lauf mit alten Einstellungen: %v", err)
+	}
+	var runs int
+	must(t, e.pool.QueryRow(ctx, `SELECT count(*) FROM energy_export_runs WHERE connection_id = $1::uuid`, e.conn).Scan(&runs))
+	if runs != 1 { // nur der von Hand
+		t.Errorf("%d Läufe im Protokoll", runs)
+	}
+}
+
 func TestDailyKeysStable(t *testing.T) {
 	e := newDailyEnv(t, "2026-06-10 08:00")
 	ctx := context.Background()
@@ -344,10 +538,7 @@ func TestDailyKeysStable(t *testing.T) {
 	e.want("2026-06-10", "Stapler-Sued-KM;5")
 
 	hours, km, fuel := e.meters[0].Owner(), e.meters[1].Owner(), e.meters[2].Owner()
-	saveKeys := func(k map[string]string) error {
-		_, err := e.s.SaveDailyKeys(ctx, e.meters, k, "")
-		return err
-	}
+	saveKeys := e.saveKeys
 	must(t, saveKeys(map[string]string{km: "KM-neu"}))
 	e.clock("2026-06-12 00:03")
 	if r := e.tick(); len(r.Files) != 1 {
@@ -362,6 +553,10 @@ func TestDailyKeysStable(t *testing.T) {
 		"in alter Datei": {hours: "stapler-sued-km"},
 		"ungültig":       {hours: "a;b"},
 		"leer":           {hours: " "},
+		"Formel =":       {hours: "=1+1"},
+		"Formel +":       {hours: "+BH"},
+		"Formel -":       {hours: " -BH"},
+		"Formel @":       {hours: "@BH"},
 		"fremd":          {"00000000-0000-0000-0000-000000000001|km": "x"},
 		"doppelt":        {hours: "Gleich", fuel: "gleich"},
 	} {

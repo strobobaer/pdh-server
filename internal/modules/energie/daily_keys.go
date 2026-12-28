@@ -87,7 +87,7 @@ func (k dailyKeys) free(key, owner string) bool {
 	return true
 }
 
-func loadDailyKeys(ctx context.Context, q querier) (dailyKeys, error) {
+func loadDailyKeys(ctx context.Context, q Querier) (dailyKeys, error) {
 	k := dailyKeys{stored: map[string]string{}, taken: map[string]map[string]bool{}}
 	rows, err := q.Query(ctx, `SELECT 'k', infrastructure_id::text || '|' || size, export_key FROM equipment_export_keys
 		UNION ALL (SELECT DISTINCT 'l', infrastructure_id::text || '|' || size, export_key FROM energy_export_lines)
@@ -168,26 +168,9 @@ func (s *Store) DailyKeys(ctx context.Context, meters []DailyMeter) ([]DailyMete
 	return k.fill(meters), nil
 }
 
-func anyProposed(meters []DailyMeter) bool {
-	for _, m := range meters {
-		if m.Proposed {
-			return true
-		}
-	}
-	return false
-}
-
-// AssignDailyKeys vergibt fehlende Kennungen und liefert die Größen mit ihrer Kennung.
-func (s *Store) AssignDailyKeys(ctx context.Context, meters []DailyMeter) ([]DailyMeter, error) {
-	out, err := s.DailyKeys(ctx, meters)
-	if err != nil || !anyProposed(out) {
-		return out, err
-	}
-	tx, err := s.DB.Begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback(ctx)
+// assignDailyKeys vergibt fehlende Kennungen und liefert die Größen mit ihrer Kennung. Bis zum Ende der
+// Transaktion ändert niemand sonst eine Kennung.
+func assignDailyKeys(ctx context.Context, tx pgx.Tx, meters []DailyMeter) ([]DailyMeter, error) {
 	if _, err := tx.Exec(ctx, dailyKeyLock); err != nil {
 		return nil, err
 	}
@@ -195,7 +178,7 @@ func (s *Store) AssignDailyKeys(ctx context.Context, meters []DailyMeter) ([]Dai
 	if err != nil {
 		return nil, err
 	}
-	out = k.fill(meters)
+	out := k.fill(meters)
 	for i := range out {
 		if !out[i].Proposed {
 			continue
@@ -205,7 +188,7 @@ func (s *Store) AssignDailyKeys(ctx context.Context, meters []DailyMeter) ([]Dai
 		}
 		out[i].Proposed = false
 	}
-	return out, tx.Commit(ctx)
+	return out, nil
 }
 
 func putDailyKey(ctx context.Context, tx pgx.Tx, m DailyMeter, userID string) error {
@@ -214,15 +197,20 @@ func putDailyKey(ctx context.Context, tx pgx.Tx, m DailyMeter, userID string) er
 	return err
 }
 
-// SaveDailyKeys ändert Kennungen. keys: DailyMeter.Owner → neue Kennung; andere Größen als meters werden abgewiesen.
+// SaveDailyKeys ändert Kennungen. keys: DailyMeter.Owner → neue Kennung; andere Größen als die aus source (gefragt
+// in derselben Transaktion) werden abgewiesen.
 // Alles oder nichts; zwei Kennungen tauschen geht, solange sie noch in keiner Datei stehen. Liefert die Zahl der
 // geänderten Kennungen.
-func (s *Store) SaveDailyKeys(ctx context.Context, meters []DailyMeter, keys map[string]string, userID string) (int, error) {
+func (s *Store) SaveDailyKeys(ctx context.Context, source DailySource, keys map[string]string, userID string) (int, error) {
 	tx, err := s.DB.Begin(ctx)
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback(ctx)
+	meters, err := source(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
 	if _, err := tx.Exec(ctx, dailyKeyLock); err != nil {
 		return 0, err
 	}
@@ -246,6 +234,9 @@ func (s *Store) SaveDailyKeys(ctx context.Context, meters []DailyMeter, keys map
 		}
 		if key == k.stored[o] {
 			continue
+		}
+		if strings.ContainsRune("=+-@", rune(key[0])) { // Tabellenprogramme lesen das als Formel
+			return 0, &DailyKeyError{m.Name + ": Die Kennung darf nicht mit =, +, - oder @ beginnen."}
 		}
 		m.Key = key
 		change = append(change, m)
