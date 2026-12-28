@@ -8287,5 +8287,16 @@
   "noch kein Lauf": "сè уште нема извршување",
   "Einstellungen prüfen": "Проверете ги поставките",
   "Datei wartet": "датотека чека",
-  "Dateien warten": "датотеки чекаат"
+  "Dateien warten": "датотеки чекаат",
+  "Kein Code erkannt. Nummer unter dem Code eintippen:": "Кодот не е препознаен. Внеси го бројот под кодот:",
+  "Kein QR-Code erkannt. Strichcodes kann dieser Browser nicht lesen – Nummer unter dem Code eintippen:": "QR-кодот не е препознаен. Овој прелистувач не чита баркодови – внеси го бројот под кодот:",
+  "Dieser Browser kann keine Codes lesen. Nummer unter dem Code eintippen:": "Овој прелистувач не може да чита кодови. Внеси го бројот под кодот:",
+  "Nummer unter dem Code eintippen:": "Внеси го бројот под кодот:",
+  "Nummer eintippen": "Внеси број",
+  "Kamera startet …": "Камерата се вклучува …",
+  "QR-Code oder Barcode in den Rahmen halten": "Држи го QR-кодот или баркодот во рамката",
+  "QR-Code in den Rahmen halten": "Држи го QR-кодот во рамката",
+  "Die Kamera ist nicht freigegeben. Erlaube sie in den Einstellungen des Browsers oder nimm ein Foto vom Code auf.": "Камерата не е дозволена. Дозволи ја во поставките на прелистувачот или фотографирај го кодот.",
+  "Auf iPhone und iPad: das PDH in Safari öffnen, auf „Teilen“ tippen (je nach Version zuerst auf „…“), dann „Zum Home-Bildschirm“ und „Hinzufügen“ wählen. Das PDH startet danach wie eine App.": "На iPhone и iPad: отвори го PDH во Safari, допри „Сподели“ (кај некои верзии прво „…“), па избери „Додај на почетен екран“ и „Додај“. Потоа PDH се отвора како апликација.",
+  "QR-Code einer Anlage scannen – zeigt ihre offenen Vorgänge": "Скенирај QR-код на постројка – ги покажува отворените записи"
 }

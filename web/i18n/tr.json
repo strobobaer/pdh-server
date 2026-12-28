@@ -8287,5 +8287,16 @@
   "noch kein Lauf": "henüz çalışma yok",
   "Einstellungen prüfen": "Ayarları kontrol edin",
   "Datei wartet": "dosya bekliyor",
-  "Dateien warten": "dosya bekliyor"
+  "Dateien warten": "dosya bekliyor",
+  "Kein Code erkannt. Nummer unter dem Code eintippen:": "Kod tanınmadı. Kodun altındaki numarayı yazın:",
+  "Kein QR-Code erkannt. Strichcodes kann dieser Browser nicht lesen – Nummer unter dem Code eintippen:": "QR kodu tanınmadı. Bu tarayıcı barkod okuyamıyor – kodun altındaki numarayı yazın:",
+  "Dieser Browser kann keine Codes lesen. Nummer unter dem Code eintippen:": "Bu tarayıcı kod okuyamıyor. Kodun altındaki numarayı yazın:",
+  "Nummer unter dem Code eintippen:": "Kodun altındaki numarayı yazın:",
+  "Nummer eintippen": "Numara yaz",
+  "Kamera startet …": "Kamera başlatılıyor …",
+  "QR-Code oder Barcode in den Rahmen halten": "QR kodunu veya barkodu çerçeveye tutun",
+  "QR-Code in den Rahmen halten": "QR kodunu çerçeveye tutun",
+  "Die Kamera ist nicht freigegeben. Erlaube sie in den Einstellungen des Browsers oder nimm ein Foto vom Code auf.": "Kameraya izin verilmedi. Tarayıcı ayarlarından izin verin veya kodun fotoğrafını çekin.",
+  "Auf iPhone und iPad: das PDH in Safari öffnen, auf „Teilen“ tippen (je nach Version zuerst auf „…“), dann „Zum Home-Bildschirm“ und „Hinzufügen“ wählen. Das PDH startet danach wie eine App.": "iPhone ve iPad’de: PDH’yi Safari’de açın, “Paylaş”a dokunun (bazı sürümlerde önce “…”), ardından “Ana Ekrana Ekle” ve “Ekle”yi seçin. PDH bundan sonra bir uygulama gibi açılır.",
+  "QR-Code einer Anlage scannen – zeigt ihre offenen Vorgänge": "Bir tesisin QR kodunu tara – açık kayıtlarını gösterir"
 }

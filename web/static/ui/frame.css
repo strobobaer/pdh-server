@@ -208,6 +208,7 @@ html.frame-ui .frame-unsaved{margin-left:var(--sp-2)}
 .ribbon-item.off:hover,.ribbon-item[aria-disabled="true"]:hover{background:none}
 .ribbon-item.on{box-shadow:inset 0 -2px 0 var(--accent)}
 .ribbon-head{display:flex;align-items:center;min-width:0;position:relative}
+@media (hover:hover) and (pointer:fine){.ribbon-group:has([data-ribbon-action="scan"]){display:none}} /* „Scannen“ nur an Handy und Tablet */
 /* 0.82.106: Wird es eng, gibt zuerst das Suchfeld nach (bis 160 px), dann schieben sich die Bänder in
    ihrem Bereich (tabsShow in pdh-frame.js). more-l, more-r: dort geht es weiter, der Rand läuft aus. */
 .ribbon-head .ribbon-tabs{flex:1 1 auto;min-width:0;scroll-padding-inline:32px;overscroll-behavior-x:contain}

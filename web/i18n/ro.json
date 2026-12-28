@@ -8287,5 +8287,16 @@
   "noch kein Lauf": "încă nicio rulare",
   "Einstellungen prüfen": "Verificați setările",
   "Datei wartet": "fișier în așteptare",
-  "Dateien warten": "fișiere în așteptare"
+  "Dateien warten": "fișiere în așteptare",
+  "Kein Code erkannt. Nummer unter dem Code eintippen:": "Niciun cod recunoscut. Introdu numărul de sub cod:",
+  "Kein QR-Code erkannt. Strichcodes kann dieser Browser nicht lesen – Nummer unter dem Code eintippen:": "Niciun cod QR recunoscut. Acest browser nu poate citi coduri de bare – introdu numărul de sub cod:",
+  "Dieser Browser kann keine Codes lesen. Nummer unter dem Code eintippen:": "Acest browser nu poate citi coduri. Introdu numărul de sub cod:",
+  "Nummer unter dem Code eintippen:": "Introdu numărul de sub cod:",
+  "Nummer eintippen": "Introdu numărul",
+  "Kamera startet …": "Camera pornește …",
+  "QR-Code oder Barcode in den Rahmen halten": "Ține codul QR sau codul de bare în cadru",
+  "QR-Code in den Rahmen halten": "Ține codul QR în cadru",
+  "Die Kamera ist nicht freigegeben. Erlaube sie in den Einstellungen des Browsers oder nimm ein Foto vom Code auf.": "Camera nu este permisă. Permite-o în setările browserului sau fotografiază codul.",
+  "Auf iPhone und iPad: das PDH in Safari öffnen, auf „Teilen“ tippen (je nach Version zuerst auf „…“), dann „Zum Home-Bildschirm“ und „Hinzufügen“ wählen. Das PDH startet danach wie eine App.": "Pe iPhone și iPad: deschide PDH în Safari, atinge „Partajați” (la unele versiuni mai întâi „…”), apoi alege „Adăugați la ecranul principal” și „Adăugați”. PDH pornește apoi ca o aplicație.",
+  "QR-Code einer Anlage scannen – zeigt ihre offenen Vorgänge": "Scanează codul QR al unei instalații – arată lucrările deschise"
 }
