@@ -204,11 +204,18 @@ func TestPartDetailTabsMatchTemplate(t *testing.T) {
 
 func TestStorageNodeTabsMatchTemplate(t *testing.T) {
 	d := stockDetailNewFrame(t)["storage_detail"].(StorageDetailData)
+	// „Werkzeuge“ gibt es nur im neuen Rahmen und nur mit dem Leserecht (toolingTabData.Show).
+	ohne := func(tree bool) string { return strings.Replace(workTabKeys(storageNodeTabs(tree)), "werkzeuge,", "", 1) }
+	d.Tooling.Show = true
 	if got, want := renderedTabs(t, workContentRender(t, "storage_detail", d)), workTabKeys(storageNodeTabs(true)); got != want {
 		t.Errorf("Lagerort im Baum-Modus: Reiter %s, storageNodeTabs %s", got, want)
 	}
+	d.Tooling.Show = false
+	if got, want := renderedTabs(t, workContentRender(t, "storage_detail", d)), ohne(true); got != want {
+		t.Errorf("Lagerort ohne Leserecht für Werkzeuge: Reiter %s, erwartet %s", got, want)
+	}
 	classic := classicStockCases(t)["storage_detail"][0].data
-	if got, want := renderedTabs(t, workContentRender(t, "storage_detail", classic)), workTabKeys(storageNodeTabs(false)); got != want {
+	if got, want := renderedTabs(t, workContentRender(t, "storage_detail", classic)), ohne(false); got != want {
 		t.Errorf("Lagerort klassisch: Reiter %s, storageNodeTabs %s", got, want)
 	}
 	if strings.Contains(workContentRender(t, "storage_detail", classic), `data-pane="edit"`) {
