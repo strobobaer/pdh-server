@@ -61,13 +61,19 @@ func (h *Handler) GrafanaProxy(w http.ResponseWriter, r *http.Request) {
 	}
 	var body []byte
 	read := grafanaBodyReader(r, acc)
+	release := func() {}
 	if read != nil {
-		release, free := grafanaBigSlot(r.Context(), r.ContentLength)
+		size := r.ContentLength
+		if !acc.Edit {
+			size = 0 // höchstens 1 MB (grafanaViewerMax): belegt keinen Platz
+		}
+		var free bool
+		release, free = grafanaBigSlot(r.Context(), size)
 		if !free {
 			grafanaRefuse(w, http.StatusServiceUnavailable, grafanaBusy)
 			return
 		}
-		defer release() // der Inhalt liegt bis zum Ende der Weiterleitung im Speicher
+		defer release()
 		var ok bool
 		if body, ok = read(r); !ok {
 			grafanaRefuse(w, http.StatusRequestEntityTooLarge, grafanaTooBig(r, acc))
@@ -80,7 +86,9 @@ func (h *Handler) GrafanaProxy(w http.ResponseWriter, r *http.Request) {
 	}
 	ok, why := grafanaGuard(r.Method, r.URL.Path, body, acc, wall)
 	if ok {
-		why = grafanaHeaderDenied(r, acc)
+		if why = grafanaHeaderDenied(r, acc); why == "" {
+			why = grafanaUploadDenied(r, body, acc)
+		}
 		ok = why == ""
 	}
 	if !ok {
@@ -98,6 +106,7 @@ func (h *Handler) GrafanaProxy(w http.ResponseWriter, r *http.Request) {
 		why = grafanaRenderDenied(cctx, r.URL, acc)
 	}
 	cancel()
+	release() // geprüft: die Weiterleitung belegt keinen Platz
 	if why != "" {
 		deny(w, why)
 		return
@@ -188,8 +197,12 @@ func grafanaCheckAnswer(resp *http.Response, answer func(context.Context, []byte
 	_ = resp.Body.Close()
 	if why != "" {
 		componentLog("grafana").Warn().Str("path", resp.Request.URL.Path).Str("grund", why).Msg("grafana: antwort zurückgehalten")
-		b, _ = json.Marshal(map[string]string{"message": "keine berechtigung – " + why})
-		resp.StatusCode, resp.Status = http.StatusForbidden, ""
+		code, msg := http.StatusForbidden, "keine berechtigung – "+why
+		if !free {
+			code, msg = http.StatusServiceUnavailable, why
+		}
+		b, _ = json.Marshal(map[string]string{"message": msg})
+		resp.StatusCode, resp.Status = code, ""
 		resp.Header.Set("Content-Type", "application/json; charset=utf-8")
 	}
 	for _, k := range []string{"ETag", "Content-Encoding", "Last-Modified"} {

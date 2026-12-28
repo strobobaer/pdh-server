@@ -27,7 +27,7 @@ func TestGrafanaCheckDeadline(t *testing.T) {
 	for i := range 50 {
 		libs = append(libs, "l"+itoa(i))
 	}
-	if _, err := grafanaLibSeal(ctx, libs); err == nil {
+	if _, _, err := grafanaLibSeal(ctx, libs); err == nil {
 		t.Error("ohne Ende geprüft")
 	}
 	if d := time.Since(start); d > 2*time.Second {

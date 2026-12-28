@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"slices"
@@ -185,11 +186,8 @@ func grafanaSourceKey(folded string) bool {
 }
 
 // grafanaWriteRefs: Datenquellen in einem ändernden Aufruf (lp: Pfad in Kleinbuchstaben). ok = false: nicht vollständig
-// lesbar. Nur JSON – YAML allein dort, wo Grafana es annimmt; hochgeladene Dateien einzeln.
+// lesbar. Nur JSON – YAML allein dort, wo Grafana es annimmt.
 func grafanaWriteRefs(method, lp string, body []byte) (grafanaDsRef, bool) {
-	if strings.HasPrefix(lp, "/api/storage/upload") {
-		return grafanaUploadRefs(body)
-	}
 	v, ok := grafanaParse(body)
 	if !ok && (strings.HasPrefix(lp, "/apis/") || strings.HasPrefix(lp, "/api/convert/")) {
 		v, ok = grafanaParseYAML(body)
@@ -238,17 +236,45 @@ func grafanaPatchRefs(ops []any) (grafanaDsRef, bool) {
 	return out, true
 }
 
-// grafanaUploadRefs: hochgeladene Dateien. Bilder tragen keine Datenquelle; alles andere muss lesbar sein, und jede
-// Zeichenkette zählt.
-func grafanaUploadRefs(body []byte) (grafanaDsRef, bool) {
+func grafanaIsUpload(lp string) bool { return strings.HasPrefix(lp, "/api/storage/upload") }
+
+// grafanaUploadDenied prüft hochgeladene Dateien; das Trennzeichen steht wie für Grafana im Content-Type.
+func grafanaUploadDenied(r *http.Request, body []byte, a grafanaAccess) string {
+	p, _ := grafanaPathOf(r.URL.Path)
+	if !grafanaWrites(r.Method) || !grafanaIsUpload(strings.ToLower(p)) || len(body) == 0 {
+		return ""
+	}
+	refs, ok := grafanaUploadRefs(r.Header.Get("Content-Type"), body)
+	switch {
+	case !ok:
+		return "Datei nicht vollständig lesbar"
+	case refs.load && !a.Load:
+		return "Datenquelle der Serverauslastung"
+	case refs.person && !a.Persons:
+		return "personenbezogene Datenquelle"
+	}
+	return ""
+}
+
+// grafanaIsImage: Bilddatei, auch SVG (Text, den http.DetectContentType nicht als Bild erkennt).
+func grafanaIsImage(b []byte) bool {
+	if strings.HasPrefix(http.DetectContentType(b), "image/") {
+		return true
+	}
+	head := bytes.ToLower(bytes.TrimSpace(bytes.TrimPrefix(b[:min(len(b), 200)], []byte("\xef\xbb\xbf"))))
+	return bytes.HasPrefix(head, []byte("<svg")) || bytes.HasPrefix(head, []byte("<?xml"))
+}
+
+// grafanaUploadRefs: Bilder tragen keine Datenquelle; alles andere muss lesbar sein, und jede Zeichenkette zählt.
+func grafanaUploadRefs(contentType string, body []byte) (grafanaDsRef, bool) {
 	var out grafanaDsRef
-	head, _, ok := bytes.Cut(body, []byte("\r\n"))
-	if !ok || !bytes.HasPrefix(head, []byte("--")) || len(head) < 3 {
+	kind, params, err := mime.ParseMediaType(contentType)
+	if err != nil || kind != "multipart/form-data" || params["boundary"] == "" {
 		return out, false
 	}
-	mr := multipart.NewReader(bytes.NewReader(body), string(head[2:]))
+	mr := multipart.NewReader(bytes.NewReader(body), params["boundary"])
 	for {
-		part, err := mr.NextRawPart()
+		part, err := mr.NextPart()
 		if err == io.EOF {
 			return out, true
 		}
@@ -259,7 +285,7 @@ func grafanaUploadRefs(body []byte) (grafanaDsRef, bool) {
 		if err != nil {
 			return out, false
 		}
-		if strings.HasPrefix(http.DetectContentType(b), "image/") {
+		if grafanaIsImage(b) {
 			continue
 		}
 		v, ok := grafanaParse(b)

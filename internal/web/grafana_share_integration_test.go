@@ -4,6 +4,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -30,6 +31,7 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 		"kopie-last":           dash("kopie-last", "pdh-server-load"),
 		"kopie-person":         dash("kopie-person", "pdh-stat-person"),
 		"waehlbar":       `{"uid":"waehlbar","elements":{"p":{"datasource":{"name":"${ds}"}}}}`,
+		"bib-waehlbar":   `{"uid":"bib-waehlbar","panels":[{"libraryPanel":{"uid":"lib-wahl"}}]}`,
 		"mit-bibliothek":       `{"uid":"mit-bibliothek","panels":[{"libraryPanel":{"uid":"lib-last","name":"x"}}]}`,
 		// jemand hat ein Personen-Panel ergänzt
 		"pdh-serverauslastung": `{"uid":"pdh-serverauslastung","panels":[{"datasource":{"uid":"pdh-server-load"}},{"datasource":{"uid":"pdh-stat-person"}}]}`,
@@ -84,6 +86,8 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 					{"accessToken":"tok-weg","dashboardUid":"geloescht"},{"accessToken":"tok-person","dashboardUid":"kopie-person"}],"totalCount":3,"page":1,"perPage":1000}`))
 			case p == "/api/datasources":
 				_, _ = w.Write([]byte(`[{"id":1,"uid":"pdh-stat"},{"id":2,"uid":"pdh-stat-person"},{"id":3,"uid":"pdh-postgres"},{"id":4,"uid":"pdh-server-load"}]`))
+			case p == "/api/library-elements/lib-wahl":
+				_, _ = w.Write([]byte(`{"result":{"uid":"lib-wahl","model":{"datasource":{"uid":"${ds}"}}}}`))
 			case p == "/api/library-elements/lib-last":
 				_, _ = w.Write([]byte(`{"result":{"uid":"lib-last","model":{"datasource":{"uid":"pdh-server-load"}}}}`))
 			case p == "/api/search" && r.URL.Query().Get("dashboardIds") == "7":
@@ -243,6 +247,7 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 	check("Bild einer Last-Kopie", persons, "GET", "/grafana/render/d-solo/kopie-last/x?panelId=1", "", no)
 	check("Bild eines unbedenklichen Dashboards", editor, "GET", "/grafana/render/d-solo/eigenes/x?panelId=1", "", yes)
 	check("Bild mit wählbarer Datenquelle", persons, "GET", "/grafana/render/d/waehlbar/x?var-ds=pdh-server-load", "", no)
+	check("Bild mit wählbarer Datenquelle im Bibliotheks-Panel", persons, "GET", "/grafana/render/d/bib-waehlbar/x?var-ds=pdh-server-load", "", no)
 	check("Bild einer freien Abfrage", persons, "GET", "/grafana/render/explore?left=x", "", no)
 	check("Bild über öffentliches Dashboard", persons, "GET", "/grafana/render/public-dashboards/tok-last", "", no)
 	check("Bild für Betrachter: ohne Abteilungsgrenze", viewer, "GET", "/grafana/render/d-solo/pdh-betrieb/x", "", no)
@@ -352,4 +357,90 @@ func TestGrafanaLoadSourceHangingIntegration(t *testing.T) {
 		t.Errorf("%d Einrichtungen gleichzeitig", n)
 	}
 	free()
+}
+
+// Plätze für große Inhalte: Betrachter belegen keine, die Weiterleitung auch nicht; sind alle belegt, sagt das die Meldung.
+func TestGrafanaBigSlotsIntegration(t *testing.T) {
+	e := newSREnv(t)
+	_ = coreServer(e)
+	hold := make(chan struct{})
+	arrived := make(chan struct{}, 20)
+	gf := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		if strings.HasSuffix(r.URL.Path, "/api/folders") {
+			arrived <- struct{}{}
+			<-hold
+		}
+		_, _ = w.Write([]byte(`{"dashboard":{"panels":[],"pdhRechte":{"person":false,"load":false}}}`))
+	}))
+	t.Cleanup(gf.Close)
+	var once sync.Once
+	free := func() { once.Do(func() { close(hold) }) }
+	t.Cleanup(free)
+	t.Setenv("PDH_GRAFANA_INTERNAL_URL", gf.URL)
+	old := grafanaCheckTime
+	grafanaCheckTime = time.Second
+	t.Cleanup(func() { grafanaCheckTime = old })
+	editor := e.user("gbedit", coreRole(e, "gb1", "statistics.view", "statistics.edit"), false)
+	viewer := e.user("gbview", coreRole(e, "gb2", "statistics.view"), false)
+	e.warm()
+	do := func(who, method, path string, body io.Reader) (int, string) {
+		req := httptest.NewRequest(method, path, body).WithContext(coreReq(e, who).Context())
+		w := httptest.NewRecorder()
+		e.h.GrafanaProxy(w, req)
+		return w.Code, w.Body.String()
+	}
+	big := `{"title":"` + strings.Repeat("x", 2<<20) + `"}`
+	save := func(when string) {
+		t.Helper()
+		if code, out := do(editor, "POST", "/grafana/api/dashboards/db", strings.NewReader(big)); code != http.StatusOK {
+			t.Errorf("%s: HTTP %d %s", when, code, out)
+		}
+	}
+	var wg sync.WaitGroup
+	// Betrachter mit langsamem Inhalt ohne Längenangabe
+	pipes := []*io.PipeWriter{}
+	for range cap(grafanaBigSlots) {
+		pr, pw := io.Pipe()
+		pipes = append(pipes, pw)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, _ = do(viewer, "POST", "/grafana/api/frontend-metrics", pr)
+		}()
+		_, _ = pw.Write([]byte("{")) // die Anfrage liest gerade
+	}
+	save("Betrachter senden langsam")
+	for _, p := range pipes {
+		_ = p.Close()
+	}
+	wg.Wait()
+	// Grafana nimmt große Inhalte an, antwortet aber nicht
+	for range cap(grafanaBigSlots) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, _ = do(editor, "POST", "/grafana/api/folders", strings.NewReader(big))
+		}()
+	}
+	for range cap(grafanaBigSlots) {
+		<-arrived
+	}
+	save("Weiterleitungen hängen")
+	free()
+	wg.Wait()
+	// alle Plätze belegt
+	for range cap(grafanaBigSlots) {
+		grafanaBigSlots <- struct{}{}
+	}
+	resp := &http.Response{StatusCode: 200, ContentLength: -1, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("{}")),
+		Request: httptest.NewRequest("GET", "/grafana/api/snapshots/x", nil)}
+	err := grafanaCheckAnswer(resp, func(_ context.Context, b []byte) ([]byte, string) { return b, "" })
+	for range cap(grafanaBigSlots) {
+		<-grafanaBigSlots
+	}
+	out, _ := io.ReadAll(resp.Body)
+	if err != nil || resp.StatusCode != http.StatusServiceUnavailable || strings.Contains(string(out), "berechtigung") {
+		t.Errorf("alle Plätze belegt: %v HTTP %d %s", err, resp.StatusCode, out)
+	}
 }

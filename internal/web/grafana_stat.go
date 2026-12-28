@@ -258,7 +258,7 @@ func grafanaWrites(method string) bool {
 func grafanaWriteAllowed(method, lp string, body []byte, a grafanaAccess) (bool, string) {
 	dashboards := strings.HasPrefix(lp, "/api/dashboards/") || strings.HasPrefix(lp, "/apis/dashboard.grafana.app/")
 	alert := !dashboards && grafanaAlertPath(lp)
-	if !grafanaWrites(method) || len(body) == 0 || (a.Persons && a.Load && !alert) {
+	if !grafanaWrites(method) || len(body) == 0 || (a.Persons && a.Load && !alert) || grafanaIsUpload(lp) { // Dateien: grafanaUploadDenied
 		return true, ""
 	}
 	refs, ok := grafanaWriteRefs(method, lp, body)
@@ -436,6 +436,7 @@ func (h *Handler) serverLoadForUID(ctx context.Context, uid string) bool {
 	if h.db.QueryRow(ctx, `SELECT COALESCE(role::text, '') FROM users WHERE id = $1::uuid AND active`, uid).Scan(&role) != nil {
 		return false
 	}
+	role = h.limitRole(ctx, uid, role)
 	if !h.rbac.HasPermissionForUser(uid, role, permLoadView) {
 		return false
 	}

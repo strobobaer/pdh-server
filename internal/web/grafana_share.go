@@ -93,8 +93,8 @@ func grafanaDashSeal(ctx context.Context, uid string) (s grafanaSeal, varDS, fou
 	}
 	refs := grafanaCollect(content, false)
 	s = s.or(grafanaSeal{Person: refs.person, Load: refs.load})
-	libs, err := grafanaLibSeal(ctx, refs.libs)
-	return s.or(libs), refs.varDS, true, err
+	libs, libVar, err := grafanaLibSeal(ctx, refs.libs)
+	return s.or(libs), refs.varDS || libVar, true, err
 }
 
 // grafanaDashDenied: für Wege, auf denen Grafana die Werte selbst abfragt. Unbekanntes bleibt zu. fixed: Auch wählbare
@@ -139,25 +139,25 @@ func grafanaRenderDenied(ctx context.Context, u *url.URL, a grafanaAccess) strin
 }
 
 // grafanaLibSeal: was die Bibliotheks-Panels tragen (ihr Inhalt steht nicht im Dashboard).
-func grafanaLibSeal(ctx context.Context, uids []string) (grafanaSeal, error) {
-	var s grafanaSeal
+func grafanaLibSeal(ctx context.Context, uids []string) (s grafanaSeal, varDS bool, err error) {
 	slices.Sort(uids)
 	for _, uid := range slices.Compact(uids) {
 		code, b, err := grafanaAsk(ctx, "/api/library-elements/"+url.PathEscape(uid))
 		if err != nil {
-			return s, err
+			return s, varDS, err
 		}
 		if code == http.StatusNotFound {
 			continue
 		}
 		v, ok := grafanaParse(b)
 		if code != http.StatusOK || !ok {
-			return s, fmt.Errorf("Bibliotheks-Panel nicht lesbar (HTTP %d)", code)
+			return s, varDS, fmt.Errorf("Bibliotheks-Panel nicht lesbar (HTTP %d)", code)
 		}
 		refs := grafanaCollect(v, false)
+		varDS = varDS || refs.varDS
 		s = s.or(grafanaSeal{Person: refs.person, Load: refs.load})
 	}
-	return s, nil
+	return s, varDS, nil
 }
 
 // Grafana legt in die Werte einer Momentaufnahme den Abfragetext (meta.executedQueryString), nicht aber die Datenquelle.
@@ -204,7 +204,7 @@ func grafanaSnapSeal(ctx context.Context, dash any) (s grafanaSeal, known bool, 
 		}
 		s, known = s.or(d), known || found
 	}
-	libs, err := grafanaLibSeal(ctx, refs.libs)
+	libs, _, err := grafanaLibSeal(ctx, refs.libs)
 	return s.or(libs), known, err
 }
 

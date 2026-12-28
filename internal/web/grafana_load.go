@@ -197,6 +197,7 @@ func grafanaAsk(ctx context.Context, path string) (int, []byte, error) {
 }
 
 // grafanaBigSlot wartet auf einen Platz für einen großen Inhalt (size < 0: Größe unbekannt). ok = false: alle belegt.
+// Freigeben darf man mehrfach.
 func grafanaBigSlot(ctx context.Context, size int64) (release func(), ok bool) {
 	if size >= 0 && size <= grafanaBigCheck {
 		return func() {}, true
@@ -205,7 +206,7 @@ func grafanaBigSlot(ctx context.Context, size int64) (release func(), ok bool) {
 	defer t.Stop()
 	select {
 	case grafanaBigSlots <- struct{}{}:
-		return func() { <-grafanaBigSlots }, true
+		return sync.OnceFunc(func() { <-grafanaBigSlots }), true
 	case <-ctx.Done():
 	case <-t.C:
 	}

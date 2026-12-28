@@ -1,6 +1,7 @@
 package web
 
 import (
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -41,8 +42,6 @@ func TestGrafanaWriteRefs(t *testing.T) {
 		{"YAML mit gesperrter Quelle", "POST", conv, "groups:\n  - name: a\n    datasource_uid: pdh-server-load\n", editor, false},
 		{"YAML umschrieben", "POST", conv, "datasource_uid: \"pdh\\x2dserver\\u002dload\"\n", editor, false},
 		{"YAML mit allen Rechten: kein Alarm auf der Last", "POST", conv, "datasource_uid: pdh-server-load\n", full, false},
-		{"Bild hochladen", "POST", "/grafana/api/storage/upload", "--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.png\"\r\n\r\n\x89PNG\r\n\x1a\n\x00\xff\r\n--b--", editor, true},
-		{"Hochladen mit gesperrter Quelle", "POST", "/grafana/api/storage/upload", "--b\r\nContent-Disposition: form-data; name=\"file\"\r\n\r\n{\"uid\":\"pdh-server-load\"}\r\n--b--", editor, false},
 		{"eigenes Dashboard „alert“ mit Recht", "PUT", "/grafana/apis/dashboard.grafana.app/v1/namespaces/default/dashboards/alerts", `{"spec":{"panels":[{"datasource":{"uid":"pdh-server-load"}}]}}`, full, true},
 	} {
 		if got, why := grafanaGuard(c.method, c.path, []byte(c.body), c.a, nil); got != c.want {
@@ -95,8 +94,6 @@ func TestGrafanaWriteOnlyWholeJSON(t *testing.T) {
 		{"YAML kaputt", "POST", "/grafana/apis/dashboard.grafana.app/v1/namespaces/default/dashboards", "a: [", editor, false},
 		{"YAML: Kommentar und Titel", "POST", "/grafana/api/convert/prometheus/config/v1/rules/x", "# PDH Serverauslastung\ngroups:\n  - name: PDH Serverauslastung\n", editor, true},
 		{"YAML kaputt am Umwandler", "POST", "/grafana/api/convert/prometheus/config/v1/rules/x", "a: \"\x7f", editor, false},
-		{"Datei ist weder Bild noch lesbar", "POST", "/grafana/api/storage/upload", "--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.bin\"\r\n\r\n\x00\x01\x7f\r\n--b--\r\n", editor, false},
-		{"Upload ohne Aufbau", "POST", "/grafana/api/storage/upload", "irgendwas", editor, false},
 
 		{"PATCH: Titel heißt so", "PATCH", "/grafana/apis/dashboard.grafana.app/v1/namespaces/default/dashboards/x", `[{"op":"replace","path":"/spec/title","value":"PDH Serverauslastung"}]`, editor, true},
 		{"PATCH zusammenführen: Titel", "PATCH", "/grafana/apis/folder.grafana.app/v1/namespaces/default/folders/x", `{"spec":{"title":"PDH Serverauslastung"}}`, editor, true},
@@ -106,6 +103,36 @@ func TestGrafanaWriteOnlyWholeJSON(t *testing.T) {
 	} {
 		if got, why := grafanaGuard(c.method, c.path, []byte(c.body), c.a, nil); got != c.want {
 			t.Errorf("%s: %v (%s), erwartet %v", c.name, got, why, c.want)
+		}
+	}
+}
+
+// Hochgeladene Dateien: Bilder (auch SVG) gehen durch, anderes nur vollständig lesbar und ohne gesperrte Datenquelle.
+func TestGrafanaUpload(t *testing.T) {
+	editor := grafanaAccess{View: true, Edit: true, Persons: true}
+	part := func(b, content string) string {
+		return "--" + b + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a\"\r\n\r\n" + content + "\r\n--" + b + "--\r\n"
+	}
+	const ct = "multipart/form-data; boundary=b"
+	for _, c := range []struct {
+		name, ctype, body string
+		want              bool
+	}{
+		{"PNG", ct, part("b", "\x89PNG\r\n\x1a\n\x00\xff"), true},
+		{"SVG", ct, part("b", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"><path d='M0: {'/></svg>"), true},
+		{"SVG mit Kopfzeile", ct, part("b", "\ufeff\n<?xml version=\"1.0\"?>\n<svg a=\"b: c\">\n\t<g/></svg>"), true},
+		{"JSON", ct, part("b", `{"uid":"pdh-stat"}`), true},
+		{"gesperrte Quelle", ct, part("b", `{"uid":"pdh\u002dserver-load"}`), false},
+		{"weder Bild noch lesbar", ct, part("b", "\x00\x01\x7f"), false},
+		{"Trennzeichen nur aus dem Kopf", "multipart/form-data; boundary=echt", "--falsch\r\n" + part("echt", `{"uid":"pdh-server-load"}`), false},
+		{"anderes Trennzeichen", "multipart/form-data; boundary=echt", part("b", "\x89PNG\r\n\x1a\n"), false},
+		{"ohne Trennzeichen", "multipart/form-data", part("b", "x"), false},
+		{"kein Formular", "application/json", `{"uid":"pdh-stat"}`, false},
+	} {
+		r := httptest.NewRequest("POST", "/grafana/api/storage/upload", nil)
+		r.Header.Set("Content-Type", c.ctype)
+		if why := grafanaUploadDenied(r, []byte(c.body), editor); (why == "") != c.want {
+			t.Errorf("%s: %q, erlaubt erwartet: %v", c.name, why, c.want)
 		}
 	}
 }
