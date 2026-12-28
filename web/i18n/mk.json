@@ -8454,7 +8454,7 @@
   "die Auswahl beginnt mit dem Lageplan": "изборот почнува со планот на локацијата",
   "Lageplan beginnt mit": "Планот на локацијата почнува со",
   "Plan der Anlage des Terminals": "План на постројката на терминалот",
-  "Das Terminal zeigt nur Pläne seiner Anlage und darunter. Ein Plan darüber (Halle, Gelände) erscheint nur, wenn du ihn hier wählst – das Bild zeigt dann auch andere Bereiche. Ohne Plan bleibt die Auswahl wie bisher.": "Терминалот прикажува само планови на својата постројка и под неа. План над неа (хала, терен) се појавува само ако го избереш тука – сликата тогаш прикажува и други области. Без план изборот останува како досега.",
-  "zeigt mehr als die Anlage des Terminals": "прикажува повеќе од постројката на терминалот",
+  "Das Terminal zeigt nur Pläne seiner Anlage und darunter. Ein Plan darüber (Halle, Gelände) erscheint nur, wenn du ihn hier ausdrücklich wählst: Dann ist am Terminal für alle das ganze Bild zu sehen, samt allen darauf eingezeichneten fremden Bereichen. Die Wahl gilt nur für diesen Standort und diesen Plan; wechselt einer davon, gilt wieder der Plan der Anlage des Terminals.": "Терминалот прикажува само планови на својата постројка и под неа. План над неа (хала, терен) се појавува само ако изречно го избереш тука: тогаш сите на терминалот ја гледаат целата слика, заедно со сите вцртани туѓи области. Изборот важи само за оваа локација и овој план; ако се смени едното, повторно важи планот на постројката на терминалот.",
+  "zeigt am Terminal das ganze Bild, auch eingezeichnete fremde Bereiche": "на терминалот ја прикажува целата слика, вклучувајќи ги и вцртаните туѓи области",
   "bisher gewählter Plan": "досега избран план"
 }

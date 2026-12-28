@@ -519,7 +519,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Stufe 2 (Terminal und Kiosk, `plans/2026-12-28-lageplan-stufe2.md`) mit 0.82.487 gebaut (Migration 557, `terminal_siteplan.go`,
     `pdhSitePlanTouch`, `pdh-siteplan-touch.css`); offen Probe am echten Terminal (Raspberry Pi, Handschuhe). Dauerregeln: Terminals bekommen
     Pläne und Bilder nur über `terminalSitePlansFor` (Baum des Terminals, Gerätesitzung); ein Plan oberhalb der Terminal-Anlage
-    nur, wenn er am Terminal eingestellt ist. Gezeichnet wird nur in `pdh-siteplan.js` (`shapes`), Treffer nur über `pdhSitePlanHit`.
+    nur mit ausdrücklicher Wahl für genau diese Terminal-Anlage (`site_plan_above_for`). Gezeichnet wird nur in `pdh-siteplan.js` (`shapes`), Treffer nur über `pdhSitePlanHit`.
 
 21. **Schnittstelle zu domainctl** (Entwurf `2026-12-27-domainctl-schnittstelle-design.md`, vom Anwender übergeben und samt zwei
     Ergänzungen bestätigt 27.12.2026): Zustand „Kopie“, Verknüpfung und Schlüssel, `/api/directory/v1`; später Ausfallwarnung

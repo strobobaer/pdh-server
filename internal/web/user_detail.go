@@ -251,15 +251,15 @@ func (h *Handler) UserDetailPage(w http.ResponseWriter, r *http.Request) {
 		h.terminalTestCard(r, &d, id)
 	}
 	if d.Master.TerminalIsTerminal {
-		mode, plan, err := h.terminalSitePlanSetting(ctx, id)
+		mode, plan, above, err := h.terminalSitePlanSetting(ctx, id)
 		var opts []termPlanOption
 		if err == nil {
-			opts, err = h.terminalSitePlanOptions(r, d.Master.TerminalInfraID, plan)
+			opts, err = h.terminalSitePlanOptions(r, d.Master.TerminalInfraID, plan, above)
 		}
 		if err != nil { // ohne Abschnitt bleibt die Einstellung beim Speichern unverändert
 			componentLog("terminal").Error().Err(err).Str("user", id).Msg("lageplan am terminal lesen")
 		} else {
-			d.SitePlan = &terminalSitePlanView{Mode: mode, Options: opts}
+			d.SitePlan = &terminalSitePlanView{Mode: mode, For: d.Master.TerminalInfraID, Options: opts}
 		}
 	}
 	h.loadUserAppDevices(r, &d, id)
@@ -859,7 +859,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if _, sent := r.Form["terminal_site_plan_sent"]; sent {
 		sys, err := h.isTerminalUser(ctx, id)
 		if err == nil && sys {
-			err = h.saveTerminalSitePlan(r, id, v("terminal_site_plan_mode"), v("terminal_site_plan"), getUser(r).ID)
+			err = h.saveTerminalSitePlan(r, id, v("terminal_site_plan_mode"), v("terminal_site_plan"), v("terminal_site_plan_for"), getUser(r).ID)
 			if err == nil {
 				h.notifyTerminalSettings(id)
 			}

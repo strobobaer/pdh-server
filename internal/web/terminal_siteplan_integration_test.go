@@ -77,10 +77,13 @@ func (e *termPlanEnv) site(fn string, device bool) (*terminalSitePlans, string) 
 	return d.Site, w.Body.String()
 }
 
-func (e *termPlanEnv) set(mode, plan string) {
+func (e *termPlanEnv) set(mode, plan string) { e.t.Helper(); e.setAbove(mode, plan, "") }
+
+// setAbove: der Plan ist für das Terminal an der Anlage above ausdrücklich freigegeben.
+func (e *termPlanEnv) setAbove(mode, plan, above string) {
 	e.t.Helper()
-	e.exec(`INSERT INTO terminal_settings (user_id, site_plan_mode, site_plan_id) VALUES ($1::uuid, $2, NULLIF($3, '')::uuid)
-		ON CONFLICT (user_id) DO UPDATE SET site_plan_mode = EXCLUDED.site_plan_mode, site_plan_id = EXCLUDED.site_plan_id`, e.term, mode, plan)
+	e.exec(`INSERT INTO terminal_settings (user_id, site_plan_mode, site_plan_id, site_plan_above_for) VALUES ($1::uuid, $2, NULLIF($3, '')::uuid, NULLIF($4, '')::uuid)
+		ON CONFLICT (user_id) DO UPDATE SET site_plan_mode = EXCLUDED.site_plan_mode, site_plan_id = EXCLUDED.site_plan_id, site_plan_above_for = EXCLUDED.site_plan_above_for`, e.term, mode, plan, above)
 }
 
 func siteText(s *terminalSitePlans) string {
@@ -136,8 +139,12 @@ func TestTerminalSitePlanSight(t *testing.T) {
 
 	// Plan darüber nur, wenn gewählt – darauf nur die eigene Linie und was darunter liegt
 	e.set("plan", halle)
+	check("Halle ohne Freigabe", strings.Replace(auto, "top= ", "top= zuerst ", 1), map[string]int{halle: 404})
+	e.setAbove("plan", halle, e.press)
+	check("Halle für eine andere Anlage freigegeben", strings.Replace(auto, "top= ", "top= zuerst ", 1), map[string]int{halle: 404})
+	e.setAbove("plan", halle, e.linie)
 	check("Halle gewählt", "start= top="+e.name(e.halle)+" zuerst :"+e.linie+","+e.press+" "+e.linie+":"+e.press, map[string]int{gelaende: 404, halle: 200, linie: 200, fremd: 404})
-	e.set("list", gelaende)
+	e.setAbove("list", gelaende, e.linie)
 	s, _ := e.site("stoerung", true)
 	if got := siteText(s); got != "start= top=Gelände :"+e.linie+" "+e.linie+":"+e.press {
 		t.Errorf("Gelände gewählt: %s", got)
@@ -187,6 +194,73 @@ func (e *termPlanEnv) name(id string) string {
 	return e.id(`SELECT name FROM infrastructure WHERE id = $1::uuid`, id)
 }
 
+// Ein Plan oberhalb der Terminal-Anlage bleibt nur mit ausdrücklicher Wahl: nicht, weil das Terminal oder seine Anlage umzog.
+func TestTerminalSitePlanAboveConsent(t *testing.T) {
+	e := newTermPlanEnv(t)
+	halle, linie := e.plan(e.halle, e.linie, e.press), e.plan(e.linie, e.press)
+	mgr := e.user("tlmgr", "admin", false)
+	e.warm()
+	wd, err := os.Getwd()
+	e.must(err)
+	e.must(os.Chdir("../.."))
+	t.Cleanup(func() { _ = os.Chdir(wd) })
+	save := func(infra, plan, formInfra string) {
+		form := url.Values{"terminal_infrastructure_id": {infra}, "is_system_user": {"on"}, "terminal_site_plan_sent": {"1"}, "terminal_site_plan_mode": {"list"}, "terminal_site_plan": {plan}, "terminal_site_plan_for": {formInfra}}
+		req := withUser(httptest.NewRequest("POST", "/users/"+e.term+"/master", strings.NewReader(form.Encode())), &users.User{ID: mgr, Role: users.Role("admin")})
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		e.rt.ServeHTTP(httptest.NewRecorder(), req)
+	}
+	check := func(what, infra string, hall, chosen bool) {
+		t.Helper()
+		if got := e.id(`SELECT COALESCE(terminal_infrastructure_id::text, '') FROM users WHERE id = $1::uuid`, e.term); got != infra {
+			t.Fatalf("%s: Standort %s", what, got)
+		}
+		code := e.get("/terminal/lageplan/bild/"+halle, true).Code
+		if (code == 200) != hall {
+			t.Errorf("%s: Hallenbild %d", what, code)
+		}
+		_, plan, _, err := e.h.terminalSitePlanSetting(e.ctx, e.term)
+		e.must(err)
+		if (plan == halle) != chosen {
+			t.Errorf("%s: gespeichert %q", what, plan)
+		}
+		if e.get("/terminal/lageplan/bild/"+linie, true).Code != 200 {
+			t.Errorf("%s: der eigene Plan fehlt", what)
+		}
+	}
+	save(e.halle, halle, e.halle)
+	check("Terminal an der Halle", e.halle, true, true)
+	save(e.linie, halle, e.halle)
+	check("umgezogen im selben Speichern", e.linie, false, false)
+	save(e.linie, termPlanAbovePrefix+halle, e.halle)
+	check("Zustimmung galt der alten Anlage", e.linie, false, false)
+	save(e.linie, termPlanAbovePrefix+halle, e.linie)
+	check("ausdrücklich gewählt", e.linie, true, true)
+
+	// ohne Weg über die Benutzerseite: der Standort wechselt, die Freigabe gilt nicht weiter
+	e.exec(`UPDATE users SET terminal_infrastructure_id = $2::uuid WHERE id = $1::uuid`, e.term, e.press)
+	if c := e.get("/terminal/lageplan/bild/"+halle, true).Code; c != 404 {
+		t.Errorf("Standort gewechselt: Hallenbild %d", c)
+	}
+	// die Anlage zieht im Baum um: der Startplan lag vorher in ihr, jetzt darüber
+	e.exec(`UPDATE infrastructure SET parent_id = $2::uuid WHERE id = $1::uuid`, e.linie, e.werk)
+	e.exec(`UPDATE infrastructure SET parent_id = $2::uuid WHERE id = $1::uuid`, e.halle, e.linie)
+	e.exec(`UPDATE users SET terminal_infrastructure_id = $2::uuid WHERE id = $1::uuid`, e.term, e.linie)
+	e.set("list", halle)
+	e.exec(`UPDATE infrastructure SET parent_id = $2::uuid WHERE id = $1::uuid`, e.halle, e.werk)
+	e.exec(`UPDATE infrastructure SET parent_id = $2::uuid WHERE id = $1::uuid`, e.linie, e.halle)
+	check("Anlage umgehängt", e.linie, false, true)
+	// die Auswahl bietet dann wieder „von selbst“ an – Speichern ohne Zutun gibt nichts frei
+	r := withUser(httptest.NewRequest("GET", "/users/x", nil), &users.User{ID: mgr, Role: users.Role("admin")})
+	opts, err := e.h.terminalSitePlanOptions(r, e.linie, halle, "")
+	e.must(err)
+	for _, o := range opts {
+		if o.Sel {
+			t.Errorf("noch gewählt: %+v", o)
+		}
+	}
+}
+
 // Anlagen im Bau und stillgelegte: ohne Mitglied am Bildschirm weder Fläche noch Plan.
 func TestTerminalSitePlanConstruction(t *testing.T) {
 	e, h, _ := newFinalEnv(t)
@@ -230,28 +304,33 @@ func TestTerminalSitePlanSetting(t *testing.T) {
 		e.rt.ServeHTTP(httptest.NewRecorder(), req)
 	}
 	form := func(mode, plan string) url.Values {
-		return url.Values{"terminal_site_plan_sent": {"1"}, "terminal_site_plan_mode": {mode}, "terminal_site_plan": {plan}}
+		return url.Values{"terminal_site_plan_sent": {"1"}, "terminal_site_plan_mode": {mode}, "terminal_site_plan": {plan}, "terminal_site_plan_for": {e.linie}}
 	}
+	above := ""
 	want := func(what, mode, plan string) {
 		t.Helper()
-		m, p, err := e.h.terminalSitePlanSetting(e.ctx, e.term)
+		m, p, a, err := e.h.terminalSitePlanSetting(e.ctx, e.term)
 		e.must(err)
-		if m != mode || p != plan {
-			t.Errorf("%s: %s %s, erwartet %s %s", what, m, p, mode, plan)
+		if m != mode || p != plan || a != above {
+			t.Errorf("%s: %s %s %s, erwartet %s %s %s", what, m, p, a, mode, plan, above)
 		}
 	}
 	want("ohne Zeile", "list", "")
 	do(e.term, plain, "viewer", form("plan", linie))
 	want("ohne Recht", "list", "")
 	do(e.term, mgr, "admin", form("plan", halle))
+	want("Halle ohne ausdrückliche Wahl", "plan", "")
+	do(e.term, mgr, "admin", form("plan", termPlanAbovePrefix+halle))
+	above = e.linie
 	want("gesetzt", "plan", halle)
 	do(e.term, mgr, "admin", url.Values{"work_location": {"Halle"}})
 	want("ohne Marker", "plan", halle)
+	above = ""
 	do(e.term, mgr, "admin", form("plan", fremd))
 	want("fremder Plan", "plan", "")
 	do(e.term, mgr, "admin", form("quatsch", linie))
 	want("unbekannte Art", "list", linie)
-	if n := e.id(`SELECT COUNT(*)::text FROM record_history WHERE ref_type = 'user' AND ref_id = $1::uuid AND field_name = 'Lageplan am Terminal'`, e.term); n != "3" {
+	if n := e.id(`SELECT COUNT(*)::text FROM record_history WHERE ref_type = 'user' AND ref_id = $1::uuid AND field_name = 'Lageplan am Terminal'`, e.term); n != "4" {
 		t.Errorf("Verlauf: %s Einträge", n)
 	}
 	do(plain, mgr, "admin", form("plan", linie))
@@ -261,19 +340,16 @@ func TestTerminalSitePlanSetting(t *testing.T) {
 
 	// Auswahl: eigene und darüber liegende, nie fremde
 	r := withUser(httptest.NewRequest("GET", "/users/x", nil), &users.User{ID: mgr, Role: users.Role("admin")})
-	opts, err := e.h.terminalSitePlanOptions(r, e.linie, fremd)
+	opts, err := e.h.terminalSitePlanOptions(r, e.linie, fremd, "")
 	e.must(err)
 	var got []string
 	for _, o := range opts {
 		got = append(got, o.ID)
-		if o.ID == fremd && (strings.Contains(o.Label, "TLFremd") || !o.Sel) {
-			t.Errorf("gespeicherter fremder Plan: %+v", o)
-		}
-		if (o.ID == halle) != strings.Contains(o.Label, "zeigt mehr") {
+		if o.Sel || (o.ID == termPlanAbovePrefix+halle) != strings.Contains(o.Label, "ganze Bild") {
 			t.Errorf("Hinweis bei %+v", o)
 		}
 	}
-	if strings.Join(got, ",") != halle+","+linie+","+fremd {
+	if strings.Join(got, ",") != termPlanAbovePrefix+halle+","+linie {
 		t.Errorf("Auswahl: %v", got)
 	}
 	// Plan weg: wieder von selbst

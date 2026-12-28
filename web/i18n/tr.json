@@ -8454,7 +8454,7 @@
   "die Auswahl beginnt mit dem Lageplan": "seçim yerleşim planıyla başlar",
   "Lageplan beginnt mit": "Yerleşim planı şununla başlar",
   "Plan der Anlage des Terminals": "Terminalin tesisinin planı",
-  "Das Terminal zeigt nur Pläne seiner Anlage und darunter. Ein Plan darüber (Halle, Gelände) erscheint nur, wenn du ihn hier wählst – das Bild zeigt dann auch andere Bereiche. Ohne Plan bleibt die Auswahl wie bisher.": "Terminal yalnızca kendi tesisinin ve altındakilerin planlarını gösterir. Üstteki bir plan (hol, saha) yalnızca burada seçersen görünür – resim o zaman başka alanları da gösterir. Plan yoksa seçim eskisi gibi kalır.",
-  "zeigt mehr als die Anlage des Terminals": "terminalin tesisinden fazlasını gösterir",
+  "Das Terminal zeigt nur Pläne seiner Anlage und darunter. Ein Plan darüber (Halle, Gelände) erscheint nur, wenn du ihn hier ausdrücklich wählst: Dann ist am Terminal für alle das ganze Bild zu sehen, samt allen darauf eingezeichneten fremden Bereichen. Die Wahl gilt nur für diesen Standort und diesen Plan; wechselt einer davon, gilt wieder der Plan der Anlage des Terminals.": "Terminal yalnızca kendi tesisinin ve altındakilerin planlarını gösterir. Üstündeki bir plan (hol, saha) yalnızca burada açıkça seçersen görünür: O zaman terminalde herkes, üzerine çizilmiş tüm yabancı alanlarla birlikte resmin tamamını görür. Seçim yalnızca bu konum ve bu plan için geçerlidir; biri değişirse yine terminalin tesisinin planı geçerli olur.",
+  "zeigt am Terminal das ganze Bild, auch eingezeichnete fremde Bereiche": "terminalde resmin tamamını, çizilmiş yabancı alanlar dahil gösterir",
   "bisher gewählter Plan": "şimdiye kadar seçilen plan"
 }

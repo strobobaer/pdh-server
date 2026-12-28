@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -31,16 +32,18 @@ func normTermPlanMode(s string) string {
 }
 
 // terminalSitePlanSetting: Einstellung des Terminals; ohne Zeile die Vorgabe.
-func (h *Handler) terminalSitePlanSetting(ctx context.Context, uid string) (mode, plan string, err error) {
+// above: Anlage des Terminals, für die der Plan oberhalb ausdrücklich gewählt wurde ("" = keine Freigabe).
+func (h *Handler) terminalSitePlanSetting(ctx context.Context, uid string) (mode, plan, above string, err error) {
 	mode = termPlanList
 	if h.db == nil || uid == "" {
-		return mode, "", nil
+		return mode, "", "", nil
 	}
-	err = h.db.QueryRow(ctx, `SELECT site_plan_mode, COALESCE(site_plan_id::text, '') FROM terminal_settings WHERE user_id = $1::uuid`, uid).Scan(&mode, &plan)
+	err = h.db.QueryRow(ctx, `SELECT site_plan_mode, COALESCE(site_plan_id::text, ''), CASE WHEN site_plan_id IS NULL THEN '' ELSE COALESCE(site_plan_above_for::text, '') END
+		FROM terminal_settings WHERE user_id = $1::uuid`, uid).Scan(&mode, &plan, &above)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return termPlanList, "", nil
+		return termPlanList, "", "", nil
 	}
-	return normTermPlanMode(mode), plan, err
+	return normTermPlanMode(mode), plan, above, err
 }
 
 // terminalSitePlans: was ein Terminal vom Lageplan bekommt (Datenblock des Assistenten und /lageplan/daten).
@@ -67,7 +70,7 @@ func (h *Handler) terminalSitePlansFor(r *http.Request, uid string, tree termina
 	if h.db == nil || uid == "" || !tree.ok(tree.Root) || !h.terminalScreen(r) {
 		return nil, nil
 	}
-	mode, chosen, err := h.terminalSitePlanSetting(ctx, uid)
+	mode, chosen, consent, err := h.terminalSitePlanSetting(ctx, uid)
 	if err != nil || mode == termPlanOff {
 		return nil, err
 	}
@@ -103,7 +106,8 @@ func (h *Handler) terminalSitePlansFor(r *http.Request, uid string, tree termina
 			}
 			continue
 		}
-		if p.ID != chosen {
+		// oberhalb nur mit ausdrücklicher Wahl für genau diese Terminal-Anlage – zieht eine von beiden um, gilt sie nicht weiter
+		if p.ID != chosen || consent != tree.Root {
 			continue
 		}
 		name, above, err := h.terminalPlanAbove(r, p.Node, tree.Root)
@@ -194,20 +198,25 @@ type termPlanOption struct {
 
 type terminalSitePlanView struct {
 	Mode    string
+	For     string // Anlage, für die die Auswahl gilt
 	Options []termPlanOption
 }
 
+// termPlanAbovePrefix kennzeichnet in der Auswahl einen Plan oberhalb der Terminal-Anlage: Nur dieser Wert ist die
+// ausdrückliche Wahl. Ein Plan, der erst durch einen Umzug darüber liegt, kommt ohne ihn an und wird nicht freigegeben.
+const termPlanAbovePrefix = "oben:"
+
 // terminalSitePlanOptions: Startpläne, die zu einem Terminal an der Anlage infra passen – Pläne darunter (samt der Anlage
-// selbst) und darüber. Genannt wird nur, was die einstellende Person selbst sieht; ein schon gespeicherter anderer Plan
-// steht ohne Namen dabei, damit Speichern ihn nicht verliert.
-func (h *Handler) terminalSitePlanOptions(r *http.Request, infra, chosen string) ([]termPlanOption, error) {
+// selbst) und darüber. Genannt wird nur, was die einstellende Person selbst sieht; ein gültig gespeicherter anderer Plan
+// steht ohne Namen dabei, damit Speichern ihn nicht verliert. Passt der gespeicherte Plan nicht mehr (Umzug, Freigabe für eine
+// andere Anlage), ist nichts gewählt: „von selbst“.
+func (h *Handler) terminalSitePlanOptions(r *http.Request, infra, chosen, consent string) ([]termPlanOption, error) {
 	plans, err := h.loadSitePlans(r.Context())
 	if err != nil {
 		return nil, err
 	}
 	lang := h.requestLang(r)
 	var out []termPlanOption
-	found := chosen == ""
 	if infra != "" && len(plans) > 0 {
 		tree, err := h.sitePlanTree(r)
 		if err != nil {
@@ -216,32 +225,35 @@ func (h *Handler) terminalSitePlanOptions(r *http.Request, infra, chosen string)
 		names := h.sitePlanNames(r)
 		for _, p := range plans {
 			below := p.Node != "" && (p.Node == infra || tree.under(p.Node, infra))
-			if !below && !tree.under(infra, p.Node) || p.Node != "" && !tree.visible[p.Node] {
+			if !below && !tree.under(infra, p.Node) {
 				continue
 			}
-			o := termPlanOption{ID: p.ID, Label: names[p.Node], Sel: p.ID == chosen}
+			o := termPlanOption{ID: p.ID, Label: names[p.Node], Sel: p.ID == chosen && (below || consent == infra)}
 			if p.Node == "" {
 				o.Label = tr(lang, "Gelände")
+			} else if !tree.visible[p.Node] {
+				if !o.Sel {
+					continue
+				}
+				o.Label = tr(lang, "bisher gewählter Plan")
 			}
 			if !below {
-				o.Label += " – " + tr(lang, "zeigt mehr als die Anlage des Terminals")
+				o.ID = termPlanAbovePrefix + p.ID
+				o.Label += " – " + tr(lang, "zeigt am Terminal das ganze Bild, auch eingezeichnete fremde Bereiche")
 			}
-			found = found || o.Sel
 			out = append(out, o)
 		}
-	}
-	if !found {
-		out = append(out, termPlanOption{ID: chosen, Label: tr(lang, "bisher gewählter Plan"), Sel: true})
 	}
 	return out, nil
 }
 
 // saveTerminalSitePlan speichert die Einstellung (Aufrufer prüft Recht und Terminal). Ein Plan, der nicht zur Auswahl
-// steht, gilt als „von selbst“ – etwa wenn im selben Schritt der Standort des Terminals gewechselt hat.
-func (h *Handler) saveTerminalSitePlan(r *http.Request, uid, mode, plan, by string) error {
+// steht, gilt als „von selbst“. formInfra: Anlage, für die das Formular die Auswahl zeigte – hat im selben Schritt der
+// Standort gewechselt, zählt eine Wahl oberhalb nicht (sie galt der alten Anlage).
+func (h *Handler) saveTerminalSitePlan(r *http.Request, uid, mode, plan, formInfra, by string) error {
 	ctx := r.Context()
 	mode = normTermPlanMode(mode)
-	oldMode, oldPlan, err := h.terminalSitePlanSetting(ctx, uid)
+	oldMode, oldPlan, oldAbove, err := h.terminalSitePlanSetting(ctx, uid)
 	if err != nil {
 		return err
 	}
@@ -249,23 +261,33 @@ func (h *Handler) saveTerminalSitePlan(r *http.Request, uid, mode, plan, by stri
 	if err != nil {
 		return err
 	}
-	opts, err := h.terminalSitePlanOptions(r, infra, oldPlan)
+	opts, err := h.terminalSitePlanOptions(r, infra, oldPlan, oldAbove)
 	if err != nil {
 		return err
 	}
 	label := map[string]string{"": "Plan der Anlage des Terminals"}
+	old := "" // bisher wirksame Wahl
 	for _, o := range opts {
 		label[o.ID] = o.Label
+		if o.Sel {
+			old = o.ID
+		}
 	}
-	if _, ok := label[plan]; !ok {
+	if _, ok := label[plan]; !ok || strings.HasPrefix(plan, termPlanAbovePrefix) && formInfra != infra {
 		plan = ""
 	}
-	if mode == oldMode && plan == oldPlan {
+	id, isAbove := strings.CutPrefix(plan, termPlanAbovePrefix)
+	above := ""
+	if isAbove {
+		above = infra
+	}
+	if mode == oldMode && id == oldPlan && above == oldAbove {
 		return nil
 	}
-	if _, err := h.db.Exec(ctx, `INSERT INTO terminal_settings (user_id, site_plan_mode, site_plan_id, updated_at)
-		SELECT id, $2, NULLIF($3, '')::uuid, NOW() FROM users WHERE id = $1::uuid AND is_system_user
-		ON CONFLICT (user_id) DO UPDATE SET site_plan_mode = EXCLUDED.site_plan_mode, site_plan_id = EXCLUDED.site_plan_id, updated_at = NOW()`, uid, mode, plan); err != nil {
+	if _, err := h.db.Exec(ctx, `INSERT INTO terminal_settings (user_id, site_plan_mode, site_plan_id, site_plan_above_for, updated_at)
+		SELECT id, $2, NULLIF($3, '')::uuid, NULLIF($4, '')::uuid, NOW() FROM users WHERE id = $1::uuid AND is_system_user
+		ON CONFLICT (user_id) DO UPDATE SET site_plan_mode = EXCLUDED.site_plan_mode, site_plan_id = EXCLUDED.site_plan_id,
+			site_plan_above_for = EXCLUDED.site_plan_above_for, updated_at = NOW()`, uid, mode, id, above); err != nil {
 		return err
 	}
 	text := func(m, p string) string {
@@ -274,7 +296,7 @@ func (h *Handler) saveTerminalSitePlan(r *http.Request, uid, mode, plan, by stri
 		}
 		return termPlanModeText[m] + " (" + label[p] + ")"
 	}
-	o, n := text(oldMode, oldPlan), text(mode, plan)
+	o, n := text(oldMode, old), text(mode, plan)
 	h.addHistory(ctx, "user", uid, "update", "Lageplan am Terminal", o, n, "Lageplan am Terminal: "+n, by)
 	return nil
 }

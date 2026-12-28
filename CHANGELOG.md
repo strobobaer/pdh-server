@@ -19,7 +19,7 @@ im Kapitel „Versionen & Updates“ an.
 - Betriebsmittelausgabe und Material buchen: Auch hier lässt sich die Anlage am Terminal auf dem Lageplan antippen.
 
 ### Sicherheit
-- Ein Terminal bekommt nur die Lagepläne seiner Anlage und darunter, und nur mit gültiger Gerätekopplung; einen Plan darüber zeigt es nur, wenn die Verwaltung ihn auswählt.
+- Ein Terminal bekommt nur die Lagepläne seiner Anlage und darunter, und nur mit gültiger Gerätekopplung; einen Plan darüber zeigt es nur, wenn ihn die Verwaltung für genau diesen Standort ausdrücklich auswählt.
 
 ## [0.82.481] – 2026-12-28
 
