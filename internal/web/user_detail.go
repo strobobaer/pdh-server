@@ -711,9 +711,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// Terminal-Standort: nur Benutzerverwaltung, nur fuer Systembenutzer
 	if _, sent := r.Form["terminal_infrastructure_id"]; sent {
-		if _, err := h.db.Exec(ctx, `
-			UPDATE users SET terminal_infrastructure_id = CASE WHEN is_system_user THEN NULLIF($1, '')::uuid END
-			WHERE id = $2::uuid`, v("terminal_infrastructure_id"), id); err != nil {
+		if err := h.saveTerminalInfra(ctx, id, v("terminal_infrastructure_id")); err != nil {
 			userRedirect(w, r, id, "master", "", err)
 			return
 		}

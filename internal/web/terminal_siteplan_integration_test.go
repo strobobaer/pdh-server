@@ -235,6 +235,8 @@ func TestTerminalSitePlanTree(t *testing.T) {
 	for _, path := range []string{"/lageplan/daten", "/terminal/lageplan/daten"} {
 		if d, body := read(path, false); d.Root != "" || d.Nodes != nil {
 			t.Errorf("%s ohne Gerätesitzung: %s", path, body)
+		} else if d.Person != strings.HasPrefix(path, "/terminal/") {
+			t.Errorf("%s: Person am Terminal fragt wie am PC, sonst niemand: %s", path, body)
 		}
 	}
 }
@@ -299,6 +301,33 @@ func TestTerminalSitePlanAboveConsent(t *testing.T) {
 	check("Zustimmung galt der alten Anlage", e.linie, false, false)
 	save(e.linie, termPlanAbovePrefix+halle, e.linie)
 	check("ausdrücklich gewählt", e.linie, true, true)
+
+	// A → B → A: ein anderer Standort löscht Zustimmung und Startplan, auch wenn das Formular den Lageplan nicht mitschickt
+	move := func(infra string) {
+		req := withUser(httptest.NewRequest("POST", "/users/"+e.term+"/master", strings.NewReader(url.Values{"terminal_infrastructure_id": {infra}, "is_system_user": {"on"}}.Encode())), &users.User{ID: mgr, Role: users.Role("admin")})
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		e.rt.ServeHTTP(httptest.NewRecorder(), req)
+	}
+	move(e.linie)
+	check("unveränderter Standort", e.linie, true, true)
+	move(e.halle)
+	move(e.linie)
+	check("hin und zurück", e.linie, false, false)
+	if n := e.id(`SELECT COUNT(site_plan_above_for)::text FROM terminal_settings WHERE user_id = $1::uuid`, e.term); n != "0" {
+		t.Error("die alte Zustimmung steht noch da")
+	}
+	// der eigene Plan der Halle liegt für die Linie darüber: er lebt beim Rückweg nicht wieder auf
+	save(e.halle, halle, e.halle)
+	move(e.linie)
+	move(e.halle)
+	check("Startplan darüber", e.halle, true, false)
+	// ein Plan, der auch unter dem neuen Standort liegt, bleibt
+	save(e.halle, linie, e.halle)
+	move(e.linie)
+	if _, plan, _, err := e.h.terminalSitePlanSetting(e.ctx, e.term); err != nil || plan != linie {
+		t.Errorf("Plan darunter: %q %v", plan, err)
+	}
+	save(e.linie, termPlanAbovePrefix+halle, e.linie)
 
 	// ohne Weg über die Benutzerseite: der Standort wechselt, die Freigabe gilt nicht weiter
 	e.exec(`UPDATE users SET terminal_infrastructure_id = $2::uuid WHERE id = $1::uuid`, e.term, e.press)

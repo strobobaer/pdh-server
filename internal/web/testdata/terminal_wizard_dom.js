@@ -1978,6 +1978,29 @@ Object.assign(cases, {
     eq('Liste', p.tiles()[0], 'Wurzel wählen');
   },
 
+  'Lageplan im Formular, mehrere Unterpläne: nur solche mit wählbarem Ziel': async () => {
+    const box = [[0, 0], [1, 0], [1, 1], [0, 1]], root = fx.ids.Wurzel, i = fx.ids;
+    const plan = (node, target) => ({ node, image: '/x', w: 1000, h: 500, areas: [{ target, points: box }] });
+    const form = (first, ...ids) => {
+      const p = load({ site: { root, start: root, first, plans: [plan(i.K03, i.L1), plan(i.K02, i.K02)] }, noreg: true, data: { fn: 'formular', person: 'Anna', ext: { forms: [], drafts: [] } } });
+      p.api.state.tpl = { name: 'Prüfung', refs: [{ kind: 'asset', label: 'Anlage', options: ids.map(k => ({ id: i[k], label: k })) }] };
+      step(p, 'bezug');
+      return p;
+    };
+    for (const first of [false, true]) {
+      let p = form(first, 'L1', 'K04');
+      if (!first) await p.tap('Lageplan');
+      eq('einer: gleich offen ' + first, !!p.one('.spt') + ' ' + p.text('[data-tw-sub]'), 'true Wurzel › K03');
+      await press(p, 'Eine Ebene hoch');
+      eq('darüber keine Auswahl ' + first, p.tiles().includes('Eine Ebene hoch'), false);
+      p = form(first, 'L1', 'K02');
+      if (!first) await p.tap('Lageplan');
+      eq('beide: Auswahl ' + first, p.tiles().join('|'), 'K03|K02|Als Liste');
+      p = form(first, 'K04');
+      eq('keiner: Liste ohne Taste ' + first, p.tiles().join('|') + ' ' + p.one('.spt'), 'K04 null');
+    }
+  },
+
   'Lageplan ohne Skript: die Liste bleibt': async () => {
     const p = load({ site: sitePlans(true), nosite: true });
     eq('Liste', p.tiles()[0] + '|' + p.tiles()[1], 'Wurzel wählen|K01');

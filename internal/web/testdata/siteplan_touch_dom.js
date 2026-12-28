@@ -157,11 +157,11 @@ eq('Baum', JSON.stringify(tree), '[{"id":"r","name":"Linie","children":[{"id":"x
 const plans = [{ node: 'r', image: '/r', w: 1000, h: 500, areas: [{ target: 'x', points: box(0, 0, .5, 1) }] }];
 eq('bereit nur mit Wurzel', w.pdhSitePlanReady(plans) + ' ' + w.pdhSitePlanReady(plans, 'r') + ' ' + w.pdhSitePlanReady([], 'r'), 'false true false');
 eq('Prüfung statt Arten', JSON.stringify(w.pdhSitePlanView(tree, plans, 'r', n => n.id === 'y').areas.map(a => a.action).concat(w.pdhSitePlanView(tree, plans, 'r', n => n.id === 'y').rest.map(a => a.action))), '["none","pick"]');
-const pick = (tr, pl, o, focus) => {
+const pick = (tr, pl, o, focus, types) => {
   const c = document.getElementById('box'), got = [];
   c.ownerDocument = document;
   c.textContent = '';
-  w.pdhSitePlan(c, tr, pl, n => got.push(n.id), [], focus || '', o);
+  w.pdhSitePlan(c, tr, pl, n => got.push(n.id), types || [], focus || '', o);
   return { c, got, crumbs: () => c.querySelector('.sp-crumbs').querySelectorAll('button').map(b => b.textContent).join('|') };
 };
 // nicht Wählbares hat keinen Namen und keine Ebene; wer Wählbares unter sich hat, bleibt der Weg dorthin
@@ -185,6 +185,11 @@ q = pick(nested, [planX, planY], { touch: true, root: 'r', start: 'r' }, 'r');
 eq('mehrere Pläne', q.c.querySelectorAll('.sp-plans button').map(b => b.textContent).join('|') + ' ' + q.c.querySelector('.spt'), 'Presse|Ofen null');
 q.c.querySelectorAll('.sp-plans button')[1].click();
 eq('Plan geöffnet', q.crumbs() + ' ' + !!q.c.querySelector('.spt'), 'Linie|Ofen|Diese auswählen true');
+// zur Auswahl stehen nur Pläne mit einem wählbaren Ziel; bleibt einer, gleich dieser, bleibt keiner, die Liste
+const some = ok => { q = pick(nested, [planX, planY], { touch: true, root: 'r', start: 'r' }, 'r', n => ok.includes(n.id)); return q.crumbs() + ' ' + !!q.c.querySelector('.spt') + ' ' + q.c.querySelectorAll('.sp-plans button').length; };
+eq('ein Plan mit wählbarem Ziel', some(['y1', 'z']), 'Linie|Ofen true 0');
+eq('beide', some(['x1', 'y1']), 'Linie false 2');
+eq('keiner', some(['z']) + ' ' + q.c.querySelectorAll('.sp-rest button').map(b => b.textContent), 'Linie false 0 Lager');
 q = pick(wide, plans.concat([{ node: '', image: '/h', w: 10, h: 5, areas: [{ target: 'r', points: box(0, 0, 1, 1) }] }]), { touch: true, root: 'r', start: '', top: 'Halle' });
 eq('Plan darüber', q.crumbs(), 'Halle');
 q = pick(wide, [{ node: '', image: '/g', areas: [{ target: 'werk', points: box(0, 0, 1, 1) }] }]);

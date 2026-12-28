@@ -679,23 +679,27 @@ async function loadInfraPicker(root){
 // Die Wahl gilt je Browser für alle Picker.
 function infraPickerSavedMode(){try{const m=localStorage.getItem('pdh.infraPickerMode'); return m==='cc'||m==='plan'?m:'tree'}catch(e){return 'tree'}}
 // Pläne und am Terminal auch der Baum; ein Laden des Bausteins fragt nur einmal (loadInfraPicker vergisst die Antwort).
-// Am Terminal und in seiner Testansicht antwortet /terminal/lageplan/daten; wer dort als Person arbeitet, bekommt eine
-// leere Menge und fragt wie am PC.
+// Am Terminal und in seiner Testansicht antwortet nur /terminal/lageplan/daten – auch bei einem Fehler nie der Weg des PCs,
+// der eine andere Menge zeigt. Wer dort als Person arbeitet (person), fragt wie am PC.
 async function infraPlanData(root){
   if(root.__infraPlanData!==undefined) return root.__infraPlanData;
   const get=async url=>{
     try{ const res=await fetch(url,{pdhQuiet:true, credentials:'same-origin'}); return res.ok ? await res.json() : null; }catch(e){ return null; }
   };
-  let d=window.PDH_TERMINAL_INFRA ? await get('/terminal/lageplan/daten') : null;
-  if(!d || !d.root) d=await get('/lageplan/daten');
-  return root.__infraPlanData=d;
+  if(window.PDH_TERMINAL_INFRA){
+    const d=await get('/terminal/lageplan/daten');
+    if(!d || !d.person) return root.__infraPlanData=Object.assign({terminal:true}, d && d.root ? d : {plans:[]});
+  }
+  return root.__infraPlanData=await get('/lageplan/daten');
 }
 // Am Terminal kommt der Anlagenbaum immer mit dieser Antwort, auch ohne Lageplan (terminal_siteplan.go): die Schnittstelle
-// /api/v1 nimmt keine Gerätesitzung an. null = kein Terminal, dann wie sonst.
+// /api/v1 nimmt keine Gerätesitzung an. null = kein Terminal, dann wie sonst; ohne Baum zeigt loadInfraPicker die Meldung.
 async function infraPickerTerminal(root){
   if(!window.PDH_TERMINAL_INFRA) return null;
   const d=await infraPlanData(root);
-  return d && d.nodes && d.nodes.length ? d.nodes : null;
+  if(!d || !d.terminal) return null;
+  if(!d.nodes || !d.nodes.length) throw new Error('Anlagenbaum des Terminals fehlt');
+  return d.nodes;
 }
 // Ansicht „Lageplan“ (pdh-siteplan.js, nur neuer Rahmen): der Knopf kommt erst, wenn ein Geländeplan geliefert wurde.
 // Ohne ihn gilt eine gemerkte Wahl „plan“ als Baum (infraPickerPlanOn).

@@ -55,6 +55,9 @@ type terminalSitePlans struct {
 	First bool          `json:"first"`         // die Auswahl beginnt mit dem Lageplan
 	Plans []sitePlanOut `json:"plans"`
 
+	// Person: am Terminal (oder am PC) ist eine Person angemeldet – nur dann fragt die Seite wie am PC (/lageplan/daten)
+	Person bool `json:"person,omitempty"`
+
 	// Nodes: der Anlagenbaum des Terminals für die Auswahl auf Seiten des PDH – nur unter …/lageplan/daten und dort immer, auch
 	// ohne Plan: die Schnittstelle /api/v1 weist Gerätesitzungen ab
 	Nodes []*terminalTreeNode `json:"nodes,omitempty"`
@@ -231,8 +234,14 @@ func (h *Handler) terminalSitePlansNow(r *http.Request, uid string) (*terminalSi
 
 // TerminalSitePlanData: GET /terminal/lageplan/daten – Anlagenbaum und Pläne des Terminals für die Auswahl auf „Material
 // buchen“ und in der Betriebsmittelausgabe. Anders als /lageplan/daten wirkt hier auch die Testansicht; wer kein
-// Terminalbildschirm ist, bekommt eine leere Menge.
+// Terminalbildschirm ist, bekommt eine leere Menge mit „person“.
 func (h *Handler) TerminalSitePlanData(w http.ResponseWriter, r *http.Request) {
+	if !h.terminalScreen(r) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		_ = json.NewEncoder(w).Encode(&terminalSitePlans{Plans: []sitePlanOut{}, Person: true})
+		return
+	}
 	h.terminalSitePlanData(w, r, h.terminalUserID(r))
 }
 
@@ -331,6 +340,33 @@ func (h *Handler) terminalSitePlanOptions(r *http.Request, infra, chosen, consen
 		}
 	}
 	return out, nil
+}
+
+// saveTerminalInfra speichert den Standort eines Terminals. Wechselt er, endet die Zustimmung zu einem Plan oberhalb, und ein
+// Startplan, der nicht am neuen Standort oder darunter liegt, wird vergessen – sonst lebten beide beim Rückweg wieder auf.
+func (h *Handler) saveTerminalInfra(ctx context.Context, uid, infra string) error {
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // nach dem Commit wirkungslos
+	var old, now string
+	if err := tx.QueryRow(ctx, `WITH o AS (SELECT id, terminal_infrastructure_id AS infra FROM users WHERE id = $2::uuid FOR UPDATE)
+		UPDATE users u SET terminal_infrastructure_id = CASE WHEN u.is_system_user THEN NULLIF($1, '')::uuid END FROM o WHERE u.id = o.id
+		RETURNING COALESCE(o.infra::text, ''), COALESCE(u.terminal_infrastructure_id::text, '')`, infra, uid).Scan(&old, &now); err != nil {
+		return err
+	}
+	if old != now {
+		if _, err := tx.Exec(ctx, `UPDATE terminal_settings t SET site_plan_above_for = NULL, site_plan_id = CASE WHEN EXISTS (
+				WITH RECURSIVE up AS (
+					SELECT i.id, i.parent_id, 0 AS depth FROM infra_plans p JOIN infrastructure i ON i.id = p.infrastructure_id WHERE p.id = t.site_plan_id
+					UNION ALL SELECT i.id, i.parent_id, up.depth + 1 FROM infrastructure i JOIN up ON i.id = up.parent_id WHERE up.depth < 50
+				) SELECT 1 FROM up WHERE id = NULLIF($2, '')::uuid) THEN t.site_plan_id END, updated_at = NOW()
+			WHERE t.user_id = $1::uuid AND (t.site_plan_above_for IS NOT NULL OR t.site_plan_id IS NOT NULL)`, uid, now); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }
 
 // saveTerminalSitePlan speichert die Einstellung (Aufrufer prüft Recht und Terminal). Ein Plan, der nicht zur Auswahl

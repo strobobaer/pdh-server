@@ -41,6 +41,26 @@
     return p && p.length > 1 ? p[p.length - 2].id : '';
   }
 
+  // Wählbarkeit nach types (Liste der Arten oder Prüfung): can(knoten) = selbst, leads(knoten) = selbst oder etwas darunter.
+  function chooser(types) {
+    var can = function (n) {
+      if (n.locked) return false;
+      return typeof types === 'function' ? !!types(n) : !types || !types.length || types.indexOf(n.type) >= 0;
+    };
+    var leads = function (n) { return !n.locked && (can(n) || (n.children || []).some(leads)); };
+    return { can: can, leads: leads };
+  }
+  // Pläne, auf denen mindestens ein wählbares Ziel eingezeichnet ist.
+  function usable(tree, plans, types) {
+    var leads = chooser(types).leads;
+    return (plans || []).filter(function (p) {
+      return (p.areas || []).some(function (a) {
+        var way = path(tree, a.target);
+        return !!way && !way.some(function (x) { return x.locked; }) && leads(way[way.length - 1]);
+      });
+    });
+  }
+
   // Was auf der Ebene current ('' = Gelände) zu sehen ist. action: open = Ebene tiefer, pick = wählen,
   // none = weder noch (gesperrt oder falsche Art). types: Liste der wählbaren Arten oder Prüfung function(knoten); mit
   // einer Prüfung (Liste eines Formulars, Auswahlfeld) stehen Einträge, unter denen nichts wählbar ist, ohne Namen da.
@@ -48,12 +68,7 @@
     var trail = current ? path(tree, current) : null;
     if (!trail) { current = ''; trail = []; }
     var node = trail.length ? trail[trail.length - 1] : null;
-    var selectable = function (n) {
-      if (n.locked) return false;
-      return typeof types === 'function' ? !!types(n) : !types || !types.length || types.indexOf(n.type) >= 0;
-    };
-    var only = typeof types === 'function';
-    var leads = function (n) { return !n.locked && (selectable(n) || (n.children || []).some(leads)); };
+    var ways = chooser(types), selectable = ways.can, leads = ways.leads, only = typeof types === 'function';
     var action = function (n) {
       if (n.locked || (only && !leads(n))) return 'none';
       if ((n.children || []).length || planOf(plans, n.id)) return 'open';
@@ -377,8 +392,9 @@
     if (opts.root) { var rp = path(tree, opts.root); tree = rp ? [rp[rp.length - 1]] : []; }
     var above = !opts.root || !!planOf(plans, '');
     var current = start(tree, focus) || opts.start || '', places = {};
-    // Terminal: hat nur eine Unteranlage einen Plan, beginnt die Ansicht dort; mehrere stehen zur Auswahl (draw)
-    var below = opts.root && !above && !planOf(plans, opts.root) ? plans.filter(function (p) { return path(tree, p.node); }) : [];
+    // Terminal: hat nur eine Unteranlage einen Plan, beginnt die Ansicht dort; mehrere stehen zur Auswahl (draw).
+    // Es zählen nur Pläne, auf denen sich etwas wählen lässt; ohne einen bleibt die Liste.
+    var below = opts.root && !above && !planOf(plans, opts.root) ? usable(tree, plans, types).filter(function (p) { return path(tree, p.node); }) : [];
     if (below.length === 1 && (!current || current === opts.root)) current = below[0].node;
 
     function el(tag, cls, text) { return make(doc, tag, cls, text); }
@@ -483,6 +499,7 @@
   win.pdhSitePlan = sitePlan;
   win.pdhSitePlanView = view;
   win.pdhSitePlanStart = start;
+  win.pdhSitePlanUsable = usable;
   win.pdhSitePlanReady = ready;
   win.pdhSitePlanTree = treeOf;
   win.pdhSitePlanHit = hit;

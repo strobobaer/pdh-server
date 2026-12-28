@@ -182,9 +182,17 @@
     var siteTree = site ? win.pdhSitePlanTree(data.nodes, data.root) : null;
     // Hat die Startebene keinen Plan (nur Unteranlagen haben einen): gleich der einzige Plan, bei mehreren die Auswahl
     var SITE_PICK = '^plans';
-    if (site && !site.plans.some(function (p) { return p.node === site.start; })) {
-      site.start = site.plans.length === 1 ? site.plans[0].node : SITE_PICK;
-    }
+    var startPlan = site && site.plans.some(function (p) { return p.node === site.start; });
+    // may(id): wählbar in diesem Schritt (Formular) – dann zählen nur Pläne mit einem wählbaren Ziel; null = keiner, es bleibt die Liste
+    var siteMay = function (may) { return may ? function (n) { return may(n.id); } : null; };
+    var sitePicks = function (may) { return may ? win.pdhSitePlanUsable(siteTree, site.plans, siteMay(may)) : site.plans; };
+    var siteStart = function (may) {
+      if (!site) return null;
+      if (startPlan) return site.start;
+      var list = sitePicks(may);
+      return list.length > 1 ? SITE_PICK : list.length ? list[0].node : null;
+    };
+    if (site) site.start = siteStart(null);
     var s = {
       step: '', infra: '', infraName: '', nav: site && site.first ? site.start : data.root, plant: {}, once: '', onceUrl: '', sending: false, touched: false,
       person: data.person || '', loginOn: false, retry: false, pages: {}, done: false,
@@ -252,10 +260,10 @@
     };
     var sitePlanAt = function (at) { return site.plans.filter(function (p) { return p.node === at; })[0] || null; };
     // Ebene über at; null = es gibt keine ('' = der Plan über der Anlage des Terminals, nur in der Ansicht Lageplan)
-    var levelUp = function (at) {
+    var levelUp = function (at, may) {
       if (s.siteOn && s.siteRest === at) return at; // erst die Liste „ohne Fläche“ schließen
       if (at === '' || at === SITE_PICK) return null;
-      if (at === data.root || !by[at]) return !s.siteOn ? null : sitePlanAt('') ? '' : site.start === SITE_PICK ? SITE_PICK : null;
+      if (at === data.root || !by[at]) return !s.siteOn ? null : sitePlanAt('') ? '' : siteStart(may) === SITE_PICK ? SITE_PICK : null;
       return by[by[at].parent] ? by[at].parent : data.root;
     };
     var syncButtons = function () {
@@ -315,12 +323,13 @@
         draw();
       },
       // Kachel „Lageplan“ für eine Auswahlliste (oder nichts): öffnet die nächste Ebene ab at aufwärts, die einen Plan hat
-      siteTile: function (at) { return site ? [{ id: '^plan', label: 'Lageplan', sub: 'auf dem Bild antippen', cls: 'here', plan: at }] : []; },
-      siteOpen: function (at) {
+      siteStart: siteStart,
+      siteTile: function (at, may) { return siteStart(may) !== null ? [{ id: '^plan', label: 'Lageplan', sub: 'auf dem Bild antippen', cls: 'here', plan: at }] : []; },
+      siteOpen: function (at, may) {
         s.siteOn = true;
         s.siteRest = null;
-        for (var i = 0; at !== null && i < 50; i++) { if (sitePlanAt(at)) return at; at = levelUp(at); }
-        return site.start;
+        for (var i = 0; at !== null && i < 50; i++) { if (sitePlanAt(at)) return at; at = levelUp(at, may); }
+        return siteStart(may);
       },
       // Auswahl auf dem Lageplan. o = {at: Ebene, on: gewählte Anlage, may(id): wählbar?, pick(id, name), go(Ebene), key}.
       // false = die Liste ist dran (kein Lageplan oder umgeschaltet).
@@ -328,14 +337,14 @@
         if (!site || !s.siteOn) return false;
         if (o.at === SITE_PICK) {
           ui.sub('Welcher Lageplan?');
-          ui.grid(site.plans.map(function (p) { return { id: p.node, label: plantLabel(p.node), run: function () { o.go(p.node); } }; })
+          ui.grid(sitePicks(o.may).map(function (p) { return { id: p.node, label: plantLabel(p.node), run: function () { o.go(p.node); } }; })
             .concat([{ id: '^list', label: 'Als Liste', cls: 'here', run: function () { s.siteOn = false; o.go(data.root); } }]),
           function (it) { it.run(); }, 'plans:' + (o.key || s.step));
           return true;
         }
-        var v = win.pdhSitePlanView(siteTree, site.plans, o.at, o.may ? function (n) { return o.may(n.id); } : null);
-        if (!v.current && !v.image) v = win.pdhSitePlanView(siteTree, site.plans, data.root, o.may ? function (n) { return o.may(n.id); } : null);
-        var up = levelUp(v.current), rest = s.siteRest === v.current;
+        var v = win.pdhSitePlanView(siteTree, site.plans, o.at, siteMay(o.may));
+        if (!v.current && !v.image) v = win.pdhSitePlanView(siteTree, site.plans, data.root, siteMay(o.may));
+        var up = levelUp(v.current, o.may), rest = s.siteRest === v.current;
         var usable = v.rest.filter(function (n) { return n.action !== 'none'; });
         var names = v.path.map(function (p) { return p.name; });
         if (site.top) names.unshift(site.top);
@@ -2215,15 +2224,21 @@
     u.grid(items, function (it) { it.pick(); }, key);
   };
   // Anlagen eines Formulars auf dem Lageplan: wählbar ist genau, was die Liste anbietet. at = gemerkte Ebene je Schritt
-  var fSite = function (u, s, options, on, pick) {
+  var fMay = function (options) {
     var ids = {};
-    (options || []).forEach(function (o) { ids[o.id] = o.label; });
-    s.fAt = s.fAt || {};
-    if (s.fAt[s.step] === undefined) s.fAt[s.step] = s.siteOn ? u.data.site.start : u.data.root;
-    return u.site({ at: s.fAt[s.step], on: on, may: function (id) { return ids[id] !== undefined; }, pick: pick, go: function (at) { s.fAt[s.step] = at; u.redraw(); } });
+    (options || []).forEach(function (o) { ids[o.id] = true; });
+    return function (id) { return ids[id] === true; };
   };
-  var fSiteTile = function (u, s) {
-    return u.siteTile(u.data.root).map(function (t) { t.pick = function () { s.fAt[s.step] = u.siteOpen(s.fAt[s.step]); u.redraw(); }; return t; });
+  var fSite = function (u, s, options, on, pick) {
+    var may = fMay(options), first = u.siteStart(may);
+    if (first === null) return false; // kein Plan mit wählbarem Ziel: die Liste
+    s.fAt = s.fAt || {};
+    if (s.fAt[s.step] === undefined) s.fAt[s.step] = s.siteOn ? first : u.data.root;
+    return u.site({ at: s.fAt[s.step], on: on, may: may, pick: pick, go: function (at) { s.fAt[s.step] = at; u.redraw(); } });
+  };
+  var fSiteTile = function (u, s, options) {
+    var may = fMay(options);
+    return u.siteTile(u.data.root, may).map(function (t) { t.pick = function () { s.fAt[s.step] = u.siteOpen(s.fAt[s.step], may); u.redraw(); }; return t; });
   };
   var fRender = {
     formular: function (u, s) {
@@ -2282,7 +2297,7 @@
         if (got) u.sub('Gewählt: ' + got.label);
         return;
       }
-      fOptions(u, (asset ? fSiteTile(u, s) : []).concat((cur.options || []).map(function (o) {
+      fOptions(u, (asset ? fSiteTile(u, s, cur.options) : []).concat((cur.options || []).map(function (o) {
         var on = !!(s.pick && s.pick.kind === cur.kind && s.pick.id === o.id);
         return { id: o.id, label: o.label, on: on, pick: function () { u.touch(); s.pick = on ? null : { kind: cur.kind, id: o.id }; u.redraw(); } };
       })), 'bezug:' + cur.kind);
@@ -2334,7 +2349,7 @@
         s[key] = id;
         u.next();
       })) return;
-      fOptions(u, (asset ? fSiteTile(u, s) : []).concat((f.options || []).map(function (o) {
+      fOptions(u, (asset ? fSiteTile(u, s, f.options) : []).concat((f.options || []).map(function (o) {
         var on = [].concat(s[key] || []).indexOf(o.id) >= 0;
         return { id: o.id, label: o.label, on: on, pick: function () {
           u.touch();

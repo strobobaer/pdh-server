@@ -48,9 +48,10 @@
     // pdh-siteplan.js steht hinter diesem Skript: erst danach nachsehen
     var planReady = function () {
       if (!planBox || !planBox.showModal || typeof window.pdhSitePlan !== 'function') return;
-      // am Terminal und in seiner Testansicht mit dem Baum des Terminals: /api/v1 nimmt keine Gerätesitzung an
-      (window.PDH_TERMINAL_INFRA ? get('/terminal/lageplan/daten').catch(function () { return {}; }) : Promise.resolve({})).then(function (d) {
-        return d.root ? d : get('/lageplan/daten');
+      // am Terminal und in seiner Testansicht nur mit Baum und Plänen des Terminals, auch bei einem Fehler nie über den Weg des
+      // PCs; wer dort als Person arbeitet (person), fragt wie am PC
+      (window.PDH_TERMINAL_INFRA ? get('/terminal/lageplan/daten') : Promise.resolve({ person: true })).then(function (d) {
+        return d.person ? get('/lageplan/daten') : d.root ? d : {};
       }).then(function (d) {
         if (window.pdhSitePlanReady(d.plans, d.root)) { planBtn.hidden = false; planBtn.pdhPlans = d; }
       }).catch(function () { /* ohne Lageplan bleibt das Auswahlfeld */ });
@@ -61,7 +62,7 @@
       var can = {};
       Array.prototype.forEach.call(pick.options, function (o) { if (o.value) can[o.value] = true; });
       planBtn.disabled = true;
-      (d.nodes ? Promise.resolve({ data: d.nodes }) : get('/api/v1/infrastructure/tree')).then(function (t) {
+      (d.root ? Promise.resolve({ data: d.nodes }) : get('/api/v1/infrastructure/tree')).then(function (t) {
         planBtn.disabled = false;
         planBox.showModal(); // zuerst: die Fingerfläche misst beim Zeichnen
         window.pdhSitePlan(planBox.querySelector('[data-bmk-plan-view]'), t.data || [], d.plans, function (n) {

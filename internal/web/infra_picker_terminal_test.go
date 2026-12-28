@@ -52,8 +52,12 @@ const load=async(what,r)=>{await loadInfraPicker(r);await wait();show(what,r)};
   const r=mk(); await load('mit Plan', r);
   answers={[T]:{root:'l',nodes,plans:[]}};
   await load('Plan weg', r);
+  // Terminal oder Testansicht ohne brauchbare Antwort: Meldung, nie der Weg des PCs
+  answers={[P]:{plans:[{node:''}]},[A]:{success:true,data:nodes}};
+  await load('Fehler', mk());
+  answers[T]={root:'',plans:[]}; await load('ohne Anlage', mk());
   // Person am Terminal, PC: wie sonst
-  answers={[T]:{plans:[]},[P]:{plans:[{node:''}]},[A]:{success:true,data:nodes}};
+  answers={[T]:{person:true,plans:[]},[P]:{plans:[{node:''}]},[A]:{success:true,data:nodes}};
   await load('Person am Terminal', mk());
   window.PDH_TERMINAL_INFRA=''; await load('PC', mk());
   console.log(out.join('\n'));
@@ -74,11 +78,61 @@ const load=async(what,r)=>{await loadInfraPicker(r);await wait();show(what,r)};
 		"ohne Plan: " + term + " | l:line | liste | tree=true | -",
 		"mit Plan: " + term + " | l:line | liste,plan | tree=false,plan=true | Pläne Finger",
 		"Plan weg: " + term + " | l:line | liste | tree=true | -",
+		"Fehler: " + term + " |  | Fehler  | tree=undefined | -",
+		"ohne Anlage: " + term + " |  | Fehler  | tree=undefined | -",
 		"Person am Terminal: " + term + " " + plan + " " + api + " | l:line | liste,plan | tree=false,plan=true | Pläne",
 		"PC: " + api + " " + plan + " | l:line | liste,plan | tree=false,plan=true | Pläne",
 	}, "\n")
 	if got := strings.TrimSpace(strings.ReplaceAll(string(out), "\r", "")); got != want {
 		t.Errorf("Auswahl:\n%s\nerwartet:\n%s", got, want)
+	}
+}
+
+// Betriebsmittelausgabe: Woher die Pläne kommen und ob der Knopf „Lageplan“ erscheint; am Terminal nie der Weg des PCs.
+func TestBMPlanSourceScript(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nicht vorhanden")
+	}
+	js, err := filepath.Abs(filepath.Join("..", "..", "web", "static", "ui", "pdh-bm.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := `const T='/terminal/lageplan/daten', P='/lageplan/daten';
+const run=async(what,infra,answers)=>{const urls=[], btn={hidden:true,addEventListener(){}}, close={addEventListener(){}};
+  const box={showModal(){},querySelector:()=>close};
+  const root={querySelector:s=>s==='[data-bmk-plan]'?btn:null,querySelectorAll:()=>[]};
+  global.document={readyState:'complete',getElementById:()=>root,querySelector:()=>box,addEventListener(){}};
+  global.window={PDH_TERMINAL_INFRA:infra,pdhSitePlan(){},pdhSitePlanReady:p=>!!(p&&p.length)};
+  global.fetch=async u=>{urls.push(u);const a=answers[u];return {ok:!!a,status:500,json:async()=>a}};
+  delete require.cache[require.resolve(process.argv[2])];require(process.argv[2]);
+  await new Promise(r=>setTimeout(r,5));console.log(what+': '+urls.join(' ')+' | '+(btn.hidden?'-':'Knopf'))};
+(async()=>{const pc={plans:[{node:''}]};
+  await run('Terminal','l',{[T]:{root:'l',nodes:[{id:'l'}],plans:[{node:'l'}]},[P]:pc});
+  await run('Fehler','l',{[P]:pc});
+  await run('ohne Anlage','l',{[T]:{root:'',plans:[]},[P]:pc});
+  await run('Person am Terminal','l',{[T]:{person:true,plans:[]},[P]:pc});
+  await run('PC','',{[P]:pc});
+})();
+`
+	f := filepath.Join(t.TempDir(), "probe.js")
+	if err := os.WriteFile(f, []byte(script), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(node, f, js).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+	const term, plan = "/terminal/lageplan/daten", "/lageplan/daten"
+	want := strings.Join([]string{
+		"Terminal: " + term + " | Knopf",
+		"Fehler: " + term + " | -",
+		"ohne Anlage: " + term + " | -",
+		"Person am Terminal: " + term + " " + plan + " | Knopf",
+		"PC: " + plan + " | Knopf",
+	}, "\n")
+	if got := strings.TrimSpace(strings.ReplaceAll(string(out), "\r", "")); got != want {
+		t.Errorf("Pläne:\n%s\nerwartet:\n%s", got, want)
 	}
 }
 
