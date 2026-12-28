@@ -2335,12 +2335,12 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li><b>Werkzeugwechsel</b> im Menüband öffnen und die Einsatzstelle wählen. An der Anlage geht es schneller: Reiter <b>Werkzeuge</b>, dann <b>Wechseln</b>.</li>
       <li><b>Raus</b>: planmäßig oder außerplanmäßig? Bei außerplanmäßig den Grund wählen, dazu bei Bedarf die Störung. Danach wählst du, wohin das alte Werkzeug kommt: <b>wartet auf Schärfen</b>, <b>ohne Schärfen ins Lager</b> oder <b>ausmustern</b>.</li>
-      <li><b>Rein</b>: das neue Werkzeug wählen. Zur Auswahl stehen nur scharfe Werkzeuge der passenden Art. Bleibt der Platz frei, <b>Nichts einbauen</b> ankreuzen.</li>
       <li><b>Wann</b>: Vorgabe ist jetzt. Einen früheren Zeitpunkt kannst du nachtragen, einen künftigen nicht.</li>
-      <li><b>Laufleistung</b>: eintragen, was das alte Werkzeug seit dem Einbau geleistet hat, zum Beispiel die Betriebsstunden. Kennt die Einsatzstelle einen Zähler, steht darunter ein Vorschlag; <b>Übernehmen</b> trägt ihn ein. Weißt du den Wert nicht, lass das Feld leer.</li>
+      <li><b>Laufleistung</b>: eintragen, was das alte Werkzeug seit dem Einbau geleistet hat, zum Beispiel die Betriebsstunden. Kennt die Einsatzstelle einen Zähler, steht darunter ein Vorschlag bis zu dem gewählten Zeitpunkt; <b>Übernehmen</b> trägt ihn ein. Weißt du den Wert nicht, lass das Feld leer. Eine 0 heißt: Es ist nicht gelaufen.</li>
+      <li><b>Rein</b>: das neue Werkzeug wählen. Zur Auswahl stehen nur scharfe Werkzeuge der passenden Art. Bleibt der Platz frei, <b>Nichts einbauen</b> ankreuzen.</li>
       <li><b>Prüfen</b> und <b>Wechsel speichern</b>.</li>
     </ol>
-    Hat inzwischen jemand anderes an derselben Stelle gewechselt, bucht das PDH nichts und zeigt den neuen Stand. So geht kein Wechsel doppelt ein.</div>
+    Hat inzwischen jemand anderes an derselben Stelle gebucht, speichert das PDH nichts und zeigt den neuen Stand mit leeren Feldern. So landet keine Laufleistung beim falschen Werkzeug. Fehlt etwas oder ist ein Wert falsch, öffnet sich gleich der passende Schritt.</div>
   <div class="hb-howto"><b><i class="ti ti-gauge"></i> So stellst du ein, wann ein Wechsel fällig ist</b>
     <ol class="hb-steps">
       <li><b>Arten und Gründe</b> öffnen und die Art aufklappen.</li>
@@ -2360,7 +2360,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Einsatzstellen</b> öffnen und bei <b>Zustand</b> „Wechsel fällig oder bald fällig“ wählen, oder nach Fälligkeit sortieren.</li>
       <li>Auf der Startseite zeigt das Widget „Fällige Werkzeugwechsel“ dieselbe Liste.</li>
     </ol>
-    Die Zuständigen der Einsatzstelle bekommen je Einsatz höchstens eine Meldung, wenn der Wechsel bald fällig ist, und eine, wenn er fällig ist. Ist dort niemand eingetragen, geht sie an die Zuständigen der Art. Fehlt der Stand sieben Tage lang, kommt ebenfalls eine Meldung. Eine Aufgabe wird mit dem Wechsel von selbst erledigt.</div>
+    Die Zuständigen der Einsatzstelle bekommen je Einsatz höchstens eine Meldung, wenn der Wechsel bald fällig ist, und eine, wenn er fällig ist. Ist dort niemand eingetragen, geht sie an die Zuständigen der Art. Fehlt der Stand sieben Tage lang, kommt ebenfalls eine Meldung. Wer die Aufgabe zum Wechsel bekommt, erhält nicht zusätzlich eine Meldung. Sieht eine zuständige Person die Anlage nicht, entsteht die Aufgabe ohne Zuständige. Mit dem Wechsel ist sie von selbst erledigt.</div>
   <div class="hb-howto"><b><i class="ti ti-diamond"></i> So buchst du „geschärft zurück“</b>
     <ol class="hb-steps">
       <li><b>Geschärft zurück</b> im Menüband öffnen. Die Liste zeigt alles, was auf Schärfen wartet.</li>
@@ -2379,11 +2379,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Die Akte öffnen und <b>Zurücknehmen</b> wählen. Es geht immer der letzte Schritt.</li>
       <li>Den Grund eintragen. Der Schritt bleibt durchgestrichen im Verlauf stehen und zählt nicht mehr.</li>
     </ol>
-    Eine Ausmusterung nimmt nur der Bereichsadministrator zurück.</div>
+    Eine Ausmusterung nimmt nur der Bereichsadministrator zurück. Ein Ausbau lässt sich nur zurücknehmen, solange an der Stelle kein anderes Werkzeug war. Der Zwischenstand von vorher gilt dann wieder.</div>
   <ul>
     <li><b>Liste und Baum:</b> Links stehen die Werkzeuge nach Art und Hersteller oder <b>Nach Einsatzort</b>. Ausgemusterte sind ausgeblendet; die Suche findet auch sie. <b>Strg+K</b> findet Nummer, Gravur, Bezeichnung und Seriennummer.</li>
     <li><b>An der Anlage</b> zeigt der Reiter <b>Werkzeuge</b> alle Einsatzstellen samt Unteranlagen, was eingebaut ist und die beendeten Einsätze. Auch Hersteller, Lieferanten und Lagerorte haben diesen Reiter.</li>
-    <li><b>Zähler der Anlage:</b> An der Einsatzstelle kannst du je Einheit einen Zähler wählen, den die Anlage unter „Messwerte“ hat. Er liefert nur einen Vorschlag; gespeichert wird immer, was du einträgst.</li>
+    <li><b>Zähler der Anlage:</b> An der Einsatzstelle kannst du je Einheit einen Zähler wählen, den die Anlage unter „Messwerte“ hat. Wählbar sind nur Zähler in derselben Einheit. Er liefert nur einen Vorschlag; gespeichert wird immer, was du einträgst. Gezählt wird ab dem ersten Stand nach dem Einbau, deshalb steht dort „mindestens“, dazu das Datum beider Stände. Nur wenn genau zum Einbau ein Stand erfasst ist, zählt alles.</li>
+    <li><b>„Laut Zähler voraussichtlich fällig“</b> heißt: Der Zähler hat das Intervall erreicht, aber es ist noch kein Wert eingetragen. Als fällig gilt der Wechsel erst mit einem eingetragenen Wert.</li>
+    <li><b>Stillgelegte Anlage:</b> Die Einsatzstelle und das Werkzeug bleiben sichtbar. Du kannst das Werkzeug noch ausbauen und danach ausmustern, aber keines mehr einbauen.</li>
     <li><b>Startseite:</b> Es gibt die Widgets „Werkzeuge nach Zustand“, „Werkzeuge: wartet auf Schärfen“, „Letzte Werkzeugwechsel“ und „Außerplanmäßige Werkzeugwechsel“.</li>
     <li><b>Einsatzstellen</b> werden nicht gelöscht, sondern stillgelegt. So bleiben die Einsätze erhalten.</li>
   </ul>

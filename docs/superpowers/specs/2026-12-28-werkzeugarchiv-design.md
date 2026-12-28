@@ -27,7 +27,7 @@ Jedes Werkzeug hat eine Akte: Wo ist es, wie lange lief es, wie oft wurde es ges
 | Standzeit | Laufzeit oder Laufleistung seit dem letzten Schärfen (neu: seit dem ersten Einbau) |
 
 **Mitgelieferte Arten [F]:** Sägeband, Sägeblatt, Forstnerbohrer, Fräser, Zerspanerkopf, Zerspanermesser. Eigene Arten legt man mit „+“ an. Je Art einstellbar:
-- **Führung:** Einzelstück, Menge oder beides zur Wahl.
+- **Führung:** Einzelstück, Menge oder beides zur Wahl *(Paket 5; bis dahin nur Einzelstücke)*.
 - **Einheiten:** beliebig viele aus h, m³, lfm, m², Stück, Schnitte und eigenen; eine davon ist die Hauptgröße.
 - **Schärfen:** ja/nein, Intervall je Einheit und/oder in Tagen (was zuerst eintritt), höchste Zahl der Schärfungen, Mindestmaß (z. B. Restbreite des Bandes).
 - **Felder:** Maße, Zähnezahl, Drehrichtung usw. über die vorhandenen Feldsätze.
@@ -44,7 +44,7 @@ Jedes Werkzeug hat eine Akte: Wo ist es, wie lange lief es, wie oft wurde es ges
 | Intervall, Schärfgrenze | nein | leer = Vorgabe der Art |
 | Anfangsstand | nein | bisherige Schärfungen, Laufzeit und Laufleistung bei gebrauchten Werkzeugen |
 
-Beim Anlegen geht auch „5 gleiche anlegen“. Liegt das neue Werkzeug schon als Ersatzteil im Lager, übernimmt „Aus dem Lager“ Hersteller und Preis und bucht das Stück dort aus. So zählt es nicht doppelt. **[F]**
+Beim Anlegen geht auch „5 gleiche anlegen“. Liegt das neue Werkzeug schon als Ersatzteil im Lager, übernimmt „Aus dem Lager“ Hersteller und Preis und bucht das Stück dort aus. So zählt es nicht doppelt. **[F]** *(„Aus dem Lager“ kommt mit Paket 5.)*
 
 ## 4. Lebenslauf
 ```
@@ -87,7 +87,7 @@ Zerspanermesser, Wendeplatten oder einfache Bohrer bleiben **Ersatzteile im vorh
 - Laufzeit und Laufleistung gibt es je Einsatz („24 Messer, 180 h“), nicht je Stück. Wer es je Stück braucht, führt Einzelstücke.
 
 ## 6. Zerspaner: Kopf, Messer, Satz
-Beim Anlegen wählt man die Ausführung:
+Beim Anlegen wählt man die Ausführung *(Auswahl und Vorgabe je Art kommen mit Paket 5; bis dahin ist alles „Einzelnes Werkzeug“)*:
 
 | Ausführung | Bedeutung |
 |---|---|
@@ -252,10 +252,10 @@ Jedes Paket ist für sich nutzbar und enthält Handbuch, Änderungsprotokoll, Re
 | Nr. | Inhalt | Nutzen danach |
 |---|---|---|
 | 1 | Bereich, Rechte, Arten, Akte, Einsatzstellen, Assistent Wechsel, einfache Buchung „geschärft zurück“, Ausmustern, Reiter an der Anlage, Suche | Archiv läuft: wo, seit wann, wer, warum |
-| 2 | Einheiten, Zähler der Anlage, Handeingabe, Schätzung, Intervalle, Erinnerungen, Einsatzstellen nach Fälligkeit | Laufzeit und fällige Wechsel |
+| 2 | Einheiten, Zähler der Anlage als Vorschlag, Handeingabe, Intervalle, Erinnerungen, Einsatzstellen nach Fälligkeit | Laufzeit und fällige Wechsel |
 | 3 | Schärfauftrag mit Zuweisung und Zeit, Versand und Rückkehr, Lieferschein, Kosten | Schärfen lückenlos |
 | 4 | Terminal, Scan, Etikett „Werkzeug“ | Wechsel direkt an der Maschine |
-| 5 | Kleinteile als Menge, Kopf/Messer/Satz | Zerspaner vollständig |
+| 5 | Kleinteile als Menge, Kopf/Messer/Satz; je Art „Führung“ (Einzelstück, Menge oder beides) und „Ausführung“; „Aus dem Lager übernehmen“ beim Anlegen | Zerspaner vollständig, kein doppelter Bestand |
 | 6 | Auswertungen mit Export und Druckblatt | Herstellervergleich, Kosten |
 
 Die Reihenfolge ist auch die Abhängigkeit: 2 bis 6 brauchen 1, 6 braucht 2 und 3. Paket 4 und 5 sind tauschbar. Daten für die Auswertung sammeln sich ab Paket 1.
@@ -273,3 +273,12 @@ Die Reihenfolge ist auch die Abhängigkeit: 2 bis 6 brauchen 1, 6 braucht 2 und 
 3. **Ausmustern:** eigenes Recht; alle anderen schlagen es im Assistenten vor, das Werkzeug wartet auf die Entscheidung.
 4. **Fälliger Wechsel:** Meldung und Liste, Aufgabe je Art einschaltbar, Vorgabe aus.
 5. **Vorhandene Liste:** nur auf Papier. Kein CSV-Import; „mehrere gleiche anlegen“, eingravierte Nummer und Anfangsstand müssen das Abtippen schnell machen (schnelle Reihenerfassung).
+
+## 18. Festlegungen aus der Prüfung von Paket 1 und 2 (28.12.2026)
+Sie gehen den Abschnitten 7, 9 und 12 vor.
+- **Reihenfolge im Assistenten:** Raus, Wann, Laufleistung, Rein, Prüfen. Der Vorschlag gilt zum gewählten Zeitpunkt.
+- **Zähler:** Gezählt wird ab dem ersten Stand nach dem Einbau bzw. nach dem letzten Handwert, mit „mindestens“ und dem Datum beider Stände. Voll zählt nur ein Stand genau zum Einbau. Wählbar sind nur Zähler in derselben Einheit; umgerechnet wird nicht.
+- **Fällig** wird ein Wechsel nur aus eingetragenen Werten. Der Zähler allein führt zu „laut Zähler voraussichtlich fällig“: eigene Anzeige, eigene Meldung, keine Aufgabe. „Stand fehlt“ bleibt daneben stehen.
+- **Veralteter Stand:** Jedes Formular schickt den gesehenen Stand mit. Passt er nicht mehr, wird nichts gebucht und das Formular leer neu gezeigt.
+- **Stillgelegte Anlage:** lesen und ausbauen ja, einbauen nein, keine Meldungen.
+- **Aufgabe oder Meldung:** Wer über die Aufgabe zuständig ist, bekommt keine Meldung. Sieht jemand davon die Anlage nicht, entsteht die Aufgabe ohne Zuständige.
