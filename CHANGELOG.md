@@ -20,6 +20,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Behoben
 
+- Zeitplan am Projekt: Ziehst du einen Meilenstein auf einen freien Tag, wirkt die Antwort auf die Rückfrage jetzt; brichst du ab, springt er an seinen alten Platz zurück.
 - Ein von domainctl gesperrtes Konto lässt sich jetzt auch im PDH deaktivieren (Knopf „Dauerhaft sperren“ auf der Verwaltungsseite); bisher meldete das PDH „nicht gefunden“.
 
 ### Sicherheit

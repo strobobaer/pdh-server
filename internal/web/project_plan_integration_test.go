@@ -408,7 +408,8 @@ func TestProjectPlanRightsAndConstruction(t *testing.T) {
 	}
 
 	// Ziehen: Prognose ändern, Antwort ist der Zeitplan
-	target := time.Now().In(workLocation).AddDate(0, 0, 40).Format(msDateLayout)
+	// (Arbeitstag – an einem freien Tag fragt der Server erst nach, das prüft duedate_kinds_integration_test.go)
+	target := dueWorkday(t, p.pool, time.Now().In(workLocation).AddDate(0, 0, 40)).Format(msDateLayout)
 	form := url.Values{"act": {"forecast"}, "forecast_date": {target}, "view": {"plan"}}
 	forecast := func() string {
 		var s string

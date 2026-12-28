@@ -41,14 +41,16 @@ func TestPlannerMaintSaveSamePerson(t *testing.T) {
 		return
 	}
 
-	if w := post(time.Now().AddDate(0, 0, 3), f.person); w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "msg=") {
+	// Arbeitstag, sonst käme zuerst die Rückfrage „freier Tag“
+	next := dueWorkday(t, f.pool, time.Now().AddDate(0, 0, 3))
+	if w := post(next, f.person); w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "msg=") {
 		t.Fatalf("nur der Tag: %d %s", w.Code, w.Header().Get("Location"))
 	}
 	if manual, who, hist, _ := state(); manual || who != f.person || hist != 0 {
 		t.Errorf("nur der Tag geändert: von Hand besetzt %v, Person %s, Verlauf „Zugewiesen“ %d", manual, who, hist)
 	}
 
-	if w := post(time.Now().AddDate(0, 0, 3), other); w.Code != http.StatusSeeOther {
+	if w := post(next, other); w.Code != http.StatusSeeOther {
 		t.Fatalf("andere Person: %d", w.Code)
 	}
 	manual, who, hist, newValue := state()
