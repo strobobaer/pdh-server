@@ -28,6 +28,7 @@ sync_mapentries.go	B2	Abgleich: Zuordnungslisten an Anlagen
 plant_watch_nok.go	kein Vorgang	sucht nur die Kennung des offenen nOK-Tickets eines Bauteils (Vermerk statt zweitem Ticket); der Meldeweg selbst ist über das Formularfeld infra und die Bau-Sicht (watchBody, cs) gesperrt
 
 # kein Vorgang
+record_recheck.go	kein Vorgang	nur eine Prüfsumme (geändert ja/nein) unter der Schreibsperre; Sicht und Bau-Sperre prüft davor hasPermRec bzw. zeitStartFor, ausgegeben wird nichts
 construction_sight.go	kein Vorgang	Stand der Anlagen im Bau selbst (Quelle der Sperre)
 it_perm.go	kein Vorgang	IT-Geräte und Messstellen: sichtbar mit Fachrecht – Entscheidung des Anwenders 05.12.2026
 esppdh_fw.go	kein Vorgang	Freigabe-Ticket nach Schlagwort und Nutzung eines Netzes durch Geräte (nur Kennung bzw. ja/nein)
