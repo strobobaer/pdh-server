@@ -40,6 +40,9 @@ type VersionInput struct {
 	MeterID, VersionID, Formula string
 	ValidFrom                   time.Time
 	Recalc                      bool
+	// Expect: nur speichern, wenn Messstelle und Bezüge noch so sind wie beim
+	// Prüfen (CheckVersion), sonst ErrStale. nil = nicht vergleichen.
+	Expect *Stand
 }
 
 // VersionResult: die gespeicherte Fassung, der angelegte Lauf (RunID, nur bei
@@ -48,6 +51,7 @@ type VersionResult struct {
 	Version   Version
 	RunID     string
 	Unchanged bool
+	Stand     string // Stand.Meter nach dem Speichern (nur mit Expect)
 }
 
 // verRow ist eine Fassung, wie lockAndLoad sie liest (aufsteigend sortiert).
@@ -392,6 +396,8 @@ type saveInfo struct {
 	keys        []string   // Messstellen in Rechenreihenfolge
 	nextFrom    *time.Time // ab hier gilt eine spätere Fassung
 	lateRefs    []LateRef  // Bezüge der neuen Formel ohne Werte ab from
+	old         verRow     // was bisher gilt: die geänderte Fassung bzw. die am Tag from geltende
+	stand       Stand
 }
 
 // saveVersion ist SaveVersion; dry prüft nur und schreibt nichts.
@@ -427,6 +433,11 @@ func (s *Store) saveVersion(ctx context.Context, in VersionInput, userID string,
 		return res, info, ErrRecalcBusy
 	}
 
+	info.stand = standOf(rows, cur, src)
+	if in.Expect != nil && *in.Expect != info.stand {
+		return res, info, ErrStale
+	}
+
 	var edit *verRow
 	others := make([]verRow, 0, len(cur.vers))
 	for i, v := range cur.vers {
@@ -445,6 +456,12 @@ func (s *Store) saveVersion(ctx context.Context, in VersionInput, userID string,
 		case !planned: // eine geplante Fassung wandert nur auf einen anderen künftigen Tag
 			return res, info, ErrPastDate
 		}
+	}
+	info.old = verRow{formula: cur.formula}
+	if edit != nil {
+		info.old = *edit
+	} else if i := effectiveIndex(others, from); i >= 0 {
+		info.old = others[i]
 	}
 	if planned {
 		for _, v := range others {
@@ -575,6 +592,15 @@ func (s *Store) saveVersion(ctx context.Context, in VersionInput, userID string,
 	}
 	if dry {
 		return res, info, nil // die Transaktion wird verworfen
+	}
+	if in.Expect != nil { // der neue Stand, noch unter der Sperre gelesen
+		after, err := lockAndLoad(ctx, tx)
+		if err != nil {
+			return res, info, err
+		}
+		if m := findMeter(after, cur.id); m != nil {
+			res.Stand = standOf(after, m, src).Meter
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return res, info, err
