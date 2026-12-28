@@ -2174,7 +2174,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "kammerstatistik") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="betriebsmittel" data-title="Betriebsmittel: Geräte, Fahrzeuge, Prüffristen" data-pages="equipment equipment-deadlines">
+<section class="hb-ch" id="betriebsmittel" data-title="Betriebsmittel: Geräte, Fahrzeuge, Erfassen, Prüffristen" data-pages="equipment equipment-capture equipment-readings equipment-deadlines">
   <h2><i class="ti ti-forklift"></i> Betriebsmittel</h2>
   <p>Der Bereich <b>Betriebsmittel</b> (nur in der neuen Oberfläche) sammelt Fahrzeuge und Anhänger, Druckgeräte, Hydraulik und Schläuche sowie Gebäude. Es sind dieselben Einträge wie unter <b>Anlagen</b> – nur an einem eigenen Platz. Du brauchst das Recht <b>Betriebsmittel ansehen</b> und zusätzlich das Recht, Anlagen anzusehen.</p>
   <div class="hb-howto"><b><i class="ti ti-layout-dashboard"></i> So geht's: Startseite Betriebsmittel</b>
@@ -2183,7 +2183,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Geräte &amp; Fahrzeuge nach Stand</b> zeigt: Prüfungen überfällig, Prüfungen fällig in 30 Tagen, Geräte mit offenen Vorgängen und alle Geräte. Ein Klick auf eine Zahl zeigt genau diese Einträge.</li>
       <li><b>Auffälligste Geräte</b> nennt die Geräte mit überfälliger Prüfung oder offenem Vorgang.</li>
       <li><b>Nächste Prüffristen der Geräte</b> zeigt die nächsten Termine. Ein Klick öffnet die Prüfung am Gerät.</li>
-      <li>Die Kacheln stellst du wie auf der Startseite um. Alle drei gibt es auch für das Dashboard über <b>Widget hinzufügen</b>. Hast du die Übersicht schon einmal angepasst, fügst du sie so hinzu oder setzt auf die Vorgabe zurück.</li>
+      <li><b>Erfassen</b> springt zum Tanken und Eintragen von Zählerständen. Darunter stehen die zuletzt eingetragenen Werte.</li>
+      <li>Die Kacheln stellst du wie auf der Startseite um. Alle vier gibt es auch für das Dashboard über <b>Widget hinzufügen</b>. Hast du die Übersicht schon einmal angepasst, fügst du sie so hinzu oder setzt auf die Vorgabe zurück.</li>
     </ol>
   </div>
   <p>Gezählt werden Geräte, Fahrzeuge und Gebäude, keine Maschinen. Als offene Vorgänge zählen offene Störungen, Tickets und Aufgaben sowie überfällige Wartungen direkt am Gerät. Du siehst nur, was du auch auf den Seiten selbst sehen darfst. Ausgaben und Leihen gibt es nur für Lagerartikel, nicht für Geräte.</p>
@@ -2196,6 +2197,23 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Ein neues Gerät legst du im Menüband mit <b>Neues Gerät</b> an. Dafür brauchst du das Recht, Anlagen zu bearbeiten.</li>
     </ol>
   </div>
+  <div class="hb-howto"><b><i class="ti ti-gas-station"></i> So geht's: Tanken und Zählerstände erfassen</b>
+    <ol class="hb-steps">
+      <li>Im Bereich <b>Betriebsmittel</b> auf <b>Erfassen</b> klicken.</li>
+      <li>Das Fahrzeug oder Gerät suchen und antippen, oder mit <b>QR-Code scannen</b> den Aufkleber am Gerät lesen.</li>
+      <li>Unter <b>Tanken</b> die Liter eintragen, wenn gewünscht auch Kilometerstand und Betriebsstunden. Darunter steht jede andere Messgröße mit ihrem letzten Wert.</li>
+      <li><b>Tankung speichern</b> bzw. <b>Wert speichern</b> antippen. Danach kannst du gleich den nächsten Wert eintragen.</li>
+      <li>Ist ein Zählerstand kleiner als der letzte, fragt das PDH nach. Nach einem Zählertausch gibst du den Grund an. Auch bei einem ungewöhnlich hohen Anstieg fragt es nach.</li>
+    </ol>
+    Es gelten dieselben Regeln wie im Reiter <b>Messwerte</b> am Gerät. In der Auswahl stehen nur Geräte mit Messgrößen, an denen du Werte eintragen darfst (Recht „Anlagenwerte eintragen und Zähler zurücksetzen“ oder „Anlagen bearbeiten“). Tippst du zweimal auf Speichern, entsteht nur ein Eintrag.</div>
+  <div class="hb-howto"><b><i class="ti ti-list-numbers"></i> So geht's: Erfasste Werte ansehen und berichtigen</b>
+    <ol class="hb-steps">
+      <li>Im Bereich <b>Betriebsmittel</b> auf <b>Erfasste Werte</b> klicken. Die Liste zeigt die letzten 30 Tage, das Neueste oben.</li>
+      <li>Oben nach <b>Von</b>, <b>Bis</b>, <b>Standort</b> und <b>Zweig</b> filtern. Ein Standort umfasst seine Unteranlagen und die Geräte, die dort ihren Standort haben.</li>
+      <li>Einen falschen Wert mit <b>Ungültig setzen</b> aus der Rechnung nehmen. Der Grund ist Pflicht. Der Wert bleibt durchgestrichen stehen, mit Grund und Person; beides steht auch im Verlauf des Geräts.</li>
+      <li>Im Menüband mit <b>Exportieren</b> (CSV) oder <b>Drucken</b> die gefilterte Liste ausgeben.</li>
+    </ol>
+    Eigene Werte setzt ungültig, wer am Gerät eintragen darf. Für Werte anderer brauchst du das Recht, die Anlage zu bearbeiten. Die Seite zeigt höchstens 1000 Werte, die Datei höchstens 50.000. Werte von Maschinen stehen nur im Reiter <b>Messwerte</b> der Maschine.</div>
   <div class="hb-howto"><b><i class="ti ti-clipboard-check"></i> So geht's: Prüffristen</b>
     <ol class="hb-steps">
       <li>Im Menüband <b>Prüffristen</b> öffnen. Die Liste zeigt die Einträge aus „Prüfungen &amp; Nachweise“ aller Anlagen, auch der Maschinen. Die früheste Frist steht oben.</li>
@@ -2483,6 +2501,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Art wählen, Teile scannen oder suchen, Menge prüfen, <b>Buchen</b>. <b>Zurück zum Terminal</b> führt zur Startseite des Terminals.</li>
     </ol>
     Es gilt das Recht des Terminals (Rolle „Terminal“: „Ersatzteile ein-/ausbuchen und reservieren“ – angelegt ohne Abteilung wie die übrigen Rechte der Rolle, der Betreiber begrenzt sie auf die Abteilung des Terminals); als Buchender steht in den Lagerbewegungen die Person mit der Karte, ohne Karte das Terminal. Die Kachel gibt es nur, wenn beim Systembenutzer unter <b>Funktionen am Terminal</b> der Schalter <b>Material buchen</b> an ist (Grundwert aus, nur in PDH einstellbar). Solange auf der Seite gearbeitet wird, bleibt die Kartenanmeldung bestehen; ohne Bedienung endet sie wie am Terminal nach zwei Minuten. Auch die übrigen Buchungswege (z. B. Kanban) stehen dem Terminal nur mit eingeschaltetem Schalter und – bei „Nur mit Karte“ – mit Karte offen.</div>
+  <div class="hb-howto"><b><i class="ti ti-gas-station"></i> So trägst du Tanken und Zählerstände am Terminal ein</b>
+    <ol class="hb-steps">
+      <li>Die Karte vorhalten (in der Betriebsart „Nur mit Karte“ Pflicht). Auf <b>Neu</b> die Kachel <b>Erfassen</b> antippen.</li>
+      <li>Das Fahrzeug oder Gerät antippen. Bei vielen Geräten gibt es oben eine Suche.</li>
+      <li>Liter, Kilometerstand oder einen anderen Zählerstand eintragen und speichern. Bei einem kleineren Zählerstand oder hohen Anstieg fragt das Terminal nach.</li>
+    </ol>
+    Zur Wahl stehen Geräte, Fahrzeuge und Gebäude unter der Anlage des Terminals und solche, die dort ihren Standort haben. <b>Mit Karte</b> zählen deine Rechte, und du stehst als Person am Wert. <b>Ohne Karte</b> braucht die Rolle des Terminals das Recht „Anlagenwerte eintragen und Zähler zurücksetzen“ in der Abteilung des Geräts (hat sie nicht von Haus aus); am Wert steht dann das Terminal. Die Kachel gibt es nur, wenn beim Systembenutzer unter <b>Funktionen am Terminal</b> der Schalter <b>Erfassen</b> an ist (Grundwert aus, nur in PDH einstellbar). Meldet sich beim Ausfüllen jemand an oder ab, speichert das Terminal nichts und bittet um eine neue Eingabe.</div>
   <p>Beim Systembenutzer des Terminals (Stammdaten) stellst du zwei Dinge ein. <b>Abteilungen des Terminals</b>: Aus ihnen kommen die wählbaren Mitarbeitenden (dazu die Quellen unter „Wer am Terminal auswählbar ist“); nichts angehakt heißt Vorgabe, die Abteilung der Terminal-Anlage. <b>Bearbeiten am Terminal</b>: <b>Ohne Karte (Eingewöhnung)</b> ist die Vorgabe für alle bestehenden Terminals – jede Person darf am Terminal starten, warten lassen und beenden, indem sie die Mitarbeitenden auswählt; es gelten die Rechte des Terminal-Benutzers in der Abteilung der Anlage (<code>faults.edit</code>/<code>tickets.edit</code>/<code>tasks.edit</code> zum Starten und Warten, <code>faults.resolve</code>/<code>tickets.resolve</code> zum Beenden – diese Rechte hat die Rolle „Terminal“ nicht von Haus aus, der Betreiber vergibt sie bei Bedarf). <b>Nur mit Karte</b>: Ohne Karte ist die Liste nur zur Ansicht. Ist eine Person per Karte angemeldet, handelt sie in beiden Betriebsarten mit ihren eigenen Rechten. Vorgänge, die man nicht bearbeiten darf, bleiben antippbar und zeigen oben den Grund („Keine Berechtigung: … in Abteilung …“ oder „Nur mit Karte – bitte Karte vorhalten“).</p>
   <p><b>Freier Terminal-Benutzer</b> (Stammdaten des Terminal-Benutzers, nur für Terminal-Systembenutzer, nur mit Benutzerverwaltung): Ist der Schalter an, darf das Terminal ohne einzelne Rollenrechte Störungen, Tickets und Aufgaben ansehen und bearbeiten (<code>faults.view/edit/resolve</code>, <code>tickets.view/edit/resolve</code>, <code>tasks.view/edit</code>), rüsten (<code>setup.view/edit</code>), Stillstände melden (<code>downtime.view/edit</code>), Wartungen der Vorgangsleiste bearbeiten (<code>maintenance.view/edit/complete</code>) und HMIs ansehen (<code>hmi.view</code>). Grenzen: Es gilt <b>nur für die Terminalfunktionen</b>, <b>nur für die Anlage des Terminals und darunter</b>, <b>nur am gekoppelten Gerät</b> (nicht in einer anderen Sitzung des Systembenutzers) und in der Betriebsart „Nur mit Karte“ <b>nur mit angemeldeter Karte</b>. Wo die Kartenperson mit ihren eigenen Rechten handelt (Vorgänge mit Karte, HMI „nur mit Karte“), gelten deren Rechte; eine Karte nimmt dem Terminal aber nie Rechte (Rüsten, Stillstand, Melden, HMI „jeder“). <b>HMIs bedienen</b> (<code>hmi.control</code>) gibt der Schalter nie, und im übrigen PDH ändert er nichts. Vorgabe: aus; jede Änderung steht im Verlauf des Benutzers.</p>
   <p>Alles läuft nur in der Gerätesitzung des Terminals; der Server prüft Anlage, Abteilungen und Rechte selbst. Jeder Schritt steht im Verlauf des Vorgangs mit den gewählten Personen, dem Terminal als Ort und der Herkunft <b>am Terminal gewählt</b> (ohne Karte) oder <b>mit Karte</b>; die Herkunft ist als eigenes Feld gespeichert und lässt sich auswerten. <b>Wichtig bei „Ohne Karte“:</b> Die gewählten Personen haben sich nicht selbst angemeldet, jemand hat sie am Terminal ausgewählt und in ihrem Namen gehandelt. Das steht deshalb ausdrücklich („am Terminal gewählt, nicht selbst angemeldet“) im Verlauf, in der Maßnahme und in den Zeiteinträgen, die der Abschluss-Assistent anlegt. Der Abschluss-Assistent am Terminal läuft mit einem kurzlebigen Token (5 Minuten, nur für diesen Vorgang, nur für die Gerätesitzung dieses Terminals, bei „mit Karte“ nur solange die Karte angemeldet ist, nur einmal verwendbar; ein neueres Token macht das ältere ungültig).</p>

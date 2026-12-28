@@ -10,6 +10,23 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.469] – 2026-12-28
+
+### Neu
+
+- Betriebsmittel „Erfassen“: Fahrzeug oder Gerät suchen oder per QR-Code öffnen und Tanken, Kilometerstand oder andere Zählerstände eintragen – mit denselben Regeln wie im Reiter „Messwerte“.
+- Betriebsmittel „Erfasste Werte“: Liste der eingetragenen Werte aller Geräte nach Zeitraum, Standort und Zweig, mit CSV, Drucken und „Ungültig setzen“ mit Grund.
+- Terminal: Kachel „Erfassen“ für Tanken und Zählerstände, je Terminal einschaltbar (ab Werk aus). Mit Karte zählt die Person, ohne Karte gilt dieselbe Betriebsart wie beim Materialbuchen.
+- Widget „Erfassen“: Sprung zur Erfassung und die zuletzt eingetragenen Werte, auch auf der Startseite Betriebsmittel.
+
+### Geändert
+
+- Setzt jemand einen Messwert ungültig, steht das jetzt mit Wert, Grund und Person im Verlauf der Anlage – auch im Reiter „Messwerte“.
+
+### Sicherheit
+
+- „Erfassen“, „Erfasste Werte“, CSV, Widget und Terminal zeigen nur Geräte, die die Person sehen darf; eintragen lässt sich nur mit dem Recht „Anlagenwerte eintragen und Zähler zurücksetzen“ oder „Anlagen bearbeiten“ in der Abteilung des Geräts.
+
 ## [0.82.464] – 2026-12-28
 
 ### Neu
