@@ -77,6 +77,7 @@ type formTermField struct {
 	Options   []formTermOpt   `json:"options,omitempty"`
 	Photos    []formTermPhoto `json:"photos,omitempty"`
 	Signed    bool            `json:"signed,omitempty"`
+	Asset     bool            `json:"asset,omitempty"` // die Auswahl nennt Anlagen (Lageplan)
 }
 
 type formTermReply struct {
@@ -105,7 +106,7 @@ type formTermRefs struct {
 
 func terminalFormularWizard() terminalWizardDef {
 	return terminalWizardDef{
-		Fn: "formular", Switch: formTermSwitch, Title: "Formular",
+		Fn: "formular", Switch: formTermSwitch, Title: "Formular", Pick: true,
 		Actor: func(h *Handler, r *http.Request, uid, infra string) setupActor {
 			return h.terminalExtActor(r, uid, infra)
 		},
@@ -257,6 +258,7 @@ func (h *Handler) formTermFields(r *http.Request, p terminalPage, fi *formInst) 
 		case v.Type == protocol.ElInCheck && v.Checked:
 			f.Value = "1"
 		case v.Type == protocol.ElInRef && v.RefKind == document.RefAsset:
+			f.Asset = true
 			f.Options = h.formTermAssets(r, p, v.Value)
 		}
 		out = append(out, f)

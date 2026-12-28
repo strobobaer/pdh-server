@@ -1,0 +1,282 @@
+//go:build integration
+
+// Lageplan am Terminal (Stufe 2): Planmenge, Bilder, Einstellung.
+// Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run TerminalSitePlan ./internal/web/
+package web
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/go-chi/chi/v5"
+
+	"pdh/internal/core/users"
+)
+
+type termPlanEnv struct {
+	*atEnv
+	h                               *Handler
+	rt                              *chi.Mux
+	term, werk, halle, linie, press string
+	fremd                           string
+}
+
+// newTermPlanEnv: Werk › Halle › Linie › Presse; daneben eine fremde Halle. Das Terminal steht an der Linie.
+func newTermPlanEnv(t *testing.T) *termPlanEnv {
+	e := &termPlanEnv{atEnv: newATEnv(t)}
+	e.werk = e.infra("TLWerk", "", "")
+	e.halle = e.infra("TLHalle", "", e.werk)
+	e.linie = e.infra("TLLinie", "", e.halle)
+	e.press = e.infra("TLPresse", "", e.linie)
+	e.fremd = e.infra("TLFremd", "", e.werk)
+	e.term = e.user("tlterm", "terminal", true)
+	e.exec(`UPDATE users SET terminal_infrastructure_id = $2::uuid WHERE id = $1::uuid`, e.term, e.linie)
+	e.warm()
+	e.h = &Handler{db: e.pool, rbac: e.rb, users: users.NewService(users.NewRepository(e.pool), "test-secret", 1), jwtSecret: "test-geheim", tmpl: loadTestTemplates(t)}
+	e.h.infra = newSiteInfra(e.atEnv)
+	e.h.construction = &constructionCache{load: e.h.loadConstructionSnapshot}
+	terminalTemplatePath = "../../web/templates/terminal.gohtml"
+	r := chi.NewRouter()
+	e.h.terminalRoutes(r)
+	r.Get("/lageplan/daten", e.h.SitePlanData)
+	r.Get("/lageplan/bild/{id}", e.h.SitePlanImage)
+	r.Post("/users/{id}/master", e.h.UserMasterSaveWeb)
+	e.rt = r
+	return e
+}
+
+func (e *termPlanEnv) get(target string, device bool) *httptest.ResponseRecorder {
+	req := httptest.NewRequest("GET", target, nil)
+	if device {
+		req.AddCookie(testDeviceCookie(e.h, e.term))
+	}
+	req = withUser(req, &users.User{ID: e.term, Role: users.Role("terminal"), IsSystemUser: true})
+	w := httptest.NewRecorder()
+	e.rt.ServeHTTP(w, req)
+	return w
+}
+
+var twDataRe = regexp.MustCompile(`(?s)<script type="application/json" id="tw-data">(.*?)</script>`)
+
+// site: Lageplan im Datenblock des Assistenten fn (nil = keiner), dazu die ganze Seite.
+func (e *termPlanEnv) site(fn string, device bool) (*terminalSitePlans, string) {
+	e.t.Helper()
+	w := e.get("/terminal/assistent/"+fn, device)
+	m := twDataRe.FindStringSubmatch(w.Body.String())
+	if w.Code != 200 || m == nil {
+		return nil, w.Body.String()
+	}
+	var d struct{ Site *terminalSitePlans }
+	e.must(json.Unmarshal([]byte(m[1]), &d))
+	return d.Site, w.Body.String()
+}
+
+func (e *termPlanEnv) set(mode, plan string) {
+	e.t.Helper()
+	e.exec(`INSERT INTO terminal_settings (user_id, site_plan_mode, site_plan_id) VALUES ($1::uuid, $2, NULLIF($3, '')::uuid)
+		ON CONFLICT (user_id) DO UPDATE SET site_plan_mode = EXCLUDED.site_plan_mode, site_plan_id = EXCLUDED.site_plan_id`, e.term, mode, plan)
+}
+
+func siteText(s *terminalSitePlans) string {
+	if s == nil {
+		return "-"
+	}
+	out := []string{"start=" + s.Start, "top=" + s.Top}
+	if s.First {
+		out = append(out, "zuerst")
+	}
+	for _, p := range s.Plans {
+		var a []string
+		for _, x := range p.Areas {
+			a = append(a, x.Target)
+		}
+		out = append(out, p.Node+":"+strings.Join(a, ","))
+	}
+	return strings.Join(out, " ")
+}
+
+func TestTerminalSitePlanSight(t *testing.T) {
+	e := newTermPlanEnv(t)
+	if s, _ := e.site("stoerung", true); s != nil {
+		t.Fatalf("ohne Plan: %s", siteText(s))
+	}
+	gelaende := e.plan("", e.halle, e.linie, e.fremd)
+	halle := e.plan(e.halle, e.linie, e.press)
+	linie := e.plan(e.linie, e.press, e.fremd) // die fremde Halle liegt nicht darunter
+	fremd := e.plan(e.fremd, e.fremd)
+	press := e.plan(e.press) // ohne Fläche: kein Umweg
+
+	img := func(id string, device bool) int { return e.get("/terminal/lageplan/bild/"+id, device).Code }
+	check := func(what, want string, codes map[string]int) {
+		t.Helper()
+		s, body := e.site("stoerung", true)
+		if got := siteText(s); got != want {
+			t.Errorf("%s: %s\nerwartet %s", what, got, want)
+		}
+		if strings.Contains(body, e.fremd) || strings.Contains(body, "TLFremd") {
+			t.Errorf("%s: die Seite nennt die fremde Halle", what)
+		}
+		for id, code := range codes {
+			if got := img(id, true); got != code {
+				t.Errorf("%s: Bild %s = %d, erwartet %d", what, id, got, code)
+			}
+		}
+	}
+	auto := "start=" + e.linie + " top= " + e.linie + ":" + e.press
+	check("Vorgabe", auto, map[string]int{gelaende: 404, halle: 404, linie: 200, fremd: 404, press: 404, "x": 404})
+
+	e.set("plan", "")
+	check("beginnt mit dem Plan", strings.Replace(auto, "top= ", "top= zuerst ", 1), nil)
+
+	// Plan darüber nur, wenn gewählt – darauf nur die eigene Linie und was darunter liegt
+	e.set("plan", halle)
+	check("Halle gewählt", "start= top="+e.name(e.halle)+" zuerst :"+e.linie+","+e.press+" "+e.linie+":"+e.press, map[string]int{gelaende: 404, halle: 200, linie: 200, fremd: 404})
+	e.set("list", gelaende)
+	s, _ := e.site("stoerung", true)
+	if got := siteText(s); got != "start= top=Gelände :"+e.linie+" "+e.linie+":"+e.press {
+		t.Errorf("Gelände gewählt: %s", got)
+	}
+	if img(gelaende, true) != 200 || img(halle, true) != 404 {
+		t.Error("Bilder bei gewähltem Gelände")
+	}
+	// ein fremder Plan zählt nicht
+	e.set("plan", fremd)
+	check("fremder Plan", strings.Replace(auto, "top= ", "top= zuerst ", 1), map[string]int{fremd: 404})
+
+	// nur mit gültigem Terminal-Ausweis
+	e.set("list", "")
+	if s, _ := e.site("stoerung", false); s != nil {
+		t.Errorf("ohne Gerätesitzung: %s", siteText(s))
+	}
+	if c := img(linie, false); c != http.StatusForbidden {
+		t.Errorf("Bild ohne Gerätesitzung: %d", c)
+	}
+	if c := e.get("/lageplan/bild/"+linie, false).Code; c != http.StatusNotFound {
+		t.Errorf("allgemeiner Bildweg ohne Gerätesitzung: %d", c)
+	}
+	if b := e.get("/lageplan/daten", false).Body.String(); strings.Contains(b, e.press) {
+		t.Errorf("Daten ohne Gerätesitzung: %s", b)
+	}
+	// Auswahlbaustein am Terminal: dieselbe Menge
+	b := e.get("/lageplan/daten", true).Body.String()
+	if !strings.Contains(b, `"root":"`+e.linie+`"`) || strings.Contains(b, e.fremd) || strings.Contains(b, e.halle) {
+		t.Errorf("Daten am Terminal: %s", b)
+	}
+	if c := e.get("/lageplan/bild/"+linie, true).Code; c != 200 {
+		t.Errorf("allgemeiner Bildweg am Terminal: %d", c)
+	}
+	if c := e.get("/lageplan/bild/"+gelaende, true).Code; c != 404 {
+		t.Errorf("Geländebild am Terminal: %d", c)
+	}
+
+	// Funktionen ohne Anlagenwahl bekommen keinen Plan
+	if s, _ := e.site("vorgaenge", true); s != nil {
+		t.Error("Vorgänge mit Lageplan")
+	}
+	e.set("off", linie)
+	check("aus", "-", map[string]int{linie: 404})
+}
+
+func (e *termPlanEnv) name(id string) string {
+	return e.id(`SELECT name FROM infrastructure WHERE id = $1::uuid`, id)
+}
+
+// Anlagen im Bau und stillgelegte: ohne Mitglied am Bildschirm weder Fläche noch Plan.
+func TestTerminalSitePlanConstruction(t *testing.T) {
+	e, h, _ := newFinalEnv(t)
+	term := e.user("tlbau", "terminal", true)
+	e.exec(`UPDATE users SET terminal_infrastructure_id = $2::uuid WHERE id = $1::uuid`, term, e.halle)
+	old := e.infra("TLalt ", "", e.halle)
+	free := e.infra("TLfrei ", "", e.halle)
+	e.plan(e.halle, e.linie, e.presse, old, free)
+	linie := e.plan(e.linie, e.presse)
+	e.exec(`UPDATE infrastructure SET active = FALSE WHERE id = $1::uuid`, old)
+	h.jwtSecret = "test-geheim"
+	r := httptest.NewRequest("GET", "/lageplan/daten", nil)
+	r.AddCookie(testDeviceCookie(h, term))
+	r = withUser(r, &users.User{ID: term, Role: users.Role("terminal"), IsSystemUser: true})
+	set, err := h.terminalSitePlansNow(r, term)
+	e.must(err)
+	if got, want := siteText(set), "start="+e.halle+" top= "+e.halle+":"+free; got != want {
+		t.Errorf("%s\nerwartet %s", got, want)
+	}
+	w := httptest.NewRecorder()
+	h.terminalSitePlanImage(w, r, term, linie)
+	if w.Code != 404 {
+		t.Errorf("Bild der Linie im Bau: %d", w.Code)
+	}
+}
+
+func TestTerminalSitePlanSetting(t *testing.T) {
+	e := newTermPlanEnv(t)
+	halle, linie := e.plan(e.halle, e.linie), e.plan(e.linie, e.press)
+	fremd := e.plan(e.fremd, e.fremd)
+	mgr, plain := e.user("tlmgr", "admin", false), e.user("tlplain", "viewer", false)
+	e.warm()
+	wd, err := os.Getwd()
+	e.must(err)
+	e.must(os.Chdir("../.."))
+	t.Cleanup(func() { _ = os.Chdir(wd) })
+	do := func(uid, by, role string, form url.Values) {
+		req := httptest.NewRequest("POST", "/users/"+uid+"/master", strings.NewReader(form.Encode()))
+		req = withUser(req, &users.User{ID: by, Role: users.Role(role)})
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		e.rt.ServeHTTP(httptest.NewRecorder(), req)
+	}
+	form := func(mode, plan string) url.Values {
+		return url.Values{"terminal_site_plan_sent": {"1"}, "terminal_site_plan_mode": {mode}, "terminal_site_plan": {plan}}
+	}
+	want := func(what, mode, plan string) {
+		t.Helper()
+		m, p, err := e.h.terminalSitePlanSetting(e.ctx, e.term)
+		e.must(err)
+		if m != mode || p != plan {
+			t.Errorf("%s: %s %s, erwartet %s %s", what, m, p, mode, plan)
+		}
+	}
+	want("ohne Zeile", "list", "")
+	do(e.term, plain, "viewer", form("plan", linie))
+	want("ohne Recht", "list", "")
+	do(e.term, mgr, "admin", form("plan", halle))
+	want("gesetzt", "plan", halle)
+	do(e.term, mgr, "admin", url.Values{"work_location": {"Halle"}})
+	want("ohne Marker", "plan", halle)
+	do(e.term, mgr, "admin", form("plan", fremd))
+	want("fremder Plan", "plan", "")
+	do(e.term, mgr, "admin", form("quatsch", linie))
+	want("unbekannte Art", "list", linie)
+	if n := e.id(`SELECT COUNT(*)::text FROM record_history WHERE ref_type = 'user' AND ref_id = $1::uuid AND field_name = 'Lageplan am Terminal'`, e.term); n != "3" {
+		t.Errorf("Verlauf: %s Einträge", n)
+	}
+	do(plain, mgr, "admin", form("plan", linie))
+	if n := e.id(`SELECT COUNT(*)::text FROM terminal_settings WHERE user_id = $1::uuid`, plain); n != "0" {
+		t.Error("Einstellung an einer normalen Person")
+	}
+
+	// Auswahl: eigene und darüber liegende, nie fremde
+	r := withUser(httptest.NewRequest("GET", "/users/x", nil), &users.User{ID: mgr, Role: users.Role("admin")})
+	opts, err := e.h.terminalSitePlanOptions(r, e.linie, fremd)
+	e.must(err)
+	var got []string
+	for _, o := range opts {
+		got = append(got, o.ID)
+		if o.ID == fremd && (strings.Contains(o.Label, "TLFremd") || !o.Sel) {
+			t.Errorf("gespeicherter fremder Plan: %+v", o)
+		}
+		if (o.ID == halle) != strings.Contains(o.Label, "zeigt mehr") {
+			t.Errorf("Hinweis bei %+v", o)
+		}
+	}
+	if strings.Join(got, ",") != halle+","+linie+","+fremd {
+		t.Errorf("Auswahl: %v", got)
+	}
+	// Plan weg: wieder von selbst
+	e.exec(`DELETE FROM infra_plans WHERE id = $1::uuid`, linie)
+	want("Plan entfernt", "list", "")
+}

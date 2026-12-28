@@ -98,6 +98,19 @@ func (h *Handler) SitePlanData(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(h.requestLang(r), "Bitte anmelden."), http.StatusUnauthorized)
 		return
 	}
+	if u := getUser(r); u.IsSystemUser { // Terminal: dieselbe Menge wie im Assistenten (terminal_siteplan.go)
+		set, err := h.terminalSitePlansNow(r, u.ID)
+		if err != nil {
+			http.Error(w, h.errText(r, err), http.StatusInternalServerError)
+			return
+		}
+		if set == nil {
+			set = &terminalSitePlans{Plans: []sitePlanOut{}}
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		_ = json.NewEncoder(w).Encode(set)
+		return
+	}
 	out := []sitePlanOut{}
 	plans, err := h.loadSitePlans(r.Context())
 	if err != nil {
@@ -134,8 +147,20 @@ func (h *Handler) SitePlanImage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(lang, "Bitte anmelden."), http.StatusUnauthorized)
 		return
 	}
-	notFound := func() { http.Error(w, tr(lang, "Das Bild gibt es nicht."), http.StatusNotFound) }
 	id := chi.URLParam(r, "id")
+	if u := getUser(r); u.IsSystemUser {
+		h.terminalSitePlanImage(w, r, u.ID, id)
+		return
+	}
+	h.sitePlanSendImage(w, r, id, func(node string) (bool, error) {
+		visible, err := h.sitePlanVisible(r)
+		return visible[node], err
+	})
+}
+
+// sitePlanSendImage liefert das Bild eines Plans; sees entscheidet über den Plan einer Anlage (der Geländeplan hat keine).
+func (h *Handler) sitePlanSendImage(w http.ResponseWriter, r *http.Request, id string, sees func(node string) (bool, error)) {
+	notFound := func() { http.Error(w, tr(h.requestLang(r), "Das Bild gibt es nicht."), http.StatusNotFound) }
 	if !isUUIDString(id) {
 		notFound()
 		return
@@ -153,12 +178,12 @@ func (h *Handler) SitePlanImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if node != "" {
-		visible, err := h.sitePlanVisible(r)
+		ok, err := sees(node)
 		if err != nil {
 			http.Error(w, h.errText(r, err), http.StatusInternalServerError)
 			return
 		}
-		if !visible[node] {
+		if !ok {
 			notFound()
 			return
 		}

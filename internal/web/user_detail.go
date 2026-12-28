@@ -128,6 +128,8 @@ type UserDetailData struct {
 	Departments                                             []string       // Auswahl fuer das Feld Abteilung
 	Groups                                                  []UserGroupRef // Gruppen der Person
 	AllGroups                                               []groupView    // Auswahl (nur mit Bearbeitungsrecht)
+
+	SitePlan *terminalSitePlanView // Lageplan am Terminal (terminal_siteplan.go); nil = kein Terminal oder nicht lesbar
 }
 
 // userAccess ermittelt die Rechte des angemeldeten Benutzers auf targetID. editMaster: Stammdaten
@@ -247,6 +249,18 @@ func (h *Handler) UserDetailPage(w http.ResponseWriter, r *http.Request) {
 			d.Error = "Die gekoppelten Geräte konnten nicht geladen werden"
 		}
 		h.terminalTestCard(r, &d, id)
+	}
+	if d.Master.TerminalIsTerminal {
+		mode, plan, err := h.terminalSitePlanSetting(ctx, id)
+		var opts []termPlanOption
+		if err == nil {
+			opts, err = h.terminalSitePlanOptions(r, d.Master.TerminalInfraID, plan)
+		}
+		if err != nil { // ohne Abschnitt bleibt die Einstellung beim Speichern unverändert
+			componentLog("terminal").Error().Err(err).Str("user", id).Msg("lageplan am terminal lesen")
+		} else {
+			d.SitePlan = &terminalSitePlanView{Mode: mode, Options: opts}
+		}
 	}
 	h.loadUserAppDevices(r, &d, id)
 	d.Responsibilities = h.userResponsibilities(r, id)
@@ -837,6 +851,21 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Str("user", id).Msg("auswahl am terminal speichern")
+			userRedirect(w, r, id, "master", "", errTerminalLoginSave)
+			return
+		}
+	}
+	// Lageplan am Terminal: eigener Marker, nur Benutzerverwaltung, nur Terminals
+	if _, sent := r.Form["terminal_site_plan_sent"]; sent {
+		sys, err := h.isTerminalUser(ctx, id)
+		if err == nil && sys {
+			err = h.saveTerminalSitePlan(r, id, v("terminal_site_plan_mode"), v("terminal_site_plan"), getUser(r).ID)
+			if err == nil {
+				h.notifyTerminalSettings(id)
+			}
+		}
+		if err != nil {
+			componentLog("terminal").Error().Err(err).Str("user", id).Msg("lageplan am terminal speichern")
 			userRedirect(w, r, id, "master", "", errTerminalLoginSave)
 			return
 		}
