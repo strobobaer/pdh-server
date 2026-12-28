@@ -98,7 +98,7 @@ func d3Body(boot map[string]any) map[string]any {
 	}
 	out := map[string]any{"edited": b["edited"], "note": "Test", "pages": pages, "header": b["header"], "footer": b["footer"],
 		"margin": b["margin"], "header_h": b["headerH"], "footer_h": b["footerH"]}
-	for from, to := range map[string]string{"masters": "masters", "headMode": "head_mode", "footMode": "foot_mode", "docHeader": "doc_header", "baseRev": "base_rev"} {
+	for from, to := range map[string]string{"masters": "masters", "headMode": "head_mode", "footMode": "foot_mode", "docHeader": "doc_header", "baseRev": "base_rev", "formatKey": "format"} {
 		if v, ok := b[from]; ok {
 			out[to] = v
 		}

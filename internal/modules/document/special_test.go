@@ -67,9 +67,12 @@ func TestShiftValidation(t *testing.T) {
 		t.Error("Zeilenumbruch im Titel angenommen")
 	}
 	def = DefaultShiftDefinition()
-	def.Format = A4Portrait
+	def.Format = Format{Size: "A3", Orientation: "P", W: 297, H: 420}
 	if len(Validate(KindScheduleShift, def)) == 0 {
-		t.Error("Hochformat angenommen")
+		t.Error("A3 hoch angenommen")
+	}
+	if p := Validate(KindScheduleShift, Reformat(DefaultShiftDefinition(), A4Portrait)); len(p) != 0 {
+		t.Errorf("A4 hoch abgelehnt: %v", p)
 	}
 	def = DefaultShiftDefinition()
 	def.Format = FormatA3Landscape

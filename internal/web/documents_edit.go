@@ -162,6 +162,7 @@ type docEditLockTok struct {
 // Ableitung die der Basis ohne Ausnahmen.
 type docEditLocks struct {
 	Company, Derived                  bool
+	Format                            bool
 	Masters, Header, Pages, ObjectsOK bool // ObjectsOK: gesperrte Objekte sind durch Ausnahme frei
 	Any                               bool
 }
@@ -185,6 +186,8 @@ func (h *Handler) docEditLockState(r *http.Request, doc *document.Document) (doc
 			l.Header = true
 		case document.LockPages:
 			l.Pages = true
+		case document.LockFormat:
+			l.Format = true
 		}
 		l.Any = true
 	}

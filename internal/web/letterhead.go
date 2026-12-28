@@ -90,8 +90,8 @@ type shiftFrame struct {
 
 // shiftFrame lädt den Firmenkopf im Querformat für den Schichtplan. Ohne Dokument (Rückfall) gilt der Firmenkopf wie bei
 // Protokollen und Scheinen.
-func (h *Handler) shiftFrame(ctx context.Context, def *document.Definition, userID string) (*shiftFrame, error) {
-	lh, _, err := h.letterheadFor(ctx, h.db, true)
+func (h *Handler) shiftFrame(ctx context.Context, def *document.Definition, landscape bool, userID string) (*shiftFrame, error) {
+	lh, _, err := h.letterheadFor(ctx, h.db, landscape)
 	if err != nil {
 		return nil, err
 	}
@@ -131,10 +131,14 @@ func (h *Handler) letterheadBoot(ctx context.Context, boot map[string]any, doc *
 		boot["isLetterhead"] = true
 		return
 	}
-	lh, _, err := h.letterheadFor(ctx, h.db, def.Format.Orientation == "L")
-	if err != nil {
-		componentLog("formulare").Warn().Err(err).Msg("firmenkopf für den designer nicht lesbar")
-		return
+	var both [2]protocol.Letterhead // hoch, quer: die Fläche wechselt beim Umstellen des Formats
+	for i, landscape := range []bool{false, true} {
+		lh, _, err := h.letterheadFor(ctx, h.db, landscape)
+		if err != nil {
+			componentLog("formulare").Warn().Err(err).Msg("firmenkopf für den designer nicht lesbar")
+			return
+		}
+		both[i] = lh
 	}
 	lock := func(part string, els []protocol.Element) []protocol.Element {
 		out := make([]protocol.Element, 0, len(els))
@@ -146,8 +150,12 @@ func (h *Handler) letterheadBoot(ctx context.Context, boot map[string]any, doc *
 		return out
 	}
 	boot["headMode"], boot["footMode"] = def.HeadMode, def.FootMode
-	boot["letterhead"] = map[string]any{"header": lock("lhh", lh.Header), "footer": lock("lhf", lh.Footer),
-		"headerH": lh.HeaderH, "footerH": lh.FooterH, "margin": lh.Margin, "width": lh.Width}
+	view := func(lh protocol.Letterhead) map[string]any {
+		return map[string]any{"header": lock("lhh", lh.Header), "footer": lock("lhf", lh.Footer),
+			"headerH": lh.HeaderH, "footerH": lh.FooterH, "margin": lh.Margin, "width": lh.Width}
+	}
+	boot["letterheads"] = map[string]any{"P": view(both[0]), "L": view(both[1])}
+	boot["letterhead"] = view(both[map[bool]int{true: 1}[def.Format.Orientation == "L"]])
 }
 
 // loadListLetterheadOwn: Startseiten-Widget „Dokumente mit eigenem Kopf oder Fuß“ – Vorlagen, die bewusst vom Firmenkopf

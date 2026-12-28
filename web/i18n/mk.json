@@ -8067,5 +8067,10 @@
   "„%s“ ist keine Adresse dieses Servers. Nicht gespeichert – 0.0.0.0 steht für alle Netzwerkkarten, 127.0.0.1 für nur lokal.": "„%s“ не е адреса на овој сервер. Не е зачувано – 0.0.0.0 значи сите мрежни картички, 127.0.0.1 само локално.",
   "Port %d lässt sich nicht öffnen. Nicht gespeichert – Einzelheiten stehen im Server-Protokoll.": "Портата %d не може да се отвори. Не е зачувано – деталите се во дневникот на серверот.",
   "Der eingestellte Port %d ließ sich beim Start nicht öffnen.": "Поставената порта %d не можеше да се отвори при стартување.",
-  "Das PDH läuft stattdessen auf Port %d. Unten bei „Port“ einen freien Port eintragen und speichern.": "Наместо тоа PDH работи на портата %d. Долу кај „Port“ внесете слободна порта и зачувајте."
+  "Das PDH läuft stattdessen auf Port %d. Unten bei „Port“ einen freien Port eintragen und speichern.": "Наместо тоа PDH работи на портата %d. Долу кај „Port“ внесете слободна порта и зачувајте.",
+  "A4 hoch": "A4 вертикално",
+  "Das Seitenformat ist von der Firmenvorlage gesperrt.": "Форматот на страницата е заклучен од шаблонот на фирмата.",
+  "Beim Umstellen passen sich Lage und Breite der Objekte an; Höhen bleiben, und kein Objekt geht verloren.": "При промена на форматот се прилагодуваат положбата и ширината на објектите; висините остануваат и ниту еден објект не се губи.",
+  "Von der Firmenvorlage gesperrte Objekte passen nicht auf dieses Format. Das Format bleibt.": "Објектите заклучени од шаблонот на фирмата не се вклопуваат во овој формат. Форматот останува.",
+  "Im neuen Format liegen Objekte außerhalb der Seite. Rücke sie auf die Seite und speichere noch einmal.": "Во новиот формат има објекти надвор од страницата. Поместете ги на страницата и зачувајте повторно."
 }

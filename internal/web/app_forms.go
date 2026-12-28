@@ -682,7 +682,7 @@ func (h *Handler) appFormCreate(w http.ResponseWriter, r *http.Request, cid stri
 	if err != nil {
 		return broken(err)
 	}
-	if doc.Kind != string(document.KindFormFill) || !h.formsHas(r, permFormsView, doc) {
+	if !h.formFillable(r, doc) {
 		return gone()
 	}
 	// Die heute gültige Fassung oder eine, die innerhalb der Frist noch galt: offline Begonnenes geht nicht verloren, neue

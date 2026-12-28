@@ -8067,5 +8067,10 @@
   "„%s“ ist keine Adresse dieses Servers. Nicht gespeichert – 0.0.0.0 steht für alle Netzwerkkarten, 127.0.0.1 für nur lokal.": "“%s” bu sunucunun bir adresi değil. Kaydedilmedi – 0.0.0.0 tüm ağ kartları, 127.0.0.1 yalnızca yerel demektir.",
   "Port %d lässt sich nicht öffnen. Nicht gespeichert – Einzelheiten stehen im Server-Protokoll.": "%d numaralı bağlantı noktası açılamıyor. Kaydedilmedi – ayrıntılar sunucu günlüğünde.",
   "Der eingestellte Port %d ließ sich beim Start nicht öffnen.": "Ayarlanan %d numaralı bağlantı noktası başlangıçta açılamadı.",
-  "Das PDH läuft stattdessen auf Port %d. Unten bei „Port“ einen freien Port eintragen und speichern.": "PDH bunun yerine %d numaralı bağlantı noktasında çalışıyor. Aşağıdaki “Port” alanına boş bir bağlantı noktası girip kaydedin."
+  "Das PDH läuft stattdessen auf Port %d. Unten bei „Port“ einen freien Port eintragen und speichern.": "PDH bunun yerine %d numaralı bağlantı noktasında çalışıyor. Aşağıdaki “Port” alanına boş bir bağlantı noktası girip kaydedin.",
+  "A4 hoch": "A4 dikey",
+  "Das Seitenformat ist von der Firmenvorlage gesperrt.": "Sayfa biçimi firma şablonu tarafından kilitlenmiştir.",
+  "Beim Umstellen passen sich Lage und Breite der Objekte an; Höhen bleiben, und kein Objekt geht verloren.": "Biçim değiştirilince nesnelerin konumu ve genişliği uyarlanır; yükseklikler kalır ve hiçbir nesne kaybolmaz.",
+  "Von der Firmenvorlage gesperrte Objekte passen nicht auf dieses Format. Das Format bleibt.": "Firma şablonunun kilitlediği nesneler bu biçime sığmıyor. Biçim değişmez.",
+  "Im neuen Format liegen Objekte außerhalb der Seite. Rücke sie auf die Seite und speichere noch einmal.": "Yeni biçimde bazı nesneler sayfanın dışında kalıyor. Bunları sayfaya taşıyın ve yeniden kaydedin."
 }

@@ -17,7 +17,7 @@ func TestEnsureFormDocumentsTwice(t *testing.T) {
 	}
 	for _, k := range FormKinds() {
 		var n int
-		if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM documents WHERE kind = $1 AND scope = 'company'`, k).Scan(&n); err != nil {
+		if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM documents WHERE kind = $1 AND scope = 'company' AND is_default`, k).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		if n != 1 {
