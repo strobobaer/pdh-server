@@ -361,6 +361,23 @@ Verbindlich ist der amtliche Originaltext.
 **Vorschlag:** je Quelle im PDH speichern: Kürzel, Titel, Adresse, Ausgabe/Stand, Datum der letzten Prüfung, Art
 (automatisch oder von Hand). Automatisch nur gesetze-im-internet.de; für alles andere eine jährliche Prüfaufgabe.
 
+## Maschinen (Nachtrag, abgerufen am 28.12.2026)
+
+- **VO (EU) 2023/1230** (Maschinenverordnung), gilt ab 20.01.2027 (Art. 54; Datum nach der Berichtigung ABl. L 169 v. 04.07.2023, S. 35),
+  Übergang Art. 52 (nur für Produkte, die vorher entsprechend der Richtlinie in Verkehr gebracht wurden). Übersicht aller Fassungen:
+  https://eur-lex.europa.eu/legal-content/DE/ALL/?uri=CELEX:32023R1230
+  Gelesen: konsolidierte Fassung 27.07.2026:
+  https://eur-lex.europa.eu/legal-content/DE/TXT/HTML/?uri=CELEX:02023R1230-20260727
+- **Richtlinie 2006/42/EG**, aufgehoben zum 20.01.2027 (VO (EU) 2023/1230 Art. 51 Abs. 2). Übersicht aller Fassungen:
+  https://eur-lex.europa.eu/legal-content/DE/ALL/?uri=CELEX:32006L0042
+  Gelesen: konsolidierte Fassung 30.05.2026:
+  https://eur-lex.europa.eu/legal-content/DE/TXT/HTML/?uri=CELEX:02006L0042-20260530
+- **MaschinenDG** v. 02.12.2025, BGBl. 2025 I Nr. 302 (§§ 11, 12 Übergang und Anwendung), ohne Standangabe:
+  https://www.gesetze-im-internet.de/maschinendg/
+- **9. ProdSV**, außer Kraft mit Ablauf des 19.01.2027 (§ 10), Stand Art. 3 V v. 02.03.2026 I Nr. 54:
+  https://www.gesetze-im-internet.de/gsgv_9/
+- Beschlossene und vorgeschlagene Änderungen: `../plans/2026-12-28-maschinenverordnung.md`, Abschnitt 1.
+
 ## Offene Punkte (nicht belegt)
 
 - Prüffristen 12/6 Monate für Hydraulik-Schlauchleitungen am Original der DGUV Regel 113-020.

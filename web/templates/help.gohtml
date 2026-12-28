@@ -2206,6 +2206,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Rechteck</b> aufziehen oder mit <b>Ecken setzen</b> eine Form zeichnen (Doppelklick oder die erste Ecke schließt sie). Ohne Maus: <b>Fläche hinzufügen</b> und die Ecken in Prozent eintragen.</li>
       <li>Jeder Fläche ein Ziel geben und <b>Speichern</b>.</li>
     </ol></div>
+  <p><b>Am Terminal</b> tippst du die Anlage genauso auf dem Plan an – siehe <a href="#terminal-lageplan">Lageplan am Terminal</a>.</p>
   <ul>
     <li>Jede Person sieht auf dem Plan nur, was sie auch sonst sehen darf. Stillgelegte Einträge, Anlagen im Bau ohne Zugang und fremde Abteilungen fehlen.</li>
     <li>Wurde ein Ziel im Baum umgehängt, erscheint es nicht mehr auf dem Plan. Im Editor steht es mit dem Hinweis „liegt nicht mehr darunter“ – dort neu zuordnen oder die Fläche löschen.</li>
@@ -2479,6 +2480,25 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Keine Verbindung:</b> Bricht das Netz kurz weg, steht eine Meldung da; deine Eingaben bleiben. Die Taste heißt dann <b>Nochmal</b>. Auch wenn du mehrmals tippst, wird nichts doppelt gemeldet. Hast du vor „Nochmal“ etwas geändert und war schon etwas angekommen, steht „Schon gespeichert – vielleicht mit einer früheren Eingabe“: Sieh dann in der Liste nach. Solange „Keine Verbindung“ dasteht, wartet das Terminal auf dich; tippst du <b>10 Minuten</b> nichts an, kehrt es zur Startseite zurück (vorher fragt es „Noch da?“) und deine Eingaben sind weg. Jedes Antippen – auch „Weitermachen“ – startet die 10 Minuten neu. Ist die Rückkehrzeit des Terminals länger, gilt sie; ist sie ausgeschaltet, kehrt das Terminal auch hier nicht von selbst zurück.</li>
     <li><b>Fotos:</b> Kann das Terminal ein Bild nicht verarbeiten (z. B. ein Format, das der Browser nicht lesen kann), steht „Dieses Bildformat kann das Terminal nicht verarbeiten.“ und das Foto wird nicht übernommen. Nimm es dann noch einmal mit der Kamera auf.</li>
   </ul>
+  <h3 id="terminal-lageplan">Lageplan am Terminal</h3>
+  <p>Gibt es für die Anlage des Terminals einen <a href="#lageplan">Lageplan</a>, tippst du die Anlage auf dem Bild an, statt sie in der Liste zu suchen. Das geht bei Störung, Ticket, Stillstand, Rüsten, Zeiterfassung (Ziel <b>Anlage</b>) und Formularen, beim Material buchen und bei der Betriebsmittelausgabe. Die Liste bleibt immer da.</p>
+  <div class="hb-howto"><b><i class="ti ti-map-pin"></i> So wählst du auf dem Plan</b>
+    <ol class="hb-steps">
+      <li>In der Liste die Taste <b>Lageplan</b> antippen. Hat nur eine Unteranlage einen Plan, öffnet sich dieser gleich; bei mehreren wählst du zuerst den Plan. Mit <b>Als Liste</b> geht es zurück.</li>
+      <li>Auf die Anlage tippen. Hat sie Unteranlagen, öffnet sich die nächste Ebene; sonst ist sie gewählt.</li>
+      <li>Liegen mehrere Flächen dicht beieinander, fragt das Terminal <b>Welche?</b> – die richtige antippen.</li>
+      <li>Mit zwei Fingern oder mit <b>+</b> und <b>−</b> vergrößerst du, mit einem Finger schiebst du das Bild. <b>Ganz</b> zeigt wieder alles.</li>
+      <li><b>… wählen</b> nimmt die Anlage, deren Plan du gerade siehst. <b>Eine Ebene hoch</b> geht zurück, <b>Ohne Fläche</b> zeigt Anlagen, die nicht eingezeichnet sind.</li>
+    </ol>
+    In Formularen löst ein zweiter Tipp auf die gewählte Anlage die Auswahl wieder. Flächen ohne Namen lassen sich dort nicht wählen.</div>
+  <div class="hb-howto"><b><i class="ti ti-settings"></i> So stellst du den Lageplan für ein Terminal ein</b>
+    <ol class="hb-steps">
+      <li><b>Benutzer</b> → den Systembenutzer des Terminals öffnen → Reiter <b>Stammdaten</b> (Berechtigung <i>Benutzer verwalten</i>).</li>
+      <li><b>Lageplan am Terminal</b>: Die Auswahl beginnt mit der Liste (Vorgabe) oder mit dem Lageplan, oder der Lageplan ist aus.</li>
+      <li><b>Lageplan beginnt mit</b>: ohne Auswahl mit dem Plan der Anlage des Terminals. Du kannst auch einen Plan darunter oder darüber wählen.</li>
+      <li><b>Speichern</b>.</li>
+    </ol>
+    <b>Achtung beim Plan darüber</b> (Halle, Gelände): Am Terminal ist dann für alle das ganze Bild zu sehen, auch alle darauf eingezeichneten fremden Bereiche. Antippen kann man trotzdem nur die eigenen Anlagen. Deine Wahl gilt nur für diesen Standort und diesen Plan: Zieht das Terminal oder seine Anlage um, gilt wieder der Plan der Anlage des Terminals, bis du neu wählst.</div>
   <h3 id="terminal-formular">Formulare am Terminal ausfüllen</h3>
   <p>Mit der Funktion <b>Formular ausfüllen</b> (am Terminal-Benutzer einschalten, Grundwert aus) erscheint auf der Terminalseite die Kachel <b>Formular</b>. Ausgefüllt wird immer auf eine Person: ohne Karte oder Anmeldung geht es nicht. Es zählen die Rechte dieser Person („Formulare lesen und verwenden“ an der Abteilung des Bezugs), nicht die des Terminals.</p>
   <div class="hb-howto"><b><i class="ti ti-forms"></i> So füllst du am Terminal ein Formular aus</b>
@@ -2660,7 +2680,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p>Mit Kartenleser bleibt die Karte der normale Weg; dazu zeigt das Terminal den Knopf <b>Mit Benutzer und Passwort</b> (je Terminal abschaltbar). Meldet das Terminal <b>keinen Kartenleser</b> oder einen gestörten Leser, gilt die <b>Anmeldeart</b> des Terminals. Sie wird am Systembenutzer des Terminals eingestellt:</p>
   <ul>
     <li><b>Kartennummer + PIN</b> (Standard) – Felder <b>Kartennummer</b> und <b>PIN</b> mit Ziffernfeld (0–9, A–F).</li>
-    <li><b>Benutzer + Passwort</b> – der Dialog mit Benutzername und Passwort ist sofort offen.</li>
+    <li><b>Benutzer + Passwort</b> – das Terminal zeigt nur den Knopf „Mit Benutzer und Passwort“; er öffnet den Dialog.</li>
     <li><b>Nur Kartennummer</b> – nur das Feld <b>Kartennummer</b>. Wer eine Kartennummer kennt, kann sich als diese Person anmelden; diese Art nur an gut einsehbaren Terminals verwenden.</li>
     <li><b>Keine</b> – das Terminal zeigt <b>Kein Kartenleser – Anmeldung nicht möglich</b>; auch der Knopf entfällt.</li>
   </ul>
@@ -2975,7 +2995,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li><b>Material › Betriebsmittelausgabe</b> öffnen. Oben die <b>Ausgabestelle</b> wählen – PDH merkt sie sich für dieses Gerät. Dann die große Kachel <b>Ausgabe</b> antippen. Die Reiter darüber (<b>Start</b>, <b>Bestand</b>, <b>Auswertung</b> und, mit dem Recht „verwalten“, <b>Ausgabestellen</b> und <b>Terminal-Lager</b>) wechseln die Ansicht; sie sind ein Reiter, kein Verweis in eine andere Seite.</li>
       <li><b>Schritt 2:</b> Artikel antippen – jeder Tipp legt <b>1 Stück</b> in den Korb, mit <b>–</b> und <b>+</b> änderst du die Menge. Ganz oben steht <b>Häufig genutzt</b>: die Artikel, die an dieser Ausgabestelle in den letzten 90 Tagen am häufigsten ausgegeben wurden. Das große Suchfeld findet Name und Nummer; ein Barcode-Scanner darf direkt hineinschreiben. Ausverkaufte Artikel sind grau und tragen „nicht vorrätig“. Den Preis zeigt PDH nur mit dem passenden Recht.</li>
-      <li><b>Schritt 3:</b> die Person über den Namen suchen oder die Karte vorhalten (die Karte steht nie in der Adresse). Dann die <b>Anlage</b> wählen: Ihre <b>Kostenstelle</b> wird <b>automatisch übernommen</b>, hat die Anlage keine, die der nächsten übergeordneten Anlage. Ohne Anlage wählst du die Kostenstelle von Hand; PDH schlägt die letzte Wahl der Person vor. Hat die Anlage keine Kostenstelle, ist die Kostenstelle <b>freiwillig</b>. Nur wenn weder Anlage noch Kostenstelle gewählt sind, erscheint eine Fehlermeldung und <b>Buchen</b> bleibt gesperrt. Eine Anlage, die du nicht sehen darfst, übernimmt PDH nie (auch nicht aus der Adresse oder der letzten Ausgabe).</li>
+      <li><b>Schritt 3:</b> die Person über den Namen suchen oder die Karte vorhalten (die Karte steht nie in der Adresse). Dann die <b>Anlage</b> wählen – in der Liste oder, wenn es einen Lageplan gibt, mit <b>Auf dem Lageplan wählen</b>: Ihre <b>Kostenstelle</b> wird <b>automatisch übernommen</b>, hat die Anlage keine, die der nächsten übergeordneten Anlage. Ohne Anlage wählst du die Kostenstelle von Hand; PDH schlägt die letzte Wahl der Person vor. Hat die Anlage keine Kostenstelle, ist die Kostenstelle <b>freiwillig</b>. Nur wenn weder Anlage noch Kostenstelle gewählt sind, erscheint eine Fehlermeldung und <b>Buchen</b> bleibt gesperrt. Eine Anlage, die du nicht sehen darfst, übernimmt PDH nie (auch nicht aus der Adresse oder der letzten Ausgabe).</li>
       <li>Liegt ein Teil an mehreren Orten der Ausgabestelle und reicht ein Ort nicht, <b>teilt PDH die Menge auf</b> (zuerst der Ort mit dem größten Bestand) und schreibt je Ort eine Buchung. Gebucht wird nur an Orten, an denen du das Recht „ausgeben“ hast – Regale oder Fächer einer anderen Abteilung zählen weder zum Bestand noch zur Auswahl.</li>
       <li>Bei Rückgabeartikeln steht in Schritt 3 <b>Rückgabe bis</b>: heute plus Leihdauer. Du kannst das Datum ändern oder leer lassen. Das gilt auch am Terminal.</li>
       <li>Die Zusammenfassung prüfen und das große <b>Buchen</b> drücken. Alle Positionen werden zusammen gebucht, oder es wird nichts gebucht. Die Bestätigung kehrt nach 8 Sekunden von selbst zu Schritt 1 zurück. Die übernommene Kostenstelle wird mit der Ausgabe gespeichert.</li>
@@ -4014,6 +4034,15 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Ist die Prüfung fällig, bekommt die verantwortliche Person eine Nachricht von PDH-System, einmal je Fälligkeit.</li>
     </ol></div>
   <p><b>Mit PDH-Updates</b> kommen Vorschriften für prüfpflichtige Betriebsmittel (z.&nbsp;B. BetrSichV, AwSV, StVZO §29, DGUV Vorschriften) und neue oder ersetzte Fassungen ebenfalls nur als Vorschlag. Die DIN/VDE-Einträge sind Verweise mit Kurzfassung, kein Normtext. Was ihr gelöscht oder verworfen habt, kommt nicht wieder. An Einträgen, die ihr von Hand geändert habt, werden beim Übernehmen nur Stand und Abrufdatum nachgeführt. Die Angaben sind keine Rechtsberatung; die Fristen legt der Betrieb in der Gefährdungsbeurteilung fest.</p>
+  <h3>Maschinen: alte und neue Vorschrift</h3>
+  <p>Ab dem <b>20.01.2027</b> gilt die Maschinenverordnung (EU) 2023/1230 statt der Maschinenrichtlinie 2006/42/EG. PDH schlägt drei Einträge vor: die neue Verordnung, die alte Richtlinie und das deutsche Durchführungsgesetz (MaschinenDG).</p>
+  <ul>
+    <li><b>Beide Fassungen bleiben nebeneinander stehen.</b> Die Richtlinie gehört zu Maschinen, die vor dem 20.01.2027 <b>nach ihren Vorgaben</b> in Verkehr gebracht wurden. Nur für sie gilt der Übergang (Art. 52 der Verordnung, § 11 MaschinenDG). Der Stichtag steht im Titel.</li>
+    <li><b>Umbau an einer alten Maschine:</b> Verändert ein Betrieb sie ab dem 20.01.2027 wesentlich, gilt er dafür als Hersteller (Art. 18 der Verordnung). Ausgenommen sind nur nichtprofessionelle Nutzer an der eigenen Maschine für den Eigengebrauch. Das vor dem Umbau klären.</li>
+    <li><b>Eigene Einträge und die „Grundlage“ an Prüfpflichten ändert PDH nicht.</b> Steht die Richtlinie bei euch schon in der Liste, den Vorschlag dazu verwerfen.</li>
+    <li>Die beiden EU-Texte werden <b>von Hand</b> geprüft: Link öffnen und die dort genannte aktuelle konsolidierte Fassung mit eurem Stand vergleichen. Weil weitere Änderungen beschlossen sind, beim Eintrag am besten einen Abstand von 3 Monaten wählen.</li>
+  </ul>
+  <p>PDH entscheidet nicht, welche Fassung für eine bestimmte Maschine gilt. Im Zweifel den Hersteller oder eine Fachkraft für Arbeitssicherheit fragen.</p>
   <p>Die automatische Prüfung schaltet der Bereichsadministrator oben auf der Seite ein oder aus. Ist sie aus, erinnert PDH auch an die Gesetze wie bei „von Hand“.</p>
   <p>Rechte (Rollen &amp; Rechte, Gruppe „Managementsysteme“): <b>Rechtsquellen ansehen</b>, <b>anlegen und bearbeiten</b> (auch Vorschläge übernehmen und „Geprüft“), <b>endgültig löschen</b> (auch die automatische Prüfung ein- und ausschalten). Die Liste gilt für das ganze Unternehmen. Ändern und Löschen verlangen das Recht deshalb für alle Abteilungen. Eine verantwortliche Person braucht „ansehen“ und zum Bestätigen „bearbeiten“.</p>
   {{template "hb-shots" (dict "Ref" (index $s "rechtsquellen") "Can" $can)}}
