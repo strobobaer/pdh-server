@@ -99,6 +99,8 @@ func TestInstallReportDuringSetup(t *testing.T) {
 				"os-release":   "ID=ubuntu\nVERSION_ID=\"26.04\"\nPRETTY_NAME=\"Ubuntu 26.04\"\n",
 				// jede Einheit gibt es und sie läuft
 				"stubs/systemctl": "#!/bin/bash\ncase \"$1\" in list-unit-files) echo \"$3 enabled\" ;; esac\nexit 0\n",
+				// df wartet unter Windows sonst auf nicht erreichbare Netzlaufwerke
+				"stubs/df": "#!/bin/bash\necho Dateisystem\necho /dev/x 99999 1 99998 1% /\n",
 				// nichts ins Internet: nur der eigene Rechner antwortet wirklich
 				"stubs/curl": "#!/bin/bash\ncase \"$*\" in *127.0.0.1*) PATH=\"$ORIG_PATH\" exec curl \"$@\" ;; esac\nprintf 200\n",
 			} {
