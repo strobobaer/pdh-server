@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -92,12 +93,12 @@ func (h *Handler) NextcloudSSO(w http.ResponseWriter, r *http.Request) {
 		deny(http.StatusForbidden, "pdh user not found or inactive", reason, "")
 		return
 	}
-	pdhUser, err := h.users.GetByID(ctx, uid)
+	pdhUser, err := h.loadAccount(ctx, uid)
 	if err != nil || pdhUser == nil || !pdhUser.Active || pdhUser.IsSystemUser {
 		deny(http.StatusForbidden, "pdh user not found or inactive", "konto inaktiv", uid)
 		return
 	}
-	if h.ssoOnly(ctx) && h.appSetting(ctx, ssoSettingNCOK, "0") != "1" && !h.ssoExempt(ctx, uid) {
+	if h.ssoNextcloudDenied(ctx, uid) {
 		authLog(r, false, "nextcloud", authLogLogin(user), uid, "", "nur sso: start aus nextcloud nicht erlaubt")
 		http.Error(w, "sso only", http.StatusForbidden)
 		return
@@ -105,7 +106,25 @@ func (h *Handler) NextcloudSSO(w http.ResponseWriter, r *http.Request) {
 	if h.mirrorLoginRefused(w, r, pdhUser, "nextcloud", user) {
 		return
 	}
-	h.ssoFinish(w, r, pdhUser, "nextcloud", authLogLogin(user), map[string]interface{}{"sso": "nextcloud"}, q.Get("next"))
+	// Der Start aus Nextcloud zählt nicht als zweiter Faktor: Konten mit Zwei-Faktor geben den Code ein, alle anderen
+	// arbeiten bei eingeschalteter Regel in ihrer Stammabteilung.
+	active, err := h.totpActive(ctx, uid)
+	if err != nil {
+		componentLog("auth").Error().Err(err).Msg("zwei-faktor: konto prüfen")
+		deny(http.StatusServiceUnavailable, "login not available", "zwei-faktor nicht prüfbar", uid)
+		return
+	}
+	if active {
+		authLog(r, true, "nextcloud", authLogLogin(user), uid, strings.TrimSpace(pdhUser.FirstName+" "+pdhUser.LastName), "zweiter faktor steht aus")
+		h.startSecondStep(w, r, pdhUser, loginNext(q.Get("next")), false, viaNextcloud)
+		return
+	}
+	h.ssoFinish(w, r, pdhUser, "nextcloud", authLogLogin(user), map[string]interface{}{"sso": "nextcloud"}, q.Get("next"), false)
+}
+
+// ssoNextcloudDenied: „Nur SSO“ ist an und lässt den Start aus Nextcloud für diese Person nicht zu.
+func (h *Handler) ssoNextcloudDenied(ctx context.Context, uid string) bool {
+	return h.ssoOnly(ctx) && h.appSetting(ctx, ssoSettingNCOK, "0") != "1" && !h.ssoExempt(ctx, uid)
 }
 
 func signNextcloudSSO(secret, user, ts string) string {

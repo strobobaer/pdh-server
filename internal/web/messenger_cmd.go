@@ -142,7 +142,7 @@ func (h *Handler) messengerLinked(ctx context.Context, s msgrSession, u messenge
 // ── /status ──────────────────────────────────────────────────────────────────
 
 // msgrKinds: Vorgangsarten, die die Person sehen darf (Ansichtsrecht wie in der App; Aufgaben ohne Recht).
-func (h *Handler) msgrKinds(uid, role string, only ...string) []string {
+func (h *Handler) msgrKinds(ctx context.Context, uid, role string, only ...string) []string {
 	var out []string
 	for _, k := range []string{"fault", "ticket", "task", "maintenance"} {
 		if len(only) > 0 {
@@ -154,7 +154,7 @@ func (h *Handler) msgrKinds(uid, role string, only ...string) []string {
 				continue
 			}
 		}
-		if p := appViewPerm[k]; p == "" || h.seesKindFor(context.Background(), uid, role, viewPermKinds[p]) {
+		if p := appViewPerm[k]; p == "" || h.seesKindFor(ctx, uid, role, viewPermKinds[p]) {
 			out = append(out, k)
 		}
 	}
@@ -166,7 +166,7 @@ func (h *Handler) msgrKinds(uid, role string, only ...string) []string {
 func (h *Handler) msgrReportedOpen(ctx context.Context, uid, role string, limit int) ([]myWorkRow, error) {
 	scope := h.scopeForUserID(ctx, uid)
 	var out []myWorkRow
-	for _, k := range h.msgrKinds(uid, role, "fault", "ticket") {
+	for _, k := range h.msgrKinds(ctx, uid, role, "fault", "ticket") {
 		cond, args := sightSQL(scope, k, "r", 1)
 		art, table, prio, open := vorgnr.Stoerung, "faults", "r.severity", `'detected','analyzing','in_progress','pending'`
 		if k == "ticket" {
@@ -200,7 +200,7 @@ func (h *Handler) msgrStatusText(ctx context.Context, s msgrSession) string {
 	if h.db == nil {
 		return messenger.Bot(s.lang, "statusfail")
 	}
-	assigned, err := h.myOpenWork(ctx, s.uid, h.msgrKinds(s.uid, s.role), 200)
+	assigned, err := h.myOpenWork(ctx, s.uid, h.msgrKinds(ctx, s.uid, s.role), 200)
 	if err != nil {
 		componentLog("messenger").Warn().Err(err).Msg("messenger: status lesen")
 		return messenger.Bot(s.lang, "statusfail")

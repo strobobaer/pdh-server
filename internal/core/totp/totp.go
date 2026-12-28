@@ -13,6 +13,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -63,19 +64,37 @@ func Normalize(code string) string {
 	return code
 }
 
-// Verify: passt code zum Zeitpunkt now? Nur Schritte nach lastStep (jeder Code gilt einmal). Liefert den Schritt.
-func Verify(secret []byte, code string, now time.Time, lastStep int64) (int64, bool) {
+// Verify: passt code zum Zeitpunkt now? Nur Schritte nach lastStep und keiner aus used (jeder Code gilt einmal).
+// Liegt lastStep weiter in der Zukunft, als das Fenster reicht, ging die Uhr des Servers einmal vor: Dann entscheidet
+// allein die Liste used – richtige Codes bleiben brauchbar, benutzte bleiben verbraucht. Liefert den Schritt.
+func Verify(secret []byte, code string, now time.Time, lastStep int64, used []int64) (int64, bool) {
 	code = Normalize(code)
 	if code == "" || len(secret) == 0 {
 		return 0, false
 	}
 	cur, found := Step(now), int64(0)
+	if lastStep > cur+skew {
+		lastStep = 0
+	}
 	for s := cur - skew; s <= cur+skew; s++ {
-		if subtle.ConstantTimeCompare([]byte(Code(secret, s)), []byte(code)) == 1 && s > lastStep {
+		if subtle.ConstantTimeCompare([]byte(Code(secret, s)), []byte(code)) == 1 && s > lastStep && !slices.Contains(used, s) {
 			found = s
 		}
 	}
 	return found, found != 0
+}
+
+// usedKeep: so viele Schritte vor dem Fenster bleiben gemerkt – falls die Uhr des Servers gerade vorging und
+// zurückgestellt wird.
+const usedKeep = 20
+
+// Remember: die Liste der benutzten Schritte mit step, ohne längst abgelaufene.
+func Remember(used []int64, step int64, now time.Time) []int64 {
+	out := append(slices.Clone(used), step)
+	slices.Sort(out)
+	out = slices.Compact(out)
+	old, _ := slices.BinarySearch(out, Step(now)-skew)
+	return out[max(0, old-usedKeep):]
 }
 
 // URI: otpauth-Adresse für den QR-Code.

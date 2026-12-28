@@ -974,8 +974,8 @@ func (h *Handler) permissionGate(next http.Handler) http.Handler {
 		uid, present := h.requestCredentials(r)
 		var u *users.User
 		if uid != "" && h.users != nil {
-			if got, err := h.users.GetByID(r.Context(), uid); err == nil && got != nil {
-				u = h.limitUser(r.Context(), got)
+			if got, err := h.loadPerson(r.Context(), uid); err == nil && got != nil {
+				u = got
 			}
 		}
 		if u == nil {
@@ -1194,8 +1194,8 @@ func (h *Handler) recordInvolvedErr(ctx context.Context, uid, refType, id string
 	if !h.constructionSightFor(ctx, uid, "").Active() {
 		return true, nil
 	}
-	var role string
-	if err := h.db.QueryRow(ctx, `SELECT role::text FROM users WHERE id = $1::uuid`, uid).Scan(&role); err != nil {
+	role, err := h.roleOf(ctx, uid)
+	if err != nil {
 		role = "" // nicht lesbar: ohne Rolle (weniger Rechte, also eher gesperrt)
 	}
 	if h.recordLocked(ctx, uid, role, refType, id) {

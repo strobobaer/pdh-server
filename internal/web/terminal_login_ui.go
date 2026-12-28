@@ -71,7 +71,7 @@ func (h *Handler) applyTerminalPIN(ctx context.Context, userID, actorID, action,
 // nur mit „Benutzer verwalten“ (und Rang über dem Zielbenutzer).
 func (h *Handler) UserTerminalPINWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	target, err := h.users.GetByID(r.Context(), id)
+	target, err := h.loadAccount(r.Context(), id)
 	if err != nil || target == nil {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return

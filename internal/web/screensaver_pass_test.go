@@ -501,12 +501,12 @@ func TestSaverPassRejectedByEveryChecker(t *testing.T) {
 		}
 	}
 	// 9. Zwei-Faktor: der Ausweis ist weder Zwischenstand der Anmeldung noch Nachweis oder Sitzung
-	if h.jwtClaims(raw) != nil || h.enrolProved(raw, "u1") {
+	if h.jwtClaims(raw) != nil || h.enrolProved(raw, "u1") != "" {
 		t.Error("zwei-faktor nimmt den ausweis an")
 	}
 	pend := req("GET", "/login/2fa", "")
 	pend.AddCookie(&http.Cookie{Name: twoFACookie, Value: raw})
-	if u, _, _ := h.secondStepUser(pend); u != nil {
+	if p := h.secondStepUser(pend); p != nil {
 		t.Error("zwischenstand der anmeldung nimmt den ausweis an")
 	}
 	// 5. Schnittstelle /api/v1: middleware.Auth – ohne und mit den Prüfungen des Betriebs

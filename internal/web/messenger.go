@@ -275,7 +275,7 @@ func (h *Handler) messengerHandle(ctx context.Context, ch messenger.Channel, row
 		WHERE l.channel = $1 AND l.address_hash = $2 AND l.state = 'active' AND u.active
 		  AND (u.valid_until IS NULL OR u.valid_until >= CURRENT_DATE)`, kind, ahash).Scan(&linkID, &uid, &lang, &role)
 	linked := err == nil
-	role = h.messengerRole(ctx, uid, role)
+	ctx, role = h.messengerRole(ctx, uid, role)
 	// say sendet reinen Text und liefert die Kennung der Nachricht (für Antworten als Kommentar)
 	say := func(text string) string {
 		sctx, cancel := context.WithTimeout(ctx, 20*time.Second)
@@ -493,7 +493,7 @@ func (h *Handler) messengerSendOne(ctx context.Context, id string, lastChat map[
 	if err != nil {
 		return
 	}
-	o.Role = h.messengerRole(ctx, o.UID, o.Role)
+	ctx, o.Role = h.messengerRole(ctx, o.UID, o.Role)
 	finish := func(state, errText string) {
 		_, _ = h.db.Exec(ctx, `UPDATE messenger_outbox SET state = $2, last_error = $3, sent_at = CASE WHEN $2 = 'sent' THEN now() ELSE sent_at END WHERE id = $1::uuid`, id, state, errText)
 	}

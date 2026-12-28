@@ -59,7 +59,7 @@ func (f *tfaEnv) enrol(uid string) ([]byte, []string) {
 	})
 	secret, err := f.h.totpPending(f.ctx, uid, false)
 	f.must(err)
-	res, err := f.h.totpCheck(f.ctx, uid, totp.Code(secret, totp.Step(f.now)), true)
+	res, err := f.h.totpCheck(f.ctx, uid, totp.Code(secret, totp.Step(f.now)), totpPrint(secret))
 	f.must(err)
 	if !res.OK || len(res.Codes) != 10 {
 		f.t.Fatalf("einrichten: %+v", res)

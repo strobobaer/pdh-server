@@ -9,6 +9,8 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"html/template"
 	"net/http"
 	"strings"
@@ -22,12 +24,13 @@ import (
 )
 
 const (
-	twoFACookie = "pdh_2fa"
-	twoFATTL    = 10 * time.Minute
-	pwaCookie   = "pdh_app" // setzt der Browser in der installierten Web-App (display-mode: standalone)
-	pwaIdle     = 24 * time.Hour
-	msgTOTPBad  = "Der Code stimmt nicht."
-	msgTOTPNeed = "Bitte den 6-stelligen Code aus der Authenticator-App eingeben."
+	twoFACookie     = "pdh_2fa"
+	twoFATTL        = 10 * time.Minute
+	pwaCookie       = "pdh_app" // setzt der Browser in der installierten Web-App (display-mode: standalone)
+	pwaIdle         = 24 * time.Hour
+	msgLoginExpired = "Die Anmeldung ist abgelaufen. Bitte melde dich erneut an."
+	msgTOTPBad      = "Der Code stimmt nicht."
+	msgTOTPNeed     = "Bitte den 6-stelligen Code aus der Authenticator-App eingeben."
 )
 
 // pwaClient: Anfrage aus der installierten Web-App? Die Angabe kommt vom Browser und ist fälschbar – sie bewirkt nur
@@ -77,13 +80,36 @@ func (h *Handler) secondStep(r *http.Request, u *users.User) (code, enrol bool, 
 
 func (h *Handler) twoFAKey() []byte { return []byte("pdh/2fa-pending/" + h.jwtSecret) }
 
-// startSecondStep merkt die halbe Anmeldung und zeigt die Code-Seite.
-func (h *Handler) startSecondStep(w http.ResponseWriter, r *http.Request, u *users.User, next string, enrol bool) {
+// pendingLogin: halbe Anmeldung – der erste Schritt ist geschafft, der zweite fehlt.
+type pendingLogin struct {
+	User  *users.User
+	Next  string
+	Enrol string // Kennung des Schlüssels beim Pflicht-Einrichten (totpPrint); "" = Code eines eingerichteten Faktors
+	Via   string // "" = Kennwort, viaNextcloud = Start aus Nextcloud
+}
+
+const viaNextcloud = "nextcloud"
+
+// startSecondStep merkt die halbe Anmeldung und zeigt die Code-Seite. Beim Pflicht-Einrichten entsteht dafür immer ein
+// neuer Schlüssel: einen früher angezeigten kann jemand anderes gesehen haben.
+func (h *Handler) startSecondStep(w http.ResponseWriter, r *http.Request, u *users.User, next string, enrol bool, via string) {
+	print := ""
+	var err error
+	if enrol {
+		var secret []byte
+		if secret, err = h.totpPending(r.Context(), u.ID, true); err == nil {
+			print = totpPrint(secret)
+		}
+	}
 	now := time.Now()
-	tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-		"sub": u.ID, "next": next, "enrol": enrol, "iat": now.Unix(), "exp": now.Add(twoFATTL).Unix(),
-	}).SignedString(h.twoFAKey())
+	tok := ""
+	if err == nil {
+		tok, err = jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+			"sub": u.ID, "next": next, "enrol": print, "via": via, "iat": now.Unix(), "exp": now.Add(twoFATTL).Unix(),
+		}).SignedString(h.twoFAKey())
+	}
 	if err != nil {
+		componentLog("auth").Error().Err(err).Msg("zwei-faktor: zweiter schritt")
 		h.render(w, "login", h.loginDataFor(r, "Anmeldung fehlgeschlagen"))
 		return
 	}
@@ -92,11 +118,11 @@ func (h *Handler) startSecondStep(w http.ResponseWriter, r *http.Request, u *use
 	http.Redirect(w, r, "/login/2fa", http.StatusFound)
 }
 
-// secondStepUser: Person und Stand der halben Anmeldung; nil = abgelaufen oder Konto inzwischen geändert.
-func (h *Handler) secondStepUser(r *http.Request) (*users.User, string, bool) {
+// secondStepUser: Stand der halben Anmeldung; nil = abgelaufen oder Konto inzwischen geändert.
+func (h *Handler) secondStepUser(r *http.Request) *pendingLogin {
 	c, err := r.Cookie(twoFACookie)
 	if err != nil || c.Value == "" {
-		return nil, "", false
+		return nil
 	}
 	tok, err := jwt.Parse(c.Value, func(t *jwt.Token) (interface{}, error) {
 		if t.Method != jwt.SigningMethodHS256 {
@@ -105,21 +131,30 @@ func (h *Handler) secondStepUser(r *http.Request) (*users.User, string, bool) {
 		return h.twoFAKey(), nil
 	})
 	if err != nil || !tok.Valid {
-		return nil, "", false
+		return nil
 	}
 	claims, _ := tok.Claims.(jwt.MapClaims)
 	sub, _ := claims["sub"].(string)
 	iat, _ := claims["iat"].(float64)
-	u, err := h.users.GetByID(r.Context(), sub)
+	u, err := h.loadAccount(r.Context(), sub)
 	if err != nil || u == nil || !u.Active || u.TokenStale(int64(iat)) {
-		return nil, "", false
+		return nil
 	}
-	if ok, _ := externalAllows(u, false); !ok || h.ssoPasswordDenied(r.Context(), u, "passwort") {
-		return nil, "", false
+	p := &pendingLogin{User: u}
+	p.Via, _ = claims["via"].(string)
+	denied := false
+	if p.Via == viaNextcloud {
+		denied = h.ssoNextcloudDenied(r.Context(), u.ID)
+	} else {
+		denied = h.ssoPasswordDenied(r.Context(), u, "passwort")
+	}
+	if ok, _ := externalAllows(u, false); !ok || denied {
+		return nil
 	}
 	next, _ := claims["next"].(string)
-	enrol, _ := claims["enrol"].(bool)
-	return u, loginNext(next), enrol
+	p.Next = loginNext(next)
+	p.Enrol, _ = claims["enrol"].(string)
+	return p
 }
 
 // confirmSecondFactor: Kennwort-Wege mit eigenem Formular (Wartung, Schnellanmeldung, Entsperren). Konto ohne
@@ -137,7 +172,7 @@ func (h *Handler) confirmSecondFactor(r *http.Request, u *users.User, code strin
 	if strings.TrimSpace(code) == "" {
 		return u, tr(h.requestLang(r), msgTOTPNeed)
 	}
-	res, err := h.totpCheck(r.Context(), u.ID, code, false)
+	res, err := h.totpCheckAt(r, u.ID, code, "")
 	if err != nil {
 		componentLog("auth").Error().Err(err).Msg("zwei-faktor: prüfen")
 		return u, tr(h.requestLang(r), msgAuthDown)
@@ -186,47 +221,55 @@ func (h *Handler) totpWaitText(r *http.Request, res totpResult) string {
 	return tr(h.requestLang(r), msgTOTPBad)
 }
 
-func (h *Handler) twoFAData(r *http.Request, u *users.User, enrol bool, errText string) (LoginData, error) {
+func (h *Handler) twoFAData(r *http.Request, p *pendingLogin, errText string) (LoginData, error) {
 	d := h.loginDataFor(r, "")
 	d.Mode, d.Error = "2fa", errText
-	if !enrol {
+	if p.Enrol == "" {
 		return d, nil
 	}
-	secret, err := h.totpPending(r.Context(), u.ID, false)
+	secret, err := h.totpShown(r.Context(), p.User.ID, p.Enrol)
 	if err != nil {
 		return d, err
 	}
 	d.Mode = "2fa-setup"
-	d.QR, d.Secret = totpEnrolView(u, secret)
+	d.QR, d.Secret = totpEnrolView(p.User, secret)
 	return d, nil
 }
 
 // LoginTwoFactorPage: GET /login/2fa.
 func (h *Handler) LoginTwoFactorPage(w http.ResponseWriter, r *http.Request) {
-	u, _, enrol := h.secondStepUser(r)
-	if u == nil {
-		h.render(w, "login", h.loginDataFor(r, "Die Anmeldung ist abgelaufen. Bitte melde dich erneut an."))
+	tfaNoStore(w)
+	p := h.secondStepUser(r)
+	if p == nil {
+		h.render(w, "login", h.loginDataFor(r, msgLoginExpired))
 		return
 	}
-	d, err := h.twoFAData(r, u, enrol, "")
-	if err != nil {
+	d, err := h.twoFAData(r, p, "")
+	if errors.Is(err, errTOTPOther) {
+		d = h.loginDataFor(r, msgLoginExpired)
+	} else if err != nil {
 		componentLog("auth").Error().Err(err).Msg("zwei-faktor: seite")
 		d = h.loginDataFor(r, "Anmeldung fehlgeschlagen")
 	}
-	w.Header().Set("Cache-Control", "no-store")
 	h.render(w, "login", d)
 }
 
 // LoginTwoFactorPost: POST /login/2fa – erst mit richtigem Code entsteht die Sitzung.
 func (h *Handler) LoginTwoFactorPost(w http.ResponseWriter, r *http.Request) {
+	tfaNoStore(w) // jede Antwort: Schlüssel und Ersatzcodes bleiben nie im Zwischenspeicher
 	_ = r.ParseForm()
-	u, next, enrol := h.secondStepUser(r)
-	if u == nil {
-		h.render(w, "login", h.loginDataFor(r, "Die Anmeldung ist abgelaufen. Bitte melde dich erneut an."))
+	p := h.secondStepUser(r)
+	if p == nil {
+		h.render(w, "login", h.loginDataFor(r, msgLoginExpired))
 		return
 	}
+	u, next := p.User, p.Next
 	name := strings.TrimSpace(u.FirstName + " " + u.LastName)
-	res, err := h.totpCheck(r.Context(), u.ID, r.FormValue("code"), enrol)
+	res, err := h.totpCheckAt(r, u.ID, r.FormValue("code"), p.Enrol)
+	if errors.Is(err, errTOTPOther) {
+		h.render(w, "login", h.loginDataFor(r, msgLoginExpired))
+		return
+	}
 	if err != nil {
 		componentLog("auth").Error().Err(err).Msg("zwei-faktor: prüfen")
 		h.render(w, "login", h.loginDataFor(r, "Anmeldung gerade nicht möglich. Bitte später erneut versuchen."))
@@ -234,7 +277,7 @@ func (h *Handler) LoginTwoFactorPost(w http.ResponseWriter, r *http.Request) {
 	}
 	if !res.OK {
 		authLog(r, false, "zwei-faktor", u.Username, u.ID, name, "code falsch oder gebremst")
-		d, err := h.twoFAData(r, u, enrol, h.totpWaitText(r, res))
+		d, err := h.twoFAData(r, p, h.totpWaitText(r, res))
 		if err != nil {
 			d = h.loginDataFor(r, "Anmeldung fehlgeschlagen")
 		}
@@ -242,7 +285,40 @@ func (h *Handler) LoginTwoFactorPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tfaFull(r.Context(), u.ID)
+	if p.Enrol != "" {
+		h.ssoNotifyPerson(r.Context(), u.ID, twoFactorNoticeOn())
+	}
 	if h.mirrorLoginRefused(w, r, u, "zwei-faktor", u.Username) {
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: twoFACookie, Value: "", Path: "/login", MaxAge: -1})
+	reason := ""
+	if res.Backup {
+		reason = "mit Ersatzcode"
+	}
+	if p.Via == viaNextcloud {
+		authLog(r, true, "zwei-faktor", u.Username, u.ID, name, firstNonEmpty(reason, "start aus nextcloud"))
+		h.ssoFinish(w, r, u, "nextcloud", u.Username, map[string]interface{}{"sso": "nextcloud"}, next, true)
+		return
+	}
+	finish := func(target string) {
+		if p.Enrol == "" {
+			http.Redirect(w, r, target, http.StatusFound)
+			return
+		}
+		d := h.loginDataFor(r, "") // Ersatzcodes einmal zeigen
+		d.Mode, d.Codes, d.Next = "2fa-codes", res.Codes, target
+		h.render(w, "login", d)
+	}
+	if due, why := h.passwordChangeDue(r, u); due {
+		// Pflichtwechsel erst nach dem zweiten Schritt; das Wechsel-Token trägt den Nachweis, dass er geschafft ist
+		authLog(r, true, "zwei-faktor", u.Username, u.ID, name, "passwortwechsel noetig: "+why)
+		target, err := h.passwordChangeTarget(w, u, next, true)
+		if err != nil {
+			h.render(w, "login", h.loginDataFor(r, "Anmeldung fehlgeschlagen"))
+			return
+		}
+		finish(target)
 		return
 	}
 	o := h.requestOrigin(r)
@@ -251,26 +327,31 @@ func (h *Handler) LoginTwoFactorPost(w http.ResponseWriter, r *http.Request) {
 		h.render(w, "login", h.loginDataFor(r, "Anmeldung fehlgeschlagen"))
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: twoFACookie, Value: "", Path: "/login", MaxAge: -1})
 	setSessionCookie(w, r, &http.Cookie{Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: u.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	markWelcome(w)
-	reason := ""
-	if res.Backup {
-		reason = "mit Ersatzcode"
-	}
 	authLog(r, true, "zwei-faktor", u.Username, u.ID, name, reason)
 	h.forgetDevice(w, r) // Konten mit zweitem Faktor werden nie gemerkt
 	h.scanJumpMark(w, r, u.ID, next)
-	target := h.afterLogin(r.Context(), u.ID, next)
-	if enrol { // Ersatzcodes einmal zeigen
-		d := h.loginDataFor(r, "")
-		d.Mode, d.Codes, d.Next = "2fa-codes", res.Codes, target
-		w.Header().Set("Cache-Control", "no-store")
-		h.render(w, "login", d)
-		return
-	}
-	http.Redirect(w, r, target, http.StatusFound)
+	finish(h.afterLogin(r.Context(), u.ID, next))
+}
+
+func tfaNoStore(w http.ResponseWriter) { w.Header().Set("Cache-Control", "no-store") }
+
+// Hinweise an die Person, wenn sich ihr zweiter Faktor ändert (wie bei der Bindung an einen SSO-Anbieter).
+func twoFactorNoticeOn() string {
+	return fmt.Sprintf("Für dein PDH-Konto wurde die Zwei-Faktor-Anmeldung eingerichtet (%s). Warst du das nicht, melde dich bitte sofort bei der IT.",
+		time.Now().Format("02.01.2006 15:04"))
+}
+
+func twoFactorNoticeOff() string {
+	return fmt.Sprintf("Die Zwei-Faktor-Anmeldung deines PDH-Kontos wurde abgeschaltet (%s). Warst du das nicht, melde dich bitte sofort bei der IT.",
+		time.Now().Format("02.01.2006 15:04"))
+}
+
+func twoFactorNoticeReset(by string) string {
+	return fmt.Sprintf("Die Zwei-Faktor-Anmeldung deines PDH-Kontos wurde zurückgesetzt (durch %s, %s). Du bist überall abgemeldet. Weißt du davon nichts, melde dich bitte sofort bei der IT.",
+		by, time.Now().Format("02.01.2006 15:04"))
 }
 
 const twoFAHintCookie = "pdh_2fa_hint"

@@ -106,6 +106,11 @@ func main() {
 		reset2FA(db.Pool, os.Args[2:])
 		return
 	}
+	// „pdh 2fa-aus“: die Regel für alle am Server ausschalten (niemand kommt mehr mit vollen Rechten herein).
+	if len(os.Args) > 1 && os.Args[1] == "2fa-aus" {
+		switchOff2FA(db.Pool)
+		return
+	}
 
 	// Spiegelmodus: PostgreSQL-Standby bzw. schreibgeschützte Datenbank. Dann
 	// startet das PDH nur lesend, ohne Sicherung, Migration oder Hintergrunddienste.
@@ -766,6 +771,18 @@ func startupAppSetting(db *database.DB, key string) string {
 		return ""
 	}
 	return v
+}
+
+// switchOff2FA schaltet die Zwei-Faktor-Regel aus. Die zweiten Faktoren der Konten bleiben eingerichtet.
+func switchOff2FA(pool *pgxpool.Pool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := web.TwoFactorOff(ctx, pool); err != nil {
+		fmt.Fprintf(os.Stderr, "Ausschalten fehlgeschlagen: %v\n", err)
+		os.Exit(1)
+	}
+	log.Warn().Str("bereich", "auth").Msg("zwei-faktor-regel am server ausgeschaltet (pdh 2fa-aus)")
+	fmt.Println("Die Zwei-Faktor-Regel ist ausgeschaltet. Eingerichtete Konten fragen beim Anmelden weiter nach dem Code.")
 }
 
 // reset2FA: wird im Protokoll festgehalten; die Person ist danach überall abgemeldet.

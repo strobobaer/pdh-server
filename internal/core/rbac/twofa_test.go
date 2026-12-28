@@ -1,6 +1,9 @@
 package rbac
 
 import (
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"testing"
 )
@@ -64,5 +67,46 @@ func TestLimitedWithoutHomeAndOutranks(t *testing.T) {
 	}
 	if BaseRole(l) != "admin" || BaseRole("tech") != "tech" || !IsLimited(l) || IsLimited("admin") || Limit(l, "x") != l {
 		t.Error("Marke")
+	}
+}
+
+// Jedes Recht aus den Migrationen ist für Sitzungen ohne zweiten Faktor eingeordnet: erlaubt oder gesperrt.
+func TestTwoFactorCoversAllPermissions(t *testing.T) {
+	files, err := filepath.Glob("../../../migrations/*.up.sql")
+	if err != nil || len(files) == 0 {
+		t.Fatal("keine Migrationen gefunden")
+	}
+	stmt := regexp.MustCompile(`(?is)INSERT\s+INTO\s+permissions\b(.*?);`)
+	lit := regexp.MustCompile(`'([a-z][a-z_0-9]*\.[a-z_0-9.]+)'`)
+	keys := map[string]string{}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range stmt.FindAllStringSubmatch(string(b), -1) {
+			for _, k := range lit.FindAllStringSubmatch(m[1], -1) {
+				keys[k[1]] = filepath.Base(f)
+			}
+		}
+	}
+	if len(keys) < 150 {
+		t.Fatalf("zu wenige Rechte gelesen: %d", len(keys))
+	}
+	for k, f := range keys {
+		if limitedAllowed[k] == limitedDenied[k] {
+			t.Errorf("%s (%s): in rbac/twofa.go genau einmal einordnen (limitedAllowed oder limitedDenied)", k, f)
+		}
+	}
+	for _, list := range []map[string]bool{limitedAllowed, limitedDenied, limitedOwn} {
+		for k := range list {
+			if keys[k] == "" {
+				t.Errorf("%s steht in rbac/twofa.go, aber in keiner Migration", k)
+			}
+		}
+	}
+	// ein neues Recht in einem erlaubten Bereich bleibt gesperrt, bis es eingeordnet ist
+	if limitedMay("tickets.ganz_neu") || !limitedMay("tickets.edit") {
+		t.Error("nicht eingeordnetes Recht wirkt ohne zweiten Faktor")
 	}
 }

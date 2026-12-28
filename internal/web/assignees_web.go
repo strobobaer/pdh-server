@@ -28,11 +28,14 @@ func (h *Handler) notifyUnassigned(ctx context.Context, refType, id string, remo
 // Anlage im Bau, oder bei einem Lesefehler) nur die Art.
 func (h *Handler) recordNameFor(ctx context.Context, uid, refType, id string) string {
 	label := recordModules[refType].Label
-	var role string
-	if h.db == nil || h.db.QueryRow(ctx, `SELECT role::text FROM users WHERE id = $1::uuid`, uid).Scan(&role) != nil {
+	if h.db == nil {
 		return label
 	}
-	scope, err := h.deptScopeForErr(ctx, uid, h.limitRole(ctx, uid, role))
+	role, err := h.roleOf(ctx, uid)
+	if err != nil {
+		return label
+	}
+	scope, err := h.deptScopeForErr(ctx, uid, role)
 	if err != nil || !h.recordInScope(ctx, scope, refType, id) {
 		return label
 	}

@@ -95,7 +95,7 @@ type terminalPairCodeData struct {
 func (h *Handler) TerminalPairCodeWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
-	u, err := h.users.GetByID(ctx, id)
+	u, err := h.loadAccount(ctx, id)
 	if err != nil || u == nil {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
@@ -368,7 +368,7 @@ func (h *Handler) TerminalDeviceRevokeWeb(w http.ResponseWriter, r *http.Request
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
 	dev := chi.URLParam(r, "dev")
-	u, err := h.users.GetByID(ctx, id)
+	u, err := h.loadAccount(ctx, id)
 	if err != nil || u == nil {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
@@ -428,7 +428,7 @@ func (h *Handler) TerminalDeviceDeleteWeb(w http.ResponseWriter, r *http.Request
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
 	dev := chi.URLParam(r, "dev")
-	u, err := h.users.GetByID(ctx, id)
+	u, err := h.loadAccount(ctx, id)
 	if err != nil || u == nil {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return

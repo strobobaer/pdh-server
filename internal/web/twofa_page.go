@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/rbac"
+	"pdh/internal/core/totp"
 	"pdh/internal/core/users"
 )
 
@@ -38,27 +39,31 @@ type twoFactorAccount struct {
 
 type TwoFactorData struct {
 	BaseData
-	Active, CanEnrol, NeedPassword, SwitchOn  bool
-	ShowSwitch, MaySwitch, ShowAccounts       bool
-	CodesLeft, Without, Losing                int
-	QR                                        template.URL
-	Secret, Proof, Msg, Err                   string
-	Codes                                     []string
-	Accounts                                  []twoFactorAccount
+	Active, CanEnrol, NeedPassword, SwitchOn bool
+	ShowSwitch, MaySwitch, ShowAccounts      bool
+	AdminOnly                                bool
+	CodesLeft, Without, Losing               int
+	QR                                       template.URL
+	Secret, Proof, Msg, Err                  string
+	Codes                                    []string
+	Accounts                                 []twoFactorAccount
 }
 
 var twoFactorMsgs = map[string]string{
-	"aus":     "Zwei-Faktor ist für dein Konto abgeschaltet.",
-	"an":      "Die Regel ist eingeschaltet.",
-	"ab":      "Die Regel ist ausgeschaltet.",
-	"reset":   "Zwei-Faktor wurde zurückgesetzt. Die Person ist überall abgemeldet.",
+	"aus":      "Zwei-Faktor ist für dein Konto abgeschaltet.",
+	"an":       "Die Regel ist eingeschaltet.",
+	"ab":       "Die Regel ist ausgeschaltet.",
+	"reset":    "Zwei-Faktor wurde zurückgesetzt. Die Person ist überall abgemeldet.",
 	"kennwort": "Das Kennwort stimmt nicht.",
-	"code":    "Der Code stimmt nicht.",
-	"recht":   "Dafür fehlt dir das Recht.",
-	"selbst":  "Dafür musst du selbst mit Zwei-Faktor angemeldet sein.",
-	"letzter": "Du bist der einzige Administrator mit Zwei-Faktor. Solange die Regel eingeschaltet ist, bleibt er an.",
-	"sitzung": "In dieser Anmeldung geht das nicht. Bitte melde dich normal mit deinem Konto an.",
-	"fehler":  "Das hat nicht geklappt. Bitte erneut versuchen.",
+	"code":     "Der Code stimmt nicht.",
+	"recht":    "Dafür fehlt dir das Recht.",
+	"selbst":   "Dafür musst du selbst mit Zwei-Faktor angemeldet sein.",
+	"letzter":  "Du bist der einzige Administrator mit Zwei-Faktor. Solange die Regel eingeschaltet ist, bleibt er an.",
+	"sitzung":  "In dieser Anmeldung geht das nicht. Bitte melde dich normal mit deinem Konto an.",
+	"neu":      "Der gezeigte Schlüssel gilt nicht mehr. Bitte neu beginnen.",
+	"nachweis": "Dafür brauchst du dein Kennwort oder einen Code aus der App.",
+	"admin":    "Einschalten dürfen nur Administratoren.",
+	"fehler":   "Das hat nicht geklappt. Bitte erneut versuchen.",
 }
 
 // twoFactorActor: die Person mit einer eigenen Anmeldung im Browser (keine Terminal-, Geräte-, Kurz- oder
@@ -74,27 +79,29 @@ func (h *Handler) twoFactorActor(r *http.Request) (*users.User, sessionTok, bool
 	return u, s, ok
 }
 
+// ssoJustNow: eben erst über einen SSO-Anbieter angemeldet. Der Start aus Nextcloud ist kein frischer Nachweis.
 func ssoJustNow(s sessionTok) bool {
 	at := s.authAt
 	if at <= 0 {
 		at = s.iat
 	}
-	return s.sso != "" && time.Since(time.Unix(at, 0)) < ssoFresh
+	return s.sso != "" && s.sso != "nextcloud" && time.Since(time.Unix(at, 0)) < ssoFresh
 }
 
 // Nachweis „Kennwort eben eingegeben“ zwischen Einrichten und Bestätigen: ohne ihn zeigt keine Antwort den
 // Schlüssel (eine liegen gelassene Sitzung kommt so nie an ihn).
 func (h *Handler) enrolKey() []byte { return append(h.twoFAKey(), "/enrol"...) }
 
-func (h *Handler) enrolProof(uid string) string {
-	t, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "exp": time.Now().Add(twoFATTL).Unix()}).SignedString(h.enrolKey())
+func (h *Handler) enrolProof(uid, print string) string {
+	t, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "fp": print, "exp": time.Now().Add(twoFATTL).Unix()}).SignedString(h.enrolKey())
 	if err != nil {
 		return ""
 	}
 	return t
 }
 
-func (h *Handler) enrolProved(raw, uid string) bool {
+// enrolProved: Kennung des gezeigten Schlüssels aus dem Nachweis; "" = ungültig.
+func (h *Handler) enrolProved(raw, uid string) string {
 	t, err := jwt.Parse(raw, func(t *jwt.Token) (interface{}, error) {
 		if t.Method != jwt.SigningMethodHS256 {
 			return nil, jwt.ErrSignatureInvalid
@@ -102,11 +109,14 @@ func (h *Handler) enrolProved(raw, uid string) bool {
 		return h.enrolKey(), nil
 	})
 	if err != nil || !t.Valid {
-		return false
+		return ""
 	}
 	c, _ := t.Claims.(jwt.MapClaims)
-	sub, _ := c["sub"].(string)
-	return sub == uid
+	if sub, _ := c["sub"].(string); sub != uid {
+		return ""
+	}
+	fp, _ := c["fp"].(string)
+	return fp
 }
 
 // twoFactorProve: vor Änderungen am eigenen Faktor das Kennwort – oder eine eben erst geschehene SSO-Anmeldung.
@@ -117,6 +127,25 @@ func (h *Handler) twoFactorProve(r *http.Request, u *users.User, s sessionTok) b
 	}
 	pw := r.PostFormValue("password")
 	return pw != "" && h.checkCurrentPassword(r, u, pw).OK
+}
+
+// twoFactorFresh: frischer Nachweis vor Eingriffen für andere (Regel ausschalten, fremden Faktor zurücksetzen): Kennwort
+// oder Code aus der App, beides im Feld „proof“.
+func (h *Handler) twoFactorFresh(r *http.Request, u *users.User, s sessionTok) bool {
+	if ssoJustNow(s) {
+		return true
+	}
+	v := r.PostFormValue("proof")
+	if v == "" {
+		return false
+	}
+	if totp.Normalize(v) != "" {
+		if active, err := h.totpActive(r.Context(), u.ID); err == nil && active {
+			res, err := h.totpCheckAt(r, u.ID, v, "")
+			return err == nil && res.OK
+		}
+	}
+	return h.checkCurrentPassword(r, u, v).OK
 }
 
 func (h *Handler) twoFactorData(r *http.Request) (TwoFactorData, error) {
@@ -139,6 +168,7 @@ func (h *Handler) twoFactorData(r *http.Request) (TwoFactorData, error) {
 	}
 	d.ShowSwitch = h.hasPermEverywhere(r, permTwoFactorSwitch)
 	d.MaySwitch = d.ShowSwitch && own && active && tfaIsFull(ctx, u.ID)
+	d.AdminOnly = !d.SwitchOn && !h.actorIsAdmin(r) // einschalten nur Administratoren
 	d.ShowAccounts = h.hasPermEverywhere(r, permTwoFactorReset)
 	if !d.ShowSwitch && !d.ShowAccounts {
 		return d, nil
@@ -231,6 +261,7 @@ func loadStatTwoFactor(h *Handler, ctx context.Context, _ string, _ WidgetInstan
 
 // TwoFactorPage: GET /zwei-faktor.
 func (h *Handler) TwoFactorPage(w http.ResponseWriter, r *http.Request) {
+	tfaNoStore(w)
 	d, err := h.twoFactorData(r)
 	if err != nil {
 		componentLog("auth").Error().Err(err).Msg("zwei-faktor: seite")
@@ -249,7 +280,7 @@ func (h *Handler) twoFactorShow(w http.ResponseWriter, r *http.Request, set func
 		componentLog("auth").Error().Err(err).Msg("zwei-faktor: seite")
 	}
 	set(&d)
-	w.Header().Set("Cache-Control", "no-store")
+	tfaNoStore(w)
 	h.render(w, "two_factor", d)
 }
 
@@ -272,7 +303,7 @@ func (h *Handler) TwoFactorSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	h.twoFactorShow(w, r, func(d *TwoFactorData) {
 		d.QR, d.Secret = totpEnrolView(u, secret)
-		d.Proof = h.enrolProof(u.ID)
+		d.Proof = h.enrolProof(u.ID, totpPrint(secret))
 	})
 }
 
@@ -284,18 +315,23 @@ func (h *Handler) TwoFactorConfirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	proof := r.PostFormValue("proof")
-	if !h.enrolProved(proof, u.ID) {
+	print := h.enrolProved(proof, u.ID)
+	if print == "" {
 		twoFactorBack(w, r, "err", "kennwort")
 		return
 	}
-	res, err := h.totpCheck(r.Context(), u.ID, r.PostFormValue("code"), true)
+	res, err := h.totpCheckAt(r, u.ID, r.PostFormValue("code"), print)
+	if errors.Is(err, errTOTPOther) { // inzwischen anderswo neu begonnen
+		twoFactorBack(w, r, "err", "neu")
+		return
+	}
 	if err != nil {
 		componentLog("auth").Error().Err(err).Msg("zwei-faktor: bestätigen")
 		twoFactorBack(w, r, "err", "fehler")
 		return
 	}
 	if !res.OK {
-		secret, err := h.totpPending(r.Context(), u.ID, false)
+		secret, err := h.totpShown(r.Context(), u.ID, print)
 		if err != nil {
 			twoFactorBack(w, r, "err", "fehler")
 			return
@@ -308,6 +344,7 @@ func (h *Handler) TwoFactorConfirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	authLog(r, true, "zwei-faktor", u.Username, u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName), "eingerichtet")
+	h.ssoNotifyPerson(r.Context(), u.ID, twoFactorNoticeOn())
 	tfaFull(r.Context(), u.ID)
 	full := *u
 	full.Role = u.Role.Base()
@@ -318,7 +355,7 @@ func (h *Handler) TwoFactorConfirm(w http.ResponseWriter, r *http.Request) {
 
 // twoFactorNewSession: die laufende Anmeldung mit den neuen Angaben neu ausstellen (Ablauf bleibt).
 func (h *Handler) twoFactorNewSession(w http.ResponseWriter, r *http.Request, u *users.User, s sessionTok) {
-	fresh, err := h.users.GetByID(r.Context(), u.ID)
+	fresh, err := h.loadAccount(r.Context(), u.ID)
 	if err != nil || fresh == nil {
 		return
 	}
@@ -337,7 +374,7 @@ func (h *Handler) TwoFactorDisable(w http.ResponseWriter, r *http.Request) {
 		twoFactorBack(w, r, "err", "kennwort")
 		return
 	}
-	if res, err := h.totpCheck(r.Context(), u.ID, r.PostFormValue("code"), false); err != nil || !res.OK {
+	if res, err := h.totpCheckAt(r, u.ID, r.PostFormValue("code"), ""); err != nil || !res.OK {
 		twoFactorBack(w, r, "err", "code")
 		return
 	}
@@ -351,6 +388,7 @@ func (h *Handler) TwoFactorDisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	authLog(r, true, "zwei-faktor", u.Username, u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName), "abgeschaltet")
+	h.ssoNotifyPerson(r.Context(), u.ID, twoFactorNoticeOff())
 	// Alle anderen Anmeldungen sind beendet (ResetTwoFactor); diese läuft ohne zweiten Faktor weiter.
 	h.twoFactorForgetCaches(u.ID)
 	tfaLimit(r.Context(), u.ID)
@@ -359,7 +397,7 @@ func (h *Handler) TwoFactorDisable(w http.ResponseWriter, r *http.Request) {
 	if _, err := h.db.Exec(r.Context(), `UPDATE users SET tokens_valid_after = date_trunc('second', now()) WHERE id = $1::uuid`, u.ID); err != nil {
 		componentLog("auth").Error().Err(err).Msg("zwei-faktor: sitzung behalten")
 	}
-	if fresh, err := h.users.GetByID(r.Context(), u.ID); err == nil && fresh != nil {
+	if fresh, err := h.loadAccount(r.Context(), u.ID); err == nil && fresh != nil {
 		h.reissueSession(w, r, fresh, s)
 	}
 	twoFactorBack(w, r, "msg", "aus")
@@ -367,28 +405,32 @@ func (h *Handler) TwoFactorDisable(w http.ResponseWriter, r *http.Request) {
 
 // disableOwnTOTP: der letzte Administrator mit Zwei-Faktor behält ihn, solange die Regel an ist.
 func (h *Handler) disableOwnTOTP(ctx context.Context, uid string) error {
-	conn, err := h.db.Acquire(ctx)
+	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	defer conn.Release()
-	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, totpAdminLock); err != nil {
+	defer tx.Rollback(context.WithoutCancel(ctx))
+	// erst die Zeile der Person, dann die gemeinsame Sperre – dieselbe Reihenfolge wie im Auslöser von Migration 536
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1::uuid FOR NO KEY UPDATE`, uid); err != nil {
 		return err
 	}
-	defer func() {
-		_, _ = conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock($1)`, totpAdminLock)
-	}()
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, totpAdminLock); err != nil {
+		return err
+	}
 	var last bool
-	if err := conn.QueryRow(ctx, `SELECT COALESCE((SELECT value = 'on' FROM app_settings WHERE key = $2), false)
-		AND EXISTS (SELECT 1 FROM users WHERE id = $1::uuid AND role::text = 'admin' AND active)
+	if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT value = 'on' FROM app_settings WHERE key = $2), false)
+		AND EXISTS (SELECT 1 FROM users u WHERE u.id = $1::uuid AND pdh_totp_admin_counts(u))
 		AND NOT EXISTS (SELECT 1 FROM users u JOIN user_totp t ON t.user_id = u.id AND t.confirmed_at IS NOT NULL
-			WHERE u.role::text = 'admin' AND u.active AND u.id <> $1::uuid)`, uid, twoFactorSetting).Scan(&last); err != nil {
+			WHERE pdh_totp_admin_counts(u) AND u.id <> $1::uuid)`, uid, twoFactorSetting).Scan(&last); err != nil {
 		return err
 	}
 	if last {
 		return errLastTOTPAdmin
 	}
-	return ResetTwoFactor(ctx, conn, uid)
+	if err := resetTwoFactorTx(ctx, tx, uid); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // twoFactorForgetCaches: Zwischenspeicher, die Rechte oder Anmeldungen der Person halten.
@@ -408,7 +450,7 @@ func (h *Handler) TwoFactorCodes(w http.ResponseWriter, r *http.Request) {
 		twoFactorBack(w, r, "err", "kennwort")
 		return
 	}
-	if res, err := h.totpCheck(r.Context(), u.ID, r.PostFormValue("code"), false); err != nil || !res.OK {
+	if res, err := h.totpCheckAt(r, u.ID, r.PostFormValue("code"), ""); err != nil || !res.OK {
 		twoFactorBack(w, r, "err", "code")
 		return
 	}
@@ -426,7 +468,7 @@ func (h *Handler) TwoFactorCodes(w http.ResponseWriter, r *http.Request) {
 
 // TwoFactorSwitchSave: POST /zwei-faktor/schalter – nur wer selbst den zweiten Faktor hat und damit angemeldet ist.
 func (h *Handler) TwoFactorSwitchSave(w http.ResponseWriter, r *http.Request) {
-	u, _, own := h.twoFactorActor(r)
+	u, s, own := h.twoFactorActor(r)
 	if !h.hasPermEverywhere(r, permTwoFactorSwitch) {
 		twoFactorBack(w, r, "err", "recht")
 		return
@@ -438,7 +480,13 @@ func (h *Handler) TwoFactorSwitchSave(w http.ResponseWriter, r *http.Request) {
 	}
 	v, msg := "off", "ab"
 	if r.PostFormValue("on") == "1" {
-		v, msg = "on", "an"
+		if v, msg = "on", "an"; !h.actorIsAdmin(r) {
+			twoFactorBack(w, r, "err", "admin")
+			return
+		}
+	} else if !h.twoFactorFresh(r, u, s) {
+		twoFactorBack(w, r, "err", "nachweis")
+		return
 	}
 	if _, err := h.db.Exec(r.Context(), `INSERT INTO app_settings (key, value, updated_at) VALUES ($1, $2, now())
 		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, twoFactorSetting, v); err != nil {
@@ -458,9 +506,13 @@ func (h *Handler) TwoFactorResetUser(w http.ResponseWriter, r *http.Request) {
 		twoFactorBack(w, r, "err", "recht")
 		return
 	}
-	target, err := h.users.GetByID(r.Context(), id)
+	target, err := h.loadAccount(r.Context(), id)
 	if err != nil || target == nil || !h.mayManageAccount(r, id, string(target.Role)) {
 		twoFactorBack(w, r, "err", "recht")
+		return
+	}
+	if _, s, _ := h.twoFactorActor(r); !h.twoFactorFresh(r, actor, s) {
+		twoFactorBack(w, r, "err", "nachweis")
 		return
 	}
 	if err := ResetTwoFactor(r.Context(), h.db, id); err != nil {
@@ -471,5 +523,6 @@ func (h *Handler) TwoFactorResetUser(w http.ResponseWriter, r *http.Request) {
 	h.twoFactorForgetCaches(id)
 	authLog(r, true, "zwei-faktor", target.Username, target.ID, strings.TrimSpace(target.FirstName+" "+target.LastName),
 		"zurückgesetzt von "+actor.Username)
+	h.ssoNotifyPerson(r.Context(), id, twoFactorNoticeReset(ssoActorName(actor)))
 	twoFactorBack(w, r, "msg", "reset")
 }

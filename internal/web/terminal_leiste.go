@@ -223,7 +223,7 @@ func (h *Handler) vorgBarActor(ctx context.Context, c *vorgCtx, who string) (*us
 		if pe.ID != who {
 			continue
 		}
-		u, err := h.users.GetByID(ctx, who)
+		u, err := h.loadPerson(ctx, who)
 		if err != nil || u == nil || !u.Active || u.IsSystemUser {
 			return nil, http.StatusConflict, errors.New("Diese Person ist nicht mehr verfügbar.")
 		}

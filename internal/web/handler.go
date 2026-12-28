@@ -3626,15 +3626,15 @@ func (h *Handler) LoginPost(w http.ResponseWriter, r *http.Request) {
 	if h.mirrorLoginRefused(w, r, check, "passwort", r.FormValue("email")) {
 		return
 	}
+	if needCode || needEnrol { // vor dem Pflichtwechsel: ohne den zweiten Schritt vergibt niemand ein neues Kennwort
+		authLog(r, true, "passwort", r.FormValue("email"), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "zweiter faktor steht aus")
+		h.startSecondStep(w, r, user, loginNext(r.FormValue("next")), needEnrol, "")
+		return
+	}
 	if due, reason := h.passwordChangeDue(r, user); due {
 		// Pflichtwechsel: noch keine Sitzung, erst das neue Passwort (password_policy.go)
 		authLog(r, true, "passwort", r.FormValue("email"), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "passwortwechsel noetig: "+reason)
 		h.startPasswordChange(w, r, user, loginNext(r.FormValue("next")))
-		return
-	}
-	if needCode || needEnrol {
-		authLog(r, true, "passwort", r.FormValue("email"), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "zweiter faktor steht aus")
-		h.startSecondStep(w, r, user, loginNext(r.FormValue("next")), needEnrol)
 		return
 	}
 	token, err := h.issueBrowserSession(r, user, "pwd", out.Origin, false)
@@ -4018,12 +4018,11 @@ func (h *Handler) userByID(ctx context.Context, id string) (*users.User, error) 
 	var u *users.User
 	var err error
 	if h.userByIDFn != nil {
-		u, err = h.userByIDFn(ctx, id)
+		if u, err = h.userByIDFn(ctx, id); err == nil {
+			u = h.limitUser(ctx, u)
+		}
 	} else {
-		u, err = h.users.GetByID(ctx, id)
-	}
-	if err == nil {
-		u = h.limitUser(ctx, u) // ohne zweiten Faktor: nur die Stammabteilung (twofa.go)
+		u, err = h.loadPerson(ctx, id)
 	}
 	// Einsatzende einer Zeitarbeitskraft überschritten: wie ein gesperrtes Konto – die laufende Sitzung endet
 	// mit dem nächsten Aufruf, noch bevor der Tageslauf (external_users.go) das Konto stilllegt.
@@ -5228,7 +5227,7 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	currentUser, err := h.users.GetByID(ctx, userID)
+	currentUser, err := h.loadAccount(ctx, userID)
 	if err != nil {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
@@ -5441,7 +5440,7 @@ func (h *Handler) UserRoleWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	id := chi.URLParam(r, "id")
 	r.ParseForm()
-	u, err := h.users.GetByID(r.Context(), id)
+	u, err := h.loadAccount(r.Context(), id)
 	if err != nil {
 		http.Error(w, "nicht gefunden", 404)
 		return

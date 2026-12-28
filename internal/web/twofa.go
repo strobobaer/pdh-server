@@ -169,11 +169,12 @@ func (h *Handler) limitUser(ctx context.Context, u *users.User) *users.User {
 	return &c
 }
 
-// messengerRole: ein Messenger handelt nie mit zweitem Faktor.
-func (h *Handler) messengerRole(ctx context.Context, uid, role string) string {
+// messengerRole: ein Messenger handelt nie mit zweitem Faktor. Ab hier mit dem gelieferten Kontext weiterarbeiten: Auch
+// Funktionen, die nur die Benutzer-ID bekommen (scopeForUserID, roleOf), sind dann beschränkt.
+func (h *Handler) messengerRole(ctx context.Context, uid, role string) (context.Context, string) {
 	ctx, _ = withTFA(ctx)
 	tfaLimit(ctx, uid)
-	return h.limitRole(ctx, uid, role)
+	return ctx, h.limitRole(ctx, uid, role)
 }
 
 // jwtClaims: Claims eines gültigen, nicht zweckgebundenen Anmelde-Tokens (nil sonst).
@@ -201,6 +202,7 @@ func (h *Handler) tfaFromToken(ctx context.Context, raw string) {
 	claims := h.jwtClaims(raw)
 	sub, _ := claims["sub"].(string)
 	if sub == "" {
+		tfaLimit(ctx, h.boardTokenSub(raw)) // Fertigmelde-Token (Karte oder Auswahl): auch Wege, die die Person selbst laden
 		return
 	}
 	full, _ := claims[claimMFA].(bool)
@@ -220,6 +222,28 @@ func (h *Handler) tfaFromToken(ctx context.Context, raw string) {
 		m.full[sub] = true
 	}
 	m.Unlock()
+}
+
+// boardTokenSub: Person eines gültigen Fertigmelde-Tokens (scope board-complete), unabhängig vom Pfad; "" sonst.
+func (h *Handler) boardTokenSub(raw string) string {
+	if raw == "" || h.jwtSecret == "" {
+		return ""
+	}
+	token, err := jwt.Parse(raw, func(t *jwt.Token) (interface{}, error) {
+		if t.Method != jwt.SigningMethodHS256 {
+			return nil, jwt.ErrSignatureInvalid
+		}
+		return []byte(h.jwtSecret), nil
+	})
+	if err != nil || !token.Valid {
+		return ""
+	}
+	claims, _ := token.Claims.(jwt.MapClaims)
+	if claims["scope"] != boardCompleteScope {
+		return ""
+	}
+	sub, _ := claims["sub"].(string)
+	return sub
 }
 
 // TwoFactorMiddleware legt den Merker an (vor allen Toren, die Personen laden).

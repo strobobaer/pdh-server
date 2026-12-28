@@ -211,7 +211,7 @@ func (h *Handler) PKIIssueWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	switch req.Kind {
 	case "client":
-		u, err := h.users.GetByID(ctx, r.FormValue("user_id"))
+		u, err := h.loadAccount(ctx, r.FormValue("user_id"))
 		if err != nil || u == nil {
 			pkiBack(w, r, back, "", "", errors.New("Bitte eine Person auswählen"))
 			return

@@ -94,7 +94,7 @@ func (h *Handler) UserEndSessionsWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
 	}
-	target, err := h.users.GetByID(r.Context(), id)
+	target, err := h.loadAccount(r.Context(), id)
 	if err != nil || target == nil {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return

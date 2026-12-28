@@ -230,8 +230,8 @@ func (h *Handler) constructionNeedFor(ctx context.Context, infraID string, peopl
 		if !known || slices.Contains(direct, p) {
 			continue // keine Person, die Mitglied werden kann (der Weg prüft selbst), oder ohnehin beteiligt
 		}
-		var role string
-		if err := h.db.QueryRow(ctx, `SELECT role::text FROM users WHERE id = $1::uuid`, p).Scan(&role); err != nil {
+		role, err := h.roleOf(ctx, p)
+		if err != nil {
 			return need, err
 		}
 		may := constructionMayFor(p, func(perm string, depts []string) bool {
@@ -403,7 +403,7 @@ func (h *Handler) constructionAssignCheck(w http.ResponseWriter, r *http.Request
 		if uid == "" || h.users == nil {
 			return nil, false
 		}
-		if u, err = h.users.GetByID(ctx, uid); err != nil || u == nil {
+		if u, err = h.loadPerson(ctx, uid); err != nil || u == nil {
 			return nil, false
 		}
 		ctx = context.WithValue(ctx, "user", u) //nolint:staticcheck // Schlüssel wie getUser
