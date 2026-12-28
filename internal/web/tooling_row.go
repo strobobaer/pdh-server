@@ -19,10 +19,10 @@ import (
 
 const toolingRowMax = 100
 
-type toolingRow struct{ Engraved, Sharp, State, Place, Since, Err string }
+type toolingRow struct{ Engraved, Sharp, Run, State, Place, Since, Err string } // Run: bisherige Laufleistung
 
 func (x toolingRow) empty() bool {
-	return x.Engraved == "" && x.Place == "" && x.Since == "" && (x.Sharp == "" || x.Sharp == "0") && (x.State == "" || x.State == tooling.Stock)
+	return x.Engraved == "" && x.Place == "" && x.Since == "" && x.Run == "" && (x.Sharp == "" || x.Sharp == "0") && (x.State == "" || x.State == tooling.Stock)
 }
 
 type toolingRowData struct {
@@ -80,7 +80,7 @@ func toolingRowLines(f url.Values) []toolingRow {
 	}
 	var out []toolingRow
 	for i := range f["r_engraved"] {
-		out = append(out, toolingRow{Engraved: at("r_engraved", i), Sharp: at("r_sharp", i), State: at("r_state", i), Place: at("r_place", i), Since: at("r_since", i)})
+		out = append(out, toolingRow{Engraved: at("r_engraved", i), Sharp: at("r_sharp", i), Run: at("r_run", i), State: at("r_state", i), Place: at("r_place", i), Since: at("r_since", i)})
 	}
 	return out
 }
@@ -99,6 +99,9 @@ func toolingRowItems(head tooling.NewItem, lines []toolingRow, count int, lang s
 		sharp, err := toolingCount(x.Sharp, "Bisherige Schärfungen")
 		if sharp != nil {
 			n.StartSharpenings = *sharp
+		}
+		if err == nil {
+			n.StartValue, err = toolingPosNum(x.Run, "Bisherige Laufleistung")
 		}
 		switch {
 		case err != nil:

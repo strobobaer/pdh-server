@@ -21,6 +21,10 @@ type toolingKindRow struct {
 	ID, Name, SizeLabel, Max, Min string
 	Sharpenable, Active           bool
 	Sort, Items                   int
+	Units                         []toolingUnitRow // auswählbare Einheiten mit Intervall
+	Days, Resp, Group             string
+	Warn                          int
+	Task                          bool
 }
 
 type toolingReasonRow struct {
@@ -33,6 +37,9 @@ type toolingSettingsData struct {
 	BaseData
 	Kinds    []toolingKindRow
 	Reasons  []toolingReasonRow
+	Units    []toolingUnitRow
+	Users    []UserOption
+	Groups   []partnerOption
 	CanEdit  bool
 	Msg, Err string
 }
@@ -57,6 +64,7 @@ func (h *Handler) ToolingSettingsPage(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) toolingSettingsLoad(ctx context.Context, d *toolingSettingsData) error {
 	rows, err := h.db.Query(ctx, `SELECT k.id::text, k.name, k.sharpenable, k.max_sharpenings, k.min_size::float8, k.min_size_label, k.active, k.sort,
+			k.every_days, k.warn_percent, k.make_task, COALESCE(k.responsible_to::text, ''), COALESCE(k.responsible_group_id::text, ''),
 			(SELECT COUNT(*) FROM tooling_items i WHERE i.kind_id = k.id) FROM tooling_kinds k ORDER BY k.active DESC, k.sort, lower(k.name)`)
 	if err != nil {
 		return err
@@ -64,19 +72,29 @@ func (h *Handler) toolingSettingsLoad(ctx context.Context, d *toolingSettingsDat
 	defer rows.Close()
 	for rows.Next() {
 		var k toolingKindRow
-		var most *int
+		var most, days *int
 		var least *float64
-		if err := rows.Scan(&k.ID, &k.Name, &k.Sharpenable, &most, &least, &k.SizeLabel, &k.Active, &k.Sort, &k.Items); err != nil {
+		if err := rows.Scan(&k.ID, &k.Name, &k.Sharpenable, &most, &least, &k.SizeLabel, &k.Active, &k.Sort,
+			&days, &k.Warn, &k.Task, &k.Resp, &k.Group, &k.Items); err != nil {
 			return err
 		}
 		if k.Min = toolingNum(least); most != nil {
 			k.Max = strconv.Itoa(*most)
 		}
+		k.Days = toolingInt(days)
 		d.Kinds = append(d.Kinds, k)
 	}
 	if err := rows.Err(); err != nil {
 		return err
 	}
+	rows.Close()
+	if d.Units, err = h.toolingUnits(ctx); err != nil {
+		return err
+	}
+	if err := h.toolingKindUnits(ctx, d.Units, d.Kinds); err != nil {
+		return err
+	}
+	d.Users, d.Groups = h.userOptions(ctx), h.plannerGroupOptions(ctx)
 	rs, err := h.db.Query(ctx, `SELECT id::text, use, name, active, sort FROM tooling_reasons ORDER BY use, active DESC, sort, lower(name)`)
 	if err != nil {
 		return err
@@ -162,7 +180,13 @@ func (h *Handler) ToolingKindWeb(w http.ResponseWriter, r *http.Request) {
 	if f.Has("value") {
 		name, err := toolingListName(f.Get("value"))
 		if err == nil {
-			err = toolingListErr(h.db.QueryRow(ctx, `INSERT INTO tooling_kinds (name) VALUES ($1) RETURNING id::text`, name).Scan(&id))
+			err = h.toolingTx(ctx, nil, func(tx pgx.Tx) error {
+				if err := tx.QueryRow(ctx, `INSERT INTO tooling_kinds (name) VALUES ($1) RETURNING id::text`, name).Scan(&id); err != nil {
+					return toolingListErr(err)
+				}
+				_, err := tx.Exec(ctx, toolingFirstUnit, id)
+				return err
+			})
 		}
 		h.toolingListDone(w, r, id, name, "arten", err)
 		return
@@ -191,11 +215,23 @@ func (h *Handler) ToolingKindWeb(w http.ResponseWriter, r *http.Request) {
 		least = nil
 	}
 	sharp := f.Get("sharpenable") == "1"
+	var due toolingKindDue
+	if err == nil {
+		due, err = toolingKindDueForm(f)
+	}
+	units := f.Has("einheiten") // ohne diesen Teil des Formulars bleiben Einheiten und Intervalle, wie sie sind
 	if err == nil {
 		err = h.toolingTx(ctx, nil, func(tx pgx.Tx) error {
 			if id == "" {
-				return toolingListErr(tx.QueryRow(ctx, `INSERT INTO tooling_kinds (name, sharpenable, max_sharpenings, min_size, min_size_label, sort)
-					VALUES ($1, $2, $3, $4, $5, $6) RETURNING id::text`, name, sharp, most, least, label, order).Scan(&id))
+				if err := tx.QueryRow(ctx, `INSERT INTO tooling_kinds (name, sharpenable, max_sharpenings, min_size, min_size_label, sort)
+					VALUES ($1, $2, $3, $4, $5, $6) RETURNING id::text`, name, sharp, most, least, label, order).Scan(&id); err != nil {
+					return toolingListErr(err)
+				}
+				if units {
+					return due.save(ctx, tx, id)
+				}
+				_, err := tx.Exec(ctx, toolingFirstUnit, id)
+				return err
 			}
 			if !sharp { // sonst hingen Werkzeuge in einem Zustand fest, den es bei der Art nicht mehr gibt
 				var waiting bool
@@ -213,6 +249,9 @@ func (h *Handler) ToolingKindWeb(w http.ResponseWriter, r *http.Request) {
 				active = $8, updated_at = NOW() WHERE id = $1::uuid`, id, name, sharp, most, least, label, order, f.Get("active") == "1")
 			if err == nil && tag.RowsAffected() == 0 {
 				return errors.New("Diese Art gibt es nicht mehr.")
+			}
+			if err == nil && units {
+				return due.save(ctx, tx, id)
 			}
 			return toolingListErr(err)
 		})

@@ -6,7 +6,8 @@
   {{template "tooling-msgs" .}}
   <div class="card"><dl class="tl-facts">
     <div><dt>{{t "Eingebaut"}}</dt><dd>{{if .P.ItemID}}<a href="/werkzeuge/{{.P.ItemID}}">{{.P.Item}} · {{.P.ItemName}}</a>{{else if .P.UseID}}{{.P.ItemName}}{{else}}{{t "leer"}}{{end}}</dd></div>
-    {{if .P.UseID}}<div><dt>{{t "Eingebaut seit"}}</dt><dd>{{.P.SinceText}}</dd></div>{{end}}
+    {{if .P.UseID}}<div><dt>{{t "Eingebaut seit"}}</dt><dd>{{.P.SinceText}}</dd></div>
+    <div><dt>{{t "Laufleistung seit dem Schärfen"}}</dt><dd>{{with .P.Due.Label}}<span class="badge {{$.P.Due.Class}}">{{t .}}</span>{{end}}{{range .P.Due.Units}}{{with .Text}}<div>{{.}}</div>{{end}}{{end}}{{with .P.Due.DueOn}}<div>{{.}}</div>{{end}}{{if not .P.Due.Text}}{{t "nicht eingetragen"}}{{end}}</dd></div>{{end}}
     <div><dt>{{t "Zuständig"}}</dt><dd>{{or .P.Responsible "–"}}</dd></div>
     <div><dt>{{t "Wechsel gesamt"}}</dt><dd>{{.Planned}} {{t "planmäßig"}} · {{.Unplanned}} {{t "außerplanmäßig"}}</dd></div>
     <div><dt>{{t "Anlage"}}</dt><dd><a href="/infrastructure/{{.P.InfraID}}?tab=werkzeuge">{{t "Zur Anlage"}}</a></dd></div>
@@ -17,6 +18,9 @@
   {{if .CanEdit}}<form method="post" action="{{.P.URL}}" class="card" data-band-save>
     <div class="card-title"><span><i class="ti ti-edit" aria-hidden="true"></i> {{t "Stammdaten"}}</span></div>
     {{template "tooling-place-form" (dict "D" . "InfraLabel" .InfraLabel "Fixed" .P.Used "CanAddKind" false)}}
+    {{if .Sources}}<fieldset style="border:0;padding:0;margin:var(--sp-3) 0 0"><legend style="font-weight:600">{{t "Zähler der Anlage (nur als Vorschlag beim Ausbau)"}}</legend>
+      {{if .Meters}}<div class="tl-form" style="margin-top:var(--sp-2)">{{$m := .Meters}}{{range .Sources}}{{$v := .FieldID}}<label class="tl-f"><span>{{.Name}} ({{.Short}})</span><select class="form-input" name="src_{{.UnitID}}"><option value="">{{t "– kein Zähler, von Hand –"}}</option>{{range $m}}<option value="{{.Value}}"{{if eq .Value $v}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>{{end}}</div>
+      {{else}}<p class="rec-sub" style="margin:0">{{t "Diese Anlage hat keinen Zähler. Die Laufleistung wird beim Ausbau von Hand eingetragen."}}</p>{{end}}</fieldset>{{end}}
     <label class="tl-btns" style="margin-top:var(--sp-3)"><select name="active" class="form-input" style="width:auto" aria-label="{{t "Zustand"}}"><option value="1">{{t "in Betrieb"}}</option><option value="0"{{if eq (.F.Get "active") "0"}} selected{{end}}>{{t "stillgelegt"}}</option></select>
       <span class="rec-sub">{{t "Stilllegen geht nur, wenn die Einsatzstelle leer ist."}}</span></label>
     <div class="tl-btns" style="margin-top:var(--sp-3)"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Speichern"}}</button></div>

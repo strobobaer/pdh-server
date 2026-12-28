@@ -233,6 +233,11 @@ func toolingChangeInput(f url.Values, uid string) (tooling.ChangeInput, error) {
 		in.In = ""
 	}
 	var err error
+	if in.ExpectUse != "" {
+		if in.Values, err = toolingValues(f, false); err != nil {
+			return in, err
+		}
+	}
 	in.At, err = toolingWhen(f.Get("at"), f.Get("at0"))
 	return in, err
 }

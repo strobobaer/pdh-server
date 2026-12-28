@@ -13,6 +13,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"pdh/internal/core/tooling"
 )
 
 // Werkzeugarchiv: Einsatzstellen (/werkzeuge/stellen) und der Reiter „Werkzeuge“ an der Anlage. Eine Einsatzstelle
@@ -28,6 +30,7 @@ type toolingPlaceRow struct {
 	Since                                  *time.Time
 	Days                                   int
 	CanChange                              bool
+	Due                                    toolingDue // Laufleistung und Frist des eingebauten Werkzeugs
 }
 
 func (p toolingPlaceRow) URL() string       { return toolingPlacesURL + "/" + p.ID }
@@ -83,12 +86,40 @@ func (h *Handler) toolingPlaceRows(ctx context.Context, places toolingPlaces, se
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	rows.Close()
+	if err := h.toolingPlaceDues(ctx, places.lang, out); err != nil {
+		return nil, err
+	}
 	order := map[string]int{} // Reihenfolge der Anlagen wie im Baum
 	for i, n := range places.infra {
 		order[n.ID] = i
 	}
 	sort.SliceStable(out, func(a, b int) bool { return order[out[a].InfraID] < order[out[b].InfraID] })
 	return out, nil
+}
+
+// toolingByDue: fällige zuerst, dann nach Ausschöpfung des Intervalls; ohne Intervall am Ende.
+func toolingByDue(list []toolingPlaceRow) {
+	rank := func(d toolingDue) int {
+		switch {
+		case d.Level == tooling.LevelDue:
+			return 0
+		case d.Level == tooling.LevelSoon:
+			return 1
+		case d.Missing:
+			return 2
+		case d.Limits:
+			return 3
+		}
+		return 4
+	}
+	sort.SliceStable(list, func(a, b int) bool {
+		x, y := list[a].Due, list[b].Due
+		if rx, ry := rank(x), rank(y); rx != ry {
+			return rx < ry
+		}
+		return x.Percent > y.Percent
+	})
 }
 
 // toolingFreePlaces: leere, aktive Einsatzstellen, an denen die Person einbauen darf.
@@ -125,7 +156,7 @@ type toolingPlacesData struct {
 	Rows              []toolingPlaceRow
 	Kinds             []partnerOption
 	Infra, InfraLabel string
-	Kind, State       string // State: "" aktiv, leer, alle
+	Kind, State, By   string // State: "" aktiv, leer, faellig, alle; By: "" nach Anlage, faellig
 	F                 url.Values
 	FormInfraLabel    string
 	ShowNew, CanEdit  bool
@@ -149,7 +180,7 @@ func (h *Handler) toolingPlacesRender(w http.ResponseWriter, r *http.Request, fo
 	}
 	ctx, q := r.Context(), r.URL.Query()
 	d := toolingPlacesData{BaseData: h.baseData(r, "tooling-places", "Einsatzstellen", tr(lang, "Werkzeuge")), Infra: q.Get("anlage"), Kind: q.Get("art"),
-		State: q.Get("zustand"), F: form, ShowNew: form != nil || q.Get("neu") == "1", CanEdit: h.hasPerm(r, permToolingEdit), Msg: q.Get("msg"), Err: msg}
+		State: q.Get("zustand"), By: q.Get("nach"), F: form, ShowNew: form != nil || q.Get("neu") == "1", CanEdit: h.hasPerm(r, permToolingEdit), Msg: q.Get("msg"), Err: msg}
 	all, places, err := h.toolingAll(r)
 	var list []toolingPlaceRow
 	if err == nil {
@@ -167,20 +198,24 @@ func (h *Handler) toolingPlacesRender(w http.ResponseWriter, r *http.Request, fo
 	}
 	can := h.toolingInfraCheck(r, permToolingChange)
 	for _, p := range list {
-		if (under != nil && !under[p.InfraID]) || (d.Kind != "" && p.KindID != d.Kind) || (!p.Active && d.State != "alle") || (d.State == "leer" && p.UseID != "") {
+		if (under != nil && !under[p.InfraID]) || (d.Kind != "" && p.KindID != d.Kind) || (!p.Active && d.State != "alle") || (d.State == "leer" && p.UseID != "") ||
+			(d.State == "faellig" && !p.Due.Open()) {
 			continue
 		}
 		p.CanChange = can(p.InfraID)
 		d.Rows = append(d.Rows, p)
 	}
+	if d.By == "faellig" || d.State == "faellig" {
+		toolingByDue(d.Rows)
+	}
 	if q.Get("export") == "csv" {
 		l := func(s string) string { return tr(lang, s) }
 		rows := make([][]string, 0, len(d.Rows))
 		for _, p := range d.Rows {
-			rows = append(rows, []string{p.Infra, p.Name, p.Kind, p.Item, p.ItemName, p.SinceText(), p.Responsible()})
+			rows = append(rows, []string{p.Infra, p.Name, p.Kind, p.Item, p.ItemName, p.SinceText(), p.Due.Text(), l(p.Due.Label()), p.Responsible()})
 		}
 		writeListCSV(w, "einsatzstellen_"+listToday().Format("2006-01-02")+".csv",
-			[]string{l("Anlage"), l("Einsatzstelle"), l("Art"), l("Nummer"), l("Werkzeug"), l("Eingebaut seit"), l("Zuständig")}, rows)
+			[]string{l("Anlage"), l("Einsatzstelle"), l("Art"), l("Nummer"), l("Werkzeug"), l("Eingebaut seit"), l("Laufleistung"), l("Fälligkeit"), l("Zuständig")}, rows)
 		return
 	}
 	d.Kinds = h.simpleOptions(ctx, `SELECT id::text, name FROM tooling_kinds WHERE active ORDER BY sort, lower(name)`)
@@ -281,6 +316,8 @@ type toolingPlaceData struct {
 	Kinds              []partnerOption
 	Users              []UserOption
 	Groups             []partnerOption
+	Sources            []toolingSource // Zähler der Anlage je Einheit
+	Meters             []partnerOption
 	CanEdit            bool
 	Msg, Err           string
 }
@@ -333,6 +370,14 @@ func (h *Handler) toolingPlaceRender(w http.ResponseWriter, r *http.Request, for
 	if d.CanEdit {
 		d.Kinds = h.simpleOptions(ctx, `SELECT id::text, name FROM tooling_kinds WHERE active OR id = $1::uuid ORDER BY sort, lower(name)`, p.KindID)
 		d.Users, d.Groups = h.userOptions(ctx), h.plannerGroupOptions(ctx)
+		if d.Sources, d.Meters, err = h.toolingSources(ctx, id, p.KindID, p.InfraID); err != nil {
+			componentLog("werkzeuge").Error().Err(err).Msg("zähler der anlage laden")
+		}
+		for i, s := range d.Sources { // nach einem Fehler: die Eingabe stehen lassen
+			if form != nil && form.Has("src_"+s.UnitID) {
+				d.Sources[i].FieldID = form.Get("src_" + s.UnitID)
+			}
+		}
 	}
 	b := &d.BaseData
 	label := h.workPermLabels(r)
@@ -349,7 +394,7 @@ func (h *Handler) toolingUsesShown(r *http.Request, uses []toolingUseRow, seen m
 	for i := range uses {
 		u := &uses[i]
 		if u.ItemID != "" && !seen[u.ItemID] {
-			u.ItemID, u.Item, u.ItemName, u.Note = "", "", tr(lang, "Werkzeug einer anderen Abteilung"), ""
+			u.ItemID, u.Item, u.ItemName, u.Note, u.Values = "", "", tr(lang, "Werkzeug einer anderen Abteilung"), "", nil
 		}
 		if u.FaultID != "" && !h.canViewRec(r, "fault", u.FaultID) {
 			u.FaultID, u.Fault = "", ""
@@ -411,7 +456,14 @@ func (h *Handler) ToolingPlaceSaveWeb(w http.ResponseWriter, r *http.Request) {
 			_, err := tx.Exec(ctx, `UPDATE tooling_places SET infrastructure_id = $2::uuid, name = $3, kind_id = $4::uuid, responsible_to = NULLIF($5, '')::uuid,
 					responsible_group_id = NULLIF($6, '')::uuid, notes = $7, sort = $8, active = $9, updated_at = NOW(), updated_by = $10::uuid WHERE id = $1::uuid`,
 				id, in.Infra, in.Name, in.Kind, in.Resp, in.Group, in.Notes, in.Sort, in.Active, getUser(r).ID)
-			return toolingPlaceErr(err)
+			if err != nil {
+				return toolingPlaceErr(err)
+			}
+			if in.Infra != oldInfra || in.Kind != oldKind { // die Zähler gehörten zur bisherigen Anlage und Art
+				_, err := tx.Exec(ctx, toolingDropSources, id)
+				return err
+			}
+			return h.toolingSaveSources(ctx, tx, id, in.Kind, in.Infra, r.PostForm)
 		})
 	}
 	if err != nil {

@@ -50,6 +50,8 @@
       sum.textContent = '';
       var rows = [];
       if (form.querySelector('[name=ziel]')) rows.push([pdhT('Raus'), join(text('warum'), text('reason_id'), text('ziel'), text('retire_reason_id'))]);
+      var run = all('[data-tl-unit]', form).filter(function (x) { return x.value; });
+      if (run.length) rows.push([pdhT('Laufleistung'), run.map(function (x) { return x.value + ' ' + x.getAttribute('data-tl-unit'); }).join(', ')]);
       rows.push([pdhT('Rein'), text('nichts') || text('rein') || '–']);
       rows.push([pdhT('Wann'), text('at')]);
       if (text('note')) rows.push([pdhT('Bemerkung'), text('note')]);
@@ -138,11 +140,13 @@
   document.addEventListener('input', function (e) { if (e.target.matches('[data-tl-filter]')) filter(e.target); });
   document.addEventListener('click', function (e) {
     var add = e.target.closest('[data-tl-add-row]'), fault = e.target.closest('[data-tl-fault]');
+    var take = e.target.closest('[data-tl-take]'); // Vorschlag übernehmen – nie von selbst
+    if (take) document.getElementById(take.getAttribute('data-tl-take')).value = take.getAttribute('data-value');
     if (add) addRow(document.querySelector('[data-tl-rows]'));
     if (fault) window.pdhCreate('fault', { infra_id: fault.dataset.infra, infra_label: fault.dataset.label });
   });
 
-  all('[data-tl-filter],[data-tl-add-row],[data-tl-all]').forEach(function (el) { el.hidden = false; });
+  all('[data-tl-filter],[data-tl-add-row],[data-tl-all],[data-tl-take]').forEach(function (el) { el.hidden = false; });
   if (typeof window.pdhCreate === 'function') all('[data-tl-fault]').forEach(function (el) { el.hidden = false; });
   switches();
   all('[data-tl-wizard]').forEach(function (f) { none(f); wizard(f); });

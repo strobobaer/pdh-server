@@ -25,7 +25,7 @@
   <input type="hidden" name="stelle" value="{{.P.ID}}"><input type="hidden" name="einsatz" value="{{.P.UseID}}">
   <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="at0" value="{{.Now}}">
   <div><b>{{.P.Infra}} · {{.P.Name}}</b> <a class="rec-sub" href="/werkzeuge/wechsel">{{t "andere Einsatzstelle"}}</a>
-    <div>{{if $out}}{{t "Im Einsatz"}}: {{with .P.Item}}{{.}} · {{end}}{{.P.ItemName}} · {{t "seit"}} {{.P.SinceText}}{{else}}{{t "Die Einsatzstelle ist leer."}}{{end}}</div></div>
+    <div>{{if $out}}{{t "Im Einsatz"}}: {{with .P.Item}}{{.}} · {{end}}{{.P.ItemName}} · {{t "seit"}} {{.P.SinceText}}{{if .P.Due.Open}} · {{template "tooling-due" .P.Due}}{{end}}{{else}}{{t "Die Einsatzstelle ist leer."}}{{end}}</div></div>
   <ol class="tl-steps" data-tl-steps hidden></ol>
   {{if $out}}<section class="tl-step" data-tl-step="{{t "Raus"}}"><h3>{{t "Raus"}}</h3>
     <fieldset class="tl-choice"><legend>{{t "Warum?"}}</legend>
@@ -47,7 +47,11 @@
     </div>
     {{with .Out}}<div class="tl-btns"><label class="btn btn-small" style="cursor:pointer"><i class="ti ti-camera" aria-hidden="true"></i> {{t "Foto zum Werkzeug"}}<input type="file" accept="image/*" capture="environment" style="display:none" onchange="uploadFiles(this,'tooling','{{.ID}}')" data-max-total-mb="60"></label>
       <div data-attach-ref="tooling:{{.ID}}" style="display:flex;flex-wrap:wrap;gap:var(--sp-2)"></div></div>{{end}}
-  </section>{{end}}
+  </section>
+  {{if .P.Due.Units}}<section class="tl-step" data-tl-step="{{t "Laufleistung"}}"><h3>{{t "Laufleistung"}}</h3>
+    <p class="rec-sub">{{t "Wie viel ist das ausgebaute Werkzeug in diesem Einsatz gelaufen? Leer lassen, wenn du es nicht weißt – es wird nichts geschätzt."}}</p>
+    {{template "tooling-values" (dict "Units" .P.Due.Units "F" $f)}}
+  </section>{{end}}{{end}}
   <section class="tl-step" data-tl-step="{{t "Rein"}}"><h3>{{t "Rein"}}</h3>
     {{if .Stock}}<input class="form-input" type="search" data-tl-filter placeholder="{{t "Nummer oder Gravur eingeben"}}" aria-label="{{t "Nummer oder Gravur eingeben"}}" autocomplete="off" hidden>
     <div class="tl-pick" data-tl-list>{{$v := $f.Get "rein"}}{{range .Stock}}<label data-tl-find="{{.Number}} {{.Engraved}} {{.Name}} {{.Model}}"><input type="radio" name="rein" value="{{.ID}}" data-tl-label="{{.Number}} · {{.Name}}"{{if eq .ID $v}} checked{{end}}><span><b>{{.Number}}{{with .Engraved}} ({{.}}){{end}}</b> {{.Name}}<small>{{.Dims}}{{if and .Dims .StoragePath}} · {{end}}{{.StoragePath}}</small>{{if .AtLimit}}<small class="tl-err">{{t "Schärfgrenze erreicht"}}</small>{{end}}</span></label>{{end}}</div>
@@ -74,7 +78,8 @@
   <dl class="tl-facts">
     <div><dt>{{t "Jetzt eingebaut"}}</dt><dd>{{with .InItem}}<a href="{{.URL}}">{{.Number}} · {{.Name}}</a>{{else}}{{t "nichts"}}{{end}}</dd></div>
     {{with .Removed}}<div><dt>{{t "Ausgebaut"}}</dt><dd><a href="/werkzeuge/{{.ItemID}}">{{.Item}} · {{.ItemName}}</a> <span class="badge {{$.OutClass}}">{{t $.OutState}}</span></dd></div>
-    <div><dt>{{t "Im Einsatz gewesen"}}</dt><dd>{{.Start}} – {{.End}} ({{.Days}} {{t "Tage"}})</dd></div>{{end}}
+    <div><dt>{{t "Im Einsatz gewesen"}}</dt><dd>{{.Start}} – {{.End}} ({{.Days}} {{t "Tage"}})</dd></div>
+    <div><dt>{{t "Laufleistung"}}</dt><dd>{{range .Values}}<div>{{.Text}}{{with .Note}} <small class="rec-sub">{{.}}</small>{{end}}</div>{{else}}{{t "nicht eingetragen"}}{{end}}</dd></div>{{end}}
   </dl>
   <div class="tl-btns"><a class="btn btn-primary" href="/werkzeuge/wechsel"><i class="ti ti-replace" aria-hidden="true"></i> {{t "Nächster Wechsel"}}</a>
     <a class="btn" href="{{.P.URL}}">{{t "Zur Einsatzstelle"}}</a>

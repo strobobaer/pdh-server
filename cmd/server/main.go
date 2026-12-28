@@ -411,6 +411,7 @@ func main() {
 		webHandler.StartMailIn(context.Background())
 		webHandler.StartLegalUpdates(context.Background())
 		webHandler.StartObligationReminders(context.Background())
+		webHandler.StartToolingAlerts(context.Background()) // fällige Werkzeugwechsel: Meldungen und Aufgaben (tooling_job.go)
 		webHandler.StartGaugeTasks(context.Background()) // Kalibrier-Aufgaben der Messmittel (gauges_job.go)
 		webHandler.StartDirectoryWatch(context.Background()) // Lebenszeichen von domainctl: Warnung, Ticket, Ende (nur gekoppelt)
 		webHandler.StartBMExpiry(context.Background())   // nicht abgeholte Reservierungen der Ausgabestellen verfallen lassen (bm_kiosk.go)

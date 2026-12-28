@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,7 +27,9 @@ import (
 //	tooling_places.go    Einsatzstellen, Reiter an der Anlage
 //	tooling_change.go    Assistent „Werkzeugwechsel“
 //	tooling_sharpen.go   Schärfen: wartende Werkzeuge, „geschärft zurück“, Vorschläge
-//	tooling_settings.go  Arten und Gründe
+//	tooling_settings.go  Arten, Einheiten und Gründe
+//	tooling_usage.go     Laufleistung, Intervalle, Zähler der Anlage (Paket 2)
+//	tooling_job.go       Meldungen und Aufgaben zu fälligen Wechseln
 //	tooling_widgets.go   Startseite des Bereichs, Widgets, Strg+K
 //
 // Die Abteilung eines Werkzeugs liefert die Sicht tooling_department (Migration 548). Eine Einsatzstelle gehört zu
@@ -85,6 +88,7 @@ type toolingItem struct {
 	StorageID, DepartmentID, Department             string
 	LastInfraID, Status                             string
 	StartSharpenings, SharpenCount                  int
+	DaysOwn, DaysEff                                *int // Wechsel nach Tagen: eigenes und geltendes Intervall
 	MaxOwn, MaxEff                                  *int
 	MinOwn, MinEff, LastSize, Price                 *float64
 	PurchasedOn, SharpSince                         *time.Time
@@ -142,7 +146,8 @@ const toolingSelect = `SELECT i.id::text, i.number, i.engraved_no, i.name, i.kin
 		COALESCE(i.max_sharpenings, k.max_sharpenings), i.min_size::float8, COALESCE(i.min_size, k.min_size)::float8, i.last_size::float8,
 		i.price::float8, i.purchased_on, i.sharp_since, COALESCE(r.name, ''), i.proposed_note,
 		COALESCE(TRIM(pu.first_name || ' ' || pu.last_name), ''), i.proposed_at,
-		COALESCE(u.id::text, ''), COALESCE(p.id::text, ''), COALESCE(p.name, ''), COALESCE(u.infrastructure_id::text, ''), u.started_at, i.updated_at
+		COALESCE(u.id::text, ''), COALESCE(p.id::text, ''), COALESCE(p.name, ''), COALESCE(u.infrastructure_id::text, ''), u.started_at, i.updated_at,
+		i.every_days, COALESCE(i.every_days, k.every_days)
 	FROM tooling_items i
 	JOIN tooling_kinds k ON k.id = i.kind_id
 	LEFT JOIN business_partners m ON m.id = i.manufacturer_id
@@ -162,7 +167,7 @@ func scanTooling(row pgx.Row) (toolingItem, error) {
 		&t.MaxEff, &t.MinOwn, &t.MinEff, &t.LastSize,
 		&t.Price, &t.PurchasedOn, &t.SharpSince, &t.PropReason, &t.PropNote,
 		&t.PropBy, &t.PropAt,
-		&t.UseID, &t.PlaceID, &t.PlaceName, &t.InfraID, &t.Since, &t.UpdatedAt)
+		&t.UseID, &t.PlaceID, &t.PlaceName, &t.InfraID, &t.Since, &t.UpdatedAt, &t.DaysOwn, &t.DaysEff)
 	return t, err
 }
 
@@ -662,10 +667,19 @@ func toolingWhen(v, preset string) (time.Time, error) {
 	return time.Time{}, errors.New("Der Zeitpunkt ist ungültig.")
 }
 
+var toolingThousands = regexp.MustCompile(`^[0-9]{1,3}(\.[0-9]{3})+$`)
+
 // toolingPosNum: leer = nil; sonst eine Zahl ≥ 0.
 func toolingPosNum(v, label string) (*float64, error) {
 	if strings.TrimSpace(v) == "" {
 		return nil, nil
+	}
+	// „1.500“ kann 1500 oder 1,5 heißen: nachfragen statt still tausendfach falsch buchen; mit Komma ist der Punkt eindeutig
+	switch v = strings.TrimSpace(v); {
+	case toolingThousands.MatchString(v):
+		return nil, fmt.Errorf("„%s“: Bitte ohne Tausenderpunkt schreiben, also %s.", label, strings.ReplaceAll(v, ".", ""))
+	case strings.Contains(v, ",") && toolingThousands.MatchString(v[:strings.Index(v, ",")]):
+		v = strings.ReplaceAll(v, ".", "")
 	}
 	n, err := parseDecimal(v)
 	if err != nil || n < 0 || n > 1e8 || n != n {
@@ -740,6 +754,9 @@ func (h *Handler) toolingRoutes(r chi.Router) {
 	r.Post("/werkzeuge/arten/{id}", h.ToolingKindWeb)
 	r.Post("/werkzeuge/gruende", h.ToolingReasonWeb)
 	r.Post("/werkzeuge/gruende/{id}", h.ToolingReasonWeb)
+	r.Post("/werkzeuge/einheiten", h.ToolingUnitWeb)
+	r.Post("/werkzeuge/einheiten/{id}", h.ToolingUnitWeb)
+	r.Post("/werkzeuge/einsaetze/{id}/werte", h.ToolingValuesWeb)
 	r.Get("/werkzeuge/{id}", h.ToolingPage)
 	r.Post("/werkzeuge/{id}/edit", h.ToolingEditWeb)
 	r.Post("/werkzeuge/{id}/delete", h.ToolingDeleteWeb)

@@ -7,6 +7,7 @@
     <h2 class="wt-dtitle">{{.T.Number}}{{with .T.Engraved}} ({{.}}){{end}} · {{.T.Name}}</h2>
     <span class="badge {{.T.StateClass}}">{{t .T.StateLabel}}</span>
     {{if .T.AtLimit}}<span class="badge b-red">{{t "Schärfgrenze erreicht"}}</span>{{end}}
+    {{with .Due.Label}}<span class="badge {{$.Due.Class}}">{{t .}}</span>{{end}}
     {{if .Can.Admin}}<form method="post" action="{{.T.URL}}/delete" style="margin-left:auto" data-band-action data-pdh-confirm="{{t "Werkzeug endgültig löschen? Das geht nur ohne Einsatz und ohne Schärfung."}}"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
   </div>{{end}}
   {{template "tooling-msgs" .}}
@@ -31,13 +32,24 @@
       {{template "tooling-more" .}}
       <label class="tl-f"><span>{{if .T.SizeLabel}}{{.T.SizeLabel}}{{else}}{{t "Jetziges Maß"}}{{end}}</span><input class="form-input" name="last_size" value="{{.F.Get "last_size"}}" inputmode="decimal" maxlength="12"></label>
       <label class="tl-f"><span>{{t "Bisherige Schärfungen (vor dem PDH)"}}</span><input class="form-input" name="start_sharpenings" value="{{.F.Get "start_sharpenings"}}" inputmode="numeric" maxlength="5"></label>
+      <fieldset class="tl-form tl-wide" style="border:0;padding:0;margin:0"><legend style="font-weight:600">{{t "Wechsel und Laufleistung"}}</legend>
+        {{range .Units}}<label class="tl-f"><span>{{t "Wechsel nach"}} ({{.Short}})</span><input class="form-input" name="every_{{.UnitID}}" value="{{$.F.Get (printf "every_%s" .UnitID)}}" inputmode="decimal" maxlength="14" placeholder="{{t "leer = Vorgabe der Art"}}"></label>
+        <label class="tl-f"><span>{{t "Bisherige Laufleistung vor dem PDH"}} ({{.Short}})</span><input class="form-input" name="start_{{.UnitID}}" value="{{$.F.Get (printf "start_%s" .UnitID)}}" inputmode="decimal" maxlength="14"></label>{{end}}
+        <label class="tl-f"><span>{{t "Wechsel nach Tagen"}}</span><input class="form-input" name="every_days" value="{{.F.Get "every_days"}}" inputmode="numeric" maxlength="5" placeholder="{{t "leer = Vorgabe der Art"}}"></label></fieldset>
       <label class="tl-f tl-wide"><span>{{t "Notiz"}}</span><textarea class="form-input" name="notes" rows="3" maxlength="4000">{{.F.Get "notes"}}</textarea></label>
       <div class="tl-wide tl-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Speichern"}}</button></div>
     </form>
     <div class="card" style="margin-top:var(--sp-3)">{{template "record-fields-slot" (dict "Module" "tooling" "ID" $id)}}</div>
   {{else if eq .Tab "uses"}}
     <p class="rec-sub">{{t "Wechsel gesamt"}}: <b>{{.Planned}}</b> {{t "planmäßig"}} · <b>{{.Unplanned}}</b> {{t "außerplanmäßig"}}</p>
-    {{template "tooling-uses" (dict "Uses" .Uses "Place" true)}}
+    {{with .Note}}<form id="werte" method="post" action="/werkzeuge/einsaetze/{{.ID}}/werte" class="card" data-band-save style="margin-bottom:var(--sp-3)">
+      <div class="card-title"><span>{{if .Open}}{{t "Zwischenstand eintragen"}}{{else}}{{t "Laufleistung nachtragen"}}{{end}}</span></div>
+      <p class="rec-sub">{{.Infra}}{{with .Place}} · {{.}}{{end}} · {{.Start}}{{with .End}} – {{.}}{{end}}. {{t "Leistung dieses Einsatzes, nicht der Stand des Zählers. Ein leeres Feld heißt unbekannt."}}</p>
+      {{if $.NoteUnits}}{{template "tooling-values" (dict "Units" $.NoteUnits "F" nil)}}
+      <div class="tl-btns" style="margin-top:var(--sp-3)"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Speichern"}}</button><a class="btn" href="{{$.T.URL}}?tab=uses">{{t "Schließen"}}</a></div>
+      {{else}}<p>{{t "Für diese Art ist keine Einheit eingestellt."}}</p>{{end}}</form>{{end}}
+    {{$note := ""}}{{if .Can.Change}}{{$note = .T.URL}}{{end}}
+    {{template "tooling-uses" (dict "Uses" .Uses "Place" true "Note" $note)}}
   {{else if eq .Tab "sharpen"}}
     <p class="rec-sub">{{t "Schärfungen gesamt"}}: <b>{{.T.Sharpenings}}</b>{{if .T.StartSharpenings}} ({{t "davon vor dem PDH"}}: {{.T.StartSharpenings}}){{end}}{{with .T.MaxEff}} · {{t "höchstens"}} {{.}}{{end}}</p>
     {{if .Sharp}}<div class="lb-scroll"><table class="lb-table"><thead><tr><th>{{t "Datum"}}</th><th>{{t "Ergebnis"}}</th><th>{{t "Wo"}}</th><th class="lb-num">{{t "Maß"}}</th><th class="lb-num">{{t "Kosten (€)"}}</th><th>{{t "Gebucht von"}}</th><th>{{t "Bemerkung"}}</th></tr></thead>
@@ -75,6 +87,9 @@
     {{with .T.Dims}}<div><dt>{{t "Maße"}}</dt><dd>{{.}}</dd></div>{{end}}
     {{if .T.LastSize}}<div><dt>{{if .T.SizeLabel}}{{.T.SizeLabel}}{{else}}{{t "Jetziges Maß"}}{{end}}</dt><dd>{{.F.Get "last_size"}}</dd></div>{{end}}
     <div><dt>{{t "Schärfungen"}}</dt><dd>{{.T.Sharpenings}}{{with .T.MaxEff}} {{t "von höchstens"}} {{.}}{{end}}</dd></div>
+    {{$sharp := .T.Sharpenable}}{{range .Units}}{{if .Text}}<div><dt>{{if $sharp}}{{t "Seit dem Schärfen"}}{{else}}{{t "Laufleistung"}}{{end}} ({{.Name}})</dt><dd>{{.Text}}</dd></div>{{end}}
+    {{if .Life}}<div><dt>{{t "Gesamtleistung"}} ({{.Name}})</dt><dd>{{.Life}}</dd></div>{{end}}{{end}}
+    {{with .Due.DueOn}}<div><dt>{{t "Nächster Wechsel"}}</dt><dd>{{.}}</dd></div>{{end}}
     <div><dt>{{t "Wechsel"}}</dt><dd>{{.Planned}} {{t "planmäßig"}} · {{.Unplanned}} {{t "außerplanmäßig"}}</dd></div>
     {{with .T.Serial}}<div><dt>{{t "Seriennummer"}}</dt><dd>{{.}}</dd></div>{{end}}
     {{with .T.Department}}<div><dt>{{t "Abteilung"}}</dt><dd>{{.}}</dd></div>{{end}}
@@ -114,6 +129,7 @@
   {{template "tooling-master" .}}
   <label class="tl-f"><span>{{t "Eingravierte Nummer"}}</span><input class="form-input" name="engraved_no" value="{{.F.Get "engraved_no"}}" maxlength="60"></label>
   <label class="tl-f"><span>{{t "Bisherige Schärfungen"}}</span><input class="form-input" name="start_sharpenings" value="{{.F.Get "start_sharpenings"}}" inputmode="numeric" maxlength="5"></label>
+  <label class="tl-f"><span>{{t "Bisherige Laufleistung (Haupteinheit der Art)"}}</span><input class="form-input" name="start_value" value="{{.F.Get "start_value"}}" inputmode="decimal" maxlength="14"></label>
   <div class="tl-f"><span>{{t "Zustand"}}</span><select name="zustand" class="form-input" data-tl-switch="zustand" aria-label="{{t "Zustand"}}">{{$z := .F.Get "zustand"}}
     <option value="stock">{{t "scharf im Lager"}}</option><option value="waiting"{{if eq $z "waiting"}} selected{{end}}>{{t "wartet auf Schärfen"}}</option><option value="in_use"{{if eq $z "in_use"}} selected{{end}}>{{t "schon eingebaut"}}</option></select></div>
   <label class="tl-f" data-tl-when="zustand=in_use"><span>{{t "Einsatzstelle"}}</span><select name="place_id" class="form-input"><option value="">{{t "– auswählen –"}}</option>

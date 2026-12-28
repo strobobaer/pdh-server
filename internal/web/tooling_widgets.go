@@ -22,8 +22,12 @@ func (h *Handler) toolingWidgetAll(ctx context.Context, uid string) (r *http.Req
 }
 
 func loadStatTooling(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
-	r, all, _, err := h.toolingWidgetAll(ctx, uid)
+	r, all, places, err := h.toolingWidgetAll(ctx, uid)
 	if r == nil || err != nil {
+		return statData{}, err
+	}
+	due, err := h.toolingDuePlaces(ctx, places, all)
+	if err != nil {
 		return statData{}, err
 	}
 	n := map[string]int{}
@@ -35,8 +39,39 @@ func loadStatTooling(h *Handler, ctx context.Context, uid string, _ WidgetInstan
 	if p := n[tooling.Proposed]; p > 0 {
 		sub = append(sub, countText(lang, p, "Vorschlag zum Ausmustern", "Vorschläge zum Ausmustern"))
 	}
+	if len(due) > 0 {
+		sub = append([]string{countText(lang, len(due), "Wechsel fällig oder bald fällig", "Wechsel fällig oder bald fällig")}, sub...)
+	}
 	return statData{Value: countText(lang, n[tooling.Waiting], "wartet", "warten"), Sub: strings.Join(sub, " · "), Color: "var(--accent)",
-		URL: toolingURL + "?liste=1", Alert: n[tooling.Proposed] > 0}, nil
+		URL: toolingURL + "?liste=1", Alert: n[tooling.Proposed] > 0 || len(due) > 0}, nil
+}
+
+// toolingDuePlaces: Einsatzstellen, an denen ein Wechsel fällig oder bald fällig ist oder der Stand fehlt.
+func (h *Handler) toolingDuePlaces(ctx context.Context, places toolingPlaces, all []toolingItem) ([]toolingPlaceRow, error) {
+	list, err := h.toolingPlaceRows(ctx, places, toolingVisibleIDs(all), `u.id IS NOT NULL`)
+	var out []toolingPlaceRow
+	for _, p := range list {
+		if p.Due.Open() {
+			out = append(out, p)
+		}
+	}
+	toolingByDue(out)
+	return out, err
+}
+
+func loadListToolingDue(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
+	r, all, places, err := h.toolingWidgetAll(ctx, uid)
+	if r == nil || err != nil {
+		return nil, err
+	}
+	list, err := h.toolingDuePlaces(ctx, places, all)
+	lang := ctxLang(ctx)
+	var out []listItem
+	for _, p := range list[:min(len(list), widgetRows)] {
+		out = append(out, listItem{Icon: "ti-alarm", Title: joinSub(p.Infra, p.Name), Sub: joinSub(joinSub(p.Item, p.ItemName), p.Due.Text()), URL: p.URL(),
+			Badge: tr(lang, p.Due.Label()), BadgeClass: p.Due.Class()})
+	}
+	return out, err
 }
 
 func loadListToolingWaiting(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {

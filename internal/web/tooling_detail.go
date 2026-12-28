@@ -28,6 +28,7 @@ type toolingUseRow struct {
 	Days                                                       int
 	StartedAt                                                  time.Time
 	EndedAt                                                    *time.Time
+	Values                                                     []toolingUseValue // Laufleistung je Einheit
 }
 
 // toolingEventRow: ein Schritt des Verlaufs.
@@ -64,6 +65,10 @@ type toolingDetailData struct {
 	Planned, Unplanned      int
 	CanAddKind              bool
 	CanAddReason            bool
+	Units                   []toolingUnitView // Laufleistung je Einheit
+	Due                     toolingDue
+	Note                    *toolingUseRow // Einsatz, dessen Laufleistung eingetragen wird (einsatz=)
+	NoteUnits               []toolingUnitView
 }
 
 // toolingKindEverywhere: Arten und Gründe gelten für alle Abteilungen – ändern darf sie nur, wer tooling.edit überall hat.
@@ -108,7 +113,11 @@ func (h *Handler) toolingUses(ctx context.Context, places toolingPlaces, cond st
 		}
 		out = append(out, u)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	return out, h.toolingUseValues(ctx, places.lang, out)
 }
 
 func (h *Handler) toolingEvents(ctx context.Context, places toolingPlaces, id string) ([]toolingEventRow, error) {
@@ -245,8 +254,26 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 		componentLog("werkzeuge").Error().Err(err).Msg("verlauf laden")
 		d.Err = tr(lang, "Der Verlauf konnte gerade nicht geladen werden.")
 	}
+	if d.Units, d.Due, err = h.toolingItemUnits(ctx, lang, t); err != nil {
+		componentLog("werkzeuge").Error().Err(err).Msg("laufleistung laden")
+		d.Err = tr(lang, "Die Laufleistung konnte gerade nicht geladen werden.")
+	}
+	if form == nil {
+		for _, u := range d.Units {
+			d.F.Set("every_"+u.UnitID, u.Own)
+			d.F.Set("start_"+u.UnitID, u.Start)
+		}
+		d.F.Set("every_days", toolingInt(t.DaysOwn))
+	}
 	for i := range d.Uses {
 		u := &d.Uses[i]
+		if d.Tab == "uses" && d.Can.Change && u.ID == q.Get("einsatz") && h.toolingAtInfra(r, permToolingChange, u.InfraID) {
+			d.Note = u
+			if d.NoteUnits, err = h.toolingNoteUnits(ctx, lang, u.ID, u.Open); err != nil {
+				componentLog("werkzeuge").Error().Err(err).Msg("laufleistung laden")
+				d.Err = tr(lang, "Die Laufleistung konnte gerade nicht geladen werden.")
+			}
+		}
 		if u.FaultID != "" && !h.canViewRec(r, "fault", u.FaultID) {
 			u.FaultID, u.Fault = "", ""
 		}
@@ -433,6 +460,9 @@ func toolingMaster(v url.Values) (tooling.NewItem, error) {
 	if n.MaxSharpenings != nil && *n.MaxSharpenings == 0 {
 		n.MaxSharpenings = nil
 	}
+	if n.StartValue, err = toolingPosNum(get("start_value"), "Bisherige Laufleistung"); err != nil {
+		return n, err
+	}
 	c, err := toolingCount(get("start_sharpenings"), "Bisherige Schärfungen")
 	if c != nil {
 		n.StartSharpenings = *c
@@ -611,6 +641,9 @@ func (h *Handler) ToolingEditWeb(w http.ResponseWriter, r *http.Request) {
 					max_sharpenings = $17, start_sharpenings = $18, updated_at = NOW(), updated_by = NULLIF($19, '')::uuid WHERE id = $1::uuid`,
 				id, n.Name, n.KindID, n.Engraved, n.ManufacturerID, n.Model, n.SupplierID, n.Serial, n.Dims, n.StorageID, n.DepartmentID, n.Notes,
 				n.PurchasedOn, n.Price, n.MinSize, n.LastSize, n.MaxSharpenings, n.StartSharpenings, uid); err != nil {
+				return err
+			}
+			if err := toolingSaveUnits(ctx, tx, id, f, uid); err != nil {
 				return err
 			}
 			now, err := scanTooling(tx.QueryRow(ctx, toolingSelect+` WHERE i.id = $1::uuid`, id))

@@ -52,7 +52,7 @@ var overviewDefaultTypes = map[string][]string{
 	"vorgaenge":  {"stat_faults", "stat_tickets", "stat_maintenance", "stat_my_tasks", "list_faults", "list_mine", "list_downtimes", "list_planned_stops", "list_setups", "list_overhauls"},
 	"anlagen":    {"stat_plant_state", "stat_faults", "stat_tickets", "stat_maintenance", "stat_obligations", "list_plant_hot", "list_downtimes", "list_obligations", "list_faults", "list_planned_stops", "list_chamber_failures", "list_it"},
 	"betriebsmittel": {"stat_equipment_state", "list_equipment_hot", "list_equipment_due", "list_equipment_captured", "quickstart"},
-	"werkzeuge":  {"stat_tooling", "list_tooling_waiting", "list_tooling_changes", "list_tooling_unplanned", "quickstart"},
+	"werkzeuge":  {"stat_tooling", "list_tooling_due", "list_tooling_waiting", "list_tooling_changes", "list_tooling_unplanned", "quickstart"},
 	"material":   {"stat_stock", "stat_purchases", "list_stock", "list_purchases", "quickstart"},
 	"messmittel": {"stat_gauges", "list_gauges", "quickstart"},
 	"labor":      {"stat_lab", "list_lab", "quickstart"},

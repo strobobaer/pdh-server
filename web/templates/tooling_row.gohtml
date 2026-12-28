@@ -10,10 +10,11 @@
       <details class="tl-wide"{{if or (.F.Get "supplier_id") (.F.Get "price") (.F.Get "purchased_on") (.F.Get "max_sharpenings") (.F.Get "min_size")}} open{{end}}><summary>{{t "Weitere Angaben"}}</summary><div class="tl-form" style="margin-top:var(--sp-3)">{{template "tooling-more" .}}</div></details>
     </div>
     <div class="lb-scroll"><table class="lb-table tl-row" data-tl-rows>
-      <thead><tr><th>{{t "Eingravierte Nummer"}}</th><th>{{t "Bisherige Schärfungen"}}</th><th>{{t "Zustand"}}</th><th>{{t "Einsatzstelle (wenn eingebaut)"}}</th><th>{{t "Eingebaut seit"}}</th></tr></thead>
+      <thead><tr><th>{{t "Eingravierte Nummer"}}</th><th>{{t "Bisherige Schärfungen"}}</th><th>{{t "Bisherige Laufleistung"}}</th><th>{{t "Zustand"}}</th><th>{{t "Einsatzstelle (wenn eingebaut)"}}</th><th>{{t "Eingebaut seit"}}</th></tr></thead>
       <tbody>{{range .Lines}}<tr>
         <td><input class="form-input" name="r_engraved" value="{{.Engraved}}" maxlength="60" aria-label="{{t "Eingravierte Nummer"}}">{{with .Err}}<div class="tl-err" role="alert">{{.}}</div>{{end}}</td>
         <td><input class="form-input" name="r_sharp" value="{{.Sharp}}" inputmode="numeric" maxlength="5" aria-label="{{t "Bisherige Schärfungen"}}"></td>
+        <td><input class="form-input" name="r_run" value="{{.Run}}" inputmode="decimal" maxlength="14" aria-label="{{t "Bisherige Laufleistung"}}"></td>
         <td><select class="form-input" name="r_state" aria-label="{{t "Zustand"}}"><option value="stock">{{t "scharf im Lager"}}</option><option value="waiting"{{if eq .State "waiting"}} selected{{end}}>{{t "wartet auf Schärfen"}}</option><option value="in_use"{{if eq .State "in_use"}} selected{{end}}>{{t "schon eingebaut"}}</option></select></td>
         <td><select class="form-input" name="r_place" aria-label="{{t "Einsatzstelle"}}"><option value="">–</option>{{$p := .Place}}{{range $.Places}}<option value="{{.ID}}"{{if eq .ID $p}} selected{{end}}>{{.Infra}} · {{.Name}} ({{.Kind}})</option>{{end}}</select></td>
         <td><input class="form-input" type="datetime-local" name="r_since" value="{{.Since}}" aria-label="{{t "Eingebaut seit"}}"></td>

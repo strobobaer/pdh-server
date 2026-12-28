@@ -617,7 +617,8 @@ var gateRules = []gateRule{
 	gr(wPost, permToolingEdit, "", false, `^/werkzeuge(?:/reihe|/stellen(?:`+gID+`)?)?/?$`),
 	gr(wPost, permToolingChange, "", false, `^/werkzeuge/wechsel$`),
 	gr(wPost, permToolingSharpen, "", false, `^/werkzeuge/schaerfen$`),
-	gr(wPost, permToolingEdit, gateEverywhere, false, `^/werkzeuge/(?:arten|gruende)(?:`+gID+`)?$`),
+	gr(wPost, permToolingEdit, gateEverywhere, false, `^/werkzeuge/(?:arten|gruende|einheiten)(?:`+gID+`)?$`),
+	gr(wPost, permToolingChange, "", false, `^/werkzeuge/einsaetze`+gID+`/werte$`), // Werkzeug und Anlage prüft der Handler
 	// ── Labor (lab*.go): Löschen nur Bereichsadministrator; Anlage und Abteilung beim Anlegen und Ändern prüft der Handler ──
 	gr(wPost, permLabAdmin, labOrderRef, false, `^/lab`+gID+`/delete$`),
 	gr(wPost, permLabAdmin, labPlanRef, false, `^/lab/plans`+gID+`/delete$`),
