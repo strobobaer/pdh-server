@@ -94,11 +94,11 @@ tr[aria-current="true"] td{background:var(--info-soft)}
 
 /* Filter- und Buchungszeilen (Bestand, Auswertung, Terminal-Lager, Ausgabestellen): Felder nur so breit wie nötig,
    Knöpfe mit Abstand auf derselben Grundlinie */
-.bm-pick,.bm .inline{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--sp-2) var(--sp-3)}
-.bm-pick{margin-bottom:var(--sp-3)}
-.bm td>.inline,.bm td>.bm-pick{margin:0}
-.bm-pick label,.bm .inline label,.bm-form>label{display:flex;flex-direction:column;gap:var(--sp-1);max-width:100%;color:var(--muted);font-size:var(--fs-sm)}
-.bm-pick .form-input,.bm .inline .form-input,.bm-form>label .form-input{width:auto;min-width:0;max-width:min(100%,320px)}
-.bm .form-input[size]{width:7em}
-.bm-form:not(.bm-fix)>label{margin:var(--sp-3) 0}
-.bm-form>.btn{margin-right:var(--sp-2)}
+html.frame-ui .bm-pick,html.frame-ui .bm .inline{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--sp-2) var(--sp-3)}
+html.frame-ui .bm-pick{margin-bottom:var(--sp-3)}
+html.frame-ui .bm td>.inline,html.frame-ui .bm td>.bm-pick{margin:0}
+html.frame-ui .bm-pick label,html.frame-ui .bm .inline label,html.frame-ui .bm-form>label{display:flex;flex-direction:column;gap:var(--sp-1);max-width:100%;color:var(--muted);font-size:var(--fs-sm)}
+html.frame-ui .bm-pick .form-input,html.frame-ui .bm .inline .form-input,html.frame-ui .bm-form>label .form-input{width:auto;min-width:0;max-width:min(100%,320px)}
+html.frame-ui .bm .form-input[size]{width:7em}
+html.frame-ui .bm-form:not(.bm-fix)>label{margin:var(--sp-3) 0}
+html.frame-ui .bm-form>.btn{margin-right:var(--sp-2)}
