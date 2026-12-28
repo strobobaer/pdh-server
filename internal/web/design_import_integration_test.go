@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/goregular"
 
@@ -477,4 +478,65 @@ func slicesContainsFont(rows []designFontRow, name, missing string) bool {
 		}
 	}
 	return false
+}
+
+// Duplizieren: Zeigt die Folie etwas, das die Person nicht sehen darf, entsteht keine Kopie. Die Meldung nennt keinen Namen.
+func TestDesignSlideDuplicateSightIntegration(t *testing.T) {
+	e := newProtoEnv(t)
+	e.must(os.Chdir(e.cwd + "/../.."))
+	h := e.h
+	admin := e.person("ddSight", "", "design.view", "design.edit", "forms.slides", "infrastructure.view", "projects.view")
+	blind := e.person("ddBlind", "", "design.view", "design.edit", "forms.slides")
+	e.warm()
+	_, infra := e.task(admin)
+	title := "DD Sicht " + e.sfx
+	name := e.id(`SELECT name FROM infrastructure WHERE id = $1::uuid`, infra)
+	t.Cleanup(func() {
+		rows, _ := e.pool.Query(context.Background(), `SELECT id::text FROM terminal_slides WHERE title LIKE $1`, title+"%")
+		ids, _ := pgx.CollectRows(rows, pgx.RowTo[string])
+		for _, id := range ids {
+			_ = h.deleteTerminalSlide(context.Background(), id)
+		}
+	})
+	count := func() string {
+		return e.id(`SELECT count(*)::text FROM terminal_slides WHERE title LIKE $1`, title+"%")
+	}
+	slide := func(hidden bool, l protocol.Live) string {
+		s := terminalSlide{Kind: slideKindDokument, Title: title, DurationSeconds: 10}
+		e.must(h.saveTerminalSlide(e.ctx, &s))
+		def := document.SlideTemplateDefinition("title", title)
+		def.Pages[0].Body = append(def.Pages[0].Body, protocol.Element{Type: protocol.ElLive, ID: "a", X: 10, Y: 60, W: 100, H: 60, Hidden: hidden, Live: &l})
+		e.must(h.publishSlideDefinition(e.ctx, s.DocumentID, "", def, "DD"))
+		return s.DocumentID
+	}
+	dup := func(r *http.Request, id string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.DesignSlideDuplicate(w, withURLID(r, id))
+		return w
+	}
+	post := func(uid, id string) *http.Request { return e.req(uid, "POST", "/design/d/"+id+"/duplicate", nil) }
+	secret := protocol.Live{Kind: "stats_faults", StatsDays: 7, InfraIDs: []string{infra}}
+	open := slide(false, protocol.Live{Kind: "stats_tickets", StatsDays: 7})
+
+	for _, hidden := range []bool{false, true} { // verdeckt zählt mit: eingeblendet wäre es sonst nie geprüft
+		id := slide(hidden, secret)
+		n := count()
+		w := dup(post(blind, id), id)
+		if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "nicht duplizieren") || strings.Contains(w.Body.String(), name) {
+			t.Errorf("verdeckt=%v ohne Recht: %d %s", hidden, w.Code, w.Body.String())
+		}
+		if count() != n {
+			t.Errorf("verdeckt=%v: Kopie trotzdem angelegt", hidden)
+		}
+		if w = dup(post(admin, id), id); w.Code != http.StatusSeeOther {
+			t.Errorf("verdeckt=%v mit Recht: %d %s", hidden, w.Code, w.Body.String())
+		}
+	}
+	if w := dup(post(blind, open), open); w.Code != http.StatusSeeOther {
+		t.Errorf("ohne Bezüge: %d %s", w.Code, w.Body.String())
+	}
+	gone := slide(false, protocol.Live{Kind: "stats_faults", StatsDays: 7, InfraIDs: []string{testSlideDocID}})
+	if w := dup(post(admin, gone), gone); w.Code != http.StatusUnprocessableEntity {
+		t.Errorf("Anlage gibt es nicht: %d", w.Code)
+	}
 }
