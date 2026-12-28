@@ -164,7 +164,7 @@ func (h *Handler) apiUserDeactivate(r *http.Request, id string) (users.Role, fun
 	if !bareUUIDRe.MatchString(id) {
 		return "", nil, http.StatusNotFound, "benutzer nicht gefunden"
 	}
-	target, err := h.userByID(r.Context(), id)
+	target, locked, err := h.deactivateTarget(r.Context(), id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil, http.StatusNotFound, "benutzer nicht gefunden"
 	}
@@ -188,6 +188,13 @@ func (h *Handler) apiUserDeactivate(r *http.Request, id string) (users.Role, fun
 	if !h.ssoHoldersOK(r.Context(), ssoMod{DropUser: id}) { // „Nur SSO“: der letzte Notzugang bleibt aktiv
 		release()
 		return "", nil, http.StatusConflict, ssoAdminMsgs["lastexempt"]
+	}
+	if locked {
+		done := release
+		release = func() {
+			done()
+			h.directoryKeptHistory(context.WithoutCancel(r.Context()), id, getUser(req).ID)
+		}
 	}
 	return target.Role, release, 0, ""
 }

@@ -4514,6 +4514,19 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Rolle</b> wählen. Ist noch kein Nextcloud-Konto eingetragen: das bestehende eintragen oder ein neues anlegen lassen.</li>
       <li>Danach beim Benutzer ein <b>Passwort</b> setzen oder eine Karte anmelden.</li>
     </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-lock-open"></i> So hebst du eine Sperre ohne domainctl auf</b>
+    <ol class="hb-steps">
+      <li>Auf derselben Seite unter <b>Von domainctl gesperrt</b> bei der Person <b>Sperre aufheben</b> wählen (Rechte „Abgleich mit domainctl einrichten“ und „Benutzer verwalten“, für alle Abteilungen; deine Rolle muss dafür ausreichen).</li>
+      <li>Rückfrage bestätigen. Das Konto ist wieder <b>aktiv</b> – war es eine Kopie, wird es wieder <b>Kopie</b>.</li>
+    </ol>
+    <p>Beendete Anmeldungen, Schlüssel und App-Geräte kommen nicht zurück; ein VPN-Zugang muss im PDH wieder eingeschaltet werden. Ist das Konto inzwischen geschützt, kann das nur ein <b>Administrator</b>. Ist der Grund in der Domäne noch da, kann domainctl beim nächsten Abgleich erneut sperren.</p>
+    <p><b>Soll die Person gesperrt bleiben:</b> <b>Dauerhaft sperren</b> wählen (Recht „Benutzer verwalten“). Eine Deaktivierung im PDH hat immer Vorrang: Danach hebt domainctl die Sperre nicht mehr auf, und eine frühere Kopie wird nicht wieder Kopie.</p></div>
+  <div class="hb-howto"><b><i class="ti ti-unlink"></i> So löst du die Verknüpfung eines geschützten Kontos</b>
+    <p>Wird eine verknüpfte Person später geschützt, darf domainctl ihre Verknüpfung nicht mehr lösen.</p>
+    <ol class="hb-steps">
+      <li>Auf derselben Seite unter <b>Geschützt und verknüpft</b> bei der Person <b>Verknüpfung lösen</b> wählen (nur <b>Administratoren</b>).</li>
+      <li>Rückfrage bestätigen. Das Konto selbst bleibt unverändert; im Verlauf der Person steht, wer gelöst hat.</li>
+    </ol></div>
   <h3>Was domainctl nie darf</h3>
   <ul>
     <li><b>Geschützte Konten</b> ändern, sperren oder verknüpfen: Administratoren und alle, die ein Verwaltungsrecht haben (Benutzer, Rollen, Anmeldung, Server, Sicherung, Core-Einstellungen und ähnliche) – auch als Einzelrecht oder nur in einer Abteilung. Geschützte <b>Rollen</b> kann es nicht vergeben.</li>

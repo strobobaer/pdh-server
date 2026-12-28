@@ -10,6 +10,24 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.464] – 2026-12-28
+
+### Neu
+
+- Abgleich mit domainctl: Eine Sperre aus domainctl lässt sich auf der Verwaltungsseite mit „Sperre aufheben“ auch ohne domainctl lösen; eine Kopie wird dabei wieder Kopie.
+- Abgleich mit domainctl: Bei geschützten Konten lässt sich die Verknüpfung auf der Verwaltungsseite lösen (nur Administratoren); beim Aufheben einer Sperre steht der Hinweis, dass domainctl wieder sperrt, solange das Konto in der Domäne gesperrt ist.
+- Das Widget „Abgleich mit domainctl“ nennt auch die Zahl der gesperrten Konten.
+
+### Behoben
+
+- Zeitplan am Projekt: Ziehst du einen Meilenstein auf einen freien Tag, wirkt die Antwort auf die Rückfrage jetzt; brichst du ab, springt er an seinen alten Platz zurück.
+- Ein von domainctl gesperrtes Konto lässt sich jetzt auch im PDH deaktivieren (Knopf „Dauerhaft sperren“ auf der Verwaltungsseite); bisher meldete das PDH „nicht gefunden“.
+
+### Sicherheit
+
+- Eine Deaktivierung im PDH hat Vorrang vor der Sperre aus domainctl (auch beim Einsatzende einer Zeitarbeitskraft): danach hebt weder domainctl noch „Sperre aufheben“ die Sperre auf.
+- „Sperre aufheben“ braucht die Rechte „Abgleich mit domainctl einrichten“ und „Benutzer verwalten“ für alle Abteilungen; geschützte Konten entsperrt nur ein Administrator, und jedes Aufheben steht mit der Person im Verlauf.
+
 ## [0.82.463] – 2026-12-27
 
 ### Neu

@@ -210,6 +210,8 @@ func TestSystemUserWriteRoutesNeedUsersSystem(t *testing.T) {
 		"/users/{id}/cards":                       "Karte anlernen: Handler lehnt Systembenutzer selbst ab (CardAddWeb, user_cards.go)",
 		"/users/{id}/extra-role":                  "Zusatzrolle: Handler lehnt Systembenutzer selbst ab (extraTargetOK, extra_role.go)",
 		"/users/{id}/freischalten":                "nur Kopien aus domainctl; Systembenutzer schließt der Handler selbst aus (directoryCopyOf, directory_admin.go)",
+		"/users/{id}/sperre-aufheben":              "nur von domainctl gesperrte Konten; Systembenutzer führt die Schnittstelle nicht, sonst nur Administratoren (DirectoryUnlockWeb, directory_admin.go)",
+		"/users/{id}/domainctl-verknuepfung-loesen": "nur geschützte verknüpfte Konten, beide Rechte überall; Systembenutzer sind nie verknüpft (directory_admin.go)",
 	}
 	have := map[string]bool{}
 	for _, rt := range routes {
