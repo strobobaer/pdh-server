@@ -8331,5 +8331,8 @@
   "Vier-Augen-Prinzip bei der Freigabe von Formularen": "Принцип на четири очи при одобрување обрасци",
   "Zuerst in der Mitte den Grund eintragen": "Прво внесете ја причината во средината",
   "Zuletzt geändert:": "Последна промена:",
-  "ausgeschaltet": "исклучено"
+  "ausgeschaltet": "исклучено",
+  ". Rot: eine zuständige Person ist an dem Tag abwesend. Gelb: keine Schicht an dem Tag oder niemand zugewiesen.": ". Црвено: задолжено лице е отсутно тој ден. Жолто: нема смена тој ден или никој не е доделен.",
+  "Weitere Zuständige:": "Други задолжени лица:",
+  "Sie bleiben, wenn du die Person wechselst. „niemand“ entfernt alle.": "Тие остануваат кога ќе го смениш лицето. „никој“ ги отстранува сите."
 }

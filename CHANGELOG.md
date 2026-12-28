@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.482] – 2026-12-28
+
+### Neu
+- Ein Vorgang mit mehreren Zuständigen erscheint jetzt überall bei jeder zuständigen Person: im Kalender, im Leitstand der Abteilung oder Gruppe, in „Mein Kalender“, in Outlook und in der Vorgangsplanung.
+- Geplante Wartungstermine übernehmen alle Zuständigen des Wartungsplans und geben sie an den Auftrag weiter.
+- PDH-App: Der Server liefert alle Zuständigen, und wer einen Vorgang bearbeiten darf, kann sich selbst dazunehmen oder herausnehmen; die Knöpfe dafür kommen mit einer neuen App-Version.
+
+### Geändert
+- Planer und Kalender: Wechselst du die Person, bleiben die weiteren Zuständigen eingetragen und stehen im Fenster; „niemand“ entfernt alle.
+- Der Planer warnt bei Wartungen, wenn irgendeine zuständige Person abwesend ist oder keine Schicht hat, nicht nur bei der ersten.
+- Wer am Terminal bei „Macht jemand weiter?“ übernimmt, wird zusätzlich zuständig und findet den Vorgang in den eigenen Listen.
+- Hinweise in Teams und über eine Antwort per E-Mail gehen an alle Zuständigen.
+
 ## [0.82.479] – 2026-12-28
 
 ### Neu

@@ -8331,5 +8331,8 @@
   "Vier-Augen-Prinzip bei der Freigabe von Formularen": "Four-eyes principle when releasing forms",
   "Zuerst in der Mitte den Grund eintragen": "First enter the reason in the middle",
   "Zuletzt geändert:": "Last changed:",
-  "ausgeschaltet": "off"
+  "ausgeschaltet": "off",
+  ". Rot: eine zuständige Person ist an dem Tag abwesend. Gelb: keine Schicht an dem Tag oder niemand zugewiesen.": ". Red: an assignee is absent that day. Yellow: no shift that day or nobody assigned.",
+  "Weitere Zuständige:": "Other assignees:",
+  "Sie bleiben, wenn du die Person wechselst. „niemand“ entfernt alle.": "They stay when you change the person. “nobody” removes everyone."
 }

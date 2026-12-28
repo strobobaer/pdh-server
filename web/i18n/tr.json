@@ -8331,5 +8331,8 @@
   "Vier-Augen-Prinzip bei der Freigabe von Formularen": "Formların onaylanmasında dört göz ilkesi",
   "Zuerst in der Mitte den Grund eintragen": "Önce ortada nedeni girin",
   "Zuletzt geändert:": "Son değişiklik:",
-  "ausgeschaltet": "kapalı"
+  "ausgeschaltet": "kapalı",
+  ". Rot: eine zuständige Person ist an dem Tag abwesend. Gelb: keine Schicht an dem Tag oder niemand zugewiesen.": ". Kırmızı: görevlilerden biri o gün yok. Sarı: o gün vardiya yok veya kimse atanmamış.",
+  "Weitere Zuständige:": "Diğer görevliler:",
+  "Sie bleiben, wenn du die Person wechselst. „niemand“ entfernt alle.": "Kişiyi değiştirdiğinde kalırlar. “kimse” hepsini kaldırır."
 }
