@@ -8020,5 +8020,14 @@
  "Zurück an den Entwurf gegeben.": "Returnat ca ciornă.",
  "Freigegeben.": "Aprobat.",
  "Dir fehlt das Recht „Formulare erstellen“ für dieses Dokument.": "Vă lipsește dreptul „Creare formulare” pentru acest document.",
- "Du hast diese Revision bearbeitet oder eingereicht. Eine zweite Person muss sie freigeben.": "Ați editat sau trimis această revizie. O a doua persoană trebuie să o aprobe."
+ "Du hast diese Revision bearbeitet oder eingereicht. Eine zweite Person muss sie freigeben.": "Ați editat sau trimis această revizie. O a doua persoană trebuie să o aprobe.",
+  "Sperre aufgehoben. Das Konto ist wieder aktiv.": "Blocarea a fost ridicată. Contul este din nou activ.",
+  "Sperre aufgehoben. Das Konto ist wieder eine Kopie.": "Blocarea a fost ridicată. Contul este din nou o copie.",
+  "Dieses Konto ist nicht über domainctl gesperrt. Nichts geändert.": "Acest cont nu este blocat prin domainctl. Nu s-a modificat nimic.",
+  "Keine Anmeldung. domainctl hebt die Sperre selbst wieder auf; ohne domainctl geht es hier.": "Fără autentificare. domainctl ridică singur blocarea; fără domainctl se poate aici.",
+  "war eine Kopie": "era o copie",
+  "geschützt: nur durch Administratoren": "protejat: doar administratorii",
+  "Sperre aufheben? Das Konto wird wieder eine Kopie ohne Anmeldung.": "Ridicați blocarea? Contul redevine o copie fără autentificare.",
+  "Sperre aufheben? Das Konto kann sich danach wieder anmelden.": "Ridicați blocarea? Apoi contul se poate autentifica din nou.",
+  "%d gesperrt": "%d blocate"
 }

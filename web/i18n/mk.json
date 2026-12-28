@@ -8020,5 +8020,14 @@
  "Zurück an den Entwurf gegeben.": "Вратено во нацрт.",
  "Freigegeben.": "Одобрено.",
  "Dir fehlt das Recht „Formulare erstellen“ für dieses Dokument.": "Немате право „Креирање обрасци“ за овој документ.",
- "Du hast diese Revision bearbeitet oder eingereicht. Eine zweite Person muss sie freigeben.": "Вие ја изменивте или поднесовте оваа ревизија. Друго лице мора да ја одобри."
+ "Du hast diese Revision bearbeitet oder eingereicht. Eine zweite Person muss sie freigeben.": "Вие ја изменивте или поднесовте оваа ревизија. Друго лице мора да ја одобри.",
+  "Sperre aufgehoben. Das Konto ist wieder aktiv.": "Блокадата е укината. Сметката е повторно активна.",
+  "Sperre aufgehoben. Das Konto ist wieder eine Kopie.": "Блокадата е укината. Сметката е повторно копија.",
+  "Dieses Konto ist nicht über domainctl gesperrt. Nichts geändert.": "Оваа сметка не е блокирана преку domainctl. Ништо не е променето.",
+  "Keine Anmeldung. domainctl hebt die Sperre selbst wieder auf; ohne domainctl geht es hier.": "Без најавување. domainctl сам ја укинува блокадата; без domainctl тоа се прави тука.",
+  "war eine Kopie": "беше копија",
+  "geschützt: nur durch Administratoren": "заштитено: само администратори",
+  "Sperre aufheben? Das Konto wird wieder eine Kopie ohne Anmeldung.": "Да се укине блокадата? Сметката повторно станува копија без најавување.",
+  "Sperre aufheben? Das Konto kann sich danach wieder anmelden.": "Да се укине блокадата? Потоа сметката може повторно да се најави.",
+  "%d gesperrt": "%d блокирани"
 }

@@ -1,7 +1,8 @@
 package web
 
 // Schnittstelle domainctl ↔ PDH: die Seite unter Verwaltung (Schalter, Schlüssel, Kopien), „Freischalten“
-// einer Kopie und das Widget. Recht: system.directory_sync; Freischalten: Benutzer verwalten.
+// einer Kopie, „Sperre aufheben“ und das Widget. Recht: system.directory_sync; Freischalten: Benutzer verwalten;
+// Sperre aufheben: beides.
 
 import (
 	"context"
@@ -26,6 +27,13 @@ type directoryPerson struct {
 	ID, Name, Username string
 }
 
+// directoryLocked: eine über die Schnittstelle gesperrte Person. May = die angemeldete Person darf die Sperre
+// aufheben; AdminOnly = geschütztes Konto, das nur ein Administrator entsperrt.
+type directoryLocked struct {
+	ID, Name, Username, Role string
+	WasCopy, May, AdminOnly  bool
+}
+
 // DirectoryAdminData: Seite „Abgleich mit domainctl“.
 type DirectoryAdminData struct {
 	BaseData
@@ -33,7 +41,8 @@ type DirectoryAdminData struct {
 	NewKey               string // nur in der Antwort auf „Schlüssel erzeugen“
 	KeyCreated, Msg, Err string
 	Linked               int
-	Copies, Locked       []directoryPerson
+	Copies               []directoryPerson
+	Locked               []directoryLocked
 	CanActivate          bool
 }
 
@@ -66,7 +75,7 @@ func (h *Handler) directoryAdminData(r *http.Request) DirectoryAdminData {
 		BaseData: h.baseData(r, "directory-sync", "Abgleich mit domainctl", "domainctl"),
 		On:       h.directoryOn(ctx), HasKey: h.getUpdateSetting(ctx, keyDirectoryKey, "") != "", Mirror: h.Mirror().On,
 		Copies:      h.directoryPeople(ctx, "directory_copy"),
-		Locked:      h.directoryPeople(ctx, "directory_lock <> ''"),
+		Locked:      h.directoryLockedList(r),
 		CanActivate: h.hasPermEverywhere(r, permManageUsers),
 	}
 	if at, err := time.Parse(time.RFC3339, h.getUpdateSetting(ctx, keyDirectoryKeyAt, "")); err == nil && d.HasKey {
@@ -76,6 +85,54 @@ func (h *Handler) directoryAdminData(r *http.Request) DirectoryAdminData {
 		componentLog("domainctl").Error().Err(err).Msg("verknüpfungen zählen")
 	}
 	return d
+}
+
+// directoryMayUnlock: „Benutzer verwalten“ und das Recht der Seite, beide überall, dazu der Rang wie beim
+// Freischalten. Geschützte Konten (domainctl darf sie nicht anfassen) entsperrt nur ein Administrator.
+func (h *Handler) directoryMayUnlock(r *http.Request, role string, protected bool) bool {
+	return h.rbac != nil && h.hasPermEverywhere(r, permManageUsers) && h.hasPermEverywhere(r, permDirectorySync) &&
+		h.directoryMayGiveRole(r, role) && (!protected || h.actorIsAdmin(r))
+}
+
+// directoryUnprotected: welche der Personen (id = "" für alle) sind nicht geschützt? Gleiche Regel wie in der
+// Schnittstelle. Was sie gar nicht führt (System, Bot, extern), fehlt hier und gilt damit als geschützt.
+func (h *Handler) directoryUnprotected(ctx context.Context, q dirQuerier, id string) (map[string]bool, error) {
+	list, err := h.directoryUsers(ctx, q, id)
+	out := map[string]bool{}
+	for _, u := range list {
+		out[u.ID] = !u.Geschuetzt
+	}
+	return out, err
+}
+
+func (h *Handler) directoryLockedList(r *http.Request) []directoryLocked {
+	ctx := r.Context()
+	rows, err := h.db.Query(ctx, `SELECT id::text, trim(first_name || ' ' || last_name), username, role::text, directory_lock = 'kopie'
+		FROM users WHERE directory_lock <> '' ORDER BY lower(last_name), lower(first_name), lower(username) LIMIT 500`)
+	if err != nil {
+		componentLog("domainctl").Error().Err(err).Msg("gesperrte lesen")
+		return nil
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (p directoryLocked, err error) {
+		err = row.Scan(&p.ID, &p.Name, &p.Username, &p.Role, &p.WasCopy)
+		return p, err
+	})
+	if err != nil || len(list) == 0 {
+		if err != nil {
+			componentLog("domainctl").Error().Err(err).Msg("gesperrte lesen")
+		}
+		return nil
+	}
+	free, err := h.directoryUnprotected(ctx, h.db, "")
+	if err != nil {
+		componentLog("domainctl").Error().Err(err).Msg("schutz prüfen") // dann gilt jedes Konto als geschützt
+	}
+	for i := range list {
+		p := &list[i]
+		p.May = h.directoryMayUnlock(r, p.Role, !free[p.ID])
+		p.AdminOnly = !free[p.ID] && !h.actorIsAdmin(r)
+	}
+	return list
 }
 
 // DirectoryAdminPage: GET /admin/domainctl
@@ -89,8 +146,11 @@ func (h *Handler) DirectoryAdminPage(w http.ResponseWriter, r *http.Request) {
 }
 
 var directoryNotes = map[string]string{
-	"ein": "Abgleich eingeschaltet.",
-	"aus": "Abgleich ausgeschaltet. Die Schnittstelle antwortet nicht mehr; Verknüpfungen und Konten bleiben.",
+	"frei-aktiv": "Sperre aufgehoben. Das Konto ist wieder aktiv.",
+	"frei-kopie": "Sperre aufgehoben. Das Konto ist wieder eine Kopie.",
+	"nichts":     "Dieses Konto ist nicht über domainctl gesperrt. Nichts geändert.",
+	"ein":        "Abgleich eingeschaltet.",
+	"aus":        "Abgleich ausgeschaltet. Die Schnittstelle antwortet nicht mehr; Verknüpfungen und Konten bleiben.",
 }
 
 // DirectoryAdminSave: POST /admin/domainctl (action=on|off|key)
@@ -263,6 +323,67 @@ func (h *Handler) DirectoryActivateWeb(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/users/"+d.ID+"?msg="+url.QueryEscape(msg), http.StatusSeeOther)
 }
 
+// ---- Sperre aufheben ----
+
+var errDirectoryForbidden = errors.New("keine berechtigung")
+
+// DirectoryUnlockWeb: POST /users/{id}/sperre-aufheben – löst eine Sperre aus domainctl ohne domainctl. Wirkt
+// genau wie „gesperrt: false“ über die Schnittstelle (directorySetLock); Urheber ist die angemeldete Person.
+func (h *Handler) DirectoryUnlockWeb(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if h.rbac == nil || h.db == nil || !h.hasPermEverywhere(r, permManageUsers) || !h.hasPermEverywhere(r, permDirectorySync) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	if !h.directoryWritable() {
+		http.Error(w, "Dieser Server nimmt gerade keine Änderungen an (Spiegel oder Wartung)", http.StatusConflict)
+		return
+	}
+	id, note := chi.URLParam(r, "id"), "nichts"
+	err := h.directoryTx(ctx, func(tx pgx.Tx) error {
+		if !bareUUIDRe.MatchString(id) {
+			return nil
+		}
+		var role, lock string
+		err := tx.QueryRow(ctx, `SELECT role::text, directory_lock FROM users WHERE id = $1::uuid FOR UPDATE`, id).Scan(&role, &lock)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && lock == "") {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		free, err := h.directoryUnprotected(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if !h.directoryMayUnlock(r, role, !free[strings.ToLower(id)]) {
+			return errDirectoryForbidden
+		}
+		state, err := directorySetLock(ctx, tx, id, false)
+		if err != nil {
+			return err
+		}
+		note = "frei-" + state
+		_, err = tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by)
+			VALUES ('user', $1::uuid, 'update', 'active', 'gesperrt', $2, $3, $4::uuid)`,
+			id, state, "Sperre aus domainctl im PDH aufgehoben: „gesperrt“ → „"+state+"“", getUser(r).ID)
+		return err
+	})
+	switch {
+	case errors.Is(err, errDirectoryForbidden):
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	case err != nil:
+		componentLog("domainctl").Error().Err(err).Str("user", id).Msg("sperre aufheben")
+		http.Error(w, "Die Sperre ließ sich nicht aufheben", http.StatusInternalServerError)
+		return
+	}
+	if note != "nichts" {
+		componentLog("domainctl").Info().Str("user", id).Str("von", getUser(r).ID).Msg("sperre aufgehoben")
+		h.directoryChanged(ctx, id)
+	}
+	http.Redirect(w, r, "/admin/domainctl?note="+note, http.StatusSeeOther)
+}
+
 // ---- Widget ----
 
 func loadStatDirectory(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
@@ -276,13 +397,17 @@ func loadStatDirectory(h *Handler, ctx context.Context, uid string, _ WidgetInst
 	if all, _ := h.rbac.Scope(uid, role, permDirectorySync); !all { // wie die Seite: nur mit dem Recht überall
 		return statData{Value: "–"}, nil
 	}
-	var copies, linked int
-	if err := h.db.QueryRow(ctx, `SELECT (SELECT COUNT(*) FROM users WHERE directory_copy), (SELECT COUNT(*) FROM directory_links)`).Scan(&copies, &linked); err != nil {
+	var copies, linked, locked int
+	if err := h.db.QueryRow(ctx, `SELECT (SELECT COUNT(*) FROM users WHERE directory_copy), (SELECT COUNT(*) FROM directory_links),
+		(SELECT COUNT(*) FROM users WHERE directory_lock <> '')`).Scan(&copies, &linked, &locked); err != nil {
 		return nil, err
 	}
 	sub := tr(ctxLang(ctx), "Kopien · %d verknüpft", linked)
 	if !h.directoryOn(ctx) {
 		sub = tr(ctxLang(ctx), "Abgleich ausgeschaltet")
+	}
+	if locked > 0 {
+		sub += " · " + tr(ctxLang(ctx), "%d gesperrt", locked)
 	}
 	return statData{Value: fmt.Sprint(copies), Sub: sub, Color: "blue", URL: "/admin/domainctl"}, nil
 }

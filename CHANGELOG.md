@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.464] – 2026-12-28
+
+### Neu
+
+- Abgleich mit domainctl: Eine Sperre aus domainctl lässt sich auf der Verwaltungsseite mit „Sperre aufheben“ auch ohne domainctl lösen; eine Kopie wird dabei wieder Kopie.
+- Das Widget „Abgleich mit domainctl“ nennt auch die Zahl der gesperrten Konten.
+
+### Sicherheit
+
+- „Sperre aufheben“ braucht die Rechte „Abgleich mit domainctl einrichten“ und „Benutzer verwalten“ für alle Abteilungen; geschützte Konten entsperrt nur ein Administrator, und jedes Aufheben steht mit der Person im Verlauf.
+
 ## [0.82.463] – 2026-12-27
 
 ### Neu
