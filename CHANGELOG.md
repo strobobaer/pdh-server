@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.476] – 2026-12-28
+
+### Behoben
+
+- KI-Zugang: Lässt sich ein Vorgang nicht abschließen, meldet die KI das jetzt mit dem Grund, statt „Abgeschlossen“ zu sagen und in den Verlauf zu schreiben.
+- KI-Zugang: Hinweise beim Abschließen, zum Beispiel zu einer nicht angelegten Stillstandszeit, kommen jetzt bei der KI an.
+- Wartungsaufträge: Scheitert das Fertigstellen, ist kein Material mehr gebucht und die Merkliste bleibt, wie sie war.
+- Wartungsaufträge: Stellen zwei Personen denselben Auftrag gleichzeitig fertig, wird das Material nur einmal gebucht.
+- Störungen, Tickets und Aufgaben: Scheitert das Abschließen, bleiben die Reservierungen am Vorgang und gelten nicht mehr als verbraucht.
+
 ## [0.82.470] – 2026-12-28
 
 ### Neu

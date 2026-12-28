@@ -325,16 +325,12 @@ func (r *Repository) Assign(ctx context.Context, id, userID string) error {
 	return nil
 }
 
-// markDone / markSkipped: Abschluss-Zeile (Pruefungen im Service).
-func (r *Repository) markDone(ctx context.Context, id, notes string, durationMin int, noParts bool) error {
-	return markDoneTx(ctx, r.db, id, notes, durationMin, noParts)
-}
-
 // execer: Pool oder Transaktion.
 type execer interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
+// markDoneTx / markSkipped: Abschluss-Zeile (Pruefungen im Service).
 func markDoneTx(ctx context.Context, db execer, id, notes string, durationMin int, noParts bool) error {
 	tag, err := db.Exec(ctx, `UPDATE maintenance_tasks SET status='done', completed_at=NOW(), notes=$2,
 			duration_min=NULLIF($3, 0), no_parts_needed=$4, updated_at=NOW()
@@ -450,8 +446,12 @@ func (r *Repository) GetActions(ctx context.Context, taskID string) ([]*TaskActi
 }
 
 func (r *Repository) CountActions(ctx context.Context, taskID string) (int, error) {
+	return countActions(ctx, r.db, taskID)
+}
+
+func countActions(ctx context.Context, q querier, taskID string) (int, error) {
 	var n int
-	err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM maintenance_task_actions WHERE task_id=$1::uuid`, taskID).Scan(&n)
+	err := q.QueryRow(ctx, `SELECT COUNT(*) FROM maintenance_task_actions WHERE task_id=$1::uuid`, taskID).Scan(&n)
 	return n, err
 }
 
@@ -481,7 +481,11 @@ func (r *Repository) AddPendingPart(ctx context.Context, taskID, partID, storage
 }
 
 func (r *Repository) GetPendingParts(ctx context.Context, taskID string) ([]*PendingPart, error) {
-	rows, err := r.db.Query(ctx, `SELECT tp.id::text, tp.task_id::text, tp.part_id::text, sp.name, sp.part_number, tp.reserved,
+	return pendingParts(ctx, r.db, taskID)
+}
+
+func pendingParts(ctx context.Context, q rowsQuerier, taskID string) ([]*PendingPart, error) {
+	rows, err := q.Query(ctx, `SELECT tp.id::text, tp.task_id::text, tp.part_id::text, sp.name, sp.part_number, tp.reserved,
 			tp.storage_node_id::text, sn.name, tp.qty, tp.created_by::text, COALESCE(u.first_name||' '||u.last_name,''), tp.created_at
 		FROM maintenance_task_pending_parts tp
 		JOIN spare_parts sp ON sp.id = tp.part_id

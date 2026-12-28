@@ -172,9 +172,9 @@ func NotifyCompleted(ctx context.Context, taskID, userID string) {
 }
 
 // pendingProof: Pflicht, deren Nachweis beim Abschluss dieses Auftrags noch fehlt ("" = keine).
-func (r *Repository) pendingProof(ctx context.Context, taskID string) (string, error) {
+func pendingProof(ctx context.Context, q querier, taskID string) (string, error) {
 	var id string
-	err := r.db.QueryRow(ctx, `SELECT t.obligation_id::text FROM maintenance_tasks t
+	err := q.QueryRow(ctx, `SELECT t.obligation_id::text FROM maintenance_tasks t
 		WHERE t.id = $1::uuid AND t.obligation_id IS NOT NULL
 		  AND NOT EXISTS (SELECT 1 FROM infra_obligation_log l WHERE l.task_id = t.id)`, taskID).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -183,20 +183,9 @@ func (r *Repository) pendingProof(ctx context.Context, taskID string) (string, e
 	return id, err
 }
 
-// markDoneWithProof: Auftrag abschließen und Nachweis samt Verlauf in einer Transaktion.
-func (r *Repository) markDoneWithProof(ctx context.Context, taskID, userID, obligationID string, in *CompleteTaskInput) error {
-	tx, err := r.db.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
-	// Reihenfolge der Sperren wie beim direkten „Erledigt“: erst die Pflicht, dann der Auftrag
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM infra_obligations WHERE id = $1::uuid FOR UPDATE`, obligationID); err != nil {
-		return err
-	}
-	if err := markDoneTx(ctx, tx, taskID, strings.TrimSpace(in.Notes), in.DurationMin, in.NoPartsNeeded); err != nil {
-		return err
-	}
+// completeProofTx: Nachweis samt Verlauf zum eben abgeschlossenen Auftrag. Der Aufrufer hält die Pflicht und den
+// Auftrag (completeTx).
+func completeProofTx(ctx context.Context, tx pgx.Tx, taskID, userID, obligationID string, in *CompleteTaskInput) error {
 	now := time.Now()
 	done := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC) // Ortstag, wie pgx DATE liefert
 	p, err := RecordProofTx(ctx, tx, Proof{ObligationID: obligationID, TaskID: taskID, Done: done,
@@ -209,10 +198,8 @@ func (r *Repository) markDoneWithProof(ctx context.Context, taskID, userID, obli
 		res = "mit Mängeln"
 	}
 	label := ObligationLabel(p.Kind)
-	if _, err := tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by)
+	_, err = tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by)
 		VALUES ('infrastructure', $1, 'update', $2, '', $3, $4, NULLIF($5, '')::uuid)`,
-		p.InfraID, label, p.Title+" – "+done.Format("02.01.2006")+" "+res, label+" durchgeführt", userID); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+		p.InfraID, label, p.Title+" – "+done.Format("02.01.2006")+" "+res, label+" durchgeführt", userID)
+	return err
 }

@@ -89,6 +89,12 @@ func TestResolvePartsAtomicIntegration(t *testing.T) {
 	must(err)
 	_, err = repo.AddPendingPart(ctx, f, part, nodeB, 3, uid)
 	must(err)
+	// dazu eine Reservierung (schon abgebucht): auch ihr Verbrauch gehört zum Ganzen
+	_, err = inv.Reserve(ctx, "fault", f, part, nodeA, 1, uid)
+	must(err)
+	reserved := func() float64 {
+		return num(`SELECT count(*)::float8 FROM fault_pending_parts WHERE fault_id=$1::uuid AND reserved`, f)
+	}
 	session = id(`INSERT INTO inventory_sessions (from_node_id, to_node_id, status, created_by) VALUES ($1::uuid, $1::uuid, 'open', $2::uuid) RETURNING id::text`, nodeB, uid)
 	_ = id(`INSERT INTO inventory_session_items (session_id, storage_node_id) VALUES ($1::uuid, $2::uuid) RETURNING id::text`, session, nodeB)
 	_ = id(`INSERT INTO inventory_session_nodes (session_id, node_id) VALUES ($1::uuid, $2::uuid) RETURNING node_id::text`, session, nodeB)
@@ -96,14 +102,17 @@ func TestResolvePartsAtomicIntegration(t *testing.T) {
 	if err := svc.Resolve(ctx, f, "Lösung", "Verschleiß", uid, false); err == nil {
 		t.Fatal("Abschluss trotz gesperrtem Lagerort")
 	}
-	if n := num(`SELECT count(*)::float8 FROM fault_pending_parts WHERE fault_id=$1::uuid`, f); n != 2 {
-		t.Errorf("Merkliste nach gescheiterter Buchung: %v Einträge, erwartet 2", n)
+	if n := num(`SELECT count(*)::float8 FROM fault_pending_parts WHERE fault_id=$1::uuid`, f); n != 3 {
+		t.Errorf("Merkliste nach gescheiterter Buchung: %v Einträge, erwartet 3", n)
 	}
-	if n := num(`SELECT count(*)::float8 FROM stock_movements WHERE fault_id=$1::uuid`, f); n != 0 {
-		t.Errorf("Bewegungen nach gescheiterter Buchung: %v, erwartet 0", n)
+	if n := reserved(); n != 1 {
+		t.Errorf("Reservierungen nach gescheiterter Buchung: %v, erwartet 1 (nicht verbraucht)", n)
 	}
-	if a, b := stock(nodeA), stock(nodeB); a != 10 || b != 10 {
-		t.Errorf("Bestand nach gescheiterter Buchung %v/%v, erwartet 10/10", a, b)
+	if n := num(`SELECT count(*)::float8 FROM stock_movements WHERE fault_id=$1::uuid`, f); n != 1 {
+		t.Errorf("Bewegungen nach gescheiterter Buchung: %v, erwartet 1 (nur die Reservierung)", n)
+	}
+	if a, b := stock(nodeA), stock(nodeB); a != 9 || b != 10 {
+		t.Errorf("Bestand nach gescheiterter Buchung %v/%v, erwartet 9/10", a, b)
 	}
 	if open := num(`SELECT (archived_at IS NULL AND status::text <> 'resolved')::int::float8 FROM faults WHERE id=$1::uuid`, f); open != 1 {
 		t.Error("Störung nach gescheiterter Buchung abgeschlossen")
@@ -117,8 +126,8 @@ func TestResolvePartsAtomicIntegration(t *testing.T) {
 	if n := num(`SELECT count(*)::float8 FROM fault_pending_parts WHERE fault_id=$1::uuid`, f); n != 0 {
 		t.Errorf("Merkliste nach Abschluss: %v Einträge, erwartet 0", n)
 	}
-	if a, b := stock(nodeA), stock(nodeB); a != 8 || b != 7 {
-		t.Errorf("Bestand nach Abschluss %v/%v, erwartet 8/7", a, b)
+	if a, b := stock(nodeA), stock(nodeB); a != 7 || b != 7 {
+		t.Errorf("Bestand nach Abschluss %v/%v, erwartet 7/7", a, b)
 	}
 	if st := id(`SELECT status::text FROM faults WHERE id=$1::uuid`, f); st != "resolved" {
 		t.Errorf("Status %q, erwartet resolved", st)
