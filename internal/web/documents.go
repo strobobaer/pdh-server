@@ -836,8 +836,10 @@ func (h *Handler) DocumentSettings(w http.ResponseWriter, r *http.Request) {
 				h.notifySlideTerminals()
 			}
 		}
-		if r.FormValue("four_eyes_form") == "1" { // nur ein Formular mit dem Schalter ändert ihn
-			if err := h.saveFourEyes(r.Context(), r.FormValue("four_eyes") == "1", getUser(r).ID); err != nil {
+		// four_eyes_form: der angezeigte Stand. Nur was die Person umgestellt hat, wird gespeichert – eine alte Seite macht die
+		// Änderung einer anderen Person nicht rückgängig; ein Formular ohne den Schalter ändert ihn nie.
+		if was, on := r.FormValue("four_eyes_form"), r.FormValue("four_eyes") == "1"; was == "an" && !on || was == "aus" && on {
+			if err := h.saveFourEyes(r.Context(), on, getUser(r).ID); err != nil {
 				d.Err = h.docMsg(r, err)
 			}
 		}
