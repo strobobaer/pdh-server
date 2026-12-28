@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"image/png"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -82,8 +84,10 @@ func change(t *testing.T, f func(m *Pack)) []byte {
 		t.Fatal(err)
 	}
 	f(&p)
-	p.Checksum, _ = p.sum()
-	b, _ := json.Marshal(p)
+	b, err := p.seal()
+	if err != nil {
+		t.Fatal(err)
+	}
 	return b
 }
 
@@ -138,4 +142,59 @@ func hugePNG() []byte {
 	b := pngOf(4, 4)
 	copy(b[16:24], []byte{0, 0, 0xff, 0xff, 0, 0, 0xff, 0xff})
 	return b
+}
+
+// Viele leere Einträge: kleine Datei, ausgepackt aber Gigabyte. Sie muss vorher auffallen, auch mit richtiger Prüfsumme.
+func TestReadManyEmptyEntries(t *testing.T) {
+	many := func(el string) json.RawMessage {
+		n := 2 << 20 / (len(el) + 1)
+		return json.RawMessage("[" + strings.Repeat(el+",", n) + el + "]")
+	}
+	for _, el := range []string{"{}", "null", "[]"} {
+		for name, rp := range map[string]rawPack{
+			"Folie":          {Template: json.RawMessage(`{"schema":1,"masters":[],"pages":[{"body":` + string(many(el)) + `}]}`)},
+			"Bausteine":      {Blocks: many(el)},
+			"Objekte":        {Blocks: json.RawMessage(`[{"name":"x","elements":` + string(many(el)) + `}]`)},
+			"Formatvorlagen": {Styles: many(el)},
+			"Bilder":         {Images: many(el)},
+		} {
+			rp.Schema, rp.Name = Schema, "x"
+			rp.Checksum, _ = rp.sum()
+			raw, err := json.Marshal(rp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var a, b runtime.MemStats
+			runtime.ReadMemStats(&a)
+			_, err = Read(raw)
+			runtime.ReadMemStats(&b)
+			if !errors.Is(err, errTooMany) {
+				t.Errorf("%s %s: %v", name, el, err)
+			}
+			if used := b.TotalAlloc - a.TotalAlloc; used > 40<<20 {
+				t.Errorf("%s %s: %d MB belegt", name, el, used>>20)
+			}
+		}
+	}
+}
+
+// Was der Export schreibt, lässt sich wieder einlesen; zu Großes meldet er selbst.
+func TestBuildKeepsImportLimits(t *testing.T) {
+	d, _ := sample()
+	var im []Image
+	for i := 0; i <= MaxImages; i++ {
+		im = append(im, NewImage(fmt.Sprintf("01a18200-0000-7000-8000-%012d", i), "", pngOf(3, 3+i)))
+	}
+	im[0].ID = imgID
+	if _, err := Build("x", &d, nil, nil, im); err == nil {
+		t.Error("zu viele Bilder ausgegeben")
+	}
+	big := pngOf(3, 3)
+	im = []Image{NewImage(imgID, "", append(big, make([]byte, 7<<20)...)), NewImage("01a18200-0000-7000-8000-000000000001", "", append(pngOf(2, 2), make([]byte, 7<<20)...))}
+	if _, err := Build("x", &d, nil, nil, im); err == nil {
+		t.Error("zu große Bilder ausgegeben")
+	}
+	if raw, err := Build("x", &d, nil, nil, im[:1]); err != nil || len(raw) > MaxBytes {
+		t.Errorf("7 MB: %v", err)
+	}
 }

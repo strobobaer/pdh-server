@@ -71,7 +71,7 @@ func (r *renderer) docHeader(e Element, x, y float64) {
 	if d == nil {
 		return
 	}
-	title := clean(d.Name)
+	title := cleanWith(hasGoOrFallback, d.Name) // die Schrift wird erst unten gewählt
 	left := "Dok.-Nr. " + d.Number + " · Revision " + strconv.Itoa(d.Revision)
 	page := "Seite " + r.fields["page"] + " von {nb}"
 	if e.Style.Align == "compact" {

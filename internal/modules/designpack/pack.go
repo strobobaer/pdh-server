@@ -38,6 +38,7 @@ const (
 	MaxStyles     = 50
 	MaxObjects    = 60 // je Baustein
 	maxName       = 80
+	maxDefItems   = 20_000 // Einträge der Folie; ebenso viele für alle Bausteine zusammen (document.Items)
 )
 
 // Meldungen für Anwender.
@@ -94,7 +95,19 @@ func NewImage(id, name string, data []byte) Image {
 // Definition: die Folie der Datei (nil = keine). Erst nach Read oder Build gesetzt.
 func (p *Pack) Definition() *document.Definition { return p.def }
 
-func (p Pack) sum() (string, error) {
+// rawPack: die Datei, bevor ihr Inhalt ausgepackt ist. Die Felder heißen wie in Pack.
+type rawPack struct {
+	Schema   string          `json:"schema"`
+	Name     string          `json:"name"`
+	Template json.RawMessage `json:"template,omitempty"`
+	Blocks   json.RawMessage `json:"blocks,omitempty"`
+	Styles   json.RawMessage `json:"styles,omitempty"`
+	Images   json.RawMessage `json:"images,omitempty"`
+	Checksum string          `json:"checksum"`
+}
+
+// sum: Prüfsumme über die Datei ohne Leerraum und ohne das Feld checksum.
+func (p rawPack) sum() (string, error) {
 	p.Checksum = ""
 	b, err := json.Marshal(p)
 	if err != nil {
@@ -120,14 +133,49 @@ func Build(name string, def *document.Definition, blocks []Block, styles []Style
 	if err := p.check(); err != nil {
 		return nil, err
 	}
-	var err error
-	if p.Checksum, err = p.sum(); err != nil {
+	raw, err := p.seal()
+	if err != nil {
+		return nil, err
+	}
+	if _, err := Read(raw); err != nil { // was sich nicht wieder einlesen ließe, wird gar nicht erst ausgegeben
+		return nil, err
+	}
+	return raw, nil
+}
+
+// seal schreibt die Datei mit Prüfsumme.
+func (p Pack) seal() ([]byte, error) {
+	p.Checksum = ""
+	b, err := json.Marshal(p)
+	if err != nil {
+		return nil, err
+	}
+	var rp rawPack
+	if err := json.Unmarshal(b, &rp); err != nil {
+		return nil, err
+	}
+	if p.Checksum, err = rp.sum(); err != nil {
 		return nil, err
 	}
 	return json.MarshalIndent(p, "", " ")
 }
 
-// Read liest und prüft eine Datei.
+// strict liest genau einen JSON-Wert ohne unbekannte Felder.
+func strict(raw []byte, to any) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(to); err != nil {
+		return ErrFormat
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) { // nichts dahinter
+		return ErrFormat
+	}
+	return nil
+}
+
+var errTooMany = errors.New("Das Designpaket enthält zu viele Einträge.")
+
+// Read liest und prüft eine Datei. Zuerst bleibt der Inhalt roh: Erst wenn Anzahl und Prüfsumme stimmen, wird er ausgepackt.
 func Read(raw []byte) (*Pack, error) {
 	if len(raw) == 0 || len(raw) > MaxBytes {
 		return nil, ErrSize
@@ -142,17 +190,32 @@ func Read(raw []byte) (*Pack, error) {
 	if probe.Schema != Schema {
 		return nil, ErrVersion
 	}
-	var p Pack
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&p); err != nil {
-		return nil, ErrFormat
+	var rp rawPack
+	if err := strict(raw, &rp); err != nil {
+		return nil, err
 	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) { // nichts hinter dem Paket
-		return nil, ErrFormat
+	// Bilder und Formatvorlagen: je Eintrag höchstens zwei verschachtelte Objekte und ein Listenglied
+	for _, c := range []struct {
+		raw json.RawMessage
+		max int
+	}{{rp.Template, maxDefItems}, {rp.Blocks, maxDefItems}, {rp.Styles, 4 * MaxStyles}, {rp.Images, 4 * MaxImages}} {
+		if document.Items(c.raw) > c.max {
+			return nil, errTooMany
+		}
 	}
-	if want, err := p.sum(); err != nil || p.Checksum != want {
+	if want, err := rp.sum(); err != nil || rp.Checksum != want {
 		return nil, ErrChecksum
+	}
+	p := Pack{Schema: rp.Schema, Name: rp.Name, Template: rp.Template, Checksum: rp.Checksum}
+	for _, c := range []struct {
+		raw json.RawMessage
+		to  any
+	}{{rp.Blocks, &p.Blocks}, {rp.Styles, &p.Styles}, {rp.Images, &p.Images}} {
+		if len(c.raw) > 0 {
+			if err := strict(c.raw, c.to); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if err := p.check(); err != nil {
 		return nil, err
@@ -299,28 +362,26 @@ func (p *Pack) Fonts() []string {
 	if p.def != nil {
 		out = DefinitionFonts(*p.def)
 	}
-	for _, b := range p.Blocks {
-		out = append(out, DefinitionFonts(wrap(b.Elements))...)
-	}
-	for _, s := range p.Styles {
-		out = append(out, s.Style.Font)
+	return compact(slices.Concat(out, BlockFonts(p.Blocks), StyleFonts(p.Styles)))
+}
+
+// DefinitionFonts: die Schriftschlüssel einer Definition, jeder einmal.
+func DefinitionFonts(d document.Definition) []string { return d.Fonts() }
+
+// BlockFonts und StyleFonts: die Schriften nur der übernommenen Teile.
+func BlockFonts(list []Block) []string {
+	var out []string
+	for _, b := range list {
+		out = append(out, wrap(b.Elements).Fonts()...)
 	}
 	return compact(out)
 }
 
-// DefinitionFonts: die Schriftschlüssel einer Definition, jeder einmal.
-func DefinitionFonts(d document.Definition) []string {
+// StyleFonts: siehe BlockFonts.
+func StyleFonts(list []Style) []string {
 	var out []string
-	for _, m := range d.Masters {
-		out = append(out, m.Font)
-		for _, e := range slices.Concat(m.Header, m.Footer) {
-			out = append(out, e.Style.Font)
-		}
-	}
-	for _, pg := range d.Pages {
-		for _, e := range pg.Body {
-			out = append(out, e.Style.Font)
-		}
+	for _, s := range list {
+		out = append(out, s.Style.Font)
 	}
 	return compact(out)
 }
@@ -359,6 +420,9 @@ func (b Block) WithImages(all []Image) Block {
 // ReadBlock liest einen Baustein aus der Bibliothek und prüft ihn erneut.
 func ReadBlock(raw []byte) (*Block, error) {
 	var b Block
+	if document.Items(raw) > maxDefItems {
+		return nil, errTooMany
+	}
 	if err := json.Unmarshal(raw, &b); err != nil {
 		return nil, ErrFormat
 	}

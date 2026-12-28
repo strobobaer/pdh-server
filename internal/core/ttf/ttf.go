@@ -22,6 +22,10 @@ const (
 	maxTables     = 64
 	maxComponents = 256 // Teile einer zusammengesetzten Glyphe, über alle Ebenen gezählt
 	maxDepth      = 5
+	maxPoints     = 10_000    // Punkte einer Glyphe, auch einer zusammengesetzten; übliche haben unter 1 000
+	maxAllPoints  = 3_000_000 // alle Glyphen zusammen (überlappende Einträge zählen jedes Mal)
+	maxNames      = 4096      // Einträge der Namenstabelle
+	maxNameBytes  = 16_000    // gelesener Teil eines Eintrags
 )
 
 // Meldungen für Anwender.
@@ -40,6 +44,7 @@ type Font struct {
 	Family, Style                  string
 	Copyright, License, LicenseURL string
 	Weight                         int
+	Reserved                       bool // Der Urheber behält sich den Namen vor (OFL „Reserved Font Name“)
 	Data                           []byte
 }
 
@@ -135,10 +140,11 @@ func Rebuild(data []byte) (f *Font, err error) {
 	if f.Family = cut(f.Family, 80); f.Family == "" {
 		return nil, ErrNameless
 	}
+	f.Reserved = strings.Contains(strings.ToLower(strings.Join(strings.Fields(names[0]), " ")), "reserved font name")
 	f.Style, f.Copyright, f.License, f.LicenseURL = cut(f.Style, 40), cut(f.Copyright, 500), cut(f.License, 4000), cut(f.LicenseURL, 300)
 
 	out := table{"head": head, "hhea": hhea, "maxp": maxp, "OS/2": os2, "post": post, "loca": loca, "glyf": glyf,
-		"hmtx": append([]byte(nil), in["hmtx"][:nm*4+(n-nm)*2]...), "cmap": in["cmap"], "name": writeNames(f)}
+		"hmtx": append([]byte(nil), in["hmtx"][:nm*4+(n-nm)*2]...), "cmap": in["cmap"], "name": writeNames(f.fileNames())}
 	// Zeichenzuordnung mit der Bibliothek lesen (geprüfter Leser) und schlicht neu schreiben
 	mid, err := sfnt.Parse(assemble(out))
 	if err != nil {
@@ -152,6 +158,19 @@ func Rebuild(data []byte) (f *Font, err error) {
 		return nil, ErrNoLatin
 	}
 	return f, nil
+}
+
+// NeutralName steht in der Datei, wenn der Name der Schrift vorbehalten ist: Die neu aufgebaute Datei ist im Sinn der OFL eine
+// geänderte Fassung und darf den Namen dann nicht tragen.
+const NeutralName = "PDH Schrift"
+
+func (f *Font) fileNames() *Font {
+	if !f.Reserved {
+		return f
+	}
+	c := *f
+	c.Family = NeutralName
+	return &c
 }
 
 // Covers: enthält die Schrift alle Zeichen?
@@ -210,6 +229,7 @@ func rebuildGlyphs(glyf, loca []byte, format, n int) (outGlyf, outLoca []byte, s
 		return u32(loca, i*4)
 	}
 	infos := make([]glyphInfo, n)
+	all := 0
 	outLoca = make([]byte, 0, (n+1)*4)
 	for i := 0; i < n; i++ {
 		outLoca = binary.BigEndian.AppendUint32(outLoca, uint32(len(outGlyf)))
@@ -223,6 +243,9 @@ func rebuildGlyphs(glyf, loca []byte, format, n int) (outGlyf, outLoca []byte, s
 		g, info, gerr := rebuildGlyph(glyf[from:to], n)
 		if gerr != nil {
 			return nil, nil, st, gerr
+		}
+		if all += info.points; all > maxAllPoints {
+			return nil, nil, st, ErrTooMuch
 		}
 		infos[i] = info
 		outGlyf = append(outGlyf, g...)
@@ -266,7 +289,7 @@ func resolve(infos []glyphInfo, i, level int) error {
 		c := infos[p]
 		g.points, g.contours = g.points+c.points, g.contours+c.contours
 		g.total, g.depth = g.total+1+c.total, max(g.depth, c.depth+1)
-		if g.total > maxComponents || g.depth > maxDepth {
+		if g.total > maxComponents || g.depth > maxDepth || g.points > maxPoints {
 			return ErrTooMuch
 		}
 	}
@@ -325,6 +348,9 @@ func rebuildGlyph(b []byte, n int) ([]byte, glyphInfo, error) {
 			return nil, info, ErrBroken
 		}
 		points = end + 1
+	}
+	if points > maxPoints {
+		return nil, info, ErrTooMuch
 	}
 	out = append(out, b[10:p]...)
 	out = append(out, 0, 0)
@@ -419,24 +445,32 @@ func rebuildCmap(f *sfnt.Font, n int) ([]byte, error) {
 func readNames(b []byte) map[int]string {
 	out, rank := map[int]string{}, map[int]int{}
 	n, base := u16(b, 2), u16(b, 4)
-	for i := 0; i < n && 6+12*(i+1) <= len(b); i++ {
+	for i := 0; i < min(n, maxNames) && 6+12*(i+1) <= len(b); i++ {
 		r := b[6+12*i:]
 		pid, eid, lang, id, size, off := u16(r, 0), u16(r, 2), u16(r, 4), u16(r, 6), u16(r, 8), base+u16(r, 10)
 		if off+size > len(b) || !(id <= 2 || id == 13 || id == 14 || id == 16 || id == 17) {
 			continue
 		}
-		raw, s, q := b[off:off+size], "", 0
+		wide, q := pid == 3 && (eid == 1 || eid == 10) || pid == 0, 0
 		switch {
-		case pid == 3 && (eid == 1 || eid == 10) || pid == 0:
+		case wide && lang == 0x409:
+			q = 3
+		case wide:
+			q = 2
+		case pid == 1 && eid == 0:
+			q = 1
+		}
+		if q <= rank[id] || size == 0 { // Rang vor dem Lesen: höchstens dreimal je Kennung, egal wie viele Einträge
+			continue
+		}
+		raw, s := b[off:off+min(size, maxNameBytes)], ""
+		if wide {
 			u := make([]uint16, len(raw)/2)
 			for k := range u {
 				u[k] = uint16(u16(raw, 2*k))
 			}
-			s, q = string(utf16.Decode(u)), 2
-			if lang == 0x409 {
-				q = 3
-			}
-		case pid == 1 && eid == 0:
+			s = string(utf16.Decode(u))
+		} else {
 			rs := make([]rune, len(raw))
 			for k, c := range raw {
 				if rs[k] = rune(c); c == 0xA9 {
@@ -445,9 +479,9 @@ func readNames(b []byte) map[int]string {
 					rs[k] = '?'
 				}
 			}
-			s, q = string(rs), 1
+			s = string(rs)
 		}
-		if s != "" && q > rank[id] {
+		if s != "" {
 			out[id], rank[id] = s, q
 		}
 	}

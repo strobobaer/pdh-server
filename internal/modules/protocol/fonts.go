@@ -4,7 +4,6 @@ import (
 	_ "embed"
 	"fmt"
 	"io"
-	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -52,22 +51,35 @@ func SetFontSource(f FontSource) {
 type face struct {
 	family                string
 	regular, bold, italic []byte
-	glyphs                *sfnt.Font
+	glyphs, boldGlyphs    *sfnt.Font
 	skew                  bool
 }
 
+// cut: die Zeichen des normalen oder des fetten Schnitts. Ein Fettschnitt kann weniger Zeichen haben als der normale.
+func (f *face) cut(bold bool) *sfnt.Font {
+	if bold {
+		return f.boldGlyphs
+	}
+	return f.glyphs
+}
+
 var goFace = sync.OnceValue(func() *face {
-	return &face{family: font, regular: goregular.TTF, bold: gobold.TTF, italic: goitalic.TTF, glyphs: mustParse(goregular.TTF)}
+	return &face{family: font, regular: goregular.TTF, bold: gobold.TTF, italic: goitalic.TTF, glyphs: mustParse(goregular.TTF), boldGlyphs: mustParse(gobold.TTF)}
 })
 
+// Die mitgelieferten Schriften heißen im PDF anders als die Schrift, auf der sie beruhen. So kann eine Angabe „Inter“ oder
+// „Roboto“ aus einer anderen Quelle nie versehentlich sie treffen.
 var bundledFaces = map[string]func() *face{
 	"inter": sync.OnceValue(func() *face {
-		return &face{family: "inter", regular: interRegular, bold: interBold, glyphs: mustParse(interRegular), skew: true}
+		return &face{family: "pdh-inter", regular: interRegular, bold: interBold, glyphs: mustParse(interRegular), boldGlyphs: mustParse(interBold), skew: true}
 	}),
 	"roboto": sync.OnceValue(func() *face {
-		return &face{family: "roboto", regular: robotoRegular, bold: robotoBold, glyphs: mustParse(robotoRegular), skew: true}
+		return &face{family: "pdh-roboto", regular: robotoRegular, bold: robotoBold, glyphs: mustParse(robotoRegular), boldGlyphs: mustParse(robotoBold), skew: true}
 	}),
 }
+
+// fallbackFace: daraus kommen Zeichen, die der gewählten Schrift fehlen (✓, ✗, →).
+func fallbackFace() *face { return bundledFaces["inter"]() }
 
 func mustParse(b []byte) *sfnt.Font {
 	f, err := sfnt.Parse(b)
@@ -84,26 +96,17 @@ func loadFace(key string) *face {
 	}
 	if src := fontSource.Load(); src != nil && key != "" {
 		if reg, bold, ok := (*src)(key); ok {
-			if g, err := sfnt.Parse(reg); err == nil {
-				if len(bold) == 0 {
-					bold = reg
-				}
-				return &face{family: key, regular: reg, bold: bold, glyphs: g, skew: true}
+			if len(bold) == 0 {
+				bold = reg
+			}
+			g, err := sfnt.Parse(reg)
+			gb, errB := sfnt.Parse(bold)
+			if err == nil && errB == nil {
+				return &face{family: "pdh-" + key, regular: reg, bold: bold, glyphs: g, boldGlyphs: gb, skew: true}
 			}
 		}
 	}
 	return goFace()
-}
-
-// addFace lädt eine Schrift in das PDF. fpdf arbeitet auf den übergebenen Daten, deshalb je PDF eine eigene Kopie.
-func addFace(pdf *fpdf.Fpdf, f *face) {
-	italic := f.italic
-	if italic == nil {
-		italic = f.regular
-	}
-	pdf.AddUTF8FontFromBytes(f.family, "", slices.Clone(f.regular))
-	pdf.AddUTF8FontFromBytes(f.family, "B", slices.Clone(f.bold))
-	pdf.AddUTF8FontFromBytes(f.family, "I", slices.Clone(italic))
 }
 
 // useFace wählt die Schrift für das Folgende und lädt sie beim ersten Gebrauch.
@@ -112,14 +115,13 @@ func (r *renderer) useFace(key string) *face {
 	if f == nil {
 		f = loadFace(key)
 		if f.family != font {
-			addFace(r.pdf, f)
+			r.pdf.add(f)
 		}
 		if r.faces == nil {
 			r.faces = map[string]*face{}
 		}
 		r.faces[key] = f
 	}
-	r.face = f
 	return f
 }
 
@@ -130,14 +132,6 @@ func (r *renderer) setFont(key, mode string, size float64) {
 	r.pdf.SetFont(f.family, mode, size)
 }
 
-// clean wie die Funktion clean, für die gerade gewählte Schrift.
-func (r *renderer) clean(s string) string {
-	if r.face == nil {
-		return clean(s)
-	}
-	return cleanFor(r.face.glyphs, s)
-}
-
 // ProbeFont druckt mit der Schrift eine Probeseite. Eine Schrift, an der der PDF-Teil scheitert, wird so vor dem Speichern erkannt.
 func ProbeFont(regular, bold []byte) (err error) {
 	defer func() {
@@ -145,19 +139,24 @@ func ProbeFont(regular, bold []byte) (err error) {
 			err = fmt.Errorf("schrift im ausdruck: %v", e)
 		}
 	}()
+	if len(bold) == 0 {
+		bold = regular
+	}
 	g, err := sfnt.Parse(regular)
 	if err != nil {
 		return err
 	}
-	if len(bold) == 0 {
-		bold = regular
+	gb, err := sfnt.Parse(bold)
+	if err != nil {
+		return err
 	}
-	pdf := fpdf.New("P", "mm", "A4", "")
-	addFace(pdf, &face{family: "probe", regular: regular, bold: bold})
+	r := &renderer{pdf: NewTextPDF(fpdf.New("P", "mm", "A4", ""))}
+	pdf := r.pdf
+	pdf.add(&face{family: "probe", regular: regular, bold: bold, glyphs: g, boldGlyphs: gb})
 	pdf.AddPage()
-	text := cleanFor(g, "Größe ÄÖÜ äöüß 0123456789 ğış ășț абв ѓќ €")
 	for _, mode := range []string{"", "B", "I"} {
 		pdf.SetFont("probe", mode, 12)
+		text := r.clean("Größe ÄÖÜ äöüß 0123456789 ğış ășț абв ѓќ € ✓")
 		if w := pdf.GetStringWidth(text); w <= 0 || w > 2000 {
 			return fmt.Errorf("schrift im ausdruck: Breite %v", w)
 		}

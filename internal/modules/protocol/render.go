@@ -10,7 +10,6 @@ import (
 	"pdh/internal/core/office"
 
 	"github.com/go-pdf/fpdf"
-	"golang.org/x/image/font/sfnt"
 )
 
 // Stamp: Nummer und Stand, die beim Drucken aufgebracht werden.
@@ -57,49 +56,8 @@ const (
 	photoH  = 32.0
 )
 
-// clean ersetzt Zeichen, die die eingebaute Schrift nicht hat (fpdf stürzt sonst ab), und kürzt.
-func clean(s string) string { return cleanFor(goFace().glyphs, s) }
-
-// glyphAlt: ähnliche Zeichen, wenn eine Schrift eines nicht hat (z. B. rumänisch ș als ş).
-var glyphAlt = map[rune]rune{'ș': 'ş', 'ț': 'ţ', 'Ș': 'Ş', 'Ț': 'Ţ', '→': '>', '✓': 'x', '⌀': 'Ø'}
-
-func cleanFor(f *sfnt.Font, s string) string {
-	var buf sfnt.Buffer
-	has := func(r rune) bool {
-		if r > 0xFFFF {
-			return false
-		}
-		i, err := f.GlyphIndex(&buf, r)
-		return err == nil && i != 0
-	}
-	n := 0
-	return strings.Map(func(r rune) rune {
-		n++
-		if n > maxText {
-			return -1
-		}
-		switch r {
-		case '\n':
-			return r
-		case '\t':
-			return ' '
-		case '\r':
-			return -1
-		case '⌀', '✓': // immer gleich, unabhängig von der Schrift
-			return glyphAlt[r]
-		}
-		if has(r) {
-			return r
-		}
-		if a, ok := glyphAlt[r]; ok && has(a) {
-			return a
-		}
-		return '?'
-	}, s)
-}
-
 type renderer struct {
-	pdf     *fpdf.Fpdf
+	pdf     *TextPDF
 	t       Template
 	d       Data
 	s       Stamp
@@ -113,7 +71,6 @@ type renderer struct {
 	trace   func(page int, x, y float64, text string)
 	images  map[string]*office.Image // Word/Excel: schon geladene Bilder (loadImage)
 	faces   map[string]*face         // geladene Schriften je Schlüssel (fonts.go)
-	face    *face                    // gerade gewählte Schrift
 	slant   bool                     // Kursiv durch Schrägstellen
 }
 
@@ -131,8 +88,8 @@ func RenderWith(t Template, d Data, s Stamp, o RenderOptions) ([]byte, error) {
 	if t.Landscape {
 		orient, pageH = "L", 210.0
 	}
-	pdf := fpdf.New(orient, "mm", "A4", "")
-	addFace(pdf, goFace())
+	pdf := NewTextPDF(fpdf.New(orient, "mm", "A4", ""))
+	pdf.add(goFace())
 	pdf.SetAutoPageBreak(false, 0)
 	pdf.SetCellMargin(0)
 	pdf.AliasNbPages("{nb}")

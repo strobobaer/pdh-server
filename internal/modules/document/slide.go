@@ -62,6 +62,9 @@ func (s Store) CreateReleasedSlide(ctx context.Context, tx pgx.Tx, name string, 
 	if err != nil {
 		return "", err
 	}
+	if err := LockFonts(ctx, tx, def.Fonts()); err != nil {
+		return "", err
+	}
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('document-numbers'))`); err != nil {
 		return "", err
 	}

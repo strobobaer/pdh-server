@@ -140,3 +140,93 @@ func TestRebuildDamaged(t *testing.T) {
 	}
 	t.Logf("%d von 400 angenommen", ok)
 }
+
+func u16s(vs ...int) []byte {
+	var b []byte
+	for _, v := range vs {
+		b = binary.BigEndian.AppendUint16(b, uint16(v))
+	}
+	return b
+}
+
+// Tausende gleichrangige Einträge auf denselben langen Text: gelesen wird nur der erste.
+func TestReadNamesBounded(t *testing.T) {
+	const n = 5000
+	b := u16s(0, n, 6+12*n)
+	for i := 0; i < n; i++ {
+		b = append(b, u16s(3, 1, 0x409, 1, 60000, 0)...)
+	}
+	b = append(b, bytes.Repeat([]byte{0, 'A'}, 30000)...)
+	var got map[int]string
+	if allocs := testing.AllocsPerRun(1, func() { got = readNames(b) }); allocs > 50 {
+		t.Errorf("%v Zuteilungen", allocs)
+	}
+	if len(got[1]) != maxNameBytes/2 {
+		t.Errorf("Länge %d", len(got[1]))
+	}
+	// Englisch geht vor, auch wenn es später kommt
+	b = u16s(0, 3, 6+36)
+	b = append(b, u16s(1, 0, 0, 1, 2, 0, 3, 1, 0x407, 1, 4, 2, 3, 1, 0x409, 1, 4, 6)...)
+	b = append(b, 'm', 'm', 0, 'd', 0, 'e', 0, 'e', 0, 'n')
+	if got := readNames(b); got[1] != "en" {
+		t.Errorf("%q", got[1])
+	}
+}
+
+// Wenige Bytes mit Wiederholungen ergeben zehntausende Punkte.
+func TestGlyphPointsBounded(t *testing.T) {
+	glyph := func(points int) []byte {
+		b := append(u16s(1, 0, 0, 0, 0), u16s(points-1, 0)...)
+		for left := points; left > 0; {
+			k := min(left, 256)
+			b = append(b, 16|32|8, byte(k-1))
+			left -= k
+		}
+		return b
+	}
+	if _, info, err := rebuildGlyph(glyph(maxPoints), 2); err != nil || info.points != maxPoints {
+		t.Errorf("erlaubt: %v, %d", err, info.points)
+	}
+	if _, _, err := rebuildGlyph(glyph(maxPoints+1), 2); !errors.Is(err, ErrTooMuch) {
+		t.Errorf("zu viele Punkte: %v", err)
+	}
+	g := glyph(maxPoints)
+	loca := []byte{} // alle Einträge abwechselnd auf dieselbe Glyphe geht nicht (aufsteigend), deshalb viele hintereinander
+	var glyf []byte
+	for i := 0; i <= maxAllPoints/maxPoints+1; i++ {
+		loca = binary.BigEndian.AppendUint32(loca, uint32(len(glyf)))
+		glyf = append(glyf, g...)
+	}
+	loca = binary.BigEndian.AppendUint32(loca, uint32(len(glyf)))
+	if _, _, _, err := rebuildGlyphs(glyf, loca, 1, len(loca)/4-1); !errors.Is(err, ErrTooMuch) {
+		t.Errorf("alle Punkte: %v", err)
+	}
+}
+
+// OFL „Reserved Font Name“: Die geänderte Datei trägt einen neutralen Namen, die Angaben des Urhebers bleiben.
+func TestReservedFontName(t *testing.T) {
+	src, err := Rebuild(goregular.TTF)
+	if err != nil || src.Reserved {
+		t.Fatal(err, src.Reserved)
+	}
+	in, err := readTables(src.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := *src
+	named.Copyright = "Copyright 2020 X, with Reserved Font  Name \"Muster\"."
+	named.Family = "Muster"
+	in["name"] = writeNames(&named)
+	f, err := Rebuild(assemble(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _ := readTables(f.Data)
+	n := readNames(out["name"])
+	if !f.Reserved || f.Family != "Muster" || n[1] != NeutralName || n[0] != named.Copyright {
+		t.Errorf("%v %q %q %q", f.Reserved, f.Family, n[1], n[0])
+	}
+	if bytes.Contains(out["name"], u16s('M', 'u', 's', 't', 'e', 'r', '-')) {
+		t.Error("vorbehaltener Name steht noch im PostScript-Namen")
+	}
+}

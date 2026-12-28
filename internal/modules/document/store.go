@@ -148,6 +148,9 @@ func (s Store) Create(ctx context.Context, tx pgx.Tx, d *Document, def Definitio
 	if err != nil {
 		return err
 	}
+	if err := LockFonts(ctx, tx, def.Fonts()); err != nil {
+		return err
+	}
 	num, err := nextNumber(ctx, tx, NumberPattern(ctx, tx))
 	if err != nil {
 		return err

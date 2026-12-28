@@ -131,6 +131,9 @@ func (s Store) SaveDraft(ctx context.Context, tx pgx.Tx, revID string, def Defin
 	if r.Rev > 1 && strings.TrimSpace(note) == "" {
 		return ErrNoteNeeded
 	}
+	if err := LockFonts(ctx, tx, def.Fonts()); err != nil {
+		return err
+	}
 	_, err = tx.Exec(ctx, `UPDATE document_revisions SET definition = $2::jsonb, change_note = $3, edited_by = $4::uuid, edited_name = $5,
 		editors = ARRAY(SELECT DISTINCT x FROM unnest(editors || $4::uuid) AS x WHERE x IS NOT NULL), overlay = COALESCE($6::jsonb, overlay),
 		edited_at = clock_timestamp() WHERE id = $1::uuid`, revID, raw, strings.TrimSpace(note), a.id(), a.name(), overlay)

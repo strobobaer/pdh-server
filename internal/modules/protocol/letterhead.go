@@ -87,8 +87,9 @@ func (l Letterhead) Scaled(width float64) Letterhead {
 type FramePainter struct{ r *renderer }
 
 // NewFramePainter lädt die Schriften in das PDF. Danach muss der Aufrufer seine Schrift neu setzen.
-func NewFramePainter(pdf *fpdf.Fpdf, d Data, s Stamp) *FramePainter {
-	addFace(pdf, goFace())
+func NewFramePainter(raw *fpdf.Fpdf, d Data, s Stamp) *FramePainter {
+	pdf := NewTextPDF(raw)
+	pdf.add(goFace())
 	pdf.AliasNbPages("{nb}")
 	r := &renderer{pdf: pdf, d: d, s: s, fields: map[string]string{}}
 	for k, v := range d.Fields {
