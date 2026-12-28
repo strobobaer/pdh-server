@@ -165,7 +165,7 @@ func TestTerminalSitePlanSight(t *testing.T) {
 	}
 	// Auswahlbaustein am Terminal: dieselbe Menge
 	b := e.get("/lageplan/daten", true).Body.String()
-	if !strings.Contains(b, `"root":"`+e.linie+`"`) || strings.Contains(b, e.fremd) || strings.Contains(b, e.halle) {
+	if !strings.Contains(b, `"root":"`+e.linie+`"`) || strings.Contains(b, e.fremd) || strings.Contains(b, e.halle) || !strings.Contains(b, `"nodes":[{"id":"`+e.linie+`"`) {
 		t.Errorf("Daten am Terminal: %s", b)
 	}
 	if c := e.get("/lageplan/bild/"+linie, true).Code; c != 200 {

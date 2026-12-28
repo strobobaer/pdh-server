@@ -119,6 +119,11 @@ eq('gewählte Fläche', p.world.querySelectorAll('polygon').map(x => x.getAttrib
 p.tap(240, 60);
 eq('verdeckt: Nachfrage', p.got.length + ' ' + (p.ask() ? p.ask().querySelectorAll('button').map(b => b.textContent).join('|') : ''), '0 b|Abbrechen');
 
+// kleine Fläche: Beschriftung darunter; der nachgereichte Klick des Browsers wird geschluckt
+p = show();
+eq('Beschriftung unter der kleinen Fläche', p.world.querySelectorAll('.sp-tag').map(t => t.style.marginTop).join(), '0px,0px,17px,23px,0px');
+eq('kein Klick hinterher', p.world.fire('touchend', { cancelable: true }).prevented, 'true');
+
 // ---- Auswahlbaustein mit Terminalmenge ----
 const tree = w.pdhSitePlanTree([{ id: 'r', name: 'Linie' }, { id: 'x', name: 'Presse', parent: 'r' }, { id: 'y', name: 'Ofen', parent: 'r' }, { id: 'z', name: 'Fremd', parent: 'weg' }], 'r');
 eq('Baum', JSON.stringify(tree), '[{"id":"r","name":"Linie","children":[{"id":"x","name":"Presse","children":[]},{"id":"y","name":"Ofen","children":[]}]}]');

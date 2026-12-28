@@ -58,7 +58,8 @@
       var can = {};
       Array.prototype.forEach.call(pick.options, function (o) { if (o.value) can[o.value] = true; });
       planBtn.disabled = true;
-      get('/api/v1/infrastructure/tree').then(function (t) {
+      // am Terminal kommt der Baum mit den Plänen: /api/v1 nimmt keine Gerätesitzung an
+      (d.nodes ? Promise.resolve({ data: window.pdhSitePlanTree(d.nodes, d.root) }) : get('/api/v1/infrastructure/tree')).then(function (t) {
         planBtn.disabled = false;
         planBox.showModal(); // zuerst: die Fingerfläche misst beim Zeichnen
         window.pdhSitePlan(planBox.querySelector('[data-bmk-plan-view]'), t.data || [], d.plans, function (n) {

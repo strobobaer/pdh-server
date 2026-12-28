@@ -194,11 +194,20 @@
     function tidy() {
       var placed = [];
       rects = {}; hidden = {};
-      v.areas.forEach(function (a) { rects[a.id] = []; });
+      var tall = {}, nth = {};
+      v.areas.forEach(function (a) {
+        rects[a.id] = [];
+        var ys = a.points.map(function (p) { return p[1] * box.h; });
+        (tall[a.id] = tall[a.id] || []).push(Math.max.apply(null, ys) - Math.min.apply(null, ys));
+        nth[a.id] = 0;
+      });
       Object.keys(drawn.tags).forEach(function (id) {
         drawn.tags[id].forEach(function (tag) {
-          var w = tag.offsetWidth || 0, h = tag.offsetHeight || 0;
-          var r = { x: parseFloat(tag.style.left) / 100 * box.w - w / 2, y: parseFloat(tag.style.top) / 100 * box.h - h / 2, w: w, h: h };
+          var w = tag.offsetWidth || 0, h = tag.offsetHeight || 0, bh = tall[id][nth[id]++];
+          // auf einer kleinen Fläche steht die Beschriftung darunter, sonst wäre die Fläche nicht zu sehen
+          var down = bh < 1.5 * h ? (bh + h) / 2 + 3 : 0;
+          tag.style.marginTop = down + 'px';
+          var r = { x: parseFloat(tag.style.left) / 100 * box.w - w / 2, y: parseFloat(tag.style.top) / 100 * box.h - h / 2 + down, w: w, h: h };
           var hit = placed.some(function (p) { return r.x < p.x + p.w && p.x < r.x + r.w && r.y < p.y + p.h && p.y < r.y + r.h; });
           tag.classList.toggle('is-under', hit);
           if (hit) return;
@@ -313,6 +322,9 @@
     }
     world.addEventListener('pointerup', function (e) { lift(e, true); });
     world.addEventListener('pointercancel', function (e) { lift(e, false); });
+    // Der Tipp ist mit dem Loslassen erledigt: der Klick, den der Browser danach an dieselbe Stelle schickt, träfe sonst die
+    // Taste, die dort gerade erst erschienen ist („Welche?“, Kacheln der nächsten Ebene)
+    world.addEventListener('touchend', function (e) { if (e.cancelable) e.preventDefault(); }, { passive: false });
     stage.addEventListener('wheel', function (e) {
       if (opts.page && !e.ctrlKey) return; // auf einer rollenden Seite rollt das Rad die Seite
       e.preventDefault();

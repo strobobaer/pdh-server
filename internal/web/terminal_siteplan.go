@@ -51,6 +51,9 @@ type terminalSitePlans struct {
 	First bool          `json:"first"`         // die Auswahl beginnt mit dem Lageplan
 	Plans []sitePlanOut `json:"plans"`
 
+	// Nodes: der Baum des Terminals – nur unter /lageplan/daten, denn die Schnittstelle /api/v1 weist Gerätesitzungen ab
+	Nodes []terminalWizNode `json:"nodes,omitempty"`
+
 	ids map[string]bool // gelieferte Pläne – nur deren Bilder gibt es
 }
 
@@ -151,7 +154,12 @@ func (h *Handler) terminalSitePlansNow(r *http.Request, uid string) (*terminalSi
 	if err != nil || !ok {
 		return nil, err
 	}
-	return h.terminalSitePlansFor(r, uid, h.terminalPlantTree(r, infra, name))
+	tree := h.terminalPlantTree(r, infra, name)
+	set, err := h.terminalSitePlansFor(r, uid, tree)
+	if set != nil {
+		set.Nodes = terminalWizNodes(tree)
+	}
+	return set, err
 }
 
 // TerminalSitePlanImage: GET /terminal/lageplan/bild/{id} – nur Bilder der Pläne, die dieses Terminal bekommt.

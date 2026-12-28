@@ -658,9 +658,10 @@ async function loadInfraPicker(root){
   const box=root.querySelector('[data-infra-tree]');
   if(box) box.innerHTML='<div class="infra-picker-empty">Lade Baum...</div>';
   try{
-    const res=await fetch('/api/v1/infrastructure/tree',{pdhQuiet:true}); // lädt beim Öffnen jeder Seite: die Statusleiste behält ihre Meldung
-    const json=await res.json();
-    if(!res.ok || !json.success) throw new Error(json.error || 'Infrastruktur konnte nicht geladen werden');
+    const own=await infraPickerTerminal(root);
+    const res=own ? null : await fetch('/api/v1/infrastructure/tree',{pdhQuiet:true}); // lädt beim Öffnen jeder Seite: die Statusleiste behält ihre Meldung
+    const json=own ? {success:true, data:own} : await res.json();
+    if((res && !res.ok) || !json.success) throw new Error(json.error || 'Infrastruktur konnte nicht geladen werden');
     root.__infraTree=json.data||[];
     root.__infraCCView=null;
     root.__infraTypeView=null;
@@ -677,13 +678,26 @@ async function loadInfraPicker(root){
 function infraPickerSavedMode(){try{const m=localStorage.getItem('pdh.infraPickerMode'); return m==='cc'||m==='plan'?m:'tree'}catch(e){return 'tree'}}
 // Ansicht „Lageplan“ (pdh-siteplan.js, nur neuer Rahmen): der Knopf kommt erst, wenn ein Geländeplan geliefert wurde.
 // Ohne ihn gilt eine gemerkte Wahl „plan“ als Baum (infraPickerPlanOn).
-async function infraPickerLoadPlans(root){
-  if(typeof window.pdhSitePlan!=='function' || root.hasAttribute('data-infra-noplan')) return;
+async function infraPlanData(root){
+  if(root.__infraPlanData!==undefined) return root.__infraPlanData;
   let d=null;
   try{
     const res=await fetch('/lageplan/daten',{pdhQuiet:true, credentials:'same-origin'});
     if(res.ok) d=await res.json();
   }catch(e){ d=null; }
+  return root.__infraPlanData=d;
+}
+// Am Terminal mit Lageplan kommt der Anlagenbaum mit den Plänen (terminal_siteplan.go): die Schnittstelle /api/v1 nimmt
+// keine Gerätesitzung an. null = kein Terminal oder kein Lageplan, dann wie sonst.
+async function infraPickerTerminal(root){
+  if(!window.PDH_TERMINAL_INFRA || typeof window.pdhSitePlanTree!=='function' || root.hasAttribute('data-infra-noplan')) return null;
+  const d=await infraPlanData(root);
+  const tree=d && d.nodes ? window.pdhSitePlanTree(d.nodes, d.root) : [];
+  return tree.length ? tree : null;
+}
+async function infraPickerLoadPlans(root){
+  if(typeof window.pdhSitePlan!=='function' || root.hasAttribute('data-infra-noplan')) return;
+  const d=await infraPlanData(root);
   const plans=d && d.plans;
   if(!window.pdhSitePlanReady(plans, d && d.root)) return;
   root.__infraPlans=plans;
