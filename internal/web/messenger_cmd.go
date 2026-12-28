@@ -1,6 +1,7 @@
 package web
 
 import (
+	"pdh/internal/core/rbac"
 	"context"
 	"strconv"
 	"strings"
@@ -141,7 +142,7 @@ func (h *Handler) messengerLinked(ctx context.Context, s msgrSession, u messenge
 // ── /status ──────────────────────────────────────────────────────────────────
 
 // msgrKinds: Vorgangsarten, die die Person sehen darf (Ansichtsrecht wie in der App; Aufgaben ohne Recht).
-func (h *Handler) msgrKinds(uid, role string, only ...string) []string {
+func (h *Handler) msgrKinds(ctx context.Context, uid, role string, only ...string) []string {
 	var out []string
 	for _, k := range []string{"fault", "ticket", "task", "maintenance"} {
 		if len(only) > 0 {
@@ -153,7 +154,7 @@ func (h *Handler) msgrKinds(uid, role string, only ...string) []string {
 				continue
 			}
 		}
-		if p := appViewPerm[k]; p == "" || h.seesKindFor(context.Background(), uid, role, viewPermKinds[p]) {
+		if p := appViewPerm[k]; p == "" || h.seesKindFor(ctx, uid, role, viewPermKinds[p]) {
 			out = append(out, k)
 		}
 	}
@@ -165,7 +166,7 @@ func (h *Handler) msgrKinds(uid, role string, only ...string) []string {
 func (h *Handler) msgrReportedOpen(ctx context.Context, uid, role string, limit int) ([]myWorkRow, error) {
 	scope := h.scopeForUserID(ctx, uid)
 	var out []myWorkRow
-	for _, k := range h.msgrKinds(uid, role, "fault", "ticket") {
+	for _, k := range h.msgrKinds(ctx, uid, role, "fault", "ticket") {
 		cond, args := sightSQL(scope, k, "r", 1)
 		art, table, prio, open := vorgnr.Stoerung, "faults", "r.severity", `'detected','analyzing','in_progress','pending'`
 		if k == "ticket" {
@@ -199,7 +200,7 @@ func (h *Handler) msgrStatusText(ctx context.Context, s msgrSession) string {
 	if h.db == nil {
 		return messenger.Bot(s.lang, "statusfail")
 	}
-	assigned, err := h.myOpenWork(ctx, s.uid, h.msgrKinds(s.uid, s.role), 200)
+	assigned, err := h.myOpenWork(ctx, s.uid, h.msgrKinds(ctx, s.uid, s.role), 200)
 	if err != nil {
 		componentLog("messenger").Warn().Err(err).Msg("messenger: status lesen")
 		return messenger.Bot(s.lang, "statusfail")
@@ -270,7 +271,7 @@ func (h *Handler) msgrStatusFormat(ctx context.Context, s msgrSession, list []my
 // kurze Meldung am Anlagen-Scan (scanMayReport), nur ohne Anfrage: Recht am Datensatz (Abteilung, Anlage im Bau),
 // Abteilungssicht der Person; Betrachter melden nie. Dazu das Recht messenger.report.
 func (h *Handler) msgrMayReport(ctx context.Context, uid, role, kind, assetID string) bool {
-	if h.db == nil || h.rbac == nil || uid == "" || role == "viewer" || !h.rbac.HasPermissionForUser(uid, role, msgrReportPerm) {
+	if h.db == nil || h.rbac == nil || uid == "" || rbac.BaseRole(role) == "viewer" || !h.rbac.HasPermissionForUser(uid, role, msgrReportPerm) {
 		return false
 	}
 	if (kind == "fault" && h.faults == nil) || (kind == "ticket" && h.tickets == nil) {
@@ -364,7 +365,7 @@ func (h *Handler) msgrFindAssets(ctx context.Context, uid, role, q string) []msg
 }
 // msgrReportStart beginnt den Dialog. Ohne Recht keine Frage, nur die Absage.
 func (h *Handler) msgrReportStart(ctx context.Context, s msgrSession, arg string) {
-	if h.db == nil || h.rbac == nil || s.role == "viewer" || !h.rbac.HasPermissionForUser(s.uid, s.role, msgrReportPerm) || (h.faults == nil && h.tickets == nil) {
+	if h.db == nil || h.rbac == nil || rbac.BaseRole(s.role) == "viewer" || !h.rbac.HasPermissionForUser(s.uid, s.role, msgrReportPerm) || (h.faults == nil && h.tickets == nil) {
 		s.say(messenger.Bot(s.lang, "noreport"))
 		return
 	}
@@ -520,7 +521,7 @@ func (h *Handler) msgrRememberSent(ctx context.Context, linkID, event, refType, 
 // Betrachter nie; archivierte Vorgänge nicht.
 func (h *Handler) msgrMayComment(ctx context.Context, uid, role, key, id string) bool {
 	cm, ok := commentModules[key]
-	if !ok || h.db == nil || h.rbac == nil || uid == "" || role == "viewer" || !h.rbac.HasPermissionForUser(uid, role, msgrReportPerm) {
+	if !ok || h.db == nil || h.rbac == nil || uid == "" || rbac.BaseRole(role) == "viewer" || !h.rbac.HasPermissionForUser(uid, role, msgrReportPerm) {
 		return false
 	}
 	var exists bool

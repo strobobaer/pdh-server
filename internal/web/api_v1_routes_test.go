@@ -105,14 +105,14 @@ func newAPIV1(pool *pgxpool.Pool, rb *rbac.Service) (*Handler, chi.Router, map[s
 // in TestAPIV1MountsMatchMain).
 func apiV1Middlewares(h *Handler) []func(http.Handler) http.Handler {
 	return []func(http.Handler) http.Handler{
-		NonCanonicalUUIDPathMiddleware, GuestAccountGuardMiddleware, h.MaintLockMiddleware, h.StreamsMiddleware, h.MirrorMiddleware,
+		NonCanonicalUUIDPathMiddleware, h.TwoFactorMiddleware, GuestAccountGuardMiddleware, h.MaintLockMiddleware, h.StreamsMiddleware, h.MirrorMiddleware,
 		h.PermissionGateMiddleware, h.ConstructionWriteGuard, h.ConstructionForgetMiddleware, h.ArchivedWriteGuard, h.ChangeTrackingMiddleware,
 	}
 }
 
 var apiV1MainUses = []string{
 	"chimw.RequestID, webHandler.RequestLogger, chimw.Recoverer, webHandler.SecurityMiddleware, webHandler.CORSMiddleware",
-	"web.NonCanonicalUUIDPathMiddleware", "web.GuestAccountGuardMiddleware", "webHandler.MaintLockMiddleware", "webHandler.StreamsMiddleware", "webHandler.MirrorMiddleware",
+	"web.NonCanonicalUUIDPathMiddleware", "webHandler.TwoFactorMiddleware", "web.GuestAccountGuardMiddleware", "webHandler.MaintLockMiddleware", "webHandler.StreamsMiddleware", "webHandler.MirrorMiddleware",
 	"webHandler.PermissionGateMiddleware", "webHandler.ConstructionWriteGuard", "webHandler.ConstructionForgetMiddleware", "webHandler.ArchivedWriteGuard", "webHandler.ChangeTrackingMiddleware",
 }
 

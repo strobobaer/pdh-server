@@ -175,9 +175,10 @@ func (h *Handler) appAuthLimit(next http.Handler, up *appUpload) http.Handler {
 		d := &appDeviceCtx{}
 		var pubB64 string
 		var firstUsed, lastSeen *time.Time
-		err := h.db.QueryRow(ctx, `SELECT id::text, user_id::text, public_key, platform, allowed_types, may_create, first_used_at, last_seen_at
+		var deviceMFA bool // aus einer Sitzung mit zweitem Faktor freigegeben
+		err := h.db.QueryRow(ctx, `SELECT id::text, user_id::text, public_key, platform, allowed_types, may_create, first_used_at, last_seen_at, mfa
 			FROM app_devices WHERE token_sha256 = $1`, hashAppToken(tok)).
-			Scan(&d.ID, &d.UserID, &pubB64, &d.Platform, &d.AllowedTypes, &d.MayCreate, &firstUsed, &lastSeen)
+			Scan(&d.ID, &d.UserID, &pubB64, &d.Platform, &d.AllowedTypes, &d.MayCreate, &firstUsed, &lastSeen, &deviceMFA)
 		if errors.Is(err, pgx.ErrNoRows) {
 			unknown("Token unbekannt")
 			return
@@ -193,6 +194,13 @@ func (h *Handler) appAuthLimit(next http.Handler, up *appUpload) http.Handler {
 		if err != nil {
 			serverErr(err)
 			return
+		}
+
+		ctx, _ = withTFA(ctx)
+		if deviceMFA {
+			tfaFull(ctx, d.UserID)
+		} else {
+			tfaLimit(ctx, d.UserID)
 		}
 
 		// active: Gerät nicht gesperrt, Konto aktiv.

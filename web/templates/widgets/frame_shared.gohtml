@@ -599,6 +599,10 @@ table,.li,.act-item,.rec-row{zoom:var(--row-scale,1)}
         <label class="form-label">{{t "Passwort"}}</label>
         <input type="password" name="password" class="form-input" required>
       </div>
+      <div class="form-group">
+        <label class="form-label">{{t "Code (nur bei Zwei-Faktor)"}}</label>
+        <input type="text" name="code" class="form-input" maxlength="20" autocomplete="one-time-code">
+      </div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
         <button type="button" class="btn" onclick="document.getElementById('override-login-modal').style.display='none'">{{t "Abbrechen"}}</button>
         <button type="submit" class="btn btn-primary">{{t "Anmelden"}}</button>
@@ -732,7 +736,7 @@ table,.li,.act-item,.rec-row{zoom:var(--row-scale,1)}
   <div class="footer-status-error" id="footer-status-error">Keine Fehler</div>
 </footer>{{end}}
 {{/* Skripte am Seitenende samt Block "scripts" der Seiten */}}
-{{define "ui-scripts"}}<script src="{{uiURL "pdh-app.js"}}"></script>
+{{define "ui-scripts"}}<script src="{{uiURL "pdh-pwa.js"}}"></script><script src="{{uiURL "pdh-app.js"}}"></script>
 <script src="{{uiURL "pdh-image.js"}}"></script>
 <script src="{{uiURL "pdh-viewer.js"}}"></script>
 <script src="{{uiURL "pdh-tree-drag.js"}}"></script>
@@ -888,7 +892,7 @@ document.addEventListener('submit', function (e) {
     </div>
   </div>{{end}}
 {{/* Einträge des Benutzermenüs – klassisch in der Kopfleiste, neu links unten (frame_new.gohtml) */}}
-{{define "ui-usermenu-items"}}
+{{define "ui-usermenu-items"}}{{if .NewFrame}}<a href="/zwei-faktor" class="menu-item"><i class="ti ti-device-mobile-check"></i>{{t "Zwei-Faktor-Anmeldung"}}</a>{{end}}
           <a href="/users/me" class="menu-item"><i class="ti ti-user-cog"></i>{{t "Mein Konto"}}</a>{{if .CanChangePassword}}<a href="/account/password" class="menu-item" onclick="this.href='/account/password?next='+encodeURIComponent(location.pathname+location.search)"><i class="ti ti-key"></i>{{t "Passwort ändern"}}</a>{{end}}{{if .CanEnrollCard}}<a href="/account/cards" class="menu-item"><i class="ti ti-id-badge-2"></i>{{t "Meine Karten"}}</a>{{end}}{{if .CanUseMessenger}}<a href="/account/channels" class="menu-item"><i class="ti ti-brand-telegram"></i>{{t "Meine Kanäle"}}</a>{{end}}
           {{if and .CanAppUse .AppStoreSet}}<a href="/app/install" class="menu-item"><i class="ti ti-device-mobile"></i>{{t "App installieren"}}</a>{{end}}
           <a href="/help" class="menu-item"><i class="ti ti-book"></i>{{t "Handbuch"}}</a>

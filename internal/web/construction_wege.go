@@ -177,7 +177,7 @@ func (h *Handler) apiConstructionContent(next http.Handler, path string) http.Ha
 			next.ServeHTTP(w, r)
 			return
 		}
-		u, err := h.users.GetByID(r.Context(), uid)
+		u, err := h.loadPerson(r.Context(), uid)
 		if uid == "" || err != nil || u == nil {
 			apiDenyJSON(w, "Kein Zugriff")
 			return

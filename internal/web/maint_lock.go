@@ -643,6 +643,13 @@ func (h *Handler) maintLoginPost(w http.ResponseWriter, r *http.Request, v ha.Up
 	}
 	user := out.User
 	name := strings.TrimSpace(user.FirstName + " " + user.LastName)
+	user, msg := h.confirmSecondFactor(r, user, r.FormValue("code"))
+	if msg != "" {
+		authLog(r, false, "wartung", email, user.ID, name, "wartung: zweiter faktor")
+		h.renderMaintScreen(w, r, http.StatusServiceUnavailable, maintScreenData{View: v, ShowLogin: true, Err: msg})
+		return
+	}
+	mfa := tfaIsFull(r.Context(), user.ID)
 	if !h.maintIsAdmin(user) {
 		authLog(r, false, "wartung", email, user.ID, name, "wartung: ohne recht "+permMaintAbort)
 		h.renderMaintScreen(w, r, http.StatusServiceUnavailable, maintScreenData{View: v, ShowLogin: true, Err: tr(h.requestLang(r), "Anmeldung während der Wartung nur für Administratoren")})
@@ -657,7 +664,7 @@ func (h *Handler) maintLoginPost(w http.ResponseWriter, r *http.Request, v ha.Up
 		h.renderMaintScreen(w, r, http.StatusServiceUnavailable, maintScreenData{View: v, ShowLogin: true, Err: tr(h.requestLang(r), "Passwortwechsel fällig – bitte nach der Wartung anmelden")})
 		return
 	}
-	token, err := h.issueSession(user, "pwd", out.Origin)
+	token, err := h.issueBrowserSession(r, user, "pwd", out.Origin, mfa)
 	if err != nil {
 		authLog(r, false, "wartung", email, user.ID, name, "token: "+err.Error())
 		h.renderMaintScreen(w, r, http.StatusServiceUnavailable, maintScreenData{View: v, ShowLogin: true, Err: tr(h.requestLang(r), "Anmeldung gerade nicht möglich. Bitte später erneut versuchen.")})

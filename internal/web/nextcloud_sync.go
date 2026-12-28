@@ -747,7 +747,7 @@ func (h *Handler) userNextcloudAdmin(ctx context.Context, userID string) bool {
 func (h *Handler) UserNextcloudPasswordWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
-	target, err := h.users.GetByID(ctx, id)
+	target, err := h.loadAccount(ctx, id)
 	if err != nil || target == nil {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return

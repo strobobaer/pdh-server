@@ -521,7 +521,7 @@ func (h *Handler) setupShown(r *http.Request, a setupArea, id string, state map[
 
 func setupViewer(r *http.Request) bool {
 	u := getUser(r)
-	return u == nil || u.Role == "viewer"
+	return u == nil || u.Role.Base() == "viewer"
 }
 
 // ── Werkzeuge ───────────────────────────────────────────────

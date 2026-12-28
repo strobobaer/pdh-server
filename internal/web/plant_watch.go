@@ -640,9 +640,12 @@ func loadPlantWatch(h *Handler, ctx context.Context, uid string, inst WidgetInst
 	}
 	h.loadWatchContent(ctx, &b)
 	body := h.watchBody(ctx, &b, inst.Config["only"] == "1", ctxLang(ctx), h.constructionSightForUID(ctx, uid))
-	var role string
-	if h.db == nil || h.db.QueryRow(ctx, `SELECT role FROM users WHERE id = $1::uuid`, uid).Scan(&role) != nil || !can("tickets.view") {
-		role, uid = "", ""
+	role := ""
+	if h.db != nil && can("tickets.view") {
+		role, _ = h.roleOf(ctx, uid)
+	}
+	if role == "" {
+		uid = ""
 	}
 	h.chamberTicketSightFor(ctx, uid, role, watchChambers(body)...)
 	return watchWidget{Board: b, watchCards: body}, nil
@@ -652,9 +655,12 @@ func loadPlantWatch(h *Handler, ctx context.Context, uid string, inst WidgetInst
 // z. B. für Startseiten-Widgets). Ist die Rolle nicht lesbar, gilt die leere Person (alles im
 // Bau gesperrt).
 func (h *Handler) constructionSightForUID(ctx context.Context, uid string) constructionSight {
-	var role string
-	if uid != "" && h.db != nil && h.db.QueryRow(ctx, `SELECT role FROM users WHERE id = $1::uuid`, uid).Scan(&role) != nil {
-		return h.constructionSightFor(ctx, "", "")
+	role := ""
+	if uid != "" && h.db != nil {
+		var err error
+		if role, err = h.roleOf(ctx, uid); err != nil {
+			return h.constructionSightFor(ctx, "", "")
+		}
 	}
 	return h.constructionSightFor(ctx, uid, role)
 }

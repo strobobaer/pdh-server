@@ -46,10 +46,24 @@ func (h *Handler) passwordChangeDue(r *http.Request, u *users.User) (bool, strin
 
 // startPasswordChange: statt der Sitzung nur das Wechsel-Token setzen.
 func (h *Handler) startPasswordChange(w http.ResponseWriter, r *http.Request, u *users.User, next string) {
-	tok, err := h.users.IssueToken(u, pwChangeTTL, map[string]interface{}{"scope": pwChangeScope})
+	target, err := h.passwordChangeTarget(w, u, next, false)
 	if err != nil {
 		h.render(w, "login", h.loginDataFor(r, "Anmeldung fehlgeschlagen"))
 		return
+	}
+	http.Redirect(w, r, target, http.StatusFound)
+}
+
+// passwordChangeTarget setzt das Wechsel-Token und liefert die Adresse der Wechsel-Seite. mfa: der zweite Schritt ist
+// schon geschafft (LoginTwoFactorPost) – nach dem Wechsel wird nicht noch einmal gefragt.
+func (h *Handler) passwordChangeTarget(w http.ResponseWriter, u *users.User, next string, mfa bool) (string, error) {
+	extra := map[string]interface{}{"scope": pwChangeScope}
+	if mfa {
+		extra[claimMFA] = true
+	}
+	tok, err := h.users.IssueToken(u, pwChangeTTL, extra)
+	if err != nil {
+		return "", err
 	}
 	http.SetCookie(w, &http.Cookie{Name: pwChangeCookie, Value: tok, Path: "/login", MaxAge: int(pwChangeTTL.Seconds()),
 		HttpOnly: true, SameSite: http.SameSiteLaxMode})
@@ -57,14 +71,21 @@ func (h *Handler) startPasswordChange(w http.ResponseWriter, r *http.Request, u 
 	if next != "" && next != "/" {
 		target += "?next=" + url.QueryEscape(next)
 	}
-	http.Redirect(w, r, target, http.StatusFound)
+	return target, nil
 }
 
 // pwChangeUser: Benutzer aus dem Wechsel-Token (nil = abgelaufen/ungueltig).
 func (h *Handler) pwChangeUser(r *http.Request) *users.User {
+	u, _ := h.pwChangeState(r)
+	return u
+}
+
+// pwChangeState: wie pwChangeUser; mfa = der zweite Schritt der Anmeldung ist
+// geschafft. Wurde das Konto seither zurückgesetzt, gilt das Token nicht mehr.
+func (h *Handler) pwChangeState(r *http.Request) (u *users.User, mfa bool) {
 	c, err := r.Cookie(pwChangeCookie)
 	if err != nil || c.Value == "" {
-		return nil
+		return nil, false
 	}
 	tok, err := jwt.Parse(c.Value, func(t *jwt.Token) (interface{}, error) {
 		if t.Method != jwt.SigningMethodHS256 {
@@ -73,21 +94,26 @@ func (h *Handler) pwChangeUser(r *http.Request) *users.User {
 		return []byte(h.jwtSecret), nil
 	})
 	if err != nil || !tok.Valid {
-		return nil
+		return nil, false
 	}
 	claims, _ := tok.Claims.(jwt.MapClaims)
 	if scope, _ := claims["scope"].(string); scope != pwChangeScope {
-		return nil
+		return nil, false
 	}
 	sub, _ := claims["sub"].(string)
-	u, err := h.users.GetByID(r.Context(), sub)
+	u, err = h.loadAccount(r.Context(), sub)
 	if err != nil || !u.Active {
-		return nil
+		return nil, false
 	}
 	if ok, _ := externalAllows(u, false); !ok {
-		return nil // Zeitarbeitskraft: inzwischen abgelaufen oder nur noch Karte
+		return nil, false // Zeitarbeitskraft: inzwischen abgelaufen oder nur noch Karte
 	}
-	return u
+	iat, _ := claims["iat"].(float64)
+	if u.TokenStale(int64(iat)) {
+		return nil, false // seither Kennwort oder zweiter Faktor zurückgesetzt: neu anmelden
+	}
+	mfa, _ = claims[claimMFA].(bool)
+	return u, mfa
 }
 
 func (h *Handler) passwordRules(r *http.Request, lang string) []string {
@@ -121,13 +147,26 @@ func (h *Handler) LoginChangePage(w http.ResponseWriter, r *http.Request) {
 // LoginChangePost: POST /login/change – neues Passwort, danach normale Anmeldung.
 func (h *Handler) LoginChangePost(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
-	u := h.pwChangeUser(r)
+	u, mfa := h.pwChangeState(r)
 	if u != nil && h.ssoPasswordDenied(r.Context(), u, "passwort") { // „Nur SSO“: kein Token aus einem alten Wechsel
 		u = nil
 	}
 	if u == nil {
 		h.render(w, "login", h.loginDataFor(r, "Die Anmeldung ist abgelaufen. Bitte melde dich erneut an."))
 		return
+	}
+	// Kein neues Kennwort ohne den zweiten Schritt (z. B. inzwischen eingerichtet oder zurückgesetzt)
+	if !mfa {
+		needCode, needEnrol, err := h.secondStep(r, u)
+		if err != nil {
+			h.render(w, "login", h.loginDataFor(r, "Anmeldung fehlgeschlagen"))
+			return
+		}
+		if needCode || needEnrol {
+			http.SetCookie(w, &http.Cookie{Name: pwChangeCookie, Value: "", Path: "/login", MaxAge: -1})
+			h.startSecondStep(w, r, u, loginNext(r.FormValue("next")), needEnrol, "")
+			return
+		}
 	}
 	d := h.loginDataFor(r, "")
 	d.Mode = "change"
@@ -150,7 +189,15 @@ func (h *Handler) LoginChangePost(w http.ResponseWriter, r *http.Request) {
 		h.render(w, "login", d)
 		return
 	}
-	token, err := h.issueSession(u, "pwd", h.requestOrigin(r))
+	if fresh, err := h.loadAccount(r.Context(), u.ID); err == nil && fresh != nil {
+		u = fresh // nach dem Wechsel: die Sitzung muss zum neuen Stand des Kontos passen
+	}
+	if mfa {
+		tfaFull(r.Context(), u.ID)
+	} else {
+		tfaLimit(r.Context(), u.ID)
+	}
+	token, err := h.issueBrowserSession(r, u, "pwd", h.requestOrigin(r), mfa)
 	if err != nil {
 		h.render(w, "login", h.loginDataFor(r, "Anmeldung fehlgeschlagen"))
 		return
@@ -168,7 +215,7 @@ func (h *Handler) LoginChangePost(w http.ResponseWriter, r *http.Request) {
 // naechsten Anmeldung verlangen (oder mit on=0 erlassen). Nur Benutzerverwaltung.
 func (h *Handler) UserRequirePasswordChangeWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	target, err := h.users.GetByID(r.Context(), id)
+	target, err := h.loadAccount(r.Context(), id)
 	if err != nil {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return

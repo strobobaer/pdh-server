@@ -631,7 +631,7 @@ func (h *Handler) constructionSightRequest(r *http.Request) constructionSight {
 	if uid == "" || h.users == nil {
 		return h.constructionSightFor(ctx, "", "")
 	}
-	u, err := h.users.GetByID(ctx, uid)
+	u, err := h.loadPerson(ctx, uid)
 	if err != nil || u == nil {
 		return h.constructionSightFor(ctx, "", "")
 	}
@@ -826,7 +826,7 @@ func (h *Handler) constructionAPISight(r *http.Request) (constructionSight, bool
 		return constructionSight{}, false
 	}
 	if uid != "" && h.users != nil {
-		if u, err := h.users.GetByID(r.Context(), uid); err == nil && u != nil {
+		if u, err := h.loadPerson(r.Context(), uid); err == nil && u != nil {
 			return h.constructionSightFor(r.Context(), u.ID, string(u.Role)), true
 		}
 	}

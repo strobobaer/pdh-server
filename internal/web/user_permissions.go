@@ -79,7 +79,7 @@ func (h *Handler) UserPermissionsWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := chi.URLParam(r, "id")
-	target, err := h.users.GetByID(r.Context(), id)
+	target, err := h.loadAccount(r.Context(), id)
 	if err != nil {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
@@ -141,7 +141,7 @@ func (h *Handler) UserPermissionSetWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := chi.URLParam(r, "id")
-	target, err := h.users.GetByID(r.Context(), id)
+	target, err := h.loadAccount(r.Context(), id)
 	if err != nil {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return

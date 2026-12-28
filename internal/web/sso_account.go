@@ -165,7 +165,7 @@ func (h *Handler) ssoUnbind(r *http.Request, userID, providerID string, actor *u
 // beiden Fällen nur bei niedrigerem Rang (wie mayManageAccount).
 func (h *Handler) SSOUserUnlink(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	target, err := h.users.GetByID(r.Context(), id)
+	target, err := h.loadAccount(r.Context(), id)
 	if err != nil || target == nil || foreignSite(r) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
@@ -284,7 +284,7 @@ func (h *Handler) ssoExpectRows(ctx context.Context, uid string, bound []ssoAcco
 // Die erste Anmeldung mit genau dieser Kennung verbindet das Konto einmal; danach zählt nur die Bindung.
 func (h *Handler) SSOUserExpected(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	target, err := h.users.GetByID(r.Context(), id)
+	target, err := h.loadAccount(r.Context(), id)
 	if err != nil || target == nil || foreignSite(r) || !h.ssoAdminAll(r) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return

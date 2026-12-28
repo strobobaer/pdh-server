@@ -560,9 +560,9 @@ func (h *Handler) mcpGrant(ctx context.Context, uid string, q mcpAuthReq, scope 
 		return "", errMCPTooMany
 	}
 	var tokenID string
-	if err := tx.QueryRow(ctx, `INSERT INTO mcp_tokens (user_id, name, token_hash, prefix, scope, kind, client_id, expires_at, setup)
-		VALUES ($1::uuid, $2, $3, 'connector', $4, $5, $6, now() + make_interval(secs => $7), $8) RETURNING id::text`,
-		uid, mcpClientName(q.Redirect), mcpHash(unusable), scope, mcpKindConnector, q.Client, mcpConnTTL.Seconds(), len(setup) > 0 && setup[0]).Scan(&tokenID); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO mcp_tokens (user_id, name, token_hash, prefix, scope, kind, client_id, expires_at, setup, mfa)
+		VALUES ($1::uuid, $2, $3, 'connector', $4, $5, $6, now() + make_interval(secs => $7), $8, $9) RETURNING id::text`,
+		uid, mcpClientName(q.Redirect), mcpHash(unusable), scope, mcpKindConnector, q.Client, mcpConnTTL.Seconds(), len(setup) > 0 && setup[0], tfaIsFull(ctx, uid)).Scan(&tokenID); err != nil {
 		return "", err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO mcp_oauth_codes (code_hash, token_id, client_id, redirect_uri, code_challenge, expires_at)

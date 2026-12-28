@@ -308,7 +308,7 @@ func (h *Handler) appWorkMerge(w http.ResponseWriter, r *http.Request, op, kind,
 // gespeichert, nur der Hinweis) wie in Paket 2: jeder Nicht-Betrachter.
 func (h *Handler) appClosedMayAppend(r *http.Request, op, kind, id string) bool {
 	u := getUser(r)
-	if u == nil || u.ID == "" || u.Role == "viewer" {
+	if u == nil || u.ID == "" || u.Role.Base() == "viewer" {
 		return false
 	}
 	k := completionKinds[kind]

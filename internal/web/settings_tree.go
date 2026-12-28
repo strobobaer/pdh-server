@@ -137,6 +137,7 @@ var settingsGroups = []settingsGroupDef{
 		srvLeaf("passwords", "Kennwortregeln", "ti-password", nil),
 		srvLeaf("security", "Schlüssel", "ti-key", nil),
 		pageLeaf("pki", "Zertifikate (Nextcloud)", "ti-certificate", "/core/settings/pki", func(c settingsCan) bool { return c.PKI }),
+		navLeaf("two_factor"),
 		navLeaf("sso"),
 		navLeaf("mcp"),
 		navLeaf("mcp-proposals"),

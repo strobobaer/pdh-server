@@ -361,6 +361,7 @@ document.addEventListener('click', function(e){
     var messages = {
       'nur_am_systemnutzer': 'Override-Anmeldung ist nur an einem Systemnutzer-Terminal möglich.',
       'zugangsdaten': 'E-Mail/Benutzername oder Passwort falsch.',
+      'zweiter_faktor': typeof window.pdhT === 'function' ? window.pdhT('Bitte den 6-stelligen Code aus der Authenticator-App eingeben.') : 'Bitte den 6-stelligen Code aus der Authenticator-App eingeben.',
       'unbekannte_karte': 'Diese RFID-Karte ist keinem Konto zugeordnet.',
       'karte_ort': typeof window.pdhT === 'function' ? window.pdhT('Anmeldung mit Karte ist von hier nicht möglich – bitte mit Passwort anmelden.') : 'Anmeldung mit Karte ist von hier nicht möglich – bitte mit Passwort anmelden.',
       'karte_gestoert': typeof window.pdhT === 'function' ? window.pdhT('Anmeldung mit Karte ist gerade gestört – bitte mit Passwort anmelden.') : 'Anmeldung mit Karte ist gerade gestört – bitte mit Passwort anmelden.',

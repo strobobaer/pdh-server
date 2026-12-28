@@ -37,6 +37,7 @@ type saverUnlockBody struct {
 	Art      string `json:"art"`      // "passwort" oder "karte"
 	Kennwort string `json:"kennwort"` // bei art=passwort
 	Karte    string `json:"karte"`    // bei art=karte (Kartennummer, wie das Lesegerät sie tippt)
+	Code     string `json:"code"`     // bei art=passwort und Zwei-Faktor
 }
 
 // saverDiscard: Der Ausweis taugt nicht (mehr) zum Entsperren – die Seite verwirft ihn und geht zur Anmeldung.
@@ -142,7 +143,17 @@ func (h *Handler) SaverUnlock(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"msg": tr(lang, msgAuthDown)})
 		return
 	}
-	token, err := h.issueSession(out.User, amr, out.Origin)
+	mfa := false
+	if amr == "pwd" {
+		user, msg := h.confirmSecondFactor(r, out.User, body.Code)
+		if msg != "" {
+			authLog(r, false, saverUnlockMethod, login, u.ID, name, "zweiter faktor")
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"msg": msg, "code": true})
+			return
+		}
+		out.User, mfa = user, tfaIsFull(r.Context(), user.ID)
+	}
+	token, err := h.issueBrowserSession(r, out.User, amr, out.Origin, mfa)
 	if err != nil {
 		authLog(r, false, saverUnlockMethod, login, u.ID, name, "token: "+err.Error())
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"msg": tr(lang, msgAuthDown)})

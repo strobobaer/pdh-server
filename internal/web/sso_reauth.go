@@ -127,7 +127,7 @@ func (h *Handler) ssoExpectedCreatorProblem(ctx context.Context, creatorID, targ
 	if h.rbac == nil || h.users == nil {
 		return "rechte nicht prüfbar"
 	}
-	creator, err := h.users.GetByID(ctx, creatorID)
+	creator, err := h.loadAccount(ctx, creatorID)
 	if err != nil || creator == nil {
 		return "ersteller nicht lesbar"
 	}
@@ -140,7 +140,7 @@ func (h *Handler) ssoExpectedCreatorProblem(ctx context.Context, creatorID, targ
 	if creatorID == targetID {
 		return ""
 	}
-	target, err := h.users.GetByID(ctx, targetID)
+	target, err := h.loadAccount(ctx, targetID)
 	if err != nil || target == nil {
 		return "konto nicht lesbar"
 	}
