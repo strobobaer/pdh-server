@@ -500,6 +500,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     **Eingereiht (Anwender 27.12.):** kleines Paket Knopf „Sperre aufheben“ für Administratoren auf der Verwaltungsseite, damit
     eine Sperre aus domainctl auch ohne domainctl gelöst werden kann (heute hebt sie nur domainctl auf).
 
+22. **Zwei-Faktor-Anmeldung** (Entwurf `2026-12-28-zwei-faktor-design.md`, „gleich bauen“ 28.12.): TOTP (Microsoft Authenticator),
+    mindestens ein Administrator Pflicht, ohne 2FA nur Rechte der Stammabteilung (Schalter ab Werk aus), SSO 24 h. Im Bau.
+
 ### Wartet auf den Anwender
 
 1. Alte Editoren und `label_templates`: Claude testet (automatisch und im Browser an lokaler Testinstanz) und legt eine
