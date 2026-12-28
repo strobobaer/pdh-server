@@ -109,7 +109,8 @@
   function pdhConfirm(a) {
     if (typeof a === 'string') a = { text: a };
     a = a || {};
-    return ask(describe(a.text || '', a));
+    // ohne „text“: describe nimmt die Frage im Text als Überschrift und zeigt sie nicht noch einmal
+    return ask(describe(a.text || '', { title: a.title, ok: a.ok, cancel: a.cancel, danger: a.danger }));
   }
   var api = { describe: describe, split: split };
   if (typeof document === 'undefined') { // Logiktest ohne Browser

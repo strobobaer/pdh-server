@@ -86,7 +86,8 @@ type BaseData struct {
 	UserLastName  string
 	FaultID       string
 	CopilotRef    string // "fault:<id>" / "ticket:<id>": Seitenleiste lädt Copilot-Vorschläge (copilot_suggest.go)
-	CopilotConn   string // "import:<id>" / "export:<id>": Copilot kennt die Verbindung der Seite (copilot_mapping.go)
+	CopilotConn   string // "import:<id>" / "export:<id>": Copilot kennt die Verbindung der Seite (copilot_mapping.go); "energy": Messstellen (energy_copilot.go)
+	CopilotHint   string // Beispiel für diese Seite in der Copilot-Seitenleiste (Messstellen), schon übersetzt
 	CopilotNoWeb  bool   // Seite ohne den Haken „Im Internet nach einer Vorlage suchen“ (Berechnete Werte)
 	UserAvatar    string // eigenes Profilbild (avatar.go), "" = Symbol
 	// UserKey: Kürzel der Person für Ablagen im Browser (Liste „Geöffnet“), nicht
@@ -140,7 +141,7 @@ type BaseData struct {
 	CanPrinters            bool         // Nav-Link "Drucker" (printers.manage)
 	CanKioskTerminals      bool         // Nav-Link "Kiosk-Terminals" (hmi.manage)
 	CanAppUse              bool         // app.use
-	AppStoreSet            bool         // mindestens eine Store-Adresse der App ist eingetragen (nur bei CanAppUse gefüllt)
+	AppStoreSet            bool         // die App lässt sich installieren: Store-Adresse oder APK auf dem Server (nur bei CanAppUse gefüllt)
 	CanPrint               bool         // direkt auf eingerichtete Drucker drucken (printers.use)
 	CanCleanup             bool         // Nav-Link "Bereinigung"
 	CanServerConfig        bool         // Nav-Link "Server-Einstellungen" (nur Admins)
@@ -1097,6 +1098,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/documents/{id}/revisions/{rev}/submit", h.DocumentSubmit)
 	r.Post("/documents/{id}/revisions/{rev}/return", h.DocumentReturn)
 	r.Post("/documents/{id}/revisions/{rev}/release", h.DocumentRelease)
+	r.Post("/documents/{id}/revisions/{rev}/submit-release", h.DocumentSubmitRelease) // Entwurf einreichen und freigeben in einem Schritt
 	r.Post("/documents/{id}/revisions/{rev}/delete", h.DocumentDeleteRevision)
 	r.Get("/lab/plans", h.LabPlansPage)
 	r.Get("/lab/plans/new", h.LabPlanPage)
@@ -1775,6 +1777,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/app/devices", h.AppDevicesPage)
 	r.Post("/app/devices/{id}/revoke", h.AppDeviceRevokeWeb)
 	r.Post("/app/settings", h.AppSettingsSaveWeb)
+	r.Post("/app/package", h.AppPackageSaveWeb)
 	r.Get("/app/install", h.AppInstallPage)
 	r.Post("/users/{id}/devices/{dev}/revoke", h.TerminalDeviceRevokeWeb)
 	r.Post("/users/{id}/devices/{dev}/delete", h.TerminalDeviceDeleteWeb)
@@ -3300,7 +3303,13 @@ func (h *Handler) CopilotAskWeb(w http.ResponseWriter, r *http.Request) {
 	u := getUser(r)
 	// Frage von einer Verbindungsseite: Format und Leserecht zuerst
 	var conn *copilotConn
-	if ref := strings.TrimSpace(r.FormValue("conn")); ref != "" {
+	var energy *copilotEnergy // Frage von der Seite „Messstellen“ (energy_copilot.go)
+	if ref := strings.TrimSpace(r.FormValue("conn")); ref == proposalEnergy {
+		if energy = h.buildEnergyCopilot(r); energy == nil {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Kein Zugriff auf die Messstellen."})
+			return
+		}
+	} else if ref != "" {
 		m := copilotConnRe.FindStringSubmatch(ref)
 		if m == nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Ungültige Verbindung."})
@@ -3326,7 +3335,7 @@ func (h *Handler) CopilotAskWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Copilot mit PDH-Daten (copilot_data.go): liest mit den Rechten der fragenden Person
-	d := &copilotData{h: h, userID: u.ID, scope: scope, conn: conn, can: func(p string) bool { return h.viewCan(r, p) }}
+	d := &copilotData{h: h, userID: u.ID, scope: scope, conn: conn, energy: energy, can: func(p string) bool { return h.viewCan(r, p) }}
 	d.web = conn != nil && conn.Kind != calc.Kind && r.FormValue("web") == "1" // Vorlage aus dem Internet nur auf Wunsch, nie auf „Berechnete Werte“
 	d.limitProjects(r)                                                         // Projekte nur mit Ansichtsrecht oder als Beteiligte
 	d.limitStock(r)                                                            // Lager nur in den Abteilungen der Person
@@ -3344,6 +3353,9 @@ func (h *Handler) CopilotAskWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if conn != nil && conn.Proposal != nil {
 		out["proposal"] = proposalView(conn.Proposal)
+	}
+	if energy != nil && energy.Proposal != nil {
+		out["proposal"] = proposalView(energy.Proposal)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

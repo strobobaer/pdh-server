@@ -376,11 +376,11 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Stand der Umgebungen
 
-- **`main`:** 0.82.471 (Serverauslastung Stufe 3; davor Betriebsmittel Teil 3; davor Zwei-Faktor-Anmeldung; davor Betriebsmittel Teil 2; davor Designer-Umzug Paket 4; davor Schutz vor belegtem Port; davor Designer-Umzug Paket 3; davor Sperre aus domainctl aufheben, Verknüpfung lösen; davor domainctl-Schnittstelle; davor Designer-Umzug Paket 2; davor Startseite Betriebsmittel; davor Designer-Umzug Paket 1; davor Lageplan-Auswahl; davor Betriebsmittel Teil 1, Hinweis während eines Updates; davor Vorlagen und Firmenkopf direkt im neuen Designer bearbeiten; davor Designer Seitenbedingung/Gruppierung, BM-Bestellung mit Min/Max und Übersicht; davor Fälligkeiten Paket 2, KI „Einrichten“ b und c; davor Rückfrage-Umbau, Verbund-Update-Fix, Protokollierung 3, Projektmodus C; davor KI-Zugang „Einrichten“ Teil a, Ansichtsrechte-Folge, Designer D2-Rest, Löschsperre Wartungsaufträge; davor Fälligkeiten an Arbeitstagen Teil 1; davor Serverauslastung Stufe 2; davor Ansichtsrechte mit Abteilungsebene; davor Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
+- **`main`:** 0.82.479 (App für Android zum Herunterladen, `app_package.go`, und Personenwahl bei der App-Freigabe; offen Browserprüfung am Testverbund und Probe mit einem Telefon; davor Energie-Vorschläge im Copilot; davor QR-Codes scannen auf iPhone und iPad; davor Formular-Freigabe im Designer; davor Meilensteine über Schnittstelle und KI-Zugang; davor Passkeys; davor Abschluss-Fehler Wartung und KI-Zugang; davor Kopplung mit domainctl; davor Serverauslastung Stufe 3; davor Betriebsmittel Teil 3; davor Zwei-Faktor-Anmeldung; davor Betriebsmittel Teil 2; davor Designer-Umzug Paket 4; davor Schutz vor belegtem Port; davor Designer-Umzug Paket 3; davor Sperre aus domainctl aufheben, Verknüpfung lösen; davor domainctl-Schnittstelle; davor Designer-Umzug Paket 2; davor Startseite Betriebsmittel; davor Designer-Umzug Paket 1; davor Lageplan-Auswahl; davor Betriebsmittel Teil 1, Hinweis während eines Updates; davor Vorlagen und Firmenkopf direkt im neuen Designer bearbeiten; davor Designer Seitenbedingung/Gruppierung, BM-Bestellung mit Min/Max und Übersicht; davor Fälligkeiten Paket 2, KI „Einrichten“ b und c; davor Rückfrage-Umbau, Verbund-Update-Fix, Protokollierung 3, Projektmodus C; davor KI-Zugang „Einrichten“ Teil a, Ansichtsrechte-Folge, Designer D2-Rest, Löschsperre Wartungsaufträge; davor Fälligkeiten an Arbeitstagen Teil 1; davor Serverauslastung Stufe 2; davor Ansichtsrechte mit Abteilungsebene; davor Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
 - **`pipi`** (10.10.0.3, noch Testbetrieb, produktiv etwa ab 10.01.2027): 0.82.461 (27.12.2026). Adresse ist **`https://pipi.online`**
   (Tunnelziel `http://localhost:8090`). Der PDH-Port muss **8090** bleiben: mit 443 aus den Server-Einstellungen startete das PDH am 27.12.
   nicht (nginx belegt den Port); seither steht `PDH_SERVER_PORT=8090` in `/etc/pdh/pdh.env` (hat Vorrang vor der Oberfläche).
-- **Testverbund** (`pdh`, `pdh-server`, Zeuge): 0.82.469 (28.12.2026), Automatik an; Nextcloud 35.0.4, Kernel 7.0.0-56.
+- **Testverbund** (`pdh`, `pdh-server`, Zeuge): 0.82.478 (28.12.2026), Automatik an; Nextcloud 35.0.4, Kernel 7.0.0-56.
 - **10.10.0.202:** durch `pipi` abgelöst, als Rückweg gestoppt; ändert nur der Anwender.
 - Browserabnahme der Pakete ab 0.82.302 vom Anwender bestätigt (25.12.2026).
 
@@ -430,11 +430,13 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    Vorlagen für Wartungs- und Zeitprotokoll; Wochenbericht, Planung und Projektprotokoll nutzen die mitgelieferte Vorlage.
 8. Meilensteine Paket 3: Widget, Folie und Erinnerungen mit 0.82.450 gebaut (offen Browserprüfung); Schnittstelle
    (`milestones_api.go`, `docs/meilensteine-api.md`, Migration 543) und lesendes KI-Werkzeug `milestones` mit 0.82.475. Schreibende
-   KI-Werkzeuge schließt der Entwurf aus. Änderungen an Meilensteinen nur über `msCreate`/`msUpdate`/`msSetStatus`/`msSetTasks`/`msDelete`. Weitere kleinere Ausbaustufen: Zuständige Paket 2, Rechtskataster, ESPPDH-Vorlagen für
-   Messaufgaben, SSH im Verbund, Energie-Vorschläge im Copilot, Messwert-Import, Folien wie PowerPoint.
-   **Folien-Designer, Rest** (Schriften Inter/Roboto, Seite `/design/import`, Migration 546) mit 0.82.479 gebaut; offen
-   Browserprüfung. Dauerregeln: Hochgeladene Schriften nur über `ttf.Rebuild`, Designpakete nur über `designpack.Read`; wer
-   Schriften in Vorlagen speichert, prüft mit `designFontProblem`.
+   KI-Werkzeuge schließt der Entwurf aus. Änderungen an Meilensteinen nur über `msCreate`/`msUpdate`/`msSetStatus`/`msSetTasks`/`msDelete`. Weitere kleinere Ausbaustufen: Zuständige Paket 2 (im Bau), Rechtskataster, ESPPDH-Vorlagen für
+   Messaufgaben, SSH im Verbund. Energie-Vorschläge im Copilot
+   (`energy_copilot.go`, Migration 545) mit 0.82.478 gebaut; offen Browserprüfung und Probe mit Claude. Dauerregel: Vorschläge
+   für Messstellen nur über `CheckVersion`/`SaveVersion` mit `Expect` (Stand), frühestens ab morgen, je Vorschlag eine Zeile je Messstelle.
+   **Folien: mitgelieferte Schriften und Import-Seite** (`design_import.go`, Migration 546) mit 0.82.480 gebaut; offen Browserprüfung.
+   Dauerregeln: Schriften nur über `ttf.Rebuild`, Designpakete nur über `designpack.Read` einlesen; wer Schriften in Vorlagen speichert,
+   ruft `document.LockFonts` in derselben Transaktion; fremde Datenbezüge gelten nur am selben Objekt weiter.
 9. **Knopf „Tailnet-Zugang einrichten“:** mit 0.82.418 gebaut; offen Browserabnahme und Probe an einem echten
    Server mit Tailscale.
 10. **Alle Logs unter „Protokoll ansehen“** (Anwender 24.12.2026, Entwurf `2026-12-24-protokoll-alle-quellen-design.md`
@@ -504,6 +506,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Drucker. Dauerregeln: Go und Zeichenfläche rechnen gleich um (`document/testdata/reformat.json`); mitgelieferte Vorlagen
     legt nur `document.EnsureShipped` an (Merker `forms.shipped.*`); was zum Ausfüllen angeboten wird, entscheidet nur `formFillable` (`forms_fill.go`);
     eine Ableitung merkt sich das Format ihrer Basis (`Overlay.BaseFormat`, fehlt = A4 hoch).
+    Freigeben im Designer und Schalter „Vier-Augen-Prinzip“ (`forms.four_eyes`, Vorgabe an) mit 0.82.476 gebaut, keine Migration;
+    offen Browserprüfung. Dauerregel: Aus dem Entwurf freigeben nur über `Store.SubmitRelease` mit dem Stand aus `DraftStamp`
+    („edited“ allein genügt nicht: bei Ableitungen ändert auch die Basis den Inhalt); den Stand immer vor der wirksamen Fassung lesen.
 
 20. **Lageplan-Auswahl** (Entwurf `2026-12-27-lageplan-design.md`, bestätigt 27.12.): Stufe 1 mit 0.82.459 gebaut
     (Migration 532, `siteplan_*.go`, `pdh-siteplan*.js`); offen Browserprüfung (Zeichnen, Touch, kompakte Auswahl, Widget).

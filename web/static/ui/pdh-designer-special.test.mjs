@@ -37,3 +37,10 @@ test('Zur Prüfung: nie mit ungespeicherten Änderungen oder während des Speich
   }
   assert.deepEqual(S.submitStep(false, false, 'd1', 2), { url: '/documents/d1/revisions/2/submit?back=design' });
 });
+
+test('Freigeben: nur gespeichert, mit dem gesehenen Stand', () => {
+  for (const [dirty, saving] of [[true, false], [false, true]]) {
+    assert.deepEqual(S.releaseStep(dirty, saving, 'd1', 2, 'abc'), { msg: 'Bitte zuerst speichern.' });
+  }
+  assert.deepEqual(S.releaseStep(false, false, 'd1', 2, 'abc'), { url: '/documents/d1/revisions/2/submit-release', fields: { back: 'design', stand: 'abc' } });
+});

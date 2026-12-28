@@ -610,7 +610,7 @@ func (h *Handler) DesignFormEdit(w http.ResponseWriter, r *http.Request) {
 	sort.Strings(lockedKeys)
 	base := "/design/d/" + doc.ID
 	boot := map[string]any{
-		"doc": doc.ID, "rev": rev.Rev, "name": doc.Name, "number": doc.Number, "edited": edited, "note": rev.ChangeNote, "needNote": rev.Rev > 1,
+		"doc": doc.ID, "rev": rev.Rev, "name": doc.Name, "number": doc.Number, "edited": edited, "stamp": rev.Stamp, "note": rev.ChangeNote, "needNote": rev.Rev > 1,
 		"format": map[string]float64{"w": def.Format.W, "h": def.Format.H},
 		"fonts":  h.designFonts(r.Context(), lang, designpack.DefinitionFonts(def)),
 		"margin": mst.Margin, "headerH": mst.HeaderH, "footerH": mst.FooterH,
@@ -704,17 +704,17 @@ func (h *Handler) DesignFormSave(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": tr(lang, msgBaseMoved), "conflict": true})
 		return
 	}
+	newEdited, stamp, err := h.draftSaved(r.Context(), tx, rev.ID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": tr(lang, h.docMsg(r, err))})
+		return
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": tr(lang, h.docMsg(r, err))})
 		return
 	}
-	again, err := h.docStore().Revision(r.Context(), h.db, doc.ID, rev.Rev)
-	newEdited := ""
-	if err == nil && again.EditedAt != nil {
-		newEdited = again.EditedAt.Format(time.RFC3339Nano)
-	}
 	componentLog("formulare").Info().Str("dokument", doc.ID).Int("revision", rev.Rev).Str("von", getUser(r).ID).Msg("formular im designer gespeichert")
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "edited": newEdited, "problems": formProblems(lang, def)})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "edited": newEdited, "stamp": stamp, "problems": formProblems(lang, def)})
 }
 
 // formMigrated: wie viele Ausfüllformulare liegen schon im neuen Format (Zähler des Arbeitsplatzes)? Ein Formular zählt, wenn seine

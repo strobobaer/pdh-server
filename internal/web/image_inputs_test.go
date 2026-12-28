@@ -38,6 +38,7 @@ var (
 		"readings_import.gohtml":     1, // Messwerte aus Datei (CSV/Excel), kein Bild
 		"m365.gohtml":                2, // Office-Vorlagen
 		"server_config.gohtml":       1, // YAML
+		"app_devices.gohtml":         1, // PDH-App für Android (APK), kein Bild
 		"tia_block.gohtml":           1, // SCL/DB-Quelle
 		"widgets/vpn.gohtml":         1, // Konfigurationsdatei
 		"widgets/sounds_card.gohtml": 1, // Klangdatei (MP3/OGG/WAV), kein Bild

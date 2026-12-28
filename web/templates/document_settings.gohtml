@@ -6,13 +6,16 @@
   <div class="proto-actions"><a class="btn btn-small" href="/documents"><i class="ti ti-arrow-left"></i> {{t "Formulare"}}</a></div>
 </div>
 {{end}}
-{{if .Msg}}<div class="alert alert-success" role="status">{{.Msg}}</div>{{end}}
-{{if .Err}}<div class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
+{{if .Msg}}<div class="rec-msg ok" role="status">{{.Msg}}</div>{{end}}
+{{if .Err}}<div class="rec-msg err" role="alert">{{.Err}}</div>{{end}}
 <div class="card">
   <h2>{{t "Nummernkreis"}}</h2>
   <form method="POST" action="/documents/settings">
     <label>{{t "Muster der Dokumentnummer"}}<input type="text" name="muster" class="form-input" value="{{.Pattern}}" maxlength="40" required></label>
     <p class="muted">{{t "Beispiel"}}: {{.Example}}</p>
+    <input type="hidden" name="four_eyes_form" value="{{if .FourEyes}}an{{else}}aus{{end}}">
+    <label class="check"><input type="checkbox" name="four_eyes" value="1"{{if .FourEyes}} checked{{end}}> {{t "Vier-Augen-Prinzip bei der Freigabe von Formularen"}}</label>
+    <p class="muted">{{t "Eingeschaltet gibt bei Firmendokumenten und Archivarten eine zweite Person frei, solange es eine mit dem Recht gibt. Ausgeschaltet darf jeder mit dem Freigaberecht auch die eigene Revision freigeben; das wird als Selbstfreigabe vermerkt und den Formular-Administratoren gemeldet."}}{{if .FourEyesLast}} {{t "Zuletzt geändert:"}} {{.FourEyesLast}}{{end}}</p>
     <label class="check"><input type="checkbox" name="rueckfall" value="1"{{if .Fallback}} checked{{end}}> {{t "Protokolle mit der mitgelieferten Vorlage erzeugen (Rückfall)"}}</label>
   {{if .CanSlides}}<label class="check"><input type="checkbox" name="rueckfall_folien" value="1"{{if .FallbackSlides}} checked{{end}}> {{t "Folien des Infobildschirms aus den alten Einstellungen zeigen (Rückfall, ohne Anzeigezeiten und eigene Folien)"}}</label>{{end}}
     <p class="muted">{{t "Nur einschalten, wenn eine freigegebene Revision Probleme macht. Schon angelegte Entwürfe behalten ihre Vorlage, bis sie neu erzeugt werden."}}</p>

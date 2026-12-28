@@ -373,17 +373,17 @@ func (h *Handler) DesignDocSave(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": tr(lang, msgBaseMoved), "conflict": true})
 		return
 	}
+	newEdited, stamp, err := h.draftSaved(r.Context(), tx, rev.ID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": tr(lang, h.docMsg(r, err))})
+		return
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": tr(lang, h.docMsg(r, err))})
 		return
 	}
-	again, err := h.docStore().Revision(r.Context(), h.db, doc.ID, rev.Rev)
-	newEdited := ""
-	if err == nil && again.EditedAt != nil {
-		newEdited = again.EditedAt.Format(time.RFC3339Nano)
-	}
 	componentLog("formulare").Info().Str("dokument", doc.ID).Str("art", doc.Kind).Int("revision", rev.Rev).Str("von", getUser(r).ID).Msg("dokument im designer gespeichert")
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "edited": newEdited, "problems": docProblems(lang, kind, def)})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "edited": newEdited, "stamp": stamp, "problems": docProblems(lang, kind, def)})
 }
 
 // ---------- Seiten ----------
@@ -443,7 +443,7 @@ func (h *Handler) DesignDocEdit(w http.ResponseWriter, r *http.Request) {
 	base := "/design/d/" + doc.ID
 	urls := map[string]string{"save": base + "/doc-save", "preview": "/documents/" + doc.ID + "/revisions/" + strconv.Itoa(rev.Rev) + "/preview.pdf",
 		"old": old, "detail": "/documents/" + doc.ID}
-	boot := map[string]any{"doc": doc.ID, "kind": doc.Kind, "rev": rev.Rev, "name": doc.Name, "number": doc.Number, "edited": edited, "note": rev.ChangeNote,
+	boot := map[string]any{"doc": doc.ID, "kind": doc.Kind, "rev": rev.Rev, "name": doc.Name, "number": doc.Number, "edited": edited, "stamp": rev.Stamp, "note": rev.ChangeNote,
 		"needNote": rev.Rev > 1, "problems": docProblems(lang, kind, def), "urls": urls}
 	if h.oldEditorsHidden(r.Context()) {
 		old = "" // Schalter „Alte Editoren ausblenden“ (design_migrate.go)

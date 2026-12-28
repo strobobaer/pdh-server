@@ -289,6 +289,7 @@ func (h *Handler) EnergyMetersPage(w http.ResponseWriter, r *http.Request) {
 	if shown != nil && d.Filter.Infra != "" && !d.Filter.Locked && shown[strings.ToLower(d.Filter.Infra)] == "" {
 		d.Filter.InfraLabel = tr(h.requestLang(r), meterForeignInfra)
 	}
+	meterLabel := h.meterInfraLabeler(r, infraLabel, shown)
 	// rowsOf: die Zeilen zu einer Liste – auch für den Baum (ohne Anlagenfilter).
 	rowsOf := func(list []energie.Meter) (rows []MeterRow) {
 		for _, m := range list {
@@ -298,12 +299,7 @@ func (h *Handler) EnergyMetersPage(w http.ResponseWriter, r *http.Request) {
 				m.SourceLabel = constructionSourceLabel
 			}
 			raw := m.InfraPath
-			m.InfraPath, locked = infraLabel(m.InfraID, m.InfraPath)
-			if !locked && shown != nil && m.InfraID != "" {
-				if m.InfraPath = shown[m.InfraID]; m.InfraPath == "" {
-					m.InfraPath = tr(h.requestLang(r), meterForeignInfra)
-				}
-			}
+			m.InfraPath, locked = meterLabel(m.InfraID, m.InfraPath)
 			if (locked || srcLocked || m.InfraPath != raw) && !meterQueryMatches(m, f.Query) {
 				continue // die Suche traf nur den verborgenen Pfad bzw. den Namen der gesperrten Quelle
 			}
@@ -343,12 +339,33 @@ func (h *Handler) EnergyMetersPage(w http.ResponseWriter, r *http.Request) {
 			}
 			treeRows = rowsOf(all)
 		}
+		if d.Tab != "settings" && h.faults != nil && h.faults.Copilot().CanUseTools() { // Copilot-Seitenleiste kennt die Seite (energy_copilot.go)
+			d.CopilotConn, d.CopilotNoWeb = proposalEnergy, true
+			if d.CanCreate {
+				d.CopilotHint = tr(d.Lang, "Zum Beispiel: „Ab 1. Januar kommt Presse 4 in die Hallensumme.“ Der Copilot schlägt die neue Formel vor, übernehmen musst du sie selbst.")
+			}
+		}
 		h.attachMeterFrame(r, &d, treeRows, treeErr)
 	}
 	h.render(w, "energy_meters", d)
 }
 
 const meterForeignInfra = "Anlage ohne Zugang"
+
+// meterInfraLabeler: Anzeige der Anlage einer Messstelle – Anlage im Bau (locked) nur als oberster
+// Knoten, Anlagen fremder Abteilungen (nicht in shown) nie beim Namen.
+func (h *Handler) meterInfraLabeler(r *http.Request, construction func(id, path string) (string, bool), shown map[string]string) func(id, path string) (string, bool) {
+	return func(id, path string) (label string, locked bool) {
+		label, locked = construction(id, path)
+		if locked || shown == nil || id == "" {
+			return label, locked
+		}
+		if label = shown[id]; label == "" {
+			label = tr(h.requestLang(r), meterForeignInfra)
+		}
+		return label, false
+	}
+}
 
 // meterInfraShown: die Anlagenpfade, wie die Person sie in Liste und Filter lesen darf (nur
 // Anlagen ihrer Abteilungen nach energy.view). nil = keine Einschränkung; fehlt eine Anlage in

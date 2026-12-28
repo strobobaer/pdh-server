@@ -655,7 +655,10 @@ func TestGuardNoLeak(t *testing.T) {
 		g.pool.Exec(c, `DELETE FROM departments WHERE id IN ($1::uuid, $2::uuid)`, depA, depB)
 	})
 	tok := g.token(other)
-	for _, p := range []string{"/tickets/" + a + "/status-web", "/api/v1/tickets/" + a + "/status", "/records/actions/fault/" + g.arch["fault"]} {
+	// diese Wege weist danach die Abteilungsprüfung ab (403, TestDeptWaysAPI) – archiviert wie offen
+	mt := g.arch["maintenance_task"]
+	for _, p := range []string{"/tickets/" + a + "/status-web", "/api/v1/tickets/" + a + "/status", "/records/actions/fault/" + g.arch["fault"],
+		"/api/v1/checklists/task/" + mt + "/log", "/api/v1/checklists/task/" + g.done["maintenance_task"] + "/log"} {
 		if code, reached, _ := g.guardAs("POST", p, false, tok); !reached || code == http.StatusLocked {
 			t.Errorf("fremde Abteilung %s: %d erreicht=%v – erwartet: an die Route", p, code, reached)
 		}
@@ -676,8 +679,7 @@ func TestGuardNoLeak(t *testing.T) {
 	if code, reached, _ := g.guardAs("DELETE", "/api/v1/time/"+foreignEntry, false, tok); reached || code != http.StatusNotFound {
 		t.Errorf("eigene Buchung am fremden archivierten Vorgang löschen: %d erreicht=%v – erwartet 404", code, reached)
 	}
-	mt := g.arch["maintenance_task"]
-	for _, p := range []string{"/api/v1/checklists/task/" + mt + "/log", "/planner/maintenance/" + mt, "/assignments/ticket/" + a} {
+	for _, p := range []string{"/planner/maintenance/" + mt, "/assignments/ticket/" + a} {
 		code, reached, body := g.guardAs("POST", p, false, tok)
 		if reached || code != http.StatusForbidden || strings.Contains(body, guardBlock) {
 			t.Errorf("fremde Abteilung %s: %d erreicht=%v %q – erwartet 403 ohne Sperrtext", p, code, reached, body)
@@ -685,7 +687,7 @@ func TestGuardNoLeak(t *testing.T) {
 	}
 	// Zusatzrunde 2: auch nicht archiviert 403 – sonst verriete der Unterschied zum
 	// archivierten den Archivstatus (diese Handler prüfen die Abteilung nicht selbst)
-	for _, p := range []string{"/api/v1/checklists/task/" + g.done["maintenance_task"] + "/log", "/assignments/ticket/" + g.done["ticket"]} {
+	for _, p := range []string{"/assignments/ticket/" + g.done["ticket"]} {
 		if code, reached, _ := g.guardAs("POST", p, false, tok); reached || code != http.StatusForbidden {
 			t.Errorf("fremde Abteilung, offen %s: %d erreicht=%v – erwartet 403", p, code, reached)
 		}

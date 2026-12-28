@@ -342,7 +342,12 @@
     if (dirty || saving) return { msg: 'Bitte zuerst speichern.' };
     return { url: '/documents/' + encodeURIComponent(doc) + '/revisions/' + encodeURIComponent(rev) + '/submit?back=design' };
   }
-  var pure = { formatMemo: formatMemo, formatBack: formatBack, reformatList: reformatList, reformatState: reformatState, movedOrigin: movedOrigin, layerOrder: layerOrder, withLayers: withLayers, sortLikeServer: sortLikeServer, copySource: copySource, pinnedFrom: pinnedFrom, keepOriginals: keepOriginals, markFixed: markFixed, newMasterKey: newMasterKey, submitStep: submitStep, copyPage: copyPage, extraTools: extraTools, condProps: condProps, dropWhen: dropWhen, groupPatch: groupPatch, leftAligned: leftAligned, docTypes: docTypes, repeatOwner: repeatOwner, allPagesAfterAdd: allPagesAfterAdd, PT: PT, newKey: newKey, newInput: newInput, inputHeight: inputHeight, bottomOf: bottomOf, extFor: extFor,
+  // „Freigeben“ aus dem Menüband: einreichen und freigeben in einem Schritt, ebenfalls nur mit dem gespeicherten Stand.
+  function releaseStep(dirty, saving, doc, rev, stamp) {
+    if (dirty || saving) return { msg: 'Bitte zuerst speichern.' };
+    return { url: '/documents/' + encodeURIComponent(doc) + '/revisions/' + encodeURIComponent(rev) + '/submit-release', fields: { back: 'design', stand: stamp || '' } };
+  }
+  var pure = { releaseStep: releaseStep, formatMemo: formatMemo, formatBack: formatBack, reformatList: reformatList, reformatState: reformatState, movedOrigin: movedOrigin, layerOrder: layerOrder, withLayers: withLayers, sortLikeServer: sortLikeServer, copySource: copySource, pinnedFrom: pinnedFrom, keepOriginals: keepOriginals, markFixed: markFixed, newMasterKey: newMasterKey, submitStep: submitStep, copyPage: copyPage, extraTools: extraTools, condProps: condProps, dropWhen: dropWhen, groupPatch: groupPatch, leftAligned: leftAligned, docTypes: docTypes, repeatOwner: repeatOwner, allPagesAfterAdd: allPagesAfterAdd, PT: PT, newKey: newKey, newInput: newInput, inputHeight: inputHeight, bottomOf: bottomOf, extFor: extFor,
     geomChanged: geomChanged, toWire: toWire, parseColumns: parseColumns, columnsText: columnsText, IN_TYPES: IN_TYPES, KEY_RE: KEY_RE };
   G.PDHFormDesigner = pure;
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
@@ -585,7 +590,7 @@
     return copy(part === 'header' ? LH.header : LH.footer).map(function (o) { o.x = r2(o.x * f); o.w = r2(o.w * f); return o; });
   }
   var api = null;
-  var changes = 0, dirty = false, saving = false, edited = B.edited || '';
+  var changes = 0, dirty = false, saving = false, edited = B.edited || '', stamp = B.stamp || '';
   var orig = {};
   function origin() { orig = {}; S.pages.forEach(function (p) { p.forEach(function (o) { orig[o.id] = { x: o.x, y: o.y }; }); }); }
   origin();
@@ -1223,9 +1228,9 @@
       .then(function (res) {
         saving = false;
         if (res.s === 200 && res.j.ok) {
-          edited = res.j.edited || ''; problems = res.j.problems || [];
+          edited = res.j.edited || ''; stamp = res.j.stamp || ''; problems = res.j.problems || [];
           body.masters.forEach(function (sent) { S.masters.forEach(function (m) { if (m.key === sent.key) delete m.from; }); }); // jetzt gespeichert
-          origin(); setDirty(false); showProblems(); say(T(document.querySelector('[data-ribbon-arg="submit"]') ? 'Gespeichert – als Entwurf. Zur Prüfung: Menüband, Gruppe „Datei“.' : 'Gespeichert – als Entwurf. Zur Prüfung einreichst du auf der Seite des Dokuments.'));
+          origin(); setDirty(false); showProblems(); say(T(document.querySelector('[data-ribbon-arg="submit"]') ? 'Gespeichert – als Entwurf. Zur Prüfung oder Freigeben: Menüband, Gruppe „Datei“.' : 'Gespeichert – als Entwurf. Zur Prüfung einreichst du auf der Seite des Dokuments.'));
           if (changes !== sent) setDirty(true);
           if (body.reflow && api) { var keep = api.selection(); build(); if (keep.length && api) api.select(keep); } else { render(); outline(); }
         } else {
@@ -1244,10 +1249,30 @@
     var step = submitStep(dirty, saving, B.doc, B.rev);
     if (step.msg) { say(T(step.msg), true); return; }
     submitted = true;
+    sendStep(step);
+  });
+  function sendStep(step) {
     var f = document.createElement('form');
     f.method = 'post'; f.action = step.url; f.hidden = true;
+    Object.keys(step.fields || {}).forEach(function (k) {
+      var i = document.createElement('input');
+      i.type = 'hidden'; i.name = k; i.value = step.fields[k];
+      f.appendChild(i);
+    });
     document.body.appendChild(f);
     f.submit();
+  }
+  document.addEventListener('pdh:design', function (e) {
+    if (!e.detail || e.detail.cmd !== 'release' || submitted) return;
+    var step = releaseStep(dirty, saving, B.doc, B.rev, stamp);
+    if (step.msg) { say(T(step.msg), true); return; }
+    submitted = true; // auch während der Rückfrage kein zweites Absenden
+    var ask = G.pdhConfirm ? G.pdhConfirm({ text: T('Revision freigeben? Danach ist sie unveränderlich.'), ok: T('Freigeben') }) : Promise.resolve(false);
+    ask.then(function (ok) {
+      var now = ok ? releaseStep(dirty, saving, B.doc, B.rev, stamp) : null; // seit der Frage nichts geändert?
+      if (!now || now.msg) { submitted = false; if (now) say(T(now.msg), true); return; }
+      sendStep(now);
+    }, function () { submitted = false; });
   });
   noteIn.addEventListener('input', function () { setDirty(true); });
   (G.pdhDirtyChecks = G.pdhDirtyChecks || []).push(function () { return dirty || saving; });

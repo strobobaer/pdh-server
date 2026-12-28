@@ -21,6 +21,7 @@ var vendorLibs = map[string]bool{
 	"htmx": true, "sortablejs": true, "frappe-gantt": true,
 	"chartjs": true, "xlsx": true, "mammoth": true, "fonts": true,
 	"xterm": true, // Terminal zum Linux-Host (host_terminal.go)
+	"jsqr":  true, // QR-Codes lesen auf iPhone und iPad (pdh-viewer.js)
 }
 
 var vendorFileRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
