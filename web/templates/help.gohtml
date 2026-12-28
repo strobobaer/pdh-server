@@ -4595,9 +4595,9 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-link"></i> So koppelst du das PDH mit domainctl</b>
     <p>Dafür musst du <b>Administrator</b> und mit <b>Zwei-Faktor</b> angemeldet sein.</p>
     <ol class="hb-steps">
-      <li>Starte das Koppeln in domainctl. Öffne im PDH <b>Verwaltung → Abgleich mit domainctl</b> und wähle <b>Koppeln aktivieren</b>.</li>
+      <li>Starte das Koppeln in domainctl und gib dort die <b>LAN-Adresse</b> des PDH an – nicht die Adresse von <code>tailscale serve</code>, denn dort kann ein anderes Zertifikat vorliegen. Öffne im PDH <b>Verwaltung → Abgleich mit domainctl</b> und wähle <b>Koppeln aktivieren</b>.</li>
       <li>Gib den angezeigten <b>Code</b> innerhalb von <b>120 Sekunden</b> in domainctl ein. Nach fünf falschen Versuchen schließt sich das Fenster – dann einfach neu aktivieren.</li>
-      <li>Zeigt das PDH einen <b>Fingerabdruck</b>, konnte es sein eigenes Zertifikat nicht lesen. Vergleiche ihn mit dem Zertifikat dieses Servers und bestätige in domainctl nur, wenn beide gleich sind.</li>
+      <li>Zeigt das PDH einen <b>Fingerabdruck</b>, konnte es sein eigenes Zertifikat nicht lesen. Vergleiche ihn mit dem Zertifikat dieses Servers und bestätige in domainctl nur, wenn beide gleich sind. Meldet domainctl danach einen anderen, bricht das PDH das Koppeln ab.</li>
       <li>Danach steht auf der Seite <b>Gekoppelt seit …</b>. Die Schnittstelle ist jetzt eingeschaltet; ein früher von Hand erzeugter Schlüssel gilt nicht mehr.</li>
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-unlink"></i> So löst du die Kopplung</b>
@@ -4615,6 +4615,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li>Zeiten, in denen das PDH selbst aus war oder gewartet wurde, zählen nicht mit.</li>
     <li>Warnung und Ticket gehen an die Zuständigen für das IT-Netz (sonst an die Gruppe „IT“).</li>
   </ul>
+  <p>Das Dashboard-Widget <b>Abgleich mit domainctl</b> zeigt auf einen Blick, ob die Geräte antworten, ob das Hauptgerät fehlt und wie viele Kopien warten.</p>
   <div class="hb-howto"><b><i class="ti ti-list-numbers"></i> So richtest du den Abgleich ohne Kopplung ein</b>
     <ol class="hb-steps">
       <li>Öffne <b>Verwaltung → Abgleich mit domainctl</b> (Recht „Abgleich mit domainctl einrichten“).</li>

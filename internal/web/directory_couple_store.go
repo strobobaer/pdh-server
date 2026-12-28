@@ -13,6 +13,7 @@ import (
 
 var (
 	errDirectoryCoupled    = &dirError{http.StatusConflict, "Das PDH ist schon gekoppelt.", "kopplung"}
+	errDirectoryOldKey     = &dirError{http.StatusUnauthorized, "Schlüssel fehlt oder ist falsch.", ""}
 	errDirectoryNotCoupled = &dirError{http.StatusConflict, "Es besteht keine Kopplung.", "kopplung"}
 )
 
@@ -130,8 +131,9 @@ func (h *Handler) directoryPeerKey() secretKey {
 	return h.purposeKey(purposeDirectory, "pdh-directory-peer")
 }
 
-// directorySaveDevices ersetzt die ganze Liste. Eine leere Liste heißt: keine Geräte mehr fragen.
-func (h *Handler) directorySaveDevices(ctx context.Context, key string, list []dirDevice) error {
+// directorySaveDevices ersetzt die ganze Liste. Eine leere Liste heißt: keine Geräte mehr fragen. auth ist der
+// Schlüssel der Anfrage: Er muss zur jetzigen Kopplung gehören, sonst träfe eine alte Anfrage die neue Kopplung.
+func (h *Handler) directorySaveDevices(ctx context.Context, auth, key string, list []dirDevice) error {
 	enc := ""
 	if len(list) > 0 {
 		var err error
@@ -146,6 +148,13 @@ func (h *Handler) directorySaveDevices(ctx context.Context, key string, list []d
 		}
 		if !st.Coupled() {
 			return errDirectoryNotCoupled
+		}
+		var hash string
+		if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT value FROM app_settings WHERE key = $1), '')`, keyDirectoryKey).Scan(&hash); err != nil {
+			return err
+		}
+		if !directoryKeyMatches(hash, auth) {
+			return errDirectoryOldKey
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM directory_devices`); err != nil {
 			return err

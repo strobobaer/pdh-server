@@ -74,6 +74,12 @@ func directoryReadOnly(w http.ResponseWriter) {
 	directoryFail(w, http.StatusServiceUnavailable, "Dieser Server nimmt gerade keine Änderungen an (Spiegel oder Wartung).", "")
 }
 
+// directoryBearer: der Schlüssel der Anfrage ("" = keiner).
+func directoryBearer(r *http.Request) string {
+	key, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	return strings.TrimSpace(key)
+}
+
 // directoryGate: aus → 404; fremde Herkunft → 404 (auch mit richtigem Schlüssel); zu viele Fehlversuche → 429;
 // falscher Schlüssel → 401; Schreiben am Spiegel oder während einer Wartung → 503.
 func (h *Handler) directoryGate(next http.Handler) http.Handler {
@@ -88,11 +94,10 @@ func (h *Handler) directoryGate(next http.Handler) http.Handler {
 		if h.directoryBlocked(w, r, sender) {
 			return
 		}
-		key, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		key = strings.TrimSpace(key)
-		if !ok || !directoryKeyMatches(h.getUpdateSetting(ctx, keyDirectoryKey, ""), key) {
+		key := directoryBearer(r)
+		if !directoryKeyMatches(h.getUpdateSetting(ctx, keyDirectoryKey, ""), key) {
 			// Ging die Antwort auf das gemeinsame Lösen verloren, bekommt derselbe Schlüssel sie nur hier noch einmal.
-			if ok && r.Method == http.MethodPost && r.URL.Path == directoryAPIPath+"/kopplung/loesen" && h.directoryJustReleased(ctx, key) {
+			if r.Method == http.MethodPost && r.URL.Path == directoryAPIPath+"/kopplung/loesen" && h.directoryJustReleased(ctx, key) {
 				directoryJSON(w, http.StatusOK, map[string]bool{"geloest": true})
 				return
 			}

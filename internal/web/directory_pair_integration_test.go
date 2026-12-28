@@ -462,7 +462,7 @@ func TestDirectoryPairAdminHurdle(t *testing.T) {
 	}
 
 	// allein löschen nur, wenn in diesem Moment niemand richtig antwortet
-	f.must(h.directorySaveDevices(f.ctx, "dclb_x", []dirDevice{{"geraet-a", "https://10.20.30.5:8080/pdh/lebt", pairPrint}}))
+	f.must(h.directorySaveDevices(f.ctx, "pdhd_test", "dclb_x", []dirDevice{{"geraet-a", "https://10.20.30.5:8080/pdh/lebt", pairPrint}}))
 	for _, state := range []string{dirOK, dirUnknown, dirOdd} {
 		h.dir.probeFn = func(context.Context, dirDevice, string) dirProbeResult { return dirProbeResult{State: state} }
 		if w := post(full, "drop"); !strings.Contains(w.Header().Get("Location"), "err=lebt") {

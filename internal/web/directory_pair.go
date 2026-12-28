@@ -94,7 +94,7 @@ type directoryRun struct {
 	until   time.Time
 	fails   int
 	renewed bool
-	seen    string // Fingerabdruck, den domainctl sieht (nach „unklar“ zum Vergleichen)
+	seen    string // erster Fingerabdruck dieses Fensters nach „unklar“; nur er lässt sich bestätigen
 
 	releaseUntil time.Time // „Kopplung lösen“ im PDH bestätigt
 	wantUntil    time.Time // domainctl möchte lösen
@@ -149,17 +149,35 @@ func (d *directoryRun) fail(gen int) {
 	}
 }
 
-// renew: „unklar“ – ein Mensch muss vergleichen; das Fenster beginnt dafür einmal neu.
-func (d *directoryRun) renew(gen int, seen string, now time.Time) {
+// Ergebnis von renew.
+const (
+	dirSeenClosed = iota // Fenster zu oder abgelaufen
+	dirSeenFirst         // wird jetzt zum ersten Mal angezeigt
+	dirSeenSame          // wurde in diesem Fenster schon angezeigt
+	dirSeenOther         // anderer als der angezeigte; das Fenster ist jetzt zu
+)
+
+// renew: „unklar“ – ein Mensch muss vergleichen; das Fenster beginnt dafür einmal neu. Der erste Fingerabdruck bleibt:
+// Ein späterer darf nicht den ersetzen, den der Mensch gerade vergleicht. Ein abgelaufenes Fenster bleibt zu.
+func (d *directoryRun) renew(gen int, seen string, now time.Time) int {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if gen != d.gen || d.code == "" {
-		return
+	if c, g := d.windowLocked(now); c == "" || g != gen {
+		return dirSeenClosed
 	}
-	d.seen = seen
+	switch d.seen {
+	case "":
+		d.seen = seen
+	case seen:
+		return dirSeenSame
+	default:
+		d.closeLocked()
+		return dirSeenOther
+	}
 	if !d.renewed {
 		d.renewed, d.until = true, now.Add(directoryPairFor)
 	}
+	return dirSeenFirst
 }
 
 func secondsLeft(until, now time.Time) int {
@@ -393,10 +411,19 @@ func (h *Handler) directoryPairAPI(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if unclear && !in.Bestaetigt {
-		h.dir.renew(gen, in.Abdruck, time.Now())
-		directoryProved(w, code, path, body, map[string]bool{"unklar": true})
-		return
+	if unclear {
+		switch seen := h.dir.renew(gen, in.Abdruck, time.Now()); {
+		case seen == dirSeenClosed:
+			directoryNotFound(w)
+			return
+		case seen == dirSeenOther:
+			componentLog("domainctl").Warn().Str("gemeldet", in.Abdruck).Msg("kopplung: anderes zertifikat als das angezeigte – fenster geschlossen")
+			directoryFail(w, http.StatusConflict, "domainctl sieht ein anderes Zertifikat als das im PDH angezeigte. Das Koppeln wurde abgebrochen.", "abdruck")
+			return
+		case seen == dirSeenFirst || !in.Bestaetigt: // bestätigen lässt sich nur, was schon angezeigt wurde
+			directoryProved(w, code, path, body, map[string]bool{"unklar": true})
+			return
+		}
 	}
 	key, err := newDirectoryKey()
 	if err != nil {
@@ -415,6 +442,7 @@ func (h *Handler) directoryPairAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.dir.closeLocked()
+	h.dir.alive.Store(false) // Anfragen von vor dem Koppeln zählen nicht
 	h.dir.releaseUntil, h.dir.wantUntil = time.Time{}, time.Time{}
 	componentLog("domainctl").Info().Str("geraet", in.Geraet).Bool("bestaetigt", unclear).Msg("gekoppelt")
 	directoryProved(w, code, path, body, map[string]string{"schluessel": key})
@@ -466,7 +494,7 @@ func (h *Handler) directoryDevicesAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	list, err := directoryDevices(in.Schluessel, in.Geraete)
 	if err == nil {
-		err = h.directorySaveDevices(r.Context(), in.Schluessel, list)
+		err = h.directorySaveDevices(r.Context(), directoryBearer(r), in.Schluessel, list)
 	}
 	if err != nil {
 		directoryError(w, err)

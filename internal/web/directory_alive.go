@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -283,12 +284,16 @@ func (h *Handler) directoryWatchOnce(ctx context.Context, now time.Time) error {
 			componentLog("domainctl").Error().Err(err).Msg("schlüssel für die geräte nicht lesbar")
 			step = 0
 		} else {
-			for i, p := range h.directoryProbeAll(ctx, devs, key) {
+			probes := h.directoryProbeAll(ctx, devs, key)
+			moved := slices.ContainsFunc(probes, func(p dirProbeResult) bool { return p.State == dirOK && p.Main })
+			for i, p := range probes {
 				d := &devs[i]
 				d.State = p.State
 				if p.State == dirOK {
 					alive = true
 					d.Main, d.Domain = p.Main, p.Domain
+				} else if moved {
+					d.Main = false // ein anderes Gerät ist jetzt das Hauptgerät
 				}
 			}
 		}
@@ -309,11 +314,15 @@ func (h *Handler) directoryWatchOnce(ctx context.Context, now time.Time) error {
 				return err
 			}
 		}
+		// Die Abfragen dauern bis zu 8 s: Kam währenddessen eine gültige Anfrage, ist domainctl da.
+		if h.dir.alive.Swap(false) {
+			alive = true
+		}
 		if alive {
 			after, err = h.directoryBack(ctx, tx, cur, now)
 			return err
 		}
-		cur.Silent += step
+		cur.Silent = (cur.Silent + step).Round(time.Second) // gespeichert werden ganze Sekunden; abgeschnitten fehlte je Lauf fast eine
 		after, err = h.directorySilence(ctx, tx, cur, devs, now)
 		return err
 	})
@@ -343,8 +352,9 @@ func (h *Handler) directoryBack(ctx context.Context, tx pgx.Tx, st directoryCoup
 	if st.WarnedAt != nil || st.TicketAt != nil {
 		text := fmt.Sprintf("domainctl ist seit %s wieder da. Letztes Lebenszeichen davor: %s, Dauer der Stille: %s.",
 			alarmTime(now), dirTime(st.LastAlive), directorySpan(st.Silent))
-		if err := h.directoryTicketNote(ctx, tx, st.TicketID, text); err != nil {
-			return nil, err
+		// in einem Sicherungspunkt: ein Fehler am Ticket hält das Ende des Ausfalls nicht auf
+		if err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error { return h.directoryTicketNote(ctx, sp, st.TicketID, text) }); err != nil {
+			componentLog("domainctl").Error().Err(err).Msg("vermerk am ticket")
 		}
 		after = append(after, func() { h.directoryNotify("✅ " + text) })
 	}
