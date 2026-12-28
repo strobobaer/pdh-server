@@ -431,7 +431,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 8. Meilensteine Paket 3: Widget, Folie und Erinnerungen mit 0.82.450 gebaut (offen Browserprüfung); Schnittstelle
    (`milestones_api.go`, `docs/meilensteine-api.md`, Migration 543) und lesendes KI-Werkzeug `milestones` mit 0.82.475. Schreibende
    KI-Werkzeuge schließt der Entwurf aus. Änderungen an Meilensteinen nur über `msCreate`/`msUpdate`/`msSetStatus`/`msSetTasks`/`msDelete`. Weitere kleinere Ausbaustufen: Zuständige Paket 2 (im Bau), Rechtskataster, ESPPDH-Vorlagen für
-   Messaufgaben, SSH im Verbund, Energie-Vorschläge im Copilot (gebaut, in Prüfung), Folien: mitgelieferte Schriften und Import-Seite (im Bau).
+   Messaufgaben, SSH im Verbund, Folien: mitgelieferte Schriften und Import-Seite (im Bau). Energie-Vorschläge im Copilot
+   (`energy_copilot.go`, Migration 545) mit 0.82.478 gebaut; offen Browserprüfung und Probe mit Claude. Dauerregel: Vorschläge
+   für Messstellen nur über `CheckVersion`/`SaveVersion` mit `Expect` (Stand), frühestens ab morgen, je Vorschlag eine Zeile je Messstelle.
 9. **Knopf „Tailnet-Zugang einrichten“:** mit 0.82.418 gebaut; offen Browserabnahme und Probe an einem echten
    Server mit Tailscale.
 10. **Alle Logs unter „Protokoll ansehen“** (Anwender 24.12.2026, Entwurf `2026-12-24-protokoll-alle-quellen-design.md`

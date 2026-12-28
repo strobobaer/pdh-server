@@ -40,6 +40,9 @@ type VersionInput struct {
 	MeterID, VersionID, Formula string
 	ValidFrom                   time.Time
 	Recalc                      bool
+	// Expect: nur speichern, wenn Messstelle und Bezüge noch so sind wie beim
+	// Prüfen (CheckVersion), sonst ErrStale. nil = nicht vergleichen.
+	Expect *Stand
 }
 
 // VersionResult: die gespeicherte Fassung, der angelegte Lauf (RunID, nur bei
@@ -328,7 +331,7 @@ func (s *Store) EarliestDay(ctx context.Context, meterID string) (time.Time, boo
 
 // Versions liefert die Fassungen einer Messstelle, neueste zuerst, mit Status.
 func (s *Store) Versions(ctx context.Context, meterID string) ([]Version, error) {
-	rows, err := s.DB.Query(ctx, `SELECT id::text, valid_from, formula, created_by_name, created_at
+	rows, err := s.q().Query(ctx, `SELECT id::text, valid_from, formula, created_by_name, created_at
 		FROM energy_formula_versions WHERE meter_id = $1::uuid ORDER BY valid_from, created_at, id`, meterID)
 	if err != nil {
 		return nil, err
@@ -392,6 +395,8 @@ type saveInfo struct {
 	keys        []string   // Messstellen in Rechenreihenfolge
 	nextFrom    *time.Time // ab hier gilt eine spätere Fassung
 	lateRefs    []LateRef  // Bezüge der neuen Formel ohne Werte ab from
+	old         verRow     // was bisher gilt: die geänderte Fassung bzw. die am Tag from geltende
+	stand       Stand
 }
 
 // saveVersion ist SaveVersion; dry prüft nur und schreibt nichts.
@@ -403,7 +408,7 @@ func (s *Store) saveVersion(ctx context.Context, in VersionInput, userID string,
 	today := s.today()
 	planned := from.After(today)
 
-	tx, err := s.DB.Begin(ctx)
+	tx, err := s.q().Begin(ctx)
 	if err != nil {
 		return res, info, err
 	}
@@ -427,6 +432,11 @@ func (s *Store) saveVersion(ctx context.Context, in VersionInput, userID string,
 		return res, info, ErrRecalcBusy
 	}
 
+	info.stand = standOf(rows, cur, src)
+	if in.Expect != nil && *in.Expect != info.stand {
+		return res, info, ErrStale
+	}
+
 	var edit *verRow
 	others := make([]verRow, 0, len(cur.vers))
 	for i, v := range cur.vers {
@@ -445,6 +455,12 @@ func (s *Store) saveVersion(ctx context.Context, in VersionInput, userID string,
 		case !planned: // eine geplante Fassung wandert nur auf einen anderen künftigen Tag
 			return res, info, ErrPastDate
 		}
+	}
+	info.old = verRow{formula: cur.formula}
+	if edit != nil {
+		info.old = *edit
+	} else if i := effectiveIndex(others, from); i >= 0 {
+		info.old = others[i]
 	}
 	if planned {
 		for _, v := range others {
