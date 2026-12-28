@@ -362,6 +362,7 @@ type ESPPDHPageData struct {
 // esppdhWarnings: die Aktion ist gespeichert, aber die Zugänge am Broker ließen sich nicht neu
 // lesen (esppdhSyncBroker). Nie „getrennt“ behaupten, was nicht sicher ist.
 var esppdhWarnings = map[string]string{
+	"template-sync": "Gerät angelegt – aber die Zugänge am Broker ließen sich gerade nicht neu lesen. Das Gerät kann sich noch nicht anmelden. Bitte das Gerät gleich einmal speichern.",
 	"new-sync": "Gerät angelegt – aber die Zugänge am Broker ließen sich gerade nicht neu lesen. Das Gerät kann sich noch nicht anmelden. Bitte das Gerät gleich einmal speichern, dann gleicht das PDH den Broker erneut ab.",
 	"saved-sync": "Gespeichert – aber die Zugänge am Broker ließen sich gerade nicht neu lesen; der Broker ist nicht auf dem neuen Stand. " +
 		"Bitte gleich noch einmal speichern.",
@@ -382,6 +383,12 @@ var esppdhNotices = map[string]string{
 	"unlocked": "Gerät entsperrt – es kann sich wieder am Broker anmelden.",
 	"password": "Neues MQTT-Kennwort vergeben. Das Gerät ist getrennt und braucht eine neue Firmware.",
 	"deleted":  "Gerät gelöscht.",
+	"template":      "Gerät angelegt. Unter „Inbetriebnahme“ steht, was noch zu tun ist.",
+	"template-again": "Dieses Gerät war schon angelegt – es ist nichts doppelt entstanden.",
+	"limits":        "Grenzen gespeichert.",
+	"checked":       "Wert als plausibel bestätigt.",
+	"complete":      "Fehlende Zuordnungen und Messstellen angelegt.",
+	"complete-none": "Es war nichts zu ergänzen.",
 	"build":    "Bau eingereiht. Der Verlauf steht unten bei „Firmware“.",
 	"canceled": "Bau abgebrochen.",
 	"ota":      "Update eingereiht. Der Verlauf steht unten bei „Firmware übers Netz“.",
@@ -470,7 +477,8 @@ func (h *Handler) esppdhRenderList(w http.ResponseWriter, r *http.Request, f esp
 	}
 	w.Header().Set("Cache-Control", "no-store") // Zustand am Broker: immer frisch
 	espEdit := h.esppdhCan(r, permESPEdit, "")
-	attachAreaBand(&d.BaseData, "esppdh", tplListe, areaStd{New: esppdhNew(&d.BaseData, espEdit, d.State.Enabled)}) // nur neuer Rahmen (area_pages.go)
+	attachAreaBand(&d.BaseData, "esppdh", tplListe, areaStd{New: esppdhNew(&d.BaseData, espEdit, d.State.Enabled)},
+		esppdhTplBand(&d.BaseData, espEdit, d.State.Enabled)) // nur neuer Rahmen (area_pages.go)
 	h.render(w, "esppdh", d)
 }
 
@@ -630,6 +638,8 @@ type ESPPDHDevicePageData struct {
 	Flash *esppdhFlashView
 	// Firmware übers Netz aufspielen (esppdh_ota.go), nur mit esppdh.ota
 	OTA esppdhOTAView
+
+	Tpl *esppdhTplView // Gerät aus einer Vorlage (nur neuer Rahmen)
 }
 
 // esppdhBlockViews: Zeilen des Formulars – gespeicherte bzw. eingegebene Bausteine.
@@ -725,6 +735,11 @@ func (h *Handler) esppdhLoadFailed(w http.ResponseWriter, r *http.Request, err e
 // esppdhRenderDevice zeichnet die Detailseite. Hinweise und „Noch nicht baubar“ gelten dem
 // gespeicherten Gerät d; Formular und Bausteine zeigen nach einem Fehler die Eingaben.
 func (h *Handler) esppdhRenderDevice(w http.ResponseWriter, r *http.Request, d esppdhDevice, f esppdhForm, blocks []esppdhBlock, errs []string, plainPort int) {
+	h.esppdhRenderDeviceWith(w, r, d, f, blocks, errs, plainPort, nil)
+}
+
+// esppdhRenderDeviceWith: wie esppdhRenderDevice, dazu nach einem Fehler die Eingaben von „Ampel und Meldung“.
+func (h *Handler) esppdhRenderDeviceWith(w http.ResponseWriter, r *http.Request, d esppdhDevice, f esppdhForm, blocks []esppdhBlock, errs []string, plainPort int, lf *esppdhLimitForm) {
 	ctx := r.Context()
 	pd := ESPPDHDevicePageData{
 		BaseData: h.baseData(r, "esppdh", "ESPPDH", "Import"),
@@ -808,6 +823,9 @@ func (h *Handler) esppdhRenderDevice(w http.ResponseWriter, r *http.Request, d e
 	}
 
 	pd.Live = h.esppdhLiveStates(ctx, []esppdhDevice{d})[d.ID]
+	if pd.NewFrame { // Geräte aus einer Vorlage: Inbetriebnahme und Ampel (esppdh_wizard.go)
+		pd.Tpl = h.esppdhTplCard(r, &pd, d, lf)
+	}
 	pd.TopicFilter = esppdhTopicPrefix(d.Slug) + "#"
 	if h.esppdhCanExplore(r) && meterUUIDRe.MatchString(d.ConnID) {
 		pd.ExplorerLink = "/import/connections/" + d.ConnID + "?tab=explorer"

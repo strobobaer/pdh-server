@@ -55,6 +55,7 @@ html[data-style="fiori"] ewt-install-dialog,html[data-style="fiori"] ewt-no-port
 {{range .Hints}}<div class="card esp-msg esp-wrap {{if eq .Tone "bad"}}esp-hint-bad{{else if eq .Tone "info"}}esp-hint-info{{else}}esp-warn{{end}}" role="status"><i class="ti {{.Icon}}" aria-hidden="true"></i> {{.Text}}{{if .Link}} <a href="{{.Link}}" style="color:var(--accent)">{{.LinkText}}</a>{{end}}</div>{{end}}
 {{if .Problems}}<div class="card esp-msg esp-warn esp-wrap" role="status"><b><i class="ti ti-list-check" aria-hidden="true"></i> Für die Firmware fehlt noch:</b><ul>{{range .Problems}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
 
+{{with .Tpl}}{{template "esppdh-tpl-card" .}}{{end}}
 <div class="esp-cols">
 <div>
 {{if .CanEdit}}
@@ -101,7 +102,7 @@ html[data-style="fiori"] ewt-install-dialog,html[data-style="fiori"] ewt-no-port
 <div>
   <div class="card esp-card">
     <div class="card-title"><span><i class="ti ti-gauge" aria-hidden="true"></i> Werte</span></div>
-    <div hx-get="/import/esppdh/{{.Dev.ID}}/values" hx-trigger="every 10s" hx-swap="innerHTML">{{template "esppdh-values" (dict "V" .Values "Link" false)}}</div>
+    <div hx-get="/import/esppdh/{{.Dev.ID}}/values" hx-trigger="every 10s" hx-swap="innerHTML">{{template "esppdh-values" (dict "V" .Values "Link" false "Light" .NewFrame)}}</div>
   </div>
   <div class="card esp-card">
     <div class="card-title"><span><i class="ti ti-key" aria-hidden="true"></i> Zugang am Broker</span></div>

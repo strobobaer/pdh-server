@@ -429,6 +429,7 @@ func main() {
 		webHandler.StartSetupMonitor(context.Background())     // Rüstzeiten: nach Höchstdauer plus Karenz eine Störmeldung
 		webHandler.StartEnergySampler(context.Background())    // Energiedaten: Minutenwerte der Messstellen
 		webHandler.StartCalcEngine(context.Background())       // Berechnete Werte: rechnet bei jedem neuen Eingangswert und alle 10 s
+		webHandler.StartESPPDHLimits(context.Background())     // Messgeräte: Meldung bei Grenzwert (esppdh_limits.go)
 		webHandler.StartEnergyAlarms(context.Background())     // Energiedaten: Schwellwerte prüfen, Alarm-Tickets
 		webHandler.StartITNetsync(context.Background())        // IT-Assets: Netzabgleich mit UniFi, Ausfall-Tickets
 		webHandler.StartServerLoad(context.Background())       // Serverauslastung: jede Minute messen (nur aktiver Server)

@@ -1,0 +1,124 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Assistent „Messgerät aus Vorlage“ (esppdh_wizard.go), nur neuer Rahmen. Jeder Schritt ist ein Formular mit allen
+     bisherigen Eingaben; Kennwörter stehen nie darin. */}}
+{{template "esppdh-style"}}
+<link rel="stylesheet" href="{{uiURL "pdh-esp-vorlage.css"}}">
+<div class="espt">
+<p class="rec-sub"><a href="/import/esppdh"><i class="ti ti-arrow-left" aria-hidden="true"></i> ESPPDH</a></p>
+{{template "esppdh-state" .State}}
+{{if .State.Enabled}}
+<ol class="espt-steps" aria-label="Schritte">
+  {{range .Steps}}{{$n := .No}}<li{{if eq $n $.Step}} class="is-on" aria-current="step"{{else if lt $n $.Step}} class="is-done"{{end}}><span class="espt-no">{{if lt $n $.Step}}<i class="ti ti-check" aria-hidden="true"></i>{{else}}{{$n}}{{end}}</span> <span class="espt-sname">{{.Name}}</span></li>{{end}}
+</ol>
+{{if .Errs}}<div class="card esp-msg esp-bad" role="alert"><b><i class="ti ti-alert-circle" aria-hidden="true"></i> Bitte prüfen:</b><ul>{{range .Errs}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+
+<form method="POST" action="/import/esppdh/vorlage" autocomplete="off" data-band-action class="espt-form">
+{{range .Hidden}}<input type="hidden" name="{{.Key}}" value="{{.Value}}">
+{{end}}
+{{if eq .Step 1}}
+  <h2 class="espt-h">Was möchtest du messen?</h2>
+  <input type="hidden" name="to" value="2">
+  <div class="espt-tiles">
+    {{range .Templates}}<button type="submit" name="vorlage" value="{{.Key}}" class="espt-tile">
+      <span class="espt-tname"><i class="ti {{.Icon}}" aria-hidden="true"></i> {{.Name}}</span>
+      <span class="espt-pic" aria-hidden="true">{{template "esppdh-tpl-sketch" .Kind}}</span>
+      <span><b>Gemessen wird:</b> {{.Measures}}</span>
+      <span class="espt-needs"><b>Du brauchst:</b> {{.Needs}}</span>
+    </button>{{end}}
+  </div>
+  <p class="esp-note">Passt keine Vorlage? Auf der Seite <a href="/import/esppdh">ESPPDH</a> mit „Neues Gerät“ die Bausteine selbst wählen.</p>
+
+{{else if eq .Step 2}}
+  <div class="card esp-card">
+    <div class="card-title"><span><i class="ti {{.T.Icon}}" aria-hidden="true"></i> {{.T.Name}} – Gerät</span></div>
+    <div class="esp-grid">
+      <div class="form-group"><label class="form-label" for="espt-name">Name *</label>
+        <input id="espt-name" name="name" class="form-input" required maxlength="120" value="{{.F.Name}}" placeholder="z. B. Presse 3 – {{.T.Name}}"></div>
+      <div class="form-group"><label class="form-label" for="espt-slug">Kennung <span class="rec-sub">(optional)</span></label>
+        <input id="espt-slug" name="slug" class="form-input esp-mono" maxlength="32" pattern="[a-z0-9][a-z0-9\-]{1,30}[a-z0-9]" value="{{.F.Slug}}">
+        <div class="esp-help">Leer = aus dem Namen. Steht im Thema und bleibt fest.</div></div>
+    </div>
+    {{template "infra-tree-picker" (dict "TargetID" "espt-infra-id" "SelectedLabelID" "espt-infra-selected" "Label" "Anlage *" "Required" true "Value" .F.InfraID "SelectedLabel" .F.InfraLabel)}}
+    {{$f := .F}}
+    <div class="esp-grid espt-gap">
+      <div class="form-group"><label class="form-label" for="espt-net">Anschluss *</label>
+        <select id="espt-net" name="net" class="form-input" required data-espt-net>
+          <option value="">– wählen –</option>
+          {{range .Choices.WLANs}}<option value="{{.ID}}"{{if eq .ID $f.Net}} selected{{end}}>WLAN {{.Label}}</option>{{end}}
+          <option value="wired"{{if eq $f.Net "wired"}} selected{{end}}>Kabel (Ethernet)</option>
+        </select>
+        {{if not .Choices.WLANs}}<div class="esp-help">Noch kein WLAN für ESPPDH-Geräte freigegeben (Seite <a href="/admin/network">Netzwerk</a>). Kabel geht auch ohne.</div>{{end}}</div>
+      <div class="form-group" data-espt-seg{{if ne $f.Net "wired"}} hidden{{end}}><label class="form-label" for="espt-seg">Netz am Kabel <span class="rec-sub">(optional)</span></label>
+        <select id="espt-seg" name="segment_id" class="form-input"><option value="">– unbekannt –</option>
+          {{range .Choices.Segments}}<option value="{{.ID}}"{{if eq .ID $f.SegmentID}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+      <div class="form-group"><label class="form-label" for="espt-conn">Broker (Verbindung) *</label>
+        <select id="espt-conn" name="connection_id" class="form-input" required><option value="">– wählen –</option>
+          {{range .Choices.Conns}}<option value="{{.ID}}"{{if eq .ID $f.ConnID}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+        <div class="esp-help">Nur Verbindungen mit eingebautem Broker.</div></div>
+    </div>
+    <fieldset class="espt-boards" data-espt-boards data-suggest-wlan="esp32dev" data-suggest-wired="olimex-poe"><legend class="form-label">Platine *</legend>
+      {{range .Boards}}{{$why := .WhyWLAN}}{{if eq $f.Net "wired"}}{{$why = .WhyWired}}{{end}}
+      <label class="espt-board{{if $why}} is-off{{end}}" data-why-wlan="{{.WhyWLAN}}" data-why-wired="{{.WhyWired}}">
+        <input type="radio" name="board_key" value="{{.Key}}"{{if .Selected}} checked{{end}}{{if and $why (not .Selected)}} disabled{{end}} required>
+        <span><b>{{.Label}}</b>{{if or (eq .Key "esp32dev") (eq .Key "olimex-poe")}} <span class="badge b-gray">{{if eq .Key "esp32dev"}}Vorschlag für WLAN{{else}}Vorschlag für Kabel{{end}}</span>{{end}}
+        <span class="esp-help" data-espt-why>{{$why}}</span></span></label>{{end}}
+    </fieldset>
+    <div class="form-group"><label class="form-label" for="espt-note">Notiz <span class="rec-sub">(optional)</span></label>
+      <input id="espt-note" name="note" class="form-input" maxlength="500" value="{{.F.Note}}"></div>
+    <label class="esp-check"><input type="checkbox" name="web"{{if not .F.WebOff}} checked{{end}}> <span><b>Webseite des Geräts</b> – mit eigenem Kennwort, nur im Netz der Geräte erreichbar.</span></label>
+    {{if or .PlainPort .F.Plain}}<label class="esp-check"><input type="checkbox" name="plain"{{if .F.Plain}} checked{{end}}> <span><b>ohne TLS{{if .PlainPort}} (Port {{.PlainPort}}){{end}}</b> – das Gerät sendet dann unverschlüsselt. Besser: eine ESP32-Platine.</span></label>{{end}}
+  </div>
+  <div class="espt-nav"><button type="submit" name="to" value="3" class="btn btn-primary">Weiter <i class="ti ti-arrow-right" aria-hidden="true"></i></button>
+    <button type="submit" name="to" value="1" class="btn" formnovalidate><i class="ti ti-arrow-left" aria-hidden="true"></i> Zurück</button></div>
+
+{{else if eq .Step 3}}
+  <div class="card esp-card">
+    <div class="card-title"><span><i class="ti {{.T.Icon}}" aria-hidden="true"></i> {{.T.Name}} – Angaben</span></div>
+    <div class="esp-grid">
+      {{range .Questions}}<div class="form-group"{{if .OnlyKey}} data-espt-only="{{.OnlyKey}}" data-espt-val="{{.OnlyVal}}"{{end}}><label class="form-label" for="espt-a-{{.Name}}">{{.Label}}{{if .Required}} *{{end}}</label>
+        {{if eq .Type "select"}}{{$v := .Value}}<select id="espt-a-{{.Name}}" name="a_{{.Name}}" class="form-input">{{range .Options}}<option value="{{.}}"{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select>
+        {{else}}<input id="espt-a-{{.Name}}" name="a_{{.Name}}" class="form-input" inputmode="decimal" maxlength="20" value="{{.Value}}"{{if .Required}} required{{end}}>{{end}}
+        {{with .Help}}<div class="esp-help">{{.}}</div>{{end}}</div>{{end}}
+    </div>
+  </div>
+  <div class="card esp-card">
+    <div class="card-title"><span><i class="ti ti-traffic-lights" aria-hidden="true"></i> Ampel und Meldung <span class="rec-sub">(optional)</span></span></div>
+    {{template "esppdh-tpl-limits" (dict "T" .T "L" .L)}}
+  </div>
+  <div class="espt-nav"><button type="submit" name="to" value="4" class="btn btn-primary">Weiter <i class="ti ti-arrow-right" aria-hidden="true"></i></button>
+    <button type="submit" name="to" value="2" class="btn" formnovalidate><i class="ti ti-arrow-left" aria-hidden="true"></i> Zurück</button></div>
+
+{{else}}
+  <div class="card esp-card">
+    <div class="card-title"><span><i class="ti ti-list-check" aria-hidden="true"></i> Das wird angelegt</span></div>
+    <dl class="espt-dl">{{range .Summary}}<dt>{{.Key}}</dt><dd>{{.Value}}</dd>{{end}}</dl>
+    {{template "esppdh-tpl-parts" .Parts}}
+    {{if .Missing}}<p class="esp-note"><i class="ti ti-info-circle" aria-hidden="true"></i> Das Gerät wird trotzdem angelegt. Wer die fehlenden Rechte hat, ergänzt den Rest später auf der Seite des Geräts.</p>{{end}}
+  </div>
+  <div class="card esp-card espt-buy">
+    <div class="card-title"><span><i class="ti ti-shopping-cart" aria-hidden="true"></i> Einkaufsliste</span>
+      <button type="button" class="btn btn-small espt-noprint" data-espt-print><i class="ti ti-printer" aria-hidden="true"></i> Drucken</button></div>
+    <ul class="espt-list">{{range .Buy}}<li><span class="espt-qty">{{.Qty}} ×</span> <span>{{.Name}}{{with .Note}} <span class="rec-sub">– {{.}}</span>{{end}}</span></li>{{end}}</ul>
+  </div>
+  <div class="card esp-card espt-danger" id="espt-danger">
+    <div class="card-title"><span><i class="ti ti-bolt" aria-hidden="true"></i> Achtung: elektrische Gefahr</span></div>
+    <ul>{{range .T.Danger}}<li>{{.}}</li>{{end}}</ul>
+    {{if .Danger}}<p class="espt-okline"><i class="ti ti-circle-check" aria-hidden="true"></i> Gelesen und bestätigt.</p>
+    {{else}}<label class="esp-check"><input type="checkbox" name="danger" value="{{.DangerMark}}" required> <span><b>Ich habe den Hinweis gelesen und halte mich daran.</b></span></label>
+    <button type="submit" name="to" value="4" class="btn btn-primary">Bestätigen und Anschluss zeigen</button>{{end}}
+  </div>
+  {{if .Danger}}
+  <div class="card esp-card">
+    <div class="card-title"><span><i class="ti ti-plug" aria-hidden="true"></i> Anschluss</span></div>
+    {{template "esppdh-tpl-wiring" (dict "Fig" .Fig "Pins" .Pins "T" .T)}}
+  </div>
+  {{end}}
+  <div class="espt-nav">{{if .Danger}}<button type="submit" name="to" value="create" class="btn btn-primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> Anlegen</button>{{end}}
+    <button type="submit" name="to" value="3" class="btn" formnovalidate><i class="ti ti-arrow-left" aria-hidden="true"></i> Zurück</button></div>
+{{end}}
+</form>
+{{end}}
+</div>
+{{end}}
+{{define "scripts"}}<script src="{{uiURL "pdh-esp-vorlage.js"}}"></script>{{end}}

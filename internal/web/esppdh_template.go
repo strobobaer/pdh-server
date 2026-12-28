@@ -70,12 +70,14 @@ func (d esppdhDevice) template() (esppdh.Template, bool) {
 
 // esppdhGrants: was die Person an der Anlage anlegen darf, dazu die Namen der Rechte.
 type esppdhGrants struct {
+	InfraID                  string // Anlage, für die sie gelten
 	Mapping, Meter           bool
 	MappingLabel, MeterLabel string
 }
 
 func (h *Handler) esppdhGrantsFor(r *http.Request, infraID string) esppdhGrants {
 	g := esppdhGrants{
+		InfraID:      infraID,
 		Mapping:      h.canConnectionWrite(r, "import") && h.assetGuardFor(r, "import.write")(infraID),
 		Meter:        h.energyCanInfra(r, permEnergyEdit, infraID),
 		MappingLabel: "import.write", MeterLabel: permEnergyEdit,
@@ -408,7 +410,7 @@ func (h *Handler) esppdhComplete(ctx context.Context, id string, g esppdhGrants,
 		return esppdhMade{}, err
 	}
 	t, ok := d.template()
-	if !ok {
+	if !ok || (g.InfraID != "" && g.InfraID != d.InfraID) { // inzwischen umgezogen: die Rechte gelten dort nicht
 		return esppdhMade{}, errEsppdhNotFound
 	}
 	_, made, err := h.esppdhProvision(ctx, tx, d, t, g, uid)
