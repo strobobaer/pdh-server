@@ -173,7 +173,7 @@ func meterUserError(err error) bool {
 		errors.Is(err, energie.ErrFormulaScope) || errors.Is(err, energie.ErrCalcConsumption) ||
 		// Fassungen und Neurechnung (Paket 2b)
 		errors.As(err, &pe) || errors.As(err, &te) || errors.Is(err, energie.ErrPastDate) ||
-		errors.Is(err, energie.ErrVersionFixed) || errors.Is(err, energie.ErrNotCalc) || errors.Is(err, energie.ErrRecalcBusy)
+		errors.Is(err, energie.ErrVersionFixed) || errors.Is(err, energie.ErrNotCalc) || errors.Is(err, energie.ErrRecalcBusy) || errors.Is(err, energie.ErrStale)
 }
 
 // meterSaveStatus: HTTP-Status zum Fehler von meterSaveMessage.
@@ -183,7 +183,7 @@ func meterSaveStatus(err error) int {
 	switch {
 	case errors.Is(err, energie.ErrNotFound):
 		return http.StatusNotFound
-	case errors.Is(err, energie.ErrKeyTaken), errors.As(err, &inUse), errors.Is(err, energie.ErrRecalcBusy):
+	case errors.Is(err, energie.ErrKeyTaken), errors.As(err, &inUse), errors.Is(err, energie.ErrRecalcBusy), errors.Is(err, energie.ErrStale):
 		return http.StatusConflict
 	case errors.As(err, &pe) && pe.Code == "23503", meterUserError(err):
 		return http.StatusBadRequest

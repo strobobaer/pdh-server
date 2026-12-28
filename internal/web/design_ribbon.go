@@ -40,7 +40,12 @@ func designEditActs(b *BaseData, k designEditKind, row designDocRow) pageActs {
 		if !f.CanSubmit {
 			submit = ribbonItem{Key: "design-submit", Label: l("Zur Prüfung"), Icon: "ti-send", Why: f.Why}
 		}
-		file = append(file, submit)
+		release := ribbonItem{Key: "design-release", Label: l("Freigeben"), Icon: "ti-check", Action: "design-cmd", Arg: "release",
+			Tip: l("Reicht den gespeicherten Entwurf ein und gibt ihn gleich frei")}
+		if !f.CanDirect {
+			release = ribbonItem{Key: "design-release", Label: l("Freigeben"), Icon: "ti-check", Why: f.WhyDirect}
+		}
+		file = append(file, submit, release)
 	}
 	if k.Print != "" {
 		file = append(file, ribbonItem{Key: "design-print", Label: l("Etiketten drucken"), Icon: "ti-printer", Href: k.Print, Blank: true})

@@ -49,7 +49,8 @@ type copilotData struct {
 	userID string
 	scope  *deptScope
 	can    func(string) bool
-	conn   *copilotConn // Frage von einer Verbindungsseite: zusätzliche Werkzeuge (copilot_mapping.go)
+	conn   *copilotConn   // Frage von einer Verbindungsseite: zusätzliche Werkzeuge (copilot_mapping.go)
+	energy *copilotEnergy // Frage von der Seite „Messstellen“ (energy_copilot.go)
 	// assetRead: Prüfung je Anlage (Fachrecht in der Abteilung der Anlage) für Messwerte
 	// (import_values, asset_overview). Der KI-Zugang (MCP) setzt es; nil = wie bisher.
 	assetRead func(perm string, ids []string) map[string]bool
@@ -221,6 +222,12 @@ func (d *copilotData) exec(ctx context.Context, name string, raw json.RawMessage
 		return def
 	}
 	flag := func(k string) bool { b, _ := in[k].(bool); return b }
+	if d.energy != nil { // Seite „Messstellen“: nur ihre eigenen Werkzeuge
+		if out, known, err := d.energy.exec(ctx, d, name, in); known {
+			return out, err
+		}
+		return "", fmt.Errorf("unbekanntes Werkzeug %s", name)
+	}
 	switch name {
 	case "search":
 		var types []string
@@ -968,6 +975,7 @@ var copilotToolLabels = map[string]string{
 	"connection_info": "Verbindung", "source_values": "Quellwerte", "asset_tree": "Anlagenbaum", "mappings": "Zuordnungen",
 	"export_sources": "Importwerte", "propose_mappings": "Vorschlag", "web_search": "Internet", "web_fetch": "Internet",
 	"calc_values": "Berechnete Werte", "calc_inputs": "Eingangswerte", "propose_calc": "Vorschlag",
+	"energy_meters": "Messstellen", "propose_energy": "Vorschlag",
 }
 
 // askCopilot: Frage mit PDH-Daten. Claude ruft die Werkzeuge selbst; Ollama
@@ -978,6 +986,9 @@ func (h *Handler) askCopilot(ctx context.Context, d *copilotData, userName, ques
 	cp := h.faults.Copilot()
 	if cp == nil {
 		return "", nil, nil, errors.New("Copilot ist nicht eingerichtet")
+	}
+	if d.energy != nil {
+		return askEnergyCopilot(ctx, cp, d, question)
 	}
 	extra := ""
 	if faultID != "" {

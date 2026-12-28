@@ -205,9 +205,10 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Jede Kachel lädt für sich und zeigt nur, was du auf der jeweiligen Seite sehen darfst – mit Rechten in einer Abteilung nur deren Einträge. Bis zu 40 Widgets je Übersicht. Die Übersicht gibt es nur in der neuen Oberfläche.</div>
   <div class="hb-howto" id="hb-scan"><b><i class="ti ti-scan"></i> So scannst du mit dem Handy</b>
     <ol class="hb-steps">
-      <li>Einmalig das Widget <b>Scannen</b> (Katalog → Schnellzugriff) aufs Dashboard legen.</li>
-      <li><b>Code scannen</b> antippen und den Kamerazugriff erlauben. QR-Code oder Barcode in den Rahmen halten – PDH erkennt ihn von selbst und öffnet das Passende.</li>
-      <li>Kann der Browser nicht live scannen (z. B. iPhone), öffnet sich stattdessen die Kamera für ein Foto; PDH liest den Code daraus. Klappt auch das nicht, die Nummer unter dem Strichcode eintippen.</li>
+      <li>In der neuen Oberfläche oben im Menüband <b>Scannen</b> antippen (nur an Handy und Tablet; am Tablet im Reiter <b>Start</b>). Oder einmalig das Widget <b>Scannen</b> (Katalog → Schnellzugriff) aufs Dashboard legen und dort <b>Code scannen</b> antippen.</li>
+      <li>Den Kamerazugriff erlauben. QR-Code oder Barcode in den Rahmen halten – PDH erkennt ihn von selbst und öffnet das Passende.</li>
+      <li><b>iPhone und iPad</b> lesen nur QR-Codes. Bei einem Strichcode tippst du auf <b>Nummer eintippen</b>.</li>
+      <li>Ist die Kamera nicht freigegeben, nimmst du mit <b>Foto aufnehmen</b> ein Bild vom Code auf; PDH liest ihn daraus. Live scannen geht nur, wenn du das PDH über <b>https</b> geöffnet hast.</li>
     </ol>
     Der QR-Code einer Anlage öffnet ihre Infoseite mit den offenen Vorgängen und der Auswahl <b>Kommentar / Fertigmelden / Neue Meldung</b> (<a href="#hb-scan-login">mehr</a>), ein Etikett oder eine Kanban-Karte die Buchung, eine EAN oder Teilenummer das Ersatzteil. Ein <b>Handscanner</b> (Tastatur-Modus) schreibt einfach ins Feld darunter – mit Enter geht es weiter.</div>
   <h3><i class="ti ti-device-mobile"></i> Am Smartphone und Tablet</h3>
@@ -226,8 +227,9 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-apps"></i> So legst du das PDH wie eine App auf den Startbildschirm</b>
     <ol class="hb-steps">
       <li>PDH im Browser öffnen und anmelden.</li>
-      <li><b>iPhone/iPad (Safari):</b> Teilen-Symbol → <b>Zum Home-Bildschirm</b>. <b>Android (Chrome):</b> Menü ⋮ → <b>App installieren</b> bzw. <b>Zum Startbildschirm hinzufügen</b>.</li>
+      <li><b>iPhone/iPad (Safari):</b> Teilen-Symbol (je nach Version zuerst <b>…</b>) → <b>Zum Home-Bildschirm</b> → <b>Hinzufügen</b>. <b>Android (Chrome):</b> Menü ⋮ → <b>App installieren</b> bzw. <b>Zum Startbildschirm hinzufügen</b>.</li>
       <li>Das PDH-Symbol startet jetzt ohne Adressleiste, wie eine App.</li>
+      <li>QR-Codes scannst du dann <b>in der App</b> mit <b>Scannen</b>. Die Kamera-App des iPhones öffnet Codes immer in Safari, dort musst du dich eventuell neu anmelden.</li>
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-arrow-back-up"></i> Zurück zur vorherigen Seite</b>
     Der Pfeil <i class="ti ti-arrow-left"></i> oben links bringt dich immer dorthin zurück, woher du gekommen bist. Fährst du mit der Maus darüber, siehst du das Ziel.</div>
@@ -1438,8 +1440,17 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li>Im Dokument beim Entwurf <b>Zur Prüfung</b>. Das PDH prüft den Inhalt und nennt Fehler mit Stelle.</li>
       <li>Eine andere Person mit dem Recht <b>Formulare freigeben</b> drückt <b>Freigeben</b> oder gibt mit <b>Zurückgeben</b> und einem Grund an den Entwurf zurück.</li>
-      <li>Bei Firmendokumenten gibt nie dieselbe Person frei, die zuletzt bearbeitet oder eingereicht hat (Vier-Augen-Prinzip). Gibt es sonst niemanden mit dem Recht, ist die Selbstfreigabe erlaubt und wird vermerkt.</li>
-    </ol></div>
+      <li>Bei Firmendokumenten und Archivarten (Protokolle, Ausgabe- und Prüfformulare) gibt niemand die Revision frei, an der er selbst mitgearbeitet hat (Vier-Augen-Prinzip). Gibt es sonst niemanden mit dem Recht, ist die Selbstfreigabe erlaubt und wird vermerkt.</li>
+      <li>Fehlt der Knopf <b>Freigeben</b>, steht der Grund oben im gelben Hinweis und in der Zeile der Revision.</li>
+    </ol>
+    <p>Mit <b>Veröffentlichen</b> legst du nur fest, für wen eine Vorlage gilt. Eine Revision gibst du damit nicht frei. Die Meldung danach nennt die Revision, die gilt, und die, die noch wartet.</p></div>
+  <div class="hb-howto" id="hb-vieraugen"><b><i class="ti ti-users"></i> So schaltest du das Vier-Augen-Prinzip aus oder ein</b>
+    <ol class="hb-steps">
+      <li><b>Formulare › Einstellungen</b> öffnen (nur Formular-Administrator).</li>
+      <li>Den Haken <b>Vier-Augen-Prinzip bei der Freigabe von Formularen</b> entfernen oder setzen, dann <b>Speichern</b>. Darunter steht, wer es zuletzt geändert hat.</li>
+      <li>Ausgeschaltet darf jeder mit dem Recht <b>Formulare freigeben</b> auch die eigene Revision freigeben. Das wird als Selbstfreigabe vermerkt und allen Formular-Administratoren gemeldet.</li>
+    </ol>
+    <p>Ab Werk ist es eingeschaltet.</p></div>
   <p><b>Rechte:</b> <b>Formulare lesen und verwenden</b>, <b>erstellen</b>, <b>drucken</b>, <b>freigeben</b> und <b>Formular-Administrator</b> (alles, Löschen, Einstellungen). Firmendokumente ändern, prüfen und freigeben darf nur, wer das Recht in allen Abteilungen hat; lesen und verwenden darf, wer es in irgendeiner Abteilung hat. Die bisherigen Protokoll-Rechte wurden dahin übernommen.</p>
   <p><b>Einstellungen:</b> Das Muster der Dokumentnummer (Vorgabe <code>FB-{0000}</code>) stellt der Formular-Administrator unter <b>Formulare › Einstellungen</b> ein. Es gilt für neue Dokumente.</p>
   <p><b>Protokolle:</b> Wartungs- und Zeitprotokolle nehmen ihr Aussehen aus der freigegebenen Revision des Firmendokuments. Im Protokoll steht, welche Revision es war. Macht eine Revision Probleme, schaltest du unter <b>Formulare › Einstellungen</b> den <b>Rückfall</b> ein; dann gilt wieder die mitgelieferte Vorlage. Bereits angelegte Entwürfe behalten ihre Vorlage, bis du sie <b>Neu erzeugen</b> lässt.</p>
@@ -1538,11 +1549,12 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Anlegen:</b> Im Menüband <b>Neues Dokument</b> drücken, Name, Art, Geltungsbereich und bei Abteilungsdokumenten die Abteilung wählen, dann <b>Anlegen</b>. Du brauchst das Recht <b>Formulare erstellen</b>. Etiketten legst du bei der Etikettenart an, Folien im Infobildschirm.</li>
       <li><b>Zur Prüfung:</b> Gestalten und <b>Speichern</b>, dann im Menüband <b>Zur Prüfung</b> (auf der Zeichenfläche oder in der Übersicht des Dokuments). Solange etwas nicht gespeichert ist, meldet das PDH <b>Bitte zuerst speichern.</b> Hat die Vorlage noch Fehler, steht die Meldung in der Übersicht.</li>
       <li><b>Prüfen:</b> Dokument im Baum wählen und die <b>Vorschau</b> ansehen.</li>
-      <li><b>Freigeben:</b> <b>Freigeben</b> drücken und bestätigen. Danach ist die Revision unveränderlich. Hat sich der Stand inzwischen geändert, wird nichts freigegeben: Seite neu laden und noch einmal prüfen. Bei Firmendokumenten und Archivarten gibt eine zweite Person frei.</li>
+      <li><b>Freigeben:</b> <b>Freigeben</b> drücken und bestätigen. Danach ist die Revision unveränderlich. Hat sich der Stand inzwischen geändert, wird nichts freigegeben: Seite neu laden und noch einmal prüfen. Bei Firmendokumenten und Archivarten gibt eine zweite Person frei (<b>Vier-Augen-Prinzip</b>, abschaltbar unter <b>Formulare › Einstellungen</b>).</li>
+      <li><b>In einem Schritt freigeben:</b> Darfst du einreichen und freigeben und ist keine zweite Person nötig, drückst du schon beim Entwurf <b>Freigeben</b> – auf der Zeichenfläche im Menüband neben <b>Zur Prüfung</b> oder in der Übersicht des Dokuments. Es gilt der gespeicherte Stand. Hat die Vorlage Fehler, bleibt sie ein Entwurf.</li>
       <li><b>Zurückgeben:</b> <b>Grund</b> eintragen und <b>Zurückgeben</b>. Der Grund steht dann am Entwurf.</li>
       <li><b>Entwurf löschen:</b> ab Revision 2; die freigegebene Revision davor gilt weiter.</li>
     </ol>
-    <p>Die Knöpfe stehen auch im Menüband in der Gruppe <b>Freigabe</b>. Grau heißt: dir fehlt das Recht oder eine zweite Person muss freigeben; der Grund steht am Knopf. <b>Revisionen</b> öffnet die Seite des Dokuments mit dem Verlauf. Die Startseiten-Kachel <b>Vorlagen in Arbeit</b> führt direkt hierher.</p>
+    <p>Die Knöpfe stehen auch im Menüband in der Gruppe <b>Freigabe</b>. Grau heißt: dir fehlt das Recht oder eine zweite Person muss freigeben; der Grund steht am Knopf und in der Übersicht. <b>Revisionen</b> öffnet die Seite des Dokuments mit dem Verlauf. Die Startseiten-Kachel <b>Vorlagen in Arbeit</b> führt direkt hierher.</p>
   </div>
   <div class="hb-howto"><b><i class="ti ti-palette"></i> So öffnest du eine Vorlage</b>
     <ol class="hb-steps">
@@ -6670,6 +6682,22 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     <p>Je Tag gibt es höchstens eine geplante Fassung. Ändern (Stift) und löschen (Papierkorb) lässt sich nur eine <b>geplante</b> Fassung. Einen Tippfehler am selben Tag behebst du mit dem Stift in der Zeile – das legt eine weitere Fassung „gültig ab heute“ an. Es gilt immer die Fassung mit dem spätesten Tag, der nicht in der Zukunft liegt.</p>
     <p>Für die Zeit vor dem Update kennt das PDH nur die damals geltende Formel (Fassung „Stand beim Update“). Wer eine berechnete Messstelle auf eine Quelle umstellt, verwirft ihre Fassungen.</p></div>
+  <div class="hb-howto" id="energiedaten-copilot"><b><i class="ti ti-brain"></i> So lässt du dir eine neue Formel vorschlagen</b> (Recht „Messstellen pflegen“)
+    <p>Im neuen Rahmen kennt der Copilot auf der Seite <b>Messstellen</b> deine Messstellen mit Formeln und geplanten Fassungen. Er schlägt nur vor – gespeichert wird erst, wenn du es übernimmst. Störungen, Aufgaben oder Ersatzteile kennt er auf dieser Seite nicht; frag danach auf einer anderen Seite.</p>
+    <ol class="hb-steps">
+      <li>Unter <b>Messstellen</b> rechts den Reiter <b>Copilot</b> aufklappen.</li>
+      <li>In einem Satz schreiben, was sich ab wann ändert, z. B. „Ab 1. Januar kommt Presse 4 in die Hallensumme“.</li>
+      <li>Unter der Antwort steht die <b>Änderungsliste</b>: je Zeile die Messstelle, die Formel <b>bisher</b> und <b>neu</b>, der Tag „gültig ab“ und eine kurze Begründung. Was nicht geht, steht mit Grund in Rot da.</li>
+      <li>Formel vergleichen, Haken bei Unerwünschtem entfernen und <b>Übernehmen</b> drücken. Die Fassung steht dann als <b>geplant</b> unter <b>Fassungen</b>, mit deinem Namen.</li>
+    </ol>
+    <ul>
+      <li>Der Copilot plant frühestens <b>ab morgen</b>, nie für heute oder rückwirkend. Rückwirkend rechnest nur du selbst neu (siehe unten).</li>
+      <li>Er plant neue Fassungen und ändert geplante. Messstellen anlegen oder löschen, Einheit, Art, Faktor und Quelle ändern oder eine geplante Fassung löschen machst du von Hand.</li>
+      <li>Je Vorschlag geht <b>eine Fassung je Messstelle</b>. Brauchst du mehrere, übernimm die erste und frag dann nach der nächsten.</li>
+      <li>Ein Vorschlag gilt 24 Stunden und nur für dich. Hat inzwischen jemand die Messstelle oder eine Messstelle aus der Formel geändert (auch Einheit, Faktor oder Quelle), weist das PDH ihn ab – frag dann einfach neu. Nach dem Neuladen der Seite ist die Liste weg.</li>
+      <li>Ohne das Recht „Messstellen pflegen“ erklärt der Copilot nur. Gilt dein Recht nur in einer Abteilung, gilt das auch hier.</li>
+      <li><b>Datenschutz:</b> Messstellen-IDs, Bezeichnungen, Anlagennamen, Formeln und letzte Werte gehen an Anthropic, Zugangsdaten von Verbindungen, Namen von Personen und Vorgänge nicht. Das geht nur mit Claude (Server-Einstellungen → Copilot).</li>
+    </ul></div>
   {{template "hb-fig-energie-fassungen"}}
   <div class="hb-howto" id="energiedaten-neurechnen"><b><i class="ti ti-calculator"></i> So rechnest du rückwirkend neu</b> (Recht „Messstellen löschen“, also Bereichsadministrator)
     <p>War eine Formel seit einem Tag falsch – z. B. „Presse 4 läuft schon seit dem 3. November“ –, rechnet das PDH die gespeicherten Minutenwerte ab diesem Tag neu.</p>

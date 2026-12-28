@@ -10,13 +10,52 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.477] – 2026-12-28
+## [0.82.479] – 2026-12-28
 
 ### Neu
 - Die PDH-App für Android lässt sich aus dem PDH herunterladen, ohne Store: App-Datei unter „App-Geräte“ ablegen, danach im Benutzermenü „App installieren“ öffnen und den QR-Code mit dem Telefon scannen.
 
+### Behoben
+- App-Konfiguration: Beim Freigeben eines Telefons lässt sich die Person wieder auswählen; bisher öffnete sich stattdessen „Neu anlegen“.
+
 ### Sicherheit
 - Die App-Datei bekommt nur, wer einen Link aus „App installieren“ hat; er gilt eine Stunde. Ablegen dürfen sie nur Administratoren mit dem Recht für die Server-Einstellungen.
+
+## [0.82.478] – 2026-12-28
+
+### Neu
+- Energiedaten: Auf der Seite „Messstellen“ schlägt der Copilot im neuen Rahmen neue Formeln für berechnete Messstellen vor, zum Beispiel „Ab 1. Januar kommt Presse 4 in die Hallensumme“. Du siehst die Formel bisher und neu und übernimmst sie selbst; er plant frühestens ab morgen, nie rückwirkend.
+
+### Sicherheit
+- Vorschläge des Copilot für Messstellen brauchen das Recht „Messstellen pflegen“ an der Messstelle, auch beim Übernehmen; hat jemand die Messstelle oder eine Messstelle aus der Formel inzwischen geändert, wird der Vorschlag abgewiesen.
+- Auf der Seite „Messstellen“ bekommt der Copilot nur Messstellen, keine Vorgänge und keine Namen von Personen; geplante Fassungen sieht er nur, wo du sie selbst öffnen darfst.
+
+## [0.82.477] – 2026-12-28
+
+### Neu
+- QR-Codes scannen geht jetzt auch auf iPhone und iPad direkt mit der Kamera: Code in den Rahmen halten, die Anlage mit ihren offenen Vorgängen öffnet sich.
+- Neue Oberfläche: Am Handy steht „Scannen“ oben im Menüband, am Tablet dort im Reiter „Start“, ohne dass vorher ein Widget nötig ist.
+
+### Geändert
+- „Als App installieren“ erklärt auf iPhone und iPad, wie das PDH auf den Home-Bildschirm kommt.
+- Beim Scannen lässt sich die Nummer auch eintippen; ist die Kamera nicht freigegeben, sagt das PDH das und bietet ein Foto an.
+
+## [0.82.476] – 2026-12-28
+
+### Neu
+- „Freigeben“ direkt im Designer: Wer einreichen und freigeben darf, gibt einen gespeicherten Entwurf auf der Zeichenfläche oder in der Übersicht in einem Schritt frei. Hat die Vorlage Fehler, bleibt sie ein Entwurf.
+- Das Vier-Augen-Prinzip bei der Freigabe von Formularen lässt sich unter „Formulare › Einstellungen“ ausschalten (nur Formular-Administrator). Ab Werk bleibt es eingeschaltet.
+
+### Geändert
+- Kannst du eine Revision nicht freigeben, steht der Grund jetzt deutlich über den Revisionen und im Designer – beim Vier-Augen-Prinzip samt dem Weg, es auszuschalten.
+- „Veröffentlichen“ sagt jetzt, dass es keine Revision freigibt; die Meldung danach nennt die geltende und die noch wartende Revision.
+
+### Behoben
+- „Freigeben“ und „Zurückgeben“ im Menüband des Designers sprangen nur zum Knopf in der Mitte, oft ohne sichtbare Wirkung; jetzt lösen sie die Freigabe mit Rückfrage bzw. das Zurückgeben aus.
+- Die Übersicht im Designer zeigte „Freigeben: erlaubt“ auch ohne das Recht „Formulare freigeben“.
+
+### Sicherheit
+- Wer die eigene Revision bei ausgeschaltetem Vier-Augen-Prinzip freigibt, wird als Selbstfreigabe vermerkt und den Formular-Administratoren gemeldet; das Umschalten steht im Verlauf.
 
 ## [0.82.475] – 2026-12-28
 

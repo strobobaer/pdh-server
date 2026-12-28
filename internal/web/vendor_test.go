@@ -74,6 +74,7 @@ var vendorFiles = map[string]string{
 	"xterm/xterm.js":                   "text/javascript; charset=utf-8",
 	"xterm/xterm.css":                  "text/css; charset=utf-8",
 	"xterm/addon-fit.js":               "text/javascript; charset=utf-8",
+	"jsqr/jsQR.js":                     "text/javascript; charset=utf-8",
 }
 
 func TestVendorRoute(t *testing.T) {
@@ -183,7 +184,7 @@ func TestVendorFilesPinned(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, lib := range []string{"htmx", "sortablejs", "frappe-gantt", "chartjs", "xlsx", "mammoth", "xterm"} {
+	for _, lib := range []string{"htmx", "sortablejs", "frappe-gantt", "chartjs", "xlsx", "mammoth", "xterm", "jsqr"} {
 		if _, err := os.Stat(filepath.Join("..", "..", "web", "static", "vendor", lib, "LICENSE.txt")); err != nil {
 			t.Errorf("Lizenztext %s: %v", lib, err)
 		}

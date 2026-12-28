@@ -9,8 +9,8 @@
   </div>
 </div>
 {{end}}
-{{if .Msg}}<div class="alert alert-success" role="status">{{.Msg}}</div>{{end}}
-{{if .Err}}<div class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
+{{if .Msg}}<div class="rec-msg ok" role="status">{{.Msg}}</div>{{end}}
+{{if .Err}}<div class="rec-msg err" role="alert">{{.Err}}</div>{{end}}
 
 <div class="card">
   <h2>{{.Name}}</h2>
@@ -37,7 +37,7 @@
 {{if .CanDefault}}
 <div class="card">
   <h2>{{t "Standardvorlage"}}</h2>
-  <p>{{t "Die Standardvorlage der Art gilt für alle Dokumente, die automatisch erzeugt werden: zuerst deine persönliche, dann die der Abteilung, dann die der Firma."}}</p>
+  <p>{{t "Die Standardvorlage der Art gilt für alle Dokumente, die automatisch erzeugt werden: zuerst deine persönliche, dann die der Abteilung, dann die der Firma."}} {{t "Eine Revision gibst du damit nicht frei."}}</p>
   <form method="POST" action="/documents/{{.ID}}/default">
     {{if .Default}}<input type="hidden" name="an" value="0"><button class="btn btn-small" type="submit">{{t "Nicht mehr Standard"}}</button>
     {{else}}<input type="hidden" name="an" value="1"><button class="btn btn-small" type="submit"><i class="ti ti-star"></i> {{t "Zum Standard machen"}}</button>{{end}}
@@ -48,6 +48,7 @@
 <div class="card">
   <h2>{{t "Veröffentlichen"}}</h2>
   <p>{{t "Eine verbindliche Standardvorlage der Firma gilt überall. Abteilungen und Personen leiten davon ab; gesperrte Teile bleiben gesperrt."}}</p>
+  <p class="rec-msg warn" role="note">{{t "Hier legst du nur fest, für wen die Vorlage gilt. Eine Revision gibst du damit nicht frei – das geht unten bei „Revisionen“ mit „Freigeben“."}}</p>
   <form method="POST" action="/documents/{{.ID}}/publish">
     <label><input type="checkbox" name="standard" value="1" {{if .Default}}checked{{end}}> {{t "Standardvorlage der Art"}}</label>
     <label><input type="checkbox" name="verbindlich" value="1" {{if .Binding}}checked{{end}}> {{t "Verbindlich"}}</label>
@@ -93,6 +94,10 @@
 
 <div class="card">
   <h2>{{t "Revisionen"}}</h2>
+  {{with .Pending}}<div class="rec-msg warn" role="note">
+    <strong>{{t "Revision %d wartet noch auf Freigabe." .Rev}}</strong> {{if .Current}}{{t "Bis dahin gilt Revision %d." .Current}}{{else}}{{t "Bis dahin ist keine Revision freigegeben."}}{{end}}
+    {{if .Why}}{{t "Du kannst sie nicht freigeben:"}} {{.Why}}{{if .Settings}} <a href="/documents/settings">{{t "Einstellungen"}}</a>{{end}}{{else}}{{t "Du kannst sie unten mit „Freigeben“ freigeben."}}{{end}}
+  </div>{{end}}
   {{if .CanNew}}
   <form method="POST" action="/documents/{{.ID}}/revisions">
     <label>{{t "Änderungsvermerk"}}<input type="text" name="vermerk" class="form-input" required maxlength="500"></label>
