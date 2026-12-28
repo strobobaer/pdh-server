@@ -10,6 +10,23 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.466] – 2026-12-28
+
+### Neu
+- Zwei-Faktor-Anmeldung mit Microsoft Authenticator: unten links auf den Namen tippen, „Zwei-Faktor-Anmeldung“, QR-Code scannen; dazu 10 Ersatzcodes.
+- Verwaltung → „Zwei-Faktor-Anmeldung“: Regel für alle ein- oder ausschalten (ab Werk aus), Konten ansehen und den zweiten Faktor zurücksetzen; am Server mit „pdh 2fa-reset BENUTZERNAME“.
+- Widget „Konten ohne 2FA“ für die Benutzerverwaltung.
+
+### Geändert
+- Als App vom Startbildschirm geöffnet, bleibst du angemeldet, solange du das PDH benutzt; nach 24 Stunden ohne Benutzung meldest du dich neu an.
+- Eine Anmeldung über Microsoft, Nextcloud oder einen anderen Anbieter (SSO) gilt 24 Stunden.
+
+### Sicherheit
+- Ist die Regel eingeschaltet, gelten ohne zweiten Faktor nur die Rechte in der eigenen Stammabteilung; Anmeldung mit Karte zählt nicht als zweiter Faktor.
+- Konten mit Zwei-Faktor geben bei jeder Anmeldung mit Kennwort den Code ein; die Anmeldung nur mit Kennwort über die Schnittstelle und am Terminal ist für sie gesperrt.
+- Terminals, App-Geräte und KI-Zugänge zählen nur dann als „mit Zwei-Faktor“, wenn sie aus einer solchen Anmeldung neu gekoppelt wurden.
+- Der letzte Administrator mit Zwei-Faktor kann bei eingeschalteter Regel weder abschalten noch gesperrt, gelöscht oder herabgestuft werden.
+
 ## [0.82.463] – 2026-12-27
 
 ### Neu

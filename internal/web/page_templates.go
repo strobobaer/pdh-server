@@ -91,7 +91,7 @@ var pageTemplateOf = map[string]pageTemplate{
 	"terminal-slides": tplListe, "printers": tplListe, "appdevices": tplListe, "kiosk": tplListe, "ms": tplListe,
 	"ms-handbook": tplListe, "ms-process": tplListe, "ms-instruction": tplListe, "ms-form": tplListe, "legal": tplListe, "mailin": tplListe,
 	"datanet": tplListe, "energy": tplListe, "esppdh": tplListe, "services": tplListe, "services-admin": tplListe,
-	"mcp": tplListe, "messenger": tplEinst, "sso": tplEinst, "security": tplEinst, "mcp-proposals": tplListe, "ui-layout": tplListe, "protocols": tplListe, "labeldesign": tplListe, "documents": tplListe, "formfill": tplListe,
+	"mcp": tplListe, "messenger": tplEinst, "sso": tplEinst, "security": tplEinst, "two_factor": tplEinst, "mcp-proposals": tplListe, "ui-layout": tplListe, "protocols": tplListe, "labeldesign": tplListe, "documents": tplListe, "formfill": tplListe,
 	// Aktion
 	"inventory-book": tplAktion, "inventory-transfer": tplAktion, "inventory-stocktake": tplListe, "inventory-stock-at": tplListe, "inventory-ledger-audit": tplAktion, "bm": tplAktion,
 	// Detail (Handbuch: Kapitel mit Inhaltsverzeichnis)

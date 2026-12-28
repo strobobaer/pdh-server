@@ -181,6 +181,7 @@ var navDefs = []navDef{
 	// Terminal zum Linux-Host (host_terminal.go): nur mit dem Recht überall, nie am Systembenutzer
 	{navItem{"hostterm", "/services/terminal", "ti-terminal-2", "Terminal", "hostterm", false}, "links", func(b *BaseData) bool { return b.CanHostTerminal }},
 	{navItem{"services-admin", "/admin/dienste", "ti-apps", "Dienste verwalten", "services-admin", false}, "admin", func(b *BaseData) bool { return b.CanServicesAdmin }},
+	{navItem{"two_factor", "/zwei-faktor", "ti-device-mobile-check", "Zwei-Faktor-Anmeldung", "two_factor", false}, "admin", needs(permSecurity)},
 	{navItem{"sso", "/admin/sso", "ti-key", "Anmeldung per SSO", "sso", false}, "admin", needs(permSSO)},
 	{navItem{"security", "/admin/security", "ti-shield-lock", "Security", "security", false}, "admin", needs(permSecurity)},
 	// Messenger (messenger.go): Telegram einrichten, Kopplungen ansehen und sperren

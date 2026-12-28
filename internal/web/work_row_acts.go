@@ -55,7 +55,7 @@ func (h *Handler) workRowActs(r *http.Request, k workKind, items []workCard) {
 			can = func(id, p string) bool { return h.hasPermRec(r, p, k.Module, id) }
 		}
 	}
-	viewer := u.Role == "viewer"
+	viewer := u.Role.Base() == "viewer"
 	for i := range items {
 		c := &items[i]
 		if c.Done {

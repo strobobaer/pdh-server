@@ -1,6 +1,7 @@
 package web
 
 import (
+	"pdh/internal/core/rbac"
 	"context"
 	"strconv"
 	"strings"
@@ -270,7 +271,7 @@ func (h *Handler) msgrStatusFormat(ctx context.Context, s msgrSession, list []my
 // kurze Meldung am Anlagen-Scan (scanMayReport), nur ohne Anfrage: Recht am Datensatz (Abteilung, Anlage im Bau),
 // Abteilungssicht der Person; Betrachter melden nie. Dazu das Recht messenger.report.
 func (h *Handler) msgrMayReport(ctx context.Context, uid, role, kind, assetID string) bool {
-	if h.db == nil || h.rbac == nil || uid == "" || role == "viewer" || !h.rbac.HasPermissionForUser(uid, role, msgrReportPerm) {
+	if h.db == nil || h.rbac == nil || uid == "" || rbac.BaseRole(role) == "viewer" || !h.rbac.HasPermissionForUser(uid, role, msgrReportPerm) {
 		return false
 	}
 	if (kind == "fault" && h.faults == nil) || (kind == "ticket" && h.tickets == nil) {
@@ -364,7 +365,7 @@ func (h *Handler) msgrFindAssets(ctx context.Context, uid, role, q string) []msg
 }
 // msgrReportStart beginnt den Dialog. Ohne Recht keine Frage, nur die Absage.
 func (h *Handler) msgrReportStart(ctx context.Context, s msgrSession, arg string) {
-	if h.db == nil || h.rbac == nil || s.role == "viewer" || !h.rbac.HasPermissionForUser(s.uid, s.role, msgrReportPerm) || (h.faults == nil && h.tickets == nil) {
+	if h.db == nil || h.rbac == nil || rbac.BaseRole(s.role) == "viewer" || !h.rbac.HasPermissionForUser(s.uid, s.role, msgrReportPerm) || (h.faults == nil && h.tickets == nil) {
 		s.say(messenger.Bot(s.lang, "noreport"))
 		return
 	}
@@ -520,7 +521,7 @@ func (h *Handler) msgrRememberSent(ctx context.Context, linkID, event, refType, 
 // Betrachter nie; archivierte Vorgänge nicht.
 func (h *Handler) msgrMayComment(ctx context.Context, uid, role, key, id string) bool {
 	cm, ok := commentModules[key]
-	if !ok || h.db == nil || h.rbac == nil || uid == "" || role == "viewer" || !h.rbac.HasPermissionForUser(uid, role, msgrReportPerm) {
+	if !ok || h.db == nil || h.rbac == nil || uid == "" || rbac.BaseRole(role) == "viewer" || !h.rbac.HasPermissionForUser(uid, role, msgrReportPerm) {
 		return false
 	}
 	var exists bool

@@ -20,7 +20,11 @@
 </header>{{end}}
 
 {{/* Benutzer immer fest links unten (Entwurf 11.2); das Menü öffnet rechts daneben nach oben. */}}
-{{define "frame-user"}}<div class="ft-user">
+{{define "frame-2fa-hint"}}{{if .TwoFactorHint}}<div role="status" data-2fa-hint style="position:fixed;right:var(--sp-3);bottom:var(--sp-6, 48px);z-index:250;max-width:340px;background:var(--bg2);border:1px solid var(--border);border-left:4px solid var(--warn);border-radius:var(--r-m);box-shadow:var(--shadow-card);padding:var(--sp-3);font-size:var(--fs-sm)">
+  <p style="margin:0 0 var(--sp-2)">{{t "Schütze dein Konto mit Zwei-Faktor: Kennwort und Code aus der Authenticator-App."}}</p>
+  <a class="btn btn-small btn-primary" href="/zwei-faktor">{{t "Einrichten"}}</a> <button type="button" class="btn btn-small" onclick="this.closest('[data-2fa-hint]').remove()">{{t "Später"}}</button>
+</div>{{end}}{{end}}
+{{define "frame-user"}}{{template "frame-2fa-hint" .}}<div class="ft-user">
   <button type="button" class="ft-user-btn" onclick="toggleMenu('user-menu')" aria-haspopup="menu" aria-label="{{t "Benutzermenü"}}" title="{{.UserName}}">{{if .UserAvatar}}<img class="tu-av" src="{{.UserAvatar}}" alt="">{{else}}<i class="ti ti-user-circle" aria-hidden="true"></i>{{end}}<span class="ft-uname">{{.UserName}}</span></button>
   <div id="user-menu" class="win11-menu ft-user-menu" style="display:none"><a href="#" class="menu-item" data-app-install hidden><i class="ti ti-download"></i>{{t "Als App installieren"}}</a>{{template "ui-usermenu-items" .}}<div class="ft-lang">{{template "lang-switch"}}</div></div>
 </div>{{end}}

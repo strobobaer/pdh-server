@@ -854,6 +854,7 @@ func (h *Handler) adminHomeBodyGuard(w http.ResponseWriter, r *http.Request) boo
 		return true
 	}
 	u, err := h.users.GetByID(r.Context(), uid)
+	u = h.limitUser(r.Context(), u)
 	if err != nil || u == nil {
 		componentLog("rechte").Error().Err(err).Str("person", uid).Msg("Stammabteilung: Person der Schreibanfrage nicht ladbar")
 		return deny(msgAdminHomeUnread)

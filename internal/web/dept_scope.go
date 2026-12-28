@@ -274,7 +274,7 @@ func (h *Handler) scopeForUserID(ctx context.Context, uid string) *deptScope {
 		err = h.db.QueryRow(ctx, `SELECT role FROM users WHERE id = $1::uuid`, uid).Scan(&role)
 	}
 	if err == nil {
-		return h.deptScopeFor(ctx, uid, role)
+		return h.deptScopeFor(ctx, uid, h.limitRole(ctx, uid, role))
 	}
 	componentLog("rechte").Error().Err(err).Msg("rolle für die sicht ermitteln")
 	return &deptScope{UserID: uid, Departments: []string{adminHomeNoDept}, Broken: true, Locked: true}

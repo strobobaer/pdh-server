@@ -115,6 +115,12 @@ func (h *Handler) TerminalLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		p = out.User
+		// Ein Kennwort allein reicht bei Konten mit zweitem Faktor nie: am Terminal mit Karte anmelden.
+		if has, err := h.totpActive(r.Context(), p.ID); err != nil || has {
+			authLog(r, false, "terminal-"+in.Kind, login, p.ID, "", "konto mit zwei-faktor: nur mit karte")
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "message": "Dieses Konto nutzt Zwei-Faktor. Bitte mit der Karte anmelden."})
+			return
+		}
 	} else {
 		login = "Karte " + maskUID(card)
 		// Ort, Bremse je Absender und Nachschlagen in einer Prüfung (auth_check.go) – wie /terminal/card.

@@ -483,6 +483,7 @@ func (h *Handler) zeitAskFrom(ctx context.Context, id string) *users.User {
 	if !isUUIDString(id) {
 		return nil
 	}
+	tfaLimit(ctx, id) // am Terminal (twofa.go)
 	u, err := h.userByID(ctx, id)
 	if err != nil {
 		return nil

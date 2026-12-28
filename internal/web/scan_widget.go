@@ -85,7 +85,7 @@ func (h *Handler) scanViewFor(r *http.Request, assetID string, groups []assetOpe
 // Person und nicht im Bau; Betrachter und Systembenutzer melden so nicht.
 func (h *Handler) scanMayReport(r *http.Request, kind, assetID string) bool {
 	u := getUser(r)
-	if h.db == nil || u == nil || u.ID == "" || u.IsSystemUser || u.Role == "viewer" {
+	if h.db == nil || u == nil || u.ID == "" || u.IsSystemUser || u.Role.Base() == "viewer" {
 		return false
 	}
 	ck, ok := copilotKindByKey(kind)

@@ -972,7 +972,7 @@ func (h *Handler) permissionGate(next http.Handler) http.Handler {
 		var u *users.User
 		if uid != "" && h.users != nil {
 			if got, err := h.users.GetByID(r.Context(), uid); err == nil && got != nil {
-				u = got
+				u = h.limitUser(r.Context(), got)
 			}
 		}
 		if u == nil {

@@ -165,6 +165,9 @@ func (h *Handler) apiUserDeactivate(r *http.Request, id string) (users.Role, fun
 		return "", nil, http.StatusNotFound, "benutzer nicht gefunden"
 	}
 	target, err := h.userByID(r.Context(), id)
+	if target != nil {
+		target.Role = target.Role.Base() // Ziel, nicht handelnde Person
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil, http.StatusNotFound, "benutzer nicht gefunden"
 	}
@@ -496,5 +499,5 @@ func (h *Handler) apiAccount(r *http.Request, sub string, iat int64) (role strin
 	if e.role == "" || iat < e.validAfter {
 		return "", http.StatusUnauthorized
 	}
-	return e.role, 0
+	return h.limitRole(r.Context(), sub, e.role), 0
 }

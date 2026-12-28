@@ -81,14 +81,35 @@ html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-
 {{if .Brand.LoginBG}}<div class="login-bg" aria-hidden="true"></div>{{end}}
 <div class="card">
   <form class="langs" method="post" action="/lang" aria-label="{{t "Sprache"}}">
-    <input type="hidden" name="back" value="{{if eq .Mode "forgot"}}/login/forgot{{else if eq .Mode "change"}}/login/change{{else}}/login{{end}}">
+    <input type="hidden" name="back" value="{{if or (eq .Mode "2fa") (eq .Mode "2fa-setup")}}/login/2fa{{else if eq .Mode "forgot"}}/login/forgot{{else if eq .Mode "change"}}/login/change{{else}}/login{{end}}">
     {{$cur := lang}}{{range langs}}<button type="submit" name="lang" value="{{.Code}}" title="{{.Name}}" aria-label="{{.Name}}"{{if eq .Code $cur}} class="on" aria-current="true"{{end}}>{{template "lang-flag" .Code}}</button>{{end}}
   </form>
   <div class="logo">
     {{if .Brand.AppLogo}}<img src="{{.Brand.AppLogo}}" alt="" style="width:38px;height:38px;object-fit:contain;border-radius:8px">{{else}}<div class="logo-icon">P</div>{{end}}
     <div><div class="logo-text">{{or .Brand.AppName "PDH"}}</div><div class="logo-sub">Pulse Data Hub</div></div>
   </div>
-  {{if eq .Mode "forgot"}}
+  {{if or (eq .Mode "2fa") (eq .Mode "2fa-setup")}}
+  <h2>{{t "Zwei-Faktor-Anmeldung"}}</h2>
+  {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+  {{if eq .Mode "2fa-setup"}}
+  <p class="hint">{{t "Administratoren richten jetzt den zweiten Faktor ein. Öffne Microsoft Authenticator, tippe auf „Konto hinzufügen“ und scanne den Code."}}</p>
+  {{with .QR}}<img src="{{.}}" alt="{{t "QR-Code für die Authenticator-App"}}" style="display:block;width:200px;height:200px;margin:0 auto 10px;image-rendering:pixelated">{{end}}
+  <p class="hint" style="margin:0 0 14px;text-align:center">{{t "Oder tippe diesen Schlüssel ein:"}}<br><code style="font-size:14px;color:var(--text);user-select:all">{{.Secret}}</code></p>
+  {{else}}<p class="hint">{{t "Gib den 6-stelligen Code aus deiner Authenticator-App ein. Ohne Telefon geht auch ein Ersatzcode."}}</p>{{end}}
+  <form method="POST" action="/login/2fa">
+    <div class="form-group">
+      <label for="tfa-code">{{t "Code"}}</label>
+      <input type="text" id="tfa-code" name="code" required autofocus maxlength="20" autocomplete="one-time-code" autocapitalize="off" spellcheck="false">
+    </div>
+    <button type="submit" class="btn">{{t "Weiter"}} →</button>
+  </form>
+  <a class="link" href="/login">← {{t "Zurück zur Anmeldung"}}</a>
+  {{else if eq .Mode "2fa-codes"}}
+  <h2>{{t "Deine Ersatzcodes"}}</h2>
+  <p class="hint">{{t "Schreibe die Codes auf oder drucke sie aus. Jeder gilt einmal, falls das Telefon fehlt. Sie werden nur jetzt gezeigt."}}</p>
+  <ul style="list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 16px;text-align:center">{{range .Codes}}<li><code style="font-size:15px;user-select:all">{{.}}</code></li>{{end}}</ul>
+  <a class="btn" style="display:block;text-align:center;text-decoration:none" href="{{.Next}}">{{t "Ich habe die Codes gesichert"}} →</a>
+  {{else if eq .Mode "forgot"}}
   <h2>{{t "Passwort vergessen"}}</h2>
   {{if .Error}}<div class="error">{{.Error}}</div>{{end}}
   {{if .Notice}}<div class="notice">{{.Notice}}</div>
@@ -219,6 +240,7 @@ html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-
   </script>
   {{end}}
   {{end}}
+  <script src="{{uiURL "pdh-pwa.js"}}"></script>
   <script>
     // Augen-Knopf an jedem Kennwortfeld: Kennwort anzeigen bzw. verbergen.
     (function(){

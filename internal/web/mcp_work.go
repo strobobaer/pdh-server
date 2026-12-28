@@ -102,7 +102,7 @@ func (h *Handler) mcpWorkOpen(r *http.Request, a mcpArgs) (kind, id string, p ap
 		err = errors.New("Vorgang nicht gefunden oder keine Berechtigung.")
 		return
 	}
-	if u := getUser(r); u.Role == "viewer" {
+	if u := getUser(r); u.Role.Base() == "viewer" {
 		err = errors.New("Keine Berechtigung: Als Betrachter kann nichts geändert werden.")
 	}
 	return
@@ -394,7 +394,7 @@ func (h *Handler) mcpWorkCreate(r *http.Request, raw json.RawMessage) (string, e
 	ctx := r.Context()
 	u := getUser(r)
 	denied := errors.New("Keine Berechtigung, diesen Vorgang anzulegen.")
-	if u.Role == "viewer" || !h.hasPerm(r, appViewPerm[kind]) || (kind == "task" && !h.hasPerm(r, "tasks.edit")) {
+	if u.Role.Base() == "viewer" || !h.hasPerm(r, appViewPerm[kind]) || (kind == "task" && !h.hasPerm(r, "tasks.edit")) {
 		return "", denied
 	}
 	title, err := mcpWorkText(a.Str("title"), mcpWorkTitleMax, "Titel")

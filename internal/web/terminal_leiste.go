@@ -227,7 +227,8 @@ func (h *Handler) vorgBarActor(ctx context.Context, c *vorgCtx, who string) (*us
 		if err != nil || u == nil || !u.Active || u.IsSystemUser {
 			return nil, http.StatusConflict, errors.New("Diese Person ist nicht mehr verfügbar.")
 		}
-		return u, 0, nil
+		tfaLimit(ctx, u.ID) // am Terminal nur gewählt (twofa.go)
+		return h.limitUser(ctx, u), 0, nil
 	}
 	return nil, http.StatusUnprocessableEntity, errors.New("Diese Person steht an diesem Terminal nicht zur Auswahl.")
 }

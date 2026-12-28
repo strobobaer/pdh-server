@@ -55,6 +55,8 @@ func (h *Handler) cardSessionPerson(ctx context.Context, terminalID string) (*us
 	if expired {
 		return nil, h.cardSessionExpire(ctx, terminalID)
 	}
+	ctx, _ = withTFA(ctx)
+	tfaLimit(ctx, personID) // Person am Terminal: Karte oder Kennwort ohne Code (twofa.go)
 	p, err := h.userByID(ctx, personID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil // Person gelöscht oder deaktiviert

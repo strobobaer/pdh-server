@@ -77,7 +77,7 @@ func init() {
 // Abteilung der Aufgabe (samt Stammabteilung), Anlage im Bau, Archiv.
 func (h *Handler) mcpDeleteMay(r *http.Request, id string) error {
 	u := getUser(r)
-	if u == nil || u.ID == "" || u.Role == "viewer" {
+	if u == nil || u.ID == "" || u.Role.Base() == "viewer" {
 		return errMCPDeleteDenied
 	}
 	p, err := h.workCan(r, mcpDeleteKind, id)

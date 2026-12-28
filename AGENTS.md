@@ -501,7 +501,11 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     eine Sperre aus domainctl auch ohne domainctl gelöst werden kann (heute hebt sie nur domainctl auf).
 
 22. **Zwei-Faktor-Anmeldung** (Entwurf `2026-12-28-zwei-faktor-design.md`, „gleich bauen“ 28.12.): TOTP (Microsoft Authenticator),
-    mindestens ein Administrator Pflicht, ohne 2FA nur Rechte der Stammabteilung (Schalter ab Werk aus), SSO 24 h. Im Bau.
+    mindestens ein Administrator Pflicht, ohne 2FA nur Rechte der Stammabteilung (Schalter ab Werk aus), SSO 24 h. Mit 0.82.466
+    gebaut (Migration 536, `twofa*.go`, `core/totp`, `rbac/twofa.go`); offen Browserprüfung. Dauerregeln: Wer die Rolle einer
+    handelnden Person selbst aus Token oder Datenbank nimmt, führt sie durch `limitRole`/`limitUser`; Vergleiche mit
+    `users.RoleAdmin` für das Konto (nicht den Handelnden) über `Role.Base()`; neue Anmelde- oder Kopplungswege legen
+    fest, ob sie als „mit zweitem Faktor“ zählen (`tfaFull`/`tfaLimit`).
 
 ### Wartet auf den Anwender
 

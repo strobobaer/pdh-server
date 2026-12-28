@@ -178,9 +178,10 @@ func (h *Handler) TerminalPairAPI(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 
 	var userID string
+	var paired2FA bool // Code kam aus einer Sitzung mit zweitem Faktor
 	err = tx.QueryRow(ctx, `UPDATE terminal_pairing_codes SET used_at = NOW()
 		WHERE code_sha256 = $1 AND used_at IS NULL AND expires_at > NOW()
-		RETURNING user_id::text`, hashPairingCode(code)).Scan(&userID)
+		RETURNING user_id::text, mfa`, hashPairingCode(code)).Scan(&userID, &paired2FA)
 	if errors.Is(err, pgx.ErrNoRows) {
 		failed()
 		return
@@ -212,8 +213,8 @@ func (h *Handler) TerminalPairAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var devID string
-	if err = tx.QueryRow(ctx, `INSERT INTO terminal_devices (user_id, name, secret_sha256)
-		VALUES ($1::uuid, $2, $3) RETURNING id::text`, userID, name, hashDeviceSecret(secret)).Scan(&devID); err != nil {
+	if err = tx.QueryRow(ctx, `INSERT INTO terminal_devices (user_id, name, secret_sha256, mfa)
+		VALUES ($1::uuid, $2, $3, $4) RETURNING id::text`, userID, name, hashDeviceSecret(secret), paired2FA).Scan(&devID); err != nil {
 		serverErr(err)
 		return
 	}

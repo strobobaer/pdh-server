@@ -575,7 +575,13 @@ func (h *Handler) ssoFinish(w http.ResponseWriter, r *http.Request, user *users.
 		return
 	}
 	o := h.requestOrigin(r)
-	token, err := h.issueSessionWith(user, h.sessionTTL(user, o), "sso", o, extra)
+	// SSO zählt als zweiter Faktor (was der Anbieter prüft), 24 Stunden.
+	tfaFull(r.Context(), user.ID)
+	ttl, claims := h.browserClaims(r, user, o, true, true)
+	for k, v := range extra {
+		claims[k] = v
+	}
+	token, err := h.issueSessionWith(user, ttl, "sso", o, claims)
 	if err != nil {
 		authLog(r, false, method, login, user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "token: "+err.Error())
 		http.Redirect(w, r, "/login?sso=fehler", http.StatusFound)

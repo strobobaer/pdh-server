@@ -32,7 +32,7 @@ func (h *Handler) recordNameFor(ctx context.Context, uid, refType, id string) st
 	if h.db == nil || h.db.QueryRow(ctx, `SELECT role::text FROM users WHERE id = $1::uuid`, uid).Scan(&role) != nil {
 		return label
 	}
-	scope, err := h.deptScopeForErr(ctx, uid, role)
+	scope, err := h.deptScopeForErr(ctx, uid, h.limitRole(ctx, uid, role))
 	if err != nil || !h.recordInScope(ctx, scope, refType, id) {
 		return label
 	}

@@ -500,6 +500,15 @@ func TestSaverPassRejectedByEveryChecker(t *testing.T) {
 			}
 		}
 	}
+	// 9. Zwei-Faktor: der Ausweis ist weder Zwischenstand der Anmeldung noch Nachweis oder Sitzung
+	if h.jwtClaims(raw) != nil || h.enrolProved(raw, "u1") {
+		t.Error("zwei-faktor nimmt den ausweis an")
+	}
+	pend := req("GET", "/login/2fa", "")
+	pend.AddCookie(&http.Cookie{Name: twoFACookie, Value: raw})
+	if u, _, _ := h.secondStepUser(pend); u != nil {
+		t.Error("zwischenstand der anmeldung nimmt den ausweis an")
+	}
 	// 5. Schnittstelle /api/v1: middleware.Auth – ohne und mit den Prüfungen des Betriebs
 	apiPaths := []string{"/api/v1/tickets", "/api/v1/tickets/" + rid, "/api/v1/material/ticket/" + rid, "/api/v1/tickets/" + rid + "/pending-parts", "/api/v1/users/me"}
 	checkAuth := func(label string) {
@@ -640,6 +649,11 @@ var jwtCheckSites = map[string]jwtCheckSite{
 	"internal/web/terminal_test_view.go:testViewClaims":            {1, "Teil 8"},
 	"pkg/middleware/middleware.go:Auth":                             {1, "Teil 5"},
 	"internal/web/screensaver_pass.go:parseSaverPass":               {2, "der Ausweis selbst"},
+	"internal/web/twofa.go:jwtClaims":                               {1, "Teil 9"},
+	"internal/web/twofa_login.go:secondStepUser":                    {1, "Teil 9 (eigener Schlüssel)"},
+	"internal/web/twofa_page.go:enrolProved":                        {1, "Teil 9 (eigener Schlüssel)"},
+	// keine Anmeldung: liest nur die Kennung der Sitzungskette, um nach einem Rückzug zu fragen
+	"internal/web/session_revoke.go:sessionChain": {2, "nimmt nichts als Anmeldung an"},
 	// keine Anmeldung: liest nur sub aus dem selbst ausgestellten Token und löscht höchstens das gemerkte Cookie
 	"internal/web/remember_device.go:dropForeignRemember": {2, "nimmt nichts als Anmeldung an"},
 }

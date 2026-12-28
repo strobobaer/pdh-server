@@ -150,7 +150,21 @@ func (h *Handler) LoginChangePost(w http.ResponseWriter, r *http.Request) {
 		h.render(w, "login", d)
 		return
 	}
-	token, err := h.issueSession(u, "pwd", h.requestOrigin(r))
+	if fresh, err := h.users.GetByID(r.Context(), u.ID); err == nil && fresh != nil {
+		u = fresh // nach dem Wechsel: der Zwischenstand muss zum neuen Stand des Kontos passen
+	}
+	needCode, needEnrol, err := h.secondStep(r, u)
+	if err != nil {
+		h.render(w, "login", h.loginDataFor(r, "Anmeldung fehlgeschlagen"))
+		return
+	}
+	if needCode || needEnrol {
+		http.SetCookie(w, &http.Cookie{Name: pwChangeCookie, Value: "", Path: "/login", MaxAge: -1})
+		h.startSecondStep(w, r, u, d.Next, needEnrol)
+		return
+	}
+	tfaLimit(r.Context(), u.ID)
+	token, err := h.issueBrowserSession(r, u, "pwd", h.requestOrigin(r), false)
 	if err != nil {
 		h.render(w, "login", h.loginDataFor(r, "Anmeldung fehlgeschlagen"))
 		return

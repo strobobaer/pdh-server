@@ -140,8 +140,8 @@ func (h *Handler) TerminalPairCodeWeb(w http.ResponseWriter, r *http.Request) {
 		_, err = tx.Exec(ctx, `DELETE FROM terminal_pairing_codes WHERE user_id = $1::uuid AND used_at IS NULL`, id)
 	}
 	if err == nil {
-		_, err = tx.Exec(ctx, `INSERT INTO terminal_pairing_codes (code_sha256, user_id, expires_at)
-			VALUES ($1, $2::uuid, NOW() + interval '10 minutes')`, hashPairingCode(code), id)
+		_, err = tx.Exec(ctx, `INSERT INTO terminal_pairing_codes (code_sha256, user_id, expires_at, mfa)
+			VALUES ($1, $2::uuid, NOW() + interval '10 minutes', $3)`, hashPairingCode(code), id, tfaIsFull(ctx, getUser(r).ID))
 	}
 	if err == nil {
 		err = tx.Commit(ctx)
