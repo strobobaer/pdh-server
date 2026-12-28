@@ -276,7 +276,11 @@ func TestVisitAssignees(t *testing.T) {
 	if _, after = staff(third.ID, VisitStaff{}); after.StaffManual || len(after.Assignees) != 2 {
 		t.Fatalf("ohne Änderung: %+v", after)
 	}
-	_, _, err = e.repo.MoveStaffVisit(e.ctx, third.ID, vday(2027, 2, 3), VisitStaff{Person: StaffNobody}, e.userA, e.now)
+	// inzwischen von jemand anderem verschoben: nichts wird geschrieben
+	if _, _, err := e.repo.MoveStaffVisit(e.ctx, third.ID, vday(2027, 2, 3), VisitStaff{Person: StaffNobody, Seen: third.Day.AddDate(0, 0, 1)}, e.userA, e.now); err == nil || !strings.Contains(err.Error(), msgVisitMoved) {
+		t.Errorf("alter Tag überschreibt die Verschiebung: %v", err)
+	}
+	_, _, err = e.repo.MoveStaffVisit(e.ctx, third.ID, vday(2027, 2, 3), VisitStaff{Person: StaffNobody, Seen: third.Day}, e.userA, e.now)
 	e.must(err)
 	v, err := e.repo.GetVisit(e.ctx, third.ID)
 	e.must(err)

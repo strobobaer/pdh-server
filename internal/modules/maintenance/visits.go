@@ -332,7 +332,12 @@ const StaffNobody = "-"
 type VisitStaff struct {
 	Person string
 	Group  *string
+	// Seen: der Tag, auf dem die Prüfung beruht (nur mit neuem Tag). Hat ihn inzwischen jemand anders gesetzt,
+	// wird nichts geschrieben – sonst ginge die fremde Verschiebung verloren. Null = nicht prüfen.
+	Seen time.Time
 }
+
+const msgVisitMoved = "Der Termin wurde inzwischen verschoben – bitte die Seite neu laden."
 
 // StaffVisit besetzt einen geplanten Termin und liefert den Stand davor und danach.
 func (r *Repository) StaffVisit(ctx context.Context, visitID string, s VisitStaff, userID string) (before, after *Visit, err error) {
@@ -362,6 +367,9 @@ func (r *Repository) staffVisit(ctx context.Context, visitID, day string, s Visi
 		}
 		if before.State != VisitPlanned {
 			return inputErr(msgVisitOrdered)
+		}
+		if day != "" && !s.Seen.IsZero() && !civil(before.Day).Equal(civil(s.Seen)) {
+			return inputErr(msgVisitMoved)
 		}
 		group := ""
 		if s.Group != nil {

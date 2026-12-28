@@ -44,8 +44,8 @@ func readRecordStamp(ctx context.Context, q assignees.Q, refType, table, id, use
 			(SELECT string_agg(gm.group_id::text, ',' ORDER BY gm.group_id) FROM user_group_members gm WHERE gm.user_id = u.id),
 			(SELECT string_agg(concat(up.permission_id, up.granted, up.department_id), ',' ORDER BY up.permission_id) FROM user_permissions up WHERE up.user_id = u.id),
 			(SELECT string_agg(concat(rp.permission_id, rp.department_id), ',' ORDER BY rp.permission_id, rp.department_id)
-			   FROM role_permissions rp JOIN roles ro ON ro.id = rp.role_id WHERE ro.key = u.role::text),
-			(SELECT ro.department_id::text FROM roles ro WHERE ro.key = u.role::text),
+			   FROM role_permissions rp JOIN roles ro ON ro.id = rp.role_id WHERE ro.key IN (u.role::text, u.extra_role)),
+			(SELECT string_agg(concat(ro.key, ':', ro.department_id), ',' ORDER BY ro.key) FROM roles ro WHERE ro.key IN (u.role::text, u.extra_role)),
 			(SELECT string_agg(concat(d.id, d.parent_id, d.active, d.is_global), ',' ORDER BY d.id) FROM departments d),
 			(SELECT string_agg(concat(s.key, '=', s.value), ',' ORDER BY s.key) FROM app_settings s WHERE s.key LIKE 'rights.%'))),
 		md5(concat_ws('|', u.role::text, u.active, COALESCE(u.department_id::text, '-'), COALESCE(u.extra_role, '-'),

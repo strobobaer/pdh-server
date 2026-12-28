@@ -221,7 +221,12 @@ window.pdhCalInit = function(box){
     const assignee = ch.dataset.assignee || '-';
     choose(assignee);
     if(person.value !== assignee) choose(''); 
+    if(group.dataset.extra){ group.options[group.options.length - 1].remove(); delete group.dataset.extra; }
     group.value = ch.dataset.group || '';
+    if(ch.dataset.group && group.value !== ch.dataset.group){ 
+      group.add(new Option('Jetzige Gruppe', ch.dataset.group)); group.dataset.extra = '1';
+      group.value = ch.dataset.group;
+    }
     dlg.dataset.person = person.value;
     dlg.dataset.group = group.value;
     dlg.querySelector('[data-f="plan"]').setAttribute('href', ch.dataset.plan || '/maintenance');

@@ -345,7 +345,7 @@ func (h *Handler) MaintenanceVisitStaffWeb(w http.ResponseWriter, r *http.Reques
 	if duedate.WriteFreeDay(w, err) {
 		return
 	}
-	staff := maintenance.VisitStaff{Person: in.AssignedTo, Group: in.GroupID}
+	staff := maintenance.VisitStaff{Person: in.AssignedTo, Group: in.GroupID, Seen: v.Day}
 	var before, after *maintenance.Visit
 	if keep { // Tag (als Handtermin) und Person gemeinsam
 		before, after, err = h.maint.MoveStaffVisit(r.Context(), v.ID, day, staff, getUser(r).ID)

@@ -28,7 +28,8 @@ func visitDialogScript(t *testing.T, page, checks string) {
 var window = {}, sent = null;
 function pdhGridDrag() { return { setCopy: function () {} }; }
 async function pdhGridPost(url, body) { sent = JSON.parse(JSON.stringify(body)); return true; }
-function sel(opts) { var v = opts[0]; return { get value() { return v; }, set value(x) { v = opts.indexOf(x) < 0 ? '' : x; } }; }
+function Option(text, value) { this.value = value; }
+function sel(opts) { var v = opts[0]; return { dataset: {}, add: function (o) { opts.push(o.value); }, get options() { return opts.map(function (_, i) { return { remove: function () { opts.splice(i, 1); } }; }); }, get value() { return v; }, set value(x) { v = opts.indexOf(x) < 0 ? '' : x; } }; }
 var names = { textContent: '' };
 var parts = { more: { hidden: true, querySelector: function () { return names; } }, title: {}, msg: {}, plan: { setAttribute: function () {} } };
 function btn(act) { return { act: act, addEventListener: function (_, fn) { this.click = fn; } }; }
@@ -108,6 +109,14 @@ open({ assignee: 'anna', group: 'g1' });
 want(await save(), '{}', 'nichts geändert');
 group.value = '';
 want(await save(), '{"group_id":""}', 'Gruppe entfernt');
+open({ assignee: 'anna', group: 'g1' });
+open({ assignee: 'anna', group: 'alt' });            // Gruppe steht nicht mehr zur Wahl
+want(await save(), '{}', 'alte Gruppe, nur Speichern');
+group.value = '';
+want(await save(), '{"group_id":""}', 'alte Gruppe entfernt');
+open({ assignee: 'anna', group: 'g1' });
+group.value = 'alt';
+want(group.value, '', 'alte Gruppe bleibt nicht in der Liste');
 open({ assignee: 'anna', group: 'g1' });
 person.value = '-';
 want(await save(), '{"assigned_to":"-"}', 'niemand');
