@@ -330,16 +330,23 @@ type mcpStepInput struct {
 	Version *int   `json:"version"`
 	Note    string `json:"note"`
 	Confirm bool   `json:"confirm_unusual"`
+	Clear   bool   `json:"clear"`
 }
 
-func (s mcpStepInput) text() string {
+// text: der Wert. Nur Text oder Zahl; ein leerer Text ist keiner – geleert wird nur ausdrücklich (clear).
+func (s mcpStepInput) text() (string, error) {
 	switch v := s.Value.(type) {
+	case nil:
+		return "", nil
 	case string:
-		return strings.TrimSpace(v)
+		if t := strings.TrimSpace(v); t != "" {
+			return t, nil
+		}
+		return "", errors.New("leerer Wert – zum Leeren clear=true statt value angeben, nur wenn die Person das will")
 	case float64:
-		return strings.Replace(strconv.FormatFloat(v, 'f', -1, 64), ".", ",", 1) // ungerundet
+		return strings.Replace(strconv.FormatFloat(v, 'f', -1, 64), ".", ",", 1), nil // ungerundet
 	}
-	return ""
+	return "", errors.New("value muss Text oder eine Zahl sein")
 }
 
 // mcpMaintSteps: bis zu 50 Punkte in einer Transaktion – passt einer nicht, wird keiner gespeichert.
@@ -395,12 +402,17 @@ func (h *Handler) mcpMaintSteps(r *http.Request, raw json.RawMessage) (string, e
 			continue
 		}
 		seen[key] = true
-		switch txt := in[i].text(); {
+		_, valErr := in[i].text()
+		switch {
 		case s.ItemType == "checkbox" && in[i].Done == nil:
 			no(s.Label, "Punkt zum Abhaken – done=true oder done=false angeben")
-		case s.ItemType == "checkbox" && txt != "":
-			no(s.Label, "Punkt zum Abhaken – nimmt keinen Wert (value weglassen)")
-		case s.ItemType != "checkbox" && in[i].Value == nil:
+		case s.ItemType == "checkbox" && (in[i].Value != nil || in[i].Clear):
+			no(s.Label, "Punkt zum Abhaken – nimmt keinen Wert (value und clear weglassen)")
+		case in[i].Value != nil && in[i].Clear:
+			no(s.Label, "entweder value oder clear angeben")
+		case valErr != nil:
+			no(s.Label, valErr.Error())
+		case s.ItemType != "checkbox" && in[i].Value == nil && !in[i].Clear:
 			no(s.Label, "braucht einen Wert (value) – die Person fragen, nicht nur abhaken")
 		case (s.Done || s.Value != "") && in[i].Version == nil:
 			no(s.Label, "ist schon ausgefüllt – zum Ändern die version aus get_record mitgeben")
@@ -428,9 +440,15 @@ func (h *Handler) mcpMaintSteps(r *http.Request, raw json.RawMessage) (string, e
 		return "", closed
 	}
 	var saved []*maintenance.TaskStep
+	same := map[*maintenance.TaskStep]bool{} // stand schon so da, nichts geschrieben
 	for i, s := range in {
 		old := byID[strings.ToLower(strings.TrimSpace(s.ID))]
-		save := maintenance.StepSave{TaskID: id, StepRef: strings.TrimSpace(s.ID), Value: s.text(), Done: s.Done != nil && *s.Done, UserID: u.ID,
+		if s.Clear && old.Value == "" {
+			saved, same[old] = append(saved, old), true
+			continue
+		}
+		value, _ := s.text() // oben geprüft
+		save := maintenance.StepSave{TaskID: id, StepRef: strings.TrimSpace(s.ID), Value: value, Done: s.Done != nil && *s.Done, UserID: u.ID,
 			Version: s.Version, Note: strings.TrimSpace(s.Note), ConfirmRise: s.Confirm, ConfirmPlausible: s.Confirm, Strict: true}
 		if maintenance.IsPreviewRef(save.StepRef) {
 			save.Version = nil // noch nie gespeichert: Strict lehnt einen inzwischen fremden Wert ab
@@ -451,6 +469,8 @@ func (h *Handler) mcpMaintSteps(r *http.Request, raw json.RawMessage) (string, e
 			bad = append(bad, fmt.Sprintf("%d. %s: %s", i+1, old.Label, h.mcpStepErr(r, err)))
 			continue
 		}
+		// SaveStepTx schreibt denselben Wert nicht noch einmal
+		same[step] = step.Version == old.Version && step.Value == old.Value && step.Done == old.Done
 		saved = append(saved, step)
 	}
 	if len(bad) > 0 {
@@ -460,20 +480,39 @@ func (h *Handler) mcpMaintSteps(r *http.Request, raw json.RawMessage) (string, e
 		return "", errors.New(h.errText(r, err) + " Nichts gespeichert.")
 	}
 	var out []map[string]any
+	changed := 0
 	for _, s := range saved {
 		maintenance.ReadingSaved(ctx, s.ReadingID, u.ID)
 		m := map[string]any{"id": s.ID, "label": s.Label, "value": s.Value, "done": s.Done, "version": s.Version}
 		if s.InRange != nil && !*s.InRange {
 			m["out_of_range"] = true
 		}
+		if same[s] {
+			m["unchanged"] = true
+		} else {
+			changed++
+		}
 		out = append(out, m)
 	}
-	h.mcpWorkHistory(r, kind, id, fmt.Sprintf("Checkliste ausgefüllt (%d Punkte)", len(saved)))
+	points := func(n int) string {
+		if n == 1 {
+			return "1 Punkt"
+		}
+		return fmt.Sprintf("%d Punkte", n)
+	}
+	text := "Nichts gespeichert – die Angaben standen schon so in der Checkliste."
+	if changed > 0 {
+		h.mcpWorkHistory(r, kind, id, "Checkliste ausgefüllt ("+points(changed)+")")
+		text = points(changed) + " gespeichert."
+		if n := len(saved) - changed; n > 0 {
+			text += " " + points(n) + " unverändert."
+		}
+	}
 	extra := map[string]any{"steps": out}
 	if missing, err := h.maint.Repo().MissingRequired(ctx, id); err == nil {
 		extra["required_open"] = missing
 	}
-	return h.mcpWorkResultWith(ctx, kind, id, fmt.Sprintf("%d Punkte gespeichert.", len(saved)), extra)
+	return h.mcpWorkResultWith(ctx, kind, id, text, extra)
 }
 
 func historyField(label string) string {
@@ -580,6 +619,7 @@ func init() {
 		"Die offenen Punkte der Person vorlesen; nur eintragen, was sie sagt. „Alles in Ordnung“ gilt nur für Punkte zum Abhaken, nie für Messwerte.",
 		map[string]any{"id": id, "steps": map[string]any{"type": "array", "maxItems": mcpMaintStepsMax, "items": map[string]any{"type": "object",
 			"properties": map[string]any{"id": str("Kennung des Punkts"), "value": str("Wert bei Zahl, Text oder Auswahl"),
+				"clear":           boolean("Wert löschen (statt value, mit version) – nur, wenn die Person das ausdrücklich will"),
 				"done":            boolean("nur bei Punkten zum Abhaken"),
 				"version":         map[string]any{"type": "integer", "description": "Version aus get_record; Pflicht bei schon ausgefüllten Punkten"},
 				"note":            str("Bemerkung bzw. Grund bei einem ungewöhnlichen Wert"),
