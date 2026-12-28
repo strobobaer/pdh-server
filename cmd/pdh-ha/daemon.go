@@ -127,6 +127,8 @@ type daemon struct {
 	sshDir   string // Ordner der öffentlichen Host-Schlüssel
 	sshWait  time.Duration
 	ssh      *sshOrders
+	// SSH-Zugang über Cloudflare schließen lassen (ssh_close.go)
+	sshCloseFn func(ctx context.Context, why string) (retry bool, err error)
 
 	sys           runner        // Systembefehle (Tests: Fake)
 	reconcileAt   time.Duration // letzter Abgleich (monoton)
@@ -249,6 +251,8 @@ func newDaemon(st store, ev *eventLog) *daemon {
 		sshDir:    "/etc/ssh",
 		sshWait:   12 * time.Second,
 		ssh:       newSSHOrders(),
+
+		sshCloseFn: sshClosePost,
 	}
 	d.act = observeActor{ev: ev}
 	d.hooks = newHookRunner(ev)

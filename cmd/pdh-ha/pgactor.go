@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"pdh/internal/core/sshnode"
 	"pdh/internal/ha"
 )
 
@@ -47,6 +48,9 @@ type pgActor struct {
 	ev            *eventLog
 	env           func() pgEnv
 	pushCfg       func(ctx context.Context) error // Konfiguration an den Partner (nil = keine)
+	// SSH-Zugang über Cloudflare schließen (sshnode.CloseGive vor dem Abgeben, solange Dienste und Tunnel
+	// noch laufen; sshnode.CloseTake vor dem Tunnelstart). Eigene kurze Frist, hält nie etwas auf (nil = keiner)
+	sshClose func(ctx context.Context, why string) error
 	// letzter Dateiabgleich vor der Übergabe (nil = keine Spiegelung); hat seine
 	// eigene Frist (MirrorFinalMax), unabhängig von wait
 	mirrorFinal func(ctx context.Context) error
@@ -154,6 +158,7 @@ func (a *pgActor) demote(ctx context.Context, term uint64) error {
 			return fmt.Errorf("Konfiguration nicht übertragen: %w", err)
 		}
 	}
+	a.closeSSH(ctx, sshnode.CloseGive)
 	if err := a.fence(ctx); err != nil {
 		return err
 	}
@@ -197,6 +202,7 @@ func (a *pgActor) demoteFreeze(ctx context.Context, term uint64) error {
 			return fmt.Errorf("Konfiguration nicht übertragen: %w", err)
 		}
 	}
+	a.closeSSH(ctx, sshnode.CloseGive)
 	if err := a.fence(ctx); err != nil {
 		return err
 	}
@@ -482,13 +488,29 @@ func (a *pgActor) promote(ctx context.Context, act ha.Action) error {
 		return err
 	}
 	// pdh lief als Spiegel: neu starten statt auf seinen Wächter zu warten
-	err := errors.Join(a.svc.Restart(ctx), a.tun.Start(ctx))
+	err := a.svc.Restart(ctx)
+	a.closeSSH(ctx, sshnode.CloseTake)
+	err = errors.Join(err, a.tun.Start(ctx))
 	// die Datenbank ist schreibbar: jetzt darf Nextcloud laufen
 	a.ncStart(ctx)
 	if a.afterTakeover != nil {
 		a.afterTakeover()
 	}
 	return err
+}
+
+// closeSSH: Scheitern ist nur ein Ereignis.
+func (a *pgActor) closeSSH(ctx context.Context, why string) {
+	if a.sshClose == nil {
+		return
+	}
+	if err := a.sshClose(ctx, why); err != nil {
+		text := "SSH-Zugang über Cloudflare vor dem Abgeben nicht geschlossen, der andere Server schließt ihn: "
+		if why == sshnode.CloseTake {
+			text = "SSH-Zugang über Cloudflare vor dem Tunnelstart nicht geschlossen, das PDH wiederholt es: "
+		}
+		a.ev.add(ha.Event{Kind: "warn", Text: text + err.Error()})
+	}
 }
 
 // stopServices: erst den Tunnel, dann Nextcloud, dann pdh. Nextcloud macht nie
