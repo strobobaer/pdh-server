@@ -64,6 +64,7 @@ func TemplateFuncs() template.FuncMap {
 		// Verweis auf einen KVP-Vorschlag mit den Filtern der Liste (kvp_tree.go)
 		// Fortlaufende Vorgangsnummer „ST-0012“ (Migration 447): vorgNr "fault" .Number
 		"vorgNr":       vorgNr,
+		"railLabel":    railLabel, // Trennstelle für lange Bereichsnamen
 		"prioWord":     severityWord, // low … critical als Wort, immer mit t: {{t (prioWord .Priority)}}
 		"kvpDetailURL": kvpDetailURL,
 		"kvpBriefURL":  kvpBriefURL,
@@ -106,4 +107,10 @@ func templateDict(values ...interface{}) (map[string]interface{}, error) {
 
 func templateList(values ...interface{}) []interface{} {
 	return values
+}
+
+// railLabel: Bereichsname in der schmalen Leiste links. „Betriebsmittel“ passt nicht in eine Zeile und
+// bekommt eine weiche Trennstelle; sichtbar wird sie nur beim Umbruch.
+func railLabel(s string) string {
+	return strings.Replace(s, "Betriebsmittel", "Betriebs\u00admittel", 1)
 }

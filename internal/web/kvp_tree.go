@@ -175,7 +175,7 @@ func buildKVPTree(in kvpTreeInput) treeView {
 		}
 	}
 	labAssemble(&v, labTreeInput{Places: in.Places, Node: in.Node, SelID: in.SelID, Lang: in.Lang}, leaves, none, found, link)
-	v.Summary = fmt.Sprintf(tr(in.Lang, "%d Vorschläge"), v.Total)
+	v.Summary = countLine(in.Lang, v.Total, "Vorschlag", "%d Vorschläge")
 	return v
 }
 

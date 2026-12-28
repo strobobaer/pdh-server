@@ -83,7 +83,7 @@ func (h *Handler) attachStockTree(r *http.Request, b *BaseData, page string, sel
 		v.Plural = tr(b.Lang, "Ersatzteile")
 		if stockStoragePage(page) {
 			v.Plural = tr(b.Lang, "Lagerorte")
-			v.Summary = fmt.Sprintf(tr(b.Lang, "%d Lagerorte"), len(flat))
+			v.Summary = countLine(b.Lang, len(flat), "Lagerort", "%d Lagerorte")
 			_, anywhere := h.workPermFuncs(r, nil)
 			if anywhere("inventory.edit") {
 				v.TopDrop = h.stockPermAll(r, "inventory.edit") // „ganz oben“ nur mit Recht überall

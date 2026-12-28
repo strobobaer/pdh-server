@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -570,6 +571,31 @@ func (h *Handler) linkStorageParts(ctx context.Context, id string) linkGroup {
 	return g
 }
 
+var (
+	chatNamedLinkRe = regexp.MustCompile(`\[([^\]\n]+)\]\((?:/|https?://)[^)\s]*\)`)
+	chatOwnPathRe   = regexp.MustCompile(`(^|\s)/[a-z][a-z0-9/-]*/` + uuidPattern + `[^\s]*`)
+)
+
+const uuidPattern = `[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}`
+
+// chatPlain: Chat-Text für Listen außerhalb des Chats – ohne Fettzeichen und ohne die Adressen, die der
+// Chat selbst als Karte zeigt. Bleibt nichts übrig, gilt der ursprüngliche Text.
+func chatPlain(body string) string {
+	s := chatNamedLinkRe.ReplaceAllString(body, "$1")
+	s = chatOwnPathRe.ReplaceAllString(s, "$1")
+	s = strings.ReplaceAll(s, "**", "")
+	var lines []string
+	for _, l := range strings.Split(s, "\n") {
+		if l = strings.Trim(l, " \t\r:–"); l != "" {
+			lines = append(lines, l)
+		}
+	}
+	if len(lines) == 0 {
+		return strings.TrimSpace(body)
+	}
+	return strings.Join(lines, " · ")
+}
+
 // linkChat: Chat-Nachrichten, die den Datensatz verlinken - nur aus
 // Unterhaltungen, in denen der Benutzer Mitglied ist.
 func (h *Handler) linkChat(ctx context.Context, module, id, userID string) linkGroup {
@@ -593,6 +619,7 @@ func (h *Handler) linkChat(ctx context.Context, module, id, userID string) linkG
 		if rows.Scan(&body, &at, &convID, &kind, &name, &author) != nil {
 			continue
 		}
+		body = chatPlain(body)
 		if len([]rune(body)) > 120 {
 			body = string([]rune(body)[:120]) + "…"
 		}
