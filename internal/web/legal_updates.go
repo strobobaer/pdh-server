@@ -851,7 +851,10 @@ func (h *Handler) legalDecide(ctx context.Context, id string, accept bool, userI
 	mode, months := "manual", 12
 	seen := ""
 	if e.Auto {
-		mode, months, seen = "auto", 1, e.Edition
+		mode, months = "auto", 1
+		if !e.NoState { // ohne Standangabe passt der Katalogtext nie zum Abruf; leer = erster Abruf merkt nur
+			seen = e.Edition
+		}
 	}
 	historyID := sourceID
 	switch {

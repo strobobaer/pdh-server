@@ -145,7 +145,8 @@ func TestLegalCatalog(t *testing.T) {
 		}
 		keys[e.Key] = true
 		f := e.form()
-		if _, err := parseLegalForm(f, "2026-12-14"); err != nil {
+		// Gegen heute, nicht gegen einen festen Tag: neue Einträge haben ein eigenes Abrufdatum.
+		if _, err := parseLegalForm(f, time.Now().In(workLocation).Format("2006-01-02")); err != nil {
 			t.Errorf("%s: %v", e.Key, err)
 		}
 		if e.Rev < 1 || e.Title == "" || e.Citation == "" || e.Edition == "" || !strings.HasPrefix(e.URL, "https://") || e.Retrieved == "" {
@@ -256,5 +257,31 @@ func TestLegalPageRendersUpdates(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("Bearbeiten: %q fehlt", want)
 		}
+	}
+}
+
+// Maschinenverordnung und -richtlinie stehen nebeneinander: Für Altmaschinen bleibt die Richtlinie
+// die Fassung, nach der sie in Verkehr gebracht wurden, sie darf also nicht als „ersetzt“ gelten.
+func TestLegalCatalogMachinery(t *testing.T) {
+	found := map[string]legalShipped{}
+	for _, e := range legalCatalog {
+		if strings.HasPrefix(e.Key, "bm-masch-") {
+			found[e.Key] = e
+		}
+		if strings.HasPrefix(e.Replaces, "bm-masch-") {
+			t.Errorf("%s ersetzt %s", e.Key, e.Replaces)
+		}
+	}
+	for key, want := range map[string]string{"bm-masch-vo": "ab 20.01.2027", "bm-masch-rl": "bis 19.01.2027", "bm-masch-dg": "MaschinenDG"} {
+		e, ok := found[key]
+		if !ok || !strings.Contains(e.Title, want) || e.Replaces != "" || e.Retrieved < "2026-12-28" {
+			t.Errorf("%s: %+v", key, e)
+		}
+		if e.NoState != (key == "bm-masch-dg") {
+			t.Errorf("%s: ohne Standangabe=%v", key, e.NoState)
+		}
+	}
+	if len(found) != 3 {
+		t.Errorf("%d Einträge zu Maschinen", len(found))
 	}
 }
