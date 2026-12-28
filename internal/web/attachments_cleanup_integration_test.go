@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -400,4 +401,49 @@ func TestAttachCleanupSharedCopy(t *testing.T) {
 	check(false)
 	e.attach("ticket", ref, "Plan- A.pdf", e.dir+"/3.pdf")
 	check(true)
+}
+
+// Antwortet Nextcloud nicht, bleibt der Vermerk, und die Seite sagt es. Ein Aufruf arbeitet alle Vermerke ab, auch mehr als
+// einen Stapel. Eine übrige Zeile hält die Datei auch in ungewohnter Schreibweise des Pfads.
+func TestAttachCleanupRetryCompletes(t *testing.T) {
+	e := newACEnv(t)
+	var down atomic.Bool
+	down.Store(true)
+	nc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if down.Load() {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer nc.Close()
+	t.Setenv("PDH_NEXTCLOUD_ENABLED", "true")
+	t.Setenv("PDH_NEXTCLOUD_BASEURL", nc.URL)
+	t.Setenv("PDH_NEXTCLOUD_USERNAME", "zz")
+	t.Setenv("PDH_NEXTCLOUD_PASSWORD", "zz")
+	post := func(v url.Values) string {
+		w := httptest.NewRecorder()
+		e.h.AttachCleanupWeb(w, sessionReq("POST", attachCleanupURL, e.admin, v))
+		s, _ := url.QueryUnescape(w.Header().Get("Location"))
+		return s
+	}
+	id := e.attach("ticket", "", "Kopie.txt", e.file("kopie.txt"))
+	if l := post(url.Values{"id": {id}}); !strings.Contains(l, "Datei nicht: Kopie.txt") {
+		t.Errorf("Nextcloud antwortet nicht: %s", l)
+	}
+	e.exec(`INSERT INTO attachment_cleanup_files (attachment_id, ref_type, ref_id, filename, filepath)
+		SELECT gen_random_uuid(), 'ticket', gen_random_uuid(), 'viele.txt', $1 || '/viele-' || n || '.txt' FROM generate_series(1, $2::int) n`, e.dir, attachCleanupMax+20)
+	shared := e.file("geteilt.txt")
+	e.attach("ticket", e.ticket(), "geteilt.txt", e.dir+"/./x/../geteilt.txt")
+	e.must(attachments.RemoveUnusedFile(e.ctx, e.pool, shared))
+	if !e.there("geteilt.txt") {
+		t.Error("geteilte Datei gelöscht")
+	}
+	down.Store(false)
+	if l := post(url.Values{"retry": {"1"}}); !strings.Contains(l, "msg=") {
+		t.Errorf("erneuter Versuch: %s", l)
+	}
+	if n := e.id(`SELECT count(*)::text FROM attachment_cleanup_files WHERE filepath LIKE $1 || '/%'`, e.dir); n != "0" {
+		t.Errorf("%s Vermerke übrig", n)
+	}
 }
