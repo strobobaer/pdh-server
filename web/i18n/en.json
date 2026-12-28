@@ -8060,5 +8060,12 @@
   "Diese Konten darf domainctl nicht ändern, auch die Verknüpfung nicht. Gelöst wird sie hier; das Konto selbst bleibt unverändert.": "domainctl may not change these accounts, not even the link. Remove it here; the account itself stays unchanged.",
   "Verknüpfung mit dem Domänen-Konto lösen?": "Remove the link to the domain account?",
   "Verknüpfung lösen": "Remove link",
-  "Verknüpfung mit dem Domänen-Konto": "Link to the domain account"
+  "Verknüpfung mit dem Domänen-Konto": "Link to the domain account",
+  "Port: bitte eine Zahl zwischen 1 und 65535 eingeben. Nicht gespeichert.": "Port: please enter a number between 1 and 65535. Not saved.",
+  "Port %d ist auf diesem Server schon von einem anderen Programm belegt (z. B. nginx auf 80 und 443). Nicht gespeichert – bitte einen freien Port wählen, üblich ist 8090.": "Port %d is already used by another program on this server (e.g. nginx on 80 and 443). Not saved – please choose a free port, 8090 is the usual one.",
+  "Das PDH darf Port %d nicht öffnen (Ports unter 1024 brauchen ein besonderes Recht). Nicht gespeichert – bitte einen Port ab 1024 wählen, üblich ist 8090.": "PDH is not allowed to open port %d (ports below 1024 need a special permission). Not saved – please choose a port from 1024, 8090 is the usual one.",
+  "„%s“ ist keine Adresse dieses Servers. Nicht gespeichert – 0.0.0.0 steht für alle Netzwerkkarten, 127.0.0.1 für nur lokal.": "“%s” is not an address of this server. Not saved – 0.0.0.0 means all network cards, 127.0.0.1 local only.",
+  "Port %d lässt sich nicht öffnen. Nicht gespeichert – Einzelheiten stehen im Server-Protokoll.": "Port %d cannot be opened. Not saved – details are in the server log.",
+  "Der eingestellte Port %d ließ sich beim Start nicht öffnen.": "The configured port %d could not be opened at startup.",
+  "Das PDH läuft stattdessen auf Port %d. Unten bei „Port“ einen freien Port eintragen und speichern.": "PDH is running on port %d instead. Enter a free port under “Port” below and save."
 }

@@ -389,7 +389,7 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 - `core.pipi.online` (Nextcloud): funktioniert (Anwender 25.12.2026).
 - `mqtt.pipi.online`: Tunnelziel muss `http://localhost:8093` sein (nicht https).
 - MCP-Server „pdh“ steht auf `https://pipi.online/mcp`; offen: neuer Zugangsschlüssel von `pipi` (Anwender).
-- **Eingereiht (28.12.):** PDH soll einen belegten Port (80/443 bei nginx) nicht speichern bzw. auf den alten zurückfallen.
+- **Port-Schutz** mit 0.82.466 gebaut (`internal/core/listenport`, `cmd/server/listen.go`): belegter Port wird nicht gespeichert, der Start weicht aus – nicht bei `PDH_SERVER_PORT` aus der Umgebung (so auf `pipi`); offen Browserprüfung und Probe an einem Linux-Server.
 - **Gemeldeter Fehler:** Cloudflare-Tunnel, „Speichern“ im Menüband speichert nicht (klassischer Knopf schon).
   Lokal mit 0.82.386 nicht nachstellbar; vom Anwender fehlen Feld und Meldung der Statusleiste.
 

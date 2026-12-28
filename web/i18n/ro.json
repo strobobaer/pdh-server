@@ -8060,5 +8060,12 @@
   "Diese Konten darf domainctl nicht ändern, auch die Verknüpfung nicht. Gelöst wird sie hier; das Konto selbst bleibt unverändert.": "domainctl nu poate modifica aceste conturi, nici legătura. Aceasta se rupe aici; contul rămâne neschimbat.",
   "Verknüpfung mit dem Domänen-Konto lösen?": "Rupeți legătura cu contul de domeniu?",
   "Verknüpfung lösen": "Rupe legătura",
-  "Verknüpfung mit dem Domänen-Konto": "Legătura cu contul de domeniu"
+  "Verknüpfung mit dem Domänen-Konto": "Legătura cu contul de domeniu",
+  "Port: bitte eine Zahl zwischen 1 und 65535 eingeben. Nicht gespeichert.": "Port: introduceți un număr între 1 și 65535. Nu s-a salvat.",
+  "Port %d ist auf diesem Server schon von einem anderen Programm belegt (z. B. nginx auf 80 und 443). Nicht gespeichert – bitte einen freien Port wählen, üblich ist 8090.": "Portul %d este deja ocupat de alt program pe acest server (de ex. nginx pe 80 și 443). Nu s-a salvat – alegeți un port liber, de obicei 8090.",
+  "Das PDH darf Port %d nicht öffnen (Ports unter 1024 brauchen ein besonderes Recht). Nicht gespeichert – bitte einen Port ab 1024 wählen, üblich ist 8090.": "PDH nu are voie să deschidă portul %d (porturile sub 1024 cer un drept special). Nu s-a salvat – alegeți un port de la 1024 în sus, de obicei 8090.",
+  "„%s“ ist keine Adresse dieses Servers. Nicht gespeichert – 0.0.0.0 steht für alle Netzwerkkarten, 127.0.0.1 für nur lokal.": "„%s” nu este o adresă a acestui server. Nu s-a salvat – 0.0.0.0 înseamnă toate plăcile de rețea, 127.0.0.1 doar local.",
+  "Port %d lässt sich nicht öffnen. Nicht gespeichert – Einzelheiten stehen im Server-Protokoll.": "Portul %d nu poate fi deschis. Nu s-a salvat – detaliile sunt în jurnalul serverului.",
+  "Der eingestellte Port %d ließ sich beim Start nicht öffnen.": "Portul configurat %d nu a putut fi deschis la pornire.",
+  "Das PDH läuft stattdessen auf Port %d. Unten bei „Port“ einen freien Port eintragen und speichern.": "PDH rulează în schimb pe portul %d. Introduceți mai jos la „Port” un port liber și salvați."
 }

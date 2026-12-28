@@ -10,6 +10,13 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.466] – 2026-12-28
+
+### Behoben
+- Ein belegter oder nicht erlaubter Port wird in den Server-Einstellungen nicht mehr gespeichert; die Meldung nennt den Grund und den nächsten Schritt.
+- Lässt sich der eingestellte Port beim Start nicht öffnen, läuft das PDH auf dem zuletzt funktionierenden Port (sonst 8090) weiter und zeigt in den Server-Einstellungen einen Hinweis; ein am Server fest vorgegebener Port bleibt unverändert.
+- Die Prüfung nach einem Update und der Ausfallschutz finden das PDH auch dann, wenn es auf einen anderen Port ausgewichen ist.
+
 ## [0.82.465] – 2026-12-28
 
 ### Neu
