@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"pdh/internal/core/assignees"
 	"pdh/internal/core/users"
 
 	"github.com/go-chi/chi/v5"
@@ -383,33 +384,22 @@ func (h *Handler) canManageLeitstand(r *http.Request) bool {
 // boardAllowedIDs: sichtbare Vorgänge eines zugeordneten Leitstands je Art
 // (nil = keine Einschränkung). Abteilung: Anlage in der Abteilung (oder
 // Unterabteilung), zugewiesen an eine ihrer Gruppen oder an eine Person der
-// Abteilung. Gruppe: zugewiesen an die Gruppe oder eines ihrer Mitglieder.
+// Abteilung (jede zuständige Person zählt, nicht nur die Hauptperson). Gruppe: zugewiesen an die Gruppe oder eines ihrer Mitglieder.
 func (h *Handler) boardAllowedIDs(ctx context.Context, b *leitstand) map[string]map[string]bool {
 	if b == nil || (b.DepartmentID == "" && b.GroupID == "") || h.db == nil {
 		return nil
 	}
-	cond := func(alias string, task bool) string {
-		person := alias + ".assigned_to"
-		if task {
-			person = "ANY(SELECT ta.user_id FROM task_assignees ta WHERE ta.task_id = " + alias + ".id)"
-		}
+	cond := func(alias, ref string) string {
 		var parts []string
 		if b.DepartmentID != "" {
-			inPerson := person + " IN (SELECT u.id FROM users u WHERE u.department_id IN (SELECT id FROM sub))"
-			if task {
-				inPerson = "EXISTS (SELECT 1 FROM task_assignees ta JOIN users u ON u.id = ta.user_id WHERE ta.task_id = " + alias + ".id AND u.department_id IN (SELECT id FROM sub))"
-			}
 			parts = append(parts,
 				"EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = "+alias+".infrastructure_id AND idp.department_id IN (SELECT id FROM sub))",
 				alias+".assigned_group_id IN (SELECT ug.id FROM user_groups ug WHERE ug.department_id IN (SELECT id FROM sub))",
-				inPerson)
+				"EXISTS (SELECT 1 FROM users u WHERE u.department_id IN (SELECT id FROM sub) AND "+assignees.Cond(ref, alias, "u.id")+")")
 		}
 		if b.GroupID != "" {
-			inMember := person + " IN (SELECT gm.user_id FROM user_group_members gm WHERE gm.group_id = (SELECT grp FROM p))"
-			if task {
-				inMember = "EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = " + alias + ".id AND ta.user_id IN (SELECT gm.user_id FROM user_group_members gm WHERE gm.group_id = (SELECT grp FROM p)))"
-			}
-			parts = append(parts, alias+".assigned_group_id = (SELECT grp FROM p)", inMember)
+			parts = append(parts, alias+".assigned_group_id = (SELECT grp FROM p)",
+				"EXISTS (SELECT 1 FROM user_group_members gm WHERE gm.group_id = (SELECT grp FROM p) AND "+assignees.Cond(ref, alias, "gm.user_id")+")")
 		}
 		return "(" + strings.Join(parts, " OR ") + ")"
 	}
@@ -425,13 +415,13 @@ func (h *Handler) boardAllowedIDs(ctx context.Context, b *leitstand) map[string]
 			UNION ALL
 			SELECT c.id FROM departments c JOIN sub ON c.parent_id = sub.id
 		)
-		SELECT 'fault', f.id::text FROM faults f WHERE f.archived_at IS NULL AND ` + cond("f", false) + `
-		UNION ALL SELECT 'ticket', t.id::text FROM tickets t WHERE t.archived_at IS NULL AND ` + cond("t", false) + `
-		UNION ALL SELECT 'maintenance', m.id::text FROM maintenance_tasks m WHERE m.archived_at IS NULL AND ` + cond("m", false) + `
-		UNION ALL SELECT 'task', k.id::text FROM tasks k WHERE k.archived_at IS NULL AND ` + cond("k", true) + `
-		UNION ALL SELECT 'project', p.id::text FROM projects p WHERE ` + cond("p", false) + `
-		UNION ALL SELECT 'maintenance_planned', w.id::text FROM (SELECT v.id, mp.infrastructure_id, v.assigned_to, v.assigned_group_id
-			FROM maintenance_visits v JOIN maintenance_plans mp ON mp.id = v.plan_id WHERE v.state <> 'ordered') w WHERE ` + cond("w", false)
+		SELECT 'fault', f.id::text FROM faults f WHERE f.archived_at IS NULL AND ` + cond("f", assignees.Fault) + `
+		UNION ALL SELECT 'ticket', t.id::text FROM tickets t WHERE t.archived_at IS NULL AND ` + cond("t", assignees.Ticket) + `
+		UNION ALL SELECT 'maintenance', m.id::text FROM maintenance_tasks m WHERE m.archived_at IS NULL AND ` + cond("m", assignees.Maintenance) + `
+		UNION ALL SELECT 'task', k.id::text FROM tasks k WHERE k.archived_at IS NULL AND ` + cond("k", assignees.Task) + `
+		UNION ALL SELECT 'project', p.id::text FROM projects p WHERE ` + cond("p", assignees.Project) + `
+		UNION ALL SELECT 'maintenance_planned', w.id::text FROM (SELECT v.id, mp.infrastructure_id, v.assigned_group_id
+			FROM maintenance_visits v JOIN maintenance_plans mp ON mp.id = v.plan_id WHERE v.state <> 'ordered') w WHERE ` + cond("w", assignees.Visit)
 	out := map[string]map[string]bool{"fault": {}, "ticket": {}, "maintenance": {}, "task": {}, "project": {}, "maintenance_planned": {}}
 	rows, err := h.db.Query(ctx, q, dept, group)
 	if err != nil {

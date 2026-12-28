@@ -31,6 +31,8 @@ func newAppActEnv(t *testing.T) *appWorkEnv {
 	w.Post("/api/app/v1/work/{type}/{id}/comments", e.h.AppWorkCommentAPI)
 	w.Post("/api/app/v1/work/{type}/{id}/steps/{stepID}", e.h.AppWorkStepAPI)
 	w.Post("/api/app/v1/work/{type}/{id}/finish", e.h.AppWorkFinishAPI)
+	w.Post("/api/app/v1/work/{type}/{id}/join", e.h.AppWorkJoinAPI)
+	w.Post("/api/app/v1/work/{type}/{id}/leave", e.h.AppWorkLeaveAPI)
 	e.router = r
 	return e
 }

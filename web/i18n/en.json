@@ -8442,5 +8442,9 @@
   "Revision %d wartet noch auf Freigabe.": "Revision %d is still waiting for release.",
   "Vier-Augen-Prinzip bei der Freigabe von Formularen": "Four-eyes principle when releasing forms",
   "Zuerst in der Mitte den Grund eintragen": "First enter the reason in the middle",
-  "Zuletzt geändert:": "Last changed:"
+  "Zuletzt geändert:": "Last changed:",
+  ". Rot: eine zuständige Person ist an dem Tag abwesend. Gelb: keine Schicht an dem Tag oder niemand zugewiesen.": ". Red: an assignee is absent that day. Yellow: no shift that day or nobody assigned.",
+  "– unverändert –": "– unchanged –",
+  "Weitere Zuständige:": "Other assignees:",
+  "Sie bleiben, wenn du die Person wechselst. „niemand“ entfernt alle.": "They stay when you change the person. “nobody” removes everyone."
 }

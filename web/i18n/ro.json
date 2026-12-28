@@ -8442,5 +8442,9 @@
   "Revision %d wartet noch auf Freigabe.": "Revizia %d așteaptă încă aprobarea.",
   "Vier-Augen-Prinzip bei der Freigabe von Formularen": "Principiul celor patru ochi la aprobarea formularelor",
   "Zuerst in der Mitte den Grund eintragen": "Introduceți mai întâi motivul în mijloc",
-  "Zuletzt geändert:": "Ultima modificare:"
+  "Zuletzt geändert:": "Ultima modificare:",
+  ". Rot: eine zuständige Person ist an dem Tag abwesend. Gelb: keine Schicht an dem Tag oder niemand zugewiesen.": ". Roșu: o persoană atribuită lipsește în ziua respectivă. Galben: fără tură în ziua respectivă sau nimeni atribuit.",
+  "– unverändert –": "– neschimbat –",
+  "Weitere Zuständige:": "Alte persoane atribuite:",
+  "Sie bleiben, wenn du die Person wechselst. „niemand“ entfernt alle.": "Ele rămân când schimbi persoana. „nimeni” le elimină pe toate."
 }

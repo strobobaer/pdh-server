@@ -318,9 +318,13 @@ func (r *Repository) ensureTaskForPlan(ctx context.Context, planID, createdBy st
 		c.CalcDay.Format("2006-01-02"), orderOn.Format("2006-01-02"), c.DateManual, c.StaffManual).Scan(&id); err != nil {
 		return "", ignoreNoRows(err)
 	}
-	// weitere Zuständige aus dem Plan; nicht bei von Hand besetztem Termin und nicht ohne Hauptperson (nur Gruppe)
-	if c.AssignedTo != nil && !c.StaffManual {
-		if err := assignees.CopyOthers(ctx, tx, assignees.MaintPlan, planID, assignees.Maintenance, id); err != nil {
+	// weitere Zuständige: nur ein von Hand besetzter Termin geht vor, sonst gilt die Liste des Plans
+	if c.AssignedTo != nil {
+		from, fromID := assignees.MaintPlan, planID
+		if c.VisitID != "" && c.StaffManual {
+			from, fromID = assignees.Visit, c.VisitID
+		}
+		if err := assignees.CopyOthers(ctx, tx, from, fromID, assignees.Maintenance, id); err != nil {
 			return "", err
 		}
 	}

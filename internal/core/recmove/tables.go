@@ -138,7 +138,7 @@ var Excluded = map[string]string{
 	"due_shifts.ref_type":                  "Verlegte Fälligkeit, siehe due_shifts.ref_id",
 	"due_dirty.ref_id":                     "Vormerkung für den Nachlauf der Fälligkeiten, wird abgearbeitet und gelöscht",
 	"due_dirty.ref_type":                   "Vormerkung, siehe due_dirty.ref_id",
-	"record_assignees.ref_id":              "Zuständige: Convert kopiert sie (assignees.Copy), beim Löschen räumt ein Auslöser auf (Migrationen 349, 544)",
+	"record_assignees.ref_id":              "Zuständige: Convert kopiert sie (assignees.Copy), beim Löschen räumt ein Auslöser auf (Migrationen 349, 544, 547)",
 	"record_assignees.ref_type":            "Zuständige, siehe record_assignees.ref_id",
 	"record_seen.ref_id":                   "Gelesen-Markierung je Benutzer, kein Verweis der beim Verschieben mitziehen muss",
 	"record_seen.ref_type":                 "Gelesen-Markierung je Benutzer, siehe record_seen.ref_id",

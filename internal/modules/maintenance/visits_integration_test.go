@@ -162,7 +162,8 @@ func TestRecalcKeepsManual(t *testing.T) {
 	vs := e.visits(id)
 	moved, staffed := vs[1], vs[2] // 08.12. und 15.12.
 	e.must(e.repo.MoveVisit(e.ctx, moved.ID, vday(2026, 12, 10), e.userB, e.now))
-	e.must(e.repo.StaffVisit(e.ctx, staffed.ID, &e.userB, nil, e.userB))
+	_, _, err = e.repo.StaffVisit(e.ctx, staffed.ID, VisitStaff{Person: e.userB}, e.userB)
+	e.must(err)
 	e.must(e.svc.UpdatePlan(e.ctx, id, e.input(UnitWeek, 2, vday(2026, 12, 1)), e.userA)) // jetzt 14-täglich
 
 	seen := map[string]bool{}
@@ -198,7 +199,8 @@ func TestStaffOnlyChange(t *testing.T) {
 	_, err := e.repo.GenerateYearPlan(e.ctx, id, e.userA, e.now)
 	e.must(err)
 	keep := e.visits(id)[2]
-	e.must(e.repo.StaffVisit(e.ctx, keep.ID, nil, &e.group, e.userA))
+	_, _, err = e.repo.StaffVisit(e.ctx, keep.ID, VisitStaff{Person: StaffNobody, Group: &e.group}, e.userA)
+	e.must(err)
 	in := e.input(UnitMonth, 1, vday(2026, 12, 1))
 	in.AssignedTo = &e.userB
 	e.must(e.svc.UpdatePlan(e.ctx, id, in, e.userA))
