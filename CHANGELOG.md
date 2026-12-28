@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.487] – 2026-12-28
+
+### Neu
+- Terminal: Die Anlage lässt sich auf dem Lageplan antippen – bei Störung, Ticket, Stillstand, Rüsten, Zeiterfassung und Formularen; die Liste bleibt daneben erhalten.
+- Lageplan am Terminal: mit zwei Fingern vergrößern, mit einem schieben; kleine Flächen haben einen größeren Tippbereich, und bei mehreren Treffern fragt das Terminal „Welche?“.
+- Benutzer › Stammdaten eines Terminals: einstellbar, ob die Auswahl mit der Liste oder dem Lageplan beginnt, mit welchem Plan, oder ob der Lageplan aus ist.
+- Betriebsmittelausgabe und Material buchen: Auch hier lässt sich die Anlage am Terminal auf dem Lageplan antippen.
+
+### Sicherheit
+- Ein Terminal bekommt nur die Lagepläne seiner Anlage und darunter, und nur mit gültiger Gerätekopplung; einen Plan darüber zeigt es nur, wenn die Verwaltung ihn auswählt.
+
 ## [0.82.481] – 2026-12-28
 
 ### Neu

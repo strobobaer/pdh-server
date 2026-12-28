@@ -515,7 +515,11 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 
 20. **Lageplan-Auswahl** (Entwurf `2026-12-27-lageplan-design.md`, bestätigt 27.12.): Stufe 1 mit 0.82.459 gebaut
     (Migration 532, `siteplan_*.go`, `pdh-siteplan*.js`); offen Browserprüfung (Zeichnen, Touch, kompakte Auswahl, Widget).
-    Stufe 2 Terminal/Kiosk. Sicht: Auswahlbaum plus Stammabteilung eines Administrators (strenger als der Baum).
+    Sicht: Auswahlbaum plus Stammabteilung eines Administrators (strenger als der Baum).
+    Stufe 2 (Terminal und Kiosk, `plans/2026-12-28-lageplan-stufe2.md`) mit 0.82.487 gebaut (Migration 557, `terminal_siteplan.go`,
+    `pdhSitePlanTouch`, `pdh-siteplan-touch.css`); offen Probe am echten Terminal (Raspberry Pi, Handschuhe). Dauerregeln: Terminals bekommen
+    Pläne und Bilder nur über `terminalSitePlansFor` (Baum des Terminals, Gerätesitzung); ein Plan oberhalb der Terminal-Anlage
+    nur, wenn er am Terminal eingestellt ist. Gezeichnet wird nur in `pdh-siteplan.js` (`shapes`), Treffer nur über `pdhSitePlanHit`.
 
 21. **Schnittstelle zu domainctl** (Entwurf `2026-12-27-domainctl-schnittstelle-design.md`, vom Anwender übergeben und samt zwei
     Ergänzungen bestätigt 27.12.2026): Zustand „Kopie“, Verknüpfung und Schlüssel, `/api/directory/v1`; später Ausfallwarnung
