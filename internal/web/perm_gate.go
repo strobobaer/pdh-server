@@ -879,7 +879,7 @@ var gateRules = []gateRule{
 	gr(wPost, permEnergyAdmin, "", false, `^/energy/settings-web$`), // Einstellungen: nur Bereichsadministrator
 	// ── Rüstzeiten: anlegen, bearbeiten und beenden mit setup.edit (für den Datensatz in seiner Abteilung) ──
 	gr(wPost, permSetupEdit, "", false, `^/setup/?$`),
-	gr(wPost, permSetupEdit, setupRef, false, `^/setup`+gID+`/(?:edit|finish)-web$`),
+	gr(wPost, permSetupEdit, setupRef, false, `^/setup`+gID+`/(?:edit|finish|people)-web$`),
 	gr(wPost, permSetupEdit, gateEverywhere, false, `^/core/settings/setup-web$`),        // maximale Rüstzeit und Karenzzeit (firmenweit)
 	gr(wPost, permDowntimeEdit, gateEverywhere, false, `^/core/settings/downtime-web$`),  // Stillstände: Tage bis zum Archivieren (firmenweit)
 	gr(wPost, permTimeAdmin, gateEverywhere, false, `^/core/settings/time-web$`),         // Zeiterfassung: Regelarbeitszeit (firmenweit)

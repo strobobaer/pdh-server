@@ -12,6 +12,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"pdh/internal/core/addins"
+	"pdh/internal/core/assignees"
 	"pdh/internal/core/duedate"
 	"pdh/internal/modules/inventory"
 	"pdh/pkg/appsettings"
@@ -171,10 +172,18 @@ func (s *Service) CreateTask(ctx context.Context, in *CreateTaskInput, userID st
 		days := appsettings.GetInt(ctx, s.repo.db, appsettings.KeyDefaultDueDaysMaintenance, appsettings.DefaultDueDaysFallback)
 		due = dayStart(time.Now()).AddDate(0, 0, days)
 	}
+	var ids []string
+	in.Assignees = assignees.Reconcile(nil, in.Assignees, in.AssignedTo)
+	if len(in.Assignees) > 0 {
+		if ids, err = assignees.Check(ctx, s.repo.db, in.Assignees); err != nil {
+			return nil, assigneeErr(err)
+		}
+	}
+	in.AssignedTo = assignees.Main(in.Assignees, in.AssignedTo)
 	t := &MaintenanceTask{PlanID: nullID(in.PlanID), Title: in.Title, Description: strings.TrimSpace(in.Description),
 		Type: in.Type, InfrastructureID: in.InfrastructureID, Priority: in.Priority, AssignedTo: nullID(in.AssignedTo),
 		DueDate: due, CreatedBy: userID, CostCenterID: nullID(in.CostCenterID)}
-	t.due = in.due
+	t.due, t.assigneeIDs = in.due, ids
 	if err := s.repo.CreateTask(ctx, t); err != nil {
 		return nil, err
 	}
@@ -233,9 +242,9 @@ func (s *Service) StartTask(ctx context.Context, id, userID string) error {
 	return s.repo.SetStatus(ctx, id, TaskInProgress)
 }
 
-// Accept: Leitstand „Annehmen“ – zuweisen und starten.
-func (s *Service) Accept(ctx context.Context, id, assigneeID string) error {
-	return s.repo.Assign(ctx, id, assigneeID)
+// Accept: Leitstand „Annehmen“ – zuweisen und starten; liefert, was sich an den Zuständigen geändert hat.
+func (s *Service) Accept(ctx context.Context, id, assigneeID, actorID string) (assignees.Change, error) {
+	return s.repo.Assign(ctx, id, assigneeID, actorID)
 }
 
 // Wait: Auftrag auf „Wartet“; der Termin bleibt, die Wiedervorlage setzt der Aufrufer.

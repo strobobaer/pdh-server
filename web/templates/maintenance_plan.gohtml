@@ -88,8 +88,14 @@
   <div class="card">
     <div class="card-title"><i class="ti ti-users"></i> Wer</div>
     <div data-team-scope class="grid2">
+      {{- if $.NewFrame}}
+      <div class="form-group" id="mp-people"><span class="form-label">{{t "Zuständig – die erste Person ist hauptzuständig"}}</span>
+        {{template "assignee-picker" (dict "Users" $.Users "Selected" $.Plan.Assignees "Marker" false)}}
+        <small style="color:var(--muted)">{{t "Vorgabe für neue Aufträge und für offene, die niemand von Hand besetzt hat."}}</small></div>
+      {{else}}
       <div class="form-group"><label class="form-label">Zugewiesen</label>
         <select data-team-select id="mp-assigned" class="form-input"><option value="">– niemand –</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $.AssignedID}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select></div>
+      {{- end}}
       <div class="form-group"><label class="form-label">Gruppe</label><select id="mp-group" class="form-input">{{.GroupOptions}}</select></div>
       <div class="form-group"><label class="form-label">Verantwortlich (bekommt die Rückmeldung)</label>
         <select data-team-select id="mp-responsible" class="form-input"><option value="">– niemand –</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $.ResponsibleID}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select></div>
@@ -384,6 +390,14 @@ function mpCounterHint(){
     : c ? 'Letzter Stand: ' + (c.now ? c.now + ' ' + c.unit : 'noch keiner') + '. Der Auftrag entsteht, sobald der Stand erreicht ist.' : '';
 }
 document.getElementById('mp-infra')?.addEventListener('change', () => { if(mpByCounter()) mpCounterLoad(); });
+// Zuständige: neuer Rahmen die ganze Liste (erste = hauptzuständig), sonst nur die Hauptperson
+function mpPeople(){
+  const box = document.querySelector('#mp-people [data-asg]');
+  if(!box) return {assigned_to: (document.getElementById('mp-assigned') || {}).value || ''};
+  // ohne pdh-assignees.js: die vom Server eingetragenen Personen, damit Speichern niemanden herausnimmt
+  const who = window.pdhAssignees ? window.pdhAssignees.get(box) : Array.from(box.querySelector('[data-asg-value]').options, o => o.value);
+  return {assigned_to: who[0] || '', assignees: who};
+}
 async function mpSave(){
   const msg = document.getElementById('mp-msg'), $ = id => document.getElementById(id);
   const body = {
@@ -391,7 +405,7 @@ async function mpSave(){
     infrastructure_id: $('mp-infra').value, interval_unit: $('mp-unit').value, interval_count: +$('mp-count').value || 1,
     schedule_mode: (document.querySelector('input[name="mp-mode"]:checked') || {}).value || 'completion',
     lead_workdays: $('mp-lead').value === '' ? null : +$('mp-lead').value, estimated_min: +$('mp-minutes').value || 0, next_due_at: $('mp-next').value,
-    assigned_to: $('mp-assigned').value, responsible_to: $('mp-responsible').value, assigned_group_id: $('mp-group').value,
+    ...mpPeople(), responsible_to: $('mp-responsible').value, assigned_group_id: $('mp-group').value,
     cost_center_id: $('mp-cost').value,
     counter_field_id: '', counter_mode: $('mp-cmode').value, counter_every: null, counter_base: null,
     checklists: mpLists.map(c => ({template_id: c.template_id, infrastructure_id: c.infrastructure_id || '', rhythm_unit: c.rhythm_unit, rhythm_count: +c.rhythm_count || 1})),

@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.480] – 2026-12-28
+
+### Neu
+- Mehrere Zuständige gibt es jetzt auch bei Wartungen, Rüstzeiten, Projekten und IT-Geräten: bis zu zehn Personen, die erste ist hauptzuständig. Alle finden den Vorgang unter „meine“ und bekommen die Hinweise.
+- Wartungspläne geben ihre Zuständigen an neue und offene Aufträge weiter; von Hand besetzte Aufträge bleiben unverändert.
+- Beim Abschließen einer Wartung sind die übrigen Zuständigen unter „Wer war dabei?“ vorausgewählt.
+- Im Menüband geht „Diesen Vorgang zuweisen“ jetzt auch bei Rüstzeiten.
+
+### Geändert
+- „Annehmen“ im Leitstand und der Start am Terminal verdrängen bei Wartungen niemanden mehr: Die bisherige Person bleibt zuständig und bekommt einen Hinweis.
+
+### Sicherheit
+- Weitere Zuständige von Wartungen, Rüstzeiten, Projekten und IT-Geräten gelten als beteiligt und sehen den Datensatz auch, wenn er zu einer anderen Abteilung gehört. An Anlagen im Bau lassen sich weiterhin nur Personen des Projekts zuweisen. Projektmitglieder bekommen dadurch keine zusätzlichen Rechte.
+
 ## [0.82.479] – 2026-12-28
 
 ### Neu

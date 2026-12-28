@@ -194,6 +194,13 @@
             {{range .Users}}<option value="{{.ID}}" {{if eq .ID $.Asset.ResponsibleID}}selected{{end}}>{{.Name}}</option>{{end}}
           </select>
         </div>
+        {{- if $.NewFrame}}
+        <div data-team-scope>
+          <div class="form-group"><span class="form-label">{{t "Zuständig – die erste Person ist hauptzuständig"}}</span>
+            {{template "assignee-picker" (dict "Name" "assignees" "Users" $.Users "Selected" $.Asset.Assigned "Marker" true "Rec" false)}}</div>
+          {{template "team-all"}}
+        </div>
+        {{else}}
         <div class="form-group">
           <label class="form-label">Zugewiesen an</label>
           <select name="assigned_to" class="form-input">
@@ -201,6 +208,7 @@
             {{range .Users}}<option value="{{.ID}}" {{if eq .ID $.Asset.AssignedID}}selected{{end}}>{{.Name}}</option>{{end}}
           </select>
         </div>
+        {{- end}}
         {{template "infra-tree-picker" (dict "TargetID" "it-detail-infra-id" "SelectedLabelID" "it-detail-infra-selected" "Label" "Infrastruktur" "Value" .Asset.InfrastructureID "SelectedLabel" .Asset.InfraName)}}
         <div class="form-group">
           <label class="form-label">Notizen</label>

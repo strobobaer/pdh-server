@@ -132,7 +132,7 @@ func inDepartments(kind, alias, in string) string {
 }
 
 // ownerlessCond: der Vorgang hat keinen Zuständigen (weder Person noch Gruppe noch weitere Zuständige
-// in record_assignees; die Wartung führt dort niemanden).
+// in record_assignees; bei der Wartung genügt die Spalte: gibt es jemanden, steht die erste Person dort).
 var ownerlessCond = map[string]string{
 	"fault": "%[1]s.assigned_to IS NULL AND %[1]s.assigned_group_id IS NULL" +
 		" AND NOT EXISTS (SELECT 1 FROM record_assignees ox WHERE ox.ref_type = 'fault' AND ox.ref_id = %[1]s.id)",

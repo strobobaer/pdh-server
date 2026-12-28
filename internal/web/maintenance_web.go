@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog/log"
 
+	"pdh/internal/core/assignees"
 	"pdh/internal/core/duedate"
 	"pdh/internal/core/readings"
 	"pdh/internal/modules/maintenance"
@@ -792,6 +793,7 @@ type MaintenanceTaskDetailView struct {
 	Priority, PriorityClass, PriorityDot, Status, StatusLabel, StatusClass                string
 	DueDate, DueDateISO, StartedAt, CompletedAt, DurationStr, Notes, CreatedAt            string
 	AssignedID, ResponsibleID, AssigneeName, ResponsibleName, GroupName, RecordImageURL   string
+	Assigned                                                                              []assignees.Person // Zuständige in Reihenfolge
 	Overdue, IsOpen                                                                       bool
 }
 
@@ -828,6 +830,9 @@ func (h *Handler) MaintenanceTaskDetail(w http.ResponseWriter, r *http.Request) 
 	}
 	people := h.recordPeople(ctx, "maintenance_task", id)
 	v.AssignedID, v.ResponsibleID, v.AssigneeName, v.ResponsibleName = people.AssignedID, people.ResponsibleID, people.AssignedName, people.ResponsibleName
+	if v.Assigned = h.assigneesOf(ctx, assignees.Maintenance, id); len(v.Assigned) > 1 {
+		v.AssigneeName = assigneeNames(v.Assigned)
+	}
 	v.RecordImageURL = h.recordImageURL(ctx, "maintenance_task", id)
 
 	data := MaintenanceTaskDetailData{

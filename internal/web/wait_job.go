@@ -57,8 +57,8 @@ func (h *Handler) waitRecipients(ctx context.Context, kind, id string) ([]string
 		return nil, nil
 	}
 	assigned := `SELECT x.assigned_to FROM ` + k.Table + ` x WHERE x.id = $1::uuid`
-	if assignees.Supported(kind) { // Aufgabe, Ticket, Störung: alle Zuständigen (kind ist eine feste Art)
-		assigned = `SELECT a.user_id FROM record_assignees a WHERE a.ref_type = '` + kind + `' AND a.ref_id = $1::uuid`
+	if assignees.Supported(kind) { // Aufgabe, Ticket, Störung, Wartung: alle Zuständigen (kind ist eine feste Art)
+		assigned = `SELECT a.user_id FROM record_assignees a WHERE a.ref_type = '` + assignees.Ref(kind) + `' AND a.ref_id = $1::uuid`
 	}
 	for _, who := range []string{
 		assigned,

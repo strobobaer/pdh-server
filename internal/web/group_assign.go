@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"pdh/internal/core/assignees"
 	"pdh/pkg/database"
 )
 
@@ -88,6 +89,15 @@ func (h *Handler) RecordGroupOptionsWeb(w http.ResponseWriter, r *http.Request) 
 	_, _ = w.Write([]byte(h.groupOptionsHTML(r.Context(), selected)))
 }
 
+// staffManualSQL: Zusatz zu „UPDATE … SET“ beim Besetzen von Hand – ein Wartungsauftrag folgt danach
+// nicht mehr den Zuständigen und der Gruppe seines Plans.
+func staffManualSQL(refType string) string {
+	if refType == assignees.Maintenance {
+		return `, staff_manual = true`
+	}
+	return ""
+}
+
 // setRecordGroup setzt die Gruppe, sofern das Formular sie (geladen) mitschickt.
 func (h *Handler) setRecordGroup(r *http.Request, refType, id string) error {
 	vals, present := r.Form["assigned_group_id"]
@@ -104,7 +114,7 @@ func (h *Handler) setRecordGroup(r *http.Request, refType, id string) error {
 	if old == gid {
 		return nil
 	}
-	if _, err := h.db.Exec(ctx, fmt.Sprintf(`UPDATE %s SET assigned_group_id = $1 WHERE id = $2::uuid`, table), nullID(gid), id); err != nil {
+	if _, err := h.db.Exec(ctx, fmt.Sprintf(`UPDATE %s SET assigned_group_id = $1%s WHERE id = $2::uuid`, table, staffManualSQL(refType)), nullID(gid), id); err != nil {
 		return err
 	}
 	if refType == "project" { // Gruppe des Projekts gehört zu den Personen der Anlagen im Bau

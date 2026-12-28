@@ -438,7 +438,7 @@ func (d *copilotData) getRecord(ctx context.Context, typ, id string) (string, er
 		FROM %s r WHERE r.id = $1::uuid`, k.TitleCol, prio, assetPathExpr("r.infrastructure_id"), due, extra, k.Table)
 	if assignees.Supported(k.Key) { // alle Zuständigen, erste Person zuerst
 		q = strings.Replace(q, "(SELECT first_name||' '||last_name FROM users WHERE id = r.assigned_to)",
-			"(SELECT string_agg(u.first_name||' '||u.last_name, ', ' ORDER BY ra.position) FROM record_assignees ra JOIN users u ON u.id = ra.user_id WHERE ra.ref_type = '"+k.Key+"' AND ra.ref_id = r.id)", 1)
+			"(SELECT string_agg(u.first_name||' '||u.last_name, ', ' ORDER BY ra.position) FROM record_assignees ra JOIN users u ON u.id = ra.user_id WHERE ra.ref_type = '"+assignees.Ref(k.Key)+"' AND ra.ref_id = r.id)", 1)
 	}
 	if err := d.h.db.QueryRow(ctx, q, id).Scan(&title, &desc, &status, &pr, &asset, &created, &assigned, &responsible, &creator, &dueS, &res, &cause); err != nil {
 		return "", fmt.Errorf("nicht gefunden: %w", err)
@@ -928,7 +928,7 @@ func (d *copilotData) dueMaintenance(ctx context.Context, days int, asset string
 	}
 	rows, err := d.h.db.Query(ctx, `SELECT r.id::text, r.title, coalesce(i.name,''), to_char(r.due_date,'DD.MM.YYYY'), r.due_date < CURRENT_DATE AND r.status::text <> 'pending',
 		CASE WHEN r.status::text = 'pending' THEN coalesce(to_char(r.wait_until,'DD.MM.YYYY'),'ohne Termin') ELSE '' END,
-		coalesce((SELECT first_name||' '||last_name FROM users WHERE id = r.assigned_to),'')
+		coalesce((SELECT string_agg(u.first_name||' '||u.last_name, ', ' ORDER BY ra.position) FROM record_assignees ra JOIN users u ON u.id = ra.user_id WHERE ra.ref_type = 'maintenance_task' AND ra.ref_id = r.id),'')
 		FROM maintenance_tasks r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id `+w+` ORDER BY `+urgency.OrderBy("r.priority", "r.due_date", "r.created_at", "r.id")+` LIMIT 40`, args...)
 	if err != nil {
 		return "", err

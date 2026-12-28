@@ -39,7 +39,6 @@
       <div data-team-scope class="form-group" id="assign-who">
         <span class="form-label">Zuständig – die erste Person ist hauptzuständig</span>
         {{template "assignee-picker" (dict "Users" .Users "Marker" false)}}
-        <small id="assign-who-hint" style="display:none;color:var(--muted)">Eine Wartung bekommt nur die erste Person.</small>
         {{if .Groups}}<label class="form-label" for="assign-group" style="margin-top:8px">Gruppe (optional)</label>
         <select id="assign-group" class="form-input"><option value="">Keine Gruppe</option>{{range .Groups}}<option value="{{.ID}}">{{.Name}}{{if .DepartmentName}} ({{.DepartmentName}}){{end}} · {{len .MemberNames}} Mitglieder</option>{{end}}</select>{{end}}
         {{template "team-all"}}
@@ -139,7 +138,6 @@ function setAssignType(type){
   });
   document.getElementById('assign-start-date-field').style.display = type === 'task' ? 'block' : 'none';
   document.getElementById('assign-plan-type-field').style.display = type === 'maintenance' ? 'block' : 'none';
-  document.getElementById('assign-who-hint').style.display = type === 'maintenance' ? 'block' : 'none';
   document.getElementById('assign-symptoms-field').style.display = type === 'fault' ? 'block' : 'none';
   document.getElementById('assign-priority-label').textContent = type === 'fault' ? 'Schweregrad' : 'Priorität';
   document.getElementById('assign-duedate-hint').textContent = 'leer = ' + assignDefaultDueDays[type] + ' Tage nach Anlage';
@@ -190,7 +188,8 @@ function buildAssignPayload(){
       type: document.getElementById('assign-plan-type').value,
       infrastructure_id: infraID,
       due_date: dueDate,
-      assigned_to: assignedTo || null
+      assigned_to: assignedTo || null,
+      assignees: who
     };
   }
   const symptoms = String(document.getElementById('assign-symptoms').value || '').split(',').map(function(s){return s.trim();}).filter(Boolean);

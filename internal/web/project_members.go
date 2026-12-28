@@ -14,7 +14,7 @@ import (
 // Projektmitglieder (Projektmodus B1, Aufgabe 9; Migration 259, Tabelle project_members).
 //
 // Die Personen eines Projekts sind die Mitgliederliste, die Projektleitung (responsible_to), die
-// zuständige Person (assigned_to), wer es angelegt hat, und die Mitglieder der zugewiesenen Gruppe –
+// zuständigen Personen (record_assignees), wer es angelegt hat, und die Mitglieder der zugewiesenen Gruppe –
 // dieselbe Menge wie die Sicht project_people (Anlagen im Bau) und die Beteiligung in scopeTables
 // (Sicht auf das Projekt). Gepflegt wird hier nur die Mitgliederliste; die übrigen Quellen ändern
 // sich über „Beteiligte“. Mitglieder pflegen darf die Projektleitung oder wer das Sonderrecht
@@ -91,6 +91,7 @@ func (h *Handler) projectPeople(ctx context.Context, projectID string) ([]projec
 		src AS (
 			SELECT responsible_to AS uid, 1 AS rank, $2::text AS source FROM p WHERE responsible_to IS NOT NULL
 			UNION ALL SELECT assigned_to, 2, $3::text FROM p WHERE assigned_to IS NOT NULL
+			UNION ALL SELECT ra.user_id, 2, $3::text FROM record_assignees ra WHERE ra.ref_type = 'project' AND ra.ref_id = $1::uuid
 			UNION ALL SELECT created_by, 3, $4::text FROM p WHERE created_by IS NOT NULL
 			UNION ALL SELECT gm.user_id, 4, 'Gruppe „' || g.name || '“'
 			  FROM p JOIN user_groups g ON g.id = p.assigned_group_id JOIN user_group_members gm ON gm.group_id = g.id

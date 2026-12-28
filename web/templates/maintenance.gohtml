@@ -61,7 +61,7 @@
     <div class="mt-card-meta">
       <span><i class="ti ti-repeat"></i> {{.IntervalLabel}} · {{.ModeLabel}}</span>
       <span class="{{if .Overdue}}mt-red{{end}}"><i class="ti ti-calendar"></i> nächste {{.NextDue}}{{if .Plan.VisitCount}} · {{.Plan.VisitCount}} geplant{{end}}</span>
-      {{if .Plan.AssigneeName}}<span><i class="ti ti-user"></i> {{.Plan.AssigneeName}}</span>{{else if .Plan.GroupName}}<span><i class="ti ti-users"></i> {{.Plan.GroupName}}</span>{{end}}
+      {{if .Plan.AssigneeName}}<span><i class="ti ti-user"></i> {{.Plan.AssigneeName}}{{if .Plan.AssigneeMore}} +{{.Plan.AssigneeMore}}{{end}}</span>{{else if .Plan.GroupName}}<span><i class="ti ti-users"></i> {{.Plan.GroupName}}</span>{{end}}
     </div>
     {{if .Checklists}}<div class="mt-plan-lists"><i class="ti ti-list-check"></i> {{.Checklists}}</div>{{else}}<div class="mt-plan-lists mt-muted">ohne Checkliste</div>{{end}}
   </a>
@@ -85,7 +85,7 @@
       <div class="mt-card-meta">
         <span><i class="ti ti-repeat"></i> {{.IntervalLabel}}</span>
         <span class="{{if .Overdue}}mt-red{{end}}"><i class="ti ti-calendar"></i> nächster {{.NextDue}}</span>
-        {{if .Plan.AssigneeName}}<span><i class="ti ti-user"></i> {{.Plan.AssigneeName}}</span>{{else if .Plan.GroupName}}<span><i class="ti ti-users"></i> {{.Plan.GroupName}}</span>{{end}}
+        {{if .Plan.AssigneeName}}<span><i class="ti ti-user"></i> {{.Plan.AssigneeName}}{{if .Plan.AssigneeMore}} +{{.Plan.AssigneeMore}}{{end}}</span>{{else if .Plan.GroupName}}<span><i class="ti ti-users"></i> {{.Plan.GroupName}}</span>{{end}}
       </div>
       <ol class="mt-stations">{{range .Stations}}<li>{{.}}</li>{{end}}</ol>
     </a>
