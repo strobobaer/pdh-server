@@ -76,11 +76,11 @@ type SizeLimits struct{ MinW, MaxW, MinH, MaxH float64 }
 var LabelSize = &SizeLimits{MinW: 20, MaxW: 210, MinH: 10, MaxH: 297}
 
 var kinds = map[Kind]KindInfo{
-	KindProtocolMaintenance: {Label: "Wartungsprotokoll", Formats: []Format{A4Portrait}, Outputs: []string{"pdf"},
+	KindProtocolMaintenance: {Label: "Wartungsprotokoll", Formats: []Format{A4Portrait, FormatA4Landscape}, Outputs: []string{"pdf"},
 		ReleaseRequired: true, ArchiveRequired: true, Protocol: protocol.KindMaintenance, Catalog: maintenanceCatalog(), Class: ClassProtocol},
-	KindProtocolTime: {Label: "Zeitprotokoll", Formats: []Format{A4Portrait}, Outputs: []string{"pdf"},
+	KindProtocolTime: {Label: "Zeitprotokoll", Formats: []Format{A4Portrait, FormatA4Landscape}, Outputs: []string{"pdf"},
 		ReleaseRequired: true, ArchiveRequired: true, Protocol: protocol.KindTime, Catalog: timeCatalog(), Class: ClassProtocol},
-	KindScheduleShift: {Label: "Schichtplan", Formats: []Format{FormatA4Landscape, FormatA3Landscape}, Outputs: []string{"pdf"},
+	KindScheduleShift: {Label: "Schichtplan", Formats: []Format{FormatA4Landscape, FormatA3Landscape, A4Portrait}, Outputs: []string{"pdf"},
 		ReleaseRequired: true, Catalog: catalogOf(nil, map[string][]string{}), Class: ClassShift},
 	KindMailProtocol: {Label: "Mail: Protokoll-Versand", Formats: []Format{A4Portrait}, Outputs: []string{"mail"},
 		ReleaseRequired: true, Catalog: mailCatalog(KindMailProtocol), Class: ClassMail},

@@ -124,6 +124,13 @@ func TestShiftPDFRightsIntegration(t *testing.T) {
 	}
 
 	q := "from=2026-12-16&model=" + modelID
+	// Format im Druckfenster: „A4 hoch“ neben A4 und A3; ohne Angabe gilt das Dokument (quer)
+	for format, want := range map[string]string{"a4p": "210x297", "a4": "297x210", "a3": "420x297", "": "297x210"} {
+		rec := get(viewerA, q+"&format="+format)
+		if sizes := pdfPageSizes(t, rec.Body.Bytes()); rec.Code != 200 || len(sizes) == 0 || sizes[0] != want {
+			t.Errorf("Format %q: %d %v, erwartet %s", format, rec.Code, sizes, want)
+		}
+	}
 	// Recht nur in Abteilung A: nur A, Entwurf nicht; der Grund heißt für alle „abwesend“
 	check("Abteilung A", cells(load(viewerA, q)), map[string]string{"Seher": "14:F 17:abwesend", "Ștefan": "14:F 17:abwesend"})
 	// Recht überall: auch B und Personen ohne Abteilung

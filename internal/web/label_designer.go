@@ -455,8 +455,13 @@ func zplLayoutLabel(l *labelLayout, it labelItem, s labelSize, z zebraSettings, 
 
 func dymoLayoutLabel(l *labelLayout, it labelItem, s labelSize, t dymoLabelType, paperName string) string {
 	var b strings.Builder
-	b.WriteString(dymoLabelOpen(t, paperName))
 	sx, sy := t.LongMM/s.W, t.ShortMM/s.H
+	if s.upright() { // das Band steht hochkant: kurze Seite ist die Breite, nichts wird gedreht
+		b.WriteString(strings.Replace(dymoLabelOpen(t, paperName), "<PaperOrientation>Landscape<", "<PaperOrientation>Portrait<", 1))
+		sx, sy = t.ShortMM/s.W, t.LongMM/s.H
+	} else {
+		b.WriteString(dymoLabelOpen(t, paperName))
+	}
 	for _, e := range l.Elements {
 		if !e.Visible {
 			continue

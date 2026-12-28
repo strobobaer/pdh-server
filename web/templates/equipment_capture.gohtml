@@ -1,0 +1,91 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Betriebsmittel › Erfassen (equipment_capture.go, 0.82.468): Gerät wählen, Tankung oder Zählerstand eintragen. */}}
+<style>
+.ec{display:flex;flex-direction:column;gap:var(--sp-3);max-width:900px}
+.ec .form-group{margin:0}
+.ec-search{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:end}
+.ec-search .form-group{flex:1 1 240px}
+.ec-big,.ec-search .form-input{min-height:56px;font-size:var(--fs-lg)}
+.ec-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:var(--sp-2)}
+.ec-dev{display:flex;flex-direction:column;justify-content:center;gap:var(--sp-1);min-height:64px;padding:var(--sp-2) var(--sp-3);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2);color:var(--text);text-decoration:none;overflow-wrap:anywhere}
+.ec-dev:hover,.ec-dev:focus-visible{border-color:var(--accent)}
+.ec-dev small,.ec-meta{color:var(--muted);font-size:var(--fs-sm)}
+.ec-card{border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2);padding:var(--sp-3)}
+.ec-card h2{font-size:var(--fs-lg);margin:0 0 var(--sp-2)}
+.ec-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:var(--sp-3);align-items:end;margin-top:var(--sp-2)}
+.ec-form .form-input{min-height:48px}
+.ec-form .ec-wide{grid-column:1/-1}
+.ec-ask{border:1px solid var(--warn);border-radius:var(--r-m);background:var(--warn-soft);padding:var(--sp-3);display:grid;gap:var(--sp-3)}
+</style>
+<div class="ec">
+  {{with .Message}}<div class="alert alert-success" role="status">{{t .}}</div>{{end}}
+  {{with .Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  {{if .Form}}{{$f := .Form}}
+  {{with $f.Error}}<div class="alert alert-error" role="alert">{{t .}}</div>{{end}}
+  <div class="ec-search">
+    <div style="flex:1;min-width:0"><strong style="font-size:var(--fs-lg);overflow-wrap:anywhere">{{$f.Device.Name}}</strong><div class="ec-meta">{{t $f.Device.TypeLabel}}{{with $f.Device.Site}} · {{.}}{{end}}</div></div>
+    <a class="btn" href="/betriebsmittel/erfassen"><i class="ti ti-search" aria-hidden="true"></i> {{t "Anderes Gerät"}}</a>
+    <a class="btn" href="/betriebsmittel/werte?geraet={{$f.Device.ID}}"><i class="ti ti-list-numbers" aria-hidden="true"></i> {{t "Erfasste Werte"}}</a>
+  </div>
+  {{with $f.FuelConfirm}}
+  <form class="ec-ask" method="post" action="/betriebsmittel/erfassen" role="alert" data-band-action>
+    <p style="margin:0">{{.Text}}</p>
+    <input type="hidden" name="geraet" value="{{$f.Device.ID}}"><input type="hidden" name="once" value="{{$f.Once}}">{{template "capture-fuel-ask" .}}
+    {{if .Lower}}<div class="form-group"><label class="form-label" for="ec-why">{{t "Grund (z. B. Zähler getauscht)"}}</label><input id="ec-why" name="{{if eq .Which "hours"}}reset_note_hours{{else}}reset_note_km{{end}}" class="form-input" maxlength="500" required></div>{{end}}
+    <div><button type="submit" class="btn btn-primary">{{if .Lower}}{{t "Zähler getauscht oder zurückgesetzt"}}{{else}}{{t "Trotzdem speichern"}}{{end}}</button></div>
+  </form>
+  {{end}}
+  {{with $f.Confirm}}
+  <form class="ec-ask" method="post" action="/betriebsmittel/erfassen" role="alert" data-band-action>
+    <p style="margin:0">{{.Text}}</p>
+    <input type="hidden" name="geraet" value="{{$f.Device.ID}}"><input type="hidden" name="once" value="{{$f.Once}}">{{template "capture-read-ask" .}}
+    {{if .Lower}}<div class="form-group"><label class="form-label" for="ec-why2">{{t "Grund (z. B. Zähler getauscht)"}}</label><input id="ec-why2" name="note" class="form-input" maxlength="500" value="{{.Note}}" required></div>
+    {{else if .Implausible}}<div class="form-group"><label class="form-label" for="ec-why2">{{t "Grund, warum der Wert stimmt"}}</label><input id="ec-why2" name="note" class="form-input" maxlength="450" value="{{.Note}}" required></div>{{end}}
+    <div><button type="submit" class="btn btn-primary">{{if .Lower}}{{t "Zähler getauscht oder zurückgesetzt"}}{{else if .Implausible}}{{t "Wert stimmt – speichern"}}{{else}}{{t "Trotzdem speichern"}}{{end}}</button></div>
+  </form>
+  {{end}}
+  {{with $f.Fuel}}
+  <section class="ec-card" aria-label="{{t "Tanken"}}">
+    <h2><i class="ti ti-gas-station" aria-hidden="true"></i> {{t "Tanken"}}</h2>
+    <form class="ec-form" method="post" action="/betriebsmittel/erfassen" autocomplete="off" data-band-action>
+      <input type="hidden" name="what" value="tank"><input type="hidden" name="geraet" value="{{$f.Device.ID}}"><input type="hidden" name="once" value="{{$f.Once}}">
+      <div class="form-group"><label class="form-label" for="ec-l">{{t "Getankt (Liter)"}}</label><input id="ec-l" name="liters" class="form-input ec-big" inputmode="decimal" value="{{.Liters}}" required></div>
+      {{if .HasKm}}<div class="form-group"><label class="form-label" for="ec-k">{{t "Kilometerstand"}} ({{.KmUnit}})</label><input id="ec-k" name="km" class="form-input ec-big" inputmode="decimal" value="{{.Km}}"></div>{{end}}
+      {{if .HasHours}}<div class="form-group"><label class="form-label" for="ec-h">{{t "Betriebsstunden"}} ({{.HoursUnit}})</label><input id="ec-h" name="hours" class="form-input ec-big" inputmode="decimal" value="{{.Hours}}"></div>{{end}}
+      <div class="form-group"><label class="form-label" for="ec-t">{{t "Zeitpunkt"}}</label><input id="ec-t" type="datetime-local" name="at" class="form-input" value="{{.At}}" max="{{$f.Now}}"><input type="hidden" name="at0" value="{{$f.Now}}"></div>
+      <div class="form-group ec-wide"><label class="form-label" for="ec-n">{{t "Vermerk"}}</label><input id="ec-n" name="note" class="form-input" maxlength="500" value="{{.Note}}"></div>
+      <div class="ec-wide"><button type="submit" class="btn btn-primary ec-big"><i class="ti ti-check" aria-hidden="true"></i> {{t "Tankung speichern"}}</button></div>
+    </form>
+  </section>
+  {{end}}
+  {{range $f.Fields}}
+  <section class="ec-card" aria-label="{{.Name}}">
+    <h2>{{.Name}}</h2>
+    <div class="ec-meta">{{if .Last}}{{t "Letzter Wert"}}: <strong>{{.Last}}</strong> · {{.LastAt}}{{else}}{{t "Noch kein Wert erfasst."}}{{end}}</div>
+    <form class="ec-form" method="post" action="/betriebsmittel/erfassen" autocomplete="off" data-band-action>
+      <input type="hidden" name="what" value="wert"><input type="hidden" name="geraet" value="{{$f.Device.ID}}"><input type="hidden" name="once" value="{{$f.Once}}"><input type="hidden" name="field" value="{{.FieldID}}">
+      <div class="form-group"><label class="form-label" for="ec-v-{{.FieldID}}">{{t "Wert"}}{{if .Unit}} ({{.Unit}}){{end}}</label>
+        {{if .Choices}}{{template "select-add" (dict "ID" .FieldID "InputID" (printf "ec-v-%s" .FieldID) "CanAdd" .CanAdd "Name" "value" "Required" true "Value" .Draft "Options" .Opts)}}
+        {{else}}<input id="ec-v-{{.FieldID}}" name="value" class="form-input" {{if .Numeric}}inputmode="decimal"{{end}} value="{{.Draft}}" required>{{end}}</div>
+      <div class="form-group"><label class="form-label" for="ec-t-{{.FieldID}}">{{t "Zeitpunkt"}}</label><input id="ec-t-{{.FieldID}}" type="datetime-local" name="at" class="form-input" value="{{.At}}" max="{{$f.Now}}"><input type="hidden" name="at0" value="{{$f.Now}}"></div>
+      <div class="form-group"><label class="form-label" for="ec-n-{{.FieldID}}">{{t "Vermerk"}}</label><input id="ec-n-{{.FieldID}}" name="note" class="form-input" maxlength="500" value="{{.Note}}"></div>
+      {{if and .Backward .Counter}}<label class="ec-meta ec-wide"><input type="checkbox" name="reset" value="1"{{if .Reset}} checked{{end}}> {{t "Zähler wurde getauscht oder zurückgesetzt (Grund im Vermerk)"}}</label>{{end}}
+      <div><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Wert speichern"}}</button></div>
+    </form>
+  </section>
+  {{end}}
+  {{else}}
+  <form class="ec-search" method="get" action="/betriebsmittel/erfassen" role="search">
+    <div class="form-group"><label class="form-label" for="ec-q">{{t "Fahrzeug oder Gerät suchen"}}</label><input id="ec-q" type="search" name="q" class="form-input" value="{{.Query}}" placeholder="{{t "Name oder Standort"}}"></div>
+    <button type="submit" class="btn btn-primary ec-big"><i class="ti ti-search" aria-hidden="true"></i> {{t "Suchen"}}</button>
+    <button type="button" class="btn ec-big" onclick="pdhScanLive(this.nextElementSibling)"><i class="ti ti-qrcode" aria-hidden="true"></i> {{t "QR-Code scannen"}}</button><input type="file" data-no-drop data-scan-to="/betriebsmittel/erfassen?code=" accept="image/*" capture="environment" data-no-shrink hidden onchange="pdhScanPhoto(this)">
+  </form>
+  {{if .Devices}}
+  <div class="ec-list">{{range .Devices}}<a class="ec-dev" href="/betriebsmittel/erfassen?geraet={{.ID}}"><strong>{{.Name}}</strong><small>{{t .TypeLabel}}{{with .Site}} · {{.}}{{end}}</small></a>{{end}}</div>
+  {{if .More}}<div class="alert alert-info" role="status">{{t "Es gibt weitere Geräte. Bitte genauer suchen."}}</div>{{end}}
+  {{else if .Total}}<div class="lb-empty">{{t "Kein Gerät gefunden."}}</div>
+  {{else if not .Error}}<div class="lb-empty">{{t "Es gibt kein Gerät mit Messwerten, an dem du etwas eintragen darfst."}}</div>{{end}}
+  {{end}}
+</div>
+{{end}}

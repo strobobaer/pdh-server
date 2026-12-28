@@ -1,4 +1,4 @@
--- Zwei-Faktor-Anmeldung (0.82.466, Entwurf 2026-12-28-zwei-faktor-design.md): TOTP je Person, Ersatzcodes,
+-- Zwei-Faktor-Anmeldung (0.82.469, Entwurf 2026-12-28-zwei-faktor-design.md): TOTP je Person, Ersatzcodes,
 -- Kennzeichen „mit zweitem Faktor gekoppelt“ an Zugängen ohne eigene Anmeldung, Schalter (ab Werk aus) und
 -- Schutz des letzten Administrators mit zweitem Faktor. Rein hinzufügend und wiederholbar.
 

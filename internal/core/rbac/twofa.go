@@ -2,7 +2,7 @@ package rbac
 
 import "strings"
 
-// Ohne zweiten Faktor wirken nur die Rechte in der eigenen Stammabteilung (Entwurf Zwei-Faktor, 0.82.466).
+// Ohne zweiten Faktor wirken nur die Rechte in der eigenen Stammabteilung (Entwurf Zwei-Faktor, 0.82.469).
 //
 // Eine so beschränkte Sitzung trägt eine markierte Rolle: Limit(rolle, stammabteilung). Alle Rechteprüfungen laufen
 // über Scope und sind damit ohne weiteres Zutun beschränkt; Vergleiche „Rolle == admin“ greifen nicht (streng),

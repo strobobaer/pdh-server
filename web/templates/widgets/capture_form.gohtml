@@ -1,0 +1,12 @@
+{{/* Verborgene Felder einer Rückfrage beim Erfassen (readings_capture.go) – gleich auf der Seite „Erfassen“
+     (equipment_capture.gohtml) und am Terminal (terminal.gohtml). Der Grund ist jeweils das sichtbare Feld. */}}
+{{define "capture-fuel-ask"}}<input type="hidden" name="what" value="tank"><input type="hidden" name="liters" value="{{.Liters}}"><input type="hidden" name="km" value="{{.Km}}"><input type="hidden" name="hours" value="{{.Hours}}"><input type="hidden" name="at" value="{{.At}}"><input type="hidden" name="note" value="{{.Note}}">
+  {{if or .ResetKm (and .Lower (eq .Which "km"))}}<input type="hidden" name="reset_km" value="1">{{end}}
+  {{if or .ResetHours (and .Lower (eq .Which "hours"))}}<input type="hidden" name="reset_hours" value="1">{{end}}
+  {{if or .ConfirmKm (and (not .Lower) (eq .Which "km"))}}<input type="hidden" name="confirm_km" value="1">{{end}}
+  {{if or .ConfirmHours (and (not .Lower) (eq .Which "hours"))}}<input type="hidden" name="confirm_hours" value="1">{{end}}
+  {{if and .ResetNoteKm (not (and .Lower (eq .Which "km")))}}<input type="hidden" name="reset_note_km" value="{{.ResetNoteKm}}">{{end}}
+  {{if and .ResetNoteHours (not (and .Lower (eq .Which "hours")))}}<input type="hidden" name="reset_note_hours" value="{{.ResetNoteHours}}">{{end}}{{end}}
+{{define "capture-read-ask"}}<input type="hidden" name="what" value="wert"><input type="hidden" name="field" value="{{.FieldID}}"><input type="hidden" name="value" value="{{.Value}}"><input type="hidden" name="at" value="{{.At}}">
+  {{if .Lower}}<input type="hidden" name="reset" value="1">{{else}}<input type="hidden" name="confirm" value="1">{{end}}
+  {{if not (or .Lower .Implausible)}}<input type="hidden" name="note" value="{{.Note}}">{{end}}{{end}}

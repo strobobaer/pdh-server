@@ -75,7 +75,7 @@ func TestLetterheadShiftPlanFallbackAndLoadError(t *testing.T) {
 	uid := e.person("lhplan", "", "shifts.view")
 	e.warm()
 	e.h.StartDocuments(e.ctx)
-	if f, err := e.h.shiftFrame(e.ctx, nil, uid); err != nil || f == nil || f.HeadMode != protocol.FrameCompany || f.FootMode != protocol.FrameCompany {
+	if f, err := e.h.shiftFrame(e.ctx, nil, true, uid); err != nil || f == nil || f.HeadMode != protocol.FrameCompany || f.FootMode != protocol.FrameCompany {
 		t.Errorf("Rückfall: der Plan bekommt keinen Firmenkopf (%v, %v)", f, err)
 	}
 	get := func() int {

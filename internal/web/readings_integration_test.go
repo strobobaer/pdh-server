@@ -62,7 +62,7 @@ func (e *readEnv) write(field, value string, at time.Time, mod ...func(*readings
 	for _, m := range mod {
 		m(&x)
 	}
-	return e.h.writeReading(e.ctx, x)
+	return e.h.writeReading(e.ctx, x, nil)
 }
 
 func (e *readEnv) cfg(field string) readings.Config {

@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.466] – 2026-12-28
+## [0.82.469] – 2026-12-28
 
 ### Neu
 - Zwei-Faktor-Anmeldung mit Microsoft Authenticator: unten links auf den Namen tippen, „Zwei-Faktor-Anmeldung“, QR-Code scannen; dazu 10 Ersatzcodes.
@@ -29,6 +29,51 @@ im Kapitel „Versionen & Updates“ an.
 - Wird der zweite Faktor eines Kontos eingerichtet, abgeschaltet oder zurückgesetzt, bekommt die Person eine Nachricht.
 - Die Regel ausschalten und den zweiten Faktor anderer zurücksetzen geht nur mit dem eigenen Kennwort oder einem Code; einschalten dürfen nur Administratoren.
 - Der letzte Administrator mit Zwei-Faktor kann bei eingeschalteter Regel weder abschalten noch gesperrt, gelöscht oder herabgestuft werden.
+
+## [0.82.468] – 2026-12-28
+
+### Neu
+
+- Betriebsmittel „Erfassen“: Fahrzeug oder Gerät suchen oder per QR-Code öffnen und Tanken, Kilometerstand oder andere Zählerstände eintragen – mit denselben Regeln wie im Reiter „Messwerte“.
+- Betriebsmittel „Erfasste Werte“: Liste der eingetragenen Werte aller Geräte nach Zeitraum, Standort und Zweig, mit CSV, Drucken und „Ungültig setzen“ mit Grund.
+- Terminal: Kachel „Erfassen“ für Tanken und Zählerstände, je Terminal einschaltbar (ab Werk aus). Mit Karte zählt die Person, ohne Karte gilt dieselbe Betriebsart wie beim Materialbuchen.
+- Widget „Erfassen“: Sprung zur Erfassung und die zuletzt eingetragenen Werte, auch auf der Startseite Betriebsmittel.
+
+### Geändert
+
+- Setzt jemand einen Messwert ungültig, steht das jetzt mit Wert, Grund und Person im Verlauf der Anlage – auch im Reiter „Messwerte“.
+- Reiter „Messwerte“: Bleibt der Zeitpunkt unverändert, gilt der Moment des Speicherns – auch wenn die Seite schon länger offen ist. Von Hand gehen nur noch übliche Dezimalzahlen, nicht mehr Schreibweisen wie „1e300“.
+
+### Behoben
+
+- Reiter „Messwerte“: Eine Tankung mit Zählerstand wird nicht mehr abgelehnt, wenn in derselben Minute schon ein kleinerer Stand eingetragen wurde.
+
+### Sicherheit
+
+- „Erfassen“, „Erfasste Werte“, CSV, Widget und Terminal zeigen nur Geräte, die die Person sehen darf; eintragen lässt sich nur mit dem Recht „Anlagenwerte eintragen und Zähler zurücksetzen“ oder „Anlagen bearbeiten“ in der Abteilung des Geräts.
+
+## [0.82.467] – 2026-12-28
+
+### Neu
+
+- Protokolle, Scheine und Ausfüllformulare gibt es jetzt auch im Querformat; das Format wählst du im Designer, alle Objekte werden umgerechnet.
+- Je Art ist eine Vorlage im Hoch- und eine im Querformat mitgeliefert; der bisherige Standard bleibt.
+- Der Schichtplan lässt sich im Druckfenster und im Dokument auch als „A4 hoch“ ausgeben (PDF, Word und Excel).
+- Etiketten gibt es auch hochkant als eigene Größen (z. B. 29 × 62 mm), dazu je Art eine Vorlage im Hoch- und eine im Querformat.
+
+### Geändert
+
+- Kopf und Fuß der Firma richten sich im Designer und im Druck nach dem Format der Vorlage.
+- In der Etikettenansicht ist das Feld „Vorlage“ immer da, weil es nun mitgelieferte Vorlagen zur Auswahl gibt.
+- Die mitgelieferten Ausfüllformulare sind Muster: Zum Ausfüllen erscheinen sie erst, wenn du sie bearbeitet und freigegeben hast.
+- Stellt die Firma eine Vorlage auf Hoch- oder Querformat um, stehen Ableitungen mit eigenen Objekten auf „bitte prüfen“; bis dahin gilt die Firmenvorlage.
+
+## [0.82.466] – 2026-12-28
+
+### Behoben
+- Ein belegter oder nicht erlaubter Port wird in den Server-Einstellungen nicht mehr gespeichert; die Meldung nennt den Grund und den nächsten Schritt.
+- Lässt sich der eingestellte Port beim Start nicht öffnen, läuft das PDH auf dem zuletzt funktionierenden Port (sonst 8090) weiter und zeigt in den Server-Einstellungen einen Hinweis; ein am Server fest vorgegebener Port bleibt unverändert.
+- Die Prüfung nach einem Update und der Ausfallschutz finden das PDH auch dann, wenn es auf einen anderen Port ausgewichen ist.
 
 ## [0.82.465] – 2026-12-28
 

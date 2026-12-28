@@ -108,6 +108,14 @@ func buildLabelJob(kinds []string, templates map[string][]labelTemplate, q url.V
 			job.Used[u.kind] = u.t
 		}
 	}
+	if job.Size.upright() { // die mitgelieferte Gestaltung ist quer aufgebaut; hochkant gilt das Ausgangslayout der Art
+		for _, k := range kinds {
+			if job.Layouts[k] == nil {
+				l := defaultKindLayout(k, job.Size)
+				job.Layouts[k] = &l
+			}
+		}
+	}
 	if len(used) == 0 && job.SizeSel == "" {
 		job.SizeSel = job.Size.Key
 	}

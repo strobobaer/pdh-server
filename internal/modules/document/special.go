@@ -47,7 +47,7 @@ func IsSpecial(k Kind) bool {
 // Inhalt der ersten Seite; Größe und Lage bestimmt der Zeichner (er füllt die Seite).
 const ElPlanGrid = "plangrid"
 
-// FormatA4Landscape und FormatA3Landscape: die Formate des Schichtplans (Millimeter).
+// FormatA4Landscape und FormatA3Landscape: Querformate (Millimeter).
 var (
 	FormatA4Landscape = Format{Size: "A4", Orientation: "L", W: 297, H: 210}
 	FormatA3Landscape = Format{Size: "A3", Orientation: "L", W: 420, H: 297}

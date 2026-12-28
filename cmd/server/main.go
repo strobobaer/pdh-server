@@ -662,9 +662,15 @@ func main() {
 		default:
 		}
 	})
+	// Belegter Port: warten, notfalls auf den letzten funktionierenden ausweichen (listen.go)
+	ln, err := openServerPort(cfg.Server.Host, cfg.Server.Port, config.FromProcessEnv("PDH_SERVER_PORT"),
+		dbPortStore{db: db, readOnly: mirrorOn}, ".", portWait)
+	if err != nil {
+		log.Fatal().Err(err).Str("addr", addr).Msg("port lässt sich nicht öffnen – belegt das ein anderes programm? Ist PDH_SERVER_PORT am Server vorgegeben (systemd/Docker), dort korrigieren")
+	}
 	go func() {
-		log.Info().Str("addr", addr).Msg("server läuft")
-		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		log.Info().Str("addr", ln.Addr().String()).Msg("server läuft")
+		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
 			log.Fatal().Err(err).Msg("server fehler")
 		}
 	}()

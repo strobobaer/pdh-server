@@ -100,7 +100,7 @@
     <div class="form-group"><label class="form-label" for="ar-fl">Getankt (Liter)</label><input id="ar-fl" name="liters" class="form-input" inputmode="decimal" autocomplete="off" value="{{.Liters}}" required></div>
     {{if .HasKm}}<div class="form-group"><label class="form-label" for="ar-fk">Kilometerstand ({{.KmUnit}}, empfohlen)</label><input id="ar-fk" name="km" class="form-input" inputmode="decimal" autocomplete="off" value="{{.Km}}"></div>{{end}}
     {{if .HasHours}}<div class="form-group"><label class="form-label" for="ar-fh">Betriebsstunden ({{.HoursUnit}})</label><input id="ar-fh" name="hours" class="form-input" inputmode="decimal" autocomplete="off" value="{{.Hours}}"></div>{{end}}
-    <div class="form-group"><label class="form-label" for="ar-ft">Zeitpunkt</label><input id="ar-ft" type="datetime-local" name="at" class="form-input" value="{{.At}}" max="{{$d.Today}}"></div>
+    <div class="form-group"><label class="form-label" for="ar-ft">Zeitpunkt</label><input id="ar-ft" type="datetime-local" name="at" class="form-input" value="{{.At}}" max="{{$d.Today}}"><input type="hidden" name="at0" value="{{$d.Today}}"></div>
     <div class="form-group"><label class="form-label" for="ar-fn">Vermerk</label><input id="ar-fn" name="note" class="form-input" maxlength="500" value="{{.Note}}"></div>
     <button type="submit" class="btn btn-primary ar-fuelsave"><i class="ti ti-check" aria-hidden="true"></i> Tankung speichern</button>
     <p class="ar-meta">Der Verbrauch wird unter der Annahme berechnet, dass jedes Mal vollgetankt wurde.</p>
@@ -244,7 +244,7 @@
     <div class="form-group"><label class="form-label" for="ar-v-{{.FieldID}}">Wert{{if .Unit}} ({{.Unit}}){{end}}</label>
       {{if .Choices}}<select id="ar-v-{{.FieldID}}" name="value" class="form-input" required><option value="">–</option>{{range .Choices}}<option value="{{.}}">{{.}}</option>{{end}}</select>
       {{else}}<input id="ar-v-{{.FieldID}}" name="value" class="form-input" {{if .Numeric}}inputmode="decimal"{{end}} autocomplete="off" required>{{end}}</div>
-    <div class="form-group"><label class="form-label" for="ar-t-{{.FieldID}}">Zeitpunkt</label><input id="ar-t-{{.FieldID}}" type="datetime-local" name="at" class="form-input" value="{{$d.Today}}" max="{{$d.Today}}"></div>
+    <div class="form-group"><label class="form-label" for="ar-t-{{.FieldID}}">Zeitpunkt</label><input id="ar-t-{{.FieldID}}" type="datetime-local" name="at" class="form-input" value="{{$d.Today}}" max="{{$d.Today}}"><input type="hidden" name="at0" value="{{$d.Today}}"></div>
     <div class="form-group"><label class="form-label" for="ar-n-{{.FieldID}}">Vermerk</label><input id="ar-n-{{.FieldID}}" name="note" class="form-input" maxlength="500"></div>
     {{if and .Backward .Counter}}<label class="ar-meta"><input type="checkbox" name="reset" value="1"> Zähler wurde getauscht oder zurückgesetzt (Grund im Vermerk)</label>{{end}}
     <button type="submit" class="btn btn-small btn-primary"><i class="ti ti-plus" aria-hidden="true"></i> Wert eintragen</button>

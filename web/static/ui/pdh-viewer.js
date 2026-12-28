@@ -89,6 +89,8 @@ async function pdhBarcodeLookup(fileInput){
 
 // Widget „Scannen“: Live-Scan mit der Rückkamera (BarcodeDetector), Treffer → /scan?code=…
 // Ohne Kamera-Zugriff oder BarcodeDetector (z. B. iPhone, http): Foto aufnehmen und daraus lesen.
+// Eine Seite kann ein eigenes Ziel angeben: data-scan-to="/seite?code=" am Foto-Feld.
+function pdhScanDest(input){ return (input && input.getAttribute('data-scan-to')) || '/scan?code='; }
 async function pdhScanLive(photoInput){
   const fallback = () => { if(photoInput) photoInput.click(); };
   if(!('BarcodeDetector' in window) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ fallback(); return; }
@@ -116,7 +118,7 @@ async function pdhScanLive(photoInput){
         const code = codes[0].rawValue;
         stop();
         if(navigator.vibrate) navigator.vibrate(80);
-        location.href = '/scan?code=' + encodeURIComponent(code);
+        location.href = pdhScanDest(photoInput) + encodeURIComponent(code);
         return;
       }
     }catch(e){ /* Bild noch nicht bereit */ }
@@ -128,7 +130,7 @@ async function pdhScanPhoto(fileInput){
   if(!fileInput.files || !fileInput.files.length) return;
   try{
     const code = await pdhReadBarcode(fileInput.files[0]);
-    if(code) location.href = '/scan?code=' + encodeURIComponent(code);
+    if(code) location.href = pdhScanDest(fileInput) + encodeURIComponent(code);
   }finally{ fileInput.value = ''; }
 }
 

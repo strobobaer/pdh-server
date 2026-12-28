@@ -185,23 +185,31 @@ func TestShiftTemplateChangesOutput(t *testing.T) {
 // Der Planer-Dialog schickt „Wie im Dokument“ als leeres Format: dann gilt das Format des Dokuments (A3), ein
 // ausdrücklich gewähltes A4 überschreibt es. Die Vorlage des Dialogs muss die leere Wahl als erste anbieten.
 func TestShiftFormatFromForm(t *testing.T) {
+	plan := func(f document.Format) *document.Definition {
+		d := document.Reformat(document.DefaultShiftDefinition(), f)
+		return &d
+	}
 	for _, c := range []struct {
 		query string
-		docA3 bool
-		want  bool
+		doc   *document.Definition
+		want  string
 	}{
-		{"from=2026-12-21&format=", true, true},
-		{"from=2026-12-21", true, true},
-		{"from=2026-12-21&format=", false, false},
-		{"from=2026-12-21&format=a4", true, false},
-		{"from=2026-12-21&format=a3", false, true},
+		{"from=2026-12-21&format=", plan(document.FormatA3Landscape), "a3"},
+		{"from=2026-12-21", plan(document.FormatA3Landscape), "a3"},
+		{"from=2026-12-21&format=", plan(document.FormatA4Landscape), "a4"},
+		{"from=2026-12-21&format=", plan(document.A4Portrait), "a4p"},
+		{"from=2026-12-21&format=", nil, "a4"},
+		{"from=2026-12-21&format=a4", plan(document.FormatA3Landscape), "a4"},
+		{"from=2026-12-21&format=a4", plan(document.A4Portrait), "a4"},
+		{"from=2026-12-21&format=a4p", plan(document.FormatA3Landscape), "a4p"},
+		{"from=2026-12-21&format=a3", nil, "a3"},
 	} {
 		u, err := url.ParseQuery(c.query)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := shiftFormatA3(u.Get("format"), c.docA3); got != c.want {
-			t.Errorf("%q (Dokument A3=%v): A3=%v, erwartet %v", c.query, c.docA3, got, c.want)
+		if got := shiftFormat(u.Get("format"), c.doc); got != c.want {
+			t.Errorf("%q (Dokument %+v): %v, erwartet %v", c.query, c.doc, got, c.want)
 		}
 	}
 	raw, err := os.ReadFile("../../web/templates/planner.gohtml")
@@ -210,5 +218,8 @@ func TestShiftFormatFromForm(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), `name="format"><option value="">`) {
 		t.Error("Planer-Dialog: erste Formatwahl ist nicht „Wie im Dokument“ (leer)")
+	}
+	if !strings.Contains(string(raw), `<option value="a4p">A4 hoch</option>`) {
+		t.Error("Planer-Dialog: „A4 hoch“ fehlt")
 	}
 }

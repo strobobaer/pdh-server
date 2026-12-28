@@ -1,0 +1,45 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Betriebsmittel › Erfasste Werte (equipment_readings.go, 0.82.468): Tankungen, Zählerstände und Messwerte aller Geräte. */}}
+<style>
+.er-void td{color:var(--muted)}
+.er-void .er-val{text-decoration:line-through}
+.er-form{display:flex;gap:var(--sp-2);flex-wrap:wrap;margin-top:var(--sp-2)}
+.er-form .form-input{flex:1 1 160px}
+</style>
+<div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1400px">
+  {{with .Message}}<div class="alert alert-success lb-noprint" role="status">{{t .}}</div>{{end}}
+  {{with .Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  <form class="lb-filter" method="get" action="/betriebsmittel/werte" aria-label="{{t "Filter"}}">
+    <label class="lb-f"><span>{{t "Von"}}</span><input class="form-input" type="date" name="von" value="{{.Von}}"></label>
+    <label class="lb-f"><span>{{t "Bis"}}</span><input class="form-input" type="date" name="bis" value="{{.Bis}}"></label>
+    <label class="lb-f"><span>{{t "Standort"}}</span><select class="form-input" name="standort"><option value="">{{t "alle"}}</option>{{range .Sites}}<option value="{{.Value}}"{{if eq .Value $.Standort}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <label class="lb-f"><span>{{t "Zweig"}}</span><select class="form-input" name="zweig"><option value="">{{t "alle"}}</option>{{range .Branches}}<option value="{{.Value}}"{{if eq .Value $.Zweig}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    {{if .GeraetName}}<input type="hidden" name="geraet" value="{{.Geraet}}"><div class="lb-f"><span>{{t "Gerät"}}</span><strong>{{.GeraetName}}</strong></div>{{end}}
+    <div class="lb-btns">
+      <button type="submit" class="btn btn-primary"><i class="ti ti-filter" aria-hidden="true"></i> {{t "Anwenden"}}</button>
+      {{if .Filtered}}<a class="btn" href="/betriebsmittel/werte"><i class="ti ti-x" aria-hidden="true"></i> {{t "Zurücksetzen"}}</a>{{end}}
+    </div>
+  </form>
+  {{template "list-tools" .Tools}}
+  {{if .More}}<div class="alert alert-info" role="status">{{printf (t "Gezeigt und gedruckt werden nur die neuesten %d von %d Werten. Für alle Werte bitte den Zeitraum verkleinern oder als CSV ausgeben.") (len .Rows) .Total}}</div>{{end}}
+  <div class="card" style="padding:0;overflow-x:auto">
+    <table data-list-cols="erfasste-werte">
+      <thead><tr><th>{{t "Zeit"}}</th><th>{{t "Gerät"}}</th><th data-col="ort">{{t "Standort"}}</th><th>{{t "Messgröße"}}</th><th>{{t "Wert"}}</th><th data-col="wer">{{t "Person"}}</th><th data-col="quelle">{{t "Quelle"}}</th><th data-col="vermerk">{{t "Vermerk"}}</th><th class="lb-noprint"></th></tr></thead>
+      <tbody>{{range .Rows}}<tr{{if .Voided}} class="er-void"{{end}}>
+        <td>{{.When}}</td>
+        <td class="lb-wrap"><a href="/infrastructure/{{.InfraID}}?tab=readings">{{.Name}}</a></td>
+        <td class="lb-wrap" data-col="ort">{{or .Site "–"}}</td>
+        <td class="lb-wrap">{{.Field}}</td>
+        <td><span class="er-val">{{.Val}}</span>{{if and (not .Voided) (or .Out .Implausible)}} <span class="badge b-red">{{t "auffällig"}}</span>{{end}}</td>
+        <td data-col="wer">{{or .ByName "–"}}</td>
+        <td data-col="quelle">{{t .SourceLabel}}</td>
+        <td class="lb-wrap" data-col="vermerk">{{$.NoteText .}}{{if .Voided}}<div><strong>{{t "Ungültig"}}</strong>{{with .VoidReason}}: {{.}}{{end}}{{with .VoidByName}} ({{.}}){{end}}</div>{{end}}</td>
+        <td class="lb-noprint">{{if .CanVoid}}<details><summary class="btn btn-small">{{t "Ungültig setzen"}}</summary>
+          <form class="er-form" method="post" action="/betriebsmittel/werte/{{.ID}}/ungueltig" data-band-action><input type="hidden" name="back" value="{{$.Back}}"><input class="form-input" name="reason" maxlength="300" required placeholder="{{t "Grund"}}" aria-label="{{t "Grund"}}"><button type="submit" class="btn btn-small btn-danger">{{t "Ungültig setzen"}}</button></form></details>{{end}}</td>
+      </tr>{{end}}</tbody>
+    </table>
+    {{if not .Rows}}<div class="lb-empty">{{t "Keine Werte mit diesem Filter."}}</div>{{end}}
+  </div>
+</div>
+{{end}}
