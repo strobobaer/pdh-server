@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"pdh/internal/core/assignees"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
 )
@@ -56,9 +58,12 @@ type Asset struct {
 	CreatedAt        time.Time   `json:"created_at"`
 	UpdatedAt        time.Time   `json:"updated_at"`
 	AssigneeName     string      `json:"assignee_name,omitempty"`
-	ResponsibleTo    *string     `json:"responsible_to,omitempty"`
-	ResponsibleName  string      `json:"responsible_name,omitempty"`
-	InfraName        string      `json:"infra_name,omitempty"`
+	// Assignees: alle Zuständigen, Hauptperson (assigned_to) zuerst; nur GetByID
+	Assignees       []assignees.Person `json:"assignees,omitempty"`
+	assigneeIDs     []string           // nur beim Anlegen: mehr als eine Person
+	ResponsibleTo   *string            `json:"responsible_to,omitempty"`
+	ResponsibleName string             `json:"responsible_name,omitempty"`
+	InfraName       string             `json:"infra_name,omitempty"`
 	// Netzabgleich (Migration 164): Quelle, Zustand und Firmware.
 	NetSource      string     `json:"net_source,omitempty"`
 	NetExternalID  string     `json:"net_external_id,omitempty"`
@@ -85,19 +90,20 @@ func netDest(a *Asset) []any {
 }
 
 type CreateAssetInput struct {
-	Name             string    `json:"name"`
-	Type             AssetType `json:"type"`
-	Hostname         string    `json:"hostname"`
-	IPAddress        string    `json:"ip_address"`
-	Manufacturer     string    `json:"manufacturer"`
-	ManufacturerID   *string   `json:"manufacturer_id,omitempty"`
-	Model            string    `json:"model"`
-	SerialNo         string    `json:"serial_no"`
-	Location         string    `json:"location"`
-	OS               string    `json:"os"`
-	AssignedTo       *string   `json:"assigned_to,omitempty"`
-	InfrastructureID *string   `json:"infrastructure_id,omitempty"`
-	Notes            string    `json:"notes"`
+	Name             string        `json:"name"`
+	Type             AssetType     `json:"type"`
+	Hostname         string        `json:"hostname"`
+	IPAddress        string        `json:"ip_address"`
+	Manufacturer     string        `json:"manufacturer"`
+	ManufacturerID   *string       `json:"manufacturer_id,omitempty"`
+	Model            string        `json:"model"`
+	SerialNo         string        `json:"serial_no"`
+	Location         string        `json:"location"`
+	OS               string        `json:"os"`
+	AssignedTo       *string       `json:"assigned_to,omitempty"`
+	Assignees        assignees.IDs `json:"assignees,omitempty"` // alle, Hauptperson zuerst; fehlt = nur assigned_to
+	InfrastructureID *string       `json:"infrastructure_id,omitempty"`
+	Notes            string        `json:"notes"`
 }
 
 type Repository struct{ db *pgxpool.Pool }
@@ -105,15 +111,24 @@ type Repository struct{ db *pgxpool.Pool }
 func NewRepository(db *pgxpool.Pool) *Repository { return &Repository{db: db} }
 
 func (r *Repository) Create(ctx context.Context, a *Asset) error {
-	err := r.db.QueryRow(ctx, `
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `
 		INSERT INTO it_assets (id, name, type, status, hostname, ip_address, mac_address,
 		  manufacturer, manufacturer_id, model, serial_no, location, os, assigned_to, infrastructure_id, notes, created_by)
 		VALUES (pdh_uuid_v7(), $1, $2, 'active', $3, $4, '', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 		RETURNING id, created_at, updated_at`,
-		a.Name, a.Type, a.Hostname, a.IPAddress,
-		a.Manufacturer, a.ManufacturerID, a.Model, a.SerialNo, a.Location, a.OS,
-		a.AssignedTo, a.InfrastructureID, a.Notes, a.CreatedBy,
-	).Scan(&a.ID, &a.CreatedAt, &a.UpdatedAt)
+			a.Name, a.Type, a.Hostname, a.IPAddress,
+			a.Manufacturer, a.ManufacturerID, a.Model, a.SerialNo, a.Location, a.OS,
+			a.AssignedTo, a.InfrastructureID, a.Notes, a.CreatedBy,
+		).Scan(&a.ID, &a.CreatedAt, &a.UpdatedAt); err != nil {
+			return err
+		}
+		if len(a.assigneeIDs) > 1 {
+			_, err := assignees.Set(ctx, tx, assignees.ITAsset, a.ID, a.assigneeIDs, a.CreatedBy)
+			return err
+		}
+		return nil
+	})
 	if err != nil {
 		return assetTypeError(err)
 	}
@@ -160,7 +175,9 @@ func (r *Repository) GetByID(ctx context.Context, id string) (*Asset, error) {
 		s := warrantyUntil.Format("2006-01-02")
 		a.WarrantyUntil = &s
 	}
-	return a, nil
+	m, err := assignees.Load(ctx, r.db, assignees.ITAsset, []string{a.ID})
+	a.Assignees = m[a.ID]
+	return a, err
 }
 
 // UpdateDetailsInput fasst die auf der Detailseite bearbeitbaren Felder
@@ -181,25 +198,43 @@ type UpdateDetailsInput struct {
 	OS               string
 	PurchasedAt      *string
 	WarrantyUntil    *string
-	AssignedTo       *string
+	AssignedTo       *string       // Hauptperson; gilt nur ohne Assignees
+	Assignees        assignees.IDs // alle Zuständigen, Hauptperson zuerst (nil = nur die Hauptperson ändern)
+	UserID           string        // wer ändert (Verlauf und Hinweise)
 	ResponsibleTo    *string
 	InfrastructureID *string
 	Notes            string
 }
 
 func (r *Repository) UpdateDetails(ctx context.Context, id string, in *UpdateDetailsInput) error {
-	_, err := r.db.Exec(ctx, `
+	var ch assignees.Change
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		main := in.AssignedTo
+		if in.Assignees != nil {
+			var err error
+			if ch, err = assignees.Set(ctx, tx, assignees.ITAsset, id, in.Assignees, in.UserID); err != nil {
+				return err
+			}
+			main = assignees.Main(ch.After, nil)
+		}
+		_, err := tx.Exec(ctx, `
 		UPDATE it_assets SET
 			name=$1, type=$2, hostname=$3, ip_address=$4, mac_address=$5,
 			manufacturer=$6, manufacturer_id=$7, model=$8, serial_no=$9, location=$10, os=$11,
 			purchased_at=$12, warranty_until=$13, assigned_to=$14, infrastructure_id=$15,
 			notes=$16, responsible_to=$18, updated_at=NOW()
 		WHERE id=$17`,
-		in.Name, in.Type, in.Hostname, in.IPAddress, in.MACAddress,
-		in.Manufacturer, in.ManufacturerID, in.Model, in.SerialNo, in.Location, in.OS,
-		in.PurchasedAt, in.WarrantyUntil, in.AssignedTo, in.InfrastructureID,
-		in.Notes, id, in.ResponsibleTo)
-	return assetTypeError(err)
+			in.Name, in.Type, in.Hostname, in.IPAddress, in.MACAddress,
+			in.Manufacturer, in.ManufacturerID, in.Model, in.SerialNo, in.Location, in.OS,
+			in.PurchasedAt, in.WarrantyUntil, main, in.InfrastructureID,
+			in.Notes, id, in.ResponsibleTo)
+		return err
+	})
+	if err != nil {
+		return assetTypeError(err)
+	}
+	assignees.Notify(ctx, assignees.ITAsset, id, ch, in.UserID)
+	return nil
 }
 
 // assetTypeError macht aus einer Fremdschlüssel-Verletzung des Typs (unbekannte
@@ -274,7 +309,15 @@ type Service struct{ repo *Repository }
 
 func NewService(repo *Repository) *Service { return &Service{repo: repo} }
 func (s *Service) Create(ctx context.Context, in *CreateAssetInput, userID string) (*Asset, error) {
-	a := &Asset{Name: in.Name, Type: in.Type, Hostname: in.Hostname,
+	var ids []string
+	if len(in.Assignees) > 0 {
+		var err error
+		if ids, err = assignees.Check(ctx, s.repo.db, in.Assignees); err != nil {
+			return nil, err
+		}
+	}
+	in.AssignedTo = assignees.Main(in.Assignees, in.AssignedTo)
+	a := &Asset{assigneeIDs: ids, Name: in.Name, Type: in.Type, Hostname: in.Hostname,
 		IPAddress: in.IPAddress, Manufacturer: in.Manufacturer, ManufacturerID: in.ManufacturerID, Model: in.Model,
 		SerialNo: in.SerialNo, Location: in.Location, OS: in.OS,
 		AssignedTo: in.AssignedTo, InfrastructureID: in.InfrastructureID, Notes: in.Notes, CreatedBy: userID}
@@ -346,7 +389,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	a, err := h.svc.Create(r.Context(), &in, userID)
 	if err != nil {
 		code := 500
-		if errors.Is(err, ErrCategoryInvalid) {
+		if errors.Is(err, ErrCategoryInvalid) || assignees.IsInput(err) {
 			code = 400
 		}
 		response.Error(w, code, err.Error())
