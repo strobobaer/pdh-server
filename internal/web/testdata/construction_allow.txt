@@ -38,6 +38,7 @@ export_fuhrpark.go	kein Vorgang	Hintergrundlauf: Fahrzeuge der eingestellten Abt
 sync_ops.go	kein Vorgang	Abgleich-Protokoll: Verweis auf die Anlage eines Stillstands (nur Kennung, führt zur Hinweisseite)
 perm_gate.go	kein Vorgang	Quelle der Sperre für einzelne Datensätze: recordDeptQuery/recordScopeErr liefern Abteilungen und Anlage für recordPermFor, recordLocked und die Middleware
 handler.go	kein Vorgang	unassignedRecords liefert nur Kennungen; timeEntryDepts/deleteTimeEntry laufen erst nach timeEntryLocked (fremde Buchung an einer Anlage im Bau wie unbekannt)
+mcp_maint.go	kein Vorgang	KI-Zugang Wartung: liest und ändert einen Auftrag nach Kennung nur hinter mcpOpenKind (workCan: Ansichtsrecht oder Beteiligung, Abteilung, recordLocked, Archiv)
 completion_obligation.go	kein Vorgang	Pflicht zum Auftrag nach Kennung: nur aus completion.go hinter der Pfad-Sperre /complete/ und recordPermFor bzw. completionInvolved
 completion.go	kein Vorgang	Fertigstellen-Assistent liest einen Vorgang nach Kennung nur hinter der Pfad-Sperre /complete/ und recordPermFor bzw. completionInvolved (mit recordLocked); der Leitstand-Weg (boardCompleteFrom) prüft vorher boardSees (recordLocked)
 esppdh_flash.go	kein Vorgang	Firmware eines Geräts nach Kennung hinter esppdhRecordAction (hasPermRec → recordPermFor) und der Pfad-Sperre /import/esppdh/

@@ -18,10 +18,10 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"pdh/pkg/config"
 	"pdh/internal/modules/faults"
 	"pdh/internal/modules/tasks"
 	"pdh/internal/modules/tickets"
+	"pdh/pkg/config"
 )
 
 const mcpTestRedirect = "https://claude.ai/api/mcp/auth_callback"

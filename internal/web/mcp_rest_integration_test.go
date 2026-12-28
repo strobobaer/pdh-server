@@ -214,7 +214,7 @@ func TestKIRestAreaSwitches(t *testing.T) {
 	k.exec(`DELETE FROM app_settings WHERE key LIKE 'mcp.area.%'`)
 	mcpTestRegister(t, mcpTool{Name: "zz_area_probe", Description: "Probe", Write: true, WritePerm: permMCPMaint, Area: mcpAreaMaint, NeedID: true,
 		Schema: map[string]any{"type": "object", "properties": map[string]any{}},
-		Run: func(*Handler, *http.Request, json.RawMessage) (string, error) { return `{"ok":true}`, nil }})
+		Run:    func(*Handler, *http.Request, json.RawMessage) (string, error) { return `{"ok":true}`, nil }})
 
 	if strings.Contains(k.tools(k.key), "zz_area_probe") {
 		t.Fatal("ausgeschalteter Bereich steht in der Werkzeugliste")

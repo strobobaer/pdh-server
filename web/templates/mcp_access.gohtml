@@ -157,7 +157,7 @@
       <i class="ti {{.Icon}}" aria-hidden="true"></i>
       <div class="mcp-name"><b>{{t .Label}}: {{if .On}}{{t "Eingeschaltet"}}{{else}}{{t "Ausgeschaltet"}}{{end}}</b>
         <span>{{t .Text}}</span>
-        {{if .Note}}<span class="mcp-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t .Note}}</span>{{end}}</div>
+        {{if .Note}}<span class="mcp-warn"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t .Note}}</span>{{end}}</div>
       <form method="post" action="/mcp-zugang/bereich"{{if and .Note (not .On)}} data-pdh-confirm="{{t .Note}}"{{end}}>
         <input type="hidden" name="area" value="{{.Key}}">
         {{if .On}}<button type="submit" class="btn btn-small" aria-label="{{t "Ausschalten"}}: {{t .Label}}"><i class="ti ti-player-stop"></i> {{t "Ausschalten"}}</button>

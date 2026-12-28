@@ -37,7 +37,7 @@
   {{if .Pending}}{{if .Expired}}<p class="kib-note">{{t "Nach 24 Stunden, ohne gültigen KI-Zugang oder bei ausgeschaltetem Bereich lässt sich ein Vorschlag nicht mehr buchen. Gebucht wurde nichts."}}</p>
   {{else}}<p class="kib-note">{{t "Deine KI hat diese Buchung vorbereitet. Gebucht ist noch nichts – erst mit „Buchen“. Stimmt etwas nicht, verwirf den Vorschlag und sag es der KI neu."}}</p>{{end}}{{end}}
   {{if .Problem}}<div class="kib-msg" role="alert"><i class="ti ti-ban"></i> {{t "Das lässt sich gerade nicht buchen:"}} {{.Problem}}</div>{{end}}
-  {{range .Warnings}}<div class="kib-msg warn" role="status"><i class="ti ti-alert-triangle"></i> {{.}}</div>{{end}}
+  {{range .Warnings}}<div class="kib-msg warn" role="status"><i class="ti ti-alert-circle"></i> {{.}}</div>{{end}}
 
   <section class="card">
     <div class="card-title"><span><i class="ti {{if eq .Kind "stock"}}ti-package{{else}}ti-clock{{end}}"></i> {{t "Buchung"}}</span></div>
@@ -55,7 +55,7 @@
     {{range .Lines}}
     <div class="kib-line">
       <b>{{.Part}}{{if .Number}} ({{.Number}}){{end}}</b><span>{{.Qty}}</span>
-      <span class="sub"><i class="ti ti-map-pin"></i> {{.From}}{{if .To}} → {{.To}}{{end}} · {{t "frei jetzt"}} {{.Before}} → {{t "danach"}} {{.After}}{{if .Double}} · <i class="ti ti-alert-triangle"></i> {{t "schon einmal gebucht oder vorgeschlagen"}}{{end}}</span>
+      <span class="sub"><i class="ti ti-map-pin"></i> {{.From}}{{if .To}} → {{.To}}{{end}} · {{t "frei jetzt"}} {{.Before}} → {{t "danach"}} {{.After}}{{if .Double}} · <i class="ti ti-alert-circle"></i> {{t "schon einmal gebucht oder vorgeschlagen"}}{{end}}</span>
     </div>
     {{end}}
   </section>

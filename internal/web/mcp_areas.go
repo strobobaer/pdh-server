@@ -31,7 +31,7 @@ type mcpArea struct {
 }
 
 var mcpAreas = []mcpArea{
-	{Key: mcpAreaMaint, Label: "Wartung", Icon: "ti-tool", Perm: permMCPMaint,
+	{Key: mcpAreaMaint, Label: "Wartung", Perm: permMCPMaint,
 		Text: "Die KI legt Wartungsaufträge an, füllt die Checkliste aus und schließt ab. Aufträge aus einer Prüfpflicht bereitet sie nur vor."},
 	{Key: mcpAreaStock, Label: "Material", Icon: "ti-package", Perm: permMCPStock,
 		Text: "Die KI sucht Teile und reserviert sie. Entnahme, Zugang, Rückgabe und Umbuchung schlägt sie nur vor; gebucht wird erst, wenn die Person es im PDH bestätigt."},
@@ -63,6 +63,9 @@ func (h *Handler) mcpAreaList(ctx context.Context) []mcpArea {
 	out := slices.Clone(mcpAreas)
 	for i := range out {
 		out[i].On = h.mcpAreaOn(ctx, out[i].Key)
+		if out[i].Key == mcpAreaMaint { // Symbol der Vorgangsart, auch wenn die Firma es geändert hat
+			out[i].Icon = recordIcon("maintenance")
+		}
 	}
 	return out
 }
