@@ -64,6 +64,7 @@ func TemplateFuncs() template.FuncMap {
 		// Verweis auf einen KVP-Vorschlag mit den Filtern der Liste (kvp_tree.go)
 		// Fortlaufende Vorgangsnummer „ST-0012“ (Migration 447): vorgNr "fault" .Number
 		"vorgNr":       vorgNr,
+		"prioWord":     severityWord, // low … critical als Wort, immer mit t: {{t (prioWord .Priority)}}
 		"kvpDetailURL": kvpDetailURL,
 		"kvpBriefURL":  kvpBriefURL,
 	}
