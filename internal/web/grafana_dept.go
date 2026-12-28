@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -57,7 +56,7 @@ func (h *Handler) grafanaDeptSource(ctx context.Context, userID string) (string,
 	if _, err := grafanadb.EnsureDeptReader(ctx, h.db, dept, pw); err != nil {
 		return "", err
 	}
-	if err := grafanaEnsureSource(ctx, uid, role, pw); err != nil {
+	if err := grafanaEnsureSource(ctx, uid, "PDH Statistik "+strings.TrimPrefix(uid, "pdh-stat-"), role, pw); err != nil {
 		return "", err
 	}
 	grafanaDeptDone[uid] = time.Now()
@@ -65,22 +64,9 @@ func (h *Handler) grafanaDeptSource(ctx context.Context, userID string) (string,
 }
 
 // grafanaEnsureSource legt die Datenquelle nach dem Muster von „PDH Statistik“ an oder bringt sie auf Stand.
-func grafanaEnsureSource(ctx context.Context, uid, role, password string) error {
+func grafanaEnsureSource(ctx context.Context, uid, name, role, password string) error {
 	admin := func(method, path string, body []byte) (int, []byte, error) {
-		req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(grafanaInternalURL(), "/")+grafanaProxyPath+path, bytes.NewReader(body))
-		if err != nil {
-			return 0, nil, err
-		}
-		req.Header.Set("X-WEBAUTH-USER", grafanaSetupUser)
-		req.Header.Set("X-WEBAUTH-ROLE", "Admin")
-		req.Header.Set("Content-Type", "application/json")
-		resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
-		if err != nil {
-			return 0, nil, err
-		}
-		defer resp.Body.Close()
-		b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		return resp.StatusCode, b, err
+		return grafanaSetupCall(ctx, method, path, body)
 	}
 	code, b, err := admin(http.MethodGet, "/api/datasources/uid/"+grafanaStatDS, nil)
 	if err != nil || code != http.StatusOK {
@@ -96,7 +82,7 @@ func grafanaEnsureSource(ctx context.Context, uid, role, password string) error 
 		return err
 	}
 	payload, err := json.Marshal(map[string]any{
-		"name": "PDH Statistik " + strings.TrimPrefix(uid, "pdh-stat-"), "uid": uid,
+		"name": name, "uid": uid,
 		"type": tpl.Type, "access": tpl.Access, "url": tpl.URL, "user": role, "jsonData": tpl.JSONData,
 		"secureJsonData": map[string]string{"password": password},
 	})
@@ -110,7 +96,7 @@ func grafanaEnsureSource(ctx context.Context, uid, role, password string) error 
 		method, path = http.MethodPut, "/api/datasources/uid/"+uid
 	}
 	if code, b, err = admin(method, path, payload); err != nil || code != http.StatusOK {
-		return fmt.Errorf("Datenquelle der Abteilung nicht angelegt (HTTP %d): %v %.200s", code, err, b)
+		return fmt.Errorf("Datenquelle „%s“ nicht angelegt (HTTP %d): %v %.200s", name, code, err, b)
 	}
 	return nil
 }

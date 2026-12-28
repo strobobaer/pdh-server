@@ -195,7 +195,7 @@ func main() {
 			if err := grafanadb.EnsureStatReaders(migrationCtx, db.Pool, pw); err != nil {
 				log.Warn().Err(err).Msg("grafana: statistik-leserollen nicht eingerichtet")
 			} else {
-				log.Info().Str("benutzer", grafanadb.StatRole+", "+grafanadb.PersonRole).Msg("grafana: statistik-leserollen eingerichtet")
+				log.Info().Str("benutzer", grafanadb.StatRole+", "+grafanadb.PersonRole+", "+grafanadb.LoadRole).Msg("grafana: statistik-leserollen eingerichtet")
 			}
 		}
 
