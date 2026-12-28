@@ -77,6 +77,7 @@ type esppdhDevice struct {
 	CreatedAt, UpdatedAt time.Time
 	Blocks               []esppdhBlock
 	BlockCount           int
+	Tpl                  esppdhTpl // Vorlage, Grenzen, Meldung (esppdh_template.go; leer = ohne Vorlage)
 
 	mqttEnc, apEnc string
 	mqttHash       string // Prüfwert des MQTT-Kennworts ("" = noch nicht nachgetragen)
@@ -86,11 +87,12 @@ type esppdhDevice struct {
 	otaPW          string // Kennwort für Updates übers Netz im Klartext, nur solange geladen (esppdhOTAPassword)
 }
 
-const esppdhSelect = `SELECT d.id::text, d.slug, d.name, d.infrastructure_id::text, d.connection_id::text, c.name,
+var esppdhSelect = `SELECT d.id::text, d.slug, d.name, d.infrastructure_id::text, d.connection_id::text, c.name,
 		d.board_key, d.custom_board, d.wired, COALESCE(d.wlan_id::text, ''), COALESCE(w.ssid, ''), COALESCE(w.hidden, false),
 		COALESCE(d.segment_id::text, ''), COALESCE(s.name, ''), COALESCE(s.subnet, ''),
 		d.use_tls, d.locked, d.built_hash, d.note, d.mqtt_password_enc, d.ap_password_enc, d.mqtt_pw_sha256, d.created_at, d.updated_at,
-		(SELECT count(*) FROM esppdh_blocks b WHERE b.device_id = d.id), d.web_enabled, d.web_password_enc, d.ota_password_enc
+		(SELECT count(*) FROM esppdh_blocks b WHERE b.device_id = d.id), d.web_enabled, d.web_password_enc, d.ota_password_enc,
+		`+esppdhTplCols+`
 	FROM esppdh_devices d
 	JOIN import_export_connections c ON c.id = d.connection_id
 	LEFT JOIN net_wlans w ON w.id = d.wlan_id
@@ -98,11 +100,18 @@ const esppdhSelect = `SELECT d.id::text, d.slug, d.name, d.infrastructure_id::te
 
 func esppdhScan(row pgx.Row) (esppdhDevice, error) {
 	var d esppdhDevice
+	var params []byte
+	t := &d.Tpl
 	err := row.Scan(&d.ID, &d.Slug, &d.Name, &d.InfraID, &d.ConnID, &d.ConnName,
 		&d.BoardKey, &d.CustomBoard, &d.Wired, &d.WLANID, &d.WLANSSID, &d.WLANHidden,
 		&d.SegmentID, &d.NetName, &d.NetSubnet,
 		&d.UseTLS, &d.Locked, &d.BuiltHash, &d.Note, &d.mqttEnc, &d.apEnc, &d.mqttHash, &d.CreatedAt, &d.UpdatedAt, &d.BlockCount,
-		&d.WebEnabled, &d.webEnc, &d.otaEnc)
+		&d.WebEnabled, &d.webEnc, &d.otaEnc,
+		&t.Key, &t.Version, &params, &t.Min, &t.Max, &t.Notify, &t.NotifyBy, &t.NotifyName, &t.State, &t.SentAt,
+		&t.SafetyName, &t.SafetyAt, &t.CheckedName, &t.CheckedAt)
+	if json.Unmarshal(params, &t.Params) != nil || t.Params == nil {
+		t.Params = map[string]string{}
+	}
 	return d, err
 }
 
@@ -261,6 +270,11 @@ func (h *Handler) esppdhSecrets(d esppdhDevice) (mqttPW, apPW string, err error)
 // esppdhInsert legt ein Gerät an (ohne Bausteine); die Kennwörter werden hier verschlüsselt.
 // by: anlegende Person ("" = keine).
 func (h *Handler) esppdhInsert(ctx context.Context, d esppdhDevice, mqttPW, apPW, by string) (string, error) {
+	return h.esppdhInsertIn(ctx, h.db, d, mqttPW, apPW, by)
+}
+
+// esppdhInsertIn ist esppdhInsert über q (Pool oder Transaktion des Assistenten).
+func (h *Handler) esppdhInsertIn(ctx context.Context, q esppdhQuerier, d esppdhDevice, mqttPW, apPW, by string) (string, error) {
 	mqttEnc, err := encryptSecret(h.esppdhKey(), mqttPW)
 	if err != nil {
 		return "", err
@@ -289,7 +303,7 @@ func (h *Handler) esppdhInsert(ctx context.Context, d esppdhDevice, mqttPW, apPW
 		return "", err
 	}
 	var id string
-	err = h.db.QueryRow(ctx, `INSERT INTO esppdh_devices (slug, name, infrastructure_id, connection_id, board_key, custom_board,
+	err = q.QueryRow(ctx, `INSERT INTO esppdh_devices (slug, name, infrastructure_id, connection_id, board_key, custom_board,
 			wired, wlan_id, segment_id, use_tls, mqtt_password_enc, ap_password_enc, note, created_by, mqtt_pw_sha256,
 			web_enabled, web_password_enc, ota_password_enc)
 		VALUES ($1, $2, $3::uuid, $4::uuid, $5, $6, $7, $8::uuid, $9::uuid, $10, $11, $12, $13, $14::uuid, $15, $16, $17, $18) RETURNING id::text`,

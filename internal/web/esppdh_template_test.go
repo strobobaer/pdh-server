@@ -1,0 +1,251 @@
+package web
+
+// ESPPDH-Vorlagen: Anlegen in einem Schritt (esppdh_template.go). Braucht die Labor-Datenbank.
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"pdh/internal/modules/esppdh"
+)
+
+// espTplAll: beide Rechte an der Anlage.
+var espTplAll = esppdhGrants{Mapping: true, Meter: true, MappingLabel: "import.write", MeterLabel: permEnergyEdit}
+
+// tplEnv: ESPPDH-Umgebung, die auch Zuordnungen und Messstellen wieder aufräumt.
+func tplEnv(t *testing.T) *esppdhEnvT {
+	t.Helper()
+	e := newEsppdhEnv(t, nil)
+	t.Cleanup(func() {
+		c := context.Background()
+		_, _ = e.pool.Exec(c, `DELETE FROM energy_meters WHERE infrastructure_id = $1::uuid`, e.infra)
+		_, _ = e.pool.Exec(c, `DELETE FROM import_mappings WHERE infrastructure_id = $1::uuid AND id IN (SELECT mapping_id FROM calc_values)`, e.infra)
+		_, _ = e.pool.Exec(c, `DELETE FROM import_mappings WHERE infrastructure_id = $1::uuid`, e.infra)
+	})
+	return e
+}
+
+// tplDevice: Gerät aus der Vorlage mit den Vorgaben, wie der Assistent es übergibt.
+func (e *esppdhEnvT) tplDevice(t *testing.T, key, slug string) (esppdhDevice, esppdh.Template) {
+	t.Helper()
+	tpl, ok := esppdh.TemplateByKey(key)
+	if !ok {
+		t.Fatalf("Vorlage %s fehlt", key)
+	}
+	params := tpl.Defaults()
+	if key == "zaehler" && params["pulses"] == "" {
+		params["pulses"] = "1000"
+	}
+	b, msgs := tpl.Block("esp32dev", params)
+	if len(msgs) > 0 {
+		t.Fatal(msgs)
+	}
+	d := esppdhDevice{Slug: slug, Name: "ESP " + slug, InfraID: e.infra, ConnID: e.conn, BoardKey: "esp32dev", WLANID: e.wlan, UseTLS: true,
+		WebEnabled: true, webPW: "Webkennwort-Test-1", Blocks: []esppdhBlock{{Kind: b.Kind, Nr: 1, Params: b.Params}},
+		Tpl: esppdhTpl{Params: params}}
+	return d, tpl
+}
+
+func (e *esppdhEnvT) tplCreate(t *testing.T, key, slug string, g esppdhGrants) string {
+	t.Helper()
+	d, tpl := e.tplDevice(t, key, slug)
+	id, again, err := e.h.esppdhCreateTpl(context.Background(), d, tpl, g, "mqtt-kennwort-test-1234", "ap-kennwort-test-1234", esppdhUser.ID, uuid.NewString())
+	if err != nil || again {
+		t.Fatalf("%s anlegen: %v (again %v)", key, err, again)
+	}
+	return id
+}
+
+// tplCounts: Geräte, Zuordnungen (ohne berechnete), berechnete Werte, Messstellen an der Anlage.
+func (e *esppdhEnvT) tplCounts(t *testing.T) (n [4]int) {
+	t.Helper()
+	if err := e.pool.QueryRow(context.Background(), `SELECT
+		(SELECT count(*) FROM esppdh_devices WHERE infrastructure_id = $1::uuid),
+		(SELECT count(*) FROM import_mappings WHERE infrastructure_id = $1::uuid AND id NOT IN (SELECT mapping_id FROM calc_values)),
+		(SELECT count(*) FROM import_mappings WHERE infrastructure_id = $1::uuid AND id IN (SELECT mapping_id FROM calc_values)),
+		(SELECT count(*) FROM energy_meters WHERE infrastructure_id = $1::uuid)`, e.infra).Scan(&n[0], &n[1], &n[2], &n[3]); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// Jede Vorlage legt Gerät, Baustein, Zuordnungen und Messstellen an. Zählwerte bekommen Rohstand und
+// berechnete Messstelle – nur so überlebt die Zählung einen Neustart.
+func TestTemplateCreateAll(t *testing.T) {
+	list, err := esppdh.Templates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tpl := range list {
+		t.Run(tpl.Key, func(t *testing.T) {
+			e := tplEnv(t)
+			slug := tpl.Key[:4] + "-" + e.sfx
+			id := e.tplCreate(t, tpl.Key, slug, espTplAll)
+			meters, counters := 0, 0
+			for _, v := range tpl.Values {
+				switch v.Meter {
+				case esppdh.MeterInstant:
+					meters++
+				case esppdh.MeterCounter:
+					meters += 2
+					counters++
+				}
+			}
+			calcs := 0
+			if tpl.Threshold != "" {
+				calcs = 1
+			}
+			if n := e.tplCounts(t); n != [4]int{1, len(tpl.Values), calcs, meters} {
+				t.Fatalf("angelegt %v, erwartet %v", n, [4]int{1, len(tpl.Values), calcs, meters})
+			}
+			var virtual int
+			if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM energy_meters v JOIN energy_meters r ON v.formula = '[' || r.meter_key || ']'
+				WHERE v.infrastructure_id = $1::uuid AND v.kind = 'counter' AND r.kind = 'counter' AND r.import_mapping_id IS NOT NULL AND r.formula = ''
+				  AND v.esppdh_device_id = $2::uuid AND r.esppdh_device_id = $2::uuid AND NOT r.export AND NOT v.export`, e.infra, id).Scan(&virtual); err != nil {
+				t.Fatal(err)
+			}
+			if virtual != counters {
+				t.Errorf("berechnete Zähler über einem Rohstand: %d, erwartet %d", virtual, counters)
+			}
+			d, err := e.h.esppdhLoad(context.Background(), id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d.Tpl.Key != tpl.Key || d.Tpl.Version != tpl.Version || d.Tpl.SafetyAt == nil || d.Tpl.Notify || len(d.Blocks) != 1 || d.Blocks[0].Kind != tpl.Kind {
+				t.Errorf("Gerät: %+v Bausteine %+v", d.Tpl, d.Blocks)
+			}
+			// Übersicht danach: alles vorhanden; „ergänzen“ legt nichts doppelt an
+			parts, _, err := e.h.esppdhProvision(context.Background(), nil, d, tpl, espTplAll, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range parts {
+				if p.State != "have" {
+					t.Errorf("%s „%s“: %s (%s)", p.Kind, p.Name, p.State, p.Why)
+				}
+			}
+			made, err := e.h.esppdhComplete(context.Background(), id, espTplAll, esppdhUser.ID)
+			if err != nil || made.any() {
+				t.Errorf("zweites Ergänzen: %+v %v", made, err)
+			}
+		})
+	}
+}
+
+// Scheitert das Anlegen am Ende, bleibt nichts zurück – auch keine Messstelle und keine Zuordnung.
+func TestTemplateCreateRollsBack(t *testing.T) {
+	e := tplEnv(t)
+	boom := errors.New("abbruch")
+	e.h.esppdhTplHook = func() error { return boom }
+	d, tpl := e.tplDevice(t, "maschine", "abbruch-"+e.sfx)
+	token := uuid.NewString()
+	if _, _, err := e.h.esppdhCreateTpl(context.Background(), d, tpl, espTplAll, "mqtt-kennwort-test-1234", "ap-kennwort-test-1234", esppdhUser.ID, token); !errors.Is(err, boom) {
+		t.Fatalf("Fehler: %v", err)
+	}
+	if n := e.tplCounts(t); n != [4]int{} {
+		t.Fatalf("Reste nach dem Abbruch: %v", n)
+	}
+	// derselbe Durchlauf darf danach noch einmal
+	e.h.esppdhTplHook = nil
+	if _, again, err := e.h.esppdhCreateTpl(context.Background(), d, tpl, espTplAll, "mqtt-kennwort-test-1234", "ap-kennwort-test-1234", esppdhUser.ID, token); err != nil || again {
+		t.Fatalf("zweiter Versuch: %v again %v", err, again)
+	}
+}
+
+// Doppelt abgeschickt (auch gleichzeitig): ein Gerät, beide Aufrufe bekommen dasselbe.
+func TestTemplateCreateOnce(t *testing.T) {
+	e := tplEnv(t)
+	d, tpl := e.tplDevice(t, "stueckzahl", "doppelt-"+e.sfx)
+	token := uuid.NewString()
+	const n = 5
+	ids, errs := make([]string, n), make([]error, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Go(func() {
+			ids[i], _, errs[i] = e.h.esppdhCreateTpl(context.Background(), d, tpl, espTplAll, "mqtt-kennwort-test-1234", "ap-kennwort-test-1234", esppdhUser.ID, token)
+		})
+	}
+	wg.Wait()
+	for i := range n {
+		if errs[i] != nil || ids[i] == "" || ids[i] != ids[0] {
+			t.Errorf("Aufruf %d: %q %v", i, ids[i], errs[i])
+		}
+	}
+	if c := e.tplCounts(t); c != [4]int{1, 1, 0, 2} {
+		t.Errorf("angelegt: %v", c)
+	}
+	// eine andere Person bekommt das Gerät über die Kennung nicht
+	if _, _, err := e.h.esppdhCreateTpl(context.Background(), d, tpl, espTplAll, "x", "x", uuid.NewString(), token); !errors.Is(err, errEsppdhTokenUsed) {
+		t.Errorf("fremde Person: %v", err)
+	}
+}
+
+// Ohne Recht entsteht nur, was erlaubt ist, und die Übersicht nennt das fehlende Recht. Wer es hat,
+// ergänzt später genau den Rest.
+func TestTemplateMissingRights(t *testing.T) {
+	e := tplEnv(t)
+	id := e.tplCreate(t, "maschine", "recht-"+e.sfx, esppdhGrants{MappingLabel: "Import pflegen", MeterLabel: "Energie pflegen"})
+	if n := e.tplCounts(t); n != [4]int{1, 0, 0, 0} {
+		t.Fatalf("ohne Rechte angelegt: %v", n)
+	}
+	only := espTplAll
+	only.Meter, only.MeterLabel = false, "Energie pflegen"
+	if made, err := e.h.esppdhComplete(context.Background(), id, only, esppdhUser.ID); err != nil || made != (esppdhMade{Mapping: 1, Calc: 1}) {
+		t.Fatalf("nur Zuordnungen: %+v %v", made, err)
+	}
+	d, _ := e.h.esppdhLoad(context.Background(), id)
+	tpl, _ := d.template()
+	parts, _, err := e.h.esppdhProvision(context.Background(), nil, d, tpl, only, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, p := range parts {
+		if p.State == "missing" {
+			found = found || strings.Contains(p.Why, "Energie pflegen")
+		}
+	}
+	if !found {
+		t.Errorf("Übersicht nennt das fehlende Recht nicht: %+v", parts)
+	}
+	if made, err := e.h.esppdhComplete(context.Background(), id, espTplAll, esppdhUser.ID); err != nil || made != (esppdhMade{Meter: 1}) {
+		t.Fatalf("Rest: %+v %v", made, err)
+	}
+}
+
+// Vorhandene Zuordnungen und Messstellen werden genutzt und nicht verändert; eine fremde Messstelle mit
+// dem vorgeschlagenen Namen bleibt unberührt.
+func TestTemplateReusesExisting(t *testing.T) {
+	e := tplEnv(t)
+	ctx := context.Background()
+	slug := "wieder-" + e.sfx
+	d, tpl := e.tplDevice(t, "maschine", slug)
+	var mapID string
+	if err := e.pool.QueryRow(ctx, `INSERT INTO import_mappings (connection_id, source_ref, infrastructure_id, name) VALUES ($1::uuid, $2, $3::uuid, 'Von Hand')
+		RETURNING id::text`, e.conn, tpl.ValueTopic(slug, "strom"), e.infra).Scan(&mapID); err != nil {
+		t.Fatal(err)
+	}
+	key := esppdhMeterKey(slug, "strom", false)
+	if _, err := e.pool.Exec(ctx, `INSERT INTO energy_meters (meter_key, name, infrastructure_id, kind, unit, formula) VALUES ($1, 'Fremd', $2::uuid, 'instant', 'A', '')`, key, e.infra); err != nil {
+		t.Fatal(err)
+	}
+	id, _, err := e.h.esppdhCreateTpl(ctx, d, tpl, espTplAll, "mqtt-kennwort-test-1234", "ap-kennwort-test-1234", esppdhUser.ID, uuid.NewString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var name, newKey, foreign string
+	_ = e.pool.QueryRow(ctx, `SELECT name FROM import_mappings WHERE id = $1::uuid`, mapID).Scan(&name)
+	_ = e.pool.QueryRow(ctx, `SELECT meter_key FROM energy_meters WHERE esppdh_device_id = $1::uuid AND import_mapping_id = $2::uuid`, id, mapID).Scan(&newKey)
+	_ = e.pool.QueryRow(ctx, `SELECT name FROM energy_meters WHERE meter_key = $1`, key).Scan(&foreign)
+	if name != "Von Hand" || newKey != key+"-2" || foreign != "Fremd" {
+		t.Errorf("Zuordnung %q, neue Messstelle %q, fremde %q", name, newKey, foreign)
+	}
+	if n := e.tplCounts(t); n != [4]int{1, 1, 1, 2} {
+		t.Errorf("Bestand: %v", n)
+	}
+}

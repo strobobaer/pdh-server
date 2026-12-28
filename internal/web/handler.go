@@ -695,6 +695,7 @@ type Handler struct {
 	esppdhSyncMu sync.Mutex
 	// nur Tests: läuft in esppdhSyncBroker nach dem Lesen der Liste; ein Fehler gilt als Lesefehler
 	esppdhSyncHook func(connID string) error
+	esppdhTplHook  func() error // nur Tests: Fehler kurz vor dem Commit des Assistenten (esppdh_template.go)
 	// ESPPDH (esppdh_build.go): der eine Arbeiter, der Firmware baut, und sein Runner
 	// (nil = esppdh.NewRunner; Tests setzen eine Attrappe)
 	esppdhQ      esppdhQueue
