@@ -1,11 +1,11 @@
 {{template "base" .}}
 {{define "content"}}
-{{/* Efficio-Export: erzeugte Dateien und Protokoll (export_efficio.go).
+{{/* Efficio- und Fuhrpark-Export: erzeugte Dateien und Protokoll (export_efficio.go).
      Farben nur über die Variablen des Farbschemas (Fiori und Fluent, hell und dunkel). */}}
 <div class="ef-head">
   <div class="ef-head-main">
     <div class="rec-sub" style="font-size:12px"><a href="/export" style="color:var(--accent)"><i class="ti ti-arrow-left" aria-hidden="true"></i> Export</a> · <a href="/export/connections/{{.ID}}" style="color:var(--accent)">Verbindung</a></div>
-    <h1><i class="ti ti-files" aria-hidden="true"></i> {{.Name}} <span class="badge" style="background:var(--bg3);color:var(--text);border:1px solid var(--border)">Efficio-CSV</span>
+    <h1><i class="ti ti-files" aria-hidden="true"></i> {{.Name}} <span class="badge" style="background:var(--bg3);color:var(--text);border:1px solid var(--border)">{{.KindLabel}}</span>
       {{if .Enabled}}<span class="badge" style="background:var(--green)">Aktiv</span>{{else}}<span class="badge" style="background:var(--muted)">Deaktiviert</span>{{end}}</h1>
   </div>
   {{if .CanWrite}}{{if not .Mirror}}
@@ -75,15 +75,34 @@
       <td class="ef-right"><a class="btn btn-small" href="/export/connections/{{$.ID}}/efficio/files/{{.ID}}" download><i class="ti ti-download" aria-hidden="true"></i> Herunterladen</a></td>
     </tr>{{end}}</tbody>
   </table></div>
-  {{else}}<div class="rec-sub">Noch keine Datei. Sie entsteht, sobald ein Lauf Messwerte findet – ohne Werte wird keine Datei angelegt.</div>{{end}}
+  {{else}}<div class="rec-sub">{{if .Fleet}}{{t "Noch keine Datei. Die ersten entstehen in der Nacht nach dem Einrichten, sofort mit „Jetzt exportieren“."}}{{else}}Noch keine Datei. Sie entsteht, sobald ein Lauf Messwerte findet – ohne Werte wird keine Datei angelegt.{{end}}</div>{{end}}
 </div>
+
+{{if and .Fleet (not .ConfigErr)}}
+<div class="card" id="kennungen" style="margin-bottom:14px">
+  <div class="card-title"><span><i class="ti ti-tags" aria-hidden="true"></i> {{t "Kennungen"}}</span></div>
+  <p style="font-size:12.5px;color:var(--muted);margin:0 0 10px">{{t "Unter diesen Kennungen stehen die Werte in der Datei. Sie bleiben gleich, auch wenn ein Gerät umbenannt wird. Jede Kennung gibt es nur einmal. Eine Änderung gilt ab der nächsten Datei."}}</p>
+  {{if .Keys}}{{$edit := and .CanWrite (not .Mirror)}}
+  <form method="post" action="/export/connections/{{.ID}}/efficio/keys-web"{{if .NewFrame}} data-band-save{{end}}>
+    <div class="ef-scroll"><table class="ef-table">
+      <thead><tr><th>{{t "Gerät"}}</th><th>{{t "Messgröße"}}</th><th>{{t "Kennung"}}</th></tr></thead>
+      <tbody>{{range $g := .Keys}}{{range $i, $k := .Keys}}<tr>
+        <td>{{if not $i}}<a href="/infrastructure/{{$g.InfraID}}" style="color:var(--accent)">{{$g.Name}}</a>{{end}}</td><td>{{t $k.Label}}</td>
+        <td>{{if $edit}}<input name="key:{{$k.Owner}}" class="form-input" value="{{$k.Key}}" maxlength="64" required aria-label="{{$g.Name}}: {{t "Kennung"}} {{t $k.Label}}">{{else}}<span class="ef-mono">{{$k.Key}}</span>{{end}}{{if $k.Proposed}} <span class="rec-sub">{{t "Vorschlag"}}</span>{{end}}</td>
+      </tr>{{end}}{{end}}</tbody>
+    </table></div>
+    {{if $edit}}<button class="btn btn-primary" type="submit" style="margin-top:10px"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Kennungen speichern"}}</button>{{end}}
+  </form>
+  {{else}}<div class="rec-sub">{{t "Kein Fahrzeug und kein Anhänger mit Betriebsstunden, Kilometerstand oder Tankmenge."}}</div>{{end}}
+</div>
+{{end}}
 
 <div class="card">
   <div class="card-title"><span><i class="ti ti-list-details" aria-hidden="true"></i> Protokoll (letzte 30 Läufe)</span></div>
   {{if .Runs}}
   {{template "sort-bar" .RunsBar}}
   <div class="ef-scroll"><table class="ef-table">
-    <thead><tr><th>Zeit</th><th>Ergebnis</th><th>Intervalle</th><th>Zeilen</th><th>Ohne Wert</th><th>Ablage</th><th>Dateien</th><th>Hinweise</th></tr></thead>
+    <thead><tr><th>Zeit</th><th>Ergebnis</th><th>{{if .Fleet}}{{t "Tage"}}{{else}}Intervalle{{end}}</th><th>Zeilen</th><th>Ohne Wert</th><th>Ablage</th><th>Dateien</th><th>Hinweise</th></tr></thead>
     <tbody>{{range .Runs}}<tr>
       <td>{{.Started}}</td>
       <td><span class="ef-res ef-{{.Result}}">{{.ResultLabel}}</span></td>
@@ -91,7 +110,7 @@
       <td>{{.Target}}</td><td class="ef-mono">{{.Files}}</td><td class="ef-msg">{{.Message}}</td>
     </tr>{{end}}</tbody>
   </table></div>
-  {{else}}<div class="rec-sub">Noch kein Lauf. Der Export läuft im eingestellten Takt, sobald die Verbindung aktiv ist.</div>{{end}}
+  {{else}}<div class="rec-sub">Noch kein Lauf. {{if .Fleet}}{{t "Der Export läuft jede Nacht, sobald die Verbindung aktiv ist."}}{{else}}Der Export läuft im eingestellten Takt, sobald die Verbindung aktiv ist.{{end}}</div>{{end}}
 </div>
 
 <style>

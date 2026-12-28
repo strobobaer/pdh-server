@@ -34,6 +34,7 @@ it_perm.go	kein Vorgang	IT-Geräte und Messstellen: sichtbar mit Fachrecht – E
 esppdh_fw.go	kein Vorgang	Freigabe-Ticket nach Schlagwort und Nutzung eines Netzes durch Geräte (nur Kennung bzw. ja/nein)
 network.go	kein Vorgang	Seite Netzwerk: ob ein Netz von ESPPDH-Geräten genutzt wird, Kennung des Freigabe-Tickets
 energy_alarms.go	kein Vorgang	Hintergrundlauf: ist das eigene Alarm-Ticket noch offen
+export_fuhrpark.go	kein Vorgang	Hintergrundlauf: Fahrzeuge der eingestellten Abteilung, Anlagen im Bau nie dabei; Personen erst nach efficioCan/fleetScope (Export-, Betriebsmittel- und Anlagenrecht im ganzen Umfang)
 sync_ops.go	kein Vorgang	Abgleich-Protokoll: Verweis auf die Anlage eines Stillstands (nur Kennung, führt zur Hinweisseite)
 perm_gate.go	kein Vorgang	Quelle der Sperre für einzelne Datensätze: recordDeptQuery/recordScopeErr liefern Abteilungen und Anlage für recordPermFor, recordLocked und die Middleware
 handler.go	kein Vorgang	unassignedRecords liefert nur Kennungen; timeEntryDepts/deleteTimeEntry laufen erst nach timeEntryLocked (fremde Buchung an einer Anlage im Bau wie unbekannt)

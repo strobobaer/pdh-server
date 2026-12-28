@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -33,7 +34,7 @@ import (
 
 func exportableKind(kind string) bool {
 	switch kind {
-	case "excel", "csv", "pdf", "sqlite", "mysql", "mssql", "opcua", "modbus", efficioKind:
+	case "excel", "csv", "pdf", "sqlite", "mysql", "mssql", "opcua", "modbus", efficioKind, fleetKind:
 		return true
 	default:
 		return false
@@ -60,6 +61,8 @@ func exportKindLabel(kind string) string {
 		return "Modbus TCP"
 	case efficioKind:
 		return "Efficio-CSV"
+	case fleetKind:
+		return "Fuhrpark-CSV"
 	default:
 		return kind
 	}
@@ -118,7 +121,7 @@ func exportDestinationLabel(kind string, config map[string]string) string {
 		return strings.TrimSpace(config["endpoint_url"])
 	case "modbus":
 		return strings.TrimSpace(config["host"]) + ":" + firstNonEmpty(strings.TrimSpace(config["port"]), "502")
-	case efficioKind:
+	case efficioKind, fleetKind:
 		return efficioTargetLabel(config)
 	default:
 		return ""
@@ -139,7 +142,7 @@ func (h *Handler) ExportPreviewPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Verbindung nicht gefunden", http.StatusNotFound)
 		return
 	}
-	if kind == efficioKind { // keine Feldzuordnung: die Messstellen stehen unter Energiedaten
+	if fileExportKind(kind) { // keine Feldzuordnung: Messstellen bzw. Geräte stehen in den Energiedaten und Betriebsmitteln
 		http.Redirect(w, r, "/export/connections/"+id+"/efficio", http.StatusSeeOther)
 		return
 	}
@@ -186,9 +189,17 @@ func (h *Handler) ExportRunWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := chi.URLParam(r, "id")
+	if !h.fleetConnAllowed(r, "export.write", id) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
 	base := "/export/connections/" + id + "/preview"
 
-	count, _, err := h.runExport(r.Context(), id)
+	count, _, err := h.runExport(r.Context(), id, h.fleetAllow(r, "export.write"))
+	if errors.Is(err, errFleetDenied) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
 	if err != nil {
 		http.Redirect(w, r, base+"?notice="+url.QueryEscape("Export fehlgeschlagen: "+err.Error()), http.StatusSeeOther)
 		return
@@ -199,8 +210,8 @@ func (h *Handler) ExportRunWeb(w http.ResponseWriter, r *http.Request) {
 // runExport fuehrt einen Export tatsaechlich aus - gemeinsame Kernlogik
 // fuer den manuellen "Jetzt exportieren"-Knopf (ExportRunWeb) und den
 // automatischen Zeitplan (reconcileExportSchedule). Liefert die Anzahl
-// exportierter Felder.
-func (h *Handler) runExport(ctx context.Context, id string) (int, string, error) {
+// exportierter Felder. allow: siehe efficioRun, nil beim Zeitplan.
+func (h *Handler) runExport(ctx context.Context, id string, allow connAllow) (int, string, error) {
 	var kind string
 	var configBytes []byte
 	if err := h.db.QueryRow(ctx,
@@ -213,8 +224,8 @@ func (h *Handler) runExport(ctx context.Context, id string) (int, string, error)
 		return 0, "", err
 	}
 
-	if kind == efficioKind {
-		res, err := h.efficioRun(ctx, id)
+	if fileExportKind(kind) {
+		res, err := h.efficioRun(ctx, id, allow)
 		return res.Rows, efficioTargetLabel(config), err
 	}
 
@@ -339,7 +350,7 @@ func (h *Handler) StopExportSchedules() {
 func (h *Handler) runExportScheduled(id string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	count, destLabel, err := h.runExport(ctx, id)
+	count, destLabel, err := h.runExport(ctx, id, nil)
 	if err != nil {
 		log.Error().Err(err).Str("connection_id", id).Msg("automatischer export fehlgeschlagen")
 		return

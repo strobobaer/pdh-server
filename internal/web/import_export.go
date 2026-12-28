@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/scheduler"
 	"pdh/internal/modules/calc"
@@ -75,6 +77,7 @@ var exportKindOptions = []KindOption{
 	{"opcua", "OPC UA"},
 	{"modbus", "Modbus TCP"},
 	{"efficio", "Efficio-CSV (Energiedaten)"},
+	{"fuhrpark", "Fuhrpark-CSV (Energiedaten)"},
 }
 
 var importKindFields = map[string][]string{
@@ -111,6 +114,9 @@ var exportKindFields = map[string][]string{
 	// Efficio-CSV (Energiedaten): export_efficio.go
 	"efficio": {"run_minutes", "interval_minutes", "value_mode", "file_days", "retention_days", "file_prefix", "time_format", "time_base", "decimal_comma", "has_header", "encoding",
 		"target", "drive_id", "drive_folder", "ftp_host", "ftp_port", "ftp_username", "ftp_password", "ftp_folder", "ftp_tls", "sftp_auth", "sftp_key", "sftp_host_key", "filter_infra_ids", "filter_meter_keys"},
+	// Tägliche Datei der Fahrzeuge für das Energiemanagement: export_fuhrpark.go
+	"fuhrpark": {"retention_days", "file_prefix", "time_format", "time_base", "decimal_comma", "has_header", "encoding", fleetDeptField,
+		"target", "drive_id", "drive_folder", "ftp_host", "ftp_port", "ftp_username", "ftp_password", "ftp_folder", "ftp_tls", "sftp_auth", "sftp_key", "sftp_host_key"},
 }
 
 var booleanConfigFields = map[string]bool{
@@ -176,7 +182,9 @@ type ConnectionsPageData struct {
 	EfficioDrives  []KindOption       // Netzlaufwerke für „Import & Export“ (Ablage des Efficio-Exports)
 	EfficioDefault energie.Settings   // Vorgaben für neue Efficio-Exporte (Energiedaten → Einstellungen)
 	EfficioChoices []int
-	EfficioInfra   string // Anlagen-ID → Pfad als JSON (Anlagenfilter im Formular)
+	EfficioInfra   string       // Anlagen-ID → Pfad als JSON (Anlagenfilter im Formular)
+	FleetDepts     []KindOption // Abteilungen für „Nur Abteilung“ (Fuhrpark)
+	FleetAll       bool         // darf den Fuhrpark-Export für alle Abteilungen einrichten
 	Notice         string
 }
 
@@ -256,6 +264,7 @@ func (h *Handler) connectionsPage(w http.ResponseWriter, r *http.Request, direct
 			data.EfficioDrives = h.efficioDriveOptions(r.Context())
 			data.EfficioDefault, data.EfficioChoices = energie.DefaultSettings(), energie.MinuteChoices
 			data.EfficioInfra = h.efficioInfraJSON(r.Context(), conns)
+			data.FleetDepts, data.FleetAll = h.fleetDeptOptions(r, fleetStoredDepts(conns))
 			if st := h.energyStore(); st != nil {
 				data.EfficioDefault, _ = st.Settings(r.Context())
 			}
@@ -406,9 +415,17 @@ func (h *Handler) createConnection(w http.ResponseWriter, r *http.Request, direc
 	}
 	u := getUser(r)
 	var id string
-	err = h.db.QueryRow(r.Context(), `
+	if direction == "export" && kind == fleetKind {
+		id, _, err = h.fleetSave(r, "", name, config, configJSON, nil)
+	} else {
+		err = h.db.QueryRow(r.Context(), `
 		INSERT INTO import_export_connections (direction, kind, name, config, created_by)
 		VALUES ($1, $2, $3, $4, $5) RETURNING id::text`, direction, kind, name, configJSON, u.ID).Scan(&id)
+	}
+	if fleetUserErr(err) {
+		http.Redirect(w, r, base+"?notice="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		return
+	}
 	if err != nil {
 		http.Error(w, "Verbindung konnte nicht angelegt werden", http.StatusInternalServerError)
 		return
@@ -509,9 +526,25 @@ func (h *Handler) editConnection(w http.ResponseWriter, r *http.Request, directi
 		http.Error(w, "Konfiguration ungültig", http.StatusInternalServerError)
 		return
 	}
-	_, err = h.db.Exec(r.Context(), `
+	demoted := "" // Zusatz zur Meldung nach dem Speichern
+	if direction == "export" && kind == fleetKind {
+		var reset bool
+		if _, reset, err = h.fleetSave(r, id, name, config, configJSON, storedBytes); reset {
+			demoted = fleetResetNotice
+		}
+	} else {
+		_, err = h.db.Exec(r.Context(), `
 		UPDATE import_export_connections SET name=$1, config=$2, updated_at=NOW()
 		WHERE id=$3 AND direction=$4`, name, configJSON, id, direction)
+	}
+	if fleetUserErr(err) {
+		if r.FormValue("return_to") == "detail" {
+			http.Redirect(w, r, connectionBackPath(direction, id, "overview", "", err.Error()), http.StatusSeeOther)
+		} else {
+			http.Redirect(w, r, base+"?notice="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		}
+		return
+	}
 	if err != nil {
 		http.Error(w, "Verbindung konnte nicht gespeichert werden", http.StatusInternalServerError)
 		return
@@ -537,7 +570,6 @@ func (h *Handler) editConnection(w http.ResponseWriter, r *http.Request, directi
 		h.mqttSetupAfterSave(r, id, stored, plain) // einrichten bzw. Tunnel auf neuen Port
 	}
 	// Abgleich: geänderter Weg (direkt ↔ VPN) verlangt einen neuen Test der Profile
-	demoted := ""
 	if n := h.syncDemoteOnRouteChange(r.Context(), id, stored, config); n > 0 {
 		demoted = " – Weg geändert: " + strconv.Itoa(n) + " Abgleich-Profil(e) stehen wieder auf „getestet“ und müssen neu getestet und scharf geschaltet werden"
 	}
@@ -555,6 +587,10 @@ func (h *Handler) deleteConnection(w http.ResponseWriter, r *http.Request, direc
 		return
 	}
 	id := chi.URLParam(r, "id")
+	if direction == "export" && !h.fleetConnAllowed(r, "export.write", id) {
+		http.Error(w, errFleetDenied.Error(), http.StatusForbidden)
+		return
+	}
 	if direction == "import" {
 		if h.isCalcConnection(r.Context(), id) {
 			http.Redirect(w, r, base+"?notice="+url.QueryEscape(errCalcBuiltin), http.StatusSeeOther)
@@ -574,8 +610,14 @@ func (h *Handler) deleteConnection(w http.ResponseWriter, r *http.Request, direc
 	var brokerHost string // Name des Brokers: seine nginx-Seite geht mit weg
 	_ = h.db.QueryRow(r.Context(),
 		`SELECT COALESCE(config->>'int_public_host','') FROM import_export_connections WHERE id=$1 AND direction=$2`, id, direction).Scan(&brokerHost)
-	if _, err := h.db.Exec(r.Context(),
-		`DELETE FROM import_export_connections WHERE id=$1 AND direction=$2 AND kind <> 'calc'`, id, direction); err != nil {
+	if err := h.fleetLocked(r, direction, id, func(tx pgx.Tx) error {
+		_, err := tx.Exec(r.Context(), `DELETE FROM import_export_connections WHERE id=$1 AND direction=$2 AND kind <> 'calc'`, id, direction)
+		return err
+	}); err != nil {
+		if errors.Is(err, errFleetDenied) {
+			http.Error(w, err.Error(), http.StatusForbidden)
+			return
+		}
 		if (strings.Contains(err.Error(), "23503") || strings.Contains(err.Error(), "23001")) && strings.Contains(err.Error(), "esppdh_devices") {
 			// ESPPDH-Geräte hängen am Broker dieser Verbindung (ON DELETE RESTRICT)
 			http.Redirect(w, r, base+"?notice="+url.QueryEscape("Die Verbindung wird noch von ESPPDH-Geräten genutzt – erst die Geräte löschen oder einer anderen Verbindung zuordnen (Import → ESPPDH)."), http.StatusSeeOther)
@@ -598,6 +640,10 @@ func (h *Handler) toggleConnection(w http.ResponseWriter, r *http.Request, direc
 		return
 	}
 	id := chi.URLParam(r, "id")
+	if direction == "export" && !h.fleetConnAllowed(r, "export.write", id) {
+		http.Error(w, errFleetDenied.Error(), http.StatusForbidden)
+		return
+	}
 	if h.isCalcConnection(r.Context(), id) {
 		http.Error(w, errCalcBuiltin, http.StatusBadRequest)
 		return
@@ -605,10 +651,16 @@ func (h *Handler) toggleConnection(w http.ResponseWriter, r *http.Request, direc
 	var kind string
 	var enabled bool
 	var configBytes []byte
-	if err := h.db.QueryRow(r.Context(), `
+	if err := h.fleetLocked(r, direction, id, func(tx pgx.Tx) error {
+		return tx.QueryRow(r.Context(), `
 		UPDATE import_export_connections SET enabled = NOT enabled, updated_at=NOW()
 		WHERE id=$1 AND direction=$2 AND kind <> 'calc' RETURNING kind, enabled, config`, id, direction).
-		Scan(&kind, &enabled, &configBytes); err != nil {
+			Scan(&kind, &enabled, &configBytes)
+	}); err != nil {
+		if errors.Is(err, errFleetDenied) {
+			http.Error(w, err.Error(), http.StatusForbidden)
+			return
+		}
 		http.Error(w, "Verbindung konnte nicht geändert werden", http.StatusInternalServerError)
 		return
 	}
