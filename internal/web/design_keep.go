@@ -35,7 +35,15 @@ func docDerivableKind(k document.Kind) bool {
 // Fehlen Gestaltung, Seite, Plan- oder Mailangaben, kommen die Vorgaben dazu, mit denen das PDH ohnehin druckt und versendet
 // – so öffnet der Designer jede Vorlage. Gespeichert wird davon erst, wenn die Person speichert.
 func (h *Handler) designOpenDef(ctx context.Context, doc *document.Document, rev *document.Revision) {
-	h.docEditEffective(ctx, doc, rev)
+	if doc.BaseID != "" && rev.State == document.StateDraft {
+		// Inhalt und Revision der Firmenvorlage aus demselben Stand; bei einem Fehler bleibt BaseRev 0 und Speichern wird abgelehnt.
+		rev.BaseRev = 0
+		if def, n, err := h.docStore().EffectiveDefRev(ctx, h.db, doc, rev); err == nil {
+			rev.Def, rev.BaseRev = def, n
+		} else {
+			componentLog("design").Error().Err(err).Str("dokument", doc.ID).Msg("wirksame fassung der ableitung laden")
+		}
+	}
 	kind := document.Kind(doc.Kind)
 	def := rev.Def
 	switch {
@@ -98,9 +106,11 @@ func mergeFrames(def *document.Definition, old document.Definition, in formSaveI
 			return nil, errors.New("Die Seitengestaltung braucht einen eindeutigen Namen.")
 		}
 		seen[mi.Key] = true
-		m, ok := byKey[mi.Key]
-		if !ok {
-			m = byKey[mi.From] // Kopie: Hintergrund und Schrift der Vorlage gehen mit; neu: alles leer
+		m := byKey[mi.Key]
+		if src, ok := byKey[mi.From]; ok && mi.From != "" {
+			// Neue Kopie: Hintergrund und Schrift der Vorlage gehen mit – auch, wenn sie den Namen einer eben entfernten trägt.
+			m = src
+			byKey[mi.Key] = m // auch eine Kopie dieser Kopie findet sie
 		}
 		m.Key = mi.Key
 		m.Header, m.Footer = nzEls(conv(mi.Header)), nzEls(conv(mi.Footer))
@@ -136,9 +146,17 @@ func designComparable(e protocol.Element) protocol.Element {
 	return e
 }
 
+// keepRules: was designKeep an dieser Vorlage beachtet.
+type keepRules struct {
+	company  bool            // Firmenvorlage: darf Objekte im Inhalt sperren und freigeben
+	derived  bool            // Ableitung: alles Unveränderte bleibt wörtlich
+	masters  bool            // Kopf und Fuß sind als Teil gesperrt: ihre Objekte bleiben wörtlich
+	unlocked map[string]bool // Kennungen, deren Sperre die Anfrage ausdrücklich aufhebt
+}
+
 // designKeep: siehe oben. old ist die geöffnete Fassung, def die aus der Anfrage gebaute.
-func designKeep(old document.Definition, def *document.Definition, company, derived bool) {
-	orig := formOldIDs(old)
+func designKeep(old document.Definition, def *document.Definition, rules keepRules) {
+	orig := formMatch(old, formDefIDs(*def))
 	used := map[string]bool{}
 	keep := func(list []protocol.Element, body bool) {
 		for i, e := range list {
@@ -147,11 +165,14 @@ func designKeep(old document.Definition, def *document.Definition, company, deri
 			if ok {
 				used[e.ID] = true
 			}
-			if !company || !body { // Sperren setzt nur die Firmenvorlage, und nur im Inhalt
-				e.Lock = ok && o.Lock
-				list[i] = e
+			wasLocked := ok && o.Lock
+			if rules.company && body { // Sperren setzt nur die Firmenvorlage, und nur im Inhalt; ein fehlendes Feld hebt nichts auf
+				e.Lock = e.Lock || wasLocked && !rules.unlocked[e.ID]
+			} else {
+				e.Lock = wasLocked
 			}
-			if !ok || !(derived || o.Lock) {
+			list[i] = e
+			if !ok || !(rules.derived || o.Lock || rules.masters && !body) {
 				continue
 			}
 			want := designComparable(formFromKern(formToKern(o, e.ID)))
@@ -193,12 +214,20 @@ func designApplyRules(doc *document.Document, old document.Definition, def *docu
 	if derived {
 		def.Fill = old.Fill // der Bezug kommt immer von der Firmenvorlage (er steht nicht in den Abweichungen)
 	}
-	designKeep(old, def, company, derived)
+	unlocked := map[string]bool{}
+	for _, p := range in.Pages {
+		for _, id := range p.unlocked {
+			unlocked[id] = true
+		}
+	}
+	designKeep(old, def, keepRules{company: company, derived: derived, unlocked: unlocked,
+		masters: slices.Contains(old.Locked, document.LockMasters) || slices.Contains(def.Locked, document.LockMasters)})
 	return nil
 }
 
-// designFrameBoot: Angaben der Zeichenfläche zu Seitengestaltungen und Sperren.
-func (h *Handler) designFrameBoot(r *http.Request, boot map[string]any, doc *document.Document, def document.Definition) {
+// designFrameBoot: Angaben der Zeichenfläche zu Seitengestaltungen und Sperren. baseRev: die Revision der Firmenvorlage, aus der def
+// zusammengesetzt ist (designOpenDef).
+func (h *Handler) designFrameBoot(r *http.Request, boot map[string]any, doc *document.Document, def document.Definition, baseRev int) {
 	kind := document.Kind(doc.Kind)
 	lang := h.requestLang(r)
 	_, masters := formKern(def)
@@ -262,10 +291,6 @@ func (h *Handler) designFrameBoot(r *http.Request, boot map[string]any, doc *doc
 			labels = append(labels, tr(lang, document.TokenLabel(t)))
 		}
 	}
-	baseRev, err := h.docStore().CurrentBaseRev(r.Context(), h.db, doc.ID)
-	if err != nil {
-		componentLog("design").Error().Err(err).Str("dokument", doc.ID).Msg("revision der firmenvorlage laden")
-	}
 	review := ""
 	if doc.BaseReview {
 		review = doc.BaseReviewNote
@@ -275,11 +300,11 @@ func (h *Handler) designFrameBoot(r *http.Request, boot map[string]any, doc *doc
 		"fixed": fixed, "locked": labels, "review": review, "detail": "/documents/" + doc.ID}
 }
 
-// designBaseMoved: hat die Firmenvorlage seit dem Öffnen eine neue Fassung bekommen?
-func (h *Handler) designBaseMoved(ctx context.Context, doc *document.Document, baseRev int) bool {
+// designBaseMoved: hat die Firmenvorlage inzwischen eine andere Fassung als baseRev?
+func (h *Handler) designBaseMoved(ctx context.Context, q document.Q, doc *document.Document, baseRev int) bool {
 	if doc.BaseID == "" {
 		return false
 	}
-	cur, err := h.docStore().CurrentBaseRev(ctx, h.db, doc.ID)
+	cur, err := h.docStore().CurrentBaseRev(ctx, q, doc.ID)
 	return err != nil || cur != baseRev
 }

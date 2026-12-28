@@ -80,12 +80,12 @@ func designFormatDone(def document.Definition) bool {
 		return true
 	}
 	for _, m := range def.Masters {
-		if len(m.Header)+len(m.Footer) > 0 {
+		if len(m.Header)+len(m.Footer) > 0 && !slices.Contains(def.Locked, document.LockMasters) {
 			return false
 		}
 	}
 	for _, p := range def.Pages {
-		// gesperrte Objekte bleiben wörtlich (ohne Kennung), sonst passten die Ableitungen nicht mehr
+		// Gesperrtes (Objekte, Kopf und Fuß als Teil) bleibt wörtlich (ohne Kennung), sonst passten die Ableitungen nicht mehr
 		if slices.ContainsFunc(p.Body, func(e protocol.Element) bool { return !e.Lock }) {
 			return false
 		}
@@ -111,6 +111,30 @@ func stripFormIDs(d document.Definition) document.Definition {
 		}
 	}
 	return d
+}
+
+// stripFreeIDs: wie stripFormIDs, aber Gesperrtes behält seine Kennung. Dort ist auch sie Teil des Nachweises, denn an
+// Gesperrtem wäre eine neue Kennung für die Ableitungen eine Änderung.
+func stripFreeIDs(d document.Definition) document.Definition {
+	out := stripFormIDs(d)
+	for i, p := range d.Pages {
+		for j, e := range p.Body {
+			if e.Lock {
+				out.Pages[i].Body[j].ID = e.ID
+			}
+		}
+	}
+	if slices.Contains(d.Locked, document.LockMasters) {
+		for i, m := range d.Masters {
+			for j, e := range m.Header {
+				out.Masters[i].Header[j].ID = e.ID
+			}
+			for j, e := range m.Footer {
+				out.Masters[i].Footer[j].ID = e.ID
+			}
+		}
+	}
+	return out
 }
 
 // designMigrateDef rechnet eine Definition ins neue Format um: Objekte auf die Zeichenfläche und wieder zurück (wie das Speichern im
@@ -205,7 +229,7 @@ func designMigrateTry(doc *document.Document, def document.Definition) designMig
 		return designMigTry{Why: "Das Dokument bekommt beim Speichern keine Kennungen."}
 	}
 	t := designMigTry{Merged: merged}
-	sa, sb := stripFormIDs(def), stripFormIDs(merged)
+	sa, sb := stripFreeIDs(def), stripFreeIDs(merged)
 	a, errA := document.Canonical(sa)
 	b, errB := document.Canonical(sb)
 	if errA != nil || errB != nil {

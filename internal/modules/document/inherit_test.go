@@ -141,3 +141,32 @@ func TestLockTokensKnown(t *testing.T) {
 		}
 	}
 }
+
+// Der Designer vergibt beim Speichern Kennungen an freie Objekte. Sperrt oder entsperrt die Firmenvorlage dabei ein Objekt, ist es
+// für die Ableitung weiter dasselbe: Es steht nicht doppelt und verschwindet nicht.
+func TestResolveIgnoresDesignerIDs(t *testing.T) {
+	x := protocol.Element{Type: protocol.ElText, Text: "X", W: 50, H: 5}
+	y := protocol.Element{Type: protocol.ElText, Text: "Y", Y: 10, W: 50, H: 5}
+	mine := protocol.Element{Type: protocol.ElText, Text: "eigen", Y: 20, W: 50, H: 5}
+	count := func(d Definition, text string) (n int) {
+		for _, e := range d.Pages[0].Body {
+			if e.Text == text {
+				n++
+			}
+		}
+		return n
+	}
+	def := func(els ...protocol.Element) Definition { return Definition{Pages: []Page{{Body: els}}} }
+	named := func(e protocol.Element, lock bool) protocol.Element { e.ID, e.Lock = "e"+e.Text, lock; return e }
+
+	ov := Diff(def(x, y), def(x, y, mine), nil)
+	if got := Resolve(def(named(x, true), named(y, false)), ov, nil); count(got, "X") != 1 || count(got, "eigen") != 1 {
+		t.Errorf("neu gesperrt: %+v", got.Pages[0].Body)
+	}
+	lx := x
+	lx.Lock = true
+	ov = Diff(def(lx, y), def(lx, y, mine), nil)
+	if got := Resolve(def(named(x, false), named(y, false)), ov, nil); count(got, "X") != 1 || count(got, "eigen") != 1 {
+		t.Errorf("entsperrt: %+v", got.Pages[0].Body)
+	}
+}

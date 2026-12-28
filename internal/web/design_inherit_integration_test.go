@@ -522,3 +522,94 @@ func TestDesignInheritWorkplace(t *testing.T) {
 		t.Errorf("prüfen: %d %s", w.Code, w.Header().Get("Location"))
 	}
 }
+
+// newBaseRev gibt eine neue Revision der Firmenvorlage frei.
+func (e *d3Env) newBaseRev(baseID string, rev int, change func(*document.Definition)) {
+	e.t.Helper()
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	defer tx.Rollback(e.ctx) //nolint:errcheck // nach Commit wirkungslos
+	r, err := e.h.docStore().NewRevision(e.ctx, tx, baseID, "Änderung", document.Actor{ID: e.admin, Name: "A"})
+	e.must(err)
+	def := r.Def
+	change(&def)
+	e.must(e.h.docStore().SaveDraft(e.ctx, tx, r.ID, def, "Änderung", r.EditedAt, document.Actor{ID: e.admin, Name: "A"}))
+	e.must(tx.Commit(e.ctx))
+	e.release(baseID, rev)
+}
+
+// Die Seite lädt nach dem Speichern nicht neu: Das zweite Speichern kommt mit denselben Kennungen.
+func TestDesignInheritSaveTwice(t *testing.T) {
+	e := newD3Env(t)
+	def := d3BaseDef()
+	def.Locked = nil
+	def.Pages[0].Body[2].Lock = true
+	base := e.create("Firma U3z", def, document.KindProtocolMaintenance)
+	e.release(base.ID, 1)
+	dv := e.derive(base.ID)
+	body0 := func(b map[string]any) []any { return d3Obj(d3Els(b, "pages")[0])["body"].([]any) }
+	twice := func(uid, id string, rev int) {
+		t.Helper()
+		b := d3Body(e.boot(uid, id))
+		l := body0(b)
+		d3Obj(d3Els(b, "pages")[0])["body"] = append([]any{l[0]}, l[2:]...) // das freie Objekt dazwischen löschen
+		for i := 1; i <= 3; i++ {
+			code, res := e.save(uid, id, b)
+			if code != 200 {
+				t.Fatalf("%d. Speichern: %d %v", i, code, res)
+			}
+			b["edited"] = res["edited"]
+			got := e.stored(id, rev).Def.Pages[0].Body
+			if len(got) != len(l)-1 || keepJSON(got[0]) != keepJSON(def.Pages[0].Body[0]) || keepJSON(got[1]) != keepJSON(def.Pages[0].Body[2]) {
+				t.Fatalf("%d. Speichern: gesperrte Objekte nicht wörtlich: %s", i, keepJSON(got[:2]))
+			}
+		}
+	}
+	twice(e.editor, dv.ID, 1)
+	for _, el := range e.stored(dv.ID, 1).Overlay.Pages[0].Body {
+		if el.ID != "" {
+			t.Errorf("ungewollte Abweichung in der Ableitung: %s", keepJSON(el))
+		}
+	}
+	e.release(dv.ID, 1)
+	e.do(e.admin, http.MethodPost, "/design/d/"+base.ID+"/draft", url.Values{})
+	twice(e.admin, base.ID, 2)
+	e.release(base.ID, 2)
+	d, err := e.h.docStore().Get(e.ctx, e.pool, dv.ID)
+	e.must(err)
+	if d.BaseReview {
+		t.Errorf("Ableitung steht auf „bitte prüfen“: %s", d.BaseReviewNote)
+	}
+}
+
+// Wird die Firmenvorlage freigegeben, während die Zeichenfläche einer Ableitung geöffnet wird, passen Inhalt und Revision zusammen.
+func TestDesignInheritBaseRevMatchesContent(t *testing.T) {
+	e := newD3Env(t)
+	base := e.create("Firma U3r", d3BaseDef(), document.KindProtocolMaintenance)
+	e.release(base.ID, 1)
+	dv := e.derive(base.ID)
+	boot := map[string]any{}
+	e.rt.Get("/zwischen/{id}", func(w http.ResponseWriter, r *http.Request) {
+		doc, rev, ok := e.h.designDocDoc(w, r, false)
+		if !ok {
+			t.Fatal("öffnen")
+		}
+		e.newBaseRev(base.ID, 2, func(d *document.Definition) { d.Pages[0].Body[1].Text = "Neu von der Firma" })
+		e.h.designFrameBoot(r, boot, doc, rev.Def, rev.BaseRev)
+	})
+	b := d3Body(e.boot(e.editor, dv.ID))
+	e.do(e.editor, http.MethodGet, "/zwischen/"+dv.ID, nil)
+	if boot["baseRev"] != 1 {
+		t.Errorf("alter Inhalt mit Revision %v", boot["baseRev"])
+	}
+	b["base_rev"] = boot["baseRev"]
+	if code, res := e.save(e.editor, dv.ID, b); code != http.StatusConflict {
+		t.Errorf("alter Inhalt gespeichert: %d %v", code, res)
+	}
+	if !e.stored(dv.ID, 1).Overlay.Empty() {
+		t.Error("die Änderung der Firma wurde zur Abweichung")
+	}
+	if !e.h.designBaseMoved(e.ctx, e.pool, dv, 1) || e.h.designBaseMoved(e.ctx, e.pool, dv, 2) {
+		t.Error("Prüfung beim Speichern")
+	}
+}

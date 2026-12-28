@@ -151,6 +151,63 @@ test('unveränderte Objekte gehen wörtlich zurück, geänderte und neue in der 
   assert.notEqual(out[1], orig[0], 'eine Kopie, nicht dasselbe Objekt');
 });
 
+// Öffnen im Kern, Ebenen ändern, speichern (Server: Reihenfolge der Liste, z = 0 fällt weg), wieder öffnen.
+globalThis.__PDHDesignerTest = {};
+await import('./pdh-designer.js');
+const D = globalThis.__PDHDesignerTest;
+const openAs = (list) => D.createModel({ page: { w: 210, h: 297, unit: 'mm' }, doc: { page: { w: 210, h: 297, unit: 'mm' }, pages: [{ id: 'p1', body: list }] } });
+const ids = (l) => l.map((o) => o.id).join('');
+function relayer(list, ops, fixed, reflow) {
+  const m = openAs(F.markFixed(list, fixed));
+  const loaded = m.serialize().pages[0].body;
+  ops(m);
+  const now = m.serialize().pages[0].body;
+  let out = F.keepOriginals(list, loaded, now);
+  out = F.withLayers(out, out, fixed);
+  if (reflow) out = F.withLayers(F.sortLikeServer(out), F.layerOrder(out), fixed);
+  const stored = JSON.parse(JSON.stringify(out)).map((o) => { if (!o.z) delete o.z; return o; });
+  return { now: ids(now), again: ids(openAs(stored).serialize().pages[0].body), stored };
+}
+const box = (id, y, z, more) => Object.assign({ id, type: 'box', x: 0, y, w: 10, h: 5, style: {} }, z ? { z } : {}, more);
+
+test('Ebenen: eine reine Änderung der Reihenfolge bleibt nach dem Neuladen', () => {
+  for (const zs of [[0, 0, 0, 0], [0, 1, 2, 3], [0, 0, 7, 0], [4, 5, 6, 7], [-3, -1, 0, 2]]) {
+    for (const reflow of [false, true]) {
+      for (const [who, mode] of [['a', 'front'], ['d', 'back'], ['b', 'forward'], ['c', 'back'], ['b', 'front']]) {
+        const list = [box('a', 30, zs[0]), box('b', 20, zs[1]), box('c', 10, zs[2]), box('d', 0, zs[3])];
+        const r = relayer(list, (m) => { m.select([who]); m.order(mode); }, {}, reflow);
+        assert.equal(r.again, r.now, `${zs} ${who} ${mode} reflow=${reflow}`);
+      }
+    }
+  }
+});
+
+test('Ebenen: Unberührtes und Gesperrtes bleibt wörtlich', () => {
+  const list = [box('a', 0), box('b', 10, 0, { lock: true }), box('c', 20), box('d', 30)];
+  const same = relayer(list, () => {}, {}, false);
+  assert.deepEqual(same.stored, list, 'ohne Änderung');
+  const r = relayer(list, (m) => { m.select(['a']); m.order('front'); }, {}, false);
+  assert.equal(r.again, 'bcda');
+  assert.deepEqual(r.stored.find((o) => o.id === 'b'), list[1], 'gesperrt: kein neues z');
+  assert.ok(r.stored.filter((o) => 'z' in o).length <= 1, 'nur das bewegte Objekt');
+  const f = relayer([box('a', 0), box('b', 10, 5), box('c', 20)], (m) => { m.select(['a']); m.order('front'); }, { b: true }, false);
+  assert.equal(f.stored.find((o) => o.id === 'b').z, 5, 'von der Firmenvorlage gesperrt: z bleibt');
+});
+
+test('Kopie der Kopie einer Gestaltung verweist auf die gespeicherte Vorlage', () => {
+  assert.equal(F.copySource({ key: 'standard' }), 'standard');
+  assert.equal(F.copySource({ key: 'master-2', from: 'standard' }), 'standard');
+});
+
+test('Ableitung: vor einer Seite mit gesperrten Objekten kommt keine dazu und keine weg', () => {
+  const pages = [[{ id: 'a' }], [{ id: 'b', lock: true }], [{ id: 'c' }]];
+  assert.equal(F.pinnedFrom(pages, 0, {}), true, 'Seite 1 entfernen');
+  assert.equal(F.pinnedFrom(pages, 1, {}), true, 'Seite 2 entfernen, Seite 1 kopieren');
+  assert.equal(F.pinnedFrom(pages, 2, {}), false, 'Seite 3 entfernen, Seite 2 kopieren');
+  assert.equal(F.pinnedFrom(pages, 2, { c: true }), true);
+  assert.equal(F.pinnedFrom(pages, 3, {}), false);
+});
+
 test('gesperrte Objekte: die Fläche bekommt die Markierung, der Server nie', () => {
   const list = [{ id: 'a' }, { id: 'b', locked: false }];
   const marked = F.markFixed(list, { a: true });

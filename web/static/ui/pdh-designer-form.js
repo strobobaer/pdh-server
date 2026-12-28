@@ -90,6 +90,54 @@
     (loaded || []).forEach(function (o) { was[o.id] = plain(o); });
     return (now || []).map(function (o) { return src[o.id] && was[o.id] === plain(o) ? copy(src[o.id]) : copy(o); });
   }
+  // Reihenfolge der Ebenen, wie der Kern sie beim Laden herstellt (sortByZ): nach z, ohne z zählt der Platz in der Liste.
+  function layerOrder(list) {
+    return list.map(function (o, i) { return { o: o, i: i, z: typeof o.z === 'number' ? o.z : i }; })
+      .sort(function (a, b) { return a.z - b.z || a.i - b.i; }).map(function (e) { return e.o; });
+  }
+  // Ebenen festhalten: list geht in dieser Reihenfolge an den Server, want (dieselben Objekte) ist die Reihenfolge der Ebenen auf
+  // der Fläche. Passt sie nach dem Laden nicht, bekommen möglichst wenige Objekte ein neues z; gesperrte nur, wenn es anders
+  // nicht geht, von der Firmenvorlage gesperrte (fixed) nie. z = 0 speichert der Server nicht, deshalb kommt es nicht vor.
+  function withLayers(list, want, fixed) {
+    function pos(o) { return list.indexOf(o); }
+    function zOf(o) { return typeof o.z === 'number' && o.z !== 0 ? o.z : pos(o); }
+    function run(dir, free) {
+      var z = new Map(), n = 0, prev = null, seq = dir > 0 ? want : want.slice().reverse();
+      seq.forEach(function (o) {
+        var cur = { z: zOf(o), i: pos(o) };
+        if (prev && dir * (cur.z - prev.z || cur.i - prev.i) < 0 && free(o)) {
+          cur.z = prev.z + (dir * (cur.i - prev.i) > 0 ? 0 : dir);
+          if (cur.z === 0) cur.z = dir;
+          z.set(o, cur.z); n++;
+        }
+        prev = cur;
+      });
+      var out = list.map(function (o) { if (!z.has(o)) return o; var c = copy(o); c.z = z.get(o); return c; });
+      var back = layerOrder(out.map(function (o) { var c = Object.assign({}, o, { at: o }); if (!c.z) delete c.z; return c; }));
+      return { n: n, out: out, ok: back.every(function (c, i) { return c.at === out[pos(want[i])]; }) };
+    }
+    function isFixed(o) { return !!(o.fixed || (o.id && own(fixed || {}, o.id))); }
+    var best = null;
+    [function (o) { return !isFixed(o) && !o.lock; }, function (o) { return !isFixed(o); }].forEach(function (free) {
+      if (best && best.ok) return;
+      [run(1, free), run(-1, free)].forEach(function (r) { if (!best || (r.ok && (!best.ok || r.n < best.n))) best = r; });
+    });
+    return best.out;
+  }
+  // Die Reihenfolge, die der Server beim Ordnen nach der Lage herstellt (reflowByPosition: Zeilen von 2 mm, links vor rechts).
+  function sortLikeServer(list) {
+    return list.map(function (o, i) { return { o: o, i: i }; }).sort(function (a, b) {
+      var ra = Math.floor(a.o.y / 2), rb = Math.floor(b.o.y / 2);
+      return ra !== rb ? ra - rb : (a.o.x !== b.o.x ? a.o.x - b.o.x : a.i - b.i);
+    }).map(function (e) { return e.o; });
+  }
+  // Woher eine Kopie der Gestaltung src Hintergrund und Schrift hat: von der letzten gespeicherten in der Kette. src selbst kann noch
+  // ungespeichert sein und vor dem Speichern wieder entfernt werden.
+  function copySource(src) { return src.from || src.key; }
+  // Stehen ab Seite i Objekte der Firmenvorlage? Sie gehören zu ihrer Seitennummer; davor darf keine Seite dazukommen oder wegfallen.
+  function pinnedFrom(pages, i, fixed) {
+    return pages.slice(i).some(function (p) { return p.some(function (o) { return !!(o.lock || o.fixed || (o.id && own(fixed || {}, o.id))); }); });
+  }
   // Kopie der Liste für die Fläche; was die Firmenvorlage sperrt (ids), ist dort fest.
   function markFixed(list, ids) {
     return (list || []).map(function (o) { var c = copy(o); if (o.id && own(ids || {}, o.id)) { c.fixed = true; c.locked = true; } return c; });
@@ -176,7 +224,7 @@
     if (dirty || saving) return { msg: 'Bitte zuerst speichern.' };
     return { url: '/documents/' + encodeURIComponent(doc) + '/revisions/' + encodeURIComponent(rev) + '/submit?back=design' };
   }
-  var pure = { keepOriginals: keepOriginals, markFixed: markFixed, newMasterKey: newMasterKey, submitStep: submitStep, copyPage: copyPage, extraTools: extraTools, condProps: condProps, dropWhen: dropWhen, groupPatch: groupPatch, leftAligned: leftAligned, docTypes: docTypes, repeatOwner: repeatOwner, allPagesAfterAdd: allPagesAfterAdd, PT: PT, newKey: newKey, newInput: newInput, inputHeight: inputHeight, bottomOf: bottomOf, extFor: extFor,
+  var pure = { layerOrder: layerOrder, withLayers: withLayers, sortLikeServer: sortLikeServer, copySource: copySource, pinnedFrom: pinnedFrom, keepOriginals: keepOriginals, markFixed: markFixed, newMasterKey: newMasterKey, submitStep: submitStep, copyPage: copyPage, extraTools: extraTools, condProps: condProps, dropWhen: dropWhen, groupPatch: groupPatch, leftAligned: leftAligned, docTypes: docTypes, repeatOwner: repeatOwner, allPagesAfterAdd: allPagesAfterAdd, PT: PT, newKey: newKey, newInput: newInput, inputHeight: inputHeight, bottomOf: bottomOf, extFor: extFor,
     geomChanged: geomChanged, toWire: toWire, parseColumns: parseColumns, columnsText: columnsText, IN_TYPES: IN_TYPES, KEY_RE: KEY_RE };
   G.PDHFormDesigner = pure;
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
@@ -422,7 +470,8 @@
 
   function stash() {
     if (!api || fixed() || frozen()) return;
-    setViewList(keepOriginals(loadedFrom, loadedAs, api.serialize().pages[0].body));
+    var l = keepOriginals(loadedFrom, loadedAs, api.serialize().pages[0].body);
+    setViewList(withLayers(l, l, FIXED));
   }
   function wireList(list) { return list.map(toWire); }
   // Alle Eingabeobjekte des Formulars; die Seite in der Ansicht aus der Fläche (der Stand in S ist erst nach stash() aktuell).
@@ -498,7 +547,10 @@
       if (B.pageChoice) S.allPages = allPagesAfterAdd(S.pages.length, S.allPages);
       S.pages = next.pages; S.ext = next.ext; S.when = next.when; view.page += 1; setDirty(true); build();
     });
-    dupPage.disabled = view.part !== 'body' || S.pages.length >= MAX_PAGES;
+    // Ableitung: gesperrte Objekte bleiben auf ihrer Seitennummer
+    var pinCopy = !!D && view.part === 'body' && pinnedFrom(S.pages, view.page + 1, FIXED), pinDrop = !!D && view.part === 'body' && pinnedFrom(S.pages, view.page, FIXED);
+    dupPage.disabled = view.part !== 'body' || S.pages.length >= MAX_PAGES || pinCopy;
+    if (pinCopy) dupPage.title = T('Auf einer der folgenden Seiten stehen von der Firmenvorlage gesperrte Objekte; ihre Seitennummer bleibt.');
     tabsEl.appendChild(dupPage);
     var rm = btn(T('Seite entfernen'), 'ti-trash', function () {
       if (S.pages.length < 2) { say(T('Die letzte Seite bleibt.'), true); return; }
@@ -506,7 +558,6 @@
       stash();
       var n = S.pages[view.page].length;
       var page = S.pages[view.page]; // vor der Rückfrage merken
-      if (page.some(function (o) { return FIXED[o.id]; })) { say(T('Auf dieser Seite stehen von der Firmenvorlage gesperrte Objekte; sie bleibt.'), true); return; }
       var drop = function () {
         var i = S.pages.indexOf(page);
         if (i < 0 || S.pages.length < 2) return;
@@ -519,6 +570,8 @@
       (G.pdhConfirm ? G.pdhConfirm(q) : Promise.resolve(G.confirm(q))).then(function (ok) { if (ok) drop(); });
     });
     tabsEl.appendChild(rm);
+    rm.disabled = pinDrop;
+    if (pinDrop) rm.title = T('Auf dieser oder einer der folgenden Seiten stehen von der Firmenvorlage gesperrte Objekte; sie bleibt.');
     tabsEl.appendChild(el('span', 'df-sep'));
   }
 
@@ -726,7 +779,7 @@
     box.appendChild(btn(T('Gestaltung kopieren'), 'ti-copy', function () {
       stash(); syncMaster();
       var src = masterOf(S.cur), m = copy(src);
-      m.key = newMasterKey(S.masters); m.from = src.key;
+      m.key = newMasterKey(S.masters); m.from = copySource(src);
       m.header.concat(m.footer).forEach(function (o) { delete o.id; if (D) { delete o.lock; } });
       S.masters.push(m); S.pm[view.page] = m.key; loadMaster(m.key); setDirty(true); build();
     }));
@@ -993,10 +1046,12 @@
     stash(); syncMaster();
     var needNote = B.needNote && !noteIn.value.trim();
     if (needNote) { say(T('Bitte einen Änderungsvermerk eintragen.'), true); noteIn.focus(); return; }
+    var reflow = S.pages.some(function (p) { return geomChanged(orig, p); });
+    if (reflow) S.pages.forEach(function (p) { withLayers(sortLikeServer(p), layerOrder(p), FIXED).forEach(function (o, i) { p[i] = o; }); });
     var body = {
       head_mode: LH ? (S.headMode === 'company' ? '' : S.headMode) : undefined, foot_mode: LH ? (S.footMode === 'company' ? '' : S.footMode) : undefined,
       all_pages: DOC && B.pageChoice ? S.allPages : undefined,
-      edited: edited, note: noteIn.value, reflow: S.pages.some(function (p) { return geomChanged(orig, p); }), margin: S.margin, header_h: S.headerH, footer_h: S.footerH, refs: DOC ? undefined : S.refs, doc_header: (B.docHeaders || []).length ? S.docHeader : undefined,
+      edited: edited, note: noteIn.value, reflow: reflow, margin: S.margin, header_h: S.headerH, footer_h: S.footerH, refs: DOC ? undefined : S.refs, doc_header: (B.docHeaders || []).length ? S.docHeader : undefined,
       pages: S.pages.map(function (p, i) { return { body: wireList(p), when: DOC && B.pageChoice ? S.when[i] || '' : undefined, master: S.pm[i] }; }), header: wireList(S.header), footer: wireList(S.footer),
       masters: S.masters.map(function (m) { return { key: m.key, from: m.from, margin: m.margin, header_h: m.headerH, footer_h: m.footerH, header: wireList(m.header), footer: wireList(m.footer) }; }),
       locks: B.lockTokens ? S.locks : undefined, base_rev: D ? B.baseRev : undefined
@@ -1009,7 +1064,7 @@
         saving = false;
         if (res.s === 200 && res.j.ok) {
           edited = res.j.edited || ''; problems = res.j.problems || [];
-          if (body.reflow) { S.pages.forEach(function (p) { sortLikeServer(p); }); }
+          body.masters.forEach(function (sent) { S.masters.forEach(function (m) { if (m.key === sent.key) delete m.from; }); }); // jetzt gespeichert
           origin(); setDirty(false); showProblems(); say(T(document.querySelector('[data-ribbon-arg="submit"]') ? 'Gespeichert – als Entwurf. Zur Prüfung: Menüband, Gruppe „Datei“.' : 'Gespeichert – als Entwurf. Zur Prüfung einreichst du auf der Seite des Dokuments.'));
           if (changes !== sent) setDirty(true);
           if (body.reflow && api) { var keep = api.selection(); build(); if (keep.length && api) api.select(keep); } else { render(); outline(); }
@@ -1020,15 +1075,6 @@
         }
       })
       .catch(function () { saving = false; saveBtn.disabled = false; say(T('Keine Verbindung zum Server.'), true); });
-  }
-  // Die Reihenfolge nach dem Speichern wie auf dem Server (Zeilen von 2 mm, links vor rechts).
-  function sortLikeServer(list) {
-    var idx = list.map(function (o, i) { return { o: o, i: i }; });
-    idx.sort(function (a, b) {
-      var ra = Math.floor(a.o.y / 2), rb = Math.floor(b.o.y / 2);
-      return ra !== rb ? ra - rb : (a.o.x !== b.o.x ? a.o.x - b.o.x : a.i - b.i);
-    });
-    idx.forEach(function (e, i) { list[i] = e.o; });
   }
   saveBtn.addEventListener('click', save);
   var submitted = false;

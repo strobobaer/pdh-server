@@ -300,7 +300,7 @@ func (h *Handler) DesignDocSave(w http.ResponseWriter, r *http.Request) {
 		}
 		edited = &t
 	}
-	if h.designBaseMoved(r.Context(), doc, in.BaseRev) {
+	if in.BaseRev != rev.BaseRev {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": tr(lang, msgBaseMoved), "conflict": true})
 		return
 	}
@@ -337,6 +337,10 @@ func (h *Handler) DesignDocSave(w http.ResponseWriter, r *http.Request) {
 			body["needNote"] = true
 		}
 		writeJSON(w, status, body)
+		return
+	}
+	if h.designBaseMoved(r.Context(), tx, doc, rev.BaseRev) { // Freigabe der Firmenvorlage während des Speicherns
+		writeJSON(w, http.StatusConflict, map[string]any{"error": tr(lang, msgBaseMoved), "conflict": true})
 		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {
@@ -458,7 +462,7 @@ func (h *Handler) DesignDocEdit(w http.ResponseWriter, r *http.Request) {
 		if !document.IsLetterhead(kind) {
 			docHeaderBoot(lang, boot, def)
 		}
-		h.designFrameBoot(r, boot, doc, def)
+		h.designFrameBoot(r, boot, doc, def, rev.BaseRev)
 		h.attachDesignEditFrame(r, &d.BaseData, page, doc, designEditKindFor(kind, ""))
 	case document.DesignPlan:
 		tmpl = "design_special"

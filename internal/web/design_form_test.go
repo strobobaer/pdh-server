@@ -266,7 +266,7 @@ func TestFormIDsStable(t *testing.T) {
 			seen[e.ID] = true
 		}
 	}
-	if formOldIDs(def)["e1_3"].Type != protocol.ElLine {
+	if formMatch(def, []string{"e1_3"})["e1_3"].Type != protocol.ElLine {
 		t.Error("die eigene Kennung gehört dem Objekt, das sie trägt")
 	}
 }

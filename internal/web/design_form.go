@@ -11,7 +11,7 @@ package web
 // „forms.fallback.form_editor“ führen alle Links wieder dorthin.
 //
 // Gleichheit: Der Designer ändert an einer Definition nur, was die Person auf der Fläche ändert. Unveränderte Objekte bekommen
-// lediglich eine Kennung (e<Seite>_<Nr>, h<Nr>, f<Nr>); Schriftgrößen werden für die Fläche von Punkt in Millimeter umgerechnet und
+// lediglich eine Kennung (aus Teil und Inhalt, formHashID); Schriftgrößen werden für die Fläche von Punkt in Millimeter umgerechnet und
 // beim Speichern zurück (mergeFormDefinition, formToKern, formFromKern; Test TestFormMergeIdentity).
 //
 // Rechte: Gestalten und Speichern verlangen das bisherige Recht der Formulare (forms.create am Dokument) UND design.edit am
@@ -19,6 +19,8 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -147,16 +149,16 @@ func fround(v float64, n int) float64 {
 	return math.Round(v*p) / p
 }
 
-// formElemID: die Kennung eines Objekts. Hat es keine, bekommt es eine feste aus Teil, Seite und Nummer (so findet das Speichern
-// das alte Objekt wieder). part: "e" Inhalt, "h" Kopf, "f" Fuß.
-func formElemID(part string, page, i int, e protocol.Element) string {
-	if e.ID != "" {
-		return e.ID
+// formHashID: Kennung eines Objekts, das keine eigene (oder eine doppelte) hat: Teil und Prüfsumme seines Inhalts. Sie hängt nicht an
+// Seite und Nummer: Die Fläche behält ihre Kennungen nach dem Speichern, auch wenn davor etwas gelöscht oder umsortiert wurde.
+// part: "e" Inhalt, "h" Kopf, "f" Fuß.
+func formHashID(part string, e protocol.Element) string {
+	raw, err := json.Marshal(e)
+	if err != nil { // Zahlen ohne JSON-Darstellung kommen in gespeicherten Definitionen nicht vor
+		raw = []byte(fmt.Sprintf("%+v", e))
 	}
-	if part == "e" {
-		return fmt.Sprintf("e%d_%d", page+1, i+1)
-	}
-	return fmt.Sprintf("%s%d", part, i+1)
+	sum := sha256.Sum256(raw)
+	return part + hex.EncodeToString(sum[:8])
 }
 
 // formToKern: ein Objekt für die Zeichenfläche (Kennung gesetzt, Schriftgröße in mm statt pt).
@@ -189,43 +191,48 @@ func formFromKern(e protocol.Element) protocol.Element {
 // kernMaster: Kopf und Fuß einer Seitengestaltung für die Zeichenfläche.
 type kernMaster struct{ header, footer []protocol.Element }
 
-// formKern: die Seiten und je Seitengestaltung (Reihenfolge wie def.Masters) Kopf und Fuß für die Zeichenfläche. Kennungen
-// bleiben im ganzen Dokument eindeutig: eigene Kennungen zählen zuerst als vergeben, damit eine feste nie eine eigene belegt.
-// Die Gestaltung der ersten Ansicht wird zuerst benannt (so heißen ihre Objekte wie bisher h1, f1 …).
+// formKern: die Seiten und je Seitengestaltung (Reihenfolge wie def.Masters) Kopf und Fuß für die Zeichenfläche. Kennungen sind im
+// ganzen Dokument eindeutig: Wer eine eigene, einmalige hat, behält sie; alle anderen bekommen eine aus ihrem Inhalt (formHashID),
+// gleiche Objekte mit Nummer (_2, _3 …).
 func formKern(def document.Definition) (pages [][]protocol.Element, masters []kernMaster) {
-	seen := map[string]bool{}
-	mark := func(els []protocol.Element) {
+	own := map[string]int{}
+	count := func(els []protocol.Element) {
 		for _, e := range els {
 			if e.ID != "" {
-				seen[e.ID] = true
+				own[e.ID]++
 			}
 		}
 	}
 	for _, m := range def.Masters {
-		mark(m.Header)
-		mark(m.Footer)
+		count(m.Header)
+		count(m.Footer)
 	}
 	for _, pg := range def.Pages {
-		mark(pg.Body)
+		count(pg.Body)
 	}
 	used := map[string]bool{}
-	for pi, pg := range def.Pages {
-		pages = append(pages, formKernListUsed("e", pi, pg.Body, seen, used))
+	list := func(part string, els []protocol.Element) []protocol.Element {
+		out := make([]protocol.Element, 0, len(els))
+		for _, e := range els {
+			id := e.ID
+			if own[id] != 1 { // keine eigene oder eine doppelte (kopierter Master des alten Editors)
+				base := formHashID(part, e)
+				id = base
+				for n := 2; own[id] > 0 || used[id]; n++ {
+					id = base + "_" + strconv.Itoa(n)
+				}
+			}
+			used[id] = true
+			out = append(out, formToKern(e, id))
+		}
+		return out
+	}
+	for _, pg := range def.Pages {
+		pages = append(pages, list("e", pg.Body))
 	}
 	masters = make([]kernMaster, len(def.Masters))
-	if len(def.Masters) == 0 {
-		return pages, masters
-	}
-	first := max(designMasterIdx(def), 0)
-	order := []int{first}
-	for i := range def.Masters {
-		if i != first {
-			order = append(order, i)
-		}
-	}
-	for _, i := range order {
-		masters[i] = kernMaster{header: formKernListUsed("h", 0, def.Masters[i].Header, seen, used),
-			footer: formKernListUsed("f", 0, def.Masters[i].Footer, seen, used)}
+	for i, m := range def.Masters {
+		masters[i] = kernMaster{header: list("h", m.Header), footer: list("f", m.Footer)}
 	}
 	return pages, masters
 }
@@ -240,56 +247,77 @@ func formBody(def document.Definition) (pages [][]protocol.Element, header, foot
 	return pages, header, footer
 }
 
-// formKernListUsed: eigene Kennungen gelten als schon vergeben, nur feste werden ausgewichen. Eine doppelte eigene Kennung
-// (kopierter Master des alten Editors) bekommt beim zweiten Mal einen Zusatz.
-func formKernListUsed(part string, page int, els []protocol.Element, seen, used map[string]bool) []protocol.Element {
-	out := make([]protocol.Element, 0, len(els))
-	for i, e := range els {
-		id := e.ID
-		if id == "" || used[id] {
-			id = formElemID(part, page, i, e)
-			for seen[id] {
-				id += "x"
-			}
-			seen[id] = true
+// formMatch ordnet den Kennungen der Anfrage die gespeicherten Objekte zu – erst genau, dann über die Prüfsumme des Inhalts. Das
+// zweite braucht es, wenn die Fläche seit dem Öffnen schon gespeichert hat: Von gleichen Objekten kann eines fehlen, eine
+// doppelte eigene Kennung kann inzwischen einmalig sein.
+func formMatch(def document.Definition, ids []string) map[string]protocol.Element {
+	pages, masters := formKern(def)
+	exact, spare := map[string]protocol.Element{}, map[string][]string{}
+	add := func(part string, kern, orig []protocol.Element) {
+		for i := range kern {
+			exact[kern[i].ID] = orig[i]
+			base := formHashID(part, orig[i])
+			spare[base] = append(spare[base], kern[i].ID)
 		}
-		used[id] = true
-		out = append(out, formToKern(e, id))
+	}
+	for pi := range pages {
+		add("e", pages[pi], def.Pages[pi].Body)
+	}
+	for i, m := range masters {
+		add("h", m.header, def.Masters[i].Header)
+		add("f", m.footer, def.Masters[i].Footer)
+	}
+	out, taken := map[string]protocol.Element{}, map[string]bool{}
+	for _, id := range ids {
+		if o, ok := exact[id]; ok && id != "" {
+			out[id], taken[id] = o, true
+		}
+	}
+	for _, id := range ids {
+		if _, ok := out[id]; ok {
+			continue
+		}
+		base, _, _ := strings.Cut(id, "_")
+		for _, k := range spare[base] {
+			if !taken[k] {
+				out[id], taken[k] = exact[k], true
+				break
+			}
+		}
 	}
 	return out
 }
 
-// formOldIDs: die Kennung jedes Objekts der Definition (für den Abgleich beim Speichern) – dieselbe Zuordnung wie beim Öffnen.
-func formOldIDs(def document.Definition) map[string]protocol.Element {
-	pages, masters := formKern(def)
-	out := map[string]protocol.Element{}
-	add := func(kern, orig []protocol.Element) {
-		for i := range kern {
-			out[kern[i].ID] = orig[i]
+// formDefIDs: die Kennungen aller Objekte einer Definition in fester Reihenfolge.
+func formDefIDs(def document.Definition) []string {
+	var out []string
+	add := func(els []protocol.Element) {
+		for _, e := range els {
+			out = append(out, e.ID)
 		}
 	}
-	for pi := range pages {
-		add(pages[pi], def.Pages[pi].Body)
+	for _, p := range def.Pages {
+		add(p.Body)
 	}
-	for i, m := range masters {
-		add(m.header, def.Masters[i].Header)
-		add(m.footer, def.Masters[i].Footer)
+	for _, m := range def.Masters {
+		add(m.Header)
+		add(m.Footer)
 	}
 	return out
 }
 
 // formSaveIn: Anfrage von POST /design/d/{id}/form-save.
 type formSaveIn struct {
-	Edited  string            `json:"edited"`
-	Note    string            `json:"note"`
-	Reflow  bool              `json:"reflow"` // Reihenfolge der Objekte nach ihrer Lage auf der Fläche (von oben nach unten, links vor rechts)
-	Margin  *float64          `json:"margin"`
-	HeaderH *float64          `json:"header_h"`
-	FooterH *float64          `json:"footer_h"`
-	Refs    map[string]string `json:"refs"`
-	Pages   []formPageIn      `json:"pages"`
-	Header []protocol.Element `json:"header"`
-	Footer []protocol.Element `json:"footer"`
+	Edited  string             `json:"edited"`
+	Note    string             `json:"note"`
+	Reflow  bool               `json:"reflow"` // Reihenfolge der Objekte nach ihrer Lage auf der Fläche (von oben nach unten, links vor rechts)
+	Margin  *float64           `json:"margin"`
+	HeaderH *float64           `json:"header_h"`
+	FooterH *float64           `json:"footer_h"`
+	Refs    map[string]string  `json:"refs"`
+	Pages   []formPageIn       `json:"pages"`
+	Header  []protocol.Element `json:"header"`
+	Footer  []protocol.Element `json:"footer"`
 	// Wahl je Dokument: "" = Firmenkopf, "own", "none"; fehlt = unverändert.
 	HeadMode *string `json:"head_mode"`
 	FootMode *string `json:"foot_mode"`
@@ -308,6 +336,33 @@ type formPageIn struct {
 	Body   []protocol.Element `json:"body"`
 	When   *string            `json:"when"`   // nur Protokolle und Scheine: „Seite nur wenn“ (fehlt = unverändert)
 	Master *string            `json:"master"` // Seitengestaltung der Seite (fehlt = unverändert)
+
+	unlocked []string // Kennungen der Objekte, deren Sperre die Anfrage ausdrücklich aufhebt ("lock": false)
+}
+
+// UnmarshalJSON merkt sich zusätzlich, wo "lock": false steht. Ein fehlendes Feld ist keine Aufhebung.
+func (p *formPageIn) UnmarshalJSON(raw []byte) error {
+	type plain formPageIn
+	var v plain
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return err
+	}
+	var marks struct {
+		Body []struct {
+			ID   string `json:"id"`
+			Lock *bool  `json:"lock"`
+		} `json:"body"`
+	}
+	if err := json.Unmarshal(raw, &marks); err != nil {
+		return err
+	}
+	for _, m := range marks.Body {
+		if m.Lock != nil && !*m.Lock {
+			v.unlocked = append(v.unlocked, m.ID)
+		}
+	}
+	*p = formPageIn(v)
+	return nil
 }
 
 // formMasterIn: eine Seitengestaltung der Anfrage. From: die Gestaltung, von der sie kopiert wurde.
@@ -382,7 +437,17 @@ func mergeFormDefinition(old document.Definition, in formSaveIn, locked map[stri
 	if len(in.Pages) < 1 || len(in.Pages) > designFormMaxPages {
 		return old, errors.New("Die Seitenzahl ist ungültig.")
 	}
-	oldEls := formOldIDs(old)
+	all := append([]formPageIn(nil), in.Pages...)
+	for _, m := range in.Masters {
+		all = append(all, formPageIn{Body: m.Header}, formPageIn{Body: m.Footer})
+	}
+	var ids []string
+	for _, pg := range all {
+		for _, e := range pg.Body {
+			ids = append(ids, e.ID)
+		}
+	}
+	oldEls := formMatch(old, ids)
 	check := func(els []protocol.Element) (string, bool) {
 		for _, e := range els {
 			if e.Input == nil {
@@ -408,10 +473,6 @@ func mergeFormDefinition(old document.Definition, in formSaveIn, locked map[stri
 		return out
 	}
 	bodies := make([][]protocol.Element, 0, len(in.Pages))
-	all := append([]formPageIn(nil), in.Pages...)
-	for _, m := range in.Masters {
-		all = append(all, formPageIn{Body: m.Header}, formPageIn{Body: m.Footer})
-	}
 	for _, pg := range all {
 		if k, ok := check(pg.Body); !ok {
 			return old, fmt.Errorf("Die Schlüsselkennung „%s“ steht schon in einer freigegebenen Revision und bleibt.", k)
@@ -560,7 +621,7 @@ func (h *Handler) DesignFormEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	h.letterheadBoot(r.Context(), boot, doc, def)
 	docHeaderBoot(lang, boot, def)
-	h.designFrameBoot(r, boot, doc, def)
+	h.designFrameBoot(r, boot, doc, def, rev.BaseRev)
 	d := designFormData{BaseData: h.baseData(r, designFormPage, "Formular gestalten", "Design"), Boot: boot, Name: doc.Name, Number: doc.Number, Rev: rev.Rev, Alt: old, Detail: "/documents/" + doc.ID, Title: tr(lang, "Formular gestalten")}
 	h.attachDesignEditFrame(r, &d.BaseData, designFormPage, doc, designEditKindFor(document.Kind(doc.Kind), ""))
 	h.render(w, "design_form", d)
@@ -597,7 +658,7 @@ func (h *Handler) DesignFormSave(w http.ResponseWriter, r *http.Request) {
 		}
 		edited = &t
 	}
-	if h.designBaseMoved(r.Context(), doc, in.BaseRev) {
+	if in.BaseRev != rev.BaseRev {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": tr(lang, msgBaseMoved), "conflict": true})
 		return
 	}
@@ -625,6 +686,10 @@ func (h *Handler) DesignFormSave(w http.ResponseWriter, r *http.Request) {
 			body["needNote"] = true
 		}
 		writeJSON(w, status, body)
+		return
+	}
+	if h.designBaseMoved(r.Context(), tx, doc, rev.BaseRev) { // Freigabe der Firmenvorlage während des Speicherns
+		writeJSON(w, http.StatusConflict, map[string]any{"error": tr(lang, msgBaseMoved), "conflict": true})
 		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {
