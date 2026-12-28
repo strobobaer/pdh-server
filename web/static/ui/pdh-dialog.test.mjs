@@ -254,16 +254,16 @@ test('Protokolle: freigegeben wird nur die Auswahl, nach der gefragt wurde', asy
 
 test('Gestalter: entfernt wird die Seite, nach der gefragt wurde', async () => {
   const code = between(read('./pdh-designer-form.js'), "var rm = btn(T('Seite entfernen')", 'tabsEl.appendChild(rm);');
-  const S = { pages: [[1], [2], [3]], ext: [1, 2, 3], when: ['', 'parts', 'notes'] };
+  const S = { pages: [[1], [2], [3]], ext: [1, 2, 3], when: ['', 'parts', 'notes'], pm: ['a', 'b', 'c'] };
   const view = { part: 'body', page: 1 };
   let click;
   const dropWhen = new Function('return ' + read('./pdh-designer-form.js').match(/function dropWhen.*\}/)[0])();
-  new Function('btn', 'T', 'S', 'view', 'G', 'stash', 'setDirty', 'build', 'say', 'tabsEl', 'dropWhen', code)(
+  new Function('btn', 'T', 'S', 'view', 'G', 'stash', 'setDirty', 'build', 'say', 'tabsEl', 'dropWhen', 'FIXED', 'useMaster', code)(
     (l, i, f) => { click = f; return {}; }, (k) => k, S, view,
-    { pdhConfirm: async () => { view.page = 2; return true; } }, () => {}, () => {}, () => {}, () => {}, { appendChild() {} }, dropWhen);
+    { pdhConfirm: async () => { view.page = 2; return true; } }, () => {}, () => {}, () => {}, () => {}, { appendChild() {} }, dropWhen, {}, () => {});
   click();
   await tick();
-  assert.deepEqual([S.pages, S.ext, S.when], [[[1], [3]], [1, 3], ['', 'notes']]);
+  assert.deepEqual([S.pages, S.ext, S.when, S.pm], [[[1], [3]], [1, 3], ['', 'notes'], ['a', 'c']]);
 });
 
 test('Abschluss-Assistent: Escape in der Rückfrage schließt den Assistenten nicht', () => {

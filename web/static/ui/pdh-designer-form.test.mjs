@@ -139,3 +139,37 @@ test('Zur Prüfung: nie mit ungespeicherten Änderungen oder während des Speich
   }
   assert.deepEqual(F.submitStep(false, false, 'd1', 2), { url: '/documents/d1/revisions/2/submit?back=design' });
 });
+
+test('unveränderte Objekte gehen wörtlich zurück, geänderte und neue in der Fassung der Fläche', () => {
+  const orig = [{ id: 'e1', type: 'text', x: 0, style: { size: 3.5278, x: 1 } }, { id: 'e2', type: 'line', x: 1 }];
+  const loaded = [{ id: 'e1', type: 'text', x: 0, style: { size: 3.53 }, name: 'Text 1', z: 0 }, { id: 'e2', type: 'line', x: 1, z: 1 }];
+  const now = [{ id: 'e2', type: 'line', x: 5, z: 0 }, { id: 'e1', type: 'text', x: 0, style: { size: 3.53 }, name: 'Text 1', z: 1 }, { id: 'n1', type: 'box', x: 2, z: 2 }];
+  const out = F.keepOriginals(orig, loaded, now);
+  assert.deepEqual(out[1], orig[0]);
+  assert.equal(out[0].x, 5);
+  assert.equal(out[2].id, 'n1');
+  assert.notEqual(out[1], orig[0], 'eine Kopie, nicht dasselbe Objekt');
+});
+
+test('gesperrte Objekte: die Fläche bekommt die Markierung, der Server nie', () => {
+  const list = [{ id: 'a' }, { id: 'b', locked: false }];
+  const marked = F.markFixed(list, { a: true });
+  assert.equal(marked[0].fixed, true);
+  assert.equal(marked[0].locked, true);
+  assert.equal(marked[1].fixed, undefined);
+  assert.equal(list[0].fixed, undefined, 'der Ausgang bleibt unverändert');
+  assert.equal(F.toWire(marked[0]).fixed, undefined);
+});
+
+test('Name einer neuen Seitengestaltung ist frei', () => {
+  assert.equal(F.newMasterKey([{ key: 'standard' }]), 'master-2');
+  assert.equal(F.newMasterKey([{ key: 'standard' }, { key: 'master-2' }]), 'master-3');
+  assert.equal(F.newMasterKey([{ key: 'master-2' }]), 'master-3');
+});
+
+test('Seite kopieren in einer Ableitung: die Kopie ist nicht gesperrt', () => {
+  const st = { pages: [[{ id: 'a', type: 'text', lock: true, locked: true, fixed: true }]], ext: [1], when: [''] };
+  const out = F.copyPage(st, 0, {}, true);
+  assert.deepEqual(out.pages[1], [{ type: 'text' }]);
+  assert.equal(F.copyPage(st, 0, {}).pages[1][0].lock, true, 'die Firmenvorlage behält ihre Sperren');
+});

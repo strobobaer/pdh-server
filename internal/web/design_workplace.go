@@ -185,6 +185,8 @@ type designPageData struct {
 	NewDoc                      *designNewDoc    // ?neu=1: „Neues Dokument“ (nur neuer Rahmen)
 	LabelSizes                  []labelSize
 	Message, Error              string // Ergebnis einer Etiketten-Aktion
+	Derive                      *designDerive  // „Ableiten“ der gewählten Firmenvorlage (neuer Rahmen)
+	Derived                     *designDerived // Stand der gewählten Ableitung (neuer Rahmen)
 	Manage                      bool   // Verwaltung in der Mitte: Karte „Alte Vorlagen übernehmen“ (Menüband, Rückkehr nach dem Übernehmen)
 }
 
@@ -297,6 +299,8 @@ func (h *Handler) DesignWorkplace(w http.ResponseWriter, r *http.Request) {
 			if d.NewFrame {
 				c.Flow = h.designFlowFor(r, doc)
 				c.Label = h.designLabelActions(r, document.Kind(doc.Kind), doc)
+				d.Derive = h.designDeriveFor(r, doc)
+				d.Derived = h.designDerivedFor(r, d.Lang, doc)
 			}
 			d.Sel = &c
 		}
@@ -488,6 +492,13 @@ func designPageActs(b *BaseData, d *designPageData, detail bool) pageActs {
 		} else if d.Sel.NewDraft {
 			doc = append(doc, ribbonItem{Key: "design-open", Label: l("Bearbeiten"), Icon: "ti-edit", Post: "/design/d/" + d.Sel.ID + "/draft", Primary: true,
 				Tip: l("Legt eine neue Revision an und öffnet sie im Designer")})
+		}
+		if d.Derive != nil {
+			doc = append(doc, ribbonItem{Key: "design-derive", Label: l("Ableiten"), Icon: "ti-git-fork", Href: "#dw-derive",
+				Tip: l("Eigene Fassung dieser Firmenvorlage für eine Abteilung oder für dich")})
+		}
+		if d.Derived != nil && d.Derived.Check {
+			doc = append(doc, ribbonItem{Key: "design-base-check", Label: l("Erneut prüfen"), Icon: "ti-refresh", Post: "/documents/" + d.Sel.ID + "/base-check?back=design"})
 		}
 		if d.Sel.Old != "" {
 			doc = append(doc, ribbonItem{Key: "design-old", Label: l("Alter Editor"), Icon: "ti-table", Href: d.Sel.Old, Tip: l("Dieses Dokument im bisherigen Editor öffnen")})

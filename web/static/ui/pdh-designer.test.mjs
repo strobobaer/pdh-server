@@ -252,3 +252,20 @@ test('Bildverweise nur gleiche Herkunft', () => {
   assert.equal(D.safeAssetURL('data:image/png;base64,AAAA'), 'data:image/png;base64,AAAA');
   assert.equal(D.safeAssetURL('data:text/html;base64,AAAA'), '');
 });
+
+test('von der Firmenvorlage gesperrt (fixed): nicht zu ändern, zu lösen oder zu löschen; Kopien sind frei', () => {
+  const m = D.createModel({ doc: { pages: [{ body: [{ id: 'a', type: 'text', x: 1, y: 1, w: 10, h: 5, fixed: true, lock: true }] }] }, page: { w: 100, h: 100, unit: 'mm' } });
+  assert.equal(m.body()[0].locked, true);
+  m.select(['a']);
+  m.update(['a'], { x: 9 });
+  m.update(['a'], { locked: false });
+  m.toggleLocked();
+  assert.equal(m.remove(['a']), 0);
+  assert.equal(m.body()[0].x, 1);
+  assert.equal(m.body()[0].locked, true);
+  m.duplicate();
+  const c = m.body()[1];
+  assert.equal(c.locked, false);
+  assert.equal(c.fixed, undefined);
+  assert.equal(c.lock, undefined);
+});

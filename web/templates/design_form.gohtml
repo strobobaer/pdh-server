@@ -25,6 +25,12 @@
     <label for="df-note">{{t "Änderungsvermerk"}}</label>
     <input id="df-note" class="form-input" maxlength="500" placeholder="{{t "Was hat sich geändert?"}}">
   </div>
+  {{with index .Boot "derived"}}<div class="df-derived" role="note">
+    <span><i class="ti ti-lock" aria-hidden="true"></i> <strong>{{t "Ableitung der Firmenvorlage"}} {{index . "base"}}.</strong>
+    {{with index . "locked"}}{{t "Gesperrt:"}} {{range $i, $l := .}}{{if $i}}, {{end}}{{$l}}{{end}}.{{end}}</span>
+    <a href="{{index . "detail"}}">{{t "Ausnahme beantragen auf der Seite des Dokuments"}}</a>
+    {{with index . "review"}}<span class="df-review"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t "Die Firmenvorlage hat sich geändert – bitte prüfen."}} {{.}}</span>{{end}}
+  </div>{{end}}
   <div id="df-tabs" class="df-tabs" role="toolbar" aria-label="{{t "Seiten, Kopf und Fuß"}}"></div>
   {{template "insert_bar" .}}
   <div id="df-tools" class="df-tools" role="toolbar" aria-label="{{t "Werkzeuge"}}"></div>
@@ -162,8 +168,6 @@
     "Bitte zuerst speichern." (t "Bitte zuerst speichern.")
     "Das Speichern ist fehlgeschlagen." (t "Das Speichern ist fehlgeschlagen.")
     "Keine Verbindung zum Server." (t "Keine Verbindung zum Server.")
-    "Eine Ableitung der Firmenvorlage bearbeitest du im bisherigen Editor." (t "Eine Ableitung der Firmenvorlage bearbeitest du im bisherigen Editor.")
-    "Dieses Formular hat mehrere Master (Kopf und Fuß); es lässt sich nur im bisherigen Editor bearbeiten." (t "Dieses Formular hat mehrere Master (Kopf und Fuß); es lässt sich nur im bisherigen Editor bearbeiten.")
     "Dir fehlt das Recht „Design: gestalten und speichern“." (t "Dir fehlt das Recht „Design: gestalten und speichern“.")
     "Es gibt keinen Entwurf. Lege auf der Seite des Dokuments eine neue Revision an." (t "Es gibt keinen Entwurf. Lege auf der Seite des Dokuments eine neue Revision an.")
     "Die Seitenzahl ist ungültig." (t "Die Seitenzahl ist ungültig.")
@@ -176,6 +180,21 @@
     "Schriftgrau (0 schwarz bis 200)" (t "Schriftgrau (0 schwarz bis 200)")
     "Nichts offen: das Dokument lässt sich zur Prüfung einreichen." (t "Nichts offen: das Dokument lässt sich zur Prüfung einreichen.")
     "Revisionen, Prüfung und Freigabe des Formulars" (t "Revisionen, Prüfung und Freigabe des Formulars")
+    "Auf dieser Seite stehen von der Firmenvorlage gesperrte Objekte; sie bleibt." (t "Auf dieser Seite stehen von der Firmenvorlage gesperrte Objekte; sie bleibt.")
+    "Kopf und Fuß sind von der Firmenvorlage gesperrt." (t "Kopf und Fuß sind von der Firmenvorlage gesperrt.")
+    "Der Bezug des Formulars kommt von der Firmenvorlage." (t "Der Bezug des Formulars kommt von der Firmenvorlage.")
+    "Seitengestaltung" (t "Seitengestaltung")
+    "Gestaltung dieser Seite" (t "Gestaltung dieser Seite")
+    "Kopf, Fuß und Ränder gehören zur Gestaltung und gelten für alle Seiten, die sie nutzen." (t "Kopf, Fuß und Ränder gehören zur Gestaltung und gelten für alle Seiten, die sie nutzen.")
+    "Gestaltung kopieren" (t "Gestaltung kopieren")
+    "Gestaltung entfernen" (t "Gestaltung entfernen")
+    "Gestaltung „{n}“ entfernen? Seiten, die sie nutzen, bekommen die erste." (t "Gestaltung „{n}“ entfernen? Seiten, die sie nutzen, bekommen die erste.")
+    "Firmenkopf übernehmen" (t "Firmenkopf übernehmen")
+    "Kopf, Fuß und Ränder dieser Gestaltung durch den Firmenkopf ersetzen?" (t "Kopf, Fuß und Ränder dieser Gestaltung durch den Firmenkopf ersetzen?")
+    "Für Ableitungen sperren" (t "Für Ableitungen sperren")
+    "Einzelne Objekte im Inhalt sperrst du, wenn du sie auf der Fläche wählst." (t "Einzelne Objekte im Inhalt sperrst du, wenn du sie auf der Fläche wählst.")
+    "Von der Firmenvorlage gesperrt: sichtbar, aber nicht zu ändern." (t "Von der Firmenvorlage gesperrt: sichtbar, aber nicht zu ändern.")
+    "In Ableitungen gesperrt" (t "In Ableitungen gesperrt")
     "Das Formular im bisherigen Editor öffnen" (t "Das Formular im bisherigen Editor öffnen")
 }}</script>
 <script src="{{uiURL "pdh-designer.js"}}"></script>
