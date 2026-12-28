@@ -122,12 +122,14 @@ func TestAttachCleanupWhatIsOrphaned(t *testing.T) {
 	if _, err := e.pool.Exec(e.ctx, `UPDATE attachments SET doc_kind = 'stocktake_x' WHERE id = $1::uuid`, keep["Protokoll der Inventur"]); err != nil {
 		delete(keep, "Protokoll der Inventur") // festgeschrieben: lässt sich nicht nachstellen
 	}
-	part := e.id(`INSERT INTO spare_parts (name, part_number, description)
-		SELECT 'AC ' || $1, 'AC-' || $1, 'Bild: /uploads/' || filepath FROM attachments WHERE id = $2::uuid RETURNING id::text`, e.sfx, keep["Datei steht im Ersatzteil"])
+	part := e.id(`INSERT INTO spare_parts (name, part_number, description, created_by)
+		SELECT 'AC ' || $1, 'AC-' || $1, 'Bild: /uploads/' || filepath, created_by FROM attachments WHERE id = $2::uuid RETURNING id::text`, e.sfx, keep["Datei steht im Ersatzteil"])
 	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM spare_parts WHERE id = $1::uuid`, part) })
-	mt := e.id(`INSERT INTO maintenance_tasks (title, scheduled_date, created_by) VALUES ($1, CURRENT_DATE, $2::uuid) RETURNING id::text`, "AC "+e.sfx, e.admin.ID)
+	infra := e.id(`INSERT INTO infrastructure (name, type) VALUES ($1, 'building'::infra_type) RETURNING id::text`, "AC "+e.sfx)
+	mt := e.id(`INSERT INTO maintenance_tasks (title, infrastructure_id, due_date, created_by) VALUES ($1, $2::uuid, now(), $3::uuid) RETURNING id::text`, "AC "+e.sfx, infra, e.admin.ID)
 	t.Cleanup(func() {
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM maintenance_tasks WHERE id = $1::uuid`, mt)
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM infrastructure WHERE id = $1::uuid`, infra)
 	})
 	e.exec(`UPDATE attachments SET protocol_task_id = $2::uuid WHERE id = $1::uuid`, keep["Protokoll eines Auftrags, den es gibt"], mt)
 	for name, id := range keep {
@@ -200,7 +202,7 @@ func TestAttachCleanupRights(t *testing.T) {
 	e.warm()
 	widget := func(u *users.User) statData {
 		t.Helper()
-		v, err := loadStatAttachCleanup(e.h, context.WithValue(e.ctx, "user", u), u.ID, WidgetInstance{}, nil)
+		v, err := loadStatAttachCleanup(e.h, adminActorCtx(sessionReq("GET", "/", u, nil), u), u.ID, WidgetInstance{}, nil)
 		e.must(err)
 		return v.(statData)
 	}

@@ -305,6 +305,13 @@ func TestFleetExportTypes(t *testing.T) {
 	press, pressName := e.asset("FT-Presse ", "pressure_device", e.hall, "")
 	alien, alienName := e.asset("FT-Fremd ", "pressure_device", "", e.dB)
 	captureFields(e.atEnv, e.car, press, alien)
+	// Druckgeräte haben von selbst keinen Zähler: Feldsatz des Fahrzeugs von Hand zuweisen
+	for _, id := range []string{press, alien} {
+		e.exec(`INSERT INTO record_field_sets (module, record_id, field_set_id) SELECT 'infrastructure', $1::uuid, field_set_id FROM field_defs WHERE id = $2::uuid`, id, e.km)
+		t.Cleanup(func() {
+			_, _ = e.pool.Exec(context.Background(), `DELETE FROM record_field_sets WHERE module = 'infrastructure' AND record_id = $1::uuid`, id)
+		})
+	}
 	e.warm()
 	for _, id := range []string{e.car, press, alien} {
 		e.reading(id, e.km, 1000, time.Now().AddDate(0, 0, -3))

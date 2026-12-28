@@ -8455,7 +8455,7 @@
   "Anhänge, deren Vorgang es nicht mehr gibt, mit Größe": "Прилози чиј запис повеќе не постои, со големина",
   "Aufgeführt sind nur Anhänge, deren Vorgang es sicher nicht mehr gibt und die nirgends sonst gebraucht werden. Vor dem Löschen prüft das PDH jeden noch einmal.": "Наведени се само прилози чиј запис сигурно повеќе не постои и кои не се користат никаде на друго место. Пред бришење PDH го проверува секој уште еднаш.",
   "Bitte mindestens einen Anhang auswählen.": "Изберете барем еден прилог.",
-  "Dabei sind nur Geräte mit einem Zählerstand oder einer Tankmenge. Nimmst du später eine Art heraus, bleiben ihre Zeilen in den vorhandenen Dateien.": "Вклучени се само уреди со состојба на бројач или количина гориво. Ако подоцна отстраниш вид, неговите редови остануваат во постојните датотеки.",
+  "Dabei sind nur Geräte mit der Messgröße Betriebsstunden, Kilometerstand oder Tankmenge. Nimmst du später eine Art heraus, bleiben ihre Zeilen in den vorhandenen Dateien.": "Вклучени се само уреди со мерна вредност работни часови, километража или количина гориво. Ако подоцна отстраниш вид, неговите редови остануваат во постојните датотеки.",
   "Danach abgebrochen:": "Потоа прекинато:",
   "Die ausgewählten Anhänge endgültig löschen? Das lässt sich nicht zurücknehmen.": "Трајно да се избришат избраните прилози? Ова не може да се врати.",
   "Diese Folie lässt sich nicht duplizieren: Sie zeigt Daten, die du nicht sehen darfst oder die es nicht mehr gibt.": "Овој слајд не може да се дуплира: прикажува податоци што не смееш да ги видиш или што повеќе не постојат.",

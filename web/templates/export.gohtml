@@ -195,7 +195,7 @@
         <div style="display:flex;gap:6px 18px;flex-wrap:wrap">
           {{range .FleetTypes}}<label style="display:flex;align-items:center;gap:8px;font-size:13px"><input type="checkbox" value="{{.Key}}"{{if .Default}} checked data-default{{end}} onchange="fleetTypesChanged()"> {{t .Label}}</label>{{end}}
         </div>
-        <p style="font-size:11px;color:var(--muted);margin:4px 0 0">{{t "Dabei sind nur Geräte mit einem Zählerstand oder einer Tankmenge. Nimmst du später eine Art heraus, bleiben ihre Zeilen in den vorhandenen Dateien."}}</p>
+        <p style="font-size:11px;color:var(--muted);margin:4px 0 0">{{t "Dabei sind nur Geräte mit der Messgröße Betriebsstunden, Kilometerstand oder Tankmenge. Nimmst du später eine Art heraus, bleiben ihre Zeilen in den vorhandenen Dateien."}}</p>
       </fieldset>
       {{template "export-file-target" (dict "K" "fuhrpark" "S" $s "Drives" $.EfficioDrives)}}
     </div>
