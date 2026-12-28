@@ -36,7 +36,7 @@ const (
 
 // esppdhLight: Ampel eines Geräts. Symbol und Text sagen dasselbe wie die Farbe.
 type esppdhLight struct {
-	Key          string // ok | out | silent | none | unknown | locked
+	Key          string // ok | out | unchecked | silent | none | unknown | locked
 	Label        string
 	Badge, Icon  string
 	Name, Value  string // Hauptwert mit Einheit ("" = keiner)
@@ -102,8 +102,8 @@ func esppdhLightOf(d esppdhDevice, t esppdh.Template, r esppdhReading, now time.
 	}
 	check := val
 	if t.Hourly {
-		if r.Hour == nil {
-			l.Hint = r.HourNote
+		if r.Hour == nil { // nie „in Ordnung“: gegen die Grenze wurde nichts geprüft
+			l.Key, l.Label, l.Badge, l.Icon, l.Hint = "unchecked", "nicht prüfbar", "b-gray", "ti-help-circle", r.HourNote
 			return l
 		}
 		check = *r.Hour

@@ -66,7 +66,7 @@ func TestESPPDHLight(t *testing.T) {
 		{"läuft", "maschine", esppdhTpl{Params: map[string]string{"threshold": "1,5"}}, false, fresh("1.5"), "ok", "läuft", false},
 		{"steht", "maschine", esppdhTpl{Params: map[string]string{"threshold": "1,5"}}, false, fresh("0.2"), "ok", "steht", false},
 		{"läuft zu hoch", "maschine", esppdhTpl{Max: f64(5), Params: map[string]string{"threshold": "1,5"}}, false, fresh("6"), "out", "außerhalb", true},
-		{"Stückzahl ohne volle Stunde", "stueckzahl", esppdhTpl{Min: f64(50)}, false, fresh("3"), "ok", "in Ordnung", false},
+		{"Stückzahl ohne volle Stunde", "stueckzahl", esppdhTpl{Min: f64(50)}, false, fresh("3"), "unchecked", "nicht prüfbar", false},
 		{"Stückzahl zu wenig", "stueckzahl", esppdhTpl{Min: f64(50)}, false, func() esppdhReading { r := fresh("3"); r.Hour = f64(20); return r }(), "out", "außerhalb", true},
 		// der Rohstand ist nach einem Neustart klein – geprüft wird die Stunde
 		{"Stückzahl nach Neustart", "stueckzahl", esppdhTpl{Min: f64(50)}, false, func() esppdhReading { r := fresh("2"); r.Hour = f64(80); return r }(), "ok", "in Toleranz", true},
