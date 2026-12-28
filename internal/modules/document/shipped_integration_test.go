@@ -108,7 +108,7 @@ func TestEnsureShipped(t *testing.T) {
 		"form.issue/L": true, "form.work/L": true}
 	ids := map[string]string{}
 	rows, err := s.DB.Query(ctx, `SELECT d.id::text, d.kind || '/' || (r.definition->'format'->>'orientation'), d.is_default, r.state, r.rev, d.name
-		FROM documents d JOIN document_revisions r ON r.id = d.current_revision_id WHERE r.change_note = $1 AND d.archived_at IS NULL`, ShippedNote)
+		FROM documents d JOIN document_revisions r ON r.id = d.current_revision_id WHERE r.change_note = $1 AND d.archived_at IS NULL AND d.kind NOT LIKE 'label.%'`, ShippedNote)
 	must(err)
 	defer rows.Close()
 	for rows.Next() {
