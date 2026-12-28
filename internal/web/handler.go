@@ -5363,7 +5363,7 @@ func (h *Handler) UserDeactivateWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := chi.URLParam(r, "id")
-	target, err := h.userByID(r.Context(), id)
+	target, locked, err := h.deactivateTarget(r.Context(), id)
 	if err != nil {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
@@ -5386,6 +5386,11 @@ func (h *Handler) UserDeactivateWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.apiAcc.forget(id)
+	if locked {
+		h.addHistory(r.Context(), "user", id, "update", "active", "gesperrt", "gesperrt",
+			"Sperre aus domainctl im PDH übernommen: domainctl kann sie nicht mehr aufheben", getUser(r).ID)
+		ncSyncSoon()
+	}
 	w.Header().Set("Content-Type", "text/html")
 	fmt.Fprintf(w, `<tr id="user-row-%s" style="opacity:.5">
 		<td colspan="5" style="color:var(--muted);font-size:12px;padding:12px">Benutzer deaktiviert</td>

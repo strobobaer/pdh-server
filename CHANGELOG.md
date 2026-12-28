@@ -17,8 +17,13 @@ im Kapitel „Versionen & Updates“ an.
 - Abgleich mit domainctl: Eine Sperre aus domainctl lässt sich auf der Verwaltungsseite mit „Sperre aufheben“ auch ohne domainctl lösen; eine Kopie wird dabei wieder Kopie.
 - Das Widget „Abgleich mit domainctl“ nennt auch die Zahl der gesperrten Konten.
 
+### Behoben
+
+- Ein von domainctl gesperrtes Konto lässt sich jetzt auch im PDH deaktivieren (Knopf „Dauerhaft sperren“ auf der Verwaltungsseite); bisher meldete das PDH „nicht gefunden“.
+
 ### Sicherheit
 
+- Eine Deaktivierung im PDH hat Vorrang vor der Sperre aus domainctl (auch beim Einsatzende einer Zeitarbeitskraft): danach hebt weder domainctl noch „Sperre aufheben“ die Sperre auf.
 - „Sperre aufheben“ braucht die Rechte „Abgleich mit domainctl einrichten“ und „Benutzer verwalten“ für alle Abteilungen; geschützte Konten entsperrt nur ein Administrator, und jedes Aufheben steht mit der Person im Verlauf.
 
 ## [0.82.463] – 2026-12-27

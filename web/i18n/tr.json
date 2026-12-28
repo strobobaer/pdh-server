@@ -8029,5 +8029,8 @@
   "geschützt: nur durch Administratoren": "korumalı: yalnızca yöneticiler",
   "Sperre aufheben? Das Konto wird wieder eine Kopie ohne Anmeldung.": "Kilit kaldırılsın mı? Hesap yeniden oturum açamayan bir kopya olur.",
   "Sperre aufheben? Das Konto kann sich danach wieder anmelden.": "Kilit kaldırılsın mı? Hesap daha sonra yeniden oturum açabilir.",
-  "%d gesperrt": "%d kilitli"
+  "%d gesperrt": "%d kilitli",
+  "Konto dauerhaft im PDH gesperrt. domainctl kann die Sperre nicht mehr aufheben.": "Hesap PDH içinde kalıcı olarak kilitlendi. domainctl artık kilidi kaldıramaz.",
+  "Dauerhaft im PDH sperren? domainctl kann die Sperre danach nicht mehr aufheben.": "PDH içinde kalıcı olarak kilitlensin mi? Sonrasında domainctl kilidi kaldıramaz.",
+  "Dauerhaft sperren": "Kalıcı olarak kilitle"
 }

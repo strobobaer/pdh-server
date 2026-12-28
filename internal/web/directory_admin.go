@@ -32,6 +32,7 @@ type directoryPerson struct {
 type directoryLocked struct {
 	ID, Name, Username, Role string
 	WasCopy, May, AdminOnly  bool
+	CanKeep                  bool // darf „Dauerhaft sperren“ (deaktivieren wie in der Benutzerverwaltung)
 }
 
 // DirectoryAdminData: Seite „Abgleich mit domainctl“.
@@ -87,6 +88,24 @@ func (h *Handler) directoryAdminData(r *http.Request) DirectoryAdminData {
 	return d
 }
 
+// deactivateTarget: das Konto zum Deaktivieren. Wie userByID, dazu die aus domainctl gesperrten (inaktiven)
+// Konten: Die Deaktivierung im PDH hat Vorrang und muss sie erreichen. locked = ein solches Konto.
+func (h *Handler) deactivateTarget(ctx context.Context, id string) (u *users.User, locked bool, err error) {
+	u, err = h.userByID(ctx, id)
+	if !errors.Is(err, pgx.ErrNoRows) || h.db == nil || !bareUUIDRe.MatchString(id) {
+		return u, false, err
+	}
+	found := &users.User{}
+	if e := h.db.QueryRow(ctx, `SELECT id::text, role::text, is_system_user FROM users WHERE id = $1::uuid AND directory_lock <> ''`, id).
+		Scan(&found.ID, &found.Role, &found.IsSystemUser); e != nil {
+		if errors.Is(e, pgx.ErrNoRows) {
+			return u, false, err
+		}
+		return nil, false, e
+	}
+	return found, true, nil
+}
+
 // directoryMayUnlock: „Benutzer verwalten“ und das Recht der Seite, beide überall, dazu der Rang wie beim
 // Freischalten. Geschützte Konten (domainctl darf sie nicht anfassen) entsperrt nur ein Administrator.
 func (h *Handler) directoryMayUnlock(r *http.Request, role string, protected bool) bool {
@@ -131,6 +150,7 @@ func (h *Handler) directoryLockedList(r *http.Request) []directoryLocked {
 		p := &list[i]
 		p.May = h.directoryMayUnlock(r, p.Role, !free[p.ID])
 		p.AdminOnly = !free[p.ID] && !h.actorIsAdmin(r)
+		p.CanKeep = h.rbac != nil && h.canManageUsers(r) && h.outranksRole(r, p.Role)
 	}
 	return list
 }
@@ -149,6 +169,7 @@ var directoryNotes = map[string]string{
 	"frei-aktiv": "Sperre aufgehoben. Das Konto ist wieder aktiv.",
 	"frei-kopie": "Sperre aufgehoben. Das Konto ist wieder eine Kopie.",
 	"nichts":     "Dieses Konto ist nicht über domainctl gesperrt. Nichts geändert.",
+	"dauerhaft":  "Konto dauerhaft im PDH gesperrt. domainctl kann die Sperre nicht mehr aufheben.",
 	"ein":        "Abgleich eingeschaltet.",
 	"aus":        "Abgleich ausgeschaltet. Die Schnittstelle antwortet nicht mehr; Verknüpfungen und Konten bleiben.",
 }

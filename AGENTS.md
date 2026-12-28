@@ -498,7 +498,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Ergänzungen bestätigt 27.12.2026): Zustand „Kopie“, Verknüpfung und Schlüssel, `/api/directory/v1`; später Ausfallwarnung
     und Reservepasswort. Nur fürs PDH zu Hause, Vorgabe aus. Paket 1–3 mit 0.82.463 gebaut (parallel zum Designer, Migration 533); offen Browserprüfung und Probe mit domainctl, danach Paket 4–5.
     Knopf „Sperre aufheben“ auf der Verwaltungsseite (Sperre aus domainctl ohne domainctl lösen) mit 0.82.464 gebaut; offen
-    Browserprüfung.
+    Browserprüfung. Dauerregel: Wer im PDH ein Konto deaktiviert, leert `directory_lock` (Vorrang vor domainctl).
 
 ### Wartet auf den Anwender
 

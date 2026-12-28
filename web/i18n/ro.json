@@ -8029,5 +8029,8 @@
   "geschützt: nur durch Administratoren": "protejat: doar administratorii",
   "Sperre aufheben? Das Konto wird wieder eine Kopie ohne Anmeldung.": "Ridicați blocarea? Contul redevine o copie fără autentificare.",
   "Sperre aufheben? Das Konto kann sich danach wieder anmelden.": "Ridicați blocarea? Apoi contul se poate autentifica din nou.",
-  "%d gesperrt": "%d blocate"
+  "%d gesperrt": "%d blocate",
+  "Konto dauerhaft im PDH gesperrt. domainctl kann die Sperre nicht mehr aufheben.": "Cont blocat permanent în PDH. domainctl nu mai poate ridica blocarea.",
+  "Dauerhaft im PDH sperren? domainctl kann die Sperre danach nicht mehr aufheben.": "Blocați permanent în PDH? Apoi domainctl nu mai poate ridica blocarea.",
+  "Dauerhaft sperren": "Blochează permanent"
 }

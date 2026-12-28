@@ -8029,5 +8029,8 @@
   "geschützt: nur durch Administratoren": "заштитено: само администратори",
   "Sperre aufheben? Das Konto wird wieder eine Kopie ohne Anmeldung.": "Да се укине блокадата? Сметката повторно станува копија без најавување.",
   "Sperre aufheben? Das Konto kann sich danach wieder anmelden.": "Да се укине блокадата? Потоа сметката може повторно да се најави.",
-  "%d gesperrt": "%d блокирани"
+  "%d gesperrt": "%d блокирани",
+  "Konto dauerhaft im PDH gesperrt. domainctl kann die Sperre nicht mehr aufheben.": "Сметката е трајно блокирана во PDH. domainctl повеќе не може да ја укине блокадата.",
+  "Dauerhaft im PDH sperren? domainctl kann die Sperre danach nicht mehr aufheben.": "Трајно да се блокира во PDH? Потоа domainctl повеќе не може да ја укине блокадата.",
+  "Dauerhaft sperren": "Трајно блокирај"
 }

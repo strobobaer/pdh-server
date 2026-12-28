@@ -164,7 +164,7 @@ func (h *Handler) apiUserDeactivate(r *http.Request, id string) (users.Role, fun
 	if !bareUUIDRe.MatchString(id) {
 		return "", nil, http.StatusNotFound, "benutzer nicht gefunden"
 	}
-	target, err := h.userByID(r.Context(), id)
+	target, _, err := h.deactivateTarget(r.Context(), id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil, http.StatusNotFound, "benutzer nicht gefunden"
 	}

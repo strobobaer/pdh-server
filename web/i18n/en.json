@@ -8029,5 +8029,8 @@
   "geschützt: nur durch Administratoren": "protected: administrators only",
   "Sperre aufheben? Das Konto wird wieder eine Kopie ohne Anmeldung.": "Lift the lock? The account becomes a copy without sign-in again.",
   "Sperre aufheben? Das Konto kann sich danach wieder anmelden.": "Lift the lock? The account can then sign in again.",
-  "%d gesperrt": "%d locked"
+  "%d gesperrt": "%d locked",
+  "Konto dauerhaft im PDH gesperrt. domainctl kann die Sperre nicht mehr aufheben.": "Account permanently locked in PDH. domainctl can no longer lift the lock.",
+  "Dauerhaft im PDH sperren? domainctl kann die Sperre danach nicht mehr aufheben.": "Lock permanently in PDH? domainctl can then no longer lift the lock.",
+  "Dauerhaft sperren": "Lock permanently"
 }

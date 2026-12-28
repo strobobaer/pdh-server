@@ -9,8 +9,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"pdh/internal/core/users"
+	"pdh/pkg/middleware"
 )
 
 func TestDirectoryUnlockButton(t *testing.T) {
@@ -155,6 +157,118 @@ func TestDirectoryUnlockButton(t *testing.T) {
 		}
 		if got := e.row(id); !strings.Contains(got, "|t|f||") {
 			t.Errorf("%s nach Aufheben: %s", name, got)
+		}
+	}
+}
+
+// Eine Deaktivierung im PDH hat Vorrang vor der Sperre aus domainctl: danach heben weder die Schnittstelle noch
+// der Knopf etwas auf, auch nicht bei einer früheren Kopie.
+func TestDirectoryPDHDeactivationWins(t *testing.T) {
+	e := newDirEnv(t)
+	e.inRepoRoot()
+	e.exec(`INSERT INTO roles (key, label, level) VALUES ($1, $1, 90)`, e.role)
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `UPDATE users SET role = 'viewer' WHERE role = $1`, e.role)
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM roles WHERE key = $1`, e.role)
+	})
+	boss := e.member("dirdb", e.role)
+	e.grant(boss, "system.manage_users", "", true)
+	e.grant(boss, permDirectorySync, "", true)
+	e.warm()
+	api, root, _ := newAPIV1(e.pool, e.h.rbac)
+	t.Cleanup(func() { middleware.SetAccountCheck(nil) })
+
+	webOff := func(id string) *httptest.ResponseRecorder {
+		return e.serve("/users/{id}/deactivate-web", e.h.UserDeactivateWeb, e.req("DELETE", "/users/"+id+"/deactivate-web", boss, nil))
+	}
+	apiOff := func(id string) *httptest.ResponseRecorder {
+		tok, err := api.users.IssueToken(&users.User{ID: boss, Role: users.Role(e.role)}, time.Hour, nil)
+		e.must(err)
+		r := httptest.NewRequest("DELETE", "/api/v1/users/"+id, nil)
+		r.Header.Set("Authorization", "Bearer "+tok)
+		w := httptest.NewRecorder()
+		root.ServeHTTP(w, r)
+		return w
+	}
+	n := 0
+	for way, off := range map[string]func(string) *httptest.ResponseRecorder{"Oberfläche": webOff, "Schnittstelle": apiOff} {
+		for _, kind := range []string{"aktiv", "kopie"} {
+			n++
+			var id, stand string
+			if kind == "aktiv" {
+				id = e.member("dirdw"+string(rune('a'+n)), "viewer")
+				stand = e.link(id)
+			} else {
+				cp, _ := e.newCopy("dirdc" + string(rune('a'+n)))
+				id, stand = cp["id"].(string), cp["stand"].(string)
+			}
+			if code, out := e.call("PATCH", "/benutzer/"+id, `{"gesperrt":true}`, stand); code != 200 {
+				t.Fatalf("%s %s sperren: %d %v", way, kind, code, out)
+			}
+			// die Liste bietet das dauerhafte Sperren an
+			page := e.serve("/admin/domainctl", e.h.DirectoryAdminPage, e.req("GET", "/admin/domainctl", boss, nil)).Body.String()
+			if !strings.Contains(page, `data-directory-keep="`+id+`"`) {
+				t.Errorf("%s %s: Knopf „Dauerhaft sperren“ fehlt", way, kind)
+			}
+			if w := off(id); w.Code != http.StatusOK {
+				t.Errorf("%s %s deaktivieren: %d %s", way, kind, w.Code, w.Body.String())
+			}
+			if got := e.row(id); !strings.Contains(got, "|f|f||") {
+				t.Errorf("%s %s: %s", way, kind, got)
+			}
+			if code, out := e.call("PATCH", "/benutzer/"+id, `{"gesperrt":false}`, e.brief(id)["stand"].(string)); code != http.StatusForbidden {
+				t.Errorf("%s %s: domainctl hebt auf: %d %v", way, kind, code, out)
+			}
+			e.serve("/users/{id}/sperre-aufheben", e.h.DirectoryUnlockWeb, e.req("POST", "/users/"+id+"/sperre-aufheben", boss, nil))
+			if got := e.row(id); !strings.Contains(got, "|f|f||") {
+				t.Errorf("%s %s nach dem Knopf: %s", way, kind, got)
+			}
+		}
+	}
+	// sonst bleibt es dabei: ein nicht gesperrtes inaktives Konto ist „nicht gefunden“
+	gone := e.member("dirdg", "viewer")
+	e.exec(`UPDATE users SET active = false WHERE id = $1::uuid`, gone)
+	if w := webOff(gone); w.Code != http.StatusNotFound {
+		t.Errorf("inaktiv: %d", w.Code)
+	}
+	// Einsatzende einer (inzwischen) Zeitarbeitskraft ist auch eine Deaktivierung im PDH
+	ext := e.member("dirdx", "viewer")
+	if code, _ := e.call("PATCH", "/benutzer/"+ext, `{"gesperrt":true}`, e.link(ext)); code != 200 {
+		t.Fatal(code)
+	}
+	e.exec(`UPDATE users SET is_external = true, agency_name = 'Firma', valid_until = CURRENT_DATE - 3 WHERE id = $1::uuid`, ext)
+	_, err := e.h.externalExpireRun(e.ctx)
+	e.must(err)
+	if got := e.row(ext); !strings.Contains(got, "|f|f||") {
+		t.Errorf("Einsatzende: %s", got)
+	}
+}
+
+// Die Regel in gateRules greift schon vor dem Handler.
+func TestDirectoryUnlockGate(t *testing.T) {
+	e := newDirEnv(t)
+	e.exec(`INSERT INTO roles (key, label, level) VALUES ($1, $1, 90)`, e.role)
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `UPDATE users SET role = 'viewer' WHERE role = $1`, e.role)
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM roles WHERE key = $1`, e.role)
+	})
+	with := e.member("dirga", e.role)
+	e.grant(with, "system.manage_users", "", true)
+	without := e.member("dirgb", e.role)
+	e.grant(without, permDirectorySync, "", true)
+	e.warm()
+	gate := e.h.PermissionGateMiddleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) }))
+	for uid, want := range map[string]int{with: http.StatusTeapot, without: http.StatusForbidden} {
+		u, err := e.h.users.GetByID(e.ctx, uid)
+		e.must(err)
+		tok, err := e.h.users.IssueToken(u, time.Hour, nil)
+		e.must(err)
+		r := httptest.NewRequest("POST", "/users/"+with+"/sperre-aufheben", nil)
+		r.AddCookie(&http.Cookie{Name: "pdh_token", Value: tok})
+		w := httptest.NewRecorder()
+		gate.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Errorf("Gate: %d, erwartet %d", w.Code, want)
 		}
 	}
 }
