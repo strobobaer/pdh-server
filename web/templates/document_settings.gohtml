@@ -13,7 +13,7 @@
   <form method="POST" action="/documents/settings">
     <label>{{t "Muster der Dokumentnummer"}}<input type="text" name="muster" class="form-input" value="{{.Pattern}}" maxlength="40" required></label>
     <p class="muted">{{t "Beispiel"}}: {{.Example}}</p>
-    <input type="hidden" name="four_eyes_form" value="1">
+    <input type="hidden" name="four_eyes_form" value="{{if .FourEyes}}an{{else}}aus{{end}}">
     <label class="check"><input type="checkbox" name="four_eyes" value="1"{{if .FourEyes}} checked{{end}}> {{t "Vier-Augen-Prinzip bei der Freigabe von Formularen"}}</label>
     <p class="muted">{{t "Eingeschaltet gibt bei Firmendokumenten und Archivarten eine zweite Person frei, solange es eine mit dem Recht gibt. Ausgeschaltet darf jeder mit dem Freigaberecht auch die eigene Revision freigeben; das wird als Selbstfreigabe vermerkt und den Formular-Administratoren gemeldet."}}{{if .FourEyesLast}} {{t "Zuletzt geändert:"}} {{.FourEyesLast}}{{end}}</p>
     <label class="check"><input type="checkbox" name="rueckfall" value="1"{{if .Fallback}} checked{{end}}> {{t "Protokolle mit der mitgelieferten Vorlage erzeugen (Rückfall)"}}</label>

@@ -273,13 +273,13 @@ func TestFormsReleaseSettingSave(t *testing.T) {
 	if post(admin, url.Values{}) != http.StatusOK || !e.h.formsFourEyes(e.ctx) || log() != 0 {
 		t.Error("ein Formular ohne den Schalter hat ihn geändert")
 	}
-	if c := post(author, url.Values{"four_eyes_form": {"1"}}); c != http.StatusForbidden || !e.h.formsFourEyes(e.ctx) {
+	if c := post(author, url.Values{"four_eyes_form": {"an"}}); c != http.StatusForbidden || !e.h.formsFourEyes(e.ctx) {
 		t.Errorf("ohne Formular-Administrator: %d", c)
 	}
-	if post(admin, url.Values{"four_eyes_form": {"1"}}) != http.StatusOK || e.h.formsFourEyes(e.ctx) || log() != 1 {
+	if post(admin, url.Values{"four_eyes_form": {"an"}}) != http.StatusOK || e.h.formsFourEyes(e.ctx) || log() != 1 {
 		t.Errorf("ausschalten: an %v, Verlauf %d", e.h.formsFourEyes(e.ctx), log())
 	}
-	if post(admin, url.Values{"four_eyes_form": {"1"}}) != http.StatusOK || log() != 1 {
+	if post(admin, url.Values{"four_eyes_form": {"an"}}) != http.StatusOK || log() != 1 {
 		t.Error("unverändert gespeichert, aber vermerkt")
 	}
 	if post(admin, url.Values{}) != http.StatusOK || e.h.formsFourEyes(e.ctx) {
@@ -289,8 +289,12 @@ func TestFormsReleaseSettingSave(t *testing.T) {
 	if strings.Contains(body, `name="four_eyes" value="1" checked`) || !strings.Contains(body, "Zuletzt geändert:") {
 		t.Error("Seite zeigt den Stand oder die letzte Änderung nicht")
 	}
-	if post(admin, url.Values{"four_eyes_form": {"1"}, "four_eyes": {"1"}}) != http.StatusOK || !e.h.formsFourEyes(e.ctx) || log() != 2 {
+	if post(admin, url.Values{"four_eyes_form": {"aus"}, "four_eyes": {"1"}}) != http.StatusOK || !e.h.formsFourEyes(e.ctx) || log() != 2 {
 		t.Error("einschalten")
+	}
+	// Seite noch mit „aus“ geladen, nur etwas anderes gespeichert: das Einschalten bleibt
+	if post(admin, url.Values{"four_eyes_form": {"aus"}}) != http.StatusOK || !e.h.formsFourEyes(e.ctx) || log() != 2 {
+		t.Error("eine veraltete Seite hat das Vier-Augen-Prinzip ausgeschaltet")
 	}
 }
 
