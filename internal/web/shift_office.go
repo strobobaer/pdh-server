@@ -17,10 +17,12 @@ func (c sfColor) hex() string { return fmt.Sprintf("%02X%02X%02X", c.r, c.g, c.b
 
 func shiftOfficeDoc(d *shiftPDFDoc, tpl shiftDocTemplate) *office.Doc {
 	lang := d.Lang
-	doc := &office.Doc{Title: tr(lang, "Schichtplan"), Landscape: true, A3: d.A3, Margin: sfMargin}
+	doc := &office.Doc{Title: tr(lang, "Schichtplan"), Landscape: !d.Portrait, A3: d.A3, Margin: sfMargin}
 	pageW, label := 297.0, sfLabelA4
 	if d.A3 {
 		pageW, label = 420, sfLabelA3
+	} else if d.Portrait {
+		pageW, label = 210, sfLabelA4P
 	}
 	width := pageW - 2*sfMargin
 	title := tr(lang, "Schichtplan")
