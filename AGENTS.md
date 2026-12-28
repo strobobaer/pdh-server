@@ -497,6 +497,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 21. **Schnittstelle zu domainctl** (Entwurf `2026-12-27-domainctl-schnittstelle-design.md`, vom Anwender übergeben und samt zwei
     Ergänzungen bestätigt 27.12.2026): Zustand „Kopie“, Verknüpfung und Schlüssel, `/api/directory/v1`; später Ausfallwarnung
     und Reservepasswort. Nur fürs PDH zu Hause, Vorgabe aus. Paket 1–3 mit 0.82.463 gebaut (parallel zum Designer, Migration 533); offen Browserprüfung und Probe mit domainctl, danach Paket 4–5.
+    **Auftrag (Anwender 28.12.):** domainctl-Issue 28: Kopplung samt Paket 4 als 0.82.467, Bau nach 0.82.464 und 0.82.466 auf `main`;
+    danach als eigener Commit `gofmt -w .` (die Prüfung auf GitHub bricht daran ab), erst wenn kein anderer Zweig offen ist.
     **Eingereiht (Anwender 27.12.):** kleines Paket Knopf „Sperre aufheben“ für Administratoren auf der Verwaltungsseite, damit
     eine Sperre aus domainctl auch ohne domainctl gelöst werden kann (heute hebt sie nur domainctl auf).
 
