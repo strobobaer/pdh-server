@@ -66,12 +66,19 @@ type dirProbeResult struct {
 	Main, Domain bool
 }
 
+// directoryOutbound: Die Adressen meldet die Gegenstelle – deshalb nur eigenes Netz, nie dieser Rechner, link-local
+// oder Metadaten (outbound_guard.go). Variable nur für Tests.
+var directoryOutbound = outboundPolicy{AllowPrivate: true}
+
 // directoryProbe fragt ein Gerät. Der Schlüssel geht erst hinaus, wenn das Zertifikat das gemeldete ist.
 func directoryProbe(ctx context.Context, d dirDevice, key string) dirProbeResult {
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	var other atomic.Bool
-	tr := &http.Transport{DisableKeepAlives: true, TLSClientConfig: &tls.Config{
+	client := newOutboundClient(directoryOutbound, 8*time.Second, 0, true)
+	tr := client.Transport.(*http.Transport)
+	tr.Proxy, tr.DisableKeepAlives = nil, true // Geräte im eigenen Netz, nie über einen Proxy
+	tr.TLSClientConfig = &tls.Config{
 		InsecureSkipVerify: true, MinVersion: tls.VersionTLS12, //nolint:gosec // statt der Kette zählt der gemeldete Fingerabdruck
 		VerifyConnection: func(cs tls.ConnectionState) error {
 			if len(cs.PeerCertificates) == 0 || subtle.ConstantTimeCompare([]byte(sha256Hex(cs.PeerCertificates[0].Raw)), []byte(d.Abdruck)) != 1 {
@@ -80,9 +87,8 @@ func directoryProbe(ctx context.Context, d dirDevice, key string) dirProbeResult
 			}
 			return nil
 		},
-	}}
+	}
 	defer tr.CloseIdleConnections()
-	client := &http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.Adresse, nil)
 	if err != nil {
 		return dirProbeResult{State: dirGone}

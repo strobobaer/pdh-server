@@ -79,3 +79,4 @@ view_scope.go	kein Vorgang	Teil der zentralen Sichtregel: baut die Ansichtsrecht
 chamber.go	kein Vorgang	liest zum Bauteil nur Kennung und Nummer des nOK-Tickets; die Seiten nehmen beides ohne tickets.view am Ticket weg (chamberTicketSight, hasPermRec samt Bau-Sperre), das Widget zeigt sie nicht
 nok_component.go	kein Vorgang	sperrt Ticketzeilen und sucht die Kennung des erledigten nOK-Tickets zum Vermerk am Bauteil; gibt keinen Titel und keinen Inhalt aus, Bestätigen verlangt das Recht an der Anlage (mayReportNOK)
 construction_assign.go	kein Vorgang	Zuweisen an Anlagen im Bau: liest beim geplanten Wartungstermin nur die Kennungen von Anlage und eingeteilter Person für die Mitgliedsprüfung – keinen Titel, keinen Inhalt
+directory_alive.go	kein Vorgang	sucht nur die Kennung des offenen eigenen Ausfall-Tickets (Vermerk statt zweitem Ticket); das Ticket selbst öffnet /tickets/{id} mit seiner Sicht

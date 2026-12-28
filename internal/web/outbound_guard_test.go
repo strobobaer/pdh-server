@@ -233,6 +233,7 @@ var outboundCallSites = map[string]string{
 	"internal/web/core_settings.go":                  "feste Ziele (GitHub) und Update-Agent auf 127.0.0.1",
 	"internal/web/dashboard_areas.go":                "nur ein Platzhalter-Request ohne Netz",
 	"internal/web/datanet_tsapi.go":                  "Tailscale-Schnittstelle (fester Host api.tailscale.com)",
+	"internal/web/directory_alive.go":                "Geräte von domainctl: nutzt newOutboundClient (gemeinsamer Schutz), dazu Fingerabdruck des Zertifikats",
 	"internal/web/drives.go":                         "Update-Agent auf 127.0.0.1",
 	"internal/web/env_takeover.go":                   "feste Dienste (Microsoft, DeepL) und Nextcloud vom Administrator",
 	"internal/web/esppdh_update.go":                  "fester Host (PyPI)",

@@ -151,6 +151,13 @@ func TestDirectoryProbe(t *testing.T) {
 	}))
 	defer s.Close()
 	d := dirDevice{Name: "geraet-a", Adresse: s.URL + "/pdh/lebt", Abdruck: certPrint(s)}
+	// Vorgabe: dieser Rechner ist kein erlaubtes Ziel, es geht keine Anfrage hinaus
+	if p := directoryProbe(context.Background(), d, "dclb_x"); p.State != dirGone || asked != 0 {
+		t.Fatalf("Loopback erlaubt: %+v, %d Anfragen", p, asked)
+	}
+	old := directoryOutbound
+	directoryOutbound.allowLoopback = true
+	defer func() { directoryOutbound = old }()
 	p := directoryProbe(context.Background(), d, "dclb_x")
 	if p.State != dirOK || !p.Main || !p.Domain {
 		t.Fatalf("lebt: %+v", p)

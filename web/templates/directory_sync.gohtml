@@ -17,7 +17,7 @@
   <h1><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Abgleich mit domainctl"}}</h1>
   <p class="ds-note">{{t "Darüber liest und pflegt domainctl Benutzer im PDH. Geschützte Konten (Administratoren und alle mit Verwaltungsrechten) ändert domainctl nie. Die Schnittstelle antwortet nur im eigenen Netz und über Tailscale, nie aus dem Internet oder über den Cloudflare-Tunnel."}}</p>
   {{if .Msg}}<div class="card" role="status"><p class="ds-note">{{t .Msg}}</p></div>{{end}}
-  {{if .Err}}<div class="card" role="alert"><p class="ds-note ds-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t .Err}}</p></div>{{end}}
+  {{if .Err}}<div class="card" role="alert"><p class="ds-note ds-warn"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t .Err}}</p></div>{{end}}
   {{if .Mirror}}<div class="card" role="status"><p class="ds-note"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Dieser Server ist gerade der Spiegel: nur zum Lesen."}}</p></div>{{end}}
   {{if .NewKey}}<section class="card" role="status">
     <h2>{{t "Neuer Schlüssel"}}</h2>
@@ -28,8 +28,8 @@
     <h2>{{t "Kopplung"}}</h2>
     {{if .Coupled}}
     <p class="ds-note"><i class="ti ti-link" aria-hidden="true"></i> {{t "Gekoppelt seit"}} {{.CoupledAt}}{{if .Device}} · {{t "Gerät"}} {{.Device}}{{end}} · {{t "letztes Lebenszeichen"}} {{.LastAlive}}</p>
-    {{if .Silent}}<p class="ds-note ds-warn" role="status"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t "Kein Lebenszeichen seit"}} {{.Silent}}. {{t "Nach 5 Tagen endet die Kopplung von selbst."}}{{if .TicketID}} <a href="/tickets/{{.TicketID}}">{{t "Ticket öffnen"}}</a>{{end}}</p>{{end}}
-    {{if .MainMissing}}<p class="ds-note ds-warn" role="status"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t "Das Hauptgerät antwortet nicht, ein anderes Gerät schon."}}</p>{{end}}
+    {{if .Silent}}<p class="ds-note ds-warn" role="status"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Kein Lebenszeichen seit"}} {{.Silent}}. {{t "Nach 5 Tagen endet die Kopplung von selbst."}}{{if .TicketID}} <a href="/tickets/{{.TicketID}}">{{t "Ticket öffnen"}}</a>{{end}}</p>{{end}}
+    {{if .MainMissing}}<p class="ds-note ds-warn" role="status"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Das Hauptgerät antwortet nicht, ein anderes Gerät schon."}}</p>{{end}}
     {{if .Devices}}<ul class="ds-list">{{range .Devices}}<li class="ds-row"><span><i class="ti {{if .OK}}ti-circle-check{{else}}ti-circle-off{{end}}" aria-hidden="true"></i> {{.Name}}{{if .Main}} · {{t "Hauptgerät"}}{{end}}</span><span class="ds-note">{{t .State}}{{if .DomainBad}} · {{t "Domäne läuft nicht"}}{{end}} · {{t "zuletzt"}} {{.LastOK}}</span></li>{{end}}</ul>{{else}}<p class="ds-note">{{t "domainctl hat noch keine Geräte gemeldet."}}</p>{{end}}
     {{if .WantRest}}<p class="ds-note ds-warn" role="status"><i class="ti ti-unlink" aria-hidden="true"></i> {{t "domainctl möchte die Kopplung lösen."}} {{t "Noch"}} <b data-rest="{{.WantRest}}">{{.WantRest}}</b> s</p>{{end}}
     {{if .ReleaseRest}}<p class="ds-note" role="status">{{t "Lösen im PDH bestätigt. Jetzt auch in domainctl bestätigen."}} {{t "Noch"}} <b data-rest="{{.ReleaseRest}}">{{.ReleaseRest}}</b> s</p>{{end}}
