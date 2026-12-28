@@ -109,9 +109,11 @@ func (o Overlay) Empty() bool {
 	return o.Format == nil && o.Outputs == nil && o.Header == nil && len(o.Masters) == 0 && o.HeadMode == nil && o.FootMode == nil && len(o.Pages) == 0 && o.AllPages == nil
 }
 
-// sameElem: gleiches Objekt, ohne das Merkmal „gesperrt“ zu vergleichen.
+// sameElem: gleiches Objekt, ohne das Merkmal „gesperrt“ und ohne die Kennung zu vergleichen (der Designer vergibt sie beim
+// Speichern an freie Objekte; gedruckt ändert sie nichts).
 func sameElem(a, b protocol.Element) bool {
 	a.Lock, b.Lock = false, false
+	a.ID, b.ID = "", ""
 	return sameJSON(a, b)
 }
 

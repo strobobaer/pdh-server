@@ -5,7 +5,6 @@ package web
 // den Firmenkopf konnte man so im Designer gar nicht bearbeiten.
 
 import (
-	"context"
 	"net/http"
 	"strings"
 
@@ -14,8 +13,8 @@ import (
 	"pdh/internal/modules/document"
 )
 
-// designDraftPossible: freigegebene Vorlage ohne offene Revision, die die Zeichenfläche verlustfrei kennt und die die
-// Person ändern darf. Etiketten und Folien haben eigene Speicherwege.
+// designDraftPossible: freigegebene Vorlage ohne offene Revision, die die Zeichenfläche gestaltet und die die Person
+// ändern darf. Etiketten und Folien haben eigene Speicherwege.
 func (h *Handler) designDraftPossible(r *http.Request, doc *document.Document) bool {
 	kind := document.Kind(doc.Kind)
 	fill := document.IsFill(kind)
@@ -31,20 +30,7 @@ func (h *Handler) designDraftPossible(r *http.Request, doc *document.Document) b
 	if fill && h.formEditorLegacy(r.Context()) || !fill && h.docEditorLegacyFor(r.Context(), doc.Kind) {
 		return false
 	}
-	rev, err := h.docStore().Revision(r.Context(), h.db, doc.ID, doc.CurrentRev)
-	if err != nil {
-		componentLog("design").Error().Err(err).Str("dokument", doc.ID).Msg("freigegebene revision laden")
-		return false
-	}
-	return h.designDefOK(r.Context(), h.db, doc, rev.Def)
-}
-
-// designDefOK: kennt die Zeichenfläche diese Fassung verlustfrei?
-func (h *Handler) designDefOK(ctx context.Context, q document.Q, doc *document.Document, def document.Definition) bool {
-	if document.IsFill(document.Kind(doc.Kind)) {
-		return formDesignable(doc, def) == ""
-	}
-	return h.docDesignableFor(ctx, q, doc, def) == ""
+	return true
 }
 
 // DesignDraftNew: POST /design/d/{id}/draft – Entwurf anlegen (oder den vorhandenen nehmen) und zur Zeichenfläche.
@@ -88,15 +74,10 @@ func (h *Handler) DesignDraftNew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context()) //nolint:errcheck // nach Commit wirkungslos
-	rev, err := h.docStore().NewRevision(r.Context(), tx, doc.ID, tr(lang, "Im Designer bearbeitet"), docActor(r))
+	_, err = h.docStore().NewRevision(r.Context(), tx, doc.ID, tr(lang, "Im Designer bearbeitet"), docActor(r))
 	if err != nil {
 		tx.Rollback(r.Context()) //nolint:errcheck // vor dem erneuten Lesen
 		fail(err)
-		return
-	}
-	// Inzwischen kann eine andere Fassung freigegeben worden sein: geprüft wird die wirklich kopierte, noch in der Transaktion.
-	if !h.designDefOK(r.Context(), tx, doc, rev.Def) {
-		http.Error(w, tr(lang, "Diese Vorlage lässt sich gerade nicht im Designer bearbeiten."), http.StatusConflict)
 		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {

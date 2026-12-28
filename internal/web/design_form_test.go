@@ -207,7 +207,7 @@ func TestFormMergeReflowAndPages(t *testing.T) {
 	}
 }
 
-func TestFormProblemsAndDesignable(t *testing.T) {
+func TestFormProblems(t *testing.T) {
 	def := formSampleDef()
 	def.Pages[0].Body[2].Input.Label = ""
 	def.Pages[0].Body[2].ID = "e1_3"
@@ -220,24 +220,6 @@ func TestFormProblemsAndDesignable(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("fehlende Beschriftung nicht dem Objekt zugeordnet: %+v", ps)
-	}
-	doc := &document.Document{Kind: string(document.KindFormFill)}
-	if formDesignable(doc, formSampleDef()) != "" {
-		t.Error("ein Formular mit einem Master ist bearbeitbar")
-	}
-	doc.BaseID = "x"
-	if formDesignable(doc, formSampleDef()) == "" {
-		t.Error("eine Ableitung bearbeitet der alte Editor")
-	}
-	doc.BaseID = ""
-	d2 := formSampleDef()
-	d2.Masters = append(d2.Masters, document.Master{Key: "zweit"})
-	if formDesignable(doc, d2) != "" {
-		t.Error("ein zweiter, von keiner Seite genutzter Master stört nicht")
-	}
-	d2.Pages = append(append([]document.Page(nil), d2.Pages...), document.Page{Master: "zweit", Body: []protocol.Element{}})
-	if formDesignable(doc, d2) == "" {
-		t.Error("Seiten mit verschiedenen Mastern bearbeitet der alte Editor")
 	}
 }
 
@@ -284,7 +266,7 @@ func TestFormIDsStable(t *testing.T) {
 			seen[e.ID] = true
 		}
 	}
-	if formOldIDs(def)["e1_3"].Type != protocol.ElLine {
+	if formMatch(def, []string{"e1_3"})["e1_3"].Type != protocol.ElLine {
 		t.Error("die eigene Kennung gehört dem Objekt, das sie trägt")
 	}
 }
