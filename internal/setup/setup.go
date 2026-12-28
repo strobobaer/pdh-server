@@ -27,6 +27,7 @@ import (
 	"os"
 	"path/filepath"
 	"pdh/internal/core/users"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -63,6 +64,7 @@ type wizard struct {
 	lockedAt time.Time
 	pool     *pgxpool.Pool
 	dbWait   string // Hintergrund-Pruefung der konfigurierten Datenbank
+	opened   bool   // jemand hat die Einrichtungsseite geoeffnet (seit dem Start)
 }
 
 // Run blockiert, bis die Einrichtung abgeschlossen ist.
@@ -79,9 +81,9 @@ func Run(ctx context.Context, o Options) error {
 	if err != nil {
 		return fmt.Errorf("einrichtungsassistent: %w", err)
 	}
-	w := &wizard{opts: o, code: newCode(), tmpl: tmpl, done: make(chan struct{}), pool: o.Pool}
+	w := &wizard{opts: o, tmpl: tmpl, done: make(chan struct{}), pool: o.Pool}
 	w.codeFile = "setup-code.txt"
-	_ = os.WriteFile(w.codeFile, []byte(w.code+"\n"), 0o600)
+	w.code = codeFor(w.codeFile)
 	defer os.Remove(w.codeFile)
 
 	mux := http.NewServeMux()
@@ -92,13 +94,7 @@ func Run(ctx context.Context, o Options) error {
 		mux.Handle("/favicon.ico", http.FileServer(http.FS(icons)))
 		mux.Handle("/favicon.svg", http.FileServer(http.FS(icons)))
 	}
-	mux.HandleFunc("/health", func(rw http.ResponseWriter, r *http.Request) {
-		rw.WriteHeader(http.StatusServiceUnavailable)
-		w.mu.Lock()
-		need := w.pool == nil
-		w.mu.Unlock()
-		fmt.Fprintf(rw, `{"status":"setup","needdb":%t}`, need)
-	})
+	mux.HandleFunc("/health", w.health)
 	mux.HandleFunc("/", func(rw http.ResponseWriter, r *http.Request) {
 		http.Redirect(rw, r, "/setup", http.StatusSeeOther)
 	})
@@ -152,8 +148,43 @@ func securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
+// health antwortet waehrend der Einrichtung absichtlich mit 503: Update-Agent und
+// Verbund duerfen diesen Zustand nicht fuer einen fertigen Server halten.
+// scripts/pdh-install.sh liest die Felder (pdh_state) und startet das PDH nur neu,
+// solange "opened" false ist.
+func (w *wizard) health(rw http.ResponseWriter, _ *http.Request) {
+	w.mu.Lock()
+	need, opened := w.pool == nil, w.opened
+	w.mu.Unlock()
+	rw.WriteHeader(http.StatusServiceUnavailable)
+	fmt.Fprintf(rw, `{"status":"setup","needdb":%t,"opened":%t}`, need, opened)
+}
+
+const (
+	codeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // ohne 0/O, 1/I
+	codeMaxAge   = 24 * time.Hour
+)
+
+var codeRe = regexp.MustCompile(`^[` + codeAlphabet + `]{4}-[` + codeAlphabet + `]{4}$`)
+
+// codeFor liefert den Einrichtungscode und legt ihn in der Datei ab. Startet der
+// Dienst waehrend der Einrichtung neu, gilt der bisherige Code weiter (hoechstens
+// codeMaxAge) - sonst waere der gerade abgelesene Code ploetzlich falsch.
+func codeFor(file string) string {
+	if st, err := os.Stat(file); err == nil && st.Mode().IsRegular() && time.Since(st.ModTime()) < codeMaxAge {
+		if b, err := os.ReadFile(file); err == nil {
+			if c := strings.TrimSpace(string(b)); codeRe.MatchString(c) {
+				return c
+			}
+		}
+	}
+	c := newCode()
+	_ = os.WriteFile(file, []byte(c+"\n"), 0o600)
+	return c
+}
+
 func newCode() string {
-	const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // ohne 0/O, 1/I
+	const alphabet = codeAlphabet
 	b := make([]byte, 8)
 	for i := range b {
 		n, _ := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
@@ -299,7 +330,14 @@ func (w *wizard) baseData(r *http.Request) pageData {
 	return d
 }
 
+func (w *wizard) markOpened() {
+	w.mu.Lock()
+	w.opened = true
+	w.mu.Unlock()
+}
+
 func (w *wizard) page(rw http.ResponseWriter, r *http.Request) {
+	w.markOpened()
 	w.render(rw, w.baseData(r))
 }
 
@@ -314,6 +352,7 @@ func (w *wizard) testDB(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = r.ParseForm()
+	w.markOpened() // die Seite kann schon vor einem Neustart offen gewesen sein
 	if err := w.checkCode(r.FormValue("code")); err != nil {
 		reply(false, err.Error())
 		return
@@ -361,6 +400,7 @@ func (w *wizard) finish(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = r.ParseForm()
+	w.markOpened() // die Seite kann schon vor einem Neustart offen gewesen sein
 	d := w.baseData(r)
 	for k, v := range r.Form {
 		if !strings.Contains(k, "password") && len(v) > 0 {
