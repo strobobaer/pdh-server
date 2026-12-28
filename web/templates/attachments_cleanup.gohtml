@@ -17,6 +17,13 @@
 .ac th,.ac td{text-align:left;padding:var(--sp-2);border-bottom:1px solid var(--border);vertical-align:top}
 .ac td.n{overflow-wrap:anywhere;min-width:9em}
 .ac td.w{white-space:nowrap}
+@media (max-width:560px){
+  .ac-list thead{display:none}
+  .ac-list tr{display:flex;flex-wrap:wrap;gap:0 var(--sp-3);padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}
+  .ac-list td{border:0;padding:0}
+  .ac-list td.n{flex:1 1 calc(100% - 3em);min-width:0}
+  .ac-list td:nth-child(3){margin-left:calc(13px + var(--sp-3))}
+}
 .ac .ac-scroll + .ac-note,.ac form + script + .ac-note{margin-top:var(--sp-3)}
 html[data-style="fluent"] #ac-del:disabled{color:var(--muted)}
 </style>
