@@ -1,0 +1,268 @@
+# Werkzeugarchiv: Sägen, Fräser, Bohrer, Zerspaner – Entwurf
+
+Stand: 28.12.2026, `main` 0.82.469. **Noch nicht bestätigt.** Versions- und Migrationsnummern werden beim Bau vergeben.
+**[F]** = Festlegung im Entwurf, nicht vom Anwender genannt; bitte beim Lesen prüfen. Offene Fragen: Abschnitt 16.
+
+## 1. Zweck
+Jedes Werkzeug hat eine Akte: Wo ist es, wie lange lief es, wie oft wurde es geschärft, warum kam es weg? Daraus folgt, wann der nächste Wechsel fällig ist und welcher Hersteller am längsten hält.
+
+**Ziele**
+- Eigener Bereich für Sägebänder, Sägeblätter, Forstnerbohrer, Fräser und Zerspaner, nach Hersteller.
+- Einsatzort, Beginn, Ende und letzter Wechsel mit Datum und Benutzer; außerplanmäßige Wechsel mit Grund.
+- Schärfen intern (zugewiesen, mit Zeit) und extern (Versand, Rückkehr, Ausmusterung dort).
+- Laufzeit und Laufleistung in frei wählbaren Einheiten, Erinnerung an fällige Wechsel, Auswertungen.
+- Ein Assistent für den Wechsel, der auch bei mehreren Wechseln am Tag schnell genug ist.
+
+**Nicht dabei:** Schärfprogramme und Schleifmaschinen ansteuern, Werkzeugverleih an Personen (macht das Betriebsmittel-Lager), Handmaschinen (Bereich Betriebsmittel), Bestellwesen (macht Material), Einbau in die Flutter-App.
+
+## 2. Begriffe
+| Begriff | Bedeutung |
+|---|---|
+| Werkzeugart | z. B. „Sägeband“. Legt Einheiten, Intervall, Schärfgrenze und zusätzliche Felder fest |
+| Werkzeug | ein Einzelstück mit eigener Nummer (`WZ-00001` …) und Akte |
+| Kleinteil | gleiche Teile ohne eigene Nummer, als Menge geführt |
+| Einsatzstelle | Platz an einer Anlage, an dem ein Werkzeug sitzt, z. B. „Bandsäge 1 – Band“, „Zerspaner – Kopf links“ |
+| Einsatz | Zeitraum vom Einbau bis zum Ausbau an einer Einsatzstelle |
+| Laufzeit, Laufleistung | Betriebsstunden bzw. m³, Laufmeter, Schnitte, Stück … im Einsatz |
+| Standzeit | Laufzeit oder Laufleistung seit dem letzten Schärfen (neu: seit dem ersten Einbau) |
+
+**Mitgelieferte Arten [F]:** Sägeband, Sägeblatt, Forstnerbohrer, Fräser, Zerspanerkopf, Zerspanermesser. Eigene Arten legt man mit „+“ an. Je Art einstellbar:
+- **Führung:** Einzelstück, Menge oder beides zur Wahl.
+- **Einheiten:** beliebig viele aus h, m³, lfm, m², Stück, Schnitte und eigenen; eine davon ist die Hauptgröße.
+- **Schärfen:** ja/nein, Intervall je Einheit und/oder in Tagen (was zuerst eintritt), höchste Zahl der Schärfungen, Mindestmaß (z. B. Restbreite des Bandes).
+- **Felder:** Maße, Zähnezahl, Drehrichtung usw. über die vorhandenen Feldsätze.
+
+## 3. Das einzelne Werkzeug
+| Feld | Pflicht | Hinweis |
+|---|---|---|
+| Nummer | automatisch | dazu „Eingravierte Nummer“, falls schon eine vorhanden ist; die Suche findet beide |
+| Art, Bezeichnung | ja | |
+| Hersteller, Typ/Artikelnummer | Hersteller ja | aus dem vorhandenen Herstellerverzeichnis; „unbekannt“ ist erlaubt |
+| Lieferant, Kaufdatum, Preis, Seriennummer, Maße, Bild | nein | ohne Preis keine Kosten je Einheit in der Auswertung |
+| Lagerort | ja, außer im Einsatz | vorhandener Lagerbaum |
+| Abteilung | nein | leer = die des Einsatzorts, sonst die des Lagerorts |
+| Intervall, Schärfgrenze | nein | leer = Vorgabe der Art |
+| Anfangsstand | nein | bisherige Schärfungen, Laufzeit und Laufleistung bei gebrauchten Werkzeugen |
+
+Beim Anlegen geht auch „5 gleiche anlegen“. Liegt das neue Werkzeug schon als Ersatzteil im Lager, übernimmt „Aus dem Lager“ Hersteller und Preis und bucht das Stück dort aus. So zählt es nicht doppelt. **[F]**
+
+## 4. Lebenslauf
+```
+           Einbau                 Ausbau
+  Lager ----------> im Einsatz ----------> wartet auf Schärfen
+ (scharf)                                     |          |
+    ^                                 Auftrag |          | Versand
+    |                                         v          v
+    +------------ geschärft ---- beim Schärfen intern / extern
+                    zurück
+  Ausmustern ist aus jedem Zustand möglich.
+```
+
+| Schritt | erlaubt aus | was erfasst wird |
+|---|---|---|
+| Einbau | Lager | Einsatzstelle, Beginn, Benutzer, Zählerstand |
+| Ausbau | im Einsatz | Ende, Benutzer, Zählerstand, planmäßig oder außerplanmäßig mit Grund, wohin danach |
+| Ohne Schärfen ins Lager | im Einsatz, wartet | Bemerkung; die Standzeit läuft beim nächsten Einbau weiter |
+| Schärfauftrag intern | wartet, Lager | zuständige Person oder Gruppe, Termin |
+| Versand extern | wartet, Lager | Schärfdienst, Versanddatum, erwartete Rückkehr, Sendungsnummer |
+| Geschärft zurück | beim Schärfen | Datum, Maß nach dem Schärfen, Kosten, Lagerort; Zähler der Schärfungen +1, Standzeit wieder 0 |
+| Ungeschärft zurück | beim Schärfen | Grund, Lagerort; zurück auf „wartet“ |
+| Ausmustern | jeder Zustand | Grund, Datum, Benutzer; „intern“ oder „extern beim Schärfdienst“; aus dem Einsatz nur mit Ausbau |
+- „Zurück“ ist ein Ereignis, kein eigener Zustand: Danach liegt das Werkzeug im Lager. **[F]**
+- Mehrere Einsätze zwischen zwei Schärfungen sind möglich; ihre Standzeit wird zusammengezählt.
+- Das Datum darf in der Vergangenheit liegen, aber nicht in der Zukunft und nicht vor dem vorherigen Schritt. Gespeichert wird immer beides: wann es geschah und wer es wann eingetragen hat.
+- **Irrtum:** Der jeweils letzte Schritt lässt sich mit Grund zurücknehmen. Er bleibt durchgestrichen im Verlauf. Eine Ausmusterung nimmt nur der Bereichsadministrator zurück. **[F]**
+- Endgültig löschen darf nur der Bereichsadministrator und nur Werkzeuge ohne Einsatz und ohne Schärfung. **[F]**
+
+**Gründe** sind je eine Liste, erweiterbar mit „+“. Vorgaben **[F]**: außerplanmäßiger Wechsel – Nagel/Metall im Holz, Riss, Zahnausbruch, Bruch, schlechtes Schnittbild, überhitzt; Ausmusterung – Schärfgrenze erreicht, Riss, Bruch, Grundkörper verzogen, nicht wirtschaftlich, verloren.
+
+Umrüsten auf ein anderes Werkzeug zählt als planmäßig. Beim außerplanmäßigen Wechsel kann man eine Störung verknüpfen oder neu anlegen; Pflicht ist es nicht.
+
+## 5. Kleinteile als Menge
+Zerspanermesser, Wendeplatten oder einfache Bohrer bleiben **Ersatzteile im vorhandenen Lager**. Das Werkzeugarchiv führt keinen zweiten Bestand, sondern ergänzt Einsatz und Schärfen. **[F]**
+- Das Teil bekommt eine Werkzeugart. Es erscheint dann im Werkzeugarchiv mit „scharf / im Einsatz / stumpf / außer Haus“.
+- Diese vier Zahlen sind **Lagerorte**: Je Abteilung legt man fest, welcher Lagerort „stumpf“, „im Einsatz“ und „außer Haus“ ist; alles andere gilt als scharf. Ein Wechsel ist damit eine Umbuchung, der Gesamtbestand bleibt richtig, auch bei der Inventur.
+- Erst beim Ausmustern wird die Menge als Verbrauch auf die Anlage gebucht, an der sie zuletzt lief.
+- Arten ohne Schärfen: Der Ausbau ist gleich der Verbrauch.
+- Laufzeit und Laufleistung gibt es je Einsatz („24 Messer, 180 h“), nicht je Stück. Wer es je Stück braucht, führt Einzelstücke.
+
+## 6. Zerspaner: Kopf, Messer, Satz
+Beim Anlegen wählt man die Ausführung:
+
+| Ausführung | Bedeutung |
+|---|---|
+| Einzelnes Werkzeug | wie ein Sägeblatt |
+| Messersatz | mehrere Messer mit **einer** Nummer; wird zusammen eingebaut und geschärft |
+| Kopf | hat Plätze für einen Messersatz oder für lose Messer (Menge) |
+- Der Kopf sitzt an der Einsatzstelle, der Messersatz im Kopf. Wird der Kopf ein- oder ausgebaut, geht sein Inhalt mit.
+- Wird nur der Satz gewechselt, bleibt der Kopf in der Anlage. Beide haben ihre eigene Laufzeit und eigene Schärfungen.
+- Einzelne Messer eines Satzes ersetzen: mit Anzahl und Grund in der Akte des Satzes; seine Nummer bleibt.
+
+## 7. Laufzeit und Laufleistung
+**Woher der Wert kommt.** Je Einsatzstelle ordnet man jeder Einheit eine Quelle zu:
+1. **Zähler der Anlage** (Reiter „Messwerte“): Betriebsstunden, m³ … – auch Werte, die automatisch von der Steuerung kommen.
+2. **Von Hand:** Beim Ausbau trägt man die Leistung dieses Einsatzes ein.
+3. **Geschätzt** (nur Stunden, Frage 1): Produktionszeit der Anlage laut Arbeitszeiten abzüglich gebuchter Stillstände.
+
+Beim Wechsel schlägt der Assistent den letzten Zählerstand vor und zeigt, wie alt er ist; man bestätigt oder tippt den aktuellen. Ein getippter Stand wird auch bei der Anlage gespeichert, mit denselben Prüfungen wie dort (nicht rückwärts, Rückfrage bei ungewöhnlichem Anstieg). Für die der Einsatzstelle zugeordneten Zähler genügt dafür das Wechselrecht. **[F]**
+
+**So wird gerechnet**
+- Ohne Zählertausch: Stand beim Ausbau minus Stand beim Einbau.
+- Mit Zählertausch: Summe der Abschnitte. Beispiel: Einbau bei 9.800 h, alter Zähler zuletzt 9.950 h, neuer beginnt bei 0 h, Ausbau bei 40 h → 150 + 40 = 190 h.
+- Verbrauchs-Messgrößen (je Eintrag eine Menge): Summe der Einträge während des Einsatzes.
+- Läuft der Einsatz noch, gilt der letzte bekannte Stand mit Datum: „142 h (Stand 27.12.)“.
+- Fehlt ein Stand, bleibt der Wert **leer**, nie 0. Er lässt sich nachtragen. Von Hand eingetragene Werte gehen vor.
+- Jeder Wert trägt seine Herkunft: Zähler, von Hand, geschätzt, Anfangsstand. Geschätztes steht mit „≈“.
+- Wird ein verwendeter Zählerstand ungültig gesetzt, zeigt der Einsatz „Stand prüfen“, statt still falsch zu rechnen.
+
+## 8. Schärfen
+**Intern.** Stumpfe Werkzeuge sammeln sich unter „Wartet auf Schärfen“. Man markiert eines oder mehrere und legt einen **Schärfauftrag** an. Dahinter steht eine normale Aufgabe: mit Zuweisung, Termin (an Arbeitstagen), Benachrichtigung, Zeiterfassung am PC und Terminal, Material und Kommentaren. Neu ist nur die Liste der Werkzeuge darin.
+- Beim Fertigstellen fragt der vorhandene Assistent zusätzlich je Werkzeug: geschärft / nicht möglich / ausgemustert, dazu das Maß. „Alle geschärft“ ist ein Knopf.
+- Die gebuchte Zeit gehört zum Auftrag. Auf die Werkzeuge wird sie gleichmäßig verteilt; Kleinteile zählen als eine Position. **[F]**
+- Die Anlage der Aufgabe ist der letzte Einsatzort, wenn alle Werkzeuge denselben haben, sonst bleibt sie leer. **[F]**
+- Wird die Aufgabe auf anderem Weg geschlossen (Board, App, KI-Zugang), bleiben die Werkzeuge „beim Schärfen“ und stehen unter „Ergebnis fehlt“. Wird sie gelöscht, gehen sie zurück auf „wartet“.
+
+**Extern.** „Versenden“ fasst Werkzeuge zu einer Sendung zusammen: Schärfdienst (Partner mit neuem Kennzeichen „Schärfdienst“), Versanddatum, erwartete Rückkehr, Sendungsnummer, Lieferschein als PDF. Die Rückkehr bucht man je Werkzeug, auch in Teilen: geschärft, ungeschärft zurück oder **extern ausgemustert** mit Grund und Datum. Kosten je Stück oder als Gesamtbetrag, der gleichmäßig verteilt wird.
+
+## 9. Assistent „Werkzeugwechsel“
+Gleiche Machart wie „Neu anlegen“ und „Fertigstellen“. Start: Menüband, Scan am Werkzeug, Anlagenseite, Terminal.
+
+```
+ 1 Wo?            2 Raus             3 Rein            4 Stand            5 Prüfen
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Werkzeugwechsel                                                 Schritt 2/5  │
+│ Bandsäge 1 – Band                                                            │
+│ Im Einsatz: WZ-00017 Sägeband 260x1,4 · seit 27.12. 14:10                    │
+│                                                                              │
+│ Warum?     (•) planmäßig   ( ) außerplanmäßig  Grund: [ Nagel/Metall   v][+] │
+│ Wohin?     (•) wartet auf Schärfen  ( ) Lager  ( ) ausmustern                │
+│ Bemerkung  [______________________________]   [Foto]                         │
+│                                                    [Zurück]  [Weiter]        │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+1. **Wo?** Anlage über den vorhandenen Auswahlbaum samt Lageplan, dann die Einsatzstelle. Hat die Anlage nur eine, entfällt die Frage.
+2. **Raus.** Das eingebaute Werkzeug steht schon da. Grund ist bei „außerplanmäßig“ und „ausmustern“ Pflicht.
+3. **Rein.** Scannen oder wählen; angeboten werden nur scharfe Werkzeuge der passenden Art. „Nichts einbauen“ ist möglich.
+4. **Stand.** Zählerstand bestätigen oder eintippen, Zeitpunkt (Vorgabe jetzt). „Weiß ich nicht“ ist erlaubt.
+5. **Prüfen.** Zusammenfassung, Speichern. Danach: „Schärfauftrag anlegen“, „Störung melden“, „Nächster Wechsel“.
+- Wird der Assistent von der Einsatzstelle aus oder per Scan des neuen Werkzeugs gestartet, sind die bekannten Schritte ausgefüllt.
+- Aus- und Einbau werden zusammen gespeichert, ganz oder gar nicht. Doppeltes Absenden bucht nur einmal. Haben zwei Personen gleichzeitig gewechselt, bekommt die zweite den neuen Stand gezeigt.
+- Nach demselben Muster, nur kürzer: Werkzeug anlegen, Schärfauftrag, Versand, Rückkehr, Ausmustern.
+
+## 10. Seiten, Menüband, Anlagenstamm, Terminal
+Bereich **„Werkzeuge“** nach „Betriebsmittel“, nur im neuen Rahmen. Die Leiste hat heute 13 Bereiche, dann 14. **[F]**
+
+| Seite | Inhalt |
+|---|---|
+| Übersicht | Widgets des Bereichs |
+| Werkzeuge | links Baum nach Art und Hersteller (umschaltbar: nach Einsatzort), Mitte Liste und Akte |
+| Einsatzstellen | was sitzt wo, seit wann, Standzeit, Rest bis zum Wechsel; fällige zuerst |
+| Schärfen | Wartet · Intern · Außer Haus · Ergebnis fehlt |
+| Auswertung | Abschnitt 13 |
+
+**Akte:** Reiter Übersicht, Stammdaten, Einsätze, Schärfungen, Buchungen (Zeit, Material, Kosten; Summe und Einzelbuchungen), Dokumente, Änderungen.
+**Menüband:** Neu, Wechsel, Schärfauftrag, Versenden, Rückkehr, Ausmustern, Etikett, Export; ohne Recht ausgegraut. Arten, Gründe und Lagerorte stehen unter „Einstellungen“.
+
+**Anlagenstamm** (alles Buchbare ist im Stamm sichtbar): neuer Reiter „Werkzeuge“ mit Einsatzstellen, aktueller Bestückung, Einsätzen, Zahl der planmäßigen und außerplanmäßigen Wechsel und Schärfkosten, samt Unteranlagen. Einsatzstellen werden hier gepflegt. Die Schärfzeit erscheint über die Aufgabe schon im Reiter „Zeitbuchungen“ und wird hier nur verlinkt. Schärfdienst und Hersteller zeigen ihre Werkzeuge und Sendungen, der Lagerort die dort liegenden Werkzeuge.
+
+**Terminal:** neue Kachel „Werkzeugwechsel“, je Terminal einschaltbar, Vorgabe aus. Nur mit Karte, damit der Benutzer feststeht. **[F]** Angeboten werden die Einsatzstellen am Standort des Terminals; große Tasten, Scan mit Handscanner oder Kamera. Schärfaufträge erscheinen wie andere Aufgaben unter „Vorgänge“; das Ergebnis je Werkzeug wird dort abgefragt.
+
+**Etikett und QR:** neue Etikettenart „Werkzeug“ im Designer. Der Scan öffnet die Akte. Für Werkzeuge, auf denen kein Etikett hält, zählt die eingravierte Nummer.
+
+## 11. Rechte
+| Recht | erlaubt | schließt ein | bekommt zum Start **[F]** |
+|---|---|---|---|
+| `bereich.werkzeuge` | Bereich in der Leiste | – | wer `bereich.anlagen` hat |
+| `tooling.view` | Akten, Einsatzstellen, Auswertung sehen | – (Leserecht, eigenständig) | wer `infrastructure.view` hat |
+| `tooling.change` | Wechsel buchen | view | wer `infrastructure.edit` hat |
+| `tooling.sharpen` | Schärfauftrag, Versand, Rückkehr | view | wer `infrastructure.edit` hat |
+| `tooling.retire` | ausmustern | view | wer `infrastructure.edit` hat |
+| `tooling.edit` | Werkzeuge, Arten, Gründe, Einsatzstellen pflegen | view | wer `infrastructure.edit` hat |
+| `tooling.admin` | alles im Bereich, Ausmusterung zurücknehmen, endgültig löschen | alle | wer `infrastructure.admin` hat |
+- Alle gelten mit Abteilungsebene. Einzelrechte und Sperren werden bei der Migration mit derselben Abteilung übernommen.
+- **Wirksame Abteilung:** die des Werkzeugs, sonst die des Einsatzorts, sonst die des Lagerorts. Außer Haus zählt der letzte Einsatzort. Ohne Abteilung sieht es jeder mit dem Leserecht. Ein Wechsel prüft Werkzeug **und** Anlage.
+- Arten, Gründe und Einheiten gelten für alle Abteilungen und verlangen `tooling.edit` ohne Abteilungsgrenze.
+- **Zwei-Faktor:** alle in die Liste „ohne zweiten Faktor nur in der Stammabteilung“, wie bei Messmitteln.
+- Kleinteile buchen verlangt zusätzlich das vorhandene Recht zum Materialbuchen am Lagerort.
+- Namen: Den letzten Wechsler sehen alle mit Leserecht. Einzelne Zeitbuchungen anderer nur mit dem Recht für fremde Buchungen.
+
+## 12. Widgets und Erinnerungen
+**Widgets:** Fällige Wechsel · Wartet auf Schärfen (mit „Außer Haus, überfällig“) · Werkzeuge nach Zustand (Zahlen) · Letzte Wechsel mit Sprung zum Assistenten · Außerplanmäßige Wechsel der letzten 30 Tage. Gleiche Sicht wie die Seiten.
+
+| Anlass | wann | wer |
+|---|---|---|
+| Wechsel bald fällig | ab 90 % des Intervalls (je Art änderbar) | Zuständige der Einsatzstelle, sonst der Art |
+| Wechsel fällig | bei 100 % | dieselben; auf Wunsch entsteht eine Aufgabe (Frage 4) |
+| Schärfgrenze erreicht | bei der Rückkehr und beim Versand | Hinweis im Assistenten |
+| Rückkehr überfällig | am Tag nach dem erwarteten Datum | wer versandt hat |
+| Zählerstand fehlt | Zähler 7 Tage ohne neuen Wert, Werkzeug im Einsatz | Zuständige der Einsatzstelle |
+
+Je Anlass und Einsatz kommt genau eine Meldung. Intervalle in Tagen und die erwartete Rückkehr folgen der Regel „fällig nur an Arbeitstagen“. Intervalle nach Zähler haben keinen Kalendertag und werden dort nicht verschoben.
+
+## 13. Auswertungen
+Filter: Zeitraum, Art, Hersteller, Typ, Anlage/Einsatzstelle, Abteilung. Gruppieren nach Hersteller, Typ, Art oder Anlage. Ausgabe als CSV sowie als Druckblatt mit PDF, Word und Excel. **Grundregel:** Ein Einsatz zählt in dem Zeitraum, in dem er **endete**.
+
+| Kennzahl | Definition |
+|---|---|
+| Laufzeit | Summe der Stunden aller beendeten Einsätze |
+| Laufleistung | dasselbe je Einheit; verschiedene Einheiten werden nie zusammengezählt |
+| Standzeit je Schärfung | Laufleistung zwischen zwei Schärfungen; Durchschnitt und mittlerer Wert (Median). Zählt im Zeitraum der Schärfung |
+| Zahl der Wechsel | Ausbauten im Zeitraum, getrennt nach planmäßig und außerplanmäßig |
+| Anteil außerplanmäßig | außerplanmäßige geteilt durch alle Ausbauten, dazu Rangliste der Gründe |
+| Schärfungen | Ergebnis „geschärft“ im Zeitraum, intern und extern getrennt; nicht mögliche gesondert |
+| Schärfzeit | gebuchte, abgeschlossene Zeit der Schärfaufträge; je Werkzeug nach der Verteilung aus Abschnitt 8 |
+| Durchlaufzeit | Kalendertage vom Versand (intern: Auftrag angelegt) bis zur Rückkehr |
+| Lebensdauer | Laufleistung und Schärfungen vom ersten Einbau bis zur Ausmusterung, samt Anfangsstand; nur ausgemusterte Werkzeuge |
+| Schärfkosten | externe Kosten plus interne Zeit mal Stundensatz der Kostenstelle; ohne Satz „Satz fehlt“ |
+| Kosten je Einheit | (Kaufpreis + Schärfkosten) geteilt durch Laufleistung; nur ausgemusterte Werkzeuge mit Preis |
+| Ausmusterungen | Zahl nach Grund, intern und extern getrennt |
+- Zu jeder Zahl steht, wie viele Einsätze dahinterstehen und wie viele ohne Wert fehlen. Unter 5 Einsätzen: „wenige Daten“. **[F]**
+- Geschätzte Werte lassen sich ausblenden. Einsätze im Kopf und im Satz zählen je Art getrennt, nie zusammen.
+- Es gibt **keine** Auswertung nach Personen. **[F]**
+
+## 14. Bauwege, Datenmodell, Wiederverwendung
+| Weg | Dafür | Dagegen |
+|---|---|---|
+| **A Eigener Stamm auf vorhandenen Bausteinen (Empfehlung)** | passt zum Lebenslauf; Vorbild Messmittel ist erprobt | eigene Tabellen und Seiten |
+| B Werkzeug als Anlage im Infrastrukturbaum | Messwerte, Zeit und Historie sofort da | hunderte Einträge im Baum, wandern ständig; Ein-/Ausbau und Außer Haus fehlen trotzdem |
+| C Werkzeug als Ersatzteil mit Zusatzfeldern | Bestand, Einkauf und Etikett sofort da | Lager kennt nur Mengen, keine Akte je Stück; für Kleinteile aber richtig (Abschnitt 5) |
+
+**Tabellen (grob):** `tooling_kinds`, `tooling_kind_units`, `tooling_reasons`, `tooling_items` (Werkzeuge, mit Zustand und Kopf), `tooling_places` (Einsatzstellen), `tooling_place_sources` (Einheit → Messgröße), `tooling_uses` (Einsätze, auch Mengen), `tooling_use_values` (Wert, Einheit, Stand, Herkunft), `tooling_orders` (Schärfauftrag → Aufgabe oder Sendung), `tooling_order_items` (Ergebnis je Werkzeug), `tooling_events` (Verlauf); Sicht `tooling_department`. Je Einsatzstelle und je Werkzeug höchstens ein offener Einsatz (eindeutiger Index). Bilder und Dokumente über die vorhandenen Anhänge.
+
+| Baustein | Beleg im Code | Nutzung |
+|---|---|---|
+| Messmittel als Vorbild | `internal/web/gauges*.go`, Migration 269, 275 | Nummer, Zustand, Sicht, Versand, Fristenlauf, Kennzeichen am Partner |
+| Assistenten | `create_wizard.go`, `completion.go`, Vorlagen `widgets/create_wizard.gohtml`, `completion_wizard.gohtml` | Stil und Ablauf; Ergebnisfrage nach dem Muster `completion_obligation.go`, heute nur Wartung – für Aufgaben neu |
+| Anlagenauswahl, Lageplan | `widgets/infra_tree_picker.gohtml`, `siteplan_web.go`, `pdh-siteplan.js` | unverändert |
+| Zähler und Messwerte | `internal/core/readings` (`Write`, `Last`), `measure_sources.go`, `readings_capture.go` | Stand lesen und schreiben. `CounterUsage` nicht nehmen: lässt 4 h nach dem Startzeitpunkt aus |
+| Produktionszeit | `production_time.go`, `production_duration.go` | Schätzung der Stunden |
+| Aufgaben, Zuweisung | `internal/modules/tasks`, `internal/core/assignees` | Schärfauftrag; Löschen nur über `tasks.DeleteIn` |
+| Zeit | `internal/core/timecheck` (`Writer`) | Buchung läuft auf die Aufgabe; kein neues Buchungsziel |
+| Lager | `internal/modules/inventory` (`Transfer`, `BookInTx`, `BookBatch`) | Kleinteile. `Transfer` hat keine Anlage; der Bezug steht am Einsatz |
+| Hersteller, Schärfdienst | `business_partners` (Migration 064, 067), `partners.go` | Auswahl und Kennzeichen |
+| Fälligkeit | `internal/core/duedate/kinds.go` | zwei neue Arten: Wechsel nach Tagen, erwartete Rückkehr |
+| Etikett, Scan, Terminal | `label_fields.go`, `label_docs.go`, `scan.go`, `terminal_functions.go`, `terminal_erfassen.go` | neue Etikettenart, neues Scan-Ziel, neuer Schalter |
+| Felder, „+“ | `fieldsets.go`, `widgets/select_add.gohtml` | neues Modul „Werkzeuge“ |
+| Export, Vorlagen, Kosten | `office_export.go`, `internal/modules/document`, `costcenter_rates.go` | Lieferschein und Druckblatt als mitgelieferte Vorlage, hoch und quer; Stundensatz |
+| Bereich, Rechte | `nav_areas.go`, `area_overview.go`, `perm_gate.go`, `admin_home_gate.go`, `rbac/hierarchy.go`, `rbac/twofa.go` | überall eintragen |
+
+## 15. Pakete
+Jedes Paket ist für sich nutzbar und enthält Handbuch, Änderungsprotokoll, Rechteprüfung, Widget und Tests (Sicht je Abteilung, gleichzeitiger Wechsel, Migration zweimal auf leerer Datenbank).
+
+| Nr. | Inhalt | Nutzen danach |
+|---|---|---|
+| 1 | Bereich, Rechte, Arten, Akte, Einsatzstellen, Assistent Wechsel, einfache Buchung „geschärft zurück“, Ausmustern, Reiter an der Anlage, Suche | Archiv läuft: wo, seit wann, wer, warum |
+| 2 | Einheiten, Zähler der Anlage, Handeingabe, Schätzung, Intervalle, Erinnerungen, Einsatzstellen nach Fälligkeit | Laufzeit und fällige Wechsel |
+| 3 | Schärfauftrag mit Zuweisung und Zeit, Versand und Rückkehr, Lieferschein, Kosten | Schärfen lückenlos |
+| 4 | Terminal, Scan, Etikett „Werkzeug“ | Wechsel direkt an der Maschine |
+| 5 | Kleinteile als Menge, Kopf/Messer/Satz | Zerspaner vollständig |
+| 6 | Auswertungen mit Export und Druckblatt | Herstellervergleich, Kosten |
+
+Die Reihenfolge ist auch die Abhängigkeit: 2 bis 6 brauchen 1, 6 braucht 2 und 3. Paket 4 und 5 sind tauschbar. Daten für die Auswertung sammeln sich ab Paket 1.
+
+## 16. Offene Fragen an den Anwender
+1. **Anlagen ohne Betriebsstundenzähler:** Soll das PDH die Laufzeit aus den Arbeitszeiten der Anlage abzüglich der Stillstände schätzen? *Empfehlung: ja, immer mit „≈“ gekennzeichnet und in Auswertungen ausblendbar.*
+2. **Wann entsteht ein interner Schärfauftrag?** Bei jedem Ausbau von selbst oder gesammelt von Hand? *Empfehlung: gesammelt von Hand; je Art einschaltbar „ab n wartenden Werkzeugen von selbst“.*
+3. **Wer darf ausmustern?** Jeder, der wechselt, oder nur mit eigenem Recht? *Empfehlung: eigenes Recht. Wer es nicht hat, schlägt das Ausmustern im Assistenten vor; das Werkzeug wartet dann auf die Entscheidung.*
+4. **Fälliger Wechsel:** Nur Meldung und Liste, oder zusätzlich eine Aufgabe? *Empfehlung: Meldung und Liste; die Aufgabe je Art einschaltbar, Vorgabe aus – bei täglichen Bandwechseln wären es sonst zu viele.*
+5. **Vorhandene Liste:** Gibt es heute schon eine Liste der Sägen (Excel, Papier, Nummern auf den Werkzeugen)? *Empfehlung: wenn ja, bitte ein Muster geben; dann kommt eine einmalige Übernahme aus CSV in Paket 1.*
