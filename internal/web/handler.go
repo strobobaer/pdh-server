@@ -664,6 +664,7 @@ type Handler struct {
 	mlock            maintLock          // Wartungssperre während eines Updates (maint_lock.go)
 	sessionNotBefore atomic.Int64       // Sitzungen mit iat davor sind ungültig (app_settings session.not_before)
 	tfa              twoFactorSwitch    // Schalter „Zwei-Faktor“ (twofa.go)
+	dir              directoryRun       // Kopplung mit domainctl: Fenster, Lebenszeichen (directory_pair.go)
 	apiAcc           apiAccounts        // Konten hinter Tokens der Schnittstelle (api_guard.go)
 	sessRev          sessionRevocations // beim Abmelden zurückgezogene Tokens (session_revoke.go)
 	authNetCache     authNetsCache      // Netze für innen/außen und Karten (auth_nets.go)
@@ -1893,6 +1894,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/geraeteidentitaeten/{id}/sperren", h.DeviceIdentityRevoke)
 	r.Get("/admin/domainctl", h.DirectoryAdminPage) // Schnittstelle domainctl (directory_admin.go)
 	r.Post("/admin/domainctl", h.DirectoryAdminSave)
+	r.Get("/admin/domainctl/stand", h.DirectoryAdminState)
 	r.Get("/users/{id}/freischalten", h.DirectoryActivatePage)
 	r.Post("/users/{id}/freischalten", h.DirectoryActivateWeb)
 	r.Post("/users/{id}/sperre-aufheben", h.DirectoryUnlockWeb)
@@ -2192,6 +2194,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/export/connections/{id}/efficio/run-web", h.EfficioRunWeb)
 	r.Post("/export/connections/{id}/efficio/test-web", h.EfficioTestWeb)
 	r.Post("/export/connections/{id}/efficio/key-web", h.EfficioKeyWeb)
+	r.Post("/export/connections/{id}/efficio/keys-web", h.FleetKeysWeb) // Kennungen des Fuhrpark-Exports (export_fuhrpark.go)
 	r.Post("/export/connections/{id}/mappings", h.ExportMappingCreateWeb)
 	r.Post("/export/connections/{id}/mappings/bulk", h.ExportMappingBulkWeb)
 	r.Get("/export/connections/{id}/suggestions", h.ExportSuggestionsWeb)
@@ -2230,6 +2233,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/logout", h.Logout)
 	r.Get("/login/2fa", h.LoginTwoFactorPage) // zweiter Faktor (twofa_login.go)
 	r.Post("/login/2fa", h.LoginTwoFactorPost)
+	r.Post("/login/passkey/start", h.LoginPasskeyStart) // Anmelden mit Passkey (passkey_login.go)
+	r.Post("/login/passkey", h.LoginPasskeyPost)
 	r.Post("/session/aktiv", h.SessionActive) // gleitende Frist der installierten Web-App
 	r.Get("/zwei-faktor", h.TwoFactorPage)    // eigener zweiter Faktor, Schalter, Zurücksetzen (twofa_page.go)
 	r.Post("/zwei-faktor/einrichten", h.TwoFactorSetup)
@@ -2238,6 +2243,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/zwei-faktor/codes", h.TwoFactorCodes)
 	r.Post("/zwei-faktor/schalter", h.TwoFactorSwitchSave)
 	r.Post("/zwei-faktor/zuruecksetzen/{id}", h.TwoFactorResetUser)
+	r.Post("/zwei-faktor/passkey/einrichten", h.PasskeySetup) // passkey_page.go
+	r.Post("/zwei-faktor/passkey/bestaetigen", h.PasskeyConfirm)
+	r.Post("/zwei-faktor/passkey/{id}/entfernen", h.PasskeyRemove)
 
 	// Bildschirmschoner (screensaver.go): ohne Sitzungsprüfung (saverPublicPath), eigene Prüfung mit dem Ausweis
 	r.Get("/schoner", h.SaverPage)
@@ -4000,6 +4008,11 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 			}
 			// … sonst erst anmelden, dann zurueck auf die Infoseite bzw. zum Terminal (Direktlink zum Ausprobieren)
 			if r.Method == http.MethodGet && (strings.HasPrefix(r.URL.Path, "/a/") || strings.HasPrefix(r.URL.Path, "/terminal/test/") || r.URL.Path == "/oauth/consent") {
+				http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
+				return
+			}
+			// Installierte Website auf einem Gerät mit Passkey: gleich anmelden statt Leitstand (passkey_login.go)
+			if h.passkeyDue(r) {
 				http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
 				return
 			}

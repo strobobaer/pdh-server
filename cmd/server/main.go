@@ -195,7 +195,7 @@ func main() {
 			if err := grafanadb.EnsureStatReaders(migrationCtx, db.Pool, pw); err != nil {
 				log.Warn().Err(err).Msg("grafana: statistik-leserollen nicht eingerichtet")
 			} else {
-				log.Info().Str("benutzer", grafanadb.StatRole+", "+grafanadb.PersonRole).Msg("grafana: statistik-leserollen eingerichtet")
+				log.Info().Str("benutzer", grafanadb.StatRole+", "+grafanadb.PersonRole+", "+grafanadb.LoadRole).Msg("grafana: statistik-leserollen eingerichtet")
 			}
 		}
 
@@ -412,6 +412,7 @@ func main() {
 		webHandler.StartLegalUpdates(context.Background())
 		webHandler.StartObligationReminders(context.Background())
 		webHandler.StartGaugeTasks(context.Background()) // Kalibrier-Aufgaben der Messmittel (gauges_job.go)
+		webHandler.StartDirectoryWatch(context.Background()) // Lebenszeichen von domainctl: Warnung, Ticket, Ende (nur gekoppelt)
 		webHandler.StartBMExpiry(context.Background())   // nicht abgeholte Reservierungen der Ausgabestellen verfallen lassen (bm_kiosk.go)
 		webHandler.StartBMAutoOrders(context.Background()) // Mindestbestände der Terminal-Lager: Bestellungen anlegen (bm_orders.go)
 		webHandler.StartNextcloudAdminSync(context.Background())                         // Dienstkonto pdhNCadmin: PDH-Passwort hat Vorrang

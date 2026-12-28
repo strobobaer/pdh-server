@@ -1528,7 +1528,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Drücke <b>Bearbeiten</b>. Ist die Vorlage freigegeben, legt das PDH dabei selbst eine neue Revision an und öffnet sie. Du gestaltest nur <b>Kopf</b> und <b>Fuß</b>: Logo, Texte, Felder, Linien, Kästen, Seitenzahl und Datum. Das Feld <b>Titel im Kopf</b> setzt die Überschrift des jeweiligen Ausdrucks ein. Speichern braucht das Recht <b>Firmenkopf gestalten</b>.</li>
       <li>Mit <b>Zur Prüfung</b> einreichen und mit <b>Freigeben</b> freigeben (Recht <b>Formulare freigeben</b>; siehe <b>Anlegen, prüfen, freigeben</b>). Erst die <b>freigegebene</b> Fassung wird gedruckt.</li>
     </ol>
-    <p><b>Je Dokument wählen:</b> Beim Gestalten stehen rechts (beim Schichtplan in der Karte „Kopf und Fuß“) die Felder <b>Kopf</b> und <b>Fuß</b>: <b>Firmenkopf</b> (Vorgabe, hier nicht änderbar), <b>eigener</b> oder <b>ohne</b>. Ein früher gestalteter eigener Kopf bleibt gespeichert und gilt wieder, sobald du <b>eigener</b> wählst. Die Wahl wirkt wie jede Änderung an der Vorlage erst nach der Freigabe. Im bisherigen Editor stehen dieselben Felder oben in der Leiste; sperrt die Firmenvorlage „Kopf, Fuß und Ränder“, gilt ihre Wahl.</p>
+    <p><b>Je Dokument wählen:</b> Beim Gestalten stehen rechts (beim Schichtplan in der Karte „Kopf und Fuß“) die Felder <b>Kopf</b> und <b>Fuß</b>: <b>Firmenkopf</b> (Vorgabe, hier nicht änderbar), <b>eigener</b> oder <b>ohne</b>. Ein früher gestalteter eigener Kopf bleibt gespeichert und gilt wieder, sobald du <b>eigener</b> wählst. Beim Schichtplan sind Logo, Firmenname, Anschrift, Pflichtangaben und Seitenzahl grau, solange der Firmenkopf oder „ohne“ gewählt ist. Die Wahl wirkt wie jede Änderung an der Vorlage erst nach der Freigabe. Im bisherigen Editor stehen dieselben Felder oben in der Leiste; sperrt die Firmenvorlage „Kopf, Fuß und Ränder“, gilt ihre Wahl.</p>
     <p><b>Was sich nie ändert:</b> freigegebene Protokolle und abgegebene Formulare. Ihr PDF liegt fertig im PDH. Entwürfe und Scheine werden beim Öffnen neu erzeugt und tragen den aktuellen Firmenkopf.</p>
     <p>Die Startseiten-Kachel <b>Dokumente mit eigenem Kopf oder Fuß</b> zeigt, welche Vorlagen vom Firmenkopf abweichen.</p>
   </div>
@@ -2255,6 +2255,29 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Im Menüband mit <b>Exportieren</b> (CSV) oder <b>Drucken</b> die gefilterte Liste ausgeben.</li>
     </ol>
     Eigene Werte setzt ungültig, wer am Gerät eintragen darf. Für Werte anderer brauchst du das Recht, die Anlage zu bearbeiten. Seite und Druck zeigen höchstens die neuesten 1000 Werte; sind es mehr, steht oben die Gesamtzahl, auch auf dem Druckblatt. Die Datei fasst höchstens 50.000. Werte von Maschinen stehen nur im Reiter <b>Messwerte</b> der Maschine.</div>
+  <div class="hb-howto" id="fuhrpark-export"><b><i class="ti ti-file-export"></i> So geht's: Tägliche Datei für das Energiemanagement</b> (Recht „Export verwalten“)
+    <ol class="hb-steps">
+      <li><b>Export</b> öffnen, bei <b>Typ</b> <b>Fuhrpark-CSV (Energiedaten)</b> wählen und einen Namen vergeben.</li>
+      <li>Bei <b>Nur Abteilung</b> alle Fahrzeuge und Anhänger lassen oder eine Abteilung wählen (mit Unterabteilungen). Mit Abteilung fehlen Geräte ohne Abteilung.</li>
+      <li>Bei <b>Ablage</b> wählen, wohin die Dateien gehen: zum Abholen im PDH, auf ein Netzlaufwerk oder per FTP/SFTP. Netzlaufwerk, Fingerabdruck und Schlüssel richtest du ein wie beim <a href="#energiedaten">Efficio-Export</a>.</li>
+      <li>Speichern, die Verbindung öffnen und <b>Dateien &amp; Protokoll</b> wählen.</li>
+      <li>Unter <b>Kennungen</b> steht je Gerät und Messgröße ein Vorschlag aus dem Gerätenamen mit <code>-BH</code> (Betriebsstunden), <code>-KM</code> (Kilometerstand) oder <code>-TANK</code> (Tankmenge). Passe ihn bei Bedarf an und klicke auf <b>Kennungen speichern</b>.</li>
+      <li><b>Verbindung testen</b>, danach <b>Jetzt exportieren</b>: Das liefert gleich die Dateien. Sonst entstehen die ersten in der folgenden Nacht. Der erste Lauf liefert die letzten 31 Tage, soweit es Werte gibt.</li>
+    </ol>
+    <ul>
+      <li>Je Tag entsteht eine Datei mit einer Zeile je Gerät und Messgröße: <code>Zeitstempel;Kennung;Wert</code>. Der Zeitstempel ist immer 23:59 Uhr des Tages.</li>
+      <li><b>Betriebsstunden und Kilometerstand</b> sind der letzte bekannte Stand am Ende des Tages, auch wenn an dem Tag niemand etwas eingetragen hat. Nach einem Zählertausch zählt der neue Zähler.</li>
+      <li><b>Tankmenge</b> ist die Summe des Tages. Ohne Tankung gibt es keine Zeile, eine eingetragene Null steht als 0 da. Ungültig gesetzte Werte zählen nie.</li>
+      <li>Trägst du etwas nach oder setzt einen Wert ungültig, erzeugt das PDH innerhalb von etwa 15 Minuten alle betroffenen Dateien neu und stellt sie erneut zu – höchstens 31 Tage zurück. Sofort geht es mit <b>Jetzt exportieren</b>. Das gilt auch für die folgenden Tage, wenn sich ihr Stand dadurch ändert. Kommt ein Gerät neu dazu, ergänzt das PDH es in diesen Dateien.</li>
+      <li>Wird ein Gerät stillgelegt, umgehängt oder seine Messgröße abgeschaltet, bleiben seine Zeilen in den alten Dateien. Berichtigungen wirken dort weiter. Bekommt ein Gerät für eine Messgröße ein anderes Feld, behalten die Tage vor dem ersten neuen Eintrag ihren alten Stand.</li>
+      <li><b>Andere Abteilung:</b> Änderst du <b>Nur Abteilung</b>, entfernt das PDH die bisherigen Dateien dieses Exports, denn sie enthalten Geräte der alten Auswahl. Der Export beginnt in der folgenden Nacht neu, sofort mit <b>Jetzt exportieren</b>. Dateien, die schon am Ziel liegen, löschst du dort selbst.</li>
+      <li>Zwei Fuhrpark-Exporte mit demselben Ziel brauchen einen unterschiedlichen <b>Dateinamen</b>, sonst überschreiben sie sich. Das PDH lehnt gleiche Namen am selben Ziel ab.</li>
+      <li>Eine Kennung bleibt gleich, auch wenn das Gerät umbenannt wird. Jede gibt es nur einmal, auch gegenüber den Messstellen. Sie darf nicht mit <code>=</code>, <code>+</code>, <code>-</code> oder <code>@</code> beginnen. Änderst du eine, gilt sie ab der nächsten Datei; vorhandene Dateien behalten die alte. Das Gleiche gilt für den Dateinamen.</li>
+      <li>Änderst du das <b>Format</b> (Zeitformat, Zeitbezug, Dezimalkomma, Kopfzeile, Zeichensatz), erzeugt das PDH die Dateien der letzten 31 Tage im neuen Format und stellt sie erneut zu. Ältere bleiben, wie sie sind.</li>
+      <li>Anlagen im Bau und stillgelegte Geräte sind nicht dabei. Andere Betriebsmittel als Fahrzeuge und Anhänger auch nicht.</li>
+      <li>Einrichten, ansehen und herunterladen geht nur in den Abteilungen, in denen du auch Betriebsmittel und Anlagen sehen darfst. Für <b>alle Fahrzeuge und Anhänger</b> brauchst du diese Rechte überall.</li>
+      <li>Wird die gewählte Abteilung gelöscht, steht der Export, bis du eine andere wählst.</li>
+    </ul></div>
   <div class="hb-howto"><b><i class="ti ti-clipboard-check"></i> So geht's: Prüffristen</b>
     <ol class="hb-steps">
       <li>Im Menüband <b>Prüffristen</b> öffnen. Die Liste zeigt die Einträge aus „Prüfungen &amp; Nachweise“ aller Anlagen, auch der Maschinen. Die früheste Frist steht oben.</li>
@@ -3794,8 +3817,27 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li>Terminals, App-Geräte und KI-Zugänge zählen nur, wenn sie aus einer Anmeldung mit Zwei-Faktor gekoppelt wurden.</li>
     <li>Die Anmeldung über die Schnittstelle nur mit Kennwort geht für Konten mit Zwei-Faktor nicht.</li>
   </ul>
+  <h3>Mit Face ID, Fingerabdruck oder Windows Hello anmelden</h3>
+  <p>Ein <b>Passkey</b> ersetzt Kennwort und Code. Er zählt als Zwei-Faktor. Richte zuerst den Code aus der App ein, wie oben beschrieben.</p>
+  <div class="hb-howto"><b><i class="ti ti-fingerprint"></i> So geht's: Passkey einrichten</b>
+    <ol class="hb-steps">
+      <li>Das PDH auf dem Gerät öffnen, mit dem du dich anmelden willst, und <b>Zwei-Faktor-Anmeldung</b> wählen.</li>
+      <li>Unter <b>Passkeys</b> Kennwort und Code aus der App eingeben (ein Ersatzcode geht hier nicht) und <b>Passkey einrichten</b> drücken.</li>
+      <li>Einen Namen vergeben, zum Beispiel „Mein iPhone“, und <b>Jetzt am Gerät bestätigen</b> drücken.</li>
+      <li>Face ID, Fingerabdruck oder Windows Hello bestätigen.</li>
+    </ol>
+  </div>
+  <ul>
+    <li>Auf der Anmeldeseite drückst du <b>Mit Face ID, Fingerabdruck oder Windows Hello anmelden</b>. Viele Geräte bieten den Passkey auch direkt im Feld für den Benutzernamen an.</li>
+    <li>In der App vom Startbildschirm meldest du dich das erste Mal mit diesem Knopf an. Danach fragt sie von selbst nach dem Passkey, wenn eine neue Anmeldung fällig ist.</li>
+    <li>Passkeys gehen nur über eine <b>Adresse mit https und Namen</b>, nicht über eine IP-Adresse. Auf anderen Adressen fehlt der Knopf. Ein Passkey gilt nur für die Adresse, unter der du ihn eingerichtet hast.</li>
+    <li>Du kannst bis zu 10 Passkeys einrichten, für jedes Gerät einen. Die Liste zeigt, wann du sie angelegt und zuletzt benutzt hast.</li>
+    <li>Einen Passkey <b>entfernst</b> du in der Liste mit Kennwort oder Code. Alle anderen Anmeldungen deines Kontos werden dabei beendet.</li>
+    <li>Benutzt du einen <b>Ersatzcode</b>, entfernt das PDH alle deine Passkeys und beendet alle anderen Anmeldungen deines Kontos. Richte die Passkeys danach neu ein.</li>
+    <li>Bei Verdacht Zwei-Faktor zurücksetzen – ein neues Kennwort entfernt Passkeys nicht.</li>
+  </ul>
   <h3>Telefon verloren</h3>
-  <p>Melde dich mit einem Ersatzcode an. Oder eine Person mit dem Recht <b>Benutzer verwalten</b> gibt auf dieser Seite das eigene Kennwort oder einen Code aus der eigenen App ein und drückt <b>Zurücksetzen</b>. Gibt es nur einen Administrator, führt die IT am Server <code>pdh 2fa-reset BENUTZERNAME</code> aus. Beides wird protokolliert.</p>
+  <p>Melde dich mit einem Ersatzcode an. Deine Passkeys sind danach entfernt und alle anderen Anmeldungen deines Kontos beendet, auch auf dem verlorenen Telefon. Oder eine Person mit dem Recht <b>Benutzer verwalten</b> gibt auf dieser Seite das eigene Kennwort oder einen Code aus der eigenen App ein und drückt <b>Zurücksetzen</b>. Gibt es nur einen Administrator, führt die IT am Server <code>pdh 2fa-reset BENUTZERNAME</code> aus. Beides wird protokolliert.</p>
   <h3>Für alle einschalten</h3>
   <p>Einschalten darf nur ein Administrator mit dem Recht <b>Security</b>, der selbst mit Zwei-Faktor angemeldet ist. Zum <b>Ausschalten</b> fragt das PDH nach deinem Kennwort oder einem Code aus der App. Kommt niemand mehr mit vollen Rechten herein, schaltet die IT die Regel am Server mit <code>pdh 2fa-aus</code> aus. Die Seite zeigt vorher, wie viele Konten Rechte verlieren würden. Das Widget <b>Konten ohne 2FA</b> zeigt den Stand auf der Startseite.</p>
   <h3>App vom Startbildschirm</h3>
@@ -4600,7 +4642,31 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Gesperrt</b> – keine Anmeldung; der Nextcloud-Abgleich sperrt auch das Nextcloud-Konto.</li>
     <li><b>Kopie</b> – von domainctl angelegt und noch nicht freigeschaltet. Keine Anmeldung, nicht in Auswahllisten, keine Nachrichten. Konto und Gruppen in Nextcloud bleiben <b>unberührt</b>.</li>
   </ul>
-  <div class="hb-howto"><b><i class="ti ti-list-numbers"></i> So richtest du den Abgleich ein</b>
+  <div class="hb-howto"><b><i class="ti ti-link"></i> So koppelst du das PDH mit domainctl</b>
+    <p>Dafür musst du <b>Administrator</b> und mit <b>Zwei-Faktor</b> angemeldet sein.</p>
+    <ol class="hb-steps">
+      <li>Starte das Koppeln in domainctl und gib dort die <b>LAN-Adresse</b> des PDH an – nicht die Adresse von <code>tailscale serve</code>, denn dort kann ein anderes Zertifikat vorliegen. Öffne im PDH <b>Verwaltung → Abgleich mit domainctl</b> und wähle <b>Koppeln aktivieren</b>.</li>
+      <li>Gib den angezeigten <b>Code</b> innerhalb von <b>120 Sekunden</b> in domainctl ein. Nach fünf falschen Versuchen schließt sich das Fenster – dann einfach neu aktivieren.</li>
+      <li>Zeigt das PDH einen <b>Fingerabdruck</b>, konnte es sein eigenes Zertifikat nicht lesen. Vergleiche ihn mit dem Zertifikat dieses Servers und bestätige in domainctl nur, wenn beide gleich sind. Meldet domainctl danach einen anderen, bricht das PDH das Koppeln ab.</li>
+      <li>Danach steht auf der Seite <b>Gekoppelt seit …</b>. Die Schnittstelle ist jetzt eingeschaltet; ein früher von Hand erzeugter Schlüssel gilt nicht mehr.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-unlink"></i> So löst du die Kopplung</b>
+    <ol class="hb-steps">
+      <li><b>Kopplung lösen</b> wählen und innerhalb von 120 Sekunden auch in domainctl bestätigen. Bestätigt nur eine Seite, bleibt die Kopplung.</li>
+      <li>Gibt es domainctl nicht mehr oder wurde es neu installiert: <b>Allein löschen</b>. Das geht nur, wenn in diesem Moment kein Gerät richtig antwortet.</li>
+    </ol>
+    <p>Benutzer und Verknüpfungen bleiben immer unverändert. Es enden nur der Schlüssel und die Geräteliste.</p></div>
+  <h3>Wenn domainctl ausfällt</h3>
+  <p>Gekoppelt fragt das PDH jede Minute alle Geräte von domainctl. Bleibt es still, bekommt die IT eine <b>Warnung</b> und danach <b>genau ein Ticket</b>. Die Zeiten stellst du unter <b>Ausfallwarnung</b> ein: Vorgabe 24 Stunden, erlaubt 5 Minuten bis 4 Tage, das Ticket nie vor der Warnung.</p>
+  <ul>
+    <li>Kommt domainctl wieder, stehen Uhrzeit und Dauer im Ticket. Geschlossen wird es <b>von Hand</b>.</li>
+    <li>Fehlt nur das <b>Hauptgerät</b> und ein anderes antwortet, zeigt die Seite das an. Es zählt nicht als Ausfall.</li>
+    <li>Nach <b>5 Tagen</b> ohne Lebenszeichen endet die Kopplung von selbst. Danach neu koppeln.</li>
+    <li>Zeiten, in denen das PDH selbst aus war oder gewartet wurde, zählen nicht mit.</li>
+    <li>Warnung und Ticket gehen an die Zuständigen für das IT-Netz (sonst an die Gruppe „IT“).</li>
+  </ul>
+  <p>Das Dashboard-Widget <b>Abgleich mit domainctl</b> zeigt auf einen Blick, ob die Geräte antworten, ob das Hauptgerät fehlt und wie viele Kopien warten.</p>
+  <div class="hb-howto"><b><i class="ti ti-list-numbers"></i> So richtest du den Abgleich ohne Kopplung ein</b>
     <ol class="hb-steps">
       <li>Öffne <b>Verwaltung → Abgleich mit domainctl</b> (Recht „Abgleich mit domainctl einrichten“).</li>
       <li><b>Schlüssel erzeugen</b> und sofort in domainctl eintragen – er wird nur einmal angezeigt. Ein neuer Schlüssel macht den alten ungültig.</li>
@@ -4633,7 +4699,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   </ul>
   <p>Jede Änderung steht im Verlauf der Person mit dem Urheber <b>domainctl</b>, mit altem und neuem Wert. Sperrt domainctl eine Person, enden alle ihre Anmeldungen, Schlüssel und App-Geräte; ein VPN-Zugang wird abgeschaltet und muss danach im PDH wieder eingeschaltet werden.</p>
   <p><b>Erreichbar</b> ist die Schnittstelle (<code>/api/directory/v1</code>) nur mit HTTPS aus dem <b>eigenen Netz</b> oder über <b>Tailscale</b> – nie aus dem Internet und nie über den Cloudflare-Tunnel. Am Spiegelserver kann domainctl nur lesen.</p>
-  <p><b>Was tun?</b> Antwortet die Schnittstelle „nicht gefunden“, ist der Abgleich aus oder die Anfrage kommt nicht aus dem eigenen Netz. „Schlüssel falsch“: neuen erzeugen und eintragen. Nach vielen falschen Versuchen wartet die Adresse einige Minuten.</p>
+  <p><b>Was tun?</b> Antwortet die Schnittstelle „nicht gefunden“, ist der Abgleich aus oder die Anfrage kommt nicht aus dem eigenen Netz. „Schlüssel falsch“: neu koppeln oder einen neuen Schlüssel erzeugen und eintragen. Nach vielen falschen Versuchen wartet die Adresse einige Minuten.</p>
   {{template "hb-shots" (dict "Ref" (index $s "domainctl") "Can" $can)}}
 </section>
 
@@ -5253,6 +5319,15 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Auf der Startseite <b>Bearbeiten</b> wählen und unter <b>Statistik</b> das Widget <b>Serverauslastung</b> hinzufügen.</li>
       <li>Es zeigt vier Ampeln (Prozessor, Arbeitsspeicher, vollstes Laufwerk, Datenbank) mit dem Verlauf eines Tages, dazu Zwischenspeicher und Nextcloud, wenn eingeschaltet bzw. angebunden. Ein Klick öffnet die Seite.</li>
     </ol></div>
+  <h3 id="hb-auslastung-grafana"><i class="ti ti-chart-line"></i> Dashboard in Grafana</h3>
+  <p>Ist Grafana eingerichtet, gibt es das mitgelieferte Dashboard <b>Serverauslastung</b> mit den Verläufen von Server, Laufwerken, Netzwerk, Diensten, Datenbank, Zwischenspeicher und Nextcloud.</p>
+  <div class="hb-howto"><b><i class="ti ti-list-numbers"></i> So geht's</b>
+    <ol class="hb-steps">
+      <li><b>Statistik</b> öffnen und die Kachel <b>Serverauslastung</b> antippen. Du brauchst dafür <b>Serverauslastung ansehen</b> und <b>Statistik (Grafana-Dashboards) ansehen</b>.</li>
+      <li>Oben den <b>Server</b> wählen (bei zwei Servern) und den Zeitraum einstellen.</li>
+    </ol></div>
+  <p>Bis 48 Stunden innerhalb der letzten 14 Tage zeigt das Dashboard Minutenwerte, sonst Stundenwerte. Ohne das Recht sind Kachel, Dashboard und Datenquelle gesperrt, auch für Grafana-Bearbeiter. Die Datenquelle <b>PDH Serverauslastung</b> legt das PDH selbst an; ihr Datenbankbenutzer liest nur diese Messwerte. Am Wandbildschirm lässt sich das Dashboard nicht freigeben, und Grafana-Alarme darauf sind gesperrt – dafür gibt es die Warnungen des PDH.</p>
+  <p>Bleibt das Dashboard leer, weil der Datenbankbenutzer fehlt, auf dem Server einmal <code>sudo bash scripts/install-grafana.sh</code> ausführen.</p>
   {{template "hb-shots" (dict "Ref" (index $s "serverauslastung") "Can" $can)}}
 </section>
 
@@ -5480,7 +5555,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Core-Einstellungen</b> – Standards für alle (siehe unten), Fristen, Updates (<a href="#versions">mehr</a>), Microsoft-365-Abgleich samt Nextcloud-Konten (<a href="#users">mehr</a>), Hersteller &amp; Lieferanten, Feldsätze. Die Werte dort gelten für die ganze Firma. Deshalb zählt ein Recht hier nur, wenn es <b>überall</b> gilt; ein nur für eine Abteilung vergebenes Recht öffnet keinen Abschnitt und speichert nichts. Wer nur einzelne Rechte hat (z. B. Rüstzeiten einstellen), sieht in den Core-Einstellungen genau diese Abschnitte: „Standards für alle“ mit „Standards für alle festlegen“, „Rüstzeiten“ mit dem Recht, Rüstzeiten zu bearbeiten, „Stillstände“ mit dem Recht, Stillstände zu bearbeiten, „Anlagenterminal“ mit „Benutzer verwalten“. Alle übrigen Abschnitte – auch der Update-Stand und die Abteilungen für den Abschluss-Assistenten – sieht nur, wer „Rollen &amp; Berechtigungen verwalten“ hat. Am Terminal und in der Kurzsitzung am Leitstand (Anmeldung mit der Karte) gibt es keine Core-Einstellungen. Dafür gibt es kein neues Recht.</li>
     <li><b>Import / Export</b> – Daten aus Maschinen und Systemen (MQTT, OPC UA, Modbus, SQL, Excel, Web) übernehmen und Exporte planen (<a href="#connections">mehr</a>).</li>
     <li><b>Steuerungsbaustein (TIA Portal)</b> – das Recht <code>import.tia</code> „Steuerungsbaustein (TIA Portal) herunterladen“ steht in der Gruppe „Daten &amp; Schnittstellen“ und liegt bei allen Rollen mit „Import ansehen“. Mit Kennwort oder angelegten Zuordnungen braucht es zusätzlich „Import verwalten“ (<a href="#tiabaustein">mehr</a>).</li>
-    <li><b>Energiedaten</b> – Messstellen, Minutenwerte, Schwellwerte und der Efficio-Export; die Rechte <code>energy.view</code>, <code>energy.edit</code>, <code>energy.thresholds</code> und <code>energy.admin</code> stehen in der Gruppe „Daten &amp; Schnittstellen“, die Einstellungen ändert nur der Bereichsadministrator (<a href="#energiedaten">mehr</a>).</li>
+    <li><b>Energiedaten</b> – Messstellen, Minutenwerte, Schwellwerte und der Efficio-Export (der Export des Fuhrparks steht unter <a href="#fuhrpark-export">Betriebsmittel</a>); die Rechte <code>energy.view</code>, <code>energy.edit</code>, <code>energy.thresholds</code> und <code>energy.admin</code> stehen in der Gruppe „Daten &amp; Schnittstellen“, die Einstellungen ändert nur der Bereichsadministrator (<a href="#energiedaten">mehr</a>).</li>
     <li><b>Netz-Abgleich (IT-Assets)</b> – das Recht <code>it.netsync</code> „Netz-Abgleich einrichten und Vorschläge übernehmen“ steht in der Gruppe „IT“ und liegt bei allen Rollen mit „IT-Assets bearbeiten“; die Verbindung zu UniFi braucht <code>system.unifi</code>, die zu Omada <code>system.omada</code>, die SNMP-Zugangsprofile <code>system.snmp</code>. Die SNMP-Geräteliste pflegt, wer <code>it.netsync</code> hat; ein Gerät aus der Liste entfernen darf nur der Bereichsadministrator IT (<code>it.admin</code>) (<a href="#it-net">mehr</a>).</li>
     <li><b>IT-Kategorien</b> – das Recht <code>it.categories</code> „IT-Kategorien pflegen“ steht in der Gruppe „IT“ und liegt bei allen Rollen mit „IT: Bereichsadministrator“ (<code>it.admin</code>), mit deren Abteilung; die Seite ansehen darf, wer „IT-Infrastruktur ansehen“ hat. Eine Kategorie endgültig löschen darf nur der Bereichsadministrator IT (<a href="#it-categories">mehr</a>).</li>
     <li><b>Board per Ziehen</b> – das Recht <code>work.board_move</code> „Vorgänge auf dem Board ohne Abfrage verschieben (auch mehrere)“ steht in der neuen Gruppe „Vorgänge“ (ganz oben unter Rollen &amp; Rechte) und liegt bei Administrator und Manager; es lässt sich auf eine Abteilung begrenzen. Damit verschiebt man Tickets, Störungen, Aufgaben und Wartungen sofort und auch mehrere auf einmal. Zusätzlich braucht man in der Abteilung des Vorgangs das Bearbeiten-Recht und für <b>Erledigt</b> das Abschließen-Recht des Bereichs („Tickets abschließen“, „Störungen abschließen“, „Aufgaben bearbeiten“, „Wartung abschließen“). Wer das nicht hat, verschiebt nur eigene Vorgänge über den Assistenten (<a href="#board-move">mehr</a>).</li>
@@ -5894,7 +5969,9 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 <section class="hb-ch" id="statistics" data-title="Statistik (Grafana)" data-pages="statistics">
   <h2><i class="ti ti-chart-histogram"></i> Statistik (Grafana)</h2>
   <p><b>Bearbeiten:</b> Dashboards in Grafana ändern (auch die Datenbank eines Panels wechseln) darf nur, wer das Recht <i>Statistik: Dashboards in Grafana bearbeiten</i> hat (Administrator, Bereichsadministratoren, Instandhaltungsleiter). Die mitgelieferten Dashboards lassen sich nicht überschreiben – mit <b>Speichern unter</b> eine eigene Kopie anlegen.</p>
-  <p>Die Datenquelle <b>PDH</b> (alle Tabellen) ist nur mit diesem Recht nutzbar. Dashboards für alle deshalb auf <b>PDH Statistik</b> aufbauen.</p>
+  <p>Die Datenquelle <b>PDH</b> (alle Tabellen) ist nur mit diesem Recht nutzbar. Dashboards für alle deshalb auf <b>PDH Statistik</b> aufbauen. Die Messwerte der <a href="#hb-auslastung-grafana">Serverauslastung</a> liest <b>PDH</b> nicht; dafür gibt es ein eigenes Dashboard mit eigenem Recht.</p>
+  <p><b>Momentaufnahmen und öffentliche Dashboards</b> von Grafana prüft das PDH am Inhalt: Enthalten sie personenbezogene Auswertungen oder die Serverauslastung, brauchst du zum Anlegen und zum Ansehen das passende Recht; an einen fremden Dienst gehen solche Aufnahmen nie. Alle anderen bleiben offen. Alte Aufnahmen, deren Dashboard gelöscht ist, sieht nur, wer personenbezogene Auswertungen sehen darf.</p>
+  <p><b>Speichern abgelehnt?</b> Ein Dashboard oder eine Alarmregel darf keine Datenquelle nennen, für die dir das Recht fehlt. Dashboards, Momentaufnahmen und hochgeladene Dateien dürfen höchstens 32&nbsp;MB haben und müssen vollständig lesbar sein. <b>Bilder</b> von Dashboards (Bild-Link) gibt es nur mit dem Bearbeitungsrecht.</p>
   <p><b>Eigene Abteilung:</b> Ohne dieses Recht zeigen die Dashboards nur die eigene Abteilung samt Unterabteilungen (gebuchte Stunden nach der Abteilung der Person). Anlagen ohne Abteilung und personenbezogene Auswertungen sehen nur Personen mit Bearbeitungsrecht. Wer keiner Abteilung zugeordnet ist, sieht keine Zahlen.</p>
   <p>Einmalig nötig: <code>sudo bash scripts/install-grafana.sh</code> auf dem Server (das PDH darf danach die Datenbankbenutzer der Abteilungen anlegen, ab PostgreSQL 16).</p>
   <p>Unter <b>Navigation → Statistik</b> stehen große Kacheln. Jede öffnet ein Auswertungs-Dashboard aus Grafana – direkt im PDH oder in einem neuen Tab. Oben wechselst du mit den Schaltflächen zwischen den Dashboards; <i class="ti ti-maximize"></i> schaltet auf Vollbild. Dafür brauchst du das Recht <i>Statistik (Grafana-Dashboards) ansehen</i>.</p>
@@ -6080,7 +6157,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Eine Sitzung endet nach 15 Minuten; höchstens 3 je Benutzer, 20 je Server und 2 gleichzeitige Zugriffe je Gerät (gilt für OPC UA und Modbus). Für MQTT gelten nur die Sitzungsgrenzen.</li>
     </ul></div>
   <p>Ansehen darf, wer Import bzw. Export sehen darf; prüfen und ausführen, wer ausführen darf; ändern, wer bearbeiten darf.</p>
-  <p>Beim Export gibt es außerdem die Art <b>Efficio-CSV (Energiedaten)</b>: Sie liefert die Minutenwerte der <a href="#energiedaten">Messstellen</a> als CSV und legt sie zum Abholen, auf einem Netzlaufwerk oder per FTP/SFTP ab. Statt der Vorschau gibt es dort die Seite <b>Dateien &amp; Protokoll</b> (<a href="#energiedaten">Efficio-Export einrichten</a>).</p>
+  <p>Beim Export gibt es außerdem die Art <b>Efficio-CSV (Energiedaten)</b>: Sie liefert die Minutenwerte der <a href="#energiedaten">Messstellen</a> als CSV und legt sie zum Abholen, auf einem Netzlaufwerk oder per FTP/SFTP ab. Statt der Vorschau gibt es dort die Seite <b>Dateien &amp; Protokoll</b> (<a href="#energiedaten">Efficio-Export einrichten</a>). Die Art <b>Fuhrpark-CSV (Energiedaten)</b> liefert je Tag eine Datei mit Betriebsstunden, Kilometerstand und Tankmenge der Fahrzeuge (<a href="#fuhrpark-export">Fuhrpark-Export einrichten</a>).</p>
   <p><b>Kennwörter</b> von Verbindungen werden verschlüsselt gespeichert und nie wieder angezeigt. Beim Bearbeiten das Kennwortfeld <b>leer lassen</b> – dann bleibt das gespeicherte Kennwort.</p>
   <p>Bei <b>MSSQL</b>-Verbindungen gibt es zusätzlich: den <b>Weg</b> (Direkt, ein ausgehender VPN-Tunnel oder ein Client des <a href="#datennetz">Datennetzes</a>; über VPN und Datennetz mit eigenem Abfragetakt von 1 bis 30 Minuten und eigener Zeitgrenze – beim Datennetz bitte den Port eintragen, eine benannte Instanz geht dort nicht), den <b>Fingerabdruck</b> des Serverzertifikats (einmal lesen und bestätigen) und den Schalter <b>Schreiben erlaubt</b>. Ohne diesen Schalter schreibt das PDH nie in die Datenbank. Wird der Weg geändert, stehen scharfe Profile des <a href="#abgleich">Abgleichs</a> wieder auf „Getestet“.</p>
   <p><b>Anmeldung am SQL Server:</b> Am einfachsten mit einem eigenen SQL-Benutzer nur für das PDH (Benutzer ohne Domäne). Ein Windows-Konto geht im Format <code>FIRMA\name</code> mit dem <b>kurzen</b> Domänennamen. Meldet die Prüfung „nicht vertrauenswürdige Domäne“, nennt sie die möglichen Gründe: falsch geschriebene Domäne, falsches oder abgelaufenes Kennwort, oder die Domäne lässt die Anmeldung von diesem Server nicht zu – dann hilft nur ein eigener SQL-Benutzer.</p>
@@ -6631,7 +6708,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Messstellen löschen</b> (<code>energy.admin</code>, Bereichsadministrator): endgültig löschen, samt Minutenwerten, rückwirkend neu rechnen (eine Fassung mit einem Tag bis heute ersetzt gespeicherte Werte) – und die Einstellungen der Energiedaten ändern.</li>
     </ul>
     <p>Wer nur ansehen darf, sieht keine Bearbeiten-Knöpfe. Auf dem Spiegelserver ist die Seite nur lesend.</p>
-    <p>Den Efficio-Export steuern die vorhandenen Export-Rechte: Dateien und Protokoll sehen und herunterladen mit <b>Export ansehen</b> (<code>export.read</code>), einrichten, testen und „Jetzt exportieren“ mit <b>Export verwalten</b> (<code>export.write</code>).</p></div>
+    <p>Den Efficio-Export steuern die vorhandenen Export-Rechte: Dateien und Protokoll sehen und herunterladen mit <b>Export ansehen</b> (<code>export.read</code>), einrichten, testen und „Jetzt exportieren“ mit <b>Export verwalten</b> (<code>export.write</code>). Die Kachel <b>Energie-Exporte</b> zeigt auf dem Dashboard, ob die Exporte laufen, wann der letzte Lauf war und ob Dateien warten.</p></div>
   <div class="hb-howto" id="energiedaten-vorgaben"><b><i class="ti ti-adjustments"></i> So stellst du die Vorgaben ein</b> (Recht „Messstellen löschen“, also Bereichsadministrator)
     <ol class="hb-steps">
       <li>Unter <b>Messstellen</b> auf den Reiter <b>Einstellungen</b> wechseln. Wer nur ansehen darf, sieht die Werte, kann sie aber nicht ändern.</li>

@@ -537,6 +537,9 @@ func (h *Handler) checkQueriesAndMappings(ctx context.Context, rep *checkReport,
 }
 
 func (h *Handler) checkExportMappings(ctx context.Context, rep *checkReport, id, kind string, config map[string]string) {
+	if fileExportKind(kind) {
+		return // Zeilen kommen von Messstellen bzw. Geräten
+	}
 	if kind == "pdf" || kind == "excel" {
 		if tid := strings.TrimSpace(config["template_id"]); tid != "" {
 			var n int
@@ -573,6 +576,9 @@ func (h *Handler) checkBackground(ctx context.Context, rep *checkReport, id, dir
 		return
 	}
 	if direction == "export" {
+		if fileExportKind(kind) {
+			return // läuft im eigenen Takt, nicht nach Zeitplan
+		}
 		if strings.TrimSpace(config["schedule_cron"]) == "" {
 			rep.add("Hintergrund", "Zeitplan", "info", "kein Zeitplan – Export nur von Hand", 0)
 		} else if h.exportCron != nil {

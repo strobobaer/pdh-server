@@ -20,6 +20,82 @@ im Kapitel „Versionen & Updates“ an.
 - Ist eine Rolle auf eine Abteilung begrenzt, gilt das jetzt auch beim Eintragen in Checklisten über die Schnittstelle sowie im KI-Zugang bei Feldwerten von Vorgängen und Projekten und beim Einrichten von Wartungsplänen: Daten anderer Abteilungen lassen sich dort nicht mehr lesen oder ändern.
 - Zeit lässt sich über die Schnittstelle nur noch auf Vorgänge und Projekte starten, die du in der Oberfläche sehen darfst; für Projekte gilt das jetzt auch beim Buchen im PDH selbst.
 
+## [0.82.474] – 2026-12-28
+
+### Neu
+- Anmelden mit Face ID, Fingerabdruck oder Windows Hello (Passkey), ohne Kennwort und Code: einrichten unter „Zwei-Faktor-Anmeldung“, mehrere Geräte je Person, mit Namen und letzter Benutzung.
+- Ist in der App vom Startbildschirm eine neue Anmeldung fällig, fragt das PDH gleich nach dem Passkey, wenn er dort schon benutzt wurde.
+
+### Behoben
+- Wer sich unmittelbar nach dem Zurücksetzen von Zwei-Faktor neu anmeldet, bleibt angemeldet; bisher konnte diese Anmeldung sofort wieder enden.
+- Administratoren mit Zwei-Faktor kommen am Spiegelserver wieder herein: Die Eingabe des Codes war dort gesperrt.
+
+### Sicherheit
+- Ein Passkey zählt als zweiter Faktor und lässt sich nur mit Kennwort (oder frischer SSO-Anmeldung) und Code einrichten; er gilt nur unter den eingetragenen Adressen mit https.
+- Ein benutzter Ersatzcode beendet alle anderen Anmeldungen des Kontos und entfernt alle Passkeys; beim Abschalten und Zurücksetzen von Zwei-Faktor ist es ebenso. Zum Einrichten eines Passkeys gilt nur der Code aus der App.
+- Das Entfernen eines Passkeys beendet alle anderen Anmeldungen des Kontos.
+- Beim Einrichten und Entfernen eines Passkeys und beim Verdacht auf eine Kopie bekommt die Person eine Nachricht.
+
+## [0.82.473] – 2026-12-28
+
+### Behoben
+
+- KI-Zugang: Lässt sich ein Vorgang nicht abschließen, meldet die KI das jetzt mit dem Grund, statt „Abgeschlossen“ zu sagen und in den Verlauf zu schreiben.
+- KI-Zugang: Hinweise beim Abschließen, zum Beispiel zu einer nicht angelegten Stillstandszeit, kommen jetzt bei der KI an.
+- Wartungsaufträge: Scheitert das Fertigstellen, ist kein Material mehr gebucht und die Merkliste bleibt, wie sie war.
+- Wartungsaufträge: Stellen zwei Personen denselben Auftrag gleichzeitig fertig, wird das Material nur einmal gebucht.
+- Störungen, Tickets und Aufgaben: Scheitert das Abschließen, bleiben die Reservierungen am Vorgang und gelten nicht mehr als verbraucht.
+
+## [0.82.472] – 2026-12-28
+
+### Neu
+- Abgleich mit domainctl: „Koppeln aktivieren“ zeigt 120 Sekunden lang einen Code für domainctl; den Schlüssel tauschen beide Seiten danach selbst aus.
+- Eine Kopplung wird auf beiden Seiten gemeinsam gelöst; antwortet kein Gerät mehr, zum Beispiel nach einer Neuinstallation, lässt sie sich im PDH allein löschen. Benutzer und Verknüpfungen bleiben.
+- Ausfallwarnung: Meldet sich domainctl nicht mehr, bekommt die IT eine Warnung und genau ein Ticket (Vorgabe nach 24 Stunden, einstellbar von 5 Minuten bis 4 Tage); nach 5 Tagen endet die Kopplung.
+- Die Seite „Abgleich mit domainctl“ und das Widget zeigen, ob die Geräte von domainctl antworten und ob das Hauptgerät fehlt.
+
+### Geändert
+- Im Designer für den Schichtplan steht jetzt sichtbar, warum Logo, Anschrift oder Fuß grau sind und wie man sie ändert.
+
+### Sicherheit
+- Koppeln, gemeinsam lösen und allein löschen darf nur ein Administrator, der mit Zwei-Faktor angemeldet ist.
+- Beim Koppeln vergleicht das PDH sein eigenes Zertifikat mit dem, das domainctl sieht, und bricht ab, wenn jemand dazwischensitzt; der Code selbst wird nie übertragen.
+
+## [0.82.471] – 2026-12-28
+
+### Neu
+
+- In Grafana gibt es das Dashboard „Serverauslastung“ mit den Verläufen von Server, Diensten, Datenbank, Zwischenspeicher und Nextcloud; bei zwei Servern wählst du den Server aus.
+
+### Sicherheit
+
+- Dashboard und Datenquelle der Serverauslastung öffnen nur mit dem Recht „Serverauslastung ansehen“; die Grafana-Datenquelle „PDH“ liest die Messwerte nicht mehr.
+- Grafana-Momentaufnahmen und öffentliche Dashboards mit personenbezogenen Auswertungen oder der Serverauslastung lassen sich nur noch mit dem passenden Recht anlegen und ansehen; alle anderen bleiben wie bisher offen.
+- Ältere Grafana-Momentaufnahmen, deren Dashboard gelöscht ist, öffnen nur noch mit dem Recht für personenbezogene Auswertungen.
+- Grafana-Dashboards und Alarmregeln lassen sich nur noch speichern, wenn sie keine Datenquelle nennen, für die dir das Recht fehlt; Alarmregeln auf der Serverauslastung gibt es nicht.
+- Personenbezogene Datenquellen lassen sich in Grafana nicht mehr über die neue Abfrage-Schnittstelle oder über Alarmregeln erreichen.
+- Bilder von Grafana-Dashboards (Bild-Link) gibt es nur noch mit dem Recht „Statistik: Dashboards in Grafana bearbeiten“ und nur, wenn du den Inhalt sehen darfst.
+- Bei der Einrichtung von Grafana landen die Kennwörter der Datenbankbenutzer nicht mehr im Protokoll der Datenbank.
+
+## [0.82.470] – 2026-12-28
+
+### Neu
+
+- Export „Fuhrpark-CSV (Energiedaten)“: je Tag eine Datei für das Energiemanagement mit Betriebsstunden, Kilometerstand und Tankmenge der Fahrzeuge und Anhänger – zum Abholen, auf ein Netzlaufwerk oder per FTP/SFTP.
+- Fuhrpark-Export: Der erste Lauf liefert gleich die letzten 31 Tage, soweit es Werte gibt.
+- Fuhrpark-Export: Wird ein Wert nachgetragen oder ungültig gesetzt oder das Dateiformat geändert, entstehen alle betroffenen Dateien der letzten 31 Tage innerhalb von etwa 15 Minuten neu und werden erneut zugestellt.
+- Fuhrpark-Export: Je Gerät und Messgröße gibt es eine eindeutige, änderbare Kennung, die beim Umbenennen des Geräts gleich bleibt.
+- Widget „Energie-Exporte“: Zustand der Efficio- und Fuhrpark-Exporte mit letztem Lauf, wartenden Dateien und Fehlern.
+
+### Behoben
+
+- Efficio-Export: „Prüfen“ meldet nicht mehr fälschlich „Noch keine Felder“ und „kein Zeitplan“.
+
+### Sicherheit
+
+- Fuhrpark-Export: Einrichten, bedienen und herunterladen geht mit den vorhandenen Export-Rechten nur in Abteilungen, in denen die Person auch Betriebsmittel und Anlagen sehen darf.
+- Fuhrpark-Export: Wird die Abteilung geändert, entfernt das PDH die bisherigen Dateien und beginnt neu – so bleiben keine Zeilen fremder Abteilungen stehen.
+
 ## [0.82.469] – 2026-12-28
 
 ### Neu

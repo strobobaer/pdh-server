@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"time"
@@ -21,6 +22,13 @@ import (
 //   - App-Geräte und KI-Zugangsschlüssel: eigene Schlüssel mit eigener Verwaltung (App-Geräte, KI-Zugang);
 //     sie bleiben bei einer Kennwortänderung gültig und enden mit „Gerät sperren“ bzw. „Schlüssel zurückziehen“.
 //     Wird das Konto gesperrt, sperrt auch jede Prüfung (Konto nicht aktiv).
+
+// endSessionsSQL beendet alle Anmeldungen eines Kontos ($1), auch die dieser Sekunde: Die Grenze steht auf dem Beginn der
+// nächsten Sekunde. Eine gleich danach neu ausgestellte Anmeldung gilt (User.TokenIAT; das Konto dafür neu laden). Steht
+// die Grenze schon dort, rückt sie eine Sekunde weiter und nie zurück – sonst lebten ältere Anmeldungen wieder auf.
+// Höchstens users.TokenLead voraus: Eine Grenze weit in der Zukunft (Uhr falsch) sperrt niemanden aus.
+const endSessionsSQL = `UPDATE users SET tokens_valid_after = LEAST(GREATEST(tokens_valid_after, date_trunc('second', now())),
+	date_trunc('second', now()) + interval '1 second') + interval '1 second' WHERE id = $1::uuid`
 
 // keepOwnSession stellt der Person nach der Änderung des eigenen Kennworts eine frische Sitzung aus, damit sie
 // auf diesem Gerät angemeldet bleibt; alle anderen Sitzungen (auch dieses Kontos auf anderen Geräten) enden.
@@ -112,7 +120,7 @@ func (h *Handler) UserEndSessionsWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	adminHomeRevoke(target.ID, "") // Freigaben der Abteilungsgrenze enden mit den Anmeldungen
-	if _, err := h.db.Exec(r.Context(), `UPDATE users SET tokens_valid_after = date_trunc('second', now()) WHERE id = $1::uuid`, target.ID); err != nil {
+	if _, err := h.db.Exec(r.Context(), endSessionsSQL, target.ID); err != nil {
 		componentLog("auth").Error().Err(err).Str("user", target.ID).Msg("sitzungen beenden")
 		http.Error(w, "Die Anmeldungen konnten gerade nicht beendet werden. Bitte noch einmal versuchen.", http.StatusInternalServerError)
 		return
@@ -129,7 +137,9 @@ func (h *Handler) UserEndSessionsWeb(w http.ResponseWriter, r *http.Request) {
 	authLog(r, true, "sitzungen-beenden", target.Username, target.ID, strings.TrimSpace(target.FirstName+" "+target.LastName), "")
 	h.addHistory(r.Context(), "user", target.ID, "update", "sessions", "", "beendet", "Alle Anmeldungen beendet", self.ID)
 	if target.ID == self.ID {
-		h.keepOwnSession(w, r, target)
+		if fresh, err := h.loadAccount(context.WithoutCancel(r.Context()), target.ID); err == nil { // mit der neuen Grenze
+			h.keepOwnSession(w, r, fresh)
+		}
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write([]byte(`<span style="color:var(--green);font-size:12px"><i class="ti ti-check"></i> ` +

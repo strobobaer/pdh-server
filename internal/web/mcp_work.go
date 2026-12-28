@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -232,7 +233,13 @@ func (h *Handler) mcpStatusDone(ctx context.Context, kind, id, from, to, uid, ms
 
 // mcpWorkResult: Ergebnis mit neuem Stand.
 func (h *Handler) mcpWorkResult(ctx context.Context, kind, id, text string) (string, error) {
+	return h.mcpWorkResultWith(ctx, kind, id, text, nil)
+}
+
+// mcpWorkResultWith: extra ergänzt oder ersetzt Felder der Antwort (work_finish: ok, closed, warning).
+func (h *Handler) mcpWorkResultWith(ctx context.Context, kind, id, text string, extra map[string]any) (string, error) {
 	out := map[string]any{"ok": true, "type": kind, "id": id, "text": text, "url": workKinds[kind].Detail + id}
+	maps.Copy(out, extra)
 	if s, err := h.mcpWorkStand(context.WithoutCancel(ctx), kind, id); err == nil {
 		out["stand"] = s
 	}
@@ -883,8 +890,10 @@ func (h *Handler) mcpWorkFinish(r *http.Request, raw json.RawMessage) (string, e
 	h.CompletionWeb(rec, req)
 	var res struct {
 		Success bool   `json:"success"`
+		Closed  bool   `json:"closed"`
 		Error   string `json:"error"`
 		Message string `json:"message"`
+		Warning string `json:"warning"`
 	}
 	if err := json.Unmarshal(rec.body.Bytes(), &res); err != nil || rec.code >= 300 || !res.Success {
 		if res.Error == "" {
@@ -892,12 +901,26 @@ func (h *Handler) mcpWorkFinish(r *http.Request, raw json.RawMessage) (string, e
 		}
 		return "", errors.New(res.Error + " (Angaben: comment, root_cause, no_parts, minutes)")
 	}
-	h.mcpWorkHistory(r, kind, id, "Abgeschlossen")
-	text := "Abgeschlossen."
-	if res.Message != "" {
-		text = res.Message
+	text := strings.TrimSpace(res.Message + " " + res.Warning)
+	extra := map[string]any{"closed": res.Closed}
+	if res.Warning != "" {
+		extra["warning"] = res.Warning
 	}
-	return h.mcpWorkResult(ctx, kind, id, text)
+	if !res.Closed {
+		// „success“ heißt hier nur: Zeit und Kommentar sind gespeichert, der Vorgang ist noch offen. Kein Fehler,
+		// damit der neue Stand mitkommt und die Zeit beim nächsten Versuch nicht noch einmal gebucht wird.
+		mcpAddRef(r, kind+":"+id)
+		extra["ok"] = false
+		if text == "" {
+			text = "Gespeichert, aber noch nicht abgeschlossen."
+		}
+		return h.mcpWorkResultWith(ctx, kind, id, text+" (Der Vorgang ist weiter offen. Arbeitszeit und Kommentar sind gespeichert – beim nächsten Versuch minutes: 0 angeben.)", extra)
+	}
+	h.mcpWorkHistory(r, kind, id, "Abgeschlossen")
+	if text == "" {
+		text = "Abgeschlossen."
+	}
+	return h.mcpWorkResultWith(ctx, kind, id, text, extra)
 }
 
 func (h *Handler) mcpWorkReopen(r *http.Request, raw json.RawMessage) (string, error) {
@@ -984,7 +1007,8 @@ func init() {
 		map[string]any{"type": typ, "id": id, "text": str("Kommentar")}, []string{"type", "id", "text"}, (*Handler).mcpWorkComment)
 	write("work_action", "Maßnahme (was gemacht wurde) an einem offenen Vorgang eintragen.",
 		map[string]any{"type": typ, "id": id, "text": str("Maßnahme")}, []string{"type", "id", "text"}, (*Handler).mcpWorkAction)
-	write("work_finish", "Vorgang abschließen wie der Assistent im PDH. Bucht die angegebene Arbeitszeit auf die eigene Person. Fehlende Angaben bei der Person erfragen, nie erfinden.",
+	write("work_finish", "Vorgang abschließen wie der Assistent im PDH. Bucht die angegebene Arbeitszeit auf die eigene Person. Fehlende Angaben bei der Person erfragen, nie erfinden. "+
+		"Nur bei closed=true ist der Vorgang abgeschlossen; warning immer an die Person weitergeben.",
 		map[string]any{"type": typ, "id": id, "stand": stand, "comment": str("was gemacht wurde"), "root_cause": str("Ursache"),
 			"no_parts":         map[string]any{"type": "boolean", "description": "kein Material verwendet (nur wenn die Person das sagt)"},
 			"minutes":          map[string]any{"type": "integer", "description": "Arbeitszeit in Minuten; 0 wenn schon gebucht"},

@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog/log"
 
 	"pdh/internal/core/addins"
@@ -301,7 +302,8 @@ func stockErr(what string, err error) error {
 
 // Complete schliesst einen Auftrag ab: Pflichtpunkte, mindestens eine
 // Massnahme, Ersatzteile oder „kein Material“. Reservierte Teile werden zum
-// Verbrauch, vorgemerkte gebucht. Danach: Checklisten-Takt fortschreiben,
+// Verbrauch, vorgemerkte gebucht – alles in einer Transaktion (completeTx).
+// Danach: Checklisten-Takt fortschreiben,
 // Folgetermin planen, Protokoll und Rueckmeldung (Hooks), Add-in-Ereignis.
 func (s *Service) Complete(ctx context.Context, taskID, userID string, in *CompleteTaskInput) error {
 	t, err := s.repo.GetTaskByID(ctx, taskID)
@@ -314,59 +316,12 @@ func (s *Service) Complete(ctx context.Context, taskID, userID string, in *Compl
 	if err := s.repo.EnsureSteps(ctx, taskID); err != nil {
 		return err
 	}
-	missing, err := s.repo.MissingRequired(ctx, taskID)
+	booked, err := s.completeTx(ctx, taskID, userID, in)
 	if err != nil {
 		return err
 	}
-	if len(missing) > 0 {
-		return inputErr("Bitte zuerst die Checkliste ausfüllen: " + strings.Join(missing, ", "))
-	}
-	if n, err := s.repo.CountActions(ctx, taskID); err != nil {
-		return err
-	} else if n == 0 {
-		return inputErr("Bitte kurz beschreiben, was gemacht wurde (Maßnahme)")
-	}
-	// Vor jeder Buchung: Auftrag aus einer Prüfpflicht braucht das Ergebnis
-	proof, err := s.repo.pendingProof(ctx, taskID)
-	if err != nil {
-		return err
-	}
-	if proof != "" && in.CheckResult != CheckOK && in.CheckResult != CheckDefects {
-		return inputErr("Der Auftrag gehört zu einer Prüfpflicht – bitte unter „Fertigstellen“ das Ergebnis der Prüfung angeben (in Ordnung oder Mängel)")
-	}
-	parts, err := s.repo.GetPendingParts(ctx, taskID)
-	if err != nil {
-		return err
-	}
-	if !in.NoPartsNeeded && len(parts) == 0 {
-		return inputErr("Bitte verwendetes Material erfassen oder „Kein Material verwendet“ bestätigen")
-	}
-	if invService != nil {
-		// Reservierungen sind bereits abgebucht und werden zum Verbrauch
-		if err := invService.ConsumeReservations(ctx, "maintenance_task", taskID); err != nil {
-			return stockErr("Reservierungen konnten nicht verbucht werden", err)
-		}
-		for _, pp := range parts {
-			if pp.Reserved {
-				continue
-			}
-			if _, err := invService.Book(ctx, &inventory.BookMovementInput{
-				PartID: pp.PartID, Type: inventory.MovementOut, Qty: pp.Qty, StorageNodeID: pp.StorageNodeID,
-				Reference: "Wartungsauftrag " + taskID, MaintenanceTaskID: taskID,
-			}, pp.CreatedBy); err != nil {
-				return stockErr("Buchung für „"+pp.PartName+"“ fehlgeschlagen", err)
-			}
-			_ = s.repo.DeletePendingPart(ctx, taskID, pp.ID)
-		}
-	}
-	if proof != "" {
-		err = s.repo.markDoneWithProof(ctx, taskID, userID, proof, in)
-	} else {
-		err = s.repo.markDone(ctx, taskID, strings.TrimSpace(in.Notes), in.DurationMin, in.NoPartsNeeded)
-	}
-	if err != nil {
-		return err
-	}
+	// ab hier ist der Abschluss gespeichert
+	inventory.PublishBooked(booked...)
 	// Takt der enthaltenen Plan-Checklisten fortschreiben
 	_, _ = s.repo.db.Exec(ctx, `UPDATE maintenance_plan_checklists SET last_done_at = NOW()
 		WHERE id IN (SELECT DISTINCT plan_checklist_id FROM maintenance_task_steps WHERE task_id=$1::uuid AND plan_checklist_id IS NOT NULL)`, taskID)
@@ -378,6 +333,105 @@ func (s *Service) Complete(ctx context.Context, taskID, userID string, in *Compl
 		})
 	}
 	return nil
+}
+
+// completeTx: Prüfungen, Material, Nachweis und „erledigt“ in einer Transaktion – ganz oder gar nicht. Liefert die
+// gebuchten Bewegungen (Ereignisse schickt der Aufrufer nach dem Commit). Gleichzeitige Abschlüsse warten an der
+// Sperre des Auftrags; der zweite findet ihn erledigt und bucht nichts.
+//
+// Reihenfolge der Sperren: Auftrag (LockTask, wie beim Speichern der Punkte und beim Löschen), Pflicht und Zeile des
+// Auftrags (wie beim direkten „Erledigt“ der Pflicht), dann das Lager (ConsumeReservationsInTx). Den Plan braucht
+// der Abschluss hier nicht; Takt und Folgetermin folgen erst nach dem Commit.
+func (s *Service) completeTx(ctx context.Context, taskID, userID string, in *CompleteTaskInput) ([]*inventory.StockMovement, error) {
+	tx, err := s.repo.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if err := LockTask(ctx, tx, taskID); err != nil {
+		return nil, err
+	}
+	proof, err := pendingProof(ctx, tx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	if proof != "" {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM infra_obligations WHERE id = $1::uuid FOR UPDATE`, proof); err != nil {
+			return nil, err
+		}
+	}
+	var open bool
+	err = tx.QueryRow(ctx, `SELECT status IN `+openStatuses+` FROM maintenance_tasks WHERE id = $1::uuid FOR NO KEY UPDATE`, taskID).Scan(&open)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, inputErr("Auftrag nicht gefunden")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !open {
+		return nil, inputErr("Der Auftrag ist bereits abgeschlossen")
+	}
+	if proof != "" { // die Pflicht kann beim Warten auf ihre Sperre gelöscht worden sein
+		if proof, err = pendingProof(ctx, tx, taskID); err != nil {
+			return nil, err
+		}
+	}
+	missing, err := missingRequired(ctx, tx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	if len(missing) > 0 {
+		return nil, inputErr("Bitte zuerst die Checkliste ausfüllen: " + strings.Join(missing, ", "))
+	}
+	if n, err := countActions(ctx, tx, taskID); err != nil {
+		return nil, err
+	} else if n == 0 {
+		return nil, inputErr("Bitte kurz beschreiben, was gemacht wurde (Maßnahme)")
+	}
+	// Auftrag aus einer Prüfpflicht braucht das Ergebnis
+	if proof != "" && in.CheckResult != CheckOK && in.CheckResult != CheckDefects {
+		return nil, inputErr("Der Auftrag gehört zu einer Prüfpflicht – bitte unter „Fertigstellen“ das Ergebnis der Prüfung angeben (in Ordnung oder Mängel)")
+	}
+	parts, err := pendingParts(ctx, tx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	if !in.NoPartsNeeded && len(parts) == 0 {
+		return nil, inputErr("Bitte verwendetes Material erfassen oder „Kein Material verwendet“ bestätigen")
+	}
+	var booked []*inventory.StockMovement
+	if invService != nil {
+		// Reservierungen sind bereits abgebucht und werden zum Verbrauch
+		if booked, err = invService.ConsumeReservationsInTx(ctx, tx, "maintenance_task", taskID); err != nil {
+			return nil, stockErr("Reservierungen konnten nicht verbucht werden", err)
+		}
+		// übrig sind alte, noch nicht abgebuchte Vormerkungen
+		if parts, err = pendingParts(ctx, tx, taskID); err != nil {
+			return nil, err
+		}
+		for _, pp := range parts {
+			if err := inventory.DeletePending(ctx, tx, "maintenance_task", taskID, pp.ID); err != nil {
+				return nil, stockErr("Buchung für „"+pp.PartName+"“ fehlgeschlagen", err)
+			}
+			m, err := invService.BookInTx(ctx, tx, &inventory.BookMovementInput{
+				PartID: pp.PartID, Type: inventory.MovementOut, Qty: pp.Qty, StorageNodeID: pp.StorageNodeID,
+				Reference: "Wartungsauftrag " + taskID, MaintenanceTaskID: taskID,
+			}, pp.CreatedBy)
+			if err != nil {
+				return nil, stockErr("Buchung für „"+pp.PartName+"“ fehlgeschlagen", err)
+			}
+			booked = append(booked, m)
+		}
+	}
+	if err := markDoneTx(ctx, tx, taskID, strings.TrimSpace(in.Notes), in.DurationMin, in.NoPartsNeeded); err != nil {
+		return nil, err
+	}
+	if proof != "" {
+		if err := completeProofTx(ctx, tx, taskID, userID, proof, in); err != nil {
+			return nil, err
+		}
+	}
+	return booked, tx.Commit(ctx)
 }
 
 // CompleteTaskValidated: bisheriger Name (Leitstand, API).

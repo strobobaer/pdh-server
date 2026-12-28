@@ -121,9 +121,23 @@ type totpResult struct {
 	Wait   time.Duration // gebremst
 	Codes  []string      // neue Ersatzcodes (nur beim Einrichten)
 	Backup bool          // mit einem Ersatzcode
+	// PasskeysGone: so viele Passkeys hat der Ersatzcode entfernt (das Telefon fehlt)
+	PasskeysGone int64
+	// ValidAfter: neue Grenze der Anmeldungen, nachdem ein Ersatzcode alle bisherigen beendet hat
+	ValidAfter *time.Time
 	// Unchecked: gar nicht verglichen (gebremst, nicht eingerichtet) – kein Fehlversuch des Absenders
 	Unchecked bool
 }
+
+// renew übernimmt die neue Grenze in die geladene Person: Die Anmeldung, die nach dem Ersatzcode für sie entsteht, gilt.
+func (res totpResult) renew(u *users.User) {
+	if res.ValidAfter != nil {
+		u.TokensValidAfter = res.ValidAfter
+	}
+}
+
+// totpIsBackup: hat der Code die Form eines Ersatzcodes?
+func totpIsBackup(code string) bool { return len(totp.NormalizeBackup(code)) == 10 }
 
 // totpMirrorUsed: Der Spiegel darf nicht schreiben und merkt sich benutzte Schritte je Person im Speicher (Zugriff nur
 // unter der Sperre der Person, totpLockKey).
@@ -135,8 +149,23 @@ var totpMirrorUsed sync.Map // uid → []int64
 func totpLockKey(uid string) string { return accountKey("2fa", uid, "") }
 
 // totpCheckAt: totpCheck für eine Anfrage – samt Bremse je Absender, wie bei der Kennwortprüfung. Alle Wege, auf denen
-// jemand einen Code eingibt, gehen hier durch.
+// jemand einen Code eingibt, gehen hier durch. Ein Ersatzcode (res.Backup) hat alle Anmeldungen der Person beendet: Der
+// Aufrufer stellt eine neue mit res.renew aus oder behält die laufende mit twoFactorKeepSession.
 func (h *Handler) totpCheckAt(r *http.Request, uid, code, enrol string) (totpResult, error) {
+	res, err := h.factorBrake(r, func(ctx context.Context) (totpResult, error) { return h.totpCheck(ctx, uid, code, enrol) })
+	if err == nil && res.Backup {
+		h.twoFactorForgetCaches(uid)
+	}
+	if err == nil && res.PasskeysGone > 0 {
+		authLog(r, true, "zwei-faktor", "", uid, "", "ersatzcode benutzt: passkeys entfernt")
+		h.ssoNotifyPerson(r.Context(), uid, passkeyNoticeBackup())
+	}
+	return res, err
+}
+
+// factorBrake: Prüfung eines zweiten Faktors (Code, Passkey) hinter der Bremse je Absender. Ein Ergebnis ohne OK zählt
+// als Fehlversuch, außer es wurde gar nicht verglichen (Unchecked).
+func (h *Handler) factorBrake(r *http.Request, check func(context.Context) (totpResult, error)) (totpResult, error) {
 	ctx, o := r.Context(), h.requestOrigin(r)
 	store, skeys := h.authThrottle(), senderKeys(o)
 	rel, ok := h.authSenderLock(ctx, o, skeys[0])
@@ -161,7 +190,7 @@ func (h *Handler) totpCheckAt(r *http.Request, uid, code, enrol string) (totpRes
 		return res, err
 	}
 	defer func() { release(h.authNow()) }()
-	res, err = h.totpCheck(ctx, uid, code, enrol)
+	res, err = check(ctx)
 	if err != nil || res.OK || res.Unchecked {
 		return res, err
 	}
@@ -204,6 +233,11 @@ func (h *Handler) totpCheck(ctx context.Context, uid, code, enrol string) (totpR
 	if mirror {
 		lock = ""
 	}
+	if !mirror && enrol == "" && totpIsBackup(code) { // beendet Anmeldungen: users zuerst sperren (Reihenfolge: totpReplaceCodes)
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1::uuid FOR NO KEY UPDATE`, uid); err != nil {
+			return res, err
+		}
+	}
 	var enc string
 	var confirmed bool
 	var last int64
@@ -242,7 +276,7 @@ func (h *Handler) totpCheck(ctx context.Context, uid, code, enrol string) (totpR
 	if ok {
 		used = totp.Remember(used, step, now)
 	}
-	if !ok && confirmed && len(totp.NormalizeBackup(code)) == 10 {
+	if !ok && confirmed && totpIsBackup(code) {
 		tag, err := tx.Exec(ctx, `UPDATE user_totp_backup SET used_at = now()
 			WHERE user_id = $1::uuid AND code_hash = $2 AND used_at IS NULL`, uid, totp.HashBackup(uid, code))
 		if err != nil {
@@ -250,6 +284,15 @@ func (h *Handler) totpCheck(ctx context.Context, uid, code, enrol string) (totpR
 		}
 		if tag.RowsAffected() == 1 {
 			ok, res.Backup, step = true, true, last
+			gone, err := tx.Exec(ctx, `DELETE FROM user_passkeys WHERE user_id = $1::uuid`, uid)
+			if err != nil {
+				return res, err
+			}
+			res.PasskeysGone = gone.RowsAffected()
+			// wer noch irgendwo angemeldet ist (das fehlende Telefon), ist es danach nicht mehr
+			if err := tx.QueryRow(ctx, endSessionsSQL+` RETURNING tokens_valid_after`, uid).Scan(&res.ValidAfter); err != nil {
+				return res, err
+			}
 		}
 	}
 	if !ok {
@@ -335,7 +378,7 @@ func totpReplaceCodes(ctx context.Context, tx pgx.Tx, uid string) ([]string, err
 	return codes, nil
 }
 
-// ResetTwoFactor entfernt den zweiten Faktor einer Person und beendet ihre Anmeldungen (Administrator oder Befehl
+// ResetTwoFactor entfernt den zweiten Faktor einer Person samt Passkeys und beendet ihre Anmeldungen (Administrator oder Befehl
 // am Server „pdh 2fa-reset“). Gekoppelte Zugänge verlieren „mit zweitem Faktor“.
 func ResetTwoFactor(ctx context.Context, db interface {
 	Begin(context.Context) (pgx.Tx, error)
@@ -357,8 +400,9 @@ func resetTwoFactorTx(ctx context.Context, tx pgx.Tx, uid string) error {
 		`SELECT 1 FROM users WHERE id = $1::uuid FOR NO KEY UPDATE`,
 		`SELECT 1 FROM user_totp WHERE user_id = $1::uuid FOR UPDATE`,
 		`DELETE FROM user_totp_backup WHERE user_id = $1::uuid`,
+		`DELETE FROM user_passkeys WHERE user_id = $1::uuid`,
 		`DELETE FROM user_totp WHERE user_id = $1::uuid`,
-		`UPDATE users SET tokens_valid_after = date_trunc('second', now()) + interval '1 second' WHERE id = $1::uuid`,
+		endSessionsSQL,
 		`DELETE FROM login_devices WHERE user_id = $1::uuid`,
 		`UPDATE mcp_tokens SET mfa = false, revoked_at = COALESCE(revoked_at, now()) WHERE user_id = $1::uuid`,
 		`UPDATE app_devices SET mfa = false WHERE user_id = $1::uuid`,

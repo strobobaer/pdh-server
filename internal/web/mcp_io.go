@@ -433,6 +433,8 @@ func mcpIOConnections(h *Handler, r *http.Request, args json.RawMessage) (string
 			v.Hinweis = "eingebaut: berechnete Werte – calc_values und calc_inputs"
 		case v.Richtung == "export" && v.Art == efficioKind:
 			v.Hinweis = "Efficio-Ausgabe der Energiedaten – Felder kommen von den Messstellen, nicht über io_mappings_create"
+		case v.Richtung == "export" && v.Art == fleetKind:
+			v.Hinweis = "Tagesdatei des Fuhrparks – Zeilen kommen von den Fahrzeugen, nicht über io_mappings_create"
 		}
 		list = append(list, v)
 	}
@@ -624,6 +626,9 @@ func mcpIOSuggest(h *Handler, r *http.Request, args json.RawMessage) (string, er
 	if c.Direction == "export" && c.Kind == efficioKind {
 		return "", errors.New("Die Efficio-Ausgabe hat keine Felder zum Zuordnen – ihre Werte kommen von den Messstellen der Energiedaten")
 	}
+	if c.Direction == "export" && c.Kind == fleetKind {
+		return "", errMCPIOFleet
+	}
 	if !c.CanWrite {
 		return "", errors.New("Vorschläge gibt es nur für Personen, die an dieser Verbindung Zuordnungen anlegen dürfen")
 	}
@@ -791,6 +796,8 @@ func mcpIOMappingsCreate(h *Handler, r *http.Request, args json.RawMessage) (str
 		return "", errMCPIOCalc
 	case c.Direction == "export" && c.Kind == efficioKind:
 		return "", errors.New("An der Efficio-Ausgabe legt man keine Felder an – ihre Werte kommen von den Messstellen der Energiedaten")
+	case c.Direction == "export" && c.Kind == fleetKind:
+		return "", errMCPIOFleet
 	case !h.canConnectionWrite(r, c.Direction) || !c.CanWrite:
 		return "", errors.New("Die Person darf an dieser Verbindung keine Zuordnungen anlegen")
 	case h.MaintLocked():
