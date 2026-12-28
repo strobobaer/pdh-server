@@ -37,3 +37,7 @@
 .spt-view .sp-crumbs .btn,.spt-view .sp-rest .infra-picker-select{min-height:48px}
 .spt-dialog{box-sizing:border-box;width:min(1100px,96vw);max-height:96vh;padding:16px;border:1px solid var(--border);border-radius:var(--r-m,14px);background:var(--bg2);color:var(--text)}
 .spt-dialog::backdrop{background:color-mix(in srgb,var(--bg) 70%,transparent)}
+/* Fenster: mittig, Plan und Tasten passen auch auf 480 px Höhe, „Abbrechen“ bleibt stehen */
+.spt-dialog[open]{margin:auto;overflow-y:auto}
+.spt-dialog .spt.spt-page{height:calc(96vh - 260px);min-height:170px;max-height:520px}
+.spt-dialog>[data-bmk-plan-close]{position:sticky;bottom:0;margin-top:8px;width:100%;min-height:48px;background:var(--bg2);box-shadow:0 12px 0 12px var(--bg2)}

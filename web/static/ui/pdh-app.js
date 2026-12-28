@@ -676,8 +676,7 @@ async function loadInfraPicker(root){
 // Ansicht des Pickers: "tree" = nach Standort (Baum), "cc" = nach Kostenstelle.
 // Die Wahl gilt je Browser für alle Picker.
 function infraPickerSavedMode(){try{const m=localStorage.getItem('pdh.infraPickerMode'); return m==='cc'||m==='plan'?m:'tree'}catch(e){return 'tree'}}
-// Ansicht „Lageplan“ (pdh-siteplan.js, nur neuer Rahmen): der Knopf kommt erst, wenn ein Geländeplan geliefert wurde.
-// Ohne ihn gilt eine gemerkte Wahl „plan“ als Baum (infraPickerPlanOn).
+// Pläne und am Terminal auch der Baum; ein Laden des Bausteins fragt nur einmal (danach vergessen, siehe unten)
 async function infraPlanData(root){
   if(root.__infraPlanData!==undefined) return root.__infraPlanData;
   let d=null;
@@ -695,9 +694,12 @@ async function infraPickerTerminal(root){
   const tree=d && d.nodes ? window.pdhSitePlanTree(d.nodes, d.root) : [];
   return tree.length ? tree : null;
 }
+// Ansicht „Lageplan“ (pdh-siteplan.js, nur neuer Rahmen): der Knopf kommt erst, wenn ein Geländeplan geliefert wurde.
+// Ohne ihn gilt eine gemerkte Wahl „plan“ als Baum (infraPickerPlanOn).
 async function infraPickerLoadPlans(root){
   if(typeof window.pdhSitePlan!=='function' || root.hasAttribute('data-infra-noplan')) return;
   const d=await infraPlanData(root);
+  root.__infraPlanData=undefined; // beim nächsten Laden frisch
   const plans=d && d.plans;
   if(!window.pdhSitePlanReady(plans, d && d.root)) return;
   root.__infraPlans=plans;
