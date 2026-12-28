@@ -33,6 +33,7 @@ Stand 28.12.2026. Umfang vom Anwender bestätigt. Baut auf `2026-12-28-zwei-fakt
 | Bremse | je Absender wie beim Code; nicht je Konto | Unterschriften lassen sich nicht raten; sonst könnte man Fremde aussperren |
 | Spiegel | Anmelden geht (Administratoren, nur unter passender Adresse); benutzte Herausforderungen im Speicher; Einrichten und Entfernen nur am aktiven Server | wie TOTP, auch dieselbe Grenze: am Spiegel Benutztes gilt am aktiven Server innerhalb der 5 Minuten noch einmal |
 | Abmelden | danach keine Abfrage von selbst | sonst käme man nicht zur Seite |
+| Anmeldung fällig in der installierten Website | auf Geräten, die schon einen Passkey benutzt haben (Cookie `pdh_pk`), öffnet statt des Leitstands die Anmeldeseite und fragt sofort | ohne Sitzung zeigt das PDH sonst den Leitstand, die Abfrage käme nie; Browser, andere Geräte und Hintergrundabfragen bleiben beim Leitstand |
 | Rechte, Widget | keine neuen; „Konten ohne 2FA“ genügt | eigene Sache der Person |
 | Nicht dabei | Terminal, Karte, Kiosk, Bildschirmschoner, Schnellanmeldung, Wartungsseite, Freigaben im KI-Zugang | nicht bestätigt |
 

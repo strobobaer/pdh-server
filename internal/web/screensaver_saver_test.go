@@ -204,7 +204,7 @@ func TestSaverScriptRulesParent(t *testing.T) {
 		t.Error("pdh-app.js: Auto-Logout und „Anmeldung abgelaufen“ achten nicht auf den Bildschirmschoner")
 	}
 	login := readStatic(t, "../../web/templates/login.gohtml")
-	if !strings.Contains(login, "pdh-saver") || !strings.Contains(login, `/^\/login(\/rfid|\/change)?$/`) {
+	if !strings.Contains(login, "pdh-saver") || !strings.Contains(login, `/^\/login(\/rfid|\/change|\/2fa)?$/`) {
 		t.Error("login.gohtml meldet die neue Anmeldung (auch nach Kennwortwechsel) nicht an gesperrte Fenster")
 	}
 }

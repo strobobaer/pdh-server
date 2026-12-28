@@ -2230,6 +2230,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/logout", h.Logout)
 	r.Get("/login/2fa", h.LoginTwoFactorPage) // zweiter Faktor (twofa_login.go)
 	r.Post("/login/2fa", h.LoginTwoFactorPost)
+	r.Post("/login/passkey/start", h.LoginPasskeyStart) // Anmelden mit Passkey (passkey_login.go)
+	r.Post("/login/passkey", h.LoginPasskeyPost)
 	r.Post("/session/aktiv", h.SessionActive) // gleitende Frist der installierten Web-App
 	r.Get("/zwei-faktor", h.TwoFactorPage)    // eigener zweiter Faktor, Schalter, Zurücksetzen (twofa_page.go)
 	r.Post("/zwei-faktor/einrichten", h.TwoFactorSetup)
@@ -2238,6 +2240,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/zwei-faktor/codes", h.TwoFactorCodes)
 	r.Post("/zwei-faktor/schalter", h.TwoFactorSwitchSave)
 	r.Post("/zwei-faktor/zuruecksetzen/{id}", h.TwoFactorResetUser)
+	r.Post("/zwei-faktor/passkey/einrichten", h.PasskeySetup) // passkey_page.go
+	r.Post("/zwei-faktor/passkey/bestaetigen", h.PasskeyConfirm)
+	r.Post("/zwei-faktor/passkey/{id}/entfernen", h.PasskeyRemove)
 
 	// Bildschirmschoner (screensaver.go): ohne Sitzungsprüfung (saverPublicPath), eigene Prüfung mit dem Ausweis
 	r.Get("/schoner", h.SaverPage)
@@ -3994,6 +3999,11 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 			}
 			// … sonst erst anmelden, dann zurueck auf die Infoseite bzw. zum Terminal (Direktlink zum Ausprobieren)
 			if r.Method == http.MethodGet && (strings.HasPrefix(r.URL.Path, "/a/") || strings.HasPrefix(r.URL.Path, "/terminal/test/") || r.URL.Path == "/oauth/consent") {
+				http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
+				return
+			}
+			// Installierte Website auf einem Gerät mit Passkey: gleich anmelden statt Leitstand (passkey_login.go)
+			if h.passkeyDue(r) {
 				http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
 				return
 			}

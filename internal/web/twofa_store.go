@@ -121,6 +121,8 @@ type totpResult struct {
 	Wait   time.Duration // gebremst
 	Codes  []string      // neue Ersatzcodes (nur beim Einrichten)
 	Backup bool          // mit einem Ersatzcode
+	// PasskeysGone: so viele Passkeys hat der Ersatzcode entfernt (das Telefon fehlt)
+	PasskeysGone int64
 	// Unchecked: gar nicht verglichen (gebremst, nicht eingerichtet) – kein Fehlversuch des Absenders
 	Unchecked bool
 }
@@ -137,6 +139,17 @@ func totpLockKey(uid string) string { return accountKey("2fa", uid, "") }
 // totpCheckAt: totpCheck für eine Anfrage – samt Bremse je Absender, wie bei der Kennwortprüfung. Alle Wege, auf denen
 // jemand einen Code eingibt, gehen hier durch.
 func (h *Handler) totpCheckAt(r *http.Request, uid, code, enrol string) (totpResult, error) {
+	res, err := h.factorBrake(r, func(ctx context.Context) (totpResult, error) { return h.totpCheck(ctx, uid, code, enrol) })
+	if err == nil && res.PasskeysGone > 0 {
+		authLog(r, true, "zwei-faktor", "", uid, "", "ersatzcode benutzt: passkeys entfernt")
+		h.ssoNotifyPerson(r.Context(), uid, passkeyNoticeBackup())
+	}
+	return res, err
+}
+
+// factorBrake: Prüfung eines zweiten Faktors (Code, Passkey) hinter der Bremse je Absender. Ein Ergebnis ohne OK zählt
+// als Fehlversuch, außer es wurde gar nicht verglichen (Unchecked).
+func (h *Handler) factorBrake(r *http.Request, check func(context.Context) (totpResult, error)) (totpResult, error) {
 	ctx, o := r.Context(), h.requestOrigin(r)
 	store, skeys := h.authThrottle(), senderKeys(o)
 	rel, ok := h.authSenderLock(ctx, o, skeys[0])
@@ -161,7 +174,7 @@ func (h *Handler) totpCheckAt(r *http.Request, uid, code, enrol string) (totpRes
 		return res, err
 	}
 	defer func() { release(h.authNow()) }()
-	res, err = h.totpCheck(ctx, uid, code, enrol)
+	res, err = check(ctx)
 	if err != nil || res.OK || res.Unchecked {
 		return res, err
 	}
@@ -250,6 +263,11 @@ func (h *Handler) totpCheck(ctx context.Context, uid, code, enrol string) (totpR
 		}
 		if tag.RowsAffected() == 1 {
 			ok, res.Backup, step = true, true, last
+			gone, err := tx.Exec(ctx, `DELETE FROM user_passkeys WHERE user_id = $1::uuid`, uid)
+			if err != nil {
+				return res, err
+			}
+			res.PasskeysGone = gone.RowsAffected()
 		}
 	}
 	if !ok {
@@ -335,7 +353,7 @@ func totpReplaceCodes(ctx context.Context, tx pgx.Tx, uid string) ([]string, err
 	return codes, nil
 }
 
-// ResetTwoFactor entfernt den zweiten Faktor einer Person und beendet ihre Anmeldungen (Administrator oder Befehl
+// ResetTwoFactor entfernt den zweiten Faktor einer Person samt Passkeys und beendet ihre Anmeldungen (Administrator oder Befehl
 // am Server „pdh 2fa-reset“). Gekoppelte Zugänge verlieren „mit zweitem Faktor“.
 func ResetTwoFactor(ctx context.Context, db interface {
 	Begin(context.Context) (pgx.Tx, error)
@@ -357,6 +375,7 @@ func resetTwoFactorTx(ctx context.Context, tx pgx.Tx, uid string) error {
 		`SELECT 1 FROM users WHERE id = $1::uuid FOR NO KEY UPDATE`,
 		`SELECT 1 FROM user_totp WHERE user_id = $1::uuid FOR UPDATE`,
 		`DELETE FROM user_totp_backup WHERE user_id = $1::uuid`,
+		`DELETE FROM user_passkeys WHERE user_id = $1::uuid`,
 		`DELETE FROM user_totp WHERE user_id = $1::uuid`,
 		`UPDATE users SET tokens_valid_after = date_trunc('second', now()) + interval '1 second' WHERE id = $1::uuid`,
 		`DELETE FROM login_devices WHERE user_id = $1::uuid`,

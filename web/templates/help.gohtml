@@ -3786,8 +3786,26 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li>Terminals, App-Geräte und KI-Zugänge zählen nur, wenn sie aus einer Anmeldung mit Zwei-Faktor gekoppelt wurden.</li>
     <li>Die Anmeldung über die Schnittstelle nur mit Kennwort geht für Konten mit Zwei-Faktor nicht.</li>
   </ul>
+  <h3>Mit Face ID, Fingerabdruck oder Windows Hello anmelden</h3>
+  <p>Ein <b>Passkey</b> ersetzt Kennwort und Code. Er zählt als Zwei-Faktor. Richte zuerst den Code aus der App ein, wie oben beschrieben.</p>
+  <div class="hb-howto"><b><i class="ti ti-fingerprint"></i> So geht's: Passkey einrichten</b>
+    <ol class="hb-steps">
+      <li>Das PDH auf dem Gerät öffnen, mit dem du dich anmelden willst, und <b>Zwei-Faktor-Anmeldung</b> wählen.</li>
+      <li>Unter <b>Passkeys</b> Kennwort und Code eingeben und <b>Passkey einrichten</b> drücken.</li>
+      <li>Einen Namen vergeben, zum Beispiel „Mein iPhone“, und <b>Jetzt am Gerät bestätigen</b> drücken.</li>
+      <li>Face ID, Fingerabdruck oder Windows Hello bestätigen.</li>
+    </ol>
+  </div>
+  <ul>
+    <li>Auf der Anmeldeseite drückst du <b>Mit Face ID, Fingerabdruck oder Windows Hello anmelden</b>. Viele Geräte bieten den Passkey auch direkt im Feld für den Benutzernamen an.</li>
+    <li>In der App vom Startbildschirm meldest du dich das erste Mal mit diesem Knopf an. Danach fragt sie von selbst nach dem Passkey, wenn eine neue Anmeldung fällig ist.</li>
+    <li>Passkeys gehen nur über eine <b>Adresse mit https und Namen</b>, nicht über eine IP-Adresse. Auf anderen Adressen fehlt der Knopf. Ein Passkey gilt nur für die Adresse, unter der du ihn eingerichtet hast.</li>
+    <li>Du kannst bis zu 10 Passkeys einrichten, für jedes Gerät einen. Die Liste zeigt, wann du sie angelegt und zuletzt benutzt hast.</li>
+    <li>Einen Passkey <b>entfernst</b> du in der Liste mit Kennwort oder Code. Alle anderen Anmeldungen deines Kontos werden dabei beendet.</li>
+    <li>Benutzt du einen <b>Ersatzcode</b>, entfernt das PDH alle deine Passkeys. Richte sie danach neu ein.</li>
+  </ul>
   <h3>Telefon verloren</h3>
-  <p>Melde dich mit einem Ersatzcode an. Oder eine Person mit dem Recht <b>Benutzer verwalten</b> gibt auf dieser Seite das eigene Kennwort oder einen Code aus der eigenen App ein und drückt <b>Zurücksetzen</b>. Gibt es nur einen Administrator, führt die IT am Server <code>pdh 2fa-reset BENUTZERNAME</code> aus. Beides wird protokolliert.</p>
+  <p>Melde dich mit einem Ersatzcode an. Deine Passkeys sind danach entfernt. Oder eine Person mit dem Recht <b>Benutzer verwalten</b> gibt auf dieser Seite das eigene Kennwort oder einen Code aus der eigenen App ein und drückt <b>Zurücksetzen</b>. Gibt es nur einen Administrator, führt die IT am Server <code>pdh 2fa-reset BENUTZERNAME</code> aus. Beides wird protokolliert.</p>
   <h3>Für alle einschalten</h3>
   <p>Einschalten darf nur ein Administrator mit dem Recht <b>Security</b>, der selbst mit Zwei-Faktor angemeldet ist. Zum <b>Ausschalten</b> fragt das PDH nach deinem Kennwort oder einem Code aus der App. Kommt niemand mehr mit vollen Rechten herein, schaltet die IT die Regel am Server mit <code>pdh 2fa-aus</code> aus. Die Seite zeigt vorher, wie viele Konten Rechte verlieren würden. Das Widget <b>Konten ohne 2FA</b> zeigt den Stand auf der Startseite.</p>
   <h3>App vom Startbildschirm</h3>

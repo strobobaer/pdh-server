@@ -47,6 +47,7 @@ type TwoFactorData struct {
 	Secret, Proof, Msg, Err                  string
 	Codes                                    []string
 	Accounts                                 []twoFactorAccount
+	passkeyPageData
 }
 
 var twoFactorMsgs = map[string]string{
@@ -64,6 +65,15 @@ var twoFactorMsgs = map[string]string{
 	"nachweis": "Dafür brauchst du dein Kennwort oder einen Code aus der App.",
 	"admin":    "Einschalten dürfen nur Administratoren.",
 	"fehler":   "Das hat nicht geklappt. Bitte erneut versuchen.",
+	// Passkeys (passkey_page.go)
+	"pk-an":      "Der Passkey ist eingerichtet.",
+	"pk-weg":     "Der Passkey ist entfernt. Alle anderen Anmeldungen deines Kontos sind beendet.",
+	"pk-voll":    "Mehr als 10 Passkeys gehen nicht. Bitte zuerst einen entfernen.",
+	"pk-doppelt": "Dieses Gerät hat schon einen Passkey.",
+	"pk-adresse": "Unter dieser Adresse gehen Passkeys nicht.",
+	"pk-erst":    "Richte zuerst den Code aus der Authenticator-App ein.",
+	"pk-alt":     "Die Anfrage ist abgelaufen. Bitte versuche es noch einmal.",
+	"pk-fehler":  "Das Gerät hat den Passkey nicht bestätigt. Bitte erneut versuchen.",
 }
 
 // twoFactorActor: die Person mit einer eigenen Anmeldung im Browser (keine Terminal-, Geräte-, Kurz- oder
@@ -163,6 +173,9 @@ func (h *Handler) twoFactorData(r *http.Request) (TwoFactorData, error) {
 	d.SwitchOn = h.twoFactorOn(ctx)
 	if active {
 		if err := h.db.QueryRow(ctx, `SELECT count(*) FROM user_totp_backup WHERE user_id = $1::uuid AND used_at IS NULL`, u.ID).Scan(&d.CodesLeft); err != nil {
+			return d, err
+		}
+		if d.passkeyPageData, err = h.passkeyPage(r, u.ID); err != nil {
 			return d, err
 		}
 	}

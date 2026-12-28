@@ -103,6 +103,7 @@ html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-
     </div>
     <button type="submit" class="btn">{{t "Weiter"}} →</button>
   </form>
+  {{if and .Passkey (eq .Mode "2fa")}}{{template "passkey-login" .}}{{end}}
   <a class="link" href="/login">← {{t "Zurück zur Anmeldung"}}</a>
   {{else if eq .Mode "2fa-codes"}}
   <h2>{{t "Deine Ersatzcodes"}}</h2>
@@ -179,7 +180,7 @@ html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-
     {{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
     <div class="form-group">
       <label>{{t "E-Mail oder Benutzername"}}</label>
-      <input type="text" name="email" placeholder="{{t "name@beispiel.de oder Benutzername"}}" required autofocus>
+      <input type="text" name="email" placeholder="{{t "name@beispiel.de oder Benutzername"}}" required autofocus{{if and .Passkey (not .SSOOnly)}} autocomplete="username webauthn"{{end}}>
     </div>
     <div class="form-group">
       <label>{{t "Passwort"}}</label>
@@ -191,6 +192,7 @@ html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-
     <button type="submit" class="btn">{{t "Anmelden"}} →</button>
   </form>
   <a class="link" href="/login/forgot">{{t "Passwort vergessen?"}}</a>
+  {{if .Passkey}}{{template "passkey-login" .}}{{else if .PasskeyElsewhere}}<p class="hint" style="margin:14px 0 0;text-align:center">{{t "Mit Passkey (Face ID, Fingerabdruck, Windows Hello) geht es nur über die öffentliche Adresse mit https."}}</p>{{end}}
   {{if and .SSO .SSOOnly}}</details>{{end}}
   {{if and .SSO (not .SSOOnly)}}<div class="sso-or"><div></div>{{t "ODER"}}<div></div></div>{{template "sso-buttons" .}}{{end}}
   {{if .CardWhy}}<p class="hint-inline" style="margin:18px 0 0;font-size:12px;color:var(--muted);text-align:center">{{.CardWhy}}</p>{{else}}
@@ -241,6 +243,7 @@ html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-
   {{end}}
   {{end}}
   <script src="{{uiURL "pdh-pwa.js"}}"></script>
+  {{if .Passkey}}<script src="{{uiURL "pdh-passkey.js"}}"></script>{{end}}
   <script>
     // Augen-Knopf an jedem Kennwortfeld: Kennwort anzeigen bzw. verbergen.
     (function(){
@@ -284,7 +287,7 @@ html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-
       // Formulare nach ihrem Ziel (Anmelden, Karte, Kennwort ändern) – nicht als Wählerausdruck mit action="…":
       // die Seitentests prüfen je Modus, welche Formulare die Seite enthält.
       document.querySelectorAll('form').forEach(function(f){
-        if(!/^\/login(\/rfid|\/change)?$/.test(f.getAttribute('action') || '')) return;
+        if(!/^\/login(\/rfid|\/change|\/2fa)?$/.test(f.getAttribute('action') || '')) return;
         f.addEventListener('submit', mark);
         f.addEventListener('keydown', function(e){ if(e.key === 'Enter') mark(); }, true);
       });
@@ -293,6 +296,15 @@ html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-
 </div>
 </body>
 </html>
+{{define "passkey-login"}}<div id="pk-wrap" hidden>
+  <div class="sso-or"><div></div>{{t "ODER"}}<div></div></div>
+  <form method="POST" action="/login/passkey" id="pk-login"{{if .Error}} data-error{{end}} data-cancel="{{t "Abgebrochen. Du kannst dich auch mit Kennwort und Code anmelden."}}" data-fail="{{t "Das hat nicht geklappt. Bitte melde dich mit Kennwort und Code an."}}">
+    <input type="hidden" name="stand"><input type="hidden" name="antwort"><input type="hidden" name="next" value="{{.Next}}"><input type="hidden" name="schritt" value="{{if eq .Mode "2fa"}}2{{end}}">
+    <button type="submit" class="sso-btn"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M4 16v2a2 2 0 0 0 2 2h2M16 4h2a2 2 0 0 1 2 2v2M16 20h2a2 2 0 0 0 2-2v-2M9 10h.01M15 10h.01M9.5 15a3.5 3.5 0 0 0 5 0"/></svg><span>{{t "Mit Face ID, Fingerabdruck oder Windows Hello anmelden"}}</span></button>
+    <p class="hint" data-pk-msg role="status" style="margin:8px 0 0;text-align:center" hidden></p>
+  </form>
+</div>
+<p class="hint" id="pk-away" style="margin:14px 0 0;text-align:center" hidden>{{t "Mit Passkey (Face ID, Fingerabdruck, Windows Hello) geht es nur über die öffentliche Adresse mit https."}}</p>{{end}}
 {{define "sso-buttons"}}<div class="sso-list">{{$n := .Next}}{{range .SSO}}<a class="sso-btn" data-sso-provider="{{.ID}}" href="/login/sso/start?p={{.ID}}{{if $n}}&amp;next={{urlquery $n}}{{end}}">{{template "sso-icon" .Kind}}<span>{{t "Mit %s anmelden" .Label}}</span></a>{{end}}</div>{{end}}
 {{define "sso-icon"}}{{if eq . "entra"}}<svg viewBox="0 0 18 18" aria-hidden="true" fill="currentColor"><rect x="1" y="1" width="7.5" height="7.5"/><rect x="9.5" y="1" width="7.5" height="7.5" opacity=".75"/><rect x="1" y="9.5" width="7.5" height="7.5" opacity=".75"/><rect x="9.5" y="9.5" width="7.5" height="7.5" opacity=".5"/></svg>{{else}}<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>{{end}}{{end}}
 {{define "login-rules"}}{{if .}}<div class="hint-inline" style="font-size:12px;margin-bottom:4px">{{t "Das Passwort braucht:"}}</div><ul class="rules">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}{{end}}
