@@ -77,9 +77,11 @@ func TestESPPDHTemplateDepartments(t *testing.T) {
 	if c, _, _ := post(valA, form(slugA, infra["A"], "4")); c != http.StatusForbidden {
 		t.Errorf("Assistent nur mit Werten: %d", c)
 	}
-	for _, to := range []string{"3", "4", "create"} {
-		if c, _, b := post(fullA, form(slugB, infra["B"], to)); c != http.StatusForbidden || strings.Contains(b, "ESP-Geheim") {
-			t.Errorf("Anlage fremder Abteilung, Schritt %s: %d", to, c)
+	for _, to := range []string{"", "1", "2", "3", "4", "create"} { // auch Schritt 1 und eine unbekannte Vorlage nennen die Anlage nie
+		for _, key := range []string{"maschine", "gibtsnicht"} {
+			if c, _, b := post(fullA, form(slugB, infra["B"], to, "vorlage", key)); c != http.StatusForbidden || strings.Contains(b, "ESP-Geheim") {
+				t.Errorf("Anlage fremder Abteilung, Schritt %q, Vorlage %s: %d, Name sichtbar: %v", to, key, c, strings.Contains(b, "ESP-Geheim"))
+			}
 		}
 	}
 	if n := count(infra["B"]); n != [3]int{} {

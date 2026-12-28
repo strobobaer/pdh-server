@@ -131,6 +131,11 @@ func (h *Handler) EsppdhWizardPage(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
 		token, to, key = r.PostFormValue("token"), r.PostFormValue("to"), r.PostFormValue("vorlage")
 		d.F = esppdhFormFrom(r)
+		// vor jeder Ausgabe: Der Name der Anlage wird erst geladen, wenn sie freigegeben ist
+		if meterUUIDRe.MatchString(d.F.InfraID) && !h.esppdhCanInfra(r, permESPEdit, d.F.InfraID) {
+			http.Error(w, "Keine Berechtigung für Geräte an dieser Anlage.", http.StatusForbidden)
+			return
+		}
 	} else if key != "" {
 		to = "2"
 	}
@@ -149,10 +154,6 @@ func (h *Handler) EsppdhWizardPage(w http.ResponseWriter, r *http.Request) {
 	t, ok := esppdh.TemplateByKey(key)
 	if !ok || to == "1" {
 		h.esppdhWizardRender(w, r, &d, token)
-		return
-	}
-	if meterUUIDRe.MatchString(d.F.InfraID) && !h.esppdhCanInfra(r, permESPEdit, d.F.InfraID) {
-		http.Error(w, "Keine Berechtigung für Geräte an dieser Anlage.", http.StatusForbidden)
 		return
 	}
 	d.T, d.Fig, d.DangerMark = t, t.Kind, esppdhDangerMark(t)
@@ -364,7 +365,7 @@ func (h *Handler) esppdhWizardSummary(ctx context.Context, dev esppdhDevice, t e
 
 // esppdhWizardRender zeichnet den Schritt; alle Eingaben der übrigen Schritte gehen als versteckte Felder mit.
 func (h *Handler) esppdhWizardRender(w http.ResponseWriter, r *http.Request, d *ESPPDHWizardData, token string) {
-	if d.F.InfraID != "" && d.F.InfraLabel == "" {
+	if meterUUIDRe.MatchString(d.F.InfraID) && d.F.InfraLabel == "" { // geprüft am Anfang von EsppdhWizardPage
 		d.F.InfraLabel = h.infraPaths(r.Context(), []string{d.F.InfraID})[d.F.InfraID]
 	}
 	add := func(k, v string) {
