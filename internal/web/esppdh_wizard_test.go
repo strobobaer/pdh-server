@@ -462,6 +462,32 @@ func TestESPPDHLimitsKeepPrecision(t *testing.T) {
 	}
 }
 
+// Direkter Aufruf ohne die Schritte davor: ohne bestätigten Hinweis auf elektrische Gefahr legt keine Vorlage etwas an.
+func TestESPPDHWizardCreateNeedsDanger(t *testing.T) {
+	e := tplEnv(t)
+	u := e.wizUser(t)
+	list, err := esppdh.Templates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tpl := range list {
+		for _, danger := range [][]string{nil, {""}, {"on"}, {tpl.Key}, {tpl.Key + "-999"}} {
+			extra := url.Values{"a_pulses": {"1000"}}
+			if danger != nil {
+				extra["danger"] = danger
+			}
+			w := esppdhDo(e.h.EsppdhWizardPage, "POST", esppdhWizardURL, "", u, e.wizForm(tpl.Key, "create", extra))
+			b := w.Body.String()
+			if w.Code != http.StatusOK || !strings.Contains(b, "Hinweis auf elektrische Gefahr bestätigen") || strings.Contains(b, `class="espt-wire"`) {
+				t.Errorf("%s mit danger=%v: %d, Location %q", tpl.Key, danger, w.Code, w.Header().Get("Location"))
+			}
+		}
+	}
+	if n := e.tplCounts(t); n != [4]int{} {
+		t.Errorf("ohne Bestätigung angelegt: %v", n)
+	}
+}
+
 // Ohne Skript lässt sich nach dem Wechsel von WLAN auf Kabel die passende Platine wählen: Das HTML sperrt nichts,
 // der Grund nennt den Anschluss, und der Server lehnt eine falsche Wahl ab.
 func TestESPPDHWizardBoardsWithoutScript(t *testing.T) {
