@@ -8116,5 +8116,10 @@
   "„%s“ ist keine Adresse dieses Servers. Nicht gespeichert – 0.0.0.0 steht für alle Netzwerkkarten, 127.0.0.1 für nur lokal.": "„%s” nu este o adresă a acestui server. Nu s-a salvat – 0.0.0.0 înseamnă toate plăcile de rețea, 127.0.0.1 doar local.",
   "Port %d lässt sich nicht öffnen. Nicht gespeichert – Einzelheiten stehen im Server-Protokoll.": "Portul %d nu poate fi deschis. Nu s-a salvat – detaliile sunt în jurnalul serverului.",
   "Der eingestellte Port %d ließ sich beim Start nicht öffnen.": "Portul configurat %d nu a putut fi deschis la pornire.",
-  "Das PDH läuft stattdessen auf Port %d. Unten bei „Port“ einen freien Port eintragen und speichern.": "PDH rulează în schimb pe portul %d. Introduceți mai jos la „Port” un port liber și salvați."
+  "Das PDH läuft stattdessen auf Port %d. Unten bei „Port“ einen freien Port eintragen und speichern.": "PDH rulează în schimb pe portul %d. Introduceți mai jos la „Port” un port liber și salvați.",
+  "A4 hoch": "A4 portret",
+  "Das Seitenformat ist von der Firmenvorlage gesperrt.": "Formatul paginii este blocat de șablonul firmei.",
+  "Beim Umstellen passen sich Lage und Breite der Objekte an; Höhen bleiben, und kein Objekt geht verloren.": "La schimbarea formatului se adaptează poziția și lățimea obiectelor; înălțimile rămân și niciun obiect nu se pierde.",
+  "Von der Firmenvorlage gesperrte Objekte passen nicht auf dieses Format. Das Format bleibt.": "Obiectele blocate de șablonul firmei nu încap pe acest format. Formatul rămâne.",
+  "Im neuen Format liegen Objekte außerhalb der Seite. Rücke sie auf die Seite und speichere noch einmal.": "În noul format există obiecte în afara paginii. Mutați-le pe pagină și salvați din nou."
 }

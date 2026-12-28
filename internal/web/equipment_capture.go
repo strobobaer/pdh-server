@@ -13,7 +13,7 @@ import (
 	"pdh/internal/core/readings"
 )
 
-// Betriebsmittel › Erfassen (/betriebsmittel/erfassen, 0.82.469): Fahrzeug oder Gerät wählen (Suche oder QR-Code),
+// Betriebsmittel › Erfassen (/betriebsmittel/erfassen, 0.82.468): Fahrzeug oder Gerät wählen (Suche oder QR-Code),
 // Tankung oder Zählerstand eintragen. Geschrieben wird über readings_capture.go wie im Reiter „Messwerte“.
 // Angeboten werden Geräte, Fahrzeuge und Gebäude mit Messgröße, an denen die Person Werte eintragen darf.
 // Systembenutzer (Terminal) haben die Seite nicht; für sie gibt es /terminal/erfassen (terminal_erfassen.go).

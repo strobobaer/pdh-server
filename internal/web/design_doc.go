@@ -126,7 +126,7 @@ func (h *Handler) designDocDoc(w http.ResponseWriter, r *http.Request, asJSON bo
 type docSaveIn struct {
 	formSaveIn
 	Plan     *document.PlanSpec `json:"plan"`
-	Size     string             `json:"size"` // a4 oder a3 (Schichtplan)
+	Size     string             `json:"size"` // Schlüssel aus planSizes (Schichtplan)
 	Mail     *document.MailSpec `json:"mail"`
 	AllPages *bool              `json:"all_pages"` // alle Seiten drucken (fehlt = unverändert)
 }
@@ -215,16 +215,37 @@ func mergeDocPlan(old document.Definition, in docSaveIn) (document.Definition, e
 	if err := setFrameModes(&def, in.formSaveIn); err != nil {
 		return old, err
 	}
-	switch in.Size {
-	case "a3":
-		def.Format = document.FormatA3Landscape
-	case "a4":
-		def.Format = document.FormatA4Landscape
-	case "":
-	default:
+	if in.Size != "" && !setPlanSize(&def, in.Size) {
 		return old, errors.New("Die Eingabe ist ungültig.")
 	}
 	return def, nil
+}
+
+// planSizes: die Formate des Schichtplans, wie sie die Auswahl im Designer und im Druckfenster nennt.
+var planSizes = map[string]document.Format{"a4": document.FormatA4Landscape, "a3": document.FormatA3Landscape, "a4p": document.A4Portrait}
+
+// planSizeOf: der Schlüssel aus planSizes zu einem Format (unbekannt: A4 quer).
+func planSizeOf(f document.Format) string {
+	for k, x := range planSizes {
+		if x == f {
+			return k
+		}
+	}
+	return "a4"
+}
+
+// setPlanSize stellt das Format des Schichtplans um; false = das Format gibt es nicht.
+func setPlanSize(def *document.Definition, size string) bool {
+	f, ok := planSizes[size]
+	switch {
+	case !ok:
+		return false
+	case (f.Orientation == "P") != (def.Format.Orientation == "P"): // das Planraster passt sich der Breite an
+		*def = document.Reformat(*def, f)
+	default:
+		def.Format = f
+	}
+	return true
 }
 
 // mergeDocMail: Betreff, Text und Schalter einer Mail (wie der alte Editor: ein Absatz je nicht leerer Zeile).
@@ -473,7 +494,7 @@ func (h *Handler) DesignDocEdit(w http.ResponseWriter, r *http.Request) {
 		d.Plan = true
 		boot["plan"] = def.Plan
 		boot["headMode"], boot["footMode"], boot["letterheadModes"] = def.HeadMode, def.FootMode, true
-		boot["size"] = map[bool]string{true: "a3", false: "a4"}[def.Format.Size == "A3"]
+		boot["size"] = planSizeOf(def.Format)
 		var leg []map[string]string
 		for _, k := range document.LegendKeys {
 			leg = append(leg, map[string]string{"key": k, "label": tr(lang, shiftLegendLabels[k])})

@@ -12,7 +12,7 @@ import (
 	"pdh/internal/core/readings"
 )
 
-// Betriebsmittel › Erfasste Werte (/betriebsmittel/werte, 0.82.469): Tankungen, Zählerstände und Messwerte der
+// Betriebsmittel › Erfasste Werte (/betriebsmittel/werte, 0.82.468): Tankungen, Zählerstände und Messwerte der
 // Geräte, Fahrzeuge und Gebäude nach Zeitraum und Standort. Bildschirm, CSV und Druck zeigen dieselben Zeilen.
 // Ungültigsetzen wie im Reiter „Messwerte“ (mayVoidReading, voidReading in readings_capture.go).
 

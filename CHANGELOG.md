@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.469] – 2026-12-28
+## [0.82.468] – 2026-12-28
 
 ### Neu
 
@@ -31,6 +31,22 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 
 - „Erfassen“, „Erfasste Werte“, CSV, Widget und Terminal zeigen nur Geräte, die die Person sehen darf; eintragen lässt sich nur mit dem Recht „Anlagenwerte eintragen und Zähler zurücksetzen“ oder „Anlagen bearbeiten“ in der Abteilung des Geräts.
+
+## [0.82.467] – 2026-12-28
+
+### Neu
+
+- Protokolle, Scheine und Ausfüllformulare gibt es jetzt auch im Querformat; das Format wählst du im Designer, alle Objekte werden umgerechnet.
+- Je Art ist eine Vorlage im Hoch- und eine im Querformat mitgeliefert; der bisherige Standard bleibt.
+- Der Schichtplan lässt sich im Druckfenster und im Dokument auch als „A4 hoch“ ausgeben (PDF, Word und Excel).
+- Etiketten gibt es auch hochkant als eigene Größen (z. B. 29 × 62 mm), dazu je Art eine Vorlage im Hoch- und eine im Querformat.
+
+### Geändert
+
+- Kopf und Fuß der Firma richten sich im Designer und im Druck nach dem Format der Vorlage.
+- In der Etikettenansicht ist das Feld „Vorlage“ immer da, weil es nun mitgelieferte Vorlagen zur Auswahl gibt.
+- Die mitgelieferten Ausfüllformulare sind Muster: Zum Ausfüllen erscheinen sie erst, wenn du sie bearbeitet und freigegeben hast.
+- Stellt die Firma eine Vorlage auf Hoch- oder Querformat um, stehen Ableitungen mit eigenen Objekten auf „bitte prüfen“; bis dahin gilt die Firmenvorlage.
 
 ## [0.82.466] – 2026-12-28
 

@@ -91,6 +91,7 @@ type Document struct {
 	CurrentRev                    int // 0 = keine freigegebene
 	OpenRev                       int // Revision in Arbeit (Entwurf oder Prüfung), sonst 0
 	OpenState                     string
+	AsShipped                     bool // die freigegebene Fassung ist die unverändert mitgelieferte (EnsureShipped)
 	CreatedAt, UpdatedAt          time.Time
 }
 
@@ -248,12 +249,13 @@ const docCols = `d.id::text, d.kind, d.name, d.doc_number, d.scope, COALESCE(d.d
 	COALESCE((SELECT r.rev FROM document_revisions r WHERE r.id = d.current_revision_id), 0),
 	COALESCE((SELECT o.rev FROM document_revisions o WHERE o.document_id = d.id AND o.state IN ('draft', 'review')), 0),
 	COALESCE((SELECT o.state FROM document_revisions o WHERE o.document_id = d.id AND o.state IN ('draft', 'review')), ''),
+	COALESCE((SELECT s.rev = 1 AND s.released_by IS NULL AND s.change_note = '` + ShippedNote + `' FROM document_revisions s WHERE s.id = d.current_revision_id), false),
 	d.created_at, d.updated_at`
 
 func scanDoc(row pgx.Row) (*Document, error) {
 	d := &Document{}
 	if err := row.Scan(&d.ID, &d.Kind, &d.Name, &d.Number, &d.Scope, &d.DepartmentID, &d.OwnerID, &d.DepartmentName,
-		&d.IsDefault, &d.Binding, &d.BaseID, &d.BaseNumber, &d.AllowOverride, &d.BaseReview, &d.BaseReviewNote, &d.CurrentRev, &d.OpenRev, &d.OpenState, &d.CreatedAt, &d.UpdatedAt); err != nil {
+		&d.IsDefault, &d.Binding, &d.BaseID, &d.BaseNumber, &d.AllowOverride, &d.BaseReview, &d.BaseReviewNote, &d.CurrentRev, &d.OpenRev, &d.OpenState, &d.AsShipped, &d.CreatedAt, &d.UpdatedAt); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -312,7 +314,7 @@ func (s Store) List(ctx context.Context, q Q, f Filter) ([]*Document, error) {
 	for rows.Next() {
 		d := &Document{}
 		if err := rows.Scan(&d.ID, &d.Kind, &d.Name, &d.Number, &d.Scope, &d.DepartmentID, &d.OwnerID, &d.DepartmentName,
-			&d.IsDefault, &d.Binding, &d.BaseID, &d.BaseNumber, &d.AllowOverride, &d.BaseReview, &d.BaseReviewNote, &d.CurrentRev, &d.OpenRev, &d.OpenState, &d.CreatedAt, &d.UpdatedAt); err != nil {
+			&d.IsDefault, &d.Binding, &d.BaseID, &d.BaseNumber, &d.AllowOverride, &d.BaseReview, &d.BaseReviewNote, &d.CurrentRev, &d.OpenRev, &d.OpenState, &d.AsShipped, &d.CreatedAt, &d.UpdatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, d)

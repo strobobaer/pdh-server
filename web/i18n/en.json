@@ -8116,5 +8116,10 @@
   "„%s“ ist keine Adresse dieses Servers. Nicht gespeichert – 0.0.0.0 steht für alle Netzwerkkarten, 127.0.0.1 für nur lokal.": "“%s” is not an address of this server. Not saved – 0.0.0.0 means all network cards, 127.0.0.1 local only.",
   "Port %d lässt sich nicht öffnen. Nicht gespeichert – Einzelheiten stehen im Server-Protokoll.": "Port %d cannot be opened. Not saved – details are in the server log.",
   "Der eingestellte Port %d ließ sich beim Start nicht öffnen.": "The configured port %d could not be opened at startup.",
-  "Das PDH läuft stattdessen auf Port %d. Unten bei „Port“ einen freien Port eintragen und speichern.": "PDH is running on port %d instead. Enter a free port under “Port” below and save."
+  "Das PDH läuft stattdessen auf Port %d. Unten bei „Port“ einen freien Port eintragen und speichern.": "PDH is running on port %d instead. Enter a free port under “Port” below and save.",
+  "A4 hoch": "A4 portrait",
+  "Das Seitenformat ist von der Firmenvorlage gesperrt.": "The page format is locked by the company template.",
+  "Beim Umstellen passen sich Lage und Breite der Objekte an; Höhen bleiben, und kein Objekt geht verloren.": "Changing the format adjusts the position and width of the objects; heights stay, and no object is lost.",
+  "Von der Firmenvorlage gesperrte Objekte passen nicht auf dieses Format. Das Format bleibt.": "Objects locked by the company template do not fit this format. The format stays.",
+  "Im neuen Format liegen Objekte außerhalb der Seite. Rücke sie auf die Seite und speichere noch einmal.": "In the new format some objects are outside the page. Move them onto the page and save again."
 }

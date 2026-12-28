@@ -230,7 +230,7 @@ func TestFuelConfirmIsPerCounter(t *testing.T) {
 	}
 }
 
-// W2: Ein Füllstand „Tankmenge“ der Art Messwert bekommt keinen Tanken-Knopf; ohne Zeitpunkt gilt jetzt mit Sekunden (0.82.469, wie der Einzelwert),
+// W2: Ein Füllstand „Tankmenge“ der Art Messwert bekommt keinen Tanken-Knopf; ohne Zeitpunkt gilt jetzt mit Sekunden (0.82.468, wie der Einzelwert),
 // an der Tankmenge kein allgemeines Eintragsformular.
 func TestFuelKindAndCardForm(t *testing.T) {
 	f := newFuelEnv(t)

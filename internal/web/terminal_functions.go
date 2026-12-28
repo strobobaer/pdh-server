@@ -48,7 +48,7 @@ var terminalFnDefs = []terminalFnDef{
 	{"zeiterfassung", "Zeiterfassung", "fn_zeiterfassung", "fn_zeiterfassung_at", false}, // nur PDH (0.82.53); das Terminal-Gerät kennt den Schlüssel nicht
 	{"material", "Material buchen", "fn_material", "fn_material_at", false},              // nur PDH (0.82.97, Migration 240); Kachel öffnet /inventory/book
 	{"formular", "Formular", "fn_formular", "fn_formular_at", false},                      // nur PDH (0.82.387, Migration 455)
-	{"erfassen", "Erfassen", "fn_erfassen", "fn_erfassen_at", false},                      // nur PDH (0.82.469, Migration 537): Tanken, Zählerstände
+	{"erfassen", "Erfassen", "fn_erfassen", "fn_erfassen_at", false},                      // nur PDH (0.82.468, Migration 537): Tanken, Zählerstände
 	{"bm", "Betriebsmittel-Lager", "fn_bm", "fn_bm_at", false},                            // nur PDH (0.82.136, Migration 270); Kachel öffnet /bm
 	{"saver_slides", "Folienschau als Bildschirmschoner", "saver_slides", "saver_slides_at", false},
 }

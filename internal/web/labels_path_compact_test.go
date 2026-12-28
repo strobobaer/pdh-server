@@ -182,7 +182,7 @@ func TestDymoPartLabelPath(t *testing.T) {
 // Designer-Vorlage: der Pfad ist bei jeder Größe sichtbar und überlappt kein anderes Feld.
 func TestDefaultLayoutPathVisible(t *testing.T) {
 	for _, s := range labelSizes {
-		l := defaultLabelLayout(s)
+		l := defaultKindLayout("part", s)
 		var path labelElement
 		for _, e := range l.Elements {
 			if e.Key == "path" {

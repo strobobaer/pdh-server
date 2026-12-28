@@ -1,6 +1,6 @@
 //go:build integration
 
-// Terminal › Erfassen (0.82.469). Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run TerminalErfassen ./internal/web/
+// Terminal › Erfassen (0.82.468). Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run TerminalErfassen ./internal/web/
 package web
 
 import (

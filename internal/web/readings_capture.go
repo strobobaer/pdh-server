@@ -1,6 +1,6 @@
 package web
 
-// Gemeinsamer Schreibweg für Messwerte von Hand (0.82.469): Einzelwert, Tankung und Ungültigsetzen. Ihn benutzen
+// Gemeinsamer Schreibweg für Messwerte von Hand (0.82.468): Einzelwert, Tankung und Ungültigsetzen. Ihn benutzen
 // der Reiter „Messwerte“ der Anlage (readings_web.go, fuel_web.go), die Seiten „Erfassen“ und „Erfasste Werte“
 // (equipment_capture.go, equipment_readings.go) und das Terminal (terminal_erfassen.go). Die Regeln stehen nur in
 // readings.Write; hier werden Eingaben gelesen und Rückfragen gebaut. Rechte prüft der Aufrufer.

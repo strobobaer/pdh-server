@@ -8,7 +8,7 @@ import (
 	"pdh/internal/core/readings"
 )
 
-// Terminal › Erfassen (/terminal/erfassen, Schalter „Erfassen“, 0.82.469): Tanken und Zählerstände am Terminal.
+// Terminal › Erfassen (/terminal/erfassen, Schalter „Erfassen“, 0.82.468): Tanken und Zählerstände am Terminal.
 //   - Geräte: Geräte, Fahrzeuge und Gebäude mit Messgröße im Anlagenbaum des Terminals oder mit Standort darin.
 //   - Mit Karte zählt die Person: ihre Rechte an der Anlage, sie steht am Wert.
 //   - Ohne Karte gilt die Regel vom Materialbuchen: nur in der Betriebsart „ohne Karte“ und nur mit dem Recht des

@@ -181,6 +181,9 @@ func TestAssetDefaultLayoutNeverOverlaps(t *testing.T) {
 // Das Lagerplatz-Ausgangslayout der festen Formate bleibt wie bisher; „Anlage“ ist neu und aus.
 func TestDefaultPartLayoutUnchanged(t *testing.T) {
 	for _, s := range labelSizes {
+		if s.upright() {
+			continue // hochkant ist neu
+		}
 		a, b := defaultLabelLayout(s), defaultKindLayout("part", s)
 		if len(a.Elements) != len(b.Elements) {
 			t.Fatalf("%s: Feldzahl", s.Key)

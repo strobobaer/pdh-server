@@ -1,6 +1,6 @@
 //go:build integration
 
-// Betriebsmittel „Erfassen“ und „Erfasste Werte“ (0.82.469): Sicht, Zählerregeln, doppeltes Absenden, Ungültigsetzen.
+// Betriebsmittel „Erfassen“ und „Erfasste Werte“ (0.82.468): Sicht, Zählerregeln, doppeltes Absenden, Ungültigsetzen.
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run Equipment ./internal/web/
 package web
 

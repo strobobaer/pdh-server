@@ -18,7 +18,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/modules/docdelivery"
-	"pdh/internal/modules/document"
 	"pdh/internal/modules/protocol"
 )
 
@@ -775,7 +774,7 @@ func (h *Handler) saveProtocolTrigger(r *http.Request, x protoRule) error {
 			}
 			if x.DocID != stored {
 				doc, derr := h.docStore().Get(ctx, h.db, x.DocID)
-				if derr != nil || doc.Kind != string(document.KindFormFill) || !h.formsHas(r, permFormsView, doc) {
+				if derr != nil || !h.formFillable(r, doc) {
 					return protoRefusal("Diese Formularvorlage gibt es nicht oder du darfst sie nicht verwenden.")
 				}
 			}
