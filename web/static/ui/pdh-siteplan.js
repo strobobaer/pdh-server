@@ -175,15 +175,28 @@
     return { w: w, h: h, x: at(sw, w, x), y: at(sh, h, y) };
   }
 
+  // Der Bereich, der um node herum rollt; null = die Seite selbst.
+  function scroller(node) {
+    for (var n = node.parentNode; n && n.nodeType === 1 && win.getComputedStyle; n = n.parentNode) {
+      if (/auto|scroll/.test(win.getComputedStyle(n).overflowY) && n.scrollHeight > n.clientHeight) return n;
+    }
+    return null;
+  }
   // Höhe der Fläche auf einer rollenden Seite: Plan, Pfad und Tasten passen zusammen in den sichtbaren Bereich.
   var AROUND = 150; // Pfad (48), Tasten (64) und Abstände
   function pageHeight(stage) {
-    var doc = stage.ownerDocument || win.document, room = 0;
-    for (var n = stage.parentNode; n && n.nodeType === 1 && !room && win.getComputedStyle; n = n.parentNode) {
-      if (/auto|scroll/.test(win.getComputedStyle(n).overflowY) && n.scrollHeight > n.clientHeight) room = n.clientHeight;
-    }
-    room = room || (doc.documentElement && doc.documentElement.clientHeight) || 0;
+    var doc = stage.ownerDocument || win.document, sc = scroller(stage);
+    var room = sc ? sc.clientHeight : (doc.documentElement && doc.documentElement.clientHeight) || 0;
     return room ? Math.max(170, Math.min(520, room - AROUND)) : 0;
+  }
+
+  // box an den oberen Rand rollen – nur den rollenden Bereich, denn scrollIntoView verschöbe auch den festen Rahmen.
+  function show(box) {
+    var sc = scroller(box);
+    if (!sc) { if (box.scrollIntoView) box.scrollIntoView({ block: 'start' }); return; }
+    if (sc.clientHeight < 300 && box.querySelector) box = box.querySelector('.spt') || box; // wenig Platz (Handy quer): gleich der Plan
+    var r = sc.getBoundingClientRect(), f = r.width && sc.offsetWidth ? r.width / sc.offsetWidth : 1;
+    sc.scrollTop += (box.getBoundingClientRect().top - r.top) / f - 8;
   }
 
   // pdhSitePlanTouch zeichnet die Ansicht v (pdhSitePlanView) als Fingerfläche in container: ein Finger schiebt, zwei
@@ -475,4 +488,5 @@
   win.pdhSitePlanHit = hit;
   win.pdhSitePlanFit = fit;
   win.pdhSitePlanTouch = touch;
+  win.pdhSitePlanShow = show;
 })(window);

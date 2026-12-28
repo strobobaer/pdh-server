@@ -3,8 +3,9 @@
 .spt{position:relative;flex:1 1 0;min-width:0;min-height:0;overflow:hidden;border:2px solid var(--border);border-radius:var(--r-m,14px);background:var(--bg2);touch-action:none;-webkit-user-select:none;user-select:none}
 .spt.spt-page{height:var(--spt-h,min(60vh,520px));min-height:170px;flex:none}
 /* auf der Seite rollt nur die Seite; „Buchen“ schwebt nicht über dem Plan */
-.infra-picker-tree.is-plan:has(>.spt-view){max-height:none;overflow:visible;scroll-margin-top:8px}
+.infra-picker-tree.is-plan:has(>.spt-view){max-height:none;overflow:visible}
 .mb:has(.mb-target:not([hidden]) .infra-picker-tree.is-plan>.spt-view) .mb-go{position:static}
+@media (max-height:420px){.mb-touch .mb-go{position:static}} /* Handy quer: die Leiste verdeckte die halbe Seite */
 .spt.spt-page:not(.is-zoomed),.spt.spt-page:not(.is-zoomed) .spt-world{touch-action:pan-y}
 .spt-world{position:absolute;left:0;top:0;transform-origin:0 0;touch-action:none;cursor:pointer}
 .spt.is-zoomed .spt-world{touch-action:none}

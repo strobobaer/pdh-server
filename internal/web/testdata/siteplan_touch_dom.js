@@ -134,6 +134,23 @@ p = show();
 eq('Beschriftung unter der kleinen Fläche', p.world.querySelectorAll('.sp-tag').map(t => t.style.marginTop).join(), '0px,0px,17px,23px,0px');
 eq('kein Klick hinterher', p.world.fire('touchend', { cancelable: true }).prevented, 'true');
 
+// auf einer rollenden Seite: Höhe nach dem freien Bereich, gerollt wird nur dieser
+const host = document.getElementById('box'), room = h => { host.high = h; const r = show({ page: true, pos: {} }); return r.c.querySelector('.spt').style['--spt-h']; };
+dom.Node.prototype.nodeType = 1; Object.defineProperty(dom.Node.prototype, 'parentNode', { configurable: true, get() { return this.parent; } });
+const mkNode = document.createElement;
+document.createElement = t => { const n = mkNode.call(document, t); n.style.setProperty = (k, v) => { n.style[k] = v; }; return n; };
+w.getComputedStyle = n => ({ overflowY: n === host ? 'auto' : 'hidden' });
+Object.defineProperty(dom.Node.prototype, 'scrollHeight', { configurable: true, get() { return this === host ? 2000 : 0; } });
+const wasHigh = Object.getOwnPropertyDescriptor(dom.Node.prototype, 'clientHeight').get;
+Object.defineProperty(dom.Node.prototype, 'clientHeight', { configurable: true, get() { return this === host ? host.high : wasHigh.call(this); } });
+eq('Höhe', [room(330), room(280), room(1200)].join(' '), '180px 170px 520px');
+host.scrollTop = 100;
+document.createElement = mkNode;
+const inner = { parentNode: host, getBoundingClientRect: () => ({ top: 320 }) };
+w.pdhSitePlanShow(inner);
+eq('gerollt', host.scrollTop, 392); // 100 + (320 − 20) − 8
+delete w.getComputedStyle;
+
 // ---- Auswahlbaustein mit Terminalmenge ----
 const tree = w.pdhSitePlanTree([{ id: 'r', name: 'Linie' }, { id: 'x', name: 'Presse', parent: 'r' }, { id: 'y', name: 'Ofen', parent: 'r' }, { id: 'z', name: 'Fremd', parent: 'weg' }], 'r');
 eq('Baum', JSON.stringify(tree), '[{"id":"r","name":"Linie","children":[{"id":"x","name":"Presse","children":[]},{"id":"y","name":"Ofen","children":[]}]}]');
