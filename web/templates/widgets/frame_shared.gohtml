@@ -26,6 +26,11 @@
     "t" (dict
       "Bild für den Plan" (t "Bild für den Plan")
       "ohne Ziel" (t "ohne Ziel")
+      "bisher: {f}" (t "bisher: {f}")
+      "neu: {f}" (t "neu: {f}")
+      "gültig ab {d}" (t "gültig ab {d}")
+      "gültig ab {d} (bisher {alt})" (t "gültig ab {d} (bisher {alt})")
+      "gilt bis {d}, dann kommt die nächste geplante Fassung" (t "gilt bis {d}, dann kommt die nächste geplante Fassung")
       "liegt nicht mehr darunter" (t "liegt nicht mehr darunter")
       "Wird gespeichert …" (t "Wird gespeichert …")
       "Jede Fläche braucht ein Ziel." (t "Jede Fläche braucht ein Ziel.")
@@ -677,7 +682,8 @@ table,.li,.act-item,.rec-row{zoom:var(--row-scale,1)}
     <div class="ctx-title"><i class="ti ti-brain"></i>{{t "Copilot"}}</div>
     <div class="cop-sug" id="cop-suggest" hidden></div>
     <div class="copilot-msgs" id="cop-msgs">
-      <div class="cop-hint">{{t "Frag nach Störungen, Anlagen, Wartungen oder Ersatzteilen – der Copilot sucht in euren PDH-Daten …"}}</div>
+      <div class="cop-hint">{{t "Frag nach Störungen, Anlagen, Wartungen oder Ersatzteilen – der Copilot sucht in euren PDH-Daten …"}}</div>{{with .CopilotHint}}
+      <div class="cop-hint">{{.}}</div>{{end}}
     </div>
     <div class="copilot-input">
       <input placeholder="{{t "Frage stellen …"}}" id="cop-in"
@@ -685,7 +691,7 @@ table,.li,.act-item,.rec-row{zoom:var(--row-scale,1)}
       <button class="cop-btn" onclick="sendCop()">{{t "Senden"}}</button>
     </div>
     {{if .CopilotConn}}{{if not .CopilotNoWeb}}<label class="cop-web"><input type="checkbox" id="cop-web"> <span>{{t "Im Internet nach einer Vorlage suchen"}}<small>{{t "Dabei geht nur deine Frage ins Internet – keine Daten aus dem PDH."}}</small></span></label>{{end}}
-    <div class="cop-privacy"><i class="ti ti-shield-lock"></i> {{t "Auf dieser Seite gehen Quellwerte und Anlagennamen an Anthropic – Kennwörter nie."}}</div>{{end}}
+    <div class="cop-privacy"><i class="ti ti-shield-lock"></i> {{if eq .CopilotConn "energy"}}{{t "Auf dieser Seite gehen Messstellen mit Formeln, letzten Werten und Anlagennamen an Anthropic – Zugangsdaten nie."}}{{else}}{{t "Auf dieser Seite gehen Quellwerte und Anlagennamen an Anthropic – Kennwörter nie."}}{{end}}</div>{{end}}
   </div>
 
   <!-- Aktivität -->

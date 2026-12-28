@@ -340,6 +340,7 @@ html.cop-raise .pdh-frame{z-index:700} /* Vorschlag aus der Seitenleiste öffnet
 .cop-diff-sign.chg{color:var(--accent)}
 .cop-diff-body{min-width:0;flex:1;overflow-wrap:anywhere}
 .cop-diff-body .m{color:var(--muted);font-size:11px}
+.cop-diff-body .new{color:var(--text);font-size:11px;font-weight:600}
 .cop-diff-body .p{color:var(--red);font-size:11px}
 .cop-diff-body a{color:var(--accent)}
 .cop-diff-row.off .cop-diff-body>div:first-child{color:var(--muted)}

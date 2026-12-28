@@ -1,0 +1,222 @@
+//go:build integration
+
+// Copilot auf „Messstellen“ gegen eine echte PostgreSQL (ohne KI-Anbieter).
+// Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run TestEnergyCopilot ./internal/web/
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/go-chi/chi/v5"
+
+	"pdh/internal/core/users"
+	"pdh/internal/modules/energie"
+)
+
+func (e *versionWebEnv) copilotReq(body url.Values, id string) *http.Request {
+	r := httptest.NewRequest("POST", "/copilot/proposals/x/apply", strings.NewReader(body.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rc := chi.NewRouteContext()
+	rc.URLParams.Add("id", id)
+	ctx := context.WithValue(r.Context(), chi.RouteCtxKey, rc)
+	return r.WithContext(context.WithValue(ctx, "user", &users.User{ID: e.uid, Role: "admin"}))
+}
+
+func (e *versionWebEnv) copilot(t *testing.T) (*copilotData, *copilotEnergy) {
+	t.Helper()
+	c := e.h.buildEnergyCopilot(e.copilotReq(nil, ""))
+	if c == nil {
+		t.Fatal("kein Zugriff auf die Messstellen")
+	}
+	return &copilotData{h: e.h, userID: e.uid, energy: c, can: func(string) bool { return true }}, c
+}
+
+type energyRowIn map[string]any
+
+func (e *versionWebEnv) propose(t *testing.T, rows ...energyRowIn) (*mappingProposal, string) {
+	t.Helper()
+	d, c := e.copilot(t)
+	raw, _ := json.Marshal(map[string]any{"summary": "Vorschlag", "rows": rows})
+	out, err := d.exec(context.Background(), "propose_energy", raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c.Proposal, out
+}
+
+func (e *versionWebEnv) apply(t *testing.T, id, rows string) (int, applyResult) {
+	t.Helper()
+	w := httptest.NewRecorder()
+	e.h.CopilotProposalApplyWeb(w, e.copilotReq(url.Values{"rows": {rows}}, id))
+	var res applyResult
+	_ = json.Unmarshal(w.Body.Bytes(), &res)
+	return w.Code, res
+}
+
+func (e *versionWebEnv) day(n int) string { return e.today.AddDate(0, 0, n).Format("2006-01-02") }
+
+func (e *versionWebEnv) versions(t *testing.T) []energie.Version {
+	t.Helper()
+	vs, err := e.st.Versions(context.Background(), e.v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return vs
+}
+
+// newCopilotVersionEnv: Vorschläge der Testperson verschwinden mit ihr (ON DELETE CASCADE).
+func newCopilotVersionEnv(t *testing.T) *versionWebEnv {
+	e := newVersionWebEnv(t)
+	e.perms = map[string]bool{permEnergyView: true, permEnergyEdit: true, permEnergyAdmin: true}
+	return e
+}
+
+func TestEnergyCopilotProposeAndApply(t *testing.T) {
+	e := newCopilotVersionEnv(t)
+	d, _ := e.copilot(t)
+	list, err := d.exec(context.Background(), "energy_meters", []byte(`{"only_calculated":true,"query":"`+e.vk+`"}`))
+	if err != nil || !strings.Contains(list, e.v) || strings.Contains(list, e.a) || !strings.Contains(list, "["+e.ak+"]") {
+		t.Fatalf("energy_meters: %s %v", list, err)
+	}
+	p, out := e.propose(t,
+		energyRowIn{"op": "add", "meter_id": e.v, "formula": "[" + e.ak + "]*2", "valid_from": e.day(10)},
+		energyRowIn{"op": "add", "meter_id": e.v, "formula": "[" + e.ak + "]*3", "valid_from": e.day(20)})
+	if !strings.Contains(out, `"uebernehmbar":2`) || strings.Contains(out, p.Rows[0].StandMeter) {
+		t.Errorf("Ausgabe: %s", out)
+	}
+	if r := p.Rows[0]; r.FormulaOld != "["+e.ak+"]" || !strings.Contains(r.Label, "Summe V ["+e.vk+"]") || r.AssetPath == "" {
+		t.Errorf("Gegenüberstellung: %+v", r)
+	}
+	if n := len(e.versions(t)); n != 1 {
+		t.Fatalf("der Vorschlag hat gespeichert: %d", n)
+	}
+	// einzeln übernehmen: die zweite Zeile bleibt gültig, die erste geht nicht doppelt
+	if code, res := e.apply(t, p.ID, "0"); code != 200 || res.Created != 1 || len(res.Errors) != 0 {
+		t.Fatalf("Zeile 1: %d %+v", code, res)
+	}
+	if _, res := e.apply(t, p.ID, "0,1"); res.Created != 1 || res.Skipped != 1 || len(res.Errors) != 0 {
+		t.Fatalf("Zeile 2: %+v", res)
+	}
+	vs := e.versions(t)
+	if len(vs) != 3 || vs[0].Formula != "["+e.ak+"]*3" || vs[0].Status != energie.StatusPlanned || vs[0].CreatedBy != "Eva Muster" {
+		t.Fatalf("Fassungen: %+v", vs)
+	}
+	// geplante Fassung ändern
+	p, _ = e.propose(t, energyRowIn{"op": "change", "meter_id": e.v, "version_id": vs[1].ID, "formula": "[" + e.ak + "]*4", "valid_from": e.day(11)})
+	if r := p.Rows[0]; !r.Valid || r.FormulaOld != "["+e.ak+"]*2" || r.ValidFromOld != e.day(10) || r.ValidUntil != e.day(19) {
+		t.Errorf("Änderung: %+v", r)
+	}
+	if _, res := e.apply(t, p.ID, "0"); res.Changed != 1 || len(e.versions(t)) != 3 {
+		t.Errorf("Änderung übernehmen: %+v", res)
+	}
+}
+
+func TestEnergyCopilotRejects(t *testing.T) {
+	e := newCopilotVersionEnv(t) // auch als Bereichsadministrator nie rückwirkend
+	f := "[" + e.ak + "]*2"
+	p, _ := e.propose(t,
+		energyRowIn{"op": "add", "meter_id": e.v, "formula": f, "valid_from": e.day(-1)},
+		energyRowIn{"op": "add", "meter_id": e.v, "formula": f, "valid_from": e.day(0)},
+		energyRowIn{"op": "add", "meter_id": e.v, "formula": f},
+		energyRowIn{"op": "add", "meter_id": e.a, "formula": f, "valid_from": e.day(5)},
+		energyRowIn{"op": "add", "meter_id": e.v, "formula": "[GIBT-ES-NICHT]", "valid_from": e.day(5)},
+		energyRowIn{"op": "add", "meter_id": e.v, "formula": "[" + e.vk + "]", "valid_from": e.day(5)},
+		energyRowIn{"op": "add", "meter_id": e.v, "formula": "MAX([" + e.ak + "]; 1)", "valid_from": e.day(6)},
+		energyRowIn{"op": "add", "meter_id": e.v, "formula": "[" + e.ak + "]", "valid_from": e.day(7)},
+		energyRowIn{"op": "delete", "meter_id": e.v},
+		energyRowIn{"op": "add", "meter_id": "00000000-0000-7000-8000-000000000001", "formula": f, "valid_from": e.day(5)})
+	for i, want := range []string{errEnergyPast, errEnergyPast, "Datum", "Fassungen", "nbekannte Messstelle", "Zirkelbezug", "Funktionen", "gilt an dem Tag schon", errProposalDelete, errMeterUnknown} {
+		if r := p.Rows[i]; r.Valid || !strings.Contains(r.Problem, want) {
+			t.Errorf("Zeile %d: %q, erwartet %q", i+1, r.Problem, want)
+		}
+	}
+	if _, res := e.apply(t, p.ID, "0,1,2,3,4,5,6,7,8,9"); res.Created+res.Changed != 0 || len(res.Errors) != 10 || len(e.versions(t)) != 1 {
+		t.Errorf("abgelehnte Zeilen übernommen: %+v", res)
+	}
+}
+
+func TestEnergyCopilotStale(t *testing.T) {
+	e := newCopilotVersionEnv(t)
+	p, _ := e.propose(t, energyRowIn{"op": "add", "meter_id": e.v, "formula": "[" + e.ak + "]*2", "valid_from": e.day(10)})
+	if w := e.save(t, map[string]any{"valid_from": e.day(30), "formula": "[" + e.ak + "]*9"}); w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
+	_, res := e.apply(t, p.ID, "0")
+	if res.Created != 0 || len(res.Errors) != 1 || !strings.Contains(res.Errors[0].Error, "seit dem Vorschlag geändert") || len(e.versions(t)) != 2 {
+		t.Errorf("veralteter Vorschlag: %+v", res)
+	}
+	// Vorschlag von gestern für „morgen“: der Tag ist heute, also rückwirkend
+	p, _ = e.propose(t, energyRowIn{"op": "add", "meter_id": e.v, "formula": "[" + e.ak + "]*2", "valid_from": e.day(1)})
+	if _, err := e.pool.Exec(context.Background(), `UPDATE copilot_proposals SET rows = jsonb_set(rows, '{0,valid_from}', to_jsonb($2::text)) WHERE id = $1::uuid`, p.ID, e.day(0)); err != nil {
+		t.Fatal(err)
+	}
+	if _, res := e.apply(t, p.ID, "0"); res.Created != 0 || len(res.Errors) != 1 || res.Errors[0].Error != errEnergyPast {
+		t.Errorf("Tag ist inzwischen heute: %+v", res)
+	}
+}
+
+func TestEnergyCopilotRights(t *testing.T) {
+	e := newCopilotVersionEnv(t)
+	ctx := context.Background()
+	row := energyRowIn{"op": "add", "meter_id": e.v, "formula": "[" + e.ak + "]*2", "valid_from": e.day(10)}
+	p, _ := e.propose(t, row)
+	e.perms[permEnergyEdit] = false
+	if code, _ := e.apply(t, p.ID, "0"); code != http.StatusForbidden || len(e.versions(t)) != 1 {
+		t.Errorf("Recht entzogen: %d", code)
+	}
+	d, c := e.copilot(t)
+	raw, _ := json.Marshal(map[string]any{"summary": "x", "rows": []any{row}})
+	if _, err := d.exec(ctx, "propose_energy", raw); err == nil || c.Proposal != nil {
+		t.Error("Vorschlag ohne energy.edit")
+	}
+	e.perms[permEnergyView] = false
+	if e.h.buildEnergyCopilot(e.copilotReq(nil, "")) != nil {
+		t.Error("ohne energy.view kein Zugriff")
+	}
+	e.perms = map[string]bool{permEnergyView: true, permEnergyEdit: true}
+
+	// fremde Messstellen: nicht in der Liste, nicht als neuer Bezug
+	second := &energie.Meter{Key: e.ak + "-B", Name: "B", InfraID: e.infra, Kind: energie.KindCounter, Active: true, Formula: "1"}
+	if _, err := e.st.Save(ctx, second, ""); err != nil {
+		t.Fatal(err)
+	}
+	d, c = e.copilot(t)
+	all := c.Meters
+	c.Meters = func() ([]energie.Meter, error) {
+		list, err := all()
+		var out []energie.Meter
+		for _, m := range list {
+			if m.ID != e.a {
+				out = append(out, m)
+			}
+		}
+		return out, err
+	}
+	list, err := d.exec(ctx, "energy_meters", []byte(`{"limit":100,"query":"Zähler A"}`))
+	if err != nil || strings.Contains(list, e.a) {
+		t.Errorf("fremde Messstelle in der Liste: %s %v", list, err)
+	}
+	row2 := energyRowIn{"op": "add", "meter_id": second.ID, "formula": "[" + e.ak + "]", "valid_from": e.day(10)}
+	raw, _ = json.Marshal(map[string]any{"summary": "x", "rows": []any{row, row2}})
+	if _, err := d.exec(ctx, "propose_energy", raw); err != nil {
+		t.Fatal(err)
+	}
+	if r := c.Proposal.Rows; !r[0].Valid || r[1].Valid || !strings.Contains(r[1].Problem, "nbekannte Messstelle") {
+		t.Errorf("Bezug: eigener bleibt, neuer fremder nicht: %+v", r)
+	}
+	// Recht nur an anderen Messstellen
+	c.CanEdit = func(id string) bool { return id != e.v }
+	if _, err := d.exec(ctx, "propose_energy", raw); err != nil || c.Proposal.Rows[0].Problem != errMeterEditDenied {
+		t.Errorf("ohne Recht an der Messstelle: %+v %v", c.Proposal, err)
+	}
+	// Vorschlag einer anderen Person
+	if _, err := e.h.loadProposal(ctx, p.ID, e.a); err == nil {
+		t.Error("fremder Vorschlag lesbar")
+	}
+}

@@ -684,6 +684,9 @@ func proposalView(p *mappingProposal) map[string]any {
 				row["valid_from"] = t.Format("02.01.2006")
 			}
 		}
+		if p.Direction == proposalEnergy {
+			energyRowView(row, r)
+		}
 		rows = append(rows, row)
 	}
 	return map[string]any{"id": p.ID, "direction": p.Direction, "summary": p.Summary, "rows": rows}
