@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.484] – 2026-12-28
+
+### Neu
+- Neuer Bereich „Werkzeuge“: Sägebänder, Sägeblätter, Bohrer, Fräser und Zerspaner haben je eine Akte mit Einsätzen, Schärfungen und Verlauf.
+- Mit „Mehrere anlegen“ kommt eine Papierliste schnell ins PDH: oben die gemeinsamen Angaben, darunter eine Zeile je Werkzeug.
+- Der Assistent „Werkzeugwechsel“ bucht Ausbau und Einbau in einem Schritt, planmäßig oder außerplanmäßig mit Grund und Störung.
+- „Geschärft zurück“ bucht mehrere Werkzeuge auf einmal; an der Schärfgrenze erscheint ein Hinweis.
+- Ausmustern braucht ein eigenes Recht; alle anderen können es mit Grund vorschlagen.
+- Anlagen, Hersteller, Lieferanten und Lagerorte haben einen Reiter „Werkzeuge“, dazu gibt es vier Widgets und die Suche mit Strg+K.
+
+### Sicherheit
+- Neue Rechte „Werkzeuge“ (ansehen, Wechsel buchen, Schärfen buchen, ausmustern, anlegen und pflegen, Bereichsadministrator) und „Bereich Werkzeuge anzeigen“, alle auch je Abteilung. Wer bisher Anlagen ansehen, bearbeiten oder verwalten durfte, bekommt die passenden Rechte in derselben Abteilung.
+
 ## [0.82.480] – 2026-12-28
 
 ### Neu

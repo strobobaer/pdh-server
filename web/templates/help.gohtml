@@ -2313,6 +2313,62 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "betriebsmittel") "Can" $can)}}
 </section>
 
+<section class="hb-ch" id="werkzeuge" data-title="Werkzeuge: Sägen, Bohrer, Fräser, Zerspaner" data-pages="tooling tooling-change tooling-places tooling-sharpen tooling-settings">
+  <h2><i class="ti ti-blade"></i> Werkzeuge: Sägen, Bohrer, Fräser, Zerspaner</h2>
+  <p>Im Bereich <b>Werkzeuge</b> hat jedes Sägeband, Sägeblatt, jeder Bohrer, Fräser und Zerspaner eine eigene Akte. Sie zeigt, wo das Werkzeug war, wie oft es geschärft wurde und warum es gewechselt wurde. Jedes Werkzeug bekommt automatisch eine Nummer.</p>
+  <div class="hb-howto"><b><i class="ti ti-list-numbers"></i> So fängst du an</b>
+    <ol class="hb-steps">
+      <li><b>Arten und Gründe</b> im Menü des Bereichs prüfen: Welche Arten gibt es, werden sie geschärft, wie oft höchstens?</li>
+      <li>Unter <b>Einsatzstellen</b> die Plätze anlegen, an denen ein Werkzeug sitzt, zum Beispiel „Bandsäge 1 – Band“ oder „Kopf links“. Eine Einsatzstelle gehört zu einer Anlage und nimmt genau eine Art auf.</li>
+      <li>Die Werkzeuge erfassen: einzeln mit <b>Neues Werkzeug</b> oder viele auf einmal mit <b>Mehrere anlegen</b>.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-stack-push"></i> So übernimmst du eine Liste vom Papier</b>
+    <ol class="hb-steps">
+      <li>Im Menüband <b>Mehrere anlegen</b> öffnen.</li>
+      <li>Oben eintragen, was für alle gilt: Bezeichnung, Art, Hersteller, Typ, Maße, Lagerort.</li>
+      <li>Darunter je Werkzeug eine Zeile: eingravierte Nummer, bisherige Schärfungen und Zustand. Ist es schon eingebaut, dazu die Einsatzstelle und seit wann. Leere Zeilen zählen nicht.</li>
+      <li>Haben mehrere gleiche keine eigene Nummer, trägst du nur die <b>Anzahl</b> ein.</li>
+      <li><b>Alle anlegen</b>. Stimmt eine Zeile nicht, wird nichts angelegt und der Fehler steht in der Zeile. Danach bleibt der obere Teil für den nächsten Stapel stehen.</li>
+    </ol>
+    Gibt es eine eingravierte Nummer schon, fragt das PDH nach. Setze den Haken nur, wenn es wirklich ein anderes Werkzeug ist.</div>
+  <div class="hb-howto"><b><i class="ti ti-replace"></i> So buchst du einen Werkzeugwechsel</b>
+    <ol class="hb-steps">
+      <li><b>Werkzeugwechsel</b> im Menüband öffnen und die Einsatzstelle wählen. An der Anlage geht es schneller: Reiter <b>Werkzeuge</b>, dann <b>Wechseln</b>.</li>
+      <li><b>Raus</b>: planmäßig oder außerplanmäßig? Bei außerplanmäßig den Grund wählen, dazu bei Bedarf die Störung. Danach wählst du, wohin das alte Werkzeug kommt: <b>wartet auf Schärfen</b>, <b>ohne Schärfen ins Lager</b> oder <b>ausmustern</b>.</li>
+      <li><b>Rein</b>: das neue Werkzeug wählen. Zur Auswahl stehen nur scharfe Werkzeuge der passenden Art. Bleibt der Platz frei, <b>Nichts einbauen</b> ankreuzen.</li>
+      <li><b>Wann</b>: Vorgabe ist jetzt. Einen früheren Zeitpunkt kannst du nachtragen, einen künftigen nicht.</li>
+      <li><b>Prüfen</b> und <b>Wechsel speichern</b>.</li>
+    </ol>
+    Hat inzwischen jemand anderes an derselben Stelle gewechselt, bucht das PDH nichts und zeigt den neuen Stand. So geht kein Wechsel doppelt ein.</div>
+  <div class="hb-howto"><b><i class="ti ti-diamond"></i> So buchst du „geschärft zurück“</b>
+    <ol class="hb-steps">
+      <li><b>Geschärft zurück</b> im Menüband öffnen. Die Liste zeigt alles, was auf Schärfen wartet.</li>
+      <li>Die geschärften Werkzeuge ankreuzen. Maß und Kosten sind freiwillig.</li>
+      <li>Intern oder extern wählen, bei extern den Schärfdienst, dann <b>Buchen</b>.</li>
+    </ol>
+    Die Zahl der Schärfungen steigt um eins, und das Werkzeug liegt wieder scharf im Lager. Ist die Höchstzahl oder das kleinste Maß erreicht, steht dort <b>Schärfgrenze</b>.</div>
+  <div class="hb-howto"><b><i class="ti ti-archive"></i> So musterst du ein Werkzeug aus</b>
+    <ol class="hb-steps">
+      <li>Die Akte öffnen und <b>Ausmustern</b> wählen, oder beim Wechsel als Ziel <b>ausmustern</b>.</li>
+      <li>Grund wählen und buchen. Datum und Name stehen danach im Verlauf.</li>
+    </ol>
+    Ausmustern braucht ein eigenes Recht. Ohne dieses Recht machst du einen <b>Vorschlag</b>. Er steht unter <b>Schärfen</b> und in den Widgets, bis jemand mit dem Recht ausmustert oder ablehnt.</div>
+  <div class="hb-howto"><b><i class="ti ti-arrow-back-up"></i> Falsch gebucht?</b>
+    <ol class="hb-steps">
+      <li>Die Akte öffnen und <b>Zurücknehmen</b> wählen. Es geht immer der letzte Schritt.</li>
+      <li>Den Grund eintragen. Der Schritt bleibt durchgestrichen im Verlauf stehen und zählt nicht mehr.</li>
+    </ol>
+    Eine Ausmusterung nimmt nur der Bereichsadministrator zurück.</div>
+  <ul>
+    <li><b>Liste und Baum:</b> Links stehen die Werkzeuge nach Art und Hersteller oder <b>Nach Einsatzort</b>. Ausgemusterte sind ausgeblendet; die Suche findet auch sie. <b>Strg+K</b> findet Nummer, Gravur, Bezeichnung und Seriennummer.</li>
+    <li><b>An der Anlage</b> zeigt der Reiter <b>Werkzeuge</b> alle Einsatzstellen samt Unteranlagen, was eingebaut ist und die beendeten Einsätze. Auch Hersteller, Lieferanten und Lagerorte haben diesen Reiter.</li>
+    <li><b>Startseite:</b> Es gibt die Widgets „Werkzeuge nach Zustand“, „Werkzeuge: wartet auf Schärfen“, „Letzte Werkzeugwechsel“ und „Außerplanmäßige Werkzeugwechsel“.</li>
+    <li><b>Einsatzstellen</b> werden nicht gelöscht, sondern stillgelegt. So bleiben die Einsätze erhalten.</li>
+  </ul>
+  <p><b>Wer was darf:</b> <b>ansehen</b>, <b>Wechsel buchen</b>, <b>Schärfen buchen</b>, <b>ausmustern</b> und <b>anlegen und pflegen</b> sind eigene Rechte. Der <b>Bereichsadministrator</b> löscht endgültig. Alle Rechte gelten überall oder nur in einer Abteilung. Ein Werkzeug gehört zu seiner eigenen Abteilung, sonst zu der seines Einsatzorts oder Lagerorts. Arten und Gründe gelten für alle Abteilungen; ändern kann sie nur, wer das Recht überall hat. Sitzt an deiner Anlage ein Werkzeug einer fremden Abteilung, steht dort „Werkzeug einer anderen Abteilung“.</p>
+  {{template "hb-shots" (dict "Ref" (index $s "werkzeuge") "Can" $can)}}
+</section>
+
 <section class="hb-ch" id="firma" data-title="Firmenstammdaten" data-pages="infrastructure">
   <h2><i class="ti ti-building"></i> Firmenstammdaten</h2>
   <p>Das PDH kennt eure Firma einmal: Name, Anschrift, Kontakt, Pflichtangaben und Bank. Die Angaben gelten für das ganze Unternehmen und stehen im Reiter <b>Firma</b> an jedem <b>obersten Knoten</b> der Infrastruktur – überall dieselben. Werke hängt ihr unter den obersten Knoten.</p>
@@ -5435,6 +5491,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 <section class="hb-ch" id="admin" data-title="Administration" data-pages="roles dept-unlock icons ui-catalog ui-layout tree-order direktlinks support pki core-settings services service services-admin mcp mcp-proposals sso security">
   <h2><i class="ti ti-settings"></i> Administration</h2>
   <p><b>Betriebsmittel</b> (Kategorie „Infrastruktur &amp; Anlagen“): <b>Betriebsmittel ansehen</b> und <b>Betriebsmittel: Administrator</b>, dazu das Anzeigerecht <b>Bereich Betriebsmittel anzeigen</b>. Beim Update bekam Ansehen, wer Anlagen ansehen durfte, Administrator, wer Anlagen-Administrator war, und das Anzeigerecht, wer den Bereich Anlagen sah – jeweils in derselben Abteilung. Mehr im Kapitel <a href="#betriebsmittel">Betriebsmittel</a>.</p>
+  <p><b>Werkzeuge</b> (eigene Kategorie): <b>ansehen</b>, <b>Wechsel buchen</b>, <b>Schärfen buchen</b>, <b>ausmustern</b>, <b>anlegen und pflegen</b> und <b>Bereichsadministrator</b>, dazu das Anzeigerecht <b>Bereich Werkzeuge anzeigen</b>. Beim Update bekam Ansehen, wer Anlagen ansehen durfte. Die übrigen Rechte bekam, wer Anlagen bearbeiten durfte, Administrator, wer Anlagen-Administrator war – jeweils in derselben Abteilung. Mehr im Kapitel <a href="#werkzeuge">Werkzeuge</a>.</p>
   <p><b>Serverauslastung</b> (Kategorie „System &amp; Sicherheit“): <b>Serverauslastung ansehen</b> und <b>Serverauslastung: Warnungen einstellen</b>; beim Update bekam sie nur die Rolle Administrator. Mehr im Kapitel <a href="#serverauslastung">Serverauslastung</a>.</p>
   <p><b>Firmenkopf gestalten</b> (Kategorie „Formulare“): erlaubt, den <a href="#design">firmenweiten Kopf und Fuß</a> zu ändern und zur Prüfung einzureichen. Es gilt nur für alle Abteilungen. Beim Update bekam es, wer <b>Formulare verwalten</b> überall hat. Freigegeben wird mit <b>Formulare freigeben</b>.</p>
   <p><b>Rechte des Bereichs Design:</b> <b>Design: ansehen</b>, <b>gestalten und speichern</b>, <b>freigeben</b>, <b>löschen</b>, <b>Design-Administrator</b> und <b>globale Dashboards freigeben</b> (Kategorie „Design“ unter Rollen &amp; Rechte). Beim Update bekamen Rollen und Personen sie aus ihren bisherigen Rechten für Formulare, Infobildschirm und Etiketten; das Anzeigerecht <b>Bereich Design</b> blendet den Bereich nur ein oder aus. Mehr dazu im Kapitel <a href="#design">Design-Arbeitsplatz</a>.</p>
