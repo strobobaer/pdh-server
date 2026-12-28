@@ -64,6 +64,7 @@ ti-box
 ti-box-off
 ti-braces
 ti-brain
+ti-brand-android
 ti-brand-apple
 ti-brand-debian
 ti-brand-docker
