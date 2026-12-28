@@ -30,8 +30,8 @@ const (
 	Fault  = "fault"
 	Task   = "task"
 
-	Maintenance = "maintenance_task" // im Board und in Listen auch kurz „maintenance“ (Ref)
-	MaintPlan   = "maintenance_plan" // Vorgabe für die Aufträge des Plans
+	Maintenance = "maintenance_task"  // im Board und in Listen auch kurz „maintenance“ (Ref)
+	MaintPlan   = "maintenance_plan"  // Vorgabe für die Aufträge des Plans
 	Visit       = "maintenance_visit" // geplanter Termin aus dem Jahresplan, noch kein Auftrag
 	Setup       = "setup"
 	Project     = "project" // Mitglied des Projekts ist nicht Zuständiger
@@ -365,6 +365,25 @@ func Add(ctx context.Context, tx pgx.Tx, refType, id string, users []string, act
 		return Change{}, err
 	}
 	return Set(ctx, tx, refType, id, append(before, users...), actor)
+}
+
+// Remove nimmt eine Person heraus; war sie hauptzuständig, rückt die nächste nach.
+func Remove(ctx context.Context, tx pgx.Tx, refType, id, user, actor string) (Change, error) {
+	before, err := lockedList(ctx, tx, refType, id)
+	if err != nil {
+		return Change{}, err
+	}
+	user = strings.ToLower(strings.TrimSpace(user))
+	rest := make([]string, 0, len(before))
+	for _, b := range before {
+		if b != user {
+			rest = append(rest, b)
+		}
+	}
+	if len(rest) == len(before) {
+		return Change{Before: before, After: before}, nil
+	}
+	return Set(ctx, tx, refType, id, rest, actor)
 }
 
 // SetMain ersetzt nur die Hauptperson („Besetzen“ im Planer, Zuweisen an eine Person): die bisherige

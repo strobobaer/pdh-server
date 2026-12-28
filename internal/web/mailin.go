@@ -17,14 +17,16 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
-	recorigin "pdh/internal/core/origin"
+	"pdh/internal/core/assignees"
 	"pdh/internal/core/mailin"
+	recorigin "pdh/internal/core/origin"
 	"pdh/internal/modules/attachments"
 	"pdh/internal/modules/faults"
 	"pdh/internal/modules/tickets"
@@ -64,8 +66,8 @@ type mailinMailbox struct {
 	LastPollAt, LastOKAt           *time.Time
 	LastError                      string
 	// Paket E2: Antworten, Schlüsselwörter (FaultKeyword schaltet die Störungswörter ein; Ticketwörter gelten, solange welche stehen)
-	ReplyComment, ReplyClosed       bool
-	FaultKeywords, TicketKeywords   string
+	ReplyComment, ReplyClosed     bool
+	FaultKeywords, TicketKeywords string
 }
 
 const mailinMailboxCols = `id::text, name, address, enabled, poll_minutes, default_kind, fault_keyword, strict_sender, trusted_authserv,
@@ -464,7 +466,10 @@ func (h *Handler) mailinCreateTx(ctx context.Context, tx pgx.Tx, mb mailinMailbo
 			return nil, err
 		}
 		out.RefType, out.RefID = "fault", f.ID
-		out.After = func() { h.faults.AfterCreate(f); h.dispatchToBrokers(context.WithoutCancel(ctx), "fault", f.ID, title, "medium", "", creator) }
+		out.After = func() {
+			h.faults.AfterCreate(f)
+			h.dispatchToBrokers(context.WithoutCancel(ctx), "fault", f.ID, title, "medium", "", creator)
+		}
 	default:
 		t, err := h.tickets.CreateInTx(ctx, tx, &tickets.CreateInput{Title: title, Description: desc, Priority: tickets.Priority("medium"),
 			InfrastructureID: infra, Tags: []string{}, Origin: recorigin.Mail, OriginLabel: mb.Name, ReporterName: reporter}, creator)
@@ -472,7 +477,10 @@ func (h *Handler) mailinCreateTx(ctx context.Context, tx pgx.Tx, mb mailinMailbo
 			return nil, err
 		}
 		out.RefType, out.RefID = "ticket", t.ID
-		out.After = func() { h.tickets.AfterCreate(t); h.dispatchToBrokers(context.WithoutCancel(ctx), "ticket", t.ID, title, "medium", "", creator) }
+		out.After = func() {
+			h.tickets.AfterCreate(t)
+			h.dispatchToBrokers(context.WithoutCancel(ctx), "ticket", t.ID, title, "medium", "", creator)
+		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE mailin_messages SET status = 'created', kind = $2, ref_type = $3, ref_id = $4::uuid, ref_code = $5,
 			decided_by = NULLIF($6, '')::uuid, decided_at = CASE WHEN $6 = '' THEN NULL ELSE now() END WHERE id = $1::uuid`,
@@ -718,22 +726,26 @@ func (h *Handler) mailinCommentTx(ctx context.Context, tx pgx.Tx, msgID, refType
 	return err
 }
 
-// mailinNotifyReply sagt der zugewiesenen Person, dass eine Antwort per E-Mail am Vorgang eingegangen ist (nicht dem Verfasser selbst).
+// mailinNotifyReply sagt allen Zuständigen, dass eine Antwort per E-Mail am Vorgang eingegangen ist (nicht dem Verfasser selbst).
 func (h *Handler) mailinNotifyReply(ctx context.Context, refType, refID, author string) {
 	_, _, table, ok := mailinReplyTable(refType)
 	if !ok || h.db == nil {
 		return
 	}
-	var assignee, title string
-	if err := h.db.QueryRow(ctx, `SELECT COALESCE(assigned_to::text, ''), title FROM `+table+` WHERE id = $1::uuid`, refID).Scan(&assignee, &title); err != nil ||
-		assignee == "" || assignee == author {
+	people, err := assignees.List(ctx, h.db, refType, refID)
+	people = slices.DeleteFunc(people, func(p string) bool { return p == author })
+	if err != nil || len(people) == 0 {
+		return
+	}
+	var title string
+	if err := h.db.QueryRow(ctx, `SELECT title FROM `+table+` WHERE id = $1::uuid`, refID).Scan(&title); err != nil {
 		return
 	}
 	link := "/tickets/" + refID
 	if refType == "fault" {
 		link = "/faults/" + refID
 	}
-	h.systemNotify(ctx, []string{assignee}, "📧 Antwort per E-Mail: "+truncRunes(title, 100)+"\n"+link)
+	h.systemNotify(ctx, people, "📧 Antwort per E-Mail: "+truncRunes(title, 100)+"\n"+link)
 }
 
 func mailinSplit(s string) []string {

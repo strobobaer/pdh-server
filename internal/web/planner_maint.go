@@ -155,9 +155,8 @@ func (h *Handler) maintTab(r *http.Request) *maintTabData {
 			it.Names = it.Assignee
 			return
 		}
-		it.Assignee, it.Names = list[0].Name, assigneeNames(list)
+		it.Assignee, it.Names = assigneeShort(list), assigneeNames(list)
 		if len(list) > 1 {
-			it.Assignee += fmt.Sprintf(" +%d", len(list)-1)
 			it.More = assigneeNames(list[1:])
 		}
 	}

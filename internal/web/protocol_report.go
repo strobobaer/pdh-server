@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/core/assignees"
 	"pdh/internal/core/users"
 	"pdh/internal/core/vorgnr"
 	"pdh/internal/modules/maintenance"
@@ -45,7 +46,7 @@ const (
 	recObligationCyber = "infra_obligation_cyber"
 
 	protoMaxRecords = 2000
-	reportMaxDays     = 92
+	reportMaxDays   = 92
 
 	msgReportTooBig = protoRefusal("Zu viele Vorgänge. Bitte einen kleineren Bereich oder Zeitraum wählen.")
 )
@@ -451,15 +452,16 @@ type reportItem struct {
 	status, url             string
 	created                 time.Time
 	done, start, end        *time.Time
-	due                     string // JJJJ-MM-TT, "" = ohne Termin
-	person, personName      string
+	due                     string             // JJJJ-MM-TT, "" = ohne Termin
+	people                  []assignees.Person // alle Zuständigen („Stunden je Person“)
 	assigned                bool
 	minutes                 int
 }
 
-// reportScopeSQL: Bedingung auf r (mit Platzhalter $n) für den Bereich. person nennt,
-// wessen Abteilung bei Vorgängen ohne Anlage zählt ("" = nur über die Anlage).
-func (h *Handler) reportScopeSQL(ctx context.Context, sel reportSel, infraExpr, person string, args *[]any) (string, error) {
+// reportScopeSQL: Bedingung auf r (mit Platzhalter $n) für den Bereich. ref ist die Art der
+// Vorgänge: ohne Anlage zählt die Abteilung jeder zuständigen Person, ohne Zuständige die der
+// erstellenden ("" = nur über die Anlage).
+func (h *Handler) reportScopeSQL(ctx context.Context, sel reportSel, infraExpr, ref string, args *[]any) (string, error) {
 	switch sel.Scope {
 	case scopeInfra:
 		*args = append(*args, sel.ID)
@@ -473,15 +475,14 @@ func (h *Handler) reportScopeSQL(ctx context.Context, sel reportSel, infraExpr, 
 		*args = append(*args, depts)
 		n := len(*args)
 		cond := fmt.Sprintf(`EXISTS (SELECT 1 FROM infrastructure_department sd WHERE sd.infrastructure_id = %s AND sd.department_id::text = ANY($%d::text[]))`, infraExpr, n)
-		if person != "" {
-			cond += fmt.Sprintf(` OR %s IS NULL AND EXISTS (SELECT 1 FROM users su WHERE su.id = %s AND su.department_id::text = ANY($%d::text[]))`, infraExpr, person, n)
+		if ref != "" {
+			cond += fmt.Sprintf(` OR %s IS NULL AND EXISTS (SELECT 1 FROM users su WHERE su.department_id::text = ANY($%d::text[])
+				AND (`+assignees.Cond(ref, "r", "su.id")+` OR r.assigned_to IS NULL AND su.id = r.created_by))`, infraExpr, n)
 		}
 		return " AND (" + cond + ")", nil
 	}
 	return "", nil
 }
-
-const reportPerson = `COALESCE(r.assigned_to, r.created_by)`
 
 // workItems: Störungen, Tickets, Aufgaben oder Wartungen des Bereichs. where zählt
 // seine Platzhalter ab $1; args sind dessen Werte.
@@ -494,16 +495,14 @@ func (h *Handler) workItems(ctx context.Context, sel reportSel, typ, where strin
 		join, minutes = " LEFT JOIN maintenance_plans mp ON mp.id = r.plan_id", "COALESCE(mp.estimated_min, 0)"
 		where += " AND r.status::text <> 'skipped'"
 	}
-	scope, err := h.reportScopeSQL(ctx, sel, "r.infrastructure_id", reportPerson, &args)
+	scope, err := h.reportScopeSQL(ctx, sel, "r.infrastructure_id", t.ref, &args)
 	if err != nil {
 		return nil, err
 	}
 	rows, err := h.db.Query(ctx, `SELECT r.id::text, COALESCE(r.infrastructure_id::text, ''), `+vorgnr.SQL(art, "r")+`, r.title::text, r.status::text,
 			COALESCE((SELECT au.first_name || ' ' || au.last_name FROM users au WHERE au.id = r.assigned_to),
 				(SELECT g.name FROM user_groups g WHERE g.id = r.assigned_group_id), '') || `+assigneeMoreSQL(t.ref, "r")+`,
-			COALESCE(r.assigned_to::text, ''),
-			COALESCE((SELECT TRIM(au.first_name || ' ' || au.last_name) FROM users au WHERE au.id = r.assigned_to), ''),
-			r.assigned_group_id IS NOT NULL, `+t.created+`,
+			r.assigned_to IS NOT NULL OR r.assigned_group_id IS NOT NULL, `+t.created+`,
 			CASE WHEN r.status::text IN (`+open+`) THEN NULL ELSE `+t.done+` END,
 			COALESCE(to_char(`+sqlPlanDay("r", "r.due_date")+`, 'YYYY-MM-DD'), ''), `+minutes+`
 		FROM `+t.table+` r`+join+`
@@ -516,16 +515,29 @@ func (h *Handler) workItems(ctx context.Context, sel reportSel, typ, where strin
 	var out []reportItem
 	for rows.Next() {
 		it := reportItem{typ: typ, rec: protocol.Record{RefType: t.ref}}
-		var group bool
-		if err := rows.Scan(&it.rec.ID, &it.rec.InfraID, &it.number, &it.title, &it.status, &it.who, &it.person, &it.personName,
-			&group, &it.created, &it.done, &it.due, &it.minutes); err != nil {
+		if err := rows.Scan(&it.rec.ID, &it.rec.InfraID, &it.number, &it.title, &it.status, &it.who,
+			&it.assigned, &it.created, &it.done, &it.due, &it.minutes); err != nil {
 			return nil, err
 		}
-		it.assigned = it.person != "" || group
 		it.url = t.url + it.rec.ID
 		out = append(out, it)
 	}
-	return out, rows.Err()
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(out))
+	for i, it := range out {
+		ids[i] = it.rec.ID
+	}
+	people, err := assignees.Load(ctx, h.db, t.ref, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].people = people[out[i].rec.ID]
+	}
+	return out, nil
 }
 
 // spanItems: Rüstzeiten bzw. Stillstände, die in [from, to) liefen.
@@ -579,13 +591,16 @@ func (h *Handler) obligationItems(ctx context.Context, sel reportSel, to time.Ti
 	for rows.Next() {
 		it := reportItem{typ: "obligation", rec: protocol.Record{RefType: recObligation}}
 		var cyber bool
-		if err := rows.Scan(&it.rec.ID, &it.rec.InfraID, &it.title, &it.person, &it.personName, &it.due, &cyber); err != nil {
+		var who assignees.Person
+		if err := rows.Scan(&it.rec.ID, &it.rec.InfraID, &it.title, &who.ID, &who.Name, &it.due, &cyber); err != nil {
 			return nil, err
 		}
 		if cyber {
 			it.rec.RefType = recObligationCyber
 		}
-		it.who, it.assigned = it.personName, it.person != ""
+		if it.who, it.assigned = who.Name, who.ID != ""; it.assigned {
+			it.people = []assignees.Person{who}
+		}
 		out = append(out, it)
 	}
 	return out, rows.Err()
@@ -616,21 +631,25 @@ func (h *Handler) visitItems(ctx context.Context, sel reportSel) ([]reportItem, 
 		if inScope != nil && !inScope[v.InfraID] {
 			continue
 		}
-		person := derefOr(v.AssignedTo, derefOr(v.ResponsibleTo, ""))
 		it := reportItem{typ: "maintenance", rec: protocol.Record{RefType: recPlan, ID: v.PlanID, InfraID: v.InfraID},
-			title: v.PlanName, due: v.Day.Format("2006-01-02"), minutes: v.EstimatedMin, person: person,
-			assigned: person != "" || v.GroupName != ""}
+			title: v.PlanName, due: v.Day.Format("2006-01-02"), minutes: v.EstimatedMin, people: v.Assignees}
+		if resp := derefOr(v.ResponsibleTo, ""); len(it.people) == 0 && resp != "" {
+			it.people = []assignees.Person{{ID: resp}} // Name in visitNames
+		}
+		it.assigned = len(it.people) > 0 || v.GroupName != ""
 		out = append(out, it)
 	}
 	return out, h.visitNames(ctx, out, visits)
 }
 
-// visitNames: Zuständige der Termine (Person, sonst Gruppe).
+// visitNames: Zuständige der Termine („Anna +1“, sonst verantwortliche Person oder Gruppe).
 func (h *Handler) visitNames(ctx context.Context, items []reportItem, visits []maintenance.Visit) error {
 	var ids []string
 	for _, it := range items {
-		if it.person != "" {
-			ids = append(ids, it.person)
+		for _, p := range it.people {
+			if p.Name == "" {
+				ids = append(ids, p.ID)
+			}
 		}
 	}
 	names := map[string]string{}
@@ -651,8 +670,12 @@ func (h *Handler) visitNames(ctx context.Context, items []reportItem, visits []m
 		}
 	}
 	for i := range items {
-		items[i].personName = names[items[i].person]
-		items[i].who = items[i].personName
+		for j, p := range items[i].people {
+			if p.Name == "" {
+				items[i].people[j].Name = names[p.ID]
+			}
+		}
+		items[i].who = assigneeShort(items[i].people)
 		if items[i].who == "" {
 			items[i].who = groups[items[i].rec.ID]
 		}
@@ -1060,11 +1083,11 @@ func planData(d *protocol.Data, items []reportItem, paths map[string]string, now
 		if !it.assigned {
 			unassigned.Rows = append(unassigned.Rows, protocol.Row{Cells: cells})
 		}
-		if it.person != "" {
-			l := persons[it.person]
+		for _, p := range it.people { // bei jeder zuständigen Person
+			l := persons[p.ID]
 			if l == nil {
-				l = &load{name: it.personName}
-				persons[it.person] = l
+				l = &load{name: p.Name}
+				persons[p.ID] = l
 			}
 			l.count++
 			l.minutes += it.minutes

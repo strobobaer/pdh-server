@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"pdh/internal/core/assignees"
 	"pdh/pkg/database"
 )
@@ -131,6 +133,17 @@ func assigneeNames(list []assignees.Person) string {
 	return strings.Join(names, ", ")
 }
 
+// assigneeShort: kurze Anzeige „Anna +2“ (wie assigneeMoreSQL in Listen).
+func assigneeShort(list []assignees.Person) string {
+	switch len(list) {
+	case 0:
+		return ""
+	case 1:
+		return list[0].Name
+	}
+	return fmt.Sprintf("%s +%d", list[0].Name, len(list)-1)
+}
+
 // savePeopleWithAssignees speichert Zuständige (Liste) und Verantwortlichen in einer
 // Transaktion. assigned_to führt die Datenbank selbst nach (Position 1). Wer nicht mehr
 // zuständig ist, bekommt einen Hinweis; neue Personen meldet die Änderungswarteschlange.
@@ -180,4 +193,80 @@ func (h *Handler) savePeopleWithAssignees(w http.ResponseWriter, r *http.Request
 	}
 	assignees.Notify(ctx, refType, id, change, u.ID)
 	return true
+}
+
+// assignFree weist einen freien Vorgang (keine Person, keine Gruppe) einer Person zu – „Annehmen“ in
+// der App und die Zuweisung durch den Broker. false = inzwischen vergeben (greifen zwei gleichzeitig
+// zu, gewinnt der erste). hand: gilt als von Hand besetzt (Wartungsauftrag).
+func (h *Handler) assignFree(ctx context.Context, refType, table, id, user, actor string, hand bool) (bool, error) {
+	var change assignees.Change
+	free := false
+	err := pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		var got string
+		err := tx.QueryRow(ctx, `SELECT id::text FROM `+table+` WHERE id = $1::uuid AND `+unassignedSQL(refType == assignees.Task)+` FOR UPDATE`, id).Scan(&got)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		// noch einmal unter der Sperre: bei Aufgaben kann seit der Prüfung jemand dazugekommen sein
+		if now, err := assignees.List(ctx, tx, refType, id); err != nil || len(now) > 0 {
+			return err
+		}
+		if change, err = assignees.Set(ctx, tx, refType, id, []string{user}, actor); err != nil {
+			return err
+		}
+		manual := ""
+		if hand {
+			manual = staffManualSQL(refType)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE `+table+` SET updated_at = NOW()`+manual+` WHERE id = $1::uuid`, id); err != nil {
+			return err
+		}
+		free = true
+		return nil
+	})
+	if err != nil || !free {
+		return false, err
+	}
+	assignees.Notify(ctx, refType, id, change, actor)
+	return true, nil
+}
+
+// joinRecord nimmt eine Person zusätzlich als zuständig auf (join) oder heraus; alle übrigen bleiben.
+// Das Recht am Vorgang prüft der Aufrufer. Ist die Anlage im Bau, muss die Person dort mitlesen dürfen.
+func (h *Handler) joinRecord(ctx context.Context, refType, table, id, user, actor string, join bool) error {
+	var need constructionNeed
+	if join {
+		var infra string
+		err := h.db.QueryRow(ctx, `SELECT COALESCE(infrastructure_id::text, '') FROM `+table+` WHERE id = $1::uuid`, id).Scan(&infra)
+		if err != nil {
+			return err
+		}
+		if need, err = h.constructionNeedFor(ctx, infra, []string{user}); err != nil {
+			return err
+		}
+	}
+	var change assignees.Change
+	err := pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) (err error) {
+		if join {
+			if err = need.denied(ctx, tx); err != nil {
+				return err
+			}
+			change, err = assignees.Add(ctx, tx, refType, id, []string{user}, actor)
+		} else {
+			change, err = assignees.Remove(ctx, tx, refType, id, user, actor)
+		}
+		if err != nil || !change.Changed() {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE `+table+` SET updated_at = NOW()`+staffManualSQL(refType)+` WHERE id = $1::uuid`, id)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	assignees.Notify(ctx, refType, id, change, actor)
+	return nil
 }

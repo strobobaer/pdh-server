@@ -33,7 +33,7 @@ func (f *cvFx) who(ref, id string) string {
 // second: weitere Person der Abteilung A.
 func (f *cvFx) second(name string) string {
 	f.t.Helper()
-	uid := f.user("vf_cv2"+strings.ToLower(name), f.role("vf_cv2r"+strings.ToLower(name), nil))
+	uid := f.user("vf_cv2"+strings.ToLower(name), f.role("vf_cv2r"+strings.ToLower(name), map[string]string{"maintenance.view": f.deptA}))
 	f.exec(`UPDATE users SET department_id = $2::uuid, first_name = $3, last_name = 'Zweit' WHERE id = $1::uuid`, uid, f.deptA, name)
 	return uid
 }
@@ -83,7 +83,7 @@ func TestCalendarEveryAssignee(t *testing.T) {
 		}
 	}
 	// beide Zeilen: je einmal, gezählt wird der Vorgang nur einmal
-	q := "/calendar?set=1&show=maintenance_planned&show=maintenance&days=7&busy=0&dept=" + f.deptA + "&from=" + v.Day.Format(dayISO)
+	q := "/calendar?set=1&show=maintenance_planned&show=maintenance&days=14&busy=0&dept=" + f.deptA + "&from=" + v.Day.Format(dayISO)
 	d = f.h.buildCalendar(f.asUser(f.editA, f.roleEditA, q), nil)
 	for _, part := range []string{"KZ", "KAUF"} {
 		if got := perUser(d, part); got[f.person] != 1 || got[zwei] != 1 {
@@ -131,13 +131,13 @@ func TestPlannerEveryAssignee(t *testing.T) {
 
 	save := func(fn http.HandlerFunc, id, who string) {
 		t.Helper()
-		form := url.Values{"assigned_to": {who}, "month": {base.Format("2006-01")}}
+		form := url.Values{"due_date": {base.Format(dayISO)}, "assigned_to": {who}, "month": {base.Format("2006-01")}}
 		r := httptest.NewRequest(http.MethodPost, "/planner/x/"+id, strings.NewReader(form.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r = r.WithContext(f.asUser(f.editA, f.roleEditA, "/").Context())
 		w := httptest.NewRecorder()
 		fn(w, withChiParam(r, "id", id))
-		if w.Code != http.StatusSeeOther || strings.Contains(w.Header().Get("Location"), "error=") {
+		if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "msg=") {
 			t.Fatalf("speichern %q: %d %s", who, w.Code, w.Header().Get("Location"))
 		}
 	}

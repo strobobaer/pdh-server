@@ -37,7 +37,7 @@ func TestPlannerMaintSaveSamePerson(t *testing.T) {
 	state := func() (manual bool, who string, hist int, newValue string) {
 		f.must(f.pool.QueryRow(ctx, `SELECT staff_manual, COALESCE(assigned_to::text, '') FROM maintenance_tasks WHERE id = $1::uuid`, task).Scan(&manual, &who))
 		f.must(f.pool.QueryRow(ctx, `SELECT count(*), COALESCE(max(new_value), '') FROM record_history
-			WHERE ref_type = 'maintenance_task' AND ref_id = $1::uuid AND field_name = 'Zugewiesen'`, task).Scan(&hist, &newValue))
+			WHERE ref_type = 'maintenance_task' AND ref_id = $1::uuid AND field_name = 'assignees'`, task).Scan(&hist, &newValue))
 		return
 	}
 
@@ -47,7 +47,7 @@ func TestPlannerMaintSaveSamePerson(t *testing.T) {
 		t.Fatalf("nur der Tag: %d %s", w.Code, w.Header().Get("Location"))
 	}
 	if manual, who, hist, _ := state(); manual || who != f.person || hist != 0 {
-		t.Errorf("nur der Tag geändert: von Hand besetzt %v, Person %s, Verlauf „Zugewiesen“ %d", manual, who, hist)
+		t.Errorf("nur der Tag geändert: von Hand besetzt %v, Person %s, Verlauf „Zuständige“ %d", manual, who, hist)
 	}
 
 	if w := post(next, other); w.Code != http.StatusSeeOther {
