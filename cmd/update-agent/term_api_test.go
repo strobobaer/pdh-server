@@ -606,8 +606,9 @@ func TestTermOnlyPlaceStartingAsOtherUser(t *testing.T) {
 			rel = filepath.ToSlash(rel)
 			b, _ := os.ReadFile(p)
 			scanned++
+			src := strings.ReplaceAll(string(b), "webauthn.Credential{", "") // Passkey, kein Prozess
 			for _, m := range markers {
-				if strings.Contains(string(b), m) && !allowed[rel] {
+				if strings.Contains(src, m) && !allowed[rel] {
 					t.Errorf("%s enthält %q – Prozesse als anderer Benutzer startet nur term_proc_linux.go", rel, m)
 				}
 			}

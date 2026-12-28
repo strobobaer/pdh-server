@@ -58,7 +58,7 @@ type User struct {
 	LoginMode  string     `json:"login_mode,omitempty"`  // password | card | both
 
 	// TokensValidAfter: Tokens, die davor ausgestellt wurden, gelten nicht mehr (Migration 404: Kennwort,
-	// Rolle, Sperre). Nur GetByID liest den Wert; nil = nie gesetzt.
+	// Rolle, Sperre). GetByID, GetByIdentifier und GetByRFID lesen den Wert, List nicht; nil = nie gesetzt.
 	TokensValidAfter *time.Time `json:"-"`
 }
 
@@ -68,6 +68,21 @@ type User struct {
 // Ein Token ohne iat gilt nach einem Wechsel nie.
 func (u *User) TokenStale(iat int64) bool {
 	return u != nil && u.TokensValidAfter != nil && iat < u.TokensValidAfter.Unix()
+}
+
+// TokenLead: höchstens so weit (Sekunden) liegt die Ausstellungszeit eines neuen Tokens in der Zukunft.
+const TokenLead = 10
+
+// TokenIAT: Ausstellungszeit für ein Token, das jetzt für dieses frisch geladene Konto entsteht. Die Grenze steht nach
+// „Alle Anmeldungen beenden“ auf dem Beginn der nächsten Sekunde, damit auch Tokens derselben Sekunde enden; wer sich
+// gleich danach anmeldet, bekommt deshalb die Grenze selbst als Zeit. Eine Grenze weit in der Zukunft (Uhr falsch)
+// zieht das Token nicht mit.
+func (u *User) TokenIAT(now time.Time) int64 {
+	iat := now.Unix()
+	if u != nil && u.TokensValidAfter != nil {
+		iat = max(iat, min(u.TokensValidAfter.Unix(), iat+TokenLead))
+	}
+	return iat
 }
 
 // Anmeldearten einer Zeitarbeitskraft.
@@ -199,14 +214,14 @@ func (r *Repository) GetByIdentifier(ctx context.Context, identifier string) (*U
 	u := &User{}
 	query := `SELECT id, username, COALESCE(email, ''), password_hash, first_name, last_name,
 		role, COALESCE(department, ''), COALESCE(phone, ''), active, is_system_user, created_at, updated_at,
-		on_call_duty, shift_locksmith_1, shift_locksmith_2, sharpening, heating_fill, shift_leader, is_external, agency_name, valid_until, login_mode
+		on_call_duty, shift_locksmith_1, shift_locksmith_2, sharpening, heating_fill, shift_leader, is_external, agency_name, valid_until, login_mode, tokens_valid_after
 		FROM users WHERE (email = $1 OR username = $1) AND active = true`
 	err := r.db.QueryRow(ctx, query, identifier).Scan(
 		&u.ID, &u.Username, &u.Email, &u.PasswordHash,
 		&u.FirstName, &u.LastName, &u.Role,
 		&u.Department, &u.Phone, &u.Active, &u.IsSystemUser,
 		&u.CreatedAt, &u.UpdatedAt,
-		&u.OnCallDuty, &u.ShiftLocksmith1, &u.ShiftLocksmith2, &u.Sharpening, &u.HeatingFill, &u.ShiftLeader, &u.IsExternal, &u.AgencyName, &u.ValidUntil, &u.LoginMode,
+		&u.OnCallDuty, &u.ShiftLocksmith1, &u.ShiftLocksmith2, &u.Sharpening, &u.HeatingFill, &u.ShiftLeader, &u.IsExternal, &u.AgencyName, &u.ValidUntil, &u.LoginMode, &u.TokensValidAfter,
 	)
 	return u, err
 }
@@ -223,14 +238,14 @@ func (r *Repository) GetByRFID(ctx context.Context, uid string) (*User, error) {
 	u := &User{}
 	query := `SELECT id, username, COALESCE(email, ''), password_hash, first_name, last_name,
 		role, COALESCE(department, ''), COALESCE(phone, ''), active, is_system_user, created_at, updated_at,
-		on_call_duty, shift_locksmith_1, shift_locksmith_2, sharpening, heating_fill, shift_leader, is_external, agency_name, valid_until, login_mode
+		on_call_duty, shift_locksmith_1, shift_locksmith_2, sharpening, heating_fill, shift_leader, is_external, agency_name, valid_until, login_mode, tokens_valid_after
 		FROM users WHERE active = true AND id IN (SELECT c.user_id FROM user_cards c WHERE c.uid_hash = pdh_card_hash($1))`
 	err := r.db.QueryRow(ctx, query, uid).Scan(
 		&u.ID, &u.Username, &u.Email, &u.PasswordHash,
 		&u.FirstName, &u.LastName, &u.Role,
 		&u.Department, &u.Phone, &u.Active, &u.IsSystemUser,
 		&u.CreatedAt, &u.UpdatedAt,
-		&u.OnCallDuty, &u.ShiftLocksmith1, &u.ShiftLocksmith2, &u.Sharpening, &u.HeatingFill, &u.ShiftLeader, &u.IsExternal, &u.AgencyName, &u.ValidUntil, &u.LoginMode,
+		&u.OnCallDuty, &u.ShiftLocksmith1, &u.ShiftLocksmith2, &u.Sharpening, &u.HeatingFill, &u.ShiftLeader, &u.IsExternal, &u.AgencyName, &u.ValidUntil, &u.LoginMode, &u.TokensValidAfter,
 	)
 	return u, err
 }

@@ -27,7 +27,8 @@ var roleSQLAllowed = map[string]string{
 var loadAccountAllowed = map[string]string{
 	"external_users.go": "verwaltetes Konto", "handler.go": "verwaltetes Konto (Benutzer bearbeiten)",
 	"nextcloud_account.go": "verwaltetes Konto", "nextcloud_sso.go": "laufende Anmeldung", "nextcloud_sync.go": "verwaltetes Konto",
-	"org_units.go": "verwaltetes Konto", "password.go": "Kennwort des Kontos", "password_policy.go": "laufende Anmeldung, Kennwort",
+	"org_units.go": "verwaltetes Konto", "passkey_login.go": "laufende Anmeldung", "passkey_page.go": "eigene Anmeldung neu ausstellen",
+	"password.go": "Kennwort des Kontos", "password_policy.go": "laufende Anmeldung, Kennwort",
 	"people_ribbon.go": "angesehenes Konto", "people_tree.go": "angesehenes Konto", "pki_web.go": "Inhaber eines Zertifikats",
 	"session_epoch.go": "verwaltetes Konto", "sso_account.go": "verwaltetes Konto", "sso_login.go": "laufende Anmeldung",
 	"sso_reauth.go": "Ersteller einer Vormerkung (Hintergrund) und Konto", "terminal_devices.go": "Terminal-Benutzer",

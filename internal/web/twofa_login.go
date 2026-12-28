@@ -105,7 +105,7 @@ func (h *Handler) startSecondStep(w http.ResponseWriter, r *http.Request, u *use
 	tok := ""
 	if err == nil {
 		tok, err = jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-			"sub": u.ID, "next": next, "enrol": print, "via": via, "iat": now.Unix(), "exp": now.Add(twoFATTL).Unix(),
+			"sub": u.ID, "next": next, "enrol": print, "via": via, "iat": u.TokenIAT(now), "exp": now.Add(twoFATTL).Unix(),
 		}).SignedString(h.twoFAKey())
 	}
 	if err != nil {
@@ -183,6 +183,7 @@ func (h *Handler) confirmSecondFactor(r *http.Request, u *users.User, code strin
 	tfaFull(r.Context(), u.ID)
 	c := *u
 	c.Role = u.Role.Base()
+	res.renew(&c)
 	return &c, ""
 }
 
@@ -223,8 +224,10 @@ func (h *Handler) totpWaitText(r *http.Request, res totpResult) string {
 
 func (h *Handler) twoFAData(r *http.Request, p *pendingLogin, errText string) (LoginData, error) {
 	d := h.loginDataFor(r, "")
-	d.Mode, d.Error = "2fa", errText
+	d.Mode, d.Error, d.Passkey, d.PasskeyElsewhere = "2fa", errText, false, false
 	if p.Enrol == "" {
+		rp, ok := h.passkeyRPFor(r)
+		d.Passkey = ok && h.passkeyExists(r.Context(), p.User.ID, rp.ID)
 		return d, nil
 	}
 	secret, err := h.totpShown(r.Context(), p.User.ID, p.Enrol)
@@ -263,7 +266,7 @@ func (h *Handler) LoginTwoFactorPost(w http.ResponseWriter, r *http.Request) {
 		h.render(w, "login", h.loginDataFor(r, msgLoginExpired))
 		return
 	}
-	u, next := p.User, p.Next
+	u := p.User
 	name := strings.TrimSpace(u.FirstName + " " + u.LastName)
 	res, err := h.totpCheckAt(r, u.ID, r.FormValue("code"), p.Enrol)
 	if errors.Is(err, errTOTPOther) {
@@ -285,19 +288,28 @@ func (h *Handler) LoginTwoFactorPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tfaFull(r.Context(), u.ID)
+	res.renew(u)
 	if p.Enrol != "" {
 		h.ssoNotifyPerson(r.Context(), u.ID, twoFactorNoticeOn())
 	}
-	if h.mirrorLoginRefused(w, r, u, "zwei-faktor", u.Username) {
-		return
-	}
-	http.SetCookie(w, &http.Cookie{Name: twoFACookie, Value: "", Path: "/login", MaxAge: -1})
 	reason := ""
 	if res.Backup {
 		reason = "mit Ersatzcode"
 	}
+	h.loginWithFactor(w, r, p, "zwei-faktor", reason, res.Codes)
+}
+
+// loginWithFactor: beide Faktoren sind geprüft (Kennwort und Code oder Passkey) – Spiegel-Regel, Pflichtwechsel des
+// Kennworts, Sitzung, Protokoll und Weiterleitung. codes: neue Ersatzcodes nach dem Pflicht-Einrichten.
+func (h *Handler) loginWithFactor(w http.ResponseWriter, r *http.Request, p *pendingLogin, method, reason string, codes []string) {
+	u, next := p.User, p.Next
+	name := strings.TrimSpace(u.FirstName + " " + u.LastName)
+	if h.mirrorLoginRefused(w, r, u, method, u.Username) {
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: twoFACookie, Value: "", Path: "/login", MaxAge: -1})
 	if p.Via == viaNextcloud {
-		authLog(r, true, "zwei-faktor", u.Username, u.ID, name, firstNonEmpty(reason, "start aus nextcloud"))
+		authLog(r, true, method, u.Username, u.ID, name, firstNonEmpty(reason, "start aus nextcloud"))
 		h.ssoFinish(w, r, u, "nextcloud", u.Username, map[string]interface{}{"sso": "nextcloud"}, next, true)
 		return
 	}
@@ -307,12 +319,12 @@ func (h *Handler) LoginTwoFactorPost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d := h.loginDataFor(r, "") // Ersatzcodes einmal zeigen
-		d.Mode, d.Codes, d.Next = "2fa-codes", res.Codes, target
+		d.Mode, d.Codes, d.Next = "2fa-codes", codes, target
 		h.render(w, "login", d)
 	}
 	if due, why := h.passwordChangeDue(r, u); due {
 		// Pflichtwechsel erst nach dem zweiten Schritt; das Wechsel-Token trägt den Nachweis, dass er geschafft ist
-		authLog(r, true, "zwei-faktor", u.Username, u.ID, name, "passwortwechsel noetig: "+why)
+		authLog(r, true, method, u.Username, u.ID, name, "passwortwechsel noetig: "+why)
 		target, err := h.passwordChangeTarget(w, u, next, true)
 		if err != nil {
 			h.render(w, "login", h.loginDataFor(r, "Anmeldung fehlgeschlagen"))
@@ -330,7 +342,7 @@ func (h *Handler) LoginTwoFactorPost(w http.ResponseWriter, r *http.Request) {
 	setSessionCookie(w, r, &http.Cookie{Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: u.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	markWelcome(w)
-	authLog(r, true, "zwei-faktor", u.Username, u.ID, name, reason)
+	authLog(r, true, method, u.Username, u.ID, name, reason)
 	h.forgetDevice(w, r) // Konten mit zweitem Faktor werden nie gemerkt
 	h.scanJumpMark(w, r, u.ID, next)
 	finish(h.afterLogin(r.Context(), u.ID, next))

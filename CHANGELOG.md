@@ -10,6 +10,22 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.474] – 2026-12-28
+
+### Neu
+- Anmelden mit Face ID, Fingerabdruck oder Windows Hello (Passkey), ohne Kennwort und Code: einrichten unter „Zwei-Faktor-Anmeldung“, mehrere Geräte je Person, mit Namen und letzter Benutzung.
+- Ist in der App vom Startbildschirm eine neue Anmeldung fällig, fragt das PDH gleich nach dem Passkey, wenn er dort schon benutzt wurde.
+
+### Behoben
+- Wer sich unmittelbar nach dem Zurücksetzen von Zwei-Faktor neu anmeldet, bleibt angemeldet; bisher konnte diese Anmeldung sofort wieder enden.
+- Administratoren mit Zwei-Faktor kommen am Spiegelserver wieder herein: Die Eingabe des Codes war dort gesperrt.
+
+### Sicherheit
+- Ein Passkey zählt als zweiter Faktor und lässt sich nur mit Kennwort (oder frischer SSO-Anmeldung) und Code einrichten; er gilt nur unter den eingetragenen Adressen mit https.
+- Ein benutzter Ersatzcode beendet alle anderen Anmeldungen des Kontos (eine gekoppelte PDH-App sperrst du unter „App-Geräte“) und entfernt alle Passkeys; beim Abschalten und Zurücksetzen von Zwei-Faktor ist es ebenso. Zum Einrichten eines Passkeys gilt nur der Code aus der App.
+- Das Entfernen eines Passkeys beendet alle anderen Anmeldungen des Kontos.
+- Beim Einrichten und Entfernen eines Passkeys und beim Verdacht auf eine Kopie bekommt die Person eine Nachricht.
+
 ## [0.82.473] – 2026-12-28
 
 ### Behoben

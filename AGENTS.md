@@ -527,8 +527,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Jedes neue Recht in `rbac/twofa.go` als erlaubt oder gesperrt einordnen. Codes nur über `totpCheckAt` prüfen. Neue
     Anmelde- oder Kopplungswege legen fest, ob sie als „mit zweitem Faktor“ zählen (`tfaFull`/`tfaLimit`); der Start aus
     Nextcloud zählt nicht.
-    **Danach gleich (bestätigt 28.12.):** Passkeys mit Face ID auf iOS (auch Fingerabdruck, Windows Hello): einrichten nach
-    Anmeldung mit Code, zählt als zweiter Faktor, Abfrage bei fälliger Neuanmeldung.
+    **Passkeys** (Entwurf `2026-12-28-passkeys-design.md`) mit 0.82.474 gebaut (Migration 542, `passkey*.go`,
+    `pdh-passkey.js`); offen Browserprüfung und Probe mit iPhone, Android und Windows Hello. Dauerregeln: erlaubte
+    Adressen nur über `passkeyRPFor` (nie aus dem Host-Kopf), jede Prüfung eines zweiten Faktors hinter `factorBrake`,
+    Zurücksetzen und Ersatzcode nehmen die Passkeys mit.
 
 23. **Werkzeugarchiv/Sägenarchiv** (Wunsch 28.12., noch ohne Entwurf, **eigener Bereich**): Sägebänder, Sägeblätter, Forstnerbohrer, Fräser, Zerspaner je Hersteller; Einsatzort (Anlagenauswahl), Einsatzbeginn und -ende,
     Laufzeit, Schärfintervalle, letzter Wechsel mit Datum und Benutzer, außerplanmäßiger Wechsel mit Grund, Ausmusterung mit Grund, Datum, Benutzer;

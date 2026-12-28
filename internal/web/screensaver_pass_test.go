@@ -501,6 +501,9 @@ func TestSaverPassRejectedByEveryChecker(t *testing.T) {
 		}
 	}
 	// 9. Zwei-Faktor: der Ausweis ist weder Zwischenstand der Anmeldung noch Nachweis oder Sitzung
+	if _, err := h.passkeyOpen(raw, passkeyState{Use: passkeyUseLogin, Bind: "b"}); err == nil {
+		t.Error("Ausweis gilt als Stand einer Passkey-Frage")
+	}
 	if h.jwtClaims(raw) != nil || h.enrolProved(raw, "u1") != "" || h.boardTokenSub(raw) != "" {
 		t.Error("zwei-faktor nimmt den ausweis an")
 	}
@@ -649,6 +652,7 @@ var jwtCheckSites = map[string]jwtCheckSite{
 	"internal/web/terminal_test_view.go:testViewClaims":            {1, "Teil 8"},
 	"pkg/middleware/middleware.go:Auth":                             {1, "Teil 5"},
 	"internal/web/screensaver_pass.go:parseSaverPass":               {2, "der Ausweis selbst"},
+	"internal/web/passkey.go:passkeyOpen":                           {1, "Teil 9 (eigener Schlüssel)"},
 	"internal/web/twofa.go:jwtClaims":                               {1, "Teil 9"},
 	"internal/web/twofa.go:boardTokenSub":                           {1, "Teil 9"},
 	"internal/web/twofa_login.go:secondStepUser":                    {1, "Teil 9 (eigener Schlüssel)"},

@@ -150,6 +150,16 @@ func TestTwoFactorHalfLogin(t *testing.T) {
 	if rec = post(backup[0]); setCookieValue(rec, "pdh_token") != nil {
 		t.Fatal("Ersatzcode zweimal angenommen")
 	}
+	// der Ersatzcode hat auch die halbe Anmeldung beendet: neu beginnen
+	if rec = f.serve(f.h.LoginTwoFactorPage, http.MethodGet, "/login/2fa", nil, pending); !strings.Contains(rec.Body.String(), "abgelaufen") {
+		t.Error("halbe Anmeldung überlebt den Ersatzcode")
+	}
+	if pending = setCookieValue(f.login(login), twoFACookie); pending == nil {
+		t.Fatal("kein neuer zweiter Schritt")
+	}
+	if rec = post(backup[0]); setCookieValue(rec, "pdh_token") != nil {
+		t.Fatal("Ersatzcode nach neuer Anmeldung noch einmal angenommen")
+	}
 	// Bremse: danach auch der richtige Code nicht
 	f.now = f.now.Add(time.Hour)
 	for i := 0; i < 6; i++ {
