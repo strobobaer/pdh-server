@@ -18,6 +18,7 @@ import (
 	"pdh/internal/core/duedate"
 	recorigin "pdh/internal/core/origin"
 	"pdh/internal/modules/faults"
+	"pdh/internal/modules/maintenance"
 	"pdh/internal/modules/tasks"
 	"pdh/internal/modules/tickets"
 )
@@ -89,6 +90,12 @@ func (h *Handler) mcpWorkOpen(r *http.Request, a mcpArgs) (kind, id string, p ap
 	if kind, err = mcpWorkKind(a); err != nil {
 		return
 	}
+	id, p, err = h.mcpOpenKind(r, a, kind)
+	return
+}
+
+// mcpOpenKind: wie mcpWorkOpen, die Art steht fest (auch Wartung).
+func (h *Handler) mcpOpenKind(r *http.Request, a mcpArgs, kind string) (id string, p appWorkPerms, err error) {
 	id = strings.ToLower(a.Str("id"))
 	p, err = h.workCan(r, kind, id)
 	if err != nil {
@@ -189,6 +196,12 @@ func (h *Handler) mcpWorkBegin(r *http.Request, a mcpArgs, kind, id string) (tx 
 		return nil, "", errors.New(h.errText(r, err))
 	}
 	var archived bool
+	if kind == "maintenance" { // Sperrreihenfolge der Wartung: Auftrag (LockTask), dann Zeilen
+		if err = maintenance.LockTask(ctx, tx, id); err != nil {
+			_ = tx.Rollback(ctx)
+			return nil, "", errors.New(h.errText(r, err))
+		}
+	}
 	err = tx.QueryRow(ctx, `SELECT status::text, archived_at IS NOT NULL FROM `+completionKinds[kind].Table+` WHERE id = $1::uuid FOR UPDATE`, id).
 		Scan(&status, &archived)
 	switch {
@@ -311,6 +324,7 @@ func (h *Handler) mcpWorkPeople(ctx context.Context, ids []string) ([]string, er
 // Projektmitglieder sein; beim Umhängen auf eine solche Anlage auch die, deren Zuweisung unverändert bleibt
 // (asset = neue Anlage, leer = unverändert; setPeople/setResp = das Feld wird ersetzt).
 func (h *Handler) mcpWorkMembers(ctx context.Context, kind, id, asset string, setPeople bool, people []string, setResp bool, responsible string) (constructionNeed, error) {
+	kind = mcpScopeRef(kind)
 	_, stored, err := h.recordScopeErr(ctx, kind, id)
 	if err != nil {
 		return constructionNeed{}, errors.New("Der Vorgang konnte nicht geprüft werden.")

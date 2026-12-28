@@ -1051,7 +1051,7 @@ func (r *Repository) saveStepWith(ctx context.Context, in StepSave) (*TaskStep, 
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	runReadingHooks(ctx, s.ReadingID, in.UserID)
+	ReadingSaved(ctx, s.ReadingID, in.UserID)
 	return s, nil
 }
 

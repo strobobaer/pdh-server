@@ -496,6 +496,9 @@ func (h *Handler) mcpAddStand(r *http.Request, args json.RawMessage, out string)
 	if err != nil {
 		return out
 	}
+	if a.Str("type") == "maintenance" {
+		return out + h.mcpMaintDetail(r, strings.ToLower(a.Str("id")))
+	}
 	kind, err := mcpWorkKind(a)
 	if err != nil {
 		return out
