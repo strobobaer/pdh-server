@@ -318,10 +318,10 @@ func (r *Repository) ensureTaskForPlan(ctx context.Context, planID, createdBy st
 		c.CalcDay.Format("2006-01-02"), orderOn.Format("2006-01-02"), c.DateManual, c.StaffManual).Scan(&id); err != nil {
 		return "", ignoreNoRows(err)
 	}
-	// weitere Zuständige: der geplante Termin führt eine eigene Liste, sonst gilt die des Plans
+	// weitere Zuständige: nur ein von Hand besetzter Termin geht vor, sonst gilt die Liste des Plans
 	if c.AssignedTo != nil {
 		from, fromID := assignees.MaintPlan, planID
-		if c.VisitID != "" {
+		if c.VisitID != "" && c.StaffManual {
 			from, fromID = assignees.Visit, c.VisitID
 		}
 		if err := assignees.CopyOthers(ctx, tx, from, fromID, assignees.Maintenance, id); err != nil {

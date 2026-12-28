@@ -245,6 +245,16 @@ func Load(ctx context.Context, q Q, refType string, ids []string) (map[string][]
 	return out, rows.Err()
 }
 
+// JSON: SQL-Ausdruck mit den Zuständigen des Vorgangs <alias> als Liste [{"id","name"}] in Reihenfolge –
+// für Abfragen, die Zeile und Liste in einem Stand lesen (Ziel: []Person).
+func JSON(refType, alias string) string {
+	if !Supported(refType) {
+		panic("assignees.JSON: unbekannte Art " + refType)
+	}
+	return `COALESCE((SELECT json_agg(json_build_object('id', ju.id, 'name', trim(ju.first_name || ' ' || ju.last_name)) ORDER BY jr.position, jr.created_at, jr.user_id)
+		FROM record_assignees jr JOIN users ju ON ju.id = jr.user_id WHERE jr.ref_type = '` + Ref(refType) + `' AND jr.ref_id = ` + alias + `.id), '[]'::json)`
+}
+
 // Set ersetzt die Zuständigen des Vorgangs (Reihenfolge = Rang, die erste Person ist der
 // Hauptzuständige). Läuft in der Transaktion des Aufrufers: sperrt die Zeile des Vorgangs,
 // prüft neu hinzukommende Personen (aktiv; wer schon zuständig war, bleibt auch als

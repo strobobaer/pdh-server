@@ -226,7 +226,9 @@ func (h *Handler) visitDone(w http.ResponseWriter, r *http.Request, v *maintenan
 	}
 	ctx := r.Context()
 	uid := getUser(r).ID
-	h.addHistory(ctx, "maintenance_plan", v.PlanID, "update", field, oldV, newV, "Wartungstermin im Kalender "+what, uid)
+	if field != "Besetzung" || oldV != newV { // nur gespeichert, nichts geändert: kein Eintrag
+		h.addHistory(ctx, "maintenance_plan", v.PlanID, "update", field, oldV, newV, "Wartungstermin im Kalender "+what, uid)
+	}
 	if err := h.maint.EnsurePlanTask(ctx, v.PlanID, uid); err != nil {
 		componentLog("wartung").Warn().Err(err).Str("plan", v.PlanID).Msg("auftrag nach änderung des termins")
 	}
@@ -319,29 +321,23 @@ func (h *Handler) checkVisitStaff(r *http.Request, v *maintenance.Visit, assigne
 	return v.Day, false, fe
 }
 
-// MaintenanceVisitStaffWeb: POST /maintenance/visits/{id}/staff {assigned_to, group_id} (leer = niemand).
+// MaintenanceVisitStaffWeb: POST /maintenance/visits/{id}/staff {assigned_to, group_id}. Person wie im Planer:
+// leer = unverändert, „-“ = niemand (entfernt alle). Gruppe: fehlt = unverändert, leer = keine.
 func (h *Handler) MaintenanceVisitStaffWeb(w http.ResponseWriter, r *http.Request) {
 	v, ok := h.visitGuard(w, r)
 	if !ok {
 		return
 	}
 	var in struct {
-		AssignedTo string `json:"assigned_to"`
-		GroupID    string `json:"group_id"`
-		ConfirmDue bool   `json:"confirm_due"`
+		AssignedTo string  `json:"assigned_to"`
+		GroupID    *string `json:"group_id"`
+		ConfirmDue bool    `json:"confirm_due"`
 	}
 	if !decodeVisitJSON(w, r, &in) {
 		return
 	}
-	opt := func(s string) (*string, bool) {
-		if s == "" {
-			return nil, true
-		}
-		return &s, uuidInPathRe.MatchString(s)
-	}
-	person, ok1 := opt(in.AssignedTo)
-	group, ok2 := opt(in.GroupID)
-	if !ok1 || !ok2 {
+	personOK := in.AssignedTo == "" || in.AssignedTo == maintenance.StaffNobody || uuidInPathRe.MatchString(in.AssignedTo)
+	if !personOK || (in.GroupID != nil && *in.GroupID != "" && !uuidInPathRe.MatchString(*in.GroupID)) {
 		completionJSON(w, http.StatusBadRequest, map[string]any{"error": "Person oder Gruppe ungültig"})
 		return
 	}
@@ -349,16 +345,21 @@ func (h *Handler) MaintenanceVisitStaffWeb(w http.ResponseWriter, r *http.Reques
 	if duedate.WriteFreeDay(w, err) {
 		return
 	}
+	staff := maintenance.VisitStaff{Person: in.AssignedTo, Group: in.GroupID}
+	var before, after *maintenance.Visit
 	if keep { // Tag (als Handtermin) und Person gemeinsam
-		err = h.maint.MoveStaffVisit(r.Context(), v.ID, day, person, group, getUser(r).ID)
-		if err == nil && !day.Equal(v.Day) {
-			h.addHistory(r.Context(), "maintenance_plan", v.PlanID, "update", "Termin", v.Day.Format("02.01.2006"), day.Format("02.01.2006"), "Wartungstermin verschoben", getUser(r).ID)
+		before, after, err = h.maint.MoveStaffVisit(r.Context(), v.ID, day, staff, getUser(r).ID)
+		if err == nil && !day.Equal(before.Day) {
+			h.addHistory(r.Context(), "maintenance_plan", v.PlanID, "update", "Termin", before.Day.Format("02.01.2006"), day.Format("02.01.2006"), "Wartungstermin verschoben", getUser(r).ID)
 		}
 	} else {
-		err = h.maint.StaffVisit(r.Context(), v.ID, person, group, getUser(r).ID)
+		before, after, err = h.maint.StaffVisit(r.Context(), v.ID, staff, getUser(r).ID)
 	}
-	ctx := r.Context()
-	h.visitDone(w, r, v, err, "Besetzung", visitStaffText(v), h.visitStaffNow(ctx, v.ID), "besetzt")
+	oldText, newText := "", ""
+	if err == nil {
+		oldText, newText = visitStaffText(before), visitStaffText(after)
+	}
+	h.visitDone(w, r, v, err, "Besetzung", oldText, newText, "besetzt")
 }
 
 // MaintenanceVisitResetWeb: POST /maintenance/visits/{id}/reset – Tag und Besetzung aus dem Plan.
@@ -384,15 +385,6 @@ func visitStaffText(v *maintenance.Visit) string {
 		return "niemand"
 	}
 	return strings.Join(parts, " · ")
-}
-
-// visitStaffNow: die gespeicherte Besetzung nach einer Änderung.
-func (h *Handler) visitStaffNow(ctx context.Context, id string) string {
-	v, err := h.maint.GetVisit(ctx, id)
-	if err != nil {
-		return ""
-	}
-	return visitStaffText(v)
 }
 
 // visitAccess: je Plan (zwischengespeichert), ob die Person seine geplanten

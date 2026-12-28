@@ -8333,6 +8333,7 @@
   "Zuletzt geändert:": "Last changed:",
   "ausgeschaltet": "off",
   ". Rot: eine zuständige Person ist an dem Tag abwesend. Gelb: keine Schicht an dem Tag oder niemand zugewiesen.": ". Red: an assignee is absent that day. Yellow: no shift that day or nobody assigned.",
+  "– unverändert –": "– unchanged –",
   "Weitere Zuständige:": "Other assignees:",
   "Sie bleiben, wenn du die Person wechselst. „niemand“ entfernt alle.": "They stay when you change the person. “nobody” removes everyone."
 }

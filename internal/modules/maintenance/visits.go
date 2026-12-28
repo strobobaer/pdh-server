@@ -2,6 +2,7 @@ package maintenance
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -42,11 +43,11 @@ type Visit struct {
 	EstimatedMin                             int
 }
 
-const visitSelect = `
+var visitSelect = `
 	SELECT v.id::text, v.plan_id::text, mp.name, mp.infrastructure_id::text, COALESCE(i.name, ''),
 	       v.calc_day, v.day, v.assigned_to::text, v.assigned_group_id::text, mp.responsible_to::text,
 	       COALESCE(u.first_name || ' ' || u.last_name, ''), COALESCE(g.name, ''),
-	       v.date_manual, v.staff_manual, v.off_plan, v.state, v.task_id::text, mp.estimated_min
+	       v.date_manual, v.staff_manual, v.off_plan, v.state, v.task_id::text, mp.estimated_min, ` + assignees.JSON(assignees.Visit, "v") + `
 	FROM maintenance_visits v
 	JOIN maintenance_plans mp ON mp.id = v.plan_id
 	LEFT JOIN infrastructure i ON i.id = mp.infrastructure_id
@@ -54,7 +55,12 @@ const visitSelect = `
 	LEFT JOIN user_groups g ON g.id = v.assigned_group_id`
 
 func (r *Repository) scanVisits(ctx context.Context, where string, args ...any) ([]Visit, error) {
-	rows, err := r.db.Query(ctx, visitSelect+" "+where, args...)
+	return scanVisitsOn(ctx, r.db, where, args...)
+}
+
+// scanVisitsOn: Termin und Zuständige aus einer Abfrage (derselbe Stand); q auch eine Transaktion.
+func scanVisitsOn(ctx context.Context, q assignees.Q, where string, args ...any) ([]Visit, error) {
+	rows, err := q.Query(ctx, visitSelect+" "+where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -62,30 +68,19 @@ func (r *Repository) scanVisits(ctx context.Context, where string, args ...any) 
 	var out []Visit
 	for rows.Next() {
 		var v Visit
+		var people []byte
 		if err := rows.Scan(&v.ID, &v.PlanID, &v.PlanName, &v.InfraID, &v.InfraName, &v.CalcDay, &v.Day,
 			&v.AssignedTo, &v.GroupID, &v.ResponsibleTo, &v.AssigneeName, &v.GroupName,
-			&v.DateManual, &v.StaffManual, &v.OffPlan, &v.State, &v.TaskID, &v.EstimatedMin); err != nil {
+			&v.DateManual, &v.StaffManual, &v.OffPlan, &v.State, &v.TaskID, &v.EstimatedMin, &people); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(people, &v.Assignees); err != nil {
 			return nil, err
 		}
 		v.CalcDay, v.Day = civil(v.CalcDay), civil(v.Day)
 		out = append(out, v)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	rows.Close()
-	ids := make([]string, 0, len(out))
-	for _, v := range out {
-		ids = append(ids, v.ID)
-	}
-	people, err := assignees.Load(ctx, r.db, assignees.Visit, ids)
-	if err != nil {
-		return nil, err
-	}
-	for i := range out {
-		out[i].Assignees = people[out[i].ID]
-	}
-	return out, nil
+	return out, rows.Err()
 }
 
 // People: wer den Termin ausführt – alle Zuständigen, ohne sie die verantwortliche Person des Plans.
@@ -102,10 +97,14 @@ func (v Visit) People() []string {
 
 // GetVisit liest einen geplanten Termin.
 func (r *Repository) GetVisit(ctx context.Context, id string) (*Visit, error) {
+	return getVisitOn(ctx, r.db, id)
+}
+
+func getVisitOn(ctx context.Context, q assignees.Q, id string) (*Visit, error) {
 	if len(id) != 36 {
 		return nil, ErrVisitNotFound
 	}
-	vs, err := r.scanVisits(ctx, `WHERE v.id = $1::uuid`, id)
+	vs, err := scanVisitsOn(ctx, q, `WHERE v.id = $1::uuid`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -325,39 +324,71 @@ func visitChanged(tag pgconn.CommandTag, err error) error {
 	return err
 }
 
-// StaffVisit besetzt einen geplanten Termin: assignedTo ersetzt die Hauptperson, die weiteren
-// Zuständigen bleiben; nil = niemand (entfernt alle).
-func (r *Repository) StaffVisit(ctx context.Context, visitID string, assignedTo, groupID *string, userID string) error {
-	return r.staffVisit(ctx, visitID, "", assignedTo, groupID, userID)
+// StaffNobody: ausdrücklich „niemand“ (entfernt alle Zuständigen). „“ heißt überall: unverändert.
+const StaffNobody = "-"
+
+// VisitStaff: gewünschte Besetzung eines Termins. Person ersetzt nur die Hauptperson, die weiteren
+// bleiben; "" = unverändert, StaffNobody = niemand. Group: nil = unverändert, "" = keine Gruppe.
+type VisitStaff struct {
+	Person string
+	Group  *string
+}
+
+// StaffVisit besetzt einen geplanten Termin und liefert den Stand davor und danach.
+func (r *Repository) StaffVisit(ctx context.Context, visitID string, s VisitStaff, userID string) (before, after *Visit, err error) {
+	return r.staffVisit(ctx, visitID, "", s, userID)
 }
 
 // MoveStaffVisit setzt Tag und Besetzung in einem Schritt: entweder beides oder nichts.
-func (r *Repository) MoveStaffVisit(ctx context.Context, visitID string, day time.Time, assignedTo, groupID *string, userID string, now time.Time) error {
+func (r *Repository) MoveStaffVisit(ctx context.Context, visitID string, day time.Time, s VisitStaff, userID string, now time.Time) (before, after *Visit, err error) {
 	if civil(day).Before(dayStart(now)) {
-		return inputErr("Ein geplanter Termin lässt sich nicht in die Vergangenheit legen")
+		return nil, nil, inputErr("Ein geplanter Termin lässt sich nicht in die Vergangenheit legen")
 	}
-	return r.staffVisit(ctx, visitID, civil(day).Format("2006-01-02"), assignedTo, groupID, userID)
+	return r.staffVisit(ctx, visitID, civil(day).Format("2006-01-02"), s, userID)
 }
 
-// staffVisit: Besetzung und – mit day – der Tag als Handtermin in einer Transaktion.
-func (r *Repository) staffVisit(ctx context.Context, visitID, day string, assignedTo, groupID *string, userID string) error {
-	if _, err := r.plannedVisit(ctx, visitID); err != nil {
-		return err
+// staffVisit: Besetzung und – mit day – der Tag als Handtermin in einer Transaktion. Vorher und nachher
+// werden unter der Sperre gelesen, damit der Verlauf genau diese Änderung nennt.
+func (r *Repository) staffVisit(ctx context.Context, visitID, day string, s VisitStaff, userID string) (before, after *Visit, err error) {
+	if len(visitID) != 36 {
+		return nil, nil, ErrVisitNotFound
 	}
-	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE maintenance_visits SET day = COALESCE(NULLIF($2, '')::date, day), date_manual = date_manual OR $2 <> '',
-			assigned_group_id = $3::uuid, staff_manual = true, updated_by = NULLIF($4, '')::uuid, updated_at = NOW()
-			WHERE id = $1::uuid AND state = 'planned'`, visitID, day, nullID(groupID), validUserID(userID))
-		if err := visitChanged(tag, err); err != nil {
+	err = pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM maintenance_visits WHERE id = $1::uuid FOR UPDATE`, visitID); err != nil {
 			return err
 		}
-		person := ""
-		if p := nullID(assignedTo); p != nil {
-			person = *assignedTo
+		if before, err = getVisitOn(ctx, tx, visitID); err != nil {
+			return err
 		}
-		_, err = assignees.SetMain(ctx, tx, assignees.Visit, visitID, person, validUserID(userID))
-		return assigneeErr(err)
+		if before.State != VisitPlanned {
+			return inputErr(msgVisitOrdered)
+		}
+		group := ""
+		if s.Group != nil {
+			group = *s.Group
+		}
+		if _, err := tx.Exec(ctx, `UPDATE maintenance_visits SET day = COALESCE(NULLIF($2, '')::date, day), date_manual = date_manual OR $2 <> '',
+			assigned_group_id = CASE WHEN $3 THEN NULLIF($4, '')::uuid ELSE assigned_group_id END, staff_manual = staff_manual OR $3 OR $5,
+			updated_by = NULLIF($6, '')::uuid, updated_at = NOW() WHERE id = $1::uuid`,
+			visitID, day, s.Group != nil, group, s.Person != "", validUserID(userID)); err != nil {
+			return err
+		}
+		if s.Person != "" {
+			person := s.Person
+			if person == StaffNobody {
+				person = ""
+			}
+			if _, err := assignees.SetMain(ctx, tx, assignees.Visit, visitID, person, validUserID(userID)); err != nil {
+				return assigneeErr(err)
+			}
+		}
+		after, err = getVisitOn(ctx, tx, visitID)
+		return err
 	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return before, after, nil
 }
 
 // ResetVisit: „Zurück zum Plan“ – Handänderungen aufheben und den Plan neu
@@ -396,12 +427,12 @@ func (s *Service) MoveVisit(ctx context.Context, visitID string, day time.Time, 
 	return s.repo.MoveVisit(ctx, visitID, day, userID, time.Now())
 }
 
-func (s *Service) StaffVisit(ctx context.Context, visitID string, assignedTo, groupID *string, userID string) error {
-	return s.repo.StaffVisit(ctx, visitID, assignedTo, groupID, userID)
+func (s *Service) StaffVisit(ctx context.Context, visitID string, staff VisitStaff, userID string) (before, after *Visit, err error) {
+	return s.repo.StaffVisit(ctx, visitID, staff, userID)
 }
 
-func (s *Service) MoveStaffVisit(ctx context.Context, visitID string, day time.Time, assignedTo, groupID *string, userID string) error {
-	return s.repo.MoveStaffVisit(ctx, visitID, day, assignedTo, groupID, userID, time.Now())
+func (s *Service) MoveStaffVisit(ctx context.Context, visitID string, day time.Time, staff VisitStaff, userID string) (before, after *Visit, err error) {
+	return s.repo.MoveStaffVisit(ctx, visitID, day, staff, userID, time.Now())
 }
 
 func (s *Service) ResetVisit(ctx context.Context, visitID, userID string) error {

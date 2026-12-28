@@ -595,7 +595,7 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 				}
 				canEdit = edit
 			}
-			ch := calVisitChip(v)
+			ch := calVisitChip(v, guest)
 			if !ch.Dropped && canEdit {
 				ch.Drag, ch.ID = "visit", v.ID
 			}
@@ -776,8 +776,9 @@ func calPrefAddPlanned(sv url.Values) {
 	}
 }
 
-// calVisitChip: Chip eines geplanten Wartungstermins (gestrichelt).
-func calVisitChip(v maintenance.Visit) calChip {
+// calVisitChip: Chip eines geplanten Wartungstermins (gestrichelt). Gäste am Leitstand sehen keine Namen
+// der Zuständigen (sie können aus fremden Abteilungen sein).
+func calVisitChip(v maintenance.Visit, guest bool) calChip {
 	ch := calChipFor(calKindByKey("maintenance_planned"))
 	ch.Planned, ch.OffPlan, ch.Dropped = true, v.OffPlan, v.State == maintenance.VisitDropped
 	ch.PlanURL = "/maintenance/plans/" + v.PlanID
@@ -791,7 +792,7 @@ func calVisitChip(v maintenance.Visit) calChip {
 	if v.InfraName != "" {
 		ch.Tip += " · " + v.InfraName
 	}
-	if len(v.Assignees) > 1 {
+	if len(v.Assignees) > 1 && !guest {
 		ch.Tip += " · " + assigneeNames(v.Assignees)
 		ch.More = assigneeNames(v.Assignees[1:])
 	}

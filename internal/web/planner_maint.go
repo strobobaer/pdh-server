@@ -73,6 +73,7 @@ func (h *Handler) maintTab(r *http.Request) *maintTabData {
 	// Dienst und Abwesenheit je Tag
 	onShift := map[string]map[string]bool{} // Tag → Person
 	absent := map[string]map[string]string{}
+	deptOf := map[string]string{} // Abteilung der Abwesenden (Recht auf den Grund)
 	if rows, err := h.db.Query(ctx, `SELECT sa.date::text, sa.user_id::text FROM shift_assignments sa LEFT JOIN shift_plans sp ON sp.id = sa.plan_id
 		WHERE sa.date BETWEEN $1 AND $2 AND (sa.plan_id IS NULL OR sp.status = 'published')`, first, end); err == nil {
 		for rows.Next() {
@@ -86,14 +87,16 @@ func (h *Handler) maintTab(r *http.Request) *maintTabData {
 		}
 		rows.Close()
 	}
-	if rows, err := h.db.Query(ctx, `SELECT user_id::text, type::text, start_date, end_date FROM absences
-		WHERE status = 'approved' AND start_date <= $2 AND end_date >= $1`, first, end); err == nil {
+	if rows, err := h.db.Query(ctx, `SELECT a.user_id::text, a.type::text, a.start_date, a.end_date, COALESCE(u.department_id::text, '')
+		FROM absences a JOIN users u ON u.id = a.user_id
+		WHERE a.status = 'approved' AND a.start_date <= $2 AND a.end_date >= $1`, first, end); err == nil {
 		for rows.Next() {
-			var uid, typ string
+			var uid, typ, dept string
 			var a, b time.Time
-			if rows.Scan(&uid, &typ, &a, &b) != nil {
+			if rows.Scan(&uid, &typ, &a, &b, &dept) != nil {
 				continue
 			}
+			deptOf[uid] = dept
 			for t := a; !t.After(b); t = t.AddDate(0, 0, 1) {
 				k := t.Format(dayISO)
 				if absent[k] == nil {
@@ -116,6 +119,12 @@ func (h *Handler) maintTab(r *http.Request) *maintTabData {
 		names[u.ID], other[u.ID] = u.Name, u.Other
 	}
 
+	// Grund einer Abwesenheit („Krank“): nur mit dem Recht in der Abteilung der Person und bei sich selbst
+	me := ""
+	if u := getUser(r); u != nil {
+		me = u.ID
+	}
+	reasonFor := h.absenceReason(r)
 	byDay := map[string][]maintItem{}
 	check := func(it *maintItem) {
 		if it.AssigneeID == "" {
@@ -131,7 +140,11 @@ func (h *Handler) maintTab(r *http.Request) *maintTabData {
 		var warn []string // jede zuständige Person, nicht nur die erste
 		for _, uid := range people {
 			if why := absent[it.Date][uid]; why != "" {
-				warn = append(warn, names[uid]+" ist abwesend ("+why+")")
+				text := names[uid] + " ist abwesend"
+				if uid == me || reasonFor(deptOf[uid]) {
+					text += " (" + why + ")"
+				}
+				warn = append(warn, text)
 				it.WarnClass = "b-red"
 			} else if hasShifts[uid] && !onShift[it.Date][uid] {
 				warn = append(warn, names[uid]+" hat keine Schicht")
@@ -444,7 +457,7 @@ func (h *Handler) PlannerVisitSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := getUser(r).ID
-	staffed := false // Person schon zusammen mit dem Tag gespeichert
+	var before, after *maintenance.Visit // Stand vor und nach dem Besetzen (nil: noch nicht besetzt)
 	if !due.Equal(v.Day) {
 		// gefragt wird für die Person, die danach zuständig ist
 		if due, err = h.checkVisitDue(r, v, visitPerson(v, r.FormValue("assigned_to")), due, duedate.AnswerFrom(r, r.FormValue("confirm_due") == "1")); duedate.WriteFreeDay(w, err) {
@@ -454,9 +467,9 @@ func (h *Handler) PlannerVisitSaveWeb(w http.ResponseWriter, r *http.Request) {
 		assignee, current := r.FormValue("assigned_to"), derefOr(v.AssignedTo, "")
 		switch {
 		case uuidInPathRe.MatchString(assignee) && assignee != current:
-			err, staffed = h.maint.MoveStaffVisit(ctx, id, due, &assignee, v.GroupID, uid), true
-		case assignee == "-" && current != "":
-			err, staffed = h.maint.MoveStaffVisit(ctx, id, due, nil, v.GroupID, uid), true
+			before, after, err = h.maint.MoveStaffVisit(ctx, id, due, maintenance.VisitStaff{Person: assignee}, uid)
+		case assignee == maintenance.StaffNobody && current != "":
+			before, after, err = h.maint.MoveStaffVisit(ctx, id, due, maintenance.VisitStaff{Person: assignee}, uid)
 		default:
 			err = h.maint.MoveVisit(ctx, id, due, uid)
 		}
@@ -471,12 +484,12 @@ func (h *Handler) PlannerVisitSaveWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if keep {
-			person := r.FormValue("assigned_to") // checkVisitStaff: bei keep eine neue Person
-			if err := h.maint.MoveStaffVisit(ctx, id, day, &person, v.GroupID, uid); err != nil {
+			// checkVisitStaff: bei keep eine neue Person
+			before, after, err = h.maint.MoveStaffVisit(ctx, id, day, maintenance.VisitStaff{Person: r.FormValue("assigned_to")}, uid)
+			if err != nil {
 				back("", plannerVisitErr(err))
 				return
 			}
-			staffed = true
 			if !day.Equal(v.Day) {
 				h.addHistory(ctx, "maintenance_plan", v.PlanID, "update", "Termin", v.Day.Format("02.01.2006"), day.Format("02.01.2006"), "Wartungstermin im Planer verschoben", uid)
 				due = day
@@ -486,18 +499,14 @@ func (h *Handler) PlannerVisitSaveWeb(w http.ResponseWriter, r *http.Request) {
 	current := derefOr(v.AssignedTo, "")
 	switch assignee := r.FormValue("assigned_to"); {
 	case assignee == "", assignee == current, assignee == "-" && current == "": // unverändert
-	case assignee == "-" || uuidInPathRe.MatchString(assignee):
-		var person *string
-		if assignee != "-" {
-			person = &assignee
-		}
-		if !staffed {
-			if err := h.maint.StaffVisit(ctx, id, person, v.GroupID, uid); err != nil {
+	case assignee == maintenance.StaffNobody || uuidInPathRe.MatchString(assignee):
+		if after == nil {
+			if before, after, err = h.maint.StaffVisit(ctx, id, maintenance.VisitStaff{Person: assignee}, uid); err != nil {
 				back("", plannerVisitErr(err))
 				return
 			}
 		}
-		h.addHistory(ctx, "maintenance_plan", v.PlanID, "update", "Zugewiesen", visitStaffText(v), h.visitStaffNow(ctx, v.ID), "Wartungstermin im Planer besetzt", uid)
+		h.addHistory(ctx, "maintenance_plan", v.PlanID, "update", "Zugewiesen", visitStaffText(before), visitStaffText(after), "Wartungstermin im Planer besetzt", uid)
 	default:
 		back("", errors.New("Mitarbeiter ungültig"))
 		return

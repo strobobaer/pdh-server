@@ -64,9 +64,9 @@
   <form data-team-scope method="dialog" class="cal-visit-form">
     <h3 id="cal-visit-title"><i class="ti ti-calendar-repeat"></i> <span data-f="title">Wartungstermin</span></h3>
     <label class="form-label" for="cal-visit-user">Person</label>
-    <select data-team-select id="cal-visit-user" class="form-input"><option value="">– niemand –</option>{{range .Users}}<option value="{{.ID}}"{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select>
-    {{template "team-all"}}{{if .NewFrame}}
-    <p class="rec-sub" data-f="more" hidden><i class="ti ti-users"></i> <span>Weitere Zuständige:</span> <b></b>. <span>Sie bleiben, wenn du die Person wechselst. „niemand“ entfernt alle.</span></p>{{end}}
+    <select data-team-select id="cal-visit-user" class="form-input"><option value="">– unverändert –</option><option value="-">– niemand –</option>{{range .Users}}<option value="{{.ID}}"{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select>
+    {{template "team-all"}}
+    <p class="rec-sub" data-f="more" hidden><i class="ti ti-users"></i> <span>Weitere Zuständige:</span> <b></b>. <span>Sie bleiben, wenn du die Person wechselst. „niemand“ entfernt alle.</span></p>
     <label class="form-label" for="cal-visit-group">Gruppe</label>
     <select id="cal-visit-group" class="form-input"><option value="">– keine –</option>{{range .Groups}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select>
     <p class="rec-sub" data-f="msg"></p>
@@ -179,8 +179,13 @@ window.pdhCalInit = function(box){
       if(!ok){ f('msg').textContent = 'Nicht gespeichert – das Fenster bleibt offen.'; return; }
       dlg.close();
     };
-    dlg.querySelector('[data-act="staff"]').addEventListener('click', () => send(dlg.dataset.base + dlg.dataset.id + '/staff',
-      {assigned_to: dlg.querySelector('#cal-visit-user').value, group_id: dlg.querySelector('#cal-visit-group').value}));
+    // nur Geändertes senden: Fehlendes bleibt am Server unverändert („-“ = niemand)
+    dlg.querySelector('[data-act="staff"]').addEventListener('click', () => {
+      const person = dlg.querySelector('#cal-visit-user').value, group = dlg.querySelector('#cal-visit-group').value, body = {};
+      if(person !== '' && person !== dlg.dataset.person) body.assigned_to = person;
+      if(group !== dlg.dataset.group) body.group_id = group;
+      return send(dlg.dataset.base + dlg.dataset.id + '/staff', body);
+    });
     dlg.querySelector('[data-act="reset"]').addEventListener('click', () => send(dlg.dataset.base + dlg.dataset.id + '/reset', {}));
   }
   grid.addEventListener('click', e => {
@@ -189,15 +194,20 @@ window.pdhCalInit = function(box){
     dlg.dataset.id = ch.dataset.id;
     // data-tip: der Tooltip trägt zusätzlich den Zieh-Hinweis (grid_drag)
     dlg.querySelector('[data-f="title"]').textContent = ch.dataset.tip || 'Wartungstermin';
-    const person = dlg.querySelector('#cal-visit-user'), assignee = ch.dataset.assignee || '';
-    if(window.pdhTeam) window.pdhTeam.set(person, assignee); else person.value = assignee;
-    dlg.querySelector('#cal-visit-group').value = ch.dataset.group || '';
+    const person = dlg.querySelector('#cal-visit-user'), group = dlg.querySelector('#cal-visit-group');
+    const choose = v => { if(window.pdhTeam) window.pdhTeam.set(person, v); else person.value = v; };
+    const assignee = ch.dataset.assignee || '-';
+    choose(assignee);
+    if(person.value !== assignee) choose(''); // Hauptperson steht nicht zur Wahl (inaktiv): „unverändert“
+    group.value = ch.dataset.group || '';
+    dlg.dataset.person = person.value;
+    dlg.dataset.group = group.value;
     dlg.querySelector('[data-f="plan"]').setAttribute('href', ch.dataset.plan || '/maintenance');
-{{- if .NewFrame}}
     const more = dlg.querySelector('[data-f="more"]');
-    more.hidden = !ch.dataset.more;
-    more.querySelector('b').textContent = ch.dataset.more || '';
-{{- end}}
+    if(more){
+      more.hidden = !ch.dataset.more;
+      more.querySelector('b').textContent = ch.dataset.more || '';
+    }
     dlg.querySelector('[data-f="msg"]').textContent = '';
     dlg.showModal();
   });

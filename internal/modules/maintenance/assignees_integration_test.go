@@ -252,16 +252,32 @@ func TestVisitAssignees(t *testing.T) {
 	}
 	first, second, third := vs[0], vs[1], vs[2]
 	// nur die Gruppe ändern: Personen unverändert
-	e.must(e.repo.StaffVisit(e.ctx, first.ID, &e.userA, &e.group, e.userA))
+	staff := func(id string, s VisitStaff) (before, after *Visit) {
+		t.Helper()
+		before, after, err := e.repo.StaffVisit(e.ctx, id, s, e.userA)
+		e.must(err)
+		return before, after
+	}
+	before, after := staff(first.ID, VisitStaff{Group: &e.group})
+	if before.GroupID != nil || after.GroupID == nil || *after.GroupID != e.group || len(before.Assignees) != 2 || len(after.Assignees) != 2 || !after.StaffManual {
+		t.Fatalf("Stand davor und danach: %+v → %+v", before, after)
+	}
 	if got := e.people(assignees.Visit, first.ID); got != "A,B" {
 		t.Fatalf("nur Gruppe: %s", got)
 	}
 	// weitere Person wird Hauptperson: ersetzt die bisherige
-	e.must(e.repo.StaffVisit(e.ctx, second.ID, &e.userB, nil, e.userA))
+	if before, after = staff(second.ID, VisitStaff{Person: e.userB}); len(before.Assignees) != 2 || len(after.Assignees) != 1 || after.Assignees[0].Name != "Bert Plan" {
+		t.Fatalf("Stand davor und danach: %+v → %+v", before, after)
+	}
 	if got := e.people(assignees.Visit, second.ID); got != "B" {
 		t.Fatalf("Bert statt Anna: %s", got)
 	}
-	e.must(e.repo.MoveStaffVisit(e.ctx, third.ID, vday(2027, 2, 3), nil, nil, e.userA, e.now))
+	// nichts geändert: gilt nicht als von Hand besetzt
+	if _, after = staff(third.ID, VisitStaff{}); after.StaffManual || len(after.Assignees) != 2 {
+		t.Fatalf("ohne Änderung: %+v", after)
+	}
+	_, _, err = e.repo.MoveStaffVisit(e.ctx, third.ID, vday(2027, 2, 3), VisitStaff{Person: StaffNobody}, e.userA, e.now)
+	e.must(err)
 	v, err := e.repo.GetVisit(e.ctx, third.ID)
 	e.must(err)
 	if v.AssignedTo != nil || len(v.Assignees) != 0 || !v.Day.Equal(vday(2027, 2, 3)) || !v.DateManual || !v.StaffManual {
@@ -301,5 +317,31 @@ func TestVisitAssignees(t *testing.T) {
 		(SELECT count(*) FROM record_change_queue WHERE module = 'maintenance_visit')`).Scan(&rest, &hints))
 	if rest != 0 || hints != 0 {
 		t.Fatalf("Reste %d, Hinweise %d", rest, hints)
+	}
+}
+
+// Ein nicht von Hand besetzter Termin ist kein eigener Stand: Der Auftrag nimmt die Liste des Plans.
+func TestOrderFromPlanUnlessStaffed(t *testing.T) {
+	e := jpNew(t)
+	in := e.input(UnitMonth, 1, vday(2026, 12, 1))
+	in.AssignedTo, in.Assignees = nil, assignees.IDs{e.userA, e.userB}
+	zero := 0
+	in.LeadWorkdays = &zero
+	plan, err := e.svc.CreatePlan(e.ctx, in, e.userA)
+	e.must(err)
+	for _, q := range []string{`DELETE FROM maintenance_tasks WHERE plan_id = $1::uuid`} {
+		_, err = e.repo.db.Exec(e.ctx, q, plan)
+		e.must(err)
+	}
+	_, err = e.repo.GenerateYearPlan(e.ctx, plan, e.userA, e.now)
+	e.must(err)
+	first := planned(e.visits(plan))[0]
+	// zurückgebliebene Liste am Termin, ohne „von Hand“
+	_, err = e.repo.db.Exec(e.ctx, `DELETE FROM record_assignees WHERE ref_type = 'maintenance_visit' AND ref_id = $1::uuid AND user_id = $2::uuid`, first.ID, e.userB)
+	e.must(err)
+	_, err = e.repo.EnsurePlanTasksAt(e.ctx, at(2026, 12, 1, 0, 30))
+	e.must(err)
+	if ts := e.openTasks(plan); len(ts) != 1 || e.people(assignees.Maintenance, ts[0].ID) != "A,B" {
+		t.Fatalf("Auftrag: %+v", ts)
 	}
 }
