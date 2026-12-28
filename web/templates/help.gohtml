@@ -7833,10 +7833,19 @@ curl -fsS -X PUT "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/dns_record
   </div>
   <div class="hb-howto"><b><i class="ti ti-qrcode"></i> So installierst du die App</b>
     <ol class="hb-steps">
-      <li>Oben rechts im Benutzermenü <b>App installieren</b> wählen (nur mit dem Recht „App: nutzen“ und sobald mindestens eine Store-Adresse eingetragen ist; sonst steht auf der Seite „Die App ist noch nicht verfügbar.“).</li>
+      <li>Oben rechts im Benutzermenü <b>App installieren</b> wählen (nur mit dem Recht „App: nutzen“ und sobald eine Store-Adresse eingetragen oder die App-Datei für Android abgelegt ist; sonst steht auf der Seite „Die App ist noch nicht verfügbar.“).</li>
       <li>Den QR-Code mit der Kamera des Telefons scannen, die Seite öffnen und die App aus dem Store installieren; bei Bedarf stehen die Store-Knöpfe auch auf der Seite.</li>
+      <li>Android ohne Store: Auf der geöffneten Seite <b>App für Android herunterladen</b> drücken und die Datei öffnen. Android fragt beim ersten Mal, ob der Browser Apps installieren darf; das erlauben. Danach zur Seite zurückgehen und <b>In der App öffnen</b> drücken. Der QR-Code gilt eine Stunde.</li>
       <li>In der App den Zugang anfragen; der Code, den das Telefon zeigt, geht an die App-Administratoren (siehe oben).</li>
     </ol>
+  </div>
+  <div class="hb-howto"><b><i class="ti ti-brand-android"></i> So legst du die App für Android auf dem Server ab</b>
+    <ol class="hb-steps">
+      <li><b>Verwaltung → App-Geräte</b> öffnen. Die Karte <b>App für Android auf diesem Server</b> sehen nur Administratoren mit dem Recht „Server-Einstellungen (.env) bearbeiten &amp; Server neu starten“.</li>
+      <li>Die App-Datei (APK) wählen und <b>Hochladen</b> drücken. Das PDH nimmt nur die PDH-App an und zeigt ihre Version. Eine neue Datei ersetzt die alte.</li>
+      <li>Wer „App: nutzen“ hat, lädt sie danach unter <b>App installieren</b>. Fremde kommen ohne diesen Link nicht an die Datei. <b>Entfernen</b> beendet das Herunterladen.</li>
+    </ol>
+    <p>Die Einstellung „Neueste Version Android“ ändert sich dabei nicht; ältere Apps arbeiten also weiter.</p>
   </div>
   <div class="hb-howto"><b><i class="ti ti-list-check"></i> Mit der App arbeiten</b>
     <ol class="hb-steps">
