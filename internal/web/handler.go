@@ -1889,6 +1889,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/users/{id}/freischalten", h.DirectoryActivatePage)
 	r.Post("/users/{id}/freischalten", h.DirectoryActivateWeb)
 	r.Post("/users/{id}/sperre-aufheben", h.DirectoryUnlockWeb)
+	r.Post("/users/{id}/domainctl-verknuepfung-loesen", h.DirectoryUnlinkWeb)
 	r.Get("/abteilung/freigeben", h.AdminHomeUnlock) // Kennwort für fremde Abteilung (admin_home.go)
 	r.Post("/abteilung/freigeben", h.AdminHomeUnlock)
 	r.Get("/admin/direktlinks", h.DirectLinksPage)                          // Direktlinks fuer Geraete-Seiten (direktlinks.go)

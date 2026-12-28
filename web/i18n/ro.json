@@ -8032,5 +8032,13 @@
   "%d gesperrt": "%d blocate",
   "Konto dauerhaft im PDH gesperrt. domainctl kann die Sperre nicht mehr aufheben.": "Cont blocat permanent în PDH. domainctl nu mai poate ridica blocarea.",
   "Dauerhaft im PDH sperren? domainctl kann die Sperre danach nicht mehr aufheben.": "Blocați permanent în PDH? Apoi domainctl nu mai poate ridica blocarea.",
-  "Dauerhaft sperren": "Blochează permanent"
+  "Dauerhaft sperren": "Blochează permanent",
+  "Ist das Konto in der Domäne noch gesperrt, sperrt domainctl es wieder.": "Dacă contul este încă blocat în domeniu, domainctl îl blochează din nou.",
+  "Verknüpfung gelöst. Das Konto selbst ist unverändert.": "Legătura a fost ruptă. Contul în sine este neschimbat.",
+  "Nichts geändert: Dieses Konto ist nicht verknüpft oder nicht geschützt.": "Nu s-a modificat nimic: acest cont nu este legat sau nu este protejat.",
+  "Geschützt und verknüpft": "Protejate și legate",
+  "Diese Konten darf domainctl nicht ändern, auch die Verknüpfung nicht. Gelöst wird sie hier; das Konto selbst bleibt unverändert.": "domainctl nu poate modifica aceste conturi, nici legătura. Aceasta se rupe aici; contul rămâne neschimbat.",
+  "Verknüpfung mit dem Domänen-Konto lösen?": "Rupeți legătura cu contul de domeniu?",
+  "Verknüpfung lösen": "Rupe legătura",
+  "Verknüpfung mit dem Domänen-Konto": "Legătura cu contul de domeniu"
 }

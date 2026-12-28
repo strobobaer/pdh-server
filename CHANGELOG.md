@@ -15,6 +15,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Neu
 
 - Abgleich mit domainctl: Eine Sperre aus domainctl lässt sich auf der Verwaltungsseite mit „Sperre aufheben“ auch ohne domainctl lösen; eine Kopie wird dabei wieder Kopie.
+- Abgleich mit domainctl: Bei geschützten Konten lässt sich die Verknüpfung auf der Verwaltungsseite lösen (nur Administratoren); beim Aufheben einer Sperre steht der Hinweis, dass domainctl wieder sperrt, solange das Konto in der Domäne gesperrt ist.
 - Das Widget „Abgleich mit domainctl“ nennt auch die Zahl der gesperrten Konten.
 
 ### Behoben

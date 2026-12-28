@@ -48,7 +48,7 @@
   </section>
   {{if .Locked}}<section class="card">
     <h2>{{t "Von domainctl gesperrt"}}</h2>
-    <p class="ds-note">{{t "Keine Anmeldung. domainctl hebt die Sperre selbst wieder auf; ohne domainctl geht es hier."}}</p>
+    <p class="ds-note">{{t "Keine Anmeldung. domainctl hebt die Sperre selbst wieder auf; ohne domainctl geht es hier."}} {{t "Ist das Konto in der Domäne noch gesperrt, sperrt domainctl es wieder."}}</p>
     <ul class="ds-list">{{range .Locked}}<li class="ds-row"><span>{{.Name}} ({{.Username}}){{if .WasCopy}} · {{t "war eine Kopie"}}{{end}}{{if .AdminOnly}} · {{t "geschützt: nur durch Administratoren"}}{{end}}</span>
       {{if and .May (not $.Mirror)}}<form method="post" action="/users/{{.ID}}/sperre-aufheben" data-pdh-confirm="{{if .WasCopy}}{{t "Sperre aufheben? Das Konto wird wieder eine Kopie ohne Anmeldung."}}{{else}}{{t "Sperre aufheben? Das Konto kann sich danach wieder anmelden."}}{{end}}">
         <button class="btn btn-small" type="submit"><i class="ti ti-lock-open" aria-hidden="true"></i> {{t "Sperre aufheben"}}</button>
@@ -64,5 +64,13 @@
     });
   });
   </script>{{end}}
+  {{if .Protected}}<section class="card">
+    <h2>{{t "Geschützt und verknüpft"}}</h2>
+    <p class="ds-note">{{t "Diese Konten darf domainctl nicht ändern, auch die Verknüpfung nicht. Gelöst wird sie hier; das Konto selbst bleibt unverändert."}}</p>
+    <ul class="ds-list">{{range .Protected}}<li class="ds-row"><span>{{.Name}} ({{.Username}}){{if .AdminOnly}} · {{t "geschützt: nur durch Administratoren"}}{{end}}</span>
+      {{if and .May (not $.Mirror)}}<form method="post" action="/users/{{.ID}}/domainctl-verknuepfung-loesen" data-pdh-confirm="{{t "Verknüpfung mit dem Domänen-Konto lösen?"}}">
+        <button class="btn btn-small" type="submit"><i class="ti ti-unlink" aria-hidden="true"></i> {{t "Verknüpfung lösen"}}</button>
+      </form>{{end}}</li>{{end}}</ul>
+  </section>{{end}}
 </div>
 {{end}}

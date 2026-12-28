@@ -683,6 +683,7 @@ var gateRules = []gateRule{
 	gr(wPost, permManageUsers, gateEverywhere, false, `^/users`+gID+`/freischalten$`),
 	// … und eine Sperre aus domainctl aufheben (der Handler verlangt zusätzlich system.directory_sync überall)
 	gr(wPost, permManageUsers, gateEverywhere, false, `^/users`+gID+`/sperre-aufheben$`),
+	gr(wPost, permManageUsers, gateEverywhere, false, `^/users`+gID+`/domainctl-verknuepfung-loesen$`),
 	// Karte „Dieser Server“: Adresse fest einstellen, DNS ändern, bestätigen nur mit system.server_config
 	// (der Handler verlangt zusätzlich die Rolle Administrator, canServerConfig)
 	gr(wPost, "system.server_config", "", false, `^/admin/network/server/(?:fix|dns|edit|confirm)$`),

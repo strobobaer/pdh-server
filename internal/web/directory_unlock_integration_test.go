@@ -258,17 +258,105 @@ func TestDirectoryUnlockGate(t *testing.T) {
 	e.grant(without, permDirectorySync, "", true)
 	e.warm()
 	gate := e.h.PermissionGateMiddleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) }))
-	for uid, want := range map[string]int{with: http.StatusTeapot, without: http.StatusForbidden} {
+	for i, path := range []string{"/sperre-aufheben", "/domainctl-verknuepfung-loesen", "/sperre-aufheben", "/domainctl-verknuepfung-loesen"} {
+		uid, want := with, http.StatusTeapot
+		if i >= 2 {
+			uid, want = without, http.StatusForbidden
+		}
 		u, err := e.h.users.GetByID(e.ctx, uid)
 		e.must(err)
 		tok, err := e.h.users.IssueToken(u, time.Hour, nil)
 		e.must(err)
-		r := httptest.NewRequest("POST", "/users/"+with+"/sperre-aufheben", nil)
+		r := httptest.NewRequest("POST", "/users/"+with+path, nil)
 		r.AddCookie(&http.Cookie{Name: "pdh_token", Value: tok})
 		w := httptest.NewRecorder()
 		gate.ServeHTTP(w, r)
 		if w.Code != want {
 			t.Errorf("Gate: %d, erwartet %d", w.Code, want)
 		}
+	}
+}
+
+// Geschützte Konten: Auch DELETE der Schnittstelle lehnt ab, darum löst das PDH die Verknüpfung selbst.
+func TestDirectoryUnlinkButton(t *testing.T) {
+	e := newDirEnv(t)
+	e.inRepoRoot()
+	e.exec(`INSERT INTO roles (key, label, level) VALUES ($1, $1, 90)`, e.role)
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `UPDATE users SET role = 'viewer' WHERE role = $1`, e.role)
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM roles WHERE key = $1`, e.role)
+	})
+	boss := e.member("dirvb", e.role) // beide Rechte, kein Administrator
+	e.grant(boss, "system.manage_users", "", true)
+	e.grant(boss, permDirectorySync, "", true)
+	onlyUsers := e.member("dirvu", e.role)
+	e.grant(onlyUsers, "system.manage_users", "", true)
+	admin := e.member("dirva", "admin")
+	prot := e.member("dirvp", "viewer")
+	e.link(prot)
+	e.exec(`UPDATE users SET extra_role = 'keyuser' WHERE id = $1::uuid`, prot)
+	free := e.member("dirvf", "viewer")
+	e.link(free)
+	e.warm()
+
+	post := func(uid, role, target string) *httptest.ResponseRecorder {
+		r := e.req("POST", "/users/"+target+"/domainctl-verknuepfung-loesen", uid, nil)
+		if role != "" {
+			r = r.WithContext(context.WithValue(r.Context(), "user", &users.User{ID: uid, Role: users.Role(role)}))
+		}
+		return e.serve("/users/{id}/domainctl-verknuepfung-loesen", e.h.DirectoryUnlinkWeb, r)
+	}
+	history := func(id string) string {
+		return e.id(`SELECT count(*)::text FROM record_history WHERE ref_type = 'user' AND ref_id = $1::uuid AND field_name = 'directory_link' AND created_by = $2::uuid`, id, admin)
+	}
+	account := func(id string) string {
+		return e.id(`SELECT concat_ws('|', username, first_name, last_name, role, extra_role, active, directory_copy, directory_lock, updated_at) FROM users WHERE id = $1::uuid`, id)
+	}
+	if code, _ := e.call("DELETE", "/benutzer/"+prot+"/verknuepfung", "", ""); code != http.StatusForbidden {
+		t.Fatalf("Schnittstelle: %d", code)
+	}
+	req := e.req("GET", "/admin/domainctl", admin, nil)
+	req = req.WithContext(context.WithValue(req.Context(), "user", &users.User{ID: admin, Role: "admin"}))
+	page := e.serve("/admin/domainctl", e.h.DirectoryAdminPage, req).Body.String()
+	if !strings.Contains(page, `action="/users/`+prot+`/domainctl-verknuepfung-loesen"`) {
+		t.Error("Knopf fehlt beim geschützten Konto")
+	}
+	if strings.Contains(page, `action="/users/`+free+`/domainctl-verknuepfung-loesen"`) {
+		t.Error("Knopf beim nicht geschützten Konto")
+	}
+
+	was, wasAccount := e.row(prot), account(prot)
+	for name, uid := range map[string]string{"nicht Administrator": boss, "nur Benutzer verwalten": onlyUsers} {
+		if w := post(uid, "", prot); w.Code != http.StatusForbidden {
+			t.Errorf("%s: %d", name, w.Code)
+		}
+	}
+	e.h.SetMirror(MirrorInfo{On: true})
+	if w := post(admin, "admin", prot); w.Code != http.StatusConflict {
+		t.Errorf("Spiegel: %d", w.Code)
+	}
+	e.h.SetMirror(MirrorInfo{})
+	if e.row(prot) != was {
+		t.Fatalf("schon geändert: %s", e.row(prot))
+	}
+	// nicht geschützt: das macht domainctl selbst
+	freeRow := e.row(free)
+	if w := post(admin, "admin", free); w.Code != http.StatusSeeOther || e.row(free) != freeRow {
+		t.Errorf("nicht geschützt: %d %s", w.Code, e.row(free))
+	}
+	if w := post(admin, "admin", prot); w.Code != http.StatusSeeOther {
+		t.Fatalf("lösen: %d %s", w.Code, w.Body.String())
+	}
+	if e.brief(prot)["kennung"] != "" {
+		t.Error("noch verknüpft")
+	}
+	if got := account(prot); got != wasAccount {
+		t.Errorf("Konto verändert: %s → %s", wasAccount, got)
+	}
+	if n := history(prot); n != "1" {
+		t.Errorf("Verlauf: %s", n)
+	}
+	if w := post(admin, "admin", prot); w.Code != http.StatusSeeOther || history(prot) != "1" {
+		t.Errorf("zweites Mal: %d, Verlauf %s", w.Code, history(prot))
 	}
 }

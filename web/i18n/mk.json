@@ -8032,5 +8032,13 @@
   "%d gesperrt": "%d блокирани",
   "Konto dauerhaft im PDH gesperrt. domainctl kann die Sperre nicht mehr aufheben.": "Сметката е трајно блокирана во PDH. domainctl повеќе не може да ја укине блокадата.",
   "Dauerhaft im PDH sperren? domainctl kann die Sperre danach nicht mehr aufheben.": "Трајно да се блокира во PDH? Потоа domainctl повеќе не може да ја укине блокадата.",
-  "Dauerhaft sperren": "Трајно блокирај"
+  "Dauerhaft sperren": "Трајно блокирај",
+  "Ist das Konto in der Domäne noch gesperrt, sperrt domainctl es wieder.": "Ако сметката сè уште е блокирана во доменот, domainctl повторно ја блокира.",
+  "Verknüpfung gelöst. Das Konto selbst ist unverändert.": "Врската е прекината. Самата сметка е непроменета.",
+  "Nichts geändert: Dieses Konto ist nicht verknüpft oder nicht geschützt.": "Ништо не е променето: оваа сметка не е поврзана или не е заштитена.",
+  "Geschützt und verknüpft": "Заштитени и поврзани",
+  "Diese Konten darf domainctl nicht ändern, auch die Verknüpfung nicht. Gelöst wird sie hier; das Konto selbst bleibt unverändert.": "domainctl не смее да ги менува овие сметки, ни врската. Таа се прекинува тука; самата сметка останува непроменета.",
+  "Verknüpfung mit dem Domänen-Konto lösen?": "Да се прекине врската со доменската сметка?",
+  "Verknüpfung lösen": "Прекини врска",
+  "Verknüpfung mit dem Domänen-Konto": "Врска со доменската сметка"
 }

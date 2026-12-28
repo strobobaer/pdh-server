@@ -8032,5 +8032,13 @@
   "%d gesperrt": "%d locked",
   "Konto dauerhaft im PDH gesperrt. domainctl kann die Sperre nicht mehr aufheben.": "Account permanently locked in PDH. domainctl can no longer lift the lock.",
   "Dauerhaft im PDH sperren? domainctl kann die Sperre danach nicht mehr aufheben.": "Lock permanently in PDH? domainctl can then no longer lift the lock.",
-  "Dauerhaft sperren": "Lock permanently"
+  "Dauerhaft sperren": "Lock permanently",
+  "Ist das Konto in der Domäne noch gesperrt, sperrt domainctl es wieder.": "If the account is still locked in the domain, domainctl locks it again.",
+  "Verknüpfung gelöst. Das Konto selbst ist unverändert.": "Link removed. The account itself is unchanged.",
+  "Nichts geändert: Dieses Konto ist nicht verknüpft oder nicht geschützt.": "Nothing changed: this account is not linked or not protected.",
+  "Geschützt und verknüpft": "Protected and linked",
+  "Diese Konten darf domainctl nicht ändern, auch die Verknüpfung nicht. Gelöst wird sie hier; das Konto selbst bleibt unverändert.": "domainctl may not change these accounts, not even the link. Remove it here; the account itself stays unchanged.",
+  "Verknüpfung mit dem Domänen-Konto lösen?": "Remove the link to the domain account?",
+  "Verknüpfung lösen": "Remove link",
+  "Verknüpfung mit dem Domänen-Konto": "Link to the domain account"
 }

@@ -2,7 +2,7 @@ package web
 
 // Schnittstelle domainctl ↔ PDH: die Seite unter Verwaltung (Schalter, Schlüssel, Kopien), „Freischalten“
 // einer Kopie, „Sperre aufheben“ und das Widget. Recht: system.directory_sync; Freischalten: Benutzer verwalten;
-// Sperre aufheben: beides.
+// Sperre aufheben und Verknüpfung eines geschützten Kontos lösen: beides.
 
 import (
 	"context"
@@ -44,6 +44,7 @@ type DirectoryAdminData struct {
 	Linked               int
 	Copies               []directoryPerson
 	Locked               []directoryLocked
+	Protected            []directoryLocked // verknüpft und geschützt: nur das PDH kann die Verknüpfung lösen
 	CanActivate          bool
 }
 
@@ -77,6 +78,7 @@ func (h *Handler) directoryAdminData(r *http.Request) DirectoryAdminData {
 		On:       h.directoryOn(ctx), HasKey: h.getUpdateSetting(ctx, keyDirectoryKey, "") != "", Mirror: h.Mirror().On,
 		Copies:      h.directoryPeople(ctx, "directory_copy"),
 		Locked:      h.directoryLockedList(r),
+		Protected:   h.directoryProtectedLinks(r),
 		CanActivate: h.hasPermEverywhere(r, permManageUsers),
 	}
 	if at, err := time.Parse(time.RFC3339, h.getUpdateSetting(ctx, keyDirectoryKeyAt, "")); err == nil && d.HasKey {
@@ -155,6 +157,37 @@ func (h *Handler) directoryLockedList(r *http.Request) []directoryLocked {
 	return list
 }
 
+// directoryProtectedLinks: verknüpfte Konten, die die Schnittstelle nicht (mehr) anfassen darf.
+func (h *Handler) directoryProtectedLinks(r *http.Request) []directoryLocked {
+	ctx := r.Context()
+	rows, err := h.db.Query(ctx, `SELECT u.id::text, trim(u.first_name || ' ' || u.last_name), u.username, u.role::text
+		FROM directory_links l JOIN users u ON u.id = l.user_id ORDER BY lower(u.last_name), lower(u.first_name), lower(u.username)`)
+	if err != nil {
+		componentLog("domainctl").Error().Err(err).Msg("verknüpfte lesen")
+		return nil
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (p directoryLocked, err error) {
+		err = row.Scan(&p.ID, &p.Name, &p.Username, &p.Role)
+		return p, err
+	})
+	if err != nil || len(list) == 0 {
+		if err != nil {
+			componentLog("domainctl").Error().Err(err).Msg("verknüpfte lesen")
+		}
+		return nil
+	}
+	free, err := h.directoryUnprotected(ctx, h.db, "")
+	if err != nil {
+		componentLog("domainctl").Error().Err(err).Msg("schutz prüfen") // dann gilt jedes Konto als geschützt
+	}
+	list = slices.DeleteFunc(list, func(p directoryLocked) bool { return free[p.ID] })
+	for i := range list {
+		list[i].May = h.directoryMayUnlock(r, list[i].Role, true)
+		list[i].AdminOnly = !h.actorIsAdmin(r)
+	}
+	return list
+}
+
 // DirectoryAdminPage: GET /admin/domainctl
 func (h *Handler) DirectoryAdminPage(w http.ResponseWriter, r *http.Request) {
 	if !h.mayDirectoryAdmin(w, r) {
@@ -169,6 +202,8 @@ var directoryNotes = map[string]string{
 	"frei-aktiv": "Sperre aufgehoben. Das Konto ist wieder aktiv.",
 	"frei-kopie": "Sperre aufgehoben. Das Konto ist wieder eine Kopie.",
 	"nichts":     "Dieses Konto ist nicht über domainctl gesperrt. Nichts geändert.",
+	"geloest":    "Verknüpfung gelöst. Das Konto selbst ist unverändert.",
+	"unberuehrt": "Nichts geändert: Dieses Konto ist nicht verknüpft oder nicht geschützt.",
 	"dauerhaft":  "Konto dauerhaft im PDH gesperrt. domainctl kann die Sperre nicht mehr aufheben.",
 	"ein":        "Abgleich eingeschaltet.",
 	"aus":        "Abgleich ausgeschaltet. Die Schnittstelle antwortet nicht mehr; Verknüpfungen und Konten bleiben.",
@@ -401,6 +436,56 @@ func (h *Handler) DirectoryUnlockWeb(w http.ResponseWriter, r *http.Request) {
 	if note != "nichts" {
 		componentLog("domainctl").Info().Str("user", id).Str("von", getUser(r).ID).Msg("sperre aufgehoben")
 		h.directoryChanged(ctx, id)
+	}
+	http.Redirect(w, r, "/admin/domainctl?note="+note, http.StatusSeeOther)
+}
+
+// DirectoryUnlinkWeb: POST /users/{id}/domainctl-verknuepfung-loesen – nur für geschützte Konten, bei denen die
+// Schnittstelle auch DELETE ablehnt. Wirkt wie DELETE …/verknuepfung; Urheber ist die angemeldete Person.
+func (h *Handler) DirectoryUnlinkWeb(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if h.rbac == nil || h.db == nil || !h.hasPermEverywhere(r, permManageUsers) || !h.hasPermEverywhere(r, permDirectorySync) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	if !h.directoryWritable() {
+		http.Error(w, "Dieser Server nimmt gerade keine Änderungen an (Spiegel oder Wartung)", http.StatusConflict)
+		return
+	}
+	id, note := chi.URLParam(r, "id"), "unberuehrt"
+	err := h.directoryTx(ctx, func(tx pgx.Tx) error {
+		if !bareUUIDRe.MatchString(id) {
+			return nil
+		}
+		var role, kennung string
+		err := tx.QueryRow(ctx, `SELECT u.role::text, l.kennung FROM users u JOIN directory_links l ON l.user_id = u.id
+			WHERE u.id = $1::uuid FOR UPDATE`, id).Scan(&role, &kennung)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		free, err := h.directoryUnprotected(ctx, tx, id)
+		if err != nil || free[strings.ToLower(id)] {
+			return err
+		}
+		if !h.directoryMayUnlock(r, role, true) {
+			return errDirectoryForbidden
+		}
+		note = "geloest"
+		return directoryDropLink(ctx, tx, id, kennung, getUser(r).ID, "Im PDH: ")
+	})
+	switch {
+	case errors.Is(err, errDirectoryForbidden):
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	case err != nil:
+		componentLog("domainctl").Error().Err(err).Str("user", id).Msg("verknüpfung lösen")
+		http.Error(w, "Die Verknüpfung ließ sich nicht lösen", http.StatusInternalServerError)
+		return
+	}
+	if note == "geloest" {
+		componentLog("domainctl").Info().Str("user", id).Str("von", getUser(r).ID).Msg("verknüpfung gelöst")
 	}
 	http.Redirect(w, r, "/admin/domainctl?note="+note, http.StatusSeeOther)
 }

@@ -212,7 +212,7 @@ var historyActionLabels = map[string]string{
 // deutsch geschrieben werden (z. B. „Kanban“), bleiben, wie sie sind.
 var historyFieldLabels = map[string]string{
 	"milestone_board": "Meilensteine auf dem Infobildschirm",
-	"milestone":  "Meilenstein", "budget": "Budget", "resources": "Ressourcen", "rate": "Stundensatz", "sessions": "Anmeldungen", "mailin": "E-Mail-Eingang",
+	"milestone":  "Meilenstein", "directory_link": "Verknüpfung mit dem Domänen-Konto", "budget": "Budget", "resources": "Ressourcen", "rate": "Stundensatz", "sessions": "Anmeldungen", "mailin": "E-Mail-Eingang",
 	"time_entry": "Zeitbuchung", "due_date": "Fälligkeitsdatum", "wait_until": "Wiedervorlage", "assigned_to": "Zugewiesener Mitarbeiter", "assignees": "Zuständige", "responsible_to": "Verantwortlicher",
 	"assigned_group_id": "Zugewiesene Gruppe", "title": "Titel", "assessment": "Bewertung", "plan": "Plan",
 	"screensaver_release": "Für den Bildschirmschoner freigegeben", "check_result": "Wirksamkeit", "act": "Ergebnis", "action": "Maßnahme", "file": "Datei",
