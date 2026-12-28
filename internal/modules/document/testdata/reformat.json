@@ -1,0 +1,17 @@
+[
+  {"name": "hoch nach quer", "from": 180, "to": 267,
+   "in": [{"id": "a", "type": "text", "x": 0, "y": 4, "w": 180, "h": 6, "z": 3, "lock": true}, {"id": "b", "type": "field", "field": "title", "x": 90, "y": 12, "w": 90, "h": 5}],
+   "out": [{"id": "a", "type": "text", "x": 0, "y": 4, "w": 267, "h": 6, "z": 3, "lock": true}, {"id": "b", "type": "field", "field": "title", "x": 133.5, "y": 12, "w": 133.5, "h": 5}]},
+  {"name": "quer nach hoch, aneinanderliegend", "from": 267, "to": 180,
+   "in": [{"type": "box", "x": 100, "y": 0, "w": 67, "h": 20}, {"type": "box", "x": 167, "y": 0, "w": 100, "h": 20}],
+   "out": [{"type": "box", "x": 67.41, "y": 0, "w": 45.17, "h": 20}, {"type": "box", "x": 112.58, "y": 0, "w": 67.42, "h": 20}]},
+  {"name": "Tabelle mit Spalten", "from": 180, "to": 267,
+   "in": [{"type": "table", "source": "times", "x": 0, "y": 0, "w": 180, "h": 30, "columns": [{"key": "a", "w": 20}, {"key": "b", "w": 40}, {"key": "c", "w": 120}]}],
+   "out": [{"type": "table", "source": "times", "x": 0, "y": 0, "w": 267, "h": 30, "columns": [{"key": "a", "w": 29.66}, {"key": "b", "w": 59.34}, {"key": "c", "w": 178}]}]},
+  {"name": "Wiederholbereich mit zwei Spalten", "from": 267, "to": 180,
+   "in": [{"type": "repeat", "source": "checklist", "x": 0, "y": 0, "w": 131, "h": 20, "cols": 2, "gap": 5}, {"type": "text", "x": 1, "y": 1, "w": 129, "h": 5}],
+   "out": [{"type": "repeat", "source": "checklist", "x": 0, "y": 0, "w": 88.31, "h": 20, "cols": 2, "gap": 3.37}, {"type": "text", "x": 0.67, "y": 1, "w": 86.97, "h": 5}]},
+  {"name": "über den Rand hinaus und senkrechte Linie", "from": 267, "to": 180,
+   "in": [{"type": "text", "x": 200, "y": 0, "w": 100, "h": 5}, {"type": "line", "x": 89, "y": 0, "w": 0, "h": 40}],
+   "out": [{"type": "text", "x": 134.83, "y": 0, "w": 45.17, "h": 5}, {"type": "line", "x": 60, "y": 0, "w": 0, "h": 40}]}
+]
