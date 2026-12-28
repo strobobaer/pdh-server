@@ -8446,7 +8446,7 @@
   "Weitere Zuständige:": "Diğer görevliler:",
   "Sie bleiben, wenn du die Person wechselst. „niemand“ entfernt alle.": "Kişiyi değiştirdiğinde kalırlar. “kimse” hepsini kaldırır.",
   "Gezeigt werden höchstens %d, die ältesten zuerst.": "En fazla %d ek gösterilir, en eskiler önce.",
-  "Nicht in der Liste: %d Anhänge, deren Dateiname oder Kennung noch in einem Text, einer Folie oder einem Datensatz steht. Sie bleiben.": "Listede olmayan: dosya adı veya kimliği hâlâ bir metinde, slaytta ya da kayıtta geçen %d ek. Bunlar kalır.",
+  "Nicht in der Liste (%d): Anhänge, deren Dateiname oder Kennung noch in einem Text, einer Folie oder einem Datensatz steht. Sie bleiben.": "Listede olmayan (%d): dosya adı veya kimliği hâlâ bir metinde, slaytta ya da kayıtta geçen ekler. Bunlar kalır.",
   "Aufgeführt sind nur Anhänge, deren Vorgang es nicht mehr gibt und auf die in den Daten des PDH nichts mehr verweist: kein Text, kein Kommentar, kein Bild, keine Folie. In fertigen PDF-Dateien und in anderen Programmen sucht das PDH nicht. Vor dem Löschen prüft es jeden Anhang noch einmal.": "Yalnızca kaydı artık bulunmayan ve PDH verilerinde hiçbir şeyin göndermediği ekler listelenir: metin, yorum, resim veya slayt yok. PDH bitmiş PDF dosyalarında ve başka programlarda arama yapmaz. Silmeden önce her eki bir kez daha denetler.",
   "Dateien noch nicht entfernt": "Henüz kaldırılmayan dosyalar",
   "Bei diesen Anhängen ist der Eintrag gelöscht, die Datei aber noch da: Sie ließ sich nicht löschen, oder inzwischen verweist wieder etwas auf sie.": "Bu eklerin kaydı silindi ama dosya hâlâ duruyor: silinemedi veya bu arada bir şey yeniden ona gönderiyor.",

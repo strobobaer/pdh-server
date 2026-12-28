@@ -8446,7 +8446,7 @@
   "Weitere Zuständige:": "Други задолжени лица:",
   "Sie bleiben, wenn du die Person wechselst. „niemand“ entfernt alle.": "Тие остануваат кога ќе го смениш лицето. „никој“ ги отстранува сите.",
   "Gezeigt werden höchstens %d, die ältesten zuerst.": "Се прикажуваат најмногу %d, најстарите прво.",
-  "Nicht in der Liste: %d Anhänge, deren Dateiname oder Kennung noch in einem Text, einer Folie oder einem Datensatz steht. Sie bleiben.": "Не се во списокот: %d прилози чие име на датотека или ознака сè уште стои во текст, слајд или запис. Тие остануваат.",
+  "Nicht in der Liste (%d): Anhänge, deren Dateiname oder Kennung noch in einem Text, einer Folie oder einem Datensatz steht. Sie bleiben.": "Не се во списокот (%d): прилози чие име на датотека или ознака сè уште стои во текст, слајд или запис. Тие остануваат.",
   "Aufgeführt sind nur Anhänge, deren Vorgang es nicht mehr gibt und auf die in den Daten des PDH nichts mehr verweist: kein Text, kein Kommentar, kein Bild, keine Folie. In fertigen PDF-Dateien und in anderen Programmen sucht das PDH nicht. Vor dem Löschen prüft es jeden Anhang noch einmal.": "Наведени се само прилози чиј запис повеќе не постои и на кои ништо во податоците на PDH повеќе не упатува: ниту текст, ниту коментар, ниту слика, ниту слајд. PDH не пребарува во готови PDF-датотеки и во други програми. Пред бришење повторно го проверува секој прилог.",
   "Dateien noch nicht entfernt": "Датотеки што сè уште не се отстранети",
   "Bei diesen Anhängen ist der Eintrag gelöscht, die Datei aber noch da: Sie ließ sich nicht löschen, oder inzwischen verweist wieder etwas auf sie.": "Кај овие прилози записот е избришан, но датотеката е сè уште тука: не можеше да се избрише или нешто повторно упатува на неа.",

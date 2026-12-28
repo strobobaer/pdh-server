@@ -17,7 +17,8 @@
 .ac th,.ac td{text-align:left;padding:var(--sp-2);border-bottom:1px solid var(--border);vertical-align:top}
 .ac td.n{overflow-wrap:anywhere;min-width:9em}
 .ac td.w{white-space:nowrap}
-@media (max-width:560px){
+.ac .card{container-type:inline-size}
+@container (max-width:560px){
   .ac-list thead{display:none}
   .ac-list tr{display:flex;flex-wrap:wrap;gap:0 var(--sp-3);padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}
   .ac-list td{border:0;padding:0}
@@ -68,7 +69,7 @@ html[data-style="fluent"] #ac-del:disabled{color:var(--muted)}
     })();
     </script>
     {{else if and (not .Err) (not .Linked)}}<p>{{t "Es gibt keine Anhänge gelöschter Vorgänge."}}</p>{{end}}
-    {{if .Linked}}<p class="ac-note">{{t "Nicht in der Liste: %d Anhänge, deren Dateiname oder Kennung noch in einem Text, einer Folie oder einem Datensatz steht. Sie bleiben." .Linked}}</p>{{end}}
+    {{if .Linked}}<p class="ac-note">{{t "Nicht in der Liste (%d): Anhänge, deren Dateiname oder Kennung noch in einem Text, einer Folie oder einem Datensatz steht. Sie bleiben." .Linked}}</p>{{end}}
     <p class="ac-note">{{t "Aufgeführt sind nur Anhänge, deren Vorgang es nicht mehr gibt und auf die in den Daten des PDH nichts mehr verweist: kein Text, kein Kommentar, kein Bild, keine Folie. In fertigen PDF-Dateien und in anderen Programmen sucht das PDH nicht. Vor dem Löschen prüft es jeden Anhang noch einmal."}}</p>
   </section>
   {{if .Files}}

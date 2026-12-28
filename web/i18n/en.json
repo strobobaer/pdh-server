@@ -8446,7 +8446,7 @@
   "Weitere Zuständige:": "Other assignees:",
   "Sie bleiben, wenn du die Person wechselst. „niemand“ entfernt alle.": "They stay when you change the person. “nobody” removes everyone.",
   "Gezeigt werden höchstens %d, die ältesten zuerst.": "At most %d are shown, oldest first.",
-  "Nicht in der Liste: %d Anhänge, deren Dateiname oder Kennung noch in einem Text, einer Folie oder einem Datensatz steht. Sie bleiben.": "Not in the list: %d attachments whose file name or ID still appears in a text, a slide or a record. They stay.",
+  "Nicht in der Liste (%d): Anhänge, deren Dateiname oder Kennung noch in einem Text, einer Folie oder einem Datensatz steht. Sie bleiben.": "Not in the list (%d): attachments whose file name or ID still appears in a text, a slide or a record. They stay.",
   "Aufgeführt sind nur Anhänge, deren Vorgang es nicht mehr gibt und auf die in den Daten des PDH nichts mehr verweist: kein Text, kein Kommentar, kein Bild, keine Folie. In fertigen PDF-Dateien und in anderen Programmen sucht das PDH nicht. Vor dem Löschen prüft es jeden Anhang noch einmal.": "Only attachments are listed whose record no longer exists and which nothing in the PDH data refers to any more: no text, no comment, no picture, no slide. The PDH does not search finished PDF files or other programs. It checks each attachment again before deleting.",
   "Dateien noch nicht entfernt": "Files not removed yet",
   "Bei diesen Anhängen ist der Eintrag gelöscht, die Datei aber noch da: Sie ließ sich nicht löschen, oder inzwischen verweist wieder etwas auf sie.": "For these attachments the entry is deleted but the file is still there: it could not be deleted, or something refers to it again.",
