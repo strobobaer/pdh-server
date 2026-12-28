@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -64,6 +65,7 @@ const (
 	setupOpened = `{"status":"setup","needdb":false,"opened":true}`
 	setupOld    = `{"status":"setup","needdb":false}` // Stand vor 0.82.485
 	setupNoDB   = `{"status":"setup","needdb":true,"opened":false}`
+	setupDBOpen = `{"status":"setup","needdb":true,"opened":true}` // jemand gibt gerade die Datenbank ein
 	healthOK    = `{"status":"ok","version":"0.82.485"}`
 )
 
@@ -84,6 +86,8 @@ func TestInstallReportDuringSetup(t *testing.T) {
 		{"Einrichtung offen", 503, setupOpened, "OK wartet auf die Einrichtung im Browser (/setup)"},
 		{"älterer Stand", 503, setupOld, "OK wartet auf die Einrichtung im Browser (/setup)"},
 		{"ohne Datenbank", 503, setupNoDB, "laeuft nicht erreicht seine Datenbank nicht"},
+		{"ohne Datenbank, offen", 503, setupDBOpen, "laeuft nicht erreicht seine Datenbank nicht"},
+		{"Weiterleitung", 302, healthOK, "laeuft nicht /health meldet einen Fehler"},
 		{"Fehler", 503, `{"status":"error"}`, "laeuft nicht /health meldet einen Fehler"},
 		{"fertig", 200, healthOK, "OK Version 0.82.485"},
 	} {
@@ -146,11 +150,15 @@ func TestInstallRestartDuringSetup(t *testing.T) {
 		status          int
 		body            string
 		restart, marked bool
+		systemctl       int // Rückgabewert von „systemctl restart pdh“
 	}{
-		{"niemand auf der Seite", 503, setupIdle, true, false},
-		{"Seite offen", 503, setupOpened, false, true},
-		{"älterer Stand", 503, setupOld, false, true},
-		{"fertig eingerichtet", 200, healthOK, true, false},
+		{"niemand auf der Seite", 503, setupIdle, true, false, 0},
+		{"Seite offen", 503, setupOpened, false, true, 0},
+		{"Datenbank wird eingegeben", 503, setupDBOpen, false, true, 0},
+		{"älterer Stand", 503, setupOld, false, true, 0},
+		{"fertig eingerichtet", 200, healthOK, true, false, 0},
+		// der alte Prozess antwortet weiter: der Neustart ist trotzdem nicht gelungen
+		{"Neustart scheitert", 200, healthOK, true, true, 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -160,7 +168,8 @@ log() { echo "$*"; }
 env_get() { sed -n "s/^$1=//p" "$2"; }
 unit_exists() { return 0; }
 finish_admin_tools() { echo EINBINDUNG; }
-pdh_restart() { echo NEUSTART; pdh_up; }
+wait_for() { shift; "$@"; }
+systemctl() { echo NEUSTART; return ` + strconv.Itoa(c.systemctl) + `; }
 PDH_PORT=` + fakeHealth(t, c.status, c.body) + ` SECRETS=geheim PDH_ENV=pdh.env FAILED=""
 echo PDH_NEUSTART_OFFEN=1 >geheim
 echo PDH_N8N_INTERNAL_URL=http://127.0.0.1:5678 >pdh.env
@@ -177,15 +186,50 @@ cat geheim
 			if err != nil {
 				t.Fatalf("%v\n%s", err, out)
 			}
-			later := "SPAETER=0"
-			if c.marked {
-				later = "SPAETER=1"
+			result := "FEHLER= SPAETER=0"
+			if c.systemctl != 0 {
+				result = "FEHLER= pdh-neustart SPAETER=0"
+			} else if c.marked {
+				result = "FEHLER= SPAETER=1"
 			}
 			if strings.Contains(out, "NEUSTART\n") != c.restart || strings.Contains(out, "PDH_NEUSTART_OFFEN=1") != c.marked ||
-				!strings.Contains(out, "FEHLER= "+later) || !strings.Contains(out, "EINBINDUNG") {
+				!strings.Contains(out, result) || !strings.Contains(out, "EINBINDUNG") {
 				t.Errorf("erwartet Neustart=%v, vermerkt=%v:\n%s", c.restart, c.marked, out)
 			}
 		})
+	}
+}
+
+// Solange der Assistent läuft (auch ohne Datenbank), wird der Neustart der Unterskripte nur vermerkt.
+func TestInstallRunLinkingDuringSetup(t *testing.T) {
+	bash := bashWithCurl(t)
+	src := installScript(t, "pdh-install.sh")
+	code := scriptBlock(t, src, "pdh-zustand") + scriptBlock(t, src, "unterskripte")
+	for _, c := range []struct {
+		status int
+		body   string
+		defers bool
+	}{
+		{503, setupIdle, true}, {503, setupOpened, true}, {503, setupNoDB, true}, {503, setupDBOpen, true},
+		{200, healthOK, false}, {500, `{}`, false},
+	} {
+		cmd := exec.Command(bash, "-s")
+		cmd.Dir = t.TempDir()
+		cmd.Stdin = strings.NewReader(`have() { command -v "$1" >/dev/null 2>&1; }
+mark_restart() { echo VERMERKT; }
+PDH_PORT=` + fakeHealth(t, c.status, c.body) + `
+` + code + `
+echo 'echo "OHNE=${PDH_OHNE_NEUSTART:-0} $1"; exit 7' >unter.sh
+run_linking unter.sh wert || echo "RC=$?"
+`)
+		b, _ := cmd.CombinedOutput()
+		want := "OHNE=0 wert\nRC=7\n"
+		if c.defers {
+			want = "VERMERKT\nOHNE=1 wert\nRC=7\n"
+		}
+		if string(b) != want {
+			t.Errorf("%d %s: %q, erwartet %q", c.status, c.body, b, want)
+		}
 	}
 }
 

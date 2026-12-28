@@ -7,9 +7,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 )
 
 func TestSetupCode(t *testing.T) {
@@ -151,6 +155,41 @@ func TestSetupCodeSurvivesRestart(t *testing.T) {
 		if got := codeFor(file); got == strings.TrimSpace(bad) || len(got) != 9 {
 			t.Errorf("Inhalt %q ergab den Code %q", bad, got)
 		}
+	}
+}
+
+// Die Code-Datei liest nur der Dienstbenutzer, auch wenn sie schon mit weiteren Rechten dalag.
+func TestSetupCodeFileMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows kennt keine Unix-Rechte")
+	}
+	for name, content := range map[string]string{"übernommen": "ABCD-EFGH\n", "überschrieben": "alt\n"} {
+		file := filepath.Join(t.TempDir(), "setup-code.txt")
+		if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(file, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		codeFor(file)
+		st, err := os.Stat(file)
+		if err != nil || st.Mode().Perm() != 0o600 {
+			t.Errorf("%s: Rechte %v (%v), erwartet 0600", name, st.Mode().Perm(), err)
+		}
+	}
+}
+
+func TestSetupCodeWriteErrorIsLogged(t *testing.T) {
+	var buf bytes.Buffer
+	old := log.Logger
+	log.Logger = zerolog.New(&buf)
+	t.Cleanup(func() { log.Logger = old })
+	c := codeFor(filepath.Join(t.TempDir(), "fehlt", "setup-code.txt"))
+	if len(c) != 9 {
+		t.Errorf("Code %q", c)
+	}
+	if !strings.Contains(buf.String(), "nicht gespeichert") {
+		t.Errorf("Schreibfehler nicht gemeldet: %s", buf.String())
 	}
 }
 

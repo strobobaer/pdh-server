@@ -174,12 +174,22 @@ func codeFor(file string) string {
 	if st, err := os.Stat(file); err == nil && st.Mode().IsRegular() && time.Since(st.ModTime()) < codeMaxAge {
 		if b, err := os.ReadFile(file); err == nil {
 			if c := strings.TrimSpace(string(b)); codeRe.MatchString(c) {
+				if err := os.Chmod(file, 0o600); err != nil {
+					setupLog().Warn().Err(err).Str("datei", file).Msg("rechte der code-datei nicht auf 0600 gesetzt")
+				}
 				return c
 			}
 		}
 	}
 	c := newCode()
-	_ = os.WriteFile(file, []byte(c+"\n"), 0o600)
+	_ = os.Remove(file) // eine vorhandene Datei behielte sonst ihre bisherigen Rechte
+	err := os.WriteFile(file, []byte(c+"\n"), 0o600)
+	if err == nil {
+		err = os.Chmod(file, 0o600)
+	}
+	if err != nil {
+		setupLog().Error().Err(err).Str("datei", file).Msg("einrichtungscode nicht gespeichert - er steht nur in diesem protokoll")
+	}
 	return c
 }
 

@@ -155,22 +155,23 @@ http_ok() { have curl && curl -fsS --noproxy '*' --max-time 6 "$@" >/dev/null 2>
 #   setup     laeuft, wartet im Browser unter /setup auf den ersten Administrator (absichtlich
 #             HTTP 503) und niemand hat die Seite geoeffnet
 #   setup-offen  wie setup, aber die Seite wurde geoeffnet (oder ein aelterer Stand sagt es nicht)
-#   setup-db  Einrichtungsassistent ohne erreichbare Datenbank
+#   setup-db, setup-db-offen  ebenso, aber der Assistent erreicht keine Datenbank
 #   fehler    jede andere Fehlerantwort;  aus = keine Antwort
 pdh_state() {
-  local out code
+  local out code state
   have curl || { echo aus; return 0; }
   out="$(curl -sS --noproxy '*' --max-time 6 -w '\n%{http_code}' "http://127.0.0.1:$PDH_PORT/health" 2>/dev/null)" || { echo aus; return 0; }
   code="${out##*$'\n'}"; out="${out%$'\n'*}"
-  if [[ "$code" =~ ^[23] ]]; then echo ok
+  if [[ "$code" =~ ^2 ]]; then echo ok
   elif [[ "$code" == 503 && "$out" == *'"status":"setup"'* ]]; then
-    if [[ "$out" == *'"needdb":true'* ]]; then echo setup-db
-    elif [[ "$out" != *'"needdb":false'* ]]; then echo fehler
-    elif [[ "$out" == *'"opened":false'* ]]; then echo setup
-    else echo setup-offen; fi
+    if [[ "$out" == *'"needdb":true'* ]]; then state=setup-db
+    elif [[ "$out" == *'"needdb":false'* ]]; then state=setup
+    else echo fehler; return 0; fi
+    [[ "$out" == *'"opened":false'* ]] || state="$state-offen"
+    echo "$state"
   else echo fehler; fi
 }
-pdh_in_setup() { [[ "$(pdh_state)" =~ ^setup(-offen)?$ ]]; }
+pdh_in_setup() { [[ "$(pdh_state)" == setup* ]]; }
 pdh_up() { [[ "$(pdh_state)" =~ ^(ok|setup|setup-offen)$ ]]; }
 # <<< pdh-zustand
 docker_ok() { have docker && docker info >/dev/null 2>&1; }
@@ -466,7 +467,7 @@ check_pdh() {
   elif [[ ! -x "$TARGET/bin/pdh" ]]; then add pdh "PDH-Dienst" FEHLT "$TARGET/bin/pdh fehlt"
   elif ! svc_active pdh; then add pdh "PDH-Dienst" STOPP "systemctl status pdh"
   elif [[ "$state" == aus ]]; then add pdh "PDH-Dienst" STOPP "antwortet nicht auf Port $PDH_PORT"
-  elif [[ "$state" == setup-db ]]; then add pdh "PDH-Dienst" STOPP "erreicht seine Datenbank nicht - PostgreSQL und Zugang in $TARGET/.env pruefen (journalctl -u pdh -n 50)"
+  elif [[ "$state" == setup-db* ]]; then add pdh "PDH-Dienst" STOPP "erreicht seine Datenbank nicht - PostgreSQL und Zugang in $TARGET/.env pruefen (journalctl -u pdh -n 50)"
   elif [[ "$state" == setup* ]]; then
     add pdh "PDH-Dienst" OK "Port $PDH_PORT, wartet auf die Einrichtung im Browser (/setup), $TARGET"
     add pdh "Erster Administrator" INFO "noch keiner - im Browser unter /setup anlegen"
@@ -490,7 +491,7 @@ check_pdh() {
   else add pdh "Update-Agent" OK "laeuft"; fi
 
   if [[ -n "$(env_get PDH_NEUSTART_OFFEN "$SECRETS")" ]]; then
-    if [[ "$state" == setup || "$state" == setup-offen ]]; then
+    if [[ "$state" == setup* ]]; then
       add pdh "Neustart nach Einbindung" HINWEIS "nach der Einrichtung im Browser denselben Aufruf wiederholen"
     else add pdh "Neustart nach Einbindung" FEHLT "steht noch aus"; fi
   fi
@@ -904,6 +905,7 @@ proxy_dropin() { # Dienst
 }
 # PDH muss neue Eintraege noch lesen: bleibt vermerkt, bis der Neustart gelungen ist
 mark_restart() { set_kv "$SECRETS" PDH_NEUSTART_OFFEN 1; }
+# >>> unterskripte
 # Skript, das am Ende das PDH neu startet: Waehrend der Einrichtung im Browser wird der
 # Neustart nur vermerkt (finish_restart entscheidet am Schluss).
 run_linking() { # Skript [Argumente]
@@ -912,6 +914,7 @@ run_linking() { # Skript [Argumente]
     PDH_OHNE_NEUSTART=1 bash "$@"
   else bash "$@"; fi
 }
+# <<< unterskripte
 
 inst_system() {
   # shellcheck disable=SC2086
@@ -999,18 +1002,12 @@ inst_pdh() {
   systemctl enable pdh >/dev/null 2>&1
   systemctl is-active --quiet pdh || systemctl start pdh
   wait_for 120 pdh_up && return 0
-  if [[ "$(pdh_state)" == setup-db ]]; then
+  if [[ "$(pdh_state)" == setup-db* ]]; then
     warn "Das PDH laeuft, erreicht aber seine Datenbank nicht. PostgreSQL (systemctl status postgresql) und die Zugangsdaten in $TARGET/.env pruefen, dann denselben Aufruf wiederholen."
   else warn "PDH antwortet nicht: journalctl -u pdh -n 50"; fi
   return 1
 }
 apt_install_pg() { [[ -n "$(pg_major)" ]] || apt_install postgresql postgresql-contrib; }
-
-pdh_restart() {
-  unit_exists pdh.service || return 0
-  systemctl restart pdh
-  wait_for 120 pdh_up
-}
 
 inst_nginx() {
   apt_install nginx
@@ -1306,6 +1303,12 @@ finish_admin_tools() {
 }
 
 # >>> neustart-am-schluss
+pdh_restart() {
+  unit_exists pdh.service || return 0
+  # sonst antwortet der alte Prozess weiter und der Neustart gaelte als gelungen
+  systemctl restart pdh || return 1
+  wait_for 120 pdh_up
+}
 # Neue Eintraege wirksam machen. Hat schon jemand die Einrichtungsseite geoeffnet, bleibt das PDH
 # in Ruhe: der Neustart bleibt vermerkt, der Bericht nennt den naechsten Schritt.
 RESTART_LATER=0
@@ -1316,7 +1319,7 @@ finish_restart() {
   if [[ -n "$(env_get PDH_N8N_INTERNAL_URL "$PDH_ENV")$(env_get PDH_PGADMIN_INTERNAL_URL "$PDH_ENV")" ]]; then
     finish_admin_tools || { FAILED="$FAILED einbindung"; linked_ok=0; }
   fi
-  if [[ "$(pdh_state)" == setup-offen ]]; then
+  if [[ "$(pdh_state)" == setup*-offen ]]; then
     RESTART_LATER=1
     log "Die Einrichtung im Browser hat schon begonnen - das PDH wird jetzt nicht neu gestartet."
     return 0
