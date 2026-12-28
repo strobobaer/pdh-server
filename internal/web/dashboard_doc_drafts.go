@@ -1,7 +1,7 @@
 package web
 
 // Startseiten-Widget „Vorlagen in Arbeit“: Dokumente des Designers mit offenem Entwurf oder in Prüfung, an denen die Person
-// selbst etwas tun darf (gestalten bzw. freigeben). Sicht wie die Liste „Formulare“ (formsHas, Abteilung des Dokuments).
+// selbst etwas tun darf (gestalten bzw. freigeben), dazu Ableitungen, die wegen einer geänderten Firmenvorlage auf „bitte prüfen“ stehen. Sicht wie die Liste „Formulare“ (formsHas, Abteilung des Dokuments).
 
 import (
 	"context"
@@ -18,6 +18,21 @@ func loadListDocDrafts(h *Handler, ctx context.Context, uid string, _ WidgetInst
 	if err != nil {
 		return nil, err
 	}
+	check, err := h.docStore().List(ctx, h.db, document.Filter{State: "basecheck", NoSlides: true})
+	if err != nil {
+		return nil, err
+	}
+	// „bitte prüfen“ zuerst: Bis dahin gilt die Firmenvorlage statt der eigenen Fassung.
+	flagged := map[string]bool{}
+	for _, d := range check {
+		flagged[d.ID] = true
+	}
+	for _, d := range list {
+		if !flagged[d.ID] {
+			check = append(check, d)
+		}
+	}
+	list = check
 	lang := ctxLang(ctx)
 	var out []listItem
 	newFrame := h.newFrameFor(r) // nur dort gibt es den Ablauf im Design-Arbeitsplatz
@@ -26,7 +41,8 @@ func loadListDocDrafts(h *Handler, ctx context.Context, uid string, _ WidgetInst
 			break
 		}
 		action := dactEdit
-		if d.OpenState == document.StateReview {
+		inReview := d.OpenState == document.StateReview && !d.BaseReview
+		if inReview {
 			action = dactRelease
 		}
 		if !h.formsHas(r, permFormsView, d) {
@@ -36,7 +52,7 @@ func loadListDocDrafts(h *Handler, ctx context.Context, uid string, _ WidgetInst
 			continue
 		}
 		// In Prüfung zählt auch das Vier-Augen-Prinzip: wer selbst bearbeitet hat, kann nicht freigeben.
-		if d.OpenState == document.StateReview {
+		if inReview {
 			rev, err := h.docStore().Revision(ctx, h.db, d.ID, d.OpenRev)
 			if err != nil {
 				return nil, err
@@ -50,6 +66,9 @@ func loadListDocDrafts(h *Handler, ctx context.Context, uid string, _ WidgetInst
 			kind = info.Label
 		}
 		label, class := docStateLabel(d.OpenState)
+		if d.BaseReview {
+			label, class = "bitte prüfen", "badge-warn"
+		}
 		href := "/documents/" + d.ID
 		if newFrame && !document.IsLabel(document.Kind(d.Kind)) && h.designSees(r, d) {
 			href = designLink(d.Kind, d.ID)

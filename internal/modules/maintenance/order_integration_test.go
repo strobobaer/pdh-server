@@ -307,7 +307,8 @@ func TestNextTermForTask(t *testing.T) {
 	_, err = e.repo.ScheduleNext(e.ctx, ts[0].ID, e.userA, true)
 	e.must(err)
 	nt := e.repo.NextTermForTask(e.ctx, ts[0].ID, time.Now())
-	want := AddInterval(UnitMonth, 1, start)
+	// Der gerechnete Tag kann auf einen freien Tag fallen: dann liegt der Termin am Arbeitstag davor.
+	want := workdayDue(t, e.repo.db, AddInterval(UnitMonth, 1, start))
 	if nt == nil || !nt.Day.Equal(want) || nt.TaskID != "" || nt.OrderOn.IsZero() || nt.OrderOn.After(want) {
 		t.Errorf("nächster Termin: %+v, erwartet %v ohne Auftrag", nt, want)
 	}

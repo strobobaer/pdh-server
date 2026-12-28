@@ -27,6 +27,42 @@ im Kapitel „Versionen & Updates“ an.
 - Terminals, App-Geräte und KI-Zugänge zählen nur dann als „mit Zwei-Faktor“, wenn sie aus einer solchen Anmeldung neu gekoppelt wurden.
 - Der letzte Administrator mit Zwei-Faktor kann bei eingeschalteter Regel weder abschalten noch gesperrt, gelöscht oder herabgestuft werden.
 
+## [0.82.465] – 2026-12-28
+
+### Neu
+
+- Im neuen Designer sperrst du in einer Firmenvorlage Teile und einzelne Objekte für Ableitungen.
+- Ableitungen gestaltest du jetzt im neuen Designer; Gesperrtes ist blass dargestellt und nicht zu ändern.
+- „Ableiten“ und „Erneut prüfen“ gibt es im Menüband des Design-Arbeitsplatzes.
+- Seitengestaltungen (Kopf, Fuß, Ränder) wählst du je Seite, kopierst und entfernst sie oder übernimmst den Firmenkopf.
+
+### Geändert
+
+- Der Designer öffnet jede Vorlage der gestalteten Arten; der alte Editor ist dafür nicht mehr nötig.
+- Das Widget „Vorlagen in Arbeit“ zeigt auch Ableitungen mit „bitte prüfen“.
+
+### Sicherheit
+
+- Sperren der Firmenvorlage prüft das PDH beim Speichern auf dem Server; gesperrte Objekte bleiben dabei unverändert erhalten.
+
+## [0.82.464] – 2026-12-28
+
+### Neu
+
+- Abgleich mit domainctl: Eine Sperre aus domainctl lässt sich auf der Verwaltungsseite mit „Sperre aufheben“ auch ohne domainctl lösen; eine Kopie wird dabei wieder Kopie.
+- Abgleich mit domainctl: Bei geschützten Konten lässt sich die Verknüpfung auf der Verwaltungsseite lösen (nur Administratoren); beim Aufheben einer Sperre steht der Hinweis, dass domainctl wieder sperrt, solange das Konto in der Domäne gesperrt ist.
+- Das Widget „Abgleich mit domainctl“ nennt auch die Zahl der gesperrten Konten.
+
+### Behoben
+
+- Zeitplan am Projekt: Ziehst du einen Meilenstein auf einen freien Tag, wirkt die Antwort auf die Rückfrage jetzt; brichst du ab, springt er an seinen alten Platz zurück.
+- Ein von domainctl gesperrtes Konto lässt sich jetzt auch im PDH deaktivieren (Knopf „Dauerhaft sperren“ auf der Verwaltungsseite); bisher meldete das PDH „nicht gefunden“.
+
+### Sicherheit
+
+- Eine Deaktivierung im PDH hat Vorrang vor der Sperre aus domainctl (auch beim Einsatzende einer Zeitarbeitskraft): danach hebt weder domainctl noch „Sperre aufheben“ die Sperre auf.
+- „Sperre aufheben“ braucht die Rechte „Abgleich mit domainctl einrichten“ und „Benutzer verwalten“ für alle Abteilungen; geschützte Konten entsperrt nur ein Administrator, und jedes Aufheben steht mit der Person im Verlauf.
+
 ## [0.82.463] – 2026-12-27
 
 ### Neu

@@ -1,7 +1,8 @@
 # Schnittstelle zwischen domainctl und PDH
 
-Beschreibt den gebauten Stand: PDH 0.82.463 (28.12.2026) und domainctl auf dem Zweig `pdh-abgleich`.
-Ersetzt den Entwurf vom 27.12.2026. Pakete 1 bis 3 sind auf beiden Seiten gebaut, 4 und 5 noch nicht.
+Beschreibt den gebauten Stand: PDH 0.82.463 (28.12.2026) und domainctl auf dem Zweig `pdh-kopplung`.
+Ersetzt den Entwurf vom 27.12.2026. Pakete 1 bis 3 sind auf beiden Seiten gebaut. Die **Kopplung** und
+`/pdh/lebt` sind in domainctl fertig und fehlen im PDH noch. Danach kommen Paket 4 und 5.
 
 **Gilt nur für das PDH zu Hause.** Ab Werk ist die Schnittstelle aus.
 
@@ -15,7 +16,7 @@ Nextcloud, Spiegel und Wartung am echten PDH.
 - Regeln, Zuordnungen, Vorschau und Protokoll des Abgleichs liegen in domainctl. Das PDH prüft
   trotzdem jede Änderung selbst.
 - Eingeschaltet und der Schlüssel erzeugt wird im PDH unter **Verwaltung → domainctl**
-  (`/admin/domainctl`). Der Schlüssel beginnt mit `pdhd_` und wird einmal gezeigt. Ein neuer macht den
+  (`/admin/domainctl`). Der Schlüssel beginnt mit `pdhd_`. Beim Koppeln sieht ihn niemand, sonst wird er einmal gezeigt. Ein neuer macht den
   alten ungültig. Das PDH speichert nur seine Prüfsumme.
 
 ## Zugang
@@ -29,6 +30,131 @@ Nextcloud, Spiegel und Wartung am echten PDH.
   domainctl taugt hier deshalb nicht.
 - domainctl sendet kein `Forwarded`, `Via`, `X-Forwarded-For` oder `X-Real-IP`.
 - Loopback ohne Weiterleitungs-Kopfzeilen gilt als fremd.
+
+## Kopplung (im PDH noch zu bauen)
+
+Ersetzt das Abtippen des Schlüssels. Vorgaben der Person vom 28.12.2026:
+
+- Koppeln wird auf **beiden** Seiten aktiviert. Das Fenster ist je Seite **120 Sekunden** offen.
+- Eine aktive Kopplung lässt sich nur lösen und neu koppeln, wenn beide Seiten das innerhalb von
+  120 Sekunden bestätigen.
+- Ohne Lebenszeichen: nach **24 Stunden** Warnung und ein Ticket für die IT im PDH, nach **5 Tagen**
+  endet die Kopplung von selbst.
+- Nach einer Neuinstallation darf ein Administrator die Kopplung allein löschen.
+- Aktivieren, Lösen und Löschen gehen nur als **Administrator mit 2FA**.
+- Das Ende einer Kopplung macht nur Schlüssel und Geräteliste ungültig. Benutzer werden weder gelöscht
+  noch gesperrt, Verknüpfungen bleiben.
+
+### Zustände im PDH
+
+| Zustand | Knöpfe unter „Verwaltung → domainctl“ | `POST /kopplung` |
+|---|---|---|
+| nicht gekoppelt | „Koppeln aktivieren“ | 404 |
+| Fenster offen | Code und Restzeit, „Abbrechen“ | prüft den Beweis |
+| gekoppelt | „Kopplung lösen“, „Allein löschen“ (Bedingung unten) | 409 mit `feld: "kopplung"` |
+
+Gekoppelt gibt es weder „Koppeln aktivieren“ noch „Neuer Schlüssel“. Ein alter Schlüssel von Hand zählt
+nicht als gekoppelt. Beim ersten Koppeln wird er ungültig.
+
+**Code:** 16 Zeichen aus `ACDEFHJKMNPQRTUVWXY3479`, gezeigt als `ACDE-FHJK-MNPQ-RTUV`, aus dem sicheren
+Zufall des Systems. Gilt einmal, nur im Fenster, liegt nur im Arbeitsspeicher. Nach 5 falschen Beweisen
+schließt sich das Fenster.
+
+### Beweis
+
+Der Code geht nie über die Leitung. Beide Seiten zeigen nur, dass sie ihn kennen:
+
+```
+schluessel = "domainctl-pdh" + 0x00 + geheimnis
+frage      = HMAC-SHA256(schluessel, pfad + " anfrage" + 0x00 + hex(SHA256(anfrage)))
+antwort    = HMAC-SHA256(schluessel, pfad + " antwort" + 0x00 + hex(SHA256(anfrage)) + 0x00 + hex(SHA256(antwort)))
+```
+
+- `anfrage` und `antwort` sind die Bytes des Bodys, genau wie übertragen.
+- `pfad` ist `/kopplung` oder `/kopplung/zertifikat`, ohne `/api/directory/v1`.
+- `geheimnis` ist beim Koppeln der Code ohne Bindestriche in Großbuchstaben. Danach ist es
+  `hex(SHA256(Schlüssel))`, klein geschrieben, denn mehr hat das PDH nicht.
+- Beide Werte stehen als Hex, klein, in der Kopfzeile `Domainctl-Beweis`. Verglichen wird in konstanter
+  Zeit, bevor der Body gelesen wird. Kein `Authorization`.
+
+Probe zum Vergleichen, Code `ACDE-FHJK-MNPQ-RTUV`, Pfad `/kopplung`, Anfrage `{"a":1}`, Antwort `{"b":2}`:
+
+```
+frage   = 2cced33da3cb9c40e0d94fe64c3fc9e10af25ada8201b658f7f1f45a70bb469f
+antwort = b21387f26d9fcd17de0676a84fdbc492cc424999ea8414e48b5238576818af53
+```
+
+### POST /kopplung
+
+```json
+{"schnittstelle":1,"geraet":"dc1","abdruck":"<SHA-256 des Zertifikats, das domainctl sieht>",
+ "name":"192.168.1.20","port":443,"zufall":"…","bestaetigt":false}
+```
+
+Das PDH vergleicht `abdruck` mit seinem eigenen Zertifikat. Es steht hinter nginx, holt es sich also
+selbst: Verbindung zu `127.0.0.1:<port>` mit `name` als SNI (bei einer IP ohne SNI), Prüfung der Kette aus,
+SHA-256 über das ganze erste Zertifikat. Nie zu einem anderen Ziel als Loopback verbinden.
+
+| Fall | Antwort |
+|---|---|
+| Beweis stimmt, Zertifikat ist das eigene | 200 `{"schluessel":"pdhd_…"}`, gekoppelt, Fenster zu |
+| Beweis stimmt, eigenes Zertifikat nicht feststellbar | 200 `{"unklar":true}`, Fenster beginnt **einmal** neu |
+| wie oben, aber `bestaetigt: true` | 200 `{"schluessel":"pdhd_…"}`. Ein Mensch hat verglichen |
+| Zertifikat ist ein anderes | 409 `feld: "abdruck"`, auch bei `bestaetigt: true`. Jemand sitzt dazwischen |
+| schon gekoppelt | 409 `feld: "kopplung"` |
+| Beweis falsch | 403, zählt als Fehlversuch |
+| kein Fenster offen | 404 |
+| Spiegel oder Wartung | 503 |
+
+Jede 200 trägt den Beweis der Antwort. Das Einschalten der Schnittstelle gehört zum Koppeln dazu.
+
+### POST /kopplung/zertifikat
+
+Gleicher Aufbau, nur wenn gekoppelt, Geheimnis ist `hex(SHA256(Schlüssel))`. Nach einem neuen Zertifikat
+oder einer neuen Adresse fragt domainctl damit, ob es noch dasselbe PDH ist. Der Schlüssel geht dabei
+nicht hinaus. Antwort 200 `{}` oder `{"unklar":true}`, sonst 403, 404 und 409 wie oben.
+
+### PUT /geraete
+
+`{"schluessel":"dclb_…","geraete":[{"name":"dc1","adresse":"https://10.0.0.5:8080/pdh/lebt","abdruck":"…"}]}`
+
+Kommt direkt nach dem Koppeln und bei jeder Änderung, mit dem normalen `Bearer`-Schlüssel. Ersetzt die
+ganze Liste. Eine leere Liste heißt: nicht mehr prüfen. Antwort 200 oder 204. Der `dclb_`-Schlüssel gilt nur für
+`/pdh/lebt`, das PDH speichert ihn verschlüsselt. Nur private Adressen und genau diesen Pfad annehmen.
+
+### POST /kopplung/loesen
+
+`{"rest":118}` mit `Bearer`-Schlüssel. domainctl fragt ab der Bestätigung alle 2 Sekunden, höchstens
+120 Sekunden lang.
+
+- Hat im PDH in den letzten 120 Sekunden jemand „Kopplung lösen“ bestätigt: 200 `{"geloest":true}`.
+  Schlüssel und Geräteliste sind weg. Denselben Schlüssel beantwortet das PDH hier noch 10 Minuten lang mit
+  `{"geloest":true}`, falls die Antwort verloren ging. Für alles andere gilt er nicht mehr.
+- Sonst 202 `{"geloest":false}`. Das PDH zeigt „domainctl möchte die Kopplung lösen“ und `rest`.
+
+Das PDH löst nie, bevor domainctl gefragt hat. Läuft die Zeit ab, bleibt die Kopplung.
+
+### Lebenszeichen, 24 Stunden und 5 Tage
+
+Beide Seiten zählen für sich. domainctl fragt jede Minute `GET /stand`, auch wenn der Abgleich aus ist.
+Das PDH fragt jede Minute alle Geräte unter `/pdh/lebt`.
+
+- Als Lebenszeichen zählt jede richtige Antwort **eines** Geräts und jede gültige Anfrage von domainctl.
+- Gezählt wird nur Zeit, in der die eigene Seite lief und gefragt hat. War das PDH selbst eine Woche aus,
+  darf es danach nicht sofort trennen.
+- 24 Stunden: Warnung und **genau ein** Ticket für die IT. 5 Tage: Kopplung endet, Eintrag ins Ticket.
+- „Kopplung allein löschen“ geht nur, wenn in diesem Moment kein Gerät richtig antwortet: nicht
+  erreichbar, anderes Zertifikat, 401 oder 404. Sonst gilt: gemeinsam lösen.
+- Nach dem Ende einer Kopplung bekommt domainctl 401. Es fragt dann nur noch stündlich.
+
+### GET /pdh/lebt in domainctl
+
+`Authorization: Bearer dclb_…`, je Gerät einzeln. Das Zertifikat wird gegen den Fingerabdruck aus `PUT /geraete`
+geprüft, nicht gegen eine Stelle.
+
+- 200 `{"geraet":"dc1","hauptgeraet":true,"domaene":true,"anmeldung":false}`. `domaene`: Samba läuft.
+  `anmeldung` bleibt bis Paket 5 `false`.
+- 401 Schlüssel falsch, 404 nicht gekoppelt, 503 Zustand unbekannt.
 
 ## Antworten
 
@@ -139,28 +265,24 @@ Geht nur im PDH. Danach ist sie keine Kopie mehr, und die zugeordneten Rollen un
 - **Verknüpfung eines geschützten Kontos lösen:** Wird eine verknüpfte Person im PDH später geschützt,
   lehnt es auch `DELETE` ab. domainctl löst dann nur seine Seite. Im PDH fehlt noch ein Knopf dafür.
 
-## Paket 4: Warnung und Störung bei einem Ausfall (noch nicht gebaut)
+## Paket 4: Ausfall und Übernahme (im PDH noch zu bauen)
 
-Was das PDH von domainctl braucht:
+Adresse, Schlüssel und Fingerabdruck der Geräte kommen aus `PUT /geraete`, die Antwort steht oben.
 
-| Angabe | Stand |
-|---|---|
-| Adresse | fest: `GET https://<gerät>:8080/pdh/lebt`, auf jedem Gerät einzeln, IPv4 oder IPv6 |
-| Antwort | fest: 200 mit `{"geraet":"dc1","hauptgeraet":true,"anmeldung":true}` |
-| Zertifikat | fest: Jedes Gerät stellt sich selbst eines aus, keine gemeinsame Stelle. Das PDH merkt sich je Gerät den SHA-256-Fingerabdruck des ganzen Zertifikats, den ein Mensch bestätigt hat. Ändert er sich, zählt das als eigene Warnung, nicht als Ausfall |
-| Schlüssel | **offen.** Der Schlüssel `pdhd_…` geht nicht, denn das PDH hat von ihm nur die Prüfsumme. Vorschlag: domainctl erzeugt einen eigenen, der nur für `/pdh/lebt` gilt. Die Person trägt ihn im PDH ein |
-| Bedeutung von `anmeldung` | **offen**, hängt an Paket 5. Bis dahin `false` |
+- Nach 24 Stunden ohne Lebenszeichen kommen Warnung und genau ein Ticket. Es nennt, ob das Hauptgerät fehlt
+  oder beide. Das ersetzt die fünf Minuten aus dem Entwurf.
+- Fehlt nur das Hauptgerät und das zweite antwortet, zeigt das PDH das an, zählt es aber nicht als Stille.
+- Solange das Ticket offen ist, kommt kein zweites dazu, auch nicht vom Spiegel. Ist domainctl wieder da,
+  vermerkt das PDH Uhrzeit und Dauer. Geschlossen wird es von Hand.
+- Übernommen wird nur per Knopf, durch das lokale Notfall-Konto. Der Knopf ist da, sobald kein Gerät
+  antwortet, er wartet **nicht** auf die 24 Stunden. „Kennwort bei Ausfall des Anbieters öffnen“
+  (`sso_only.go`) bleibt dafür aus.
 
-Die Adresse gibt es in domainctl noch nicht, sie antwortet mit 404.
+## Nachtrag PDH (28.12.2026): Zeiten einstellbar
 
-Regeln aus dem Entwurf, unverändert:
-
-- Das PDH fragt jede Minute alle eingetragenen Geräte. Nach fünf Minuten ohne Antwort: Warnung und
-  **genau eine** Störung. Sie nennt, ob das Hauptgerät fehlt oder beide.
-- Solange sie offen ist, kommt keine zweite dazu, auch nicht vom Spiegel. Ist domainctl wieder da,
-  vermerkt das PDH Uhrzeit und Dauer. Geschlossen wird sie von Hand.
-- Übernommen wird nur per Knopf, durch das lokale Notfall-Konto. „Kennwort bei Ausfall des Anbieters
-  öffnen“ (`sso_only.go`) bleibt dafür aus.
+Vorgabe des Anwenders: **Warnzeit** und **Zeit bis zum Ticket** sind im PDH getrennt einstellbar (Verwaltung → domainctl).
+Vorgabe je 24 Stunden. Festlegung Claude: je 5 Minuten bis 4 Tage, das Ticket nie vor der Warnung. Das Ende der
+Kopplung nach 5 Tagen bleibt fest, weil beide Seiten dafür gleich zählen müssen. domainctl zählt für sich weiter.
 
 ## Paket 5: Anmeldung und Reservepasswort (noch nicht gebaut)
 

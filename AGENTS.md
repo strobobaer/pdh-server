@@ -376,11 +376,11 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Stand der Umgebungen
 
-- **`main`:** 0.82.463 (domainctl-Schnittstelle; davor Designer-Umzug Paket 2; davor Startseite Betriebsmittel; davor Designer-Umzug Paket 1; davor Lageplan-Auswahl; davor Betriebsmittel Teil 1, Hinweis während eines Updates; davor Vorlagen und Firmenkopf direkt im neuen Designer bearbeiten; davor Designer Seitenbedingung/Gruppierung, BM-Bestellung mit Min/Max und Übersicht; davor Fälligkeiten Paket 2, KI „Einrichten“ b und c; davor Rückfrage-Umbau, Verbund-Update-Fix, Protokollierung 3, Projektmodus C; davor KI-Zugang „Einrichten“ Teil a, Ansichtsrechte-Folge, Designer D2-Rest, Löschsperre Wartungsaufträge; davor Fälligkeiten an Arbeitstagen Teil 1; davor Serverauslastung Stufe 2; davor Ansichtsrechte mit Abteilungsebene; davor Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
+- **`main`:** 0.82.465 (Designer-Umzug Paket 3; davor Sperre aus domainctl aufheben, Verknüpfung lösen; davor domainctl-Schnittstelle; davor Designer-Umzug Paket 2; davor Startseite Betriebsmittel; davor Designer-Umzug Paket 1; davor Lageplan-Auswahl; davor Betriebsmittel Teil 1, Hinweis während eines Updates; davor Vorlagen und Firmenkopf direkt im neuen Designer bearbeiten; davor Designer Seitenbedingung/Gruppierung, BM-Bestellung mit Min/Max und Übersicht; davor Fälligkeiten Paket 2, KI „Einrichten“ b und c; davor Rückfrage-Umbau, Verbund-Update-Fix, Protokollierung 3, Projektmodus C; davor KI-Zugang „Einrichten“ Teil a, Ansichtsrechte-Folge, Designer D2-Rest, Löschsperre Wartungsaufträge; davor Fälligkeiten an Arbeitstagen Teil 1; davor Serverauslastung Stufe 2; davor Ansichtsrechte mit Abteilungsebene; davor Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
 - **`pipi`** (10.10.0.3, noch Testbetrieb, produktiv etwa ab 10.01.2027): 0.82.461 (27.12.2026). Adresse ist **`https://pipi.online`**
   (Tunnelziel `http://localhost:8090`). Der PDH-Port muss **8090** bleiben: mit 443 aus den Server-Einstellungen startete das PDH am 27.12.
   nicht (nginx belegt den Port); seither steht `PDH_SERVER_PORT=8090` in `/etc/pdh/pdh.env` (hat Vorrang vor der Oberfläche).
-- **Testverbund** (`pdh`, `pdh-server`, Zeuge): 0.82.463 (27.12.2026), Automatik an.
+- **Testverbund** (`pdh`, `pdh-server`, Zeuge): 0.82.465 (28.12.2026), Automatik an; Nextcloud 35.0.4, Kernel 7.0.0-56.
 - **10.10.0.202:** durch `pipi` abgelöst, als Rückweg gestoppt; ändert nur der Anwender.
 - Browserabnahme der Pakete ab 0.82.302 vom Anwender bestätigt (25.12.2026).
 
@@ -488,7 +488,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     gesperrte Vorlagen, Prüfen/Freigeben …), zieht um; danach werden die alten Editoren nicht mehr benötigt. Dazu je Vorlagenart
     mindestens eine Vorlage in Hoch- und Querformat, im neuen Designer. **Als Nächstes dran** (Anwender 27.12.: vor Betriebsmittel Teil 2/3). Entwurf bestätigt 27.12.
     (`2026-12-27-designer-umzug-design.md`, fünf Pakete). Paket 1 (Fehler und kleine Lücken,
-    `plans/2026-12-27-designer-umzug-paket1.md`) mit 0.82.460 gebaut; offen Browserprüfung. Paket 2 (`plans/2026-12-27-designer-umzug-paket2.md`: Anlegen, Prüfen, Freigeben im Designer) mit 0.82.462 gebaut; offen Browserprüfung.
+    `plans/2026-12-27-designer-umzug-paket1.md`) mit 0.82.460 gebaut; offen Browserprüfung. Paket 2 (`plans/2026-12-27-designer-umzug-paket2.md`: Anlegen, Prüfen, Freigeben im Designer) mit 0.82.462, Paket 3 (Sperren, Ableitungen, Seitengestaltungen) mit 0.82.465 gebaut; offen Browserprüfung. Paket 4 im Bau (28.12.). Paket 3 (Sperren, Ableitungen, Seitengestaltungen; `design_keep.go`) mit 0.82.465 gebaut; offen Browserprüfung. Dauerregel: Die Fläche schickt Unverändertes wörtlich zurück (`keepOriginals`, `designKeep`).
 
 20. **Lageplan-Auswahl** (Entwurf `2026-12-27-lageplan-design.md`, bestätigt 27.12.): Stufe 1 mit 0.82.459 gebaut
     (Migration 532, `siteplan_*.go`, `pdh-siteplan*.js`); offen Browserprüfung (Zeichnen, Touch, kompakte Auswahl, Widget).
@@ -497,8 +497,11 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 21. **Schnittstelle zu domainctl** (Entwurf `2026-12-27-domainctl-schnittstelle-design.md`, vom Anwender übergeben und samt zwei
     Ergänzungen bestätigt 27.12.2026): Zustand „Kopie“, Verknüpfung und Schlüssel, `/api/directory/v1`; später Ausfallwarnung
     und Reservepasswort. Nur fürs PDH zu Hause, Vorgabe aus. Paket 1–3 mit 0.82.463 gebaut (parallel zum Designer, Migration 533); offen Browserprüfung und Probe mit domainctl, danach Paket 4–5.
-    **Eingereiht (Anwender 27.12.):** kleines Paket Knopf „Sperre aufheben“ für Administratoren auf der Verwaltungsseite, damit
-    eine Sperre aus domainctl auch ohne domainctl gelöst werden kann (heute hebt sie nur domainctl auf).
+    Knopf „Sperre aufheben“ auf der Verwaltungsseite (Sperre aus domainctl ohne domainctl lösen) mit 0.82.464 gebaut; offen
+    Browserprüfung. Dauerregel: Wer im PDH ein Konto deaktiviert, leert `directory_lock` (Vorrang vor domainctl). Ebenfalls dort
+    „Verknüpfung lösen“ für geschützte Konten.
+    **Auftrag (Anwender 28.12.):** domainctl-Issue 28: Kopplung samt Paket 4 als 0.82.467, Bau nach 0.82.464 und 0.82.466 auf `main`;
+    danach als eigener Commit `gofmt -w .` (die Prüfung auf GitHub bricht daran ab), erst wenn kein anderer Zweig offen ist.
 
 22. **Zwei-Faktor-Anmeldung** (Entwurf `2026-12-28-zwei-faktor-design.md`, „gleich bauen“ 28.12.): TOTP (Microsoft Authenticator),
     mindestens ein Administrator Pflicht, ohne 2FA nur Rechte der Stammabteilung (Schalter ab Werk aus), SSO 24 h. Mit 0.82.466
@@ -506,6 +509,14 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     handelnden Person selbst aus Token oder Datenbank nimmt, führt sie durch `limitRole`/`limitUser`; Vergleiche mit
     `users.RoleAdmin` für das Konto (nicht den Handelnden) über `Role.Base()`; neue Anmelde- oder Kopplungswege legen
     fest, ob sie als „mit zweitem Faktor“ zählen (`tfaFull`/`tfaLimit`).
+    **Danach gleich (bestätigt 28.12.):** Passkeys mit Face ID auf iOS (auch Fingerabdruck, Windows Hello): einrichten nach
+    Anmeldung mit Code, zählt als zweiter Faktor, Abfrage bei fälliger Neuanmeldung.
+
+23. **Werkzeugarchiv/Sägenarchiv** (Wunsch 28.12., noch ohne Entwurf, **eigener Bereich**): Sägebänder, Sägeblätter, Forstnerbohrer, Fräser, Zerspaner je Hersteller; Einsatzort (Anlagenauswahl), Einsatzbeginn und -ende,
+    Laufzeit, Schärfintervalle, letzter Wechsel mit Datum und Benutzer, außerplanmäßiger Wechsel mit Grund, Ausmusterung mit Grund, Datum, Benutzer;
+    Schärfen intern (mit Zeit, zugewiesen wie Vorgänge) oder extern (Versanddatum, Grund beim externen Ausmustern); Assistent wie bei Vorgängen;
+    Auswertungen zu Laufzeit, Laufleistung, Schärfungen. **Eingereiht** (Anwender 28.12.). Antworten: Laufleistung in allen Einheiten möglich (je Art wählbar), Wert von der Anlage oder von Hand;
+    Zerspaner in mehreren Ausführungen (Kopf, Messer, Satz) zur Auswahl; Einzelstücke mit Nummer **und** Kleinteile als Menge; an fällige Wechsel erinnern **und** auswerten.
 
 ### Wartet auf den Anwender
 

@@ -1384,7 +1384,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 <section class="hb-ch" id="dokumente" data-title="Formulare &amp; Dokumente" data-pages="documents formfill">
   <h2><i class="ti ti-forms"></i> Formulare &amp; Dokumente</h2>
   <p>Ein <b>Dokument</b> ist eine Vorlage für Ausdrucke und PDF, zum Beispiel das Wartungsprotokoll. Jedes Dokument hat eine Nummer (FB-0001) und <b>Revisionen</b>. Eine Revision ist zuerst <b>Entwurf</b>, dann <b>In Prüfung</b>, dann <b>Freigegeben</b>. Eine freigegebene Revision lässt sich nie mehr ändern; für Änderungen legst du eine neue Revision an. Die alte heißt dann <b>Ersetzt</b> und bleibt nachlesbar.</p>
-  <p><b>Auf der Startseite:</b> Das Widget <b>Vorlagen in Arbeit</b> zeigt offene Entwürfe, die du gestalten darfst, und Vorlagen in Prüfung, die du freigeben darfst (Folien und Etiketten haben eigene Designer und fehlen dort).</p>
+  <p><b>Auf der Startseite:</b> Das Widget <b>Vorlagen in Arbeit</b> zeigt offene Entwürfe, die du gestalten darfst, und Vorlagen in Prüfung, die du freigeben darfst, und Ableitungen mit „bitte prüfen“ (Folien und Etiketten haben eigene Designer und fehlen dort).</p>
   <p><b>Wo:</b> Verwaltung › <b>Formulare</b>. Die Protokollarten (Wartungs- und Zeitprotokoll) sind als mitgelieferte Firmendokumente schon da; ihr Aussehen bleibt unverändert.</p>
   <p>Für beide liegt ein Entwurf „Revision 2“ bereit: Er setzt einen <b>Dokumentenkopf</b> mit Nummer, Revision, Gültig ab und Freigabe über das Protokoll. Mit <b>Vorschau</b> neben der Revision siehst du das PDF mit Beispieldaten, bevor du freigibst.</p>
   {{template "hb-fig-dokkopf"}}
@@ -1520,7 +1520,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Drücke <b>Bearbeiten</b>. Ist die Vorlage freigegeben, legt das PDH dabei selbst eine neue Revision an und öffnet sie. Du gestaltest nur <b>Kopf</b> und <b>Fuß</b>: Logo, Texte, Felder, Linien, Kästen, Seitenzahl und Datum. Das Feld <b>Titel im Kopf</b> setzt die Überschrift des jeweiligen Ausdrucks ein. Speichern braucht das Recht <b>Firmenkopf gestalten</b>.</li>
       <li>Mit <b>Zur Prüfung</b> einreichen und mit <b>Freigeben</b> freigeben (Recht <b>Formulare freigeben</b>; siehe <b>Anlegen, prüfen, freigeben</b>). Erst die <b>freigegebene</b> Fassung wird gedruckt.</li>
     </ol>
-    <p><b>Je Dokument wählen:</b> Beim Gestalten stehen rechts (beim Schichtplan in der Karte „Kopf und Fuß“) die Felder <b>Kopf</b> und <b>Fuß</b>: <b>Firmenkopf</b> (Vorgabe, hier nicht änderbar), <b>eigener</b> oder <b>ohne</b>. Ein früher gestalteter eigener Kopf bleibt gespeichert und gilt wieder, sobald du <b>eigener</b> wählst. Die Wahl wirkt wie jede Änderung an der Vorlage erst nach der Freigabe. Im bisherigen Editor (mehrere Master, gesperrte Vorlagen, Ableitungen) stehen dieselben Felder oben in der Leiste; sperrt die Firmenvorlage die Master, gilt ihre Wahl.</p>
+    <p><b>Je Dokument wählen:</b> Beim Gestalten stehen rechts (beim Schichtplan in der Karte „Kopf und Fuß“) die Felder <b>Kopf</b> und <b>Fuß</b>: <b>Firmenkopf</b> (Vorgabe, hier nicht änderbar), <b>eigener</b> oder <b>ohne</b>. Ein früher gestalteter eigener Kopf bleibt gespeichert und gilt wieder, sobald du <b>eigener</b> wählst. Die Wahl wirkt wie jede Änderung an der Vorlage erst nach der Freigabe. Im bisherigen Editor stehen dieselben Felder oben in der Leiste; sperrt die Firmenvorlage „Kopf, Fuß und Ränder“, gilt ihre Wahl.</p>
     <p><b>Was sich nie ändert:</b> freigegebene Protokolle und abgegebene Formulare. Ihr PDF liegt fertig im PDH. Entwürfe und Scheine werden beim Öffnen neu erzeugt und tragen den aktuellen Firmenkopf.</p>
     <p>Die Startseiten-Kachel <b>Dokumente mit eigenem Kopf oder Fuß</b> zeigt, welche Vorlagen vom Firmenkopf abweichen.</p>
   </div>
@@ -1540,12 +1540,34 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li>Navigation › <b>Design</b>. Du siehst nur Dokumente, die du sehen darfst.</li>
       <li>Im Baum das Dokument anklicken. In der Mitte erscheint seine Übersicht mit den Eigenschaften; geändert wird dabei noch nichts. Wählst du nur eine Dokumentart, steht in der Mitte die Liste ihrer Dokumente.</li>
-      <li><i class="ti ti-edit"></i> <b>Bearbeiten</b> (Stift im Menüband; im klassischen Rahmen <b>Im Designer öffnen</b>) gestaltet das Dokument auf der Zeichenfläche; der Baum bleibt links stehen. <b>Speichern</b> liegt im Menüband in der Gruppe <b>Datei</b>, <b>Abbrechen</b> führt zurück zur Übersicht. Ohne das Recht zum Gestalten gibt es keinen Stift. Dokumente, die der Designer nicht verlustfrei kennt (Ableitung der Firmenvorlage, Seiten mit verschiedenen Mastern, eine Firmenvorlage mit gesperrten Teilen, auf der Ableitungen aufbauen), öffnest du mit <b>Im alten Editor öffnen</b>. Mehrere Master gehen, solange alle Seiten denselben nutzen; die übrigen bleiben unberührt.</li>
+      <li><i class="ti ti-edit"></i> <b>Bearbeiten</b> (Stift im Menüband; im klassischen Rahmen <b>Im Designer öffnen</b>) gestaltet das Dokument auf der Zeichenfläche; der Baum bleibt links stehen. <b>Speichern</b> liegt im Menüband in der Gruppe <b>Datei</b>, <b>Abbrechen</b> führt zurück zur Übersicht. Ohne das Recht zum Gestalten gibt es keinen Stift. Der Designer öffnet jede Vorlage, auch Ableitungen, Vorlagen mit Sperren und mit mehreren Seitengestaltungen.</li>
+    </ol></div>
+  <div class="hb-howto" id="hb-sperren"><b><i class="ti ti-lock"></i> Firmenvorlage sperren</b>
+    <ol class="hb-steps">
+      <li><b>Design</b> › Protokoll, Schein oder Ausfüllformular der <b>Firma</b> wählen › <b>Bearbeiten</b>.</li>
+      <li>Ohne Auswahl stehen rechts unter <b>Für Ableitungen sperren</b> die Teile: Format, Ausgaben, Dokumentenkopf, Kopf/Fuß/Ränder und Seitenaufbau. Setze die Haken.</li>
+      <li>Ein einzelnes Objekt im Inhalt sperrst du: Objekt wählen, rechts <b>In Ableitungen gesperrt</b>. Kopf und Fuß sperrst du nur als Ganzes.</li>
+      <li><b>Speichern</b>, prüfen und freigeben. Die Sperre gilt ab der Freigabe.</li>
+    </ol></div>
+  <div class="hb-howto" id="hb-ableiten"><b><i class="ti ti-git-fork"></i> Eigene Fassung ableiten</b>
+    <ol class="hb-steps">
+      <li><b>Design</b> › freigegebene Firmenvorlage anklicken › <b>Ableiten</b> im Menüband. Name und Geltungsbereich (Abteilung oder persönlich) wählen. Du brauchst <b>Formulare erstellen</b>.</li>
+      <li>Die Ableitung mit <b>Bearbeiten</b> gestalten. Oben steht, was gesperrt ist. Gesperrte Objekte sind sichtbar, aber blass und nicht zu ändern. Sie behalten ihre Seitennummer: Seiten davor lassen sich weder kopieren noch entfernen. Den Bezug eines Formulars bestimmt die Firmenvorlage.</li>
+      <li>Brauchst du eine Ausnahme, beantragst du sie auf der Seite des Dokuments (Link im Hinweis). Dort wird sie auch genehmigt.</li>
+      <li>Ändert sich die Firmenvorlage, während du gestaltest, meldet das Speichern das; lade die Seite neu. Steht „bitte prüfen“ an der Ableitung, gilt bis dahin die Firmenvorlage: anpassen, speichern, freigeben oder <b>Erneut prüfen</b> drücken.</li>
+    </ol></div>
+  <div class="hb-howto" id="hb-gestaltungen"><b><i class="ti ti-layout-navbar"></i> Mehrere Seitengestaltungen</b>
+    <p>Eine Seitengestaltung besteht aus Kopf, Fuß und Rändern. Jede Seite nutzt eine.</p>
+    <ol class="hb-steps">
+      <li>Seite oben wählen, rechts unter <b>Seitengestaltung</b> die Gestaltung dieser Seite einstellen.</li>
+      <li><b>Gestaltung kopieren</b> legt eine neue für die Seite an; <b>Gestaltung entfernen</b> gibt den Seiten die erste.</li>
+      <li><b>Firmenkopf übernehmen</b> ersetzt Kopf, Fuß und Ränder durch die mitgelieferte Firmengestaltung.</li>
+      <li><b>Kopf</b> und <b>Fuß</b> oben bearbeiten die Gestaltung der zuletzt gewählten Seite. <b>Speichern</b>.</li>
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-arrow-right"></i> Alte Vorlagen übernehmen</b>
     <ol class="hb-steps">
       <li><b>Design</b> öffnen und im Menüband unter <b>Verwaltung</b> die Taste <b>Alte Vorlagen übernehmen</b> drücken. Die Karte erscheint in der Mitte. Sie ist für alle da, die <b>Design: gestalten und speichern</b> überall haben. Je Dokumentart steht dort, wie viele Vorlagen schon im neuen Format sind, wie viele noch <b>zu übernehmen</b> sind und wie viele <b>im alten Weg bleiben</b>.</li>
-      <li>Unter <b>Vorschau</b> klappst du die Namen der Vorlagen auf, die übernommen würden. Unter <b>bleiben im alten Weg</b> steht je Vorlage der Grund, zum Beispiel „Ableitung der Firmenvorlage“, „Seiten mit verschiedenen Mastern“, „gesperrte Teile mit Ableitungen“ oder „Revision in Prüfung“. Diese Vorlagen fasst das PDH nicht an. Eine Ableitung bleibt im alten Weg, weil der Designer die gesperrten Teile der Firmenvorlage nicht kennt. Eine Firmenvorlage mit gesperrten Teilen, auf der noch keine Ableitung aufbaut, wird übernommen (die Sperren bleiben). Ein Schichtplan oder eine Mail ohne Angaben bekommt die mitgelieferten Angaben im Entwurf ergänzt; gedruckt und versendet wird wie bisher. Ein Dokument ohne Revision hat nichts zu übernehmen und hält die Übernahme nicht auf.</li>
+      <li>Unter <b>Vorschau</b> klappst du die Namen der Vorlagen auf, die übernommen würden. Unter <b>bleiben im alten Weg</b> steht je Vorlage der Grund, zum Beispiel „Revision in Prüfung“. Diese Vorlagen fasst das PDH nicht an. Eine Ableitung gilt als übernommen: Ihr Aufbau kommt aus der Firmenvorlage, umzurechnen ist nichts. Gesperrte Objekte einer Firmenvorlage bleiben beim Übernehmen wörtlich erhalten. Ein Schichtplan oder eine Mail ohne Angaben bekommt die mitgelieferten Angaben im Entwurf ergänzt; gedruckt und versendet wird wie bisher. Ein Dokument ohne Revision hat nichts zu übernehmen und hält die Übernahme nicht auf.</li>
       <li><b>Übernehmen</b> in der Zeile einer Art oder <b>Alle übernehmen</b> rechnet jede Vorlage um und prüft: Öffnen und Speichern darf nichts außer den Kennungen der Objekte ändern, und die Prüfung der Freigabe muss dasselbe melden. Besteht eine Vorlage das nicht, bleibt sie unberührt und steht mit dem Grund in der Liste.</li>
       <li><b>Trotzdem umwandeln:</b> Scheitert nur diese Gleichheitsprüfung, steht bei der Vorlage ein Aufklapptext <b>Trotzdem umwandeln (Vorschau)</b>. Er listet Zeile für Zeile, was sich ändern würde (zum Beispiel „Seite 1, Objekt 3 · hidden: true → –“). Passt dir das, setzt du den Haken „Ich habe die Unterschiede gesehen …“ und drückst <b>Trotzdem umwandeln</b>. Ohne Haken geschieht nichts, und <b>Alle übernehmen</b> wandelt solche Vorlagen nie um. Auch dann entsteht nur ein Entwurf (Vermerk „mit bestätigten Abweichungen“); die freigegebene Revision bleibt unverändert. Das Umwandeln braucht dasselbe Recht wie <b>Übernehmen</b>.</li>
       <li>Eine freigegebene Vorlage überschreibt das PDH nie: Es legt eine neue Revision als <b>Entwurf</b> mit dem Vermerk „Übernahme ins neue Format“ an. Diesen Entwurf prüfst und gibst du wie gewohnt frei; bis dahin gilt die bisherige Revision. Ein schon offener Entwurf wird an Ort und Stelle ergänzt. Der Vermerk steht im Verlauf des Dokuments. Alte Etikettenvorlagen und Folien ohne Dokument legt dieselbe Karte als Dokumente an.</li>
@@ -1593,7 +1615,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Die <b>Schlüsselkennung</b> eines Feldes, das schon in einer freigegebenen Revision steht, lässt sich nicht mehr ändern; eine Kopie bekommt eine neue Kennung.</li>
       <li><b>Speichern</b> (oder Strg+S) legt den Stand im Entwurf ab, ab der zweiten Revision mit einem <b>Änderungsvermerk</b>. Hat zwischendurch jemand anderes gespeichert, lehnt das PDH ab und du lädst neu. Unter der Fläche zeigt die <b>Prüfung</b>, was vor dem Einreichen noch offen ist (zum Beispiel eine fehlende Beschriftung oder eine Auswahl ohne Werte); ein Klick springt zum Objekt. Eingereicht und freigegeben wird wie bisher auf der Seite des Dokuments.</li>
     </ol>
-    <p>Die Reihenfolge der Eingabefelder beim Ausfüllen folgt ihrer Lage auf der Fläche: von oben nach unten, bei gleicher Höhe von links nach rechts. Hast du Felder verschoben, ordnet das Speichern sie danach; ein <b>Sichtbar, wenn</b> muss auf ein Feld weiter oben zeigen. Ausfüllseite, Antworten, Abgabe, PDF, Ablage und Versand ändern sich dadurch nicht. Formulare, die von einer Firmenvorlage abgeleitet sind oder mehrere Master haben, bearbeitest du weiter im <b>Alten Editor</b>. Zum Gestalten brauchst du das Recht <b>Formulare erstellen</b> und <b>Design: gestalten und speichern</b>; wer das erste schon hatte, hat das zweite bekommen. Macht die Zeichenfläche Probleme, schaltest du unter <b>Formulare › Einstellungen</b> „Ausfüllformulare im alten Editor gestalten (Rückfall)“ ein.</p></div>
+    <p>Die Reihenfolge der Eingabefelder beim Ausfüllen folgt ihrer Lage auf der Fläche: von oben nach unten, bei gleicher Höhe von links nach rechts. Hast du Felder verschoben, ordnet das Speichern sie danach; ein <b>Sichtbar, wenn</b> muss auf ein Feld weiter oben zeigen. Ausfüllseite, Antworten, Abgabe, PDF, Ablage und Versand ändern sich dadurch nicht. Ableitungen und Formulare mit mehreren Seitengestaltungen gestaltest du ebenso hier. Zum Gestalten brauchst du das Recht <b>Formulare erstellen</b> und <b>Design: gestalten und speichern</b>; wer das erste schon hatte, hat das zweite bekommen. Macht die Zeichenfläche Probleme, schaltest du unter <b>Formulare › Einstellungen</b> „Ausfüllformulare im alten Editor gestalten (Rückfall)“ ein.</p></div>
   <div class="hb-howto"><b><i class="ti ti-file-text"></i> So gestaltest du ein Protokoll oder einen Schein</b>
     <ol class="hb-steps">
       <li><b>Formulare</b> › Entwurf des Protokolls oder Scheins (Wartungsprotokoll, Zeitprotokoll, Ausgabe-/Übergabeschein, Arbeitsschein, Prüfprotokoll) › <b>Bearbeiten</b>, oder <b>Design</b> › Dokument wählen › <b>Bearbeiten</b>. Die Zeichenfläche zeigt eine Seite maßstäblich in mm (A4 hoch). Gestalten kannst du nur einen <b>Entwurf</b>; gibt es keinen, legst du auf der Seite des Dokuments eine neue Revision an. Ein neu angelegtes Protokoll oder ein neuer Schein beginnt mit der mitgelieferten Gestaltung.</li>
@@ -1602,7 +1624,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Das PDF setzt Tabellen und Texte in der Reihenfolge der Vorlage untereinander; wächst ein Objekt, rücken die darunter nach und der Seitenwechsel kommt von selbst. Die Fläche zeigt die Vorlage so, wie du sie anlegst; gestrichelte Linien zeigen die Seitenhöhe. Nach dem Verschieben ordnet das Speichern die Objekte nach ihrer Lage.</li>
       <li><b>Speichern</b> (oder Strg+S) legt den Stand im Entwurf ab, ab der zweiten Revision mit einem <b>Änderungsvermerk</b>. Unter der Fläche zeigt die <b>Prüfung</b>, was vor dem Einreichen noch offen ist. Freigabe, Archiv und Versand laufen unverändert über die Seite des Dokuments; die <b>Vorschau</b> öffnet das PDF des gespeicherten Entwurfs.</li>
     </ol>
-    <p>Eine <b>Ableitung</b> der Firmenvorlage, eine Firmenvorlage mit gesperrten Teilen und ein Dokument mit mehreren Mastern bearbeitest du weiter im <b>Alten Editor</b>. Zum Gestalten brauchst du das Recht <b>Formulare erstellen</b> und <b>Design: gestalten und speichern</b>; wer das erste schon hatte, hat das zweite bekommen. Macht die Zeichenfläche Probleme, schaltest du unter <b>Formulare › Einstellungen</b> „Protokolle, Scheine, Schichtplan und Mails im alten Editor gestalten (Rückfall)“ ein.</p></div>
+    <p>Ableitungen, gesperrte Firmenvorlagen und Dokumente mit mehreren Seitengestaltungen gestaltest du ebenso hier. Zum Gestalten brauchst du das Recht <b>Formulare erstellen</b> und <b>Design: gestalten und speichern</b>; wer das erste schon hatte, hat das zweite bekommen. Macht die Zeichenfläche Probleme, schaltest du unter <b>Formulare › Einstellungen</b> „Protokolle, Scheine, Schichtplan und Mails im alten Editor gestalten (Rückfall)“ ein.</p></div>
   <div class="hb-howto"><b><i class="ti ti-calendar-stats"></i> So gestaltest du den Schichtplan</b>
     <ol class="hb-steps">
       <li><b>Design</b> › Schichtplan › Entwurf › <b>Bearbeiten</b>. Rechts stehen die Einstellungen, links die <b>Skizze</b> der Seite mit den Blöcken des PDF in ihrer Reihenfolge.</li>
@@ -4541,6 +4563,19 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Auf derselben Seite unter <b>Kopien</b> bei der Person <b>Freischalten</b> wählen (Recht „Benutzer verwalten“).</li>
       <li><b>Rolle</b> wählen. Ist noch kein Nextcloud-Konto eingetragen: das bestehende eintragen oder ein neues anlegen lassen.</li>
       <li>Danach beim Benutzer ein <b>Passwort</b> setzen oder eine Karte anmelden.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-lock-open"></i> So hebst du eine Sperre ohne domainctl auf</b>
+    <ol class="hb-steps">
+      <li>Auf derselben Seite unter <b>Von domainctl gesperrt</b> bei der Person <b>Sperre aufheben</b> wählen (Rechte „Abgleich mit domainctl einrichten“ und „Benutzer verwalten“, für alle Abteilungen; deine Rolle muss dafür ausreichen).</li>
+      <li>Rückfrage bestätigen. Das Konto ist wieder <b>aktiv</b> – war es eine Kopie, wird es wieder <b>Kopie</b>.</li>
+    </ol>
+    <p>Beendete Anmeldungen, Schlüssel und App-Geräte kommen nicht zurück; ein VPN-Zugang muss im PDH wieder eingeschaltet werden. Ist das Konto inzwischen geschützt, kann das nur ein <b>Administrator</b>. Ist der Grund in der Domäne noch da, kann domainctl beim nächsten Abgleich erneut sperren.</p>
+    <p><b>Soll die Person gesperrt bleiben:</b> <b>Dauerhaft sperren</b> wählen (Recht „Benutzer verwalten“). Eine Deaktivierung im PDH hat immer Vorrang: Danach hebt domainctl die Sperre nicht mehr auf, und eine frühere Kopie wird nicht wieder Kopie.</p></div>
+  <div class="hb-howto"><b><i class="ti ti-unlink"></i> So löst du die Verknüpfung eines geschützten Kontos</b>
+    <p>Wird eine verknüpfte Person später geschützt, darf domainctl ihre Verknüpfung nicht mehr lösen.</p>
+    <ol class="hb-steps">
+      <li>Auf derselben Seite unter <b>Geschützt und verknüpft</b> bei der Person <b>Verknüpfung lösen</b> wählen (nur <b>Administratoren</b>).</li>
+      <li>Rückfrage bestätigen. Das Konto selbst bleibt unverändert; im Verlauf der Person steht, wer gelöst hat.</li>
     </ol></div>
   <h3>Was domainctl nie darf</h3>
   <ul>

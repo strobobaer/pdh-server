@@ -330,9 +330,16 @@ type ExpiredUser struct {
 // ExpireDue sperrt alle aktiven Zeitarbeitskräfte, deren Einsatzende vor heute (Ortstag) liegt, und liefert
 // sie zurück. Mehrfacher Aufruf ist unschädlich.
 func (r *Repository) ExpireDue(ctx context.Context) ([]ExpiredUser, error) {
-	rows, err := r.db.Query(ctx, `UPDATE users SET active = false, updated_at = NOW()
-		WHERE is_external AND active AND valid_until IS NOT NULL AND valid_until < $1::date
-		RETURNING id::text, username, btrim(first_name || ' ' || last_name), agency_name, valid_until`, today())
+	// Ein Schritt: Wer schon aus domainctl gesperrt ist, bleibt nach dem Einsatzende auf Dauer gesperrt (wie beim
+	// Deaktivieren), auch wenn die Sperre gerade erst ankommt. Zurück kommen nur die bisher aktiven.
+	rows, err := r.db.Query(ctx, `WITH due AS (
+			SELECT id, active FROM users WHERE is_external AND (active OR directory_lock <> '')
+				AND valid_until IS NOT NULL AND valid_until < $1::date FOR UPDATE),
+		done AS (
+			UPDATE users u SET active = false, directory_lock = '', directory_nc_release = false, updated_at = NOW()
+			FROM due WHERE u.id = due.id
+			RETURNING u.id, u.username, u.first_name, u.last_name, u.agency_name, u.valid_until, due.active AS was_active)
+		SELECT id::text, username, btrim(first_name || ' ' || last_name), agency_name, valid_until FROM done WHERE was_active`, today())
 	if err != nil {
 		return nil, err
 	}
@@ -408,8 +415,10 @@ var ErrRoleChanged = errors.New("der benutzer wurde inzwischen geändert – bit
 // Deactivate schaltet das Konto ab, wenn es noch die Rolle hat, mit der die Aufrufstelle den Rang
 // geprüft hat.
 func (r *Repository) Deactivate(ctx context.Context, id string, role Role) error {
+	// Die Deaktivierung im PDH hat Vorrang: eine Sperre aus domainctl (directory_lock) wird zur Sperre des PDH,
+	// die weder die Schnittstelle noch „Sperre aufheben“ löst – auch bei einer früheren Kopie.
 	tag, err := r.db.Exec(ctx,
-		`UPDATE users SET active=false, updated_at=NOW() WHERE id=$1 AND role=$2`, id, string(role))
+		`UPDATE users SET active=false, directory_lock='', directory_nc_release=false, directory_copy=false, updated_at=NOW() WHERE id=$1 AND role=$2`, id, string(role))
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrRoleChanged
 	}

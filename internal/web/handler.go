@@ -1891,6 +1891,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/domainctl", h.DirectoryAdminSave)
 	r.Get("/users/{id}/freischalten", h.DirectoryActivatePage)
 	r.Post("/users/{id}/freischalten", h.DirectoryActivateWeb)
+	r.Post("/users/{id}/sperre-aufheben", h.DirectoryUnlockWeb)
+	r.Post("/users/{id}/domainctl-verknuepfung-loesen", h.DirectoryUnlinkWeb)
 	r.Get("/abteilung/freigeben", h.AdminHomeUnlock) // Kennwort für fremde Abteilung (admin_home.go)
 	r.Post("/abteilung/freigeben", h.AdminHomeUnlock)
 	r.Get("/admin/direktlinks", h.DirectLinksPage)                          // Direktlinks fuer Geraete-Seiten (direktlinks.go)
@@ -5400,10 +5402,7 @@ func (h *Handler) UserDeactivateWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := chi.URLParam(r, "id")
-	target, err := h.userByID(r.Context(), id)
-	if target != nil {
-		target.Role = target.Role.Base() // Ziel, nicht handelnde Person
-	}
+	target, locked, err := h.deactivateTarget(r.Context(), id)
 	if err != nil {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
@@ -5426,6 +5425,9 @@ func (h *Handler) UserDeactivateWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.apiAcc.forget(id)
+	if locked {
+		h.directoryKeptHistory(r.Context(), id, getUser(r).ID)
+	}
 	w.Header().Set("Content-Type", "text/html")
 	fmt.Fprintf(w, `<tr id="user-row-%s" style="opacity:.5">
 		<td colspan="5" style="color:var(--muted);font-size:12px;padding:12px">Benutzer deaktiviert</td>

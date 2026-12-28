@@ -29,7 +29,7 @@
   var COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
   var ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
   var TYPE_RE = /^[a-z][a-z0-9._-]{0,30}$/;
-  var KNOWN = { type: 1, id: 1, name: 1, x: 1, y: 1, w: 1, h: 1, rot: 1, z: 1, locked: 1, hidden: 1, group: 1, style: 1 };
+  var KNOWN = { type: 1, id: 1, name: 1, x: 1, y: 1, w: 1, h: 1, rot: 1, z: 1, locked: 1, fixed: 1, hidden: 1, group: 1, style: 1 };
   var ALIGNS = { left: 1, center: 1, right: 1, justify: 1 };
   var VALIGNS = { top: 1, middle: 1, bottom: 1 };
   var FITS = { contain: 1, cover: 1, fill: 1 };
@@ -373,6 +373,7 @@
     o.h = round(clamp(numOr('h', d.h != null ? d.h : cx.profile.h * 0.1), cx.minSize, 100000));
     o.rot = normRot(numOr('rot', 0));
     o.locked = r.locked === true;
+    if (r.fixed === true) { o.fixed = true; o.locked = true; } // von der Firmenvorlage gesperrt: hier nie lösbar
     o.hidden = r.hidden === true;
     if (validId(r.group)) o.group = r.group;
     o.style = normStyle(r.style, cx, prev ? prev.style : null);
@@ -845,7 +846,7 @@
       var n = 0;
       (ids || m.selection).forEach(function (id) {
         var o = find(id);
-        if (!o) return;
+        if (!o || o.fixed) return;
         var keys = Object.keys(patch);
         // Gesperrte Objekte: nur Name, gesperrt, ausgeblendet ändern
         if (o.locked && keys.some(function (k) { return k !== 'locked' && k !== 'hidden' && k !== 'name'; })) return;
@@ -950,6 +951,7 @@
         o.id = uid(used, 'o');
         o.x = round(o.x + offset); o.y = round(o.y + offset);
         o.locked = false;
+        delete o.fixed; delete o.lock; // eine Kopie ist nie gesperrt
         if (o.group) { gmap[o.group] = gmap[o.group] || uid(used, 'g'); o.group = gmap[o.group]; }
         out.push(o);
       });
@@ -991,7 +993,7 @@
     }
     function toggleFlag(flag) {
       if (!guard()) return 0;
-      var list = selected();
+      var list = selected().filter(function (o) { return !o.fixed; });
       if (!list.length) return 0;
       var val = !list.every(function (o) { return o[flag]; });
       list.forEach(function (o) { o[flag] = val; });
@@ -1190,6 +1192,7 @@
       e.setAttribute('aria-setsize', String(model.body().length));
       if (sel) e.classList.add('pdh-d-selected');
       if (o.locked) e.classList.add('pdh-d-locked');
+      if (o.fixed) e.classList.add('pdh-d-fixed');
       e.tabIndex = -1;
     }
     function updateRoving() {

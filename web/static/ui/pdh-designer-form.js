@@ -65,7 +65,7 @@
   // Objekt für den Server: nichts, was der Server nicht kennt (Name, Drehung, ausgeblendet, Gruppe bleiben auf der Fläche).
   function toWire(o) {
     var w = copy(o);
-    delete w.name; delete w.rot; delete w.hidden; delete w.group;
+    delete w.name; delete w.rot; delete w.hidden; delete w.group; delete w.fixed;
     if (!w.locked) delete w.locked;
     return w;
   }
@@ -79,6 +79,84 @@
     return out;
   }
   function columnsText(cols) { return (cols || []).map(function (c) { return [c.key, c.title, c.w, c.align || ''].join('|'); }).join('\n'); }
+
+  // Unveränderte Objekte gehen wörtlich zurück: Die Fläche rundet und ergänzt Angaben, der Server sähe sonst eine Änderung –
+  // an einem gesperrten Objekt ein Fehler, in einer Ableitung eine ungewollte Abweichung. before: die geladenen Objekte,
+  // loaded: die Fläche direkt nach dem Laden, now: die Fläche jetzt.
+  function plain(o) { var c = copy(o); delete c.z; return JSON.stringify(c); }
+  function keepOriginals(before, loaded, now) {
+    var src = {}, was = {};
+    (before || []).forEach(function (o) { if (o.id) src[o.id] = o; });
+    (loaded || []).forEach(function (o) { was[o.id] = plain(o); });
+    return (now || []).map(function (o) { return src[o.id] && was[o.id] === plain(o) ? copy(src[o.id]) : copy(o); });
+  }
+  // Reihenfolge der Ebenen, wie der Kern sie beim Laden herstellt (sortByZ): nach z, ohne z zählt der Platz in der Liste.
+  function layerOrder(list) {
+    return list.map(function (o, i) { return { o: o, i: i, z: typeof o.z === 'number' ? o.z : i }; })
+      .sort(function (a, b) { return a.z - b.z || a.i - b.i; }).map(function (e) { return e.o; });
+  }
+  // Ebenen festhalten: list geht in dieser Reihenfolge an den Server, want (dieselben Objekte) ist die Reihenfolge der Ebenen auf
+  // der Fläche. Passt sie nach dem Laden nicht, bekommen möglichst wenige Objekte ein neues z; gesperrte nur, wenn es anders
+  // nicht geht, von der Firmenvorlage gesperrte (fixed) nie. z = 0 speichert der Server nicht, deshalb kommt es nicht vor.
+  function withLayers(list, want, fixed) {
+    function pos(o) { return list.indexOf(o); }
+    function zOf(o) { return typeof o.z === 'number' && o.z !== 0 ? o.z : pos(o); }
+    function run(dir, free) {
+      var z = new Map(), n = 0, prev = null, seq = dir > 0 ? want : want.slice().reverse();
+      seq.forEach(function (o, k) {
+        var cur = { z: zOf(o), i: pos(o) };
+        if (free(o)) {
+          var lo = prev && dir * (cur.z - prev.z || cur.i - prev.i) < 0, hi = null;
+          for (var j = k + 1; j < seq.length && !hi; j++) if (!free(seq[j])) hi = { z: zOf(seq[j]), i: pos(seq[j]) };
+          // Zu tief: hinter den Vorgänger. Zu hoch: vor das nächste feste Objekt, das selbst stehen bleibt.
+          var next = lo ? prev : (hi && dir * (cur.z - hi.z || cur.i - hi.i) > 0 ? hi : null);
+          if (next) {
+            var step = lo ? dir : -dir;
+            cur.z = next.z + (step * (cur.i - next.i) > 0 ? 0 : step);
+            if (cur.z === 0) cur.z = step;
+            z.set(o, cur.z); n++;
+          }
+        }
+        prev = cur;
+      });
+      var out = list.map(function (o) { if (!z.has(o)) return o; var c = copy(o); c.z = z.get(o); return c; });
+      var back = layerOrder(out.map(function (o) { var c = Object.assign({}, o, { at: o }); if (!c.z) delete c.z; return c; }));
+      return { n: n, out: out, ok: back.every(function (c, i) { return c.at === out[pos(want[i])]; }) };
+    }
+    function isFixed(o) { return !!(o.fixed || (o.id && own(fixed || {}, o.id))); }
+    var best = null;
+    [function (o) { return !isFixed(o) && !o.lock; }, function (o) { return !isFixed(o); }].forEach(function (free) {
+      if (best && best.ok) return;
+      [run(1, free), run(-1, free)].forEach(function (r) { if (!best || (r.ok && (!best.ok || r.n < best.n))) best = r; });
+    });
+    return best.out;
+  }
+  // Die Reihenfolge, die der Server beim Ordnen nach der Lage herstellt (reflowByPosition: Zeilen von 2 mm, links vor rechts).
+  function sortLikeServer(list) {
+    return list.map(function (o, i) { return { o: o, i: i }; }).sort(function (a, b) {
+      var ra = Math.floor(a.o.y / 2), rb = Math.floor(b.o.y / 2);
+      return ra !== rb ? ra - rb : (a.o.x !== b.o.x ? a.o.x - b.o.x : a.i - b.i);
+    }).map(function (e) { return e.o; });
+  }
+  // Woher eine Kopie der Gestaltung src Hintergrund und Schrift hat: von der letzten gespeicherten in der Kette. src selbst kann noch
+  // ungespeichert sein und vor dem Speichern wieder entfernt werden.
+  function copySource(src) { return src.from || src.key; }
+  // Stehen ab Seite i Objekte der Firmenvorlage? Sie gehören zu ihrer Seitennummer; davor darf keine Seite dazukommen oder wegfallen.
+  function pinnedFrom(pages, i, fixed) {
+    return pages.slice(i).some(function (p) { return p.some(function (o) { return !!(o.lock || o.fixed || (o.id && own(fixed || {}, o.id))); }); });
+  }
+  // Kopie der Liste für die Fläche; was die Firmenvorlage sperrt (ids), ist dort fest.
+  function markFixed(list, ids) {
+    return (list || []).map(function (o) { var c = copy(o); if (o.id && own(ids || {}, o.id)) { c.fixed = true; c.locked = true; } return c; });
+  }
+  // Freier Name für eine neue Seitengestaltung.
+  function newMasterKey(masters) {
+    var used = {};
+    (masters || []).forEach(function (m) { used[m.key] = true; });
+    var i = (masters || []).length + 1;
+    while (used['master-' + i]) i++;
+    return 'master-' + i;
+  }
 
   // Der Wiederholbereich, in dem das Objekt ganz liegt (wie protocol.RepeatOf), sonst null.
   var REPEAT_KIDS = ['text', 'field', 'kpi', 'image', 'line', 'box'];
@@ -96,12 +174,13 @@
 
   // Seite i samt Inhalt kopieren; die Kopie steht dahinter. Sie bekommt keine Objektkennungen und je Eingabeobjekt eine neue
   // Schlüsselkennung (taken: schon belegte), Bedingungen innerhalb der Seite folgen den neuen Kennungen.
-  function copyPage(state, i, taken) {
+  function copyPage(state, i, taken, unlock) {
     var used = {}, renamed = {};
     Object.keys(taken || {}).forEach(function (k) { used[k] = true; });
     var page = copy(state.pages[i]);
     page.forEach(function (o) {
       delete o.id;
+      if (unlock) { delete o.lock; delete o.locked; delete o.fixed; } // Ableitung: die Kopie ist ein eigenes, freies Objekt
       if (!o.input) return;
       var key = newKey(o.type, used);
       used[key] = true;
@@ -152,7 +231,7 @@
     if (dirty || saving) return { msg: 'Bitte zuerst speichern.' };
     return { url: '/documents/' + encodeURIComponent(doc) + '/revisions/' + encodeURIComponent(rev) + '/submit?back=design' };
   }
-  var pure = { submitStep: submitStep, copyPage: copyPage, extraTools: extraTools, condProps: condProps, dropWhen: dropWhen, groupPatch: groupPatch, leftAligned: leftAligned, docTypes: docTypes, repeatOwner: repeatOwner, allPagesAfterAdd: allPagesAfterAdd, PT: PT, newKey: newKey, newInput: newInput, inputHeight: inputHeight, bottomOf: bottomOf, extFor: extFor,
+  var pure = { layerOrder: layerOrder, withLayers: withLayers, sortLikeServer: sortLikeServer, copySource: copySource, pinnedFrom: pinnedFrom, keepOriginals: keepOriginals, markFixed: markFixed, newMasterKey: newMasterKey, submitStep: submitStep, copyPage: copyPage, extraTools: extraTools, condProps: condProps, dropWhen: dropWhen, groupPatch: groupPatch, leftAligned: leftAligned, docTypes: docTypes, repeatOwner: repeatOwner, allPagesAfterAdd: allPagesAfterAdd, PT: PT, newKey: newKey, newInput: newInput, inputHeight: inputHeight, bottomOf: bottomOf, extFor: extFor,
     geomChanged: geomChanged, toWire: toWire, parseColumns: parseColumns, columnsText: columnsText, IN_TYPES: IN_TYPES, KEY_RE: KEY_RE };
   G.PDHFormDesigner = pure;
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
@@ -328,6 +407,30 @@
   var fmt = B.format;
   var S = { allPages: !!B.allPages, pages: copy(B.pages), header: copy(B.header), footer: copy(B.footer), refs: copy(B.refs), docHeader: B.docHeader || '', margin: B.margin, headerH: B.headerH, footerH: B.footerH, ext: [] };
   S.when = S.pages.map(function (p, i) { return (B.pageWhen || [])[i] || ''; });
+  // Seitengestaltungen: S.masters hält alle, S.pm die Zuordnung je Seite; S.header … S.footerH sind die Gestaltung S.cur.
+  S.masters = copy(B.masters && B.masters.length ? B.masters : [{ key: 'standard', margin: B.margin, headerH: B.headerH, footerH: B.footerH, header: B.header, footer: B.footer }]);
+  S.pm = S.pages.map(function (p, i) { return (B.pageMaster || [])[i] || S.masters[0].key; });
+  S.cur = '';
+  function masterOf(key) { var m = S.masters[0]; S.masters.forEach(function (x) { if (x.key === key) m = x; }); return m; }
+  function syncMaster() {
+    if (!S.cur) return;
+    var m = masterOf(S.cur);
+    m.margin = S.margin; m.headerH = S.headerH; m.footerH = S.footerH; m.header = S.header; m.footer = S.footer;
+  }
+  function loadMaster(key) {
+    var m = masterOf(key);
+    S.cur = m.key; S.margin = m.margin; S.headerH = m.headerH; S.footerH = m.footerH; S.header = m.header; S.footer = m.footer;
+  }
+  function useMaster(key) { if (key !== S.cur) { syncMaster(); loadMaster(key); } }
+  loadMaster(S.pm[0]);
+  // Ableitung einer Firmenvorlage (D) und Sperren, die die Firmenvorlage setzt.
+  var D = B.derived || null;
+  var FIXED = {};
+  ((D && D.fixed) || []).forEach(function (id) { FIXED[id] = true; });
+  if (B.lockTokens) S.locks = B.lockTokens.filter(function (t) { return t.on; }).map(function (t) { return t.key; });
+  // frozen: Kopf und Fuß sind von der Firmenvorlage gesperrt.
+  function frozen() { return !!(D && D.masters) && view.part !== 'body'; }
+  var loadedFrom = [], loadedAs = [];
   var view = { part: B.isLetterhead ? 'header' : 'body', page: 0 };
   // Firmenweiter Kopf und Fuß: LH ist der freigegebene Stand (nur zum Ansehen). Je Teil 'company', 'own' oder 'none'.
   var LH = B.letterhead || null;
@@ -373,9 +476,9 @@
   }
 
   function stash() {
-    if (!api || fixed()) return;
-    var body = api.serialize().pages[0].body;
-    setViewList(body.map(function (o) { var c = copy(o); return c; }));
+    if (!api || fixed() || frozen()) return;
+    var l = keepOriginals(loadedFrom, loadedAs, api.serialize().pages[0].body);
+    setViewList(withLayers(l, l, FIXED));
   }
   function wireList(list) { return list.map(toWire); }
   // Alle Eingabeobjekte des Formulars; die Seite in der Ansicht aus der Fläche (der Stand in S ist erst nach stash() aktuell).
@@ -402,8 +505,10 @@
       render(); outline(); tabs();
       return;
     }
-    var kdoc = { schema: 1, page: { w: cs.w, h: cs.h, unit: 'mm' }, pages: [{ id: 'p1', bg: '#ffffff', body: copy(viewList()) }] };
-    api = K.create(canvas, { doc: kdoc, page: { w: cs.w, h: cs.h, unit: 'mm' }, types: kernTypes(), rotate: false, snap: true, step: 0.5, minSize: 0 });
+    loadedFrom = viewList();
+    var kdoc = { schema: 1, page: { w: cs.w, h: cs.h, unit: 'mm' }, pages: [{ id: 'p1', bg: '#ffffff', body: markFixed(loadedFrom, FIXED) }] };
+    api = K.create(canvas, { doc: kdoc, page: { w: cs.w, h: cs.h, unit: 'mm' }, types: kernTypes(), rotate: false, snap: true, step: 0.5, minSize: 0, readOnly: frozen() });
+    loadedAs = api.serialize().pages[0].body;
     if (view.part === 'body') {
       for (var k = 1; k < (S.ext[view.page] || 1); k++) { try { api.addGuide('y', r2(bodyH() * k)); } catch (e) { /* Hilfslinie nur Anzeige */ } }
     }
@@ -417,7 +522,7 @@
   // ---------- Seiten, Kopf, Fuß ----------
 
   var tabsEl = document.getElementById('df-tabs');
-  function show(part, page) { stash(); view.part = part; view.page = clamp(page || 0, 0, S.pages.length - 1); build(); }
+  function show(part, page) { stash(); view.part = part; view.page = clamp(page || 0, 0, S.pages.length - 1); useMaster(S.pm[view.page]); build(); }
   function tabs() {
     tabsEl.textContent = '';
     if (!B.isLetterhead) pageTabs();
@@ -433,8 +538,9 @@
       if (view.part === 'body' && view.page === i) { b.classList.add('df-on'); b.setAttribute('aria-current', 'page'); }
       tabsEl.appendChild(b);
     });
+    if (D && D.pages) { tabsEl.appendChild(el('span', 'df-sep')); return; } // Seitenaufbau von der Firmenvorlage gesperrt
     var addPage = btn(T('Seite hinzufügen'), 'ti-plus', function () {
-      stash(); if (B.pageChoice) S.allPages = allPagesAfterAdd(S.pages.length, S.allPages); S.pages.push([]); S.when.push(''); setDirty(true); view.part = 'body'; view.page = S.pages.length - 1; build();
+      stash(); if (B.pageChoice) S.allPages = allPagesAfterAdd(S.pages.length, S.allPages); S.pages.push([]); S.when.push(''); S.pm.push(S.cur); setDirty(true); view.part = 'body'; view.page = S.pages.length - 1; build();
     });
     addPage.disabled = S.pages.length >= MAX_PAGES;
     tabsEl.appendChild(addPage);
@@ -443,11 +549,15 @@
       stash();
       var taken = takenKeys();
       Object.keys(released).forEach(function (k) { taken[k] = true; }); // freigegebene Kennungen bleiben am Original
-      var next = copyPage({ pages: S.pages, ext: S.ext, when: S.when }, view.page, taken);
+      var next = copyPage({ pages: S.pages, ext: S.ext, when: S.when }, view.page, taken, !!D);
+      S.pm.splice(view.page + 1, 0, S.pm[view.page]);
       if (B.pageChoice) S.allPages = allPagesAfterAdd(S.pages.length, S.allPages);
       S.pages = next.pages; S.ext = next.ext; S.when = next.when; view.page += 1; setDirty(true); build();
     });
-    dupPage.disabled = view.part !== 'body' || S.pages.length >= MAX_PAGES;
+    // Ableitung: gesperrte Objekte bleiben auf ihrer Seitennummer
+    var pinCopy = !!D && view.part === 'body' && pinnedFrom(S.pages, view.page + 1, FIXED), pinDrop = !!D && view.part === 'body' && pinnedFrom(S.pages, view.page, FIXED);
+    dupPage.disabled = view.part !== 'body' || S.pages.length >= MAX_PAGES || pinCopy;
+    if (pinCopy) dupPage.title = T('Auf einer der folgenden Seiten stehen von der Firmenvorlage gesperrte Objekte; ihre Seitennummer bleibt.');
     tabsEl.appendChild(dupPage);
     var rm = btn(T('Seite entfernen'), 'ti-trash', function () {
       if (S.pages.length < 2) { say(T('Die letzte Seite bleibt.'), true); return; }
@@ -458,7 +568,8 @@
       var drop = function () {
         var i = S.pages.indexOf(page);
         if (i < 0 || S.pages.length < 2) return;
-        S.pages.splice(i, 1); S.ext.splice(i, 1); S.when = dropWhen(S.when, i); view.page = Math.max(0, i - 1); setDirty(true); build();
+        S.pages.splice(i, 1); S.ext.splice(i, 1); S.pm.splice(i, 1); S.when = dropWhen(S.when, i); view.page = Math.max(0, i - 1);
+        useMaster(S.pm[view.page]); setDirty(true); build();
       };
       if (!n) { drop(); return; }
       // Rückfrage im PDH-Fenster; ohne das Fenster (Logiktests) fragt der Browser
@@ -466,6 +577,8 @@
       (G.pdhConfirm ? G.pdhConfirm(q) : Promise.resolve(G.confirm(q))).then(function (ok) { if (ok) drop(); });
     });
     tabsEl.appendChild(rm);
+    rm.disabled = pinDrop;
+    if (pinDrop) rm.title = T('Auf dieser oder einer der folgenden Seiten stehen von der Firmenvorlage gesperrte Objekte; sie bleibt.');
     tabsEl.appendChild(el('span', 'df-sep'));
   }
 
@@ -474,6 +587,7 @@
   var tools = document.getElementById('df-tools');
   function place(type, p) {
     if (fixed()) { say(T('Kopf und Fuß der Firma lassen sich hier nicht ändern. Wähle rechts „eigener“, um selbst zu gestalten.'), true); return null; }
+    if (frozen()) { say(T('Kopf und Fuß sind von der Firmenvorlage gesperrt.'), true); return null; }
     if (!api) { say(T('Hier gibt es keine Fläche.'), true); return null; }
     var cs = canvasSize(), cur = api.serialize().pages[0].body, y = cur.length ? bottomOf(cur) + 3 : 0;
     var base = leftAligned(p || {});
@@ -501,7 +615,7 @@
   }
   function toolButtons() {
     tools.textContent = '';
-    if (fixed()) return;
+    if (fixed() || frozen()) return;
     if (DOC) { docToolButtons(); return; }
     if (view.part === 'body') {
       (B.palette || []).forEach(function (p) { tools.appendChild(btn(p.label, p.icon, function () { addInput(p.type); }, T('Eingabefeld einfügen'))); });
@@ -624,34 +738,99 @@
     panel.appendChild(el('h3', 'df-h', T('Seite')));
     panel.appendChild(el('p', 'df-hint', DOC ? T('Wähle ein Objekt auf der Fläche, um es zu bearbeiten. Tabellen und Texte rücken im PDF nach, wenn sie wachsen.') : T('Wähle ein Objekt auf der Fläche, um es zu bearbeiten. Eingabefelder fügst du über den Werkzeugen ein.')));
     if (LH) [['headMode', 'Kopf'], ['footMode', 'Fuß']].forEach(function (f) {
-      panel.appendChild(row(T(f[1]), sel([['company', T('Firmenkopf')], ['own', T('eigener')], ['none', T('ohne')]], S[f[0]], function (v) {
+      panel.appendChild(row(T(f[1]), off(D && D.masters, sel([['company', T('Firmenkopf')], ['own', T('eigener')], ['none', T('ohne')]], S[f[0]], function (v) {
         stash(); S[f[0]] = v; setDirty(true); build();
-      })));
+      }))));
     });
     if (LH && fixed() && modeOf(view.part) === 'company') panel.appendChild(el('p', 'df-hint', T('Das ist der freigegebene Firmenkopf. Er wird im Design unter „Firmenweiter Kopf und Fuß“ geändert.')));
     [['margin', 'Rand (mm)', 0, 50], ['headerH', 'Höhe des Kopfs (mm)', 0, 80], ['footerH', 'Höhe des Fußes (mm)', 0, 80]].forEach(function (f) {
       if ((f[0] === 'headerH' && modeOf('header') !== 'own') || (f[0] === 'footerH' && modeOf('footer') !== 'own')) return;
-      panel.appendChild(row(T(f[1]), inp('number', S[f[0]], function (v) {
+      panel.appendChild(row(T(f[1]), off(D && D.masters, inp('number', S[f[0]], function (v) {
         var n = clamp(Number(v), f[2], f[3]);
         if (!isFinite(n)) return;
         stash(); S[f[0]] = r2(n); setDirty(true); build();
-      }, { min: f[2], max: f[3], step: '0.5' })));
+      }, { min: f[2], max: f[3], step: '0.5' }))));
     });
     if (DOC && B.pageChoice && S.pages.length > 1) {
-      panel.appendChild(row(T('Alle Seiten drucken'), inp('checkbox', S.allPages, function (v) { S.allPages = !!v; setDirty(true); })));
+      panel.appendChild(row(T('Alle Seiten drucken'), off(D && D.pages, inp('checkbox', S.allPages, function (v) { S.allPages = !!v; setDirty(true); }))));
       panel.appendChild(el('p', 'df-hint', T('Ohne Haken druckt nur die erste Seite.')));
     }
     if (DOC && B.pageChoice && view.part === 'body' && view.page > 0) {
-      panel.appendChild(row(T('Seite nur, wenn Inhalt da ist'), sel(whenOptions(), S.when[view.page] || '', function (v) { S.when[view.page] = v; setDirty(true); })));
+      panel.appendChild(row(T('Seite nur, wenn Inhalt da ist'), off(D && D.pages, sel(whenOptions(), S.when[view.page] || '', function (v) { S.when[view.page] = v; setDirty(true); }))));
       panel.appendChild(el('p', 'df-hint', T('Ist das gewählte Feld oder die Tabelle leer, wird diese Seite nicht gedruckt.')));
     }
     if ((B.docHeaders || []).length) {
-      panel.appendChild(row(T('Dokumentenkopf'), sel(B.docHeaders.map(function (m) { return [m.key, m.label]; }), S.docHeader || 'off', function (v) { S.docHeader = v; setDirty(true); })));
+      panel.appendChild(row(T('Dokumentenkopf'), off(D && D.header, sel(B.docHeaders.map(function (m) { return [m.key, m.label]; }), S.docHeader || 'off', function (v) { S.docHeader = v; setDirty(true); }))));
     }
+    masterProps();
+    lockProps();
+    if (D && (B.refKinds || []).length) { panel.appendChild(el('p', 'df-hint', T('Der Bezug des Formulars kommt von der Firmenvorlage.'))); return; }
     if ((B.refKinds || []).length) panel.appendChild(el('h3', 'df-h', T('Bezug des Formulars')));
     (B.refKinds || []).forEach(function (rk) {
       panel.appendChild(row(rk.label, sel((B.refModes || []).map(function (m) { return [m.key, m.label]; }), S.refs[rk.key] || 'none', function (v) { S.refs[rk.key] = v; setDirty(true); })));
     });
+  }
+  function off(disabled, input) { if (disabled) input.disabled = true; return input; }
+  // Seitengestaltung: je Seite wählen, kopieren, entfernen, den mitgelieferten Firmenkopf übernehmen.
+  function masterProps() {
+    if (B.isLetterhead) return;
+    var locked = !!(D && (D.masters || D.pages));
+    if (locked && S.masters.length < 2) return;
+    panel.appendChild(el('h3', 'df-h', T('Seitengestaltung')));
+    panel.appendChild(row(T('Gestaltung dieser Seite'), off(locked, sel(S.masters.map(function (m) { return [m.key, m.key]; }), S.cur, function (v) {
+      stash(); S.pm[view.page] = v; useMaster(v); setDirty(true); build();
+    }))));
+    panel.appendChild(el('p', 'df-hint', T('Kopf, Fuß und Ränder gehören zur Gestaltung und gelten für alle Seiten, die sie nutzen.')));
+    if (locked) return;
+    var box = el('div', 'df-btns');
+    box.appendChild(btn(T('Gestaltung kopieren'), 'ti-copy', function () {
+      stash(); syncMaster();
+      var src = masterOf(S.cur), m = copy(src);
+      m.key = newMasterKey(S.masters); m.from = copySource(src);
+      m.header.concat(m.footer).forEach(function (o) { delete o.id; if (D) { delete o.lock; } });
+      S.masters.push(m); S.pm[view.page] = m.key; loadMaster(m.key); setDirty(true); build();
+    }));
+    var rm = btn(T('Gestaltung entfernen'), 'ti-trash', function () {
+      var key = S.cur;
+      var drop = function () {
+        if (S.masters.length < 2) return;
+        stash(); syncMaster();
+        S.masters = S.masters.filter(function (m) { return m.key !== key; });
+        S.pm = S.pm.map(function (k) { return k === key ? S.masters[0].key : k; });
+        loadMaster(S.pm[view.page]); setDirty(true); build();
+      };
+      var q = T('Gestaltung „{n}“ entfernen? Seiten, die sie nutzen, bekommen die erste.').replace('{n}', key);
+      (G.pdhConfirm ? G.pdhConfirm(q) : Promise.resolve(false)).then(function (ok) { if (ok) drop(); });
+    });
+    rm.disabled = S.masters.length < 2;
+    box.appendChild(rm);
+    if (B.firmenkopf) box.appendChild(btn(T('Firmenkopf übernehmen'), 'ti-building', function () {
+      var drop = function () {
+        stash();
+        var f = copy(B.firmenkopf);
+        f.header.concat(f.footer).forEach(function (o) { delete o.id; });
+        S.margin = f.margin; S.headerH = f.headerH; S.footerH = f.footerH; S.header = f.header; S.footer = f.footer;
+        syncMaster();
+        if (LH) { S.headMode = 'company'; S.footMode = 'company'; }
+        setDirty(true); build();
+      };
+      var q = T('Kopf, Fuß und Ränder dieser Gestaltung durch den Firmenkopf ersetzen?');
+      (G.pdhConfirm ? G.pdhConfirm(q) : Promise.resolve(false)).then(function (ok) { if (ok) drop(); });
+    }));
+    panel.appendChild(box);
+  }
+  // Firmenvorlage: Teile, die Ableitungen nicht ändern dürfen.
+  function lockProps() {
+    if (!B.lockTokens) return;
+    panel.appendChild(el('h3', 'df-h', T('Für Ableitungen sperren')));
+    B.lockTokens.forEach(function (t) {
+      panel.appendChild(row(t.label, inp('checkbox', S.locks.indexOf(t.key) >= 0, function (v) {
+        S.locks = S.locks.filter(function (k) { return k !== t.key; });
+        if (v) S.locks.push(t.key);
+        setDirty(true);
+      })));
+    });
+    panel.appendChild(el('p', 'df-hint', T('Einzelne Objekte im Inhalt sperrst du, wenn du sie auf der Fläche wählst.')));
   }
   function inputProps(o) {
     var t = o.type, i = o.input || {}, lock = !!released[i.key];
@@ -798,6 +977,10 @@
     if (!o) { pageProps(); return; }
     panel.textContent = '';
     panel.appendChild(el('h3', 'df-h', typeLabel(o.type)));
+    if (o.fixed || frozen()) { panel.appendChild(el('p', 'df-hint', T('Von der Firmenvorlage gesperrt: sichtbar, aber nicht zu ändern.'))); return; }
+    if (B.lockObjects && view.part === 'body') {
+      panel.appendChild(row(T('In Ableitungen gesperrt'), inp('checkbox', o.lock, function (v) { patch(o, { lock: v ? true : false }); })));
+    }
     var prob = problemsFor(o.id);
     if (prob.length) { var ul = el('ul', 'df-hints'); prob.forEach(function (p) { ul.appendChild(el('li', null, p.text)); }); panel.appendChild(ul); }
     [['x', T('Links (mm)')], ['y', T('Oben (mm)')], ['w', T('Breite (mm)')], ['h', T('Höhe (mm)')]].forEach(function (p) {
@@ -867,14 +1050,18 @@
   var savePromise = null, pdiBar = null;
   function save() {
     if (saving) return;
-    stash();
+    stash(); syncMaster();
     var needNote = B.needNote && !noteIn.value.trim();
     if (needNote) { say(T('Bitte einen Änderungsvermerk eintragen.'), true); noteIn.focus(); return; }
+    var reflow = S.pages.some(function (p) { return geomChanged(orig, p); });
+    if (reflow) S.pages.forEach(function (p) { withLayers(sortLikeServer(p), layerOrder(p), FIXED).forEach(function (o, i) { p[i] = o; }); });
     var body = {
       head_mode: LH ? (S.headMode === 'company' ? '' : S.headMode) : undefined, foot_mode: LH ? (S.footMode === 'company' ? '' : S.footMode) : undefined,
       all_pages: DOC && B.pageChoice ? S.allPages : undefined,
-      edited: edited, note: noteIn.value, reflow: S.pages.some(function (p) { return geomChanged(orig, p); }), margin: S.margin, header_h: S.headerH, footer_h: S.footerH, refs: DOC ? undefined : S.refs, doc_header: (B.docHeaders || []).length ? S.docHeader : undefined,
-      pages: S.pages.map(function (p, i) { return { body: wireList(p), when: DOC && B.pageChoice ? S.when[i] || '' : undefined }; }), header: wireList(S.header), footer: wireList(S.footer)
+      edited: edited, note: noteIn.value, reflow: reflow, margin: S.margin, header_h: S.headerH, footer_h: S.footerH, refs: DOC ? undefined : S.refs, doc_header: (B.docHeaders || []).length ? S.docHeader : undefined,
+      pages: S.pages.map(function (p, i) { return { body: wireList(p), when: DOC && B.pageChoice ? S.when[i] || '' : undefined, master: S.pm[i] }; }), header: wireList(S.header), footer: wireList(S.footer),
+      masters: S.masters.map(function (m) { return { key: m.key, from: m.from, margin: m.margin, header_h: m.headerH, footer_h: m.footerH, header: wireList(m.header), footer: wireList(m.footer) }; }),
+      locks: B.lockTokens ? S.locks : undefined, base_rev: D ? B.baseRev : undefined
     };
     saving = true; saveBtn.disabled = true; say(T('Speichert …'));
     var sent = changes; // was danach noch geändert wird, ist nicht gespeichert
@@ -884,7 +1071,7 @@
         saving = false;
         if (res.s === 200 && res.j.ok) {
           edited = res.j.edited || ''; problems = res.j.problems || [];
-          if (body.reflow) { S.pages.forEach(function (p) { sortLikeServer(p); }); }
+          body.masters.forEach(function (sent) { S.masters.forEach(function (m) { if (m.key === sent.key) delete m.from; }); }); // jetzt gespeichert
           origin(); setDirty(false); showProblems(); say(T(document.querySelector('[data-ribbon-arg="submit"]') ? 'Gespeichert – als Entwurf. Zur Prüfung: Menüband, Gruppe „Datei“.' : 'Gespeichert – als Entwurf. Zur Prüfung einreichst du auf der Seite des Dokuments.'));
           if (changes !== sent) setDirty(true);
           if (body.reflow && api) { var keep = api.selection(); build(); if (keep.length && api) api.select(keep); } else { render(); outline(); }
@@ -895,15 +1082,6 @@
         }
       })
       .catch(function () { saving = false; saveBtn.disabled = false; say(T('Keine Verbindung zum Server.'), true); });
-  }
-  // Die Reihenfolge nach dem Speichern wie auf dem Server (Zeilen von 2 mm, links vor rechts).
-  function sortLikeServer(list) {
-    var idx = list.map(function (o, i) { return { o: o, i: i }; });
-    idx.sort(function (a, b) {
-      var ra = Math.floor(a.o.y / 2), rb = Math.floor(b.o.y / 2);
-      return ra !== rb ? ra - rb : (a.o.x !== b.o.x ? a.o.x - b.o.x : a.i - b.i);
-    });
-    idx.forEach(function (e, i) { list[i] = e.o; });
   }
   saveBtn.addEventListener('click', save);
   var submitted = false;
