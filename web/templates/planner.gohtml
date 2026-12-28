@@ -555,8 +555,8 @@
       <div class="form-group"><label class="form-label">Fällig am</label><input type="date" name="due_date" id="mt-date" class="form-input" required></div>
       <div data-team-scope class="form-group"><label class="form-label">Zugewiesen an</label><select data-team-select name="assigned_to" id="mt-user" class="form-input"></select>
       {{template "team-all"}}
-        <div class="help">Oben stehen die Mitarbeiter, die an diesem Tag Schicht haben und nicht abwesend sind.</div>
-        <div class="help" id="mt-more" hidden><i class="ti ti-users"></i> <span>Weitere Zuständige:</span> <b data-names></b>. <span>Sie bleiben, wenn du die Person wechselst. „niemand“ entfernt alle.</span></div></div>
+        <div class="help">Oben stehen die Mitarbeiter, die an diesem Tag Schicht haben und nicht abwesend sind.</div>{{if .NewFrame}}
+        <div class="help" id="mt-more" hidden><i class="ti ti-users"></i> <span>Weitere Zuständige:</span> <b data-names></b>. <span>Sie bleiben, wenn du die Person wechselst. „niemand“ entfernt alle.</span></div>{{end}}</div>
     </div>
     <footer><a class="btn" id="mt-open" href="#"><i class="ti ti-external-link"></i> Auftrag öffnen</a><button class="btn btn-primary" type="submit"><i class="ti ti-check"></i> Speichern</button></footer>
   </form>
@@ -587,8 +587,10 @@
     document.getElementById('mt-open').href = b.dataset.url;
     fill(b.dataset.date, b.dataset.assignee);
     const more = document.getElementById('mt-more');
-    more.hidden = !b.dataset.more;
-    more.querySelector('[data-names]').textContent = b.dataset.more || '';
+    if (more) { // nur im neuen Rahmen
+      more.hidden = !b.dataset.more;
+      more.querySelector('[data-names]').textContent = b.dataset.more || '';
+    }
     document.getElementById('mt-dlg').classList.add('open');
   }));
   const d = document.getElementById('mt-date');

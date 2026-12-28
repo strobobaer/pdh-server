@@ -13,7 +13,6 @@
 # Es sind nur „B2“ und „kein Vorgang“ erlaubt (der Wächter lehnt jedes andere Ziel ab).
 
 # B2: kommt mit Paket B2 des Projektmodus
-app_work_actions.go	B2	App: Aufgabe nach Kennung übernehmen
 stock_scope.go	kein Vorgang	Lager: liest nur die Abteilung der Lagerorte und der Anlage am Teil, keine Namen
 stock_movements_list.go	kein Vorgang	Lager: Lagerbewegungen mit der Bau-Sperre aus movement_ref.go; gesperrt „Anlage im Bau“
 movement_proof.go	kein Vorgang	Lager: ursprüngliche Anlage einer berichtigten Ausgabe nur mit Bau-Sicht (sight.cs), sonst „Anlage im Bau“
