@@ -31,3 +31,6 @@
   .df-grid{grid-template-columns:minmax(0,1fr)}
   .df-side,.df-props{max-height:none}
 }
+.df-btns{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin:var(--sp-2) 0}
+.df-derived{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);align-items:center;padding:var(--sp-2) var(--sp-3);border:1px solid var(--info);border-radius:var(--r-m);background:var(--info-soft)}
+.df-review{flex-basis:100%;color:var(--warn)}

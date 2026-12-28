@@ -151,53 +151,66 @@ func (h *Handler) DocumentDerive(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, h.docMsg(r, err), http.StatusNotFound)
 		return
 	}
+	// Mit back=design (Design-Arbeitsplatz) kommen Ablehnung und Erfolg dorthin zurück.
+	back, _ := designBack(r, base)
+	fail := func(msg string) {
+		if back != "" {
+			http.Redirect(w, r, back+"&"+url.Values{"err": {msg}}.Encode(), http.StatusSeeOther)
+			return
+		}
+		h.documentDetail(w, r, base, msg)
+	}
 	if h.protoStandIn(r) {
-		h.documentDetail(w, r, base, tr(h.requestLang(r), msgDocStandIn))
+		fail(tr(h.requestLang(r), msgDocStandIn))
 		return
 	}
 	if document.IsLetterhead(document.Kind(base.Kind)) {
-		h.documentDetail(w, r, base, tr(h.requestLang(r), msgLetterheadOnce))
+		fail(tr(h.requestLang(r), msgLetterheadOnce))
 		return
 	}
 	if base.Kind == string(document.KindSlide) {
-		h.documentDetail(w, r, base, tr(h.requestLang(r), "Folien des Infobildschirms lassen sich nicht ableiten."))
+		fail(tr(h.requestLang(r), "Folien des Infobildschirms lassen sich nicht ableiten."))
 		return
 	}
 	if document.IsLabel(document.Kind(base.Kind)) {
-		h.documentDetail(w, r, base, tr(h.requestLang(r), msgLabelDesigner))
+		fail(tr(h.requestLang(r), msgLabelDesigner))
 		return
 	}
 	name := strings.TrimSpace(r.FormValue("name"))
 	scope := r.FormValue("bereich")
 	if base.Scope != document.ScopeCompany || base.CurrentRev == 0 || name == "" || len([]rune(name)) > 120 ||
 		(scope != document.ScopeDepartment && scope != document.ScopePersonal) {
-		h.documentDetail(w, r, base, tr(h.requestLang(r), "Bitte einen Namen und den Geltungsbereich angeben. Abgeleitet wird nur von einer freigegebenen Firmenvorlage."))
+		fail(tr(h.requestLang(r), "Bitte einen Namen und den Geltungsbereich angeben. Abgeleitet wird nur von einer freigegebenen Firmenvorlage."))
 		return
 	}
 	nd := &document.Document{Name: name, Scope: scope, OwnerID: getUser(r).ID}
 	if scope == document.ScopeDepartment {
 		dept := r.FormValue("abteilung")
 		if !isUUIDString(dept) || !h.hasPermIn(r, permFormsCreate, []string{dept}) {
-			h.documentDetail(w, r, base, tr(h.requestLang(r), "Dir fehlt das Recht „Formulare erstellen“ in dieser Abteilung."))
+			fail(tr(h.requestLang(r), "Dir fehlt das Recht „Formulare erstellen“ in dieser Abteilung."))
 			return
 		}
 		nd.DepartmentID = dept
 	} else if !h.hasPerm(r, permFormsCreate) {
-		h.documentDetail(w, r, base, tr(h.requestLang(r), "Dir fehlt das Recht „Formulare erstellen“."))
+		fail(tr(h.requestLang(r), "Dir fehlt das Recht „Formulare erstellen“."))
 		return
 	}
 	tx, err := h.db.Begin(r.Context())
 	if err != nil {
-		h.documentDetail(w, r, base, h.docMsg(r, err))
+		fail(h.docMsg(r, err))
 		return
 	}
 	defer tx.Rollback(r.Context())
 	if err := h.docStore().Derive(r.Context(), tx, base.ID, nd, docActor(r)); err != nil {
-		h.documentDetail(w, r, base, h.docMsg(r, err))
+		fail(h.docMsg(r, err))
 		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {
-		h.documentDetail(w, r, base, h.docMsg(r, err))
+		fail(h.docMsg(r, err))
+		return
+	}
+	if back != "" {
+		http.Redirect(w, r, designLink(base.Kind, nd.ID)+"&"+url.Values{"msg": {tr(h.requestLang(r), "Ableitung angelegt.")}}.Encode(), http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/documents/"+nd.ID+"?ok=derived", http.StatusSeeOther)
@@ -402,28 +415,41 @@ func (h *Handler) DocumentBaseCheck(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, h.docMsg(r, err), http.StatusNotFound)
 		return
 	}
+	// Mit back=design (Design-Arbeitsplatz) kommen Ablehnung und Erfolg dorthin zurück.
+	back, _ := designBack(r, doc)
+	fail := func(msg string) {
+		if back != "" {
+			http.Redirect(w, r, back+"&"+url.Values{"err": {msg}}.Encode(), http.StatusSeeOther)
+			return
+		}
+		h.documentDetail(w, r, doc, msg)
+	}
 	if err := h.docDeny(r, doc, dactEdit); err != nil {
-		h.documentDetail(w, r, doc, tr(h.requestLang(r), string(err.(protoRefusal))))
+		fail(tr(h.requestLang(r), string(err.(protoRefusal))))
 		return
 	}
 	tx, err := h.db.Begin(r.Context())
 	if err != nil {
-		h.documentDetail(w, r, doc, h.docMsg(r, err))
+		fail(h.docMsg(r, err))
 		return
 	}
 	defer tx.Rollback(r.Context())
 	probs, err := h.docStore().Recheck(r.Context(), tx, doc.ID)
 	if err != nil {
-		h.documentDetail(w, r, doc, h.docMsg(r, err))
+		fail(h.docMsg(r, err))
 		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {
-		h.documentDetail(w, r, doc, h.docMsg(r, err))
+		fail(h.docMsg(r, err))
 		return
 	}
 	if len(probs) > 0 {
 		doc.BaseReview, doc.BaseReviewNote = true, probs[0].Error()
-		h.documentDetail(w, r, doc, tr(h.requestLang(r), "Die Ableitung passt noch nicht zur Firmenvorlage: ")+probs[0].Error())
+		fail(tr(h.requestLang(r), "Die Ableitung passt noch nicht zur Firmenvorlage: ")+probs[0].Error())
+		return
+	}
+	if back != "" {
+		http.Redirect(w, r, back+"&"+url.Values{"msg": {tr(h.requestLang(r), "Die Ableitung passt zur Firmenvorlage.")}}.Encode(), http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/documents/"+doc.ID+"?ok=basechecked", http.StatusSeeOther)
