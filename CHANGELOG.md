@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.471] – 2026-12-28
+
+### Neu
+
+- In Grafana gibt es das Dashboard „Serverauslastung“ mit den Verläufen von Server, Diensten, Datenbank, Zwischenspeicher und Nextcloud; bei zwei Servern wählst du den Server aus.
+
+### Sicherheit
+
+- Dashboard und Datenquelle der Serverauslastung öffnen nur mit dem Recht „Serverauslastung ansehen“; die Grafana-Datenquelle „PDH“ liest die Messwerte nicht mehr.
+- Grafana-Momentaufnahmen und öffentliche Dashboards gibt es nur noch mit den Rechten für personenbezogene Auswertungen und Serverauslastung.
+- Personenbezogene Datenquellen lassen sich in Grafana nicht mehr über die neue Abfrage-Schnittstelle oder über Alarmregeln erreichen.
+
 ## [0.82.465] – 2026-12-28
 
 ### Neu

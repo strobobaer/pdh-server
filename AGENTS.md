@@ -434,8 +434,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Teil 1 (Dienste am Server samt Nextcloud) mit 0.82.411 gebaut, Teil 2 (Zusatzdienste) mit 0.82.420, Teil 3 (Syslog) mit 0.82.433; offen Browserprüfung aller drei und Probe mit echten Geräten samt Port 514 an einem Linux-Server.
 11. **Serverauslastung** (Entwurf `2026-12-26-serverauslastung-design.md`, bestätigt 26.12.2026): Stufe 1 (0.82.438) und
     Stufe 2 (0.82.442: Zwischenspeicher, Nextcloud, Kachel „Optimierung“ – an der Datenbank ändert das PDH nichts) gebaut;
-    offen Browserprüfung und Probe an echtem Linux-Server samt Verbund (Valkey umstellen, `occ`, „serverinfo“). Offen Stufe 3
-    (Grafana-Dashboard). Andere Rechner (SNMP) später. Legt das PDH künftig etwas im Zwischenspeicher ab, den Hinweis
+    Stufe 3 (0.82.471, Grafana-Dashboard, Migration 539, `grafana_load.go`) gebaut; offen Browserprüfung aller Stufen und Probe an
+    echtem Linux-Server samt Verbund (Valkey umstellen, `occ`, „serverinfo“, Dashboard nach Rollentausch). Messwerte liest in
+    Grafana nur `pdh_stat_load` über `stat_load` (neue `server_load*`-Tabellen sind für „PDH“ von selbst gesperrt).
+    Andere Rechner (SNMP) später. Legt das PDH künftig etwas im Zwischenspeicher ab, den Hinweis
     „legt bisher nichts ab“ entfernen (`TestLoadCacheHasNoConsumerYet`).
 13. **Anhänge gelöschter Aufgaben und Projekte:** mit 0.82.449 werden sie mitgelöscht (Zeilen im selben Schritt, Dateien nach dem
     Commit). Offen: Altbestände aus früheren Löschungen bleiben liegen (kein Aufräumweg; unter `/uploads` als „verwaist“ nur für
