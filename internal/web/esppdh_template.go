@@ -140,7 +140,7 @@ func esppdhMeterKey(slug, value string, raw bool) string {
 
 // esppdhThresholdFormula: „läuft“ ab der Schwelle.
 func esppdhThresholdFormula(threshold float64) string {
-	return "WENN(STROM >= " + esppdh.GermanNumber(threshold) + "; 1; 0)"
+	return "WENN(STROM >= " + esppdh.ExactNumber(threshold) + "; 1; 0)"
 }
 
 // esppdhProvision stellt fest, welche Zuordnungen und Messstellen der Vorlage es zum Gerät gibt, und

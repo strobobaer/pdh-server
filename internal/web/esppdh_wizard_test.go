@@ -444,3 +444,20 @@ func TestESPPDHHourWindow(t *testing.T) {
 		t.Errorf("letzter Wert zu alt: %v", *v)
 	}
 }
+
+// Kleine Grenzen und Schwellen bleiben beim Anzeigen und erneuten Speichern, wie sie eingegeben wurden.
+func TestESPPDHLimitsKeepPrecision(t *testing.T) {
+	for _, v := range []float64{0.0004, 1.234567, -0.5, 1500, 999999999, 0.1} {
+		f := esppdhLimitFormOf(esppdhDevice{Tpl: esppdhTpl{Min: f64(v)}}, esppdh.Template{})
+		if lo, _, msgs := f.limits(); len(msgs) > 0 || lo == nil || *lo != v {
+			t.Errorf("%v wird als %q angezeigt und kommt als %v zurück (%v)", v, f.Min, lo, msgs)
+		}
+	}
+	tpl, _ := esppdh.TemplateByKey("maschine")
+	if s := esppdhLimitText(esppdhDevice{Tpl: esppdhTpl{Max: f64(0.0004)}}, tpl); s != "höchstens 0,0004 A" {
+		t.Errorf("Text der Grenze: %q", s)
+	}
+	if s := esppdhThresholdFormula(1.2345); s != "WENN(STROM >= 1,2345; 1; 0)" {
+		t.Errorf("Formel der Schwelle: %q", s)
+	}
+}

@@ -223,7 +223,7 @@ func (h *Handler) EsppdhWizardPage(w http.ResponseWriter, r *http.Request) {
 		v := answers[q.Name()]
 		if q.Field == "" { // geprüft in t.Block
 			n, _ := q.Number(v)
-			v = esppdh.GermanNumber(n)
+			v = esppdh.ExactNumber(n)
 		}
 		if v != "" && (q.OnlyKey == "" || answers[q.OnlyKey] == q.OnlyVal) {
 			params[q.Name()] = v

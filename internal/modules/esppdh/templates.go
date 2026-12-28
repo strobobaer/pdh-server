@@ -338,6 +338,11 @@ func GermanNumber(f float64) string {
 	return strings.Replace(strings.TrimRight(strings.TrimRight(s, "0"), "."), ".", ",", 1)
 }
 
+// ExactNumber: Zahl mit Dezimalkomma, ohne zu runden – für Eingaben, die gespeichert und wieder angezeigt werden.
+func ExactNumber(f float64) string {
+	return strings.Replace(strconv.FormatFloat(f, 'f', -1, 64), ".", ",", 1)
+}
+
 // ValueTopic: Thema eines Werts des Bausteins der Vorlage.
 func (t Template) ValueTopic(slug, key string) string {
 	return fmt.Sprintf("esppdh/%s/%s-1/%s", slug, t.Kind, key)

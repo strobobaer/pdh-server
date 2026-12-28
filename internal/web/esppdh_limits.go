@@ -125,10 +125,10 @@ func esppdhLightOf(d esppdhDevice, t esppdh.Template, r esppdhReading, now time.
 func esppdhLimitText(d esppdhDevice, t esppdh.Template) string {
 	var out []string
 	if d.Tpl.Min != nil {
-		out = append(out, "mindestens "+esppdh.GermanNumber(*d.Tpl.Min))
+		out = append(out, "mindestens "+esppdh.ExactNumber(*d.Tpl.Min))
 	}
 	if d.Tpl.Max != nil {
-		out = append(out, "höchstens "+esppdh.GermanNumber(*d.Tpl.Max))
+		out = append(out, "höchstens "+esppdh.ExactNumber(*d.Tpl.Max))
 	}
 	if len(out) == 0 {
 		return ""
@@ -233,10 +233,10 @@ type esppdhLimitForm struct {
 func esppdhLimitFormOf(d esppdhDevice, t esppdh.Template) esppdhLimitForm {
 	f := esppdhLimitForm{Notify: d.Tpl.Notify, Threshold: d.Tpl.Params[t.Threshold]}
 	if d.Tpl.Min != nil {
-		f.Min = esppdh.GermanNumber(*d.Tpl.Min)
+		f.Min = esppdh.ExactNumber(*d.Tpl.Min)
 	}
 	if d.Tpl.Max != nil {
-		f.Max = esppdh.GermanNumber(*d.Tpl.Max)
+		f.Max = esppdh.ExactNumber(*d.Tpl.Max)
 	}
 	return f
 }
@@ -314,7 +314,7 @@ func (h *Handler) EsppdhLimitsWeb(w http.ResponseWriter, r *http.Request) {
 		thr = v
 		old, _ := esppdh.ParseLimit(params[t.Threshold])
 		changed = old == nil || *old != v
-		params[t.Threshold] = esppdh.GermanNumber(v)
+		params[t.Threshold] = esppdh.ExactNumber(v)
 	}
 	if len(msgs) == 0 {
 		var g esppdhGrants
