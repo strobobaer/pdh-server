@@ -295,6 +295,8 @@ func (s Store) List(ctx context.Context, q Q, f Filter) ([]*Document, error) {
 		where = append(where, "d.current_revision_id IS NOT NULL")
 	case "open":
 		where = append(where, "EXISTS (SELECT 1 FROM document_revisions o WHERE o.document_id = d.id AND o.state IN ('draft', 'review'))")
+	case "basecheck": // Ableitungen, deren Firmenvorlage sich geändert hat
+		where = append(where, "d.base_review")
 	}
 	limit := f.Limit
 	if limit <= 0 || limit > 2000 {
