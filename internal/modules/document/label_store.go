@@ -33,6 +33,9 @@ func (s Store) CreateReleased(ctx context.Context, tx pgx.Tx, d *Document, def D
 	if err != nil {
 		return err
 	}
+	if err := LockFonts(ctx, tx, def.Fonts()); err != nil {
+		return err
+	}
 	raw, err := marshalDef(def)
 	if err != nil {
 		return err

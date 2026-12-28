@@ -2,6 +2,7 @@ package document
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"pdh/internal/modules/protocol"
@@ -188,6 +189,123 @@ func (d Definition) AssetIDs() []string {
 		}
 	}
 	return out
+}
+
+// Fonts: die Schriftschlüssel der Definition, jeder einmal und sortiert.
+func (d Definition) Fonts() []string {
+	var out []string
+	add := func(els []protocol.Element) {
+		for _, e := range els {
+			out = append(out, e.Style.Font)
+		}
+	}
+	for _, m := range d.Masters {
+		out = append(out, m.Font)
+		add(m.Header)
+		add(m.Footer)
+	}
+	for _, p := range d.Pages {
+		add(p.Body)
+	}
+	slices.Sort(out)
+	return slices.DeleteFunc(slices.Compact(out), func(s string) bool { return s == "" })
+}
+
+// AllDataObjects: jedes Objekt mit Datenbezug, auch verdeckte, die in Kopf und Fuß und auf weiteren Seiten. DataObjects nennt
+// dagegen nur, was der Bildschirm zeigt.
+func (d Definition) AllDataObjects() []DataObject {
+	var out []DataObject
+	d.eachList(func(els []protocol.Element) []protocol.Element {
+		for _, e := range els {
+			if o, ok := dataObject(e); ok {
+				out = append(out, o)
+			}
+		}
+		return els
+	})
+	return out
+}
+
+func dataObject(e protocol.Element) (DataObject, bool) {
+	return DataObject{OID: e.ID, Live: e.Live, Value: e.Value}, e.Live != nil || e.Value != nil
+}
+
+// eachList ruft f für jede Objektliste (Kopf, Fuß, Seiten) auf und übernimmt das Ergebnis.
+func (d Definition) eachList(f func([]protocol.Element) []protocol.Element) {
+	for i := range d.Masters {
+		d.Masters[i].Header, d.Masters[i].Footer = f(d.Masters[i].Header), f(d.Masters[i].Footer)
+	}
+	for i := range d.Pages {
+		d.Pages[i].Body = f(d.Pages[i].Body)
+	}
+}
+
+// ForExport entfernt verdeckte Objekte und Datenobjekte, die keep ablehnt, und nennt ihre Zahl. So verlässt nichts das PDH,
+// was die Person nicht sieht. Lässt sich ein Objekt nicht prüfen, gilt der Fehler und nichts darf hinaus. Die Definition wird
+// dabei verändert.
+func (d Definition) ForExport(keep func(DataObject) (bool, error)) (dropped int, err error) {
+	d.eachList(func(els []protocol.Element) []protocol.Element {
+		return slices.DeleteFunc(els, func(e protocol.Element) bool {
+			out := e.Hidden
+			if o, data := dataObject(e); data && !out && err == nil {
+				var ok bool
+				ok, err = keep(o)
+				out = !ok
+			}
+			if out {
+				dropped++
+			}
+			return out
+		})
+	})
+	return dropped, err
+}
+
+// ErrFontGone: eine benutzte Schrift wurde inzwischen gelöscht.
+var ErrFontGone = errors.New("Eine benutzte Schrift gibt es hier nicht mehr. Bitte eine andere wählen.")
+
+// Fonts: die Schriftschlüssel, die in der Abweichung stehen – auch in gesperrten Objekten der Basis, die sie festhält.
+func (o Overlay) Fonts() []string {
+	d := Definition{Masters: o.Masters}
+	for _, p := range o.Pages {
+		d.Pages = append(d.Pages, Page{Body: p.Body}, Page{Body: p.Locked})
+	}
+	return d.Fonts()
+}
+
+// lockSaved ist LockFonts für eine Revision: Schriften der Definition und ihres Overlays (JSON, nil = keine Ableitung).
+func lockSaved(ctx context.Context, q Q, def Definition, overlay *string) error {
+	fonts := def.Fonts()
+	if overlay != nil {
+		o, err := DecodeOverlay([]byte(*overlay))
+		if err != nil {
+			return err
+		}
+		fonts = append(fonts, o.Fonts()...)
+	}
+	return LockFonts(ctx, q, fonts)
+}
+
+// LockFonts hält die importierten Schriften bis zum Ende der Transaktion fest: Gleichzeitig löschen lassen sie sich nicht, und
+// eine schon gelöschte wird bemerkt. Jeder Weg, der eine Definition speichert, ruft es auf.
+func LockFonts(ctx context.Context, q Q, keys []string) error {
+	var need []string
+	for _, k := range keys {
+		if ImportFontRe.MatchString(k) && !slices.Contains(need, k) {
+			need = append(need, k)
+		}
+	}
+	if len(need) == 0 {
+		return nil
+	}
+	var n int
+	if err := q.QueryRow(ctx, `SELECT count(*) FROM (SELECT 1 FROM design_fonts WHERE key = ANY($1) ORDER BY key FOR KEY SHARE) x`, need).Scan(&n); err != nil {
+		return err
+	}
+	if n < len(need) {
+		return ErrFontGone
+	}
+	return nil
 }
 
 // RemapAssets ersetzt die Kennungen der Bild-Assets (nach dem Kopieren in ein anderes Dokument).

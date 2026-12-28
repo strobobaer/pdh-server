@@ -376,11 +376,11 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Stand der Umgebungen
 
-- **`main`:** 0.82.478 (Energie-Vorschläge im Copilot; davor QR-Codes scannen auf iPhone und iPad; davor Formular-Freigabe im Designer; davor Meilensteine über Schnittstelle und KI-Zugang; davor Passkeys; davor Abschluss-Fehler Wartung und KI-Zugang; davor Kopplung mit domainctl; davor Serverauslastung Stufe 3; davor Betriebsmittel Teil 3; davor Zwei-Faktor-Anmeldung; davor Betriebsmittel Teil 2; davor Designer-Umzug Paket 4; davor Schutz vor belegtem Port; davor Designer-Umzug Paket 3; davor Sperre aus domainctl aufheben, Verknüpfung lösen; davor domainctl-Schnittstelle; davor Designer-Umzug Paket 2; davor Startseite Betriebsmittel; davor Designer-Umzug Paket 1; davor Lageplan-Auswahl; davor Betriebsmittel Teil 1, Hinweis während eines Updates; davor Vorlagen und Firmenkopf direkt im neuen Designer bearbeiten; davor Designer Seitenbedingung/Gruppierung, BM-Bestellung mit Min/Max und Übersicht; davor Fälligkeiten Paket 2, KI „Einrichten“ b und c; davor Rückfrage-Umbau, Verbund-Update-Fix, Protokollierung 3, Projektmodus C; davor KI-Zugang „Einrichten“ Teil a, Ansichtsrechte-Folge, Designer D2-Rest, Löschsperre Wartungsaufträge; davor Fälligkeiten an Arbeitstagen Teil 1; davor Serverauslastung Stufe 2; davor Ansichtsrechte mit Abteilungsebene; davor Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
+- **`main`:** 0.82.481 (Schriften und Import im Design-Arbeitsplatz; davor Mehrere Zuständige bei Wartung, Rüstzeit, Projekt und IT-Gerät; davor App für Android zum Herunterladen, `app_package.go`, und Personenwahl bei der App-Freigabe; offen Browserprüfung am Testverbund und Probe mit einem Telefon; davor Energie-Vorschläge im Copilot; davor QR-Codes scannen auf iPhone und iPad; davor Formular-Freigabe im Designer; davor Meilensteine über Schnittstelle und KI-Zugang; davor Passkeys; davor Abschluss-Fehler Wartung und KI-Zugang; davor Kopplung mit domainctl; davor Serverauslastung Stufe 3; davor Betriebsmittel Teil 3; davor Zwei-Faktor-Anmeldung; davor Betriebsmittel Teil 2; davor Designer-Umzug Paket 4; davor Schutz vor belegtem Port; davor Designer-Umzug Paket 3; davor Sperre aus domainctl aufheben, Verknüpfung lösen; davor domainctl-Schnittstelle; davor Designer-Umzug Paket 2; davor Startseite Betriebsmittel; davor Designer-Umzug Paket 1; davor Lageplan-Auswahl; davor Betriebsmittel Teil 1, Hinweis während eines Updates; davor Vorlagen und Firmenkopf direkt im neuen Designer bearbeiten; davor Designer Seitenbedingung/Gruppierung, BM-Bestellung mit Min/Max und Übersicht; davor Fälligkeiten Paket 2, KI „Einrichten“ b und c; davor Rückfrage-Umbau, Verbund-Update-Fix, Protokollierung 3, Projektmodus C; davor KI-Zugang „Einrichten“ Teil a, Ansichtsrechte-Folge, Designer D2-Rest, Löschsperre Wartungsaufträge; davor Fälligkeiten an Arbeitstagen Teil 1; davor Serverauslastung Stufe 2; davor Ansichtsrechte mit Abteilungsebene; davor Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
 - **`pipi`** (10.10.0.3, noch Testbetrieb, produktiv etwa ab 10.01.2027): 0.82.461 (27.12.2026). Adresse ist **`https://pipi.online`**
   (Tunnelziel `http://localhost:8090`). Der PDH-Port muss **8090** bleiben: mit 443 aus den Server-Einstellungen startete das PDH am 27.12.
   nicht (nginx belegt den Port); seither steht `PDH_SERVER_PORT=8090` in `/etc/pdh/pdh.env` (hat Vorrang vor der Oberfläche).
-- **Testverbund** (`pdh`, `pdh-server`, Zeuge): 0.82.476 (28.12.2026), Automatik an; Nextcloud 35.0.4, Kernel 7.0.0-56.
+- **Testverbund** (`pdh`, `pdh-server`, Zeuge): 0.82.481 (28.12.2026), Automatik an; Nextcloud 35.0.4, Kernel 7.0.0-56.
 - **10.10.0.202:** durch `pipi` abgelöst, als Rückweg gestoppt; ändert nur der Anwender.
 - Browserabnahme der Pakete ab 0.82.302 vom Anwender bestätigt (25.12.2026).
 
@@ -431,14 +431,17 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 8. Meilensteine Paket 3: Widget, Folie und Erinnerungen mit 0.82.450 gebaut (offen Browserprüfung); Schnittstelle
    (`milestones_api.go`, `docs/meilensteine-api.md`, Migration 543) und lesendes KI-Werkzeug `milestones` mit 0.82.475. Schreibende
    KI-Werkzeuge schließt der Entwurf aus. Änderungen an Meilensteinen nur über `msCreate`/`msUpdate`/`msSetStatus`/`msSetTasks`/`msDelete`. Zuständige Paket 2 (Wartung samt
-   Plan, Rüstzeit, Projekt, IT-Gerät) mit 0.82.479 gebaut (Migration 544), offen Browserprüfung; Paket 3 (Planer, Kalender, Leitstand, Teams,
+   Plan, Rüstzeit, Projekt, IT-Gerät) mit 0.82.480 gebaut (Migration 544), offen Browserprüfung; Paket 3 (Planer, Kalender, Leitstand, Teams,
    App `docs/app-vorgaenge-api.md`, Terminal, geplante Termine; Migration 547) mit 0.82.482 gebaut, offen Browserprüfung und die App
    selbst. Dauerregel: Zuständige nur über `core/assignees` (eine Person besetzen = `SetMain`, die weiteren bleiben; Termine folgen dem
    Plan mit `VisitsFollowPlan`), „meine“ und Beteiligung nur mit `assignees.Cond`
    (`TestSingleAssigneeWritersKnown`, `TestAssignedToConditionsKnown`). Weitere kleinere Ausbaustufen: Rechtskataster, ESPPDH-Vorlagen für
-   Messaufgaben, SSH im Verbund, Folien: mitgelieferte Schriften und Import-Seite (im Bau). Energie-Vorschläge im Copilot
+   Messaufgaben, SSH im Verbund. Energie-Vorschläge im Copilot
    (`energy_copilot.go`, Migration 545) mit 0.82.478 gebaut; offen Browserprüfung und Probe mit Claude. Dauerregel: Vorschläge
    für Messstellen nur über `CheckVersion`/`SaveVersion` mit `Expect` (Stand), frühestens ab morgen, je Vorschlag eine Zeile je Messstelle.
+   **Folien: mitgelieferte Schriften und Import-Seite** (`design_import.go`, Migration 546) mit 0.82.481 gebaut; offen Browserprüfung.
+   Dauerregeln: Schriften nur über `ttf.Rebuild`, Designpakete nur über `designpack.Read` einlesen; wer Schriften in Vorlagen speichert,
+   ruft `document.LockFonts` in derselben Transaktion; fremde Datenbezüge gelten nur am selben Objekt weiter.
 9. **Knopf „Tailnet-Zugang einrichten“:** mit 0.82.418 gebaut; offen Browserabnahme und Probe an einem echten
    Server mit Tailscale.
 10. **Alle Logs unter „Protokoll ansehen“** (Anwender 24.12.2026, Entwurf `2026-12-24-protokoll-alle-quellen-design.md`
@@ -543,11 +546,18 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Adressen nur über `passkeyRPFor` (nie aus dem Host-Kopf), jede Prüfung eines zweiten Faktors hinter `factorBrake`,
     Zurücksetzen und Ersatzcode nehmen die Passkeys mit.
 
-23. **Werkzeugarchiv/Sägenarchiv** (Wunsch 28.12., noch ohne Entwurf, **eigener Bereich**): Sägebänder, Sägeblätter, Forstnerbohrer, Fräser, Zerspaner je Hersteller; Einsatzort (Anlagenauswahl), Einsatzbeginn und -ende,
+23. **Werkzeugarchiv/Sägenarchiv** (Entwurf `2026-12-28-werkzeugarchiv-design.md` im Zweig `werkzeugarchiv`, bestätigt 28.12., im Bau, **eigener Bereich**): Sägebänder, Sägeblätter, Forstnerbohrer, Fräser, Zerspaner je Hersteller; Einsatzort (Anlagenauswahl), Einsatzbeginn und -ende,
     Laufzeit, Schärfintervalle, letzter Wechsel mit Datum und Benutzer, außerplanmäßiger Wechsel mit Grund, Ausmusterung mit Grund, Datum, Benutzer;
     Schärfen intern (mit Zeit, zugewiesen wie Vorgänge) oder extern (Versanddatum, Grund beim externen Ausmustern); Assistent wie bei Vorgängen;
     Auswertungen zu Laufzeit, Laufleistung, Schärfungen. **Eingereiht** (Anwender 28.12.). Antworten: Laufleistung in allen Einheiten möglich (je Art wählbar), Wert von der Anlage oder von Hand;
     Zerspaner in mehreren Ausführungen (Kopf, Messer, Satz) zur Auswahl; Einzelstücke mit Nummer **und** Kleinteile als Menge; an fällige Wechsel erinnern **und** auswerten.
+
+24. **Antworten des Anwenders vom 28.12.2026:** KI-Zugang Wartung/Material/Zeiten bestätigt (Zweig `ki-zugang-rest`, im Bau): Material **und** Zeiten nur als
+    Vorschlag mit Bestätigung im PDH, Kollegen „war dabei“ nur unbestätigt, Prüfpflichten schließt nur der Mensch ab, Schalter ab Werk aus. Rüstzeit: Beteiligte
+    ändern Zuständige nicht ohne Recht. Start einer Wartung am Terminal macht hauptzuständig (so lassen). Offene kleine Pakete: Ersatzcode meldet auch die
+    PDH-App ab; „Folie duplizieren“ lehnt nicht sichtbare Verweise ab; tägliche Datei auch für andere Betriebsmittel als den Fuhrpark; Aufräum-Seite für
+    Anhänge gelöschter Vorgänge (nur Administratoren, nur von Hand); Lageplan Stufe 2 (Terminal/Kiosk) gleich bauen. Danach je ein Kurzentwurf für
+    Rechtskataster, ESPPDH-Vorlagen für Messaufgaben und SSH im Verbund (alle drei gewünscht).
 
 ### Wartet auf den Anwender
 
@@ -585,6 +595,7 @@ Tailnet; TIA-Baustein in PLCSIM; SNMP an echten Geräten; Handscanner, Handy, To
 - Im vollen Lauf ab und zu rot, einzeln grün: `TestITNetRecipientsFallback`, `TestBuildKeepsLastThreeAndDeleteRemoves`,
   `TestWatchGrace`, `TestAlarmRecipients`, `TestStaticIPResume`, `TestStaticIPNetplanHangs`,
   `TestMirrorTrashEmptyFromPeer`, `TestValkeyTuneRollbackStaysWithinBudget`, `TestStaticIPCommandsBounded` (Zeitgrenze),
+  `TestStaticIPDHCPLeaseChecks`, `TestStaticIPAutoChecksBeforeNetplan`, `TestNCLoadScriptStaysWithinBudget`, `TestRunnerTimeoutKillsChildren`, `TestDeviceErrorsTimeoutIsPartial`,
   `TestNetEditRealRouter`,
   `TestPeopleTreeSightIntegration` (nur mit vielen Restbenutzern).
 - Integrationstests: web mit `-timeout 45m` auf **frischer** Datenbank (Dokumentenmodul-Tests setzen

@@ -5,12 +5,16 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
+	"html"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -46,6 +50,8 @@ func newAppAdmEnv(t *testing.T) *appAdmEnv {
 	r.Post("/app/settings", e.h.AppSettingsSaveWeb)
 	r.Get("/app/install", e.h.AppInstallPage)
 	r.Get("/app/setup", e.h.AppSetupPage)
+	r.Post("/app/package", e.h.AppPackageSaveWeb)
+	r.Get("/app/setup/android.apk", e.h.AppPackageDownload)
 	r.With(e.h.AppAuth).Get("/api/app/v1/me", e.h.AppMeAPI)
 	return &appAdmEnv{appReqEnv: e, adm: r}
 }
@@ -764,6 +770,89 @@ func TestAppRevokeAndSettings(t *testing.T) {
 		if rec := e.anon("/app/setup"); !strings.Contains(rec.Body.String(), "https://play.example.org/x") || strings.Contains(rec.Body.String(), unavailable) {
 			t.Error("Einrichtungsseite mit Adresse unvollständig")
 		}
+	})
+
+	t.Run("APK vom eigenen Server", func(t *testing.T) {
+		for _, k := range []string{keyAppStorePrefix + "android", keyAppStorePrefix + "ios", keyAppPackage} {
+			_, _ = e.pool.Exec(e.ctx, `DELETE FROM app_settings WHERE key = $1`, k)
+		}
+		upload := func(actor *users.User, field string, data []byte) *httptest.ResponseRecorder {
+			var body bytes.Buffer
+			mw := multipart.NewWriter(&body)
+			if data == nil {
+				e.must(mw.WriteField(field, "1"))
+			} else {
+				fw, err := mw.CreateFormFile(field, "app.apk")
+				e.must(err)
+				_, err = fw.Write(data)
+				e.must(err)
+			}
+			e.must(mw.Close())
+			req := httptest.NewRequest("POST", "/app/package", &body)
+			req.Header.Set("Content-Type", mw.FormDataContentType())
+			rec := httptest.NewRecorder()
+			e.adm.ServeHTTP(rec, withUser(req, actor))
+			return rec
+		}
+		apk := testAPK(t, testManifest("de.pdh.app", "1.2.0", true))
+		if rec := upload(mgrA, "file", apk); rec.Code != 403 || e.h.appPackage(e.ctx) != nil {
+			t.Fatalf("ohne Recht: %d", rec.Code)
+		}
+		if rec := upload(admin, "file", []byte("kein apk")); rec.Code != 422 || !strings.Contains(rec.Body.String(), msgAppPackageBad) {
+			t.Errorf("falsche Datei: %d", rec.Code)
+		}
+		if rec := upload(admin, "file", apk); rec.Code != 303 {
+			t.Fatalf("ablegen: %d %.300s", rec.Code, rec.Body.String())
+		}
+		first := e.h.appPackage(e.ctx)
+		if first == nil || first.Version != "1.2.0" {
+			t.Fatalf("abgelegt: %+v", first)
+		}
+		if v := e.h.appMinVersion(e.ctx, "android"); v == "1.2.0" && e.h.appSetting(e.ctx, keyAppLatestPrefix+"android", "") != "1.2.0" {
+			t.Error("Ablegen ändert die Mindestversion")
+		}
+		page := e.do("GET", "/app/install", tgtA, nil).Body.String()
+		m := regexp.MustCompile(`href="(/app/setup/android\.apk\?k=[^"]+)"`).FindStringSubmatch(page)
+		if m == nil || !strings.Contains(page, `class="app-inst-qr"`) || !strings.Contains(page, "1.2.0") {
+			t.Fatalf("Installationsseite ohne APK-Link")
+		}
+		link := html.UnescapeString(m[1])
+		rec := e.anon(link)
+		if rec.Code != 200 || !bytes.Equal(rec.Body.Bytes(), apk) || rec.Header().Get("Content-Type") != "application/vnd.android.package-archive" ||
+			rec.Header().Get("Content-Disposition") != `attachment; filename="PDH-App-1.2.0.apk"` {
+			t.Errorf("laden: %d %v", rec.Code, rec.Header())
+		}
+		for _, bad := range []string{appPackagePath, link + "x"} {
+			if rec := e.anon(bad); rec.Code != 303 || rec.Header().Get("Location") != "/app/setup" {
+				t.Errorf("ohne gültigen Schlüssel: %d %s", rec.Code, rec.Header().Get("Location"))
+			}
+		}
+		if b := e.anon("/app/setup" + strings.TrimPrefix(link, appPackagePath)).Body.String(); !strings.Contains(b, appPackagePath) || !strings.Contains(b, "pdh://setup") {
+			t.Error("Einrichtungsseite mit Schlüssel ohne APK-Knopf")
+		}
+		if b := e.anon("/app/setup").Body.String(); strings.Contains(b, appPackagePath) || !strings.Contains(b, "Der Link ist abgelaufen") {
+			t.Error("Einrichtungsseite ohne Schlüssel zeigt die APK oder keinen Hinweis")
+		}
+		if rec := upload(admin, "file", testAPK(t, testManifest("de.pdh.app", "1.3.0", false))); rec.Code != 303 {
+			t.Fatalf("ersetzen: %d", rec.Code)
+		}
+		if _, err := os.Stat(first.path()); !os.IsNotExist(err) {
+			t.Error("alte Datei liegt noch da")
+		}
+		if b := e.do("GET", "/app/devices", admin, nil).Body.String(); !strings.Contains(b, "1.3.0") {
+			t.Error("Version fehlt auf der Seite App-Geräte")
+		}
+		if b := e.do("GET", "/app/devices", mgrA, nil).Body.String(); strings.Contains(b, `id="app-package"`) {
+			t.Error("Karte ohne Recht sichtbar")
+		}
+		last := e.h.appPackage(e.ctx)
+		if rec := upload(admin, "remove", nil); rec.Code != 303 || e.h.appPackage(e.ctx) != nil {
+			t.Errorf("entfernen: %d", rec.Code)
+		}
+		if _, err := os.Stat(last.path()); !os.IsNotExist(err) {
+			t.Error("entfernte Datei liegt noch da")
+		}
+		_, _ = e.pool.Exec(e.ctx, `DELETE FROM app_settings WHERE key = $1`, keyAppPackage)
 	})
 
 	t.Run("Benutzermenü", func(t *testing.T) {

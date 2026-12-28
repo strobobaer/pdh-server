@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 
 const P = createRequire(import.meta.url)('./pdh-designer-insert.js');
 
@@ -97,3 +98,46 @@ test('dock ohne Menüband ändert nichts', () => {
   assert.equal(d.bar.children.length, 2);
   assert.equal(d.bar.hidden, false);
 });
+// ---------- Leiste ohne Auswahl ----------
+// Beim Öffnen ist nichts gewählt. Geprüft wird mit den echten Schriftangaben beider Designer aus ihrem Quelltext.
+
+class Node {
+  constructor(tag) { this.tag = tag; this.children = []; this.attrs = {}; this.classList = { add() {}, remove() {}, contains: () => false }; this.style = {}; this.listeners = {}; }
+  appendChild(c) { this.children.push(c); c.parentNode = this; return c; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  addEventListener(k, f) { this.listeners[k] = f; }
+  all(tag) { return this.children.flatMap((c) => [...(c.tag === tag ? [c] : []), ...(c.all ? c.all(tag) : [])]); }
+}
+
+function fontsOf(file) {
+  const src = readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const a = src.indexOf('\n      fonts: {'), b = src.indexOf('\n      },', a);
+  assert.ok(a > 0 && b > a, file);
+  const names = ['PX', 'B', 'PT', 'r2', 'clamp', 'sty', 'styleObj', 'stylePatch', 'fontOptions'];
+  const body = src.slice(a, b).replace('fonts:', 'return') + '\n}';
+  return new Function(...names, body)((s) => s, { fonts: [{ key: 'inter', label: 'Inter' }] }, 1, Math.round, (n) => n, () => {}, () => null, () => {},
+    () => [['', 'Standard'], ['inter', 'Inter']]);
+}
+
+for (const [name, file] of [['Formular', './pdh-designer-form.js'], ['Folie', './pdh-designer-slide.js']]) {
+  test('Leiste baut sich ohne Auswahl auf: ' + name, () => {
+    const before = globalThis.document;
+    globalThis.document = { createElement: (t) => new Node(t), createTextNode: (t) => new Node('#' + t), addEventListener() {} };
+    try {
+      let sel = null;
+      const host = new Node('div');
+      const bar = P.mount(host, { menus: [], fonts: fontsOf(file), selected: () => sel });
+      const family = host.all('select')[0];
+      assert.equal(family.value, '');
+      assert.equal(family.disabled, true);
+      sel = { style: { font: 'inter', size: 10 } };
+      bar.refresh();
+      assert.equal(family.value, 'inter');
+      assert.equal(family.disabled, false);
+      sel = null;
+      bar.refresh();
+      assert.equal(family.value, '');
+    } finally { globalThis.document = before; }
+  });
+}

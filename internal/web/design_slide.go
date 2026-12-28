@@ -26,6 +26,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/modules/designpack"
 	"pdh/internal/modules/document"
 )
 
@@ -145,7 +146,7 @@ func (h *Handler) DesignSlideEdit(w http.ResponseWriter, r *http.Request) {
 		}
 		rows = append(rows, row)
 	}
-	var catalog, templates, fonts []map[string]string
+	var catalog, templates []map[string]string
 	if info, ok := document.Info(document.KindSlide); ok {
 		keys := make([]string, 0, len(info.Catalog.Fields))
 		for k := range info.Catalog.Fields {
@@ -159,17 +160,16 @@ func (h *Handler) DesignSlideEdit(w http.ResponseWriter, r *http.Request) {
 	for _, t := range document.SlideTemplates {
 		templates = append(templates, map[string]string{"key": t.Key, "label": tr(lang, t.Label)})
 	}
-	for _, f := range slideTextFonts {
-		fonts = append(fonts, map[string]string{"key": f.Key, "label": tr(lang, f.Label)})
-	}
+	blocks, styles := h.designLibraryBoot(ctx)
 	base := "/design/d/" + doc.ID
 	d.Boot = map[string]any{
 		"doc": doc.ID, "slide": slide.ID, "name": slide.Title, "rev": rev, "def": json.RawMessage(raw),
-		"insert": h.designInsertBoot(lang, doc), "vars": h.slideSampleVars(ctx, slide.Title), "catalog": catalog, "templates": templates, "fonts": fonts,
+		"insert": h.designInsertBoot(lang, doc), "vars": h.slideSampleVars(ctx, slide.Title), "catalog": catalog, "templates": templates, "fonts": h.designFonts(ctx, lang, designpack.DefinitionFonts(def)),
+		"blocks": blocks, "styles": styles,
 		"clocks": document.ClockFormats, "slides": rows, "canCreate": d.CanCreate, "active": slide.Active,
 		"liveKinds": designSlideLiveKinds(lang), "valueSources": designSlideValueSources(lang), "maxData": document.MaxDataObjects,
 		"canRelease": h.mayReleaseSaver(r), "saverOn": slide.SaverRelease,
-		"urls": map[string]string{"save": base + "/save", "assets": base + "/assets", "duplicate": base + "/duplicate",
+		"urls": map[string]string{"save": base + "/save", "assets": base + "/assets", "duplicate": base + "/duplicate", "block": base + "/block", "export": base + "/export",
 			"pick": base + "/pick", "preview": base + "/preview", "new": "/design/slides/new", "list": "/terminal-slides", "old": "/documents/" + doc.ID, "edit": "/design/d/"},
 	}
 	hideOld := h.oldEditorsHidden(ctx)
@@ -239,7 +239,16 @@ func (h *Handler) DesignSlideSave(w http.ResponseWriter, r *http.Request) {
 		slideJSON(w, http.StatusInternalServerError, map[string]any{"error": h.errText(r, err)})
 		return
 	}
-	if msg := h.designSlideCheckData(r, prev, def); msg != "" {
+	if msg := h.designFontProblem(r, designpack.DefinitionFonts(prev), designpack.DefinitionFonts(def)); msg != "" {
+		slideJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": msg})
+		return
+	}
+	msg, err := h.designSlideCheckData(r, prev, def)
+	if err != nil {
+		slideJSON(w, http.StatusInternalServerError, map[string]any{"error": h.errText(r, err)})
+		return
+	}
+	if msg != "" {
 		slideJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": msg})
 		return
 	}
@@ -494,7 +503,8 @@ func (h *Handler) TerminalSlideConvertWeb(w http.ResponseWriter, r *http.Request
 // freigegeben), das Bild muss in der freigegebenen Fassung stehen und zum Dokument der Folie gehören. Nichts von alledem verrät,
 // ob es das Bild sonst gibt (immer nur 404).
 func (h *Handler) slideViewerAsset(ctx context.Context, slideID, assetID string, saver bool) (*document.Asset, error) {
-	if h.db == nil || !slideUUIDRe.MatchString(slideID) || !document.ValidAssetID(assetID) {
+	isFont := isDesignFontName(assetID)
+	if h.db == nil || !slideUUIDRe.MatchString(slideID) || !(isFont || document.ValidAssetID(assetID)) {
 		return nil, pgx.ErrNoRows
 	}
 	q := `SELECT document_id::text FROM terminal_slides WHERE id = $1::uuid AND kind = $2 AND active AND document_id IS NOT NULL`
@@ -506,6 +516,14 @@ func (h *Handler) slideViewerAsset(ctx context.Context, slideID, assetID string,
 		return nil, err
 	}
 	def, rev, err := h.docStore().ReadDefinition(ctx, h.db, docID)
+	if isFont && err == nil && rev >= 2 { // Schriften nur, wenn die Folie sie nutzt
+		if slices.Contains(designpack.DefinitionFonts(def), strings.TrimSuffix(assetID, "-b")) {
+			if f, ok := h.designFontFile(ctx, assetID); ok {
+				return f, nil
+			}
+		}
+		return nil, pgx.ErrNoRows
+	}
 	if err != nil || rev < 2 || !slices.Contains(def.AssetIDs(), assetID) {
 		return nil, pgx.ErrNoRows
 	}

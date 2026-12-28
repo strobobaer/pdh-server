@@ -68,6 +68,15 @@ func (h *Handler) DesignAssetUpload(w http.ResponseWriter, r *http.Request) {
 // DesignAssetFile: GET /design/assets/{id} – das Bild, wenn die Person das Dokument sehen darf.
 func (h *Handler) DesignAssetFile(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
+	if name := chi.URLParam(r, "id"); isDesignFontName(name) { // importierte Schrift (design_import.go): für alle, die Vorlagen sehen dürfen
+		f, ok := h.designFontFile(r.Context(), name)
+		if !ok || !h.hasPerm(r, permDesignView) {
+			http.Error(w, tr(lang, "Diese Schrift gibt es nicht."), http.StatusNotFound)
+			return
+		}
+		writeSlideAsset(w, r, f, "private, max-age=3600")
+		return
+	}
 	a, err := h.docStore().GetAsset(r.Context(), h.db, chi.URLParam(r, "id"))
 	if err != nil {
 		http.Error(w, tr(lang, "Das Bild gibt es nicht."), http.StatusNotFound)

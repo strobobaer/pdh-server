@@ -161,6 +161,9 @@ func (s Store) Derive(ctx context.Context, tx pgx.Tx, baseID string, d *Document
 	if err != nil {
 		return err
 	}
+	if err := LockFonts(ctx, tx, def.Fonts()); err != nil {
+		return err
+	}
 	d.Kind, d.Binding, d.BaseID = kind, false, baseID
 	num, err := nextNumber(ctx, tx, NumberPattern(ctx, tx))
 	if err != nil {

@@ -31,7 +31,27 @@ im Kapitel „Versionen & Updates“ an.
 - Leitstand ohne Anmeldung: Geplante Wartungstermine nennen dort keine Namen der Zuständigen.
 - Wer sich in der App oder am Terminal zu einem Vorgang dazunimmt oder ihn in der App beginnt, wird im Moment des Speicherns noch einmal geprüft; ist der Vorgang inzwischen abgeschlossen, verschoben oder das Recht entzogen, wird nichts eingetragen.
 
-## [0.82.479] – 2026-12-28
+## [0.82.481] – 2026-12-28
+
+### Neu
+- Designer: Die Schriften Inter und Roboto bringt das PDH jetzt selbst mit. Folien, Infobildschirm und Ausdruck zeigen damit dieselbe Schrift, auch ohne Internet und mit türkischen, rumänischen und mazedonischen Buchstaben.
+- Design › Import: Folien, Bausteine und Formatvorlagen als Designpaket aus einem anderen PDH übernehmen. Eine übernommene Folie bleibt ausgeschaltet, bis du sie einschaltest.
+- Design › Import: eigene Schriften als TrueType-Datei einlesen und nach dem Lesen der Lizenz freischalten.
+- Folien gestalten: „Datei“ › „Als Designpaket herunterladen“ speichert die Folie samt Bildern als Datei.
+- Formulare, Protokolle und Scheine: Die Schriftart ist je Text und je Tabelle wählbar.
+
+### Behoben
+- Eine Schriftart, die nur für ein einzelnes Textfeld einer Folie gewählt war, erschien auf dem Infobildschirm nicht.
+- Folien gestalten: Text ohne eigene Farbe war auf der Zeichenfläche dunkel auf dunkel. Er steht jetzt wie auf dem Infobildschirm da.
+- Ausdrucke: „✓“ erschien als „x“ und „✗“ als „?“. Haken, Kreuze und Ankreuzkästchen stehen jetzt richtig da, auch in Inventur- und Schichtplan-Ausdrucken.
+
+### Sicherheit
+- Das PDH prüft Designpakete und Schriften beim Einlesen am Inhalt: feste Obergrenzen, keine Verweise nach außen, keine Skripte. Gespeichert wird nur der geprüfte Teil.
+- Ein heruntergeladenes Designpaket enthält keine ausgeblendeten Objekte und keine Daten, die du selbst nicht sehen darfst. Fehlt deshalb etwas, nennt das PDH vorher die Zahl der Objekte.
+- Folien gestalten: Auch bei Listen und Statistiken prüft das PDH beim Speichern, ob du die gewählten Anlagen und Projekte sehen darfst. Ein Objekt mit Daten, die du nicht sehen darfst, lässt sich nicht kopieren.
+- Schriften, Bausteine und Formatvorlagen für alle liest nur ein, wer „Design-Administrator“ in allen Abteilungen ist.
+
+## [0.82.480] – 2026-12-28
 
 ### Neu
 - Mehrere Zuständige gibt es jetzt auch bei Wartungen, Rüstzeiten, Projekten und IT-Geräten: bis zu zehn Personen, die erste ist hauptzuständig. Alle finden den Vorgang unter „meine“ und bekommen die Hinweise.
@@ -44,6 +64,17 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Weitere Zuständige von Wartungen, Rüstzeiten, Projekten und IT-Geräten gelten als beteiligt und sehen den Datensatz auch, wenn er zu einer anderen Abteilung gehört. An Anlagen im Bau lassen sich weiterhin nur Personen des Projekts zuweisen. Projektmitglieder bekommen dadurch keine zusätzlichen Rechte.
+
+## [0.82.479] – 2026-12-28
+
+### Neu
+- Die PDH-App für Android lässt sich aus dem PDH herunterladen, ohne Store: App-Datei unter „App-Geräte“ ablegen, danach im Benutzermenü „App installieren“ öffnen und den QR-Code mit dem Telefon scannen.
+
+### Behoben
+- App-Konfiguration: Beim Freigeben eines Telefons lässt sich die Person wieder auswählen; bisher öffnete sich stattdessen „Neu anlegen“.
+
+### Sicherheit
+- Die App-Datei bekommt nur, wer einen Link aus „App installieren“ hat; er gilt eine Stunde. Ablegen dürfen sie nur Administratoren mit dem Recht für die Server-Einstellungen.
 
 ## [0.82.478] – 2026-12-28
 

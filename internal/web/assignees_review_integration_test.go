@@ -1,253 +1,201 @@
 //go:build integration
 
-// Zuständige Paket 3, Befunde der Prüfung: Besetzen ohne Verlust, Abwesenheitsgrund nur mit Recht,
-// erneute Prüfung unter der Sperre beim Mitmachen.
+// Nachträge aus der Prüfung zu den mehreren Zuständigen: Mit-Zuständige, Archiv, Anlage im
+// Bau und „Annehmen“.
 package web
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
-	"net/url"
+	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pdh/internal/core/assignees"
+	"pdh/internal/modules/faults"
+	"pdh/internal/modules/tasks"
+	"pdh/internal/modules/tickets"
 )
 
-func TestVisitStaffKeepsInactiveMain(t *testing.T) {
-	f := newCVFx(t)
-	zwei := f.second("Bea")
-	plan := f.mk("INA", f.infraA, time.Now().AddDate(0, 1, 0), &f.person, nil, nil)
-	v := f.visits(plan)[1]
-	f.people(assignees.Visit, v.ID, f.person, zwei)
-	f.exec(`UPDATE users SET active = false WHERE id = $1::uuid`, f.person)
-	staff := func(body string) {
-		t.Helper()
-		if w := f.postJSON(f.editA, f.roleEditA, f.h.MaintenanceVisitStaffWeb, "/maintenance/visits/"+v.ID+"/staff", v.ID, body); w.Code != http.StatusOK {
-			t.Fatalf("%s: %d %s", body, w.Code, w.Body.String())
-		}
+// Wer mit-zuständig ist, darf wie die bisher eine zugewiesene Person Zuständige ändern.
+func TestAssigneesCoPersonMayChange(t *testing.T) {
+	e := newAsgEnv(t)
+	tid := e.ticket(e.anna, "", "")
+	_, err := assignees.Save(e.ctx, e.pool, "ticket", tid, []string{e.anna, e.bert}, e.other)
+	e.must(err)
+	if w := e.save(e.bert, tid, people(e.anna, e.bert, e.clara)); w.Code != http.StatusOK {
+		t.Fatalf("mit-zuständig: %d %s", w.Code, w.Body)
 	}
-	group := func() string {
-		return f.id(`SELECT COALESCE(assigned_group_id::text, '') FROM maintenance_visits WHERE id = $1::uuid`, v.ID)
-	}
-	both := f.person + "," + zwei
-	for _, body := range []string{`{}`, `{"assigned_to":"","group_id":"` + f.groupA + `"}`, `{"group_id":"` + f.groupA + `"}`, `{"assigned_to":""}`} {
-		staff(body)
-		if got := f.who(assignees.Visit, v.ID); got != both {
-			t.Fatalf("%s: Zuständige %q statt beider", body, got)
-		}
-	}
-	if group() != f.groupA {
-		t.Error("Gruppe nicht gespeichert oder ohne Angabe wieder entfernt")
-	}
-	staff(`{"group_id":""}`)
-	if group() != "" || f.who(assignees.Visit, v.ID) != both {
-		t.Error("Gruppe entfernen berührt die Personen oder lässt die Gruppe stehen")
-	}
-	staff(`{"assigned_to":"-"}`)
-	if got := f.who(assignees.Visit, v.ID); got != "" {
-		t.Errorf("„niemand“: %q", got)
-	}
-	if w := f.postJSON(f.editA, f.roleEditA, f.h.MaintenanceVisitStaffWeb, "/maintenance/visits/"+v.ID+"/staff", v.ID, `{"assigned_to":"x"}`); w.Code != http.StatusBadRequest {
-		t.Errorf("ungültige Person: %d", w.Code)
+	if got := e.list(tid); got != e.anna+","+e.bert+","+e.clara {
+		t.Fatalf("Liste %q", got)
 	}
 }
 
-// W3: Der Grund einer Abwesenheit ist nur mit dem Recht „alle Abwesenheiten sehen“ oder bei sich selbst zu lesen.
-func TestPlannerAbsenceReasonNeedsRight(t *testing.T) {
-	f := newCVFx(t)
-	base := dueWorkday(t, f.pool, time.Date(time.Now().Year(), time.Now().Month()+2, 12, 0, 0, 0, 0, time.Local))
-	f.taskOf("KRANK", time.Date(base.Year(), base.Month(), base.Day(), 10, 0, 0, 0, time.Local), f.person)
-	f.exec(`INSERT INTO absences (user_id, type, status, start_date, end_date, days, note) VALUES ($1::uuid, 'sick', 'approved', $2, $2, 1, '')`, f.person, base.Format(dayISO))
-	t.Cleanup(func() { f.pool.Exec(context.Background(), `DELETE FROM absences WHERE user_id = $1::uuid`, f.person) })
-	seesAll := f.role("vf_cvabs", map[string]string{"maintenance.view": "", "absences.view_all": ""})
-	boss := f.user("vf_cvabs", seesAll)
-	warn := func(uid, role string) string {
-		t.Helper()
-		d := f.h.maintTab(f.asUser(uid, role, "/planner?tab=maintenance&month="+base.Format("2006-01")))
-		for _, w := range d.Weeks {
-			for _, day := range w {
-				for _, it := range day.Items {
-					if strings.Contains(it.Title, "KRANK "+f.sfx) {
-						return it.Warn
-					}
-				}
-			}
-		}
-		t.Fatal("Auftrag fehlt im Planer")
-		return ""
+// Archivierte Vorgänge und Anlagen im Bau sperren auch die Zuständigen.
+func TestAssigneesArchiveAndConstruction(t *testing.T) {
+	e := newAsgEnv(t)
+	tid := e.ticket(e.anna, "", "")
+	e.exec(`UPDATE tickets SET status = 'closed', archived_at = NOW() WHERE id = $1::uuid`, tid)
+	old := e.srv
+	e.srv = e.h.ArchivedWriteGuard(old)
+	if w := e.save(e.anna, tid, people(e.bert)); w.Code != http.StatusLocked {
+		t.Errorf("archiviert: %d %s", w.Code, w.Body)
 	}
-	label := absenceTypeLabels["sick"]
-	if got := warn(f.viewAll, f.roleView); !strings.Contains(got, "ist abwesend") || strings.Contains(got, label) {
-		t.Errorf("ohne Recht: %q", got)
+	e.srv = old
+	if got := e.list(tid); got != e.anna {
+		t.Errorf("archiviert geändert: %q", got)
 	}
-	if got := warn(boss, seesAll); !strings.Contains(got, label) {
-		t.Errorf("mit Recht: %q", got)
-	}
-	if got := warn(f.person, f.roleView); !strings.Contains(got, label) {
-		t.Errorf("eigene Abwesenheit: %q", got)
-	}
-}
 
-// W4: Zwischen Prüfung und Sperre geändert – beim zweiten Blick unter der Sperre zählt der neue Stand.
-func TestAppWorkJoinRechecksUnderLock(t *testing.T) {
-	e := newAppActEnv(t)
-	t.Cleanup(func() { recordAfterCheck = func() {} })
-	deptA, deptB := e.dept("JA"), e.dept("JB")
-	plantA, plantB, plantC := e.atEnv.infra("JPA ", deptA, ""), e.atEnv.infra("JPB ", deptB, ""), e.atEnv.infra("JPC ", deptA, "")
-	project := e.id(`INSERT INTO projects (name, created_by) VALUES ($1, $2::uuid) RETURNING id::text`, "JP "+e.sfx, e.other)
-	e.exec(`UPDATE infrastructure SET construction_project_id = $2::uuid, construction_since = now() WHERE id = $1::uuid`, plantC, project)
+	infra := e.infra("AsgBau ", "", "")
+	proj := e.id(`INSERT INTO projects (name, created_by) VALUES ($1, $2::uuid) RETURNING id::text`, "Asg Bau "+e.sfx, e.other)
+	bau := e.ticket("", "", infra)
+	e.grant(e.clara, "tickets.edit", "", true)
+	e.exec(`UPDATE infrastructure SET construction_project_id = $1::uuid, construction_since = NOW() WHERE id = $2::uuid`, proj, infra)
 	t.Cleanup(func() {
-		_, _ = e.pool.Exec(context.Background(), `UPDATE infrastructure SET construction_project_id = NULL, construction_since = NULL WHERE id = $1::uuid`, plantC)
-		_, _ = e.pool.Exec(context.Background(), `DELETE FROM projects WHERE id = $1::uuid`, project)
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `UPDATE infrastructure SET construction_project_id = NULL, construction_since = NULL WHERE id = $1::uuid`, infra)
+		_, _ = e.pool.Exec(bg, `DELETE FROM projects WHERE id = $1::uuid`, proj)
 	})
-	e.grant(e.uid, "faults.edit", deptA, true)
 	e.warm()
-	e.h.forgetConstruction()
+	if w := e.save(e.clara, bau, people(e.bert)); w.Code != http.StatusForbidden && w.Code != http.StatusNotFound {
+		t.Errorf("Anlage im Bau: %d %s", w.Code, w.Body)
+	}
+	if got := e.list(bau); got != "" {
+		t.Errorf("im Bau geändert: %q", got)
+	}
+}
 
-	for name, c := range map[string]struct {
-		change string
-		args   func(id string) []any
-		status int
-		code   string
-	}{
-		"abgeschlossen": {`UPDATE faults SET status = 'resolved' WHERE id = $1::uuid`, func(id string) []any { return []any{id} }, 409, "app_conflict"},
-		"andere Anlage": {`UPDATE faults SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, func(id string) []any { return []any{id, plantB} }, 403, "app_no_permission"},
-		"Anlage im Bau": {`UPDATE faults SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, func(id string) []any { return []any{id, plantC} }, 403, "app_no_permission"},
-		"Recht entzogen": {`UPDATE user_permissions SET granted = false, department_id = NULL WHERE user_id = $1::uuid
-			AND permission_id = (SELECT id FROM permissions WHERE key = 'faults.edit')`, func(string) []any { return []any{e.uid} }, 403, "app_no_permission"},
-	} {
-		for _, op := range []string{"join", "start"} {
-			if op == "start" && name == "Recht entzogen" {
-				continue // ein freier Vorgang gehört allen, die ihn sehen – das Bearbeiten-Recht ist nicht nötig
-			}
-			t.Run(name+"/"+op, func(t *testing.T) {
-				e.t = t
-				e.exec(`UPDATE user_permissions SET granted = true, department_id = $2::uuid WHERE user_id = $1::uuid
-					AND permission_id = (SELECT id FROM permissions WHERE key = 'faults.edit')`, e.uid, deptA)
-				e.warm()
-				id := e.id(`INSERT INTO faults (title, severity, status, infrastructure_id, created_by) VALUES ($1, 'low', 'detected', $2::uuid, $3::uuid) RETURNING id::text`,
-					e.title("Wettlauf"), plantA, e.other)
-				want := ""
-				if op == "join" {
-					want = e.other
-					_, err := assignees.Save(e.ctx, e.pool, assignees.Fault, id, []string{e.other}, e.other)
-					e.must(err)
-				}
-				changed := false
-				recordAfterCheck = func() {
-					if !changed { // einmal: genau zwischen Prüfung und Sperre
-						changed = true
-						e.exec(c.change, c.args(id)...)
-					}
-				}
-				rec, m := e.post("/api/app/v1/work/fault/"+id+"/"+op, nil, "")
-				if !changed {
-					t.Fatal("Haltepunkt nicht erreicht")
-				}
-				if name == "andere Anlage" && op == "start" {
-					// Sicht überall: ein freier Vorgang darf auch dort angenommen werden
-					if rec.Code != 200 {
-						t.Fatalf("%d %s", rec.Code, rec.Body)
-					}
-					return
-				}
-				e.wantCode(rec, m, c.status, c.code)
-				ids, err := assignees.List(e.ctx, e.pool, assignees.Fault, id)
-				e.must(err)
-				if got := strings.Join(ids, ","); got != want {
-					t.Errorf("trotz Ablehnung eingetragen: %q", got)
-				}
-				if st := e.id(`SELECT status::text FROM faults WHERE id = $1::uuid`, id); st == "in_progress" {
-					t.Error("trotz Ablehnung begonnen")
-				}
-			})
+// „Annehmen“: die annehmende Person wird hauptzuständig, die bisherige bleibt und wird
+// benachrichtigt.
+func TestAssigneesAcceptKeepsFormerMain(t *testing.T) {
+	e := newAsgEnv(t)
+	tid := e.ticket(e.anna, "", "")
+	ok, err := e.h.acceptRecord(e.ctx, "ticket", tid, "tickets", "('open','in_progress','pending')", e.bert, e.bert)
+	e.must(err)
+	if !ok || e.list(tid) != e.bert+","+e.anna || e.column(tid) != e.bert {
+		t.Fatalf("angenommen: %v %q", ok, e.list(tid))
+	}
+	got := e.id(`SELECT COALESCE(string_agg(m.body, ' | '), '') FROM chat_messages m
+		JOIN chat_members p ON p.conversation_id = m.conversation_id AND p.user_id = $1::uuid`, e.anna)
+	if !strings.Contains(got, "hauptzuständig ist jetzt") {
+		t.Errorf("Hinweis an die bisherige Hauptperson: %q", got)
+	}
+}
+
+// Wiedervorlage fällig: alle Zuständigen bekommen den Hinweis; an einer Anlage im Bau nur,
+// wer den Vorgang sehen darf.
+func TestAssigneesWaitReminder(t *testing.T) {
+	e := newAsgEnv(t)
+	infra := e.infra("AsgWart ", "", "")
+	proj := e.id(`INSERT INTO projects (name, created_by) VALUES ($1, $2::uuid) RETURNING id::text`, "Asg Wart "+e.sfx, e.other)
+	e.exec(`INSERT INTO project_members (project_id, user_id) VALUES ($1::uuid, $2::uuid)`, proj, e.anna)
+	ticket := func(title, infraID string) string {
+		id := e.ticket("", "", infraID)
+		e.exec(`UPDATE tickets SET title = $2, status = 'pending', wait_until = CURRENT_DATE - 1 WHERE id = $1::uuid`, id, title+" "+e.sfx)
+		_, err := assignees.Save(e.ctx, e.pool, assignees.Ticket, id, []string{e.anna, e.bert}, e.other)
+		e.must(err)
+		return id
+	}
+	open := ticket("Offen", "")
+	got, err := e.h.waitRecipients(e.ctx, "ticket", open)
+	e.must(err)
+	if len(got) != 2 {
+		t.Fatalf("Empfänger: %v", got)
+	}
+	ticket("Bau", infra)
+	e.exec(`UPDATE infrastructure SET construction_project_id = $1::uuid, construction_since = NOW() WHERE id = $2::uuid`, proj, infra)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `UPDATE infrastructure SET construction_project_id = NULL, construction_since = NULL WHERE id = $1::uuid`, infra)
+		_, _ = e.pool.Exec(bg, `DELETE FROM project_members WHERE project_id = $1::uuid`, proj)
+		_, _ = e.pool.Exec(bg, `DELETE FROM projects WHERE id = $1::uuid`, proj)
+	})
+	e.warm()
+	e.h.waitNotifyDue(e.ctx)
+	msgs := func(uid string) string {
+		return e.id(`SELECT COALESCE(string_agg(m.body, ' | '), '') FROM chat_messages m
+			JOIN chat_members p ON p.conversation_id = m.conversation_id AND p.user_id = $1::uuid
+			WHERE m.body LIKE '%Wiedervorlage fällig%'`, uid)
+	}
+	for _, c := range []struct {
+		name, uid, title string
+		want             bool
+	}{{"anna offen", e.anna, "Offen", true}, {"bert offen", e.bert, "Offen", true},
+		{"anna Bau (Mitglied)", e.anna, "Bau", true}, {"bert Bau", e.bert, "Bau", false}} {
+		if has := strings.Contains(msgs(c.uid), c.title+" "+e.sfx); has != c.want {
+			t.Errorf("%s: Hinweis %v, erwartet %v", c.name, has, c.want)
 		}
 	}
-
-	// ändert sich der Vorgang nur nebenbei, klappt es beim zweiten Anlauf; hört es nicht auf, wird abgebrochen
-	e.t = t
-	e.warm()
-	busy := func(times int) (int, string) {
-		e.exec(`UPDATE user_permissions SET granted = true, department_id = NULL WHERE user_id = $1::uuid AND permission_id = (SELECT id FROM permissions WHERE key = 'faults.edit')`, e.uid)
-		e.warm()
-		id := e.id(`INSERT INTO faults (title, severity, status, infrastructure_id, created_by) VALUES ($1, 'low', 'detected', $2::uuid, $3::uuid) RETURNING id::text`,
-			e.title("Nebenbei"), plantA, e.other)
-		_, err := assignees.Save(e.ctx, e.pool, assignees.Fault, id, []string{e.other}, e.other)
-		e.must(err)
-		n := 0
-		recordAfterCheck = func() {
-			if n++; n <= times {
-				e.exec(`UPDATE faults SET updated_at = now() WHERE id = $1::uuid`, id)
-			}
-		}
-		rec, _ := e.post("/api/app/v1/work/fault/"+id+"/join", nil, "")
-		ids, err := assignees.List(e.ctx, e.pool, assignees.Fault, id)
-		e.must(err)
-		return rec.Code, strings.Join(ids, ",")
-	}
-	if code, who := busy(1); code != 200 || who != e.other+","+e.uid {
-		t.Errorf("einmal nebenbei geändert: %d %s", code, who)
-	}
-	if code, who := busy(99); code != 409 || who != e.other {
-		t.Errorf("dauernd geändert: %d %s", code, who)
-	}
 }
 
-// K5: Teams – die Konten aller Empfänger in einer Abfrage, in der Reihenfolge der Zuständigen.
-func TestTeamsRecipientsOneQuery(t *testing.T) {
-	e := newAppActEnv(t)
-	tenant := "t" + e.sfx
-	e.h.ConfigureMicrosoft(MicrosoftOAuthConfig{TenantID: tenant})
-	off := e.user("teamsaus", "worker", false)
-	for uid, on := range map[string]bool{e.uid: true, e.other: true, off: false} {
-		e.exec(`INSERT INTO microsoft_directory_users (tenant_id, microsoft_user_id, pdh_user_id, email, account_enabled) VALUES ($1, 'ms-' || $2::text, $2::uuid, '', $3)`, tenant, uid, on)
-	}
-	got, err := e.h.microsoftGraphUserIDs(e.ctx, []string{e.uid, off, e.other})
+// „Annehmen“ am Leitstand bei Aufgaben: wie bei Ticket und Störung hauptzuständig, mit
+// Verlauf; die bisherige Person bleibt.
+func TestAssigneesBoardAcceptTask(t *testing.T) {
+	e := newAsgEnv(t)
+	task := e.id(`INSERT INTO tasks (title, created_by) VALUES ($1, $2::uuid) RETURNING id::text`, "Zuständige "+e.sfx, e.other)
+	_, err := assignees.Save(e.ctx, e.pool, assignees.Task, task, []string{e.anna}, e.other)
 	e.must(err)
-	if strings.Join(got, ",") != "ms-"+e.uid+",ms-"+e.other {
-		t.Errorf("Empfänger: %v", got)
-	}
-}
-
-// W4: eine Verbindung reicht – unter der Sperre wird keine zweite aus dem Vorrat geholt.
-func TestJoinRecordSingleConnection(t *testing.T) {
-	e := newAppActEnv(t)
-	cfg := e.pool.Config()
-	cfg.MaxConns = 1
-	one, err := pgxpool.NewWithConfig(e.ctx, cfg)
+	r := httptest.NewRequest("POST", "/", nil)
+	e.must(e.h.applyGlobalBoardAction(r, GlobalBoardActionInput{Action: "accept", Type: "task", ID: task, AssignedTo: e.bert}, e.bert, nil))
+	ids, err := assignees.List(e.ctx, e.pool, assignees.Task, task)
 	e.must(err)
-	t.Cleanup(one.Close)
-	h := &Handler{db: one, rbac: e.rb}
-	e.grant(e.uid, "faults.edit", "", true)
-	e.warm()
-	id := e.id(`INSERT INTO faults (title, severity, status, infrastructure_id, created_by) VALUES ($1, 'low', 'detected', $2::uuid, $3::uuid) RETURNING id::text`,
-		e.title("Eine"), e.infra, e.other)
-	ctx, cancel := context.WithTimeout(e.ctx, 20*time.Second)
-	defer cancel()
-	may := func(context.Context) error { return nil }
-	e.must(h.joinRecord(ctx, assignees.Fault, "faults", id, e.uid, e.uid, true, may))
-	e.must(h.joinRecord(ctx, assignees.Fault, "faults", id, e.uid, e.uid, false, may))
+	if got := strings.Join(ids, ","); got != e.bert+","+e.anna {
+		t.Fatalf("Liste %q", got)
+	}
+	if st := e.id(`SELECT status::text FROM tasks WHERE id = $1::uuid`, task); st != "in_progress" {
+		t.Errorf("Status %s", st)
+	}
+	if n := e.id(`SELECT COUNT(*)::text FROM record_history WHERE ref_type = 'task' AND ref_id = $1::uuid AND field_name = 'assignees' AND created_by = $2::uuid`, task, e.bert); n != "1" {
+		t.Errorf("Verlauf: %s", n)
+	}
 }
 
-// W4: Am Terminal wird nur zuständig, wer den Vorgang nach dem Start noch übernehmen darf.
-func TestTerminalTakerRechecked(t *testing.T) {
-	z := newWeiterEnv(t)
-	t.Cleanup(func() { recordAfterCheck = func() {} })
-	a := z.gehtVomVorgang(z.anna, attGehen)
-	_, err := assignees.Save(z.e.ctx, z.e.pool, assignees.Fault, z.fault, []string{z.anna}, z.anna)
-	z.e.must(err)
-	z.pdhEnv.card(z.vgEnv.card)
-	recordAfterCheck = func() { z.e.exec(`UPDATE faults SET status = 'resolved' WHERE id = $1::uuid`, z.fault) }
-	if rec := z.weiter(url.Values{"jti": {a.Jti}, "antwort": {"uebernehmen"}, "sel": {"fault:" + z.fault}}); tcNotice(rec) != "weiter_ok" {
-		t.Fatalf("übernehmen: %d %q", rec.Code, rec.Header().Get("Location"))
+// Anlegen und Ändern über die Dienste der Schnittstelle (Ticket, Störung, Aufgabe): alle
+// Zuständigen in Reihenfolge; über der Höchstzahl entsteht nichts.
+func TestAssigneesModuleCreate(t *testing.T) {
+	e := newAsgEnv(t)
+	want := e.anna + "," + e.bert
+	list := func(refType, id string) string {
+		ids, err := assignees.List(e.ctx, e.pool, refType, id)
+		e.must(err)
+		return strings.Join(ids, ",")
 	}
-	ids, err := assignees.List(z.e.ctx, z.e.pool, assignees.Fault, z.fault)
-	z.e.must(err)
-	if strings.Join(ids, ",") != z.anna {
-		t.Errorf("abgeschlossen und trotzdem zuständig: %v", ids)
+	title := "Zuständige " + e.sfx
+
+	ts := tickets.NewService(tickets.NewRepository(e.pool))
+	tk, err := ts.Create(e.ctx, &tickets.CreateInput{Title: title, Priority: "medium", Assignees: []string{e.anna, e.bert}}, e.other)
+	e.must(err)
+	if got := list(assignees.Ticket, tk.ID); got != want || e.column(tk.ID) != e.anna {
+		t.Errorf("Ticket: %q", got)
+	}
+	fs := faults.NewService(faults.NewRepository(e.pool), nil)
+	f, err := fs.Create(e.ctx, &faults.CreateFaultInput{Title: title, Severity: "medium", Assignees: []string{e.anna, e.bert}}, e.other)
+	e.must(err)
+	if got := list(assignees.Fault, f.ID); got != want {
+		t.Errorf("Störung: %q", got)
+	}
+	ks := tasks.NewService(tasks.NewRepository(e.pool))
+	task, err := ks.Create(e.ctx, &tasks.CreateTaskInput{Title: title, Assignees: []string{e.anna, e.bert}}, e.other)
+	e.must(err)
+	if got := list(assignees.Task, task.ID); got != want {
+		t.Errorf("Aufgabe: %q", got)
+	}
+	e.must(ks.Update(e.ctx, task.ID, &tasks.UpdateTaskInput{Assignees: []string{e.clara}}))
+	if got := list(assignees.Task, task.ID); got != e.clara {
+		t.Errorf("Aufgabe geändert: %q", got)
+	}
+
+	before := e.id(`SELECT COUNT(*)::text FROM tickets WHERE title = $1`, title)
+	var many []string
+	for i := 0; i <= assignees.Max; i++ {
+		many = append(many, e.user(fmt.Sprintf("asgm%d", i), "viewer", false))
+	}
+	if _, err := ts.Create(e.ctx, &tickets.CreateInput{Title: title, Priority: "medium", Assignees: many}, e.other); !errors.Is(err, assignees.ErrTooMany) {
+		t.Errorf("über der Höchstzahl: %v", err)
+	}
+	if after := e.id(`SELECT COUNT(*)::text FROM tickets WHERE title = $1`, title); after != before {
+		t.Errorf("trotz Ablehnung angelegt: %s -> %s", before, after)
 	}
 }

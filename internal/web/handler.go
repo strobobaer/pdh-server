@@ -141,7 +141,7 @@ type BaseData struct {
 	CanPrinters            bool         // Nav-Link "Drucker" (printers.manage)
 	CanKioskTerminals      bool         // Nav-Link "Kiosk-Terminals" (hmi.manage)
 	CanAppUse              bool         // app.use
-	AppStoreSet            bool         // mindestens eine Store-Adresse der App ist eingetragen (nur bei CanAppUse gefüllt)
+	AppStoreSet            bool         // die App lässt sich installieren: Store-Adresse oder APK auf dem Server (nur bei CanAppUse gefüllt)
 	CanPrint               bool         // direkt auf eingerichtete Drucker drucken (printers.use)
 	CanCleanup             bool         // Nav-Link "Bereinigung"
 	CanServerConfig        bool         // Nav-Link "Server-Einstellungen" (nur Admins)
@@ -770,6 +770,9 @@ func NewHandler(
 		importPoll:  scheduler.NewIntervalManager(),
 	}
 	h.stocktakeProtocol = h.storeStocktakeDocument
+	if db != nil { // importierte Schriften in Ausdrucken (design_import.go)
+		protocol.SetFontSource(designFontSource(db))
+	}
 	assignees.SetRemovedHook(h.notifyUnassigned)
 	assignees.SetAddedHook(h.notifyAssigned)
 	h.construction = &constructionCache{load: h.loadConstructionSnapshot}
@@ -1032,6 +1035,14 @@ func (h *Handler) Routes() chi.Router {
 	// Bereich Design (design_workplace.go, design_assets.go): Arbeitsplatz, Prüfseite des Kerns, Bild-Assets der Dokumente
 	r.Get("/design", h.DesignWorkplace)
 	r.Get("/design/check", h.DesignCheck)
+	r.Get("/design/import", h.DesignImportPage) // Folien, Bausteine, Formatvorlagen und Schriften einlesen (design_import.go)
+	r.Post("/design/import/pack", h.DesignImportPack)
+	r.Post("/design/import/font", h.DesignImportFont)
+	r.Post("/design/import/fonts/{id}/active", h.DesignImportFontActive)
+	r.Post("/design/import/fonts/{id}/delete", h.DesignImportFontDelete)
+	r.Post("/design/import/library/{id}/delete", h.DesignImportLibraryDelete)
+	r.Get("/design/d/{id}/export", h.DesignSlideExport) // Folie als Designpaket herunterladen
+	r.Post("/design/d/{id}/block", h.DesignSlideBlock)  // Baustein der Bibliothek in die Folie holen
 	r.Post("/design/migrate", h.DesignMigrate)            // Bestandsmigration: Vorlagen ins neue Format übernehmen (design_migrate.go)
 	r.Post("/design/migrate/force", h.DesignMigrateForce) // Trotzdem umwandeln: nur nach Vorschau der Abweichungen und mit Bestätigung
 	r.Post("/design/migrate/hide", h.DesignMigrateHide)   // Schalter „Alte Editoren ausblenden“ (nur wenn alles migriert und aktiv)
@@ -1767,6 +1778,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/app/devices", h.AppDevicesPage)
 	r.Post("/app/devices/{id}/revoke", h.AppDeviceRevokeWeb)
 	r.Post("/app/settings", h.AppSettingsSaveWeb)
+	r.Post("/app/package", h.AppPackageSaveWeb)
 	r.Get("/app/install", h.AppInstallPage)
 	r.Post("/users/{id}/devices/{dev}/revoke", h.TerminalDeviceRevokeWeb)
 	r.Post("/users/{id}/devices/{dev}/delete", h.TerminalDeviceDeleteWeb)

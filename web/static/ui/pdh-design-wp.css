@@ -40,3 +40,8 @@
 .dw-pop input[type=number]{width:7rem}
 .dw-custom{display:none;flex-wrap:wrap;gap:var(--sp-2)}
 .dw-size:has(option[value="custom"]:checked) .dw-custom{display:flex}
+/* Import (design_import.gohtml) */
+.di-scroll{overflow-x:auto;margin-bottom:var(--sp-4)}
+.di-acts{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.di-acts form,.dw-kind form{margin:0}
+.di-license{white-space:pre-wrap;overflow-wrap:anywhere;max-width:28rem;font-size:var(--fs-xs)}

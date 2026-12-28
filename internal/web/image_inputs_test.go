@@ -32,11 +32,13 @@ var (
 	// accept ohne Bilder und PDF: der Fänger fasst sie nicht an.
 	uncapturedInputs = map[string]int{
 		"backup.gohtml":              1, // Sicherung .zip
+		"design_import.gohtml":       3, // Designpaket (JSON) und Schriften (TTF), kein Bild
 		"inventory_boms.gohtml":      2, // Stücklisten-Import (CSV/XLSX), kein Bild
 		"lab_detail.gohtml":          1, // Labor: Import-Datei (CSV/Excel)
 		"readings_import.gohtml":     1, // Messwerte aus Datei (CSV/Excel), kein Bild
 		"m365.gohtml":                2, // Office-Vorlagen
 		"server_config.gohtml":       1, // YAML
+		"app_devices.gohtml":         1, // PDH-App für Android (APK), kein Bild
 		"tia_block.gohtml":           1, // SCL/DB-Quelle
 		"widgets/vpn.gohtml":         1, // Konfigurationsdatei
 		"widgets/sounds_card.gohtml": 1, // Klangdatei (MP3/OGG/WAV), kein Bild
