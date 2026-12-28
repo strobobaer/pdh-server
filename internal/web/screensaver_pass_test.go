@@ -500,6 +500,15 @@ func TestSaverPassRejectedByEveryChecker(t *testing.T) {
 			}
 		}
 	}
+	// 9. Zwei-Faktor: der Ausweis ist weder Zwischenstand der Anmeldung noch Nachweis oder Sitzung
+	if h.jwtClaims(raw) != nil || h.enrolProved(raw, "u1") != "" || h.boardTokenSub(raw) != "" {
+		t.Error("zwei-faktor nimmt den ausweis an")
+	}
+	pend := req("GET", "/login/2fa", "")
+	pend.AddCookie(&http.Cookie{Name: twoFACookie, Value: raw})
+	if p := h.secondStepUser(pend); p != nil {
+		t.Error("zwischenstand der anmeldung nimmt den ausweis an")
+	}
 	// 5. Schnittstelle /api/v1: middleware.Auth – ohne und mit den Prüfungen des Betriebs
 	apiPaths := []string{"/api/v1/tickets", "/api/v1/tickets/" + rid, "/api/v1/material/ticket/" + rid, "/api/v1/tickets/" + rid + "/pending-parts", "/api/v1/users/me"}
 	checkAuth := func(label string) {
@@ -550,8 +559,8 @@ func TestSaverPassRejectedByEveryChecker(t *testing.T) {
 		t.Errorf("terminalUserID aus dem Ausweis: %q", id)
 	}
 	// 7. Passwortwechsel (zweckgebundenes Token im eigenen Cookie)
-	if h.pwChangeUser(req("GET", "/login/change", "pwchange")) != nil {
-		t.Error("pwChangeUser nimmt den Ausweis an")
+	if u, mfa := h.pwChangeState(req("GET", "/login/change", "pwchange")); u != nil || mfa {
+		t.Error("pwChangeState nimmt den Ausweis an")
 	}
 	// 8. App (/api/app/v1): nur „PDHApp pdha_…“, als Bearer oder PDHApp → 401
 	for _, via := range []string{"app", "bearer", "cookie", "query"} {
@@ -635,11 +644,17 @@ var jwtCheckSites = map[string]jwtCheckSite{
 	"internal/web/handler.go:tokenDevice":                           {1, "Teil 1"},
 	"internal/web/handler.go:parseSessionToken":                     {1, "Teil 1 und 2"},
 	"internal/web/handler.go:OverrideLogoutWeb":                     {1, "Teil 6"},
-	"internal/web/password_policy.go:pwChangeUser":                  {1, "Teil 7"},
+	"internal/web/password_policy.go:pwChangeState":                 {1, "Teil 7"},
 	"internal/web/terminal_location.go:terminalOwnID":               {1, "Teil 6"},
 	"internal/web/terminal_test_view.go:testViewClaims":            {1, "Teil 8"},
 	"pkg/middleware/middleware.go:Auth":                             {1, "Teil 5"},
 	"internal/web/screensaver_pass.go:parseSaverPass":               {2, "der Ausweis selbst"},
+	"internal/web/twofa.go:jwtClaims":                               {1, "Teil 9"},
+	"internal/web/twofa.go:boardTokenSub":                           {1, "Teil 9"},
+	"internal/web/twofa_login.go:secondStepUser":                    {1, "Teil 9 (eigener Schlüssel)"},
+	"internal/web/twofa_page.go:enrolProved":                        {1, "Teil 9 (eigener Schlüssel)"},
+	// keine Anmeldung: liest nur die Kennung der Sitzungskette, um nach einem Rückzug zu fragen
+	"internal/web/session_revoke.go:sessionChain": {2, "nimmt nichts als Anmeldung an"},
 	// keine Anmeldung: liest nur sub aus dem selbst ausgestellten Token und löscht höchstens das gemerkte Cookie
 	"internal/web/remember_device.go:dropForeignRemember": {2, "nimmt nichts als Anmeldung an"},
 }

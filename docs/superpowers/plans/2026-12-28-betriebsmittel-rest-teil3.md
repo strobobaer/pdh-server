@@ -6,7 +6,7 @@
 
 ## Festlegungen
 
-- Version 0.82.472, Migration 540. Kein neues Recht: einrichten, testen, auslösen mit `export.write`, ansehen mit `export.read`.
+- Version 0.82.470, Migration 540. Kein neues Recht: einrichten, testen, auslösen mit `export.write`, ansehen mit `export.read`.
 - **Ein Exporter:** `energie.Exporter` bekommt je Verbindung wahlweise eine Tagesquelle (`ExportConfig.Daily`). Zustellung, Sperren,
   Protokoll und Aufräumen sind dieselben wie bei Efficio; Efficio-Läufe gehen unverändert durch `generate`.
 - **Neu erzeugen ohne Haken an den Schreibwegen:** Jeder Lauf rechnet die letzten 31 abgeschlossenen Ortstage aus `asset_readings` und

@@ -93,6 +93,7 @@ html[data-style="fiori"] .err{color:var(--red)}
   <form method="post" action="/wartung/anmelden">
     <label for="mt-email">{{t "E-Mail oder Benutzername"}}</label><input id="mt-email" name="email" autocomplete="username" required autofocus>
     <label for="mt-pw">{{t "Passwort"}}</label><input id="mt-pw" name="password" type="password" autocomplete="current-password" required>
+    <label for="mt-code">{{t "Code (nur bei Zwei-Faktor)"}}</label><input id="mt-code" name="code" maxlength="20" autocomplete="one-time-code">
     <button class="btn" type="submit">{{t "Anmelden"}}</button>
   </form>
   {{else}}

@@ -44,7 +44,7 @@ func (h *Handler) boardPickAllowed(r *http.Request) bool {
 
 // boardActorEligible: aktive Person aus Instandhaltung/IT, kein Systemkonto, kein Betrachter.
 func boardActorEligible(u *coreusers.User) bool {
-	return u != nil && u.Active && !u.IsSystemUser && u.Role != coreusers.RoleViewer && isGlobalBoardDepartment(u.Department)
+	return u != nil && u.Active && !u.IsSystemUser && u.Role.Base() != coreusers.RoleViewer && isGlobalBoardDepartment(u.Department)
 }
 
 // boardActors: Auswahlliste (Instandhaltung und IT).
@@ -101,6 +101,7 @@ func (h *Handler) boardActor(r *http.Request, userID, rfidUID string) (actor *co
 		if !h.boardPickAllowed(r) {
 			return nil, "", errors.New(tr(lang, "Die Personenauswahl ist ausgeschaltet – bitte RFID-Karte scannen oder anmelden"))
 		}
+		tfaLimit(r.Context(), userID) // nur gewählt, nicht angemeldet (twofa.go)
 		u, e := h.userByID(r.Context(), userID)
 		if e != nil && !isNoRows(e) {
 			// Fehler der Datenbank: allgemeiner Satz für die Person, Ursache ins Protokoll.

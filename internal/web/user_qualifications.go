@@ -93,7 +93,7 @@ func (h *Handler) loadUserQualifications(ctx context.Context, userID string, sho
 func (h *Handler) UserQualificationSaveWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
-	u, err := h.users.GetByID(ctx, id)
+	u, err := h.loadAccount(ctx, id)
 	if err != nil || u == nil {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
@@ -160,7 +160,7 @@ func (h *Handler) UserQualificationSaveWeb(w http.ResponseWriter, r *http.Reques
 func (h *Handler) UserQualificationDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id, qid := chi.URLParam(r, "id"), chi.URLParam(r, "qid")
-	u, err := h.users.GetByID(ctx, id)
+	u, err := h.loadAccount(ctx, id)
 	if err != nil || u == nil {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return

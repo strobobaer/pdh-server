@@ -202,6 +202,8 @@ func (h *Handler) MCPServe(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Nicht unterstützte MCP-Protocol-Version", http.StatusBadRequest)
 		return
 	}
+	tfaCtx, _ := withTFA(r.Context()) // mcpAuth und die Werkzeuge sehen denselben Merker
+	r = r.WithContext(tfaCtx)
 	tok, user, ok := h.mcpAuth(r)
 	if !ok {
 		challenge := `Bearer realm="PDH", error="invalid_token"`

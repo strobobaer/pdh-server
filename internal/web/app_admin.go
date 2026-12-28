@@ -443,10 +443,19 @@ func (h *Handler) AppRequestApproveWeb(w http.ResponseWriter, r *http.Request) {
 		serverErr(err)
 		return
 	}
+	// Mit zweitem Faktor: aus einer solchen Sitzung freigegeben; für andere nur, wenn die Person ihn selbst hat.
+	devMFA := tfaIsFull(r.Context(), actor.ID)
+	if devMFA && userID != actor.ID {
+		devMFA, err = h.totpActive(r.Context(), userID)
+		if err != nil {
+			serverErr(err)
+			return
+		}
+	}
 	var devID string
-	err = tx.QueryRow(ctx, `INSERT INTO app_devices (request_id, user_id, public_key, key_fingerprint, allowed_types, may_create, platform, app_version, label, approved_by)
-		VALUES ($1::uuid, $2::uuid, $3, $4, $5::text[], $6, $7, $8, $9, $10::uuid) RETURNING id::text`,
-		id, userID, rq.PublicKey, rq.Fingerprint, types, mayCreate, rq.Platform, rq.Version, rq.Label, actor.ID).Scan(&devID)
+	err = tx.QueryRow(ctx, `INSERT INTO app_devices (request_id, user_id, public_key, key_fingerprint, allowed_types, may_create, platform, app_version, label, approved_by, mfa)
+		VALUES ($1::uuid, $2::uuid, $3, $4, $5::text[], $6, $7, $8, $9, $10::uuid, $11) RETURNING id::text`,
+		id, userID, rq.PublicKey, rq.Fingerprint, types, mayCreate, rq.Platform, rq.Version, rq.Label, actor.ID, devMFA).Scan(&devID)
 	if err != nil {
 		var pe *pgconn.PgError
 		if errors.As(err, &pe) && pe.Code == "23505" { // Schlüssel schon einem Gerät zugeordnet

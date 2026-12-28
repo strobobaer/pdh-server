@@ -1,6 +1,6 @@
 //go:build integration
 
-// Export „Fuhrpark“ (0.82.472): Abteilungsgrenze beim Einrichten, Bedienen und Herunterladen, Kennungen, Widget.
+// Export „Fuhrpark“ (0.82.470): Abteilungsgrenze beim Einrichten, Bedienen und Herunterladen, Kennungen, Widget.
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run FleetExport ./internal/web/
 package web
 

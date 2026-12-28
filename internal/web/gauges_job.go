@@ -135,8 +135,8 @@ func (h *Handler) gaugeSightForUser(ctx context.Context, uid string) (stockscope
 	if h.db == nil || h.rbac == nil || uid == "" {
 		return stockscope.Sight{}, nil
 	}
-	var role string
-	if err := h.db.QueryRow(ctx, `SELECT role FROM users WHERE id = $1::uuid`, uid).Scan(&role); err != nil {
+	role, err := h.roleOf(ctx, uid)
+	if err != nil {
 		return stockscope.Sight{}, err
 	}
 	r, err := http.NewRequestWithContext(context.WithValue(ctx, "user", &users.User{ID: uid, Role: users.Role(role)}), http.MethodGet, "/", nil)

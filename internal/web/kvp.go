@@ -1739,8 +1739,8 @@ func (h *Handler) runKVPReminders(ctx context.Context) {
 // Mit dem Recht überall zählen alle Vorschläge, sonst nur die sichtbaren (wie die Seite:
 // Recht für die Abteilung oder beteiligt).
 func loadStatKVP(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
-	var role string
-	if err := h.db.QueryRow(ctx, `SELECT role FROM users WHERE id = $1::uuid`, uid).Scan(&role); err != nil {
+	role, err := h.roleOf(ctx, uid)
+	if err != nil {
 		return nil, err
 	}
 	req, err := http.NewRequestWithContext(context.WithValue(ctx, "user", &users.User{ID: uid, Role: users.Role(role)}), http.MethodGet, "/", nil)

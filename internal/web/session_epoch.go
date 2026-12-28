@@ -39,6 +39,11 @@ func (h *Handler) keepOwnSession(w http.ResponseWriter, r *http.Request, u *user
 	if s.problem != "" || s.sub != u.ID || s.device != "" || s.tsess != "" || s.override || s.boardVisit {
 		return
 	}
+	h.reissueSession(w, r, u, s)
+}
+
+// reissueSession: die eigene Anmeldung s neu ausstellen (Ablauf und Zeitpunkt der Anmeldung bleiben).
+func (h *Handler) reissueSession(w http.ResponseWriter, r *http.Request, u *users.User, s sessionTok) {
 	ttl := 24 * time.Hour
 	if s.exp > 0 {
 		if d := time.Until(time.Unix(s.exp, 0)); d > time.Minute {
@@ -50,6 +55,14 @@ func (h *Handler) keepOwnSession(w http.ResponseWriter, r *http.Request, u *user
 		amr = "pwd"
 	}
 	extra := map[string]interface{}{}
+	if s.mfa {
+		extra[claimMFA] = true
+	}
+	if s.pwa {
+		if _, c := h.browserClaims(r, u, h.requestOrigin(r), s.mfa, false); c["pwa"] != nil {
+			extra["pwa"], extra["sid"] = c["pwa"], c["sid"]
+		}
+	}
 	if s.sso != "" {
 		extra["sso"] = s.sso
 	}
@@ -81,7 +94,7 @@ func (h *Handler) UserEndSessionsWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
 	}
-	target, err := h.users.GetByID(r.Context(), id)
+	target, err := h.loadAccount(r.Context(), id)
 	if err != nil || target == nil {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return

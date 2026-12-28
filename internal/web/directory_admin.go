@@ -493,8 +493,8 @@ func (h *Handler) DirectoryUnlinkWeb(w http.ResponseWriter, r *http.Request) {
 // ---- Widget ----
 
 func loadStatDirectory(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
-	var role string
-	if err := h.db.QueryRow(ctx, `SELECT role FROM users WHERE id = $1::uuid`, uid).Scan(&role); err != nil {
+	role, err := h.roleOf(ctx, uid)
+	if err != nil {
 		return nil, err
 	}
 	if h.rbac == nil {

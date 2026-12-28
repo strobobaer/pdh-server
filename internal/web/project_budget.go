@@ -41,6 +41,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/users"
 )
 
 const (
@@ -185,7 +187,7 @@ func (h *Handler) budgetTaskSees(r *http.Request, s *deptScope, id string) bool 
 	if s != nil && !h.recordInScope(r.Context(), s, "task", id) {
 		return false
 	}
-	return string(u.Role) != "admin" || !h.adminHomeRecordBlocked(r.Context(), u.ID, string(u.Role), "task", id)
+	return u.Role.Base() != users.RoleAdmin || !h.adminHomeRecordBlocked(r.Context(), u.ID, string(u.Role), "task", id)
 }
 
 // budgetTaskReadable: darf die Person die Aufgabe selbst ansehen (wie bei der Wartung in overhaulSees)?

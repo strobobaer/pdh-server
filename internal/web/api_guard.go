@@ -503,5 +503,5 @@ func (h *Handler) apiAccount(r *http.Request, sub string, iat int64) (role strin
 	if e.role == "" || iat < e.validAfter {
 		return "", http.StatusUnauthorized
 	}
-	return e.role, 0
+	return h.limitRole(r.Context(), sub, e.role), 0
 }

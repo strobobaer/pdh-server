@@ -158,7 +158,7 @@ func (h *Handler) UserDetailPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, target, http.StatusFound)
 		return
 	}
-	u, err := h.users.GetByID(ctx, id)
+	u, err := h.loadAccount(ctx, id)
 	if err != nil || u == nil {
 		// Kopie aus domainctl: sie ist nicht aktiv; wer Benutzer verwalten darf, kommt zum „Freischalten“
 		if _, _, ok := h.directoryCopyOf(ctx, id); ok && h.rbac != nil && h.hasPermEverywhere(r, permManageUsers) {
@@ -494,7 +494,7 @@ func (h *Handler) masterRefused(w http.ResponseWriter, r *http.Request, id, role
 func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
-	u, err := h.users.GetByID(ctx, id)
+	u, err := h.loadAccount(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) { // Konto seit dem Öffnen gelöscht oder stillgelegt
 		h.masterRefused(w, r, id, "", noteAccountGone)
 		return
@@ -894,7 +894,7 @@ func (h *Handler) UserPrivateSaveWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
-	if t, err := h.users.GetByID(ctx, id); err == nil && t != nil && t.IsExternal { // keine Privatdaten bei Zeitarbeitskräften
+	if t, err := h.loadAccount(ctx, id); err == nil && t != nil && t.IsExternal { // keine Privatdaten bei Zeitarbeitskräften
 		http.Error(w, "Zeitarbeitskräfte haben keine Privatdaten", http.StatusForbidden)
 		return
 	}

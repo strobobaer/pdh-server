@@ -194,7 +194,7 @@ func (h *Handler) resetTokenUser(ctx context.Context, token string) (string, err
 
 // ssoResetDenied: „Nur SSO“ – ein schon ausgestellter Link setzt für Personen ohne Ausnahme kein Kennwort mehr.
 func (h *Handler) ssoResetDenied(ctx context.Context, userID string) bool {
-	u, err := h.users.GetByID(ctx, userID)
+	u, err := h.loadAccount(ctx, userID)
 	return err == nil && h.ssoPasswordDenied(ctx, u, "passwort")
 }
 
@@ -280,7 +280,7 @@ func (h *Handler) AccountPasswordWeb(w http.ResponseWriter, r *http.Request) {
 	// Das aktuelle Passwort wird wie bei der Anmeldung gebremst geprüft (Konto und Absender). Bei einem
 	// Konto ohne Passwort gibt es nichts zu prüfen. Die Prüfung nimmt den Stand aus der Datenbank,
 	// nicht den aus der Sitzung.
-	cur, err := h.users.GetByID(r.Context(), u.ID)
+	cur, err := h.loadAccount(r.Context(), u.ID)
 	if err != nil || cur == nil {
 		// Der Stand lässt sich nicht lesen: nicht auf den Sitzungsstand zurückfallen, sondern abbrechen.
 		componentLog("auth").Error().Err(err).Str("user", u.ID).Msg("passwort ändern: konto nicht lesbar")
@@ -359,7 +359,7 @@ func (h *Handler) AccountPasswordPost(w http.ResponseWriter, r *http.Request) {
 		fail("Die beiden Passwörter stimmen nicht überein.")
 		return
 	}
-	cur, err := h.users.GetByID(r.Context(), u.ID)
+	cur, err := h.loadAccount(r.Context(), u.ID)
 	if err != nil || cur == nil {
 		componentLog("auth").Error().Err(err).Str("user", u.ID).Msg("passwort ändern: konto nicht lesbar")
 		fail("Anmeldung gerade nicht möglich. Bitte später erneut versuchen.")

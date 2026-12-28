@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Tagesdateien (Export „Fuhrpark“, 0.82.472): eine Datei je Ortstag, eine Zeile je Gerät und Größe. Die Werte
+// Tagesdateien (Export „Fuhrpark“, 0.82.470): eine Datei je Ortstag, eine Zeile je Gerät und Größe. Die Werte
 // kommen aus den Anlagenwerten (asset_readings), nicht aus Minutenwerten. Jeder Lauf rechnet die letzten
 // dailyBackDays Tage neu und vergleicht sie mit dem, was in der Datei steht (energy_export_lines). So wirkt jeder
 // Nachtrag und jedes Ungültigsetzen, gleich über welchen Weg – auch auf die folgenden Tage. Zustellung, Sperren,
@@ -78,6 +78,7 @@ func exportDayOf(t time.Time, loc *time.Location, add int) exportDay {
 type dailyLine struct {
 	infra, size, field, key string
 	value                   float64
+	gone                    bool // Gerät gelöscht: Die Zeile bleibt, wie sie ist
 }
 
 func (l dailyLine) meter() DailyMeter {
@@ -252,7 +253,7 @@ func withFormerMeters(ctx context.Context, q Querier, meters []DailyMeter, files
 	for _, f := range files {
 		for i, l := range f.lines {
 			if _, ok := former[l.meter().source()]; ok && !slices.Contains(known, l.infra) {
-				f.lines[i].field = ""
+				f.lines[i].gone = true
 			}
 		}
 	}
@@ -278,7 +279,7 @@ func mergeDaily(old []dailyLine, meters []DailyMeter, values map[string]float64)
 	keep := func(l dailyLine) {
 		v, ok := values[l.meter().source()]
 		switch {
-		case l.field == "": // Gerät gelöscht
+		case l.gone:
 		case !ok:
 			changed++
 			return

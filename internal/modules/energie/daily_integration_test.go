@@ -373,6 +373,13 @@ func TestDailyRetiredLines(t *testing.T) {
 		t.Errorf("gelöschtes Gerät: %+v", r)
 	}
 	e.want("2026-06-10", "Stapler-Sued-KM;100")
+	e.cfg.CSV.Header = true // die Datei entsteht neu, die Zeile bleibt
+	if r := e.tick(); r.Result == "nothing" || r.Result == "error" {
+		t.Errorf("neues Format bei gelöschtem Gerät: %+v", r)
+	}
+	if got := e.tg.content("fuhrpark_20260610.csv"); !strings.HasPrefix(got, "Zeitstempel") || !strings.Contains(got, "KM;100") {
+		t.Errorf("neues Format bei gelöschtem Gerät: %q", got)
+	}
 }
 
 func TestDailyZeroFuel(t *testing.T) {

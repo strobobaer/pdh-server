@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog/log"
 )
@@ -139,6 +140,22 @@ func (h *Handler) revokeRequestSession(r *http.Request) {
 		exp = time.Unix(s.exp, 0)
 	}
 	h.revokeSessionToken(r.Context(), c.Value, s.sub, exp)
+	if sid := sessionChain(c.Value); sid != "" { // gleitende Sitzung: auch ältere Verlängerungen
+		_ = h.revokeSessionFP(r.Context(), tokenFingerprint(sid), s.sub, time.Now().Add(pwaIdle+time.Hour))
+	}
+}
+
+// sessionChain: Kennung der Kette einer gleitenden Sitzung ("" = keine). Nur zum Nachschlagen eines Rückzugs –
+// die Unterschrift prüft der Aufrufer.
+func sessionChain(raw string) string {
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(raw, claims); err != nil {
+		return ""
+	}
+	if sid, _ := claims["sid"].(string); sid != "" {
+		return "sid:" + sid
+	}
+	return ""
 }
 
 // revokeSessionToken: Token raw bis exp zurückziehen. Ohne Datenbank nur im Speicher.
@@ -177,6 +194,15 @@ func (h *Handler) revokeRequestSessionStored(r *http.Request) error {
 	if s.exp > 0 {
 		exp = time.Unix(s.exp, 0)
 	}
+	if sid := sessionChain(c.Value); sid != "" { // gleitende Sitzung: auch ältere Verlängerungen
+		chainFP, until := tokenFingerprint(sid), time.Now().Add(pwaIdle+time.Hour)
+		if h.db != nil && !h.Mirror().On {
+			if err := h.storeRevocation(r.Context(), chainFP, s.sub, until); err != nil {
+				return err
+			}
+		}
+		h.sessRev.set(chainFP, true, until, time.Now())
+	}
 	fp := tokenFingerprint(c.Value)
 	if h.db != nil && !h.Mirror().On {
 		if err := h.storeRevocation(r.Context(), fp, s.sub, exp); err != nil {
@@ -210,7 +236,14 @@ func (h *Handler) storeRevocation(ctx context.Context, fp, sub string, exp time.
 // sessionTokenRevoked: wurde das Token beim Abmelden zurückgezogen? Datenbankfehler zählen
 // als „nein“ – ohne Datenbank lädt ohnehin kein Benutzer (sessionUser).
 func (h *Handler) sessionTokenRevoked(ctx context.Context, raw string) bool {
-	fp := tokenFingerprint(raw)
+	if h.sessionFPRevoked(ctx, tokenFingerprint(raw)) {
+		return true
+	}
+	sid := sessionChain(raw)
+	return sid != "" && h.sessionFPRevoked(ctx, tokenFingerprint(sid))
+}
+
+func (h *Handler) sessionFPRevoked(ctx context.Context, fp string) bool {
 	if e, ok := h.sessRev.get(fp); ok && (e.revoked || time.Since(e.checked) < sessionRevokeRecheck) {
 		return e.revoked
 	}

@@ -1,5 +1,5 @@
 -- 540_equipment_export.up.sql
--- Tägliche Datei „Fuhrpark“ für das Energiemanagement (0.82.472, Betriebsmittel Teil 3). Nur hinzufügend.
+-- Tägliche Datei „Fuhrpark“ für das Energiemanagement (0.82.470, Betriebsmittel Teil 3). Nur hinzufügend.
 
 -- Kennung je Gerät und Größe in den Dateien. Einmal vergeben, hängt sie nicht mehr am Gerätenamen.
 CREATE TABLE IF NOT EXISTS equipment_export_keys (

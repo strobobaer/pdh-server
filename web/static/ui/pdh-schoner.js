@@ -106,6 +106,7 @@
       return { kind: 'warten', msg: msg, wait: Math.min(w, 3600) };
     }
     if (status === 401 || status === 500) {
+      if (b.code === true) return { kind: 'fehler', msg: msg, code: true }; // Konto mit Zwei-Faktor
       return { kind: 'fehler', msg: msg };
     }
     return { kind: 'fehler', msg: fallback };
@@ -301,6 +302,7 @@
     clearFields();
     $('sv-pw-row').hidden = mode !== 'passwort';
     $('sv-card-row').hidden = mode !== 'karte';
+    if ($('sv-code-row')) { $('sv-code-row').hidden = true; $('sv-code').value = ''; }
     if (modeBtn) modeBtn.textContent = mode === 'karte' ? T('Mit Kennwort') : T('Mit Karte');
   }
   function bumpIdle() {
@@ -345,6 +347,7 @@
       return;
     }
     showMsg(a.msg, true);
+    if (a.code && $('sv-code-row')) $('sv-code-row').hidden = false;
     if (a.kind === 'warten') {
       submitBtn.disabled = true;
       clearTimeout(waitTimer);
@@ -363,7 +366,8 @@
         f.focus();
         return;
       }
-      var body = JSON.stringify(mode === 'karte' ? { art: 'karte', karte: value } : { art: 'passwort', kennwort: value });
+      var body = JSON.stringify(mode === 'karte' ? { art: 'karte', karte: value } : { art: 'passwort', kennwort: value, code: $('sv-code') ? $('sv-code').value : '' });
+      if ($('sv-code')) $('sv-code').value = '';
       value = '';
       busy = true;
       submitBtn.disabled = true;

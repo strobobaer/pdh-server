@@ -509,7 +509,7 @@ func (h *Handler) SSOCallback(w http.ResponseWriter, r *http.Request) {
 		fail(res.Code, res.Reason, res.Count, &p, claims)
 		return
 	}
-	user, err := h.users.GetByID(ctx, res.UserID)
+	user, err := h.loadAccount(ctx, res.UserID)
 	if err != nil || user == nil || !user.Active || user.IsSystemUser {
 		fail("nokonto", "konto inaktiv oder systembenutzer", true, &p, claims)
 		return
@@ -541,7 +541,7 @@ func (h *Handler) SSOCallback(w http.ResponseWriter, r *http.Request) {
 		_, _ = h.db.Exec(ctx, `UPDATE sso_identities SET last_login_at = now(), display_name = $3
 			WHERE provider_id = $1::uuid AND user_id = $2::uuid`, p.ID, user.ID, truncateRunes(firstNonEmpty(claims.Name, claims.Pref), 120))
 	}
-	h.ssoFinish(w, r, user, "sso", ssoLoginLabel(p, claims), map[string]interface{}{"sso": p.ID}, st.Next)
+	h.ssoFinish(w, r, user, "sso", ssoLoginLabel(p, claims), map[string]interface{}{"sso": p.ID}, st.Next, true)
 }
 
 // ssoRequestSecure: kam die Rückkehr über https (Schema der Basis-Adresse, nie ungeprüft X-Forwarded-Proto).
@@ -567,15 +567,26 @@ func (h *Handler) ssoRedirectAllowed(ctx context.Context, ru, providerID string)
 }
 
 // ssoFinish schließt die Anmeldung ab wie die Kennwort-Anmeldung: Sitzung, Cookie, Protokoll, Weiterleitung.
-// Gemeinsam für SSO und den Start aus Nextcloud. next wird auf lokale Pfade begrenzt.
-func (h *Handler) ssoFinish(w http.ResponseWriter, r *http.Request, user *users.User, method, login string, extra map[string]interface{}, next string) {
+// Gemeinsam für SSO und den Start aus Nextcloud. mfa: zählt als zweiter Faktor – ein SSO-Anbieter ja (was er prüft),
+// der Start aus Nextcloud nur nach dem Code. next wird auf lokale Pfade begrenzt.
+func (h *Handler) ssoFinish(w http.ResponseWriter, r *http.Request, user *users.User, method, login string, extra map[string]interface{}, next string, mfa bool) {
 	if ok, why := externalAllows(user, false); !ok { // Zeitarbeitskraft: Einsatzende und „nur Karte“ gelten auch hier
 		authLog(r, false, method, login, user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), why)
 		http.Redirect(w, r, "/login?sso=nokonto", http.StatusFound)
 		return
 	}
 	o := h.requestOrigin(r)
-	token, err := h.issueSessionWith(user, h.sessionTTL(user, o), "sso", o, extra)
+	if mfa {
+		tfaFull(r.Context(), user.ID)
+	} else {
+		tfaLimit(r.Context(), user.ID)
+		markTwoFactorHint(w, user.ID)
+	}
+	ttl, claims := h.browserClaims(r, user, o, mfa, true) // 24 Stunden
+	for k, v := range extra {
+		claims[k] = v
+	}
+	token, err := h.issueSessionWith(user, ttl, "sso", o, claims)
 	if err != nil {
 		authLog(r, false, method, login, user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "token: "+err.Error())
 		http.Redirect(w, r, "/login?sso=fehler", http.StatusFound)
@@ -956,7 +967,7 @@ func (h *Handler) ssoTestFrom(ctx context.Context, p ssoProvider, c *ssoClaims, 
 	t := ssoTestResult{Provider: p.Label, Name: firstNonEmpty(c.Name, c.Pref), Email: c.Email, Tenant: c.Tid,
 		Verified: yesNo(c.EmailVerified), Guest: yesNo(c.Acct == 1), Note: res.Note}
 	if res.UserID != "" {
-		if u, err := h.users.GetByID(ctx, res.UserID); err == nil {
+		if u, err := h.loadAccount(ctx, res.UserID); err == nil {
 			t.Account = strings.TrimSpace(u.FirstName+" "+u.LastName) + " (" + u.Email + ")"
 			if res.NewBind {
 				t.Why = "Beim ersten Anmelden würde die Verbindung angelegt: " + res.Note
@@ -1010,7 +1021,7 @@ func (h *Handler) ssoLinkDone(w http.ResponseWriter, r *http.Request, p ssoProvi
 		fail("spiegel", "verbinden am spiegel", false, &p, c)
 		return
 	}
-	user, err := h.users.GetByID(r.Context(), st.UID)
+	user, err := h.loadAccount(r.Context(), st.UID)
 	if err != nil || user == nil || !user.Active || user.IsSystemUser {
 		fail("nokonto", "konto nicht verbindbar", false, &p, c)
 		return

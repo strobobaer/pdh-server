@@ -153,7 +153,7 @@ func (h *Handler) scanJumpStart(w http.ResponseWriter, r *http.Request) int {
 // Zuständige darf jede angemeldete Person“ gilt hier nicht.
 func (h *Handler) scanMayFinish(r *http.Request, k completionKind, id string) bool {
 	u := getUser(r)
-	if h.db == nil || u == nil || u.ID == "" || u.IsSystemUser || u.Role == "viewer" {
+	if h.db == nil || u == nil || u.ID == "" || u.IsSystemUser || u.Role.Base() == "viewer" {
 		return false
 	}
 	ctx := r.Context()

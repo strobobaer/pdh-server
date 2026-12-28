@@ -36,8 +36,11 @@ func (h *Handler) syncProfileVisible(ctx context.Context, uid, role string) func
 
 // syncVisibleForUID: wie syncProfileVisible, Rolle aus der Datenbank (Kacheln der Startseite).
 func (h *Handler) syncVisibleForUID(ctx context.Context, uid string) func(string) bool {
-	var role string
-	if h.db == nil || uid == "" || h.db.QueryRow(ctx, `SELECT role FROM users WHERE id = $1::uuid`, uid).Scan(&role) != nil {
+	if h.db == nil || uid == "" {
+		return nil
+	}
+	role, err := h.roleOf(ctx, uid)
+	if err != nil {
 		return nil
 	}
 	return h.syncProfileVisible(ctx, uid, role)

@@ -1282,7 +1282,7 @@ func (h *Handler) completionInvolved(r *http.Request, k completionKind, id strin
 // completionInvolvedErr wie completionInvolved, aber mit Fehler.
 func (h *Handler) completionInvolvedErr(r *http.Request, k completionKind, id string) (ok bool, err error) {
 	u := getUser(r)
-	if h.db == nil || u == nil || u.ID == "" || u.Role == "viewer" {
+	if h.db == nil || u == nil || u.ID == "" || u.Role.Base() == "viewer" {
 		return false, nil
 	}
 	var q string

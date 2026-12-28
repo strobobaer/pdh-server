@@ -22,7 +22,7 @@ import (
 	"pdh/internal/modules/energie"
 )
 
-// Export „Fuhrpark“ (0.82.472, Betriebsmittel Teil 3): eine Datei je Tag mit Betriebsstunden, Kilometerstand und
+// Export „Fuhrpark“ (0.82.470, Betriebsmittel Teil 3): eine Datei je Tag mit Betriebsstunden, Kilometerstand und
 // Tankmenge der Fahrzeuge und Anhänger. Ablage, Seite „Dateien & Protokoll“, Schlüssel und Takt teilt er sich mit
 // dem Efficio-Export (export_efficio.go); die Dateien erzeugt energie.Exporter (daily.go).
 //
@@ -348,7 +348,11 @@ func fleetTargetKey(t energie.Target) string {
 	}
 	switch x := t.(type) {
 	case energie.DirTarget:
-		return strings.ToLower("dir|" + filepath.Clean(x.Dir))
+		dir := filepath.Clean(x.Dir)
+		if abs, err := filepath.Abs(dir); err == nil {
+			dir = abs // „ablage“ und der volle Pfad dorthin sind derselbe Ordner
+		}
+		return strings.ToLower("dir|" + dir)
 	case energie.FTPTarget:
 		return server(x.Host, x.User, x.Folder)
 	case energie.SFTPTarget:

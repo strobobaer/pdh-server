@@ -151,6 +151,7 @@ func (h *Handler) statisticsAllForUID(ctx context.Context, uid string) bool {
 	if h.db.QueryRow(ctx, `SELECT COALESCE(role::text, '') FROM users WHERE id = $1::uuid AND active`, uid).Scan(&role) != nil {
 		return false
 	}
+	role = h.limitRole(ctx, uid, role)
 	if !h.rbac.HasPermissionForUser(uid, role, permGrafanaWidget) {
 		return false
 	}

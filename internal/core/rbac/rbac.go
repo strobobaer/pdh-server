@@ -522,7 +522,7 @@ func (s *Service) Outranks(actorRoleKey, targetRoleKey string) bool {
 	if actorLevel > 0 && actorLevel >= s.maxRoleLevel {
 		return true
 	}
-	return actorLevel > s.roleLevels[targetRoleKey]
+	return actorLevel > s.roleLevels[BaseRole(targetRoleKey)] // Ziel: immer mit seiner echten Rolle
 }
 
 // MaxRoleLevel liefert die hoechste aktuell vergebene Rangstufe -

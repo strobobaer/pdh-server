@@ -47,13 +47,13 @@ func TestDailyKeysFillUnique(t *testing.T) {
 func TestMergeDaily(t *testing.T) {
 	a := DailyMeter{InfraID: "a", Size: SizeKm, FieldID: "f", Key: "A-NEU"}
 	b := DailyMeter{InfraID: "b", Size: SizeKm, FieldID: "f", Key: "B-KM"}
-	old := []dailyLine{{"a", SizeKm, "f", "A-KM", 5}, {"weg", SizeKm, "", "WEG-KM", 9}, {"alt", SizeKm, "g", "ALT-KM", 3}}
+	old := []dailyLine{{"a", SizeKm, "f", "A-KM", 5, false}, {"weg", SizeKm, "w", "WEG-KM", 9, true}, {"alt", SizeKm, "g", "ALT-KM", 3, false}}
 	lines, n, _ := mergeDaily(old, []DailyMeter{a, b}, map[string]float64{"a|km|f": 5, "alt|km|g": 3})
 	if n != 0 || len(lines) != 3 || lines[0].key != "A-KM" {
 		t.Errorf("unverändert: %d %+v", n, lines)
 	}
 	lines, n, _ = mergeDaily(old, []DailyMeter{a, b}, map[string]float64{"a|km|f": 6, "b|km|f": 7, "alt|km|g": 4})
-	if n != 3 || len(lines) != 4 || lines[0] != (dailyLine{"a", SizeKm, "f", "A-KM", 6}) || lines[2].key != "WEG-KM" || lines[3].value != 4 {
+	if n != 3 || len(lines) != 4 || lines[0] != (dailyLine{"a", SizeKm, "f", "A-KM", 6, false}) || lines[2].key != "WEG-KM" || lines[3].value != 4 {
 		t.Errorf("geändert: %d %+v", n, lines)
 	}
 	if lines, n, _ = mergeDaily(old, []DailyMeter{a}, nil); n != 2 || len(lines) != 1 || lines[0].key != "WEG-KM" {
@@ -67,7 +67,7 @@ func TestMergeDaily(t *testing.T) {
 	if lines, n, _ = mergeDaily(old[:1], []DailyMeter{a}, map[string]float64{"a|km|f": 5}); n != 0 || len(lines) != 1 || lines[0].field != "f" {
 		t.Errorf("Feld ohne Wert: %d %+v", n, lines)
 	}
-	if lines, n, _ = mergeDaily(old[:1], []DailyMeter{a}, map[string]float64{"a|km|f": 5, "a|km|neu": 1}); n != 1 || lines[0] != (dailyLine{"a", SizeKm, "neu", "A-KM", 1}) {
+	if lines, n, _ = mergeDaily(old[:1], []DailyMeter{a}, map[string]float64{"a|km|f": 5, "a|km|neu": 1}); n != 1 || lines[0] != (dailyLine{"a", SizeKm, "neu", "A-KM", 1, false}) {
 		t.Errorf("Feld mit Wert: %d %+v", n, lines)
 	}
 }

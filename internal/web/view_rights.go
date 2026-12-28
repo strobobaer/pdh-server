@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"pdh/internal/core/users"
 	"pdh/pkg/middleware"
 )
 
@@ -274,7 +275,7 @@ func (h *Handler) canViewRec(r *http.Request, refType, id string) bool {
 			return true
 		}
 	}
-	if string(u.Role) == "admin" && h.adminHomeRecordBlocked(r.Context(), u.ID, string(u.Role), refType, id) {
+	if u.Role.Base() == users.RoleAdmin && h.adminHomeRecordBlocked(r.Context(), u.ID, string(u.Role), refType, id) {
 		return false // Beteiligt-Sein gilt erst innerhalb der Abteilungsgrenze (0.82.284)
 	}
 	return h.involvedIn(r.Context(), u.ID, refType, id)

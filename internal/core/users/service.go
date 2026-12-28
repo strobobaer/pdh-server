@@ -121,7 +121,7 @@ func (s *Service) LoginByRFID(ctx context.Context, uid string) (string, *User, e
 func (s *Service) IssueToken(u *User, ttl time.Duration, extraClaims map[string]interface{}) (string, error) {
 	claims := jwt.MapClaims{
 		"sub":  u.ID,
-		"role": string(u.Role),
+		"role": string(u.Role.Base()),
 		"exp":  time.Now().Add(ttl).Unix(),
 		"iat":  time.Now().Unix(),
 	}

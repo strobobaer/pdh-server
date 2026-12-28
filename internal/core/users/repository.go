@@ -1,6 +1,7 @@
 package users
 
 import (
+	"pdh/internal/core/rbac"
 	"context"
 	"errors"
 	"strings"
@@ -12,6 +13,9 @@ import (
 
 // Rollen im System
 type Role string
+
+// Base: die Rolle ohne die Marke „ohne zweiten Faktor“ (rbac.Limit) – für Vergleiche mit „viewer“ und beim Speichern.
+func (r Role) Base() Role { return Role(rbac.BaseRole(string(r))) }
 
 const (
 	RoleAdmin      Role = "admin"
@@ -163,7 +167,7 @@ func (r *Repository) Create(ctx context.Context, u *User) error {
 	// Karten gehören nicht zum Anlegen: sie werden über die Seiten „Karten“ und „Meine Karten“ angelernt (user_cards).
 	if err := r.db.QueryRow(ctx, query,
 		u.Username, u.Email, u.PasswordHash,
-		u.FirstName, u.LastName, u.Role,
+		u.FirstName, u.LastName, u.Role.Base(),
 		u.Department, u.Phone, u.IsSystemUser,
 		nextcloudUserID, u.OnCallDuty, u.ShiftLocksmith1, u.ShiftLocksmith2, u.Sharpening, u.HeatingFill, u.ShiftLeader, u.ManagerID,
 		u.IsExternal, u.AgencyName, u.ValidUntil, mode,
@@ -270,7 +274,7 @@ func (r *Repository) Update(ctx context.Context, u *User) error {
 		manager_id=$16, updated_at=NOW()
 		WHERE id=$17`
 	_, err := r.db.Exec(ctx, query,
-		u.Username, u.Email, u.NextcloudUserID, u.FirstName, u.LastName, u.Role,
+		u.Username, u.Email, u.NextcloudUserID, u.FirstName, u.LastName, u.Role.Base(),
 		u.Department, u.Phone, u.IsSystemUser,
 		u.OnCallDuty, u.ShiftLocksmith1, u.ShiftLocksmith2, u.Sharpening, u.HeatingFill, u.ShiftLeader,
 		u.ManagerID, u.ID,
@@ -304,7 +308,7 @@ func (r *Repository) UpdateExternal(ctx context.Context, u *User) (bool, error) 
 	tag, err := tx.Exec(ctx, `UPDATE users SET first_name=$1, last_name=$2, department=$3, role=$4,
 		agency_name=$5, valid_until=$6, login_mode=$7, updated_at=NOW()
 		WHERE id=$8 AND is_external`,
-		u.FirstName, u.LastName, u.Department, u.Role, u.AgencyName, u.ValidUntil, u.LoginMode, u.ID)
+		u.FirstName, u.LastName, u.Department, u.Role.Base(), u.AgencyName, u.ValidUntil, u.LoginMode, u.ID)
 	if err != nil {
 		return false, err
 	}

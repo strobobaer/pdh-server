@@ -266,7 +266,7 @@ func (h *Handler) workCan(r *http.Request, kind, id string) (appWorkPerms, error
 	p := appWorkPerms{Access: appWorkOK, Closed: closedStatus[status] || archived}
 	// Abgeschlossen: nur ansehen. Betrachter schreiben in der App nie (strenger als
 	// die Web-Wege Maßnahme/Kommentar, die Beteiligte ohne Rollenprüfung zulassen).
-	if p.Closed || u.Role == "viewer" {
+	if p.Closed || u.Role.Base() == "viewer" {
 		return p, nil
 	}
 	involved := h.completionInvolved(r, k, id)
