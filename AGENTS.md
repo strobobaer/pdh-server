@@ -425,6 +425,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    Energiemanagement) mit 0.82.470 gebaut (Migration 540, `energie/daily.go`, `daily_keys.go`, `export_fuhrpark.go`); offen
    Browserprüfung und Probe mit echtem Ziel. Dauerregeln: Kennungen nur über `assignDailyKeys`/`SaveDailyKeys`; neue
    Wege an Export-Verbindungen prüfen die geladene Einrichtung mit `fleetCfgAllowed`, Änderungen laufen über `fleetLocked`/`fleetSave`.
+   Weitere Arten (Druckgeräte, Gebäude …) mit 0.82.488 wählbar: `equipment_types`, leer = Fahrzeuge und Anhänger; Auswahl nur über `fleetTypes`.
 7. **Protokollierung:** Stufe 2 (Wochenbericht, Vorgangsplanung, 0.82.425) und Stufe 3 (Projekt-/Meilensteinprotokoll,
    0.82.450) gebaut, offen Browserabnahme. Stufe 4 (Designer) ist durch den Dokumenten-Designer erledigt – dort gibt es
    Vorlagen für Wartungs- und Zeitprotokoll; Wochenbericht, Planung und Projektprotokoll nutzen die mitgelieferte Vorlage.
@@ -455,8 +456,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Andere Rechner (SNMP) später. Legt das PDH künftig etwas im Zwischenspeicher ab, den Hinweis
     „legt bisher nichts ab“ entfernen (`TestLoadCacheHasNoConsumerYet`).
 13. **Anhänge gelöschter Aufgaben und Projekte:** mit 0.82.449 werden sie mitgelöscht (Zeilen im selben Schritt, Dateien nach dem
-    Commit). Offen: Altbestände aus früheren Löschungen bleiben liegen (kein Aufräumweg; unter `/uploads` als „verwaist“ nur für
-    Administratoren sichtbar). Aufräumen nur mit Zustimmung des Anwenders.
+    Commit). Altbestände: Seite „Anhänge aufräumen“ mit 0.82.488 gebaut (Migration 559, `attachments_cleanup.go`; nur Administratoren
+    ohne Grenze der Stammabteilung, nur von Hand); offen Browserprüfung am Testverbund. Dauerregel: Als verwaist zählen nur die
+    Vorgangsarten in `attachCleanupKinds`. Wer Anhänge oder ihre Dateien an neuer Stelle verweist, ergänzt `attachCleanupSQL`.
 14. **Übersichtsseite Anlagen und Statistik Trockenkammern** (0.82.440, Migration 494, `plant_overview.go`,
     `chamber_stats.go`): gebaut, offen Browserprüfung (neuer Rahmen, Fiori/Fluent, hell/dunkel, Handy). Dauerregel:
     Ampelzahlen nur über `watchStatsSQL`; Ausfälle je Bauteil = `infra_nok_tickets` ohne verworfene Meldungen.
@@ -554,9 +556,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 
 24. **Antworten des Anwenders vom 28.12.2026:** KI-Zugang Wartung/Material/Zeiten bestätigt (Zweig `ki-zugang-rest`, im Bau): Material **und** Zeiten nur als
     Vorschlag mit Bestätigung im PDH, Kollegen „war dabei“ nur unbestätigt, Prüfpflichten schließt nur der Mensch ab, Schalter ab Werk aus. Rüstzeit: Beteiligte
-    ändern Zuständige nicht ohne Recht. Start einer Wartung am Terminal macht hauptzuständig (so lassen). Offene kleine Pakete: Ersatzcode meldet auch die
-    PDH-App ab; „Folie duplizieren“ lehnt nicht sichtbare Verweise ab; tägliche Datei auch für andere Betriebsmittel als den Fuhrpark; Aufräum-Seite für
-    Anhänge gelöschter Vorgänge (nur Administratoren, nur von Hand); Lageplan Stufe 2 (Terminal/Kiosk) gleich bauen. Danach je ein Kurzentwurf für
+    ändern Zuständige nicht ohne Recht. Start einer Wartung am Terminal macht hauptzuständig (so lassen). Mit 0.82.488 gebaut (offen
+    Browserprüfung am Testverbund): Ersatzcode meldet auch die PDH-App ab (App-Geräte nur über `endAppDevices` gesammelt beenden); „Folie
+    duplizieren“ lehnt nicht sichtbare Verweise ab; tägliche Datei auch für andere Betriebsmittel; Aufräum-Seite für Anhänge. Offen: Lageplan Stufe 2 (Terminal/Kiosk) gleich bauen. Danach je ein Kurzentwurf für
     Rechtskataster, ESPPDH-Vorlagen für Messaufgaben und SSH im Verbund (alle drei gewünscht).
 
 ### Wartet auf den Anwender

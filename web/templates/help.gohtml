@@ -1617,7 +1617,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Die Werkzeuge liegen im Menüband (Gruppe <b>Werkzeuge</b>): <b>Text</b>, <b>Bild</b> (Datei hochladen), <b>Rechteck</b>, <b>Linie</b> und <b>Uhr/Datum</b>. Objekte verschiebst du mit der Maus, die Griffe ändern die Größe, die Pfeiltasten schieben fein (mit Umschalt grob).</li>
       <li>Rechts stehen die <b>Eigenschaften</b> des gewählten Objekts: Lage und Größe, Farben, Schrift, Schriftgröße in Punkt, Ausrichtung, Rand, Ecken und Transparenz. Ein Text besteht aus <b>Absätzen</b>: je Absatz Art (Absatz, Überschrift, Aufzählung, Nummerierung), fett, kursiv, unterstrichen, eigene Größe, Farbe und Markierung. Mit <b>Platzhalter einfügen</b> setzt du Firmenzeile, Datum oder Titel ein. Ohne Auswahl stellst du rechts <b>Hintergrund</b>, <b>Schriftfarbe</b> und <b>Schrift</b> der ganzen Folie ein.</li>
       <li><b>Speichern</b> (oder Strg+S): Die Folie läuft sofort in dieser Fassung auf den Bildschirmen; eine Prüfung oder Freigabe wie bei Formularen gibt es hier nicht. Hat zwischendurch jemand anderes gespeichert, fragt das PDH, ob du überschreiben willst. Rückgängig und Wiederholen gelten bis zum Speichern.</li>
-      <li>Links steht die <b>Folienübersicht</b> mit Vorschaubildern aller eigenen Folien, darunter das Formular <b>Neue Folie</b>. <b>Folie duplizieren</b> legt eine Kopie samt Bildern an; sie ist ausgeschaltet, bis du sie im Infobildschirm einschaltest.</li>
+      <li>Links steht die <b>Folienübersicht</b> mit Vorschaubildern aller eigenen Folien, darunter das Formular <b>Neue Folie</b>. <b>Folie duplizieren</b> legt eine Kopie samt Bildern an; sie ist ausgeschaltet, bis du sie im Infobildschirm einschaltest. Zeigt die Folie Daten, die du nicht sehen darfst oder die es nicht mehr gibt, lehnt das PDH das Duplizieren ab.</li>
       <li>Haben Schrift und Hintergrund kaum Kontrast (unter 3 : 1), erscheint unter der Fläche ein Hinweis.</li>
       <li><b>Daten auf die Fläche:</b> In der Werkzeugleiste wählst du unter <b>Daten …</b> Vorgänge, Statistik, Plan, Aufgaben oder Projekte; das Objekt lässt sich wie jedes andere verschieben und skalieren, seine Einstellungen (Anlagen, Zeitraum, Abteilungen) stehen rechts. <b>Messwert</b> zeigt eine Kennzahl aus einem Energiezähler, einer Messung an einer Anlage oder einem Import (mit Einheit, Nachkommastellen, Warn- und Kritisch-Schwelle und Hinweis „veraltet“). <b>QR-Code</b> zeigt einen Link oder Text (höchstens 500 Zeichen). Unter <b>Baustein …</b> stehen fertige Gruppen zum Einfügen. <b>Echte Daten zeigen</b> ersetzt die Platzhalter in der Vorschau durch die Daten, die du selbst sehen darfst. Höchstens 12 Datenobjekte je Folie.</li>
     </ol>
@@ -2297,7 +2297,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto" id="fuhrpark-export"><b><i class="ti ti-file-export"></i> So geht's: Tägliche Datei für das Energiemanagement</b> (Recht „Export verwalten“)
     <ol class="hb-steps">
       <li><b>Export</b> öffnen, bei <b>Typ</b> <b>Fuhrpark-CSV (Energiedaten)</b> wählen und einen Namen vergeben.</li>
-      <li>Bei <b>Nur Abteilung</b> alle Fahrzeuge und Anhänger lassen oder eine Abteilung wählen (mit Unterabteilungen). Mit Abteilung fehlen Geräte ohne Abteilung.</li>
+      <li>Bei <b>Welche Betriebsmittel</b> ankreuzen, was in die Datei soll. Vorgewählt sind <b>Fahrzeug</b> und <b>Anhänger</b>; dazu kannst du Druckgeräte, Hydraulikaggregate, Schlauchleitungen, Gebäude, Gebäudeteile und Gebäudetechnik nehmen. In die Datei kommt nur, was einen Zählerstand oder eine Tankmenge hat.</li>
+      <li>Bei <b>Nur Abteilung</b> alle Abteilungen lassen oder eine Abteilung wählen (mit Unterabteilungen). Mit Abteilung fehlen Geräte ohne Abteilung.</li>
       <li>Bei <b>Ablage</b> wählen, wohin die Dateien gehen: zum Abholen im PDH, auf ein Netzlaufwerk oder per FTP/SFTP. Netzlaufwerk, Fingerabdruck und Schlüssel richtest du ein wie beim <a href="#energiedaten">Efficio-Export</a>.</li>
       <li>Speichern, die Verbindung öffnen und <b>Dateien &amp; Protokoll</b> wählen.</li>
       <li>Unter <b>Kennungen</b> steht je Gerät und Messgröße ein Vorschlag aus dem Gerätenamen mit <code>-BH</code> (Betriebsstunden), <code>-KM</code> (Kilometerstand) oder <code>-TANK</code> (Tankmenge). Passe ihn bei Bedarf an und klicke auf <b>Kennungen speichern</b>.</li>
@@ -2313,8 +2314,9 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Zwei Fuhrpark-Exporte mit demselben Ziel brauchen einen unterschiedlichen <b>Dateinamen</b>, sonst überschreiben sie sich. Das PDH lehnt gleiche Namen am selben Ziel ab.</li>
       <li>Eine Kennung bleibt gleich, auch wenn das Gerät umbenannt wird. Jede gibt es nur einmal, auch gegenüber den Messstellen. Sie darf nicht mit <code>=</code>, <code>+</code>, <code>-</code> oder <code>@</code> beginnen. Änderst du eine, gilt sie ab der nächsten Datei; vorhandene Dateien behalten die alte. Das Gleiche gilt für den Dateinamen.</li>
       <li>Änderst du das <b>Format</b> (Zeitformat, Zeitbezug, Dezimalkomma, Kopfzeile, Zeichensatz), erzeugt das PDH die Dateien der letzten 31 Tage im neuen Format und stellt sie erneut zu. Ältere bleiben, wie sie sind.</li>
-      <li>Anlagen im Bau und stillgelegte Geräte sind nicht dabei. Andere Betriebsmittel als Fahrzeuge und Anhänger auch nicht.</li>
-      <li>Einrichten, ansehen und herunterladen geht nur in den Abteilungen, in denen du auch Betriebsmittel und Anlagen sehen darfst. Für <b>alle Fahrzeuge und Anhänger</b> brauchst du diese Rechte überall.</li>
+      <li>Anlagen im Bau und stillgelegte Geräte sind nicht dabei. Maschinen und Linien auch nicht.</li>
+      <li><b>Andere Arten:</b> Kreuzt du später eine Art zusätzlich an, ergänzt das PDH ihre Geräte in den Dateien der letzten 31 Tage. Nimmst du eine heraus, fehlt sie ab dem nächsten Tag; in den vorhandenen Dateien bleiben ihre Zeilen stehen. Exporte, die es schon gab, liefern weiter nur Fahrzeuge und Anhänger.</li>
+      <li>Einrichten, ansehen und herunterladen geht nur in den Abteilungen, in denen du auch Betriebsmittel und Anlagen sehen darfst. Für <b>alle Abteilungen</b> brauchst du diese Rechte überall.</li>
       <li>Wird die gewählte Abteilung gelöscht, steht der Export, bis du eine andere wählst.</li>
     </ul></div>
   <div class="hb-howto"><b><i class="ti ti-clipboard-check"></i> So geht's: Prüffristen</b>
@@ -3872,11 +3874,11 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li>Passkeys gehen nur über eine <b>Adresse mit https und Namen</b>, nicht über eine IP-Adresse. Auf anderen Adressen fehlt der Knopf. Ein Passkey gilt nur für die Adresse, unter der du ihn eingerichtet hast.</li>
     <li>Du kannst bis zu 10 Passkeys einrichten, für jedes Gerät einen. Die Liste zeigt, wann du sie angelegt und zuletzt benutzt hast.</li>
     <li>Einen Passkey <b>entfernst</b> du in der Liste mit Kennwort oder Code. Alle anderen Anmeldungen deines Kontos werden dabei beendet.</li>
-    <li>Benutzt du einen <b>Ersatzcode</b>, entfernt das PDH alle deine Passkeys und beendet alle anderen Anmeldungen deines Kontos. Richte die Passkeys danach neu ein.</li>
+    <li>Benutzt du einen <b>Ersatzcode</b>, entfernt das PDH alle deine Passkeys, meldet die PDH-App auf allen deinen Geräten ab und beendet alle anderen Anmeldungen deines Kontos. Richte die Passkeys danach neu ein.</li>
     <li>Bei Verdacht Zwei-Faktor zurücksetzen – ein neues Kennwort entfernt Passkeys nicht.</li>
   </ul>
   <h3>Telefon verloren</h3>
-  <p>Melde dich mit einem Ersatzcode an. Deine Passkeys sind danach entfernt und alle anderen Anmeldungen deines Kontos beendet, auch im Browser des verlorenen Telefons. Ist dort die PDH-App gekoppelt, sperre das Gerät zusätzlich unter <b>App-Geräte</b>. Oder eine Person mit dem Recht <b>Benutzer verwalten</b> gibt auf dieser Seite das eigene Kennwort oder einen Code aus der eigenen App ein und drückt <b>Zurücksetzen</b>. Gibt es nur einen Administrator, führt die IT am Server <code>pdh 2fa-reset BENUTZERNAME</code> aus. Beides wird protokolliert.</p>
+  <p>Melde dich mit einem Ersatzcode an. Deine Passkeys sind danach entfernt und alle anderen Anmeldungen deines Kontos beendet, auch im Browser des verlorenen Telefons. Auch die <b>PDH-App</b> ist auf allen deinen Geräten abgemeldet. Was dort noch nicht übertragen war, geht verloren. Für das neue Telefon stellst du in der App wieder eine Anfrage. Oder eine Person mit dem Recht <b>Benutzer verwalten</b> gibt auf dieser Seite das eigene Kennwort oder einen Code aus der eigenen App ein und drückt <b>Zurücksetzen</b>. Dabei bleibt die PDH-App gekoppelt, zählt aber nicht mehr als Zwei-Faktor; ein verlorenes Telefon sperrst du dann zusätzlich unter <b>App-Geräte</b>. Gibt es nur einen Administrator, führt die IT am Server <code>pdh 2fa-reset BENUTZERNAME</code> aus. Beides wird protokolliert.</p>
   <h3>Für alle einschalten</h3>
   <p>Einschalten darf nur ein Administrator mit dem Recht <b>Security</b>, der selbst mit Zwei-Faktor angemeldet ist. Zum <b>Ausschalten</b> fragt das PDH nach deinem Kennwort oder einem Code aus der App. Kommt niemand mehr mit vollen Rechten herein, schaltet die IT die Regel am Server mit <code>pdh 2fa-aus</code> aus. Die Seite zeigt vorher, wie viele Konten Rechte verlieren würden. Das Widget <b>Konten ohne 2FA</b> zeigt den Stand auf der Startseite.</p>
   <h3>App vom Startbildschirm</h3>
@@ -4379,7 +4381,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "fieldsets") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="cleanup" data-title="Sperren, Deaktivieren &amp; Löschen" data-pages="cleanup">
+<section class="hb-ch" id="cleanup" data-title="Sperren, Deaktivieren &amp; Löschen" data-pages="cleanup attachments-cleanup">
   <h2><i class="ti ti-trash-x"></i> Sperren, Deaktivieren &amp; Löschen</h2>
   <p>Stammdaten – <b>Anlagen, Ersatzteile, Lagerplätze, Hersteller &amp; Lieferanten</b> – werden im PDH <b>nie direkt gelöscht</b>. Sonst würden Störungen, Buchungen und Historien plötzlich ins Leere zeigen. Stattdessen gibt es drei Stufen, alle über die Taste <b>Status</b>: in der neuen Oberfläche im Menüband (Gruppe <b>Datensatz</b>, auf der Detailseite und in Liste und Baum für den gewählten Eintrag), in der klassischen Oberfläche oben auf der Detailseite. Ohne Auswahl oder ohne Recht ist die Taste grau, der Hinweis nennt den Grund. Das Menü zeigt zuerst den aktuellen Zustand (z. B. „Gesperrt · Deaktiviert“); die Taste ist hervorgehoben, solange der Datensatz nicht aktiv ist.</p>
   <table>
@@ -4406,6 +4408,20 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p>Die Reiter <b>Gesperrt</b>, <b>Deaktiviert</b> und <b>Ausgeblendet</b> zeigen alle betroffenen Stammdaten – dort lassen sie sich mit einem Klick entsperren, aktivieren oder wieder einblenden. Der <b>Verlauf</b> zeigt jeden Bereinigungslauf mit Details. Ersatzteile findest du außerdem über den Listenfilter „Deaktiviert“ bzw. „Gesperrt“, Firmen über den Reiter „Inaktiv“.</p>
   <p>Auch Schnittstellen können keine Stammdaten löschen: Eine Löschanforderung über die API wird automatisch zur Löschvormerkung.</p>
   <p>Im Reiter <b>Verlauf</b> haben beide Listen eine Sortier-Leiste (<a href="#sort">mehr</a>).</p>
+  <div class="hb-howto" id="anhaenge-aufraeumen"><b><i class="ti ti-paperclip"></i> So räumst du Anhänge gelöschter Vorgänge auf</b> (nur Administratoren, Recht „Anhänge gelöschter Vorgänge aufräumen“)
+    <ol class="hb-steps">
+      <li>Im Einstellbaum <b>Updates &amp; Sicherung</b> → <b>Anhänge aufräumen</b> öffnen. Die Liste zeigt Name, frühere Art, Größe und Datum, oben die Summe. Ein Klick auf den Namen öffnet die Datei.</li>
+      <li>Anhänge ankreuzen oder <b>Alle auswählen</b>.</li>
+      <li><b>Ausgewählte löschen</b> und bestätigen. Das lässt sich nicht zurücknehmen.</li>
+    </ol></div>
+  <ul>
+    <li>In der Liste stehen nur Anhänge von Tickets, Störungen, Aufgaben, Wartungsaufträgen, Rüstzeiten, Projekten und KVP-Vorschlägen, die es nicht mehr gibt. Alles andere rührt das PDH hier nicht an. Neue Anhänge erscheinen frühestens nach einem Tag.</li>
+    <li>Vor dem Löschen prüft das PDH jeden Anhang noch einmal. Wird er doch noch gebraucht, bleibt er. Eine Datei, die ein anderer Anhang mitbenutzt, bleibt ebenfalls.</li>
+    <li>Auch die Kopie in Nextcloud wird entfernt. Kopien auf <b>Netzlaufwerken</b> und in Datensicherungen bleiben.</li>
+    <li>Unter <b>Zuletzt gelöscht</b> steht, wer wann was entfernt hat. Von selbst löscht das PDH nichts.</li>
+    <li>Ist für dich die Grenze deiner Stammabteilung eingeschaltet, fehlt die Seite: Zu welcher Abteilung ein solcher Anhang gehörte, lässt sich nicht mehr feststellen.</li>
+    <li>Das Widget <b>Anhänge gelöschter Vorgänge</b> zeigt Zahl und Größe auf der Startseite.</li>
+  </ul>
   {{template "hb-shots" (dict "Ref" (index $s "cleanup") "Can" $can)}}
 </section>
 
@@ -5618,6 +5634,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Drucker</b> – Etiketten- und Netzwerkdrucker einrichten, prüfen und testen (<a href="#printers">mehr</a>).</li>
     <li><b>Datensicherung</b> – Sicherungen, Zeitpläne und Wiederherstellung (<a href="#backup">mehr</a>).</li>
     <li><b>Bereinigung</b> – Löschvormerkungen prüfen und den Bereinigungslauf starten (<a href="#cleanup">mehr</a>).</li>
+    <li><b>Anhänge aufräumen</b> – Anhänge gelöschter Vorgänge von Hand entfernen, nur Administratoren (<a href="#anhaenge-aufraeumen">mehr</a>).</li>
     <li><b>Kategorien</b> – Schlagworte für alle Module anlegen und pflegen (<a href="#categories">mehr</a>).</li>
   </ul>
   <div class="hb-howto"><b><i class="ti ti-users-group"></i> So setzt du Darstellung, Menü und Dashboard als Standard für alle</b> (Recht „Standards für alle festlegen“, überall)
