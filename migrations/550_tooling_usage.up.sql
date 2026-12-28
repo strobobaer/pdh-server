@@ -119,3 +119,6 @@ BEGIN
         SELECT k.id, u.id, true FROM tooling_kinds k CROSS JOIN tooling_units u WHERE u.name = 'Betriebsstunden';
     END IF;
 END $$;
+
+-- Verweise der neuen Tabellen folgen beim Zusammenführen von Stammdaten
+SELECT pdh_master_follow_install();
