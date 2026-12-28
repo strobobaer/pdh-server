@@ -90,6 +90,11 @@
     s.boxes.forEach(function (b) { var el = find(b[0]); if (el) { el.scrollTop = b[1]; el.scrollLeft = b[2]; } });
     if (s.y) window.scrollTo(0, s.y);
   }
+  // hat der Server abgelehnt? (Weiterleitung mit ?err=, ?error=, ?fehler= oder ?e=)
+  function refused() {
+    var q = new URLSearchParams(location.search);
+    return ['err', 'error', 'fehler', 'e'].some(function (k) { return !!q.get(k); });
+  }
   function restore() {
     var s = null;
     hidden = collapsed();
@@ -98,9 +103,11 @@
     s.details.forEach(function (d) { var el = find(d[0]); if (el && el.tagName === 'DETAILS') el.open = d[1]; });
     s.shown.forEach(function (id) {
       var el = document.getElementById(id);
-      if (!el) return;
+      // Formular zum Anlegen (data-stay-new): nach dem Anlegen zu, nur nach einer Ablehnung wieder offen
+      if (!el || (el.hasAttribute('data-stay-new') && !refused())) return;
       el.hidden = false;
       if (el.style.display === 'none') el.style.display = 'block';
+      el.dispatchEvent(new CustomEvent('pdh:stay-shown', { bubbles: true })); // Seiten gleichen ihre Felder ab
     });
     if (s.tab && typeof window.recTab === 'function' && !new URLSearchParams(location.search).get('tab')) window.recTab(s.tab);
     var later = function () {

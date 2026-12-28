@@ -109,7 +109,7 @@
 <div class="card" style="margin-bottom:14px">
   <div class="card-title"><span><i class="ti ti-sitemap" aria-hidden="true"></i> Netze (VLANs)</span>
     <button type="button" class="btn btn-small btn-primary" onclick="nwToggle('nw-seg-new')"><i class="ti ti-plus" aria-hidden="true"></i> Neues Netz</button></div>
-  <div id="nw-seg-new" hidden style="margin-bottom:12px">
+  <div id="nw-seg-new" data-stay-new hidden style="margin-bottom:12px">
     <form method="POST" action="/admin/network/segments">
       {{template "nw-seg-fields" (dict "P" "new" "S" nil "Auth" .CanAuth)}}
       <div style="margin-top:12px"><button type="submit" class="btn btn-primary btn-small"><i class="ti ti-device-floppy" aria-hidden="true"></i> Anlegen</button></div>
@@ -151,7 +151,7 @@
 <div class="card">
   <div class="card-title"><span><i class="ti ti-wifi" aria-hidden="true"></i> WLANs</span>
     <button type="button" class="btn btn-small btn-primary" onclick="nwToggle('nw-wlan-new')"><i class="ti ti-plus" aria-hidden="true"></i> Neues WLAN</button></div>
-  <div id="nw-wlan-new" hidden style="margin-bottom:12px">
+  <div id="nw-wlan-new" data-stay-new hidden style="margin-bottom:12px">
     <form method="POST" action="/admin/network/wlans" autocomplete="off">
       {{template "nw-wlan-fields" (dict "P" "new" "W" nil "Segments" .Segments)}}
       <div style="margin-top:12px"><button type="submit" class="btn btn-primary btn-small"><i class="ti ti-device-floppy" aria-hidden="true"></i> Anlegen</button></div>

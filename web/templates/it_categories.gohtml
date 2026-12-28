@@ -31,7 +31,7 @@
 {{if .Err}}<div class="card" role="alert" style="margin-bottom:14px;border-color:var(--red);color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
 
 {{if .CanEdit}}
-<div class="card" id="itc-new" hidden style="margin-bottom:14px">
+<div class="card" id="itc-new" data-stay-new hidden style="margin-bottom:14px">
   <div class="card-title"><i class="ti ti-plus"></i> Neue Kategorie</div>
   <form method="POST" action="/it/categories">
     {{template "itc-fields" (dict "ID" "new" "Name" "" "Icon" "" "IconClass" "ti-box" "Sort" 100 "Monitor" true "Grace" "" "General" .GeneralGrace)}}
