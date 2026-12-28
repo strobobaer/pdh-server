@@ -1086,6 +1086,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/documents/{id}/revisions/{rev}/submit", h.DocumentSubmit)
 	r.Post("/documents/{id}/revisions/{rev}/return", h.DocumentReturn)
 	r.Post("/documents/{id}/revisions/{rev}/release", h.DocumentRelease)
+	r.Post("/documents/{id}/revisions/{rev}/submit-release", h.DocumentSubmitRelease) // Entwurf einreichen und freigeben in einem Schritt
 	r.Post("/documents/{id}/revisions/{rev}/delete", h.DocumentDeleteRevision)
 	r.Get("/lab/plans", h.LabPlansPage)
 	r.Get("/lab/plans/new", h.LabPlanPage)

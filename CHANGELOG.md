@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.476] – 2026-12-28
+## [0.82.477] – 2026-12-28
 
 ### Neu
 - QR-Codes scannen geht jetzt auch auf iPhone und iPad direkt mit der Kamera: Code in den Rahmen halten, die Anlage mit ihren offenen Vorgängen öffnet sich.
@@ -19,6 +19,23 @@ im Kapitel „Versionen & Updates“ an.
 ### Geändert
 - „Als App installieren“ erklärt auf iPhone und iPad, wie das PDH auf den Home-Bildschirm kommt.
 - Beim Scannen lässt sich die Nummer auch eintippen; ist die Kamera nicht freigegeben, sagt das PDH das und bietet ein Foto an.
+
+## [0.82.476] – 2026-12-28
+
+### Neu
+- „Freigeben“ direkt im Designer: Wer einreichen und freigeben darf, gibt einen gespeicherten Entwurf auf der Zeichenfläche oder in der Übersicht in einem Schritt frei. Hat die Vorlage Fehler, bleibt sie ein Entwurf.
+- Das Vier-Augen-Prinzip bei der Freigabe von Formularen lässt sich unter „Formulare › Einstellungen“ ausschalten (nur Formular-Administrator). Ab Werk bleibt es eingeschaltet.
+
+### Geändert
+- Kannst du eine Revision nicht freigeben, steht der Grund jetzt deutlich über den Revisionen und im Designer – beim Vier-Augen-Prinzip samt dem Weg, es auszuschalten.
+- „Veröffentlichen“ sagt jetzt, dass es keine Revision freigibt; die Meldung danach nennt die geltende und die noch wartende Revision.
+
+### Behoben
+- „Freigeben“ und „Zurückgeben“ im Menüband des Designers sprangen nur zum Knopf in der Mitte, oft ohne sichtbare Wirkung; jetzt lösen sie die Freigabe mit Rückfrage bzw. das Zurückgeben aus.
+- Die Übersicht im Designer zeigte „Freigeben: erlaubt“ auch ohne das Recht „Formulare freigeben“.
+
+### Sicherheit
+- Wer die eigene Revision bei ausgeschaltetem Vier-Augen-Prinzip freigibt, wird als Selbstfreigabe vermerkt und den Formular-Administratoren gemeldet; das Umschalten steht im Verlauf.
 
 ## [0.82.475] – 2026-12-28
 

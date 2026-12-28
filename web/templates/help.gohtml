@@ -1440,8 +1440,17 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li>Im Dokument beim Entwurf <b>Zur Prüfung</b>. Das PDH prüft den Inhalt und nennt Fehler mit Stelle.</li>
       <li>Eine andere Person mit dem Recht <b>Formulare freigeben</b> drückt <b>Freigeben</b> oder gibt mit <b>Zurückgeben</b> und einem Grund an den Entwurf zurück.</li>
-      <li>Bei Firmendokumenten gibt nie dieselbe Person frei, die zuletzt bearbeitet oder eingereicht hat (Vier-Augen-Prinzip). Gibt es sonst niemanden mit dem Recht, ist die Selbstfreigabe erlaubt und wird vermerkt.</li>
-    </ol></div>
+      <li>Bei Firmendokumenten und Archivarten (Protokolle, Ausgabe- und Prüfformulare) gibt niemand die Revision frei, an der er selbst mitgearbeitet hat (Vier-Augen-Prinzip). Gibt es sonst niemanden mit dem Recht, ist die Selbstfreigabe erlaubt und wird vermerkt.</li>
+      <li>Fehlt der Knopf <b>Freigeben</b>, steht der Grund oben im gelben Hinweis und in der Zeile der Revision.</li>
+    </ol>
+    <p>Mit <b>Veröffentlichen</b> legst du nur fest, für wen eine Vorlage gilt. Eine Revision gibst du damit nicht frei. Die Meldung danach nennt die Revision, die gilt, und die, die noch wartet.</p></div>
+  <div class="hb-howto" id="hb-vieraugen"><b><i class="ti ti-users"></i> So schaltest du das Vier-Augen-Prinzip aus oder ein</b>
+    <ol class="hb-steps">
+      <li><b>Formulare › Einstellungen</b> öffnen (nur Formular-Administrator).</li>
+      <li>Den Haken <b>Vier-Augen-Prinzip bei der Freigabe von Formularen</b> entfernen oder setzen, dann <b>Speichern</b>. Darunter steht, wer es zuletzt geändert hat.</li>
+      <li>Ausgeschaltet darf jeder mit dem Recht <b>Formulare freigeben</b> auch die eigene Revision freigeben. Das wird als Selbstfreigabe vermerkt und allen Formular-Administratoren gemeldet.</li>
+    </ol>
+    <p>Ab Werk ist es eingeschaltet.</p></div>
   <p><b>Rechte:</b> <b>Formulare lesen und verwenden</b>, <b>erstellen</b>, <b>drucken</b>, <b>freigeben</b> und <b>Formular-Administrator</b> (alles, Löschen, Einstellungen). Firmendokumente ändern, prüfen und freigeben darf nur, wer das Recht in allen Abteilungen hat; lesen und verwenden darf, wer es in irgendeiner Abteilung hat. Die bisherigen Protokoll-Rechte wurden dahin übernommen.</p>
   <p><b>Einstellungen:</b> Das Muster der Dokumentnummer (Vorgabe <code>FB-{0000}</code>) stellt der Formular-Administrator unter <b>Formulare › Einstellungen</b> ein. Es gilt für neue Dokumente.</p>
   <p><b>Protokolle:</b> Wartungs- und Zeitprotokolle nehmen ihr Aussehen aus der freigegebenen Revision des Firmendokuments. Im Protokoll steht, welche Revision es war. Macht eine Revision Probleme, schaltest du unter <b>Formulare › Einstellungen</b> den <b>Rückfall</b> ein; dann gilt wieder die mitgelieferte Vorlage. Bereits angelegte Entwürfe behalten ihre Vorlage, bis du sie <b>Neu erzeugen</b> lässt.</p>
@@ -1540,11 +1549,12 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Anlegen:</b> Im Menüband <b>Neues Dokument</b> drücken, Name, Art, Geltungsbereich und bei Abteilungsdokumenten die Abteilung wählen, dann <b>Anlegen</b>. Du brauchst das Recht <b>Formulare erstellen</b>. Etiketten legst du bei der Etikettenart an, Folien im Infobildschirm.</li>
       <li><b>Zur Prüfung:</b> Gestalten und <b>Speichern</b>, dann im Menüband <b>Zur Prüfung</b> (auf der Zeichenfläche oder in der Übersicht des Dokuments). Solange etwas nicht gespeichert ist, meldet das PDH <b>Bitte zuerst speichern.</b> Hat die Vorlage noch Fehler, steht die Meldung in der Übersicht.</li>
       <li><b>Prüfen:</b> Dokument im Baum wählen und die <b>Vorschau</b> ansehen.</li>
-      <li><b>Freigeben:</b> <b>Freigeben</b> drücken und bestätigen. Danach ist die Revision unveränderlich. Hat sich der Stand inzwischen geändert, wird nichts freigegeben: Seite neu laden und noch einmal prüfen. Bei Firmendokumenten und Archivarten gibt eine zweite Person frei.</li>
+      <li><b>Freigeben:</b> <b>Freigeben</b> drücken und bestätigen. Danach ist die Revision unveränderlich. Hat sich der Stand inzwischen geändert, wird nichts freigegeben: Seite neu laden und noch einmal prüfen. Bei Firmendokumenten und Archivarten gibt eine zweite Person frei (<b>Vier-Augen-Prinzip</b>, abschaltbar unter <b>Formulare › Einstellungen</b>).</li>
+      <li><b>In einem Schritt freigeben:</b> Darfst du einreichen und freigeben und ist keine zweite Person nötig, drückst du schon beim Entwurf <b>Freigeben</b> – auf der Zeichenfläche im Menüband neben <b>Zur Prüfung</b> oder in der Übersicht des Dokuments. Es gilt der gespeicherte Stand. Hat die Vorlage Fehler, bleibt sie ein Entwurf.</li>
       <li><b>Zurückgeben:</b> <b>Grund</b> eintragen und <b>Zurückgeben</b>. Der Grund steht dann am Entwurf.</li>
       <li><b>Entwurf löschen:</b> ab Revision 2; die freigegebene Revision davor gilt weiter.</li>
     </ol>
-    <p>Die Knöpfe stehen auch im Menüband in der Gruppe <b>Freigabe</b>. Grau heißt: dir fehlt das Recht oder eine zweite Person muss freigeben; der Grund steht am Knopf. <b>Revisionen</b> öffnet die Seite des Dokuments mit dem Verlauf. Die Startseiten-Kachel <b>Vorlagen in Arbeit</b> führt direkt hierher.</p>
+    <p>Die Knöpfe stehen auch im Menüband in der Gruppe <b>Freigabe</b>. Grau heißt: dir fehlt das Recht oder eine zweite Person muss freigeben; der Grund steht am Knopf und in der Übersicht. <b>Revisionen</b> öffnet die Seite des Dokuments mit dem Verlauf. Die Startseiten-Kachel <b>Vorlagen in Arbeit</b> führt direkt hierher.</p>
   </div>
   <div class="hb-howto"><b><i class="ti ti-palette"></i> So öffnest du eine Vorlage</b>
     <ol class="hb-steps">
