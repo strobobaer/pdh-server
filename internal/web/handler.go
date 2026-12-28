@@ -2970,23 +2970,24 @@ func (h *Handler) RecordPeopleWeb(w http.ResponseWriter, r *http.Request) {
 		assigned, responsible = old.AssignedID, old.ResponsibleID // Historie ist geschrieben
 	} else {
 		// nur Felder ändern, die das Formular schickt: ein fehlendes Feld leert nichts
-		if _, ok := r.Form["assigned_to"]; !ok {
+		_, hasAssigned := r.Form["assigned_to"]
+		if !hasAssigned {
 			assigned = old.AssignedID
 		}
-		if _, ok := r.Form["responsible_to"]; !ok {
+		_, hasResponsible := r.Form["responsible_to"]
+		if !hasResponsible {
 			responsible = old.ResponsibleID
 		}
-		_, err := h.db.Exec(r.Context(), fmt.Sprintf(`
-		UPDATE %s SET assigned_to=$1, responsible_to=$2, updated_at=NOW() WHERE id=$3`, table),
-			nullID(assigned), nullID(responsible), id)
-		if err != nil {
-			http.Error(w, database.UserError(err).Error(), http.StatusInternalServerError)
-			return
+		hand := ""
+		if refType == assignees.Maintenance {
+			// von Hand besetzt: der Wartungsplan überschreibt die Zuständigen nicht mehr (im selben Schritt)
+			hand = `, staff_manual = staff_manual OR ($4::boolean AND assigned_to IS DISTINCT FROM $1::uuid)`
 		}
-	}
-	if refType == assignees.Maintenance && !multi && old.AssignedID != assigned {
-		// von Hand besetzt: der Wartungsplan überschreibt die Zuständigen nicht mehr
-		if _, err := h.db.Exec(r.Context(), `UPDATE maintenance_tasks SET staff_manual = true WHERE id = $1::uuid`, id); err != nil {
+		_, err := h.db.Exec(r.Context(), fmt.Sprintf(`
+		UPDATE %s SET assigned_to = CASE WHEN $4::boolean THEN $1::uuid ELSE assigned_to END,
+			responsible_to = CASE WHEN $5::boolean THEN $2::uuid ELSE responsible_to END, updated_at=NOW()%s WHERE id=$3`, table, hand),
+			nullID(assigned), nullID(responsible), id, hasAssigned, hasResponsible)
+		if err != nil {
 			http.Error(w, database.UserError(err).Error(), http.StatusInternalServerError)
 			return
 		}

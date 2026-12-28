@@ -132,6 +132,11 @@ func (r *Repository) Create(ctx context.Context, a *Asset) error {
 	if err != nil {
 		return assetTypeError(err)
 	}
+	added := a.assigneeIDs
+	if len(added) == 0 && a.AssignedTo != nil {
+		added = assignees.Normalize([]string{*a.AssignedTo})
+	}
+	assignees.Notify(ctx, assignees.ITAsset, a.ID, assignees.Change{After: added, Added: added}, a.CreatedBy)
 	if a.InfrastructureID != nil {
 		_ = r.db.QueryRow(ctx, `SELECT name FROM infrastructure WHERE id=$1`, *a.InfrastructureID).Scan(&a.InfraName)
 	}
@@ -198,7 +203,7 @@ type UpdateDetailsInput struct {
 	OS               string
 	PurchasedAt      *string
 	WarrantyUntil    *string
-	AssignedTo       *string       // Hauptperson; gilt nur ohne Assignees
+	AssignedTo       *string       // Hauptperson; mit Assignees nur, wenn sie vom Stand abweicht (assignees.Reconcile)
 	Assignees        assignees.IDs // alle Zuständigen, Hauptperson zuerst (nil = nur die Hauptperson ändern)
 	UserID           string        // wer ändert (Verlauf und Hinweise)
 	ResponsibleTo    *string
@@ -212,7 +217,7 @@ func (r *Repository) UpdateDetails(ctx context.Context, id string, in *UpdateDet
 		main := in.AssignedTo
 		if in.Assignees != nil {
 			var err error
-			if ch, err = assignees.Set(ctx, tx, assignees.ITAsset, id, in.Assignees, in.UserID); err != nil {
+			if ch, err = assignees.SetInput(ctx, tx, assignees.ITAsset, id, in.Assignees, in.AssignedTo, in.UserID); err != nil {
 				return err
 			}
 			main = assignees.Main(ch.After, nil)
@@ -310,6 +315,7 @@ type Service struct{ repo *Repository }
 func NewService(repo *Repository) *Service { return &Service{repo: repo} }
 func (s *Service) Create(ctx context.Context, in *CreateAssetInput, userID string) (*Asset, error) {
 	var ids []string
+	in.Assignees = assignees.Reconcile(nil, in.Assignees, in.AssignedTo)
 	if len(in.Assignees) > 0 {
 		var err error
 		if ids, err = assignees.Check(ctx, s.repo.db, in.Assignees); err != nil {

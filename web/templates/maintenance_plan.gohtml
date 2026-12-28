@@ -393,8 +393,9 @@ document.getElementById('mp-infra')?.addEventListener('change', () => { if(mpByC
 // Zuständige: neuer Rahmen die ganze Liste (erste = hauptzuständig), sonst nur die Hauptperson
 function mpPeople(){
   const box = document.querySelector('#mp-people [data-asg]');
-  if(!box || !window.pdhAssignees) return {assigned_to: (document.getElementById('mp-assigned') || {}).value || ''};
-  const who = window.pdhAssignees.get(box);
+  if(!box) return {assigned_to: (document.getElementById('mp-assigned') || {}).value || ''};
+  // ohne pdh-assignees.js: die vom Server eingetragenen Personen, damit Speichern niemanden herausnimmt
+  const who = window.pdhAssignees ? window.pdhAssignees.get(box) : Array.from(box.querySelector('[data-asg-value]').options, o => o.value);
   return {assigned_to: who[0] || '', assignees: who};
 }
 async function mpSave(){

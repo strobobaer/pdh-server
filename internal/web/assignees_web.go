@@ -48,10 +48,10 @@ func (h *Handler) notifyDemoted(ctx context.Context, refType, id string, change 
 	if old == change.After[0] || old == actor || !slices.Contains(change.After, old) {
 		return
 	}
-	// das Lesen nach dem Commit kann fehlschlagen: dann ohne Namen
-	main := "eine andere Person"
-	if list := h.assigneesOf(ctx, refType, id); len(list) > 0 {
-		main = list[0].Name
+	// die Person aus dieser Änderung, nicht die inzwischen gültige; das Lesen kann fehlschlagen: dann ohne Namen
+	main := h.chatUserName(ctx, change.After[0])
+	if main == "" {
+		main = "eine andere Person"
 	}
 	h.systemNotify(ctx, []string{old}, fmt.Sprintf("%s wurde angenommen: hauptzuständig ist jetzt %s, du bleibst zuständig.",
 		h.recordNameFor(ctx, old, refType, id), main))

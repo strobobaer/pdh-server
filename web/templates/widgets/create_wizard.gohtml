@@ -237,8 +237,8 @@
   // Angelegt wird ueber POST /setup mit denselben Pruefungen wie /setup/new.
   if(!BOARD) TYPES.setup = {label: {{t "Rüstzeit"}}, icon: '{{kindIcon "setup"}}', api: '/setup', ref: 'setup', url: '/setup/'};
   const isSetup = () => st && st.type === 'setup';
-  // Ticket, Störung und Aufgabe: mehrere Zuständige (pdh-assignees.js); Wartung: eine Person oder Gruppe
-  // Wartung mit mehreren Zuständigen nur im neuen Rahmen (pdhStay gibt es nur dort)
+  // Ticket, Störung und Aufgabe: mehrere Zuständige und Gruppe (pdh-assignees.js).
+  // Wartung ebenso, aber nur im neuen Rahmen (pdhStay gibt es nur dort); im klassischen eine Person oder Gruppe
   const isMulti = () => !BOARD && (['ticket', 'fault', 'task'].indexOf(st.type) >= 0 || (st.type === 'maintenance' && !!window.pdhStay));
   const asg = () => $('crw-multi').querySelector('[data-asg]');
   const persons = () => isMulti() && window.pdhAssignees ? window.pdhAssignees.get(asg()) : (st.who && !st.who.startsWith('g:') ? [st.who] : []);

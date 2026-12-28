@@ -21,6 +21,7 @@ func NewService(repo *Repository) *Service { return &Service{repo: repo} }
 
 func (s *Service) Create(ctx context.Context, in *CreateProjectInput, userID string) (*Project, error) {
 	var ids []string
+	in.Assignees = assignees.Reconcile(nil, in.Assignees, in.AssignedTo)
 	if len(in.Assignees) > 0 {
 		var err error
 		if ids, err = assignees.Check(ctx, s.repo.db, in.Assignees); err != nil {

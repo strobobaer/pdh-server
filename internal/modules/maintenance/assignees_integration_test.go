@@ -21,7 +21,7 @@ func (e *jpEnv) people(refType, id string) string {
 func (e *jpEnv) duePlan(list ...string) string {
 	e.t.Helper()
 	in := e.input(UnitMonth, 1, time.Now())
-	in.Assignees = list
+	in.AssignedTo, in.Assignees = nil, list // ohne widersprechende Einzelangabe
 	id, err := e.svc.CreatePlan(e.ctx, in, e.userA)
 	e.must(err)
 	return id
@@ -128,5 +128,101 @@ func TestCreateTaskWithAssignees(t *testing.T) {
 	e.must(err)
 	if got := e.people(assignees.Maintenance, task.ID); got != "A,B" || len(ch.Removed) != 0 {
 		t.Fatalf("Annehmen: %s %+v", got, ch)
+	}
+}
+
+func (e *jpEnv) active(user string, on bool) {
+	e.t.Helper()
+	_, err := e.repo.db.Exec(e.ctx, `UPDATE users SET active = $2 WHERE id = $1::uuid`, user, on)
+	e.must(err)
+}
+
+// Inzwischen inaktive Personen halten das Kopieren nicht auf: die Hauptperson bleibt, weitere kommen nur aktiv mit.
+func TestDuplicatePlanWithInactive(t *testing.T) {
+	e := jpNew(t)
+	for _, c := range []struct{ off, want string }{{e.userA, "B"}, {e.userB, "B,A"}} {
+		src := e.duePlan(e.userB, e.userA)
+		e.active(c.off, false)
+		id, err := e.svc.DuplicatePlan(e.ctx, src, e.userB)
+		if err != nil {
+			t.Fatalf("Kopie: %v", err)
+		}
+		if got := e.people(assignees.MaintPlan, id); got != c.want {
+			t.Errorf("Kopie: %s, erwartet %s", got, c.want)
+		}
+		e.active(c.off, true)
+	}
+}
+
+// Ausdrücklich gewählte inaktive Personen nimmt ein neuer Plan nicht an, auch nicht als Hauptperson.
+func TestCreatePlanRefusesInactive(t *testing.T) {
+	e := jpNew(t)
+	e.active(e.userB, false)
+	for _, list := range []assignees.IDs{{e.userB}, {e.userB, e.userA}, {e.userA, e.userB}} {
+		in := e.input(UnitMonth, 1, time.Now())
+		in.AssignedTo, in.Assignees = nil, list
+		if id, err := e.svc.CreatePlan(e.ctx, in, e.userA); !IsInputError(err) {
+			t.Errorf("inaktive Person angenommen: %s %v", id, err)
+		}
+	}
+}
+
+// Von Hand besetzter Termin: genau diese Person, keine weiteren aus dem Plan.
+func TestVisitStaffedByHandNoOthers(t *testing.T) {
+	for _, hand := range []bool{true, false} {
+		e := jpNew(t)
+		in := e.input(UnitMonth, 1, vday(2027, 2, 15))
+		in.AssignedTo, in.Assignees = nil, assignees.IDs{e.userA, e.userB}
+		lead := 5
+		in.LeadWorkdays = &lead
+		plan, err := e.svc.CreatePlan(e.ctx, in, e.userA)
+		e.must(err)
+		_, err = e.repo.db.Exec(e.ctx, `INSERT INTO maintenance_visits (plan_id, calc_day, day, assigned_to, staff_manual) VALUES ($1::uuid, '2027-02-15', '2027-02-15', $2::uuid, $3)`, plan, e.userA, hand)
+		e.must(err)
+		_, err = e.repo.EnsurePlanTasksAt(e.ctx, at(2027, 2, 8, 0, 30))
+		e.must(err)
+		want := map[bool]string{true: "A", false: "A,B"}[hand]
+		if ts := e.openTasks(plan); len(ts) != 1 || e.people(assignees.Maintenance, ts[0].ID) != want {
+			t.Fatalf("von Hand %v: %+v", hand, ts)
+		}
+	}
+}
+
+// Schnittstelle: widersprechen sich assigned_to und assignees, entscheidet der gespeicherte Stand.
+func TestPlanSingleAgainstList(t *testing.T) {
+	e := jpNew(t)
+	str := func(s string) *string { return &s }
+	for _, c := range []struct {
+		name, want string
+		single     *string
+		list       assignees.IDs
+	}{
+		{"gelesene Liste, neue Hauptperson", "B", str(e.userB), assignees.IDs{e.userA, e.userB}},
+		{"unveränderte Hauptperson, neue Liste", "B,A", str(e.userA), assignees.IDs{e.userB, e.userA}},
+		{"Hauptperson geleert", "B", str(""), assignees.IDs{e.userA, e.userB}},
+		{"nur Liste", "B,A", nil, assignees.IDs{e.userB, e.userA}},
+	} {
+		plan := e.duePlan(e.userA, e.userB)
+		in := e.input(UnitMonth, 1, time.Now())
+		in.AssignedTo, in.Assignees = c.single, c.list
+		e.must(e.svc.UpdatePlan(e.ctx, plan, in, e.userA))
+		p, err := e.repo.GetPlan(e.ctx, plan)
+		e.must(err)
+		if got := e.people(assignees.MaintPlan, plan); got != c.want || p.AssignedTo == nil || *p.AssignedTo != p.Assignees[0].ID {
+			t.Errorf("%s: %s, erwartet %s", c.name, got, c.want)
+		}
+	}
+	// beim Anlegen gibt es keinen Stand: die Einzelangabe ist die Hauptperson, die Liste folgt
+	in := e.input(UnitMonth, 1, time.Now())
+	in.AssignedTo, in.Assignees = str(e.userB), assignees.IDs{e.userA}
+	id, err := e.svc.CreatePlan(e.ctx, in, e.userA)
+	e.must(err)
+	if got := e.people(assignees.MaintPlan, id); got != "B,A" {
+		t.Errorf("neuer Plan: %s", got)
+	}
+	task, err := e.svc.CreateTask(e.ctx, &CreateTaskInput{Title: "zz", InfrastructureID: e.infra, AssignedTo: str(e.userB), Assignees: assignees.IDs{e.userA}}, e.userA)
+	e.must(err)
+	if got := e.people(assignees.Maintenance, task.ID); got != "B,A" {
+		t.Errorf("neuer Auftrag: %s", got)
 	}
 }

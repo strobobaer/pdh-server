@@ -96,7 +96,6 @@ func TestAssignedToConditionsKnown(t *testing.T) {
 		"internal/web/app_work_actions.go":           {1, "App „Übernehmen“: Schreiben an freien Vorgängen"},
 		"internal/web/assignment_board.go":           {1, "Broker: Schreiben an freien Vorgängen"},
 		"internal/web/dashboard_widgets_calendar.go": {1, "Wartungstermine"},
-		"internal/web/handler.go":                    {1, "Personen-Formular ohne Liste (Schreiben)"},
 		"internal/web/microsoft_calendar.go":         {1, "Wartungstermine"},
 		"internal/web/planned_stop.go":               {1, "Wartung und Aufgabe in einer Abfrage; record_assignees und task_assignees stehen direkt daneben"},
 		"internal/web/planner_maint.go":              {1, "Planer Wartung (Schreiben)"},

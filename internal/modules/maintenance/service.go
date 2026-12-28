@@ -173,6 +173,7 @@ func (s *Service) CreateTask(ctx context.Context, in *CreateTaskInput, userID st
 		due = dayStart(time.Now()).AddDate(0, 0, days)
 	}
 	var ids []string
+	in.Assignees = assignees.Reconcile(nil, in.Assignees, in.AssignedTo)
 	if len(in.Assignees) > 0 {
 		if ids, err = assignees.Check(ctx, s.repo.db, in.Assignees); err != nil {
 			return nil, assigneeErr(err)

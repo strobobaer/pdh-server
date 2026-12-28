@@ -108,6 +108,51 @@ func Main(list IDs, single *string) *string {
 	return nil
 }
 
+// Reconcile führt Liste und Einzelangabe einer Eingabe zusammen (stored = gespeicherte Liste, leer bei
+// einem neuen Vorgang). Weicht die Einzelangabe von der gespeicherten Hauptperson ab, ist sie die neue
+// Hauptperson und ersetzt die bisherige an der Spitze der Liste, die übrigen der Liste bleiben: So
+// verliert ein Programm, das einen Datensatz liest, nur assigned_to ändert und alles zurückschickt,
+// weder seine Änderung noch die weiteren Personen. Sonst gilt die Liste. nil = keine Liste geschickt.
+func Reconcile(stored []string, list IDs, single *string) IDs {
+	if list == nil {
+		return nil
+	}
+	first := func(l []string) string {
+		if len(l) == 0 {
+			return ""
+		}
+		return l[0]
+	}
+	ids, was := Normalize(list), first(Normalize(stored))
+	if single == nil {
+		return ids
+	}
+	main := strings.ToLower(strings.TrimSpace(*single))
+	if main == was || main == first(ids) {
+		return ids
+	}
+	out := make([]string, 0, len(ids)+1)
+	if main != "" {
+		out = append(out, main)
+	}
+	for i, id := range ids {
+		if id != main && !(i == 0 && id == was) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// SetInput: Set mit Liste und Einzelangabe einer Eingabe (Reconcile), verglichen mit dem Stand unter
+// der Zeilensperre.
+func SetInput(ctx context.Context, tx pgx.Tx, refType, id string, list IDs, single *string, actor string) (Change, error) {
+	stored, err := lockedList(ctx, tx, refType, id)
+	if err != nil {
+		return Change{}, err
+	}
+	return Set(ctx, tx, refType, id, Reconcile(stored, list, single), actor)
+}
+
 // Change: was Set geändert hat (für Historie und Benachrichtigung).
 type Change struct {
 	Before, After []string

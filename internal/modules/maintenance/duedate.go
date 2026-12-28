@@ -20,7 +20,7 @@ func (s *Service) CheckDue(ctx context.Context, in *CreateTaskInput, a duedate.A
 		return nil
 	}
 	var people []string // die Hauptperson zählt
-	if p := nullID(assignees.Main(in.Assignees, in.AssignedTo)); p != nil {
+	if p := nullID(assignees.Main(assignees.Reconcile(nil, in.Assignees, in.AssignedTo), in.AssignedTo)); p != nil {
 		people = []string{*p}
 	}
 	res, err := duedate.Hand(ctx, s.repo.db, duedate.HandInput{RefType: duedate.Maintenance, People: people, Day: day}, a)
@@ -60,8 +60,14 @@ func (s *Service) CheckPlanDue(ctx context.Context, planID string, in *PlanInput
 	if err != nil || in.CounterFieldID != "" {
 		return duedate.HandResult{}, nil
 	}
+	var stored []string // wie beim Speichern (updatePlanTx)
+	if planID != "" && in.Assignees != nil && in.AssignedTo != nil {
+		if stored, err = assignees.List(ctx, s.repo.db, assignees.MaintPlan, planID); err != nil {
+			return duedate.HandResult{}, err
+		}
+	}
 	var people []string
-	if p := nullID(assignees.Main(in.Assignees, in.AssignedTo)); p != nil {
+	if p := nullID(assignees.Main(assignees.Reconcile(stored, in.Assignees, in.AssignedTo), in.AssignedTo)); p != nil {
 		people = []string{*p}
 	}
 	ref := duedate.HandInput{RefType: duedate.Plan, ID: planID, Day: day, People: people}

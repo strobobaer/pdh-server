@@ -355,3 +355,84 @@ func TestAssigneesMoreConstruction(t *testing.T) {
 		t.Errorf("Personen aus JSON: %v %v", ok, in.ids)
 	}
 }
+
+// Broker und Gruppenwahl besetzen einen Wartungsauftrag von Hand: der Plan überschreibt ihn danach nicht.
+func TestAssigneesMoreStaffManual(t *testing.T) {
+	e := newAsgMore(t)
+	admin := e.user("asgadm", "admin", false)
+	group := e.id(`INSERT INTO user_groups (name) VALUES ('AsgM '||$1::text) RETURNING id::text`, e.sfx)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM user_groups WHERE id = $1::uuid`, group) })
+	manual := func() string {
+		return e.id(`SELECT staff_manual::text FROM maintenance_tasks WHERE id = $1::uuid`, e.task)
+	}
+	reset := func() {
+		e.exec(`UPDATE maintenance_tasks SET staff_manual = false, assigned_to = NULL, assigned_group_id = NULL WHERE id = $1::uuid`, e.task)
+	}
+	r := chi.NewRouter()
+	r.Post("/records/{refType}/{id}/people", e.h.RecordPeopleWeb)
+	r.Put("/records/{refType}/{id}/group", e.h.RecordGroupWeb)
+	r.Post("/assignments/{ref}/{id}", e.h.AssignmentBoardAssign)
+	e.srv = r
+	for _, target := range []string{"u:" + e.bert, "g:" + group} {
+		reset()
+		if w := e.post(admin, "/assignments/maintenance_task/"+e.task, url.Values{"target": {target}}); !strings.Contains(w.Body.String(), "Zugewiesen an") || manual() != "true" {
+			t.Errorf("Broker %s: %d %s, von Hand %s", target[:1], w.Code, w.Body, manual())
+		}
+	}
+	reset()
+	if w := e.post(admin, "/records/maintenance_task/"+e.task+"/people", url.Values{"assigned_group_id": {group}}); w.Code != http.StatusOK || manual() != "true" {
+		t.Errorf("Personen und Gruppe: %d, von Hand %s", w.Code, manual())
+	}
+	reset()
+	if w := e.post(admin, "/records/maintenance_task/"+e.task+"/people", url.Values{"assigned_group_id": {""}, "responsible_to": {e.resp}}); w.Code != http.StatusOK || manual() != "false" {
+		t.Errorf("Besetzung unverändert: %d, von Hand %s", w.Code, manual())
+	}
+	// Person und Kennzeichen in einem Schritt: dazwischen könnte sonst eine Planänderung greifen
+	name := "zz_asg_" + strings.ReplaceAll(e.task, "-", "")
+	e.exec(`CREATE FUNCTION ` + name + `() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN RAISE EXCEPTION 'Person ohne Kennzeichen'; END $f$`)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DROP FUNCTION IF EXISTS `+name+`() CASCADE`) })
+	e.exec(`CREATE TRIGGER ` + name + ` BEFORE UPDATE ON maintenance_tasks FOR EACH ROW
+		WHEN (NEW.id = '` + e.task + `' AND NEW.assigned_to IS NOT NULL AND NOT NEW.staff_manual) EXECUTE FUNCTION ` + name + `()`)
+	if w := e.post(admin, "/records/maintenance_task/"+e.task+"/people", url.Values{"assigned_to": {e.bert}}); w.Code != http.StatusOK || manual() != "true" || e.who(assignees.Maintenance, e.task) != e.bert {
+		t.Errorf("Einzelfeld: %d %s", w.Code, w.Body)
+	}
+}
+
+// Neues IT-Gerät: alle gesetzten Personen erfahren es, wer selbst anlegt nicht.
+func TestAssigneesMoreITCreateNotifies(t *testing.T) {
+	e := newAsgMore(t)
+	for _, in := range []*it.CreateAssetInput{
+		{Assignees: assignees.IDs{e.anna, e.bert, e.clara}},
+		{AssignedTo: &e.resp},
+		{AssignedTo: &e.clara},
+	} {
+		in.Name, in.Type, in.InfrastructureID = "Zuständige "+e.sfx, "other", &e.plant
+		a, err := e.h.it.Create(e.ctx, in, e.clara)
+		e.must(err)
+		t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM it_assets WHERE id = $1::uuid`, a.ID) })
+	}
+	for uid, want := range map[string]int{e.anna: 1, e.bert: 1, e.resp: 1, e.clara: 0} {
+		if got := strings.Count(e.chat(uid), "Du bist jetzt zuständig: IT-Gerät"); got != want {
+			t.Errorf("Hinweise %d, erwartet %d: %q", got, want, e.chat(uid))
+		}
+	}
+	in := &it.CreateAssetInput{Name: "Zuständige " + e.sfx, Type: "other", AssignedTo: &e.bert, Assignees: assignees.IDs{e.anna}}
+	a, err := e.h.it.Create(e.ctx, in, e.clara)
+	e.must(err)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM it_assets WHERE id = $1::uuid`, a.ID) })
+	if got := e.who(assignees.ITAsset, a.ID); got != e.bert+","+e.anna {
+		t.Errorf("Einzelangabe gegen Liste: %q", got)
+	}
+}
+
+// Der Hinweis nennt, wer mit dieser Änderung hauptzuständig wurde – auch wenn es inzwischen jemand anderes ist.
+func TestAssigneesMoreDemotedName(t *testing.T) {
+	e := newAsgMore(t)
+	e.exec(`UPDATE users SET last_name = 'Neuhaupt' WHERE id = $1::uuid`, e.bert)
+	e.exec(`UPDATE users SET last_name = 'Danach' WHERE id = $1::uuid`, e.clara)
+	e.set(assignees.Maintenance, e.task, e.clara, e.bert, e.anna)
+	e.h.notifyDemoted(e.ctx, assignees.Maintenance, e.task, assignees.Change{Before: []string{e.anna}, After: []string{e.bert, e.anna}}, e.bert)
+	if got := e.chat(e.anna); !strings.Contains(got, "Neuhaupt") || strings.Contains(got, "Danach") {
+		t.Errorf("Hinweis: %q", got)
+	}
+}

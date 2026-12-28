@@ -145,7 +145,6 @@ func (r *Repository) GetPlan(ctx context.Context, id string) (*MaintenancePlan, 
 func normalizePlan(in *PlanInput) error {
 	in.Name = strings.TrimSpace(in.Name)
 	in.Description = strings.TrimSpace(in.Description)
-	in.AssignedTo = assignees.Main(in.Assignees, in.AssignedTo)
 	if in.Name == "" || len([]rune(in.Name)) > 255 {
 		return inputErr("Bitte einen Namen angeben (höchstens 255 Zeichen)")
 	}
@@ -253,8 +252,21 @@ func nullID(s *string) *string {
 
 // CreatePlan legt einen Plan samt Checklisten an.
 func (r *Repository) CreatePlan(ctx context.Context, in *PlanInput, userID string) (string, error) {
+	return r.createPlan(ctx, in, userID, "")
+}
+
+// createPlan: CreatePlan; copyOf = Plan, dessen weitere Zuständige (nur aktive) mitkommen.
+func (r *Repository) createPlan(ctx context.Context, in *PlanInput, userID, copyOf string) (string, error) {
 	if err := normalizePlan(in); err != nil {
 		return "", err
+	}
+	in.Assignees = assignees.Reconcile(nil, in.Assignees, in.AssignedTo)
+	in.AssignedTo = assignees.Main(in.Assignees, in.AssignedTo)
+	if in.Assignees != nil {
+		// vor dem Anlegen: danach stünde die Hauptperson schon in der Liste und gälte als Bestand
+		if _, err := assignees.Check(ctx, r.db, in.Assignees); err != nil {
+			return "", assigneeErr(err)
+		}
 	}
 	next := dayStart(time.Now())
 	if d, err := time.ParseInLocation("2006-01-02", in.NextDueAt, time.Local); err == nil {
@@ -284,6 +296,11 @@ func (r *Repository) CreatePlan(ctx context.Context, in *PlanInput, userID strin
 	if in.Assignees != nil {
 		if _, err := assignees.Set(ctx, tx, assignees.MaintPlan, id, in.Assignees, userID); err != nil {
 			return "", assigneeErr(err)
+		}
+	}
+	if copyOf != "" {
+		if err := assignees.CopyOthers(ctx, tx, assignees.MaintPlan, copyOf, assignees.MaintPlan, id); err != nil {
+			return "", err
 		}
 	}
 	if in.CounterFieldID != "" {
@@ -376,6 +393,8 @@ func (r *Repository) updatePlanTx(ctx context.Context, tx pgx.Tx, id string, in 
 	if err != nil {
 		return err
 	}
+	in.Assignees = assignees.Reconcile(oldPeople, in.Assignees, in.AssignedTo)
+	in.AssignedTo = assignees.Main(in.Assignees, in.AssignedTo)
 	if in.Assignees != nil {
 		if _, err := assignees.Set(ctx, tx, assignees.MaintPlan, id, in.Assignees, in.dueBy); err != nil {
 			return assigneeErr(err)
@@ -613,7 +632,8 @@ func sameID(a, b *string) bool {
 	return *a == *b
 }
 
-// DuplicatePlan: Kopie eines Plans (inkl. Checklisten) als „… Kopie“.
+// DuplicatePlan: Kopie eines Plans (inkl. Checklisten) als „… Kopie“. Die Hauptperson bleibt, weitere
+// Zuständige kommen mit, soweit sie noch aktiv sind.
 func (r *Repository) DuplicatePlan(ctx context.Context, id, userID string) (string, error) {
 	p, err := r.GetPlan(ctx, id)
 	if err != nil {
@@ -625,14 +645,11 @@ func (r *Repository) DuplicatePlan(ctx context.Context, id, userID string) (stri
 		EstimatedMin: p.EstimatedMin, Priority: p.Priority, AssignedTo: p.AssignedTo, ResponsibleTo: p.ResponsibleTo,
 		AssignedGroupID: p.AssignedGroupID, CostCenterID: p.CostCenterID, NextDueAt: p.NextDueAt.Local().Format("2006-01-02"),
 		IsRound: p.IsRound}
-	for _, a := range p.Assignees {
-		in.Assignees = append(in.Assignees, a.ID)
-	}
 	for _, c := range p.Checklists {
 		in.Checklists = append(in.Checklists, PlanChecklistInput{TemplateID: c.TemplateID, RhythmUnit: c.RhythmUnit, RhythmCount: c.RhythmCount,
 			InfrastructureID: c.InfrastructureID})
 	}
-	return r.CreatePlan(ctx, in, userID)
+	return r.createPlan(ctx, in, userID, id)
 }
 
 // PlanChecklists: Checklisten eines Plans mit Takt und „wieder faellig ab“.
