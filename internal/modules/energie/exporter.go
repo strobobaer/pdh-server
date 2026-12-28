@@ -43,7 +43,8 @@ func (PickupTarget) Test(context.Context) (string, error) {
 	return "Die Dateien liegen im PDH zum Abholen bereit.", nil
 }
 
-// ExportConfig ist die Einrichtung eines Efficio-Exports.
+// ExportConfig ist die Einrichtung eines Exports: Minutenwerte der Messstellen (Efficio) oder, mit Daily,
+// eine Datei je Tag (daily.go); dann gelten Mode, Interval, RunEvery, FileDays und die Filter nicht.
 type ExportConfig struct {
 	ConnectionID, Prefix, Mode string
 	Interval                   time.Duration // Werteraster: Abstand der Zeilen (Vorgabe 1 min)
@@ -52,6 +53,10 @@ type ExportConfig struct {
 	CSV                        CSVOptions
 	InfraIDs, MeterKeys        []string // leer: alle Messstellen mit „exportieren“
 	Target                     Target
+	Daily                      DailySource
+	// Check (nur mit Daily): sperrt die Einrichtung bis zum Ende der Transaktion gegen Änderungen; ErrConfigChanged,
+	// wenn sie nicht mehr die geladene ist. So gelangt nichts mit alter Abteilung oder Ablage in eine Datei oder ans Ziel.
+	Check func(ctx context.Context, q Querier) error
 }
 
 // RunResult ist das Ergebnis eines Exportlaufs.
@@ -71,7 +76,8 @@ type Exporter struct {
 	DeliverWait time.Duration // Warten auf einen anderen Lauf, der gerade zustellt (5 s)
 
 	mu      sync.Mutex
-	running map[string]bool // Verbindungen mit laufendem Exportlauf im Takt
+	running map[string]bool      // Verbindungen mit laufendem Exportlauf im Takt
+	daily   map[string]time.Time // letzter Lauf im Takt je Export mit Tagesdateien (dailyDue)
 }
 
 func (e *Exporter) delay() time.Duration {
@@ -133,9 +139,10 @@ func (e *Exporter) run(ctx context.Context, c ExportConfig, logNothing bool) (re
 	started := e.Store.now()
 	// Während einer Neurechnung bleibt jede Datei, wie sie ist: danach erzeugt
 	// die Neurechnung die nicht verschickten neu, und der Export macht weiter.
+	// Tagesdateien hängen nicht an Messstellen und laufen weiter.
 	if _, active, aerr := activeRun(ctx, e.Store.DB); aerr != nil {
 		return res, aerr
-	} else if active {
+	} else if active && c.Daily == nil {
 		res.Result = "nothing"
 		res.Notes = []string{"Neurechnung läuft – der Export folgt, sobald sie fertig ist."}
 		if logNothing { // nur der von Hand gestartete Lauf steht im Protokoll
@@ -144,6 +151,10 @@ func (e *Exporter) run(ctx context.Context, c ExportConfig, logNothing bool) (re
 		return res, err
 	}
 	defer func() {
+		if errors.Is(err, ErrConfigChanged) && !logNothing { // der nächste Lauf im Takt nimmt die neuen Einstellungen
+			res, err = RunResult{Result: "nothing"}, nil
+			return
+		}
 		if err != nil {
 			res.Result = "error"
 		}
@@ -157,7 +168,12 @@ func (e *Exporter) run(ctx context.Context, c ExportConfig, logNothing bool) (re
 			err = perr
 		}
 	}()
-	if err = e.generate(ctx, c, &res); err != nil {
+	if c.Daily != nil {
+		err = e.generateDaily(ctx, c, logNothing, &res)
+	} else {
+		err = e.generate(ctx, c, &res)
+	}
+	if err != nil {
 		return res, err
 	}
 	derr := e.deliver(ctx, c, &res)
@@ -446,8 +462,8 @@ func freeName(ctx context.Context, tx pgx.Tx, connID, name, timeBase string) (st
 	return "", fmt.Errorf("kein freier Dateiname für %s", name)
 }
 
-// querier: Pool oder einzelne Verbindung.
-type querier interface {
+// Querier: Pool, einzelne Verbindung oder Transaktion.
+type Querier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
@@ -457,7 +473,7 @@ type pendingFile struct{ id, name string }
 
 // pendingFiles nennt die Dateien einer Verbindung, deren Stand noch nicht
 // zugestellt ist, älteste zuerst (ohne Inhalt).
-func pendingFiles(ctx context.Context, q querier, connID string) ([]pendingFile, error) {
+func pendingFiles(ctx context.Context, q Querier, connID string) ([]pendingFile, error) {
 	rows, err := q.Query(ctx, `SELECT id::text, name FROM energy_export_files
 		WHERE connection_id = $1::uuid AND version > delivered_version ORDER BY created_at, name`, connID)
 	if err != nil {
@@ -477,7 +493,7 @@ func pendingFiles(ctx context.Context, q querier, connID string) ([]pendingFile,
 
 // markDelivered hält fest, dass version zugestellt ist – nur, wenn noch keine
 // neuere als zugestellt gilt.
-func markDelivered(ctx context.Context, q querier, id string, version int) error {
+func markDelivered(ctx context.Context, q Querier, id string, version int) error {
 	_, err := q.Exec(ctx, `UPDATE energy_export_files
 		SET delivered_version = $2, delivered_at = now(), last_error = ''
 		WHERE id = $1::uuid AND delivered_version < $2`, id, version)
@@ -527,9 +543,7 @@ func (e *Exporter) deliver(ctx context.Context, c ExportConfig, res *RunResult) 
 		return err
 	}
 	for i, p := range todo {
-		var content []byte
-		var version int
-		err := conn.QueryRow(ctx, `SELECT content, version FROM energy_export_files WHERE id = $1::uuid`, p.id).Scan(&content, &version)
+		content, version, err := pendingContent(ctx, conn, c, p.id)
 		if errors.Is(err, pgx.ErrNoRows) { // inzwischen aufgeräumt
 			continue
 		}
@@ -553,6 +567,24 @@ func (e *Exporter) deliver(ctx context.Context, c ExportConfig, res *RunResult) 
 		res.Delivered++
 	}
 	return nil
+}
+
+// pendingContent liest den Stand einer Datei zum Zustellen; mit Check nur, solange die Einrichtung noch gilt.
+func pendingContent(ctx context.Context, conn *pgx.Conn, c ExportConfig, id string) (content []byte, version int, err error) {
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer tx.Rollback(ctx)
+	if c.Check != nil {
+		if err := c.Check(ctx, tx); err != nil {
+			return nil, 0, err
+		}
+	}
+	if err := tx.QueryRow(ctx, `SELECT content, version FROM energy_export_files WHERE id = $1::uuid`, id).Scan(&content, &version); err != nil {
+		return nil, 0, err
+	}
+	return content, version, tx.Commit(ctx)
 }
 
 func (e *Exporter) logRun(ctx context.Context, c ExportConfig, started time.Time, res RunResult, runErr error) error {
@@ -643,6 +675,10 @@ func (e *Exporter) pass(ctx context.Context, wait bool) error {
 	}
 	for _, c := range cfgs {
 		if !e.begin(c.ConnectionID) {
+			continue
+		}
+		if c.Daily != nil && !e.dailyDue(c.ConnectionID) {
+			e.end(c.ConnectionID)
 			continue
 		}
 		wg.Add(1)

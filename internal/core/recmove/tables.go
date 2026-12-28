@@ -42,6 +42,7 @@ var fkRefs = []fkRef{
 	{"downtimes", "fault_id", "Verknüpfung gelöst, Verlaufseintrag am Stillstand", DelSetNull},
 	{"energy_threshold_state", "ticket_id", "gesperrt (Alarmzustand)", DelBlock},
 	{"it_net_alarm_state", "ticket_id", "gesperrt (Alarmzustand)", DelBlock},
+	{"directory_coupling", "ticket_id", "gesperrt (Ausfall von domainctl)", DelSetNull},
 	{"app_requests", "ticket_id", "gesperrt (App-Anfrage)", DelBlock},
 	{"gauge_calibrations", "ticket_id", "gesperrt (Ticket aus einer Kalibrierung)", DelBlock},
 	{"lab_orders", "ticket_id", "gesperrt (Ticket zu einem Prüfauftrag)", DelBlock},

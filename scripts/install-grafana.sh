@@ -100,14 +100,22 @@ fi
 mkdir -p "$conf_dir"
 admin_pw="$(env_get GF_SECURITY_ADMIN_PASSWORD "$grafana_env")"; admin_pw="${admin_pw:-$(random_secret)}"
 reader_pw="$(env_get PDH_GRAFANA_DB_PASSWORD "$grafana_env")"; reader_pw="${reader_pw:-$(random_secret)}"
+# Eigenes Kennwort für die Serverauslastung, abgeleitet (dieselbe Rechnung wie grafanadb.LoadPassword)
+load_pw="$(printf 'pdh-server-load:%s' "$reader_pw" | sha256sum | cut -d' ' -f1)"
 
 # ── Nur-Lese-Benutzer in Postgres ─────────────────────────────
 if [[ $db_local -eq 1 ]] && id postgres >/dev/null 2>&1 && command -v psql >/dev/null; then
-    log "Lege die Nur-Lese-Benutzer pdh_grafana, pdh_stat und pdh_stat_person an (als Postgres-Superuser)"
+    log "Lege die Nur-Lese-Benutzer pdh_grafana, pdh_stat, pdh_stat_person und pdh_stat_load an (als Postgres-Superuser)"
     # Das Kennwort geht über die Eingabe, nie als Argument (Prozessliste, Protokoll)
     pw_sql="${reader_pw//\\/\\\\}"
     pw_sql="${pw_sql//\'/\\\'}"
-    { printf "\\set pw '%s'\n" "$pw_sql"; cat <<'SQL'
+    { printf "\\set pw '%s'\n\\set loadpw '%s'\n" "$pw_sql" "$load_pw"; cat <<'SQL'
+-- Die Kennwörter stehen gleich im Text der Anweisungen: für diese Sitzung nichts davon ins Server-Protokoll
+SET log_statement = 'none';
+SET log_min_duration_statement = -1;
+SET log_min_error_statement = 'panic';
+SET pg_stat_statements.track_utility = off;
+SET pgaudit.log = 'none';
 SELECT format('CREATE ROLE pdh_grafana LOGIN PASSWORD %L', :'pw') WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pdh_grafana') \gexec
 SELECT format('ALTER ROLE pdh_grafana LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE', :'pw') \gexec
 ALTER ROLE pdh_grafana SET default_transaction_read_only = on;
@@ -136,6 +144,15 @@ BEGIN
         END IF;
     END LOOP;
 END $$;
+-- Messwerte der Serverauslastung: nie über „PDH“, nur über pdh_stat_load (Schema stat_load)
+DO $$
+DECLARE t record;
+BEGIN
+    FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE 'server\_load%'
+    LOOP
+        EXECUTE format('REVOKE SELECT ON public.%I FROM pdh_grafana', t.tablename);
+    END LOOP;
+END $$;
 -- Statistik-Rollen („PDH Statistik“ und „PDH Personen“): nur die Sichten ihres Schemas; die Leserechte
 -- darauf vergibt das PDH beim Start (internal/core/grafanadb/statroles.go)
 SELECT format('CREATE ROLE pdh_stat LOGIN PASSWORD %L', :'pw') WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pdh_stat') \gexec
@@ -151,6 +168,13 @@ ALTER ROLE pdh_stat_person SET statement_timeout = '15s';
 ALTER ROLE pdh_stat_person SET idle_in_transaction_session_timeout = '30s';
 ALTER ROLE pdh_stat_person SET search_path = stat_person;
 SELECT format('GRANT CONNECT ON DATABASE %I TO pdh_stat, pdh_stat_person', :'db') \gexec
+SELECT format('CREATE ROLE pdh_stat_load LOGIN PASSWORD %L', :'loadpw') WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pdh_stat_load') \gexec
+SELECT format('ALTER ROLE pdh_stat_load LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE CONNECTION LIMIT 12', :'loadpw') \gexec
+ALTER ROLE pdh_stat_load SET default_transaction_read_only = on;
+ALTER ROLE pdh_stat_load SET statement_timeout = '15s';
+ALTER ROLE pdh_stat_load SET idle_in_transaction_session_timeout = '30s';
+ALTER ROLE pdh_stat_load SET search_path = stat_load;
+SELECT format('GRANT CONNECT ON DATABASE %I TO pdh_stat_load', :'db') \gexec
 -- Statistik je Abteilung: Die Benutzer dafür legt das PDH bei Bedarf selbst an. Ab PostgreSQL 16 erlaubt CREATEROLE
 -- nur das Verwalten selbst angelegter Rollen – vorher wäre das Recht zu weit und wird nicht vergeben.
 SELECT format('ALTER ROLE %I CREATEROLE', :'owner') WHERE current_setting('server_version_num')::int >= 160000 \gexec

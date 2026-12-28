@@ -118,13 +118,15 @@
     var ti = el('input', 'form-input'); ti.type = 'text'; ti.maxLength = 80; ti.value = PLAN.title || ''; ti.placeholder = T('Schichtplan');
     ti.addEventListener('input', function () { PLAN.title = ti.value; setDirty(true); draw(); });
     tl.appendChild(ti); g.appendChild(tl);
+    var anyOff = false;
     [['logo', 'Logo der Firma'], ['company', 'Firmenname'], ['address', 'Anschrift'], ['filters', 'Auswahl (Gruppe, Plan, Schichtmodell)'],
       ['stand', 'Stand mit Datum und Person'], ['responsible', 'Verantwortliche'], ['legal', 'Pflichtangaben im Fuß'], ['page_numbers', 'Seitenzahl']].forEach(function (f) {
       var c = check(T(f[1]), PLAN[f[0]], function (v) { PLAN[f[0]] = v; });
       var off = B.letterheadModes && (/^(logo|company|address)$/.test(f[0]) ? HEAD !== 'own' : /^(legal|page_numbers)$/.test(f[0]) && FOOT !== 'own');
-      if (off) { c.querySelector('input').disabled = true; c.title = T('Gilt nur bei eigenem Kopf bzw. Fuß.'); }
+      if (off) { anyOff = true; c.querySelector('input').disabled = true; c.title = T('Gilt nur bei eigenem Kopf bzw. Fuß.'); }
       g.appendChild(c);
     });
+    if (anyOff) g.appendChild(el('p', 'df-hint', T('Graue Haken kommen aus dem Firmenkopf bzw. Firmenfuß. Zum Ändern oben bei Kopf oder Fuß „eigener“ wählen.')));
     form.appendChild(g);
     g = group(T('Legende'));
     (B.legend || []).forEach(function (lg) {

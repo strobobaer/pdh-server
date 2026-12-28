@@ -2,6 +2,8 @@ package grafanadb
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"strings"
 
@@ -10,14 +12,26 @@ import (
 
 // Leserollen für die geprüften Statistik-Sichten (Migration 453): Die mitgelieferten Grafana-Dashboards lesen
 // nur noch aus dem Schema stat (StatRole) bzw. – personenbezogen und nur mit dem Recht statistics.persons –
-// aus stat_person (PersonRole). Beide Rollen haben keinerlei Recht auf Tabellen in public.
+// aus stat_person (PersonRole). Die Serverauslastung liest nur LoadRole aus stat_load (Migration 539, Recht
+// system.load_view). Keine der Rollen hat ein Recht auf Tabellen in public.
 const (
 	StatRole   = "pdh_stat"
 	PersonRole = "pdh_stat_person"
 
 	StatSchema   = "stat"
 	PersonSchema = "stat_person"
+
+	LoadRole   = "pdh_stat_load"
+	LoadSchema = "stat_load"
 )
+
+// LoadPassword: Kennwort der Leserolle der Serverauslastung, abgeleitet aus dem Grafana-Kennwort. Es unterscheidet
+// sich bewusst von dem der übrigen Datenquellen: Wer in Grafana bei einer davon den Benutzer umstellt, kommt damit
+// nicht an die Messwerte. Dieselbe Rechnung steht in scripts/install-grafana.sh (load_pw).
+func LoadPassword(password string) string {
+	sum := sha256.Sum256([]byte("pdh-server-load:" + password))
+	return hex.EncodeToString(sum[:])
+}
 
 // EnsureStatReaders legt die Rollen an (oder setzt ihr Kennwort) und vergibt Leserechte auf genau ein Schema.
 // Das Schema muss vorhanden sein (Migration 453); fehlt es, meldet die Funktion den Fehler.
@@ -25,8 +39,9 @@ func EnsureStatReaders(ctx context.Context, db *pgxpool.Pool, password string) e
 	if strings.TrimSpace(password) == "" {
 		return nil
 	}
-	for _, r := range []struct{ role, schema string }{{StatRole, StatSchema}, {PersonRole, PersonSchema}} {
-		if err := ensureSchemaReader(ctx, db, r.role, r.schema, password); err != nil {
+	for _, r := range []struct{ role, schema, password string }{{StatRole, StatSchema, password}, {PersonRole, PersonSchema, password},
+		{LoadRole, LoadSchema, LoadPassword(password)}} {
+		if err := ensureSchemaReader(ctx, db, r.role, r.schema, r.password); err != nil {
 			return err
 		}
 	}

@@ -808,8 +808,8 @@ func (e *StepConflict) Error() string {
 // taskWritableTx: Der Auftrag nimmt Punkte an – jeder nicht archivierte, auch ein erledigter oder übersprungener
 // (Nachtragen wie vorher; die App lässt an geschlossenen Aufträgen ohnehin keine Punkte zu, appWorkCan).
 // Archiviert → ErrTaskArchived. Hält die Zeile des Auftrags bis zum Ende der Transaktion (FOR SHARE): Ein
-// gleichzeitiges Setzen auf „erledigt“ (UPDATE der Zeile) wartet, bis der Punkt gespeichert ist. Abschluss und
-// Pflichtpunkte kommen mit Teil 2 unter dieselbe Sperre.
+// gleichzeitiges Setzen auf „erledigt“ (UPDATE der Zeile) wartet, bis der Punkt gespeichert ist. Der Abschluss prüft
+// die Pflichtpunkte unter derselben Sperre (completeTx).
 // Aufrufer halten LockTask (Reihenfolge: Sperre des Auftrags, dann seine Zeile, dann der Punkt).
 func taskWritableTx(ctx context.Context, tx pgx.Tx, taskID string) error {
 	if !uuidRe.MatchString(taskID) { // genau die Kennung, die unten in die Abfrage geht
@@ -1057,7 +1057,11 @@ func (r *Repository) saveStepWith(ctx context.Context, in StepSave) (*TaskStep, 
 
 // MissingRequired: Bezeichnungen der noch offenen Pflichtpunkte.
 func (r *Repository) MissingRequired(ctx context.Context, taskID string) ([]string, error) {
-	rows, err := r.db.Query(ctx, `SELECT label FROM maintenance_task_steps WHERE task_id=$1::uuid AND required
+	return missingRequired(ctx, r.db, taskID)
+}
+
+func missingRequired(ctx context.Context, q rowsQuerier, taskID string) ([]string, error) {
+	rows, err := q.Query(ctx, `SELECT label FROM maintenance_task_steps WHERE task_id=$1::uuid AND required
 		AND NOT (CASE WHEN item_type='checkbox' THEN done ELSE value <> '' END) ORDER BY sort_order`, taskID)
 	if err != nil {
 		return nil, err

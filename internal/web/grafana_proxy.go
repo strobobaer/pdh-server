@@ -2,12 +2,15 @@ package web
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 )
 
@@ -57,10 +60,23 @@ func (h *Handler) GrafanaProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body []byte
-	if grafanaIsDsQuery(r) {
+	read := grafanaBodyReader(r, acc)
+	release := func() {}
+	if read != nil {
+		size := r.ContentLength
+		if !acc.Edit {
+			size = 0 // höchstens 1 MB (grafanaViewerMax): belegt keinen Platz
+		}
+		var free bool
+		release, free = grafanaBigSlot(r.Context(), size)
+		if !free {
+			grafanaRefuse(w, http.StatusServiceUnavailable, grafanaBusy)
+			return
+		}
+		defer release()
 		var ok bool
-		if body, ok = grafanaReadBody(r); !ok {
-			http.Error(w, "Abfrage zu groß oder nicht lesbar", http.StatusRequestEntityTooLarge)
+		if body, ok = read(r); !ok {
+			grafanaRefuse(w, http.StatusRequestEntityTooLarge, grafanaTooBig(r, acc))
 			return
 		}
 	}
@@ -68,9 +84,39 @@ func (h *Handler) GrafanaProxy(w http.ResponseWriter, r *http.Request) {
 	if acc.Wall {
 		wall = h.statisticsWallUIDs(r.Context())
 	}
-	if ok, why := grafanaGuard(r.Method, r.URL.Path, body, acc, wall); !ok {
+	ok, why := grafanaGuard(r.Method, r.URL.Path, body, acc, wall)
+	if ok {
+		if why = grafanaHeaderDenied(r, acc); why == "" {
+			why = grafanaUploadDenied(r, body, acc)
+		}
+		ok = why == ""
+	}
+	if !ok {
 		componentLog("grafana").Warn().Str("path", r.URL.Path).Str("grund", why).Msg("grafana: aufruf abgelehnt")
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	deny := func(w http.ResponseWriter, why string) {
+		componentLog("grafana").Warn().Str("path", r.URL.Path).Str("grund", why).Msg("grafana: aufruf abgelehnt")
+		grafanaRefuse(w, http.StatusForbidden, "keine berechtigung – "+why)
+	}
+	cctx, cancel := grafanaCheckCtx(r.Context())
+	nb, why := grafanaContentCheck(cctx, r.Method, r.URL.Path, body, acc)
+	if why == "" && grafanaIsRender(r.URL.Path) {
+		why = grafanaRenderDenied(cctx, r.URL, acc)
+	}
+	cancel()
+	release() // geprüft: die Weiterleitung belegt keinen Platz
+	if why != "" {
+		deny(w, why)
+		return
+	}
+	if !bytes.Equal(nb, body) {
+		grafanaSetBody(r, nb)
+	}
+	answer := grafanaAnswerCheck(r.Method, r.URL.Path, acc)
+	if answer != nil && r.URL.Query().Has("watch") {
+		deny(w, "laufende Beobachtung aller Dashboards samt Inhalt")
 		return
 	}
 	target, err := url.Parse(grafanaInternalURL())
@@ -79,7 +125,10 @@ func (h *Handler) GrafanaProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := getUser(r)
-	if acc.Restricted && grafanaIsDsQuery(r) {
+	if acc.Load {
+		h.grafanaLoadSource(r.Context(), grafanaNeedsLoad(r.URL.Path, body))
+	}
+	if acc.Restricted && grafanaIsDsQuery(r) && grafanaUsesStat(body) {
 		// Betrachter fragen über die Datenquelle ihrer Abteilung
 		ds, err := h.grafanaDeptSource(r.Context(), u.ID)
 		if err != nil {
@@ -105,7 +154,65 @@ func (h *Handler) GrafanaProxy(w http.ResponseWriter, r *http.Request) {
 	if acc.Wall {
 		role = "Viewer" // ein Wandbildschirm bearbeitet nie
 	}
-	newGrafanaProxy(target, u.Username, strings.TrimSpace(u.FirstName+" "+u.LastName), u.Email, role).ServeHTTP(w, r)
+	proxy := newGrafanaProxy(target, u.Username, strings.TrimSpace(u.FirstName+" "+u.LastName), u.Email, role)
+	if answer != nil {
+		// Antwort als ganzes, ungepacktes JSON holen und vor dem Weitergeben prüfen
+		for _, k := range []string{"Accept-Encoding", "If-None-Match", "If-Modified-Since", "Range"} {
+			r.Header.Del(k)
+		}
+		r.Header.Set("Accept", "application/json")
+		pass := proxy.ModifyResponse
+		proxy.ModifyResponse = func(resp *http.Response) error {
+			if err := pass(resp); err != nil {
+				return err
+			}
+			return grafanaCheckAnswer(resp, answer)
+		}
+	}
+	proxy.ServeHTTP(w, r)
+}
+
+const grafanaBusy = "Gerade werden zu viele große Inhalte geprüft – bitte gleich noch einmal versuchen"
+
+// grafanaCheckAnswer prüft eine erfolgreiche Antwort und ersetzt sie durch die Ablehnung oder den geprüften Inhalt.
+func grafanaCheckAnswer(resp *http.Response, answer func(context.Context, []byte) ([]byte, string)) error {
+	if resp.StatusCode != http.StatusOK {
+		return nil
+	}
+	release, free := grafanaBigSlot(resp.Request.Context(), resp.ContentLength)
+	defer release()
+	var b []byte
+	why := grafanaBusy
+	if free {
+		var err error
+		if b, err = io.ReadAll(io.LimitReader(resp.Body, 2*grafanaWriteMax+1)); err != nil {
+			return err
+		}
+		if why = "Antwort zu groß zum Prüfen"; len(b) <= 2*grafanaWriteMax {
+			ctx, cancel := grafanaCheckCtx(resp.Request.Context())
+			b, why = answer(ctx, b)
+			cancel()
+		}
+	}
+	_ = resp.Body.Close()
+	if why != "" {
+		componentLog("grafana").Warn().Str("path", resp.Request.URL.Path).Str("grund", why).Msg("grafana: antwort zurückgehalten")
+		code, msg := http.StatusForbidden, "keine berechtigung – "+why
+		if !free {
+			code, msg = http.StatusServiceUnavailable, why
+		}
+		b, _ = json.Marshal(map[string]string{"message": msg})
+		resp.StatusCode, resp.Status = code, ""
+		resp.Header.Set("Content-Type", "application/json; charset=utf-8")
+	}
+	for _, k := range []string{"ETag", "Content-Encoding", "Last-Modified"} {
+		resp.Header.Del(k)
+	}
+	resp.Header.Set("Cache-Control", "no-store")
+	resp.Header.Set("Content-Length", strconv.Itoa(len(b)))
+	resp.ContentLength = int64(len(b))
+	resp.Body = io.NopCloser(bytes.NewReader(b))
+	return nil
 }
 
 // newGrafanaProxy: Weiterleitung mit Auth-Proxy-Anmeldung (ohne PDH-Cookies).

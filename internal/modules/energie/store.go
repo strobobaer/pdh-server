@@ -401,6 +401,11 @@ func (s *Store) Save(ctx context.Context, m *Meter, userID string) (created bool
 			return false, ErrKeyTaken
 		}
 	}
+	if cur == nil || cur.key != key { // Kennungen der Tagesdateien landen im selben Energiemanagement
+		if err := dailyKeyTaken(ctx, tx, key); err != nil {
+			return false, err
+		}
+	}
 	if cur != nil {
 		// Messstellen einer laufenden Neurechnung bleiben, wie sie sind.
 		runIDs, active, err := activeRun(ctx, tx)

@@ -312,8 +312,8 @@ func setupExportTemplates() setupArea {
 
 const setupExportMappingMax = 1000
 
-// setupExportConnCond: Verbindungen mit eigenen Zuordnungen (Efficio und „berechnet“ haben keine).
-var setupExportConnCond = `direction = 'export' AND kind NOT IN ('efficio', '` + calc.Kind + `')`
+// setupExportConnCond: Verbindungen mit eigenen Zuordnungen (Efficio, Fuhrpark und „berechnet“ haben keine).
+var setupExportConnCond = `direction = 'export' AND kind NOT IN ('efficio', 'fuhrpark', '` + calc.Kind + `')`
 
 func setupExportMappings() setupArea {
 	return setupArea{Key: "exportzuordnungen", Label: "Export-Zuordnungen", Right: "export.write", NoCreate: true,
@@ -1107,7 +1107,7 @@ var setupExportSettingKeys = []string{"template_id", "destination_path", "delimi
 func setupExportKinds() []string {
 	var out []string
 	for k := range exportKindFields {
-		if k != "efficio" {
+		if !fileExportKind(k) {
 			out = append(out, k)
 		}
 	}
@@ -1118,7 +1118,7 @@ func setupExportKinds() []string {
 // setupExportConfig: Einstellung einer neuen Verbindung wie beim Anlegen auf der Seite.
 func setupExportConfig(kind string, settings map[string]any, cron string) (map[string]string, error) {
 	fields, ok := connectionKindFields("export", kind)
-	if !ok || kind == "efficio" {
+	if !ok || fileExportKind(kind) {
 		return nil, uiError("Unbekannter Verbindungstyp")
 	}
 	config := map[string]string{}
