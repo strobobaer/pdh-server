@@ -112,9 +112,33 @@ func (e *env) change1(in ChangeInput) (ChangeResult, error) {
 	if in.PlaceID == "" {
 		in.PlaceID = e.place
 	}
+	if in.Stamp == "" {
+		in.Stamp = e.stamp(in.ExpectUse)
+	}
 	var res ChangeResult
 	err := e.tx(func(tx pgx.Tx) (err error) { res, err = Change(context.Background(), tx, in); return })
 	return res, err
+}
+
+func (e *env) stamp(use string) string {
+	if use == "" {
+		return ""
+	}
+	s, err := UseStamp(context.Background(), e.pool, use)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return s
+}
+
+// last: Kennung des letzten Schritts, wie sie ein Formular mitschickt.
+func (e *env) last(item string) string {
+	e.t.Helper()
+	var s Step
+	if err := e.tx(func(tx pgx.Tx) (err error) { s, err = LastStep(context.Background(), tx, item); return }); err != nil {
+		e.t.Fatal(err)
+	}
+	return s.ID
 }
 
 func (e *env) mustChange(in ChangeInput) ChangeResult {
@@ -158,8 +182,9 @@ func TestChangeLifecycle(t *testing.T) {
 	if e.id(`SELECT (unplanned AND reason_id = $2 AND ended_by = $3)::text FROM tooling_uses WHERE id = $1`, r1.InUse, e.change, e.user) != "true" {
 		t.Fatal("Ausbau ohne Grund oder Benutzer gespeichert")
 	}
+	last := e.last(a)
 	if err := e.tx(func(tx pgx.Tx) error {
-		return Sharpened(context.Background(), tx, SharpenedInput{ItemID: a, At: ago(3), StorageID: e.store, Size: ptr(118.5), Cost: ptr(12), By: e.user})
+		return Sharpened(context.Background(), tx, SharpenedInput{ItemID: a, Expect: last, At: ago(3), StorageID: e.store, Size: ptr(118.5), Cost: ptr(12), By: e.user})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -327,8 +352,9 @@ func TestUndo(t *testing.T) {
 	// Schärfen und Ausmustern
 	e.mustChange(ChangeInput{ExpectUse: r1.InUse, At: ago(4), OutTo: ToWaiting})
 	ctx := context.Background()
+	last := e.last(a)
 	if err := e.tx(func(tx pgx.Tx) error {
-		return Sharpened(ctx, tx, SharpenedInput{ItemID: a, At: ago(3), StorageID: e.store, By: e.user})
+		return Sharpened(ctx, tx, SharpenedInput{ItemID: a, Expect: last, At: ago(3), StorageID: e.store, By: e.user})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -338,8 +364,9 @@ func TestUndo(t *testing.T) {
 	if e.id(`SELECT (status = 'waiting' AND sharpen_count = 0 AND sharp_since IS NULL)::text FROM tooling_items WHERE id = $1`, a) != "true" {
 		t.Fatal("Schärfung nicht vollständig zurückgenommen")
 	}
+	last = e.last(a)
 	if err := e.tx(func(tx pgx.Tx) error {
-		return Retire(ctx, tx, RetireInput{ItemID: a, At: ago(1), ReasonID: e.retire, By: e.user})
+		return Retire(ctx, tx, RetireInput{ItemID: a, Expect: last, At: ago(1), ReasonID: e.retire, By: e.user})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -375,17 +402,20 @@ func TestProposeAndDecide(t *testing.T) {
 	r := e.mustChange(ChangeInput{In: a, At: ago(10)})
 	e.mustChange(ChangeInput{ExpectUse: r.InUse, At: ago(5), OutTo: ToPropose, RetireReasonID: e.retire, Note: "krumm"})
 	e.wantStatus(a, Proposed)
-	if err := e.tx(func(tx pgx.Tx) error { return Decline(ctx, tx, a, e.user, "geht noch") }); err != nil {
+	last := e.last(a)
+	if err := e.tx(func(tx pgx.Tx) error { return Decline(ctx, tx, a, last, e.user, "geht noch") }); err != nil {
 		t.Fatal(err)
 	}
 	e.wantStatus(a, Waiting)
+	last = e.last(a)
 	if err := e.tx(func(tx pgx.Tx) error {
-		return Propose(ctx, tx, RetireInput{ItemID: a, At: ago(0), ReasonID: e.retire, By: e.user})
+		return Propose(ctx, tx, RetireInput{ItemID: a, Expect: last, At: ago(0), ReasonID: e.retire, By: e.user})
 	}); err != nil {
 		t.Fatal(err)
 	}
+	last = e.last(a)
 	if err := e.tx(func(tx pgx.Tx) error {
-		return Retire(ctx, tx, RetireInput{ItemID: a, At: ago(0), ReasonID: e.retire, By: e.user})
+		return Retire(ctx, tx, RetireInput{ItemID: a, Expect: last, At: ago(0), ReasonID: e.retire, By: e.user})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -417,5 +447,123 @@ func TestCreateMountedAndDelete(t *testing.T) {
 		return err
 	}); !refused(err) {
 		t.Fatalf("ohne Lagerort angelegt: %v", err)
+	}
+}
+
+func (e *env) exec(q string, args ...any) {
+	e.t.Helper()
+	if _, err := e.pool.Exec(context.Background(), q, args...); err != nil {
+		e.t.Fatalf("%s: %v", q, err)
+	}
+}
+
+// Ein beendeter Einsatz läuft nicht weiter, wenn seither ein anderes Werkzeug an der Stelle war oder es Stelle oder
+// Anlage nicht mehr gibt.
+func TestUndoUnmountGuards(t *testing.T) {
+	e := newEnv(t)
+	a, b := e.item(NewItem{}), e.item(NewItem{})
+	r1 := e.mustChange(ChangeInput{In: a, At: ago(10)})
+	r2 := e.mustChange(ChangeInput{ExpectUse: r1.InUse, In: b, At: ago(8), OutTo: ToWaiting})
+	e.mustChange(ChangeInput{ExpectUse: r2.InUse, At: ago(6), OutTo: ToWaiting}) // Stelle ist wieder leer
+	if err := e.undo(a, false); !refused(err) {
+		t.Fatalf("Einsatz überlappt mit dem Nachfolger: %v", err)
+	}
+	for _, table := range []string{"tooling_places", "infrastructure"} {
+		id := map[string]string{"tooling_places": e.place, "infrastructure": e.infra}[table]
+		e.exec(`UPDATE `+table+` SET active = false WHERE id = $1`, id)
+		if err := e.undo(b, false); !refused(err) {
+			t.Fatalf("%s stillgelegt, trotzdem zurückgenommen: %v", table, err)
+		}
+		e.exec(`UPDATE `+table+` SET active = true WHERE id = $1`, id)
+	}
+	if err := e.undo(b, false); err != nil { // hier war danach nichts mehr
+		t.Fatal(err)
+	}
+	e.wantStatus(b, InUse)
+}
+
+// Anlage stillgelegt: Ausbauen geht, Einbauen nicht.
+func TestChangeInfraGone(t *testing.T) {
+	e := newEnv(t)
+	a, b := e.item(NewItem{}), e.item(NewItem{})
+	r := e.mustChange(ChangeInput{In: a, At: ago(10)})
+	e.exec(`UPDATE infrastructure SET active = false WHERE id = $1`, e.infra)
+	if _, err := e.change1(ChangeInput{ExpectUse: r.InUse, In: b, At: ago(1), OutTo: ToWaiting}); !refused(err) || StepOf(err) != StepIn {
+		t.Fatalf("Einbau in eine stillgelegte Anlage: %v (%q)", err, StepOf(err))
+	}
+	e.mustChange(ChangeInput{ExpectUse: r.InUse, At: ago(1), OutTo: ToRetire, RetireReasonID: e.retire})
+	e.wantStatus(a, Retired)
+}
+
+// Dieselbe Buchung zweimal mit demselben gesehenen Schritt: Die zweite wird abgelehnt.
+func TestStepsBookOnce(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	a := e.item(NewItem{})
+	seen := e.last(a)
+	sharp := func() error {
+		return e.tx(func(tx pgx.Tx) error {
+			return Sharpened(ctx, tx, SharpenedInput{ItemID: a, Expect: seen, At: time.Now(), By: e.user})
+		})
+	}
+	if err := sharp(); err != nil {
+		t.Fatal(err)
+	}
+	if err := sharp(); !errors.Is(err, ErrStale) {
+		t.Fatalf("zweite Schärfung: %v", err)
+	}
+	if n := e.id(`SELECT sharpen_count::text FROM tooling_items WHERE id = $1`, a); n != "1" {
+		t.Fatalf("%s Schärfungen gezählt", n)
+	}
+	for name, fn := range map[string]func(pgx.Tx) error{
+		"umlagern": func(tx pgx.Tx) error { return Move(ctx, tx, a, seen, Waiting, "", "", e.user, time.Now()) },
+		"ausmustern": func(tx pgx.Tx) error {
+			return Retire(ctx, tx, RetireInput{ItemID: a, Expect: seen, At: time.Now(), ReasonID: e.retire})
+		},
+		"vorschlagen": func(tx pgx.Tx) error {
+			return Propose(ctx, tx, RetireInput{ItemID: a, Expect: seen, At: time.Now(), ReasonID: e.retire})
+		},
+		"nicht aus...": func(tx pgx.Tx) error { return Decline(ctx, tx, a, seen, e.user, "") },
+	} {
+		if err := e.tx(fn); !errors.Is(err, ErrStale) {
+			t.Errorf("%s mit altem Stand: %v", name, err)
+		}
+	}
+}
+
+// Fehler nennen den Schritt des Assistenten.
+func TestChangeErrorSteps(t *testing.T) {
+	e := newEnv(t)
+	a := e.item(NewItem{})
+	r := e.mustChange(ChangeInput{In: a, At: ago(10)})
+	for want, in := range map[string]ChangeInput{
+		StepWhen: {ExpectUse: r.InUse, At: ago(11), OutTo: ToWaiting},
+		StepOut:  {ExpectUse: r.InUse, At: ago(1), OutTo: ToWaiting, Unplanned: true},
+		StepIn:   {ExpectUse: r.InUse, At: ago(1), OutTo: ToWaiting, In: e.item(NewItem{Status: Waiting})},
+	} {
+		if _, err := e.change1(in); !refused(err) || StepOf(err) != want {
+			t.Errorf("%s: %v (%q)", want, err, StepOf(err))
+		}
+	}
+}
+
+// Ein Werkzeug ohne eigene Abteilung an einem Lagerort ohne Abteilung gehört zur Abteilung des letzten Einsatzorts.
+func TestDepartmentFallsBackToLastPlace(t *testing.T) {
+	e := newEnv(t)
+	a := e.item(NewItem{})
+	r := e.mustChange(ChangeInput{In: a, At: ago(5)})
+	want := e.id(`SELECT COALESCE(string_agg(department_id::text, ',' ORDER BY department_id), '') FROM infrastructure_department WHERE infrastructure_id = $1`, e.infra)
+	if want == "" {
+		dep := e.id(`INSERT INTO departments (name) VALUES ('WZ-Abt ' || gen_random_uuid()) RETURNING id::text`)
+		e.exec(`UPDATE infrastructure SET department_id = $2 WHERE id = $1`, e.infra, dep)
+		t.Cleanup(func() {
+			e.exec(`UPDATE infrastructure SET department_id = NULL WHERE id = $1`, e.infra)
+			e.exec(`DELETE FROM departments WHERE id = $1`, dep)
+		})
+		want = dep
+	}
+	e.mustChange(ChangeInput{ExpectUse: r.InUse, At: ago(4), OutTo: ToStock})
+	if got := e.id(`SELECT COALESCE(string_agg(department_id::text, ',' ORDER BY department_id), '') FROM tooling_department WHERE item_id = $1`, a); got != want {
+		t.Fatalf("Abteilung %q, erwartet %q", got, want)
 	}
 }

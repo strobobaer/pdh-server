@@ -160,7 +160,7 @@ CREATE INDEX IF NOT EXISTS idx_tooling_events_item ON tooling_events (item_id, s
 CREATE INDEX IF NOT EXISTS idx_tooling_events_action ON tooling_events (action, happened_at DESC) WHERE undone_at IS NULL;
 
 -- Wirksame Abteilung(en) eines Werkzeugs: die eigene, sonst im Einsatz die der Anlage, sonst die des
--- Lagerorts, ohne Lagerort die des letzten Einsatzorts. Ohne Abteilung sieht es jeder mit Leserecht.
+-- Lagerorts; hat der keine Abteilung (oder gibt es keinen Lagerort), die des letzten Einsatzorts. Ohne Abteilung sieht es jeder mit Leserecht.
 CREATE OR REPLACE VIEW tooling_department AS
 SELECT i.id AS item_id, i.department_id
   FROM tooling_items i WHERE i.department_id IS NOT NULL
@@ -177,7 +177,8 @@ SELECT i.id, d.department_id
 UNION
 SELECT i.id, d.department_id
   FROM tooling_items i JOIN infrastructure_department d ON d.infrastructure_id = i.last_infrastructure_id
- WHERE i.department_id IS NULL AND i.status <> 'in_use' AND (i.storage_node_id IS NULL OR i.status = 'sharpening_ext');
+ WHERE i.department_id IS NULL AND i.status <> 'in_use'
+   AND (i.status = 'sharpening_ext' OR NOT EXISTS (SELECT 1 FROM storage_department s WHERE s.storage_node_id = i.storage_node_id));
 
 -- Vorgaben nur beim ersten Lauf: Umbenanntes oder Gelöschtes kommt nicht zurück.
 DO $$

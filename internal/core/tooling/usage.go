@@ -2,8 +2,11 @@ package tooling
 
 import (
 	"context"
+	"errors"
 	"math"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -13,7 +16,8 @@ import (
 )
 
 // Laufleistung und Wechselintervalle (Paket 2, Migration 550). Regelfall ist die Eingabe von Hand; der Zähler der
-// Anlage liefert nur einen Vorschlag (tooling_meter). Geschätzt wird nie, ein fehlender Wert bleibt leer.
+// Anlage liefert nur einen Vorschlag (tooling_meter), der erst nach ausdrücklicher Übernahme zählt. Geschätzt wird nie, ein
+// fehlender Wert bleibt leer. Sperrreihenfolge: Einsatzstelle, Werkzeug, Einsatz.
 
 // Querier: Pool oder Transaktion.
 type Querier interface {
@@ -39,45 +43,47 @@ type UnitState struct {
 	Main                bool
 	Every               *float64 // Intervall; leer = keines
 	Prior               float64  // frühere Einsätze seit dem letzten Schärfen
+	PriorKnown          int      // davon mit Wert (auch 0)
 	PriorMissing        int      // davon ohne Wert oder nur mit Zwischenstand
 	Hand                *float64 // Zwischenstand von Hand
 	HandAt              *time.Time
 	FieldID             string
-	Meter               *float64 // Zuwachs laut Zähler seit HandAt bzw. seit dem Einbau
+	Meter               *float64 // Zuwachs laut Zähler seit HandAt bzw. seit dem Einbau (nur Vorschlag)
+	MeterExact          bool     // Zum Anfang gibt es einen Stand; sonst zählt erst der nächste – der Zuwachs ist „mindestens“
 	MeterStart          string
 	MeterStartAt        *time.Time
 	MeterEnd            string
 	MeterEndAt          *time.Time
 }
 
-// Current: Leistung dieses Einsatzes, soweit bekannt – der Zwischenstand von Hand geht vor, der Zähler zählt danach weiter.
-func (u UnitState) Current() *float64 {
-	if u.Hand == nil && u.Meter == nil {
+// Suggest: Leistung dieses Einsatzes laut Zähler – der Zwischenstand von Hand und was der Zähler danach gezählt hat.
+// Nur ein Vorschlag; ohne MeterExact ist es ein Mindestwert.
+func (u UnitState) Suggest() *float64 {
+	if u.Meter == nil {
 		return nil
 	}
-	v := 0.0
-	for _, p := range []*float64{u.Hand, u.Meter} {
-		if p != nil {
-			v += *p
-		}
+	v := *u.Meter
+	if u.Hand != nil {
+		v += *u.Hand
 	}
 	v = round3(v)
 	return &v
 }
 
-// At: von wann der bekannte Stand ist (nil = keiner).
-func (u UnitState) At() *time.Time {
-	if u.Meter != nil {
-		return u.MeterEndAt
+// Total: eingetragene Leistung seit dem letzten Schärfen; ok = false, solange nichts eingetragen ist. Auch 0 ist ein Wert.
+// Der Zähler zählt hier nicht mit.
+func (u UnitState) Total() (float64, bool) {
+	if u.Hand == nil {
+		return round3(u.Prior), u.PriorKnown > 0
 	}
-	return u.HandAt
+	return round3(u.Prior + *u.Hand), true
 }
 
-// Total: Leistung seit dem letzten Schärfen; ok = false, solange nichts bekannt ist.
-func (u UnitState) Total() (float64, bool) {
-	c := u.Current()
+// Likely: Leistung seit dem letzten Schärfen, wenn der Vorschlag des Zählers stimmt (ein Mindestwert).
+func (u UnitState) Likely() (float64, bool) {
+	c := u.Suggest()
 	if c == nil {
-		return round3(u.Prior), u.Prior > 0
+		return 0, false
 	}
 	return round3(u.Prior + *c), true
 }
@@ -95,7 +101,20 @@ type UseState struct {
 	TaskID, Resp, Group             string // Zuständige der Einsatzstelle, sonst die der Art
 }
 
-// Level: Stufe und Ausschöpfung in Prozent (das am weitesten ausgeschöpfte Intervall).
+// LikelyDue: Nach den eingetragenen Werten noch nicht fällig, aber laut Zähler ist ein Intervall schon erreicht.
+func (s UseState) LikelyDue(today time.Time) bool {
+	if level, _ := s.Level(today); level == LevelDue {
+		return false
+	}
+	for _, u := range s.Units {
+		if t, ok := u.Likely(); ok && u.Every != nil && t >= *u.Every {
+			return true
+		}
+	}
+	return false
+}
+
+// Level: Stufe und Ausschöpfung in Prozent (das am weitesten ausgeschöpfte Intervall). Es zählen nur eingetragene Werte.
 func (s UseState) Level(today time.Time) (level string, percent float64) {
 	known := false
 	for _, u := range s.Units {
@@ -120,14 +139,14 @@ func (s UseState) Level(today time.Time) (level string, percent float64) {
 	return LevelOK, percent
 }
 
-// Missing: Für eine Einheit mit Intervall gibt es seit MissingDays keinen Stand.
+// Missing: Für eine Einheit mit Intervall ist seit MissingDays kein Stand eingetragen. Der Zähler zählt nicht.
 func (s UseState) Missing(now time.Time) bool {
 	for _, u := range s.Units {
 		if u.Every == nil {
 			continue
 		}
 		at := s.StartedAt
-		if t := u.At(); t != nil && t.After(at) {
+		if t := u.HandAt; t != nil && t.After(at) {
 			at = *t
 		}
 		if now.Sub(at) > MissingDays*24*time.Hour {
@@ -183,13 +202,15 @@ func OpenStates(ctx context.Context, q Querier, to time.Time, cond string, args 
 	}
 	units, err := q.Query(ctx, `SELECT u.id::text, n.id::text, n.name, n.short, ku.main, COALESCE(iu.every, ku.every)::float8,
 			COALESCE((SELECT SUM(v.value) FROM tooling_uses x JOIN tooling_use_values v ON v.use_id = x.id AND v.unit_id = n.id WHERE `+sinceSharp+`), 0)::float8,
+			(SELECT COUNT(*) FROM tooling_uses x JOIN tooling_use_values v ON v.use_id = x.id AND v.unit_id = n.id WHERE `+sinceSharp+`),
 			(SELECT COUNT(*) FROM tooling_uses x WHERE `+sinceSharp+` AND NOT EXISTS (`+finalValue+`)),
-			hv.value::float8, hv.noted_at, COALESCE(ps.field_id::text, ''), m.used, COALESCE(m.start_id::text, ''), m.start_at, COALESCE(m.end_id::text, ''), m.end_at
+			hv.value::float8, hv.noted_at, COALESCE(ps.field_id::text, ''), COALESCE(fd.unit, ''), m.used, COALESCE(m.exact, false), COALESCE(m.start_id::text, ''), m.start_at, COALESCE(m.end_id::text, ''), m.end_at
 		FROM tooling_uses u JOIN tooling_items i ON i.id = u.item_id JOIN tooling_places p ON p.id = u.place_id
 		JOIN tooling_kind_units ku ON ku.kind_id = i.kind_id JOIN tooling_units n ON n.id = ku.unit_id
 		LEFT JOIN tooling_item_units iu ON iu.item_id = i.id AND iu.unit_id = n.id
 		LEFT JOIN tooling_use_values hv ON hv.use_id = u.id AND hv.unit_id = n.id
 		LEFT JOIN tooling_place_sources ps ON ps.place_id = p.id AND ps.unit_id = n.id
+		LEFT JOIN field_defs fd ON fd.id = ps.field_id
 		LEFT JOIN LATERAL tooling_meter(u.infrastructure_id, ps.field_id, COALESCE(hv.noted_at, u.started_at), $1) m ON ps.field_id IS NOT NULL
 		WHERE `+openUse+` AND (`+cond+`) ORDER BY ku.main DESC, n.sort, lower(n.name)`, args...)
 	if err != nil {
@@ -199,9 +220,13 @@ func OpenStates(ctx context.Context, q Querier, to time.Time, cond string, args 
 	for units.Next() {
 		var use string
 		var n UnitState
-		if err := units.Scan(&use, &n.UnitID, &n.Name, &n.Short, &n.Main, &n.Every, &n.Prior, &n.PriorMissing, &n.Hand, &n.HandAt, &n.FieldID,
-			&n.Meter, &n.MeterStart, &n.MeterStartAt, &n.MeterEnd, &n.MeterEndAt); err != nil {
+		var unit string
+		if err := units.Scan(&use, &n.UnitID, &n.Name, &n.Short, &n.Main, &n.Every, &n.Prior, &n.PriorKnown, &n.PriorMissing, &n.Hand, &n.HandAt, &n.FieldID,
+			&unit, &n.Meter, &n.MeterExact, &n.MeterStart, &n.MeterStartAt, &n.MeterEnd, &n.MeterEndAt); err != nil {
 			return nil, err
+		}
+		if !UnitFits(unit, n.Name, n.Short) { // Einheit am Zähler inzwischen geändert
+			n.Meter = nil
 		}
 		if i, ok := at[use]; ok {
 			out[i].Units = append(out[i].Units, n)
@@ -210,28 +235,137 @@ func OpenStates(ctx context.Context, q Querier, to time.Time, cond string, args 
 	return out, units.Err()
 }
 
+// unitNames: gleichbedeutende Schreibweisen. Umgerechnet wird nicht (Minuten sind keine Stunden).
+var unitNames = [][]string{
+	{"h", "std", "stunde", "stunden", "betriebsstunde", "betriebsstunden", "bh", "hour", "hours"},
+	{"m", "lfm", "lm", "meter", "laufmeter"},
+	{"m3", "cbm", "kubikmeter"},
+	{"stk", "stck", "st", "stück", "stueck", "pcs"},
+	{"schn", "schnitt", "schnitte"},
+}
+
+// UnitFits: Zählt ein Zähler mit der Einheit meter dasselbe wie die Einheit name/short? Ohne Angabe am Zähler: nein.
+func UnitFits(meter, name, short string) bool {
+	norm := func(s string) string {
+		s = strings.ReplaceAll(strings.ToLower(strings.TrimSpace(s)), "³", "3")
+		s = strings.TrimRight(s, ".")
+		for _, l := range unitNames {
+			if slices.Contains(l, s) {
+				return l[0]
+			}
+		}
+		return s
+	}
+	m := norm(meter)
+	return m != "" && (m == norm(name) || m == norm(short))
+}
+
 // Values: Laufleistung je Einheit aus dem Formular; nil = leer (unbekannt). Einheiten, die fehlen, bleiben unverändert.
 type Values map[string]*float64
 
-// endValues schreibt die Laufleistung beim Ausbau. Entspricht sie genau dem Vorschlag, gilt der Zähler als Herkunft.
-func endValues(ctx context.Context, tx pgx.Tx, use string, at time.Time, vals Values, by string) error {
+// Taken: Einheiten, bei denen die Person den Vorschlag des Zählers ausdrücklich übernommen hat.
+type Taken map[string]bool
+
+// savedValue: ein gespeicherter Wert, wie ihn das Zurücknehmen des Ausbaus wiederherstellt.
+type savedValue struct {
+	Unit    string    `json:"unit"`
+	Value   float64   `json:"value"`
+	Source  string    `json:"source"`
+	Start   string    `json:"start"`
+	End     string    `json:"end"`
+	NotedAt time.Time `json:"noted_at"`
+	NotedBy string    `json:"noted_by"`
+}
+
+func useValues(ctx context.Context, tx pgx.Tx, use string) ([]savedValue, error) {
+	rows, err := tx.Query(ctx, `SELECT unit_id::text, value::float8, source, COALESCE(start_reading_id::text, ''), COALESCE(end_reading_id::text, ''), noted_at,
+		COALESCE(noted_by::text, '') FROM tooling_use_values WHERE use_id = $1::uuid ORDER BY unit_id`, use)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[savedValue])
+}
+
+func restoreValues(ctx context.Context, tx pgx.Tx, use string, list []savedValue) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM tooling_use_values WHERE use_id = $1::uuid`, use); err != nil {
+		return err
+	}
+	for _, v := range list { // Stände und Personen können inzwischen gelöscht sein
+		if _, err := tx.Exec(ctx, `INSERT INTO tooling_use_values (use_id, unit_id, value, source, start_reading_id, end_reading_id, noted_at, noted_by)
+			SELECT $1::uuid, id, $3, $4, (SELECT id FROM asset_readings WHERE id::text = $5), (SELECT id FROM asset_readings WHERE id::text = $6), $7,
+				(SELECT id FROM users WHERE id::text = $8) FROM tooling_units WHERE id = $2::uuid`,
+			use, v.Unit, v.Value, v.Source, v.Start, v.End, v.NotedAt, v.NotedBy); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// UseStamp: Stand eines Einsatzes – offen oder beendet, jeder Wert mit seiner Änderungszeit. Formulare schicken ihn mit;
+// weicht er unter der Sperre ab, hat inzwischen jemand anderes gebucht. Leer = Einsatz gibt es nicht.
+func UseStamp(ctx context.Context, q Querier, use string) (string, error) {
+	var s string
+	err := q.QueryRow(ctx, `SELECT md5(concat_ws('|', u.id, extract(epoch FROM u.ended_at), extract(epoch FROM u.voided_at),
+			(SELECT string_agg(concat_ws('=', v.unit_id, v.value, v.source, extract(epoch FROM v.noted_at), extract(epoch FROM v.updated_at)), ',' ORDER BY v.unit_id)
+				FROM tooling_use_values v WHERE v.use_id = u.id)))
+		FROM tooling_uses u WHERE u.id = $1::uuid`, use).Scan(&s)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return s, err
+}
+
+// lockUse sperrt den Einsatz und vergleicht den gesehenen Stand.
+func lockUse(ctx context.Context, tx pgx.Tx, use, stamp string) error {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM tooling_uses WHERE id = $1::uuid FOR UPDATE`, use); err != nil {
+		return err
+	}
+	now, err := UseStamp(ctx, tx, use)
+	if err == nil && (now == "" || now != stamp) {
+		return ErrStale
+	}
+	return err
+}
+
+const unitGone = "Eine Einheit wird bei dieser Art nicht mehr gezählt. Es wurde nichts gespeichert – bitte die Seite neu laden."
+
+func sameValue(a, b *float64) bool {
+	return a == nil && b == nil || a != nil && b != nil && math.Abs(*a-*b) < 0.0005
+}
+
+// source: Herkunft eines Werts. „Zähler“ nur, wenn die Person den Vorschlag übernommen und nicht mehr geändert hat.
+func (u UnitState) source(v *float64, taken bool) (source, from, to string) {
+	if taken && v != nil && sameValue(u.Suggest(), v) {
+		return "meter", u.MeterStart, u.MeterEnd
+	}
+	return "hand", "", ""
+}
+
+// endValues schreibt die Laufleistung beim Ausbau.
+func endValues(ctx context.Context, tx pgx.Tx, use string, at time.Time, vals Values, taken Taken, by string) error {
 	if len(vals) == 0 {
 		return nil
 	}
 	st, err := OpenStates(ctx, tx, at, `u.id = $2::uuid`, use)
-	if err != nil || len(st) == 0 {
+	if err != nil {
 		return err
 	}
-	for _, u := range st[0].Units {
-		v, has := vals[u.UnitID]
-		if !has {
-			continue
+	units := map[string]UnitState{}
+	for _, s := range st {
+		for _, u := range s.Units {
+			units[u.UnitID] = u
 		}
-		source, from, to := "hand", "", ""
-		if c := u.Current(); v != nil && c != nil && u.Meter != nil && math.Abs(*c-*v) < 0.0005 {
-			source, from, to = "meter", u.MeterStart, u.MeterEnd
+	}
+	for id, v := range vals {
+		u, known := units[id]
+		if !known {
+			if v == nil {
+				continue
+			}
+			return refuse(unitGone)
 		}
-		if err := putValue(ctx, tx, use, u.UnitID, v, source, from, to, at, by); err != nil {
+		source, from, to := u.source(v, taken[id])
+		if err := putValue(ctx, tx, use, id, v, source, from, to, at, by); err != nil {
 			return err
 		}
 	}
@@ -254,20 +388,27 @@ func putValue(ctx context.Context, tx pgx.Tx, use, unit string, v *float64, sour
 	return err
 }
 
-// NoteValues trägt die Laufleistung eines Einsatzes von Hand ein: ein Zwischenstand, solange er läuft, sonst ein
-// Nachtrag. Unveränderte Werte behalten Herkunft und Zeitpunkt.
-func NoteValues(ctx context.Context, tx pgx.Tx, use string, vals Values, by string) error {
+// NoteInput: Laufleistung eines Einsatzes nachtragen oder als Zwischenstand eintragen.
+type NoteInput struct {
+	UseID, Stamp, By string // Stamp: Stand, den die Person gesehen hat (UseStamp)
+	Values           Values
+	Taken            Taken
+}
+
+// NoteValues trägt die Laufleistung eines Einsatzes ein: ein Zwischenstand, solange er läuft, sonst ein Nachtrag.
+// Unveränderte Werte behalten Herkunft und Zeitpunkt.
+func NoteValues(ctx context.Context, tx pgx.Tx, in NoteInput) error {
 	var item string
 	var ended *time.Time
-	err := tx.QueryRow(ctx, `SELECT COALESCE(item_id::text, ''), ended_at FROM tooling_uses WHERE id = $1::uuid AND voided_at IS NULL FOR UPDATE`, use).Scan(&item, &ended)
-	if err == pgx.ErrNoRows {
+	err := tx.QueryRow(ctx, `SELECT COALESCE(item_id::text, ''), ended_at FROM tooling_uses WHERE id = $1::uuid AND voided_at IS NULL FOR UPDATE`, in.UseID).Scan(&item, &ended)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return refuse("Diesen Einsatz gibt es nicht mehr.")
 	}
 	if err != nil {
 		return err
 	}
 	rows, err := tx.Query(ctx, `SELECT ku.unit_id::text, v.value::float8, v.noted_at FROM tooling_items i JOIN tooling_kind_units ku ON ku.kind_id = i.kind_id
-		LEFT JOIN tooling_use_values v ON v.use_id = $1::uuid AND v.unit_id = ku.unit_id WHERE i.id = NULLIF($2, '')::uuid`, use, item)
+		LEFT JOIN tooling_use_values v ON v.use_id = $1::uuid AND v.unit_id = ku.unit_id WHERE i.id = NULLIF($2, '')::uuid`, in.UseID, item)
 	if err != nil {
 		return err
 	}
@@ -289,20 +430,47 @@ func NoteValues(ctx context.Context, tx pgx.Tx, use string, vals Values, by stri
 	if err := rows.Err(); err != nil {
 		return err
 	}
+	now, err := UseStamp(ctx, tx, in.UseID)
+	if err != nil {
+		return err
+	}
+	if now != in.Stamp {
+		for unit, v := range in.Values {
+			if s, known := old[unit]; !known || !sameValue(s.v, v) {
+				return ErrStale
+			}
+		}
+		return nil // doppelt abgesendet: Genau diese Werte stehen schon da
+	}
 	at := time.Now()
+	meters := map[string]UnitState{}
 	if ended != nil {
 		at = *ended
+	} else if len(in.Taken) > 0 {
+		st, err := OpenStates(ctx, tx, at, `u.id = $2::uuid`, in.UseID)
+		if err != nil {
+			return err
+		}
+		for _, s := range st {
+			for _, u := range s.Units {
+				meters[u.UnitID] = u
+			}
+		}
 	}
-	for unit, v := range vals {
+	for unit, v := range in.Values {
 		was, known := old[unit]
 		if !known {
-			return refuse("Diese Einheit gehört nicht zur Art des Werkzeugs.")
+			return refuse(unitGone)
 		}
-		same := (v == nil && was.v == nil) || (v != nil && was.v != nil && math.Abs(*v-*was.v) < 0.0005)
-		if same && (v == nil || ended == nil || !was.at.Before(*ended)) {
+		if sameValue(v, was.v) && (v == nil || ended == nil || !was.at.Before(*ended)) {
 			continue
 		}
-		if err := putValue(ctx, tx, use, unit, v, "hand", "", "", at, by); err != nil {
+		u, when := meters[unit], at
+		source, from, to := u.source(v, in.Taken[unit])
+		if source == "meter" && u.MeterEndAt != nil { // Der Zwischenstand gilt für den Zeitpunkt des Zählerstands
+			when = *u.MeterEndAt
+		}
+		if err := putValue(ctx, tx, in.UseID, unit, v, source, from, to, when, in.By); err != nil {
 			return err
 		}
 	}
@@ -359,21 +527,25 @@ type UnitTotal struct {
 	Every, Own, Start    *float64 // geltendes Intervall, eigenes Intervall, Laufleistung vor dem PDH
 	SinceSharp, All      float64  // seit dem letzten Schärfen; insgesamt samt Start
 	SharpMissing, NoData int      // Einsätze ohne Wert seit dem Schärfen bzw. insgesamt
-	Uses                 int
+	SharpKnown, Known    int      // Einsätze mit Wert (auch 0) seit dem Schärfen bzw. insgesamt
+	Old                  bool     // wird bei der Art nicht mehr gezählt; frühere Werte bleiben sichtbar
 }
 
-// ItemTotals: Einheiten der Art mit der bisherigen Laufleistung des Werkzeugs (ohne den laufenden Einsatz).
+// ItemTotals: Einheiten der Art mit der bisherigen Laufleistung des Werkzeugs (ohne den laufenden Einsatz), dazu entfernte
+// Einheiten, zu denen es noch Werte gibt.
 func ItemTotals(ctx context.Context, q Querier, item string) ([]UnitTotal, error) {
-	rows, err := q.Query(ctx, `SELECT n.id::text, n.name, n.short, ku.main, COALESCE(iu.every, ku.every)::float8, iu.every::float8, iu.start_value::float8,
-			COALESCE(s.sharp, 0)::float8, (COALESCE(s.total, 0) + COALESCE(iu.start_value, 0))::float8, s.sharp_missing, s.missing, s.uses
-		FROM tooling_items i JOIN tooling_kind_units ku ON ku.kind_id = i.kind_id JOIN tooling_units n ON n.id = ku.unit_id
+	rows, err := q.Query(ctx, `SELECT n.id::text, n.name, n.short, COALESCE(ku.main, false), CASE WHEN ku.unit_id IS NOT NULL THEN COALESCE(iu.every, ku.every) END::float8, iu.every::float8, iu.start_value::float8,
+			COALESCE(s.sharp, 0)::float8, (COALESCE(s.total, 0) + COALESCE(iu.start_value, 0))::float8, s.sharp_missing, s.missing, s.sharp_known, s.known, ku.unit_id IS NULL
+		FROM tooling_items i CROSS JOIN tooling_units n LEFT JOIN tooling_kind_units ku ON ku.kind_id = i.kind_id AND ku.unit_id = n.id
 		LEFT JOIN tooling_item_units iu ON iu.item_id = i.id AND iu.unit_id = n.id
 		CROSS JOIN LATERAL (SELECT SUM(w.value) FILTER (WHERE i.sharp_since IS NULL OR x.started_at >= i.sharp_since) AS sharp, SUM(w.value) AS total,
 				COUNT(*) FILTER (WHERE (i.sharp_since IS NULL OR x.started_at >= i.sharp_since) AND NOT EXISTS (`+finalValue+`)) AS sharp_missing,
-				COUNT(*) FILTER (WHERE NOT EXISTS (`+finalValue+`)) AS missing, COUNT(*) AS uses
+				COUNT(*) FILTER (WHERE NOT EXISTS (`+finalValue+`)) AS missing,
+				COUNT(w.value) FILTER (WHERE i.sharp_since IS NULL OR x.started_at >= i.sharp_since) AS sharp_known, COUNT(w.value) AS known
 			FROM tooling_uses x LEFT JOIN tooling_use_values w ON w.use_id = x.id AND w.unit_id = n.id
 			WHERE x.item_id = i.id AND x.voided_at IS NULL AND x.ended_at IS NOT NULL) s
-		WHERE i.id = $1::uuid ORDER BY ku.main DESC, n.sort, lower(n.name)`, item)
+		WHERE i.id = $1::uuid AND (ku.unit_id IS NOT NULL OR iu.start_value IS NOT NULL OR s.known > 0)
+		ORDER BY ku.unit_id IS NULL, ku.main DESC, n.sort, lower(n.name)`, item)
 	if err != nil {
 		return nil, err
 	}

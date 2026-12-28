@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS tooling_use_values (
 -- Je Einsatz und Anlass genau eine Meldung bzw. Aufgabe.
 CREATE TABLE IF NOT EXISTS tooling_alerts (
     use_id     UUID NOT NULL REFERENCES tooling_uses(id) ON DELETE CASCADE,
-    kind       VARCHAR(10) NOT NULL CHECK (kind IN ('soon', 'due', 'missing', 'task')),
+    kind       VARCHAR(10) NOT NULL CHECK (kind IN ('soon', 'due', 'missing', 'meter', 'task')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (use_id, kind)
 );
@@ -79,34 +79,29 @@ DROP TRIGGER IF EXISTS trg_pdh_due_tooling_uses ON tooling_uses;
 CREATE TRIGGER trg_pdh_due_tooling_uses AFTER INSERT OR UPDATE OF due_on, ended_at, voided_at ON tooling_uses
     FOR EACH ROW EXECUTE FUNCTION pdh_due_dirty_kinds('id', 'tooling_use');
 
--- Zuwachs eines Zählers der Anlage zwischen zwei Zeitpunkten: Ausgang ist der letzte Stand bis p_from, addiert
--- werden die Anstiege; ein Eintrag „Zählertausch“ setzt nur neu an. Verbrauch: Summe der Einträge dazwischen.
--- Kein Ausgangsstand oder kein neuerer Stand: used ist leer.
+-- Zuwachs eines Zählers der Anlage zwischen zwei Zeitpunkten. Ausgang ist der Stand in genau der Minute von p_from
+-- (exact), sonst der erste Stand danach: Was vor p_from lief, zählt nie mit, der Zuwachs ist dann ein Mindestwert.
+-- Addiert werden die Anstiege; ein Eintrag „Zählertausch“ setzt nur neu an. Verbrauch: Summe der Einträge nach dem
+-- Ausgang (der erste Eintrag danach kann noch Verbrauch von vorher enthalten). Ohne neueren Stand ist used leer.
 CREATE OR REPLACE FUNCTION tooling_meter(p_infra UUID, p_field UUID, p_from TIMESTAMPTZ, p_to TIMESTAMPTZ)
-RETURNS TABLE (used DOUBLE PRECISION, start_id UUID, start_at TIMESTAMPTZ, end_id UUID, end_at TIMESTAMPTZ) AS $$
+RETURNS TABLE (used DOUBLE PRECISION, exact BOOLEAN, start_id UUID, start_at TIMESTAMPTZ, end_id UUID, end_at TIMESTAMPTZ) AS $$
     WITH art AS (
         SELECT COALESCE((SELECT m.kind FROM field_measures m WHERE m.field_id = p_field), 'counter') = 'consumption' AS summe
     ), r AS (
-        SELECT id, measured_at, entered_at, value_num, meter_reset FROM asset_readings
-         WHERE infrastructure_id = p_infra AND field_id = p_field AND voided_at IS NULL AND value_num IS NOT NULL AND measured_at <= p_to
-    ), b AS (
-        SELECT id, measured_at, entered_at FROM r WHERE measured_at <= p_from ORDER BY measured_at DESC, entered_at DESC LIMIT 1
-    ), s AS (
-        SELECT r.id, r.measured_at, r.entered_at, r.value_num, r.meter_reset,
-               LAG(r.value_num) OVER (ORDER BY r.measured_at, r.entered_at) AS prev
-          FROM r, b WHERE (r.measured_at, r.entered_at) >= (b.measured_at, b.entered_at)
-    ), z AS (
-        SELECT SUM(GREATEST(value_num - prev, 0)) FILTER (WHERE NOT meter_reset AND prev IS NOT NULL) AS used,
-               (SELECT id FROM s ORDER BY measured_at DESC, entered_at DESC LIMIT 1) AS end_id,
-               (SELECT measured_at FROM s ORDER BY measured_at DESC, entered_at DESC LIMIT 1) AS end_at FROM s
-    ), v AS (
-        SELECT SUM(value_num) AS used, (SELECT id FROM r WHERE measured_at > p_from ORDER BY measured_at DESC, entered_at DESC LIMIT 1) AS end_id,
-               MAX(measured_at) AS end_at FROM r WHERE measured_at > p_from
+        SELECT id, measured_at, value_num, meter_reset, ROW_NUMBER() OVER w AS nr, LAG(value_num) OVER w AS prev
+          FROM asset_readings
+         WHERE infrastructure_id = p_infra AND field_id = p_field AND voided_at IS NULL AND value_num IS NOT NULL
+           AND measured_at >= date_trunc('minute', p_from) AND measured_at <= p_to
+        WINDOW w AS (ORDER BY measured_at, entered_at, id)
+    ), b AS ( -- mehrere Stände in der Minute von p_from: der letzte
+        SELECT id, measured_at, nr, measured_at < date_trunc('minute', p_from) + INTERVAL '1 minute' AS exact FROM r
+         ORDER BY exact DESC, CASE WHEN measured_at < date_trunc('minute', p_from) + INTERVAL '1 minute' THEN -nr ELSE nr END LIMIT 1
+    ), e AS (
+        SELECT id, measured_at, nr FROM r ORDER BY nr DESC LIMIT 1
     )
-    SELECT CASE WHEN z.end_id IS DISTINCT FROM b.id THEN z.used END, b.id, b.measured_at, z.end_id, z.end_at
-      FROM art, z LEFT JOIN b ON true WHERE NOT art.summe
-    UNION ALL
-    SELECT v.used, NULL, NULL, v.end_id, v.end_at FROM art, v WHERE art.summe
+    SELECT (SELECT SUM(CASE WHEN art.summe THEN r.value_num WHEN r.meter_reset THEN 0 ELSE GREATEST(r.value_num - r.prev, 0) END) FROM r WHERE r.nr > b.nr)::float8,
+           b.exact, b.id, b.measured_at, e.id, e.measured_at
+      FROM art, b, e WHERE e.nr > b.nr
 $$ LANGUAGE sql STABLE;
 
 -- Vorgaben nur beim ersten Lauf. Bestehende Arten bekommen Betriebsstunden als Haupteinheit, ohne Intervall.

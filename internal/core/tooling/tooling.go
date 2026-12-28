@@ -39,6 +39,39 @@ var ErrStale = &database.Refusal{Msg: "Inzwischen hat jemand anderes gebucht. Es
 
 func refuse(msg string) error { return &database.Refusal{Msg: msg} }
 
+// Schritte des Assistenten „Werkzeugwechsel“, zu denen eine Ablehnung gehört (StepOf).
+const (
+	StepOut  = "raus"
+	StepWhen = "wann"
+	StepRun  = "lauf"
+	StepIn   = "rein"
+)
+
+type stepError struct {
+	step string
+	err  error
+}
+
+func (e *stepError) Error() string { return e.err.Error() }
+func (e *stepError) Unwrap() error { return e.err }
+
+// At merkt an einer Ablehnung, zu welchem Schritt des Assistenten sie gehört; die innerste Angabe gilt.
+func At(step string, err error) error {
+	if err == nil || StepOf(err) != "" {
+		return err
+	}
+	return &stepError{step, err}
+}
+
+// StepOf: Schritt des Assistenten zu einem Fehler ("" = keiner).
+func StepOf(err error) string {
+	var s *stepError
+	if errors.As(err, &s) {
+		return s.step
+	}
+	return ""
+}
+
 // item: der gesperrte Stand eines Werkzeugs. Die JSON-Felder sind der Merker für das Zurücknehmen.
 type item struct {
 	id, kind    string
@@ -54,6 +87,8 @@ type item struct {
 	PropNote    string     `json:"prop_note"`
 	PropBy      string     `json:"prop_by"`
 	PropAt      *time.Time `json:"prop_at"`
+
+	Values []savedValue `json:"values,omitempty"` // nur beim Ausbau: die Zwischenstände davor
 }
 
 // lockItems sperrt die Werkzeuge in der Reihenfolge ihrer Kennung.
@@ -158,6 +193,16 @@ func checkTime(at, last time.Time) (time.Time, error) {
 	return at, nil
 }
 
+// seenLast: Der Schritt, den die Person gesehen hat, muss noch der letzte sein (leer = noch keiner). So bucht ein
+// Doppelklick oder eine Wiederholung nach einem Abbruch nicht zweimal.
+func seenLast(ctx context.Context, tx pgx.Tx, id, expect string) error {
+	last, err := LastStep(ctx, tx, id)
+	if err == nil && last.ID != expect {
+		return ErrStale
+	}
+	return err
+}
+
 func itemTime(ctx context.Context, tx pgx.Tx, id string, at time.Time) (time.Time, error) {
 	last, err := LastStep(ctx, tx, id)
 	if err != nil {
@@ -184,6 +229,7 @@ func checkReason(ctx context.Context, tx pgx.Tx, use, id string) error {
 type ChangeInput struct {
 	PlaceID        string
 	ExpectUse      string // Einsatz, den die Person gesehen hat; leer = Einsatzstelle war leer
+	Stamp          string // Stand dieses Einsatzes samt Laufleistung (UseStamp)
 	In             string // einzubauendes Werkzeug; leer = nichts einbauen
 	At             time.Time
 	By             string
@@ -195,6 +241,7 @@ type ChangeInput struct {
 	FaultID        string
 	Note           string
 	Values         Values // Laufleistung des ausgebauten Werkzeugs (usage.go)
+	Taken          Taken  // Einheiten, deren Wert die Person vom Zähler übernommen hat
 }
 
 // ChangeResult: was gebucht wurde.
@@ -206,9 +253,9 @@ type ChangeResult struct {
 func Change(ctx context.Context, tx pgx.Tx, in ChangeInput) (ChangeResult, error) {
 	var res ChangeResult
 	var kind string
-	var active bool
-	err := tx.QueryRow(ctx, `SELECT infrastructure_id::text, kind_id::text, active FROM tooling_places WHERE id = $1::uuid FOR UPDATE`, in.PlaceID).
-		Scan(&res.InfraID, &kind, &active)
+	var active, running bool
+	err := tx.QueryRow(ctx, `SELECT p.infrastructure_id::text, p.kind_id::text, p.active, f.active FROM tooling_places p JOIN infrastructure f ON f.id = p.infrastructure_id
+		WHERE p.id = $1::uuid FOR UPDATE OF p`, in.PlaceID).Scan(&res.InfraID, &kind, &active, &running)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return res, refuse("Diese Einsatzstelle gibt es nicht mehr.")
 	}
@@ -227,15 +274,26 @@ func Change(ctx context.Context, tx pgx.Tx, in ChangeInput) (ChangeResult, error
 	res.InItem = in.In
 	switch {
 	case res.OutUse == "" && in.In == "":
-		return res, refuse("Die Einsatzstelle ist leer. Bitte ein Werkzeug zum Einbauen wählen.")
+		return res, At(StepIn, refuse("Die Einsatzstelle ist leer. Bitte ein Werkzeug zum Einbauen wählen."))
 	case res.OutItem != "" && res.OutItem == in.In:
-		return res, refuse("Dieses Werkzeug ist hier schon eingebaut.")
+		return res, At(StepIn, refuse("Dieses Werkzeug ist hier schon eingebaut."))
 	case in.In != "" && !active:
-		return res, refuse("Diese Einsatzstelle ist stillgelegt.")
+		return res, At(StepIn, refuse("Diese Einsatzstelle ist stillgelegt."))
+	case in.In != "" && !running:
+		return res, At(StepIn, refuse(infraGone))
 	}
 	items, err := lockItems(ctx, tx, res.OutItem, in.In)
 	if err != nil {
 		return res, err
+	}
+	var saved []savedValue
+	if res.OutUse != "" { // Laufleistung erst unter der Sperre lesen: NoteValues sperrt denselben Einsatz
+		if err := lockUse(ctx, tx, res.OutUse, in.Stamp); err != nil {
+			return ChangeResult{}, err
+		}
+		if saved, err = useValues(ctx, tx, res.OutUse); err != nil {
+			return res, err
+		}
 	}
 	var lastHere *time.Time
 	if err := tx.QueryRow(ctx, `SELECT MAX(COALESCE(ended_at, started_at)) FROM tooling_uses
@@ -245,20 +303,21 @@ func Change(ctx context.Context, tx pgx.Tx, in ChangeInput) (ChangeResult, error
 	at := in.At
 	if lastHere != nil {
 		if at, err = checkTime(at, *lastHere); err != nil {
-			return res, err
+			return res, At(StepWhen, err)
 		}
 	}
 	for id := range items {
 		if at, err = itemTime(ctx, tx, id, at); err != nil {
-			return res, err
+			return res, At(StepWhen, err)
 		}
 	}
 	if out := items[res.OutItem]; out != nil {
-		if err := endValues(ctx, tx, res.OutUse, at, in.Values, in.By); err != nil {
-			return res, err
+		if err := endValues(ctx, tx, res.OutUse, at, in.Values, in.Taken, in.By); err != nil {
+			return res, At(StepRun, err)
 		}
+		out.Values = saved
 		if err := unmount(ctx, tx, out, res.OutUse, at, in); err != nil {
-			return res, err
+			return res, At(StepOut, err)
 		}
 		if err := closeTask(ctx, tx, res.OutUse, "Werkzeug gewechselt."); err != nil {
 			return res, err
@@ -266,10 +325,10 @@ func Change(ctx context.Context, tx pgx.Tx, in ChangeInput) (ChangeResult, error
 	}
 	if it := items[in.In]; it != nil {
 		if it.Status != Stock {
-			return res, refuse("Einbauen lässt sich nur ein Werkzeug, das scharf im Lager liegt.")
+			return res, At(StepIn, refuse("Einbauen lässt sich nur ein Werkzeug, das scharf im Lager liegt."))
 		}
 		if it.kind != kind {
-			return res, refuse("Dieses Werkzeug passt nicht zur Art der Einsatzstelle.")
+			return res, At(StepIn, refuse("Dieses Werkzeug passt nicht zur Art der Einsatzstelle."))
 		}
 		if err := tx.QueryRow(ctx, `INSERT INTO tooling_uses (item_id, place_id, infrastructure_id, started_at, started_by, start_note)
 			VALUES ($1::uuid, $2::uuid, $3::uuid, $4, NULLIF($5, '')::uuid, $6) RETURNING id::text`,
@@ -287,6 +346,8 @@ func Change(ctx context.Context, tx pgx.Tx, in ChangeInput) (ChangeResult, error
 	}
 	return res, nil
 }
+
+const infraGone = "Die Anlage dieser Einsatzstelle ist stillgelegt. Ausbauen geht noch, einbauen nicht mehr."
 
 // noteIn: Die Bemerkung gehört zum Ausbau; nur beim reinen Einbau steht sie dort.
 func noteIn(outUse, note string) string {
@@ -314,6 +375,7 @@ func unmount(ctx context.Context, tx pgx.Tx, it *item, use string, at time.Time,
 		reason = in.ReasonID
 	}
 	before := *it
+	it.Values = nil
 	if in.StorageID != "" {
 		it.Storage = in.StorageID
 	}
@@ -361,6 +423,7 @@ func unmount(ctx context.Context, tx pgx.Tx, it *item, use string, at time.Time,
 // RetireInput: Ausmustern bzw. der Vorschlag dazu.
 type RetireInput struct {
 	ItemID, ReasonID, Note, By, PartnerID string
+	Expect                                string // letzter Schritt, den die Person gesehen hat (seenLast)
 	At                                    time.Time
 	External                              bool // beim Schärfdienst ausgemustert
 }
@@ -378,6 +441,9 @@ func lockOne(ctx context.Context, tx pgx.Tx, id string) (*item, error) {
 
 func prepareRetire(ctx context.Context, tx pgx.Tx, in *RetireInput) (*item, error) {
 	it, err := lockOne(ctx, tx, in.ItemID)
+	if err == nil {
+		err = seenLast(ctx, tx, in.ItemID, in.Expect)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -429,7 +495,7 @@ func (it *item) propose(ctx context.Context, tx pgx.Tx, in RetireInput) error {
 }
 
 // Decline lehnt den Vorschlag ab: Das Werkzeug ist wieder im Zustand davor.
-func Decline(ctx context.Context, tx pgx.Tx, itemID, by, note string) error {
+func Decline(ctx context.Context, tx pgx.Tx, itemID, expect, by, note string) error {
 	it, err := lockOne(ctx, tx, itemID)
 	if err != nil {
 		return err
@@ -437,6 +503,9 @@ func Decline(ctx context.Context, tx pgx.Tx, itemID, by, note string) error {
 	last, err := LastStep(ctx, tx, itemID)
 	if err != nil {
 		return err
+	}
+	if last.ID != expect {
+		return ErrStale
 	}
 	if it.Status != Proposed || last.Action != "propose" {
 		return refuse("Für dieses Werkzeug liegt kein Vorschlag mehr vor.")
@@ -458,6 +527,7 @@ func Decline(ctx context.Context, tx pgx.Tx, itemID, by, note string) error {
 // SharpenedInput: „geschärft zurück“.
 type SharpenedInput struct {
 	ItemID, StorageID, PartnerID, Note, By string
+	Expect                                 string // letzter Schritt, den die Person gesehen hat (seenLast)
 	At                                     time.Time
 	External                               bool
 	Size, Cost                             *float64
@@ -466,6 +536,9 @@ type SharpenedInput struct {
 // Sharpened bucht die Rückkehr vom Schärfen: ins Lager, Zähler +1, die Standzeit beginnt neu.
 func Sharpened(ctx context.Context, tx pgx.Tx, in SharpenedInput) error {
 	it, err := lockOne(ctx, tx, in.ItemID)
+	if err == nil {
+		err = seenLast(ctx, tx, in.ItemID, in.Expect)
+	}
 	if err != nil {
 		return err
 	}
@@ -504,8 +577,11 @@ func Sharpened(ctx context.Context, tx pgx.Tx, in SharpenedInput) error {
 }
 
 // Move: ohne Schärfen ins Lager (to = Stock) oder zu den stumpfen (to = Waiting).
-func Move(ctx context.Context, tx pgx.Tx, itemID, to, storageID, note, by string, at time.Time) error {
+func Move(ctx context.Context, tx pgx.Tx, itemID, expect, to, storageID, note, by string, at time.Time) error {
 	it, err := lockOne(ctx, tx, itemID)
+	if err == nil {
+		err = seenLast(ctx, tx, itemID, expect)
+	}
 	if err != nil {
 		return err
 	}
@@ -572,6 +648,9 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) error {
 			err = closeTask(ctx, tx, last.UseID, "Einbau zurückgenommen.")
 		}
 	case "unmount":
+		if err := mayReopen(ctx, tx, last.UseID); err != nil {
+			return err
+		}
 		_, err = tx.Exec(ctx, `UPDATE tooling_uses SET ended_at = NULL, ended_by = NULL, end_note = '', unplanned = false, reason_id = NULL, fault_id = NULL
 			WHERE id = $1::uuid`, last.UseID)
 		if errors.Is(taken(err), ErrStale) {
@@ -587,6 +666,11 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) error {
 	if err := json.Unmarshal(last.before, it); err != nil {
 		return err
 	}
+	if last.Action == "unmount" { // der Zwischenstand vor dem Ausbau gilt wieder, samt Zeitpunkt und Herkunft
+		if err := restoreValues(ctx, tx, last.UseID, it.Values); err != nil {
+			return err
+		}
+	}
 	if err := it.save(ctx, tx, in.By); err != nil {
 		return err
 	}
@@ -596,6 +680,30 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) error {
 	_, err = tx.Exec(ctx, `UPDATE tooling_events SET undone_at = NOW(), undone_by = NULLIF($2, '')::uuid, undo_note = $3 WHERE id = $1::uuid`,
 		last.ID, in.By, in.Note)
 	return err
+}
+
+// mayReopen: Ein beendeter Einsatz läuft nur weiter, wenn seither nichts anderes an der Stelle oder mit dem Werkzeug war
+// und es Stelle und Anlage noch gibt. Sonst überschnitten sich zwei Einsätze.
+func mayReopen(ctx context.Context, tx pgx.Tx, use string) error {
+	var place, infra, here, tool bool
+	const later = ` AND x.id <> u.id AND x.voided_at IS NULL AND x.parent_use_id IS NULL AND x.started_at >= u.ended_at AND x.created_at >= u.created_at)`
+	if err := tx.QueryRow(ctx, `SELECT p.active, f.active, EXISTS (SELECT 1 FROM tooling_uses x WHERE x.place_id = u.place_id`+later+`,
+			EXISTS (SELECT 1 FROM tooling_uses x WHERE x.item_id = u.item_id`+later+`
+		FROM tooling_uses u JOIN tooling_places p ON p.id = u.place_id JOIN infrastructure f ON f.id = u.infrastructure_id
+		WHERE u.id = $1::uuid FOR UPDATE OF u`, use).Scan(&place, &infra, &here, &tool); err != nil {
+		return err
+	}
+	switch {
+	case here:
+		return refuse("An der Einsatzstelle war inzwischen ein anderes Werkzeug eingebaut. Bitte zuerst dessen Einbau zurücknehmen.")
+	case tool:
+		return refuse("Das Werkzeug war inzwischen anderswo eingebaut. Bitte zuerst diesen Einbau zurücknehmen.")
+	case !place:
+		return refuse("Diese Einsatzstelle ist stillgelegt. Der Ausbau lässt sich nicht mehr zurücknehmen.")
+	case !infra:
+		return refuse("Die Anlage dieser Einsatzstelle ist stillgelegt. Der Ausbau lässt sich nicht mehr zurücknehmen.")
+	}
+	return nil
 }
 
 // NewItem: ein neues Werkzeug mit seinem Anfangszustand.
