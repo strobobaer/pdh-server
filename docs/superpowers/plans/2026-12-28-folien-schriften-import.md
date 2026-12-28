@@ -1,4 +1,4 @@
-# Bauplan: Mitgelieferte Schriften und Import im Design-Arbeitsplatz (0.82.479)
+# Bauplan: Mitgelieferte Schriften und Import im Design-Arbeitsplatz (0.82.481)
 
 Entwurf: `docs/superpowers/specs/2026-12-22-folien-designer-design.md` (0a Nr. 5/6, 0c, 4a Paket 1, 5c).
 

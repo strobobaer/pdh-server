@@ -434,7 +434,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    Messaufgaben, SSH im Verbund. Energie-Vorschläge im Copilot
    (`energy_copilot.go`, Migration 545) mit 0.82.478 gebaut; offen Browserprüfung und Probe mit Claude. Dauerregel: Vorschläge
    für Messstellen nur über `CheckVersion`/`SaveVersion` mit `Expect` (Stand), frühestens ab morgen, je Vorschlag eine Zeile je Messstelle.
-   **Folien: mitgelieferte Schriften und Import-Seite** (`design_import.go`, Migration 546) mit 0.82.480 gebaut; offen Browserprüfung.
+   **Folien: mitgelieferte Schriften und Import-Seite** (`design_import.go`, Migration 546) mit 0.82.481 gebaut; offen Browserprüfung.
    Dauerregeln: Schriften nur über `ttf.Rebuild`, Designpakete nur über `designpack.Read` einlesen; wer Schriften in Vorlagen speichert,
    ruft `document.LockFonts` in derselben Transaktion; fremde Datenbezüge gelten nur am selben Objekt weiter.
 9. **Knopf „Tailnet-Zugang einrichten“:** mit 0.82.418 gebaut; offen Browserabnahme und Probe an einem echten

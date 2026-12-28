@@ -1,6 +1,6 @@
 package web
 
-// Import im Design-Arbeitsplatz (Entwurf 2026-12-22, 0c und 5c; 0.82.480): Folien, Bausteine und Formatvorlagen als
+// Import im Design-Arbeitsplatz (Entwurf 2026-12-22, 0c und 5c; 0.82.481): Folien, Bausteine und Formatvorlagen als
 // „PDH-Designpaket“ (internal/modules/designpack) und weitere Schriften als TrueType (internal/core/ttf). Hochgeladenes ist
 // nicht vertrauenswürdig: Beide Pakete prüfen den Inhalt, gespeichert und ausgeliefert wird nur das geprüfte Ergebnis.
 // Eine Folie entsteht immer ausgeschaltet. Schriften, Bausteine und Formatvorlagen gelten für alle (design.admin überall).

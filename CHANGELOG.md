@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.480] – 2026-12-28
+## [0.82.481] – 2026-12-28
 
 ### Neu
 - Designer: Die Schriften Inter und Roboto bringt das PDH jetzt selbst mit. Folien, Infobildschirm und Ausdruck zeigen damit dieselbe Schrift, auch ohne Internet und mit türkischen, rumänischen und mazedonischen Buchstaben.

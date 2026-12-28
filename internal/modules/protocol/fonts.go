@@ -14,7 +14,7 @@ import (
 	"golang.org/x/image/font/sfnt"
 )
 
-// Schriften im PDF (0.82.480). Ohne Angabe gilt die eingebaute Schrift wie bisher. „inter“ und „roboto“ liefert das PDH
+// Schriften im PDF (0.82.481). Ohne Angabe gilt die eingebaute Schrift wie bisher. „inter“ und „roboto“ liefert das PDH
 // mit (Lizenz OFL 1.1, fonts/OFL-*.txt; erzeugt mit scripts/schriften-pdf.py); weitere kommen über SetFontSource
 // (Import im Design-Arbeitsplatz). In das PDF gelangen nur die benutzten Zeichen.
 

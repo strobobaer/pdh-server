@@ -1,4 +1,4 @@
--- Design-Arbeitsplatz: mitgelieferte Schriften und Import (0.82.479). Nur hinzufügend und wiederholbar.
+-- Design-Arbeitsplatz: mitgelieferte Schriften und Import (0.82.481). Nur hinzufügend und wiederholbar.
 -- Textfolie: Inter und Roboto kommen vom PDH selbst; die Beschränkung bleibt der zweite Riegel gegen fremde Zeichen.
 ALTER TABLE terminal_slides DROP CONSTRAINT IF EXISTS terminal_slides_text_font_check;
 ALTER TABLE terminal_slides ADD CONSTRAINT terminal_slides_text_font_check
