@@ -390,6 +390,11 @@ func grafanaSnapDenied(ctx context.Context, b []byte, a grafanaAccess) string {
 	walk = func(x any) {
 		switch t := x.(type) {
 		case grafanaObj:
+			// Der Inhalt steht je nach Schnittstelle unter „dashboard“, unter „spec“ oder ganz oben
+			if t.get("panels") != nil || t.get("elements") != nil || t.get(grafanaSealKey) != nil {
+				found = append(found, t)
+				return
+			}
 			for _, f := range t {
 				if d, ok := f.val.(grafanaObj); ok && strings.EqualFold(f.key, "dashboard") {
 					found = append(found, d)
@@ -404,9 +409,6 @@ func grafanaSnapDenied(ctx context.Context, b []byte, a grafanaAccess) string {
 		}
 	}
 	walk(v)
-	if o, ok := v.(grafanaObj); ok && len(found) == 0 && (o.get("panels") != nil || o.get("elements") != nil || o.get(grafanaSealKey) != nil) {
-		found = append(found, o) // der Inhalt selbst, ohne Hülle
-	}
 	for _, d := range found {
 		var s grafanaSeal
 		if m, ok := d.get(grafanaSealKey).(grafanaObj); ok {

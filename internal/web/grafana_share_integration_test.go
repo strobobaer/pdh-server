@@ -93,6 +93,10 @@ func TestGrafanaShareRightsIntegration(t *testing.T) {
 				notFound()
 				return
 			}
+			if strings.HasPrefix(p, "/apis/") { // so antwortet Grafana 13
+				_, _ = w.Write([]byte(`{"kind":"Dashboard","metadata":{"namespace":"default"},"spec":` + string(d) + `,"status":{}}`))
+				return
+			}
 			_, _ = w.Write([]byte(`{"meta":{"isSnapshot":true},"dashboard":` + string(d) + `}`))
 		case r.Method == "GET" && strings.HasSuffix(p, "/dashboards") && strings.HasPrefix(p, "/apis/"):
 			items := []string{}
