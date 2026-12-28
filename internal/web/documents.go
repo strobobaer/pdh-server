@@ -840,6 +840,10 @@ func (h *Handler) StartDocuments(ctx context.Context) {
 	if err := h.EnsureLabelDocuments(ctx); err != nil {
 		componentLog("formulare").Error().Err(err).Msg("etikettenvorlagen übernehmen")
 	}
+	// zuletzt, damit übernommene Vorlagen als vorhanden zählen
+	if err := document.EnsureShipped(ctx, h.docStore(), append(document.ShippedTemplates(), h.shippedLabels(ctx)...), time.Now()); err != nil {
+		componentLog("formulare").Error().Err(err).Msg("mitgelieferte vorlagen in hoch- und querformat anlegen")
+	}
 	if _, err := document.RepairEmptyDrafts(ctx, h.docStore()); err != nil {
 		componentLog("formulare").Error().Err(err).Msg("leere entwürfe ergänzen")
 	}

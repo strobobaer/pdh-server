@@ -25,6 +25,29 @@ im Kapitel „Versionen & Updates“ an.
 - Personenbezogene Datenquellen lassen sich in Grafana nicht mehr über die neue Abfrage-Schnittstelle oder über Alarmregeln erreichen.
 - Bei der Einrichtung von Grafana landen die Kennwörter der Datenbankbenutzer nicht mehr im Protokoll der Datenbank.
 
+## [0.82.467] – 2026-12-28
+
+### Neu
+
+- Protokolle, Scheine und Ausfüllformulare gibt es jetzt auch im Querformat; das Format wählst du im Designer, alle Objekte werden umgerechnet.
+- Je Art ist eine Vorlage im Hoch- und eine im Querformat mitgeliefert; der bisherige Standard bleibt.
+- Der Schichtplan lässt sich im Druckfenster und im Dokument auch als „A4 hoch“ ausgeben (PDF, Word und Excel).
+- Etiketten gibt es auch hochkant als eigene Größen (z. B. 29 × 62 mm), dazu je Art eine Vorlage im Hoch- und eine im Querformat.
+
+### Geändert
+
+- Kopf und Fuß der Firma richten sich im Designer und im Druck nach dem Format der Vorlage.
+- In der Etikettenansicht ist das Feld „Vorlage“ immer da, weil es nun mitgelieferte Vorlagen zur Auswahl gibt.
+- Die mitgelieferten Ausfüllformulare sind Muster: Zum Ausfüllen erscheinen sie erst, wenn du sie bearbeitet und freigegeben hast.
+- Stellt die Firma eine Vorlage auf Hoch- oder Querformat um, stehen Ableitungen mit eigenen Objekten auf „bitte prüfen“; bis dahin gilt die Firmenvorlage.
+
+## [0.82.466] – 2026-12-28
+
+### Behoben
+- Ein belegter oder nicht erlaubter Port wird in den Server-Einstellungen nicht mehr gespeichert; die Meldung nennt den Grund und den nächsten Schritt.
+- Lässt sich der eingestellte Port beim Start nicht öffnen, läuft das PDH auf dem zuletzt funktionierenden Port (sonst 8090) weiter und zeigt in den Server-Einstellungen einen Hinweis; ein am Server fest vorgegebener Port bleibt unverändert.
+- Die Prüfung nach einem Update und der Ausfallschutz finden das PDH auch dann, wenn es auf einen anderen Port ausgewichen ist.
+
 ## [0.82.465] – 2026-12-28
 
 ### Neu

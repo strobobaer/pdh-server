@@ -52,11 +52,11 @@ func init() {
 	one := func(k Kind) func() protocol.Template {
 		return func() protocol.Template { t, _ := protocol.FormBuiltin(FormTemplateKey(k)); return t }
 	}
-	kinds[KindFormIssue] = KindInfo{Label: "Ausgabe-/Übergabeschein", Formats: []Format{A4Portrait}, Outputs: []string{"pdf"},
+	kinds[KindFormIssue] = KindInfo{Label: "Ausgabe-/Übergabeschein", Formats: []Format{A4Portrait, FormatA4Landscape}, Outputs: []string{"pdf"},
 		ReleaseRequired: true, ArchiveRequired: true, Catalog: issueCatalog(), Builtin: one(KindFormIssue), Sample: sampleIssue}
-	kinds[KindFormWork] = KindInfo{Label: "Arbeitsschein", Formats: []Format{A4Portrait}, Outputs: []string{"pdf"},
+	kinds[KindFormWork] = KindInfo{Label: "Arbeitsschein", Formats: []Format{A4Portrait, FormatA4Landscape}, Outputs: []string{"pdf"},
 		ReleaseRequired: true, Catalog: workCatalog(), Builtin: one(KindFormWork), Sample: sampleWork}
-	kinds[KindFormInspection] = KindInfo{Label: "Prüfprotokoll", Formats: []Format{A4Portrait}, Outputs: []string{"pdf"},
+	kinds[KindFormInspection] = KindInfo{Label: "Prüfprotokoll", Formats: []Format{A4Portrait, FormatA4Landscape}, Outputs: []string{"pdf"},
 		ReleaseRequired: true, ArchiveRequired: true, Catalog: inspectionCatalog(), Builtin: one(KindFormInspection), Sample: sampleInspection}
 }
 

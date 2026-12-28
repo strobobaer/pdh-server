@@ -9,7 +9,7 @@ import (
 
 func TestDefaultLabelLayoutFits(t *testing.T) {
 	for _, s := range labelSizes {
-		l := defaultLabelLayout(s)
+		l := defaultKindLayout("part", s) // für die festen Größen quer ist das defaultLabelLayout
 		for _, e := range l.Elements {
 			if e.X < 0 || e.Y < 0 || e.X+e.W > s.W+0.05 || e.Y+e.H > s.H+0.05 {
 				t.Errorf("%s: Feld %s ragt über das Etikett (%.1f/%.1f %.1f×%.1f)", s.Key, e.Key, e.X, e.Y, e.W, e.H)

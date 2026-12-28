@@ -19,6 +19,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"pdh/internal/core/listenport"
 )
 
 // agentClient spielt einen Stand ein, dreht zurück oder setzt einen
@@ -404,12 +406,25 @@ func (h pdhHealth) up() bool {
 // ok: up und erwartete Version.
 func (h pdhHealth) ok(want string) bool { return h.up() && want != "" && h.Version == want }
 
-// getPDHHealth fragt http://127.0.0.1:<PDH_SERVER_PORT, Standard 8090>/health.
+// getPDHHealth fragt http://127.0.0.1:<Port>/health: zuerst den eingestellten Port
+// (PDH_SERVER_PORT, Standard 8090), sonst den, den das PDH in logs/listen-port hinterlegt hat
+// (ausgewichen oder in der Oberfläche geändert). Ohne Treffer gilt die erste Antwort.
 func getPDHHealth(ctx context.Context) (pdhHealth, error) {
-	port := pdhEnv("PDH_SERVER_PORT")
-	if port == "" {
-		port = "8090"
+	var first pdhHealth
+	var firstErr error
+	for i, port := range listenport.Candidates(pdhEnv("PDH_SERVER_PORT"), pdhRepo()) {
+		h, err := getPDHHealthAt(ctx, port)
+		if err == nil && h.Status == http.StatusOK && h.Version != "" {
+			return h, nil
+		}
+		if i == 0 {
+			first, firstErr = h, err
+		}
 	}
+	return first, firstErr
+}
+
+func getPDHHealthAt(ctx context.Context, port string) (pdhHealth, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:"+port+"/health", nil)

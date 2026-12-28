@@ -38,6 +38,14 @@ func (d Definition) ProtocolTemplate(key string, k protocol.Kind, name string) (
 	return t, nil
 }
 
+// width: Seitenbreite in Millimetern; ohne Angabe A4 hoch.
+func (d Definition) width() float64 {
+	if d.Format.W <= 0 {
+		return A4Portrait.W
+	}
+	return d.Format.W
+}
+
 // pageTemplate: Ränder, Kopf, Inhalt und Fuß einer Seitenart samt Dokumentenkopf.
 func (d Definition) pageTemplate(pg Page) protocol.Template {
 	m := d.Masters[0]
@@ -53,7 +61,7 @@ func (d Definition) pageTemplate(pg Page) protocol.Template {
 		if d.Header.Style == HeaderCompact {
 			style.Align = "compact"
 		}
-		header = []protocol.Element{{Type: protocol.ElDocHeader, X: 0, Y: 0, W: 210 - 2*m.Margin, H: h, Style: style}}
+		header = []protocol.Element{{Type: protocol.ElDocHeader, X: 0, Y: 0, W: d.width() - 2*m.Margin, H: h, Style: style}}
 		for _, e := range m.Header {
 			e.Y += h + 2
 			header = append(header, e)

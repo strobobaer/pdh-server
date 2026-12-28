@@ -76,7 +76,7 @@ func DefaultFillDefinition() Definition {
 
 func init() {
 	els := append(append([]string(nil), allowedElements...), protocol.InputTypes...)
-	kinds[KindFormFill] = KindInfo{Label: "Ausfüllformular", Formats: []Format{A4Portrait}, Outputs: []string{"pdf"},
+	kinds[KindFormFill] = KindInfo{Label: "Ausfüllformular", Formats: []Format{A4Portrait, FormatA4Landscape}, Outputs: []string{"pdf"},
 		ReleaseRequired: true, Catalog: catalogOf(map[string]string{"subject": "Überschrift"}, map[string][]string{}), Elements: els,
 		Class: ClassFill, Sample: func(int) protocol.Data {
 			return protocol.Data{Fields: map[string]string{"title": "Beispiel", "date": "01.02.2027"}, Tables: map[string]protocol.Table{}}

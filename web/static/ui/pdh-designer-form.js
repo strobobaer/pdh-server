@@ -226,12 +226,123 @@
   // Zeichnung und das Objekt ragte rechts über die Seite hinaus (Server: „Das Objekt liegt außerhalb der Seite“).
   function leftAligned(base) { if (base.w && !own(base, 'x')) base.x = 0; return base; }
 
+  // Format umstellen (wie document.reformatList; beide prüfen testdata/reformat.json): Lage und Breite im Verhältnis der nutzbaren
+  // Breiten, auf Hundertstel nach unten. Höhen, Kennungen, Reihenfolge und Ebenen bleiben, nichts ragt rechts über den Rand.
+  function mmDown(v) { return Math.floor(v * 100 + 1e-4) / 100; }
+  function reformatList(list, from, to, keep) {
+    var out = copy(list || []);
+    if (!(from > 0) || !(to > 0) || from === to) return out;
+    var f = to / from;
+    // Was ganz oder fast ganz rechts neben der Seite läge, rückt nach innen; was eine Breite hatte, behält eine.
+    function span(x, w, limit) {
+      var l = Math.min(mmDown(x * f), limit), width = r2(Math.min(mmDown((x + w) * f), limit) - l), full = Math.max(mmDown(w * f), 0.01);
+      if (!(w > 0)) return [l, width];
+      if ((x + w) * f > limit + 0.01 && width < Math.min(full, 1)) { width = Math.min(full, limit); l = r2(limit - width); }
+      else if (width <= 0) { width = 0.01; l = Math.min(l, r2(limit - width)); }
+      return [l, width];
+    }
+    var fixed = keepSet(list, keep);
+    out.forEach(function (o, i) {
+      if (fixed[i]) return;
+      var e = list[i], p = span(e.x, e.w, to);
+      o.x = p[0]; o.w = p[1];
+      var at = 0;
+      (o.columns || []).forEach(function (c, j) { var w = e.columns[j].w || 0; if (w) c.w = span(at, w, Infinity)[1]; at += w; }); // breiter als die Seite bleibt breiter: keine Spalte verschwindet
+      if (o.type === 'repeat' && e.gap > 0) o.gap = mmDown(e.gap * f);
+    });
+    // Wiederholbereiche mit mehreren Spalten: Rundungsreste gehen zulasten des Abstands, notfalls der Breite.
+    out.forEach(function (r, i) {
+      if (r.type !== 'repeat' || !(r.cols > 1) || fixed[i]) return;
+      var gap = r.gap || 0, room = mmDown((to - r.x - r.cols * r.w) / (r.cols - 1));
+      if (gap > 0 && gap > room) { gap = Math.max(room, 0); r.gap = gap; }
+      var w = mmDown((to - r.x - (r.cols - 1) * gap) / r.cols);
+      if (!(r.w > w) || !(w > 0)) return;
+      r.w = w;
+      out.forEach(function (o, j) {
+        if (repeatOwner(list, list[j]) !== list[i] || o.x + o.w <= r.x + w) return;
+        o.x = Math.min(o.x, r.x + w); o.w = r2(r.x + w - o.x);
+        if (o.w <= 0 && list[j].w > 0) { o.x = r2(r.x + w - 0.01); o.w = 0.01; } // lag ganz neben der gekürzten Spalte
+      });
+    });
+    return out;
+  }
+  // Was beim Umrechnen wörtlich bleibt (Platz in der Liste): Objekte aus keep und alles, was mit ihnen in einem Wiederholbereich steht.
+  function keepSet(list, keep) {
+    var out = {}, frames = [];
+    list.forEach(function (o) {
+      if (!(o.fixed || (o.id && own(keep || {}, o.id)))) return;
+      var f = o.type === 'repeat' ? o : repeatOwner(list, o);
+      if (f) frames.push(f);
+    });
+    list.forEach(function (o, i) {
+      var f = o.type === 'repeat' ? o : repeatOwner(list, o);
+      if (o.fixed || (o.id && own(keep || {}, o.id)) || (f && frames.indexOf(f) >= 0)) out[i] = true;
+    });
+    return out;
+  }
+  // Der Stand beim Öffnen (geomChanged) nach dem Umrechnen: Umgerechnet ist nicht verschoben, sonst ordnete das Speichern die Objekte um.
+  function movedOrigin(orig, before, after) {
+    var out = {};
+    Object.keys(orig).forEach(function (id) { out[id] = orig[id]; });
+    before.forEach(function (p, pi) {
+      p.forEach(function (o, i) { var g = orig[o.id]; if (g && Math.abs(g.x - o.x) <= 0.001) out[o.id] = { x: after[pi][i].x, y: g.y }; });
+    });
+    return out;
+  }
+  // Hin und zurück rundet zweimal. formatMemo merkt sich die Maße vor dem Umstellen (key: das Format davor); formatBack setzt sie beim
+  // Zurückstellen wieder ein, wo seitdem niemand Lage oder Breite geändert hat – sonst entstünde in einer Ableitung eine Abweichung.
+  function eachObject(st, fn) { st.masters.forEach(function (m) { m.header.concat(m.footer).forEach(fn); }); st.pages.forEach(function (p) { p.forEach(fn); }); }
+  function across(o) { return { x: o.x, w: o.w, gap: o.gap, cols: (o.columns || []).map(function (c) { return c.w; }) }; }
+  function formatMemo(key, before, after) {
+    var was = {}, is = {};
+    eachObject(before, function (o) { if (o.id) was[o.id] = across(o); });
+    eachObject(after, function (o) { if (o.id) is[o.id] = across(o); });
+    return { key: key, was: was, is: is };
+  }
+  function formatBack(memo, now, next) {
+    var same = {};
+    eachObject(now, function (o) { if (o.id && own(memo.is, o.id) && own(memo.was, o.id) && JSON.stringify(memo.is[o.id]) === JSON.stringify(across(o))) same[o.id] = memo.was[o.id]; });
+    eachObject(next, function (o) {
+      var g = o.id && own(same, o.id) ? same[o.id] : null;
+      if (!g) return;
+      o.x = g.x; o.w = g.w;
+      if (g.gap !== undefined) o.gap = g.gap;
+      (o.columns || []).forEach(function (c, i) { if (g.cols[i] !== undefined) c.w = g.cols[i]; });
+    });
+    return next;
+  }
+  // Der ganze Stand in einem anderen Format. from, to: Seitenbreiten; keep: Kennungen, die die Firmenvorlage sperrt; keepMasters: Kopf
+  // und Fuß sind gesperrt; toH: Höhe der neuen Seite. Liefert null, wenn etwas Festes nicht passt (wie document.LockedOverflow) – dann
+  // bleibt das Format. Text und Tabellen laufen auf der nächsten Seite weiter, alles andere braucht seine Höhe auf einer Seite.
+  function reformatState(st, from, to, keep, keepMasters, toH) {
+    var fits = true, rest = {};
+    function list(l, m, h) {
+      var fixed = keepSet(l, keep), room = r2(to - 2 * m), out = reformatList(l, r2(from - 2 * m), room, keep);
+      out.forEach(function (o, i) { var n = Math.max(o.cols || 1, 1); if (fixed[i] && o.x + n * o.w + (n - 1) * (o.gap || 0) > room + 0.01) fits = false;
+        if (fixed[i] && h !== undefined && ['text', 'table', 'repeat'].indexOf(o.type) < 0 && o.h > h + 0.01) fits = false; });
+      return out;
+    }
+    var margin = {};
+    var masters = st.masters.map(function (m) {
+      var c = copy(m);
+      margin[m.key] = m.margin;
+      if (toH) rest[m.key] = r2(toH - 21 - (m.headerH || 0) - (m.footerH || 0));
+      if (keepMasters) {
+        if (toH && (m.headerH || 0) + (m.footerH || 0) > toH - 20) fits = false;
+        m.header.concat(m.footer).forEach(function (o) { if (o.x + o.w > to - 2 * m.margin + 0.01) fits = false; });
+      } else { c.header = list(m.header, m.margin); c.footer = list(m.footer, m.margin); }
+      return c;
+    });
+    var pages = st.pages.map(function (p, i) { return list(p, margin[st.pm[i]] || 0, rest[st.pm[i]]); });
+    return fits ? { masters: masters, pages: pages } : null;
+  }
+
   // „Zur Prüfung“ aus dem Menüband: eingereicht wird nur der gespeicherte Stand.
   function submitStep(dirty, saving, doc, rev) {
     if (dirty || saving) return { msg: 'Bitte zuerst speichern.' };
     return { url: '/documents/' + encodeURIComponent(doc) + '/revisions/' + encodeURIComponent(rev) + '/submit?back=design' };
   }
-  var pure = { layerOrder: layerOrder, withLayers: withLayers, sortLikeServer: sortLikeServer, copySource: copySource, pinnedFrom: pinnedFrom, keepOriginals: keepOriginals, markFixed: markFixed, newMasterKey: newMasterKey, submitStep: submitStep, copyPage: copyPage, extraTools: extraTools, condProps: condProps, dropWhen: dropWhen, groupPatch: groupPatch, leftAligned: leftAligned, docTypes: docTypes, repeatOwner: repeatOwner, allPagesAfterAdd: allPagesAfterAdd, PT: PT, newKey: newKey, newInput: newInput, inputHeight: inputHeight, bottomOf: bottomOf, extFor: extFor,
+  var pure = { formatMemo: formatMemo, formatBack: formatBack, reformatList: reformatList, reformatState: reformatState, movedOrigin: movedOrigin, layerOrder: layerOrder, withLayers: withLayers, sortLikeServer: sortLikeServer, copySource: copySource, pinnedFrom: pinnedFrom, keepOriginals: keepOriginals, markFixed: markFixed, newMasterKey: newMasterKey, submitStep: submitStep, copyPage: copyPage, extraTools: extraTools, condProps: condProps, dropWhen: dropWhen, groupPatch: groupPatch, leftAligned: leftAligned, docTypes: docTypes, repeatOwner: repeatOwner, allPagesAfterAdd: allPagesAfterAdd, PT: PT, newKey: newKey, newInput: newInput, inputHeight: inputHeight, bottomOf: bottomOf, extFor: extFor,
     geomChanged: geomChanged, toWire: toWire, parseColumns: parseColumns, columnsText: columnsText, IN_TYPES: IN_TYPES, KEY_RE: KEY_RE };
   G.PDHFormDesigner = pure;
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
@@ -433,7 +544,27 @@
   var loadedFrom = [], loadedAs = [];
   var view = { part: B.isLetterhead ? 'header' : 'body', page: 0 };
   // Firmenweiter Kopf und Fuß: LH ist der freigegebene Stand (nur zum Ansehen). Je Teil 'company', 'own' oder 'none'.
+  // B.letterheads: je Richtung (P hoch, L quer) einer, damit er beim Umstellen des Formats wechselt.
   var LH = B.letterhead || null;
+  // Die Auswahl „Format“: B.formats sind die Formate der Dokumentart, S.format der gewählte Schlüssel.
+  S.format = B.formatKey || '';
+  function setFormat(key) {
+    var to = null;
+    (B.formats || []).forEach(function (f) { if (f.key === key) to = f; });
+    if (!to || key === S.format) return;
+    stash(); syncMaster();
+    var next = reformatState({ masters: S.masters, pages: S.pages, pm: S.pm }, fmt.w, to.w, FIXED, D && D.masters, to.h);
+    if (!next) { say(T('Von der Firmenvorlage gesperrte Objekte passen nicht auf dieses Format. Das Format bleibt.'), true); pageProps(); return; }
+    if (S.memo && S.memo.key === key) formatBack(S.memo, S, next);
+    S.memo = formatMemo(S.format, S, next);
+    orig = movedOrigin(orig, S.pages, next.pages);
+    S.masters = next.masters; S.pages = next.pages; S.format = key;
+    fmt = { w: to.w, h: to.h };
+    if (B.letterheads) LH = B.letterheads[to.orientation] || LH;
+    S.ext = S.pages.map(function () { return 1; });
+    loadMaster(S.pm[view.page]);
+    setDirty(true); build();
+  }
   S.headMode = B.headMode || 'company'; S.footMode = B.footMode || 'company';
   function modeOf(part) { return !LH ? 'own' : part === 'header' ? S.headMode : S.footMode; }
   function partH(part) {
@@ -737,6 +868,10 @@
     panel.textContent = '';
     panel.appendChild(el('h3', 'df-h', T('Seite')));
     panel.appendChild(el('p', 'df-hint', DOC ? T('Wähle ein Objekt auf der Fläche, um es zu bearbeiten. Tabellen und Texte rücken im PDF nach, wenn sie wachsen.') : T('Wähle ein Objekt auf der Fläche, um es zu bearbeiten. Eingabefelder fügst du über den Werkzeugen ein.')));
+    if ((B.formats || []).length > 1) {
+      panel.appendChild(row(T('Format'), off(D && D.format, sel(B.formats.map(function (f) { return [f.key, f.label]; }), S.format, setFormat))));
+      panel.appendChild(el('p', 'df-hint', D && D.format ? T('Das Seitenformat ist von der Firmenvorlage gesperrt.') : T('Beim Umstellen passen sich Lage und Breite der Objekte an; Höhen bleiben, und kein Objekt geht verloren.')));
+    }
     if (LH) [['headMode', 'Kopf'], ['footMode', 'Fuß']].forEach(function (f) {
       panel.appendChild(row(T(f[1]), off(D && D.masters, sel([['company', T('Firmenkopf')], ['own', T('eigener')], ['none', T('ohne')]], S[f[0]], function (v) {
         stash(); S[f[0]] = v; setDirty(true); build();
@@ -808,6 +943,8 @@
       var drop = function () {
         stash();
         var f = copy(B.firmenkopf);
+        f.header = reformatList(f.header, r2(210 - 2 * f.margin), r2(fmt.w - 2 * f.margin)); // mitgeliefert für A4 hoch
+        f.footer = reformatList(f.footer, r2(210 - 2 * f.margin), r2(fmt.w - 2 * f.margin));
         f.header.concat(f.footer).forEach(function (o) { delete o.id; });
         S.margin = f.margin; S.headerH = f.headerH; S.footerH = f.footerH; S.header = f.header; S.footer = f.footer;
         syncMaster();
@@ -1058,6 +1195,7 @@
     var body = {
       head_mode: LH ? (S.headMode === 'company' ? '' : S.headMode) : undefined, foot_mode: LH ? (S.footMode === 'company' ? '' : S.footMode) : undefined,
       all_pages: DOC && B.pageChoice ? S.allPages : undefined,
+      format: S.format || undefined,
       edited: edited, note: noteIn.value, reflow: reflow, margin: S.margin, header_h: S.headerH, footer_h: S.footerH, refs: DOC ? undefined : S.refs, doc_header: (B.docHeaders || []).length ? S.docHeader : undefined,
       pages: S.pages.map(function (p, i) { return { body: wireList(p), when: DOC && B.pageChoice ? S.when[i] || '' : undefined, master: S.pm[i] }; }), header: wireList(S.header), footer: wireList(S.footer),
       masters: S.masters.map(function (m) { return { key: m.key, from: m.from, margin: m.margin, header_h: m.headerH, footer_h: m.footerH, header: wireList(m.header), footer: wireList(m.footer) }; }),

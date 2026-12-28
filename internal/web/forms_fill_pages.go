@@ -205,7 +205,7 @@ func (h *Handler) formFillDoc(r *http.Request, id string) (*document.Document, *
 		return nil, nil, document.Definition{}, http.StatusNotFound
 	}
 	doc, err := h.docStore().Get(r.Context(), h.db, id)
-	if err != nil || doc.Kind != string(document.KindFormFill) || !h.formsHas(r, permFormsView, doc) {
+	if err != nil || !h.formFillable(r, doc) {
 		return nil, nil, document.Definition{}, http.StatusNotFound
 	}
 	if doc.CurrentRev <= 0 {

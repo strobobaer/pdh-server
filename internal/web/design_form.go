@@ -327,6 +327,8 @@ type formSaveIn struct {
 	Masters []formMasterIn `json:"masters"`
 	// Gesperrte Teile – nur an der Firmenvorlage wirksam; fehlt = unverändert.
 	Locks *[]string `json:"locks"`
+	// Seitenformat (document.FormatKey); leer = unverändert.
+	Format string `json:"format"`
 	// Ableitung: Revision der Firmenvorlage beim Öffnen.
 	BaseRev int `json:"base_rev"`
 }

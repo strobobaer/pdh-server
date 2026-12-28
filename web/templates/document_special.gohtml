@@ -19,7 +19,7 @@
   {{if .Shift}}
   <fieldset><legend>{{t "Seite"}}</legend>
     <label>{{t "Format"}}
-      <select name="format" class="form-input"><option value="a4"{{if not .A3}} selected{{end}}>A4 {{t "quer"}}</option><option value="a3"{{if .A3}} selected{{end}}>A3 {{t "quer"}}</option></select>
+      <select name="format" class="form-input">{{if .Portrait}}<option value="a4p" selected>{{t "A4 hoch"}}</option>{{end}}<option value="a4"{{if not (or .A3 .Portrait)}} selected{{end}}>A4 {{t "quer"}}</option><option value="a3"{{if .A3}} selected{{end}}>A3 {{t "quer"}}</option></select>
     </label>
     <p class="muted">{{t "Ein Format in der Adresse (format=a4 oder a3) geht dem Dokument vor."}}</p>
   </fieldset>

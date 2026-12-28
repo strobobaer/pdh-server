@@ -79,6 +79,7 @@ type shiftPDFWeek struct {
 type shiftPDFDoc struct {
 	Lang                    string
 	A3                      bool
+	Portrait                bool     // A4 hoch
 	Dept                    string   // gewählte Abteilungen (Dateiname)
 	Title                   []string // Abteilungen für die Kopfzeile
 	Group, Plan, Model      string   // Namen für den Kopf
@@ -283,7 +284,7 @@ func shiftPDFParse(r *http.Request) (q shiftPDFQuery, ok bool) {
 		q.Resp = append(q.Resp, s)
 	}
 	switch v.Get("format") {
-	case "", "a4":
+	case "", "a4", "a4p":
 	case "a3":
 		q.A3 = true
 	default:
@@ -292,24 +293,26 @@ func shiftPDFParse(r *http.Request) (q shiftPDFQuery, ok bool) {
 	return q, true
 }
 
-// shiftFormatA3: ausdrücklich gewähltes Format (a3, a4) geht vor; leer („Wie im Dokument“, Vorgabe des
-// Planer-Dialogs) nimmt das Format des Dokuments.
-func shiftFormatA3(param string, docA3 bool) bool {
-	switch param {
-	case "a3":
-		return true
-	case "a4":
-		return false
+// shiftFormat: ausdrücklich gewähltes Format (Schlüssel aus planSizes) geht vor; leer („Wie im Dokument“, Vorgabe des
+// Planer-Dialogs) nimmt das Format des Dokuments, ohne Dokument A4 quer.
+func shiftFormat(param string, def *document.Definition) string {
+	if _, ok := planSizes[param]; ok {
+		return param
 	}
-	return docA3
+	if def == nil || def.Plan == nil {
+		return "a4"
+	}
+	return planSizeOf(def.Format)
 }
+
+func (d *shiftPDFDoc) setSize(size string) { d.A3, d.Portrait = size == "a3", size == "a4p" }
 
 var (
 	errShiftPDFForbidden = errors.New("Für diese Abteilung darfst du den Schichtplan nicht sehen.")
 	errShiftPDFNotFound  = errors.New("Abteilung, Plan oder Auswahl nicht gefunden.")
 )
 
-// PlannerShiftPDF: GET /planner/pdf?from=&span=&dept=(mehrfach)&group=&plan=&model=&resp=(mehrfach)&format=a4|a3
+// PlannerShiftPDF: GET /planner/pdf?from=&span=&dept=(mehrfach)&group=&plan=&model=&resp=(mehrfach)&format=a4|a3|a4p
 func (h *Handler) PlannerShiftPDF(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
 	u := getUser(r)
@@ -339,10 +342,10 @@ func (h *Handler) PlannerShiftPDF(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		var def *document.Definition
 		def, err = h.specialDefErr(r.Context(), document.KindScheduleShift)
-		tpl, docA3 := shiftTemplateOf(def)
-		doc.A3 = shiftFormatA3(r.URL.Query().Get("format"), docA3)
+		tpl, _ := shiftTemplateOf(def)
+		doc.setSize(shiftFormat(r.URL.Query().Get("format"), def))
 		if err == nil {
-			doc.Frame, err = h.shiftFrame(r.Context(), def, getUser(r).ID)
+			doc.Frame, err = h.shiftFrame(r.Context(), def, !doc.Portrait, getUser(r).ID)
 		}
 		if err == nil && kind != "" {
 			h.writeOffice(w, r, shiftOfficeDoc(doc, tpl), kind, shiftFileName(doc, q))

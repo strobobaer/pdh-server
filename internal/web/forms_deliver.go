@@ -141,7 +141,7 @@ func (h *Handler) formRuleDocs(r *http.Request, selected string) []protoOption {
 	list, err := h.docStore().List(r.Context(), h.db, document.Filter{Kind: string(document.KindFormFill), Limit: 500, NoSlides: true})
 	if err == nil {
 		for _, doc := range list {
-			if h.formsHas(r, permFormsView, doc) {
+			if h.formFillable(r, doc) {
 				out = append(out, protoOption{ID: doc.ID, Name: doc.Number + " " + doc.Name, Selected: doc.ID == selected})
 				found = found || doc.ID == selected
 			}

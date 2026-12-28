@@ -34,10 +34,20 @@ var labelSizes = []labelSize{
 	{Key: "57x32", Label: "Dymo 57 × 32 mm (11354)", W: 57, H: 32, Compact: true},
 	{Key: "89x36", Label: "Dymo 89 × 36 mm (99012)", W: 89, H: 36},
 	{Key: "100x50", Label: "Thermo 100 × 50 mm", W: 100, H: 50},
+	// Hochkant: eigene Größen mit vertauschten Seiten, nichts wird gedreht. Ob ein Rollendrucker sie annimmt, hängt am Band.
+	{Key: "29x62", Label: "Brother QL 29 × 62 mm (hochkant)", W: 29, H: 62},
+	{Key: "50x62", Label: "Brother QL 50 × 62 mm (hochkant)", W: 50, H: 62},
+	{Key: "25x54", Label: "Dymo 25 × 54 mm (hochkant)", W: 25, H: 54},
+	{Key: "32x57", Label: "Dymo 32 × 57 mm (hochkant)", W: 32, H: 57},
+	{Key: "36x89", Label: "Dymo 36 × 89 mm (hochkant)", W: 36, H: 89},
+	{Key: "50x100", Label: "Thermo 50 × 100 mm (hochkant)", W: 50, H: 100},
 	{Key: "a4-70x37", Label: "A4-Bogen 3 × 8 (70 × 37 mm)", W: 70, H: 37, Sheet: true, Cols: 3, Rows: 8, MarginTop: 0.5},
 	{Key: "a4-105x42", Label: "A4-Bogen 2 × 7 (105 × 42,3 mm)", W: 105, H: 42.3, Sheet: true, Cols: 2, Rows: 7, MarginTop: 0.4},
 	{Key: "a4-70x42", Label: "A4-Bogen 3 × 7 (70 × 42,3 mm)", W: 70, H: 42.3, Sheet: true, Cols: 3, Rows: 7, MarginTop: 0.4},
 }
+
+// upright: eine der festen Hochkant-Größen.
+func (s labelSize) upright() bool { return s.Key != "" && s.W < s.H }
 
 func labelSizeByKey(k string) labelSize {
 	for _, s := range labelSizes {
