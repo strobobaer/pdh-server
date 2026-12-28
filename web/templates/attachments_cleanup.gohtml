@@ -1,0 +1,73 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Anhänge gelöschter Vorgänge aufräumen (attachments_cleanup.go). Vorlage Einstellungen. */}}
+<style>
+.ac{display:flex;flex-direction:column;gap:var(--sp-4);max-width:1000px}
+.ac h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.ac h2{font-size:var(--fs-lg);margin:0 0 var(--sp-2)}
+.ac p{margin:0 0 var(--sp-2)}
+.ac-note{font-size:var(--fs-sm);color:var(--muted)}
+.ac-msg{border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);background:var(--bg2)}
+.ac-err{border:1px solid var(--err);background:var(--err-soft);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3)}
+.ac-bar{display:flex;flex-wrap:wrap;gap:var(--sp-3);align-items:center;margin:0 0 var(--sp-2)}
+.ac-bar label{display:flex;gap:var(--sp-2);align-items:center;font-size:var(--fs-sm)}
+.ac-scroll{overflow-x:auto}
+.ac table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.ac th,.ac td{text-align:left;padding:var(--sp-2);border-bottom:1px solid var(--border);vertical-align:top}
+.ac td.n{overflow-wrap:anywhere;min-width:9em}
+.ac td.w{white-space:nowrap}
+</style>
+<div class="ac">
+  <h1><i class="ti ti-paperclip" aria-hidden="true"></i> {{t "Anhänge aufräumen"}}</h1>
+  {{with .Msg}}<div class="ac-msg" role="status">{{.}}</div>{{end}}
+  {{with .Err}}<div class="ac-err" role="alert">{{.}}</div>{{end}}
+  <section class="card">
+    <h2>{{t "Anhänge gelöschter Vorgänge"}}</h2>
+    <p>{{t "Früher blieben beim endgültigen Löschen eines Vorgangs die Anhänge liegen. Hier entfernst du sie von Hand. Von selbst löscht das PDH nichts."}}</p>
+    {{if .Rows}}
+    <p><b>{{t "Anhänge: %d, zusammen %s" .Total .Size}}</b>{{if gt .Total (len .Rows)}} <span class="ac-note">{{t "Gezeigt werden die %d ältesten." .Max}}</span>{{end}}</p>
+    {{if .Mirror}}<p class="ac-note">{{t "Dieser Server ist gerade nicht der aktive. Bitte am aktiven Server aufräumen."}}</p>{{end}}
+    <form method="post" action="/admin/anhaenge" id="ac-form" data-pdh-confirm="{{t "Die ausgewählten Anhänge endgültig löschen? Das lässt sich nicht zurücknehmen."}}">
+      <div class="ac-bar">
+        <label><input type="checkbox" id="ac-all"> {{t "Alle auswählen"}}</label>
+        <button class="btn btn-danger" type="submit" id="ac-del"{{if .Mirror}} disabled{{end}}><i class="ti ti-trash" aria-hidden="true"></i> {{t "Ausgewählte löschen"}}</button>
+        <span class="ac-note" role="status"><span id="ac-n">0</span> {{t "ausgewählt"}}</span>
+      </div>
+      <div class="ac-scroll"><table>
+        <thead><tr><th></th><th>{{t "Name"}}</th><th>{{t "Früher an"}}</th><th>{{t "Größe"}}</th><th>{{t "Datum"}}</th></tr></thead>
+        <tbody>{{range .Rows}}<tr>
+          <td><input type="checkbox" name="id" value="{{.ID}}" aria-label="{{t "Auswählen"}}: {{.Name}}"></td>
+          <td class="n"><a href="{{.URL}}" target="_blank" rel="noopener">{{.Name}}</a></td>
+          <td>{{.Kind}}</td><td class="w">{{.Size}}</td><td class="w">{{.At.Local.Format "02.01.2006"}}</td>
+        </tr>{{end}}</tbody>
+      </table></div>
+    </form>
+    <script>
+    (function(){
+      const f = document.getElementById('ac-form'), all = document.getElementById('ac-all');
+      const boxes = Array.from(f.querySelectorAll('input[name=id]'));
+      function sync(){
+        const n = boxes.filter(function(b){ return b.checked; }).length;
+        document.getElementById('ac-n').textContent = n;
+        all.checked = n === boxes.length; all.indeterminate = n > 0 && n < boxes.length;
+        {{if not .Mirror}}document.getElementById('ac-del').disabled = n === 0;{{end}}
+      }
+      all.addEventListener('change', function(){ boxes.forEach(function(b){ b.checked = all.checked; }); sync(); });
+      f.addEventListener('change', sync);
+      sync();
+    })();
+    </script>
+    {{else if not .Err}}<p>{{t "Es gibt keine Anhänge gelöschter Vorgänge."}}</p>{{end}}
+    <p class="ac-note">{{t "Aufgeführt sind nur Anhänge, deren Vorgang es sicher nicht mehr gibt und die nirgends sonst gebraucht werden. Vor dem Löschen prüft das PDH jeden noch einmal."}}</p>
+  </section>
+  {{if .Done}}
+  <section class="card">
+    <h2>{{t "Zuletzt gelöscht"}}</h2>
+    <div class="ac-scroll"><table>
+      <thead><tr><th>{{t "Anhang"}}</th><th>{{t "Von"}}</th><th>{{t "Zeit"}}</th></tr></thead>
+      <tbody>{{range .Done}}<tr><td class="n">{{.Text}}</td><td>{{.By}}</td><td class="w">{{.At.Local.Format "02.01.2006 15:04"}}</td></tr>{{end}}</tbody>
+    </table></div>
+  </section>
+  {{end}}
+</div>
+{{end}}

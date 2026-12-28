@@ -93,7 +93,10 @@ func RemoveUnusedFile(ctx context.Context, q txBeginner, f string) {
 		return
 	}
 	var used bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM attachments WHERE filepath = $1)`, f).Scan(&used); err != nil || used {
+	// alte Zeilen haben \, manche den Ordner davor: jede Schreibweise zählt
+	slash := strings.TrimLeft(filepath.ToSlash(strings.ReplaceAll(f, `\`, "/")), "/")
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM attachments WHERE replace(filepath, E'\\', '/') = ANY($1::text[]))`,
+		[]string{slash, "/" + slash, "uploads/" + slash, "/uploads/" + slash}).Scan(&used); err != nil || used {
 		return
 	}
 	if err := os.Remove(full); err != nil && !os.IsNotExist(err) {

@@ -157,6 +157,7 @@ var navDefs = []navDef{
 	{navItem{"terminal-slides", "/terminal-slides", "ti-slideshow", "Infobildschirm", "terminal-slides", false}, "admin", func(b *BaseData) bool { return b.navCan == nil || b.slidesAll }},
 	{navItem{"backup", "/admin/backup", "ti-database-export", "Datensicherung", "backup", false}, "admin", func(b *BaseData) bool { return b.CanBackup }},
 	{navItem{"cleanup", "/admin/cleanup", "ti-trash-x", "Bereinigung", "cleanup", false}, "admin", func(b *BaseData) bool { return b.CanCleanup }},
+	{navItem{"attachments-cleanup", attachCleanupURL, "ti-paperclip", "Anhänge aufräumen", "attachments-cleanup", false}, "admin", func(b *BaseData) bool { return b.navCan == nil || b.attachCleanup }},
 	{navItem{"printers", "/admin/printers", "ti-printer", "Drucker", "printers", false}, "admin", func(b *BaseData) bool { return b.CanPrinters }},
 	{navItem{"labeldesign", "/labels/designer", "ti-layout-board-split", "Etiketten-Designer", "labels-designer", false}, "admin", func(b *BaseData) bool { return b.navCan == nil || b.labelDesign }},
 	{navItem{"appdevices", "/app/devices", "ti-device-mobile", "App-Geräte", "app_devices", false}, "admin", needs(permAppAdmin)},

@@ -89,7 +89,7 @@ var limitedDenied = map[string]bool{
 	"messenger.admin": true, "messenger.block": true, "messenger.setup": true, "people.admin": true,
 	"people.cards.add": true, "people.cards.delete": true, "people.cards.view": true, "pki.manage": true,
 	"services.admin": true, "services.terminal": true, "services.view": true, "support.manage": true,
-	"sync.admin": true, "sync.edit": true, "sync.run": true, "sync.view": true, "system.admin_home_switch": true,
+	"sync.admin": true, "sync.edit": true, "sync.run": true, "sync.view": true, "system.admin_home_switch": true, "system.attachments_cleanup": true,
 	"system.backup": true, "system.certs": true, "system.certs_admin": true, "system.cleanup": true,
 	"system.cloudflare": true, "system.defaults": true, "system.directory_sync": true, "system.file_mirror": true,
 	"system.file_mirror_admin": true, "system.load_manage": true, "system.load_view": true, "system.logs": true,

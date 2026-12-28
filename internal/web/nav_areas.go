@@ -36,7 +36,7 @@ var navAreaDefs = []struct {
 	{"wissen", "Wissen", "ti-books", []string{"ms", "ms-handbook", "ms-process", "ms-instruction", "ms-form", "legal", "m365", "trainings"}},
 	{"daten", "Daten", "ti-chart-bar", []string{"statistics", "import", "export", "sync", "datanet"}},
 	{"design", "Design", "ti-palette", []string{"design"}},
-	{"verwaltung", "Verwaltung", "ti-settings", []string{"users", "orgunits", "orgchart", "cards", "roles", "core", "serverconfig", "serverload", "network", "tailnet", "backup", "cleanup", "printers", "labeldesign", "documents", "formfill", "appdevices", "kiosk", "leitstaende", "terminal-slides", "costcenters", "masterdata", "categories", "icons", "ui-catalog", "ui-layout", "direktlinks", "saver-device", "saver-windows", "device-identities", "directory-sync", "support", "services-admin", "mcp", "mcp-proposals", "two_factor", "sso", "security", "messenger"}},
+	{"verwaltung", "Verwaltung", "ti-settings", []string{"users", "orgunits", "orgchart", "cards", "roles", "core", "serverconfig", "serverload", "network", "tailnet", "backup", "cleanup", "attachments-cleanup", "printers", "labeldesign", "documents", "formfill", "appdevices", "kiosk", "leitstaende", "terminal-slides", "costcenters", "masterdata", "categories", "icons", "ui-catalog", "ui-layout", "direktlinks", "saver-device", "saver-windows", "device-identities", "directory-sync", "support", "services-admin", "mcp", "mcp-proposals", "two_factor", "sso", "security", "messenger"}},
 	{"dienste", "Dienste", "ti-apps", []string{"services", "hostterm", "nextcloud"}},
 }
 

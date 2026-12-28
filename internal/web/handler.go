@@ -68,6 +68,7 @@ type BaseData struct {
 	navCan        func(perm string) bool // Rechteprüfung für die Navigation (nav.go); nil = alles zeigen
 	navSees       func(kind string) bool // Vorgangsart sichtbar ohne Recht (beteiligt, view_menu.go)
 	devicesAdmin  bool                   // devices.admin überall (Menü Geräteidentitäten; die Seite verlangt es ebenso)
+	attachCleanup bool                   // Menü „Anhänge aufräumen“ (attachments_cleanup.go)
 	directorySync bool                   // system.directory_sync überall (Menü „Abgleich mit domainctl“)
 	slidesAll     bool                   // forms.slides überall (Menü Infobildschirm)
 	labelDesign   bool                   // forms.labels überall (Menü
@@ -1523,6 +1524,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/admin/cleanup", h.CleanupPage)
 	r.Post("/admin/cleanup/run", h.CleanupRunWeb)
 	r.Post("/admin/cleanup/{module}/{id}", h.CleanupActionWeb)
+	r.Get(attachCleanupURL, h.AttachCleanupPage) // Anhänge gelöschter Vorgänge (attachments_cleanup.go)
+	r.Post(attachCleanupURL, h.AttachCleanupWeb)
 	// Datensicherung & Wiederherstellung
 	// Server-Einstellungen (.env) - nur Administratoren
 	r.Get("/admin/server-config", h.ServerConfigPage)
@@ -2593,6 +2596,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		b.fillOn = h.fillEnabled(r.Context())
 	}
 	b.devicesAdmin = b.navCan(permDevicesAdmin) && h.hasPermEverywhere(r, permDevicesAdmin)
+	b.attachCleanup = b.navCan(permAttachCleanup) && h.mayAttachCleanup(r)
 	b.directorySync = b.navCan(permDirectorySync) && h.hasPermEverywhere(r, permDirectorySync)
 	// Eintrag „Core-Einstellungen“ (nav.go): mindestens ein Abschnitt nach Einzelrecht
 	b.coreSec = h.coreSectionsFor(r, &b)
