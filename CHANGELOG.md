@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.485] – 2026-12-28
+
+### Behoben
+- Erstinstallation: Ein neuer Server, der noch auf die Einrichtung im Browser wartet, gilt nicht mehr als Fehler; Grafana, n8n, pgAdmin, code-server und ESPHome werden jetzt gleich mit eingerichtet.
+- Erstinstallation: Der Einrichtungscode bleibt gültig, wenn das PDH während der Einrichtung neu startet (höchstens 24 Stunden).
+- Erstinstallation: Ist die Einrichtung im Browser schon geöffnet, startet das Skript das PDH nicht mehr neu, sondern nennt am Ende den nächsten Schritt.
+- Erstinstallation: Erreicht das PDH seine Datenbank nicht, sagt das Skript das jetzt ausdrücklich.
+
+### Geändert
+- Handbuch: Die Neuinstallation steht jetzt auch als ein einziger Befehl zum Kopieren da, und die Schlussmeldung nennt, wo der Einrichtungscode steht.
+
 ## [0.82.482] – 2026-12-28
 
 ### Neu

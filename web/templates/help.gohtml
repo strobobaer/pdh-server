@@ -4750,7 +4750,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p>Beim allerersten Start braucht das PDH keine vorbereitete <code>.env</code>-Datei. Der Anmelde-Schlüssel wird automatisch erzeugt. Findet das PDH keine Datenbank oder noch keinen Benutzer, öffnet sich im Browser unter <code>http://&lt;server&gt;:8090/setup</code> der <b>Einrichtungsassistent</b>.</p>
   <div class="hb-howto"><b><i class="ti ti-list-numbers"></i> So richtest du das PDH ein</b>
     <ol class="hb-steps">
-      <li><b>Einrichtungscode</b> eingeben. Er schützt die Einrichtung vor Unbefugten und steht im Server-Protokoll (<code>docker compose logs app</code> bzw. <code>journalctl -u pdh</code>) und in der Datei <code>setup-code.txt</code>.</li>
+      <li><b>Einrichtungscode</b> eingeben. Er schützt die Einrichtung vor Unbefugten und steht im Server-Protokoll (<code>docker compose logs app</code> bzw. <code>journalctl -u pdh</code>) und in der Datei <code>setup-code.txt</code>. Startet das PDH während der Einrichtung neu, gilt derselbe Code weiter (höchstens 24 Stunden).</li>
       <li><b>Datenbank</b> (nur wenn keine erreichbar ist): <i>Automatisch anlegen</i> – mit dem PostgreSQL-Administrator (meist <code>postgres</code>) legt das PDH einen eigenen Datenbank-Benutzer mit sicherem Zufallspasswort und die Datenbank an. Oder <i>vorhandene Zugangsdaten</i> eintragen; fehlt nur die Datenbank, legt das PDH sie an. <b>Verbindung testen</b> prüft die Angaben vorab.</li>
       <li><b>Administrator</b> anlegen (Passwort mindestens 10 Zeichen) und die <b>öffentliche Adresse</b> bestätigen.</li>
       <li><b>Einrichtung abschließen</b> – das PDH legt die Datenbankstruktur an, startet und leitet zur Anmeldung weiter.</li>
@@ -7267,13 +7267,16 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-wand"></i> So installierst du einen Server mit Dialogen</b>
     <p><b>pdh-erstinstallation.sh</b> prüft zuerst die Voraussetzungen, fragt dann alles in Dialogfenstern ab und installiert erst nach deiner Bestätigung. Du wählst die Rolle: <b>ein Server allein</b>, <b>erster Server eines Verbunds</b>, <b>zweiter Server</b> oder <b>Zeuge</b>.</p>
+    <p><b>Alles in einem Befehl</b> (auf dem neuen Server eingeben, lädt das Skript und startet es):<br><code>curl -fsSLO https://raw.githubusercontent.com/strobobaer/pdh-server/main/scripts/pdh-erstinstallation.sh &amp;&amp; sudo bash pdh-erstinstallation.sh</code></p>
+    <p>Oder Schritt für Schritt:</p>
     <ol class="hb-steps">
       <li>Auf dem neuen Server laden: <code>curl -fsSLO https://raw.githubusercontent.com/strobobaer/pdh-server/main/scripts/pdh-erstinstallation.sh</code></li>
       <li>Nur prüfen, ohne etwas zu ändern: <code>bash pdh-erstinstallation.sh --pruefen</code></li>
       <li>Installieren: <code>sudo bash pdh-erstinstallation.sh</code></li>
       <li>Für den zweiten Server und den Zeugen vorher im PDH den Beitrittscode erzeugen.</li>
-      <li>Am Ende die Schritte unter <b>So geht es weiter</b> abarbeiten.</li>
+      <li>Am Ende die Schritte unter <b>So geht es weiter</b> abarbeiten. Den Einrichtungscode zeigt <code>sudo cat /opt/pdh-server/setup-code.txt</code>.</li>
     </ol>
+    <p>Öffne die Einrichtung im Browser am besten erst, wenn das Skript fertig ist. Hast du sie schon vorher geöffnet, startet das Skript das PDH nicht mehr neu und meldet <b>nach der Einrichtung denselben Aufruf wiederholen</b>. Schließe dann die Einrichtung ab und starte das Skript noch einmal – erst danach zeigt das PDH Zusatzdienste wie Grafana und n8n an.</p>
     <p>Die Antworten stehen danach in <code>/etc/pdh/erstinstallation.conf</code> – ohne Kennwörter und Codes. Ein Verbund braucht auf allen Servern Ubuntu 24.04 oder neuer; ein einzelner Server geht auch mit Debian 13.</p>
     <p>Bei <b>Nextcloud-Apps</b> trägst du die Kennungen ein. Sie werden nur bei einer neu eingerichteten Nextcloud installiert. <code>pdh</code> ist die PDH-Seite in Nextcloud. Ihre Adresse setzt du danach mit <code>sudo bash /opt/pdh-server/scripts/configure-pdh-nextcloud-sso.sh --pdh-public-url https://&lt;deine PDH-Adresse&gt;</code>.</p></div>
   <div class="hb-howto"><b><i class="ti ti-checklist"></i> So prüfst und installierst du alles mit einem Skript</b>
@@ -7291,7 +7294,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <p>Du kannst das Skript beliebig oft starten. Vorhandene Daten, Datenbanken, Einstellungen und Container bleiben. Erzeugte Kennwörter stehen nur in geschützten Dateien auf dem Server. Das Protokoll liegt in <code>/var/log/pdh-install.log</code>.</p>
     <p>Eine Firewall-Regel, die einen Port nur für ein Teilnetz öffnet, bleibt so. Ist die Firewall noch aus, nennt der Plan die Dienste, die nach dem Einschalten gesperrt sind.</p>
     <p>Ändert sich später die Adresse (Name oder HTTPS), stellt das Skript n8n und Nextcloud nicht selbst um. Die nötigen Schritte stehen unter <b>Von Hand bleibt</b>.</p>
-    <p>Meldet das Skript „keiner, und /setup startet nicht“, folge den Befehlen unter der Meldung. Das betrifft eine leere Datenbank in dieser Version.</p></div>
+    <p>Steht beim PDH-Dienst <b>wartet auf die Einrichtung im Browser (/setup)</b>, ist alles in Ordnung: Es fehlt nur noch der erste Administrator. Steht dort <b>erreicht seine Datenbank nicht</b>, zuerst PostgreSQL und die Zugangsdaten in der <code>.env</code> prüfen.</p>
+    <p>Meldet das Skript „keiner, und /setup startet nicht“, folge den Befehlen unter der Meldung. Das betrifft nur eine leere Datenbank mit einem älteren Programmstand.</p></div>
   <div class="hb-howto"><b><i class="ti ti-server"></i> VM-Sicherung</b>
     Läuft das PDH in einer VM, sollte zusätzlich der Hypervisor (z. B. Proxmox, Hyper-V) die ganze VM regelmäßig auf ein anderes Ziel sichern. Im Reiter das Datum der letzten VM-Sicherung eintragen – oder eine Datei auf dem Netzlaufwerk nennen, die die VM-Sicherung bei jedem Lauf aktualisiert. Ist sie älter als eingestellt (Standard 7 Tage), meldet das PDH es den Administratoren.</div>
   <div class="hb-howto"><b><i class="ti ti-usb"></i> So sicherst du die VM auf ein USB-Laufwerk und ziehst um</b>
