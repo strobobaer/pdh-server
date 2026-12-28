@@ -354,3 +354,66 @@ func TestPasskeyFindingAccountError(t *testing.T) {
 		t.Errorf("unbekanntes Konto: %+v", v)
 	}
 }
+
+// Ein Ersatzcode meldet alle PDH-Apps der Person ab: die benutzte und die freigegebene, noch nicht abgeholte. Fremde
+// und schon gesperrte Geräte bleiben, wie sie sind.
+func TestPasskeyFindingBackupEndsApps(t *testing.T) {
+	f := newPKEnv(t)
+	uid, login := authAccount(f.atEnv, "zz-pf-app", "user", "richtig", false)
+	other, _ := authAccount(f.atEnv, "zz-pf-app2", "user", "richtig", false)
+	_, backup := f.enrol(uid)
+	f.grant(uid, permAppUse, "", true)
+	f.warm()
+	device := func(owner, name string, token any, revoked bool) string {
+		_, pub := appTestKey(t)
+		id := f.id(`INSERT INTO app_devices (user_id, public_key, key_fingerprint, token_sha256, platform, label, revoked_at)
+			VALUES ($1::uuid, $2, $3, $4, 'android', $5, CASE WHEN $6 THEN now() - interval '1 day' END) RETURNING id::text`,
+			owner, pub, appKeyFingerprint(pub), token, name, revoked)
+		t.Cleanup(func() {
+			appDeviceCache.forget(id)
+			_, _ = f.pool.Exec(context.Background(), `DELETE FROM app_devices WHERE id = $1::uuid`, id)
+		})
+		return id
+	}
+	used := device(uid, "Pixel", hashAppToken("pdha_zz-"+f.sfx), false)
+	waiting := device(uid, "", nil, false)
+	old := device(uid, "Alt", nil, true)
+	foreign := device(other, "Fremd", nil, false)
+	was := f.id(`SELECT revoked_at::text FROM app_devices WHERE id = $1::uuid`, old)
+	// im Zwischenspeicher gilt das Gerät noch
+	if ok, err := appDeviceCache.activeErr(f.ctx, used, uid, f.h.appDeviceActive); err != nil || !ok {
+		t.Fatalf("Gerät vorher: %v %v", ok, err)
+	}
+	if f.backupLogin(login, "falsch-falsc") != nil {
+		t.Fatal("falscher Code angenommen")
+	}
+	if n := f.id(`SELECT count(*)::text FROM app_devices WHERE user_id = $1::uuid AND revoked_at IS NULL`, uid); n != "2" {
+		t.Fatalf("falscher Code hat Geräte abgemeldet: %s gelten", n)
+	}
+
+	f.valid("Anmeldung mit Ersatzcode", f.backupLogin(login, backup[0]), true)
+	for _, id := range []string{used, waiting} {
+		if f.id(`SELECT (revoked_at IS NOT NULL AND revoked_by = user_id)::text FROM app_devices WHERE id = $1::uuid`, id) != "true" {
+			t.Errorf("Gerät %s gilt weiter", id)
+		}
+	}
+	if ok, err := appDeviceCache.activeErr(f.ctx, used, uid, f.h.appDeviceActive); err != nil || ok {
+		t.Errorf("Zwischenspeicher: Gerät gilt weiter (%v)", err)
+	}
+	if f.id(`SELECT revoked_at::text FROM app_devices WHERE id = $1::uuid`, old) != was {
+		t.Error("früher gesperrtes Gerät geändert")
+	}
+	if f.id(`SELECT (revoked_at IS NULL)::text FROM app_devices WHERE id = $1::uuid`, foreign) != "true" {
+		t.Error("fremdes Gerät abgemeldet")
+	}
+	if n := f.id(`SELECT count(*)::text FROM record_history WHERE ref_type = 'user' AND ref_id = $1::uuid AND action = 'app_device_revoked'`, uid); n != "2" {
+		t.Errorf("Verlauf: %s Einträge", n)
+	}
+	f.noted(uid, "PDH-App") // auch ohne Passkeys kommt der Hinweis
+
+	// ohne Geräte und Passkeys: kein Hinweis
+	f.valid("zweiter Ersatzcode", f.backupLogin(login, backup[1]), true)
+	if len(f.notes) != 0 {
+		t.Errorf("Hinweis ohne Anlass: %q", f.notes)
+	}
+}

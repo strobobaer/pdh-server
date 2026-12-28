@@ -176,11 +176,11 @@
     </div>
 
     <div class="kind-fields" id="fields-fuhrpark" hidden>
-      <p style="font-size:12px;color:var(--muted);margin:0 0 10px">{{t "Liefert je Tag eine Datei mit Betriebsstunden, Kilometerstand und Tankmenge der Fahrzeuge und Anhänger"}} (<code>Zeitstempel;Kennung;Wert</code>). {{t "Die Kennungen stehen nach dem Speichern unter „Dateien & Protokoll“."}}</p>
+      <p style="font-size:12px;color:var(--muted);margin:0 0 10px">{{t "Liefert je Tag eine Datei mit Betriebsstunden, Kilometerstand und Tankmenge der gewählten Betriebsmittel"}} (<code>Zeitstempel;Kennung;Wert</code>). {{t "Die Kennungen stehen nach dem Speichern unter „Dateien & Protokoll“."}}</p>
       <div class="grid2" style="gap:10px">
         <div class="form-group"><label class="form-label" for="f_fuhrpark_filter_department_id">{{t "Nur Abteilung"}} <span style="color:var(--muted);font-weight:400">({{t "mit Unterabteilungen"}})</span></label>
           <select id="f_fuhrpark_filter_department_id" name="f_fuhrpark_filter_department_id" class="form-input">
-            <option value="">{{if .FleetAll}}{{t "alle Fahrzeuge und Anhänger"}}{{else}}{{t "– wählen –"}}{{end}}</option>
+            <option value="">{{if .FleetAll}}{{t "alle Abteilungen"}}{{else}}{{t "– wählen –"}}{{end}}</option>
             {{range .FleetDepts}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select>
           <p style="font-size:11px;color:var(--muted);margin:4px 0 0">{{t "Wählst du später eine andere Abteilung, entfernt das PDH die bisherigen Dateien dieses Exports und beginnt neu."}}</p></div>
         <div class="form-group"><label class="form-label" for="f_fuhrpark_retention_days">{{t "Aufbewahrung in Tagen"}} <span style="color:var(--muted);font-weight:400">({{t "mindestens 32"}})</span></label>
@@ -189,6 +189,14 @@
           <input id="f_fuhrpark_file_prefix" name="f_fuhrpark_file_prefix" class="form-input" maxlength="40" value="fuhrpark"></div>
         {{template "export-file-format" (dict "K" "fuhrpark" "S" $s "Drives" $.EfficioDrives)}}
       </div>
+      <fieldset id="fleet-types" style="border:0;padding:0;margin:0 0 10px;min-width:0">
+        <legend class="form-label">{{t "Welche Betriebsmittel"}}</legend>
+        {{/* Textfeld statt hidden: form.reset() leert es */}}<input type="text" name="f_fuhrpark_equipment_types" value="" hidden>
+        <div style="display:flex;gap:6px 18px;flex-wrap:wrap">
+          {{range .FleetTypes}}<label style="display:flex;align-items:center;gap:8px;font-size:13px"><input type="checkbox" value="{{.Key}}"{{if .Default}} checked data-default{{end}} onchange="fleetTypesChanged()"> {{t .Label}}</label>{{end}}
+        </div>
+        <p style="font-size:11px;color:var(--muted);margin:4px 0 0">{{t "Dabei sind nur Geräte mit der Messgröße Betriebsstunden, Kilometerstand oder Tankmenge. Nimmst du später eine Art heraus, bleiben ihre Zeilen in den vorhandenen Dateien."}}</p>
+      </fieldset>
       {{template "export-file-target" (dict "K" "fuhrpark" "S" $s "Drives" $.EfficioDrives)}}
     </div>
 
@@ -324,7 +332,21 @@ function efficioInfraAdd(){
 }
 // Eine im Baum gewählte Anlage gleich übernehmen – ohne Knopf ging sie beim Speichern verloren
 document.getElementById('efficio-infra-pick')?.addEventListener('change', function(){ if(this.value) efficioInfraAdd(); });
-function connFormSync(){ opcuaAuthModeChanged(); efficioTargetChanged(); efficioInfraRender(); }
+// Arten der täglichen Datei: Kreuze ↔ verstecktes Feld (kommagetrennt; leer = Vorgabe, „-“ = nichts gewählt)
+function fleetTypesChanged(){
+  const box = document.getElementById('fleet-types');
+  const keys = Array.from(box.querySelectorAll('input[type=checkbox]:checked')).map(function(c){ return c.value; });
+  box.querySelector('[name]').value = keys.join(',') || '-';
+}
+function fleetTypesRender(){
+  const box = document.getElementById('fleet-types');
+  if(!box) return;
+  const v = box.querySelector('[name]').value;
+  box.querySelectorAll('input[type=checkbox]').forEach(function(c){
+    c.checked = v ? v.split(',').indexOf(c.value) !== -1 : 'default' in c.dataset;
+  });
+}
+function connFormSync(){ fleetTypesRender(); opcuaAuthModeChanged(); efficioTargetChanged(); efficioInfraRender(); }
 function connPageItems(row){
   if(row.dataset.connKind === 'efficio' || row.dataset.connKind === 'fuhrpark') return [{label: 'Dateien & Protokoll', icon: 'ti-files', onClick: function(){
     window.location = '/export/connections/' + row.dataset.connId + '/efficio';

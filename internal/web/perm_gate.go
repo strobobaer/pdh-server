@@ -621,6 +621,7 @@ var gateRules = []gateRule{
 	gr(wPost, permCloudflare, gateEverywhere, false, `^/admin/server-config/cloudflared/(?:check|install|rollback|restart|ask-cancel)$`),
 	gr(wPost, permSSO, gateEverywhere, false, `^/admin/sso(?:/.*)?$`),
 	gr(wPost, permSecurity, gateEverywhere, false, `^/admin/security(/smtp-tls|/unassigned-open)?$`),
+	gr(wPost, permAttachCleanup, gateEverywhere, false, `^/admin/anhaenge/?$`),                                                     // zusätzlich nur Administratoren ohne Stammabteilungsgrenze (attachments_cleanup.go)
 	gr(wPost, permLoadManage, gateEverywhere, false, `^/admin/auslastung/warnungen$`),                                              // Serverauslastung: Warngrenzen
 	gr(wPost, permLoadManage, gateEverywhere, false, `^/admin/auslastung/zwischenspeicher$`),                                       // Valkey einstellen
 	gr(wPost, permAdminHomeSwitch, gateEverywhere, false, `^/admin/security/admin-home$`),                                          // Schalter der Abteilungsgrenze (admin_home_switch.go); zusätzlich Kennwort und system.security im Handler

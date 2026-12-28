@@ -13,6 +13,7 @@
 # Es sind nur „B2“ und „kein Vorgang“ erlaubt (der Wächter lehnt jedes andere Ziel ab).
 
 # B2: kommt mit Paket B2 des Projektmodus
+attachments_cleanup.go	kein Vorgang	fragt die Vorgänge nur mit NOT EXISTS (gibt es die Kennung noch?) und zeigt nur Anhänge, deren Vorgang es nicht mehr gibt; Zugang nur für Administratoren überall ohne Grenze der Stammabteilung (mayAttachCleanup)
 stock_scope.go	kein Vorgang	Lager: liest nur die Abteilung der Lagerorte und der Anlage am Teil, keine Namen
 stock_movements_list.go	kein Vorgang	Lager: Lagerbewegungen mit der Bau-Sperre aus movement_ref.go; gesperrt „Anlage im Bau“
 movement_proof.go	kein Vorgang	Lager: ursprüngliche Anlage einer berichtigten Ausgabe nur mit Bau-Sicht (sight.cs), sonst „Anlage im Bau“

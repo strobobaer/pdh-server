@@ -557,7 +557,7 @@ func (h *Handler) efficioPageData(r *http.Request, id string) (EfficioPageData, 
 		d.ConfigErr = cerr.Error()
 	case d.Fleet:
 		d.Settings = h.fleetSettings(ctx, cfg, ec)
-		if d.Keys, err = h.fleetKeyRows(ctx, strings.TrimSpace(cfg[fleetDeptField])); err != nil {
+		if d.Keys, err = h.fleetKeyRows(ctx, cfg); err != nil {
 			componentLog("energiedaten").Error().Err(err).Msg("fuhrpark-export: kennungen laden")
 			d.Err = "Die Kennungen konnten nicht geladen werden."
 		}
@@ -941,6 +941,8 @@ func (h *Handler) efficioDisplay(ctx context.Context, field, v string) string {
 	switch field {
 	case fleetDeptField:
 		return h.deptName(ctx, v)
+	case fleetTypeField:
+		return fleetTypeNames(map[string]string{fleetTypeField: v})
 	case "value_mode":
 		if v == energie.ModeDelta {
 			return "Zuwachs im Intervall"

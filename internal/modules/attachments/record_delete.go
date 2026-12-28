@@ -5,12 +5,16 @@ package attachments
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog/log"
+
+	"pdh/internal/integrations/nextcloud"
 )
 
 // Removed: gelöschte Anhang-Zeilen, deren Dateien nach dem Commit mit RemoveFiles wegzuräumen sind.
@@ -49,54 +53,89 @@ func RemoveFiles(ctx context.Context, q txBeginner, removed Removed) {
 	ctx = context.WithoutCancel(ctx)
 	nc := nextcloudClientFromEnv()
 	for _, a := range removed {
-		RemoveUnusedFile(ctx, q, a.Filepath)
+		_ = RemoveUnusedFile(ctx, q, a.Filepath)
 		if nc.Enabled() && Mirrored(a.RefType) {
 			// Gleicher Name am selben Datensatz: dieselbe Kopie. Die Zeilen sind alle gelöscht.
-			if p, err := nc.DeleteAttachment(ctx, a.RefType, a.RefID, a.Filename); err != nil {
-				log.Warn().Err(err).Str("attachment_id", a.ID).Str("nextcloud_path", p).Msg("attachment nextcloud webdav löschen fehlgeschlagen")
-			}
+			removeCopy(ctx, nc, a)
 		}
 	}
 }
 
+func removeCopy(ctx context.Context, nc *nextcloud.Client, a Attachment) {
+	if p, err := nc.DeleteAttachment(ctx, a.RefType, a.RefID, a.Filename); err != nil {
+		log.Warn().Err(err).Str("attachment_id", a.ID).Str("nextcloud_path", p).Msg("attachment nextcloud webdav löschen fehlgeschlagen")
+	}
+}
+
+// SharesCopy: Nennt eine übrige Zeile desselben Datensatzes dieselbe Kopie in Nextcloud? Verglichen werden die Namen, wie
+// sie dort heißen: „Plan: A.pdf“ und „Plan- A.pdf“ sind dieselbe Datei. Groß- und Kleinschreibung zählt nicht.
+func SharesCopy(ctx context.Context, q Querier, a Attachment) (bool, error) {
+	rows, err := q.Query(ctx, `SELECT filename FROM attachments WHERE ref_type = $1 AND ref_id = $2::uuid AND id <> $3::uuid`, a.RefType, a.RefID, a.ID)
+	if err != nil {
+		return false, err
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	return slices.ContainsFunc(names, func(n string) bool {
+		return strings.EqualFold(nextcloud.SafeName(n), nextcloud.SafeName(a.Filename))
+	}), err
+}
+
+// RemoveUnusedCopy löscht die Kopie eines gelöschten Anhangs in Nextcloud, wenn keine übrige Zeile sie nennt.
+func RemoveUnusedCopy(ctx context.Context, q Querier, a Attachment) {
+	nc := nextcloudClientFromEnv()
+	if !nc.Enabled() || !Mirrored(a.RefType) {
+		return
+	}
+	shared, err := SharesCopy(ctx, q, a)
+	if err != nil {
+		log.Warn().Err(err).Str("attachment_id", a.ID).Msg("attachment nextcloud: kopie bleibt, prüfung fehlgeschlagen")
+		return
+	}
+	if !shared {
+		removeCopy(ctx, nc, a)
+	}
+}
+
 // RemoveUnusedFile löscht die Datei eines gelöschten Anhangs – nur innerhalb von UploadDir und nur, wenn
-// keine andere Anhang-Zeile dieselbe Datei nennt (Kopien teilen sich Dateien). Prüfen und Löschen laufen unter
-// der Tabellensperre, damit dazwischen keine Zeile dazukommt. Im Zweifel bleibt die Datei liegen.
-func RemoveUnusedFile(ctx context.Context, q txBeginner, f string) {
+// keine andere Anhang-Zeile dieselbe Datei nennt (Kopien teilen sich Dateien), gleich in welcher Schreibweise des Pfads.
+// Prüfen und Löschen laufen unter der Tabellensperre, damit dazwischen keine Zeile dazukommt. Im Zweifel bleibt die
+// Datei liegen. Ein Fehler heißt: Die Datei ist noch da und niemand nennt sie; er steht schon im Protokoll.
+func RemoveUnusedFile(ctx context.Context, q txBeginner, f string) error {
+	err := removeUnusedFile(ctx, q, f)
+	if err != nil {
+		log.Warn().Err(err).Str("datei", f).Msg("anhang nicht entfernt")
+	}
+	return err
+}
+
+func removeUnusedFile(ctx context.Context, q txBeginner, f string) error {
 	if f == "" {
-		return
+		return nil
 	}
-	base, err := filepath.Abs(UploadDir)
-	if err != nil {
-		return
-	}
-	full, err := filepath.Abs(filepath.Join(base, f))
-	if err != nil {
-		return
-	}
-	rel, err := filepath.Rel(base, full)
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
-		log.Warn().Str("datei", f).Msg("anhang außerhalb des Upload-Ordners nicht entfernt")
-		return
+	rel := NormPath(f)
+	if !filepath.IsLocal(filepath.FromSlash(rel)) || rel == "." {
+		return errors.New("Pfad außerhalb des Upload-Ordners")
 	}
 	tx, err := q.Begin(ctx)
 	if err != nil {
-		log.Warn().Err(err).Str("datei", f).Msg("anhang nicht entfernt")
-		return
+		return err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // nur gelesen und gesperrt
 	if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '5s'`); err != nil {
-		return
+		return err
 	}
 	if _, err := tx.Exec(ctx, `LOCK TABLE attachments IN SHARE ROW EXCLUSIVE MODE`); err != nil {
-		log.Warn().Err(err).Str("datei", f).Msg("anhang nicht entfernt (gerade wird gespeichert)")
-		return
+		return err
 	}
 	var used bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM attachments WHERE filepath = $1)`, f).Scan(&used); err != nil || used {
-		return
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM attachments WHERE lower(`+NormPathSQL("filepath")+`) = lower($1))`, rel).Scan(&used); err != nil {
+		return err
 	}
-	if err := os.Remove(full); err != nil && !os.IsNotExist(err) {
-		log.Warn().Err(err).Str("datei", f).Msg("anhang nicht entfernt")
+	if used {
+		return nil
 	}
+	if err := os.Remove(filepath.Join(UploadDir, filepath.FromSlash(rel))); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
 }

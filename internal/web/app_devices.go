@@ -198,6 +198,31 @@ func (h *Handler) AppDevicesPage(w http.ResponseWriter, r *http.Request) {
 	h.renderAppDevices(w, r, http.StatusOK, nil, "")
 }
 
+// endedApp: ein abgemeldetes App-Gerät.
+type endedApp struct{ ID, Name string }
+
+// endAppDevices meldet alle PDH-Apps einer Person ab, auch freigegebene, die ihren Zugang noch nicht abgeholt haben. by:
+// wer es auslöst ("" = niemand). Nach dem Commit appDeviceCache.forget je Gerät aufrufen. Die Sperre der Personenzeile
+// lässt eine gleichzeitige Freigabe (AppRequestApproveWeb, FOR SHARE) erst fertig werden – dann ist ihr Gerät dabei –
+// oder warten; danach lehnt sie ab, weil die Anmeldungen der Person inzwischen beendet sind.
+func endAppDevices(ctx context.Context, tx pgx.Tx, uid, by string) ([]endedApp, error) {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1::uuid FOR NO KEY UPDATE`, uid); err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `UPDATE app_devices SET revoked_at = now(), revoked_by = NULLIF($2, '')::uuid
+		WHERE user_id = $1::uuid AND revoked_at IS NULL RETURNING id::text, label, platform`, uid, by)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (a endedApp, err error) {
+		var platform string
+		if err = row.Scan(&a.ID, &a.Name, &platform); strings.TrimSpace(a.Name) == "" {
+			a.Name = appPlatformName(platform)
+		}
+		return a, err
+	})
+}
+
 // AppDeviceRevokeWeb: POST /app/devices/{id}/revoke.
 func (h *Handler) AppDeviceRevokeWeb(w http.ResponseWriter, r *http.Request) {
 	actor := getUser(r)

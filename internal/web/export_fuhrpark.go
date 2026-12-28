@@ -23,7 +23,7 @@ import (
 )
 
 // Export „Fuhrpark“ (0.82.470, Betriebsmittel Teil 3): eine Datei je Tag mit Betriebsstunden, Kilometerstand und
-// Tankmenge der Fahrzeuge und Anhänger. Ablage, Seite „Dateien & Protokoll“, Schlüssel und Takt teilt er sich mit
+// Tankmenge der Fahrzeuge und Anhänger, auf Wunsch auch anderer Betriebsmittel (equipment_types, fleetTypes). Ablage, Seite „Dateien & Protokoll“, Schlüssel und Takt teilt er sich mit
 // dem Efficio-Export (export_efficio.go); die Dateien erzeugt energie.Exporter (daily.go).
 //
 // Abteilungsgrenze: Eine Einrichtung gilt für alle Geräte oder für eine Abteilung samt Unterabteilungen
@@ -35,6 +35,7 @@ import (
 const (
 	fleetKind      = "fuhrpark"
 	fleetDeptField = "filter_department_id"
+	fleetTypeField = "equipment_types" // Arten, durch Komma getrennt; leer = Fahrzeuge und Anhänger
 
 	fleetPrefix    = "fuhrpark"
 	fleetRetention = 90 // Tage
@@ -42,6 +43,76 @@ const (
 
 // fileExportKind: Export-Arten, die Dateien erzeugen und keine Felder zum Zuordnen haben.
 func fileExportKind(kind string) bool { return kind == efficioKind || kind == fleetKind }
+
+// fleetTypeGroups: Zweige, deren Arten zur Wahl stehen (alle Betriebsmittel; Maschinen gehören nicht dazu).
+var fleetTypeGroups = []string{"fleet", "pressure", "building"}
+
+// fleetTypeChoice: eine Art zum Ankreuzen.
+type fleetTypeChoice struct {
+	Key, Label string
+	Default    bool // ohne Auswahl dabei
+}
+
+// fleetTypeChoices: alle wählbaren Arten, nach Zweig.
+func fleetTypeChoices() []fleetTypeChoice {
+	var out []fleetTypeChoice
+	for _, g := range fleetTypeGroups {
+		for _, t := range infraTypes {
+			if infraTypeGroup(t.Key) == g {
+				out = append(out, fleetTypeChoice{t.Key, t.Label, g == "fleet"})
+			}
+		}
+	}
+	return out
+}
+
+// fleetTypes: die gewählten Arten. Leer (so sind auch alle Exporte vor 0.82.488 gespeichert) = Fahrzeuge und Anhänger.
+func fleetTypes(cfg map[string]string) ([]string, error) {
+	v := strings.TrimSpace(cfg[fleetTypeField])
+	var picked []string
+	if v != "" {
+		picked = strings.Split(v, ",")
+	}
+	var out []string
+	for _, c := range fleetTypeChoices() {
+		if v == "" && c.Default || slices.Contains(picked, c.Key) {
+			out = append(out, c.Key)
+			picked = slices.DeleteFunc(picked, func(x string) bool { return x == c.Key })
+		}
+	}
+	if len(out) == 0 {
+		return nil, errors.New("Bitte mindestens eine Art von Betriebsmitteln wählen.")
+	}
+	if len(picked) > 0 {
+		return nil, errors.New("Eine gewählte Art von Betriebsmitteln gibt es nicht.")
+	}
+	return out, nil
+}
+
+// normalizeFleetTypes: feste Reihenfolge; die Vorgabe wird leer gespeichert, damit sie genau die bisherige Einrichtung
+// ist. Ungültiges bleibt stehen, fleetConfig lehnt es ab.
+func normalizeFleetTypes(cfg map[string]string) {
+	types, err := fleetTypes(cfg)
+	if err != nil {
+		return
+	}
+	cfg[fleetTypeField] = strings.Join(types, ",")
+	if def, _ := fleetTypes(nil); slices.Equal(types, def) {
+		cfg[fleetTypeField] = ""
+	}
+}
+
+// fleetTypeNames: die gewählten Arten in Worten.
+func fleetTypeNames(cfg map[string]string) string {
+	types, err := fleetTypes(cfg)
+	if err != nil {
+		return err.Error()
+	}
+	for i, t := range types {
+		types[i] = infraTypeLabel(t)
+	}
+	return strings.Join(types, ", ")
+}
 
 // fleetConfig: Einrichtung ohne die Geräte (Daily setzt fileExportConfig).
 func fleetConfig(id string, cfg map[string]string, drive func(id string) (*networkDrive, error)) (energie.ExportConfig, error) {
@@ -58,6 +129,9 @@ func fleetConfig(id string, cfg map[string]string, drive func(id string) (*netwo
 	}
 	if d := strings.TrimSpace(cfg[fleetDeptField]); d != "" && !meterUUIDRe.MatchString(d) {
 		return c, errors.New("Die gewählte Abteilung ist ungültig.")
+	}
+	if _, err = fleetTypes(cfg); err != nil {
+		return c, err
 	}
 	c.Target, err = fileExportTarget(cfg, drive)
 	return c, err
@@ -78,7 +152,7 @@ func (h *Handler) fileExportConfig(ctx context.Context, id, kind string, cfg map
 	}
 	c.Check = h.fleetCheck(id, cfg)
 	c.Daily = func(ctx context.Context, q energie.Querier) ([]energie.DailyMeter, error) {
-		return h.fleetMeters(ctx, q, dept)
+		return h.fleetMeters(ctx, q, cfg)
 	}
 	return c, nil
 }
@@ -123,9 +197,14 @@ func (h *Handler) fleetDepts(ctx context.Context, q energie.Querier, dept string
 	return deps, nil
 }
 
-// fleetMeters: aktive Fahrzeuge und Anhänger mit ihren Größen, nach Name; ohne Anlagen im Bau. Mit Abteilung nur
-// deren Geräte (Geräte ohne Abteilung gehören dann nicht dazu).
-func (h *Handler) fleetMeters(ctx context.Context, q energie.Querier, dept string) ([]energie.DailyMeter, error) {
+// fleetMeters: aktive Betriebsmittel der gewählten Arten mit ihren Größen, nach Name; ohne Anlagen im Bau. Mit
+// Abteilung nur deren Geräte (Geräte ohne Abteilung gehören dann nicht dazu).
+func (h *Handler) fleetMeters(ctx context.Context, q energie.Querier, cfg map[string]string) ([]energie.DailyMeter, error) {
+	types, err := fleetTypes(cfg)
+	if err != nil {
+		return nil, err
+	}
+	dept := strings.TrimSpace(cfg[fleetDeptField])
 	deps, err := h.fleetDepts(ctx, q, dept)
 	if err != nil {
 		return nil, err
@@ -134,7 +213,7 @@ func (h *Handler) fleetMeters(ctx context.Context, q energie.Querier, dept strin
 		WHERE i.active AND i.type::text = ANY($1::text[])
 			AND NOT EXISTS (SELECT 1 FROM infrastructure_construction c WHERE c.infrastructure_id = i.id)
 			AND ($2 = '' OR EXISTS (SELECT 1 FROM infrastructure_department d WHERE d.infrastructure_id = i.id AND d.department_id::text = ANY($3::text[])))
-		ORDER BY lower(i.name), i.id`, strings.Fields(infraGroupTypes("fleet")), dept, deps)
+		ORDER BY lower(i.name), i.id`, types, dept, deps)
 	if err != nil {
 		return nil, err
 	}
@@ -416,13 +495,14 @@ func (h *Handler) deptName(ctx context.Context, id string) string {
 
 // fleetSettings: die wichtigsten Einstellungen in Worten.
 func (h *Handler) fleetSettings(ctx context.Context, cfg map[string]string, ec energie.ExportConfig) []connConfigRow {
-	dept := "alle Fahrzeuge und Anhänger"
+	dept := "alle Abteilungen"
 	if d := strings.TrimSpace(cfg[fleetDeptField]); d != "" {
 		dept = h.deptName(ctx, d) + " mit Unterabteilungen"
 	}
 	return []connConfigRow{
 		{"Datei", "eine je Tag, kurz nach Mitternacht"},
 		{"Dateiname", ec.Prefix + "_JJJJMMTT.csv"},
+		{"Arten", fleetTypeNames(cfg)},
 		{"Geräte", dept},
 		{"Aufbewahrung", strconv.Itoa(ec.RetentionDays) + " Tage"},
 		{"Ablage", ec.Target.Label()},
@@ -442,8 +522,8 @@ type fleetKeyField struct {
 	Proposed          bool
 }
 
-func (h *Handler) fleetKeyRows(ctx context.Context, dept string) ([]fleetKeyRow, error) {
-	ms, err := h.fleetMeters(ctx, h.db, dept)
+func (h *Handler) fleetKeyRows(ctx context.Context, cfg map[string]string) ([]fleetKeyRow, error) {
+	ms, err := h.fleetMeters(ctx, h.db, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -501,12 +581,12 @@ func (h *Handler) FleetKeysWeb(w http.ResponseWriter, r *http.Request) {
 			keys[o] = v[0]
 		}
 	}
-	dept, check := strings.TrimSpace(cfg[fleetDeptField]), h.fleetCheck(id, cfg)
+	check := h.fleetCheck(id, cfg)
 	n, err := h.energyStore().SaveDailyKeys(ctx, func(ctx context.Context, q energie.Querier) ([]energie.DailyMeter, error) {
 		if err := check(ctx, q); err != nil {
 			return nil, err
 		}
-		return h.fleetMeters(ctx, q, dept)
+		return h.fleetMeters(ctx, q, cfg)
 	}, keys, getUser(r).ID)
 	var ke *energie.DailyKeyError
 	switch {
@@ -621,4 +701,4 @@ func fleetStoredDepts(conns []ConnectionView) []string {
 	return out
 }
 
-var errMCPIOFleet = errors.New("Der Fuhrpark-Export hat keine Felder zum Zuordnen – seine Zeilen kommen von den Fahrzeugen und Anhängern")
+var errMCPIOFleet = errors.New("Der Fuhrpark-Export hat keine Felder zum Zuordnen – seine Zeilen kommen von den Betriebsmitteln")
