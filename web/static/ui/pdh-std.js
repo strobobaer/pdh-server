@@ -134,6 +134,7 @@
     var t = e.target;
     if (!t || !t.closest) return;
     var f = t.form || t.closest('form, .rec-edit'); // auch Felder außerhalb mit form="…"
+    if (f) f._pdhSent = false;
     if (!f || f.getAttribute('data-rec-dirty') === '1' || !(f.querySelector('.rec-actbar, .rec-actbtn') || ownForm(f))) return;
     f.setAttribute('data-rec-dirty', '1');
     refresh();
@@ -141,6 +142,38 @@
   document.addEventListener('input', touched);
   document.addEventListener('change', touched);
   document.addEventListener('pdh:rectab', function () { refresh(); });
+  // Mit dem eigenen Knopf (hx-post) gespeichert: das Formular gilt nicht mehr als geändert – außer es wurde während
+  // des Speicherns weitergetippt. Danach zeigen Baumzeile, Beteiligte und [data-fresh] den gespeicherten Stand.
+  function htmxForm(e) {
+    var d = e.detail || {}, c = d.requestConfig || {}, f = c.elt || d.elt;
+    return f && f.tagName === 'FORM' && !/^get$/i.test(c.verb || '') && f.hasAttribute('hx-post') && (f.querySelector('.rec-actbar, .rec-actbtn') || ownForm(f)) ? f : null;
+  }
+  document.addEventListener('htmx:beforeRequest', function (e) { var f = htmxForm(e); if (f) f._pdhSent = true; });
+  document.addEventListener('htmx:afterRequest', function (e) {
+    var f = htmxForm(e);
+    if (!f || !f._pdhSent || window.pdhSave.problem(e.detail)) return;
+    f._pdhSent = false;
+    f.removeAttribute('data-rec-dirty');
+    refresh();
+    fresh();
+  });
+  function fresh() {
+    $$('[hx-get$="/parties"]').forEach(function (el) {
+      if (window.htmx && !el.contains(document.activeElement)) window.htmx.ajax('GET', el.getAttribute('hx-get'), { target: el, swap: 'innerHTML' });
+    });
+    if (typeof window.fetch !== 'function' || !$('.wt-leaf.on, [data-fresh]')) return;
+    window.fetch(location.href, { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (html) {
+      if (!html) return;
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      $$('.wt-leaf.on, [data-fresh]').forEach(function (el) {
+        var name = el.hasAttribute('data-fresh') ? 'data-fresh' : 'data-wt-leaf', v = el.getAttribute(name);
+        var n = $$('[' + name + ']', doc).filter(function (x) { return x.getAttribute(name) === v; })[0];
+        if (!n || el.contains(document.activeElement)) return;
+        el.innerHTML = n.innerHTML;
+        if (window.htmx) window.htmx.process(el);
+      });
+    }).catch(function () { /* die Anzeige bleibt bis zum nächsten Laden alt */ });
+  }
   function openCard() {
     var ids = reg.cards || [];
     for (var i = 0; i < ids.length; i++) {
