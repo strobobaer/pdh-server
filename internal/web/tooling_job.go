@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -13,14 +14,19 @@ import (
 	"pdh/internal/core/users"
 )
 
-// Werkzeugarchiv: Meldungen zu fälligen Wechseln. Je Einsatz und Anlass (bald fällig, fällig, Stand fehlt) geht genau eine
-// Meldung an die Zuständigen der Einsatzstelle, sonst an die der Art – und nur an Personen, die die Anlage im
-// Werkzeugarchiv sehen. Eine Aufgabe entsteht nur, wenn die Art das verlangt (Vorgabe aus), auch sie je Einsatz einmal.
+// Werkzeugarchiv: Meldungen zu fälligen Wechseln. Je Einsatz und Anlass (bald fällig, fällig, Stand fehlt, laut Zähler
+// voraussichtlich fällig) geht genau eine Meldung an die Zuständigen der Einsatzstelle, sonst an die der Art – und nur an
+// Personen, die die Anlage im Werkzeugarchiv sehen. Eine Aufgabe entsteht nur aus eingetragenen Werten und nur, wenn die Art
+// das verlangt (Vorgabe aus), auch sie je Einsatz einmal. Wer über die Aufgabe zuständig ist, bekommt nicht zusätzlich eine
+// Meldung. Der Merker (tooling_alerts) steht in derselben Transaktion wie Nachricht oder Aufgabe.
 
 const (
 	toolingAlertEvery = 15 * time.Minute
 	toolingAlertTask  = "task"
 	toolingAlertMiss  = "missing"
+	toolingAlertMeter = "meter" // nur laut Zähler – keine Aufgabe, eigener Wortlaut
+	// Stillgelegte Anlagen und Einsatzstellen melden nichts: Ihre Seiten gibt es für die Zuständigen nicht mehr.
+	toolingAlertCond = `p.active AND EXISTS (SELECT 1 FROM infrastructure f WHERE f.id = u.infrastructure_id AND f.active)`
 )
 
 // StartToolingAlerts: Lauf alle 15 Minuten, nicht am Spiegel und nicht in der Wartung (maintSkip).
@@ -53,38 +59,75 @@ func (h *Handler) StartToolingAlerts(ctx context.Context) {
 
 // runToolingAlerts prüft alle laufenden Einsätze.
 func (h *Handler) runToolingAlerts(ctx context.Context, now time.Time) error {
-	list, err := tooling.OpenStates(ctx, h.db, now, `p.active`)
+	list, err := tooling.OpenStates(ctx, h.db, now, toolingAlertCond)
+	if err != nil || len(list) == 0 {
+		return err
+	}
+	rows, err := h.db.Query(ctx, `SELECT a.use_id::text || ' ' || a.kind FROM tooling_alerts a JOIN tooling_uses u ON u.id = a.use_id WHERE u.ended_at IS NULL`)
 	if err != nil {
 		return err
 	}
+	marks, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	done := map[string]bool{}
+	for _, m := range marks {
+		done[m] = true
+	}
 	for _, s := range list {
-		level, _ := s.Level(duedate.Day(now.In(workLocation)))
-		var kinds []string
-		switch {
-		case level == tooling.LevelDue:
-			kinds = append(kinds, tooling.LevelDue)
-			if s.MakeTask && s.TaskID == "" {
-				kinds = append(kinds, toolingAlertTask)
-			}
-		case level == tooling.LevelSoon:
-			kinds = append(kinds, tooling.LevelSoon)
-		case s.Missing(now):
-			kinds = append(kinds, toolingAlertMiss)
+		open := false
+		for _, k := range toolingAlertKinds(s, now) {
+			open = open || !done[s.UseID+" "+k]
 		}
-		for _, k := range kinds {
-			if err := h.toolingAlert(ctx, s, k, now); err != nil {
-				componentLog("werkzeuge").Error().Err(err).Str("einsatz", s.UseID).Str("anlass", k).Msg("fälliger wechsel")
-			}
+		if !open {
+			continue
+		}
+		if err := h.toolingAlert(ctx, s, now); err != nil {
+			componentLog("werkzeuge").Error().Err(err).Str("einsatz", s.UseID).Msg("fälliger wechsel")
 		}
 	}
 	return nil
 }
 
-// toolingAlert merkt den Anlass und meldet ihn; ein zweiter Lauf findet den Merker und tut nichts.
-func (h *Handler) toolingAlert(ctx context.Context, s tooling.UseState, kind string, now time.Time) error {
-	var infra, place, number, name string
-	fresh := false
-	err := h.toolingTx(ctx, nil, func(tx pgx.Tx) error {
+// toolingAlertKinds: was jetzt zu melden wäre.
+func toolingAlertKinds(s tooling.UseState, now time.Time) (kinds []string) {
+	today := duedate.Day(now.In(workLocation))
+	level, _ := s.Level(today)
+	switch {
+	case level == tooling.LevelDue:
+		if s.MakeTask && s.TaskID == "" {
+			kinds = append(kinds, toolingAlertTask) // vor der Meldung: Wer die Aufgabe hat, braucht keine
+		}
+		kinds = append(kinds, tooling.LevelDue)
+	case level == tooling.LevelSoon:
+		kinds = append(kinds, tooling.LevelSoon)
+	case s.Missing(now):
+		kinds = append(kinds, toolingAlertMiss)
+	}
+	if s.LikelyDue(today) {
+		kinds = append(kinds, toolingAlertMeter)
+	}
+	return kinds
+}
+
+// toolingReceiver: zuständige Person; Sees = sie sieht die Anlage, Item = auch das Werkzeug.
+type toolingReceiver struct {
+	ID         string
+	Sees, Item bool
+}
+
+// toolingAlert meldet einen Einsatz. Die Rechte der Zuständigen werden vorher geprüft; unter der Sperre am Einsatz wird der
+// Stand neu gelesen. Haben sich die Zuständigen inzwischen geändert, wartet alles auf den nächsten Lauf.
+func (h *Handler) toolingAlert(ctx context.Context, s tooling.UseState, now time.Time) error {
+	people, err := h.toolingReceivers(ctx, s)
+	if err != nil {
+		return err
+	}
+	type mail struct{ conv, msg, uid, body string }
+	var sent []mail
+	err = h.toolingTx(ctx, nil, func(tx pgx.Tx) error {
+		var infra, place, number, name string
 		// Sperre am Einsatz: Ein gleichzeitiger Wechsel beendet ihn entweder vorher oder sieht die Aufgabe
 		err := tx.QueryRow(ctx, `SELECT f.name, p.name, i.number, i.name FROM tooling_uses u JOIN tooling_places p ON p.id = u.place_id
 			JOIN infrastructure f ON f.id = u.infrastructure_id JOIN tooling_items i ON i.id = u.item_id
@@ -95,46 +138,113 @@ func (h *Handler) toolingAlert(ctx context.Context, s tooling.UseState, kind str
 		if err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, `INSERT INTO tooling_alerts (use_id, kind) VALUES ($1::uuid, $2) ON CONFLICT DO NOTHING`, s.UseID, kind)
-		if err != nil || tag.RowsAffected() == 0 {
+		fresh, err := tooling.OpenStates(ctx, tx, now, toolingAlertCond+` AND u.id = $2::uuid`, s.UseID)
+		if err != nil || len(fresh) == 0 {
 			return err
 		}
-		fresh = true
-		if kind != toolingAlertTask {
+		if f := fresh[0]; f.Resp != s.Resp || f.Group != s.Group || f.InfraID != s.InfraID || f.ItemID != s.ItemID {
 			return nil
 		}
-		return toolingMakeTask(ctx, tx, s, "Werkzeugwechsel fällig: "+infra+" – "+place,
-			"An der Einsatzstelle „"+place+"“ ist der Werkzeugwechsel fällig. Den Wechsel im Werkzeugarchiv buchen: "+toolingChangeURL+"?stelle="+s.PlaceID+
-				"\nMit dem Wechsel wird diese Aufgabe von selbst erledigt.", now)
+		s := fresh[0]
+		where := infra + " – " + place
+		for _, kind := range toolingAlertKinds(s, now) {
+			to := people
+			if kind == tooling.LevelDue { // wer die Aufgabe hat, bekommt nicht noch eine Meldung
+				if to, err = toolingWithoutTask(ctx, tx, s.UseID, people); err != nil {
+					return err
+				}
+			}
+			to = slices.DeleteFunc(slices.Clone(to), func(p toolingReceiver) bool { return !p.Sees })
+			if len(to) == 0 && kind != toolingAlertTask {
+				continue // niemand da: Der Merker bleibt frei, bis es Zuständige gibt
+			}
+			tag, err := tx.Exec(ctx, `INSERT INTO tooling_alerts (use_id, kind) VALUES ($1::uuid, $2) ON CONFLICT DO NOTHING`, s.UseID, kind)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() == 0 {
+				continue
+			}
+			if kind == toolingAlertTask {
+				task := s
+				if len(people) == 0 || len(to) < len(people) { // jemand sähe über die Aufgabe eine fremde Anlage
+					task.Resp, task.Group = "", ""
+				}
+				if err := toolingMakeTask(ctx, tx, task, "Werkzeugwechsel fällig: "+where,
+					"An der Einsatzstelle „"+place+"“ ist der Werkzeugwechsel fällig. Den Wechsel im Werkzeugarchiv buchen: "+toolingChangeURL+"?stelle="+s.PlaceID+
+						"\nMit dem Wechsel wird diese Aufgabe von selbst erledigt.", now); err != nil {
+					return err
+				}
+				continue
+			}
+			for _, p := range to {
+				what := ""
+				if p.Item {
+					what = number + " " + name
+				}
+				m := mail{uid: p.ID, body: toolingAlertText(kind, s, now, where, what)}
+				if m.conv, err = chatDirectIn(ctx, tx, pdhSystemUserID, p.ID); err != nil {
+					return err
+				}
+				if m.msg, err = chatInsertIn(ctx, tx, m.conv, pdhSystemUserID, m.body); err != nil {
+					return err
+				}
+				sent = append(sent, m)
+			}
+		}
+		return nil
 	})
-	if err != nil || !fresh || kind == toolingAlertTask { // die Aufgabe steht bei den Zuständigen in „Meine Aufgaben“
-		return err
-	}
-	people, err := h.toolingPeople(ctx, s)
 	if err != nil {
 		return err
 	}
-	due := toolingDueOf("de", s, now)
-	where := infra + " – " + place
-	for _, uid := range people {
-		r, ok := h.toolingAsUser(ctx, uid)
-		if !ok || !h.toolingAtInfra(r, permToolingView, s.InfraID) {
-			continue
-		}
-		what := ""
-		if h.toolingCan(r, permToolingView, s.ItemID) {
-			what = number + " " + name
-		}
-		text := "Werkzeugwechsel fällig: "
-		switch kind {
-		case tooling.LevelSoon:
-			text = "Werkzeugwechsel bald fällig: "
-		case toolingAlertMiss:
-			text = "Laufleistung fehlt: "
-		}
-		h.systemNotify(ctx, []string{uid}, text+joinSub(where, what, due.Text())+"\n"+toolingPlacesURL+"/"+s.PlaceID)
+	for _, m := range sent { // gespeichert ist die Nachricht schon; hier nur noch Echtzeit und E-Mail
+		h.chatDeliver(ctx, m.conv, m.msg, pdhSystemUserID, m.body)
+		h.mailSystemNotify(ctx, []string{m.uid}, m.body)
 	}
 	return nil
+}
+
+func toolingAlertText(kind string, s tooling.UseState, now time.Time, where, what string) string {
+	title, due := "Werkzeugwechsel fällig: ", toolingDueOf("de", s, now)
+	switch kind {
+	case tooling.LevelSoon:
+		title = "Werkzeugwechsel bald fällig: "
+	case toolingAlertMiss:
+		title = "Laufleistung fehlt: "
+	case toolingAlertMeter:
+		return "Werkzeugwechsel laut Zähler voraussichtlich fällig: " + joinSub(where, what, due.Likely) +
+			"\nDer Wert ist noch nicht eingetragen. Bitte an der Anlage prüfen und den Zwischenstand oder den Wechsel buchen.\n" + toolingPlacesURL + "/" + s.PlaceID
+	}
+	return title + joinSub(where, what, due.Text()) + "\n" + toolingPlacesURL + "/" + s.PlaceID
+}
+
+// toolingWithoutTask: people ohne die Personen, bei denen die offene Aufgabe des Einsatzes steht.
+func toolingWithoutTask(ctx context.Context, tx pgx.Tx, use string, people []toolingReceiver) ([]toolingReceiver, error) {
+	rows, err := tx.Query(ctx, `SELECT t.responsible_to::text FROM tooling_uses u JOIN tasks t ON t.id = u.change_task_id WHERE u.id = $1::uuid AND t.responsible_to IS NOT NULL
+		UNION SELECT m.user_id::text FROM tooling_uses u JOIN tasks t ON t.id = u.change_task_id JOIN user_group_members m ON m.group_id = t.assigned_group_id WHERE u.id = $1::uuid`, use)
+	if err != nil {
+		return nil, err
+	}
+	has, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	return slices.DeleteFunc(slices.Clone(people), func(p toolingReceiver) bool { return slices.Contains(has, p.ID) }), err
+}
+
+// toolingReceivers: zuständige Personen mit ihrer Sicht.
+func (h *Handler) toolingReceivers(ctx context.Context, s tooling.UseState) ([]toolingReceiver, error) {
+	ids, err := h.toolingPeople(ctx, s)
+	if err != nil {
+		return nil, err
+	}
+	var out []toolingReceiver
+	for _, uid := range ids {
+		p := toolingReceiver{ID: uid}
+		if r, ok := h.toolingAsUser(ctx, uid); ok {
+			p.Sees = h.toolingAtInfra(r, permToolingView, s.InfraID)
+			p.Item = p.Sees && h.toolingCan(r, permToolingView, s.ItemID)
+		}
+		out = append(out, p)
+	}
+	return out, nil
 }
 
 // toolingMakeTask legt die Aufgabe zum fälligen Wechsel an; ihr Termin ist der Arbeitstag der Frist, frühestens heute.

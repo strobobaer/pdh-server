@@ -68,8 +68,9 @@ func loadListToolingDue(h *Handler, ctx context.Context, uid string, _ WidgetIns
 	lang := ctxLang(ctx)
 	var out []listItem
 	for _, p := range list[:min(len(list), widgetRows)] {
-		out = append(out, listItem{Icon: "ti-alarm", Title: joinSub(p.Infra, p.Name), Sub: joinSub(joinSub(p.Item, p.ItemName), p.Due.Text()), URL: p.URL(),
-			Badge: tr(lang, p.Due.Label()), BadgeClass: p.Due.Class()})
+		badge, rest, _ := strings.Cut(p.Due.Summary(lang), " · ")
+		out = append(out, listItem{Icon: "ti-alarm", Title: joinSub(p.Infra, p.Name), Sub: joinSub(joinSub(p.Item, p.ItemName), p.Due.Text(), rest), URL: p.URL(),
+			Badge: badge, BadgeClass: p.Due.Class()})
 	}
 	return out, err
 }
@@ -87,7 +88,7 @@ func loadListToolingWaiting(h *Handler, ctx context.Context, uid string, _ Widge
 	return out, err
 }
 
-// toolingChanges: die letzten beendeten Einsätze an sichtbaren Anlagen.
+// toolingChanges: die letzten Ein- und Ausbauten an sichtbaren Anlagen.
 func (h *Handler) toolingChanges(ctx context.Context, uid, cond string, args ...any) ([]listItem, error) {
 	r, all, places, err := h.toolingWidgetAll(ctx, uid)
 	if r == nil || err != nil {
@@ -97,7 +98,7 @@ func (h *Handler) toolingChanges(ctx context.Context, uid, cond string, args ...
 	for id := range places.infraPath {
 		ids = append(ids, id)
 	}
-	uses, err := h.toolingUses(ctx, places, `u.infrastructure_id = ANY($1::uuid[]) AND u.parent_use_id IS NULL AND `+cond, widgetRows, append([]any{ids}, args...)...)
+	uses, err := h.toolingUsesBy(ctx, places, `COALESCE(u.ended_at, u.started_at) DESC, u.id DESC`, `u.infrastructure_id = ANY($1::uuid[]) AND u.parent_use_id IS NULL AND `+cond, widgetRows, append([]any{ids}, args...)...)
 	if err != nil {
 		return nil, err
 	}

@@ -310,6 +310,9 @@ func (h *Handler) RecordHistoryWeb(w http.ResponseWriter, r *http.Request) {
 	if m.RefType == "infrastructure" {
 		h.maskAssetLinkHistory(r, rows) // Verknüpfungen: Namen je Betrachter, nie Kennungen
 	}
+	if m.RefType == toolingRef {
+		h.toolingHistoryNames(r, rows)
+	}
 	items := make([]listsort.Item, len(rows))
 	hrows := make([]historyRow, len(rows))
 	for i, hv := range rows {

@@ -37,6 +37,8 @@ type toolingEventRow struct {
 	Size, Cost                                                                 string
 	External                                                                   bool
 	Undone, UndoneBy, UndoNote                                                 string // zurückgenommen
+	InfraID                                                                    string // Anlage des Einsatzes
+	cost                                                                       float64
 }
 
 var toolingActionLabels = map[string]string{
@@ -63,17 +65,19 @@ type toolingDetailData struct {
 	Places                  []toolingPlaceRow // freie Einsatzstellen (nur beim Anlegen)
 	Now, Once               string
 	Planned, Unplanned      int
+	SharpCost               string // Summe der Schärfkosten
 	CanAddKind              bool
 	CanAddReason            bool
 	Units                   []toolingUnitView // Laufleistung je Einheit
 	Due                     toolingDue
 	Note                    *toolingUseRow // Einsatz, dessen Laufleistung eingetragen wird (einsatz=)
 	NoteUnits               []toolingUnitView
+	NoteStamp               string // Stand dieses Einsatzes (tooling.UseStamp)
 }
 
 // toolingKindEverywhere: Arten und Gründe gelten für alle Abteilungen – ändern darf sie nur, wer tooling.edit überall hat.
 func (h *Handler) toolingKindEverywhere(r *http.Request) bool {
-	if !h.hasPerm(r, permToolingEdit) {
+	if !h.toolingMay(r, permToolingEdit) {
 		return false
 	}
 	all, _ := h.scopeHome(r, permToolingEdit)
@@ -81,6 +85,10 @@ func (h *Handler) toolingKindEverywhere(r *http.Request) bool {
 }
 
 func (h *Handler) toolingUses(ctx context.Context, places toolingPlaces, cond string, limit int, args ...any) ([]toolingUseRow, error) {
+	return h.toolingUsesBy(ctx, places, `u.started_at DESC, u.id DESC`, cond, limit, args...)
+}
+
+func (h *Handler) toolingUsesBy(ctx context.Context, places toolingPlaces, order, cond string, limit int, args ...any) ([]toolingUseRow, error) {
 	rows, err := h.db.Query(ctx, `SELECT u.id::text, COALESCE(u.item_id::text, ''), COALESCE(i.number, ''), COALESCE(i.name, ''), p.id::text, p.name,
 			u.infrastructure_id::text, u.started_at, u.ended_at, COALESCE(TRIM(su.first_name || ' ' || su.last_name), ''),
 			COALESCE(TRIM(eu.first_name || ' ' || eu.last_name), ''), u.start_note, u.end_note, COALESCE(r.name, ''), u.unplanned,
@@ -89,7 +97,7 @@ func (h *Handler) toolingUses(ctx context.Context, places toolingPlaces, cond st
 		LEFT JOIN tooling_items i ON i.id = u.item_id
 		LEFT JOIN users su ON su.id = u.started_by LEFT JOIN users eu ON eu.id = u.ended_by
 		LEFT JOIN tooling_reasons r ON r.id = u.reason_id LEFT JOIN faults f ON f.id = u.fault_id
-		WHERE u.voided_at IS NULL AND `+cond+` ORDER BY u.started_at DESC, u.id DESC LIMIT `+strconv.Itoa(limit), args...)
+		WHERE u.voided_at IS NULL AND `+cond+` ORDER BY `+order+` LIMIT `+strconv.Itoa(limit), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -146,6 +154,9 @@ func (h *Handler) toolingEvents(ctx context.Context, places toolingPlaces, id st
 		e.Label, e.At, e.Size, e.Cost, e.Undone = toolingActionLabels[e.Action], toolingAt(&at), toolingNum(size), toolingNum(cost), toolingAt(undone)
 		if rec.Sub(at) > time.Hour {
 			e.Recorded = toolingAt(&rec)
+		}
+		if e.InfraID = infra; cost != nil {
+			e.cost = *cost
 		}
 		if infra != "" {
 			e.Place = places.infraName(infra)
@@ -269,7 +280,10 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 		u := &d.Uses[i]
 		if d.Tab == "uses" && d.Can.Change && u.ID == q.Get("einsatz") && h.toolingAtInfra(r, permToolingChange, u.InfraID) {
 			d.Note = u
-			if d.NoteUnits, err = h.toolingNoteUnits(ctx, lang, u.ID, u.Open); err != nil {
+			if d.NoteStamp, err = tooling.UseStamp(ctx, h.db, u.ID); err == nil {
+				d.NoteUnits, err = h.toolingNoteUnits(ctx, lang, u.ID, u.Open)
+			}
+			if err != nil {
 				componentLog("werkzeuge").Error().Err(err).Msg("laufleistung laden")
 				d.Err = tr(lang, "Die Laufleistung konnte gerade nicht geladen werden.")
 			}
@@ -285,13 +299,17 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 			}
 		}
 	}
+	cost := 0.0
 	for _, e := range d.Events {
 		if e.Undone == "" && e.Action != "create" && d.Last.ID == "" {
 			d.Last = e
-			d.CanUndo = toolingMayUndo(d.Can, e.Action)
+			d.CanUndo = toolingMayUndo(d.Can, e.Action) && (e.InfraID == "" || h.toolingAtInfra(r, permToolingChange, e.InfraID))
 		}
 		if e.Undone == "" && (e.Action == "sharpened" || e.Action == "back_blunt") {
 			d.Sharp = append(d.Sharp, e)
+			if cost += e.cost; e.Cost != "" {
+				d.SharpCost = strings.ReplaceAll(strconv.FormatFloat(cost, 'f', 2, 64), ".", ",")
+			}
 		}
 	}
 	if d.Tab == "master" {
@@ -515,7 +533,7 @@ func (h *Handler) toolingNewAllowed(r *http.Request, n tooling.NewItem) error {
 		if infra, err = h.toolingPlaceInfra(r.Context(), n.PlaceID); err != nil {
 			return err
 		}
-		if infra == "" || !h.hasPermRec(r, permToolingChange, "infrastructure", infra) {
+		if infra == "" || !h.toolingAtInfra(r, permToolingChange, infra) {
 			return errors.New("An dieser Einsatzstelle darfst du nicht wechseln.")
 		}
 	}
@@ -546,7 +564,7 @@ func (h *Handler) toolingNewRender(w http.ResponseWriter, r *http.Request, form 
 
 // ToolingNewPage: GET /werkzeuge/neu.
 func (h *Handler) ToolingNewPage(w http.ResponseWriter, r *http.Request) {
-	if !h.hasPerm(r, permToolingEdit) {
+	if !h.toolingMay(r, permToolingEdit) {
 		http.Error(w, tr(h.requestLang(r), "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}
@@ -556,7 +574,7 @@ func (h *Handler) ToolingNewPage(w http.ResponseWriter, r *http.Request) {
 // ToolingCreateWeb: POST /werkzeuge.
 func (h *Handler) ToolingCreateWeb(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
-	if !h.hasPerm(r, permToolingEdit) {
+	if !h.toolingMay(r, permToolingEdit) {
 		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}
@@ -569,13 +587,15 @@ func (h *Handler) ToolingCreateWeb(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = toolingStart(&n, f.Get("zustand"), f.Get("place_id"), f.Get("since"))
 	}
-	if err == nil {
-		err = h.toolingNewAllowed(r, n)
+	basis := toolingBasis{nodes: []string{n.StorageID}}
+	if n.PlaceID != "" {
+		basis.places = []string{n.PlaceID}
 	}
 	n.By = uid
 	var id string
 	if err == nil {
-		err = h.toolingTx(r.Context(), toolingOnce("tooling-new", toolingURL, uid, f.Get("once")), func(tx pgx.Tx) error {
+		allowed := func() error { return h.toolingNewAllowed(r, n) }
+		err = h.toolingBook(r.Context(), toolingOnce("tooling-new", toolingURL, uid, f.Get("once")), basis, allowed, func(tx pgx.Tx) error {
 			if id, err = tooling.Create(r.Context(), tx, n); err != nil {
 				return err
 			}
@@ -606,7 +626,24 @@ func (h *Handler) ToolingEditWeb(w http.ResponseWriter, r *http.Request) {
 	f, ctx, uid := r.PostForm, r.Context(), getUser(r).ID
 	n, err := toolingMaster(f)
 	if err == nil {
-		err = h.toolingTx(ctx, nil, func(tx pgx.Tx) error {
+		allowed := func() error {
+			if !h.toolingCan(r, permToolingEdit, id) {
+				return errors.New("Keine Berechtigung.")
+			}
+			old, err := h.loadTooling(ctx, id)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return errors.New("Dieses Werkzeug gibt es nicht mehr.")
+			}
+			if err != nil || (n.StorageID == old.StorageID && n.DepartmentID == old.DepartmentID) { // nur ein neues Ziel prüfen
+				return err
+			}
+			ok, err := h.toolingTargetOK(r, permToolingEdit, n.DepartmentID, old.InfraID, n.StorageID)
+			if err == nil && !ok {
+				err = errors.New(toolingNoTarget)
+			}
+			return err
+		}
+		err = h.toolingBook(ctx, nil, toolingBasis{items: []string{id}, nodes: []string{n.StorageID}}, allowed, func(tx pgx.Tx) error {
 			old, err := scanTooling(tx.QueryRow(ctx, toolingSelect+` WHERE i.id = $1::uuid FOR UPDATE OF i`, id))
 			if errors.Is(err, pgx.ErrNoRows) {
 				return errors.New("Dieses Werkzeug gibt es nicht mehr.")
@@ -616,16 +653,6 @@ func (h *Handler) ToolingEditWeb(w http.ResponseWriter, r *http.Request) {
 			}
 			if s := f.Get("stand"); s != "" && s != old.UpdatedAt.UTC().Format(time.RFC3339Nano) {
 				return tooling.ErrStale
-			}
-			if !h.toolingCan(r, permToolingEdit, id) { // unter der Sperre noch einmal: die Abteilung kann sich geändert haben
-				return errors.New("Keine Berechtigung.")
-			}
-			if n.StorageID != old.StorageID || n.DepartmentID != old.DepartmentID { // nur ein neues Ziel prüfen
-				if ok, err := h.toolingTargetOK(r, permToolingEdit, n.DepartmentID, old.InfraID, n.StorageID); err != nil {
-					return err
-				} else if !ok {
-					return errors.New(toolingNoTarget)
-				}
 			}
 			if n.StorageID == "" && old.Status != tooling.InUse && old.StorageID != "" {
 				return errors.New("Bitte einen Lagerort wählen.")
@@ -678,6 +705,35 @@ func toolingKindChange(ctx context.Context, tx pgx.Tx, old toolingItem, kind str
 	return nil
 }
 
+// toolingNodeField: Beim Lagerort steht die Kennung in der Historie; den Namen setzt die Anzeige ein (toolingHistoryNames).
+const toolingNodeField = "Lagerort"
+
+// toolingHistoryNames ersetzt Kennungen von Lagerorten durch die Pfade, die die Person sehen darf.
+func (h *Handler) toolingHistoryNames(r *http.Request, rows []HistoryView) {
+	var places toolingPlaces
+	for i := range rows {
+		if rows[i].FieldName != toolingNodeField {
+			continue
+		}
+		if places.storagePath == nil {
+			sight, err := h.toolingSight(r)
+			if err != nil {
+				componentLog("werkzeuge").Error().Err(err).Msg("lagerorte der historie")
+			}
+			places.lang = h.requestLang(r)
+			places.storages, places.storagePath, places.storageHidden = h.stockVisiblePaths(r.Context(), sight)
+		}
+		for _, v := range []*string{&rows[i].OldValue, &rows[i].NewValue} {
+			if *v == "" {
+				continue
+			}
+			if *v = stockNodePath(places.lang, *v, places.storagePath, places.storageHidden); *v == "" {
+				*v = tr(places.lang, "Lagerort nicht mehr vorhanden")
+			}
+		}
+	}
+}
+
 // toolingHistory schreibt je geändertem Feld eine Zeile in die Historie.
 func toolingHistory(ctx context.Context, tx pgx.Tx, old, now toolingItem, uid string) error {
 	day := func(t *time.Time) string {
@@ -692,16 +748,9 @@ func toolingHistory(ctx context.Context, tx pgx.Tx, old, now toolingItem, uid st
 		}
 		return strconv.Itoa(*n)
 	}
-	var oldNode, newNode string
-	if old.StorageID != now.StorageID {
-		if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT name FROM storage_nodes WHERE id::text = $1), ''), COALESCE((SELECT name FROM storage_nodes WHERE id::text = $2), '')`,
-			old.StorageID, now.StorageID).Scan(&oldNode, &newNode); err != nil {
-			return err
-		}
-	}
 	for _, x := range [][3]string{{"Bezeichnung", old.Name, now.Name}, {"Art", old.Kind, now.Kind}, {"Eingravierte Nummer", old.Engraved, now.Engraved},
 		{"Hersteller", old.Manufacturer, now.Manufacturer}, {"Typ / Artikelnummer", old.Model, now.Model}, {"Lieferant", old.Supplier, now.Supplier},
-		{"Seriennummer", old.Serial, now.Serial}, {"Maße", old.Dims, now.Dims}, {"Lagerort", oldNode, newNode}, {"Abteilung", old.Department, now.Department},
+		{"Seriennummer", old.Serial, now.Serial}, {"Maße", old.Dims, now.Dims}, {toolingNodeField, old.StorageID, now.StorageID}, {"Abteilung", old.Department, now.Department},
 		{"Notiz", old.Notes, now.Notes}, {"Kaufdatum", day(old.PurchasedOn), day(now.PurchasedOn)}, {"Preis", toolingNum(old.Price), toolingNum(now.Price)},
 		{"Kleinstes Maß", toolingNum(old.MinOwn), toolingNum(now.MinOwn)}, {"Jetziges Maß", toolingNum(old.LastSize), toolingNum(now.LastSize)},
 		{"Höchstzahl der Schärfungen", num(old.MaxOwn), num(now.MaxOwn)}, {"Bisherige Schärfungen", strconv.Itoa(old.StartSharpenings), strconv.Itoa(now.StartSharpenings)}} {
@@ -777,58 +826,53 @@ func (h *Handler) ToolingStepWeb(w http.ResponseWriter, r *http.Request) {
 	if err == nil && (len([]rune(note)) > 2000 || (node != "" && !bareUUIDRe.MatchString(node)) || (reason != "" && !bareUUIDRe.MatchString(reason))) {
 		err = errors.New("Ungültige Auswahl.")
 	}
-	if err == nil && node != "" {
-		var ok bool
-		if ok, _, err = h.toolingStorageOK(r, perm, node); err == nil && !ok {
-			err = errors.New("Für diesen Lagerort fehlt dir das Recht.")
+	last := strings.TrimSpace(r.FormValue("letzter")) // gesehener letzter Schritt
+	basis := toolingBasis{items: []string{id}, nodes: []string{node}}
+	var ev toolingUndoStep
+	if err == nil && step == "zurueck" {
+		if ev, err = h.toolingUndoStep(ctx, id, strings.TrimSpace(r.FormValue("event"))); ev.place != "" {
+			basis.places = []string{ev.place}
 		}
+	}
+	allowed := func() error {
+		if !h.toolingCan(r, perm, id) {
+			return errors.New("Keine Berechtigung.")
+		}
+		if step == "zurueck" {
+			return h.toolingUndoAllowed(r, id, ev)
+		}
+		return h.toolingNodeAllowed(r, perm, node)
 	}
 	var in tooling.SharpenedInput
 	if err == nil && step == "geschaerft" {
 		in, err = toolingSharpenedInput(r, at, node, note, uid)
-		in.ItemID = id
+		in.ItemID, in.Expect = id, last
 	}
 	msg := "Gespeichert."
 	if err == nil {
-		err = h.toolingTx(ctx, toolingOnce("tooling-step", toolingURL+"/"+id, uid, r.FormValue("once")), func(tx pgx.Tx) error {
+		err = h.toolingBook(ctx, toolingOnce("tooling-step", toolingURL+"/"+id, uid, r.FormValue("once")), basis, allowed, func(tx pgx.Tx) error {
 			switch step {
 			case "geschaerft":
 				msg = "Schärfung gebucht. Das Werkzeug liegt scharf im Lager."
 				return tooling.Sharpened(ctx, tx, in)
 			case "lager":
 				msg = "Das Werkzeug liegt im Lager."
-				return tooling.Move(ctx, tx, id, tooling.Stock, node, note, uid, at)
+				return tooling.Move(ctx, tx, id, last, tooling.Stock, node, note, uid, at)
 			case "stumpf":
 				msg = "Das Werkzeug wartet auf Schärfen."
-				return tooling.Move(ctx, tx, id, tooling.Waiting, node, note, uid, at)
+				return tooling.Move(ctx, tx, id, last, tooling.Waiting, node, note, uid, at)
 			case "ausmustern":
 				msg = "Werkzeug ausgemustert."
-				return tooling.Retire(ctx, tx, tooling.RetireInput{ItemID: id, ReasonID: reason, Note: note, By: uid, At: at})
+				return tooling.Retire(ctx, tx, tooling.RetireInput{ItemID: id, Expect: last, ReasonID: reason, Note: note, By: uid, At: at})
 			case "vorschlag":
 				msg = "Vorschlag gespeichert. Das Werkzeug wartet auf die Entscheidung."
-				return tooling.Propose(ctx, tx, tooling.RetireInput{ItemID: id, ReasonID: reason, Note: note, By: uid, At: at})
+				return tooling.Propose(ctx, tx, tooling.RetireInput{ItemID: id, Expect: last, ReasonID: reason, Note: note, By: uid, At: at})
 			case "ablehnen":
 				msg = "Vorschlag abgelehnt."
-				return tooling.Decline(ctx, tx, id, uid, note)
+				return tooling.Decline(ctx, tx, id, last, uid, note)
 			}
 			msg = "Letzter Schritt zurückgenommen."
-			last, err := tooling.LastStep(ctx, tx, id)
-			if err != nil {
-				return err
-			}
-			can := toolingRights{Change: h.toolingCan(r, permToolingChange, id), Sharpen: h.toolingCan(r, permToolingSharpen, id),
-				Retire: h.toolingCan(r, permToolingRetire, id), Admin: h.toolingCan(r, permToolingAdmin, id)}
-			if last.ID != "" && !toolingMayUndo(can, last.Action) {
-				if last.Action == "retire" {
-					return errors.New("Eine Ausmusterung nimmt nur der Bereichsadministrator zurück.")
-				}
-				return errors.New("Keine Berechtigung.")
-			}
-			ev := r.FormValue("event")
-			if !bareUUIDRe.MatchString(ev) {
-				return tooling.ErrStale
-			}
-			return tooling.Undo(ctx, tx, tooling.UndoInput{ItemID: id, EventID: ev, By: uid, Note: note, Admin: can.Admin})
+			return tooling.Undo(ctx, tx, tooling.UndoInput{ItemID: id, EventID: ev.id, By: uid, Note: note, Admin: ev.action == "retire"})
 		})
 	}
 	key, text := "msg", tr(lang, msg)
@@ -836,6 +880,38 @@ func (h *Handler) ToolingStepWeb(w http.ResponseWriter, r *http.Request) {
 		key, text = "fehler", toolingErr(lang, err)
 	}
 	http.Redirect(w, r, toolingURL+"/"+id+"?"+key+"="+url.QueryEscape(text), http.StatusSeeOther)
+}
+
+// toolingUndoStep: der Schritt, den die Person zurücknehmen will, mit Einsatzstelle und Anlage seines Einsatzes.
+type toolingUndoStep struct{ id, action, place, infra string }
+
+func (h *Handler) toolingUndoStep(ctx context.Context, item, event string) (s toolingUndoStep, err error) {
+	if !bareUUIDRe.MatchString(event) {
+		return s, tooling.ErrStale
+	}
+	err = h.db.QueryRow(ctx, `SELECT e.id::text, e.action, COALESCE(u.place_id::text, ''), COALESCE(u.infrastructure_id::text, '')
+		FROM tooling_events e LEFT JOIN tooling_uses u ON u.id = e.use_id WHERE e.id = $1::uuid AND e.item_id = $2::uuid`, event, item).
+		Scan(&s.id, &s.action, &s.place, &s.infra)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = tooling.ErrStale
+	}
+	return s, err
+}
+
+// toolingUndoAllowed: Wer den Schritt buchen darf, darf ihn zurücknehmen – beim Ein- und Ausbau auch an der Anlage. Undo
+// nimmt nur den letzten Schritt zurück; ob es noch dieser ist, prüft es unter der Sperre.
+func (h *Handler) toolingUndoAllowed(r *http.Request, id string, s toolingUndoStep) error {
+	can := toolingRights{Change: h.toolingCan(r, permToolingChange, id), Sharpen: h.toolingCan(r, permToolingSharpen, id),
+		Retire: h.toolingCan(r, permToolingRetire, id), Admin: h.toolingCan(r, permToolingAdmin, id)}
+	switch {
+	case s.action == "retire" && !can.Admin:
+		return errors.New("Eine Ausmusterung nimmt nur der Bereichsadministrator zurück.")
+	case !toolingMayUndo(can, s.action):
+		return errors.New("Keine Berechtigung.")
+	case s.infra != "" && !h.toolingAtInfra(r, permToolingChange, s.infra):
+		return errors.New("An dieser Einsatzstelle darfst du nicht wechseln.")
+	}
+	return nil
 }
 
 // toolingSharpenedInput: Angaben zu „geschärft zurück“ (Akte und Seite Schärfen).

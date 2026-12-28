@@ -117,12 +117,14 @@
 {{end}}
 
 {{/* Stand gegen das Intervall in einer Zelle: Punkt = toolingDue */}}
-{{define "tooling-due"}}{{with .Label}}<span class="badge {{$.Class}}">{{t .}}</span> {{end}}{{or .Text "–"}}{{end}}
+{{define "tooling-due"}}{{template "tooling-badges" .}}{{or .Text "–"}}{{end}}
+{{define "tooling-badges"}}{{range .Labels}}<span class="badge {{$.Class}}">{{t .}}</span> {{end}}{{end}}
 
-{{/* Felder für die Laufleistung: Units, F (Formularwerte oder nil → gespeicherter Wert) */}}
+{{/* Felder für die Laufleistung: Units, F (Formularwerte oder nil → gespeicherter Wert). u_ = Vorschlag übernommen (pdh-tooling.js) */}}
 {{define "tooling-values"}}{{$f := .F}}
 <div class="tl-form">{{range .Units}}<div class="tl-f"><label for="tl-w-{{.UnitID}}">{{.Name}} ({{.Short}})</label>
   <input class="form-input" id="tl-w-{{.UnitID}}" name="w_{{.UnitID}}" inputmode="decimal" maxlength="14" autocomplete="off" data-tl-unit="{{.Short}}" value="{{if $f}}{{$f.Get (printf "w_%s" .UnitID)}}{{else}}{{.Value}}{{end}}">
-  {{if .Suggest}}<span class="tl-btns"><small class="rec-sub">{{if .FromMeter}}{{t "Vorschlag laut Zähler"}}{{else}}{{t "Letzter Zwischenstand"}}{{end}}: {{.Suggest}} {{.Short}} ({{.SuggestAt}})</small>
-    <button type="button" class="btn btn-small" data-tl-take="tl-w-{{.UnitID}}" data-value="{{.Suggest}}" hidden>{{t "Übernehmen"}}</button></span>{{end}}</div>{{end}}</div>
+  <input type="hidden" name="u_{{.UnitID}}" value="{{if $f}}{{$f.Get (printf "u_%s" .UnitID)}}{{end}}">
+  <span class="tl-btns" data-tl-suggest="{{.UnitID}}"{{if not .Suggest}} hidden style="display:none"{{end}}><small class="rec-sub">{{.Hint}}</small>
+    <button type="button" class="btn btn-small" data-tl-take="{{.UnitID}}" data-value="{{.Suggest}}" hidden>{{t "Übernehmen"}}</button></span></div>{{end}}</div>
 {{end}}

@@ -1,7 +1,6 @@
 package web
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -47,13 +46,13 @@ type toolingSettingsData struct {
 // ToolingSettingsPage: GET /werkzeuge/einstellungen.
 func (h *Handler) ToolingSettingsPage(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
-	if !h.hasPerm(r, permToolingEdit) {
+	if !h.toolingMay(r, permToolingEdit) {
 		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}
 	q := r.URL.Query()
 	d := toolingSettingsData{BaseData: h.baseData(r, "tooling-settings", "Arten und Gründe", tr(lang, "Werkzeuge")), CanEdit: h.toolingKindEverywhere(r), Msg: q.Get("msg"), Err: q.Get("fehler")}
-	if err := h.toolingSettingsLoad(r.Context(), &d); err != nil {
+	if err := h.toolingSettingsLoad(r, &d); err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("einstellungen laden")
 		d.Err = tr(lang, "Die Einstellungen konnten gerade nicht geladen werden.")
 	}
@@ -62,10 +61,15 @@ func (h *Handler) ToolingSettingsPage(w http.ResponseWriter, r *http.Request) {
 	h.toolingRenderStatus(w, http.StatusOK, "tooling_settings", d)
 }
 
-func (h *Handler) toolingSettingsLoad(ctx context.Context, d *toolingSettingsData) error {
+func (h *Handler) toolingSettingsLoad(r *http.Request, d *toolingSettingsData) error {
+	ctx := r.Context()
+	sight, err := h.toolingSight(r)
+	if err != nil {
+		return err
+	}
 	rows, err := h.db.Query(ctx, `SELECT k.id::text, k.name, k.sharpenable, k.max_sharpenings, k.min_size::float8, k.min_size_label, k.active, k.sort,
 			k.every_days, k.warn_percent, k.make_task, COALESCE(k.responsible_to::text, ''), COALESCE(k.responsible_group_id::text, ''),
-			(SELECT COUNT(*) FROM tooling_items i WHERE i.kind_id = k.id) FROM tooling_kinds k ORDER BY k.active DESC, k.sort, lower(k.name)`)
+			(SELECT COUNT(*) FROM tooling_items i WHERE i.kind_id = k.id AND `+toolingVisibleSQL("i", 1)+`) FROM tooling_kinds k ORDER BY k.active DESC, k.sort, lower(k.name)`, sight.Arg())
 	if err != nil {
 		return err
 	}

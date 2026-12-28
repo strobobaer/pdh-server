@@ -46,14 +46,39 @@
     }
     function join() { return Array.prototype.filter.call(arguments, Boolean).join(' · '); }
 
+    // Vorschläge des Zählers zum gewählten Zeitpunkt. Übernommen wird nie von selbst; ein schon übernommener, jetzt
+    // anderer Vorschlag wird wieder geleert.
+    var asked = '';
+    function suggest() {
+      var when = form.querySelector('[name=at]'), place = form.querySelector('[name=stelle]'), boxes = all('[data-tl-suggest]', form);
+      if (!boxes.length || !when || when.value === asked) return;
+      var mine = asked = when.value;
+      fetch('/werkzeuge/wechsel/vorschlag?stelle=' + encodeURIComponent(place.value) + '&at=' + encodeURIComponent(mine), { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : []; })
+        .catch(function () { return []; })
+        .then(function (list) {
+          if (mine !== asked) return;
+          boxes.forEach(function (box) {
+            var id = box.getAttribute('data-tl-suggest'), u = list.filter(function (x) { return x.id === id; })[0] || { value: '', text: '' };
+            var field = form.querySelector('[name="w_' + id + '"]'), took = form.querySelector('[name="u_' + id + '"]');
+            box.querySelector('small').textContent = u.text;
+            box.querySelector('[data-tl-take]').setAttribute('data-value', u.value);
+            box.hidden = !u.value;
+            box.style.display = u.value ? '' : 'none';
+            if (took.value && field.value !== u.value) field.value = took.value = '';
+          });
+          if (at === steps.length - 1) summary();
+        });
+    }
+
     function summary() {
       sum.textContent = '';
       var rows = [];
       if (form.querySelector('[name=ziel]')) rows.push([pdhT('Raus'), join(text('warum'), text('reason_id'), text('ziel'), text('retire_reason_id'))]);
+      rows.push([pdhT('Wann'), text('at')]);
       var run = all('[data-tl-unit]', form).filter(function (x) { return x.value; });
       if (run.length) rows.push([pdhT('Laufleistung'), run.map(function (x) { return x.value + ' ' + x.getAttribute('data-tl-unit'); }).join(', ')]);
       rows.push([pdhT('Rein'), text('nichts') || text('rein') || '–']);
-      rows.push([pdhT('Wann'), text('at')]);
       if (text('note')) rows.push([pdhT('Bemerkung'), text('note')]);
       rows.forEach(function (r) {
         var d = document.createElement('div'), a = document.createElement('dt'), b = document.createElement('dd');
@@ -107,7 +132,16 @@
       e.preventDefault();
       next.click();
     });
-    show(0);
+    ['change', 'input'].forEach(function (ev) {
+      form.addEventListener(ev, function (e) {
+        if (!msg.hidden && !missing(steps[at])) msg.hidden = true; // der Hinweis hat sich erledigt
+        if (ev === 'change' && e.target.name === 'at') suggest();
+      });
+    });
+    var when = form.querySelector('[name=at]');
+    if (when) asked = when.value;
+    var start = steps.findIndex(function (s) { return s.getAttribute('data-tl-key') === form.getAttribute('data-tl-start'); });
+    show(start < 0 ? 0 : start);
   }
 
   function filter(input) { // Suche und Handscanner: genau ein Treffer wird gewählt
@@ -137,11 +171,18 @@
     if (e.target.matches('[data-tl-none]')) none(e.target.form);
     if (e.target.matches('[data-tl-all]')) all('[data-tl-one]').forEach(function (c) { c.checked = e.target.checked; });
   });
-  document.addEventListener('input', function (e) { if (e.target.matches('[data-tl-filter]')) filter(e.target); });
+  document.addEventListener('input', function (e) {
+    if (e.target.matches('[data-tl-filter]')) filter(e.target);
+    if (e.target.matches('[data-tl-unit]')) e.target.form.querySelector('[name="u_' + e.target.name.slice(2) + '"]').value = ''; // von Hand geändert
+  });
   document.addEventListener('click', function (e) {
     var add = e.target.closest('[data-tl-add-row]'), fault = e.target.closest('[data-tl-fault]');
     var take = e.target.closest('[data-tl-take]'); // Vorschlag übernehmen – nie von selbst
-    if (take) document.getElementById(take.getAttribute('data-tl-take')).value = take.getAttribute('data-value');
+    if (take) {
+      var unit = take.getAttribute('data-tl-take');
+      document.getElementById('tl-w-' + unit).value = take.getAttribute('data-value');
+      take.form.querySelector('[name="u_' + unit + '"]').value = '1';
+    }
     if (add) addRow(document.querySelector('[data-tl-rows]'));
     if (fault) window.pdhCreate('fault', { infra_id: fault.dataset.infra, infra_label: fault.dataset.label });
   });

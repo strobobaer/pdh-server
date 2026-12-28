@@ -56,7 +56,7 @@ func (h *Handler) toolingRowRender(w http.ResponseWriter, r *http.Request, d too
 
 // ToolingRowPage: GET /werkzeuge/reihe.
 func (h *Handler) ToolingRowPage(w http.ResponseWriter, r *http.Request) {
-	if !h.hasPerm(r, permToolingEdit) {
+	if !h.toolingMay(r, permToolingEdit) {
 		http.Error(w, tr(h.requestLang(r), "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}
@@ -132,7 +132,7 @@ func toolingRowItems(head tooling.NewItem, lines []toolingRow, count int, lang s
 // ToolingRowWeb: POST /werkzeuge/reihe.
 func (h *Handler) ToolingRowWeb(w http.ResponseWriter, r *http.Request) {
 	lang, ctx, uid := h.requestLang(r), r.Context(), getUser(r).ID
-	if !h.hasPerm(r, permToolingEdit) {
+	if !h.toolingMay(r, permToolingEdit) {
 		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}
@@ -173,12 +173,15 @@ func (h *Handler) ToolingRowWeb(w http.ResponseWriter, r *http.Request) {
 		fail(errors.New("Bitte mindestens eine Zeile ausfüllen oder eine Anzahl angeben."))
 		return
 	}
-	if err := h.toolingRowCheck(r, items, at, &d, f.Get("doppelt") == "1"); err != nil {
-		fail(err)
-		return
+	basis := toolingBasis{nodes: []string{head.StorageID}}
+	for _, n := range items {
+		if n.PlaceID != "" {
+			basis.places = append(basis.places, n.PlaceID)
+		}
 	}
 	first, last := "", ""
-	err = h.toolingTx(ctx, toolingOnce("tooling-row", toolingURL+"/reihe", uid, f.Get("once")), func(tx pgx.Tx) error {
+	allowed := func() error { return h.toolingRowCheck(r, items, at, &d, f.Get("doppelt") == "1") }
+	err = h.toolingBook(ctx, toolingOnce("tooling-row", toolingURL+"/reihe", uid, f.Get("once")), basis, allowed, func(tx pgx.Tx) error {
 		for i, n := range items {
 			id, err := tooling.Create(ctx, tx, n)
 			if err != nil {
@@ -220,7 +223,8 @@ func (h *Handler) ToolingRowWeb(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, toolingURL+"/reihe?"+keep.Encode(), http.StatusSeeOther)
 }
 
-// toolingRowCheck: Rechte je Werkzeug und schon vergebene eingravierte Nummern derselben Art.
+// toolingRowCheck: Rechte je Werkzeug und schon vergebene eingravierte Nummern derselben Art – nur unter den Werkzeugen,
+// die die Person sieht; fremde Nummern verrät die Prüfung nicht.
 func (h *Handler) toolingRowCheck(r *http.Request, items []tooling.NewItem, at []int, d *toolingRowData, allowTwice bool) error {
 	lang := h.requestLang(r)
 	var firstErr error
@@ -249,8 +253,12 @@ func (h *Handler) toolingRowCheck(r *http.Request, items []tooling.NewItem, at [
 			numbers = append(numbers, strings.ToLower(n.Engraved))
 		}
 	}
-	rows, err := h.db.Query(r.Context(), `SELECT DISTINCT lower(engraved_no) FROM tooling_items WHERE kind_id = $1::uuid AND lower(engraved_no) = ANY($2) AND status <> 'retired'`,
-		items[0].KindID, numbers)
+	sight, err := h.toolingSight(r)
+	if err != nil {
+		return err
+	}
+	rows, err := h.db.Query(r.Context(), `SELECT DISTINCT lower(i.engraved_no) FROM tooling_items i WHERE i.kind_id = $2::uuid AND lower(i.engraved_no) = ANY($3)
+		AND i.status <> 'retired' AND `+toolingVisibleSQL("i", 1), sight.Arg(), items[0].KindID, numbers)
 	if err != nil {
 		return err
 	}

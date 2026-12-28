@@ -23,6 +23,7 @@ import (
 // Liste und Baum. Weitere Teile:
 //
 //	tooling_detail.go    Akte, Anlegen, Ändern, Löschen, Schritte (Ausmustern, Zurücknehmen …)
+//	tooling_guard.go     Rechte und Buchung: Grundlage vor und unter der Sperre vergleichen
 //	tooling_row.go       schnelle Reihenerfassung
 //	tooling_places.go    Einsatzstellen, Reiter an der Anlage
 //	tooling_change.go    Assistent „Werkzeugwechsel“
@@ -208,10 +209,15 @@ func (h *Handler) loadTooling(ctx context.Context, id string) (toolingItem, erro
 	return scanTooling(h.db.QueryRow(ctx, toolingSelect+` WHERE i.id = $1::uuid`, id))
 }
 
-// toolingCan: Recht an genau diesem Werkzeug. Liegt sein Einsatzort in einer gesperrten Anlage im Bau, bleibt nur
+// toolingMay: Recht irgendwo. Wer im Werkzeugarchiv bucht oder pflegt, muss es auch lesen dürfen.
+func (h *Handler) toolingMay(r *http.Request, perm string) bool {
+	return h.hasPerm(r, perm) && (perm == permToolingView || h.hasPerm(r, permToolingView))
+}
+
+// toolingCan: Recht an genau diesem Werkzeug, zusammen mit dem Leserecht. Liegt sein Einsatzort in einer gesperrten Anlage im Bau, bleibt nur
 // das Ansehen.
 func (h *Handler) toolingCan(r *http.Request, perm, id string) bool {
-	if !h.hasPermRec(r, perm, toolingRef, id) {
+	if !h.hasPermRec(r, perm, toolingRef, id) || (perm != permToolingView && !h.hasPermRec(r, permToolingView, toolingRef, id)) {
 		return false
 	}
 	cs := h.constructionSight(r)
@@ -239,6 +245,18 @@ func (h *Handler) toolingStorageOK(r *http.Request, perm, node string) (ok, hasD
 		return false, false, err
 	}
 	return len(ds) == 0 || h.hasPermIn(r, perm, ds), len(ds) > 0, nil
+}
+
+// toolingNodeAllowed: wie toolingStorageOK, als Meldung für die Person.
+func (h *Handler) toolingNodeAllowed(r *http.Request, perm, node string) error {
+	if node == "" {
+		return nil
+	}
+	ok, _, err := h.toolingStorageOK(r, perm, node)
+	if err == nil && !ok {
+		err = errors.New("Für diesen Lagerort fehlt dir das Recht.")
+	}
+	return err
 }
 
 // toolingTargetOK: Beim Anlegen und Ändern muss das Recht in der Abteilung, an der Anlage und am Lagerort gelten –
@@ -269,6 +287,7 @@ type toolingPlaces struct {
 	storages      []partnerOption
 	storagePath   map[string]string
 	storageHidden map[string]bool
+	gone          map[string]bool // stillgelegte Anlagen mit Einsatzstellen
 	lang          string
 }
 
@@ -276,7 +295,43 @@ func (h *Handler) toolingPlacesFor(r *http.Request, sight stockScope) toolingPla
 	p := toolingPlaces{lang: h.requestLang(r)}
 	p.infra, p.infraPath, p.infraHidden = h.infraPlacesFor(r.Context(), "werkzeuge", sight, h.infraTreeFor(r))
 	p.storages, p.storagePath, p.storageHidden = h.stockVisiblePaths(r.Context(), sight)
+	if err := h.toolingGonePlaces(r, sight, &p); err != nil {
+		componentLog("werkzeuge").Error().Err(err).Msg("stillgelegte anlagen laden")
+	}
 	return p
+}
+
+// toolingGonePlaces ergänzt stillgelegte Anlagen mit Einsatzstellen: Im Baum fehlen sie, das Werkzeug darin muss aber
+// lesbar bleiben und herauskommen. Sicht wie bei den anderen Anlagen (visibleGaugeInfra).
+func (h *Handler) toolingGonePlaces(r *http.Request, sight stockScope, p *toolingPlaces) error {
+	p.gone = map[string]bool{}
+	if h.db == nil || sight.None() {
+		return nil
+	}
+	rows, err := h.db.Query(r.Context(), `SELECT f.id::text, f.name FROM infrastructure f WHERE NOT f.active
+		AND EXISTS (SELECT 1 FROM tooling_places t WHERE t.infrastructure_id = f.id)
+		AND ($1::uuid[] IS NULL OR NOT EXISTS (SELECT 1 FROM infrastructure_department d WHERE d.infrastructure_id = f.id AND d.department_id IS NOT NULL)
+			OR EXISTS (SELECT 1 FROM infrastructure_department d WHERE d.infrastructure_id = f.id AND d.department_id = ANY($1::uuid[])))
+		ORDER BY lower(f.name), f.id`, sight.Arg())
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	cs := h.constructionSight(r)
+	for rows.Next() {
+		var n InfraNodeView
+		if err := rows.Scan(&n.ID, &n.Name); err != nil {
+			return err
+		}
+		if cs.Locked(n.ID) || p.infraPath[n.ID] != "" {
+			continue
+		}
+		n.Name += " (" + tr(p.lang, "stillgelegt") + ")"
+		n.Path, n.TypeIcon = n.Name, "ti-archive"
+		p.gone[n.ID], p.infraPath[n.ID] = true, n.Path
+		p.infra = append(p.infra, n)
+	}
+	return rows.Err()
 }
 
 // infraName: Pfad einer Anlage; eine fremde ohne Namen.
@@ -368,6 +423,10 @@ func (h *Handler) ToolingWeb(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("werkzeuge laden")
 		d.Err = tr(d.Lang, "Die Werkzeuge konnten gerade nicht geladen werden.")
+		if q.Get("export") == "csv" { // nie eine leere Datei statt des Fehlers
+			http.Error(w, d.Err, http.StatusInternalServerError)
+			return
+		}
 	}
 	var under map[string]bool
 	if d.Infra != "" && d.Infra != toolingNoPlace {
@@ -576,7 +635,7 @@ func (h *Handler) toolingBand(r *http.Request, b *BaseData) (group ribbonGroup, 
 	l := func(s string) string { return tr(b.Lang, s) }
 	label := h.workPermLabels(r)
 	gate := func(perm string, it ribbonItem) ribbonItem {
-		return areaGate(b.Lang, it, areaAct(b.Lang, h.hasPerm(r, perm), label(perm)))
+		return areaGate(b.Lang, it, areaAct(b.Lang, h.toolingMay(r, perm), label(perm)))
 	}
 	change := gate(permToolingChange, ribbonItem{Key: "tl-change", Label: l("Werkzeugwechsel"), Icon: "ti-replace", Href: toolingChangeURL, Primary: true})
 	return ribbonGroup{Label: l("Werkzeuge"), Items: []ribbonItem{change,
@@ -667,14 +726,14 @@ func toolingWhen(v, preset string) (time.Time, error) {
 	return time.Time{}, errors.New("Der Zeitpunkt ist ungültig.")
 }
 
-var toolingThousands = regexp.MustCompile(`^[0-9]{1,3}(\.[0-9]{3})+$`)
+var toolingThousands = regexp.MustCompile(`^[1-9][0-9]{0,2}(\.[0-9]{3})+$`)
 
 // toolingPosNum: leer = nil; sonst eine Zahl ≥ 0.
 func toolingPosNum(v, label string) (*float64, error) {
 	if strings.TrimSpace(v) == "" {
 		return nil, nil
 	}
-	// „1.500“ kann 1500 oder 1,5 heißen: nachfragen statt still tausendfach falsch buchen; mit Komma ist der Punkt eindeutig
+	// „0.500“ ist eindeutig 0,5; „1.500“ kann 1500 oder 1,5 heißen: nachfragen statt still tausendfach falsch buchen; mit Komma ist der Punkt eindeutig
 	switch v = strings.TrimSpace(v); {
 	case toolingThousands.MatchString(v):
 		return nil, fmt.Errorf("„%s“: Bitte ohne Tausenderpunkt schreiben, also %s.", label, strings.ReplaceAll(v, ".", ""))
@@ -716,12 +775,12 @@ func toolingOnce(kind, path, uid, once string) func(context.Context, pgx.Tx) err
 	return pageOnceClaimTx(kind, path, uid, once)
 }
 
-// toolingAtInfra: Recht an einer Anlage. In einer gesperrten Anlage im Bau bleibt nur das Ansehen.
+// toolingAtInfra: Recht an einer Anlage, zusammen mit dem Leserecht. In einer gesperrten Anlage im Bau bleibt nur das Ansehen.
 func (h *Handler) toolingAtInfra(r *http.Request, perm, infra string) bool {
 	if !bareUUIDRe.MatchString(infra) || !h.hasPermRec(r, perm, "infrastructure", infra) {
 		return false
 	}
-	return perm == permToolingView || !h.constructionSight(r).Locked(infra)
+	return perm == permToolingView || (h.hasPermRec(r, permToolingView, "infrastructure", infra) && !h.constructionSight(r).Locked(infra))
 }
 
 // toolingRenderStatus zeigt eine Seite mit eigenem Status und ohne Zwischenspeicher.
@@ -743,6 +802,7 @@ func (h *Handler) toolingRoutes(r chi.Router) {
 	r.Post("/werkzeuge/reihe", h.ToolingRowWeb)
 	r.Get("/werkzeuge/wechsel", h.ToolingChangePage)
 	r.Post("/werkzeuge/wechsel", h.ToolingChangeWeb)
+	r.Get("/werkzeuge/wechsel/vorschlag", h.ToolingSuggestWeb)
 	r.Get("/werkzeuge/stellen", h.ToolingPlacesWeb)
 	r.Post("/werkzeuge/stellen", h.ToolingPlaceCreateWeb)
 	r.Get("/werkzeuge/stellen/{id}", h.ToolingPlaceWeb)

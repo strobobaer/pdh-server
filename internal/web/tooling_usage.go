@@ -18,16 +18,20 @@ import (
 )
 
 // Werkzeugarchiv: Laufleistung und Wechselintervalle (Paket 2, internal/core/tooling/usage.go). Eingetragen wird von
-// Hand beim Ausbau; der Zähler der Anlage liefert nur einen Vorschlag. Geschätzt wird nie: Fehlt ein Wert, steht das da.
+// Hand beim Ausbau; der Zähler der Anlage liefert nur einen Vorschlag, der erst mit „Übernehmen“ zählt. Bis dahin steht er
+// getrennt als „laut Zähler voraussichtlich“. Geschätzt wird nie: Fehlt ein Wert, steht das da.
 
 // toolingUnitView: eine Einheit eines Werkzeugs oder laufenden Einsatzes.
 type toolingUnitView struct {
 	UnitID, Name, Short string
 	Value               string // eingetragener Zwischenstand
 	ValueAt             string
-	Suggest, SuggestAt  string // Vorschlag für den Ausbau
+	Suggest             string // Vorschlag für das Feld
+	Hint                string // Text dazu: Betrag, „mindestens“, Zeitpunkte der Stände
 	FromMeter           bool   // Vorschlag stammt vom Zähler der Anlage
-	Text                string // „142 von 200 h“
+	Meter               string // „laut Zähler mindestens 210 von 200 h“; leer = kein Vorschlag des Zählers
+	Text                string // „142 von 200 h“, nur aus eingetragenen Werten
+	Old                 bool   // wird bei der Art nicht mehr gezählt
 	Life, Own, Start    string // Gesamtleistung; eigenes Intervall und Stand vor dem PDH (Stammdaten)
 	Percent             int    // -1 = kein Intervall oder kein Stand
 }
@@ -36,22 +40,39 @@ type toolingUnitView struct {
 type toolingDue struct {
 	Level   string // tooling.LevelDue …
 	Missing bool   // seit Tagen kein Stand
+	Likely  string // laut Zähler schon erreicht, aber nicht eingetragen: „laut Zähler mindestens 210 von 200 h“
 	Percent float64
 	Units   []toolingUnitView
 	DueOn   string // spätestens an diesem Arbeitstag (Intervall in Tagen)
 	Limits  bool   // es gibt ein Intervall
 }
 
-func (d toolingDue) Label() string {
-	switch {
-	case d.Level == tooling.LevelDue:
-		return "Wechsel fällig"
-	case d.Level == tooling.LevelSoon:
-		return "bald fällig"
-	case d.Missing:
-		return "Stand fehlt"
+const toolingLikely = "laut Zähler voraussichtlich fällig"
+
+// Labels: Hinweise nach Dringlichkeit. Der Vorschlag des Zählers steht für sich und verdrängt „Stand fehlt“ nicht.
+func (d toolingDue) Labels() (out []string) {
+	if d.Level == tooling.LevelDue {
+		out = append(out, "Wechsel fällig")
 	}
-	return ""
+	if d.Likely != "" {
+		out = append(out, toolingLikely)
+	}
+	if d.Level == tooling.LevelSoon {
+		out = append(out, "bald fällig")
+	}
+	if d.Missing && d.Level != tooling.LevelDue && d.Level != tooling.LevelSoon {
+		out = append(out, "Stand fehlt")
+	}
+	return out
+}
+
+// Summary: alle Hinweise in einer Zeile.
+func (d toolingDue) Summary(lang string) string {
+	list := d.Labels()
+	for i := range list {
+		list[i] = tr(lang, list[i])
+	}
+	return joinSub(list...)
 }
 
 func (d toolingDue) Class() string {
@@ -62,7 +83,7 @@ func (d toolingDue) Class() string {
 }
 
 // Open: gehört in die Liste der fälligen Wechsel.
-func (d toolingDue) Open() bool { return d.Label() != "" }
+func (d toolingDue) Open() bool { return len(d.Labels()) > 0 }
 
 // Text: Hauptangabe in einer Zeile.
 func (d toolingDue) Text() string {
@@ -73,7 +94,7 @@ func (d toolingDue) Text() string {
 			break
 		}
 	}
-	return joinSub(s, d.DueOn)
+	return joinSub(s, d.Likely, d.DueOn)
 }
 
 // toolingAmount: „142 von 200 h“; atLeast = es fehlen Werte früherer Einsätze.
@@ -97,16 +118,27 @@ func toolingAmount(lang string, v float64, known, atLeast bool, every *float64, 
 func toolingDueOf(lang string, s tooling.UseState, now time.Time) toolingDue {
 	d := toolingDue{Missing: s.Missing(now)}
 	d.Level, d.Percent = s.Level(listToday())
+	likely := s.LikelyDue(listToday())
 	if s.EveryDays != nil && s.DueOn != nil {
 		d.Limits, d.DueOn = true, fmt.Sprintf(tr(lang, "spätestens am %s"), s.DueOn.Format("02.01.2006"))
 	}
 	for _, u := range s.Units {
 		v := toolingUnitView{UnitID: u.UnitID, Name: u.Name, Short: u.Short, Value: toolingNum(u.Hand), ValueAt: toolingAt(u.HandAt), Percent: -1}
-		if c := u.Current(); c != nil {
-			v.Suggest, v.SuggestAt, v.FromMeter = toolingNum(c), toolingAt(u.At()), u.Meter != nil
+		if c := u.Suggest(); c != nil {
+			atLeast := !u.MeterExact
+			v.Suggest, v.FromMeter = toolingNum(c), true
+			v.Hint = fmt.Sprintf(tr(lang, "Vorschlag laut Zähler: %s (Stände vom %s und %s)"), toolingAmount(lang, *c, true, atLeast, nil, u.Short), toolingAt(u.MeterStartAt), toolingAt(u.MeterEndAt))
+			sum, _ := u.Likely()
+			v.Meter = fmt.Sprintf(tr(lang, "laut Zähler %s"), toolingAmount(lang, sum, true, atLeast || u.PriorMissing > 0, u.Every, u.Short))
+			if likely && d.Likely == "" && u.Every != nil && sum >= *u.Every {
+				d.Likely = v.Meter
+			}
+		} else if u.Hand != nil {
+			v.Suggest = v.Value
+			v.Hint = fmt.Sprintf(tr(lang, "Letzter Zwischenstand: %s (%s)"), v.Value+" "+u.Short, v.ValueAt)
 		}
 		total, known := u.Total()
-		v.Text = toolingAmount(lang, total, known, u.PriorMissing > 0 || u.Current() == nil, u.Every, u.Short)
+		v.Text = toolingAmount(lang, total, known, u.PriorMissing > 0 || u.Hand == nil, u.Every, u.Short)
 		if u.Every != nil {
 			d.Limits = true
 			if known {
@@ -118,10 +150,10 @@ func toolingDueOf(lang string, s tooling.UseState, now time.Time) toolingDue {
 	return d
 }
 
-// toolingDues: Stand laufender Einsätze nach Einsatz; cond wie tooling.OpenStates (Platzhalter ab $2).
-func (h *Handler) toolingDues(ctx context.Context, lang, cond string, args ...any) (map[string]toolingDue, error) {
+// toolingDues: Stand laufender Einsätze nach Einsatz, der Zähler zählt bis to; cond wie tooling.OpenStates (Platzhalter ab $2).
+func (h *Handler) toolingDues(ctx context.Context, lang string, to time.Time, cond string, args ...any) (map[string]toolingDue, error) {
 	now := time.Now()
-	list, err := tooling.OpenStates(ctx, h.db, now, cond, args...)
+	list, err := tooling.OpenStates(ctx, h.db, to, cond, args...)
 	out := make(map[string]toolingDue, len(list))
 	for _, s := range list {
 		out[s.UseID] = toolingDueOf(lang, s, now)
@@ -129,20 +161,25 @@ func (h *Handler) toolingDues(ctx context.Context, lang, cond string, args ...an
 	return out, err
 }
 
-// toolingPlaceDues ergänzt die Einsatzstellen um den Stand ihres Werkzeugs.
+// toolingPlaceDues ergänzt die Einsatzstellen um den Stand ihres Werkzeugs – nicht bei einem Werkzeug einer anderen
+// Abteilung (ItemID leer) und ohne Fälligkeit an einer stillgelegten Anlage.
 func (h *Handler) toolingPlaceDues(ctx context.Context, lang string, list []toolingPlaceRow) error {
 	var ids []string
 	for _, p := range list {
-		if p.UseID != "" {
+		if p.UseID != "" && p.ItemID != "" {
 			ids = append(ids, p.UseID)
 		}
 	}
 	if len(ids) == 0 {
 		return nil
 	}
-	dues, err := h.toolingDues(ctx, lang, `u.id = ANY($2::uuid[])`, ids)
+	dues, err := h.toolingDues(ctx, lang, time.Now(), `u.id = ANY($2::uuid[])`, ids)
 	for i := range list {
-		list[i].Due = dues[list[i].UseID]
+		d := dues[list[i].UseID]
+		if list[i].Gone {
+			d.Level, d.Likely, d.Missing, d.DueOn = tooling.LevelNone, "", false, ""
+		}
+		list[i].Due = d
 	}
 	return err
 }
@@ -216,13 +253,19 @@ func (h *Handler) toolingItemUnits(ctx context.Context, lang string, t toolingIt
 	}
 	var out []toolingUnitView
 	for _, u := range totals {
-		v := toolingUnitView{UnitID: u.UnitID, Name: u.Name, Short: u.Short, Own: toolingNum(u.Own), Start: toolingNum(u.Start), Percent: -1}
-		sharp, all, running := u.SinceSharp, u.All, t.UseID != "" // running: Der laufende Einsatz hat noch keinen Stand
-		if c := open[u.UnitID].Current(); c != nil {
-			sharp, all, running = sharp+*c, all+*c, false
+		v := toolingUnitView{UnitID: u.UnitID, Name: u.Name, Short: u.Short, Own: toolingNum(u.Own), Start: toolingNum(u.Start), Old: u.Old, Percent: -1}
+		sharp, all, running := u.SinceSharp, u.All, t.UseID != "" && !u.Old // running: Der laufende Einsatz hat noch keinen Stand
+		sharpKnown, allKnown := u.SharpKnown > 0, u.Known > 0 || u.Start != nil
+		if c := open[u.UnitID].Hand; c != nil {
+			sharp, all, running, sharpKnown, allKnown = sharp+*c, all+*c, false, true, true
 		}
-		v.Text = toolingAmount(lang, sharp, sharp > 0, u.SharpMissing > 0 || running, u.Every, u.Short)
-		v.Life = toolingAmount(lang, all, all > 0, u.NoData > 0 || running, nil, u.Short)
+		v.Text = toolingAmount(lang, sharp, sharpKnown, u.SharpMissing > 0 || running, u.Every, u.Short)
+		v.Life = toolingAmount(lang, all, allKnown, u.NoData > 0 || running, nil, u.Short)
+		for _, x := range due.Units {
+			if x.UnitID == u.UnitID {
+				v.Meter = x.Meter
+			}
+		}
 		out = append(out, v)
 	}
 	return out, due, nil
@@ -251,6 +294,17 @@ func toolingValues(f url.Values, keepEmpty bool) (tooling.Values, error) {
 	return out, nil
 }
 
+// toolingTaken: Einheiten, deren Vorschlag ausdrücklich übernommen wurde (u_<Einheit>=1, setzt „Übernehmen“).
+func toolingTaken(f url.Values) tooling.Taken {
+	out := tooling.Taken{}
+	for k := range f {
+		if id, ok := strings.CutPrefix(k, "u_"); ok && f.Get(k) == "1" {
+			out[id] = true
+		}
+	}
+	return out
+}
+
 // ToolingValuesWeb: POST /werkzeuge/einsaetze/{id}/werte – Zwischenstand oder Nachtrag eines Einsatzes.
 func (h *Handler) ToolingValuesWeb(w http.ResponseWriter, r *http.Request) {
 	id, lang, ctx := chi.URLParam(r, "id"), h.requestLang(r), r.Context()
@@ -262,8 +316,8 @@ func (h *Handler) ToolingValuesWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(lang, "Die Eingabe konnte nicht gelesen werden."), http.StatusBadRequest)
 		return
 	}
-	var item, infra string
-	err := h.db.QueryRow(ctx, `SELECT COALESCE(item_id::text, ''), infrastructure_id::text FROM tooling_uses WHERE id = $1::uuid`, id).Scan(&item, &infra)
+	var item, infra, place string
+	err := h.db.QueryRow(ctx, `SELECT COALESCE(item_id::text, ''), infrastructure_id::text, place_id::text FROM tooling_uses WHERE id = $1::uuid`, id).Scan(&item, &infra, &place)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		componentLog("werkzeuge").Error().Err(err).Msg("einsatz laden")
 		http.Error(w, tr(lang, "Das Werkzeug konnte gerade nicht geladen werden."), http.StatusInternalServerError)
@@ -273,9 +327,17 @@ func (h *Handler) ToolingValuesWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}
-	vals, err := toolingValues(r.PostForm, true)
+	in := tooling.NoteInput{UseID: id, Stamp: r.PostForm.Get("stand"), By: getUser(r).ID, Taken: toolingTaken(r.PostForm)}
+	in.Values, err = toolingValues(r.PostForm, true)
 	if err == nil {
-		err = h.toolingTx(ctx, nil, func(tx pgx.Tx) error { return tooling.NoteValues(ctx, tx, id, vals, getUser(r).ID) })
+		allowed := func() error {
+			if !h.toolingCan(r, permToolingChange, item) || !h.toolingAtInfra(r, permToolingChange, infra) {
+				return errors.New("Keine Berechtigung.")
+			}
+			return nil
+		}
+		err = h.toolingBook(ctx, nil, toolingBasis{places: []string{place}, items: []string{item}, infras: []string{infra}}, allowed,
+			func(tx pgx.Tx) error { return tooling.NoteValues(ctx, tx, in) })
 	}
 	q := url.Values{"tab": {"uses"}, "einsatz": {id}, "msg": {tr(lang, "Gespeichert.")}}
 	if err != nil {
@@ -307,11 +369,11 @@ func (h *Handler) toolingNoteUnits(ctx context.Context, lang, use string, open b
 	if err := rows.Err(); err != nil || !open {
 		return out, err
 	}
-	dues, err := h.toolingDues(ctx, lang, `u.id = $2::uuid`, use)
+	dues, err := h.toolingDues(ctx, lang, time.Now(), `u.id = $2::uuid`, use)
 	for _, d := range dues[use].Units {
 		for i := range out {
 			if out[i].UnitID == d.UnitID && d.FromMeter {
-				out[i].Suggest, out[i].SuggestAt, out[i].FromMeter = d.Suggest, d.SuggestAt, true
+				out[i].Suggest, out[i].Hint, out[i].FromMeter = d.Suggest, d.Hint, true
 			}
 		}
 	}
@@ -321,10 +383,13 @@ func (h *Handler) toolingNoteUnits(ctx context.Context, lang, use string, open b
 // ── Intervalle je Werkzeug (Stammdaten) ──
 
 // toolingSaveUnits speichert eigenes Intervall und Stand vor dem PDH je Einheit (every_<Einheit>, start_<Einheit>) und
-// das Intervall in Tagen. Einheiten, die nicht zur Art gehören, werden übergangen.
+// das Intervall in Tagen. Eine neue Angabe zu einer Einheit, die nicht (mehr) zur Art gehört, wird abgelehnt.
 func toolingSaveUnits(ctx context.Context, tx pgx.Tx, id string, f url.Values, uid string) error {
 	totals, err := tooling.ItemTotals(ctx, tx, id)
 	if err != nil {
+		return err
+	}
+	if err := toolingUnitsFit(ctx, tx, id, totals, f); err != nil {
 		return err
 	}
 	hist := func(field, old, now string) error {
@@ -334,7 +399,7 @@ func toolingSaveUnits(ctx context.Context, tx pgx.Tx, id string, f url.Values, u
 		return writeHistory(ctx, tx, toolingRef, id, "update", field, old, now, field+" geändert", uid)
 	}
 	for _, u := range totals {
-		if !f.Has("every_"+u.UnitID) && !f.Has("start_"+u.UnitID) {
+		if u.Old || (!f.Has("every_"+u.UnitID) && !f.Has("start_"+u.UnitID)) {
 			continue
 		}
 		every, err := toolingPosNum(f.Get("every_"+u.UnitID), "Wechsel nach")
@@ -383,6 +448,40 @@ func toolingSaveUnits(ctx context.Context, tx pgx.Tx, id string, f url.Values, u
 	return tooling.RefreshDue(ctx, tx, `u.item_id = $1::uuid`, id)
 }
 
+// toolingUnitsFit: Steht im Formular ein geänderter Wert zu einer Einheit, die die Art nicht zählt? Unveränderte Angaben
+// schaden nicht – sie bleiben gespeichert und zählen wieder, wenn die Einheit zurückkommt.
+func toolingUnitsFit(ctx context.Context, tx pgx.Tx, id string, totals []tooling.UnitTotal, f url.Values) error {
+	fits := map[string]bool{}
+	for _, u := range totals {
+		fits[u.UnitID] = !u.Old
+	}
+	for k := range f {
+		unit, every := strings.CutPrefix(k, "every_")
+		if !every {
+			unit = strings.TrimPrefix(k, "start_")
+		}
+		if unit == k || !bareUUIDRe.MatchString(unit) || fits[unit] {
+			continue
+		}
+		v, err := toolingPosNum(f.Get(k), "Laufleistung")
+		if err != nil {
+			return err
+		}
+		if v == nil {
+			continue
+		}
+		var same bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tooling_item_units WHERE item_id = $1::uuid AND unit_id = $2::uuid
+			AND CASE WHEN $3 THEN every ELSE start_value END = $4::float8::numeric)`, id, unit, every, *v).Scan(&same); err != nil {
+			return err
+		}
+		if !same {
+			return errors.New("Eine Einheit wird bei dieser Art nicht gezählt. Es wurde nichts gespeichert – bitte die Seite neu laden.")
+		}
+	}
+	return nil
+}
+
 func toolingInt(n *int) string {
 	if n == nil {
 		return ""
@@ -401,38 +500,64 @@ func toolingDays(v string) (*int, error) {
 
 // ── Zähler der Anlage je Einsatzstelle ──
 
-// toolingSource: Zähler einer Einsatzstelle für eine Einheit.
+// toolingSource: Zähler einer Einsatzstelle für eine Einheit; Meters = die Zähler der Anlage, die in dieser Einheit zählen.
 type toolingSource struct {
 	UnitID, Name, Short, FieldID string
+	Meters                       []partnerOption
+	Wrong                        bool // gespeicherter Zähler passt nicht (mehr) und liefert keinen Vorschlag
 }
 
-// toolingSources: Einheiten der Art mit dem gewählten Zähler und die Zähler, die an der Anlage zur Auswahl stehen. Zähler,
-// die rückwärts laufen dürfen, taugen nicht als Vorschlag.
-func (h *Handler) toolingSources(ctx context.Context, place, kind, infra string) (list []toolingSource, meters []partnerOption, err error) {
-	rows, err := h.db.Query(ctx, `SELECT n.id::text, n.name, n.short, COALESCE(s.field_id::text, '') FROM tooling_kind_units ku JOIN tooling_units n ON n.id = ku.unit_id
+// toolingSources: Einheiten der Art mit dem gewählten Zähler und den Zählern zur Auswahl. Umgerechnet wird nicht: Ein
+// Stückzähler steht nicht für Stunden zur Wahl. Zähler, die rückwärts laufen dürfen, taugen nicht als Vorschlag.
+func toolingSources(ctx context.Context, q tooling.Querier, place, kind, infra, lang string) ([]toolingSource, error) {
+	rows, err := q.Query(ctx, `SELECT n.id::text, n.name, n.short, COALESCE(s.field_id::text, '') FROM tooling_kind_units ku JOIN tooling_units n ON n.id = ku.unit_id
 		LEFT JOIN tooling_place_sources s ON s.unit_id = n.id AND s.place_id = $1::uuid WHERE ku.kind_id = $2::uuid ORDER BY ku.main DESC, n.sort, lower(n.name)`, place, kind)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	if list, err = pgx.CollectRows(rows, pgx.RowToStructByPos[toolingSource]); err != nil {
-		return nil, nil, err
+	defer rows.Close()
+	var list []toolingSource
+	for rows.Next() {
+		var s toolingSource
+		if err := rows.Scan(&s.UnitID, &s.Name, &s.Short, &s.FieldID); err != nil {
+			return nil, err
+		}
+		list = append(list, s)
 	}
-	configs, err := readings.Configs(ctx, h.db, infra, true)
-	for _, c := range configs {
-		if (c.Kind == "counter" && !c.Backward) || c.Kind == "consumption" {
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	configs, err := readings.Configs(ctx, q, infra, true)
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		s := &list[i]
+		s.Wrong = s.FieldID != ""
+		stored := tr(lang, "Zähler nicht mehr vorhanden")
+		for _, c := range configs {
 			name := c.Name
 			if c.Unit != "" {
 				name += " (" + c.Unit + ")"
 			}
-			meters = append(meters, partnerOption{c.FieldID, name})
+			if ((c.Kind == "counter" && !c.Backward) || c.Kind == "consumption") && tooling.UnitFits(c.Unit, s.Name, s.Short) {
+				s.Meters = append(s.Meters, partnerOption{c.FieldID, name})
+				s.Wrong = s.Wrong && c.FieldID != s.FieldID
+			} else if c.FieldID == s.FieldID {
+				stored = name
+			}
+		}
+		if s.Wrong {
+			s.Meters = append(s.Meters, partnerOption{s.FieldID, stored + " – " + tr(lang, "passt nicht zur Einheit")})
 		}
 	}
-	return list, meters, err
+	return list, nil
 }
 
-// toolingSaveSources speichert die Zähler (src_<Einheit>); erlaubt sind nur die Messgrößen dieser Anlage.
-func (h *Handler) toolingSaveSources(ctx context.Context, tx pgx.Tx, place, kind, infra string, f url.Values) error {
-	list, meters, err := h.toolingSources(ctx, place, kind, infra)
+// toolingSaveSources speichert die Zähler (src_<Einheit>); erlaubt sind nur passende Messgrößen dieser Anlage.
+func toolingSaveSources(ctx context.Context, tx pgx.Tx, place, kind, infra string, f url.Values) error {
+	list, err := toolingSources(ctx, tx, place, kind, infra, "de")
 	if err != nil {
 		return err
 	}
@@ -446,8 +571,8 @@ func (h *Handler) toolingSaveSources(ctx context.Context, tx pgx.Tx, place, kind
 		}
 		if field == "" {
 			_, err = tx.Exec(ctx, `DELETE FROM tooling_place_sources WHERE place_id = $1::uuid AND unit_id = $2::uuid`, place, s.UnitID)
-		} else if !toolingStorageHas(meters, field) {
-			return errors.New("Diesen Zähler gibt es an der Anlage nicht.")
+		} else if !toolingStorageHas(s.Meters, field) {
+			return errors.New("Diesen Zähler gibt es an der Anlage nicht, oder er zählt in einer anderen Einheit.")
 		} else {
 			_, err = tx.Exec(ctx, `INSERT INTO tooling_place_sources (place_id, unit_id, field_id) VALUES ($1::uuid, $2::uuid, $3::uuid)
 				ON CONFLICT (place_id, unit_id) DO UPDATE SET field_id = excluded.field_id`, place, s.UnitID, field)

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -21,6 +22,7 @@ type toolingSharpenData struct {
 	BaseData
 	Waiting, Proposed []toolingItem
 	Picked            map[string]bool
+	Last              map[string]string // letzter Schritt je wartendem Werkzeug
 	F                 url.Values
 	Storages          []partnerOption
 	CanSharpen        bool
@@ -41,7 +43,7 @@ func (h *Handler) toolingSharpenRender(w http.ResponseWriter, r *http.Request, f
 		return
 	}
 	d := toolingSharpenData{BaseData: h.baseData(r, "tooling-sharpen", "Schärfen", tr(lang, "Werkzeuge")), F: form, Err: msg, Msg: r.URL.Query().Get("msg"),
-		Picked: map[string]bool{}, CanSharpen: h.hasPerm(r, permToolingSharpen), CanRetire: h.hasPerm(r, permToolingRetire), Now: toolingNow(), Once: newBookOnce()}
+		Picked: map[string]bool{}, CanSharpen: h.toolingMay(r, permToolingSharpen), CanRetire: h.toolingMay(r, permToolingRetire), Now: toolingNow(), Once: newBookOnce()}
 	all, places, err := h.toolingAll(r)
 	if err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("schärfen laden")
@@ -55,6 +57,10 @@ func (h *Handler) toolingSharpenRender(w http.ResponseWriter, r *http.Request, f
 			d.Proposed = append(d.Proposed, t)
 		}
 	}
+	if d.Last, err = h.toolingLastSteps(r.Context(), d.Waiting); err != nil {
+		componentLog("werkzeuge").Error().Err(err).Msg("schärfen laden")
+		d.Err = tr(lang, "Die Werkzeuge konnten gerade nicht geladen werden.")
+	}
 	d.Storages = places.storages
 	if d.F == nil {
 		d.F = url.Values{}
@@ -67,10 +73,36 @@ func (h *Handler) toolingSharpenRender(w http.ResponseWriter, r *http.Request, f
 	h.toolingRenderStatus(w, status, "tooling_sharpen", d)
 }
 
+// toolingLastSteps: letzter Schritt je Werkzeug. Das Formular schickt ihn mit, damit nichts zweimal gebucht wird.
+func (h *Handler) toolingLastSteps(ctx context.Context, list []toolingItem) (map[string]string, error) {
+	out := map[string]string{}
+	ids := make([]string, 0, len(list))
+	for _, t := range list {
+		ids = append(ids, t.ID)
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := h.db.Query(ctx, `SELECT DISTINCT ON (item_id) item_id::text, id::text FROM tooling_events
+		WHERE item_id = ANY($1::uuid[]) AND undone_at IS NULL AND action <> 'create' ORDER BY item_id, seq DESC`, ids)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var item, step string
+		if err := rows.Scan(&item, &step); err != nil {
+			return out, err
+		}
+		out[item] = step
+	}
+	return out, rows.Err()
+}
+
 // ToolingSharpenWeb: POST /werkzeuge/schaerfen – „geschärft zurück“ für die markierten Werkzeuge, alle oder keines.
 func (h *Handler) ToolingSharpenWeb(w http.ResponseWriter, r *http.Request) {
 	lang, ctx, uid := h.requestLang(r), r.Context(), getUser(r).ID
-	if !h.hasPerm(r, permToolingSharpen) {
+	if !h.toolingMay(r, permToolingSharpen) {
 		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}
@@ -93,12 +125,6 @@ func (h *Handler) ToolingSharpenWeb(w http.ResponseWriter, r *http.Request) {
 	case len([]rune(f.Get("note"))) > 2000:
 		err = errors.New("Ein Text ist zu lang.")
 	}
-	if err == nil && node != "" {
-		var ok bool
-		if ok, _, err = h.toolingStorageOK(r, permToolingSharpen, node); err == nil && !ok {
-			err = errors.New("Für diesen Lagerort fehlt dir das Recht.")
-		}
-	}
 	var base tooling.SharpenedInput
 	if err == nil {
 		base, err = toolingSharpenedInput(r, at, node, strings.TrimSpace(f.Get("note")), uid)
@@ -108,19 +134,23 @@ func (h *Handler) ToolingSharpenWeb(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			break
 		}
-		if !h.toolingCan(r, permToolingSharpen, id) {
-			err = errors.New("Mindestens ein Werkzeug gehört zu einer Abteilung, in der du nicht schärfen darfst.")
-			break
-		}
 		in := base
-		in.ItemID = id
+		in.ItemID, in.Expect = id, strings.TrimSpace(f.Get("letzter_"+id))
 		if in.Size, err = toolingPosNum(f.Get("size_"+id), "Maß nach dem Schärfen"); err == nil {
 			in.Cost, err = toolingPosNum(f.Get("cost_"+id), "Kosten")
 		}
 		list = append(list, in)
 	}
 	if err == nil {
-		err = h.toolingTx(ctx, toolingOnce("tooling-sharpen", toolingSharpenURL, uid, f.Get("once")), func(tx pgx.Tx) error {
+		allowed := func() error {
+			for _, id := range ids {
+				if !h.toolingCan(r, permToolingSharpen, id) {
+					return errors.New("Mindestens ein Werkzeug gehört zu einer Abteilung, in der du nicht schärfen darfst.")
+				}
+			}
+			return h.toolingNodeAllowed(r, permToolingSharpen, node)
+		}
+		err = h.toolingBook(ctx, toolingOnce("tooling-sharpen", toolingSharpenURL, uid, f.Get("once")), toolingBasis{items: ids, nodes: []string{node}}, allowed, func(tx pgx.Tx) error {
 			for _, in := range list {
 				if err := tooling.Sharpened(ctx, tx, in); err != nil {
 					return err

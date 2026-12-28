@@ -7,6 +7,8 @@ package web
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -16,6 +18,10 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"pdh/internal/core/tooling"
 )
 
 type tlEnv struct {
@@ -117,10 +123,45 @@ func (e *tlEnv) openUse(place string) string {
 
 func (e *tlEnv) change(uid, place, use, in, once string, more url.Values) *httptest.ResponseRecorder {
 	f := url.Values{"stelle": {place}, "einsatz": {use}, "rein": {in}, "ziel": {"waiting"}, "warum": {"plan"}, "once": {once}}
+	if use != "" {
+		f.Set("stand", e.stamp(use))
+	}
 	for k, v := range more {
 		f[k] = v
 	}
 	return e.do("POST", "/werkzeuge/wechsel", uid, f)
+}
+
+// stamp: Stand des Einsatzes, wie ihn ein gerade geöffnetes Formular mitschickt.
+func (e *tlEnv) stamp(use string) string {
+	e.t.Helper()
+	s, err := tooling.UseStamp(e.ctx, e.pool, use)
+	e.must(err)
+	return s
+}
+
+// last: letzter Schritt des Werkzeugs, wie ihn ein gerade geöffnetes Formular mitschickt.
+func (e *tlEnv) last(item string) string {
+	return e.str(`SELECT COALESCE((SELECT id::text FROM tooling_events WHERE item_id = $1::uuid AND undone_at IS NULL AND action <> 'create' ORDER BY seq DESC LIMIT 1), '')`, item)
+}
+
+// step bucht einen Schritt in der Akte.
+func (e *tlEnv) step(uid, item, action string, f url.Values) *httptest.ResponseRecorder {
+	if f == nil {
+		f = url.Values{}
+	}
+	if !f.Has("letzter") {
+		f.Set("letzter", e.last(item))
+	}
+	return e.do("POST", "/werkzeuge/"+item+"/"+action, uid, f)
+}
+
+func (e *tlEnv) note(uid, use, unit, v string) *httptest.ResponseRecorder {
+	return e.do("POST", "/werkzeuge/einsaetze/"+use+"/werte", uid, url.Values{"w_" + unit: {v}, "stand": {e.stamp(use)}})
+}
+
+func (e *tlEnv) reading(infra, field, at, v string) {
+	e.exec(`INSERT INTO asset_readings (infrastructure_id, field_id, value, value_num, measured_at) VALUES ($1::uuid, $2::uuid, $3::text, $3::text::numeric, $4::text::timestamptz)`, infra, field, v, at)
 }
 
 func wantCode(t *testing.T, what string, w *httptest.ResponseRecorder, code int) {
@@ -239,9 +280,9 @@ func TestToolingChangeFlow(t *testing.T) {
 		t.Fatalf("%s Einsätze nach doppeltem Absenden", n)
 	}
 	// veralteter Stand: die Seite dachte, die Stelle sei leer
-	w := e.change(uid, s, "", t2, "c2"+e.sfx, nil)
+	w := e.change(uid, s, "", t2, "c2"+e.sfx, url.Values{"note": {"alte Eingabe"}})
 	wantCode(t, "veraltet", w, 409)
-	wantBody(t, "veraltet", w.Body.String(), []string{"Inzwischen hat jemand anderes gebucht", "Band eins ", e.openUse(s)}, nil)
+	wantBody(t, "veraltet", w.Body.String(), []string{"Inzwischen hat jemand anderes gebucht", "Band eins ", e.openUse(s)}, []string{"alte Eingabe", `data-tl-label="` + t2 + `" checked`})
 
 	// außerplanmäßig ohne Grund, dann mit; ausmustern nur als Vorschlag
 	use := e.openUse(s)
@@ -259,7 +300,7 @@ func TestToolingChangeFlow(t *testing.T) {
 	// Entscheiden darf nur, wer ausmustern darf; zurücknehmen nur der Bereichsadministrator
 	wantCode(t, "entscheiden ohne Recht", e.do("POST", "/werkzeuge/"+t1+"/ausmustern", uid, url.Values{"reason_id": {retire}}), 403)
 	boss := e.newFrameUser("tlretire", "tooling.view@"+e.dA, "tooling.retire@"+e.dA)
-	wantCode(t, "ausmustern", e.do("POST", "/werkzeuge/"+t1+"/ausmustern", boss, url.Values{"reason_id": {retire}}), 303)
+	wantCode(t, "ausmustern", e.step(boss, t1, "ausmustern", url.Values{"reason_id": {retire}}), 303)
 	if e.status(t1) != "retired" {
 		t.Fatalf("Zustand %s", e.status(t1))
 	}
@@ -447,7 +488,7 @@ func (e *tlEnv) hours(every int) string {
 
 func (e *tlEnv) counter(infra string) string {
 	set := e.id(`INSERT INTO field_sets (module, name) VALUES ('infrastructure', 'TL Satz ' || $1) RETURNING id::text`, e.sfx+infra)
-	field := e.id(`INSERT INTO field_defs (field_set_id, name, field_type) VALUES ($1::uuid, 'TL Stundenzähler', 'number') RETURNING id::text`, set)
+	field := e.id(`INSERT INTO field_defs (field_set_id, name, field_type, unit) VALUES ($1::uuid, 'TL Stundenzähler', 'number', 'h') RETURNING id::text`, set)
 	e.exec(`INSERT INTO field_measures (field_id, kind) VALUES ($1::uuid, 'counter')`, field)
 	e.exec(`INSERT INTO record_field_sets (module, record_id, field_set_id) VALUES ('infrastructure', $1::uuid, $2::uuid)`, infra, set)
 	return field
@@ -474,7 +515,7 @@ func TestToolingUsageOverPages(t *testing.T) {
 
 	// Zwischenstand: nur mit Recht, dann steht die Stelle in der Liste nach Fälligkeit
 	note := func(who, v string) *httptest.ResponseRecorder {
-		return e.do("POST", "/werkzeuge/einsaetze/"+use+"/werte", who, url.Values{"w_" + u: {v}})
+		return e.note(who, use, u, v)
 	}
 	wantCode(t, "Zwischenstand ohne Recht", note(view, "95"), 403)
 	if w := note(uid, "-3"); !strings.Contains(w.Header().Get("Location"), "fehler=") {
@@ -576,10 +617,24 @@ func TestToolingMeterSource(t *testing.T) {
 	wantCode(t, "fremder Zähler", e.do("POST", "/werkzeuge/stellen/"+s, uid, form(foreign)), 422)
 	wantCode(t, "Zähler", e.do("POST", "/werkzeuge/stellen/"+s, uid, form(field)), 303)
 	wantCode(t, "Einbau", e.change(uid, s, "", e.tool("Band ", e.dA, ""), "m1"+e.sfx, url.Values{"at": {"2026-01-05T08:00"}}), 303)
-	for at, v := range map[string]string{"2026-01-04 08:00+01": "1000", "2026-01-20 08:00+01": "1042"} {
-		e.exec(`INSERT INTO asset_readings (infrastructure_id, field_id, value, value_num, measured_at) VALUES ($1::uuid, $2::uuid, $3::text, $3::text::numeric, $4::text::timestamptz)`, pA, field, v, at)
+	for at, v := range map[string]string{"2026-01-04 08:00+01": "1000", "2026-01-06 08:00+01": "1010", "2026-01-12 08:00+01": "1020", "2026-01-20 08:00+01": "1130"} {
+		e.reading(pA, field, at, v)
 	}
-	wantBody(t, "Vorschlag", e.get(uid, "/werkzeuge/wechsel?stelle="+s), []string{"Vorschlag laut Zähler", `data-value="42"`}, []string{`value="42"  data-tl-unit`})
+	// gezählt wird erst ab dem ersten Stand nach dem Einbau: 1130 - 1010, nicht 1130 - 1000
+	wantBody(t, "Vorschlag", e.get(uid, "/werkzeuge/wechsel?stelle="+s), []string{"Vorschlag laut Zähler: mindestens 120 h", "06.01.2026", "20.01.2026", `data-value="120"`, "Stand fehlt", "laut Zähler voraussichtlich fällig"}, []string{`value="120" `, "Wechsel fällig"})
+	// zum gewählten Zeitpunkt
+	w := e.do("GET", "/werkzeuge/wechsel/vorschlag?stelle="+s+"&at=2026-01-13T08:00", uid, nil)
+	wantCode(t, "Vorschlag zum Zeitpunkt", w, 200)
+	wantBody(t, "Vorschlag zum Zeitpunkt", w.Body.String(), []string{`"value":"10"`, u}, nil)
+	stranger := e.newFrameUser("tlmeterb", "tooling.view@"+e.dB, "tooling.change@"+e.dB, "infrastructure.view@"+e.dB)
+	wantCode(t, "Vorschlag fremder Stelle", e.do("GET", "/werkzeuge/wechsel/vorschlag?stelle="+s, stranger, nil), 403)
+	// Stückzähler passt nicht zu Stunden
+	e.exec(`UPDATE field_defs SET unit = 'Stk' WHERE id = $1::uuid`, field)
+	wantBody(t, "falsche Einheit", e.get(uid, "/werkzeuge/stellen/"+s), []string{"passt nicht zur Einheit"}, nil)
+	wantBody(t, "falsche Einheit, Assistent", e.get(uid, "/werkzeuge/wechsel?stelle="+s), nil, []string{"Vorschlag laut Zähler", "voraussichtlich"})
+	wantCode(t, "falsche Einheit abwählen", e.do("POST", "/werkzeuge/stellen/"+s, uid, form("")), 303)
+	wantCode(t, "falsche Einheit wählen", e.do("POST", "/werkzeuge/stellen/"+s, uid, form(field)), 422)
+	e.exec(`UPDATE field_defs SET unit = 'h' WHERE id = $1::uuid`, field)
 	// Der Vorschlag wird nie von selbst gebucht: leeres Feld = unbekannt
 	use := e.openUse(s)
 	wantCode(t, "Ausbau ohne Eingabe", e.change(uid, s, use, "", "m2"+e.sfx, url.Values{"nichts": {"1"}, "w_" + u: {""}}), 303)
@@ -603,7 +658,8 @@ func TestToolingAlertsOnce(t *testing.T) {
 		e.must(e.h.runToolingAlerts(e.ctx, time.Now()))
 	}
 	value := func(v string) {
-		wantCode(t, "Stand", e.do("POST", "/werkzeuge/einsaetze/"+use+"/werte", resp, url.Values{"w_" + u: {v}}), 303)
+		e.exec(`INSERT INTO tooling_use_values (use_id, unit_id, value, source, noted_at) VALUES ($1::uuid, $2::uuid, $3::text::numeric, 'hand', now())
+			ON CONFLICT (use_id, unit_id) DO UPDATE SET value = excluded.value, noted_at = now()`, use, u, v)
 	}
 	tasks := func() string {
 		return e.str(`SELECT COUNT(*) || '/' || COUNT(*) FILTER (WHERE status = 'resolved') FROM tasks WHERE infrastructure_id = $1::uuid`, pA)
@@ -643,13 +699,398 @@ func TestToolingAlertsOnce(t *testing.T) {
 	if n := tasks(); n != "1/1" {
 		t.Errorf("Aufgaben nach dem Wechsel %s, erwartet erledigt", n)
 	}
-	// Wer die Anlage nicht sieht, bekommt auch als Zuständiger nichts
+	// Aufgabe von Anfang an: keine zusätzliche Meldung
+	before := e.messages(resp)
+	use = e.openUse(s)
+	value("150")
+	run()
+	run()
+	if n := tasks(); n != "2/1" || e.messages(resp) != before {
+		t.Errorf("Aufgabe und Meldung: %s, %s", n, e.messages(resp))
+	}
+	wantCode(t, "Wechsel", e.change(resp, s, use, e.tool("Band drei ", e.dA, ""), "a3"+e.sfx, url.Values{"w_" + u: {"150"}}), 303)
+	// Wer die Anlage nicht sieht, bekommt auch als Zuständiger nichts; die Aufgabe entsteht ohne Zuständigen
 	e.exec(`UPDATE tooling_places SET responsible_to = $2::uuid WHERE id = $1::uuid`, s, blind)
 	use = e.openUse(s)
 	value("150")
 	run()
+	run()
 	if m := e.messages(blind); m != "" {
 		t.Errorf("Meldung ohne Sicht: %s", m)
+	}
+	if got := e.str(`SELECT COALESCE(t.responsible_to::text, '-') FROM tooling_uses u JOIN tasks t ON t.id = u.change_task_id WHERE u.id = $1::uuid`, use); got != "-" {
+		t.Errorf("Aufgabe bei Person ohne Sicht: %s", got)
+	}
+	marks := func() string {
+		return e.str(`SELECT COALESCE(string_agg(kind, ',' ORDER BY kind), '') FROM tooling_alerts WHERE use_id = $1::uuid`, use)
+	}
+	if m := marks(); m != "task" {
+		t.Errorf("Merker ohne Empfänger: %s", m)
+	}
+	// Sobald jemand zuständig ist, der die Anlage sieht, kommt die Meldung nach
+	e.exec(`UPDATE tooling_places SET responsible_to = $2::uuid WHERE id = $1::uuid`, s, resp)
+	run()
+	run()
+	if m := strings.TrimPrefix(e.messages(resp), before); strings.Count(m, "Werkzeugwechsel fällig") != 1 || marks() != "due,task" {
+		t.Errorf("nachgeholte Meldung: %s (%s)", m, marks())
+	}
+}
+
+// Der Zähler allein löst nur einen eigenen, vorsichtigen Hinweis aus – nie „fällig“ und nie eine Aufgabe.
+func TestToolingAlertMeterOnly(t *testing.T) {
+	e := newTLEnv(t)
+	u := e.hours(100)
+	pA := e.site("TL-A", e.dA)
+	s, field := e.place(pA, "Band "), e.counter(pA)
+	e.exec(`INSERT INTO tooling_place_sources (place_id, unit_id, field_id) VALUES ($1::uuid, $2::uuid, $3::uuid)`, s, u, field)
+	resp := e.newFrameUser("tlmresp", "tooling.view@"+e.dA, "tooling.change@"+e.dA, "infrastructure.view@"+e.dA)
+	e.exec(`UPDATE tooling_kinds SET make_task = true WHERE id = $1::uuid`, e.kind)
+	wantCode(t, "Einbau", e.change(resp, s, "", e.tool("Band eins ", e.dA, ""), "mo"+e.sfx, url.Values{"at": {"2026-01-05T08:00"}}), 303)
+	use := e.openUse(s)
+	marks := func() string {
+		return e.str(`SELECT COALESCE(string_agg(kind, ',' ORDER BY kind), '') FROM tooling_alerts WHERE use_id = $1::uuid`, use)
+	}
+	e.reading(pA, field, "2026-01-04 08:00+01", "500") // vor dem Einbau: zählt nicht
+	e.reading(pA, field, "2026-01-06 08:00+01", "1000")
+	e.reading(pA, field, "2026-01-20 08:00+01", "1080")
+	e.must(e.h.runToolingAlerts(e.ctx, time.Now()))
+	if m := marks(); m != "" {
+		t.Errorf("Merker ohne Zuständige: %s", m)
+	}
+	e.exec(`UPDATE tooling_places SET responsible_to = $2::uuid WHERE id = $1::uuid`, s, resp)
+	e.must(e.h.runToolingAlerts(e.ctx, time.Now()))
+	if m := e.messages(resp); marks() != "missing" || !strings.Contains(m, "Laufleistung fehlt") {
+		t.Errorf("80 von 100 h: %s (%s)", m, marks())
+	}
+	e.reading(pA, field, "2026-01-22 08:00+01", "1105")
+	for range 2 {
+		e.must(e.h.runToolingAlerts(e.ctx, time.Now()))
+	}
+	m := e.messages(resp)
+	if strings.Count(m, "Werkzeugwechsel laut Zähler voraussichtlich fällig") != 1 || !strings.Contains(m, "mindestens 105 von 100 h") || strings.Contains(m, "Werkzeugwechsel fällig") || marks() != "meter,missing" {
+		t.Errorf("laut Zähler: %s (%s)", m, marks())
+	}
+	if n := e.str(`SELECT COUNT(*)::text FROM tasks WHERE infrastructure_id = $1::uuid`, pA); n != "0" {
+		t.Errorf("%s Aufgaben aus einem Vorschlag", n)
+	}
+	wantBody(t, "Liste", e.get(resp, "/werkzeuge/stellen?zustand=faellig"), []string{"laut Zähler voraussichtlich fällig", "Stand fehlt"}, []string{"Wechsel fällig<"})
+}
+
+// Gruppe, in der nicht alle die Anlage sehen: Aufgabe ohne Zuständige, Meldung nur an die mit Sicht.
+func TestToolingAlertMixedGroup(t *testing.T) {
+	e := newTLEnv(t)
+	u := e.hours(100)
+	pA := e.site("TL-A", e.dA)
+	s := e.place(pA, "Band ")
+	sees := e.newFrameUser("tlgsees", "tooling.view@"+e.dA, "tooling.change@"+e.dA, "infrastructure.view@"+e.dA)
+	blind := e.newFrameUser("tlgblind", "tooling.view@"+e.dB, "infrastructure.view@"+e.dB)
+	g := e.id(`INSERT INTO user_groups (name) VALUES ('TL Gruppe ' || $1) RETURNING id::text`, e.sfx)
+	for _, uid := range []string{sees, blind} {
+		e.exec(`INSERT INTO user_group_members (group_id, user_id) VALUES ($1::uuid, $2::uuid)`, g, uid)
+	}
+	e.t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM tasks WHERE infrastructure_id = $1::uuid`, pA)
+		e.clean()
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM user_groups WHERE id = $1::uuid`, g)
+	})
+	e.exec(`UPDATE tooling_places SET responsible_group_id = $2::uuid WHERE id = $1::uuid`, s, g)
+	e.exec(`UPDATE tooling_kinds SET make_task = true WHERE id = $1::uuid`, e.kind)
+	wantCode(t, "Einbau", e.change(sees, s, "", e.tool("Band eins ", e.dA, ""), "mg"+e.sfx, nil), 303)
+	wantCode(t, "Stand", e.note(sees, e.openUse(s), u, "110"), 303)
+	e.must(e.h.runToolingAlerts(e.ctx, time.Now()))
+	if got := e.str(`SELECT COALESCE(assigned_group_id::text, '-') || COALESCE(responsible_to::text, '-') FROM tasks WHERE infrastructure_id = $1::uuid`, pA); got != "--" {
+		t.Errorf("Aufgabe: %s", got)
+	}
+	if m := e.messages(sees); strings.Count(m, "Werkzeugwechsel fällig") != 1 {
+		t.Errorf("mit Sicht: %s", m)
+	}
+	if m := e.messages(blind); m != "" {
+		t.Errorf("ohne Sicht: %s", m)
+	}
+}
+
+// Zurücknehmen folgt der Anlage des Einsatzes, nicht nur der Abteilung des Werkzeugs.
+func TestToolingUndoNeedsPlace(t *testing.T) {
+	e := newTLEnv(t)
+	s := e.place(e.site("TL-B", e.dB), "Band B ")
+	tool := e.tool("Werkzeug A ", e.dA, "")
+	both := e.newFrameUser("tluboth", "tooling.view", "tooling.change", "infrastructure.view")
+	onlyA := e.newFrameUser("tluonly", "tooling.view@"+e.dA, "tooling.change@"+e.dA, "infrastructure.view@"+e.dA)
+	wantCode(t, "Einbau", e.change(both, s, "", tool, "ub"+e.sfx, nil), 303)
+	f := url.Values{"event": {e.last(tool)}, "note": {"Irrtum"}}
+	e.do("POST", "/werkzeuge/"+tool+"/zurueck", onlyA, f)
+	if e.status(tool) != "in_use" {
+		t.Error("Einsatz an einer fremden Anlage zurückgenommen")
+	}
+	wantBody(t, "Akte", e.get(onlyA, "/werkzeuge/"+tool), nil, []string{"aktion=zurueck"})
+	wantCode(t, "mit Recht", e.do("POST", "/werkzeuge/"+tool+"/zurueck", both, f), 303)
+	if e.status(tool) != "stock" {
+		t.Errorf("Zustand %s", e.status(tool))
+	}
+}
+
+// Formulare mit altem Stand buchen nichts – auch nicht über einen inzwischen eingetragenen Wert hinweg.
+func TestToolingStaleForms(t *testing.T) {
+	e := newTLEnv(t)
+	u := e.hours(100)
+	s := e.place(e.site("TL-A", e.dA), "Band ")
+	t1, t2 := e.tool("Band eins ", e.dA, ""), e.tool("Band zwei ", e.dA, "")
+	uid := e.newFrameUser("tlstale", "tooling.view@"+e.dA, "tooling.change@"+e.dA, "tooling.edit@"+e.dA, "tooling.sharpen@"+e.dA, "infrastructure.view@"+e.dA)
+	wantCode(t, "Einbau", e.change(uid, s, "", t1, "st1"+e.sfx, nil), 303)
+	use := e.openUse(s)
+	old := e.stamp(use)
+	wantCode(t, "Stand", e.note(uid, use, u, "40"), 303)
+	value := func() string {
+		return e.str(`SELECT COALESCE((SELECT value::float8::text FROM tooling_use_values WHERE use_id = $1::uuid), '')`, use)
+	}
+	w := e.do("POST", "/werkzeuge/einsaetze/"+use+"/werte", uid, url.Values{"w_" + u: {"7"}, "stand": {old}})
+	if !strings.Contains(w.Header().Get("Location"), "fehler=") || value() != "40" {
+		t.Errorf("veraltetes Werteformular: %s, Wert %s", w.Header().Get("Location"), value())
+	}
+	w = e.change(uid, s, use, t2, "st2"+e.sfx, url.Values{"stand": {old}, "w_" + u: {"7"}})
+	wantCode(t, "Wechsel mit altem Stand", w, 409)
+	wantBody(t, "Wechsel mit altem Stand", w.Body.String(), []string{e.stamp(use)}, []string{`value="7"`})
+	// auch mit ungültiger Eingabe kein Gemisch aus altem und neuem Stand
+	w = e.change(uid, s, use, t2, "st3"+e.sfx, url.Values{"stand": {old}, "w_" + u: {"viel"}})
+	wantCode(t, "alt und ungültig", w, 409)
+	wantBody(t, "alt und ungültig", w.Body.String(), nil, []string{`value="viel"`})
+	// Fehler führt zum betroffenen Schritt
+	for step, more := range map[string]url.Values{"raus": {"warum": {"ausserplan"}}, "wann": {"at": {"2031-01-01T08:00"}}, "lauf": {"w_" + u: {"viel"}}, "rein": {"rein": {""}}} {
+		w = e.change(uid, s, use, t2, "st4"+step+e.sfx, more)
+		wantCode(t, step, w, 422)
+		wantBody(t, step, w.Body.String(), []string{`data-tl-start="` + step + `"`}, nil)
+	}
+	wantCode(t, "Wechsel", e.change(uid, s, use, t2, "st5"+e.sfx, url.Values{"w_" + u: {"0.500"}}), 303)
+	if value() != "0.5" {
+		t.Errorf("0.500 gespeichert als %s", value())
+	}
+	// Schärfen: dieselbe Seite noch einmal abgesendet, mit neuer Einmal-Kennung
+	last := e.last(t1)
+	for i, code := range []int{303, 422} {
+		f := url.Values{"ids": {t1}, "letzter_" + t1: {last}, "cost_" + t1: {"12,50"}, "once": {"sh" + string(rune('a'+i)) + e.sfx}}
+		wantCode(t, "geschärft", e.do("POST", "/werkzeuge/schaerfen", uid, f), code)
+	}
+	if n := e.str(`SELECT sharpen_count::text FROM tooling_items WHERE id = $1::uuid`, t1); n != "1" {
+		t.Errorf("%s Schärfungen", n)
+	}
+	wantBody(t, "Schärfungen", e.get(uid, "/werkzeuge/"+t1+"?tab=sharpen"), []string{"Kosten gesamt", "12,50 €"}, nil)
+	wantBody(t, "Akte", e.get(uid, "/werkzeuge/"+t1), []string{"0,5 h"}, nil)
+}
+
+// Wert 0 zählt als eingetragen; Werte zu einer entfernten Einheit werden abgelehnt, alte bleiben sichtbar.
+func TestToolingUnitRemoved(t *testing.T) {
+	e := newTLEnv(t)
+	u := e.hours(100)
+	s := e.place(e.site("TL-A", e.dA), "Band ")
+	tool := e.tool("Band eins ", e.dA, "")
+	uid := e.newFrameUser("tlgone", "tooling.view@"+e.dA, "tooling.change@"+e.dA, "tooling.edit@"+e.dA, "infrastructure.view@"+e.dA)
+	wantCode(t, "Einbau", e.change(uid, s, "", tool, "ur1"+e.sfx, nil), 303)
+	use := e.openUse(s)
+	wantCode(t, "Stand", e.note(uid, use, u, "0"), 303)
+	wantBody(t, "Null", e.get(uid, "/werkzeuge/"+tool), []string{"0 von 100 h"}, []string{"Stand unbekannt"})
+	wantCode(t, "Stand", e.note(uid, use, u, "12"), 303)
+	f := url.Values{"name": {"Band eins"}, "kind_id": {e.kind}, "department_id": {e.dA}, "every_" + u: {"50"}}
+	wantCode(t, "Intervall", e.do("POST", "/werkzeuge/"+tool+"/edit", uid, f), 303)
+	e.exec(`DELETE FROM tooling_kind_units WHERE kind_id = $1::uuid`, e.kind)
+	if w := e.note(uid, use, u, "20"); !strings.Contains(w.Header().Get("Location"), "fehler=") {
+		t.Errorf("Wert zu entfernter Einheit: %s", w.Header().Get("Location"))
+	}
+	wantCode(t, "Wechsel mit entfernter Einheit", e.change(uid, s, use, "", "ur2"+e.sfx, url.Values{"nichts": {"1"}, "w_" + u: {"20"}}), 422)
+	wantCode(t, "unverändert", e.do("POST", "/werkzeuge/"+tool+"/edit", uid, f), 303)
+	f.Set("every_"+u, "60")
+	wantCode(t, "Intervall zu entfernter Einheit", e.do("POST", "/werkzeuge/"+tool+"/edit", uid, f), 422)
+	wantCode(t, "Ausbau", e.change(uid, s, use, "", "ur3"+e.sfx, url.Values{"nichts": {"1"}}), 303)
+	wantBody(t, "alter Wert", e.get(uid, "/werkzeuge/"+tool), []string{"12 h", "wird nicht mehr gezählt"}, nil)
+}
+
+// Zwischen Rechteprüfung und Buchung wechselt die Einsatzstelle die Anlage: nichts wird gebucht.
+func TestToolingBasisChanged(t *testing.T) {
+	e := newTLEnv(t)
+	pB := e.site("TL-B", e.dB)
+	s := e.place(e.site("TL-A", e.dA), "Band ")
+	booked := false
+	err := e.h.toolingBook(e.ctx, nil, toolingBasis{places: []string{s}}, func() error {
+		e.exec(`UPDATE tooling_places SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, s, pB)
+		return nil
+	}, func(pgx.Tx) error { booked = true; return nil })
+	if !errors.Is(err, tooling.ErrStale) || booked {
+		t.Errorf("gebucht %v, %v", booked, err)
+	}
+}
+
+// Fremdes Werkzeug an der eigenen Stelle: auch Laufleistung und Intervall bleiben verborgen.
+func TestToolingMaskedUsage(t *testing.T) {
+	e := newTLEnv(t)
+	u := e.hours(777)
+	pA := e.site("TL-A", e.dA)
+	s := e.place(pA, "Band ")
+	both := e.newFrameUser("tlmboth", "tooling.view", "tooling.change", "infrastructure.view")
+	onlyA := e.newFrameUser("tlmonly", "tooling.view@"+e.dA, "tooling.change@"+e.dA, "infrastructure.view@"+e.dA)
+	wantCode(t, "Einbau", e.change(both, s, "", e.tool("Fremdes Werkzeug ", e.dB, ""), "mk"+e.sfx, nil), 303)
+	wantCode(t, "Stand", e.note(both, e.openUse(s), u, "888"), 303)
+	wantBody(t, "mit Sicht", e.get(both, "/werkzeuge/stellen/"+s), []string{"888 von 777 h"}, nil)
+	pages := map[string]string{"CSV": e.do("GET", "/werkzeuge/stellen?export=csv", onlyA, nil).Body.String()}
+	for _, path := range []string{"/werkzeuge/stellen", "/werkzeuge/stellen?zustand=faellig", "/werkzeuge/stellen/" + s, "/infrastructure/" + pA + "/werkzeuge"} {
+		pages[path] = e.get(onlyA, path)
+	}
+	out, err := loadListToolingDue(e.h, e.req("GET", "/", onlyA, nil).Context(), onlyA, WidgetInstance{}, nil)
+	e.must(err)
+	pages["Widget"] = fmt.Sprint(out)
+	for what, body := range pages {
+		wantBody(t, what, body, nil, []string{"888", "777"})
+	}
+}
+
+// Änderungsverlauf: Lagerorte anderer Abteilungen ohne Namen. Zahlen und Dubletten nur aus der eigenen Sicht.
+func TestToolingForeignNames(t *testing.T) {
+	e := newTLEnv(t)
+	own, foreign := e.shelf("Regal eigen ", e.dA), e.shelf("Regal fremd ", e.dB)
+	tool := e.tool("Band eins ", e.dA, own)
+	all := e.newFrameUser("tlnall", "tooling.view", "tooling.edit", "stock.view")
+	onlyA := e.newFrameUser("tlnonly", "tooling.view@"+e.dA, "tooling.edit@"+e.dA)
+	f := url.Values{"name": {"Band eins"}, "kind_id": {e.kind}, "department_id": {e.dA}, "storage_node_id": {foreign}}
+	wantCode(t, "Umlagern", e.do("POST", "/werkzeuge/"+tool+"/edit", all, f), 303)
+	history := func(uid string) string {
+		w := httptest.NewRecorder()
+		rt := chi.NewRouter()
+		rt.Get("/records/history/{module}/{id}", e.h.RecordHistoryWeb)
+		rt.ServeHTTP(w, e.req("GET", "/records/history/tooling/"+tool, uid, nil))
+		return w.Body.String()
+	}
+	wantBody(t, "Verlauf mit Sicht", history(all), []string{"Regal fremd ", "Regal eigen "}, nil)
+	wantBody(t, "Verlauf ohne Sicht", history(onlyA), []string{"Regal eigen "}, []string{"Regal fremd ", foreign})
+
+	e.exec(`UPDATE tooling_items SET engraved_no = 'G77' WHERE id = $1::uuid`, e.tool("Band fremd ", e.dB, ""))
+	wantBody(t, "Zahl je Art", e.get(onlyA, "/werkzeuge/einstellungen"), []string{"<b>Sägeband " + e.sfx + `</b> <span class="rec-sub">1 `}, nil)
+	wantBody(t, "Zahl je Art, alle", e.get(all, "/werkzeuge/einstellungen"), []string{"<b>Sägeband " + e.sfx + `</b> <span class="rec-sub">2 `}, nil)
+	row := url.Values{"name": {"Reihe"}, "kind_id": {e.kind}, "storage_node_id": {own}, "department_id": {e.dA}, "r_engraved": {"G77"}, "r_sharp": {""}, "r_state": {"stock"}, "r_place": {""}, "r_since": {""}}
+	wantCode(t, "fremde Nummer verrät nichts", e.do("POST", "/werkzeuge/reihe", onlyA, row), 303)
+}
+
+// Ändern ohne Leserecht reicht für keine Seite.
+func TestToolingChangeNeedsView(t *testing.T) {
+	e := newTLEnv(t)
+	s := e.place(e.site("TL-A", e.dA), "Band ")
+	tool := e.tool("Band eins ", e.dA, "")
+	uid := e.newFrameUser("tlnoview", "tooling.change@"+e.dA, "tooling.edit@"+e.dA, "tooling.sharpen@"+e.dA, "tooling.retire@"+e.dA, "infrastructure.view@"+e.dA)
+	for _, path := range []string{"/werkzeuge/wechsel", "/werkzeuge/wechsel?stelle=" + s, "/werkzeuge/neu", "/werkzeuge/reihe", "/werkzeuge/einstellungen", "/werkzeuge/schaerfen", "/werkzeuge/stellen", "/werkzeuge/" + tool} {
+		wantCode(t, path, e.do("GET", path, uid, nil), 403)
+	}
+	if w := e.change(uid, s, "", tool, "nv"+e.sfx, nil); w.Code < 400 || e.status(tool) != "stock" {
+		t.Errorf("Wechsel ohne Leserecht: %d", w.Code)
+	}
+	if w := e.step(uid, tool, "stumpf", nil); w.Code < 400 {
+		t.Errorf("Schritt ohne Leserecht: %d", w.Code)
+	}
+}
+
+// Stillgelegte Anlage: Akte und Einsatzstelle bleiben lesbar, das Werkzeug lässt sich ausbauen, gemeldet wird nichts.
+func TestToolingInfraGone(t *testing.T) {
+	e := newTLEnv(t)
+	u := e.hours(100)
+	pA := e.site("TL-A", e.dA)
+	s := e.place(pA, "Band ")
+	t1, t2 := e.tool("Band eins ", e.dA, ""), e.tool("Band zwei ", e.dA, "")
+	uid := e.newFrameUser("tlgonei", "tooling.view@"+e.dA, "tooling.change@"+e.dA, "infrastructure.view@"+e.dA)
+	stranger := e.newFrameUser("tlgones", "tooling.view@"+e.dB, "tooling.change@"+e.dB, "infrastructure.view@"+e.dB)
+	e.exec(`UPDATE tooling_places SET responsible_to = $2::uuid WHERE id = $1::uuid`, s, uid)
+	wantCode(t, "Einbau", e.change(uid, s, "", t1, "ig1"+e.sfx, nil), 303)
+	use := e.openUse(s)
+	wantCode(t, "Stand", e.note(uid, use, u, "120"), 303)
+	e.exec(`UPDATE infrastructure SET active = false WHERE id = $1::uuid`, pA)
+	e.must(e.h.runToolingAlerts(e.ctx, time.Now()))
+	if m := e.messages(uid); m != "" {
+		t.Errorf("Meldung zu stillgelegter Anlage: %s", m)
+	}
+	wantBody(t, "Akte", e.get(uid, "/werkzeuge/"+t1), []string{"stillgelegt"}, nil)
+	wantBody(t, "Stelle", e.get(uid, "/werkzeuge/stellen/"+s), []string{"Die Anlage ist stillgelegt.", "/werkzeuge/wechsel?stelle="}, []string{"/infrastructure/" + pA + "?tab"})
+	wantCode(t, "fremde Stelle", e.do("GET", "/werkzeuge/stellen/"+s, stranger, nil), 404)
+	wantBody(t, "Assistent", e.get(uid, "/werkzeuge/wechsel?stelle="+s), []string{"nur noch ausbauen"}, []string{"Band zwei "})
+	wantCode(t, "Einbau an stillgelegter Anlage", e.change(uid, s, use, t2, "ig2"+e.sfx, nil), 422)
+	wantCode(t, "Ausbau", e.change(uid, s, use, "", "ig3"+e.sfx, url.Values{"nichts": {"1"}, "w_" + u: {"125"}}), 303)
+	if e.status(t1) != "waiting" {
+		t.Errorf("Zustand %s", e.status(t1))
+	}
+	wantBody(t, "leere Stelle nicht anbieten", e.get(uid, "/werkzeuge/wechsel"), nil, []string{"stelle=" + s})
+}
+
+// Mit nur einer Verbindung im Pool darf keine Buchung auf eine zweite warten.
+func TestToolingOnePoolConnection(t *testing.T) {
+	e := newTLEnv(t)
+	u := e.hours(100)
+	pA := e.site("TL-A", e.dA)
+	s, field := e.place(pA, "Band "), e.counter(pA)
+	lager := e.shelf("TL ", e.dA)
+	t1, t2 := e.tool("Band eins ", e.dA, lager), e.tool("Band zwei ", e.dA, lager)
+	uid := e.newFrameUser("tlpool", "tooling.view@"+e.dA, "tooling.change@"+e.dA, "tooling.edit@"+e.dA, "tooling.sharpen@"+e.dA, "tooling.admin@"+e.dA, "infrastructure.view@"+e.dA)
+	cfg := e.pool.Config()
+	cfg.MaxConns, cfg.MinConns = 1, 0
+	one, err := pgxpool.NewWithConfig(e.ctx, cfg)
+	e.must(err)
+	old := e.h.db
+	defer func() { e.h.db = old; one.Close() }()
+	e.h.db = one
+	post := func(what, path string, f url.Values, code int) {
+		t.Helper()
+		r := e.req("POST", path, uid, f)
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		w := httptest.NewRecorder()
+		e.rt.ServeHTTP(w, r.WithContext(ctx))
+		wantCode(t, what, w, code)
+		if strings.Contains(w.Header().Get("Location"), "fehler=") {
+			t.Errorf("%s: %s", what, w.Header().Get("Location"))
+		}
+	}
+	post("Zähler", "/werkzeuge/stellen/"+s, url.Values{"infrastructure_id": {pA}, "kind_id": {e.kind}, "name": {"Band"}, "src_" + u: {field}}, 303)
+	post("Stammdaten", "/werkzeuge/"+t1+"/edit", url.Values{"name": {"Band eins"}, "kind_id": {e.kind}, "department_id": {e.dA}, "storage_node_id": {lager}, "every_" + u: {"50"}, "every_days": {"30"}}, 303)
+	post("Anlegen", "/werkzeuge", url.Values{"name": {"Neu"}, "kind_id": {e.kind}, "storage_node_id": {lager}, "department_id": {e.dA}, "start_value": {"5"}}, 303)
+	post("Einbau", "/werkzeuge/wechsel", url.Values{"stelle": {s}, "einsatz": {""}, "rein": {t1}, "once": {"p1" + e.sfx}}, 303)
+	use := e.openUse(s)
+	post("Zwischenstand", "/werkzeuge/einsaetze/"+use+"/werte", url.Values{"w_" + u: {"60"}, "stand": {e.stamp(use)}}, 303)
+	e.exec(`UPDATE tooling_places SET responsible_to = $2::uuid WHERE id = $1::uuid`, s, uid)
+	ctx, cancel := context.WithTimeout(e.ctx, 10*time.Second)
+	defer cancel()
+	e.must(e.h.runToolingAlerts(ctx, time.Now()))
+	if m := e.messages(uid); !strings.Contains(m, "Werkzeugwechsel fällig") {
+		t.Errorf("Meldung: %s", m)
+	}
+	post("Wechsel", "/werkzeuge/wechsel", url.Values{"stelle": {s}, "einsatz": {use}, "stand": {e.stamp(use)}, "rein": {t2}, "ziel": {"waiting"}, "warum": {"plan"}, "storage_node_id": {lager}, "w_" + u: {"61"}, "once": {"p2" + e.sfx}}, 303)
+	post("Schärfen", "/werkzeuge/schaerfen", url.Values{"ids": {t1}, "letzter_" + t1: {e.last(t1)}, "storage_node_id": {lager}, "once": {"p3" + e.sfx}}, 303)
+	post("Zurücknehmen", "/werkzeuge/"+t1+"/zurueck", url.Values{"event": {e.last(t1)}, "note": {"Irrtum"}}, 303)
+}
+
+// Ein Ladefehler liefert keine leere Datei mit „200“.
+func TestToolingCSVError(t *testing.T) {
+	e := newTLEnv(t)
+	uid := e.newFrameUser("tlcsv", "tooling.view", "infrastructure.view")
+	e.exec(`ALTER TABLE tooling_kinds RENAME COLUMN sharpenable TO tl_weg`)
+	e.t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `ALTER TABLE tooling_kinds RENAME COLUMN tl_weg TO sharpenable`)
+	})
+	wantCode(t, "Werkzeuge", e.do("GET", "/werkzeuge?export=csv", uid, nil), 500)
+	e.exec(`ALTER TABLE tooling_kinds RENAME COLUMN tl_weg TO sharpenable`)
+	e.exec(`ALTER TABLE tooling_places RENAME COLUMN notes TO tl_weg`)
+	w := e.do("GET", "/werkzeuge/stellen?export=csv", uid, nil)
+	e.exec(`ALTER TABLE tooling_places RENAME COLUMN tl_weg TO notes`)
+	wantCode(t, "Einsatzstellen", w, 500)
+}
+
+// „Letzte Werkzeugwechsel“: Ein neuer Ausbau steht vor einem jüngeren Einbau von gestern.
+func TestToolingChangesOrder(t *testing.T) {
+	e := newTLEnv(t)
+	pA := e.site("TL-A", e.dA)
+	s1, s2 := e.place(pA, "Stelle eins "), e.place(pA, "Stelle zwei ")
+	uid := e.newFrameUser("tlorder", "tooling.view@"+e.dA, "tooling.change@"+e.dA, "infrastructure.view@"+e.dA)
+	wantCode(t, "Einbau eins", e.change(uid, s1, "", e.tool("Alt ", e.dA, ""), "o1"+e.sfx, url.Values{"at": {"2026-01-05T08:00"}}), 303)
+	wantCode(t, "Einbau zwei", e.change(uid, s2, "", e.tool("Jung ", e.dA, ""), "o2"+e.sfx, url.Values{"at": {"2026-02-05T08:00"}}), 303)
+	wantCode(t, "Ausbau zwei", e.change(uid, s2, e.openUse(s2), "", "o3"+e.sfx, url.Values{"nichts": {"1"}, "at": {"2026-02-06T08:00"}}), 303)
+	wantCode(t, "Ausbau eins", e.change(uid, s1, e.openUse(s1), "", "o4"+e.sfx, url.Values{"nichts": {"1"}, "at": {"2026-03-05T08:00"}}), 303)
+	out, err := loadListToolingChanges(e.h, e.req("GET", "/", uid, nil).Context(), uid, WidgetInstance{}, nil)
+	e.must(err)
+	text := fmt.Sprint(out)
+	if a, b := strings.Index(text, "Stelle eins "), strings.Index(text, "Stelle zwei "); a < 0 || b < 0 || a > b {
+		t.Errorf("Reihenfolge: %s", text)
 	}
 }
 
@@ -662,7 +1103,7 @@ func TestToolingDueWidget(t *testing.T) {
 	other := e.newFrameUser("tlwother", "tooling.view@"+e.dB, "infrastructure.view@"+e.dB)
 	none := e.newFrameUser("tlwnone", "infrastructure.view@"+e.dA)
 	wantCode(t, "Einbau", e.change(own, s, "", e.tool("Band eins ", e.dA, ""), "w1"+e.sfx, nil), 303)
-	wantCode(t, "Stand", e.do("POST", "/werkzeuge/einsaetze/"+e.openUse(s)+"/werte", own, url.Values{"w_" + u: {"110"}}), 303)
+	wantCode(t, "Stand", e.note(own, e.openUse(s), u, "110"), 303)
 	list := func(uid string) string {
 		ctx := e.req("GET", "/", uid, nil).Context()
 		out, err := loadListToolingDue(e.h, ctx, uid, WidgetInstance{}, nil)

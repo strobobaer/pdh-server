@@ -21,13 +21,13 @@
 
 {{define "tooling-change-form"}}
 {{$f := .F}}{{$out := .P.UseID}}{{$to := $f.Get "ziel"}}
-<form method="post" action="/werkzeuge/wechsel" class="card" style="display:flex;flex-direction:column;gap:var(--sp-4)" data-band-action data-tl-wizard>
-  <input type="hidden" name="stelle" value="{{.P.ID}}"><input type="hidden" name="einsatz" value="{{.P.UseID}}">
+<form method="post" action="/werkzeuge/wechsel" class="card" style="display:flex;flex-direction:column;gap:var(--sp-4)" data-band-action data-tl-wizard data-tl-start="{{.Step}}">
+  <input type="hidden" name="stelle" value="{{.P.ID}}"><input type="hidden" name="einsatz" value="{{.P.UseID}}"><input type="hidden" name="stand" value="{{.Stamp}}">
   <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="at0" value="{{.Now}}">
   <div><b>{{.P.Infra}} · {{.P.Name}}</b> <a class="rec-sub" href="/werkzeuge/wechsel">{{t "andere Einsatzstelle"}}</a>
     <div>{{if $out}}{{t "Im Einsatz"}}: {{with .P.Item}}{{.}} · {{end}}{{.P.ItemName}} · {{t "seit"}} {{.P.SinceText}}{{if .P.Due.Open}} · {{template "tooling-due" .P.Due}}{{end}}{{else}}{{t "Die Einsatzstelle ist leer."}}{{end}}</div></div>
   <ol class="tl-steps" data-tl-steps hidden></ol>
-  {{if $out}}<section class="tl-step" data-tl-step="{{t "Raus"}}"><h3>{{t "Raus"}}</h3>
+  {{if $out}}<section class="tl-step" data-tl-step="{{t "Raus"}}" data-tl-key="raus"><h3>{{t "Raus"}}</h3>
     <fieldset class="tl-choice"><legend>{{t "Warum?"}}</legend>
       <label><input type="radio" name="warum" value="plan" data-tl-switch="warum"{{if ne ($f.Get "warum") "ausserplan"}} checked{{end}}> {{t "planmäßig"}}</label>
       <label><input type="radio" name="warum" value="ausserplan" data-tl-switch="warum"{{if eq ($f.Get "warum") "ausserplan"}} checked{{end}}> {{t "außerplanmäßig"}}</label></fieldset>
@@ -48,19 +48,21 @@
     {{with .Out}}<div class="tl-btns"><label class="btn btn-small" style="cursor:pointer"><i class="ti ti-camera" aria-hidden="true"></i> {{t "Foto zum Werkzeug"}}<input type="file" accept="image/*" capture="environment" style="display:none" onchange="uploadFiles(this,'tooling','{{.ID}}')" data-max-total-mb="60"></label>
       <div data-attach-ref="tooling:{{.ID}}" style="display:flex;flex-wrap:wrap;gap:var(--sp-2)"></div></div>{{end}}
   </section>
-  {{if .P.Due.Units}}<section class="tl-step" data-tl-step="{{t "Laufleistung"}}"><h3>{{t "Laufleistung"}}</h3>
+  {{end}}
+  <section class="tl-step" data-tl-step="{{t "Wann"}}" data-tl-key="wann"><h3>{{t "Wann"}}</h3>
+    <div class="tl-form"><label class="tl-f"><span>{{t "Zeitpunkt des Wechsels"}}</span><input class="form-input" type="datetime-local" name="at" value="{{$f.Get "at"}}"></label></div>
+  </section>
+  {{if .Units}}<section class="tl-step" data-tl-step="{{t "Laufleistung"}}" data-tl-key="lauf"><h3>{{t "Laufleistung"}}</h3>
     <p class="rec-sub">{{t "Wie viel ist das ausgebaute Werkzeug in diesem Einsatz gelaufen? Leer lassen, wenn du es nicht weißt – es wird nichts geschätzt."}}</p>
-    {{template "tooling-values" (dict "Units" .P.Due.Units "F" $f)}}
-  </section>{{end}}{{end}}
-  <section class="tl-step" data-tl-step="{{t "Rein"}}"><h3>{{t "Rein"}}</h3>
-    {{if .Stock}}<input class="form-input" type="search" data-tl-filter placeholder="{{t "Nummer oder Gravur eingeben"}}" aria-label="{{t "Nummer oder Gravur eingeben"}}" autocomplete="off" hidden>
+    {{template "tooling-values" (dict "Units" .Units "F" $f)}}
+  </section>{{end}}
+  <section class="tl-step" data-tl-step="{{t "Rein"}}" data-tl-key="rein"><h3>{{t "Rein"}}</h3>
+    {{if .OutOnly}}<p style="margin:0">{{.OutOnly}}</p>
+    {{else if .Stock}}<input class="form-input" type="search" data-tl-filter placeholder="{{t "Nummer oder Gravur eingeben"}}" aria-label="{{t "Nummer oder Gravur eingeben"}}" autocomplete="off" hidden>
     <div class="tl-pick" data-tl-list>{{$v := $f.Get "rein"}}{{range .Stock}}<label data-tl-find="{{.Number}} {{.Engraved}} {{.Name}} {{.Model}}"><input type="radio" name="rein" value="{{.ID}}" data-tl-label="{{.Number}} · {{.Name}}"{{if eq .ID $v}} checked{{end}}><span><b>{{.Number}}{{with .Engraved}} ({{.}}){{end}}</b> {{.Name}}<small>{{.Dims}}{{if and .Dims .StoragePath}} · {{end}}{{.StoragePath}}</small>{{if .AtLimit}}<small class="tl-err">{{t "Schärfgrenze erreicht"}}</small>{{end}}</span></label>{{end}}</div>
     {{else}}<p class="rec-sub">{{t "Kein scharfes Werkzeug dieser Art im Lager."}}</p>{{end}}
     {{if $out}}<label class="tl-btns"><input type="checkbox" name="nichts" value="1" data-tl-none{{if eq ($f.Get "nichts") "1"}} checked{{end}}> {{t "Nichts einbauen"}}</label>
     {{else}}<label class="tl-f"><span>{{t "Bemerkung"}}</span><input class="form-input" name="note" value="{{$f.Get "note"}}" maxlength="2000"></label>{{end}}
-  </section>
-  <section class="tl-step" data-tl-step="{{t "Wann"}}"><h3>{{t "Wann"}}</h3>
-    <div class="tl-form"><label class="tl-f"><span>{{t "Zeitpunkt des Wechsels"}}</span><input class="form-input" type="datetime-local" name="at" value="{{$f.Get "at"}}"></label></div>
   </section>
   <section class="tl-step" data-tl-step="{{t "Prüfen"}}" data-tl-check><h3 data-tl-sumhead hidden>{{t "Prüfen"}}</h3>
     <dl class="tl-facts" data-tl-summary hidden></dl>

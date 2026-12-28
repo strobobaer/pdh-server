@@ -13,7 +13,7 @@
     {{if .Waiting}}<div class="lb-scroll"><table class="lb-table tl-row">
       <thead><tr>{{if .CanSharpen}}<th><input type="checkbox" data-tl-all aria-label="{{t "Alle ankreuzen"}}" hidden></th>{{end}}<th>{{t "Werkzeug"}}</th><th>{{t "Art"}}</th><th>{{t "Lagerort"}}</th><th>{{t "Letzter Einsatzort"}}</th><th class="lb-num">{{t "Schärfungen"}}</th>{{if .CanSharpen}}<th>{{t "Maß nachher"}}</th><th>{{t "Kosten (€)"}}</th>{{end}}</tr></thead>
       <tbody>{{range .Waiting}}<tr>
-        {{if $.CanSharpen}}<td><input type="checkbox" name="ids" value="{{.ID}}" data-tl-one aria-label="{{.Number}} · {{.Name}}"{{if index $.Picked .ID}} checked{{end}}></td>{{end}}
+        {{if $.CanSharpen}}<td><input type="checkbox" name="ids" value="{{.ID}}" data-tl-one aria-label="{{.Number}} · {{.Name}}"{{if index $.Picked .ID}} checked{{end}}><input type="hidden" name="letzter_{{.ID}}" value="{{index $.Last .ID}}"></td>{{end}}
         <td class="lb-wrap"><a href="{{.URL}}">{{.Number}} · {{.Name}}</a>{{with .Engraved}} <small class="rec-sub">{{.}}</small>{{end}}</td><td>{{.Kind}}</td><td class="lb-wrap">{{or .StoragePath "–"}}</td><td class="lb-wrap">{{or .LastInfraPath "–"}}</td>
         <td class="lb-num">{{.Sharpenings}}{{with .MaxEff}} / {{.}}{{end}}{{if .AtLimit}} <span class="badge b-red">{{t "Schärfgrenze"}}</span>{{end}}</td>
         {{if $.CanSharpen}}<td><input class="form-input" name="size_{{.ID}}" value="{{$.F.Get (printf "size_%s" .ID)}}" inputmode="decimal" maxlength="12" aria-label="{{t "Maß nachher"}}"></td>

@@ -30,6 +30,7 @@ type toolingPlaceRow struct {
 	Since                                  *time.Time
 	Days                                   int
 	CanChange                              bool
+	Gone                                   bool       // Anlage stillgelegt: nur noch ausbauen
 	Due                                    toolingDue // Laufleistung und Frist des eingebauten Werkzeugs
 }
 
@@ -74,7 +75,7 @@ func (h *Handler) toolingPlaceRows(ctx context.Context, places toolingPlaces, se
 		if !places.sees(p.InfraID) {
 			continue
 		}
-		p.Infra = places.infraName(p.InfraID)
+		p.Infra, p.Gone = places.infraName(p.InfraID), places.gone[p.InfraID]
 		if p.Since != nil {
 			p.Days = max(0, int(time.Since(*p.Since).Hours()/24))
 		}
@@ -98,20 +99,22 @@ func (h *Handler) toolingPlaceRows(ctx context.Context, places toolingPlaces, se
 	return out, nil
 }
 
-// toolingByDue: fällige zuerst, dann nach Ausschöpfung des Intervalls; ohne Intervall am Ende.
+// toolingByDue: fällige zuerst, dann die laut Zähler voraussichtlich fälligen, dann nach Ausschöpfung des Intervalls; ohne Intervall am Ende.
 func toolingByDue(list []toolingPlaceRow) {
 	rank := func(d toolingDue) int {
 		switch {
 		case d.Level == tooling.LevelDue:
 			return 0
-		case d.Level == tooling.LevelSoon:
+		case d.Likely != "":
 			return 1
-		case d.Missing:
+		case d.Level == tooling.LevelSoon:
 			return 2
-		case d.Limits:
+		case d.Missing:
 			return 3
+		case d.Limits:
+			return 4
 		}
-		return 4
+		return 5
 	}
 	sort.SliceStable(list, func(a, b int) bool {
 		x, y := list[a].Due, list[b].Due
@@ -131,7 +134,7 @@ func (h *Handler) toolingFreePlaces(r *http.Request, places toolingPlaces) []too
 	can := h.toolingInfraCheck(r, permToolingChange)
 	var out []toolingPlaceRow
 	for _, p := range list {
-		if can(p.InfraID) {
+		if !p.Gone && can(p.InfraID) {
 			out = append(out, p)
 		}
 	}
@@ -180,7 +183,7 @@ func (h *Handler) toolingPlacesRender(w http.ResponseWriter, r *http.Request, fo
 	}
 	ctx, q := r.Context(), r.URL.Query()
 	d := toolingPlacesData{BaseData: h.baseData(r, "tooling-places", "Einsatzstellen", tr(lang, "Werkzeuge")), Infra: q.Get("anlage"), Kind: q.Get("art"),
-		State: q.Get("zustand"), By: q.Get("nach"), F: form, ShowNew: form != nil || q.Get("neu") == "1", CanEdit: h.hasPerm(r, permToolingEdit), Msg: q.Get("msg"), Err: msg}
+		State: q.Get("zustand"), By: q.Get("nach"), F: form, ShowNew: form != nil || q.Get("neu") == "1", CanEdit: h.toolingMay(r, permToolingEdit), Msg: q.Get("msg"), Err: msg}
 	all, places, err := h.toolingAll(r)
 	var list []toolingPlaceRow
 	if err == nil {
@@ -189,6 +192,10 @@ func (h *Handler) toolingPlacesRender(w http.ResponseWriter, r *http.Request, fo
 	if err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("einsatzstellen laden")
 		d.Err = tr(lang, "Die Einsatzstellen konnten gerade nicht geladen werden.")
+		if q.Get("export") == "csv" {
+			http.Error(w, d.Err, http.StatusInternalServerError)
+			return
+		}
 	}
 	var under map[string]bool
 	if places.sees(d.Infra) {
@@ -212,7 +219,7 @@ func (h *Handler) toolingPlacesRender(w http.ResponseWriter, r *http.Request, fo
 		l := func(s string) string { return tr(lang, s) }
 		rows := make([][]string, 0, len(d.Rows))
 		for _, p := range d.Rows {
-			rows = append(rows, []string{p.Infra, p.Name, p.Kind, p.Item, p.ItemName, p.SinceText(), p.Due.Text(), l(p.Due.Label()), p.Responsible()})
+			rows = append(rows, []string{p.Infra, p.Name, p.Kind, p.Item, p.ItemName, p.SinceText(), p.Due.Text(), p.Due.Summary(lang), p.Responsible()})
 		}
 		writeListCSV(w, "einsatzstellen_"+listToday().Format("2006-01-02")+".csv",
 			[]string{l("Anlage"), l("Einsatzstelle"), l("Art"), l("Nummer"), l("Werkzeug"), l("Eingebaut seit"), l("Laufleistung"), l("Fälligkeit"), l("Zuständig")}, rows)
@@ -293,6 +300,12 @@ func (h *Handler) ToolingPlaceCreateWeb(w http.ResponseWriter, r *http.Request) 
 		err = errors.New("An dieser Anlage darfst du keine Einsatzstellen pflegen.")
 	}
 	if err == nil {
+		var active bool
+		if err = h.db.QueryRow(r.Context(), `SELECT active FROM infrastructure WHERE id = $1::uuid`, in.Infra).Scan(&active); err == nil && !active {
+			err = errors.New("Diese Anlage ist stillgelegt.")
+		}
+	}
+	if err == nil {
 		_, err = h.db.Exec(r.Context(), `INSERT INTO tooling_places (infrastructure_id, name, kind_id, responsible_to, responsible_group_id, notes, sort, created_by, updated_by)
 			VALUES ($1::uuid, $2, $3::uuid, NULLIF($4, '')::uuid, NULLIF($5, '')::uuid, $6, $7, $8::uuid, $8::uuid)`,
 			in.Infra, in.Name, in.Kind, in.Resp, in.Group, in.Notes, in.Sort, getUser(r).ID)
@@ -317,7 +330,6 @@ type toolingPlaceData struct {
 	Users              []UserOption
 	Groups             []partnerOption
 	Sources            []toolingSource // Zähler der Anlage je Einheit
-	Meters             []partnerOption
 	CanEdit            bool
 	Msg, Err           string
 }
@@ -370,7 +382,7 @@ func (h *Handler) toolingPlaceRender(w http.ResponseWriter, r *http.Request, for
 	if d.CanEdit {
 		d.Kinds = h.simpleOptions(ctx, `SELECT id::text, name FROM tooling_kinds WHERE active OR id = $1::uuid ORDER BY sort, lower(name)`, p.KindID)
 		d.Users, d.Groups = h.userOptions(ctx), h.plannerGroupOptions(ctx)
-		if d.Sources, d.Meters, err = h.toolingSources(ctx, id, p.KindID, p.InfraID); err != nil {
+		if d.Sources, err = toolingSources(ctx, h.db, id, p.KindID, p.InfraID, lang); err != nil {
 			componentLog("werkzeuge").Error().Err(err).Msg("zähler der anlage laden")
 		}
 		for i, s := range d.Sources { // nach einem Fehler: die Eingabe stehen lassen
@@ -384,7 +396,7 @@ func (h *Handler) toolingPlaceRender(w http.ResponseWriter, r *http.Request, for
 	change := areaGate(b.Lang, ribbonItem{Key: "tl-swap", Label: tr(lang, "Wechseln"), Icon: "ti-replace", Href: toolingChangeURL + "?stelle=" + id, Primary: true},
 		areaAct(b.Lang, d.P.CanChange, label(permToolingChange)))
 	band, _ := h.toolingBand(r, b)
-	attachAreaBand(b, "tooling", tplDetail, areaStd{New: areaNew(b, h.hasPerm(r, permToolingEdit), "Neue Einsatzstelle", "", toolingPlacesURL+"?neu=1#neu",
+	attachAreaBand(b, "tooling", tplDetail, areaStd{New: areaNew(b, h.toolingMay(r, permToolingEdit), "Neue Einsatzstelle", "", toolingPlacesURL+"?neu=1#neu",
 		stdNoRight(b, permToolingEdit))}, ribbonGroup{Label: tr(lang, "Einsatzstelle"), Items: []ribbonItem{change}}, band)
 	h.toolingRenderStatus(w, status, "tooling_place", d)
 }
@@ -422,6 +434,7 @@ func (h *Handler) ToolingPlaceSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	infra, err := h.toolingPlaceInfra(ctx, id)
+	basis := toolingBasis{places: []string{id}, infras: []string{infra, strings.TrimSpace(r.PostForm.Get("infrastructure_id"))}}
 	if err == nil && (infra == "" || !h.toolingAtInfra(r, permToolingEdit, infra)) {
 		http.Error(w, tr(lang, "Keine Berechtigung."), http.StatusForbidden)
 		return
@@ -430,11 +443,14 @@ func (h *Handler) ToolingPlaceSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		in, err = toolingPlaceForm(r.PostForm)
 	}
-	if err == nil && in.Infra != infra && !h.toolingAtInfra(r, permToolingEdit, in.Infra) {
-		err = errors.New("An dieser Anlage darfst du keine Einsatzstellen pflegen.")
-	}
 	if err == nil {
-		err = h.toolingTx(ctx, nil, func(tx pgx.Tx) error {
+		allowed := func() error {
+			if !h.toolingAtInfra(r, permToolingEdit, infra) || (in.Infra != infra && !h.toolingAtInfra(r, permToolingEdit, in.Infra)) {
+				return errors.New("An dieser Anlage darfst du keine Einsatzstellen pflegen.")
+			}
+			return nil
+		}
+		err = h.toolingBook(ctx, nil, basis, allowed, func(tx pgx.Tx) error {
 			var oldInfra, oldKind string
 			var used, open bool
 			// gleiche Sperre wie der Wechsel (tooling.Change)
@@ -463,7 +479,7 @@ func (h *Handler) ToolingPlaceSaveWeb(w http.ResponseWriter, r *http.Request) {
 				_, err := tx.Exec(ctx, toolingDropSources, id)
 				return err
 			}
-			return h.toolingSaveSources(ctx, tx, id, in.Kind, in.Infra, r.PostForm)
+			return toolingSaveSources(ctx, tx, id, in.Kind, in.Infra, r.PostForm)
 		})
 	}
 	if err != nil {
@@ -476,14 +492,14 @@ func (h *Handler) ToolingPlaceSaveWeb(w http.ResponseWriter, r *http.Request) {
 // ── Reiter „Werkzeuge“ an der Anlage ──
 
 type toolingInfraData struct {
-	Lang, InfraID string
-	Places              []toolingPlaceRow
-	Uses                []toolingUseRow // beendete
-	Planned, Unplanned  int
-	More                bool
-	CanEdit, CanChange  bool
-	Err                 string
-	MultiInfra bool
+	Lang, InfraID      string
+	Places             []toolingPlaceRow
+	Uses               []toolingUseRow // beendete
+	Planned, Unplanned int
+	More               bool
+	CanEdit, CanChange bool
+	Err                string
+	MultiInfra         bool
 }
 
 const toolingInfraUses = 50
