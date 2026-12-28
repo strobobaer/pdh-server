@@ -1,9 +1,9 @@
 package main
 
 import (
-	"github.com/jackc/pgx/v5/pgxpool"
 	"context"
 	"fmt"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"html/template"
 	"net/http"
 	"os"
@@ -359,8 +359,8 @@ func main() {
 	invHandler.MovementTexts = webHandler.InventoryMovementTexts                          // Bewegungen: Vorgänge in Referenz und Notiz nur mit Sicht (0.82.106)
 	invHandler.StocktakeBooked = webHandler.StocktakeBooked                               // Inventur gebucht: Kanban-Karten der Teile abgleichen (0.82.103)
 	invHandler.StocktakeClosed = webHandler.StocktakeClosed                               // Inventur gebucht oder abgebrochen: Protokoll (Nachweis B6)
-	faultHandler.Downtime = webHandler.FaultResolveDowntimeHook() // Stillstandszeit beim Beheben über /api/v1/faults/{id}/resolve (0.82.323, resolve_downtime.go)
-	faultHandler.PendingPartAllowed = webHandler.MaterialAllowed("fault")                // Material am Vorgang reservieren und entfernen: Person, Sicht, Zustand, Lagerort (0.82.106, record_material.go)
+	faultHandler.Downtime = webHandler.FaultResolveDowntimeHook()                         // Stillstandszeit beim Beheben über /api/v1/faults/{id}/resolve (0.82.323, resolve_downtime.go)
+	faultHandler.PendingPartAllowed = webHandler.MaterialAllowed("fault")                 // Material am Vorgang reservieren und entfernen: Person, Sicht, Zustand, Lagerort (0.82.106, record_material.go)
 	ticketHandler.PendingPartAllowed = webHandler.MaterialAllowed("ticket")
 	taskHandler.PendingPartAllowed = webHandler.MaterialAllowed("task")
 	maintHandler.PendingPartAllowed = webHandler.MaterialAllowed("maintenance")
@@ -387,7 +387,7 @@ func main() {
 	webHandler.LoadMaintLock(context.Background())
 	webHandler.StartDataKeyWatcher(context.Background()) // Format der gespeicherten Geheimnisse (v2 nur nach Schalter), auch am Spiegel
 	webHandler.StartCache(context.Background())          // Zwischenspeicher Valkey (optional; aus = alles wie bisher), auch am Spiegel
-	if !mirrorOn { // Spiegel: keine Hintergrunddienste, die schreiben oder nach außen wirken
+	if !mirrorOn {                                       // Spiegel: keine Hintergrunddienste, die schreiben oder nach außen wirken
 		// Kennwörter der Verbindungen einmalig verschlüsseln (vor den Diensten, die sie lesen)
 		if n, err := webHandler.EncryptConnectionSecrets(context.Background()); err != nil {
 			log.Error().Err(err).Msg("verbindungen: kennwörter konnten nicht verschlüsselt werden")
@@ -401,9 +401,9 @@ func main() {
 		webHandler.StartEnabledExportSchedules(context.Background())
 		webHandler.StartPurchaseReportSchedule(context.Background())
 		webHandler.StartBackupSystem(context.Background())
-		webHandler.StartCloudflaredWatch(context.Background()) // cloudflared: Warnung „Tunnel gestört“, Lauf im Protokoll
+		webHandler.StartCloudflaredWatch(context.Background())   // cloudflared: Warnung „Tunnel gestört“, Lauf im Protokoll
 		webHandler.StartServiceUpdateWatch(context.Background()) // Zusatzdienste: Warnung „gestört“, Schild „Update verfügbar“, Lauf im Protokoll
-		webHandler.StartSSHWatch(context.Background()) // SSH-Zugang über Cloudflare: Frist, Warnung, Aufräumen
+		webHandler.StartSSHWatch(context.Background())           // SSH-Zugang über Cloudflare: Frist, Warnung, Aufräumen
 		webHandler.StartChangeNotifier(context.Background())
 		webHandler.StartSync(context.Background())                            // Abgleich mit Fremdsystemen (optional): ohne scharfes Profil geschieht nichts
 		maintSvc.StartScheduler(context.Background(), webHandler.MaintLocked) // je Wartungsplan genau ein offener Auftrag (stuendlich)
@@ -411,14 +411,14 @@ func main() {
 		webHandler.StartMailIn(context.Background())
 		webHandler.StartLegalUpdates(context.Background())
 		webHandler.StartObligationReminders(context.Background())
-		webHandler.StartGaugeTasks(context.Background()) // Kalibrier-Aufgaben der Messmittel (gauges_job.go)
-		webHandler.StartDirectoryWatch(context.Background()) // Lebenszeichen von domainctl: Warnung, Ticket, Ende (nur gekoppelt)
-		webHandler.StartBMExpiry(context.Background())   // nicht abgeholte Reservierungen der Ausgabestellen verfallen lassen (bm_kiosk.go)
-		webHandler.StartBMAutoOrders(context.Background()) // Mindestbestände der Terminal-Lager: Bestellungen anlegen (bm_orders.go)
+		webHandler.StartGaugeTasks(context.Background())                                 // Kalibrier-Aufgaben der Messmittel (gauges_job.go)
+		webHandler.StartDirectoryWatch(context.Background())                             // Lebenszeichen von domainctl: Warnung, Ticket, Ende (nur gekoppelt)
+		webHandler.StartBMExpiry(context.Background())                                   // nicht abgeholte Reservierungen der Ausgabestellen verfallen lassen (bm_kiosk.go)
+		webHandler.StartBMAutoOrders(context.Background())                               // Mindestbestände der Terminal-Lager: Bestellungen anlegen (bm_orders.go)
 		webHandler.StartNextcloudAdminSync(context.Background())                         // Dienstkonto pdhNCadmin: PDH-Passwort hat Vorrang
 		webHandler.StartMailBridge(context.Background())                                 // lokales SMTP-Relais: Nextcloud versendet über den Mailweg des PDH
-		webHandler.StartSSOWatch(context.Background()) // Ausfall des SSO-Anbieters beobachten (sso_only.go)
-	webHandler.StartNextcloudSync(context.Background())                              // Benutzer, Rollen, Gruppen, Laufwerke: PDH → Nextcloud
+		webHandler.StartSSOWatch(context.Background())                                   // Ausfall des SSO-Anbieters beobachten (sso_only.go)
+		webHandler.StartNextcloudSync(context.Background())                              // Benutzer, Rollen, Gruppen, Laufwerke: PDH → Nextcloud
 		webHandler.StartMessenger(context.Background())                                  // Messenger (Telegram): Abruf und Versand der Kurzhinweise (messenger.go)
 		webHandler.StartPushNotifier(context.Background())                               // Push aufs Handy bei neuen Störungen/Tickets
 		faultSvc.StartPendingTicketWatcher(context.Background(), webHandler.MaintLocked) // Ticket aus Störung erst nach Zuweisung
@@ -445,9 +445,9 @@ func main() {
 		webHandler.StartDriveMonitor(context.Background())
 		// Terminal: „Macht jemand weiter?“ ohne Antwort nach 5 min wie „Nein“ (Zeit 1, 7a)
 		webHandler.StartZeitAskExpiry(context.Background())
-		webHandler.StartWaitReminders(context.Background()) // Hinweis „Wiedervorlage fällig“ (wait_job.go)
+		webHandler.StartWaitReminders(context.Background())      // Hinweis „Wiedervorlage fällig“ (wait_job.go)
 		webHandler.StartProductionCalendar(context.Background()) // Produktionszeiten für Grafana (production_calendar.go)
-		webHandler.StartMeasureSources(context.Background()) // Messwerte aus Import-Zuordnungen (measure_sources.go)
+		webHandler.StartMeasureSources(context.Background())     // Messwerte aus Import-Zuordnungen (measure_sources.go)
 		// Gesamtinventur: Erinnerung an den nächsten Termin (stocktake_campaign.go)
 		webHandler.StartCampaignReminders(context.Background())
 		webHandler.StartEnabledImportPolls(context.Background())
@@ -642,6 +642,8 @@ func main() {
 	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/work/{type}/{id}/comments", webHandler.AppWorkCommentAPI)
 	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/work/{type}/{id}/steps/{stepID}", webHandler.AppWorkStepAPI)
 	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/work/{type}/{id}/finish", webHandler.AppWorkFinishAPI)
+	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/work/{type}/{id}/join", webHandler.AppWorkJoinAPI)
+	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/work/{type}/{id}/leave", webHandler.AppWorkLeaveAPI)
 
 	// Public shop-floor dashboard; its write actions authenticate each operator by RFID.
 	r.Mount("/global", webHandler.GlobalDashboardRoutes())

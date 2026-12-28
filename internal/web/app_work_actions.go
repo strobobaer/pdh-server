@@ -26,6 +26,8 @@ import (
 //	/api/app/v1/work/{type}/{id}/comments          {"text"}                          Kommentar (nur Ticket)
 //	/api/app/v1/work/{type}/{id}/steps/{stepID}    {"value","done"}                  Checklistenpunkt (nur Wartung)
 //	/api/app/v1/work/{type}/{id}/finish            {"text","no_parts","root_cause"}  abschließen
+//	/api/app/v1/work/{type}/{id}/join              sich selbst zusätzlich zuständig machen
+//	/api/app/v1/work/{type}/{id}/leave             sich selbst aus den Zuständigen nehmen
 //
 // Jeder Weg prüft sein can-Flag aus appWorkCan (Benutzer ∩ Gerät, wie das Web) und
 // schreibt über dieselben Dienste wie das Web. Antwort ist immer die aktuelle
@@ -120,6 +122,10 @@ func (h *Handler) appWorkWrite(w http.ResponseWriter, r *http.Request, only, op 
 		appUnavailable(w, err, kind, id, "vorgang prüfen")
 		return
 	}
+	if op == appOpLeave && !p.See() && appIsReplay(r) { // beim ersten Mal ausgetragen, seither nicht mehr sichtbar
+		appWorkLeft(w, kind, id)
+		return
+	}
 	if appWorkDenied(w, p) {
 		return
 	}
@@ -140,7 +146,7 @@ func (h *Handler) appWorkWrite(w http.ResponseWriter, r *http.Request, only, op 
 	if base != nil && h.appWorkMerge(w, r, op, kind, id, p, base, body) {
 		return
 	}
-	if op == appOpFinish && p.Closed {
+	if p.Closed && (op == appOpFinish || op == appOpJoin || op == appOpLeave) {
 		appJSONErr(w, http.StatusConflict, "app_conflict", "Der Vorgang ist bereits abgeschlossen.")
 		return
 	}
@@ -164,6 +170,10 @@ func (h *Handler) appWorkWrite(w http.ResponseWriter, r *http.Request, only, op 
 	appKeepOnce(r) // geschrieben: ein erneuter Versuch ist ab jetzt ein Replay
 	if p, err = h.appWorkCan(r, kind, id); err != nil {
 		appUnavailable(w, err, kind, id, "vorgang prüfen")
+		return
+	}
+	if op == appOpLeave && !p.See() {
+		appWorkLeft(w, kind, id)
 		return
 	}
 	if appWorkDenied(w, p) {
@@ -224,21 +234,8 @@ func appDecode(body []byte, v any) error {
 func (h *Handler) AppWorkStartAPI(w http.ResponseWriter, r *http.Request) {
 	h.appWorkWrite(w, r, "", appOpStart, func(p appWorkPerms) bool { return p.Start },
 		func(ctx context.Context, k completionKind, id, uid string, _ []byte) error {
-			q := fmt.Sprintf(`UPDATE %s SET assigned_to = $1::uuid, updated_at = NOW() WHERE id = $2::uuid AND %s`, k.Table, unassignedSQL(false))
-			if k.Type == "task" {
-				q = `INSERT INTO task_assignees (task_id, user_id) SELECT id, $1::uuid FROM tasks WHERE id = $2::uuid AND ` + unassignedSQL(true)
-			}
-			tag, err := h.db.Exec(ctx, q, uid, id)
-			if err != nil {
+			if _, err := h.assignFree(ctx, historyRef(k.Type), k.Table, id, uid, uid, false); err != nil { // samt Verlauf
 				return err
-			}
-			if tag.RowsAffected() > 0 {
-				if k.Type == "task" { // task_assignees ändert die Aufgabe selbst nicht
-					if _, err := h.db.Exec(ctx, `UPDATE tasks SET updated_at = NOW() WHERE id = $1::uuid`, id); err != nil {
-						return err
-					}
-				}
-				h.addHistory(ctx, historyRef(k.Type), id, "people", "assigned_to", "", uid, "In der App übernommen", uid)
 			}
 			// Historie „work“ nur, wenn der Vorgang dadurch begonnen wurde (nicht bei jedem Tippen)
 			if changed, err := h.completionInProgress(ctx, k, id); err != nil || !changed {
@@ -247,6 +244,32 @@ func (h *Handler) AppWorkStartAPI(w http.ResponseWriter, r *http.Request) {
 			h.addHistory(ctx, historyRef(k.Type), id, "work", "", "", "", "Arbeit in der App begonnen", uid)
 			return nil
 		})
+}
+
+// AppWorkJoinAPI: POST …/join – die Person nimmt sich zusätzlich als zuständig dazu; alle bisherigen
+// bleiben, die Hauptperson auch. Recht wie im Web (Bearbeiten oder beteiligt). Schon zuständig: nichts.
+func (h *Handler) AppWorkJoinAPI(w http.ResponseWriter, r *http.Request) { h.appWorkJoin(w, r, true) }
+
+// AppWorkLeaveAPI: POST …/leave – die Person nimmt sich heraus; war sie hauptzuständig, rückt die
+// nächste nach. Sieht sie den Vorgang danach nicht mehr, antwortet appWorkLeft.
+func (h *Handler) AppWorkLeaveAPI(w http.ResponseWriter, r *http.Request) {
+	h.appWorkJoin(w, r, false)
+}
+
+func (h *Handler) appWorkJoin(w http.ResponseWriter, r *http.Request, join bool) {
+	op := appOpLeave
+	if join {
+		op = appOpJoin
+	}
+	h.appWorkWrite(w, r, "", op, func(p appWorkPerms) bool { return p.Start },
+		func(ctx context.Context, k completionKind, id, uid string, _ []byte) error {
+			return h.joinRecord(ctx, historyRef(k.Type), k.Table, id, uid, uid, join)
+		})
+}
+
+// appWorkLeft: ausgetragen, aber ohne Sicht auf den Vorgang – die App nimmt ihn aus ihrer Liste.
+func appWorkLeft(w http.ResponseWriter, kind, id string) {
+	terminalJSON(w, http.StatusOK, map[string]any{"type": kind, "id": id, "left": true})
 }
 
 // AppWorkActionAPI: POST …/actions {"text"} – Maßnahme über den Dienst des Moduls.
