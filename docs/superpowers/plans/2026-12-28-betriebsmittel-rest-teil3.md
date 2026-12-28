@@ -15,11 +15,13 @@
 - Bleibt von selbst richtig nach Rollentausch: Stand, Dateien, Zeilen und Zustellvermerk stehen in der Datenbank; jeder Lauf nimmt
   zuerst die Zeilensperre des Zustands (auf einer nur lesbaren Datenbank scheitert er, bevor etwas hinausgeht).
 - **Zeitstempel** 23:59 Ortszeit des Tages: eindeutig dieser Tag, „Ende des Tages“. 00:00 würde bei Efficio schon zum Folgetag zählen.
-- **Erste Datei** in der Nacht nach dem Einrichten (Zeit, die Kennungen zu prüfen); „Jetzt exportieren“ liefert gleich den Vortag.
+- **Erste Dateien** in der Nacht nach dem Einrichten (Zeit, die Kennungen zu prüfen), sofort mit „Jetzt exportieren“ – das ganze
+  Fenster von 31 Tagen, soweit es Werte gibt.
 - **Kennungen** gelten je Gerät und Größe überall (`equipment_export_keys`), werden beim ersten Lauf vergeben und hängen dann nicht mehr
   am Namen. Eindeutig untereinander, gegen Messstellen-IDs und gegen Kennungen in noch aufbewahrten Dateien. In alten Dateien
   bleibt die damalige Kennung.
-- Fällt ein Gerät aus dem Export (Typ, Abteilung, gelöscht), bleiben seine Zeilen in alten Dateien stehen.
+- Fällt ein Gerät aus dem Export (Typ, Abteilung, stillgelegt), bleiben seine Zeilen in alten Dateien stehen und folgen Berichtigungen
+  (die Zeile merkt sich ihr Feld, `field_id`); bei einem gelöschten Gerät bleiben sie unverändert.
 - **Abteilung:** Einstellung „Nur Abteilung“ (samt Unterabteilungen). „Alle“ nur, wer Export, Betriebsmittel und Anlagen überall
   darf; sonst nur eine Abteilung in der eigenen Reichweite. Dieselbe Prüfung für Seite, Herunterladen, Lauf, Test, Schlüssel,
   An/Aus, Löschen und Widget. Anlagen im Bau sind nicht dabei.
@@ -32,3 +34,12 @@
 3. Verbindung „Fuhrpark-CSV“: Einrichten, Abteilungsgrenze, Seite „Dateien & Protokoll“ samt Kennungen, Takt.
 4. Widget „Energie-Exporte“ (Efficio und Fuhrpark).
 5. Handbuch, Änderungsprotokoll, Version, Übersetzungen, AGENTS.md, Prüfläufe.
+
+## Nachgezogen nach der Prüfung (28.12.2026)
+
+- **Andere Abteilung am Export:** Dateien, Zeilen und Stand werden in derselben Transaktion verworfen, der Export beginnt neu.
+- **Ein Stand für Prüfung und Nutzung:** Rechte gelten an der geladenen Einrichtung; wer ändert, sperrt sie, und der Exporter prüft sie
+  vor dem Schreiben und vor jeder Zustellung (`ExportConfig.Check`). Sperrreihenfolge: Verbindung → Zustand → Kennungen.
+- **Gleiches Ziel und gleicher Dateiname** bei zwei Fuhrpark-Exporten wird beim Speichern abgelehnt.
+- **Format** steht an der Datei (`csv_format`); ein anderes Format erzeugt das Fenster neu.
+- **Takt** der Neurechnung 15 Minuten (`dailyEvery`), auch bei nicht erreichbarem Ziel; von Hand sofort.

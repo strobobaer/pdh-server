@@ -75,7 +75,7 @@
       <td class="ef-right"><a class="btn btn-small" href="/export/connections/{{$.ID}}/efficio/files/{{.ID}}" download><i class="ti ti-download" aria-hidden="true"></i> Herunterladen</a></td>
     </tr>{{end}}</tbody>
   </table></div>
-  {{else}}<div class="rec-sub">{{if .Fleet}}{{t "Noch keine Datei. Die erste entsteht in der Nacht nach dem Einrichten, sofort mit „Jetzt exportieren“ (Vortag)."}}{{else}}Noch keine Datei. Sie entsteht, sobald ein Lauf Messwerte findet – ohne Werte wird keine Datei angelegt.{{end}}</div>{{end}}
+  {{else}}<div class="rec-sub">{{if .Fleet}}{{t "Noch keine Datei. Die ersten entstehen in der Nacht nach dem Einrichten, sofort mit „Jetzt exportieren“."}}{{else}}Noch keine Datei. Sie entsteht, sobald ein Lauf Messwerte findet – ohne Werte wird keine Datei angelegt.{{end}}</div>{{end}}
 </div>
 
 {{if and .Fleet (not .ConfigErr)}}

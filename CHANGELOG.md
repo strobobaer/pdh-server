@@ -15,13 +15,19 @@ im Kapitel „Versionen & Updates“ an.
 ### Neu
 
 - Export „Fuhrpark-CSV (Energiedaten)“: je Tag eine Datei für das Energiemanagement mit Betriebsstunden, Kilometerstand und Tankmenge der Fahrzeuge und Anhänger – zum Abholen, auf ein Netzlaufwerk oder per FTP/SFTP.
-- Fuhrpark-Export: Wird ein Wert nachgetragen oder ungültig gesetzt, entstehen alle betroffenen Dateien der letzten 31 Tage neu und werden erneut zugestellt.
+- Fuhrpark-Export: Der erste Lauf liefert gleich die letzten 31 Tage, soweit es Werte gibt.
+- Fuhrpark-Export: Wird ein Wert nachgetragen oder ungültig gesetzt oder das Dateiformat geändert, entstehen alle betroffenen Dateien der letzten 31 Tage innerhalb von etwa 15 Minuten neu und werden erneut zugestellt.
 - Fuhrpark-Export: Je Gerät und Messgröße gibt es eine eindeutige, änderbare Kennung, die beim Umbenennen des Geräts gleich bleibt.
 - Widget „Energie-Exporte“: Zustand der Efficio- und Fuhrpark-Exporte mit letztem Lauf, wartenden Dateien und Fehlern.
+
+### Behoben
+
+- Efficio-Export: „Prüfen“ meldet nicht mehr fälschlich „Noch keine Felder“ und „kein Zeitplan“.
 
 ### Sicherheit
 
 - Fuhrpark-Export: Einrichten, bedienen und herunterladen geht mit den vorhandenen Export-Rechten nur in Abteilungen, in denen die Person auch Betriebsmittel und Anlagen sehen darf.
+- Fuhrpark-Export: Wird die Abteilung geändert, entfernt das PDH die bisherigen Dateien und beginnt neu – so bleiben keine Zeilen fremder Abteilungen stehen.
 
 ## [0.82.468] – 2026-12-28
 

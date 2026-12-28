@@ -39,3 +39,24 @@ func TestFleetInRegistries(t *testing.T) {
 		t.Errorf("Werkzeuge: %+v", tools)
 	}
 }
+
+func TestFleetTargetKey(t *testing.T) {
+	ftp := energie.FTPTarget{Host: "Server", User: "pdh", Folder: "/ein/"}
+	for name, c := range map[string]struct {
+		a, b energie.Target
+		same bool
+	}{
+		"FTP und SFTP":              {ftp, energie.SFTPTarget{Host: "server", User: "x", Folder: "/ein"}, true},
+		"anderer Ordner":            {ftp, energie.FTPTarget{Host: "server", User: "pdh", Folder: "/zwei"}, false},
+		"ohne Ordner, ein Benutzer": {energie.FTPTarget{Host: "s", User: "a"}, energie.FTPTarget{Host: "s", User: "a", Folder: "."}, true},
+		"ohne Ordner, zwei":         {energie.FTPTarget{Host: "s", User: "a"}, energie.FTPTarget{Host: "s", User: "b"}, false},
+		"Laufwerk":                  {energie.DirTarget{Dir: "/mnt/a/x"}, energie.DirTarget{Dir: "/mnt/a/./x/"}, true},
+	} {
+		if got := fleetTargetKey(c.a) == fleetTargetKey(c.b); got != c.same {
+			t.Errorf("%s: gleich = %v (%q, %q)", name, got, fleetTargetKey(c.a), fleetTargetKey(c.b))
+		}
+	}
+	if k := fleetTargetKey(energie.PickupTarget{}); k != "" {
+		t.Errorf("Abholen: %q", k)
+	}
+}

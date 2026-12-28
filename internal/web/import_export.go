@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/scheduler"
 	"pdh/internal/modules/calc"
@@ -407,19 +409,23 @@ func (h *Handler) createConnection(w http.ResponseWriter, r *http.Request, direc
 		http.Redirect(w, r, base+"?notice="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
 	}
-	err = h.validateEfficio(r.Context(), kind, config)
-	if err == nil {
-		err = h.fleetSaveError(r, "", kind, config)
-	}
-	if err != nil {
+	if err := h.validateEfficio(r.Context(), kind, config); err != nil {
 		http.Redirect(w, r, base+"?notice="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
 	}
 	u := getUser(r)
 	var id string
-	err = h.db.QueryRow(r.Context(), `
+	if direction == "export" && kind == fleetKind {
+		id, _, err = h.fleetSave(r, "", name, config, configJSON, nil)
+	} else {
+		err = h.db.QueryRow(r.Context(), `
 		INSERT INTO import_export_connections (direction, kind, name, config, created_by)
 		VALUES ($1, $2, $3, $4, $5) RETURNING id::text`, direction, kind, name, configJSON, u.ID).Scan(&id)
+	}
+	if fleetUserErr(err) {
+		http.Redirect(w, r, base+"?notice="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		return
+	}
 	if err != nil {
 		http.Error(w, "Verbindung konnte nicht angelegt werden", http.StatusInternalServerError)
 		return
@@ -491,11 +497,7 @@ func (h *Handler) editConnection(w http.ResponseWriter, r *http.Request, directi
 		}
 		return
 	}
-	err := h.validateEfficio(r.Context(), kind, config)
-	if err == nil {
-		err = h.fleetSaveError(r, id, kind, config)
-	}
-	if err != nil {
+	if err := h.validateEfficio(r.Context(), kind, config); err != nil {
 		if r.FormValue("return_to") == "detail" {
 			http.Redirect(w, r, connectionBackPath(direction, id, "overview", "", err.Error()), http.StatusSeeOther)
 		} else {
@@ -524,9 +526,25 @@ func (h *Handler) editConnection(w http.ResponseWriter, r *http.Request, directi
 		http.Error(w, "Konfiguration ungültig", http.StatusInternalServerError)
 		return
 	}
-	_, err = h.db.Exec(r.Context(), `
+	demoted := "" // Zusatz zur Meldung nach dem Speichern
+	if direction == "export" && kind == fleetKind {
+		var reset bool
+		if _, reset, err = h.fleetSave(r, id, name, config, configJSON, storedBytes); reset {
+			demoted = fleetResetNotice
+		}
+	} else {
+		_, err = h.db.Exec(r.Context(), `
 		UPDATE import_export_connections SET name=$1, config=$2, updated_at=NOW()
 		WHERE id=$3 AND direction=$4`, name, configJSON, id, direction)
+	}
+	if fleetUserErr(err) {
+		if r.FormValue("return_to") == "detail" {
+			http.Redirect(w, r, connectionBackPath(direction, id, "overview", "", err.Error()), http.StatusSeeOther)
+		} else {
+			http.Redirect(w, r, base+"?notice="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		}
+		return
+	}
 	if err != nil {
 		http.Error(w, "Verbindung konnte nicht gespeichert werden", http.StatusInternalServerError)
 		return
@@ -552,7 +570,6 @@ func (h *Handler) editConnection(w http.ResponseWriter, r *http.Request, directi
 		h.mqttSetupAfterSave(r, id, stored, plain) // einrichten bzw. Tunnel auf neuen Port
 	}
 	// Abgleich: geänderter Weg (direkt ↔ VPN) verlangt einen neuen Test der Profile
-	demoted := ""
 	if n := h.syncDemoteOnRouteChange(r.Context(), id, stored, config); n > 0 {
 		demoted = " – Weg geändert: " + strconv.Itoa(n) + " Abgleich-Profil(e) stehen wieder auf „getestet“ und müssen neu getestet und scharf geschaltet werden"
 	}
@@ -571,7 +588,7 @@ func (h *Handler) deleteConnection(w http.ResponseWriter, r *http.Request, direc
 	}
 	id := chi.URLParam(r, "id")
 	if direction == "export" && !h.fleetConnAllowed(r, "export.write", id) {
-		http.Error(w, fleetDenied, http.StatusForbidden)
+		http.Error(w, errFleetDenied.Error(), http.StatusForbidden)
 		return
 	}
 	if direction == "import" {
@@ -593,8 +610,14 @@ func (h *Handler) deleteConnection(w http.ResponseWriter, r *http.Request, direc
 	var brokerHost string // Name des Brokers: seine nginx-Seite geht mit weg
 	_ = h.db.QueryRow(r.Context(),
 		`SELECT COALESCE(config->>'int_public_host','') FROM import_export_connections WHERE id=$1 AND direction=$2`, id, direction).Scan(&brokerHost)
-	if _, err := h.db.Exec(r.Context(),
-		`DELETE FROM import_export_connections WHERE id=$1 AND direction=$2 AND kind <> 'calc'`, id, direction); err != nil {
+	if err := h.fleetLocked(r, direction, id, func(tx pgx.Tx) error {
+		_, err := tx.Exec(r.Context(), `DELETE FROM import_export_connections WHERE id=$1 AND direction=$2 AND kind <> 'calc'`, id, direction)
+		return err
+	}); err != nil {
+		if errors.Is(err, errFleetDenied) {
+			http.Error(w, err.Error(), http.StatusForbidden)
+			return
+		}
 		if (strings.Contains(err.Error(), "23503") || strings.Contains(err.Error(), "23001")) && strings.Contains(err.Error(), "esppdh_devices") {
 			// ESPPDH-Geräte hängen am Broker dieser Verbindung (ON DELETE RESTRICT)
 			http.Redirect(w, r, base+"?notice="+url.QueryEscape("Die Verbindung wird noch von ESPPDH-Geräten genutzt – erst die Geräte löschen oder einer anderen Verbindung zuordnen (Import → ESPPDH)."), http.StatusSeeOther)
@@ -618,7 +641,7 @@ func (h *Handler) toggleConnection(w http.ResponseWriter, r *http.Request, direc
 	}
 	id := chi.URLParam(r, "id")
 	if direction == "export" && !h.fleetConnAllowed(r, "export.write", id) {
-		http.Error(w, fleetDenied, http.StatusForbidden)
+		http.Error(w, errFleetDenied.Error(), http.StatusForbidden)
 		return
 	}
 	if h.isCalcConnection(r.Context(), id) {
@@ -628,10 +651,16 @@ func (h *Handler) toggleConnection(w http.ResponseWriter, r *http.Request, direc
 	var kind string
 	var enabled bool
 	var configBytes []byte
-	if err := h.db.QueryRow(r.Context(), `
+	if err := h.fleetLocked(r, direction, id, func(tx pgx.Tx) error {
+		return tx.QueryRow(r.Context(), `
 		UPDATE import_export_connections SET enabled = NOT enabled, updated_at=NOW()
 		WHERE id=$1 AND direction=$2 AND kind <> 'calc' RETURNING kind, enabled, config`, id, direction).
-		Scan(&kind, &enabled, &configBytes); err != nil {
+			Scan(&kind, &enabled, &configBytes)
+	}); err != nil {
+		if errors.Is(err, errFleetDenied) {
+			http.Error(w, err.Error(), http.StatusForbidden)
+			return
+		}
 		http.Error(w, "Verbindung konnte nicht geändert werden", http.StatusInternalServerError)
 		return
 	}

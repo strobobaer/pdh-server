@@ -398,8 +398,9 @@ func (h *Handler) efficioExporter() *energie.Exporter {
 }
 
 // efficioRun führt einen Lauf von Hand aus (Seite „Dateien & Protokoll“ und
-// „Jetzt exportieren“ der Export-Seite).
-func (h *Handler) efficioRun(ctx context.Context, id string) (energie.RunResult, error) {
+// „Jetzt exportieren“ der Export-Seite). allow (nil = Zeitplan) prüft die Rechte an der geladenen Verbindung;
+// ändert sie sich danach, bricht der Lauf ab (fleetCheck).
+func (h *Handler) efficioRun(ctx context.Context, id string, allow connAllow) (energie.RunResult, error) {
 	if h.energyStore() == nil {
 		return energie.RunResult{}, errors.New("keine Datenbank")
 	}
@@ -407,11 +408,21 @@ func (h *Handler) efficioRun(ctx context.Context, id string) (energie.RunResult,
 	if err != nil {
 		return energie.RunResult{}, err
 	}
+	if allow != nil && !allow(kind, cfg) {
+		return energie.RunResult{}, errFleetDenied
+	}
 	ec, err := h.fileExportConfig(ctx, id, kind, cfg)
 	if err != nil {
 		return energie.RunResult{}, err
 	}
 	return h.efficioExporter().Run(ctx, ec)
+}
+
+// connAllow: Darf die Person diese geladene Verbindung benutzen?
+type connAllow func(kind string, cfg map[string]string) bool
+
+func (h *Handler) fleetAllow(r *http.Request, perm string) connAllow {
+	return func(kind string, cfg map[string]string) bool { return h.fleetCfgAllowed(r, perm, kind, cfg) }
 }
 
 func efficioSummary(kind string, res energie.RunResult) string {
@@ -489,6 +500,10 @@ func (h *Handler) EfficioPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, status := h.efficioPageData(r, chi.URLParam(r, "id"))
+	if status == http.StatusForbidden {
+		http.Redirect(w, r, "/", http.StatusFound)
+		return
+	}
 	if status != 0 {
 		http.Error(w, "Verbindung nicht gefunden", status)
 		return
@@ -509,6 +524,9 @@ func (h *Handler) efficioPageData(r *http.Request, id string) (EfficioPageData, 
 	}
 	if err != nil || h.db == nil {
 		return EfficioPageData{}, http.StatusNotFound
+	}
+	if !h.fleetCfgAllowed(r, "export.read", kind, cfg) {
+		return EfficioPageData{}, http.StatusForbidden
 	}
 	q := r.URL.Query()
 	d := EfficioPageData{
@@ -712,11 +730,13 @@ func (h *Handler) EfficioRunWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
 	defer cancel()
-	res, err := h.efficioRun(ctx, id)
+	res, err := h.efficioRun(ctx, id, h.fleetAllow(r, "export.write"))
 	back := "/export/connections/" + id + "/efficio?"
 	switch {
 	case errors.Is(err, errNotEfficio):
 		http.NotFound(w, r)
+	case errors.Is(err, errFleetDenied):
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
 	case err != nil:
 		componentLog("energiedaten").Warn().Str("verbindung", id).Err(err).Msg("efficio: lauf von hand")
 		http.Redirect(w, r, back+"err="+url.QueryEscape("Der Lauf ist fehlgeschlagen: "+err.Error()), http.StatusSeeOther)
@@ -744,6 +764,10 @@ func (h *Handler) EfficioTestWeb(w http.ResponseWriter, r *http.Request) {
 	_, kind, _, cfg, err := h.efficioRow(ctx, id)
 	if errors.Is(err, errNotEfficio) {
 		http.NotFound(w, r)
+		return
+	}
+	if !h.fleetCfgAllowed(r, "export.write", kind, cfg) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
 	back := "/export/connections/" + id + "/efficio?"
@@ -802,9 +826,13 @@ func (h *Handler) EfficioKeyWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	_, _, _, cfg, err := h.efficioRow(ctx, id)
+	_, kind, _, cfg, err := h.efficioRow(ctx, id)
 	if errors.Is(err, errNotEfficio) {
 		http.NotFound(w, r)
+		return
+	}
+	if !h.fleetCfgAllowed(r, "export.write", kind, cfg) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
 	back := "/export/connections/" + id + "/efficio?"
@@ -844,42 +872,24 @@ func (h *Handler) efficioSaveKey(ctx context.Context, id, priv string) error {
 	if err != nil {
 		return err
 	}
-	var raw []byte
-	if err := h.db.QueryRow(ctx, `SELECT config FROM import_export_connections WHERE id = $1::uuid AND direction = 'export' AND kind = ANY($2::text[])`, id, []string{efficioKind, fleetKind}).Scan(&raw); err != nil {
-		return err
+	return h.efficioSetConfig(ctx, id, "sftp_key", "sftp_key_enc", enc)
+}
+
+// efficioSetConfig ersetzt in einem Schritt das Feld drop durch key = value; alles andere bleibt, wie es gerade
+// gespeichert ist – auch eine eben geänderte Abteilung.
+func (h *Handler) efficioSetConfig(ctx context.Context, id, drop, key, value string) error {
+	tag, err := h.db.Exec(ctx, `UPDATE import_export_connections SET config = (config - $2::text) || jsonb_build_object($3::text, $4::text), updated_at = NOW()
+		WHERE id = $1::uuid AND direction = 'export' AND kind = ANY($5::text[])`, id, drop, key, value, []string{efficioKind, fleetKind})
+	if err == nil && tag.RowsAffected() == 0 {
+		return errNotEfficio
 	}
-	cfg := map[string]string{}
-	if err := json.Unmarshal(raw, &cfg); err != nil {
-		return err
-	}
-	delete(cfg, "sftp_key")
-	cfg["sftp_key_enc"] = enc
-	b, err := json.Marshal(cfg)
-	if err != nil {
-		return err
-	}
-	_, err = h.db.Exec(ctx, `UPDATE import_export_connections SET config = $2, updated_at = NOW() WHERE id = $1::uuid`, id, b)
 	return err
 }
 
 // efficioSaveHostKey trägt den bestätigten Fingerabdruck in die Konfiguration ein
 // (alle anderen Felder, auch das verschlüsselte Kennwort, bleiben unberührt).
 func (h *Handler) efficioSaveHostKey(ctx context.Context, id, fp string) error {
-	var raw []byte
-	if err := h.db.QueryRow(ctx, `SELECT config FROM import_export_connections WHERE id = $1::uuid AND direction = 'export' AND kind = ANY($2::text[])`, id, []string{efficioKind, fleetKind}).Scan(&raw); err != nil {
-		return err
-	}
-	cfg := map[string]string{}
-	if err := json.Unmarshal(raw, &cfg); err != nil {
-		return err
-	}
-	cfg["sftp_host_key"] = fp
-	b, err := json.Marshal(cfg)
-	if err != nil {
-		return err
-	}
-	_, err = h.db.Exec(ctx, `UPDATE import_export_connections SET config = $2, updated_at = NOW() WHERE id = $1::uuid`, id, b)
-	return err
+	return h.efficioSetConfig(ctx, id, "sftp_host_key", "sftp_host_key", fp)
 }
 
 // EfficioDownload: GET /export/connections/{id}/efficio/files/{fileId} – eine erzeugte Datei herunterladen.
@@ -893,13 +903,19 @@ func (h *Handler) EfficioDownload(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	var name string
+	// Datei und Einrichtung in einer Abfrage: Die Abteilung wird an genau dem Stand geprüft, aus dem die Datei kommt.
+	var name, kind string
 	var content []byte
 	var cfgRaw []byte
-	if err := h.db.QueryRow(r.Context(), `SELECT f.name, f.content, c.config
+	if err := h.db.QueryRow(r.Context(), `SELECT f.name, f.content, c.kind, c.config
 		FROM energy_export_files f JOIN import_export_connections c ON c.id = f.connection_id
-		WHERE f.id = $2::uuid AND f.connection_id = $1::uuid AND c.kind = ANY($3::text[])`, id, fid, []string{efficioKind, fleetKind}).Scan(&name, &content, &cfgRaw); err != nil {
+		WHERE f.id = $2::uuid AND f.connection_id = $1::uuid AND c.kind = ANY($3::text[])`, id, fid, []string{efficioKind, fleetKind}).Scan(&name, &content, &kind, &cfgRaw); err != nil {
 		http.NotFound(w, r)
+		return
+	}
+	cfg, _ := h.connConfigOf(cfgRaw)
+	if !h.fleetCfgAllowed(r, "export.read", kind, cfg) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
 	// Der erste Download zählt als „verschickt“: eine spätere Neurechnung
@@ -910,8 +926,7 @@ func (h *Handler) EfficioDownload(w http.ResponseWriter, r *http.Request) {
 		log.Debug().Err(err).Msg("efficio: download nicht vermerkt")
 	}
 	charset := "utf-8"
-	var cfg map[string]string
-	if json.Unmarshal(cfgRaw, &cfg) == nil && strings.TrimSpace(cfg["encoding"]) == "windows-1252" {
+	if strings.TrimSpace(cfg["encoding"]) == "windows-1252" {
 		charset = "windows-1252"
 	}
 	w.Header().Set("Content-Type", "text/csv; charset="+charset)

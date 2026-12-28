@@ -5,14 +5,18 @@
 package web
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"pdh/internal/core/scheduler"
+	"pdh/internal/modules/energie"
 )
 
 type fleetEnv struct{ *ecEnv }
@@ -23,7 +27,13 @@ func newFleetEnv(t *testing.T) *fleetEnv {
 	if e.h.exportCron == nil {
 		e.h.exportCron = scheduler.NewCronManager()
 	}
+	e.t.Cleanup(e.tidy)
 	return e
+}
+
+// tidy räumt die Verbindungen dieses Tests auf, samt Dateien und Protokoll (Fremdschlüssel).
+func (e *fleetEnv) tidy() {
+	_, _ = e.pool.Exec(context.Background(), `DELETE FROM import_export_connections WHERE direction = 'export' AND name LIKE '%' || $1`, e.sfx)
 }
 
 // fleetPerson: Rechte für den Export; dept "" = überall.
@@ -32,10 +42,12 @@ func (e *fleetEnv) fleetPerson(name, dept string) string {
 	if dept != "" {
 		at = "@" + dept
 	}
-	return e.newFrameUser(name, "export.read"+at, "export.write"+at, "equipment.view"+at, "infrastructure.view"+at, ecArea, "bereich.daten")
+	uid := e.newFrameUser(name, "export.read"+at, "export.write"+at, "equipment.view"+at, "infrastructure.view"+at, ecArea, "bereich.daten")
+	e.t.Cleanup(e.tidy) // vor der Person: sonst hängt sie noch an ihren Verbindungen
+	return uid
 }
 
-// conn: Verbindung mit eindeutigem Namen; sie bleibt in der Testdatenbank stehen.
+// conn: Verbindung mit eindeutigem Namen.
 func (e *fleetEnv) conn(name, dept string, enabled bool) string {
 	e.t.Helper()
 	return e.id(`INSERT INTO import_export_connections (direction, kind, name, enabled, config)
@@ -136,6 +148,21 @@ func TestFleetExportSetupDeptLimit(t *testing.T) {
 			t.Errorf("%s: %d", tail, w.Code)
 		}
 	}
+	// Verbindungsseite, Prüfen und Copilot: dieselbe Grenze
+	for _, c := range []struct {
+		uid, id      string
+		page, checks int
+	}{{onlyA, wide, http.StatusFound, http.StatusForbidden}, {onlyA, own, http.StatusOK, http.StatusSeeOther}, {all, wide, http.StatusOK, http.StatusSeeOther}} {
+		if w := e.serve("/export/connections/{id}", e.h.ExportConnectionPage, e.req("GET", "/export/connections/"+c.id, c.uid, nil)); w.Code != c.page {
+			t.Errorf("Verbindungsseite: %d, erwartet %d", w.Code, c.page)
+		}
+		if w := e.post(c.uid, "/export/connections/"+c.id+"/checks", "/export/connections/{id}/checks", e.h.ExportConnectionChecksWeb, nil); w.Code != c.checks {
+			t.Errorf("Prüfen: %d, erwartet %d", w.Code, c.checks)
+		}
+		if _, err := e.h.buildCopilotConn(e.ctx, e.req("GET", "/", c.uid, nil), "export", c.id); (err == nil) != (c.page == http.StatusOK) {
+			t.Errorf("Copilot: %v", err)
+		}
+	}
 	if n := e.count(`SELECT count(*) FROM import_export_connections WHERE id = $1::uuid AND enabled`, wide); n != 1 {
 		t.Error("fremder Export verändert")
 	}
@@ -154,7 +181,7 @@ func TestFleetExportSetupDeptLimit(t *testing.T) {
 
 func TestFleetExportFileAndKeys(t *testing.T) {
 	e := newFleetEnv(t)
-	onlyA := e.fleetPerson("fka", e.dA)
+	onlyA, onlyB := e.fleetPerson("fka", e.dA), e.fleetPerson("fkb", e.dB)
 	free, freeName := e.asset("FX-Frei ", "vehicle", "", "")
 	bau, bauName := e.asset("FX-Bau ", "trailer", e.hall, "")
 	press, pressName := e.asset("FX-Presse ", "pressure_device", e.hall, "")
@@ -171,6 +198,10 @@ func TestFleetExportFileAndKeys(t *testing.T) {
 	})
 
 	own := e.conn("FX-Datei ", e.dA, true)
+	ownB := e.conn("FX-Datei-B ", e.dB, true)
+	if w := e.post(onlyB, "/export/connections/"+ownB+"/efficio/run-web", "/export/connections/{id}/efficio/run-web", e.h.EfficioRunWeb, nil); w.Code != http.StatusSeeOther {
+		t.Fatalf("Gegenprobe: B darf seinen eigenen Export nicht bedienen: %d", w.Code)
+	}
 	base := "/export/connections/" + own + "/efficio"
 	run := func() string {
 		t.Helper()
@@ -226,12 +257,12 @@ func TestFleetExportFileAndKeys(t *testing.T) {
 	if w := load(onlyA); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), key) {
 		t.Errorf("Herunterladen: %d", w.Code)
 	}
-	if w := load(e.fleetPerson("fkb", e.dB)); w.Code != http.StatusForbidden {
+	if w := load(onlyB); w.Code != http.StatusForbidden {
 		t.Errorf("Herunterladen fremd: %d", w.Code)
 	}
 
 	// ohne Abteilung: alle Fahrzeuge und Anhänger, keine Anlage im Bau, kein Druckgerät
-	ms, err := e.h.fleetMeters(e.ctx, "")
+	ms, err := e.h.fleetMeters(e.ctx, e.pool, "")
 	e.must(err)
 	seen := map[string]bool{}
 	for _, m := range ms {
@@ -273,7 +304,7 @@ func TestFleetExportWidget(t *testing.T) {
 	e.warm()
 	wide, own := e.conn("FW-Alle ", "", true), e.conn("FW-A ", e.dA, true)
 	off, gone := e.conn("FW-Aus ", "", false), e.conn("FW-Weg ", "99999999-9999-4999-8999-999999999999", true)
-	e.exec(`INSERT INTO energy_export_runs (connection_id, started_at, result, message) VALUES ($1::uuid, now(), 'error', 'x')`, own)
+	e.exec(`INSERT INTO energy_export_runs (connection_id, started_at, result, message) VALUES ($1::uuid, now() - interval '14 minutes', 'error', 'x')`, own) // der nächste Lauf kommt nach 15
 	items := func(list []listItem) map[string]string {
 		out := map[string]string{}
 		for _, it := range list {
@@ -295,5 +326,138 @@ func TestFleetExportWidget(t *testing.T) {
 	}
 	if got := items(e.widget(none, "list_file_exports").([]listItem)); len(got) != 0 {
 		t.Errorf("ohne Recht: %v", got)
+	}
+}
+
+// Andere Abteilung: Die bisherigen Dateien enthalten fremde Geräte und sind weg, der Export beginnt neu.
+func TestFleetExportDeptChange(t *testing.T) {
+	e := newFleetEnv(t)
+	all := e.fleetPerson("fdall", "")
+	e.warm()
+	old := time.Now().AddDate(0, 0, -3)
+	e.reading(e.car, e.km, 1000, old)
+	e.reading(e.other, e.km, 2000, old)
+	id := e.conn("FD ", "", true)
+	base := "/export/connections/" + id
+	run := func() string {
+		t.Helper()
+		w := e.post(all, base+"/efficio/run-web", "/export/connections/{id}/efficio/run-web", e.h.EfficioRunWeb, nil)
+		if w.Code != http.StatusSeeOther || strings.Contains(w.Header().Get("Location"), "err=") {
+			t.Fatalf("Lauf: %d %s", w.Code, w.Header().Get("Location"))
+		}
+		return e.lines(id)
+	}
+	edit := func(dept string) string {
+		t.Helper()
+		w := e.post(all, base+"/edit-web", "/export/connections/{id}/edit-web", e.h.ExportConnectionEditWeb, fleetForm("FD "+e.sfx, dept))
+		u, _ := url.Parse(w.Header().Get("Location"))
+		return u.Query().Get("notice")
+	}
+	left := func() int {
+		return e.count(`SELECT (SELECT count(*) FROM energy_export_files WHERE connection_id = $1::uuid)
+			+ (SELECT count(*) FROM energy_export_state WHERE connection_id = $1::uuid)`, id)
+	}
+	if got := run(); !strings.Contains(got, ";1000") || !strings.Contains(got, ";2000") {
+		t.Fatalf("alle: %q", got)
+	}
+	e.exec(`UPDATE energy_export_runs SET message = '[FREMD-KM] ausgelassen' WHERE connection_id = $1::uuid`, id)
+	if msg := edit(""); left() == 0 || strings.Contains(msg, "Abteilung") {
+		t.Errorf("gleiche Abteilung: Dateien weg, %q", msg)
+	}
+	if msg := edit(e.dA); left() != 0 || !strings.Contains(msg, "Abteilung") {
+		t.Errorf("auf A: %d übrig, %q", left(), msg)
+	}
+	if n := e.count(`SELECT count(*) FROM energy_export_runs WHERE connection_id = $1::uuid AND message LIKE '%FREMD%'`, id); n != 0 {
+		t.Error("Protokoll nennt noch Kennungen fremder Geräte")
+	}
+	if got := run(); !strings.Contains(got, ";1000") || strings.Contains(got, ";2000") {
+		t.Errorf("nach dem Wechsel auf A: %q", got)
+	}
+	edit(e.dB)
+	if got := run(); strings.Contains(got, ";1000") || !strings.Contains(got, ";2000") {
+		t.Errorf("nach dem Wechsel auf B: %q", got)
+	}
+
+	// Ein Lauf, der noch mit der alten Einrichtung geladen ist, schreibt nichts mehr.
+	_, kind, _, cfg, err := e.h.efficioRow(e.ctx, id)
+	e.must(err)
+	ec, err := e.h.fileExportConfig(e.ctx, id, kind, cfg)
+	e.must(err)
+	edit(e.dA)
+	if _, err := e.h.efficioExporter().Run(e.ctx, ec); !errors.Is(err, energie.ErrConfigChanged) || left() != 0 {
+		t.Errorf("Lauf mit alter Abteilung: %v, %d übrig", err, left())
+	}
+}
+
+// Zwei Fuhrpark-Exporte dürfen sich am selben Ziel nicht überschreiben.
+func TestFleetExportSameTarget(t *testing.T) {
+	e := newFleetEnv(t)
+	all := e.fleetPerson("fsall", "")
+	e.warm()
+	n := 0
+	create := func(kv ...string) string {
+		t.Helper()
+		n++
+		f := fleetForm("FS"+strconv.Itoa(n)+" "+e.sfx, "")
+		for k, v := range captureKV(kv...) {
+			f["f_fuhrpark_"+k] = v
+		}
+		before := e.count(`SELECT count(*) FROM import_export_connections WHERE name LIKE 'FS%' || $1`, e.sfx)
+		w := e.post(all, "/export/connections", "/export/connections", e.h.ExportConnectionCreateWeb, f)
+		if e.count(`SELECT count(*) FROM import_export_connections WHERE name LIKE 'FS%' || $1`, e.sfx) > before {
+			return ""
+		}
+		u, _ := url.Parse(w.Header().Get("Location"))
+		return u.Query().Get("notice")
+	}
+	host := "fs" + strings.TrimSpace(e.sfx) + ".example"
+	for _, c := range []struct {
+		name string
+		kv   []string
+		ok   bool
+	}{
+		{"erster", []string{"target", "ftp", "ftp_host", host, "ftp_folder", "/ein"}, true},
+		{"gleiches Ziel", []string{"target", "ftp", "ftp_host", strings.ToUpper(host), "ftp_folder", "/ein/"}, false},
+		{"gleiches Ziel über SFTP", []string{"target", "sftp", "ftp_host", host, "ftp_folder", "/ein", "file_prefix", "FUHRPARK"}, false},
+		{"anderer Name", []string{"target", "ftp", "ftp_host", host, "ftp_folder", "/ein", "file_prefix", "wagen"}, true},
+		{"anderer Ordner", []string{"target", "ftp", "ftp_host", host, "ftp_folder", "/zwei"}, true},
+		{"Abholen", nil, true}, {"Abholen 2", nil, true},
+	} {
+		msg := create(c.kv...)
+		if (msg == "") != c.ok {
+			t.Errorf("%s: %q", c.name, msg)
+		}
+		if !c.ok && (!strings.Contains(msg, "Dateiname beginnt mit") || strings.Contains(msg, "FS1")) {
+			t.Errorf("%s: Meldung %q", c.name, msg)
+		}
+	}
+	id := e.id(`SELECT id::text FROM import_export_connections WHERE name = $1`, "FS1 "+e.sfx)
+	f := fleetForm("FS1 neu "+e.sfx, "")
+	f.Set("f_fuhrpark_target", "ftp")
+	f.Set("f_fuhrpark_ftp_host", host)
+	f.Set("f_fuhrpark_ftp_folder", "/ein")
+	e.post(all, "/export/connections/"+id+"/edit-web", "/export/connections/{id}/edit-web", e.h.ExportConnectionEditWeb, f)
+	if e.count(`SELECT count(*) FROM import_export_connections WHERE name = $1`, "FS1 neu "+e.sfx) != 1 {
+		t.Error("eigene Verbindung nicht mehr speicherbar")
+	}
+	f.Set("f_fuhrpark_file_prefix", "wagen")
+	e.post(all, "/export/connections/"+id+"/edit-web", "/export/connections/{id}/edit-web", e.h.ExportConnectionEditWeb, f)
+	if e.count(`SELECT count(*) FROM import_export_connections WHERE id = $1::uuid AND config->>'file_prefix' = 'wagen'`, id) != 0 {
+		t.Error("beim Bearbeiten auf ein belegtes Ziel umgestellt")
+	}
+}
+
+// „Prüfen“: Exporte mit Dateien haben weder Felder noch einen Zeitplan zum Einstellen.
+func TestFileExportChecksWithoutMappings(t *testing.T) {
+	e := newFleetEnv(t)
+	for _, kind := range []string{fleetKind, efficioKind} {
+		id := e.id(`INSERT INTO import_export_connections (direction, kind, name, enabled, config) VALUES ('export', $1, $2, true, '{}') RETURNING id::text`, kind, "FC "+kind+e.sfx)
+		rep, err := e.h.runConnectionChecks(e.ctx, id, "export")
+		e.must(err)
+		for _, it := range rep.Items {
+			if it.Group == "Zuordnungen" || it.Name == "Zeitplan" {
+				t.Errorf("%s: %+v", kind, it)
+			}
+		}
 	}
 }

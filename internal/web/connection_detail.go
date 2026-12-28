@@ -220,6 +220,10 @@ func (h *Handler) connectionDetailPage(w http.ResponseWriter, r *http.Request, d
 		http.Error(w, "Verbindung nicht gefunden", http.StatusNotFound)
 		return
 	}
+	if direction == "export" && !h.fleetCfgAllowed(r, "export.read", kind, config) { // Abteilungsgrenze wie „Dateien & Protokoll“
+		http.Redirect(w, r, "/", http.StatusFound)
+		return
+	}
 	if direction == "import" && kind == calc.Kind { // eingebaute Verbindung „Berechnete Werte“: eigene Seite
 		h.calcPage(w, r, id)
 		return
@@ -425,6 +429,10 @@ func (h *Handler) ExportConnectionChecksWeb(w http.ResponseWriter, r *http.Reque
 func (h *Handler) connectionChecksWeb(w http.ResponseWriter, r *http.Request, direction string) {
 	id := chi.URLParam(r, "id")
 	if !h.canRunConnection(r, direction) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	if direction == "export" && !h.fleetConnAllowed(r, "export.write", id) && !h.fleetConnAllowed(r, "export.execute", id) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

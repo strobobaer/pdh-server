@@ -421,10 +421,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    (Migration 530, `bm_order.go`, `bm_orders.go`); offen Browserprüfung. Rest als Kurzentwurf `2026-12-27-betriebsmittel-rest-design.md` (ein Bereich, Fristenliste, Erfassen samt Terminal,
    Fuhrpark-CSV auf den Messwerten; bestätigt 27.12.). Teil 1 (Bereich „Betriebsmittel“, Geräte & Fahrzeuge, Prüffristen) mit
    0.82.458 gebaut (Migration 531); offen Browserprüfung. Startseite des Bereichs samt Widgets mit 0.82.461 (`equipment_overview.go`); offen Browserprüfung. Teil 2 (Erfassen,
-   Erfasste Werte, Terminal) mit 0.82.469 gebaut; offen Browserprüfung. Teil 3 (tägliche Datei „Fuhrpark“ für das
+   Erfasste Werte, Terminal) mit 0.82.468 gebaut; offen Browserprüfung. Teil 3 (tägliche Datei „Fuhrpark“ für das
    Energiemanagement) mit 0.82.472 gebaut (Migration 540, `energie/daily.go`, `daily_keys.go`, `export_fuhrpark.go`); offen
-   Browserprüfung und Probe mit echtem Ziel. Dauerregeln: Kennungen nur über `Store.AssignDailyKeys`/`SaveDailyKeys`; neue
-   Wege an Export-Verbindungen prüfen `fleetConnAllowed`.
+   Browserprüfung und Probe mit echtem Ziel. Dauerregeln: Kennungen nur über `assignDailyKeys`/`SaveDailyKeys`; neue
+   Wege an Export-Verbindungen prüfen die geladene Einrichtung mit `fleetCfgAllowed`, Änderungen laufen über `fleetLocked`/`fleetSave`.
 7. **Protokollierung:** Stufe 2 (Wochenbericht, Vorgangsplanung, 0.82.425) und Stufe 3 (Projekt-/Meilensteinprotokoll,
    0.82.450) gebaut, offen Browserabnahme. Stufe 4 (Designer) ist durch den Dokumenten-Designer erledigt – dort gibt es
    Vorlagen für Wartungs- und Zeitprotokoll; Wochenbericht, Planung und Projektprotokoll nutzen die mitgelieferte Vorlage.

@@ -1,17 +1,22 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
+	"path"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/readings"
 	"pdh/internal/modules/energie"
@@ -23,7 +28,9 @@ import (
 //
 // Abteilungsgrenze: Eine Einrichtung gilt für alle Geräte oder für eine Abteilung samt Unterabteilungen
 // (filter_department_id). Einrichten, bedienen und herunterladen darf sie nur, wer Export-Recht, Betriebsmittel
-// und Anlagen in genau diesem Umfang hat.
+// und Anlagen in genau diesem Umfang hat. Geprüft wird immer an dem Stand, mit dem danach gearbeitet wird; wer
+// ändert, sperrt die Verbindung (fleetLocked, fleetSave), und der Exporter hört auf, wenn sich die Einrichtung seit
+// dem Laden geändert hat (fleetCheck). Mit einer anderen Abteilung beginnt der Export neu (fleetReset).
 
 const (
 	fleetKind      = "fuhrpark"
@@ -66,23 +73,46 @@ func (h *Handler) fileExportConfig(ctx context.Context, id, kind string, cfg map
 		return c, err
 	}
 	dept := strings.TrimSpace(cfg[fleetDeptField])
-	if _, err := h.fleetDepts(ctx, dept); err != nil {
+	if _, err := h.fleetDepts(ctx, h.db, dept); err != nil {
 		return c, err
 	}
-	c.Daily = func(ctx context.Context) ([]energie.DailyMeter, error) { return h.fleetMeters(ctx, dept) }
+	c.Check = h.fleetCheck(id, cfg)
+	c.Daily = func(ctx context.Context, q energie.Querier) ([]energie.DailyMeter, error) {
+		return h.fleetMeters(ctx, q, dept)
+	}
 	return c, nil
+}
+
+// fleetCheck sperrt die Verbindung bis zum Ende der Transaktion q gegen Änderungen; energie.ErrConfigChanged, wenn
+// ihre Konfiguration nicht mehr cfg ist oder es sie nicht mehr gibt.
+func (h *Handler) fleetCheck(id string, cfg map[string]string) func(context.Context, energie.Querier) error {
+	seen := maps.Clone(cfg)
+	return func(ctx context.Context, q energie.Querier) error {
+		var raw []byte
+		err := q.QueryRow(ctx, `SELECT config FROM import_export_connections WHERE id = $1::uuid FOR SHARE`, id).Scan(&raw)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return energie.ErrConfigChanged
+		}
+		if err != nil {
+			return err
+		}
+		if now, _ := h.connConfigOf(raw); !maps.Equal(now, seen) {
+			return energie.ErrConfigChanged
+		}
+		return nil
+	}
 }
 
 // fleetDepts: die Abteilung samt Unterabteilungen; leer bei „alle“. Eine gelöschte Abteilung ist ein Fehler –
 // der Export steht dann, statt alle Geräte zu liefern.
-func (h *Handler) fleetDepts(ctx context.Context, dept string) ([]string, error) {
+func (h *Handler) fleetDepts(ctx context.Context, q energie.Querier, dept string) ([]string, error) {
 	if dept == "" {
 		return nil, nil
 	}
 	if h.db == nil {
 		return nil, errors.New("keine Datenbank")
 	}
-	deps, err := h.deptSubtree(ctx, []string{strings.ToLower(dept)})
+	deps, err := deptSubtreeOf(ctx, q, []string{strings.ToLower(dept)})
 	if err != nil {
 		componentLog("energiedaten").Error().Err(err).Msg("fuhrpark-export: abteilung laden")
 		return nil, errors.New("Die Abteilung konnte nicht geladen werden.")
@@ -95,12 +125,12 @@ func (h *Handler) fleetDepts(ctx context.Context, dept string) ([]string, error)
 
 // fleetMeters: aktive Fahrzeuge und Anhänger mit ihren Größen, nach Name; ohne Anlagen im Bau. Mit Abteilung nur
 // deren Geräte (Geräte ohne Abteilung gehören dann nicht dazu).
-func (h *Handler) fleetMeters(ctx context.Context, dept string) ([]energie.DailyMeter, error) {
-	deps, err := h.fleetDepts(ctx, dept)
+func (h *Handler) fleetMeters(ctx context.Context, q energie.Querier, dept string) ([]energie.DailyMeter, error) {
+	deps, err := h.fleetDepts(ctx, q, dept)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := h.db.Query(ctx, `SELECT i.id::text, i.name FROM infrastructure i
+	rows, err := q.Query(ctx, `SELECT i.id::text, i.name FROM infrastructure i
 		WHERE i.active AND i.type::text = ANY($1::text[])
 			AND NOT EXISTS (SELECT 1 FROM infrastructure_construction c WHERE c.infrastructure_id = i.id)
 			AND ($2 = '' OR EXISTS (SELECT 1 FROM infrastructure_department d WHERE d.infrastructure_id = i.id AND d.department_id::text = ANY($3::text[])))
@@ -120,7 +150,7 @@ func (h *Handler) fleetMeters(ctx context.Context, dept string) ([]energie.Daily
 	if err := rows.Err(); err != nil || len(ids) == 0 {
 		return nil, err
 	}
-	cfgs, err := readings.ConfigsOf(ctx, h.db, ids)
+	cfgs, err := readings.ConfigsOf(ctx, q, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -177,6 +207,11 @@ func (h *Handler) fleetDeptAllowed(r *http.Request, perm, dept string) bool {
 	return all || dept != "" && slices.Contains(deps, strings.ToLower(dept))
 }
 
+// fleetCfgAllowed: Abteilungsgrenze einer geladenen Export-Verbindung; andere Arten sind immer frei.
+func (h *Handler) fleetCfgAllowed(r *http.Request, perm, kind string, cfg map[string]string) bool {
+	return kind != fleetKind || h.fleetDeptAllowed(r, perm, strings.TrimSpace(cfg[fleetDeptField]))
+}
+
 // fleetConnAllowed: Abteilungsgrenze einer gespeicherten Export-Verbindung; andere Arten sind immer frei.
 func (h *Handler) fleetConnAllowed(r *http.Request, perm, id string) bool {
 	if h.db == nil || !meterUUIDRe.MatchString(id) {
@@ -191,15 +226,163 @@ func (h *Handler) fleetConnAllowed(r *http.Request, perm, id string) bool {
 	return dept == "" || h.fleetDeptAllowed(r, perm, strings.TrimSpace(dept[1:]))
 }
 
-const fleetDenied = "Dieser Fuhrpark-Export umfasst Geräte außerhalb deiner Abteilungen. Bitte bei „Nur Abteilung“ eine deiner Abteilungen wählen."
+// Meldungen beim Speichern und Bedienen, für die Person gedacht.
+var (
+	errFleetDenied = errors.New("Dieser Fuhrpark-Export umfasst Geräte außerhalb deiner Abteilungen. Bitte bei „Nur Abteilung“ eine deiner Abteilungen wählen.")
+	errFleetTarget = errors.New("An diesem Ziel legt schon ein anderer Fuhrpark-Export Dateien mit demselben Namen ab. Nicht gespeichert – bitte bei „Dateiname beginnt mit“ etwas anderes eintragen.")
+	errFleetStale  = errors.New("Die Verbindung wurde gerade von jemand anderem geändert. Nicht gespeichert – bitte die Seite neu laden.")
+)
 
-// fleetSaveError: Darf die Person diese Einrichtung speichern? id = vorhandene Verbindung ("" beim Anlegen).
-func (h *Handler) fleetSaveError(r *http.Request, id, kind string, config map[string]string) error {
-	if kind != fleetKind {
+func fleetUserErr(err error) bool {
+	return errors.Is(err, errFleetDenied) || errors.Is(err, errFleetTarget) || errors.Is(err, errFleetStale)
+}
+
+const fleetResetNotice = " – Abteilung geändert: Die bisherigen Dateien wurden entfernt, der Export beginnt in der kommenden Nacht neu (sofort mit „Jetzt exportieren“). Schon zugestellte Dateien am Ziel bitte dort löschen."
+
+// fleetLocked führt fn in einer Transaktion aus. Eine Export-Verbindung ist darin gesperrt und die Abteilungsgrenze
+// am gesperrten Stand geprüft (errFleetDenied).
+func (h *Handler) fleetLocked(r *http.Request, direction, id string, fn func(tx pgx.Tx) error) error {
+	ctx := r.Context()
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if direction == "export" {
+		var kind string
+		var raw []byte
+		err := tx.QueryRow(ctx, `SELECT kind, config FROM import_export_connections WHERE id = $1 AND direction = 'export' FOR UPDATE`, id).Scan(&kind, &raw)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if cfg, _ := h.connConfigOf(raw); err == nil && !h.fleetCfgAllowed(r, "export.write", kind, cfg) {
+			return errFleetDenied
+		}
+	}
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// fleetSave legt einen Fuhrpark-Export an (id = "") oder ändert ihn. config: Klartext, sealed: zum Speichern,
+// stored: die beim Laden gelesene Konfiguration. reset: Die Abteilung ist eine andere, der Export beginnt neu.
+func (h *Handler) fleetSave(r *http.Request, id, name string, config map[string]string, sealed, stored []byte) (saved string, reset bool, err error) {
+	if !h.fleetCfgAllowed(r, "export.write", fleetKind, config) {
+		return "", false, errFleetDenied
+	}
+	ctx := r.Context()
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return "", false, err
+	}
+	defer tx.Rollback(ctx)
+	// Nacheinander speichern: sonst nähmen zwei zugleich dasselbe Ziel.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('fleet_export_save'))`); err != nil {
+		return "", false, err
+	}
+	if id != "" {
+		var raw []byte
+		if err := tx.QueryRow(ctx, `SELECT config FROM import_export_connections WHERE id = $1 AND direction = 'export' FOR UPDATE`, id).Scan(&raw); err != nil {
+			return "", false, err
+		}
+		if !bytes.Equal(raw, stored) {
+			return "", false, errFleetStale
+		}
+		old, _ := h.connConfigOf(raw)
+		if !h.fleetCfgAllowed(r, "export.write", fleetKind, old) {
+			return "", false, errFleetDenied
+		}
+		reset = !strings.EqualFold(strings.TrimSpace(old[fleetDeptField]), strings.TrimSpace(config[fleetDeptField]))
+	}
+	if err := h.fleetTargetFree(ctx, tx, id, config); err != nil {
+		return "", false, err
+	}
+	if id == "" {
+		err = tx.QueryRow(ctx, `INSERT INTO import_export_connections (direction, kind, name, config, created_by)
+			VALUES ('export', $1, $2, $3, $4) RETURNING id::text`, fleetKind, name, sealed, getUser(r).ID).Scan(&id)
+	} else {
+		_, err = tx.Exec(ctx, `UPDATE import_export_connections SET name = $2, config = $3, updated_at = NOW() WHERE id = $1`, id, name, sealed)
+	}
+	if err == nil && reset {
+		err = fleetReset(ctx, tx, id)
+	}
+	if err != nil {
+		return "", false, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", false, err
+	}
+	if reset {
+		componentLog("energiedaten").Info().Str("verbindung", id).Str("benutzer", getUser(r).ID).Msg("fuhrpark-export: abteilung geändert, dateien entfernt")
+	}
+	return id, reset, nil
+}
+
+// fleetReset verwirft Dateien, Zeilen und Stand eines Exports: Sie enthalten Geräte der bisherigen Abteilung, auch
+// die Hinweise im Protokoll nennen deren Kennungen. Die Zeilen der Läufe bleiben.
+func fleetReset(ctx context.Context, tx pgx.Tx, id string) error {
+	for _, q := range []string{
+		`DELETE FROM energy_export_files WHERE connection_id = $1::uuid`,
+		`DELETE FROM energy_export_state WHERE connection_id = $1::uuid`,
+		`UPDATE energy_export_runs SET message = '' WHERE connection_id = $1::uuid AND message <> ''`,
+		`INSERT INTO energy_export_runs (connection_id, started_at, finished_at, result, message)
+			VALUES ($1::uuid, now(), now(), 'nothing', 'Abteilung geändert: bisherige Dateien entfernt, der Export beginnt neu.')`,
+	} {
+		if _, err := tx.Exec(ctx, q, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// fleetTargetKey: derselbe Ablageort ergibt denselben Schlüssel; "" beim Abholen im PDH (jeder Export hat seine
+// eigenen Dateien). FTP und SFTP zählen als derselbe Server. Ein Ordner ohne „/“ am Anfang hängt am Benutzer.
+func fleetTargetKey(t energie.Target) string {
+	server := func(host, user, folder string) string {
+		folder = path.Clean(folder) // "" wird "."
+		if !strings.HasPrefix(folder, "/") {
+			folder = user + ":" + folder
+		}
+		return strings.ToLower("ftp|" + host + "|" + folder)
+	}
+	switch x := t.(type) {
+	case energie.DirTarget:
+		return strings.ToLower("dir|" + filepath.Clean(x.Dir))
+	case energie.FTPTarget:
+		return server(x.Host, x.User, x.Folder)
+	case energie.SFTPTarget:
+		return server(x.Host, x.User, x.Folder)
+	}
+	return ""
+}
+
+// fleetTargetFree: errFleetTarget, wenn ein anderer Fuhrpark-Export (auch ein ausgeschalteter) am selben Ziel
+// Dateien mit demselben Namen ablegt – sie würden sich gegenseitig überschreiben.
+func (h *Handler) fleetTargetFree(ctx context.Context, tx pgx.Tx, id string, config map[string]string) error {
+	drive := h.efficioDriveLookup(ctx)
+	mine, err := fleetConfig(id, config, drive)
+	if err != nil {
+		return err
+	}
+	key := fleetTargetKey(mine.Target)
+	if key == "" {
 		return nil
 	}
-	if !h.fleetDeptAllowed(r, "export.write", strings.TrimSpace(config[fleetDeptField])) || id != "" && !h.fleetConnAllowed(r, "export.write", id) {
-		return errors.New(fleetDenied)
+	rows, err := tx.Query(ctx, `SELECT config FROM import_export_connections WHERE direction = 'export' AND kind = $1 AND id::text <> $2`, fleetKind, id)
+	if err != nil {
+		return err
+	}
+	others, err := pgx.CollectRows(rows, pgx.RowTo[[]byte])
+	if err != nil {
+		return err
+	}
+	for _, raw := range others {
+		cfg, _ := h.connConfigOf(raw)
+		o, err := fleetConfig("", cfg, drive)
+		if err == nil && fleetTargetKey(o.Target) == key && strings.EqualFold(o.Prefix, mine.Prefix) {
+			return errFleetTarget
+		}
 	}
 	return nil
 }
@@ -256,7 +439,7 @@ type fleetKeyField struct {
 }
 
 func (h *Handler) fleetKeyRows(ctx context.Context, dept string) ([]fleetKeyRow, error) {
-	ms, err := h.fleetMeters(ctx, dept)
+	ms, err := h.fleetMeters(ctx, h.db, dept)
 	if err != nil {
 		return nil, err
 	}
@@ -297,6 +480,10 @@ func (h *Handler) FleetKeysWeb(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if !h.fleetCfgAllowed(r, "export.write", kind, cfg) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
 	back := func(key, msg string) {
 		http.Redirect(w, r, "/export/connections/"+id+"/efficio?"+key+"="+url.QueryEscape(msg)+"#kennungen", http.StatusSeeOther)
 	}
@@ -310,15 +497,19 @@ func (h *Handler) FleetKeysWeb(w http.ResponseWriter, r *http.Request) {
 			keys[o] = v[0]
 		}
 	}
-	ms, err := h.fleetMeters(ctx, strings.TrimSpace(cfg[fleetDeptField]))
-	n := 0
-	if err == nil {
-		n, err = h.energyStore().SaveDailyKeys(ctx, ms, keys, getUser(r).ID)
-	}
+	dept, check := strings.TrimSpace(cfg[fleetDeptField]), h.fleetCheck(id, cfg)
+	n, err := h.energyStore().SaveDailyKeys(ctx, func(ctx context.Context, q energie.Querier) ([]energie.DailyMeter, error) {
+		if err := check(ctx, q); err != nil {
+			return nil, err
+		}
+		return h.fleetMeters(ctx, q, dept)
+	}, keys, getUser(r).ID)
 	var ke *energie.DailyKeyError
 	switch {
 	case errors.As(err, &ke):
 		back("err", ke.Error())
+	case errors.Is(err, energie.ErrConfigChanged):
+		back("err", errFleetStale.Error())
 	case err != nil:
 		componentLog("energiedaten").Error().Err(err).Msg("fuhrpark-export: kennungen speichern")
 		back("err", "Die Kennungen konnten nicht gespeichert werden.")
@@ -347,7 +538,7 @@ func (h *Handler) fileExportItems(r *http.Request) ([]listItem, error) {
 	ctx := r.Context()
 	rows, err := h.db.Query(ctx, `SELECT c.id::text, c.name, c.kind, c.enabled, c.config,
 			(SELECT max(started_at) FROM energy_export_runs WHERE connection_id = c.id),
-			COALESCE((SELECT x.result = 'error' AND x.started_at > now() - interval '10 minutes'
+			COALESCE((SELECT x.result = 'error' AND x.started_at > now() - CASE WHEN c.kind = 'fuhrpark' THEN interval '20 minutes' ELSE interval '10 minutes' END
 				FROM energy_export_runs x WHERE x.connection_id = c.id ORDER BY x.started_at DESC, x.id DESC LIMIT 1), false),
 			(SELECT count(*) FROM energy_export_files WHERE connection_id = c.id AND version > delivered_version),
 			EXISTS (SELECT 1 FROM energy_export_files WHERE connection_id = c.id AND version > delivered_version AND last_error <> '')

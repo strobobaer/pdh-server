@@ -181,7 +181,8 @@
         <div class="form-group"><label class="form-label" for="f_fuhrpark_filter_department_id">{{t "Nur Abteilung"}} <span style="color:var(--muted);font-weight:400">({{t "mit Unterabteilungen"}})</span></label>
           <select id="f_fuhrpark_filter_department_id" name="f_fuhrpark_filter_department_id" class="form-input">
             <option value="">{{if .FleetAll}}{{t "alle Fahrzeuge und Anhänger"}}{{else}}{{t "– wählen –"}}{{end}}</option>
-            {{range .FleetDepts}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></div>
+            {{range .FleetDepts}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select>
+          <p style="font-size:11px;color:var(--muted);margin:4px 0 0">{{t "Wählst du später eine andere Abteilung, entfernt das PDH die bisherigen Dateien dieses Exports und beginnt neu."}}</p></div>
         <div class="form-group"><label class="form-label" for="f_fuhrpark_retention_days">{{t "Aufbewahrung in Tagen"}} <span style="color:var(--muted);font-weight:400">({{t "mindestens 32"}})</span></label>
           <input id="f_fuhrpark_retention_days" type="number" min="32" max="3650" name="f_fuhrpark_retention_days" class="form-input" value="90"></div>
         <div class="form-group"><label class="form-label" for="f_fuhrpark_file_prefix">{{t "Dateiname beginnt mit"}}</label>
