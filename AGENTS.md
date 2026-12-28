@@ -502,6 +502,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 
 22. **Zwei-Faktor-Anmeldung** (Entwurf `2026-12-28-zwei-faktor-design.md`, „gleich bauen“ 28.12.): TOTP (Microsoft Authenticator),
     mindestens ein Administrator Pflicht, ohne 2FA nur Rechte der Stammabteilung (Schalter ab Werk aus), SSO 24 h. Im Bau.
+    **Danach gleich (bestätigt 28.12.):** Passkeys mit Face ID auf iOS (auch Fingerabdruck, Windows Hello): einrichten nach
+    Anmeldung mit Code, zählt als zweiter Faktor, Abfrage bei fälliger Neuanmeldung.
 
 ### Wartet auf den Anwender
 
