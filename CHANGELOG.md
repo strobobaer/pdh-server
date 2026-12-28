@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.485] – 2026-12-28
+
+### Neu
+- Werkzeuge: Beim Ausbau trägst du die Laufleistung ein, zum Beispiel Betriebsstunden, Stück oder Meter; die Einheiten sind je Art wählbar und lassen sich ergänzen.
+- Hat die Anlage einen Zähler, schlägt das PDH den Wert vor; übernommen wird er nur auf Knopfdruck, geschätzt wird nie.
+- Wechselintervalle nach Laufleistung und nach Tagen gibt es je Art und bei Bedarf je Werkzeug, mit einstellbarer Vorwarnung.
+- Einsatzstellen lassen sich nach Fälligkeit sortieren und filtern, dazu gibt es das Widget „Fällige Werkzeugwechsel“.
+- Die Zuständigen bekommen eine Meldung, wenn ein Wechsel bald fällig oder fällig ist; je Art lässt sich zusätzlich eine Aufgabe einschalten, die sich mit dem Wechsel von selbst erledigt.
+
 ## [0.82.484] – 2026-12-28
 
 ### Neu

@@ -2337,9 +2337,30 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Raus</b>: planmäßig oder außerplanmäßig? Bei außerplanmäßig den Grund wählen, dazu bei Bedarf die Störung. Danach wählst du, wohin das alte Werkzeug kommt: <b>wartet auf Schärfen</b>, <b>ohne Schärfen ins Lager</b> oder <b>ausmustern</b>.</li>
       <li><b>Rein</b>: das neue Werkzeug wählen. Zur Auswahl stehen nur scharfe Werkzeuge der passenden Art. Bleibt der Platz frei, <b>Nichts einbauen</b> ankreuzen.</li>
       <li><b>Wann</b>: Vorgabe ist jetzt. Einen früheren Zeitpunkt kannst du nachtragen, einen künftigen nicht.</li>
+      <li><b>Laufleistung</b>: eintragen, was das alte Werkzeug seit dem Einbau geleistet hat, zum Beispiel die Betriebsstunden. Kennt die Einsatzstelle einen Zähler, steht darunter ein Vorschlag; <b>Übernehmen</b> trägt ihn ein. Weißt du den Wert nicht, lass das Feld leer.</li>
       <li><b>Prüfen</b> und <b>Wechsel speichern</b>.</li>
     </ol>
     Hat inzwischen jemand anderes an derselben Stelle gewechselt, bucht das PDH nichts und zeigt den neuen Stand. So geht kein Wechsel doppelt ein.</div>
+  <div class="hb-howto"><b><i class="ti ti-gauge"></i> So stellst du ein, wann ein Wechsel fällig ist</b>
+    <ol class="hb-steps">
+      <li><b>Arten und Gründe</b> öffnen und die Art aufklappen.</li>
+      <li>Ankreuzen, in welchen Einheiten gezählt wird, zum Beispiel Betriebsstunden oder Stück. Eine davon ist die <b>Haupteinheit</b>. Fehlt eine Einheit, legst du sie weiter unten auf der Seite an.</li>
+      <li>Unter <b>Wechsel nach</b> das Intervall eintragen, dazu bei Bedarf <b>Wechsel nach Tagen</b>. Was zuerst erreicht ist, zählt. Leer heißt: kein Intervall.</li>
+      <li><b>Vorwarnung</b> und <b>Zuständige</b> wählen. Soll zusätzlich eine Aufgabe entstehen, stellst du <b>Bei fälligem Wechsel</b> um.</li>
+    </ol>
+    Ein einzelnes Werkzeug kann in seinen <b>Stammdaten</b> ein eigenes Intervall haben. Dort steht auch, was es vor dem PDH schon geleistet hat.</div>
+  <div class="hb-howto"><b><i class="ti ti-pencil-plus"></i> So trägst du die Laufleistung zwischendurch oder nachträglich ein</b>
+    <ol class="hb-steps">
+      <li>Die Akte des Werkzeugs öffnen, Reiter <b>Einsätze</b>.</li>
+      <li>Beim laufenden Einsatz <b>Zwischenstand eintragen</b>, bei einem beendeten <b>nachtragen</b> wählen, den Wert seit dem Einbau eintragen und speichern.</li>
+    </ol>
+    Das PDH schätzt nichts. Fehlt ein Wert, steht dort „Stand unbekannt“ oder „mindestens“. Schreibe große Zahlen ohne Punkt, also 1500.</div>
+  <div class="hb-howto"><b><i class="ti ti-alarm"></i> So siehst du, welche Wechsel anstehen</b>
+    <ol class="hb-steps">
+      <li><b>Einsatzstellen</b> öffnen und bei <b>Zustand</b> „Wechsel fällig oder bald fällig“ wählen, oder nach Fälligkeit sortieren.</li>
+      <li>Auf der Startseite zeigt das Widget „Fällige Werkzeugwechsel“ dieselbe Liste.</li>
+    </ol>
+    Die Zuständigen der Einsatzstelle bekommen je Einsatz höchstens eine Meldung, wenn der Wechsel bald fällig ist, und eine, wenn er fällig ist. Ist dort niemand eingetragen, geht sie an die Zuständigen der Art. Fehlt der Stand sieben Tage lang, kommt ebenfalls eine Meldung. Eine Aufgabe wird mit dem Wechsel von selbst erledigt.</div>
   <div class="hb-howto"><b><i class="ti ti-diamond"></i> So buchst du „geschärft zurück“</b>
     <ol class="hb-steps">
       <li><b>Geschärft zurück</b> im Menüband öffnen. Die Liste zeigt alles, was auf Schärfen wartet.</li>
@@ -2362,6 +2383,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <ul>
     <li><b>Liste und Baum:</b> Links stehen die Werkzeuge nach Art und Hersteller oder <b>Nach Einsatzort</b>. Ausgemusterte sind ausgeblendet; die Suche findet auch sie. <b>Strg+K</b> findet Nummer, Gravur, Bezeichnung und Seriennummer.</li>
     <li><b>An der Anlage</b> zeigt der Reiter <b>Werkzeuge</b> alle Einsatzstellen samt Unteranlagen, was eingebaut ist und die beendeten Einsätze. Auch Hersteller, Lieferanten und Lagerorte haben diesen Reiter.</li>
+    <li><b>Zähler der Anlage:</b> An der Einsatzstelle kannst du je Einheit einen Zähler wählen, den die Anlage unter „Messwerte“ hat. Er liefert nur einen Vorschlag; gespeichert wird immer, was du einträgst.</li>
     <li><b>Startseite:</b> Es gibt die Widgets „Werkzeuge nach Zustand“, „Werkzeuge: wartet auf Schärfen“, „Letzte Werkzeugwechsel“ und „Außerplanmäßige Werkzeugwechsel“.</li>
     <li><b>Einsatzstellen</b> werden nicht gelöscht, sondern stillgelegt. So bleiben die Einsätze erhalten.</li>
   </ul>

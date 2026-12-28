@@ -541,11 +541,13 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Adressen nur über `passkeyRPFor` (nie aus dem Host-Kopf), jede Prüfung eines zweiten Faktors hinter `factorBrake`,
     Zurücksetzen und Ersatzcode nehmen die Passkeys mit.
 
-23. **Werkzeugarchiv/Sägenarchiv** (Wunsch 28.12., noch ohne Entwurf, **eigener Bereich**): Sägebänder, Sägeblätter, Forstnerbohrer, Fräser, Zerspaner je Hersteller; Einsatzort (Anlagenauswahl), Einsatzbeginn und -ende,
-    Laufzeit, Schärfintervalle, letzter Wechsel mit Datum und Benutzer, außerplanmäßiger Wechsel mit Grund, Ausmusterung mit Grund, Datum, Benutzer;
-    Schärfen intern (mit Zeit, zugewiesen wie Vorgänge) oder extern (Versanddatum, Grund beim externen Ausmustern); Assistent wie bei Vorgängen;
-    Auswertungen zu Laufzeit, Laufleistung, Schärfungen. **Eingereiht** (Anwender 28.12.). Antworten: Laufleistung in allen Einheiten möglich (je Art wählbar), Wert von der Anlage oder von Hand;
-    Zerspaner in mehreren Ausführungen (Kopf, Messer, Satz) zur Auswahl; Einzelstücke mit Nummer **und** Kleinteile als Menge; an fällige Wechsel erinnern **und** auswerten.
+23. **Werkzeugarchiv** (Bereich „Werkzeuge“; Entwurf `2026-12-28-werkzeugarchiv-design.md`, Antworten in Abschnitt 17, bestätigt
+    28.12.): Paket 1 (Akte, Einsatzstellen, Wechsel, Reihenerfassung, „geschärft zurück“, Ausmustern; Migrationen 548, 549) mit
+    0.82.484 und Paket 2 (Laufleistung, Intervalle, Meldungen, Fälligkeitsliste; Migration 550) mit 0.82.485 gebaut
+    (`core/tooling`, `tooling*.go`); offen Browserprüfung am Testverbund. Es fehlen Paket 3–6: Schärfauftrag und Versand, Terminal,
+    Kleinteile als Menge, Zerspaner mit Kopf/Messer/Satz, Auswertungen. Dauerregeln: Einsätze und Zustände nur über
+    `internal/core/tooling` buchen (Sperre Einsatzstelle, dann Werkzeuge nach ID); der Zähler der Anlage ist nur ein Vorschlag,
+    Laufleistung wird nie geschätzt; Einsatzstellen werden stillgelegt, nicht gelöscht.
 
 ### Wartet auf den Anwender
 
