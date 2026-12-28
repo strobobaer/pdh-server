@@ -567,6 +567,12 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Servern, Cloudflare-Zugang bei jedem Rollentausch **immer schließen**, nur der aktive Server, höchstens 24 Stunden. Lageplan am Terminal: Plan oberhalb
     der eigenen Anlage nur nach ausdrücklicher Wahl mit Warnhinweis.
 
+25. **SSH im Verbund** (Entwurf `2026-12-28-ssh-verbund-design.md`): Etappen 1 bis 3 mit 0.82.491 gebaut, keine Migration
+    (`core/sshnode`, `cmd/pdh-ha/ssh_*.go`, `web/ssh_nodes.go`, `ssh_verbund.go`). Offen: Probe am Testverbund samt Cloudflare; erst
+    danach Etappe 4 (Freigabe im Verbund, Schalter `sshClusterOpen`). Dauerregeln: Hintergrundläufe schließen nur, sie öffnen nie;
+    Schlüsselaufträge an den anderen Server nur über `POST /v1/ssh/keys` von pdh-ha (nie über die Datenbank); ein Rollentausch
+    wartet auf Cloudflare höchstens die feste Frist.
+
 ### Wartet auf den Anwender
 
 1. Alte Editoren und `label_templates`: Claude testet (automatisch und im Browser an lokaler Testinstanz) und legt eine

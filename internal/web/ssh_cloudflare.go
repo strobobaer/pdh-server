@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"pdh/internal/ha"
 	"pdh/internal/integrations/cloudflare"
 
 	"github.com/jackc/pgx/v5"
@@ -138,6 +137,9 @@ type sshSaved struct {
 
 	AppID                           string
 	AppMade, IngressAdded, DNSAdded bool
+
+	Node, Term string // Verbund: Server und Amtszeit der Freischaltung
+	Closing    string // Verbund: Schließen wegen Rollentausch steht seit … noch aus
 }
 
 // Open: der Zugang ist (oder war und konnte nicht ganz beendet werden) geöffnet.
@@ -241,6 +243,7 @@ func sshLoadWith(get func(key string) string) sshSaved {
 		MadeOwnApp: get(sshKeyMadeOwnApp), MadeEmails: get(sshKeyMadeEmails),
 		AppID:   get(sshKeyAppID),
 		AppMade: get(sshKeyAppMade) == "1", IngressAdded: get(sshKeyIngress) == "1", DNSAdded: get(sshKeyDNS) == "1",
+		Node: get(sshKeyNode), Term: get(sshKeyTerm), Closing: get(sshKeyClosing),
 	}
 }
 
@@ -272,7 +275,7 @@ func (h *Handler) sshSetAll(ctx context.Context, kv ...string) error {
 func (h *Handler) sshClearState(ctx context.Context) error {
 	return h.sshSetAll(ctx, sshKeyAppID, "", sshKeyAppMade, "", sshKeyIngress, "", sshKeyDNS, "",
 		sshKeyMadeHost, "", sshKeyMadeZone, "", sshKeyMadeAccount, "", sshKeyMadeTunnel, "", sshKeyMadeOwnApp, "", sshKeyMadeEmails, "",
-		sshKeyBy, "", sshKeyAt, "", sshKeyPending, "", sshKeyUntil, "")
+		sshKeyNode, "", sshKeyTerm, "", sshKeyBy, "", sshKeyAt, "", sshKeyPending, "", sshKeyUntil, "")
 }
 
 // sshLog hängt einen Eintrag an den Verlauf (wer, wann, was) und schreibt ihn ins Server-Protokoll.
@@ -456,24 +459,8 @@ func sshCheckLine(lang, team string, terr error, app *cloudflare.AccessApp, rule
 // „einzel“ ist ein Einzelserver. Gibt es node.json, aber keinen lesbaren Stand, gilt er vorsorglich als
 // Verbund; unread nennt dann den Grund. Die Wartungssperre nutzt weiter maintCluster().
 func (h *Handler) sshCluster(ctx context.Context) (cluster bool, unread string) {
-	if !h.maintCluster() {
-		return false, ""
-	}
-	lang := ctxLang(ctx)
-	ctx, cancel := context.WithTimeout(ctx, haTimeout)
-	defer cancel()
-	st, err := h.netHAState(ctx)
-	switch {
-	case errors.Is(err, errNetNoHA):
-		return true, tr(lang, "der Dienst pdh-ha läuft nicht")
-	case err != nil:
-		return true, err.Error()
-	case st.Error != "":
-		return true, st.Error
-	case st.Mode == "":
-		return true, tr(lang, "keine Betriebsart gemeldet")
-	}
-	return st.Mode != string(ha.Single), ""
+	st := h.sshHAState(ctx)
+	return st.Cluster, st.Unread
 }
 
 func sshClusterUnreadText(lang, why string) string {

@@ -38,6 +38,7 @@ import (
 	"pdh/internal/core/recmove"
 	"pdh/internal/core/scheduler"
 	"pdh/internal/core/shifts"
+	"pdh/internal/core/sshnode"
 	"pdh/internal/core/storage"
 	"pdh/internal/core/timecheck"
 	"pdh/internal/core/users"
@@ -570,6 +571,11 @@ type Handler struct {
 	sshKickCh     chan struct{}                                                                 // Anstoß für den Lauf (GET ändert selbst nichts)
 	sshUnread     int                                                                           // Läufe in Folge ohne lesbares Access (nur unter sshMu)
 	sshHAUnread   int                                                                           // Läufe in Folge ohne lesbaren pdh-ha-Stand (nur unter sshMu)
+	sshOrderHook   func(ctx context.Context, req sshOrderReq) (sshnode.OrderView, error) // nur Tests: Auftrag an pdh-ha (ssh_nodes.go)
+	sshOrdersHook  func(ctx context.Context) []sshnode.OrderView                         // nur Tests: Aufträge von pdh-ha
+	sshSoon        atomic.Bool                                                           // Verbund: der nächste Lauf kommt nach einer Minute (ssh_verbund.go)
+	sshGiveUntil   time.Time   // bis dahin nicht freischalten: pdh-ha gibt gerade ab (nur unter sshMu)
+	sshClusterOpen bool        // nur Tests: Freischalten im Verbund erlaubt (Etappe 4, sonst gesperrt)
 	sshRep        map[string]sshReport                                                          // zuletzt gemeldete Fehler (nur unter sshMu)
 	sshGetHook    func(key string) error                                                        // nur Tests: Lesen scheitern lassen
 	sshSetHook    func(key string) error                                                        // nur Tests: Speichern scheitern lassen

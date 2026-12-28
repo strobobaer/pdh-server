@@ -26,6 +26,7 @@ import (
 	"pdh/internal/core/infrastructure"
 	"pdh/internal/core/rbac"
 	"pdh/internal/core/shifts"
+	"pdh/internal/core/sshnode"
 	"pdh/internal/core/storage"
 	"pdh/internal/core/synclink"
 	"pdh/internal/core/users"
@@ -558,6 +559,9 @@ func main() {
 			"valkey": cache.Default().HealthWord(),
 		})
 	})
+
+	// Rollentausch: pdh-ha am selben Server lässt den SSH-Zugang schließen (ssh_verbund.go; eigener Nachweis)
+	r.Post(sshnode.ClosePath, webHandler.SSHCloseHA)
 
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Use(webHandler.APIDepartmentScope)

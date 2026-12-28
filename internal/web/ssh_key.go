@@ -6,9 +6,12 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"pdh/internal/core/sshnode"
 )
 
 // Schlüssel für den SSH-Zugang (Karte „SSH-Zugang über Cloudflare“, Abschnitt „Schlüssel für den SSH-Zugang“).
@@ -158,6 +161,11 @@ type sshKeyView struct {
 	By, At, How                  string
 	Others                       int
 	Managed                      []sshKeyRow
+	PeerName                     string      // Verbund: der andere Server
+	PeerManaged                  []sshKeyRow // PDH-Schlüssel, die nur dort stehen
+	CanBoth                      bool        // gemerkter Schlüssel fehlt an einem Server: „An beiden Servern eintragen“
+	Orders                       []sshLine   // was am anderen Server noch aussteht
+	Cmds                         []string    // Befehle zum Entfernen von Hand
 	Warns                        []sshLine
 	Private, PrivateName         string // nur in der Antwort auf „Erzeugen“
 	PrivateCmd                   string
@@ -204,10 +212,29 @@ func (h *Handler) sshKeyViewFor(ctx context.Context, v *sshView, st *sshdState) 
 	kv.PDHKey = len(kv.Managed) > 0
 	kv.MirrorWarn = v.Mirror && v.CanAct && kv.PDHKey
 	kv.CanGenerate = len(kv.Managed) == 0
+	peer := sshPeer(v.ha.St)
+	var peerSSH *sshnode.Info
+	if peer != nil {
+		kv.PeerName = peer.ID
+		if peer.Seen && peer.SSH != nil && peer.SSH.KeysOK {
+			peerSSH = peer.SSH
+		}
+	}
+	_, atPeer := peerSSH.Find(rec)
 	switch {
 	case recPresent && otherManaged == 0:
 		kv.State, kv.StateKind = "ok", "ok"
 		kv.StateText = tr(lang, "Schlüssel übernommen: Er steht in der authorized_keys des Kontos %s.", kv.Account)
+	case rec != "" && !recPresent && v.Cluster:
+		kv.State, kv.StateKind = "deviating", "warn"
+		switch {
+		case peerSSH == nil:
+			kv.StateText = tr(lang, "Der gemerkte Schlüssel ist hier noch nicht eingetragen; ob er am anderen Server steht, ist nicht bekannt.")
+		case atPeer:
+			kv.StateText = tr(lang, "Am anderen Server (%s) eingetragen, hier noch nicht.", kv.PeerName)
+		default:
+			kv.StateText = tr(lang, "Der gemerkte Schlüssel steht an keinem der beiden Server.")
+		}
 	case rec != "" && !recPresent:
 		kv.State, kv.StateKind = "deviating", "warn"
 		kv.StateText = tr(lang, "Abweichung: Der gemerkte Schlüssel steht nicht mehr in der authorized_keys des Kontos %s (von Hand entfernt oder geändert).", kv.Account)
@@ -231,6 +258,20 @@ func (h *Handler) sshKeyViewFor(ctx context.Context, v *sshView, st *sshdState) 
 		} else {
 			kv.StateText = tr(lang, "Der Stand der Schlüssel ist bei der Administration einsehbar.")
 		}
+	}
+	if v.CanAct && v.Cluster && !v.Mirror {
+		if peerSSH != nil {
+			for _, k := range peerSSH.Keys {
+				if !k.Managed || slices.ContainsFunc(kv.Managed, func(m sshKeyRow) bool { return m.Fingerprint == k.FP }) {
+					continue
+				}
+				kv.PeerManaged = append(kv.PeerManaged, sshKeyRow{Type: k.Type, Fingerprint: k.FP, Comment: k.Comment, Current: k.FP == rec, Restricted: k.Restricted})
+			}
+			kv.CanGenerate = kv.CanGenerate && len(kv.PeerManaged) == 0
+		}
+		pub, _ := sshPubSplit(h.sshGet(ctx, sshKPPub))
+		kv.CanBoth = kv.CanWrite && rec != "" && pub != "" && v.ha.Sure() && (!recPresent || (peerSSH != nil && !atPeer))
+		kv.Orders, kv.Cmds = sshOrderLines(lang, h.sshOrders(ctx), peer)
 	}
 	if v.CanAct {
 		if kv.PDHKey {
@@ -285,6 +326,13 @@ func sshKeyFileDefault(files []string) bool {
 		}
 	}
 	return false
+}
+
+// sshKeyForget vergisst den gemerkten Schlüssel, wenn es dieser ist.
+func (h *Handler) sshKeyForget(ctx context.Context, fp string) {
+	if h.sshGet(ctx, sshKPFP) == fp {
+		_ = h.sshSetAll(context.WithoutCancel(ctx), sshKPFP, "", sshKPPub, "", sshKPAt, "", sshKPBy, "", sshKPHow, "", sshKPAcct, "")
+	}
 }
 
 // ── Schreibwege ─────────────────────────────────────────────────────────────
@@ -344,11 +392,16 @@ func (h *Handler) sshKeyAnnounce(ctx context.Context, byName, what string, res *
 }
 
 // renderKeyReply: Karte mit Hinweis; private (nur beim Erzeugen) steht nur in dieser einen Antwort.
-func (h *Handler) sshKeyRender(w http.ResponseWriter, r *http.Request, notice, kind, private string, restricted bool) {
+func (h *Handler) sshKeyRender(w http.ResponseWriter, r *http.Request, notice, kind, private string, restricted bool, mods ...func(*sshKeyView)) {
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
 	v := h.sshViewFor(ctx, r, false)
 	v.Notice, v.NoticeKind = notice, kind
+	for _, m := range mods {
+		if v.Key != nil {
+			m(v.Key)
+		}
+	}
 	if private != "" && v.Key != nil {
 		v.Key.Private = private
 		v.Key.PrivateName = "pdh_ed25519"
@@ -388,7 +441,9 @@ func (h *Handler) SSHKeyGenerateWeb(w http.ResponseWriter, r *http.Request) {
 		// Der Schlüssel steht schon in der Datei – der private Teil muss trotzdem angezeigt werden.
 		notice += " " + tr(lang, "Der Stand ließ sich nicht merken (%s); die Karte zeigt ihn als Abweichung.", err.Error())
 	}
-	h.sshKeyAnnounce(context.WithoutCancel(ctx), cfdByName(r), "Schlüssel erzeugt und übernommen", res)
+	note, _ := h.sshKeyToPeer(ctx, lang, cfdByName(r), res)
+	notice = strings.TrimSpace(notice + " " + note)
+	h.sshKeyAnnounce(context.WithoutCancel(ctx), cfdByName(r), sshKeyWhat("Schlüssel erzeugt und übernommen", note), res)
 	priv := res.Private
 	res.Private = ""
 	h.sshKeyRender(w, r, notice, "warn", priv, res.Restricted)
@@ -404,7 +459,17 @@ func (h *Handler) SSHKeyAdoptWeb(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
 	ctx, cancel := context.WithTimeout(context.WithValue(r.Context(), langCtxKey{}, lang), 60*time.Second)
 	defer cancel()
-	res, err := h.sshKeyPost(ctx, "/v1/ssh/key/adopt", map[string]any{"public": r.FormValue("public"), "label": sshTrunc(strings.TrimSpace(r.FormValue("label")), 40), "direct": r.FormValue("direct") == "on"})
+	public, label, direct := r.FormValue("public"), sshTrunc(strings.TrimSpace(r.FormValue("label")), 40), r.FormValue("direct") == "on"
+	both := r.FormValue("both") == "1" // „An beiden Servern eintragen“: der gemerkte Schlüssel, nie eine Angabe aus dem Formular
+	if both {
+		public, label = sshPubSplit(h.sshGet(ctx, sshKPPub))
+		direct = h.sshKeyDirect(ctx, h.sshGet(ctx, sshKPFP))
+		if public == "" {
+			h.sshRender(w, r, tr(lang, "Es ist kein Schlüssel gemerkt."), "error", false)
+			return
+		}
+	}
+	res, err := h.sshKeyPost(ctx, "/v1/ssh/key/adopt", map[string]any{"public": public, "label": label, "direct": direct})
 	if err != nil {
 		h.sshRender(w, r, err.Error(), "error", false)
 		return
@@ -419,13 +484,21 @@ func (h *Handler) SSHKeyAdoptWeb(w http.ResponseWriter, r *http.Request) {
 	if res.Already {
 		notice = tr(lang, "Dieser Schlüssel stand schon in der authorized_keys – nichts doppelt eingetragen.")
 	}
-	if err := h.sshKeyRemember(context.WithoutCancel(ctx), getUser(r).ID, "adopt", res); err != nil {
-		notice += " " + tr(lang, "Der Stand ließ sich nicht merken (%s); die Karte zeigt ihn als Abweichung.", err.Error())
+	if !both {
+		if err := h.sshKeyRemember(context.WithoutCancel(ctx), getUser(r).ID, "adopt", res); err != nil {
+			notice += " " + tr(lang, "Der Stand ließ sich nicht merken (%s); die Karte zeigt ihn als Abweichung.", err.Error())
+		}
 	}
-	if res.Added {
-		h.sshKeyAnnounce(context.WithoutCancel(ctx), cfdByName(r), "Schlüssel übernommen", res)
+	note, ok := h.sshKeyToPeer(ctx, lang, cfdByName(r), res)
+	notice = strings.TrimSpace(notice + " " + note)
+	if res.Added || note != "" {
+		h.sshKeyAnnounce(context.WithoutCancel(ctx), cfdByName(r), sshKeyWhat("Schlüssel übernommen", note), res)
 	}
-	h.sshKeyRender(w, r, notice, "ok", "", res.Restricted)
+	kind := "ok"
+	if !ok {
+		kind = "warn"
+	}
+	h.sshKeyRender(w, r, notice, kind, "", res.Restricted)
 }
 
 // SSHKeyRemoveWeb: POST /admin/server-config/ssh/key/remove (fingerprint, password)
@@ -439,6 +512,11 @@ func (h *Handler) SSHKeyRemoveWeb(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(context.WithValue(r.Context(), langCtxKey{}, lang), 60*time.Second)
 	defer cancel()
 	fp := strings.TrimSpace(r.FormValue("fingerprint"))
+	st := h.sshHAState(ctx)
+	if st.Cluster && sshnode.FPRe.MatchString(fp) {
+		h.sshKeyRemoveBoth(ctx, w, r, st, fp)
+		return
+	}
 	res, err := h.sshKeyPost(ctx, "/v1/ssh/key/remove", map[string]string{"fingerprint": fp})
 	if err != nil {
 		h.sshRender(w, r, err.Error(), "error", false)
@@ -448,9 +526,7 @@ func (h *Handler) SSHKeyRemoveWeb(w http.ResponseWriter, r *http.Request) {
 		h.sshRender(w, r, tr(lang, "Dieser Schlüssel ist nicht (mehr) als vom PDH gekennzeichnet in der Datei – nichts entfernt."), "warn", false)
 		return
 	}
-	if h.sshGet(ctx, sshKPFP) == fp {
-		_ = h.sshSetAll(context.WithoutCancel(ctx), sshKPFP, "", sshKPPub, "", sshKPAt, "", sshKPBy, "", sshKPHow, "", sshKPAcct, "")
-	}
+	h.sshKeyForget(ctx, fp)
 	h.sshKeyAnnounce(context.WithoutCancel(ctx), cfdByName(r), "Schlüssel entfernt", res)
 	h.sshKeyRender(w, r, tr(lang, "Schlüssel entfernt. Die Datei bleibt sonst unverändert; eine Sicherung liegt neben ihr."), "ok", "", false)
 }

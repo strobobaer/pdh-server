@@ -1,0 +1,403 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"pdh/internal/core/sshnode"
+	"pdh/internal/integrations/cloudflare"
+)
+
+// SSH im Verbund, Etappe 3: je Zeile der Tabelle in Abschnitt 4 des Entwurfs ein Test, Cloudflare ist eine Attrappe.
+// Das Freischalten im Verbund ist im Programm gesperrt; h.sshClusterOpen hebt die Sperre nur hier auf.
+
+type haAt struct {
+	node string
+	term uint64
+	role string
+	err  error
+}
+
+// sshDuo: Handler im Verbund; *haAt lässt sich während des Tests ändern.
+func sshDuo(t *testing.T) (*Handler, *sshFakeCF, *sshNote, *time.Time, *haAt) {
+	t.Helper()
+	h, f, n, now := sshTestHandler(t)
+	at := &haAt{node: "a", term: 5, role: "aktiv"}
+	sshDuoOn(h, at)
+	h.sshWatchOnce(context.Background()) // erste Übernahme: nachsehen
+	return h, f, n, now, at
+}
+
+func sshDuoOn(h *Handler, at *haAt) {
+	h.sshClusterOpen = true
+	h.updateAgentToken = "agent-geheimnis"
+	h.mlock.cluster = func() bool { return true }
+	h.netHAHook = func(context.Context) (haStatus, error) {
+		st := haStatus{Configured: true, Mode: "duo"}
+		st.Self.ID, st.Self.Term, st.Self.Role = at.node, at.term, at.role
+		return st, at.err
+	}
+}
+
+func sshHook(h *Handler, why string, mod func(*http.Request)) *httptest.ResponseRecorder {
+	r := httptest.NewRequest("POST", sshnode.ClosePath+"?why="+why, nil)
+	r.RemoteAddr = "127.0.0.1:5555"
+	r.Header.Set(sshnode.CloseHeader, sshnode.CloseSign("agent-geheimnis", why, time.Now()))
+	if mod != nil {
+		mod(r)
+	}
+	w := httptest.NewRecorder()
+	h.SSHCloseHA(w, r)
+	return w
+}
+
+// Zeile 1: geplanter Tausch – der Aktive schließt vor dem Abgeben, der Nachfolger findet nichts mehr.
+func TestSSHSwapPlanned(t *testing.T) {
+	h, f, n, _, at := sshDuo(t)
+	sshOn(t, h, nil)
+	if sv := h.sshLoad(context.Background()); sv.Binding() != "a:5" {
+		t.Fatalf("Bindung %q", sv.Binding())
+	}
+	if w := sshHook(h, sshnode.CloseGive, nil); w.Code != 204 {
+		t.Fatal(w.Code, w.Body)
+	}
+	sshWantGone(t, f, "vor dem Abgeben")
+	if !strings.Contains(n.all(), "Rollentausch") {
+		t.Fatalf("Nachricht: %s", n.all())
+	}
+	// gerade abgegeben: kein neues Freischalten
+	if _, err := h.sshEnable(context.Background(), "a1", "x", sshEnableIn{Host: "ssh.firma.de", Emails: "admin@firma.de"}); err == nil {
+		t.Fatal("während der Abgabe freigeschaltet")
+	}
+	before := n.all()
+	*at = haAt{node: "b", term: 6, role: "aktiv"}
+	h.sshWatchOnce(context.Background())
+	if n.all() != before {
+		t.Fatalf("zweite Nachricht: %s", n.all())
+	}
+	out := sshCard(h)
+	if !strings.Contains(out, "geschlossen wegen Rollentausch") || strings.Contains(out, "OFFEN") {
+		t.Fatalf("Karte:\n%s", out)
+	}
+}
+
+// Zeile 1: Cloudflare antwortet beim Abgeben nicht – Fehler ohne Aufhalten, der Neue schließt.
+func TestSSHSwapPlannedCloudflareDown(t *testing.T) {
+	h, f, _, _, at := sshDuo(t)
+	sshOn(t, h, nil)
+	f.fail["PUT tunnel"] = true
+	if w := sshHook(h, sshnode.CloseGive, nil); w.Code != 502 {
+		t.Fatal(w.Code)
+	}
+	*at = haAt{node: "b", term: 6, role: "aktiv"}
+	delete(f.fail, "PUT tunnel")
+	if w := sshHook(h, sshnode.CloseTake, nil); w.Code != 204 {
+		t.Fatal(w.Code, w.Body)
+	}
+	sshWantGone(t, f, "nach der Übernahme")
+	if sv := h.sshLoad(context.Background()); sv.Active() || sv.Closing != "" {
+		t.Fatalf("%+v", sv)
+	}
+}
+
+// Zeile 2: harter Ausfall – der Neue schließt bei der Übernahme (Aufruf vor dem Tunnelstart bzw. erster Lauf).
+func TestSSHSwapHardFailure(t *testing.T) {
+	for _, way := range []string{"Aufruf", "Lauf"} {
+		h, f, n, _, at := sshDuo(t)
+		sshOn(t, h, nil)
+		*at = haAt{node: "b", term: 6, role: "aktiv"}
+		if way == "Aufruf" {
+			if w := sshHook(h, sshnode.CloseTake, nil); w.Code != 204 {
+				t.Fatal(w.Code, w.Body)
+			}
+		} else {
+			h.sshWatchOnce(context.Background())
+		}
+		sshWantGone(t, f, way)
+		if h.sshLoad(context.Background()).Active() || !strings.Contains(n.all(), "Rollentausch") {
+			t.Fatalf("%s: %s", way, n.all())
+		}
+	}
+	// Im Verbund läuft der erste Lauf sofort, nicht erst nach 30 s.
+	h, f, _, _, at := sshDuo(t)
+	sshOn(t, h, nil)
+	*at = haAt{node: "b", term: 6, role: "aktiv"}
+	ctx, cancel := context.WithCancel(context.Background())
+	h.StartSSHWatch(ctx)
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end) && h.sshLoad(ctx).Active(); {
+		time.Sleep(20 * time.Millisecond)
+	}
+	cancel()
+	sshMu.Lock()
+	sshMu.Unlock() //nolint:staticcheck // auf das Ende des Laufs warten
+	sshWantGone(t, f, "sofortiger Lauf")
+}
+
+// Zeile 3: Die Datenbank kannte die Freischaltung nicht mehr – bei Cloudflare gefunden, Fremdes bleibt.
+func TestSSHSwapDatabaseLagged(t *testing.T) {
+	h, f, n, _, at := sshDuo(t)
+	sshOn(t, h, nil)
+	h.memSettings.mu.Lock()
+	h.memSettings.m = map[string]string{}
+	h.memSettings.mu.Unlock()
+	f.mu.Lock()
+	catch := f.ingress[len(f.ingress)-1]
+	f.ingress = append(f.ingress[:len(f.ingress)-1:len(f.ingress)-1],
+		cloudflare.Ingress{Hostname: "pdh.firma.de", Service: "http://localhost:8090"},
+		cloudflare.Ingress{Hostname: "eigen.firma.de", Service: "ssh://10.0.0.5:22"}, catch)
+	f.records = append(f.records,
+		cloudflare.Record{ID: "r1", Type: "CNAME", Name: "pdh.firma.de", Content: "tun1.cfargotunnel.com"},
+		cloudflare.Record{ID: "r2", Type: "CNAME", Name: "eigen.firma.de", Content: "tun1.cfargotunnel.com", Comment: "von Hand"},
+		// zweites PDH derselben Domain mit eigenem Tunnel
+		cloudflare.Record{ID: "r3", Type: "CNAME", Name: "ssh2.firma.de", Content: "tun9.cfargotunnel.com", Comment: sshDNSComment})
+	f.apps = append(f.apps,
+		cloudflare.AccessApp{ID: "x1", Name: "Meine", Domain: "eigen.firma.de", Type: "self_hosted"},
+		cloudflare.AccessApp{ID: "x2", Name: sshAppName("ssh2.firma.de"), Domain: "ssh2.firma.de", Type: "self_hosted"})
+	f.mu.Unlock()
+	*at = haAt{node: "b", term: 6, role: "aktiv"}
+	h.sshWatchOnce(context.Background())
+	f.mu.Lock()
+	var left []string
+	for _, x := range f.ingress {
+		left = append(left, x.Hostname)
+	}
+	for _, x := range f.records {
+		left = append(left, x.ID)
+	}
+	for _, x := range f.apps {
+		left = append(left, x.ID)
+	}
+	f.mu.Unlock()
+	if got := strings.Join(left, ","); got != "pdh.firma.de,eigen.firma.de,,r1,r2,r3,x1,x2" {
+		t.Fatalf("übrig: %s", got)
+	}
+	if !strings.Contains(n.all(), "bei Cloudflare gefunden") {
+		t.Fatalf("Nachricht: %s", n.all())
+	}
+}
+
+// Zeile 4: Cloudflare antwortet nicht – „wird noch geschlossen“, nie „offen“, jede Minute wieder, kein Freischalten.
+func TestSSHSwapCloudflareUnreachable(t *testing.T) {
+	h, f, n, now, at := sshDuo(t)
+	sshOn(t, h, nil)
+	real := h.sshCFHook
+	dead := httptest.NewServer(http.NotFoundHandler())
+	dead.Close()
+	h.sshCFHook = func(context.Context) (*cfAccess, error) {
+		c := cloudflare.New("geheim-token")
+		c.Base = dead.URL
+		return &cfAccess{client: c, zone: "firma.de", account: "acc1", tunnel: "tun1"}, nil
+	}
+	*at = haAt{node: "b", term: 6, role: "aktiv"}
+	for range 3 {
+		h.sshWatchOnce(context.Background())
+		*now = now.Add(time.Minute)
+	}
+	if h.sshWatchWait() != time.Minute {
+		t.Fatalf("Wiederholung nach %v", h.sshWatchWait())
+	}
+	if w := h.sshWarnGet(); !strings.Contains(w, "noch geschlossen") || strings.Contains(w, "offen") {
+		t.Fatalf("Warnung %q", w)
+	}
+	if out := sshCard(h); !strings.Contains(out, "wird noch geschlossen") || strings.Contains(out, "OFFEN") || strings.Contains(out, "geheim-token") {
+		t.Fatalf("Karte:\n%s", out)
+	}
+	if c := strings.Count(n.all(), "wird noch geschlossen"); c != 1 {
+		t.Fatalf("%d Meldungen (stündlich gedrosselt):\n%s", c, n.all())
+	}
+	h.sshCFHook = real
+	posts := f.count("POST")
+	if _, err := h.sshEnable(context.Background(), "a1", "x", sshEnableIn{Host: "ssh2.firma.de", Emails: "admin@firma.de"}); err == nil || f.count("POST") != posts {
+		t.Fatalf("vor dem Schließen freigeschaltet: %v", err)
+	}
+	h.sshWatchOnce(context.Background())
+	sshWantGone(t, f, "sobald Cloudflare antwortet")
+	if h.sshWatchWait() != sshWatchEvery || h.sshWarnGet() != "" {
+		t.Fatalf("%v %q", h.sshWatchWait(), h.sshWarnGet())
+	}
+	h.sshGiveUntil = time.Time{}
+	sshOn(t, h, nil) // jetzt wieder möglich
+}
+
+// Zeilen 5 und 6: aktiver Server hart aus, später wieder an und zurückgetauscht – der Zugang bleibt zu.
+func TestSSHSwapOldServerReturns(t *testing.T) {
+	old, f, _, _, atOld := sshDuo(t)
+	sshOn(t, old, nil)
+	// der Nachfolger mit eigener (nachgezogener) Datenbank und demselben Cloudflare-Konto
+	neu, _, _, _ := sshTestHandler(t)
+	neu.sshCFHook = old.sshCFHook
+	atNeu := &haAt{node: "b", term: 6, role: "aktiv"}
+	sshDuoOn(neu, atNeu)
+	old.memSettings.mu.Lock()
+	cp := map[string]string{}
+	for k, v := range old.memSettings.m {
+		cp[k] = v
+	}
+	old.memSettings.mu.Unlock()
+	neu.memSettings.m = cp
+	neu.sshWatchOnce(context.Background())
+	sshWantGone(t, f, "Übernahme")
+	posts := f.count("POST") + f.count("PUT")
+	// Der Alte kommt mit altem Stand zurück: noch für aktiv gehalten, unsicher oder passiv – er legt nichts an.
+	for _, st := range []haAt{{"a", 5, "aktiv", nil}, {"a", 5, "", nil}, {"a", 5, "", errors.New("startet")}, {"a", 6, "passiv", nil}} {
+		*atOld = st
+		old.sshWatchOnce(context.Background())
+	}
+	if f.count("POST")+f.count("PUT") != posts {
+		t.Fatal("Hintergrundlauf hat etwas angelegt")
+	}
+	// zurückgetauscht mit seinem alten gespeicherten Stand
+	*atOld = haAt{node: "a", term: 7, role: "aktiv"}
+	old.memSettings.m = cpMap(cp)
+	if w := sshHook(old, sshnode.CloseTake, nil); w.Code != 204 {
+		t.Fatal(w.Code)
+	}
+	sshWantGone(t, f, "Rücktausch")
+	if sv := old.sshLoad(context.Background()); sv.Active() || f.count("POST")+f.count("PUT") != posts {
+		t.Fatalf("%+v", sv)
+	}
+}
+
+func cpMap(m map[string]string) map[string]string {
+	out := map[string]string{}
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
+}
+
+// Neustart ohne Rollentausch ändert nichts.
+func TestSSHRestartKeepsOpen(t *testing.T) {
+	h, f, _, _, _ := sshDuo(t)
+	sshOn(t, h, nil)
+	h.sshHAUnread, h.sshUnread = 0, 0
+	h.sshWatchOnce(context.Background())
+	if w := sshHook(h, sshnode.CloseTake, nil); w.Code != 204 {
+		t.Fatal(w.Code)
+	}
+	if f.count("DELETE") != 0 || !h.sshLoad(context.Background()).Open() {
+		t.Fatal("Zugang ohne Rollentausch geschlossen")
+	}
+}
+
+func TestSSHClusterEnableRules(t *testing.T) {
+	in := sshEnableIn{Host: "ssh.firma.de", Emails: "admin@firma.de", Duration: "1h", Verify: func() error { return nil }}
+	try := func(h *Handler, in sshEnableIn) error {
+		_, err := h.sshEnable(context.Background(), "a1", "x", in)
+		return err
+	}
+	h, f, _, _, at := sshDuo(t)
+	h.sshClusterOpen = false // so ist es im Programm
+	if err := try(h, in); err == nil || !strings.Contains(err.Error(), "späteren Version") {
+		t.Fatalf("Sperre im Verbund: %v", err)
+	}
+	h.sshClusterOpen = true
+	inf := in
+	inf.Duration, inf.ConfirmUnlimited = sshUnlimited, true
+	if try(h, inf) == nil {
+		t.Fatal("ohne Frist im Verbund")
+	}
+	for _, st := range []haAt{{"", 5, "aktiv", nil}, {"a", 0, "aktiv", nil}, {"a", 5, "passiv", nil}, {"a", 5, "abgeschaltet", nil}, {"a", 5, "aktiv", errors.New("weg")}, {"a", 6, "aktiv", nil}} {
+		*at = st
+		if try(h, in) == nil {
+			t.Fatalf("freigeschaltet bei %+v", st)
+		}
+	}
+	if f.count("POST") != 0 {
+		t.Fatal("bei Cloudflare angelegt")
+	}
+	// Rolle wechselt während des Freischaltens: zurücknehmen
+	*at = haAt{node: "a", term: 5, role: "aktiv"}
+	f.hook = func(k string) {
+		if k == "POST dns" {
+			at.role = "passiv"
+		}
+	}
+	if err := try(h, in); err == nil {
+		t.Fatal("trotz Rollenverlust offen")
+	}
+	f.hook = nil
+	sshWantGone(t, f, "Rollenverlust")
+}
+
+func TestSSHCloseHookGuard(t *testing.T) {
+	h, f, _, _, _ := sshDuo(t)
+	sshOn(t, h, nil)
+	for name, mod := range map[string]func(*http.Request){
+		"fremde Adresse":  func(r *http.Request) { r.RemoteAddr = "192.0.2.7:1" },
+		"über Cloudflare": func(r *http.Request) { r.Header.Set("CF-Connecting-IP", "192.0.2.7") },
+		"weitergeleitet":  func(r *http.Request) { r.Header.Set("X-Forwarded-For", "192.0.2.7") },
+		"ohne Nachweis":   func(r *http.Request) { r.Header.Del(sshnode.CloseHeader) },
+		"falscher Zweck": func(r *http.Request) {
+			r.Header.Set(sshnode.CloseHeader, sshnode.CloseSign("agent-geheimnis", sshnode.CloseTake, time.Now()))
+		},
+		"falsches Geheimnis": func(r *http.Request) {
+			r.Header.Set(sshnode.CloseHeader, sshnode.CloseSign("x", sshnode.CloseGive, time.Now()))
+		},
+	} {
+		if w := sshHook(h, sshnode.CloseGive, mod); w.Code != 404 {
+			t.Errorf("%s: %d", name, w.Code)
+		}
+	}
+	if f.count("DELETE") != 0 {
+		t.Fatal("geschlossen ohne Nachweis")
+	}
+	// am Spiegel: noch nicht bereit
+	h.SetMirror(MirrorInfo{On: true})
+	if w := sshHook(h, sshnode.CloseTake, nil); w.Code != 503 {
+		t.Fatal(w.Code)
+	}
+	h.SetMirror(MirrorInfo{})
+	// ein anderer Lauf hält die Sperre: endet mit der Frist
+	sshMu.Lock()
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	w := sshHook(h, sshnode.CloseGive, func(r *http.Request) { *r = *r.WithContext(ctx) })
+	sshMu.Unlock()
+	if w.Code != 503 || time.Since(start) > 3*time.Second {
+		t.Fatal(w.Code, time.Since(start))
+	}
+}
+
+// Ohne eingerichtetes Cloudflare kein Alarm nach einer Übernahme; ohne Access-Rechte auch nicht.
+func TestSSHSwapWithoutCloudflare(t *testing.T) {
+	h, _, n, _ := sshTestHandler(t)
+	at := &haAt{node: "a", term: 5, role: "aktiv"}
+	sshDuoOn(h, at)
+	h.sshCFHook = func(context.Context) (*cfAccess, error) { return nil, errors.New("kein Token") }
+	h.sshWatchOnce(context.Background())
+	if h.sshWarnGet() != "" || n.all() != "" || h.sshWatchWait() != sshWatchEvery || h.sshGet(context.Background(), sshKeySwept) != "a:5" {
+		t.Fatalf("%q %q", h.sshWarnGet(), n.all())
+	}
+	h, f, n, _ := sshTestHandler(t)
+	f.authApps = true
+	sshDuoOn(h, at)
+	h.sshWatchOnce(context.Background())
+	if h.sshWarnGet() != "" || n.all() != "" || h.sshGet(context.Background(), sshKeySwept) != "a:5" {
+		t.Fatalf("%q %q", h.sshWarnGet(), n.all())
+	}
+}
+
+// „Ausschalten“ wiederholt das ausstehende Schließen sofort.
+func TestSSHSwapButtonRetries(t *testing.T) {
+	h, f, _, _, at := sshDuo(t)
+	sshOn(t, h, nil)
+	*at = haAt{node: "b", term: 6, role: "aktiv"}
+	f.fail["DELETE dns"] = true
+	h.sshWatchOnce(context.Background())
+	if out := sshCard(h); !strings.Contains(out, `data-ssh-id="disable"`) {
+		t.Fatalf("kein Knopf:\n%s", out)
+	}
+	delete(f.fail, "DELETE dns")
+	sshOff(h)
+	sshWantGone(t, f, "Knopf")
+	if sv := h.sshLoad(context.Background()); sv.Closing != "" || sv.Active() {
+		t.Fatalf("%+v", sv)
+	}
+}

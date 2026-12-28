@@ -10,6 +10,23 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.491] – 2026-12-28
+
+### Neu
+- SSH im Verbund: Die Karte „SSH-Zugang über Cloudflare“ zeigt je Server Rolle, SSH-Dienst, Schlüssel und Host-Fingerabdruck und nennt fertige Zeilen für `known_hosts`.
+- Schlüssel für den SSH-Zugang werden im Verbund an beiden Servern eingetragen und entfernt; ist der andere Server gerade aus, holt das PDH es nach.
+- Dashboard: Widget „Server-Zugänge“ mit SSH-Zugang, Schlüsseln je Server und offenen Terminals im Browser.
+
+### Geändert
+- Vor einem Rollentausch und einem Verbund-Update weist das PDH darauf hin, dass der SSH-Zugang geschlossen wird und offene Terminals im Browser abbrechen.
+
+### Behoben
+- Nach einem Rollentausch hieß es, der SSH-Schlüssel sei „von Hand entfernt“; jetzt steht dort, dass er nur am anderen Server eingetragen ist.
+
+### Sicherheit
+- Der SSH-Zugang über Cloudflare schließt bei jedem Rollentausch; antwortet Cloudflare nicht, versucht es das PDH jede Minute, warnt und schaltet bis dahin nichts frei.
+- Steht ein entfernter SSH-Schlüssel am anderen Server vielleicht noch, warnt die Karte und nennt den Befehl zum Entfernen von Hand.
+
 ## [0.82.484] – 2026-12-28
 
 ### Neu

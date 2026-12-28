@@ -7,8 +7,10 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"pdh/internal/core/sshnode"
 	"pdh/internal/integrations/cloudflare"
 )
 
@@ -64,6 +66,20 @@ func TestSSHCardPreview(t *testing.T) {
 			return sshPost(h, h.SSHCheckWeb, "/admin/server-config/ssh/check", url.Values{"host": {"ssh.firma.de"}, "emails": {"a@firma.de"}, "own_app": {"Mein SSH"}})
 		}(),
 		"verbund": card(func(h *Handler, _ *sshFakeCF) { sshHAMode(h, "duo", nil) }),
+		"verbund-server": func() string {
+			h, _, _, o := sshPair(t, peerB(t, sshnode.Key{FP: testFP, Type: "ssh-ed25519", Managed: true}))
+			_ = h.sshSetAll(context.Background(), sshKPFP, testFP, sshKPPub, testPub, sshKeyClosedAt, "2026-12-16T09:00:00Z", sshKeyHost, "ssh.firma.de")
+			o.list = []sshnode.OrderView{{FP: "SHA256:" + strings.Repeat("Z", 43), Want: sshnode.Absent, SelfDone: true, PeerErr: "Der andere Server ist nicht erreichbar"}}
+			return sshCard(h)
+		}(),
+		"verbund-schliesst": func() string {
+			h, f, _, _, at := sshDuo(t)
+			sshOn(t, h, nil)
+			*at = haAt{node: "b", term: 6, role: "aktiv"}
+			f.fail["DELETE dns"] = true
+			h.sshWatchOnce(context.Background())
+			return sshCard(h)
+		}(),
 		"spiegel": card(func(h *Handler, _ *sshFakeCF) { h.SetMirror(MirrorInfo{On: true}) }),
 	}
 	for name, body := range states {
