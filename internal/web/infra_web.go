@@ -44,6 +44,8 @@ type InfraPageData struct {
 	StateFilter        string         // Überschrift der nach Zustand gefilterten Liste (?zustand=, plant_overview.go)
 	// ?new=<typ>&parent=<id>: Formular Infrastruktur hinzufügen vorbelegt öffnen (nur mit CanEditInfra)
 	NewType, NewParent string
+	NewEquipment       bool // ?new=betriebsmittel: „Neues Gerät“ – nur Arten des Bereichs, keine vorgewählt
+	NewTypes           []infraTypeOption
 }
 
 // constructionCreateView: Haken beim Anlegen (Vorlage „construction-create“).
@@ -276,6 +278,10 @@ func (h *Handler) Infrastructure(w http.ResponseWriter, r *http.Request) {
 			visible[n.ID] = true
 		}
 		data.NewType, data.NewParent = infraNewFromQuery(q, func(id string) bool { return visible[id] })
+		data.NewTypes = data.Types
+		if q.Get("new") == infraNewEquipment {
+			data.NewEquipment, data.NewTypes = true, equipmentNewTypes()
+		}
 	}
 	if data.NewFrame {
 		if sel := q.Get("sel"); bareUUIDRe.MatchString(sel) && q.Get("open") == "" { // alte Auswahl-Adresse

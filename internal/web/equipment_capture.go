@@ -310,7 +310,7 @@ func (h *Handler) renderEquipmentCapture(w http.ResponseWriter, d *equipmentCapt
 	l := func(s string) string { return tr(d.Lang, s) }
 	items := []ribbonItem{{Key: "eq-pick", Label: l("Gerät wählen"), Icon: "ti-search", Href: equipmentCaptureURL, Primary: true},
 		{Key: "eq-values", Label: l("Erfasste Werte"), Icon: "ti-list-numbers", Href: equipmentReadingsURL},
-		areaGate(d.Lang, ribbonItem{Key: "eq-new", Label: l("Neues Gerät"), Icon: "ti-plus", Href: "/infrastructure?new=1"},
+		areaGate(d.Lang, ribbonItem{Key: "eq-new", Label: l("Neues Gerät"), Icon: "ti-plus", Href: equipmentNewURL},
 			areaAct(d.Lang, d.CanEditInfra, "Anlagen bearbeiten"))}
 	attachAreaBand(&d.BaseData, "equipment-capture", tplAktion, areaStd{None: true}, ribbonGroup{Label: l("Erfassen"), Items: items})
 	w.Header().Set("Cache-Control", "no-store") // die Zurück-Taste zeigt nie eine Seite mit verbrauchter Kennung
