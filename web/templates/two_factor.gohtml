@@ -18,6 +18,9 @@
 .tfa th,.tfa td{text-align:left;padding:var(--sp-1) var(--sp-2);border-bottom:1px solid var(--border);overflow-wrap:anywhere}
 .tfa td form{margin:0;align-items:center}
 .tfa .tfa-proof{width:11em}
+.tfa-list{list-style:none;margin:0;padding:0}
+.tfa-list li{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;justify-content:space-between;padding:var(--sp-2) 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
+.tfa-list form{margin:0;align-items:center}
 </style>
 <div class="tfa">
   <h1><i class="ti ti-device-mobile-check"></i> {{t "Zwei-Faktor-Anmeldung"}}</h1>
@@ -57,6 +60,7 @@
         <label>{{t "Code"}}<input class="form-input" name="code" required maxlength="20" autocomplete="one-time-code"></label>
         <button class="btn" type="submit">{{t "Abschalten"}}</button>
       </form>
+      {{if .Passkeys}}<p class="tfa-note">{{t "Abschalten entfernt auch deine Passkeys."}}</p>{{end}}
     {{else}}
       <p>{{t "Mit Zwei-Faktor braucht die Anmeldung zusätzlich zum Kennwort einen Code aus deiner Authenticator-App."}}</p>
       {{if .SwitchOn}}<p class="tfa-note">{{t "Ohne Zwei-Faktor gelten deine Rechte nur in deiner Stammabteilung."}}</p>{{end}}
@@ -66,6 +70,38 @@
       </form>
     {{end}}
   </section>
+
+  {{if and .Active .CanEnrol}}
+  <section class="card" id="passkeys">
+    <h2>{{t "Passkeys"}}</h2>
+    <p>{{t "Mit einem Passkey meldest du dich mit Face ID, Fingerabdruck oder Windows Hello an – ohne Kennwort und Code. Er zählt als Zwei-Faktor."}}</p>
+    {{if .PasskeyAsk}}
+    <form method="post" action="/zwei-faktor/passkey/bestaetigen" id="pk-new" data-ask="{{.PasskeyAsk}}" data-have="{{t "Dieses Gerät hat schon einen Passkey."}}" data-cancel="{{t "Abgebrochen. Drücke den Knopf noch einmal."}}" data-fail="{{t "Das hat nicht geklappt. Bitte erneut versuchen."}}" data-none="{{t "Dieser Browser oder diese Adresse kann keine Passkeys. Öffne das PDH mit https in einem aktuellen Browser."}}">
+      <input type="hidden" name="stand" value="{{.PasskeyState}}"><input type="hidden" name="antwort">
+      <label>{{t "Name"}}<input class="form-input" name="name" value="{{.PasskeyName}}" required maxlength="60" autocomplete="off"></label>
+      <button class="btn btn-primary" type="submit">{{t "Jetzt am Gerät bestätigen"}}</button>
+      <p class="tfa-note" data-pk-msg role="status" hidden></p>
+    </form>
+    <script src="{{uiURL "pdh-passkey.js"}}"></script>
+    {{else if .PasskeyHere}}
+    <form method="post" action="/zwei-faktor/passkey/einrichten">
+      {{if .NeedPassword}}<label>{{t "Kennwort"}}<input class="form-input" type="password" name="password" required autocomplete="current-password"></label>{{end}}
+      <label>{{t "Code"}}<input class="form-input" name="code" required maxlength="20" autocomplete="one-time-code"></label>
+      <button class="btn btn-primary" type="submit">{{t "Passkey einrichten"}}</button>
+    </form>
+    <p class="tfa-note">{{t "Nimm den Code aus der App. Ein Ersatzcode geht hier nicht."}}</p>
+    {{else}}
+    <p class="tfa-note">{{if .PasskeyAddrs}}{{t "Unter dieser Adresse gehen Passkeys nicht. Öffne das PDH unter:"}} {{range $i, $a := .PasskeyAddrs}}{{if $i}}, {{end}}<a href="{{$a}}/zwei-faktor">{{$a}}</a>{{end}}{{else}}{{t "Passkeys brauchen eine öffentliche Adresse mit https und einem Namen. Die IT trägt sie in den Server-Einstellungen ein."}}{{end}}</p>
+    {{end}}
+    {{if .Passkeys}}
+    <ul class="tfa-list">{{range .Passkeys}}<li>
+      <div><b>{{.Name}}</b>{{if not .Here}} <span class="tfa-note">{{t "gilt für %s" .RP}}</span>{{end}}<br>
+        <span class="tfa-note">{{t "Angelegt"}}: {{.Created.Local.Format "02.01.2006"}} · {{t "Zuletzt benutzt"}}: {{with .LastUsed}}{{.Local.Format "02.01.2006 15:04"}}{{else}}{{t "noch nie"}}{{end}}</span></div>
+      <form method="post" action="/zwei-faktor/passkey/{{.ID}}/entfernen" data-pdh-confirm="{{t "Passkey „%s“ entfernen? Alle anderen Anmeldungen deines Kontos werden beendet." .Name}}">{{if $.NeedPassword}}<input class="form-input tfa-proof" type="password" name="proof" required autocomplete="off" placeholder="{{t "Kennwort oder Code"}}" aria-label="{{t "Kennwort oder Code aus der App"}}">{{end}}<button class="btn btn-small" type="submit">{{t "Entfernen"}}</button></form>
+    </li>{{end}}</ul>
+    {{end}}
+  </section>
+  {{end}}
 
   {{if .ShowSwitch}}
   <section class="card">

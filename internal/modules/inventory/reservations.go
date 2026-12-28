@@ -172,24 +172,16 @@ func (s *Service) ReturnReservation(ctx context.Context, kind, refID, id string,
 // das Material war schon abgebucht, FE-18, B3). Nichts Vorhandenes wird geändert (festgeschrieben,
 // Migration 282). Die Folgebuchung ändert keinen Bestand und läuft deshalb auch während einer
 // Inventur und bei gesperrten Teilen. Alte, noch nicht abgebuchte Vormerkungen bleiben stehen und
-// werden vom Modul wie bisher gebucht.
+// werden vom Modul wie bisher gebucht. Eigene Transaktion – der Abschluss eines Vorgangs nimmt
+// ConsumeReservationsInTx.
 func (s *Service) ConsumeReservations(ctx context.Context, kind, refID string) error {
-	k, err := kindOf(kind)
-	if err != nil {
-		return err
-	}
 	tx, err := s.repo.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	moves, err := consumeTx(ctx, tx, kind, k, `t.`+k.refCol+`=$1::uuid`, refID)
+	moves, err := s.ConsumeReservationsInTx(ctx, tx, kind, refID)
 	if err != nil {
-		return err
-	}
-	// Einträge, die schon früher verbraucht (reserved=false) und noch nicht entfernt wurden
-	if _, err := tx.Exec(ctx, `DELETE FROM `+k.table+` t WHERE t.`+k.refCol+`=$1::uuid AND NOT t.reserved
-			AND EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.reservation_id = t.id)`, refID); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -197,6 +189,45 @@ func (s *Service) ConsumeReservations(ctx context.Context, kind, refID string) e
 	}
 	PublishBooked(moves...)
 	return nil
+}
+
+// ConsumeReservationsInTx: wie ConsumeReservations, in der Transaktion des Aufrufers – Verbrauch, BookInTx für
+// die alten Vormerkungen und das Schließen des Vorgangs gelten so zusammen oder gar nicht. Der Aufrufer hat den
+// Vorgang schon gesperrt (LockRecord) und meldet die Bewegungen nach dem Commit mit PublishBooked.
+//
+// Sperrt vor der ersten Buchung alles, was der Abschluss an diesem Vorgang noch bucht: die Einträge der
+// Merkliste, die Inventursperre (geteilt) und alle Teile nach Kennung, auch die der alten Vormerkungen. Sonst
+// nähme der Verbrauch ein Teil und das spätere Buchen ein kleineres oder die Inventursperre – zwei Abschlüsse
+// oder ein Inventurstart könnten sich dann gegenseitig blockieren.
+func (s *Service) ConsumeReservationsInTx(ctx context.Context, tx pgx.Tx, kind, refID string) ([]*StockMovement, error) {
+	k, err := kindOf(kind)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT t.part_id::text FROM `+k.table+` t WHERE t.`+k.refCol+`=$1::uuid ORDER BY t.id FOR UPDATE`, refID)
+	if err != nil {
+		return nil, err
+	}
+	parts, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil || len(parts) == 0 {
+		return nil, err
+	}
+	if err := lockStocktakeShared(ctx, tx); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM spare_parts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`, parts); err != nil {
+		return nil, err
+	}
+	moves, err := consumeTx(ctx, tx, kind, k, `t.`+k.refCol+`=$1::uuid`, refID)
+	if err != nil {
+		return nil, err
+	}
+	// Einträge, die schon früher verbraucht (reserved=false) und noch nicht entfernt wurden
+	if _, err := tx.Exec(ctx, `DELETE FROM `+k.table+` t WHERE t.`+k.refCol+`=$1::uuid AND NOT t.reserved
+			AND EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.reservation_id = t.id)`, refID); err != nil {
+		return nil, err
+	}
+	return moves, nil
 }
 
 // ConsumeReservation: eine einzelne Reservierung als verbraucht buchen

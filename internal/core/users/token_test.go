@@ -38,3 +38,32 @@ func TestIssueTokenIsUnique(t *testing.T) {
 		}
 	}
 }
+
+// Die Grenze TokensValidAfter kann kurz in der Zukunft liegen: Ein danach ausgestelltes Token gilt sofort (iat = Grenze),
+// der Vorlauf ist aber begrenzt.
+func TestIssueTokenRespectsLimit(t *testing.T) {
+	s := &Service{jwtSecret: "test-geheim"}
+	now := time.Now()
+	for name, c := range map[string]struct {
+		limit time.Time
+		stale bool
+	}{"nie gesetzt": {}, "vorbei": {limit: now.Add(-time.Hour)}, "nächste Sekunde": {limit: now.Truncate(time.Second).Add(time.Second)},
+		"weit voraus": {limit: now.Add(time.Hour), stale: true}} {
+		u := &User{ID: "u1", Role: Role("viewer")}
+		if !c.limit.IsZero() {
+			u.TokensValidAfter = &c.limit
+		}
+		raw, err := s.IssueToken(u, time.Hour, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tok, err := jwt.Parse(raw, func(*jwt.Token) (interface{}, error) { return []byte("test-geheim"), nil })
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		iat := int64(tok.Claims.(jwt.MapClaims)["iat"].(float64))
+		if u.TokenStale(iat) != c.stale || iat < now.Unix() || iat > time.Now().Unix()+TokenLead {
+			t.Errorf("%s: iat %d (jetzt %d)", name, iat, now.Unix())
+		}
+	}
+}

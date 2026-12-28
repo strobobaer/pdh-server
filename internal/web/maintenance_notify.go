@@ -47,12 +47,14 @@ func (h *Handler) notifyMaintAssigned(ctx context.Context, assignee, title strin
 	h.messengerNotify(ctx, msgEvAssigned, "maintenance_task", taskID, "", to)
 }
 
-// planTaskRecipients: zugewiesene Person und Mitglieder der zugewiesenen
+// planTaskRecipients: alle Zuständigen und Mitglieder der zugewiesenen
 // Gruppe (aktiv, kein Bot, kein Systembenutzer), ohne den Auslöser.
 func (h *Handler) planTaskRecipients(ctx context.Context, taskID, actorID string) []string {
 	rows, err := h.db.Query(ctx, `
 		SELECT u.id::text FROM maintenance_tasks t
-		JOIN users u ON u.id = t.assigned_to OR u.id IN (SELECT gm.user_id FROM user_group_members gm WHERE gm.group_id = t.assigned_group_id)
+		JOIN users u ON u.id = t.assigned_to
+			OR u.id IN (SELECT ra.user_id FROM record_assignees ra WHERE ra.ref_type = 'maintenance_task' AND ra.ref_id = t.id)
+			OR u.id IN (SELECT gm.user_id FROM user_group_members gm WHERE gm.group_id = t.assigned_group_id)
 		WHERE t.id = $1::uuid AND u.active AND NOT u.is_bot AND NOT u.is_system_user AND u.id::text <> $2
 		ORDER BY u.id`, taskID, actorID)
 	if err != nil {

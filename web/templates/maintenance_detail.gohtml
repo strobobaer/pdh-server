@@ -138,8 +138,13 @@
       {{if .Task.StartedAt}}<div class="li"><div class="li-text"><div class="li-sub">Begonnen</div><div class="li-title">{{.Task.StartedAt}}</div></div></div>{{end}}
       <div class="li"><div class="li-text"><div class="li-sub">Angelegt</div><div class="li-title md-muted" style="font-size:12px">{{.Task.CreatedAt}}</div></div></div>
       <form data-team-scope {{if $.NewFrame}}data-band-save {{end}}hx-post="/records/maintenance_task/{{.Task.ID}}/people" hx-target="#md-people-result" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
+        {{- if $.NewFrame}}
+        <div class="form-group"><span class="form-label">{{t "Zuständig – die erste Person ist hauptzuständig"}}</span>
+          {{template "assignee-picker" (dict "Name" "assignees" "Users" $.Users "Selected" $.Task.Assigned "Marker" true "Rec" true)}}</div>
+        {{else}}
         <div class="form-group"><label class="form-label">Zugewiesen</label>
           <select data-team-select name="assigned_to" class="form-input" data-rec-field="assign"><option value="">Nicht zugewiesen</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $.Task.AssignedID}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select></div>
+        {{- end}}
         <div class="form-group"><label class="form-label">Verantwortlich</label>
           <select data-team-select name="responsible_to" class="form-input"><option value="">Nicht gesetzt</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $.Task.ResponsibleID}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select></div>
           {{template "team-all"}}{{if $.NewFrame}}

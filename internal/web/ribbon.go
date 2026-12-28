@@ -60,7 +60,7 @@ func (t ribbonTab) Panel() bool { return !t.Band || t.Page }
 // ribbonActions: alle Aktionen, die pdh-frame.js ausführt (Test prüft beide Seiten).
 var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscreen", "fav", "areas-order",
 	"dashboard-edit", "areas-firm", "tree-edit", "style", "mode", "palette", "density", "search", "share-chat", "override-login",
-	"undo", "rec-attach", "rec-reopen", "rec-open-again", "save-edit", "cancel-edit", "time-start", "time-stop", "time-manual", "dash-standard", "leit-standard", "addw", "dash-reset", "noop", "service-reload", "service-open",
+	"undo", "rec-attach", "rec-reopen", "rec-open-again", "save-edit", "cancel-edit", "time-start", "time-stop", "time-manual", "dash-standard", "leit-standard", "addw", "dash-reset", "noop", "scan", "service-reload", "service-open",
 	"hist-back", "hist-fwd", "design-cmd", "planner-pdf", "person-save", "list-cols", "list-print", "book-submit", "book-cancel", "book-add", "book-scan", "book-remove",
 	// Inventur (stock_stocktake.go, pdh-stocktake.js)
 	"st-save", "st-book", "st-cancel", "st-scan",
@@ -141,6 +141,11 @@ func ribbonFor(b *BaseData) []ribbonTab {
 		news = append(news, it)
 	}
 	start.Groups = append(start.Groups, ribbonGroup{Label: l("Neu"), Items: news})
+	if !b.IsSystemUser && !b.IsBoardVisit { // Kamera an Handy und Tablet (frame.css blendet am PC aus); Ziel und Rechte: scan.go
+		scan := act("scan", "Scannen", "ti-scan", "scan", "")
+		scan.Tip = l("QR-Code einer Anlage scannen – zeigt ihre offenen Vorgänge")
+		start.Groups = append(start.Groups, ribbonGroup{Label: l("Scannen"), Items: []ribbonItem{scan}})
+	}
 	if g, ok := quickGroup(b); ok { // Schnellstart dieses Bereichs (quickstart.go)
 		start.Groups = append(start.Groups, g)
 	}

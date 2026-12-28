@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/actionnote"
 	"pdh/internal/core/assignees"
@@ -343,14 +344,9 @@ func (h *Handler) vorgFillPeople(ctx context.Context, k vorgKind, items []vorgIt
 		ids[i], idx[it.ID] = it.ID, i
 	}
 	h.vorgFillWait(ctx, items)
-	native := `SELECT x.id::text, u.id::text, TRIM(u.first_name || ' ' || u.last_name) FROM ` + k.Table + ` x JOIN users u ON u.id = x.assigned_to WHERE x.id = ANY($1::uuid[])`
-	if k.Type == "ticket" || k.Type == "fault" {
-		// alle Zuständigen, nicht nur die hauptzuständige Person
-		native = `SELECT a.ref_id::text, u.id::text, TRIM(u.first_name || ' ' || u.last_name) FROM record_assignees a JOIN users u ON u.id = a.user_id WHERE a.ref_type = $2 AND a.ref_id = ANY($1::uuid[])`
-	}
-	if k.Type == "task" {
-		native = `SELECT a.task_id::text, u.id::text, TRIM(u.first_name || ' ' || u.last_name) FROM task_assignees a JOIN users u ON u.id = a.user_id WHERE a.task_id = ANY($1::uuid[])`
-	}
+	// alle Zuständigen, nicht nur die hauptzuständige Person
+	native := `SELECT a.ref_id::text, u.id::text, TRIM(u.first_name || ' ' || u.last_name) FROM record_assignees a JOIN users u ON u.id = a.user_id
+		WHERE a.ref_type = '` + assignees.Ref(k.Type) + `' AND a.ref_id = ANY($1::uuid[])`
 	rows, err := h.db.Query(ctx, native+` UNION
 		SELECT p.ref_id::text, u.id::text, TRIM(u.first_name || ' ' || u.last_name) FROM terminal_vorgang_people p JOIN users u ON u.id = p.user_id
 		WHERE p.ref_type = $2 AND p.ref_id = ANY($1::uuid[]) ORDER BY 3, 2`, ids, k.Type)
@@ -673,7 +669,7 @@ func (h *Handler) terminalVorgStartCore(w http.ResponseWriter, r *http.Request) 
 	terminalOnceWriting(ctx) // ab hier wird geschrieben (Assistent: Kennung bleibt bei einer Panik offen)
 	set, args := "status = 'in_progress'", []any{c.Item.ID}
 	if k.Type == vorgMaintKind.Type {
-		set, args = "assigned_to = $2::uuid, status = 'in_progress', started_at = COALESCE(started_at, NOW())", append(args, ids[0])
+		set += ", started_at = COALESCE(started_at, NOW())"
 	}
 	t, err := tx.Exec(ctx, `UPDATE `+k.Table+` SET `+set+`, updated_at = NOW() WHERE id = $1::uuid AND status::text IN (`+k.Active+`)`, args...)
 	if err != nil {
@@ -685,11 +681,16 @@ func (h *Handler) terminalVorgStartCore(w http.ResponseWriter, r *http.Request) 
 		vorgBack(w, r, "gone")
 		return
 	}
+	// Wartung: wer startet, wird hauptzuständig (wie bisher); die bisherigen Zuständigen bleiben.
 	// Aufgabe, Ticket, Störung: die gewählten Personen kommen dazu, die bisherige Hauptperson
 	// und die übrigen Zuständigen bleiben (Verlauf und Höchstzahl wie im PDH).
 	var change assignees.Change
 	if assignees.Supported(k.Type) {
-		change, err = assignees.Add(ctx, tx, k.Type, c.Item.ID, ids, c.actorID())
+		if k.Type == vorgMaintKind.Type {
+			change, err = maintStartPeople(ctx, tx, c.Item.ID, ids, c.actorID())
+		} else {
+			change, err = assignees.Add(ctx, tx, k.Type, c.Item.ID, ids, c.actorID())
+		}
 		if errors.Is(err, assignees.ErrTooMany) || errors.Is(err, assignees.ErrUnknownUser) {
 			vorgFail(w, r, http.StatusBadRequest, err.Error())
 			return
@@ -726,6 +727,9 @@ func (h *Handler) terminalVorgStartCore(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	assignees.Notify(ctx, k.Type, c.Item.ID, change, c.actorID())
+	if k.Type == vorgMaintKind.Type {
+		h.notifyDemoted(ctx, k.Type, c.Item.ID, change, c.actorID())
+	}
 	old := map[string]string{"open": "open", "wait": "pending"}[c.Item.Group]
 	msg := "Am Terminal gestartet: " + c.note(vorgNames(chosen))
 	if len(dropped) > 0 { // früher am Terminal gewählte Personen, die jetzt nicht mehr dabei sind
@@ -743,6 +747,31 @@ func (h *Handler) terminalVorgStartCore(w http.ResponseWriter, r *http.Request) 
 	}
 	h.vorgHistory(ctx, historyRef(k.Type), c.Item.ID, "status", "status", old, "in_progress", msg, c.actorID(), c.Act.via(), c.TermName, ids)
 	vorgBack(w, r, "start")
+}
+
+// maintStartPeople: Zuständige beim Start einer Wartung am Terminal – die erste gewählte Person wird
+// hauptzuständig, weitere gewählte kommen dazu, soweit Platz ist (alle stehen ohnehin als am Terminal
+// Mitarbeitende am Auftrag). Der Start scheitert nie an der Höchstzahl.
+func maintStartPeople(ctx context.Context, tx pgx.Tx, id string, ids []string, actor string) (assignees.Change, error) {
+	first, err := assignees.Promote(ctx, tx, assignees.Maintenance, id, ids[0], actor)
+	if err != nil {
+		return first, err
+	}
+	var more []string
+	for _, p := range ids[1:] {
+		if !slices.Contains(first.After, p) && len(first.After)+len(more) < assignees.Max {
+			more = append(more, p)
+		}
+	}
+	if len(more) == 0 {
+		return first, nil
+	}
+	rest, err := assignees.Add(ctx, tx, assignees.Maintenance, id, more, actor)
+	if err != nil {
+		return first, err
+	}
+	first.After, first.Added = rest.After, append(first.Added, rest.Added...)
+	return first, nil
 }
 
 // TerminalVorgaengeWarten: POST /terminal/vorgaenge/warten (type, id)

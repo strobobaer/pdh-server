@@ -8,10 +8,13 @@ package grafanadb
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -41,15 +44,22 @@ var blockedTables = map[string]bool{
 var blockedColumns = map[string]bool{
 	"import_export_connections.config": true,
 	"connection_templates.payload":     true,
+	"directory_coupling.old_key_sha256": true,
 }
 
 // SensitiveColumn: wie Sensitive, zusätzlich mit den Sperren je Tabelle.
 func SensitiveColumn(table, column string) bool {
-	return blockedTables[table] || blockedColumns[table+"."+column] || Sensitive(column)
+	return TableBlocked(table) || blockedColumns[table+"."+column] || Sensitive(column)
 }
 
+// blockedPrefix: Messwerte der Serverauslastung liest nur die Leserolle pdh_stat_load über die Sichten im Schema
+// stat_load (Recht system.load_view) – nie die Datenquelle „PDH“.
+const blockedPrefix = "server_load"
+
 // TableBlocked meldet, ob Grafana die Tabelle gar nicht lesen darf.
-func TableBlocked(table string) bool { return blockedTables[table] }
+func TableBlocked(table string) bool {
+	return blockedTables[table] || strings.HasPrefix(table, blockedPrefix)
+}
 
 // EnsureReader legt den Benutzer an (oder setzt sein Passwort) und vergibt die Leserechte.
 func EnsureReader(ctx context.Context, db *pgxpool.Pool, password string) error {
@@ -81,19 +91,44 @@ func EnsureReader(ctx context.Context, db *pgxpool.Pool, password string) error 
 	for _, q := range []string{grant, `GRANT USAGE ON SCHEMA public TO ` + Role, `ALTER ROLE ` + Role + ` SET default_transaction_read_only = on`} {
 		_, _ = db.Exec(ctx, q)
 	}
+	if err := grantReader(ctx, db); err != nil {
+		// Neue Rechte gab es nicht – früher vergebene auf gesperrte Tabellen trotzdem entziehen
+		return errors.Join(fmt.Errorf("grafana-leserechte: %w", err), restrictSensitive(ctx, db))
+	}
+	return nil
+}
+
+// grantReader vergibt die Leserechte und nimmt die gesperrten Tabellen und Spalten im selben Schritt wieder aus. Das gilt bei
+// jedem Start: Ein Rücksetzen auf ein älteres Programm gibt alle Tabellen wieder frei, und keine Migration liefe danach noch einmal.
+func grantReader(ctx context.Context, db *pgxpool.Pool) error {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	for _, q := range []string{
 		`GRANT SELECT ON ALL TABLES IN SCHEMA public TO ` + Role,
 		`ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO ` + Role,
 	} {
-		if _, err := db.Exec(ctx, q); err != nil {
-			return fmt.Errorf("grafana-leserechte: %w", err)
+		if _, err := tx.Exec(ctx, q); err != nil {
+			return err
 		}
 	}
-	return restrictSensitive(ctx, db)
+	if err := restrictSensitive(ctx, tx); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// execer: Verbindung oder Transaktion.
+type execer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
 // restrictSensitive: Tabellen mit geheimen Spalten nur spaltenweise freigeben.
-func restrictSensitive(ctx context.Context, db *pgxpool.Pool) error {
+func restrictSensitive(ctx context.Context, db execer) error {
 	rows, err := db.Query(ctx, `SELECT c.table_name, c.column_name
 		FROM information_schema.columns c JOIN information_schema.tables t
 		  ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'

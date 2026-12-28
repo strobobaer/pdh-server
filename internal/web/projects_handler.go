@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"pdh/internal/core/assignees"
 	"pdh/internal/core/users"
 	"pdh/internal/modules/projects"
 	"pdh/internal/modules/tasks"
@@ -34,7 +35,8 @@ type ProjectView struct {
 	ResponsibleID    string
 	ResponsibleName  string
 	AssignedID       string
-	AssigneeName     string
+	AssigneeName     string             // Hauptperson, in Listen mit „+n“, auf der Detailseite alle Namen
+	Assigned         []assignees.Person // Zuständige in Reihenfolge (nur Detailseite)
 	InfraID          string
 	InfraName        string
 	CostCenterID     string
@@ -161,6 +163,11 @@ func projectView(p *projects.Project) ProjectView {
 		InfraName:        p.InfraName,
 		CostCenterNumber: p.CostCenterNumber, CostCenterName: p.CostCenterName,
 		TaskCount: p.TaskCount,
+	}
+	if v.Assigned = p.Assignees; len(p.Assignees) > 1 {
+		v.AssigneeName = assigneeNames(p.Assignees)
+	} else if p.AssigneeMore > 0 {
+		v.AssigneeName += fmt.Sprintf(" +%d", p.AssigneeMore)
 	}
 	if p.StartDate != nil {
 		v.StartDate = p.StartDate.Format("02.01.2006")

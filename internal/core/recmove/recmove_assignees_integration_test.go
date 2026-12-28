@@ -11,7 +11,7 @@ import (
 )
 
 // Mehrere Zuständige beim Umwandeln: Ticket und Störung behalten die Liste samt Reihenfolge,
-// Arten mit nur einer Person bekommen alle Namen in den Vermerk.
+// ebenso die Rüstzeit; der Stillstand hat keine Zuständigen und bekommt alle Namen in den Vermerk.
 func TestConvertKeepsAllAssignees(t *testing.T) {
 	pool := testPool(t)
 	ctx := context.Background()
@@ -53,7 +53,30 @@ func TestConvertKeepsAllAssignees(t *testing.T) {
 	if res.NewID == "" {
 		t.Fatalf("Rüstzeit: %+v", res)
 	}
-	if n := count(t, pool, `SELECT count(*) FROM record_history WHERE ref_type = 'setup' AND ref_id = $1::uuid AND message LIKE '%Zuständig: Anna %, Bert %'`, res.NewID); n != 1 {
+	got, err = assignees.List(ctx, pool, assignees.Setup, res.NewID)
+	must(t, err)
+	if strings.Join(got, ",") != strings.Join(ids, ",") {
+		t.Errorf("Zuständige der Rüstzeit: %v, erwartet %v", got, ids)
+	}
+
+	// Rüstzeit → Ticket: Liste zieht wieder mit
+	back := convert(t, pool, Request{FromKind: "setup", FromID: res.NewID, ToKind: "ticket", ActorID: systemUser})
+	if back.NewID == "" {
+		t.Fatalf("Ticket: %+v", back)
+	}
+	got, err = assignees.List(ctx, pool, assignees.Ticket, back.NewID)
+	must(t, err)
+	if strings.Join(got, ",") != strings.Join(ids, ",") {
+		t.Errorf("Zuständige des Tickets: %v, erwartet %v", got, ids)
+	}
+
+	// Stillstand kennt keine Zuständigen: alle Namen im Vermerk
+	down := convert(t, pool, Request{FromKind: "ticket", FromID: ticket(), ToKind: "downtime", ActorID: systemUser, Need: map[string]string{
+		"infrastructure_id": infra, "started_at": "2026-11-04T06:00:00Z", "closed_at": "2026-11-04T06:45:00Z"}})
+	if down.NewID == "" {
+		t.Fatalf("Stillstand: %+v", down)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM record_history WHERE ref_type = 'downtime' AND ref_id = $1::uuid AND message LIKE '%Zuständig: Anna %, Bert %'`, down.NewID); n != 1 {
 		t.Errorf("Vermerk mit beiden Namen fehlt (%d)", n)
 	}
 }

@@ -89,16 +89,21 @@ var scopeTables = map[string]scopeTable{
 		assignees.Cond(assignees.Ticket, "r", "$1::uuid") + groupPeople},
 	"fault": {"faults", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid OR ` +
 		assignees.Cond(assignees.Fault, "r", "$1::uuid") + groupPeople},
-	"maintenance_task": {"maintenance_tasks", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid` + groupPeople},
-	"maintenance_plan": {"maintenance_plans", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid` + groupPeople},
+	"maintenance_task": {"maintenance_tasks", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid OR ` +
+		assignees.Cond(assignees.Maintenance, "r", "$1::uuid") + groupPeople},
+	"maintenance_plan": {"maintenance_plans", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid OR ` +
+		assignees.Cond(assignees.MaintPlan, "r", "$1::uuid") + groupPeople},
 	"task": {"tasks", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid` + groupPeople +
 		` OR ` + assignees.Cond(assignees.Task, "r", "$1::uuid")},
 	// Projekte: die Mitgliederliste gibt nur Sicht (scopeView); involvedSource (view_rights.go) und
 	// die Abteilungssicht nutzen sight(), die Rechte-Sperre (recordInvolvedErr) nur people
-	"project":  {"projects", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid` + groupPeople},
-	"it_asset": {"it_assets", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid`},
-	// Rüstzeiten: keine Gruppe; beteiligt sind Ersteller, Anlagenverantwortlicher und Schichtführer
-	setupRef: {"setup_times", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid`},
+	"project": {"projects", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid OR ` +
+		assignees.Cond(assignees.Project, "r", "$1::uuid") + groupPeople},
+	"it_asset": {"it_assets", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid OR ` +
+		assignees.Cond(assignees.ITAsset, "r", "$1::uuid")},
+	// Rüstzeiten: keine Gruppe; beteiligt sind Ersteller, Anlagenverantwortlicher, Schichtführer und weitere Zuständige
+	setupRef: {"setup_times", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid OR ` +
+		assignees.Cond(assignees.Setup, "r", "$1::uuid")},
 	// Stillstände (0.82.102): keine Gruppe; beteiligt sind, wer ihn erfasst oder beendet hat
 	"downtime": {"downtimes", `r.created_by = $1::uuid OR r.ended_by = $1::uuid`},
 	// Messstellen: beteiligt ist, wer sie angelegt hat
@@ -634,6 +639,7 @@ var scopePaths = []struct {
 	{regexp.MustCompile(`^/tickets/` + uuidRe), "ticket"},
 	{regexp.MustCompile(`^/faults/` + uuidRe), "fault"},
 	{regexp.MustCompile(`^/maintenance/tasks/` + uuidRe), "maintenance_task"},
+	{regexp.MustCompile(`^/checklists/task/` + uuidRe), "maintenance_task"},
 	{regexp.MustCompile(`^/maintenance/plans/` + uuidRe), "maintenance_plan"},
 	{regexp.MustCompile(`^/tasks/` + uuidRe), "task"},
 	{regexp.MustCompile(`^/projects/` + uuidRe), "project"},

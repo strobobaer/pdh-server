@@ -39,7 +39,7 @@ func TestUUIDv7Policy(t *testing.T) {
 		  -- Ausnahmen (Anwender 24.12.2026): fortlaufende Zähler in reinen Verlaufs- und Messwerttabellen (Umbau
 		  -- schriebe alle Zeilen um) und Tabellen mit genau einer Zeile und fester Kennung
 		  AND c.table_name NOT IN ('sync_outbox', 'datanet_events', 'energy_readings', 'energy_export_runs', 'messenger_log')
-		  AND c.table_name NOT IN ('company_profile', 'code_sign_keys', 'pipinet_ca_keys')`)
+		  AND c.table_name NOT IN ('company_profile', 'code_sign_keys', 'pipinet_ca_keys', 'directory_coupling')`)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -66,13 +66,14 @@ var secretColumns = []secretColumn{
 	{"messenger_channels", "kind", "token_enc"},
 	{"messenger_links", "id", "address_enc"},
 	{"user_totp", "user_id", "secret_enc"},
+	{"directory_coupling", "id", "peer_key_enc"},
 }
 
 // rewritePurposes: alle Zwecke samt ihrem bisherigen Schlüssel.
 func (h *Handler) rewritePurposes() []secretKey {
 	return []secretKey{
 		h.credentialKey(), h.connKey(), h.dataNetKey(), h.esppdhKey(), h.hmiKey(), h.kioskKey(),
-		h.mailBridgeKey(), h.networkKey(), h.pkiKey(), h.vpnKey(), h.messengerKey(), h.totpKey(),
+		h.mailBridgeKey(), h.networkKey(), h.pkiKey(), h.vpnKey(), h.messengerKey(), h.totpKey(), h.directoryPeerKey(),
 	}
 }
 

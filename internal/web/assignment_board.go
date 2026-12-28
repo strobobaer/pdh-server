@@ -105,14 +105,15 @@ func (h *Handler) AssignmentBoardAssign(w http.ResponseWriter, r *http.Request) 
 	}
 
 	free := unassignedSQL(ref == "task")
+	hand := staffManualSQL(ref)
 	var q string
 	switch {
 	case kind == "g":
-		q = fmt.Sprintf(`UPDATE %s SET assigned_group_id = $1::uuid WHERE id = $2::uuid AND %s`, table, free)
+		q = fmt.Sprintf(`UPDATE %s SET assigned_group_id = $1::uuid%s WHERE id = $2::uuid AND %s`, table, hand, free)
 	case ref == "task":
 		q = `INSERT INTO task_assignees (task_id, user_id) SELECT id, $1::uuid FROM tasks WHERE id = $2::uuid AND ` + free
 	default:
-		q = fmt.Sprintf(`UPDATE %s SET assigned_to = $1::uuid, updated_at = NOW() WHERE id = $2::uuid AND %s`, table, free)
+		q = fmt.Sprintf(`UPDATE %s SET assigned_to = $1::uuid, updated_at = NOW()%s WHERE id = $2::uuid AND %s`, table, hand, free)
 	}
 	tag, err := h.db.Exec(ctx, q, who, id)
 	if err != nil {

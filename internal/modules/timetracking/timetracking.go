@@ -773,6 +773,8 @@ type Handler struct {
 	// MaskEntries: Titel nicht sichtbarer Vorgänge in unbestätigten Vorschlägen (gesetzt von internal/web).
 	MaskEntries  func(r *http.Request, entries []*TimeEntry)
 	StartAllowed func(r *http.Request, started time.Time) (status int, err error)
+	// RefAllowed prüft den Vorgang einer Buchung (ref_type, ref_id): Sicht wie in der Oberfläche (internal/web).
+	RefAllowed TargetResolver
 }
 
 func NewHandler(svc *Service) *Handler {
@@ -842,6 +844,11 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 	} else if in.ITAssetID != nil {
 		response.Error(w, 400, "it_asset_id gehört zu target_kind it_asset")
 		return
+	} else if h.RefAllowed != nil {
+		if code, msg := h.RefAllowed(r, &in); code != 0 {
+			response.Error(w, code, msg)
+			return
+		}
 	}
 	e, res, err := h.svc.StartWith(r.Context(), &in, userID, timecheck.Opts{})
 	if errors.Is(err, archive.ErrArchived) {

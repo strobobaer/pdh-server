@@ -376,11 +376,11 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Stand der Umgebungen
 
-- **`main`:** 0.82.470 (Betriebsmittel Teil 3; davor Zwei-Faktor-Anmeldung; davor Betriebsmittel Teil 2; davor Designer-Umzug Paket 4; davor Schutz vor belegtem Port; davor Designer-Umzug Paket 3; davor Sperre aus domainctl aufheben, Verknüpfung lösen; davor domainctl-Schnittstelle; davor Designer-Umzug Paket 2; davor Startseite Betriebsmittel; davor Designer-Umzug Paket 1; davor Lageplan-Auswahl; davor Betriebsmittel Teil 1, Hinweis während eines Updates; davor Vorlagen und Firmenkopf direkt im neuen Designer bearbeiten; davor Designer Seitenbedingung/Gruppierung, BM-Bestellung mit Min/Max und Übersicht; davor Fälligkeiten Paket 2, KI „Einrichten“ b und c; davor Rückfrage-Umbau, Verbund-Update-Fix, Protokollierung 3, Projektmodus C; davor KI-Zugang „Einrichten“ Teil a, Ansichtsrechte-Folge, Designer D2-Rest, Löschsperre Wartungsaufträge; davor Fälligkeiten an Arbeitstagen Teil 1; davor Serverauslastung Stufe 2; davor Ansichtsrechte mit Abteilungsebene; davor Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
+- **`main`:** 0.82.480 (Mehrere Zuständige bei Wartung, Rüstzeit, Projekt und IT-Gerät; davor App für Android zum Herunterladen, `app_package.go`, und Personenwahl bei der App-Freigabe; offen Browserprüfung am Testverbund und Probe mit einem Telefon; davor Energie-Vorschläge im Copilot; davor QR-Codes scannen auf iPhone und iPad; davor Formular-Freigabe im Designer; davor Meilensteine über Schnittstelle und KI-Zugang; davor Passkeys; davor Abschluss-Fehler Wartung und KI-Zugang; davor Kopplung mit domainctl; davor Serverauslastung Stufe 3; davor Betriebsmittel Teil 3; davor Zwei-Faktor-Anmeldung; davor Betriebsmittel Teil 2; davor Designer-Umzug Paket 4; davor Schutz vor belegtem Port; davor Designer-Umzug Paket 3; davor Sperre aus domainctl aufheben, Verknüpfung lösen; davor domainctl-Schnittstelle; davor Designer-Umzug Paket 2; davor Startseite Betriebsmittel; davor Designer-Umzug Paket 1; davor Lageplan-Auswahl; davor Betriebsmittel Teil 1, Hinweis während eines Updates; davor Vorlagen und Firmenkopf direkt im neuen Designer bearbeiten; davor Designer Seitenbedingung/Gruppierung, BM-Bestellung mit Min/Max und Übersicht; davor Fälligkeiten Paket 2, KI „Einrichten“ b und c; davor Rückfrage-Umbau, Verbund-Update-Fix, Protokollierung 3, Projektmodus C; davor KI-Zugang „Einrichten“ Teil a, Ansichtsrechte-Folge, Designer D2-Rest, Löschsperre Wartungsaufträge; davor Fälligkeiten an Arbeitstagen Teil 1; davor Serverauslastung Stufe 2; davor Ansichtsrechte mit Abteilungsebene; davor Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
 - **`pipi`** (10.10.0.3, noch Testbetrieb, produktiv etwa ab 10.01.2027): 0.82.461 (27.12.2026). Adresse ist **`https://pipi.online`**
   (Tunnelziel `http://localhost:8090`). Der PDH-Port muss **8090** bleiben: mit 443 aus den Server-Einstellungen startete das PDH am 27.12.
   nicht (nginx belegt den Port); seither steht `PDH_SERVER_PORT=8090` in `/etc/pdh/pdh.env` (hat Vorrang vor der Oberfläche).
-- **Testverbund** (`pdh`, `pdh-server`, Zeuge): 0.82.469 (28.12.2026), Automatik an; Nextcloud 35.0.4, Kernel 7.0.0-56.
+- **Testverbund** (`pdh`, `pdh-server`, Zeuge): 0.82.478 (28.12.2026), Automatik an; Nextcloud 35.0.4, Kernel 7.0.0-56.
 - **10.10.0.202:** durch `pipi` abgelöst, als Rückweg gestoppt; ändert nur der Anwender.
 - Browserabnahme der Pakete ab 0.82.302 vom Anwender bestätigt (25.12.2026).
 
@@ -428,9 +428,15 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 7. **Protokollierung:** Stufe 2 (Wochenbericht, Vorgangsplanung, 0.82.425) und Stufe 3 (Projekt-/Meilensteinprotokoll,
    0.82.450) gebaut, offen Browserabnahme. Stufe 4 (Designer) ist durch den Dokumenten-Designer erledigt – dort gibt es
    Vorlagen für Wartungs- und Zeitprotokoll; Wochenbericht, Planung und Projektprotokoll nutzen die mitgelieferte Vorlage.
-8. Meilensteine Paket 3: Widget, Folie und Erinnerungen mit 0.82.450 gebaut (offen Browserprüfung); offen MCP-Werkzeug und
-   Schnittstelle. Weitere kleinere Ausbaustufen: Zuständige Paket 2, Rechtskataster, ESPPDH-Vorlagen für
-   Messaufgaben, SSH im Verbund, Energie-Vorschläge im Copilot, Messwert-Import, Folien wie PowerPoint.
+8. Meilensteine Paket 3: Widget, Folie und Erinnerungen mit 0.82.450 gebaut (offen Browserprüfung); Schnittstelle
+   (`milestones_api.go`, `docs/meilensteine-api.md`, Migration 543) und lesendes KI-Werkzeug `milestones` mit 0.82.475. Schreibende
+   KI-Werkzeuge schließt der Entwurf aus. Änderungen an Meilensteinen nur über `msCreate`/`msUpdate`/`msSetStatus`/`msSetTasks`/`msDelete`. Zuständige Paket 2 (Wartung samt
+   Plan, Rüstzeit, Projekt, IT-Gerät) mit 0.82.480 gebaut (Migration 544), offen Browserprüfung; Paket 3 (Planer, Leitstand-Filter, Teams,
+   App, geplante Termine) offen. Dauerregel: Zuständige nur über `core/assignees`, „meine“ und Beteiligung nur mit `assignees.Cond`
+   (`TestSingleAssigneeWritersKnown`, `TestAssignedToConditionsKnown`). Weitere kleinere Ausbaustufen: Rechtskataster, ESPPDH-Vorlagen für
+   Messaufgaben, SSH im Verbund, Folien: mitgelieferte Schriften und Import-Seite (im Bau). Energie-Vorschläge im Copilot
+   (`energy_copilot.go`, Migration 545) mit 0.82.478 gebaut; offen Browserprüfung und Probe mit Claude. Dauerregel: Vorschläge
+   für Messstellen nur über `CheckVersion`/`SaveVersion` mit `Expect` (Stand), frühestens ab morgen, je Vorschlag eine Zeile je Messstelle.
 9. **Knopf „Tailnet-Zugang einrichten“:** mit 0.82.418 gebaut; offen Browserabnahme und Probe an einem echten
    Server mit Tailscale.
 10. **Alle Logs unter „Protokoll ansehen“** (Anwender 24.12.2026, Entwurf `2026-12-24-protokoll-alle-quellen-design.md`
@@ -438,8 +444,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Teil 1 (Dienste am Server samt Nextcloud) mit 0.82.411 gebaut, Teil 2 (Zusatzdienste) mit 0.82.420, Teil 3 (Syslog) mit 0.82.433; offen Browserprüfung aller drei und Probe mit echten Geräten samt Port 514 an einem Linux-Server.
 11. **Serverauslastung** (Entwurf `2026-12-26-serverauslastung-design.md`, bestätigt 26.12.2026): Stufe 1 (0.82.438) und
     Stufe 2 (0.82.442: Zwischenspeicher, Nextcloud, Kachel „Optimierung“ – an der Datenbank ändert das PDH nichts) gebaut;
-    offen Browserprüfung und Probe an echtem Linux-Server samt Verbund (Valkey umstellen, `occ`, „serverinfo“). Offen Stufe 3
-    (Grafana-Dashboard). Andere Rechner (SNMP) später. Legt das PDH künftig etwas im Zwischenspeicher ab, den Hinweis
+    Stufe 3 (0.82.471, Grafana-Dashboard, Migration 539, `grafana_load.go`) gebaut; offen Browserprüfung aller Stufen und Probe an
+    echtem Linux-Server samt Verbund (Valkey umstellen, `occ`, „serverinfo“, Dashboard nach Rollentausch). Messwerte liest in
+    Grafana nur `pdh_stat_load` über `stat_load` (neue `server_load*`-Tabellen sind für „PDH“ von selbst gesperrt).
+    Andere Rechner (SNMP) später. Legt das PDH künftig etwas im Zwischenspeicher ab, den Hinweis
     „legt bisher nichts ab“ entfernen (`TestLoadCacheHasNoConsumerYet`).
 13. **Anhänge gelöschter Aufgaben und Projekte:** mit 0.82.449 werden sie mitgelöscht (Zeilen im selben Schritt, Dateien nach dem
     Commit). Offen: Altbestände aus früheren Löschungen bleiben liegen (kein Aufräumweg; unter `/uploads` als „verwaist“ nur für
@@ -498,6 +506,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Drucker. Dauerregeln: Go und Zeichenfläche rechnen gleich um (`document/testdata/reformat.json`); mitgelieferte Vorlagen
     legt nur `document.EnsureShipped` an (Merker `forms.shipped.*`); was zum Ausfüllen angeboten wird, entscheidet nur `formFillable` (`forms_fill.go`);
     eine Ableitung merkt sich das Format ihrer Basis (`Overlay.BaseFormat`, fehlt = A4 hoch).
+    Freigeben im Designer und Schalter „Vier-Augen-Prinzip“ (`forms.four_eyes`, Vorgabe an) mit 0.82.476 gebaut, keine Migration;
+    offen Browserprüfung. Dauerregel: Aus dem Entwurf freigeben nur über `Store.SubmitRelease` mit dem Stand aus `DraftStamp`
+    („edited“ allein genügt nicht: bei Ableitungen ändert auch die Basis den Inhalt); den Stand immer vor der wirksamen Fassung lesen.
 
 20. **Lageplan-Auswahl** (Entwurf `2026-12-27-lageplan-design.md`, bestätigt 27.12.): Stufe 1 mit 0.82.459 gebaut
     (Migration 532, `siteplan_*.go`, `pdh-siteplan*.js`); offen Browserprüfung (Zeichnen, Touch, kompakte Auswahl, Widget).
@@ -505,12 +516,16 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 
 21. **Schnittstelle zu domainctl** (Entwurf `2026-12-27-domainctl-schnittstelle-design.md`, vom Anwender übergeben und samt zwei
     Ergänzungen bestätigt 27.12.2026): Zustand „Kopie“, Verknüpfung und Schlüssel, `/api/directory/v1`; später Ausfallwarnung
-    und Reservepasswort. Nur fürs PDH zu Hause, Vorgabe aus. Paket 1–3 mit 0.82.463 gebaut (parallel zum Designer, Migration 533); offen Browserprüfung und Probe mit domainctl, danach Paket 4–5.
+    und Reservepasswort. Nur fürs PDH zu Hause, Vorgabe aus. Paket 1–3 mit 0.82.463 gebaut (parallel zum Designer, Migration 533); offen Browserprüfung und Probe mit domainctl, danach Paket 5.
     Knopf „Sperre aufheben“ auf der Verwaltungsseite (Sperre aus domainctl ohne domainctl lösen) mit 0.82.464 gebaut; offen
     Browserprüfung. Dauerregel: Wer im PDH ein Konto deaktiviert, leert `directory_lock` (Vorrang vor domainctl). Ebenfalls dort
     „Verknüpfung lösen“ für geschützte Konten.
-    **Auftrag (Anwender 28.12.):** domainctl-Issue 28: Kopplung samt Paket 4, Bau nach der Zwei-Faktor-Anmeldung (nächste freie Nummer);
-    danach als eigener Commit `gofmt -w .` (die Prüfung auf GitHub bricht daran ab), erst wenn kein anderer Zweig offen ist.
+    **Kopplung und Paket 4 (Ausfallwarnung)** mit 0.82.472 gebaut (Migration 541, `directory_pair.go`, `directory_couple_*.go`,
+    `directory_alive.go`); offen Browserprüfung und Probe mit echtem domainctl. Die Übernahme per Knopf gehört zu Paket 5
+    (Reservepasswort). Dauerregeln: Koppeln, Lösen und Alleinlöschen nur über `directoryMayPair`; Schlüssel nur unter der
+    Zeilensperre `lockDirectoryCoupling` ändern; Ende nach 5 Tagen ist fest, Warn- und Ticketzeit sind einstellbar.
+    **Offen (Anwender 28.12.):** eigener Commit `gofmt -w .` (die Prüfung auf GitHub bricht daran ab), erst wenn kein anderer
+    Zweig offen ist.
 
 22. **Zwei-Faktor-Anmeldung** (Entwurf `2026-12-28-zwei-faktor-design.md`, „gleich bauen“ 28.12.): TOTP (Microsoft Authenticator),
     mindestens ein Administrator Pflicht, ohne 2FA nur Rechte der Stammabteilung (Schalter ab Werk aus), SSO 24 h. Mit 0.82.469
@@ -521,8 +536,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Jedes neue Recht in `rbac/twofa.go` als erlaubt oder gesperrt einordnen. Codes nur über `totpCheckAt` prüfen. Neue
     Anmelde- oder Kopplungswege legen fest, ob sie als „mit zweitem Faktor“ zählen (`tfaFull`/`tfaLimit`); der Start aus
     Nextcloud zählt nicht.
-    **Danach gleich (bestätigt 28.12.):** Passkeys mit Face ID auf iOS (auch Fingerabdruck, Windows Hello): einrichten nach
-    Anmeldung mit Code, zählt als zweiter Faktor, Abfrage bei fälliger Neuanmeldung.
+    **Passkeys** (Entwurf `2026-12-28-passkeys-design.md`) mit 0.82.474 gebaut (Migration 542, `passkey*.go`,
+    `pdh-passkey.js`); offen Browserprüfung und Probe mit iPhone, Android und Windows Hello. Dauerregeln: erlaubte
+    Adressen nur über `passkeyRPFor` (nie aus dem Host-Kopf), jede Prüfung eines zweiten Faktors hinter `factorBrake`,
+    Zurücksetzen und Ersatzcode nehmen die Passkeys mit.
 
 23. **Werkzeugarchiv/Sägenarchiv** (Wunsch 28.12., noch ohne Entwurf, **eigener Bereich**): Sägebänder, Sägeblätter, Forstnerbohrer, Fräser, Zerspaner je Hersteller; Einsatzort (Anlagenauswahl), Einsatzbeginn und -ende,
     Laufzeit, Schärfintervalle, letzter Wechsel mit Datum und Benutzer, außerplanmäßiger Wechsel mit Grund, Ausmusterung mit Grund, Datum, Benutzer;
@@ -566,6 +583,7 @@ Tailnet; TIA-Baustein in PLCSIM; SNMP an echten Geräten; Handscanner, Handy, To
 - Im vollen Lauf ab und zu rot, einzeln grün: `TestITNetRecipientsFallback`, `TestBuildKeepsLastThreeAndDeleteRemoves`,
   `TestWatchGrace`, `TestAlarmRecipients`, `TestStaticIPResume`, `TestStaticIPNetplanHangs`,
   `TestMirrorTrashEmptyFromPeer`, `TestValkeyTuneRollbackStaysWithinBudget`, `TestStaticIPCommandsBounded` (Zeitgrenze),
+  `TestStaticIPDHCPLeaseChecks`, `TestNCLoadScriptStaysWithinBudget`, `TestRunnerTimeoutKillsChildren`, `TestDeviceErrorsTimeoutIsPartial`,
   `TestNetEditRealRouter`,
   `TestPeopleTreeSightIntegration` (nur mit vielen Restbenutzern).
 - Integrationstests: web mit `-timeout 45m` auf **frischer** Datenbank (Dokumentenmodul-Tests setzen

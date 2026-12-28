@@ -525,6 +525,9 @@ type LoginData struct {
 	QR     template.URL
 	Secret string
 	Codes  []string
+	// Passkeys (passkey_login.go): Knopf zeigen; Elsewhere: es gibt welche, aber nicht unter dieser Adresse
+	Passkey          bool
+	PasskeyElsewhere bool
 }
 
 func (d LoginData) Language() string { return d.Lang }
@@ -540,7 +543,7 @@ func (h *Handler) loginDataFor(r *http.Request, errMsg string) LoginData {
 	if ok, why := h.cardPlaceOK(r); !ok {
 		d.CardWhy = tr(lang, why)
 	}
-	return h.ssoLoginExtras(r, d)
+	return h.ssoLoginExtras(r, h.passkeyLoginExtras(r, d))
 }
 
 // imageSize liefert Breite/Hoehe einer Bilddatei (0, 0 bei Fehler).

@@ -118,6 +118,8 @@ type appSetupPage struct {
 	Brand   Branding
 	IOS     string // Store-Adresse oder leer
 	Android string
+	Package string       // APK von diesem Server laden (nur mit gültigem Ladeschlüssel)
+	Expired bool         // APK liegt bereit, der Ladeschlüssel fehlt oder ist abgelaufen
 	OpenURL template.URL // pdh://setup?d=<Host>; selbst erzeugt, daher vertrauenswürdig
 }
 
@@ -132,18 +134,18 @@ func appStoreLink(s string) string {
 	return ""
 }
 
-// appStoreConfigured: ist mindestens eine gültige Store-Adresse (iOS oder Android) eingetragen?
-// Eine Abfrage; ohne Adresse gibt es für die App nichts zu installieren.
+// appStoreConfigured: ist mindestens eine gültige Store-Adresse (iOS oder Android) eingetragen oder die APK abgelegt?
+// Eine Abfrage; ohne beides gibt es für die App nichts zu installieren.
 func (h *Handler) appStoreConfigured(ctx context.Context) bool {
-	rows, err := h.db.Query(ctx, `SELECT value FROM app_settings WHERE key = ANY($1)`,
-		[]string{keyAppStorePrefix + "ios", keyAppStorePrefix + "android"})
+	rows, err := h.db.Query(ctx, `SELECT key, value FROM app_settings WHERE key = ANY($1)`,
+		[]string{keyAppStorePrefix + "ios", keyAppStorePrefix + "android", keyAppPackage})
 	if err != nil {
 		return false
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var v string
-		if rows.Scan(&v) == nil && appStoreLink(v) != "" {
+		var k, v string
+		if rows.Scan(&k, &v) == nil && (appStoreLink(v) != "" || (k == keyAppPackage && v != "")) {
 			return true
 		}
 	}
@@ -162,6 +164,13 @@ func (h *Handler) AppSetupPage(w http.ResponseWriter, r *http.Request) {
 		IOS:     appStoreLink(h.appSetting(r.Context(), keyAppStorePrefix+"ios", "")),
 		Android: appStoreLink(h.appSetting(r.Context(), keyAppStorePrefix+"android", "")),
 		OpenURL: template.URL("pdh://setup?d=" + url.QueryEscape(host)),
+	}
+	if h.appPackage(r.Context()) != nil {
+		if k := r.URL.Query().Get("k"); h.appPackageTokenOK(k) {
+			p.Package = appPackageLink(k)
+		} else {
+			p.Expired = true
+		}
 	}
 	t, err := h.templateFor("app_setup.gohtml", lang)
 	var buf bytes.Buffer

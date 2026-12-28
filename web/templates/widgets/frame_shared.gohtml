@@ -4,6 +4,7 @@
 {{define "ui-head"}}<script id="pdh-boot" type="application/json">{{dict
     "version" appVersion
     "sortableURL" (vendorURL "sortablejs/Sortable.min.js")
+    "jsqrURL" (vendorURL "jsqr/jsQR.js")
     "fonts" .Look.FontsMap
     "isSystemUser" .IsSystemUser
     "isOverride" (or .IsOverrideSession .IsBoardVisit)
@@ -26,6 +27,11 @@
     "t" (dict
       "Bild für den Plan" (t "Bild für den Plan")
       "ohne Ziel" (t "ohne Ziel")
+      "bisher: {f}" (t "bisher: {f}")
+      "neu: {f}" (t "neu: {f}")
+      "gültig ab {d}" (t "gültig ab {d}")
+      "gültig ab {d} (bisher {alt})" (t "gültig ab {d} (bisher {alt})")
+      "gilt bis {d}, dann kommt die nächste geplante Fassung" (t "gilt bis {d}, dann kommt die nächste geplante Fassung")
       "liegt nicht mehr darunter" (t "liegt nicht mehr darunter")
       "Wird gespeichert …" (t "Wird gespeichert …")
       "Jede Fläche braucht ein Ziel." (t "Jede Fläche braucht ein Ziel.")
@@ -146,6 +152,18 @@
       "Ohne Zuständigen" (t "Ohne Zuständigen")
       " · Doppelklick öffnet" (t " · Doppelklick öffnet")
       "Abbrechen" (t "Abbrechen")
+      "Code scannen" (t "Code scannen")
+      "Foto aufnehmen" (t "Foto aufnehmen")
+      "Kein Code erkannt. Nummer unter dem Code eintippen:" (t "Kein Code erkannt. Nummer unter dem Code eintippen:")
+      "Kein QR-Code erkannt. Strichcodes kann dieser Browser nicht lesen – Nummer unter dem Code eintippen:" (t "Kein QR-Code erkannt. Strichcodes kann dieser Browser nicht lesen – Nummer unter dem Code eintippen:")
+      "Dieser Browser kann keine Codes lesen. Nummer unter dem Code eintippen:" (t "Dieser Browser kann keine Codes lesen. Nummer unter dem Code eintippen:")
+      "Nummer unter dem Code eintippen:" (t "Nummer unter dem Code eintippen:")
+      "Nummer eintippen" (t "Nummer eintippen")
+      "Kamera startet …" (t "Kamera startet …")
+      "QR-Code oder Barcode in den Rahmen halten" (t "QR-Code oder Barcode in den Rahmen halten")
+      "QR-Code in den Rahmen halten" (t "QR-Code in den Rahmen halten")
+      "Die Kamera ist nicht freigegeben. Erlaube sie in den Einstellungen des Browsers oder nimm ein Foto vom Code auf." (t "Die Kamera ist nicht freigegeben. Erlaube sie in den Einstellungen des Browsers oder nimm ein Foto vom Code auf.")
+      "Auf iPhone und iPad: das PDH in Safari öffnen, auf „Teilen“ tippen (je nach Version zuerst auf „…“), dann „Zum Home-Bildschirm“ und „Hinzufügen“ wählen. Das PDH startet danach wie eine App." (t "Auf iPhone und iPad: das PDH in Safari öffnen, auf „Teilen“ tippen (je nach Version zuerst auf „…“), dann „Zum Home-Bildschirm“ und „Hinzufügen“ wählen. Das PDH startet danach wie eine App.")
       "Noch nichts geöffnet" (t "Noch nichts geöffnet")
       "Schließen" (t "Schließen")
       "Alle schließen" (t "Alle schließen")
@@ -677,7 +695,8 @@ table,.li,.act-item,.rec-row{zoom:var(--row-scale,1)}
     <div class="ctx-title"><i class="ti ti-brain"></i>{{t "Copilot"}}</div>
     <div class="cop-sug" id="cop-suggest" hidden></div>
     <div class="copilot-msgs" id="cop-msgs">
-      <div class="cop-hint">{{t "Frag nach Störungen, Anlagen, Wartungen oder Ersatzteilen – der Copilot sucht in euren PDH-Daten …"}}</div>
+      <div class="cop-hint">{{if eq .CopilotConn "energy"}}{{t "Frag nach Messstellen und ihren Formeln. Störungen, Anlagen oder Ersatzteile kennt der Copilot auf den anderen Seiten."}}{{else}}{{t "Frag nach Störungen, Anlagen, Wartungen oder Ersatzteilen – der Copilot sucht in euren PDH-Daten …"}}{{end}}</div>{{with .CopilotHint}}
+      <div class="cop-hint">{{.}}</div>{{end}}
     </div>
     <div class="copilot-input">
       <input placeholder="{{t "Frage stellen …"}}" id="cop-in"
@@ -685,7 +704,7 @@ table,.li,.act-item,.rec-row{zoom:var(--row-scale,1)}
       <button class="cop-btn" onclick="sendCop()">{{t "Senden"}}</button>
     </div>
     {{if .CopilotConn}}{{if not .CopilotNoWeb}}<label class="cop-web"><input type="checkbox" id="cop-web"> <span>{{t "Im Internet nach einer Vorlage suchen"}}<small>{{t "Dabei geht nur deine Frage ins Internet – keine Daten aus dem PDH."}}</small></span></label>{{end}}
-    <div class="cop-privacy"><i class="ti ti-shield-lock"></i> {{t "Auf dieser Seite gehen Quellwerte und Anlagennamen an Anthropic – Kennwörter nie."}}</div>{{end}}
+    <div class="cop-privacy"><i class="ti ti-shield-lock"></i> {{if eq .CopilotConn "energy"}}{{t "Auf dieser Seite gehen Messstellen mit Formeln, letzten Werten und Anlagennamen an Anthropic – Zugangsdaten nie."}}{{else}}{{t "Auf dieser Seite gehen Quellwerte und Anlagennamen an Anthropic – Kennwörter nie."}}{{end}}</div>{{end}}
   </div>
 
   <!-- Aktivität -->

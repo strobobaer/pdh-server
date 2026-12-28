@@ -364,7 +364,7 @@ func (h *Handler) microsoftCalendarSources(ctx context.Context, userID string, p
 		lk := lock("mt", &args)
 		rows, err := h.db.Query(ctx, `
 			SELECT mt.id::text, mt.title, mt.due_date FROM maintenance_tasks mt
-			WHERE mt.assigned_to=$1::uuid AND mt.status IN ('open','in_progress','pending') AND mt.due_date BETWEEN NOW()-INTERVAL '30 days' AND NOW()+INTERVAL '365 days'`+lk, args...)
+			WHERE (mt.assigned_to=$1::uuid OR `+assignees.Cond(assignees.Maintenance, "mt", "$1::uuid")+`) AND mt.status IN ('open','in_progress','pending') AND mt.due_date BETWEEN NOW()-INTERVAL '30 days' AND NOW()+INTERVAL '365 days'`+lk, args...)
 		if err != nil {
 			return nil, err
 		}

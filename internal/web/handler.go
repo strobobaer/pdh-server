@@ -86,7 +86,8 @@ type BaseData struct {
 	UserLastName  string
 	FaultID       string
 	CopilotRef    string // "fault:<id>" / "ticket:<id>": Seitenleiste lädt Copilot-Vorschläge (copilot_suggest.go)
-	CopilotConn   string // "import:<id>" / "export:<id>": Copilot kennt die Verbindung der Seite (copilot_mapping.go)
+	CopilotConn   string // "import:<id>" / "export:<id>": Copilot kennt die Verbindung der Seite (copilot_mapping.go); "energy": Messstellen (energy_copilot.go)
+	CopilotHint   string // Beispiel für diese Seite in der Copilot-Seitenleiste (Messstellen), schon übersetzt
 	CopilotNoWeb  bool   // Seite ohne den Haken „Im Internet nach einer Vorlage suchen“ (Berechnete Werte)
 	UserAvatar    string // eigenes Profilbild (avatar.go), "" = Symbol
 	// UserKey: Kürzel der Person für Ablagen im Browser (Liste „Geöffnet“), nicht
@@ -140,7 +141,7 @@ type BaseData struct {
 	CanPrinters            bool         // Nav-Link "Drucker" (printers.manage)
 	CanKioskTerminals      bool         // Nav-Link "Kiosk-Terminals" (hmi.manage)
 	CanAppUse              bool         // app.use
-	AppStoreSet            bool         // mindestens eine Store-Adresse der App ist eingetragen (nur bei CanAppUse gefüllt)
+	AppStoreSet            bool         // die App lässt sich installieren: Store-Adresse oder APK auf dem Server (nur bei CanAppUse gefüllt)
 	CanPrint               bool         // direkt auf eingerichtete Drucker drucken (printers.use)
 	CanCleanup             bool         // Nav-Link "Bereinigung"
 	CanServerConfig        bool         // Nav-Link "Server-Einstellungen" (nur Admins)
@@ -664,6 +665,7 @@ type Handler struct {
 	mlock            maintLock          // Wartungssperre während eines Updates (maint_lock.go)
 	sessionNotBefore atomic.Int64       // Sitzungen mit iat davor sind ungültig (app_settings session.not_before)
 	tfa              twoFactorSwitch    // Schalter „Zwei-Faktor“ (twofa.go)
+	dir              directoryRun       // Kopplung mit domainctl: Fenster, Lebenszeichen (directory_pair.go)
 	apiAcc           apiAccounts        // Konten hinter Tokens der Schnittstelle (api_guard.go)
 	sessRev          sessionRevocations // beim Abmelden zurückgezogene Tokens (session_revoke.go)
 	authNetCache     authNetsCache      // Netze für innen/außen und Karten (auth_nets.go)
@@ -769,6 +771,7 @@ func NewHandler(
 	}
 	h.stocktakeProtocol = h.storeStocktakeDocument
 	assignees.SetRemovedHook(h.notifyUnassigned)
+	assignees.SetAddedHook(h.notifyAssigned)
 	h.construction = &constructionCache{load: h.loadConstructionSnapshot}
 	// Projektmodus schalten: freigegeben seit 0.82.421; PDH_CONSTRUCTION_PREVIEW=0 verbirgt den Schalter wieder
 	// (die Sperre bestehender Anlagen im Bau gilt unabhängig davon)
@@ -1085,6 +1088,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/documents/{id}/revisions/{rev}/submit", h.DocumentSubmit)
 	r.Post("/documents/{id}/revisions/{rev}/return", h.DocumentReturn)
 	r.Post("/documents/{id}/revisions/{rev}/release", h.DocumentRelease)
+	r.Post("/documents/{id}/revisions/{rev}/submit-release", h.DocumentSubmitRelease) // Entwurf einreichen und freigeben in einem Schritt
 	r.Post("/documents/{id}/revisions/{rev}/delete", h.DocumentDeleteRevision)
 	r.Get("/lab/plans", h.LabPlansPage)
 	r.Get("/lab/plans/new", h.LabPlanPage)
@@ -1763,6 +1767,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/app/devices", h.AppDevicesPage)
 	r.Post("/app/devices/{id}/revoke", h.AppDeviceRevokeWeb)
 	r.Post("/app/settings", h.AppSettingsSaveWeb)
+	r.Post("/app/package", h.AppPackageSaveWeb)
 	r.Get("/app/install", h.AppInstallPage)
 	r.Post("/users/{id}/devices/{dev}/revoke", h.TerminalDeviceRevokeWeb)
 	r.Post("/users/{id}/devices/{dev}/delete", h.TerminalDeviceDeleteWeb)
@@ -1825,6 +1830,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/setup/{id}", h.SetupDetailPage)
 	r.Post("/setup/{id}/edit-web", h.SetupEditWeb)
 	r.Post("/setup/{id}/finish-web", h.SetupFinishWeb)
+	r.Post("/setup/{id}/people-web", h.SetupPeopleWeb)
 	r.Post("/setup/{id}/delete-web", h.SetupDeleteWeb)
 	r.Post("/admin/departments", h.DepartmentSaveWeb)
 	r.Post("/admin/departments/{id}/delete", h.DepartmentDeleteWeb)
@@ -1893,6 +1899,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/geraeteidentitaeten/{id}/sperren", h.DeviceIdentityRevoke)
 	r.Get("/admin/domainctl", h.DirectoryAdminPage) // Schnittstelle domainctl (directory_admin.go)
 	r.Post("/admin/domainctl", h.DirectoryAdminSave)
+	r.Get("/admin/domainctl/stand", h.DirectoryAdminState)
 	r.Get("/users/{id}/freischalten", h.DirectoryActivatePage)
 	r.Post("/users/{id}/freischalten", h.DirectoryActivateWeb)
 	r.Post("/users/{id}/sperre-aufheben", h.DirectoryUnlockWeb)
@@ -2231,6 +2238,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/logout", h.Logout)
 	r.Get("/login/2fa", h.LoginTwoFactorPage) // zweiter Faktor (twofa_login.go)
 	r.Post("/login/2fa", h.LoginTwoFactorPost)
+	r.Post("/login/passkey/start", h.LoginPasskeyStart) // Anmelden mit Passkey (passkey_login.go)
+	r.Post("/login/passkey", h.LoginPasskeyPost)
 	r.Post("/session/aktiv", h.SessionActive) // gleitende Frist der installierten Web-App
 	r.Get("/zwei-faktor", h.TwoFactorPage)    // eigener zweiter Faktor, Schalter, Zurücksetzen (twofa_page.go)
 	r.Post("/zwei-faktor/einrichten", h.TwoFactorSetup)
@@ -2239,6 +2248,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/zwei-faktor/codes", h.TwoFactorCodes)
 	r.Post("/zwei-faktor/schalter", h.TwoFactorSwitchSave)
 	r.Post("/zwei-faktor/zuruecksetzen/{id}", h.TwoFactorResetUser)
+	r.Post("/zwei-faktor/passkey/einrichten", h.PasskeySetup) // passkey_page.go
+	r.Post("/zwei-faktor/passkey/bestaetigen", h.PasskeyConfirm)
+	r.Post("/zwei-faktor/passkey/{id}/entfernen", h.PasskeyRemove)
 
 	// Bildschirmschoner (screensaver.go): ohne Sitzungsprüfung (saverPublicPath), eigene Prüfung mit dem Ausweis
 	r.Get("/schoner", h.SaverPage)
@@ -2706,8 +2718,11 @@ func (h *Handler) userOptions(ctx context.Context) []UserOption {
 
 // peopleTable: Datensatztypen mit den Spalten assigned_to und responsible_to.
 func peopleTable(refType string) (string, bool) {
-	if refType == "project" {
+	switch refType {
+	case "project":
 		return "projects", true
+	case setupRef:
+		return "setup_times", true
 	}
 	return recordTable(refType)
 }
@@ -2919,10 +2934,16 @@ func (h *Handler) addHistory(ctx context.Context, refType, id, action, field, ol
 	if h.db == nil {
 		return
 	}
-	_, _ = h.db.Exec(ctx, `
+	_ = writeHistory(ctx, h.db, refType, id, action, field, oldValue, newValue, message, userID)
+}
+
+// writeHistory: Verlaufseintrag über q, z. B. in der Transaktion der Änderung.
+func writeHistory(ctx context.Context, q identityExecer, refType, id, action, field, oldValue, newValue, message, userID string) error {
+	_, err := q.Exec(ctx, `
 		INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
 		refType, id, action, field, oldValue, newValue, message, nullID(userID))
+	return err
 }
 
 func (h *Handler) RecordPeopleWeb(w http.ResponseWriter, r *http.Request) {
@@ -2935,7 +2956,11 @@ func (h *Handler) RecordPeopleWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	r.ParseForm()
 	u := getUser(r)
-	// Ticket und Störung mit mehreren Zuständigen (assignees_web.go)
+	if refType == setupRef { // eigener Weg mit setup.edit (SetupPeopleWeb)
+		http.Error(w, "unbekannter datensatztyp", http.StatusBadRequest)
+		return
+	}
+	// mehrere Zuständige (assignees_web.go)
 	multi := r.Form.Get("assignees_sent") != "" && assignees.Supported(refType)
 	old := h.recordPeople(r.Context(), refType, id)
 	assigned := r.FormValue("assigned_to")
@@ -2947,15 +2972,23 @@ func (h *Handler) RecordPeopleWeb(w http.ResponseWriter, r *http.Request) {
 		assigned, responsible = old.AssignedID, old.ResponsibleID // Historie ist geschrieben
 	} else {
 		// nur Felder ändern, die das Formular schickt: ein fehlendes Feld leert nichts
-		if _, ok := r.Form["assigned_to"]; !ok {
+		_, hasAssigned := r.Form["assigned_to"]
+		if !hasAssigned {
 			assigned = old.AssignedID
 		}
-		if _, ok := r.Form["responsible_to"]; !ok {
+		_, hasResponsible := r.Form["responsible_to"]
+		if !hasResponsible {
 			responsible = old.ResponsibleID
 		}
+		hand := ""
+		if refType == assignees.Maintenance {
+			// von Hand besetzt: der Wartungsplan überschreibt die Zuständigen nicht mehr (im selben Schritt)
+			hand = `, staff_manual = staff_manual OR ($4::boolean AND assigned_to IS DISTINCT FROM $1::uuid)`
+		}
 		_, err := h.db.Exec(r.Context(), fmt.Sprintf(`
-		UPDATE %s SET assigned_to=$1, responsible_to=$2, updated_at=NOW() WHERE id=$3`, table),
-			nullID(assigned), nullID(responsible), id)
+		UPDATE %s SET assigned_to = CASE WHEN $4::boolean THEN $1::uuid ELSE assigned_to END,
+			responsible_to = CASE WHEN $5::boolean THEN $2::uuid ELSE responsible_to END, updated_at=NOW()%s WHERE id=$3`, table, hand),
+			nullID(assigned), nullID(responsible), id, hasAssigned, hasResponsible)
 		if err != nil {
 			http.Error(w, database.UserError(err).Error(), http.StatusInternalServerError)
 			return
@@ -3276,7 +3309,13 @@ func (h *Handler) CopilotAskWeb(w http.ResponseWriter, r *http.Request) {
 	u := getUser(r)
 	// Frage von einer Verbindungsseite: Format und Leserecht zuerst
 	var conn *copilotConn
-	if ref := strings.TrimSpace(r.FormValue("conn")); ref != "" {
+	var energy *copilotEnergy // Frage von der Seite „Messstellen“ (energy_copilot.go)
+	if ref := strings.TrimSpace(r.FormValue("conn")); ref == proposalEnergy {
+		if energy = h.buildEnergyCopilot(r); energy == nil {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Kein Zugriff auf die Messstellen."})
+			return
+		}
+	} else if ref != "" {
 		m := copilotConnRe.FindStringSubmatch(ref)
 		if m == nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Ungültige Verbindung."})
@@ -3302,7 +3341,7 @@ func (h *Handler) CopilotAskWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Copilot mit PDH-Daten (copilot_data.go): liest mit den Rechten der fragenden Person
-	d := &copilotData{h: h, userID: u.ID, scope: scope, conn: conn, can: func(p string) bool { return h.viewCan(r, p) }}
+	d := &copilotData{h: h, userID: u.ID, scope: scope, conn: conn, energy: energy, can: func(p string) bool { return h.viewCan(r, p) }}
 	d.web = conn != nil && conn.Kind != calc.Kind && r.FormValue("web") == "1" // Vorlage aus dem Internet nur auf Wunsch, nie auf „Berechnete Werte“
 	d.limitProjects(r)                                                         // Projekte nur mit Ansichtsrecht oder als Beteiligte
 	d.limitStock(r)                                                            // Lager nur in den Abteilungen der Person
@@ -3320,6 +3359,9 @@ func (h *Handler) CopilotAskWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if conn != nil && conn.Proposal != nil {
 		out["proposal"] = proposalView(conn.Proposal)
+	}
+	if energy != nil && energy.Proposal != nil {
+		out["proposal"] = proposalView(energy.Proposal)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -3995,6 +4037,11 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 			}
 			// … sonst erst anmelden, dann zurueck auf die Infoseite bzw. zum Terminal (Direktlink zum Ausprobieren)
 			if r.Method == http.MethodGet && (strings.HasPrefix(r.URL.Path, "/a/") || strings.HasPrefix(r.URL.Path, "/terminal/test/") || r.URL.Path == "/oauth/consent") {
+				http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
+				return
+			}
+			// Installierte Website auf einem Gerät mit Passkey: gleich anmelden statt Leitstand (passkey_login.go)
+			if h.passkeyDue(r) {
 				http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
 				return
 			}
@@ -4804,6 +4851,7 @@ type ITAssetDetailView struct {
 	WarrantyUntil    string
 	AssignedID       string
 	AssigneeName     string
+	Assigned         []assignees.Person // Zuständige in Reihenfolge
 	ResponsibleID    string
 	ResponsibleName  string
 	InfrastructureID string
@@ -6969,7 +7017,10 @@ func itAssetDetailView(a *it.Asset, cats map[string]it.Category) ITAssetDetailVi
 		Manufacturer: a.Manufacturer, ManufacturerName: a.ManufacturerName, Model: a.Model, SerialNo: a.SerialNo,
 		Location: a.Location, OS: a.OS,
 		AssigneeName: a.AssigneeName, InfraName: a.InfraName,
-		Notes: a.Notes, CreatedAgo: timeAgo(a.CreatedAt),
+		Notes: a.Notes, CreatedAgo: timeAgo(a.CreatedAt), Assigned: a.Assignees,
+	}
+	if len(a.Assignees) > 1 {
+		v.AssigneeName = assigneeNames(a.Assignees)
 	}
 	if a.PurchasedAt != nil {
 		v.PurchasedAt = *a.PurchasedAt
@@ -7020,6 +7071,9 @@ func (h *Handler) ITDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	// Anlage im Bau: Anzeige und Auswahl nur „… – Im Bau“, die gespeicherte Kennung bleibt Wert der
 	// Auswahl (Festlegung 15: Speichern ohne Anlagenwechsel geht über constructionKeep)
+	if data.NewFrame {
+		data.Users = h.assigneeOptions(ctx)
+	}
 	data.Asset.InfraName, _ = h.constructionInfraLabel(r, data.Asset.InfrastructureID, data.Asset.InfraName)
 	data.Supplier = h.itSupplierLink(ctx, id)
 	if data.Supplier != nil {
@@ -7076,6 +7130,10 @@ func (h *Handler) ITEditWeb(w http.ResponseWriter, r *http.Request) {
 		ResponsibleTo:    optionalID(r.FormValue("responsible_to")),
 		InfrastructureID: optionalID(r.FormValue("infrastructure_id")),
 		Notes:            r.FormValue("notes"),
+		UserID:           getUser(r).ID,
+	}
+	if r.Form.Get("assignees_sent") != "" { // Auswahl mehrerer Zuständiger (neuer Rahmen)
+		in.Assignees = append(assignees.IDs{}, r.Form["assignees"]...)
 	}
 	// Kategorie: aktiv, oder die bisherige des Assets (auch wenn inzwischen ausgeblendet).
 	current, err := h.it.GetByID(r.Context(), id)
@@ -7109,7 +7167,11 @@ func (h *Handler) ITEditWeb(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Bitte eine gültige Kategorie wählen.", http.StatusBadRequest)
 			return
 		}
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		if assignees.IsInput(err) {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		http.Error(w, database.UserError(err).Error(), http.StatusInternalServerError)
 		return
 	}
 	http.Redirect(w, r, "/it/"+id, http.StatusFound)

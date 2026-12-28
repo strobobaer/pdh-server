@@ -25,6 +25,7 @@
   {{if .Approved}}<p class="rec-msg" role="status" style="margin-bottom:12px"><i class="ti ti-check"></i> {{t "Das App-Gerät wurde freigegeben."}}</p>{{end}}
   {{if .Rejected}}<p class="rec-msg" role="status" style="margin-bottom:12px"><i class="ti ti-check"></i> {{t "Die Anfrage wurde abgelehnt."}}</p>{{end}}
   {{if .Saved}}<p class="rec-msg" role="status" style="margin-bottom:12px"><i class="ti ti-check"></i> {{t "Die App-Einstellungen sind gespeichert."}}</p>{{end}}
+  {{if eq .PackageMsg "saved"}}<p class="rec-msg" role="status" style="margin-bottom:12px"><i class="ti ti-check"></i> {{t "Die App-Datei ist abgelegt."}}</p>{{else if eq .PackageMsg "removed"}}<p class="rec-msg" role="status" style="margin-bottom:12px"><i class="ti ti-check"></i> {{t "Die App-Datei ist entfernt."}}</p>{{end}}
   {{if .Error}}<p class="rec-msg err" role="alert" style="margin-bottom:12px"><i class="ti ti-alert-circle"></i> {{.Error}}</p>{{end}}
 
   {{if .Requests}}
@@ -118,6 +119,25 @@
     <p class="rec-sub" style="margin-top:8px">{{t "Ändert sich die neueste Version, merkt sich der Server die bisherige als vorige Version."}}</p>
     <div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button></div>
   </form>
+  {{end}}
+  {{if .CanSettings}}
+  <div class="card" id="app-package" style="margin-top:14px">
+    <div class="card-title"><span><i class="ti ti-brand-android"></i> {{t "App für Android auf diesem Server"}}</span></div>
+    <p class="rec-sub">{{t "Lege hier die App-Datei (APK) ab. Unter „App installieren“ lässt sie sich dann ohne Store herunterladen."}}</p>
+    {{with .Package}}
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px">
+      <span style="flex:1;min-width:200px"><b>{{t "Version"}} {{.Version}}</b> <span class="rec-sub">{{.SizeText}} · {{.Date}}</span></span>
+      <form method="post" action="/app/package" enctype="multipart/form-data" style="margin:0" data-pdh-confirm="{{t "App-Datei entfernen? Sie lässt sich dann nicht mehr herunterladen."}}"><input type="hidden" name="remove" value="1"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> {{t "Entfernen"}}</button></form>
+    </div>
+    {{end}}
+    <form method="post" action="/app/package" enctype="multipart/form-data" style="display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-top:10px">
+      <div style="flex:1;min-width:220px">
+        <label class="form-label" for="app-package-file">{{t "App-Datei (APK)"}}</label>
+        <input class="form-input" id="app-package-file" name="file" type="file" accept=".apk,application/vnd.android.package-archive" required>
+      </div>
+      <button class="btn btn-primary" type="submit"><i class="ti ti-upload"></i> {{t "Hochladen"}}</button>
+    </form>
+  </div>
   {{end}}
 </div>
 {{end}}

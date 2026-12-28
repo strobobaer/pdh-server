@@ -195,7 +195,7 @@ func main() {
 			if err := grafanadb.EnsureStatReaders(migrationCtx, db.Pool, pw); err != nil {
 				log.Warn().Err(err).Msg("grafana: statistik-leserollen nicht eingerichtet")
 			} else {
-				log.Info().Str("benutzer", grafanadb.StatRole+", "+grafanadb.PersonRole).Msg("grafana: statistik-leserollen eingerichtet")
+				log.Info().Str("benutzer", grafanadb.StatRole+", "+grafanadb.PersonRole+", "+grafanadb.LoadRole).Msg("grafana: statistik-leserollen eingerichtet")
 			}
 		}
 
@@ -342,6 +342,8 @@ func main() {
 	webHandler := web.NewHandler(db.Pool, tmpl, userSvc, shiftSvc, storageSvc, infraSvc, ticketSvc, faultSvc, maintSvc, invSvc, itSvc, timeSvc, checkSvc, taskSvc, projectSvc, rbacSvc, cfg.Auth.JWTSecret)
 	timeHandler.SetTargetResolver(webHandler.TimeTargetResolverFor())                     // Zeit ohne Vorgang über /api/v1/time (Anlage, IT-Asset, Sonstiges)
 	projectHandler.PeopleAllowed = webHandler.MayChangeProjectPeople                      // Leitung eines Projekts mit Anlagen im Bau nur mit Leitung oder Sonderrecht
+	webHandler.GuardMilestones(projectHandler)                                            // Meilensteine eines Projekts über /api/v1/projects/{id}/milestones
+	milestoneHandler := web.NewMilestoneAPI(webHandler)                                   // einzelner Meilenstein über /api/v1/milestones
 	projectHandler.LockPeople = webHandler.HoldConstruction                               // Prüfung und Schreiben der Leitung unter der Sperre der Anlagen im Bau
 	projectHandler.ClearAllowed = webHandler.MayClearProjectAsset                         // Anlage entfernen nur mit Recht überall (sonst ohne Abteilung)
 	projectHandler.AssetAllowed = webHandler.MayUseProjectAsset                           // Projekt nur an eine Anlage hängen, für deren Abteilung projects.edit gilt
@@ -410,6 +412,7 @@ func main() {
 		webHandler.StartLegalUpdates(context.Background())
 		webHandler.StartObligationReminders(context.Background())
 		webHandler.StartGaugeTasks(context.Background()) // Kalibrier-Aufgaben der Messmittel (gauges_job.go)
+		webHandler.StartDirectoryWatch(context.Background()) // Lebenszeichen von domainctl: Warnung, Ticket, Ende (nur gekoppelt)
 		webHandler.StartBMExpiry(context.Background())   // nicht abgeholte Reservierungen der Ausgabestellen verfallen lassen (bm_kiosk.go)
 		webHandler.StartBMAutoOrders(context.Background()) // Mindestbestände der Terminal-Lager: Bestellungen anlegen (bm_orders.go)
 		webHandler.StartNextcloudAdminSync(context.Background())                         // Dienstkonto pdhNCadmin: PDH-Passwort hat Vorrang
@@ -567,6 +570,7 @@ func main() {
 		r.Mount("/tickets", ticketHandler.Routes(cfg.Auth.JWTSecret))
 		r.Mount("/tasks", taskHandler.Routes(cfg.Auth.JWTSecret))
 		r.Mount("/projects", projectHandler.Routes(cfg.Auth.JWTSecret))
+		r.Mount("/milestones", milestoneHandler.Routes(cfg.Auth.JWTSecret))
 		r.Mount("/faults", faultHandler.Routes(cfg.Auth.JWTSecret))
 		r.Mount("/time", timeHandler.Routes(cfg.Auth.JWTSecret))
 		r.Mount("/maintenance", maintHandler.Routes(cfg.Auth.JWTSecret))
@@ -621,6 +625,7 @@ func main() {
 	r.Post("/api/app/v1/requests", webHandler.AppRequestCreateAPI)
 	r.Get("/api/app/v1/requests/{id}", webHandler.AppRequestStatusAPI)
 	r.Get("/app/setup", webHandler.AppSetupPage)
+	r.Get("/app/setup/android.apk", webHandler.AppPackageDownload)
 	// Angemeldete App-Schnittstellen: Token + Signatur + Sperre + Mindestversion + app.use.
 	r.With(webHandler.AppAuth).Get("/api/app/v1/me", webHandler.AppMeAPI)
 	r.With(webHandler.AppAuth).Get("/api/app/v1/work", webHandler.AppWorkAPI)

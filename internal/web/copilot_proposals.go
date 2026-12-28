@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/modules/calc"
 )
@@ -65,6 +66,17 @@ type proposalRow struct {
 	ValidFrom     string              `json:"valid_from,omitempty"` // JJJJ-MM-TT, leer = heute beim Übernehmen
 	Inputs        []calcProposalInput `json:"inputs,omitempty"`
 	Probe         string              `json:"probe,omitempty"` // Ergebnis mit den Werten beim Prüfen
+
+	// Fassungen berechneter Messstellen (energy_copilot.go): add = neue Fassung,
+	// change = geplante Fassung VersionID; Formula und ValidFrom wie oben. Stand…
+	// ist der Fingerabdruck beim Vorschlagen (leer = beim Vorschlagen abgelehnt).
+	MeterID      string `json:"meter_id,omitempty"`
+	VersionID    string `json:"version_id,omitempty"`
+	FormulaOld   string `json:"formula_old,omitempty"`
+	ValidFromOld string `json:"valid_from_old,omitempty"`
+	ValidUntil   string `json:"valid_until,omitempty"` // letzter Tag vor der nächsten geplanten Fassung
+	StandMeter   string `json:"stand_meter,omitempty"`
+	StandRefs    string `json:"stand_refs,omitempty"`
 }
 
 // open: die Zeile kann noch übernommen werden.
@@ -402,7 +414,7 @@ func (h *Handler) saveProposal(ctx context.Context, p *mappingProposal) error {
 	}
 	return h.db.QueryRow(ctx, `
 		INSERT INTO copilot_proposals (user_id, connection_id, direction, summary, rows, links)
-		VALUES ($1::uuid, $2::uuid, $3, $4, $5::jsonb, $6::jsonb)
+		VALUES ($1::uuid, NULLIF($2, '')::uuid, $3, $4, $5::jsonb, $6::jsonb)
 		RETURNING id::text, expires_at`,
 		p.UserID, p.ConnectionID, p.Direction, p.Summary, string(rows), string(links)).Scan(&p.ID, &p.ExpiresAt)
 }
@@ -410,18 +422,29 @@ func (h *Handler) saveProposal(ctx context.Context, p *mappingProposal) error {
 // loadProposal liest einen eigenen Vorschlag; fremd oder unbekannt →
 // errProposalGone, älter als 24 Stunden → errProposalExpired.
 func (h *Handler) loadProposal(ctx context.Context, id, uid string) (*mappingProposal, error) {
+	return readProposal(ctx, h.db, id, uid, false)
+}
+
+// readProposal ist loadProposal über q; lock sperrt den Vorschlag bis zum Ende der Transaktion.
+func readProposal(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, id, uid string, lock bool) (*mappingProposal, error) {
 	if !uuidInPathRe.MatchString(id) || !uuidInPathRe.MatchString(uid) {
 		return nil, errProposalGone
 	}
 	p := &mappingProposal{}
 	var rows, links []byte
 	var expired bool
-	err := h.db.QueryRow(ctx, `
-		SELECT p.id::text, p.user_id::text, p.connection_id::text, p.direction, c.kind, p.summary,
+	forUpdate := ""
+	if lock {
+		forUpdate = " FOR UPDATE OF p"
+	}
+	err := q.QueryRow(ctx, `
+		SELECT p.id::text, p.user_id::text, COALESCE(p.connection_id::text, ''), p.direction, COALESCE(c.kind, p.direction), p.summary,
 		       p.rows, p.links, p.expires_at, p.applied_at, p.expires_at < NOW()
 		FROM copilot_proposals p
-		JOIN import_export_connections c ON c.id = p.connection_id
-		WHERE p.id = $1::uuid AND p.user_id = $2::uuid`, id, uid).
+		LEFT JOIN import_export_connections c ON c.id = p.connection_id
+		WHERE p.id = $1::uuid AND p.user_id = $2::uuid`+forUpdate, id, uid).
 		Scan(&p.ID, &p.UserID, &p.ConnectionID, &p.Direction, &p.Kind, &p.Summary, &rows, &links, &p.ExpiresAt, &p.AppliedAt, &expired)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errProposalGone
@@ -437,6 +460,33 @@ func (h *Handler) loadProposal(ctx context.Context, id, uid string) (*mappingPro
 	}
 	_ = json.Unmarshal(links, &p.Links)
 	return p, nil
+}
+
+// storeProposalRows hält fest, welche Zeilen übernommen sind.
+func (h *Handler) storeProposalRows(ctx context.Context, p *mappingProposal) {
+	if p.ID == "" {
+		return
+	}
+	_ = storeRows(ctx, h.db, p)
+}
+
+// storeRows schreibt die Zeilen; ohne offene Zeile gilt der Vorschlag als übernommen.
+func storeRows(ctx context.Context, q interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}, p *mappingProposal) error {
+	open := false
+	for _, row := range p.Rows {
+		open = open || row.open()
+	}
+	raw, err := json.Marshal(p.Rows)
+	if err != nil {
+		return err
+	}
+	_, err = q.Exec(ctx, `
+		UPDATE copilot_proposals
+		SET rows = $2::jsonb, applied_at = CASE WHEN $3 THEN COALESCE(applied_at, NOW()) ELSE applied_at END
+		WHERE id = $1::uuid`, p.ID, string(raw), !open)
+	return err
 }
 
 type applyResult struct {
@@ -525,18 +575,7 @@ func (h *Handler) applyProposal(ctx context.Context, p *mappingProposal, rows []
 	if p.Kind == calc.Kind && res.Created+res.Changed > 0 {
 		h.calcNudge() // gleich rechnen, nicht erst beim nächsten Takt
 	}
-	if p.ID != "" {
-		open := false
-		for _, row := range p.Rows {
-			open = open || row.open()
-		}
-		if raw, err := json.Marshal(p.Rows); err == nil {
-			_, _ = h.db.Exec(ctx, `
-				UPDATE copilot_proposals
-				SET rows = $2::jsonb, applied_at = CASE WHEN $3 THEN COALESCE(applied_at, NOW()) ELSE applied_at END
-				WHERE id = $1::uuid`, p.ID, string(raw), !open)
-		}
-	}
+	h.storeProposalRows(ctx, p)
 	return res
 }
 
@@ -554,6 +593,10 @@ func (h *Handler) CopilotProposalApplyWeb(w http.ResponseWriter, r *http.Request
 		return
 	case err != nil:
 		writeGlobalBoardError(w, http.StatusInternalServerError, "Der Vorschlag konnte nicht gelesen werden")
+		return
+	}
+	if p.Direction == proposalEnergy { // Fassungen berechneter Messstellen (energy_copilot.go)
+		h.applyEnergyProposalWeb(w, r, p)
 		return
 	}
 	if !h.canConnectionWrite(r, p.Direction) {

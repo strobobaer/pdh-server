@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"pdh/internal/core/assignees"
 	"pdh/internal/core/duedate"
 
 	"pdh/internal/core/urgency"
@@ -22,7 +23,8 @@ const taskSelect = `
 	       mt.created_by::text, mt.created_at, mt.cost_center_id::text,
 	       mt.planned_for, mt.upcoming_from, mt.due_manual, mt.staff_manual,
 	       COALESCE(i.name,''), COALESCE(u.first_name||' '||u.last_name,''), COALESCE(ru.first_name||' '||ru.last_name,''),
-	       COALESCE(g.name,''), COALESCE(mp.name,''), COALESCE(cc.number,''), COALESCE(cc.name,'')
+	       COALESCE(g.name,''), COALESCE(mp.name,''), COALESCE(cc.number,''), COALESCE(cc.name,''),
+	       (SELECT GREATEST(count(*) - 1, 0) FROM record_assignees ra WHERE ra.ref_type = 'maintenance_task' AND ra.ref_id = mt.id)
 	FROM maintenance_tasks mt
 	LEFT JOIN infrastructure i ON i.id = mt.infrastructure_id
 	LEFT JOIN users u ON u.id = mt.assigned_to
@@ -39,7 +41,7 @@ func scanTask(row interface{ Scan(...interface{}) error }) (*MaintenanceTask, er
 		&t.CreatedBy, &t.CreatedAt, &t.CostCenterID,
 		&t.PlannedFor, &t.UpcomingFrom, &t.DueManual, &t.StaffManual,
 		&t.InfraName, &t.AssigneeName, &t.ResponsibleName, &t.GroupName, &t.PlanName,
-		&t.CostCenterNumber, &t.CostCenterName)
+		&t.CostCenterNumber, &t.CostCenterName, &t.AssigneeMore)
 	return t, err
 }
 
@@ -143,7 +145,13 @@ func (r *Repository) FindTasks(ctx context.Context, f TaskFilter) ([]*Maintenanc
 }
 
 func (r *Repository) GetTaskByID(ctx context.Context, id string) (*MaintenanceTask, error) {
-	return scanTask(r.db.QueryRow(ctx, taskSelect+` WHERE mt.id = $1::uuid`, id))
+	t, err := scanTask(r.db.QueryRow(ctx, taskSelect+` WHERE mt.id = $1::uuid`, id))
+	if err != nil {
+		return t, err
+	}
+	m, err := assignees.Load(ctx, r.db, assignees.Maintenance, []string{t.ID})
+	t.Assignees = m[t.ID]
+	return t, err
 }
 
 // GetDueToday: offene Auftraege, die bis uebermorgen faellig sind.
@@ -202,6 +210,11 @@ func (r *Repository) createTaskRow(ctx context.Context, t *MaintenanceTask) erro
 			t.PlanID, t.Title, t.Description, t.Type, t.InfrastructureID, t.Priority, nullID(t.AssignedTo), t.DueDate, t.CreatedBy,
 			nullID(t.CostCenterID)).Scan(&t.ID, &t.Number, &t.Status, &t.CreatedAt); err != nil {
 			return err
+		}
+		if len(t.assigneeIDs) > 1 {
+			if _, err := assignees.Set(ctx, tx, assignees.Maintenance, t.ID, t.assigneeIDs, validUserID(t.CreatedBy)); err != nil {
+				return assigneeErr(err)
+			}
 		}
 		return duedate.Remember(ctx, tx, duedate.Maintenance, t.ID, t.due, validUserID(t.CreatedBy))
 	})
@@ -311,23 +324,24 @@ func (r *Repository) SetStatus(ctx context.Context, id string, status TaskStatus
 	return nil
 }
 
-// Assign: Auftrag einer Person zuweisen (Leitstand „Annehmen“) und starten.
-func (r *Repository) Assign(ctx context.Context, id, userID string) error {
-	tag, err := r.db.Exec(ctx, `UPDATE maintenance_tasks SET assigned_to=$2::uuid, status='in_progress',
-			started_at=COALESCE(started_at, NOW()), updated_at=NOW()
-		WHERE id=$1::uuid AND status IN ('open','in_progress','pending')`, id, userID)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return inputErr("Der Auftrag wurde zwischenzeitlich geändert")
-	}
-	return nil
-}
-
-// markDone / markSkipped: Abschluss-Zeile (Pruefungen im Service).
-func (r *Repository) markDone(ctx context.Context, id, notes string, durationMin int, noParts bool) error {
-	return markDoneTx(ctx, r.db, id, notes, durationMin, noParts)
+// Assign: Auftrag einer Person zuweisen (Leitstand „Annehmen“) und starten. Sie wird die
+// Hauptperson; wer schon zuständig war, rückt nach hinten und bleibt (assignees.Promote).
+func (r *Repository) Assign(ctx context.Context, id, userID, actorID string) (assignees.Change, error) {
+	var ch assignees.Change
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE maintenance_tasks SET status='in_progress',
+				started_at=COALESCE(started_at, NOW()), updated_at=NOW()
+			WHERE id=$1::uuid AND status IN ('open','in_progress','pending')`, id)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return inputErr("Der Auftrag wurde zwischenzeitlich geändert")
+		}
+		ch, err = assignees.Promote(ctx, tx, assignees.Maintenance, id, userID, validUserID(actorID))
+		return assigneeErr(err)
+	})
+	return ch, err
 }
 
 // execer: Pool oder Transaktion.
@@ -335,6 +349,7 @@ type execer interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
+// markDoneTx / markSkipped: Abschluss-Zeile (Pruefungen im Service).
 func markDoneTx(ctx context.Context, db execer, id, notes string, durationMin int, noParts bool) error {
 	tag, err := db.Exec(ctx, `UPDATE maintenance_tasks SET status='done', completed_at=NOW(), notes=$2,
 			duration_min=NULLIF($3, 0), no_parts_needed=$4, updated_at=NOW()
@@ -450,8 +465,12 @@ func (r *Repository) GetActions(ctx context.Context, taskID string) ([]*TaskActi
 }
 
 func (r *Repository) CountActions(ctx context.Context, taskID string) (int, error) {
+	return countActions(ctx, r.db, taskID)
+}
+
+func countActions(ctx context.Context, q querier, taskID string) (int, error) {
 	var n int
-	err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM maintenance_task_actions WHERE task_id=$1::uuid`, taskID).Scan(&n)
+	err := q.QueryRow(ctx, `SELECT COUNT(*) FROM maintenance_task_actions WHERE task_id=$1::uuid`, taskID).Scan(&n)
 	return n, err
 }
 
@@ -481,7 +500,11 @@ func (r *Repository) AddPendingPart(ctx context.Context, taskID, partID, storage
 }
 
 func (r *Repository) GetPendingParts(ctx context.Context, taskID string) ([]*PendingPart, error) {
-	rows, err := r.db.Query(ctx, `SELECT tp.id::text, tp.task_id::text, tp.part_id::text, sp.name, sp.part_number, tp.reserved,
+	return pendingParts(ctx, r.db, taskID)
+}
+
+func pendingParts(ctx context.Context, q rowsQuerier, taskID string) ([]*PendingPart, error) {
+	rows, err := q.Query(ctx, `SELECT tp.id::text, tp.task_id::text, tp.part_id::text, sp.name, sp.part_number, tp.reserved,
 			tp.storage_node_id::text, sn.name, tp.qty, tp.created_by::text, COALESCE(u.first_name||' '||u.last_name,''), tp.created_at
 		FROM maintenance_task_pending_parts tp
 		JOIN spare_parts sp ON sp.id = tp.part_id

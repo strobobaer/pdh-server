@@ -53,22 +53,64 @@ function closePdhFrame(){
 }
 document.addEventListener('keydown', function(e){ if(e.key === 'Escape') closePdhFrame(); });
 
-// Barcode von einem Foto lesen (BarcodeDetector; Chrome/Android, Edge). Ohne
-// Unterstützung (z. B. Safari/iPhone) oder ohne Treffer: Nummer abtippen lassen.
-async function pdhReadBarcode(file){
-  if(file && 'BarcodeDetector' in window){
+// Codes lesen: BarcodeDetector des Browsers (Chrome/Android, Edge; QR-Code und Strichcode), sonst jsQR
+// (web/static/vendor/jsqr, erst bei Bedarf geladen; nur QR-Codes) – Safari auf iPhone und iPad hat keinen.
+// Liefert {all, read(quelle)}; all: auch Strichcodes. null: gar nichts verfügbar.
+async function pdhCodeReader(){
+  if('BarcodeDetector' in window){
     try{
-      const bitmap = await createImageBitmap(file);
       const formats = await BarcodeDetector.getSupportedFormats();
-      const detector = new BarcodeDetector({formats: formats && formats.length ? formats : undefined});
-      const codes = await detector.detect(bitmap);
-      if(codes && codes.length) return codes[0].rawValue || '';
-      const typed = prompt('Kein Barcode erkannt. Nummer unter dem Strichcode eintippen:');
-      return typed ? typed.trim() : '';
-    }catch(e){ /* weiter mit Eingabe */ }
+      if(formats.includes('qr_code')){
+        const detector = new BarcodeDetector({formats: formats});
+        return {all: true, read: async src => { const c = await detector.detect(src); return c && c.length ? c[0].rawValue || '' : ''; }};
+      }
+    }catch(e){ /* weiter mit jsQR */ }
   }
-  const typed = prompt('Dieser Browser kann keine Barcodes lesen. Nummer unter dem Strichcode eintippen:');
+  try{ await pdhLoadQR(); }catch(e){ return null; }
+  return {all: false, read: async src => pdhReadQR(src)};
+}
+let pdhQRLoading = null;
+function pdhLoadQR(){
+  if(window.jsQR) return Promise.resolve();
+  if(!pdhQRLoading) pdhQRLoading = new Promise((ok, fail) => {
+    const sc = document.createElement('script');
+    sc.src = PDH_BOOT.jsqrURL; sc.onload = ok;
+    sc.onerror = () => { pdhQRLoading = null; sc.remove(); fail(new Error('jsQR')); };
+    document.head.appendChild(sc);
+  });
+  return pdhQRLoading;
+}
+// Video: nur das mittlere Quadrat (dort liegt der Rahmen). Foto: ganzes Bild in zwei Größen, weil kleine Codes
+// die feine und unscharfe die grobe Auflösung brauchen.
+function pdhReadQR(src){
+  const video = !!src.videoWidth, w = src.videoWidth || src.width, h = src.videoHeight || src.height;
+  if(!w || !h) return '';
+  const side = Math.min(w, h), sw = video ? side : w, sh = video ? side : h;
+  const c = document.createElement('canvas'), g = c.getContext('2d', {willReadFrequently: true});
+  for(const max of video ? [640] : [1600, 800]){
+    const f = Math.min(1, max / Math.max(sw, sh));
+    c.width = Math.round(sw * f); c.height = Math.round(sh * f);
+    g.drawImage(src, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, c.width, c.height);
+    const hit = jsQR(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height, {inversionAttempts: video ? 'dontInvert' : 'attemptBoth'});
+    if(hit && hit.data) return hit.data;
+  }
+  return '';
+}
+function pdhTypeCode(question){
+  const typed = prompt(question);
   return typed ? typed.trim() : '';
+}
+// Code von einem Foto lesen. Ohne Treffer: Nummer abtippen lassen.
+async function pdhReadBarcode(file){
+  const reader = file ? await pdhCodeReader() : null;
+  if(reader){
+    try{
+      const code = await reader.read(await createImageBitmap(file));
+      if(code) return code;
+    }catch(e){ /* weiter mit Eingabe */ }
+    return pdhTypeCode(pdhT(reader.all ? 'Kein Code erkannt. Nummer unter dem Code eintippen:' : 'Kein QR-Code erkannt. Strichcodes kann dieser Browser nicht lesen – Nummer unter dem Code eintippen:'));
+  }
+  return pdhTypeCode(pdhT('Dieser Browser kann keine Codes lesen. Nummer unter dem Code eintippen:'));
 }
 async function scanBarcodeIntoInput(fileInput, targetInputId){
   const target = document.getElementById(targetInputId);
@@ -87,40 +129,73 @@ async function pdhBarcodeLookup(fileInput){
   }finally{ fileInput.value = ''; }
 }
 
-// Widget „Scannen“: Live-Scan mit der Rückkamera (BarcodeDetector), Treffer → /scan?code=…
-// Ohne Kamera-Zugriff oder BarcodeDetector (z. B. iPhone, http): Foto aufnehmen und daraus lesen.
+// Widget „Scannen“ und Menüband „Scannen“: Live-Scan mit der Rückkamera, Treffer → /scan?code=…
+// Ohne Kamera (http, nicht erlaubt, keine da): Foto aufnehmen und daraus lesen.
 // Eine Seite kann ein eigenes Ziel angeben: data-scan-to="/seite?code=" am Foto-Feld.
 function pdhScanDest(input){ return (input && input.getAttribute('data-scan-to')) || '/scan?code='; }
+// pdhScanInput: Foto-Feld für Aufrufe ohne eigenes Feld (Menüband)
+function pdhScanInput(){
+  let el = document.getElementById('pdh-scan-photo');
+  if(!el){
+    el = document.createElement('input');
+    el.type = 'file'; el.id = 'pdh-scan-photo'; el.accept = 'image/*'; el.hidden = true;
+    el.setAttribute('capture', 'environment'); el.setAttribute('data-no-drop', ''); el.setAttribute('data-no-shrink', '');
+    el.addEventListener('change', () => pdhScanPhoto(el));
+    document.body.appendChild(el);
+  }
+  return el;
+}
 async function pdhScanLive(photoInput){
-  const fallback = () => { if(photoInput) photoInput.click(); };
-  if(!('BarcodeDetector' in window) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ fallback(); return; }
-  let stream;
-  try{ stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}, audio: false}); }
-  catch(e){ fallback(); return; }
+  photoInput = photoInput || pdhScanInput();
+  if(document.querySelector('.pdh-scan-ov')) return;
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ photoInput.click(); return; }
   const ov = document.createElement('div');
   ov.className = 'pdh-scan-ov';
-  ov.innerHTML = '<video playsinline muted></video><div class="pdh-scan-frame"></div>' +
-    '<div class="pdh-scan-hint">QR-Code oder Barcode in den Rahmen halten</div><button type="button" class="btn">Abbrechen</button>';
+  ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', pdhT('Code scannen'));
+  ov.innerHTML = '<video playsinline muted></video><div class="pdh-scan-frame"></div><div class="pdh-scan-hint" role="status"></div>' +
+    '<div class="pdh-scan-btns"><button type="button" class="btn" data-type></button><button type="button" class="btn" data-stop></button></div>';
+  const hint = ov.querySelector('.pdh-scan-hint'), type = ov.querySelector('[data-type]'), cancel = ov.querySelector('[data-stop]');
+  hint.textContent = pdhT('Kamera startet …'); type.textContent = pdhT('Nummer eintippen'); cancel.textContent = pdhT('Abbrechen');
   document.body.appendChild(ov);
-  let done = false;
-  const stop = () => { done = true; stream.getTracks().forEach(t => t.stop()); ov.remove(); };
-  ov.querySelector('button').onclick = stop;
+  let done = false, stream = null;
+  const key = e => { if(e.key === 'Escape'){ e.preventDefault(); stop(); } };
+  const stop = () => {
+    done = true;
+    if(stream) stream.getTracks().forEach(t => t.stop());
+    document.removeEventListener('keydown', key); window.removeEventListener('pagehide', stop); ov.remove();
+  };
+  const go = code => { stop(); location.href = pdhScanDest(photoInput) + encodeURIComponent(code); };
+  cancel.onclick = stop;
+  type.onclick = () => { const code = pdhTypeCode(pdhT('Nummer unter dem Code eintippen:')); if(code) go(code); };
+  document.addEventListener('keydown', key); window.addEventListener('pagehide', stop);
+  cancel.focus();
+  // Foto statt Live-Bild: eigener Tipp, weil Safari die Kamera nur direkt auf einen Tipp hin öffnet
+  const noLive = () => {
+    if(done) return;
+    if(stream) stream.getTracks().forEach(t => t.stop());
+    hint.textContent = pdhT('Die Kamera ist nicht freigegeben. Erlaube sie in den Einstellungen des Browsers oder nimm ein Foto vom Code auf.');
+    const photo = document.createElement('button');
+    photo.type = 'button'; photo.className = 'btn btn-primary'; photo.textContent = pdhT('Foto aufnehmen');
+    photo.onclick = () => { stop(); photoInput.click(); };
+    type.before(photo); photo.focus();
+  };
+  const reading = pdhCodeReader();
+  try{ stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment', width: {ideal: 1280}, height: {ideal: 720}}, audio: false}); }
+  catch(e){ noLive(); return; }
+  if(done){ stream.getTracks().forEach(t => t.stop()); return; } // inzwischen abgebrochen
   const video = ov.querySelector('video');
   video.srcObject = stream;
   await video.play().catch(() => {});
-  const formats = await BarcodeDetector.getSupportedFormats().catch(() => []);
-  const detector = new BarcodeDetector(formats && formats.length ? {formats: formats} : undefined);
+  const reader = await reading;
+  if(done) return;
+  if(!reader){ noLive(); return; }
+  hint.textContent = pdhT(reader.all ? 'QR-Code oder Barcode in den Rahmen halten' : 'QR-Code in den Rahmen halten');
   const tick = async () => {
     if(done) return;
     try{
-      const codes = await detector.detect(video);
-      if(codes && codes.length && codes[0].rawValue){
-        const code = codes[0].rawValue;
-        stop();
-        if(navigator.vibrate) navigator.vibrate(80);
-        location.href = pdhScanDest(photoInput) + encodeURIComponent(code);
-        return;
-      }
+      const code = await reader.read(video);
+      if(done) return;
+      if(code){ if(navigator.vibrate) navigator.vibrate(80); go(code); return; }
     }catch(e){ /* Bild noch nicht bereit */ }
     setTimeout(tick, 200);
   };

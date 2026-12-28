@@ -528,6 +528,13 @@ func (in *constructionInput) fromJSON(raw []byte, fields []string, idField strin
 					for _, e := range x {
 						if s, ok := e.(string); ok {
 							in.add(s)
+						} else if o, ok := e.(map[string]any); ok && strings.EqualFold(f, "assignees") {
+							// Zuständige auch als [{"id":…}] (assignees.IDs); Schlüssel wie encoding/json ohne Groß/Klein
+							for k, v := range o {
+								if s, ok := v.(string); ok && strings.EqualFold(k, "id") {
+									in.add(s)
+								}
+							}
 						}
 					}
 				}

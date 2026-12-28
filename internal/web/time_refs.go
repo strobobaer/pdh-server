@@ -26,6 +26,28 @@ func timeRefKnown(kind string) bool {
 	return ok
 }
 
+// timeRefChecked: Bezüge, die beim Buchen auf Sicht geprüft werden – die Vorgangsarten und Projekte.
+func timeRefChecked(kind string) bool {
+	return timeRefKnown(kind) || kind == string(timetracking.RefProject)
+}
+
+var msgTimeRefGone = uiError("Vorgang nicht gefunden.")
+
+// apiTimeRef: Vorgang einer Buchung über die Schnittstelle (/api/v1/time) – dieselbe Prüfung und Antwort wie die Seite.
+func (h *Handler) apiTimeRef(r *http.Request, in *timetracking.CreateEntryInput) (int, string) {
+	if in.RefID == "" || !timeRefChecked(string(in.RefType)) {
+		return 0, ""
+	}
+	req, code, msg := h.apiReq(r, apiNoPerm)
+	if code != 0 {
+		return code, msg
+	}
+	if _, ok := h.timeRefVisible(req, string(in.RefType), in.RefID); !ok {
+		return http.StatusNotFound, tr(h.requestLang(req), msgTimeRefGone.Error())
+	}
+	return 0, ""
+}
+
 // timeRefCanSee: darf die Person den Vorgang sehen? Dieselbe Regel wie auf seiner Seite (canViewRec).
 func (h *Handler) timeRefCanSee(r *http.Request, kind, id string) bool {
 	u := getUser(r)
@@ -36,6 +58,13 @@ func (h *Handler) timeRefCanSee(r *http.Request, kind, id string) bool {
 // der Abfrage, danach Recht am Datensatz oder beteiligt). Archivierte zählen hier mit – die Ablehnung 423 kommt
 // vom Wächter der Zeiterfassung. ok=false → 404.
 func (h *Handler) timeRefVisible(r *http.Request, kind, id string) (title string, ok bool) {
+	if kind == string(timetracking.RefProject) { // wie die Projektseite
+		if h.db == nil || !bareUUIDRe.MatchString(id) || !h.msSees(r, id) {
+			return "", false
+		}
+		err := h.db.QueryRow(r.Context(), `SELECT name FROM projects WHERE id = $1::uuid`, id).Scan(&title)
+		return title, err == nil
+	}
 	table, known := timeRefTable[kind]
 	if !known || h.db == nil || !isUUIDString(id) {
 		return "", false
@@ -57,17 +86,16 @@ func (h *Handler) timeRefVisible(r *http.Request, kind, id string) (title string
 }
 
 // timeRefInput: Vorgang einer Buchung ohne Zielart prüfen und – mit ref_title=1 – die Beschreibung aus dem
-// geprüften Titel setzen. Andere Bezüge (project, production) bleiben wie bisher. Bei Ablehnung ist die
-// Antwort schon geschrieben (false).
+// geprüften Titel setzen. production bleibt wie bisher. Bei Ablehnung ist die Antwort schon geschrieben (false).
 func (h *Handler) timeRefInput(w http.ResponseWriter, r *http.Request, in *timetracking.CreateEntryInput) bool {
 	kind := string(in.RefType)
-	if !timeRefKnown(kind) {
+	if !timeRefChecked(kind) {
 		return true
 	}
 	lang := h.requestLang(r)
 	title, ok := h.timeRefVisible(r, kind, in.RefID)
 	if !ok {
-		http.Error(w, tr(lang, uiError("Vorgang nicht gefunden.").Error()), http.StatusNotFound)
+		http.Error(w, tr(lang, msgTimeRefGone.Error()), http.StatusNotFound)
 		return false
 	}
 	if r.FormValue("ref_title") == "1" {

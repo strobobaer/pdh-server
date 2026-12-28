@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"pdh/internal/core/assignees"
 	"pdh/pkg/database"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
@@ -19,8 +20,18 @@ type Service struct{ repo *Repository }
 func NewService(repo *Repository) *Service { return &Service{repo: repo} }
 
 func (s *Service) Create(ctx context.Context, in *CreateProjectInput, userID string) (*Project, error) {
+	var ids []string
+	in.Assignees = assignees.Reconcile(nil, in.Assignees, in.AssignedTo)
+	if len(in.Assignees) > 0 {
+		var err error
+		if ids, err = assignees.Check(ctx, s.repo.db, in.Assignees); err != nil {
+			return nil, err
+		}
+	}
+	in.AssignedTo = assignees.Main(in.Assignees, in.AssignedTo)
 	p := &Project{
-		Name: in.Name, Description: in.Description,
+		assigneeIDs: ids,
+		Name:        in.Name, Description: in.Description,
 		ResponsibleTo: in.ResponsibleTo, AssignedTo: in.AssignedTo, InfrastructureID: in.InfrastructureID,
 		CostCenterID: in.CostCenterID, CreatedBy: userID, OverhaulTaskID: in.OverhaulTaskID,
 	}
@@ -90,6 +101,9 @@ type Handler struct {
 	// LockPeople: hält die Sperre der Anlagen im Bau, solange Prüfung (PeopleAllowed) und Schreiben
 	// laufen, damit zwischen beiden niemand den Projektmodus einschaltet (nil = ohne Sperre).
 	LockPeople func(ctx context.Context) (release func(), err error)
+	// MilestoneList, MilestoneCreate: Meilensteine des Projekts (internal/web/milestones_api.go); ohne sie gibt es
+	// die Wege nicht.
+	MilestoneList, MilestoneCreate http.HandlerFunc
 }
 
 // assetDenied: neue Anlage angegeben, aber nicht erlaubt?
@@ -110,6 +124,10 @@ func (h *Handler) Routes(jwtSecret string) chi.Router {
 	r.Get("/{id}", h.GetByID)
 	r.Post("/{id}/edit", h.Update)
 	r.Delete("/{id}", h.Delete)
+	if h.MilestoneList != nil && h.MilestoneCreate != nil {
+		r.Get("/{id}/milestones", h.MilestoneList)
+		r.Post("/{id}/milestones", h.MilestoneCreate)
+	}
 
 	return r
 }
@@ -142,6 +160,10 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := h.svc.Create(r.Context(), &in, uid(r))
+	if assignees.IsInput(err) {
+		response.Error(w, 400, err.Error())
+		return
+	}
 	if err != nil {
 		response.Error(w, 500, err.Error())
 		return

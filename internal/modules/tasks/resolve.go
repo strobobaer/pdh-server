@@ -472,14 +472,7 @@ func (s *Service) resolveFrom(ctx context.Context, taskID, from, resolution, roo
 	if !noPartsNeeded && len(pendingParts) == 0 {
 		return fmt.Errorf(`bitte verwendete Ersatzteile erfassen oder "keine Teile benötigt" bestätigen`)
 	}
-	// Reservierungen sind bereits abgebucht und werden nur noch zum Verbrauch
-	// (bedingt auf „reserviert“, ein zweiter Aufruf ändert nichts mehr)
-	if invService != nil {
-		if err := invService.ConsumeReservations(ctx, "task", taskID); err != nil {
-			return fmt.Errorf("Reservierungen konnten nicht verbucht werden: %w", err)
-		}
-	}
-	// Merkliste leeren, Teile buchen (Warenausgang) und die Aufgabe abschließen in EINER
+	// Reservierungen verbrauchen, Merkliste leeren, Teile buchen (Warenausgang) und die Aufgabe abschließen in EINER
 	// Transaktion: ganz oder gar nicht. Nur wer einen Eintrag entfernt hat, bucht ihn –
 	// zwei gleichzeitige Abschlüsse (Board und Assistent, beide Server) buchen ein Teil
 	// so nie doppelt; der zweite wartet, bis der erste fertig ist. Scheitert eine
@@ -495,6 +488,11 @@ func (s *Service) resolveFrom(ctx context.Context, taskID, from, resolution, roo
 	}
 	var booked []*inventory.StockMovement
 	if invService != nil {
+		// Reservierungen sind bereits abgebucht und werden nur noch zum Verbrauch
+		// (bedingt auf „reserviert“, ein zweiter Aufruf ändert nichts mehr)
+		if booked, err = invService.ConsumeReservationsInTx(ctx, tx, "task", taskID); err != nil {
+			return fmt.Errorf("Reservierungen konnten nicht verbucht werden: %w", err)
+		}
 		// Feste Reihenfolge (Teil, Lagerort): gleichzeitige Abschlüsse sperren die Bestände
 		// in derselben Reihenfolge – kein Deadlock zwischen zwei Vorgängen.
 		sort.SliceStable(pendingParts, func(i, j int) bool {

@@ -75,6 +75,9 @@ func loadStatDashboards(t *testing.T) []statDash {
 			if d.Editable {
 				t.Errorf("%s: mitgelieferte Dashboards sind nicht bearbeitbar", f)
 			}
+			if grafanaLoadDashboards[d.UID] { // eigene Datenquelle und Sichten: grafana_load_test.go
+				continue
+			}
 			out = append(out, statDash{File: f, UID: d.UID, Title: d.Title, Tags: d.Tags, Person: dir == "dashboards-personen",
 				Panels: d.Panels, Variables: d.Templating.List, Raw: string(raw), DashFolder: dir})
 		}

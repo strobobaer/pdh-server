@@ -604,7 +604,7 @@ func TestEnsureStepsPlanChangeAllOpen(t *testing.T) {
 			t.Fatalf("Auftrag %s: %d Punkte, erwartet 3", id, n)
 		}
 	}
-	e.must(e.svc.Accept(e.ctx, first, e.user))              // in Arbeit
+	e.accept(first)                                         // in Arbeit
 	e.must(e.repo.SetStatus(e.ctx, second.ID, TaskPending)) // wartet
 	e.must(e.updatePlan(planID, []PlanChecklistInput{{TemplateID: tplA}}))
 	for _, id := range []string{first, second.ID} {
@@ -633,7 +633,7 @@ func TestDeleteTemplateCleansOpenTasks(t *testing.T) {
 	tplB, _ := e.list("Kette", "Spannung")
 	_, task := e.plan("Wartung", false, []PlanChecklistInput{{TemplateID: tplA}, {TemplateID: tplB}})
 	e.must(e.repo.EnsureSteps(e.ctx, task))
-	e.must(e.svc.Accept(e.ctx, task, e.user))
+	e.accept(task)
 	e.must(e.repo.DeleteTemplate(e.ctx, tplB))
 	e.must(e.repo.EnsureSteps(e.ctx, task))
 	if rows := e.rows(task); len(rows) != 1 || rows[0].TemplateID != tplA {
@@ -723,4 +723,11 @@ func TestEnsureStepsReadOnly(t *testing.T) {
 			t.Fatalf("%s: %d Punkte, erwartet 2", name, len(steps))
 		}
 	}
+}
+
+// accept: „Annehmen“ am Leitstand durch den Testbenutzer.
+func (e *syncEnv) accept(task string) {
+	e.t.Helper()
+	_, err := e.svc.Accept(e.ctx, task, e.user, e.user)
+	e.must(err)
 }

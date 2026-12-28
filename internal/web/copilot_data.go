@@ -49,7 +49,8 @@ type copilotData struct {
 	userID string
 	scope  *deptScope
 	can    func(string) bool
-	conn   *copilotConn // Frage von einer Verbindungsseite: zusätzliche Werkzeuge (copilot_mapping.go)
+	conn   *copilotConn   // Frage von einer Verbindungsseite: zusätzliche Werkzeuge (copilot_mapping.go)
+	energy *copilotEnergy // Frage von der Seite „Messstellen“ (energy_copilot.go)
 	// assetRead: Prüfung je Anlage (Fachrecht in der Abteilung der Anlage) für Messwerte
 	// (import_values, asset_overview). Der KI-Zugang (MCP) setzt es; nil = wie bisher.
 	assetRead func(perm string, ids []string) map[string]bool
@@ -221,6 +222,12 @@ func (d *copilotData) exec(ctx context.Context, name string, raw json.RawMessage
 		return def
 	}
 	flag := func(k string) bool { b, _ := in[k].(bool); return b }
+	if d.energy != nil { // Seite „Messstellen“: nur ihre eigenen Werkzeuge
+		if out, known, err := d.energy.exec(ctx, d, name, in); known {
+			return out, err
+		}
+		return "", fmt.Errorf("unbekanntes Werkzeug %s", name)
+	}
 	switch name {
 	case "search":
 		var types []string
@@ -431,7 +438,7 @@ func (d *copilotData) getRecord(ctx context.Context, typ, id string) (string, er
 		FROM %s r WHERE r.id = $1::uuid`, k.TitleCol, prio, assetPathExpr("r.infrastructure_id"), due, extra, k.Table)
 	if assignees.Supported(k.Key) { // alle Zuständigen, erste Person zuerst
 		q = strings.Replace(q, "(SELECT first_name||' '||last_name FROM users WHERE id = r.assigned_to)",
-			"(SELECT string_agg(u.first_name||' '||u.last_name, ', ' ORDER BY ra.position) FROM record_assignees ra JOIN users u ON u.id = ra.user_id WHERE ra.ref_type = '"+k.Key+"' AND ra.ref_id = r.id)", 1)
+			"(SELECT string_agg(u.first_name||' '||u.last_name, ', ' ORDER BY ra.position) FROM record_assignees ra JOIN users u ON u.id = ra.user_id WHERE ra.ref_type = '"+assignees.Ref(k.Key)+"' AND ra.ref_id = r.id)", 1)
 	}
 	if err := d.h.db.QueryRow(ctx, q, id).Scan(&title, &desc, &status, &pr, &asset, &created, &assigned, &responsible, &creator, &dueS, &res, &cause); err != nil {
 		return "", fmt.Errorf("nicht gefunden: %w", err)
@@ -921,7 +928,7 @@ func (d *copilotData) dueMaintenance(ctx context.Context, days int, asset string
 	}
 	rows, err := d.h.db.Query(ctx, `SELECT r.id::text, r.title, coalesce(i.name,''), to_char(r.due_date,'DD.MM.YYYY'), r.due_date < CURRENT_DATE AND r.status::text <> 'pending',
 		CASE WHEN r.status::text = 'pending' THEN coalesce(to_char(r.wait_until,'DD.MM.YYYY'),'ohne Termin') ELSE '' END,
-		coalesce((SELECT first_name||' '||last_name FROM users WHERE id = r.assigned_to),'')
+		coalesce((SELECT string_agg(u.first_name||' '||u.last_name, ', ' ORDER BY ra.position) FROM record_assignees ra JOIN users u ON u.id = ra.user_id WHERE ra.ref_type = 'maintenance_task' AND ra.ref_id = r.id),'')
 		FROM maintenance_tasks r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id `+w+` ORDER BY `+urgency.OrderBy("r.priority", "r.due_date", "r.created_at", "r.id")+` LIMIT 40`, args...)
 	if err != nil {
 		return "", err
@@ -968,6 +975,7 @@ var copilotToolLabels = map[string]string{
 	"connection_info": "Verbindung", "source_values": "Quellwerte", "asset_tree": "Anlagenbaum", "mappings": "Zuordnungen",
 	"export_sources": "Importwerte", "propose_mappings": "Vorschlag", "web_search": "Internet", "web_fetch": "Internet",
 	"calc_values": "Berechnete Werte", "calc_inputs": "Eingangswerte", "propose_calc": "Vorschlag",
+	"energy_meters": "Messstellen", "propose_energy": "Vorschlag",
 }
 
 // askCopilot: Frage mit PDH-Daten. Claude ruft die Werkzeuge selbst; Ollama
@@ -978,6 +986,9 @@ func (h *Handler) askCopilot(ctx context.Context, d *copilotData, userName, ques
 	cp := h.faults.Copilot()
 	if cp == nil {
 		return "", nil, nil, errors.New("Copilot ist nicht eingerichtet")
+	}
+	if d.energy != nil {
+		return askEnergyCopilot(ctx, cp, d, question)
 	}
 	extra := ""
 	if faultID != "" {
