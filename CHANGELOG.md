@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.472] – 2026-12-28
+
+### Neu
+
+- Export „Fuhrpark-CSV (Energiedaten)“: je Tag eine Datei für das Energiemanagement mit Betriebsstunden, Kilometerstand und Tankmenge der Fahrzeuge und Anhänger – zum Abholen, auf ein Netzlaufwerk oder per FTP/SFTP.
+- Fuhrpark-Export: Wird ein Wert nachgetragen oder ungültig gesetzt, entstehen alle betroffenen Dateien der letzten 31 Tage neu und werden erneut zugestellt.
+- Fuhrpark-Export: Je Gerät und Messgröße gibt es eine eindeutige, änderbare Kennung, die beim Umbenennen des Geräts gleich bleibt.
+- Widget „Energie-Exporte“: Zustand der Efficio- und Fuhrpark-Exporte mit letztem Lauf, wartenden Dateien und Fehlern.
+
+### Sicherheit
+
+- Fuhrpark-Export: Einrichten, bedienen und herunterladen geht mit den vorhandenen Export-Rechten nur in Abteilungen, in denen die Person auch Betriebsmittel und Anlagen sehen darf.
+
 ## [0.82.469] – 2026-12-28
 
 ### Neu
