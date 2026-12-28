@@ -40,7 +40,7 @@
       <td data-date="{{.Date}}" class="{{if .Weekend}}we{{end}}{{if .Holiday}} hol{{end}}{{if .Conflict}} clash{{else if .Warn}} warn{{end}}" title="{{if .Conflict}}⚠ {{.Conflict}}{{else if .Warn}}{{.Warn}}{{end}}">
         {{with .Absence}}<a class="cc abs{{if .Pending}} pend{{end}}" href="{{.URL}}"{{if .Drag}} data-drag="{{.Drag}}" data-id="{{.ID}}"{{end}} style="--kc:{{css .Color}}" title="{{.Tip}}"><i class="ti ti-beach"></i> {{.Short}}</a>{{end}}
         {{with .Shift}}<a class="cc sh{{if .Pending}} pend{{end}}" href="{{.URL}}"{{if .Drag}} data-drag="{{.Drag}}" data-row="{{.Row}}"{{end}} style="--kc:{{css .Color}}" title="{{.Tip}}{{if .Pending}} (Entwurf){{end}}">{{.Short}}</a>{{end}}
-        {{range .Items}}{{if .Planned}}<a class="cc it plan{{if .OffPlan}} off{{end}}{{if .Dropped}} drop{{end}}" href="{{.URL}}"{{if .Drag}} data-drag="{{.Drag}}" data-kind="{{.Kind}}" data-id="{{.ID}}" data-assignee="{{.AssigneeID}}" data-group="{{.GroupID}}" data-plan="{{.PlanURL}}" data-tip="{{.Tip}}"{{end}} style="--kc:{{css .Color}}" title="{{.Tip}}"><i class="ti {{if .OffPlan}}ti-alert-triangle{{else}}{{.Icon}}{{end}}"></i> {{.Title}}</a>{{else}}<a class="cc it{{if .SpanMid}} mid{{end}}{{if eq .Kind "project"}} proj{{end}}" href="{{.URL}}"{{if .Drag}} data-drag="{{.Drag}}" data-kind="{{.Kind}}" data-id="{{.ID}}" data-row="{{.Row}}"{{end}} style="--kc:{{css .Color}}" title="{{.Tip}}"><i class="ti {{.Icon}}"></i>{{if not .SpanMid}} {{.Title}}{{end}}</a>{{end}}{{end}}
+        {{range .Items}}{{if .Planned}}<a class="cc it plan{{if .OffPlan}} off{{end}}{{if .Dropped}} drop{{end}}" href="{{.URL}}"{{if .Drag}} data-drag="{{.Drag}}" data-kind="{{.Kind}}" data-id="{{.ID}}" data-assignee="{{.AssigneeID}}" data-group="{{.GroupID}}" data-more="{{.More}}" data-plan="{{.PlanURL}}" data-tip="{{.Tip}}"{{end}} style="--kc:{{css .Color}}" title="{{.Tip}}"><i class="ti {{if .OffPlan}}ti-alert-triangle{{else}}{{.Icon}}{{end}}"></i> {{.Title}}</a>{{else}}<a class="cc it{{if .SpanMid}} mid{{end}}{{if eq .Kind "project"}} proj{{end}}" href="{{.URL}}"{{if .Drag}} data-drag="{{.Drag}}" data-kind="{{.Kind}}" data-id="{{.ID}}" data-row="{{.Row}}"{{end}} style="--kc:{{css .Color}}" title="{{.Tip}}"><i class="ti {{.Icon}}"></i>{{if not .SpanMid}} {{.Title}}{{end}}</a>{{end}}{{end}}
       </td>
       {{end}}
     </tr>
@@ -66,6 +66,7 @@
     <label class="form-label" for="cal-visit-user">Person</label>
     <select data-team-select id="cal-visit-user" class="form-input"><option value="">– niemand –</option>{{range .Users}}<option value="{{.ID}}"{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select>
     {{template "team-all"}}
+    <p class="rec-sub" data-f="more" hidden><i class="ti ti-users"></i> <span>Weitere Zuständige:</span> <b></b>. <span>Sie bleiben, wenn du die Person wechselst. „niemand“ entfernt alle.</span></p>
     <label class="form-label" for="cal-visit-group">Gruppe</label>
     <select id="cal-visit-group" class="form-input"><option value="">– keine –</option>{{range .Groups}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select>
     <p class="rec-sub" data-f="msg"></p>
@@ -192,6 +193,9 @@ window.pdhCalInit = function(box){
     if(window.pdhTeam) window.pdhTeam.set(person, assignee); else person.value = assignee;
     dlg.querySelector('#cal-visit-group').value = ch.dataset.group || '';
     dlg.querySelector('[data-f="plan"]').setAttribute('href', ch.dataset.plan || '/maintenance');
+    const more = dlg.querySelector('[data-f="more"]');
+    more.hidden = !ch.dataset.more;
+    more.querySelector('b').textContent = ch.dataset.more || '';
     dlg.querySelector('[data-f="msg"]').textContent = '';
     dlg.showModal();
   });

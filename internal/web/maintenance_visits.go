@@ -358,29 +358,7 @@ func (h *Handler) MaintenanceVisitStaffWeb(w http.ResponseWriter, r *http.Reques
 		err = h.maint.StaffVisit(r.Context(), v.ID, person, group, getUser(r).ID)
 	}
 	ctx := r.Context()
-	h.visitDone(w, r, v, err, "Besetzung", h.staffText(ctx, derefOr(v.AssignedTo, ""), derefOr(v.GroupID, "")), h.staffText(ctx, in.AssignedTo, in.GroupID), "besetzt")
-}
-
-// staffText: Besetzung für den Verlauf – Namen statt Kennungen
-// (person "" oder "-" = niemand; ohne Person und Gruppe „niemand“).
-func (h *Handler) staffText(ctx context.Context, person, group string) string {
-	var parts []string
-	if uuidInPathRe.MatchString(person) {
-		name := h.chatUserName(ctx, person)
-		if name == "" {
-			name = "unbekannte Person"
-		}
-		parts = append(parts, name)
-	}
-	if uuidInPathRe.MatchString(group) {
-		var name string
-		_ = h.db.QueryRow(ctx, `SELECT name FROM user_groups WHERE id = $1::uuid`, group).Scan(&name)
-		parts = append(parts, strings.TrimSpace("Gruppe "+name))
-	}
-	if len(parts) == 0 {
-		return "niemand"
-	}
-	return strings.Join(parts, " · ")
+	h.visitDone(w, r, v, err, "Besetzung", visitStaffText(v), h.visitStaffNow(ctx, v.ID), "besetzt")
 }
 
 // MaintenanceVisitResetWeb: POST /maintenance/visits/{id}/reset – Tag und Besetzung aus dem Plan.
@@ -391,6 +369,30 @@ func (h *Handler) MaintenanceVisitResetWeb(w http.ResponseWriter, r *http.Reques
 	}
 	err := h.maint.ResetVisit(r.Context(), v.ID, getUser(r).ID)
 	h.visitDone(w, r, v, err, "Termin", v.Day.Format("02.01.2006"), v.CalcDay.Format("02.01.2006"), "zurückgesetzt")
+}
+
+// visitStaffText: Besetzung eines Termins für den Verlauf – alle Zuständigen und die Gruppe.
+func visitStaffText(v *maintenance.Visit) string {
+	var parts []string
+	if names := assigneeNames(v.Assignees); names != "" {
+		parts = append(parts, names)
+	}
+	if v.GroupName != "" {
+		parts = append(parts, "Gruppe "+v.GroupName)
+	}
+	if len(parts) == 0 {
+		return "niemand"
+	}
+	return strings.Join(parts, " · ")
+}
+
+// visitStaffNow: die gespeicherte Besetzung nach einer Änderung.
+func (h *Handler) visitStaffNow(ctx context.Context, id string) string {
+	v, err := h.maint.GetVisit(ctx, id)
+	if err != nil {
+		return ""
+	}
+	return visitStaffText(v)
 }
 
 // visitAccess: je Plan (zwischengespeichert), ob die Person seine geplanten

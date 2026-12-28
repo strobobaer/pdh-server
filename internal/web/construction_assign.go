@@ -56,11 +56,14 @@ var constructionAssignRoutes = []constructionAssignRoute{
 // constructionVisitKind: geplanter Wartungstermin – noch kein Vorgang, Anlage über den Plan.
 const constructionVisitKind = "maintenance_visit"
 
-// constructionVisit: Anlage und bisher eingeteilte Person eines geplanten Wartungstermins.
-func (h *Handler) constructionVisit(ctx context.Context, id string) (infraID, person string, err error) {
-	err = h.db.QueryRow(ctx, `SELECT COALESCE(p.infrastructure_id::text, ''), COALESCE(v.assigned_to::text, '')
-		FROM maintenance_visits v JOIN maintenance_plans p ON p.id = v.plan_id WHERE v.id = $1::uuid`, id).Scan(&infraID, &person)
-	return strings.ToLower(infraID), strings.ToLower(person), err
+// constructionVisit: Anlage und bisher eingeteilte Personen eines geplanten Wartungstermins.
+func (h *Handler) constructionVisit(ctx context.Context, id string) (infraID string, people []string, err error) {
+	if err = h.db.QueryRow(ctx, `SELECT COALESCE(p.infrastructure_id::text, '')
+		FROM maintenance_visits v JOIN maintenance_plans p ON p.id = v.plan_id WHERE v.id = $1::uuid`, id).Scan(&infraID); err != nil {
+		return "", nil, err
+	}
+	people, err = assignees.List(ctx, h.db, assignees.Visit, id)
+	return strings.ToLower(infraID), people, err
 }
 
 // constructionDegraded: Im Rückfallstand nach einem Ladefehler kann eine Anlage im Bau fehlen – dann
@@ -350,10 +353,11 @@ func (h *Handler) constructionAssignCheck(w http.ResponseWriter, r *http.Request
 		http.Error(w, msg, http.StatusInternalServerError)
 		return nil, true
 	}
-	current, visitPerson := "", ""
+	current := ""
+	var visitPeople []string
 	if !create && kind == constructionVisitKind {
 		var err error
-		if current, visitPerson, err = h.constructionVisit(ctx, id); errors.Is(err, pgx.ErrNoRows) {
+		if current, visitPeople, err = h.constructionVisit(ctx, id); errors.Is(err, pgx.ErrNoRows) {
 			return nil, false // unbekannter Termin: der Weg antwortet selbst
 		} else if err != nil {
 			return unreadable(err) // ein Lesefehler überspringt die Prüfung nicht
@@ -413,8 +417,8 @@ func (h *Handler) constructionAssignCheck(w http.ResponseWriter, r *http.Request
 	// already: wer jetzt am Vorgang steht; kept: wer beim Umhängen nach dem Speichern sicher noch dort steht
 	already, kept := map[string]bool{}, map[string]bool{}
 	if kind == constructionVisitKind {
-		if visitPerson != "" {
-			already[visitPerson], kept[visitPerson] = true, true
+		for _, p := range visitPeople {
+			already[p], kept[p] = true, true
 		}
 	} else if !create {
 		team, resp, err := h.constructionHeld(ctx, kind, id)

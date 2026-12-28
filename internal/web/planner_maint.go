@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/jackc/pgx/v5"
+	"pdh/internal/core/assignees"
 	"pdh/internal/core/duedate"
 	"pdh/internal/modules/maintenance"
 )
@@ -28,8 +29,11 @@ type maintItem struct {
 	Warn, WarnClass             string
 	Overdue                     bool
 	Date                        string
-	Planned, OffPlan            bool   // geplanter Termin aus dem Jahresplan (noch kein Auftrag)
-	StaffID                     string // tatsächlich besetzte Person (Vorbelegung im Dialog); AssigneeID fällt auf die Verantwortliche zurück
+	Planned, OffPlan            bool     // geplanter Termin aus dem Jahresplan (noch kein Auftrag)
+	People                      []string // alle Zuständigen (Kennungen, die erste = AssigneeID)
+	Names                       string   // ihre Namen
+	More                        string   // weitere Zuständige (Namen, ohne die erste)
+	StaffID                     string   // tatsächlich besetzte Person (Vorbelegung im Dialog); AssigneeID fällt auf die Verantwortliche zurück
 }
 
 type maintDay struct {
@@ -120,10 +124,41 @@ func (h *Handler) maintTab(r *http.Request) *maintTabData {
 			}
 			return
 		}
-		if why := absent[it.Date][it.AssigneeID]; why != "" {
-			it.Warn, it.WarnClass = it.Assignee+" ist abwesend ("+why+")", "b-red"
-		} else if hasShifts[it.AssigneeID] && !onShift[it.Date][it.AssigneeID] {
-			it.Warn, it.WarnClass = it.Assignee+" hat keine Schicht", "b-amber"
+		people := it.People
+		if len(people) == 0 {
+			people = []string{it.AssigneeID}
+		}
+		var warn []string // jede zuständige Person, nicht nur die erste
+		for _, uid := range people {
+			if why := absent[it.Date][uid]; why != "" {
+				warn = append(warn, names[uid]+" ist abwesend ("+why+")")
+				it.WarnClass = "b-red"
+			} else if hasShifts[uid] && !onShift[it.Date][uid] {
+				warn = append(warn, names[uid]+" hat keine Schicht")
+				if it.WarnClass == "" {
+					it.WarnClass = "b-amber"
+				}
+			}
+		}
+		it.Warn = strings.Join(warn, " · ")
+	}
+	// staff: alle Zuständigen am Eintrag, kurz „Anna +2“
+	staff := func(it *maintItem, list []assignees.Person) {
+		for _, p := range list {
+			it.People = append(it.People, p.ID)
+			if names[p.ID] == "" { // inaktiv, nicht in der Auswahl
+				names[p.ID] = p.Name
+			}
+		}
+		if len(list) == 0 {
+			it.Assignee = names[it.AssigneeID]
+			it.Names = it.Assignee
+			return
+		}
+		it.Assignee, it.Names = list[0].Name, assigneeNames(list)
+		if len(list) > 1 {
+			it.Assignee += fmt.Sprintf(" +%d", len(list)-1)
+			it.More = assigneeNames(list[1:])
 		}
 	}
 	// offene Wartungsaufträge (Abteilungsrechte beachten)
@@ -142,6 +177,13 @@ func (h *Handler) maintTab(r *http.Request) *maintTabData {
 		  AND (`+day+`::date BETWEEN $1 AND $2 OR `+day+`::date < CURRENT_DATE)`+scope+`
 		ORDER BY `+day+`, t.title LIMIT 1000`, args...)
 	if err == nil {
+		type order struct {
+			it      maintItem
+			due     time.Time
+			waiting bool
+		}
+		var orders []order
+		var ids []string
 		for rows.Next() {
 			var it maintItem
 			var due time.Time
@@ -149,9 +191,18 @@ func (h *Handler) maintTab(r *http.Request) *maintTabData {
 			if rows.Scan(&it.ID, &it.Title, &it.Infra, &it.AssigneeID, &it.Group, &it.Minutes, &due, &waiting) != nil {
 				continue
 			}
+			orders, ids = append(orders, order{it, due, waiting}), append(ids, it.ID)
+		}
+		rows.Close()
+		people, err := assignees.Load(ctx, h.db, assignees.Maintenance, ids)
+		if err != nil {
+			componentLog("planer").Warn().Err(err).Msg("wartungskalender: zuständige")
+		}
+		for _, o := range orders {
+			it, due, waiting := o.it, o.due, o.waiting
 			it.Kind, it.URL = "maintenance", "/maintenance/tasks/"+it.ID
 			it.Date = due.Local().Format(dayISO)
-			it.Assignee = names[it.AssigneeID]
+			staff(&it, people[it.ID])
 			check(&it)
 			if waiting {
 				it.Title = "⌛ " + it.Title // wartet: nie überfällig
@@ -165,7 +216,6 @@ func (h *Handler) maintTab(r *http.Request) *maintTabData {
 			}
 			byDay[it.Date] = append(byDay[it.Date], it)
 		}
-		rows.Close()
 	} else {
 		componentLog("planer").Warn().Err(err).Msg("wartungskalender")
 	}
@@ -184,7 +234,7 @@ func (h *Handler) maintTab(r *http.Request) *maintTabData {
 			it := maintItem{ID: v.ID, Kind: "planned", Title: v.PlanName, Infra: v.InfraName, URL: "/maintenance/plans/" + v.PlanID,
 				AssigneeID: derefOr(v.AssignedTo, derefOr(v.ResponsibleTo, "")), Group: v.GroupName, Minutes: v.EstimatedMin,
 				Date: v.Day.Format(dayISO), Planned: true, OffPlan: v.OffPlan, StaffID: derefOr(v.AssignedTo, "")}
-			it.Assignee = names[it.AssigneeID]
+			staff(&it, v.Assignees)
 			check(&it)
 			byDay[it.Date] = append(byDay[it.Date], it)
 		}
@@ -297,6 +347,12 @@ func (h *Handler) PlannerMaintSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if assignee == current || (assignee == "-" && current == "") {
 		assignee = ""
 	}
+	switch {
+	case assignee == "", assignee == "-", uuidInPathRe.MatchString(assignee):
+	default:
+		back("", errors.New("Mitarbeiter ungültig"))
+		return
+	}
 	var people []string // nil = die bisher Zuständigen
 	switch {
 	case assignee == "-":
@@ -316,24 +372,24 @@ func (h *Handler) PlannerMaintSaveWeb(w http.ResponseWriter, r *http.Request) {
 	newDue := due.Format("02.01.2006")
 	// Termin, Besetzung und Merker der Handeingabe in einer Transaktion; ein unveränderter Termin wird nicht geschrieben
 	moved := !check.Same() && newDue != oldDue
+	var change assignees.Change
 	err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
 		if !check.Same() {
 			if _, err := tx.Exec(ctx, `UPDATE maintenance_tasks SET due_date = $2 WHERE id = $1::uuid`, id, due); err != nil {
 				return err
 			}
 		}
-		var err error
-		switch {
-		case assignee == "":
-		case assignee == "-":
-			_, err = tx.Exec(ctx, `UPDATE maintenance_tasks SET assigned_to = NULL, staff_manual = true WHERE id = $1::uuid`, id)
-		case uuidInPathRe.MatchString(assignee):
-			_, err = tx.Exec(ctx, `UPDATE maintenance_tasks SET assigned_to = $2::uuid, staff_manual = true WHERE id = $1::uuid`, id, assignee)
-		default:
-			err = errors.New("Mitarbeiter ungültig")
-		}
-		if err != nil {
-			return err
+		if assignee != "" {
+			// nur die Hauptperson wechselt, weitere Zuständige bleiben; „niemand“ entfernt alle (Verlauf schreibt SetMain)
+			var err error
+			if change, err = assignees.SetMain(ctx, tx, assignees.Maintenance, id, strings.TrimPrefix(assignee, "-"), uid); err != nil {
+				return err
+			}
+			if change.Changed() {
+				if _, err := tx.Exec(ctx, `UPDATE maintenance_tasks SET staff_manual = true, updated_at = NOW() WHERE id = $1::uuid`, id); err != nil {
+					return err
+				}
+			}
 		}
 		if moved && h.maint != nil { // von Hand verschoben: merken, „anstehend ab“ neu
 			if err := h.maint.Repo().AfterDueChangeTx(ctx, tx, id); err != nil {
@@ -349,8 +405,8 @@ func (h *Handler) PlannerMaintSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if moved {
 		h.addHistory(ctx, "maintenance_task", id, "update", "Fälligkeit", oldDue, newDue, "Im Planer verschoben", uid)
 	}
-	if assignee != "" {
-		h.addHistory(ctx, "maintenance_task", id, "update", "Zugewiesen", h.staffText(ctx, current, ""), h.staffText(ctx, assignee, ""), "Im Planer zugewiesen", uid)
+	if change.Changed() {
+		assignees.Notify(ctx, assignees.Maintenance, id, change, uid)
 		if assignee != "-" && assignee != uid {
 			h.notifyMaintAssigned(ctx, assignee, title, due, id)
 		}
@@ -442,7 +498,7 @@ func (h *Handler) PlannerVisitSaveWeb(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		h.addHistory(ctx, "maintenance_plan", v.PlanID, "update", "Zugewiesen", h.staffText(ctx, current, ""), h.staffText(ctx, assignee, ""), "Wartungstermin im Planer besetzt", uid)
+		h.addHistory(ctx, "maintenance_plan", v.PlanID, "update", "Zugewiesen", visitStaffText(v), h.visitStaffNow(ctx, v.ID), "Wartungstermin im Planer besetzt", uid)
 	default:
 		back("", errors.New("Mitarbeiter ungültig"))
 		return

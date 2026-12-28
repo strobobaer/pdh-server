@@ -525,7 +525,7 @@
 {{if $m.Overdue}}
 <div class="card">
   <div class="card-title"><span style="color:var(--red)"><i class="ti ti-alarm"></i> Überfällig</span><span class="badge b-red">{{len $m.Overdue}}</span></div>
-  {{range $m.Overdue}}<button type="button" class="mt-item" style="display:inline-block;width:auto;margin-right:6px" data-id="{{.ID}}" data-kind="{{.Kind}}" data-title="{{.Title}}" data-date="{{.Date}}" data-assignee="{{.AssigneeID}}" data-url="{{.URL}}">
+  {{range $m.Overdue}}<button type="button" class="mt-item" style="display:inline-block;width:auto;margin-right:6px" data-id="{{.ID}}" data-kind="{{.Kind}}" data-title="{{.Title}}" data-date="{{.Date}}" data-assignee="{{.AssigneeID}}" data-more="{{.More}}" data-url="{{.URL}}" title="{{.Names}}">
     <b>{{.Title}}</b> · {{.Infra}} · fällig {{.Date}}{{if .Warn}}<span class="w">{{.Warn}}</span>{{end}}</button>{{end}}
 </div>
 {{end}}
@@ -537,7 +537,7 @@
       {{range .}}<td class="{{if not .InMonth}}out{{end}}{{if .Weekend}} wkend{{end}}" style="{{if .Holiday}}background:color-mix(in srgb,var(--red) 6%,transparent);{{end}}{{if .Today}}box-shadow:inset 0 0 0 2px var(--accent){{end}}">
         <div class="dh"><b>{{.Label}}</b><span title="im Dienst (Schichtplan, ohne Abwesende)">{{if .OnDuty}}<i class="ti ti-users"></i> {{.OnDuty}}{{end}}{{if .Hours}} · {{.Hours}}{{end}}</span></div>
         {{if .Holiday}}<div style="font-size:10px;color:var(--red);font-weight:600">{{.Holiday}}</div>{{end}}
-        {{range .Items}}<button type="button" class="mt-item{{if eq .Kind "obligation"}} obl{{end}}{{if .Planned}} plan{{end}}{{if .Warn}} warn-{{.WarnClass}}{{end}}" data-id="{{.ID}}" data-kind="{{.Kind}}" data-title="{{.Title}}" data-date="{{.Date}}" data-assignee="{{if .Planned}}{{.StaffID}}{{else}}{{.AssigneeID}}{{end}}" data-url="{{.URL}}" title="{{if .Planned}}Wartungstermin (geplant): {{end}}{{.Title}} · {{.Infra}}{{if .Assignee}} · {{.Assignee}}{{end}}{{if .Group}} · {{.Group}}{{end}}{{if .OffPlan}} · weicht vom Plan ab{{end}}">
+        {{range .Items}}<button type="button" class="mt-item{{if eq .Kind "obligation"}} obl{{end}}{{if .Planned}} plan{{end}}{{if .Warn}} warn-{{.WarnClass}}{{end}}" data-id="{{.ID}}" data-kind="{{.Kind}}" data-title="{{.Title}}" data-date="{{.Date}}" data-assignee="{{if .Planned}}{{.StaffID}}{{else}}{{.AssigneeID}}{{end}}" data-more="{{.More}}" data-url="{{.URL}}" title="{{if .Planned}}Wartungstermin (geplant): {{end}}{{.Title}} · {{.Infra}}{{if .Names}} · {{.Names}}{{end}}{{if .Group}} · {{.Group}}{{end}}{{if .OffPlan}} · weicht vom Plan ab{{end}}">
           {{if .Planned}}<span class="rec-sub">geplant ·</span> {{end}}{{.Title}}{{if .Assignee}} <span class="rec-sub">· {{.Assignee}}</span>{{else if .Group}} <span class="rec-sub">· {{.Group}}</span>{{end}}
           {{if .Warn}}<span class="w{{if eq .WarnClass "b-amber"}} a{{end}}"><i class="ti ti-alert-triangle"></i> {{.Warn}}</span>{{end}}</button>{{end}}
       </td>{{end}}
@@ -545,7 +545,7 @@
     </tbody>
   </table>
 </div>
-<p class="rec-sub">Anklicken öffnet den Auftrag{{if .CanMaintEdit}} – oder verschieben und einer verfügbaren Person zuweisen{{end}}. Rot: zugewiesene Person ist an dem Tag abwesend. Gelb: keine Schicht an dem Tag oder niemand zugewiesen.</p>
+<p class="rec-sub">Anklicken öffnet den Auftrag{{if .CanMaintEdit}} – oder verschieben und einer verfügbaren Person zuweisen{{end}}. Rot: eine zuständige Person ist an dem Tag abwesend. Gelb: keine Schicht an dem Tag oder niemand zugewiesen.</p>
 
 <div class="pl-modal" id="mt-dlg" onclick="if(event.target===this)this.classList.remove('open')">
   <form class="pl-box" method="post" id="mt-form">
@@ -555,7 +555,8 @@
       <div class="form-group"><label class="form-label">Fällig am</label><input type="date" name="due_date" id="mt-date" class="form-input" required></div>
       <div data-team-scope class="form-group"><label class="form-label">Zugewiesen an</label><select data-team-select name="assigned_to" id="mt-user" class="form-input"></select>
       {{template "team-all"}}
-        <div class="help">Oben stehen die Mitarbeiter, die an diesem Tag Schicht haben und nicht abwesend sind.</div></div>
+        <div class="help">Oben stehen die Mitarbeiter, die an diesem Tag Schicht haben und nicht abwesend sind.</div>
+        <div class="help" id="mt-more" hidden><i class="ti ti-users"></i> <span>Weitere Zuständige:</span> <b data-names></b>. <span>Sie bleiben, wenn du die Person wechselst. „niemand“ entfernt alle.</span></div></div>
     </div>
     <footer><a class="btn" id="mt-open" href="#"><i class="ti ti-external-link"></i> Auftrag öffnen</a><button class="btn btn-primary" type="submit"><i class="ti ti-check"></i> Speichern</button></footer>
   </form>
@@ -585,6 +586,9 @@
     document.getElementById('mt-date').value = b.dataset.date;
     document.getElementById('mt-open').href = b.dataset.url;
     fill(b.dataset.date, b.dataset.assignee);
+    const more = document.getElementById('mt-more');
+    more.hidden = !b.dataset.more;
+    more.querySelector('[data-names]').textContent = b.dataset.more || '';
     document.getElementById('mt-dlg').classList.add('open');
   }));
   const d = document.getElementById('mt-date');
