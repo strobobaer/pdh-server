@@ -48,6 +48,7 @@ var terminalFnDefs = []terminalFnDef{
 	{"zeiterfassung", "Zeiterfassung", "fn_zeiterfassung", "fn_zeiterfassung_at", false}, // nur PDH (0.82.53); das Terminal-Gerät kennt den Schlüssel nicht
 	{"material", "Material buchen", "fn_material", "fn_material_at", false},              // nur PDH (0.82.97, Migration 240); Kachel öffnet /inventory/book
 	{"formular", "Formular", "fn_formular", "fn_formular_at", false},                      // nur PDH (0.82.387, Migration 455)
+	{"erfassen", "Erfassen", "fn_erfassen", "fn_erfassen_at", false},                      // nur PDH (0.82.468, Migration 537): Tanken, Zählerstände
 	{"bm", "Betriebsmittel-Lager", "fn_bm", "fn_bm_at", false},                            // nur PDH (0.82.136, Migration 270); Kachel öffnet /bm
 	{"saver_slides", "Folienschau als Bildschirmschoner", "saver_slides", "saver_slides_at", false},
 }
@@ -630,14 +631,14 @@ func parseTerminalFnBody(body []byte) (map[string]terminalFnIn, error) {
 
 // terminalFnFlags: welche Funktionen die Terminalseiten zeigen.
 type terminalFnFlags struct {
-	Stoerung, Ticket, Ruesten, Stillstand, HMI, Wartungen, Vorgaenge, Schichtplan, Zeiterfassung, Material, BM, Formular bool
+	Stoerung, Ticket, Ruesten, Stillstand, HMI, Wartungen, Vorgaenge, Schichtplan, Zeiterfassung, Material, BM, Formular, Erfassen bool
 }
 
 func (s terminalFnSet) flags() terminalFnFlags {
 	return terminalFnFlags{
 		Stoerung: s["stoerung"].Enabled, Ticket: s["ticket"].Enabled, Ruesten: s["ruesten"].Enabled,
 		Stillstand: s["stillstand"].Enabled, HMI: s["hmi"].Enabled, Wartungen: s["wartungen"].Enabled, Vorgaenge: s["vorgaenge"].Enabled, Schichtplan: s["schichtplan"].Enabled, Zeiterfassung: s["zeiterfassung"].Enabled,
-		Material: s["material"].Enabled, BM: s["bm"].Enabled, Formular: s["formular"].Enabled,
+		Material: s["material"].Enabled, BM: s["bm"].Enabled, Formular: s["formular"].Enabled, Erfassen: s["erfassen"].Enabled,
 	}
 }
 

@@ -467,7 +467,7 @@ body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.
 /* tw: Ende */
 </style>
 </head>
-<body{{if or .DeviceSession .Test}} class="{{if .DeviceSession}}has-gear{{else}}is-test-view{{end}}"{{end}}{{if .Test}} data-test="1"{{end}}{{if .LocalPortAttr}} data-local-port="{{.LocalPortAttr}}"{{end}}{{if .Fn.Vorgaenge}} data-vorgaenge="1"{{end}}{{if .Bar.Show}} data-vbar="1"{{end}}{{if .SetupCard}} data-card-in="1"{{end}} data-mode="{{.Mode}}"{{if .SaverSlides}} data-saver-slides="1"{{end}} data-idle="{{.Idle}}"{{if .SettingsEvents}} data-settings-events="1"{{end}}{{if .CardEvents}} data-card-events="1" data-card-notify="{{.CardNotify}}"{{if ne .Mode "schoner"}} data-manual-login="{{.ManualLogin}}" data-password-button="{{if .PasswordButton}}1{{else}}0{{end}}"{{end}}{{end}}>
+<body{{if or .DeviceSession .Test}} class="{{if .DeviceSession}}has-gear{{else}}is-test-view{{end}}"{{end}}{{if .Test}} data-test="1"{{end}}{{if .LocalPortAttr}} data-local-port="{{.LocalPortAttr}}"{{end}}{{if .Fn.Vorgaenge}} data-vorgaenge="1"{{end}}{{if .Bar.Show}} data-vbar="1"{{end}}{{if or .SetupCard .Erf.PersonID}} data-card-in="1"{{end}} data-mode="{{.Mode}}"{{if .Erf.Known}} data-erf-card="{{.Erf.Person}}"{{with .Erf.Form}} data-erf-device="{{.Device.ID}}"{{end}}{{end}}{{if .SaverSlides}} data-saver-slides="1"{{end}} data-idle="{{.Idle}}"{{if .SettingsEvents}} data-settings-events="1"{{end}}{{if .CardEvents}} data-card-events="1" data-card-notify="{{.CardNotify}}"{{if ne .Mode "schoner"}} data-manual-login="{{.ManualLogin}}" data-password-button="{{if .PasswordButton}}1{{else}}0{{end}}"{{end}}{{end}}>
 {{if .Test}}{{template "terminal-testbar" (dict "Name" .Test "Screen" true)}}{{end}}
 {{if .DeviceSession}}<a class="t-gear" href="{{.AdminURL}}" aria-label="Terminal-Einstellungen" title="Terminal-Einstellungen"><i class="ti ti-settings" aria-hidden="true"></i></a>{{end}}
 {{if .NoInfra}}
@@ -972,6 +972,69 @@ connect();
 </div>
 {{end}}
 {{end}}
+{{else if eq .Mode "erfassen"}}
+<div class="t-head">
+  <a class="t-btn" href="{{if .Erf.Form}}/terminal/erfassen{{else}}/terminal/neu{{end}}"><i class="ti ti-arrow-left" aria-hidden="true"></i> Zurück</a>
+  <div class="t-path" data-erf-hide><b>{{if .Erf.Form}}{{.Erf.Form.Device.Name}}{{else}}Erfassen{{end}}</b>{{if .Erf.Person}}<span> · {{.Erf.Person}}</span>{{end}}</div>
+  <div class="t-clock" data-clock>&nbsp;</div>
+</div>
+{{if .Erf.NeedCard}}
+{{if .Erf.Error}}<div class="t-rznote bad" role="alert">{{.Erf.Error}}</div>{{end}}
+<div class="t-none"><i class="ti ti-id-badge-2" aria-hidden="true"></i><p>Bitte mit der Karte anmelden</p><small>An diesem Terminal werden Werte nur mit Anmeldung eingetragen.</small></div>
+{{else}}{{$e := .Erf}}
+<div class="t-rz" data-erf-hide>
+  {{if $e.Message}}<div class="t-rznote" role="status">{{$e.Message}}</div>{{end}}
+  {{if $e.Error}}<div class="t-rznote bad" role="alert">{{$e.Error}}</div>{{end}}
+  {{if $e.Form}}{{$f := $e.Form}}
+  {{if $f.Error}}<div class="t-rznote bad" role="alert">{{$f.Error}}</div>{{end}}
+  {{with $f.FuelConfirm}}
+  <form class="t-rzadd t-rznote" method="post" action="/terminal/erfassen" role="alert">
+    <p>{{.Text}}</p>
+    <input type="hidden" name="geraet" value="{{$f.Device.ID}}"><input type="hidden" name="once" value="{{$f.Once}}"><input type="hidden" name="person" value="{{$e.PersonID}}">{{template "capture-fuel-ask" .}}
+    {{if .Lower}}<label class="t-rzname">Grund (z. B. Zähler getauscht)<input type="text" name="{{if eq .Which "hours"}}reset_note_hours{{else}}reset_note_km{{end}}" maxlength="500" autocomplete="off" required></label>{{end}}
+    <button type="submit" class="t-btn primary big">{{if .Lower}}Zähler getauscht oder zurückgesetzt{{else}}Trotzdem speichern{{end}}</button>
+  </form>
+  {{end}}
+  {{with $f.Confirm}}
+  <form class="t-rzadd t-rznote" method="post" action="/terminal/erfassen" role="alert">
+    <p>{{.Text}}</p>
+    <input type="hidden" name="geraet" value="{{$f.Device.ID}}"><input type="hidden" name="once" value="{{$f.Once}}"><input type="hidden" name="person" value="{{$e.PersonID}}">{{template "capture-read-ask" .}}
+    {{if .Lower}}<label class="t-rzname">Grund (z. B. Zähler getauscht)<input type="text" name="note" maxlength="500" autocomplete="off" value="{{.Note}}" required></label>
+    {{else if .Implausible}}<label class="t-rzname">Grund, warum der Wert stimmt<input type="text" name="note" maxlength="450" autocomplete="off" value="{{.Note}}" required></label>{{end}}
+    <button type="submit" class="t-btn primary big">{{if .Lower}}Zähler getauscht oder zurückgesetzt{{else if .Implausible}}Wert stimmt – speichern{{else}}Trotzdem speichern{{end}}</button>
+  </form>
+  {{end}}
+  {{with $f.Fuel}}
+  <form class="t-rzadd" method="post" action="/terminal/erfassen" autocomplete="off">
+    <h2 class="t-rzh"><i class="ti ti-gas-station" aria-hidden="true"></i> Tanken</h2>
+    <input type="hidden" name="what" value="tank"><input type="hidden" name="geraet" value="{{$f.Device.ID}}"><input type="hidden" name="once" value="{{$f.Once}}"><input type="hidden" name="person" value="{{$e.PersonID}}">
+    <div class="t-rzgrid">
+      <label class="t-rzname">Getankt (Liter)<input type="text" inputmode="decimal" name="liters" value="{{.Liters}}" required></label>
+      {{if .HasKm}}<label class="t-rzname">Kilometerstand ({{.KmUnit}})<input type="text" inputmode="decimal" name="km" value="{{.Km}}"></label>{{end}}
+      {{if .HasHours}}<label class="t-rzname">Betriebsstunden ({{.HoursUnit}})<input type="text" inputmode="decimal" name="hours" value="{{.Hours}}"></label>{{end}}
+    </div>
+    <button type="submit" class="t-btn primary big"><i class="ti ti-check" aria-hidden="true"></i> Tankung speichern</button>
+  </form>
+  {{end}}
+  {{range $f.Fields}}
+  <form class="t-rzadd" method="post" action="/terminal/erfassen" autocomplete="off">
+    <h2 class="t-rzh">{{.Name}}</h2>
+    <input type="hidden" name="what" value="wert"><input type="hidden" name="geraet" value="{{$f.Device.ID}}"><input type="hidden" name="once" value="{{$f.Once}}"><input type="hidden" name="person" value="{{$e.PersonID}}"><input type="hidden" name="field" value="{{.FieldID}}">
+    <div>{{if .Last}}Letzter Wert: <b>{{.Last}}</b> · {{.LastAt}}{{else}}Noch kein Wert erfasst.{{end}}</div>
+    {{if .Choices}}<div class="t-rzgrid" role="radiogroup" aria-label="{{.Name}}">{{$d := .Draft}}{{range .Choices}}<label class="t-opt"><input type="radio" name="value" value="{{.}}" required{{if eq . $d}} checked{{end}}><span>{{.}}</span></label>{{end}}</div>
+    {{else}}<label class="t-rzname">Wert{{if .Unit}} ({{.Unit}}){{end}}<input type="text" {{if .Numeric}}inputmode="decimal" {{end}}name="value" value="{{.Draft}}" required></label>{{end}}
+    <button type="submit" class="t-btn primary big"><i class="ti ti-check" aria-hidden="true"></i> Wert speichern</button>
+  </form>
+  {{end}}
+  {{else}}
+  {{if or $e.Query (gt $e.Total 8)}}<form class="t-rzadd" method="get" action="/terminal/erfassen" role="search"><label class="t-rzname">Fahrzeug oder Gerät suchen<input type="search" name="q" value="{{$e.Query}}" autocomplete="off"></label><button type="submit" class="t-btn"><i class="ti ti-search" aria-hidden="true"></i> Suchen</button></form>{{end}}
+  {{if $e.Devices}}<div class="t-rzgrid t-pickgrid">{{range $e.Devices}}<a class="t-btn" href="/terminal/erfassen?geraet={{.ID}}"><span>{{.Name}}{{if .Site}}<small> · {{.Site}}</small>{{end}}</span><i class="ti ti-chevron-right" aria-hidden="true"></i></a>{{end}}</div>
+  {{if $e.More}}<div class="t-rznote" role="status">Es gibt weitere Geräte. Bitte genauer suchen.</div>{{end}}
+  {{else if $e.Total}}<div class="t-empty off"><i class="ti ti-search" aria-hidden="true"></i> Kein Gerät gefunden</div>
+  {{else if not $e.Error}}<div class="t-empty off"><i class="ti ti-lock" aria-hidden="true"></i> Kein Gerät mit Messwerten, an dem hier etwas eingetragen werden darf</div>{{end}}
+  {{end}}
+</div>
+{{end}}
 {{else if eq .Mode "wartung"}}
 <div class="t-head">
   <a class="t-btn" href="/terminal/neu"><i class="ti ti-arrow-left" aria-hidden="true"></i> Zurück</a>
@@ -1002,10 +1065,10 @@ connect();
 <div class="t-none"><i class="ti ti-lock" aria-hidden="true"></i><p>Keine Berechtigung</p><small>Dieses Terminal darf hier nichts melden oder anzeigen.</small></div>
 {{else}}
 {{if .Done}}<div class="t-rznote" role="status">{{if eq .Done "fault"}}Störung gemeldet – danke.{{else}}Ticket erstellt – danke.{{end}}</div>{{end}}
-<div class="t-new{{if or .Setup.Show .HMITile .MaintTile .VorgTile .PlanTile .ZeitTile .MaterialTile .BMTile}} has-rz{{end}}{{if and .Fn.Stoerung (not .Fn.Ticket)}} one{{else if and .Fn.Ticket (not .Fn.Stoerung)}} one{{else if not .Fn.Stoerung}} nof{{end}}">
+<div class="t-new{{if or .Setup.Show .HMITile .MaintTile .VorgTile .PlanTile .ZeitTile .MaterialTile .BMTile .ErfTile}} has-rz{{end}}{{if and .Fn.Stoerung (not .Fn.Ticket)}} one{{else if and .Fn.Ticket (not .Fn.Stoerung)}} one{{else if not .Fn.Stoerung}} nof{{end}}">
   {{if .Fn.Stoerung}}<a class="t-tilebtn fault" href="/terminal/assistent/stoerung"><i class="ti {{kindIcon "fault"}}" aria-hidden="true"></i> Störung</a>{{end}}
   {{if .Fn.Ticket}}<a class="t-tilebtn ticket" href="/terminal/assistent/ticket"><i class="ti {{kindIcon "ticket"}}" aria-hidden="true"></i> Ticket</a>{{end}}
-  {{if or .Setup.Show .HMITile .MaintTile .VorgTile .PlanTile .ZeitTile .MaterialTile .BMTile .FormTile}}<div class="t-xrow">{{end}}
+  {{if or .Setup.Show .HMITile .MaintTile .VorgTile .PlanTile .ZeitTile .MaterialTile .BMTile .FormTile .ErfTile}}<div class="t-xrow">{{end}}
   {{if .Setup.Show}}{{if .SetupCan}}<a class="t-tilebtn t-rzlink" href="/terminal/assistent/rusten"><i class="ti {{kindIcon "setup"}}" aria-hidden="true"></i><span>Rüsten{{if .Setup.Running}}<small>{{.Setup.Text}}</small>{{else if .Setup.Fault}}<small>{{.Setup.Text}}</small>{{end}}</span></a>{{else}}<span class="t-tilebtn t-rzlink off" aria-disabled="true"><i class="ti {{kindIcon "setup"}}" aria-hidden="true"></i><span>Rüsten<small>Keine Berechtigung zum Rüsten</small></span></span>{{end}}{{end}}
   {{if .HMITile}}<a class="t-tilebtn t-rzlink t-hmilink" href="/terminal/assistent/hmi"><i class="ti ti-device-desktop-analytics" aria-hidden="true"></i><span>HMI</span></a>{{end}}
   {{if .MaintTile}}<a class="t-tilebtn t-rzlink t-mlink" href="/terminal/assistent/wartung"><i class="ti {{kindIcon "maintenance_task"}}" aria-hidden="true"></i><span>Wartungen</span></a>{{end}}
@@ -1013,9 +1076,10 @@ connect();
   {{if .PlanTile}}<a class="t-tilebtn t-rzlink t-plink" href="/terminal/assistent/schichtplan"><i class="ti ti-calendar-week" aria-hidden="true"></i><span>Schichtplan</span></a>{{end}}
   {{if .ZeitTile}}<a class="t-tilebtn t-rzlink t-zlink" href="/terminal/assistent/zeit"><i class="ti ti-clock-play" aria-hidden="true"></i><span>Zeiterfassung</span></a>{{end}}
   {{if .FormTile}}<a class="t-tilebtn t-rzlink t-zlink" href="/terminal/assistent/formular"><i class="ti ti-forms" aria-hidden="true"></i><span>Formular</span></a>{{end}}
+  {{if .ErfTile}}<a class="t-tilebtn t-rzlink t-zlink" href="/terminal/erfassen"><i class="ti ti-gas-station" aria-hidden="true"></i><span>Erfassen</span></a>{{end}}
   {{if .MaterialTile}}<a class="t-tilebtn t-rzlink t-zlink" href="/inventory/book"><i class="ti ti-arrows-exchange-2" aria-hidden="true"></i><span>Material buchen</span></a>{{end}}
   {{if .BMTile}}<a class="t-tilebtn t-rzlink t-zlink" href="/bm"><i class="ti ti-hand-grab" aria-hidden="true"></i><span>Betriebsmittel-Lager</span></a>{{end}}
-  {{if or .Setup.Show .HMITile .MaintTile .VorgTile .PlanTile .ZeitTile .MaterialTile .BMTile .FormTile}}</div>{{end}}
+  {{if or .Setup.Show .HMITile .MaintTile .VorgTile .PlanTile .ZeitTile .MaterialTile .BMTile .FormTile .ErfTile}}</div>{{end}}
   {{if .Fn.Stillstand}}
   <div class="t-stop{{if .Down.Running}} run{{end}}">
     <h2><i class="ti {{kindIcon "downtime"}}" aria-hidden="true"></i> Stillstand</h2>

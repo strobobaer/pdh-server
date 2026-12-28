@@ -7,10 +7,8 @@ package web
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -136,9 +134,8 @@ func (h *Handler) renderInfraReadingsFuel(w http.ResponseWriter, r *http.Request
 		return
 	}
 	d.Message, d.Error, d.FuelConfirm = msg, errText, confirm
-	if d.Fuel != nil && draft != nil {
-		d.Fuel.Liters, d.Fuel.Km, d.Fuel.Hours, d.Fuel.At, d.Fuel.Note = draft.Liters, draft.Km, draft.Hours, draft.At, draft.Note
-		d.Fuel.Open = true
+	if draft != nil {
+		d.Fuel.fill(*draft)
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	h.renderFragment(w, "infra-readings", d)
@@ -151,124 +148,14 @@ func (h *Handler) InfraFuelSaveWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
 		return
 	}
-	ctx := r.Context()
-	draft := &fuelDraft{Liters: strings.TrimSpace(r.FormValue("liters")), Km: strings.TrimSpace(r.FormValue("km")),
-		Hours: strings.TrimSpace(r.FormValue("hours")), At: r.FormValue("at"), Note: strings.TrimSpace(r.FormValue("note"))}
-	fail := func(text string) { h.renderInfraReadingsFuel(w, r, id, "", text, nil, draft) }
-
-	cfgs, err := readings.Configs(ctx, h.db, id, false)
-	if err != nil {
-		componentLog("anlagenwerte").Error().Err(err).Msg("tanken: messgrößen laden")
-		fail("Speichern fehlgeschlagen.")
-		return
+	in := fuelInputOf(r)
+	liters, ask, err := h.saveFuel(r.Context(), id, getUser(r).ID, in, nil)
+	switch {
+	case ask != nil:
+		h.renderInfraReadingsFuel(w, r, id, "", "", ask, &in.fuelDraft)
+	case err != nil:
+		h.renderInfraReadingsFuel(w, r, id, "", readingErrText(err), nil, &in.fuelDraft)
+	default:
+		h.renderInfraReadingsFuel(w, r, id, "Tankung gespeichert: "+readings.Format(liters)+" l.", "", nil, nil)
 	}
-	fs := readings.FuelOf(cfgs)
-	if !fs.Tankable() {
-		fail("Diese Anlage hat keine Messgröße „" + readings.FuelFieldTank + "“.")
-		return
-	}
-	liters, ok := readings.ParseNumber(draft.Liters)
-	if draft.Liters == "" || !ok || liters <= 0 {
-		fail("Bitte die getankten Liter eintragen (größer als 0).")
-		return
-	}
-	if len([]rune(draft.Note)) > 500 {
-		fail("Der Vermerk darf höchstens 500 Zeichen haben.")
-		return
-	}
-	at := time.Now().Truncate(time.Minute) // auf die Minute (wie das Eingabefeld)
-	if draft.At != "" {
-		t, err := time.ParseInLocation("2006-01-02T15:04", draft.At, time.Local)
-		if err != nil || t.After(time.Now().Add(5*time.Minute)) {
-			fail("Der Zeitpunkt ist ungültig oder liegt in der Zukunft.")
-			return
-		}
-		at = t
-	}
-	by := getUser(r).ID
-	confirmKm, confirmHours := r.FormValue("confirm_km") == "1", r.FormValue("confirm_hours") == "1"
-	resetKm, resetHours := r.FormValue("reset_km") == "1", r.FormValue("reset_hours") == "1"
-	noteKm := strings.TrimSpace(r.FormValue("reset_note_km"))
-	noteHours := strings.TrimSpace(r.FormValue("reset_note_hours"))
-	if len([]rune(noteKm)) > 500 || len([]rune(noteHours)) > 500 {
-		fail("Der Grund darf höchstens 500 Zeichen haben.")
-		return
-	}
-
-	type part struct {
-		cfg     *readings.Config
-		value   string
-		reset   bool
-		confirm bool
-		note    string // Vermerk: beim getauschten Zähler dessen Grund, sonst der Vermerk der Tankung
-	}
-	partNote := func(reset bool, resetNote string) string {
-		if reset && resetNote != "" {
-			return resetNote
-		}
-		return draft.Note
-	}
-	var parts []part
-	for _, p := range []struct {
-		cfg                    *readings.Config
-		value                  string
-		reset, confirm         bool
-		resetNote, absentLabel string
-	}{{fs.Km, draft.Km, resetKm, confirmKm, noteKm, readings.FuelFieldKm}, {fs.Hours, draft.Hours, resetHours, confirmHours, noteHours, readings.FuelFieldHours}} {
-		if p.value == "" {
-			continue
-		}
-		if p.cfg == nil {
-			fail("Diese Anlage hat keine Messgröße „" + p.absentLabel + "“.")
-			return
-		}
-		parts = append(parts, part{cfg: p.cfg, value: p.value, reset: p.reset, confirm: p.confirm, note: partNote(p.reset, p.resetNote)})
-	}
-	parts = append(parts, part{cfg: fs.Tank, value: draft.Liters, note: draft.Note})
-
-	tx, err := h.db.Begin(ctx)
-	if err != nil {
-		componentLog("anlagenwerte").Error().Err(err).Msg("tanken: transaktion")
-		fail("Speichern fehlgeschlagen.")
-		return
-	}
-	defer tx.Rollback(ctx)
-	var ids []string
-	for _, p := range parts {
-		cfg := *p.cfg
-		rid, err := readings.Write(ctx, tx, readings.Entry{InfraID: id, FieldID: cfg.FieldID, Value: p.value, MeasuredAt: at, By: by,
-			Source: "manual", Note: p.note, Reset: p.reset, ConfirmRise: p.confirm, PlausMarkOnly: true, Config: &cfg})
-		var le *readings.LowerError
-		var re *readings.RiseError
-		switch {
-		case errors.As(err, &le), errors.As(err, &re):
-			// alles verwerfen (Transaktion wird zurückgerollt) und nachfragen
-			c := &fuelConfirm{Liters: draft.Liters, Km: draft.Km, Hours: draft.Hours, At: draft.At, Note: draft.Note, Text: err.Error(),
-				Lower: errors.As(err, &le), ResetKm: resetKm, ResetHours: resetHours, ConfirmKm: confirmKm, ConfirmHours: confirmHours,
-				ResetNoteKm: noteKm, ResetNoteHours: noteHours}
-			if p.cfg == fs.Hours { // welcher Zähler zurückfragt
-				c.Which = "hours"
-			} else {
-				c.Which = "km"
-			}
-			h.renderInfraReadingsFuel(w, r, id, "", "", c, draft)
-			return
-		case err != nil:
-			fail(readingErrText(err))
-			return
-		}
-		if rid != "" {
-			ids = append(ids, rid)
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		componentLog("anlagenwerte").Error().Err(err).Msg("tanken: speichern")
-		fail("Speichern fehlgeschlagen.")
-		return
-	}
-	bg := context.WithoutCancel(ctx)
-	for _, rid := range ids {
-		h.afterReading(bg, rid, by)
-	}
-	h.renderInfraReadingsFuel(w, r, id, "Tankung gespeichert: "+readings.Format(liters)+" l.", "", nil, nil)
 }

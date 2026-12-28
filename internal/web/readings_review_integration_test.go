@@ -290,7 +290,7 @@ func TestReadingStationUnderConstruction(t *testing.T) {
 		_, _ = e.pool.Exec(bg, `DELETE FROM maintenance_tasks WHERE infrastructure_id = $1::uuid`, e.asset)
 		_, _ = e.pool.Exec(bg, `DELETE FROM maintenance_plans WHERE infrastructure_id = $1::uuid`, e.asset)
 	})
-	e.must(e.h.writeReading(e.ctx, readings.Entry{InfraID: station, FieldID: e.hours, Value: "4711", By: e.user, Source: "manual"}))
+	e.must(e.h.writeReading(e.ctx, readings.Entry{InfraID: station, FieldID: e.hours, Value: "4711", By: e.user, Source: "manual"}, nil))
 	plan := e.id(`INSERT INTO maintenance_plans (name, infrastructure_id, created_by, is_round)
 		VALUES ('Rundgang ' || $1::text, $2::uuid, $3::uuid, true) RETURNING id::text`, e.sfx, e.asset, e.user)
 	tpl := e.id(`INSERT INTO maintenance_checklist_templates (name, created_by) VALUES ('Sicht ' || $1::text, $2::uuid) RETURNING id::text`, e.sfx, e.user)
@@ -329,7 +329,7 @@ func TestReadingStationUnderConstruction(t *testing.T) {
 	}
 	// auch die Meldung zum später erfassten Stand nennt ihn nicht
 	e.must(e.h.writeReading(e.ctx, readings.Entry{InfraID: station, FieldID: e.hours, Value: "4800", By: e.user, Source: "manual",
-		MeasuredAt: time.Now().Add(time.Hour)}))
+		MeasuredAt: time.Now().Add(time.Hour)}, nil))
 	ref := ""
 	steps, err := e.h.maint.Steps(e.ctx, task)
 	e.must(err)

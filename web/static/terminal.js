@@ -389,6 +389,37 @@
   if (mode === 'neu' || mode === 'rusten' || mode === 'stillstand' || mode === 'melden' || mode === 'hmi' || mode === 'wartung' || mode === 'vorgaenge' || (mode === 'zeit' && !zWeiter) || (mode === 'info' && body.dataset.vbar === '1')) {
     document.addEventListener('pdh-card-login', function (e) { if (!!e.detail !== (body.dataset.cardIn === '1')) location.reload(); });
   }
+  // Erfassen (terminal_erfassen.go): Name, Geräte und Formular gehören zur angemeldeten Person. Bei jedem Wechsel
+  // (auch Karte zu Karte) verschwinden sie sofort, dann lädt die Seite neu – beim Abmelden erst, wenn der Server
+  // die Abmeldung hat ('pdh-card-out'), sonst käme der alte Stand zurück. card = Name beim Aufbau der Seite, '' = ohne
+  // Karte, undefined = unbekannt (dann nie, sonst liefe die Seite im Kreis).
+  function erfCardWatch(card, hide, reload) {
+    var pending = false, now = card;
+    return {
+      login: function (name, leaving) {
+        if (card === undefined) return;
+        now = name;
+        if (now === card) return;
+        pending = true;
+        hide();
+        if (!leaving) reload(!!now);
+      },
+      out: function () { if (pending) reload(!!now); }
+    };
+  }
+  if (mode === 'erfassen') {
+    var erfName = document.querySelector('[data-card-name]');
+    var erf = erfCardWatch(body.dataset.erfCard, function () {
+      document.querySelectorAll('[data-erf-hide]').forEach(function (el) { el.style.display = 'none'; });
+    }, function (login) { // immer neu abrufen, nie das abgesendete Formular wiederholen
+      var dev = login && body.dataset.erfDevice;
+      location.replace('/terminal/erfassen' + (dev ? '?geraet=' + encodeURIComponent(dev) : ''));
+    });
+    document.addEventListener('pdh-card-login', function (e) {
+      erf.login(e.detail && erfName ? erfName.textContent || '' : '', body.dataset.cardLeaving === '1');
+    });
+    document.addEventListener('pdh-card-out', erf.out);
+  }
   if (zWeiter) {
     // Die Anmeldeleiste meldet jede Anmeldung und jede Nachfrage (ping) mit pdh-card-login; neu geladen wird nur, wenn
     // die angemeldete Karte eine andere ist als beim Aufbau der Seite (data-card = Name, leer ohne Karte) – sonst
@@ -610,10 +641,14 @@
       logoutBtn.addEventListener('click', function () {
         gen++;
         var who = nameEl.textContent;
+        body.dataset.cardLeaving = '1';
         showBar('');
         post('/terminal/card/abmelden').then(function (r) {
           report(logoutResult(r, who), true);
-        }).catch(function () {});
+        }).catch(function () {}).then(function () {
+          delete body.dataset.cardLeaving;
+          document.dispatchEvent(new CustomEvent('pdh-card-out'));
+        });
       });
       // Berührung bei laufender Kartensitzung: höchstens alle 20 s nachfragen, ob sie noch läuft
       document.addEventListener('pointerdown', function (ev) {

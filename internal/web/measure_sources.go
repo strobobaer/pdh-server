@@ -396,7 +396,7 @@ func (h *Handler) infraSources(ctx context.Context, infraID string, now time.Tim
 		}
 		v.EveryText, v.Factor, v.Offset = everyTexts[v.Every], plainNumber(factor), plainNumber(offset)
 		if holdAt != nil && holdSince != nil {
-			v.HoldAt, v.HoldToken = holdAt.In(time.Local).Format("02.01.2006 15:04"), holdSince.UTC().Format(time.RFC3339Nano)
+			v.HoldAt, v.HoldToken = holdAt.In(workLocation).Format("02.01.2006 15:04"), holdSince.UTC().Format(time.RFC3339Nano)
 		}
 		switch {
 		case resting:
@@ -406,7 +406,7 @@ func (h *Handler) infraSources(ctx context.Context, infraID string, now time.Tim
 		case received == nil || v.lastRaw == "":
 			v.Note = "Noch keine Daten von der Quelle."
 		case now.Sub(*received) > readings.SilentAfter(v.Every):
-			v.Note = "Keine Daten seit " + received.In(time.Local).Format("02.01.2006 15:04") + "."
+			v.Note = "Keine Daten seit " + received.In(workLocation).Format("02.01.2006 15:04") + "."
 		default:
 			v.Supplying = v.HoldKind == ""
 		}

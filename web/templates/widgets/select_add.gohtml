@@ -6,10 +6,10 @@
 
   Einbinden (statt des nackten <select>):
     {{template "select-add" (dict "ID" .ID "CanAdd" $d.CanAddOption "Name" (printf "f_%s" .ID) "Required" .Required "Value" .Value "Options" .Options)}}
-  Options: Liste mit .Value.
+  Options: Liste mit .Value. "InputID" (freiwillig): id des Auswahlfelds für <label for="…">.
 */}}
 {{define "select-add"}}<div class="sel-add">
-  <select name="{{.Name}}" class="form-input" data-opt-field="{{.ID}}" {{if .Required}}required{{end}}>
+  <select{{with .InputID}} id="{{.}}"{{end}} name="{{.Name}}" class="form-input" data-opt-field="{{.ID}}" {{if .Required}}required{{end}}>
     <option value="">{{t "– auswählen –"}}</option>
     {{$v := .Value}}{{range .Options}}<option value="{{.Value}}" {{if eq .Value $v}}selected{{end}}>{{.Value}}</option>{{end}}
   </select>

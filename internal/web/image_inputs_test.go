@@ -19,6 +19,7 @@ var (
 	noShrinkInputs = map[string]int{
 		"chat.gohtml":                      1, // eigene Aufbereitung in addFiles (Summe über alle wartenden Dateien)
 		"easy.gohtml":                      2, // Easy-Modus verkleinert selbst (1600 px)
+		"equipment_capture.gohtml":         1, // Code scannen: wird ausgelesen, nicht gespeichert
 		"inventory.gohtml":                 1, // Barcode fotografieren: wird ausgelesen, nicht gespeichert
 		"inventory_scan.gohtml":            4, // Lieferschein/Teil fotografieren: eigene Aufbereitung
 		"server_config.gohtml":             3, // Logo, Anmelde- und Arbeitsflächen-Hintergrund (Server prüft Größe und Bildinhalt selbst)
