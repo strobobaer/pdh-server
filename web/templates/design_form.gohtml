@@ -29,7 +29,7 @@
     <span><i class="ti ti-lock" aria-hidden="true"></i> <strong>{{t "Ableitung der Firmenvorlage"}} {{index . "base"}}.</strong>
     {{with index . "locked"}}{{t "Gesperrt:"}} {{range $i, $l := .}}{{if $i}}, {{end}}{{$l}}{{end}}.{{end}}</span>
     <a href="{{index . "detail"}}">{{t "Ausnahme beantragen auf der Seite des Dokuments"}}</a>
-    {{with index . "review"}}<span class="df-review"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t "Die Firmenvorlage hat sich geändert – bitte prüfen."}} {{.}}</span>{{end}}
+    {{with index . "review"}}<span class="df-review"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Die Firmenvorlage hat sich geändert – bitte prüfen."}} {{.}}</span>{{end}}
   </div>{{end}}
   <div id="df-tabs" class="df-tabs" role="toolbar" aria-label="{{t "Seiten, Kopf und Fuß"}}"></div>
   {{template "insert_bar" .}}

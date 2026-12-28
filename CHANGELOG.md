@@ -10,6 +10,24 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.465] – 2026-12-28
+
+### Neu
+
+- Im neuen Designer sperrst du in einer Firmenvorlage Teile und einzelne Objekte für Ableitungen.
+- Ableitungen gestaltest du jetzt im neuen Designer; Gesperrtes ist blass dargestellt und nicht zu ändern.
+- „Ableiten“ und „Erneut prüfen“ gibt es im Menüband des Design-Arbeitsplatzes.
+- Seitengestaltungen (Kopf, Fuß, Ränder) wählst du je Seite, kopierst und entfernst sie oder übernimmst den Firmenkopf.
+
+### Geändert
+
+- Der Designer öffnet jede Vorlage der gestalteten Arten; der alte Editor ist dafür nicht mehr nötig.
+- Das Widget „Vorlagen in Arbeit“ zeigt auch Ableitungen mit „bitte prüfen“.
+
+### Sicherheit
+
+- Sperren der Firmenvorlage prüft das PDH beim Speichern auf dem Server; gesperrte Objekte bleiben dabei unverändert erhalten.
+
 ## [0.82.463] – 2026-12-27
 
 ### Neu
