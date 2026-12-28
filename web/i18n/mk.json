@@ -8507,7 +8507,7 @@
  "Am anderen Server (%s) eingetragen, hier noch nicht.": "Внесен на другиот сервер (%s), овде сè уште не.",
  "Der gemerkte Schlüssel steht an keinem der beiden Server.": "Запомнетиот клуч не е на ниту еден од двата сервера.",
  "Es ist kein Schlüssel gemerkt.": "Нема запомнет клуч.",
- "SSH-Zugang geschlossen wegen Rollentausch am %s. Wer ihn weiter braucht, schaltet ihn neu frei.": "SSH-пристапот е затворен поради замена на улогите на %s. Кому сè уште му треба, нека го овозможи повторно.",
+ "SSH-Zugang geschlossen wegen Rollentausch am %s.": "SSH-пристапот е затворен поради замена на улогите на %s.",
  "Der SSH-Zugang wird noch geschlossen (Rollentausch). Das PDH versucht es jede Minute, „Ausschalten“ sofort. Gelingt es nicht, lösche im Cloudflare-Konto das SSH-Ziel im Tunnel und den DNS-Eintrag mit dem Vermerk „%s“.": "SSH-пристапот сè уште се затвора (замена на улоги). PDH се обидува секоја минута, „Исклучи“ веднаш. Ако не успее, избриши ги во сметката на Cloudflare SSH-целта во тунелот и DNS-записот со белешката „%s“.",
  "Rolle im Verbund": "Улога во групата",
  "der Server ist nicht mehr sicher der aktive": "веќе не е сигурно дека серверот е активниот",

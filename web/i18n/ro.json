@@ -8507,7 +8507,7 @@
  "Am anderen Server (%s) eingetragen, hier noch nicht.": "Înscrisă pe celălalt server (%s), aici încă nu.",
  "Der gemerkte Schlüssel steht an keinem der beiden Server.": "Cheia memorată nu este pe niciunul dintre cele două servere.",
  "Es ist kein Schlüssel gemerkt.": "Nu este memorată nicio cheie.",
- "SSH-Zugang geschlossen wegen Rollentausch am %s. Wer ihn weiter braucht, schaltet ihn neu frei.": "Acces SSH închis din cauza schimbului de roluri la %s. Cine mai are nevoie îl activează din nou.",
+ "SSH-Zugang geschlossen wegen Rollentausch am %s.": "Acces SSH închis din cauza schimbului de roluri la %s.",
  "Der SSH-Zugang wird noch geschlossen (Rollentausch). Das PDH versucht es jede Minute, „Ausschalten“ sofort. Gelingt es nicht, lösche im Cloudflare-Konto das SSH-Ziel im Tunnel und den DNS-Eintrag mit dem Vermerk „%s“.": "Accesul SSH încă se închide (schimb de roluri). PDH încearcă în fiecare minut, „Dezactivează” imediat. Dacă nu reușește, șterge în contul Cloudflare ținta SSH din tunel și înregistrarea DNS cu nota „%s”.",
  "Rolle im Verbund": "Rolul în cluster",
  "der Server ist nicht mehr sicher der aktive": "nu mai este sigur că serverul este cel activ",

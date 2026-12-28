@@ -97,7 +97,7 @@ func sshRemoveCmd(fp string) string {
 	if !sshnode.FPRe.MatchString(fp) {
 		return ""
 	}
-	return "cd ~/.ssh && cp -p authorized_keys authorized_keys.vorher && while IFS= read -r z; do case \"$(printf '%s\\n' \"$z\" | ssh-keygen -lf - 2>/dev/null)\" in *'" +
+	return "cd ~/.ssh && cp -p authorized_keys authorized_keys.vorher && while IFS= read -r z || [ -n \"$z\" ]; do case \"$(printf '%s\\n' \"$z\" | ssh-keygen -lf - 2>/dev/null)\" in *'" +
 		fp + "'*) ;; *) printf '%s\\n' \"$z\";; esac; done < authorized_keys.vorher > authorized_keys"
 }
 

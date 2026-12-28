@@ -188,7 +188,7 @@ func TestSSHRemoveCmd(t *testing.T) {
 		t.Skip("kein ssh-keygen")
 	}
 	hk, _ := sshnode.ParseHostKey([]byte(testHostB))
-	script := `set -e; export HOME="$(mktemp -d)"; mkdir "$HOME/.ssh"; printf '%s\n' '# Kommentar' '` + testHostA + ` eins' 'from="127.0.0.1" ` + testHostB + ` zwei' > "$HOME/.ssh/authorized_keys"; ( ` + sshRemoveCmd(hk.FP) + ` ); cat "$HOME/.ssh/authorized_keys"; rm -rf "$HOME"`
+	script := `set -e; export HOME="$(mktemp -d)"; mkdir "$HOME/.ssh"; printf '%s\n%s\n%s' '# Kommentar' 'from="127.0.0.1" ` + testHostB + ` zwei' '` + testHostA + ` eins' > "$HOME/.ssh/authorized_keys"; ( ` + sshRemoveCmd(hk.FP) + ` ); cat "$HOME/.ssh/authorized_keys"; rm -rf "$HOME"`
 	out, err := exec.Command(bash, "-c", script).CombinedOutput()
 	if err != nil || string(out) != "# Kommentar\n"+testHostA+" eins\n" {
 		t.Fatalf("%v\n%s", err, out)

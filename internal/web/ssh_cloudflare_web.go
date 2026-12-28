@@ -194,7 +194,7 @@ func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *
 		}
 		v.History = h.sshHistoryView(ctx)
 		if at := sshShowTime(h.sshGet(ctx, sshKeyClosedAt), "02.01.2006 15:04"); at != "" && !v.Active && !v.Closing {
-			v.Lines = append(v.Lines, sshLine{"info", "ti-lock", tr(lang, "SSH-Zugang geschlossen wegen Rollentausch am %s. Wer ihn weiter braucht, schaltet ihn neu frei.", at)})
+			v.Lines = append(v.Lines, sshLine{"info", "ti-lock", tr(lang, "SSH-Zugang geschlossen wegen Rollentausch am %s.", at)})
 		}
 		if unread == "" {
 			v.Servers = h.sshServerRows(ctx, lang, v.ha.St, h.sshGet(ctx, sshKPFP), v.Host, v.CanAct)

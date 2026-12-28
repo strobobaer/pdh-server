@@ -8507,7 +8507,7 @@
  "Am anderen Server (%s) eingetragen, hier noch nicht.": "Diğer sunucuda (%s) ekli, burada henüz değil.",
  "Der gemerkte Schlüssel steht an keinem der beiden Server.": "Kayıtlı anahtar iki sunucunun hiçbirinde yok.",
  "Es ist kein Schlüssel gemerkt.": "Kayıtlı anahtar yok.",
- "SSH-Zugang geschlossen wegen Rollentausch am %s. Wer ihn weiter braucht, schaltet ihn neu frei.": "SSH erişimi rol değişimi nedeniyle %s tarihinde kapatıldı. Hâlâ ihtiyacı olan yeniden açar.",
+ "SSH-Zugang geschlossen wegen Rollentausch am %s.": "SSH erişimi rol değişimi nedeniyle %s tarihinde kapatıldı.",
  "Der SSH-Zugang wird noch geschlossen (Rollentausch). Das PDH versucht es jede Minute, „Ausschalten“ sofort. Gelingt es nicht, lösche im Cloudflare-Konto das SSH-Ziel im Tunnel und den DNS-Eintrag mit dem Vermerk „%s“.": "SSH erişimi hâlâ kapatılıyor (rol değişimi). PDH her dakika dener, “Kapat” hemen dener. Olmazsa Cloudflare hesabında tüneldeki SSH hedefini ve “%s” notlu DNS kaydını sil.",
  "Rolle im Verbund": "Kümedeki rol",
  "der Server ist nicht mehr sicher der aktive": "sunucunun aktif olduğu artık kesin değil",

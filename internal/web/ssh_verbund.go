@@ -191,7 +191,11 @@ func (h *Handler) sshCloseForSwap(ctx context.Context, key string) error {
 			what = "SSH-Zugang über Cloudflare nach dem Rollentausch bei Cloudflare gefunden und entfernt"
 		}
 		h.sshLog(sctx, "automatisch", what)
-		h.sshSendTo(sctx, by, "**"+what+"**. Wer ihn weiter braucht, schaltet ihn neu frei (Server-Einstellungen › Cloudflare-Tunnel).")
+		msg := "**" + what + "**."
+		if h.sshClusterOpen { // sonst ist das Freischalten im Verbund noch gesperrt
+			msg += " Wer ihn weiter braucht, schaltet ihn neu frei (Server-Einstellungen › Cloudflare-Tunnel)."
+		}
+		h.sshSendTo(sctx, by, msg)
 	}
 	return nil
 }

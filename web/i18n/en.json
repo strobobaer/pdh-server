@@ -8507,7 +8507,7 @@
  "Am anderen Server (%s) eingetragen, hier noch nicht.": "Installed on the other server (%s), not here yet.",
  "Der gemerkte Schlüssel steht an keinem der beiden Server.": "The remembered key is on neither of the two servers.",
  "Es ist kein Schlüssel gemerkt.": "No key is remembered.",
- "SSH-Zugang geschlossen wegen Rollentausch am %s. Wer ihn weiter braucht, schaltet ihn neu frei.": "SSH access closed because of a role swap on %s. Anyone who still needs it enables it again.",
+ "SSH-Zugang geschlossen wegen Rollentausch am %s.": "SSH access closed because of a role swap on %s.",
  "Der SSH-Zugang wird noch geschlossen (Rollentausch). Das PDH versucht es jede Minute, „Ausschalten“ sofort. Gelingt es nicht, lösche im Cloudflare-Konto das SSH-Ziel im Tunnel und den DNS-Eintrag mit dem Vermerk „%s“.": "SSH access is still being closed (role swap). PDH tries every minute, “Switch off” tries at once. If it fails, delete the SSH target in the tunnel and the DNS record with the note “%s” in the Cloudflare account.",
  "Rolle im Verbund": "Role in the cluster",
  "der Server ist nicht mehr sicher der aktive": "it is no longer certain that the server is the active one",
