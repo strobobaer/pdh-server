@@ -53,6 +53,6 @@ Die App nimmt den Vorgang dann aus ihrer Liste.
 |---|---|
 | `403 app_no_permission` | Kein Recht am Vorgang |
 | `404 app_not_found` | Vorgang gibt es nicht |
-| `409 app_conflict` | Der Vorgang ist abgeschlossen oder archiviert |
+| `409 app_conflict` | Der Vorgang ist abgeschlossen oder archiviert oder wurde beim Speichern gerade geändert (Meldung anzeigen, neu laden); gilt auch für `…/start` |
 | `422 app_invalid_input` | Mit Meldung zum Anzeigen, z. B. zehn Personen erreicht oder „Anlage im Bau“ und die Person ist nicht im Projekt |
 | `503 app_unavailable` | Vorübergehend, später mit derselben Once erneut senden |

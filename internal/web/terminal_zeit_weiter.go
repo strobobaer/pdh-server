@@ -711,7 +711,7 @@ func (h *Handler) TerminalZeitWeiter(w http.ResponseWriter, r *http.Request) {
 		h.zeitFail(w, r, c, e) // nichts begonnen; die Nachfrage ist unverändert (oder schon anders beantwortet)
 		return
 	}
-	h.zeitTakerAssigned(context.WithoutCancel(ctx), item.Type, item.ID, taker.ID, c.actorID())
+	h.zeitTakerAssigned(r.WithContext(context.WithoutCancel(ctx)), c, item.Type, item.ID, taker.ID, c.actorID())
 	h.vorgHistory(context.WithoutCancel(ctx), historyRef(item.Type), item.ID, "time", "Arbeit", a.FromName, taker.Name,
 		fmt.Sprintf("Übernommen von %s (von %s %s) – %s (%s)", taker.Name, a.FromName, zeitAskWhen(a.Kind), c.TermName, vorgViaLabel[c.via()]),
 		c.actorID(), c.via(), c.TermName, []string{a.From, taker.ID})
@@ -726,13 +726,19 @@ func (h *Handler) TerminalZeitWeiter(w http.ResponseWriter, r *http.Request) {
 
 // zeitTakerAssigned: Wer am Terminal weitermacht, wird zusätzlich zuständig und findet den Vorgang danach in den eigenen
 // Listen; alle bisherigen bleiben. Nach dem Commit der Übernahme: Die Arbeit läuft auch, wenn das nicht geht (Höchstzahl
-// erreicht, Anlage im Bau ohne Aufnahme). Rüstzeiten bleiben außen vor – Beteiligte ändern dort keine Zuständigen.
-func (h *Handler) zeitTakerAssigned(ctx context.Context, typ, id, taker, actor string) {
+// erreicht, Anlage im Bau ohne Aufnahme, Vorgang inzwischen abgeschlossen oder Recht entzogen). Rüstzeiten bleiben außen vor – Beteiligte ändern dort keine Zuständigen.
+func (h *Handler) zeitTakerAssigned(r *http.Request, c *zeitCtx, typ, id, taker, actor string) {
 	k, ok := completionKinds[typ]
 	if !ok || !assignees.Supported(historyRef(typ)) {
 		return
 	}
-	if err := h.joinRecord(ctx, historyRef(typ), k.Table, id, taker, actor, true); err != nil {
+	may := func(ctx context.Context) error { // dieselbe Prüfung wie beim Start
+		if _, e := h.zeitStartFor(r.WithContext(ctx), c, typ, id); e != nil {
+			return errors.New(e.Msg)
+		}
+		return nil
+	}
+	if err := h.joinRecord(r.Context(), historyRef(typ), k.Table, id, taker, actor, true, may); err != nil {
 		componentLog("terminal").Warn().Err(err).Str("art", typ).Str("vorgang", id).Msg("übernehmende person zuständig machen")
 	}
 }

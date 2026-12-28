@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/core/assignees"
 	"pdh/internal/core/readings"
 	"pdh/internal/modules/maintenance"
 	"pdh/internal/modules/tickets"
@@ -194,6 +195,11 @@ func (h *Handler) appWorkRunErr(w http.ResponseWriter, err error, kind, id strin
 		appJSONErr(w, http.StatusForbidden, "app_no_permission", fe.msg)
 		return
 	}
+	var ce appConflictErr // inzwischen abgeschlossen oder geändert
+	if errors.As(err, &ce) {
+		appJSONErr(w, http.StatusConflict, "app_conflict", ce.msg)
+		return
+	}
 	if errors.Is(err, maintenance.ErrStepGone) { // Checkliste geändert: neu laden
 		appJSONErr(w, http.StatusConflict, "app_conflict", maintenance.ErrStepGone.Error())
 		return
@@ -234,12 +240,26 @@ func appDecode(body []byte, v any) error {
 func (h *Handler) AppWorkStartAPI(w http.ResponseWriter, r *http.Request) {
 	h.appWorkWrite(w, r, "", appOpStart, func(p appWorkPerms) bool { return p.Start },
 		func(ctx context.Context, k completionKind, id, uid string, _ []byte) error {
-			if _, err := h.assignFree(ctx, historyRef(k.Type), k.Table, id, uid, uid, false); err != nil { // samt Verlauf
+			// annehmen und beginnen in einem Schritt, auf dem geprüften Stand (record_recheck.go)
+			var change assignees.Change
+			free, begun := false, false
+			ref := historyRef(k.Type)
+			err := h.recheckedTx(ctx, ref, k.Table, id, uid, h.appMayWork(func() (appWorkPerms, error) { return h.appWorkCan(r, k.Type, id) }), nil,
+				func(tx pgx.Tx) (err error) {
+					if change, free, err = assignFreeTx(ctx, tx, ref, k.Table, id, uid, uid, false); err != nil { // samt Verlauf
+						return err
+					}
+					begun, err = completionInProgressOn(ctx, tx, k, id)
+					return err
+				})
+			if err != nil {
 				return err
 			}
-			// Historie „work“ nur, wenn der Vorgang dadurch begonnen wurde (nicht bei jedem Tippen)
-			if changed, err := h.completionInProgress(ctx, k, id); err != nil || !changed {
-				return err
+			if free {
+				assignees.Notify(ctx, ref, id, change, uid)
+			}
+			if !begun { // Historie „work“ nur, wenn der Vorgang dadurch begonnen wurde (nicht bei jedem Tippen)
+				return nil
 			}
 			h.addHistory(ctx, historyRef(k.Type), id, "work", "", "", "", "Arbeit in der App begonnen", uid)
 			return nil
@@ -263,7 +283,8 @@ func (h *Handler) appWorkJoin(w http.ResponseWriter, r *http.Request, join bool)
 	}
 	h.appWorkWrite(w, r, "", op, func(p appWorkPerms) bool { return p.Start },
 		func(ctx context.Context, k completionKind, id, uid string, _ []byte) error {
-			return h.joinRecord(ctx, historyRef(k.Type), k.Table, id, uid, uid, join)
+			return h.joinRecord(ctx, historyRef(k.Type), k.Table, id, uid, uid, join,
+				h.appMayWork(func() (appWorkPerms, error) { return h.appWorkCan(r, k.Type, id) }))
 		})
 }
 

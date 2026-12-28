@@ -23,6 +23,14 @@ im Kapitel „Versionen & Updates“ an.
 - Wer am Terminal bei „Macht jemand weiter?“ übernimmt, wird zusätzlich zuständig und findet den Vorgang in den eigenen Listen.
 - Hinweise in Teams und über eine Antwort per E-Mail gehen an alle Zuständigen.
 
+### Behoben
+- Kalender, „Besetzen“ an einem geplanten Wartungstermin: „unverändert“ und „niemand“ sind jetzt getrennt; ist die Hauptperson nicht mehr aktiv, entfernt bloßes Speichern oder ein Wechsel der Gruppe niemanden mehr.
+
+### Sicherheit
+- Wartungskalender im Planer: Den Grund einer Abwesenheit (zum Beispiel „Krank“) liest nur noch, wer die Abwesenheiten dieser Abteilung sehen darf, und jede Person bei sich selbst; alle anderen lesen nur „abwesend“.
+- Leitstand ohne Anmeldung: Geplante Wartungstermine nennen dort keine Namen der Zuständigen.
+- Wer sich in der App oder am Terminal zu einem Vorgang dazunimmt oder ihn in der App beginnt, wird im Moment des Speicherns noch einmal geprüft; ist der Vorgang inzwischen abgeschlossen, verschoben oder das Recht entzogen, wird nichts eingetragen.
+
 ## [0.82.479] – 2026-12-28
 
 ### Neu
