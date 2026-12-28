@@ -80,8 +80,7 @@
   </div>
 </div>
 
-{{if .Tooling.Show}}<div class="rec-pane" data-pane="werkzeuge">{{template "tooling-tab" .Tooling}}</div>{{end}}
-<!-- ── Bewegungen ── -->
+{{if .Tooling.Show}}<div class="rec-pane" data-pane="werkzeuge">{{template "tooling-tab" .Tooling}}</div>{{end}}<!-- ── Bewegungen ── -->
 <div class="rec-pane" data-pane="moves">
   {{if .Movements}}{{template "sort-bar" .MovesBar}}{{end}}
   <div class="card" style="padding:0;overflow-x:auto">
