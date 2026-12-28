@@ -975,7 +975,7 @@ connect();
 {{else if eq .Mode "erfassen"}}
 <div class="t-head">
   <a class="t-btn" href="{{if .Erf.Form}}/terminal/erfassen{{else}}/terminal/neu{{end}}"><i class="ti ti-arrow-left" aria-hidden="true"></i> Zurück</a>
-  <div class="t-path"><b>{{if .Erf.Form}}{{.Erf.Form.Device.Name}}{{else}}Erfassen{{end}}</b>{{if .Erf.Person}}<span data-erf-hide> · {{.Erf.Person}}</span>{{end}}</div>
+  <div class="t-path" data-erf-hide><b>{{if .Erf.Form}}{{.Erf.Form.Device.Name}}{{else}}Erfassen{{end}}</b>{{if .Erf.Person}}<span> · {{.Erf.Person}}</span>{{end}}</div>
   <div class="t-clock" data-clock>&nbsp;</div>
 </div>
 {{if .Erf.NeedCard}}
