@@ -175,6 +175,9 @@ func TestToolingSightPerDepartment(t *testing.T) {
 	if e.h.apiAttachmentView(e.req("GET", "/", view, nil), toolingRef, tB) || !e.h.apiAttachmentView(e.req("GET", "/", view, nil), toolingRef, tA) {
 		t.Error("Anhänge folgen nicht der Sicht")
 	}
+	if !apiAttachmentKinds[toolingRef] {
+		t.Error("der Reiter „Dokumente“ bekommt keine Anhänge")
+	}
 	// Lesen allein bucht nichts
 	for _, path := range []string{"/werkzeuge/" + tA + "/stumpf", "/werkzeuge/" + tA + "/edit", "/werkzeuge/" + tA + "/delete", "/werkzeuge/" + tA + "/ausmustern", "/werkzeuge/schaerfen", "/werkzeuge/reihe", "/werkzeuge/arten"} {
 		wantCode(t, "POST "+path, e.do("POST", path, view, url.Values{"ids": {tA}, "name": {"x"}}), 403)

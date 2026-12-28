@@ -252,7 +252,7 @@ var apiWorkViewPerms = map[string][]string{
 // apiAttachmentKinds: die Arten mit Anhängen an einer eigenen Seite (dieselben wie beim Hochladen, apiAttachmentWrite).
 var apiAttachmentKinds = map[string]bool{"ticket": true, "fault": true, "task": true, "maintenance_task": true, "project": true, "kvp": true,
 	setupRef: true, "infrastructure": true, "inventory": true, "storage": true, "business_partner": true, "ms_document": true,
-	refPurchase: true, "maint_check_item": true, "help": true}
+	refPurchase: true, toolingRef: true, "maint_check_item": true, "help": true}
 
 // apiAttachmentView: darf die Person die Anhänge dieses Datensatzes sehen? Nur Arten, die eine
 // Seite mit Anhängen haben (dieselben wie beim Hochladen, apiAttachmentWrite); alles andere nicht.

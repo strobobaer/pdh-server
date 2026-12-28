@@ -49,7 +49,7 @@
     <td>{{.Start}}{{with .By}}<br><small class="rec-sub">{{.}}</small>{{end}}</td>
     <td>{{if .Open}}<span class="badge b-blue">{{t "im Einsatz"}}</span>{{else}}{{.End}}{{with .EndBy}}<br><small class="rec-sub">{{.}}</small>{{end}}{{end}}</td>
     <td class="lb-num">{{.Days}}</td>
-    <td class="lb-wrap">{{range .Values}}<div>{{.Text}}{{if .Check}} <span class="badge b-amber" title="{{t "Der Zählerstand dahinter wurde gelöscht oder für ungültig erklärt."}}">{{t "Stand prüfen"}}</span>{{end}}{{with .Note}} <small class="rec-sub">{{.}}</small>{{end}}</div>{{else}}{{if not $n}}–{{end}}{{end}}{{if $n}}<a href="{{$n}}?tab=uses&amp;einsatz={{.ID}}#werte">{{if .Open}}{{t "Zwischenstand"}}{{else if .Values}}{{t "ändern"}}{{else}}{{t "nachtragen"}}{{end}}</a>{{end}}</td>
+    <td class="lb-wrap">{{range .Values}}<div>{{.Text}}{{if .Check}} <span class="badge b-amber" title="{{t "Der Zählerstand dahinter wurde gelöscht oder für ungültig erklärt."}}">{{t "Stand prüfen"}}</span>{{end}}{{with .Note}} <small class="rec-sub">{{.}}</small>{{end}}</div>{{else}}{{if not $n}}–{{end}}{{end}}{{if $n}}<a class="btn btn-small" href="{{$n}}?tab=uses&amp;einsatz={{.ID}}#werte">{{if .Open}}{{t "Zwischenstand"}}{{else if .Values}}{{t "ändern"}}{{else}}{{t "nachtragen"}}{{end}}</a>{{end}}</td>
     <td class="lb-wrap">{{if .Open}}–{{else if .Unplanned}}<span class="badge b-red">{{t "außerplanmäßig"}}</span> {{.Reason}}{{if .FaultID}}<br><a href="/faults/{{.FaultID}}">{{.Fault}}</a>{{end}}{{else}}{{t "planmäßig"}}{{end}}</td>
     <td class="lb-wrap">{{or .Note "–"}}</td>
   </tr>{{end}}</tbody></table></div>
