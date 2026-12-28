@@ -5,6 +5,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
@@ -175,4 +176,53 @@ func TestESPPDHTemplateDepartments(t *testing.T) {
 		t.Errorf("verantwortliche Person bekommt keine Meldung: %v", to)
 	}
 	e.exec(`UPDATE infrastructure SET responsible_to = NULL WHERE id = $1::uuid`, infra["B"])
+}
+
+// Das Widget zeigt nie mehr als die Seiten: außerhalb der Abteilung der Rolle fehlt das Gerät in der Liste und
+// seine Seite ist gesperrt, auch wenn das Einzelrecht überall gilt; ohne Recht auf Anlagen gibt es keinen Reiter.
+func TestESPPDHWidgetNotMoreThanPages(t *testing.T) {
+	e := newEQEnv(t)
+	esppdhTestEnv(t, false)
+	ctx := context.Background()
+	e.h.jwtSecret = "t"
+	e.h.users = users.NewService(users.NewRepository(e.pool), "test-secret", 1)
+	e.h.mqttBrokers, e.h.mqttImport = mqttbroker.NewManager(), mqttimport.NewManager()
+	t.Cleanup(func() { e.h.mqttBrokers.StopAll() })
+	infraB, _ := e.asset("ESP-RolleB ", "plant", "", e.dB)
+	esp := &esppdhEnvT{h: e.h, pool: e.pool, sfx: strings.ToLower(e.sfx), infra: infraB}
+	esp.conn = esp.addConn(t, "esp-rolle-"+e.sfx, esppdhBrokerCfg(esppdhFreePort(t), mqttHostKey, "mqtt.pdh-test.invalid"))
+	esp.wlan = esp.addWLAN(t, "pdh-rolle-"+e.sfx, "WLAN-Geheim-1234", "")
+	val := e.newFrameUser("esproll", permESPValues, "infrastructure.view")
+	view := e.newFrameUser("esprollv", permESPView, "infrastructure.view")
+	bare := e.newFrameUser("esprollo", permESPValues)
+	e.warm()
+	dev, tpl := esp.tplDevice(t, "maschine", "rb"+esp.sfx)
+	id, _, err := e.h.esppdhCreateTpl(ctx, dev, tpl, esppdhGrants{InfraID: infraB}, "mqtt-kennwort-test-1234", "ap-kennwort-test-1234", e.by, uuid.NewString())
+	e.must(err)
+	count := func(uid string) int {
+		cu, _ := e.ctxOf(uid)
+		v, err := loadListESPPDH(e.h, cu, uid, WidgetInstance{}, nil)
+		e.must(err)
+		return len(v.([]listItem))
+	}
+	page := func(uid string) int {
+		w := httptest.NewRecorder()
+		e.h.DepartmentScopeMiddleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })).
+			ServeHTTP(w, e.req("GET", "/import/esppdh/"+id, uid, nil))
+		return w.Code
+	}
+	if count(val) != 1 || count(view) != 1 || page(val) != http.StatusOK {
+		t.Fatalf("Rolle ohne Abteilung: Werte %d, Ansehen %d, Seite %d", count(val), count(view), page(val))
+	}
+	if n := count(bare); n != 0 {
+		t.Errorf("ohne Recht auf Anlagen gibt es keine Seite, das Widget zeigt %d", n)
+	}
+	e.exec(`INSERT INTO roles (key, label, level, department_id) VALUES ($1, 'EW', 10, $2::uuid)`, e.role, e.dA)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM roles WHERE key = $1`, e.role) })
+	if page(val) != http.StatusForbidden {
+		t.Fatalf("Seite außerhalb der Abteilung der Rolle: %d", page(val))
+	}
+	if count(val) != 0 || count(view) != 0 {
+		t.Errorf("Widget zeigt gesperrtes Gerät: Werte %d, Ansehen %d", count(val), count(view))
+	}
 }

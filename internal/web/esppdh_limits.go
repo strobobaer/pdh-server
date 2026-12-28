@@ -560,8 +560,9 @@ func (h *Handler) esppdhLimitRecipients(ctx context.Context, d esppdhDevice) []s
 
 const permESPWidget = permESPView + "|" + permESPEdit + "|" + permESPValues
 
-// loadListESPPDH: Widget „Messgeräte“ – auffällige zuerst. Den Wert sieht nur, wer die Werte an der Anlage sehen
-// darf; wer nur Geräte bearbeitet, sieht den Zustand.
+// loadListESPPDH: Widget „Messgeräte“ – auffällige zuerst, nie mehr als die Seiten: nur Geräte, die auch die Liste
+// zeigte (Abteilung der Rolle, Bau-Sperre), und ohne Recht auf die Geräteseite nur mit dem Reiter der Anlage. Den
+// Wert sieht nur, wer die Werte an der Anlage sehen darf; wer nur Geräte bearbeitet, sieht den Zustand.
 func loadListESPPDH(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
 	r, err := h.areaRequest(ctx, uid, permESPWidget)
 	if r == nil || err != nil {
@@ -573,9 +574,12 @@ func loadListESPPDH(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 	}
 	type sight struct{ view, page, values bool }
 	seen := map[string]sight{}
-	allowed := h.scopeAllowedIDs(r, esppdhRef)
+	allowed, tab := h.scopeAllowedIDs(r, esppdhRef), h.canViewInfra(r)
 	var visible []esppdhDevice
 	for _, d := range devs {
+		if !allowed.OK(d.ID) {
+			continue
+		}
 		s, known := seen[d.InfraID]
 		if !known {
 			s.view = h.esppdhCanInfra(r, permESPView, d.InfraID)
@@ -583,7 +587,7 @@ func loadListESPPDH(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 			s.values = s.view || h.esppdhCanInfra(r, permESPValues, d.InfraID)
 			seen[d.InfraID] = s
 		}
-		if s.values || (s.page && allowed.OK(d.ID)) {
+		if s.page || (s.values && tab) {
 			visible = append(visible, d)
 		}
 	}
@@ -620,9 +624,9 @@ func loadListESPPDH(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 			value = ""
 		}
 		it.Sub = joinSub(value, paths[d.InfraID])
-		if s.page && allowed.OK(d.ID) {
+		if s.page {
 			it.URL = "/import/esppdh/" + d.ID
-		} else if h.canViewInfra(r) {
+		} else {
 			it.URL = "/infrastructure/" + d.InfraID + "?tab=esppdh"
 		}
 		ranked[rank] = append(ranked[rank], it)
