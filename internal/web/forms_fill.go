@@ -20,6 +20,13 @@ func (h *Handler) fillEnabled(ctx context.Context) bool {
 	return h.appSetting(ctx, settingFillEnabled, "1") != "0"
 }
 
+// formFillable: darf die Person diese Vorlage ausfüllen? Die eine Bedingung für die Seite, die App, das Terminal, die Regelauswahl und
+// jeden direkten Aufruf. Eine unverändert mitgelieferte Vorlage ist nur eine Ausgangsfassung für den Designer; sobald jemand sie
+// bearbeitet und freigibt, wird sie angeboten.
+func (h *Handler) formFillable(r *http.Request, doc *document.Document) bool {
+	return document.IsFill(document.Kind(doc.Kind)) && !doc.AsShipped && h.formsHas(r, permFormsView, doc)
+}
+
 type fillRow struct {
 	ID, Number, Name, Scope, Dept, StateLabel, StateClass, Refs string
 	Rev, Inputs, Required                                       int
@@ -54,7 +61,7 @@ func (h *Handler) FormFillList(w http.ResponseWriter, r *http.Request) {
 	}
 	d.More = len(list) == 500
 	for _, doc := range list {
-		if !h.formsHas(r, permFormsView, doc) || (d.Q != "" && !strings.Contains(strings.ToLower(doc.Name+" "+doc.Number), d.Q)) {
+		if !h.formFillable(r, doc) || (d.Q != "" && !strings.Contains(strings.ToLower(doc.Name+" "+doc.Number), d.Q)) {
 			continue
 		}
 		row := fillRow{ID: doc.ID, Number: doc.Number, Name: doc.Name, Scope: tr(d.Lang, docScopeLabel(doc.Scope)), Rev: doc.CurrentRev}

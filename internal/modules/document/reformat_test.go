@@ -169,3 +169,36 @@ func TestLockedOverflow(t *testing.T) {
 		t.Error("gesperrte Seitengestaltung: Kopf und Fuß zählen mit")
 	}
 }
+
+// Gesperrtes muss auch in der Höhe passen: quer ist eine Seite niedriger. Text und Tabellen laufen auf die nächste Seite weiter.
+func TestLockedOverflowHeight(t *testing.T) {
+	d := repeatDef(protocol.Element{Type: protocol.ElBox, W: 100, H: 220, Lock: true})
+	d.Format = A4Portrait
+	if LockedOverflow(d, false) {
+		t.Error("220 mm passen hoch")
+	}
+	if d.Format = FormatA4Landscape; !LockedOverflow(d, false) {
+		t.Error("220 mm passen quer nicht")
+	}
+	if d.Pages[0].Body[0].Type = protocol.ElTable; LockedOverflow(d, false) {
+		t.Error("eine Tabelle bricht um")
+	}
+	d.Pages[0].Body = nil
+	d.Masters[0].HeaderH, d.Masters[0].FooterH = 120, 80
+	if LockedOverflow(d, false) || !LockedOverflow(d, true) {
+		t.Error("gesperrter Kopf und Fuß: 200 mm passen quer nicht")
+	}
+}
+
+func TestOutsidePage(t *testing.T) {
+	d := repeatDef(protocol.Element{Type: protocol.ElText, W: 250, H: 5})
+	if d.Format = FormatA4Landscape; OutsidePage(d) {
+		t.Error("250 mm passen quer")
+	}
+	if d.Format = A4Portrait; !OutsidePage(d) {
+		t.Error("250 mm passen hoch nicht")
+	}
+	if OutsidePage(Reformat(Reformat(d, FormatA4Landscape), A4Portrait)) {
+		t.Error("umgerechnet liegt nichts außerhalb")
+	}
+}

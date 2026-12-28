@@ -278,6 +278,35 @@ test('Format umstellen in einer Ableitung: Gesperrtes bleibt wörtlich, und pass
   assert.equal(F.reformatState(wide, 297, 210, {}, true), null, 'gesperrter Kopf passt nicht');
 });
 
+test('Format umstellen in einer Ableitung: Gesperrtes muss auch in der Höhe passen', () => {
+  const st = (type) => ({ masters: [{ key: 'standard', margin: 15, headerH: 10, footerH: 5, header: [], footer: [] }], pages: [[{ id: 'a', type, x: 0, y: 0, w: 100, h: 180 }]], pm: ['standard'] });
+  assert.equal(F.reformatState(st('box'), 210, 297, { a: true }, false, 210), null);
+  assert.ok(F.reformatState(st('box'), 210, 297, {}, false, 210), 'frei: lässt sich nachrücken');
+  assert.ok(F.reformatState(st('table'), 210, 297, { a: true }, false, 210), 'eine Tabelle bricht um');
+  assert.ok(F.reformatState(st('box'), 297, 210, { a: true }, false, 297), 'hoch ist Platz');
+  const kopf = st('table'); kopf.masters[0].headerH = 120; kopf.masters[0].footerH = 80;
+  assert.equal(F.reformatState(kopf, 210, 297, {}, true, 210), null, 'gesperrter Kopf und Fuß');
+  assert.ok(F.reformatState(kopf, 210, 297, {}, false, 210));
+});
+
+test('Format hin und zurück: Unverändertes hat wieder genau seine alten Maße', () => {
+  const st = { masters: [{ key: 'standard', margin: 15, header: [{ id: 'h', type: 'text', x: 7.77, y: 0, w: 33.33, h: 5 }], footer: [] }],
+    pages: [[{ id: 'a', type: 'text', x: 10.01, y: 0, w: 55.55, h: 5 }, { id: 'b', type: 'text', x: 20.02, y: 9, w: 44.44, h: 5 },
+      { id: 't', type: 'table', x: 0, y: 20, w: 179.99, h: 20, columns: [{ key: 'k', w: 33.33 }, { key: 'l', w: 0 }] }]], pm: ['standard'] };
+  const quer = F.reformatState(st, 210, 297, {}, false, 210);
+  const memo = F.formatMemo('a4p', st, quer);
+  const now = JSON.parse(JSON.stringify(quer));
+  now.pages[0][0].text = 'neu'; // Inhalt geändert, Lage nicht
+  now.pages[0][1].x += 5;
+  const plain = F.reformatState({ ...now, pm: ['standard'] }, 297, 210, {}, false, 297);
+  assert.notEqual(plain.pages[0][0].x, 10.01, 'ohne Merker bleibt ein Rest');
+  const back = F.formatBack(memo, now, plain);
+  assert.deepEqual(back.pages[0][0], { ...st.pages[0][0], text: 'neu' });
+  assert.deepEqual(back.pages[0][2], st.pages[0][2]);
+  assert.deepEqual(back.masters[0].header, st.masters[0].header);
+  assert.equal(back.pages[0][1].x, plain.pages[0][1].x, 'Verschobenes bleibt umgerechnet');
+});
+
 test('Format umstellen: ein gesperrter Wiederholbereich hält auch seine freien Objekte', () => {
   const list = [{ id: 'r', type: 'repeat', x: 0, y: 0, w: 80, h: 20, cols: 2, gap: 5 }, { id: 'k', type: 'text', x: 1, y: 1, w: 78, h: 5 }, { id: 'n', type: 'text', x: 0, y: 30, w: 180, h: 5 }];
   const out = F.reformatList(list, 180, 267, { r: true });

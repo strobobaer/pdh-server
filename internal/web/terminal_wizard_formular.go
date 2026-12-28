@@ -152,7 +152,7 @@ func (h *Handler) formTermListFor(r *http.Request, uid string) (formTermList, er
 		return out, err
 	}
 	for _, doc := range list {
-		if doc.CurrentRev <= 0 || !h.formsHas(pr, permFormsView, doc) {
+		if doc.CurrentRev <= 0 || !h.formFillable(pr, doc) {
 			continue
 		}
 		rev, err := h.docStore().Revision(ctx, h.db, doc.ID, doc.CurrentRev)

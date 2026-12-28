@@ -13,7 +13,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// ShippedNote: Änderungsvermerk der mitgelieferten Vorlagen.
+// ShippedNote: Änderungsvermerk der mitgelieferten Vorlagen. Daran, an Revision 1 und am fehlenden Freigeber erkennt der Speicher
+// die unveränderte Fassung (Document.AsShipped).
 const ShippedNote = "Mitgelieferte Vorlage"
 
 // Shipped: eine mitgelieferte Vorlage. Sie ist freigegeben, aber nicht Standard.

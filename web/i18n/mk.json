@@ -8071,5 +8071,6 @@
   "A4 hoch": "A4 вертикално",
   "Das Seitenformat ist von der Firmenvorlage gesperrt.": "Форматот на страницата е заклучен од шаблонот на фирмата.",
   "Beim Umstellen passen sich Lage und Breite der Objekte an; Höhen bleiben, und kein Objekt geht verloren.": "При промена на форматот се прилагодуваат положбата и ширината на објектите; висините остануваат и ниту еден објект не се губи.",
-  "Von der Firmenvorlage gesperrte Objekte passen nicht auf dieses Format. Das Format bleibt.": "Објектите заклучени од шаблонот на фирмата не се вклопуваат во овој формат. Форматот останува."
+  "Von der Firmenvorlage gesperrte Objekte passen nicht auf dieses Format. Das Format bleibt.": "Објектите заклучени од шаблонот на фирмата не се вклопуваат во овој формат. Форматот останува.",
+  "Im neuen Format liegen Objekte außerhalb der Seite. Rücke sie auf die Seite und speichere noch einmal.": "Во новиот формат има објекти надвор од страницата. Поместете ги на страницата и зачувајте повторно."
 }

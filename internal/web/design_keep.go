@@ -228,6 +228,9 @@ func designApplyRules(doc *document.Document, old document.Definition, def *docu
 // msgFormatLocked: das Umstellen lässt gesperrte Objekte, wie sie sind; passen sie nicht, bleibt das Format.
 const msgFormatLocked = "Von der Firmenvorlage gesperrte Objekte passen nicht auf dieses Format. Das Format bleibt."
 
+// msgFormatOutside: im neuen Format läge etwas rechts neben der Seite.
+const msgFormatOutside = "Im neuen Format liegen Objekte außerhalb der Seite. Rücke sie auf die Seite und speichere noch einmal."
+
 // designSetFormat: das gewählte Seitenformat übernehmen. Lage und Breite hat die Zeichenfläche schon umgerechnet
 // (pdh-designer-form.js, reformatState). Ob das Format gesperrt ist, prüft wie bei allem anderen der Speicher (CheckLocked).
 func designSetFormat(kind document.Kind, derived bool, def *document.Definition, key string) error {
@@ -241,6 +244,9 @@ func designSetFormat(kind document.Kind, derived bool, def *document.Definition,
 	def.Format = f
 	if derived && document.LockedOverflow(*def, slices.Contains(def.Locked, document.LockMasters)) {
 		return errors.New(msgFormatLocked)
+	}
+	if document.OutsidePage(*def) { // eine Anfrage, die nur das Format nennt und ihre Objekte nicht umgerechnet hat
+		return errors.New(msgFormatOutside)
 	}
 	return nil
 }

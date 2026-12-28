@@ -13,5 +13,11 @@
    "out": [{"type": "repeat", "source": "checklist", "x": 0, "y": 0, "w": 88.31, "h": 20, "cols": 2, "gap": 3.37}, {"type": "text", "x": 0.67, "y": 1, "w": 86.97, "h": 5}]},
   {"name": "über den Rand hinaus und senkrechte Linie", "from": 267, "to": 180,
    "in": [{"type": "text", "x": 200, "y": 0, "w": 100, "h": 5}, {"type": "line", "x": 89, "y": 0, "w": 0, "h": 40}],
-   "out": [{"type": "text", "x": 134.83, "y": 0, "w": 45.17, "h": 5}, {"type": "line", "x": 60, "y": 0, "w": 0, "h": 40}]}
+   "out": [{"type": "text", "x": 134.83, "y": 0, "w": 45.17, "h": 5}, {"type": "line", "x": 60, "y": 0, "w": 0, "h": 40}]},
+  {"name": "ganz oder fast ganz neben der Seite: nach innen, nie ohne Breite", "from": 267, "to": 180,
+   "in": [{"type": "text", "x": 268, "y": 0, "w": 20, "h": 5}, {"type": "box", "x": 266.9, "y": 6, "w": 30, "h": 5}, {"type": "box", "x": 5, "y": 12, "w": 0.01, "h": 5}, {"type": "box", "x": 400, "y": 18, "w": 300, "h": 5}, {"type": "line", "x": 300, "y": 24, "w": 0, "h": 5}],
+   "out": [{"type": "text", "x": 166.52, "y": 0, "w": 13.48, "h": 5}, {"type": "box", "x": 159.78, "y": 6, "w": 20.22, "h": 5}, {"type": "box", "x": 3.37, "y": 12, "w": 0.01, "h": 5}, {"type": "box", "x": 0, "y": 18, "w": 180, "h": 5}, {"type": "line", "x": 180, "y": 24, "w": 0, "h": 5}]},
+  {"name": "Spalten breiter als die Seite behalten ihr Verhältnis", "from": 180, "to": 90,
+   "in": [{"type": "table", "source": "times", "x": 0, "y": 0, "w": 180, "h": 30, "columns": [{"key": "a", "w": 180}, {"key": "b", "w": 40}]}],
+   "out": [{"type": "table", "source": "times", "x": 0, "y": 0, "w": 90, "h": 30, "columns": [{"key": "a", "w": 90}, {"key": "b", "w": 20}]}]}
 ]

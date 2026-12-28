@@ -8071,5 +8071,6 @@
   "A4 hoch": "A4 portrait",
   "Das Seitenformat ist von der Firmenvorlage gesperrt.": "The page format is locked by the company template.",
   "Beim Umstellen passen sich Lage und Breite der Objekte an; Höhen bleiben, und kein Objekt geht verloren.": "Changing the format adjusts the position and width of the objects; heights stay, and no object is lost.",
-  "Von der Firmenvorlage gesperrte Objekte passen nicht auf dieses Format. Das Format bleibt.": "Objects locked by the company template do not fit this format. The format stays."
+  "Von der Firmenvorlage gesperrte Objekte passen nicht auf dieses Format. Das Format bleibt.": "Objects locked by the company template do not fit this format. The format stays.",
+  "Im neuen Format liegen Objekte außerhalb der Seite. Rücke sie auf die Seite und speichere noch einmal.": "In the new format some objects are outside the page. Move them onto the page and save again."
 }

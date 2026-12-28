@@ -37,11 +37,25 @@ func FormatByKey(k Kind, key string) (Format, bool) {
 // mmDown: auf Hundertstel nach unten. So bleiben aneinanderliegende Objekte aneinander und nichts wächst über den Rand.
 func mmDown(v float64) float64 { return math.Floor(v*100+1e-4) / 100 }
 
-// span: linker Rand und Breite eines Abschnitts nach dem Umrechnen.
+func mmRound(v float64) float64 { return math.Round(v*100) / 100 }
+
+// span: linker Rand und Breite eines Abschnitts nach dem Umrechnen. Was ganz oder fast ganz rechts neben der Seite läge, rückt nach
+// innen; was eine Breite hatte, behält eine.
 func span(x, w, f, limit float64) (float64, float64) {
 	left := min(mmDown(x*f), limit)
 	right := min(mmDown((x+w)*f), limit)
-	return left, math.Round((right-left)*100) / 100
+	width := mmRound(right - left)
+	if w <= 0 {
+		return left, width
+	}
+	if full := max(mmDown(w*f), 0.01); (x+w)*f > limit+0.01 && width < min(full, 1) {
+		width = min(full, limit)
+		left = mmRound(limit - width)
+	} else if width <= 0 {
+		width = 0.01
+		left = min(left, mmRound(limit-width))
+	}
+	return left, width
 }
 
 // reformatList rechnet die Objekte eines Bereichs von der Breite from auf die Breite to um.
@@ -56,7 +70,7 @@ func reformatList(els []protocol.Element, from, to float64) []protocol.Element {
 		if len(e.Columns) > 0 {
 			cols, at := slices.Clone(e.Columns), 0.0
 			for j, c := range cols {
-				_, cols[j].W = span(at, c.W, f, to)
+				_, cols[j].W = span(at, c.W, f, math.Inf(1)) // breiter als die Seite bleibt breiter: keine Spalte verschwindet
 				at += c.W
 			}
 			out[i].Columns = cols
@@ -80,7 +94,7 @@ func reformatList(els []protocol.Element, from, to float64) []protocol.Element {
 			for j := range els {
 				if owner[j] == i && out[j].X+out[j].W > r.X+w {
 					out[j].X = min(out[j].X, r.X+w)
-					out[j].W = math.Round((r.X+w-out[j].X)*100) / 100
+					out[j].W = mmRound(r.X + w - out[j].X)
 				}
 			}
 		}
@@ -88,7 +102,8 @@ func reformatList(els []protocol.Element, from, to float64) []protocol.Element {
 	return out
 }
 
-// Reformat stellt eine Definition auf ein anderes Format um. Die übergebene Definition bleibt unverändert.
+// Reformat stellt eine Definition auf ein anderes Format um. Die übergebene Definition bleibt unverändert. Sperren gelten für die
+// Ableitungen, nicht für die Vorlage selbst: Auch gesperrte Objekte werden umgerechnet, wie auf der Zeichenfläche.
 func Reformat(d Definition, to Format) Definition {
 	from := d.width()
 	margin := map[string]float64{}
@@ -107,28 +122,66 @@ func Reformat(d Definition, to Format) Definition {
 	return d
 }
 
-// LockedOverflow: ragt ein gesperrtes Objekt über die Breite des Formats hinaus? Gesperrte Objekte (und bei gesperrten
-// Seitengestaltungen Kopf und Fuß) werden beim Umstellen nicht umgerechnet; passen sie nicht, bleibt das Format.
+// overRight: ragt das Objekt (ein Wiederholbereich mit allen Spalten) rechts über die nutzbare Breite hinaus?
+func overRight(e protocol.Element, width float64) bool {
+	n := float64(max(e.Cols, 1))
+	return e.X+n*e.W+(n-1)*e.Gap > width+0.01
+}
+
+// flows: läuft das Objekt beim Drucken auf der nächsten Seite weiter? Alles andere muss auf eine Seite passen.
+func flows(t string) bool {
+	return t == protocol.ElText || t == protocol.ElTable || t == protocol.ElRepeat
+}
+
+// pageRest: was von der Seitenhöhe neben Kopf und Fuß nicht für den Inhalt bleibt (protocol, renderer.geometry).
+const pageRest = 21.0
+
+// LockedOverflow: passt etwas Gesperrtes nicht auf das Format? Gesperrte Objekte des Inhalts und, bei gesperrten Seitengestaltungen,
+// Kopf und Fuß werden beim Umstellen einer Ableitung nicht umgerechnet; passen sie nicht, bleibt das Format. Einzelne Objekte in
+// Kopf und Fuß lassen sich nicht sperren, nur beide als Ganzes. Die Zeichenfläche prüft gleich (reformatState).
 func LockedOverflow(d Definition, masters bool) bool {
-	over := func(els []protocol.Element, all bool, margin float64) bool {
-		for _, e := range els {
-			n := float64(max(e.Cols, 1))
-			if (all || e.Lock) && e.X+n*e.W+(n-1)*e.Gap > d.width()-2*margin+0.01 {
+	byKey := map[string]Master{}
+	for _, m := range d.Masters {
+		byKey[m.Key] = m
+		if !masters {
+			continue
+		}
+		if m.HeaderH+m.FooterH > d.Format.H-20 { // wie Validate
+			return true
+		}
+		for _, e := range slices.Concat(m.Header, m.Footer) {
+			if overRight(e, d.width()-2*m.Margin) {
 				return true
 			}
 		}
-		return false
 	}
+	for _, p := range d.Pages {
+		m := byKey[p.Master]
+		for _, e := range p.Body {
+			if e.Lock && (overRight(e, d.width()-2*m.Margin) || !flows(e.Type) && e.H > d.Format.H-pageRest-m.HeaderH-m.FooterH+0.01) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// OutsidePage: ragt irgendein Objekt rechts über die Seite hinaus?
+func OutsidePage(d Definition) bool {
 	margin := map[string]float64{}
 	for _, m := range d.Masters {
 		margin[m.Key] = m.Margin
-		if masters && (over(m.Header, true, m.Margin) || over(m.Footer, true, m.Margin)) {
-			return true
+		for _, e := range slices.Concat(m.Header, m.Footer) {
+			if overRight(e, d.width()-2*m.Margin) {
+				return true
+			}
 		}
 	}
 	for _, p := range d.Pages {
-		if over(p.Body, false, margin[p.Master]) {
-			return true
+		for _, e := range p.Body {
+			if overRight(e, d.width()-2*margin[p.Master]) {
+				return true
+			}
 		}
 	}
 	return false

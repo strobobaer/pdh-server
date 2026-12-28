@@ -4,6 +4,8 @@
 package web
 
 import (
+	"net/http"
+	"net/url"
 	"testing"
 
 	"pdh/internal/modules/document"
@@ -119,5 +121,72 @@ func TestDesignFormatDerivedFree(t *testing.T) {
 	}
 	if f := e.stored(free.ID, 1).Def.Format; document.FormatKey(f) != "a4p" {
 		t.Errorf("Firmenvorlage verändert: %+v", f)
+	}
+}
+
+// Eine Anfrage, die nur das Format nennt und ihre Objekte nicht umrechnet, legt nichts neben die Seite.
+func TestDesignFormatNotConverted(t *testing.T) {
+	e := newD3Env(t)
+	doc := e.create("Quer", document.Reformat(d3BaseDef(), document.FormatA4Landscape), document.KindProtocolMaintenance)
+	before := d3Canon(t, e.stored(doc.ID, 1).Def)
+	body := d3Body(e.boot(e.admin, doc.ID))
+	body["format"] = "a4p"
+	if code, res := e.save(e.admin, doc.ID, body); code != 422 || res["error"] != msgFormatOutside {
+		t.Fatalf("gespeichert: %d %v", code, res)
+	}
+	if d3Canon(t, e.stored(doc.ID, 1).Def) != before {
+		t.Error("die abgelehnte Anfrage hat etwas geändert")
+	}
+}
+
+// Nach dem Umstellen der Firmenvorlage öffnet der Designer eine Ableitung mit umgerechneten eigenen Objekten; Speichern rechnet
+// nicht noch einmal um, und die Freigabe hebt „bitte prüfen“ auf.
+func TestDesignFormatBaseChangedRepair(t *testing.T) {
+	e := newD3Env(t)
+	def := d3BaseDef()
+	def.Locked = nil
+	base := e.create("Format der Basis", def, document.KindProtocolMaintenance)
+	e.release(base.ID, 1)
+	dv := e.derive(base.ID)
+	own := func(b map[string]any) map[string]any {
+		t.Helper()
+		for _, o := range d3Obj(d3Els(b, "pages")[0])["body"].([]any) {
+			if d3Obj(o)["text"] == "Eigenes Objekt" {
+				return d3Obj(o)
+			}
+		}
+		t.Fatal("eigenes Objekt fehlt")
+		return nil
+	}
+	b := d3Body(e.boot(e.editor, dv.ID))
+	pg := d3Obj(d3Els(b, "pages")[0])
+	pg["body"] = append(pg["body"].([]any), map[string]any{"id": "neu1", "type": "text", "text": "Eigenes Objekt", "x": 90, "y": 150, "w": 90, "h": 5})
+	if code, res := e.save(e.editor, dv.ID, b); code != 200 {
+		t.Fatalf("eigenes Objekt: %d %v", code, res)
+	}
+	e.release(dv.ID, 1)
+	e.newBaseRev(base.ID, 2, func(d *document.Definition) { *d = document.Reformat(*d, document.FormatA4Landscape) })
+	state := func() *document.Document {
+		d, err := e.h.docStore().Get(e.ctx, e.pool, dv.ID)
+		e.must(err)
+		return d
+	}
+	if !state().BaseReview {
+		t.Fatal("Ableitung nicht zum Prüfen markiert")
+	}
+	e.do(e.editor, http.MethodPost, "/design/d/"+dv.ID+"/draft", url.Values{})
+	for i := 1; i <= 2; i++ {
+		boot := e.boot(e.editor, dv.ID)
+		body := d3Body(boot)
+		if o := own(body); boot["formatKey"] != "a4l" || o["x"] != 133.5 || o["w"] != 133.5 {
+			t.Fatalf("%d. Öffnen: Format %v, %v", i, boot["formatKey"], o)
+		}
+		if code, res := e.save(e.editor, dv.ID, body); code != 200 {
+			t.Fatalf("%d. Speichern: %d %v", i, code, res)
+		}
+	}
+	e.release(dv.ID, 2)
+	if state().BaseReview {
+		t.Error("nach der Freigabe weiter „bitte prüfen“")
 	}
 }

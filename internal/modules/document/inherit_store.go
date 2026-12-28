@@ -431,7 +431,7 @@ func (s Store) Derived(ctx context.Context, q Q, baseID string) ([]*Document, er
 	for rows.Next() {
 		d := &Document{}
 		if err := rows.Scan(&d.ID, &d.Kind, &d.Name, &d.Number, &d.Scope, &d.DepartmentID, &d.OwnerID, &d.DepartmentName,
-			&d.IsDefault, &d.Binding, &d.BaseID, &d.BaseNumber, &d.AllowOverride, &d.BaseReview, &d.BaseReviewNote, &d.CurrentRev, &d.OpenRev, &d.OpenState, &d.CreatedAt, &d.UpdatedAt); err != nil {
+			&d.IsDefault, &d.Binding, &d.BaseID, &d.BaseNumber, &d.AllowOverride, &d.BaseReview, &d.BaseReviewNote, &d.CurrentRev, &d.OpenRev, &d.OpenState, &d.AsShipped, &d.CreatedAt, &d.UpdatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, d)

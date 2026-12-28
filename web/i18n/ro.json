@@ -8071,5 +8071,6 @@
   "A4 hoch": "A4 portret",
   "Das Seitenformat ist von der Firmenvorlage gesperrt.": "Formatul paginii este blocat de șablonul firmei.",
   "Beim Umstellen passen sich Lage und Breite der Objekte an; Höhen bleiben, und kein Objekt geht verloren.": "La schimbarea formatului se adaptează poziția și lățimea obiectelor; înălțimile rămân și niciun obiect nu se pierde.",
-  "Von der Firmenvorlage gesperrte Objekte passen nicht auf dieses Format. Das Format bleibt.": "Obiectele blocate de șablonul firmei nu încap pe acest format. Formatul rămâne."
+  "Von der Firmenvorlage gesperrte Objekte passen nicht auf dieses Format. Das Format bleibt.": "Obiectele blocate de șablonul firmei nu încap pe acest format. Formatul rămâne.",
+  "Im neuen Format liegen Objekte außerhalb der Seite. Rücke sie auf die Seite und speichere noch einmal.": "În noul format există obiecte în afara paginii. Mutați-le pe pagină și salvați din nou."
 }

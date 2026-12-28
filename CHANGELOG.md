@@ -23,6 +23,8 @@ im Kapitel „Versionen & Updates“ an.
 
 - Kopf und Fuß der Firma richten sich im Designer und im Druck nach dem Format der Vorlage.
 - In der Etikettenansicht ist das Feld „Vorlage“ immer da, weil es nun mitgelieferte Vorlagen zur Auswahl gibt.
+- Die mitgelieferten Ausfüllformulare sind Muster: Zum Ausfüllen erscheinen sie erst, wenn du sie bearbeitet und freigegeben hast.
+- Stellt die Firma eine Vorlage auf Hoch- oder Querformat um, stehen Ableitungen mit eigenen Objekten auf „bitte prüfen“; bis dahin gilt die Firmenvorlage.
 
 ## [0.82.466] – 2026-12-28
 

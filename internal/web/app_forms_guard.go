@@ -18,7 +18,7 @@ import (
 // appFormDocAllowed: darf die Person diese Vorlage in der App verwenden? „Formulare in der App ausfüllen“ und das
 // Ansichtsrecht müssen für dieselbe Abteilung gelten.
 func (h *Handler) appFormDocAllowed(r *http.Request, d *document.Document) bool {
-	if !h.formsHas(r, permFormsView, d) {
+	if !h.formFillable(r, d) {
 		return false
 	}
 	if d.Scope == document.ScopePersonal { // gehört der Person, ohne Abteilung

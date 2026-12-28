@@ -8071,5 +8071,6 @@
   "A4 hoch": "A4 dikey",
   "Das Seitenformat ist von der Firmenvorlage gesperrt.": "Sayfa biçimi firma şablonu tarafından kilitlenmiştir.",
   "Beim Umstellen passen sich Lage und Breite der Objekte an; Höhen bleiben, und kein Objekt geht verloren.": "Biçim değiştirilince nesnelerin konumu ve genişliği uyarlanır; yükseklikler kalır ve hiçbir nesne kaybolmaz.",
-  "Von der Firmenvorlage gesperrte Objekte passen nicht auf dieses Format. Das Format bleibt.": "Firma şablonunun kilitlediği nesneler bu biçime sığmıyor. Biçim değişmez."
+  "Von der Firmenvorlage gesperrte Objekte passen nicht auf dieses Format. Das Format bleibt.": "Firma şablonunun kilitlediği nesneler bu biçime sığmıyor. Biçim değişmez.",
+  "Im neuen Format liegen Objekte außerhalb der Seite. Rücke sie auf die Seite und speichere noch einmal.": "Yeni biçimde bazı nesneler sayfanın dışında kalıyor. Bunları sayfaya taşıyın ve yeniden kaydedin."
 }
