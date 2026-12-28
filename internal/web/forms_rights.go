@@ -195,8 +195,8 @@ func (h *Handler) docCan(r *http.Request, d *document.Document, action string) (
 
 // releaseDenied: Grund, warum die Person diese Revision nicht freigeben darf ("" = darf).
 // Vier-Augen-Prinzip bei Firmendokumenten und Archivarten: nicht, wer zuletzt bearbeitet oder
-// eingereicht hat. Gibt es außer der Person niemanden mit Freigaberecht, ist Selbstfreigabe erlaubt
-// (self = true; sie wird vermerkt und gemeldet).
+// eingereicht hat. Gibt es außer der Person niemanden mit Freigaberecht oder ist das Prinzip ausgeschaltet
+// (forms_four_eyes.go), ist Selbstfreigabe erlaubt (self = true; sie wird vermerkt und gemeldet).
 func (h *Handler) releaseDenied(r *http.Request, d *document.Document, rev *document.Revision) (reason string, self bool) {
 	if rev.State != document.StateReview {
 		return "Nur Revisionen in Prüfung können freigegeben werden.", false
@@ -205,19 +205,40 @@ func (h *Handler) releaseDenied(r *http.Request, d *document.Document, rev *docu
 		return why, false
 	}
 	uid := getUser(r).ID
+	own := rev.EditedBy == uid || rev.SubmittedBy == uid || rev.CreatedBy == uid || slices.Contains(rev.Editors, uid)
+	return h.ownReleaseDenied(r, d, own)
+}
+
+// draftReleaseDenied: Grund, warum die Person einen Entwurf nicht in einem Schritt einreichen und freigeben darf ("" = darf).
+// Wer einreicht, ist immer beteiligt; unter der Zeilensperre entscheidet releaseDenied noch einmal.
+func (h *Handler) draftReleaseDenied(r *http.Request, d *document.Document, rev *document.Revision) string {
+	if rev.State != document.StateDraft {
+		return "Die Revision ist kein Entwurf mehr. Bitte neu laden."
+	}
+	for _, act := range []string{dactSubmit, dactRelease} {
+		if ok, why := h.docCan(r, d, act); !ok {
+			return why
+		}
+	}
+	why, _ := h.ownReleaseDenied(r, d, true)
+	return why
+}
+
+// ownReleaseDenied: das Vier-Augen-Prinzip für dieses Dokument. own: die Person ist an der Revision beteiligt.
+func (h *Handler) ownReleaseDenied(r *http.Request, d *document.Document, own bool) (reason string, self bool) {
 	info, _ := document.Info(document.Kind(d.Kind))
 	fourEyes := (d.DepartmentID == "" && d.Scope != document.ScopePersonal) || info.ArchiveRequired
 	if d.Kind == string(document.KindSlide) {
 		fourEyes = false // Freigabe einer Folie = Anzeigeänderung; das Recht „Folien gestalten“ wird ohnehin ausdrücklich vergeben
 	}
-	if !fourEyes || (rev.EditedBy != uid && rev.SubmittedBy != uid && rev.CreatedBy != uid && !slices.Contains(rev.Editors, uid)) {
+	if !fourEyes || !own {
 		return "", false
 	}
-	if h.otherReleaser(r.Context(), d, uid) {
+	if h.formsFourEyes(r.Context()) && h.otherReleaser(r.Context(), d, getUser(r).ID) {
 		if d.Scope == document.ScopePersonal {
-			return "Du hast diese Revision bearbeitet oder eingereicht. Eine zweite Person (Formular-Administrator) muss sie freigeben.", false
+			return msgFourEyesOwn, false
 		}
-		return "Du hast diese Revision bearbeitet oder eingereicht. Eine zweite Person muss sie freigeben.", false
+		return msgFourEyes, false
 	}
 	return "", true
 }

@@ -75,6 +75,7 @@ type Revision struct {
 	SelfReleased                                         bool
 	SupersededByRev                                      int
 	Overlay                                              Overlay // nur bei einer Ableitung: ihre Abweichungen von der Basis
+	Stamp                                                string  // nur beim Öffnen im Designer gesetzt: Stand für SubmitRelease (DraftStamp)
 	BaseRev                                              int     // nur von EffectiveFor und beim Öffnen im Designer gesetzt: Revision der Firmenvorlage, aus der die wirksame Fassung kam
 }
 
