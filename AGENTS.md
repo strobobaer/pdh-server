@@ -511,7 +511,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 23. **Werkzeugarchiv/Sägenarchiv** (Wunsch 28.12., noch ohne Entwurf, **eigener Bereich**): Sägebänder, Sägeblätter, Forstnerbohrer, Fräser, Zerspaner je Hersteller; Einsatzort (Anlagenauswahl), Einsatzbeginn und -ende,
     Laufzeit, Schärfintervalle, letzter Wechsel mit Datum und Benutzer, außerplanmäßiger Wechsel mit Grund, Ausmusterung mit Grund, Datum, Benutzer;
     Schärfen intern (mit Zeit, zugewiesen wie Vorgänge) oder extern (Versanddatum, Grund beim externen Ausmustern); Assistent wie bei Vorgängen;
-    Auswertungen zu Laufzeit, Laufleistung, Schärfungen. Offen: einreihen oder gleich entwerfen.
+    Auswertungen zu Laufzeit, Laufleistung, Schärfungen. **Eingereiht** (Anwender 28.12.). Antworten: Laufleistung in allen Einheiten möglich (je Art wählbar), Wert von der Anlage oder von Hand;
+    Zerspaner in mehreren Ausführungen (Kopf, Messer, Satz) zur Auswahl; Einzelstücke mit Nummer **und** Kleinteile als Menge; an fällige Wechsel erinnern **und** auswerten.
 
 ### Wartet auf den Anwender
 
