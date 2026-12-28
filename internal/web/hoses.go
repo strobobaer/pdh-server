@@ -561,8 +561,8 @@ func (h *Handler) createHoseSuccessor(r *http.Request, oldID, token string, x ho
 	}
 	for _, o := range list {
 		if _, err := tx.Exec(ctx, `INSERT INTO infra_obligations (infrastructure_id, kind, title, basis, inspector, notes, interval_months,
-				next_due, remind_days, responsible_to, created_by, create_task, month_end)
-			SELECT $2::uuid, kind, title, basis, inspector, notes, interval_months, $3, remind_days, responsible_to, $4::uuid, create_task, month_end
+				next_due, remind_days, responsible_to, created_by, create_task, month_end, legal_duty_id)
+			SELECT $2::uuid, kind, title, basis, inspector, notes, interval_months, $3, remind_days, responsible_to, $4::uuid, create_task, month_end, legal_duty_id
 			FROM infra_obligations WHERE id = $1::uuid`,
 			o.ID, node.ID, maintenance.ObligationNextDue(x.base(), o.Months, o.MonthEnd), uid); err != nil {
 			return "", err

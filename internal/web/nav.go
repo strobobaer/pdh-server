@@ -169,7 +169,7 @@ var navDefs = []navDef{
 	{navItem{"ms-form", "/ms?type=form", "ti-file-text", "Formblätter & Vorlagen", "ms-form", false}, "ms", func(b *BaseData) bool { return b.CanMS }},
 
 	// Rechtsquellen (legal.go): Grundlagen mit Fundstelle und Link
-	{navItem{"legal", "/rechtsquellen", "ti-scale", "Rechtsquellen", "legal", false}, "ms", needs(permLegalView, permLegalEdit)},
+	{navItem{"legal", "/rechtsquellen", "ti-scale", "Rechtskataster", "legal", false}, "ms", needs(permLegalView, permLegalEdit)},
 
 	{navItem{"statistics", "/statistics", "ti-chart-histogram", "Statistik", "statistics", false}, "data", func(b *BaseData) bool { return b.CanStatistics }},
 	{navItem{"import", "/import", "ti-database-import", "Import", "import", false}, "data", func(b *BaseData) bool { return b.CanImport }},

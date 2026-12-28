@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -110,8 +111,11 @@ func i18nKeys(t *testing.T) map[string][]string {
 		lbl, _ := directLinkAccess(d.Access)
 		add(lbl, "directLinkDefs")
 	}
-	for _, c := range append(append([]legalChoice{}, legalMarks...), legalKinds...) { // Rechtsquellen (legal.go)
+	for _, c := range slices.Concat(legalMarks, legalKinds, legalApplies, legalDutyKinds, legalBindings) { // Rechtskataster (legal.go, legal_register.go, legal_duties.go)
 		add(c.Label, "legal")
+	}
+	for _, g := range legalGroups {
+		add(g.Label, "legal")
 	}
 	for _, m := range supportMessages { // Support (support.go): Meldungen, Stufen, Dokumente – mit t im Template
 		add(m, "support")

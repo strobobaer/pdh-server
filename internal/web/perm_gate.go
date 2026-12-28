@@ -534,7 +534,11 @@ var gateRules = []gateRule{
 	// Rechtsquellen haben keine Abteilung: das Recht muss überall gelten
 	gr(wPost, permLegalAdmin, gateEverywhere, false, `^/rechtsquellen`+gID+`/delete$`),
 	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen(?:/`+uuidRe+`)?/?$`),
-	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen`+gID+`/geprueft$`),
+	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen`+gID+`/(?:geprueft|gilt)$`),
+	gr(wPost, permLegalAdmin, gateEverywhere, false, `^/rechtsquellen/pflicht`+gID+`/delete$`),
+	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen/pflicht(?:`+gID+`(?:/bestaetigen)?)?/?$`),
+	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen/pflichtvorschlag/(?:uebernehmen|verwerfen)$`),
+	// /rechtsquellen/pflicht/{id}/anwenden hat keine Regel: das Recht an jeder Anlage prüft der Handler (legal_apply.go)
 	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen/vorschlag`+gID+`/(?:uebernehmen|verwerfen)$`),
 	gr(wPost, permLegalAdmin, gateEverywhere, false, `^/rechtsquellen/pruefung$`),
 	// E-Mail-Eingang (mailin_web.go): Prüfliste entscheiden, Postfach einrichten

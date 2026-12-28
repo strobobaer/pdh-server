@@ -244,13 +244,13 @@
   <div class="card" data-ob-kind="{{$k.Def.Key}}">
     <div class="card-title"><span><i class="ti {{$k.Def.Icon}}"></i> {{t $k.Def.Plural}}</span>
       {{if $k.Rights.Edit}}<button type="button" class="btn btn-small" onclick="obNew('{{$k.Def.Key}}')"><i class="ti ti-plus"></i> {{t "Hinzufügen"}}</button>{{end}}</div>
-    {{range $k.Items}}{{if ne .Status "superseded"}}{{template "obligation-row" (dict "O" . "K" $k "NodeID" $.Node.ID "Users" $.Users "Today" $.Today "EditKinds" $.ObEditKinds "Partners" $.Partners "CanForm" $.CanForm "Office" (and $.CanForm $.NewFrame))}}{{end}}{{end}}
+    {{range $k.Items}}{{if ne .Status "superseded"}}{{template "obligation-row" (dict "O" . "K" $k "NodeID" $.Node.ID "Users" $.Users "Today" $.Today "EditKinds" $.ObEditKinds "Partners" $.Partners "CanForm" $.CanForm "Office" (and $.CanForm $.NewFrame) "Duties" $.LegalDuties "DutyAdd" $.LegalDutyAdd "LegalView" $.LegalView)}}{{end}}{{end}}
     {{$older := false}}{{range $k.Items}}{{if eq .Status "superseded"}}{{$older = true}}{{end}}{{end}}
     {{if $older}}<details class="ob-older"><summary class="rec-sub">{{t "Frühere Fassungen"}}</summary>
-      {{range $k.Items}}{{if eq .Status "superseded"}}{{template "obligation-row" (dict "O" . "K" $k "NodeID" $.Node.ID "Users" $.Users "Today" $.Today "EditKinds" $.ObEditKinds "Partners" $.Partners "CanForm" $.CanForm "Office" (and $.CanForm $.NewFrame))}}{{end}}{{end}}
+      {{range $k.Items}}{{if eq .Status "superseded"}}{{template "obligation-row" (dict "O" . "K" $k "NodeID" $.Node.ID "Users" $.Users "Today" $.Today "EditKinds" $.ObEditKinds "Partners" $.Partners "CanForm" $.CanForm "Office" (and $.CanForm $.NewFrame) "Duties" $.LegalDuties "DutyAdd" $.LegalDutyAdd "LegalView" $.LegalView)}}{{end}}{{end}}
     </details>{{end}}
     {{if not $k.Items}}<div class="rec-sub" style="padding:10px 0">{{t $k.Def.Empty}}</div>{{end}}
-    {{if $k.Rights.Edit}}<div id="ob-new-{{$k.Def.Key}}" class="ob-new" hidden>{{template "obligation-form" (dict "O" nil "Users" $.Users "Action" (printf "/infrastructure/%s/obligations" $.Node.ID) "Kind" $k.Def.Key "EditKinds" $.ObEditKinds "Partners" $.Partners "Orders" $.OrdersDefault)}}</div>{{end}}
+    {{if $k.Rights.Edit}}<div id="ob-new-{{$k.Def.Key}}" class="ob-new" hidden>{{template "obligation-form" (dict "O" nil "Users" $.Users "Action" (printf "/infrastructure/%s/obligations" $.Node.ID) "Kind" $k.Def.Key "EditKinds" $.ObEditKinds "Partners" $.Partners "Orders" $.OrdersDefault "Duties" $.LegalDuties "DutyAdd" $.LegalDutyAdd)}}</div>{{end}}
   </div>
   {{end}}
   <p class="rec-sub"><i class="ti ti-bell"></i> Erinnerung: Die verantwortliche Person (sonst die Admins) bekommt eine Chat-Nachricht von „Service“ – zu Beginn des Vorlaufs und noch einmal, wenn die Fälligkeit überschritten ist.{{range .ObKinds}}{{if .Def.Cyber}} {{t "Cybersecurity sehen nur Personen mit dem Recht dafür."}}{{end}}{{end}}</p>
@@ -605,6 +605,7 @@
       <i class="ti {{if eq $st "overdue"}}ti-alert-octagon{{else if eq $st "soon"}}ti-bell-ringing{{else if $spec}}{{.K.Def.Icon}}{{else}}ti-circle-check{{end}} ob-ic"></i>
       <div class="grow"><b>{{$o.Title}}</b>
         <div class="rec-sub">{{if $spec}}{{t $o.DocType}}{{if $o.Version}} · {{t "Fassung"}} {{$o.Version}}{{end}}{{if $o.PartnerName}} · {{t "Lieferant"}}: {{$o.PartnerName}}{{end}} · {{end}}{{if $o.Basis}}{{$o.Basis}} · {{end}}{{if $o.IntervalMonths}}alle {{$o.IntervalMonths}} Monate{{else}}einmalig{{end}}{{if $o.MonthEnd}} · {{t "zum Monatsende"}}{{end}}{{if $o.CreateTask}} · <i class="ti {{kindIcon "maintenance"}}"></i> {{t "erzeugt Wartungsauftrag"}}{{end}}{{if $o.Inspector}} · {{$o.Inspector}}{{end}}{{if $o.ResponsibleName}} · <i class="ti ti-user"></i> {{$o.ResponsibleName}}{{end}}</div>
+        {{if and .LegalView $o.DutyID}}<div class="rec-sub"><a href="/rechtsquellen?id={{$o.DutySource}}#pflicht-{{$o.DutyID}}"><i class="ti ti-scale" aria-hidden="true"></i> {{t "Rechtskataster"}}: {{$o.DutyTitle}}</a>{{if $o.DutyChanged}} <span class="badge b-amber">{{t "Vorschrift geändert – bitte prüfen"}}</span>{{end}}</div>{{end}}
         {{with $o.DetailItems}}<div class="rec-sub">{{range $i, $d := .}}{{if $i}} · {{end}}{{t $d.Label}}: {{if $d.Free}}{{$d.Value}}{{else}}{{t $d.Value}}{{end}}{{end}}</div>{{end}}
         {{if $o.OpenTaskID}}<div class="rec-sub"><a href="/maintenance/tasks/{{$o.OpenTaskID}}"><i class="ti {{kindIcon "maintenance"}}"></i> {{t "Offener Wartungsauftrag"}}</a></div>{{end}}
         {{if and $spec $o.ReleasedOn (or (eq $o.Status "released") (eq $o.Status "accepted"))}}<div class="rec-sub">{{if eq $o.Status "accepted"}}{{t "Abgenommen"}}{{else}}{{t "Freigegeben"}}{{end}}{{if $o.ReleasedBy}} {{t "von"}} {{$o.ReleasedBy}}{{end}} {{t "am"}} {{$o.ReleasedOn}}</div>{{end}}</div>
@@ -634,7 +635,7 @@
           <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-device-floppy"></i> Durchführung speichern</button>
         </form>
         {{end}}
-        {{if and $rt.Edit (not $locked)}}<div class="ob-sub ob-edit" hidden>{{template "obligation-form" (dict "O" $o "Users" .Users "Action" $base "Kind" $o.Kind "EditKinds" .EditKinds "Partners" .Partners)}}</div>{{end}}
+        {{if and $rt.Edit (not $locked)}}<div class="ob-sub ob-edit" hidden>{{template "obligation-form" (dict "O" $o "Users" .Users "Action" $base "Kind" $o.Kind "EditKinds" .EditKinds "Partners" .Partners "Duties" .Duties "DutyAdd" .DutyAdd)}}</div>{{end}}
         {{if and $spec $canVer}}
         <form class="ob-sub ob-version rec-form" method="post" action="{{$base}}/new-version" hidden>
           <div class="form-group"><label class="form-label">{{t "Neue Fassung"}} *</label><input name="version" class="form-input" required maxlength="40" placeholder="{{t "z. B. 1.1"}}"></div>
@@ -673,6 +674,13 @@
     <div data-team-scope class="form-group"><label class="form-label">Verantwortlich (bekommt die Erinnerung)</label>
       <select data-team-select name="responsible_to" class="form-input"><option value="">– Admins –</option>{{range .Users}}<option value="{{.ID}}" {{if and $o (eq .ID $o.ResponsibleID)}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select>{{template "team-all"}}</div>
   </div>
+  {{if or .Duties .DutyAdd}}{{$did := ""}}{{$dfound := false}}{{if $o}}{{$did = $o.DutyID}}{{end}}
+  <div class="ob-kind-fields" data-ob-kinds="inspection replacement risk_assessment acceptance">
+    <div class="form-group"><label class="form-label">{{t "Pflicht aus dem Rechtskataster (freiwillig)"}}</label>
+      <div class="lg-pick"><select name="legal_duty_id" class="form-input" data-lg-duty{{if not $o}} data-lg-new{{end}} aria-label="{{t "Pflicht aus dem Rechtskataster (freiwillig)"}}"><option value="">{{t "– keine –"}}</option>{{range .Duties}}<option value="{{.ID}}" data-title="{{.Title}}" data-basis="{{.Basis}}" data-inspector="{{.Inspector}}" data-months="{{.Months}}"{{if eq .ID $did}} selected{{$dfound = true}}{{end}}>{{.Label}}</option>{{end}}{{if and $did (not $dfound)}}<option value="{{$did}}" selected>{{$o.DutyTitle}}</option>{{end}}</select>
+        {{if .DutyAdd}}<a class="btn btn-small" href="/rechtsquellen?pflicht=neu" target="_blank" rel="noopener" title="{{t "Neue Pflicht im Rechtskataster anlegen (neues Fenster, danach diese Seite neu laden)"}}" aria-label="{{t "Neue Pflicht im Rechtskataster anlegen (neues Fenster, danach diese Seite neu laden)"}}"><i class="ti ti-plus" aria-hidden="true"></i></a>{{end}}</div></div>
+  </div>
+  {{end}}
   {{if $orders}}
   <div class="ob-kind-fields" data-ob-kinds="inspection replacement">
     <label class="ih-check"><input type="checkbox" name="create_task" value="1" {{if $o}}{{if $o.CreateTask}}checked{{end}}{{else if $orderDefault}}checked{{end}}> {{t "Wartungsauftrag erzeugen (im Erinnerungsvorlauf)"}}</label>
@@ -713,7 +721,7 @@
 </form>
 {{end}}
 
-{{define "context-list"}}{{if .SitePlanTab}}<script src="{{uiURL "pdh-siteplan-edit.js"}}" defer></script>{{end}}
+{{define "context-list"}}{{if or .LegalDuties .LegalDutyAdd}}<script src="{{uiURL "pdh-legal.js"}}" defer></script>{{end}}{{if .SitePlanTab}}<script src="{{uiURL "pdh-siteplan-edit.js"}}" defer></script>{{end}}
 {{range .Children}}
 {{if .Locked}}<div class="act-item infra-locked" aria-label="{{.Name}} – {{t "im Bau, kein Zugang"}}">
   <div style="font-size:13px"><i class="ti {{.TypeIcon}}"></i></div>

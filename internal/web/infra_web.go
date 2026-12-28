@@ -533,6 +533,9 @@ type InfraDetailData struct {
 	CanKioskAssign   bool // Auswahl „Kiosk-Terminal“: hmi.manage für diese Anlage
 	Message, Error   string
 	ObKinds          []obligationKindView // Reiter „Prüfungen & Nachweise“: nur Arten mit Sicht (infra_obligation_view.go)
+	LegalDuties      []legalDutyOption // neuer Rahmen: Auswahl „Pflicht aus dem Rechtskataster“ (legal_duties.go)
+	LegalDutyAdd     bool              // „+“ daneben: legal.edit überall
+	LegalView        bool              // Verknüpfung zur Vorschrift zeigen
 	ObEditKinds      []obligationKindDef  // Arten, die die Person anlegen und ändern darf
 	CanForm          bool                 // Prüfprotokoll als PDF (forms.print)
 	Partners         []partnerOption      // Auswahl „Lieferant“ im Pflichtenheft (nur wenn eine Art bearbeitet werden darf)
@@ -653,6 +656,12 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	if data.CanEditInfra || data.CanInfraObligations || len(data.ObEditKinds) > 0 { // Verantwortliche (Stammdaten, Prüfpflichten)
 		data.Users = h.assigneeOptions(ctx)
+	}
+	if data.NewFrame && h.canLegalView(r) {
+		data.LegalView = true
+		if len(data.ObEditKinds) > 0 {
+			data.LegalDuties, data.LegalDutyAdd = h.legalDutyOptions(ctx), h.hasPerm(r, "legal.edit")
+		}
 	}
 	if v := data.Hoses; v != nil {
 		v.Name = data.Node.Name

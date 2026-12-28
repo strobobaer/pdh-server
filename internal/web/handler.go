@@ -684,9 +684,10 @@ type Handler struct {
 	updateCheckHook func(context.Context) storedUpdateCheck
 
 	// Aktualisierung der Vorschriften (legal_updates.go), nur Tests; nil = echt.
-	legalTransport   http.RoundTripper         // Abruf bei gesetze-im-internet.de
-	legalShippedList []legalShipped            // mitgelieferte Vorschriften
-	legalNotifyHook  func(userID, body string) // Meldungen
+	legalTransport       http.RoundTripper         // Abruf bei gesetze-im-internet.de
+	legalShippedList     []legalShipped            // mitgelieferte Vorschriften
+	legalNotifyHook      func(userID, body string) // Meldungen
+	legalDutyShippedList []legalDutyShipped        // mitgelieferte Pflichten (legal_duties_catalog.go)
 
 	// Explorer (explorer.go): lädt die Verbindung für den Explorer; nil = echt (connectionRow)
 	explorerLoadHook func(r *http.Request, direction string) (explorerConn, error)
@@ -1251,6 +1252,16 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/rechtsquellen/{id}/delete", h.LegalDeleteWeb)
 	r.Post("/rechtsquellen/{id}/geprueft", h.LegalCheckedWeb) // Aktualisierung (legal_updates.go)
 	r.Post("/rechtsquellen/pruefung", h.LegalAutoWeb)
+	r.Get("/rechtsquellen/druck", h.LegalPrintPage) // Rechtskataster (legal_register.go, legal_duties.go, legal_apply.go)
+	r.Post("/rechtsquellen/{id}/gilt", h.LegalAppliesWeb)
+	r.Post("/rechtsquellen/pflicht", h.LegalDutySaveWeb)
+	r.Post("/rechtsquellen/pflicht/{id}", h.LegalDutySaveWeb)
+	r.Post("/rechtsquellen/pflicht/{id}/bestaetigen", h.LegalDutyConfirmWeb)
+	r.Post("/rechtsquellen/pflicht/{id}/delete", h.LegalDutyDeleteWeb)
+	r.Get("/rechtsquellen/pflicht/{id}/anwenden", h.LegalApplyPage)
+	r.Post("/rechtsquellen/pflicht/{id}/anwenden", h.LegalApplyWeb)
+	r.Post("/rechtsquellen/pflichtvorschlag/uebernehmen", h.LegalSuggestionAcceptWeb)
+	r.Post("/rechtsquellen/pflichtvorschlag/verwerfen", h.LegalSuggestionRejectWeb)
 	r.Post("/rechtsquellen/vorschlag/{id}/uebernehmen", h.LegalProposalAcceptWeb)
 	r.Post("/rechtsquellen/vorschlag/{id}/verwerfen", h.LegalProposalRejectWeb)
 	r.Get("/ms", h.MSListPage)

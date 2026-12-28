@@ -56,7 +56,7 @@ var overviewDefaultTypes = map[string][]string{
 	"messmittel": {"stat_gauges", "list_gauges", "quickstart"},
 	"labor":      {"stat_lab", "list_lab", "quickstart"},
 	"planung":    {"stat_maintenance", "stat_my_hours", "my_calendar", "list_maintenance", "my_shifts", "list_projects", "list_milestones", "list_overhauls", "list_budget", "list_resources"},
-	"wissen":     {"quickstart", "stat_obligations", "list_obligations"},
+	"wissen":     {"quickstart", "stat_obligations", "list_obligations", "list_legal"},
 	"daten":      {"quickstart", "chart_trend"},
 	"dienste":    {"quickstart"},
 	"design":     {"quickstart"},
