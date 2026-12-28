@@ -6,6 +6,10 @@
 -- immer die Hauptperson; die Auslöser halten beides gleich, egal welcher Weg schreibt.
 -- Wiederholbar: nur hinzufügend; bestehende Zuweisungen werden ohne Verlust übernommen.
 
+-- Kein Schreibzugriff zwischen Übernahme und Auslösern (die Migration läuft in einer Transaktion):
+-- sonst fehlte eine gerade geänderte Zuweisung in der Liste. Reihenfolge wie im Programm: Plan vor Auftrag.
+LOCK TABLE maintenance_plans, maintenance_tasks, setup_times, projects, it_assets IN SHARE ROW EXCLUSIVE MODE;
+
 -- ── Übernahme (keine Änderung am Vorgang: keine Änderungshinweise) ──
 -- läuft vor den neuen Auslösern; pdh.assignee_sync hält den Auslöser Tabelle → Spalte still
 SELECT set_config('pdh.sync_silent', '1', true), set_config('pdh.assignee_sync', '1', true);
