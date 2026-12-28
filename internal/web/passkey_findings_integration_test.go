@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -214,6 +215,21 @@ func TestPasskeyFindingDisableSameSecond(t *testing.T) {
 	}
 	f.valid("andere nach dem Abschalten", other, false)
 	f.valid("diese nach dem Abschalten", setCookieValue(rec, "pdh_token"), true)
+}
+
+// Mehrere Beendigungen in derselben Sekunde: Jede beendet auch die Anmeldung, die gerade erst nach der vorigen entstand.
+func TestPasskeyFindingManyEndsSameSecond(t *testing.T) {
+	f := newPKEnv(t)
+	uid, _ := authAccount(f.atEnv, "zz-pf10", "user", "richtig", false)
+	f.warm()
+	earlySecond()
+	for i := range 6 {
+		tok := f.issued(uid)
+		f.valid("vor der Beendigung", tok, true)
+		f.exec(endSessionsSQL, uid)
+		f.valid("nach Beendigung "+strconv.Itoa(i+1), tok, false)
+	}
+	f.valid("neue danach", f.issued(uid), true)
 }
 
 // Einrichten nur mit dem Code aus der App; ein Ersatzcode bleibt dabei unverbraucht.

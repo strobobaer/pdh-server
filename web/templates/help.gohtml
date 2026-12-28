@@ -3837,7 +3837,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li>Bei Verdacht Zwei-Faktor zurücksetzen – ein neues Kennwort entfernt Passkeys nicht.</li>
   </ul>
   <h3>Telefon verloren</h3>
-  <p>Melde dich mit einem Ersatzcode an. Deine Passkeys sind danach entfernt und alle anderen Anmeldungen deines Kontos beendet, auch auf dem verlorenen Telefon. Oder eine Person mit dem Recht <b>Benutzer verwalten</b> gibt auf dieser Seite das eigene Kennwort oder einen Code aus der eigenen App ein und drückt <b>Zurücksetzen</b>. Gibt es nur einen Administrator, führt die IT am Server <code>pdh 2fa-reset BENUTZERNAME</code> aus. Beides wird protokolliert.</p>
+  <p>Melde dich mit einem Ersatzcode an. Deine Passkeys sind danach entfernt und alle anderen Anmeldungen deines Kontos beendet, auch im Browser des verlorenen Telefons. Ist dort die PDH-App gekoppelt, sperre das Gerät zusätzlich unter <b>App-Geräte</b>. Oder eine Person mit dem Recht <b>Benutzer verwalten</b> gibt auf dieser Seite das eigene Kennwort oder einen Code aus der eigenen App ein und drückt <b>Zurücksetzen</b>. Gibt es nur einen Administrator, führt die IT am Server <code>pdh 2fa-reset BENUTZERNAME</code> aus. Beides wird protokolliert.</p>
   <h3>Für alle einschalten</h3>
   <p>Einschalten darf nur ein Administrator mit dem Recht <b>Security</b>, der selbst mit Zwei-Faktor angemeldet ist. Zum <b>Ausschalten</b> fragt das PDH nach deinem Kennwort oder einem Code aus der App. Kommt niemand mehr mit vollen Rechten herein, schaltet die IT die Regel am Server mit <code>pdh 2fa-aus</code> aus. Die Seite zeigt vorher, wie viele Konten Rechte verlieren würden. Das Widget <b>Konten ohne 2FA</b> zeigt den Stand auf der Startseite.</p>
   <h3>App vom Startbildschirm</h3>

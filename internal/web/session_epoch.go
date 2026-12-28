@@ -26,9 +26,10 @@ import (
 // endSessionsSQL beendet alle Anmeldungen eines Kontos ($1), auch die dieser Sekunde: Die Grenze steht auf dem Beginn der
 // nächsten Sekunde. Eine gleich danach neu ausgestellte Anmeldung gilt (User.TokenIAT; das Konto dafür neu laden). Steht
 // die Grenze schon dort, rückt sie eine Sekunde weiter und nie zurück – sonst lebten ältere Anmeldungen wieder auf.
-// Höchstens users.TokenLead voraus: Eine Grenze weit in der Zukunft (Uhr falsch) sperrt niemanden aus.
+// Höchstens users.TokenLead voraus: Eine Grenze weit in der Zukunft (Uhr falsch) holt das nächste Beenden zurück;
+// bis dahin gelten neue Anmeldungen dieses Kontos nicht.
 const endSessionsSQL = `UPDATE users SET tokens_valid_after = LEAST(GREATEST(tokens_valid_after, date_trunc('second', now())),
-	date_trunc('second', now()) + interval '1 second') + interval '1 second' WHERE id = $1::uuid`
+	date_trunc('second', now()) + interval '9 seconds') + interval '1 second' WHERE id = $1::uuid`
 
 // keepOwnSession stellt der Person nach der Änderung des eigenen Kennworts eine frische Sitzung aus, damit sie
 // auf diesem Gerät angemeldet bleibt; alle anderen Sitzungen (auch dieses Kontos auf anderen Geräten) enden.
