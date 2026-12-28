@@ -8289,7 +8289,7 @@
   "Kennungen": "Tanımlayıcılar",
   "Kennungen speichern": "Tanımlayıcıları kaydet",
   "Unter diesen Kennungen stehen die Werte in der Datei. Sie bleiben gleich, auch wenn ein Gerät umbenannt wird. Jede Kennung gibt es nur einmal. Eine Änderung gilt ab der nächsten Datei.": "Değerler dosyada bu tanımlayıcılarla yer alır. Cihaz yeniden adlandırılsa bile aynı kalırlar. Her tanımlayıcı yalnızca bir kez bulunur. Değişiklik bir sonraki dosyadan itibaren geçerlidir.",
-  "Kein Fahrzeug und kein Anhänger mit Betriebsstunden, Kilometerstand oder Tankmenge.": "Çalışma saati, kilometre veya yakıt miktarı olan araç ya da römork yok.",
+  "Kein Gerät der gewählten Arten mit Betriebsstunden, Kilometerstand oder Tankmenge.": "Seçilen türlerde çalışma saati, kilometre veya yakıt miktarı olan ekipman yok.",
   "Energie-Exporte": "Enerji dışa aktarımları",
   "Kein Energie-Export eingerichtet.": "Kurulu enerji dışa aktarımı yok.",
   "Zustand der Dateien für das Energiemanagement (Efficio und Fuhrpark): letzter Lauf, wartende Dateien und Fehler": "Enerji yönetimi dosyalarının durumu (Efficio ve araç filosu): son çalışma, bekleyen dosyalar ve hatalar",

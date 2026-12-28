@@ -8289,7 +8289,7 @@
   "Kennungen": "Identifiers",
   "Kennungen speichern": "Save identifiers",
   "Unter diesen Kennungen stehen die Werte in der Datei. Sie bleiben gleich, auch wenn ein Gerät umbenannt wird. Jede Kennung gibt es nur einmal. Eine Änderung gilt ab der nächsten Datei.": "The values appear in the file under these identifiers. They stay the same even if a device is renamed. Each identifier exists only once. A change applies from the next file.",
-  "Kein Fahrzeug und kein Anhänger mit Betriebsstunden, Kilometerstand oder Tankmenge.": "No vehicle or trailer with operating hours, mileage or fuel quantity.",
+  "Kein Gerät der gewählten Arten mit Betriebsstunden, Kilometerstand oder Tankmenge.": "No equipment of the selected types with operating hours, mileage or fuel quantity.",
   "Energie-Exporte": "Energy exports",
   "Kein Energie-Export eingerichtet.": "No energy export set up.",
   "Zustand der Dateien für das Energiemanagement (Efficio und Fuhrpark): letzter Lauf, wartende Dateien und Fehler": "Status of the files for energy management (Efficio and vehicle fleet): last run, waiting files and errors",

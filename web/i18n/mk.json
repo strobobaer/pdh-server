@@ -8289,7 +8289,7 @@
   "Kennungen": "Ознаки",
   "Kennungen speichern": "Зачувај ознаки",
   "Unter diesen Kennungen stehen die Werte in der Datei. Sie bleiben gleich, auch wenn ein Gerät umbenannt wird. Jede Kennung gibt es nur einmal. Eine Änderung gilt ab der nächsten Datei.": "Под овие ознаки вредностите се во датотеката. Тие остануваат исти и кога уредот ќе се преименува. Секоја ознака постои само еднаш. Промената важи од следната датотека.",
-  "Kein Fahrzeug und kein Anhänger mit Betriebsstunden, Kilometerstand oder Tankmenge.": "Нема возило или приколка со работни часови, километража или количина гориво.",
+  "Kein Gerät der gewählten Arten mit Betriebsstunden, Kilometerstand oder Tankmenge.": "Нема уред од избраните видови со работни часови, километража или количина гориво.",
   "Energie-Exporte": "Извози на енергија",
   "Kein Energie-Export eingerichtet.": "Нема поставен извоз на енергија.",
   "Zustand der Dateien für das Energiemanagement (Efficio und Fuhrpark): letzter Lauf, wartende Dateien und Fehler": "Состојба на датотеките за енергетски менаџмент (Efficio и возен парк): последно извршување, датотеки на чекање и грешки",

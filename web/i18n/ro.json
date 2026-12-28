@@ -8289,7 +8289,7 @@
   "Kennungen": "Identificatori",
   "Kennungen speichern": "Salvează identificatorii",
   "Unter diesen Kennungen stehen die Werte in der Datei. Sie bleiben gleich, auch wenn ein Gerät umbenannt wird. Jede Kennung gibt es nur einmal. Eine Änderung gilt ab der nächsten Datei.": "Valorile apar în fișier sub acești identificatori. Ei rămân aceiași chiar dacă un dispozitiv este redenumit. Fiecare identificator există o singură dată. O modificare se aplică de la următorul fișier.",
-  "Kein Fahrzeug und kein Anhänger mit Betriebsstunden, Kilometerstand oder Tankmenge.": "Niciun vehicul și nicio remorcă cu ore de funcționare, kilometraj sau cantitate alimentată.",
+  "Kein Gerät der gewählten Arten mit Betriebsstunden, Kilometerstand oder Tankmenge.": "Niciun echipament din tipurile alese cu ore de funcționare, kilometraj sau cantitate alimentată.",
   "Energie-Exporte": "Exporturi de energie",
   "Kein Energie-Export eingerichtet.": "Niciun export de energie configurat.",
   "Zustand der Dateien für das Energiemanagement (Efficio und Fuhrpark): letzter Lauf, wartende Dateien und Fehler": "Starea fișierelor pentru managementul energiei (Efficio și parc auto): ultima rulare, fișiere în așteptare și erori",
