@@ -175,6 +175,17 @@
     return { w: w, h: h, x: at(sw, w, x), y: at(sh, h, y) };
   }
 
+  // Höhe der Fläche auf einer rollenden Seite: Plan, Pfad und Tasten passen zusammen in den sichtbaren Bereich.
+  var AROUND = 150; // Pfad (48), Tasten (64) und Abstände
+  function pageHeight(stage) {
+    var doc = stage.ownerDocument || win.document, room = 0;
+    for (var n = stage.parentNode; n && n.nodeType === 1 && !room && win.getComputedStyle; n = n.parentNode) {
+      if (/auto|scroll/.test(win.getComputedStyle(n).overflowY) && n.scrollHeight > n.clientHeight) room = n.clientHeight;
+    }
+    room = room || (doc.documentElement && doc.documentElement.clientHeight) || 0;
+    return room ? Math.max(170, Math.min(520, room - AROUND)) : 0;
+  }
+
   // pdhSitePlanTouch zeichnet die Ansicht v (pdhSitePlanView) als Fingerfläche in container: ein Finger schiebt, zwei
   // vergrößern, ein Tipp wählt. onTap(fläche) meldet die gemeinte Fläche; meint ein Tipp mehrere oder eine ohne sichtbare
   // Beschriftung, fragt „Welche?“ nach. opts: on = gewählte Anlage; pos = gemerkter Ausschnitt {k, x, y} (wird fortgeschrieben);
@@ -190,6 +201,8 @@
     var drawn = shapes(world, v, act, false);
     stage.appendChild(world);
     container.appendChild(stage);
+    var high = opts.page ? pageHeight(stage) : 0;
+    if (high) stage.style.setProperty('--spt-h', high + 'px');
     if (opts.on && drawn.polys[opts.on]) drawn.polys[opts.on].forEach(function (p) { p.setAttribute('class', 'sp-area is-sel'); });
     if (!v.w || !v.h) drawn.img.addEventListener('load', function () { iw = drawn.img.naturalWidth || iw; ih = drawn.img.naturalHeight || ih; layout(); });
 

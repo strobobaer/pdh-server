@@ -1,7 +1,10 @@
 /* Lageplan für Finger (pdhSitePlanTouch in pdh-siteplan.js): Terminal-Assistent, Material buchen, Betriebsmittel.
    Das Terminal lädt pdh.css und tokens.css nicht – deshalb alle Werte mit Rückfall. Tasten mindestens 64 px. */
 .spt{position:relative;flex:1 1 0;min-width:0;min-height:0;overflow:hidden;border:2px solid var(--border);border-radius:var(--r-m,14px);background:var(--bg2);touch-action:none;-webkit-user-select:none;user-select:none}
-.spt.spt-page{height:min(60vh,520px);min-height:260px;flex:none}
+.spt.spt-page{height:var(--spt-h,min(60vh,520px));min-height:170px;flex:none}
+/* auf der Seite rollt nur die Seite; „Buchen“ schwebt nicht über dem Plan */
+.infra-picker-tree.is-plan:has(>.spt-view){max-height:none;overflow:visible;scroll-margin-top:8px}
+.mb:has(.mb-target:not([hidden]) .infra-picker-tree.is-plan>.spt-view) .mb-go{position:static}
 .spt.spt-page:not(.is-zoomed),.spt.spt-page:not(.is-zoomed) .spt-world{touch-action:pan-y}
 .spt-world{position:absolute;left:0;top:0;transform-origin:0 0;touch-action:none;cursor:pointer}
 .spt.is-zoomed .spt-world{touch-action:none}
@@ -30,7 +33,9 @@
 .spt-side{flex:none;width:272px;display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:8px}
 .spt-side .spt-bar{grid-column:1/-1}
 .spt-side .spt-btn{min-width:0}
-@media (orientation:portrait),(max-width:640px){.spt-split{flex-direction:column}.spt-side{width:auto}}
+@media (orientation:portrait){.spt-split{flex-direction:column}.spt-side{width:auto}}
+/* Handy quer: Tasten bleiben neben dem Plan, dafür schmaler und niedriger */
+@media (orientation:landscape) and (max-height:420px){.spt-split{gap:8px}.spt-side{width:min(272px,42%);gap:6px}.spt-side .spt-bar{gap:6px}.spt-side .spt-btn{min-height:44px;padding:0 6px;font-size:14px}}
 /* Auswahlbaustein auf einer Seite (Material buchen) und im Fenster (Betriebsmittel) */
 .spt-view .spt-host{display:flex;flex-direction:column}
 .spt-view .spt-bar{margin-top:8px}

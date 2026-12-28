@@ -776,6 +776,8 @@ function setInfraPickerMode(btn){
   try{localStorage.setItem('pdh.infraPickerMode', root.__infraMode)}catch(e){}
   infraPickerSyncModeButtons(root);
   if(root.__infraTree) infraPickerReset(root);
+  // Fingerfläche: gleich ganz ins Bild rollen
+  if(infraPickerPlanOn(root) && root.__infraSite) root.querySelector('[data-infra-tree]')?.scrollIntoView({block:'start'});
 }
 // Beschnittener Baum für data-infra-types: Knoten der Typen samt Vorfahren mit passenden Nachkommen; die
 // Vorfahren tragen pathOnly (nur Pfad, nicht wählbar), Äste ohne passenden Knoten fallen weg.
