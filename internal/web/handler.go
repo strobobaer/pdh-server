@@ -887,6 +887,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/ki-vorschlag/{id}/verwerfen", h.MCPProposalDiscardWeb) // wer ihn gemacht hat oder übernehmen dürfte
 	r.Post("/ki-vorschlag/{id}/einrichten", h.MCPSetupApplyWeb)     // „Einrichten“: Recht der betroffenen Seite je Feld
 	r.Get("/ki-vorschlag/{id}/einrichten", h.MCPProposalActionGet)
+	r.Post("/ki-vorschlag/{id}/buchen", h.MCPBookingApplyWeb) // Zeit und Material: nur die eigene Person, im Browser (mcp_booking.go)
+	r.Get("/ki-vorschlag/{id}/buchen", h.MCPProposalActionGet)
 	r.Post("/account/microsoft/connect", h.MicrosoftConnectStart)
 	r.Post("/account/microsoft/connect-teams", h.MicrosoftTeamsConnectStart)
 	r.Get("/account/microsoft/callback", h.MicrosoftConnectCallback)

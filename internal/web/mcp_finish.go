@@ -140,16 +140,24 @@ func (h *Handler) mcpFinish(r *http.Request, a mcpArgs, kind, id string, p appWo
 	if err := mcpMaterialAnswer(parts, a.Bool("no_parts"), a.Bool("use_reserved")); err != nil {
 		return "", err
 	}
-	body, err := json.Marshal(completionRequest{Finish: true, Comment: comment, RootCause: cause, NoParts: a.Bool("no_parts"),
-		Minutes: a.Int("minutes", 0, 0, mcpWorkMaxMinutes), DowntimeMin: a.Int("downtime_minutes", 0, 0, completionDowntimeMaxMin)})
+	if err := h.mcpWaitingStock(r, kind, id); err != nil {
+		return "", err
+	}
+	plan, err := h.mcpFinishTime(r, a, kind, id)
 	if err != nil {
 		return "", err
 	}
-	// Derselbe Weg wie der Assistent im Web: Prüfungen, Zeitbuchung, Abschluss.
+	body, err := json.Marshal(completionRequest{Finish: true, Comment: comment, RootCause: cause, NoParts: a.Bool("no_parts"),
+		DowntimeMin: a.Int("downtime_minutes", 0, 0, completionDowntimeMaxMin)})
+	if err != nil {
+		return "", err
+	}
+	// Derselbe Weg wie der Assistent im Web: Prüfungen und Abschluss. Zeit bucht er hier nicht – sie wird danach
+	// vorgeschlagen und wartet auf die Bestätigung der Person.
 	rc := chi.NewRouteContext()
 	rc.URLParams.Add("type", kind)
 	rc.URLParams.Add("id", id)
-	req := r.Clone(context.WithValue(ctx, chi.RouteCtxKey, rc))
+	req := r.Clone(context.WithValue(context.WithValue(ctx, chi.RouteCtxKey, rc), completionProposedKey{}, true))
 	req.Method = http.MethodPost
 	req.Body = io.NopCloser(bytes.NewReader(body))
 	rec := &mcpRecorder{code: http.StatusOK, header: http.Header{}}
@@ -173,18 +181,32 @@ func (h *Handler) mcpFinish(r *http.Request, a mcpArgs, kind, id string, p appWo
 		extra["warning"] = res.Warning
 	}
 	if !res.Closed {
-		// „success“ heißt hier nur: Zeit und Kommentar sind gespeichert, der Vorgang ist noch offen. Kein Fehler,
-		// damit der neue Stand mitkommt und die Zeit beim nächsten Versuch nicht noch einmal gebucht wird.
+		// „success“ heißt hier nur: Der Kommentar ist gespeichert, der Vorgang ist noch offen. Kein Fehler, damit
+		// der neue Stand mitkommt. Zeit wird erst nach einem gelungenen Abschluss vorgeschlagen.
 		mcpAddRef(r, kind+":"+id)
 		extra["ok"] = false
 		if text == "" {
 			text = "Gespeichert, aber noch nicht abgeschlossen."
 		}
-		return h.mcpWorkResultWith(ctx, kind, id, text+" (Der Vorgang ist weiter offen. Arbeitszeit und Kommentar sind gespeichert – beim nächsten Versuch minutes: 0 angeben.)", extra)
+		return h.mcpWorkResultWith(ctx, kind, id, text+" (Der Vorgang ist weiter offen. Der Kommentar ist gespeichert, Arbeitszeit ist weder gebucht noch vorgeschlagen – beim nächsten Versuch wieder angeben.)", extra)
 	}
 	h.mcpWorkHistory(r, kind, id, "Abgeschlossen")
 	if text == "" {
 		text = "Abgeschlossen."
+	}
+	if plan != nil {
+		area := "" // eigene Zeit gehört zum Abschluss und braucht den Bereich „Zeiten“ nicht
+		if kind == "maintenance" {
+			area = mcpAreaMaint
+		}
+		extra["time_booked"] = false
+		if pid, err := h.mcpTimeAdd(r, area, *plan); err != nil {
+			// Der Abschluss steht schon – das muss die Person wissen, sonst fehlt ihre Zeit.
+			extra["warning"] = strings.TrimSpace(res.Warning + " Die Arbeitszeit ist weder gebucht noch vorgeschlagen (" + err.Error() + ") – bitte im PDH unter Zeiterfassung selbst eintragen.")
+		} else {
+			extra["time_proposal"] = h.mcpBookingURL(r, pid)
+			text += " Die Arbeitszeit ist noch NICHT gebucht: Sie wartet 24 Stunden im PDH auf die Bestätigung durch die Person."
+		}
 	}
 	return h.mcpWorkResultWith(ctx, kind, id, text, extra)
 }

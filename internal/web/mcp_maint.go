@@ -589,10 +589,10 @@ func init() {
 	write("maint_action", "Maßnahme (was gemacht wurde) an einem offenen Wartungsauftrag eintragen.",
 		map[string]any{"id": id, "text": str("Maßnahme")}, []string{"id", "text"}, (*Handler).mcpMaintAction)
 	write("maint_finish", "Wartungsauftrag abschließen wie der Assistent im PDH. Nicht bei Aufträgen aus einer Prüfpflicht – die schließt die Person im PDH ab. "+
-		"Fehlende Angaben bei der Person erfragen, nie erfinden. Nur bei closed=true ist der Auftrag abgeschlossen; warning immer weitergeben.",
+		"Der Abschluss gilt sofort; die Arbeitszeit wird nur vorgeschlagen, die Person bestätigt sie im PDH – das immer dazusagen. Fehlende Angaben bei der Person erfragen, nie erfinden. Nur bei closed=true ist der Auftrag abgeschlossen; warning immer weitergeben.",
 		map[string]any{"id": id, "stand": stand, "comment": str("was gemacht wurde"),
 			"no_parts":     boolean("kein Material verwendet (nur wenn die Person das sagt)"),
 			"use_reserved": mcpUseReserved,
-			"minutes":      map[string]any{"type": "integer", "description": "Arbeitszeit in Minuten; 0 wenn schon gebucht"}},
+			"minutes":      mcpMinutesArg, "start": mcpStartArg, "colleagues": mcpColleaguesArg},
 		[]string{"id", "stand", "comment"}, (*Handler).mcpMaintFinish)
 }

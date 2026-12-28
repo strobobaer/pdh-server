@@ -315,7 +315,10 @@ func TestMCPWorkIntegration(t *testing.T) {
 		e.must(e.pool.QueryRow(e.ctx, `SELECT status::text FROM `+completionKinds[kind].Table+` WHERE id = $1::uuid`, c.ID).Scan(&status))
 		e.must(e.pool.QueryRow(e.ctx, `SELECT COALESCE(sum(duration_min), 0)::int FROM time_entries WHERE ref_id = $1::uuid AND user_id = $2::uuid`, c.ID, admin).Scan(&minutes))
 		e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM record_history WHERE ref_id = $1::uuid AND message LIKE '%über den KI-Zugang (Testschlüssel)%'`, c.ID).Scan(&hist))
-		if !closedStatus[status] || minutes != 15 || hist < 4 {
+		var wait int
+		e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM mcp_proposals WHERE user_id = $1::uuid AND kind = 'time' AND link_ref = $2`, admin, kind+":"+c.ID).Scan(&wait))
+		e.exec(`DELETE FROM mcp_proposals WHERE user_id = $1::uuid`, admin) // Platz für den nächsten Vorgang
+		if !closedStatus[status] || minutes != 0 || wait != 1 || hist < 4 {
 			t.Errorf("%s abgeschlossen: %s %d Min, %d Verlauf", kind, status, minutes, hist)
 		}
 		if out, isErr := call(ak, "work_update", map[string]any{"type": kind, "id": c.ID, "stand": f.Stand, "due_date": "2027-02-01"}); !isErr {

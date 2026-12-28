@@ -809,6 +809,54 @@ func bookBackTo(w http.ResponseWriter, r *http.Request, path string, v url.Value
 	http.Redirect(w, r, path+"?"+v.Encode(), http.StatusSeeOther)
 }
 
+// bookItem: eine geprüfte Position als Buchung – für „Material buchen“ und die Vorschläge des KI-Zugangs.
+func bookItem(art string, tgt bookTarget, pid, loc string, qty float64, reference, notes, reason string) inventory.BatchItem {
+	in := &inventory.BookMovementInput{PartID: pid, Qty: qty, StorageNodeID: loc, Notes: notes}
+	switch art {
+	case "out":
+		in.Type, in.NoNegative = inventory.MovementOut, true
+		in.Reference = truncateRunes("Entnahme · "+tgt.Label, 250)
+		tgt.apply(in)
+	case "in":
+		in.Type = inventory.MovementIn
+		in.Reference = truncateRunes(firstNonEmpty(reference, "Zugang"), 250)
+	case "return":
+		in.Type = inventory.MovementIn
+		in.Reference = truncateRunes("Rückgabe · "+tgt.Label, 250)
+		tgt.apply(in)
+	case "correct":
+		in.Type = inventory.MovementCorrect
+		in.Reason = reason // der Grund steht in reason (festgeschrieben); reference zeigt ihn an
+		in.Reference = truncateRunes("Korrektur: "+reason, 250)
+	case "reserve":
+		return inventory.BatchItem{Reserve: &inventory.ReserveInput{Kind: tgt.Kind, RefID: tgt.ID, PartID: pid, StorageNodeID: loc, Qty: qty}}
+	}
+	return inventory.BatchItem{Move: in}
+}
+
+// bookFollowUp: Folgen einer Buchung je Teil – Kanban-Karten nach Zugang voll melden, Karten nach Bestand
+// abgleichen. Liefert die Zahl der wieder vollen Karten und die jetzt leeren Lagerorte.
+func (h *Handler) bookFollowUp(ctx context.Context, art string, items []inventory.BatchItem, res []inventory.BatchResult, actor string) (kanbanFull int, empty []string) {
+	seen := map[string]bool{}
+	for i, it := range items {
+		m := res[i].Move
+		if m == nil {
+			continue
+		}
+		if art == "in" && it.Move != nil {
+			kanbanFull += h.kanbanReceive(ctx, m.PartID, it.Move.Qty, actor)
+		}
+		if m.QtyAfter == 0 && (art == "out" || art == "reserve" || art == "correct") {
+			empty = append(empty, m.StorageNodeID)
+		}
+		if !seen[m.PartID] {
+			seen[m.PartID] = true
+			h.kanbanSync(ctx, m.PartID)
+		}
+	}
+	return kanbanFull, empty
+}
+
 // MaterialBookWeb: POST /inventory/book – alle Positionen in einer Transaktion.
 func (h *Handler) MaterialBookWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -926,28 +974,7 @@ func (h *Handler) MaterialBookWeb(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, tr(h.requestLang(r), "Position %d: Für diesen Lagerort fehlt das Recht zum Buchen.", i+1), http.StatusForbidden)
 			return
 		}
-		in := &inventory.BookMovementInput{PartID: pid, Qty: qty, StorageNodeID: loc, Notes: notes}
-		switch art.Key {
-		case "out":
-			in.Type, in.NoNegative = inventory.MovementOut, true
-			in.Reference = truncateRunes("Entnahme · "+tgt.Label, 250)
-			tgt.apply(in)
-		case "in":
-			in.Type = inventory.MovementIn
-			in.Reference = truncateRunes(firstNonEmpty(v("reference"), "Zugang"), 250)
-		case "return":
-			in.Type = inventory.MovementIn
-			in.Reference = truncateRunes("Rückgabe · "+tgt.Label, 250)
-			tgt.apply(in)
-		case "correct":
-			in.Type = inventory.MovementCorrect
-			in.Reason = reason // der Grund steht in reason (festgeschrieben); reference zeigt ihn an
-			in.Reference = truncateRunes("Korrektur: "+reason, 250)
-		case "reserve":
-			items = append(items, inventory.BatchItem{Reserve: &inventory.ReserveInput{Kind: tgt.Kind, RefID: tgt.ID, PartID: pid, StorageNodeID: loc, Qty: qty}})
-			continue
-		}
-		items = append(items, inventory.BatchItem{Move: in})
+		items = append(items, bookItem(art.Key, tgt, pid, loc, qty, v("reference"), notes, reason))
 	}
 	// nichts gebucht (auch die Einmal-Kennung nicht): erneutes Absenden ist erlaubt
 	res, err := h.inv.BookBatchWith(ctx, items, actor, inventory.BookBatchOpts{BeforeBook: bookOnceClaimTx(getUser(r).ID, once)})
@@ -955,25 +982,9 @@ func (h *Handler) MaterialBookWeb(w http.ResponseWriter, r *http.Request) {
 		bookBack(w, r, art.Key, keep, "", err)
 		return
 	}
-	// Folgen je Teil: Kanban-Karten nach Zugang voll melden, Karten nach Bestand abgleichen
-	kanbanFull := 0
-	seen := map[string]bool{}
-	var empty []string
-	for i, it := range items {
-		m := res[i].Move
-		if m == nil {
-			continue
-		}
-		if art.Key == "in" && it.Move != nil {
-			kanbanFull += h.kanbanReceive(ctx, m.PartID, it.Move.Qty, actor)
-		}
-		if m.QtyAfter == 0 && (art.Key == "out" || art.Key == "reserve" || art.Key == "correct") {
-			empty = append(empty, paths[m.StorageNodeID])
-		}
-		if !seen[m.PartID] {
-			seen[m.PartID] = true
-			h.kanbanSync(ctx, m.PartID)
-		}
+	kanbanFull, empty := h.bookFollowUp(ctx, art.Key, items, res, actor)
+	for i, id := range empty {
+		empty[i] = paths[id]
 	}
 	msg := fmt.Sprintf("%s: %d Position(en) gebucht", art.Label, len(items))
 	if tgt.Label != "" {

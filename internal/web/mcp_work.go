@@ -949,12 +949,14 @@ func init() {
 		map[string]any{"type": typ, "id": id, "text": str("Kommentar")}, []string{"type", "id", "text"}, (*Handler).mcpWorkComment)
 	write("work_action", "Maßnahme (was gemacht wurde) an einem offenen Vorgang eintragen.",
 		map[string]any{"type": typ, "id": id, "text": str("Maßnahme")}, []string{"type", "id", "text"}, (*Handler).mcpWorkAction)
-	write("work_finish", "Vorgang abschließen wie der Assistent im PDH. Bucht die angegebene Arbeitszeit auf die eigene Person. Fehlende Angaben bei der Person erfragen, nie erfinden. "+
+	write("work_finish", "Vorgang abschließen wie der Assistent im PDH. Der Abschluss gilt sofort; die Arbeitszeit wird nur vorgeschlagen, die Person bestätigt sie im PDH – das immer dazusagen. Fehlende Angaben bei der Person erfragen, nie erfinden. "+
 		"Nur bei closed=true ist der Vorgang abgeschlossen; warning immer an die Person weitergeben.",
 		map[string]any{"type": typ, "id": id, "stand": stand, "comment": str("was gemacht wurde"), "root_cause": str("Ursache"),
 			"no_parts":         map[string]any{"type": "boolean", "description": "kein Material verwendet (nur wenn die Person das sagt)"},
 			"use_reserved":     mcpUseReserved,
-			"minutes":          map[string]any{"type": "integer", "description": "Arbeitszeit in Minuten; 0 wenn schon gebucht"},
+			"minutes":          mcpMinutesArg,
+			"start":            mcpStartArg,
+			"colleagues":       mcpColleaguesArg,
 			"downtime_minutes": map[string]any{"type": "integer", "description": "nur Störung: Stillstand in Minuten"}},
 		[]string{"type", "id", "stand", "comment"}, (*Handler).mcpWorkFinish)
 	write("work_reopen", "Erledigten, nicht archivierten Vorgang wieder öffnen.",

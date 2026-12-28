@@ -664,6 +664,11 @@ func (h *Handler) mcpAuditCleanup(ctx context.Context) {
 		AND expires_at < now() - make_interval(days => $1)`, int(mcpProposalKeep/(24*time.Hour))); err != nil {
 		componentLog("mcp").Warn().Err(err).Msg("mcp vorschläge aufräumen")
 	}
+	// Bestätigte Zeit- und Materialvorschläge: Die Buchung selbst bleibt, der Vorschlag geht nach 90 Tagen.
+	if _, err := h.db.Exec(ctx, `DELETE FROM mcp_proposals WHERE kind = ANY($1) AND applied_at < now() - make_interval(days => $2)`,
+		[]string{mcpProposalTime, mcpProposalStock}, mcpBookingKeep); err != nil {
+		componentLog("mcp").Warn().Err(err).Msg("mcp buchungsvorschläge aufräumen")
+	}
 	// „Einrichten“: gemerkter alter Stand 90 Tage (mcp_setup_changes.go).
 	if _, err := h.db.Exec(ctx, `DELETE FROM mcp_setup_changes WHERE created_at < now() - make_interval(days => $1)`, setupChangeKeep); err != nil {
 		componentLog("mcp").Warn().Err(err).Msg("mcp änderungen aufräumen")

@@ -953,6 +953,7 @@ var gateRules = []gateRule{
 	// ab und prüfen die Abteilung des Profils und der Anlagen; Verwerfen prüft der Handler ──
 	gr(wPost, "fieldsets.manage", "", false, `^/ki-vorschlag`+gID+`$`),
 	gr(wPost, permSyncEdit, "", false, `^/ki-vorschlag`+gID+`/uebernehmen$`),
+	gr(wPost, permMCPUse, "", false, `^/ki-vorschlag`+gID+`/buchen$`), // Fachrechte und Recht des Bereichs prüft der Handler
 	// „+“ an Auswahlfeldern: Auswahlwerte gelten für alle, das Recht hat keine Abteilungsebene (fieldsets_options.go)
 	gr(wPost, permFieldsetsOptions, "", false, `^/fieldsets/fields`+gID+`/options$`),
 	gr(wPost, "edit", "*", true, `^/records/actions/([a-z_]+)`+gID+`$`),

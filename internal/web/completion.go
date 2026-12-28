@@ -357,6 +357,15 @@ type completionRequest struct {
 	ComponentOutcome string `json:"component_outcome"`
 }
 
+// completionProposedKey: nur der KI-Zugang setzt ihn (mcpFinish) – er hat die Zeit schon geprüft und schlägt sie
+// nach dem Abschluss vor. Aus einer Anfrage von außen lässt er sich nicht setzen.
+type completionProposedKey struct{}
+
+func completionTimeProposed(ctx context.Context) bool {
+	v, _ := ctx.Value(completionProposedKey{}).(bool)
+	return v
+}
+
 // validateCompletion prueft die Eingaben ohne Datenbank.
 func validateCompletion(in *completionRequest, parts int, booked int, running bool) error {
 	in.Comment = strings.TrimSpace(in.Comment)
@@ -585,6 +594,13 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	var runDur *int
 	_ = h.db.QueryRow(ctx, `SELECT id::text, started_at, duration_min FROM time_entries
 		WHERE user_id = $1::uuid AND ref_type::text = $2 AND ref_id = $3::uuid AND ended_at IS NULL ORDER BY started_at DESC LIMIT 1`, u.ID, k.RefType, id).Scan(&runID, &runStart, &runDur)
+	if completionTimeProposed(ctx) { // KI-Zugang: Die Zeit wartet als Vorschlag, hier wird keine gebucht
+		if runID != "" {
+			fail(http.StatusConflict, uiError("Auf dem Vorgang läuft noch deine Zeit – bitte zuerst im PDH stoppen."))
+			return
+		}
+		booked = max(booked, 1)
+	}
 	if err := validateCompletion(&in, parts, booked, runID != ""); err != nil {
 		fail(http.StatusBadRequest, err)
 		return

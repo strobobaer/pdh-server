@@ -691,6 +691,8 @@ type mcpProposalRow struct {
 	Map                                           *syncMapProposal
 	Profile                                       *extsync.Profile // nil = gelöscht
 	Setup                                         *setupProposal   // nur kind „setup“
+	Booking                                       *bookingProposal // nur kind „time“ und „stock“
+	Live                                          bool             // Buchungsvorschlag wartet noch (mcpBookingOpenSQL)
 	Created, Expires                              time.Time
 	AppliedAt                                     *time.Time
 	AppliedByName                                 string
@@ -733,6 +735,14 @@ func (h *Handler) loadMCPProposal(ctx context.Context, id string) (*mcpProposalR
 	case mcpProposalSetup:
 		p.Setup = &setupProposal{}
 		err = json.Unmarshal(payload, p.Setup)
+	case mcpProposalTime, mcpProposalStock:
+		p.Booking = &bookingProposal{}
+		if err = json.Unmarshal(payload, p.Booking); err == nil && (p.Booking.Time == nil) == (p.Booking.Stock == nil) {
+			err = errMCPProposalGone
+		}
+		if err == nil {
+			err = h.db.QueryRow(ctx, `SELECT `+mcpBookingOpenSQL+` FROM mcp_proposals p WHERE p.id = $1::uuid`, id).Scan(&p.Live)
+		}
 	default:
 		err = errMCPProposalGone
 	}
@@ -832,6 +842,10 @@ func (h *Handler) MCPProposalPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if p.Kind == mcpProposalSetup {
 		h.renderSetupProposal(w, r, p, http.StatusOK, "")
+		return
+	}
+	if p.Booking != nil {
+		h.renderBookingProposal(w, r, p, http.StatusOK, "")
 		return
 	}
 	h.renderMCPProposal(w, r, p, http.StatusOK, "", "")
@@ -955,7 +969,15 @@ func (h *Handler) MCPProposalDiscardWeb(w http.ResponseWriter, r *http.Request) 
 			h.renderSetupProposal(w, r, p, status, msg)
 			return
 		}
+		if p.Booking != nil {
+			h.renderBookingProposal(w, r, p, status, msg)
+			return
+		}
 		h.renderMCPProposal(w, r, p, status, "", msg)
+	}
+	if p.AppliedAt != nil && p.Booking != nil {
+		fail(http.StatusConflict, tr(h.requestLang(r), "Der Vorschlag ist bereits gebucht."))
+		return
 	}
 	if p.AppliedAt != nil {
 		fail(http.StatusConflict, "Der Vorschlag ist bereits angelegt und lässt sich nicht mehr verwerfen.")

@@ -1,0 +1,83 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* KI-Zugang (MCP): Vorschlag für eine Zeit- oder Materialbuchung ansehen, buchen oder verwerfen
+     (mcp_booking.go). Vorlage Detail. Nur Gestaltungswerte aus tokens.css. */}}
+{{$p := .P}}
+<style>
+.kib{display:flex;flex-direction:column;gap:var(--sp-4);max-width:980px}
+.kib-head{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap}
+.kib-head h1{font-size:var(--fs-xl);margin:0;flex:1 1 240px;min-width:0;display:flex;gap:var(--sp-2);align-items:center}
+.kib-note{font-size:var(--fs-sm);color:var(--muted);margin:0}
+.kib-msg{border:1px solid var(--err);background:var(--err-soft);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm);white-space:pre-line}
+.kib-msg.warn{border-color:var(--warn);background:var(--warn-soft)}
+.kib-state{font-size:var(--fs-sm);border-radius:var(--r-s);padding:var(--sp-1) var(--sp-3);border:1px solid var(--border);background:var(--bg2)}
+.kib-state.ok{border-color:var(--ok);background:var(--ok-soft)}
+.kib-state.warn{border-color:var(--warn);background:var(--warn-soft)}
+.kib-facts{display:grid;grid-template-columns:max-content 1fr;gap:var(--sp-1) var(--sp-4);font-size:var(--fs-sm);margin:0}
+.kib-facts dt{color:var(--muted)}
+.kib-facts dd{margin:0;overflow-wrap:anywhere}
+.kib-line{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-4);padding:var(--sp-2) 0;border-bottom:1px solid var(--border);font-size:var(--fs-sm)}
+.kib-line:last-child{border-bottom:0}
+.kib-line b{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+.kib-line .sub{flex:1 1 100%;color:var(--muted);overflow-wrap:anywhere}
+.kib-people{display:flex;flex-direction:column;gap:var(--sp-2);margin:var(--sp-2) 0 var(--sp-4)}
+.kib-people label{display:flex;gap:var(--sp-2);align-items:center;font-size:var(--fs-sm)}
+.kib-actions{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+</style>
+<div class="kib">
+  <div class="kib-head">
+    <h1><i class="ti ti-sparkles"></i> {{if eq .Kind "stock"}}{{t "KI-Vorschlag: Material"}}{{else}}{{t "KI-Vorschlag: Zeit"}}{{end}}</h1>
+    {{if not .Pending}}<span class="kib-state ok"><i class="ti ti-check"></i> {{t "gebucht"}}</span>
+    {{else if .Expired}}<span class="kib-state warn"><i class="ti ti-clock"></i> {{t "gilt nicht mehr"}}</span>
+    {{else}}<span class="kib-state"><i class="ti ti-hourglass"></i> {{t "wartet auf Bestätigung"}}</span>{{end}}
+    {{if .CanList}}<a class="btn" href="/ki-vorschlaege"><i class="ti ti-arrow-left"></i> {{t "Alle KI-Vorschläge"}}</a>{{end}}
+  </div>
+
+  {{if .Error}}<div class="kib-msg" role="alert"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+  {{if .Pending}}{{if .Expired}}<p class="kib-note">{{t "Nach 24 Stunden, ohne gültigen KI-Zugang oder bei ausgeschaltetem Bereich lässt sich ein Vorschlag nicht mehr buchen. Gebucht wurde nichts."}}</p>
+  {{else}}<p class="kib-note">{{t "Deine KI hat diese Buchung vorbereitet. Gebucht ist noch nichts – erst mit „Buchen“. Stimmt etwas nicht, verwirf den Vorschlag und sag es der KI neu."}}</p>{{end}}{{end}}
+  {{if .Problem}}<div class="kib-msg" role="alert"><i class="ti ti-ban"></i> {{t "Das lässt sich gerade nicht buchen:"}} {{.Problem}}</div>{{end}}
+  {{range .Warnings}}<div class="kib-msg warn" role="status"><i class="ti ti-alert-triangle"></i> {{.}}</div>{{end}}
+
+  <section class="card">
+    <div class="card-title"><span><i class="ti {{if eq .Kind "stock"}}ti-package{{else}}ti-clock{{end}}"></i> {{t "Buchung"}}</span></div>
+    <dl class="kib-facts">
+      {{range .Facts}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}
+      <dt>{{t "Vorgeschlagen"}}</dt><dd>{{$p.Created.Local.Format "02.01.2006 15:04"}}</dd>
+      {{if $p.AppliedAt}}<dt>{{t "Gebucht"}}</dt><dd>{{$p.AppliedAt.Local.Format "02.01.2006 15:04"}}</dd>
+      {{else}}<dt>{{t "Gültig bis"}}</dt><dd>{{$p.Expires.Local.Format "02.01.2006 15:04"}}</dd>{{end}}
+    </dl>
+  </section>
+
+  {{if .Lines}}
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-list-details"></i> {{t "Positionen"}} ({{len .Lines}})</span></div>
+    {{range .Lines}}
+    <div class="kib-line">
+      <b>{{.Part}}{{if .Number}} ({{.Number}}){{end}}</b><span>{{.Qty}}</span>
+      <span class="sub"><i class="ti ti-map-pin"></i> {{.From}}{{if .To}} → {{.To}}{{end}} · {{t "frei jetzt"}} {{.Before}} → {{t "danach"}} {{.After}}{{if .Double}} · <i class="ti ti-alert-triangle"></i> {{t "schon einmal gebucht oder vorgeschlagen"}}{{end}}</span>
+    </div>
+    {{end}}
+  </section>
+  {{end}}
+
+  {{if .Pending}}
+  <section class="card">
+    {{if .CanApply}}
+    <form id="kib-book" method="post" action="/ki-vorschlag/{{$p.ID}}/buchen" autocomplete="off">
+      {{if .People}}
+      <p class="kib-note">{{t "War dabei – die Zeit wird unbestätigt eingetragen, jede Person bestätigt sie selbst. Wer nicht dabei war, wird abgewählt."}}</p>
+      <div class="kib-people">{{range .People}}<label><input type="checkbox" name="person" value="{{.ID}}" checked> {{.Name}}</label>{{end}}</div>
+      {{end}}
+    </form>
+    {{end}}
+    <div class="kib-actions">
+      {{if .CanApply}}<button type="submit" form="kib-book" class="btn btn-primary"><i class="ti ti-check"></i> {{t "Buchen"}}</button>{{end}}
+      {{if .CanDiscard}}<form method="post" action="/ki-vorschlag/{{$p.ID}}/verwerfen" data-pdh-confirm="{{t "Vorschlag verwerfen?"}}">
+        <button type="submit" class="btn"><i class="ti ti-trash"></i> {{t "Verwerfen"}}</button>
+      </form>{{end}}
+    </div>
+  </section>
+  {{end}}
+</div>
+{{end}}

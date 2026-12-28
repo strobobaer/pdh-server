@@ -65,6 +65,8 @@ func (h *Handler) mcpProposalVisible(r *http.Request, kind, ownerID string, hasP
 		return own || h.canManageFieldSets(r)
 	case mcpProposalSyncMap:
 		return own || (hasProfile && h.syncCanDept(r, permSyncEdit, dept))
+	case mcpProposalTime, mcpProposalStock: // Zeiten und Buchungen einer Person sieht nur sie selbst, auch keine Verwaltung
+		return own
 	case mcpProposalSetup:
 		return own || (len(linkRef) > 0 && h.setupProposalVisibleRef(r, linkRef[0]))
 	}
@@ -87,8 +89,8 @@ func (h *Handler) listMCPProposals(r *http.Request, done bool) (items []mcpPropo
 		LEFT JOIN users u ON u.id = p.user_id
 		LEFT JOIN users a ON a.id = p.applied_by
 		LEFT JOIN sync_profiles sp ON p.kind = $2 AND p.link_ref = $3::text || ':' || sp.id::text
-		WHERE (p.applied_at IS NOT NULL OR p.expires_at <= now()) = $1
-		ORDER BY p.created_at DESC, p.id DESC`, done, mcpProposalSyncMap, syncRef)
+		WHERE (p.applied_at IS NOT NULL OR p.expires_at <= now() OR (p.kind = ANY($4) AND NOT `+mcpBookingOpenSQL+`)) = $1
+		ORDER BY p.created_at DESC, p.id DESC`, done, mcpProposalSyncMap, syncRef, []string{mcpProposalTime, mcpProposalStock})
 	if err != nil {
 		return nil, 0, err
 	}
@@ -142,6 +144,8 @@ func (h *Handler) MCPProposalsPage(w http.ResponseWriter, r *http.Request) {
 	switch q.Get("msg") {
 	case "discarded":
 		d.Msg = tr(d.Lang, "Vorschlag verworfen – nichts geändert.")
+	case "booked":
+		d.Msg = tr(d.Lang, "Gebucht.")
 	case "gone":
 		d.Gone = true
 	}
