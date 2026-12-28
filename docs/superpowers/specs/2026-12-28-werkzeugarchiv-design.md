@@ -1,6 +1,6 @@
 # Werkzeugarchiv: Sägen, Fräser, Bohrer, Zerspaner – Entwurf
 
-Stand: 28.12.2026, `main` 0.82.469. **Noch nicht bestätigt.** Versions- und Migrationsnummern werden beim Bau vergeben.
+Stand: 28.12.2026, `main` 0.82.469. **Bestätigt mit den Antworten in Abschnitt 17 (Anwender 28.12.2026); sie gehen den übrigen Abschnitten vor.** Versions- und Migrationsnummern werden beim Bau vergeben.
 **[F]** = Festlegung im Entwurf, nicht vom Anwender genannt; bitte beim Lesen prüfen. Offene Fragen: Abschnitt 16.
 
 ## 1. Zweck
@@ -266,3 +266,10 @@ Die Reihenfolge ist auch die Abhängigkeit: 2 bis 6 brauchen 1, 6 braucht 2 und 
 3. **Wer darf ausmustern?** Jeder, der wechselt, oder nur mit eigenem Recht? *Empfehlung: eigenes Recht. Wer es nicht hat, schlägt das Ausmustern im Assistenten vor; das Werkzeug wartet dann auf die Entscheidung.*
 4. **Fälliger Wechsel:** Nur Meldung und Liste, oder zusätzlich eine Aufgabe? *Empfehlung: Meldung und Liste; die Aufgabe je Art einschaltbar, Vorgabe aus – bei täglichen Bandwechseln wären es sonst zu viele.*
 5. **Vorhandene Liste:** Gibt es heute schon eine Liste der Sägen (Excel, Papier, Nummern auf den Werkzeugen)? *Empfehlung: wenn ja, bitte ein Muster geben; dann kommt eine einmalige Übernahme aus CSV in Paket 1.*
+
+## 17. Antworten des Anwenders (28.12.2026)
+1. **Laufzeit:** keine Schätzung. „Es gibt dann einen manuell einzutragenden Wert, eigentlich immer“: Die Handeingabe beim Ausbau ist immer möglich und der Regelfall, ein Zähler der Anlage ist nur ein Vorschlag. Abschnitt 7 Punkt 3 und das „≈“ entfallen.
+2. **Schärfauftrag:** gesammelt von Hand, je Art einschaltbar „ab n wartenden Werkzeugen von selbst“.
+3. **Ausmustern:** eigenes Recht; alle anderen schlagen es im Assistenten vor, das Werkzeug wartet auf die Entscheidung.
+4. **Fälliger Wechsel:** Meldung und Liste, Aufgabe je Art einschaltbar, Vorgabe aus.
+5. **Vorhandene Liste:** nur auf Papier. Kein CSV-Import; „mehrere gleiche anlegen“, eingravierte Nummer und Anfangsstand müssen das Abtippen schnell machen (schnelle Reihenerfassung).
