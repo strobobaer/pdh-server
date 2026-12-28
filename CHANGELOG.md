@@ -21,6 +21,9 @@ im Kapitel „Versionen & Updates“ an.
 - Dashboard: Widget „Messgeräte“ mit Ampel und letztem Wert, auffällige Geräte zuerst.
 - Zähler und Stückzahl aus einer Vorlage zählen nach einem Neustart des Geräts richtig weiter.
 
+### Behoben
+- ESPPDH, S0-Zähler: Die Leistung kommt jetzt alle 10 Sekunden, auch bei kleiner Last und bei 0 W. Bisher galt sie dann als veraltet. Vorhandene Geräte brauchen dafür eine neu gebaute Firmware.
+
 ## [0.82.487] – 2026-12-28
 
 ### Neu

@@ -6658,7 +6658,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Auf der Seite des Geräts unter <b>Zugang am Broker</b> bei <b>Nachrichten</b> das Thema <code>esppdh/&lt;kennung&gt;/#</code> mit <i class="ti ti-copy"></i> kopieren. Ohne https markiert der Knopf das Thema nur – dann mit <kbd>Strg</kbd>+<kbd>C</kbd> kopieren.</li>
       <li><b>Explorer der Verbindung öffnen</b> (braucht das Recht „Import ausführen“).</li>
       <li>Das Thema in den Themenfilter einfügen und <b>Starten</b> drücken.</li>
-      <li>Im Themenbaum stehen <code>status</code> und je Baustein seine Werte, z. B. <code>s0-1/zaehlerstand</code>. Die meisten Werte kommen alle 10 Sekunden. Die Leistung des S0-Zählers kommt nur, wenn Impulse eintreffen – bei kleiner Last seltener; kommt 5 Minuten lang kein Impuls, meldet das Gerät 0. Den Zählerstand gibt es ab dem ersten Impuls.</li>
+      <li>Im Themenbaum stehen <code>status</code> und je Baustein seine Werte, z. B. <code>s0-1/zaehlerstand</code>. Die meisten Werte kommen alle 10 Sekunden. Die Leistung des S0-Zählers rechnet das Gerät aus dem Abstand der Impulse und wiederholt den letzten Wert; kommt 5 Minuten lang kein Impuls, meldet es 0. (Firmware, die vor Version 0.82.490 gebaut wurde, sendet die Leistung nur mit den Impulsen – neu bauen und aufspielen.) Den Zählerstand gibt es ab dem ersten Impuls.</li>
     </ol>
     <p><code>esppdh/&lt;kennung&gt;/status</code> zeigt <code>online</code>, solange das Gerät verbunden ist, und <code>offline</code>, sobald es sich abmeldet oder seine Verbindung abreißt.</p></div>
 

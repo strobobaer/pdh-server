@@ -448,15 +448,15 @@ func TestESPPDHHourWindow(t *testing.T) {
 
 // espTick: Gerät mit Meldung über 10 A und die Läufe der Prüfung.
 type espTick struct {
-	t        *testing.T
-	e        *esppdhEnvT
-	id, slug string
+	t               *testing.T
+	e               *esppdhEnvT
+	id, slug, topic string
 }
 
 func (e *esppdhEnvT) newTick(t *testing.T, name string) *espTick {
 	t.Helper()
 	u := e.wizUser(t)
-	f := &espTick{t: t, e: e, slug: name + "-" + e.sfx}
+	f := &espTick{t: t, e: e, slug: name + "-" + e.sfx, topic: "sct013-1/strom"}
 	f.id = e.tplCreate(t, "maschine", f.slug, espTplAll)
 	if _, err := e.pool.Exec(context.Background(), `UPDATE esppdh_devices SET limit_max = 10, limit_notify = true, limit_notify_by = $2::uuid WHERE id = $1::uuid`, f.id, u.ID); err != nil {
 		t.Fatal(err)
@@ -465,7 +465,7 @@ func (e *esppdhEnvT) newTick(t *testing.T, name string) *espTick {
 }
 
 func (f *espTick) source(val string, at time.Time) fakeTopics {
-	return fakeTopics{running: true, vals: []mqttbroker.TopicValue{{Topic: "esppdh/" + f.slug + "/sct013-1/strom", Payload: val, At: at}}}
+	return fakeTopics{running: true, vals: []mqttbroker.TopicValue{{Topic: "esppdh/" + f.slug + "/" + f.topic, Payload: val, At: at}}}
 }
 
 func (f *espTick) run(val string, at, now time.Time) {
@@ -601,4 +601,45 @@ func TestESPPDHWizardBoardsWithoutScript(t *testing.T) {
 	if !strings.Contains(w.Body.String(), "keinen Netzwerkanschluss (Kabel)") || strings.Contains(w.Body.String(), "– Angaben</span>") {
 		t.Error("Server nimmt eine Platine ohne Netzwerkanschluss mit Kabel an")
 	}
+}
+
+// S0-Zähler mit unterer Grenze: Fällt die Last auf 0 W, kommt die Meldung im zweiten Lauf – das Gerät sendet die 0
+// weiter alle 10 s. Ein totes Gerät meldet keine Grenze, eine kleine Last flackert nicht.
+func TestESPPDHLimitTickPowerFallsToZero(t *testing.T) {
+	e := tplEnv(t)
+	ctx := context.Background()
+	u := e.wizUser(t)
+	f := &espTick{t: t, e: e, slug: "last-" + e.sfx, topic: "s0-1/leistung"}
+	f.id = e.tplCreate(t, "zaehler", f.slug, espTplAll)
+	if _, err := e.pool.Exec(ctx, `UPDATE esppdh_devices SET limit_min = 50, limit_notify = true, limit_notify_by = $2::uuid WHERE id = $1::uuid`, f.id, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	light := func(now time.Time) string {
+		d, err := e.h.esppdhLoad(ctx, f.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e.h.esppdhLights(ctx, []esppdhDevice{d}, now)[d.ID].Key
+	}
+	now := time.Now()
+	for range 3 { // kleine Last, derselbe Wert alle 10 s wiederholt
+		f.run("60", now.Add(-9*time.Second), now)
+		f.want("kleine Last", "", 0)
+		if k := light(now); k != "ok" {
+			t.Errorf("kleine Last: Ampel %q", k)
+		}
+		now = now.Add(time.Minute)
+	}
+	dead := now
+	f.run("0", dead, now)
+	f.want("0 W, erster Lauf", "out", 0)
+	now = now.Add(time.Minute)
+	f.run("0", dead, now)
+	f.want("Gerät tot", "out", 0)
+	if k := light(now); k != "silent" {
+		t.Errorf("Gerät tot: Ampel %q", k)
+	}
+	now = now.Add(time.Minute)
+	f.run("0", now.Add(-5*time.Second), now)
+	f.want("0 W, wieder gemeldet", "sent", 1)
 }
