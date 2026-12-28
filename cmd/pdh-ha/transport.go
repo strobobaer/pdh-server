@@ -26,6 +26,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"pdh/internal/core/sshnode"
 	"pdh/internal/core/sysload"
 	"pdh/internal/ha"
 	"pdh/internal/hostnet"
@@ -96,6 +97,8 @@ type message struct {
 	Net *hostnet.Summary `json:"net,omitempty"`
 	// Load: Auslastung dieses Servers (load.go); ältere Server senden nichts
 	Load *sysload.Sample `json:"load,omitempty"`
+	// SSH: Dienst, Schlüssel und Host-Schlüssel dieses Servers (ssh_node.go); ältere Server senden nichts
+	SSH *sshnode.Info `json:"ssh,omitempty"`
 	// cluster: dieser Knoten darf PostgreSQL für neue Adressen neu starten (addrs set --neustart)
 	RestartPG string `json:"restart_pg,omitempty"`
 	// cluster: Zugang (pg_hba, primary_conninfo) auch ohne Änderung neu schreiben (addrs set, Wiederholung)

@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"pdh/internal/core/sshnode"
 	"pdh/internal/core/sysload"
 	"pdh/internal/ha"
 	"pdh/internal/hostnet"
@@ -120,6 +121,12 @@ type daemon struct {
 	// Auslastung dieses Servers (load.go)
 	ownLoad     atomic.Pointer[sysload.Sample]
 	loadCollect func(context.Context) (sysload.Sample, bool) // nil = messen
+	// SSH-Stand und Schlüsselaufträge (ssh_node.go, ssh_orders.go)
+	ownSSH   atomic.Pointer[sshnode.Info]
+	sshAgent func(ctx context.Context, method, path string, in, out any) error
+	sshDir   string // Ordner der öffentlichen Host-Schlüssel
+	sshWait  time.Duration
+	ssh      *sshOrders
 
 	sys           runner        // Systembefehle (Tests: Fake)
 	reconcileAt   time.Duration // letzter Abgleich (monoton)
@@ -238,6 +245,10 @@ func newDaemon(st store, ev *eventLog) *daemon {
 		ifAddrsFn: listIfAddrs,
 		na6:       icmpNA{},
 		up:        newUpState(),
+		sshAgent:  sshAgentCall,
+		sshDir:    "/etc/ssh",
+		sshWait:   12 * time.Second,
+		ssh:       newSSHOrders(),
 	}
 	d.act = observeActor{ev: ev}
 	d.hooks = newHookRunner(ev)
@@ -418,6 +429,7 @@ func (d *daemon) startLocked() {
 	}
 	if d.node.Kind == "node" {
 		mux.HandleFunc("POST /v1/config/pull", d.configPullHTTP)
+		mux.HandleFunc("POST "+sshSyncPath, d.sshSyncHTTP)
 	}
 	// Adresstest: prüfen auf allen Mitgliedern, Prüfadresse halten nur Server
 	mux.HandleFunc("POST /v1/probe-addr", d.probeAddrHTTP)
@@ -646,6 +658,7 @@ func (d *daemon) run(ctx context.Context) error {
 	go d.hooks.loop(ctx) // Skript-Ordner alle 30 s neu lesen
 	go d.netLoop(ctx)    // eigener Netzwerkzustand für Lebenszeichen und Status
 	go d.loadLoop(ctx)   // eigene Auslastung für das Lebenszeichen
+	go d.sshLoop(ctx)    // SSH-Stand und Schlüsselaufträge
 	d.startLocked()
 	d.unlock()
 	go d.applyFirewall()
