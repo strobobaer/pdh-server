@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="{{uiURL "pdh-feed.css"}}">{{/* Meldungen des Vorgangs: nur im neuen Rahmen */}}
 <link rel="stylesheet" href="{{uiURL "frame.css"}}">
 <link rel="stylesheet" href="{{uiURL "time-manual.css"}}">
+{{if .TerminalInfraID}}<link rel="stylesheet" href="{{uiURL "pdh-siteplan-touch.css"}}">{{end}}{{/* Lageplan für Finger: Seiten am Terminal */}}
 {{with .SideTree}}<link rel="stylesheet" href="{{uiURL "worktree.css"}}">{{with $.Brand.WorkImage}}<style>.wt-bg{--wt-bg:url("{{.}}");--wt-bg-t:{{$.Brand.WorkBGTransp}}%}</style>{{end}}{{end}}
 {{template "head" .}}
 </head>

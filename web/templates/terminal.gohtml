@@ -465,6 +465,8 @@ body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.
 .tw-ptabs{flex-shrink:0;display:flex;flex-wrap:wrap;gap:8px}
 .tw-ptabs .tw-tabs{flex:1 1 auto}
 .tw-ptabs .tw-tab{flex:1 0 auto;text-overflow:clip}
+/* Lageplan (pdh-siteplan-touch.css): bei wenig Höhe gehört der Platz dem Bild, die Frage bleibt für Vorlesehilfen */
+@media (max-height:520px){.tw-mid:has(.spt-split) .tw-q{height:0;margin:0;padding:0;overflow:hidden}}
 /* tw: Ende */
 </style>
 </head>
@@ -1099,6 +1101,6 @@ connect();
 <script src="{{uiURL "pdh-camera.js"}}"></script>
 <script src="{{uiURL "pdh-live.js"}}"></script>
 <script src="/terminal/terminal.js?v={{appVersion}}"></script>
-{{if and (eq .Mode "assistent") .Wiz.Can}}<script src="/terminal/terminal-wizard.js?v={{appVersion}}"></script>{{end}}
+{{if and (eq .Mode "assistent") .Wiz.Can}}{{if .Wiz.Data.Site}}<link rel="stylesheet" href="{{uiURL "pdh-siteplan-touch.css"}}"><script src="{{uiURL "pdh-siteplan.js"}}"></script>{{end}}<script src="/terminal/terminal-wizard.js?v={{appVersion}}"></script>{{end}}
 </body>
 </html>
