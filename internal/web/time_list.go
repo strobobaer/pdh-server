@@ -55,8 +55,9 @@ var timeTargets = []partnerOption{
 	{Value: "maintenance", Label: "Wartung"}, {Value: "project", Label: "Projekt"}, {Value: "production", Label: "Produktion"},
 }
 
-// timeOrigins: Auswahl „Herkunft“ (time_entries.origin_via: leer = PDH, terminal_* = Terminal).
-var timeOrigins = []partnerOption{{Value: "pdh", Label: "PDH"}, {Value: "terminal", Label: "Terminal"}}
+// timeOrigins: Auswahl „Herkunft“ (time_entries.origin_via: leer = PDH, terminal_* = Terminal, ki = vorgeschlagen
+// vom KI-Zugang, bestätigt von der Person).
+var timeOrigins = []partnerOption{{Value: "pdh", Label: "PDH"}, {Value: "terminal", Label: "Terminal"}, {Value: mcpOriginVia, Label: "KI-Zugang"}}
 
 func optionKnown(opts []partnerOption, v string) bool {
 	for _, o := range opts {
@@ -71,6 +72,9 @@ func optionKnown(opts []partnerOption, v string) bool {
 func timeOriginLabel(via string) string {
 	if strings.HasPrefix(via, "terminal") {
 		return "Terminal"
+	}
+	if via == mcpOriginVia {
+		return "KI-Zugang"
 	}
 	return "PDH"
 }
@@ -349,7 +353,9 @@ func (f timeFilter) conds(a string, args *[]any, entries bool) []string {
 	}
 	switch f.origin {
 	case "pdh":
-		out = append(out, a+".origin_via NOT LIKE 'terminal%'")
+		out = append(out, a+".origin_via NOT LIKE 'terminal%' AND "+a+".origin_via <> '"+mcpOriginVia+"'")
+	case mcpOriginVia:
+		out = append(out, a+".origin_via = '"+mcpOriginVia+"'")
 	case "terminal":
 		out = append(out, a+".origin_via LIKE 'terminal%'")
 	}

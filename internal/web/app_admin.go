@@ -403,14 +403,24 @@ func (h *Handler) AppRequestApproveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	var role, deptID string
 	var active, system, bot bool
-	err = tx.QueryRow(ctx, `SELECT role, active, is_system_user, is_bot, COALESCE(department_id::text, '') FROM users WHERE id = $1::uuid FOR SHARE`, userID).
-		Scan(&role, &active, &system, &bot, &deptID)
+	// Gegen gleichzeitiges Beenden aller Zugänge (endAppDevices): vor der Sperre den Stand merken, danach vergleichen.
+	var before, after *time.Time
+	if err = tx.QueryRow(ctx, `SELECT tokens_valid_after FROM users WHERE id = $1::uuid`, userID).Scan(&before); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		serverErr(err)
+		return
+	}
+	err = tx.QueryRow(ctx, `SELECT role, active, is_system_user, is_bot, COALESCE(department_id::text, ''), tokens_valid_after FROM users WHERE id = $1::uuid FOR SHARE`, userID).
+		Scan(&role, &active, &system, &bot, &deptID, &after)
 	if errors.Is(err, pgx.ErrNoRows) {
 		again(http.StatusUnprocessableEntity, "Bitte eine Person wählen.")
 		return
 	}
 	if err != nil {
 		serverErr(err)
+		return
+	}
+	if (before == nil) != (after == nil) || before != nil && !before.Equal(*after) {
+		again(http.StatusConflict, "Gerade wurden alle Zugänge dieser Person beendet. Bitte prüfen, ob das Gerät noch freigegeben werden soll, und dann erneut freigeben.")
 		return
 	}
 	if !active || system || bot {

@@ -168,6 +168,9 @@ func (c *Client) auth(req *http.Request) {
 	req.SetBasicAuth(c.cfg.Username, c.cfg.Password)
 }
 
+// SafeName: der Name, unter dem eine Datei in Nextcloud liegt.
+func SafeName(v string) string { return safeName(v) }
+
 func safeName(v string) string {
 	v = strings.TrimSpace(v)
 	if v == "" {
