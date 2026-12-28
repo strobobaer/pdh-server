@@ -5,6 +5,7 @@ package web
 // design.edit; was später gezeigt wird, entscheiden allein die Rechte des Betrachters (slide_data.go).
 
 import (
+	"errors"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -96,17 +97,23 @@ func slideDataKey(def document.Definition) string {
 
 // designSlideCheckData prüft die Datenobjekte, die gegenüber dem bisherigen Stand neu oder geändert sind: Einstellungen
 // eines Live-Objekts müssen die Prüfung der Datenfolien bestehen; jede Quelle, Anlage und jedes Projekt muss es geben und die
-// Person muss sie sehen dürfen (auch bei Listen und Statistiken). Unveränderte Objekte bleiben unberührt – wer ohne das Recht an der Quelle andere Teile der Folie ändert, soll
-// nicht blockiert werden. Liefert den Text des Fehlers oder "".
-func (h *Handler) designSlideCheckData(r *http.Request, prev, def document.Definition) string {
+// Person muss sie sehen dürfen (auch bei Listen und Statistiken). Unveränderte Objekte bleiben unberührt – wer
+// ohne das Recht an der Quelle andere Teile der Folie ändert, soll nicht blockiert werden. Das gilt nur für dasselbe Objekt
+// (Kennung): In ein anderes Objekt lässt sich ein fremder Bezug nicht übernehmen, auch nicht durch Kopieren. msg: warum die
+// Folie so nicht gespeichert wird; err: Die Prüfung selbst ging nicht.
+func (h *Handler) designSlideCheckData(r *http.Request, prev, def document.Definition) (msg string, err error) {
 	lang := h.requestLang(r)
 	before := map[string]string{}
-	known := map[string]bool{} // Bezüge, die schon in der Folie stehen
+	known := map[string]map[string]bool{} // Objekt -> Bezüge, die es schon hat
+	inSlide := map[string]bool{}          // Bezüge irgendwo in der Folie: nur für die Meldung beim Kopieren
 	for _, o := range prev.AllDataObjects() {
 		b, _ := json.Marshal(o)
-		before[o.OID] = string(b)
-		for _, ref := range liveRefs(o.Live) {
-			known[ref.key()] = true
+		refs := map[string]bool{}
+		for _, ref := range dataRefs(o) {
+			refs[ref], inSlide[ref] = true, true
+		}
+		if o.OID != "" {
+			before[o.OID], known[o.OID] = string(b), refs
 		}
 	}
 	for _, o := range def.AllDataObjects() { // auch verdeckte: eingeblendet wären sie sonst nie geprüft
@@ -114,20 +121,40 @@ func (h *Handler) designSlideCheckData(r *http.Request, prev, def document.Defin
 			ps := terminalSlide{ID: "x", Active: true}
 			applyLive(&ps, *o.Live)
 			if !slices.Contains(document.EmbedLiveKinds, ps.Kind) {
-				return tr(lang, "Diese Art von Datenobjekt gibt es nicht.")
+				return tr(lang, "Diese Art von Datenobjekt gibt es nicht."), nil
 			}
 			if err := validateTerminalSlide(&ps); err != nil {
-				return tr(lang, "Die Einstellungen eines Datenobjekts sind nicht gültig: ") + h.errText(r, err)
+				return tr(lang, "Die Einstellungen eines Datenobjekts sind nicht gültig: ") + h.errText(r, err), nil
 			}
 		}
 		if b, _ := json.Marshal(o); before[o.OID] == string(b) {
 			continue
 		}
-		if msg := h.slideDataProblem(r, o, known); msg != "" {
-			return msg
+		msg, err := h.slideDataProblem(r, o, known[o.OID])
+		if err != nil {
+			return "", err
 		}
+		if msg == "" {
+			continue
+		}
+		if _, old := known[o.OID]; !old && slices.ContainsFunc(dataRefs(o), func(ref string) bool { return inSlide[ref] }) {
+			msg = tr(lang, "Dieses Objekt lässt sich nicht kopieren: Es zeigt Daten, die du nicht sehen darfst. Lösche die Kopie; das ursprüngliche Objekt kann bleiben.")
+		}
+		return msg, nil
 	}
-	return ""
+	return "", nil
+}
+
+// dataRefs: alle Bezüge eines Datenobjekts als Schlüssel, auch die Quelle eines Messwerts.
+func dataRefs(o document.DataObject) []string {
+	var out []string
+	for _, ref := range liveRefs(o.Live) {
+		out = append(out, ref.key())
+	}
+	if o.Value != nil {
+		out = append(out, "value:"+string(o.Value.Src)+":"+strings.ToLower(o.Value.Ref)+":"+o.Value.Field)
+	}
+	return out
 }
 
 // liveRef: ein Bezug eines Live-Objekts auf einen Datensatz.
@@ -166,8 +193,8 @@ var slideRefQueries = map[string]string{
 }
 
 // slideDataProblem: Gibt es alles, worauf das Datenobjekt zeigt, und darf die Person es sehen? known: Bezüge, die nicht mehr
-// geprüft werden. Liefert den Text des Fehlers oder "".
-func (h *Handler) slideDataProblem(r *http.Request, o document.DataObject, known map[string]bool) string {
+// geprüft werden. msg: warum nicht; err: Es lässt sich gerade nicht feststellen (Datenbank) – das ist kein „nein“.
+func (h *Handler) slideDataProblem(r *http.Request, o document.DataObject, known map[string]bool) (msg string, err error) {
 	lang := h.requestLang(r)
 	for _, ref := range liveRefs(o.Live) {
 		if known[ref.key()] {
@@ -176,28 +203,51 @@ func (h *Handler) slideDataProblem(r *http.Request, o document.DataObject, known
 		ok := slideUUIDRe.MatchString(ref.id)
 		if ok {
 			if err := h.db.QueryRow(r.Context(), slideRefQueries[ref.kind], ref.id).Scan(&ok); err != nil {
-				return h.errText(r, err)
+				return "", err
 			}
 		}
 		// eine Meldung für „gibt es nicht“ und „darfst du nicht sehen“: sie soll nicht verraten, ob es den Datensatz gibt
 		if !ok || (ref.kind == "infra" && !h.maySeeReadings(r, ref.id)) || (ref.kind == "project" && !h.canViewRec(r, "project", ref.id)) {
-			return tr(lang, "Eine Anlage, eine Abteilung, einen Schichtplan oder ein Projekt aus einem Datenobjekt gibt es hier nicht, oder du darfst es nicht sehen.")
+			if ok {
+				if err := h.slideSightErr(r, map[string]string{"infra": "infrastructure", "project": "project"}[ref.kind], ref.id); err != nil {
+					return "", err
+				}
+			}
+			return tr(lang, "Eine Anlage, eine Abteilung, einen Schichtplan oder ein Projekt aus einem Datenobjekt gibt es hier nicht, oder du darfst es nicht sehen."), nil
 		}
 	}
 	if o.Value != nil {
 		infra, ok, err := h.slideValueInfra(r.Context(), *o.Value)
 		if err != nil {
-			return h.errText(r, err)
+			return "", err
 		}
 		if !ok {
-			return tr(lang, "Die Quelle eines Messwerts gibt es nicht.")
+			return tr(lang, "Die Quelle eines Messwerts gibt es nicht."), nil
 		}
 		if !h.hasPermRec(r, slideValuePerm(o.Value.Src), "infrastructure", infra) || !h.maySeeInfraRec(r, infra) ||
 			(o.Value.Src == protocol.ValueSrcMeasure && !h.maySeeReadings(r, infra)) {
-			return tr(lang, "Diese Quelle darfst du nicht verwenden: Dir fehlt das Recht, den Wert zu sehen.")
+			if err := h.slideSightErr(r, "infrastructure", infra); err != nil {
+				return "", err
+			}
+			return tr(lang, "Diese Quelle darfst du nicht verwenden: Dir fehlt das Recht, den Wert zu sehen."), nil
 		}
 	}
-	return ""
+	return "", nil
+}
+
+var errSlideSight = errors.New("Deine Rechte lassen sich gerade nicht prüfen. Bitte versuche es noch einmal.")
+
+// slideSightErr: Die Rechteprüfungen sagen bei einem Datenbankfehler „nein“. Hier zeigt sich, ob das „nein“ daher kommt.
+func (h *Handler) slideSightErr(r *http.Request, refType, id string) error {
+	if h.constructionSight(r).Broken {
+		return errSlideSight
+	}
+	u := getUser(r)
+	if u == nil {
+		return nil
+	}
+	_, _, err := h.recordPermCheck(r.Context(), u.ID, string(u.Role), refType, id)
+	return err
 }
 
 // DesignSlidePick: GET /design/d/{id}/pick?what=infra|meter|measure|mapping&q=&infra= – Auswahl für die Datenobjekte. Nur,

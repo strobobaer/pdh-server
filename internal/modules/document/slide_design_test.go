@@ -1,7 +1,9 @@
 package document
 
 import (
+	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"pdh/internal/modules/protocol"
@@ -123,5 +125,35 @@ func TestDefinitionAssetIDsAndRemap(t *testing.T) {
 	d.RemapAssets(map[string]string{testAsset: "01939c0e-0000-7000-8000-0000000000aa"})
 	if d.Masters[0].BgAsset != "01939c0e-0000-7000-8000-0000000000aa" || d.Pages[0].Body[0].Asset != "01939c0e-0000-7000-8000-0000000000aa" || d.Pages[0].Body[1].Asset != other {
 		t.Errorf("RemapAssets: %+v", d)
+	}
+}
+
+// Beim Herunterladen: Weggelassenes wird gezählt, ein Fehler der Prüfung bricht ab statt still wegzulassen.
+func TestForExportCountsAndFails(t *testing.T) {
+	def := func() Definition {
+		live := func(id string, hidden bool) protocol.Element {
+			return protocol.Element{Type: protocol.ElLive, ID: id, Hidden: hidden, Live: &protocol.Live{Kind: "stats_faults"}}
+		}
+		return Definition{Pages: []Page{{Body: []protocol.Element{{Type: protocol.ElText, ID: "t"}, live("a", false), live("b", false), live("c", true)}}}}
+	}
+	d := def()
+	n, err := d.ForExport(func(o DataObject) (bool, error) { return o.OID != "b", nil })
+	if err != nil || n != 2 || len(d.Pages[0].Body) != 2 || d.Pages[0].Body[1].ID != "a" {
+		t.Errorf("weggelassen %d, %v, %+v", n, err, d.Pages[0].Body)
+	}
+	down, calls := errors.New("Datenbank weg"), 0
+	if _, err := def().ForExport(func(DataObject) (bool, error) { calls++; return false, down }); !errors.Is(err, down) || calls != 1 {
+		t.Errorf("Fehler verschluckt: %v nach %d Aufrufen", err, calls)
+	}
+}
+
+// Schriften einer Abweichung: auch die in den festgehaltenen gesperrten Objekten der Basis.
+func TestOverlayFonts(t *testing.T) {
+	el := func(f string) []protocol.Element {
+		return []protocol.Element{{Type: protocol.ElText, Style: protocol.Style{Font: f}}}
+	}
+	o := Overlay{Masters: []Master{{Font: "inter", Header: el("kopf")}}, Pages: []OverlayPage{{Body: el("eigen"), Locked: el("fest")}}}
+	if got := strings.Join(o.Fonts(), ","); got != "eigen,fest,inter,kopf" {
+		t.Error(got)
 	}
 }

@@ -495,7 +495,15 @@
   // Designpaket: die gespeicherte Fassung als Datei (design_import.go)
   function exportPack() {
     if (dirty || saving) { say(T('Bitte erst speichern. Heruntergeladen wird die gespeicherte Fassung.'), true); return; }
-    G.location.assign(B.urls.export);
+    var broken = function () { say(T('Das Herunterladen ist fehlgeschlagen. Bitte versuche es noch einmal.'), true); };
+    fetch(B.urls.export + '?check=1', { credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (j) {
+        if (!j.dropped) return true;
+        var q = T('Im Designpaket werden Objekte dieser Folie fehlen (Anzahl: {n}): Sie sind ausgeblendet oder zeigen Daten, die du nicht sehen darfst. Trotzdem herunterladen?').replace('{n}', j.dropped);
+        return G.pdhConfirm({ text: q, ok: T('Herunterladen') });
+      })
+      .then(function (ok) { if (ok) G.location.assign(B.urls.export); }, broken);
   }
   if (G.location && /[?&]note=import(&|$)/.test(G.location.search || '')) say(T('Die Folie ist übernommen und noch ausgeschaltet. Prüfe sie und schalte sie dann in der Folienliste ein.'));
   (G.pdhDirtyChecks = G.pdhDirtyChecks || []).push(function () { return dirty || saving; }); // Schoner: sperren statt abmelden

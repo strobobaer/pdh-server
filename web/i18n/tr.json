@@ -8381,5 +8381,9 @@
   "Die Folie hat zu viele oder zu große Bilder für ein Designpaket. Erlaubt sind 20 Bilder mit zusammen 12 MB.": "Slaytta bir tasarım paketi için çok fazla veya çok büyük resim var. Toplam 12 MB ile 20 resme izin verilir.",
   "Eigene Schrift auf Basis von {name}": "{name} temelli özel yazı tipi",
   "Eine Anlage, eine Abteilung, einen Schichtplan oder ein Projekt aus einem Datenobjekt gibt es hier nicht, oder du darfst es nicht sehen.": "Bir veri nesnesindeki tesis, bölüm, vardiya planı veya proje burada yok ya da onu görme yetkin yok.",
-  "Eine benutzte Schrift gibt es hier nicht mehr. Bitte eine andere wählen.": "Kullanılan bir yazı tipi artık burada yok. Lütfen başka birini seç."
+  "Eine benutzte Schrift gibt es hier nicht mehr. Bitte eine andere wählen.": "Kullanılan bir yazı tipi artık burada yok. Lütfen başka birini seç.",
+  "Dieses Objekt lässt sich nicht kopieren: Es zeigt Daten, die du nicht sehen darfst. Lösche die Kopie; das ursprüngliche Objekt kann bleiben.": "Bu nesne kopyalanamaz: görmene izin verilmeyen verileri gösteriyor. Kopyayı sil; özgün nesne kalabilir.",
+  "Deine Rechte lassen sich gerade nicht prüfen. Bitte versuche es noch einmal.": "Yetkilerin şu anda denetlenemiyor. Lütfen yeniden dene.",
+  "Das Herunterladen ist fehlgeschlagen. Bitte versuche es noch einmal.": "İndirme başarısız oldu. Lütfen yeniden dene.",
+  "Im Designpaket werden Objekte dieser Folie fehlen (Anzahl: {n}): Sie sind ausgeblendet oder zeigen Daten, die du nicht sehen darfst. Trotzdem herunterladen?": "Tasarım paketinde bu slaytın bazı nesneleri eksik olacak (sayı: {n}): gizliler veya görmene izin verilmeyen verileri gösteriyorlar. Yine de indirilsin mi?"
 }

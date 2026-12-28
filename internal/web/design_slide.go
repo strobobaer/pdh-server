@@ -243,7 +243,12 @@ func (h *Handler) DesignSlideSave(w http.ResponseWriter, r *http.Request) {
 		slideJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": msg})
 		return
 	}
-	if msg := h.designSlideCheckData(r, prev, def); msg != "" {
+	msg, err := h.designSlideCheckData(r, prev, def)
+	if err != nil {
+		slideJSON(w, http.StatusInternalServerError, map[string]any{"error": h.errText(r, err)})
+		return
+	}
+	if msg != "" {
 		slideJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": msg})
 		return
 	}

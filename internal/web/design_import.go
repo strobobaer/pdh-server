@@ -279,7 +279,11 @@ func (h *Handler) DesignImportPack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if wantSlide {
-		if msg := h.designSlideCheckData(r, document.Definition{}, *def); msg != "" {
+		msg, err := h.designSlideCheckData(r, document.Definition{}, *def)
+		if err != nil {
+			msg = h.errText(r, err)
+		}
+		if msg != "" {
 			fail(msg)
 			return
 		}
@@ -556,6 +560,7 @@ func (h *Handler) designImportChange(w http.ResponseWriter, r *http.Request, f f
 var exportNameRe = regexp.MustCompile(`[^\p{L}\p{N}._-]+`)
 
 // DesignSlideExport: GET /design/d/{id}/export – die freigegebene Folie als Designpaket (samt Bildern und Formatvorlagen).
+// Mit ?check=1 kommt nur die Zahl der Objekte, die im Designpaket fehlen werden.
 func (h *Handler) DesignSlideExport(w http.ResponseWriter, r *http.Request) {
 	doc, ok := h.designSlideDoc(w, r)
 	if !ok {
@@ -574,7 +579,19 @@ func (h *Handler) DesignSlideExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Nur was die Person hier selbst sieht, verlässt das PDH: Verdecktes und Daten fremder Anlagen oder Projekte bleiben da.
-	def.ForExport(func(o document.DataObject) bool { return h.slideDataProblem(r, o, nil) == "" })
+	dropped, err := def.ForExport(func(o document.DataObject) (bool, error) {
+		msg, err := h.slideDataProblem(r, o, nil)
+		return msg == "", err
+	})
+	if err != nil {
+		componentLog("design").Error().Err(err).Msg("designpaket: sicht auf die daten prüfen")
+		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
+		return
+	}
+	if r.URL.Query().Get("check") != "" { // Zeichenfläche: vor dem Herunterladen sagen, was fehlen wird
+		slideJSON(w, http.StatusOK, map[string]any{"dropped": dropped})
+		return
+	}
 	var images []designpack.Image
 	size := 0
 	for i, id := range def.AssetIDs() {

@@ -26,8 +26,8 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Das PDH prüft Designpakete und Schriften beim Einlesen am Inhalt: feste Obergrenzen, keine Verweise nach außen, keine Skripte. Gespeichert wird nur der geprüfte Teil.
-- Ein heruntergeladenes Designpaket enthält keine ausgeblendeten Objekte und keine Daten, die du selbst nicht sehen darfst.
-- Folien gestalten: Auch bei Listen und Statistiken prüft das PDH beim Speichern, ob du die gewählten Anlagen und Projekte sehen darfst.
+- Ein heruntergeladenes Designpaket enthält keine ausgeblendeten Objekte und keine Daten, die du selbst nicht sehen darfst. Fehlt deshalb etwas, nennt das PDH vorher die Zahl der Objekte.
+- Folien gestalten: Auch bei Listen und Statistiken prüft das PDH beim Speichern, ob du die gewählten Anlagen und Projekte sehen darfst. Ein Objekt mit Daten, die du nicht sehen darfst, lässt sich nicht kopieren.
 - Schriften, Bausteine und Formatvorlagen für alle liest nur ein, wer „Design-Administrator“ in allen Abteilungen ist.
 
 ## [0.82.475] – 2026-12-28

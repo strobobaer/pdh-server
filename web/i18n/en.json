@@ -8381,5 +8381,9 @@
   "Die Folie hat zu viele oder zu große Bilder für ein Designpaket. Erlaubt sind 20 Bilder mit zusammen 12 MB.": "The slide has too many or too large images for a design package. Up to 20 images with a total of 12 MB are allowed.",
   "Eigene Schrift auf Basis von {name}": "Custom font based on {name}",
   "Eine Anlage, eine Abteilung, einen Schichtplan oder ein Projekt aus einem Datenobjekt gibt es hier nicht, oder du darfst es nicht sehen.": "An asset, department, shift plan or project used by a data object does not exist here, or you are not allowed to see it.",
-  "Eine benutzte Schrift gibt es hier nicht mehr. Bitte eine andere wählen.": "A font in use no longer exists here. Please choose another one."
+  "Eine benutzte Schrift gibt es hier nicht mehr. Bitte eine andere wählen.": "A font in use no longer exists here. Please choose another one.",
+  "Dieses Objekt lässt sich nicht kopieren: Es zeigt Daten, die du nicht sehen darfst. Lösche die Kopie; das ursprüngliche Objekt kann bleiben.": "This object cannot be copied: it shows data you are not allowed to see. Delete the copy; the original object can stay.",
+  "Deine Rechte lassen sich gerade nicht prüfen. Bitte versuche es noch einmal.": "Your rights cannot be checked right now. Please try again.",
+  "Das Herunterladen ist fehlgeschlagen. Bitte versuche es noch einmal.": "The download failed. Please try again.",
+  "Im Designpaket werden Objekte dieser Folie fehlen (Anzahl: {n}): Sie sind ausgeblendet oder zeigen Daten, die du nicht sehen darfst. Trotzdem herunterladen?": "The design package will not contain some objects of this slide (number: {n}): they are hidden or show data you are not allowed to see. Download anyway?"
 }

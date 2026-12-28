@@ -30,20 +30,21 @@
   function font(k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(FONTS, k) ? FONTS[k] : ''; }
   // Importierte Schrift (Schlüssel aus design_fonts): Dateien kommen über dieselbe geprüfte Adresse wie die Bilder der Folie,
   // normal unter <Schlüssel>, fett unter <Schlüssel>-b. Geladen wird erst, wenn die Schrift auf der Seite vorkommt. Jede Folie
-  // hat eine eigene Adresse: Geht die eine nicht (Folie inzwischen ausgeschaltet), gilt die der nächsten. Nach einem Fehler
-  // versucht es das nächste Zeichnen wieder, dieselbe Adresse frühestens nach einer halben Minute.
-  var IMPORT_FONT = /^f[0-9a-f]{12}$/, RETRY_MS = 30000;
-  var faces = {}; // <Schlüssel>[-b] -> { urls: {Adresse: Zeit des letzten Fehlers}, busy, ok }
+  // hat eine eigene Adresse: Geht die eine nicht (Folie inzwischen ausgeschaltet), gilt die der nächsten. Gehen
+  // alle nicht, versucht es ein Zeitgeber nach einer halben Minute wieder (höchstens zehnmal) – auch auf einer Folie, die
+  // stehen bleibt. Eine neue Adresse und jedes spätere Zeichnen versuchen es ebenfalls.
+  var IMPORT_FONT = /^f[0-9a-f]{12}$/, RETRY_MS = 30000, RETRY_MAX = 10;
+  var faces = {}; // <Schlüssel>[-b] -> { urls: {Adresse: Zeit des letzten Fehlers}, busy, ok, timer, retries }
   function loadFace(name, family, weight) {
     var f = faces[name], now = Date.now(), url = '';
     if (f.busy || f.ok) return;
     Object.keys(f.urls).forEach(function (u) { if (!url && (!f.urls[u] || now - f.urls[u] >= RETRY_MS)) url = u; });
-    if (!url) return;
+    if (!url) { retryLater(f, name, family, weight); return; }
     var face;
     try {
       face = new FontFace(family, 'url("' + url + '")', { weight: weight, display: 'swap' });
       document.fonts.add(face);
-    } catch (e) { f.urls[url] = now; return; } // dann gilt die Systemschrift
+    } catch (e) { f.urls[url] = now; retryLater(f, name, family, weight); return; } // dann gilt die Systemschrift
     f.busy = true;
     face.loaded.then(function () { f.busy = false; f.ok = true; }, function () {
       document.fonts.delete(face);
@@ -52,13 +53,18 @@
       loadFace(name, family, weight); // eine andere Folie kennt vielleicht eine gültige Adresse
     });
   }
+  function retryLater(f, name, family, weight) {
+    if (f.timer || f.retries >= RETRY_MAX) return;
+    f.retries++;
+    f.timer = setTimeout(function () { f.timer = 0; loadFace(name, family, weight); }, RETRY_MS + 100);
+  }
   function addFont(k, assetURL) {
     if (typeof k !== 'string' || !IMPORT_FONT.test(k)) return font(k);
     var url = typeof assetURL === 'function' ? assetURL : defaultAssetURL;
     if (typeof FontFace === 'function' && document.fonts && document.fonts.add) {
       [['', '100 500'], ['-b', '600 900']].forEach(function (x) {
         var name = k + x[0], u = url(name);
-        if (!faces[name]) faces[name] = { urls: {}, busy: false, ok: false };
+        if (!faces[name]) faces[name] = { urls: {}, busy: false, ok: false, timer: 0, retries: 0 };
         if (!Object.prototype.hasOwnProperty.call(faces[name].urls, u)) faces[name].urls[u] = 0;
         loadFace(name, 'pdh-' + k, x[1]);
       });

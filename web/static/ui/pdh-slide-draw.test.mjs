@@ -8,7 +8,7 @@ const KEY = 'f0123456789ab';
 
 // load: Zeichenfunktion mit nachgestellter Schriftverwaltung; good = Adressen, die eine Datei liefern.
 function load(good) {
-  const tried = [], shown = new Set();
+  const tried = [], shown = new Set(), timers = [];
   let now = 1e6;
   class FontFace {
     constructor(family, src) {
@@ -20,8 +20,13 @@ function load(good) {
   const window = {};
   vm.runInNewContext(readFileSync(new URL('./pdh-slide-draw.js', import.meta.url), 'utf8'), {
     window, FontFace, document: { fonts: { add: (f) => shown.add(f), delete: (f) => shown.delete(f) } }, Date: { now: () => now },
+    setTimeout: (f, ms) => { timers.push({ f, at: now + ms }); return timers.length; },
   });
-  return { D: window.pdhSlideDraw, tried, shown, wait: (ms) => { now += ms; } };
+  const run = (ms) => { // Zeit vergeht, fällige Zeitgeber laufen
+    now += ms;
+    for (const t of timers.splice(0)) if (t.at <= now) t.f(); else timers.push(t);
+  };
+  return { D: window.pdhSlideDraw, tried, shown, timers, run, wait: (ms) => { now += ms; } };
 }
 const settle = () => new Promise((r) => setTimeout(r, 0));
 const slide = (n) => (id) => `/s/${n}/asset/${id}`;
@@ -48,6 +53,23 @@ test('nach einem Fehler später erneut, aber nicht bei jedem Zeichnen', async ()
   e.wait(31000);
   e.D.addFont(KEY, slide(1)); await settle();
   assert.equal(e.shown.size, 2);
+});
+
+test('eine stehende Folie holt die Schrift von selbst nach, aber nicht endlos', async () => {
+  const good = new Set(), e = load(good);
+  e.D.addFont(KEY, slide(1)); await settle(); // einmal gezeichnet, danach nie wieder
+  e.run(10000); await settle();
+  assert.equal(e.tried.length, 2, 'nicht vor einer halben Minute');
+  good.add(`/s/1/asset/${KEY}`).add(`/s/1/asset/${KEY}-b`);
+  e.run(21000); await settle();
+  assert.equal(e.shown.size, 2);
+  assert.equal(e.timers.length, 0);
+
+  const x = load(new Set());
+  x.D.addFont(KEY, slide(1)); await settle();
+  for (let i = 0; i < 40; i++) { x.run(31000); await settle(); }
+  assert.equal(x.tried.length, 2 * 11, 'erster Versuch und zehn Wiederholungen je Schnitt');
+  assert.equal(x.timers.length, 0);
 });
 
 test('fremde Schlüssel erreichen keine Adresse; mitgelieferte tragen eigene Namen', () => {

@@ -240,19 +240,51 @@ func (d Definition) eachList(f func([]protocol.Element) []protocol.Element) {
 	}
 }
 
-// ForExport entfernt verdeckte Objekte und Datenobjekte, die keep ablehnt. So verlässt nichts das PDH, was die Person nicht
-// sieht. Die Definition wird dabei verändert.
-func (d Definition) ForExport(keep func(DataObject) bool) {
+// ForExport entfernt verdeckte Objekte und Datenobjekte, die keep ablehnt, und nennt ihre Zahl. So verlässt nichts das PDH,
+// was die Person nicht sieht. Lässt sich ein Objekt nicht prüfen, gilt der Fehler und nichts darf hinaus. Die Definition wird
+// dabei verändert.
+func (d Definition) ForExport(keep func(DataObject) (bool, error)) (dropped int, err error) {
 	d.eachList(func(els []protocol.Element) []protocol.Element {
 		return slices.DeleteFunc(els, func(e protocol.Element) bool {
-			o, data := dataObject(e)
-			return e.Hidden || (data && !keep(o))
+			out := e.Hidden
+			if o, data := dataObject(e); data && !out && err == nil {
+				var ok bool
+				ok, err = keep(o)
+				out = !ok
+			}
+			if out {
+				dropped++
+			}
+			return out
 		})
 	})
+	return dropped, err
 }
 
 // ErrFontGone: eine benutzte Schrift wurde inzwischen gelöscht.
 var ErrFontGone = errors.New("Eine benutzte Schrift gibt es hier nicht mehr. Bitte eine andere wählen.")
+
+// Fonts: die Schriftschlüssel, die in der Abweichung stehen – auch in gesperrten Objekten der Basis, die sie festhält.
+func (o Overlay) Fonts() []string {
+	d := Definition{Masters: o.Masters}
+	for _, p := range o.Pages {
+		d.Pages = append(d.Pages, Page{Body: p.Body}, Page{Body: p.Locked})
+	}
+	return d.Fonts()
+}
+
+// lockSaved ist LockFonts für eine Revision: Schriften der Definition und ihres Overlays (JSON, nil = keine Ableitung).
+func lockSaved(ctx context.Context, q Q, def Definition, overlay *string) error {
+	fonts := def.Fonts()
+	if overlay != nil {
+		o, err := DecodeOverlay([]byte(*overlay))
+		if err != nil {
+			return err
+		}
+		fonts = append(fonts, o.Fonts()...)
+	}
+	return LockFonts(ctx, q, fonts)
+}
 
 // LockFonts hält die importierten Schriften bis zum Ende der Transaktion fest: Gleichzeitig löschen lassen sie sich nicht, und
 // eine schon gelöschte wird bemerkt. Jeder Weg, der eine Definition speichert, ruft es auf.

@@ -8381,5 +8381,9 @@
   "Die Folie hat zu viele oder zu große Bilder für ein Designpaket. Erlaubt sind 20 Bilder mit zusammen 12 MB.": "Слајдот има премногу или преголеми слики за дизајн-пакет. Дозволени се 20 слики со вкупно 12 MB.",
   "Eigene Schrift auf Basis von {name}": "Сопствен фонт врз основа на {name}",
   "Eine Anlage, eine Abteilung, einen Schichtplan oder ein Projekt aus einem Datenobjekt gibt es hier nicht, oder du darfst es nicht sehen.": "Постројка, оддел, распоред на смени или проект од податочен објект не постои овде или немаш право да го видиш.",
-  "Eine benutzte Schrift gibt es hier nicht mehr. Bitte eine andere wählen.": "Користен фонт повеќе не постои овде. Избери друг."
+  "Eine benutzte Schrift gibt es hier nicht mehr. Bitte eine andere wählen.": "Користен фонт повеќе не постои овде. Избери друг.",
+  "Dieses Objekt lässt sich nicht kopieren: Es zeigt Daten, die du nicht sehen darfst. Lösche die Kopie; das ursprüngliche Objekt kann bleiben.": "Овој објект не може да се копира: прикажува податоци што не смееш да ги видиш. Избриши ја копијата; оригиналниот објект може да остане.",
+  "Deine Rechte lassen sich gerade nicht prüfen. Bitte versuche es noch einmal.": "Твоите права моментално не може да се проверат. Обиди се повторно.",
+  "Das Herunterladen ist fehlgeschlagen. Bitte versuche es noch einmal.": "Преземањето не успеа. Обиди се повторно.",
+  "Im Designpaket werden Objekte dieser Folie fehlen (Anzahl: {n}): Sie sind ausgeblendet oder zeigen Daten, die du nicht sehen darfst. Trotzdem herunterladen?": "Во дизајн-пакетот ќе недостигаат објекти од овој слајд (број: {n}): скриени се или прикажуваат податоци што не смееш да ги видиш. Сепак да се преземе?"
 }

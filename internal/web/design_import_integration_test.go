@@ -300,7 +300,13 @@ func TestDesignSlideDataSightIntegration(t *testing.T) {
 	def.Pages[0].Body = append(def.Pages[0].Body, live("liste", list), live("stat", stats), live("offen", open), hidden)
 
 	ra, rb := e.req(admin, "GET", "/", nil), e.req(blind, "GET", "/", nil)
-	if msg := h.designSlideCheckData(ra, document.Definition{}, def); msg != "" {
+	check := func(r *http.Request, prev, def document.Definition) string {
+		t.Helper()
+		msg, err := h.designSlideCheckData(r, prev, def)
+		e.must(err)
+		return msg
+	}
+	if msg := check(ra, document.Definition{}, def); msg != "" {
 		t.Errorf("mit Recht: %s", msg)
 	}
 	for name, l := range map[string]protocol.Live{"Liste": list, "Statistik": stats,
@@ -308,18 +314,33 @@ func TestDesignSlideDataSightIntegration(t *testing.T) {
 		"Projekt":       {Kind: "stats_faults", StatsDays: 7, ProjectID: project}} {
 		d := document.SlideTemplateDefinition("title", "x")
 		d.Pages[0].Body = append(d.Pages[0].Body, live("a", l))
-		if h.designSlideCheckData(rb, document.Definition{}, d) == "" {
+		if check(rb, document.Definition{}, d) == "" {
 			t.Errorf("%s ohne Recht angenommen", name)
 		}
-		if name == "fremde Anlage" && h.designSlideCheckData(ra, document.Definition{}, d) == "" {
+		if name == "fremde Anlage" && check(ra, document.Definition{}, d) == "" {
 			t.Error("Anlage, die es nicht gibt, angenommen")
 		}
 		// schon vorhandene Bezüge blockieren niemanden, der etwas anderes ändert
 		c := document.SlideTemplateDefinition("title", "x")
 		l.Title = "neu"
 		c.Pages[0].Body = append(c.Pages[0].Body, live("a", l))
-		if msg := h.designSlideCheckData(rb, d, c); msg != "" {
+		if msg := check(rb, d, c); msg != "" {
 			t.Errorf("%s unverändert: %s", name, msg)
+		}
+		// … aber nur an demselben Objekt: kopieren oder in ein anderes Objekt übernehmen geht nicht
+		for what, body := range map[string][]protocol.Element{
+			"Kopie": {live("a", l), live("b", l)}, "Übernahme": {live("a", open), live("b", l)}} {
+			c.Pages[0].Body = append(document.SlideTemplateDefinition("title", "x").Pages[0].Body, body...)
+			if msg := check(rb, d, c); !strings.Contains(msg, "nicht kopieren") {
+				t.Errorf("%s, %s: %q", name, what, msg)
+			}
+		}
+		// auch nicht in ein vorhandenes anderes Objekt
+		two := document.SlideTemplateDefinition("title", "x")
+		two.Pages[0].Body = append(two.Pages[0].Body, live("a", l), live("b", open))
+		c.Pages[0].Body = append(document.SlideTemplateDefinition("title", "x").Pages[0].Body, live("a", l), live("b", l))
+		if check(rb, two, c) == "" {
+			t.Errorf("%s: Bezug in ein vorhandenes Objekt übernommen", name)
 		}
 	}
 
@@ -341,6 +362,28 @@ func TestDesignSlideDataSightIntegration(t *testing.T) {
 		if strings.Join(got, ",") != want {
 			t.Errorf("Export: %v statt %s", got, want)
 		}
+		// vorher nennt das PDH die Zahl der Objekte, die fehlen
+		w = httptest.NewRecorder()
+		h.DesignSlideExport(w, withURLID(e.req(uid, "GET", "/design/d/"+s.DocumentID+"/export?check=1", nil), s.DocumentID))
+		if n := fmt.Sprintf(`"dropped":%d`, 4-len(got)); w.Code != http.StatusOK || !strings.Contains(strings.ReplaceAll(w.Body.String(), " ", ""), n) {
+			t.Errorf("Zahl der fehlenden Objekte: %d %s, erwartet %s", w.Code, w.Body.String(), n)
+		}
+	}
+
+	// Datenbank antwortet nicht: ein Fehler, kein „darfst du nicht sehen“ und kein Paket ohne die Objekte
+	dead, cancel := context.WithCancel(ra.Context())
+	cancel()
+	for _, o := range def.AllDataObjects() {
+		msg, err := h.slideDataProblem(ra.WithContext(dead), o, nil)
+		if len(o.Live.InfraIDs) > 0 && (err == nil || msg != "") {
+			t.Errorf("%s ohne Datenbank: %q %v", o.OID, msg, err)
+		}
+	}
+	if _, err := h.designSlideCheckData(ra.WithContext(dead), document.Definition{}, def); err == nil {
+		t.Error("Speichern ohne Prüfung")
+	}
+	if err := h.slideSightErr(ra.WithContext(dead), "infrastructure", infra); err == nil {
+		t.Error("Rechte nicht lesbar: kein Fehler")
 	}
 }
 
