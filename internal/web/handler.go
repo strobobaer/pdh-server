@@ -769,6 +769,9 @@ func NewHandler(
 		importPoll:  scheduler.NewIntervalManager(),
 	}
 	h.stocktakeProtocol = h.storeStocktakeDocument
+	if db != nil { // importierte Schriften in Ausdrucken (design_import.go)
+		protocol.SetFontSource(designFontSource(db))
+	}
 	assignees.SetRemovedHook(h.notifyUnassigned)
 	h.construction = &constructionCache{load: h.loadConstructionSnapshot}
 	// Projektmodus schalten: freigegeben seit 0.82.421; PDH_CONSTRUCTION_PREVIEW=0 verbirgt den Schalter wieder
@@ -1030,6 +1033,14 @@ func (h *Handler) Routes() chi.Router {
 	// Bereich Design (design_workplace.go, design_assets.go): Arbeitsplatz, Prüfseite des Kerns, Bild-Assets der Dokumente
 	r.Get("/design", h.DesignWorkplace)
 	r.Get("/design/check", h.DesignCheck)
+	r.Get("/design/import", h.DesignImportPage) // Folien, Bausteine, Formatvorlagen und Schriften einlesen (design_import.go)
+	r.Post("/design/import/pack", h.DesignImportPack)
+	r.Post("/design/import/font", h.DesignImportFont)
+	r.Post("/design/import/fonts/{id}/active", h.DesignImportFontActive)
+	r.Post("/design/import/fonts/{id}/delete", h.DesignImportFontDelete)
+	r.Post("/design/import/library/{id}/delete", h.DesignImportLibraryDelete)
+	r.Get("/design/d/{id}/export", h.DesignSlideExport) // Folie als Designpaket herunterladen
+	r.Post("/design/d/{id}/block", h.DesignSlideBlock)  // Baustein der Bibliothek in die Folie holen
 	r.Post("/design/migrate", h.DesignMigrate)            // Bestandsmigration: Vorlagen ins neue Format übernehmen (design_migrate.go)
 	r.Post("/design/migrate/force", h.DesignMigrateForce) // Trotzdem umwandeln: nur nach Vorschau der Abweichungen und mit Bestätigung
 	r.Post("/design/migrate/hide", h.DesignMigrateHide)   // Schalter „Alte Editoren ausblenden“ (nur wenn alles migriert und aktiv)

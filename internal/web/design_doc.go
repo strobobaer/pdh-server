@@ -39,6 +39,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"pdh/internal/modules/designpack"
 	"pdh/internal/modules/document"
 	"pdh/internal/modules/protocol"
 )
@@ -342,6 +343,10 @@ func (h *Handler) DesignDocSave(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": tr(lang, err.Error())})
 		return
 	}
+	if msg := h.designFontProblem(r, designpack.DefinitionFonts(rev.Def), designpack.DefinitionFonts(def)); msg != "" {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": msg})
+		return
+	}
 	tx, err := h.db.Begin(r.Context())
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": tr(lang, h.docMsg(r, err))})
@@ -471,6 +476,7 @@ func (h *Handler) DesignDocEdit(w http.ResponseWriter, r *http.Request) {
 		mst := designMasterOf(def)
 		h.letterheadBoot(r.Context(), boot, doc, def)
 		boot["profile"] = "doc"
+		boot["fonts"] = h.designFonts(r.Context(), lang, designpack.DefinitionFonts(def))
 		boot["insert"] = h.designInsertBoot(lang, doc)
 		boot["format"] = map[string]float64{"w": def.Format.W, "h": def.Format.H}
 		boot["margin"], boot["headerH"], boot["footerH"] = mst.Margin, mst.HeaderH, mst.FooterH

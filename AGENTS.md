@@ -432,6 +432,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    (`milestones_api.go`, `docs/meilensteine-api.md`, Migration 543) und lesendes KI-Werkzeug `milestones` mit 0.82.475. Schreibende
    KI-Werkzeuge schließt der Entwurf aus. Änderungen an Meilensteinen nur über `msCreate`/`msUpdate`/`msSetStatus`/`msSetTasks`/`msDelete`. Weitere kleinere Ausbaustufen: Zuständige Paket 2, Rechtskataster, ESPPDH-Vorlagen für
    Messaufgaben, SSH im Verbund, Energie-Vorschläge im Copilot, Messwert-Import, Folien wie PowerPoint.
+   **Folien-Designer, Rest** (Schriften Inter/Roboto, Seite `/design/import`, Migration 546) mit 0.82.479 gebaut; offen
+   Browserprüfung. Dauerregeln: Hochgeladene Schriften nur über `ttf.Rebuild`, Designpakete nur über `designpack.Read`; wer
+   Schriften in Vorlagen speichert, prüft mit `designFontProblem`.
 9. **Knopf „Tailnet-Zugang einrichten“:** mit 0.82.418 gebaut; offen Browserabnahme und Probe an einem echten
    Server mit Tailscale.
 10. **Alle Logs unter „Protokoll ansehen“** (Anwender 24.12.2026, Entwurf `2026-12-24-protokoll-alle-quellen-design.md`

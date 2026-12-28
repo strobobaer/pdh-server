@@ -35,6 +35,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"pdh/internal/modules/designpack"
 	"pdh/internal/modules/document"
 	"pdh/internal/modules/protocol"
 )
@@ -611,6 +612,7 @@ func (h *Handler) DesignFormEdit(w http.ResponseWriter, r *http.Request) {
 	boot := map[string]any{
 		"doc": doc.ID, "rev": rev.Rev, "name": doc.Name, "number": doc.Number, "edited": edited, "note": rev.ChangeNote, "needNote": rev.Rev > 1,
 		"format": map[string]float64{"w": def.Format.W, "h": def.Format.H},
+		"fonts":  h.designFonts(r.Context(), lang, designpack.DefinitionFonts(def)),
 		"margin": mst.Margin, "headerH": mst.HeaderH, "footerH": mst.FooterH,
 		"pages": pages, "header": header, "footer": footer, "refs": refs, "refKinds": refKinds, "refModes": modes, "refTargets": refTargets,
 		"locked": lockedKeys, "insert": h.designInsertBoot(lang, doc), "fields": fields, "tables": tables, "palette": formPalette(lang), "problems": formProblems(lang, def),
@@ -670,6 +672,10 @@ func (h *Handler) DesignFormSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": tr(lang, err.Error())})
+		return
+	}
+	if msg := h.designFontProblem(r, designpack.DefinitionFonts(rev.Def), designpack.DefinitionFonts(def)); msg != "" {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": msg})
 		return
 	}
 	tx, err := h.db.Begin(r.Context())
