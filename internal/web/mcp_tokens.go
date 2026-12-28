@@ -160,6 +160,7 @@ type MCPAccessData struct {
 	Section string
 	Sel     *mcpToken
 	Conn    mcpConnView
+	Areas   []mcpArea // Schalter je Bereich (nur mcp.admin überall, mcp_areas.go)
 
 	// Einrichten (mcp_setup.go): Haken wählbar, neuer Schlüssel damit, Änderungen mit „Zurücknehmen“.
 	CanSetup   bool

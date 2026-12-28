@@ -257,9 +257,16 @@ func passkeyNoticeOff(name string) string {
 		name, time.Now().Format("02.01.2006 15:04"))
 }
 
-func passkeyNoticeBackup() string {
-	return fmt.Sprintf("Für dein PDH-Konto wurde ein Ersatzcode benutzt (%s). Deine Passkeys sind deshalb entfernt und alle anderen Anmeldungen beendet (eine PDH-App sperrst du unter „App-Geräte“); Passkeys kannst du neu einrichten. Warst du das nicht, melde dich bitte sofort bei der IT.",
-		time.Now().Format("02.01.2006 15:04"))
+// backupCodeNotice: Hinweis nach einem Ersatzcode – passkeys und apps: was er außer den Anmeldungen beendet hat.
+func backupCodeNotice(passkeys, apps bool) string {
+	s := fmt.Sprintf("Für dein PDH-Konto wurde ein Ersatzcode benutzt (%s). Alle anderen Anmeldungen sind deshalb beendet.", time.Now().Format("02.01.2006 15:04"))
+	if passkeys {
+		s += " Deine Passkeys sind entfernt; du kannst sie neu einrichten."
+	}
+	if apps {
+		s += " Die PDH-App ist auf allen deinen Geräten abgemeldet; für ein neues Gerät stellst du in der App wieder eine Anfrage."
+	}
+	return s + " Warst du das nicht, melde dich bitte sofort bei der IT."
 }
 
 func passkeyNoticeClone(name string) string {
