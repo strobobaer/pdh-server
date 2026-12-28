@@ -81,7 +81,7 @@ func (h *Handler) pwChangeUser(r *http.Request) *users.User {
 }
 
 // pwChangeState: wie pwChangeUser; mfa = der zweite Schritt der Anmeldung ist
-// geschafft und seither wurde das Konto nicht geändert (etwa der zweite Faktor zurückgesetzt).
+// geschafft. Wurde das Konto seither zurückgesetzt, gilt das Token nicht mehr.
 func (h *Handler) pwChangeState(r *http.Request) (u *users.User, mfa bool) {
 	c, err := r.Cookie(pwChangeCookie)
 	if err != nil || c.Value == "" {
@@ -109,8 +109,11 @@ func (h *Handler) pwChangeState(r *http.Request) (u *users.User, mfa bool) {
 		return nil, false // Zeitarbeitskraft: inzwischen abgelaufen oder nur noch Karte
 	}
 	iat, _ := claims["iat"].(float64)
+	if u.TokenStale(int64(iat)) {
+		return nil, false // seither Kennwort oder zweiter Faktor zurückgesetzt: neu anmelden
+	}
 	mfa, _ = claims[claimMFA].(bool)
-	return u, mfa && !u.TokenStale(int64(iat))
+	return u, mfa
 }
 
 func (h *Handler) passwordRules(r *http.Request, lang string) []string {
