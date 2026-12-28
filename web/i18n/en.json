@@ -8287,5 +8287,9 @@
   "noch kein Lauf": "no run yet",
   "Einstellungen prüfen": "Check settings",
   "Datei wartet": "file waiting",
-  "Dateien warten": "files waiting"
+  "Dateien warten": "files waiting",
+  "Weitere Zuständige": "Other assignees",
+  "Vorgabe für neue Aufträge und für offene, die niemand von Hand besetzt hat.": "Default for new orders and for open ones nobody has staffed by hand.",
+  "Die erste Person steht als Schichtführer an der Rüstzeit, alle weiteren sind genauso beteiligt.": "The first person is shown as shift leader of the setup time; all others are equally involved.",
+  "Zuständigkeit gespeichert": "Assignment saved"
 }

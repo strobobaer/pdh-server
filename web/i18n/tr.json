@@ -8287,5 +8287,9 @@
   "noch kein Lauf": "henüz çalışma yok",
   "Einstellungen prüfen": "Ayarları kontrol edin",
   "Datei wartet": "dosya bekliyor",
-  "Dateien warten": "dosya bekliyor"
+  "Dateien warten": "dosya bekliyor",
+  "Weitere Zuständige": "Diğer görevliler",
+  "Vorgabe für neue Aufträge und für offene, die niemand von Hand besetzt hat.": "Yeni emirler ve elle görevlendirme yapılmamış açık emirler için varsayılan.",
+  "Die erste Person steht als Schichtführer an der Rüstzeit, alle weiteren sind genauso beteiligt.": "İlk kişi hazırlık süresinde vardiya amiri olarak görünür, diğerleri de aynı şekilde katılır.",
+  "Zuständigkeit gespeichert": "Görevlendirme kaydedildi"
 }
