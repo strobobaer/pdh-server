@@ -106,7 +106,7 @@
   }
   function closePop() { if (typeof root.pdhMstlClose === 'function') root.pdhMstlClose(); }
 
-  var saving = null, refocus = '', scroll = null;
+  var saving = null, moved = null, refocus = '', scroll = null;
   var ctl = controller({
     preview: function (id, iso) {
       var b = button(id); if (!b) return;
@@ -136,6 +136,7 @@
         values.reason = why;
       }
       saving = { mark: mark };
+      moved = mark;
       root.htmx.ajax('POST', mark.url, { target: '#ms-plan', swap: 'outerHTML', values: values });
     },
     deny: function (text) { closePop(); note(text); }
@@ -192,10 +193,22 @@
   }
   document.addEventListener('htmx:responseError', failed);
   document.addEventListener('htmx:sendError', failed);
+  // Rückfrage „freier Tag“ abgebrochen (pdh-duedate.js): die Raute geht an ihren alten Platz
+  document.addEventListener('pdh:free-day-cancel', function (e) {
+    if (!moved || !e.detail || e.detail.path !== moved.url) return;
+    var m = moved, b = button(m.id);
+    saving = moved = null;
+    if (!b) return;
+    place(b, m.date);
+    var tip = b.parentNode.querySelector('.msp-tip');
+    if (tip) tip.remove();
+    live('');
+  });
 
   document.addEventListener('htmx:beforeSwap', function (e) {
     var t = e.detail && e.detail.target;
     if (!t || t.id !== 'ms-plan') return;
+    moved = null;
     closePop();
     var s = t.querySelector('.pms-scroll');
     scroll = s ? s.scrollLeft : null;

@@ -74,7 +74,8 @@ func TestMilestonesRightsAndWidget(t *testing.T) {
 	}
 	day := func(plus int) string { return time.Now().AddDate(0, 0, plus).Format("2006-01-02") }
 	form := func(name string, plus int, respID string) url.Values {
-		return url.Values{"name": {name}, "phase": {"Bau"}, "planned_date": {day(plus)}, "responsible_id": {respID}}
+		// der Tag kann auf einen freien Tag fallen: so lassen statt Rückfrage (409)
+		return url.Values{"name": {name}, "phase": {"Bau"}, "planned_date": {day(plus)}, "responsible_id": {respID}, "confirm_due": {"1"}}
 	}
 
 	// Anlegen: ohne Bearbeiten-Recht nichts, mit Recht ja

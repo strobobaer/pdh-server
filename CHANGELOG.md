@@ -18,6 +18,10 @@ im Kapitel „Versionen & Updates“ an.
 - Neuer Zustand „Kopie“: Das Konto kann sich nirgends anmelden, erscheint in keiner Auswahl und sein Nextcloud-Konto bleibt unberührt, bis es in der Benutzerverwaltung freigeschaltet wird.
 - Widget „Abgleich mit domainctl“: wartende Kopien und verknüpfte Konten.
 
+### Behoben
+
+- Zeitplan am Projekt: Ziehst du einen Meilenstein auf einen freien Tag, wirkt die Antwort auf die Rückfrage jetzt; brichst du ab, springt er an seinen alten Platz zurück.
+
 ### Sicherheit
 
 - Die Schnittstelle antwortet nur mit HTTPS und eigenem Schlüssel aus dem eigenen Netz oder über Tailscale, nie aus dem Internet oder über den Cloudflare-Tunnel.
