@@ -6515,10 +6515,10 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-bell"></i> So lässt du dich benachrichtigen</b>
     <ol class="hb-steps">
       <li>Das Gerät öffnen, Karte <b>Ampel und Meldung</b>.</li>
-      <li><b>Mindestens</b> und/oder <b>Höchstens</b> eintragen. Bei Zähler und Stückzahl gilt die Menge der letzten Stunde.</li>
+      <li><b>Mindestens</b> und/oder <b>Höchstens</b> eintragen. Bei der Stückzahl gelten sie für die Menge der letzten Stunde, bei Zähler und Energiemesser für die Leistung in W, bei der Maschine für den Strom in A.</li>
       <li><b>Meldung bei Grenzwert</b> ankreuzen (ab Werk aus) und <b>Grenzen speichern</b> drücken.</li>
     </ol>
-    <p>Liegen zwei Messwerte hintereinander außerhalb (geprüft wird jede Minute), bekommen die verantwortliche Person der Anlage und wer die Meldung eingeschaltet hat eine Nachricht im PDH – höchstens einmal je Stunde und nur, wenn sie die Werte an der Anlage sehen dürfen. Ein Ticket entsteht nie von selbst.</p></div>
+    <p>Liegen zwei Messwerte hintereinander außerhalb (geprüft wird jede Minute), bekommen die verantwortliche Person der Anlage und wer die Meldung eingeschaltet hat eine Nachricht im PDH – höchstens einmal je Stunde und nur, wenn sie die Werte an der Anlage sehen dürfen. Ein Ticket entsteht nie von selbst. Die Karte nennt unter „Bekommt gerade“ die Personen. Hat schon jemand anderes die Meldung eingeschaltet, geht sie an diese Person und nicht an dich.</p></div>
 
   <h3 id="hb-esp-new"><i class="ti ti-plus"></i> Gerät anlegen</h3>
   <div class="hb-howto"><b><i class="ti ti-cpu"></i> So legst du ein Gerät an</b>
@@ -6570,7 +6570,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   </ul>
   <div class="hb-howto"><b><i class="ti ti-bolt"></i> Sicherheit: Netzspannung nur durch eine Elektrofachkraft</b>
     <p>PZEM-004T und Stromzangen sitzen an Leitungen mit 230 V. Den PZEM anschließen, eine Zange um einen Leiter legen oder einen Verteiler öffnen darf <b>nur eine Elektrofachkraft</b>. Die ESP-Platine selbst läuft mit Kleinspannung (USB oder Netzteil). Ihre Pins vertragen höchstens 3,3 V.</p></div>
-  <p><b>S0-Zähler:</b> S0+ des Zählers an den Pin des Bausteins, S0− an GND. Der Pin hat einen Pull-up eingebaut.</p>
+  <p><b>S0-Zähler:</b> S0+ des Zählers an den Pin des Bausteins, S0− an GND. Der Pin hat einen Pull-up eingebaut; er reicht bei kurzer Leitung. Zählt das Gerät falsch, die Leitung kürzen und von Netzleitungen fernhalten oder einen Widerstand von 4,7 kΩ zwischen 3,3 V und den Pin setzen.</p>
   {{template "hb-fig-esp-s0"}}
   <p><b>Stromzange SCT-013:</b> Die Zange kommt um <b>einen</b> Leiter (L oder N), nicht um das ganze Kabel – sonst heben sich die Ströme auf und die Zange misst 0. Ein Ende der Zange an den Analog-Pin. Das andere Ende an eine Vorspannung auf halber Versorgung: zwei gleiche Widerstände (z. B. je 10 kΩ) zwischen 3,3 V und GND, an ihrer Mitte ein Kondensator (z. B. 10 µF) gegen GND. Beim Typ 100A/50mA gehört zusätzlich der Bürdenwiderstand zwischen die beiden Enden der Zange; seinen Wert trägst du bei „Bürdenwiderstand (Ω)“ ein. Die Typen mit 1V haben die Bürde schon eingebaut.</p>
   <p><b>Bürde bemessen:</b> höchstens 2000 geteilt durch den größten Strom in A – bei 100 A also 20 Ω. Eine größere Bürde schneidet hohe Ströme ab und kann bei vollem Strom den Pin überlasten. Die Zange so wählen, dass ihr Nennstrom über dem größten Strom liegt. <b>ESP32-C3:</b> Sein Analog-Pin misst nur bis etwa 2,5 V. Eine 1-V-Zange misst dort nur bis etwa 60 % ihres Nennstroms (30A/1V bis etwa 18 A), und die Bürde darf höchstens 1200 geteilt durch den Strom sein. Für größere Ströme eine andere Platine nehmen.</p>

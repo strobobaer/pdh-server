@@ -27,10 +27,12 @@
   "limit_label": "Leistung", "limit_unit": "W",
   "parts": [
     {"qty": "1", "name": "Zweiadrige Leitung vom Zähler zur Platine", "note": "möglichst kurz, höchstens einige Meter"},
+    {"qty": "1", "name": "Widerstand 4,7 kΩ", "note": "nur bei Störungen auf der Leitung, als externer Pull-up"},
     {"qty": "1", "name": "Gehäuse, für den Schaltschrank mit Hutschienenhalter"}
   ],
   "wiring": [
-    "S0+ des Zählers an den Pin, S0− an GND. Der Pull-up ist im Pin eingebaut, mehr Teile braucht es nicht.",
+    "S0+ des Zählers an den Pin, S0− an GND. Der Pull-up ist im Pin eingebaut und reicht bei kurzer Leitung.",
+    "Zählt das Gerät zu viel oder zu wenig: die Leitung kürzen, verdrillen und von Netzleitungen fernhalten. Hilft das nicht, einen Widerstand von 4,7 kΩ zwischen 3,3 V und den Pin setzen (externer Pull-up).",
     "S0+ und S0− nicht vertauschen – sonst kommt kein Impuls an."
   ],
   "check": "Leistung mit der Anzeige des Zählers vergleichen. Der erste Wert kommt erst mit den ersten Impulsen – bei kleiner Last dauert das einige Minuten. Ist die Leistung um einen festen Faktor falsch, stimmen die Impulse je kWh nicht."
