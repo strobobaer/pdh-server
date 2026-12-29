@@ -28,6 +28,9 @@ func TestDesignRestoreShippedIntegration(t *testing.T) {
 	}
 	e.warm()
 	e.must(document.EnsureShipped(e.ctx, h.docStore(), document.ShippedTemplates(), time.Now()))
+	// auf einer schon benutzten Datenbank kann ein anderer Test die Vorlagen entfernt haben
+	_, err := document.RestoreShipped(e.ctx, h.docStore(), document.ShippedTemplates(), time.Now())
+	e.must(err)
 	var id string
 	e.must(e.pool.QueryRow(e.ctx, `SELECT d.id::text FROM documents d JOIN document_revisions r ON r.document_id = d.id AND r.rev = 1 WHERE d.kind = 'form.fill' AND d.archived_at IS NULL
 		AND r.released_by IS NULL AND (r.definition->'format'->>'w')::numeric > (r.definition->'format'->>'h')::numeric`).Scan(&id))
