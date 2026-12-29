@@ -735,7 +735,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	t, _ := h.tmpl.Clone()
 	t = bindLang(t, data.Lang)
-	t.ParseFiles("web/templates/infra_detail.gohtml")
+	parsePages(t, "infra_detail.gohtml")
 	t.ExecuteTemplate(w, frameTemplateName(data), data) // klassisch oder neuer Rahmen
 }
 

@@ -179,6 +179,10 @@ func (h *Handler) ChatSend(w http.ResponseWriter, r *http.Request) {
 		chatError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	if err := appChatClaim(ctx, tx, r, msgID); err != nil { // aus der App: höchstens einmal (app_chat.go)
+		chatError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	if ids := r.Form["mentions"]; len(ids) > 0 {
 		// nur aktive Mitglieder, nicht man selbst
 		if _, err := tx.Exec(ctx, `

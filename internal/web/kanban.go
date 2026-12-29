@@ -623,12 +623,12 @@ func (h *Handler) KanbanPrintPage(w http.ResponseWriter, r *http.Request) {
 }
 
 // renderPlain: Seite ohne PDH-Rahmen (Druckansichten), define = Name des
-// Haupttemplates in web/templates/<tmpl>.gohtml.
+// Haupttemplates in <tmpl>.gohtml.
 func (h *Handler) renderPlain(w http.ResponseWriter, tmpl, define string, data any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	t, err := h.tmpl.Clone()
 	if err == nil {
-		_, err = t.ParseFiles("web/templates/" + tmpl + ".gohtml")
+		_, err = parsePages(t, tmpl+".gohtml")
 	}
 	if err == nil {
 		err = t.ExecuteTemplate(w, define, data)

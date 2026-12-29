@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -532,8 +531,7 @@ func (h *Handler) renderTerminalVorgang(w http.ResponseWriter, status int, d ter
 	t, err := h.tmpl.Clone()
 	if err == nil {
 		t = bindLang(t, "de")
-		path := filepath.Join(filepath.Dir(terminalTemplatePath), "terminal_vorgang.gohtml")
-		if _, err = t.ParseFiles(path); err == nil {
+		if _, err = parsePages(t, "terminal_vorgang.gohtml"); err == nil {
 			err = t.ExecuteTemplate(w, "terminal_vorgang.gohtml", d)
 		}
 	}

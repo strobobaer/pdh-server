@@ -4,11 +4,12 @@ import (
 	"strings"
 	"testing"
 
+	"pdh"
 	"pdh/internal/core/infrastructure"
 )
 
 func TestInfraTypeListsCoverEnum(t *testing.T) {
-	vals, err := infrastructure.EnumValuesFromMigrations("../../migrations")
+	vals, err := infrastructure.EnumValuesFromMigrations(pdh.Migrations())
 	if err != nil {
 		t.Fatal(err)
 	}
