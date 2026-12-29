@@ -1543,15 +1543,15 @@ html.frame-ui input[type=file].form-input::file-selector-button{margin-right:var
 .due-acts form{display:inline-block;margin-right:var(--sp-2)}
 .due-away{color:var(--warn)}
 /* Handy: jede Zeile als Block, die Knöpfe ohne seitliches Rollen erreichbar */
-@media (max-width:640px){
-  .due-stack thead{display:none}
-  .due-stack,.due-stack tbody,.due-stack tr,.due-stack td{display:block;width:auto}
-  .due-stack tr{padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}
-  .due-stack td{border:0;padding:var(--sp-1) 0;overflow-wrap:anywhere}
-  .due-stack td[data-label]::before{content:attr(data-label) ": ";color:var(--muted)}
-  .due-stack .due-acts{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
-  .due-stack .due-acts:empty{display:none}
-  .due-stack .due-acts form{margin:0}
+@media screen and (max-width:640px){
+  html.frame-ui .due-stack thead{display:none}
+  html.frame-ui .due-stack,html.frame-ui .due-stack tbody,html.frame-ui .due-stack tr,html.frame-ui .due-stack td{display:block;width:auto}
+  html.frame-ui .due-stack tr{padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}
+  html.frame-ui .due-stack td{border:0;padding:var(--sp-1) 0;overflow-wrap:anywhere}
+  html.frame-ui .due-stack td[data-label]::before{content:attr(data-label) ": ";color:var(--muted)}
+  html.frame-ui .due-stack .due-acts{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+  html.frame-ui .due-stack .due-acts:empty{display:none}
+  html.frame-ui .due-stack .due-acts form{margin:0}
 }
 
 /* Lageplan: Editor (siteplan_edit.gohtml) und Ansicht in der Auswahl (pdh-siteplan.js) */
