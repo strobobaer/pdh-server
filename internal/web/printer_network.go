@@ -296,14 +296,14 @@ var ippStatusDE = map[uint16]string{
 }
 
 // ippFault: Status ab 0x0100. Nur „client-error“ (0x04xx) ist eine eindeutige Ablehnung; bei allem anderen kann schon Papier
-// gelaufen sein.
+// gelaufen sein. Ausnahme: „kann ich nicht“ und „nehme keine Aufträge an“ (0x0501, 0x0503, 0x0506).
 func ippFault(status uint16, attrs map[string][]ippValue) error {
 	why := ""
 	if v := attrs["status-message"]; len(v) > 0 {
 		why = v[0].String()
 	}
 	componentLog("druck").Warn().Str("status", fmt.Sprintf("0x%04X", status)).Str("meldung", why).Msg("ipp abgelehnt")
-	sent := status>>8 != 0x04
+	sent := status>>8 != 0x04 && status != 0x0501 && status != 0x0503 && status != 0x0506
 	if m := ippStatusDE[status]; m != "" {
 		return printerFault{msg: m, sent: sent}
 	}

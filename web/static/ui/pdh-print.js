@@ -627,7 +627,8 @@
     main.querySelectorAll('td .btn,th .btn,td .btn-icon,th .btn-icon').forEach(function (el) {
       var cell = el.closest('td,th'), table = cell.closest('table'), head = table.tHead && table.tHead.rows[0], th = head && head.cells.length > cell.cellIndex && head.cells[cell.cellIndex];
       if (!el.textContent.trim() || cell.textContent.trim() !== el.textContent.trim()) return;
-      if (th && cell !== th && /^(aktion(en)?)?$/i.test(th.textContent.trim())) return;
+      var col = th ? th.textContent.trim() : '';
+      if (th && cell !== th && (/^(aktion(en)?)?$/i.test(col) || col === T('Aktion'))) return;
       el.setAttribute('data-pp-text', '');
     });
     main.querySelectorAll(OFF).forEach(function (el) { if (!el.closest('tr') && !el.matches('[hidden],template,script,style')) touched.push(el); });

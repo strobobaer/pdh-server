@@ -260,7 +260,7 @@ func (h *Handler) PartLabelsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	var bad error
 	data.Copies, data.Start, bad = labelCounts(q)
-	data.BadCopies, data.BadStart = badCount(q, "copies", bad), badCount(q, "start", bad)
+	data.BadCopies, data.BadStart = labelBad(q)
 	// Lagerorte wählt der Baum im Formular selbst (node, stock)
 	for _, k := range []string{"part", "loc", "list", "cat", "q", "status", "lagerort"} {
 		for _, v := range q[k] {
@@ -396,6 +396,18 @@ func labelCounts(v url.Values) (copies, start int, err error) {
 	copies, e1 := printCount(v, "copies", "Anzahl", 1, 1, 50)
 	start, e2 := printCount(v, "start", "Freie Felder am Anfang", 0, 0, 40)
 	return copies, start, cmp.Or(e1, e2)
+}
+
+// labelBad: Sind beide Zahlen falsch, bleiben beide stehen und sperren den Druck, auch wenn die Meldung nur die erste nennt.
+func labelBad(v url.Values) (copies, start string) {
+	one := func(field string) string {
+		if !v.Has(field) {
+			return ""
+		}
+		_, _, err := labelCounts(url.Values{field: v[field]})
+		return badCount(v, field, err)
+	}
+	return one("copies"), one("start")
 }
 
 func clampInt(s string, def, min, max int) int {

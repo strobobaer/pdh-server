@@ -161,6 +161,12 @@ func aptProbePath(lines []string, i int, url string) string {
 	if path = strings.Trim(path, "/"); path != "" {
 		path += "/"
 	}
+	if suite == "./" || suite == "/" { // Quelle ohne Ausgabe: direkt im Ordner
+		if path == "" || aptSuiteRe.MatchString(path) && !strings.Contains(path, "..") {
+			return "/" + path + "InRelease"
+		}
+		return "/"
+	}
 	if !aptSuiteRe.MatchString(suite) || (path != "" && !aptSuiteRe.MatchString(path)) || strings.Contains(path+suite, "..") {
 		return "/"
 	}

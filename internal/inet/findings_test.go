@@ -84,7 +84,7 @@ func TestProbeHTTPDenied(t *testing.T) {
 func TestAptProbePath(t *testing.T) {
 	got := AptTargets("deb [arch=amd64 signed-by=/k.gpg] http://an.example/ubuntu/ noble-updates main\ndeb https://flach.example ./\ndeb https://ordner.example/x stable/\n",
 		"Types: deb\r\nURIs: http://neu.example/ubuntu\r\nSuites: noble noble-security\r\n\r\nTypes: deb\nURIs: https://ohne.example/a\n")
-	want := []string{"http://an.example:80/ubuntu/dists/noble-updates/InRelease", "https://flach.example:443/", "https://ordner.example:443/x/stable/InRelease",
+	want := []string{"http://an.example:80/ubuntu/dists/noble-updates/InRelease", "https://flach.example:443/InRelease", "https://ordner.example:443/x/stable/InRelease",
 		"http://neu.example:80/ubuntu/dists/noble/InRelease", "https://ohne.example:443/"}
 	if len(got) != len(want) {
 		t.Fatalf("%d Ziele: %+v", len(got), got)

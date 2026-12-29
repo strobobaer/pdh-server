@@ -100,6 +100,7 @@ ti-calendar-stats
 ti-calendar-time
 ti-calendar-user
 ti-calendar-week
+ti-calendar-x
 ti-camera
 ti-camera-plus
 ti-camera-search
@@ -154,6 +155,7 @@ ti-clock-pause
 ti-clock-play
 ti-clock-plus
 ti-clock-up
+ti-clock-x
 ti-cloud
 ti-cloud-cog
 ti-cloud-download
@@ -533,10 +535,14 @@ ti-wand
 ti-wifi
 ti-wifi-off
 ti-world
+ti-world-check
 ti-world-cog
 ti-world-download
+ti-world-off
+ti-world-question
 ti-world-search
 ti-world-www
+ti-world-x
 ti-x
 ti-zoom-reset
 ti-zzz

@@ -23,6 +23,12 @@ func TestPrintCount(t *testing.T) {
 			t.Errorf("%q: %q am Feld %q", in, err, errField(err))
 		}
 	}
+	if c, s := labelBad(url.Values{"copies": {"0"}, "start": {"41"}}); c != "0" || s != "41" {
+		t.Errorf("zwei falsche Zahlen: Anzahl %q, Start %q müssen beide stehen bleiben", c, s)
+	}
+	if c, s := labelBad(url.Values{"copies": {"2"}}); c != "" || s != "" {
+		t.Errorf("gültige Zahl gesperrt: %q %q", c, s)
+	}
 	if c, s, err := labelCounts(url.Values{}); c != 1 || s != 0 || err != nil {
 		t.Errorf("ohne Angaben: %d %d %v", c, s, err)
 	}
@@ -125,7 +131,7 @@ func TestIPPOutcome(t *testing.T) {
 		}
 	}
 	code = 200
-	for s, want := range map[uint16]bool{0x0400: true, 0x0403: true, 0x040A: true, 0x0300: false, 0x0500: false, 0x0502: false, 0x0506: false, 0x0507: false} {
+	for s, want := range map[uint16]bool{0x0400: true, 0x0403: true, 0x040A: true, 0x0300: false, 0x0500: false, 0x0502: false, 0x0501: true, 0x0503: true, 0x0506: true, 0x0507: false} {
 		status = s
 		if _, err := send(1); err == nil || refused(err) != want {
 			t.Errorf("IPP 0x%04X: %v", s, err)
