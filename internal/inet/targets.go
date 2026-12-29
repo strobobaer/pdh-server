@@ -26,6 +26,8 @@ const (
 	Push       Feature = "push"
 	MailSMTP   Feature = "smtp"
 	MQTT       Feature = "mqtt"
+	Laws       Feature = "laws"   // automatische Prüfung der Rechtsquellen
+	Ollama     Feature = "ollama" // Copilot mit eigenem Modell
 )
 
 // Target: ein Ziel im Internet. Key ist die feste Kennung für den Update-Agenten – er nimmt nie einen Rechnernamen an.
@@ -54,6 +56,8 @@ var targets = []Target{
 	{Key: "docker-auth", Host: "auth.docker.io", Port: https, Purpose: "Zusatzdienste (Docker)", Feature: Docker, Probe: "https://auth.docker.io/", Must: true},
 	{Key: "docker-files", Host: "production.cloudflare.docker.com", Port: https, Purpose: "Zusatzdienste (Docker)", Feature: Docker, Probe: "https://production.cloudflare.docker.com/", Must: true},
 	{Key: "docker-hub", Host: "hub.docker.com", Port: https, Purpose: "Zusatzdienste (Docker)", Feature: Docker, Probe: "https://hub.docker.com/"},
+	{Key: "docker-n8n", Host: "docker.n8n.io", Port: https, Purpose: "Zusatzdienste (Docker)", Feature: Docker, Probe: "https://docker.n8n.io/v2/"},
+	{Key: "ollama", Host: "ollama.com", Port: https, Purpose: "Copilot (Ollama)", Feature: Ollama, Probe: "https://ollama.com/"},
 
 	{Key: "nc-download", Host: "download.nextcloud.com", Port: https, Purpose: "Nextcloud-Updates", Feature: Nextcloud, Probe: "https://download.nextcloud.com/"},
 	{Key: "nc-apps", Host: "apps.nextcloud.com", Port: https, Purpose: "Nextcloud-Updates", Feature: Nextcloud, Probe: "https://apps.nextcloud.com/"},
@@ -70,6 +74,11 @@ var targets = []Target{
 	{Key: "cloudflare", Host: "api.cloudflare.com", Port: https, Purpose: "Cloudflare (Verwaltung)", Feature: Cloudflare, Probe: "https://api.cloudflare.com/"},
 	{Key: "acme", Host: "acme-v02.api.letsencrypt.org", Port: https, Purpose: "Zertifikate (Let's Encrypt)", Feature: ACME, Probe: "https://acme-v02.api.letsencrypt.org/directory"},
 	{Key: "tailscale-api", Host: "api.tailscale.com", Port: https, Purpose: "Tailscale (Verwaltung)", Feature: Tailscale, Probe: "https://api.tailscale.com/"},
+
+	{Key: "laws", Host: "www.gesetze-im-internet.de", Port: https, Purpose: "Rechtsquellen", Feature: Laws, Probe: "https://www.gesetze-im-internet.de/"},
+	{Key: "parts-search", Host: "duckduckgo.com", Port: https, Purpose: "Bilder und Datenblätter zu Teilen", Probe: "https://duckduckgo.com/"},
+	{Key: "parts-docs", Host: "html.duckduckgo.com", Port: https, Purpose: "Bilder und Datenblätter zu Teilen", Probe: "https://html.duckduckgo.com/"},
+	{Key: "parts-images", Host: "api.openverse.org", Port: https, Purpose: "Bilder und Datenblätter zu Teilen", Probe: "https://api.openverse.org/"},
 
 	{Key: "push-google", Host: "fcm.googleapis.com", Port: https, Purpose: "Push an Handys", Feature: Push, Probe: "https://fcm.googleapis.com/"},
 	{Key: "push-apple", Host: "web.push.apple.com", Port: https, Purpose: "Push an Handys", Feature: Push, Probe: "https://web.push.apple.com/"},
@@ -99,8 +108,9 @@ func AptTargets(lists ...string) []Target {
 	var out []Target
 	seen := map[string]bool{}
 	for _, l := range lists {
-		for _, line := range strings.Split(l, "\n") {
-			if line = strings.TrimSpace(line); line == "" || strings.HasPrefix(line, "#") {
+		lines := strings.Split(l, "\n")
+		for i, line := range lines {
+			if line, _, _ = strings.Cut(line, "#"); strings.TrimSpace(line) == "" || aptOff(lines, i) {
 				continue
 			}
 			for _, m := range aptURLRe.FindAllStringSubmatch(line, -1) {
@@ -122,4 +132,20 @@ func AptTargets(lists ...string) []Target {
 		}
 	}
 	return out
+}
+
+var aptOffRe = regexp.MustCompile(`(?i)^enabled:\s*(no|false|0|off|without|disable)\s*$`)
+
+// aptOff: Zeile i gehört zu einem Absatz (*.sources) mit „Enabled: no“.
+func aptOff(lines []string, i int) bool {
+	blank := func(j int) bool { return j < 0 || j >= len(lines) || strings.TrimSpace(lines[j]) == "" }
+	for i > 0 && !blank(i-1) {
+		i--
+	}
+	for ; !blank(i); i++ {
+		if aptOffRe.MatchString(strings.TrimSpace(lines[i])) {
+			return true
+		}
+	}
+	return false
 }

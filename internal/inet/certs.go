@@ -12,6 +12,7 @@ import (
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
+	"encoding/asn1"
 	"encoding/hex"
 	"encoding/pem"
 	"fmt"
@@ -54,8 +55,8 @@ func PrettyFingerprint(fp string) string {
 // ParseCerts liest eine Datei mit einem oder mehreren Stammzertifikaten (PEM oder DER) und prüft jedes. Schon ein
 // ungeeignetes Zertifikat lehnt die ganze Datei ab – mit einem Satz, der sagt, was stattdessen gebraucht wird.
 func ParseCerts(raw []byte, now time.Time) ([]Cert, error) {
-	raw = bytes.TrimSpace(bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf")))
-	if len(raw) == 0 {
+	raw = bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf"))
+	if len(bytes.TrimSpace(raw)) == 0 {
 		return nil, textErr("Die Datei ist leer. Bitte die Zertifikatsdatei des Betreuers wählen (.crt, .cer oder .pem).")
 	}
 	if len(raw) > MaxCertFile {
@@ -82,6 +83,11 @@ func ParseCerts(raw []byte, now time.Time) ([]Cert, error) {
 			return nil, textErr("Die Datei ist beschädigt oder unvollständig. Bitte das Zertifikat neu herunterladen.")
 		}
 	} else {
+		// Binär (DER): Das letzte Byte kann wie Leerraum aussehen, deshalb zählt die Länge aus der Datei selbst.
+		var v asn1.RawValue
+		if rest, err := asn1.Unmarshal(raw, &v); err == nil && len(bytes.TrimSpace(rest)) == 0 {
+			raw = v.FullBytes
+		}
 		ders = [][]byte{raw}
 	}
 	if len(ders) > MaxCerts {

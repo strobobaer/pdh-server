@@ -31,6 +31,7 @@ const (
 	StateCertDate  State = "cert_date"  // Zertifikat gilt (noch) nicht
 	StateCertOther State = "cert_other" // Zertifikat unbrauchbar oder für einen anderen Namen
 	StateNotTested State = "not_tested" // die Zeit reichte nicht
+	StateDenied    State = "denied"     // http-Paketquelle antwortet mit einer Ablehnung, z. B. einer Sperrseite
 )
 
 // Good: Das Ziel ist nutzbar.
@@ -131,12 +132,12 @@ func Probe(ctx context.Context, o Options, t Target) (res Result) {
 		}
 	}
 	res.Proxy = via != nil
-	verify := &verifier{roots: o.Roots, local: o.Local}
+	seen := &seen{local: o.Local}
 	tr := &http.Transport{
 		Proxy: func(*http.Request) (*url.URL, error) { return via, nil },
-		// Prüfung in VerifyConnection (dieselbe wie die von Go, plus Merken des Ausstellers); ohne sie kommt keine
-		// Verbindung zustande. Das gilt auch für einen https-Proxy.
-		TLSClientConfig: &tls.Config{InsecureSkipVerify: true, VerifyConnection: verify.check, MinVersion: tls.VersionTLS12}, //nolint:gosec
+		// Geprüft wird wie immer von Go selbst, Kette und Name bzw. IP-Adresse, auch bei einem https-Proxy.
+		// VerifyConnection merkt sich danach nur, wer das Zertifikat ausgestellt hat.
+		TLSClientConfig: &tls.Config{RootCAs: o.Roots, VerifyConnection: seen.note, MinVersion: tls.VersionTLS12},
 		DialContext:     o.Dial,
 		OnProxyConnectResponse: func(_ context.Context, _ *url.URL, _ *http.Request, r *http.Response) error {
 			switch {
@@ -155,22 +156,34 @@ func Probe(ctx context.Context, o Options, t Target) (res Result) {
 	resp, err := tr.RoundTrip(req)
 	if err == nil {
 		resp.Body.Close()
-		res.Issuer = verify.issuer
+		res.Issuer = seen.issuer
 		switch {
 		case resp.StatusCode == http.StatusProxyAuthRequired:
 			res.State = StateProxyAuth
 		case via != nil && req.URL.Scheme == "http" && resp.StatusCode == http.StatusForbidden:
 			res.State = StateProxyDeny
-		case verify.viaLocal:
+		case req.URL.Scheme == "http" && deniedStatus(resp.StatusCode):
+			res.State = StateDenied
+		case seen.viaLocal:
 			res.State = StateBrokenOK
 		default:
 			res.State = StateOK
 		}
 		return res
 	}
-	res.Issuer = verify.issuer
+	res.Issuer = seen.issuer
+	var bad *tls.CertificateVerificationError
+	if errors.As(err, &bad) && len(bad.UnverifiedCertificates) > 0 {
+		res.Issuer = issuerName(bad.UnverifiedCertificates[0])
+	}
 	res.State = classify(err, via)
 	return res
+}
+
+// deniedStatus: Über http gibt es kein Zertifikat, an dem eine Sperrseite auffällt; nur die Antwort verrät sie.
+func deniedStatus(code int) bool {
+	return code == http.StatusUnauthorized || code == http.StatusForbidden || code == http.StatusUnavailableForLegalReasons ||
+		code == http.StatusNetworkAuthenticationRequired
 }
 
 func classify(err error, via *url.URL) State {
@@ -191,7 +204,7 @@ func classify(err error, via *url.URL) State {
 			return StateCertDate
 		}
 		return StateCertOther
-	case errors.As(err, &host), errors.Is(err, errNoCert):
+	case errors.As(err, &host):
 		return StateCertOther
 	case via != nil && errors.As(err, &op) && (op.Op == "proxyconnect" || op.Op == "dial"):
 		return StateProxyDown
@@ -201,37 +214,29 @@ func classify(err error, via *url.URL) State {
 	return StateDown
 }
 
-var errNoCert = errors.New("kein Zertifikat")
-
-type verifier struct {
-	roots    *x509.CertPool
+// seen: was die geprüfte Verbindung über den Aussteller verrät.
+type seen struct {
 	local    map[string]bool
 	mu       sync.Mutex
 	issuer   string
 	viaLocal bool
 }
 
-func (v *verifier) check(cs tls.ConnectionState) error {
-	if len(cs.PeerCertificates) == 0 {
-		return errNoCert
+func (v *seen) note(cs tls.ConnectionState) error {
+	if len(cs.PeerCertificates) == 0 || len(cs.VerifiedChains) == 0 {
+		return errors.New("ungeprüfte Verbindung")
 	}
-	leaf := cs.PeerCertificates[0]
-	inter := x509.NewCertPool()
-	for _, c := range cs.PeerCertificates[1:] {
-		inter.AddCert(c)
-	}
-	chains, err := leaf.Verify(x509.VerifyOptions{DNSName: cs.ServerName, Roots: v.roots, Intermediates: inter})
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	v.issuer = issuerName(leaf)
+	v.issuer = issuerName(cs.PeerCertificates[0])
 	// Aufgebrochen heißt: Jeder gültige Weg endet bei einem Stammzertifikat, das am Server von Hand eingetragen ist.
-	v.viaLocal = len(chains) > 0
-	for _, ch := range chains {
+	v.viaLocal = true
+	for _, ch := range cs.VerifiedChains {
 		if !v.local[fingerprint(ch[len(ch)-1])] {
 			v.viaLocal = false
 		}
 	}
-	return err
+	return nil
 }
 
 // Worse: Pflichtziele, die vorher nutzbar waren und es jetzt nicht mehr sind.
