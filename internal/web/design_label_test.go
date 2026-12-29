@@ -96,6 +96,13 @@ func TestLabelPreviewReportsCutText(t *testing.T) {
 	if got := cut(labelElement{Key: "pn", W: 27, Size: 7, Mono: true, Lines: 1}); got["pdf"] || got["zpl203"] {
 		t.Errorf("passt, trotzdem gemeldet: %v", got)
 	}
+	// Feste Zeilen zählen einzeln: eine zu lange neben einer kurzen wird abgeschnitten, auch wenn die Summe in zwei Zeilen passt.
+	if got := cut(labelElement{Key: labelKeyXText, Text: "Nur Originalteile\nA", W: 20, Size: 8, Lines: 1}); !got["zpl203"] || !got["zpl300"] {
+		t.Errorf("Zebra, zwei Zeilen: %v", got)
+	}
+	if got := cut(labelElement{Key: labelKeyXText, Text: "Presse 3\nHalle 1", W: 20, Size: 8, Lines: 1}); got["zpl203"] || got["zpl300"] {
+		t.Errorf("Zebra, zwei kurze Zeilen gemeldet: %v", got)
+	}
 	for _, k := range labelKinds {
 		_, hoch := shippedLabelSizes(k.Key)
 		if hoch.W > 40 { // Kanban-Karte
