@@ -473,18 +473,20 @@ func (h *Handler) inetChange(w http.ResponseWriter, r *http.Request, p *inetPane
 	body["docker"] = r.FormValue("docker") == "1"
 	body["by"] = ssoActorName(u)
 	body["nextcloud"] = h.ncDir(r.Context())
-	// Auch wenn die Seite inzwischen zu ist: Der Auftrag läuft zu Ende, und die Administratoren erfahren davon.
+	fps := body["fingerprints"].([]string)
+	// Die Nachricht geht vor dem Auftrag hinaus: Er startet das PDH neu. Auch wenn die Seite inzwischen zu ist, läuft er zu Ende.
+	h.inetTell(r.Context(), inetChangeText(body["action"] == "add", ssoActorName(u), append(slices.Clone(p.Preview), p.Certs...), fps))
 	if err := h.netAgentCall(context.WithoutCancel(r.Context()), 40*time.Second, http.MethodPost, "/v1/internet/apply", body, nil); err != nil {
 		if netAgentOutcomeUnknown(err) || errors.Is(err, context.DeadlineExceeded) {
 			// Der Agent startet dabei selbst neu: Der Stand auf der Karte entscheidet, nicht die fehlende Antwort.
 			err = trErrorf("Der Server hat nicht geantwortet. Bitte gleich die Seite neu laden und den Stand ansehen, bevor du es noch einmal versuchst.")
+		} else {
+			h.inetTell(r.Context(), "Internetzugang: Der Auftrag von "+ssoActorName(u)+" wurde nicht ausgeführt. Es wurde nichts geändert.")
 		}
 		h.inetRender(w, p, err)
 		return
 	}
-	fps := body["fingerprints"].([]string)
 	componentLog("internetzugang").Info().Str("von", u.ID).Str("aktion", body["action"].(string)).Strs("fingerabdruck", fps).Bool("docker", body["docker"].(bool)).Msg("stammzertifikate: änderung gestartet")
-	h.inetTell(r.Context(), inetChangeText(body["action"] == "add", ssoActorName(u), append(p.Preview, p.Certs...), fps))
 	q := h.inetPanelFor(r.Context(), r)
 	q.Applying, q.Polling, q.Wait, q.Failed, q.LastMsg, q.Note = true, true, false, false, "", ""
 	h.inetRender(w, q, nil)

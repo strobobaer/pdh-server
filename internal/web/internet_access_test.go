@@ -205,10 +205,10 @@ func TestInternetChangeToldToAdmins(t *testing.T) {
 	f.post(f.h.InternetRemoveWeb, url.Values{"fp": {certs[0].Fingerprint}})
 	f.fail["/v1/internet/apply"] = errors.New("nein")
 	f.post(f.h.InternetRemoveWeb, url.Values{"fp": {certs[0].Fingerprint}})
-	if len(told) != 2 || !strings.Contains(told[0], "trägt am Server") || !strings.Contains(told[1], "entfernt") {
+	if len(told) != 4 || !strings.Contains(told[0], "trägt am Server") || !strings.Contains(told[1], "entfernt") || !strings.Contains(told[3], "nicht ausgeführt") {
 		t.Fatalf("%q", told)
 	}
-	for _, s := range told {
+	for _, s := range told[:3] {
 		if !strings.Contains(s, "Firma Firewall CA") || !strings.Contains(s, certs[0].Pretty()) {
 			t.Errorf("ohne Name oder Fingerabdruck: %s", s)
 		}
@@ -349,7 +349,7 @@ func TestInetAgentTextsKnown(t *testing.T) {
 		t.Fatal(err)
 	}
 	var texts []string
-	for _, m := range regexp.MustCompile(`(?:\b(?:reject|restore|msg)|(?:NC_)?WARN\+?=) ?"(?:\$1)? ?([^"$]*)`).FindAllStringSubmatch(string(sh), -1) {
+	for _, m := range regexp.MustCompile(`(?:\b(?:reject|restore|msg)|(?:(?:NC_)?WARN|MSG)\+?=|fail_restore "\$1") ?"(?:\$1)? ?([^"$]*)`).FindAllStringSubmatch(string(sh), -1) {
 		texts = append(texts, m[1])
 	}
 	bestaetigen := string(sh)[strings.Index(string(sh), "cmd_bestaetigen()"):strings.Index(string(sh), "cmd_wecker()")]
@@ -362,6 +362,7 @@ func TestInetAgentTextsKnown(t *testing.T) {
 	n := 0
 	for _, s := range texts {
 		rest := s
+		rest = strings.NewReplacer("sudo pdh-internet aus", "", "sudo pdh-internet zurueck", "").Replace(rest)
 		for _, k := range inetTextsLongFirst {
 			rest = strings.ReplaceAll(rest, k, "")
 		}

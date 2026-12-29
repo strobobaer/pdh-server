@@ -10,7 +10,13 @@ import (
 // (TestInetAgentTextsKnown). „: “ am Ende: Danach stehen Rechnernamen.
 var inetAgentTexts = []string{
 	"Es wurde nichts geändert.",
-	"Der vorige Stand ließ sich noch nicht herstellen; der Server versucht es weiter.",
+	"Der vorige Stand ließ sich noch nicht herstellen.",
+	"Der Neustart steht noch aus, ein Auftrag läuft.",
+	"Der Zustand ließ sich nicht speichern (Datenträger voll?).",
+	"Der Server versucht es weiter.",
+	"Bitte am Server noch einmal aufrufen:",
+	"Seit über 24 Stunden gelingt das nicht. Updates und Sicherungen starten wieder; bitte am Server nachsehen.",
+	"Ein Dienst ist nicht neu gestartet.",
 	"Die Rücknahme läuft.",
 
 	"Der Server wartet mit dem Neustart, bis ein laufender Auftrag fertig ist.",
@@ -36,6 +42,7 @@ var inetAgentTexts = []string{
 	"Die Datei 45-pdh-internet.conf stammt nicht vom PDH und bleibt unverändert.",
 	"Nextcloud vertraut dem Zertifikat noch.",
 	"Nextcloud: Das Verzeichnis gehört root oder ist eine Verknüpfung, dort ändert das PDH nichts.",
+	"Nextcloud: Der Ordner über dem Verzeichnis gehört nicht root, dort ändert das PDH nichts.",
 	"Der Server versucht es noch etwa einen Tag lang weiter.",
 	"Ein entferntes Zertifikat gilt weiter, weil es am Server noch an anderer Stelle eingetragen ist.",
 	"Nextcloud antwortet nicht: Dort ist die Änderung nicht eingetragen.",
@@ -69,6 +76,7 @@ var inetAgentTexts = []string{
 	"Dieses Zertifikat ist schon eingetragen",
 	"Eine Änderung am Internetzugang läuft gerade – bitte kurz warten",
 	"Eine Änderung am Internetzugang wartet noch auf Bestätigung",
+	"Eine Rücknahme am Internetzugang ist noch nicht fertig",
 	"Es wartet keine Änderung auf Bestätigung",
 	"Im Docker-Testsystem lassen sich keine Zertifikate eintragen",
 	"Mehr als 10 Stammzertifikate nebeneinander nimmt das PDH nicht an. Bitte zuerst ein altes entfernen.",

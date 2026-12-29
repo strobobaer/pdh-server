@@ -38,7 +38,7 @@ Maßgeblich ist der Server; die Datenbank hält in `app_settings` nur das letzte
 ## Nach der Prüfung (29.12.2026)
 
 - Anwenden und Aufträge, die als Kind des Update-Agenten laufen (Nextcloud-Update, Sicherung, Valkey, `pdh-ha`), schließen einander aus.
-  Eine Rücknahme wartet mit dem Neustart auf einen laufenden Auftrag, höchstens eine Stunde.
+  Eine Rücknahme wartet mit dem Neustart auf einen laufenden Auftrag und bricht ihn nie ab. Eine offene Rücknahme sperrt höchstens 24 Stunden.
 - Offene Nextcloud-Schritte stehen im Zustand (`nc_open`); der Wecker holt sie ohne Neustart nach, etwa einen Tag lang.
 - Ein abgelehnter Auftrag steht in einer eigenen Datei (`hinweis`) und ändert den Zustand nicht. Die Phase `rejected` gibt es nicht mehr.
 - Docker startet bei `aus` und bei `zurueck` nach dem Bestätigen nur mit `--docker` neu.

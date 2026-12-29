@@ -64,7 +64,7 @@ is "Python traut mit dem Drop-in" "$(x 'export $(systemctl show -p Environment -
 is "zweite Änderung gesperrt" "$(add "$(mk Zweite -days 9)")" "wartet"
 is "falsche Kennung bestätigt nicht" "$(api confirm '{"id":"0123456789abcdef0123","by":"x"}')" "nicht mehr"
 is "falsche Kennung nimmt nichts zurück" "$(api revert '{"id":"0123456789abcdef0123","by":"x"}')" "nicht mehr"
-is "Nextcloud-Update startet jetzt nicht" "$(up)" "Internetzugang wartet"
+is "Nextcloud-Update startet jetzt nicht" "$(up)" "Internetzugang ist noch nicht abgeschlossen"
 is "bestätigt" "$(api confirm "{\"id\":\"$(sid)\",\"by\":\"Labor\"}")" '"ok":true'
 is "Phase" "$(phase)" confirmed
 is "Wecker weg" "$(gone)" 0
@@ -163,8 +163,17 @@ sleep 2; short 1; sleep 40
 is "Agent läuft weiter" "$(pid pdh-update-agent)" "$P"
 is "Meldung" "$(msg)" "wartet mit dem Neustart"
 is "Zertifikat ist schon weg" "$(x "ls /usr/local/share/ca-certificates | grep -c $(fp <<<"$Z")")" 0
-is "kein anderer Auftrag startet" "$(up)" "Internetzugang wartet"
+is "kein anderer Auftrag startet" "$(up)" "Internetzugang ist noch nicht abgeschlossen"
 wait; is "danach fertig" "$(until_phase restored 90)" restored; ready
+is "Agent danach neu" "$([[ $(pid pdh-update-agent) != "$P" ]] && echo ja)" ja
+# Der Auftrag dauert länger, als die Rücknahme wartet (720 auf 4 Durchläufe gekürzt)
+job() { x 'bash -c "echo \$\$ >/sys/fs/cgroup$(systemctl show -p ControlGroup --value pdh-update-agent)/cgroup.procs; exec sleep '"$1"'; "'; }
+wait_less() { x "sed -i 's/i < 720/i < 4/' /usr/local/sbin/pdh-internet"; }
+add "$Z" >/dev/null; until_phase wait >/dev/null; confirm; ready; wait_less; P=$(pid pdh-update-agent)
+job 75 & sleep 2; is "von Hand: kein Erfolg gemeldet" "$(x 'pdh-internet zurueck 2>&1; echo "Ergebnis $?"' | tr '\n' ' ')" "Der Neustart steht noch aus, ein Auftrag läuft. Der Server versucht es weiter. Ergebnis 1"
+is "Auftrag nicht abgebrochen" "$(pid pdh-update-agent) $(phase)" "$P restore_failed"
+is "Zertifikat ist schon weg" "$(x "ls /usr/local/share/ca-certificates | grep -c $(fp <<<"$Z")")" 0
+wait; is "Wecker holt den Neustart nach" "$(until_phase restored 90)" restored; ready
 is "Agent danach neu" "$([[ $(pid pdh-update-agent) != "$P" ]] && echo ja)" ja
 
 echo "14. Nextcloud antwortet bei der Rücknahme nicht (nachgestelltes occ)"
@@ -173,6 +182,7 @@ x 'mkdir -p /var/www/nextcloud/certs; cat >/usr/local/bin/php; chmod 755 /usr/lo
 cd /var/www/nextcloud || exit 1
 [[ -e aus ]] && { echo "Cannot write into config directory!"; exit; } # wie das echte occ: Fehlertext, aber Ergebnis 0
 case $* in
+  *certificates:import* | *certificates:remove*) [[ ! -e stumm ]] || { echo "Fehler"; exit; } ;;& # auch hier Ergebnis 0
   *certificates:import*) cp "${!#}" certs/ ;;
   *certificates:remove*) mv "certs/${!#}" "$(mktemp -d)/" ;;
   *) echo +-----; ls certs ;;
@@ -185,6 +195,12 @@ is "Hinweis" "$(warn)" "Nextcloud vertraut dem Zertifikat noch"; is "Seite nennt
 is "Wecker bleibt" "$(gone)" 2
 x 'mv /var/www/nextcloud/aus /tmp/'; is "Wecker fertig" "$(nobody_waits 120)" 0
 is "nachgeholt" "$(nc)" 0; is "Hinweis weg" "[$(warn | tr -d '\n')]" "[nc_warn=warn=]"; is "ohne neuen Neustart" "$(pid pdh)" "$P"
+add "$Z" >/dev/null; until_phase wait >/dev/null; confirm; ready; x 'touch /var/www/nextcloud/stumm'
+is "Entfernen wirkt nicht: kein Erfolg" "$(x 'pdh-internet zurueck')$(nc)" "Nextcloud vertraut dem Zertifikat noch"; ready
+x 'mv /var/www/nextcloud/stumm /tmp/'; is "nachgeholt" "$(nobody_waits 120)$(nc)" 00
+x 'touch /var/www/nextcloud/stumm'; add "$Z" >/dev/null; until_phase wait >/dev/null; is "Eintragen wirkt nicht: Hinweis" "$(warn)" "nicht angenommen"
+x 'mv /var/www/nextcloud/stumm /tmp/; pdh-internet zurueck >/dev/null'; ready
+x 'chown www-data /var/www'; add "$Z" >/dev/null; until_phase wait >/dev/null; is "Ordner darüber gehört nicht root" "$(warn)$(nc)" "gehört nicht root"; x 'pdh-internet zurueck >/dev/null; chown root /var/www'; ready
 x 'chown root /var/www/nextcloud/occ'; add "$Z" >/dev/null; until_phase wait >/dev/null; is "occ gehört root" "$(warn)$(nc)" "gehört root"; x 'pdh-internet zurueck >/dev/null'; ready
 x 'chown www-data /var/www/nextcloud/occ; mv /var/www/nextcloud /var/www/nc; ln -s nc /var/www/nextcloud'
 add "$Z" >/dev/null; until_phase wait >/dev/null; is "Verknüpfung" "$(warn)" "ist eine Verknüpfung"; x 'pdh-internet zurueck >/dev/null'; ready
@@ -195,6 +211,31 @@ add "$Z" >/dev/null; until_phase wait >/dev/null; ready; x 'mkdir /var/lib/pdh-i
 is "Phase bleibt" "$(phase)" wait; is "Wecker bleibt" "$(gone)" 2; ready; Q=$(pid pdh); is "einmal neu gestartet" "$([[ $Q != "$P" ]] && echo ja)" ja
 sleep 40; is "aber nicht immer wieder" "$(pid pdh)" "$Q"
 x 'rmdir /var/lib/pdh-internet/state.neu'; is "holt es nach" "$(until_phase restored 60)" restored; is "Wecker weg" "$(nobody_waits)" 0; ready
+there() { x "ls /usr/local/share/ca-certificates | grep -c $(fp <<<"$Z")"; }
+end() { x "$1 2>&1; echo \"Ergebnis \$?\"" | tr '\n' ' '; }
+add "$Z" >/dev/null; until_phase wait >/dev/null; confirm; ready; x 'mkdir /var/lib/pdh-internet/state.neu'
+is "zurueck ändert ohne Zustand nichts" "$(end 'pdh-internet zurueck')$(there)" "Es wurde nichts geändert. Bitte Platz schaffen und noch einmal aufrufen. Ergebnis 1 1"
+is "aus nennt den Befehl" "$(end 'pdh-internet aus')" "noch einmal aufrufen: sudo pdh-internet aus Ergebnis 1"; is "entfernt trotzdem" "$(there)" 0
+x 'rmdir /var/lib/pdh-internet/state.neu'; ready; is "zweites aus" "$(end 'pdh-internet aus')$(phase)" "Ergebnis 0 off"; ready
+
+echo "15b. Rücknahme scheitert dauerhaft"
+uca() { x "mv /usr/sbin/update-ca-certificates /usr/sbin/uca; printf '#!/bin/sh\nexit 1\n' >/usr/sbin/update-ca-certificates; chmod 755 /usr/sbin/update-ca-certificates"; }
+uca_ok() { x 'mv -f /usr/sbin/uca /usr/sbin/update-ca-certificates'; }
+add "$Z" >/dev/null; until_phase wait >/dev/null; confirm; ready; uca
+is "aus sagt es" "$(end 'pdh-internet aus')" "ließ sich noch nicht herstellen. Der Server versucht es weiter. Ergebnis 1"
+is "andere Aufträge gesperrt" "$(up)" "Internetzugang ist noch nicht abgeschlossen"
+is "eigener Satz" "$(add "$Z")" "Rücknahme am Internetzugang ist noch nicht fertig"
+x 'systemctl stop pdh-internet-wecker.timer; sleep 3; sed -i "s/^undo_at=.*/undo_at=$(($(date +%s) - 90000))/" /var/lib/pdh-internet/state; systemctl start pdh-internet-wecker.timer'; sleep 25
+is "nach einem Tag" "$(msg)" "Seit über 24 Stunden gelingt das nicht."; is "dann nicht mehr gesperrt" "$([[ $(up) != *Internetzugang* ]] && echo frei)" frei
+uca_ok; is "holt es nach" "$(until_phase off 60)" off; is "Wecker weg" "$(nobody_waits)" 0; ready
+add "$Z" >/dev/null; until_phase wait >/dev/null; confirm; ready; uca; x 'mkdir /etc/systemd/system/pdh-internet-wecker.timer'
+is "ohne Wecker: Befehl" "$(end 'pdh-internet zurueck')" "noch einmal aufrufen: sudo pdh-internet zurueck Ergebnis 1"
+uca_ok; x 'rmdir /etc/systemd/system/pdh-internet-wecker.timer'; is "zweites zurueck" "$(end 'pdh-internet zurueck')" "Der vorige Stand gilt wieder. Ergebnis 0"; ready
+add "$Z" >/dev/null; until_phase wait >/dev/null; confirm; ready
+x "mkdir -p /run/systemd/system/pdh.service.d && printf '[Service]\nExecStartPre=/bin/false\n' >/run/systemd/system/pdh.service.d/99-labor.conf"
+is "Dienst startet nicht: Hinweis" "$(x 'pdh-internet zurueck 2>/dev/null')$(phase)" "Ein Dienst ist nicht neu gestartet."
+is "trotzdem abgeschlossen" "$(phase)" restored
+x 'mv /run/systemd/system/pdh.service.d/99-labor.conf /run/labor-weg; systemctl daemon-reload; systemctl reset-failed pdh; systemctl restart pdh'; ready
 
 echo "16. Abgelehnte Aufträge ändern den Stand nicht"
 add "$Z" >/dev/null; until_phase wait >/dev/null; confirm; ready

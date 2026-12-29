@@ -16,7 +16,7 @@ import (
 // Eine gescheiterte Rücknahme ist auf der Karte zu sehen und lässt sich von dort anstoßen.
 func TestInternetFailedRestoreShown(t *testing.T) {
 	f := inetWebEnv(t)
-	f.st.State = &inetAgentState{ID: "abc", Phase: "restore_failed", Changed: time.Now(), Msg: "Das Eintragen ist gescheitert. Der vorige Stand ließ sich noch nicht herstellen; der Server versucht es weiter."}
+	f.st.State = &inetAgentState{ID: "abc", Phase: "restore_failed", Changed: time.Now(), Msg: "Das Eintragen ist gescheitert. Der vorige Stand ließ sich noch nicht herstellen. Der Server versucht es weiter."}
 	b := f.post(f.h.InternetPanelWeb, nil).Body.String()
 	for _, want := range []string{"versucht es weiter", "Zurücknehmen", `value="abc"`, "every 3s"} {
 		if !strings.Contains(b, want) {

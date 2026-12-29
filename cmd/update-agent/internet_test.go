@@ -119,7 +119,7 @@ func TestInetApply(t *testing.T) {
 		"Verbund":         {func(f *inetFixture) { f.put(t, "etc/pdh/ha/node.json", "{}") }, add, 409, "Verbund"},
 		"Docker":          {func(f *inetFixture) { f.a.mode = "docker" }, add, 409, "Docker"},
 		"wartet":          {func(f *inetFixture) { f.put(t, "var/lib/pdh-internet/state", "phase=wait\nstarted=1\n") }, add, 409, "wartet"},
-		"Rücknahme":       {func(f *inetFixture) { f.put(t, "var/lib/pdh-internet/state", "phase=restore_failed\n") }, add, 409, "wartet"},
+		"Rücknahme":       {func(f *inetFixture) { f.put(t, "var/lib/pdh-internet/state", "phase=restore_failed\n") }, add, 409, "noch nicht fertig"},
 		"läuft":           {func(f *inetFixture) { f.active[inetApplyUnit] = true }, add, 409, "läuft"},
 		"Update":          {func(f *inetFixture) { f.a.lockAcquire(lockPDH) }, add, 423, "PDH-Update"},
 		"anderer Abdruck": {nil, map[string]any{"action": "add", "pem": ca.PEM, "fingerprints": []string{ca2.Fingerprint}}, 400, "Fingerabdruck"},
@@ -338,5 +338,19 @@ func TestInetFailedRestoreBlocksUpdates(t *testing.T) {
 	}
 	if _, busy := f.a.lockAcquire(lockPDH); busy != "" {
 		t.Errorf("ohne Wecker sperrt der Zustand weiter: %q", busy)
+	}
+	// mit Wecker in jeder offenen Phase, aber höchstens einen Tag ab Beginn der Rücknahme
+	f.put(t, "etc/systemd/system/pdh-internet-wecker.timer", "")
+	for state, want := range map[string]bool{
+		"phase=wait\nstarted=1799990000\n":                               true,
+		"phase=applying\nstarted=1799990000\n":                           true,
+		"phase=restore_failed\nstarted=1790000000\nundo_at=1799990000\n": true,
+		"phase=restore_failed\nstarted=1799990000\nundo_at=1799910000\n": false,
+		"phase=confirmed\nstarted=1799999000\n":                          false,
+	} {
+		f.put(t, "var/lib/pdh-internet/state", "id=ab\n"+state)
+		if got := f.a.inetPending(); got != want {
+			t.Errorf("%q: gesperrt %v", state, got)
+		}
 	}
 }

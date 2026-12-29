@@ -45,6 +45,7 @@ const (
 	inetDockerMsg  = "Im Docker-Testsystem lassen sich keine Zertifikate eintragen"
 	inetClusterMsg = "Dieser Server gehört zu einem Verbund. Stammzertifikate lassen sich dort noch nicht eintragen – „Verbindung prüfen“ und die Freigabeliste gehen."
 	inetPendingMsg = "Eine Änderung am Internetzugang wartet noch auf Bestätigung"
+	inetUndoneMsg  = "Eine Rücknahme am Internetzugang ist noch nicht fertig"
 	inetRunningMsg = "Eine Änderung am Internetzugang läuft gerade – bitte kurz warten"
 )
 
@@ -68,6 +69,7 @@ type inetState struct {
 	Started     time.Time `json:"started,omitzero"`
 	Deadline    time.Time `json:"deadline,omitzero"`
 	Changed     time.Time `json:"changed,omitzero"`
+	undoAt      time.Time // Beginn der Rücknahme
 }
 
 type inetTarget struct {
@@ -153,6 +155,8 @@ func parseInetState(b, note []byte) *inetState {
 			s.Deadline = unix(v)
 		case "changed":
 			s.Changed = unix(v)
+		case "undo_at":
+			s.undoAt = unix(v)
 		}
 	}
 	if ncWarn != "" {
@@ -184,19 +188,22 @@ func (s *inetState) open() bool {
 }
 
 // inetPending: Eine Änderung wird angewendet, wartet auf Bestätigung oder wird zurückgenommen. Solange startet kein anderer
-// Auftrag (lockTake): Die Rücknahme startet Dienste neu und darf keinem Update dazwischenkommen. Nach einer halben Stunde
-// sperrt ein hängen gebliebener Zustand nichts mehr – außer bei einer Rücknahme, die der Wecker noch nachholt.
+// Auftrag (lockTake): Die Rücknahme startet Dienste neu und darf keinem Update dazwischenkommen. Solange der Wecker sie
+// nachholt, gilt das höchstens 24 Stunden (dann sagt es auch die Meldung des Skripts), ohne Wecker eine halbe Stunde.
 func (a *updateAgent) inetPending() bool {
 	s := a.inetReadState()
 	if !s.open() {
 		return false
 	}
-	if s.Phase == "restore_failed" {
-		if _, err := os.Stat(a.inetPath("/etc/systemd/system/pdh-internet-wecker.timer")); err == nil {
-			return true
-		}
+	since := s.Started
+	if !s.undoAt.IsZero() {
+		since = s.undoAt
 	}
-	return a.now().Sub(s.Started) < 30*time.Minute
+	limit := 30 * time.Minute
+	if _, err := os.Stat(a.inetPath("/etc/systemd/system/pdh-internet-wecker.timer")); err == nil {
+		limit = 24 * time.Hour
+	}
+	return a.now().Sub(since) < limit
 }
 
 // inetBlocks: Meldung, solange eine Änderung am Internetzugang offen ist. Für Aufträge, die als Kind des Agenten laufen und
@@ -391,8 +398,12 @@ func (a *updateAgent) inetApplyHandler(w http.ResponseWriter, r *http.Request) {
 		inetFail(w, http.StatusConflict, inetRunningMsg)
 		return
 	}
-	if a.inetReadState().open() {
-		inetFail(w, http.StatusConflict, inetPendingMsg)
+	if s := a.inetReadState(); s.open() {
+		msg := inetPendingMsg
+		if s.Phase == "restore_failed" {
+			msg = inetUndoneMsg
+		}
+		inetFail(w, http.StatusConflict, msg)
 		return
 	}
 	if msg := a.inetOther(); msg != "" {
@@ -619,7 +630,7 @@ func (a *updateAgent) inetRevertHandler(w http.ResponseWriter, r *http.Request) 
 		inetFail(w, http.StatusInternalServerError, "Die Rücknahme ließ sich nicht starten. Ohne Bestätigung nimmt der Server die Änderung nach Ablauf der Frist selbst zurück.")
 		return
 	}
-	log.Printf("internetzugang: Rücknahme von Kennung %s durch %s", req.ID, inetBy(req.By))
+	log.Printf("internetzugang: Rücknahme gestartet, Kennung %s, durch %s", req.ID, inetBy(req.By))
 	writeMountJSON(w, http.StatusAccepted, map[string]any{"ok": true})
 }
 

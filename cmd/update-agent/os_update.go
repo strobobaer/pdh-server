@@ -203,7 +203,7 @@ func lockBusyMsg(owner string) string {
 	case lockService:
 		return "Ein Update eines Zusatzdienstes läuft – bitte danach erneut versuchen"
 	case lockInternet:
-		return "Eine Änderung am Internetzugang wartet auf Bestätigung – bitte danach erneut versuchen"
+		return "Eine Änderung am Internetzugang ist noch nicht abgeschlossen – bitte danach erneut versuchen"
 	}
 	return "Ein anderer Auftrag läuft – bitte danach erneut versuchen"
 }
