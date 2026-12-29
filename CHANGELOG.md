@@ -10,6 +10,28 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.511] – 2026-12-29
+
+### Neu
+
+- Internetzugang: Geht der Server nur über einen Proxy ins Internet, trägst du ihn jetzt auf der Seite „Internetzugang“ ein, mit oder ohne Benutzer und Kennwort. Er gilt für den ganzen Server: PDH und Updates, Betriebssystem, Nextcloud, ESPHome und Docker (nach dessen Neustart).
+- „Prüfen“ zeigt vorher, welche Ziele über den Proxy ankommen; ohne Bestätigung innerhalb von 5 Minuten oder bei einer Verschlechterung gilt wieder der alte Stand.
+- Ausnahmen für den Proxy: Das eigene Netz geht immer direkt, weitere Namen und Netze trägst du selbst ein; Namen aus den Einstellungen, die ins eigene Netz zeigen, schlägt das PDH vor.
+- Das Widget „Internetzugang“ zeigt den Proxy und meldet, wenn die Verbindung dorthin nicht läuft.
+
+### Geändert
+
+- Ein von Hand oder bei der Installation eingetragener Proxy wird auf der Seite „Internetzugang“ angezeigt und nie überschrieben.
+- Zusatzdienste: „Neue Versionen prüfen“ geht jetzt auch über den Proxy des Servers.
+
+### Behoben
+
+- ESPHome ließ sich hinter einem Proxy nicht über das PDH einrichten.
+
+### Sicherheit
+
+- Das Kennwort des Proxys liest nur der Server selbst; es steht nie in Anzeige, Protokoll, Docker oder Nextcloud und kommt nicht in Sicherung und Spiegelung. Nach einer Wiederherstellung bitte neu eintragen.
+
 ## [0.82.508] – 2026-12-29
 
 ### Geändert

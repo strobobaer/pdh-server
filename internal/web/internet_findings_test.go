@@ -93,7 +93,7 @@ func TestInternetFormsDoNotOverlap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	forms := regexp.MustCompile(`<form[^>]*hx-post="/admin/server-config/internet/(\w+)"[^>]*`).FindAllStringSubmatch(string(raw), -1)
+	forms := regexp.MustCompile(`<form[^>]*hx-post="/admin/server-config/internet/([\w-]+)"[^>]*`).FindAllStringSubmatch(string(raw), -1)
 	if len(forms) < 6 {
 		t.Fatalf("nur %d Formulare gefunden", len(forms))
 	}
@@ -101,7 +101,7 @@ func TestInternetFormsDoNotOverlap(t *testing.T) {
 		if !strings.Contains(f[0], `hx-sync="#internet-panel:replace"`) {
 			t.Errorf("%s ohne hx-sync", f[1])
 		}
-		if f[1] != "probe" && f[1] != "check" && !strings.Contains(f[0], `hx-disabled-elt="#internet-panel button"`) {
+		if f[1] != "probe" && f[1] != "check" && f[1] != "proxy-check" && !strings.Contains(f[0], `hx-disabled-elt="#internet-panel button"`) {
 			t.Errorf("%s sperrt die übrigen Knöpfe nicht", f[1])
 		}
 	}

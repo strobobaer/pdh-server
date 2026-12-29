@@ -1,0 +1,289 @@
+package web
+
+// Internetzugang, Karte „Proxy“. Das Kennwort geht mit „Prüfen“ genau einmal an den Update-Agenten; der hebt die geprüften
+// Angaben zehn Minuten auf. „Anwenden“ schickt nur noch deren Kennung – die Seite bekommt das Kennwort nie zurück, und im
+// PDH und seiner Datenbank steht es nirgends.
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"pdh/internal/inet"
+)
+
+type inetProxyState struct {
+	URL     string   `json:"url"`
+	User    string   `json:"user"`
+	Direct  []string `json:"direct"`
+	Relay   bool     `json:"relay"`
+	RelayUp bool     `json:"relay_up"`
+	ID      string   `json:"id"`
+}
+
+type inetFoundProxy struct {
+	Where string `json:"where"`
+	Addr  string `json:"addr"`
+	Info  bool   `json:"info"` // stört nicht
+}
+
+type inetProxyDraft struct {
+	ID      string         `json:"id"`
+	Proxy   inetProxyState `json:"proxy"`
+	Results []inet.Result  `json:"results"`
+}
+
+type inetProxyCard struct {
+	Now                *inetProxyState
+	Found, Notes       []inetFoundProxy
+	URL, User, Direct  string // Eingaben
+	Open               bool   // Formular aufgeklappt zeigen
+	Missing            []string
+	Draft              *inetProxyDraft
+	Trial              []inetRow
+	NoneOK, PlainLogin bool // kein Ziel erreichbar; Anmeldung ginge unverschlüsselt zum Proxy
+}
+
+func inetProxyKey(st inetAgentStatus) string {
+	if st.Proxy == nil {
+		return ""
+	}
+	return st.Proxy.ID
+}
+
+func inetProxyCardFor(st inetAgentStatus) (c inetProxyCard) {
+	c.Now = st.Proxy
+	for _, f := range st.Found {
+		if f.Info {
+			c.Notes = append(c.Notes, f)
+		} else {
+			c.Found = append(c.Found, f)
+		}
+	}
+	if st.Proxy != nil {
+		c.URL, c.User, c.Direct = st.Proxy.URL, st.Proxy.User, strings.Join(st.Proxy.Direct, "\n")
+	}
+	return c
+}
+
+func (p *inetPanel) proxyDraft(d *inetProxyDraft, targets []inet.Target) {
+	p.Proxy.Draft = d
+	p.Proxy.Trial = inetRows(p.Lang, targets, d.Results)
+	p.Proxy.NoneOK = len(p.Proxy.Trial) > 0 && !slices.ContainsFunc(p.Proxy.Trial, func(r inetRow) bool { return r.Kind != "err" })
+	p.Proxy.PlainLogin = d.Proxy.User != "" && strings.HasPrefix(d.Proxy.URL, "http://")
+}
+
+// inetProxyLines: Zeilen des Widgets.
+func inetProxyLines(lang string, st inetAgentStatus) (out []sshLine) {
+	c := inetProxyCardFor(st)
+	switch p := c.Now; {
+	case p != nil && p.Relay && !p.RelayUp:
+		out = append(out, sshLine{"err", "ti-plug-off", tr(lang, "Die Verbindung zum Proxy läuft nicht")})
+	case p != nil:
+		out = append(out, sshLine{"ok", "ti-route", tr(lang, "Proxy: %s", p.URL)})
+	case len(c.Found) > 0:
+		out = append(out, sshLine{"info", "ti-route", tr(lang, "Proxy am Server von Hand eingetragen")})
+	}
+	return out
+}
+
+// ── Vorschlag für die Ausnahmen ─────────────────────────────
+
+var inetURLHostRe = regexp.MustCompile(`(?i)\bhttps?://(?:[^\s/"'@]*@)?([a-z0-9][a-z0-9.-]*)`)
+
+// inetInsideNames: Rechnernamen aus den Einstellungen, die ins eigene Netz zeigen. Über einen Proxy gerufen, wären sie nicht
+// erreichbar – und nur an der Adresse erkennt kein Programm, dass ein Name im Haus steht.
+func (h *Handler) inetInsideNames(ctx context.Context) []string {
+	var names []string
+	add := func(text string) {
+		for _, m := range inetURLHostRe.FindAllStringSubmatch(text, -1) {
+			n := strings.ToLower(strings.Trim(m[1], "."))
+			if _, err := netip.ParseAddr(n); err != nil && n != "" && n != "localhost" && !slices.Contains(names, n) && len(names) < 40 {
+				names = append(names, n)
+			}
+		}
+	}
+	for _, kv := range os.Environ() {
+		if k, v, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "PDH_") {
+			if u, err := url.Parse(v); err == nil && u.Host != "" {
+				add(v)
+			}
+		}
+	}
+	if h.db != nil {
+		if rows, err := h.db.Query(ctx, `SELECT config::text FROM import_export_connections WHERE enabled LIMIT 200`); err == nil {
+			for rows.Next() {
+				var s string
+				if rows.Scan(&s) == nil {
+					add(s)
+				}
+			}
+			rows.Close()
+		}
+	}
+	return inetPrivateNames(ctx, names, net.DefaultResolver.LookupNetIP)
+}
+
+func inetPrivateNames(ctx context.Context, names []string, lookup func(context.Context, string, string) ([]netip.Addr, error)) []string {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	in := make([]bool, len(names))
+	var wg sync.WaitGroup
+	for i, n := range names {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ips, _ := lookup(ctx, "ip", n)
+			in[i] = slices.ContainsFunc(ips, func(ip netip.Addr) bool { ip = ip.Unmap(); return ip.IsPrivate() || ip.IsLoopback() })
+		}()
+	}
+	wg.Wait()
+	var out []string
+	for i, n := range names {
+		if in[i] {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// inetNotDirect: welche dieser Namen noch über den Proxy gingen.
+func inetNotDirect(names, direct []string) []string {
+	return slices.DeleteFunc(slices.Clone(names), func(n string) bool {
+		return slices.ContainsFunc(direct, func(e string) bool {
+			e = strings.TrimPrefix(e, ".")
+			return n == e || strings.HasSuffix(n, "."+e)
+		})
+	})
+}
+
+// inetProxySuggest ergänzt den Vorschlag; nicht bei den Nachfragen der Karte, denn das kostet Zeit.
+func (h *Handler) inetProxySuggest(ctx context.Context, p *inetPanel) {
+	if p.WhyNot != "" || p.Polling || len(p.Proxy.Found) > 0 {
+		return
+	}
+	direct := slices.Clone(p.St.Fixed)
+	if d := p.Proxy.Draft; d != nil {
+		direct = append(direct, d.Proxy.Direct...)
+	} else if p.Proxy.Now != nil {
+		direct = append(direct, p.Proxy.Now.Direct...)
+	}
+	p.Proxy.Missing = inetNotDirect(h.inetInsideNames(ctx), direct)
+	if p.Proxy.Now == nil && p.Proxy.Draft == nil && !p.Proxy.Open {
+		p.Proxy.Direct, p.Proxy.Missing = strings.Join(p.Proxy.Missing, "\n"), nil // gleich ins Feld
+	}
+}
+
+// ── Routen ──────────────────────────────────────────────────
+
+func (p *inetPanel) proxyBlocked() error {
+	switch {
+	case p.WhyNot != "":
+		return errors.New(p.WhyNot)
+	case p.Polling:
+		return trErrorf("Weitere Änderungen gehen erst, wenn diese abgeschlossen ist.")
+	case len(p.Proxy.Found) > 0:
+		return trErrorf("Am Server ist schon ein Proxy von Hand eingetragen. Das PDH ändert daran nichts.")
+	}
+	return nil
+}
+
+// InternetProxyCheckWeb: POST /proxy-check – Angaben prüfen und am Server ausprobieren, ohne etwas zu ändern.
+func (h *Handler) InternetProxyCheckWeb(w http.ResponseWriter, r *http.Request) {
+	if !h.inetAllowed(w, r) {
+		return
+	}
+	ctx := r.Context()
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	p := h.inetPanelFor(ctx, r)
+	in := struct{ url, user, pass, direct string }{r.FormValue("proxy_url"), strings.TrimSpace(r.FormValue("proxy_user")), r.FormValue("proxy_pass"), r.FormValue("proxy_direct")}
+	p.Proxy.URL, p.Proxy.User, p.Proxy.Direct, p.Proxy.Open = in.url, in.user, in.direct, true
+	err := p.proxyBlocked()
+	if err == nil {
+		if _, e := inet.ParseProxyURL(in.url); e != nil {
+			err = inField("proxy_url", inetTextErr(e))
+		} else if e := inet.CheckLogin(in.user, in.pass); e != nil {
+			err = inField("proxy_user", inetTextErr(e))
+		} else if _, e := inet.ParseExceptions(in.direct); e != nil {
+			err = inField("proxy_direct", inetTextErr(e))
+		}
+	}
+	targets := h.inetTargets(ctx, p.St, true)
+	if err == nil {
+		keys := []string{}
+		for _, t := range h.inetTargets(ctx, p.St, false) {
+			if t.Probe != "" {
+				keys = append(keys, t.Key)
+			}
+		}
+		var res struct {
+			Draft *inetProxyDraft `json:"draft"`
+		}
+		err = h.netAgentCall(ctx, 55*time.Second, http.MethodPost, "/v1/internet/proxy/check",
+			map[string]any{"url": in.url, "user": in.user, "password": in.pass, "direct": in.direct, "keys": keys}, &res)
+		if err == nil && res.Draft != nil {
+			p.proxyDraft(res.Draft, targets)
+		}
+	}
+	h.inetProxySuggest(ctx, p)
+	h.inetRender(w, p, err)
+}
+
+// InternetProxyApplyWeb: POST /proxy-apply – draft = Kennung der geprüften Angaben, reauth_password.
+func (h *Handler) InternetProxyApplyWeb(w http.ResponseWriter, r *http.Request) {
+	if !h.inetAllowed(w, r) {
+		return
+	}
+	p := h.inetPanelFor(r.Context(), r)
+	err := p.proxyBlocked()
+	d := p.St.Draft
+	if err == nil {
+		if d == nil || d.ID != r.FormValue("draft") {
+			p.Proxy.Open = true
+			err = trErrorf("Die geprüften Angaben gelten nicht mehr. Bitte noch einmal prüfen.")
+		} else {
+			p.proxyDraft(d, h.inetTargets(r.Context(), p.St, true))
+			if !h.netReauth(r, getUser(r)) {
+				err = inField("reauth_password", trErrorf("Bitte gib zur Bestätigung dein richtiges Kennwort ein."))
+			}
+		}
+	}
+	if err != nil {
+		h.inetRender(w, p, err)
+		return
+	}
+	how := "ohne Anmeldung"
+	if d.Proxy.User != "" {
+		how = "mit Anmeldung"
+	}
+	h.inetChange(w, r, p, map[string]any{"action": "proxy_set", "draft": d.ID},
+		"Internetzugang: "+ssoActorName(getUser(r))+" trägt am Server den Proxy "+d.Proxy.URL+" ein ("+how+"). Darüber läuft dann der Internetverkehr des Servers.")
+}
+
+// InternetProxyRemoveWeb: POST /proxy-remove.
+func (h *Handler) InternetProxyRemoveWeb(w http.ResponseWriter, r *http.Request) {
+	if !h.inetAllowed(w, r) {
+		return
+	}
+	p := h.inetPanelFor(r.Context(), r)
+	switch {
+	case p.WhyNot != "":
+		h.inetRender(w, p, errors.New(p.WhyNot))
+	case p.Proxy.Now == nil:
+		h.inetRender(w, p, trErrorf("Es ist kein Proxy eingetragen"))
+	case !h.netReauth(r, getUser(r)):
+		h.inetRender(w, p, inField("reauth_password", trErrorf("Bitte gib zur Bestätigung dein richtiges Kennwort ein.")))
+	default:
+		h.inetChange(w, r, p, map[string]any{"action": "proxy_off"},
+			"Internetzugang: "+ssoActorName(getUser(r))+" entfernt den Proxy "+p.Proxy.Now.URL+" vom Server.")
+	}
+}

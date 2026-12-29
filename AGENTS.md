@@ -687,13 +687,20 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     eigenes Zertifikat des PDH (mit Schlüssel) und Benutzer/Kennwort. Am 29.12.2026 brach sie auf `pipi` noch keine Verbindungen auf.
     Entwurf `2026-12-29-proxy-zertifikat-design.md` bestätigt 29.12. (Zweig `proxy-zertifikat`), **Etappe 1** (Stammzertifikat, „Verbindung prüfen“,
     Freigabeliste; Einzelserver) mit 0.82.507 gebaut, keine Migration (`internal/inet`, `update-agent/internet.go`, `internet_script.sh`,
-    `web/internet_access.go`, Labor `deploy/lab/proxy`); offen Browserprüfung am Testverbund und Probe auf `pipi` (nur mit dem Anwender). Es fehlen
-    Etappe 2–4: Proxy-Adresse und Anmeldung, eigenes Zertifikat des PDH, Verbund. PDH-Ziele soll die Firewall nicht aufbrechen.
+    `web/internet_access.go`, Labor `deploy/lab/proxy`); offen Browserprüfung am Testverbund und Probe auf `pipi` (nur mit dem Anwender). **Etappe 2**
+    (Proxy-Adresse, Ausnahmen, Anmeldung; Einzelserver) mit 0.82.511 gebaut, keine Migration (`inet/proxy.go`, `inet/relay.go`,
+    `update-agent/internet_proxy.go`, `web/internet_proxy.go`, `labor-proxy.sh`); offen Browserprüfung und Probe an einem echten Proxy. Es fehlen
+    Etappe 3 (eigenes Zertifikat des PDH) und 4 (Verbund). PDH-Ziele soll die Firewall nicht aufbrechen.
     Dauerregeln: Geändert wird nur im Skript `pdh-internet` (Wecker steht, bevor geschrieben wird; angefasst wird nur Eigenes); maßgeblich ist der
     Server, nie die Datenbank; geprüft wird immer in einem frischen Prozess und nur gegen feste Kennungen aus `inet.Targets`/`AptTargets`; neue
     Dienste mit Ziel im Internet dort eintragen; neue Sätze von Agent und Skript in `inetAgentTexts`.
     Neue lange Aufträge als Kind des Agenten fragen `inetBlocks` und stehen in `inetOther`. Den Zustand schreibt nur, wer die Sperre des Skripts
-    hält; Ablehnungen gehen in die Datei `hinweis`. Für Etappe 2: `set_certs` löscht `/etc/pdh/internet` noch ganz.
+    hält; Ablehnungen gehen in die Datei `hinweis`. Dauerregeln
+    zum Proxy: Zertifikate und Proxy sind ein gemeinsamer Stand (`set_state`, `copy_state`; neue Dateien in `PROXYFILES` und `inet.ProxyRender`).
+    Das Kennwort steht nur in `/etc/pdh/internet/proxy/login` und geht einmal mit „Prüfen“ zum Agenten; angewendet wird nur dessen Entwurf (`draft`).
+    Mit Anmeldung oder `https://` kennen alle Programme nur den Vermittler (`pdh-internet.service`, 127.0.0.1). Das gespeicherte Kennwort gilt
+    nur für dieselbe Adresse und denselben Benutzer. Von Hand Eingetragenes (`inetFound`) sperrt und wird nie überschrieben. Der Ordner `proxy`
+    kommt in keine Sicherung, Spiegelung oder Übertragung; `ALL_PROXY` wird nie gesetzt, `pdh-ha` bekommt keinen Proxy.
 
 ### Wartet auf den Anwender
 

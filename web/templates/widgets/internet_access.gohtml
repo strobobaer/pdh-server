@@ -29,6 +29,67 @@
 {{define "internet-docker"}}<label class="ia-check"><input type="checkbox" name="docker" value="1"> <span>{{t "Docker gleich mit neu starten"}}
   <small class="sc-sub">{{t "Nur dann lädt Docker neue Versionen über die Firewall. Grafana, n8n und pgAdmin sind kurz weg; nimmt der Server die Änderung zurück, startet Docker noch einmal neu."}}</small></span></label>{{end}}
 
+{{define "internet-docker-proxy"}}<label class="ia-check"><input type="checkbox" name="docker" value="1"> <span>{{t "Docker gleich mit neu starten"}}
+  <small class="sc-sub">{{t "Docker übernimmt die Änderung erst mit einem Neustart; bis dahin lädt es womöglich keine neuen Versionen. Grafana, n8n und pgAdmin sind dabei kurz weg; nimmt der Server die Änderung zurück, startet Docker noch einmal neu."}}</small></span></label>{{end}}
+
+{{define "internet-proxy-view"}}
+<dl class="ia-cert">
+  <dt>{{t "Adresse"}}</dt><dd><b>{{.URL}}</b></dd>
+  <dt>{{t "Anmeldung"}}</dt><dd>{{if .User}}{{t "mit Kennwort als „%s“" .User}}{{else}}{{t "ohne Anmeldung"}}{{end}}</dd>
+  <dt>{{t "Ausnahmen"}}</dt><dd>{{range $i, $e := .Direct}}{{if $i}}, {{end}}{{$e}}{{else}}{{t "keine eigenen"}}{{end}}</dd>
+</dl>{{end}}
+
+{{define "internet-proxy"}}
+<div class="card" id="internet-proxy">
+  <div class="card-title"><span><i class="ti ti-route" aria-hidden="true"></i> {{t "Proxy"}}</span><span class="sc-sub">{{t "gilt für den ganzen Server"}}</span></div>
+  <p class="sc-sub" style="margin:0 0 var(--sp-3)">{{t "Nur nötig, wenn der Server nicht direkt ins Internet darf, sondern über einen Proxy gehen muss. Adresse und Anmeldung nennt der Betreuer der Firewall."}}</p>
+  {{with .Proxy.Now}}<div class="ia-box{{if and .Relay (not .RelayUp)}} err{{end}}">{{template "internet-proxy-view" .}}
+    {{if and .Relay (not .RelayUp)}}<p class="ia-err" style="margin:0 0 var(--sp-2)"><i class="ti ti-plug-off" aria-hidden="true"></i> {{t "Die Verbindung zum Proxy läuft nicht. Der Server kommt so nicht ins Internet. Am Server nachsehen:"}} <code>systemctl status pdh-internet</code></p>{{end}}
+    {{if and (not $.WhyNot) (not $.Polling)}}<details><summary class="ia-err" style="cursor:pointer">{{t "Entfernen …"}}</summary>
+      <form style="margin-top:var(--sp-2)" hx-post="/admin/server-config/internet/proxy-remove" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="#internet-panel button" data-band-action
+        hx-confirm="{{t "Proxy „%s“ entfernen? Der Server geht dann wieder direkt ins Internet. Das PDH startet neu. Danach hast du 5 Minuten zum Bestätigen, sonst gilt der alte Stand." .URL}}">
+        {{if $.St.HasDocker}}{{template "internet-docker-proxy"}}{{end}}{{template "internet-pass" $.NeedPass}}
+        <button class="btn btn-danger" type="submit"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Proxy entfernen"}}</button>
+      </form></details>{{end}}</div>{{end}}
+  {{if .Proxy.Found}}<div class="ia-box warn"><p style="margin:0 0 var(--sp-2)"><i class="ti ti-hand-stop ia-warn" aria-hidden="true"></i> <b>{{t "Am Server ist schon ein Proxy von Hand eingetragen."}}</b> {{t "Das PDH überschreibt ihn nie. Soll er hier gepflegt werden, bitte zuerst diese Stellen am Server bereinigen:"}}</p>
+    <ul style="margin:0">{{range .Proxy.Found}}<li class="ia-host"><code>{{.Where}}</code>{{with .Addr}} – {{.}}{{end}}</li>{{end}}</ul></div>{{end}}
+  {{range .Proxy.Notes}}<p class="sc-sub">{{t "In %s steht auch ein Proxy. Er gilt nur für Anmeldungen am Server, das PDH ändert ihn nicht." .Where}}</p>{{end}}
+
+  {{if .WhyNot}}{{if not .Proxy.Now}}<div class="ia-box"><i class="ti ti-info-circle" aria-hidden="true"></i> {{.WhyNot}}</div>{{end}}
+  {{else if .Polling}}<p class="sc-sub">{{t "Weitere Änderungen gehen erst, wenn diese abgeschlossen ist."}}</p>
+  {{else if .Proxy.Found}}
+  {{else if .Proxy.Draft}}
+  <form hx-post="/admin/server-config/internet/proxy-apply" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="#internet-panel button" data-band-action>
+    <h3 style="font-size:var(--fs-md);margin:0 0 var(--sp-2)">{{t "Geprüft – noch nichts geändert"}}</h3>
+    <div class="ia-box">{{template "internet-proxy-view" .Proxy.Draft.Proxy}}</div>
+    <input type="hidden" name="draft" value="{{.Proxy.Draft.ID}}">
+    {{if .Proxy.NoneOK}}<div class="ia-box err" role="alert"><i class="ti ti-alert-circle ia-err" aria-hidden="true"></i> {{t "Mit diesen Angaben ist kein Ziel erreichbar. Bitte Adresse und Anmeldung prüfen, bevor du sie anwendest."}}</div>{{end}}
+    {{if .Proxy.PlainLogin}}<div class="ia-box warn"><i class="ti ti-eye ia-warn" aria-hidden="true"></i> {{t "Benutzer und Kennwort gehen unverschlüsselt zum Proxy, das ist bei http:// immer so. Bitte ein eigenes Konto nur für diesen Server verwenden."}}</div>{{end}}
+    {{template "internet-proxy-missing" .}}
+    {{if .Proxy.Trial}}<details style="margin-bottom:var(--sp-3)" open><summary style="cursor:pointer">{{t "So kämen die Ziele über diesen Proxy an"}}</summary>{{template "internet-rows" .Proxy.Trial}}</details>{{end}}
+    {{if .St.HasDocker}}{{template "internet-docker-proxy"}}{{end}}{{template "internet-pass" .NeedPass}}
+    <p class="sc-sub">{{t "Beim Anwenden startet das PDH neu (etwa eine halbe Minute). Danach hast du 5 Minuten zum Bestätigen, sonst gilt der alte Stand."}}</p>
+    <div class="ia-row"><button class="btn btn-primary" type="submit"><i class="ti ti-player-play" aria-hidden="true"></i> {{t "Anwenden"}}</button>
+      <a class="btn" href="/admin/server-config?tab=internet">{{t "Abbrechen"}}</a></div>
+  </form>
+  {{else}}
+  <details{{if .Proxy.Open}} open{{end}}><summary style="cursor:pointer;margin-bottom:var(--sp-2)">{{if .Proxy.Now}}{{t "Proxy ändern …"}}{{else}}{{t "Proxy eintragen …"}}{{end}}</summary>
+  <form hx-post="/admin/server-config/internet/proxy-check" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="find button" data-band-action autocomplete="off">
+    <label class="ia-field">{{t "Proxy-Adresse"}}<input class="form-input" name="proxy_url" value="{{.Proxy.URL}}" placeholder="http://proxy.firma.local:3128" inputmode="url" autocapitalize="off" spellcheck="false" maxlength="300" required></label>
+    <label class="ia-field">{{t "Benutzer (leer = ohne Anmeldung)"}}<input class="form-input" name="proxy_user" value="{{.Proxy.User}}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200"></label>
+    <label class="ia-field">{{t "Kennwort für den Proxy"}}<input class="form-input" type="password" name="proxy_pass" autocomplete="new-password" maxlength="500">
+      {{with .Proxy.Now}}{{if .User}}<small class="sc-sub">{{t "Leer lassen behält das eingetragene Kennwort. Bei anderer Adresse oder anderem Benutzer neu eingeben."}}</small>{{end}}{{end}}</label>
+    <label class="ia-field">{{t "Ausnahmen: geht direkt, nicht über den Proxy"}}<textarea class="form-input" name="proxy_direct" rows="4" spellcheck="false" autocapitalize="off">{{.Proxy.Direct}}</textarea>
+      <small class="sc-sub">{{t "Je Zeile ein Name, eine Endung wie .firma.local, eine IP-Adresse oder ein Netz. Trage hier Namen aus dem Haus ein, die im DNS wie Internetnamen aussehen."}}</small></label>
+    {{template "internet-proxy-missing" .}}
+    {{with .St.Fixed}}<details style="margin-bottom:var(--sp-3)"><summary style="cursor:pointer">{{t "Diese Adressen gehen immer direkt"}}</summary><p class="sc-sub ia-host">{{range $i, $e := .}}{{if $i}}, {{end}}{{$e}}{{end}}</p></details>{{end}}
+    <button class="btn" type="submit"><i class="ti ti-stethoscope" aria-hidden="true"></i> {{t "Prüfen"}}</button>
+  </form></details>{{end}}
+  <p class="sc-sub" style="margin:var(--sp-3) 0 0">{{t "Programme in Docker (zum Beispiel Abläufe in n8n) stellt das PDH nicht um: Nur ihre neuen Versionen kommen über den Proxy."}}</p>
+</div>{{end}}
+
+{{define "internet-proxy-missing"}}{{if .Proxy.Missing}}<div class="ia-box warn"><i class="ti ti-home-question ia-warn" aria-hidden="true"></i> {{t "Diese Namen aus den Einstellungen zeigen ins eigene Netz und fehlen in den Ausnahmen:"}} <b class="ia-host">{{range $i, $e := .Proxy.Missing}}{{if $i}}, {{end}}{{$e}}{{end}}</b></div>{{end}}{{end}}
+
 {{define "internet-panel"}}
 <div id="internet-panel"{{if .Polling}} hx-get="/admin/server-config/internet" hx-trigger="every 3s" hx-swap="outerHTML" hx-sync="this:drop"{{end}}>
 <style>
@@ -73,7 +134,7 @@
     {{with .RowsAt}}<span class="sc-sub">{{t "Letzte Prüfung"}}: {{.}}</span>{{end}}
   </div>
   {{if .BrokenIssuer}}<div class="ia-box warn"><i class="ti ti-shield-x ia-warn" aria-hidden="true"></i> {{t "Eine Firewall mit dem Aussteller „%s“ bricht Verbindungen auf. Am besten nimmt der Betreuer die Ziele der Freigabeliste davon aus. Geht das nicht, das Stammzertifikat unten eintragen." .BrokenIssuer}}</div>{{end}}
-  {{if .Rows}}{{template "internet-rows" .Rows}}{{else if .Stale}}<p class="sc-sub">{{t "Seit der letzten Änderung der Zertifikate noch nicht geprüft."}}</p>{{else}}<p class="sc-sub">{{t "Noch nicht geprüft."}}</p>{{end}}
+  {{if .Rows}}{{template "internet-rows" .Rows}}{{else if .Stale}}<p class="sc-sub">{{t "Seit der letzten Änderung noch nicht geprüft."}}</p>{{else}}<p class="sc-sub">{{t "Noch nicht geprüft."}}</p>{{end}}
   <p class="sc-sub" style="margin:var(--sp-2) 0 0">{{t "Nicht geprüft werden Dienste, die nie über einen Proxy gehen: Cloudflare-Tunnel, Tailscale, E-Mail-Versand (SMTP), MQTT und Uhrzeit. Ihre Freigaben stehen auf der Liste."}}</p>
 </div>
 
@@ -114,5 +175,6 @@
   </form>{{end}}
   <p class="sc-sub" style="margin:var(--sp-3) 0 0">{{t "Notausgang am Server, auch ohne Internet und ohne PDH:"}} <code>sudo pdh-internet zurueck</code> · <code>sudo pdh-internet aus</code></p>
 </div>
+{{template "internet-proxy" .}}
 </div>
 {{end}}

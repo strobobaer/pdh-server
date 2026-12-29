@@ -11,6 +11,7 @@ package web
 //	POST /admin/server-config/internet/revert    Änderung sofort zurücknehmen
 //	POST /admin/server-config/internet/probe     Verbindung prüfen
 //	GET  /admin/server-config/internet/freigabe  Freigabeliste zum Drucken
+//	POST /admin/server-config/internet/proxy-…   Proxy prüfen, eintragen, entfernen (internet_proxy.go)
 //
 // Maßgeblich ist der Server (/etc/pdh/internet), nicht die Datenbank: Wer nur die Datenbank ändern kann, darf ihm kein
 // Stammzertifikat unterschieben. Geschrieben wird allein vom Update-Agenten, der alles noch einmal selbst prüft
@@ -70,6 +71,11 @@ type inetAgentStatus struct {
 	State     *inetAgentState `json:"state"`
 	Certs     []inet.Cert     `json:"certs"`
 	Apt       []inetAptHost   `json:"apt"`
+
+	Proxy *inetProxyState  `json:"proxy"`
+	Found []inetFoundProxy `json:"found"` // von Hand eingetragen
+	Fixed []string         `json:"fixed"` // geht nie über den Proxy
+	Draft *inetProxyDraft  `json:"draft"`
 }
 
 // inetRow: eine Zeile von „Verbindung prüfen“.
@@ -110,6 +116,8 @@ type inetPanel struct {
 	NeedPass     bool
 	RowsBad      int
 	BrokenIssuer string // Firewall bricht auf, ihr Aussteller ist unbekannt
+
+	Proxy inetProxyCard // internet_proxy.go
 }
 
 func (h *Handler) inetMay(r *http.Request) bool {
@@ -213,7 +221,9 @@ func inetExplain(lang string, r inet.Result) (kind, icon, text, next string) {
 	case inet.StateProxyDown:
 		return l("err", "ti-plug-off", tr(lang, "Der Proxy ist nicht erreichbar"), tr(lang, "Proxy-Adresse am Server und den Proxy selbst prüfen."))
 	case inet.StateProxyAuth:
-		return l("err", "ti-lock", tr(lang, "Der Proxy verlangt eine Anmeldung (407)"), tr(lang, "Beim Betreuer nachfragen, wie sich der Server anmelden soll."))
+		return l("err", "ti-lock", tr(lang, "Der Proxy verlangt eine Anmeldung (407)"), tr(lang, "Benutzer und Kennwort beim Proxy eintragen oder prüfen. Beides nennt der Betreuer."))
+	case inet.StateProxyKind:
+		return l("err", "ti-lock", tr(lang, "Der Proxy verlangt eine Anmeldeart, die das PDH nicht kann"), tr(lang, "Den Betreuer um die Anmeldeart „Basic“ bitten oder darum, den Server an seiner Adresse zu erkennen."))
 	case inet.StateProxyDeny:
 		return l("err", "ti-ban", tr(lang, "Der Proxy lehnt das Ziel ab"), tr(lang, "Freigabe beim Betreuer anfordern (Freigabeliste)."))
 	case inet.StateCertDate:
@@ -267,6 +277,7 @@ func (h *Handler) inetProbeRun(ctx context.Context, st inetAgentStatus, pem stri
 type inetLastProbe struct {
 	At    time.Time     `json:"at"`
 	Certs string        `json:"certs,omitempty"` // eingetragene Zertifikate bei der Prüfung
+	Proxy string        `json:"proxy,omitempty"` // Kennung der Proxy-Angaben bei der Prüfung
 	Rows  []inet.Result `json:"rows"`
 }
 
@@ -279,9 +290,9 @@ func inetCertKey(st inetAgentStatus) string {
 	return strings.Join(out, ",")
 }
 
-// stale: Nach der Prüfung wurden Zertifikate geändert – das alte Ergebnis sagt nichts mehr.
+// stale: Nach der Prüfung wurden Zertifikate oder Proxy geändert – das alte Ergebnis sagt nichts mehr.
 func (p inetLastProbe) stale(st inetAgentStatus) bool {
-	return !p.At.IsZero() && p.Certs != inetCertKey(st)
+	return !p.At.IsZero() && (p.Certs != inetCertKey(st) || p.Proxy != inetProxyKey(st))
 }
 
 func (h *Handler) inetLast(ctx context.Context) (p inetLastProbe) {
@@ -329,9 +340,9 @@ func (h *Handler) inetPanelFor(ctx context.Context, r *http.Request) *inetPanel 
 	case err != nil:
 		p.WhyNot = p.AgentErr
 	case st.Docker:
-		p.WhyNot = tr(lang, "Im Docker-Testsystem lassen sich keine Zertifikate eintragen. „Verbindung prüfen“ und die Freigabeliste gehen.")
+		p.WhyNot = tr(lang, "Im Docker-Testsystem lassen sich weder Zertifikate noch ein Proxy eintragen. „Verbindung prüfen“ und die Freigabeliste gehen.")
 	case st.Cluster:
-		p.WhyNot = tr(lang, "Dieser Server gehört zu einem Verbund. Stammzertifikate lassen sich dort noch nicht eintragen, das kommt mit einer späteren Version. „Verbindung prüfen“ und die Freigabeliste gehen.")
+		p.WhyNot = tr(lang, "Dieser Server gehört zu einem Verbund. Stammzertifikate und Proxy lassen sich dort noch nicht eintragen, das kommt mit einer späteren Version. „Verbindung prüfen“ und die Freigabeliste gehen.")
 	}
 	if s := st.State; s != nil {
 		p.Failed = s.Phase == "restore_failed"
@@ -357,6 +368,7 @@ func (h *Handler) inetPanelFor(ctx context.Context, r *http.Request) *inetPanel 
 		p.Applying = st.Running
 	}
 	p.Polling = p.Applying || p.Wait || p.Failed
+	p.Proxy = inetProxyCardFor(st)
 	last := h.inetLast(ctx)
 	if p.Stale = err == nil && last.stale(st); p.Stale {
 		last = inetLastProbe{}
@@ -401,7 +413,9 @@ func (h *Handler) inetRender(w http.ResponseWriter, p *inetPanel, err error) {
 // InternetPanelWeb: GET – Karte neu zeichnen.
 func (h *Handler) InternetPanelWeb(w http.ResponseWriter, r *http.Request) {
 	if h.inetAllowed(w, r) {
-		h.inetRender(w, h.inetPanelFor(r.Context(), r), nil)
+		p := h.inetPanelFor(r.Context(), r)
+		h.inetProxySuggest(r.Context(), p)
+		h.inetRender(w, p, nil)
 	}
 }
 
@@ -470,14 +484,13 @@ func (h *Handler) InternetCheckWeb(w http.ResponseWriter, r *http.Request) {
 	h.inetRender(w, p, nil)
 }
 
-func (h *Handler) inetChange(w http.ResponseWriter, r *http.Request, p *inetPanel, body map[string]any) {
+func (h *Handler) inetChange(w http.ResponseWriter, r *http.Request, p *inetPanel, body map[string]any, tell string) {
 	u := getUser(r)
 	body["docker"] = r.FormValue("docker") == "1"
 	body["by"] = ssoActorName(u)
 	body["nextcloud"] = h.ncDir(r.Context())
-	fps := body["fingerprints"].([]string)
 	// Die Nachricht geht vor dem Auftrag hinaus: Er startet das PDH neu. Auch wenn die Seite inzwischen zu ist, läuft er zu Ende.
-	h.inetTell(r.Context(), inetChangeText(body["action"] == "add", ssoActorName(u), append(slices.Clone(p.Preview), p.Certs...), fps))
+	h.inetTell(r.Context(), tell+inetTellEnd)
 	if err := h.netAgentCall(context.WithoutCancel(r.Context()), 40*time.Second, http.MethodPost, "/v1/internet/apply", body, nil); err != nil {
 		if netAgentOutcomeUnknown(err) || errors.Is(err, context.DeadlineExceeded) {
 			// Der Agent startet dabei selbst neu: Der Stand auf der Karte entscheidet, nicht die fehlende Antwort.
@@ -488,7 +501,7 @@ func (h *Handler) inetChange(w http.ResponseWriter, r *http.Request, p *inetPane
 		h.inetRender(w, p, err)
 		return
 	}
-	componentLog("internetzugang").Info().Str("von", u.ID).Str("aktion", body["action"].(string)).Strs("fingerabdruck", fps).Bool("docker", body["docker"].(bool)).Msg("stammzertifikate: änderung gestartet")
+	componentLog("internetzugang").Info().Str("von", u.ID).Str("aktion", body["action"].(string)).Any("fingerabdruck", body["fingerprints"]).Bool("docker", body["docker"].(bool)).Msg("änderung gestartet")
 	q := h.inetPanelFor(r.Context(), r)
 	q.Applying, q.Polling, q.Wait, q.Failed, q.LastMsg, q.Note = true, true, false, false, "", ""
 	h.inetRender(w, q, nil)
@@ -509,8 +522,10 @@ func inetChangeText(add bool, by string, known []inetCertRow, fps []string) stri
 	if add {
 		what = "trägt am Server ein Stammzertifikat ein"
 	}
-	return "Internetzugang: " + by + " " + what + " (" + strings.Join(names, "; ") + "). Ohne Bestätigung gilt nach 5 Minuten wieder der alte Stand. Weißt du davon nichts, bitte gleich nachfragen und unter Server-Einstellungen › Internetzugang nachsehen."
+	return "Internetzugang: " + by + " " + what + " (" + strings.Join(names, "; ") + ")."
 }
+
+const inetTellEnd = " Ohne Bestätigung gilt nach 5 Minuten wieder der alte Stand. Weißt du davon nichts, bitte gleich nachfragen und unter Server-Einstellungen › Internetzugang nachsehen."
 
 // inetTell: Das PDH startet gleich neu – die Meldung geht vorher hinaus und hängt nicht an der Anfrage.
 func (h *Handler) inetTell(ctx context.Context, text string) {
@@ -545,7 +560,8 @@ func (h *Handler) InternetApplyWeb(w http.ResponseWriter, r *http.Request) {
 		h.inetRender(w, p, err)
 		return
 	}
-	h.inetChange(w, r, p, map[string]any{"action": "add", "pem": p.PreviewPEM, "fingerprints": r.Form["fp"]})
+	h.inetChange(w, r, p, map[string]any{"action": "add", "pem": p.PreviewPEM, "fingerprints": r.Form["fp"]},
+		inetChangeText(true, ssoActorName(getUser(r)), p.Preview, r.Form["fp"]))
 }
 
 // InternetRemoveWeb: POST /remove – fp = Fingerabdruck.
@@ -560,7 +576,8 @@ func (h *Handler) InternetRemoveWeb(w http.ResponseWriter, r *http.Request) {
 	case !h.netReauth(r, getUser(r)):
 		h.inetRender(w, p, inField("reauth_password", trErrorf("Bitte gib zur Bestätigung dein richtiges Kennwort ein.")))
 	default:
-		h.inetChange(w, r, p, map[string]any{"action": "remove", "fingerprints": []string{r.FormValue("fp")}})
+		fps := []string{r.FormValue("fp")}
+		h.inetChange(w, r, p, map[string]any{"action": "remove", "fingerprints": fps}, inetChangeText(false, ssoActorName(getUser(r)), p.Certs, fps))
 	}
 }
 
@@ -573,7 +590,7 @@ func (h *Handler) InternetConfirmWeb(w http.ResponseWriter, r *http.Request) {
 	err := h.netAgentCall(context.WithoutCancel(r.Context()), 45*time.Second, http.MethodPost, "/v1/internet/confirm", map[string]any{"id": r.FormValue("id"), "by": ssoActorName(u)}, nil)
 	p := h.inetPanelFor(r.Context(), r)
 	if err == nil {
-		componentLog("internetzugang").Info().Str("von", u.ID).Msg("stammzertifikate: änderung bestätigt")
+		componentLog("internetzugang").Info().Str("von", u.ID).Msg("änderung bestätigt")
 		p.Msg = tr(p.Lang, "Bestätigt. Die Änderung bleibt.")
 	}
 	h.inetRender(w, p, err)
@@ -588,7 +605,7 @@ func (h *Handler) InternetRevertWeb(w http.ResponseWriter, r *http.Request) {
 	err := h.netAgentCall(context.WithoutCancel(r.Context()), 30*time.Second, http.MethodPost, "/v1/internet/revert", map[string]any{"id": r.FormValue("id"), "by": ssoActorName(u)}, nil)
 	p := h.inetPanelFor(r.Context(), r)
 	if err == nil {
-		componentLog("internetzugang").Info().Str("von", u.ID).Msg("stammzertifikate: änderung zurückgenommen")
+		componentLog("internetzugang").Info().Str("von", u.ID).Msg("änderung zurückgenommen")
 		p.Applying, p.Polling, p.Wait, p.Failed, p.LastMsg = true, true, false, false, ""
 	}
 	h.inetRender(w, p, err)
@@ -610,7 +627,7 @@ func (h *Handler) InternetProbeWeb(w http.ResponseWriter, r *http.Request) {
 	p.Rows, p.RowsAt = inetRows(p.Lang, h.inetTargets(ctx, p.St, true), res), now.Format("02.01.2006 15:04")
 	p.Stale = false
 	p.sum()
-	if raw, err := json.Marshal(inetLastProbe{At: now.UTC(), Certs: inetCertKey(p.St), Rows: res}); err == nil && h.db != nil {
+	if raw, err := json.Marshal(inetLastProbe{At: now.UTC(), Certs: inetCertKey(p.St), Proxy: inetProxyKey(p.St), Rows: res}); err == nil && h.db != nil {
 		if err := h.certPutSetting(ctx, keyInetProbe, string(raw)); err != nil {
 			componentLog("internetzugang").Warn().Err(err).Msg("prüfergebnis merken")
 		}
@@ -784,7 +801,7 @@ func (h *Handler) inetExpiryDaily(ctx context.Context, now time.Time) {
 
 // ── Widget ──────────────────────────────────────────────────
 
-// loadInternetWidget: Stand der Zertifikate, wartende Änderung und letzte Prüfung – nur für Personen, die die Seite sehen.
+// loadInternetWidget: Stand der Zertifikate und des Proxys, wartende Änderung und letzte Prüfung – nur für Personen, die die Seite sehen.
 func loadInternetWidget(h *Handler, ctx context.Context, uid string, _ WidgetInstance, can func(string) bool) (any, error) {
 	u, ok := ctx.Value("user").(*users.User)
 	r := (&http.Request{}).WithContext(ctx)
@@ -818,6 +835,7 @@ func loadInternetWidget(h *Handler, ctx context.Context, uid string, _ WidgetIns
 	if err == nil && len(st.Certs) == 0 {
 		add("info", "ti-certificate-off", tr(lang, "Kein Stammzertifikat eingetragen"))
 	}
+	d.Lines = append(d.Lines, inetProxyLines(lang, st)...)
 	last := h.inetLast(ctx)
 	switch rows := inetRows(lang, h.inetTargets(ctx, st, true), last.Rows); {
 	case last.At.IsZero(), len(rows) == 0, err == nil && last.stale(st):
