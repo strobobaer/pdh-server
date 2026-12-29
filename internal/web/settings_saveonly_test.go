@@ -189,8 +189,11 @@ func saveViews(t *testing.T) []saveView {
 	var out []saveView
 	for _, tab := range tabs {
 		for _, v := range saveVariants(tab) {
-			c, _ := srvPane(t, saveServerData(tab, false, v), tab)
 			n, open := srvPane(t, saveServerData(tab, true, v), tab)
+			c := n
+			if tab != "vault" { // den Kennwort-Tresor gibt es nur im neuen Rahmen
+				c, _ = srvPane(t, saveServerData(tab, false, v), tab)
+			}
 			out = append(out, saveView{where: "srv:" + tab + " (" + v.name + ")", classic: c, new: n, watchPane: strings.Contains(open, "data-settings-watch")})
 		}
 	}

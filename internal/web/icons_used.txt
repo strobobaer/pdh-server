@@ -437,6 +437,7 @@ ti-settings
 ti-share
 ti-shield
 ti-shield-check
+ti-shield-exclamation
 ti-shield-lock
 ti-shield-off
 ti-shield-plus
