@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -205,6 +206,7 @@ type Origin struct {
 	Digest   string    `json:"digest"`
 	Platform string    `json:"platform"`
 	Program  string    `json:"program_sha256"`
+	Tree     string    `json:"tree_sha256"` // Programm und Weboberfläche zusammen
 	At       time.Time `json:"at"`
 }
 
@@ -226,7 +228,38 @@ func Installed(root, version string) (Origin, error) {
 	if sum != o.Program {
 		return o, errors.New("das Programm wurde nach dem Ablegen verändert")
 	}
+	tree, err := treeSHA(dir)
+	if err != nil {
+		return o, err
+	}
+	if tree != o.Tree {
+		return o, errors.New("die Weboberfläche wurde nach dem Ablegen verändert oder ist unvollständig")
+	}
 	return o, nil
+}
+
+// treeSHA: Prüfwert über Namen und Inhalt aller Dateien des Ordners außer der Herkunftsangabe selbst.
+func treeSHA(dir string) (string, error) {
+	h := sha256.New()
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(dir, p)
+		if err != nil || rel == originFile {
+			return err
+		}
+		if !d.Type().IsRegular() {
+			return errors.New("im Programmordner liegt ein Link oder eine Sonderdatei")
+		}
+		sum, err := fileSHA(p)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(h, "%s  %q\n", sum, filepath.ToSlash(rel))
+		return nil
+	})
+	return hex.EncodeToString(h.Sum(nil)), err
 }
 
 func fileSHA(p string) (string, error) {
@@ -346,7 +379,11 @@ func (s *Source) Fetch(ctx context.Context, version, root string) (Origin, error
 	if err != nil {
 		return none, err
 	}
-	o := Origin{Version: version, Digest: digest, Platform: "linux/" + s.Arch, Program: sum, At: time.Now().UTC().Truncate(time.Second)}
+	tree, err := treeSHA(tmp)
+	if err != nil {
+		return none, err
+	}
+	o := Origin{Version: version, Digest: digest, Platform: "linux/" + s.Arch, Program: sum, Tree: tree, At: time.Now().UTC().Truncate(time.Second)}
 	b, _ := json.MarshalIndent(o, "", "  ")
 	if err := os.WriteFile(filepath.Join(tmp, originFile), b, 0o644); err != nil {
 		return none, err

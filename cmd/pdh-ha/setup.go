@@ -62,6 +62,9 @@ func setupFiles(st store, o setupOpts) error {
 	if configured(st) {
 		return errConfigured
 	}
+	if err := refuseVault(); err != nil {
+		return err
+	}
 	id, err := resolveID(o.ID)
 	if err != nil {
 		return err
@@ -114,6 +117,17 @@ func setupFiles(st store, o setupOpts) error {
 	return nil
 }
 
+// vaultUnitFile gibt es nur, wenn hier der Kennwort-Tresor des PDH eingerichtet ist (cmd/update-agent/vault*.go).
+var vaultUnitFile = "/etc/systemd/system/pdh-tresor.service"
+
+// refuseVault: Der Kennwort-Tresor zieht noch nicht mit um. Ein Server mit Tresor wird deshalb kein Teil eines Verbunds.
+func refuseVault() error {
+	if _, err := os.Lstat(vaultUnitFile); err != nil {
+		return nil
+	}
+	return errors.New("Auf diesem Server ist der Kennwort-Tresor eingerichtet. Er geht im Ausfallschutz-Verbund noch nicht. Bitte zuerst sichern und den Dienst entfernen (Server-Einstellungen → Kennwort-Tresor); die Daten bleiben.")
+}
+
 // joinFiles tritt mit einem Beitrittscode bei: Schlüssel lokal erzeugen, nur
 // die Signieranforderung verlässt den Rechner.
 func joinFiles(ctx context.Context, st store, codeText string, o joinOpts) (nodeConfig, error) {
@@ -132,6 +146,11 @@ func joinFiles(ctx context.Context, st store, codeText string, o joinOpts) (node
 			return nodeConfig{}, errors.New("Der Beitrittscode gilt für einen Zeugen – mit --witness aufrufen")
 		}
 		return nodeConfig{}, errors.New("Der Beitrittscode gilt für einen Server – ohne --witness aufrufen")
+	}
+	if o.Kind == "node" {
+		if err := refuseVault(); err != nil {
+			return nodeConfig{}, err
+		}
 	}
 	id, err := resolveID(o.ID)
 	if err != nil {

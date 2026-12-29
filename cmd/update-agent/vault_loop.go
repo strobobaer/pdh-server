@@ -1,17 +1,15 @@
 package main
 
-// Kennwort-Tresor: Testmail, Sitzungen beenden und die regelmäßigen Läufe (täglich sichern und Sperre prüfen, alle
+// Kennwort-Tresor: Testmail und die regelmäßigen Läufe (täglich sichern und Sperre prüfen, alle
 // sechs Stunden nach einer neuen Version fragen). Ist der Tresor nicht eingerichtet, passiert hier nichts.
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"net/http"
-	"regexp"
 	"strings"
 	"time"
 
@@ -60,38 +58,6 @@ func vaultMailReason(s string) string {
 	return "Der Mail-Server hat die Testmail nicht angenommen. Einzelheiten stehen im Protokoll „Kennwort-Tresor“."
 }
 
-var vaultUserIDRe = regexp.MustCompile(`^[0-9a-f-]{36}$`)
-
-func (a *updateAgent) vaultDeauthAll(ctx context.Context, token string) (int, error) {
-	code, b, err := a.vaultAdmin(ctx, token, http.MethodGet, "/admin/users", "")
-	if err != nil {
-		return 0, err
-	}
-	var us []struct {
-		ID string `json:"id"`
-	}
-	if code != http.StatusOK || json.Unmarshal(b, &us) != nil {
-		return 0, errors.New("die Personenliste ist nicht lesbar")
-	}
-	n := 0
-	var bad int
-	for _, u := range us {
-		if !vaultUserIDRe.MatchString(u.ID) {
-			bad++
-			continue
-		}
-		if code, _, err := a.vaultAdmin(ctx, token, http.MethodPost, "/admin/users/"+u.ID+"/deauth", "{}"); err != nil || code != http.StatusOK {
-			bad++
-			continue
-		}
-		n++
-	}
-	if bad > 0 {
-		return n, fmt.Errorf("%d von %d Personen", bad, len(us))
-	}
-	return n, nil
-}
-
 // vaultCheckLatest fragt nach der neuesten Version. Ein Fehler bleibt sichtbar, der letzte bekannte Stand gilt weiter.
 func (a *updateAgent) vaultCheckLatest(ctx context.Context, now time.Time) error {
 	v, err := a.vaultLatest(ctx)
@@ -136,33 +102,39 @@ func (a *updateAgent) vaultTick(ctx context.Context, now time.Time, try map[stri
 	if !a.vaultInstalled() {
 		return
 	}
+	// Ein halber Auftrag zuerst, und zwar so oft, bis es gelingt: Bis dahin steht der Tresor vielleicht
+	if a.vaultPending() {
+		if !a.vaultRecoverPending() || a.vaultPending() {
+			return
+		}
+	}
 	st := a.vaultLoad()
-	due := func(key string, want bool) bool {
-		if !want || now.Sub(try[key]) < vaultRetryEvery {
-			return false
+	due := func(key string, want bool) bool { return want && now.Sub(try[key]) >= vaultRetryEvery }
+	run := func(key string, rec vaultJobRec, f func(ctx context.Context, out io.Writer) error) {
+		if a.vaultBegin() != nil {
+			return // ein anderer Auftrag läuft; beim nächsten Durchgang wieder
 		}
 		try[key] = now
-		return true
-	}
-	run := func(what string, f func(ctx context.Context, out io.Writer) error) {
-		if !a.vaultBegin() {
-			return // ein Auftrag läuft; beim nächsten Durchgang wieder
-		}
-		if err := a.vaultRunJob(what, f); err != nil {
-			log.Printf("kennwort-tresor: %s: %v", what, err)
+		if err := a.vaultRunJob(rec, f); err != nil {
+			log.Printf("kennwort-tresor: %s: %v", rec.What, err)
 		}
 	}
 	if due("version", now.Sub(st.LatestAt) >= vaultLatestEvery) {
+		try["version"] = now
 		if err := a.vaultCheckLatest(ctx, now); err != nil {
 			log.Printf("kennwort-tresor: neueste Version nicht abfragbar: %v", err)
 		}
 	}
-	if st.Live && due("sperre", now.Sub(st.GateAt) >= vaultGateEvery || st.GateErr != "") {
-		run("Tägliche Prüfung der Sperre", a.vaultGateCheck)
+	switch {
+	case st.Live && (a.vault.recheck.Load() || due("sperre", now.Sub(st.GateAt) >= vaultGateEvery || st.GateErr != "")):
+		run("sperre", vaultJobRec{What: "Prüfung der Sperre", Kind: "gate"}, a.vaultGateCheck)
+	case !st.Live && due("rest", len(a.vaultOwnSites()) > 0):
+		// Beim Schließen war nginx nicht umzustellen: Die Seite gehört weg, sobald es geht
+		run("rest", vaultJobRec{What: "nginx-Seite entfernen", Kind: "recover"}, func(ctx context.Context, _ io.Writer) error { return a.vaultRemoveSites(ctx) })
 	}
 	// Abgeschaltet ändert sich nichts mehr: Dann genügt die letzte Sicherung
 	if due("sicherung", vaultBackupDue(st.BackupAt, now) && a.vaultActive(ctx)) {
-		run("Tägliche Sicherung", func(ctx context.Context, out io.Writer) error { return a.vaultBackup(ctx, "taeglich", out) })
+		run("sicherung", vaultJobRec{What: "Tägliche Sicherung", Kind: "backup"}, func(ctx context.Context, out io.Writer) error { return a.vaultBackup(ctx, "taeglich", out) })
 	}
 }
 
@@ -170,7 +142,13 @@ func (a *updateAgent) vaultLoop(ctx context.Context) {
 	if !a.drSupported() {
 		return
 	}
-	a.vaultRecover()
+	for !a.vaultResume() { // die gemeinsame Sperre ist noch belegt, z. B. von einem PDH-Update
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(15 * time.Second):
+		}
+	}
 	try := map[string]time.Time{}
 	t := time.NewTicker(5 * time.Minute)
 	defer t.Stop()

@@ -1,14 +1,15 @@
 package main
 
 // Kennwort-Tresor (Vaultwarden): Skripte für den Host. Entwurf docs/superpowers/specs/2026-12-29-kennwort-tresor-design.md,
-// Abschnitt 4 und 5. Sie laufen wie bei Valkey als eigene systemd-Einheit außerhalb des Agenten: Ein Neustart des Agenten
-// bricht nichts ab. Geheimnisse kommen nur über die Standardeingabe, nie über Umgebung oder Befehlszeile.
+// Abschnitt 4 und 5. Sie laufen wie bei Valkey als eigene systemd-Einheit außerhalb des Agenten und schreiben in eine Datei
+// statt in eine Verbindung zu ihm: Ein Neustart des Agenten bricht nichts ab, er liest danach weiter mit (vault_job.go).
+// Die letzte Zeile „@ENDE <Code>“ nennt das Ergebnis; fehlt sie, wurde der Lauf abgebrochen. Geheimnisse kommen nur über die Standardeingabe, nie über Umgebung oder Befehlszeile.
 //
 // systemd ersetzt in den Argumenten von systemd-run geschweifte Klammern und doppelte Dollarzeichen vor bash – deshalb nur
 // $NAME (TestNoSystemdExpansionInScripts).
 
 const vaultScriptWrapper = `set -euo pipefail
-exec systemd-run --wait --pipe --collect --quiet --unit="pdh-tresor-job-$(date +%s%N)" \
+exec systemd-run --wait --pipe --collect --quiet --unit="$PDH_TRESOR_UNIT" \
     --setenv=PDH_TRESOR_VERSION --setenv=PDH_TRESOR_PORT --setenv=PDH_TRESOR_ARG bash -c "$PDH_TRESOR_SCRIPT"
 `
 
@@ -21,6 +22,7 @@ umask 077
 cd /
 export LC_ALL=C.UTF-8 PGOPTIONS="-c client_min_messages=warning"
 fail() { echo "FEHLER: $*" >&2; exit 1; }
+trap 'rc=$?; echo "@ENDE $rc"' EXIT
 NAME=pdh_tresor
 UNIT=/etc/systemd/system/pdh-tresor.service
 CONF=/etc/pdh-tresor
@@ -40,6 +42,9 @@ owner_ok() { # root:root, kein Link, für andere nicht schreibbar
 # Immer nur ein Lauf; die Sperre hält die Einheit selbst
 exec 9>/run/pdh-tresor-job.lock
 flock -n 9 || fail "Es läuft bereits ein Auftrag für den Kennwort-Tresor. Es wurde nichts verändert."
+# Nie neben einem PDH-Update: dieselbe Sperre wie install_update.sh und install-update-agent.sh
+exec 8>>/run/pdh-install-update.lock
+flock -n 8 || fail "Ein PDH-Update läuft gerade – bitte danach erneut versuchen. Es wurde nichts verändert."
 for d in "$UNIT" "$CONF" "$ENVF" "$OPT" "$VAR" "$META" "$BAK" "$MARKER"; do
     if [[ -L "$d" ]]; then fail "$d ist ein Link. Es wurde nichts verändert."; fi
 done
@@ -71,6 +76,9 @@ stop_service() {
     systemctl stop pdh-tresor.service 2>/dev/null || true
     ! systemctl is-active --quiet pdh-tresor.service || fail "Der Dienst pdh-tresor lässt sich nicht stoppen."
 }
+# Soll der Dienst laufen? Abschalten nimmt ihn aus dem Start; danach bleibt er auch nach Update und Rückspielen aus.
+want_run() { systemctl is-enabled --quiet pdh-tresor.service 2>/dev/null; }
+settle() { want_run || { stop_service; echo "### Der Tresor war abgeschaltet und bleibt es."; }; }
 start_service() {
     systemctl reset-failed pdh-tresor.service >/dev/null 2>&1 || true
     systemctl start --no-block pdh-tresor.service
@@ -119,14 +127,19 @@ backup() { # Art (taeglich, hand, update, vorher)
     mv -T -- "$t" "$BAK/$name" || return 1
     BACKUP="$name"
     echo "### Sicherung $name angelegt"
-    prune_backups taeglich 14
-    prune_backups hand 5
-    prune_backups update 3
-    prune_backups vorher 3
+}
+# Aufräumen erst, wenn der Auftrag zu Ende ist. Die eben angelegte und die gewählte Sicherung (KEEP) bleiben immer, auch wenn
+# ihr Zeitstempel sie als älteste einordnet (Uhr verstellt).
+KEEP=""
+prune_all() { # ein Fehler hier macht den gelungenen Auftrag nicht ungültig
+    { prune_backups taeglich 14 && prune_backups hand 5 && prune_backups update 3 && prune_backups vorher 3; } || echo "HINWEIS: Alte Sicherungen ließen sich nicht aufräumen."
 }
 prune_backups() { # Art Anzahl
-    local d
-    find "$BAK" -mindepth 1 -maxdepth 1 -type d -name "[0-9]*-$1" -printf '%f\n' | sort -r | tail -n "+$(( $2 + 1 ))" | while read -r d; do
+    local d n="$2"
+    case "$BACKUP" in *-"$1") n=$(( n - 1 )) ;; esac
+    find "$BAK" -mindepth 1 -maxdepth 1 -type d -name "[0-9]*-$1" -printf '%f\n' | sort -r | while read -r d; do
+        if [[ "$d" == "$BACKUP" || "$d" == "$KEEP" ]]; then continue; fi
+        if (( n > 0 )); then n=$(( n - 1 )); continue; fi
         rm -rf -- "$BAK/$d"
     done
 }
@@ -140,6 +153,9 @@ db_prepare() { # Sicherung → Datenbank pdh_tresor_neu (die laufende bleibt unb
     sql "CREATE DATABASE $NAME"_neu" OWNER $NAME TEMPLATE template0 ENCODING 'UTF8'" || return 1
     sql "REVOKE ALL ON DATABASE $NAME"_neu" FROM PUBLIC" || return 1
     runuser -u postgres -- pg_restore --exit-on-error --no-owner --role="$NAME" -d "$NAME"_neu < "$BAK/$1/db.dump" || return 1
+}
+end_sessions() { # in pdh_tresor_neu: Geräte abmelden – sonst zeigten sie weiter den Stand von vorher (wie „deauth“ der Verwaltung)
+    runuser -u postgres -- psql -X -q -v ON_ERROR_STOP=1 -1 -d "$NAME"_neu -c "DELETE FROM devices" -c "UPDATE users SET security_stamp = gen_random_uuid()::text" || return 1
 }
 db_swap() { # von nach: laufende Datenbank wegstellen, vorbereitete einsetzen – beides in einem Schritt
     db_has "$NAME"_"$1" || return 0
@@ -169,8 +185,10 @@ update_rollback() { # von Sicherung
     healthy "$1" || return 1
     db_drop "$NAME"_alt || true
     journal_end update
+    settle
 }
-# ── Rückspielen: vorbereitet sind pdh_tresor_neu und $VAR.neu; ab hier immer vorwärts ──
+# ── Rückspielen: vorbereitet sind pdh_tresor_neu und $VAR.neu. Phase „tauschen“ geht nur vorwärts, „zurueck“ nur zurück;
+#    beide lassen sich nach einem Abbruch wiederholen. ──
 restore_swap() { # Version-der-Sicherung
     stop_service
     db_swap neu alt || return 1
@@ -180,11 +198,12 @@ restore_swap() { # Version-der-Sicherung
     fi
     set_db_version "$1"
 }
-restore_undo() { # Version davor
+restore_undo() { # Version-der-Sicherung Version-davor
+    journal rueckspielen "zurueck $1 $2"
     stop_service
     db_swap alt neu || return 1
     if [[ -d "$VAR.alt" ]]; then rm -rf -- "$VAR"; mv -T -- "$VAR.alt" "$VAR" || return 1; fi
-    set_db_version "$1"
+    set_db_version "$2"
     start_service
 }
 restore_clean() {
@@ -203,9 +222,11 @@ recover() {
             start_service
             healthy "$a" || return 1
             journal_end update
+            settle
             echo "### Ein unterbrochenes Update auf $b wurde vor dem Tausch abgebrochen. Version $a läuft."
         elif [[ "$phase" == tauschen && "$(current)" == "$b" ]] && { systemctl is-active --quiet pdh-tresor.service || start_service; healthy "$b"; }; then
             journal_end update
+            settle
             echo "### Ein unterbrochenes Update auf $b war schon eingespielt und läuft."
         else
             backup_ok "$c" || return 1
@@ -219,8 +240,15 @@ recover() {
             restore_swap "$a" || return 1
             set_db_version "$(current)"
             start_service
-            if ! healthy "$(current)"; then restore_undo "$b" && healthy "$(current)" || return 1; fi
-            echo "### Ein unterbrochenes Rückspielen wurde zu Ende geführt. Bitte alle Personen einmal ab- und wieder anmelden lassen."
+            if healthy "$(current)"; then
+                echo "### Ein unterbrochenes Rückspielen wurde zu Ende geführt. Alle Personen melden sich neu an."
+            else
+                restore_undo "$a" "$b" && healthy "$(current)" || return 1
+                echo "### Mit der Sicherung startet der Tresor nicht. Der Stand davor gilt wieder."
+            fi
+        elif [[ "$phase" == zurueck ]]; then
+            restore_undo "$a" "$b" && healthy "$(current)" || return 1
+            echo "### Ein unterbrochenes Rückspielen wurde zurückgenommen. Der Stand davor gilt wieder."
         else
             start_service
             healthy "$(current)" || return 1
@@ -228,6 +256,7 @@ recover() {
         fi
         journal_end rueckspielen
         restore_clean
+        settle
     fi
     if [[ -f "$META/einstellen.pending" ]]; then
         if [[ -f "$META/tresor.env.alt" ]]; then
@@ -257,16 +286,20 @@ command -v curl >/dev/null || fail "Das Programm curl fehlt."
 command -v psql >/dev/null && command -v pg_dump >/dev/null || fail "Auf diesem Server gibt es kein PostgreSQL. Der Tresor braucht die Datenbank des PDH auf demselben Server."
 [[ "$(sql "SELECT pg_is_in_recovery()")" == f ]] || fail "Die Datenbank auf diesem Server ist nur lesbar."
 if [[ "$own" == 0 ]]; then
-    for d in "$UNIT" "$CONF" "$VAR" "$META" "$BAK"; do
+    for d in "$UNIT" "$CONF" "$VAR" "$VAR.neu" "$VAR.alt" "$META" "$BAK"; do
         if [[ -e "$d" ]]; then fail "$d existiert und gehört nicht zum PDH. Es wurde nichts verändert."; fi
     done
     if getent passwd "$NAME" >/dev/null; then fail "Der Benutzer $NAME existiert und gehört nicht zum PDH. Es wurde nichts verändert."; fi
     if getent group "$NAME" >/dev/null; then fail "Die Gruppe $NAME existiert und gehört nicht zum PDH. Es wurde nichts verändert."; fi
-    if db_has "$NAME" || [[ "$(sql "SELECT count(*) FROM pg_roles WHERE rolname = '$NAME'")" != 0 ]]; then
+    if db_has "$NAME" || db_has "$NAME"_neu || db_has "$NAME"_alt || [[ "$(sql "SELECT count(*) FROM pg_roles WHERE rolname = '$NAME'")" != 0 ]]; then
         fail "Datenbank oder Rolle $NAME existieren und gehören nicht zum PDH. Es wurde nichts verändert."
     fi
-    install -d -o root -g root -m 0700 "$META"
-    printf 'PDH-verwaltet: pdh-tresor\n' | put_file "$MARKER" root:root 0600
+    # Ordner und Kennzeichen erscheinen in einem Schritt: Ein Abbruch dazwischen hinterließe sonst einen fremden Ordner
+    rm -f -- "$META.neu/managed"; rmdir -- "$META.neu" 2>/dev/null || true
+    install -d -o root -g root -m 0700 "$META.neu"
+    printf 'PDH-verwaltet: pdh-tresor\n' | put_file "$META.neu/managed" root:root 0600
+    mv -T -- "$META.neu" "$META"
+    sync -f "$META"
 elif [[ -e "$UNIT" ]]; then
     recover_first
 fi
@@ -347,7 +380,7 @@ SystemCallFilter=~@privileged @resources
 WantedBy=multi-user.target
 EOF
 use_version "$V"
-[[ -n "$DBV" ]] || set_db_version "$V"
+set_db_version "$V" # vor dem Start: Er kann die Tabellen schon umstellen
 systemctl daemon-reload
 systemctl enable pdh-tresor.service >/dev/null 2>&1
 echo "### Dienst starten"
@@ -372,7 +405,7 @@ rm -f -- "$META/tresor.env.alt"
 echo "### fertig: Version $V läuft, nur auf diesem Server erreichbar"
 `
 
-// vaultStartInner / vaultStopInner: für Einschalten und Abschalten.
+// vaultStartInner: für das Einschalten. Abschalten braucht kein Skript (vaultShut): Es muss immer gehen.
 const vaultStartInner = vaultHelpers + `need_own
 recover_first
 systemctl enable pdh-tresor.service >/dev/null 2>&1
@@ -380,18 +413,12 @@ systemctl is-active --quiet pdh-tresor.service || start_service
 healthy "$(current)" || { last_log; fail "Der Dienst pdh-tresor antwortet nicht."; }
 `
 
-const vaultStopInner = vaultHelpers + `need_own
-recover_first
-systemctl disable pdh-tresor.service >/dev/null 2>&1
-stop_service
-echo "### Der Dienst ist gestoppt. Datenbank, Dateien und Sicherungen bleiben."
-`
-
 // vaultBackupInner: PDH_TRESOR_ARG = Art (taeglich, hand).
 const vaultBackupInner = vaultHelpers + `need_own
 recover_first
 case "$PDH_TRESOR_ARG" in taeglich|hand) ;; *) fail "ungültige Art" ;; esac
 backup "$PDH_TRESOR_ARG" || fail "Die Sicherung ist fehlgeschlagen."
+prune_all
 `
 
 // vaultUpdateInner: PDH_TRESOR_VERSION = Ziel, geprüft abgelegt.
@@ -404,8 +431,6 @@ version_ok "$TO" && version_ok "$FROM" || fail "ungültige Version"
 [[ "$TO" != "$FROM" ]] || fail "Version $TO läuft schon."
 DBV="$(db_version)"
 if older "$TO" "$FROM" || older "$TO" "$DBV"; then fail "Version $TO ist älter als der Stand der Datenbank ($DBV). Zurück geht es nur über eine Sicherung."; fi
-was=0
-if systemctl is-active --quiet pdh-tresor.service; then was=1; fi
 echo "### Update von $FROM auf $TO: anhalten und sichern"
 journal update "sichern $FROM $TO -"
 stop_service
@@ -413,6 +438,7 @@ if ! backup update; then
     start_service
     healthy "$FROM" || fail "Die Sicherung ist fehlgeschlagen und Version $FROM startet nicht."
     journal_end update
+    settle
     fail "Die Sicherung ist fehlgeschlagen. Version $FROM läuft weiter."
 fi
 journal update "tauschen $FROM $TO $BACKUP"
@@ -424,13 +450,15 @@ if healthy "$TO"; then
     journal_end update
     db_drop "$NAME"_alt || true
     prune_programs "$TO" "$FROM"
-    if [[ "$was" == 0 ]]; then stop_service; fi
+    prune_all
+    settle
     echo "### fertig: Version $TO läuft"
     exit 0
 fi
 last_log
 echo "### Version $TO antwortet nicht"
 update_rollback "$FROM" "$BACKUP" || fail "Version $TO startet nicht, und das Zurücknehmen war unvollständig. Die Sicherung liegt unter $BAK/$BACKUP."
+prune_all
 fail "Version $TO startet nicht. Version $FROM und der Stand vor dem Update sind wieder eingesetzt."
 `
 
@@ -438,6 +466,7 @@ fail "Version $TO startet nicht. Version $FROM und der Stand vor dem Update sind
 const vaultRestoreInner = vaultHelpers + `need_own
 recover_first
 B="$PDH_TRESOR_ARG"
+KEEP="$B"
 backup_ok "$B" || fail "Die Sicherung ist unvollständig, verändert oder nicht vorhanden. Es wurde nichts verändert."
 BV="$(cat -- "$BAK/$B/version")"
 CUR="$(current)"
@@ -448,13 +477,13 @@ echo "### Stand davor sichern"
 journal rueckspielen "vorbereiten $BV $OLDV"
 stop_service
 if ! backup vorher; then
-    start_service; journal_end rueckspielen
+    start_service; journal_end rueckspielen; settle
     fail "Der jetzige Stand ließ sich nicht sichern. Es wurde nichts zurückgespielt."
 fi
 echo "### Sicherung $B vorbereiten"
-if ! { db_prepare "$B" && rm -rf -- "$VAR.neu" && install -d -o "$NAME" -g "$NAME" -m 0700 "$VAR.neu" \
+if ! { db_prepare "$B" && end_sessions && rm -rf -- "$VAR.neu" && install -d -o "$NAME" -g "$NAME" -m 0700 "$VAR.neu" \
     && runuser -u "$NAME" -- tar -C "$VAR.neu" --no-same-owner -xzf - < "$BAK/$B/daten.tar.gz"; }; then
-    restore_clean; start_service; journal_end rueckspielen
+    restore_clean; start_service; journal_end rueckspielen; settle
     fail "Die Sicherung ließ sich nicht laden. Es gilt weiter der bisherige Stand."
 fi
 sync
@@ -465,13 +494,15 @@ set_db_version "$CUR"
 start_service
 if ! healthy "$CUR"; then
     last_log
-    restore_undo "$OLDV" && healthy "$CUR" || fail "Der Tresor startet nicht mehr. Der Stand davor liegt unter $BAK/$BACKUP."
-    journal_end rueckspielen; restore_clean
+    restore_undo "$BV" "$OLDV" && healthy "$CUR" || fail "Der Tresor startet nicht mehr. Der Stand davor liegt unter $BAK/$BACKUP."
+    journal_end rueckspielen; restore_clean; prune_all; settle
     fail "Mit der Sicherung startet der Tresor nicht. Der Stand davor gilt wieder."
 fi
 journal_end rueckspielen
 restore_clean
-echo "### fertig: Der Stand der Sicherung $B ist eingesetzt. Der Stand davor liegt als $BACKUP bereit."
+prune_all
+settle
+echo "### fertig: Der Stand der Sicherung $B ist eingesetzt, alle Personen melden sich neu an. Der Stand davor liegt als $BACKUP bereit."
 `
 
 // vaultRemoveInner: Dienst, Programme und Einstellungen weg. Datenbank, Dateien, Sicherungen und Besitznachweis bleiben:
@@ -482,6 +513,7 @@ if [[ -e "$UNIT" ]]; then
     recover_first
     stop_service
     backup hand || fail "Vor dem Entfernen ließ sich keine Sicherung anlegen. Es wurde nichts entfernt."
+    prune_all
     systemctl disable pdh-tresor.service >/dev/null 2>&1 || true
     rm -f -- "$UNIT"
     systemctl daemon-reload
@@ -490,6 +522,7 @@ rm -f -- "$ENVF"
 rmdir -- "$CONF" 2>/dev/null || true
 rm -f -- "$OPT/current" "$OPT/.current.neu"
 rm -rf -- "$OPT/.sigstore"
+rm -f -- "$OPT/.pdh"
 prune_programs - -
 rmdir -- "$OPT" 2>/dev/null || true
 echo "### fertig: Dienst, Programm und Einstellungen sind entfernt. Datenbank $NAME, $VAR und $BAK bleiben erhalten."

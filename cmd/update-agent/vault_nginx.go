@@ -17,6 +17,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/user"
+	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -44,7 +48,11 @@ func vaultSiteConf(name string, port int, v6 bool) string {
     location ~* ^/+api/+public { return 404; }
 `
 	up := "http://127.0.0.1:" + strconv.Itoa(port)
-	proxy := func(ind string) string {
+	proxy := func(ind string, live bool) string {
+		upgrade, conn := `""`, `""` // nur der Live-Abgleich braucht einen Wechsel des Protokolls
+		if live {
+			upgrade, conn = "$http_upgrade", "$pdh_tresor_verbindung"
+		}
 		var b strings.Builder
 		for _, l := range []string{
 			"proxy_pass " + up + ";",
@@ -53,8 +61,8 @@ func vaultSiteConf(name string, port int, v6 bool) string {
 			"proxy_set_header X-Real-IP $remote_addr;", // überschreibt, was der Aufrufer mitschickt
 			"proxy_set_header X-Forwarded-For $remote_addr;",
 			"proxy_set_header X-Forwarded-Proto https;",
-			"proxy_set_header Upgrade $http_upgrade;",
-			"proxy_set_header Connection $pdh_tresor_verbindung;",
+			"proxy_set_header Upgrade " + upgrade + ";",
+			"proxy_set_header Connection " + conn + ";",
 			"proxy_read_timeout 3600s;",
 		} {
 			b.WriteString(ind + l + "\n")
@@ -88,9 +96,9 @@ server {
     # Live-Abgleich: Das Zugriffszeichen steht in der Adresse und darf auch nicht ins Fehlerprotokoll
     location /notifications/ {
         error_log /dev/null crit;
-` + proxy("        ") + `    }
+` + proxy("        ", true) + `    }
     location / {
-` + proxy("        ") + `    }
+` + proxy("        ", false) + `    }
 }
 `
 }
@@ -134,20 +142,26 @@ func (a *updateAgent) vaultOpen(ctx context.Context, name string, out io.Writer)
 	if port == 0 {
 		return errors.New("Der Anschluss des Dienstes ist nicht lesbar")
 	}
+	// Zuerst merken, dann öffnen: Bricht es hier ab, prüft der nächste Durchgang den Zugang
+	if err := a.vaultChange(func(st *vaultState) {
+		st.Live, st.GateOpen, st.GateHow, st.GateErr, st.GateAt = true, false, "", "", time.Time{}
+	}); err != nil {
+		return err
+	}
 	if err := a.vaultWriteSite(ctx, name, port); err != nil {
+		if len(a.vaultOwnSites()) == 0 {
+			_ = a.vaultChange(func(st *vaultState) { st.Live = false })
+		}
 		return err
 	}
 	fmt.Fprintln(out, "### nginx-Seite für "+name+" angelegt")
-	if err := a.vaultChange(func(st *vaultState) { st.Live, st.GateOpen, st.GateErr = true, false, "" }); err != nil {
-		_ = a.vaultClose(ctx, out)
-		return err
-	}
 	if err := a.vaultGateCheck(ctx, out); err != nil {
-		// Beim Einschalten zählt jede nicht bestandene Prüfung, nicht nur eine offene Sperre
-		if cerr := a.vaultClose(ctx, out); cerr != nil {
-			return fmt.Errorf("%w – und die Seite ließ sich nicht entfernen: %w", err, cerr)
+		if a.vaultLoad().GateOpen { // schon geschlossen und mit dem Ergebnis gemeldet
+			return err
 		}
-		return fmt.Errorf("%w. Der Zugang ist wieder geschlossen", err)
+		// Beim Einschalten zählt jede nicht bestandene Prüfung, nicht nur eine offene Sperre
+		how, _ := a.vaultShut(ctx, out, false)
+		return fmt.Errorf("%w. %s", err, vaultShutText(how))
 	}
 	return nil
 }
@@ -205,48 +219,159 @@ func (a *updateAgent) vaultWriteSite(ctx context.Context, name string, port int)
 	}
 }
 
-// vaultClose nimmt jede Tresor-Seite weg, die der Agent geschrieben hat – auch eine unter einem früheren Namen.
-func (a *updateAgent) vaultClose(ctx context.Context, out io.Writer) error {
-	if a.certNginxPresent() {
-		if err := a.vaultRemoveSites(ctx); err != nil {
-			return err
-		}
+// ── Zugang schließen ──────────────────────────────────────────────────────
+
+// Ergebnis von vaultShut, immer nach dem gemessenen Stand.
+const (
+	vaultShutClosed  = "zu"       // die Adresse führt nicht mehr zum Tresor
+	vaultShutStopped = "gestoppt" // Dienst gestoppt und aus dem Start genommen
+	vaultShutOpen    = "offen"    // beides ging nicht
+)
+
+func vaultShutText(how string) string {
+	switch how {
+	case vaultShutClosed:
+		return "Der Zugang ist geschlossen"
+	case vaultShutStopped:
+		return "Der Dienst wurde gestoppt, weil sich der Zugang nicht sicher schließen ließ"
 	}
-	if !a.vaultExists(vaultMetaDir) {
-		return nil
-	}
-	fmt.Fprintln(out, "### Zugang geschlossen")
-	return a.vaultChange(func(st *vaultState) { st.Live = false })
+	return "ACHTUNG: Der Tresor ist weiter erreichbar, weder Zugang noch Dienst ließen sich schließen"
 }
 
-func (a *updateAgent) vaultRemoveSites(ctx context.Context) error {
-	a.certs.mu.Lock()
-	defer a.certs.mu.Unlock()
-	sitesDir, _ := a.certLayout()
-	es, err := os.ReadDir(a.certPath(sitesDir))
-	if errors.Is(err, os.ErrNotExist) {
+// vaultShut nimmt die nginx-Seite weg und misst nach. Lässt sich nginx nicht umstellen, führt noch ein Weg zum Dienst oder
+// ist stop gesetzt, wird der Dienst gestoppt. Das geht ohne Skript und Datenbank. err = Fehler von nginx.
+func (a *updateAgent) vaultShut(ctx context.Context, out io.Writer, stop bool) (how string, err error) {
+	if a.certNginxPresent() {
+		err = a.vaultRemoveSites(ctx)
+	}
+	how = vaultShutClosed
+	if stop || err != nil || a.vaultReachable(ctx) {
+		switch {
+		case a.vaultHalt(ctx):
+			how = vaultShutStopped
+		case a.vaultReachable(ctx):
+			how = vaultShutOpen
+		}
+	}
+	switch {
+	case how == vaultShutOpen:
+		fmt.Fprintln(out, "### "+vaultShutText(how))
+		return how, err
+	case how == vaultShutStopped && stop:
+		fmt.Fprintln(out, "### Der Dienst ist gestoppt")
+	default:
+		fmt.Fprintln(out, "### "+vaultShutText(how))
+	}
+	if cerr := a.vaultChange(func(st *vaultState) { st.Live = false }); err == nil {
+		err = cerr
+	}
+	return how, err
+}
+
+// vaultHalt stoppt den Dienst und nimmt ihn aus dem Start.
+func (a *updateAgent) vaultHalt(ctx context.Context) bool {
+	_, _ = a.certRun(ctx, "systemctl", "disable", "--now", "pdh-tresor.service")
+	if !a.vaultActive(ctx) {
+		return true
+	}
+	_, _ = a.certRun(ctx, "systemctl", "stop", "pdh-tresor.service")
+	return !a.vaultActive(ctx)
+}
+
+// vaultReachable: Führt noch ein Weg zum Tresor? Gemessen an den Eingängen des Servers und nachgesehen in der geltenden
+// nginx-Einstellung, ob eine andere Seite ihn anspricht. Im Zweifel ja.
+func (a *updateAgent) vaultReachable(ctx context.Context) bool {
+	name, port := a.vaultLoad().Name, a.vaultPort()
+	if a.vault.reach != nil {
+		return a.vault.reach(ctx, name)
+	}
+	if vaultListenOutside(vaultNetTables(), port) {
+		return true
+	}
+	if a.certNginxPresent() && port != 0 {
+		out, err := a.certRun(ctx, "nginx", "-T")
+		if err != nil || vaultProxied(out, port) {
+			return true
+		}
+	}
+	if name == "" {
+		return false
+	}
+	for i := range 3 { // alte Arbeitsprozesse von nginx antworten nach dem Neuladen noch kurz
+		if i > 0 {
+			select {
+			case <-ctx.Done():
+				return true
+			case <-time.After(certSettle):
+			}
+		}
+		if !vaultAnswers(ctx, []string{"127.0.0.1:443", "[::1]:443"}, []string{"127.0.0.1:80", "[::1]:80"}, name) {
+			return false
+		}
+	}
+	return true
+}
+
+// vaultProxied: Spricht die nginx-Einstellung den Anschluss des Dienstes an? Kommentare zählen nicht.
+func vaultProxied(conf string, port int) bool {
+	re := regexp.MustCompile(`(?:127\.0\.0\.1|localhost|\[::1\]):` + strconv.Itoa(port) + `\b`)
+	for _, l := range strings.Split(conf, "\n") {
+		if l, _, _ = strings.Cut(l, "#"); re.MatchString(l) {
+			return true
+		}
+	}
+	return false
+}
+
+var vaultAliveRe = regexp.MustCompile(`^\s*"\d{4}-\d\d-\d\dT[0-9:.]+Z"\s*$`)
+
+// vaultAnswers: Antwortet unter dem Namen der Tresor? Bleibt eine Antwort aus, zählt das als ja; eine abgelehnte Verbindung
+// oder die Antwort einer anderen Seite als nein.
+func vaultAnswers(ctx context.Context, tlsAddrs, plainAddrs []string, name string) bool {
+	ask := func(addr string, tlsOn bool) bool {
+		code, body, err := vaultRawBody(ctx, addr, name, http.MethodGet, "/alive", tlsOn)
+		if err != nil {
+			var ne net.Error
+			return errors.Is(err, context.DeadlineExceeded) || errors.As(err, &ne) && ne.Timeout()
+		}
+		return code == http.StatusOK && vaultAliveRe.MatchString(body)
+	}
+	return slices.ContainsFunc(tlsAddrs, func(ad string) bool { return ask(ad, true) }) ||
+		slices.ContainsFunc(plainAddrs, func(ad string) bool { return ask(ad, false) })
+}
+
+// vaultOwnSites: vom Agenten geschriebene Tresor-Seiten – auch unter einem früheren Namen.
+func (a *updateAgent) vaultOwnSites() (out []string) {
+	if !a.certNginxPresent() {
 		return nil
 	}
-	if err != nil {
-		return errors.New("nginx-Seiten sind nicht lesbar")
-	}
-	var taken []certBackup
+	sitesDir, _ := a.certLayout()
+	es, _ := os.ReadDir(a.certPath(sitesDir))
 	for _, e := range es {
 		if !strings.HasPrefix(e.Name(), "tresor-") || !strings.HasSuffix(e.Name(), ".conf") {
 			continue
 		}
 		p := a.certPath(sitesDir + "/" + e.Name())
-		b, err := os.ReadFile(p)
-		if err != nil || !strings.HasPrefix(string(b), vaultSiteHeader) {
-			continue
+		if b, err := os.ReadFile(p); err == nil && strings.HasPrefix(string(b), vaultSiteHeader) {
+			out = append(out, p)
 		}
+	}
+	return out
+}
+
+func (a *updateAgent) vaultRemoveSites(ctx context.Context) error {
+	a.certs.mu.Lock()
+	defer a.certs.mu.Unlock()
+	var taken []certBackup
+	for _, p := range a.vaultOwnSites() {
 		bk, err := certTake(p)
 		if err != nil {
-			return errors.New("Die nginx-Seite " + e.Name() + " ist nicht lesbar")
+			certRestoreAll(taken)
+			return errors.New("Die nginx-Seite " + filepath.Base(p) + " ist nicht lesbar")
 		}
 		if err := os.Remove(p); err != nil {
 			certRestoreAll(taken)
-			return errors.New("Die nginx-Seite " + e.Name() + " lässt sich nicht entfernen")
+			return errors.New("Die nginx-Seite " + filepath.Base(p) + " lässt sich nicht entfernen")
 		}
 		taken = append(taken, bk)
 	}
@@ -276,6 +401,11 @@ var vaultLockedPaths = []string{
 }
 
 func vaultRawRequest(ctx context.Context, addr, name, method, path string, tlsOn bool) (int, error) {
+	code, _, err := vaultRawBody(ctx, addr, name, method, path, tlsOn)
+	return code, err
+}
+
+func vaultRawBody(ctx context.Context, addr, name, method, path string, tlsOn bool) (int, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	var c net.Conn
@@ -288,7 +418,7 @@ func vaultRawRequest(ctx context.Context, addr, name, method, path string, tlsOn
 		c, err = (&net.Dialer{}).DialContext(ctx, "tcp", addr)
 	}
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	defer c.Close()
 	if t, ok := ctx.Deadline(); ok {
@@ -301,14 +431,15 @@ func vaultRawRequest(ctx context.Context, addr, name, method, path string, tlsOn
 		req += "Content-Type: application/json\r\nContent-Length: 2\r\n"
 	}
 	if _, err := io.WriteString(c, req+"\r\n"+body); err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	resp, err := http.ReadResponse(bufio.NewReader(c), nil)
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
-	resp.Body.Close()
-	return resp.StatusCode, nil
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
+	return resp.StatusCode, string(b), nil
 }
 
 // vaultProbeEntrances prüft alle Eingänge: 443 und 80, IPv4 und – wenn nginx dort lauscht – IPv6. Gesperrt heißt 404
@@ -393,23 +524,57 @@ func vaultListenOutside(tables []string, port int) bool {
 	return false
 }
 
+func vaultNetTables() (out []string) {
+	for _, p := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
+		b, _ := os.ReadFile(p)
+		out = append(out, string(b))
+	}
+	return out
+}
+
+// vaultListenUIDs: Benutzer, denen lauschende Verbindungen auf dem Port gehören.
+func vaultListenUIDs(tables []string, port int) (out []string) {
+	want := fmt.Sprintf(":%04X", port)
+	for _, t := range tables {
+		for _, l := range strings.Split(t, "\n") {
+			if f := strings.Fields(l); len(f) >= 8 && f[3] == "0A" && strings.HasSuffix(f[1], want) && !slices.Contains(out, f[7]) {
+				out = append(out, f[7])
+			}
+		}
+	}
+	return out
+}
+
+// vaultOwnListener: Lauscht dort wirklich der Dienst (sein eigener Benutzer)? Vorher geht kein Schlüssel hinaus.
+func (a *updateAgent) vaultOwnListener(port int) error {
+	if a.vault.api != nil {
+		return nil
+	}
+	u, err := user.Lookup("pdh_tresor")
+	uids := vaultListenUIDs(vaultNetTables(), port)
+	switch {
+	case err != nil || len(uids) == 0:
+		return errVaultNoLogin
+	case len(uids) != 1 || uids[0] != u.Uid:
+		return errors.New("Auf dem Anschluss des Tresors antwortet ein anderes Programm")
+	}
+	return nil
+}
+
 func (a *updateAgent) vaultProbe(ctx context.Context, name string, port int) vaultGate {
 	if a.vault.probe != nil {
 		return a.vault.probe(ctx, name, port)
 	}
-	var tables []string
-	for _, p := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
-		b, _ := os.ReadFile(p)
-		tables = append(tables, string(b))
-	}
-	if vaultListenOutside(tables, port) {
+	if vaultListenOutside(vaultNetTables(), port) {
 		return vaultGate{Open: true, Err: "Der Dienst ist ohne nginx von außen erreichbar"}
 	}
 	return vaultProbeEntrances(ctx, []string{"127.0.0.1:443", "[::1]:443"}, []string{"127.0.0.1:80", "[::1]:80"}, name)
 }
 
-// vaultGateCheck prüft die Sperre. Ist sie offen, geht der Zugang sofort zu; das PDH meldet es (GateOpen).
+// vaultGateCheck prüft die Sperre. Ist sie offen, geht der Zugang sofort zu; das PDH meldet es (GateOpen) samt dem
+// gemessenen Ergebnis (GateHow).
 func (a *updateAgent) vaultGateCheck(ctx context.Context, out io.Writer) error {
+	a.vault.recheck.Store(false)
 	st := a.vaultLoad()
 	var g vaultGate
 	for i := range 3 { // nginx tauscht nach dem Neuladen kurz seine Arbeitsprozesse
@@ -426,7 +591,9 @@ func (a *updateAgent) vaultGateCheck(ctx context.Context, out io.Writer) error {
 	}
 	if err := a.vaultChange(func(s *vaultState) {
 		s.GateAt, s.GateErr = time.Now(), g.Err
-		s.GateOpen = s.GateOpen || g.Open
+		if g.Open {
+			s.GateOpen, s.GateHow = true, vaultShutOpen // gilt, bis das Schließen gemessen ist
+		}
 	}); err != nil {
 		return err
 	}
@@ -435,9 +602,15 @@ func (a *updateAgent) vaultGateCheck(ctx context.Context, out io.Writer) error {
 		return nil
 	}
 	if g.Open {
-		if err := a.vaultClose(ctx, out); err != nil {
-			return fmt.Errorf("%s. ACHTUNG: Der Zugang ließ sich nicht schließen: %w", g.Err, err)
+		how, nerr := a.vaultShut(ctx, out, false)
+		if err := a.vaultChange(func(s *vaultState) { s.GateHow = how }); err != nil {
+			return err
 		}
+		msg := g.Err + ". " + vaultShutText(how)
+		if nerr != nil {
+			msg += " (" + nerr.Error() + ")"
+		}
+		return errors.New(msg)
 	}
 	return errors.New(g.Err)
 }
@@ -485,6 +658,9 @@ func (a *updateAgent) vaultLogin(ctx context.Context, base, token string) (strin
 	defer c.mu.Unlock()
 	if c.value != "" && c.token == token && time.Now().Before(c.until) {
 		return c.value, nil
+	}
+	if err := a.vaultOwnListener(a.vaultPort()); err != nil {
+		return "", err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/admin", strings.NewReader(url.Values{"token": {token}}.Encode()))
 	if err != nil {

@@ -65,10 +65,9 @@ type vaultRecord struct {
 	User     string `json:"user"`
 	From     string `json:"from"`
 	FromName string `json:"from_name,omitempty"`
-	Bind     string `json:"bind,omitempty"`    // Mail-Server und Benutzer, für die das Kennwort gilt
-	Applied  string `json:"applied,omitempty"` // Prüfwert der zuletzt an den Dienst übergebenen Angaben
-	Setup    bool   `json:"setup,omitempty"`   // eingerichtet: Wächter aktiv
-	Off      bool   `json:"off,omitempty"`     // abgeschaltet: außer der Karte ist nichts zu sehen
+	Bind     string `json:"bind,omitempty"`  // Mail-Server und Benutzer, für die das Kennwort gilt
+	Setup    bool   `json:"setup,omitempty"` // eingerichtet: Wächter aktiv
+	Off      bool   `json:"off,omitempty"`   // abgeschaltet: außer der Karte ist nichts zu sehen
 }
 
 func vaultBind(host, user string) string {
@@ -76,46 +75,67 @@ func vaultBind(host, user string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// fingerprint: Prüfwert der Angaben samt (verschlüsseltem) Kennwort – ändert er sich, sind die Angaben noch nicht übernommen.
+// fingerprint: Kennung der Angaben samt (verschlüsseltem) Kennwort. Der Agent merkt sie sich, wenn das Einrichten gelungen ist;
+// weicht sie ab, sind die Angaben noch nicht übernommen.
 func (v vaultRecord) fingerprint(pwEnc string) string {
-	v.Applied, v.Setup, v.Off = "", false, false
+	v.Setup, v.Off = false, false
 	b, _ := json.Marshal(v)
 	sum := sha256.Sum256(append(b, pwEnc...))
 	return hex.EncodeToString(sum[:])
 }
 
 func (h *Handler) vaultRecordLoad(ctx context.Context) vaultRecord {
-	var v vaultRecord
-	if h.db == nil {
-		return v
-	}
-	if raw := h.appSetting(ctx, vaultSetConfig, ""); raw == "" || json.Unmarshal([]byte(raw), &v) != nil {
-		return vaultRecord{}
-	}
+	v, _ := h.vaultLoadBoth(ctx)
 	return v
 }
 
-// vaultSave schreibt die Angaben und – falls angegeben – ein neues Geheimnis in einem Schritt.
-func (h *Handler) vaultSave(ctx context.Context, v vaultRecord, secrets map[string]string) error {
+// vaultLoadBoth liest Angaben und (verschlüsseltes) Kennwort in einem Zug, damit beides zusammengehört.
+func (h *Handler) vaultLoadBoth(ctx context.Context) (v vaultRecord, pwEnc string) {
+	if h.db == nil {
+		return v, ""
+	}
+	var raw string
+	if err := h.db.QueryRow(ctx, `SELECT COALESCE(max(value) FILTER (WHERE key = $1), ''), COALESCE(max(value) FILTER (WHERE key = $2), '')
+		FROM app_settings WHERE key IN ($1, $2)`, vaultSetConfig, vaultSetSMTPPw).Scan(&raw, &pwEnc); err != nil {
+		componentLog("tresor").Warn().Err(err).Msg("angaben lesen")
+		return v, ""
+	}
+	if raw == "" || json.Unmarshal([]byte(raw), &v) != nil {
+		return vaultRecord{}, pwEnc
+	}
+	return v, pwEnc
+}
+
+// vaultSave schreibt die Angaben und – falls angegeben – ein neues Kennwort in einem Schritt. „Eingerichtet“ und
+// „abgeschaltet“ gehören vaultMark und bleiben, wie sie in der Datenbank stehen.
+func (h *Handler) vaultSave(ctx context.Context, v vaultRecord, pw string) error {
+	v.Setup, v.Off = false, false
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	keys, vals := []string{vaultSetConfig}, []string{string(b)}
-	for k, plain := range secrets {
-		enc, err := encryptSecret(h.vaultKey(), plain)
-		if err != nil {
+	enc := ""
+	if pw != "" {
+		if enc, err = encryptSecret(h.vaultKey(), pw); err != nil {
 			return errors.New("Das Kennwort ließ sich nicht verschlüsseln")
 		}
-		keys, vals = append(keys, k), append(vals, enc)
 	}
 	if _, err := h.db.Exec(ctx, `INSERT INTO app_settings (key, value, updated_at)
-		SELECT k, v, NOW() FROM unnest($1::text[], $2::text[]) AS t(k, v)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, keys, vals); err != nil {
+		SELECT k, v, NOW() FROM (VALUES ($1::text, $2::text), ($3::text, $4::text)) AS t(k, v) WHERE v <> ''
+		ON CONFLICT (key) DO UPDATE SET updated_at = NOW(), value = CASE WHEN app_settings.key <> $1 THEN EXCLUDED.value
+			ELSE (EXCLUDED.value::jsonb || jsonb_strip_nulls(jsonb_build_object('setup', NULLIF(app_settings.value, '')::jsonb->'setup',
+				'off', NULLIF(app_settings.value, '')::jsonb->'off')))::text END`, vaultSetConfig, string(b), vaultSetSMTPPw, enc); err != nil {
 		componentLog("tresor").Error().Err(err).Msg("angaben speichern")
 		return errVaultSave
 	}
 	return nil
+}
+
+// vaultMark merkt nur „eingerichtet“ und „abgeschaltet“; die Angaben bleiben unberührt.
+func (h *Handler) vaultMark(ctx context.Context, setup, off bool) error {
+	_, err := h.db.Exec(ctx, `UPDATE app_settings SET value = (value::jsonb || jsonb_build_object('setup', $2::boolean, 'off', $3::boolean))::text, updated_at = NOW()
+		WHERE key = $1`, vaultSetConfig, setup, off)
+	return err
 }
 
 // vaultShown: Ist der Tresor eingerichtet und nicht abgeschaltet? (nur die gemerkte Angabe, ohne den Agenten zu fragen)
@@ -126,7 +146,10 @@ func (h *Handler) vaultShown(ctx context.Context) bool {
 
 // vaultSecret: Geheimnis entschlüsseln; "" = nicht vorhanden oder nicht lesbar.
 func (h *Handler) vaultSecret(ctx context.Context, key string) string {
-	enc := h.appSetting(ctx, key, "")
+	return h.vaultOpenSecret(key, h.appSetting(ctx, key, ""))
+}
+
+func (h *Handler) vaultOpenSecret(key, enc string) string {
 	if enc == "" {
 		return ""
 	}
@@ -192,6 +215,9 @@ type vaultStatus struct {
 		GateAt    time.Time `json:"gate_at"`
 		GateErr   string    `json:"gate_err"`
 		GateOpen  bool      `json:"gate_open"`
+		GateHow   string    `json:"gate_how"` // danach gemessen: zu, gestoppt oder offen
+		Rev       string    `json:"rev"`      // Kennung der übernommenen Angaben (fingerprint)
+		Note      string    `json:"note"`
 		Latest    string    `json:"latest"`
 		LatestAt  time.Time `json:"latest_at"`
 		LatestErr string    `json:"latest_err"`
@@ -254,11 +280,26 @@ func (p vaultPanel) PortText() string {
 	return strconv.Itoa(p.Rec.Port)
 }
 
+// GateResult: was nach einer offenen Sperre gemessen wurde.
+func (s vaultStatus) GateResult() string {
+	switch s.State.GateHow {
+	case "zu":
+		return "Der Zugang ist deshalb geschlossen."
+	case "gestoppt":
+		return "Der Dienst ist deshalb gestoppt, weil sich der Zugang nicht sicher schließen ließ."
+	}
+	return "ACHTUNG: Der Zugang ließ sich nicht schließen, der Tresor ist weiter erreichbar."
+}
+
 // StateWord: Zustand in Worten.
 func (p vaultPanel) StateWord() string {
 	switch {
-	case p.St.State.GateOpen:
+	case p.St.State.GateOpen && p.St.State.GateHow == "zu":
 		return "Zugang geschlossen"
+	case p.St.State.GateOpen && p.St.State.GateHow == "gestoppt":
+		return "Dienst gestoppt"
+	case p.St.State.GateOpen:
+		return "Zugang offen"
 	case !p.St.Installed && p.St.DataKept:
 		return "entfernt, Daten sind noch da"
 	case !p.St.Installed:
@@ -297,11 +338,10 @@ func (h *Handler) vaultPanelFor(r *http.Request) vaultPanel {
 	if u := getUser(r); u != nil {
 		p.To = u.Email
 	}
+	var pwEnc string
 	if h.db != nil {
-		p.Rec = h.vaultRecordLoad(ctx)
-		pw := h.appSetting(ctx, vaultSetSMTPPw, "")
-		p.HasPassword = pw != "" && p.Rec.Bind == vaultBind(p.Rec.Host, p.Rec.User)
-		p.Dirty = p.Rec.Applied != "" && p.Rec.Applied != p.Rec.fingerprint(pw)
+		p.Rec, pwEnc = h.vaultLoadBoth(ctx)
+		p.HasPassword = pwEnc != "" && p.Rec.Bind == vaultBind(p.Rec.Host, p.Rec.User)
 	}
 	if p.Docker || !p.AgentReady {
 		return p
@@ -313,6 +353,7 @@ func (h *Handler) vaultPanelFor(r *http.Request) vaultPanel {
 	}
 	p.St = st
 	if h.db != nil && p.Rec.Name != "" {
+		p.Dirty = st.Installed && st.State.Rev != p.Rec.fingerprint(pwEnc)
 		h.vaultReconcile(ctx, &p.Rec, st)
 		p.Cert = h.vaultCertFor(ctx, p.Rec.Name)
 	}
@@ -326,9 +367,7 @@ func (h *Handler) vaultReconcile(ctx context.Context, rec *vaultRecord, st vault
 		return
 	}
 	rec.Setup, rec.Off = st.Installed, off
-	_, err := h.db.Exec(ctx, `UPDATE app_settings SET value = (value::jsonb || jsonb_build_object('setup', $2::boolean, 'off', $3::boolean))::text, updated_at = NOW()
-		WHERE key = $1`, vaultSetConfig, st.Installed, off)
-	if err != nil {
+	if err := h.vaultMark(ctx, st.Installed, off); err != nil {
 		componentLog("tresor").Warn().Err(err).Msg("stand merken")
 	}
 }
@@ -431,7 +470,7 @@ func (h *Handler) VaultActionWeb(w http.ResponseWriter, r *http.Request) {
 // vaultSettings speichert Adresse und Postfach.
 func (h *Handler) vaultSettings(r *http.Request) (string, error) {
 	ctx := r.Context()
-	old := h.vaultRecordLoad(ctx)
+	old, oldPw := h.vaultLoadBoth(ctx)
 	next, err := vaultForm(r.FormValue)
 	if err != nil {
 		return "", err
@@ -439,23 +478,21 @@ func (h *Handler) vaultSettings(r *http.Request) (string, error) {
 	if slices.Contains(h.vaultTakenNames(ctx), next.Name) {
 		return "", errors.New("Unter dieser Adresse läuft schon das PDH oder Nextcloud. Der Tresor braucht eine eigene Unteradresse.")
 	}
-	next.Applied, next.Setup, next.Off = old.Applied, old.Setup, old.Off
 	next.Bind = vaultBind(next.Host, next.User)
-	secrets := map[string]string{}
-	if pw := r.FormValue("password"); pw != "" {
+	pw := r.FormValue("password")
+	if pw != "" {
 		if len(pw) > 512 || strings.ContainsFunc(pw, func(c rune) bool { return c < 0x20 || c == 0x7f }) {
 			return "", errors.New("Das Kennwort des Postfachs enthält unzulässige Zeichen oder ist zu lang")
 		}
-		secrets[vaultSetSMTPPw] = pw
-	} else if h.appSetting(ctx, vaultSetSMTPPw, "") == "" {
+	} else if oldPw == "" {
 		return "", errors.New("Bitte das Kennwort des Postfachs eingeben")
 	} else if old.Bind != next.Bind {
 		return "", errVaultNewPw
 	}
-	if err := h.vaultSave(ctx, next, secrets); err != nil {
+	if err := h.vaultSave(ctx, next, pw); err != nil {
 		return "", err
 	}
-	if next.Setup {
+	if old.Setup {
 		return "Gespeichert. Mit „Angaben übernehmen“ gelten sie auch im Tresor.", nil
 	}
 	return "Gespeichert. Weiter mit „Tresor einrichten“.", nil
@@ -529,39 +566,32 @@ func (h *Handler) vaultCertGet(r *http.Request) (string, error) {
 // vaultOrder gibt einen Auftrag an den Update-Agenten; das Ergebnis zeigt die Karte.
 func (h *Handler) vaultOrder(r *http.Request, act string) (string, error) {
 	ctx := r.Context()
-	rec := h.vaultRecordLoad(ctx)
 	body := map[string]any{}
-	var after func() error
 	switch act {
 	case "setup":
-		pwEnc := h.appSetting(ctx, vaultSetSMTPPw, "")
-		pw := h.vaultSecret(ctx, vaultSetSMTPPw)
+		rec, pwEnc := h.vaultLoadBoth(ctx)
+		pw := h.vaultOpenSecret(vaultSetSMTPPw, pwEnc)
 		if rec.Name == "" || pw == "" || rec.Bind != vaultBind(rec.Host, rec.User) {
 			return "", errVaultNoConf
 		}
-		token, err := h.vaultToken(ctx, rec)
+		token, err := h.vaultToken(ctx)
 		if err != nil {
 			return "", err
 		}
-		body = map[string]any{"name": rec.Name, "admin_token": token, "smtp": map[string]any{"host": rec.Host, "port": rec.Port,
+		body = map[string]any{"name": rec.Name, "admin_token": token, "rev": rec.fingerprint(pwEnc), "smtp": map[string]any{"host": rec.Host, "port": rec.Port,
 			"security": rec.Security, "user": rec.User, "password": pw, "from": rec.From, "from_name": rec.FromName}}
-		after = func() error {
-			rec.Applied, rec.Setup, rec.Off = rec.fingerprint(pwEnc), true, false
-			return h.vaultSave(ctx, rec, nil)
-		}
-	case "testmail", "restore":
+	case "testmail":
 		token := h.vaultSecret(ctx, vaultSetAdmin)
 		if token == "" {
 			return "", errors.New("Der Admin-Schlüssel des Tresors ist nicht lesbar. Bitte „Angaben übernehmen“ drücken, dann gilt ein neuer.")
 		}
-		body["admin_token"] = token
-		if act == "testmail" {
-			to := strings.TrimSpace(r.FormValue("to"))
-			if a, err := mail.ParseAddress(to); err != nil || a.Address != to {
-				return "", errors.New("Bitte eine gültige E-Mail-Adresse für die Testmail eintragen")
-			}
-			body["to"] = to
-		} else if body["backup"] = r.FormValue("backup"); body["backup"] == "" {
+		to := strings.TrimSpace(r.FormValue("to"))
+		if a, err := mail.ParseAddress(to); err != nil || a.Address != to {
+			return "", errors.New("Bitte eine gültige E-Mail-Adresse für die Testmail eintragen")
+		}
+		body["admin_token"], body["to"] = token, to
+	case "restore":
+		if body["backup"] = r.FormValue("backup"); body["backup"] == "" {
 			return "", errors.New("Bitte eine Sicherung auswählen")
 		}
 	case "update":
@@ -572,14 +602,17 @@ func (h *Handler) vaultOrder(r *http.Request, act string) (string, error) {
 	if err := h.agentJSON(actx, http.MethodPost, "/v1/vault/"+act, body, nil); err != nil {
 		return "", err
 	}
-	if after != nil {
-		return "", after()
+	if act == "setup" { // ab jetzt sieht der Wächter hin; ob es gelang, sagt der Agent
+		if err := h.vaultMark(ctx, true, false); err != nil {
+			componentLog("tresor").Warn().Err(err).Msg("stand merken")
+			return "", errVaultSave
+		}
 	}
 	return "", nil
 }
 
 // vaultToken: der Admin-Schlüssel; beim ersten Einrichten (oder wenn er nicht mehr lesbar ist) wird er neu erzeugt.
-func (h *Handler) vaultToken(ctx context.Context, rec vaultRecord) (string, error) {
+func (h *Handler) vaultToken(ctx context.Context) (string, error) {
 	if t := h.vaultSecret(ctx, vaultSetAdmin); t != "" {
 		return t, nil
 	}
@@ -588,5 +621,13 @@ func (h *Handler) vaultToken(ctx context.Context, rec vaultRecord) (string, erro
 		return "", errors.New("Der Admin-Schlüssel konnte nicht erzeugt werden")
 	}
 	t := base64.RawURLEncoding.EncodeToString(b)
-	return t, h.vaultSave(ctx, rec, map[string]string{vaultSetAdmin: t})
+	enc, err := encryptSecret(h.vaultKey(), t)
+	if err == nil {
+		err = h.setAppSetting(ctx, vaultSetAdmin, enc)
+	}
+	if err != nil {
+		componentLog("tresor").Error().Err(err).Msg("admin-schlüssel ablegen")
+		return "", errVaultSave
+	}
+	return t, nil
 }

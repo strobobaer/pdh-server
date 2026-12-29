@@ -164,9 +164,17 @@ func TestVaultPanelStates(t *testing.T) {
 	noUp := p
 	noUp.CanUpdate, noUp.CanCert = false, false
 	has("ohne Update-Recht", noUp, []string{"wer Zusatzdienste aktualisieren darf", "Zertifikate verwalten"}, []string{"vault/update", "vault/cert"})
+	has("Sicherungen", p, []string{"liegen nur auf diesem Server", "gehören nicht zur Datensicherung des PDH", "nicht verschlüsselt"}, nil)
 	open := p
-	open.St.State.GateOpen, open.St.State.Live = true, false
-	has("Sperre offen", open, []string{"war von außen erreichbar", "Zugang geschlossen"}, nil)
+	open.St.State.GateOpen, open.St.State.GateHow, open.St.State.Live = true, "zu", false
+	has("Sperre offen, zu", open, []string{"war von außen erreichbar", "Zustand: Zugang geschlossen", "Zugang ist deshalb geschlossen"}, []string{"ACHTUNG"})
+	open.St.State.GateHow = "gestoppt"
+	has("Sperre offen, gestoppt", open, []string{"Zustand: Dienst gestoppt"}, []string{"Zugang geschlossen", "Zugang ist deshalb geschlossen"})
+	open.St.State.GateHow, open.St.State.Live = "offen", true
+	has("Sperre offen, nicht zu", open, []string{"Zustand: Zugang offen", "weiter erreichbar", "vault/disable"}, []string{"Zugang geschlossen", "Zugang ist deshalb geschlossen"})
+	note := p
+	note.St.State.Note = "Zustand war beschädigt"
+	has("Hinweis", note, []string{"Zustand war beschädigt"}, nil)
 	cl := p
 	cl.St.Cluster = true
 	has("Verbund, eingerichtet", cl, []string{"Ausfallschutz-Verbund", "vault/disable", "vault/remove"}, []string{"vault/setup", "vault/enable"})
@@ -207,7 +215,7 @@ func TestVaultForm(t *testing.T) {
 		t.Error("neues Kennwort ändert den Prüfwert nicht")
 	}
 	a := v
-	a.Setup, a.Applied = true, "z"
+	a.Setup, a.Off = true, true
 	if a.fingerprint("x") != v.fingerprint("x") {
 		t.Error("Merker gehören nicht in den Prüfwert")
 	}
@@ -240,6 +248,12 @@ func TestVaultMessages(t *testing.T) {
 	st.State.GateOpen = true
 	step(now.Add(126*time.Hour), 1) // wieder aufgetreten: sofort
 
+	for how, want := range map[string]string{"zu": "geschlossen", "gestoppt": "gestoppt", "offen": "weiter erreichbar", "": "weiter erreichbar"} {
+		st.State.GateHow = how
+		if a := vaultAlarm(st, now); !strings.Contains(a, want) || how != "zu" && strings.Contains(a, "deshalb geschlossen") {
+			t.Errorf("%q: %s", how, a)
+		}
+	}
 	st = vaultStatus{Installed: true, Running: true}
 	if a := vaultAlarm(st, now); a != "" {
 		t.Errorf("gesund, aber: %s", a)
@@ -249,6 +263,7 @@ func TestVaultMessages(t *testing.T) {
 		"Verbund":      func(s *vaultStatus) { s.Cluster = true },
 		"unterbrochen": func(s *vaultStatus) { s.Pending = true },
 		"Sicherung":    func(s *vaultStatus) { s.State.BackupErr = "Platte voll" },
+		"Zustand":      func(s *vaultStatus) { s.State.Note = "beschädigt" },
 		"alte Kopie":   func(s *vaultStatus) { s.State.Live, s.State.BackupAt = true, now.Add(-60*time.Hour) },
 		"Sperrprüfung": func(s *vaultStatus) { s.State.Live, s.State.GateErr = true, "keine Antwort" },
 	} {

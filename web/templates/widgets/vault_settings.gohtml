@@ -29,8 +29,9 @@
     {{with .St.Version}}Version {{.}}.{{end}}
     {{if .St.State.Live}}Adresse: <a href="{{.URL}}" target="_blank" rel="noopener">{{.URL}}</a>{{end}}
     {{if .St.Installed}}<div class="sc-sub" style="margin-top:4px">Letzte Sicherung: {{.BackupText}} · Sperrprüfung: {{.GateText}} · Testmail: {{if .St.MailOK}}{{.TestText}}{{else}}für die jetzigen Angaben noch nicht gelungen{{end}} · Neue Versionen gesucht: {{.LatestText}}</div>{{end}}
-    {{if .St.State.GateOpen}}<div role="alert" style="margin-top:6px;color:var(--err)"><i class="ti ti-shield-x"></i> Die Verwaltungsseite des Tresors war von außen erreichbar. Der Zugang wurde deshalb geschlossen{{with .St.State.GateErr}}: {{.}}{{end}}. Nach der Klärung wieder „Einschalten“.</div>
+    {{if .St.State.GateOpen}}<div role="alert" style="margin-top:6px;color:var(--err)"><i class="ti ti-shield-x"></i> Die Verwaltungsseite des Tresors war von außen erreichbar. {{.St.GateResult}}{{with .St.State.GateErr}} Befund: {{.}}.{{end}} Nach der Klärung wieder „Einschalten“.</div>
     {{else}}{{with .St.State.GateErr}}<div role="alert" style="margin-top:6px;color:var(--err)">Sperrprüfung nicht gelungen: {{.}}</div>{{end}}{{end}}
+    {{with .St.State.Note}}<div role="alert" style="margin-top:6px;color:var(--warn)">{{.}}</div>{{end}}
     {{with .St.State.BackupErr}}<div role="alert" style="margin-top:6px;color:var(--err)">Sicherung fehlgeschlagen: {{.}}</div>{{end}}
     {{with .St.State.LatestErr}}<div style="margin-top:6px;color:var(--warn)">Neue Versionen ließen sich nicht abfragen: {{.}}</div>{{end}}
   </div>
@@ -107,7 +108,7 @@
   </div>{{end}}
   <div class="vault-state">
     <b>Sicherungen</b>
-    <div class="sc-sub" style="margin-top:4px">Das PDH sichert den Tresor jede Nacht auf diesem Server. Die Kennwörter darin sind verschlüsselt; Namen und E-Mail-Adressen der Personen sind lesbar.</div>
+    <div class="sc-sub" style="margin-top:4px">Das PDH sichert den Tresor jede Nacht. <b>Diese Sicherungen liegen nur auf diesem Server und gehören nicht zur Datensicherung des PDH.</b> Die Dateien selbst sind nicht verschlüsselt, nur root kann sie lesen. Die Kennwörter darin bleiben verschlüsselt; Namen und E-Mail-Adressen der Personen sind lesbar.</div>
     <div class="vault-row">
       <form data-band-action hx-post="/admin/server-config/vault/backup" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button"><button class="btn btn-small" type="submit"><i class="ti ti-database-export"></i> Jetzt sichern</button></form>
       {{if .St.Backups}}<form data-band-action hx-post="/admin/server-config/vault/restore" hx-target="#vault-panel" hx-swap="outerHTML" hx-disabled-elt="find button" hx-confirm="Diese Sicherung zurückspielen? Alles, was seitdem im Tresor geändert wurde, geht für alle Personen verloren. Der jetzige Stand wird vorher gesichert. Danach melden sich alle neu an.">

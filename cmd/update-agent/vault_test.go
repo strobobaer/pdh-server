@@ -32,10 +32,13 @@ type vaultFixture struct {
 	posts   []string
 	mailRC  int
 	mailTxt string
+	down    bool // Dienst steht
+	stuck   bool // … lässt sich nicht stoppen
+	open    bool // die Adresse führt zum Tresor, auch ohne eigene Seite
 }
 
 func vaultScriptName(s string) string {
-	for n, c := range map[string]string{"install": vaultInstallInner, "start": vaultStartInner, "stop": vaultStopInner, "backup": vaultBackupInner,
+	for n, c := range map[string]string{"install": vaultInstallInner, "start": vaultStartInner, "backup": vaultBackupInner,
 		"update": vaultUpdateInner, "restore": vaultRestoreInner, "remove": vaultRemoveInner, "recover": vaultRecoverInner} {
 		if c == s {
 			return n
@@ -51,7 +54,15 @@ func newVaultFixture(t *testing.T, installed bool) *vaultFixture {
 	a := f.agent
 	a.vault.root = f.root
 	a.vault.inHA = func(context.Context) (bool, error) { return f.inHA, f.haErr }
-	a.vault.active = func(context.Context) bool { return true }
+	a.vault.active = func(context.Context) bool { return !f.down }
+	a.vault.reach = func(context.Context, string) bool { return !f.down && (f.open || len(a.vaultOwnSites()) > 0) }
+	run := a.certs.run
+	a.certs.run = func(ctx context.Context, name string, args ...string) (string, error) {
+		if l := strings.Join(args, " "); name == "systemctl" && !f.stuck && (l == "disable --now pdh-tresor.service" || l == "stop pdh-tresor.service") {
+			f.down = true
+		}
+		return run(ctx, name, args...)
+	}
 	a.vault.latest = func(context.Context) (string, error) { return "1.38.0", nil }
 	a.vault.fetch = func(_ context.Context, v string, _ io.Writer) error {
 		return os.MkdirAll(f.real(vaultOptDir+"/"+v), 0o755)
@@ -62,6 +73,9 @@ func newVaultFixture(t *testing.T, installed bool) *vaultFixture {
 		defer f.mu.Unlock()
 		n := vaultScriptName(s)
 		f.scripts = append(f.scripts, n)
+		if n == "start" {
+			f.down = false
+		}
 		if n == "install" {
 			f.stdin = stdin
 			f.write(t, vaultMetaDir+"/managed", "x")
@@ -131,7 +145,7 @@ func (f *vaultFixture) state(t *testing.T, ch func(*vaultState)) {
 }
 
 func vaultSetupBody(name string) string {
-	b, _ := json.Marshal(vaultRequest{Name: name, AdminToken: vaultTestToken, SMTP: vaultTestSMTP()})
+	b, _ := json.Marshal(vaultRequest{Name: name, AdminToken: vaultTestToken, Rev: "ab12", SMTP: vaultTestSMTP()})
 	return string(b)
 }
 
@@ -157,7 +171,7 @@ func TestVaultSetupWritesEnv(t *testing.T) {
 		t.Error("Admin-Schlüssel im Klartext in tresor.env")
 	}
 	st := f.agent.vaultLoad()
-	if st.Name != "tresor.example.org" || st.SMTPHash == "" || st.Live {
+	if st.Name != "tresor.example.org" || st.MailRev == "" || st.Rev != "ab12" || st.Live {
 		t.Errorf("%+v", st)
 	}
 	// Der Verlauf und der Zustand enthalten keine Geheimnisse
@@ -201,7 +215,7 @@ func TestVaultRefusesCluster(t *testing.T) {
 	}{{true, nil}, {false, errors.New("x")}} {
 		f := newVaultFixture(t, true)
 		f.inHA, f.haErr = c.in, c.err
-		f.state(t, func(s *vaultState) { s.Name, s.SMTPHash, s.TestHash = "tresor.example.org", "h", "h" })
+		f.state(t, func(s *vaultState) { s.Name, s.MailRev, s.TestRev = "tresor.example.org", "h", "h" })
 		for _, p := range []string{"setup", "enable"} {
 			code, m := f.call(t, "POST", "/v1/vault/"+p, vaultSetupBody("tresor.example.org"))
 			if code != 409 || !strings.Contains(m["error"].(string), "Verbund") {
@@ -237,7 +251,7 @@ func (f *vaultFixture) cert(t *testing.T, name string) {
 func TestVaultEnableNeedsTestmailCertAndGate(t *testing.T) {
 	const name, site = "tresor.example.org", "/etc/nginx/conf.d/tresor-tresor.example.org.conf"
 	f := newVaultFixture(t, true)
-	f.state(t, func(s *vaultState) { s.Name, s.SMTPHash = name, "neu" })
+	f.state(t, func(s *vaultState) { s.Name, s.MailRev = name, "neu" })
 	if code, m := f.call(t, "POST", "/v1/vault/enable", ""); code != 409 || !strings.Contains(m["error"].(string), "Testmail") {
 		t.Fatal(code, m)
 	}
@@ -277,7 +291,7 @@ func TestVaultEnableNeedsTestmailCertAndGate(t *testing.T) {
 		t.Fatal("Zugang wegen einer Störung geschlossen")
 	}
 	_, _ = f.call(t, "POST", "/v1/vault/disable", "")
-	if f.exists(site) || f.agent.vaultLoad().Live || f.scripts[len(f.scripts)-1] != "stop" {
+	if f.exists(site) || f.agent.vaultLoad().Live || !f.down {
 		t.Fatal("Abschalten: ", f.jobErr(), f.scripts)
 	}
 }
@@ -313,6 +327,15 @@ func TestVaultSiteConf(t *testing.T) {
 	}
 	if strings.Contains(c, "$request\"") || strings.Contains(c, "$args") || strings.Contains(c, "$http_referer") {
 		t.Error("Adresse samt Parametern im Protokoll")
+	}
+	// Den Wechsel des Protokolls gibt es nur für den Live-Abgleich
+	for _, part := range strings.Split(c, "location ")[1:] {
+		if up := strings.Contains(part, "Upgrade $http_upgrade"); up != strings.HasPrefix(part, "/notifications/") && up {
+			t.Errorf("Upgrade durchgereicht: %.40s", part)
+		}
+	}
+	if strings.Count(c, "Upgrade $http_upgrade") != 1 {
+		t.Error("Live-Abgleich ohne Upgrade")
 	}
 	if strings.Contains(vaultSiteConf("a.b.c", 1, false), "[::]") {
 		t.Error("IPv6 trotz v6=false")
@@ -389,13 +412,13 @@ func TestVaultListenOutside(t *testing.T) {
 
 func TestVaultTestmailFailureIsFixedText(t *testing.T) {
 	f := newVaultFixture(t, true)
-	f.state(t, func(s *vaultState) { s.SMTPHash = "h" })
+	f.state(t, func(s *vaultState) { s.MailRev = "h" })
 	f.mailRC, f.mailTxt = 400, `{"message":"535 5.7.8 geheim123 authentication failed"}`
 	_, _ = f.call(t, "POST", "/v1/vault/testmail", `{"admin_token":"`+vaultTestToken+`","to":"a@example.org"}`)
 	if e := f.jobErr(); !strings.Contains(e, "Benutzer oder Kennwort") || strings.Contains(e, "geheim123") {
 		t.Fatal(e)
 	}
-	if f.agent.vaultLoad().TestHash != "" {
+	if f.agent.vaultLoad().TestRev != "" {
 		t.Error("gescheiterte Testmail zählt")
 	}
 	_, _ = f.call(t, "POST", "/v1/vault/testmail", `{"admin_token":"`+strings.Repeat("x", 44)+`","to":"a@example.org"}`)
@@ -404,18 +427,18 @@ func TestVaultTestmailFailureIsFixedText(t *testing.T) {
 	}
 }
 
-func TestVaultRestoreEndsSessions(t *testing.T) {
+func TestVaultRestore(t *testing.T) {
 	f := newVaultFixture(t, true)
 	const id = "20261229T020000Z-1.38.0-taeglich"
 	f.write(t, vaultBakDir+"/"+id+"/db.dump", "x")
-	if code, _ := f.call(t, "POST", "/v1/vault/restore", `{"admin_token":"`+vaultTestToken+`","backup":"../x"}`); code != 400 {
+	if code, _ := f.call(t, "POST", "/v1/vault/restore", `{"backup":"../x"}`); code != 400 {
 		t.Error("fremder Ordner angenommen")
 	}
-	if code, m := f.call(t, "POST", "/v1/vault/restore", `{"admin_token":"`+vaultTestToken+`","backup":"`+id+`"}`); code != 202 || f.jobErr() != "" {
+	if code, m := f.call(t, "POST", "/v1/vault/restore", `{"backup":"`+id+`"}`); code != 202 || f.jobErr() != "" {
 		t.Fatal(code, m, f.jobErr())
 	}
-	if got := strings.Join(f.posts, " "); strings.Count(got, "/deauth") != 2 || strings.Count(got, "POST /admin ") != 1 {
-		t.Error(got)
+	if len(f.posts) != 0 { // Sitzungen beendet das Skript vor dem Tausch (end_sessions)
+		t.Error(f.posts)
 	}
 }
 
@@ -446,7 +469,7 @@ func TestVaultRecoversAfterFailure(t *testing.T) {
 			return os.Remove(f.real(vaultMetaDir + "/update.pending"))
 		}
 		_, _ = io.WriteString(out, "FEHLER: Grund\n")
-		return errors.New("exit status 1")
+		return errVaultScript
 	}
 	_, _ = f.call(t, "POST", "/v1/vault/backup", "")
 	if e := f.jobErr(); e != "Sicherung: Grund" || strings.Join(f.scripts, ",") != "backup,recover" {
@@ -503,7 +526,7 @@ func TestVaultScriptsParse(t *testing.T) {
 	if err != nil {
 		t.Skip("bash fehlt")
 	}
-	for n, s := range map[string]string{"install": vaultInstallInner, "start": vaultStartInner, "stop": vaultStopInner, "backup": vaultBackupInner,
+	for n, s := range map[string]string{"install": vaultInstallInner, "start": vaultStartInner, "backup": vaultBackupInner,
 		"update": vaultUpdateInner, "restore": vaultRestoreInner, "remove": vaultRemoveInner, "recover": vaultRecoverInner, "wrapper": vaultScriptWrapper} {
 		if len(s) > 100<<10 {
 			t.Errorf("%s ist zu lang für ein Argument (%s Byte)", n, strconv.Itoa(len(s)))

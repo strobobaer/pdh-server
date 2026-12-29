@@ -7746,6 +7746,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Einen <b>einzelnen Server</b>. Im Ausfallschutz-Verbund lässt sich der Tresor noch nicht einschalten, weil er beim Wechsel des aktiven Servers noch nicht mit umzieht. Auch umgekehrt gilt: Solange der Tresor eingerichtet ist, lehnt das PDH das Einrichten des Ausfallschutzes ab.</li>
       <li>Eine <b>eigene Unteradresse</b>, zum Beispiel <code>tresor.example.org</code>, die im Haus auf diesen Server zeigt. Von außen über Cloudflare ist der Tresor noch nicht erreichbar.</li>
       <li>Ein <b>eigenes Postfach</b> nur für den Tresor (Mail-Server, Benutzer, Kennwort). Darüber gehen Einladungen und Codes hinaus.</li>
+      <li>Einen <b>direkten Weg ins Internet</b>. Kommt der Server nur über einen Proxy hinaus, lässt sich der Tresor noch nicht einrichten.</li>
       <li>Das Recht <b>„Kennwort-Tresor: Bereichsadministrator“</b> (<code>vault.admin</code>) und die Server-Einstellungen. Für „Zertifikat holen“ zusätzlich „Zertifikate verwalten“, für Updates „Zusatzdienste aktualisieren“.</li>
     </ul></div>
   <div class="hb-howto"><b><i class="ti ti-download"></i> So richtest du den Tresor ein</b>
@@ -7765,16 +7766,25 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-database-import"></i> So spielst du eine Sicherung zurück</b>
     <ol class="hb-steps">
-      <li>Gesichert wird jede Nacht, vor jedem Update und mit <b>Jetzt sichern</b>. Die Sicherungen liegen auf dem Server unter <code>/var/lib/pdh-tresor-sicherung</code>. Die Kennwörter darin sind verschlüsselt, Namen und E-Mail-Adressen sind lesbar.</li>
+      <li>Gesichert wird jede Nacht, vor jedem Update und mit <b>Jetzt sichern</b>. Die Karte zeigt die vorhandenen Sicherungen.</li>
       <li>Sicherung auswählen, <b>Zurückspielen</b> drücken und bestätigen. <b>Achtung:</b> Alles, was danach im Tresor geändert wurde, geht für alle verloren. Der jetzige Stand wird vorher gesichert.</li>
-      <li>Danach melden sich alle Personen neu an.</li>
-    </ol></div>
+      <li>Danach melden sich alle Personen neu an. War der Tresor abgeschaltet, bleibt er es.</li>
+    </ol>
+    <p><b>Achtung, nur auf demselben Server:</b> Die Sicherungen des Tresors liegen allein auf diesem Server unter <code>/var/lib/pdh-tresor-sicherung</code>. Sie gehören <b>nicht</b> zur Datensicherung des PDH. Fällt der Server oder sein Datenträger ganz aus, sind sie mit weg. Kopiere den Ordner deshalb regelmäßig an einen sicheren Ort.</p>
+    <p><b>Nicht verschlüsselt:</b> Die Sicherungsdateien selbst sind nicht verschlüsselt; auf dem Server kann sie nur root lesen. Die Kennwörter darin bleiben verschlüsselt, Namen und E-Mail-Adressen sind lesbar. Behandle jede Kopie vertraulich.</p></div>
   <div class="hb-howto"><b><i class="ti ti-power"></i> So schaltest du ihn ab oder entfernst ihn</b>
     <ol class="hb-steps">
-      <li><b>Abschalten</b>: Der Tresor ist nicht mehr erreichbar, alle Daten bleiben. Dann siehst du außer der Karte nichts mehr davon, und das PDH erinnert auch nicht an neue Versionen. Mit <b>Einschalten</b> läuft er wieder.</li>
+      <li><b>Abschalten</b>: Der Dienst stoppt, der Tresor ist nicht mehr erreichbar, alle Daten bleiben. Das geht auch, wenn mit nginx etwas nicht stimmt; die Karte nennt dann den Fehler. Dann siehst du außer der Karte nichts mehr davon, und das PDH erinnert auch nicht an neue Versionen. Mit <b>Einschalten</b> läuft er wieder.</li>
       <li><b>Dienst entfernen</b>: Der Server sichert zuerst und entfernt dann den Dienst. Datenbank, Dateien und Sicherungen bleiben liegen. Mit <b>Tresor wieder einrichten</b> ist alles wieder da.</li>
     </ol></div>
-  <p><b>„Zugang geschlossen“ auf der Karte:</b> Bei der täglichen Prüfung war die Verwaltungsseite des Dienstes erreichbar. Das PDH hat den Tresor deshalb vom Netz genommen. Prüfe, ob jemand die nginx-Einstellungen des Servers geändert hat, und drücke dann <b>Einschalten</b>.</p>
+  <div class="hb-howto"><b><i class="ti ti-shield-x"></i> Die Verwaltungsseite war von außen erreichbar</b>
+    <p>Das PDH prüft täglich und nach jeder eigenen Änderung an nginx, dass die Verwaltungsseite des Dienstes gesperrt ist. Ist sie es nicht, handelt es sofort und misst nach. Die Karte zeigt das Ergebnis:</p>
+    <ul>
+      <li><b>„Zugang geschlossen“</b>: Die Adresse führt nicht mehr zum Tresor.</li>
+      <li><b>„Dienst gestoppt“</b>: Der Zugang ließ sich nicht sicher schließen, deshalb steht der ganze Dienst.</li>
+      <li><b>„Zugang offen“</b>: Beides ging nicht. Bitte sofort am Server nachsehen.</li>
+    </ul>
+    <p>Prüfe, ob jemand die nginx-Einstellungen des Servers geändert hat, und drücke dann <b>Einschalten</b>.</p></div>
   <p>Meldungen des Dienstes findest du unter <b>Server-Protokoll ansehen</b>, Quelle „Kennwort-Tresor“. Die Quelle erscheint nur, wenn der Tresor eingerichtet und nicht abgeschaltet ist; Schlüssel und Kennwörter sind dort ausgeblendet.</p>
   {{template "hb-shots" (dict "Ref" (index $s "kennwort-tresor") "Can" $can)}}
 </section>

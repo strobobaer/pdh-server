@@ -54,6 +54,11 @@ fi
 
 (( EUID == 0 )) || fail "Bitte als root ausführen: sudo bash $0 …"
 
+# Der Kennwort-Tresor zieht noch nicht mit um, und --voll ersetzt die Datenbanken dieses Servers.
+if [[ -z "$UPDATE" && $WITNESS == 0 && -e "${PDH_TRESOR_UNIT_FILE:-/etc/systemd/system/pdh-tresor.service}" ]]; then
+  fail "Auf diesem Server ist der Kennwort-Tresor eingerichtet. Bitte zuerst sichern und den Dienst entfernen (Server-Einstellungen → Kennwort-Tresor); die Daten bleiben. Es wurde nichts verändert."
+fi
+
 . /etc/os-release
 [[ "${ID:-}" == ubuntu ]] || fail "Dieses Skript ist für Ubuntu (gefunden: ${PRETTY_NAME:-?})."
 case "$(uname -m)" in x86_64|aarch64) ;; *) warn "Getestet mit amd64/arm64, hier $(uname -m)." ;; esac

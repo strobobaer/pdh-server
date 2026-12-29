@@ -143,7 +143,16 @@ func TestVaultDBSettingsSetupAndWatch(t *testing.T) {
 	}
 
 	// eingerichtet: Quelle sichtbar, Angaben gelten; geänderte Angaben sind „noch nicht übernommen“
+	rev, _ := last["rev"].(string)
+	if len(rev) != 64 {
+		t.Errorf("Kennung %q", rev)
+	}
+	// Einrichten angenommen, aber gescheitert: Der Agent kennt die Angaben nicht, sie gelten nicht als übernommen
 	status(`"installed":true,"running":true,"version":"1.37.5"`)
+	if p := h.vaultPanelFor(withUser(httptest.NewRequest(http.MethodGet, "/", nil), admin)); !p.Dirty {
+		t.Error("gescheitertes Einrichten gilt als übernommen")
+	}
+	status(`"installed":true,"running":true,"version":"1.37.5","state":{"rev":"` + rev + `"}`)
 	if p := h.vaultPanelFor(withUser(httptest.NewRequest(http.MethodGet, "/", nil), admin)); p.Dirty || !p.HasPassword {
 		t.Errorf("Dirty=%v HasPassword=%v", p.Dirty, p.HasPassword)
 	}
@@ -157,6 +166,21 @@ func TestVaultDBSettingsSetupAndWatch(t *testing.T) {
 	if _, b := post("settings", with("from_name", "Tresor Werk")); !strings.Contains(b, "gelten im Tresor noch nicht") {
 		t.Error("geänderte Angaben nicht gemeldet")
 	}
+	if v := h.vaultRecordLoad(e.ctx); !v.Setup || v.FromName != "Tresor Werk" {
+		t.Errorf("Speichern ändert „eingerichtet“: %+v", v)
+	}
+	// Der Merker schreibt nie alte Angaben zurück
+	e.must(h.vaultMark(e.ctx, true, false))
+	if v := h.vaultRecordLoad(e.ctx); v.FromName != "Tresor Werk" {
+		t.Errorf("%+v", v)
+	}
+	agent.set("POST /v1/vault/restore", `{"ok":true}`)
+	post("restore", url.Values{"backup": {"20261229T020000Z-1.37.5-hand"}})
+	agent.mu.Lock()
+	if l := agent.sent[len(agent.sent)-1]; l["admin_token"] != nil || l["backup"] == nil {
+		t.Error("Rückspielen verschickt den Admin-Schlüssel")
+	}
+	agent.mu.Unlock()
 	agent.set("POST /v1/vault/testmail", `{"ok":true}`)
 	if _, b := post("testmail", url.Values{"to": {"kein Empfänger"}}); !strings.Contains(b, "gültige E-Mail-Adresse") {
 		t.Error("Testmail ohne Empfänger")

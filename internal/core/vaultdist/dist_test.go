@@ -247,17 +247,48 @@ func TestBlobChecksum(t *testing.T) {
 func TestInstalledDetectsChange(t *testing.T) {
 	root := t.TempDir()
 	d := filepath.Join(root, "1.38.0")
-	_ = os.Mkdir(d, 0o755)
-	_ = os.WriteFile(filepath.Join(d, "vaultwarden"), []byte("a"), 0o755)
-	sum, _ := fileSHA(filepath.Join(d, "vaultwarden"))
-	b, _ := json.Marshal(Origin{Version: "1.38.0", Digest: realDigest, Program: sum})
-	_ = os.WriteFile(filepath.Join(d, originFile), b, 0o644)
+	put := func(name, body string) {
+		p := filepath.Join(d, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fresh := func() {
+		_ = os.RemoveAll(d)
+		put("vaultwarden", "a")
+		put("web-vault/index.html", "x")
+		put("web-vault/app/main.js", "y")
+		sum, _ := fileSHA(filepath.Join(d, "vaultwarden"))
+		tree, err := treeSHA(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.Marshal(Origin{Version: "1.38.0", Digest: realDigest, Program: sum, Tree: tree})
+		put(originFile, string(b))
+	}
+	fresh()
 	if _, err := Installed(root, "1.38.0"); err != nil {
 		t.Fatal(err)
 	}
-	_ = os.WriteFile(filepath.Join(d, "vaultwarden"), []byte("b"), 0o755)
-	if _, err := Installed(root, "1.38.0"); err == nil {
-		t.Error("Veränderung nicht bemerkt")
+	for name, f := range map[string]func(){
+		"Programm":          func() { put("vaultwarden", "b") },
+		"Weboberfläche":     func() { put("web-vault/app/main.js", "z") },
+		"fehlende Datei":    func() { _ = os.Remove(filepath.Join(d, "web-vault", "index.html")) },
+		"zusätzliche Datei": func() { put("web-vault/neu.js", "z") },
+		"ohne Prüfwert": func() {
+			sum, _ := fileSHA(filepath.Join(d, "vaultwarden"))
+			b, _ := json.Marshal(Origin{Version: "1.38.0", Digest: realDigest, Program: sum})
+			put(originFile, string(b))
+		},
+	} {
+		fresh()
+		f()
+		if _, err := Installed(root, "1.38.0"); err == nil {
+			t.Errorf("%s: Veränderung nicht bemerkt", name)
+		}
 	}
 }
 

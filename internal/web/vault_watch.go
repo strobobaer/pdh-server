@@ -32,7 +32,7 @@ func vaultAlarm(st vaultStatus, now time.Time) string {
 	s := st.State
 	switch {
 	case s.GateOpen:
-		return "Die Verwaltungsseite des Tresors war von außen erreichbar. Der Zugang wurde deshalb geschlossen. Bitte in den Server-Einstellungen nachsehen."
+		return "Die Verwaltungsseite des Tresors war von außen erreichbar. " + st.GateResult() + " Bitte in den Server-Einstellungen nachsehen."
 	case !st.Installed || st.Job.Running:
 		return ""
 	case st.off() && !st.Pending:
@@ -45,6 +45,8 @@ func vaultAlarm(st vaultStatus, now time.Time) string {
 		return "Der Dienst des Tresors läuft nicht."
 	case s.Live && s.GateErr != "":
 		return "Die tägliche Sperrprüfung des Tresors ist nicht gelungen: " + s.GateErr
+	case s.Note != "":
+		return s.Note
 	case s.BackupErr != "":
 		return "Die Sicherung des Tresors ist fehlgeschlagen: " + s.BackupErr
 	case s.Live && !s.BackupAt.IsZero() && now.Sub(s.BackupAt) > vaultBackupMaxAge:
