@@ -1012,7 +1012,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
   // Zeilenfarbe nach Schweregrad/Priorität wie in den Widgets (Klassen sev-row sev-lv-<Stufe>, Farben aus der Verwaltung); erledigt = grün
   function sevCls(p, done){ if(done) return ['sev-row','sev-lv-done']; var k={critical:'crit',kritisch:'crit',high:'high',hoch:'high',medium:'med',mittel:'med',low:'low',niedrig:'low'}[String(p||'').trim().toLowerCase()]; return k ? ['sev-row','sev-lv-'+k] : []; }
   // Anzeige der Stufe; gespeichert bleibt low … critical
-  function prioWord(p){ return {critical:'Kritisch', high:'Hoch', medium:'Mittel', low:'Niedrig'}[p] || p || ''; }
+  function prioWord(p){ return {critical:{{t "Kritisch"}}, high:{{t "Hoch"}}, medium:{{t "Mittel"}}, low:{{t "Niedrig"}}}[p] || p || ''; }
   function isHighPrio(item){ return !item.done && (item.priority === 'high' || item.priority === 'critical'); }
   // Dringlichkeit (wie internal/core/urgency): hoch/kritisch zuerst, dann Fälligkeit (ohne Termin zuletzt); gleich = Reihenfolge des Servers
   function cmpUrgency(a, b){
