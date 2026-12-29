@@ -4,13 +4,14 @@ package web
 // Direktdruck auf Zebra/Dymo. Ohne Vorlage bleibt der A4-Bogen wie mitgeliefert.
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -29,6 +30,9 @@ type kanbanPrintOptions struct {
 	Std       bool          // mitgelieferte Gestaltung: die Karte bekommt einen Rahmen
 	Cols      int
 	DesignURL string // Link zum Designer (nur mit forms.create)
+	Layout    *labelLayout
+	Items     []labelItem
+	FixedSize string // Größe des Etiketts im gewählten Zebra- oder DYMO-Drucker, "" = frei wählbar
 }
 
 // kanbanLabelSize: Größe der mitgelieferten Karte als eigene Etikettengröße.
@@ -106,8 +110,9 @@ func (h *Handler) kanbanLabelItems(r *http.Request, k *kanbanLoopView, only stri
 	return out
 }
 
-// kanbanPrintOptionsFor: Auswahl der Druckansicht; gestaltete Seiten nur, wenn nötig.
-func (h *Handler) kanbanPrintOptionsFor(ctx context.Context, r *http.Request, k *kanbanLoopView, q url.Values) kanbanPrintOptions {
+// kanbanPrintOptionsFor: Karten, Gestaltung und Seiten der Druckansicht; der bestätigte Druck nimmt dieselben. Zebra und
+// DYMO (p) drucken immer eine Karte je Etikett, passend zum Etikett im Drucker.
+func (h *Handler) kanbanPrintOptionsFor(ctx context.Context, r *http.Request, k *kanbanLoopView, q url.Values, p *printerView) kanbanPrintOptions {
 	o := kanbanPrintOptions{Tpl: q.Get("tpl"), Mode: "a4"}
 	if q.Get("mode") == "single" {
 		o.Mode = "single"
@@ -124,6 +129,15 @@ func (h *Handler) kanbanPrintOptionsFor(ctx context.Context, r *http.Request, k 
 		}
 	}
 	size, layout := kanbanDesign(list, o.Tpl)
+	target, fixed := printerLabelSize(p, false)
+	if fixed {
+		o.Mode, o.FixedSize = "single", target.Label
+		l := defaultKindLayout("kanban", target) // ohne eigene Vorlage gleich für dieses Etikett aufteilen
+		if layout != nil {
+			l = fitLayout(*layout, size, target.W, target.H)
+		}
+		size, layout = target, &l
+	}
 	o.Size = size
 	if layout == nil {
 		l := defaultKindLayout("kanban", size)
@@ -135,6 +149,10 @@ func (h *Handler) kanbanPrintOptionsFor(ctx context.Context, r *http.Request, k 
 	}
 	items := h.kanbanLabelItems(r, k, q.Get("card"))
 	logo := h.labelLogo()
+	if p != nil { // Logo nur beim Drucken über den Browser
+		logo = ""
+	}
+	o.Layout, o.Items = layout, items
 	for i := range items {
 		items[i].Parts = layout.parts(items[i], logo)
 	}
@@ -150,10 +168,44 @@ func (h *Handler) kanbanPrintOptionsFor(ctx context.Context, r *http.Request, k 
 	return o
 }
 
-// KanbanPrintDirectWeb: POST /procurement/kanban/{id}/print – je Karte ein Etikett auf einem
-// Zebra- oder Dymo-Drucker, bei Bedarf gleichmäßig verkleinert.
+// stand: Daten und Gestaltung der gezeigten Karten.
+func (o kanbanPrintOptions) stand() string {
+	return labelStand(o.Items, labelLayouts{"kanban": o.Layout}, o.Size)
+}
+
+// kanbanPDF: dieselben Seiten wie die Druckansicht (ohne Logo) als PDF.
+func (o kanbanPrintOptions) kanbanPDF(copies int) ([]byte, error) {
+	if len(o.Items) == 0 {
+		return nil, errors.New("keine Karten für diese Auswahl")
+	}
+	if o.Mode != "a4" {
+		return labelsPDF(o.Items, o.Size, copies, 0, true, labelLayouts{"kanban": o.Layout})
+	}
+	pdf := newPDF("P", "mm", "A4", 0, 0)
+	s := o.Size
+	left := (210 - float64(o.Cols)*s.W - float64(o.Cols-1)*kanbanSheetGap) / 2
+	for range copies {
+		for _, sheet := range o.Sheets {
+			pdf.AddPage()
+			for i, it := range sheet {
+				x := left + float64(i%o.Cols)*(s.W+kanbanSheetGap)
+				y := (297-kanbanSheetH)/2 + float64(i/o.Cols)*(s.H+kanbanSheetGap)
+				drawLayoutPDF(pdf, o.Layout, it, x, y)
+				if o.Std {
+					pdf.SetLineWidth(0.5)
+					pdf.RoundedRect(x+0.25, y+0.25, s.W-0.5, s.H-0.5, 4, "1234", "D")
+				}
+			}
+		}
+	}
+	var buf bytes.Buffer
+	err := pdf.Output(&buf)
+	return buf.Bytes(), err
+}
+
+// KanbanPrintDirectWeb: POST /procurement/kanban/{id}/print – bestätigter Druck aus der Druckansicht (label_send.go).
 func (h *Handler) KanbanPrintDirectWeb(w http.ResponseWriter, r *http.Request) {
-	if (!h.canProcurement(r) && !h.canKanbanSetup(r)) || !h.hasPerm(r, "printers.use") {
+	if !h.canProcurement(r) && !h.canKanbanSetup(r) {
 		writeGlobalBoardError(w, http.StatusForbidden, "keine Berechtigung")
 		return
 	}
@@ -162,68 +214,47 @@ func (h *Handler) KanbanPrintDirectWeb(w http.ResponseWriter, r *http.Request) {
 		writeGlobalBoardError(w, http.StatusNotFound, "Regelkreis nicht gefunden")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
-	defer cancel()
+	ctx := r.Context()
+	_ = r.ParseForm()
+	if h.labelHandGone(w, r, "kanban", true) { // Rückmeldung von DYMO: braucht weder Regelkreis noch Karten
+		return
+	}
 	k := h.kanbanLoop(ctx, id)
 	if k == nil {
 		writeGlobalBoardError(w, http.StatusNotFound, "Regelkreis nicht gefunden")
 		return
 	}
-	_ = r.ParseForm()
-	p, err := h.loadPrinter(ctx, r.FormValue("printer"))
-	if err != nil || !p.Enabled || (p.Kind != "zebra" && p.Kind != "dymo") {
-		writeGlobalBoardError(w, http.StatusBadRequest, "Bitte einen aktiven Zebra- oder Dymo-Drucker wählen")
+	if !h.labelMayUse(w, r, true) {
 		return
 	}
-	items := h.kanbanLabelItems(r, k, r.FormValue("card"))
-	if len(items) == 0 {
+	o := h.kanbanPrintOptionsFor(ctx, r, k, r.Form, h.labelSaveTarget(r, h.printersFor(r, true)))
+	if len(o.Items) == 0 {
 		writeGlobalBoardError(w, http.StatusBadRequest, "Keine Karten für diese Auswahl")
 		return
 	}
-	list, err := h.listLabelTemplates(ctx, "kanban")
-	if err != nil {
-		componentLog("etiketten").Error().Err(err).Msg("vorlagen für kanban-karten")
-		writeGlobalBoardError(w, http.StatusInternalServerError, "Die Vorlagen konnten nicht geladen werden.")
-		return
-	}
-	size, layout := kanbanDesign(list, r.FormValue("tpl"))
-	// Ohne eigene Vorlage gleich für das Etikett des Druckers aufteilen, statt die große Karte zu verkleinern
-	layoutFor := func(target labelSize) labelLayout {
-		if layout == nil {
-			return defaultKindLayout("kanban", target)
-		}
-		return fitLayout(*layout, size, target.W, target.H)
-	}
 	copies := clampInt(r.FormValue("copies"), 1, 1, 50)
-	if p.Kind == "dymo" {
-		t := dymoLabelTypeByKey(p.Config["label_type"])
-		target := labelSize{W: t.LongMM, H: t.ShortMM}
-		l := layoutFor(target)
-		var labels []string
-		for _, it := range items {
-			x := dymoLayoutLabel(&l, it, target, t, p.Config["paper_name"])
-			for c := 0; c < copies; c++ {
-				labels = append(labels, x)
+	n := len(o.Items) * copies
+	h.printLabelOutput(w, r, labelOutput{Count: n, Pages: true, Stale: standStale(r, o.stand()), File: safeFileName("Kanban-Karten "+k.PartNumber) + ".pdf",
+		ZPL: func(z zebraSettings) string {
+			var b strings.Builder
+			for _, it := range o.Items {
+				b.WriteString(zplLayoutLabel(o.Layout, it, o.Size, z, copies))
 			}
-		}
-		_, _ = h.db.Exec(ctx, `UPDATE printers SET last_print_at = NOW() WHERE id::text = $1`, p.ID)
-		h.recordLabelUse(ctx, resolveLabelChoice(list, "kanban", r.FormValue("tpl"), ""), "dymo", len(items)*copies, getUser(r).ID)
-		writeJSON(w, http.StatusOK, map[string]any{"success": true, "dymo": true, "printer_name": p.Config["printer_name"],
-			"service_port": parsePort(p.Config["service_port"], "41951"), "labels": labels})
-		return
-	}
-	z := zebraSettingsFrom(p.Config)
-	target := labelSize{W: z.WidthMM, H: z.HeightMM}
-	l := layoutFor(target)
-	var zpl strings.Builder
-	for _, it := range items {
-		zpl.WriteString(zplLayoutLabel(&l, it, target, z, copies))
-	}
-	if err := rawSend(ctx, p.Config["host"], parsePort(p.Config["port"], "9100"), []byte(zpl.String())); err != nil {
-		writeGlobalBoardError(w, http.StatusBadGateway, "Druck auf „"+p.Name+"“ fehlgeschlagen: "+err.Error())
-		return
-	}
-	_, _ = h.db.Exec(ctx, `UPDATE printers SET last_print_at = NOW() WHERE id::text = $1`, p.ID)
-	h.recordLabelUse(ctx, resolveLabelChoice(list, "kanban", r.FormValue("tpl"), ""), "zpl", len(items)*copies, getUser(r).ID)
-	writeJSON(w, http.StatusOK, map[string]any{"success": true, "message": fmt.Sprintf("%d Etikett(en) an „%s“ gesendet", len(items)*copies, p.Name)})
+			return b.String()
+		},
+		Dymo: func(t dymoLabelType, paper string) []string {
+			var out []string
+			for _, it := range o.Items {
+				x := dymoLayoutLabel(o.Layout, it, o.Size, t, paper)
+				for c := 0; c < copies; c++ {
+					out = append(out, x)
+				}
+			}
+			return out
+		},
+		PDF: func() ([]byte, error) { return o.kanbanPDF(copies) },
+		Used: func(output string) {
+			h.recordLabelUse(context.WithoutCancel(ctx), resolveLabelChoice(o.Templates, "kanban", o.Tpl, ""), output, n, getUser(r).ID)
+		},
+	})
 }

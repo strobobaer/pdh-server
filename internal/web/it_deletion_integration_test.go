@@ -73,6 +73,7 @@ func newITDWeb(t *testing.T) *itdWeb {
 func (f *itdWeb) call(u *users.User, method, path string, form url.Values) *httptest.ResponseRecorder {
 	f.t.Helper()
 	r := httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
+	r.RemoteAddr = "198.51.100.77:40000" // eigene Adresse: die Anmeldebremse zählt falsche Kennwörter anderer Tests mit
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	f.login(r, u)
 	ctx := withAdminActor(context.WithValue(r.Context(), "user", u), u.ID, "")

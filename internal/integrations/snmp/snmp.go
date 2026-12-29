@@ -1,6 +1,7 @@
-// Package snmp fragt einzelne Geräte im Haus über SNMP v3 ab (nur lesen, kein SET, keine
-// Traps). Es gibt nur die Stufe authPriv – angemeldet und verschlüsselt –, kein v1/v2c,
-// kein MD5 und kein DES. Adressen müssen im eigenen Netz liegen.
+// Package snmp fragt einzelne Geräte im Haus über SNMP ab (nur lesen, kein SET, keine
+// Traps). Fünf Arten sind wählbar (Modes): v1, v2c sowie v3 ohne Anmeldung, mit Anmeldung
+// und mit Anmeldung samt Verschlüsselung – Letzteres ist die Vorgabe. Unsichere Arten und
+// Verfahren tragen einen Warnhinweis. Adressen müssen bei jeder Art im eigenen Netz liegen.
 //
 // Zwei Abfragen: Ping (eine Anfrage, „ist das Gerät da?“) und Detail (Name, Modell,
 // Seriennummer, Firmware, MAC, Anschlüsse). Fehler tragen eine Art (Kind), aus der der
@@ -42,7 +43,66 @@ const (
 	minPassLen = 8 // Vorgabe des Protokolls (RFC 3414)
 	maxPassLen = 128
 	maxUserLen = 32 // Vorgabe des Protokolls
+
+	// maxCommunityLen: gosnmp (v1.47.0) schreibt die Länge der Community in ein einziges
+	// Byte; ab 128 entstünde ein kaputtes Paket.
+	maxCommunityLen = 127
+
+	// v1 kennt kein GetBulk – jede Tabellenzeile ist eine eigene Anfrage (Prefetch liest dabei
+	// mehrere Spalten auf einmal). Damit eine Abfrage
+	// im Zeitlimit bleibt, ist nach so vielen Zeilen je Spalte Schluss.
+	maxRowsV1 = 512
 )
+
+// Arten der Abfrage. Die Schlüssel stehen so in der Datenbank.
+const (
+	ModeV1       = "v1"
+	ModeV2c      = "v2c"
+	ModeV3NoAuth = "v3_noauth" // noAuthNoPriv
+	ModeV3Auth   = "v3_auth"   // authNoPriv
+	ModeV3Priv   = "v3_priv"   // authPriv
+
+	DefaultMode = ModeV3Priv
+)
+
+// Mode: eine wählbare Art und welche Angaben sie braucht. Short steht in Listen, Warn ist
+// der Warnhinweis ("" = keine Bedenken).
+type Mode struct {
+	Key, Name, Short, Warn string
+	Community              bool // Community statt Benutzer
+	Auth, Priv             bool // Anmelde- bzw. Verschlüsselungs-Kennwort
+}
+
+// User: Die Art braucht einen Benutzer (alle v3-Arten).
+func (m Mode) User() bool { return !m.Community }
+
+const warnCommunity = "Unsicher: Community und Werte gehen unverschlüsselt durchs Netz, jeder im selben Netz kann mitlesen. Nur für Geräte, die kein SNMP v3 können, und nur mit einer Community, die ausschließlich lesen darf."
+
+var modes = []Mode{
+	{Key: ModeV1, Name: "SNMP v1 – Community", Short: "v1", Community: true, Warn: warnCommunity},
+	{Key: ModeV2c, Name: "SNMP v2c – Community", Short: "v2c", Community: true, Warn: warnCommunity},
+	{Key: ModeV3NoAuth, Name: "SNMP v3 ohne Anmeldung (noAuthNoPriv)", Short: "v3 ohne Anmeldung",
+		Warn: "Unsicher: Es wird kein Kennwort geprüft und nichts verschlüsselt. Wer den Benutzernamen kennt, kann das Gerät abfragen."},
+	{Key: ModeV3Auth, Name: "SNMP v3 mit Anmeldung (authNoPriv)", Short: "v3 mit Anmeldung", Auth: true,
+		Warn: "Die Werte gehen unverschlüsselt durchs Netz. Wenn das Gerät es kann, besser „mit Anmeldung und Verschlüsselung“ nehmen."},
+	{Key: ModeV3Priv, Name: "SNMP v3 mit Anmeldung und Verschlüsselung (authPriv)", Short: "v3 verschlüsselt", Auth: true, Priv: true},
+}
+
+// Modes: die wählbaren Arten.
+func Modes() []Mode { return append([]Mode(nil), modes...) }
+
+// ModeOf liefert die Art zum Schlüssel. Ohne Angabe gilt die Vorgabe – die sicherste Art.
+func ModeOf(key string) (Mode, bool) {
+	if key == "" {
+		key = DefaultMode
+	}
+	for _, m := range modes {
+		if m.Key == key {
+			return m, true
+		}
+	}
+	return Mode{}, false
+}
 
 // Vorschlag für neue Profile.
 const (
@@ -57,19 +117,23 @@ type Proto struct {
 }
 
 var (
-	authProtos = []Proto{{"sha1", "SHA-1"}, {"sha224", "SHA-224"}, {"sha256", "SHA-256"}, {"sha384", "SHA-384"}, {"sha512", "SHA-512"}}
-	privProtos = []Proto{{"aes128", "AES-128"}, {"aes192", "AES-192"}, {"aes256", "AES-256"}}
+	authProtos = []Proto{{"sha1", "SHA-1"}, {"sha224", "SHA-224"}, {"sha256", "SHA-256"}, {"sha384", "SHA-384"}, {"sha512", "SHA-512"}, {"md5", "MD5"}}
+	privProtos = []Proto{{"aes128", "AES-128"}, {"aes192", "AES-192"}, {"aes256", "AES-256"}, {"des", "DES"}}
 )
 
-// AuthProtos: die erlaubten Anmelde-Verfahren. MD5 gibt es nicht.
+// AuthProtos: die erlaubten Anmelde-Verfahren; MD5 nur für alte Geräte (Insecure).
 func AuthProtos() []Proto { return append([]Proto(nil), authProtos...) }
 
-// PrivProtos: die erlaubten Verschlüsselungs-Verfahren. DES gibt es nicht.
+// PrivProtos: die erlaubten Verschlüsselungs-Verfahren; DES nur für alte Geräte (Insecure).
 func PrivProtos() []Proto { return append([]Proto(nil), privProtos...) }
 
 // Deprecated meldet, ob ein Verfahren als veraltet gilt (SHA-1). Es bleibt wählbar, weil
 // viele ältere Geräte nichts anderes können; die Oberfläche zeigt dann einen Hinweis.
 func Deprecated(key string) bool { return key == "sha1" }
+
+// Insecure meldet Verfahren, die als gebrochen gelten (MD5, DES). Sie sind nur für alte
+// Geräte da, die nichts Besseres können; die Oberfläche warnt.
+func Insecure(key string) bool { return key == "md5" || key == "des" }
 
 // ProtoName liefert den Anzeigenamen eines Verfahrens ("" wenn unbekannt).
 func ProtoName(key string) string {
@@ -123,11 +187,14 @@ func (k Kind) String() string {
 }
 
 // Error: Fehler einer Abfrage. Msg ist kurzer Klartext für Anwender (ohne Kennwörter, ohne
-// Texte der Bibliothek), Err die Ursache.
+// Texte der Bibliothek), Err die Ursache. Field nennt bei einer abgelehnten Einstellung das
+// Formularfeld (mode, username, community, auth_proto, auth_pass, priv_proto, priv_pass,
+// host, port).
 type Error struct {
-	Kind Kind
-	Msg  string
-	Err  error
+	Kind  Kind
+	Msg   string
+	Field string
+	Err   error
 }
 
 func (e *Error) Error() string { return e.Msg }
@@ -167,9 +234,30 @@ var (
 	errSilent   = errors.New("snmp: Kennung beantwortet, angemeldete Anfrage nicht")
 	errNoAccess = errors.New("snmp: authorizationError")
 	errReport   = errors.New("snmp: Report statt Antwort")
+	// errMute: v1/v2c, gar keine Antwort. Eine falsche Community lehnt kein Gerät ab, es
+	// schweigt – das ist von einem ausgeschalteten Gerät nicht zu unterscheiden.
+	errMute = errors.New("snmp: keine Antwort auf die Community")
+	// errOdd: Die Antwort gehört nicht zur Frage (andere SNMP-Version, keine Antwort-Nachricht).
+	errOdd = errors.New("snmp: unpassende Antwort")
+	// errTooBig: Ein einzelner Wert ist größer, als das Gerät in einer Antwort senden kann (tooBig).
+	// Das Gerät lebt, der Wert fehlt; was sonst gelesen wurde, gilt.
+	errTooBig = errors.New("snmp: Wert zu groß für eine Antwort")
 )
 
-func configErr(msg string) error { return &Error{Kind: KindConfig, Msg: msg} }
+func errMode() error {
+	return configErr("mode", "Art der Abfrage unbekannt – bitte aus der Liste wählen")
+}
+
+func configErr(field, msg string) error { return &Error{Kind: KindConfig, Msg: msg, Field: field} }
+
+// Field nennt das Formularfeld eines Fehlers aus Validate ("" = keines).
+func Field(err error) string {
+	var e *Error
+	if errors.As(err, &e) {
+		return e.Field
+	}
+	return ""
+}
 
 // Classify liefert die Art eines Fehlers – auch für Fehler, die nicht aus diesem Paket
 // stammen (dann nach den Regeln für die Fehler der Bibliothek).
@@ -181,7 +269,7 @@ func Classify(err error) Kind {
 	if errors.As(err, &e) {
 		return e.Kind
 	}
-	k, _ := classifyRaw(err)
+	k, _ := classifyRaw(err, DefaultMode)
 	return k
 }
 
@@ -194,12 +282,13 @@ func Message(err error) string {
 	if errors.As(err, &e) {
 		return e.Msg
 	}
-	_, msg := classifyRaw(err)
+	_, msg := classifyRaw(err, DefaultMode)
 	return msg
 }
 
-// wrap macht aus einem Fehler der Bibliothek oder des Netzes einen *Error.
-func wrap(err error) error {
+// wrap macht aus einem Fehler der Bibliothek oder des Netzes einen *Error; der Klartext
+// richtet sich nach der Art der Abfrage.
+func (c *Client) wrap(err error) error {
 	if err == nil {
 		return nil
 	}
@@ -207,14 +296,51 @@ func wrap(err error) error {
 	if errors.As(err, &e) {
 		return e
 	}
-	k, msg := classifyRaw(err)
+	k, msg := classifyRaw(err, c.cfg.Mode)
 	return &Error{Kind: k, Msg: msg, Err: err}
 }
+
+// Hinweise zu einer Antwort, die kein Fehler ist (Detail.Partial, Detail.Empty).
+const (
+	MsgPartial = "Das Gerät antwortet, ist aber zu langsam – die Angaben sind unvollständig"
+	MsgTooBig  = "Das Gerät antwortet, kann aber mindestens einen Wert nicht senden (zu groß für eine Antwort) – die Angaben sind unvollständig"
+	// MsgMute: v1/v2c, gar keine Antwort (errMute).
+	MsgMute  = "Keine Antwort – Gerät aus, SNMP nicht eingeschaltet oder Community falsch (bei falscher Community schweigt das Gerät)"
+	MsgEmpty = "Das Gerät antwortet, gibt aber nichts frei – Leserecht am Gerät prüfen"
+)
 
 const (
 	msgAuth  = "Zugang abgelehnt – Profil prüfen"
 	msgLocal = "Abfrage nicht möglich – Netzfehler am PDH-Server"
 )
+
+// Klartext, der von der Art abhängt; ohne Eintrag gilt der Text der Vorgabe (authPriv).
+var (
+	msgLevel = map[string]string{
+		ModeV3NoAuth: "Gerät verlangt für diesen Benutzer eine Anmeldung",
+		ModeV3Auth:   "Gerät erlaubt dem Benutzer diese Art nicht – meist verlangt es Verschlüsselung",
+		ModeV3Priv:   "Gerät erlaubt dem Benutzer keine verschlüsselte Abfrage",
+	}
+	msgNoAccess = map[string]string{
+		ModeV1:       "der Community fehlt das Leserecht am Gerät",
+		ModeV2c:      "der Community fehlt das Leserecht am Gerät",
+		ModeV3NoAuth: "dem Benutzer fehlt am Gerät das Leserecht ohne Anmeldung",
+		ModeV3Auth:   "dem Benutzer fehlt am Gerät das Leserecht ohne Verschlüsselung",
+		ModeV3Priv:   "dem Benutzer fehlt das Leserecht am Gerät",
+	}
+	msgSilent = map[string]string{
+		ModeV3NoAuth: "Gerät erreichbar, beantwortet die Abfrage ohne Anmeldung aber nicht – Benutzer und Art am Gerät prüfen",
+		ModeV3Auth:   "Gerät erreichbar, beantwortet die angemeldete Abfrage aber nicht – Benutzer, Anmelde-Kennwort und -Verfahren prüfen",
+		ModeV3Priv:   "Gerät erreichbar, beantwortet die verschlüsselte Abfrage aber nicht – meist Verschlüsselungs-Kennwort oder -Verfahren",
+	}
+)
+
+func modeText(m map[string]string, mode string) string {
+	if s := m[mode]; s != "" {
+		return s
+	}
+	return m[DefaultMode]
+}
 
 // classifyRaw deutet die Fehler von gosnmp (Stand v1.47.0) und des Netzes.
 //
@@ -235,7 +361,10 @@ const (
 // Eine echte Zeitüberschreitung trägt ErrMaxRetriesExceeded oder ist eine Zeitüberschreitung
 // des Netzes; „Port abgewiesen“ und „Gerät nicht erreichbar“ zählen dazu (isTimeout). Die
 // Reihenfolge zählt: erst alles, was eine Antwort des Geräts belegt.
-func classifyRaw(err error) (Kind, string) {
+//
+// Bei v1/v2c gibt es keine Ablehnung: Auf eine falsche Community antwortet ein Gerät nicht.
+// Das bleibt KindTimeout, der Text nennt die Community als mögliche Ursache (errMute).
+func classifyRaw(err error, mode string) (Kind, string) {
 	text := err.Error()
 	switch {
 	case errors.Is(err, ErrNotHouse):
@@ -251,17 +380,22 @@ func classifyRaw(err error) (Kind, string) {
 	case errors.Is(err, gosnmp.ErrNotInTimeWindow), errors.Is(err, gosnmp.ErrUnknownEngineID):
 		return KindAuth, msgAuth + " (Zeitfenster oder Kennung des Geräts passt nicht – später erneut prüfen)"
 	case errors.Is(err, gosnmp.ErrUnknownSecurityLevel):
-		return KindAuth, msgAuth + " (Gerät erlaubt dem Benutzer keine verschlüsselte Abfrage)"
+		return KindAuth, msgAuth + " (" + modeText(msgLevel, mode) + ")"
 	case errors.Is(err, errNoAccess):
-		return KindAuth, msgAuth + " (dem Benutzer fehlt das Leserecht am Gerät)"
+		return KindAuth, msgAuth + " (" + modeText(msgNoAccess, mode) + ")"
 	case errors.Is(err, errSilent):
-		return KindAuth, msgAuth + " (Gerät erreichbar, beantwortet die verschlüsselte Abfrage aber nicht – meist Verschlüsselungs-Kennwort oder -Verfahren)"
+		return KindAuth, msgAuth + " (" + modeText(msgSilent, mode) + ")"
 	case errors.Is(err, errReport),
 		errors.Is(err, gosnmp.ErrUnknownSecurityModels), errors.Is(err, gosnmp.ErrInvalidMsgs),
 		errors.Is(err, gosnmp.ErrUnknownPDUHandlers), errors.Is(err, gosnmp.ErrUnknownReportPDU):
+		if mode == ModeV3NoAuth || mode == ModeV3Auth {
+			return KindOther, "Das Gerät lehnt die Abfrage ab (Art der Abfrage am Gerät prüfen)"
+		}
 		return KindOther, "Das Gerät lehnt die Abfrage ab (kein SNMP v3 mit Anmeldung und Verschlüsselung?)"
 	case errors.Is(err, context.Canceled):
 		return KindOther, "Abfrage abgebrochen"
+	case errors.Is(err, errMute):
+		return KindTimeout, MsgMute
 	case isTimeout(err):
 		return KindTimeout, "Keine Antwort"
 	case isNetErr(err):
@@ -293,6 +427,11 @@ func isTimeout(err error) bool {
 	if errors.As(err, &ne) && ne.Timeout() {
 		return true
 	}
+	return isGone(err)
+}
+
+// isGone: Der Port ist zu oder das Gerät ist im Netz nicht zu finden (goneErrnos).
+func isGone(err error) bool {
 	var se syscall.Errno
 	if errors.As(err, &se) {
 		for _, e := range goneErrnos {
@@ -313,11 +452,14 @@ func isNetErr(err error) bool {
 
 // ── Einstellungen ────────────────────────────────────────────
 
-// Config: Zugang zu einem Gerät. Host ist eine IP-Adresse oder ein Name im Haus;
-// AuthProto/PrivProto sind Schlüssel aus AuthProtos/PrivProtos.
+// Config: Zugang zu einem Gerät. Host ist eine IP-Adresse oder ein Name im Haus; Mode ist
+// ein Schlüssel aus Modes (leer = Vorgabe), AuthProto/PrivProto sind Schlüssel aus
+// AuthProtos/PrivProtos. Angaben, die die Art nicht braucht, werden nicht beachtet.
 type Config struct {
 	Host      string
 	Port      int
+	Mode      string
+	Community string // Geheimnis (v1/v2c)
 	User      string
 	AuthProto string
 	AuthPass  string
@@ -325,12 +467,12 @@ type Config struct {
 	PrivPass  string
 }
 
-// String verbirgt die Kennwörter (für %v und Protokolle).
+// String verbirgt Community und Kennwörter (für %v und Protokolle).
 func (c Config) String() string {
-	return fmt.Sprintf("snmp.Config{%s:%d %s %s/%s}", c.Host, c.Port, c.User, c.AuthProto, c.PrivProto)
+	return fmt.Sprintf("snmp.Config{%s:%d %s %s %s/%s}", c.Host, c.Port, c.Mode, c.User, c.AuthProto, c.PrivProto)
 }
 
-// GoString verbirgt die Kennwörter auch bei %#v.
+// GoString verbirgt Community und Kennwörter auch bei %#v.
 func (c Config) GoString() string { return c.String() }
 
 var hostRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$`)
@@ -356,16 +498,16 @@ func houseIP(ip net.IP) bool {
 func ValidateHost(host string) error {
 	host = strings.ToLower(strings.TrimSpace(host))
 	if host == "" {
-		return configErr("Adresse fehlt")
+		return configErr("host", "Adresse fehlt")
 	}
 	if ip := net.ParseIP(host); ip != nil {
 		if !houseIP(ip) {
-			return &Error{Kind: KindConfig, Msg: ErrNotHouse.Error(), Err: ErrNotHouse}
+			return &Error{Kind: KindConfig, Msg: ErrNotHouse.Error(), Field: "host", Err: ErrNotHouse}
 		}
 		return nil
 	}
 	if len(host) > 253 || !hostRe.MatchString(host) || isDotted(host) {
-		return configErr("Adresse: bitte eine IP-Adresse (z. B. 192.168.1.20) oder einen Namen im Haus eingeben – ohne http://, Port oder Pfad")
+		return configErr("host", "Adresse: bitte eine IP-Adresse (z. B. 192.168.1.20) oder einen Namen im Haus eingeben – ohne http://, Port oder Pfad")
 	}
 	return nil
 }
@@ -381,28 +523,59 @@ func (c Config) Validate() error {
 		return err
 	}
 	if c.Port < 1 || c.Port > 65535 {
-		return configErr("Port: bitte eine Zahl von 1 bis 65535 eingeben (üblich: 161)")
+		return configErr("port", "Port: bitte eine Zahl von 1 bis 65535 eingeben (üblich: 161)")
+	}
+	m, ok := ModeOf(c.Mode)
+	if !ok {
+		return errMode()
+	}
+	if m.Community {
+		return validCommunity(c.Community)
 	}
 	user := strings.TrimSpace(c.User)
 	if user == "" {
-		return configErr("Benutzer fehlt")
+		return configErr("username", "Benutzer fehlt")
 	}
-	if len(user) > maxUserLen || strings.ContainsFunc(user, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
-		return configErr("Benutzer: höchstens 32 Zeichen, keine Steuerzeichen")
+	if len(user) > maxUserLen || strings.ContainsFunc(user, isCtrl) {
+		return configErr("username", "Benutzer: höchstens 32 Zeichen, keine Steuerzeichen")
 	}
-	if !known(authProtos, c.AuthProto) {
-		return configErr("Anmelde-Verfahren unbekannt (erlaubt: SHA-1, SHA-224, SHA-256, SHA-384, SHA-512)")
+	if m.Auth && !known(authProtos, c.AuthProto) {
+		return configErr("auth_proto", "Anmelde-Verfahren unbekannt (erlaubt: "+protoNames(authProtos)+")")
 	}
-	if !known(privProtos, c.PrivProto) {
-		return configErr("Verschlüsselungs-Verfahren unbekannt (erlaubt: AES-128, AES-192, AES-256)")
+	if m.Priv && !known(privProtos, c.PrivProto) {
+		return configErr("priv_proto", "Verschlüsselungs-Verfahren unbekannt (erlaubt: "+protoNames(privProtos)+")")
 	}
-	if n := utf8.RuneCountInString(c.AuthPass); n < minPassLen || len(c.AuthPass) > maxPassLen {
-		return configErr("Anmelde-Kennwort: mindestens 8, höchstens 128 Zeichen")
+	if n := utf8.RuneCountInString(c.AuthPass); m.Auth && (n < minPassLen || len(c.AuthPass) > maxPassLen) {
+		return configErr("auth_pass", "Anmelde-Kennwort: mindestens 8, höchstens 128 Zeichen")
 	}
-	if n := utf8.RuneCountInString(c.PrivPass); n < minPassLen || len(c.PrivPass) > maxPassLen {
-		return configErr("Verschlüsselungs-Kennwort: mindestens 8, höchstens 128 Zeichen")
+	if n := utf8.RuneCountInString(c.PrivPass); m.Priv && (n < minPassLen || len(c.PrivPass) > maxPassLen) {
+		return configErr("priv_pass", "Verschlüsselungs-Kennwort: mindestens 8, höchstens 128 Zeichen")
 	}
 	return nil
+}
+
+func isCtrl(r rune) bool { return r < 0x20 || r == 0x7f }
+
+// validCommunity: Der Fehlertext nennt nie den Inhalt. Ein Leerzeichen am Rand ist fast
+// immer ein Fehler beim Einfügen; es wird gemeldet statt still entfernt.
+func validCommunity(s string) error {
+	switch {
+	case s == "":
+		return configErr("community", "Community fehlt")
+	case len(s) > maxCommunityLen || strings.ContainsFunc(s, isCtrl):
+		return configErr("community", "Community: höchstens 127 Zeichen (Umlaute zählen doppelt), keine Steuerzeichen")
+	case strings.TrimSpace(s) != s:
+		return configErr("community", "Community: am Anfang oder Ende steht ein Leerzeichen – bitte entfernen")
+	}
+	return nil
+}
+
+func protoNames(list []Proto) string {
+	names := make([]string, len(list))
+	for i, p := range list {
+		names[i] = p.Name
+	}
+	return strings.Join(names, ", ")
 }
 
 // ── Client ───────────────────────────────────────────────────
@@ -419,6 +592,9 @@ type Client struct {
 func New(cfg Config) *Client {
 	cfg.Host = strings.ToLower(strings.TrimSpace(cfg.Host))
 	cfg.User = strings.TrimSpace(cfg.User)
+	if cfg.Mode == "" {
+		cfg.Mode = DefaultMode
+	}
 	return &Client{cfg: cfg, open: openGoSNMP}
 }
 
@@ -456,7 +632,7 @@ func (c *Client) resolve(ctx context.Context) (net.IP, error) {
 	ips, err := lookupIP(lctx, c.cfg.Host)
 	if err != nil || len(ips) == 0 {
 		if ctx.Err() != nil {
-			return nil, wrap(ctx.Err())
+			return nil, c.wrap(ctx.Err())
 		}
 		return nil, &Error{Kind: KindResolve, Msg: "Name " + c.cfg.Host + " nicht auflösbar", Err: err}
 	}
@@ -481,13 +657,13 @@ func (c *Client) connect(ctx context.Context) (session, net.IP, error) {
 	s := c.open(ctx, ip, c.cfg)
 	if err := s.Connect(); err != nil {
 		_ = s.Close()
-		return nil, nil, wrap(err)
+		return nil, nil, c.wrap(err)
 	}
 	return s, ip, nil
 }
 
 // Ping fragt die Laufzeit des Geräts ab (sysUpTime) – eine Anfrage, 2 s Wartezeit,
-// 2 Versuche. Kein Fehler heißt: Das Gerät hat angemeldet und verschlüsselt geantwortet.
+// 2 Versuche. Kein Fehler heißt: Das Gerät hat auf die gewählte Art geantwortet.
 func (c *Client) Ping(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, pingLimit)
 	defer cancel()
@@ -496,8 +672,8 @@ func (c *Client) Ping(ctx context.Context) error {
 		return err
 	}
 	defer s.Close()
-	if _, err := s.Get([]string{oidSysUpTime}); err != nil {
-		return wrap(err)
+	if _, err := s.Get([]string{oidSysUpTime}); err != nil && !errors.Is(err, errTooBig) {
+		return c.wrap(err)
 	}
 	return nil
 }

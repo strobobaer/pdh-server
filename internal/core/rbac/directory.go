@@ -58,7 +58,7 @@ var directorySafeKeys = directoryKeySet(`
 	mcp.connect mcp.maintenance mcp.read_external mcp.stock mcp.time mcp.use mcp.work mcp.write
 	messenger.report messenger.use messenger.view
 	ms.approve ms.edit ms.manage ms.view
-	printers.use
+	printers.pages printers.use
 	procurement.contracts procurement.invoice procurement.kanban procurement.order procurement.purchase procurement.receive procurement.view
 	profile.saver_choice profile.start_choice
 	projects.budget_edit projects.budget_view projects.edit projects.view

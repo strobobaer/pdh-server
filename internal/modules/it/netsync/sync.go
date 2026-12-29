@@ -229,6 +229,21 @@ func (s *Store) Apply(ctx context.Context, source string, snap Snapshot, now tim
 	return res, tx.Commit(ctx)
 }
 
+// LockSNMPTargets sperrt SNMP-Ziele und hält ihre Profile fest, bevor sich „enabled“ ändert: Wer ein Profil auf v1/v2c umstellt,
+// bestätigt die Liste der Geräte samt Schalter, und die darf sich bis zum Speichern nicht ändern. Reihenfolge überall: Ziel, dann Profil.
+func LockSNMPTargets(ctx context.Context, tx pgx.Tx, ids ...string) error {
+	rows, err := tx.Query(ctx, `SELECT profile_id::text FROM it_snmp_targets WHERE id::text = ANY($1) ORDER BY id FOR NO KEY UPDATE`, ids)
+	if err != nil {
+		return err
+	}
+	profiles, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil || len(profiles) == 0 {
+		return err
+	}
+	_, err = tx.Exec(ctx, `SELECT 1 FROM it_snmp_profiles WHERE id::text = ANY($1) ORDER BY id FOR SHARE`, profiles)
+	return err
+}
+
 // Block sperrt ein gelöschtes Gerät gegen Neuanlegen und Vorschlagen und nimmt seinen Vorschlag weg – in der Transaktion, die es
 // löscht. Auch ein von Hand angelegtes Gerät (source leer) wird über seine MAC gesperrt. Aufgehoben wird die Sperre nur über Allow. Ein SNMP-Ziel wird abgeschaltet, sonst fragt das PDH es weiter ab.
 func Block(ctx context.Context, tx pgx.Tx, source, externalID, mac, name, userID, userName string) error {
@@ -238,6 +253,11 @@ func Block(ctx context.Context, tx pgx.Tx, source, externalID, mac, name, userID
 	}
 	if externalID == "" {
 		return nil // ohne Quelle und ohne MAC kann die Suche es nicht wiedererkennen
+	}
+	if source == "snmp" { // vor dem Merken von „enabled“, damit es bis zum Abschalten gilt
+		if err := LockSNMPTargets(ctx, tx, externalID); err != nil {
+			return err
+		}
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO it_net_blocked (source, external_id, mac, name, blocked_by, blocked_name, target_enabled)
 		VALUES ($1, $2, $3, $4, NULLIF($5::text, '')::uuid, $6, $1 = 'snmp' AND EXISTS (SELECT 1 FROM it_snmp_targets WHERE id::text = $2 AND enabled))
@@ -271,9 +291,24 @@ func (s *Store) Allow(ctx context.Context, id string) (name string, err error) {
 	if err != nil {
 		return "", err
 	}
-	if _, err = tx.Exec(ctx, `WITH b AS (DELETE FROM it_net_blocked WHERE id = $1::uuid OR ($2 <> '' AND mac = $2) RETURNING source, external_id, target_enabled)
-		UPDATE it_snmp_targets t SET enabled = true FROM b WHERE b.source = 'snmp' AND b.target_enabled AND t.id::text = b.external_id`, id, mac); err != nil {
+	// Reihenfolge wie in Block: erst das Ziel, dann der Eintrag der Sperrliste
+	var targets []string
+	if err = tx.QueryRow(ctx, `SELECT COALESCE(array_agg(external_id), '{}') FROM it_net_blocked
+		WHERE source = 'snmp' AND (id = $1::uuid OR ($2 <> '' AND mac = $2))`, id, mac).Scan(&targets); err != nil {
 		return "", err
+	}
+	if err = LockSNMPTargets(ctx, tx, targets...); err != nil {
+		return "", err
+	}
+	var on []string // SNMP-Ziele, die das Löschen abgeschaltet hat
+	if err = tx.QueryRow(ctx, `WITH b AS (DELETE FROM it_net_blocked WHERE id = $1::uuid OR ($2 <> '' AND mac = $2) RETURNING source, external_id, target_enabled)
+		SELECT COALESCE(array_agg(external_id), '{}') FROM b WHERE source = 'snmp' AND target_enabled`, id, mac).Scan(&on); err != nil {
+		return "", err
+	}
+	if len(on) > 0 {
+		if _, err = tx.Exec(ctx, `UPDATE it_snmp_targets SET enabled = true WHERE id::text = ANY($1)`, on); err != nil {
+			return "", err
+		}
 	}
 	return name, tx.Commit(ctx)
 }

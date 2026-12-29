@@ -6,8 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"mime"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -20,6 +23,7 @@ import (
 	"pdh/internal/core/assignees"
 	"pdh/internal/core/duedate"
 	"pdh/internal/core/readings"
+	"pdh/internal/modules/attachments"
 	"pdh/internal/modules/maintenance"
 	"pdh/pkg/database"
 )
@@ -48,6 +52,7 @@ func (h *Handler) maintenanceRoutes(r chi.Router) {
 	r.Post("/maintenance/visits/{id}/staff", h.MaintenanceVisitStaffWeb)
 	r.Post("/maintenance/visits/{id}/reset", h.MaintenanceVisitResetWeb)
 	r.Get("/maintenance/tasks/{id}", h.seenOnOpen("maintenance_task", h.MaintenanceTaskDetail))
+	h.printRoute(r, "/maintenance/tasks/{id}/protokoll", h.MaintenanceProtocolPDF)
 	r.Post("/maintenance/tasks/{id}/start-web", h.MaintenanceTaskStartWeb)
 	r.Post("/maintenance/tasks/{id}/edit-web", h.MaintenanceTaskEditWeb)
 	r.Post("/maintenance/tasks/{id}/delete-web", h.MaintenanceTaskDeleteWeb)
@@ -525,7 +530,7 @@ func (h *Handler) maintProtocolURLs(r *http.Request, taskIDs []string) map[strin
 	if len(taskIDs) == 0 {
 		return out
 	}
-	rows, err := h.db.Query(ctx, `SELECT DISTINCT ON (ref_id) ref_id::text, filepath FROM attachments
+	rows, err := h.db.Query(ctx, `SELECT DISTINCT ON (ref_id) ref_id::text FROM attachments
 		WHERE ref_type = 'maintenance_task' AND ref_id::text = ANY($1) AND mimetype = 'application/pdf' AND caption LIKE 'Wartungsprotokoll%'
 		ORDER BY ref_id, created_at DESC`, taskIDs)
 	if err != nil {
@@ -533,9 +538,9 @@ func (h *Handler) maintProtocolURLs(r *http.Request, taskIDs []string) map[strin
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id, path string
-		if rows.Scan(&id, &path) == nil {
-			out[id] = "/uploads/" + strings.ReplaceAll(path, `\`, "/")
+		var id string
+		if rows.Scan(&id) == nil {
+			out[id] = "/maintenance/tasks/" + id + "/protokoll"
 		}
 	}
 	rows.Close()
@@ -546,6 +551,38 @@ func (h *Handler) maintProtocolURLs(r *http.Request, taskIDs []string) map[strin
 		}
 	}
 	return out
+}
+
+// MaintenanceProtocolPDF: GET /maintenance/tasks/{id}/protokoll – das am Auftrag abgelegte Wartungsprotokoll (printRoute).
+func (h *Handler) MaintenanceProtocolPDF(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if !isUUIDString(id) || h.db == nil || !h.canViewRec(r, "maintenance_task", id) || h.maintStationsLocked(r.Context(), h.constructionSight(r), id) {
+		http.NotFound(w, r)
+		return
+	}
+	var name, path string
+	err := h.db.QueryRow(r.Context(), `SELECT filename, filepath FROM attachments
+		WHERE ref_type = 'maintenance_task' AND ref_id = $1::uuid AND mimetype = 'application/pdf' AND caption LIKE 'Wartungsprotokoll%'
+		ORDER BY created_at DESC LIMIT 1`, id).Scan(&name, &path)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	rel := filepath.FromSlash(strings.ReplaceAll(path, `\`, "/"))
+	if !filepath.IsLocal(rel) {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := os.ReadFile(filepath.Join(attachments.UploadDir, rel))
+	if err != nil {
+		componentLog("wartung").Error().Err(err).Str("auftrag", id).Msg("datei des protokolls fehlt")
+		http.Error(w, tr(h.requestLang(r), "Die Datei zu dieser Unterlage fehlt auf dem Server."), http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": name}))
+	w.Header().Set("Cache-Control", "private, no-store")
+	_, _ = w.Write(data)
 }
 
 func (h *Handler) MaintenanceGenerate(w http.ResponseWriter, r *http.Request) {

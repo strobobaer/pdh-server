@@ -152,7 +152,7 @@ func TestSlideDocFollowsSlide(t *testing.T) {
 	// Andere Dokumente lassen sich weiter nicht samt freigegebener Revision löschen (Sperre aus Migration 415 greift nur für Folien).
 	e.must(document.EnsureProtocolDocuments(e.ctx, h.docStore(), time.Now()))
 	var other string
-	if err := h.db.QueryRow(e.ctx, `SELECT d.id::text FROM documents d WHERE d.kind <> 'slide' AND EXISTS
+	if err := h.db.QueryRow(e.ctx, `SELECT d.id::text FROM documents d WHERE d.kind <> 'slide' AND d.kind NOT LIKE 'label.%' AND EXISTS
 		(SELECT 1 FROM document_revisions r WHERE r.document_id = d.id AND r.state = 'released') LIMIT 1`).Scan(&other); err != nil {
 		t.Skip("kein anderes Dokument mit freigegebener Revision")
 	}

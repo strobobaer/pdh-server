@@ -75,7 +75,7 @@ func init() {
 		"shifts.view", "shifts.edit", "shifts.duties", "absences.request", "absences.view_all", "absences.approve",
 		// Protokolle, Formulare, Managementsysteme, IT (nur Datensätze), Drucken, Auswertung
 		"protocols.view", "protocols.create", "protocols.release", "forms.view", "forms.create", "forms.print", "forms.release",
-		"ms.view", "ms.edit", "ms.approve", "legal.view", "legal.edit", "it.view", "it.edit", "printers.use",
+		"ms.view", "ms.edit", "ms.approve", "legal.view", "legal.edit", "it.view", "it.edit", "printers.use", "printers.pages",
 		"calendar.view", "statistics.view", "energy.view", "chat.use",
 		// Anzeige der Bereiche in der Seitenleiste (blenden nur aus)
 		"bereich.anlagen", "bereich.betriebsmittel", "bereich.labor", "bereich.material", "bereich.messmittel", "bereich.planung", "bereich.vorgaenge", "bereich.wissen",

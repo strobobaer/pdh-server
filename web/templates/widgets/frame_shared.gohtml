@@ -25,6 +25,12 @@
     "sound" .Sound
     "pinDefault" .PinDefault "brandLogo" .Brand.AppLogo "brandName" (or .Brand.AppName "PDH")
     "t" (dict
+      "Druckvorschau" (t "Druckvorschau")
+      "Drucken" (t "Drucken")
+      "Format" (t "Format")
+      "A4 hoch" (t "A4 hoch")
+      "A4 quer" (t "A4 quer")
+      "Drucker, Anzahl und „Als PDF speichern“ wählst du danach im Druckdialog des Geräts." (t "Drucker, Anzahl und „Als PDF speichern“ wählst du danach im Druckdialog des Geräts.")
       "Zurück" (t "Zurück")
       "Welche?" (t "Welche?")
       "Ganz" (t "Ganz")
@@ -581,12 +587,12 @@ window.PDH_LOCALE = ({de:'de-DE', en:'en-GB', ro:'ro-RO', tr:'tr-TR', mk:'mk-MK'
 })();
 </script>
 <script src="{{vendorURL "htmx/htmx.min.js"}}"></script>
-{{/* Bildschirmschoner: im Kopf, damit die Hülle um EventSource auch Ströme der Seiten-Skripte erfasst */}}<script src="{{uiURL "pdh-saver.js"}}"></script><script src="{{uiURL "pdh-dialog.js"}}"></script><script src="{{uiURL "pdh-history.js"}}"></script><script src="{{uiURL "pdh-duedate.js"}}"></script>
+{{/* Bildschirmschoner: im Kopf, damit die Hülle um EventSource auch Ströme der Seiten-Skripte erfasst */}}<script src="{{uiURL "pdh-saver.js"}}"></script><script src="{{uiURL "pdh-dialog.js"}}"></script><script src="{{uiURL "pdh-print.js"}}"></script><script src="{{uiURL "pdh-history.js"}}"></script><script src="{{uiURL "pdh-duedate.js"}}"></script>
 {{template "request-once-script"}}
 {{iconCSSLinks}}
 <link rel="stylesheet" href="{{uiURL "tokens.css"}}">
 <link rel="stylesheet" href="{{uiURL "pdh.css"}}">
-<link rel="stylesheet" href="{{uiURL "pdh-material.css"}}"><link rel="stylesheet" href="{{uiURL "pdh-dialog.css"}}">{{doneTint}}
+<link rel="stylesheet" href="{{uiURL "pdh-material.css"}}"><link rel="stylesheet" href="{{uiURL "pdh-dialog.css"}}"><link rel="stylesheet" href="{{uiURL "pdh-print.css"}}">{{doneTint}}
 <style id="pdh-theme">{{.Brand.ThemeCSS}}</style>
 {{template "timeline-style" .Brand.Timeline}}
 {{with .Look.FontHref}}<link rel="stylesheet" id="pdh-font" href="{{.}}">{{end}}

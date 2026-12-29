@@ -1535,14 +1535,14 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
 <div class="rec-pane" data-pane="snmp">
 
 <div id="snmp-panel" class="card">
-  <div class="card-title"><span><i class="ti ti-network"></i> SNMP v3 – Zugangsprofile</span><span class="sc-sub">Zusatz – ohne läuft alles wie bisher</span></div>
+  <div class="card-title"><span><i class="ti ti-network"></i> SNMP – Zugangsprofile</span><span class="sc-sub">Zusatz – ohne läuft alles wie bisher</span></div>
   
   
   
-  <p class="sc-sub" style="margin:0 0 6px">Mit SNMP v3 fragt das PDH Geräte direkt, die an keinem Controller hängen – Switches anderer Hersteller, Drucker, USV, NAS. Sie werden IT-Assets im Netz-Abgleich. Das PDH liest nur – an den Geräten ändert es nichts.</p>
-  <p class="sc-sub" style="margin:0 0 6px">Ein <b>Zugangsprofil</b> ist ein SNMP-Benutzer mit zwei Kennwörtern (Anmeldung und Verschlüsselung). Ein Profil gilt für viele Geräte. Die Geräte selbst trägst du unter <a href="/it/net">IT-Assets → Netz-Abgleich</a> in die Liste „SNMP-Geräte“ ein.</p>
+  <p class="sc-sub" style="margin:0 0 6px">Mit SNMP fragt das PDH Geräte direkt, die an keinem Controller hängen – Switches anderer Hersteller, Drucker, USV, NAS. Sie werden IT-Assets im Netz-Abgleich. Das PDH liest nur – an den Geräten ändert es nichts.</p>
+  <p class="sc-sub" style="margin:0 0 6px">Ein <b>Zugangsprofil</b> legt fest, womit das Gerät arbeitet (SNMP v1, v2c oder v3 mit und ohne Anmeldung), und enthält die Zugangsdaten dazu. Ein Profil gilt für viele Geräte. Die Geräte selbst trägst du unter <a href="/it/net">IT-Assets → Netz-Abgleich</a> in die Liste „SNMP-Geräte“ ein.</p>
   <p class="sc-sub" style="margin:0 0 6px"><i class="ti ti-arrows-exchange"></i> Im Verbund fragt der gerade aktive Server von seiner eigenen Adresse. Geräte mit einer Liste erlaubter Abfrager müssen <b>beide Server</b> eintragen.</p>
-  <p class="sc-sub" style="margin:0 0 10px;color:var(--amber)"><i class="ti ti-flask"></i> SNMP v3 ist im Labor geprüft und an echten Switches und Druckern noch nicht erprobt.</p>
+  <p class="sc-sub" style="margin:0 0 10px;color:var(--amber)"><i class="ti ti-flask"></i> SNMP ist im Labor geprüft und an echten Switches und Druckern noch nicht erprobt.</p>
 
   
   <p class="sc-sub" style="margin:0 0 10px"><i class="ti ti-info-circle"></i> Noch kein Zugangsprofil. Lege unten das erste an.</p>
@@ -1553,18 +1553,27 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
     <form hx-post="/admin/server-config/snmp/profiles" hx-target="#snmp-panel" hx-swap="outerHTML" hx-disabled-elt="find button" class="snmp-form">
       
     <div class="form-group" style="margin:0"><label class="form-label" for="snmp-name-neu">Name des Profils</label><input class="form-input" id="snmp-name-neu" name="name" value="" maxlength="80" required placeholder="z. B. Switches" autocomplete="off"></div>
-    <div class="form-group" style="margin:0"><label class="form-label" for="snmp-user-neu">SNMP-Benutzer</label><input class="form-input" id="snmp-user-neu" name="username" value="" required autocomplete="off" spellcheck="false"></div>
-    <div class="form-group" style="margin:0"><label class="form-label" for="snmp-auth-neu">Anmeldung – Verfahren</label>
+    <div class="form-group" style="margin:0"><label class="form-label" for="snmp-mode-neu">Art der Abfrage – womit das Gerät arbeitet</label>
+      <select class="form-input" id="snmp-mode-neu" name="mode" aria-describedby="snmp-warn-neu"></select></div>
+    <div class="form-group" style="margin:0" data-snmp-for="v1 v2c" hidden><label class="form-label" for="snmp-com-neu">Community (nur lesen)</label><input class="form-input" id="snmp-com-neu" type="password" name="community" maxlength="127" autocomplete="new-password" disabled required></div>
+    <div class="form-group" style="margin:0" data-snmp-for="v3_noauth v3_auth v3_priv"><label class="form-label" for="snmp-user-neu">SNMP-Benutzer</label><input class="form-input" id="snmp-user-neu" name="username" value="" maxlength="32" required autocomplete="off" spellcheck="false"></div>
+    <div class="form-group" style="margin:0" data-snmp-for="v3_auth v3_priv"><label class="form-label" for="snmp-auth-neu">Anmeldung – Verfahren</label>
       <select class="form-input" id="snmp-auth-neu" name="auth_proto"></select></div>
-    <div class="form-group" style="margin:0"><label class="form-label" for="snmp-authpw-neu">Anmeldung – Kennwort</label><input class="form-input" id="snmp-authpw-neu" type="password" name="auth_pass" minlength="8" autocomplete="new-password" required placeholder="mindestens 8 Zeichen"></div>
-    <div class="form-group" style="margin:0"><label class="form-label" for="snmp-priv-neu">Verschlüsselung – Verfahren</label>
+    <div class="form-group" style="margin:0" data-snmp-for="v3_auth v3_priv"><label class="form-label" for="snmp-authpw-neu">Anmeldung – Kennwort</label><input class="form-input" id="snmp-authpw-neu" type="password" name="auth_pass" minlength="8" autocomplete="new-password" required placeholder="mindestens 8 Zeichen"></div>
+    <div class="form-group" style="margin:0" data-snmp-for="v3_priv"><label class="form-label" for="snmp-priv-neu">Verschlüsselung – Verfahren</label>
       <select class="form-input" id="snmp-priv-neu" name="priv_proto"></select></div>
-    <div class="form-group" style="margin:0"><label class="form-label" for="snmp-privpw-neu">Verschlüsselung – Kennwort</label><input class="form-input" id="snmp-privpw-neu" type="password" name="priv_pass" minlength="8" autocomplete="new-password" required placeholder="mindestens 8 Zeichen"></div>
+    <div class="form-group" style="margin:0" data-snmp-for="v3_priv"><label class="form-label" for="snmp-privpw-neu">Verschlüsselung – Kennwort</label><input class="form-input" id="snmp-privpw-neu" type="password" name="priv_pass" minlength="8" autocomplete="new-password" required placeholder="mindestens 8 Zeichen"></div>
+    <div class="snmp-warn" id="snmp-warn-neu" aria-live="polite">
+      
+      <p data-snmp-warn="v1 v2c" hidden><i class="ti ti-info-circle"></i> „public“ und „private“ sind die Werkseinstellung vieler Geräte und allgemein bekannt – am Gerät eine eigene Community vergeben. Bei falscher Community schweigt das Gerät, das PDH kann das nicht von einem ausgeschalteten Gerät unterscheiden.</p>
+      <p data-snmp-proto="auth_proto" data-snmp-value="md5" hidden><i class="ti ti-alert-circle"></i> MD5 gilt als gebrochen. Nur wählen, wenn das Gerät kein SHA kann.</p>
+      <p data-snmp-proto="priv_proto" data-snmp-value="des" hidden><i class="ti ti-alert-circle"></i> DES gilt als gebrochen. Nur wählen, wenn das Gerät kein AES kann.</p>
+    </div>
 
       <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-device-floppy"></i> Profil anlegen</button>
     </form>
-    <p class="sc-sub" style="margin:0 0 4px">Das PDH spricht nur angemeldet <b>und</b> verschlüsselt (authPriv). Vorschlag: SHA-256 und AES-128 – das kann fast jedes Gerät. <b>SHA-1</b> gilt als veraltet: nur wählen, wenn das Gerät nichts anderes kann. MD5, DES und SNMP v1/v2c bietet das PDH nicht an.</p>
-    <p class="sc-sub" style="margin:0">Kennwörter haben mindestens 8 Zeichen, werden verschlüsselt gespeichert und nie wieder angezeigt. Empfohlen: lang und zufällig, mindestens 16 Zeichen. Ein Profil löschen darf nur, wer das Recht „SNMP: Zugangsprofile löschen (Bereichsadministrator)“ (<code>system.snmp_admin</code>) hat.</p>
+    <p class="sc-sub" style="margin:0 0 4px">Empfohlen ist <b>SNMP v3 mit Anmeldung und Verschlüsselung</b> (authPriv), dazu SHA-256 und AES-128 – das kann fast jedes neuere Gerät. Alle anderen Arten sowie MD5 und DES sind unsicher und nur für alte Geräte da. <b>SHA-1</b> gilt als veraltet.</p>
+    <p class="sc-sub" style="margin:0">Kennwörter haben mindestens 8 Zeichen; Kennwörter und Community werden verschlüsselt gespeichert und nie wieder angezeigt. Empfohlen: lang und zufällig, mindestens 16 Zeichen. Ein Profil löschen darf nur, wer das Recht „SNMP: Zugangsprofile löschen (Bereichsadministrator)“ (<code>system.snmp_admin</code>) hat.</p>
   </div>
   
 <style>
@@ -1582,7 +1591,12 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
 .snmp-form .form-group{min-width:0}
 .snmp-form>button{justify-self:start}
 .snmp-form .form-input{max-width:100%}
+.snmp-form [hidden]{display:none}
+.snmp-warn{grid-column:1/-1;font-size:12px;color:var(--text)}
+.snmp-warn .ti{color:var(--warn)}
+.snmp-warn p{margin:0 0 4px}
 </style>
+<script src="/vendor/V/ui/pdh-snmp.js"></script>
 </div>
 
 </div>

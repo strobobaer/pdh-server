@@ -72,6 +72,20 @@ type Detail struct {
 	Ports    []Port // nur Ethernet, nach Idx sortiert, höchstens MaxPorts
 	// PortsCut: Das Gerät hat mehr Anschlüsse als gelesen wurden.
 	PortsCut bool
+	// Partial: Nach der ersten Antwort lief die Zeit ab, oder ein Wert war dem Gerät zu groß (dann
+	// auch TooBig). Die Angaben stimmen, sind aber unvollständig; enthalten sind nur Anschlüsse, deren Zustand gelesen wurde.
+	Partial bool
+	// TooBig: Unvollständig nicht aus Zeitmangel, sondern weil das Gerät einen Wert nicht senden kann.
+	TooBig bool
+}
+
+// incomplete: Das Lesen brach ab, das bis dahin Gelesene gilt.
+func incomplete(err error) bool { return isTimeout(err) || errors.Is(err, errTooBig) }
+
+// Empty: Das Gerät hat geantwortet, aber keine einzige Angabe herausgegeben (z. B. darf die
+// Community oder der Benutzer nichts lesen).
+func (d Detail) Empty() bool {
+	return !d.Partial && !d.PortsCut && d.Name == "" && d.Model == "" && d.Serial == "" && d.Firmware == "" && d.MAC == "" && len(d.Ports) == 0
 }
 
 var errStop = errors.New("snmp: Durchlauf beendet")
@@ -172,6 +186,7 @@ func macOf(b []byte) net.HardwareAddr {
 // walkCol läuft eine Spalte ab und ruft fn je Zeile; fn beendet den Lauf mit false. Nach
 // limit Zeilen ist Schluss (cut = true). Fehlt die Spalte, kommt einfach nichts.
 func walkCol(s session, col string, limit int, fn func(idx int, p gosnmp.SnmpPDU) bool) (cut bool, err error) {
+	limit = min(limit, s.RowLimit())
 	rows := 0
 	err = s.BulkWalk(col, func(p gosnmp.SnmpPDU) error {
 		if rows++; rows > limit {
@@ -194,7 +209,8 @@ func walkCol(s session, col string, limit int, fn func(idx int, p gosnmp.SnmpPDU
 }
 
 // Detail liest Name, Modell, Seriennummer, Firmware, MAC und die Ethernet-Anschlüsse.
-// Gelesen werden gezielt einzelne Werte und Spalten, nie ganze Tabellen.
+// Gelesen werden gezielt einzelne Werte und Spalten, nie ganze Tabellen. Läuft nach der ersten
+// Antwort die Zeit ab, kommt das bis dahin Gelesene mit Partial zurück – das Gerät lebt ja.
 func (c *Client) Detail(ctx context.Context) (Detail, error) {
 	ctx, cancel := context.WithTimeout(ctx, detailLimit)
 	defer cancel()
@@ -205,9 +221,22 @@ func (c *Client) Detail(ctx context.Context) (Detail, error) {
 	defer s.Close()
 
 	d := Detail{Kind: DeviceOther, IP: ip.String()}
+	// late: Abbruch merken und mit dem Gelesenen weitermachen; jeder andere Fehler zählt.
+	slow := false
+	late := func(err error) error {
+		if !incomplete(err) {
+			return err
+		}
+		slow = slow || isTimeout(err)
+		d.Partial, d.TooBig = true, !slow
+		return nil
+	}
 	vars, err := s.Get([]string{oidSysDescr, oidSysName, oidBridgeMAC})
+	if errors.Is(err, errTooBig) || isTimeout(err) && len(vars) > 0 {
+		err = late(err)
+	}
 	if err != nil {
-		return Detail{}, wrap(err)
+		return Detail{}, c.wrap(err)
 	}
 	var descr string
 	var bridge net.HardwareAddr
@@ -222,23 +251,17 @@ func (c *Client) Detail(ctx context.Context) (Detail, error) {
 		}
 	}
 
-	if err := readEntity(s, &d); err != nil {
-		return Detail{}, wrap(err)
-	}
-	if d.Model == "" {
-		d.Model = descr
-	}
-
-	ports, cut, err := readPorts(s)
-	if err != nil {
-		return Detail{}, wrap(err)
+	// Erst die Anschlüsse und die MAC-Adresse: Daran wird das Gerät wiedererkannt.
+	ports, cut, err := readPorts(s, bridge == nil)
+	if err = late(err); err != nil {
+		return Detail{}, c.wrap(err)
 	}
 	d.Ports, d.PortsCut = ports, cut
-
 	mac := bridge
 	if mac == nil && len(ports) > 0 {
-		if mac, err = portMAC(s, ports); err != nil {
-			return Detail{}, wrap(err)
+		mac, err = portMAC(s, ports)
+		if err = late(err); err != nil {
+			return Detail{}, c.wrap(err)
 		}
 	}
 	if mac != nil {
@@ -247,6 +270,15 @@ func (c *Client) Detail(ctx context.Context) (Detail, error) {
 	if bridge != nil && len(ports) >= 4 {
 		d.Kind = DeviceSwitch
 	}
+
+	if !slow {
+		if err := late(readEntity(s, &d)); err != nil {
+			return Detail{}, c.wrap(err)
+		}
+	}
+	if d.Model == "" {
+		d.Model = descr
+	}
 	return d, nil
 }
 
@@ -254,6 +286,11 @@ func (c *Client) Detail(ctx context.Context) (Detail, error) {
 // sonst den ersten ohne Elternteil – und liest dessen Modell, Seriennummer und Firmware.
 func readEntity(s session, d *Detail) error {
 	chassis, seen := 0, false
+	prefetch(s, []string{colEntClass, colEntContainedIn}, func(p gosnmp.SnmpPDU) bool {
+		_, ok := rowIndex(p.Name, colEntClass)
+		v, isNum := intVal(p)
+		return ok && isNum && v == entClassChassis
+	})
 	cut, err := walkCol(s, colEntClass, maxEntRows, func(idx int, p gosnmp.SnmpPDU) bool {
 		seen = true
 		if v, ok := intVal(p); ok && v == entClassChassis {
@@ -284,7 +321,7 @@ func readEntity(s session, d *Detail) error {
 	}
 	row := "." + strconv.Itoa(chassis)
 	vars, err := s.Get([]string{colEntModel + row, colEntSerial + row, colEntSoftware + row, colEntFirmware + row})
-	if err != nil {
+	if err != nil && len(vars) == 0 {
 		return err
 	}
 	var sw, fw string
@@ -303,15 +340,35 @@ func readEntity(s session, d *Detail) error {
 	if d.Firmware = sw; sw == "" {
 		d.Firmware = fw
 	}
-	return nil
+	return err
 }
 
-// readPorts liest die Ethernet-Anschlüsse (ifType 6) aus ifTable/ifXTable.
-func readPorts(s session) ([]Port, bool, error) {
+// readPorts liest die Ethernet-Anschlüsse (ifType 6) aus ifTable/ifXTable. withMAC: Die
+// Hardware-Adressen werden danach gebraucht (portMAC) und bei v1 gleich mitgelesen.
+// Bei Abbruch (incomplete) kommen die Anschlüsse mit bekanntem Zustand zusammen mit dem Fehler zurück.
+func readPorts(s session, withMAC bool) ([]Port, bool, error) {
+	cols := []string{colIfType, colIfOperStatus, colIfName, colIfHighSpeed}
+	if withMAC {
+		cols = append(cols, colIfPhysAddr)
+	}
+	pre := prefetch(s, cols, nil)
+	// walk: Sind die Spalten schon gelesen, sagt ein Abbruch nichts über die übrigen – weiter.
+	var late error
+	walk := func(oid string, fn func(idx int, v gosnmp.SnmpPDU) bool) (bool, error) {
+		cut, err := walkCol(s, oid, maxIfRows, fn)
+		if pre && incomplete(err) {
+			if late == nil || isTimeout(err) {
+				late = err
+			}
+			err = nil
+		}
+		return cut, err
+	}
+
 	var ports []Port
 	pos := map[int]int{}
 	tooMany := false
-	cut, err := walkCol(s, colIfType, maxIfRows, func(idx int, p gosnmp.SnmpPDU) bool {
+	cut, err := walk(colIfType, func(idx int, p gosnmp.SnmpPDU) bool {
 		if v, ok := intVal(p); !ok || v != ifTypeEthernet {
 			return true
 		}
@@ -326,12 +383,12 @@ func readPorts(s session) ([]Port, bool, error) {
 		ports = append(ports, Port{Idx: idx})
 		return true
 	})
+	cut = cut || tooMany || late != nil
 	if err != nil {
-		return nil, false, err
+		return nil, incomplete(err), err
 	}
-	cut = cut || tooMany
 	if len(ports) == 0 {
-		return nil, cut, nil
+		return nil, cut, late
 	}
 	last := 0
 	for _, p := range ports {
@@ -339,7 +396,7 @@ func readPorts(s session) ([]Port, bool, error) {
 	}
 	// col läuft eine Spalte nur so weit ab, wie es Ethernet-Anschlüsse gibt.
 	col := func(oid string, set func(p *Port, v gosnmp.SnmpPDU)) error {
-		_, err := walkCol(s, oid, maxIfRows, func(idx int, v gosnmp.SnmpPDU) bool {
+		_, err := walk(oid, func(idx int, v gosnmp.SnmpPDU) bool {
 			if i, ok := pos[idx]; ok {
 				set(&ports[i], v)
 			}
@@ -347,23 +404,41 @@ func readPorts(s session) ([]Port, bool, error) {
 		})
 		return err
 	}
+	stateKnown := map[int]bool{} // ifIndex: Zustand gelesen
+	// broken: Abbruch. Ein Anschluss ohne gelesenen Zustand sähe wie „aus“ aus und fehlt deshalb.
+	broken := func(err error) ([]Port, bool, error) {
+		if !incomplete(err) {
+			return nil, false, err
+		}
+		var out []Port
+		for _, p := range ports {
+			if stateKnown[p.Idx] {
+				out = append(out, p)
+			}
+		}
+		sort.Slice(out, func(i, j int) bool { return out[i].Idx < out[j].Idx })
+		return out, true, err
+	}
 
 	speedKnown := make([]bool, len(ports))
+	if err := col(colIfOperStatus, func(p *Port, v gosnmp.SnmpPDU) {
+		n, ok := intVal(v)
+		p.Up, stateKnown[p.Idx] = ok && n == operStatusUp, true
+	}); err != nil {
+		return broken(err)
+	}
 	if err := col(colIfName, func(p *Port, v gosnmp.SnmpPDU) { p.Name = clean(rawBytes(v), maxShort) }); err != nil {
-		return nil, false, err
+		return broken(err)
 	}
 	if err := col(colIfHighSpeed, func(p *Port, v gosnmp.SnmpPDU) {
 		if n, ok := intVal(v); ok && n >= 0 {
 			p.SpeedMbps, speedKnown[pos[p.Idx]] = int(min(n, 1_000_000)), true
 		}
 	}); err != nil {
-		return nil, false, err
+		return broken(err)
 	}
-	if err := col(colIfOperStatus, func(p *Port, v gosnmp.SnmpPDU) {
-		n, ok := intVal(v)
-		p.Up = ok && n == operStatusUp
-	}); err != nil {
-		return nil, false, err
+	if late != nil {
+		return broken(late)
 	}
 
 	needName, needSpeed := false, false
@@ -371,13 +446,19 @@ func readPorts(s session) ([]Port, bool, error) {
 		needName = needName || p.Name == ""
 		needSpeed = needSpeed || !speedKnown[i]
 	}
+	if needName && needSpeed {
+		pre = prefetch(s, []string{colIfDescr, colIfSpeed}, func(p gosnmp.SnmpPDU) bool {
+			idx, ok := rowIndex(p.Name, colIfDescr)
+			return ok && idx >= last
+		})
+	}
 	if needName { // ohne ifXTable: Name aus ifDescr
 		if err := col(colIfDescr, func(p *Port, v gosnmp.SnmpPDU) {
 			if p.Name == "" {
 				p.Name = clean(rawBytes(v), maxShort)
 			}
 		}); err != nil {
-			return nil, false, err
+			return broken(err)
 		}
 	}
 	if needSpeed { // ohne ifHighSpeed: ifSpeed in Bit/s
@@ -386,8 +467,11 @@ func readPorts(s session) ([]Port, bool, error) {
 				p.SpeedMbps = int(n / 1_000_000)
 			}
 		}); err != nil {
-			return nil, false, err
+			return broken(err)
 		}
+	}
+	if late != nil {
+		return broken(late)
 	}
 	sort.Slice(ports, func(i, j int) bool { return ports[i].Idx < ports[j].Idx })
 	return ports, cut, nil
@@ -398,7 +482,8 @@ func readPorts(s session) ([]Port, bool, error) {
 // Rundruf-Adressen zählen nicht (macOf), lokal verwaltete Adressen (Bit 0x02 im ersten
 // Byte – virtuelle Anschlüsse, Container, Bündel) werden ausgelassen. Bevorzugt wird ein
 // aktiver Anschluss, sonst der erste. Gibt es nur lokal verwaltete Adressen, zählt die
-// des Anschlusses mit der kleinsten Nummer. ports ist nach Idx sortiert.
+// des Anschlusses mit der kleinsten Nummer. ports ist nach Idx sortiert. Bei Abbruch kommt
+// die beste bis dahin gelesene Adresse zusammen mit dem Fehler zurück.
 func portMAC(s session, ports []Port) (net.HardwareAddr, error) {
 	eth := make(map[int]bool, len(ports))
 	last := 0
@@ -407,14 +492,15 @@ func portMAC(s session, ports []Port) (net.HardwareAddr, error) {
 		last = max(last, p.Idx)
 	}
 	macs := make(map[int]net.HardwareAddr, len(ports))
-	if _, err := walkCol(s, colIfPhysAddr, maxIfRows, func(idx int, p gosnmp.SnmpPDU) bool {
+	_, err := walkCol(s, colIfPhysAddr, maxIfRows, func(idx int, p gosnmp.SnmpPDU) bool {
 		if eth[idx] {
 			if m := macOf(rawBytes(p)); m != nil {
 				macs[idx] = m
 			}
 		}
 		return idx < last
-	}); err != nil {
+	})
+	if err != nil && !incomplete(err) {
 		return nil, err
 	}
 	var global, local net.HardwareAddr
@@ -427,13 +513,13 @@ func portMAC(s session, ports []Port) (net.HardwareAddr, error) {
 				local = m
 			}
 		case p.Up:
-			return m, nil
+			return m, err
 		case global == nil:
 			global = m
 		}
 	}
 	if global != nil {
-		return global, nil
+		return global, err
 	}
-	return local, nil
+	return local, err
 }

@@ -13,7 +13,7 @@
   {{else if $d.Version}}<span class="badge b-green" style="font-size:12px;padding:4px 12px">Fassung {{$d.Version}} gültig seit {{$d.Released}}</span>
   {{else}}<span class="badge b-gray" style="font-size:12px;padding:4px 12px">noch nicht freigegeben</span>{{end}}
   {{if $d.OpenLabel}}<span class="badge {{$d.OpenClass}}" style="font-size:12px;padding:4px 12px">Fassung {{.OpenV.Version}}: {{$d.OpenLabel}}</span>{{end}}
-  {{if .Current}}<button class="btn btn-small" type="button" onclick="window.print()"><i class="ti ti-printer"></i> Drucken</button>{{end}}
+  {{if .Current}}<button class="btn btn-small" type="button" onclick="pdhPrint.page()"><i class="ti ti-printer"></i> Drucken</button>{{end}}
 </div>
 
 {{if .Message}}<div data-answer="ok" class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}

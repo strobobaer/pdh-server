@@ -72,20 +72,23 @@ func stDelivers(r *http.Request) bool {
 func stampStocktakeCopy(ctx context.Context, data []byte, mimetype string, at time.Time) ([]byte, error) {
 	switch mimetype {
 	case "application/pdf":
-		return stampPDFCopy(ctx, data)
+		return stampPDF(ctx, data, stCopyMark)
 	case "image/jpeg", "image/png":
 		page, err := stImagePDF(data, at)
 		if err != nil {
 			return nil, err
 		}
-		return stampPDFCopy(ctx, page)
+		return stampPDF(ctx, page, stCopyMark)
 	}
 	return nil, fmt.Errorf("dateiart %q lässt sich nicht kennzeichnen", mimetype)
 }
 
-// stampPDFCopy legt den Vermerk über den Inhalt (ein Scan ist ein seitenfüllendes Bild – darunter
+// printDraftMark: Aufdruck auf Protokollen, die gedruckt oder gespeichert werden, bevor sie abgelegt sind.
+const printDraftMark = "Entwurf"
+
+// stampPDF legt den Vermerk auf jeder Seite über den Inhalt (ein Scan ist ein seitenfüllendes Bild – darunter
 // wäre er unsichtbar).
-func stampPDFCopy(ctx context.Context, data []byte) (out []byte, err error) {
+func stampPDF(ctx context.Context, data []byte, mark string) (out []byte, err error) {
 	defer func() {
 		if p := recover(); p != nil { // beschädigte Dateien
 			out, err = nil, fmt.Errorf("pdf nicht lesbar: %v", p)
@@ -103,7 +106,7 @@ func stampPDFCopy(ctx context.Context, data []byte) (out []byte, err error) {
 	if doc.Encrypt != nil || doc.E != nil {
 		return nil, errors.New("pdf ist verschlüsselt")
 	}
-	wm, err := api.TextWatermark(ctx, stCopyMark,
+	wm, err := api.TextWatermark(ctx, mark,
 		"font:Helvetica-Bold, scale:0.8 rel, rot:35, opacity:0.25, fillcolor:#781e1e", true, false, types.POINTS, conf)
 	if err != nil {
 		return nil, err

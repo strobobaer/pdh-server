@@ -225,7 +225,7 @@
     'area-standard': function (arg) { if (arg) confirmPost('/uebersicht/' + encodeURIComponent(arg) + '/default', { action: 'set' }, T('Die jetzige Zusammenstellung dieser Übersicht wird die Vorgabe der Firma. Wer sie schon angepasst hat, behält seine, bis er „Auf Vorgabe zurücksetzen“ drückt.'), T('Als Standard für alle gesetzt.')); },
     // Baustein Liste (pdh-list.js): Spalten wählen, Liste drucken
     'list-cols': function () { if (window.pdhList) window.pdhList.cols(); },
-    'list-print': function () { window.print(); },
+    'list-print': function () { window.pdhPrint.page(); },
     // Schichtplan als PDF: Auswahlfenster der Planerseite
     'planner-pdf': function () { var d = document.getElementById('pl-pdf'); if (d && d.showModal && !d.open) d.showModal(); },
     // Protokolle (pdh-protocol.js): Drucken, Freigeben, Senden der Auswahl

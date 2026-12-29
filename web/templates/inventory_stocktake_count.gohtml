@@ -24,9 +24,9 @@
     </div>
     {{if .Unsigned}}<p class="mb-hint st-flag"><i class="ti ti-signature" aria-hidden="true"></i> {{t "Unterschrift fehlt"}} – {{t "Protokoll drucken, unterschreiben lassen und als Scan hochladen."}}</p>{{end}}
     {{with .Proof.Docs}}<ul class="st-docs">{{range .}}<li><a href="{{.URL}}" target="_blank" rel="noopener">{{.Label}}</a> <small>{{.Name}} · {{.When}}</small>{{with .Note}} <small class="st-copynote">{{.}}</small>{{end}}</li>{{end}}</ul>{{end}}
-    {{if .Proof.Late}}<form method="post" action="/inventory/stocktake/{{.ID}}/protocol" class="st-upload">
+    {{if .Proof.Late}}<div class="st-upload">
       <p class="mb-hint">{{t "Diese Inventur ist älter als die Festschreibung. Ein Protokoll lässt sich nachträglich erstellen; Wert und Bestätigung sind dann unbekannt."}}</p>
-      <button type="submit" class="btn btn-small">{{t "Protokoll nachträglich erstellen"}}</button></form>{{end}}
+      <a class="btn btn-small" href="/inventory/stocktake/{{.ID}}/protocol">{{t "Protokoll nachträglich erstellen"}}</a></div>{{end}}
     {{if not .ReadOnly}}<details class="st-scanbox"><summary>{{t "Unterschriebenen Scan hochladen …"}}</summary>
       <form method="post" action="/inventory/stocktake/{{.ID}}/scan" enctype="multipart/form-data" class="st-upload">
         <label>{{t "Datei (PDF, JPG oder PNG)"}}<input type="file" class="form-input" name="file" required accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"></label>

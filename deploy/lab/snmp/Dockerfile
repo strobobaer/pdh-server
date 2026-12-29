@@ -1,4 +1,4 @@
-# Labor-Gegenstelle für SNMP v3 (nur zum Testen, nie produktiv): net-snmp snmpd.
+# Labor-Gegenstelle für SNMP (nur zum Testen, nie produktiv): net-snmp snmpd.
 FROM alpine:3.22
 RUN apk add --no-cache net-snmp
 COPY snmpd.conf /etc/snmp/snmpd.conf

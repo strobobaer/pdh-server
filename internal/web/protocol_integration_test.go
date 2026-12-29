@@ -737,6 +737,7 @@ func TestProtocolPagesRenderIntegration(t *testing.T) {
 	router.Get("/protocols/{id}", e.h.ProtocolDetail)
 	router.Get("/protocols/{id}/pdf", e.h.ProtocolPDF)
 	router.Post("/protocols/bulk", e.h.ProtocolBulk)
+	e.h.printRoute(router, "/protocols/druck", e.h.ProtocolBulkPrint)
 	for _, frame := range []string{"classic", "new"} {
 		e.exec(`UPDATE users SET ui_frame = $2 WHERE id = $1::uuid`, admin, frame)
 		for path, want := range map[string]string{
@@ -766,10 +767,92 @@ func TestProtocolPagesRenderIntegration(t *testing.T) {
 			}
 		}
 	}
-	// Mehrere drucken: eines direkt als PDF
+	// Auswahl drucken: führt in die Vorschau, mehrere in einer Datei oder einzeln als ZIP
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, e.req(admin, "POST", "/protocols/bulk", url.Values{"action": {"print"}, "id": {p.ID}}))
-	if rec.Code != 200 || !strings.HasPrefix(rec.Body.String(), "%PDF") {
-		t.Errorf("Drucken: %d", rec.Code)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/protocols/druck?id="+p.ID {
+		t.Errorf("Drucken: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	task2, _ := e.task(admin)
+	e.h.saveMaintenanceProtocol(e.ctx, task2, admin)
+	both := "/protocols/druck?id=" + p.ID + "&id=" + e.protocols(task2)[0].ID
+	for path, head := range map[string]string{"/protocols/druck?id=" + p.ID: "%PDF", both: "%PDF", both + "&einzeln=1": "PK"} {
+		rec = httptest.NewRecorder()
+		router.ServeHTTP(rec, e.req(admin, "GET", path, nil))
+		if rec.Code != 200 || !strings.HasPrefix(rec.Body.String(), head) {
+			t.Errorf("%s: %d %.200s", path, rec.Code, rec.Body)
+		}
+	}
+	req := e.req(admin, "GET", both, nil)
+	req.Header.Set("Accept", "text/html")
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if body := rec.Body.String(); rec.Code != 200 || !strings.Contains(body, "Einzeln speichern (ZIP)") || !strings.Contains(body, "data-pp-save") {
+		t.Errorf("Vorschau der Auswahl: %d %.300s", rec.Code, body)
+	}
+}
+
+// Ansehen darf ein Protokoll, wer es öffnen darf; Drucken, Speichern und Word nur mit „Formulare drucken“. Die Auswahl
+// hat eine Obergrenze.
+func TestProtocolPrintNeedsRight(t *testing.T) {
+	e := newProtoEnv(t)
+	admin := e.user("pr-admin", "admin", false)
+	reader := e.person("pr-lesen", "", permFormsView, "maintenance.view")
+	e.warm()
+	e.setting(settingProtoAutoMaint, "1")
+	taskID, _ := e.task(admin)
+	e.h.saveMaintenanceProtocol(e.ctx, taskID, admin)
+	id := e.protocols(taskID)[0].ID
+	e.must(os.Chdir(e.cwd + "/../.."))
+	router := chi.NewRouter()
+	e.h.printRoute(router, "/protocols/{id}/pdf", e.h.ProtocolPDF)
+	e.h.printRoute(router, "/protocols/druck", e.h.ProtocolBulkPrint)
+	do := func(uid, method, target string, form url.Values) *httptest.ResponseRecorder {
+		req := e.req(uid, method, target, form)
+		if method == "GET" {
+			req.Header.Set("Accept", "text/html")
+		}
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w
+	}
+	path := "/protocols/" + id + "/pdf"
+	for uid, may := range map[string]bool{admin: true, reader: false} {
+		w := do(uid, "GET", path, nil)
+		html := w.Body.String()
+		if w.Code != http.StatusOK || strings.Contains(html, "data-pp-save") != may || strings.Contains(html, "data-pp-print") != may || !strings.Contains(html, "data-pp-cancel") {
+			t.Errorf("Vorschau (darf drucken: %v): %d", may, w.Code)
+		}
+		want := map[bool]int{true: http.StatusOK, false: http.StatusForbidden}[may]
+		if w := do(uid, "POST", path+"/drucken", url.Values{"job": {newPrintJob()}, "ziel": {"datei"}, "stand": {standRe.FindStringSubmatch(html)[1]}}); w.Code != want {
+			t.Errorf("Speichern (darf: %v): %d %.200s", may, w.Code, w.Body)
+		}
+		if w := do(uid, "GET", path+"?"+officeParam+"="+officeWord, nil); w.Code != want {
+			t.Errorf("Word (darf: %v): %d %.200s", may, w.Code, w.Body)
+		}
+	}
+	// Word und Excel im Menüband: ohne das Recht ausgegraut mit Grund
+	for why, off := range map[string]bool{"": false, string(errProtoNoPrint): true} {
+		b := &BaseData{Lang: "de", Page: "protocols", Proto: &protoFrame{View: "detail", ID: id, PrintWhy: why}}
+		n := 0
+		for _, g := range protocolTab(b).Groups {
+			for _, it := range g.Items {
+				if it.Key == "proto-"+officeWord || it.Key == "proto-"+officeExcel {
+					n++
+					if (it.Why != "") != off || (it.Href == "") != off {
+						t.Errorf("%s (ausgegraut: %v): %+v", it.Key, off, it)
+					}
+				}
+			}
+		}
+		if n != 2 {
+			t.Errorf("%d Tasten für Word und Excel", n)
+		}
+	}
+	old := protoBulkBytes
+	defer func() { protoBulkBytes = old }()
+	protoBulkBytes = 10
+	if w := do(admin, "GET", "/protocols/druck?id="+id, nil); w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("zu große Auswahl: %d", w.Code)
 	}
 }

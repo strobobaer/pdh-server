@@ -154,6 +154,7 @@ var permStandalone = map[string]string{
 	"hmi.kiosk":                   "Kennzeichen von Geräten, keine Lesestufe",
 	"terminal.selectable":         "Kennzeichen von Geräten, keine Lesestufe",
 	"terminal.test":               "Prüfzugang am Terminal",
+	"printers.pages":              "PDF-Unterlagen und Kanban-Karten an Netzwerkdrucker senden: gilt für sich, schließt Etiketten (printers.use) bewusst nicht ein",
 	"terminal.slides.edit":        "abgelöst durch forms.slides (Migration 416), nirgends mehr geprüft",
 	"esppdh.values":               "Eigenes Leserecht für Sensorwerte am Terminal",
 	"attendance.correct_own":      "betrifft nur die eigene Person",

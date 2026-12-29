@@ -17,7 +17,7 @@ func TestPanelRenderErrorHeadBeforeBody(t *testing.T) {
 		`{{define "snmp-panel"}}<div id="snmp-panel">halb {{.GibtEsNicht}}</div>{{end}}`))
 	h := &Handler{tmpl: broken}
 	rec := httptest.NewRecorder()
-	h.snmpRender(rec, snmpTab{})
+	h.snmpRender(rec, httptest.NewRequest("GET", "/", nil), snmpTab{})
 	res := rec.Result() // Kopf so, wie er mit dem ersten Byte hinausging
 	if res.Header.Get("X-PDH-Error") == "" {
 		t.Errorf("SNMP: X-PDH-Error fehlt im gesendeten Kopf (%v)", res.Header)
@@ -31,7 +31,7 @@ func TestPanelRenderErrorHeadBeforeBody(t *testing.T) {
 	ok := template.Must(template.New("t").Parse(`{{define "snmp-panel"}}<div id="snmp-panel">gut</div>{{end}}`))
 	h = &Handler{tmpl: ok}
 	rec = httptest.NewRecorder()
-	h.snmpRender(rec, snmpTab{})
+	h.snmpRender(rec, httptest.NewRequest("GET", "/", nil), snmpTab{})
 	if rec.Result().Header.Get("X-PDH-Error") != "" || rec.Body.String() != `<div id="snmp-panel">gut</div>` {
 		t.Errorf("SNMP ohne Fehler: Kopf %q, Inhalt %q", rec.Result().Header.Get("X-PDH-Error"), rec.Body.String())
 	}

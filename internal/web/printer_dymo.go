@@ -77,10 +77,11 @@ func dymoLabelOpen(t dymoLabelType, paperName string) string {
 		xmlEsc(firstNonEmpty(paperName, t.PaperName)), short, long)
 }
 
-// dymoPartLabel: Etikett ohne eigene Vorlage – die mitgelieferte Gestaltung in der Größe des Papiers (label_rows.go).
-func dymoPartLabel(it labelItem, t dymoLabelType, paperName string, showCat bool) string {
+// dymoPartLabel: Etikett ohne eigene Vorlage – die mitgelieferte Gestaltung in der Größe des Papiers (label_rows.go); upright:
+// Das gewählte Format steht hochkant, dann auch das Etikett (wie in der Druckansicht).
+func dymoPartLabel(it labelItem, t dymoLabelType, paperName string, showCat, upright bool) string {
 	it = builtinItem(it)
-	s, _ := labelSizeFor("", t.LongMM, t.ShortMM)
+	s := t.size(upright)
 	return dymoLayoutLabel(builtinLabelLayout(it, s, showCat), it, s, t, paperName)
 }
 

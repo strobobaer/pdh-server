@@ -692,7 +692,7 @@ func labOrderBand(b *BaseData, f *labFrame, a *pageActs) {
 		item("lab-approve", "Freigeben", "ti-circle-check", "?tab=overview#bewertung", false, o.Approve),
 		item("lab-reject", "Zurückweisen", "ti-arrow-back-up", "?tab=overview#bewertung", false, o.Reject),
 		item("lab-reopen", "Wieder öffnen", "ti-lock-open", "/reopen", true, o.Reopen),
-		item("lab-protocol", "Protokoll erzeugen", "ti-file-type-pdf", "/protocol", true, o.Protocol),
+		item("lab-protocol", "Protokoll erzeugen", "ti-file-type-pdf", "/protocol", false, o.Protocol),
 		del)
 	a.Band = append(a.Band, ribbonGroup{Label: l(labOrderBandGroup), Items: acts})
 	var tabs []ribbonItem

@@ -8,6 +8,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"mime"
 	"net/http"
 	"net/url"
@@ -17,6 +19,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/pdfcpu/pdfcpu/pkg/api"
 
 	"pdh/internal/modules/protocol"
 )
@@ -27,7 +30,7 @@ import (
 type protoFrame struct {
 	View                               string // list, detail, new, automatik, zeitplan, trigger
 	ID                                 string
-	ReleaseWhy, SendWhy                string // "" = darf
+	ReleaseWhy, SendWhy, PrintWhy      string // "" = darf
 	CanRegenerate, CanDelete, CanRenew bool
 }
 
@@ -94,9 +97,11 @@ func protocolTab(b *BaseData) ribbonTab {
 		return it
 	}
 	output := []ribbonItem{print}
-	for _, x := range officeChoices { // Word und Excel: dieselbe Adresse wie das PDF, also dieselben Rechte
+	for _, x := range officeChoices { // Word und Excel: Dateien gibt es nur mit dem Recht zum Drucken, ansehen geht ohne
 		it := ribbonItem{Key: "proto-" + x.Kind, Label: x.Label, Icon: x.Icon}
-		if view == "detail" {
+		if view == "detail" && b.Proto.PrintWhy != "" {
+			it = grey(it, b.Proto.PrintWhy)
+		} else if view == "detail" {
 			it.Href, it.Download = "/protocols/"+b.Proto.ID+"/pdf?"+officeParam+"="+x.Kind, true
 		} else {
 			it = grey(it, "Erst ein Protokoll öffnen.")
@@ -358,6 +363,9 @@ func (h *Handler) protocolDetail(w http.ResponseWriter, r *http.Request, id, err
 	frame := &protoFrame{View: "detail", ID: p.ID, ReleaseWhy: releaseWhy, SendWhy: sendWhy,
 		CanRegenerate: p.State == protocol.StateDraft && h.protoCanCreate(r, p), CanDelete: h.protoCanDelete(r, p),
 		CanRenew: p.State != protocol.StateDraft && p.NewerVersion == 0 && h.protoCanCreate(r, p)}
+	if !h.protoMayPrint(r, p) {
+		frame.PrintWhy = string(errProtoNoPrint)
+	}
 	label, class := protoStateLabel(p)
 	d := protoDetailData{BaseData: h.protoBase(r, frame), ID: p.ID, Number: protoNumber(p), Title: p.Title, StateClass: class,
 		Period: protoPeriod(p), Creator: p.CreatedByName, Created: p.CreatedAt.In(time.Local).Format("02.01.2006 15:04"),
@@ -428,6 +436,14 @@ func (h *Handler) ProtocolPDF(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		http.Error(w, h.protoMessage(r, err), http.StatusNotFound)
 		return
+	}
+	mayPrint, run := h.protoMayPrint(r, p), printRunOf(r)
+	if run != nil && !mayPrint {
+		if run.confirmed || run.office { // Drucken, Speichern und Word/Excel brauchen das Recht, Ansehen nicht
+			http.Error(w, h.protoMessage(r, errProtoNoPrint), http.StatusForbidden)
+			return
+		}
+		run.viewOnly, run.note = true, "Zum Drucken und Speichern fehlt dir das Recht „Formulare drucken“."
 	}
 	if kind, ok := h.officeKind(w, r); !ok {
 		return
@@ -528,51 +544,18 @@ func (h *Handler) ProtocolBulk(w http.ResponseWriter, r *http.Request) {
 		problems = append(problems, label+": "+h.protoMessage(r, err))
 	}
 	switch action {
-	case "print":
-		var buf bytes.Buffer
-		zw := zip.NewWriter(&buf)
-		var single []byte
-		var name string
+	case "print": // hier nur prüfen, gedruckt wird aus der Vorschau
 		for _, id := range ids {
-			p, err := h.protoLoad(r, id)
-			if err != nil {
+			if p, err := h.protoLoad(r, id); err != nil {
 				fail(id, err)
-				continue
+			} else if !h.protoMayPrint(r, p) {
+				fail(id, errProtoNoPrint)
 			}
-			if !h.protoMayPrint(r, p) {
-				fail(id, errors.New("Dir fehlt das Recht „Formulare drucken“."))
-				continue
-			}
-			n, data, err := h.protoPDF(r.Context(), p)
-			if err != nil {
-				fail(id, err)
-				continue
-			}
-			f, err := zw.Create(n)
-			if err == nil {
-				_, err = f.Write(data)
-			}
-			if err != nil {
-				fail(id, err)
-				continue
-			}
-			single, name = data, n
-			done++
 		}
-		if err := zw.Close(); err != nil || len(problems) > 0 || done == 0 {
-			break
+		if len(problems) == 0 {
+			http.Redirect(w, r, "/protocols/druck?"+url.Values{"id": ids}.Encode(), http.StatusSeeOther)
+			return
 		}
-		kind, disposition, data := "application/zip", "attachment", buf.Bytes()
-		if done == 1 {
-			kind, disposition, data = "application/pdf", "inline", single
-		} else {
-			name = "Protokolle.zip"
-		}
-		w.Header().Set("Content-Type", kind)
-		w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": name}))
-		w.Header().Set("Cache-Control", "private, no-store")
-		_, _ = w.Write(data)
-		return
 	case "release", "send":
 		for _, id := range ids {
 			var err error
@@ -593,10 +576,130 @@ func (h *Handler) ProtocolBulk(w http.ResponseWriter, r *http.Request) {
 	}
 	msg := ""
 	if done > 0 {
-		text := map[string]string{"release": "Protokolle freigegeben", "send": "Protokolle verschickt", "print": "Protokolle gelesen"}[action]
+		text := map[string]string{"release": "Protokolle freigegeben", "send": "Protokolle verschickt"}[action]
 		msg = tr(lang, text) + ": " + strconv.Itoa(done)
 	}
 	h.protocolList(w, r, msg, strings.Join(problems, " · "))
+}
+
+const errProtoNoPrint = protoRefusal("Dir fehlt das Recht „Formulare drucken“.")
+
+const protoBulkWait = 20 * time.Second
+
+var (
+	protoBulkSlots = make(chan struct{}, 2) // so viele Zusammenstellungen gleichzeitig
+	protoBulkBytes = 80 << 20               // so viel je Zusammenstellung
+)
+
+// ProtocolBulkPrint: GET /protocols/druck?id=… – die ausgewählten Protokolle in einer Vorschau (printRoute);
+// einzeln=1 liefert sie als einzelne Dateien in einer ZIP-Datei.
+func (h *Handler) ProtocolBulkPrint(w http.ResponseWriter, r *http.Request) {
+	lang := h.requestLang(r)
+	var ids []string
+	for _, id := range r.URL.Query()["id"] {
+		if id = strings.ToLower(id); !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 || len(ids) > protoBulkMax {
+		http.Error(w, tr(lang, "Bitte 1 bis 50 Protokolle auswählen."), http.StatusBadRequest)
+		return
+	}
+	// Zusammenstellen hält alle Dateien zugleich im Speicher: wenige gleichzeitig, mit Obergrenze je Auftrag
+	wait, cancel := context.WithTimeout(r.Context(), protoBulkWait)
+	defer cancel()
+	select {
+	case protoBulkSlots <- struct{}{}:
+		defer func() { <-protoBulkSlots }()
+	case <-wait.Done():
+		http.Error(w, tr(lang, "Gerade werden viele Ausdrucke zusammengestellt. Bitte gleich noch einmal versuchen."), http.StatusTooManyRequests)
+		return
+	}
+	var names []string
+	var files [][]byte
+	size := 0
+	for _, id := range ids {
+		p, err := h.protoLoad(r, id)
+		if err == nil && !h.protoMayPrint(r, p) {
+			err = errProtoNoPrint
+		}
+		var name string
+		var data []byte
+		if err == nil {
+			name, data, err = h.protoPDF(r.Context(), p)
+		}
+		if err != nil {
+			http.Error(w, h.protoMessage(r, err), http.StatusNotFound)
+			return
+		}
+		if size += len(data); size > protoBulkBytes {
+			http.Error(w, tr(lang, "Die Auswahl ist zu groß für einen Ausdruck. Bitte weniger Protokolle auswählen."), http.StatusRequestEntityTooLarge)
+			return
+		}
+		names, files = append(names, name), append(files, data)
+	}
+	kind, disposition, name, data := "application/pdf", "inline", names[0], files[0]
+	var err error
+	switch {
+	case r.URL.Query().Get("einzeln") == "1":
+		kind, disposition, name = "application/zip", "attachment", tr(lang, "Protokolle")+".zip"
+		data, err = zipBundle(names, files)
+	case len(files) > 1:
+		name = tr(lang, "Protokolle") + ".pdf"
+		data, err = mergePDFs(r.Context(), files)
+		if run := printRunOf(r); run != nil {
+			run.extra = &printLink{URL: "/protocols/druck?" + url.Values{"id": ids, "einzeln": {"1"}}.Encode(), Label: "Einzeln speichern (ZIP)"}
+		}
+	}
+	if err != nil {
+		componentLog("protokolle").Error().Err(err).Msg("auswahl zusammenstellen")
+		http.Error(w, tr(lang, "Das PDF konnte gerade nicht erzeugt werden."), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", kind)
+	w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": name}))
+	w.Header().Set("Cache-Control", "private, no-store")
+	_, _ = w.Write(data)
+}
+
+func zipBundle(names []string, files [][]byte) ([]byte, error) {
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for i, n := range names {
+		f, err := zw.Create(n)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := f.Write(files[i]); err != nil {
+			return nil, err
+		}
+	}
+	if err := zw.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// mergePDFs hängt die Dateien hintereinander (ohne Einstellungsordner auf dem Server, wie stampPDF).
+func mergePDFs(ctx context.Context, files [][]byte) (out []byte, err error) {
+	defer func() {
+		if p := recover(); p != nil { // beschädigte Dateien
+			out, err = nil, fmt.Errorf("pdf nicht lesbar: %v", p)
+		}
+	}()
+	conf, err := api.LoadConfiguration(api.ConfigurationOptions{Mode: api.ConfigurationModeStateless})
+	if err != nil {
+		return nil, err
+	}
+	in := make([]io.ReadSeeker, len(files))
+	for i, f := range files {
+		in[i] = bytes.NewReader(f)
+	}
+	var buf bytes.Buffer
+	if err := api.MergeRaw(ctx, in, &buf, false, conf); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 // ── Erstellen ────────────────────────────────────────────────

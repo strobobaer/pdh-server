@@ -1676,3 +1676,11 @@ html.frame-ui input[type=file].form-input::file-selector-button{margin-right:var
 
 .lg-pick{display:flex;gap:var(--sp-2);align-items:center}
 .lg-pick select{flex:1 1 auto;min-width:0}
+
+/* SNMP-Zugangsprofil auf v1/v2c umstellen: Adressen bestätigen (widgets/snmp.gohtml) */
+.snmp-open{grid-column:1/-1;border:1px solid var(--warn);border-radius:var(--r-m);padding:var(--sp-3);font-size:12px;color:var(--text)}
+.snmp-open p{margin:0 0 6px}
+.snmp-open ul{margin:0 0 8px;padding-left:20px;max-height:180px;overflow:auto;overflow-wrap:anywhere}
+.snmp-open label{display:flex;gap:8px;align-items:flex-start;font-size:13px}
+.snmp-open input{flex:none;margin-top:2px}
+.snmp-open .ti{color:var(--warn)}

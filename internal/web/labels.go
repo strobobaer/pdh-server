@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -201,6 +202,7 @@ func fitPt(t string, w, size float64) float64 {
 }
 
 type LabelsPageData struct {
+	printView
 	Size    labelSize
 	Sizes   []labelSize
 	Labels  []labelItem
@@ -213,7 +215,11 @@ type LabelsPageData struct {
 	Logo    string // Drucklogo (Erscheinungsbild: "Logo auf Etiketten")
 	Error   string
 	// direkt drucken (printers.go): eingerichtete, aktive Drucker
-	Printers []labelPrintOption
+	Printers  []labelPrintOption
+	Printer   string // gewählter Drucker ("" = dieses Gerät)
+	Stand     string // Prüfsumme der gezeigten Daten
+	FixedSize string // Größe des Etiketts im gewählten Drucker, "" = frei wählbar
+	LogoOnly  bool   // das Logo steht nur beim Drucken über dieses Gerät auf dem Etikett
 	// Formular- und Druckadresse (Ersatzteile: /inventory/labels, Anlagen: /a/labels)
 	Action, PrintURL string
 	Assets           bool // Anlagen-/IT-Etiketten: keine Kategorie-Auswahl
@@ -284,9 +290,7 @@ func (h *Handler) renderLabelsPage(w http.ResponseWriter, r *http.Request, data 
 	if data.Action == "" {
 		data.Action, data.PrintURL = "/inventory/labels", "/inventory/labels/print"
 	}
-	if h.hasPerm(r, "printers.use") {
-		data.Printers = h.usablePrinters(ctx)
-	}
+	data.Printers = h.printersFor(r, false)
 	for i := range items {
 		if svg, err := qrSVG(items[i].URL); err == nil {
 			items[i].QR = svg
@@ -294,13 +298,23 @@ func (h *Handler) renderLabelsPage(w http.ResponseWriter, r *http.Request, data 
 	}
 	// Vorlage und Größe (label_print.go); ohne Vorlage bleibt alles wie mitgeliefert
 	job := h.labelJobFor(ctx, items, r.URL.Query())
-	h.recordLabelPrintView(ctx, job, items, max(data.Copies, 1), getUser(r).ID)
 	data.Size, data.SizeSel, data.Choices = job.Size, job.SizeSel, job.Choices
 	if job.Layouts["part"].shows("infra") {
 		h.fillLabelInfra(r, items)
 	}
-	job.Layouts.apply(items, data.Logo)
+	data.printView, data.Stand = h.printViewFor(r), labelStand(items, job.Layouts, job.Size)
+	layouts := job.Layouts
+	if p := h.labelTarget(r, data.Printers, job.Size.Sheet); p != nil {
+		data.Printer, data.Logo = p.ID, "" // Logo nur beim Drucken über den Browser
+		if s, ok := printerLabelSize(p, job.Size.upright()); ok {
+			layouts, data.Size, data.FixedSize = layouts.fitTo(job.Size, s), s, s.Label
+		}
+	}
+	layouts.apply(items, data.Logo)
 	applyBuiltin(items, data.Size, data.ShowCat, data.Logo)
+	for _, it := range items {
+		data.LogoOnly = data.LogoOnly || slices.ContainsFunc(it.Parts, func(p labelPart) bool { return p.Kind == "logo" })
+	}
 	data.AllDesigned = job.Layouts.allDesigned(items)
 	for _, l := range job.Layouts {
 		data.Layout = l
@@ -344,17 +358,7 @@ func (h *Handler) renderLabelsPage(w http.ResponseWriter, r *http.Request, data 
 		}
 		data.Pages = append(data.Pages, flat[i:end])
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	t, err := h.tmpl.Clone()
-	if err == nil {
-		_, err = parsePages(t, "labels.gohtml")
-	}
-	if err == nil {
-		err = t.ExecuteTemplate(w, "labels-page", data)
-	}
-	if err != nil {
-		http.Error(w, "Template-Fehler: "+err.Error(), http.StatusInternalServerError)
-	}
+	h.renderPlain(w, "labels", "labels-page", data)
 }
 
 func clampInt(s string, def, min, max int) int {

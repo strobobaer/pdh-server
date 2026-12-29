@@ -43,7 +43,7 @@ func TestAssetLabelsPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := strings.ReplaceAll(buf.String(), "\n", " ") // Texte dürfen umbrochen sein
-	for _, want := range []string{`action="/a/labels"`, `"/a/labels/print"`, "Serien-Nr.", "SN-77", "QR scannen", "Linie 1", ">Pfad <"} {
+	for _, want := range []string{`action="/a/labels"`, `"/a/labels/print"`, "Serien-Nr.", "SN-77", "QR scannen", "Linie 1", ">Pfad</span>"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Anlagen-Etiketten enthalten %q nicht", want)
 		}

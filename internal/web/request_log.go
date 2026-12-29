@@ -58,7 +58,7 @@ func (r *logRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	return hj.Hijack()
 }
 
-var sensitiveParams = []string{"token", "password", "passwort", "secret", "code", "key", "auth", "session", "state", "nonce", "sig", "error_description", "ticket"}
+var sensitiveParams = []string{"token", "password", "passwort", "secret", "code", "key", "auth", "session", "state", "nonce", "sig", "error_description", "ticket", "community"}
 
 // sensitiveExact: kurze Namen, die nur als ganzer Name maskiert werden (als Teilstring träfe „t“ fast alles) –
 // „t“ trug das Einmal-Ticket des Terminals zum Host.

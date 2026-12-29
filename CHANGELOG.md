@@ -10,6 +10,49 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.504] – 2026-12-29
+
+### Neu
+- SNMP: Im Zugangsprofil lässt sich wählen, womit ein Gerät arbeitet – SNMP v1, v2c oder v3 ohne Anmeldung, mit Anmeldung oder mit Anmeldung und Verschlüsselung. Das Formular zeigt nur die Felder der gewählten Art; vorhandene Profile bleiben unverändert.
+- SNMP: Für alte v3-Geräte gibt es auch die Verfahren MD5 und DES.
+
+### Geändert
+- SNMP: Lehnt das PDH eine Eingabe im Zugangsprofil oder in der Geräteliste ab, springt es zu dem Feld.
+- SNMP: Antwortet ein Gerät nur langsam oder gibt es keine Angaben frei, sagt „Prüfen“ das deutlich. Von einem langsamen Gerät übernimmt das PDH, was es lesen konnte. Kann ein Gerät einen Wert nicht senden, weil er zu groß für eine Antwort ist, steht auch das da.
+- SNMP: Hat jemand ein Zugangsprofil geändert, während ein Formular offen war, speichert das PDH die alten Eingaben nicht mehr darüber, sondern zeigt den aktuellen Stand.
+
+### Behoben
+- Server-Einstellungen: Lehnt das PDH eine Eingabe beim Speichern über das Menüband ab, steht der Grund wieder lesbar in der Statusleiste statt mit Zeichen wie „%20“.
+
+### Sicherheit
+- SNMP: Bei v1 und v2c geht die Community unverschlüsselt an die Adresse des Geräts. Ein solches Profil zuweisen und Adresse oder Port eines solchen Geräts ändern darf deshalb nur, wer das Recht „SNMP-Zugangsprofile verwalten“ hat; sehen, prüfen und alles andere bleibt wie bisher.
+- SNMP: Wer ein benutztes v3-Profil auf v1 oder v2c umstellt, sieht vorher die Adressen aller betroffenen Geräte und muss sie bestätigen.
+- SNMP: Unsichere Arten und Verfahren tragen einen Warnhinweis; empfohlen und voreingestellt bleibt v3 mit Anmeldung und Verschlüsselung. Die Community von v1 und v2c wird verschlüsselt gespeichert, nie angezeigt und bei einer Testkopie entfernt.
+
+## [0.82.503] – 2026-12-29
+
+### Neu
+- Druckvorschau überall: Listen, Berichte, Protokolle, Scheine, Etiketten und Kanban-Karten erscheinen erst auf dem Bildschirm. Gedruckt wird mit „Drucken“, verworfen mit „Abbrechen“ oder der Taste Esc.
+- Auch PDF-Dateien öffnen zuerst in der Vorschau. Dort wählst du „Als PDF speichern“, „Drucken“ oder „Abbrechen“; abgelegt oder vermerkt wird erst danach.
+- In der Vorschau sind Drucker, Anzahl, Vorlage und Format wählbar, soweit es sie für den Ausdruck gibt; das Bild passt sich an. Vorgewählt ist der eingerichtete Standarddrucker, sonst „Dieses Gerät“.
+- PDF-Unterlagen und Kanban-Karten lassen sich direkt an einen eingerichteten Netzwerkdrucker senden (eigenes Recht), Etiketten und Kanban-Karten auch als PDF speichern.
+- Kommt beim Drucken keine Antwort, fragt die Vorschau nach, was aus dem Auftrag geworden ist; neu gesendet wird nur mit „Erneut drucken“. Ein Auftrag, der nicht angekommen ist, lässt sich verwerfen.
+- Dymo: Die Vorschau zählt mit und druckt nach einer Unterbrechung auf Wunsch nur den Rest. Ist unklar, ob ein Etikett noch gedruckt wurde, fragt sie danach, statt es doppelt zu drucken.
+- Mehrere Protokolle druckst du zusammen aus einer Vorschau; als ZIP gibt es sie weiterhin.
+
+### Geändert
+- Etiketten und Kanban-Karten: statt „Drucken“ und „Direkt drucken“ gibt es eine Leiste mit der Wahl des Druckers. Bei Zebra und DYMO zeigt das Bild das Etikett so, wie es im Drucker liegt.
+- Laborprotokoll und nachträgliches Inventurprotokoll: Die Taste öffnet die Vorschau, abgelegt wird erst mit „Am Auftrag ablegen“ bzw. „Protokoll ablegen“. Bis dahin trägt jeder Ausdruck den Aufdruck „Entwurf“.
+
+### Behoben
+- Ein Druckauftrag wird genau einmal gesendet, auch bei Doppelklick, Zurück-Taste oder schlechter Verbindung.
+- Ansehen zählt nicht mehr als Drucken: Der Verwendungsvermerk einer Vorlage und das Original eines Inventurprotokolls entstehen erst beim Drucken oder Speichern.
+- Schaltflächen in den Zeilen einer Liste („Zuweisen“, „Fertigstellen“) werden nicht mehr mitgedruckt.
+
+### Sicherheit
+- Neues Recht „PDF-Unterlagen und Kanban-Karten an Netzwerkdrucker senden“: ab Werk nur für Administratoren, Manager und Techniker, soweit sie Drucker benutzen dürfen. Andere Rollen, auch selbst angelegte, können Kanban-Karten am Netzwerkdrucker erst wieder drucken, wenn sie dieses Recht bekommen. Alle anderen drucken über das eigene Gerät oder speichern die PDF; Etiketten bleiben beim Recht „Direkt auf Drucker drucken“.
+- Ein einzelnes Protokoll drucken oder speichern (auch als Word oder Excel) darf nur noch, wer „Formulare drucken“ hat oder für das Protokoll verantwortlich ist; ansehen geht weiterhin ohne dieses Recht.
+
 ## [0.82.502] – 2026-12-29
 
 ### Geändert

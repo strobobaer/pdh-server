@@ -84,10 +84,7 @@ func qrMagnification(url string, avail int) int {
 // zplPartLabel: Etikett ohne eigene Vorlage – die mitgelieferte Gestaltung in der Größe des eingelegten Etiketts (label_rows.go).
 func zplPartLabel(it labelItem, z zebraSettings, showCat bool, copies int) string {
 	it = builtinItem(it)
-	s, ok := labelSizeFor("", z.WidthMM, z.HeightMM)
-	if !ok { // außerhalb der Grenzen eigener Größen
-		s = labelSize{W: z.WidthMM, H: z.HeightMM, Compact: z.HeightMM < 34}
-	}
+	s := mediaLabelSize(z.WidthMM, z.HeightMM)
 	return zplLayoutLabel(builtinLabelLayout(it, s, showCat), it, s, z, copies)
 }
 

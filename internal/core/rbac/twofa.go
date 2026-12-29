@@ -64,7 +64,7 @@ var limitedAllowed = map[string]bool{
 	"mcp.maintenance": true, "mcp.stock": true, "mcp.time": true,
 	"mcp.write": true, "messenger.report": true, "messenger.use": true, "messenger.view": true,
 	"ms.admin": true, "ms.approve": true, "ms.edit": true, "ms.manage": true, "ms.view": true,
-	"printers.manage": true, "printers.use": true, "procurement.admin": true, "procurement.contracts": true,
+	"printers.manage": true, "printers.pages": true, "printers.use": true, "procurement.admin": true, "procurement.contracts": true,
 	"procurement.invoice": true, "procurement.kanban": true, "procurement.order": true, "procurement.purchase": true,
 	"procurement.receive": true, "procurement.view": true, "profile.saver_choice": true, "profile.start_choice": true,
 	"projects.admin": true, "projects.budget_edit": true, "projects.budget_view": true, "projects.edit": true,

@@ -582,11 +582,11 @@
       f.appendChild(h);
     });
   }
-  // Detailseite mit ?print=1 (Drucken aus der Liste): nach dem Laden drucken
+  // Detailseite mit ?print=1 (Drucken aus der Liste): nach dem Laden die Druckvorschau öffnen
   try {
     if (!main || !main.querySelector('tr[data-wa-row]')) {
       if (new URL(location.href).searchParams.get('print') === '1') {
-        window.addEventListener('load', function () { window.setTimeout(function () { window.print(); }, 300); });
+        window.addEventListener('load', function () { window.setTimeout(function () { window.pdhPrint.page(); }, 300); });
       }
     }
   } catch (e) { /* alte Browser */ }
