@@ -96,7 +96,8 @@ func labelJoins(r rune) bool {
 	return unicode.Is(unicode.M, r) || r == 0x200D || r >= 0x1F3FB && r <= 0x1F3FF || r >= 0xE0020 && r <= 0xE007F
 }
 
-// labelGlyphs zerlegt einen Text in sichtbare Zeichen; nur dazwischen wird umgebrochen und gekürzt.
+// labelGlyphs zerlegt einen Text in sichtbare Zeichen; nur dazwischen wird umgebrochen und gekürzt. Hinter
+// einem Verbinder gehört nur ein Bildzeichen dazu.
 func labelGlyphs(t string) [][]rune {
 	rs := []rune(t)
 	flag := func(i int) bool { return i < len(rs) && rs[i] >= 0x1F1E6 && rs[i] <= 0x1F1FF }
@@ -106,7 +107,7 @@ func labelGlyphs(t string) [][]rune {
 		if flag(i) && flag(j) {
 			j++
 		}
-		for j < len(rs) && (labelJoins(rs[j]) || rs[j-1] == 0x200D && rs[j] > 0x2000) {
+		for j < len(rs) && (labelJoins(rs[j]) || rs[j-1] == 0x200D && rs[j] >= 0x2600) {
 			j++
 		}
 		out = append(out, rs[i:j])

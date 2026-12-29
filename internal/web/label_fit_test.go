@@ -46,17 +46,26 @@ func TestLabelFitShared(t *testing.T) {
 	}
 }
 
-var labelNumberRe = regexp.MustCompile(`(?:^|[ (:=<>])[+−±–-][0-9]+(?:[.,/][0-9]+)*|[0-9]+(?:[.,/][0-9]+)*`)
+const labelBeforeSign = " \u00A0\u202F(:=<>"
+
+var labelNumberRe = regexp.MustCompile(`(?m)(?:^|[ \x{A0}\x{202F}(:=<>])[+−±–-][0-9]+(?:[.,/][0-9]+)*|[0-9]+(?:[.,/][0-9]+)*`)
 
 // numbersWhole: Jede Zahl, die auf dem Etikett steht, steht auch so im Text – nichts gekürzt, nichts auf zwei Zeilen verteilt.
 func numbersWhole(f labelFit, t string) bool {
+	plain := func(t string) string { // nur Grundzeichen: „ ́-2“ hat ein Leerzeichen vor dem Minus
+		var b strings.Builder
+		for _, g := range labelGlyphs(t) {
+			b.WriteRune(g[0])
+		}
+		return b.String()
+	}
 	have := map[string]bool{}
-	for _, n := range labelNumberRe.FindAllString(t, -1) {
-		have[strings.TrimLeft(n, " (:=<>")] = true
+	for _, n := range labelNumberRe.FindAllString(plain(t), -1) {
+		have[strings.TrimLeft(n, labelBeforeSign)] = true
 	}
 	for _, ln := range f.Lines {
-		for _, n := range labelNumberRe.FindAllString(ln, -1) {
-			if !have[strings.TrimLeft(n, " (:=<>")] {
+		for _, n := range labelNumberRe.FindAllString(plain(ln), -1) {
+			if !have[strings.TrimLeft(n, labelBeforeSign)] {
 				return false
 			}
 		}
@@ -189,7 +198,7 @@ func TestBuiltinLabelsKeepNumbers(t *testing.T) {
 					if !numbersWhole(f, txt) {
 						t.Errorf("%s %s: %s %q wird zu %q", k.Key, s.Label, e.Key, txt, f.Lines)
 					}
-					if (e.Key == "min" || e.Key == "qty") && !strings.Contains(strings.Join(f.Lines, " "), labelNumberRe.FindString(txt)) {
+					if (e.Key == "min" || e.Key == "qty") && !strings.Contains(strings.Join(f.Lines, " "), strings.TrimLeft(labelNumberRe.FindString(txt), labelBeforeSign)) {
 						t.Errorf("%s %s: %s %q ohne Menge: %q", k.Key, s.Label, e.Key, txt, f.Lines)
 					}
 					if f.Cut && s.H < 20 {

@@ -151,13 +151,14 @@
     var n = c.codePointAt(0);
     return /\p{M}/u.test(c) || n === 0x200D || (n >= 0x1F3FB && n <= 0x1F3FF) || (n >= 0xE0020 && n <= 0xE007F);
   }
+  // Sichtbare Zeichen, je als Liste ihrer Codepunkte; hinter einem Verbinder gehört nur ein Bildzeichen dazu.
   function fitGlyphs(t) {
     var r = Array.from(t), out = [], i = 0, j;
     function flag(k) { var n = k < r.length ? r[k].codePointAt(0) : 0; return n >= 0x1F1E6 && n <= 0x1F1FF; }
     while (i < r.length) {
       j = i + 1;
       if (flag(i) && flag(j)) j++;
-      while (j < r.length && (fitJoins(r[j]) || (r[j - 1] === '\u200D' && r[j].codePointAt(0) > 0x2000))) j++;
+      while (j < r.length && (fitJoins(r[j]) || (r[j - 1] === '\u200D' && r[j].codePointAt(0) >= 0x2600))) j++;
       out.push(r.slice(i, j)); i = j;
     }
     return out;
