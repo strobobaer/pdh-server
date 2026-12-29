@@ -542,6 +542,7 @@ func (h *Handler) LegalSuggestionRejectWeb(w http.ResponseWriter, r *http.Reques
 type legalDutyOption struct {
 	ID, Label, Title, Basis, Inspector, Kind string
 	Months                                   string
+	MonthEnd                                 bool
 }
 
 func (h *Handler) legalDutyOptions(ctx context.Context) []legalDutyOption {
@@ -559,7 +560,7 @@ func (h *Handler) legalDutyOptions(ctx context.Context) []legalDutyOption {
 			return nil
 		}
 		out = append(out, legalDutyOption{ID: d.ID, Label: d.Title + " – " + d.Paragraph, Title: d.Title, Basis: legalDutyBasis(d), Inspector: d.Inspector,
-			Kind: d.Kind, Months: d.MonthsText()})
+			Kind: d.Kind, Months: d.MonthsText(), MonthEnd: d.MonthEnd})
 	}
 	return out
 }
