@@ -53,7 +53,7 @@ func TestITDeleteAndCreateNewFrame(t *testing.T) {
 	}
 
 	// Rechte
-	foreign := e.id(`INSERT INTO it_assets (name, type, status, infrastructure_id) VALUES ($1, 'server', 'active', $2::uuid) RETURNING id::text`, name+"f", e.infraB)
+	foreign := e.id(`INSERT INTO it_assets (name, type, status, infrastructure_id, created_by) VALUES ($1, 'server', 'active', $2::uuid, $3::uuid) RETURNING id::text`, name+"f", e.infraB, boss.ID)
 	if code, _ := del("editor", id); code != http.StatusForbidden {
 		t.Errorf("Löschen mit it.edit: %d", code)
 	}

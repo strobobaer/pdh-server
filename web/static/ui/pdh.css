@@ -1529,6 +1529,7 @@ html.frame-ui .card-title:has(>.ti:first-child){justify-content:flex-start;gap:v
 html.frame-ui .card-title:has(>.ti:first-child)>:last-child:not(:first-child){margin-left:auto}
 html.frame-ui .card>.hb-steps{padding-left:var(--sp-6)} /* Nummern innerhalb der Karte */
 html.frame-ui .card>.hb-steps li{margin-bottom:var(--sp-2)}
+html.frame-ui .grid2>.form-group{min-width:0} /* breite Auswahl sprengt am Handy sonst die Spalte */
 html.frame-ui label.form-group{display:block} /* sonst wirkt der Abstand nach unten nicht und Knöpfe kleben am Feld */
 /* „Warten“ steht im Menüband: ohne laufende Wiedervorlage bleibt nur die (leere) Meldungszeile */
 html.frame-ui:not(.pdh-embedded) .wait-box:has(>.wait-text:empty){margin:0;padding:0;border:0;background:none;box-shadow:none}

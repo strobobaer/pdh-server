@@ -8,9 +8,9 @@ html.frame-ui body.frame-body{display:flex;flex-direction:column;overflow:hidden
 .rail{display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);padding:var(--sp-2) 0;background:var(--bg2);border-right:1px solid var(--border);overflow-y:auto;overflow-x:hidden}
 .rail-area,.rail-fav{width:56px;min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:var(--sp-1) 0;border-radius:var(--r-m);color:var(--muted);text-decoration:none;font-size:var(--fs-xs);background:none;border:0;cursor:pointer;font-family:inherit}
 .rail-area i,.rail-fav i{font-size:var(--fs-xl)}
-.rail-area span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} /* lange Namen wie „Verwaltung“ */
+.rail-area span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:normal;hyphens:manual;text-align:center;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2} /* bricht nur an der weichen Trennstelle um (railLabel) */
 /* die Spalte ist 64 px: Bereiche nutzen sie fast ganz, damit „Verwaltung“ ungekürzt passt */
-@media (min-width:761px){.rail-area{width:63px;padding-left:0;padding-right:0}.rail-area span{letter-spacing:-.03em;white-space:normal;hyphens:manual;text-align:center;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}}
+@media (min-width:761px){.rail-area{width:63px;padding-left:0;padding-right:0}.rail-area span{letter-spacing:-.03em}}
 .rail-area:hover,.rail-fav:hover{background:var(--fill-hover);color:var(--text)}
 .rail-area.on{background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);font-weight:600}
 .rail-area:focus-visible,.rail-fav:focus-visible,.frame-tabs a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}

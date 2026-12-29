@@ -109,8 +109,8 @@ func templateList(values ...interface{}) []interface{} {
 	return values
 }
 
-// railLabel: Bereichsname in der schmalen Leiste links. „Betriebsmittel“ passt nicht in eine Zeile und
+// railLabel: Bereichsname in der schmalen Leiste links. „Betriebsmittel“ (am Handy auch „Vorgänge“) passt nicht in eine Zeile und
 // bekommt eine weiche Trennstelle; sichtbar wird sie nur beim Umbruch.
 func railLabel(s string) string {
-	return strings.Replace(s, "Betriebsmittel", "Betriebs\u00admittel", 1)
+	return strings.NewReplacer("Betriebsmittel", "Betriebs\u00admittel", "Vorgänge", "Vor\u00adgänge").Replace(s)
 }
