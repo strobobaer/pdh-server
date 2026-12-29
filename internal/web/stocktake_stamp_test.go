@@ -75,7 +75,7 @@ func stHasMark(data []byte, mark string) bool {
 				body = plain
 			}
 		}
-		if bytes.Contains(body, []byte("(Kopie)")) || bytes.Contains(body, utf) {
+		if bytes.Contains(body, []byte("("+mark+")")) || bytes.Contains(body, utf) {
 			return true
 		}
 	}

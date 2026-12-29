@@ -94,6 +94,7 @@ var dirtyMarkerExempt = map[string]string{
 	"mqtt_broker.gohtml":               "beforeunload trennt nur die Live-Verbindung",
 	"pdh-save.js":                      "nur die Hervorhebung der Taste „Speichern“; der Stand kommt aus pdh-std.js und pdh-settings.js",
 	"pdh-hostterm.js":                  "beforeunload trennt nur die Shell; springt der Bildschirmschoner an, soll das Abmelden die Shell beenden (nie eine unbeaufsichtigte Shell hinter einer Sperre)",
+	"pdh-print.js":                     "Druckvorschau ohne Bildschirmschoner; gewarnt wird nur, solange ein Druckauftrag unterwegs ist, kein Formularstand",
 	"terminal.gohtml":                  "Terminal, dort läuft kein Bildschirmschoner (saverBootFor)",
 	"inventory_stocktake_count.gohtml": "Anzeige „nicht gespeichert“, der Stand kommt aus pdh-stocktake.js",
 }

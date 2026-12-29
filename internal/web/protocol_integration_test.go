@@ -797,7 +797,7 @@ func TestProtocolPagesRenderIntegration(t *testing.T) {
 func TestProtocolPrintNeedsRight(t *testing.T) {
 	e := newProtoEnv(t)
 	admin := e.user("pr-admin", "admin", false)
-	reader := e.person("pr-lesen", "", "protocols.view")
+	reader := e.person("pr-lesen", "", permFormsView, "maintenance.view")
 	e.warm()
 	e.setting(settingProtoAutoMaint, "1")
 	taskID, _ := e.task(admin)
@@ -827,7 +827,7 @@ func TestProtocolPrintNeedsRight(t *testing.T) {
 		if w := do(uid, "POST", path+"/drucken", url.Values{"job": {newPrintJob()}, "ziel": {"datei"}}); w.Code != want {
 			t.Errorf("Speichern (darf: %v): %d %.200s", may, w.Code, w.Body)
 		}
-		if w := do(uid, "GET", path+"?"+officeParam+"=docx", nil); w.Code != want {
+		if w := do(uid, "GET", path+"?"+officeParam+"="+officeWord, nil); w.Code != want {
 			t.Errorf("Word (darf: %v): %d %.200s", may, w.Code, w.Body)
 		}
 	}
