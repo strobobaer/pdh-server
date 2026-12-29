@@ -46,7 +46,7 @@ func newSwapEnv(t *testing.T) *swapEnv {
 		"go": "#!/usr/bin/env bash\necho \"go $*\" >> \"$PDH_TEST_LOG\"\n[ \"$1\" = env ] && { echo go1.27.0; exit 0; }\n" +
 			"if [ -n \"${PDH_TEST_BUILD_FAIL:-}\" ] && [[ \"$*\" == *\"$PDH_TEST_BUILD_FAIL\"* ]]; then exit 1; fi\n" +
 			"if [ -n \"${PDH_TEST_BUILD_WAIT:-}\" ]; then : > \"$PDH_TEST_BUILD_WAIT\"; sleep 5; fi\n" +
-			"o=''; p=''; for a in \"$@\"; do [ \"$p\" = -o ] && o=\"$a\"; p=\"$a\"; done\nprintf 'gebaut: %s\\n' \"$*\" > \"$o\"; chmod +x \"$o\"\n",
+			"o=''; p=''; for a in \"$@\"; do [ \"$p\" = -o ] && o=\"$a\"; p=\"$a\"; done\nprintf '#! gebaut: %s\\n' \"$*\" > \"$o\"; chmod +x \"$o\"\n",
 		"systemctl": "#!/usr/bin/env bash\necho \"systemctl $*\" >> \"$PDH_TEST_LOG\"\n" +
 			"if [ \"$*\" = 'restart pdh' ]; then echo \"startet: $(cat repo/bin/pdh)\" >> \"$PDH_TEST_LOG\"; exit \"${PDH_TEST_RESTART_RC:-0}\"; fi\n" +
 			"case \"$1\" in is-enabled|is-active|cat) exit 1;; esac\nexit 0\n",
@@ -136,7 +136,7 @@ func TestFinishSwapsRightBeforeRestart(t *testing.T) {
 	if code != 0 || strings.Contains(log, "go build") {
 		t.Fatalf("Abschluss: %d %s\n%s", code, out, log)
 	}
-	if !strings.Contains(log, "systemctl restart pdh\nstartet: gebaut: ") {
+	if !strings.Contains(log, "systemctl restart pdh\nstartet: #! gebaut: ") {
 		t.Errorf("beim Neustart nicht das neue Programm:\n%s", log)
 	}
 	if !e.isNew("pdh") || !e.isNew("pdh-data-client-linux-amd64") || !e.isNew("pdh-bildschirmschoner.scr") {
@@ -248,14 +248,14 @@ func TestFinishAfterOldScript(t *testing.T) {
 	if b, err := exec.Command("git", "-C", e.repo, "reset", "-q", "--hard", e.neu).CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, b)
 	}
-	for name, c := range map[string]string{".bereit": stale, ".built-commit": e.neu + "\n", "update-agent": "agent alt gebaut\n"} {
+	for name, c := range map[string]string{".bereit": stale, ".built-commit": e.neu + "\n", "update-agent": "#! agent alt gebaut\n"} {
 		if err := os.WriteFile(filepath.Join(e.dir, "stage", name), []byte(c), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	e.put(t, "pdh", "vom alten Skript\n")
+	e.put(t, "pdh", "#! vom alten Skript\n")
 	log, out, code := e.call(t, "--finish")
-	if code != 0 || !strings.Contains(log, "startet: vom alten Skript") || len(e.leftovers()) != 0 {
+	if code != 0 || !strings.Contains(log, "startet: #! vom alten Skript") || len(e.leftovers()) != 0 {
 		t.Fatalf("Übergang: %d %s %v\n%s", code, out, e.leftovers(), log)
 	}
 	if !strings.HasPrefix(e.stage(".eingesetzt"), e.neu+" ") {
@@ -297,7 +297,7 @@ func TestProgramBack(t *testing.T) {
 func TestDirectUpdateSwapsBeforeRestart(t *testing.T) {
 	e := newSwapEnv(t)
 	log, out, code := e.call(t, "--commit", e.neu)
-	if code != 0 || !strings.Contains(log, "systemctl restart pdh\nstartet: gebaut: ") || len(e.leftovers()) != 0 {
+	if code != 0 || !strings.Contains(log, "systemctl restart pdh\nstartet: #! gebaut: ") || len(e.leftovers()) != 0 {
 		t.Fatalf("%d %s %v\n%s", code, out, e.leftovers(), log)
 	}
 }

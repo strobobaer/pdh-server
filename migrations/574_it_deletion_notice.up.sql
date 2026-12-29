@@ -7,3 +7,6 @@ UPDATE it_deletion_marks SET told1_at = (told1_on + 1)::timestamptz WHERE told1_
 -- Kennung des Versands, dem telling_until gehört: Ein überholter Versand verschickt nichts mehr und setzt die Reservierung des
 -- Nachfolgers nicht zurück.
 ALTER TABLE it_deletion_marks ADD COLUMN IF NOT EXISTS telling_id UUID;
+
+-- time_entries hat mit 570 einen weiteren Verweis auf Kostenstellen: Auslöser für zusammengeführte Stammdaten erneuern (Migration 390).
+SELECT pdh_master_follow_install();
