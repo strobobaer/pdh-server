@@ -177,6 +177,21 @@ func TestStatDashboardsPlannedIntegration(t *testing.T) {
 	meter("P567", "counter", "[P567-ROH]", 10, 11, 13, 13, 14)     // 4
 	meter("P567-EIGEN", "counter", "", 500, 502, 502, 504, 2, 2.5) // 4,5
 	meter("P567-VERBRAUCH", "consumption", "", 1.5, 2.5)           // 4
+	meter("P567-ZWEIT", "counter", "[P567-ROH]", 0, 1, 3, 3, 4)    // zweite berechnete über demselben Rohstand: zählt nicht noch einmal
+	if _, err := tx.Exec(ctx, `UPDATE energy_meters SET created_at = created_at + interval '1 minute' WHERE meter_key = 'P567-ZWEIT'`); err != nil {
+		t.Fatal(err)
+	}
+	// zwei Zähler gleichen Namens an derselben Anlage bleiben zwei
+	if _, err := tx.Exec(ctx, `UPDATE energy_meters SET name = 'P567-gleich' WHERE meter_key IN ('P567', 'P567-EIGEN')`); err != nil {
+		t.Fatal(err)
+	}
+	var same, bars int
+	if err := tx.QueryRow(ctx, `SELECT count(DISTINCT meter_key) FROM stat.energy_consumption_hourly WHERE meter_name = 'P567-gleich'`).Scan(&same); err != nil || same != 2 {
+		t.Errorf("gleichnamige Zähler in der Sicht: %d (2) %v", same, err)
+	}
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM (`+queries["pdh-anlagen-energie/12"][0]+`) q WHERE "Messstelle" LIKE 'P567-gleich%'`).Scan(&bars); err != nil || bars != 2 {
+		t.Errorf("gleichnamige Zähler im Dashboard: %d Balken (2) %v", bars, err)
+	}
 
 	for _, c := range []struct {
 		panel, column string

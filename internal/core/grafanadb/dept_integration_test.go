@@ -129,6 +129,27 @@ func TestDeptReaderSeesOwnDepartment(t *testing.T) {
 			}
 		}
 	}
+	// Sichten aus einem späteren Update sind für beide Rollen sofort lesbar (Vorgabe-Rechte), ohne neuen Aufruf
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	sql, err := os.ReadFile(migrationsDir + "/567_statistics_energy_consumption.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{`DROP VIEW stat.energy_consumption_hourly`, string(sql)} {
+		if _, err := tx.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, who := range []string{role, StatRole} {
+		var ok bool
+		if err := tx.QueryRow(ctx, `SELECT has_table_privilege($1, 'stat.energy_consumption_hourly', 'SELECT')`, who).Scan(&ok); err != nil || !ok {
+			t.Errorf("%s darf die neu angelegte Sicht nicht lesen: %v", who, err)
+		}
+	}
 	for _, q := range []string{`SELECT 1 FROM public.faults`, `SELECT 1 FROM public.users`, `SELECT 1 FROM stat_base.asset_dim`,
 		`SELECT 1 FROM public.production_calendar`, `SELECT 1 FROM public.production_calendar_state`,
 		`SELECT 1 FROM stat_base.my_departments`, `SELECT 1 FROM stat_person.time_by_person`, `SET ROLE ` + StatRole} {
