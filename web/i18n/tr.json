@@ -9240,5 +9240,6 @@
  "Bitte die Kosten entweder je Werkzeug oder als Gesamtbetrag eintragen.": "Maliyeti ya takım başına ya da toplam olarak girin.",
  "Bitte für mindestens ein Werkzeug ein Ergebnis wählen.": "Lütfen en az bir takım için sonuç seçin.",
  "Mindestens ein Werkzeug gehört zu einer Abteilung, in der du nicht schärfen darfst.": "En az bir takım, bileme yetkin olmayan bir bölüme ait.",
- "Der Schärfauftrag von selbst braucht eine Zahl zwischen 1 und 500.": "Otomatik bileme emri için 1 ile 500 arasında bir sayı gerekir."
+ "Der Schärfauftrag von selbst braucht eine Zahl zwischen 1 und 500.": "Otomatik bileme emri için 1 ile 500 arasında bir sayı gerekir.",
+ "Lagerort für Werkzeuge ohne Stammplatz": "Sabit yeri olmayan takımlar için depo yeri"
 }

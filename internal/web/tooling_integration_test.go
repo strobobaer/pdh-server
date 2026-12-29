@@ -29,6 +29,9 @@ type tlEnv struct {
 	*srEnv
 	kind string
 	rt   http.Handler
+
+	shelfOnce sync.Once
+	shelfID   string
 }
 
 func newTLEnv(t *testing.T) *tlEnv {

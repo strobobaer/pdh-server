@@ -105,7 +105,7 @@ func TestEnsureShipped(t *testing.T) {
 	}
 	// hoch: Ausfüllformular und Schichtplan (Standard ist quer); quer: alle außer Prüfprotokoll (eigenes) und Schichtplan
 	want := map[string]bool{"form.fill/P": true, "form.fill/L": true, "schedule.shift/P": true, "protocol.maintenance/L": true, "protocol.time/L": true,
-		"form.issue/L": true, "form.work/L": true}
+		"form.issue/L": true, "form.work/L": true, "form.delivery/P": true, "form.delivery/L": true}
 	ids := map[string]string{}
 	rows, err := s.DB.Query(ctx, `SELECT d.id::text, d.kind || '/' || (r.definition->'format'->>'orientation'), d.is_default, r.state, r.rev, d.name
 		FROM documents d JOIN document_revisions r ON r.id = d.current_revision_id WHERE r.change_note = $1 AND d.archived_at IS NULL AND d.kind NOT LIKE 'label.%'`, ShippedNote)

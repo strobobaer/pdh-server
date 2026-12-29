@@ -291,6 +291,7 @@ Sie gehen den Abschnitten 7, 9 und 12 vor.
 
 ## 19. Festlegungen aus Paket 3 (29.12.2026)
 - **Sicht auf Aufträge:** Ein Auftrag ist sichtbar, sobald die Person eines seiner Werkzeuge sieht. Die übrigen stehen nur als Anzahl da. Titel und Text der Aufgabe nennen weder Werkzeug noch Anlage.
+- **Ergebnis im Assistenten:** Es wird erst nach dem Abschluss der Aufgabe gebucht. Alles Prüfbare, auch der Lagerort für Werkzeuge ohne Stammplatz, wird deshalb vorher geprüft. Die Aufgabenseite verweist auf den Auftrag.
 - **Ausmustern im Ergebnis** ohne das Recht dafür wird ein Vorschlag.
 - **Kosten** sieht, wer am Werkzeug schärfen oder es pflegen darf. Ein eigenes Kostenrecht gibt es nicht. **[F]**
 - **Automatik** je Art und Abteilung, im 15-Minuten-Lauf. Nicht dabei: Werkzeuge an der Schärfgrenze, ungeschärft zurückgekommene und solche aus einem gelöschten oder zurückgenommenen Auftrag. Zuständige nur, wenn sie alle Werkzeuge sehen. **[F]**

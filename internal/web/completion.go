@@ -359,7 +359,8 @@ type completionRequest struct {
 	CheckResult string `json:"check_result"`
 	CheckNote   string `json:"check_note"`
 	// Schärfauftrag: Ergebnis je Werkzeug; fehlt das Feld (App, KI-Zugang, Terminal), steht der Auftrag unter „Ergebnis fehlt“
-	Tooling *[]completionToolResult `json:"tooling"`
+	Tooling        *[]completionToolResult `json:"tooling"`
+	ToolingStorage string                  `json:"tooling_storage"` // Lagerort für geschärfte Werkzeuge ohne Stammplatz
 	// Störung, nur beim Fertigmelden: Stillstandszeit in Minuten (0/leer = keine, es entsteht nichts) und
 	// optional der Grund aus dem Katalog der Anlage (completion_downtime.go)
 	DowntimeMin    int    `json:"downtime_min"`

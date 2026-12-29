@@ -9240,5 +9240,6 @@
  "Bitte die Kosten entweder je Werkzeug oder als Gesamtbetrag eintragen.": "Внеси ги трошоците или по алат или како вкупен износ.",
  "Bitte für mindestens ein Werkzeug ein Ergebnis wählen.": "Избери резултат за барем еден алат.",
  "Mindestens ein Werkzeug gehört zu einer Abteilung, in der du nicht schärfen darfst.": "Барем еден алат припаѓа на оддел во кој не смееш да остриш.",
- "Der Schärfauftrag von selbst braucht eine Zahl zwischen 1 und 500.": "За автоматскиот налог за острење е потребен број од 1 до 500."
+ "Der Schärfauftrag von selbst braucht eine Zahl zwischen 1 und 500.": "За автоматскиот налог за острење е потребен број од 1 до 500.",
+ "Lagerort für Werkzeuge ohne Stammplatz": "Складишна локација за алати без постојано место"
 }

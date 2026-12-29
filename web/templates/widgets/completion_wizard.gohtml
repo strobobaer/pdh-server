@@ -233,6 +233,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
         <div id="cw-tools" class="cw-info" hidden>
           <div class="tl-btns" style="justify-content:space-between"><span class="form-label" style="margin:0">{{t "Ergebnis je Werkzeug"}} <span id="cw-tools-no"></span></span><button type="button" class="btn btn-small" id="cw-tools-all"><i class="ti ti-checks" aria-hidden="true"></i> {{t "Alle geschärft"}}</button></div>
           <div id="cw-tools-list"></div>
+          <div id="cw-tools-store" hidden><label class="form-label" for="cw-tools-node">{{t "Lagerort für Werkzeuge ohne Stammplatz"}}</label><select class="form-input" id="cw-tools-node"></select></div>
         </div>
         <!-- Störung: Stillstandszeit (completion_downtime.go) – leer = 0, dann entsteht kein Stillstand -->
         <div class="cw-info" id="cw-down" hidden>
@@ -466,8 +467,12 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       + '<input class="form-input" data-f="size" data-on="sharpened" hidden inputmode="decimal" maxlength="12" placeholder="' + esc({{t "Maß nachher"}}) + '" aria-label="' + esc({{t "Maß nachher"}} + ' ' + x.label) + '">'
       + '<input class="form-input" data-f="cost" data-on="sharpened,blunt,retired" hidden inputmode="decimal" maxlength="12" placeholder="' + esc({{t "Kosten (€)"}}) + '" aria-label="' + esc({{t "Kosten (€)"}} + ' ' + x.label) + '">'
       + '<input class="form-input" data-f="note" data-on="blunt,retired" hidden maxlength="2000" placeholder="' + esc({{t "Bemerkung"}}) + '" aria-label="' + esc({{t "Bemerkung"}} + ' ' + x.label) + '"></div>').join('') : '';
+    $('cw-tools-node').innerHTML = '<option value="">' + {{t "– auswählen –"}} + '</option>' + ((t && t.storages) || []).map(o => '<option value="' + esc(o.id) + '">' + esc(o.name) + '</option>').join('');
+    toolsStore();
   }
-  function toolsShow(row){ const v = row.querySelector('[data-f=result]').value; row.querySelectorAll('[data-on]').forEach(e => { e.hidden = e.dataset.on.split(',').indexOf(v) < 0; }); }
+  function toolsHomeless(){ const t = S.info && S.info.tooling, ids = t ? t.items.filter(x => x.no_home).map(x => x.id) : []; return [...document.querySelectorAll('#cw-tools-list .cw-tool')].some(r => ids.indexOf(r.dataset.id) >= 0 && r.querySelector('[data-f=result]').value === 'sharpened'); }
+  function toolsStore(){ $('cw-tools-store').hidden = !toolsHomeless(); }
+  function toolsShow(row){ const v = row.querySelector('[data-f=result]').value; row.querySelectorAll('[data-on]').forEach(e => { e.hidden = e.dataset.on.split(',').indexOf(v) < 0; }); toolsStore(); }
   $('cw-tools-list').addEventListener('change', e => { if(e.target.dataset.f === 'result') toolsShow(e.target.closest('.cw-tool')); });
   $('cw-tools-all').addEventListener('click', () => document.querySelectorAll('#cw-tools-list .cw-tool').forEach(row => { const s = row.querySelector('[data-f=result]'); if(!s.value){ s.value = 'sharpened'; toolsShow(row); } }));
   function toolsRead(){
@@ -481,6 +486,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     if(list.some(x => !x.result)) return {{t "Bitte für jedes Werkzeug ein Ergebnis wählen."}};
     if(list.some(x => x.result === 'retired' && !x.reason)) return {{t "Bitte den Grund für das Ausmustern wählen."}};
     if(list.some(x => x.result === 'blunt' && !x.note)) return {{t "Bitte angeben, warum das Werkzeug ungeschärft zurückkommt."}};
+    if(toolsHomeless() && !$('cw-tools-node').value) return {{t "Bitte einen Lagerort wählen."}};
     return '';
   }
   function check(step){
@@ -974,7 +980,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     const body = {no_parts: $('cw-noparts').checked, start: $('cw-start').value, minutes: S.info.running_since ? 0 : (+$('cw-min').value || 0),
       colleagues: picked(), comment: $('cw-comment').value, root_cause: $('cw-cause').value, finish, target: cur.target,
       check_result: result, check_note: $('cw-check-note').value};
-    if(tools) body.tooling = tools;
+    if(tools){ body.tooling = tools; body.tooling_storage = $('cw-tools-node').value; }
     if(S.info.component) body.component_outcome = (document.querySelector('input[name="cw-outcome"]:checked') || {}).value || '';
     if(dmin > 0){ body.downtime_min = dmin; body.downtime_reason = $('cw-down-reason').value; }
     if(cur.wait){ body.wait_until = cur.wait.wait_until; body.wait_reason = cur.wait.wait_reason; }

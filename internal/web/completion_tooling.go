@@ -21,7 +21,8 @@ type completionToolItem struct {
 	Label  string `json:"label"`
 	Kind   string `json:"kind"`
 	Last   string `json:"last"`
-	Retire bool   `json:"retire"` // false: nur vorschlagen
+	Retire bool   `json:"retire"`  // false: nur vorschlagen
+	NoHome bool   `json:"no_home"` // ohne Stammplatz: geschärft nur mit Lagerort
 }
 
 type completionTooling struct {
@@ -29,6 +30,7 @@ type completionTooling struct {
 	URL     string               `json:"url"`
 	Items   []completionToolItem `json:"items"`
 	Choices []map[string]string  `json:"reasons"`
+	Storage []map[string]string  `json:"storages"` // nur, wenn ein Werkzeug keinen Stammplatz hat
 	order   toolingOrderRow
 }
 
@@ -58,7 +60,7 @@ func (h *Handler) completionToolingOf(r *http.Request, k completionKind, id stri
 	if err != nil {
 		return nil, err
 	}
-	o, _, err := h.toolingOrderFor(r, order)
+	o, places, err := h.toolingOrderFor(r, order)
 	if err != nil || o == nil {
 		return nil, err
 	}
@@ -70,10 +72,12 @@ func (h *Handler) completionToolingOf(r *http.Request, k completionKind, id stri
 	if err != nil {
 		return nil, err
 	}
+	noHome := false
 	out := &completionTooling{Number: o.Number, URL: o.URL(), order: *o}
 	for _, x := range o.Items {
 		if x.Open() && h.toolingCan(r, permToolingSharpen, x.ID) {
-			out.Items = append(out.Items, completionToolItem{ID: x.ID, Label: joinSub(x.Number, x.Name), Kind: x.Kind, Last: last[x.ID], Retire: h.toolingCan(r, permToolingRetire, x.ID)})
+			noHome = noHome || x.StorageID == ""
+			out.Items = append(out.Items, completionToolItem{NoHome: x.StorageID == "", ID: x.ID, Label: joinSub(x.Number, x.Name), Kind: x.Kind, Last: last[x.ID], Retire: h.toolingCan(r, permToolingRetire, x.ID)})
 		}
 	}
 	if len(out.Items) == 0 {
@@ -81,6 +85,11 @@ func (h *Handler) completionToolingOf(r *http.Request, k completionKind, id stri
 	}
 	for _, o := range toolingReasonOptions(h, ctx, "retire") {
 		out.Choices = append(out.Choices, map[string]string{"id": o.Value, "name": o.Label})
+	}
+	if noHome {
+		for _, o := range places.storages {
+			out.Storage = append(out.Storage, map[string]string{"id": o.Value, "name": o.Label})
+		}
 	}
 	return out, nil
 }
@@ -115,7 +124,21 @@ func (h *Handler) completionToolingCheck(r *http.Request, k completionKind, id s
 			return nil, uiError("Bitte für jedes Werkzeug ein Ergebnis wählen.")
 		}
 	}
-	return toolingResultForm(t.order, f)
+	list, err := toolingResultForm(t.order, f)
+	if err != nil {
+		return nil, err
+	}
+	// Die Buchung folgt erst nach dem Abschluss: Ein fehlender Lagerort muss jetzt auffallen.
+	for i, x := range list {
+		if j := slices.IndexFunc(t.Items, func(y completionToolItem) bool { return y.ID == x.ItemID }); x.Result != tooling.ResSharpened || !t.Items[j].NoHome {
+			continue
+		}
+		if !slices.ContainsFunc(t.Storage, func(o map[string]string) bool { return o["id"] == in.ToolingStorage }) {
+			return nil, uiError("Bitte einen Lagerort wählen.")
+		}
+		list[i].StorageID = in.ToolingStorage
+	}
+	return list, nil
 }
 
 // completionToolingBook bucht nach dem Abschluss; der Text ist der Hinweis, wenn es nicht ging.

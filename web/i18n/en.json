@@ -9240,5 +9240,6 @@
  "Bitte die Kosten entweder je Werkzeug oder als Gesamtbetrag eintragen.": "Please enter the costs either per tool or as a total.",
  "Bitte für mindestens ein Werkzeug ein Ergebnis wählen.": "Please choose a result for at least one tool.",
  "Mindestens ein Werkzeug gehört zu einer Abteilung, in der du nicht schärfen darfst.": "At least one tool belongs to a department in which you may not sharpen.",
- "Der Schärfauftrag von selbst braucht eine Zahl zwischen 1 und 500.": "The automatic sharpening order needs a number between 1 and 500."
+ "Der Schärfauftrag von selbst braucht eine Zahl zwischen 1 und 500.": "The automatic sharpening order needs a number between 1 and 500.",
+ "Lagerort für Werkzeuge ohne Stammplatz": "Storage location for tools without a home location"
 }

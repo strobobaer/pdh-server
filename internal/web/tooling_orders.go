@@ -629,6 +629,10 @@ func (h *Handler) toolingTaskOrder(r *http.Request, task string) *toolingOrderRo
 
 // ToolingOrderPage: GET /werkzeuge/auftraege/{id}.
 func (h *Handler) ToolingOrderPage(w http.ResponseWriter, r *http.Request) {
+	if !h.hasPerm(r, permToolingView) {
+		http.Error(w, tr(h.requestLang(r), "Keine Berechtigung."), http.StatusForbidden)
+		return
+	}
 	h.toolingOrderRender(w, r, nil, "", http.StatusOK)
 }
 
@@ -698,7 +702,7 @@ func (h *Handler) toolingOrderBand(d *toolingOrderData) []ribbonGroup {
 	l := func(s string) string { return tr(d.Lang, s) }
 	var items []ribbonItem
 	if d.O.TaskLink {
-		items = append(items, ribbonItem{Key: "tl-task", Label: l("Aufgabe öffnen"), Icon: "ti-checkbox", Href: "/tasks/" + d.O.TaskID, Primary: true})
+		items = append(items, ribbonItem{Key: "tl-task", Label: l("Aufgabe öffnen"), Icon: recordIcon("task"), Href: "/tasks/" + d.O.TaskID, Primary: true})
 	}
 	if d.O.External {
 		it := ribbonItem{Key: "tl-note", Label: l("Lieferschein"), Icon: "ti-file-text", Href: d.O.URL() + "/lieferschein"}

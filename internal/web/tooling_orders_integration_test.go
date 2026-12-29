@@ -69,12 +69,21 @@ func (e *tlEnv) orderOK(uid, action, once string, more url.Values, ids ...string
 func (e *tlEnv) result(uid, order, once string, f url.Values, ids ...string) *httptest.ResponseRecorder {
 	f = cloneValues(f)
 	f.Set("once", once+e.sfx)
+	if !f.Has("storage_node_id") {
+		f.Set("storage_node_id", e.ownShelf())
+	}
 	for _, id := range ids {
 		if !f.Has("letzter_" + id) {
 			f.Set("letzter_"+id, e.last(id))
 		}
 	}
 	return e.do("POST", toolingOrdersURL+"/"+order+"/ergebnis", uid, f)
+}
+
+// ownShelf: ein Lagerort der Abteilung A; die Prüfwerkzeuge haben keinen Stammplatz.
+func (e *tlEnv) ownShelf() string {
+	e.shelfOnce.Do(func() { e.shelfID = e.shelf("TO ", e.dA) })
+	return e.shelfID
 }
 
 func cloneValues(f url.Values) url.Values {
@@ -115,7 +124,7 @@ func TestToolingOrderInternal(t *testing.T) {
 	}
 	order := e.str(`SELECT DISTINCT order_id::text FROM tooling_order_items WHERE item_id = $1::uuid`, t1)
 	task := e.str(`SELECT task_id::text FROM tooling_orders WHERE id = $1::uuid`, order)
-	if got := e.str(`SELECT t.title || '|' || t.description || '|' || t.due_date::date || '|' || t.responsible_to::text FROM tasks t WHERE t.id = $1::uuid`, task); strings.Contains(got, "Band eins") ||
+	if got := e.str(`SELECT t.title || '|' || t.description || '|' || t.due_date::date || '|' || t.assigned_to::text FROM tasks t WHERE t.id = $1::uuid`, task); strings.Contains(got, "Band eins") ||
 		!strings.Contains(got, "3 × Sägeband") || !strings.HasSuffix(got, "|2027-03-01|"+uid) {
 		t.Errorf("Aufgabe: %s", got)
 	}
@@ -183,7 +192,7 @@ func TestToolingOrderSight(t *testing.T) {
 	body := e.get(onlyA, page)
 	wantBody(t, "Auftrag", body, []string{"Eigenes ", "weitere Werkzeuge gehören zu einer anderen Abteilung"}, []string{"Fremdes ", tB})
 	wantBody(t, "Liste", e.get(onlyA, "/werkzeuge/schaerfen?tab=extern"), []string{page}, []string{"Fremdes "})
-	wantBody(t, "nur Ansehen", e.get(view, page), []string{"Eigenes "}, []string{"Fremdes ", "Ergebnis buchen", "Rückkehr buchen", `name="erg_`})
+	wantBody(t, "nur Ansehen", e.get(view, page), []string{"Eigenes "}, []string{"Fremdes ", "Werkzeuge ohne Auswahl bleiben offen", `name="erg_`})
 	wantCode(t, "Auftrag ohne Recht", e.do("GET", page, none, nil), 403)
 	wantCode(t, "unbekannt", e.do("GET", toolingOrdersURL+"/00000000-0000-0000-0000-000000000001", all, nil), 404)
 	own := e.orderOK(all, "versand", "s2", url.Values{"service_id": {svc}}, e.tool("Drittes ", e.dA, ""))
@@ -319,9 +328,10 @@ func TestToolingOrderTaskDeleted(t *testing.T) {
 		wantCode(t, "Ergebnis", e.result(uid, o, fmt.Sprint("de", i), url.Values{"erg_" + t1: {"sharpened"}}, t1), 303)
 		tx, err := e.pool.Begin(e.ctx)
 		e.must(err)
+		t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
 		if archive {
 			part := e.id(`INSERT INTO spare_parts (name, part_number, created_by) VALUES ('TL ' || $1, 'TL-' || $1, $2::uuid) RETURNING id::text`, e.sfx, uid)
-			_, err = tx.Exec(e.ctx, `INSERT INTO stock_movements (part_id, movement_type, quantity, task_id, created_by) VALUES ($1::uuid, 'out', 1, $2::uuid, $3::uuid)`, part, task, uid)
+			_, err = tx.Exec(e.ctx, `INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, storage_node_id, task_id, created_by) VALUES ($1::uuid, 'out', 1, 1, 0, $4::uuid, $2::uuid, $3::uuid)`, part, task, uid, e.ownShelf())
 			e.must(err)
 		}
 		archived, _, err := repo.DeleteIn(e.ctx, tx, task)
@@ -372,7 +382,7 @@ func TestToolingOrderAutomatic(t *testing.T) {
 	if n := orders(); n != "1/2" || e.status(b1) != "waiting" {
 		t.Fatalf("Aufträge %s, B %s", n, e.status(b1))
 	}
-	if got := e.str(`SELECT o.auto::text || ' ' || COALESCE(t.responsible_to::text, '-') FROM tooling_orders o JOIN tasks t ON t.id = o.task_id JOIN tooling_order_items x ON x.order_id = o.id WHERE x.item_id = $1::uuid`, a1); got != "true "+resp {
+	if got := e.str(`SELECT o.auto::text || ' ' || COALESCE(t.assigned_to::text, '-') FROM tooling_orders o JOIN tasks t ON t.id = o.task_id JOIN tooling_order_items x ON x.order_id = o.id WHERE x.item_id = $1::uuid`, a1); got != "true "+resp {
 		t.Errorf("Auftrag: %s", got)
 	}
 	// gelöschte Aufgabe: nicht sofort wieder derselbe Auftrag
@@ -391,7 +401,7 @@ func TestToolingOrderAutomatic(t *testing.T) {
 	c := e.tool("A drei ", e.dA, "")
 	e.wait(c)
 	run()
-	if got := e.str(`SELECT COALESCE(t.responsible_to::text, '-') FROM tooling_orders o JOIN tasks t ON t.id = o.task_id JOIN tooling_order_items x ON x.order_id = o.id WHERE x.item_id = $1::uuid`, c); got != "-" {
+	if got := e.str(`SELECT COALESCE(t.assigned_to::text, '-') FROM tooling_orders o JOIN tasks t ON t.id = o.task_id JOIN tooling_order_items x ON x.order_id = o.id WHERE x.item_id = $1::uuid`, c); got != "-" {
 		t.Errorf("Aufgabe bei Person ohne Sicht: %s", got)
 	}
 }
@@ -452,6 +462,7 @@ func TestToolingOrderOverdue(t *testing.T) {
 func TestToolingOrderCompletion(t *testing.T) {
 	e := newTLEnv(t)
 	uid := e.sharpener("tocomp", "tasks.view", "tasks.edit")
+	e.h.tasks = tasks.NewService(tasks.NewRepository(e.pool))
 	call := func(method, task string, body any) (int, map[string]any) {
 		t.Helper()
 		b, _ := json.Marshal(body)
@@ -483,11 +494,14 @@ func TestToolingOrderCompletion(t *testing.T) {
 	if x, _ := tl["tooling"].(map[string]any); code != 200 || x == nil || len(x["items"].([]any)) != 2 {
 		t.Fatalf("Info %d: %v", code, info)
 	}
-	item := func(id, res string) map[string]any { return map[string]any{"id": id, "last": e.last(id), "result": res} }
+	item := func(id, res string) map[string]any {
+		return map[string]any{"id": id, "last": e.last(id), "result": res}
+	}
+	node := ""
 	base := func(tools any) map[string]any {
 		m := map[string]any{"finish": true, "no_parts": true, "comment": "fertig", "start": time.Now().Add(-time.Hour).Format("2006-01-02T15:04"), "minutes": 30}
 		if tools != nil {
-			m["tooling"] = tools
+			m["tooling"], m["tooling_storage"] = tools, node
 		}
 		return m
 	}
@@ -499,6 +513,13 @@ func TestToolingOrderCompletion(t *testing.T) {
 	if code, m := call("POST", task, base([]any{item(t1, "sharpened"), bad})); code == 200 || done(task) == "resolved" {
 		t.Fatalf("alter Stand angenommen: %d %v", code, m)
 	}
+	// ohne Stammplatz: der fehlende Lagerort fällt vor dem Abschluss auf
+	for _, node = range []string{"", "00000000-0000-0000-0000-000000000001"} {
+		if code, m := call("POST", task, base([]any{item(t1, "sharpened"), item(t2, "sharpened")})); code == 200 || done(task) == "resolved" {
+			t.Fatalf("ohne Lagerort angenommen: %d %v", code, m)
+		}
+	}
+	node = e.ownShelf()
 	if code, m := call("POST", task, base([]any{item(t1, "sharpened"), item(t2, "sharpened")})); code != 200 || m["warning"] != nil {
 		t.Fatalf("Abschluss: %d %v", code, m)
 	}
@@ -523,7 +544,7 @@ func TestToolingOrderOnePoolConnection(t *testing.T) {
 	e := newTLEnv(t)
 	t1, t2 := e.tool("Band eins ", e.dA, ""), e.tool("Band zwei ", e.dA, "")
 	svc := e.service("Schärferei ")
-	uid := e.sharpener("toone", "forms.print")
+	uid, shelf := e.sharpener("toone", "forms.print"), e.ownShelf()
 	e.exec(`UPDATE tooling_kinds SET auto_order_from = 1, responsible_to = $2::uuid WHERE id = $1::uuid`, e.kind, uid)
 	cfg := e.pool.Config()
 	cfg.MaxConns, cfg.MinConns = 1, 0
@@ -557,9 +578,12 @@ func TestToolingOrderOnePoolConnection(t *testing.T) {
 	try("Seite", send("GET", page, nil), 200)
 	try("Lieferschein", send("GET", page+"/lieferschein", nil), 200)
 	try("Liste", send("GET", "/werkzeuge/schaerfen?tab=extern", nil), 200)
-	try("Rückkehr", send("POST", page+"/ergebnis", url.Values{"erg_" + t1: {"sharpened"}, "letzter_" + t1: {e.last(t1)}, "cost_" + t1: {"3"}, "once": {"z2" + e.sfx}}), 303)
+	try("Rückkehr", send("POST", page+"/ergebnis", url.Values{"erg_" + t1: {"sharpened"}, "letzter_" + t1: {e.last(t1)}, "cost_" + t1: {"3"}, "storage_node_id": {shelf}, "once": {"z2" + e.sfx}}), 303)
 	e.wait(t2)
-	try("Automatik", func(ctx context.Context) int { e.must(e.h.runToolingOrders(ctx, time.Now().AddDate(0, 0, 400))); return 0 }, 0)
+	try("Automatik", func(ctx context.Context) int {
+		e.must(e.h.runToolingOrders(ctx, time.Now().AddDate(0, 0, 400)))
+		return 0
+	}, 0)
 	if e.status(t2) != "sharpening_int" {
 		t.Errorf("Automatik: %s", e.status(t2))
 	}
