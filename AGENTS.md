@@ -646,13 +646,17 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Folgepunkt (bestand schon vorher): Lässt sich das PDH beim Zurücksetzen nicht stoppen oder die Datenbank nicht zurückspielen, wird
     danach trotzdem das alte Programm eingesetzt (`rbStop`/`rbRestore` in `job.go`); Programm und Datenbank passen dann nicht zusammen.
 
-31. **Druckvorschau überall** (Anwender 29.12.2026, **als Nächstes**, sobald die Etikettenvorlagen (`etiketten-text`) fertig sind): Jeder Ausdruck
-    geht zuerst in eine Vorschau, dann „Drucken“ oder „Abbrechen“ – Listen, Berichte, Formulare, Scheine, Etiketten, Kanban, auch am
-    Terminal. In der Vorschau wählbar: Drucker, Anzahl, Vorlage bzw. Hoch-/Querformat, das Bild passt sich an. Ein gemeinsamer Baustein
-    statt einzelner `window.print()`; auch der Direktdruck (`/inventory/labels/print`, `/a/labels/print`, `/procurement/kanban/{id}/print`)
-    sendet erst nach „Drucken“ und nie doppelt.
-    **Auch beim Erstellen einer PDF** (Anwender 29.12.): erst Vorschau, dann „Als PDF speichern“, „Drucken“ oder „Abbrechen“; abgelegt oder
-    verschickt wird erst nach der Bestätigung. Automatische PDFs (Zeitplan, Mailversand) laufen ohne Vorschau weiter.
+31. **Druckvorschau überall** (Entwurf und Plan `2026-12-29-druckvorschau`) mit 0.82.503 gebaut (Migration 580, Recht
+    `printers.pages`; `print_job.go`, `print_preview.go`, `print_seen.go`, `label_send.go`, `pdh-print.js`, pdf.js mitgeliefert); offen Browserprüfung am Testverbund und Probe an echten Druckern samt Handy.
+    Dauerregeln: neue PDF- und Druckwege nur über `h.printRoute` (Weg auch in `printConfirmRe`), Seiten im Rahmen über `pdhPrint.page()`, reine
+    Druckseiten mit `print-sheet-bar`; `print()` steht nur in `pdh-print.js`. An Drucker senden nur über `printOnce` (Kennung je Auftrag);
+    Vermerke und Ablagen nur in `printDone` bzw. nach der Bestätigung (Wächter `TestPrintOnlyViaPreview`, `TestPrintRoutesKnown`). Die Kennung hängt an Person, Weg, Drucker und Auswahl
+    (`printTarget`); jede Ablehnung nennt über `printFail` den Zustand, denn ohne Zustand fragt die Seite nach (`/druck/stand`) statt neu zu senden.
+    Gedruckt wird die gezeigte Datei (`printSeenPages`), Etiketten und Ablagen vergleichen den Stand (`dataStand`); fehlt sie, heißt es „Vorschau neu laden“, nie
+    eine andere Datei. Der Handler läuft vor jeder Ausgabe (Rechte). DYMO (`print_hand.go`): ein Auftrag gehört einem Fenster, vor jedem Etikett holt es die
+    Zusage („weiter“), ein begonnenes Etikett klärt nur die Person, und ihre Antwort gilt nur für die gesehene Nummer des Standes (`hand_stand`).
+    „Verwerfen“ meldet die Kennung als verbraucht an (`PrintDropWeb`). Ablagen aus der Vorschau über `printDepositClaim`, Ergebnis in derselben Transaktion
+    (`printDepositIn`); nach einem Commit-Fehler erst `printDeposited` fragen, dann aufräumen.
 
 32. **IP-Wechsel mit einem Skript** (Anwender 29.12.2026): `scripts/pdh-ip-wechsel.sh` mit 0.82.496 gebaut (Adresse mit Rückfallfrist,
     Firewall samt aller VLANs aus „Netzwerk“ (`net_segments`), nginx, Nextcloud; Test `TestIPWechselScript`), nur für Einzelserver; offen Probe an

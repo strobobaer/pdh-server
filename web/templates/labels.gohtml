@@ -1,22 +1,17 @@
 {{define "labels-page"}}<!DOCTYPE html>
-<html lang="de">
+<html lang="{{lang}}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>PDH – {{.Title}}</title>
+<title>PDH – {{t .Title}}</title>
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/site.webmanifest">
+{{template "print-head" .}}
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:Arial,Helvetica,sans-serif;background:#e5e7eb;color:#111}
-.toolbar{position:sticky;top:0;z-index:5;background:#1a1d27;color:#e8eaf6;padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:13px}
-.toolbar b{font-size:14px;margin-right:6px}
-.toolbar select,.toolbar input{background:#222536;color:#e8eaf6;border:1px solid #2a2d3e;border-radius:6px;padding:5px 8px;font-size:13px}
-.toolbar input[type=number]{width:64px}
-.toolbar button{border:0;border-radius:6px;padding:7px 14px;font-size:13px;cursor:pointer;background:#4f6ef7;color:#fff}
-.toolbar .muted{color:#9ca3af}
-.toolbar label{display:inline-flex;gap:6px;align-items:center}
-.err{margin:16px;padding:12px;background:#fee2e2;color:#991b1b;border-radius:8px}
-.preview{padding:16px;display:flex;flex-direction:column;align-items:center;gap:12px}
+.err{margin:var(--sp-4);padding:var(--sp-3);background:var(--err-soft);color:var(--text);border-radius:var(--r-s)}
+.err.info{background:var(--info-soft)}
+.err.warn{background:var(--warn-soft)}
+.preview{padding:var(--sp-4);display:flex;flex-direction:column;align-items:center;gap:var(--sp-3);overflow-x:auto}
 
 /* Etikett */
 .label{width:{{.Size.W}}mm;height:{{.Size.H}}mm;background:#fff;overflow:hidden;position:relative}
@@ -26,14 +21,15 @@ body{font-family:Arial,Helvetica,sans-serif;background:#e5e7eb;color:#111}
 .lx-qr svg,.lx-svg svg{width:100%;height:100%;display:block}
 .lx-logo{object-fit:contain;object-position:left top}
 /* Lagerort-Auswahl */
-.lsel{position:relative}
-.lsel > summary{list-style:none;cursor:pointer;padding:4px 10px;border:1px solid #888;border-radius:4px;background:#fff}
+.lsel{position:relative;align-self:flex-end}
+.lsel > summary{list-style:none}
 .lsel > summary::-webkit-details-marker{display:none}
-.lsel-box{position:absolute;z-index:20;top:110%;left:0;width:min(440px,92vw);max-height:60vh;overflow:auto;background:#fff;color:#111;border:1px solid #bbb;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.2);padding:8px}
-.lsel-box label{display:flex;align-items:center;gap:6px;padding:3px 0;font-size:13px;cursor:pointer}
-.lsel-box label small{color:#666;margin-left:auto}
-.lsel-box .lvl{font-size:10px;color:#666;border:1px solid #ccc;border-radius:3px;padding:0 4px}
-.lsel-foot{display:flex;gap:8px;align-items:center;position:sticky;bottom:-8px;background:#fff;padding:6px 0 0;border-top:1px solid #eee;margin-top:6px}
+.lsel-box{position:absolute;z-index:20;top:110%;left:0;width:min(440px,92vw);max-height:60vh;overflow:auto;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:var(--r-m);box-shadow:var(--shadow-float);padding:var(--sp-2)}
+.lsel-box input[type=search]{width:100%;min-height:44px;padding:0 var(--sp-2);font:inherit;color:var(--text);background:var(--bg3);border:1px solid var(--border);border-radius:var(--r-s)}
+.lsel-box label{display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-1) 0;font-size:var(--fs-sm);cursor:pointer}
+.lsel-box label small{color:var(--muted);margin-left:auto}
+.lsel-box .lvl{font-size:var(--fs-xs);color:var(--muted);border:1px solid var(--border);border-radius:var(--r-s);padding:0 var(--sp-1)}
+.lsel-foot{display:flex;gap:var(--sp-2);align-items:center;justify-content:space-between;position:sticky;bottom:calc(-1 * var(--sp-2));background:var(--bg2);padding:var(--sp-2) 0;border-top:1px solid var(--border);margin-top:var(--sp-2)}
 
 /* A4-Bogen */
 .sheet{width:210mm;height:297mm;background:#fff;padding:{{.Size.MarginTop}}mm 0 0 {{.Size.MarginLeft}}mm;display:grid;grid-template-columns:repeat({{.Size.Cols}},{{.Size.W}}mm);grid-auto-rows:{{.Size.H}}mm;justify-content:center;align-content:start}
@@ -43,7 +39,7 @@ body{font-family:Arial,Helvetica,sans-serif;background:#e5e7eb;color:#111}
 
 @media print{
   body{background:#fff}
-  .toolbar,.err{display:none}
+  .err{display:none}
   .preview{padding:0;display:block}
   .sheet .label{outline:none}
   .sheet .empty{background:none}
@@ -53,43 +49,41 @@ body{font-family:Arial,Helvetica,sans-serif;background:#e5e7eb;color:#111}
 }
 </style>
 </head>
-<body>
-<form class="toolbar" method="get" action="{{.Action}}">
-  <b>Etiketten</b>
+<body class="pp-page">
+{{/* Diese Seite ist die Druckvorschau: Jede Wahl lädt sie neu, gedruckt wird erst mit „Drucken“ (pdh-print.js, label_send.go) */}}
+<form class="pp-bar" data-pp="label" method="get" action="{{.Action}}" data-post="{{.PrintURL}}" data-file="Etiketten.pdf" data-stand="{{.Stand}}" data-back="{{.Back}}"{{if .Mirror}} data-mirror="1"{{end}}>
+  <h1 class="pp-title">{{t .Title}}<small>{{t "Druckvorschau"}} · {{len .Labels}} {{t "Etikett(en)"}}{{if gt .Copies 1}} × {{.Copies}}{{end}}</small></h1>
   {{range .Params}}<input type="hidden" name="{{.Key}}" value="{{.Value}}">{{end}}
   {{if not .Assets}}
-  <details class="lsel" {{if .NeedSelect}}open{{end}}>
-    <summary>📦 Lagerort wählen{{$n := 0}}{{range .Tree}}{{if .Selected}}{{$n = 1}}{{end}}{{end}}{{if $n}} ✓{{end}}</summary>
+  <details class="lsel pp-pop" {{if .NeedSelect}}open{{end}}>
+    <summary class="pp-btn">{{t "Lagerort wählen"}}{{$n := 0}}{{range .Tree}}{{if .Selected}}{{$n = 1}}{{end}}{{end}}{{if $n}} ✓{{end}}</summary>
     <div class="lsel-box">
-      <input type="search" placeholder="Lager, Regal, Fach, Platz suchen …" oninput="lselFilter(this.value)" style="width:100%;margin-bottom:6px">
+      <input type="search" placeholder="{{t "Lager, Regal, Fach, Platz suchen …"}}" aria-label="{{t "Lager, Regal, Fach, Platz suchen …"}}" oninput="lselFilter(this.value)">
       {{range .Tree}}<label style="{{.Indent}}" data-path="{{.Path}}"><input type="checkbox" name="node" value="{{.ID}}" {{if .Selected}}checked{{end}}> <span class="lvl">{{.Type}}</span> {{.Name}} <small>{{.Parts}}</small></label>
-      {{else}}<div class="muted">Keine Lagerorte angelegt</div>{{end}}
+      {{else}}<p class="pp-note">{{t "Keine Lagerorte angelegt"}}</p>{{end}}
       <div class="lsel-foot">
-        <label style="padding:0"><input type="checkbox" name="stock" value="1" {{if .StockOnly}}checked{{end}}> nur mit Bestand</label>
-        <span style="flex:1"></span>
-        <button type="submit">Übernehmen</button>
+        <label><input type="checkbox" name="stock" value="1" {{if .StockOnly}}checked{{end}}> {{t "nur mit Bestand"}}</label>
+        <button type="submit" class="pp-btn">{{t "Übernehmen"}}</button>
       </div>
-      <div class="muted" style="font-size:11px">Gewählt ist der Platz mit allen Unterplätzen. Die Zahl nennt die Etiketten (Teil × Platz).</div>
+      <p class="pp-note">{{t "Gewählt ist der Platz mit allen Unterplätzen. Die Zahl nennt die Etiketten (Teil × Platz)."}}</p>
     </div>
   </details>
   {{end}}
-  {{range .Choices}}{{$sel := .Selected}}
-  <label>Vorlage{{if gt (len $.Choices) 1}} {{.Label}}{{end}} <select name="{{.Param}}" onchange="this.form.size.value='';this.form.submit()"><option value="">automatisch</option><option value="std" {{if eq $sel "std"}}selected{{end}}>mitgeliefert</option>{{range .Options}}<option value="{{.ID}}" {{if eq .ID $sel}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+  <input type="hidden" name="zurueck_zu" value="{{.Back}}">
+  <label class="pp-f"><span>{{t "Drucker"}}</span><select name="printer" data-pp-auto autocomplete="off"><option value="pc">{{t "Dieses Gerät"}}</option>{{range .Printers}}<option value="{{.ID}}" data-kind="{{.Kind}}"{{if eq .ID $.Printer}} selected{{end}}>{{.Name}}{{with .Location}} · {{.}}{{end}}</option>{{end}}</select></label>
+  {{range .Choices}}{{$sel := .Selected}}<label class="pp-f"><span>{{t "Vorlage"}}{{if gt (len $.Choices) 1}} {{t .Label}}{{end}}</span><select name="{{.Param}}" data-pp-auto data-pp-tpl><option value="">{{t "automatisch"}}</option><option value="std" {{if eq $sel "std"}}selected{{end}}>{{t "mitgeliefert"}}</option>{{range .Options}}<option value="{{.ID}}" {{if eq .ID $sel}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
   {{end}}
-  <label>Format <select name="size" onchange="this.form.submit()">{{if .Choices}}<option value="" {{if not .SizeSel}}selected{{end}}>wie Vorlage{{if not .SizeSel}} ({{.Size.Label}}){{end}}</option>{{end}}{{range .Sizes}}<option value="{{.Key}}" {{if eq .Key $.SizeSel}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-  <label>Kopien <input type="number" name="copies" min="1" max="50" value="{{.Copies}}" onchange="this.form.submit()"></label>
-  {{if .Size.Sheet}}<label title="Bereits verbrauchte Felder auf einem angebrochenen Bogen überspringen">Start bei Feld <input type="number" name="start" min="0" max="40" value="{{.Start}}" onchange="this.form.submit()"></label>{{end}}
-  {{if not .AllDesigned}}<label>{{if .Assets}}Pfad{{else}}Kategorie{{end}} <select name="cat_line" onchange="this.form.submit()"><option value="1">anzeigen</option><option value="0" {{if not .ShowCat}}selected{{end}}>ausblenden</option></select></label>{{end}}
-  <span class="muted">{{len .Labels}} Etikett(en){{if gt .Copies 1}} × {{.Copies}}{{end}}{{if .Layout}} · eigenes Layout{{end}}</span>
-  {{if .CanDesign}}<a href="{{.DesignURL}}" target="_blank" rel="noopener" style="font-size:13px">✎ Designer</a>{{end}}
-  <span style="flex:1"></span>
-  <button type="button" onclick="window.print()">🖨 Drucken</button>
-  {{if .Printers}}
-  <span class="muted">oder direkt:</span>
-  <select id="lp-printer" title="Eingerichtete Drucker (Verwaltung → Drucker)">{{range .Printers}}<option value="{{.ID}}" data-kind="{{.Kind}}" {{if and .IsDefault (ne .Kind "network")}}selected{{end}}>{{.Name}}{{if .Location}} · {{.Location}}{{end}}</option>{{end}}</select>
-  <button type="button" id="lp-go" onclick="lpPrint()" style="background:#10b981">⇢ Direkt drucken</button>
-  <span id="lp-msg" class="muted" style="width:100%;text-align:right"></span>
-  {{end}}
+  {{if .FixedSize}}<label class="pp-f"><span>{{t "Format"}}</span><select disabled><option>{{t "wie im Drucker"}} ({{.FixedSize}})</option></select></label><input type="hidden" name="size" value="{{.SizeSel}}">
+  {{else}}<label class="pp-f"><span>{{t "Format"}}</span><select name="size" data-pp-auto>{{if .Choices}}<option value="" {{if not .SizeSel}}selected{{end}}>{{t "wie Vorlage"}}{{if not .SizeSel}} ({{.Size.Label}}){{end}}</option>{{end}}{{range .Sizes}}<option value="{{.Key}}" {{if eq .Key $.SizeSel}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>{{end}}
+  <label class="pp-f"><span>{{t "Anzahl"}}</span><input type="number" name="copies" min="1" max="50" value="{{.Copies}}" data-pp-auto></label>
+  {{if .Size.Sheet}}<label class="pp-f" title="{{t "Bereits verbrauchte Felder auf einem angebrochenen Bogen überspringen"}}"><span>{{t "Freie Felder am Anfang"}}</span><input type="number" name="start" min="0" max="40" value="{{.Start}}" data-pp-auto></label>{{end}}
+  {{if not .AllDesigned}}<label class="pp-f"><span>{{if .Assets}}{{t "Pfad"}}{{else}}{{t "Kategorie"}}{{end}}</span><select name="cat_line" data-pp-auto><option value="1">{{t "anzeigen"}}</option><option value="0" {{if not .ShowCat}}selected{{end}}>{{t "ausblenden"}}</option></select></label>{{end}}
+  <div class="pp-acts"><button type="button" class="pp-btn pp-main" data-pp-print{{if not .Labels}} disabled{{end}}>{{t "Drucken"}}</button>
+    {{if not .Mirror}}<button type="button" class="pp-btn" data-pp-save{{if not .Labels}} disabled{{end}}>{{t "Als PDF speichern"}}</button>{{end}}
+    <button type="button" class="pp-btn" data-pp-cancel>{{t "Abbrechen"}}</button>
+    {{if .CanDesign}}<a class="pp-btn" href="{{.DesignURL}}" target="_blank" rel="noopener">{{t "Designer"}}</a>{{end}}</div>
+  {{if .LogoOnly}}<p class="pp-note">{{t "Das Logo erscheint nur beim Drucken über dieses Gerät, nicht in der PDF-Datei."}}</p>{{end}}
+  <p class="pp-msg" role="status" aria-live="polite"></p>
 </form>
 
 {{if .Error}}<div class="err">{{.Error}}</div>{{end}}
@@ -104,35 +98,10 @@ body{font-family:Arial,Helvetica,sans-serif;background:#e5e7eb;color:#111}
   {{end}}
   {{if $.Size.Sheet}}</div>{{end}}
 {{else}}
-  {{if .NeedSelect}}<div class="err" style="background:#e0f2fe;color:#075985">Oben unter „📦 Lagerort wählen“ ein Lager, Regal, Fach oder einen Platz auswählen – oder Etiketten aus einem Ersatzteil bzw. der Ersatzteilliste aufrufen.</div>{{else if not .Error}}<div class="err" style="background:#fef3c7;color:#92400e">Keine Etiketten für diese Auswahl.</div>{{end}}
+  {{if .NeedSelect}}<div class="err info">{{t "Oben unter „Lagerort wählen“ ein Lager, Regal, Fach oder einen Platz auswählen – oder Etiketten aus einem Ersatzteil bzw. der Ersatzteilliste aufrufen."}}</div>{{else if not .Error}}<div class="err warn">{{t "Keine Etiketten für diese Auswahl."}}</div>{{end}}
 {{end}}
 </div>
-{{if .Printers}}
-{{template "dymo-connect-js"}}
-<script>
-async function lpPrint(){
-  const form = document.querySelector('form.toolbar'), sel = document.getElementById('lp-printer');
-  const msg = document.getElementById('lp-msg'), btn = document.getElementById('lp-go');
-  const body = new URLSearchParams(new FormData(form));
-  body.set('printer', sel.value);
-  btn.disabled = true; msg.style.color = ''; msg.textContent = 'Wird gesendet …';
-  try{
-    const res = await fetch({{.PrintURL}}, {method: 'POST', credentials: 'same-origin', body: body});
-    const j = await res.json().catch(() => ({}));
-    if(!res.ok || !j.success) throw new Error(j.error || ('HTTP ' + res.status));
-    if(j.dymo){
-      let n = 0;
-      for(const xml of j.labels){ await pdhDymo.print(j.service_port, j.printer_name, xml); n++; msg.textContent = n + ' von ' + j.labels.length + ' an DYMO gesendet …'; }
-      msg.textContent = n + ' Etikett(en) an „' + j.printer_name + '“ gesendet';
-    } else {
-      msg.textContent = j.message;
-    }
-    msg.style.color = '#34d399';
-  }catch(e){ msg.textContent = e.message; msg.style.color = '#f87171'; }
-  btn.disabled = false;
-}
-</script>
-{{end}}
+{{if .Printers}}{{template "dymo-connect-js"}}{{end}}
 <script>function lselFilter(q){  q = q.trim().toLowerCase();  document.querySelectorAll('.lsel-box label[data-path]').forEach(function(l){ l.style.display = !q || l.dataset.path.toLowerCase().indexOf(q) >= 0 ? '' : 'none'; });}</script>
 </body>
 </html>

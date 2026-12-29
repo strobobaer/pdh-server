@@ -360,7 +360,7 @@ func (h *Handler) supportRoutes(r chi.Router) {
 	r.Get("/admin/support", h.SupportPage)
 	r.Post("/admin/support/anfrage", h.SupportRequestWeb)
 	r.Get("/admin/support/druck/{doc}", h.SupportPrintPage)
-	r.Get("/admin/support/pdf/{doc}", h.SupportPDF)
+	h.printRoute(r, "/admin/support/pdf/{doc}", h.SupportPDF)
 }
 
 func (h *Handler) supportAllowed(w http.ResponseWriter, r *http.Request) bool {
@@ -525,20 +525,11 @@ func (h *Handler) SupportRequestWeb(w http.ResponseWriter, r *http.Request) {
 
 // ── Druck und PDF ───────────────────────────────────────────
 
-var supportPrintTmpl = template.Must(template.New("support-print").Parse(`<!doctype html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{.Title}} – PDH</title>
-<style>
-body{font-family:system-ui,sans-serif;font-size:11pt;line-height:1.45;max-width:180mm;margin:0 auto;padding:16px}
-h3{font-size:15pt}h4{font-size:12pt;margin:14px 0 6px;break-after:avoid}
-table{border-collapse:collapse;width:100%}th,td{border:1px solid;padding:3px 6px;text-align:left;vertical-align:top}
-.bar{display:flex;gap:8px;flex-wrap:wrap}.bar button{min-height:44px;padding:0 16px}
-@media print{.bar{display:none}body{padding:0;max-width:none}}
-@page{size:A4;margin:18mm}
-</style></head><body>
-<div class="bar"><button type="button" onclick="window.print()">Drucken</button><button type="button" onclick="window.close()">Schließen</button></div>
-{{.HTML}}
-</body></html>`))
+type supportPrintData struct {
+	printView
+	Title string
+	HTML  template.HTML
+}
 
 // SupportPrintPage: GET /admin/support/druck/{doc} – Druckansicht ohne Rahmen.
 func (h *Handler) SupportPrintPage(w http.ResponseWriter, r *http.Request) {
@@ -550,10 +541,8 @@ func (h *Handler) SupportPrintPage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := supportPrintTmpl.Execute(w, map[string]any{"Title": d.Title, "HTML": supportDocHTML(d.blocks(h.company(r.Context())))}); err != nil {
-		componentLog("support").Error().Err(err).Msg("druckansicht")
-	}
+	h.renderPlain(w, "support_print", "support-print", supportPrintData{printView: h.printViewFor(r), Title: d.Title,
+		HTML: supportDocHTML(d.blocks(h.company(r.Context())))})
 }
 
 var supportPDFNames = map[string]string{"vertrag": "Supportvertrag-PDH.pdf", "haftung": "Haftungsausschluss-PDH.pdf"}

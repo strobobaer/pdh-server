@@ -456,36 +456,6 @@ func (h *Handler) EnsureLabelDocuments(ctx context.Context) error {
 	return tx.Commit(ctx)
 }
 
-// recordLabelPrintView: die Druckansicht im Browser (Seite zum Drucken, auch A4-Bögen und Kanban) vermerkt
-// die Verwendung einmal je Person, Vorlage und Revision innerhalb von 10 Minuten (Neuladen zählt nicht neu).
-// Ob danach wirklich gedruckt wird, sieht der Server nicht – darum gilt schon das Öffnen als Verwendung.
-func (h *Handler) recordLabelPrintView(ctx context.Context, job labelJob, items []labelItem, copies int, userID string) {
-	if h.labelsLegacy(ctx) {
-		return
-	}
-	counts := map[string]int{}
-	for _, it := range items {
-		counts[it.labelKind()] += copies
-	}
-	for kind, t := range job.Used {
-		h.recordLabelPrintOne(ctx, t, counts[kind], userID)
-	}
-}
-
-// recordLabelPrintOne: ein Vermerk „print“ (siehe recordLabelPrintView).
-func (h *Handler) recordLabelPrintOne(ctx context.Context, t *labelTemplate, count int, userID string) {
-	if t == nil || t.Rev == 0 || count <= 0 || h.labelsLegacy(ctx) {
-		return
-	}
-	var recent bool
-	if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM document_uses WHERE document_id = $1::uuid AND revision = $2
-		AND output = 'print' AND by_user IS NOT DISTINCT FROM NULLIF($3, '')::uuid AND at > now() - interval '10 minutes')`,
-		t.ID, t.Rev, userID).Scan(&recent); err == nil && recent {
-		return
-	}
-	h.recordLabelUse(ctx, t, "print", count, userID)
-}
-
 // labelsPending: true, solange die Übernahme nicht lief und die alte Tabelle noch Vorlagen hält
 // (nur im Dokumentenbetrieb; ein Lesefehler gilt als „nicht wartend“).
 func (h *Handler) labelsPending(ctx context.Context) bool {

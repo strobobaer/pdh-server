@@ -3,7 +3,7 @@
   bringt auf dem PC einen Webdienst mit (https://127.0.0.1:41951, bei belegtem
   Port die naechsten bis 41960). Er druckt Etiketten im DYMO-XML-Format, das
   der PDH-Server erzeugt (printer_dymo.go).
-  window.pdhDymo.status(port) / .printers(port) / .print(port, druckername, xml)
+  window.pdhDymo.status(port) / .printers(port) / .print(port, druckername, xml, bis)
 */}}
 {{define "dymo-connect-js"}}
 <script>
@@ -27,7 +27,9 @@ window.pdhDymo = (function(){
         }catch(e){}
       }
     }
-    throw new Error('DYMO Connect ist auf diesem PC nicht erreichbar. Ist DYMO Connect installiert und gestartet? Beim ersten Mal ggf. https://127.0.0.1:41951/DYMO/DLS/Printing/StatusConnected im Browser öffnen und dem Zertifikat vertrauen.');
+    const gone = new Error('DYMO Connect ist auf diesem PC nicht erreichbar. Ist DYMO Connect installiert und gestartet? Beim ersten Mal ggf. https://127.0.0.1:41951/DYMO/DLS/Printing/StatusConnected im Browser öffnen und dem Zertifikat vertrauen.');
+    gone.unsent = true; // es ging sicher kein Etikett hinaus
+    throw gone;
   }
   async function status(port){ const b = await base(port); return b; }
   async function printers(port){
@@ -40,11 +42,18 @@ window.pdhDymo = (function(){
       connected: ((n.getElementsByTagName('IsConnected')[0] || {}).textContent || '').toLowerCase() === 'true'
     }));
   }
-  async function print(port, printerName, labelXml){
+  // until (Zeitpunkt in ms): So lange gilt die Zusage des Servers. Danach wird nichts mehr abgeschickt, der Fehler trägt late.
+  async function print(port, printerName, labelXml, until){
     const b = await base(port);
     const body = new URLSearchParams({printerName: printerName, printParamsXml: '', labelXml: labelXml, labelSetXml: ''});
-    const r = await fetch(b + 'PrintLabel', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: body});
-    const txt = (await r.text()).trim();
+    if(until && Date.now() > until) throw Object.assign(new Error('Zusage abgelaufen'), {unsent: true, late: true});
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 30000); // kürzer als die Reservierung (printHandAge)
+    let r, txt;
+    try{
+      r = await fetch(b + 'PrintLabel', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: body, signal: ctl.signal});
+      txt = (await r.text()).trim();
+    }catch(e){ found = null; throw e; } // beim nächsten Mal neu suchen
+    finally{ clearTimeout(t); }
     if(!r.ok || txt.toLowerCase().indexOf('true') < 0) throw new Error('DYMO Connect: ' + (txt || ('HTTP ' + r.status)));
     return true;
   }

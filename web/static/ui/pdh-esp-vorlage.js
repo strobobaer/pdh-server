@@ -35,8 +35,6 @@
   if (only.length) { root.addEventListener('change', syncOnly); syncOnly(); }
   const print = root.querySelector('[data-espt-print]');
   if (print) {
-    const html = document.documentElement;
-    addEventListener('afterprint', () => html.classList.remove('espt-print'));
-    print.addEventListener('click', () => { html.classList.add('espt-print'); window.print(); });
+    print.addEventListener('click', () => window.pdhPrint.page('espt-print'));
   }
 })();

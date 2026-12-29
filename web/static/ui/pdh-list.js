@@ -88,7 +88,7 @@
     if (t) {
       e.preventDefault();
       e.stopPropagation();
-      if (t.getAttribute('data-list-action') === 'cols') cols(t); else window.print();
+      if (t.getAttribute('data-list-action') === 'cols') cols(t); else window.pdhPrint.page();
       return;
     }
     var p = document.getElementById('lb-cols-pop');
@@ -96,5 +96,5 @@
   });
   function init() { document.querySelectorAll('table[data-list-cols]').forEach(apply); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
-  window.pdhList = { cols: cols, print: function () { window.print(); } };
+  window.pdhList = { cols: cols, print: function () { window.pdhPrint.page(); } };
 })();

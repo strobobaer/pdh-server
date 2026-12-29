@@ -509,12 +509,8 @@ func (h *Handler) AssetLabelsPage(w http.ResponseWriter, r *http.Request) {
 	h.renderLabelsPage(w, r, data, items)
 }
 
-// AssetLabelsPrintWeb: POST /a/labels/print – direkt auf einen eingerichteten Drucker.
+// AssetLabelsPrintWeb: POST /a/labels/print – bestätigter Druck (label_send.go).
 func (h *Handler) AssetLabelsPrintWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.hasPerm(r, "printers.use") {
-		writeGlobalBoardError(w, http.StatusForbidden, "keine Berechtigung")
-		return
-	}
 	_ = r.ParseForm()
 	items, err := h.assetLabelItems(r, r.Form)
 	if err != nil {
@@ -522,7 +518,13 @@ func (h *Handler) AssetLabelsPrintWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(items) == 0 {
-		writeGlobalBoardError(w, http.StatusBadRequest, "Keine Etiketten für diese Auswahl")
+		kind := "asset"
+		if len(r.Form["infra"]) == 0 && r.Form.Get("infra_all") != "1" { // nur IT-Geräte gewählt
+			kind = "it"
+		}
+		if !h.labelHandGone(w, r, kind, false) {
+			writeGlobalBoardError(w, http.StatusBadRequest, "Keine Etiketten für diese Auswahl")
+		}
 		return
 	}
 	h.printLabelItems(w, r, items)

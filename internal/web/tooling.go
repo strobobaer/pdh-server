@@ -854,7 +854,7 @@ func (h *Handler) toolingRoutes(r chi.Router) {
 	r.Get("/werkzeuge/schaerfen", h.ToolingSharpenPage)
 	r.Post("/werkzeuge/schaerfen", h.ToolingSharpenWeb)
 	r.Get("/werkzeuge/auftraege/{id}", h.ToolingOrderPage)
-	r.Get("/werkzeuge/auftraege/{id}/lieferschein", h.ToolingDeliveryNote)
+	h.printRoute(r, "/werkzeuge/auftraege/{id}/lieferschein", h.ToolingDeliveryNote)
 	r.Post("/werkzeuge/auftraege/{id}/ergebnis", h.ToolingResultWeb)
 	r.Post("/werkzeuge/auftraege/{id}/edit", h.ToolingOrderEditWeb)
 	r.Get("/werkzeuge/einstellungen", h.ToolingSettingsPage)

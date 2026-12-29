@@ -360,6 +360,9 @@ func (h *Handler) PlannerShiftPDF(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(lang, "Das PDF konnte nicht erstellt werden. Bitte später erneut versuchen."), http.StatusInternalServerError)
 		return
 	}
+	format := r.URL.Query().Get("format")
+	printChoose(r, printChoice{Param: "format", Label: "Format", Value: format, Options: []KindOption{
+		{"", "Wie im Dokument"}, {"a4p", "A4 hoch"}, {"a4", "A4 quer"}, {"a3", "A3 quer (viele Personen)"}}})
 	name := shiftFileName(doc, q) + ".pdf"
 	w.Header().Set("Content-Type", "application/pdf")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
@@ -507,7 +510,7 @@ func (h *Handler) loadShiftPDF(r *http.Request, q shiftPDFQuery) (*shiftPDFDoc, 
 			saved[key] = kept
 		}
 		if b, err := json.Marshal(saved); err == nil {
-			h.setUserPref(ctx, u.ID, shiftPDFRespPref, string(b))
+			printDone(r, func() { h.setUserPref(ctx, u.ID, shiftPDFRespPref, string(b)) })
 		}
 	}
 

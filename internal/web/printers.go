@@ -577,11 +577,10 @@ func (h *Handler) usablePrinters(ctx context.Context) []labelPrintOption {
 	return out
 }
 
-// PartLabelsPrintWeb: POST /inventory/labels/print – Auswahl wie die
-// Druckansicht plus printer=ID. Zebra: ZPL je Etikett; Netzwerk: PDF;
-// Dymo: XML zurueck an den Browser (der schickt es an DYMO Connect).
+// PartLabelsPrintWeb: POST /inventory/labels/print – bestätigter Druck aus der Druckansicht: deren Auswahl plus Kennung
+// (job) und printer = ID, „pc“ oder „datei“ (label_send.go).
 func (h *Handler) PartLabelsPrintWeb(w http.ResponseWriter, r *http.Request) {
-	if (!h.hasPerm(r, "inventory.view") && !h.hasPerm(r, "inventory.edit")) || !h.hasPerm(r, "printers.use") {
+	if !h.hasPerm(r, "inventory.view") && !h.hasPerm(r, "inventory.edit") {
 		writeGlobalBoardError(w, http.StatusForbidden, "keine Berechtigung")
 		return
 	}
@@ -597,7 +596,9 @@ func (h *Handler) PartLabelsPrintWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(items) == 0 {
-		writeGlobalBoardError(w, http.StatusBadRequest, "Keine Etiketten für diese Auswahl")
+		if !h.labelHandGone(w, r, "part", false) {
+			writeGlobalBoardError(w, http.StatusBadRequest, "Keine Etiketten für diese Auswahl")
+		}
 		return
 	}
 	base := h.publicBaseURL(r)
@@ -605,72 +606,4 @@ func (h *Handler) PartLabelsPrintWeb(w http.ResponseWriter, r *http.Request) {
 		items[i].URL = partLabelURL(base, items[i])
 	}
 	h.printLabelItems(w, r, items)
-}
-
-// printLabelItems schickt fertige Etiketten an den gewaehlten Drucker
-// (Ersatzteile und Anlagen/IT-Assets). Dymo: das Etikett-XML geht an den
-// Browser, der es an DYMO Connect auf dem PC weitergibt.
-func (h *Handler) printLabelItems(w http.ResponseWriter, r *http.Request, items []labelItem) {
-	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
-	defer cancel()
-	p, err := h.loadPrinter(ctx, r.FormValue("printer"))
-	if err != nil || !p.Enabled {
-		writeGlobalBoardError(w, http.StatusBadRequest, "Bitte einen aktiven Drucker wählen")
-		return
-	}
-	copies := clampInt(r.FormValue("copies"), 1, 1, 50)
-	showCat := r.FormValue("cat_line") != "0"
-	// Vorlage und Größe wie in der Druckansicht (label_print.go), für alle Druckwege
-	job := h.labelJobFor(ctx, items, r.Form)
-	size := job.Size
-	if job.Layouts["part"].shows("infra") {
-		h.fillLabelInfra(r, items)
-	}
-	switch p.Kind {
-	case "zebra":
-		z := zebraSettingsFrom(p.Config)
-		var zpl strings.Builder
-		for _, it := range items {
-			if l := job.Layouts.of(it); l != nil {
-				zpl.WriteString(zplLayoutLabel(l, it, size, z, copies))
-			} else {
-				zpl.WriteString(zplPartLabel(it, z, showCat, copies))
-			}
-		}
-		err = rawSend(ctx, p.Config["host"], parsePort(p.Config["port"], "9100"), []byte(zpl.String()))
-	case "network":
-		var pdf []byte
-		if pdf, err = labelsPDF(items, size, copies, clampInt(r.FormValue("start"), 0, 0, 40), showCat, job.Layouts); err == nil {
-			err = sendToNetworkPrinter(ctx, p.Config, "PDH Etiketten", pdf, 1)
-		}
-	case "dymo":
-		t := dymoLabelTypeByKey(p.Config["label_type"])
-		var labels []string
-		for _, it := range items {
-			x := dymoPartLabel(it, t, p.Config["paper_name"], showCat)
-			if l := job.Layouts.of(it); l != nil {
-				x = dymoLayoutLabel(l, it, size, t, p.Config["paper_name"])
-			}
-			for c := 0; c < copies; c++ {
-				labels = append(labels, x)
-			}
-		}
-		_, _ = h.db.Exec(ctx, `UPDATE printers SET last_print_at = NOW() WHERE id::text = $1`, p.ID)
-		h.recordLabelJobUses(ctx, job, items, copies, "dymo", getUser(r).ID)
-		writeJSON(w, http.StatusOK, map[string]any{"success": true, "dymo": true, "printer_name": p.Config["printer_name"],
-			"service_port": parsePort(p.Config["service_port"], "41951"), "labels": labels})
-		return
-	}
-	if err != nil {
-		writeGlobalBoardError(w, http.StatusBadGateway, "Druck auf „"+p.Name+"“ fehlgeschlagen: "+err.Error())
-		return
-	}
-	_, _ = h.db.Exec(ctx, `UPDATE printers SET last_print_at = NOW() WHERE id::text = $1`, p.ID)
-	n := len(items) * copies
-	out := "pdf"
-	if p.Kind == "zebra" {
-		out = "zpl"
-	}
-	h.recordLabelJobUses(ctx, job, items, copies, out, getUser(r).ID)
-	writeJSON(w, http.StatusOK, map[string]any{"success": true, "message": fmt.Sprintf("%d Etikett(en) an „%s“ gesendet", n, p.Name)})
 }

@@ -36,7 +36,7 @@ func companyDoc(t *testing.T, s Store, ctx context.Context, locked []string) *Do
 
 func derive(t *testing.T, s Store, ctx context.Context, base *Document) *Document {
 	t.Helper()
-	d := &Document{Name: "Ableitung " + base.Number, Scope: ScopePersonal, OwnerID: systemUser}
+	d := &Document{Name: fmt.Sprintf("Ableitung %s %d", base.Number, seq.Add(1)), Scope: ScopePersonal, OwnerID: systemUser}
 	if err := tx(t, s, ctx, func(x pgx.Tx) error { return s.Derive(ctx, x, base.ID, d, alice) }); err != nil {
 		t.Fatal(err)
 	}

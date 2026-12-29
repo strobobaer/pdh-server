@@ -1,0 +1,16 @@
+{{define "support-print"}}<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.Title}} – PDH</title>
+{{template "print-head" .}}
+<style>
+.pp-doc{font-size:11pt;line-height:1.45}
+h3{font-size:15pt}h4{font-size:12pt;margin:14px 0 6px;break-after:avoid}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid;padding:3px 6px;text-align:left;vertical-align:top}
+@page{size:A4;margin:18mm}
+</style></head>
+<body class="pp-page">
+{{template "print-sheet-bar" .}}
+<main class="pp-doc">
+{{.HTML}}
+</main>
+</body></html>{{end}}

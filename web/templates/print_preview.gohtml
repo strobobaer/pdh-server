@@ -1,0 +1,51 @@
+{{define "print-preview-page"}}<!DOCTYPE html>
+<html lang="{{lang}}">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="referrer" content="same-origin">
+<title>{{t "Druckvorschau"}}: {{.Title}}</title>
+{{if .Brand.AppLogo}}<link rel="icon" href="{{.Brand.AppLogo}}">{{else}}<link rel="icon" href="/favicon.ico" sizes="any">{{end}}
+{{template "print-head" .}}
+</head>
+{{/* Druckvorschau einer PDF (print_preview.go): erst ansehen, dann drucken, speichern oder abbrechen. */}}
+<body class="pp-page">
+<header class="pp-bar" data-pp="pdf" data-raw="{{.Raw}}" data-post="{{.Action}}" data-file="{{.File}}" data-stand="{{.Stand}}" data-back="{{.Back}}" data-lib="{{vendorURL "pdfjs/pdf.min.js"}}" data-worker="{{vendorURL "pdfjs/pdf.worker.min.js"}}"{{if .Mirror}} data-mirror="1"{{end}}{{if .Single}} data-single="1"{{end}}{{if .ViewOnly}} data-view="1"{{end}}>
+  <h1 class="pp-title">{{.Title}}<small>{{t "Druckvorschau"}} <span data-pp-pages></span></small></h1>
+  {{range .Choices}}{{$v := .Value}}<label class="pp-f"><span>{{t .Label}}</span><select data-pp-param="{{.Param}}">{{range .Options}}<option value="{{.Value}}"{{if eq .Value $v}} selected{{end}}>{{t .Label}}</option>{{end}}</select></label>
+  {{end}}{{if not .ViewOnly}}<label class="pp-f"><span>{{t "Drucker"}}</span><select data-pp-target autocomplete="off"><option value="pc">{{t "Dieses Gerät"}}</option>{{range .Printers}}<option value="{{.ID}}"{{if eq .ID $.Printer}} selected{{end}}>{{.Name}}{{with .Location}} · {{.}}{{end}}</option>{{end}}</select></label>
+  {{if and .Printers (not .Single)}}<label class="pp-f"><span>{{t "Anzahl"}}</span><input type="number" min="1" max="50" value="1" data-pp-copies autocomplete="off"></label>{{end}}{{end}}
+  <div class="pp-acts">{{if not .ViewOnly}}<button type="button" class="pp-btn pp-main" data-pp-print disabled>{{t "Drucken"}}</button>
+    <button type="button" class="pp-btn" data-pp-save disabled>{{t "Als PDF speichern"}}</button>
+    {{with .Deposit}}<form method="post" action="{{.Action}}" data-pp-deposit><input type="hidden" name="job" value="{{$.Job}}"><input type="hidden" name="stand" value="{{.Stand}}"><button type="submit" class="pp-btn" disabled>{{t .Label}}</button></form>{{end}}{{end}}
+    {{with .Extra}}<a class="pp-btn" href="{{.URL}}" download>{{t .Label}}</a>{{end}}
+    <button type="button" class="pp-btn" data-pp-cancel>{{t "Abbrechen"}}</button></div>
+  {{with .Note}}<p class="pp-note">{{t .}}</p>{{end}}
+  <p class="pp-msg" role="status" aria-live="polite"></p>
+  <noscript><p class="pp-note"><a href="{{.Raw}}">{{t "PDF öffnen"}}</a></p></noscript>
+</header>
+<main class="pp-sheets" aria-label="{{t "Druckvorschau"}}"></main>
+</body>
+</html>{{end}}
+
+{{/* Meldung statt der Vorschau: Unterlage zu groß (öffnen, speichern oder einzeln als ZIP) oder gerade viel los (neu versuchen) */}}
+{{define "print-refused-page"}}<!DOCTYPE html>
+<html lang="{{lang}}">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{t "Druckvorschau"}}</title>
+{{template "print-head" .}}
+</head>
+<body class="pp-page">
+<header class="pp-bar">
+  <h1 class="pp-title">{{t "Druckvorschau"}}</h1>
+  <div class="pp-acts">{{with .Extra}}<a class="pp-btn pp-main" href="{{.URL}}" download>{{t .Label}}</a>{{end}}
+    {{if .Retry}}<a class="pp-btn pp-main" href="{{.Action}}">{{t "Neu versuchen"}}</a>
+    {{else}}{{if .Raw}}<a class="pp-btn pp-main" href="{{.Raw}}" target="_blank" rel="noopener">{{t "PDF öffnen"}}</a>{{end}}
+    {{if .Action}}<a class="pp-btn" href="{{.Action}}">{{t "Als PDF speichern"}}</a>{{end}}{{end}}
+    <a class="pp-btn" href="{{.Back}}" target="_top">{{t "Zurück"}}</a></div>
+  <p class="pp-msg" data-state="err" role="alert">{{.Note}}</p>
+</header>
+</body>
+</html>{{end}}

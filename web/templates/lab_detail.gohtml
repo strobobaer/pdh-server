@@ -107,7 +107,7 @@
 
   {{else if eq .Tab "protocol"}}
     <div class="card" style="display:flex;flex-direction:column;gap:var(--sp-2)">
-      {{if .MayProto}}<form method="post" action="/lab/{{.O.ID}}/protocol"><button class="btn btn-primary" type="submit"><i class="ti ti-file-type-pdf" aria-hidden="true"></i> {{t "Protokoll erzeugen"}}</button></form>
+      {{if .MayProto}}<p><a class="btn btn-primary" href="/lab/{{.O.ID}}/protocol"><i class="ti ti-file-type-pdf" aria-hidden="true"></i> {{t "Protokoll erzeugen"}}</a></p>
       {{else if eq .O.Status "done"}}<p class="rec-sub">{{t "Das Protokoll erzeugt, wer freigeben darf."}}</p>
       {{else}}<p class="rec-sub">{{t "Das Protokoll gibt es erst, wenn der Auftrag bewertet ist."}}</p>{{end}}
       {{if .Files}}<ul style="margin:0;padding-left:var(--sp-4)">{{range .Files}}<li><a href="/lab/{{$d.O.ID}}/files/{{.ID}}"><i class="ti ti-file-type-pdf" aria-hidden="true"></i> {{.Name}}</a> <span class="rec-sub">· {{.At}}</span></li>{{end}}</ul>

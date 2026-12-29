@@ -56,6 +56,19 @@ func (x *stWeb) pdf(uid, path string) []byte {
 	return w.Body.Bytes()
 }
 
+// stand: Kennung der gezeigten Datei, wie der Browser sie mitschickt.
+func (x *stWeb) stand(uid, path string) string {
+	x.t.Helper()
+	req, w := x.req("GET", path, uid, nil), httptest.NewRecorder()
+	req.Header.Set("Accept", "text/html")
+	x.rt.ServeHTTP(w, req)
+	m := standRe.FindStringSubmatch(w.Body.String())
+	if m == nil {
+		x.t.Fatalf("GET %s: keine Vorschau", path)
+	}
+	return m[1]
+}
+
 func (x *stWeb) upload(uid, path, name string, data []byte) *httptest.ResponseRecorder {
 	x.t.Helper()
 	var buf bytes.Buffer
@@ -284,6 +297,26 @@ func TestStocktakeDocumentsCancelAndLegacy(t *testing.T) {
 	if got := x.docs(sid); got != "stocktake_protocol" {
 		t.Fatalf("nach dem Abbrechen: %q", got)
 	}
+	// Die Vorschau verbraucht das Original nicht; „Drucken“ bekommt es genau einmal
+	x.h.printRoute(x.rt, "/vorschau/{id}/protocol", x.h.StocktakeProtocolPDF)
+	pre := "/vorschau/" + sid + "/protocol"
+	x.copied("Vorschau", x.pdf(boss, pre))
+	x.copied("Vorschau", x.pdf(boss, pre))
+	if got := x.printed(sid); got != "" {
+		t.Fatalf("Vorschau hat das Original verbraucht: %q", got)
+	}
+	for i := 0; i < 2; i++ {
+		w := x.do(boss, "POST", pre+"/drucken", url.Values{"job": {newPrintJob()}, "ziel": {"pc"}, "stand": {x.stand(boss, pre)}}, nil)
+		if w.Code != http.StatusOK || !bytes.HasPrefix(w.Body.Bytes(), []byte("%PDF-")) {
+			t.Fatalf("Drucken: HTTP %d %.200s", w.Code, w.Body)
+		}
+		if _, marked := stCopyPages(t, w.Body.Bytes()); (marked == 0) != (i == 0) {
+			t.Errorf("Ausdruck %d: %d Seiten mit „Kopie“", i+1, marked)
+		}
+	}
+	if got := x.printed(sid); got != "stocktake_protocol:"+boss {
+		t.Errorf("Original: %q", got)
+	}
 
 	// Altinventur: abgeschlossen ohne Protokoll, Verlauf als „legacy“ gekennzeichnet (wie die Migration)
 	old := x.createDocs(boss, root)
@@ -316,8 +349,31 @@ func TestStocktakeDocumentsCancelAndLegacy(t *testing.T) {
 		t.Fatalf("Altinventur bekam von selbst: %q", got)
 	}
 	// wer nur prüft, darf erstellen und ansehen – immer als Kopie, ein Original gibt es nicht
-	if w := x.do(audit, "POST", old+"/protocol", url.Values{}, nil); w.Code != http.StatusSeeOther {
-		t.Fatalf("nachträglich: HTTP %d %s", w.Code, w.Body.String())
+	x.h.printRoute(x.rt, "/neu/{id}/protocol", x.h.StocktakeProtocolPDF)
+	if pages, marked := stMarkPages(t, x.pdf(audit, "/neu/"+oid+"/protocol"), printDraftMark); pages == 0 || marked != pages {
+		t.Errorf("Vorschau der Altinventur: %d von %d Seiten mit „Entwurf“", marked, pages)
+	}
+	draft := x.do(audit, "POST", "/neu/"+oid+"/protocol/drucken", url.Values{"job": {newPrintJob()}, "ziel": {"datei"}, "stand": {x.stand(audit, "/neu/"+oid+"/protocol")}}, nil)
+	if draft.Code != http.StatusOK {
+		t.Fatalf("Entwurf speichern: HTTP %d %.200s", draft.Code, draft.Body)
+	}
+	if pages, marked := stMarkPages(t, draft.Body.Bytes(), printDraftMark); pages == 0 || marked != pages {
+		t.Errorf("gespeicherter Entwurf: %d von %d Seiten gekennzeichnet", marked, pages)
+	}
+	if got := x.docs(oid); got != "" {
+		t.Fatalf("Entwurf wurde abgelegt: %q", got)
+	}
+	if w := x.do(audit, "POST", old+"/protocol", url.Values{}, nil); w.Header().Get("Location") != old+"/protocol" || x.docs(oid) != "" {
+		t.Fatalf("ohne Kennung: HTTP %d %s, abgelegt %q", w.Code, w.Header().Get("Location"), x.docs(oid))
+	}
+	job := url.Values{"job": {newPrintJob()}}
+	for i := 0; i < 2; i++ {
+		if w := x.do(audit, "POST", old+"/protocol", job, nil); w.Code != http.StatusSeeOther {
+			t.Fatalf("nachträglich: HTTP %d %s", w.Code, w.Body.String())
+		}
+	}
+	if got := x.docs(oid); got != "stocktake_protocol" {
+		t.Fatalf("nachträglich abgelegt: %q", got)
 	}
 	att := x.id(`SELECT id::text FROM attachments WHERE ref_type = 'stocktake' AND ref_id = $1::uuid`, oid)
 	for _, p := range []string{"/protocol", "/documents/" + att, "/protocol"} {

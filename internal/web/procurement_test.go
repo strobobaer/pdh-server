@@ -125,7 +125,7 @@ func TestKanbanPrintRenders(t *testing.T) {
 	size := kanbanLabelSize()
 	l := defaultKindLayout("kanban", size)
 	it.Parts = l.parts(it, "")
-	if err := c.ExecuteTemplate(&buf, "kanban-print-page", map[string]any{"Loop": testKanbanLoop(), "Cards": []int{1}, "Design": kanbanPrintOptions{Mode: "a4", Size: size, Cols: 2, Std: true, Sheets: [][]labelItem{{it}}}}); err != nil {
+	if err := c.ExecuteTemplate(&buf, "kanban-print-page", kanbanPrintData{Loop: testKanbanLoop(), Copies: 1, Design: kanbanPrintOptions{Mode: "a4", Size: size, Cols: 2, Std: true, Sheets: [][]labelItem{{it}}}}); err != nil {
 		t.Fatal(err)
 	}
 	out := buf.String()
