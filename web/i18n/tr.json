@@ -9699,5 +9699,14 @@
  "Die hinterlegten Zugangsdaten des Profils sind nicht lesbar – bitte neu eintragen": "Profilin kayıtlı erişim bilgileri okunamıyor – lütfen yeniden girin",
  "Name des Profils fehlt": "Profilin adı eksik",
  "Name des Profils: höchstens 80 Zeichen": "Profil adı: en fazla 80 karakter",
- "Port: bitte eine Zahl von 1 bis 65535 eingeben (üblich: 161)": "Port: lütfen 1 ile 65535 arasında bir sayı girin (genellikle 161)"
+ "Port: bitte eine Zahl von 1 bis 65535 eingeben (üblich: 161)": "Port: lütfen 1 ile 65535 arasında bir sayı girin (genellikle 161)",
+ "Freier Speicherplatz auf dem Server:": "Sunucudaki boş disk alanı:",
+ "Die Archivierung hält an unter:": "Arşivleme şu değerin altında durur:",
+ "Im Zwischenspeicher des Servers liegen noch Änderungen der Datenbank. Sie gehen aufs Netzlaufwerk, sobald es erreichbar ist.": "Sunucunun ara belleğinde hâlâ veritabanı değişiklikleri var. Ağ sürücüsüne ulaşılır ulaşılmaz oraya aktarılırlar.",
+ "Lücken in der Aufzeichnung": "Kayıttaki boşluklar",
+ "In diesen Zeiten wurden Änderungen der Datenbank nicht gesichert. Ein Zeitpunkt darin lässt sich nicht wiederherstellen.": "Bu sürelerde veritabanı değişiklikleri yedeklenmedi. Bu aralıktaki bir an geri yüklenemez.",
+ "offen bis zur nächsten Grundsicherung": "bir sonraki temel yedeğe kadar açık",
+ "Sicherung war ausgeschaltet": "Yedekleme kapalıydı",
+ "Speicherplatz auf dem Server fast voll": "Sunucudaki disk alanı neredeyse dolu",
+ "Ausschalten geht ohne Neustart. Danach fehlen Änderungen in der Sicherung, bis nach dem Einschalten eine neue Grundsicherung fertig ist.": "Kapatma yeniden başlatma gerektirmez. Sonrasında, yeniden açıldıktan sonra yeni bir temel yedek tamamlanana kadar değişiklikler yedekte eksik kalır."
 }

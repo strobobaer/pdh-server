@@ -7655,6 +7655,16 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p>Die Freigabe enthält Zugangsdaten (<code>.env</code>, Nextcloud-<code>config.php</code>) – nur Administratoren dürfen darauf zugreifen.</p>
   <p>Mit zwei Servern zeigt der Reiter auf dem passiven Server den Hinweis „Beobachtung: würde pausieren – …“. In dieser Version läuft die Sicherung trotzdem weiter (siehe <a href="#spiegelbetrieb">Ausfallschutz mit zwei Servern</a>).</p>
   <p>Mit zwei Servern hält die <a href="#hb-dateispiegelung">Datei-Spiegelung</a> die Dateien zusätzlich auf dem zweiten Server aktuell. Sie ersetzt die Sicherung nicht: Was länger als die Papierkorb-Frist (14 Tage) gelöscht ist, gibt es nur noch in der Sicherung.</p>
+  <div class="hb-howto" id="hb-dr-voll"><b><i class="ti ti-unlink"></i> Wenn das Netzlaufwerk länger fehlt</b>
+    <p>Solange das Laufwerk fehlt, warten die Änderungen der Datenbank auf dem Server. Damit der Server dabei nicht voll läuft, hält das PDH die Archivierung rechtzeitig an. Das PDH und die Spiegelung auf den zweiten Server laufen normal weiter.</p>
+    <ol class="hb-steps">
+      <li>Nach einer Stunde kommt die Meldung <b>„WAL-Dateien stauen sich“</b>. Prüfe jetzt das Netzlaufwerk.</li>
+      <li>Wird der Platz auf dem Server knapp, kommt <b>„Speicherplatz wird knapp“</b>. Dabei steht, wie viel noch frei ist und ab wann angehalten wird.</li>
+      <li>Sind weniger als 10 % frei (mindestens 5 GB, höchstens 50 GB), hält die Archivierung an. Ab da fehlen Änderungen in der Sicherung. Was schon gesammelt ist, bleibt erhalten.</li>
+      <li>Ist das Laufwerk wieder da, geht es <b>von selbst weiter</b>: Das PDH überträgt den Rest und beginnt sofort eine neue Grundsicherung. Du musst nichts tun.</li>
+    </ol>
+    <p><b>Lücken in der Aufzeichnung:</b> Unter dem Status steht, in welcher Zeit Änderungen fehlen. Eine Lücke endet erst mit der neuen Grundsicherung. Auf einen Zeitpunkt in der Lücke kannst du nicht zurückgehen; <code>pdh-restore.sh</code> lehnt ihn ab und nennt dir die Sicherung für den letzten Stand davor.</p>
+    <p><b>Laufwerk bleibt weg?</b> Schalte den Ausfallschutz auf „ausgeschaltet“. Das geht ohne Neustart. Auch das ergibt eine Lücke bis zur ersten Grundsicherung nach dem Einschalten. Mit zwei Servern gilt „ausgeschaltet“ nach einem Rollentausch auch auf dem anderen Server.</p></div>
   <div class="hb-howto"><b><i class="ti ti-refresh-alert"></i> So baust du den Server wieder auf</b>
     <ol class="hb-steps">
       <li>Frischen Ubuntu-Server oder eine neue VM bereitstellen.</li>
@@ -7747,6 +7757,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-alert-triangle"></i> Wenn etwas nicht stimmt</b>
     <ul>
       <li><b>„WAL-Dateien stauen sich“:</b> Das Netzlaufwerk ist nicht erreichbar oder voll. Die Änderungen warten auf dem Server und werden nachgeholt, sobald das Laufwerk wieder da ist.</li>
+      <li><b>„Speicherplatz wird knapp“</b> und <b>„Archivierung angehalten“:</b> siehe <a href="#hb-dr-voll">Wenn das Netzlaufwerk länger fehlt</a>.</li>
       <li><b>„Letzte Grundsicherung ist älter als 26 Stunden“:</b> Fehlermeldung im Reiter prüfen, „Grundsicherung jetzt“ anstoßen.</li>
       <li><b>„nur bei systemd-Installationen“:</b> Der Ausfallschutz läuft auf Produktivservern (systemd); im Docker-Testsystem ist er nicht verfügbar.</li>
       <li><b>„braucht die Datenbank auf diesem Server“:</b> Die Datenbank liegt auf einem anderen Rechner – dort muss sie gesichert werden.</li>

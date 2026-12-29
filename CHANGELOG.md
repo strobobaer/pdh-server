@@ -10,6 +10,25 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.509] – 2026-12-29
+
+### Neu
+- Ausfallschutz: Fehlt das Netzlaufwerk länger, hält das PDH die Sicherung der Datenbank-Änderungen an, bevor der Datenträger des Servers voll ist. PDH und Spiegelung laufen weiter; vorher kommt eine Meldung mit dem freien Platz.
+- Ausfallschutz: Ist das Netzlaufwerk wieder da, geht es von selbst weiter, und eine neue Grundsicherung beginnt sofort.
+- Ausfallschutz: Die Karte zeigt „Lücken in der Aufzeichnung“ – Zeiten, auf die sich nicht zurückgehen lässt. Bis zur neuen Grundsicherung gilt die Sicherung nicht als in Ordnung.
+
+### Geändert
+- Ausfallschutz: Ausschalten der Sicherung startet die Datenbank nicht mehr neu.
+- Ausfallschutz: Eine Meldung kommt nur noch einmal je Zustand, nicht bei jeder neuen Zahl darin.
+- Wiederaufbau: `pdh-restore.sh` lehnt einen Zeitpunkt in einer Lücke ab und nennt die Sicherung für den letzten Stand davor. Reicht die Aufzeichnung nicht bis zum Zeitpunkt, bricht es gleich ab statt nach 30 Minuten.
+
+### Behoben
+- Ausfallschutz: Nach dem Aus- und wieder Einschalten beginnt sofort eine neue Grundsicherung; bisher fehlten bis zur Nacht unbemerkt Änderungen.
+- Ausfallschutz mit zwei Servern: Eine ausgeschaltete Sicherung lief nach einem Rollentausch auf dem anderen Server weiter.
+
+### Sicherheit
+- Ausfallschutz: Der Update-Agent überträgt und löscht im Zwischenspeicher nur noch echte Datenbank-Dateien und folgt keinen Verknüpfungen.
+
 ## [0.82.504] – 2026-12-29
 
 ### Neu

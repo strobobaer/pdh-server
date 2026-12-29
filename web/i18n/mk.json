@@ -9699,5 +9699,14 @@
  "Die hinterlegten Zugangsdaten des Profils sind nicht lesbar – bitte neu eintragen": "Зачуваните податоци за пристап на профилот не се читливи – внесете ги повторно",
  "Name des Profils fehlt": "Недостасува името на профилот",
  "Name des Profils: höchstens 80 Zeichen": "Име на профилот: најмногу 80 знаци",
- "Port: bitte eine Zahl von 1 bis 65535 eingeben (üblich: 161)": "Порта: внесете број од 1 до 65535 (вообичаено 161)"
+ "Port: bitte eine Zahl von 1 bis 65535 eingeben (üblich: 161)": "Порта: внесете број од 1 до 65535 (вообичаено 161)",
+ "Freier Speicherplatz auf dem Server:": "Слободен простор на серверот:",
+ "Die Archivierung hält an unter:": "Архивирањето запира под:",
+ "Im Zwischenspeicher des Servers liegen noch Änderungen der Datenbank. Sie gehen aufs Netzlaufwerk, sobald es erreichbar ist.": "Во меѓумеморијата на серверот сè уште има промени на базата. Се префрлаат на мрежниот диск штом е достапен.",
+ "Lücken in der Aufzeichnung": "Празнини во записот",
+ "In diesen Zeiten wurden Änderungen der Datenbank nicht gesichert. Ein Zeitpunkt darin lässt sich nicht wiederherstellen.": "Во овие периоди промените на базата не беа зачувани. Момент во нив не може да се врати.",
+ "offen bis zur nächsten Grundsicherung": "отворено до следната основна резервна копија",
+ "Sicherung war ausgeschaltet": "Резервното копирање беше исклучено",
+ "Speicherplatz auf dem Server fast voll": "Просторот на серверот е речиси полн",
+ "Ausschalten geht ohne Neustart. Danach fehlen Änderungen in der Sicherung, bis nach dem Einschalten eine neue Grundsicherung fertig ist.": "Исклучувањето работи без рестарт. Потоа промените недостасуваат во резервната копија додека по вклучувањето не заврши нова основна копија."
 }

@@ -9699,5 +9699,14 @@
  "Die hinterlegten Zugangsdaten des Profils sind nicht lesbar – bitte neu eintragen": "Datele de acces salvate ale profilului nu pot fi citite – introdu-le din nou",
  "Name des Profils fehlt": "Lipsește numele profilului",
  "Name des Profils: höchstens 80 Zeichen": "Numele profilului: cel mult 80 de caractere",
- "Port: bitte eine Zahl von 1 bis 65535 eingeben (üblich: 161)": "Port: introdu un număr de la 1 la 65535 (de obicei 161)"
+ "Port: bitte eine Zahl von 1 bis 65535 eingeben (üblich: 161)": "Port: introdu un număr de la 1 la 65535 (de obicei 161)",
+ "Freier Speicherplatz auf dem Server:": "Spațiu liber pe server:",
+ "Die Archivierung hält an unter:": "Arhivarea se oprește sub:",
+ "Im Zwischenspeicher des Servers liegen noch Änderungen der Datenbank. Sie gehen aufs Netzlaufwerk, sobald es erreichbar ist.": "În memoria intermediară a serverului mai sunt modificări ale bazei de date. Ele ajung pe unitatea de rețea imediat ce aceasta este accesibilă.",
+ "Lücken in der Aufzeichnung": "Goluri în înregistrare",
+ "In diesen Zeiten wurden Änderungen der Datenbank nicht gesichert. Ein Zeitpunkt darin lässt sich nicht wiederherstellen.": "În aceste perioade modificările bazei de date nu au fost salvate. Un moment din ele nu poate fi restaurat.",
+ "offen bis zur nächsten Grundsicherung": "deschis până la următoarea copie de bază",
+ "Sicherung war ausgeschaltet": "Copia de rezervă era oprită",
+ "Speicherplatz auf dem Server fast voll": "Spațiul pe server aproape plin",
+ "Ausschalten geht ohne Neustart. Danach fehlen Änderungen in der Sicherung, bis nach dem Einschalten eine neue Grundsicherung fertig ist.": "Oprirea se face fără repornire. După aceea lipsesc modificări din copie până când, după pornire, este gata o nouă copie de bază."
 }
