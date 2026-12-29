@@ -241,15 +241,17 @@
     var data = new FormData(f);
     // abgelehnt: Das nächste Absenden ist ein neues. Eine Ablehnung per Weiterleitung gilt dem Server als ausgeführt – mit
     // derselben Kennung (request_once.gohtml) käme sie einfach noch einmal, und die berichtigte Eingabe ginge verloren.
+    var gone = false;
     var done = function (ok) {
       if (!ok) { if (f.dataset) delete f.dataset.once; f._pdhGone = 0; }
-      if (window.pdhStd && window.pdhStd.settled) window.pdhStd.settled(f, ok);
+      if (window.pdhStd && window.pdhStd.settled) window.pdhStd.settled(f, ok, gone);
       return answered.apply(null, arguments);
     };
     if (btn && btn.name) data.append(btn.name, btn.value || '');
     var action = (btn && btn.getAttribute && btn.getAttribute('formaction')) || f.getAttribute('action') || location.href;
     var body = (f.getAttribute('enctype') || '') === 'multipart/form-data' ? data : new URLSearchParams(data);
     fetch(action, { method: (f.getAttribute('method') || 'post').toUpperCase(), credentials: 'same-origin', body: body }).then(function (r) {
+      gone = lost(r.status);
       var why = plain(r.headers.get('X-PDH-Error')), code = null;
       try { code = refusal(new URL(r.url, location.href).search); } catch (e) { /* ohne Adresse */ }
       if (!why && code && /\s/.test(code)) why = code;
@@ -269,8 +271,10 @@
         done(false, a ? a.text : line || (r.ok ? T('Nicht gespeichert') : 'HTTP ' + r.status));
         if (a && a.field) showField({ field: a.field, el: f });
       });
-    }).catch(function (e) { done(false, e && e.message || String(e)); });
+    }).catch(function (e) { gone = true; done(false, e && e.message || String(e)); });
   }
+  // lost: Die Antwort kam nicht vom PDH (Verbindung weg oder Vermittler davor) – gespeichert oder nicht, ist offen
+  function lost(status) { return !status || status === 502 || status === 504; }
   // Rückfrage mit „Abbrechen“ beantwortet (pdh-dialog.js): der Vorgang ist beendet
   document.addEventListener('pdh:confirm-cancel', function (e) {
     if (waiting && e.target === waiting.el) waiting.done(false, T('Abgebrochen'), true);
@@ -354,5 +358,5 @@
     setInterval(markCheck, 500); // Speichern und Verwerfen laufen auch ohne eigenes Ereignis
   }
 
-  window.pdhSave = { run: run, send: send, check: check, reveal: reveal, answer: answer, refusal: refusal, showField: showField, fields: fields, mark: mark, markCheck: markCheck, problem: htmxError };
+  window.pdhSave = { run: run, send: send, check: check, reveal: reveal, answer: answer, refusal: refusal, showField: showField, fields: fields, mark: mark, markCheck: markCheck, problem: htmxError, lost: lost };
 })();

@@ -163,10 +163,12 @@
     if (f._pdhOut) f._pdhBase = null; // die vorige Antwort blieb aus: der Stand am Server ist unbekannt
     f._pdhOut = snap(f);
   }
-  function settled(f, ok) {
+  // lost: keine Antwort vom PDH – vielleicht ist doch gespeichert, der Stand am Server ist unbekannt
+  function settled(f, ok, lost) {
     var out = f._pdhOut;
     if (!out) return;
     f._pdhOut = null;
+    if (lost && !ok) f._pdhBase = null;
     if (ok) saved(f, out);
     if (back(f)) f.removeAttribute('data-rec-dirty');
   }
@@ -220,7 +222,7 @@
     var f = htmxForm(e);
     if (!f) return;
     var bad = !!window.pdhSave.problem(e.detail);
-    settled(f, !bad);
+    settled(f, !bad, window.pdhSave.lost(e.detail.xhr ? e.detail.xhr.status : 0));
     if (!f._pdhSent || bad) { refresh(); return; }
     f._pdhSent = false;
     f.removeAttribute('data-rec-dirty');

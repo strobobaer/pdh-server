@@ -273,6 +273,8 @@ function switchPane(t, name) {
     assert.ok(dirty(), 'weitergetippt');
     type('alt'); assert.ok(dirty(), 'der alte Wert ist jetzt eine Änderung');
     type('neu'); assert.ok(!dirty(), 'der gespeicherte Wert nicht');
+    type('x'); go(); std.settled(f, false, true); type('neu');
+    assert.ok(dirty(), 'Antwort blieb aus: auch der alte Wert ist zu speichern');
   }
   assert.strictEqual(b.attrs['data-rec-dirty'], '1', 'Feld außerhalb zählt');
   t.win.pdhStd.run('save');
