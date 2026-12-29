@@ -23,6 +23,7 @@ im Kapitel „Versionen & Updates“ an.
 
 - Ein leerer Titel oder eine andere fehlende Pflichtangabe wird nicht mehr still verworfen und als gespeichert gemeldet: Das PDH nennt das Feld und springt hin, auch die Schnittstelle meldet einen Fehler.
 - Beim Schärfen und bei betrieblichen Pflichten springt eine abgelehnte Eingabe zum betroffenen Feld.
+- Wer eine Aufgabe im Zeitplan des Projekts bearbeitet, verliert ihre Beschreibung nicht mehr.
 - Wer eine Eingabe auf den alten Wert zurücktippt, hat keine offene Änderung mehr.
 - Der Hinweis zur Zwei-Faktor-Anmeldung verdeckt keine Knöpfe mehr.
 - Im Assistenten „Fertigstellen“ verschwindet der Hinweis, sobald mit „Alle geschärft“ alles ausgefüllt ist, und „Fertig“ stößt nicht mehr an den Rand.

@@ -18,6 +18,7 @@ func TestTaskEditRefusesEmptyKeepsMissing(t *testing.T) {
 	e := newTLEnv(t)
 	uid := e.newFrameUser("b497", "tooling.view", "tooling.sharpen", "tasks.view", "tasks.edit")
 	id := e.taskOf(e.orderOK(uid, "auftrag", "b497", nil, e.tool("Blatt ", e.dA, "")))
+	e.h.tasks = tasks.NewService(tasks.NewRepository(e.pool))
 	rt := chi.NewRouter()
 	rt.Post("/api/v1/tasks/{id}/edit", tasks.NewHandler(e.h.tasks).Update)
 	state := func() string {

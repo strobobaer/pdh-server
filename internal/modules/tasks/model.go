@@ -261,7 +261,7 @@ func (r *Repository) Update(ctx context.Context, id string, in *UpdateTaskInput)
 			updated_at=NOW()
 		WHERE id=$7`,
 			in.Title, in.Description, in.Priority, nullDate(in.DueDate), nullDate(in.StartDate), in.ProjectID, id, in.ClearProject, in.Color,
-			in.InfrastructureID, in.ClearInfrastructure, in.Title != "" || in.has("description"), in.has("start_date")); err != nil {
+			in.InfrastructureID, in.ClearInfrastructure, in.has("description") || (in.sent == nil && in.Title != ""), in.has("start_date")); err != nil {
 			return err
 		}
 		// Merker zum Datum in derselben Transaktion (das UPDATE hält die Zeile)
