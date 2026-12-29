@@ -25,7 +25,7 @@ BUNDLE=/etc/ssl/certs/ca-certificates.crt
 SELF=/usr/local/sbin/pdh-internet
 UNITS=/etc/systemd/system
 WATCH=pdh-internet-wecker
-MARK="# PDH-Internetzugang: vom PDH angelegt, nicht von Hand ändern"
+MARK="# PDH-Internetzugang: vom PDH angelegt, nicht von Hand aendern" # nur ASCII: Die Zeile landet auch im Zertifikatsbestand des Systems
 
 die() { echo "$*" >&2; exit 1; }
 one() { printf '%s' "$*" | tr -d '\000-\037=' | cut -c1-400; }
@@ -45,6 +45,10 @@ save() { # save schlüssel wert …
   for k in "${!S[@]}"; do printf '%s=%s\n' "$k" "${S[$k]}"; done | sort >"$VAR/state.neu" || return 1
   sync "$VAR/state.neu" && mv -f "$VAR/state.neu" "$VAR/state" && sync "$VAR"
 }
+note() { # Meldung für die Seite, ohne den Zustand zu berühren (ihn schreibt nur, wer die Sperre hält)
+  mkdir -p "$VAR" && printf 'at=%s\nmsg=%s\n' "$(date +%s)" "$(one "$1")" >"$VAR/hinweis.neu.$$" && mv -f "$VAR/hinweis.neu.$$" "$VAR/hinweis"
+}
+reject() { note "$1"; die "$1"; }
 lock() { # lock <Sekunden>
   exec 9>/run/pdh-internet.lock || return 1
   if [[ $1 == 0 ]]; then flock -n 9; else flock -w "$1" 9; fi
@@ -84,35 +88,56 @@ watch_off() {
   rm -f /etc/systemd/system/pdh-internet-wecker.service /etc/systemd/system/pdh-internet-wecker.timer
   systemctl daemon-reload
 }
+watch_done() { [[ ${S[nc_open]:-0} == 1 ]] || watch_off; } # für Nextcloud läuft er weiter (nc_later)
 
 # ── Eintragen: alles so herstellen, wie es in $ETC/certs steht ───────────────
 ours() { [[ -f $1 && ! -L $1 ]] && grep -qxF "$MARK" "$1"; }
 key() { sed -n '/-----BEGIN CERTIFICATE-----/,/-----END CERTIFICATE-----/p' "$1" | tr -d '\r\n'; }
 in_bundle() { tr -d '\r\n' <"$BUNDLE" | grep -F -- "$1" >/dev/null; }
 
-nc_dir() {
+nc_dir() { # beim Anwenden gemerktes Verzeichnis, sonst der übliche Ort, wenn dort eins liegt
   local d=/var/www/nextcloud
-  [[ -f $VAR/nextcloud ]] && d=$(head -n1 "$VAR/nextcloud")
-  [[ -f $d/occ ]] && printf '%s' "$d"
+  if [[ -f $VAR/nextcloud ]]; then head -n1 "$VAR/nextcloud"; elif [[ -f $d/occ ]]; then printf '%s' "$d"; fi
 }
-WARN=""
-sync_nextcloud() { # Nextcloud hat ein eigenes Zertifikatsbündel. Fehler hier sind nur ein Hinweis.
+WARN="" NC_OPEN=0 NC_WARN="" UNDO=0
+nc_trusts() { # Soll ein Zertifikat weg? Dann heißt ein Fehler: Nextcloud vertraut ihm noch.
+  [[ ${S[end]:-} == off ]] && return 0
+  if ((UNDO)); then [[ ${S[action]:-} != remove ]]; else [[ ${S[action]:-} == remove ]]; fi
+}
+nc_fail() {
+  NC_OPEN=1
+  if nc_trusts; then NC_WARN=" Nextcloud vertraut dem Zertifikat noch."; else NC_WARN=" Nextcloud antwortet nicht: Dort ist die Änderung nicht eingetragen."; fi
+}
+sync_nextcloud() { # Nextcloud hat ein eigenes Zertifikatsbündel. Was hier offen bleibt, holt der Wecker nach (nc_later).
   local d u have f n
+  NC_OPEN=0 NC_WARN=""
   d=$(nc_dir); [[ -n $d ]] || return 0
+  if [[ ! -f $d/occ ]]; then nc_fail; return 0; fi
   u=$(stat -c %U "$d/occ")
-  occ() { (cd "$d" && timeout 60 runuser -u "$u" -- php occ --no-interaction "$@") 9>&-; }
-  if ! have=$(occ security:certificates 2>/dev/null); then
-    WARN+=" Nextcloud antwortet nicht: Dort ist die Änderung nicht eingetragen."
+  if [[ $u == root || $(readlink -f "$d/occ") != "$d/occ" ]]; then
+    NC_WARN=" Nextcloud: Das Verzeichnis gehört root oder ist eine Verknüpfung, dort ändert das PDH nichts."
     return 0
   fi
+  occ() { (cd "$d" && timeout 60 runuser -u "$u" -- php occ --no-interaction "$@") 9>&-; }
+  if ! have=$(occ security:certificates 2>/dev/null); then nc_fail; return 0; fi
   for n in $(grep -oE 'pdh-internet-[0-9a-f]{64}\.crt' <<<"$have" | sort -u); do
-    [[ -f $ETC/certs/$n ]] || occ security:certificates:remove "$n" >/dev/null 2>&1 || WARN+=" Nextcloud: Ein altes Zertifikat ließ sich nicht entfernen."
+    [[ -f $ETC/certs/$n ]] || occ security:certificates:remove "$n" >/dev/null 2>&1 || nc_fail
   done
   for f in "$ETC"/certs/*.crt; do
     [[ -f $f ]] || continue
     n=$(basename "$f")
-    grep -qF "$n" <<<"$have" || occ security:certificates:import "$SYS/$n" >/dev/null 2>&1 || WARN+=" Nextcloud: Das Zertifikat wurde nicht angenommen."
+    grep -qF "$n" <<<"$have" || occ security:certificates:import "$SYS/$n" >/dev/null 2>&1 || { nc_fail; NC_WARN+=" Nextcloud: Das Zertifikat wurde nicht angenommen."; }
   done
+}
+nc_later() { # vom Wecker: einen Tag lang nachholen, anfangs jede Minute, dann alle 15 Minuten. Ohne Neustart.
+  local now tries; now=$(date +%s)
+  ((now >= ${S[nc_next]:-0} || now + 900 < ${S[nc_next]:-0})) || return 0
+  tries=$((${S[nc_tries]:-0} + 1))
+  [[ ${S[phase]:-} == restored || ${S[phase]:-} == off ]] && UNDO=1
+  sync_nextcloud
+  if ((NC_OPEN)) && ((tries >= 100)); then NC_OPEN=0; fi
+  save nc_open "$NC_OPEN" nc_warn "$NC_WARN" nc_tries "$tries" nc_next "$((now + (tries < 15 ? 60 : 900)))"
+  watch_done
 }
 
 tidy_links() { # tote Verknüpfungen auf unsere Zertifikate; ohne neues Anlegen fände OpenSSL ein gleichnamiges Nachfolgezertifikat nicht
@@ -160,7 +185,9 @@ sync_system() {
   # Python (ESPHome, PlatformIO) nimmt den Bestand des Systems nur mit diesem Hinweis
   for u in pdh pdh-update-agent; do
     d=$UNITS/$u.service.d
-    if compgen -G "$ETC/certs/*.crt" >/dev/null && systemctl cat "$u.service" >/dev/null 2>&1; then
+    if [[ -e $d/45-pdh-internet.conf || -L $d/45-pdh-internet.conf ]] && ! ours "$d/45-pdh-internet.conf"; then
+      WARN+=" Die Datei 45-pdh-internet.conf stammt nicht vom PDH und bleibt unverändert."
+    elif compgen -G "$ETC/certs/*.crt" >/dev/null && systemctl cat "$u.service" >/dev/null 2>&1; then
       (umask 022; mkdir -p "$d" && printf '%s\n[Service]\nEnvironment=REQUESTS_CA_BUNDLE=%s\n' "$MARK" "$BUNDLE" >"$d/45-pdh-internet.conf") || return 1
     elif ours "$d/45-pdh-internet.conf"; then
       rm -f "${d:?}/45-pdh-internet.conf"
@@ -178,11 +205,30 @@ restart_unit() { # Von Hand Angehaltenes bleibt aus. Abgestürztes startet wiede
   systemctl reset-failed "$1" 2>/dev/null
   systemctl restart "$1" 9>&-
 }
+agent_busy() { # Läuft im Update-Agenten etwas, das sein Neustart abbräche (Update, Sicherung …)? systemd-run wartet nur auf eine eigene Einheit.
+  local main cg p
+  main=$(systemctl show -p MainPID --value pdh-update-agent.service 2>/dev/null)
+  cg=$(systemctl show -p ControlGroup --value pdh-update-agent.service 2>/dev/null)
+  [[ -n $cg && ${main:-0} != 0 ]] || return 1
+  while read -r p; do
+    [[ $p == "$main" || $(cat "/proc/$p/comm" 2>/dev/null || echo systemd-run) == systemd-run ]] || return 0
+  done < <(cat "/sys/fs/cgroup$cg/cgroup.procs" 2>/dev/null)
+  return 1
+}
+wait_agent() { # wait_agent <Grund>: höchstens eine Stunde. Die Zertifikate sind da schon zurück, nur der Neustart wartet.
+  local i
+  for ((i = 0; i < 720; i++)); do
+    agent_busy || return 0
+    ((i != 2)) || save msg "$1 Der Server wartet mit dem Neustart, bis ein laufender Auftrag fertig ist."
+    sleep 5
+  done
+}
 restart_services() {
   restart_unit pdh-update-agent.service
   restart_unit pdh.service
 }
 restart_docker() { restart_unit docker.service; }
+docker_later() { ! systemctl is-active --quiet docker.service || WARN+=" Docker übernimmt das erst mit seinem nächsten Neustart."; }
 
 set_certs() { # Ordner $1 (darf leer sein) als neuer Stand
   rm -rf /etc/pdh/internet/certs.neu
@@ -196,26 +242,35 @@ set_certs() { # Ordner $1 (darf leer sein) als neuer Stand
 }
 
 restore() { # restore <Grund>
+  UNDO=1
+  # Noch nicht bestätigt: Ohne Häkchen hat Docker nichts Neues übernommen, der Hinweis entfällt
+  if [[ ${S[phase]:-} == applying || ${S[phase]:-} == wait ]] && [[ ${S[end]:-} != off ]]; then S[docker_hint]=0; fi
   # Bis alles zurück ist, gilt „restore_failed“: Bricht auch die Rücknahme ab, macht der Wecker weiter.
   save phase restore_failed msg "$1 Die Rücknahme läuft." || true
   if ! set_certs "$VAR/alt" || ! sync_system; then
     save msg "$1 Der vorige Stand ließ sich noch nicht herstellen; der Server versucht es weiter."
     return 1
   fi
-  restart_services
-  if [[ ${S[docker_done]:-0} == 1 ]]; then restart_docker || WARN+=" Docker ist nicht neu gestartet."; fi
-  save phase restored msg "$1" warn "$WARN" deadline "" changed "$(date +%s)"
-  watch_off
-  echo "$1 Der vorige Stand gilt wieder.$WARN"
+  # Neu gestartet wird je Rücknahme nur einmal, auch wenn der Wecker sie wiederholt
+  if [[ $(cat "$JOB/zurueck-fertig" 2>/dev/null) != "fertig ${S[id]:-}" ]]; then
+    wait_agent "$1"
+    restart_services
+    if [[ ${S[docker_done]:-0} == 1 ]]; then restart_docker || WARN+=" Docker ist nicht neu gestartet."
+    elif [[ ${S[docker_hint]:-0} == 1 ]]; then docker_later; fi
+    mkdir -p "$JOB" && chmod 700 "$JOB" && echo "fertig ${S[id]:-}" >"$JOB/zurueck-fertig"
+  fi
+  if ! save phase "${S[end]:-restored}" msg "$1" warn "$WARN" deadline "" changed "$(date +%s)" \
+    nc_open "$NC_OPEN" nc_warn "$NC_WARN" nc_tries 0 nc_next 0; then
+    echo "$1 Der Zustand ließ sich nicht speichern (Datenträger voll?). Bitte Platz schaffen; der Server versucht es weiter." >&2
+    return 1 # der Wecker bleibt an
+  fi
+  rm -f /run/pdh-internet/zurueck-fertig
+  watch_done
+  if [[ ${S[end]:-} == off ]]; then echo "$1$WARN$NC_WARN"; else echo "$1 Der vorige Stand gilt wieder.$WARN$NC_WARN"; fi
 }
 
 # ── Befehle ───────────────────────────────────────────────────────────────
 pending() { [[ ${S[phase]:-} == applying || ${S[phase]:-} == wait || ${S[phase]:-} == restore_failed ]]; }
-
-reject() { # vor jeder Änderung: nur Meldung
-  save id "${J[id]:-}" phase rejected msg "$1" warn "" by "${J[by]:-}" changed "$(date +%s)" deadline ""
-  die "$1"
-}
 
 check_new() { # Dateien im Auftrag noch einmal mit openssl prüfen
   local f n fp
@@ -236,9 +291,9 @@ declare -A J=()
 cmd_anwenden() {
   local k v agent bad
   while IFS='=' read -r k v; do [[ $k =~ ^[a-z_]+$ ]] && J[$k]=$v; done <"$JOB/auftrag" || die "Kein Auftrag"
-  lock 60 || die "Es läuft schon eine Änderung am Internetzugang."
+  lock 60 || reject "Es läuft schon eine Änderung am Internetzugang. Es wurde nichts geändert."
   load
-  pending && die "Eine Änderung wartet noch auf Bestätigung."
+  pending && reject "Eine Änderung wartet noch auf Bestätigung. Es wurde nichts geändert."
   [[ -e /etc/pdh/ha/node.json ]] && reject "Dieser Server gehört zu einem Verbund. Stammzertifikate lassen sich dort noch nicht eintragen. Es wurde nichts geändert."
   [[ ${J[id]:-} =~ ^[0-9a-f]{16,64}$ && ${J[frist]:-} =~ ^[0-9]{1,4}$ ]] || reject "Der Auftrag ist unvollständig. Es wurde nichts geändert."
   agent=${J[agent]:-}
@@ -254,26 +309,39 @@ cmd_anwenden() {
   rm -rf /var/lib/pdh-internet/alt.neu
   mkdir -p "$VAR/alt.neu" || reject "Kein Platz für die Sicherung. Es wurde nichts geändert."
   for k in "$ETC"/certs/*.crt; do [[ -f $k ]] && { cp "$k" "$VAR/alt.neu/" || reject "Die Sicherung ist gescheitert. Es wurde nichts geändert."; }; done
-  rm -rf /var/lib/pdh-internet/alt
-  mv "$VAR/alt.neu" "$VAR/alt" || reject "Die Sicherung ist gescheitert. Es wurde nichts geändert."
-  if [[ -n ${J[nextcloud]:-} ]]; then printf '%s\n' "${J[nextcloud]}" >"$VAR/nextcloud"; fi
+  rm -f /var/lib/pdh-internet/nextcloud
+  [[ -z ${J[nextcloud]:-} || ! -f ${J[nextcloud]}/occ ]] || printf '%s\n' "${J[nextcloud]}" >"$VAR/nextcloud"
   if [[ $(readlink -f "$0") != "$SELF" ]]; then
     install -m 755 "$0" "$SELF.neu" && mv -f "$SELF.neu" "$SELF" || reject "$SELF ist nicht beschreibbar. Es wurde nichts geändert."
   fi
-  save id "${J[id]}" phase applying by "${J[by]:-}" action "${J[action]:-}" docker "${J[docker]:-0}" docker_done 0 \
-    started "$(date +%s)" deadline "" msg "" warn "" confirmed_by "" changed "$(date +%s)" ||
-    die "Der Zustand ließ sich nicht speichern. Es wurde nichts geändert."
+  # Wecker vor dem Zustand: Solange dieser Lauf die Sperre hält, tut er nichts; bricht er hier ab, schaltet sich der Wecker selbst aus.
   if ! watch_on; then
-    watch_off
-    save phase rejected msg "Der Wecker für den Rückweg ließ sich nicht stellen. Es wurde nichts geändert."
-    die "${S[msg]}"
+    watch_done
+    reject "Der Wecker für den Rückweg ließ sich nicht stellen. Es wurde nichts geändert."
   fi
+  rm -rf /var/lib/pdh-internet/alt.vor /run/pdh-internet/zurueck-fertig
+  [[ ! -d $VAR/alt ]] || mv "$VAR/alt" "$VAR/alt.vor" || reject "Die Sicherung ist gescheitert. Es wurde nichts geändert."
+  k=0 # Hinweis zu Docker nur beim Entfernen: Beim Eintragen steht er schon am Häkchen
+  [[ ${J[action]:-} == remove && ${J[docker]:-0} != 1 ]] && k=1
+  if ! mv "$VAR/alt.neu" "$VAR/alt" || ! sync || ! save id "${J[id]}" phase applying by "${J[by]:-}" action "${J[action]:-}" docker "${J[docker]:-0}" \
+    docker_done 0 docker_hint "$k" end "" started "$(date +%s)" deadline "" msg "" warn "" nc_open 0 nc_warn "" confirmed_by "" changed "$(date +%s)"; then
+    load # der alte Zustand gilt weiter, samt seiner Sicherung
+    if [[ -d $VAR/alt.vor ]]; then
+      rm -rf /var/lib/pdh-internet/alt
+      mv "$VAR/alt.vor" "$VAR/alt"
+    fi
+    watch_done
+    reject "Der Zustand ließ sich nicht speichern. Es wurde nichts geändert."
+  fi
+  rm -rf /var/lib/pdh-internet/alt.vor /var/lib/pdh-internet/hinweis
 
   if ! set_certs "$JOB/neu" || ! sync_system; then restore "Das Eintragen ist gescheitert."; exit 1; fi
   restart_services
   if [[ ${J[docker]:-0} == 1 ]]; then
-    save docker_done 1
+    save docker_done 1 || { restore "Der Zustand ließ sich nicht speichern."; exit 1; }
     restart_docker || { restore "Docker ist nach der Änderung nicht mehr gestartet."; exit 1; }
+  elif [[ ${S[docker_hint]} == 1 ]]; then
+    docker_later
   fi
   for k in "${J[health_agent]:-}" "${J[health_pdh]:-}"; do
     [[ -z $k ]] || "$agent" internet-health "$k" 120 || { restore "Nach dem Neustart antwortet ein Dienst nicht."; exit 1; }
@@ -282,7 +350,7 @@ cmd_anwenden() {
     restore "Nach der Änderung war weniger erreichbar als vorher: $(one "${bad:-Prüfung gescheitert}")."; exit 1
   fi
   v=$(date +%s)
-  save phase wait started "$v" deadline "$((v + J[frist]))" warn "$WARN" msg "" ||
+  save phase wait started "$v" deadline "$((v + J[frist]))" warn "$WARN" msg "" nc_open "$NC_OPEN" nc_warn "$NC_WARN" nc_tries 0 nc_next 0 ||
     { restore "Der Zustand ließ sich nicht speichern."; exit 1; }
   rm -rf /run/pdh-internet/neu /run/pdh-internet/auftrag
   echo "Angewendet. Bitte innerhalb von $((J[frist] / 60)) Minuten bestätigen."
@@ -294,7 +362,7 @@ cmd_bestaetigen() { # bestaetigen <id> <wer>
   [[ ${S[phase]:-} == wait && ${S[id]:-} == "${1:-}" ]] || die "Diese Änderung wartet nicht mehr auf Bestätigung."
   (($(date +%s) < ${S[deadline]:-0})) || die "Die Frist ist abgelaufen, die Änderung wird zurückgenommen."
   save phase confirmed confirmed_by "${2:-}" deadline "" changed "$(date +%s)" || die "Der Zustand ließ sich nicht speichern."
-  watch_off
+  watch_done
   echo "Bestätigt."
 }
 
@@ -308,34 +376,47 @@ cmd_wecker() {
     wait)
       if ((now >= ${S[deadline]:-0})); then restore "Die Änderung wurde nicht rechtzeitig bestätigt."
       elif ((now + 120 < ${S[started]:-0})); then restore "Die Uhr des Servers wurde zurückgestellt."; fi ;;
-    *) watch_off ;;
+    *) if [[ ${S[nc_open]:-0} == 1 ]]; then nc_later; else watch_off; fi ;;
   esac
 }
 
-cmd_zurueck() {
-  lock 180 || die "Es läuft noch eine Änderung. Bitte gleich noch einmal."
+cmd_zurueck() { # zurueck [--docker] [--id <Kennung>]; mit Kennung (von der Seite) nur genau diese Änderung
+  local docker=0 id=""
+  while (($#)); do
+    case $1 in
+      --docker) docker=1 ;;
+      --id) id=${2:-}; shift ;;
+      *) die "Aufruf: pdh-internet zurueck [--docker]" ;;
+    esac
+    (($# == 0)) || shift
+  done
+  lock 180 || reject "Es läuft schon eine Änderung am Internetzugang. Bitte gleich noch einmal."
   load
-  [[ ${1:-} == --docker ]] && S[docker_done]=1
-  if ! pending; then
-    [[ ${S[phase]:-} == confirmed && -d $VAR/alt ]] || die "Es gibt keine Änderung zum Zurücknehmen. Alles entfernen: sudo pdh-internet aus"
-    # Der Rückweg gilt auch hier: bricht er ab, macht der Wecker weiter.
-    watch_on || true
+  if [[ -n $id ]]; then
+    [[ ${S[id]:-} == "$id" ]] || reject "Diese Änderung wartet nicht mehr auf Bestätigung."
+    pending || { echo "Schon zurückgenommen oder bestätigt."; exit 0; }
   fi
+  if pending; then
+    [[ $docker == 1 ]] && S[docker_done]=1
+  else
+    [[ ${S[phase]:-} == confirmed && -d $VAR/alt ]] || die "Es gibt keine Änderung zum Zurücknehmen. Alles entfernen: sudo pdh-internet aus"
+    # Das Häkchen von damals gilt nicht mehr: Docker startet nur mit --docker neu
+    S[docker_done]=$docker S[docker_hint]=1 S[end]=""
+    watch_on || true # Der Rückweg gilt auch hier: bricht er ab, macht der Wecker weiter.
+  fi
+  rm -f /run/pdh-internet/zurueck-fertig
   restore "Die Änderung wurde von Hand zurückgenommen."
 }
 
 cmd_aus() {
   lock 180 || die "Es läuft noch eine Änderung. Bitte gleich noch einmal."
   load
-  rm -rf /var/lib/pdh-internet/alt
+  rm -rf /var/lib/pdh-internet/alt /run/pdh-internet/zurueck-fertig
   mkdir -p "$VAR/alt" || die "$VAR ist nicht beschreibbar."
+  S[docker_done]=0 S[docker_hint]=1 S[end]=off S[id]=${S[id]:-$(openssl rand -hex 16)}
   [[ ${1:-} == --docker ]] && S[docker_done]=1
   watch_on || true
-  restore "Alle Stammzertifikate des PDH wurden entfernt." || exit 1
-  save phase off
-  if [[ ${1:-} != --docker ]] && systemctl is-active --quiet docker.service; then
-    echo "Docker vertraut ihnen noch bis zu seinem nächsten Neustart. Gleich neu starten: sudo systemctl restart docker"
-  fi
+  restore "Alle Stammzertifikate des PDH wurden entfernt."
 }
 
 cmd_status() {
@@ -343,6 +424,7 @@ cmd_status() {
   local f n=0
   echo "Stand: ${S[phase]:-nichts eingetragen}"
   [[ -n ${S[msg]:-} ]] && echo "Meldung: ${S[msg]}"
+  [[ -n ${S[warn]:-}${S[nc_warn]:-} ]] && echo "Hinweis:${S[warn]:-}${S[nc_warn]:-}"
   [[ ${S[phase]:-} == wait ]] && echo "Rücknahme ohne Bestätigung: $(date -d "@${S[deadline]}" '+%d.%m.%Y %H:%M:%S')"
   for f in "$ETC"/certs/*.crt; do
     [[ -f $f ]] || continue

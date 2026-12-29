@@ -10,6 +10,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
+	"log"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -150,6 +152,106 @@ func TestInetApply(t *testing.T) {
 	}
 }
 
+// Aufträge, die als Kind des Agenten laufen, und eine Änderung am Internetzugang schließen einander aus.
+func TestInetAndChildJobsExclude(t *testing.T) {
+	ca := inetTestCA(t, "Firewall")
+	add := map[string]any{"action": "add", "pem": ca.PEM, "fingerprints": []string{ca.Fingerprint}}
+	setNC := func(run bool) { ncMu.Lock(); ncStatus.Running = run; ncMu.Unlock() }
+	for name, c := range map[string]struct {
+		set  func(*updateAgent)
+		want string
+	}{
+		"Nextcloud": {func(*updateAgent) { setNC(true) }, "Nextcloud"},
+		"Sicherung": {func(a *updateAgent) { a.dr.Running = "base" }, "Sicherung"},
+		"Valkey":    {func(a *updateAgent) { a.valkey.running = true }, "Valkey"},
+		"pdh-ha":    {func(a *updateAgent) { a.ha.running = true }, "Ausfallschutz"},
+	} {
+		f := newInetFixture(t)
+		c.set(f.a)
+		code, out := f.do(t, "POST", "/v1/internet/apply", add)
+		setNC(false)
+		if msg, _ := out["error"].(string); code != http.StatusLocked || !strings.Contains(msg, c.want) || len(f.calls) > 0 {
+			t.Errorf("%s: %d %v", name, code, out)
+		}
+		if _, busy := f.a.lockAcquire(lockPDH); busy != "" {
+			t.Errorf("%s: Sperre bleibt nach der Ablehnung liegen (%s)", name, busy)
+		}
+	}
+
+	f := newInetFixture(t)
+	f.put(t, "var/lib/pdh-internet/state", "id=ab\nphase=wait\nstarted="+strconv.FormatInt(time.Now().Unix(), 10)+"\n")
+	for what := range map[string]bool{"base": true, "files": true} {
+		if err := f.a.drStartRun(what); err == nil || !strings.Contains(err.Error(), "Internetzugang") || f.a.dr.Running != "" {
+			t.Errorf("%s: %v, läuft %q", what, err, f.a.dr.Running)
+		}
+	}
+	w := httptest.NewRecorder()
+	f.a.valkeyStart(w, "", map[string]string{}, "Installation")
+	if w.Code != http.StatusLocked || f.a.valkey.running {
+		t.Errorf("Valkey: %d", w.Code)
+	}
+	w = httptest.NewRecorder()
+	f.a.ncUpdateHandler(w, httptest.NewRequest("POST", "/", strings.NewReader(`{"dir":"/var/www/nextcloud","what":"apps"}`)))
+	if st, _ := f.a.ncJobStatus(); w.Code != http.StatusLocked || st.Running {
+		t.Errorf("Nextcloud-Update: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestInetRevertOnlyTheShownChange(t *testing.T) {
+	const id = "0123456789abcdef0123456789abcdef"
+	f := newInetFixture(t)
+	f.put(t, "var/lib/pdh-internet/state", "id="+id+"\nphase=wait\n")
+	for body, want := range map[string]int{"": 400, "fedcba9876543210fedcba9876543210": 409} {
+		if code, _ := f.do(t, "POST", "/v1/internet/revert", map[string]any{"id": body}); code != want || len(f.calls) > 0 {
+			t.Errorf("Kennung %q: %d, Aufrufe %v", body, code, f.calls)
+		}
+	}
+	if code, out := f.do(t, "POST", "/v1/internet/revert", map[string]any{"id": id}); code != 202 || !strings.HasSuffix(strings.Join(f.calls[0], " "), "zurueck --id "+id) {
+		t.Errorf("%d %v %v", code, out, f.calls)
+	}
+}
+
+func TestInetStateNoteAndNextcloud(t *testing.T) {
+	st := []byte("phase=confirmed\nchanged=100\nwarn= A.\nnc_warn= Nextcloud vertraut dem Zertifikat noch.\nnc_open=1\n")
+	s := parseInetState(st, []byte("at=150\nmsg=Ein Zertifikat ist unbrauchbar.\n"))
+	if s.Phase != "confirmed" || s.Note != "Ein Zertifikat ist unbrauchbar." || !strings.HasPrefix(s.Warn, "A. Nextcloud vertraut dem Zertifikat noch. Der Server versucht") {
+		t.Errorf("%+v", s)
+	}
+	if s = parseInetState(st, []byte("at=50\nmsg=alt\n")); s.Note != "" {
+		t.Errorf("alte Ablehnung bleibt stehen: %+v", s)
+	}
+	if s = parseInetState(nil, []byte("at=50\nmsg=neu\n")); s == nil || s.open() || s.Note != "neu" {
+		t.Errorf("Ablehnung ohne Zustand: %+v", s)
+	}
+	if parseInetState(nil, nil) != nil {
+		t.Error("ohne Dateien ein Zustand")
+	}
+}
+
+// Jedes Eintragen und Entfernen steht mit Fingerabdruck im Journal.
+func TestInetJournalNamesFingerprint(t *testing.T) {
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	defer log.SetOutput(os.Stderr)
+	ca := inetTestCA(t, "Firewall")
+	f := newInetFixture(t)
+	f.do(t, "POST", "/v1/internet/apply", map[string]any{"action": "add", "pem": ca.PEM, "fingerprints": []string{ca.Fingerprint}, "by": "Ada"})
+	f = newInetFixture(t)
+	f.put(t, "etc/pdh/internet/certs/pdh-internet-"+ca.Fingerprint+".crt", ca.PEM)
+	f.do(t, "POST", "/v1/internet/apply", map[string]any{"action": "remove", "fingerprints": []string{ca.Fingerprint}, "by": "Ada"})
+	if s := buf.String(); strings.Count(s, ca.Fingerprint) != 2 || strings.Count(s, "Ada") != 2 {
+		t.Error(s)
+	}
+}
+
+// Die Kennzeichenzeile landet im Zertifikatsbestand des Systems; manche Programme lesen ihn als reines ASCII.
+func TestInetMarkIsASCII(t *testing.T) {
+	m := regexp.MustCompile(`(?m)^MARK="([^"]*)"`).FindSubmatch(inetScript)
+	if m == nil || strings.ContainsFunc(string(m[1]), func(r rune) bool { return r > 126 }) {
+		t.Errorf("%q", m)
+	}
+}
+
 func TestInetPendingBlocksUpdates(t *testing.T) {
 	f := newInetFixture(t)
 	now := time.Unix(1_800_000_000, 0)
@@ -218,5 +320,23 @@ func TestInetScriptRemovalsAreBounded(t *testing.T) {
 	}
 	if n < 8 {
 		t.Fatalf("nur %d Löschziele gefunden", n)
+	}
+}
+
+// Auch die Rücknahme startet Dienste neu: Solange der Wecker sie nachholt, startet kein Update.
+func TestInetFailedRestoreBlocksUpdates(t *testing.T) {
+	f := newInetFixture(t)
+	now := time.Unix(1_800_000_000, 0)
+	f.a.clock = func() time.Time { return now }
+	f.put(t, "var/lib/pdh-internet/state", "id=ab\nphase=restore_failed\nstarted=1799990000\n")
+	f.put(t, "etc/systemd/system/pdh-internet-wecker.timer", "")
+	if _, busy := f.a.lockAcquire(lockPDH); busy != lockInternet {
+		t.Errorf("Update während der Rücknahme: %q", busy)
+	}
+	if err := os.Remove(filepath.Join(f.root, "etc/systemd/system/pdh-internet-wecker.timer")); err != nil {
+		t.Fatal(err)
+	}
+	if _, busy := f.a.lockAcquire(lockPDH); busy != "" {
+		t.Errorf("ohne Wecker sperrt der Zustand weiter: %q", busy)
 	}
 }

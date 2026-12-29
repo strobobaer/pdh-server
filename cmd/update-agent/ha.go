@@ -250,7 +250,17 @@ func (a *updateAgent) haInstallHandler(w http.ResponseWriter, r *http.Request) {
 		writeMountJSON(w, http.StatusConflict, map[string]any{"ok": false, "error": "Die Installation läuft bereits"})
 		return
 	}
-	j.running, j.done, j.err = true, false, ""
+	j.running = true
+	j.mu.Unlock()
+	if msg := a.inetBlocks(); msg != "" {
+		j.mu.Lock()
+		j.running = false
+		j.mu.Unlock()
+		writeMountJSON(w, http.StatusLocked, map[string]any{"ok": false, "error": msg})
+		return
+	}
+	j.mu.Lock()
+	j.done, j.err = false, ""
 	j.log = nil
 	j.mu.Unlock()
 	env := map[string]string{"PDH_HA_REPO": a.repoDir, "PDH_HA_ADDRS": strings.Join(req.Addrs, ","), "PDH_HA_SCRIPT": haInstallInner}
