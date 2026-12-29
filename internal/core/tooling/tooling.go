@@ -174,11 +174,11 @@ type Step struct {
 	before            []byte
 }
 
-// LastStep: der letzte gültige Schritt nach dem Anlegen; ohne Schritt ist ID leer.
+// LastStep: der letzte gültige Schritt nach dem Anlegen; ohne Schritt ist ID leer. Nachgetragene Kosten (cost) sind keiner.
 func LastStep(ctx context.Context, tx pgx.Tx, itemID string) (Step, error) {
 	var s Step
 	err := tx.QueryRow(ctx, `SELECT id::text, action, COALESCE(use_id::text, ''), happened_at, before FROM tooling_events
-		WHERE item_id = $1::uuid AND undone_at IS NULL AND action <> 'create' ORDER BY seq DESC LIMIT 1`, itemID).
+		WHERE item_id = $1::uuid AND undone_at IS NULL AND action NOT IN ('create', 'cost') ORDER BY seq DESC LIMIT 1`, itemID).
 		Scan(&s.ID, &s.Action, &s.UseID, &s.At, &s.before)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Step{}, nil
@@ -728,7 +728,8 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) error {
 	if err := RefreshDue(ctx, tx, `u.item_id = $1::uuid`, it.id); err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `UPDATE tooling_events SET undone_at = NOW(), undone_by = NULLIF($2, '')::uuid, undo_note = $3 WHERE id = $1::uuid`,
+	_, err = tx.Exec(ctx, `UPDATE tooling_events SET undone_at = NOW(), undone_by = NULLIF($2, '')::uuid, undo_note = $3
+		WHERE id = $1::uuid OR (cost_for = $1::uuid AND undone_at IS NULL)`, // samt nachgetragenen Kosten
 		last.ID, in.By, in.Note)
 	return err
 }

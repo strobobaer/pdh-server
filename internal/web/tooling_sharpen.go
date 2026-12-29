@@ -198,7 +198,7 @@ func (h *Handler) toolingLastSteps(ctx context.Context, list []toolingItem) (map
 		return out, nil
 	}
 	rows, err := h.db.Query(ctx, `SELECT DISTINCT ON (item_id) item_id::text, id::text FROM tooling_events
-		WHERE item_id = ANY($1::uuid[]) AND undone_at IS NULL AND action <> 'create' ORDER BY item_id, seq DESC`, ids)
+		WHERE item_id = ANY($1::uuid[]) AND undone_at IS NULL AND action NOT IN ('create', 'cost') ORDER BY item_id, seq DESC`, ids)
 	if err != nil {
 		return out, err
 	}

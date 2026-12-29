@@ -22,8 +22,8 @@ import (
 const toolingAutoItems = `SELECT k.id::text AS kind, COALESCE((SELECT string_agg(d.department_id::text, ',' ORDER BY d.department_id) FROM tooling_department d WHERE d.item_id = i.id), '') AS dept,
 		i.id::text AS item, COALESCE(l.id::text, '') AS last, k.auto_order_from AS n, COALESCE(k.responsible_to::text, '') AS resp, COALESCE(k.responsible_group_id::text, '') AS grp
 	FROM tooling_items i JOIN tooling_kinds k ON k.id = i.kind_id
-	LEFT JOIN LATERAL (SELECT e.id, e.action FROM tooling_events e WHERE e.item_id = i.id AND e.undone_at IS NULL AND e.action <> 'create' ORDER BY e.seq DESC LIMIT 1) l ON true
-	LEFT JOIN LATERAL (SELECT e.action, e.undone_at FROM tooling_events e WHERE e.item_id = i.id ORDER BY e.seq DESC LIMIT 1) z ON true
+	LEFT JOIN LATERAL (SELECT e.id, e.action FROM tooling_events e WHERE e.item_id = i.id AND e.undone_at IS NULL AND e.action NOT IN ('create', 'cost') ORDER BY e.seq DESC LIMIT 1) l ON true
+	LEFT JOIN LATERAL (SELECT e.action, e.undone_at FROM tooling_events e WHERE e.item_id = i.id AND e.action <> 'cost' ORDER BY e.seq DESC LIMIT 1) z ON true
 	WHERE k.auto_order_from IS NOT NULL AND k.active AND k.sharpenable AND i.status = 'waiting'
 		AND COALESCE(l.action, '') NOT IN ('order_cancel', 'back_blunt') AND NOT (z.undone_at IS NOT NULL AND z.action IN ('sharpen_start', 'send'))
 		AND (COALESCE(i.max_sharpenings, k.max_sharpenings) IS NULL OR i.start_sharpenings + i.sharpen_count < COALESCE(i.max_sharpenings, k.max_sharpenings))
