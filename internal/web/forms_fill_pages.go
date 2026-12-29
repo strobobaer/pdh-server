@@ -37,6 +37,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/core/users"
 	"pdh/internal/modules/document"
 	"pdh/internal/modules/protocol"
 )
@@ -1398,6 +1399,8 @@ type formSignApp struct {
 	DeviceAt            *time.Time
 	// Seen: passt der Stand, den die Person beim Unterschreiben gesehen hat, noch zum gespeicherten?
 	Seen func(context.Context, pgx.Tx, *formInst) (bool, error)
+	// Signer: am Team-Gerät die Person, die unterschreibt (sonst die der Anfrage)
+	Signer *users.User
 }
 
 // formSignFail: Ablehnung (Status und Text) oder technischer Fehler (Err).
@@ -1485,7 +1488,10 @@ func (h *Handler) formSignStore(r *http.Request, id, key string, data []byte, ve
 		return broken(err)
 	}
 	if !del {
-		u := getUser(r)
+		u, name := getUser(r), userFullName(r)
+		if app.Signer != nil {
+			u, name = app.Signer, crewName(app.Signer)
+		}
 		out.At = time.Now()
 		// Inhaltsstand, den die Unterschrift bestätigt (ändern sich Antworten oder Fotos, entfällt sie)
 		cfp, err := formInstContentFP(ctx, tx, cur, document.SchemaOf(cur.Def))
@@ -1498,7 +1504,7 @@ func (h *Handler) formSignStore(r *http.Request, id, key string, data []byte, ve
 			return broken(err)
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO form_signatures (instance_id, key, signer_user_id, signer_name, signed_at, image_sha256, attachment_id, content_fp, device_signed_at)
-			VALUES ($1::uuid, $2, $3::uuid, $4, $5, $6, $7::uuid, $8, $9)`, id, key, u.ID, userFullName(r), out.At, sha256Hex(data), out.AttID, cfp, app.DeviceAt); err != nil {
+			VALUES ($1::uuid, $2, $3::uuid, $4, $5, $6, $7::uuid, $8, $9)`, id, key, u.ID, name, out.At, sha256Hex(data), out.AttID, cfp, app.DeviceAt); err != nil {
 			return broken(err)
 		}
 	}

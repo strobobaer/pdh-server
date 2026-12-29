@@ -10,6 +10,33 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.504] – 2026-12-29
+
+### Geändert
+
+- Sehr kurze Buchungen und Anteile zeigen „unter 1 min“; in Summen zählt eine kurze Buchung weiterhin als eine Minute.
+- Werkzeug- und Auftragslisten erscheinen am Handy als Karten mit Beschriftung, auch bei „Einsätze“, „Schärfungen“ und „Buchungen“.
+- Rückfragen beim Löschen nennen den Namen des Eintrags, z. B. bei Aufgaben, Wartungen, Projekten, Dokumenten und Werkzeugen.
+- Farbige Marken und Hinweise sind in allen Farbschemata besser lesbar.
+
+### Behoben
+
+- Ein leerer Titel oder eine andere fehlende Pflichtangabe wird nicht mehr still verworfen und als gespeichert gemeldet: Das PDH nennt das Feld und springt hin, auch die Schnittstelle meldet einen Fehler.
+- Beim Schärfen und bei betrieblichen Pflichten springt eine abgelehnte Eingabe zum betroffenen Feld.
+- Wer eine Eingabe auf den alten Wert zurücktippt, hat keine offene Änderung mehr.
+- Der Hinweis zur Zwei-Faktor-Anmeldung verdeckt keine Knöpfe mehr.
+- Im Assistenten „Fertigstellen“ verschwindet der Hinweis, sobald mit „Alle geschärft“ alles ausgefüllt ist, und „Fertig“ stößt nicht mehr an den Rand.
+- Der Reiter „Werkzeuge“ an der Firma und am Lagerort zählt auch laufende Sendungen mit.
+- Der Lieferschein nennt keine Freigabe mehr, wenn niemand die Vorlage freigegeben hat.
+- Im Ausdruck des Rechtskatasters steht bei betrieblichen Pflichten am Handy „Abteilung und Frist“ statt „Anlagen“.
+- Beim Wiederherstellen mitgelieferter Vorlagen sind wirklich gelöschte Vorlagen wieder als gelöscht erkannt und angekreuzt.
+
+## [0.82.498] – 2026-12-29
+
+### Neu
+- PDH-App: Ein Telefon kann einem Team gehören (Team-Gerät). In der App wird gewählt, wer dabei ist; Zeiten und Eintragungen gelten dann für alle Gewählten, ohne dass jede Person einzeln bestätigt. Es gilt nur, was alle Gewählten dürfen; Unterschriften und Chat-Nachrichten bleiben persönlich. Ab Werk ausgeschaltet, einzuschalten unter „App-Geräte“ (ab App-Version 1.6).
+- Zeitbuchungen: Den Text zu einer Zeit vom Team-Gerät trägt jede Person selbst nach. Oben auf der Seite steht dafür die Karte „Text nachtragen“, in der Liste „Text fehlt noch“. Die Zeit zählt schon vorher. In der App lässt sich stattdessen ein Text für alle eingeben.
+
 ## [0.82.497] – 2026-12-29
 
 ### Neu

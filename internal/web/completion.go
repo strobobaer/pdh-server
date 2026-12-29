@@ -645,7 +645,8 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusBadRequest, err)
 		return
 	}
-	colleagues, names, err := h.completionValidColleagues(ctx, in.Colleagues, u.ID)
+	crew := crewOf(ctx) // Team-Gerät: die übrigen Gewählten bekommen dieselbe Zeit, sofort gültig (app_crew.go)
+	colleagues, names, err := h.completionValidColleagues(ctx, append(crewIDs(crew.others()), in.Colleagues...), u.ID)
 	if err != nil {
 		fail(http.StatusBadRequest, err)
 		return
@@ -689,6 +690,13 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			for _, c := range colleagues {
+				if m := crew.member(c); m != nil {
+					if h.ownTimeLocked(asMember(r, m), timeEntryCur{UserID: c, RefType: k.RefType, RefID: id}, start) {
+						fail(http.StatusForbidden, uiError(msgOwnTimeMonth))
+						return
+					}
+					continue
+				}
 				if !h.mayEditOtherTime(r, timeEntryCur{UserID: c, RefType: k.RefType, RefID: id}) {
 					fail(http.StatusForbidden, uiError(msgOtherTimeMonth))
 					return
@@ -703,7 +711,11 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if !start.IsZero() {
 		for _, c := range colleagues {
-			if err := tw.Check(ctx, h.db, timecheck.Entry{UserID: c, RefType: k.RefType, RefID: id, StartedAt: start, EndedAt: &end, Pending: true, PendingFrom: u.ID},
+			e := timecheck.Entry{UserID: c, RefType: k.RefType, RefID: id, StartedAt: start, EndedAt: &end}
+			if !crew.has(c) {
+				e.Pending, e.PendingFrom = true, u.ID
+			}
+			if err := tw.Check(ctx, h.db, e,
 				timecheck.Opts{Mode: timecheck.Strict, ActorID: u.ID}); err != nil {
 				fail(timeWriteStatus(err), err)
 				return
@@ -784,13 +796,16 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		shared = nil
 	}
 	for _, c := range shared {
-		cdesc := desc + " (eingetragen von " + me + ")"
-		eid, bs, be, err := h.insertTimeEntryID(ctx, c, k.RefType, id, cdesc, start, end, u.ID, u.ID)
+		cdesc, from := desc+" (eingetragen von "+me+")", u.ID
+		if crew.has(c) {
+			cdesc, from = desc+" (Team-Gerät)", ""
+		}
+		eid, bs, be, err := h.insertTimeEntryID(ctx, c, k.RefType, id, cdesc, start, end, from, u.ID)
 		if err != nil {
 			fail(timeWriteStatus(err), err)
 			return
 		}
-		booking.add(c, eid, true, cdesc, bs, be)
+		booking.add(c, eid, from != "", cdesc, bs, be)
 	}
 	withNote := func(msg string) string {
 		if note == "" {
@@ -806,7 +821,9 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Zeit, Mitwirkende und Kommentar sind gespeichert – ab hier nichts mehr zurücknehmen
+	h.crewTextOpen(ctx, crew, &booking, u.ID)
 	booking = completionBooking{}
+	shared = slices.DeleteFunc(slices.Clone(shared), crew.has) // am Team-Gerät ist jeder selbst dabei
 	if len(shared) > 0 {
 		h.completionNotifyShared(ctx, k, id, shared, fmt.Sprintf("⏱ %s hat dich bei %s „%s“ als beteiligt eingetragen: %s–%s (%s). Bitte in der Zeiterfassung bestätigen: /time",
 			me, k.Label, title, start.Local().Format("02.01. 15:04"), end.Local().Format("15:04"), durationText(sessionMin)))

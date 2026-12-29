@@ -19,14 +19,14 @@ func (h *Handler) AppShiftsAPI(w http.ResponseWriter, r *http.Request) {
 		appUnavailable(w, errors.New(pd.Error), "shifts", "", "app: schichtplan")
 		return
 	}
-	me := getUser(r).ID
+	me, crew := getUser(r).ID, crewOf(r.Context())
 	cells := func(list []plannerCell, phone bool) []map[string]any {
 		out := make([]map[string]any, len(list))
 		for i, c := range list {
 			people := make([]map[string]any, len(c.People))
 			for j, p := range c.People {
 				m := map[string]any{"name": p.Name}
-				if p.ID != "" && p.ID == me && !p.External {
+				if p.ID != "" && (p.ID == me || crew.has(p.ID)) && !p.External {
 					m["me"] = true
 				}
 				if p.External {
