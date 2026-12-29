@@ -81,95 +81,14 @@ func qrMagnification(url string, avail int) int {
 	return mag
 }
 
-// zplPartLabel: Lagerplatz-Etikett (QR links, Texte rechts) wie die Druckansicht.
+// zplPartLabel: Etikett ohne eigene Vorlage – die mitgelieferte Gestaltung in der Größe des eingelegten Etiketts (label_rows.go).
 func zplPartLabel(it labelItem, z zebraSettings, showCat bool, copies int) string {
-	var b bytes.Buffer
-	z.header(&b, copies)
-	w, h := mmToDots(z.WidthMM, z.DPI), mmToDots(z.HeightMM, z.DPI)
-	m := mmToDots(1.5, z.DPI)
-	qrAvail := h - 2*m
-	mag := qrMagnification(it.URL, qrAvail)
-	if it.URL != "" {
-		// ^BQ setzt den Code etwas tiefer an – oben bleibt dafuer der Rand
-		fmt.Fprintf(&b, "^FO%d,%d^BQN,2,%d^FDMA,%s^FS", m, m/2, mag, zplText(it.URL))
+	it = builtinItem(it)
+	s, ok := labelSizeFor("", z.WidthMM, z.HeightMM)
+	if !ok { // außerhalb der Grenzen eigener Größen
+		s = labelSize{W: z.WidthMM, H: z.HeightMM, Compact: z.HeightMM < 34}
 	}
-	x := m + qrAvail + m
-	if it.URL == "" {
-		x = m
-	}
-	tw := w - x - m
-	big := int(float64(h) * 0.17)
-	mid := int(float64(h) * 0.12)
-	small := int(float64(h) * 0.085)
-	y := m
-	loc := it.headText()
-	fmt.Fprintf(&b, "^FO%d,%d^A0N,%d,%d^FB%d,1,0,L^FD%s^FS", x, y, big, big, tw, zplText(loc))
-	y += big + m/2
-	fmt.Fprintf(&b, "^FO%d,%d^GB%d,%d,%d^FS", x, y, tw, 2, 2)
-	by := h - m - mid
-	if it.HasPath() {
-		// Lagerpfad direkt unter der Linie, lange Pfade kleiner bzw. in zwei Zeilen
-		y += m / 2
-		path := it.pathText()
-		n := len([]rune(path))
-		per := func(f int) int { return int(float64(tw) / (0.55 * float64(f))) }
-		f := small
-		for f > small*3/4 && n > per(f) {
-			f--
-		}
-		lines := []string{path}
-		if n > per(f) {
-			for {
-				lines = pathLines(path, func(s string) bool { return len([]rune(s)) <= per(f) })
-				if f <= 10 || len(lines) <= 2 {
-					break
-				}
-				f--
-			}
-		}
-		for _, ln := range capLines(lines, 3, func(s string) bool { return len([]rune(s)) <= per(f) }) {
-			fmt.Fprintf(&b, "^FO%d,%d^A0N,%d,%d^FB%d,1,0,L^FD%s^FS", x, y, f, f, tw, zplText(ln))
-			y += f + 2
-		}
-		y += m / 4
-	} else {
-		y += m
-	}
-	if it.Asset {
-		fmt.Fprintf(&b, "^FO%d,%d^A0N,%d,%d^FB%d,2,0,L^FD%s^FS", x, y, mid, mid, tw, zplText(it.Name))
-		y += 2*mid + m/2
-		if showCat && it.Category != "" && y+small < h-big-m {
-			fmt.Fprintf(&b, "^FO%d,%d^A0N,%d,%d^FB%d,1,0,L^FD%s^FS", x, y, small, small, tw, zplText(it.Category))
-		}
-		fmt.Fprintf(&b, "^FO%d,%d^A0N,%d,%d^FB%d,1,0,L^FD%s^FS", x, by, mid, mid, tw/2+tw/6, zplText(it.numText()))
-		fmt.Fprintf(&b, "^FO%d,%d^A0N,%d,%d^FB%d,1,0,R^FD%s^FS", x, by, mid, mid, tw, zplText(it.rightText()))
-		b.WriteString("^XZ\n")
-		return b.String()
-	}
-	// Ersatzteil: Teilenummer über die volle Breite, darunter Hersteller + Mindestmenge
-	pnY := by - mid - m/3
-	nameLines := 2
-	if y+2*mid > pnY-m/3 {
-		nameLines = 1
-	}
-	fmt.Fprintf(&b, "^FO%d,%d^A0N,%d,%d^FB%d,%d,0,L^FD%s^FS", x, y, mid, mid, tw, nameLines, zplText(it.Name))
-	y += nameLines*mid + m/2
-	if showCat && it.Category != "" && y+small < pnY-m/3 {
-		fmt.Fprintf(&b, "^FO%d,%d^A0N,%d,%d^FB%d,1,0,L^FD%s^FS", x, y, small, small, tw, zplText(it.Category))
-	}
-	// lange Nummern kleiner setzen statt abschneiden (Font 0: Zeichen ≈ 0,55 × Höhe breit)
-	num := it.numText()
-	pf := mid
-	if n := len([]rune(num)); n > 0 {
-		if fit := int(float64(tw) / (0.55 * float64(n))); fit < pf {
-			pf = max(fit, small*2/3)
-		}
-	}
-	fmt.Fprintf(&b, "^FO%d,%d^A0N,%d,%d^FB%d,1,0,L^FD%s^FS", x, pnY+(mid-pf), pf, pf, tw, zplText(num))
-	fmt.Fprintf(&b, "^FO%d,%d^A0N,%d,%d^FB%d,1,0,L^FD%s^FS", x, by, small, small, tw*2/3, zplText(it.Manufacturer))
-	fmt.Fprintf(&b, "^FO%d,%d^A0N,%d,%d^FB%d,1,0,R^FD%s^FS", x, by, small, small, tw, zplText(it.rightText()))
-	b.WriteString("^XZ\n")
-	return b.String()
+	return zplLayoutLabel(builtinLabelLayout(it, s, showCat), it, s, z, copies)
 }
 
 // zplTestLabel: Testetikett mit Rahmen, Texten und QR-Code.

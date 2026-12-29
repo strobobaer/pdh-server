@@ -79,6 +79,10 @@ func TestLabelsPageRenders(t *testing.T) {
 		Location: "Halle 1 › Regal A › Fach 3", LocationLeaf: "Fach 3", QR: svg}
 	for _, size := range []string{"62x29", "a4-70x37"} {
 		s := labelSizeByKey(size)
+		items := []labelItem{item}
+		items[0].URL = "https://pdh/inventory/s1"
+		applyBuiltin(items, s, true, "")
+		item := items[0]
 		data := LabelsPageData{Size: s, Sizes: labelSizes, Labels: []labelItem{item}, Copies: 1, ShowCat: true,
 			Params: []struct{ Key, Value string }{{"part", "s1"}}}
 		if s.Sheet {
@@ -95,8 +99,8 @@ func TestLabelsPageRenders(t *testing.T) {
 			t.Fatalf("%s: %v", size, err)
 		}
 		out := buf.String()
-		for _, want := range []string{"Fach 3", "4711-A", "SKF", "Rillenkugellager 6205", "Mindestmenge", "<svg", `name="part" value="s1"`} {
-			if !strings.Contains(out, want) {
+		for _, want := range []string{"Fach 3", "4711-A", "SKF", "Rillenkugellager 6205", "Min 4 Stück", "<svg", `name="part" value="s1"`} {
+			if !strings.Contains(out, want) && !strings.Contains(strings.ReplaceAll(out, "\n", " "), want) {
 				t.Errorf("%s: Etikett enthält %q nicht", size, want)
 			}
 		}

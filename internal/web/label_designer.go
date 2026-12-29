@@ -35,7 +35,7 @@ type labelElement struct {
 	Mono    bool    `json:"mono"`  // Festbreite (Nummern)
 	Align   string  `json:"align"` // left|center|right
 	Max     int     `json:"max"`   // höchstens so viele Zeichen (0 = egal)
-	Lines   int     `json:"lines"` // höchstens so viele Zeilen (1–4)
+	Lines   int     `json:"lines"` // höchstens so viele Zeilen (1–8)
 	Line    bool    `json:"line"`  // Linie unter dem Feld
 	Prefix  string  `json:"prefix"`
 	Text    string  `json:"text"` // Freitext
@@ -49,6 +49,9 @@ type labelElement struct {
 	Th   float64 `json:"th,omitempty"`   // Strichstärke Linie/Kasten in mm
 	Src  string  `json:"src,omitempty"`  // Barcode: Feld, dessen Wert kodiert wird (leer = Text)
 	Hri  bool    `json:"hri,omitempty"`  // Barcode: Klartext darunter
+
+	// Kleinste Schrift in pt (0 = aus): Der Text bricht um und wird bis dahin kleiner, erst dann mit „…“ gekürzt (label_fit.go).
+	Min float64 `json:"minsize,omitempty"`
 }
 
 // Zusatzelemente: gibt es beliebig oft, ohne Katalogfeld.
@@ -92,41 +95,6 @@ func labelFieldLabel(key string) string {
 		}
 	}
 	return key
-}
-
-// defaultLabelLayout: entspricht der bisherigen festen Gestaltung.
-func defaultLabelLayout(s labelSize) labelLayout {
-	pad := 1.5
-	q := s.H - 2*pad
-	tx := pad + q + 1.5
-	tw := s.W - tx - 2
-	fs := func(c, n float64) float64 {
-		if s.Compact {
-			return c
-		}
-		return n
-	}
-	locH, nameH, rowH := fs(3.6, 4.4), fs(5.6, 6.8), fs(3.2, 3.8)
-	pnY := s.H - pad - rowH - fs(2.6, 3.0)
-	el := []labelElement{
-		{Key: "qr", X: pad, Y: pad, W: q, H: q, Visible: true},
-		{Key: "logo", X: s.W - 13.5, Y: 1.2, W: 12, H: 3.6, Visible: !s.Compact},
-		{Key: "loc", X: tx, Y: pad, W: tw, H: locH, Size: fs(9, 11), Bold: true, Lines: 1, Line: true, Visible: true},
-		{Key: "path", X: tx, Y: pad + locH + 0.3, W: tw, H: 2.6, Size: 5.5, Lines: 1, Visible: true},
-		{Key: "infra", X: tx, Y: pnY - 2.6, W: tw, H: 2.4, Size: 5.5, Lines: 1, Visible: false},
-		{Key: "name", X: tx, Y: pad + locH + 3.0, W: tw, H: nameH, Size: fs(7, 8.5), Bold: true, Lines: 2, Visible: true},
-		{Key: "cat", X: tx, Y: pad + locH + 3.0 + nameH + 0.2, W: tw, H: 2.2, Size: 5.5, Lines: 1, Visible: !s.Compact},
-		{Key: "pn", X: tx, Y: pnY, W: tw, H: fs(3.0, 3.6), Size: fs(8, 10), Bold: true, Mono: true, Lines: 2, Visible: true},
-		{Key: "mf", X: tx, Y: s.H - pad - rowH + 0.4, W: tw * 0.62, H: rowH - 0.4, Size: fs(6, 7), Bold: true, Lines: 1, Visible: true},
-		{Key: "min", X: tx + tw*0.62, Y: s.H - pad - rowH + 0.4, W: tw * 0.38, H: rowH - 0.4, Size: fs(6.5, 7.5), Bold: true, Align: "right", Lines: 1, Prefix: "Min ", Visible: true},
-		{Key: "mpn", X: tx, Y: pnY - 2.6, W: tw, H: 2.4, Size: 6, Lines: 1, Visible: false},
-		{Key: "ean", X: tx, Y: pnY - 2.6, W: tw, H: 2.4, Size: 6, Mono: true, Lines: 1, Visible: false},
-		{Key: "text", X: tx, Y: pnY - 2.6, W: tw, H: 2.4, Size: 6, Lines: 1, Text: "Freitext", Visible: false},
-	}
-	for i := range el {
-		el[i] = roundElement(el[i])
-	}
-	return labelLayout{Size: s.Key, Elements: el}
 }
 
 func roundElement(e labelElement) labelElement {
@@ -197,7 +165,9 @@ func (e labelElement) text(it labelItem) string {
 		return ""
 	}
 	if e.Max > 0 {
-		if r := []rune(v); len(r) > e.Max {
+		if e.fitted() {
+			v = labelClip(v, e.Key, e.Max)
+		} else if r := []rune(v); len(r) > e.Max {
 			v = string(r[:e.Max-1]) + "…"
 		}
 	}
@@ -269,6 +239,10 @@ func (l *labelLayout) parts(it labelItem, logo string) []labelPart {
 		default:
 			t := e.text(it)
 			if t == "" {
+				continue
+			}
+			if e.fitted() {
+				out = append(out, e.fitPart(t))
 				continue
 			}
 			size := e.Size
@@ -348,6 +322,10 @@ func drawElementPDF(p *fpdf.Fpdf, e labelElement, it labelItem, x0, y0 float64) 
 		if e.Bold {
 			style = "B"
 		}
+		if e.fitted() {
+			drawFitPDF(p, e, t, family, style, x, y)
+			return
+		}
 		p.SetFont(family, style, e.Size)
 		if isPathKey(e.Key) { // der Pfad soll ganz zu lesen sein
 			for size := e.Size; size > 3.5 && p.GetStringWidth(pdfText(p, t)) > e.W; size -= 0.25 {
@@ -423,10 +401,14 @@ func zplLayoutLabel(l *labelLayout, it labelItem, s labelSize, z zebraSettings, 
 		if t == "" {
 			continue
 		}
-		orient := "N"
+		orient, uy := "N", y
 		if e.Rot != 0 { // gedreht: Orientierung R/I/B, Ursprung links oben im gedrehten Rahmen
 			orient = zplOrient(e.Rot)
 			x, y = zplRotBox(e.Rot, x, y, w, hgt)
+		}
+		if e.fitted() {
+			zplFitText(&b, e, t, orient, x, y, w, uy, math.Min(sx, sy), z)
+			continue
 		}
 		fh := int(e.Size * math.Min(sx, sy) * float64(z.DPI) / 72)
 		zlines := e.lineCount(t)
@@ -484,6 +466,10 @@ func dymoLayoutLabel(l *labelLayout, it labelItem, s labelSize, t dymoLabelType,
 		if txt == "" {
 			continue
 		}
+		size := e.Size
+		if e.fitted() {
+			size, txt = e.dymoFit(txt)
+		}
 		align := map[string]string{"left": "Left", "center": "Center", "right": "Right"}[e.Align]
 		name := strings.ToUpper(e.Key)
 		if e.ID != "" {
@@ -492,7 +478,7 @@ func dymoLayoutLabel(l *labelLayout, it labelItem, s labelSize, t dymoLabelType,
 		if e.Rot != 0 { // Bounds sind der gedrehte Umriss um die Mitte
 			x, y, w, hgt = rotBounds(e.Rot, x, y, w, hgt)
 		}
-		b.WriteString(dymoRotate(dymoText(name, txt, e.Size*math.Min(sx, sy), e.Bold, x, y, w, hgt, align), e.Rot))
+		b.WriteString(dymoRotate(dymoText(name, txt, size*math.Min(sx, sy), e.Bold, x, y, w, hgt, align), e.Rot))
 	}
 	b.WriteString(`</DieCutLabel>`)
 	return b.String()

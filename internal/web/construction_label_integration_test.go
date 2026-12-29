@@ -125,6 +125,15 @@ func TestConstructionExemptLabels(t *testing.T) {
 		{"Messstellen Filter Presse", "/energy/meters?infra=" + e.presse},
 	}
 
+	// Auf dem Etikett darf jeder Name umbrochen sein.
+	has := func(page, body, want string) bool {
+		if page == "Etiketten" {
+			flat := strings.NewReplacer(" › ", "", "\n", "", " ", "", "-", "")
+			body, want = flat.Replace(body), flat.Replace(want)
+		}
+		return strings.Contains(body, want)
+	}
+
 	// Nicht-Mitglied: überall „… Linie – Im Bau“, nirgends „Presse“, kein Verweis außer auf die Hinweisseite
 	for _, p := range pages {
 		rec := get(x, p.path)
@@ -133,7 +142,7 @@ func TestConstructionExemptLabels(t *testing.T) {
 			t.Errorf("X %s: HTTP %d %.300s", p.name, rec.Code, body)
 			continue
 		}
-		if !strings.Contains(body, label) {
+		if !has(p.name, body, label) {
 			t.Errorf("X %s: %q fehlt", p.name, label)
 		}
 		for _, bad := range []string{presseName, "B5 Presse", "/a/" + e.presse, "/infrastructure/" + e.presse, "/a/" + e.linie} {
@@ -264,8 +273,8 @@ func TestConstructionExemptLabels(t *testing.T) {
 		for _, p := range pages {
 			rec := get(who.uid, p.path)
 			body := rec.Body.String()
-			if rec.Code != http.StatusOK || !strings.Contains(body, presseName) || strings.Contains(body, label) {
-				t.Errorf("%s %s: HTTP %d, Presse da: %v, Ersatz da: %v", who.n, p.name, rec.Code, strings.Contains(body, presseName), strings.Contains(body, label))
+			if rec.Code != http.StatusOK || !has(p.name, body, presseName) || has(p.name, body, label) {
+				t.Errorf("%s %s: HTTP %d, Presse da: %v, Ersatz da: %v", who.n, p.name, rec.Code, has(p.name, body, presseName), has(p.name, body, label))
 			}
 		}
 		if body := get(who.uid, "/a/"+g).Body.String(); !strings.Contains(body, linieName+" › "+presseName) {
