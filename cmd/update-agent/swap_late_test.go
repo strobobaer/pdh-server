@@ -452,7 +452,7 @@ func TestManualRunDuringJob(t *testing.T) {
 		{"Agent selbst", "active", "PDH_UPDATE_AGENT_PROTO=2 ", nil, true},
 	} {
 		e := newSwapEnv(t)
-		e.jobOpen(t, tc.active, "1")
+		e.jobOpen(t, tc.active, "4194303") // nie 1: So heißt in Git Bash der eigene Elternprozess
 		e.env += tc.env
 		args := []string{"--commit", e.neu, "--no-restart"}
 		if tc.args != nil {
