@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.510] – 2026-12-29
+
+### Neu
+- Werkzeuge wechseln direkt an der Maschine: Am Terminal führt die Kachel „Werkzeugwechsel“ mit großen Tasten durch dieselben Schritte wie am PC. Sie wird je Terminal eingeschaltet (Funktionen am Terminal, Grundwert aus) und verlangt immer die Karte.
+- Werkzeuge scannen: Der QR-Code auf dem Etikett, die Werkzeugnummer oder die eingravierte Nummer öffnet die Akte und wählt das Werkzeug im Wechsel aus.
+- Etiketten für Werkzeuge mit QR-Code, Bezeichnung, Nummer und Gravur, einzeln aus der Akte, für die gefilterte Liste oder gleich nach „Mehrere anlegen“. Im Etiketten-Designer gibt es dafür die Art „Werkzeug“.
+- Schärfkosten nachtragen, wenn die Rechnung später kommt: je Werkzeug oder als Gesamtbetrag, an der Sendung, am Schärfauftrag und in der Akte. Im Verlauf steht, wer den Betrag wann eingetragen hat und was vorher dort stand.
+- Widget „Schärfkosten fehlen“ mit den Sendungen, zu denen noch ein Betrag fehlt.
+
+### Sicherheit
+- Der Werkzeugwechsel am Terminal gilt nur für Einsatzstellen an der Anlage des Terminals und darunter; es zählen die eigenen Rechte der Person mit der Karte.
+
 ## [0.82.507] – 2026-12-29
 
 ### Neu

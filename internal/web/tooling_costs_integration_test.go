@@ -3,6 +3,8 @@
 package web
 
 import (
+	"context"
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -39,6 +41,10 @@ func TestToolingCostsLater(t *testing.T) {
 	for _, path := range []string{page, "/werkzeuge/" + t1 + "?tab=sharpen"} {
 		wantBody(t, "nur Ansehen "+path, e.get(view, path), nil, []string{`id="kosten"`})
 	}
+	missing := func(who string) string { return tlWidget(t, e, loadListToolingCosts, who) }
+	number := e.str(`SELECT number FROM tooling_orders WHERE id = $1::uuid`, o)
+	wantBody(t, "Widget", missing(uid), []string{number, "2 Beträge fehlen", page + "?kosten=1"}, nil)
+	wantBody(t, "Widget, nur Ansehen", missing(view), nil, []string{number})
 	wantCode(t, "ohne Recht", e.do("POST", page+"/kosten", view, e.costForm(url.Values{"cost_total": {"5"}}, e1)), 403)
 	wantCode(t, "ohne Recht, Akte", e.do("POST", "/werkzeuge/"+t1+"/kosten", view, e.costForm(url.Values{"cost_" + e1: {"5"}}, e1)), 403)
 
@@ -51,6 +57,7 @@ func TestToolingCostsLater(t *testing.T) {
 		t.Fatalf("Beträge %s", got)
 	}
 	wantCode(t, "Doppelklick", e.do("POST", page+"/kosten", uid, total), 303)
+	wantBody(t, "Widget nach dem Nachtrag", missing(uid), nil, []string{number})
 	wantBody(t, "Summe", e.get(uid, page), []string{"25,01 €"}, nil)
 
 	path := "/werkzeuge/" + t1 + "/kosten"
@@ -72,4 +79,13 @@ func TestToolingCostsLater(t *testing.T) {
 		t.Fatalf("%s gültige Beträge", n)
 	}
 	wantCode(t, "zurückgenommen", e.do("POST", path, uid, url.Values{"cost_" + e1: {"5"}, "seen_" + e1: {e.costSeen(e1)}}), 422)
+}
+
+func tlWidget(t *testing.T, e *tlEnv, load func(*Handler, context.Context, string, WidgetInstance, func(string) bool) (any, error), who string) string {
+	t.Helper()
+	v, err := load(e.h, e.req("GET", "/", who, nil).Context(), who, WidgetInstance{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fmt.Sprintf("%+v", v)
 }

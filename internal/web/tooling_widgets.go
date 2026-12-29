@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -135,6 +136,42 @@ func loadListToolingOrders(h *Handler, ctx context.Context, uid string, _ Widget
 		out = append(out, it)
 	}
 	return out, nil
+}
+
+// loadListToolingCosts: Sendungen der letzten zwölf Monate, zu denen Schärfkosten fehlen; die ältesten zuerst. Nur Werkzeuge, deren
+// Kosten die Person eintragen darf (toolingCostSQL).
+func loadListToolingCosts(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
+	r, err := h.areaRequest(ctx, uid, permToolingView)
+	if r == nil || err != nil || !h.hasPerm(r, permToolingView) {
+		return nil, err
+	}
+	cond, args, err := h.toolingCostSQL(r, nil)
+	if err != nil || cond == "" {
+		return nil, err
+	}
+	rows, err := h.db.Query(ctx, `SELECT o.id::text, o.number, COALESCE(bp.name, ''), COUNT(*)::int, MAX(e.happened_at)
+		FROM tooling_orders o JOIN tooling_order_items x ON x.order_id = o.id JOIN tooling_items i ON i.id = x.item_id
+		JOIN tooling_events e ON e.id = x.end_event_id LEFT JOIN business_partners bp ON bp.id = o.partner_id
+		WHERE o.external AND x.result IN ('sharpened', 'blunt', 'retired') AND e.undone_at IS NULL AND e.cost IS NULL
+			AND e.happened_at >= NOW() - INTERVAL '12 months' AND `+cond+`
+		GROUP BY o.id, bp.name ORDER BY MAX(e.happened_at), o.number LIMIT `+strconv.Itoa(widgetRows), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	lang := ctxLang(ctx)
+	var out []listItem
+	for rows.Next() {
+		var id, number, partner string
+		var n int
+		var back time.Time
+		if err := rows.Scan(&id, &number, &partner, &n, &back); err != nil {
+			return nil, err
+		}
+		out = append(out, listItem{Icon: "ti-receipt", Title: joinSub(number, partner), Sub: joinSub(tr(lang, "zurück"), toolingAt(&back)), URL: toolingOrdersURL + "/" + id + "?kosten=1",
+			Badge: countText(lang, n, "Betrag fehlt", "Beträge fehlen"), BadgeClass: "b-amber"})
+	}
+	return out, rows.Err()
 }
 
 // toolingChanges: die letzten Ein- und Ausbauten an sichtbaren Anlagen.

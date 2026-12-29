@@ -563,13 +563,16 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     der Prüfung in 18): Paket 1 und 2 (Akte, Einsatzstellen, Wechsel, Reihenerfassung, „geschärft zurück“, Ausmustern, Laufleistung,
     Intervalle, Meldungen; Migrationen 548–550) mit 0.82.489 gebaut (`core/tooling`, `tooling*.go`); offen Browserprüfung am
     Testverbund. Paket 3 (Schärfauftrag, Versand, Lieferschein, Kosten; Migration 551, `tooling_orders*.go`, `completion_tooling.go`)
-    mit 0.82.497 gebaut; offen Browserprüfung am Testverbund. Es fehlen Paket 4–6: Terminal, Kleinteile als Menge samt „Aus dem Lager übernehmen“,
+    mit 0.82.497 gebaut; offen Browserprüfung am Testverbund. Paket 4 (Terminal, Scannen,
+    Etikett „Werkzeug“, Kosten nachtragen; Migrationen 630/631, `terminal_tooling.go`, `tooling_scan.go`, `tooling_labels.go`, `tooling_costs.go`) mit
+    0.82.510 gebaut; offen Browserprüfung am Testverbund und Probe am echten Terminal samt Etikettendrucker. Es fehlen Paket 5 und 6: Kleinteile als Menge samt „Aus dem Lager übernehmen“,
     Zerspaner mit Kopf/Messer/Satz, Auswertungen. Dauerregeln: Einsätze und Zustände nur über `internal/core/tooling` buchen (Sperre
     Einsatzstelle, dann Aufgaben, dann Werkzeuge nach ID), aus der Oberfläche nur über `toolingBook` (Rechte vor der Transaktion, Grundlage darin
     neu gelesen) und mit gesehenem Stand (`UseStamp`, `letzter`); der Zähler der Anlage ist nur ein Vorschlag und macht nie
     „fällig“; Einsatzstellen werden stillgelegt, nicht gelöscht; Kosten zeigen nur über `toolingCostSQL`/`toolingCostIDs`; der
     Posten eines Auftrags schließt nur in `step()` des Kerns. Aufgaben löschen für Personen nur über `tasks.Service.Delete` (`DeleteGuard`).
-    Für Paket 4 vorgemerkt: Schärfkosten nachtragen, wenn die Rechnung später kommt (neuer Schritt im Verlauf, Migration).
+    Kosten nach dem Ergebnis nur über `tooling.SetCosts`; der Schritt `cost` zählt nie als letzter Schritt und in keiner Summe. Terminal und PC buchen den
+    Wechsel nur über `toolingChangeBook`, das Terminal immer mit Karte und nur im eigenen Baum. Gescannte Werkzeuge erkennt nur `toolingHits`.
 
 24. **Antworten des Anwenders vom 28.12.2026:** KI-Zugang Wartung/Material/Zeiten bestätigt (Zweig `ki-zugang-rest`, im Bau): Material **und** Zeiten nur als
     Vorschlag mit Bestätigung im PDH, Kollegen „war dabei“ nur unbestätigt, Prüfpflichten schließt nur der Mensch ab, Schalter ab Werk aus. Rüstzeit: Beteiligte
