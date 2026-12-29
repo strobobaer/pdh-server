@@ -25,6 +25,7 @@ type toolingUseRow struct {
 	ID, ItemID, Item, ItemName, PlaceID, Place, InfraID, Infra string
 	Start, End, By, EndBy, Note, Reason, FaultID, Fault        string
 	Unplanned, Open                                            bool
+	Hidden                                                     bool // an einer Anlage, die die Person nicht sieht: ohne Zeiten, Personen und Werte
 	Days                                                       int
 	StartedAt                                                  time.Time
 	EndedAt                                                    *time.Time
@@ -35,7 +36,7 @@ type toolingUseRow struct {
 type toolingEventRow struct {
 	ID, Action, Label, At, By, Recorded, Reason, Partner, Storage, Note, Place string
 	Size, Cost                                                                 string
-	External                                                                   bool
+	External, Hidden                                                           bool   // Hidden wie toolingUseRow
 	Undone, UndoneBy, UndoNote                                                 string // zurückgenommen
 	InfraID                                                                    string // Anlage des Einsatzes
 	cost                                                                       float64
@@ -117,7 +118,7 @@ func (h *Handler) toolingUsesBy(ctx context.Context, places toolingPlaces, order
 		}
 		u.Days = max(0, int(end.Sub(u.StartedAt).Hours()/24))
 		if u.Infra = places.infraName(u.InfraID); !places.sees(u.InfraID) {
-			u.Place, u.PlaceID, u.FaultID, u.Fault = "", "", "", ""
+			u = toolingUseRow{ID: u.ID, ItemID: u.ItemID, Item: u.Item, ItemName: u.ItemName, InfraID: u.InfraID, Infra: u.Infra, Unplanned: u.Unplanned, Open: u.Open, Hidden: true}
 		}
 		out = append(out, u)
 	}
@@ -162,6 +163,11 @@ func (h *Handler) toolingEvents(ctx context.Context, places toolingPlaces, id st
 			e.Place = places.infraName(infra)
 			if places.sees(infra) {
 				e.Place = joinSub(e.Place, place)
+			} else { // wann, wer und warum bleibt bei der anderen Abteilung
+				e.At, e.By, e.Recorded, e.Reason, e.Note, e.UndoneBy, e.UndoNote = "", "", "", "", "", "", ""
+				if e.Hidden = true; e.Undone != "" {
+					e.Undone = "–"
+				}
 			}
 		}
 		e.Storage = stockNodePath(places.lang, node, places.storagePath, places.storageHidden)
@@ -278,7 +284,7 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 	}
 	for i := range d.Uses {
 		u := &d.Uses[i]
-		if d.Tab == "uses" && d.Can.Change && u.ID == q.Get("einsatz") && h.toolingAtInfra(r, permToolingChange, u.InfraID) {
+		if d.Tab == "uses" && !u.Hidden && d.Can.Change && u.ID == q.Get("einsatz") && h.toolingAtInfra(r, permToolingChange, u.InfraID) {
 			d.Note = u
 			if d.NoteStamp, err = tooling.UseStamp(ctx, h.db, u.ID); err == nil {
 				d.NoteUnits, err = h.toolingNoteUnits(ctx, lang, u.ID, u.Open)

@@ -194,6 +194,9 @@ func (h *Handler) toolingUseValues(ctx context.Context, lang string, uses []tool
 	at := map[string]int{}
 	ids := make([]string, 0, len(uses))
 	for i, u := range uses {
+		if u.Hidden {
+			continue
+		}
 		at[u.ID] = i
 		ids = append(ids, u.ID)
 	}
@@ -235,7 +238,8 @@ type toolingUseValue struct {
 	Check      bool
 }
 
-// toolingItemUnits: Laufleistung eines Werkzeugs je Einheit, samt laufendem Einsatz.
+// toolingItemUnits: Laufleistung eines Werkzeugs je Einheit, samt laufendem Einsatz. Läuft er an einer Anlage, die die Person
+// nicht sieht (places.fill hat PlaceID geleert), fehlen Zwischenstand, Zähler und Frist – die Summen heißen dann „mindestens“.
 func (h *Handler) toolingItemUnits(ctx context.Context, lang string, t toolingItem) ([]toolingUnitView, toolingDue, error) {
 	totals, err := tooling.ItemTotals(ctx, h.db, t.ID)
 	if err != nil {
@@ -243,7 +247,7 @@ func (h *Handler) toolingItemUnits(ctx context.Context, lang string, t toolingIt
 	}
 	var due toolingDue
 	open := map[string]tooling.UnitState{}
-	if t.UseID != "" {
+	if t.UseID != "" && t.PlaceID != "" {
 		now := time.Now()
 		list, err := tooling.OpenStates(ctx, h.db, now, `u.id = $2::uuid`, t.UseID)
 		if err != nil {

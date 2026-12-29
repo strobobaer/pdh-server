@@ -46,12 +46,13 @@
   <tbody>{{range .Uses}}<tr>
     {{if $i}}<td class="lb-wrap">{{if .ItemID}}<a href="/werkzeuge/{{.ItemID}}">{{.Item}} · {{.ItemName}}</a>{{else}}{{.ItemName}}{{end}}</td>{{end}}
     {{if $p}}<td class="lb-wrap">{{.Infra}}{{if .Place}} · <a href="/werkzeuge/stellen/{{.PlaceID}}">{{.Place}}</a>{{end}}</td>{{end}}
+    {{if .Hidden}}<td>–</td><td>{{if .Open}}<span class="badge b-blue">{{t "im Einsatz"}}</span>{{else}}–{{end}}</td><td class="lb-num">–</td><td>–</td><td>–</td><td>–</td>{{else}}
     <td>{{.Start}}{{with .By}}<br><small class="rec-sub">{{.}}</small>{{end}}</td>
     <td>{{if .Open}}<span class="badge b-blue">{{t "im Einsatz"}}</span>{{else}}{{.End}}{{with .EndBy}}<br><small class="rec-sub">{{.}}</small>{{end}}{{end}}</td>
     <td class="lb-num">{{.Days}}</td>
     <td class="lb-wrap">{{range .Values}}<div>{{.Text}}{{if .Check}} <span class="badge b-amber" title="{{t "Der Zählerstand dahinter wurde gelöscht oder für ungültig erklärt."}}">{{t "Stand prüfen"}}</span>{{end}}{{with .Note}} <small class="rec-sub">{{.}}</small>{{end}}</div>{{else}}{{if not $n}}–{{end}}{{end}}{{if $n}}<a class="btn btn-small" href="{{$n}}?tab=uses&amp;einsatz={{.ID}}#werte">{{if .Open}}{{t "Zwischenstand"}}{{else if .Values}}{{t "ändern"}}{{else}}{{t "nachtragen"}}{{end}}</a>{{end}}</td>
     <td class="lb-wrap">{{if .Open}}–{{else if .Unplanned}}<span class="badge b-red">{{t "außerplanmäßig"}}</span> {{.Reason}}{{if .FaultID}}<br><a href="/faults/{{.FaultID}}">{{.Fault}}</a>{{end}}{{else}}{{t "planmäßig"}}{{end}}</td>
-    <td class="lb-wrap">{{or .Note "–"}}</td>
+    <td class="lb-wrap">{{or .Note "–"}}</td>{{end}}
   </tr>{{end}}</tbody></table></div>
 {{else}}<p class="rec-sub">{{t "Noch kein Einsatz."}}</p>{{end}}
 {{end}}

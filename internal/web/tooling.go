@@ -351,7 +351,7 @@ func (p toolingPlaces) fill(t *toolingItem) {
 	t.StoragePath = stockNodePath(p.lang, t.StorageID, p.storagePath, p.storageHidden)
 	t.InfraPath, t.LastInfraPath = p.infraName(t.InfraID), p.infraName(t.LastInfraID)
 	if t.InfraID != "" && !p.sees(t.InfraID) {
-		t.PlaceName, t.PlaceID = "", ""
+		t.PlaceName, t.PlaceID, t.Since = "", "", nil
 	}
 }
 
