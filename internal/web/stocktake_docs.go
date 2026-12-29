@@ -656,11 +656,24 @@ func (h *Handler) StocktakeProtocolPDF(w http.ResponseWriter, r *http.Request) {
 	att, err := h.stocktakeFileID(ctx, id, stocktakeDocProtocol)
 	if err == nil && att == "" {
 		switch {
+		case meta.Legacy && printRunOf(r) != nil: // noch nicht abgelegt: zeigen, was „Protokoll ablegen“ ablegt
+			run := printRunOf(r)
+			run.note = "Dieses Protokoll ist noch nicht abgelegt. Es wird immer als Kopie ausgegeben."
+			run.deposit = &printDeposit{Action: "/inventory/stocktake/" + id + "/protocol", Label: "Protokoll ablegen"}
+			now := time.Now().UTC()
+			d.Late = &now
+			h.serveStocktakeUnstored(w, r, id, d)
+			return
 		case meta.Legacy:
 			h.stocktakeDocError(w, r, http.StatusNotFound, "Für eine Inventur von vor der Festschreibung wird das Protokoll nur auf Knopfdruck erstellt.")
 			return
 		case h.Mirror().On:
 			h.stocktakeDocError(w, r, http.StatusConflict, "Das Protokoll ist noch nicht erstellt. Bitte am aktiven Server öffnen.")
+			return
+		case printPreviewing(r): // abgelegt wird es erst mit dem ersten Ausdruck
+			run := printRunOf(r)
+			run.note, run.single = stocktakeFirstPrint, true
+			h.serveStocktakeUnstored(w, r, id, d)
 			return
 		}
 		if _, err = h.ensureStocktakeProtocol(ctx, id, stocktakeDocProtocol); err == nil {
@@ -672,6 +685,21 @@ func (h *Handler) StocktakeProtocolPDF(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.serveStocktakeFile(w, r.WithContext(ctx), id, att)
+}
+
+const stocktakeFirstPrint = "Der erste Ausdruck ist das Original, jeder weitere eine Kopie. Diese Vorschau trägt deshalb den Vermerk „Kopie“."
+
+// serveStocktakeUnstored: das Protokoll, wie es abgelegt würde – als Kopie, ohne es zu speichern.
+func (h *Handler) serveStocktakeUnstored(w http.ResponseWriter, r *http.Request, id string, d *stDocument) {
+	data, err := renderStocktakeProtocol(d)
+	if err == nil {
+		data, err = stampStocktakeCopy(r.Context(), data, "application/pdf", time.Now())
+	}
+	if err != nil {
+		h.stocktakeDocFail(w, r, id, err)
+		return
+	}
+	_ = stServe(w, "Inventurprotokoll "+d.Number+" ("+stCopyMark+").pdf", "application/pdf", data)
 }
 
 // stocktakeFileID: der Anhang dieser Art ("" = keiner).
@@ -719,7 +747,22 @@ func (h *Handler) serveStocktakeFile(w http.ResponseWriter, r *http.Request, ses
 		h.stocktakeDocError(w, r, http.StatusConflict, "Die gespeicherte Datei passt nicht mehr zu ihrer Prüfsumme und wird nicht angezeigt.")
 		return
 	}
-	isCopy := docKind == stocktakeDocSigned || (docKind == stocktakeDocProtocol && legacy) || !stDelivers(r) || h.Mirror().On
+	alwaysCopy := docKind == stocktakeDocSigned || (docKind == stocktakeDocProtocol && legacy) || h.Mirror().On
+	isCopy := alwaysCopy || !stDelivers(r)
+	if run := printRunOf(r); run != nil && !alwaysCopy {
+		// Die Vorschau verbraucht das Original nicht; vom Original gibt es nur ein Exemplar
+		var gone bool
+		if err := h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM inventory_session_events
+			WHERE session_id = $1::uuid AND kind = $2 AND details ->> 'doc' = $3)`, sessionID, stocktakePrinted, docKind).Scan(&gone); err != nil {
+			h.stocktakeDocFail(w, r, sessionID, err)
+			return
+		}
+		if !gone {
+			run.single = true
+			run.note = stocktakeFirstPrint
+		}
+		isCopy = isCopy || !run.confirmed
+	}
 	var original pgx.Tx // das Original ist vorgemerkt, bis die Datei hinausging
 	if !isCopy {
 		if original, err = h.takeStocktakeOriginal(r.Context(), sessionID, docKind, getUser(r).ID); err != nil {
@@ -785,6 +828,10 @@ func (h *Handler) StocktakeProtocolCreate(w http.ResponseWriter, r *http.Request
 	}
 	var closed bool
 	err := h.db.QueryRow(req.Context(), `SELECT status::text <> 'open' FROM inventory_sessions WHERE id = $1::uuid`, id).Scan(&closed)
+	if err == nil && closed && printJobOf(r) == "" { // erst ansehen, dann ablegen
+		http.Redirect(w, r, "/inventory/stocktake/"+id+"/protocol", http.StatusSeeOther)
+		return
+	}
 	if err == nil && !closed {
 		h.stocktakeDocError(w, r, http.StatusConflict, "Eine offene Inventur hat noch kein Protokoll.")
 		return

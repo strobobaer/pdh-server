@@ -284,6 +284,26 @@ func TestStocktakeDocumentsCancelAndLegacy(t *testing.T) {
 	if got := x.docs(sid); got != "stocktake_protocol" {
 		t.Fatalf("nach dem Abbrechen: %q", got)
 	}
+	// Die Vorschau verbraucht das Original nicht; „Drucken“ bekommt es genau einmal
+	x.h.printRoute(x.rt, "/vorschau/{id}/protocol", x.h.StocktakeProtocolPDF)
+	pre := "/vorschau/" + sid + "/protocol"
+	x.copied("Vorschau", x.pdf(boss, pre))
+	x.copied("Vorschau", x.pdf(boss, pre))
+	if got := x.printed(sid); got != "" {
+		t.Fatalf("Vorschau hat das Original verbraucht: %q", got)
+	}
+	for i := 0; i < 2; i++ {
+		w := x.do(boss, "POST", pre+"/drucken", url.Values{"job": {newPrintJob()}, "ziel": {"pc"}}, nil)
+		if w.Code != http.StatusOK || !bytes.HasPrefix(w.Body.Bytes(), []byte("%PDF-")) {
+			t.Fatalf("Drucken: HTTP %d %.200s", w.Code, w.Body)
+		}
+		if _, marked := stCopyPages(t, w.Body.Bytes()); (marked == 0) != (i == 0) {
+			t.Errorf("Ausdruck %d: %d Seiten mit „Kopie“", i+1, marked)
+		}
+	}
+	if got := x.printed(sid); got != "stocktake_protocol:"+boss {
+		t.Errorf("Original: %q", got)
+	}
 
 	// Altinventur: abgeschlossen ohne Protokoll, Verlauf als „legacy“ gekennzeichnet (wie die Migration)
 	old := x.createDocs(boss, root)
@@ -316,8 +336,19 @@ func TestStocktakeDocumentsCancelAndLegacy(t *testing.T) {
 		t.Fatalf("Altinventur bekam von selbst: %q", got)
 	}
 	// wer nur prüft, darf erstellen und ansehen – immer als Kopie, ein Original gibt es nicht
-	if w := x.do(audit, "POST", old+"/protocol", url.Values{}, nil); w.Code != http.StatusSeeOther {
-		t.Fatalf("nachträglich: HTTP %d %s", w.Code, w.Body.String())
+	x.h.printRoute(x.rt, "/neu/{id}/protocol", x.h.StocktakeProtocolPDF)
+	x.copied("Vorschau der Altinventur", x.pdf(audit, "/neu/"+oid+"/protocol"))
+	if w := x.do(audit, "POST", old+"/protocol", url.Values{}, nil); w.Header().Get("Location") != old+"/protocol" || x.docs(oid) != "" {
+		t.Fatalf("ohne Kennung: HTTP %d %s, abgelegt %q", w.Code, w.Header().Get("Location"), x.docs(oid))
+	}
+	job := url.Values{"job": {newPrintJob()}}
+	for i := 0; i < 2; i++ {
+		if w := x.do(audit, "POST", old+"/protocol", job, nil); w.Code != http.StatusSeeOther {
+			t.Fatalf("nachträglich: HTTP %d %s", w.Code, w.Body.String())
+		}
+	}
+	if got := x.docs(oid); got != "stocktake_protocol" {
+		t.Fatalf("nachträglich abgelegt: %q", got)
 	}
 	att := x.id(`SELECT id::text FROM attachments WHERE ref_type = 'stocktake' AND ref_id = $1::uuid`, oid)
 	for _, p := range []string{"/protocol", "/documents/" + att, "/protocol"} {

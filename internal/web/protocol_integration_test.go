@@ -737,6 +737,7 @@ func TestProtocolPagesRenderIntegration(t *testing.T) {
 	router.Get("/protocols/{id}", e.h.ProtocolDetail)
 	router.Get("/protocols/{id}/pdf", e.h.ProtocolPDF)
 	router.Post("/protocols/bulk", e.h.ProtocolBulk)
+	e.h.printRoute(router, "/protocols/druck", e.h.ProtocolBulkPrint)
 	for _, frame := range []string{"classic", "new"} {
 		e.exec(`UPDATE users SET ui_frame = $2 WHERE id = $1::uuid`, admin, frame)
 		for path, want := range map[string]string{
@@ -766,10 +767,27 @@ func TestProtocolPagesRenderIntegration(t *testing.T) {
 			}
 		}
 	}
-	// Mehrere drucken: eines direkt als PDF
+	// Auswahl drucken: führt in die Vorschau, mehrere in einer Datei oder einzeln als ZIP
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, e.req(admin, "POST", "/protocols/bulk", url.Values{"action": {"print"}, "id": {p.ID}}))
-	if rec.Code != 200 || !strings.HasPrefix(rec.Body.String(), "%PDF") {
-		t.Errorf("Drucken: %d", rec.Code)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/protocols/druck?id="+p.ID {
+		t.Errorf("Drucken: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	task2, _ := e.task(admin)
+	e.h.saveMaintenanceProtocol(e.ctx, task2, admin)
+	both := "/protocols/druck?id=" + p.ID + "&id=" + e.protocols(task2)[0].ID
+	for path, head := range map[string]string{"/protocols/druck?id=" + p.ID: "%PDF", both: "%PDF", both + "&einzeln=1": "PK"} {
+		rec = httptest.NewRecorder()
+		router.ServeHTTP(rec, e.req(admin, "GET", path, nil))
+		if rec.Code != 200 || !strings.HasPrefix(rec.Body.String(), head) {
+			t.Errorf("%s: %d %.200s", path, rec.Code, rec.Body)
+		}
+	}
+	req := e.req(admin, "GET", both, nil)
+	req.Header.Set("Accept", "text/html")
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if body := rec.Body.String(); rec.Code != 200 || !strings.Contains(body, "Einzeln speichern (ZIP)") || !strings.Contains(body, "data-pp-save") {
+		t.Errorf("Vorschau der Auswahl: %d %.300s", rec.Code, body)
 	}
 }

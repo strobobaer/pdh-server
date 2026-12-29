@@ -8,6 +8,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"mime"
 	"net/http"
 	"net/url"
@@ -17,6 +19,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/pdfcpu/pdfcpu/pkg/api"
 
 	"pdh/internal/modules/protocol"
 )
@@ -528,51 +531,18 @@ func (h *Handler) ProtocolBulk(w http.ResponseWriter, r *http.Request) {
 		problems = append(problems, label+": "+h.protoMessage(r, err))
 	}
 	switch action {
-	case "print":
-		var buf bytes.Buffer
-		zw := zip.NewWriter(&buf)
-		var single []byte
-		var name string
+	case "print": // hier nur prüfen, gedruckt wird aus der Vorschau
 		for _, id := range ids {
-			p, err := h.protoLoad(r, id)
-			if err != nil {
+			if p, err := h.protoLoad(r, id); err != nil {
 				fail(id, err)
-				continue
+			} else if !h.protoMayPrint(r, p) {
+				fail(id, errProtoNoPrint)
 			}
-			if !h.protoMayPrint(r, p) {
-				fail(id, errors.New("Dir fehlt das Recht „Formulare drucken“."))
-				continue
-			}
-			n, data, err := h.protoPDF(r.Context(), p)
-			if err != nil {
-				fail(id, err)
-				continue
-			}
-			f, err := zw.Create(n)
-			if err == nil {
-				_, err = f.Write(data)
-			}
-			if err != nil {
-				fail(id, err)
-				continue
-			}
-			single, name = data, n
-			done++
 		}
-		if err := zw.Close(); err != nil || len(problems) > 0 || done == 0 {
-			break
+		if len(problems) == 0 {
+			http.Redirect(w, r, "/protocols/druck?"+url.Values{"id": ids}.Encode(), http.StatusSeeOther)
+			return
 		}
-		kind, disposition, data := "application/zip", "attachment", buf.Bytes()
-		if done == 1 {
-			kind, disposition, data = "application/pdf", "inline", single
-		} else {
-			name = "Protokolle.zip"
-		}
-		w.Header().Set("Content-Type", kind)
-		w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": name}))
-		w.Header().Set("Cache-Control", "private, no-store")
-		_, _ = w.Write(data)
-		return
 	case "release", "send":
 		for _, id := range ids {
 			var err error
@@ -593,10 +563,108 @@ func (h *Handler) ProtocolBulk(w http.ResponseWriter, r *http.Request) {
 	}
 	msg := ""
 	if done > 0 {
-		text := map[string]string{"release": "Protokolle freigegeben", "send": "Protokolle verschickt", "print": "Protokolle gelesen"}[action]
+		text := map[string]string{"release": "Protokolle freigegeben", "send": "Protokolle verschickt"}[action]
 		msg = tr(lang, text) + ": " + strconv.Itoa(done)
 	}
 	h.protocolList(w, r, msg, strings.Join(problems, " · "))
+}
+
+const errProtoNoPrint = protoRefusal("Dir fehlt das Recht „Formulare drucken“.")
+
+// ProtocolBulkPrint: GET /protocols/druck?id=… – die ausgewählten Protokolle in einer Vorschau (printRoute);
+// einzeln=1 liefert sie als einzelne Dateien in einer ZIP-Datei.
+func (h *Handler) ProtocolBulkPrint(w http.ResponseWriter, r *http.Request) {
+	lang := h.requestLang(r)
+	var ids []string
+	for _, id := range r.URL.Query()["id"] {
+		if id = strings.ToLower(id); !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 || len(ids) > protoBulkMax {
+		http.Error(w, tr(lang, "Bitte 1 bis 50 Protokolle auswählen."), http.StatusBadRequest)
+		return
+	}
+	var names []string
+	var files [][]byte
+	for _, id := range ids {
+		p, err := h.protoLoad(r, id)
+		if err == nil && !h.protoMayPrint(r, p) {
+			err = errProtoNoPrint
+		}
+		var name string
+		var data []byte
+		if err == nil {
+			name, data, err = h.protoPDF(r.Context(), p)
+		}
+		if err != nil {
+			http.Error(w, h.protoMessage(r, err), http.StatusNotFound)
+			return
+		}
+		names, files = append(names, name), append(files, data)
+	}
+	kind, disposition, name, data := "application/pdf", "inline", names[0], files[0]
+	var err error
+	switch {
+	case r.URL.Query().Get("einzeln") == "1":
+		kind, disposition, name = "application/zip", "attachment", tr(lang, "Protokolle")+".zip"
+		data, err = zipBundle(names, files)
+	case len(files) > 1:
+		name = tr(lang, "Protokolle") + ".pdf"
+		data, err = mergePDFs(r.Context(), files)
+		if run := printRunOf(r); run != nil {
+			run.extra = &printLink{URL: "/protocols/druck?" + url.Values{"id": ids, "einzeln": {"1"}}.Encode(), Label: "Einzeln speichern (ZIP)"}
+		}
+	}
+	if err != nil {
+		componentLog("protokolle").Error().Err(err).Msg("auswahl zusammenstellen")
+		http.Error(w, tr(lang, "Das PDF konnte gerade nicht erzeugt werden."), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", kind)
+	w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": name}))
+	w.Header().Set("Cache-Control", "private, no-store")
+	_, _ = w.Write(data)
+}
+
+func zipBundle(names []string, files [][]byte) ([]byte, error) {
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for i, n := range names {
+		f, err := zw.Create(n)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := f.Write(files[i]); err != nil {
+			return nil, err
+		}
+	}
+	if err := zw.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// mergePDFs hängt die Dateien hintereinander (ohne Einstellungsordner auf dem Server, wie stampPDFCopy).
+func mergePDFs(ctx context.Context, files [][]byte) (out []byte, err error) {
+	defer func() {
+		if p := recover(); p != nil { // beschädigte Dateien
+			out, err = nil, fmt.Errorf("pdf nicht lesbar: %v", p)
+		}
+	}()
+	conf, err := api.LoadConfiguration(api.ConfigurationOptions{Mode: api.ConfigurationModeStateless})
+	if err != nil {
+		return nil, err
+	}
+	in := make([]io.ReadSeeker, len(files))
+	for i, f := range files {
+		in[i] = bytes.NewReader(f)
+	}
+	var buf bytes.Buffer
+	if err := api.MergeRaw(ctx, in, &buf, false, conf); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 // ── Erstellen ────────────────────────────────────────────────

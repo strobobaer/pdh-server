@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"mime"
 	"net/http"
 	"net/url"
 	"os"
@@ -449,8 +450,64 @@ func renderLabProtocolPDF(p *labProtocol) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// LabProtocolWeb: POST /lab/{id}/protocol – PDF-Protokoll erzeugen, am Auftrag ablegen und auf das
-// Netzlaufwerk des Plans kopieren. Nur für einen bewerteten (bei Vier-Augen: freigegebenen) Auftrag.
+const msgLabProtocolEarly = "Das Protokoll gibt es erst, wenn der Auftrag bewertet (bei Vier-Augen-Freigabe: freigegeben) ist."
+
+func labProtocolName(o labOrderRec) string {
+	return "Pruefprotokoll " + o.Number + " " + time.Now().In(workLocation).Format("2006-01-02") + ".pdf"
+}
+
+// LabProtocolPreview: GET /lab/{id}/protocol – Vorschau des Protokolls (printRoute), abgelegt wird nichts. „Am Auftrag
+// ablegen“ schickt LabProtocolWeb.
+func (h *Handler) LabProtocolPreview(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if !bareUUIDRe.MatchString(id) || h.db == nil || !h.labCan(r, permLabRelease, id) {
+		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
+		return
+	}
+	ctx := r.Context()
+	fail := func(err error) {
+		componentLog("labor").Error().Err(err).Msg("protokoll-vorschau")
+		labBack(w, r, id, "protocol", "", "Das Protokoll konnte nicht erzeugt werden.")
+	}
+	tx, err := h.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		fail(err)
+		return
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	o, err := loadLabOrderTx(ctx, tx, id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if o.Status != "done" {
+		labBack(w, r, id, "protocol", "", msgLabProtocolEarly)
+		return
+	}
+	o.InfraPath = infraPathByID(h.infraTreeFor(r))[o.InfraID]
+	p, err := h.loadLabProtocol(ctx, tx, o)
+	if err != nil {
+		fail(err)
+		return
+	}
+	data, err := renderLabProtocolPDF(p)
+	if err != nil {
+		fail(err)
+		return
+	}
+	if run := printRunOf(r); run != nil {
+		run.note = "Dieses Protokoll ist noch nicht am Auftrag abgelegt."
+		run.deposit = &printDeposit{Action: "/lab/" + id + "/protocol", Label: "Am Auftrag ablegen"}
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": labProtocolName(o)}))
+	w.Header().Set("Cache-Control", "private, no-store")
+	_, _ = w.Write(data)
+}
+
+// LabProtocolWeb: POST /lab/{id}/protocol – PDF-Protokoll erzeugen, am Auftrag ablegen und auf das Netzlaufwerk des Plans
+// kopieren. Kommt aus der Vorschau (job = Kennung, abgelegt wird je Kennung einmal); ohne Kennung führt der Weg dorthin.
+// Nur für einen bewerteten (bei Vier-Augen: freigegebenen) Auftrag.
 func (h *Handler) LabProtocolWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !bareUUIDRe.MatchString(id) || h.db == nil || !h.labCan(r, permLabRelease, id) {
@@ -458,6 +515,21 @@ func (h *Handler) LabProtocolWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	job, target := printJobOf(r), r.URL.Path
+	if job == "" {
+		http.Redirect(w, r, "/lab/"+id+"/protocol", http.StatusSeeOther)
+		return
+	}
+	switch state, _, err := h.printClaim(ctx, job, getUser(r).ID, target); {
+	case err != nil:
+		labBack(w, r, id, "protocol", "", plainErr(err))
+		return
+	case state != printStateNew:
+		labBack(w, r, id, "protocol", "Das Protokoll ist schon abgelegt.", "")
+		return
+	}
+	stored := printStateNew // erst nach dem Ablegen verbraucht: nach einem Fehler geht dieselbe Vorschau noch einmal
+	defer func() { h.printSettle(job, target, stored, "") }()
 	// Zustand, Werte und Freigabe unter einer Teilsperre des Auftrags lesen: Wieder öffnen, Werte ändern
 	// und Löschen (alle mit FOR UPDATE) warten, bis das Protokoll abgelegt ist.
 	tx, err := h.db.Begin(ctx)
@@ -480,7 +552,7 @@ func (h *Handler) LabProtocolWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if o.Status != "done" {
-		labBack(w, r, id, "protocol", "", "Das Protokoll gibt es erst, wenn der Auftrag bewertet (bei Vier-Augen-Freigabe: freigegeben) ist.")
+		labBack(w, r, id, "protocol", "", msgLabProtocolEarly)
 		return
 	}
 	o.InfraPath = infraPathByID(h.infraTreeFor(r))[o.InfraID]
@@ -498,7 +570,7 @@ func (h *Handler) LabProtocolWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	uid := getUser(r).ID
 	day := time.Now().In(workLocation).Format("2006-01-02")
-	name := "Pruefprotokoll " + o.Number + " " + day + ".pdf"
+	name := labProtocolName(o)
 	rel := filepath.Join(refLabOrder, id, "protokoll-"+strings.ToLower(o.Number)+"-"+day+"-"+randomHex(4)+".pdf")
 	abs := filepath.Join(attachments.UploadDir, rel)
 	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
@@ -525,6 +597,7 @@ func (h *Handler) LabProtocolWeb(w http.ResponseWriter, r *http.Request) {
 		labBack(w, r, id, "protocol", "", "Das Protokoll konnte nicht abgelegt werden.")
 		return
 	}
+	stored = printStateOK
 	msg := "Protokoll erzeugt und am Auftrag abgelegt"
 	history := "Prüfprotokoll (PDF) erzeugt"
 	if o.DriveID != "" {

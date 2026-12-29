@@ -468,7 +468,7 @@ func TestLabFourEyesAndProtocol(t *testing.T) {
 		t.Error("Grund nicht gespeichert")
 	}
 	// Protokoll erst nach der Freigabe
-	if w := e.post(e.h.LabProtocolWeb, o, "protocol", r2, url.Values{}); locQuery(w, "fehler") == "" {
+	if w := e.post(e.h.LabProtocolWeb, o, "protocol", r2, url.Values{"job": {newPrintJob()}}); locQuery(w, "fehler") == "" {
 		t.Error("Protokoll vor der Bewertung erzeugt")
 	}
 	e.post(e.h.LabProposeWeb, o, "propose", r1, url.Values{})
@@ -486,7 +486,25 @@ func TestLabFourEyesAndProtocol(t *testing.T) {
 	if w := e.post(e.h.LabProtocolWeb, o, "protocol", tester, url.Values{}); w.Code != http.StatusForbidden {
 		t.Errorf("Protokoll ohne lab.release: %d", w.Code)
 	}
-	w := e.post(e.h.LabProtocolWeb, o, "protocol", r2, url.Values{})
+	// Die Vorschau legt nichts ab, ohne Kennung führt der Weg dorthin
+	pre := e.serve("/lab/{id}/protocol", e.h.printPreview(e.h.LabProtocolPreview), e.req("GET", "/lab/"+o+"/protocol", r2, nil))
+	if pre.Code != http.StatusOK || !strings.HasPrefix(pre.Body.String(), "%PDF") {
+		t.Fatalf("Vorschau: %d %.200s", pre.Code, pre.Body)
+	}
+	if c := e.serve("/lab/{id}/protocol", e.h.printPreview(e.h.LabProtocolPreview), e.req("GET", "/lab/"+o+"/protocol", tester, nil)).Code; c != http.StatusForbidden {
+		t.Errorf("Vorschau ohne lab.release: %d", c)
+	}
+	if w := e.post(e.h.LabProtocolWeb, o, "protocol", r2, url.Values{}); w.Header().Get("Location") != "/lab/"+o+"/protocol" {
+		t.Errorf("ohne Kennung: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	if n := e.count(`SELECT COUNT(*) FROM attachments WHERE ref_type = 'lab_order' AND ref_id = $1::uuid`, o); n != 0 {
+		t.Errorf("Vorschau hat %d Protokolle abgelegt", n)
+	}
+	job := url.Values{"job": {newPrintJob()}}
+	w := e.post(e.h.LabProtocolWeb, o, "protocol", r2, job)
+	if w := e.post(e.h.LabProtocolWeb, o, "protocol", r2, job); locQuery(w, "fehler") != "" { // Doppelklick: siehe Anzahl unten
+		t.Errorf("Wiederholung: %s", w.Header().Get("Location"))
+	}
 	if w.Code != http.StatusSeeOther || locQuery(w, "fehler") != "" {
 		t.Fatalf("Protokoll: %d %s", w.Code, w.Header().Get("Location"))
 	}
