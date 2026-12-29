@@ -9,6 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog/log"
+
+	"pdh/internal/core/rbac"
 )
 
 // Projektmodus B1: Anlagen im Bau (Migration 259). Dieser Teil hält den Stand aller
@@ -346,6 +348,13 @@ func (h *Handler) constructionSightOf(snap *constructionSnapshot, err error, uid
 	if err != nil {
 		// protokolliert wird einmal je Ladeversuch in constructionSnap, nicht je Anfrage
 		return constructionSight{Broken: true}
+	}
+	if own, others := rbac.SplitCrew(role); others != nil { // Team-Gerät (app_crew.go)
+		list := []constructionSight{h.constructionSightOf(snap, nil, uid, own)}
+		for _, m := range others {
+			list = append(list, h.constructionSightOf(snap, nil, m.UserID, m.Role))
+		}
+		return crewSight(list)
 	}
 	var check func(perm string, depts []string) bool
 	if h.rbac != nil {

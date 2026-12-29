@@ -364,6 +364,17 @@ func (h *Handler) AppStockBookAPI(w http.ResponseWriter, r *http.Request) {
 			bad(err)
 			return
 		}
+		if !crewAll(r, func(r *http.Request) bool {
+			_, _, err := h.checkBookTarget(r, perm, target, in.Ref, in.Infra, art.Key == "return")
+			return err == nil
+		}) {
+			bad(errors.New("Nicht alle ausgewählten Personen dürfen hier buchen."))
+			return
+		}
+	}
+	notes := truncateRunes(strings.TrimSpace(in.Notes), 1000)
+	if c := crewOf(r.Context()); c != nil { // gebucht wird einmal; wer dabei war, steht an der Buchung
+		notes = strings.TrimSpace(notes + "\nTeam-Gerät „" + c.Team + "“: " + strings.Join(crewNames(c.Members), ", "))
 	}
 	reason := truncateRunes(strings.TrimSpace(in.Reason), 200)
 	if art.Correct && reason == "" {
@@ -374,7 +385,7 @@ func (h *Handler) AppStockBookAPI(w http.ResponseWriter, r *http.Request) {
 	for i, x := range in.Items {
 		pos[i] = bookPos{x.Part, x.Place, x.Qty}
 	}
-	items, paths, _, err := h.bookPositions(r, art, perm, tgt, pos, strings.TrimSpace(in.Reference), truncateRunes(strings.TrimSpace(in.Notes), 1000), reason)
+	items, paths, _, err := h.bookPositions(r, art, perm, tgt, pos, strings.TrimSpace(in.Reference), notes, reason)
 	if err != nil {
 		bad(err)
 		return

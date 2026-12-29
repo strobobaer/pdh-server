@@ -10,6 +10,7 @@ import (
 	"pdh/internal/core/assignees"
 	"pdh/internal/core/rbac"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -34,16 +35,17 @@ import (
 // construction_sight.go) in einem. nil = keine Einschraenkung.
 type deptScope struct {
 	UserID      string
-	Departments []string  // erlaubte Abteilungen (inkl. Unterabteilungen); nur bei !All
-	All         bool      // keine Abteilungsgrenze
-	Blocked     []string  // gesperrte Anlagen im Bau (sortiert)
-	Member      []string  // Anlagen im Bau, an deren Projekt die Person beteiligt ist (sortiert)
-	Broken      bool      // Stand der Anlagen im Bau nicht ladbar: alles mit Anlage gesperrt
-	Views       workViews // Ansichtsrecht je Vorgangsart, wo es nicht überall gilt (view_scope.go)
-	Broker      []string  // Arten, deren nicht zugewiesene Vorgänge die Person verteilt (nur zu Views)
-	Ownerless   []string  // Arten, deren Vorgänge ohne Zuständigen alle sehen (rights.unassigned_open)
-	Home        []string  // Grenze eines Administrators mit Stammabteilung: bei Vorgängen auch für Beteiligte
-	Locked      bool      // Person nicht ladbar: nichts sichtbar, keine Ausnahme (Beteiligung, Broker, Schalter)
+	Departments []string     // erlaubte Abteilungen (inkl. Unterabteilungen); nur bei !All
+	All         bool         // keine Abteilungsgrenze
+	Blocked     []string     // gesperrte Anlagen im Bau (sortiert)
+	Member      []string     // Anlagen im Bau, an deren Projekt die Person beteiligt ist (sortiert)
+	Broken      bool         // Stand der Anlagen im Bau nicht ladbar: alles mit Anlage gesperrt
+	Views       workViews    // Ansichtsrecht je Vorgangsart, wo es nicht überall gilt (view_scope.go)
+	Broker      []string     // Arten, deren nicht zugewiesene Vorgänge die Person verteilt (nur zu Views)
+	Ownerless   []string     // Arten, deren Vorgänge ohne Zuständigen alle sehen (rights.unassigned_open)
+	Home        []string     // Grenze eines Administrators mit Stammabteilung: bei Vorgängen auch für Beteiligte
+	And         []*deptScope // Team-Gerät: die Sicht jeder gewählten Person, alle müssen gelten (crewScope)
+	Locked      bool         // Person nicht ladbar: nichts sichtbar, keine Ausnahme (Beteiligung, Broker, Schalter)
 }
 
 // deptList: die Abteilungsliste für Stellen, die noch ohne sightSQL nach Abteilungen fragen
@@ -68,7 +70,7 @@ type scopeTable struct {
 // Menge wie die Sicht project_people. Stillstände: die (auch geerbten) Verantwortlichen der Anlage.
 var scopeView = map[string]string{
 	"downtimes": `r.infrastructure_id IN (SELECT infrastructure_id FROM infrastructure_responsible WHERE responsible_to = $1::uuid)`,
-	"projects": `EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = r.id AND pm.user_id = $1::uuid)`,
+	"projects":  `EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = r.id AND pm.user_id = $1::uuid)`,
 }
 
 // sight: Bedingung „$1 sieht r als Person“ – Beteiligte (people) und die nur Sehenden (scopeView).
@@ -142,6 +144,9 @@ func sightCond(s *deptScope, refType, alias string, n int) (string, []any) {
 	if s.Locked {
 		return "FALSE", nil
 	}
+	if len(s.And) > 0 {
+		return eachScope(s, n, func(m *deptScope, n int) (string, []any) { return sightCond(m, refType, alias, n) })
+	}
 	_, exempt := constructionExempt[refType]
 	cond, args := sightCondTable(s, st, exempt, alias, n)
 	if view := s.viewCond(refType, alias); view != "" {
@@ -161,6 +166,9 @@ func sightInfraCond(s *deptScope, alias string, n int) (string, []any) {
 	}
 	if s.Locked {
 		return "FALSE", nil
+	}
+	if len(s.And) > 0 {
+		return eachScope(s, n, func(m *deptScope, n int) (string, []any) { return sightInfraCond(m, alias, n) })
 	}
 	return sightCondTable(s, scopeTable{}, false, alias, n)
 }
@@ -306,6 +314,9 @@ func (h *Handler) deptScopeForErr(ctx context.Context, userID, roleKey string) (
 
 // buildDeptScope bildet die Sicht neu (deptScopeForErr hält sie je Anfrage).
 func (h *Handler) buildDeptScope(ctx context.Context, userID, roleKey string) (*deptScope, error) {
+	if own, others := rbac.SplitCrew(roleKey); others != nil { // Team-Gerät
+		return h.crewScope(ctx, userID, own, others, h.buildDeptScope)
+	}
 	s, err := h.roleScopeForErr(ctx, userID, roleKey)
 	if h.db == nil {
 		return s, err
@@ -344,6 +355,9 @@ func (h *Handler) buildDeptScope(ctx context.Context, userID, roleKey string) (*
 func (h *Handler) roleScopeForErr(ctx context.Context, userID, roleKey string) (*deptScope, error) {
 	if h.db == nil {
 		return nil, nil
+	}
+	if own, others := rbac.SplitCrew(roleKey); others != nil { // Team-Gerät
+		return h.crewScope(ctx, userID, own, others, h.roleScopeForErr)
 	}
 	s := &deptScope{UserID: userID, All: true}
 	var err error
@@ -503,7 +517,7 @@ func allowedIDsQuery(st scopeTable, s *deptScope, refType string) (string, []any
 	if cond == "" {
 		return "", nil, false
 	}
-	if !s.All || s.Broken || s.viewCond(refType, "r") != "" {
+	if len(s.And) > 0 || !s.All || s.Broken || s.viewCond(refType, "r") != "" {
 		return `SELECT r.id::text FROM ` + st.table + ` r WHERE ` + cond, args, true
 	}
 	return `SELECT r.id::text FROM ` + st.table + ` r WHERE r.infrastructure_id = ANY($1::uuid[])`, []any{s.Blocked}, false
@@ -1117,4 +1131,56 @@ func (h *Handler) scopeGantt(ctx context.Context, s *deptScope, items []GanttIte
 		}
 	}
 	return out
+}
+
+// crewScope: die gemeinsame Sicht. And enthält die Sicht jeder Person (sightCond verlangt alle); die Felder außen sind
+// der gemeinsame Teil für Stellen, die sie einzeln lesen.
+func (h *Handler) crewScope(ctx context.Context, uid, own string, others []rbac.CrewMember,
+	build func(context.Context, string, string) (*deptScope, error)) (*deptScope, error) {
+	out := &deptScope{UserID: uid, All: true}
+	blocked := map[string]bool{}
+	var firstErr error
+	for _, m := range append([]rbac.CrewMember{{UserID: uid, Role: own}}, others...) {
+		mctx := ctx
+		if act, ok := adminActorOf(ctx); ok && act.uid == uid && m.UserID != uid {
+			mctx = withAdminActorWay(ctx, m.UserID, "", act.way, act.path)
+		}
+		s, err := build(mctx, m.UserID, m.Role)
+		if err != nil && firstErr == nil {
+			firstErr = err
+		}
+		if s == nil {
+			continue
+		}
+		out.And = append(out.And, s)
+		out.Locked = out.Locked || s.Locked
+		out.Broken = out.Broken || s.Broken
+		for _, id := range s.Blocked {
+			blocked[id] = true
+		}
+		switch {
+		case s.All:
+		case out.All:
+			out.All, out.Departments = false, append([]string{}, s.Departments...)
+		default:
+			out.Departments = slices.DeleteFunc(out.Departments, func(d string) bool { return !slices.Contains(s.Departments, d) })
+		}
+	}
+	out.Blocked = idList(blocked)
+	if len(out.And) == 0 {
+		return nil, firstErr
+	}
+	return out, firstErr
+}
+
+// eachScope: verbindet die Bedingung jeder Person der gemeinsamen Sicht mit AND (Platzhalter fortlaufend ab $n+1).
+func eachScope(s *deptScope, n int, one func(*deptScope, int) (string, []any)) (string, []any) {
+	var parts []string
+	var args []any
+	for _, m := range s.And {
+		if c, a := one(m, n+len(args)); c != "" {
+			parts, args = append(parts, "("+c+")"), append(args, a...)
+		}
+	}
+	return strings.Join(parts, " AND "), args
 }
