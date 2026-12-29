@@ -323,6 +323,7 @@ func (h *Handler) PartnerNewPage(w http.ResponseWriter, r *http.Request) {
 		data.Partner.Kind = directory.KindManufacturer
 	}
 	data.Partner.TestService = r.URL.Query().Get("pruefdienst") == "1"
+	data.Partner.SharpeningService = r.URL.Query().Get("schaerfdienst") == "1"
 	data.Partner.ApprovalStatus = directory.StatusNew
 	data.Partner.Currency = "EUR"
 	data.Partner.Country = "Deutschland"
@@ -395,6 +396,7 @@ func (h *Handler) PartnerDetail(w http.ResponseWriter, r *http.Request) {
 		data.RecordOptions = h.partnerRecordOptions(r)
 	}
 	data.Tooling = h.toolingTab(r, data.NewFrame, toolingByPartner, id)
+	h.toolingTabShipments(r, &data.Tooling, id)
 	if data.NewFrame { // Taste Status im Menueband (record_status_ribbon.go)
 		data.RecState = h.recStateFor(r, "business_partner", id)
 		data.Ribbon = ribbonFor(&data.BaseData)
@@ -805,7 +807,7 @@ func partnerFieldsFromForm(r *http.Request) (directory.Fields, error) {
 		PaymentTerms: v("payment_terms"), DeliveryTerms: v("delivery_terms"), Currency: v("currency"),
 		ContractNo: v("contract_no"), ContractValidUntil: v("contract_valid_until"),
 		Certificates: v("certificates"), LastEvaluationAt: v("last_evaluation_at"), Notes: v("notes"),
-		TestService: v("is_test_service") != "",
+		TestService: v("is_test_service") != "", SharpeningService: v("is_sharpening_service") != "",
 	}
 	var err error
 	if f.MinOrderValue, err = parseOptFloat(v("min_order_value")); err != nil {

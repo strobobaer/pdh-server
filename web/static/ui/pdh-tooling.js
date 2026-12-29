@@ -177,6 +177,10 @@
   });
   document.addEventListener('click', function (e) {
     var add = e.target.closest('[data-tl-add-row]'), fault = e.target.closest('[data-tl-fault]');
+    if (e.target.closest('[data-tl-sharp-all]')) {
+      all('[data-tl-result]').forEach(function (s) { if (!s.value) s.value = 'sharpened'; });
+      switches();
+    }
     var take = e.target.closest('[data-tl-take]'); // Vorschlag übernehmen – nie von selbst
     if (take) {
       var unit = take.getAttribute('data-tl-take');
@@ -187,7 +191,7 @@
     if (fault) window.pdhCreate('fault', { infra_id: fault.dataset.infra, infra_label: fault.dataset.label });
   });
 
-  all('[data-tl-filter],[data-tl-add-row],[data-tl-all],[data-tl-take]').forEach(function (el) { el.hidden = false; });
+  all('[data-tl-filter],[data-tl-add-row],[data-tl-all],[data-tl-take],[data-tl-sharp-all]').forEach(function (el) { el.hidden = false; });
   if (typeof window.pdhCreate === 'function') all('[data-tl-fault]').forEach(function (el) { el.hidden = false; });
   switches();
   all('[data-tl-wizard]').forEach(function (f) { none(f); wizard(f); });

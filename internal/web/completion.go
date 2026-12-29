@@ -84,6 +84,8 @@ type completionInfo struct {
 	Services map[string]serviceLink `json:"services,omitempty"`
 	// Wartung aus einer Prüfpflicht: Ergebnis abfragen (completion_obligation.go)
 	Obligation *completionObligation `json:"obligation,omitempty"`
+	// Aufgabe eines Schärfauftrags: Ergebnis je Werkzeug abfragen (completion_tooling.go)
+	Tooling *completionTooling `json:"tooling,omitempty"`
 	// Wartung: geplante Dauer laut Plan (Minuten) – Vorschlag im Schritt Zeit
 	DefaultMin int `json:"default_min,omitempty"`
 	// Verschieben auf dem Board (?target=…): Ziel-Spalte und ihr Name
@@ -296,6 +298,12 @@ func (h *Handler) CompletionInfoWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		info.Obligation = ob
 	}
+	if info.Target == "" || info.Target == completionTargetDone {
+		if info.Tooling, err = h.completionToolingOf(r, k, id); err != nil {
+			completionJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": h.errText(r, err)})
+			return
+		}
+	}
 	completionJSON(w, http.StatusOK, map[string]any{"success": true, "data": info})
 }
 
@@ -350,6 +358,8 @@ type completionRequest struct {
 	// Auftrag aus einer Prüfpflicht: Ergebnis ("ok" / "defects") und Notiz zum Nachweis
 	CheckResult string `json:"check_result"`
 	CheckNote   string `json:"check_note"`
+	// Schärfauftrag: Ergebnis je Werkzeug; fehlt das Feld (App, KI-Zugang, Terminal), steht der Auftrag unter „Ergebnis fehlt“
+	Tooling *[]completionToolResult `json:"tooling"`
 	// Störung, nur beim Fertigmelden: Stillstandszeit in Minuten (0/leer = keine, es entsteht nichts) und
 	// optional der Grund aus dem Katalog der Anlage (completion_downtime.go)
 	DowntimeMin    int    `json:"downtime_min"`
@@ -629,6 +639,11 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	tools, err := h.completionToolingCheck(r, k, id, &in)
+	if err != nil {
+		fail(http.StatusBadRequest, err)
+		return
+	}
 	colleagues, names, err := h.completionValidColleagues(ctx, in.Colleagues, u.ID)
 	if err != nil {
 		fail(http.StatusBadRequest, err)
@@ -855,6 +870,9 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"success": true, "closed": true, "message": withNote(msg)}
 	if !dtOK && dtText != "" {
 		out["warning"] = dtText
+	}
+	if warn := h.completionToolingBook(r, lang, tools); warn != "" {
+		out["warning"] = warn
 	}
 	if min := h.scanJumpStart(w, r); min > 0 { // über den QR-Sprung begonnene Sitzung: Abmeldung nach min Minuten
 		out["logout_min"] = min

@@ -48,6 +48,8 @@ func newTLEnv(t *testing.T) *tlEnv {
 func (e *tlEnv) clean() {
 	bg := context.Background()
 	for _, q := range []string{
+		`WITH o AS (DELETE FROM tooling_orders WHERE id IN (SELECT x.order_id FROM tooling_order_items x JOIN tooling_items i ON i.id = x.item_id WHERE i.kind_id = $1::uuid) RETURNING task_id)
+			DELETE FROM tasks WHERE id IN (SELECT task_id FROM o)`,
 		`DELETE FROM tooling_events WHERE item_id IN (SELECT id FROM tooling_items WHERE kind_id = $1::uuid)`,
 		`DELETE FROM tooling_uses WHERE place_id IN (SELECT id FROM tooling_places WHERE kind_id = $1::uuid)`,
 		`DELETE FROM tooling_items WHERE kind_id = $1::uuid`,

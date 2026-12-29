@@ -40,6 +40,8 @@ html.pdh-vv .cw-overlay{bottom:auto;top:var(--pdh-vv-top,0px);height:var(--pdh-v
 .cw-check{display:flex;gap:10px;align-items:center;padding:10px;border:1px solid var(--border);border-radius:10px;cursor:pointer;font-weight:500}
 .cw-check input{width:18px;height:18px;accent-color:var(--accent)}
 .cw-info{padding:10px 12px;border-radius:10px;background:var(--bg3);border:1px solid var(--border);margin-bottom:12px;font-size:12.5px}
+.cw-tool{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:var(--sp-1) var(--sp-2);align-items:center;padding:var(--sp-2) 0;border-top:1px solid var(--border)}
+.cw-tool [hidden]{display:none}
 .cw-check-row{display:flex;gap:var(--sp-2);margin-bottom:var(--sp-2)}
 .cw-check-row .cw-check{flex:1;background:var(--bg2)}
 .cw-info.run{border-color:var(--green);background:rgba(16,185,129,.1)}
@@ -227,6 +229,11 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
           <input class="form-input" id="cw-check-note" maxlength="500">
           <div id="cw-check-files"><label class="form-label" for="cw-check-file">{{t "Prüfbericht (Datei, optional)"}}</label><input class="form-input" id="cw-check-file" type="file" multiple></div>
         </div>
+        <!-- Aufgabe eines Schärfauftrags: Ergebnis je Werkzeug (completion_tooling.go) -->
+        <div id="cw-tools" class="cw-info" hidden>
+          <div class="tl-btns" style="justify-content:space-between"><span class="form-label" style="margin:0">{{t "Ergebnis je Werkzeug"}} <span id="cw-tools-no"></span></span><button type="button" class="btn btn-small" id="cw-tools-all"><i class="ti ti-checks" aria-hidden="true"></i> {{t "Alle geschärft"}}</button></div>
+          <div id="cw-tools-list"></div>
+        </div>
         <!-- Störung: Stillstandszeit (completion_downtime.go) – leer = 0, dann entsteht kein Stillstand -->
         <div class="cw-info" id="cw-down" hidden>
           <div class="form-label"><i class="ti {{kindIcon "downtime"}}" aria-hidden="true"></i> {{t "Stillstandszeit"}} <span id="cw-down-infra"></span></div>
@@ -332,7 +339,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     document.querySelectorAll('input[name="cw-result"]').forEach(x => x.checked = false);
     $('cw-wait-until').value = ''; $('cw-wait-reason').value = '';
     $('cw-finish').disabled = $('cw-more').disabled = $('cw-move').disabled = $('cw-wait').disabled = $('cw-waitsave').disabled = false;
-    $('cw-check-note').value = ''; $('cw-check-file').value = ''; $('cw-check').hidden = true;
+    $('cw-check-note').value = ''; $('cw-check-file').value = ''; $('cw-check').hidden = true; toolsSetup(null);
     $('cw-parts').innerHTML = '<div class="cw-empty">' + {{t "Lädt…"}} + '</div>'; $('cw-mat').hidden = $('cw-mat-note').hidden = true;
     $('cw-sub').textContent = {{t "Lädt…"}};
     $('cw').classList.add('open');
@@ -372,6 +379,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     $('cw-wait-lbl').textContent = i.waiting ? {{t "Weiter warten"}} : {{t "Warten"}};
     markWait();
     downSetup(i.downtime);
+    toolsSetup(i.tooling);
     // Auftrag aus einer Prüfpflicht: Ergebnis abfragen; Dateien nur mit Anmeldung (nicht per Karte)
     $('cw-check').hidden = !i.obligation || isMove();
     $('cw-check-title').textContent = i.obligation ? '– ' + i.obligation.title : '';
@@ -448,6 +456,33 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     msg('', '');
   }
   // Pruefung je Schritt, bevor es weitergeht
+  // Schärfauftrag: je Werkzeug Ergebnis, dazu nur die Felder, die es braucht
+  function toolsSetup(t){
+    $('cw-tools').hidden = !t || isMove();
+    $('cw-tools-no').textContent = t ? '– ' + t.number : '';
+    $('cw-tools-list').innerHTML = t ? t.items.map(x => '<div class="cw-tool" data-id="' + esc(x.id) + '" data-last="' + esc(x.last) + '"><b>' + esc(x.label) + '</b> <small>' + esc(x.kind) + '</small>'
+      + '<select class="form-input" data-f="result" aria-label="' + esc({{t "Ergebnis"}} + ' ' + x.label) + '"><option value="">' + {{t "– Ergebnis wählen –"}} + '</option><option value="sharpened">' + {{t "Geschärft"}} + '</option><option value="blunt">' + {{t "Ungeschärft zurück"}} + '</option><option value="retired">' + (x.retire ? {{t "Ausmustern"}} : {{t "Ausmustern vorschlagen"}}) + '</option></select>'
+      + '<select class="form-input" data-f="reason" data-on="retired" hidden aria-label="' + esc({{t "Grund"}} + ' ' + x.label) + '"><option value="">' + {{t "– Grund wählen –"}} + '</option>' + (t.reasons || []).map(o => '<option value="' + esc(o.id) + '">' + esc(o.name) + '</option>').join('') + '</select>'
+      + '<input class="form-input" data-f="size" data-on="sharpened" hidden inputmode="decimal" maxlength="12" placeholder="' + esc({{t "Maß nachher"}}) + '" aria-label="' + esc({{t "Maß nachher"}} + ' ' + x.label) + '">'
+      + '<input class="form-input" data-f="cost" data-on="sharpened,blunt,retired" hidden inputmode="decimal" maxlength="12" placeholder="' + esc({{t "Kosten (€)"}}) + '" aria-label="' + esc({{t "Kosten (€)"}} + ' ' + x.label) + '">'
+      + '<input class="form-input" data-f="note" data-on="blunt,retired" hidden maxlength="2000" placeholder="' + esc({{t "Bemerkung"}}) + '" aria-label="' + esc({{t "Bemerkung"}} + ' ' + x.label) + '"></div>').join('') : '';
+  }
+  function toolsShow(row){ const v = row.querySelector('[data-f=result]').value; row.querySelectorAll('[data-on]').forEach(e => { e.hidden = e.dataset.on.split(',').indexOf(v) < 0; }); }
+  $('cw-tools-list').addEventListener('change', e => { if(e.target.dataset.f === 'result') toolsShow(e.target.closest('.cw-tool')); });
+  $('cw-tools-all').addEventListener('click', () => document.querySelectorAll('#cw-tools-list .cw-tool').forEach(row => { const s = row.querySelector('[data-f=result]'); if(!s.value){ s.value = 'sharpened'; toolsShow(row); } }));
+  function toolsRead(){
+    return [...document.querySelectorAll('#cw-tools-list .cw-tool')].map(row => {
+      const o = {id: row.dataset.id, last: row.dataset.last};
+      row.querySelectorAll('[data-f]').forEach(e => { o[e.dataset.f] = e.hidden ? '' : e.value.trim(); });
+      return o;
+    });
+  }
+  function toolsError(list){
+    if(list.some(x => !x.result)) return {{t "Bitte für jedes Werkzeug ein Ergebnis wählen."}};
+    if(list.some(x => x.result === 'retired' && !x.reason)) return {{t "Bitte den Grund für das Ausmustern wählen."}};
+    if(list.some(x => x.result === 'blunt' && !x.note)) return {{t "Bitte angeben, warum das Werkzeug ungeschärft zurückkommt."}};
+    return '';
+  }
   function check(step){
     const i = S.info;
     if(!i) return {{t "Daten werden noch geladen…"}};
@@ -924,6 +959,8 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     if(finish && S.info.root_cause_required && !$('cw-cause').value.trim()){ show(3); msg('err', {{t "Bitte beschreiben, warum der Alarm kam (Feld Ursache)."}}); $('cw-cause').focus(); return; }
     const result = (document.querySelector('input[name="cw-result"]:checked') || {}).value || '';
     if(finish && S.info.obligation && !result){ show(4); msg('err', {{t "Bitte das Ergebnis der Prüfung wählen (in Ordnung oder Mängel)."}}); return; }
+    const tools = finish && S.info.tooling ? toolsRead() : null, toolErr = tools ? toolsError(tools) : '';
+    if(toolErr){ show(4); msg('err', toolErr); return; }
     // Stillstandszeit nur mit „Fertig“ (sonst steht das Feld nicht da bzw. zählt nicht)
     const dmin = finish ? downMin() : 0, dmax = (S.info.downtime && S.info.downtime.max_min) || 44640;
     if(finish && S.info.downtime && !S.info.downtime.existing && ($('cw-down-min').value !== '' && !(+$('cw-down-min').value >= 0 && +$('cw-down-min').value <= dmax))){
@@ -937,6 +974,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     const body = {no_parts: $('cw-noparts').checked, start: $('cw-start').value, minutes: S.info.running_since ? 0 : (+$('cw-min').value || 0),
       colleagues: picked(), comment: $('cw-comment').value, root_cause: $('cw-cause').value, finish, target: cur.target,
       check_result: result, check_note: $('cw-check-note').value};
+    if(tools) body.tooling = tools;
     if(S.info.component) body.component_outcome = (document.querySelector('input[name="cw-outcome"]:checked') || {}).value || '';
     if(dmin > 0){ body.downtime_min = dmin; body.downtime_reason = $('cw-down-reason').value; }
     if(cur.wait){ body.wait_until = cur.wait.wait_until; body.wait_reason = cur.wait.wait_reason; }

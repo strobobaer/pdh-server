@@ -82,6 +82,8 @@ func (h *Handler) dueItems(r *http.Request, refType string, ids []string) (map[s
 		}, `SELECT u.id::text, i.name || ' – ' || p.name, u.infrastructure_id::text, p.id::text FROM tooling_uses u
 			JOIN tooling_places p ON p.id = u.place_id JOIN infrastructure i ON i.id = u.infrastructure_id WHERE u.id = ANY($1::uuid[])`, ids)
 		return out, err
+	case duedate.ToolingReturn:
+		return h.toolingReturnItems(r, ids)
 	case duedate.Loan:
 		rows, err := h.bmLoanRows(r, inventory.BMLoanFilter{})
 		if err != nil {

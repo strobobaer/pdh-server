@@ -74,7 +74,8 @@
   {{else}}<p class="rec-sub">{{t "Noch keine Einsatzstelle. Eine Einsatzstelle ist der Platz, an dem ein Werkzeug sitzt, z. B. „Bandsäge 1 – Band“."}}</p>{{end}}
   <div class="tl-btns">
     {{if .CanEdit}}<a class="btn" href="/werkzeuge/stellen?neu=1&amp;anlage={{.InfraID}}#neu"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Einsatzstelle anlegen"}}</a>{{end}}
-    <span class="rec-sub">{{t "Wechsel gesamt"}}: <b>{{.Planned}}</b> {{t "planmäßig"}} · <b>{{.Unplanned}}</b> {{t "außerplanmäßig"}}</span>
+    <span class="rec-sub">{{t "Wechsel gesamt"}}: <b>{{.Planned}}</b> {{t "planmäßig"}} · <b>{{.Unplanned}}</b> {{t "außerplanmäßig"}}{{with .SharpCost}} · {{t "Schärfkosten"}}: <b>{{.}} €</b>{{end}}</span>
+    <a class="btn btn-small" href="/time?anlage={{.InfraID}}"><i class="ti ti-clock" aria-hidden="true"></i> {{t "Zeiten der Anlage"}}</a>
   </div>
   {{if .Uses}}<h4 style="margin:0">{{t "Beendete Einsätze"}}</h4>{{template "tooling-uses" (dict "Uses" .Uses "Item" true "Place" true)}}
   {{if .More}}<p class="rec-sub">{{t "Die letzten 50 Einsätze. Ältere stehen an der Einsatzstelle."}}</p>{{end}}{{end}}
@@ -93,7 +94,20 @@
       <td class="lb-wrap">{{or .Where "–"}}</td><td class="lb-num">{{.Sharpenings}}</td></tr>{{end}}</tbody></table></div>
   {{else}}<p class="rec-sub">{{t "Hier ist kein Werkzeug eingetragen."}}</p>{{end}}
 </div>
+{{if .Orders}}<div class="card" style="margin-top:var(--sp-3)"><div class="card-title"><span><i class="ti ti-truck-delivery" aria-hidden="true"></i> {{t "Sendungen zum Schärfen"}}</span></div>
+  {{template "tooling-orders" (dict "Orders" .Orders "Task" false "Ship" true "Partner" false)}}</div>{{end}}
 {{end}}
+
+{{/* Zustand eines Auftrags: Punkt = toolingOrderRow */}}
+{{define "tooling-order-state"}}{{if .Cancelled}}<span class="badge b-gray">{{t "aufgehoben"}}</span>{{else if not .Open}}<span class="badge b-green">{{t "erledigt"}}</span>{{else}}<span class="badge b-amber">{{.Open}} {{t "von"}} {{.Total}} {{t "offen"}}</span>{{end}}{{if .Overdue}} <span class="badge b-red">{{t "überfällig"}}</span>{{end}}{{if .Missing}} <span class="badge b-red">{{t "Ergebnis fehlt"}}</span>{{end}}{{end}}
+
+{{/* Aufträge und Sendungen: Orders, Task (Zuständige und Frist), Ship (erwartete Rückkehr), Partner (Schärfdienst zeigen) */}}
+{{define "tooling-orders"}}{{$task := .Task}}{{$ship := .Ship}}{{$partner := .Partner}}
+{{if .Orders}}<div class="lb-scroll"><table class="lb-table"><thead><tr><th>{{t "Auftrag"}}</th><th>{{t "Werkzeuge"}}</th><th>{{t "Stand"}}</th>{{if and $ship $partner}}<th>{{t "Schärfdienst"}}</th>{{end}}<th>{{t "Beginn"}}</th>{{if $ship}}<th>{{t "Erwartet zurück am"}}</th>{{end}}{{if $task}}<th>{{t "Zuständige"}}</th><th>{{t "Fällig"}}</th><th class="lb-num">{{t "Zeit"}}</th>{{end}}</tr></thead>
+  <tbody>{{range .Orders}}<tr><td><a href="{{.URL}}">{{.Number}}</a></td><td class="lb-wrap">{{or .Kinds "–"}}{{if .Others}} <small class="rec-sub">+ {{.Others}} {{t "aus anderen Abteilungen"}}</small>{{end}}</td><td class="lb-wrap">{{template "tooling-order-state" .}}</td>
+    {{if and $ship $partner}}<td class="lb-wrap">{{or .Partner "–"}}</td>{{end}}<td>{{.Sent}}</td>{{if $ship}}<td>{{or .Expected "–"}}</td>{{end}}
+    {{if $task}}<td class="lb-wrap">{{or .People "–"}}</td><td>{{or .TaskDue "–"}}</td><td class="lb-num">{{or .Time "–"}}</td>{{end}}</tr>{{end}}</tbody></table></div>
+{{else}}<div class="lb-empty">{{t "Kein Auftrag."}}</div>{{end}}{{end}}
 
 {{/* Formular einer Einsatzstelle: D = Seite (F, Kinds, Users, Groups), InfraLabel, Fixed (Anlage und Art stehen fest) */}}
 {{define "tooling-place-form"}}

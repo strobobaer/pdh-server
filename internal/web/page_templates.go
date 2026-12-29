@@ -157,6 +157,7 @@ var pageExtraUses = []pageUse{
 	{"tooling-detail", "Werkzeug", "tooling", "/werkzeuge/{id}", "tooling", tplDetail},
 	{"tooling-new", "Werkzeug anlegen", "tooling", "/werkzeuge/neu", "tooling", tplDetail},
 	{"tooling-place", "Einsatzstelle", "tooling-places", "/werkzeuge/stellen/{id}", "tooling-places", tplDetail},
+	{"tooling-order", "Schärfauftrag", "tooling-sharpen", "/werkzeuge/auftraege/{id}", "tooling-sharpen", tplDetail},
 	{"tooling-row", "Mehrere Werkzeuge anlegen", "tooling", "/werkzeuge/reihe", "tooling", tplAktion},
 	{"lab-detail", "Prüfauftrag", "lab", "/lab/{id}", "lab", tplDetail},
 	{"lab-new", "Prüfauftrag anlegen", "lab", "/lab/new", "lab", tplDetail},

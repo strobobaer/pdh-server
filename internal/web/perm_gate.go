@@ -631,6 +631,7 @@ var gateRules = []gateRule{
 	gr(wPost, permToolingAdmin, toolingRef, false, `^/werkzeuge`+gID+`/delete$`),
 	gr(wPost, permToolingEdit, toolingRef, false, `^/werkzeuge`+gID+`/edit$`),
 	gr(wPost, permToolingSharpen, toolingRef, false, `^/werkzeuge`+gID+`/(?:geschaerft|lager|stumpf)$`),
+	gr(wPost, permToolingSharpen, "", false, `^/werkzeuge/auftraege`+gID+`/(?:ergebnis|edit)$`), // je Werkzeug im Handler
 	gr(wPost, permToolingRetire, toolingRef, false, `^/werkzeuge`+gID+`/(?:ausmustern|ablehnen)$`),
 	gr(wPost, permToolingChange, toolingRef, false, `^/werkzeuge`+gID+`/vorschlag$`),
 	gr(wPost, permToolingView, toolingRef, false, `^/werkzeuge`+gID+`/zurueck$`),

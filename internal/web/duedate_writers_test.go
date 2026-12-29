@@ -33,6 +33,7 @@ func TestDueDateWriters(t *testing.T) {
 		"internal/web/duedate_web.go":                  {1, "moveDueDay: Handverschiebung nach Prüfung (Kalender, Zurücksetzen)"},
 		"internal/web/gauges_job.go":                   {1, "Kalibrieraufgaben folgen der Frist des Messmittels (Paket 2)"},
 		"internal/web/tooling_job.go":                  {1, "Apply nach dem Anlegen"},
+		"internal/web/tooling_orders.go":               {1, "Handeingabe: askISO davor und Merker; sonst Apply nach dem Anlegen"},
 		"internal/web/mcp_work.go":                     {2, "Hand vor der Transaktion"},
 		"internal/web/mcp_maint.go":                    {1, "Hand vor der Transaktion, Merker in derselben"},
 		"internal/web/planner_maint.go":                {1, "Hand vor dem Speichern; ein unveränderter Tag wird nicht geschrieben"},
@@ -67,6 +68,7 @@ func TestDueDateKindWriters(t *testing.T) {
 		{"infra_obligations", "next_due"}, {"gauges", "next_due"}, {"bm_loans", "due_on"},
 		{"project_milestones", "planned_date|forecast_date"}, {"kvp_ideas", "due_date|feedback_due"},
 		{"kvp_actions", "due_date"}, {"ms_documents", "next_review"},
+		{"tooling_orders", "expected_on"},
 		{"tickets", "wait_until"}, {"tasks", "wait_until"}, {"maintenance_tasks", "wait_until"},
 	}
 	// zusammengesetztes SQL ohne Tabellenname im selben Stück
@@ -76,6 +78,8 @@ func TestDueDateKindWriters(t *testing.T) {
 		why string
 	}{
 		"internal/core/duedate/kinds.go":                {5, "die Regel selbst"},
+		"internal/core/tooling/orders.go":               {2, "Versand und Ändern: askISO davor, Remember in derselben Transaktion beim Aufrufer"},
+		"internal/web/tooling_orders_job.go":            {1, "nur Erinnerungsmerker (overdue_for)"},
 		"internal/core/recmove/recmove.go":              {1, "Umwandeln: Wiedervorlage wird übernommen, Nachlauf über due_dirty"},
 		"internal/modules/inventory/bm_issue.go":        {1, "Confirm oder Apply in derselben Transaktion; Handeingabe: bmAskDueDays"},
 		"internal/modules/inventory/bm_loan.go":         {1, "BMExtend: askDay und Remember beim Aufrufer"},

@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -88,6 +89,49 @@ func loadListToolingWaiting(h *Handler, ctx context.Context, uid string, _ Widge
 	return out, err
 }
 
+const toolingOrderOpenSQL = `EXISTS (SELECT 1 FROM tooling_order_items oi WHERE oi.order_id = o.id AND oi.result = 'open')`
+
+// loadListToolingOrders: laufende Schärfaufträge und Sendungen; Überfälliges und fehlende Ergebnisse zuerst.
+func loadListToolingOrders(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
+	r, err := h.areaRequest(ctx, uid, permToolingView)
+	if r == nil || err != nil || !h.hasPerm(r, permToolingView) {
+		return nil, err
+	}
+	sight, err := h.toolingSight(r)
+	if err != nil {
+		return nil, err
+	}
+	lang := ctxLang(ctx)
+	list, err := h.toolingOrders(r, sight, toolingPlaces{lang: lang}, 0, toolingOrderOpenSQL)
+	if err != nil {
+		return nil, err
+	}
+	rank := func(o toolingOrderRow) int {
+		switch {
+		case o.Overdue():
+			return 0
+		case o.Missing():
+			return 1
+		}
+		return 2
+	}
+	slices.SortStableFunc(list, func(a, b toolingOrderRow) int { return rank(a) - rank(b) })
+	var out []listItem
+	for _, o := range list[:min(len(list), widgetRows)] {
+		it := listItem{Icon: "ti-blade", Title: joinSub(o.Number, o.Kinds()), Sub: joinSub(tr(lang, "Schärfen intern"), o.TaskDue), URL: o.URL(), Badge: tr(lang, "in Arbeit"), BadgeClass: "b-blue"}
+		if o.External {
+			it.Icon, it.Sub, it.Badge = "ti-truck-delivery", joinSub(o.Partner, o.Expected()), tr(lang, "außer Haus")
+		}
+		if o.Overdue() {
+			it.Badge, it.BadgeClass = tr(lang, "überfällig"), "b-red"
+		} else if o.Missing() {
+			it.Badge, it.BadgeClass = tr(lang, "Ergebnis fehlt"), "b-amber"
+		}
+		out = append(out, it)
+	}
+	return out, nil
+}
+
 // toolingChanges: die letzten Ein- und Ausbauten an sichtbaren Anlagen.
 func (h *Handler) toolingChanges(ctx context.Context, uid, cond string, args ...any) ([]listItem, error) {
 	r, all, places, err := h.toolingWidgetAll(ctx, uid)
@@ -144,11 +188,36 @@ func (h *Handler) paletteTooling(r *http.Request, q, lang string) []paletteItem 
 		return nil
 	}
 	defer rows.Close()
-	var out []paletteItem
+	out := h.paletteToolingOrders(r, q, lang, sight)
 	for rows.Next() {
 		var id, number, engraved, name string
 		if rows.Scan(&id, &number, &engraved, &name) == nil {
 			out = append(out, paletteItem{Kind: "record", Label: name, Href: toolingURL + "/" + id, Hint: joinSub(tr(lang, "Werkzeug")+" "+number, engraved)})
+		}
+	}
+	return out
+}
+
+// paletteToolingOrders: Schärfaufträge und Sendungen über Nummer oder Sendungsnummer. Liest vor der Werkzeugabfrage zu Ende.
+func (h *Handler) paletteToolingOrders(r *http.Request, q, lang string, sight stockScope) []paletteItem {
+	rows, err := h.db.Query(r.Context(), `SELECT o.id::text, o.number, o.external, COALESCE(bp.name, '') FROM tooling_orders o LEFT JOIN business_partners bp ON bp.id = o.partner_id
+		WHERE (o.number ILIKE $2 OR o.tracking_no ILIKE $2) AND EXISTS (SELECT 1 FROM tooling_order_items x JOIN tooling_items i ON i.id = x.item_id WHERE x.order_id = o.id AND `+toolingVisibleSQL("i", 1)+`)
+		ORDER BY lower(o.number) = lower($3) DESC, o.created_at DESC LIMIT 5`, sight.Arg(), likePattern(q), q)
+	if err != nil {
+		componentLog("werkzeuge").Warn().Err(err).Msg("strg+k schärfaufträge")
+		return nil
+	}
+	defer rows.Close()
+	var out []paletteItem
+	for rows.Next() {
+		var id, number, partner string
+		var external bool
+		if rows.Scan(&id, &number, &external, &partner) == nil {
+			kind := "Schärfauftrag"
+			if external {
+				kind = "Sendung"
+			}
+			out = append(out, paletteItem{Kind: "record", Label: number, Href: toolingOrdersURL + "/" + id, Hint: joinSub(tr(lang, kind), partner)})
 		}
 	}
 	return out

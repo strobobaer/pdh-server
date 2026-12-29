@@ -172,6 +172,7 @@ func mcpDeleteLossOf(ctx context.Context, db assignees.Q, id string) (l mcpDelet
 			UNION ALL SELECT 'ticket:' || id::text FROM tickets WHERE linked_task_id = $1::uuid
 			UNION ALL SELECT 'gauge:' || id::text FROM gauges WHERE calib_task_id = $1::uuid
 			UNION ALL SELECT 'tooling:' || item_id::text FROM tooling_uses WHERE change_task_id = $1::uuid AND item_id IS NOT NULL
+			UNION ALL SELECT 'tooling:' || i.item_id::text FROM tooling_order_items i JOIN tooling_orders o ON o.id = i.order_id WHERE o.task_id = $1::uuid AND i.result = 'open'
 			UNION ALL SELECT 'calibration:' || id::text FROM gauge_calibrations WHERE task_id = $1::uuid
 		) x ORDER BY v)`, id).
 		Scan(&l.Actions, &l.Comments, &l.Times, &l.Minutes, &l.Movements, &l.Reserved, &l.Sessions, &l.Files, &l.Links)

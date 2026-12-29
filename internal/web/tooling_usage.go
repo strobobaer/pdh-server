@@ -660,6 +660,7 @@ type toolingKindDue struct {
 	warn        int
 	task        bool
 	resp, group string
+	auto        *int // Schärfauftrag ab n wartenden Werkzeugen
 }
 
 func toolingKindDueForm(f url.Values) (d toolingKindDue, err error) {
@@ -694,6 +695,12 @@ func toolingKindDueForm(f url.Values) (d toolingKindDue, err error) {
 	} else if n != nil {
 		d.warn = *n
 	}
+	if d.auto, err = toolingCount(f.Get("auto_order_from"), "Schärfauftrag von selbst"); err != nil || (d.auto != nil && *d.auto > 500) {
+		return d, errors.New("Der Schärfauftrag von selbst braucht eine Zahl zwischen 1 und 500.")
+	}
+	if d.auto != nil && *d.auto == 0 {
+		d.auto = nil
+	}
 	d.task, d.resp, d.group = f.Get("make_task") == "1", strings.TrimSpace(f.Get("responsible_to")), strings.TrimSpace(f.Get("responsible_group_id"))
 	for _, id := range []string{d.resp, d.group} {
 		if id != "" && !bareUUIDRe.MatchString(id) {
@@ -705,7 +712,7 @@ func toolingKindDueForm(f url.Values) (d toolingKindDue, err error) {
 
 func (d toolingKindDue) save(ctx context.Context, tx pgx.Tx, kind string) error {
 	if _, err := tx.Exec(ctx, `UPDATE tooling_kinds SET every_days = $2, warn_percent = $3, make_task = $4, responsible_to = NULLIF($5, '')::uuid,
-			responsible_group_id = NULLIF($6, '')::uuid WHERE id = $1::uuid`, kind, d.days, d.warn, d.task, d.resp, d.group); err != nil {
+			responsible_group_id = NULLIF($6, '')::uuid, auto_order_from = $7 WHERE id = $1::uuid`, kind, d.days, d.warn, d.task, d.resp, d.group, d.auto); err != nil {
 		return err
 	}
 	if err := tooling.SetKindUnits(ctx, tx, kind, d.units); err != nil {

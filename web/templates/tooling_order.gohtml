@@ -1,0 +1,51 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Werkzeugarchiv: ein Schärfauftrag oder eine Sendung (tooling_orders.go). */}}
+{{$o := .O}}
+<div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1200px">
+  <div class="tl-head"><h2 class="wt-dtitle">{{if $o.External}}{{t "Sendung"}}{{else}}{{t "Schärfauftrag"}}{{end}} {{$o.Number}}</h2>{{template "tooling-order-state" $o}}</div>
+  {{template "tooling-msgs" .}}
+  {{if and (not $o.Open) (not $o.External) (not $o.Cancelled) (not $o.TaskClosed) $o.TaskID}}<div class="rec-msg" role="note">{{t "Alle Werkzeuge haben ein Ergebnis, die Aufgabe ist aber noch offen."}}{{if $o.TaskLink}} <a href="/tasks/{{$o.TaskID}}">{{t "Aufgabe öffnen"}}</a>{{end}}</div>{{end}}
+  <div class="card"><dl class="tl-facts">
+    {{if $o.External}}<div><dt>{{t "Schärfdienst"}}</dt><dd>{{if and $o.PartnerID .CanDirectory}}<a href="/directory/{{$o.PartnerID}}">{{$o.Partner}}</a>{{else}}{{or $o.Partner "–"}}{{end}}</dd></div>
+      <div><dt>{{t "Versendet"}}</dt><dd>{{$o.Sent}}</dd></div><div><dt>{{t "Erwartet zurück am"}}</dt><dd>{{or $o.Expected "–"}}</dd></div>
+      {{with $o.Tracking}}<div><dt>{{t "Sendungsnummer"}}</dt><dd>{{.}}</dd></div>{{end}}
+    {{else}}<div><dt>{{t "Angelegt"}}</dt><dd>{{$o.Sent}}</dd></div>
+      <div><dt>{{t "Aufgabe"}}</dt><dd>{{if $o.TaskLink}}<a href="/tasks/{{$o.TaskID}}">{{if $o.TaskClosed}}{{t "abgeschlossen"}}{{else}}{{t "offen"}}{{end}}</a>{{with $o.TaskDue}} · {{t "fällig"}} {{.}}{{end}}{{else if $o.TaskID}}{{if $o.TaskClosed}}{{t "abgeschlossen"}}{{else}}{{t "offen"}}{{end}}{{else}}–{{end}}</dd></div>
+      {{with $o.People}}<div><dt>{{t "Zuständige"}}</dt><dd>{{.}}</dd></div>{{end}}
+      <div><dt>{{t "Gebuchte Zeit"}}</dt><dd>{{or $o.Time "–"}}</dd></div>{{end}}
+    {{if .CanSeeCosts}}<div><dt>{{t "Kosten gesamt"}}</dt><dd>{{with $o.Cost}}{{.}} €{{else}}–{{end}}</dd></div>{{end}}
+    <div><dt>{{t "Angelegt von"}}</dt><dd>{{if $o.Auto}}{{t "PDH (von selbst)"}}{{else}}{{or $o.By "–"}}{{end}}</dd></div>
+    {{with $o.Note}}<div style="grid-column:1/-1"><dt>{{t "Bemerkung"}}</dt><dd style="white-space:pre-wrap">{{.}}</dd></div>{{end}}
+  </dl></div>
+  <form method="post" action="{{$o.URL}}/ergebnis" style="display:flex;flex-direction:column;gap:var(--sp-3)" data-band-action>
+    <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="at0" value="{{.Now}}">
+    <div class="tl-btns"><h3 style="font-size:var(--fs-md);margin:0">{{t "Werkzeuge"}} ({{$o.Total}})</h3>{{if .CanBook}}<button type="button" class="btn btn-small" data-tl-sharp-all hidden><i class="ti ti-checks" aria-hidden="true"></i> {{t "Alle geschärft"}}</button>{{end}}</div>
+    <div class="lb-scroll"><table class="lb-table tl-row"><thead><tr><th>{{t "Werkzeug"}}</th><th>{{t "Art"}}</th><th>{{t "Ergebnis"}}</th><th>{{t "Maß nachher"}}</th>{{if .CanSeeCosts}}<th>{{t "Kosten (€)"}}</th>{{end}}<th>{{t "Bemerkung"}}</th></tr></thead>
+      <tbody>{{range $o.Items}}{{if ne .Result "undone"}}{{$r := $.F.Get (printf "erg_%s" .ID)}}<tr>
+        <td class="lb-wrap"><a href="{{.URL}}">{{.Number}} · {{.Name}}</a></td><td>{{.Kind}}</td>
+        {{if .Can}}<td><input type="hidden" name="letzter_{{.ID}}" value="{{.Last}}"><select class="form-input" name="erg_{{.ID}}" data-tl-switch="erg_{{.ID}}" data-tl-result aria-label="{{t "Ergebnis"}} {{.Number}}"><option value="">{{t "noch offen"}}</option><option value="sharpened"{{if eq $r "sharpened"}} selected{{end}}>{{t "Geschärft"}}</option><option value="blunt"{{if eq $r "blunt"}} selected{{end}}>{{t "Ungeschärft zurück"}}</option><option value="retired"{{if eq $r "retired"}} selected{{end}}>{{if .Retire}}{{t "Ausmustern"}}{{else}}{{t "Ausmustern vorschlagen"}}{{end}}</option></select>
+          <div data-tl-when="erg_{{.ID}}=retired" style="margin-top:var(--sp-1)"><select class="form-input" name="grund_{{.ID}}" aria-label="{{t "Grund"}} {{.Number}}"><option value="">{{t "– Grund wählen –"}}</option>{{$g := $.F.Get (printf "grund_%s" .ID)}}{{range $.Reasons}}<option value="{{.Value}}"{{if eq .Value $g}} selected{{end}}>{{.Label}}</option>{{end}}</select></div></td>
+        <td><input class="form-input" name="size_{{.ID}}" value="{{$.F.Get (printf "size_%s" .ID)}}" inputmode="decimal" maxlength="12" aria-label="{{t "Maß nachher"}} {{.Number}}"></td>
+        {{if $.CanSeeCosts}}<td><input class="form-input" name="cost_{{.ID}}" value="{{$.F.Get (printf "cost_%s" .ID)}}" inputmode="decimal" maxlength="12" aria-label="{{t "Kosten (€)"}} {{.Number}}"></td>{{end}}
+        <td><input class="form-input" name="note_{{.ID}}" value="{{$.F.Get (printf "note_%s" .ID)}}" maxlength="2000" aria-label="{{t "Bemerkung"}} {{.Number}}"></td>
+        {{else}}<td>{{if .Open}}<span class="badge b-amber">{{t .Label}}</span>{{else}}{{t .Label}}{{with .Reason}} · {{.}}{{end}}<br><small class="rec-sub">{{.At}}{{with .By}} · {{.}}{{end}}</small>{{end}}</td>
+        <td>{{or .Size "–"}}</td>{{if $.CanSeeCosts}}<td>{{or .Cost "–"}}</td>{{end}}<td class="lb-wrap">{{or .Note "–"}}</td>{{end}}</tr>{{end}}{{end}}</tbody></table></div>
+    {{if $o.Others}}<p class="rec-sub">{{$o.Others}} {{t "weitere Werkzeuge gehören zu einer anderen Abteilung."}}</p>{{end}}
+    {{if .CanBook}}<div class="card tl-form"><div class="card-title tl-wide"><span>{{if $o.External}}{{t "Rückkehr buchen"}}{{else}}{{t "Ergebnis buchen"}}{{end}}</span></div>
+      <label class="tl-f"><span>{{t "Zeitpunkt"}}</span><input class="form-input" type="datetime-local" name="at" value="{{or (.F.Get "at") .Now}}"></label>
+      <div class="tl-f"><span>{{t "Lagerort"}}</span>{{template "tooling-storage" (dict "Options" .Storages "Value" (.F.Get "storage_node_id") "Empty" "– jeweils Stammplatz –")}}</div>
+      <label class="tl-f"><span>{{t "Kosten gesamt (€)"}}</span><input class="form-input" name="gesamt" value="{{.F.Get "gesamt"}}" inputmode="decimal" maxlength="12"><small class="rec-sub">{{t "wird gleichmäßig auf die gebuchten Werkzeuge verteilt"}}</small></label>
+      <label class="tl-f tl-wide"><span>{{t "Bemerkung für alle"}}</span><input class="form-input" name="note" value="{{.F.Get "note"}}" maxlength="2000"></label>
+      <div class="tl-wide tl-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Buchen"}}</button><span class="rec-sub">{{t "Werkzeuge ohne Auswahl bleiben offen."}}</span></div></div>{{end}}
+  </form>
+  {{if .CanEdit}}<details class="card"><summary><b>{{t "Angaben der Sendung ändern"}}</b></summary>
+    <form method="post" action="{{$o.URL}}/edit" class="tl-form" style="margin-top:var(--sp-3)" data-band-save data-free-day>
+      <input type="hidden" name="stand" value="{{$o.Stand}}">
+      <label class="tl-f"><span>{{t "Erwartet zurück am"}}</span><input class="form-input" type="date" name="expected_on" value="{{.Expected}}"></label>
+      <label class="tl-f"><span>{{t "Sendungsnummer"}}</span><input class="form-input" name="tracking_no" value="{{$o.Tracking}}" maxlength="120"></label>
+      <label class="tl-f tl-wide"><span>{{t "Bemerkung"}}</span><input class="form-input" name="note" value="{{$o.Note}}" maxlength="2000"></label>
+      <div class="tl-wide tl-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Speichern"}}</button></div></form></details>{{end}}
+</div>
+<script src="{{uiURL "pdh-tooling.js"}}"></script>
+{{end}}
