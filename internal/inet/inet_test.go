@@ -154,7 +154,7 @@ func TestTargets(t *testing.T) {
 	}
 	got := AptTargets("deb http://de.archive.ubuntu.com/ubuntu noble main\n# deb http://alt.example/ x\n",
 		"Types: deb\nURIs: https://apt.postgresql.org/pub/repos/apt http://de.archive.ubuntu.com/ubuntu\nSuites: a\n", "deb cdrom:[x]/ y\ndeb http://$(id)/ z")
-	if len(got) != 2 || got[0].Host != "de.archive.ubuntu.com" || got[0].Port != "80 TCP" || got[1].Probe != "https://apt.postgresql.org:443/" {
+	if len(got) != 2 || got[0].Host != "de.archive.ubuntu.com" || got[0].Port != "80 TCP" || got[1].Probe != "https://apt.postgresql.org:443/pub/repos/apt/dists/a/InRelease" {
 		t.Errorf("%+v", got)
 	}
 }

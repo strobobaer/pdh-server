@@ -142,7 +142,7 @@ sync_nextcloud() { # Nextcloud hat ein eigenes Zertifikatsbündel. Was hier offe
   done
   for f in "$ETC"/certs/*.crt; do
     [[ -f $f ]] || continue
-    grep -qF "$(basename "$f")" <<<"$have" || { nc_fail; NC_WARN+=" Nextcloud: Das Zertifikat wurde nicht angenommen."; }
+    grep -qF "$(basename "$f")" <<<"$have" || { NC_OPEN=1; [[ $NC_WARN == *angenommen* ]] || NC_WARN+=" Nextcloud: Das Zertifikat wurde nicht angenommen."; }
   done
 }
 nc_later() { # vom Wecker: einen Tag lang nachholen, anfangs jede Minute, dann alle 15 Minuten. Ohne Neustart.
