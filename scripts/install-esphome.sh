@@ -185,6 +185,10 @@ main() {
     if [[ "$current" == "$version" ]]; then
         echo "ESPHome $version ist bereits installiert."
     else
+        # Eigene Stammzertifikate einer Firewall (pdh-internet): pip und PlatformIO nehmen den Bestand des Systems nur so
+        if compgen -G "/etc/pdh/internet/certs/*.crt" >/dev/null; then
+            export REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt PIP_CERT=/etc/ssl/certs/ca-certificates.crt
+        fi
         echo "ESPHome $version wird installiert${current:+ (bisher $current)} …"
         if ! "$venv/bin/python3" -m pip install --disable-pip-version-check --no-input --no-cache-dir --progress-bar off \
             --upgrade "esphome==$version"; then

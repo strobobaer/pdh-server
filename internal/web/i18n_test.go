@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"pdh/internal/inet"
 )
 
 // i18nKeys sammelt alle uebersetzbaren Texte: {{t "…"}} in den Vorlagen und
@@ -129,6 +131,22 @@ func i18nKeys(t *testing.T) map[string][]string {
 		add(d.Title, "supportDocs")
 	}
 	add(supportUnfinished, "support")
+	for _, m := range inetAgentTexts { // Meldungen von Update-Agent und pdh-internet (internet_texts.go)
+		add(m, "inetAgentTexts")
+	}
+	for _, tg := range inet.Targets() { // Internetzugang: Zweck und Ziele in Worten
+		add(tg.Purpose, "inet.Targets")
+		if !strings.Contains(tg.Host, ".") {
+			add(tg.Host, "inet.Targets")
+		}
+	}
+	add("Betriebssystem-Updates", "inet.AptTargets")
+	inetErrRe := regexp.MustCompile(`\b(?:textErr|fail)\("((?:[^"\\]|\\.)*)"`)
+	if b, err := os.ReadFile(filepath.Join("..", "inet", "certs.go")); err == nil {
+		for _, m := range inetErrRe.FindAllStringSubmatch(string(b), -1) {
+			add(m[1], "inet/certs.go")
+		}
+	}
 	for _, d := range navDefs {
 		add(d.Label, "navDefs")
 	}

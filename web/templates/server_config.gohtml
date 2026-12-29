@@ -294,6 +294,11 @@
 {{if eq .Tab "dr"}}{{template "dr-admin" .DR}}{{else}}<div class="card"><a class="btn" href="?tab=dr"><i class="ti ti-shield-check"></i> Ausfallschutz laden</a></div>{{end}}
 </div>
 
+{{if .NewFrame}}<!-- ── Internetzugang (internet_access.go, widgets/internet_access.gohtml) ── -->
+<div class="rec-pane{{if eq $.ActiveTab "internet"}} active{{end}}" data-pane="internet">
+{{if .Internet}}{{template "internet-panel" .Internet}}{{else}}<div class="card"><a class="btn" href="?tab=internet"><i class="ti ti-world-check"></i> {{t "Internetzugang laden"}}</a></div>{{end}}
+</div>
+{{end}}
 <!-- ── Zwischenspeicher Valkey (cache_valkey.go, widgets/cache_settings.gohtml) ── -->
 <div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "cache")}} active{{end}}" data-pane="cache"{{if $.NewFrame}} data-settings-watch="Zwischenspeicher"{{end}}>
 {{if eq .Tab "cache"}}{{template "cache-panel" .Cache}}{{else}}<div class="card"><a class="btn" href="?tab=cache"><i class="ti ti-bolt"></i> Zwischenspeicher laden</a></div>{{end}}

@@ -1,0 +1,125 @@
+package inet
+
+import (
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// Feature: wovon abhängt, ob ein Ziel gebraucht wird. Die Oberfläche entscheidet, was eingeschaltet ist.
+type Feature string
+
+const (
+	Always     Feature = "" // braucht jeder Server
+	Docker     Feature = "docker"
+	Nextcloud  Feature = "nextcloud"
+	ESPHome    Feature = "esphome"
+	Microsoft  Feature = "microsoft"
+	Claude     Feature = "claude"
+	Telegram   Feature = "telegram"
+	DeepL      Feature = "deepl"
+	Cloudflare Feature = "cloudflare"
+	Tunnel     Feature = "tunnel" // cloudflared
+	ACME       Feature = "acme"
+	Tailscale  Feature = "tailscale"
+	Push       Feature = "push"
+	MailSMTP   Feature = "smtp"
+	MQTT       Feature = "mqtt"
+)
+
+// Target: ein Ziel im Internet. Key ist die feste Kennung für den Update-Agenten – er nimmt nie einen Rechnernamen an.
+type Target struct {
+	Key     string
+	Host    string // für das Blatt auch mit Platzhalter (*.example.org)
+	Port    string // „443 TCP“ …
+	Purpose string // deutscher Text, zugleich Schlüssel der Übersetzung
+	Feature Feature
+	Probe   string // geprüfte Adresse, "" = nur auf dem Blatt
+	Must    bool   // Pflichtziel: Wird es nach dem Anwenden schlechter, geht alles zurück
+	Direct  bool   // geht nie über einen HTTP-Proxy
+}
+
+const https = "443 TCP"
+
+var targets = []Target{
+	{Key: "github", Host: "github.com", Port: https, Purpose: "PDH-Updates", Probe: "https://github.com/", Must: true},
+	{Key: "github-api", Host: "api.github.com", Port: https, Purpose: "PDH-Updates", Probe: "https://api.github.com/", Must: true},
+	{Key: "github-files", Host: "*.githubusercontent.com", Port: https, Purpose: "PDH-Updates", Probe: "https://raw.githubusercontent.com/", Must: true},
+	{Key: "go-proxy", Host: "proxy.golang.org", Port: https, Purpose: "PDH-Updates", Probe: "https://proxy.golang.org/", Must: true},
+	{Key: "go-sum", Host: "sum.golang.org", Port: https, Purpose: "PDH-Updates", Probe: "https://sum.golang.org/", Must: true},
+	{Key: "go-storage", Host: "storage.googleapis.com", Port: https, Purpose: "PDH-Updates", Probe: "https://storage.googleapis.com/", Must: true},
+
+	{Key: "docker-registry", Host: "registry-1.docker.io", Port: https, Purpose: "Zusatzdienste (Docker)", Feature: Docker, Probe: "https://registry-1.docker.io/v2/", Must: true},
+	{Key: "docker-auth", Host: "auth.docker.io", Port: https, Purpose: "Zusatzdienste (Docker)", Feature: Docker, Probe: "https://auth.docker.io/", Must: true},
+	{Key: "docker-files", Host: "production.cloudflare.docker.com", Port: https, Purpose: "Zusatzdienste (Docker)", Feature: Docker, Probe: "https://production.cloudflare.docker.com/", Must: true},
+	{Key: "docker-hub", Host: "hub.docker.com", Port: https, Purpose: "Zusatzdienste (Docker)", Feature: Docker, Probe: "https://hub.docker.com/"},
+
+	{Key: "nc-download", Host: "download.nextcloud.com", Port: https, Purpose: "Nextcloud-Updates", Feature: Nextcloud, Probe: "https://download.nextcloud.com/"},
+	{Key: "nc-apps", Host: "apps.nextcloud.com", Port: https, Purpose: "Nextcloud-Updates", Feature: Nextcloud, Probe: "https://apps.nextcloud.com/"},
+	{Key: "pypi", Host: "pypi.org", Port: https, Purpose: "ESPHome (ESPPDH)", Feature: ESPHome, Probe: "https://pypi.org/simple/pip/"},
+	{Key: "pypi-files", Host: "files.pythonhosted.org", Port: https, Purpose: "ESPHome (ESPPDH)", Feature: ESPHome, Probe: "https://files.pythonhosted.org/"},
+	{Key: "platformio", Host: "*.platformio.org", Port: https, Purpose: "ESPHome (ESPPDH)", Feature: ESPHome, Probe: "https://api.registry.platformio.org/"},
+
+	{Key: "ms-login", Host: "login.microsoftonline.com", Port: https, Purpose: "Microsoft 365", Feature: Microsoft, Probe: "https://login.microsoftonline.com/"},
+	{Key: "ms-graph", Host: "graph.microsoft.com", Port: https, Purpose: "Microsoft 365", Feature: Microsoft, Probe: "https://graph.microsoft.com/"},
+	{Key: "claude", Host: "api.anthropic.com", Port: https, Purpose: "Copilot (Claude)", Feature: Claude, Probe: "https://api.anthropic.com/"},
+	{Key: "telegram", Host: "api.telegram.org", Port: https, Purpose: "Telegram", Feature: Telegram, Probe: "https://api.telegram.org/"},
+	{Key: "deepl", Host: "api.deepl.com", Port: https, Purpose: "Übersetzung (DeepL)", Feature: DeepL, Probe: "https://api.deepl.com/"},
+	{Key: "deepl-free", Host: "api-free.deepl.com", Port: https, Purpose: "Übersetzung (DeepL)", Feature: DeepL, Probe: "https://api-free.deepl.com/"},
+	{Key: "cloudflare", Host: "api.cloudflare.com", Port: https, Purpose: "Cloudflare (Verwaltung)", Feature: Cloudflare, Probe: "https://api.cloudflare.com/"},
+	{Key: "acme", Host: "acme-v02.api.letsencrypt.org", Port: https, Purpose: "Zertifikate (Let's Encrypt)", Feature: ACME, Probe: "https://acme-v02.api.letsencrypt.org/directory"},
+	{Key: "tailscale-api", Host: "api.tailscale.com", Port: https, Purpose: "Tailscale (Verwaltung)", Feature: Tailscale, Probe: "https://api.tailscale.com/"},
+
+	{Key: "push-google", Host: "fcm.googleapis.com", Port: https, Purpose: "Push an Handys", Feature: Push, Probe: "https://fcm.googleapis.com/"},
+	{Key: "push-apple", Host: "web.push.apple.com", Port: https, Purpose: "Push an Handys", Feature: Push, Probe: "https://web.push.apple.com/"},
+	{Key: "push-mozilla", Host: "updates.push.services.mozilla.com", Port: https, Purpose: "Push an Handys", Feature: Push, Probe: "https://updates.push.services.mozilla.com/"},
+	{Key: "push-windows", Host: "*.notify.windows.com", Port: https, Purpose: "Push an Handys", Feature: Push},
+
+	{Key: "tunnel-1", Host: "region1.v2.argotunnel.com", Port: "7844 TCP + UDP", Purpose: "Cloudflare-Tunnel", Feature: Tunnel, Direct: true},
+	{Key: "tunnel-2", Host: "region2.v2.argotunnel.com", Port: "7844 TCP + UDP", Purpose: "Cloudflare-Tunnel", Feature: Tunnel, Direct: true},
+	{Key: "tailscale", Host: "*.tailscale.com", Port: "443 TCP, 3478 UDP", Purpose: "Tailscale", Feature: Tailscale, Direct: true},
+	{Key: "tailscale-peer", Host: "beliebig", Port: "41641 UDP", Purpose: "Tailscale (Direktverbindung, freiwillig)", Feature: Tailscale, Direct: true},
+	{Key: "smtp", Host: "eigener Mailserver", Port: "587 oder 465 TCP", Purpose: "E-Mail-Versand (SMTP)", Feature: MailSMTP, Direct: true},
+	{Key: "mqtt", Host: "eigener Broker", Port: "8883 TCP", Purpose: "MQTT zu einem Broker außer Haus", Feature: MQTT, Direct: true},
+	{Key: "ntp", Host: "Zeitserver oder Zeitserver im Haus", Port: "123 UDP", Purpose: "Uhrzeit", Direct: true},
+	{Key: "dns", Host: "DNS-Server, der Internetnamen auflöst", Port: "53 UDP + TCP", Purpose: "Namensauflösung", Direct: true},
+}
+
+// Targets: alle festen Ziele.
+func Targets() []Target { return slices.Clone(targets) }
+
+const aptPrefix = "apt:"
+
+var aptURLRe = regexp.MustCompile(`(https?)://([A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)(?::([0-9]{1,5}))?(?:[/\s]|$)`)
+
+// AptTargets: die Paketserver aus den Quellenlisten des Betriebssystems (*.list und *.sources). Nur der Update-Agent
+// liest sie, von der Platte des Servers; ein Rechnername kommt nie aus einer Anfrage.
+func AptTargets(lists ...string) []Target {
+	var out []Target
+	seen := map[string]bool{}
+	for _, l := range lists {
+		for _, line := range strings.Split(l, "\n") {
+			if line = strings.TrimSpace(line); line == "" || strings.HasPrefix(line, "#") {
+				continue
+			}
+			for _, m := range aptURLRe.FindAllStringSubmatch(line, -1) {
+				scheme, host, port := m[1], strings.ToLower(m[2]), m[3]
+				if port == "" {
+					port = map[string]string{"http": "80", "https": "443"}[scheme]
+				}
+				if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+					continue
+				}
+				key := aptPrefix + scheme + ":" + host + ":" + port
+				if seen[key] || len(out) >= 20 {
+					continue
+				}
+				seen[key] = true
+				out = append(out, Target{Key: key, Host: host, Port: port + " TCP", Purpose: "Betriebssystem-Updates",
+					Probe: scheme + "://" + host + ":" + port + "/", Must: true})
+			}
+		}
+	}
+	return out
+}

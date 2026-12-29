@@ -38,6 +38,7 @@ const (
 	lockNet         = "Netzwerk-Änderung"
 	lockCloudflared = "cloudflared-Update"
 	lockService     = "Zusatzdienst-Update"
+	lockInternet    = "Internetzugang"
 )
 
 // osActions: einzige Aktionen, die der Agent an das Skript weitergibt.
@@ -130,6 +131,10 @@ func (a *updateAgent) lockTake(owner string, exclusive bool) (release func(), bu
 	if r.lockN > 0 && (exclusive || r.lockOwner != owner) {
 		return func() {}, r.lockOwner
 	}
+	// Übersteht auch einen Neustart des Agenten: Der Zustand liegt auf der Platte (internet.go)
+	if r.lockN == 0 && owner != lockInternet && a.inetPending() {
+		return func() {}, lockInternet
+	}
 	r.lockOwner = owner
 	r.lockN++
 	var once sync.Once
@@ -172,6 +177,9 @@ func (a *updateAgent) lockHolder() string {
 	a.os.lockMu.Lock()
 	defer a.os.lockMu.Unlock()
 	if a.os.lockN == 0 {
+		if a.inetPending() {
+			return lockInternet
+		}
 		return ""
 	}
 	return a.os.lockOwner
@@ -194,6 +202,8 @@ func lockBusyMsg(owner string) string {
 		return "Ein cloudflared-Update läuft – bitte danach erneut versuchen"
 	case lockService:
 		return "Ein Update eines Zusatzdienstes läuft – bitte danach erneut versuchen"
+	case lockInternet:
+		return "Eine Änderung am Internetzugang wartet auf Bestätigung – bitte danach erneut versuchen"
 	}
 	return "Ein anderer Auftrag läuft – bitte danach erneut versuchen"
 }
@@ -212,7 +222,7 @@ func newLockBusy(owner string) *lockBusyError {
 // cloudflared-Update) –
 // das Wartungsfenster und das Verbund-Update warten darauf; ein laufender Auftrag dauert zu lange.
 func lockShort(owner string) bool {
-	return owner == "" || owner == lockOSCheck || owner == lockESPHome || owner == lockNet || owner == lockCloudflared || owner == lockService
+	return owner == "" || owner == lockOSCheck || owner == lockESPHome || owner == lockNet || owner == lockCloudflared || owner == lockService || owner == lockInternet
 }
 
 // ── Zustand ───────────────────────────────────────────────────────────────

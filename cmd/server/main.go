@@ -384,6 +384,7 @@ func main() {
 		}
 		webHandler.StartUpdateChecker(context.Background())
 		webHandler.StartCertRenewal(context.Background()) // Let's-Encrypt-Zertifikate (optional): täglich prüfen und erneuern
+		webHandler.StartInternetWatch(context.Background()) // Stammzertifikate der Firewall: rechtzeitig vor dem Ablauf warnen
 		webHandler.StartEnabledMqttBrokers(context.Background())
 		webHandler.StartEnabledMqttConsumers(context.Background())
 		webHandler.StartEnabledExportSchedules(context.Background())

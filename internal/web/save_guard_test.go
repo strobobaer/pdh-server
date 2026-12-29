@@ -18,7 +18,7 @@ func TestSettingsFormsReachableFromBand(t *testing.T) {
 		"unifi": true, "omada": true, "snmp": true, "cache_settings": true, "esppdh_settings": true}
 	files := []string{"server_config", "core_settings", "security"}
 	for _, w := range []string{"cloudflare", "cloudflared_card", "ssh_card", "pgadmin_sso_card", "dr", "ha", "ha_mirror", "vpn",
-		"unifi", "omada", "snmp", "cache_settings"} { // os_update_card: das Häkchen speichert beim Anklicken
+		"unifi", "omada", "snmp", "cache_settings", "internet_access"} { // os_update_card: das Häkchen speichert beim Anklicken
 		files = append(files, "widgets/"+w)
 	}
 	form := regexp.MustCompile(`(?s)<form\b.*?</form>`)

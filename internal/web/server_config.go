@@ -195,6 +195,7 @@ type ServerConfigData struct {
 	Origin         string          // „Du kommst gerade aus“ (widgets/origin_hint.gohtml)
 	ESPPDH         esppdhPanel     // Reiter „ESPPDH“ (esppdh_settings.go), nur geladen wenn geöffnet
 	Cache          cachePanel      // Reiter „Zwischenspeicher“ (cache_valkey.go), nur geladen wenn geöffnet
+	Internet       *inetPanel      // Reiter „Internetzugang“ (internet_access.go)
 	AgentReady     bool            // Update-Agent kann .env.docker bereinigen
 	NCTheme        ncTheme         // Reiter Nextcloud: Erscheinungsbild übernehmen (nextcloud_theming.go)
 	NCAdmin        ncAdminView     // Reiter Nextcloud: Dienstkonto des PDH (nextcloud_admin.go)
@@ -217,6 +218,10 @@ func (d ServerConfigData) ActiveTab() string {
 	switch d.Tab {
 	case "branding", "passwords", "vpn", "esppdh", "dr", "cache":
 		return d.Tab
+	case "internet": // nur im neuen Rahmen
+		if d.NewFrame {
+			return d.Tab
+		}
 	case "unifi":
 		if d.Unifi.Can {
 			return d.Tab
@@ -359,6 +364,9 @@ func (h *Handler) ServerConfigPage(w http.ResponseWriter, r *http.Request) {
 		u := getUser(r)
 		d.DR.HA.CanConfirmUpdate, d.DR.HA.CanAbortUpdate = h.maintMayAct(u)
 		d.DR.HA.MirrorCan, d.DR.HA.MirrorAdmin = h.maintMayWindow(r, permFileMirror), h.maintMayWindow(r, permFileMirrorAdmin)
+	}
+	if d.Tab == "internet" && d.NewFrame { // fragt den Update-Agenten – nur wenn der Reiter offen ist
+		d.Internet = h.inetPanelFor(r.Context(), r)
 	}
 	if d.Tab == "cache" { // fragt Valkey und den Update-Agenten – nur wenn der Reiter offen ist
 		d.Cache = h.cachePanelFor(r.Context())

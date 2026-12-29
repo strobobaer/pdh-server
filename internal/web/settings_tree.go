@@ -159,6 +159,7 @@ var settingsGroups = []settingsGroupDef{
 		navLeaf("network"),
 		tailnetLeaf(),
 		srvLeaf("vpn", "VPN", "ti-shield-lock", nil),
+		srvLeaf("internet", "Internetzugang", "ti-world-check", nil),
 		srvLeaf("cloudflare", "Cloudflare-Tunnel", "ti-cloud-lock", nil),
 		srvLeaf("unifi", "UniFi", "ti-router", func(c settingsCan) bool { return c.Unifi }),
 		srvLeaf("omada", "Omada", "ti-access-point", func(c settingsCan) bool { return c.Omada }),

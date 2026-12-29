@@ -1660,6 +1660,15 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/esppdh/rollback", h.EsppdhRollbackWeb) // Zurück zur vorigen Version
 	// Reiter „Ausfallschutz“: Sicherung aufs Netzlaufwerk über den Update-Agenten (dr.go)
 	// Zwischenspeicher Valkey (cache_valkey.go): Karte, einschalten/ausschalten, installieren, prüfen, leeren, entfernen
+	// Internetzugang (internet_access.go): Stammzertifikat der Firewall, Verbindung prüfen, Freigabeliste
+	r.Get("/admin/server-config/internet", h.InternetPanelWeb)
+	r.Get("/admin/server-config/internet/freigabe", h.InternetSheetPage)
+	r.Post("/admin/server-config/internet/check", h.InternetCheckWeb)
+	r.Post("/admin/server-config/internet/apply", h.InternetApplyWeb)
+	r.Post("/admin/server-config/internet/remove", h.InternetRemoveWeb)
+	r.Post("/admin/server-config/internet/confirm", h.InternetConfirmWeb)
+	r.Post("/admin/server-config/internet/revert", h.InternetRevertWeb)
+	r.Post("/admin/server-config/internet/probe", h.InternetProbeWeb)
 	r.Get("/admin/server-config/cache", h.CachePanelWeb)
 	r.Post("/admin/server-config/cache/mode", h.CacheModeWeb)
 	r.Post("/admin/server-config/cache/install", h.CacheInstallWeb)
