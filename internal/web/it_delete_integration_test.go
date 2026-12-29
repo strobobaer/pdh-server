@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pdh/internal/core/infrastructure"
+	"pdh/internal/core/itdelete"
 	"pdh/internal/core/timecheck"
 	"pdh/internal/modules/attachments"
 	"pdh/internal/modules/it"
@@ -76,8 +77,10 @@ func TestITDeleteAndCreateNewFrame(t *testing.T) {
 	}
 	depts, infra, err := e.h.recordScopeErr(t.Context(), "it_asset", id)
 	e.must(err)
+	stand, err := itdelete.AssetStand(t.Context(), e.pool, id)
+	e.must(err)
 	e.must(pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
-		_, err := itDeleteTx(t.Context(), tx, id, boss, itDeleteScope{depts, infra}, nil)
+		_, err := itDeleteTx(t.Context(), tx, id, boss, itDeleteScope{depts, infra}, stand, nil)
 		return err
 	}))
 	if n := itCount(t, e.pool, `SELECT count(*) FROM it_assets WHERE id = $1::uuid`, id); n != 0 {

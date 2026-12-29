@@ -2,6 +2,9 @@ package web
 
 import (
 	"net/http"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/modules/timetracking"
 )
@@ -110,9 +113,9 @@ func (h *Handler) maskTimeEntries(r *http.Request, entries []*timetracking.TimeE
 	return out
 }
 
-// maskGoneEntries: Buchungen, deren Vorgang samt IT-Asset gelöscht ist. Den Namen des Geräts sehen fremde (und bei
-// unbestätigten auch die eigenen) nur mit „IT-Assets ansehen“ an der Anlage der Buchung; sonst bleibt der Vermerk ohne
-// Namen und ohne Text. Die Anlage fragt es selbst nach, damit niemand sie mitliefern muss; ein Fehler verbirgt.
+// maskGoneEntries: Buchungen, deren Vorgang samt IT-Asset gelöscht ist – fremde und unbestätigte eigene. Zwei Rechte, zwei Angaben: Den
+// Text (den Titel des Vorgangs) sieht, wer den Vorgang nach Anlage und Gruppe sehen dürfte; den Namen des Geräts, wer „IT-Assets
+// ansehen“ an dessen Anlage hat. Beides hält die Buchung fest (gone_…). Beteiligt-Sein zählt nicht mehr; ein Fehler verbirgt.
 func (h *Handler) maskGoneEntries(r *http.Request, entries []*timetracking.TimeEntry, uid string) map[string]bool {
 	out := map[string]bool{}
 	var ids []string
@@ -124,53 +127,91 @@ func (h *Handler) maskGoneEntries(r *http.Request, entries []*timetracking.TimeE
 	if len(ids) == 0 {
 		return out
 	}
-	infra := map[string]string{} // Buchung → Anlage ("" = keine)
-	if h.db != nil {
-		rows, err := h.db.Query(r.Context(), `SELECT id::text, COALESCE(infrastructure_id, gone_infrastructure_id)::text
-			FROM time_entries WHERE id::text = ANY($1::text[])`, ids)
-		if err == nil {
-			for rows.Next() {
-				var id string
-				var in *string
-				if err = rows.Scan(&id, &in); err != nil {
-					break
-				}
-				infra[id] = derefStr(in)
-			}
-			rows.Close()
-			if err == nil {
-				err = rows.Err()
-			}
-		}
-		if err != nil {
-			componentLog("zeit").Error().Err(err).Msg("gelöschte vorgänge der buchungen")
-			infra = nil
-		}
-	}
-	seen := map[string]bool{}
-	text := tr(h.requestLang(r), timetracking.GoneText)
+	text, name := h.goneSight(r, ids)
+	gone := tr(h.requestLang(r), timetracking.GoneText)
 	for _, e := range entries {
-		if e == nil || e.Gone == "" || (e.UserID == uid && !e.Pending) {
+		if e == nil || e.Gone == "" || (e.UserID == uid && !e.Pending) || text[e.ID] && name[e.ID] {
 			continue
 		}
-		in, known := infra[e.ID]
-		if known {
-			ok, asked := seen[in]
-			if !asked {
-				if in == "" {
-					ok = h.hasPermEverywhere(r, "it.view")
-				} else {
-					ok = h.hasPermRec(r, "it.view", "infrastructure", in)
-				}
-				seen[in] = ok
-			}
-			if ok {
-				continue
-			}
+		switch out[e.ID] = true; {
+		case name[e.ID]:
+			e.Description = ""
+		case text[e.ID] && strings.TrimSpace(e.Description) != "":
+			e.Description, e.Gone = e.Description+" – "+gone, ""
+		default:
+			e.Description, e.Gone = gone, ""
 		}
-		e.Description, e.Gone, out[e.ID] = text, "", true
 	}
 	return out
+}
+
+// goneSight: an welchen dieser Buchungen die Person den Text (text) und den Namen des Geräts (name) sieht.
+func (h *Handler) goneSight(r *http.Request, ids []string) (text, name map[string]bool) {
+	text, name = map[string]bool{}, map[string]bool{}
+	if h.db == nil || getUser(r) == nil {
+		return text, name
+	}
+	fail := func(err error) (map[string]bool, map[string]bool) {
+		componentLog("zeit").Error().Err(err).Msg("gelöschte vorgänge der buchungen")
+		return map[string]bool{}, map[string]bool{}
+	}
+	rows, err := h.db.Query(r.Context(), `SELECT id::text, ref_type::text, COALESCE(gone_asset_infrastructure_id::text, '') FROM time_entries WHERE id::text = ANY($1::text[])`, ids)
+	if err != nil {
+		return fail(err)
+	}
+	type entry struct{ id, kind, infra string }
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (e entry, err error) {
+		err = row.Scan(&e.id, &e.kind, &e.infra)
+		return e, err
+	})
+	if err != nil {
+		return fail(err)
+	}
+	may, byKind := map[string]bool{}, map[string][]string{}
+	for _, e := range list {
+		ok, asked := may[e.infra]
+		if !asked {
+			if e.infra == "" {
+				ok = h.hasPermEverywhere(r, "it.view")
+			} else {
+				ok = h.hasPermRec(r, "it.view", "infrastructure", e.infra)
+			}
+			may[e.infra] = ok
+		}
+		name[e.id] = ok
+		if kind := timeRecordKinds[e.kind]; kind != "" && kind != "project" {
+			byKind[kind] = append(byKind[kind], e.id)
+		} else {
+			text[e.id] = ok // direkt auf das Gerät gebucht
+		}
+	}
+	if len(byKind) == 0 {
+		return text, name
+	}
+	scope := h.requestScope(r)
+	if scope != nil { // „ohne Zuständigen“ lässt sich nicht mehr sagen
+		s := *scope
+		s.Ownerless, s.Broker = nil, nil
+		scope = &s
+	}
+	const nobody = `'00000000-0000-0000-0000-000000000000'::uuid`
+	for kind, some := range byKind {
+		cond, args := sightSQL(scope, kind, "r", 1)
+		rows, err := h.db.Query(r.Context(), `SELECT r.entry FROM (SELECT te.id::text AS entry, te.ref_id AS id, te.gone_infrastructure_id AS infrastructure_id, te.gone_group_id AS assigned_group_id,
+				`+nobody+` AS created_by, `+nobody+` AS responsible_to, `+nobody+` AS assigned_to FROM time_entries te WHERE te.id::text = ANY($1::text[])) r WHERE true`+cond,
+			append([]any{some}, args...)...)
+		if err != nil {
+			return fail(err)
+		}
+		seen, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return fail(err)
+		}
+		for _, id := range seen {
+			text[id] = true
+		}
+	}
+	return text, name
 }
 
 // goneTimeRefs: welche der Bezüge samt IT-Asset gelöscht sind (für Arbeit am Terminal, die selbst keinen Vermerk trägt).

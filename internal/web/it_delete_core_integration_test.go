@@ -167,9 +167,13 @@ func (f *itdFx) records() map[string]itdelete.Record {
 	return out
 }
 
-func (f *itdFx) resolve(r itdelete.Record) error {
+// resolve löst einen Vorgang auf; plan = die ganze Übersicht (ohne Angabe: der jetzige Stand).
+func (f *itdFx) resolve(r itdelete.Record, plan ...itdelete.Record) error {
 	f.t.Helper()
-	_, _, err := itdelete.Resolve(context.Background(), f.pool, f.as(), r, f.boss.ID, nil)
+	if plan == nil {
+		plan = slices.Collect(maps.Values(f.records()))
+	}
+	_, _, err := itdelete.Resolve(context.Background(), f.pool, f.as(), r, plan, f.boss.ID, nil)
 	return err
 }
 
@@ -206,11 +210,13 @@ func TestITDeleteResolve(t *testing.T) {
 	f.exec(`UPDATE tasks SET project_id = $2::uuid WHERE id = $1::uuid`, add("task", "Projekt", f.infraA, itdelete.Keep, itdelete.WhyProject), project)
 	plan := f.id(`INSERT INTO maintenance_plans (name, infrastructure_id, created_by) VALUES ($1, $2::uuid, $3::uuid) RETURNING id::text`, f.name, f.infraA, f.creator)
 	f.exec(`UPDATE maintenance_tasks SET plan_id = $2::uuid WHERE id = $1::uuid`, add("maintenance_task", "Plan", f.infraA, itdelete.Keep, itdelete.WhyPlan), plan)
-	// Verknüpfter Partner ohne das Gerät bleibt; Kommentare und Dateien des Vorgangs gehen
-	linked := add("ticket", "Partner", f.infraA, itdelete.Delete, "")
+	// Verknüpfter Partner ohne das Gerät: beide bleiben, die Verknüpfung auch
+	linked := add("ticket", "Partner", f.infraA, itdelete.Keep, itdelete.WhyLinked)
 	partner := f.id(`INSERT INTO faults (title, infrastructure_id, created_by, linked_ticket_id) VALUES ($1, $2::uuid, $3::uuid, $4::uuid) RETURNING id::text`, f.name+" fremd", f.infraB, f.creator, linked)
-	f.exec(`INSERT INTO ticket_comments (ticket_id, user_id, text) VALUES ($1::uuid, $2::uuid, 'x')`, linked, f.creator)
-	f.exec(`INSERT INTO attachments (ref_type, ref_id, filename, filepath, mimetype, created_by) VALUES ('ticket', $1::uuid, 'a.txt', 'tickets/a.txt', 'text/plain', $2::uuid)`, linked, f.creator)
+	// Kommentare und Dateien des gelöschten Vorgangs gehen
+	files := add("ticket", "Datei", f.infraA, itdelete.Delete, "")
+	f.exec(`INSERT INTO ticket_comments (ticket_id, user_id, text) VALUES ($1::uuid, $2::uuid, 'x')`, files, f.creator)
+	f.exec(`INSERT INTO attachments (ref_type, ref_id, filename, filepath, mimetype, created_by) VALUES ('ticket', $1::uuid, 'a.txt', 'tickets/a.txt', 'text/plain', $2::uuid)`, files, f.creator)
 	// Arbeit läuft
 	run := add("ticket", "läuft", f.infraA, itdelete.Blocked, itdelete.WhyRunning)
 	session := f.id(`INSERT INTO work_sessions (user_id, ref_type, ref_id, title, started_at) VALUES ($1::uuid, 'ticket', $2::uuid, $3, now()) RETURNING id::text`, f.worker.ID, run, f.name)
@@ -224,8 +230,8 @@ func TestITDeleteResolve(t *testing.T) {
 			t.Errorf("%s: %+v, erwartet %+v", g.Title, g, w)
 		}
 	}
-	if got[linked].Files != 1 {
-		t.Errorf("Dateien: %d", got[linked].Files)
+	if got[files].Files != 1 {
+		t.Errorf("Dateien: %d", got[files].Files)
 	}
 
 	sums, stats, moves := f.sums(), f.stats(), itCount(t, f.pool, `SELECT count(*) FROM stock_movements WHERE part_id = $1::uuid`, f.part)
@@ -293,11 +299,10 @@ func TestITDeleteResolve(t *testing.T) {
 	if n := itCount(t, f.pool, `SELECT count(*) FROM stock_movements WHERE part_id = $1::uuid`, f.part); n != moves {
 		t.Errorf("Lagerbewegungen %d statt %d", n, moves)
 	}
-	if itCount(t, f.pool, `SELECT count(*) FROM faults WHERE id = $1::uuid AND linked_ticket_id IS NULL`, partner) != 1 ||
-		itCount(t, f.pool, `SELECT count(*) FROM record_history WHERE ref_id = $1::uuid AND field_name = 'linked'`, partner) != 1 {
-		t.Error("Partner nicht gelöst oder ohne Verlauf")
+	if itCount(t, f.pool, `SELECT count(*) FROM faults WHERE id = $1::uuid AND linked_ticket_id = $2::uuid`, partner, linked) != 1 {
+		t.Error("Verknüpfung zum Partner verloren")
 	}
-	if n := itCount(t, f.pool, `SELECT (SELECT count(*) FROM ticket_comments WHERE ticket_id = $1::uuid) + (SELECT count(*) FROM attachments WHERE ref_id = $1::uuid)`, linked); n != 0 {
+	if n := itCount(t, f.pool, `SELECT (SELECT count(*) FROM ticket_comments WHERE ticket_id = $1::uuid) + (SELECT count(*) FROM attachments WHERE ref_id = $1::uuid)`, files); n != 0 {
 		t.Errorf("%d Reste am gelöschten Ticket", n)
 	}
 	if n := itCount(t, f.pool, `SELECT count(*) FROM form_instances WHERE ref_label = $1`, f.name); n != 4 {

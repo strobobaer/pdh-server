@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -61,6 +62,7 @@ type itDelPlan struct {
 	Foreign        int         // Vorgänge außerhalb: nur die Zahl
 	Times, Minutes int         // direkt auf das Gerät gebucht
 	Files          int
+	Stand          string // Inhalt des Geräts selbst (itdelete.AssetStand)
 	Why            string // das Gerät bleibt ganz stehen
 	Later          bool   // … aber nur vorübergehend
 }
@@ -106,10 +108,14 @@ func (h *Handler) itDelPlanFor(r *http.Request, id string) (*itDelPlan, error) {
 		p.Items = append(p.Items, it)
 	}
 	if err := h.db.QueryRow(ctx, `SELECT count(*), COALESCE(sum(duration_min) FILTER (WHERE NOT pending), 0)::int FROM time_entries
-		WHERE ref_id = $1::uuid OR (it_asset_id = $1::uuid AND ref_type::text NOT IN ('ticket', 'fault', 'task', 'maintenance'))`, id).Scan(&p.Times, &p.Minutes); err != nil {
+		z
+		WHERE `+itdelete.DirectTimes("z", "$1::uuid"), id).Scan(&p.Times, &p.Minutes); err != nil {
 		return nil, err
 	}
 	if err := h.db.QueryRow(ctx, `SELECT count(*) FROM attachments WHERE ref_id = $1::uuid`, id).Scan(&p.Files); err != nil {
+		return nil, err
+	}
+	if p.Stand, err = itdelete.AssetStand(ctx, h.db, id); err != nil {
 		return nil, err
 	}
 	hold, err := itDeleteHold(ctx, h.db, id)
@@ -127,15 +133,20 @@ func (h *Handler) itDelPlanFor(r *http.Request, id string) (*itDelPlan, error) {
 	return p, nil
 }
 
-// print: Fingerabdruck – alles, was die Person in der Übersicht bestätigt, ohne Namen und Titel.
+// print: Fingerabdruck – alles, was die Person in der Übersicht bestätigt. Bei Vorgängen, die gelöscht oder archiviert werden, gehört
+// ihr Inhalt dazu (Record.Stand: Text, Status, Kommentare, Dateien, Zeiten); was bleibt, darf sich weiter ändern.
 func (p *itDelPlan) print() string {
 	lines := make([]string, 0, len(p.Items))
 	for _, it := range p.Items {
 		d := slices.Sorted(slices.Values(it.Scope.depts))
-		lines = append(lines, fmt.Sprint(it.Kind, it.ID, it.Outcome, it.Why, it.Times, it.Minutes, it.Files, it.Scope.infra, d))
+		stand := it.Stand
+		if it.Outcome == itdelete.Keep {
+			stand = ""
+		}
+		lines = append(lines, fmt.Sprint(it.Kind, it.ID, it.Outcome, it.Why, stand, it.Times, it.Minutes, it.Files, it.Scope.infra, d))
 	}
 	slices.Sort(lines)
-	sum := sha256.Sum256([]byte(fmt.Sprint(p.Asset.ID, p.Scope.infra, slices.Sorted(slices.Values(p.Scope.depts)), p.Foreign, p.Times, p.Minutes, p.Files, p.Why, "\n") + strings.Join(lines, "\n")))
+	sum := sha256.Sum256([]byte(fmt.Sprint(p.Asset.ID, p.Scope.infra, slices.Sorted(slices.Values(p.Scope.depts)), p.Foreign, p.Times, p.Minutes, p.Files, p.Stand, p.Why, "\n") + strings.Join(lines, "\n")))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -143,6 +154,7 @@ func (p *itDelPlan) print() string {
 type itDelRequest struct {
 	Origin, Mode, Filter, Reason string
 	IDs                          []string
+	Check                        func(p *itDelPlan) error // Tageslauf: stimmt die Planung noch mit der Bestätigung überein?
 }
 
 // itDelPreview plant die Geräte und legt die Übersicht an. Geräte ohne Recht werden nur gezählt.
@@ -160,6 +172,11 @@ func (h *Handler) itDelPreview(r *http.Request, q itDelRequest) (id string, err 
 			continue
 		case err != nil:
 			return "", err
+		}
+		if q.Check != nil {
+			if err := q.Check(p); err != nil {
+				return "", err
+			}
 		}
 		plans = append(plans, p)
 	}
@@ -206,17 +223,18 @@ func nonNil(list []string) []string {
 
 // ── Auftrag ──────────────────────────────────────────────────
 
-// itDelStale: Ein Auftrag „läuft“, den dieser Server nicht führt, ist beim Neustart oder Rollentausch abgebrochen.
-func (h *Handler) itDelStale(ctx context.Context) error {
-	h.itDelMu.Lock()
-	defer h.itDelMu.Unlock()
-	return h.itDelStaleLocked(ctx)
-}
+// itDelLease: So lange gehört ein laufender Auftrag seinem Server, ohne dass er sich meldet; er meldet sich alle itDelBeat.
+const (
+	itDelLease = `interval '2 minutes'`
+	itDelBeat  = 20 * time.Second
+)
 
-func (h *Handler) itDelStaleLocked(ctx context.Context) error {
+// itDelStale: Ein Auftrag „läuft“, dessen Server sich nicht mehr meldet, ist beim Neustart oder Rollentausch abgebrochen. Lebt der andere
+// doch noch, hört er vor dem nächsten Vorgang auf (itDelHeld).
+func (h *Handler) itDelStale(ctx context.Context) error {
 	return pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `UPDATE it_deletions SET state = 'abgebrochen', finished_at = now(), message = 'Der Server wurde währenddessen neu gestartet. Was erledigt war, bleibt erledigt.'
-			WHERE state = 'laeuft' AND id::text <> $1 RETURNING id::text`, h.itDelCurrent)
+		rows, err := tx.Query(ctx, `UPDATE it_deletions SET state = 'abgebrochen', finished_at = now(), message = 'Der Server wurde währenddessen neu gestartet oder hat sich nicht mehr gemeldet. Was erledigt war, bleibt erledigt.'
+			WHERE state = 'laeuft' AND COALESCE(lease_until, '-infinity') < clock_timestamp() RETURNING id::text`)
 		if err != nil {
 			return err
 		}
@@ -246,11 +264,12 @@ func (h *Handler) itDelClaim(ctx context.Context, id, uid, reason string) error 
 	if h.itDelCurrent != "" {
 		return errITDelBusy
 	}
-	if err := h.itDelStaleLocked(ctx); err != nil {
+	if err := h.itDelStale(ctx); err != nil {
 		return err
 	}
-	tag, err := h.db.Exec(ctx, `UPDATE it_deletions SET state = 'laeuft', started_at = now(), reason = $3
-		WHERE id = $1::uuid AND user_id = $2::uuid AND state = 'vorschau' AND expires_at > now()`, id, uid, reason)
+	owner := uuid.NewString()
+	tag, err := h.db.Exec(ctx, `UPDATE it_deletions SET state = 'laeuft', started_at = now(), reason = $3, owner = $4::uuid, lease_until = clock_timestamp() + `+itDelLease+`
+		WHERE id = $1::uuid AND user_id = $2::uuid AND state = 'vorschau' AND expires_at > now()`, id, uid, reason, owner)
 	var pg *pgconn.PgError
 	switch {
 	case errors.As(err, &pg) && pg.Code == "23505":
@@ -260,8 +279,47 @@ func (h *Handler) itDelClaim(ctx context.Context, id, uid, reason string) error 
 	case tag.RowsAffected() == 0:
 		return errITDelUsed
 	}
-	h.itDelCurrent = id
+	h.itDelCurrent, h.itDelOwner = id, owner
 	return nil
+}
+
+// itDelHalt: Der Auftrag hält an, der Rest bleibt stehen.
+type itDelHalt string
+
+func (e itDelHalt) Error() string { return string(e) }
+
+const itDelStopped = itDelHalt("Angehalten. Der Rest steht noch.")
+
+// itDelHeld prüft in der Transaktion, die gleich löscht: Der Auftrag läuft noch, gehört diesem Lauf und soll nicht anhalten. Die Zeile
+// bleibt bis zum Ende gesperrt – „Anhalten“ und ein anderer Server warten so lange.
+func itDelHeld(ctx context.Context, tx pgx.Tx, id, owner string) error {
+	var stop bool
+	err := tx.QueryRow(ctx, `SELECT stop_requested FROM it_deletions WHERE id = $1::uuid AND state = 'laeuft' AND owner = $2::uuid FOR SHARE`, id, owner).Scan(&stop)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return itDelHalt("Der Auftrag gehört nicht mehr diesem Server. Der Rest steht noch.")
+	}
+	if err == nil && stop {
+		return itDelStopped
+	}
+	return err
+}
+
+// itDelKeepAlive meldet den Lauf, bis stop zu ist.
+func (h *Handler) itDelKeepAlive(id, owner string, stop <-chan struct{}) {
+	tick := time.NewTicker(itDelBeat)
+	defer tick.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-tick.C:
+			ctx, cancel := context.WithTimeout(context.Background(), itDelBeat)
+			if _, err := h.db.Exec(ctx, `UPDATE it_deletions SET lease_until = clock_timestamp() + `+itDelLease+` WHERE id = $1::uuid AND owner = $2::uuid AND state = 'laeuft'`, id, owner); err != nil {
+				itNetLog().Warn().Err(err).Str("auftrag", id).Msg("it-assets löschen: lebenszeichen")
+			}
+			cancel()
+		}
+	}
 }
 
 // itDelActor: wer handelt, und mit welcher Rolle bestätigt wurde. fp = Sitzung mit freigegebenen Abteilungen ("" = keine).
@@ -299,22 +357,31 @@ type itDelAsset struct {
 // itDelRun führt den Auftrag aus und schreibt das Ergebnis. Läuft unabhängig von der Anfrage.
 func (h *Handler) itDelRun(ctx context.Context, id string, who itDelActor, auto itDelAuto) {
 	ctx = context.WithoutCancel(ctx)
+	h.itDelMu.Lock()
+	owner, alive := h.itDelOwner, make(chan struct{})
+	h.itDelMu.Unlock()
 	defer func() {
+		close(alive)
 		h.itDelMu.Lock()
-		h.itDelCurrent = ""
+		h.itDelCurrent, h.itDelOwner = "", ""
 		h.itDelMu.Unlock()
 	}()
-	state, msg := h.itDelWork(ctx, id, who, auto)
-	if err := itDelSettle(ctx, h.db, []string{id}); err != nil {
-		itNetLog().Error().Err(err).Msg("it-assets löschen: abschluss")
-	}
-	if _, err := h.db.Exec(ctx, `UPDATE it_deletions SET state = $2, message = $3, finished_at = now() WHERE id = $1::uuid`, id, state, msg); err != nil {
+	go h.itDelKeepAlive(id, owner, alive)
+	state, msg := h.itDelWork(ctx, id, owner, who, auto)
+	err := pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE it_deletions SET state = $2, message = $3, finished_at = now() WHERE id = $1::uuid AND owner = $4::uuid AND state = 'laeuft'`, id, state, msg, owner)
+		if err != nil || tag.RowsAffected() == 0 { // schon von einem anderen Server abgeschlossen
+			return err
+		}
+		return itDelSettle(ctx, tx, []string{id})
+	})
+	if err != nil {
 		itNetLog().Error().Err(err).Msg("it-assets löschen: abschluss")
 	}
 	itNetLog().Info().Str("auftrag", id).Str("user", who.uid).Str("ergebnis", state).Msg("it-assets löschen beendet")
 }
 
-func (h *Handler) itDelWork(ctx context.Context, id string, who itDelActor, auto itDelAuto) (state, msg string) {
+func (h *Handler) itDelWork(ctx context.Context, id, owner string, who itDelActor, auto itDelAuto) (state, msg string) {
 	fail := func(err error) (string, string) {
 		itNetLog().Error().Err(err).Str("auftrag", id).Msg("it-assets löschen")
 		return "fehlgeschlagen", plainErr(err)
@@ -348,9 +415,10 @@ func (h *Handler) itDelWork(ctx context.Context, id string, who itDelActor, auto
 		if err != nil {
 			return fail(err)
 		}
-		stopped, err := h.itDelOne(r, id, a, auto)
-		if stopped != "" {
-			return "abgebrochen", stopped
+		err = h.itDelOne(r, id, owner, a, who, auto)
+		var halt itDelHalt
+		if errors.As(err, &halt) {
+			return "abgebrochen", string(halt)
 		}
 		if err != nil { // unerwarteter Fehler: nicht mit den übrigen Geräten weitermachen
 			if serr := h.itDelStay(ctx, a.row, plainErr(err)); serr != nil {
@@ -415,7 +483,7 @@ func (h *Handler) itDelStop(ctx context.Context, id string) string {
 	}
 	var stop bool
 	if err := h.db.QueryRow(ctx, `SELECT stop_requested FROM it_deletions WHERE id = $1::uuid`, id).Scan(&stop); err != nil || stop {
-		return "Angehalten. Der Rest steht noch."
+		return string(itDelStopped)
 	}
 	return ""
 }
@@ -427,21 +495,21 @@ func (h *Handler) itDelStay(ctx context.Context, row, why string) error {
 	return err
 }
 
-// itDelOne: ein Gerät. stopped = der Auftrag hält hier an.
-func (h *Handler) itDelOne(r *http.Request, id string, a *itDelAsset, auto itDelAuto) (stopped string, err error) {
+// itDelOne: ein Gerät. itDelHalt = der Auftrag hält hier an.
+func (h *Handler) itDelOne(r *http.Request, id, owner string, a *itDelAsset, who itDelActor, auto itDelAuto) error {
 	ctx, u := r.Context(), getUser(r)
 	p, err := h.itDelPlanFor(r, a.id)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return "", h.itDelStay(ctx, a.row, itDelWhyGone)
+		return h.itDelStay(ctx, a.row, itDelWhyGone)
 	case errors.Is(err, errITDelDenied):
-		return "", h.itDelStay(ctx, a.row, itDelWhyDenied)
+		return h.itDelStay(ctx, a.row, itDelWhyDenied)
 	case err != nil:
-		return "", err
+		return err
 	case p.Why != "":
-		return "", h.itDelStay(ctx, a.row, p.Why)
+		return h.itDelStay(ctx, a.row, p.Why)
 	case p.print() != a.print:
-		return "", h.itDelStay(ctx, a.row, itDelWhyChanged)
+		return h.itDelStay(ctx, a.row, itDelWhyChanged)
 	}
 	stay := func(err error) error { // Ablehnung ins Protokoll, alles andere nach oben
 		var s *itdelete.Stay
@@ -453,15 +521,49 @@ func (h *Handler) itDelOne(r *http.Request, id string, a *itDelAsset, auto itDel
 		}
 		return err
 	}
-	for _, it := range p.Items {
+	// Vor jeder Transaktion: Hält der Auftrag an, und hat die Person noch die Rechte? (Unter den Sperren ginge das nur über eine
+	// zweite Verbindung.) In der Transaktion dann: Gehört der Auftrag noch diesem Lauf, gilt die Vormerkung noch, sind Anlage und
+	// Abteilungen des Geräts noch die geprüften?
+	ready := func(kind, rec string) error {
 		if why := h.itDelStop(ctx, id); why != "" {
-			return why, nil
+			return itDelHalt(why)
 		}
-		_, removed, err := itdelete.Resolve(ctx, h.db, p.Asset, it.Record, u.ID, func(ctx context.Context, tx pgx.Tx, rec itdelete.Record) error {
-			if auto != nil {
-				if err := auto(ctx, tx, a.id); err != nil {
-					return err
-				}
+		r, err := h.itDelActing(ctx, who)
+		if errors.Is(err, errITDelDenied) {
+			return itDelHalt("Konto oder Rolle der Person haben sich geändert. Der Rest steht noch.")
+		}
+		if err != nil {
+			return err
+		}
+		if !h.isAreaAdmin(r, "it_asset", a.id) || rec != "" && !h.hasPermRec(r, itNetPermAdmin, kind, rec) {
+			return &itdelete.Stay{Msg: itDelWhyDenied}
+		}
+		return nil
+	}
+	held := func(ctx context.Context, tx pgx.Tx) error {
+		if auto != nil {
+			if err := auto(ctx, tx, a.id); err != nil {
+				return err
+			}
+		}
+		return itDelHeld(ctx, tx, id, owner)
+	}
+	plan := make([]itdelete.Record, len(p.Items))
+	for i, it := range p.Items {
+		plan[i] = it.Record
+	}
+	for _, it := range p.Items {
+		if err := ready(it.Kind, it.ID); err != nil {
+			return stay(err)
+		}
+		_, removed, err := itdelete.Resolve(ctx, h.db, p.Asset, it.Record, plan, u.ID, func(ctx context.Context, tx pgx.Tx, rec itdelete.Record) error {
+			if err := held(ctx, tx); err != nil {
+				return err
+			}
+			if depts, infra, err := recordScopeIn(ctx, tx, "it_asset", a.id); err != nil {
+				return err
+			} else if !p.Scope.same(itDeleteScope{depts, infra}) {
+				return errITDeleteMoved
 			}
 			depts, infra, err := recordScopeIn(ctx, tx, rec.Kind, rec.ID)
 			if err != nil {
@@ -475,18 +577,17 @@ func (h *Handler) itDelOne(r *http.Request, id string, a *itDelAsset, auto itDel
 		})
 		attachments.RemoveFiles(ctx, h.db, removed)
 		if err != nil {
-			return "", stay(err)
+			return stay(err)
 		}
 	}
 	for i := 1; ; i++ {
+		if err := ready("", ""); err != nil {
+			return stay(err)
+		}
 		var removed attachments.Removed
 		err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
-			var before func(context.Context, pgx.Tx) error
-			if auto != nil {
-				before = func(ctx context.Context, tx pgx.Tx) error { return auto(ctx, tx, a.id) }
-			}
 			var err error
-			if removed, err = itDeleteTx(ctx, tx, a.id, u, p.Scope, before); err != nil {
+			if removed, err = itDeleteTx(ctx, tx, a.id, u, p.Scope, p.Stand, held); err != nil {
 				return err
 			}
 			_, err = tx.Exec(ctx, `UPDATE it_deletion_assets SET state = 'geloescht', why = '' WHERE id = $1::uuid`, a.row)
@@ -494,10 +595,10 @@ func (h *Handler) itDelOne(r *http.Request, id string, a *itDelAsset, auto itDel
 		})
 		if err == nil {
 			attachments.RemoveFiles(ctx, h.db, removed)
-			return "", nil
+			return nil
 		}
 		if i == 3 || !itdelete.Retry(err) {
-			return "", stay(err)
+			return stay(err)
 		}
 		time.Sleep(time.Duration(i) * 200 * time.Millisecond)
 	}

@@ -226,30 +226,23 @@ func (s *Store) Apply(ctx context.Context, source string, snap Snapshot, now tim
 		return res, err
 	}
 
-	// Von Hand wieder angelegt (gleiche MAC): Die Sperre nach dem Löschen ist damit erledigt.
-	if _, err := tx.Exec(ctx, `DELETE FROM it_net_blocked b WHERE EXISTS (SELECT 1 FROM it_assets t
-		WHERE (t.net_source = b.source AND t.net_external_id = b.external_id)
-		   OR (b.mac <> '' AND regexp_replace(lower(t.mac_address), '[^0-9a-f]', '', 'g') = replace(b.mac, ':', '')))`); err != nil {
-		return res, err
-	}
-
 	return res, tx.Commit(ctx)
 }
 
-// Block sperrt ein gelöschtes Gerät der Quelle gegen Neuanlegen und Vorschlagen und nimmt seinen Vorschlag weg – in der
-// Transaktion, die es löscht. Ein SNMP-Ziel wird abgeschaltet, sonst fragt das PDH es weiter ab.
+// Block sperrt ein gelöschtes Gerät gegen Neuanlegen und Vorschlagen und nimmt seinen Vorschlag weg – in der Transaktion, die es
+// löscht. Auch ein von Hand angelegtes Gerät (source leer) wird über seine MAC gesperrt. Aufgehoben wird die Sperre nur über Allow. Ein SNMP-Ziel wird abgeschaltet, sonst fragt das PDH es weiter ab.
 func Block(ctx context.Context, tx pgx.Tx, source, externalID, mac, name, userID, userName string) error {
 	mac = NormMAC(mac)
-	if externalID == "" {
+	if source == "" || externalID == "" {
 		externalID = mac
 	}
-	if source == "" || externalID == "" {
-		return nil
+	if externalID == "" {
+		return nil // ohne Quelle und ohne MAC kann die Suche es nicht wiedererkennen
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO it_net_blocked (source, external_id, mac, name, blocked_by, blocked_name)
-		VALUES ($1, $2, $3, $4, NULLIF($5::text, '')::uuid, $6)
+	if _, err := tx.Exec(ctx, `INSERT INTO it_net_blocked (source, external_id, mac, name, blocked_by, blocked_name, target_enabled)
+		VALUES ($1, $2, $3, $4, NULLIF($5::text, '')::uuid, $6, $1 = 'snmp' AND EXISTS (SELECT 1 FROM it_snmp_targets WHERE id::text = $2 AND enabled))
 		ON CONFLICT (source, external_id) DO UPDATE SET mac = EXCLUDED.mac, name = EXCLUDED.name, blocked_by = EXCLUDED.blocked_by,
-			blocked_name = EXCLUDED.blocked_name, blocked_at = now()`, source, externalID, mac, name, userID, userName); err != nil {
+			blocked_name = EXCLUDED.blocked_name, blocked_at = now(), target_enabled = it_net_blocked.target_enabled OR EXCLUDED.target_enabled`, source, externalID, mac, name, userID, userName); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM it_net_candidates WHERE mac = $1 AND $1 <> ''`, mac); err != nil {
@@ -262,17 +255,27 @@ func Block(ctx context.Context, tx pgx.Tx, source, externalID, mac, name, userID
 	return nil
 }
 
-// Allow hebt die Sperre auf; der nächste Lauf legt das Gerät wieder an oder schlägt es vor. Ergebnis: Name ("" = nicht gesperrt).
+// Allow hebt die Sperre auf, auch unter anderer Quelle mit derselben MAC; der nächste Lauf legt das Gerät wieder an oder schlägt es
+// vor. Ein SNMP-Ziel wird nur wieder eingeschaltet, wenn das Löschen es abgeschaltet hat. Ergebnis: Name.
 func (s *Store) Allow(ctx context.Context, id string) (name string, err error) {
-	var ext string
-	err = s.DB.QueryRow(ctx, `DELETE FROM it_net_blocked WHERE id = $1::uuid RETURNING external_id, name`, id).Scan(&ext, &name)
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var mac string
+	err = tx.QueryRow(ctx, `SELECT mac, name FROM it_net_blocked WHERE id = $1::uuid`, id).Scan(&mac, &name)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrNotBlocked
 	}
-	if err == nil {
-		_, err = s.DB.Exec(ctx, `UPDATE it_snmp_targets SET enabled = true WHERE id::text = $1`, ext)
+	if err != nil {
+		return "", err
 	}
-	return name, err
+	if _, err = tx.Exec(ctx, `WITH b AS (DELETE FROM it_net_blocked WHERE id = $1::uuid OR ($2 <> '' AND mac = $2) RETURNING source, external_id, target_enabled)
+		UPDATE it_snmp_targets t SET enabled = true FROM b WHERE b.source = 'snmp' AND b.target_enabled AND t.id::text = b.external_id`, id, mac); err != nil {
+		return "", err
+	}
+	return name, tx.Commit(ctx)
 }
 
 // upsertDevice legt ein Netzgerät an oder aktualisiert nur die Felder der

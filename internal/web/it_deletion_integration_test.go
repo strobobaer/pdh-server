@@ -302,7 +302,7 @@ func TestITDeletionAll(t *testing.T) {
 	seen := 0
 	restore := itdelete.SetBeforeWrite(func(itdelete.Record) {
 		if seen++; seen == 2 {
-			_, _ = f.pool.Exec(context.Background(), `UPDATE it_deletions SET stop_requested = true WHERE id = $1::uuid`, page[strings.LastIndex(page, "/")+1:])
+			f.beside(`UPDATE it_deletions SET stop_requested = true WHERE id = $1::uuid`, page[strings.LastIndex(page, "/")+1:])
 		}
 	})
 	f.confirm(page, "start", nil)
@@ -486,9 +486,11 @@ func TestITDeleteTxSingleConnection(t *testing.T) {
 	defer single.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
+	stand, err := itdelete.AssetStand(ctx, f.pool, f.asset)
+	f.must(err)
 	try := func(s itDeleteScope) error {
 		return pgx.BeginFunc(ctx, single, func(tx pgx.Tx) error {
-			_, err := itDeleteTx(ctx, tx, f.asset, f.boss, s, nil)
+			_, err := itDeleteTx(ctx, tx, f.asset, f.boss, s, stand, nil)
 			return err
 		})
 	}

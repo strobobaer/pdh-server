@@ -649,6 +649,7 @@ type Handler struct {
 	purgeJobs          purgeJobStore   // Aufträge „Importe verwalten“ (sync_purge.go)
 	itDelMu            sync.Mutex      // IT-Assets löschen (it_deletion.go): höchstens ein Auftrag
 	itDelCurrent       string          // … dieser läuft ("" = keiner)
+	itDelOwner         string          // … und gehört diesem Lauf (it_deletions.owner)
 	// itDelBackupHook ersetzt in Tests die Pflichtsicherung vor dem Löschen von IT-Assets.
 	itDelBackupHook func(ctx context.Context, userID string, uploads bool) (name string, err error)
 	// purgeBackupHook ersetzt in Tests die Pflichtsicherung vor dem Löschen von Importen; purgeAllowedHook

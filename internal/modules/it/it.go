@@ -298,9 +298,14 @@ func (r *Repository) List(ctx context.Context, assetType AssetType, status Asset
 
 func (r *Repository) UpdateStatus(ctx context.Context, id string, status AssetStatus) error {
 	// Wieder in Betrieb genommen: Eine Vormerkung zum Löschen gilt dann nicht mehr.
-	_, err := r.db.Exec(ctx, `WITH m AS (DELETE FROM it_deletion_marks WHERE asset_id = $2::uuid AND $1::text <> 'retired')
-		UPDATE it_assets SET status=$1::text::it_asset_status, updated_at=NOW() WHERE id=$2::uuid`, string(status), id)
-	return err
+	// Reihenfolge überall: erst das Gerät sperren, dann die Vormerkung.
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE it_assets SET status=$1::text::it_asset_status, updated_at=NOW() WHERE id=$2::uuid`, string(status), id); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM it_deletion_marks WHERE asset_id = $1::uuid AND $2::text <> 'retired'`, id, string(status))
+		return err
+	})
 }
 
 func (r *Repository) GetStats(ctx context.Context) (map[string]int, error) {

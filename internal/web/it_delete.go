@@ -113,24 +113,21 @@ func itDeleteHold(ctx context.Context, q itDeleteQuerier, id string) (*itdelete.
 }
 
 // itDeleteTx prüft und löscht in einer Transaktion. checked ist der Stand, mit dem das Recht geprüft wurde: Unter
-// der Sperre muss er noch gelten (die Anlage kann gewechselt haben). Das Recht selbst wird hier nicht noch einmal
+// der Sperre muss er noch gelten (die Anlage kann gewechselt haben), ebenso stand (itdelete.AssetStand: Dateien, direkte Zeiten). Das Recht selbst wird hier nicht noch einmal
 // gefragt – das bräuchte eine zweite Verbindung aus dem Pool, während die Sperren stehen. before läuft unter den
-// Buchungssperren vor allem anderen (Tageslauf: gilt die Vormerkung noch?). *itdelete.Stay = das Gerät bleibt.
-func itDeleteTx(ctx context.Context, tx pgx.Tx, id string, actor *users.User, checked itDeleteScope, before func(context.Context, pgx.Tx) error) (attachments.Removed, error) {
+// Sperren vor allem anderen (läuft der Auftrag noch, gilt die Vormerkung noch?). *itdelete.Stay = das Gerät bleibt.
+func itDeleteTx(ctx context.Context, tx pgx.Tx, id string, actor *users.User, checked itDeleteScope, stand string, before func(context.Context, pgx.Tx) error) (attachments.Removed, error) {
 	if _, err := tx.Exec(ctx, `SELECT set_config('pdh.user_id', $1, true), set_config('lock_timeout', '3s', true)`, actor.ID); err != nil {
 		return nil, err
 	}
-	// Personen, dann Buchungstabellen und Anhänge; Verweise ohne Fremdschlüssel sichert nur die Tabellensperre.
-	if err := itdelete.LockBookings(ctx, tx, `it_asset_id = $1::uuid OR ref_id = $1::uuid`, id); err != nil {
-		return nil, err
-	}
-	var lock []string
+	// Verweise ohne Fremdschlüssel sichert nur die Tabellensperre.
+	lock := []string{"infrastructure_comments"}
 	for _, ref := range itDeleteRefs {
 		if ref.mode != itDelTime && ref.mode != itDelMark && ref.table != "attachments" && !slices.Contains(itdelete.Tables(), ref.table) {
 			lock = append(lock, ref.table)
 		}
 	}
-	if err := timecheck.LockForDelete(ctx, tx, strings.Join(lock, ", ")); err != nil {
+	if _, err := itdelete.Lock(ctx, tx, `it_asset_id = $1::uuid OR ref_id = $1::uuid`, id, id, lock...); err != nil {
 		return nil, err
 	}
 	if before != nil {
@@ -150,13 +147,18 @@ func itDeleteTx(ctx context.Context, tx pgx.Tx, id string, actor *users.User, ch
 	if !checked.same(itDeleteScope{depts, infra}) {
 		return nil, errITDeleteMoved
 	}
+	if now, err := itdelete.AssetStand(ctx, tx, id); err != nil {
+		return nil, err
+	} else if now != stand {
+		return nil, errITDeleteMoved
+	}
 	for _, table := range itdelete.Tables() { // der Fremdschlüssel hält neue ab, solange die Zeile gesperrt ist
 		var left bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+table+` WHERE it_asset_id = $1::uuid)`, id).Scan(&left); err != nil {
 			return nil, err
 		}
 		if left {
-			return nil, &itdelete.Stay{Msg: "Es ist ein neuer Vorgang dazugekommen – bitte neu prüfen."}
+			return nil, &itdelete.Stay{Msg: itdelete.MsgNew}
 		}
 	}
 	if hold, err := itDeleteHold(ctx, tx, id); err != nil || hold != nil {
@@ -165,7 +167,7 @@ func itDeleteTx(ctx context.Context, tx pgx.Tx, id string, actor *users.User, ch
 		}
 		return nil, err
 	}
-	if _, err := timecheck.MarkGoneAsset(ctx, tx, id, name); err != nil {
+	if _, err := timecheck.MarkGoneAsset(ctx, tx, id, timecheck.GoneAsset{Name: name, InfraID: infra}); err != nil {
 		return nil, err
 	}
 	var removed attachments.Removed

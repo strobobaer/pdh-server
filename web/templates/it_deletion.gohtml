@@ -57,7 +57,8 @@
       <div><dt>{{t "Gebuchte Zeit bleibt"}}</dt><dd>{{.Sum.Duration}}</dd></div>
       <div><dt>{{t "Dateien"}}</dt><dd>{{.Sum.Files}}</dd></div>
     </dl>
-    <p class="idl-note" style="margin-top:var(--sp-3)">{{t "Gebuchte Zeiten bleiben bei der Person und in der Auswertung, mit dem Vermerk „gelöschtes IT-Asset“. Vorgänge mit Lagerbuchung, abgegebenem Formular oder Protokoll werden abgeschlossen und archiviert. Vorgänge, die auch zu einer anderen Anlage, einem Projekt oder einem Wartungsplan gehören, bleiben."}}</p>
+    <p class="idl-note" style="margin-top:var(--sp-3)">{{t "Gebuchte Zeiten bleiben bei der Person und in der Auswertung, mit dem Vermerk „gelöschtes IT-Asset“. Vorgänge mit Lagerbuchung, abgegebenem Formular, ausgefüllten Prüfpunkten oder Protokoll werden abgeschlossen und archiviert. Vorgänge, die auch zu einer anderen Anlage, einem Projekt, einem Stillstand oder einem Wartungsplan gehören oder mit einem anderen Vorgang verknüpft sind, der bleibt, bleiben ebenfalls."}}</p>
+    {{if and .Open .Sum.Files}}<p class="idl-warn">{{t "Unter den Dateien können Prüfberichte und andere Nachweise sein. Bitte vor dem Löschen nachsehen und sichern, was aufbewahrt werden muss."}}</p>{{end}}
     {{if .D.Skipped}}<p class="idl-warn">{{t "Nicht aufgeführt, weil dir das Recht fehlt: %d" .D.Skipped}}</p>{{end}}
     {{if ne .D.State "vorschau"}}<p class="idl-note">{{if eq .D.Origin "vormerkung"}}{{t "automatisch, vorgemerkt von %s" .D.UserName}}{{else}}{{.D.UserName}}{{end}} · {{.D.At}}{{with .D.Filter}} · {{t "Filter"}}: {{.}}{{end}}{{with .D.Backup}} · {{t "Sicherung"}}: {{.}}{{end}}<br>{{t "Grund"}}: {{.D.Reason}}</p>{{else}}{{with .D.Filter}}<p class="idl-note">{{t "Filter"}}: {{.}}</p>{{end}}{{end}}
   </section>
@@ -72,9 +73,10 @@
         {{if .Foreign}}<p>{{t "Vorgänge anderer Abteilungen: %d" .Foreign}}</p>{{end}}
         {{if .Hidden}}<p class="idl-note">{{t "Weitere Vorgänge ohne Recht zum Ansehen: %d" .Hidden}}</p>{{end}}
         {{range .Groups}}<h3>{{.Label}} ({{len .Items}})</h3>
-        <ul>{{range .Items}}<li>{{.Kind}} {{.Number}} – {{.Title}}{{with .Why}} <span class="idl-note">({{.}})</span>{{end}}</li>{{end}}</ul>{{end}}
+        <ul>{{range .Items}}<li>{{.Kind}} {{.Number}} – {{.Title}}{{with .Files}} · {{t "Dateien: %d" .}}{{end}}{{with .Why}} <span class="idl-note">({{.}})</span>{{end}}</li>{{end}}</ul>{{end}}
         {{if and (not .Groups) (not .Foreign) (not .Hidden)}}<p class="idl-note">{{t "Keine Vorgänge."}}</p>{{end}}
         {{if .Times}}<p class="idl-note">{{t "Zeitbuchungen, die mit Vermerk bleiben: %d (%s)" .Times .Duration}}</p>{{end}}
+        {{if .Files}}<p class="idl-note">{{if eq $.D.State "vorschau" "vorgemerkt"}}{{t "Dateien, die gelöscht werden: %d" .Files}}{{else}}{{t "Gelöschte Dateien: %d" .Files}}{{end}}</p>{{end}}
         {{if .FromNet}}<p class="idl-note">{{t "Aus dem Netz-Abgleich: Er legt das Gerät erst wieder an, wenn jemand es dort „Wieder zulassen“ lässt."}}</p>{{end}}
       </div>
     </details>{{end}}

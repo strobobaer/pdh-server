@@ -52,7 +52,10 @@ type itDelHead struct {
 	Total, Done                       int // Geräte; Done = gelöscht (im Recht der Person)
 }
 
-type itDelItemView struct{ Kind, Number, Title, Why string }
+type itDelItemView struct {
+	Kind, Number, Title, Why string
+	Files                    int // Dateien, die mitgelöscht werden
+}
 
 type itDelGroup struct {
 	Label string
@@ -143,6 +146,9 @@ func (h *Handler) itDelLoad(r *http.Request, id string) (*ITDeletionData, error)
 		}
 		s := itDelAssetStates[a.State]
 		a.StateLabel, a.StateClass, a.Why = tr(lang, s[0]), s[1], tr(lang, a.Why)
+		if after && a.State != "geloescht" { // was direkt am Gerät hängt, geht erst mit dem Gerät
+			a.Times, a.Files, min = 0, 0, 0
+		}
 		minutes[row] = min
 		at[row] = len(d.Assets)
 		d.Assets = append(d.Assets, a)
@@ -175,6 +181,9 @@ func (h *Handler) itDelLoad(r *http.Request, id string) (*ITDeletionData, error)
 			continue
 		}
 		v.Kind, v.Why = tr(lang, itDelKinds[v.Kind]), tr(lang, itdelete.ReasonText(v.Why))
+		if outcome == itdelete.Delete {
+			v.Files = files
+		}
 		if after && !done {
 			groups[key{row, "rest"}] = append(groups[key{row, "rest"}], v)
 			continue
@@ -214,6 +223,8 @@ func (h *Handler) itDelLoad(r *http.Request, id string) (*ITDeletionData, error)
 		a.Duration = workDuration(minutes[row])
 		if a.Why == "" && (!after || a.State == "geloescht") {
 			d.Sum.Ready++
+		}
+		if after || a.Why == "" { // danach auch, was an einem stehen gebliebenen Gerät schon erledigt ist
 			d.Sum.Times += a.Times
 			d.Sum.Files += a.Files
 			total += minutes[row]

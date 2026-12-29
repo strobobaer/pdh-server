@@ -43,21 +43,25 @@ const (
 	WhyProject  = "projekt"
 	WhyPlan     = "plan"
 	WhyModule   = "modul"
+	WhyLinked   = "verknuepft"
 	WhyStock    = "lager"
 	WhyForm     = "formular"
 	WhyProtocol = "protokoll"
+	WhySteps    = "pruefpunkte"
 )
 
 var reasonText = map[string]string{
 	WhyRunning:  "Arbeit läuft oder ist als vergessen offen – erst beenden oder nachtragen",
 	WhyPlant:    "gehört zu einer anderen Anlage",
-	WhyDowntime: "zählt als Stillstand oder Rüstzeit der Anlage",
+	WhyDowntime: "zählt als Stillstand oder Rüstzeit der Anlage oder plant einen",
 	WhyProject:  "gehört zu einem Projekt",
 	WhyPlan:     "stammt aus einem Wartungsplan oder einer Prüfpflicht",
 	WhyModule:   "wird an anderer Stelle gebraucht (z. B. Prüfmittel, Labor, Werkzeug, App-Anfrage)",
+	WhyLinked:   "ist mit einem Vorgang verknüpft, der bleibt",
 	WhyStock:    "hat Lagerbuchungen",
 	WhyForm:     "hat ein abgegebenes Formular",
 	WhyProtocol: "steht in einem Protokoll",
+	WhySteps:    "hat ausgefüllte Prüfpunkte oder Messwerte",
 }
 
 // ReasonText: Grund für die Anzeige ("" = keiner).
@@ -79,6 +83,9 @@ type Record struct {
 	Minutes       int
 	Files         int
 	Linked        bool // mit einem Fremdsystem verknüpft
+	InfraID       string
+	Stand         string   // Fingerabdruck des Inhalts: Text, Status, Kommentare, Dateien, Zeiten … (standSQL)
+	partners      []string // verknüpfte Vorgänge am selben Gerät
 }
 
 // kind: eine Vorgangsart. ref = Art in time_entries und work_sessions.
@@ -88,13 +95,18 @@ type kind struct {
 	open                                            string // Bedingung „noch nicht abgeschlossen“ am Status
 	closed                                          string // Status nach dem Abschließen
 	doneCol                                         string // Zeitpunkt des Abschlusses ("" = verworfen, keiner)
+	text                                            string // Spalten von r, die den Inhalt ausmachen
 }
 
 var kinds = []kind{
-	{"ticket", "tickets", "ticket", "ticket_id", "ticket_pending_parts", "ticket_id", vorgnr.Ticket, "NOT IN ('resolved','closed')", "closed", "resolved_at"},
-	{"fault", "faults", "fault", "fault_id", "fault_pending_parts", "fault_id", vorgnr.Stoerung, "NOT IN ('resolved','closed')", "closed", "resolved_at"},
-	{"task", "tasks", "task", "task_id", "task_pending_parts", "task_id", vorgnr.Aufgabe, "NOT IN ('resolved','closed')", "closed", "resolved_at"},
-	{"maintenance_task", "maintenance_tasks", "maintenance", "maintenance_task_id", "maintenance_task_pending_parts", "task_id", vorgnr.Wartung, "NOT IN ('done','skipped')", "skipped", ""},
+	{"ticket", "tickets", "ticket", "ticket_id", "ticket_pending_parts", "ticket_id", vorgnr.Ticket, "NOT IN ('resolved','closed')", "closed", "resolved_at",
+		"r.title, r.description, r.status, r.priority, r.resolution, r.root_cause"},
+	{"fault", "faults", "fault", "fault_id", "fault_pending_parts", "fault_id", vorgnr.Stoerung, "NOT IN ('resolved','closed')", "closed", "resolved_at",
+		"r.title, r.description, r.symptoms, r.status, r.severity, r.resolution, r.root_cause"},
+	{"task", "tasks", "task", "task_id", "task_pending_parts", "task_id", vorgnr.Aufgabe, "NOT IN ('resolved','closed')", "closed", "resolved_at",
+		"r.title, r.description, r.status, r.priority, r.resolution, r.root_cause"},
+	{"maintenance_task", "maintenance_tasks", "maintenance", "maintenance_task_id", "maintenance_task_pending_parts", "task_id", vorgnr.Wartung, "NOT IN ('done','skipped')", "skipped", "",
+		"r.title, r.description, r.type, r.status, r.priority, r.notes, r.completed_at"},
 }
 
 // Tables: Tabellen der Vorgangsarten, die an einem Gerät hängen können (für Wächtertests).
@@ -104,6 +116,12 @@ func Tables() []string {
 		out[i] = k.table
 	}
 	return out
+}
+
+// Query: die Abfrage einer Vorgangsart (für Wächtertests: Welche Tabelle ordnet das Löschen ein?).
+func Query(name string) string {
+	k, _ := kindOf(name)
+	return k.query()
 }
 
 func kindOf(name string) (kind, bool) {
@@ -131,17 +149,19 @@ func exists(table, cond string) string {
 // elsewhere: Fälle (Grund, Bedingung auf r), in denen der Vorgang auch woanders hingehört. $2 = Anlage des Geräts.
 func (k kind) elsewhere() [][2]string {
 	out := [][2]string{{WhyPlant, "r.infrastructure_id IS NOT NULL AND r.infrastructure_id IS DISTINCT FROM NULLIF($2::text, '')::uuid"}}
+	// Geplanter Stillstand (ohne Fremdschlüssel): auch einer, der noch nicht begonnen hat, steht in der Planung der Anlage.
+	planned := exists("downtimes", "z.planned_kind = '"+k.ref+"' AND z.planned_id = r.id") + " OR r.stop_from IS NOT NULL"
 	switch k.name {
 	case "ticket":
-		out = append(out, [2]string{WhyDowntime, "r.plant_stopped"})
+		out = append(out, [2]string{WhyDowntime, "r.plant_stopped"}, [2]string{WhyModule, exists("infra_components", "z.ok_ticket_id = r.id")})
 	case "fault":
 		out = append(out, [2]string{WhyDowntime, "(r.plant_stopped OR " + exists("downtimes", "z.fault_id = r.id") + " OR " + exists("setup_times", "z.fault_id = r.id") + ")"},
 			[2]string{WhyModule, exists("tooling_uses", "z.fault_id = r.id")})
 	case "task":
-		out = append(out, [2]string{WhyProject, "(r.project_id IS NOT NULL OR " + exists("project_milestone_tasks", "z.task_id = r.id") + ")"},
+		out = append(out, [2]string{WhyDowntime, "(" + planned + ")"}, [2]string{WhyProject, "(r.project_id IS NOT NULL OR " + exists("project_milestone_tasks", "z.task_id = r.id") + ")"},
 			[2]string{WhyModule, "(" + exists("gauges", "z.calib_task_id = r.id") + " OR " + exists("gauge_calibrations", "z.task_id = r.id") + " OR " + exists("tooling_uses", "z.change_task_id = r.id") + ")"})
 	case "maintenance_task":
-		out = append(out, [2]string{WhyProject, exists("projects", "z.overhaul_task_id = r.id")},
+		out = append(out, [2]string{WhyDowntime, "(" + planned + ")"}, [2]string{WhyProject, exists("projects", "z.overhaul_task_id = r.id")},
 			[2]string{WhyPlan, "(r.plan_id IS NOT NULL OR r.obligation_id IS NOT NULL OR " + exists("maintenance_visits", "z.task_id = r.id") + " OR " + exists("infra_obligation_log", "z.task_id = r.id") + ")"})
 	}
 	if k.name == "ticket" || k.name == "fault" {
@@ -154,6 +174,7 @@ func (k kind) elsewhere() [][2]string {
 		}
 		if k.name == "ticket" {
 			or = append(or, exists("asset_reading_tickets", "z.ticket_id = r.id"))
+			or = append(or, exists("directory_coupling", "z.ticket_id = r.id")) // Ausfall von domainctl
 		}
 		if len(or) > 0 {
 			out = append(out, [2]string{WhyModule, "(" + strings.Join(or, " OR ") + ")"})
@@ -170,10 +191,104 @@ func (k kind) proof() [][2]string {
 	}
 	proto := exists("protocol_entries", "z.ref_id = r.id")
 	if k.name == "maintenance_task" {
-		proto = "(" + proto + " OR " + exists("protocols", "z.task_id = r.id AND z.state <> 'draft'") + ")"
+		// Am erledigten Auftrag ist auch der von selbst erzeugte Entwurf ein Nachweis.
+		proto = "(" + proto + " OR " + exists("protocols", "z.task_id = r.id AND (z.state <> 'draft' OR r.status::text = 'done')") + ")"
+		out = append(out, [2]string{WhySteps, "(" + exists("maintenance_task_steps", "z.task_id = r.id AND (z.done OR z.checked_at IS NOT NULL)") + " OR " +
+			exists("task_checklist_logs", "z.task_id = r.id") + " OR " + exists("asset_readings", "z.task_id = r.id") + ")"})
 	}
 	return append(out, [2]string{WhyProtocol, proto})
 }
+
+// links: je verknüpfter Art die Tabelle und die Bedingung „z und r sind verknüpft“ – in beide Richtungen.
+func (k kind) links() [][2]string {
+	out := [][2]string{}
+	for _, o := range kinds {
+		if k.name != o.name && k.name != "maintenance_task" && o.name != "maintenance_task" {
+			out = append(out, [2]string{o.table, "(z.id = r.linked_" + o.name + "_id OR z.linked_" + k.name + "_id = r.id)"})
+		}
+	}
+	return out
+}
+
+// child: Zeilen, die zum Vorgang gehören. expr = was davon in den Fingerabdruck geht (Alias z); fest ausgeschrieben, damit eine
+// neue Spalte nach einem Update nicht jede Vormerkung entwertet.
+type child struct{ table, cond, expr string }
+
+func (k kind) children() []child {
+	ref := func(table, expr string) child { return child{table, "z.ref_id = r.id", expr} }
+	own := func(table, expr string) child { return child{table, "z." + k.pendingCol + " = r.id", expr} }
+	out := []child{
+		{"time_entries", "z.ref_type::text = '" + k.ref + "' AND z.ref_id = r.id", "z.id, z.duration_min, z.pending, z.ended_at"},
+		ref("work_sessions", "z.id"),
+		{"attachments", k.fileCond(), "z.id, z.filename, z.size_bytes"},
+		ref("form_instances", "z.id, z.state, z.version"),
+		ref("protocol_entries", "z.protocol_id, z.entry_id"),
+		ref("infrastructure_comments", "z.id, z.text"),
+		ref("record_part_needs", "z.id, z.qty"),
+		ref("record_external_parties", "z.id, z.role, z.name, z.company, z.contact"),
+		{"record_field_values", "z.record_id = r.id", "z.field_id, z.value"},
+		own(k.name+"_comments", "z.id, z.text"),
+		own(k.name+"_actions", "z.id, z.description"),
+		own(k.pending, "z.id, z.qty"),
+		{"stock_movements", "z." + k.stockCol + " = r.id", "z.id"},
+	}
+	switch k.name {
+	case "fault":
+		out = append(out, own("fault_analyses", "z.id"))
+	case "maintenance_task":
+		out = append(out, own("maintenance_task_steps", "z.id, z.value, z.done, z.checked_at"), own("task_checklist_logs", "z.id, z.checked, z.text_value, z.number_value, z.selected, z.ok, z.note"),
+			own("asset_readings", "z.id, z.value, z.voided_at"), own("protocols", "z.id, z.state, z.version"))
+	}
+	return out
+}
+
+// locks: die Tabellen, deren Zeilen das Ergebnis bestimmen. Wer dort gerade schreibt, wird abgewartet und danach neu gelesen.
+func (k kind) locks() []string {
+	var out []string
+	for _, c := range k.children() {
+		out = append(out, c.table)
+	}
+	return out
+}
+
+func (k kind) fileCond() string {
+	if k.name != "maintenance_task" {
+		return "z.ref_id = r.id"
+	}
+	return "(z.ref_id = r.id OR (z.ref_type = '" + maintenance.RefChecklistResultImage + "' AND z.ref_id IN (SELECT st.id FROM maintenance_task_steps st WHERE st.task_id = r.id)))"
+}
+
+func rowsSQL(c child) string {
+	return "COALESCE((SELECT string_agg(ROW(" + c.expr + ")::text, ',' ORDER BY ROW(" + c.expr + ")::text) FROM " + c.table + " z WHERE " + c.cond + "), '')"
+}
+
+// standSQL: Fingerabdruck des Inhalts. Fristen, Zuständige, Archiv und Verknüpfungen stehen nicht darin: Die ändert auch das PDH selbst.
+func (k kind) standSQL() string {
+	parts := []string{"ROW(r.infrastructure_id, " + k.text + ")::text"}
+	for _, c := range k.children() {
+		parts = append(parts, rowsSQL(c))
+	}
+	return "md5(concat_ws('|', " + strings.Join(parts, ", ") + "))"
+}
+
+// AssetStand: Fingerabdruck dessen, was am Gerät selbst hängt (Dateien, direkt gebuchte Zeiten, Formulare, Kommentare).
+func AssetStand(ctx context.Context, q Querier, id string) (stand string, err error) {
+	parts := []string{}
+	for _, c := range []child{
+		{"attachments", "z.ref_id = r.id", "z.id, z.filename, z.size_bytes"},
+		{"time_entries", "(" + DirectTimes("z", "r.id") + ")", "z.id, z.duration_min, z.pending, z.ended_at"},
+		{"form_instances", "z.ref_id = r.id", "z.id, z.state, z.version"},
+		{"infrastructure_comments", "z.ref_id = r.id", "z.id, z.text"},
+	} {
+		parts = append(parts, rowsSQL(c))
+	}
+	err = q.QueryRow(ctx, "SELECT md5(concat_ws('|', "+strings.Join(parts, ", ")+")) FROM (SELECT $1::uuid AS id) r", id).Scan(&stand)
+	return stand, err
+}
+
+// DirectTimes: Bedingung „Buchung direkt am Gerät“ – jede, die das Gerät nennt und nicht zu einem seiner Vorgänge gehört. Dieselbe
+// für Übersicht, Fingerabdruck und Vermerk (timecheck.MarkGoneAsset).
+func DirectTimes(alias, id string) string { return timecheck.DirectAssetTimes(alias, id) }
 
 func (k kind) query() string {
 	running := exists("time_entries", "z.ref_type::text = '"+k.ref+"' AND z.ref_id = r.id AND z.ended_at IS NULL") + " OR " +
@@ -186,16 +301,17 @@ func (k kind) query() string {
 		}
 		return b.String() + " ELSE '' END"
 	}
-	files := "(SELECT count(*) FROM attachments z WHERE z.ref_id = r.id)"
-	if k.name == "maintenance_task" {
-		files = "(SELECT count(*) FROM attachments z WHERE z.ref_id = r.id OR (z.ref_type = '" + maintenance.RefChecklistResultImage +
-			"' AND z.ref_id IN (SELECT st.id FROM maintenance_task_steps st WHERE st.task_id = r.id)))"
+	outside, partners := []string{"false"}, []string{"SELECT NULL::text WHERE false"}
+	for _, l := range k.links() {
+		outside = append(outside, exists(l[0], l[1]+" AND z.it_asset_id IS DISTINCT FROM $1::uuid"))
+		partners = append(partners, "SELECT z.id::text FROM "+l[0]+" z WHERE "+l[1]+" AND z.it_asset_id = $1::uuid")
 	}
 	return `SELECT r.id::text, ` + vorgnr.SQL(k.art, "r") + `, r.title,
 		(` + running + `), ` + cases(k.elsewhere()) + `, ` + cases(k.proof()) + `,
 		(SELECT count(*) FROM time_entries z WHERE z.ref_type::text = '` + k.ref + `' AND z.ref_id = r.id),
 		(SELECT COALESCE(sum(z.duration_min), 0)::int FROM time_entries z WHERE z.ref_type::text = '` + k.ref + `' AND z.ref_id = r.id AND NOT z.pending),
-		` + files + `, ` + exists("sync_links", "z.ref_id = r.id") + `
+		(SELECT count(*) FROM attachments z WHERE ` + k.fileCond() + `), ` + exists("sync_links", "z.ref_id = r.id") + `,
+		COALESCE(r.infrastructure_id::text, ''), (` + strings.Join(outside, " OR ") + `), ARRAY(` + strings.Join(partners, " UNION ALL ") + `), ` + k.standSQL() + `
 		FROM ` + k.table + ` r WHERE r.it_asset_id = $1::uuid`
 }
 
@@ -218,9 +334,9 @@ func (k kind) read(ctx context.Context, q Querier, a Asset, only string) ([]Reco
 	var out []Record
 	for rows.Next() {
 		r := Record{Kind: k.name}
-		var running bool
+		var running, outside bool
 		var other, proof string
-		if err := rows.Scan(&r.ID, &r.Number, &r.Title, &running, &other, &proof, &r.Times, &r.Minutes, &r.Files, &r.Linked); err != nil {
+		if err := rows.Scan(&r.ID, &r.Number, &r.Title, &running, &other, &proof, &r.Times, &r.Minutes, &r.Files, &r.Linked, &r.InfraID, &outside, &r.partners, &r.Stand); err != nil {
 			return nil, err
 		}
 		switch { // die erste zutreffende Zeile gilt
@@ -230,6 +346,8 @@ func (k kind) read(ctx context.Context, q Querier, a Asset, only string) ([]Reco
 			r.Outcome, r.Why = Keep, other
 		case proof != "":
 			r.Outcome, r.Why = Archive, proof
+		case outside:
+			r.Outcome, r.Why = Keep, WhyLinked
 		default:
 			r.Outcome = Delete
 		}
@@ -248,6 +366,19 @@ func Records(ctx context.Context, q Querier, a Asset) ([]Record, error) {
 		}
 		out = append(out, list...)
 	}
+	// Bleibt ein verknüpfter Vorgang, bleibt auch dieser: Sonst verlöre der andere seine Verknüpfung.
+	stays := map[string]bool{}
+	for _, r := range out {
+		stays[r.ID] = r.Outcome == Keep || r.Outcome == Archive
+	}
+	for again := true; again; {
+		again = false
+		for i := range out {
+			if out[i].Outcome == Delete && slices.ContainsFunc(out[i].partners, func(id string) bool { return stays[id] }) {
+				out[i].Outcome, out[i].Why, stays[out[i].ID], again = Keep, WhyLinked, true, true
+			}
+		}
+	}
 	return out, nil
 }
 
@@ -259,9 +390,15 @@ type Stay struct {
 
 func (e *Stay) Error() string { return e.Msg }
 
+// Passing: Vergeht dieser gespeicherte Grund von selbst?
+func Passing(why string) bool { return why == msgBusy || why == ReasonText(WhyRunning) }
+
 const (
 	msgBusy    = "Gerade wird gebucht – später noch einmal versuchen."
 	msgChanged = "Ein Vorgang wurde seit der Übersicht geändert – bitte neu prüfen."
+	MsgMoved   = "Das Gerät wurde seit der Übersicht geändert – bitte neu prüfen."
+	MsgNew     = "Es ist ein neuer Vorgang dazugekommen – bitte neu prüfen."
+	MsgGone    = "Das Gerät gibt es nicht mehr."
 )
 
 // DB: Pool (Begin für die Transaktion je Vorgang).
@@ -284,12 +421,13 @@ func SetBeforeWrite(f func(Record)) func() {
 
 const attempts = 3
 
-// Resolve löst einen Vorgang wie in der Übersicht (want) auf: löschen, archivieren oder vom Gerät lösen. Gibt es ihn am Gerät
-// nicht mehr, ist done false. *Stay = nichts geändert, das Gerät bleibt. Die Dateien in removed räumt der Aufrufer weg
+// Resolve löst einen Vorgang wie in der Übersicht (want) auf: löschen, archivieren oder vom Gerät lösen – nur, wenn unter den Sperren
+// sein Inhalt (Stand), sein Ergebnis und die Anlage des Geräts noch dieselben sind und am Gerät kein Vorgang hängt, den plan (alle
+// Vorgänge der Übersicht) nicht kennt. Gibt es ihn am Gerät nicht mehr, ist done false. *Stay = nichts geändert, das Gerät bleibt. Die Dateien in removed räumt der Aufrufer weg
 // (attachments.RemoveFiles).
-func Resolve(ctx context.Context, db DB, a Asset, want Record, actorID string, verify Verify) (done bool, removed attachments.Removed, err error) {
+func Resolve(ctx context.Context, db DB, a Asset, want Record, plan []Record, actorID string, verify Verify) (done bool, removed attachments.Removed, err error) {
 	for i := 1; ; i++ {
-		done, removed, err = resolveOnce(ctx, db, a, want, actorID, verify)
+		done, removed, err = resolveOnce(ctx, db, a, want, plan, actorID, verify)
 		if err == nil || i == attempts || !(errors.Is(err, errPeople) || timecheck.DeleteBusy(err) || errors.Is(err, maintenance.ErrDeleteBusy)) {
 			break
 		}
@@ -323,7 +461,7 @@ func stay(err error) error {
 
 var errPeople = errors.New("inzwischen hat eine weitere Person gebucht")
 
-func resolveOnce(ctx context.Context, db DB, a Asset, want Record, actorID string, verify Verify) (bool, attachments.Removed, error) {
+func resolveOnce(ctx context.Context, db DB, a Asset, want Record, plan []Record, actorID string, verify Verify) (bool, attachments.Removed, error) {
 	k, ok := kindOf(want.Kind)
 	if !ok {
 		return false, nil, fmt.Errorf("it-asset löschen: unbekannte Art %q", want.Kind)
@@ -351,7 +489,14 @@ func resolveOnce(ctx context.Context, db DB, a Asset, want Record, actorID strin
 	if err != nil {
 		return false, nil, err
 	}
-	if err := LockBookings(ctx, tx, `ref_id = $1::uuid`, want.ID); err != nil {
+	infra, err := Lock(ctx, tx, `ref_id = $1::uuid`, want.ID, a.ID, k.locks()...)
+	if err != nil {
+		return false, nil, err
+	}
+	if infra != a.InfraID {
+		return false, nil, &Stay{Msg: MsgMoved}
+	}
+	if err := known(ctx, tx, a, plan); err != nil {
 		return false, nil, err
 	}
 	if verify != nil {
@@ -368,9 +513,10 @@ func resolveOnce(ctx context.Context, db DB, a Asset, want Record, actorID strin
 		return false, nil, nil
 	case now[0].Outcome == Blocked:
 		return false, nil, &Stay{Msg: ReasonText(WhyRunning), Later: true}
-	case now[0].Outcome != want.Outcome:
+	case !now[0].agrees(want):
 		return false, nil, &Stay{Msg: msgChanged}
 	}
+	now[0].Outcome, now[0].Why = want.Outcome, want.Why
 	if beforeWrite != nil {
 		beforeWrite(want)
 	}
@@ -394,10 +540,51 @@ func resolveOnce(ctx context.Context, db DB, a Asset, want Record, actorID strin
 	return true, removed, nil
 }
 
-// LockBookings sperrt die Personen der Buchungen und Arbeiten zu cond ($1 = id), aufsteigend, danach die Buchungstabellen und
-// die Anhänge. Hat inzwischen eine weitere Person gebucht, beginnt der Aufrufer von vorn (errPeople): Ihre Sperre dürfte er
+// agrees: Stimmt der Stand unter der Sperre (r) mit der Übersicht (want) überein? Verknüpfungen zu Vorgängen desselben Geräts ändern
+// sich während des Laufs, wenn der andere zuerst an der Reihe war: Behalten wird dann trotzdem wie bestätigt, gelöscht nie.
+func (r Record) agrees(want Record) bool {
+	switch {
+	case want.Outcome == Keep:
+		return r.Outcome == Keep || r.Outcome == Delete && want.Why == WhyLinked
+	case r.Stand != want.Stand:
+		return false
+	}
+	return r.Outcome == want.Outcome
+}
+
+// known: Am Gerät hängt nur, was plan kennt, und nichts davon hat die Anlage gewechselt (sonst fehlte womöglich das Recht daran).
+func known(ctx context.Context, tx pgx.Tx, a Asset, plan []Record) error {
+	infra := map[string]string{}
+	for _, r := range plan {
+		infra[r.ID] = r.InfraID
+	}
+	parts := make([]string, len(kinds))
+	for i, k := range kinds {
+		parts[i] = `SELECT id::text, COALESCE(infrastructure_id::text, '') FROM ` + k.table + ` WHERE it_asset_id = $1::uuid`
+	}
+	rows, err := tx.Query(ctx, strings.Join(parts, " UNION ALL "), a.ID)
+	if err != nil {
+		return err
+	}
+	var id, in string
+	_, err = pgx.ForEachRow(rows, []any{&id, &in}, func() error {
+		was, ok := infra[id]
+		switch {
+		case !ok:
+			return &Stay{Msg: MsgNew}
+		case was != in:
+			return &Stay{Msg: msgChanged}
+		}
+		return nil
+	})
+	return err
+}
+
+// Lock sperrt für die Dauer der Transaktion, immer in dieser Reihenfolge: die Personen der Buchungen und Arbeiten zu cond ($1 = id),
+// aufsteigend; das Gerät (danach hängt niemand einen neuen Vorgang daran); zuletzt ohne Warten die Buchungstabellen, die Anhänge und
+// tables. Ergebnis: die Anlage des Geräts. Eine Vormerkung sperrt der Aufrufer danach. Hat inzwischen eine weitere Person gebucht, beginnt der Aufrufer von vorn (errPeople): Ihre Sperre dürfte er
 // jetzt nicht mehr nehmen, ohne sich mit einer Buchung zu verklemmen.
-func LockBookings(ctx context.Context, tx pgx.Tx, cond, id string) error {
+func Lock(ctx context.Context, tx pgx.Tx, cond, id, asset string, tables ...string) (infra string, err error) {
 	people := func() ([]string, error) {
 		rows, err := tx.Query(ctx, `SELECT DISTINCT user_id::text FROM (SELECT user_id FROM time_entries WHERE `+cond+`
 			UNION ALL SELECT user_id FROM work_sessions WHERE `+cond+`) p`, id)
@@ -410,26 +597,39 @@ func LockBookings(ctx context.Context, tx pgx.Tx, cond, id string) error {
 	}
 	before, err := people()
 	if err != nil {
-		return err
+		return "", err
 	}
 	for _, p := range before {
 		if err := timecheck.Lock(ctx, tx, p); err != nil {
-			return err
+			return "", err
 		}
 	}
-	if err := timecheck.LockForDelete(ctx, tx, "time_entries, work_sessions, attachments"); err != nil {
-		return err
+	err = tx.QueryRow(ctx, `SELECT COALESCE(infrastructure_id::text, '') FROM it_assets WHERE id = $1::uuid FOR UPDATE`, asset).Scan(&infra)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", &Stay{Msg: MsgGone}
+	}
+	if err != nil {
+		return "", err
+	}
+	all := []string{"time_entries", "work_sessions", "attachments"}
+	for _, t := range tables {
+		if !slices.Contains(all, t) {
+			all = append(all, t)
+		}
+	}
+	if err := timecheck.LockForDelete(ctx, tx, strings.Join(all, ", ")); err != nil {
+		return "", err
 	}
 	after, err := people()
 	if err != nil {
-		return err
+		return "", err
 	}
 	for _, p := range after {
 		if !slices.Contains(before, p) {
-			return errPeople
+			return "", errPeople
 		}
 	}
-	return nil
+	return infra, nil
 }
 
 // Retry: lohnt ein neuer Versuch der ganzen Transaktion?
@@ -502,7 +702,7 @@ func (k kind) remove(ctx context.Context, tx pgx.Tx, a Asset, r Record, actorID 
 			return nil, err
 		}
 	}
-	if _, err := timecheck.MarkGone(ctx, tx, k.ref, r.ID, a.Name); err != nil {
+	if _, err := timecheck.MarkGone(ctx, tx, k.ref, r.ID, timecheck.GoneAsset{Name: a.Name, InfraID: a.InfraID}); err != nil {
 		return nil, err
 	}
 	// Abgleich: nichts mehr senden, die Meldung nicht neu einlesen – für jedes Profil.
