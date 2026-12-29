@@ -103,10 +103,31 @@
     var q = new URLSearchParams(location.search);
     return ['err', 'error', 'fehler', 'e'].some(function (k) { return !!q.get(k); });
   }
+  // Die Antwort auf das eben gesendete Formular (Satz auf der Seite) gehört in die Statusleiste: Die Seite steht
+  // danach oft so, dass die Meldung oben nicht zu sehen ist. Abgelehnt: zum beanstandeten Feld springen, sonst zur
+  // Meldung. Der Status der Seite selbst (responseStatus) fehlt in manchen Browsern – dann entscheidet die Meldung.
+  function httpBad() {
+    try { return (performance.getEntriesByType('navigation')[0] || {}).responseStatus >= 400; } catch (e) { return false; }
+  }
+  function told() {
+    var S = window.pdhSave, a = S && S.answer ? S.answer(document, httpBad() || refused()) : null;
+    if (!a) return false;
+    if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus(a.bad ? 'error' : 'ok', a.bad ? T('Nicht gespeichert') : a.text, a.bad ? 0 : 100, a.bad ? a.text : undefined);
+    if (a.bad) { window.setTimeout(function () { S.showField(a); }, 0); window.setTimeout(function () { if (!touched) S.showField(a); }, 450); }
+    return !!a.bad;
+  }
+  var touched = false; // schon weitergearbeitet: nicht noch einmal springen
+  ['pointerdown', 'keydown', 'wheel'].forEach(function (n) { document.addEventListener(n, function () { touched = true; }, true); });
+  function T(k) { return typeof window.pdhT === 'function' ? window.pdhT(k) : k; }
   function restore() {
-    var s = null;
+    var s = null, bad = false;
     hidden = collapsed();
     try { s = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY); } catch (e) {}
+    if (s && Date.now() - s.t <= 60000) {
+      var tell = function () { bad = told(); };
+      // vor dem Wiederherstellen der Stelle (later unten), aber erst wenn alle Skripte der Seite da sind
+      if (document.readyState === 'complete') tell(); else window.addEventListener('load', tell);
+    }
     if (!s || s.path !== location.pathname || Date.now() - s.t > 60000) return;
     s.details.forEach(function (d) { var el = find(d[0]); if (el && el.tagName === 'DETAILS') el.open = d[1]; });
     s.shown.forEach(function (id) {
@@ -121,9 +142,9 @@
     var later = function () {
       if (s.resume === 'dashboard' && typeof window.dwEdit === 'function') window.dwEdit(true);
       if (s.resume === 'raster' && window.pdhRaster) window.pdhRaster.edit();
-      if (location.hash) return; // die Weiterleitung nennt selbst die Stelle
+      if (location.hash || bad) return; // die Weiterleitung nennt selbst die Stelle
       scroll(s);
-      window.setTimeout(function () { scroll(s); }, 400); // nachgeladene Inhalte
+      window.setTimeout(function () { if (!touched) scroll(s); }, 400); // nachgeladene Inhalte
     };
     if (document.readyState === 'complete') later(); else window.addEventListener('load', later);
   }
