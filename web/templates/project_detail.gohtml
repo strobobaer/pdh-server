@@ -202,38 +202,38 @@
 <!-- ── Aufgabe bearbeiten (Doppelklick im Zeitstrahl) ── -->
 <div id="task-edit-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:200;align-items:center;justify-content:center">
   <div style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:24px;width:100%;max-width:460px;margin:20px;box-shadow:0 20px 60px rgba(0,0,0,.4)">
-    <div style="font-size:15px;font-weight:600;margin-bottom:18px">Aufgabe bearbeiten</div>
+    <div style="font-size:15px;font-weight:600;margin-bottom:18px">{{t "Aufgabe bearbeiten"}}</div>
     <form id="task-edit-form" onsubmit="return submitTaskEditForm(event)">
       <input type="hidden" id="task-edit-id">
       <div class="form-group">
-        <label class="form-label">Titel</label>
+        <label class="form-label" for="task-edit-title">{{t "Titel"}}</label>
         <input id="task-edit-title" class="form-input" required>
       </div>
       <div class="grid2">
         <div class="form-group">
-          <label class="form-label">Priorität</label>
+          <label class="form-label" for="task-edit-priority">{{t "Priorität"}}</label>
           <select id="task-edit-priority" class="form-input">
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-            <option value="critical">Critical</option>
+            <option value="low">{{t "Niedrig"}}</option>
+            <option value="medium">{{t "Mittel"}}</option>
+            <option value="high">{{t "Hoch"}}</option>
+            <option value="critical">{{t "Kritisch"}}</option>
           </select>
         </div>
         <div class="form-group">
-          <label class="form-label">Status</label>
+          <div class="form-label">{{t "Status"}}</div>
           <div id="task-edit-status" style="font-size:13px;padding-top:9px;color:var(--muted)"></div>
         </div>
       </div>
       <div class="grid2">
-        <div class="form-group"><label class="form-label">Start</label><input type="date" id="task-edit-start" class="form-input"></div>
-        <div class="form-group"><label class="form-label">Fällig am</label><input type="date" id="task-edit-due" class="form-input"></div>
+        <div class="form-group"><label class="form-label" for="task-edit-start">{{t "Beginn"}}</label><input type="date" id="task-edit-start" class="form-input"></div>
+        <div class="form-group"><label class="form-label" for="task-edit-due">{{t "Fällig am"}}</label><input type="date" id="task-edit-due" class="form-input"></div>
       </div>
       <div id="task-edit-error" style="display:none;color:var(--red);font-size:12px;padding:8px;background:rgba(239,68,68,.1);border-radius:6px;margin-bottom:12px"></div>
       <div style="display:flex;gap:8px;justify-content:space-between;align-items:center">
-        <a id="task-edit-fulllink" href="#" style="font-size:12px;color:var(--accent);text-decoration:none">Vollständige Ansicht →</a>
+        <a id="task-edit-fulllink" href="#" style="font-size:12px;color:var(--accent);text-decoration:none">{{t "Vollständige Ansicht"}} →</a>
         <div style="display:flex;gap:8px">
-          <button type="button" class="btn" onclick="closeTaskEditModal()">Abbrechen</button>
-          <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> Speichern</button>
+          <button type="button" class="btn" onclick="closeTaskEditModal()">{{t "Abbrechen"}}</button>
+          <button type="submit" class="btn btn-primary" id="task-edit-save"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
         </div>
       </div>
     </form>
@@ -353,23 +353,32 @@ async function saveTaskDates(taskId, start, end){
   }
 }
 
-// Einfach-Klick navigiert (nach kurzer Verzögerung) zur Aufgabe, ein
-// Doppelklick innerhalb der Verzögerung oeffnet stattdessen das
-// Bearbeiten-Modal direkt hier im Zeitstrahl.
-var ganttClickTimer = null;
-function handleGanttBarClick(task){
-  if(task.id === PDH_TL_COLLECTOR) return; // Sammler klappt selbst auf/zu
-  if(ganttClickTimer){
-    clearTimeout(ganttClickTimer);
-    ganttClickTimer = null;
-    openTaskEditModal(task.id);
-  } else {
-    ganttClickTimer = setTimeout(function(){
-      ganttClickTimer = null;
-      window.location = '/tasks/' + task.id;
-    }, 280);
+// Einfachklick öffnet (nach kurzer Verzögerung) die Aufgabe, ein Doppelklick das Fenster „Aufgabe bearbeiten“.
+// Eigene Ereignisse: on_click der Bibliothek kommt nur beim Doppelklick, und dann nur einmal.
+var gantt = null, ganttClickTimer = null, ganttDownX = 0;
+(function(){
+  var target = document.getElementById('gantt-target');
+  function barTask(e){
+    var w = e.target.closest ? e.target.closest('.bar-wrapper') : null, id = w && w.getAttribute('data-id');
+    if(!id || id === PDH_TL_COLLECTOR) return ''; // Sammler klappt selbst auf/zu
+    var bar = gantt && gantt.get_bar(id);
+    return bar && bar.action_completed || Math.abs(e.clientX - ganttDownX) > 4 ? '' : id; // eben verschoben: kein Klick
   }
-}
+  target.addEventListener('mousedown', function(e){ ganttDownX = e.clientX; }, true);
+  target.addEventListener('click', function(e){
+    var id = barTask(e);
+    if(!id) return;
+    if(gantt) gantt.hide_popup();
+    clearTimeout(ganttClickTimer);
+    if(e.detail > 1) return; // zweiter Klick eines Doppelklicks
+    ganttClickTimer = setTimeout(function(){ window.location = '/tasks/' + id; }, 350);
+  });
+  target.addEventListener('dblclick', function(e){
+    clearTimeout(ganttClickTimer);
+    var id = barTask(e);
+    if(id) openTaskEditModal(id);
+  });
+})();
 
 function renderGantt(){
   var target = document.getElementById('gantt-target');
@@ -383,8 +392,7 @@ function renderGantt(){
   empty.style.display = 'none';
   try{
     target.replaceChildren();
-    new Gantt('#gantt-target', pdhTimelineCollect(ganttTasks, 'project:' + PROJECT_ID), {
-      on_click: handleGanttBarClick,
+    gantt = new Gantt('#gantt-target', pdhTimelineCollect(ganttTasks, 'project:' + PROJECT_ID), {
       on_date_change: function(task, start, end){ if(task.id !== PDH_TL_COLLECTOR) saveTaskDates(task.id, start, end); },
       view_mode: 'Week',
       bar_height: PDH_TL.barHeight
@@ -399,10 +407,15 @@ function renderGantt(){
 }
 
 // ── Aufgabe bearbeiten (Modal, per Doppelklick im Zeitstrahl) ──────────
+var TASK_STATUS = {open: {{t "Offen"}}, in_progress: {{t "In Arbeit"}}, pending: {{t "Wartet"}}, resolved: {{t "Erledigt"}}, closed: {{t "Erledigt"}}, cancelled: {{t "Abgebrochen"}}};
 async function openTaskEditModal(taskId){
   var box = document.getElementById('task-edit-modal');
   var err = document.getElementById('task-edit-error');
+  var save = document.getElementById('task-edit-save');
   err.style.display = 'none';
+  document.getElementById('task-edit-form').reset(); // nichts von der zuletzt geöffneten Aufgabe
+  document.getElementById('task-edit-status').textContent = '';
+  save.disabled = true;
   document.getElementById('task-edit-id').value = taskId;
   document.getElementById('task-edit-fulllink').href = '/tasks/' + taskId;
   box.style.display = 'flex';
@@ -411,11 +424,14 @@ async function openTaskEditModal(taskId){
     var json = await res.json();
     if(!res.ok) throw new Error(json.error || ('HTTP '+res.status));
     var t = json.data || json;
+    if(document.getElementById('task-edit-id').value !== taskId) return; // inzwischen eine andere geöffnet
     document.getElementById('task-edit-title').value = t.title || '';
     document.getElementById('task-edit-priority').value = t.priority || 'medium';
-    document.getElementById('task-edit-status').textContent = t.status || '';
+    document.getElementById('task-edit-status').textContent = TASK_STATUS[t.status] || t.status || '';
     document.getElementById('task-edit-start').value = t.start_date ? t.start_date.substring(0,10) : '';
     document.getElementById('task-edit-due').value = t.due_date ? t.due_date.substring(0,10) : '';
+    save.disabled = false;
+    document.getElementById('task-edit-title').focus();
   }catch(e){
     err.textContent = 'Aufgabe konnte nicht geladen werden: ' + e.message;
     err.style.display = 'block';

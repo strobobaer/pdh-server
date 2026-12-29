@@ -414,10 +414,6 @@ tr:last-child td{border:0}
 .btn-primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .btn-primary:hover{opacity:.9}
-.btn-success{background:var(--ok-fill);border-color:var(--ok-fill);color:#fff}
-.btn-warning{background:var(--amber);border-color:var(--amber);color:#111827}
-.btn-danger{background:var(--red);border-color:var(--red);color:#fff}
-.btn-success:hover,.btn-warning:hover,.btn-danger:hover{filter:brightness(.96)}
 .btn-icon{width:44px;min-width:44px;height:44px;padding:0;justify-content:center;gap:0;flex-shrink:0}
 .btn-icon i{font-size:18px}
 .btn-icon-glyph{display:none;font-weight:700;font-size:13px;line-height:1;min-width:18px;text-align:center}
@@ -738,9 +734,6 @@ html[data-style="fiori"] .btn{border-radius:8px;border:1px solid var(--btn-borde
 html[data-style="fiori"] .btn:hover{background:rgba(var(--accent-rgb),.08);border-color:var(--btn-border)}
 html[data-style="fiori"] .btn-primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:700}
 html[data-style="fiori"] .btn-primary:hover{background:color-mix(in srgb,var(--accent) 88%,#000)}
-html[data-style="fiori"] .btn-success{background:var(--ok-fill);border-color:var(--ok-fill);color:#fff}
-html[data-style="fiori"] .btn-warning{background:var(--amber);border-color:var(--amber);color:#111827}
-html[data-style="fiori"] .btn-danger{background:var(--red);border-color:var(--red);color:#fff}
 html[data-style="fiori"] .btn-icon{border-color:transparent;background:transparent}
 html[data-style="fiori"] .btn-icon:hover{background:rgba(var(--accent-rgb),.08)}
 /* Menüeinträge sind technisch .btn – dort bleibt es bei der schlichten Menüzeile */
@@ -771,9 +764,12 @@ html[data-style="fiori"] .pl-box,html[data-style="fiori"] .ip-box,html[data-styl
 html .btn-icon.btn-icon-labeled{width:auto;min-width:36px;padding:0 14px}
 html .btn-icon.btn-primary,html .btn-icon.btn-primary:hover{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 html .btn-icon.btn-primary:hover{filter:brightness(1.08)}
-html .btn-icon.btn-success{background:var(--ok-fill);border-color:var(--ok-fill);color:#fff}
-html .btn-icon.btn-danger{background:var(--red);border-color:var(--red);color:#fff}
-html .btn-icon.btn-warning{background:var(--amber);border-color:var(--amber);color:#111827}
+/* Grün, Gelb, Rot: eine Regel für Fiori und Fluent, auch beim Überfahren und Drücken – die Grundregel .btn beider Stile
+   steht davor und wäre sonst stärker. Menüzeilen (.win11-menu > .btn) bleiben schlicht. */
+html .btn.btn-success:not(.win11-menu > *){background:var(--ok-fill);border-color:var(--ok-fill);color:var(--on-fill)}
+html .btn.btn-warning:not(.win11-menu > *){background:var(--amber);border-color:var(--amber);color:var(--on-mark)}
+html .btn.btn-danger:not(.win11-menu > *){background:var(--err-fill);border-color:var(--err-fill);color:var(--on-fill)}
+html .btn:is(.btn-success,.btn-warning,.btn-danger):not(.win11-menu > *):hover{filter:brightness(.94)}
 html[data-style="fiori"] .sortbar-b{border-radius:999px;border-color:var(--btn-border);background:var(--bg2);color:var(--accent)}
 html[data-style="fiori"] .sortbar-b.on{background:color-mix(in srgb,var(--accent) 14%,var(--bg2));border-color:var(--accent);border-bottom:1px solid var(--accent);font-weight:700}
 /* Handshake (widgets/handshake.gohtml): Zähler einer Quelle, grün läuft / rot steht, Puls bei neuem Wert */
@@ -990,7 +986,7 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .lb-presets{display:flex;gap:var(--sp-1);flex-wrap:wrap}
 .lb-tools{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;position:relative;margin-bottom:var(--sp-2)}
 .lb-tools .lb-info{font-size:var(--fs-sm);color:var(--muted);margin-right:auto}
-.lb-off{display:none}
+.lb-off{display:none!important}
 .lb-cols-pop{position:absolute;top:100%;right:0;z-index:30;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:var(--r-m);box-shadow:var(--shadow-card);padding:var(--sp-2) var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-1);min-width:180px}
 .lb-cols-pop label{display:flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-sm);min-height:28px}
 .lb-cols-title{font-weight:600;font-size:var(--fs-sm)}

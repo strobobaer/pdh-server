@@ -90,7 +90,7 @@
     <div class="lg-badges"><span class="badge b-gray">{{t $s.GroupLabel}}</span> <span class="badge {{$s.AppliesClass}}">{{t $s.AppliesLabel}}</span> {{template "legal-status" $s}}</div>
     {{if or .CanEdit .CanDelete}}<div class="lg-acts">
       {{if .CanEdit}}<a class="btn btn-small" href="/rechtsquellen?edit={{$s.ID}}"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Bearbeiten"}}</a>{{end}}
-      {{if .CanDelete}}<form method="post" action="/rechtsquellen/{{$s.ID}}/delete" data-pdh-confirm="{{if $s.DutyCount}}{{t "Vorschrift mit allen Pflichten endgültig löschen? Die Prüfpflichten an den Anlagen bleiben, nur ohne Verknüpfung."}}{{else}}{{t "Vorschrift endgültig löschen?"}}{{end}}"><button type="submit" class="btn btn-small"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Löschen"}}</button></form>{{end}}
+      {{if .CanDelete}}<form method="post" action="/rechtsquellen/{{$s.ID}}/delete" data-pdh-confirm="{{if $s.DutyCount}}{{askNamed (t "Vorschrift mit allen Pflichten endgültig löschen? Die Prüfpflichten an den Anlagen bleiben, nur ohne Verknüpfung.") $s.Title}}{{else}}{{askNamed (t "Vorschrift endgültig löschen?") $s.Title}}{{end}}"><button type="submit" class="btn btn-small"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Löschen"}}</button></form>{{end}}
     </div>{{end}}
   </header>
   {{template "legal-proposals" (dict "List" $g.Proposals "CanEdit" .CanEdit "From" $s.ID)}}
@@ -168,7 +168,7 @@
     {{if or $p.CanEdit $p.CanDelete $p.Register.CanApply}}<div class="lg-acts">
       {{if and $p.Register.CanApply $x.Usable}}<a class="btn btn-small" href="/rechtsquellen/pflicht/{{$x.ID}}/anwenden"><i class="ti ti-building-factory" aria-hidden="true"></i> {{t "Auf Anlagen anwenden"}}</a>{{end}}
       {{if $p.CanEdit}}<a class="btn btn-small" href="/rechtsquellen?pflicht={{$x.ID}}&amp;id={{$x.SourceID}}"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Bearbeiten"}}</a>{{end}}
-      {{if $p.CanDelete}}<form method="post" action="/rechtsquellen/pflicht/{{$x.ID}}/delete" data-pdh-confirm="{{t "Pflicht endgültig löschen? Die Prüfpflichten an den Anlagen bleiben, nur ohne Verknüpfung."}}"><button type="submit" class="btn btn-small"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Löschen"}}</button></form>{{end}}
+      {{if $p.CanDelete}}<form method="post" action="/rechtsquellen/pflicht/{{$x.ID}}/delete" data-pdh-confirm="{{askNamed (t "Pflicht endgültig löschen? Die Prüfpflichten an den Anlagen bleiben, nur ohne Verknüpfung.") $x.Title}}"><button type="submit" class="btn btn-small"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Löschen"}}</button></form>{{end}}
     </div>{{end}}{{end}}
   </article>
 {{end}}

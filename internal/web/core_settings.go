@@ -700,6 +700,11 @@ func (d *CoreSettingsPageData) applyUpdateCheck(c storedUpdateCheck, build, bran
 	d.UpdateAvailable = updateAvailable(c.Status, build)
 }
 
+// NoNewVersion: Auf GitHub liegt nur ein neuerer Commit, keine neue Version – für Anwender gibt es nichts Neues.
+func (d CoreSettingsPageData) NoNewVersion() bool {
+	return d.UpdateAvailable && d.LatestVersion != "" && d.LatestVersion == d.CurrentVersion
+}
+
 func (h *Handler) checkGitHubUpdate(ctx context.Context) error {
 	githubCheckMu.Lock() // eine Prüfung zur Zeit: Knopf und Takt überschreiben sich nicht
 	defer githubCheckMu.Unlock()

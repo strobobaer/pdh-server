@@ -51,7 +51,7 @@
         {{if or $.CanEdit $.CanDelete}}<td class="lg-acts">
           {{if $.CanEdit}}<a class="btn btn-small" href="/rechtsquellen?edit={{.ID}}"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Bearbeiten"}}</a>
           <form method="post" action="/rechtsquellen/{{.ID}}/geprueft" data-pdh-confirm="{{t "Heute geprüft und unverändert?"}}"><button type="submit" class="btn btn-small"><i class="ti ti-check" aria-hidden="true"></i> {{t "Geprüft"}}</button></form>{{end}}
-          {{if $.CanDelete}}<form method="post" action="/rechtsquellen/{{.ID}}/delete" data-pdh-confirm="{{t "Rechtsquelle endgültig löschen?"}}"><button type="submit" class="btn btn-small"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Löschen"}}</button></form>{{end}}
+          {{if $.CanDelete}}<form method="post" action="/rechtsquellen/{{.ID}}/delete" data-pdh-confirm="{{askNamed (t "Rechtsquelle endgültig löschen?") .Title}}"><button type="submit" class="btn btn-small"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Löschen"}}</button></form>{{end}}
         </td>{{end}}
       </tr>{{end}}</tbody>
     </table>
