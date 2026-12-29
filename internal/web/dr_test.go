@@ -359,13 +359,13 @@ func TestDRFollowOff(t *testing.T) {
 func TestDRGapPane(t *testing.T) {
 	c, _ := loadTestTemplates(t).Clone()
 	at := time.Date(2026, 12, 29, 12, 0, 0, 0, time.Local)
-	v := drView{DBLocal: true, NewFrame: true, Status: drStatus{OK: true, Supported: true, Archiving: true, Halted: true, FreeBytes: 4 << 30, ReserveBytes: 5 << 30,
-		Config: drConfig{Enabled: true}, Gaps: []drGap{{Reason: "voll", SavedUntil: at}, {Reason: "aus", SavedUntil: at.AddDate(0, 0, -2), ClosedAt: at.AddDate(0, 0, -1)}}}}
+	v := drView{DBLocal: true, NewFrame: true, Status: drStatus{OK: true, Supported: true, Archiving: true, Halted: true, SpoolFiles: 832, SpoolBytes: 13 << 30, FreeBytes: 4 << 30, ReserveBytes: 5 << 30,
+		Config: drConfig{Enabled: true}, Gaps: []drGap{{Reason: "voll", SavedUntil: at}, {Reason: "aus", SavedUntil: at.AddDate(0, 0, -2), ClosedAt: at.AddDate(0, 0, -1)}, {Reason: "loch", HaltedAt: at.AddDate(0, 0, -5), ClosedAt: at.AddDate(0, 0, -4)}}}}
 	var b strings.Builder
 	if err := bindLang(c, "de").ExecuteTemplate(&b, "dr-admin", v); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"<b>angehalten</b>", "4,0 GB", "5,0 GB", "Lücken in der Aufzeichnung", "offen bis zur nächsten Grundsicherung", "27.12.2026 12:00 – 28.12.2026 12:00", "Sicherung war ausgeschaltet", "ohne Neustart", `class="vp-state down"`} {
+	for _, want := range []string{"<b>angehalten</b>", "4,0 GB", "5,0 GB", "Lücken in der Aufzeichnung", "offen bis zur nächsten Grundsicherung", "27.12.2026 12:00 – 28.12.2026 12:00", "Sicherung war ausgeschaltet", "24.12.2026 12:00 – 25.12.2026 12:00", "Dateien fehlen im Archiv", "13,0 GB", "ohne Neustart", `class="vp-state down"`} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("Karte ohne %q", want)
 		}

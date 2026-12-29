@@ -9707,6 +9707,7 @@
  "In diesen Zeiten wurden Änderungen der Datenbank nicht gesichert. Ein Zeitpunkt darin lässt sich nicht wiederherstellen.": "Database changes were not backed up during these periods. A point in time within them cannot be restored.",
  "offen bis zur nächsten Grundsicherung": "open until the next base backup",
  "Sicherung war ausgeschaltet": "Backup was switched off",
+ "Dateien fehlen im Archiv": "Files are missing from the archive",
  "Speicherplatz auf dem Server fast voll": "Disk space on the server almost full",
  "Ausschalten geht ohne Neustart. Danach fehlen Änderungen in der Sicherung, bis nach dem Einschalten eine neue Grundsicherung fertig ist.": "Switching off works without a restart. After that, changes are missing from the backup until a new base backup is finished after switching on again."
 }

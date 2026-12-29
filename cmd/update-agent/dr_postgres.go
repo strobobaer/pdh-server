@@ -124,11 +124,13 @@ func (a *updateAgent) drApplyPostgres(ctx context.Context, c drConfig) (bool, er
 // und schreibt auf stdout – so braucht postgres keine Rechte auf dem Laufwerk.
 const drBaseScript = `set -euo pipefail
 psqlq() { runuser -u postgres -- psql -XAtqc "$1"; }
-start=$(psqlq "SELECT pg_walfile_name(pg_current_wal_lsn())")
+start=$(psqlq "SELECT pg_walfile_name(pg_current_wal_lsn() + 1)")
+seg=$(psqlq "SELECT setting FROM pg_settings WHERE name = 'wal_segment_size'")
 ver=$(psqlq 'SHOW server_version_num')
 runuser -u postgres -- pg_basebackup -D - -Ft -X fetch -z --checkpoint=fast > "$PDH_DR_OUT/base.tar.gz"
 sync
 echo "START_WAL=$start"
+echo "WAL_SEG_BYTES=$seg"
 echo "PG_VERSION_NUM=$ver"
 `
 
@@ -136,7 +138,9 @@ echo "PG_VERSION_NUM=$ver"
 type drBaseInfo struct {
 	Name         string     `json:"name"`
 	Created      time.Time  `json:"created"`
+	Finished     time.Time  `json:"finished,omitzero"` // erst ab hier ist sie in sich stimmig
 	StartWAL     string     `json:"start_wal"`
+	WALSegBytes  int64      `json:"wal_seg_bytes,omitempty"` // 0 = 16 MB
 	PGVersionNum int        `json:"pg_version_num"`
 	SystemID     string     `json:"system_id,omitempty"` // Kennung der Datenbank (dr_owner.go)
 	PDHVersion   string     `json:"pdh_version"`
@@ -197,9 +201,10 @@ func (a *updateAgent) drRunBase(ctx context.Context) error {
 		lines := strings.Split(strings.TrimSpace(string(out)), "\n")
 		return fmt.Errorf("Grundsicherung fehlgeschlagen: %s", lines[len(lines)-1])
 	}
-	info := drBaseInfo{Name: name, Created: now, StartWAL: drScriptValue(string(out), "START_WAL"),
+	info := drBaseInfo{Name: name, Created: now, Finished: time.Now().UTC(), StartWAL: drScriptValue(string(out), "START_WAL"),
 		PDHVersion: pdh.Version(), Commit: a.drCommit(), RepoDir: a.repoDir, Sources: sources, N8N: n8n}
 	info.PGVersionNum, _ = strconv.Atoi(drScriptValue(string(out), "PG_VERSION_NUM"))
+	info.WALSegBytes, _ = strconv.ParseInt(drScriptValue(string(out), "WAL_SEG_BYTES"), 10, 64)
 	info.SystemID, _ = a.drSystemID(ctx)
 	if fi, err := os.Stat(filepath.Join(part, "base.tar.gz")); err == nil {
 		info.Bytes = fi.Size()

@@ -9707,6 +9707,7 @@
  "In diesen Zeiten wurden Änderungen der Datenbank nicht gesichert. Ein Zeitpunkt darin lässt sich nicht wiederherstellen.": "În aceste perioade modificările bazei de date nu au fost salvate. Un moment din ele nu poate fi restaurat.",
  "offen bis zur nächsten Grundsicherung": "deschis până la următoarea copie de bază",
  "Sicherung war ausgeschaltet": "Copia de rezervă era oprită",
+ "Dateien fehlen im Archiv": "Lipsesc fișiere din arhivă",
  "Speicherplatz auf dem Server fast voll": "Spațiul pe server aproape plin",
  "Ausschalten geht ohne Neustart. Danach fehlen Änderungen in der Sicherung, bis nach dem Einschalten eine neue Grundsicherung fertig ist.": "Oprirea se face fără repornire. După aceea lipsesc modificări din copie până când, după pornire, este gata o nouă copie de bază."
 }

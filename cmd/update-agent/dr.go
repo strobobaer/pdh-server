@@ -123,9 +123,10 @@ type drState struct {
 	LastWALAt    time.Time         `json:"last_wal_at,omitzero"` // Zeit der zuletzt übertragenen Datei selbst
 	Gaps         []drGap           `json:"gaps,omitempty"`       // Lücken in der Aufzeichnung (dr_gap.go)
 	HaltID       string            `json:"halt_id,omitempty"`    // Lücke, in der dieser Server gerade nicht archiviert
-	switching    bool              // Aus-/Einschalten läuft: Lücken jetzt nicht bewerten
+	switchMu     sync.Mutex        // Umschalten, Auffrischen und Lücken nie gleichzeitig (vor mu nehmen)
 	standby      bool              // Datenbank ist laut pdh-ha Standby, archiviert also nicht
-	guardAt      time.Time         // Einstellung zuletzt geprüft (drRefreshGuard)
+	guardAt      time.Time         // Einstellung zuletzt geprüft (drRefreshGuard, unter switchMu)
+	guardFails   int               // Fehlversuche seitdem
 	systemID     string            // Kennung der Datenbank (dr_owner.go), zwischengespeichert
 	systemIDAt   time.Time
 	saveMu       sync.Mutex // state.json nie gleichzeitig schreiben
@@ -208,11 +209,7 @@ func (a *updateAgent) drSave() error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	tmp := filepath.Join(dir, "state.json.tmp")
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, filepath.Join(dir, "state.json"))
+	return drWriteDurable(filepath.Join(dir, "state.json"), b, 0o600)
 }
 
 // drFail merkt sich den letzten Fehler für Status und Alarm; drOK löscht ihn,
@@ -255,6 +252,14 @@ func drRefuse(w http.ResponseWriter, msg string) {
 	drJSON(w, map[string]any{"ok": false, "error": msg})
 }
 
+// drStatusMarker: Der Vermerk des Skripts gilt sofort, nicht erst nach dem nächsten Takt.
+func drStatusMarker(st *drStatus, spool string) {
+	_, halted, err := drReadHalt(spool)
+	if st.Config.Enabled && (halted || (err != nil && !errors.Is(err, os.ErrNotExist))) {
+		st.Halted, st.LastBaseOK = st.Halted || halted, false
+	}
+}
+
 // drStatusHandler: GET /v1/dr/status
 func (a *updateAgent) drStatusHandler(w http.ResponseWriter, _ *http.Request) {
 	if !a.drSupported() {
@@ -262,6 +267,7 @@ func (a *updateAgent) drStatusHandler(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	st := a.drStatus()
+	drStatusMarker(&st, a.hp(drSpoolDir))
 	st.SpoolFiles, st.SpoolBytes, st.SpoolOldest = drSpoolInfo(a.hp(drSpoolDir))
 	if free, total, ok := drDisk(a.hp(drSpoolDir)); ok {
 		st.FreeBytes, st.ReserveBytes = free, drReserve(total)
@@ -283,7 +289,7 @@ func (a *updateAgent) drStatus() drStatus {
 		Error: drErrorText(a.dr.Errors), ErrorAt: a.dr.ErrorAt, EnabledSince: a.dr.EnabledSince, LastNode: a.dr.LastNode,
 		Gaps:        slices.Clone(a.dr.Gaps),
 		Halted:      a.dr.Config.Enabled && a.drHaltedLocked() != nil,
-		LastBaseOK:  !a.dr.LastBase.IsZero() && a.dr.Errors["base"] == "" && !drOpenGaps(a.dr.Gaps),
+		LastBaseOK:  !a.dr.LastBase.IsZero() && a.dr.Errors["base"] == "" && a.dr.Errors["gaps"] == "" && !drOpenGaps(a.dr.Gaps),
 		LastFilesOK: !a.dr.LastFileSync.IsZero() && a.dr.Errors["files"] == ""}
 	for _, s := range a.dr.Sources {
 		st.Sources = append(st.Sources, s.Label)
@@ -306,32 +312,50 @@ func (a *updateAgent) drConfigHandler(w http.ResponseWriter, r *http.Request) {
 		drRefuse(w, err.Error())
 		return
 	}
+	// eine Umstellung nach der anderen, nie neben Auffrischen oder Lückenabgleich
+	for end := time.Now().Add(2 * time.Minute); !a.dr.switchMu.TryLock(); time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(end) {
+			drRefuse(w, "Der Ausfallschutz arbeitet gerade – bitte in einer Minute erneut speichern")
+			return
+		}
+	}
+	defer a.dr.switchMu.Unlock()
 	a.dr.mu.Lock()
 	old := a.dr.Config
 	a.dr.mu.Unlock()
 	// Postgres nur anfassen, wenn sich etwas für die Archivierung ändert
 	if c.Enabled != old.Enabled || (c.Enabled && c.WALMaxMinutes != old.WALMaxMinutes) {
-		// nicht am Browser-Kontext: ein geschlossener Tab darf die Umstellung nicht abbrechen
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-		// Lücke vor dem Umschalten vermerken; bis zum Ende bewertet drTick sie nicht
-		a.drSetSwitching(true)
-		defer a.drSetSwitching(false)
-		undo, err := a.drSwitch(old.Enabled, c.Enabled, time.Now())
-		if err != nil {
-			cancel()
+		if err := a.drSwitch(old, c, time.Now()); err != nil {
 			drRefuse(w, err.Error())
 			return
 		}
+		// nicht am Browser-Kontext: ein geschlossener Tab darf die Umstellung nicht abbrechen
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		archiving, err := a.drApplyFn()(ctx, c)
+		killed := ctx.Err() != nil
 		cancel()
 		if err != nil {
-			undo()
+			// Die Lücke bleibt: ob dazwischen etwas verworfen wurde, ist nicht sicher.
+			back := old
+			if killed && c.Enabled && !old.Enabled {
+				// mittendrin abgebrochen, vielleicht schon an: ausschalten; geht auch das
+				// nicht, gilt „an“, und drConfirm gleicht ab
+				ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+				if _, err := a.drApplyFn()(ctx, old); err != nil {
+					back = c
+				}
+				cancel()
+			}
+			a.dr.mu.Lock()
+			a.dr.Config = back
+			a.dr.mu.Unlock()
 			a.drFail("postgres", err)
 			_ = a.drSave()
 			drRefuse(w, err.Error())
 			return
 		}
 		a.drOK("postgres")
+		a.dr.guardAt = time.Time{}
 		a.dr.mu.Lock()
 		a.dr.Archiving = archiving
 		if c.Enabled {
@@ -346,6 +370,9 @@ func (a *updateAgent) drConfigHandler(w http.ResponseWriter, r *http.Request) {
 		if err := drClearHalt(a.hp(drSpoolDir)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			log.Printf("ausfallschutz: Vermerk „angehalten“: %v", err)
 		}
+		a.dr.mu.Lock()
+		a.dr.HaltID = ""
+		a.dr.mu.Unlock()
 		a.drOK("halt")
 		a.drOK("guard")
 	}
@@ -363,12 +390,6 @@ func (a *updateAgent) drConfigHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	drJSON(w, map[string]any{"ok": true})
-}
-
-func (a *updateAgent) drSetSwitching(on bool) {
-	a.dr.mu.Lock()
-	a.dr.switching = on
-	a.dr.mu.Unlock()
 }
 
 // drStartRun startet eine Grundsicherung ("base") oder einen Dateiabgleich

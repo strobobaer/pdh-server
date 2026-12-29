@@ -43,7 +43,7 @@
   <div class="card-title" style="margin-top:14px" id="dr-gaps"><span><i class="ti ti-unlink"></i> {{t "Lücken in der Aufzeichnung"}}</span></div>
   <p class="vp-hint">{{t "In diesen Zeiten wurden Änderungen der Datenbank nicht gesichert. Ein Zeitpunkt darin lässt sich nicht wiederherstellen."}}</p>
   <table class="table">
-    {{range .Status.Gaps}}<tr><td>{{.From}} – {{with .To}}{{.}}{{else}}<b>{{t "offen bis zur nächsten Grundsicherung"}}</b>{{end}}</td><td>{{if eq .Reason "aus"}}{{t "Sicherung war ausgeschaltet"}}{{else}}{{t "Speicherplatz auf dem Server fast voll"}}{{end}}</td></tr>{{end}}
+    {{range .Status.Gaps}}<tr><td>{{.From}} – {{with .To}}{{.}}{{else}}<b>{{t "offen bis zur nächsten Grundsicherung"}}</b>{{end}}</td><td>{{if eq .Reason "aus"}}{{t "Sicherung war ausgeschaltet"}}{{else if eq .Reason "loch"}}{{t "Dateien fehlen im Archiv"}}{{else}}{{t "Speicherplatz auf dem Server fast voll"}}{{end}}</td></tr>{{end}}
   </table>
   {{end}}
   <div class="vp-msg"><i class="ti ti-lock"></i> Die Freigabe enthält Zugangsdaten (.env, Nextcloud-config.php) – nur für Administratoren freigeben.</div>

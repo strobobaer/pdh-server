@@ -9707,6 +9707,7 @@
  "In diesen Zeiten wurden Änderungen der Datenbank nicht gesichert. Ein Zeitpunkt darin lässt sich nicht wiederherstellen.": "Bu sürelerde veritabanı değişiklikleri yedeklenmedi. Bu aralıktaki bir an geri yüklenemez.",
  "offen bis zur nächsten Grundsicherung": "bir sonraki temel yedeğe kadar açık",
  "Sicherung war ausgeschaltet": "Yedekleme kapalıydı",
+ "Dateien fehlen im Archiv": "Arşivde dosyalar eksik",
  "Speicherplatz auf dem Server fast voll": "Sunucudaki disk alanı neredeyse dolu",
  "Ausschalten geht ohne Neustart. Danach fehlen Änderungen in der Sicherung, bis nach dem Einschalten eine neue Grundsicherung fertig ist.": "Kapatma yeniden başlatma gerektirmez. Sonrasında, yeniden açıldıktan sonra yeni bir temel yedek tamamlanana kadar değişiklikler yedekte eksik kalır."
 }

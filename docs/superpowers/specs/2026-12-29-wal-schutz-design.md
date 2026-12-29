@@ -40,18 +40,35 @@ Skript stattdessen einen Fehler melden, liefe `pg_wal` auf demselben Datenträge
 nichts verworfen. Datenbank, Spiegelung (Replikations-Slots) und die schon abgelegten Dateien bleiben unberührt.
 History-Dateien (winzig) werden auch angehalten noch abgelegt.
 
-**Lücke ehrlich zeigen:** Eine Lücke hat Beginn (letzte gesicherte Datei), Grund und Ende X. Solange sie offen ist:
-Fehler auf der Karte, `last_base_ok = false`. Die Liste steht in `state.json` und als `luecken.json` im Sicherungsordner;
-beide Server führen dieselbe Liste zusammen. `pdh-restore.sh` lehnt einen Zeitpunkt in einer Lücke ab und nennt die
-Grundsicherung für den letzten Stand davor; endet die Wiederherstellung vorher, bricht es sofort mit Erklärung ab (bisher 30 Minuten Warten).
+**Lücke ehrlich zeigen** (nach zwei Prüfungen am 29.12. neu gefasst; im Zweifel gilt sie als offen):
 
-**Von selbst weiter:** Ist das Laufwerk wieder da, verschiebt der Agent den Rest, schreibt `luecken.json`, entfernt den
-Vermerk (ab dann wird wieder archiviert) und stößt sofort eine Grundsicherung an. Erst sie schließt die Lücke. Bedingung:
-Zwischenspeicher leer und mindestens 1,5 GB frei, sonst hin und her.
+1. Wer unterbricht, vermerkt zuerst die Lücke. Solange sie offen ist: Fehler auf der Karte, `last_base_ok = false`.
+2. Freigegeben wird erst, wenn die Lücke auf dem Laufwerk steht, und unter derselben Sperre (`flock` auf den Zwischenspeicher), die das
+   Skript bis zu seinem Ende hält. Danach liest der Agent die Schreibposition der Datenbank (`ResumedWAL`), aber nur, wenn `archive_command`
+   wirklich das Skript ist. Ist es das nicht (Abbruch beim Umschalten, von Hand geändert), stellt er es wieder her.
+3. Geschlossen wird nur durch eine bestimmte Grundsicherung derselben Zeitlinie, die ab `ResumedWAL` beginnt. Fehlt sie später, ist die Lücke
+   wieder offen. Uhrzeiten entscheiden nichts.
+4. Unabhängig davon muss von der neuesten Grundsicherung an jede WAL-Datei im Archiv liegen. Fehlt eine, ist das eine Lücke – auch nach einem
+   Absturz zwischen Vermerk und Veröffentlichung oder bei verlorenem Zustand.
+
+Jeder Server schreibt nur seine eigene `luecken-<Server>.json` und liest andere mit (meist hat jeder Server ohnehin seinen eigenen Ordner). Ein
+Lesefehler ändert nichts und hält alles offen; eine beschädigte Datei wird umbenannt aufgehoben und zählt als offene Lücke.
+
+**Wiederherstellen:** `pdh-restore.sh` prüft selbst die Kette der WAL-Dateien. Sicher ist nur, was das Archiv belegt: das Ende der Grundsicherung,
+der Beginn einer späteren innerhalb der Kette und die Zeit des Inhalts im gzip-Kopf (letzter Schreibzugriff in `pg_wal`, nicht die Kopierzeit).
+Dahinter lehnt es einen Zeitpunkt ab, sobald eine Lücke bekannt, sichtbar oder ihre Liste unlesbar ist. Grenze: Archive älterer Versionen haben
+keine Zeit im Kopf, dort liegt die Grenze am Beginn der letzten Grundsicherung in der Kette – eher zu früh als zu spät.
+
+**Von selbst weiter:** Ist das Laufwerk wieder da und sind mindestens 1,5 GB frei, überträgt der Agent den Rest, gibt frei und stößt sofort eine
+Grundsicherung an.
+
+**History-Dateien** gelten erst als erledigt, wenn sie wirklich liegen; dafür sind 1 MB vorgehalten. `.backup` und `.partial` lösen nie ein
+Anhalten aus, bei Platzmangel entfallen sie.
 
 **Ausschalten ohne Neustart:** `archive_mode` lässt sich nur mit Neustart ändern. Deshalb bleibt es an,
 `archive_command` wird `/bin/true`, danach nur `pg_reload_conf()`. Wiedereinschalten braucht dann auch keinen Neustart.
-Ausschalten beginnt ebenfalls eine Lücke, Einschalten verlangt die Grundsicherung.
+Ausschalten beginnt ebenfalls eine Lücke, Einschalten verlangt die Grundsicherung. Bricht das Umschalten ab, gilt „eingeschaltet“, und der
+nächste Takt gleicht die Datenbank an. Umschalten, Auffrischen und Lückenabgleich laufen nie gleichzeitig.
 
 **Im Verbund:** Ist im PDH ausdrücklich ausgeschaltet (Eintrag vorhanden und leer), der Agent dieses Servers aber an,
 schaltet `drWatch` ihn aus (Gegenstück zu `drHeal`).
@@ -76,8 +93,12 @@ nachgestellt; danach lief sie wieder an, Haupt- und Spiegeldatenbank hatten glei
 4. PDH: Karte, Meldungen, Ausschalten am zweiten Server, i18n, Handbuch, CHANGELOG, VERSION.
 5. Labor: PostgreSQL 18 in Docker auf kleinem ext4, voll laufen lassen, weiterlaufen, wiederherstellen.
 
+**Zurück auf eine ältere Version (von Hand):** Versionen vor 0.82.509 heben ein Anhalten nicht auf. Deshalb vorher aus- und danach wieder
+einschalten. Das automatische Zurücksetzen tauscht den Agenten erst im Abschluss und ist nicht betroffen.
+
 ## Fragen an den Anwender
 
 1. Schwellen so lassen oder auf der Karte einstellbar machen? (gebaut: fest)
 2. Bleibt das Laufwerk für immer weg, liegen die schon abgelegten Dateien weiter auf dem Server. Soll es einen Knopf
    „Zwischenspeicher leeren“ mit Bestätigung geben? (gebaut: nur Anzeige, nichts wird gelöscht)
+3. Soll das PDH kurz vor 0 Byte den Zwischenspeicher selbst opfern? (gebaut: nein)

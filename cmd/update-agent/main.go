@@ -35,6 +35,8 @@ type updateAgent struct {
 	drApply   func(context.Context, drConfig) (bool, error)                             // nil = drApplyPostgres
 	drSysID   func(context.Context) (string, error)                                     // nil = psql (dr_owner.go)
 	drTLI     func(context.Context) uint32                                              // nil = psql (dr_timeline.go)
+	drProbe   func(context.Context) (drPG, error)                                       // nil = psql (dr_guard.go)
+	drRefresh func(context.Context, drConfig) error                                     // nil = drRefreshScript
 	drPartner func(context.Context) bool                                                // nil = pdh-ha-Status (dr_timeline.go)
 	ha        haJob                                                                     // pdh-ha-Installation (ha.go)
 	haRun     func(context.Context, string, map[string]string, io.Writer) error         // nil = hostCommandEnv

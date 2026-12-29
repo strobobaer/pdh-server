@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -55,7 +54,12 @@ src=$1
 name=$2
 spool=` + drSpool + `
 halt="$spool/` + drHaltName + `"
-mkdir -p "$spool" || exit 1
+platz="$spool/luecke/platz"
+mkdir -p "$spool/luecke" || exit 1
+# Sperre bis zum Ende dieses Aufrufs: Der Agent hebt das Anhalten nur auf, wenn
+# kein Aufruf dazwischen steckt (gleiche Sperre in drClearHalt).
+exec 9<"$spool" || exit 1
+flock -w 60 9 || exit 1
 
 ablegen() {
   if [ -f "$spool/$name" ]; then
@@ -63,14 +67,21 @@ ablegen() {
     cmp -s "$src" "$spool/$name"
     return
   fi
-  cp "$src" "$spool/$name.part" && sync "$spool/$name.part" && mv "$spool/$name.part" "$spool/$name" && sync "$spool" && return 0
+  # Zeit der Quelle erhalten: letzter Schreibzugriff = Stand des Inhalts
+  cp --preserve=timestamps "$src" "$spool/$name.part" && sync "$spool/$name.part" && mv "$spool/$name.part" "$spool/$name" && sync "$spool" && return 0
   rm -f "$spool/$name.part"
   return 1
 }
 
-# History-Dateien sind winzig und werden für jede Wiederherstellung gebraucht
+# Verlauf der Zeitlinien: winzig, für jede Wiederherstellung nötig. Erledigt erst, wenn er
+# wirklich liegt; dafür ist ein kleines Stück Platz vorgehalten.
 case "$name" in
-  *.history) if ablegen || [ -f "$halt" ]; then exit 0; fi; exit 1 ;;
+  *.history)
+    ablegen && exit 0
+    rm -f "$platz"
+    ablegen && exit 0
+    echo "PDH: $name nicht abgelegt" >&2
+    exit 1 ;;
 esac
 [ -f "$halt" ] && exit 0
 
@@ -84,14 +95,16 @@ case "$total$frei$belegt" in
     [ "$reserve" -ge ` + kb(drReserveMin) + ` ] || reserve=` + kb(drReserveMin) + `
     [ "$reserve" -le ` + kb(drReserveMax) + ` ] || reserve=` + kb(drReserveMax) + `
     if [ "$frei" -lt ` + kb(drFloor) + ` ] || { [ "$belegt" -ge ` + kb(drSpoolMin) + ` ] && [ "$frei" -lt "$reserve" ]; }; then
+      # .backup und .partial braucht keine Wiederherstellung: weglassen, keine Lücke
+      case "$name" in *.*) exit 0 ;; esac
       # erst dauerhaft vermerken, dann verwerfen; ohne Vermerk nichts verwerfen
       neu="$spool/luecke/.neu"
-      mkdir -p "$spool/luecke" &&
-        printf 'wal=%s\nzeit=%s\nfrei_kb=%s\nspool_kb=%s\n' "$name" "$(date +%s)" "$frei" "$belegt" >"$neu" &&
+      printf 'wal=%s\nzeit=%s\nfrei_kb=%s\nspool_kb=%s\n' "$name" "$(date +%s)" "$frei" "$belegt" >"$neu" &&
         sync "$neu" && mv "$neu" "$halt" && sync "$spool/luecke" && sync "$spool" || { rm -f "$neu"; exit 1; }
       echo "PDH: Archivierung angehalten ab $name - Datentraeger fast voll ($frei KB frei)" >&2
       exit 0
-    fi ;;
+    fi
+    [ -f "$platz" ] || head -c 1048576 /dev/zero >"$platz" || rm -f "$platz" ;;
 esac
 ablegen
 `
@@ -110,7 +123,7 @@ type drHalt struct {
 // läuft als root: nur über os.Root, nur eine kleine normale Datei, streng geprüft.
 // ok=false ohne Fehler: es gibt sicher keinen Vermerk.
 func drReadHalt(spool string) (h drHalt, ok bool, err error) {
-	root, err := os.OpenRoot(spool)
+	root, err := drOpenSpool(spool)
 	if err != nil {
 		return h, false, err
 	}
@@ -159,36 +172,66 @@ func drReadHalt(spool string) (h drHalt, ok bool, err error) {
 	return h, true, nil
 }
 
-// drClearHalt entfernt den Vermerk – ab dann legt das Skript wieder ab.
+// drClearHalt entfernt den Vermerk – ab dann legt das Skript wieder ab. Unter
+// der Sperre des Skripts: Danach ist kein Aufruf mehr unterwegs, der noch verwirft.
 func drClearHalt(spool string) error {
-	root, err := os.OpenRoot(spool)
+	root, err := drOpenSpool(spool)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
+	unlock, err := drLockSpool(root)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	if err := root.Remove(drHaltName); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	return nil
 }
 
+// drOpenSpool öffnet den Zwischenspeicher. Sein Elternordner gehört postgres:
+// Der Ordner selbst darf keine Verknüpfung sein, und geöffnet ist genau der
+// geprüfte. Alles Weitere läuft über dieses eine Handle, nie über den Pfad.
+func drOpenSpool(spool string) (*os.Root, error) {
+	parent, err := os.OpenRoot(filepath.Dir(spool))
+	if err != nil {
+		return nil, err
+	}
+	defer parent.Close()
+	name := filepath.Base(spool)
+	fi, err := parent.Lstat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !fi.IsDir() {
+		return nil, fmt.Errorf("Zwischenspeicher %s ist kein Ordner", name)
+	}
+	root, err := parent.OpenRoot(name)
+	if err != nil {
+		return nil, err
+	}
+	if now, err := root.Stat("."); err != nil || !os.SameFile(fi, now) {
+		root.Close()
+		return nil, fmt.Errorf("Zwischenspeicher %s hat sich währenddessen geändert", name)
+	}
+	return root, nil
+}
+
 // drOpenPlain öffnet eine Datei aus dem Zwischenspeicher: keine Verknüpfung,
 // kein Gerät – sonst ließe sich eine fremde Datei aufs Laufwerk kopieren.
-func drOpenPlain(p string) (*os.File, error) {
-	root, err := os.OpenRoot(filepath.Dir(p))
+func drOpenPlain(root *os.Root, name string) (*os.File, os.FileInfo, error) {
+	f, err := root.OpenFile(name, os.O_RDONLY|sshNoFollow|sshNonBlock, 0)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	defer root.Close()
-	f, err := root.OpenFile(filepath.Base(p), os.O_RDONLY|sshNoFollow|sshNonBlock, 0)
-	if err != nil {
-		return nil, err
-	}
-	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() {
 		f.Close()
-		return nil, fmt.Errorf("%s ist keine normale Datei", filepath.Base(p))
+		return nil, nil, fmt.Errorf("%s ist keine normale Datei", name)
 	}
-	return f, nil
+	return f, fi, nil
 }
 
 // drPGHelpers: gemeinsamer Anfang der Postgres-Skripte. conf.d und
@@ -215,22 +258,24 @@ wait_cmd() { # bis die neue Einstellung nach dem Neuladen gilt
 }
 `
 
-// drRefreshScript: Bestehende Server bekommen das Skript nach dem Update ohne
-// Zutun – nur neu laden, nie neu starten, und nur wenn die Einstellung von uns ist.
+// drRefreshScript bringt Skript und Einstellung auf den Stand des Agenten, wenn
+// die Sicherung eingeschaltet ist: nach dem Update, nach einem Abbruch beim
+// Umschalten oder wenn die Einstellung fehlt. Nur neu laden, nie neu starten.
 const drRefreshScript = `set -Eeuo pipefail
 ` + drPGHelpers + `
 conf_file=$(psqlq 'SHOW config_file') || { echo "Postgres nicht erreichbar"; exit 1; }
 f="$(dirname "$conf_file")/conf.d/pdh-ausfallschutz.conf"
-if [ ! -f "$f" ] || [ "$(psqlq 'SHOW archive_mode')" = off ] || [[ "$(psqlq 'SHOW archive_command')" != *pdh-wal-spool* ]]; then
-  echo REFRESH=none; exit 0
+if [ "$(psqlq 'SHOW archive_mode')" = off ]; then
+  echo "archive_mode ist aus – Ausfallschutz aus- und wieder einschalten (startet die Datenbank einmal neu)"; exit 1
 fi
 install_guard
-if [ "$(get_conf)" = "$(printf '%s' "$PDH_DR_CONF"; echo x)" ]; then echo REFRESH=ok; exit 0; fi
-old=$(get_conf); old=${old%x}
-put_conf "$PDH_DR_CONF"
+old=""
+if [ -f "$f" ]; then old=$(get_conf); old=${old%x}; fi
+if [ "$old" != "$PDH_DR_CONF" ]; then put_conf "$PDH_DR_CONF"; fi
 psqlq 'SELECT pg_reload_conf()' >/dev/null
 if ! wait_cmd '` + drGuardPath + `'; then
-  put_conf "$old"; psqlq 'SELECT pg_reload_conf()' >/dev/null || true
+  if [ -n "$old" ]; then put_conf "$old"; else runuser -u postgres -- rm -f "$f"; fi
+  psqlq 'SELECT pg_reload_conf()' >/dev/null || true
   echo "archive_command ist anderswo gesetzt (ALTER SYSTEM bzw. postgresql.auto.conf) – dort entfernen"; exit 1
 fi
 echo REFRESH=ok
@@ -239,24 +284,72 @@ echo REFRESH=ok
 // drRefreshEvery: so oft prüft der Agent, ob Skript und Einstellung noch stimmen.
 const drRefreshEvery = time.Hour
 
+// drRefreshGuard (Aufrufer hält a.dr.switchMu). Nach einem Fehler im nächsten
+// Takt erneut; gemeldet wird erst der zweite – beim Start ist Postgres oft noch nicht da.
 func (a *updateAgent) drRefreshGuard(ctx context.Context, c drConfig, now time.Time) {
-	a.dr.mu.Lock()
-	due := c.Enabled && a.dr.Archiving && !a.dr.switching && (a.dr.guardAt.IsZero() || now.Sub(a.dr.guardAt) >= drRefreshEvery)
-	if due {
-		a.dr.guardAt = now
-	}
-	a.dr.mu.Unlock()
-	if !due || !a.drSupported() {
+	if !c.Enabled || (!a.dr.guardAt.IsZero() && now.Sub(a.dr.guardAt) < drRefreshEvery) {
 		return
+	}
+	if err := a.drRunRefresh(ctx, c); err != nil {
+		if a.dr.guardFails++; a.dr.guardFails > 1 {
+			a.drFail("guard", fmt.Errorf("Schutz vor vollem Datenträger nicht eingerichtet: %w", err))
+		}
+		return
+	}
+	a.dr.guardAt, a.dr.guardFails = now, 0
+	a.drOK("guard")
+}
+
+func (a *updateAgent) drRunRefresh(ctx context.Context, c drConfig) error {
+	if a.drRefresh != nil {
+		return a.drRefresh(ctx, c)
+	}
+	if !a.drSupported() {
+		return errors.New(drUnsupportedMsg)
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	out, err := a.hostCommandEnv(ctx, false, drRefreshScript, drScriptEnv(c)).CombinedOutput()
-	if err != nil {
-		a.drFail("guard", errors.New("Schutz vor vollem Datenträger nicht eingerichtet: "+drLastLine(string(out), err)))
-		return
+	if text := strings.TrimSpace(string(out)); err != nil || !strings.HasSuffix(text, "REFRESH=ok") {
+		return errors.New(drLastLine(text, err))
 	}
-	a.drOK("guard")
+	return nil
+}
+
+// drPG: was in Postgres gerade wirklich gilt.
+type drPG struct {
+	Mode, Command string
+	WAL           string // Datei der Schreibposition; leer am Standby
+}
+
+func (p drPG) ours() bool { return p.Mode == "on" && strings.Contains(p.Command, drGuardPath) }
+
+// drProbeScript: +1, weil pg_walfile_name genau auf der Grenze noch die Datei
+// davor nennt – die kann schon verworfen sein.
+const drProbeScript = `runuser -u postgres -- psql -XAtF' ' -c "SELECT current_setting('archive_mode'), CASE WHEN pg_is_in_recovery() THEN '-' ELSE pg_walfile_name(pg_current_wal_lsn() + 1) END, current_setting('archive_command')"`
+
+func (a *updateAgent) drProbePG(ctx context.Context) (drPG, error) {
+	if a.drProbe != nil {
+		return a.drProbe(ctx)
+	}
+	if !a.drSupported() {
+		return drPG{}, errors.New(drUnsupportedMsg)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	out, err := a.hostCommandEnv(ctx, false, drProbeScript, nil).Output()
+	if err != nil {
+		return drPG{}, err
+	}
+	f := strings.SplitN(strings.TrimSpace(string(out)), " ", 3)
+	if len(f) < 2 {
+		return drPG{}, errors.New("Antwort der Datenbank unverständlich")
+	}
+	p := drPG{Mode: f[0], WAL: strings.Trim(f[1], "-")}
+	if len(f) == 3 {
+		p.Command = f[2]
+	}
+	return p, nil
 }
 
 func drScriptEnv(c drConfig) map[string]string {
@@ -269,17 +362,4 @@ func drLastLine(out string, err error) string {
 		return msg
 	}
 	return err.Error()
-}
-
-// drSpoolOwn: Der Zwischenspeicher selbst darf keine Verknüpfung sein – sonst
-// verschöbe root Dateien aus einem fremden Ordner.
-func drSpoolOwn(spool string) error {
-	fi, err := os.Lstat(spool)
-	if err != nil {
-		return err
-	}
-	if !fi.IsDir() {
-		return fmt.Errorf("Zwischenspeicher %s ist kein Ordner", path.Base(filepath.ToSlash(spool)))
-	}
-	return nil
 }

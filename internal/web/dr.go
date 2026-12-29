@@ -58,14 +58,21 @@ func (b drBase) Size() string { return humanBytes(b.Bytes) }
 // drGap: Zeitraum ohne Aufzeichnung der Datenbank-Änderungen (cmd/update-agent/dr_gap.go).
 type drGap struct {
 	FirstWAL   string    `json:"first_wal"`
-	Reason     string    `json:"reason"` // "voll" oder "aus"
+	Reason     string    `json:"reason"` // "voll", "aus" oder "loch"
 	SavedUntil time.Time `json:"saved_until"`
 	HaltedAt   time.Time `json:"halted_at"`
 	ResumedAt  time.Time `json:"resumed_at"`
 	ClosedAt   time.Time `json:"closed_at"`
 }
 
-func (g drGap) From() string { return g.SavedUntil.Local().Format("02.01.2006 15:04") }
+// From: letzter gesicherter Stand davor; ist er unbekannt, seit wann die Lücke bekannt ist.
+func (g drGap) From() string {
+	at := g.SavedUntil
+	if at.IsZero() {
+		at = g.HaltedAt
+	}
+	return at.Local().Format("02.01.2006 15:04")
+}
 
 // To: Ende der Lücke, "" = noch offen.
 func (g drGap) To() string {
@@ -130,7 +137,7 @@ func (drView) Ago(t time.Time) string {
 	return timeAgo(t) + " (" + t.Local().Format("02.01.2006 15:04") + ")"
 }
 
-func (v drView) SpoolSize() string   { return humanBytes(v.Status.SpoolBytes) }
+func (v drView) SpoolSize() string   { return humanSize(v.Status.SpoolBytes) }
 func (v drView) FreeSize() string    { return humanSize(v.Status.FreeBytes) }
 func (v drView) ReserveSize() string { return humanSize(v.Status.ReserveBytes) }
 

@@ -664,10 +664,13 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 
 33. **Schutz vor vollem Datenträger ohne Netzlaufwerk** (Entwurf `2026-12-29-wal-schutz-design.md`): mit 0.82.509 gebaut, keine Migration
     (`dr_guard.go`, `dr_gap.go`); Labor mit PostgreSQL 18 bestanden, offen Browserprüfung und Probe am Testverbund. Dauerregeln: Anhalten
-    entscheidet nur das Skript hinter `archive_command` und erst nach dem Vermerk `luecke/angehalten`; nur `drRelease` hebt es auf. Wer die
-    Archivierung unterbricht, führt eine Lücke (`Gaps`, `luecken.json`), nur eine danach begonnene Grundsicherung schließt sie. Ausschalten
-    ändert `archive_command` und startet nie neu; in Ordnern von `postgres` schreibt root nie selbst. Vor einer Datei, die ein anderes Programm
-    auf 0 Byte füllt, schützt das nicht. Offen beim Anwender: Schwellen einstellbar? Knopf „Zwischenspeicher leeren“, wenn das Laufwerk für immer weg ist?
+    entscheidet nur das Skript hinter `archive_command` und erst nach dem Vermerk `luecke/angehalten`; nur `drRelease` hebt es auf, unter der Sperre
+    des Skripts und erst, wenn die Lücke auf dem Laufwerk steht. Wer die Archivierung unterbricht, führt eine Lücke; im Zweifel gilt sie als offen.
+    Geschlossen wird sie nur über WAL-Positionen (`ResumedWAL` ≤ Beginn der Grundsicherung, gleiche Zeitlinie), nie über Uhrzeiten. Jeder Server
+    schreibt nur `luecken-<Server>.json`; von der neuesten Grundsicherung an muss jede WAL-Datei da sein (`drCheckChain`). Umschalten, Auffrischen und
+    Lücken nur unter `switchMu`. Im Zwischenspeicher arbeitet root nur über `drOpenSpool`. Von Hand auf eine Version vor 0.82.509 zurück: Ausfallschutz
+    vorher aus-, danach wieder einschalten. Vor einer Datei, die ein anderes Programm auf 0 Byte füllt, schützt das nicht.
+    Offen beim Anwender: Schwellen einstellbar? Knopf „Zwischenspeicher leeren“, wenn das Laufwerk für immer weg ist? Kurz vor 0 Byte den Zwischenspeicher opfern?
 
 34. **SNMP v1, v2c und v3 mit und ohne Anmeldung** (Anwender 29.12.2026): mit 0.82.504 gebaut (Migration 590, `internal/integrations/snmp`,
     `snmp_store.go`, `pdh-snmp.js`; Nachtrag im Entwurf `2026-11-17-it-snmp-design.md`); offen Browserprüfung am Testverbund und Probe an echten

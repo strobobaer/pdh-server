@@ -9707,6 +9707,7 @@
  "In diesen Zeiten wurden Änderungen der Datenbank nicht gesichert. Ein Zeitpunkt darin lässt sich nicht wiederherstellen.": "Во овие периоди промените на базата не беа зачувани. Момент во нив не може да се врати.",
  "offen bis zur nächsten Grundsicherung": "отворено до следната основна резервна копија",
  "Sicherung war ausgeschaltet": "Резервното копирање беше исклучено",
+ "Dateien fehlen im Archiv": "Недостасуваат датотеки во архивата",
  "Speicherplatz auf dem Server fast voll": "Просторот на серверот е речиси полн",
  "Ausschalten geht ohne Neustart. Danach fehlen Änderungen in der Sicherung, bis nach dem Einschalten eine neue Grundsicherung fertig ist.": "Исклучувањето работи без рестарт. Потоа промените недостасуваат во резервната копија додека по вклучувањето не заврши нова основна копија."
 }
