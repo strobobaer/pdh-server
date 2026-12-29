@@ -1,4 +1,4 @@
-# Bauplan Druckvorschau (0.82.501, keine Migration)
+# Bauplan Druckvorschau (vorläufig 0.82.503, Migration 580)
 
 Entwurf mit der Tabelle „Weg → bisher → künftig“: `specs/2026-12-29-druckvorschau-design.md`.
 

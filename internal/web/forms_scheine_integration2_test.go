@@ -67,7 +67,8 @@ func TestFormWorkOrderAndInspectionRights(t *testing.T) {
 	if c := work(ok); c != http.StatusOK {
 		t.Errorf("Arbeitsschein mit Rechten: HTTP %d", c)
 	}
-	// Vorlagenwahl der Druckvorschau: nur, was für die Person gelten darf
+	// Vorlagenwahl der Druckvorschau: nur, was für die Person gelten darf (wählbar erst mit Firmendokument, das der Server beim Start anlegt)
+	e.h.StartDocuments(e.ctx)
 	if w := e.serve("/forms/arbeitsschein/{kind}/{id}", e.h.FormWorkOrderWeb, e.req("GET", "/forms/arbeitsschein/ticket/"+tk+"?vorlage="+tk, ok, nil)); w.Code != http.StatusBadRequest {
 		t.Errorf("unbekannte Vorlage: HTTP %d", w.Code)
 	}

@@ -44,7 +44,7 @@
     {{if .Retry}}<a class="pp-btn pp-main" href="{{.Action}}">{{t "Neu versuchen"}}</a>
     {{else}}{{if .Raw}}<a class="pp-btn pp-main" href="{{.Raw}}" target="_blank" rel="noopener">{{t "PDF öffnen"}}</a>{{end}}
     {{if .Action}}<a class="pp-btn" href="{{.Action}}">{{t "Als PDF speichern"}}</a>{{end}}{{end}}
-    <a class="pp-btn" href="{{.Back}}">{{t "Zurück"}}</a></div>
+    <a class="pp-btn" href="{{.Back}}" target="_top">{{t "Zurück"}}</a></div>
   <p class="pp-msg" data-state="err" role="alert">{{.Note}}</p>
 </header>
 </body>

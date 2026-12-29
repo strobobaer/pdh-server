@@ -30,7 +30,8 @@ Ein Baustein, drei Formen – gleiche Leiste, gleiche Tasten (Esc = Abbrechen), 
   zeigt das Fenster den neuen Stand. DYMO Connect wird vor der Zusage gesucht, ihr Alter (30 s) direkt vor dem Druck geprüft.
 - **Nicht angekommen:** Die Vorschau nennt Drucker und Anzahl; „Verwerfen“ meldet die Kennung als verbraucht an, ein verspäteter Auftrag druckt nicht.
 - **Plätze:** vier zum Erzeugen, vor dem Senden wieder frei; gesendet wird je Drucker nur ein Auftrag gleichzeitig (`printerSlot`, danach „beschäftigt“).
-  Eine einzelne Unterlage über 32 MB lässt sich ohne Vorschau öffnen (`?roh=1`) und speichern (`?ganz=1`, mit Vermerk).
+  Eine einzelne Unterlage über 32 MB lässt sich ohne Vorschau öffnen (`?roh=1`) und speichern (`?ganz=1`, mit Vermerk; nicht am Spiegel und nicht
+  ohne Druckrecht). Höchstens drei so große Dateien werden gleichzeitig übertragen (`printBigSlots`), die Vorschau wartet darauf nie.
 - **Gezeigte Datei:** liegt nur im Speicher des Servers, der sie erzeugt hat (30 min, 32 MB je Datei, 96 MB gesamt). Fehlt sie, auch nach einem
   Rollentausch, kommt „Vorschau neu laden“; größere Dateien lehnt die Vorschau ab. Vor jeder Ausgabe prüft der Handler die Rechte neu.
 - **Gezeigt = gedruckt.** Der Server hebt die gezeigte PDF 30 Minuten auf und gibt genau sie aus; danach verlangt er eine neue Vorschau.

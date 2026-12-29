@@ -132,6 +132,38 @@ func printSlot(ctx context.Context) (free func()) {
 	}
 }
 
+// printBigSlots: So viele Unterlagen über printSeenFile werden gleichzeitig übertragen; jede steht bis zum Ende im Speicher.
+var (
+	printBigSlots = make(chan struct{}, 3)
+	printBigWait  = 5 * time.Second
+)
+
+const msgPrintBigBusy = "Gerade werden mehrere große Unterlagen übertragen. Bitte gleich noch einmal versuchen."
+
+func printBigFree() { <-printBigSlots }
+
+// printBigTry nimmt einen Platz, wenn gerade einer frei ist; sonst nil.
+func printBigTry() (free func()) {
+	select {
+	case printBigSlots <- struct{}{}:
+		return printBigFree
+	default:
+		return nil
+	}
+}
+
+// printBigSlot wartet kurz auf einen Platz; nil = keiner frei geworden.
+func printBigSlot(ctx context.Context) (free func()) {
+	wait, cancel := context.WithTimeout(ctx, printBigWait)
+	defer cancel()
+	select {
+	case printBigSlots <- struct{}{}:
+		return printBigFree
+	case <-wait.Done():
+		return nil
+	}
+}
+
 // printerPlaces: je Drucker läuft höchstens eine Sendung. Einer, der nicht antwortet, hält so nur sich selbst auf.
 var (
 	printerPlaces sync.Map // Kennung des Druckers → chan struct{} mit einem Platz

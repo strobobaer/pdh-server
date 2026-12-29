@@ -9614,5 +9614,6 @@
  "Dieser Auftrag wurde verworfen. Es wurde nichts gedruckt.": "Această comandă a fost anulată. Nu s-a tipărit nimic.",
  "Diese Unterlage ist zu groß für die Druckvorschau (höchstens %d MB). Du kannst sie trotzdem öffnen oder speichern und aus der geöffneten Datei drucken.": "Acest document este prea mare pentru previzualizarea tipăririi (cel mult %d MB). Îl poți totuși deschide sau salva și tipări din fișierul deschis.",
  "Der Drucker „%s“ ist gerade beschäftigt oder antwortet nicht. Es wurde nichts gesendet. Bitte gleich noch einmal versuchen.": "Imprimanta „%s” este ocupată sau nu răspunde. Nu s-a trimis nimic. Încearcă din nou în scurt timp.",
- "Neu versuchen": "Încearcă din nou"
+ "Neu versuchen": "Încearcă din nou",
+ "Gerade werden mehrere große Unterlagen übertragen. Bitte gleich noch einmal versuchen.": "Se transferă chiar acum mai multe documente mari. Încearcă din nou în câteva momente."
 }

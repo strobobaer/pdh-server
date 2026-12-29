@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -422,7 +423,20 @@ func TestPrintPreviewShownIsPrinted(t *testing.T) {
 	if w := printGet(r, path, admin, "admin", true); !strings.Contains(w.Body.String(), "roh=1") || strings.Contains(w.Body.String(), "ganz=1") {
 		t.Errorf("zu große Datei nur ansehen: %.300s", w.Body)
 	}
+	// der direkte Aufruf ist am Server gesperrt, nicht nur ausgeblendet
+	saved = 0
+	noSave := func(what string) {
+		t.Helper()
+		w := printGet(r, path+"?ganz=1", admin, "admin", true)
+		if w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), "%PDF") || w.Header().Get("Content-Disposition") != "" || saved != 0 || strings.Contains(w.Body.String(), "ganz=1") {
+			t.Errorf("?ganz=1 %s: %d %v, %d Vermerke, %.200s", what, w.Code, w.Header(), saved, w.Body)
+		}
+	}
+	noSave("nur ansehen")
 	viewOnly = false
+	h.SetMirror(MirrorInfo{On: true})
+	noSave("am Spiegel")
+	h.SetMirror(MirrorInfo{})
 	if w := printGet(r, "/viele.pdf", admin, "admin", true); w.Code != http.StatusRequestEntityTooLarge || !strings.Contains(w.Body.String(), "zu groß") || !strings.Contains(w.Body.String(), `href="/viele.zip"`) {
 		t.Errorf("zu große Sammelauswahl ohne ZIP-Weg: %d %.300s", w.Code, w.Body)
 	}
@@ -474,6 +488,101 @@ func TestPrintPreviewShownIsPrinted(t *testing.T) {
 	e.exec(`UPDATE printers SET is_default = true WHERE id = $1::uuid`, printer)
 	if html, _ := show(""); picked(html) != printer {
 		t.Errorf("vorgewählt ist %q statt des Standarddruckers", picked(html))
+	}
+}
+
+// stuckWriter: ein Empfänger, der die Datei erst abnimmt, wenn open geschlossen ist.
+type stuckWriter struct {
+	*httptest.ResponseRecorder
+	at   chan struct{}
+	open chan struct{}
+}
+
+func (w *stuckWriter) Write(p []byte) (int, error) {
+	w.at <- struct{}{}
+	<-w.open
+	return w.ResponseRecorder.Write(p)
+}
+
+// Langsame Empfänger großer Unterlagen: Es sind nie mehr als vorgesehen im Speicher; Vorschau und kleine Dateien gehen sofort.
+func TestPrintPreviewBigTransfers(t *testing.T) {
+	limit, wait := printSeenFile, printBigWait
+	printSeenFile, printBigWait = 20, 300*time.Millisecond
+	defer func() { printSeenFile, printBigWait = limit, wait }()
+	h := &Handler{tmpl: loadTestTemplates(t)}
+	r := chi.NewRouter()
+	var runs, saved atomic.Int32
+	h.printRoute(r, "/test/{id}/blatt", func(w http.ResponseWriter, r *http.Request) {
+		runs.Add(1)
+		printDone(r, func() { saved.Add(1) })
+		w.Header().Set("Content-Type", "application/pdf")
+		body := "%PDF-1.4"
+		if chi.URLParam(r, "id") == "gross" {
+			body += strings.Repeat("x", 40)
+		}
+		_, _ = w.Write([]byte(body))
+	})
+	const path = "/test/gross/blatt"
+	at, release := make(chan struct{}, 8), make(chan struct{})
+	var wg sync.WaitGroup
+	slow := func(query string) *stuckWriter {
+		w := &stuckWriter{httptest.NewRecorder(), at, release}
+		req := withUser(httptest.NewRequest("GET", path+query, nil), &users.User{ID: "a", Role: "admin"})
+		wg.Add(1)
+		go func() { defer wg.Done(); r.ServeHTTP(w, req) }()
+		return w
+	}
+	var open []*stuckWriter
+	for i := range cap(printBigSlots) {
+		open = append(open, slow([]string{"?ganz=1", "?roh=1", ""}[i%3]))
+		select {
+		case <-at:
+		case <-time.After(10 * time.Second):
+			t.Fatal("große Übertragung beginnt nicht")
+		}
+	}
+	// keiner mehr frei: Meldung als Seite, „Neu versuchen“ wiederholt genau diesen Aufruf
+	for _, mode := range []string{"ganz=1", "roh=1"} {
+		w := printGet(r, path+"?format=a4&"+mode, "a", "admin", true)
+		m := regexp.MustCompile(`href="([^"]+)">Neu versuchen<`).FindStringSubmatch(w.Body.String())
+		if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "große Unterlagen") || m == nil || !strings.Contains(m[1], mode) || !strings.Contains(m[1], "format=a4") {
+			t.Errorf("%s ohne freien Platz: %d %v %.300s", mode, w.Code, m, w.Body)
+		}
+	}
+	if w := printGet(r, path+"?roh=1", "a", "admin", false); w.Code != http.StatusServiceUnavailable || strings.Contains(w.Body.String(), "<html") {
+		t.Errorf("Skript ohne freien Platz: %d %.200s", w.Code, w.Body)
+	}
+	// Wartende belegen keinen Platz zum Erzeugen; Vorschau und kleine Dateien merken nichts
+	printBigWait = 5 * time.Second
+	n := runs.Load()
+	late := slow("?roh=1")
+	for i := 0; runs.Load() == n && i < 500; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	start := time.Now()
+	for _, q := range []string{"", "?roh=1"} {
+		if w := printGet(r, "/test/klein/blatt"+q, "a", "admin", q == ""); w.Code != http.StatusOK {
+			t.Errorf("kleine Unterlage %q: %d", q, w.Code)
+		}
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("große Übertragungen halten die Vorschau auf: %v", d)
+	}
+	if w := printGet(r, path, "a", "admin", true); w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("Hinweis auf die Größe: %d", w.Code)
+	}
+	if len(printRenderSlots) != 0 {
+		t.Errorf("%d Plätze zum Erzeugen belegt", len(printRenderSlots))
+	}
+	close(release)
+	wg.Wait()
+	for i, w := range append(open, late) {
+		if w.Code != http.StatusOK || w.Body.Len() != 48 {
+			t.Errorf("Übertragung %d: %d, %d Zeichen", i, w.Code, w.Body.Len())
+		}
+	}
+	if len(printBigSlots) != 0 || saved.Load() != 1 {
+		t.Errorf("%d Plätze belegt, %d Vermerke", len(printBigSlots), saved.Load())
 	}
 }
 

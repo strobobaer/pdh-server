@@ -47,8 +47,10 @@ func isPrintConfirm(method, path string) bool {
 }
 
 // printShell: Der Browser öffnet eine Seite – nicht das Skript der Vorschau, kein eingebettetes Fenster, kein Programm.
-func printShell(r *http.Request) bool {
-	if r.URL.Query().Get(printRawParam) == "1" || !strings.Contains(r.Header.Get("Accept"), "text/html") {
+func printShell(r *http.Request) bool { return printPageWanted(r, r.URL.Query()) }
+
+func printPageWanted(r *http.Request, q url.Values) bool {
+	if q.Get(printRawParam) == "1" || !strings.Contains(r.Header.Get("Accept"), "text/html") {
 		return false
 	}
 	d := r.Header.Get("Sec-Fetch-Dest")
@@ -66,8 +68,10 @@ type printBuffer struct {
 	hd     http.Header
 	status int
 	body   bytes.Buffer
-	max    int  // Grenze für PDF, 0 = keine (nur ansehen oder speichern, nichts wird aufgehoben)
-	big    bool // PDF über der Grenze: schon beim Schreiben abgebrochen
+	max    int         // Grenze für PDF, 0 = keine (nur ansehen oder speichern, nichts wird aufgehoben)
+	big    bool        // PDF über der Grenze: schon beim Schreiben abgebrochen
+	claim  func() bool // Platz für eine große Übertragung (printBigSlots); nil = nicht nötig oder schon da
+	full   bool        // kein solcher Platz frei: abgebrochen, der Speicher ist wieder frei
 	send   func(b *printBuffer) error
 	sent   bool
 	err    error
@@ -85,9 +89,14 @@ func (b *printBuffer) WriteHeader(code int) {
 }
 func (b *printBuffer) Write(p []byte) (int, error) {
 	b.WriteHeader(http.StatusOK)
-	if b.big || b.max > 0 && b.body.Len()+len(p) > b.max && isPDFAnswer(b.hd) {
+	size := b.body.Len() + len(p)
+	if b.big || b.max > 0 && size > b.max && isPDFAnswer(b.hd) {
 		b.big, b.body = true, bytes.Buffer{}
 		return 0, errors.New("unterlage zu groß für die druckvorschau")
+	}
+	if b.full || b.claim != nil && size > printSeenFile && !b.claim() {
+		b.full, b.body = true, bytes.Buffer{}
+		return 0, errors.New("kein platz für eine große unterlage")
 	}
 	return b.body.Write(p)
 }
@@ -239,20 +248,52 @@ func (h *Handler) printPreview(inner http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		q, uid, key := r.URL.Query(), getUser(r).ID, printQuery(r, r.URL.Path)
 		whole := q.Get(printWholeParam) == "1" // gilt wie Word und Excel: gespeichert, sobald die Datei geliefert ist
-		run := &printRun{office: whole || q.Get(officeParam) != ""}
-		req, shell := withPrintRun(r, run), printShell(r) && !whole
-		free := printSlot(r.Context())
-		if free == nil {
-			h.printRefuse(w, r, http.StatusServiceUnavailable, printPageData{Note: tr(h.requestLang(r), msgPrintBusy), Retry: true})
-			return
+		shell := printShell(r) && !whole
+		busy := func(note string) {
+			h.printRefuse(w, r, http.StatusServiceUnavailable, printPageData{Note: tr(h.requestLang(r), note), Retry: true})
 		}
-		defer free()
-		b := newPrintBuffer(nil)
-		if !shell && q.Get(printStandParam) == "" {
-			b.max = 0
+		var run *printRun
+		var b *printBuffer
+		var big func() // Platz für eine große Übertragung, bis sie zu Ende ist
+		defer func() {
+			if big != nil {
+				big()
+			}
+		}()
+		// Gewartet wird auf einen solchen Platz immer ohne Datei im Speicher und ohne Platz zum Erzeugen. Zeigt sich die Größe
+		// erst beim Erzeugen und ist keiner frei, entsteht die Datei danach ein zweites Mal.
+		for wait := whole; ; wait = true {
+			if wait {
+				if big = printBigSlot(r.Context()); big == nil {
+					busy(msgPrintBigBusy)
+					return
+				}
+			}
+			free := printSlot(r.Context())
+			if free == nil {
+				busy(msgPrintBusy)
+				return
+			}
+			defer free()
+			run = &printRun{office: whole || q.Get(officeParam) != ""}
+			b = newPrintBuffer(nil)
+			if !shell && q.Get(printStandParam) == "" {
+				b.max = 0
+			}
+			if big == nil {
+				b.claim = func() bool {
+					if big == nil {
+						big = printBigTry()
+					}
+					return big != nil
+				}
+			}
+			inner(b, withPrintRun(r, run))
+			free() // das Senden darf dauern
+			if !b.full {
+				break
+			}
 		}
-		inner(b, req)
-		free() // das Senden darf dauern
 		if b.big {
 			h.printTooBig(w, r, run)
 			return
@@ -267,6 +308,10 @@ func (h *Handler) printPreview(inner http.HandlerFunc) http.HandlerFunc {
 		if whole {
 			if b.body.Len() <= printSeenFile { // passt in die Vorschau: dort speichern
 				http.Redirect(w, r, printQuery(r, r.URL.Path), http.StatusSeeOther)
+				return
+			}
+			if run.viewOnly || h.Mirror().On { // die Seite zeigt den Weg dann nicht; hier gilt es auch für den direkten Aufruf
+				h.printNoSave(w, r, run)
 				return
 			}
 			b.hd.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": printFileName(b.hd)}))
@@ -329,15 +374,31 @@ func (h *Handler) printTooBig(w http.ResponseWriter, r *http.Request, run *print
 	h.printRefuse(w, r, http.StatusRequestEntityTooLarge, d)
 }
 
+// printNoSave: Diese Person darf die große Unterlage nur ansehen, oder der Server ist der Spiegel (kein Vermerk möglich).
+func (h *Handler) printNoSave(w http.ResponseWriter, r *http.Request, run *printRun) {
+	lang := h.requestLang(r)
+	note := tr(lang, "Dieser Server ist der Spiegel und nimmt keine Änderungen an – bitte die gemeinsame Adresse des PDH nutzen.")
+	if run.viewOnly {
+		note = tr(lang, run.note)
+	}
+	h.printRefuse(w, r, http.StatusForbidden, printPageData{Note: note, Raw: printQuery(r, r.URL.Path, printRawParam, "1")})
+}
+
 // printRefuse: Meldung statt der Vorschau – als Seite mit „Zurück“, für Skripte und eingebettete Ansichten als Text.
 func (h *Handler) printRefuse(w http.ResponseWriter, r *http.Request, status int, d printPageData) {
-	if !printShell(r) {
+	q := r.URL.Query()
+	if d.Retry && q.Get(printStandParam) == "" {
+		q.Del(printRawParam) // „PDF öffnen“ im eigenen Fenster: auch dort eine Seite mit neuem Versuch
+	}
+	if !printPageWanted(r, q) {
 		http.Error(w, d.Note, status)
 		return
 	}
 	d.printView = h.printViewFor(r)
 	if d.Retry {
-		d.Action = printQuery(r, r.URL.Path, printBackParam, d.Back)
+		again := r.URL.Query() // derselbe Aufruf, auch „Als PDF speichern“ und „PDF öffnen“
+		again.Set(printBackParam, d.Back)
+		d.Action = r.URL.Path + "?" + again.Encode()
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
