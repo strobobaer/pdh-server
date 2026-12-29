@@ -174,7 +174,7 @@ cd /var/www/nextcloud || exit 1
 [[ -e aus ]] && exit 1
 case $* in
   *certificates:import*) cp "${!#}" certs/ ;;
-  *certificates:remove*) mv "certs/${!#}" /tmp/ ;;
+  *certificates:remove*) mv "certs/${!#}" "$(mktemp -d)/" ;;
   *) ls certs ;;
 esac
 PHP
@@ -201,8 +201,10 @@ add "$Z" >/dev/null; until_phase wait >/dev/null; confirm; ready
 Y=$(mk "Dritte CA" -days 20)
 x 'mv /usr/sbin/update-ca-certificates /usr/sbin/uca'; add "$Y" >/dev/null; x 'mv /usr/sbin/uca /usr/sbin/update-ca-certificates'
 is "Meldung" "$(hint)" "fehlt das Paket"; is "Phase" "$(phase)" confirmed; is "Seite nennt es" "$(api status)" '"note":"Auf dem Server fehlt'
+sleep 10 # der Agent gibt seine Sperre erst frei, wenn er das Ende des abgelehnten Auftrags gesehen hat
 x 'flock /run/pdh-internet.lock sleep 70' & sleep 1; x 'mv /var/lib/pdh-internet/hinweis /tmp/'
-api apply "{\"action\":\"add\",\"pem\":$(j <<<"$Y"),\"fingerprints\":[\"$(fp <<<"$Y")\"]}" >/dev/null; wait; sleep 3
+api apply "{\"action\":\"add\",\"pem\":$(j <<<"$Y"),\"fingerprints\":[\"$(fp <<<"$Y")\"]}" >"$KEY.antwort"; wait; sleep 3
+is "angenommen" "$(cat "$KEY.antwort")" '"ok":true'
 is "Sperre belegt" "$(hint)" "läuft schon eine Änderung"
 is "zurueck geht noch" "$(x 'pdh-internet zurueck')" "vorige Stand gilt wieder"; is "Phase" "$(phase)" restored; ready
 
