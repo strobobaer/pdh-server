@@ -8473,7 +8473,7 @@
   "Die Einsatzstellen konnten gerade nicht geladen werden.": "Takım yerleri şu anda yüklenemedi.",
   "Die Einstellungen konnten gerade nicht geladen werden.": "Ayarlar şu anda yüklenemedi.",
   "Die Einsätze konnten gerade nicht geladen werden.": "Kullanımlar şu anda yüklenemedi.",
-  "Die Laufleistung dieses Einsatzes wurde nach dem Ausbau geändert. Bitte dort zuerst wieder die Angabe vom Ausbau eintragen (ohne Angabe: Feld leeren).": "Bu kullanımın çalışma miktarı sökümden sonra değiştirildi. Lütfen önce orada sökümdeki değeri yeniden girin (değer yoksa alanı boşaltın).",
+  "Die Laufleistung dieses Einsatzes wurde nach dem Ausbau geändert. Bitte dort zuerst wieder die Angabe vom Ausbau eintragen (ohne Angabe oder nur mit Zwischenstand: Feld leeren).": "Bu kullanımın çalışma miktarı sökümden sonra değiştirildi. Lütfen önce orada sökümdeki değeri yeniden girin (değer yoksa veya yalnızca ara değer varsa alanı boşaltın).",
   "Der letzte Zwischenstand wurde erst nach diesem Ausbau eingetragen. Bitte die Laufleistung bis zum Ausbau angeben.": "Son ara değer bu sökümden sonra girildi. Lütfen söküme kadar olan çalışma miktarını girin.",
   "Es gibt mehr als %d Werkzeuge. Hier und im Baum stehen nur die ersten – bitte suchen oder filtern. Die CSV-Datei enthält alle.": "%d adetten fazla takım var. Burada ve ağaçta yalnızca ilkleri gösterilir – lütfen arayın veya filtreleyin. CSV dosyası hepsini içerir.",
   "Die Laufleistung konnte gerade nicht geladen werden.": "Çalışma miktarı şu anda yüklenemedi.",

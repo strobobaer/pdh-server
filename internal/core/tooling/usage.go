@@ -286,9 +286,30 @@ func useValues(ctx context.Context, tx pgx.Tx, use string) ([]savedValue, error)
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[savedValue])
 }
 
-// sameValues: Sind es dieselben Einheiten mit denselben Werten? Beide sind nach Einheit sortiert.
-func sameValues(a, b []savedValue) bool {
-	return slices.EqualFunc(a, b, func(x, y savedValue) bool { return x.Unit == y.Unit && sameValue(&x.Value, &y.Value) })
+// untouched: Steht am Einsatz noch, was der Ausbau hinterlassen hat (ended = Zeitpunkt des Ausbaus)? Derselbe Wert als Endstand
+// nachgetragen ist eine neue Angabe, auch wenn vorher derselbe Zwischenstand dastand. Ein geleertes Feld zählt nur dann als
+// unverändert, wenn dort bloß ein Zwischenstand war; der steht im gemerkten Stand und kommt zurück.
+func untouched(now, left []savedValue, ended time.Time) bool {
+	byUnit := map[string]savedValue{}
+	for _, v := range now {
+		byUnit[v.Unit] = v
+	}
+	for _, e := range left {
+		n, ok := byUnit[e.Unit]
+		delete(byUnit, e.Unit)
+		final := e.NotedAt.Equal(ended)
+		switch {
+		case !ok && final:
+			return false
+		case !ok:
+		case !sameValue(&n.Value, &e.Value):
+			return false
+		case final && n.NotedAt.Equal(ended): // wieder die Angabe vom Ausbau
+		case !n.NotedAt.Equal(e.NotedAt) || n.Source != e.Source:
+			return false
+		}
+	}
+	return len(byUnit) == 0
 }
 
 func restoreValues(ctx context.Context, tx pgx.Tx, use string, list []savedValue) error {

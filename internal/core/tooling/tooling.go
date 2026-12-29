@@ -667,6 +667,7 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) error {
 	if last.Action == "retire" && !in.Admin {
 		return refuse("Eine Ausmusterung nimmt nur der Bereichsadministrator zurück.")
 	}
+	var ended *time.Time // Ende des Einsatzes vor dem Zurücknehmen
 	switch last.Action {
 	case "mount":
 		_, err = tx.Exec(ctx, `UPDATE tooling_uses SET voided_at = NOW() WHERE id = $1::uuid`, last.UseID)
@@ -675,6 +676,9 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) error {
 		}
 	case "unmount":
 		if err := mayReopen(ctx, tx, last.UseID); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `SELECT ended_at FROM tooling_uses WHERE id = $1::uuid`, last.UseID).Scan(&ended); err != nil {
 			return err
 		}
 		_, err = tx.Exec(ctx, `UPDATE tooling_uses SET ended_at = NULL, ended_by = NULL, end_note = '', unplanned = false, reason_id = NULL, fault_id = NULL
@@ -706,8 +710,8 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) error {
 		if err != nil {
 			return err
 		}
-		if !sameValues(now, it.Ended) {
-			return refuse("Die Laufleistung dieses Einsatzes wurde nach dem Ausbau geändert. Bitte dort zuerst wieder die Angabe vom Ausbau eintragen (ohne Angabe: Feld leeren).")
+		if ended == nil || !untouched(now, it.Ended, *ended) {
+			return refuse("Die Laufleistung dieses Einsatzes wurde nach dem Ausbau geändert. Bitte dort zuerst wieder die Angabe vom Ausbau eintragen (ohne Angabe oder nur mit Zwischenstand: Feld leeren).")
 		}
 	}
 	if last.Action == "unmount" { // der Zwischenstand vor dem Ausbau gilt wieder, samt Zeitpunkt und Herkunft

@@ -8473,7 +8473,7 @@
   "Die Einsatzstellen konnten gerade nicht geladen werden.": "The mounting points could not be loaded right now.",
   "Die Einstellungen konnten gerade nicht geladen werden.": "The settings could not be loaded right now.",
   "Die Einsätze konnten gerade nicht geladen werden.": "The uses could not be loaded right now.",
-  "Die Laufleistung dieses Einsatzes wurde nach dem Ausbau geändert. Bitte dort zuerst wieder die Angabe vom Ausbau eintragen (ohne Angabe: Feld leeren).": "The running total of this use was changed after the removal. Please first enter the value from the removal there again (no value: clear the field).",
+  "Die Laufleistung dieses Einsatzes wurde nach dem Ausbau geändert. Bitte dort zuerst wieder die Angabe vom Ausbau eintragen (ohne Angabe oder nur mit Zwischenstand: Feld leeren).": "The running total of this use was changed after the removal. Please first enter the value from the removal there again (no value or only an interim value: clear the field).",
   "Der letzte Zwischenstand wurde erst nach diesem Ausbau eingetragen. Bitte die Laufleistung bis zum Ausbau angeben.": "The last interim value was entered after this removal. Please enter the running total up to the removal.",
   "Es gibt mehr als %d Werkzeuge. Hier und im Baum stehen nur die ersten – bitte suchen oder filtern. Die CSV-Datei enthält alle.": "There are more than %d tools. Only the first ones are shown here and in the tree – please search or filter. The CSV file contains all of them.",
   "Die Laufleistung konnte gerade nicht geladen werden.": "The running total could not be loaded right now.",

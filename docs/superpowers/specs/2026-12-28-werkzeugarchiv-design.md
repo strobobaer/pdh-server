@@ -282,7 +282,7 @@ Sie gehen den Abschnitten 7, 9 und 12 vor.
 - **Veralteter Stand:** Jedes Formular schickt den gesehenen Stand mit. Passt er nicht mehr, wird nichts gebucht und das Formular leer neu gezeigt.
 - **Stillgelegte Anlage:** lesen und ausbauen ja, einbauen nein, keine Meldungen.
 - **Aufgabe oder Meldung:** Wer über die Aufgabe zuständig ist, bekommt keine Meldung. Sieht jemand davon die Anlage nicht, entsteht die Aufgabe ohne Zuständige.
-- **Ausbau zurücknehmen:** Wurde die Laufleistung danach geändert, wird abgelehnt, bis dort wieder die Angabe vom Ausbau steht. Inzwischen gelöschte Bezüge (Lagerort, letzte Anlage, Grund, Person) werden leer übernommen.
+- **Ausbau zurücknehmen:** Wurde die Laufleistung danach geändert, wird abgelehnt, bis dort wieder die Angabe vom Ausbau steht. Derselbe Wert als Endstand nachgetragen gilt als Änderung; stand beim Ausbau nichts oder nur ein Zwischenstand, wird das Feld geleert. Inzwischen gelöschte Bezüge (Lagerort, letzte Anlage, Grund, Person) werden leer übernommen.
 - **Rückdatierter Ausbau:** Ein späterer Zwischenstand ist kein Endstand; die Person muss einen Wert angeben. Vollständig ist nur ein Wert, der für den Ausbau eingetragen wurde.
 - **Dieselbe Minute** gilt nur dann als derselbe Zeitpunkt, wenn Einbau oder Ablesung auf die volle Minute steht.
 - **„Stand fehlt“** wird unabhängig von der Fälligkeit gezeigt und gemeldet. Nur eine offene Aufgabe ersetzt die Meldung.
