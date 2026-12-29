@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -933,6 +934,7 @@ func TestToolingMaskedUsage(t *testing.T) {
 	wantCode(t, "Einbau", e.change(both, s, "", e.tool("Fremdes Werkzeug ", e.dB, ""), "mk"+e.sfx, nil), 303)
 	wantCode(t, "Stand", e.note(both, e.openUse(s), u, "888"), 303)
 	wantBody(t, "mit Sicht", e.get(both, "/werkzeuge/stellen/"+s), []string{"888 von 777 h"}, nil)
+	wantBody(t, "CSV mit Sicht", e.do("GET", "/werkzeuge/stellen?export=csv", both, nil).Body.String(), []string{"888", "777"}, nil)
 	pages := map[string]string{"CSV": e.do("GET", "/werkzeuge/stellen?export=csv", onlyA, nil).Body.String()}
 	for _, path := range []string{"/werkzeuge/stellen", "/werkzeuge/stellen?zustand=faellig", "/werkzeuge/stellen/" + s, "/infrastructure/" + pA + "/werkzeuge"} {
 		pages[path] = e.get(onlyA, path)
@@ -940,8 +942,12 @@ func TestToolingMaskedUsage(t *testing.T) {
 	out, err := loadListToolingDue(e.h, e.req("GET", "/", onlyA, nil).Context(), onlyA, WidgetInstance{}, nil)
 	e.must(err)
 	pages["Widget"] = fmt.Sprint(out)
+	// Ganze Zahlen: Namen aus früheren Läufen und die Uhr (Millisekunden) enthalten dieselben Ziffern mitten in längeren.
+	nums := regexp.MustCompile(`\b(888|777)\b`)
 	for what, body := range pages {
-		wantBody(t, what, body, nil, []string{"888", "777"})
+		if at := nums.FindStringIndex(body); at != nil {
+			t.Errorf("%s verrät: …%s…", what, body[max(0, at[0]-120):min(len(body), at[1]+60)])
+		}
 	}
 }
 
