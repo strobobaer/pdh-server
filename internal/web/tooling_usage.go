@@ -156,6 +156,11 @@ func (h *Handler) toolingDues(ctx context.Context, lang string, to time.Time, co
 	list, err := tooling.OpenStates(ctx, h.db, to, cond, args...)
 	out := make(map[string]toolingDue, len(list))
 	for _, s := range list {
+		for i := range s.Units { // ein Zwischenstand nach to sagt nichts über den Stand zu diesem Zeitpunkt
+			if u := &s.Units[i]; u.HandAt != nil && tooling.Later(*u.HandAt, to) {
+				u.Hand, u.HandAt, u.Meter = nil, nil, nil
+			}
+		}
 		out[s.UseID] = toolingDueOf(lang, s, now)
 	}
 	return out, err
@@ -195,7 +200,7 @@ func (h *Handler) toolingUseValues(ctx context.Context, lang string, uses []tool
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := h.db.Query(ctx, `SELECT v.use_id::text, n.short, v.value::float8, v.source, v.noted_at < COALESCE(u.ended_at, 'infinity'), v.noted_at,
+	rows, err := h.db.Query(ctx, `SELECT v.use_id::text, n.short, v.value::float8, v.source, v.noted_at IS DISTINCT FROM u.ended_at, v.noted_at,
 			v.source = 'meter' AND (v.end_reading_id IS NULL OR EXISTS (SELECT 1 FROM asset_readings a WHERE a.id IN (v.start_reading_id, v.end_reading_id) AND a.voided_at IS NOT NULL))
 		FROM tooling_use_values v JOIN tooling_uses u ON u.id = v.use_id JOIN tooling_units n ON n.id = v.unit_id
 		WHERE v.use_id = ANY($1::uuid[]) ORDER BY n.sort, lower(n.name)`, ids)

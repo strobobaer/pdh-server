@@ -1,8 +1,9 @@
 // Package tooling bucht das Werkzeugarchiv: Einbau, Ausbau, Schärfen, Ausmustern und das Zurücknehmen
 // (Entwurf docs/superpowers/specs/2026-12-28-werkzeugarchiv-design.md, Migration 548).
 //
-// Alles läuft in der Transaktion des Aufrufers. Sperrreihenfolge: erst die Einsatzstelle, dann die
-// Werkzeuge in der Reihenfolge ihrer Kennung – so können sich gegenläufige Wechsel nicht verklemmen.
+// Alles läuft in der Transaktion des Aufrufers. Sperrreihenfolge, jeweils nach Kennung: Anlagen und Lagerorte (FOR SHARE,
+// nimmt der Aufrufer: toolingBasis.lock), Einsatzstellen, Werkzeuge, Einsätze, zuletzt eingravierte Nummern (Advisory-Lock) –
+// so können sich gegenläufige Buchungen nicht verklemmen.
 // Rechte prüft der Aufrufer. Meldungen für Anwender sind *database.Refusal.
 package tooling
 
@@ -89,6 +90,7 @@ type item struct {
 	PropAt      *time.Time `json:"prop_at"`
 
 	Values []savedValue `json:"values,omitempty"` // nur beim Ausbau: die Zwischenstände davor
+	Ended  []savedValue `json:"ended,omitempty"`  // und die Laufleistung, wie sie der Ausbau hinterlassen hat
 }
 
 // lockItems sperrt die Werkzeuge in der Reihenfolge ihrer Kennung.
@@ -312,10 +314,16 @@ func Change(ctx context.Context, tx pgx.Tx, in ChangeInput) (ChangeResult, error
 		}
 	}
 	if out := items[res.OutItem]; out != nil {
+		if err := laterValues(ctx, tx, res.OutUse, at, in.Values); err != nil {
+			return res, At(StepRun, err)
+		}
 		if err := endValues(ctx, tx, res.OutUse, at, in.Values, in.Taken, in.By); err != nil {
 			return res, At(StepRun, err)
 		}
 		out.Values = saved
+		if out.Ended, err = useValues(ctx, tx, res.OutUse); err != nil {
+			return res, err
+		}
 		if err := unmount(ctx, tx, out, res.OutUse, at, in); err != nil {
 			return res, At(StepOut, err)
 		}
@@ -375,7 +383,7 @@ func unmount(ctx context.Context, tx pgx.Tx, it *item, use string, at time.Time,
 		reason = in.ReasonID
 	}
 	before := *it
-	it.Values = nil
+	it.Values, it.Ended = nil, nil
 	if in.StorageID != "" {
 		it.Storage = in.StorageID
 	}
@@ -666,6 +674,18 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) error {
 	if err := json.Unmarshal(last.before, it); err != nil {
 		return err
 	}
+	if err := it.dropGone(ctx, tx); err != nil {
+		return err
+	}
+	if last.Action == "unmount" { // ein Nachtrag seit dem Ausbau ginge sonst ohne Spur verloren
+		now, err := useValues(ctx, tx, last.UseID)
+		if err != nil {
+			return err
+		}
+		if !sameValues(now, it.Ended) {
+			return refuse("Die Laufleistung dieses Einsatzes wurde nach dem Ausbau geändert. Bitte dort zuerst wieder die Angabe vom Ausbau eintragen (ohne Angabe: Feld leeren).")
+		}
+	}
 	if last.Action == "unmount" { // der Zwischenstand vor dem Ausbau gilt wieder, samt Zeitpunkt und Herkunft
 		if err := restoreValues(ctx, tx, last.UseID, it.Values); err != nil {
 			return err
@@ -680,6 +700,13 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) error {
 	_, err = tx.Exec(ctx, `UPDATE tooling_events SET undone_at = NOW(), undone_by = NULLIF($2, '')::uuid, undo_note = $3 WHERE id = $1::uuid`,
 		last.ID, in.By, in.Note)
 	return err
+}
+
+// dropGone leert Bezüge, die es seit der Buchung nicht mehr gibt – wie ON DELETE SET NULL am Werkzeug selbst.
+func (it *item) dropGone(ctx context.Context, tx pgx.Tx) error {
+	return tx.QueryRow(ctx, `SELECT COALESCE((SELECT id::text FROM storage_nodes WHERE id::text = $1), ''), COALESCE((SELECT id::text FROM infrastructure WHERE id::text = $2), ''),
+			COALESCE((SELECT id::text FROM tooling_reasons WHERE id::text = $3), ''), COALESCE((SELECT id::text FROM users WHERE id::text = $4), '')`,
+		it.Storage, it.LastInfra, it.PropReason, it.PropBy).Scan(&it.Storage, &it.LastInfra, &it.PropReason, &it.PropBy)
 }
 
 // mayReopen: Ein beendeter Einsatz läuft nur weiter, wenn seither nichts anderes an der Stelle oder mit dem Werkzeug war
