@@ -72,10 +72,15 @@ type Detail struct {
 	Ports    []Port // nur Ethernet, nach Idx sortiert, höchstens MaxPorts
 	// PortsCut: Das Gerät hat mehr Anschlüsse als gelesen wurden.
 	PortsCut bool
-	// Partial: Nach der ersten Antwort lief die Zeit ab. Die Angaben stimmen, sind aber
-	// unvollständig; enthalten sind nur Anschlüsse, deren Zustand gelesen wurde.
+	// Partial: Nach der ersten Antwort lief die Zeit ab, oder ein Wert war dem Gerät zu groß (dann
+	// auch TooBig). Die Angaben stimmen, sind aber unvollständig; enthalten sind nur Anschlüsse, deren Zustand gelesen wurde.
 	Partial bool
+	// TooBig: Unvollständig nicht aus Zeitmangel, sondern weil das Gerät einen Wert nicht senden kann.
+	TooBig bool
 }
+
+// incomplete: Das Lesen brach ab, das bis dahin Gelesene gilt.
+func incomplete(err error) bool { return isTimeout(err) || errors.Is(err, errTooBig) }
 
 // Empty: Das Gerät hat geantwortet, aber keine einzige Angabe herausgegeben (z. B. darf die
 // Community oder der Benutzer nichts lesen).
@@ -216,7 +221,20 @@ func (c *Client) Detail(ctx context.Context) (Detail, error) {
 	defer s.Close()
 
 	d := Detail{Kind: DeviceOther, IP: ip.String()}
+	// late: Abbruch merken und mit dem Gelesenen weitermachen; jeder andere Fehler zählt.
+	slow := false
+	late := func(err error) error {
+		if !incomplete(err) {
+			return err
+		}
+		slow = slow || isTimeout(err)
+		d.Partial, d.TooBig = true, !slow
+		return nil
+	}
 	vars, err := s.Get([]string{oidSysDescr, oidSysName, oidBridgeMAC})
+	if errors.Is(err, errTooBig) {
+		err = late(err)
+	}
 	if err != nil {
 		return Detail{}, c.wrap(err)
 	}
@@ -231,14 +249,6 @@ func (c *Client) Detail(ctx context.Context) (Detail, error) {
 		case oidBridgeMAC:
 			bridge = macOf(rawBytes(p))
 		}
-	}
-	// late: Zeitablauf merken und mit dem Gelesenen weitermachen; jeder andere Fehler zählt.
-	late := func(err error) error {
-		if isTimeout(err) {
-			d.Partial = true
-			return nil
-		}
-		return err
 	}
 
 	// Erst die Anschlüsse und die MAC-Adresse: Daran wird das Gerät wiedererkannt.
@@ -261,7 +271,7 @@ func (c *Client) Detail(ctx context.Context) (Detail, error) {
 		d.Kind = DeviceSwitch
 	}
 
-	if !d.Partial {
+	if !slow {
 		if err := late(readEntity(s, &d)); err != nil {
 			return Detail{}, c.wrap(err)
 		}
@@ -311,7 +321,7 @@ func readEntity(s session, d *Detail) error {
 	}
 	row := "." + strconv.Itoa(chassis)
 	vars, err := s.Get([]string{colEntModel + row, colEntSerial + row, colEntSoftware + row, colEntFirmware + row})
-	if err != nil {
+	if err != nil && !errors.Is(err, errTooBig) {
 		return err
 	}
 	var sw, fw string
@@ -330,24 +340,27 @@ func readEntity(s session, d *Detail) error {
 	if d.Firmware = sw; sw == "" {
 		d.Firmware = fw
 	}
-	return nil
+	return err
 }
 
 // readPorts liest die Ethernet-Anschlüsse (ifType 6) aus ifTable/ifXTable. withMAC: Die
 // Hardware-Adressen werden danach gebraucht (portMAC) und bei v1 gleich mitgelesen.
-// Bei Zeitablauf kommen die Anschlüsse mit bekanntem Zustand zusammen mit dem Fehler zurück.
+// Bei Abbruch (incomplete) kommen die Anschlüsse mit bekanntem Zustand zusammen mit dem Fehler zurück.
 func readPorts(s session, withMAC bool) ([]Port, bool, error) {
 	cols := []string{colIfType, colIfOperStatus, colIfName, colIfHighSpeed}
 	if withMAC {
 		cols = append(cols, colIfPhysAddr)
 	}
 	pre := prefetch(s, cols, nil)
-	// walk: Sind die Spalten schon gelesen, sagt ein Zeitablauf nichts über die übrigen – weiter.
+	// walk: Sind die Spalten schon gelesen, sagt ein Abbruch nichts über die übrigen – weiter.
 	var late error
 	walk := func(oid string, fn func(idx int, v gosnmp.SnmpPDU) bool) (bool, error) {
 		cut, err := walkCol(s, oid, maxIfRows, fn)
-		if pre && isTimeout(err) {
-			late, err = err, nil
+		if pre && incomplete(err) {
+			if late == nil || isTimeout(err) {
+				late = err
+			}
+			err = nil
 		}
 		return cut, err
 	}
@@ -372,7 +385,7 @@ func readPorts(s session, withMAC bool) ([]Port, bool, error) {
 	})
 	cut = cut || tooMany || late != nil
 	if err != nil {
-		return nil, isTimeout(err), err
+		return nil, incomplete(err), err
 	}
 	if len(ports) == 0 {
 		return nil, cut, late
@@ -394,7 +407,7 @@ func readPorts(s session, withMAC bool) ([]Port, bool, error) {
 	stateKnown := map[int]bool{} // ifIndex: Zustand gelesen
 	// broken: Abbruch. Ein Anschluss ohne gelesenen Zustand sähe wie „aus“ aus und fehlt deshalb.
 	broken := func(err error) ([]Port, bool, error) {
-		if !isTimeout(err) {
+		if !incomplete(err) {
 			return nil, false, err
 		}
 		var out []Port
@@ -469,7 +482,7 @@ func readPorts(s session, withMAC bool) ([]Port, bool, error) {
 // Rundruf-Adressen zählen nicht (macOf), lokal verwaltete Adressen (Bit 0x02 im ersten
 // Byte – virtuelle Anschlüsse, Container, Bündel) werden ausgelassen. Bevorzugt wird ein
 // aktiver Anschluss, sonst der erste. Gibt es nur lokal verwaltete Adressen, zählt die
-// des Anschlusses mit der kleinsten Nummer. ports ist nach Idx sortiert. Bei Zeitablauf kommt
+// des Anschlusses mit der kleinsten Nummer. ports ist nach Idx sortiert. Bei Abbruch kommt
 // die beste bis dahin gelesene Adresse zusammen mit dem Fehler zurück.
 func portMAC(s session, ports []Port) (net.HardwareAddr, error) {
 	eth := make(map[int]bool, len(ports))
@@ -487,7 +500,7 @@ func portMAC(s session, ports []Port) (net.HardwareAddr, error) {
 		}
 		return idx < last
 	})
-	if err != nil && !isTimeout(err) {
+	if err != nil && !incomplete(err) {
 		return nil, err
 	}
 	var global, local net.HardwareAddr

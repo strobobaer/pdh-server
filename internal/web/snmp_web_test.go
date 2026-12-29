@@ -562,6 +562,12 @@ func TestSNMPPartialAnswer(t *testing.T) {
 	if body := chk(id3); !strings.Contains(body, snmp.MsgEmpty) {
 		t.Errorf("leer:\n%s", body)
 	}
+	big := snmpSwitch("sw-zu-gross", "")
+	big.Partial, big.TooBig = true, true
+	id4, _ := e.dev("10.79.6.4", big)
+	if body := chk(id4); !strings.Contains(body, snmp.MsgTooBig) || strings.Contains(body, snmp.MsgPartial) {
+		t.Errorf("Wert zu groß:\n%s", body)
+	}
 	ports := func(asset string) (n int) {
 		t.Helper()
 		if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM it_asset_ports WHERE asset_id = $1::uuid`, asset).Scan(&n); err != nil {

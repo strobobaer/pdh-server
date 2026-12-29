@@ -2,6 +2,7 @@ package snmp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"strconv"
@@ -204,7 +205,12 @@ func (s *goSession) Get(oids []string) ([]gosnmp.SnmpPDU, error) {
 		return res.Variables, nil
 	}
 	switch res.Error {
-	case gosnmp.NoSuchName, gosnmp.TooBig, gosnmp.GenErr:
+	case gosnmp.TooBig:
+		if len(oids) == 1 { // das Gerät hat den Wert, kann ihn aber nicht senden
+			return []gosnmp.SnmpPDU{{Name: oids[0], Type: gosnmp.NoSuchInstance}}, errTooBig
+		}
+		return s.getEach(oids)
+	case gosnmp.NoSuchName, gosnmp.GenErr:
 		return s.getEach(oids)
 	}
 	return res.Variables, nil
@@ -212,20 +218,24 @@ func (s *goSession) Get(oids []string) ([]gosnmp.SnmpPDU, error) {
 
 // getEach: v1 kennt keine Kennzeichnung einzelner fehlender Werte – fehlt einer, lehnt das
 // Gerät die ganze Anfrage ab (noSuchName). Deshalb jeden Wert einzeln fragen; was auch
-// einzeln abgelehnt wird, fehlt (wie noSuchInstance bei v2c/v3).
+// einzeln abgelehnt wird, fehlt (wie noSuchInstance bei v2c/v3). War ein Wert zu groß, kommen die
+// übrigen zusammen mit errTooBig zurück.
 func (s *goSession) getEach(oids []string) ([]gosnmp.SnmpPDU, error) {
 	if len(oids) == 1 {
 		return []gosnmp.SnmpPDU{{Name: oids[0], Type: gosnmp.NoSuchInstance}}, nil
 	}
 	out := make([]gosnmp.SnmpPDU, 0, len(oids))
+	var big error
 	for _, oid := range oids {
 		vars, err := s.Get([]string{oid})
-		if err != nil {
+		if errors.Is(err, errTooBig) {
+			big = err
+		} else if err != nil {
 			return nil, err
 		}
 		out = append(out, vars...)
 	}
-	return out, nil
+	return out, big
 }
 
 func (s *goSession) BulkWalk(root string, fn func(gosnmp.SnmpPDU) error) error {
@@ -237,20 +247,44 @@ func (s *goSession) BulkWalk(root string, fn func(gosnmp.SnmpPDU) error) error {
 		}
 		return c.err
 	}
-	walk := s.g.BulkWalk
 	if s.g.Version == gosnmp.Version1 {
-		walk = s.g.Walk // GetNext; das Ende meldet v1 mit noSuchName, für die Bibliothek kein Fehler
+		return s.walkV1(root, fn)
 	}
-	if err := walk(root, fn); err != nil {
+	if err := s.g.BulkWalk(root, fn); err != nil {
 		return s.fail(err)
 	}
 	return nil
 }
 
+// walkV1 läuft einen Teilbaum mit GetNext ab. Nicht mit der Bibliothek: Die hielte tooBig für das
+// Ende, und der Rest fehlte unbemerkt.
+func (s *goSession) walkV1(root string, fn func(gosnmp.SnmpPDU) error) error {
+	for last := root; ; {
+		res, err := s.nextV1([]string{last})
+		switch {
+		case err != nil:
+			return err
+		case res.Error == gosnmp.TooBig:
+			return errTooBig
+		case res.Error != gosnmp.NoError || len(res.Variables) != 1: // Ende der MIB
+			return nil
+		}
+		p := res.Variables[0]
+		if !strings.HasPrefix("."+trimDot(p.Name), root+".") || !oidAfter(p.Name, last) {
+			return nil
+		}
+		if err := fn(p); err != nil {
+			return err
+		}
+		last = p.Name
+	}
+}
+
 // Prefetch liest bei v1 mehrere Spalten gemeinsam: Jede Anfrage holt die nächste Zeile aller
 // Spalten, statt jede Spalte einzeln abzulaufen – sonst dauert ein Gerät mit vielen
 // Anschlüssen zu lange. Das Gelesene gibt BulkWalk danach ohne weitere Anfragen aus; brach
-// das Lesen ab, liefert er die vorhandenen Zeilen und dann den Fehler. stop beendet nach der
+// das Lesen ab (Zeitablauf, oder ein einzelner Wert ist dem Gerät zu groß: errTooBig – dann nur in
+// dieser Spalte), liefert er die vorhandenen Zeilen und dann den Fehler. stop beendet nach der
 // Zeile, in der es wahr wird (nil = bis zum Ende). false: nichts im Voraus gelesen (v2c/v3 oder
 // das Gerät antwortet unpassend), die Spalten werden einzeln gelesen.
 func (s *goSession) Prefetch(cols []string, stop func(p gosnmp.SnmpPDU) bool) bool {
@@ -260,6 +294,7 @@ func (s *goSession) Prefetch(cols []string, stop func(p gosnmp.SnmpPDU) bool) bo
 	type column struct {
 		col, last string
 		rows      []gosnmp.SnmpPDU
+		err       error // Spalte unvollständig
 	}
 	all := make([]*column, len(cols))
 	for i, col := range cols {
@@ -269,6 +304,7 @@ func (s *goSession) Prefetch(cols []string, stop func(p gosnmp.SnmpPDU) bool) bo
 	// So viele Spalten gehen in eine Anfrage. Ist sie dem Gerät zu groß, wird halbiert und dann bis
 	// knapp unter die Größe erhöht, an der es scheiterte (tooMany).
 	size, tooMany := len(cols), len(cols)+1
+	genErrs := 0 // Sammelfragen mit genErr
 	var late error
 	// eine Zeile mehr als die Grenze: daran erkennt walkCol, dass abgeschnitten wurde
 	for n := 0; n <= maxRowsV1 && len(active) > 0 && late == nil; n++ {
@@ -296,11 +332,22 @@ func (s *goSession) Prefetch(cols []string, stop func(p gosnmp.SnmpPDU) bool) bo
 				}
 			case res.Error == gosnmp.NoError:
 				return false
+			case n == 1 && res.Error == gosnmp.TooBig:
+				// Schon dieser eine Wert passt nicht in eine Antwort. Weiter geht es in der Spalte nicht: Die
+				// nächste Kennung steht in der Antwort. Die übrigen Spalten passen vielleicht wieder zusammen.
+				active[i].err = errTooBig
+				size, tooMany = len(cols), len(cols)+1
+				i++
 			case n == 1: // einzeln abgelehnt: Ende der Spalte
 				i++
-			case res.Error == gosnmp.TooBig, res.Error == gosnmp.GenErr:
+			case res.Error == gosnmp.TooBig, res.Error == gosnmp.GenErr && genErrs > 0:
 				size, tooMany = n/2, n
 			default:
+				// genErr heißt bei manchen Geräten „zu groß“, kann aber auch einmalig sein – erst beim
+				// zweiten Mal kleiner fragen.
+				if res.Error == gosnmp.GenErr {
+					genErrs++
+				}
 				// Eine der Spalten ist am Ende der MIB. Welche, melden nicht alle Geräte richtig –
 				// deshalb jede dieser Anfrage einzeln fragen.
 				each = i + n
@@ -327,7 +374,7 @@ func (s *goSession) Prefetch(cols []string, stop func(p gosnmp.SnmpPDU) bool) bo
 		s.cache = map[string]colRows{}
 	}
 	for _, c := range all {
-		s.cache[c.col] = colRows{rows: c.rows}
+		s.cache[c.col] = colRows{rows: c.rows, err: c.err}
 	}
 	if late != nil {
 		for _, c := range active {

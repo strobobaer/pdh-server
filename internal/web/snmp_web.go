@@ -727,6 +727,8 @@ func (h *Handler) ITNetSNMPTargetRemoveWeb(w http.ResponseWriter, r *http.Reques
 // snmpDetailHint: Hinweis zu einer Antwort mit fehlenden Angaben ("" = vollständig).
 func snmpDetailHint(d snmp.Detail) string {
 	switch {
+	case d.TooBig:
+		return snmp.MsgTooBig
 	case d.Partial:
 		return snmp.MsgPartial
 	case d.Empty():

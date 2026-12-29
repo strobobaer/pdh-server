@@ -34,6 +34,10 @@ type agent struct {
 	badIndex bool
 	// maxVars: mehr Werte je Anfrage beantwortet das Gerät mit tooBig (0 = keine Grenze).
 	maxVars int
+	// maxText: Sind die Texte einer Antwort zusammen länger, kommt tooBig (0 = keine Grenze).
+	maxText int
+	// genErrAt: Die wievielte Anfrage mit mehreren Kennungen einmalig genErr bekommt (0 = keine).
+	genErrAt int
 
 	mu   sync.Mutex
 	pdus []gosnmp.PDUType // angekommene Anfragen
@@ -183,6 +187,7 @@ func (a *agent) respond(req *gosnmp.SnmpPacket, v1 bool) *gosnmp.SnmpPacket {
 	if len(req.Variables) > 1 {
 		a.many++
 	}
+	genErr := a.genErrAt > 0 && len(req.Variables) > 1 && a.many == a.genErrAt
 	a.mu.Unlock()
 	res := &gosnmp.SnmpPacket{PDUType: gosnmp.GetResponse, RequestID: req.RequestID}
 	refuse := func(i int) *gosnmp.SnmpPacket {
@@ -198,6 +203,11 @@ func (a *agent) respond(req *gosnmp.SnmpPacket, v1 bool) *gosnmp.SnmpPacket {
 	if a.maxVars > 0 && len(req.Variables) > a.maxVars {
 		refuse(0)
 		res.Error, res.ErrorIndex = gosnmp.TooBig, 0
+		return res
+	}
+	if genErr {
+		refuse(0)
+		res.Error = gosnmp.GenErr
 		return res
 	}
 	keys := make([]string, 0, len(a.vals))
@@ -239,6 +249,16 @@ func (a *agent) respond(req *gosnmp.SnmpPacket, v1 bool) *gosnmp.SnmpPacket {
 				}
 			}
 		}
+	}
+	size := 0
+	for _, p := range res.Variables {
+		if b, ok := p.Value.([]byte); ok {
+			size += len(b)
+		}
+	}
+	if a.maxText > 0 && size > a.maxText {
+		refuse(0)
+		res.Error, res.ErrorIndex = gosnmp.TooBig, 0
 	}
 	return res
 }
@@ -389,21 +409,102 @@ func TestV1SpaltenGemeinsam(t *testing.T) {
 // wie das Gerät es schafft, nicht jede Spalte einzeln.
 func TestV1ZuGrosseAnfrage(t *testing.T) {
 	loopback(t)
-	const ports, cols = 200, 5 // Spalten wie in readPorts
+	const ports, cols = 40, 5 // Spalten wie in readPorts
 	for maxVars := 1; maxVars <= cols; maxVars++ {
 		for _, bad := range []bool{false, true} {
 			a := startAgent(t, Config{Mode: ModeV1, Community: "lesen"}, bigSwitch(ports))
 			a.maxVars, a.badIndex = maxVars, bad
 			d, err := New(a.cfg()).Detail(context.Background())
 			if err != nil || d.Partial || d.PortsCut || len(d.Ports) != ports || d.MAC != "00:11:22:33:00:01" ||
-				d.Ports[ports-1] != (Port{Idx: ports, Name: "ge200", Up: true, SpeedMbps: 1000}) {
+				d.Ports[ports-1] != (Port{Idx: ports, Name: "ge40", Up: true, SpeedMbps: 1000}) {
 				t.Fatalf("höchstens %d Werte: %d Anschlüsse, %v, %q", maxVars, len(d.Ports), err, d.MAC)
 			}
+			// jede Spalte einzeln wären ports*cols
 			perRow := (cols + maxVars - 1) / maxVars
 			if n := a.seen(gosnmp.GetNextRequest); n > ports*perRow+30 {
 				t.Errorf("höchstens %d Werte: %d Anfragen, erwartet etwa %d", maxVars, n, ports*perRow)
 			}
 		}
+	}
+}
+
+// v1: Passt schon ein einzelner Wert nicht in eine Antwort, ist das nicht das Ende der Spalte: Das
+// Ergebnis ist unvollständig, alles andere bleibt.
+func TestV1EinzelwertZuGross(t *testing.T) {
+	loopback(t)
+	const ports = 40
+	long := strings.Repeat("x", 300)
+	for _, c := range []struct {
+		name  string
+		edit  func(f map[string]gosnmp.SnmpPDU)
+		check func(d Detail) bool
+	}{
+		{"Anschlussname", func(f map[string]gosnmp.SnmpPDU) { setText(f, row(colIfName, 20), long) }, func(d Detail) bool {
+			return d.Ports[18].Name == "ge19" && d.Ports[19].Name == "" && d.Ports[39].SpeedMbps == 1000 && d.Serial == "SN-1"
+		}},
+		{"erster Name", func(f map[string]gosnmp.SnmpPDU) { setText(f, row(colIfName, 1), long) }, func(d Detail) bool {
+			return d.Ports[0].Name == "" && d.Ports[39].SpeedMbps == 1000 && d.Serial == "SN-1"
+		}},
+		{"Beschreibung", func(f map[string]gosnmp.SnmpPDU) { setText(f, oidSysDescr, long) }, func(d Detail) bool {
+			return d.Ports[39].Name == "ge40" && d.Serial == "SN-1"
+		}},
+		{"Seriennummer", func(f map[string]gosnmp.SnmpPDU) { setText(f, row(colEntSerial, 1), long) }, func(d Detail) bool {
+			return d.Ports[39].Name == "ge40" && d.Serial == "" && d.Model == "GS-40"
+		}},
+		// ifDescr wird ohne Sammelfrage gelesen, wenn nur der Name fehlt
+		{"ifDescr allein", func(f map[string]gosnmp.SnmpPDU) {
+			for i := 1; i <= ports; i++ {
+				delete(f, trimDot(row(colIfName, i)))
+				setText(f, row(colIfDescr, i), "eth"+strconv.Itoa(i))
+			}
+			setText(f, row(colIfDescr, 5), long)
+		}, func(d Detail) bool {
+			return d.Ports[3].Name == "eth4" && d.Ports[4].Name == "" && d.Serial == "SN-1"
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			vals := bigSwitch(ports)
+			vals[trimDot(row(colEntClass, 1))] = gosnmp.SnmpPDU{Name: row(colEntClass, 1), Type: gosnmp.Integer, Value: entClassChassis}
+			setText(vals, row(colEntModel, 1), "GS-40")
+			setText(vals, row(colEntSerial, 1), "SN-1")
+			c.edit(vals)
+			a := startAgent(t, Config{Mode: ModeV1, Community: "lesen"}, vals)
+			a.maxText = 200
+			d, err := New(a.cfg()).Detail(context.Background())
+			if err != nil || !d.Partial || !d.TooBig || d.Name != "sw-gross" || d.MAC != "00:11:22:33:00:01" || len(d.Ports) != ports {
+				t.Fatalf("%v: %+v", err, d)
+			}
+			for _, p := range d.Ports {
+				if !p.Up {
+					t.Fatalf("Zustand fehlt: %+v", p)
+				}
+			}
+			if !c.check(d) {
+				t.Errorf("Gelesenes fehlt: %+v", d)
+			}
+			if n := a.seen(gosnmp.GetNextRequest); n > 2*ports+40 {
+				t.Errorf("%d Anfragen", n)
+			}
+		})
+	}
+}
+
+func setText(f map[string]gosnmp.SnmpPDU, oid, s string) {
+	f[trimDot(oid)] = gosnmp.SnmpPDU{Name: oid, Type: gosnmp.OctetString, Value: []byte(s)}
+}
+
+// v1: Ein einmaliges genErr macht die Sammelfragen nicht dauerhaft kleiner.
+func TestV1EinmaligGenErr(t *testing.T) {
+	loopback(t)
+	a := startAgent(t, Config{Mode: ModeV1, Community: "lesen"}, bigSwitch(40))
+	a.genErrAt = 5
+	d, err := New(a.cfg()).Detail(context.Background())
+	if err != nil || d.Partial || len(d.Ports) != 40 || d.Ports[39].Name != "ge40" {
+		t.Fatalf("%v: %+v", err, d)
+	}
+	if n := a.seen(gosnmp.GetNextRequest); n > 60 {
+		t.Errorf("%d Anfragen", n)
 	}
 }
 

@@ -239,6 +239,9 @@ var (
 	errMute = errors.New("snmp: keine Antwort auf die Community")
 	// errOdd: Die Antwort gehört nicht zur Frage (andere SNMP-Version, keine Antwort-Nachricht).
 	errOdd = errors.New("snmp: unpassende Antwort")
+	// errTooBig: Ein einzelner Wert ist größer, als das Gerät in einer Antwort senden kann (tooBig).
+	// Das Gerät lebt, der Wert fehlt; was sonst gelesen wurde, gilt.
+	errTooBig = errors.New("snmp: Wert zu groß für eine Antwort")
 )
 
 func errMode() error {
@@ -300,6 +303,7 @@ func (c *Client) wrap(err error) error {
 // Hinweise zu einer Antwort, die kein Fehler ist (Detail.Partial, Detail.Empty).
 const (
 	MsgPartial = "Das Gerät antwortet, ist aber zu langsam – die Angaben sind unvollständig"
+	MsgTooBig  = "Das Gerät antwortet, kann aber mindestens einen Wert nicht senden (zu groß für eine Antwort) – die Angaben sind unvollständig"
 	// MsgMute: v1/v2c, gar keine Antwort (errMute).
 	MsgMute  = "Keine Antwort – Gerät aus, SNMP nicht eingeschaltet oder Community falsch (bei falscher Community schweigt das Gerät)"
 	MsgEmpty = "Das Gerät antwortet, gibt aber nichts frei – Leserecht am Gerät prüfen"
@@ -668,7 +672,7 @@ func (c *Client) Ping(ctx context.Context) error {
 		return err
 	}
 	defer s.Close()
-	if _, err := s.Get([]string{oidSysUpTime}); err != nil {
+	if _, err := s.Get([]string{oidSysUpTime}); err != nil && !errors.Is(err, errTooBig) {
 		return c.wrap(err)
 	}
 	return nil

@@ -18,7 +18,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Geändert
 - SNMP: Lehnt das PDH eine Eingabe im Zugangsprofil oder in der Geräteliste ab, springt es zu dem Feld.
-- SNMP: Antwortet ein Gerät nur langsam oder gibt es keine Angaben frei, sagt „Prüfen“ das deutlich. Von einem langsamen Gerät übernimmt das PDH, was es lesen konnte.
+- SNMP: Antwortet ein Gerät nur langsam oder gibt es keine Angaben frei, sagt „Prüfen“ das deutlich. Von einem langsamen Gerät übernimmt das PDH, was es lesen konnte. Kann ein Gerät einen Wert nicht senden, weil er zu groß für eine Antwort ist, steht auch das da.
 - SNMP: Hat jemand ein Zugangsprofil geändert, während ein Formular offen war, speichert das PDH die alten Eingaben nicht mehr darüber, sondern zeigt den aktuellen Stand.
 
 ### Behoben

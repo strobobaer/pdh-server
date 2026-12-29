@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"pdh/internal/integrations/snmp"
+	"pdh/internal/modules/it/netsync"
 )
 
 // snmpOpenListOf: Kennzeichen der Geräteliste, die das Formular eines Profils gerade zeigt.
@@ -82,7 +83,7 @@ func TestSNMPOpenConfirm(t *testing.T) {
 			t.Errorf("%s: %v (Feld %q)", what, err, snmpErrField(err))
 		}
 		if cfg, err := h.snmpProfileConfig(ctx, e.profile, "10.78.6.1", 161); err != nil || cfg.Mode != snmp.ModeV3Priv {
-			t.Fatalf("%s: Profil verändert: %v %v", what, cfg, err)
+			t.Fatalf("%s: Profil verändert: Art %q, %v", what, cfg.Mode, err)
 		}
 	}
 	refused("ohne Angabe", "", false, errSNMPNeedOpenOK)
@@ -103,6 +104,20 @@ func TestSNMPOpenConfirm(t *testing.T) {
 	if err := h.snmpTargetRemove(ctx, second); err != nil {
 		t.Fatal(err)
 	}
+
+	// „Abfrage aus“ gezeigt, inzwischen eingeschaltet: Die alte Bestätigung gilt nicht mehr.
+	if err := h.snmpTargetSetEnabled(ctx, dev, false); err != nil {
+		t.Fatal(err)
+	}
+	off, err := snmpOpenListOf(h, ctx, e.profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused("ausgeschaltet", shown, true, errSNMPOpenListNew)
+	if err := h.snmpTargetSetEnabled(ctx, dev, true); err != nil {
+		t.Fatal(err)
+	}
+	refused("eingeschaltet", off, true, errSNMPOpenListNew)
 
 	// Die Adresse ändert sich, während gespeichert wird: Das Speichern wartet und sieht die neue.
 	tx, err := e.pool.Begin(ctx)
@@ -152,6 +167,68 @@ func TestSNMPOpenConfirm(t *testing.T) {
 	}
 }
 
+// Während ein Profil gespeichert wird, wartet jeder Weg, der die Abfrage eines seiner Geräte ein- oder ausschaltet.
+func TestSNMPEnabledWaitsForProfile(t *testing.T) {
+	e := newSNMPEnv(t)
+	ctx := context.Background()
+	dev, err := e.h.snmpTargetCreate(ctx, "10.78.6.21", 0, e.profile, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block := func() error {
+		tx, err := e.pool.Begin(ctx)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if err := netsync.Block(ctx, tx, "snmp", dev, "", "Sperrprobe", pdhSystemUserID, "x"); err != nil {
+			return err
+		}
+		return tx.Commit(ctx)
+	}
+	allow := func() error {
+		var id string
+		if err := e.pool.QueryRow(ctx, `SELECT id::text FROM it_net_blocked WHERE source = 'snmp' AND external_id = $1`, dev).Scan(&id); err != nil {
+			return err
+		}
+		_, err := (&netsync.Store{DB: e.pool, SystemUserID: pdhSystemUserID}).Allow(ctx, id)
+		return err
+	}
+	for _, c := range []struct {
+		what string
+		do   func() error
+		on   bool // danach
+	}{
+		{"ausschalten", func() error { return e.h.snmpTargetSetEnabled(ctx, strings.ToUpper(dev), false) }, false},
+		{"einschalten", func() error { return e.h.snmpTargetSetEnabled(ctx, dev, true) }, true},
+		{"Gerät gelöscht und gesperrt", block, false},
+		{"wieder zugelassen", allow, true},
+	} {
+		tx, err := e.pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM it_snmp_profiles WHERE id = $1::uuid FOR UPDATE`, e.profile); err != nil {
+			t.Fatal(err)
+		}
+		got := make(chan error, 1)
+		go func() { got <- c.do() }()
+		select {
+		case err := <-got:
+			t.Errorf("%s: nicht gewartet: %v", c.what, err)
+			got <- err
+		case <-time.After(300 * time.Millisecond):
+		}
+		_ = tx.Rollback(ctx)
+		if err := <-got; err != nil {
+			t.Fatalf("%s: %v", c.what, err)
+		}
+		if on := e.target(dev).Enabled; on != c.on {
+			t.Errorf("%s: eingeschaltet %v", c.what, on)
+		}
+	}
+}
+
 // Ein altes Formular ändert nichts mehr: Sonst würde es eine inzwischen sichere Art
 // zurückstufen und die neuen Kennwörter löschen.
 func TestSNMPStoreStaleForm(t *testing.T) {
@@ -181,7 +258,7 @@ func TestSNMPStoreStaleForm(t *testing.T) {
 		}
 	}
 	if cfg, err := e.h.snmpProfileConfig(ctx, id, "10.78.0.1", 161); err != nil || cfg.Mode != snmp.ModeV3Priv || cfg.AuthPass != snmpTestAuth || cfg.PrivPass != snmpTestPriv {
-		t.Errorf("Profil zurückgestuft: %v %v", cfg, err)
+		t.Errorf("Profil zurückgestuft: Art %q, %v", cfg.Mode, err)
 	}
 	if stand() == old {
 		t.Error("Stand nach dem Ändern unverändert")

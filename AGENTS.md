@@ -666,7 +666,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     verbinden oder umadressieren darf, steht nur in `snmpBindErr` (`system.snmp`; **vorläufig, der Anwender kann es noch ändern**); neue Wege
     zu einer Abfrage prüfen dort. Profile ändern nur mit dem gezeigten Stand (`Stand`). Unvollständige Antworten (`Detail.Partial`)
     überschreiben nie Angaben eines vorhandenen Assets. Ein benutztes v3-Profil wird nur mit bestätigter Geräteliste zu v1/v2c
-    (`snmpOpenList`). Grenzen: Bei Gerätenamen bindet die Regel den Namen, nicht die IP (wer den DNS im Haus ändert, lenkt die Community um);
+    (`snmpOpenList`, samt „Abfrage aus“); wer `enabled` eines Ziels ändert, sperrt vorher mit `netsync.LockSNMPTargets`. Grenzen: Bei Gerätenamen bindet die Regel den Namen, nicht die IP (wer den DNS im Haus ändert, lenkt die Community um);
     v2c auf v3 **und** neue Adresse geht ohne `system.snmp` nur in zwei Schritten.
 
 35. **Proxy-Zertifikat für den Internetzugang** (Anwender 29.12.2026): eigenes Stammzertifikat des Proxys im PDH hinterlegen; bisher nur

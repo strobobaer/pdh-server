@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/integrations/snmp"
+	"pdh/internal/modules/it/netsync"
 )
 
 // SNMP (Zusatz, 0.80.22; alle Arten ab 0.82.504): Zugangsprofile und Geräteliste in der Datenbank. Die Quelle
@@ -254,28 +255,29 @@ func (h *Handler) snmpProfileCreate(ctx context.Context, in SNMPProfileInput) (s
 	return id, err
 }
 
-// snmpOpenList kennzeichnet die Geräte eines Profils mit Adresse und Port. Beim Umstellen auf
+// snmpOpenList kennzeichnet die Geräte eines Profils mit Adresse, Port und „Abfrage aus“. Beim Umstellen auf
 // v1/v2c gilt die Bestätigung nur für genau die gezeigte Liste – auch Adressen, die jemand ohne
 // system.snmp eingetragen hat, sieht so vorher ein Mensch, der Community verschicken lassen darf.
 func snmpOpenList(targets []SNMPTarget) string {
 	lines := make([]string, len(targets))
 	for i, t := range targets {
-		lines[i] = fmt.Sprintf("%s %s %d", t.ID, t.Host, t.Port)
+		lines[i] = fmt.Sprintf("%s %s %d %t", t.ID, t.Host, t.Port, t.Enabled)
 	}
 	sort.Strings(lines)
 	sum := sha256.Sum256([]byte(strings.Join(lines, "\n")))
 	return hex.EncodeToString(sum[:])
 }
 
-// snmpProfileTargetsTx: ID, Adresse und Port der Geräte eines Profils. Ist das Profil in tx
-// gesperrt, kann bis zum Ende keines dazukommen und keines seine Adresse ändern (snmpModeLock).
+// snmpProfileTargetsTx: ID, Adresse, Port und Schalter der Geräte eines Profils. Ist das Profil in tx
+// gesperrt, kann bis zum Ende keines dazukommen, seine Adresse ändern (snmpModeLock) oder ein- und
+// ausgeschaltet werden (netsync.LockSNMPTargets).
 func snmpProfileTargetsTx(ctx context.Context, tx pgx.Tx, profileID string) ([]SNMPTarget, error) {
-	rows, err := tx.Query(ctx, `SELECT id::text, host, port FROM it_snmp_targets WHERE profile_id = $1::uuid`, profileID)
+	rows, err := tx.Query(ctx, `SELECT id::text, host, port, enabled FROM it_snmp_targets WHERE profile_id = $1::uuid`, profileID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (t SNMPTarget, err error) {
-		return t, r.Scan(&t.ID, &t.Host, &t.Port)
+		return t, r.Scan(&t.ID, &t.Host, &t.Port, &t.Enabled)
 	})
 }
 
@@ -696,7 +698,15 @@ func (h *Handler) snmpTargetSetEnabled(ctx context.Context, id string, on bool) 
 	if !itNetUUIDRe.MatchString(id) {
 		return errSNMPNotFound
 	}
-	tag, err := h.db.Exec(ctx, `UPDATE it_snmp_targets SET enabled = $2,
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := netsync.LockSNMPTargets(ctx, tx, strings.ToLower(id)); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `UPDATE it_snmp_targets SET enabled = $2,
 			last_error = CASE WHEN $2 THEN last_error ELSE '' END WHERE id = $1::uuid`, id, on)
 	if err != nil {
 		return err
@@ -704,7 +714,7 @@ func (h *Handler) snmpTargetSetEnabled(ctx context.Context, id string, on bool) 
 	if tag.RowsAffected() == 0 {
 		return errSNMPNotFound
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 // snmpTargetAssetID: Asset eines Eintrags der Liste – abgeglichen oder getrennt ("" = keines;

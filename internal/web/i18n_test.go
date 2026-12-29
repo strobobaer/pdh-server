@@ -153,7 +153,7 @@ func i18nKeys(t *testing.T) map[string][]string {
 		errSNMPTargetLimit, errSNMPSecretUnread, errSNMPNameMissing, errSNMPNameTooLong, errSNMPPort} {
 		add(e.Error(), "snmpErrors")
 	}
-	for _, m := range []string{snmp.MsgPartial, snmp.MsgEmpty, snmp.MsgMute, snmpNeverCommunityText} {
+	for _, m := range []string{snmp.MsgPartial, snmp.MsgTooBig, snmp.MsgEmpty, snmp.MsgMute, snmpNeverCommunityText} {
 		add(m, "snmpErrors")
 	}
 	for _, com := range []string{"", "\n", " x"} { // Ablehnungen der Community und der Art aus snmp.Config.Validate
