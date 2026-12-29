@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -251,8 +250,7 @@ func (h *Handler) renderDeviceError(w http.ResponseWriter, status int, msg strin
 	t, err := h.tmpl.Clone()
 	if err == nil {
 		t = bindLang(t, "de")
-		path := filepath.Join(filepath.Dir(terminalTemplatePath), "terminal_device_error.gohtml")
-		if _, err = t.ParseFiles(path); err == nil {
+		if _, err = parsePages(t, "terminal_device_error.gohtml"); err == nil {
 			err = t.ExecuteTemplate(w, "terminal_device_error.gohtml", terminalDeviceErrorPage{Message: msg})
 		}
 	}

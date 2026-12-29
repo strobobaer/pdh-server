@@ -2,7 +2,7 @@
 # (compose.yaml: context ../..).
 #   src: Quellen + Modul-Cache, PDH-Server und fakeha gebaut; darin läuft der
 #        Crawler (go test -tags mirrorlab).
-#   app: PDH wie in der Produktion (migrations/ und web/ neben dem Programm),
+#   app: PDH wie in der Produktion (nur das Programm, keine Quellen daneben)
 #        unter einer Neustart-Schleife statt systemd.
 FROM golang:1.27.5-bookworm AS src
 WORKDIR /src
@@ -21,8 +21,6 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=src /out/pdh /out/fakeha ./
-COPY migrations ./migrations
-COPY web ./web
 COPY LICENSE COPYING.md LICENSE-EXCEPTION.md THIRD_PARTY_LICENSES.md ./licenses/
 COPY third_party/notices ./licenses/notices
 COPY deploy/mirror-lab/pdh-loop.sh /usr/local/bin/pdh-loop

@@ -25,7 +25,6 @@ import (
 	"net/mail"
 	"net/url"
 	"os"
-	"path/filepath"
 	"pdh/internal/core/users"
 	"regexp"
 	"strconv"
@@ -43,12 +42,10 @@ import (
 )
 
 type Options struct {
-	Addr          string
-	NeedDB        bool          // Datenbank einrichten
-	DBError       string        // letzter Verbindungsfehler (Anzeige)
-	Pool          *pgxpool.Pool // vorhandene Datenbank (nur Administrator anlegen)
-	MigrationsDir string
-	TemplatePath  string
+	Addr    string
+	NeedDB  bool          // Datenbank einrichten
+	DBError string        // letzter Verbindungsfehler (Anzeige)
+	Pool    *pgxpool.Pool // vorhandene Datenbank (nur Administrator anlegen)
 }
 
 type wizard struct {
@@ -69,15 +66,9 @@ type wizard struct {
 
 // Run blockiert, bis die Einrichtung abgeschlossen ist.
 func Run(ctx context.Context, o Options) error {
-	if o.MigrationsDir == "" {
-		o.MigrationsDir = "migrations"
-	}
-	if o.TemplatePath == "" {
-		o.TemplatePath = filepath.Join("web", "templates", "setup.gohtml")
-	}
-	tmpl, err := template.New(filepath.Base(o.TemplatePath)).Funcs(template.FuncMap{
+	tmpl, err := template.New("setup.gohtml").Funcs(template.FuncMap{
 		"list": func(v ...string) []string { return v },
-	}).ParseFiles(o.TemplatePath)
+	}).ParseFS(pdh.Files(), "web/templates/setup.gohtml")
 	if err != nil {
 		return fmt.Errorf("einrichtungsassistent: %w", err)
 	}
@@ -260,7 +251,7 @@ func (w *wizard) watchConfiguredDB(ctx context.Context) {
 			return
 		}
 		// Datenbank da, aber noch ohne Benutzer: nur noch Administrator abfragen.
-		if err := database.RunMigrations(ctx, db.Pool, w.opts.MigrationsDir); err != nil {
+		if err := database.RunMigrationsFS(ctx, db.Pool, pdh.Migrations()); err != nil {
 			db.Close()
 			continue
 		}
@@ -497,7 +488,7 @@ func (w *wizard) finish(rw http.ResponseWriter, r *http.Request) {
 			fail(err)
 			return
 		}
-		if err := database.RunMigrations(ctx, db.Pool, w.opts.MigrationsDir); err != nil {
+		if err := database.RunMigrationsFS(ctx, db.Pool, pdh.Migrations()); err != nil {
 			db.Close()
 			fail(fmt.Errorf("Datenbankstruktur anlegen: %v", err))
 			return

@@ -26,7 +26,8 @@ import (
 
 // BootstrapKey: Werte, die zwingend in der Datei bleiben.
 func BootstrapKey(key string) bool {
-	return strings.HasPrefix(key, "PDH_DATABASE_") || key == "PDH_SETTINGS_KEY" || key == "PDH_ENV_FILE"
+	return strings.HasPrefix(key, "PDH_DATABASE_") || key == "PDH_SETTINGS_KEY" || key == "PDH_ENV_FILE" ||
+		key == "PDH_DEV_FILES" // Entwicklungsschalter (programfiles.go): nie aus der Datenbank
 }
 
 // AgentKey: Zugang zum Update-Agenten und Update-Zweig. Agent und

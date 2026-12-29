@@ -1,9 +1,13 @@
 package infrastructure
 
-import "testing"
+import (
+	"testing"
+
+	"pdh"
+)
 
 func TestValidInfraTypeCoversEnum(t *testing.T) {
-	vals, err := EnumValuesFromMigrations("../../../migrations")
+	vals, err := EnumValuesFromMigrations(pdh.Migrations())
 	if err != nil {
 		t.Fatal(err)
 	}

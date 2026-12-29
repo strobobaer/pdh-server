@@ -791,7 +791,8 @@ func restoreLegacyAssignees(ctx context.Context, tx pgx.Tx, zr *zip.Reader) erro
 var migrationFileRe = regexp.MustCompile(`^(\d+)_.*\.up\.sql$`)
 
 func reapplyMigrations(ctx context.Context, tx pgx.Tx, after int) (int, error) {
-	entries, err := os.ReadDir("migrations")
+	files := pdh.Migrations() // die des laufenden Programms, nicht die des Quellordners
+	entries, err := fs.ReadDir(files, ".")
 	if err != nil {
 		return 0, fmt.Errorf("migrationen lesen: %w", err)
 	}
@@ -812,7 +813,7 @@ func reapplyMigrations(ctx context.Context, tx pgx.Tx, after int) (int, error) {
 	}
 	sort.Slice(ms, func(i, j int) bool { return ms[i].v < ms[j].v })
 	for _, m := range ms {
-		sql, err := os.ReadFile(filepath.Join("migrations", m.name))
+		sql, err := fs.ReadFile(files, m.name)
 		if err != nil {
 			return 0, err
 		}
@@ -1643,16 +1644,26 @@ const (
 	keyUpdateLastVersion  = "update.last_started_version"
 )
 
-// BackupBeforeUpdate erstellt bei Bedarf die Vollsicherung. Fehler werden
-// protokolliert; ist blockOnError gesetzt, wird ein Fehler zurueckgegeben,
-// damit der Start (und damit die Migration) abbricht.
-func BackupBeforeUpdate(ctx context.Context, pool *pgxpool.Pool, commit, migrationsDir string) error {
+// updateBackupRetry: Wartezeit, bevor ein nicht lesbarer Migrationsstand erneut geprüft wird (Tests verkürzen sie).
+var updateBackupRetry = 5 * time.Second
+
+// BackupBeforeUpdate erstellt bei Bedarf die Vollsicherung. Bei einem Fehler – auch, wenn sich nicht feststellen
+// lässt, ob Migrationen anstehen – bricht der Start ab, bevor Migrationen laufen. Frische Datenbank: nichts zu tun.
+func BackupBeforeUpdate(ctx context.Context, pool *pgxpool.Pool, commit string, migrations fs.FS) error {
 	h := &Handler{db: pool}
 	lg := componentLog("backup")
-	pending, initialized, err := database.PendingMigrations(ctx, pool, migrationsDir)
-	if err != nil {
-		lg.Warn().Err(err).Msg("update-sicherung: migrationsstand nicht lesbar")
-		return nil
+	pending, initialized, err := database.PendingMigrations(ctx, pool, migrations)
+	for try := 1; err != nil; try++ {
+		lg.Warn().Err(err).Int("versuch", try).Msg("update-sicherung: migrationsstand nicht lesbar")
+		if try == 3 { // nie „nichts zu sichern“ annehmen: danach liefen Migrationen ohne Sicherung
+			return fmt.Errorf("Datenbankstand nicht lesbar, ob eine Sicherung nötig ist, bleibt offen: %w", err)
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("Datenbankstand nicht lesbar: %w", ctx.Err())
+		case <-time.After(updateBackupRetry):
+		}
+		pending, initialized, err = database.PendingMigrations(ctx, pool, migrations)
 	}
 	if !initialized {
 		return nil // frische Installation - nichts zu sichern

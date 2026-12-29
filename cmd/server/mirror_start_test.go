@@ -83,12 +83,12 @@ func TestDetectWithRetry(t *testing.T) {
 }
 
 func TestWatchSchemaCatchUp(t *testing.T) {
-	seq := []int{2, 1, 0}
+	seq := []schemaState{{Behind: true}, {Behind: true}, {}}
 	i, done := 0, 0
-	watchSchemaCatchUp(context.Background(), time.Millisecond, func(context.Context) (int, error) {
-		n := seq[i]
+	watchSchemaCatchUp(context.Background(), time.Millisecond, func(context.Context) (schemaState, error) {
+		s := seq[i]
 		i++
-		return n, nil
+		return s, nil
 	}, func() { done++ })
 	if done != 1 || i != 3 {
 		t.Fatalf("done=%d Prüfungen=%d", done, i)
@@ -99,12 +99,12 @@ func TestWatchSchemaCatchUpErrorsKeepWaiting(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	checks, done := 0, 0
-	watchSchemaCatchUp(ctx, time.Millisecond, func(context.Context) (int, error) {
+	watchSchemaCatchUp(ctx, time.Millisecond, func(context.Context) (schemaState, error) {
 		checks++
 		if checks == 5 {
 			cancel()
 		}
-		return 0, errors.New("datenbank weg")
+		return schemaState{}, errors.New("datenbank weg")
 	}, func() { done++ })
 	if done != 0 || checks != 5 {
 		t.Fatalf("done=%d Prüfungen=%d", done, checks)
@@ -115,15 +115,62 @@ func TestWatchSchemaCatchUpPendingStays(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	checks, done := 0, 0
-	watchSchemaCatchUp(ctx, time.Millisecond, func(context.Context) (int, error) {
+	watchSchemaCatchUp(ctx, time.Millisecond, func(context.Context) (schemaState, error) {
 		checks++
 		if checks == 5 {
 			cancel()
 		}
-		return 1, nil
+		return schemaState{Behind: true}, nil
 	}, func() { done++ })
 	if done != 0 {
 		t.Fatalf("done=%d", done)
+	}
+}
+
+// Passiver Server mit altem Programm: Der aktive ist aktualisiert, die Datenbank ist weiter. Offen ist nichts,
+// trotzdem darf der Wächter nicht neu starten – das wiederholte sich sonst alle 30 s. Erst wenn beides passt.
+func TestWatchSchemaDatabaseAheadNoRestart(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	checks, done := 0, 0
+	watchSchemaCatchUp(ctx, time.Millisecond, func(context.Context) (schemaState, error) {
+		checks++
+		if checks == 5 {
+			cancel()
+		}
+		return schemaState{Ahead: true}, nil
+	}, func() { done++ })
+	if done != 0 {
+		t.Fatalf("Datenbank voraus: Neustart nach %d Prüfungen", checks)
+	}
+	seq := []schemaState{{Ahead: true}, {Ahead: true, Behind: true}, {}}
+	i := 0
+	watchSchemaCatchUp(context.Background(), time.Millisecond, func(context.Context) (schemaState, error) {
+		i++
+		return seq[i-1], nil
+	}, func() { done++ })
+	if done != 1 || i != 3 {
+		t.Fatalf("Datenbank passt wieder: done=%d nach %d Prüfungen", done, i)
+	}
+}
+
+// Ist der Stand nicht lesbar, bleibt der Spiegel eingeschränkt.
+func TestMirrorRestriction(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		state  schemaState
+		err    error
+		want   bool
+		reason string
+	}{
+		{"passt", schemaState{}, nil, false, ""},
+		{"hinkt hinterher", schemaState{Behind: true}, nil, true, ""},
+		{"voraus", schemaState{Ahead: true}, nil, true, "Programm zu alt für diese Datenbank"},
+		{"nicht lesbar", schemaState{}, errors.New("weg"), true, ""},
+	} {
+		if got, reason := mirrorRestriction(c.state, c.err); got != c.want || reason != c.reason {
+			t.Errorf("%s: %v %q", c.name, got, reason)
+		}
 	}
 }
 

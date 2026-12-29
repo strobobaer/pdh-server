@@ -15,7 +15,6 @@ P=pdh-mirror-lab
 PG1=$P-pg1 PG2=$P-pg2 PDH1=$P-pdh1 PDH2=$P-pdh2
 ADMIN=laboradmin ADMIN_PASS='Labor-Admin-2026!'
 NUTZER=labornutzer NUTZER_PASS='Labor-Nutzer-2026!'
-DUMMY_MIG=/app/migrations/9999_mirror_lab_dummy.up.sql
 SCENARIOS=(start crawl posts anmeldung version hochstufen)
 
 dc() { docker compose -f "$compose_file" "$@"; }
@@ -254,12 +253,24 @@ sc_anmeldung() {
 }
 
 sc_version() {
-    local body r
-    # Bei Abbruch (fail beendet die Subshell): Dummy-Migration entfernen, pdh2 neu starten
-    trap 'docker exec "$PDH2" rm -f "$DUMMY_MIG" >/dev/null 2>&1; pdh_restart "$PDH2" >/dev/null 2>&1' EXIT
-    log "  Dummy-Migration $DUMMY_MIG in pdh2, Neustart"
-    docker exec "$PDH2" sh -c "echo 'SELECT 1;' > $DUMMY_MIG"
-    pdh_restart "$PDH2" || fail "pdh2 startet mit Dummy-Migration nicht neu"
+    local body r last
+    # Der aktive Server ist noch nicht aktualisiert: Auf pg1 fehlt der Vermerk der jüngsten Migration (repliziert zu
+    # pg2), für pdh2 steht sie damit aus. pdh1 läuft durch und wird hier nie neu gestartet. Der Vermerk liegt so
+    # lange in lab_version_merk und kommt am Ende zurück, auch bei Abbruch (fail beendet die Subshell).
+    lab_mig_back() {
+        psql1 "INSERT INTO schema_migrations SELECT * FROM lab_version_merk ON CONFLICT (version) DO NOTHING" >/dev/null &&
+            psql1 "DROP TABLE lab_version_merk" >/dev/null
+    }
+    trap 'lab_mig_back 2>/dev/null; pdh_restart "$PDH2" >/dev/null 2>&1' EXIT
+    psql1 "CREATE TABLE lab_version_merk AS SELECT * FROM schema_migrations ORDER BY version DESC LIMIT 1" >/dev/null
+    last="$(psql1 "SELECT version FROM lab_version_merk")"
+    [[ -n "$last" ]] || fail "keine Migration in schema_migrations"
+    log "  Vermerk der Migration $last auf pg1 zurückgestellt, Neustart von pdh2"
+    psql1 "DELETE FROM schema_migrations WHERE version = $last" >/dev/null
+    mig_gone() { [[ "$(psql2 "SELECT count(*) FROM schema_migrations WHERE version = $last")" == 0 ]]; }
+    mig_here() { [[ "$(psql2 "SELECT count(*) FROM schema_migrations WHERE version = $last")" == 1 ]]; }
+    wait_until 20 mig_gone || fail "Stand kommt auf pg2 nicht an"
+    pdh_restart "$PDH2" || fail "pdh2 startet mit veraltetem Schema nicht neu"
     mode_is pdh2 spiegel || fail "pdh2 nicht im Spiegelmodus: $(health pdh2)"
     docker logs --tail 200 "$PDH2" 2>&1 | grep 'spiegelmodus: PDH startet nur lesend' | tail -n1 | grep -q '"schema_veraltet":true' ||
         fail "pdh2 meldet kein veraltetes Schema"
@@ -270,9 +281,10 @@ sc_version() {
     r="$(lcurl -o /dev/null -b /tmp/jar-version -H 'Accept: text/html' -w '%{http_code} %{redirect_url}' http://pdh2:8090/tickets)"
     log "  GET /tickets: $r"
     [[ "$r" == "302 "*"/admin/server-config?tab=ha" ]] || fail "GET /tickets leitet nicht auf den Ausfallschutz um: $r"
-    log "  Dummy-Migration entfernen, Neustart"
-    docker exec "$PDH2" rm -f "$DUMMY_MIG"
-    pdh_restart "$PDH2" || fail "pdh2 startet ohne Dummy-Migration nicht neu"
+    log "  Vermerk zurückschreiben, Neustart"
+    lab_mig_back || fail "Vermerk der Migration $last nicht zurückgeschrieben"
+    wait_until 20 mig_here || fail "Vermerk kommt auf pg2 nicht an"
+    pdh_restart "$PDH2" || fail "pdh2 startet mit aktuellem Schema nicht neu"
     mode_is pdh2 spiegel || fail "pdh2 nach dem Aufräumen nicht im Spiegelmodus"
     trap - EXIT
 }

@@ -2339,6 +2339,12 @@ func (h *Handler) Routes() chi.Router {
 
 // ── Helpers ──────────────────────────────────────────────────
 
+// loginBroken steht allein (ohne Vorlagen, Stil und Skripte): Genau die sind hier das Problem.
+const loginBroken = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PDH</title></head>
+<body><h1>Die Anmeldeseite kann gerade nicht angezeigt werden</h1>
+<p>Bitte in ein paar Minuten neu laden. Bleibt die Meldung stehen, bitte die Administration informieren: Die Ursache steht im Server-Protokoll.</p>
+<p><a href="/login">Neu laden</a></p></body></html>`
+
 func (h *Handler) render(w http.ResponseWriter, tmpl string, data interface{}) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	t, err := h.tmpl.Clone()
@@ -2348,62 +2354,31 @@ func (h *Handler) render(w http.ResponseWriter, tmpl string, data interface{}) {
 	}
 	t = bindLang(t, langOf(data))
 	if tmpl == "login" {
-		lt, _ := t.ParseFiles("web/templates/login.gohtml")
-		lt.ExecuteTemplate(w, "login.gohtml", data)
-		return
-	}
-	if _, err2 := t.ParseFiles("web/templates/" + tmpl + ".gohtml"); err2 != nil {
-		if renderStale(err2) || renderUpdateRunning() {
-			renderUpdating(w)
+		var page bytes.Buffer
+		lt, err := parsePages(t, "login.gohtml")
+		if err == nil {
+			err = lt.ExecuteTemplate(&page, "login.gohtml", data)
+		}
+		if err != nil {
+			componentLog("http").Error().Err(err).Str("dateien", pdh.FilesSource()).Msg("anmeldeseite lässt sich nicht aufbauen")
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(loginBroken))
 			return
 		}
+		_, _ = w.Write(page.Bytes())
+		return
+	}
+	if _, err2 := parsePages(t, tmpl+".gohtml"); err2 != nil {
 		http.Error(w, "Parse: "+err2.Error(), 500)
 		return
 	}
-	var page bytes.Buffer // erst ganz aufbauen: während eines Updates darf keine halbe Seite hinausgehen
+	var page bytes.Buffer // erst ganz aufbauen: bei einem Fehler darf keine halbe Seite hinausgehen
 	err3 := t.ExecuteTemplate(&page, frameTemplateName(data), data) // klassisch oder neuer Rahmen (ui_frame.go)
-	if err3 != nil && (renderStale(err3) || renderUpdateRunning()) {
-		renderUpdating(w)
-		return
-	}
 	if err3 != nil {
 		http.Error(w, "Template-Fehler: "+err3.Error(), 500)
 		return
 	}
 	_, _ = w.Write(page.Bytes())
-}
-
-// renderUpdateRunning: Die Datei VERSION auf der Platte weicht vom laufenden Programm ab – die Seitendateien sind schon
-// neu, der Neustart steht noch aus. Dann ist auch ein fehlendes Feld kein Programmfehler.
-func renderUpdateRunning() bool {
-	disk, err := os.ReadFile("VERSION")
-	return err == nil && strings.TrimSpace(string(disk)) != pdh.Version()
-}
-
-// renderStale: Die Seitendatei auf der Platte ist neuer als das laufende Programm – sie
-// verlangt einen Baustein oder eine Funktion, die erst die neue Version kennt. Das gibt es
-// nur während eines Updates, zwischen dem Einspielen der Dateien und dem Neustart.
-func renderStale(err error) bool {
-	if err == nil {
-		return false
-	}
-	s := err.Error()
-	return strings.Contains(s, "no such template") || (strings.Contains(s, "function ") && strings.Contains(s, " not defined"))
-}
-
-// renderUpdating: kurze Seite statt eines Vorlagenfehlers; lädt sich nach 15 s neu.
-// html/template meldet einen fehlenden Baustein, bevor es etwas ausgibt.
-func renderUpdating(w http.ResponseWriter) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Retry-After", "15")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusServiceUnavailable)
-	_, _ = w.Write([]byte(`<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="refresh" content="15"><title>PDH wird aktualisiert</title>
-<style>body{font-family:system-ui,sans-serif;margin:0;min-height:100vh;display:grid;place-items:center;background:#f5f6f7;color:#1d2d3e}
-div{max-width:420px;padding:24px;text-align:center}h1{font-size:19px;margin:0 0 8px}p{font-size:14px;margin:0;color:#556b82}
-@media (prefers-color-scheme:dark){body{background:#12171c;color:#eaecee}p{color:#a9b4be}}</style></head>
-<body><div role="status"><h1>Das PDH wird gerade aktualisiert</h1><p>Die Seite lädt in wenigen Sekunden von selbst neu. Deine gespeicherten Daten bleiben erhalten.</p></div></body></html>`))
 }
 
 func esc(s string) string {

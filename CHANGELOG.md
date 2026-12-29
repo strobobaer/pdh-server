@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.495] – 2026-12-29
+## [0.82.496] – 2026-12-29
 
 ### Neu
 - Rechtskataster: Betriebliche Pflichten ohne Anlage, zum Beispiel Unterweisung, Meldung oder Gefährdungsbeurteilung, mit eigener Frist, Zuständigen und freiwilliger Abteilung.
@@ -30,6 +30,17 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Betriebliche Pflichten sehen nur Personen mit dem Recht in der Abteilung und die Zuständigen; Nachweise lassen sich weder ändern noch löschen und nur über die Pflicht herunterladen.
+
+## [0.82.495] – 2026-12-29
+
+### Behoben
+- Update: Startet das PDH neu, während die neue Version noch gebaut wird, läuft es jetzt mit der bisherigen Version weiter. Bisher brach der Start ab, bis die neue Version fertig war.
+- Update: Die bisherige Version führt in dieser Zeit keine Datenbank-Änderungen der neuen Version mehr aus.
+- Beim Update **auf** diese Version kann das ein letztes Mal auftreten: Startet das PDH dabei von selbst neu, ist es bis zum Ende des Updates nicht erreichbar.
+- Verbund: Der wartende Server startet nicht mehr alle 35 Sekunden neu, wenn der aktive Server schon aktualisiert ist und er selbst noch die alte Version hat.
+- Verbund: Kann der wartende Server den Stand der Datenbank nicht lesen, bleibt die Anmeldung dort eingeschränkt, bis die Prüfung gelingt.
+- Update: Lässt sich nicht feststellen, ob Datenbank-Änderungen anstehen, bricht der Start mit einer Meldung ab. Bisher liefen sie dann ohne Sicherung.
+- Lässt sich die Anmeldeseite nicht aufbauen, erscheint ein verständlicher Hinweis statt einer leeren Seite.
 
 ## [0.82.494] – 2026-12-29
 

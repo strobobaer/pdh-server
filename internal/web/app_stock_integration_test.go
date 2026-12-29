@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"pdh/internal/modules/inventory"
+	"pdh/pkg/testdb"
 )
 
 type appStockEnv struct {
@@ -41,15 +42,17 @@ func newAppStockEnv(t *testing.T, perms ...string) *appStockEnv {
 	}
 	t.Cleanup(func() {
 		bg := context.Background()
+		// Lagerbuchungen sind festgeschrieben: Aufräumen nur über den gemeinsamen Helfer
+		if err := testdb.PurgeStock(bg, s.pool, testdb.Scope{Parts: s.parts}); err != nil {
+			t.Errorf("Lagerbuchungen aufräumen: %v", err)
+		}
 		tx, err := s.pool.Begin(bg)
 		if err != nil {
 			return
 		}
 		defer tx.Rollback(bg)
-		// Lagerbuchungen sind festgeschrieben: nur für das Aufräumen ohne Auslöser
 		_, _ = tx.Exec(bg, `SET LOCAL session_replication_role = replica`)
 		for _, id := range s.parts {
-			_, _ = tx.Exec(bg, `DELETE FROM stock_movements WHERE part_id = $1::uuid`, id)
 			_, _ = tx.Exec(bg, `DELETE FROM fault_pending_parts WHERE part_id = $1::uuid`, id)
 			_, _ = tx.Exec(bg, `DELETE FROM spare_part_stock WHERE part_id = $1::uuid`, id)
 			_, _ = tx.Exec(bg, `DELETE FROM spare_parts WHERE id = $1::uuid`, id)
