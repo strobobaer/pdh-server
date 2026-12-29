@@ -607,6 +607,13 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Wartungsaufträgen lehnen gebuchte Zeit bisher ab; Materialbewegungen sind unveränderlich; laufende Arbeit am Terminal;
     Vorgänge, die auch an einer Anlage hängen; Verknüpfungen mit Fremdsystemen. Nur Bereichsadministrator IT (`it.admin`).
 
+29. **Kennwort-Tresor für jeden Benutzer (Vaultwarden)** (Anwender 29.12.2026, **eingereiht** nach Punkt 28, Kurzentwurf nötig):
+    Bitwarden-kompatibler Server als abschaltbarer Zusatzdienst auf dem eigenen Server, zuerst im Testverbund; persönliche Tresore und
+    gemeinsame Kennwörter je Abteilung. Das PDH lädt Benutzer ein, sperrt beim Ausscheiden, bietet den Menüpunkt „Kennwörter“; es kann
+    die Kennwörter nie lesen, das Master-Kennwort bleibt je Person nötig. Im Entwurf zu klären: was die Schnittstelle von Vaultwarden
+    (Einladen, Sperren, Sammlungen) wirklich erlaubt, Anmeldung über das PDH (OpenID Connect, das PDH ist bisher kein Anbieter dafür),
+    eigene Adresse mit Zertifikat, Sicherung, Umzug im Verbund, Updates, vergessenes Master-Kennwort, Lizenz (AGPL, nur als eigener Dienst).
+
 ### Wartet auf den Anwender
 
 1. Alte Editoren und `label_templates`: Claude testet (automatisch und im Browser an lokaler Testinstanz) und legt eine
