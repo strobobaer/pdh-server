@@ -171,11 +171,18 @@ sync_system() {
   systemctl daemon-reload
 }
 
-restart_services() {
-  systemctl try-restart pdh-update-agent.service 9>&-
-  systemctl try-restart pdh.service 9>&-
+restart_unit() { # Von Hand Angehaltenes bleibt aus. Abgestürztes startet wieder: „try-restart“ ließe es liegen, die Startsperre von systemd hielte es fest
+  case $(systemctl show -p ActiveState --value "$1" 2>/dev/null) in
+    inactive | "") return 0 ;;
+  esac
+  systemctl reset-failed "$1" 2>/dev/null
+  systemctl restart "$1" 9>&-
 }
-restart_docker() { systemctl is-active --quiet docker.service || return 0; systemctl restart docker.service 9>&-; }
+restart_services() {
+  restart_unit pdh-update-agent.service
+  restart_unit pdh.service
+}
+restart_docker() { restart_unit docker.service; }
 
 set_certs() { # Ordner $1 (darf leer sein) als neuer Stand
   rm -rf /etc/pdh/internet/certs.neu

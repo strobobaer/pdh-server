@@ -1,5 +1,6 @@
 {{/* Internetzugang (internal/web/internet_access.go): Reiter der Server-Einstellungen, nur neuer Rahmen. Daten: inetPanel.
-     Solange eine Änderung läuft oder auf Bestätigung wartet, fragt die Karte alle 3 s nach (GET). */}}
+     Solange eine Änderung läuft oder auf Bestätigung wartet, fragt die Karte alle 3 s nach (GET).
+     hx-sync: Ein Knopf bricht die laufende Nachfrage ab, sonst ersetzt sie die Karte und seine Antwort geht verloren. */}}
 {{define "internet-rows"}}
 <div class="ia-table"><table class="table"><thead><tr><th>{{t "Ziel"}}</th><th>{{t "Wofür"}}</th><th>{{t "Ergebnis"}}</th></tr></thead><tbody>
 {{range .}}<tr><td class="ia-host">{{.Host}}</td><td>{{.Purpose}}</td>
@@ -24,7 +25,7 @@
   <small class="sc-sub">{{t "Nur dann lädt Docker neue Versionen über die Firewall. Grafana, n8n und pgAdmin sind kurz weg."}}</small></span></label>{{end}}
 
 {{define "internet-panel"}}
-<div id="internet-panel"{{if .Polling}} hx-get="/admin/server-config/internet" hx-trigger="every 3s" hx-swap="outerHTML"{{end}}>
+<div id="internet-panel"{{if .Polling}} hx-get="/admin/server-config/internet" hx-trigger="every 3s" hx-swap="outerHTML" hx-sync="this:drop"{{end}}>
 <style>
 .ia-cert{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--sp-1) var(--sp-3);margin:0 0 var(--sp-2);font-size:var(--fs-sm)}
 .ia-cert dt{color:var(--muted)} .ia-cert dd{margin:0;overflow-wrap:anywhere}
@@ -35,6 +36,7 @@
 .ia-field{display:grid;gap:var(--sp-1);margin:0 0 var(--sp-3);max-width:32rem;font-size:var(--fs-sm)}
 .ia-check{display:flex;gap:var(--sp-2);align-items:flex-start;margin:0 0 var(--sp-3);font-size:var(--fs-sm)} .ia-check small{display:block}
 .ia-row{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center} .ia-row form{margin:0}
+#internet-panel summary{font-size:var(--fs-sm)}
 .ia-table{overflow-x:auto} .ia-host{overflow-wrap:anywhere}
 @media (max-width:640px){.ia-table thead{display:none} .ia-table table,.ia-table tbody,.ia-table tr,.ia-table td{display:block;width:auto}
 .ia-table tr{border-bottom:1px solid var(--border);padding:var(--sp-2) 0} .ia-table td{border:0;padding:0} .ia-host{font-weight:600}}
@@ -47,8 +49,8 @@
 {{else if .Wait}}<div class="ia-box warn" role="status">
   <p style="margin:0 0 var(--sp-2)"><i class="ti ti-clock-pause ia-warn" aria-hidden="true"></i> <b>{{t "Angewendet. Bitte bestätigen."}}</b> {{t "Ohne Bestätigung stellt der Server in etwa %d Min. den vorigen Stand wieder her." .Minutes}}</p>
   <div class="ia-row">
-    <form hx-post="/admin/server-config/internet/confirm" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="find button" data-band-action><input type="hidden" name="id" value="{{.St.State.ID}}"><button class="btn btn-primary" type="submit"><i class="ti ti-check" aria-hidden="true"></i> {{t "Änderung behalten"}}</button></form>
-    <form hx-post="/admin/server-config/internet/revert" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="find button" data-band-action><button class="btn" type="submit"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Zurücknehmen"}}</button></form>
+    <form hx-post="/admin/server-config/internet/confirm" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="find button" data-band-action><input type="hidden" name="id" value="{{.St.State.ID}}"><button class="btn btn-primary" type="submit"><i class="ti ti-check" aria-hidden="true"></i> {{t "Änderung behalten"}}</button></form>
+    <form hx-post="/admin/server-config/internet/revert" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="find button" data-band-action><button class="btn" type="submit"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Zurücknehmen"}}</button></form>
   </div></div>
 {{else if .LastMsg}}<div class="ia-box {{.LastKind}}"><i class="ti ti-info-circle ia-{{.LastKind}}" aria-hidden="true"></i> {{.LastMsg}}</div>{{end}}
 {{if .Warn}}<div class="ia-box warn"><i class="ti ti-alert-triangle ia-warn" aria-hidden="true"></i> {{.Warn}}</div>{{end}}
@@ -57,7 +59,7 @@
   <div class="card-title"><span><i class="ti ti-world-check" aria-hidden="true"></i> {{t "Verbindung prüfen"}}</span><span class="sc-sub">{{t "ändert nichts am Server"}}</span></div>
   <p class="sc-sub" style="margin:0 0 var(--sp-3)">{{t "Der Server ruft jedes Ziel auf, das die eingeschalteten Funktionen brauchen, und sagt, ob die Firewall es durchlässt, sperrt oder die Verschlüsselung aufbricht."}}</p>
   <div class="ia-row" style="margin-bottom:var(--sp-3)">
-    <form hx-post="/admin/server-config/internet/probe" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="find button" data-band-action><button class="btn btn-primary" type="submit"><i class="ti ti-stethoscope" aria-hidden="true"></i> {{t "Jetzt prüfen"}}</button></form>
+    <form hx-post="/admin/server-config/internet/probe" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="find button" data-band-action><button class="btn btn-primary" type="submit"><i class="ti ti-stethoscope" aria-hidden="true"></i> {{t "Jetzt prüfen"}}</button></form>
     <a class="btn" href="/admin/server-config/internet/freigabe" target="_blank" rel="noopener"><i class="ti ti-printer" aria-hidden="true"></i> {{t "Freigabeliste drucken"}}</a>
     {{with .RowsAt}}<span class="sc-sub">{{t "Letzte Prüfung"}}: {{.}}</span>{{end}}
   </div>

@@ -14,7 +14,7 @@ is() { local v=${2//\": /\":}; if [[ $v == *"$3"* ]]; then ok=$((ok + 1)); echo 
 phase() { x "sed -n 's/^phase=//p' /var/lib/pdh-internet/state 2>/dev/null"; }
 msg() { x "sed -n 's/^msg=//p' /var/lib/pdh-internet/state"; }
 until_phase() { local i p; for i in $(seq "${2:-150}"); do p=$(phase); [[ $p == "$1" ]] && break; sleep 1; done; echo "$p"; }
-ready() { for _ in $(seq 60); do x "curl -sf -m 3 http://127.0.0.1:8091/health >/dev/null && curl -sf -m 3 http://127.0.0.1:8090/health >/dev/null" && return; sleep 1; done; echo "  Server wird nicht bereit"; }
+ready() { for _ in $(seq 60); do x "curl -sf -m 3 http://127.0.0.1:8091/health >/dev/null && curl -sf -m 3 http://127.0.0.1:8090/health >/dev/null" && return; sleep 1; done; bad=$((bad + 1)); echo "  FEHLT Server wird nicht bereit"; }
 etc() { x "cd /etc && find . \( -type f -o -type l \) ! -path './mtab' ! -name '.updated' | sort | xargs -d '\n' sha256sum 2>/dev/null | sha256sum; find . -type d | sort | sha256sum; find . -type l -printf '%p %l\n' | sort | sha256sum"; }
 j() { python -c 'import json,sys; print(json.dumps(sys.stdin.buffer.read().decode()))'; }
 fp() { openssl x509 -noout -fingerprint -sha256 | sed 's/.*=//; s/://g' | tr 'A-F' 'a-f' | tr -d '\r'; }
@@ -92,12 +92,14 @@ add "$Z" >/dev/null; until_phase wait >/dev/null; short 5; power_cut 6
 is "zurückgenommen" "$(until_phase restored 90)" restored
 ready; is "Stand wie vorher" "$(etc)" "$WITH"
 
-echo "8. Dienst startet nicht mehr"
-x 'mkdir -p /run/systemd/system/pdh.service.d && printf "[Service]\nExecStart=\nExecStart=/bin/false\n" >/run/systemd/system/pdh.service.d/99-labor.conf'
-add "$Z" >/dev/null; is "zurückgenommen" "$(until_phase restored 240)" restored
+echo "8. Dienst startet mit dem neuen Zertifikat nicht mehr"
+# stürzt in schneller Folge ab, bis systemd aufgibt; nach der Rücknahme muss er ohne Hilfe wieder laufen
+x "mkdir -p /run/systemd/system/pdh.service.d && printf '[Service]\nRestartSec=100ms\nExecStartPre=/usr/bin/test ! -e /usr/local/share/ca-certificates/pdh-internet-$(fp <<<"$Z").crt\n' >/run/systemd/system/pdh.service.d/99-labor.conf"
+add "$Z" >/dev/null; sleep 15; is "systemd hat aufgegeben" "$(x 'systemctl show -p ActiveState --value pdh')" failed
+is "zurückgenommen" "$(until_phase restored 240)" restored
 is "Grund" "$(msg)" "antwortet ein Dienst nicht"
-x 'mv /run/systemd/system/pdh.service.d/99-labor.conf /run/labor-weg; systemctl daemon-reload; systemctl restart pdh'
-ready; is "Stand wie vorher" "$(etc)" "$WITH"
+ready; is "PDH läuft wieder" "$(x 'systemctl is-active pdh')" active; is "Stand wie vorher" "$(etc)" "$WITH"
+x 'mv /run/systemd/system/pdh.service.d/99-labor.conf /run/labor-weg; systemctl daemon-reload'
 
 echo "9. Fremdes bleibt"
 E=$(mk "Eigene CA" -days 20); printf '%s\n' "$E" | x 'cat >/usr/local/share/ca-certificates/firma.crt; update-ca-certificates >/dev/null 2>&1'
