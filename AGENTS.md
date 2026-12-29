@@ -599,7 +599,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     als Dauer, Etiketten 62 × 29 quer und Kanban 90 × 128 schneiden Text ab (Frage an den Anwender), Freigeben von
     Vorlagen und Ausfüllformulare am PC nicht geprüft.
 
-28. **IT-Assets samt Vorgängen löschen** (Anwender 29.12.2026, **eingereiht**, Kurzentwurf nötig): heute verhindert `it_delete.go` das
+28. **IT-Assets samt Vorgängen löschen** (Anwender 29.12.2026, **im Bau** in `D:/pdh-p-itdel`; Entwurf `2026-12-29-it-assets-loeschen-design.md` samt Antworten: Nachweise archivieren, gemeinsame Vorgänge behalten, bei fremder Abteilung Gerät stehen lassen, Vorgemerkte nach **30 Tagen automatisch**, Netzwerksuche gesperrt): heute verhindert `it_delete.go` das
     Löschen, sobald etwas am Gerät hängt. Gewünscht: einzeln, mehrere angekreuzte oder alle gefilterten IT-Assets löschen, zugehörige
     Vorgänge mit. Entschieden: „Sofort löschen“ **und** „Zum Löschen vormerken“ (vorhandener Bereinigungslauf, `record_state.go`),
     vorher Übersicht, was mitgelöscht wird; bei „alle“ die Anzahl eintippen. Gebuchte **Zeiten bleiben** bei der Person und in der
