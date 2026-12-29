@@ -252,6 +252,10 @@ func (h *Handler) printPreview(inner http.HandlerFunc) http.HandlerFunc {
 		busy := func(note string) {
 			h.printRefuse(w, r, http.StatusServiceUnavailable, printPageData{Note: tr(h.requestLang(r), note), Retry: true})
 		}
+		if whole && h.Mirror().On {
+			h.printNoSave(w, r, &printRun{})
+			return
+		}
 		var run *printRun
 		var b *printBuffer
 		var big func() // Platz für eine große Übertragung, bis sie zu Ende ist
@@ -262,7 +266,7 @@ func (h *Handler) printPreview(inner http.HandlerFunc) http.HandlerFunc {
 		}()
 		// Gewartet wird auf einen solchen Platz immer ohne Datei im Speicher und ohne Platz zum Erzeugen. Zeigt sich die Größe
 		// erst beim Erzeugen und ist keiner frei, entsteht die Datei danach ein zweites Mal.
-		for wait := whole; ; wait = true {
+		for wait := false; ; wait = true {
 			if wait {
 				if big = printBigSlot(r.Context()); big == nil {
 					busy(msgPrintBigBusy)
@@ -310,7 +314,7 @@ func (h *Handler) printPreview(inner http.HandlerFunc) http.HandlerFunc {
 				http.Redirect(w, r, printQuery(r, r.URL.Path), http.StatusSeeOther)
 				return
 			}
-			if run.viewOnly || h.Mirror().On { // die Seite zeigt den Weg dann nicht; hier gilt es auch für den direkten Aufruf
+			if run.viewOnly { // die Seite zeigt den Weg dann nicht; hier gilt es auch für den direkten Aufruf
 				h.printNoSave(w, r, run)
 				return
 			}

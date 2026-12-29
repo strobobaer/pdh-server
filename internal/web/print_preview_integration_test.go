@@ -525,6 +525,8 @@ func TestPrintPreviewBigTransfers(t *testing.T) {
 	const path = "/test/gross/blatt"
 	at, release := make(chan struct{}, 8), make(chan struct{})
 	var wg sync.WaitGroup
+	done := sync.OnceFunc(func() { close(release); wg.Wait() })
+	defer done() // auch nach einem Abbruch: sonst hängen die Empfänger und ihre Plätze
 	slow := func(query string) *stuckWriter {
 		w := &stuckWriter{httptest.NewRecorder(), at, release}
 		req := withUser(httptest.NewRequest("GET", path+query, nil), &users.User{ID: "a", Role: "admin"})
@@ -568,14 +570,16 @@ func TestPrintPreviewBigTransfers(t *testing.T) {
 	if d := time.Since(start); d > 2*time.Second {
 		t.Errorf("große Übertragungen halten die Vorschau auf: %v", d)
 	}
+	if w := printGet(r, "/test/klein/blatt?ganz=1", "a", "admin", true); w.Code != http.StatusSeeOther { // klein: kein Warten auf große
+		t.Errorf("kleine Unterlage ganz: %d", w.Code)
+	}
 	if w := printGet(r, path, "a", "admin", true); w.Code != http.StatusRequestEntityTooLarge {
 		t.Errorf("Hinweis auf die Größe: %d", w.Code)
 	}
 	if len(printRenderSlots) != 0 {
 		t.Errorf("%d Plätze zum Erzeugen belegt", len(printRenderSlots))
 	}
-	close(release)
-	wg.Wait()
+	done()
 	for i, w := range append(open, late) {
 		if w.Code != http.StatusOK || w.Body.Len() != 48 {
 			t.Errorf("Übertragung %d: %d, %d Zeichen", i, w.Code, w.Body.Len())
