@@ -335,7 +335,7 @@ func TestITDeletionMarks(t *testing.T) {
 	f.exec(`UPDATE it_assets SET status = 'maintenance' WHERE id = $1::uuid`, f.asset)
 	f.rec("ticket", "v1", f.infraA)
 	now := time.Now()
-	at := func(days int) time.Time { return now.AddDate(0, 0, days) }
+	at := func(days int) time.Time { return now.AddDate(0, 0, days).Add(time.Duration(days) * time.Minute) } // je Tag etwas mehr als 24 Stunden
 	run := func(days int) {
 		t.Helper()
 		f.must(f.h.runITDeletionMarks(t.Context(), at(days)))
@@ -363,7 +363,7 @@ func TestITDeletionMarks(t *testing.T) {
 	if status() != "retired" || got("due_on") != itDelDay(at(30)) {
 		t.Fatalf("Status %s, fällig %s", status(), got("due_on"))
 	}
-	if body := f.call(f.boss, "GET", "/it/"+f.asset, nil).Body.String(); !strings.Contains(body, "Wird am "+itDelDue(now).Format("02.01.2006")+" mit allen Vorgängen gelöscht.") {
+	if body := f.call(f.boss, "GET", "/it/"+f.asset, nil).Body.String(); !strings.Contains(body, "Wird frühestens am "+itDelDue(now).Format("02.01.2006")+" gelöscht; Nachweise werden archiviert, gemeinsame Vorgänge bleiben.") {
 		t.Error("Kennzeichen am Gerät fehlt")
 	}
 	// Aufheben: alter Status zurück
@@ -377,8 +377,8 @@ func TestITDeletionMarks(t *testing.T) {
 	}
 	run(23)
 	run(23)
-	if got("told7_on") == "" || told("mit allen Vorgängen gelöscht") != 1 {
-		t.Errorf("Bescheid 7 Tage vorher: %d", told("mit allen Vorgängen gelöscht"))
+	if got("told7_on") == "" || told("wird frühestens am "+itDelDue(now).Format("02.01.2006")+" gelöscht. Nachweise werden archiviert") != 1 {
+		t.Errorf("Bescheid 7 Tage vorher: %d", told("wird frühestens am"))
 	}
 	// Server war am Vortag aus: erst Bescheid, dann einen Tag warten
 	run(31)
@@ -397,9 +397,7 @@ func TestITDeletionMarks(t *testing.T) {
 	}
 	// neu vormerken, Arbeit läuft: einmal melden, am nächsten Tag wieder versuchen
 	mark()
-	ready := func() {
-		f.exec(`UPDATE it_deletion_marks SET due_on = $2::date, told1_on = $3::date, last_try = NULL WHERE asset_id = $1::uuid`, f.asset, itDelDay(at(0)), itDelDay(at(-1)))
-	}
+	ready := func() { f.markReady(f.asset) }
 	ready()
 	s := f.id(`INSERT INTO work_sessions (user_id, ref_type, ref_id, title, started_at) SELECT $1::uuid, 'ticket', id, $2, now() FROM tickets WHERE it_asset_id = $3::uuid LIMIT 1 RETURNING id::text`, f.worker.ID, f.name, f.asset)
 	run(0)

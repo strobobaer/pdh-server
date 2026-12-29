@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"pdh/internal/core/itdelete"
 	"pdh/internal/modules/it/netsync"
 )
@@ -88,16 +90,15 @@ func TestITDeletionHoldText(t *testing.T) {
 func TestITDeleteCoversRecordReferences(t *testing.T) {
 	f := newITDFx(t)
 	free := map[string]string{
-		"it_net_alarm_state.ticket_id":     "Alarmstand des Geräts, geht mit ihm",
-		"attachments.protocol_task_id":     "Protokoll-PDF an anderer Stelle: bleibt dort",
-		"doc_events.task_id":               "Auslöser für das Protokoll des Auftrags",
-		"tickets.linked_task_id":           "Verknüpfung: links()",
-		"tickets.linked_fault_id":          "Verknüpfung: links()",
-		"faults.linked_task_id":            "Verknüpfung: links()",
-		"faults.linked_ticket_id":          "Verknüpfung: links()",
-		"tasks.linked_fault_id":            "Verknüpfung: links()",
-		"tasks.linked_ticket_id":           "Verknüpfung: links()",
-		"maintenance_task_actions.task_id": "",
+		"it_net_alarm_state.ticket_id": "Alarmstand des Geräts, geht mit ihm",
+		"attachments.protocol_task_id": "Protokoll-PDF an anderer Stelle: bleibt dort",
+		"doc_events.task_id":           "Auslöser für das Protokoll des Auftrags",
+		"tickets.linked_task_id":       "Verknüpfung: links()",
+		"tickets.linked_fault_id":      "Verknüpfung: links()",
+		"faults.linked_task_id":        "Verknüpfung: links()",
+		"faults.linked_ticket_id":      "Verknüpfung: links()",
+		"tasks.linked_fault_id":        "Verknüpfung: links()",
+		"tasks.linked_ticket_id":       "Verknüpfung: links()",
 	}
 	rows, err := f.pool.Query(t.Context(), `SELECT conrelid::regclass::text, a.attname::text, confrelid::regclass::text FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
 		WHERE contype = 'f' AND confrelid IN ('tickets'::regclass, 'faults'::regclass, 'tasks'::regclass, 'maintenance_tasks'::regclass)
@@ -121,6 +122,57 @@ func TestITDeleteCoversRecordReferences(t *testing.T) {
 	f.must(rows.Err())
 	if n < 40 {
 		t.Errorf("nur %d Bezüge gefunden", n)
+	}
+}
+
+// Bezüge ohne Fremdschlüssel (Art und Kennung): Jede solche Tabelle ist im Löschkern eingeordnet, oder hier steht, warum nicht.
+func TestITDeleteCoversLooseReferences(t *testing.T) {
+	f := newITDFx(t)
+	const (
+		view    = "Anzeige oder Hinweis zum Vorgang: geht mit ihm (recmove)"
+		history = "Verlauf oder Protokoll: bleibt stehen"
+		other   = "meint nie Ticket, Störung, Aufgabe oder Wartungsauftrag"
+	)
+	free := map[string]string{
+		"record_history.ref_id": history, "document_uses.ref_id": history, "it_deletion_items.ref_id": history, "sync_purge_items.ref_id": history,
+		"attachment_cleanup_files.ref_id": history, "mcp_delete_requests.record_id": history, "mcp_setup_changes.record_id": history,
+		"part_bom_uses.ref_id": "Vermerk, welche Stückliste verwendet wurde; das Material selbst steht in stock_movements", "mailin_messages.ref_id": "Eingangsmail: bleibt im Mailprotokoll",
+		"protocol_records.ref_id":            "Bericht (Woche, Projekt): Der Inhalt steht im Bericht, die Zeile bleibt für die Sicht darauf",
+		"microsoft_calendar_links.source_id": "bleibt, bis der Kalenderlauf den Termin entfernt hat",
+		"record_seen.ref_id":                 view, "record_assignees.ref_id": view, "due_dirty.ref_id": view, "due_shifts.ref_id": view, "push_alerts.ref_id": view, "global_dashboard_actions.ref_id": view,
+		"chat_message_links.ref_id": view, "messenger_outbox.ref_id": view, "terminal_vorgang_people.ref_id": view, "deck_sync_markers.ref_id": view, "terminal_pick_sources.ref_id": view,
+		"record_field_sets.record_id": view, "record_categories.record_id": view, "record_change_queue.record_id": view, "planned_stop_answers.record_id": view,
+		"deletion_requests.record_id": "Vormerkung der Stammdaten: hält nichts fest", "protocols.subject_id": "über protocols.task_id bzw. protocol_entries",
+		"attendance_history.ref_id": other, "device_identities.ref_id": other, "app_id_aliases.target_id": other, "sync_map_entries.target_id": other, "master_data_merges.source_id": other,
+		"master_data_merges.target_id": other, "doc_schedules.subject_id": other, "infra_plan_areas.target_id": other, "legal_duties.source_id": other, "legal_proposals.source_id": other,
+	}
+	rows, err := f.pool.Query(t.Context(), `SELECT c.table_name::text, c.column_name::text FROM information_schema.columns c JOIN information_schema.tables t USING (table_schema, table_name)
+		WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE' AND c.data_type IN ('uuid', 'text', 'character varying')
+		  AND c.column_name IN ('ref_id', 'record_id', 'entity_id', 'object_id', 'target_id', 'source_id', 'subject_id', 'planned_id') ORDER BY 1, 2`)
+	f.must(err)
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (s string, err error) {
+		var table, col string
+		err = r.Scan(&table, &col)
+		return table + "." + col, err
+	})
+	f.must(err)
+	all := itdelete.Query("ticket") + itdelete.Query("fault") + itdelete.Query("task") + itdelete.Query("maintenance_task")
+	for _, ref := range list {
+		table, col, _ := strings.Cut(ref, ".")
+		covered := regexp.MustCompile(`FROM ` + table + ` z WHERE [^)]*z\.` + col + ` = r\.id`).MatchString(all)
+		if !covered && free[ref] == "" {
+			t.Errorf("%s: im Löschkern einordnen (elsewhere, proof, children) oder hier begründen", ref)
+		}
+		if covered && free[ref] != "" {
+			t.Errorf("%s: Ausnahme ist überflüssig", ref)
+		}
+		delete(free, ref)
+	}
+	for ref := range free {
+		t.Errorf("%s: Ausnahme ohne Tabelle", ref)
+	}
+	if len(list) < 30 {
+		t.Errorf("nur %d Bezüge gefunden", len(list))
 	}
 }
 

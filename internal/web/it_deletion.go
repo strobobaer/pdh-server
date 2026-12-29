@@ -354,9 +354,14 @@ type itDelAsset struct {
 	files          int
 }
 
-// itDelRun führt den Auftrag aus und schreibt das Ergebnis. Läuft unabhängig von der Anfrage.
+// So lange darf ein Auftrag samt Sicherung höchstens laufen; danach bleiben noch itDelRunGrace zum Aufhören. (Variablen für Tests.)
+var itDelRunMax, itDelRunGrace = 6 * time.Hour, time.Minute
+
+// itDelRun führt den Auftrag aus und schreibt das Ergebnis. Läuft unabhängig von der Anfrage. Panik und Hänger beenden nur den Auftrag:
+// Danach ist er „fehlgeschlagen“ und der nächste kann starten. Wacht ein hängender Lauf doch noch auf, löscht er nichts mehr (itDelHeld).
 func (h *Handler) itDelRun(ctx context.Context, id string, who itDelActor, auto itDelAuto) {
-	ctx = context.WithoutCancel(ctx)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), itDelRunMax)
+	defer cancel()
 	h.itDelMu.Lock()
 	owner, alive := h.itDelOwner, make(chan struct{})
 	h.itDelMu.Unlock()
@@ -367,7 +372,31 @@ func (h *Handler) itDelRun(ctx context.Context, id string, who itDelActor, auto 
 		h.itDelMu.Unlock()
 	}()
 	go h.itDelKeepAlive(id, owner, alive)
-	state, msg := h.itDelWork(ctx, id, owner, who, auto)
+	type result struct{ state, msg string }
+	done := make(chan result, 1)
+	go func() {
+		var r result
+		if err := itDelGuard(func() error { r.state, r.msg = h.itDelWork(ctx, id, owner, who, auto); return nil }); err != nil {
+			r = result{"fehlgeschlagen", err.Error()}
+		}
+		done <- r
+	}()
+	var res result
+	select {
+	case res = <-done:
+	case <-ctx.Done():
+		select {
+		case res = <-done:
+		case <-time.After(itDelRunGrace):
+			res.state = "fehlgeschlagen"
+		}
+	}
+	if ctx.Err() != nil && res.state != "fertig" {
+		res = result{"fehlgeschlagen", "Der Auftrag hat zu lange gedauert und wurde beendet. Was erledigt war, bleibt erledigt."}
+	}
+	state, msg := res.state, res.msg
+	ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	defer stop()
 	err := pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `UPDATE it_deletions SET state = $2, message = $3, finished_at = now() WHERE id = $1::uuid AND owner = $4::uuid AND state = 'laeuft'`, id, state, msg, owner)
 		if err != nil || tag.RowsAffected() == 0 { // schon von einem anderen Server abgeschlossen

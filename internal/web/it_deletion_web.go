@@ -74,6 +74,7 @@ type itDelAssetView struct {
 
 type itDelSum struct {
 	Assets, Ready, Deleted, Archived, Kept, Times, Files int
+	Own                                                  int // davon Dateien am Gerät selbst
 	Duration                                             string
 }
 
@@ -151,6 +152,9 @@ func (h *Handler) itDelLoad(r *http.Request, id string) (*ITDeletionData, error)
 		}
 		minutes[row] = min
 		at[row] = len(d.Assets)
+		if a.Why == "" {
+			d.Sum.Own += a.Files
+		}
 		d.Assets = append(d.Assets, a)
 	}
 	if err := rows.Err(); err != nil {
@@ -360,6 +364,18 @@ func (h *Handler) ITDeletionNewWeb(w http.ResponseWriter, r *http.Request) {
 		for _, id := range r.PostForm["ids"] {
 			if id = strings.ToLower(id); bareUUIDRe.MatchString(id) && !slices.Contains(q.IDs, id) {
 				q.IDs = append(q.IDs, id)
+			}
+		}
+		// „Neu prüfen“: Aus „alle gefilterten“ wird keine einfache Auswahl – Anzahl eintippen und Sicherung bleiben.
+		if from := r.PostForm.Get("from"); bareUUIDRe.MatchString(from) {
+			old, err := h.itDelLoad(r, from)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				itNetLog().Error().Err(err).Msg("it-assets löschen: alter auftrag")
+				refuseText(w, r, http.StatusInternalServerError, plainErr(err))
+				return
+			}
+			if err == nil && old.D.Mode == "alle" {
+				q.Mode, q.Filter = old.D.Mode, old.D.Filter
 			}
 		}
 	}

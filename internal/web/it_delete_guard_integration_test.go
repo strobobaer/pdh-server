@@ -178,7 +178,9 @@ func TestITDeleteOutcomes(t *testing.T) {
 	// Aufgabe hinter einem Schärfauftrag des Werkzeugarchivs
 	sharpen := add("task", "Schärfauftrag", itdelete.Keep, itdelete.WhyModule)
 	f.exec(`INSERT INTO tooling_orders (task_id, sent_at) VALUES ($1::uuid, now())`, sharpen)
-	t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM tooling_orders WHERE task_id = $1::uuid`, sharpen) })
+	t.Cleanup(func() {
+		_, _ = f.pool.Exec(context.Background(), `DELETE FROM tooling_orders WHERE task_id = $1::uuid`, sharpen)
+	})
 	// Freigabe eines Bauteils in der Schnellübersicht
 	f.exec(`INSERT INTO infra_components (infrastructure_id, kind, position, ok_ticket_id) VALUES ($1::uuid, 'motor', 1, $2::uuid)`, f.infraA, add("ticket", "Bauteil", itdelete.Keep, itdelete.WhyModule))
 	// Verknüpfungen: nach außen und von außen bleibt der Vorgang; am selben Gerät gehen beide, außer einer bleibt
@@ -287,7 +289,7 @@ func TestITDeletionMarkNeedsNewConfirm(t *testing.T) {
 		if w := f.confirm(page, "mark", nil); w.Code != 303 {
 			t.Fatalf("Vormerken: %d %s", w.Code, w.Body.String())
 		}
-		f.exec(`UPDATE it_deletion_marks SET due_on = $2::date, told1_on = $3::date WHERE asset_id = $1::uuid`, f.asset, itDelDay(time.Now()), itDelDay(time.Now().AddDate(0, 0, -1)))
+		f.markReady(f.asset)
 	}
 	for _, c := range []struct {
 		name   string
@@ -436,8 +438,8 @@ func TestITDeletionSameTimes(t *testing.T) {
 // Teilweise gelöscht: Die Summe nennt genau, was erledigt ist. Die Übersicht nennt die Dateien je Vorgang.
 func TestITDeletionPartialSums(t *testing.T) {
 	f := newITDWeb(t)
-	f.attach("ticket", f.rec("ticket", "eins", f.infraA), "eins.pdf")
-	f.attach("ticket", f.rec("ticket", "zwei", f.infraA), "zwei.pdf")
+	f.attach("ticket", f.rec("ticket", "eins", f.infraA), "eins.jpg")
+	f.attach("ticket", f.rec("ticket", "zwei", f.infraA), "zwei.jpg")
 	f.attach("it_asset", f.asset, "gerät.pdf")
 	page := f.preview(nil, f.asset)
 	did := page[strings.LastIndex(page, "/")+1:]

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -25,7 +26,11 @@ import (
 // hält sich an das, was bestätigt wurde. Ein neuer Vorgang, ein anderes Ergebnis (gelöscht, archiviert, behalten), geänderter Inhalt (Text,
 // Status, Kommentar, Datei, Zeit) oder neue Dateien und Zeiten am Gerät brauchen eine neue Bestätigung. Die Vormerkungen der übrigen Stammdaten (deletion_requests, record_state.go) kennt dieser Lauf nicht.
 
-const itDelRunHour = 3 // Ortszeit: ab dann laufen Bescheide und Löschungen eines Tages
+const (
+	itDelRunHour  = 3              // Ortszeit: ab dann laufen Bescheide und Löschungen eines Tages
+	itDelNotice   = 24 * time.Hour // so lange liegt der letzte Bescheid mindestens zurück
+	itDelOutcomes = "Nachweise werden archiviert, gemeinsame Vorgänge bleiben."
+)
 
 var errITDelNoMark = errors.New("Kein IT-Asset lässt sich vormerken. Die Gründe stehen bei den Geräten.")
 
@@ -35,17 +40,24 @@ func itDelDay(t time.Time) string { return duedate.Day(t).Format("2006-01-02") }
 
 func itDelKey(it itDelItem) string { return it.Kind + ":" + it.ID }
 
-// confirmed: was mit dem Vormerken bestätigt ist – je Vorgang Ergebnis und Inhalt, dazu der Inhalt des Geräts.
+// confirmed: was mit dem Vormerken bestätigt ist – je Vorgang Ergebnis und Inhalt, dazu Inhalt, Anlage und Abteilungen des Geräts.
 func (p *itDelPlan) confirmed() map[string]string {
-	out := map[string]string{"asset": p.Stand}
+	out := map[string]string{"asset": p.Stand, "scope": p.scopeKey()}
 	for _, it := range p.Items {
 		out[itDelKey(it)] = it.Outcome + " " + it.Stand
 	}
 	return out
 }
 
+func (p *itDelPlan) scopeKey() string {
+	return p.Scope.infra + " " + strings.Join(slices.Sorted(slices.Values(p.Scope.depts)), ",")
+}
+
 // unconfirmed: warum die Planung neu bestätigt werden muss ("" = sie entspricht was). Laufende Arbeit zählt nicht: Sie hält den Lauf nur auf.
 func (p *itDelPlan) unconfirmed(was map[string]string) string {
+	if p.scopeKey() != was["scope"] { // auch wenn die Angabe fehlt
+		return "Seit der Vormerkung hat das Gerät die Anlage oder Abteilung gewechselt."
+	}
 	for _, it := range p.Items {
 		old, known := was[itDelKey(it)]
 		outcome, stand, _ := strings.Cut(old, " ")
@@ -151,8 +163,8 @@ func (h *Handler) itDelMark(r *http.Request, id, reason string, now time.Time) e
 			if _, err := tx.Exec(ctx, `INSERT INTO it_deletion_marks (asset_id, due_on, reason, prev_status, marked_by, marked_name, marked_role, confirmed)
 				VALUES ($1::uuid, $2::date, $3, $4, $5::uuid, $6, $7, $8::jsonb)
 				ON CONFLICT (asset_id) DO UPDATE SET due_on = EXCLUDED.due_on, reason = EXCLUDED.reason, marked_by = EXCLUDED.marked_by, marked_name = EXCLUDED.marked_name,
-					marked_role = EXCLUDED.marked_role, marked_at = now(), confirmed = EXCLUDED.confirmed, told7_on = NULL, told1_on = NULL,
-					version = pdh_uuid_v7(), telling_until = NULL, needs_confirm = false, hold = '', last_try = NULL`,
+					marked_role = EXCLUDED.marked_role, marked_at = now(), confirmed = EXCLUDED.confirmed, told7_on = NULL, told1_on = NULL, told1_at = NULL,
+					version = pdh_uuid_v7(), telling_until = NULL, telling_id = NULL, needs_confirm = false, hold = '', last_try = NULL`,
 				m.a.id, itDelDay(due), reason, status, u.ID, ssoActorName(u), string(u.Role), string(m.confirmed)); err != nil {
 				return err
 			}
@@ -163,7 +175,7 @@ func (h *Handler) itDelMark(r *http.Request, id, reason string, now time.Time) e
 				return err
 			}
 			if err := writeHistory(ctx, tx, "it_asset", m.a.id, "state", "deletion", "", "vorgemerkt",
-				"Zum Löschen vorgemerkt: wird am "+due.Format("02.01.2006")+" mit allen Vorgängen gelöscht. Grund: "+reason, u.ID); err != nil {
+				"Zum Löschen vorgemerkt: wird frühestens am "+due.Format("02.01.2006")+" gelöscht. "+itDelOutcomes+" Grund: "+reason, u.ID); err != nil {
 				return err
 			}
 		}
@@ -278,7 +290,7 @@ func (h *Handler) itDelEvery(ctx context.Context, what string, run func(context.
 					continue
 				}
 				if now := time.Now(); now.In(workLocation).Hour() >= itDelRunHour {
-					if err := run(context.WithoutCancel(ctx), now); err != nil {
+					if err := itDelGuard(func() error { return run(context.WithoutCancel(ctx), now) }); err != nil {
 						itNetLog().Error().Err(err).Msg("vorgemerkte it-assets: " + what)
 					}
 				}
@@ -288,15 +300,26 @@ func (h *Handler) itDelEvery(ctx context.Context, what string, run func(context.
 	}()
 }
 
+// itDelGuard macht aus einer Panik im Hintergrund einen Fehler: Sie darf den Server nicht beenden.
+func itDelGuard(run func() error) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			itNetLog().Error().Interface("panik", p).Bytes("stapel", debug.Stack()).Msg("it-assets löschen")
+			err = errors.New("Unerwarteter Fehler – Einzelheiten stehen im Server-Protokoll.")
+		}
+	}()
+	return run()
+}
+
 type itDelDueMark struct {
 	asset, version, name, by, byName, role, reason, hold string
 	due                                                  time.Time
 	confirmed                                            map[string]string
 }
 
-func (h *Handler) itDelDueMarks(ctx context.Context, cond string, day string) ([]*itDelDueMark, error) {
+func (h *Handler) itDelDueMarks(ctx context.Context, cond string, args ...any) ([]*itDelDueMark, error) {
 	rows, err := h.db.Query(ctx, `SELECT m.asset_id::text, m.version::text, a.name, COALESCE(m.marked_by::text, ''), m.marked_name, m.marked_role, m.reason, m.hold, m.due_on, m.confirmed
-		FROM it_deletion_marks m JOIN it_assets a ON a.id = m.asset_id WHERE NOT m.needs_confirm AND `+cond+` ORDER BY m.due_on, m.asset_id`, day)
+		FROM it_deletion_marks m JOIN it_assets a ON a.id = m.asset_id WHERE NOT m.needs_confirm AND `+cond+` ORDER BY m.due_on, m.asset_id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -306,7 +329,10 @@ func (h *Handler) itDelDueMarks(ctx context.Context, cond string, day string) ([
 		if err := row.Scan(&m.asset, &m.version, &m.name, &m.by, &m.byName, &m.role, &m.reason, &m.hold, &m.due, &raw); err != nil {
 			return nil, err
 		}
-		return m, json.Unmarshal(raw, &m.confirmed)
+		if err := json.Unmarshal(raw, &m.confirmed); err != nil {
+			m.confirmed = nil // unlesbar gilt als nicht bestätigt und hält die übrigen nicht auf
+		}
+		return m, nil
 	})
 }
 
@@ -315,11 +341,13 @@ func (h *Handler) runITDeletionMarks(ctx context.Context, now time.Time) error {
 	return errors.Join(h.dropITDeletionMarks(ctx, now), h.tellITDeletionMarks(ctx, now))
 }
 
-// dropITDeletionMarks löscht, was fällig ist und dessen Bescheid von gestern oder früher stammt: Zwischen Bescheid und Löschen liegt
-// immer mindestens ein Tag.
+// itDelTold: Der letzte Bescheid ist von gestern oder früher ($1 = heute) und mindestens itDelNotice alt ($2).
+const itDelTold = `told1_on < $1::date AND told1_at <= $2::timestamptz`
+
+// dropITDeletionMarks löscht, was fällig ist und dessen letzter Bescheid lange genug zurückliegt.
 func (h *Handler) dropITDeletionMarks(ctx context.Context, now time.Time) error {
 	day := itDelDay(now)
-	due, err := h.itDelDueMarks(ctx, `m.due_on <= $1::date AND m.told1_on < $1::date AND (m.last_try IS NULL OR m.last_try < $1::date)`, day)
+	due, err := h.itDelDueMarks(ctx, `m.due_on <= $1::date AND `+itDelTold+` AND (m.last_try IS NULL OR m.last_try < $1::date)`, day, now.Add(-itDelNotice))
 	if err != nil {
 		return err
 	}
@@ -334,7 +362,7 @@ func (h *Handler) dropITDeletionMarks(ctx context.Context, now time.Time) error 
 	}
 	var failed []error
 	for _, k := range order { // ein Fehler bei einer Person hält die anderen nicht auf
-		failed = append(failed, h.itDelRunMarks(ctx, byPerson[k], day))
+		failed = append(failed, h.itDelRunMarks(ctx, byPerson[k], now))
 	}
 	return errors.Join(failed...)
 }
@@ -346,18 +374,18 @@ func (h *Handler) tellITDeletionMarks(ctx context.Context, now time.Time) error 
 	if err != nil {
 		return err
 	}
-	if err := h.itDelTell(ctx, one, "told1_on", now); err != nil {
-		return err
-	}
+	failed := h.itDelTell(ctx, one, "told1_on", now)
 	seven, err := h.itDelDueMarks(ctx, `m.told7_on IS NULL AND m.told1_on IS NULL AND m.due_on <= $1::date + 7 AND m.due_on > $1::date + 1`, day)
 	if err != nil {
-		return err
+		return errors.Join(failed, err)
 	}
-	return h.itDelTell(ctx, seven, "told7_on", now)
+	return errors.Join(failed, h.itDelTell(ctx, seven, "told7_on", now))
 }
 
 // itDelRunMarks: die fälligen Geräte einer Person als ein Auftrag.
-func (h *Handler) itDelRunMarks(ctx context.Context, marks []*itDelDueMark, day string) error {
+func (h *Handler) itDelRunMarks(ctx context.Context, marks []*itDelDueMark, now time.Time) error {
+	day := itDelDay(now)
+	var failed []error // Fehler an einem Gerät halten die übrigen nicht auf
 	who := itDelActor{uid: marks[0].by, role: marks[0].role}
 	var r *http.Request
 	err := errITDelDenied
@@ -366,11 +394,9 @@ func (h *Handler) itDelRunMarks(ctx context.Context, marks []*itDelDueMark, day 
 	}
 	if errors.Is(err, errITDelDenied) {
 		for _, m := range marks {
-			if err := h.itDelAskAgain(ctx, m, "Das Konto der vormerkenden Person ist nicht mehr aktiv oder hat eine andere Rolle."); err != nil {
-				return err
-			}
+			failed = append(failed, h.itDelAskAgain(ctx, m, "Das Konto der vormerkenden Person ist nicht mehr aktiv oder hat eine andere Rolle."))
 		}
-		return nil
+		return errors.Join(failed...)
 	}
 	if err != nil {
 		return err
@@ -386,7 +412,8 @@ func (h *Handler) itDelRunMarks(ctx context.Context, marks []*itDelDueMark, day 
 		case errors.Is(err, errITDelDenied):
 			again = "Die vormerkende Person hat das Recht am Gerät nicht mehr."
 		case err != nil:
-			return err
+			failed = append(failed, fmt.Errorf("gerät %s: %w", m.asset, err))
+			continue
 		case p.Foreign > 0:
 			again = "Am Gerät hängen Vorgänge, für die der vormerkenden Person das Recht fehlt."
 		case p.Status != string(it.StatusRetired):
@@ -395,22 +422,24 @@ func (h *Handler) itDelRunMarks(ctx context.Context, marks []*itDelDueMark, day 
 			again = p.unconfirmed(m.confirmed)
 		}
 		if again != "" {
-			if err := h.itDelAskAgain(ctx, m, again); err != nil {
-				return err
-			}
+			failed = append(failed, h.itDelAskAgain(ctx, m, again))
 			continue
 		}
 		if p.Why != "" {
-			if err := h.itDelHold(ctx, m, day, p.Why, p.Later); err != nil {
-				return err
-			}
+			failed = append(failed, h.itDelHold(ctx, m, day, p.Why, p.Later))
 			continue
 		}
 		ready, ids = append(ready, m), append(ids, m.asset)
 	}
-	if len(ready) == 0 {
-		return nil
+	if len(ready) > 0 {
+		failed = append(failed, h.itDelRunReady(ctx, r, who, ready, ids, now))
 	}
+	return errors.Join(failed...)
+}
+
+// itDelRunReady: der Auftrag für die geprüften Geräte.
+func (h *Handler) itDelRunReady(ctx context.Context, r *http.Request, who itDelActor, ready []*itDelDueMark, ids []string, now time.Time) error {
+	day := itDelDay(now)
 	reasons := []string{}
 	for _, m := range ready {
 		if !slices.Contains(reasons, m.reason) {
@@ -443,7 +472,7 @@ func (h *Handler) itDelRunMarks(ctx context.Context, marks []*itDelDueMark, day 
 	h.itDelRun(ctx, id, who, func(ctx context.Context, tx pgx.Tx, asset string) error {
 		// Bis zuletzt aufhebbar: Die Zeile bleibt bis zum Ende der Transaktion gesperrt, „Aufheben“ wartet.
 		var ok bool
-		err := tx.QueryRow(ctx, `SELECT NOT needs_confirm AND due_on <= $2::date AND told1_on < $2::date FROM it_deletion_marks WHERE asset_id = $1::uuid AND version = $3::uuid FOR UPDATE`, asset, day, version[asset]).Scan(&ok)
+		err := tx.QueryRow(ctx, `SELECT NOT needs_confirm AND due_on <= $1::date AND `+itDelTold+` FROM it_deletion_marks WHERE asset_id = $3::uuid AND version = $4::uuid FOR UPDATE`, day, now.Add(-itDelNotice), asset, version[asset]).Scan(&ok)
 		if errors.Is(err, pgx.ErrNoRows) || err == nil && !ok {
 			return &itdelete.Stay{Msg: "Die Vormerkung wurde aufgehoben oder erneuert."}
 		}
@@ -459,12 +488,14 @@ func (h *Handler) itDelReport(ctx context.Context, id string, marks []*itDelDueM
 		return err
 	}
 	var gone []*itDelDueMark
+	var failed []error
 	for _, m := range marks {
 		var st, why string
 		if err := h.db.QueryRow(ctx, `SELECT state, why FROM it_deletion_assets WHERE deletion_id = $1::uuid AND asset_id = $2::uuid`, id, m.asset).Scan(&st, &why); errors.Is(err, pgx.ErrNoRows) {
 			continue // zwischen Prüfung und Auftrag verschwunden
 		} else if err != nil {
-			return err
+			failed = append(failed, err)
+			continue
 		}
 		switch {
 		case st == "geloescht":
@@ -473,28 +504,27 @@ func (h *Handler) itDelReport(ctx context.Context, id string, marks []*itDelDueM
 		case why == "":
 			why = firstNonEmpty(msg, "Der Lauf wurde angehalten.")
 		}
-		if err := h.itDelHold(ctx, m, day, why, state != "fertig" || itdelete.Passing(why)); err != nil {
-			return err
-		}
+		failed = append(failed, h.itDelHold(ctx, m, day, why, state != "fertig" || itdelete.Passing(why)))
 	}
 	if len(gone) == 0 {
-		return nil
+		return errors.Join(failed...)
 	}
 	// Das Gerät gibt es nicht mehr: Empfänger über die Abteilungen im Protokoll.
 	to := map[string][]string{}
 	for _, m := range gone {
 		var depts []string
 		if err := h.db.QueryRow(ctx, `SELECT department_ids::text[] FROM it_deletion_assets WHERE deletion_id = $1::uuid AND asset_id = $2::uuid`, id, m.asset).Scan(&depts); err != nil {
-			return err
+			failed = append(failed, err)
+			continue
 		}
 		for _, uid := range h.itDelPeople(ctx, m.by, func(r *http.Request) bool { return h.hasPermIn(r, itNetPermAdmin, depts) }) {
 			to[uid] = append(to[uid], m.name)
 		}
 	}
 	h.itDelSend(ctx, to, func(names string) string {
-		return fmt.Sprintf("Automatisch gelöscht, weil vorgemerkt: IT-Asset %s samt Vorgängen. Protokoll: %s/%s", names, itDelURL, id)
+		return fmt.Sprintf("Automatisch gelöscht, weil vorgemerkt: IT-Asset %s. Was aus den Vorgängen wurde, steht im Protokoll: %s/%s", names, itDelURL, id)
 	})
-	return nil
+	return errors.Join(failed...)
 }
 
 // itDelHold: heute nicht gelöscht. later = der Grund vergeht von selbst (Arbeit läuft, Sicherung fehlte); sonst muss ihn jemand beheben.
@@ -529,22 +559,22 @@ func itDelSentence(s string) string {
 	return upperFirst(s)
 }
 
-// itDelTell: Bescheid vor dem Löschen. Der Merker kommt nur, wenn ihn jemand bekommen hat, und nur an die Fassung der Vormerkung, für die
-// er verschickt wurde. telling_until hält einen zweiten Server so lange ab; fällt dieser hier mittendrin aus, schickt der nächste Lauf
-// danach neu – lieber zweimal als gar nicht.
+// itDelTell: Bescheid vor dem Löschen. Jedes Gerät wird dafür reserviert (telling_id, telling_until): Ein zweiter Server hält sich so lange
+// zurück. Fällt dieser hier mittendrin aus, schickt der nächste Lauf danach neu – lieber zweimal als gar nicht. Vor jeder Nachricht
+// wird die Reservierung geprüft und verlängert; aufgehobene und erneuerte Vormerkungen fallen damit heraus. Der Merker kommt nur, wenn
+// jemand den Bescheid bekommen hat.
 func (h *Handler) itDelTell(ctx context.Context, marks []*itDelDueMark, col string, now time.Time) error {
-	const claim = `UPDATE it_deletion_marks SET telling_until = clock_timestamp() + interval '10 minutes'
-		WHERE asset_id = $1::uuid AND version = $2::uuid AND NOT needs_confirm AND COALESCE(telling_until, '-infinity') < clock_timestamp() AND `
-	byDay := map[string][]*itDelDueMark{}
+	began := time.Now()
+	byDay, claim := map[string][]*itDelDueMark{}, map[*itDelDueMark]string{}
 	var days []string
+	var failed []error // ein Fehler an einem Gerät hält die übrigen nicht auf
 	for _, m := range marks {
-		tag, err := h.db.Exec(ctx, claim+col+` IS NULL`, m.asset, m.version)
-		if err != nil {
-			return err
+		id, err := h.itDelTellClaim(ctx, m, col)
+		if err != nil || id == "" { // leer: aufgehoben, erneuert oder gerade bei einem anderen Server
+			failed = append(failed, err)
+			continue
 		}
-		if tag.RowsAffected() == 0 {
-			continue // aufgehoben, erneuert oder gerade bei einem anderen Server
-		}
+		claim[m] = id
 		on := duedate.Day(now).AddDate(0, 0, 1) // frühestens morgen, auch wenn der Server am Vortag aus war
 		if d := time.Date(m.due.Year(), m.due.Month(), m.due.Day(), 0, 0, 0, 0, on.Location()); d.After(on) {
 			on = d
@@ -556,28 +586,69 @@ func (h *Handler) itDelTell(ctx context.Context, marks []*itDelDueMark, col stri
 		byDay[k] = append(byDay[k], m)
 	}
 	for _, k := range days {
-		to, people := map[string][]string{}, map[string][]string{}
+		to, sent := map[string][]*itDelDueMark{}, map[*itDelDueMark]bool{}
 		for _, m := range byDay[k] {
-			people[m.asset] = h.itDelReceivers(ctx, m)
-			for _, uid := range people[m.asset] {
-				to[uid] = append(to[uid], m.name)
+			for _, uid := range h.itDelReceivers(ctx, m) {
+				to[uid] = append(to[uid], m)
 			}
 		}
-		got := h.itDelSend(ctx, to, func(names string) string {
-			return fmt.Sprintf("Zum Löschen vorgemerkt: IT-Asset %s wird am %s mit allen Vorgängen gelöscht. Aufheben geht bis dahin: %s", names, k, itDelURL)
-		})
-		for _, m := range byDay[k] {
-			sent := slices.ContainsFunc(people[m.asset], func(uid string) bool { return got[uid] })
-			if _, err := h.db.Exec(ctx, `UPDATE it_deletion_marks SET telling_until = NULL, `+col+` = CASE WHEN $3 THEN $4::date ELSE `+col+` END
-				WHERE asset_id = $1::uuid AND version = $2::uuid`, m.asset, m.version, sent, itDelDay(now)); err != nil {
-				return err
+		for uid, list := range to {
+			var names []string
+			var still []*itDelDueMark
+			for _, m := range list {
+				ok, err := h.itDelTellHolds(ctx, m, claim[m])
+				if err != nil {
+					failed = append(failed, err)
+				} else if ok {
+					names, still = append(names, m.name), append(still, m)
+				}
 			}
-			if !sent {
+			if len(names) == 0 {
+				continue
+			}
+			got := h.itDelSend(ctx, map[string][]string{uid: names}, func(names string) string {
+				return fmt.Sprintf("Zum Löschen vorgemerkt: IT-Asset %s wird frühestens am %s gelöscht. %s Aufheben geht bis dahin: %s", names, k, itDelOutcomes, itDelURL)
+			})
+			for _, m := range still {
+				sent[m] = sent[m] || got[uid]
+			}
+		}
+		for _, m := range byDay[k] {
+			failed = append(failed, h.itDelTellDone(ctx, m, claim[m], col, sent[m], now.Add(time.Since(began))))
+			if !sent[m] {
 				itNetLog().Error().Str("gerät", m.asset).Msg("bescheid vor dem löschen nicht zugestellt – es wird nicht gelöscht")
 			}
 		}
 	}
-	return nil
+	return errors.Join(failed...)
+}
+
+const itDelTellLease = `clock_timestamp() + interval '10 minutes'`
+
+// itDelTellClaim reserviert den Bescheid col für dieses Gerät ("" = nicht zu bekommen). Die Kennung gehört genau diesem Versand.
+func (h *Handler) itDelTellClaim(ctx context.Context, m *itDelDueMark, col string) (id string, err error) {
+	err = h.db.QueryRow(ctx, `UPDATE it_deletion_marks SET telling_id = pdh_uuid_v7(), telling_until = `+itDelTellLease+`
+		WHERE asset_id = $1::uuid AND version = $2::uuid AND NOT needs_confirm AND `+col+` IS NULL AND COALESCE(telling_until, '-infinity') < clock_timestamp()
+		RETURNING telling_id::text`, m.asset, m.version).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
+}
+
+// itDelTellHolds: Gilt die Vormerkung noch in dieser Fassung, und gehört der Versand noch uns? Verlängert die Reservierung.
+func (h *Handler) itDelTellHolds(ctx context.Context, m *itDelDueMark, id string) (bool, error) {
+	tag, err := h.db.Exec(ctx, `UPDATE it_deletion_marks SET telling_until = `+itDelTellLease+`
+		WHERE asset_id = $1::uuid AND version = $2::uuid AND telling_id = $3::uuid AND NOT needs_confirm`, m.asset, m.version, id)
+	return tag.RowsAffected() == 1, err
+}
+
+// itDelTellDone gibt die eigene Reservierung frei und merkt den zugestellten Bescheid, den letzten mit Uhrzeit.
+func (h *Handler) itDelTellDone(ctx context.Context, m *itDelDueMark, id, col string, sent bool, at time.Time) error {
+	_, err := h.db.Exec(ctx, `UPDATE it_deletion_marks SET telling_id = NULL, telling_until = NULL, `+col+` = CASE WHEN $4 THEN $5::date ELSE `+col+` END,
+			told1_at = CASE WHEN $4 AND $6 THEN $7::timestamptz ELSE told1_at END
+		WHERE asset_id = $1::uuid AND version = $2::uuid AND telling_id = $3::uuid`, m.asset, m.version, id, sent, itDelDay(at), col == "told1_on", at)
+	return err
 }
 
 func (h *Handler) itDelReceivers(ctx context.Context, m *itDelDueMark) []string {

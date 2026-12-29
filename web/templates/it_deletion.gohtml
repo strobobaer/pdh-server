@@ -57,8 +57,8 @@
       <div><dt>{{t "Gebuchte Zeit bleibt"}}</dt><dd>{{.Sum.Duration}}</dd></div>
       <div><dt>{{t "Dateien"}}</dt><dd>{{.Sum.Files}}</dd></div>
     </dl>
-    <p class="idl-note" style="margin-top:var(--sp-3)">{{t "Gebuchte Zeiten bleiben bei der Person und in der Auswertung, mit dem Vermerk „gelöschtes IT-Asset“. Vorgänge mit Lagerbuchung, abgegebenem Formular, ausgefüllten Prüfpunkten oder Protokoll werden abgeschlossen und archiviert. Vorgänge, die auch zu einer anderen Anlage, einem Projekt, einem Stillstand oder einem Wartungsplan gehören oder mit einem anderen Vorgang verknüpft sind, der bleibt, bleiben ebenfalls."}}</p>
-    {{if and .Open .Sum.Files}}<p class="idl-warn">{{t "Unter den Dateien können Prüfberichte und andere Nachweise sein. Bitte vor dem Löschen nachsehen und sichern, was aufbewahrt werden muss."}}</p>{{end}}
+    <p class="idl-note" style="margin-top:var(--sp-3)">{{t "Gebuchte Zeiten bleiben bei der Person und in der Auswertung, mit dem Vermerk „gelöschtes IT-Asset“. Vorgänge mit Lagerbuchung, abgegebenem Formular, ausgefüllten Prüfpunkten, Protokoll oder einer PDF- oder Office-Datei werden abgeschlossen und archiviert. Vorgänge, die auch zu einer anderen Anlage, einem Projekt, einem Stillstand oder einem Wartungsplan gehören oder mit einem anderen Vorgang verknüpft sind, der bleibt, bleiben ebenfalls."}}</p>
+    {{if and .Open .Sum.Own}}<p class="idl-warn">{{t "Dateien, die direkt am IT-Asset liegen, werden mit gelöscht: %d. Darunter können Prüfberichte und andere Nachweise sein. Bitte vor dem Löschen nachsehen und sichern, was aufbewahrt werden muss." .Sum.Own}}</p>{{end}}
     {{if .D.Skipped}}<p class="idl-warn">{{t "Nicht aufgeführt, weil dir das Recht fehlt: %d" .D.Skipped}}</p>{{end}}
     {{if ne .D.State "vorschau"}}<p class="idl-note">{{if eq .D.Origin "vormerkung"}}{{t "automatisch, vorgemerkt von %s" .D.UserName}}{{else}}{{.D.UserName}}{{end}} · {{.D.At}}{{with .D.Filter}} · {{t "Filter"}}: {{.}}{{end}}{{with .D.Backup}} · {{t "Sicherung"}}: {{.}}{{end}}<br>{{t "Grund"}}: {{.D.Reason}}</p>{{else}}{{with .D.Filter}}<p class="idl-note">{{t "Filter"}}: {{.}}</p>{{end}}{{end}}
   </section>
@@ -93,7 +93,7 @@
       {{if eq .D.Mode "alle"}}<label>{{t "Zur Sicherheit die Anzahl eintippen (%d)" .D.Total}}<input name="count" class="form-input" inputmode="numeric" pattern="[0-9]*" required></label>{{end}}
       {{if .NeedPassword}}<label>{{t "Dein Kennwort"}}<input type="password" name="password" class="form-input" autocomplete="current-password" required></label>{{end}}
       <p><b>{{t "Endgültig löschen:"}}</b> {{t "sofort, das lässt sich nicht zurücknehmen."}}{{if .Backup}} {{t "Vorher legt das PDH eine Sicherung an."}}{{end}}<br>
-        <b>{{t "Zum Löschen vormerken:"}}</b> {{t "wird am %s mit allen Vorgängen gelöscht. Bis dahin steht das IT-Asset auf „Außer Dienst“ und du kannst die Vormerkung aufheben." .MarkDate}}</p>
+        <b>{{t "Zum Löschen vormerken:"}}</b> {{t "wird frühestens am %s gelöscht; Nachweise werden archiviert, gemeinsame Vorgänge bleiben. Bis dahin steht das IT-Asset auf „Außer Dienst“ und du kannst die Vormerkung aufheben." .MarkDate}}</p>
       <div class="idl-act">
         <button class="btn btn-danger" type="submit"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Endgültig löschen"}}</button>
         <button class="btn" type="submit" formaction="/it/loeschungen/{{.D.ID}}/mark"><i class="ti ti-calendar-time" aria-hidden="true"></i> {{t "Zum Löschen vormerken (%s)" .MarkDate}}</button>
@@ -105,7 +105,7 @@
   {{else if and .Rest (ne .D.State "vorgemerkt")}}
   <section class="card">
     {{if .Expired}}<p>{{t "Die Übersicht ist abgelaufen. Bitte neu prüfen."}}</p>{{else}}<p>{{t "Stehen geblieben: %d. Zum Löschen braucht es eine neue Übersicht." (len .Rest)}}</p>{{end}}
-    <form method="post" action="/it/loeschungen">{{range .Rest}}<input type="hidden" name="ids" value="{{.}}">{{end}}
+    <form method="post" action="/it/loeschungen"><input type="hidden" name="from" value="{{.D.ID}}">{{range .Rest}}<input type="hidden" name="ids" value="{{.}}">{{end}}
       <button class="btn" type="submit"><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Neu prüfen"}}</button></form>
   </section>
   {{end}}
