@@ -18,11 +18,14 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Geändert
 - SNMP: Lehnt das PDH eine Eingabe im Zugangsprofil oder in der Geräteliste ab, springt es zu dem Feld.
+- SNMP: Antwortet ein Gerät nur langsam oder gibt es keine Angaben frei, sagt „Prüfen“ das deutlich. Von einem langsamen Gerät übernimmt das PDH, was es lesen konnte.
+- SNMP: Hat jemand ein Zugangsprofil geändert, während ein Formular offen war, speichert das PDH die alten Eingaben nicht mehr darüber, sondern zeigt den aktuellen Stand.
 
 ### Behoben
 - Server-Einstellungen: Lehnt das PDH eine Eingabe beim Speichern über das Menüband ab, steht der Grund wieder lesbar in der Statusleiste statt mit Zeichen wie „%20“.
 
 ### Sicherheit
+- SNMP: Bei v1 und v2c geht die Community unverschlüsselt an die Adresse des Geräts. Ein solches Profil zuweisen und Adresse oder Port eines solchen Geräts ändern darf deshalb nur, wer das Recht „SNMP-Zugangsprofile verwalten“ hat; sehen, prüfen und alles andere bleibt wie bisher.
 - SNMP: Unsichere Arten und Verfahren tragen einen Warnhinweis; empfohlen und voreingestellt bleibt v3 mit Anmeldung und Verschlüsselung. Die Community von v1 und v2c wird verschlüsselt gespeichert, nie angezeigt und bei einer Testkopie entfernt.
 
 ## [0.82.499] – 2026-12-29

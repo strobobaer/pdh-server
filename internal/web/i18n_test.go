@@ -145,6 +145,19 @@ func i18nKeys(t *testing.T) map[string][]string {
 		add(m.Short, "snmpModes")
 		add(m.Warn, "snmpModes")
 	}
+	for _, m := range snmpSaid { // Meldungen der SNMP-Zugangsprofile (snmp_web.go), übersetzt mit trErr
+		add(m, "snmpSaid")
+	}
+	for _, e := range []error{errSNMPNeedCommunity, errSNMPNeedAuth, errSNMPNeedPriv, errSNMPStale, errSNMPOpenProfile, errSNMPOpenAddr} {
+		add(e.Error(), "snmpErrors")
+	}
+	for _, m := range []string{snmp.MsgPartial, snmp.MsgEmpty, snmp.MsgMute, snmpNeverCommunityText} {
+		add(m, "snmpErrors")
+	}
+	for _, com := range []string{"", "\n", " x"} { // Ablehnungen der Community und der Art aus snmp.Config.Validate
+		add(snmp.Config{Host: snmpValidateHostStub, Port: 161, Mode: snmp.ModeV2c, Community: com}.Validate().Error(), "snmpErrors")
+	}
+	add(snmp.Config{Host: snmpValidateHostStub, Port: 161, Mode: "x"}.Validate().Error(), "snmpErrors")
 	for _, m := range identityNotes { // Geräteidentitäten (device_identity_page.go): Meldungen, mit t im Template
 		add(m, "identityNotes")
 	}

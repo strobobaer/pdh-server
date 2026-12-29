@@ -7,6 +7,7 @@
 {{/* Felder eines Profils. Daten: dict "F" snmpProfileForm "T" snmpTab "ID" Kennung "Edit" bool. Welche Felder die Art
      braucht, steht in data-snmp-for; umgeschaltet wird in web/static/ui/pdh-snmp.js. */}}
 {{define "snmp-profile-fields"}}{{$m := .F.M}}
+    {{if .Edit}}<input type="hidden" name="stand" value="{{.F.Stand}}">{{end}}
     <div class="form-group" style="margin:0"><label class="form-label" for="snmp-name-{{.ID}}">Name des Profils</label><input class="form-input" id="snmp-name-{{.ID}}" name="name" value="{{.F.Name}}" maxlength="80" required placeholder="z. B. Switches" autocomplete="off"></div>
     <div class="form-group" style="margin:0"><label class="form-label" for="snmp-mode-{{.ID}}">{{t "Art der Abfrage – womit das Gerät arbeitet"}}</label>
       <select class="form-input" id="snmp-mode-{{.ID}}" name="mode" aria-describedby="snmp-warn-{{.ID}}">{{range .T.Modes}}<option value="{{.Key}}" {{if eq .Key $m.Key}}selected{{end}}>{{t .Name}}</option>{{end}}</select></div>
@@ -123,7 +124,7 @@
         <td style="font-size:12px">{{.ProfileName}} <span style="color:var(--muted)">({{t .ModeLabel}})</span></td>
         <td><span class="badge {{.StateClass}}">{{.StateLabel}}</span></td>
         <td style="font-size:12px;min-width:180px">
-          {{if .LastError}}<div style="color:var(--red)"><i class="ti ti-alert-circle"></i> {{.LastError}}</div>{{end}}
+          {{if .LastError}}<div style="color:var(--red)"><i class="ti ti-alert-circle"></i> {{t .LastError}}</div>{{end}}
           {{if .Note}}<div style="color:var(--muted)"><i class="ti ti-info-circle"></i> {{.Note}}</div>{{end}}
           {{if .LastOKText}}<div style="color:var(--muted)">zuletzt geantwortet: {{.LastOKText}}</div>{{else if and (not .LastError) (not .Note)}}<span style="color:var(--muted)">–</span>{{end}}
           <div id="itn-snmp-check-{{.ID}}" aria-live="polite"></div>
@@ -140,11 +141,12 @@
             </form>
             <details class="itn-snmp-edit" {{if .Open}}open{{end}}>
               <summary class="btn btn-small"><i class="ti ti-pencil"></i> Bearbeiten</summary>
-              <form hx-post="/it/net/snmp/targets/{{.ID}}" hx-target="#itn-snmp" hx-swap="outerHTML" hx-disabled-elt="find button" class="itn-snmp-form">
-                <input class="form-input" name="host" value="{{.Host}}" required maxlength="253" autocomplete="off" spellcheck="false" aria-label="Adresse">
-                <input class="form-input itn-snmp-port" type="number" name="port" value="{{.Port}}" min="1" max="65535" required aria-label="Port">
-                <select class="form-input" name="profile" aria-label="Zugangsprofil">{{$pid := .ProfileID}}{{range $.Profiles}}<option value="{{.Value}}" {{if eq .Value $pid}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+              <form hx-post="/it/net/snmp/targets/{{.ID}}" hx-target="#itn-snmp" hx-swap="outerHTML" hx-disabled-elt="find button" class="itn-snmp-form"{{if .Open}} data-refused{{end}}>
+                <input class="form-input" name="host" value="{{.Host}}" required maxlength="253" autocomplete="off" spellcheck="false" aria-label="Adresse"{{if .AddrLocked}} readonly aria-describedby="itn-snmp-lock-{{.ID}}"{{end}}>
+                <input class="form-input itn-snmp-port" type="number" name="port" value="{{.Port}}" min="1" max="65535" required aria-label="Port"{{if .AddrLocked}} readonly aria-describedby="itn-snmp-lock-{{.ID}}"{{end}}>
+                <select class="form-input" name="profile" aria-label="Zugangsprofil">{{$pid := .ProfileID}}{{range $.Profiles}}<option value="{{.Value}}" {{if eq .Value $pid}}selected{{else if .Locked}}disabled{{end}}>{{.Label}}{{if .Locked}} – {{t "gesperrt (v1/v2c)"}}{{end}}</option>{{end}}</select>
                 <button type="submit" class="btn btn-small btn-primary"><i class="ti ti-device-floppy"></i> Speichern</button>
+                {{if .AddrLocked}}<p class="itn-note" id="itn-snmp-lock-{{.ID}}" style="flex-basis:100%;margin:0"><i class="ti ti-lock"></i> {{t "Adresse und Port sind gesperrt: Bei SNMP v1 und v2c geht die Community unverschlüsselt dorthin. Ändern darf sie, wer das Recht „SNMP-Zugangsprofile verwalten“ hat."}}</p>{{end}}
               </form>
             </details>
             {{end}}
@@ -165,18 +167,21 @@
     </table>
   </div>
   {{if .CanSetup}}
-  {{if .Profiles}}
-  <form hx-post="/it/net/snmp/targets" hx-target="#itn-snmp" hx-swap="outerHTML" hx-disabled-elt="find button" class="itn-snmp-add">
+  {{if .Usable}}
+  <form hx-post="/it/net/snmp/targets" hx-target="#itn-snmp" hx-swap="outerHTML" hx-disabled-elt="find button" class="itn-snmp-add"{{if .NewRefused}} data-refused{{end}}>
     <div class="form-group"><label class="form-label" for="itn-snmp-host">Adresse (IP oder Name)</label><input class="form-input" id="itn-snmp-host" name="host" value="{{.NewHost}}" required maxlength="253" placeholder="z. B. 10.0.4.10" autocomplete="off" spellcheck="false"></div>
     <div class="form-group itn-snmp-port"><label class="form-label" for="itn-snmp-port">Port</label><input class="form-input" id="itn-snmp-port" type="number" name="port" value="{{.NewPort}}" min="1" max="65535"></div>
     <div class="form-group"><label class="form-label" for="itn-snmp-profile">Zugangsprofil</label>
-      <select class="form-input" id="itn-snmp-profile" name="profile">{{range .Profiles}}<option value="{{.Value}}" {{if eq .Value $.NewProfile}}selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+      <select class="form-input" id="itn-snmp-profile" name="profile">{{range .Profiles}}<option value="{{.Value}}" {{if .Locked}}disabled{{else if eq .Value $.NewProfile}}selected{{end}}>{{.Label}}{{if .Locked}} – {{t "gesperrt (v1/v2c)"}}{{end}}</option>{{end}}</select></div>
     <button type="submit" class="btn btn-small btn-primary"><i class="ti ti-plus"></i> Gerät hinzufügen</button>
   </form>
   <p class="itn-note">Nur Adressen im eigenen Netz. Nach dem Hinzufügen mit <b>Prüfen</b> ansehen, was das Gerät antwortet. Aus der Liste entfernen darf nur der Bereichsadministrator IT (<code>it.admin</code>) – bei einem Gerät mit IT-Asset der für dessen Abteilung.</p>
+  {{else if .Profiles}}
+  <p class="itn-note" style="margin-top:10px"><i class="ti ti-lock"></i> {{t "Hier kannst du kein Gerät hinzufügen: Alle Zugangsprofile arbeiten mit SNMP v1 oder v2c."}}</p>
   {{else}}
   <p class="itn-note" style="margin-top:10px"><i class="ti ti-key" style="color:var(--amber)"></i> <b>Zuerst ein Zugangsprofil anlegen.</b> {{if .CanProfiles}}Das geht in den <a href="/admin/server-config?tab=snmp" style="color:var(--accent)">Server-Einstellungen im Reiter „SNMP“</a>. Danach kannst du hier Geräte hinzufügen.{{else}}Die Zugangsprofile legt eine Person mit dem Recht „SNMP-Zugangsprofile verwalten“ (<code>system.snmp</code>) in den Server-Einstellungen an.{{end}}</p>
   {{end}}
+  {{if .AnyLocked}}<p class="itn-note"><i class="ti ti-lock"></i> {{t "Profile mit SNMP v1 oder v2c sind gesperrt: Ihre Community geht unverschlüsselt an die Adresse des Geräts. Zuweisen darf sie, wer das Recht „SNMP-Zugangsprofile verwalten“ hat."}}</p>{{end}}
   {{end}}
 </div>
 {{end}}
@@ -188,6 +193,7 @@
 {{else}}
 <div class="itn-snmp-res" role="status">
   <div style="color:var(--green);margin-bottom:4px"><i class="ti ti-circle-check"></i> Das Gerät antwortet{{if .Switch}} (Switch){{end}}.</div>
+  {{if .Hint}}<div role="alert" style="margin-bottom:4px"><i class="ti ti-alert-circle" style="color:var(--warn)"></i> {{t .Hint}}</div>{{end}}
   <dl class="itn-kv">
     <dt>Name</dt><dd>{{if .Detail.Name}}{{.Detail.Name}}{{else}}–{{end}}</dd>
     <dt>Modell</dt><dd>{{if .Detail.Model}}{{.Detail.Model}}{{else}}–{{end}}</dd>

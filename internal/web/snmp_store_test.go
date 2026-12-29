@@ -6,9 +6,153 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"pdh/internal/integrations/snmp"
 )
+
+// snmpUpdateNow ändert ein Profil auf seinem aktuellen Stand – wie ein frisch geöffnetes Formular.
+func snmpUpdateNow(h *Handler, ctx context.Context, id string, in SNMPProfileInput) error {
+	list, err := h.snmpProfiles(ctx)
+	if err != nil {
+		return err
+	}
+	for _, p := range list {
+		if p.ID == id {
+			in.Stand = p.Stand()
+		}
+	}
+	return h.snmpProfileUpdate(ctx, id, in)
+}
+
+// Ein altes Formular ändert nichts mehr: Sonst würde es eine inzwischen sichere Art
+// zurückstufen und die neuen Kennwörter löschen.
+func TestSNMPStoreStaleForm(t *testing.T) {
+	e := newSNMPEnv(t)
+	ctx := context.Background()
+	id, err := e.h.snmpProfileCreate(ctx, SNMPProfileInput{Name: "Alt", Mode: snmp.ModeV3NoAuth, User: "pdh"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stand := func() string {
+		list, _ := e.h.snmpProfiles(ctx)
+		for _, p := range list {
+			if p.ID == id {
+				return p.Stand()
+			}
+		}
+		return ""
+	}
+	old := stand()
+	safe := SNMPProfileInput{Name: "Alt", Mode: snmp.ModeV3Priv, User: "pdh", AuthProto: "sha256", AuthPass: snmpTestAuth, PrivProto: "aes128", PrivPass: snmpTestPriv, Stand: old}
+	if err := e.h.snmpProfileUpdate(ctx, id, safe); err != nil {
+		t.Fatal(err)
+	}
+	for _, st := range []string{old, ""} {
+		if err := e.h.snmpProfileUpdate(ctx, id, SNMPProfileInput{Name: "Umbenannt", Mode: snmp.ModeV3NoAuth, User: "pdh", Stand: st}); !errors.Is(err, errSNMPStale) {
+			t.Errorf("Stand %q: %v", st, err)
+		}
+	}
+	if cfg, err := e.h.snmpProfileConfig(ctx, id, "10.78.0.1", 161); err != nil || cfg.Mode != snmp.ModeV3Priv || cfg.AuthPass != snmpTestAuth || cfg.PrivPass != snmpTestPriv {
+		t.Errorf("Profil zurückgestuft: %v %v", cfg, err)
+	}
+	if stand() == old {
+		t.Error("Stand nach dem Ändern unverändert")
+	}
+}
+
+// Die Community geht bei v1/v2c im Klartext an die Adresse: Ohne das Recht für die Profile
+// (mayOpen = false) lässt sich nichts auf eine neue Adresse richten – alles andere geht.
+func TestSNMPOpenProfileNeedsRight(t *testing.T) {
+	e := newSNMPEnv(t)
+	ctx := context.Background()
+	h := e.h
+	open1, err := h.snmpProfileCreate(ctx, SNMPProfileInput{Name: "Offen 1", Mode: snmp.ModeV2c, Community: "Gemeinde-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	open2, err := h.snmpProfileCreate(ctx, SNMPProfileInput{Name: "Offen 2", Mode: snmp.ModeV1, Community: "Gemeinde-2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := func(what string, err error, field string) {
+		t.Helper()
+		if text, ok := snmpUserText(err); !ok || !strings.Contains(text, "SNMP-Zugangsprofile verwalten") || snmpErrField(err) != field {
+			t.Errorf("%s: %v (Feld %q)", what, err, snmpErrField(err))
+		}
+	}
+	for _, p := range []string{open1, open2} {
+		_, err := h.snmpTargetCreate(ctx, "10.78.9.9", 4444, p, "", false)
+		refused("aufnehmen", err, "profile")
+		_, err = h.snmpCheck(ctx, "10.78.9.9", 4444, p, false)
+		refused("prüfen vor dem Speichern", err, "profile")
+	}
+	if n := len(e.net.cfgs); n != 0 {
+		t.Errorf("%d Anfragen trotz Ablehnung", n)
+	}
+	safe, err := h.snmpTargetCreate(ctx, "10.78.9.1", 0, e.profile, "", false)
+	if err != nil {
+		t.Fatalf("v3-Gerät aufnehmen: %v", err)
+	}
+	refused("v3-Gerät auf v2c", h.snmpTargetUpdate(ctx, safe, "10.78.9.1", 161, open1, false), "profile")
+	if err := h.snmpTargetUpdate(ctx, safe, "10.78.9.2", 1161, e.profile, false); err != nil {
+		t.Errorf("v3-Gerät ändern: %v", err)
+	}
+	dev, err := h.snmpTargetCreate(ctx, "10.78.9.3", 0, open1, "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused("Adresse", h.snmpTargetUpdate(ctx, dev, "10.78.9.9", 161, open1, false), "host")
+	refused("Port", h.snmpTargetUpdate(ctx, dev, "10.78.9.3", 4444, open1, false), "port")
+	refused("anderes offenes Profil", h.snmpTargetUpdate(ctx, dev, "10.78.9.3", 161, open2, false), "profile")
+	refused("Adresse zusammen mit v3-Profil", h.snmpTargetUpdate(ctx, dev, "10.78.9.9", 161, e.profile, false), "host")
+	if tg := e.target(dev); tg.Host != "10.78.9.3" || tg.Port != 161 || tg.ProfileID != open1 {
+		t.Errorf("abgelehnte Änderung gespeichert: %+v", tg)
+	}
+	// frei: unverändert speichern, ein- und ausschalten, das gespeicherte Gerät prüfen, auf v3 wechseln
+	if err := h.snmpTargetUpdate(ctx, dev, "10.78.9.3", 0, open1, false); err != nil {
+		t.Errorf("unverändert speichern: %v", err)
+	}
+	if err := h.snmpTargetSetEnabled(ctx, dev, false); err != nil {
+		t.Error(err)
+	}
+	if _, err := h.snmpTargetCheck(ctx, dev); snmp.Classify(err) != snmp.KindTimeout {
+		t.Errorf("gespeichertes Gerät prüfen: %v", err)
+	}
+	if err := h.snmpTargetUpdate(ctx, dev, "10.78.9.3", 161, e.profile, false); err != nil {
+		t.Errorf("auf v3 wechseln: %v", err)
+	}
+}
+
+// Während ein Profil auf v2c umgestellt wird, wartet das Aufnehmen und sieht danach die neue Art.
+func TestSNMPOpenProfileRace(t *testing.T) {
+	e := newSNMPEnv(t)
+	ctx := context.Background()
+	tx, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `UPDATE it_snmp_profiles SET mode = 'v2c' WHERE id = $1::uuid`, e.profile); err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan error, 1)
+	go func() {
+		_, err := e.h.snmpTargetCreate(ctx, "10.78.9.9", 0, e.profile, "", false)
+		got <- err
+	}()
+	select {
+	case err := <-got:
+		t.Fatalf("nicht gewartet: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-got; !errors.Is(err, errSNMPOpenProfile) {
+		t.Errorf("nach der Umstellung: %v", err)
+	}
+}
 
 // Profile: Kennwörter nur verschlüsselt, leer = unverändert, Name eindeutig, Löschen nur
 // ohne Geräte.
@@ -51,7 +195,7 @@ func TestSNMPStoreProfiles(t *testing.T) {
 
 	// Ändern ohne Kennwörter: beide bleiben, wie sie sind.
 	in := SNMPProfileInput{Name: " Switches Halle ", User: "pdh2", AuthProto: "sha512", PrivProto: "aes256"}
-	if err := h.snmpProfileUpdate(ctx, e.profile, in); err != nil {
+	if err := snmpUpdateNow(h, ctx, e.profile, in); err != nil {
 		t.Fatalf("Ändern ohne Kennwort: %v", err)
 	}
 	if a, p := secrets(e.profile); a != auth0 || p != priv0 {
@@ -66,7 +210,7 @@ func TestSNMPStoreProfiles(t *testing.T) {
 	}
 	// Nur das Anmelde-Kennwort neu: das andere bleibt.
 	in.AuthPass = "Neues-Auth-9876"
-	if err := h.snmpProfileUpdate(ctx, e.profile, in); err != nil {
+	if err := snmpUpdateNow(h, ctx, e.profile, in); err != nil {
 		t.Fatal(err)
 	}
 	if a, p := secrets(e.profile); plain(a) != "Neues-Auth-9876" || p != priv0 {
@@ -105,10 +249,10 @@ func TestSNMPStoreProfiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := h.snmpProfileUpdate(ctx, other, SNMPProfileInput{Name: "Switches Halle", User: "pdh", AuthProto: "sha256", PrivProto: "aes128"}); !errors.Is(err, errSNMPNameTaken) {
+	if err := snmpUpdateNow(h, ctx, other, SNMPProfileInput{Name: "Switches Halle", User: "pdh", AuthProto: "sha256", PrivProto: "aes128"}); !errors.Is(err, errSNMPNameTaken) {
 		t.Errorf("Umbenennen auf vorhandenen Namen: %v", err)
 	}
-	if err := h.snmpProfileUpdate(ctx, other, SNMPProfileInput{Name: "Drucker", User: "pdh", AuthProto: "sha256", AuthPass: "kurz", PrivProto: "aes128"}); err == nil {
+	if err := snmpUpdateNow(h, ctx, other, SNMPProfileInput{Name: "Drucker", User: "pdh", AuthProto: "sha256", AuthPass: "kurz", PrivProto: "aes128"}); err == nil {
 		t.Error("zu kurzes neues Kennwort angenommen")
 	}
 	if n := h.snmpProfileCount(ctx); n != 2 {
@@ -116,7 +260,7 @@ func TestSNMPStoreProfiles(t *testing.T) {
 	}
 
 	// Löschen: scheitert verständlich, solange ein Gerät das Profil nutzt.
-	tid, err := h.snmpTargetCreate(ctx, "10.78.0.1", 0, e.profile, "")
+	tid, err := h.snmpTargetCreate(ctx, "10.78.0.1", 0, e.profile, "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +283,7 @@ func TestSNMPStoreProfiles(t *testing.T) {
 	if err := h.snmpProfileDelete(ctx, e.profile); !errors.Is(err, errSNMPNotFound) {
 		t.Errorf("zweites Löschen: %v", err)
 	}
-	if err := h.snmpProfileUpdate(ctx, "kein-uuid", good); !errors.Is(err, errSNMPNotFound) {
+	if err := snmpUpdateNow(h, ctx, "kein-uuid", good); !errors.Is(err, errSNMPNotFound) {
 		t.Errorf("ungültige ID: %v", err)
 	}
 	// Programmfehler sind kein Klartext für Anwender.
@@ -196,21 +340,21 @@ func TestSNMPStoreModes(t *testing.T) {
 	}
 
 	// v1 → v2c: Community bleibt, leeres Feld heißt unverändert
-	if err := h.snmpProfileUpdate(ctx, id, SNMPProfileInput{Name: "Alt", Mode: snmp.ModeV2c}); err != nil {
+	if err := snmpUpdateNow(h, ctx, id, SNMPProfileInput{Name: "Alt", Mode: snmp.ModeV2c}); err != nil {
 		t.Fatal(err)
 	}
 	if n := read(id); n.mode != snmp.ModeV2c || n.com != r.com {
 		t.Errorf("v2c: %+v", n)
 	}
 	// v2c → v3: fehlende Kennwörter werden verlangt, nichts ändert sich
-	err = h.snmpProfileUpdate(ctx, id, SNMPProfileInput{Name: "Alt", Mode: snmp.ModeV3Priv, User: "pdh", AuthProto: "md5", AuthPass: "12345678", PrivProto: "des"})
+	err = snmpUpdateNow(h, ctx, id, SNMPProfileInput{Name: "Alt", Mode: snmp.ModeV3Priv, User: "pdh", AuthProto: "md5", AuthPass: "12345678", PrivProto: "des"})
 	if !errors.Is(err, errSNMPNeedPriv) || snmpErrField(err) != "priv_pass" {
 		t.Errorf("fehlendes Kennwort: %v (%q)", err, snmpErrField(err))
 	}
 	if n := read(id); n.mode != snmp.ModeV2c || n.com != r.com || n.auth != "" {
 		t.Errorf("abgelehnter Wechsel hat geändert: %+v", n)
 	}
-	if err := h.snmpProfileUpdate(ctx, id, SNMPProfileInput{Name: "Alt", Mode: snmp.ModeV3Priv, User: "pdh", AuthProto: "md5", AuthPass: "12345678", PrivProto: "des", PrivPass: "87654321"}); err != nil {
+	if err := snmpUpdateNow(h, ctx, id, SNMPProfileInput{Name: "Alt", Mode: snmp.ModeV3Priv, User: "pdh", AuthProto: "md5", AuthPass: "12345678", PrivProto: "des", PrivPass: "87654321"}); err != nil {
 		t.Fatal(err)
 	}
 	priv := read(id)
@@ -218,13 +362,13 @@ func TestSNMPStoreModes(t *testing.T) {
 		t.Errorf("Wechsel auf v3: %+v", priv)
 	}
 	// authPriv → authNoPriv: Anmelde-Kennwort bleibt, Verschlüsselungs-Kennwort weg
-	if err := h.snmpProfileUpdate(ctx, id, SNMPProfileInput{Name: "Alt", Mode: snmp.ModeV3Auth, User: "pdh", AuthProto: "md5"}); err != nil {
+	if err := snmpUpdateNow(h, ctx, id, SNMPProfileInput{Name: "Alt", Mode: snmp.ModeV3Auth, User: "pdh", AuthProto: "md5"}); err != nil {
 		t.Fatal(err)
 	}
 	if n := read(id); n.auth != priv.auth || n.priv != "" || n.privP != "" {
 		t.Errorf("authNoPriv: %+v", n)
 	}
-	if err := h.snmpProfileUpdate(ctx, id, SNMPProfileInput{Name: "Alt", Mode: snmp.ModeV3NoAuth, User: "pdh"}); err != nil {
+	if err := snmpUpdateNow(h, ctx, id, SNMPProfileInput{Name: "Alt", Mode: snmp.ModeV3NoAuth, User: "pdh"}); err != nil {
 		t.Fatal(err)
 	}
 	if n := read(id); n.auth+n.priv+n.com+n.authP+n.privP != "" || n.user != "pdh" {
@@ -234,7 +378,7 @@ func TestSNMPStoreModes(t *testing.T) {
 		t.Errorf("Zugang ohne Kennwort: %v %v", cfg, err)
 	}
 	// zurück zur Community: wieder nötig
-	if err := h.snmpProfileUpdate(ctx, id, SNMPProfileInput{Name: "Alt", Mode: snmp.ModeV1}); !errors.Is(err, errSNMPNeedCommunity) || snmpErrField(err) != "community" {
+	if err := snmpUpdateNow(h, ctx, id, SNMPProfileInput{Name: "Alt", Mode: snmp.ModeV1}); !errors.Is(err, errSNMPNeedCommunity) || snmpErrField(err) != "community" {
 		t.Errorf("fehlende Community: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE it_snmp_profiles SET mode = 'v4' WHERE id = $1::uuid`, id); snmpPgCode(err) != "23514" {
@@ -248,7 +392,7 @@ func TestSNMPStoreTargets(t *testing.T) {
 	ctx := context.Background()
 	h, pool := e.h, e.pool
 
-	id, err := h.snmpTargetCreate(ctx, " SW-Halle1.Firma.Lan ", 0, e.profile, pdhSystemUserID)
+	id, err := h.snmpTargetCreate(ctx, " SW-Halle1.Firma.Lan ", 0, e.profile, pdhSystemUserID, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,32 +420,32 @@ func TestSNMPStoreTargets(t *testing.T) {
 		"Port negativ":           {"10.78.1.9", -1, e.profile, nil},
 		"unvollständige Adresse": {"192.168.1", 161, e.profile, nil},
 	} {
-		_, err := h.snmpTargetCreate(ctx, c.host, c.port, c.prof, "")
+		_, err := h.snmpTargetCreate(ctx, c.host, c.port, c.prof, "", true)
 		text, user := snmpUserText(err)
 		if err == nil || !user || text == "" || (c.want != nil && !errors.Is(err, c.want)) {
 			t.Errorf("%s: %v (Klartext %q, %v)", what, err, text, user)
 		}
 	}
 	// Derselbe Name auf anderem Port ist ein anderes Gerät.
-	id2, err := h.snmpTargetCreate(ctx, "sw-halle1.firma.lan", 1161, e.profile, "")
+	id2, err := h.snmpTargetCreate(ctx, "sw-halle1.firma.lan", 1161, e.profile, "", true)
 	if err != nil {
 		t.Fatalf("anderer Port: %v", err)
 	}
 	// Ändern: Adresse, Port, Profil; Kollision und ungültige Werte werden abgelehnt.
 	p2 := e.mkProfile("USV")
-	if err := h.snmpTargetUpdate(ctx, id2, "10.78.1.20", 0, p2); err != nil {
+	if err := h.snmpTargetUpdate(ctx, id2, "10.78.1.20", 0, p2, true); err != nil {
 		t.Fatal(err)
 	}
 	if tg := e.target(id2); tg.Host != "10.78.1.20" || tg.Port != 161 || tg.ProfileName != "USV" {
 		t.Errorf("geändert: %+v", tg)
 	}
-	if err := h.snmpTargetUpdate(ctx, id2, "sw-halle1.firma.lan", 161, p2); !errors.Is(err, errSNMPTargetTaken) {
+	if err := h.snmpTargetUpdate(ctx, id2, "sw-halle1.firma.lan", 161, p2, true); !errors.Is(err, errSNMPTargetTaken) {
 		t.Errorf("Ändern auf vorhandenes Gerät: %v", err)
 	}
-	if err := h.snmpTargetUpdate(ctx, id2, "1.1.1.1", 161, p2); err == nil {
+	if err := h.snmpTargetUpdate(ctx, id2, "1.1.1.1", 161, p2, true); err == nil {
 		t.Error("Ändern auf Adresse außer Haus angenommen")
 	}
-	if err := h.snmpTargetUpdate(ctx, e.profile, "10.78.1.21", 161, p2); !errors.Is(err, errSNMPNotFound) {
+	if err := h.snmpTargetUpdate(ctx, e.profile, "10.78.1.21", 161, p2, true); !errors.Is(err, errSNMPNotFound) {
 		t.Errorf("Ändern eines unbekannten Geräts: %v", err)
 	}
 	// Ein-/Ausschalten; Ausschalten leert den Fehlertext.
@@ -326,7 +470,7 @@ func TestSNMPStoreTargets(t *testing.T) {
 		SELECT '10.79.' || (g / 250) || '.' || (g % 250 + 1), $1::uuid FROM generate_series(1, 198) g`, e.profile); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.snmpTargetCreate(ctx, "10.78.1.30", 161, e.profile, ""); !errors.Is(err, errSNMPTargetLimit) {
+	if _, err := h.snmpTargetCreate(ctx, "10.78.1.30", 161, e.profile, "", true); !errors.Is(err, errSNMPTargetLimit) {
 		t.Errorf("201. Gerät: %v", err)
 	}
 	var n int
@@ -354,13 +498,13 @@ func TestSNMPCheck(t *testing.T) {
 		t.Errorf("abgelehnter Zugang: %v", err)
 	}
 	// vor dem Aufnehmen: Adresse, Port und Profil frei wählbar; eine Adresse ohne Gerät antwortet nicht
-	if _, err := e.h.snmpCheck(ctx, "10.78.2.99", 0, e.profile); snmp.Classify(err) != snmp.KindTimeout {
+	if _, err := e.h.snmpCheck(ctx, "10.78.2.99", 0, e.profile, true); snmp.Classify(err) != snmp.KindTimeout {
 		t.Errorf("kein Gerät: %v", err)
 	}
-	if _, err := e.h.snmpCheck(ctx, "8.8.8.8", 161, e.profile); snmp.Classify(err) != snmp.KindConfig {
+	if _, err := e.h.snmpCheck(ctx, "8.8.8.8", 161, e.profile, true); snmp.Classify(err) != snmp.KindConfig {
 		t.Errorf("Adresse außer Haus: %v", err)
 	}
-	if _, err := e.h.snmpCheck(ctx, "10.78.2.1", 161, "00000000-0000-4000-8000-000000000001"); !errors.Is(err, errSNMPNoProfile) {
+	if _, err := e.h.snmpCheck(ctx, "10.78.2.1", 161, "00000000-0000-4000-8000-000000000001", true); !errors.Is(err, errSNMPNoProfile) {
 		t.Errorf("unbekanntes Profil: %v", err)
 	}
 	if _, err := e.h.snmpTargetCheck(ctx, e.profile); !errors.Is(err, errSNMPNotFound) {

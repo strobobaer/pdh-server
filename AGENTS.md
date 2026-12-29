@@ -647,7 +647,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 34. **SNMP v1, v2c und v3 mit und ohne Anmeldung** (Anwender 29.12.2026): mit 0.82.505 gebaut (Migration 590, `internal/integrations/snmp`,
     `snmp_store.go`, `pdh-snmp.js`; Nachtrag im Entwurf `2026-11-17-it-snmp-design.md`); offen Browserprüfung am Testverbund und Probe an echten
     Geräten. Dauerregeln: Welche Angaben eine Art braucht, steht nur in `snmp.Modes`; die Community ist ein Geheimnis wie die Kennwörter; bei
-    v1/v2c zählt „hat schon geantwortet“ nur mit derselben Community (`access` in `it_net_snmp.go`).
+    v1/v2c zählt „hat schon geantwortet“ nur mit derselben Community (`access` in `it_net_snmp.go`). Wer ein Gerät mit einem v1/v2c-Profil
+    verbinden oder umadressieren darf, steht nur in `snmpBindErr` (`system.snmp`; **vorläufig, der Anwender kann es noch ändern**); neue Wege
+    zu einer Abfrage prüfen dort. Profile ändern nur mit dem gezeigten Stand (`Stand`). Unvollständige Antworten (`Detail.Partial`)
+    überschreiben nie Angaben eines vorhandenen Assets.
 
 35. **Proxy-Zertifikat für den Internetzugang** (Anwender 29.12.2026): eigenes Stammzertifikat des Proxys im PDH hinterlegen; bisher nur
     Proxy-Adresse aus der Umgebung (`HTTPS_PROXY`), kein Zertifikat. Entschieden: Zertifikat **und** Proxy-Adresse im PDH eintragen, gilt

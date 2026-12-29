@@ -170,7 +170,7 @@ func (e *snmpEnv) mkProfile(name string) string {
 // dev legt ein Gerät in die Liste und ins nachgebaute Netz (online, mit Einzelheiten).
 func (e *snmpEnv) dev(host string, d snmp.Detail) (string, *fakeSNMPDev) {
 	e.t.Helper()
-	id, err := e.h.snmpTargetCreate(context.Background(), host, 0, e.profile, pdhSystemUserID)
+	id, err := e.h.snmpTargetCreate(context.Background(), host, 0, e.profile, pdhSystemUserID, true)
 	if err != nil {
 		e.t.Fatalf("Gerät %s: %v", host, err)
 	}
@@ -998,7 +998,7 @@ func TestSNMPOfflineOnlyAfterAnswer(t *testing.T) {
 	}
 	// Geänderte Adresse: Das Gerät muss diesem Server unter der neuen Adresse erst antworten.
 	e.setting(keyITNetInterval, "60")
-	if err := e.h.snmpTargetUpdate(ctx, ids[0], "10.77.11.99", 161, e.profile); err != nil {
+	if err := e.h.snmpTargetUpdate(ctx, ids[0], "10.77.11.99", 161, e.profile, true); err != nil {
 		t.Fatal(err)
 	}
 	step()
@@ -1489,7 +1489,7 @@ func TestITNetSNMPCommunityChange(t *testing.T) {
 	e.mustRun()
 
 	com.Community = "vertippt-1"
-	if err := e.h.snmpProfileUpdate(ctx, id, com); err != nil {
+	if err := snmpUpdateNow(e.h, ctx, id, com); err != nil {
 		t.Fatal(err)
 	}
 	e.set(fd, func(f *fakeSNMPDev) { f.pingErr = snmpErrTimeout })
@@ -1504,7 +1504,7 @@ func TestITNetSNMPCommunityChange(t *testing.T) {
 		}
 	}
 	com.Community = "richtig-1"
-	if err := e.h.snmpProfileUpdate(ctx, id, com); err != nil {
+	if err := snmpUpdateNow(e.h, ctx, id, com); err != nil {
 		t.Fatal(err)
 	}
 	e.set(fd, func(f *fakeSNMPDev) { f.pingErr = nil })

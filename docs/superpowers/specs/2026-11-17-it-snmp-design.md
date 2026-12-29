@@ -296,7 +296,7 @@ Gerät arbeitet. Bauplan: `plans/2026-12-29-snmp-arten.md`.
   in ein Byte). In einer Testkopie wird sie geleert, weil „Prüfen“ sie unverschlüsselt verschicken würde.
 - **Wechsel der Art:** nicht mehr gebrauchte Zugangsdaten werden gelöscht; fehlt der neuen Art etwas, wird mit Nennung des Felds
   abgelehnt und nichts geändert.
-- **v1:** Tabellen mit GetNext (höchstens 512 Zeilen je Spalte). Lehnt das Gerät eine Sammelfrage ab (noSuchName, tooBig, genErr),
+- **v1:** Tabellen mit GetNext (höchstens 512 Zeilen je Spalte), mehrere Spalten je Anfrage. Lehnt das Gerät eine Sammelfrage ab (noSuchName, tooBig, genErr),
   fragt das PDH jeden Wert einzeln. 64-Bit-Zähler gibt es bei v1 nicht; das PDH liest keine.
 - **Falsche Community:** Das Gerät schweigt. Der Zustand bleibt „keine Antwort“, der Text nennt die Community als mögliche Ursache.
   „Hat schon geantwortet“ gilt bei v1/v2c nur für genau diese Community (Prüfsumme im Speicher): Nach einer Änderung ist das
@@ -304,4 +304,10 @@ Gerät arbeitet. Bauplan: `plans/2026-12-29-snmp-arten.md`.
   unterscheiden – nach der Karenz entsteht ein Ausfall-Ticket.
 - **Absender:** Der Socket ist mit der gefragten Adresse verbunden; Antworten anderer Absender verwirft das Betriebssystem. Bei
   v1/v2c wird zusätzlich geprüft, dass die Antwort dieselbe SNMP-Version trägt.
+- **Langsame Geräte:** Läuft nach der ersten Antwort die Zeit ab, kommt das Gelesene als unvollständig zurück (`Partial`). Es genügt
+  zum Aufnehmen, wenn die MAC-Adresse dabei ist, ersetzt aber nie Angaben eines vorhandenen Assets.
+- **Community und Zieladresse (vorläufig festgelegt, der Anwender kann es noch ändern):** Wer die Geräteliste pflegt
+  (`it.netsync`), könnte sich eine Community an ein eigenes Gerät schicken lassen. Ein v1/v2c-Profil zuweisen und Adresse
+  oder Port eines solchen Geräts ändern verlangt deshalb `system.snmp`. Die Regel steht allein in `snmpBindErr`.
+- **Altes Formular:** Ändern nur auf dem gezeigten Stand (`updated_at`), sonst Ablehnung mit dem aktuellen Stand.
 - **Unverändert:** nur lesen, nur Adressen im eigenen Netz, Rechte `system.snmp`/`system.snmp_admin`.

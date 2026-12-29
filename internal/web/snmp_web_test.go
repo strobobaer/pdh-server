@@ -344,6 +344,203 @@ func snmpWebEnv(t *testing.T) (*snmpEnv, *[]string) {
 	return e, notes
 }
 
+func snmpStandOf(t *testing.T, e *snmpEnv, id string) string {
+	t.Helper()
+	list, err := e.h.snmpProfiles(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range list {
+		if p.ID == id {
+			return p.Stand()
+		}
+	}
+	return ""
+}
+
+// Altes Formular: abgelehnt; gezeigt wird der aktuelle Stand, nicht die alte Eingabe. Nach einer
+// anderen Ablehnung behält das Formular Eingaben und Stand.
+func TestSNMPProfileWebStale(t *testing.T) {
+	e, _ := snmpWebEnv(t)
+	path := "/admin/server-config/snmp/profiles/" + e.profile
+	old := snmpStandOf(t, e, e.profile)
+	form := func(name, user, stand string) url.Values {
+		return url.Values{"name": {name}, "username": {user}, "auth_proto": {"sha256"}, "priv_proto": {"aes128"}, "stand": {stand}}
+	}
+	w := itNetDo(e.h.SNMPProfileUpdateWeb, "POST", path, e.profile, "", form("Neu", "zweiter", old))
+	if w.Header().Get("X-PDH-Error") != "" {
+		t.Fatalf("erstes Speichern: %v", w.Header())
+	}
+	now := snmpStandOf(t, e, e.profile)
+	w = itNetDo(e.h.SNMPProfileUpdateWeb, "POST", path, e.profile, "", form("Von gestern", "erster", old))
+	body := w.Body.String()
+	if w.Header().Get("X-PDH-Error") == "" || !strings.Contains(body, "Das Profil wurde inzwischen geändert") || strings.Contains(body, "Von gestern") ||
+		!strings.Contains(body, `value="zweiter"`) || !strings.Contains(body, `name="stand" value="`+now+`"`) || !strings.Contains(body, `<details class="snmp-edit" open>`) {
+		t.Errorf("altes Formular: %v\n%s", w.Header(), body)
+	}
+	if snmpStandOf(t, e, e.profile) != now {
+		t.Error("altes Formular hat gespeichert")
+	}
+	w = itNetDo(e.h.SNMPProfileUpdateWeb, "POST", path, e.profile, "", form("Tippfehler", "", now))
+	if body = w.Body.String(); !strings.Contains(body, `value="Tippfehler"`) || !strings.Contains(body, `name="stand" value="`+now+`"`) {
+		t.Errorf("andere Ablehnung:\n%s", body)
+	}
+}
+
+// Ohne system.snmp: v1/v2c-Profile sind gesperrt und begründet, Adresse und Port ihrer Geräte
+// auch; der Server lehnt genauso ab. Umstellen eines benutzten Profils geht ohne das Recht nicht.
+func TestSNMPOpenProfileWeb(t *testing.T) {
+	e, notes := snmpWebEnv(t)
+	ctx := context.Background()
+	const base, community = "/it/net/snmp/targets", "Geheime-Gemeinde-88"
+	open, err := e.h.snmpProfileCreate(ctx, SNMPProfileInput{Name: "Alte Drucker", Mode: snmp.ModeV2c, Community: community})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev, err := e.h.snmpTargetCreate(ctx, "10.79.8.1", 0, open, "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.h.hasPermHook = func(_ *http.Request, p string) bool { return p == permITNetsync || p == permITView }
+	do := func(fn http.HandlerFunc, path, id, host, port, profile string) *httptest.ResponseRecorder {
+		t.Helper()
+		w := itNetDo(fn, "POST", path, id, "", url.Values{"host": {host}, "port": {port}, "profile": {profile}})
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: %d", path, w.Code)
+		}
+		snmpNoSecrets(t, path, w.Body.String()+fmt.Sprint(w.Header()), community)
+		return w
+	}
+	w := do(e.h.ITNetSNMPTargetCreateWeb, base, "", "10.79.9.9", "4444", open)
+	if w.Header().Get("X-PDH-Field") != "profile" || !strings.Contains(w.Body.String(), "Ein solches Profil zuweisen darf nur") {
+		t.Errorf("aufnehmen: %v", w.Header())
+	}
+	w = do(e.h.ITNetSNMPTargetUpdateWeb, base+"/"+dev, dev, "10.79.9.9", "161", open)
+	if w.Header().Get("X-PDH-Field") != "host" || e.target(dev).Host != "10.79.8.1" {
+		t.Errorf("Adresse ändern: %v", w.Header())
+	}
+	body := w.Body.String()
+	for _, want := range []string{`name="host" value="10.79.8.1" required maxlength="253" autocomplete="off" spellcheck="false" aria-label="Adresse" readonly`,
+		`<option value="` + open + `" selected>Alte Drucker – gesperrt (v1/v2c)</option>`, `<option value="` + open + `" disabled>Alte Drucker – gesperrt (v1/v2c)</option>`,
+		"Adresse und Port sind gesperrt", "Profile mit SNMP v1 oder v2c sind gesperrt", `hx-post="` + base + "/" + dev + `/check"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("Karte ohne Recht enthält %q nicht", want)
+		}
+	}
+	// der Rest bleibt möglich
+	if w = do(e.h.ITNetSNMPTargetUpdateWeb, base+"/"+dev, dev, "10.79.8.1", "161", e.profile); w.Header().Get("X-PDH-Error") != "" {
+		t.Errorf("auf v3 wechseln: %v", w.Header())
+	}
+	path := "/admin/server-config/snmp/profiles/" + e.profile
+	switchForm := url.Values{"name": {"Switches"}, "mode": {"v2c"}, "community": {community}, "stand": {snmpStandOf(t, e, e.profile)}}
+	if w := itNetDo(e.h.SNMPProfileUpdateWeb, "POST", path, e.profile, "", switchForm); w.Code != http.StatusForbidden {
+		t.Errorf("benutztes Profil umstellen ohne system.snmp: %d", w.Code)
+	}
+	e.h.hasPermHook = func(*http.Request, string) bool { return true }
+	w = itNetDo(e.h.SNMPProfileUpdateWeb, "POST", path, e.profile, "", switchForm)
+	if !strings.Contains(w.Body.String(), "Geräte mit diesem Profil: 1. An sie geht die Community ab jetzt unverschlüsselt") || len(*notes) != 1 || !strings.Contains((*notes)[0], "Geräte mit diesem Profil: 1.") {
+		t.Errorf("Umstellen eines benutzten Profils: %v\n%s", *notes, w.Body.String())
+	}
+	snmpNoSecrets(t, "Umstellen", w.Body.String()+strings.Join(*notes, ""), community)
+	if card := do(e.h.ITNetSNMPTargetCreateWeb, base, "", "10.79.9.9", "161", open).Body.String(); strings.Contains(card, "gesperrt") || strings.Contains(card, "readonly") {
+		t.Error("mit system.snmp ist etwas gesperrt")
+	}
+	// alle Profile gesperrt: kein leeres Formular, sondern der Grund
+	e.h.hasPermHook = func(_ *http.Request, p string) bool { return p == permITNetsync || p == permITView }
+	if card := do(e.h.ITNetSNMPTargetUpdateWeb, base+"/"+dev, dev, "10.79.8.1", "161", e.profile).Body.String(); strings.Contains(card, `hx-post="`+base+`"`) ||
+		!strings.Contains(card, "Hier kannst du kein Gerät hinzufügen") {
+		t.Error("alle Profile gesperrt: Formular oder kein Hinweis")
+	}
+}
+
+// Nach einer Ablehnung springt die Seite in das abgelehnte Formular (data-refused), nicht in das
+// des ersten Geräts – auch wenn mehrere in der Liste stehen.
+func TestITNetSNMPRefusedForm(t *testing.T) {
+	e, _ := snmpWebEnv(t)
+	const base = "/it/net/snmp/targets"
+	var ids []string
+	for _, host := range []string{"10.79.7.1", "10.79.7.2", "10.79.7.3"} {
+		id, _ := e.dev(host, snmp.Detail{})
+		ids = append(ids, id)
+	}
+	refused := regexp.MustCompile(`<form hx-post="([^"]+)"[^>]* data-refused>`)
+	check := func(what string, fn http.HandlerFunc, path, id, host, want string) {
+		t.Helper()
+		w := itNetDo(fn, "POST", path, id, "", url.Values{"host": {host}, "port": {"161"}, "profile": {e.profile}})
+		got := refused.FindAllStringSubmatch(w.Body.String(), -1)
+		if want == "" && len(got) != 0 || want != "" && (len(got) != 1 || got[0][1] != want || w.Header().Get("X-PDH-Field") != "host") {
+			t.Errorf("%s: %v %v", what, got, w.Header())
+		}
+	}
+	check("doppelt aufnehmen", e.h.ITNetSNMPTargetCreateWeb, base, "", "10.79.7.2", base)
+	check("falsche Adresse", e.h.ITNetSNMPTargetCreateWeb, base, "", "8.8.8.8", base)
+	check("zweites Gerät", e.h.ITNetSNMPTargetUpdateWeb, base+"/"+ids[1], ids[1], "8.8.8.8", base+"/"+ids[1])
+	check("drittes Gerät", e.h.ITNetSNMPTargetUpdateWeb, base+"/"+ids[2], ids[2], "10.79.7.1", base+"/"+ids[2])
+	check("gelungen", e.h.ITNetSNMPTargetCreateWeb, base, "", "10.79.7.4", "")
+}
+
+// Unvollständige und leere Antworten: Hinweis bei „Prüfen“ und am Gerät. Ein langsames Gerät wird
+// trotzdem ein IT-Asset, wenn seine MAC-Adresse gelesen ist; Vorhandenes wird nie gekürzt.
+func TestSNMPPartialAnswer(t *testing.T) {
+	e, _ := snmpWebEnv(t)
+	part := snmpSwitch("sw-lahm", "02:79:06:00:00:01")
+	part.Partial = true
+	id, fd := e.dev("10.79.6.1", part)
+	noMAC := snmpSwitch("sw-ohne", "")
+	noMAC.Partial = true
+	id2, _ := e.dev("10.79.6.2", noMAC)
+	id3, _ := e.dev("10.79.6.3", snmp.Detail{Kind: snmp.DeviceOther})
+	chk := func(id string) string {
+		return itNetDo(e.h.ITNetSNMPTargetCheckWeb, "POST", "/it/net/snmp/targets/"+id+"/check", id, "", nil).Body.String()
+	}
+	if body := chk(id); !strings.Contains(body, snmp.MsgPartial) || !strings.Contains(body, "sw-lahm") || strings.Contains(body, "Keine Antwort") {
+		t.Errorf("langsam:\n%s", body)
+	}
+	if body := chk(id3); !strings.Contains(body, snmp.MsgEmpty) {
+		t.Errorf("leer:\n%s", body)
+	}
+	ports := func(asset string) (n int) {
+		t.Helper()
+		if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM it_asset_ports WHERE asset_id = $1::uuid`, asset).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	e.mustRun()
+	asset, state := e.asset(id)
+	if asset == "" || state != "online" || ports(asset) != 2 || e.target(id).LastError != snmp.MsgPartial {
+		t.Fatalf("langsames Gerät: Asset %q %q, Meldung %q", asset, state, e.target(id).LastError)
+	}
+	if a, _ := e.asset(id2); a != "" || e.target(id2).LastError != snmp.MsgPartial {
+		t.Errorf("ohne MAC-Adresse aufgenommen: %q, Meldung %q", a, e.target(id2).LastError)
+	}
+	if got := e.target(id3).LastError; got != snmp.MsgEmpty {
+		t.Errorf("leere Antwort: %q", got)
+	}
+	// Der Hinweis bleibt zwischen den Abrufen stehen
+	e.now = e.now.Add(time.Second)
+	e.mustRun()
+	if got := e.target(id).LastError; got != snmp.MsgPartial {
+		t.Errorf("Hinweis im nächsten Lauf: %q", got)
+	}
+	// noch weniger gelesen: Anschlüsse und Modell des Assets bleiben
+	e.set(fd, func(f *fakeSNMPDev) { f.detail.Ports, f.detail.Model = nil, "Kurz" })
+	e.now = e.now.Add(2 * itNetDetailEvery)
+	e.mustRun()
+	var model string
+	_ = e.pool.QueryRow(context.Background(), `SELECT model FROM it_assets WHERE id = $1::uuid`, asset).Scan(&model)
+	if ports(asset) != 2 || model != "XS-24" {
+		t.Errorf("Asset gekürzt: %d Anschlüsse, Modell %q", ports(asset), model)
+	}
+	// vollständig: Hinweis weg
+	e.set(fd, func(f *fakeSNMPDev) { f.detail = snmpSwitch("sw-lahm", "02:79:06:00:00:01") })
+	e.now = e.now.Add(2 * itNetDetailEvery)
+	e.mustRun()
+	if got := e.target(id).LastError; got != "" {
+		t.Errorf("nach vollständiger Antwort: %q", got)
+	}
+}
+
 func snmpNoSecrets(t *testing.T, where, body string, secrets ...string) {
 	t.Helper()
 	for _, s := range append(secrets, snmpTestAuth, snmpTestPriv) {
@@ -361,6 +558,9 @@ func TestSNMPProfileWeb(t *testing.T) {
 	const base = "/admin/server-config/snmp/profiles"
 	post := func(fn http.HandlerFunc, path, id string, f url.Values) string {
 		t.Helper()
+		if id != "" && f != nil && f.Get("name") != "" && f.Get("stand") == "" { // wie ein frisch geöffnetes Formular
+			f.Set("stand", snmpStandOf(t, e, id))
+		}
 		w := itNetDo(fn, "POST", path, id, "", f)
 		if w.Code != http.StatusOK {
 			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
@@ -437,7 +637,7 @@ func TestSNMPProfileWeb(t *testing.T) {
 	snmpNoSecrets(t, "doppelter Name", body, auth1, priv1)
 
 	// löschen: mit Gerät verständliche Meldung, ohne Bereichsadministrator 403
-	target, err := e.h.snmpTargetCreate(ctx, "10.79.0.9", 0, id, "")
+	target, err := e.h.snmpTargetCreate(ctx, "10.79.0.9", 0, id, "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -494,6 +694,9 @@ func TestSNMPProfileWebModes(t *testing.T) {
 	const base, community = "/admin/server-config/snmp/profiles", "Geheime-Gemeinde-77"
 	send := func(fn http.HandlerFunc, path, id string, f url.Values) (string, string, bool) {
 		t.Helper()
+		if id != "" && f != nil && f.Get("name") != "" && f.Get("stand") == "" { // wie ein frisch geöffnetes Formular
+			f.Set("stand", snmpStandOf(t, e, id))
+		}
 		w := itNetDo(fn, "POST", path, id, "", f)
 		if w.Code != http.StatusOK {
 			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())

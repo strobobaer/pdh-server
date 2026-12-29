@@ -66,6 +66,17 @@ func (h *Handler) snmpCanManage(r *http.Request) bool {
 	return h.hasPerm(r, permSNMP) || h.snmpMayDelete(r)
 }
 
+// snmpMsg: Erfolgsmeldung aus mehreren Sätzen, je Sprache übersetzt.
+type snmpMsg []error
+
+func (m snmpMsg) in(lang string) string {
+	out := make([]string, len(m))
+	for i, e := range m {
+		out[i] = trErr(lang, e)
+	}
+	return strings.Join(out, " ")
+}
+
 // snmpErrText: Klartext für die Oberfläche. Unbekannte Fehler werden nur protokolliert.
 func snmpErrText(err error, what string) string {
 	if text, ok := snmpUserText(err); ok {
@@ -89,7 +100,8 @@ type snmpProtoOpt struct {
 type snmpProfileForm struct {
 	Name, Mode, User, Auth, Priv   string
 	HasCommunity, HasAuth, HasPriv bool
-	Refused                        bool // dieses Formular wurde gerade abgelehnt
+	Stand                          string // SNMPProfile.Stand beim Öffnen (nur „Ändern“)
+	Refused                        bool   // dieses Formular wurde gerade abgelehnt
 }
 
 // M: die gewählte Art; bei einer unbekannten die Vorgabe.
@@ -176,7 +188,7 @@ func (h *Handler) snmpTabFor(ctx context.Context, r *http.Request) snmpTab {
 		return t
 	}
 	for _, p := range list {
-		form := snmpProfileForm{Name: p.Name, Mode: p.Mode, User: p.User, Auth: p.AuthProto, Priv: p.PrivProto}.withDefaults()
+		form := snmpProfileForm{Name: p.Name, Mode: p.Mode, User: p.User, Auth: p.AuthProto, Priv: p.PrivProto, Stand: p.Stand()}.withDefaults()
 		m := form.M()
 		form.HasCommunity, form.HasAuth, form.HasPriv = m.Community, m.Auth, m.Priv
 		t.Profiles = append(t.Profiles, snmpProfileRow{SNMPProfile: p, M: m,
@@ -202,27 +214,28 @@ func (h *Handler) snmpRender(w http.ResponseWriter, r *http.Request, t snmpTab) 
 func snmpProfileInput(r *http.Request) SNMPProfileInput {
 	return SNMPProfileInput{Name: r.FormValue("name"), Mode: r.FormValue("mode"), Community: r.FormValue("community"), User: r.FormValue("username"),
 		AuthProto: r.FormValue("auth_proto"), AuthPass: r.FormValue("auth_pass"),
-		PrivProto: r.FormValue("priv_proto"), PrivPass: r.FormValue("priv_pass")}
+		PrivProto: r.FormValue("priv_proto"), PrivPass: r.FormValue("priv_pass"), Stand: r.FormValue("stand")}
 }
 
 // snmpProfileAct: Recht prüfen, Aktion ausführen, protokollieren, melden, Reiter-Karte neu
 // zeichnen. Nach einem Fehler behält das betroffene Formular die Eingaben – ohne Kennwörter
 // und Community – und die Antwort nennt das Feld (setFieldHead).
 func (h *Handler) snmpProfileAct(w http.ResponseWriter, r *http.Request, allowed bool, what, id string,
-	do func(ctx context.Context) (string, error)) {
+	do func(ctx context.Context) (snmpMsg, error)) {
 	if !allowed {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	var msg string
+	var said snmpMsg
 	var err error
 	if h.Mirror().On || h.MaintLocked() {
 		err = errSNMPBlocked
 	} else {
-		msg, err = do(ctx)
+		said, err = do(ctx)
 	}
+	msg, lang := said.in(defaultLang), h.requestLang(r) // Protokoll und Nachricht deutsch, die Seite in der Sprache der Person
 	uid := getUser(r).ID
 	lg := componentLog("snmp")
 	errText := ""
@@ -238,11 +251,11 @@ func (h *Handler) snmpProfileAct(w http.ResponseWriter, r *http.Request, allowed
 		}
 	}
 	t := h.snmpTabFor(ctx, r)
-	t.Msg = msg
+	t.Msg = said.in(lang)
 	if err != nil {
-		t.Err = errText
+		t.Err = tr(lang, errText)
 		// der Bereich kommt mit 200: die Seite erkennt Fehler und Feld an den Kopfzeilen
-		setFieldHead(w, h.requestLang(r), inField(snmpErrField(err), errors.New(errText)))
+		setFieldHead(w, lang, inField(snmpErrField(err), errors.New(errText)))
 		in := snmpProfileInput(r)
 		form := snmpProfileForm{Name: strings.TrimSpace(in.Name), Mode: in.Mode, User: strings.TrimSpace(in.User),
 			Auth: in.AuthProto, Priv: in.PrivProto, Refused: true}.withDefaults()
@@ -252,6 +265,11 @@ func (h *Handler) snmpProfileAct(w http.ResponseWriter, r *http.Request, allowed
 		for i := range t.Profiles {
 			if t.Profiles[i].ID == id && what == "profil-aendern" {
 				old := t.Profiles[i].Form
+				if errors.Is(err, errSNMPStale) { // den aktuellen Stand zeigen, nicht die alten Eingaben
+					t.Profiles[i].Form.Refused, t.Profiles[i].Open = true, true
+					continue
+				}
+				form.Stand = in.Stand
 				form.HasCommunity, form.HasAuth, form.HasPriv = old.HasCommunity, old.HasAuth, old.HasPriv
 				t.Profiles[i].Form, t.Profiles[i].Open = form, true
 			}
@@ -263,14 +281,36 @@ func (h *Handler) snmpProfileAct(w http.ResponseWriter, r *http.Request, allowed
 // SNMPProfileCreateWeb: POST /admin/server-config/snmp/profiles
 // (name, mode, community, username, auth_proto, auth_pass, priv_proto, priv_pass)
 func (h *Handler) SNMPProfileCreateWeb(w http.ResponseWriter, r *http.Request) {
-	h.snmpProfileAct(w, r, h.snmpCanManage(r), "profil-anlegen", "", func(ctx context.Context) (string, error) {
+	h.snmpProfileAct(w, r, h.snmpCanManage(r), "profil-anlegen", "", func(ctx context.Context) (snmpMsg, error) {
 		in := snmpProfileInput(r)
 		if _, err := h.snmpProfileCreate(ctx, in); err != nil {
-			return "", err
+			return nil, err
 		}
-		return "Zugangsprofil „" + strings.TrimSpace(in.Name) + "“ angelegt (" + snmpModeShort(in.Mode) + ")." + snmpStoredText(in), nil
+		msg := snmpMsg{trErrorf(snmpSaidNew, strings.TrimSpace(in.Name), trWord(snmpModeShort(in.Mode)))}
+		return append(msg, snmpStoredText(in)...), nil
 	})
 }
+
+// Sätze der Erfolgsmeldungen (übersetzt; in snmpSaid für die Prüfung der Sprachdateien).
+const (
+	snmpSaidNew         = "Zugangsprofil „%s“ angelegt (%s)."
+	snmpSaidSaved       = "Zugangsprofil „%s“ gespeichert."
+	snmpSaidComStored   = "Die Community ist verschlüsselt gespeichert."
+	snmpSaidBothStored  = "Die Kennwörter sind verschlüsselt gespeichert."
+	snmpSaidAuthStored  = "Das Kennwort ist verschlüsselt gespeichert."
+	snmpSaidComNew      = "Community neu hinterlegt."
+	snmpSaidBothNew     = "Beide Kennwörter neu hinterlegt."
+	snmpSaidAuthNew     = "Kennwort der Anmeldung neu hinterlegt."
+	snmpSaidPrivNew     = "Kennwort der Verschlüsselung neu hinterlegt."
+	snmpSaidComSame     = "Die Community bleibt unverändert."
+	snmpSaidBothSame    = "Die Kennwörter bleiben unverändert."
+	snmpSaidAuthSame    = "Das Kennwort bleibt unverändert."
+	snmpSaidMode        = "Art der Abfrage: jetzt %s. Zugangsdaten, die diese Art nicht braucht, sind gelöscht."
+	snmpSaidOpenTargets = "Geräte mit diesem Profil: %d. An sie geht die Community ab jetzt unverschlüsselt – bitte ihre Adressen unter IT-Assets → Netz-Abgleich prüfen."
+)
+
+var snmpSaid = []string{snmpSaidNew, snmpSaidSaved, snmpSaidComStored, snmpSaidBothStored, snmpSaidAuthStored, snmpSaidComNew, snmpSaidBothNew,
+	snmpSaidAuthNew, snmpSaidPrivNew, snmpSaidComSame, snmpSaidBothSame, snmpSaidAuthSame, snmpSaidMode, snmpSaidOpenTargets}
 
 // snmpModeShort: kurzer Name der Art für Meldungen.
 func snmpModeShort(key string) string {
@@ -279,62 +319,69 @@ func snmpModeShort(key string) string {
 }
 
 // snmpStoredText: was beim Anlegen verschlüsselt gespeichert wurde.
-func snmpStoredText(in SNMPProfileInput) string {
+func snmpStoredText(in SNMPProfileInput) snmpMsg {
 	switch m, _ := snmp.ModeOf(in.Mode); {
 	case m.Community:
-		return " Die Community ist verschlüsselt gespeichert."
+		return snmpMsg{trErrorf(snmpSaidComStored)}
 	case m.Priv:
-		return " Die Kennwörter sind verschlüsselt gespeichert."
+		return snmpMsg{trErrorf(snmpSaidBothStored)}
 	case m.Auth:
-		return " Das Kennwort ist verschlüsselt gespeichert."
+		return snmpMsg{trErrorf(snmpSaidAuthStored)}
 	}
-	return ""
+	return nil
 }
 
 // snmpChangedText: was sich beim Ändern an den Zugangsdaten getan hat – nie deren Inhalt.
-func snmpChangedText(in SNMPProfileInput, oldMode string) string {
+// old: das Profil vorher.
+func snmpChangedText(in SNMPProfileInput, old SNMPProfile) snmpMsg {
 	in.forget()
 	m, _ := snmp.ModeOf(in.Mode)
-	msg := ""
+	var msg snmpMsg
+	say := func(text string, args ...any) { msg = append(msg, trErrorf(text, args...)) }
 	switch {
 	case in.Community != "":
-		msg = " Community neu hinterlegt."
+		say(snmpSaidComNew)
 	case in.AuthPass != "" && in.PrivPass != "":
-		msg = " Beide Kennwörter neu hinterlegt."
+		say(snmpSaidBothNew)
 	case in.AuthPass != "":
-		msg = " Kennwort der Anmeldung neu hinterlegt."
+		say(snmpSaidAuthNew)
 	case in.PrivPass != "":
-		msg = " Kennwort der Verschlüsselung neu hinterlegt."
+		say(snmpSaidPrivNew)
 	case m.Community:
-		msg = " Die Community bleibt unverändert."
+		say(snmpSaidComSame)
 	case m.Priv:
-		msg = " Die Kennwörter bleiben unverändert."
+		say(snmpSaidBothSame)
 	case m.Auth:
-		msg = " Das Kennwort bleibt unverändert."
+		say(snmpSaidAuthSame)
 	}
-	if oldMode != "" && oldMode != m.Key {
-		msg += " Art der Abfrage: jetzt " + m.Short + ". Zugangsdaten, die diese Art nicht braucht, sind gelöscht."
+	if old.Mode != "" && old.Mode != m.Key {
+		say(snmpSaidMode, trWord(m.Short))
+		if was, _ := snmp.ModeOf(old.Mode); m.Community && !was.Community && old.Targets > 0 {
+			say(snmpSaidOpenTargets, old.Targets)
+		}
 	}
 	return msg
 }
 
-// SNMPProfileUpdateWeb: POST /admin/server-config/snmp/profiles/{id} – leere Kennwörter bleiben unverändert.
+// SNMPProfileUpdateWeb: POST /admin/server-config/snmp/profiles/{id} – leere Kennwörter bleiben
+// unverändert; stand nennt den Stand, den das Formular zeigte. Ein benutztes Profil auf v1/v2c umstellen
+// schickt die Community an alle seine Geräte: dafür gilt dasselbe Recht wie in snmpBindErr.
 func (h *Handler) SNMPProfileUpdateWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	h.snmpProfileAct(w, r, h.snmpCanManage(r), "profil-aendern", id, func(ctx context.Context) (string, error) {
+	h.snmpProfileAct(w, r, h.snmpCanManage(r), "profil-aendern", id, func(ctx context.Context) (snmpMsg, error) {
 		in := snmpProfileInput(r)
-		oldMode := ""
+		var old SNMPProfile
 		if list, err := h.snmpProfiles(ctx); err == nil { // nur für die Meldung
 			for _, p := range list {
 				if p.ID == id {
-					oldMode = p.Mode
+					old = p
 				}
 			}
 		}
 		if err := h.snmpProfileUpdate(ctx, id, in); err != nil {
-			return "", err
+			return nil, err
 		}
-		return "Zugangsprofil „" + strings.TrimSpace(in.Name) + "“ gespeichert." + snmpChangedText(in, oldMode), nil
+		return append(snmpMsg{trErrorf(snmpSaidSaved, strings.TrimSpace(in.Name))}, snmpChangedText(in, old)...), nil
 	})
 }
 
@@ -342,7 +389,7 @@ func (h *Handler) SNMPProfileUpdateWeb(w http.ResponseWriter, r *http.Request) {
 // löschen darf nur der Bereichsadministrator; nur, solange kein Gerät das Profil benutzt.
 func (h *Handler) SNMPProfileDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	h.snmpProfileAct(w, r, h.snmpMayDelete(r), "profil-loeschen", id, func(ctx context.Context) (string, error) {
+	h.snmpProfileAct(w, r, h.snmpMayDelete(r), "profil-loeschen", id, func(ctx context.Context) (snmpMsg, error) {
 		name := id
 		used := 0
 		if list, err := h.snmpProfiles(ctx); err == nil {
@@ -354,12 +401,12 @@ func (h *Handler) SNMPProfileDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		err := h.snmpProfileDelete(ctx, id)
 		if errors.Is(err, errSNMPProfileInUse) {
-			return "", snmpProfileInUseErr(name, used)
+			return nil, snmpProfileInUseErr(name, used)
 		}
 		if err != nil {
-			return "", err
+			return nil, err
 		}
-		return "Zugangsprofil „" + name + "“ gelöscht.", nil
+		return snmpMsg{errors.New("Zugangsprofil „" + name + "“ gelöscht.")}, nil
 	})
 }
 
@@ -387,6 +434,15 @@ type ITNetSNMPRow struct {
 	// CanRemove: it.admin – und hat der Eintrag ein Asset, it.admin für genau dieses Asset
 	// (Abteilung), so wie „Quelle trennen“ am Asset je Datensatz prüft.
 	CanRemove bool
+	// AddrLocked: Adresse und Port sind für diese Person gesperrt (snmpBindErr).
+	AddrLocked bool
+}
+
+// snmpProfileOpt: ein Profil in der Auswahl der Geräteliste. Locked: v1/v2c ohne das Recht
+// dafür – das Gerät darf es behalten, aber nicht neu bekommen (snmpBindErr).
+type snmpProfileOpt struct {
+	Value, Label string
+	Locked       bool
 }
 
 // ITNetSNMPCard: Karte „SNMP-Geräte“ (Vorlage itn-snmp in widgets/snmp.gohtml).
@@ -394,12 +450,15 @@ type ITNetSNMPCard struct {
 	CanSetup    bool // it.netsync
 	CanRemove   bool // it.admin – aus der Liste entfernen (je Zeile: ITNetSNMPRow.CanRemove)
 	CanProfiles bool // darf den Reiter „SNMP“ öffnen
-	Profiles    []itNetOption
+	Profiles    []snmpProfileOpt
+	Usable      bool // mindestens ein Profil ist wählbar
+	AnyLocked   bool // mindestens ein Profil ist gesperrt
 	Rows        []ITNetSNMPRow
 	Max         int
 	Msg, Err    string
 	// Eingaben des Formulars „Gerät hinzufügen“ nach einem Fehler
 	NewHost, NewPort, NewProfile string
+	NewRefused                   bool // „Gerät hinzufügen“ wurde gerade abgelehnt
 }
 
 // itNetSNMPState: Abzeichen einer Zeile der Geräteliste.
@@ -428,8 +487,11 @@ func (h *Handler) itNetSNMPCard(r *http.Request) ITNetSNMPCard {
 		c.Err = snmpErrText(err, "profile lesen")
 		return c
 	}
+	mayOpen := h.snmpCanManage(r)
 	for _, p := range profiles {
-		c.Profiles = append(c.Profiles, itNetOption{p.ID, p.Name})
+		o := snmpProfileOpt{Value: p.ID, Label: p.Name, Locked: !mayOpen && snmpBind{mode: p.Mode}.open()}
+		c.Usable, c.AnyLocked = c.Usable || !o.Locked, c.AnyLocked || o.Locked
+		c.Profiles = append(c.Profiles, o)
 	}
 	targets, err := h.snmpTargets(ctx)
 	if err != nil {
@@ -438,7 +500,8 @@ func (h *Handler) itNetSNMPCard(r *http.Request) ITNetSNMPCard {
 	}
 	visible := h.itVisibleIDs(r) // einmal je Anfrage
 	for _, t := range targets {
-		row := ITNetSNMPRow{SNMPTarget: t, ModeLabel: snmpModeShort(t.ProfileMode), CanRemove: c.CanRemove && h.snmpMayRemove(r, t.anyAssetID())}
+		row := ITNetSNMPRow{SNMPTarget: t, ModeLabel: snmpModeShort(t.ProfileMode),
+			AddrLocked: !mayOpen && snmpBind{mode: t.ProfileMode}.open(), CanRemove: c.CanRemove && h.snmpMayRemove(r, t.anyAssetID())}
 		if visible != nil { // Name und Zustand fremder Assets nicht zeigen
 			if t.AssetID != "" && !visible[t.AssetID] {
 				row.AssetID, row.AssetName, row.NetState = "", "", ""
@@ -501,7 +564,7 @@ func (h *Handler) itNetSNMPAct(w http.ResponseWriter, r *http.Request, perm, wha
 	c := h.itNetSNMPCard(r)
 	c.Msg = msg
 	if err != nil {
-		c.Err = errText
+		c.Err = tr(h.requestLang(r), errText)
 		setFieldHead(w, h.requestLang(r), inField(snmpErrField(err), errors.New(errText)))
 		if fail != nil {
 			fail(&c)
@@ -528,12 +591,12 @@ func (h *Handler) ITNetSNMPTargetCreateWeb(w http.ResponseWriter, r *http.Reques
 		if err != nil {
 			return "", err
 		}
-		if _, err := h.snmpTargetCreate(ctx, host, port, profile, getUser(r).ID); err != nil {
+		if _, err := h.snmpTargetCreate(ctx, host, port, profile, getUser(r).ID, h.snmpCanManage(r)); err != nil {
 			return "", err
 		}
 		return "Gerät " + host + " hinzugefügt. Mit „Prüfen“ siehst du sofort, ob es antwortet; ein IT-Asset entsteht beim nächsten Abgleich.", nil
 	}, func(c *ITNetSNMPCard) {
-		c.NewHost, c.NewPort, c.NewProfile = host, strings.TrimSpace(rawPort), profile
+		c.NewHost, c.NewPort, c.NewProfile, c.NewRefused = host, strings.TrimSpace(rawPort), profile, true
 	})
 }
 
@@ -553,7 +616,7 @@ func (h *Handler) ITNetSNMPTargetUpdateWeb(w http.ResponseWriter, r *http.Reques
 		if err != nil {
 			return "", err
 		}
-		if err := h.snmpTargetUpdate(ctx, id, host, port, r.FormValue("profile")); err != nil {
+		if err := h.snmpTargetUpdate(ctx, id, host, port, r.FormValue("profile"), h.snmpCanManage(r)); err != nil {
 			return "", err
 		}
 		return "Gerät " + host + " gespeichert. Das IT-Asset bleibt dasselbe.", nil
@@ -621,6 +684,17 @@ func (h *Handler) ITNetSNMPTargetRemoveWeb(w http.ResponseWriter, r *http.Reques
 	}, nil)
 }
 
+// snmpDetailHint: Hinweis zu einer Antwort mit fehlenden Angaben ("" = vollständig).
+func snmpDetailHint(d snmp.Detail) string {
+	switch {
+	case d.Partial:
+		return snmp.MsgPartial
+	case d.Empty():
+		return snmp.MsgEmpty
+	}
+	return ""
+}
+
 // ITNetSNMPCheckView: Ergebnis von „Prüfen“ (Vorlage itn-snmp-check).
 type ITNetSNMPCheckView struct {
 	Err    string
@@ -628,6 +702,7 @@ type ITNetSNMPCheckView struct {
 	Ports  int
 	Up     int
 	Switch bool
+	Hint   string // Antwort ist da, aber unvollständig oder leer
 }
 
 // ITNetSNMPTargetCheckWeb: POST /it/net/snmp/targets/{id}/check – fragt das Gerät sofort
@@ -646,9 +721,10 @@ func (h *Handler) ITNetSNMPTargetCheckWeb(w http.ResponseWriter, r *http.Request
 	var v ITNetSNMPCheckView
 	d, err := h.snmpTargetCheck(ctx, id)
 	if err != nil {
-		v.Err = snmpErrText(err, "gerät-prüfen")
+		v.Err = tr(h.requestLang(r), snmpErrText(err, "gerät-prüfen"))
 	} else {
 		v.Detail, v.Ports, v.Switch = d, len(d.Ports), d.Kind == snmp.DeviceSwitch
+		v.Hint = snmpDetailHint(d)
 		for _, p := range d.Ports {
 			if p.Up {
 				v.Up++

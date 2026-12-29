@@ -87,6 +87,7 @@ type snmpSeen struct {
 	has  bool        // d stammt aus einem gelungenen Abruf
 	d    snmp.Detail // letzte Angaben (Anschlüsse werden nicht aufgehoben)
 	next time.Time   // frühestens dann der nächste Detail-Abruf
+	hint string      // Hinweis dieses Abrufs (snmpDetailHint), steht bis zum nächsten am Gerät
 }
 
 // snmpRunTarget: ein Gerät der Liste für einen Lauf.
@@ -433,7 +434,9 @@ func (s *snmpSource) Fetch(ctx context.Context) (netsync.Snapshot, error) {
 		if r.state != netsync.StateOnline {
 			continue
 		}
-		if sd, ok := s.seen[r.t.ID]; !ok || !now.Before(sd.next) {
+		sd, ok := s.seen[r.t.ID]
+		res[i].msg = sd.hint
+		if !ok || !now.Before(sd.next) {
 			due = append(due, i)
 		}
 	}
@@ -448,7 +451,7 @@ func (s *snmpSource) Fetch(ctx context.Context) (netsync.Snapshot, error) {
 	details := make([]detailOut, len(res))
 	each(fctx, due, func(i int) {
 		d, derr := s.h.snmpClient(res[i].t.cfg).Detail(fctx)
-		if derr != nil && fctx.Err() != nil {
+		if (derr != nil || d.Partial) && fctx.Err() != nil {
 			return // Zeitlimit des Laufs: im nächsten Lauf erneut
 		}
 		details[i] = detailOut{d: d, err: derr, ran: true}
@@ -474,6 +477,18 @@ func (s *snmpSource) Fetch(ctx context.Context) (netsync.Snapshot, error) {
 			continue
 		}
 		d := o.d
+		// Angaben fehlen: am Gerät sagen, warum. Unvollständige ersetzen nie die eines vorhandenen
+		// Assets (sonst verschwänden Anschlüsse); sie genügen aber, um das Gerät aufzunehmen, wenn es
+		// an der MAC-Adresse erkennbar ist – sonst käme ein langsames Gerät nie in die Liste der Assets.
+		sd.hint = snmpDetailHint(d)
+		r.msg = sd.hint
+		if d.Partial {
+			if _, known := have[r.t.ID]; known || sd.has || d.MAC == "" {
+				sd.next = now.Add(s.detailEvery / 5)
+				s.seen[r.t.ID] = sd
+				continue
+			}
+		}
 		r.fresh = &d
 		for _, p := range d.Ports {
 			st := "DOWN"
@@ -484,6 +499,9 @@ func (s *snmpSource) Fetch(ctx context.Context) (netsync.Snapshot, error) {
 		}
 		d.Ports = nil
 		sd.has, sd.d, sd.next = true, d, now.Add(s.detailEvery)
+		if d.Partial {
+			sd.next = now.Add(s.detailEvery / 5)
+		}
 		s.seen[r.t.ID] = sd
 	}
 

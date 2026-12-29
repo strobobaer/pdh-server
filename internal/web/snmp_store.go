@@ -47,7 +47,12 @@ var (
 	errSNMPNeedCommunity = snmpInputErr("Die gewählte Art braucht eine Community – bitte eingeben")
 	errSNMPNeedAuth      = snmpInputErr("Die gewählte Art braucht das Kennwort der Anmeldung – bitte eingeben")
 	errSNMPNeedPriv      = snmpInputErr("Die gewählte Art braucht das Kennwort der Verschlüsselung – bitte eingeben")
-	errSNMPNoDB          = errors.New("snmp: keine Datenbank")
+	// Das Formular beruht auf einem älteren Stand des Profils.
+	errSNMPStale = snmpInputErr("Das Profil wurde inzwischen geändert – nichts gespeichert. Das Formular zeigt jetzt den aktuellen Stand, bitte die Änderung noch einmal eintragen.")
+	// Community unverschlüsselt an eine Adresse: snmpBindErr.
+	errSNMPOpenProfile = snmpInputErr("Bei SNMP v1 und v2c geht die Community unverschlüsselt an die Adresse des Geräts. Ein solches Profil zuweisen darf nur, wer das Recht „SNMP-Zugangsprofile verwalten“ hat.")
+	errSNMPOpenAddr    = snmpInputErr("Bei SNMP v1 und v2c geht die Community unverschlüsselt an die Adresse des Geräts. Adresse und Port ändern darf nur, wer das Recht „SNMP-Zugangsprofile verwalten“ hat.")
+	errSNMPNoDB        = errors.New("snmp: keine Datenbank")
 )
 
 // snmpValidateHostStub: Platzhalter-Adresse, um ein Profil ohne Gerät zu prüfen.
@@ -110,6 +115,10 @@ type SNMPProfile struct {
 	UpdatedAt            time.Time
 }
 
+// Stand kennzeichnet den Inhalt, den ein Formular zeigt; snmpProfileUpdate nimmt nur den
+// aktuellen an.
+func (p SNMPProfile) Stand() string { return p.UpdatedAt.UTC().Format(time.RFC3339Nano) }
+
 // SNMPProfileInput: Eingabe für Anlegen und Ändern. Beim Ändern heißt ein leeres
 // Kennwort (eine leere Community) „unverändert“. Mode "" gilt als v3 mit Anmeldung und
 // Verschlüsselung.
@@ -118,6 +127,7 @@ type SNMPProfileInput struct {
 	Mode, Community     string
 	AuthProto, AuthPass string
 	PrivProto, PrivPass string
+	Stand               string // nur beim Ändern: SNMPProfile.Stand, auf dem die Eingabe beruht
 }
 
 func (in *SNMPProfileInput) clean() error {
@@ -231,7 +241,9 @@ func (h *Handler) snmpProfileCreate(ctx context.Context, in SNMPProfileInput) (s
 
 // snmpProfileUpdate ändert ein Profil. Ein leeres Kennwort (eine leere Community) bleibt, wie
 // es ist. Was die gewählte Art nicht braucht, wird gelöscht; braucht sie etwas, das noch
-// nicht hinterlegt ist, wird abgelehnt und nichts geändert.
+// nicht hinterlegt ist, wird abgelehnt und nichts geändert. Ebenso, wenn das Profil seit
+// in.Stand geändert wurde: Ein altes Formular würde sonst eine sichere Art zurückstufen und
+// Kennwörter löschen.
 func (h *Handler) snmpProfileUpdate(ctx context.Context, id string, in SNMPProfileInput) error {
 	if h.db == nil {
 		return errSNMPNoDB
@@ -245,13 +257,17 @@ func (h *Handler) snmpProfileUpdate(ctx context.Context, id string, in SNMPProfi
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var comEnc, authEnc, privEnc string
-	err = tx.QueryRow(ctx, `SELECT community_enc, auth_secret_enc, priv_secret_enc FROM it_snmp_profiles WHERE id = $1::uuid FOR UPDATE`, id).
-		Scan(&comEnc, &authEnc, &privEnc)
+	var now SNMPProfile
+	err = tx.QueryRow(ctx, `SELECT community_enc, auth_secret_enc, priv_secret_enc, updated_at FROM it_snmp_profiles WHERE id = $1::uuid FOR UPDATE`, id).
+		Scan(&comEnc, &authEnc, &privEnc, &now.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errSNMPNotFound
 	}
 	if err != nil {
 		return err
+	}
+	if in.Stand != now.Stand() {
+		return errSNMPStale
 	}
 	// Leer = unverändert: zum Prüfen das gespeicherte Kennwort einsetzen.
 	check := in
@@ -286,7 +302,8 @@ func (h *Handler) snmpProfileUpdate(ctx context.Context, id string, in SNMPProfi
 		return err
 	}
 	tag, err := tx.Exec(ctx, `UPDATE it_snmp_profiles SET name = $2, username = $3, auth_proto = $4, auth_secret_enc = $5,
-			priv_proto = $6, priv_secret_enc = $7, mode = $8, community_enc = $9, updated_at = now() WHERE id = $1::uuid`,
+			priv_proto = $6, priv_secret_enc = $7, mode = $8, community_enc = $9,
+			updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond') WHERE id = $1::uuid`,
 		id, check.Name, check.User, check.AuthProto, authEnc, check.PrivProto, privEnc, check.Mode, comEnc)
 	switch {
 	case snmpPgCode(err) == "23505":
@@ -473,8 +490,53 @@ func (h *Handler) snmpTargets(ctx context.Context) ([]SNMPTarget, error) {
 	return out, rows.Err()
 }
 
+// snmpBind: Wohin geht der Zugang welches Profils? Leer (host "") = noch kein Gerät.
+type snmpBind struct {
+	host          string
+	port          int
+	profile, mode string
+}
+
+func (b snmpBind) open() bool {
+	m, _ := snmp.ModeOf(b.mode)
+	return m.Community
+}
+
+// snmpBindErr ist die eine Stelle für die Regel, wer eine Community verschicken lassen darf
+// (vorläufig festgelegt 29.12.2026): Bei v1/v2c geht sie im Klartext an die Adresse des Geräts. Wer
+// Adresse und Profil frei verbinden kann, könnte sie an ein eigenes Gerät schicken lassen.
+// Deshalb nur mit mayOpen (system.snmp, snmpCanManage): einem Gerät ein v1/v2c-Profil geben und bei
+// einem solchen Gerät Adresse oder Port ändern. Alles andere bleibt frei.
+func snmpBindErr(mayOpen bool, old, now snmpBind) error {
+	if mayOpen || !old.open() && !now.open() {
+		return nil
+	}
+	if now.open() && now.profile != old.profile {
+		return inField("profile", errSNMPOpenProfile)
+	}
+	if now.host != old.host {
+		return inField("host", errSNMPOpenAddr)
+	}
+	if now.port != old.port {
+		return inField("port", errSNMPOpenAddr)
+	}
+	return nil
+}
+
+// snmpModeLock liest die Art eines Profils und hält sie bis zum Ende der Transaktion fest: Das
+// Profil lässt sich nicht gleichzeitig auf v1/v2c umstellen.
+func snmpModeLock(ctx context.Context, tx pgx.Tx, profileID string) (string, error) {
+	var mode string
+	err := tx.QueryRow(ctx, `SELECT mode FROM it_snmp_profiles WHERE id = $1::uuid FOR SHARE`, profileID).Scan(&mode)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", errSNMPNoProfile
+	}
+	return mode, err
+}
+
 // snmpTargetCreate nimmt ein Gerät in die Liste auf (Port 0 → 161) und liefert die ID.
-func (h *Handler) snmpTargetCreate(ctx context.Context, host string, port int, profileID, userID string) (string, error) {
+// mayOpen: siehe snmpBindErr.
+func (h *Handler) snmpTargetCreate(ctx context.Context, host string, port int, profileID, userID string, mayOpen bool) (string, error) {
 	if h.db == nil {
 		return "", errSNMPNoDB
 	}
@@ -489,8 +551,20 @@ func (h *Handler) snmpTargetCreate(ctx context.Context, host string, port int, p
 	if itNetUUIDRe.MatchString(userID) {
 		by = &userID
 	}
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	mode, err := snmpModeLock(ctx, tx, profileID)
+	if err != nil {
+		return "", err
+	}
+	if err := snmpBindErr(mayOpen, snmpBind{}, snmpBind{host, port, profileID, mode}); err != nil {
+		return "", err
+	}
 	var id string
-	err = h.db.QueryRow(ctx, `INSERT INTO it_snmp_targets (host, port, profile_id, created_by)
+	err = tx.QueryRow(ctx, `INSERT INTO it_snmp_targets (host, port, profile_id, created_by)
 		SELECT $1, $2, $3::uuid, $4::uuid WHERE (SELECT count(*) FROM it_snmp_targets) < $5
 		RETURNING id::text`, host, port, profileID, by, snmpMaxTargets).Scan(&id)
 	switch {
@@ -500,12 +574,15 @@ func (h *Handler) snmpTargetCreate(ctx context.Context, host string, port int, p
 		return "", errSNMPTargetTaken
 	case snmpPgCode(err) == "23503":
 		return "", errSNMPNoProfile
+	case err != nil:
+		return "", err
 	}
-	return id, err
+	return id, tx.Commit(ctx)
 }
 
 // snmpTargetUpdate ändert Adresse, Port und Profil eines Geräts. Das Asset bleibt dasselbe.
-func (h *Handler) snmpTargetUpdate(ctx context.Context, id, host string, port int, profileID string) error {
+// mayOpen: siehe snmpBindErr.
+func (h *Handler) snmpTargetUpdate(ctx context.Context, id, host string, port int, profileID string, mayOpen bool) error {
 	if h.db == nil {
 		return errSNMPNoDB
 	}
@@ -519,7 +596,31 @@ func (h *Handler) snmpTargetUpdate(ctx context.Context, id, host string, port in
 	if !itNetUUIDRe.MatchString(profileID) {
 		return errSNMPNoProfile
 	}
-	tag, err := h.db.Exec(ctx, `UPDATE it_snmp_targets SET host = $2, port = $3, profile_id = $4::uuid WHERE id = $1::uuid`,
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var old snmpBind
+	err = tx.QueryRow(ctx, `SELECT host, port, profile_id::text FROM it_snmp_targets WHERE id = $1::uuid FOR NO KEY UPDATE`, id).
+		Scan(&old.host, &old.port, &old.profile)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errSNMPNotFound
+	}
+	if err != nil {
+		return err
+	}
+	now := snmpBind{host: host, port: port, profile: strings.ToLower(profileID)}
+	if old.mode, err = snmpModeLock(ctx, tx, old.profile); err != nil {
+		return err
+	}
+	if now.mode, err = snmpModeLock(ctx, tx, now.profile); err != nil {
+		return err
+	}
+	if err := snmpBindErr(mayOpen, old, now); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `UPDATE it_snmp_targets SET host = $2, port = $3, profile_id = $4::uuid WHERE id = $1::uuid`,
 		id, host, port, profileID)
 	switch {
 	case snmpPgCode(err) == "23505":
@@ -531,7 +632,7 @@ func (h *Handler) snmpTargetUpdate(ctx context.Context, id, host string, port in
 	case tag.RowsAffected() == 0:
 		return errSNMPNotFound
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 // snmpTargetSetEnabled schaltet die Abfrage eines Geräts ein oder aus. Ausgeschaltet wird
@@ -626,14 +727,18 @@ func (h *Handler) snmpClient(cfg snmp.Config) snmpAPI {
 
 // snmpCheck fragt ein Gerät sofort ab (Knopf „Prüfen“, auch vor dem Aufnehmen in die Liste):
 // Name, Modell, Firmware, Anschlüsse – oder der Fehler; Klartext über snmpUserText.
-// Gespeichert wird nichts.
-func (h *Handler) snmpCheck(ctx context.Context, host string, port int, profileID string) (snmp.Detail, error) {
+// Gespeichert wird nichts. mayOpen: siehe snmpBindErr – ein Gerät der Liste ist schon
+// freigegeben (snmpTargetCheck), eine frei gewählte Adresse nicht.
+func (h *Handler) snmpCheck(ctx context.Context, host string, port int, profileID string, mayOpen bool) (snmp.Detail, error) {
 	host, port, err := snmpCleanTarget(host, port)
 	if err != nil {
 		return snmp.Detail{}, err
 	}
 	cfg, err := h.snmpProfileConfig(ctx, profileID, host, port)
 	if err != nil {
+		return snmp.Detail{}, err
+	}
+	if err := snmpBindErr(mayOpen, snmpBind{}, snmpBind{host, port, profileID, cfg.Mode}); err != nil {
 		return snmp.Detail{}, err
 	}
 	return h.snmpClient(cfg).Detail(ctx)
@@ -656,5 +761,5 @@ func (h *Handler) snmpTargetCheck(ctx context.Context, id string) (snmp.Detail, 
 	if err != nil {
 		return snmp.Detail{}, err
 	}
-	return h.snmpCheck(ctx, host, port, profile)
+	return h.snmpCheck(ctx, host, port, profile, true)
 }
