@@ -367,6 +367,7 @@ var gantt = null, GANTT_CLICK_MS = 550;
   }
   // Schon das Drücken hält den wartenden Klick an: Die Seite wechselt nicht mitten im zweiten Klick oder beim Verschieben.
   target.addEventListener('mousedown', function(e){
+    if(e.button !== 0) return; // Rechtsklick verschluckt den wartenden Klick nicht
     downX = e.clientX;
     clearTimeout(timer); first = waiting; waiting = '';
   }, true);
