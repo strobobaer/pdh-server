@@ -21,7 +21,7 @@ var testLabel = labelItem{PartID: "p1", PartNumber: "4711-A", Name: "Rillenkugel
 func TestZPLPartLabel(t *testing.T) {
 	z := zebraSettingsFrom(map[string]string{"dpi": "300", "label_width_mm": "100", "label_height_mm": "50", "darkness": "20", "speed": "5", "media": "direct"})
 	zpl := zplPartLabel(testLabel, z, true, 3)
-	for _, want := range []string{"~SD20^XA^CI28^MTD", "^PW1181", "^LL591", "^PR5", "^PQ3", "^BQN,2,", "^FDMA,https://pdh.local/inventory/p1^FS", "Fach 3", "Nr. 4711-A", "Min 4 Stk", "^XZ"} {
+	for _, want := range []string{"~SD20^XA^CI28^MTD", "^PW1181", "^LL591", "^PR5", "^PQ3", "^BQN,2,", "^FDMA,https://pdh.local/inventory/p1^FS", "Fach 3", "4711-A", "Min 4 Stk", "^XZ"} {
 		if !strings.Contains(zpl, want) {
 			t.Errorf("ZPL enthält %q nicht:\n%s", want, zpl)
 		}

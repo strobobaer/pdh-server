@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.499] – 2026-12-29
+## [0.82.500] – 2026-12-29
 
 ### Behoben
 - Update: Startet das PDH oder der Server während des Bauens oder im Countdown neu, läuft es mit der bisherigen Version weiter. Die neue Version wird erst nach der Rückfallkopie der Datenbank eingesetzt.
@@ -22,6 +22,21 @@ im Kapitel „Versionen & Updates“ an.
 - Update: `install_update.sh --rollback` von Hand sagt jetzt deutlich, dass nur das Programm zurückgedreht wird, nicht die Datenbank.
 - Beim Update **auf** diese Version gilt noch der alte Ablauf: Startet der Server dabei während des Countdowns neu, kann die neue Version schon vor der Rückfallkopie starten. Der Schutz wirkt ab dem nächsten Update.
 - Meldet das nächste Update „Der laufende Update-Agent ist aelter als dieses Skript“, einmal auf dem Server `sudo systemctl restart pdh-update-agent` ausführen und das Update wiederholen.
+
+## [0.82.499] – 2026-12-29
+
+### Neu
+- Etiketten-Designer: „Verkleinern bis“ legt je Feld die kleinste Schrift fest – lange Texte brechen um und werden bis dahin kleiner, statt abgeschnitten zu werden. Ein Feld darf jetzt bis zu acht Zeilen haben.
+
+### Geändert
+- Mitgelieferte Etiketten und Kanban-Karten sind neu aufgeteilt: mehr Zeilen, größere Schrift, wo Platz ist, und etwas mehr Abstand zum QR-Code. Unveränderte mitgelieferte Vorlagen bekommen die neue Gestaltung beim Update als neue Revision, auch wenn sie als Standard gesetzt sind; geänderte, umbenannte und gelöschte bleiben, wie sie sind.
+- Etikett 62 × 50 mm: Der QR-Code ist kleiner als bisher, weil daneben kaum Platz für den Text blieb.
+- Der Druck ohne eigene Vorlage sieht im Browser, als PDF, auf Zebra und auf DYMO jetzt gleich aus.
+
+### Behoben
+- Mitgelieferte Etiketten und Kanban-Karten schneiden Text nicht mehr mitten im Buchstaben ab: Er bricht um, wird bis zu einer lesbaren Größe kleiner und endet erst dann mit „…“. Teile-, Serien- und Inventarnummern stehen vollständig da. Eine Zahl wird nie zerschnitten: Bei Mengen fällt zuerst die Einheit weg, und passt die Zahl gar nicht, steht dort „…“.
+- Druck querformatiger Etiketten auf einem Netzwerkdrucker: Die Seite lag hochkant und der Text neben dem QR-Code fehlte. Jetzt hat sie die Größe des Etiketts.
+- Die Zeichenfläche des Etiketten-Designers zeigt bei diesen Feldern denselben Umbruch wie der Druck.
 
 ## [0.82.498] – 2026-12-29
 
