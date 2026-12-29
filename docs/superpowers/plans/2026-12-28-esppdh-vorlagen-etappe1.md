@@ -1,6 +1,6 @@
 # ESPPDH-Vorlagen, Etappe 1 – Bauplan
 
-Entwurf: `../specs/2026-12-28-esppdh-vorlagen-design.md` (bestätigt 28.12.2026). Version vorläufig 0.82.490,
+Entwurf: `../specs/2026-12-28-esppdh-vorlagen-design.md` (bestätigt 28.12.2026). Version vorläufig 0.82.491,
 Migration 565. Nicht dabei: neue Sensoren, Kalibrierung, eigene Vorlagen, das Recht `esppdh.templates`.
 
 ## Rechenweg (vor dem Bau geprüft)

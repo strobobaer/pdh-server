@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"pdh"
+	"pdh/internal/core/sshnode"
 	"pdh/internal/core/sysload"
 	"pdh/internal/core/users"
 	"pdh/internal/ha"
@@ -107,6 +108,9 @@ type haNode struct {
 	// Auslastung, die der Ausfallschutz selbst gemessen hat (nil = älterer Partner), serverload.go
 	Load *sysload.Sample `json:"load"`
 
+	// SSH-Dienst, Schlüssel und Host-Schlüssel (nil = unbekannt, älterer Ausfallschutz), ssh_nodes.go
+	SSH *sshnode.Info `json:"ssh"`
+
 	// Zugangsweg
 	VIPHeld   bool   `json:"vip_held"`
 	HooksSum  string `json:"hooks_sum"`
@@ -189,6 +193,8 @@ type haView struct {
 	LastResult   string        // Ergebnis des letzten Auftrags
 	WitnessStale string        // „Zeuge veraltet (<v>, Server <v>)“ oder leer
 	WitnessCmd   string        // Befehl für den Zeugen-Rechner (Notweg)
+
+	SwapNote string // was ein Rollentausch mit SSH-Zugang und offenen Terminals macht (ssh_nodes.go)
 
 	NoWindowPerm bool // ohne Recht system.maintenance_window: Fenster nur anzeigen
 

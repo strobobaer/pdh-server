@@ -51,10 +51,9 @@ func (h *Handler) sshEnable(ctx context.Context, byID, byName string, in sshEnab
 	if h.Mirror().On {
 		return fail(tr(lang, "Am Spiegel lässt sich nichts schalten – bitte am aktiven Server."))
 	}
-	if cluster, unread := h.sshCluster(ctx); unread != "" {
-		return fail(sshClusterUnreadText(lang, unread))
-	} else if cluster {
-		return fail(tr(lang, "Im Verbund kommt der SSH-Zugang mit einer späteren Version."))
+	st0 := h.sshHAState(ctx)
+	if msg := h.sshEnableCluster(ctx, st0, h.sshLoad(ctx), strings.TrimSpace(in.Duration)); msg != "" {
+		return fail(msg)
 	}
 	if h.MaintLocked() {
 		return fail(tr(lang, "Während der Wartung lässt sich nichts schalten."))
@@ -119,6 +118,7 @@ func (h *Handler) sshEnable(ctx context.Context, byID, byName string, in sshEnab
 		return "", err
 	}
 	own := strings.TrimSpace(in.OwnApp)
+	giving := errors.New(tr(lang, "Der Server gibt gerade die Rolle ab, deshalb wird nichts freigeschaltet."))
 	emails, err := sshParseEmails(lang, in.Emails)
 	if err != nil {
 		return "", err
@@ -176,10 +176,17 @@ func (h *Handler) sshEnable(ctx context.Context, byID, byName string, in sshEnab
 		componentLog("ssh").Warn().Err(terr).Msg("team-name nicht lesbar, ssh-ziel ohne zusätzliche prüfung")
 	}
 
+	if h.sshGiving() {
+		return "", giving
+	}
 	// Ab hier wird geschrieben: vom Aufruf lösen (ein geschlossener Browser darf nichts halb stehen lassen).
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*sshStepTimeout)
 	defer cancel()
 	now := h.sshNow().UTC()
+	node, term := "", "" // Verbund: die Freischaltung gilt nur für diesen Server und diese Amtszeit
+	if st0.Cluster {
+		node, term = st0.Node, strconv.FormatUint(st0.Term, 10)
+	}
 	ownID := ""
 	if own != "" {
 		ownID = pre.App.ID
@@ -189,7 +196,7 @@ func (h *Handler) sshEnable(ctx context.Context, byID, byName string, in sshEnab
 		sshKeyHost, host, sshKeyEmails, strings.Join(emails, ", "), sshKeyOwnApp, own,
 		sshKeyMadeHost, host, sshKeyMadeZone, zone.Name, sshKeyMadeAccount, a.account, sshKeyMadeTunnel, a.tunnel,
 		sshKeyMadeOwnApp, own, sshKeyMadeEmails, strings.Join(emails, ", "), sshKeyAppID, ownID,
-		sshKeyBy, byID, sshKeyAt, now.Format(time.RFC3339),
+		sshKeyBy, byID, sshKeyAt, now.Format(time.RFC3339), sshKeyNode, node, sshKeyTerm, term, sshKeyClosedAt, "",
 		sshKeyPending, "1", sshKeyUntil, now.Add(sshPendingFor).Format(time.RFC3339),
 	); err != nil {
 		_ = h.sshClearState(ctx)
@@ -229,10 +236,18 @@ func (h *Handler) sshEnable(ctx context.Context, byID, byName string, in sshEnab
 	} else {
 		aud = pre.App.AUD
 	}
+	// Beginnt inzwischen ein Rollentausch, räumt die Freischaltung selbst auf (pdh-ha wartet nicht auf sie).
+	swap := tr(lang, "Rolle im Verbund")
+	if h.sshGiving() {
+		return undo(swap, giving)
+	}
 	// Schritt 2: Ziel im Tunnel.
 	rule := cloudflare.Ingress{Hostname: host, Service: "ssh://127.0.0.1:" + strconv.Itoa(st.Port()), OriginRequest: cloudflare.AccessOrigin(team, aud)}
 	if err := h.sshAddIngress(ctx, a, rule); err != nil {
 		return undo(tr(lang, "Ziel im Tunnel"), err)
+	}
+	if h.sshGiving() {
+		return undo(swap, giving)
 	}
 	// Schritt 3: DNS-Name.
 	want := cloudflare.Record{Type: "CNAME", Name: host, Content: target, Proxied: true, TTL: 1, Comment: sshDNSComment}
@@ -254,6 +269,10 @@ func (h *Handler) sshEnable(ctx context.Context, byID, byName string, in sshEnab
 		return undo(tr(lang, "Schlussprüfung der Access-Anwendung"), errors.New(why))
 	}
 
+	if st := h.sshHAState(ctx); st.Cluster != st0.Cluster || (st.Cluster && (!st.Sure() || st.Key() != st0.Key())) {
+		return undo(swap, errors.New(tr(lang, "der Server ist nicht mehr sicher der aktive")))
+	}
+
 	until := sshUnlimited
 	if d > 0 {
 		until = h.sshNow().Add(d).UTC().Format(time.RFC3339)
@@ -264,6 +283,9 @@ func (h *Handler) sshEnable(ctx context.Context, byID, byName string, in sshEnab
 	}
 	if err := h.sshSetAll(ctx, append(approved, sshKeyUntil, until, sshKeyPending, "")...); err != nil {
 		return undo(tr(lang, "Frist speichern"), err)
+	}
+	if h.sshGiving() { // zuletzt: Wer danach abgibt, findet „offen“ gespeichert und schließt selbst
+		return undo(swap, giving)
 	}
 	h.sshUnread = 0
 	h.sshRefreshWarn(ctx)
@@ -537,6 +559,15 @@ func (h *Handler) sshDisable(ctx context.Context, byName string) (string, error)
 	defer sshMu.Unlock()
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*sshStepTimeout)
 	defer cancel()
+	if !h.Mirror().On {
+		st := h.sshHAState(ctx)
+		if sv := h.sshLoad(ctx); sv.Closing != "" && h.sshSwapDue(ctx, st, sv) { // Schließen nach einem Rollentausch jetzt wiederholen
+			if err := h.sshCloseForSwap(ctx, st.Key()); err != nil {
+				return "", errors.New(tr(ctxLang(ctx), "Der Zugang ließ sich nicht ganz beenden: %s", err.Error()))
+			}
+			return tr(ctxLang(ctx), "SSH-Zugang über Cloudflare ausgeschaltet."), nil
+		}
+	}
 	return h.sshDisableLocked(ctx, byName, "")
 }
 
@@ -608,6 +639,8 @@ func (h *Handler) sshReportDue(key, text string) bool {
 func sshWarnText(lang string, sv sshSaved, foreign []string, now time.Time) string {
 	var out []string
 	switch {
+	case sv.Closing != "":
+		out = append(out, tr(lang, "SSH über Cloudflare wird nach dem Rollentausch noch geschlossen – Server-Einstellungen › Cloudflare-Tunnel"))
 	case sv.Leftover():
 		out = append(out, tr(lang, "SSH über Cloudflare: Reste eines Freischaltens – Server-Einstellungen › Cloudflare-Tunnel"))
 	case !sv.Open():
@@ -622,6 +655,9 @@ func sshWarnText(lang string, sv sshSaved, foreign []string, now time.Time) stri
 			day = t.Format("02.01. ")
 		}
 		out = append(out, tr(lang, "SSH über Cloudflare offen bis %s – Server-Einstellungen › Cloudflare-Tunnel", day+t.Format("15:04")))
+	}
+	if sv.Rest != "" {
+		out = append(out, tr(lang, "SSH über Cloudflare: Unklares für %s – bitte im Cloudflare-Konto prüfen", sv.Rest))
 	}
 	if len(foreign) > 0 {
 		out = append(out, tr(lang, "SSH-Ziel im Tunnel ohne Cloudflare Access: %s", strings.Join(foreign, ", ")))
@@ -691,13 +727,18 @@ func (h *Handler) sshKick() {
 	}
 }
 
-// StartSSHWatch: erster Lauf nach 30 s, dann alle 5 Minuten (und auf Anstoß). Beendet abgelaufene, ungeschützte
+// StartSSHWatch: erster Lauf nach 30 s (im Verbund sofort), dann alle 5 Minuten – solange nach einem Rollentausch noch
+// etwas zu schließen ist, jede Minute – und auf Anstoß. Beendet abgelaufene, ungeschützte
 // und abgebrochene Zugänge (auch wenn niemand angemeldet ist und nach einem Neustart des PDH).
 func (h *Handler) StartSSHWatch(ctx context.Context) {
 	h.sshRefreshWarn(ctx)
 	kick := h.sshKickChan()
+	first := sshWatchFirst
+	if h.maintCluster() {
+		first = 0 // nach einer Übernahme startet das PDH neu: gleich schließen
+	}
 	go func() {
-		timer := time.NewTimer(sshWatchFirst)
+		timer := time.NewTimer(first)
 		defer timer.Stop()
 		for {
 			select {
@@ -707,7 +748,7 @@ func (h *Handler) StartSSHWatch(ctx context.Context) {
 			case <-kick:
 			}
 			h.sshWatchOnce(ctx)
-			timer.Reset(sshWatchEvery)
+			timer.Reset(h.sshWatchWait())
 		}
 	}()
 }
@@ -719,26 +760,41 @@ func (h *Handler) sshWatchOnce(ctx context.Context) {
 	defer sshMu.Unlock()
 	h.sshRefreshWarn(ctx)
 	if h.Mirror().On {
+		h.sshSoon.Store(true) // nach einer Übernahme nicht erst nach fünf Minuten nachsehen
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*sshStepTimeout)
 	defer cancel()
 	sv := h.sshLoad(ctx)
-	why, cluster, unread := "", false, ""
-	if sv.Active() {
-		cluster, unread = h.sshCluster(ctx)
-	}
+	why := ""
+	st := h.sshHAState(ctx)
+	cluster, unread := st.Cluster, st.Unread
 	// Ein kurz nicht lesbarer Stand (pdh-ha startet neu, z. B. beim PDH-Update) beendet den Zugang nicht sofort.
 	if unread == "" {
 		h.sshHAUnread = 0
 	} else {
 		h.sshHAUnread++
 	}
+	// Verbund: solange die Rolle nicht sicher bekannt oder noch etwas zu schließen ist, bald wieder nachsehen.
+	h.sshSoon.Store(cluster && !st.Sure())
+	if h.sshSwapDue(ctx, st, sv) {
+		err := h.sshCloseForSwap(ctx, st.Key())
+		if err != nil {
+			if h.sshReportDue("lauf", err.Error()) {
+				componentLog("ssh").Warn().Err(err).Msg("ssh-zugang nach rollentausch nicht geschlossen")
+			}
+		} else {
+			delete(h.sshRep, "lauf")
+		}
+		h.sshSoon.Store(err != nil)
+		h.sshScanForeign(ctx)
+		return
+	}
 	switch {
 	case !sv.Active():
 	case sv.Leftover():
 		why = "abgebrochenes Freischalten"
-	case cluster && unread == "":
+	case cluster && unread == "" && !(h.sshClusterOpen && st.Sure()):
 		why = "im Verbund noch nicht vorgesehen"
 	case sv.Expired(h.sshNow()):
 		why = "Frist abgelaufen"
@@ -752,6 +808,7 @@ func (h *Handler) sshWatchOnce(ctx context.Context) {
 			componentLog("ssh").Warn().Err(err).Msg("ssh-zugang nicht beendet")
 		}
 	}
+	h.sshRestRecheck(ctx, st)
 	h.sshScanForeign(ctx)
 }
 

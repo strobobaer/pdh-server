@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"pdh/internal/core/sshnode"
 	"pdh/internal/core/users"
 	"pdh/internal/ha"
 )
@@ -464,7 +465,7 @@ func (h *Handler) MaintLockMiddleware(next http.Handler) http.Handler {
 		case p == "/wartung/durchfuehren" && r.Method == http.MethodPost:
 			http.Error(w, tr(h.requestLang(r), "Keine Nachfrage offen"), http.StatusConflict) // gesperrt: nichts mehr zu bestätigen
 			return
-		case maintFreePath(r):
+		case maintFreePath(r), r.Method == http.MethodPost && p == sshnode.ClosePath: // Schließen geht auch in der Wartung
 			next.ServeHTTP(w, r)
 			return
 		}
