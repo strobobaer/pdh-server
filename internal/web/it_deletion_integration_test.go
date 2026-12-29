@@ -132,7 +132,8 @@ func TestITDeletionSingle(t *testing.T) {
 	f := newITDWeb(t)
 	ticket := f.rec("ticket", "weg", f.infraA)
 	keep := f.rec("task", "bleibt", f.infraB)
-	f.book("it_asset", f.asset, 45, f.infraA)
+	// Zeit direkt am Gerät: ohne Vorgang, target_kind it_asset
+	f.exec(`UPDATE time_entries SET target_kind = 'it_asset', it_asset_id = $2::uuid WHERE id = $1::uuid`, f.book("production", f.asset, 45, f.infraA), f.asset)
 	f.exec(`INSERT INTO attachments (ref_type, ref_id, filename, filepath, mimetype, created_by) VALUES ('it_asset', $1::uuid, 'a.txt', 'it/a.txt', 'text/plain', $2::uuid)`, f.asset, f.creator)
 	f.exec(`UPDATE it_assets SET net_source = 'itdtest', net_external_id = $2, net_role = 'device', mac_address = '02:00:00:00:00:01' WHERE id = $1::uuid`, f.asset, f.name)
 	sums, stats := f.sums(), f.stats()
@@ -155,8 +156,8 @@ func TestITDeletionSingle(t *testing.T) {
 	if itCount(t, f.pool, `SELECT count(*) FROM tickets WHERE id = $1::uuid`, ticket) != 1 {
 		t.Fatal("Vorgang gelöscht, obwohl das Gerät ganz stehen bleibt")
 	}
-	// Recht auch für die andere Abteilung: der Vorgang bleibt, nur das Gerät wird gelöst
-	f.give(f.boss, "it.admin", f.deptB)
+	// Recht jetzt überall: der Vorgang bleibt, nur das Gerät wird gelöst
+	f.give(f.boss, "it.admin", "")
 	page = f.preview(nil, f.asset)
 	body = f.call(f.boss, "GET", page, nil).Body.String()
 	for _, s := range []string{f.name + " weg", f.name + " bleibt", "gehört zu einer anderen Anlage", "Endgültig löschen", itDelDue(time.Now()).Format("02.01.2006")} {
@@ -219,10 +220,9 @@ func TestITDeletionSingle(t *testing.T) {
 		t.Error("die Netzwerksuche hat das gelöschte Gerät wieder angelegt")
 	}
 	block := f.id(`SELECT id::text FROM it_net_blocked WHERE external_id = $1`, f.name)
-	if w := f.call(f.boss, "POST", "/it/net/blocked/"+block+"/allow", nil); w.Code != http.StatusForbidden {
+	if w := f.call(f.worker, "POST", "/it/net/blocked/"+block+"/allow", nil); w.Code != http.StatusForbidden || apply() != 0 {
 		t.Errorf("Zulassen ohne it.netsync: %d", w.Code)
 	}
-	f.give(f.boss, "it.netsync", "")
 	if body := f.call(f.boss, "GET", "/it/net", nil).Body.String(); !strings.Contains(body, "/it/net/blocked/"+block+"/allow") {
 		t.Error("Sperrliste fehlt auf der Seite")
 	}
@@ -463,7 +463,8 @@ func TestITDeletionMarks(t *testing.T) {
 // give: weiteres Recht für die Rolle.
 func (f *itdWeb) give(u *users.User, perm, dept string) {
 	f.t.Helper()
-	f.exec(`INSERT INTO role_permissions (role_id, permission_id, department_id) SELECT r.id, p.id, NULLIF($3::text, '')::uuid FROM roles r, permissions p WHERE r.key = $1 AND p.key = $2`, string(u.Role), perm, dept)
+	f.exec(`INSERT INTO role_permissions (role_id, permission_id, department_id) SELECT r.id, p.id, NULLIF($3::text, '')::uuid FROM roles r, permissions p WHERE r.key = $1 AND p.key = $2
+		ON CONFLICT (role_id, permission_id) DO UPDATE SET department_id = EXCLUDED.department_id`, string(u.Role), perm, dept)
 	f.must(f.rb.Warm(f.t.Context()))
 }
 

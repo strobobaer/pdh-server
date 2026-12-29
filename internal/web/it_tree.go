@@ -211,7 +211,7 @@ func (h *Handler) itPageActs(r *http.Request, b *BaseData, a *it.Asset, marked b
 	} else {
 		items = append(items, ribbonItem{Key: "it-labels", Label: l("QR-Etiketten"), Icon: "ti-qrcode", Href: "/a/labels?it_all=1", Blank: true,
 			Tip: l("QR-Etiketten aller sichtbaren IT-Assets drucken")})
-		pick := ribbonItem{Key: "it-pick", Label: l("Auswählen"), Icon: "ti-checkbox", Action: "pick", Arg: "it-list", Tip: l("Mehrere IT-Assets auswählen und löschen")}
+		pick := ribbonItem{Key: "it-pick", Label: l("Auswählen"), Icon: "ti-select-all", Action: "pick", Arg: "pickbox-it", Tip: l("Mehrere IT-Assets auswählen und löschen")}
 		can := areaAct(b.Lang, h.itDelMay(r), label(itNetPermAdmin))
 		if !can.OK {
 			pick = ribbonItem{Key: pick.Key, Label: pick.Label, Icon: pick.Icon, Why: can.Why}

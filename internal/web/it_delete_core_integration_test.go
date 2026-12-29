@@ -93,7 +93,11 @@ func itdRef(kind string) string {
 func (f *itdFx) rec(kind, label, infra string) string {
 	f.t.Helper()
 	f.n++
-	id := f.id(`INSERT INTO `+itdTable[kind]+` (title, infrastructure_id, created_by, it_asset_id) VALUES ($1, NULLIF($2::text, '')::uuid, $3::uuid, $4::uuid) RETURNING id::text`,
+	col, val := "", ""
+	if kind == "maintenance_task" {
+		col, val = ", due_date", ", CURRENT_DATE"
+	}
+	id := f.id(`INSERT INTO `+itdTable[kind]+` (title, infrastructure_id, created_by, it_asset_id`+col+`) VALUES ($1, NULLIF($2::text, '')::uuid, $3::uuid, $4::uuid`+val+`) RETURNING id::text`,
 		f.name+" "+label, infra, f.creator, f.asset)
 	f.book(itdRef(kind), id, 60+f.n, "")
 	return id
@@ -181,7 +185,9 @@ func TestITDeleteResolve(t *testing.T) {
 	stockCol := map[string]string{"ticket": "ticket_id", "fault": "fault_id", "task": "task_id", "maintenance_task": "maintenance_task_id"}
 	for _, kind := range []string{"ticket", "fault", "task", "maintenance_task"} {
 		add(kind, "schlicht", f.infraA, itdelete.Delete, "")
-		add(kind, "ohne Anlage", "", itdelete.Delete, "")
+		if kind != "maintenance_task" { // Wartungsaufträge haben immer eine Anlage
+			add(kind, "ohne Anlage", "", itdelete.Delete, "")
+		}
 		add(kind, "andere Anlage", f.infraB, itdelete.Keep, itdelete.WhyPlant)
 		f.movement(stockCol[kind], add(kind, "Lager", f.infraA, itdelete.Archive, itdelete.WhyStock))
 		form := f.form(kind, add(kind, "Formular", f.infraA, itdelete.Archive, itdelete.WhyForm))
@@ -203,7 +209,7 @@ func TestITDeleteResolve(t *testing.T) {
 	// Verknüpfter Partner ohne das Gerät bleibt; Kommentare und Dateien des Vorgangs gehen
 	linked := add("ticket", "Partner", f.infraA, itdelete.Delete, "")
 	partner := f.id(`INSERT INTO faults (title, infrastructure_id, created_by, linked_ticket_id) VALUES ($1, $2::uuid, $3::uuid, $4::uuid) RETURNING id::text`, f.name+" fremd", f.infraB, f.creator, linked)
-	f.exec(`INSERT INTO ticket_comments (ticket_id, user_id, body) VALUES ($1::uuid, $2::uuid, 'x')`, linked, f.creator)
+	f.exec(`INSERT INTO ticket_comments (ticket_id, user_id, text) VALUES ($1::uuid, $2::uuid, 'x')`, linked, f.creator)
 	f.exec(`INSERT INTO attachments (ref_type, ref_id, filename, filepath, mimetype, created_by) VALUES ('ticket', $1::uuid, 'a.txt', 'tickets/a.txt', 'text/plain', $2::uuid)`, linked, f.creator)
 	// Arbeit läuft
 	run := add("ticket", "läuft", f.infraA, itdelete.Blocked, itdelete.WhyRunning)

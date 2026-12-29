@@ -175,9 +175,9 @@ func blockers(ctx context.Context, q rowQuerier, kind, id string, ignore map[str
 	for i := range counts {
 		dest[i] = &counts[i]
 	}
-	var echo string // $2 immer verwenden, auch wenn keine Zeile ihn braucht (sonst ist sein Typ unbestimmt)
+	var echo string // $1 und $2 immer verwenden, auch wenn keine Zeile sie braucht (sonst ist ihr Typ unbestimmt)
 	dest[len(parts)] = &echo
-	if err := q.QueryRow(ctx, `SELECT `+strings.Join(parts, ", ")+`, $2::text`, histRef(kind), kind, id).Scan(dest...); err != nil {
+	if err := q.QueryRow(ctx, `SELECT `+strings.Join(parts, ", ")+`, $1::text || $2::text`, histRef(kind), kind, id).Scan(dest...); err != nil {
 		return fmt.Errorf("löschen: prüfen: %w", err)
 	}
 	for i, n := range counts {
