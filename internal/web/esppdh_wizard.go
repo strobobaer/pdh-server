@@ -467,7 +467,7 @@ func (h *Handler) esppdhTplCard(r *http.Request, pd *ESPPDHDevicePageData, d esp
 	}
 	v.Parts = parts
 	for _, p := range parts {
-		v.CanComplete = v.CanComplete || p.State == "new"
+		v.CanComplete = v.CanComplete || p.State == "new" || p.Link
 		v.Missing = v.Missing || p.State == "missing"
 	}
 	v.CanComplete = v.CanComplete && v.CanEdit

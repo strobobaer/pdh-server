@@ -48,7 +48,7 @@
     <span><b>{{.Text}}</b>{{if .Done}} <span class="rec-sub">erledigt</span>{{else}}{{with .Hint}}<span class="esp-help">{{.}}</span>{{end}}{{end}}</span></li>{{end}}</ol>
   {{if .D.Tpl.CheckedAt}}<p class="esp-note">Bestätigt{{with .D.Tpl.CheckedName}} von {{.}}{{end}} am {{.D.Tpl.CheckedAt.Local.Format "02.01.2006 15:04"}}.</p>
   {{else if and .CanEdit .Light.Fresh}}<form method="POST" action="/import/esppdh/{{.D.ID}}/geprueft" data-band-action><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> Der Wert ist plausibel</button></form>{{end}}
-  <details class="espt-more"{{if .Missing}} open{{end}}><summary>Zuordnungen und Messstellen</summary>
+  <details class="espt-more"{{if or .Missing .CanComplete}} open{{end}}><summary>Zuordnungen und Messstellen</summary>
     {{if .PartsErr}}<p class="rec-sub">Der Stand ließ sich gerade nicht lesen.</p>{{else}}{{template "esppdh-tpl-parts" .Parts}}{{end}}
     {{if .CanComplete}}<form method="POST" action="/import/esppdh/{{.D.ID}}/ergaenzen" data-band-action><button type="submit" class="btn"><i class="ti ti-plus" aria-hidden="true"></i> Fehlendes ergänzen</button></form>{{end}}
   </details>

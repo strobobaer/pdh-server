@@ -98,24 +98,25 @@ type esppdhPart struct {
 	Sub   string // Thema, Formel oder Messstellen-ID
 	State string // new (wird angelegt) | have (vorhanden) | missing (Recht fehlt)
 	Why   string
+	Link  bool // vorhanden, aber noch nicht mit dem Gerät verbunden; „Fehlendes ergänzen“ holt es nach
 }
 
 // esppdhMade: was esppdhProvision geändert hat (Anstöße erst nach dem Commit).
-type esppdhMade struct{ Mapping, Calc, Meter int }
+type esppdhMade struct{ Mapping, Calc, Meter, Link int }
 
-func (m esppdhMade) any() bool { return m.Mapping+m.Calc+m.Meter > 0 }
+func (m esppdhMade) any() bool { return m.Mapping+m.Calc+m.Meter+m.Link > 0 }
 
 // esppdhMapping: Zuordnung des Themas – an der Anlage des Geräts oder von der Vorlage für dieses
-// Gerät angelegt (nach einem Umzug des Geräts).
-func esppdhMapping(ctx context.Context, q esppdhQuerier, d esppdhDevice, topic string) (id, infra string, err error) {
-	err = q.QueryRow(ctx, `SELECT id::text, infrastructure_id::text FROM import_mappings
+// Gerät angelegt (nach einem Umzug des Geräts). own: schon mit dem Gerät verbunden.
+func esppdhMapping(ctx context.Context, q esppdhQuerier, d esppdhDevice, topic string) (id, infra string, own bool, err error) {
+	err = q.QueryRow(ctx, `SELECT id::text, infrastructure_id::text, esppdh_device_id IS NOT NULL FROM import_mappings
 		WHERE connection_id = $1::uuid AND source_ref = $2
 		  AND (infrastructure_id = $3::uuid OR esppdh_device_id = NULLIF($4, '')::uuid)
-		ORDER BY (esppdh_device_id = NULLIF($4, '')::uuid) DESC NULLS LAST, created_at, id LIMIT 1`, d.ConnID, topic, d.InfraID, d.ID).Scan(&id, &infra)
+		ORDER BY (esppdh_device_id = NULLIF($4, '')::uuid) DESC NULLS LAST, created_at, id LIMIT 1`, d.ConnID, topic, d.InfraID, d.ID).Scan(&id, &infra, &own)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", "", nil
+		return "", "", false, nil
 	}
-	return id, infra, err
+	return id, infra, own, err
 }
 
 // esppdhMovedWhy: Das Gerät ist umgezogen, sein Teil an der bisherigen Anlage geblieben ("" = gleiche Anlage).
@@ -211,17 +212,24 @@ func (h *Handler) esppdhProvision(ctx context.Context, tx pgx.Tx, d esppdhDevice
 	for _, v := range t.Values {
 		topic := t.ValueTopic(d.Slug, v.Key)
 		p := esppdhPart{Kind: "Zuordnung", Name: d.Name + " – " + v.Label, Sub: topic}
-		mapID, mapInfra, err := esppdhMapping(ctx, q, d, topic)
+		mapID, mapInfra, own, err := esppdhMapping(ctx, q, d, topic)
 		if err != nil {
 			return nil, made, err
 		}
 		switch {
 		case mapID != "":
 			p.State, p.Why = "have", esppdhMovedWhy(d, mapInfra)
-			if tx != nil { // gehört jetzt zum Gerät: nach einem Umzug findet es sie wieder
+			switch { // verbunden gehört sie zum Gerät: nach einem Umzug findet es sie wieder
+			case own:
+			case !g.Mapping:
+				p.Why = "Noch nicht mit dem Gerät verbunden. " + missing(g.MappingLabel)
+			case tx == nil:
+				p.Link, p.Why = true, "Wird mit dem Gerät verbunden."
+			default:
 				if _, err := tx.Exec(ctx, `UPDATE import_mappings SET esppdh_device_id = $2::uuid WHERE id = $1::uuid AND esppdh_device_id IS NULL`, mapID, d.ID); err != nil {
 					return nil, made, err
 				}
+				made.Link++
 			}
 		case !g.Mapping:
 			p.State, p.Why = "missing", missing(g.MappingLabel)
@@ -282,16 +290,17 @@ func (h *Handler) esppdhProvision(ctx context.Context, tx pgx.Tx, d esppdhDevice
 		if err != nil {
 			return nil, made, err
 		}
-		old := formula
+		old, orphan := formula, false
 		if id == "" && mainMap != "" { // Rest eines gelöschten Geräts mit derselben Kennung
 			if id, old, err = esppdhOrphanState(ctx, q, d.InfraID, mainMap, formula); err != nil {
 				return nil, made, err
 			}
-			infra = d.InfraID
-			if id != "" && tx != nil && (old == formula || g.Mapping) {
+			infra, orphan = d.InfraID, id != ""
+			if orphan && tx != nil && g.Mapping {
 				if _, err := tx.Exec(ctx, `UPDATE import_mappings SET esppdh_device_id = $2::uuid WHERE id = $1::uuid`, id, d.ID); err != nil {
 					return nil, made, err
 				}
+				made.Link++
 				if old != formula {
 					was := d
 					was.Tpl.Key = t.Key
@@ -303,9 +312,9 @@ func (h *Handler) esppdhProvision(ctx context.Context, tx pgx.Tx, d esppdhDevice
 				}
 			}
 		}
-		p.Sub = formula
+		p.Sub, p.Link = formula, orphan && tx == nil && g.Mapping
 		switch {
-		case id != "" && old != formula && !g.Mapping:
+		case orphan && !g.Mapping:
 			p.State, p.Why = "missing", missing(g.MappingLabel)
 		case id != "" && old != formula:
 			p.State, p.Why = "have", "Der vorhandene Wert bekommt die neue Schwelle."

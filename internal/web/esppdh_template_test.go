@@ -291,6 +291,62 @@ func TestTemplateRecreateReusesState(t *testing.T) {
 	}
 }
 
+// Eine vorhandene Zuordnung – auch der Rest eines gelöschten Geräts – mit dem neuen Gerät zu verbinden, ändert die
+// Zuordnung. Ohne das Recht darauf bleibt sie, wie sie ist; wer es hat, holt es mit „Fehlendes ergänzen“ nach.
+func TestTemplateLinkNeedsMappingRight(t *testing.T) {
+	e := tplEnv(t)
+	ctx := context.Background()
+	slug := "bindung-" + e.sfx
+	id := e.tplCreate(t, "maschine", slug, espTplAll)
+	if _, err := e.pool.Exec(ctx, `DELETE FROM esppdh_devices WHERE id = $1::uuid`, id); err != nil {
+		t.Fatal(err)
+	}
+	linked := func() (n int) {
+		t.Helper()
+		if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM import_mappings WHERE infrastructure_id = $1::uuid AND esppdh_device_id IS NOT NULL`, e.infra).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	only := espTplAll
+	only.Mapping = false
+	id = e.tplCreate(t, "maschine", slug, only) // dieselbe Schwelle, also ohne neue Fassung
+	if n := linked(); n != 0 {
+		t.Errorf("anlegen ohne Recht verbindet %d Zuordnungen", n)
+	}
+	if made, err := e.h.esppdhComplete(ctx, id, only, esppdhUser.ID); err != nil || made.any() || linked() != 0 {
+		t.Errorf("ergänzen ohne Recht: %+v %v, verbunden %d", made, err, linked())
+	}
+	d, _ := e.h.esppdhLoad(ctx, id)
+	tpl, _ := d.template()
+	links := func(g esppdhGrants) (n int, why string) {
+		t.Helper()
+		parts, _, err := e.h.esppdhProvision(ctx, nil, d, tpl, g, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range parts {
+			if p.Link {
+				n++
+			}
+			why += p.Why
+		}
+		return n, why
+	}
+	if n, why := links(only); n != 0 || !strings.Contains(why, "import.write") {
+		t.Errorf("Übersicht ohne Recht: %d %q", n, why)
+	}
+	if n, _ := links(espTplAll); n != 2 {
+		t.Errorf("Übersicht mit Recht bietet %d Verbindungen an, erwartet 2", n)
+	}
+	if made, err := e.h.esppdhComplete(ctx, id, espTplAll, esppdhUser.ID); err != nil || !made.any() || linked() != 2 {
+		t.Errorf("ergänzen mit Recht: %+v %v, verbunden %d", made, err, linked())
+	}
+	if n, _ := links(espTplAll); n != 0 {
+		t.Errorf("danach noch %d offen", n)
+	}
+}
+
 // Umzug an eine andere Anlage: Zuordnung, Messstelle und berechneter Wert bleiben, wo sie sind. Die Übersicht sagt
 // es und bietet keinen zweiten Satz auf dasselbe Thema an – auch nicht, wenn die Zuordnung schon vor dem Gerät da war.
 func TestTemplateMovedDevice(t *testing.T) {
