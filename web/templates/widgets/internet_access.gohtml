@@ -1,6 +1,7 @@
 {{/* Internetzugang (internal/web/internet_access.go): Reiter der Server-Einstellungen, nur neuer Rahmen. Daten: inetPanel.
      Solange eine Änderung läuft oder auf Bestätigung wartet, fragt die Karte alle 3 s nach (GET).
-     hx-sync: Ein Knopf bricht die laufende Nachfrage ab, sonst ersetzt sie die Karte und seine Antwort geht verloren. */}}
+     hx-sync: Ein Knopf bricht die laufende Nachfrage ab, sonst ersetzt sie die Karte und seine Antwort geht verloren.
+     Was etwas ändert, sperrt bis zur Antwort alle Knöpfe der Karte: Ein zweiter Klick bräche den Auftrag sonst ab. */}}
 {{define "internet-rows"}}
 <div class="ia-table"><table class="table"><thead><tr><th>{{t "Ziel"}}</th><th>{{t "Wofür"}}</th><th>{{t "Ergebnis"}}</th></tr></thead><tbody>
 {{range .}}<tr><td class="ia-host">{{.Host}}</td><td>{{.Purpose}}</td>
@@ -53,12 +54,12 @@
 {{else if .Wait}}<div class="ia-box warn" role="status">
   <p style="margin:0 0 var(--sp-2)"><i class="ti ti-clock-pause ia-warn" aria-hidden="true"></i> <b>{{t "Angewendet. Bitte bestätigen."}}</b> {{t "Ohne Bestätigung stellt der Server in etwa %d Min. den vorigen Stand wieder her." .Minutes}}</p>
   <div class="ia-row">
-    <form hx-post="/admin/server-config/internet/confirm" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="find button" data-band-action><input type="hidden" name="id" value="{{.St.State.ID}}"><button class="btn btn-primary" type="submit"><i class="ti ti-check" aria-hidden="true"></i> {{t "Änderung behalten"}}</button></form>
-    <form hx-post="/admin/server-config/internet/revert" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="find button" data-band-action><input type="hidden" name="id" value="{{.St.State.ID}}"><button class="btn" type="submit"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Zurücknehmen"}}</button></form>
+    <form hx-post="/admin/server-config/internet/confirm" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="#internet-panel button" data-band-action><input type="hidden" name="id" value="{{.St.State.ID}}"><button class="btn btn-primary" type="submit"><i class="ti ti-check" aria-hidden="true"></i> {{t "Änderung behalten"}}</button></form>
+    <form hx-post="/admin/server-config/internet/revert" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="#internet-panel button" data-band-action><input type="hidden" name="id" value="{{.St.State.ID}}"><button class="btn" type="submit"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Zurücknehmen"}}</button></form>
   </div></div>
 {{else if .Failed}}<div class="ia-box err" role="alert">
   <p style="margin:0 0 var(--sp-2)"><i class="ti ti-alert-circle ia-err" aria-hidden="true"></i> <b>{{t "Die Rücknahme ist noch nicht fertig."}}</b> {{.LastMsg}}</p>
-  {{if not .St.Running}}<form hx-post="/admin/server-config/internet/revert" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="find button" data-band-action><input type="hidden" name="id" value="{{.St.State.ID}}"><button class="btn" type="submit"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Zurücknehmen"}}</button></form>{{end}}</div>
+  {{if not .St.Running}}<form hx-post="/admin/server-config/internet/revert" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="#internet-panel button" data-band-action><input type="hidden" name="id" value="{{.St.State.ID}}"><button class="btn" type="submit"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Zurücknehmen"}}</button></form>{{end}}</div>
 {{else if .LastMsg}}<div class="ia-box {{.LastKind}}"><i class="ti ti-info-circle ia-{{.LastKind}}" aria-hidden="true"></i> {{.LastMsg}}</div>{{end}}
 {{if .Note}}<div class="ia-box warn" role="status"><i class="ti ti-info-circle ia-warn" aria-hidden="true"></i> {{.Note}}</div>{{end}}
 {{if .Warn}}<div class="ia-box warn"><i class="ti ti-alert-circle ia-warn" aria-hidden="true"></i> {{.Warn}}</div>{{end}}
@@ -81,7 +82,7 @@
   <p class="sc-sub" style="margin:0 0 var(--sp-3)">{{t "Nur nötig, wenn die Firewall verschlüsselte Verbindungen aufbricht. Das Zertifikat weist das PDH nicht aus und gibt es nicht frei – es sorgt nur dafür, dass der Server der Firewall glaubt."}}</p>
   {{range .Certs}}<div class="ia-box{{if ne .Kind "ok"}} {{.Kind}}{{end}}">{{template "internet-cert" .}}
     {{if and (not $.WhyNot) (not $.Polling)}}<details><summary class="ia-err" style="cursor:pointer">{{t "Entfernen …"}}</summary>
-      <form style="margin-top:var(--sp-2)" hx-post="/admin/server-config/internet/remove" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="find button" data-band-action
+      <form style="margin-top:var(--sp-2)" hx-post="/admin/server-config/internet/remove" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="#internet-panel button" data-band-action
         hx-confirm="{{t "Zertifikat „%s“ entfernen? Das PDH startet neu. Danach hast du 5 Minuten zum Bestätigen, sonst gilt der alte Stand." .Name}}">
         <input type="hidden" name="fp" value="{{.Fingerprint}}">
         {{if $.St.HasDocker}}{{template "internet-docker-remove"}}{{end}}{{template "internet-pass" $.NeedPass}}
@@ -92,7 +93,7 @@
   {{if .WhyNot}}<div class="ia-box"><i class="ti ti-info-circle" aria-hidden="true"></i> {{.WhyNot}}</div>
   {{else if .Polling}}<p class="sc-sub">{{t "Weitere Änderungen gehen erst, wenn diese abgeschlossen ist."}}</p>
   {{else if .Preview}}
-  <form hx-post="/admin/server-config/internet/apply" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="find button" data-band-action>
+  <form hx-post="/admin/server-config/internet/apply" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="#internet-panel button" data-band-action>
     <h3 style="font-size:var(--fs-md);margin:0 0 var(--sp-2)">{{t "Geprüft – noch nichts geändert"}}</h3>
     {{range .Preview}}<div class="ia-box">{{template "internet-cert" .}}<input type="hidden" name="fp" value="{{.Fingerprint}}"></div>{{end}}
     <textarea name="pem" hidden readonly>{{.PreviewPEM}}</textarea>
@@ -105,7 +106,7 @@
       <a class="btn" href="/admin/server-config?tab=internet">{{t "Abbrechen"}}</a></div>
   </form>
   {{else}}
-  <form hx-post="/admin/server-config/internet/check" hx-encoding="multipart/form-data" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="find button" data-band-action>
+  <form hx-post="/admin/server-config/internet/check" hx-encoding="multipart/form-data" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="find button" data-band-action>
     <label class="ia-field">{{t "Zertifikatsdatei des Betreuers (.crt, .cer, .pem)"}}<input class="form-input" type="file" name="file" accept=".crt,.cer,.pem,.der"></label>
     <details style="margin-bottom:var(--sp-3)"><summary style="cursor:pointer">{{t "Stattdessen als Text einfügen"}}</summary>
       <label class="ia-field" style="margin-top:var(--sp-2)">{{t "Text ab „-----BEGIN CERTIFICATE-----“"}}<textarea class="form-input" name="pem" rows="6" spellcheck="false" autocomplete="off"></textarea></label></details>

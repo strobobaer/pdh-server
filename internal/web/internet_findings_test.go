@@ -3,6 +3,8 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -82,5 +84,25 @@ func TestInternetWidgetUntested(t *testing.T) {
 	}
 	if s := text(inet.Result{Key: "github", State: inet.StateOK}); !strings.Contains(s, "Alle 1 Ziele erreichbar") {
 		t.Errorf("alles geprüft: %s", s)
+	}
+}
+
+// Zwei Anfragen der Karte dürfen sich nicht überholen: Die spätere Antwort fände sonst keine Karte mehr.
+func TestInternetFormsDoNotOverlap(t *testing.T) {
+	raw, err := os.ReadFile("../../web/templates/widgets/internet_access.gohtml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	forms := regexp.MustCompile(`<form[^>]*hx-post="/admin/server-config/internet/(\w+)"[^>]*`).FindAllStringSubmatch(string(raw), -1)
+	if len(forms) < 6 {
+		t.Fatalf("nur %d Formulare gefunden", len(forms))
+	}
+	for _, f := range forms {
+		if !strings.Contains(f[0], `hx-sync="#internet-panel:replace"`) {
+			t.Errorf("%s ohne hx-sync", f[1])
+		}
+		if f[1] != "probe" && f[1] != "check" && !strings.Contains(f[0], `hx-disabled-elt="#internet-panel button"`) {
+			t.Errorf("%s sperrt die übrigen Knöpfe nicht", f[1])
+		}
 	}
 }

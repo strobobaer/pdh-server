@@ -473,7 +473,8 @@ func (h *Handler) inetChange(w http.ResponseWriter, r *http.Request, p *inetPane
 	body["docker"] = r.FormValue("docker") == "1"
 	body["by"] = ssoActorName(u)
 	body["nextcloud"] = h.ncDir(r.Context())
-	if err := h.netAgentCall(r.Context(), 40*time.Second, http.MethodPost, "/v1/internet/apply", body, nil); err != nil {
+	// Auch wenn die Seite inzwischen zu ist: Der Auftrag läuft zu Ende, und die Administratoren erfahren davon.
+	if err := h.netAgentCall(context.WithoutCancel(r.Context()), 40*time.Second, http.MethodPost, "/v1/internet/apply", body, nil); err != nil {
 		if netAgentOutcomeUnknown(err) || errors.Is(err, context.DeadlineExceeded) {
 			// Der Agent startet dabei selbst neu: Der Stand auf der Karte entscheidet, nicht die fehlende Antwort.
 			err = trErrorf("Der Server hat nicht geantwortet. Bitte gleich die Seite neu laden und den Stand ansehen, bevor du es noch einmal versuchst.")
@@ -565,7 +566,7 @@ func (h *Handler) InternetConfirmWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := getUser(r)
-	err := h.netAgentCall(r.Context(), 45*time.Second, http.MethodPost, "/v1/internet/confirm", map[string]any{"id": r.FormValue("id"), "by": ssoActorName(u)}, nil)
+	err := h.netAgentCall(context.WithoutCancel(r.Context()), 45*time.Second, http.MethodPost, "/v1/internet/confirm", map[string]any{"id": r.FormValue("id"), "by": ssoActorName(u)}, nil)
 	p := h.inetPanelFor(r.Context(), r)
 	if err == nil {
 		componentLog("internetzugang").Info().Str("von", u.ID).Msg("stammzertifikate: änderung bestätigt")
@@ -580,7 +581,7 @@ func (h *Handler) InternetRevertWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := getUser(r)
-	err := h.netAgentCall(r.Context(), 30*time.Second, http.MethodPost, "/v1/internet/revert", map[string]any{"id": r.FormValue("id"), "by": ssoActorName(u)}, nil)
+	err := h.netAgentCall(context.WithoutCancel(r.Context()), 30*time.Second, http.MethodPost, "/v1/internet/revert", map[string]any{"id": r.FormValue("id"), "by": ssoActorName(u)}, nil)
 	p := h.inetPanelFor(r.Context(), r)
 	if err == nil {
 		componentLog("internetzugang").Info().Str("von", u.ID).Msg("stammzertifikate: änderung zurückgenommen")
