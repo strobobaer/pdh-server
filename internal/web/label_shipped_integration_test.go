@@ -11,8 +11,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"pdh/pkg/testdb"
 	"pdh/internal/modules/document"
+	"pdh/pkg/testdb"
 )
 
 // Mitgelieferte Etiketten: einmal je Art und Richtung, auch bei gleichzeitigem Start; der Druck wählt sie nicht von selbst;
@@ -117,8 +117,8 @@ func TestShippedLabelsIntegration(t *testing.T) {
 	}
 }
 
-// Update: Unveränderte frühere Auslieferungen bekommen die neue Gestaltung als neue Revision; geänderte, selbst freigegebene,
-// umbenannte und gelöschte Vorlagen behalten Inhalt bzw. bleiben weg.
+// Update: Unveränderte frühere Auslieferungen bekommen die neue Gestaltung als neue Revision, auch als Standard gesetzte; geänderte,
+// selbst freigegebene, umbenannte (auch mit Text hinter dem Namenszusatz) und gelöschte Vorlagen behalten Inhalt bzw. bleiben weg.
 func TestShippedLabelsRenewIntegration(t *testing.T) {
 	e := newATEnv(t)
 	h := &Handler{db: e.pool}
@@ -154,7 +154,7 @@ func TestShippedLabelsRenewIntegration(t *testing.T) {
 		e.must(e.pool.QueryRow(e.ctx, `SELECT r.fingerprint, r.rev, r.change_note FROM documents d JOIN document_revisions r ON r.id = d.current_revision_id WHERE d.id = $1::uuid`, id).Scan(&fp, &rev, &note))
 		return
 	}
-	// 0 bleibt unverändert, 1 geändert, 2 gelöscht, 3 umbenannt, 4 offener Entwurf, 5 ausgeblendet; 6 und 7 unverändert
+	// 0 bleibt unverändert, 1 geändert, 2 gelöscht, 3 umbenannt, 4 offener Entwurf, 5 ausgeblendet; 6 als Standard gesetzt, 7 mit Namenszusatz
 	ids := make([]string, len(old))
 	for i, x := range old {
 		ids[i] = id(x)
@@ -185,8 +185,12 @@ func TestShippedLabelsRenewIntegration(t *testing.T) {
 	}()
 	_, err := e.pool.Exec(e.ctx, `UPDATE documents SET archived_at = now() WHERE id = $1::uuid`, ids[5])
 	e.must(err)
+	_, err = e.pool.Exec(e.ctx, `UPDATE documents SET size_default = true WHERE id = $1::uuid`, ids[6])
+	e.must(err)
+	_, err = e.pool.Exec(e.ctx, `UPDATE documents SET name = name || ' (mitgeliefert 2)' WHERE id = $1::uuid`, ids[7])
+	e.must(err)
 	before := map[int]string{}
-	for _, i := range []int{1, 4, 5} {
+	for _, i := range []int{1, 3, 4, 5} {
 		before[i], _, _ = state(ids[i])
 	}
 	total := e.labelCount(`SELECT count(*) FROM documents WHERE kind LIKE 'label.%'`)
@@ -204,7 +208,7 @@ func TestShippedLabelsRenewIntegration(t *testing.T) {
 	for _, err := range errs {
 		e.must(err)
 	}
-	for _, i := range []int{0, 3, 6, 7} {
+	for _, i := range []int{0, 6, 7} {
 		want, _ := document.Fingerprint(list[i].Def)
 		if fp, rev, note := state(ids[i]); fp != want || rev != 2 || note != document.ShippedNote {
 			t.Errorf("%s: nicht erneuert (Revision %d, %s)", list[i].Name, rev, note)
@@ -222,6 +226,21 @@ func TestShippedLabelsRenewIntegration(t *testing.T) {
 	e.must(e.pool.QueryRow(e.ctx, `SELECT name FROM documents WHERE id = $1::uuid`, ids[3]).Scan(&name))
 	if name != "Mein Etikett "+e.sfx {
 		t.Errorf("Name geändert: %s", name)
+	}
+	if n := e.labelCount(`SELECT count(*) FROM documents WHERE id = '` + ids[6] + `' AND size_default`); n != 1 {
+		t.Error("Standard verloren")
+	}
+	// der Name muss genau stimmen: Text hinter dem Zusatz ist eine eigene Fassung
+	_, err = e.pool.Exec(e.ctx, `UPDATE documents SET name = $2 WHERE id = $1::uuid`, ids[7], list[7].Name+" (mitgeliefert 2) – eigene Fassung")
+	e.must(err)
+	fp7, _, _ := state(ids[7])
+	next := list[7]
+	next.Rev++
+	next.Old = append(append([]string(nil), next.Old...), fp7)
+	next.Def = old[7].Def
+	e.must(document.EnsureShipped(e.ctx, h.docStore(), []document.Shipped{next}, time.Now()))
+	if fp, rev, _ := state(ids[7]); fp != fp7 || rev != 2 {
+		t.Errorf("eigene Fassung erneuert (Revision %d)", rev)
 	}
 	// der nächste Start ändert nichts mehr, auch wenn der Entwurf inzwischen weg ist
 	e.must(document.EnsureShipped(e.ctx, h.docStore(), list, time.Now()))

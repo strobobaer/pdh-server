@@ -6526,7 +6526,7 @@
  "Zebra %d dpi": "Zebra %d dpi",
  "Zeilen (1–8)": "Rânduri (1–8)",
  "Verkleinern bis (pt, 0 = aus)": "Micșorează până la (pt, 0 = oprit)",
- "Passt der Text nicht, bricht er um, wird bis zu dieser Größe kleiner und erst dann mit „…“ gekürzt. Nummern werden nie gekürzt.": "Dacă textul nu încape, trece pe rândul următor, se micșorează până la această mărime și abia apoi este scurtat cu „…”. Numerele nu se scurtează niciodată.",
+ "Passt der Text nicht, bricht er um, wird bis zu dieser Größe kleiner und erst dann mit „…“ gekürzt, nie mitten in einer Zahl.": "Dacă textul nu încape, trece pe rândul următor, se micșorează până la această mărime și abia apoi este scurtat cu „…”, niciodată în mijlocul unui număr.",
  "Zusatzelemente": "Elemente suplimentare",
  "{n} ragt über den Rand des Etiketts hinaus.": "{n} depășește marginea etichetei.",
  "{n}: Der Inhalt ist leer oder kein gültiger Code 128 (nur Zeichen ohne Umlaute, höchstens 40).": "{n}: Conținutul este gol sau nu este un Code 128 valid (doar caractere fără umlaut, cel mult 40).",

@@ -6526,7 +6526,7 @@
  "Zebra %d dpi": "Zebra %d dpi",
  "Zeilen (1–8)": "Satır (1–8)",
  "Verkleinern bis (pt, 0 = aus)": "Şu boyuta kadar küçült (pt, 0 = kapalı)",
- "Passt der Text nicht, bricht er um, wird bis zu dieser Größe kleiner und erst dann mit „…“ gekürzt. Nummern werden nie gekürzt.": "Metin sığmazsa alt satıra geçer, bu boyuta kadar küçülür ve ancak ondan sonra “…” ile kısaltılır. Numaralar asla kısaltılmaz.",
+ "Passt der Text nicht, bricht er um, wird bis zu dieser Größe kleiner und erst dann mit „…“ gekürzt, nie mitten in einer Zahl.": "Metin sığmazsa alt satıra geçer, bu boyuta kadar küçülür ve ancak ondan sonra “…” ile kısaltılır, asla bir sayının ortasından değil.",
  "Zusatzelemente": "Ek öğeler",
  "{n} ragt über den Rand des Etiketts hinaus.": "{n} etiketin kenarından taşıyor.",
  "{n}: Der Inhalt ist leer oder kein gültiger Code 128 (nur Zeichen ohne Umlaute, höchstens 40).": "{n}: İçerik boş veya geçerli bir Code 128 değil (yalnızca umlautsuz karakterler, en fazla 40).",

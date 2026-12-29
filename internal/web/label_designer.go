@@ -165,7 +165,9 @@ func (e labelElement) text(it labelItem) string {
 		return ""
 	}
 	if e.Max > 0 {
-		if r := []rune(v); len(r) > e.Max {
+		if e.fitted() {
+			v = labelClip(v, e.Key, e.Max)
+		} else if r := []rune(v); len(r) > e.Max {
 			v = string(r[:e.Max-1]) + "…"
 		}
 	}
