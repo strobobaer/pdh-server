@@ -31,6 +31,7 @@ func (h *Handler) settingsCanFor(r *http.Request, b *BaseData) settingsCan {
 		Unifi:        h.hasPerm(r, permUnifi), // wie unifiTabFor (Unifi.Can)
 		Omada:        h.hasPerm(r, permOmada), // wie omadaTabFrom (Omada.Can)
 		SNMP:         h.snmpCanManage(r),      // wie snmpTabFor (SNMP.Can)
+		Vault:        h.vaultMaySee(r),        // wie vaultPanelFor (Vault.Can)
 	}
 	c.Nav = func(k string) bool {
 		d, ok := navDefByKey(k)

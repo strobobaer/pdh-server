@@ -73,7 +73,7 @@ var secretColumns = []secretColumn{
 func (h *Handler) rewritePurposes() []secretKey {
 	return []secretKey{
 		h.credentialKey(), h.connKey(), h.dataNetKey(), h.esppdhKey(), h.hmiKey(), h.kioskKey(),
-		h.mailBridgeKey(), h.networkKey(), h.pkiKey(), h.vpnKey(), h.messengerKey(), h.totpKey(), h.directoryPeerKey(),
+		h.mailBridgeKey(), h.networkKey(), h.pkiKey(), h.vpnKey(), h.messengerKey(), h.totpKey(), h.directoryPeerKey(), h.vaultKey(),
 	}
 }
 

@@ -118,7 +118,7 @@ func TestSettingsFormRendered(t *testing.T) {
 			}
 		}
 		// Zwischenspeicher: nur Karten mit eigenem Knopf (überwacht) – das Band sendet sie mit diesem Knopf
-		if got, want := marked > 0 || leaf == "srv:cache", settingsLeafHasForm(leaf); got != want {
+		if got, want := marked > 0 || leaf == "srv:cache" || leaf == "srv:vault", settingsLeafHasForm(leaf); got != want {
 			t.Errorf("%s (%s): Formulare mit data-settings-form: %v, settingsLeafHasForm: %v", leaf, where, got, want)
 		}
 	}
@@ -128,7 +128,7 @@ func TestSettingsFormRendered(t *testing.T) {
 		d.Tab = tab
 		d.Groups = groups
 		d.Policy = &users.PasswordPolicy{}
-		d.Unifi.Can, d.Omada.Can, d.SNMP.Can = true, true, true
+		d.Unifi.Can, d.Omada.Can, d.SNMP.Can, d.Vault.Can = true, true, true, true
 		d.Unifi.NewFrame, d.Omada.NewFrame, d.SNMP.NewFrame = true, true, true // im Betrieb setzt sie der Handler (newFrameFor)
 		d.SNMP.Profiles = []snmpProfileRow{{SNMPProfile: SNMPProfile{ID: "p1", Name: "Drucker"}}}
 		d.VPN.Admin, d.VPN.NewFrame, d.DR.NewFrame, d.VPN.Base = true, true, true, "/vpn" // im Betrieb ist Base „/vpn“

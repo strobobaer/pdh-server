@@ -90,6 +90,7 @@
   <a class="rec-tab" data-tab="esppdh" href="?tab=esppdh"><i class="ti ti-cpu"></i> ESPPDH</a>
   <a class="rec-tab" data-tab="dr" href="?tab=dr"><i class="ti ti-shield-check"></i> Ausfallschutz</a>
   <a class="rec-tab" data-tab="cache" href="?tab=cache"><i class="ti ti-bolt"></i> Zwischenspeicher</a>
+  {{if .Vault.Can}}<a class="rec-tab" data-tab="vault" href="?tab=vault"><i class="ti ti-lock-password"></i> Kennwort-Tresor</a>{{end}}
   {{if .CanLogs}}<a class="rec-tab" href="/admin/server-config/logs" style="margin-left:auto"><i class="ti ti-file-analytics"></i> Protokoll ansehen</a>{{end}}
 </div>{{end}}
 
@@ -293,6 +294,11 @@
 <div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "dr")}} active{{end}}" data-pane="dr">
 {{if eq .Tab "dr"}}{{template "dr-admin" .DR}}{{else}}<div class="card"><a class="btn" href="?tab=dr"><i class="ti ti-shield-check"></i> Ausfallschutz laden</a></div>{{end}}
 </div>
+
+{{if .Vault.Can}}<!-- ── Kennwort-Tresor (vault.go, widgets/vault_settings.gohtml) ── -->
+<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "vault")}} active{{end}}" data-pane="vault"{{if $.NewFrame}} data-settings-watch="Kennwort-Tresor"{{end}}>
+{{if eq .Tab "vault"}}{{template "vault-panel" .Vault}}{{else}}<div class="card"><a class="btn" href="?tab=vault"><i class="ti ti-lock-password"></i> Kennwort-Tresor laden</a></div>{{end}}
+</div>{{end}}
 
 <!-- ── Zwischenspeicher Valkey (cache_valkey.go, widgets/cache_settings.gohtml) ── -->
 <div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "cache")}} active{{end}}" data-pane="cache"{{if $.NewFrame}} data-settings-watch="Zwischenspeicher"{{end}}>

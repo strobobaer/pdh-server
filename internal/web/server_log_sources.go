@@ -24,6 +24,7 @@ var logSourceList = []struct{ ID, Name string }{
 	{"cloudflared", "Cloudflare-Tunnel"}, {"tailscale", "Tailscale"}, {"wireguard", "WireGuard"},
 	{"valkey", "Valkey"}, {"ha", "Ausfallschutz"}, {"nextcloud", "Nextcloud"},
 	{"grafana", "Grafana"}, {"n8n", "n8n"}, {"code-server", "code-server"}, {"gitea", "Gitea"},
+	{vaultLogSource, "Kennwort-Tresor"}, // nur, wenn eingerichtet (vault.go)
 	{syslogSourceID, "Geräte im Netz"}, // Meldungen der Geräte (syslog_web.go) – nur neuer Rahmen
 }
 
@@ -76,6 +77,9 @@ func parseLogSources(q url.Values) []string {
 func (h *Handler) logSourceViews(selected []string) []logSourceView {
 	var out []logSourceView
 	for _, s := range logSourceList {
+		if s.ID == vaultLogSource && !h.vaultShown(context.Background()) {
+			continue
+		}
 		v := logSourceView{ID: s.ID, Name: s.Name, Checked: slices.Contains(selected, s.ID)}
 		switch {
 		case s.ID == syslogSourceID:

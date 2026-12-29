@@ -1,0 +1,592 @@
+package web
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/mail"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+)
+
+// Kennwort-Tresor (Vaultwarden) – Etappe 1 „Dienst“, Entwurf 2026-12-29-kennwort-tresor-design.md.
+//
+// Der Tresor ist ein eigener Dienst auf dem Server, den allein der Update-Agent einrichtet, prüft und pflegt
+// (cmd/update-agent/vault*.go). Hier liegen nur die Karte in den Server-Einstellungen, die Angaben und die beiden
+// Geheimnisse, die das PDH dem Agenten je Auftrag mitgibt: der Admin-Schlüssel (erzeugt das PDH) und das Kennwort des
+// Postfachs. Beide liegen verschlüsselt in app_settings, erscheinen nie in Antworten oder im Protokoll, und das
+// Postfach-Kennwort gilt nur für den Mail-Server und Benutzer, für den es eingegeben wurde.
+// Ab Werk gibt es den Tresor nicht; dann fragt niemand außer der geöffneten Karte den Agenten danach.
+
+const (
+	permVaultView  = "vault.view"
+	permVaultAdmin = "vault.admin"
+
+	vaultSetConfig = "vault.config"
+	vaultSetSMTPPw = "vault.smtp_password"
+	vaultSetAdmin  = "vault.admin_token"
+	vaultSetNotify = "vault.notify"
+
+	vaultLogSource    = "tresor"
+	vaultAgentTimeout = 10 * time.Second
+)
+
+var (
+	errVaultDocker = errors.New("Den Kennwort-Tresor gibt es im Docker-Betrieb nicht (Testsystem). Er braucht einen Server mit systemd.")
+	errVaultAgent  = errors.New("Der Update-Agent ist nicht eingerichtet – ohne ihn lässt sich der Kennwort-Tresor nicht einrichten.")
+	errVaultNoConf = errors.New("Bitte zuerst Adresse und Postfach eintragen und speichern.")
+	errVaultNewPw  = errors.New("Mail-Server oder Benutzer haben sich geändert. Bitte das Kennwort des Postfachs neu eingeben – das alte wird nicht übernommen.")
+	errVaultSave   = errors.New("Speichern hat nicht geklappt. Näheres steht im Server-Protokoll.")
+	vaultNameRE    = regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){2,}[a-z]{2,63}$`)
+	vaultHostRE    = regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
+)
+
+func (h *Handler) vaultKey() secretKey { return h.purposeKey(purposeVault, "pdh-vault") }
+
+// vaultRecord: die Angaben der Karte (ohne Geheimnisse).
+type vaultRecord struct {
+	Name     string `json:"name"`
+	Host     string `json:"host"`
+	Port     int    `json:"port"`
+	Security string `json:"security"` // starttls | force_tls
+	User     string `json:"user"`
+	From     string `json:"from"`
+	FromName string `json:"from_name,omitempty"`
+	Bind     string `json:"bind,omitempty"`    // Mail-Server und Benutzer, für die das Kennwort gilt
+	Applied  string `json:"applied,omitempty"` // Prüfwert der zuletzt an den Dienst übergebenen Angaben
+	Setup    bool   `json:"setup,omitempty"`   // eingerichtet: Wächter aktiv
+	Off      bool   `json:"off,omitempty"`     // abgeschaltet: außer der Karte ist nichts zu sehen
+}
+
+func vaultBind(host, user string) string {
+	sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(host)) + "\x00" + strings.TrimSpace(user)))
+	return hex.EncodeToString(sum[:])
+}
+
+// fingerprint: Prüfwert der Angaben samt (verschlüsseltem) Kennwort – ändert er sich, sind die Angaben noch nicht übernommen.
+func (v vaultRecord) fingerprint(pwEnc string) string {
+	v.Applied, v.Setup, v.Off = "", false, false
+	b, _ := json.Marshal(v)
+	sum := sha256.Sum256(append(b, pwEnc...))
+	return hex.EncodeToString(sum[:])
+}
+
+func (h *Handler) vaultRecordLoad(ctx context.Context) vaultRecord {
+	var v vaultRecord
+	if h.db == nil {
+		return v
+	}
+	if raw := h.appSetting(ctx, vaultSetConfig, ""); raw == "" || json.Unmarshal([]byte(raw), &v) != nil {
+		return vaultRecord{}
+	}
+	return v
+}
+
+// vaultSave schreibt die Angaben und – falls angegeben – ein neues Geheimnis in einem Schritt.
+func (h *Handler) vaultSave(ctx context.Context, v vaultRecord, secrets map[string]string) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	keys, vals := []string{vaultSetConfig}, []string{string(b)}
+	for k, plain := range secrets {
+		enc, err := encryptSecret(h.vaultKey(), plain)
+		if err != nil {
+			return errors.New("Das Kennwort ließ sich nicht verschlüsseln")
+		}
+		keys, vals = append(keys, k), append(vals, enc)
+	}
+	if _, err := h.db.Exec(ctx, `INSERT INTO app_settings (key, value, updated_at)
+		SELECT k, v, NOW() FROM unnest($1::text[], $2::text[]) AS t(k, v)
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, keys, vals); err != nil {
+		componentLog("tresor").Error().Err(err).Msg("angaben speichern")
+		return errVaultSave
+	}
+	return nil
+}
+
+// vaultShown: Ist der Tresor eingerichtet und nicht abgeschaltet? (nur die gemerkte Angabe, ohne den Agenten zu fragen)
+func (h *Handler) vaultShown(ctx context.Context) bool {
+	v := h.vaultRecordLoad(ctx)
+	return v.Setup && !v.Off
+}
+
+// vaultSecret: Geheimnis entschlüsseln; "" = nicht vorhanden oder nicht lesbar.
+func (h *Handler) vaultSecret(ctx context.Context, key string) string {
+	enc := h.appSetting(ctx, key, "")
+	if enc == "" {
+		return ""
+	}
+	plain, err := decryptSecret(h.vaultKey(), enc)
+	if err != nil {
+		componentLog("tresor").Warn().Str("schluessel", key).Msg("geheimnis nicht lesbar")
+		return ""
+	}
+	return plain
+}
+
+// vaultMaySee: Karte sehen – Server-Einstellungen und „Zustand ansehen“.
+func (h *Handler) vaultMaySee(r *http.Request) bool {
+	return h.canServerConfig(r) && h.hasPerm(r, permVaultView)
+}
+
+// vaultMayAct: einrichten, abschalten, sichern … – Server-Einstellungen und Bereichsadministrator, überall.
+func (h *Handler) vaultMayAct(r *http.Request) bool {
+	return h.canServerConfig(r) && h.hasPermEverywhere(r, permVaultAdmin)
+}
+
+// ── Stand vom Update-Agenten (GET /v1/vault/status) ───────────────────────
+
+type vaultJob struct {
+	Running bool   `json:"running"`
+	Done    bool   `json:"done"`
+	Error   string `json:"error"`
+	Log     string `json:"log"`
+}
+
+type vaultBackupRow struct {
+	ID      string    `json:"id"`
+	At      time.Time `json:"at"`
+	Version string    `json:"version"`
+	Kind    string    `json:"kind"`
+	Size    int64     `json:"size"`
+}
+
+// Label: eine Sicherung in der Auswahl.
+func (b vaultBackupRow) Label() string {
+	kind := map[string]string{"taeglich": "täglich", "hand": "von Hand", "update": "vor Update", "vorher": "vor dem Zurückspielen"}[b.Kind]
+	if kind == "" {
+		kind = b.Kind
+	}
+	return fmt.Sprintf("%s · %s · Version %s · %s MB", b.At.Local().Format("02.01.2006 15:04"), kind, b.Version,
+		strings.Replace(fmt.Sprintf("%.1f", float64(b.Size)/(1<<20)), ".", ",", 1))
+}
+
+type vaultStatus struct {
+	Installed      bool   `json:"installed"`
+	DataKept       bool   `json:"data_kept"`
+	Running        bool   `json:"running"`
+	Version        string `json:"version"`
+	MailOK         bool   `json:"mail_ok"`
+	Newer          bool   `json:"newer"`
+	Cluster        bool   `json:"cluster"`
+	ClusterUnknown bool   `json:"cluster_unknown"`
+	Pending        bool   `json:"pending"`
+	State          struct {
+		Name      string    `json:"name"`
+		TestAt    time.Time `json:"test_at"`
+		Live      bool      `json:"live"`
+		GateAt    time.Time `json:"gate_at"`
+		GateErr   string    `json:"gate_err"`
+		GateOpen  bool      `json:"gate_open"`
+		Latest    string    `json:"latest"`
+		LatestAt  time.Time `json:"latest_at"`
+		LatestErr string    `json:"latest_err"`
+		NewSince  time.Time `json:"new_since"`
+		BackupAt  time.Time `json:"backup_at"`
+		BackupErr string    `json:"backup_err"`
+	} `json:"state"`
+	Backups []vaultBackupRow `json:"backups"`
+	Job     vaultJob         `json:"job"`
+}
+
+// off: eingerichtet, aber abgeschaltet (kein Zugang, Dienst steht).
+func (s vaultStatus) off() bool { return s.Installed && !s.Running && !s.State.Live }
+
+func (h *Handler) vaultStatusGet(ctx context.Context) (vaultStatus, error) {
+	var st vaultStatus
+	ctx, cancel := context.WithTimeout(ctx, vaultAgentTimeout)
+	defer cancel()
+	err := h.agentJSON(ctx, http.MethodGet, "/v1/vault/status", nil, &st)
+	return st, err
+}
+
+// ── Karte ─────────────────────────────────────────────────────────────────
+
+type vaultCert struct {
+	Known, Running, OK bool
+	Until, Error       string
+}
+
+type vaultPanel struct {
+	Can, CanAct, CanUpdate, CanCert bool
+	Docker, Mirror, AgentReady      bool
+	AgentErr                        string
+	Rec                             vaultRecord
+	HasPassword, Dirty              bool
+	To                              string // Vorschlag für die Testmail
+	St                              vaultStatus
+	Cert                            vaultCert
+	Msg, Err                        string
+}
+
+func (p vaultPanel) Polling() bool { return p.St.Job.Running || p.Cert.Running }
+
+// Usable: Knöpfe gibt es nur am aktiven Einzelserver mit Agent und dem Recht.
+func (p vaultPanel) Usable() bool {
+	return p.CanAct && !p.Docker && !p.Mirror && p.AgentReady && p.AgentErr == ""
+}
+
+// Cluster: Verbund (oder nicht feststellbar) – dann lässt sich nichts einschalten.
+func (p vaultPanel) Cluster() bool { return p.St.Cluster || p.St.ClusterUnknown }
+
+func (p vaultPanel) Configured() bool { return p.Rec.Name != "" && p.HasPassword }
+
+func (p vaultPanel) URL() string { return "https://" + p.St.State.Name }
+
+func (p vaultPanel) PortText() string {
+	if p.Rec.Port == 0 {
+		return "587"
+	}
+	return strconv.Itoa(p.Rec.Port)
+}
+
+// StateWord: Zustand in Worten.
+func (p vaultPanel) StateWord() string {
+	switch {
+	case p.St.State.GateOpen:
+		return "Zugang geschlossen"
+	case !p.St.Installed && p.St.DataKept:
+		return "entfernt, Daten sind noch da"
+	case !p.St.Installed:
+		return "nicht eingerichtet"
+	case !p.St.Running && !p.St.State.Live:
+		return "abgeschaltet, Daten sind noch da"
+	case !p.St.Running:
+		return "gestört"
+	case p.St.State.Live:
+		return "läuft"
+	}
+	return "eingerichtet, noch nicht erreichbar"
+}
+
+func vaultTime(t time.Time) string {
+	if t.IsZero() {
+		return "noch nie"
+	}
+	return t.Local().Format("02.01.2006 15:04")
+}
+
+func (p vaultPanel) GateText() string   { return vaultTime(p.St.State.GateAt) }
+func (p vaultPanel) BackupText() string { return vaultTime(p.St.State.BackupAt) }
+func (p vaultPanel) TestText() string   { return vaultTime(p.St.State.TestAt) }
+func (p vaultPanel) LatestText() string { return vaultTime(p.St.State.LatestAt) }
+
+func (h *Handler) vaultPanelFor(r *http.Request) vaultPanel {
+	ctx := r.Context()
+	p := vaultPanel{Can: h.vaultMaySee(r), Docker: inDocker(), Mirror: h.Mirror().On, AgentReady: h.driveAgentConfigured()}
+	if !p.Can {
+		return p
+	}
+	p.CanAct = h.vaultMayAct(r)
+	p.CanUpdate = p.CanAct && h.hasPermEverywhere(r, permServiceUpdateRun)
+	p.CanCert = p.CanAct && h.certCanManage(r)
+	if u := getUser(r); u != nil {
+		p.To = u.Email
+	}
+	if h.db != nil {
+		p.Rec = h.vaultRecordLoad(ctx)
+		pw := h.appSetting(ctx, vaultSetSMTPPw, "")
+		p.HasPassword = pw != "" && p.Rec.Bind == vaultBind(p.Rec.Host, p.Rec.User)
+		p.Dirty = p.Rec.Applied != "" && p.Rec.Applied != p.Rec.fingerprint(pw)
+	}
+	if p.Docker || !p.AgentReady {
+		return p
+	}
+	st, err := h.vaultStatusGet(ctx)
+	if err != nil {
+		p.AgentErr = plainErr(err)
+		return p
+	}
+	p.St = st
+	if h.db != nil && p.Rec.Name != "" {
+		h.vaultReconcile(ctx, &p.Rec, st)
+		p.Cert = h.vaultCertFor(ctx, p.Rec.Name)
+	}
+	return p
+}
+
+// vaultReconcile hält „eingerichtet“ und „abgeschaltet“ mit dem Server gleich (z. B. nach „Entfernen“ oder einem gescheiterten Einrichten).
+func (h *Handler) vaultReconcile(ctx context.Context, rec *vaultRecord, st vaultStatus) {
+	off := st.off()
+	if st.Job.Running || rec.Setup == st.Installed && rec.Off == off || h.Mirror().On {
+		return
+	}
+	rec.Setup, rec.Off = st.Installed, off
+	_, err := h.db.Exec(ctx, `UPDATE app_settings SET value = (value::jsonb || jsonb_build_object('setup', $2::boolean, 'off', $3::boolean))::text, updated_at = NOW()
+		WHERE key = $1`, vaultSetConfig, st.Installed, off)
+	if err != nil {
+		componentLog("tresor").Warn().Err(err).Msg("stand merken")
+	}
+}
+
+func (h *Handler) vaultCertFor(ctx context.Context, name string) (c vaultCert) {
+	rows, err := h.certList(ctx)
+	if err != nil {
+		return c
+	}
+	for _, row := range rows {
+		if row.Name != name {
+			continue
+		}
+		c.Known, c.Running, c.Error = true, row.State == certStateLaeuft, certSafeText(row.LastError)
+		if !row.NotAfter.IsZero() {
+			c.Until, c.OK = row.NotAfter.Local().Format("02.01.2006"), row.NotAfter.After(time.Now())
+		}
+	}
+	return c
+}
+
+func (h *Handler) vaultRender(w http.ResponseWriter, r *http.Request, msg string, err error) {
+	p := h.vaultPanelFor(r)
+	p.Msg = msg
+	if err != nil {
+		p.Msg, p.Err = "", plainErr(err)
+		setErrHead(w, p.Err)
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	writePanel(w, func(b io.Writer) error {
+		tm, e := h.tmpl.Clone()
+		if e != nil {
+			return e
+		}
+		return tm.ExecuteTemplate(b, "vault-panel", p)
+	}, func(e error) string {
+		return fmt.Sprintf(`<div id="vault-panel" class="card" style="color:var(--err)">Kennwort-Tresor: %s</div>`, esc(e.Error()))
+	})
+}
+
+// VaultPanelWeb: GET /admin/server-config/vault – Karte neu zeichnen (alle 2 s, solange ein Auftrag läuft).
+func (h *Handler) VaultPanelWeb(w http.ResponseWriter, r *http.Request) {
+	if !h.vaultMaySee(r) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	h.vaultRender(w, r, "", nil)
+}
+
+// vaultActions: die Aufträge der Karte.
+var vaultActions = []string{"settings", "setup", "testmail", "cert", "enable", "disable", "update", "backup", "restore", "check", "remove"}
+
+// VaultActionWeb: POST /admin/server-config/vault/{aktion}.
+func (h *Handler) VaultActionWeb(w http.ResponseWriter, r *http.Request) {
+	act := chi.URLParam(r, "aktion")
+	if !slices.Contains(vaultActions, act) {
+		http.NotFound(w, r)
+		return
+	}
+	may := h.vaultMayAct(r)
+	switch act {
+	case "update":
+		may = may && h.hasPermEverywhere(r, permServiceUpdateRun)
+	case "cert":
+		may = may && h.certCanManage(r)
+	}
+	if !may {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	if h.Mirror().On {
+		http.Error(w, mirrorReadOnlyMsg, http.StatusConflict)
+		return
+	}
+	var msg string
+	var err error
+	switch {
+	case inDocker():
+		err = errVaultDocker
+	case h.db == nil:
+		err = errors.New("Ohne Datenbank lässt sich der Kennwort-Tresor nicht einrichten")
+	case act == "settings":
+		msg, err = h.vaultSettings(r)
+	case !h.driveAgentConfigured():
+		err = errVaultAgent
+	case act == "cert":
+		msg, err = h.vaultCertGet(r)
+	default:
+		msg, err = h.vaultOrder(r, act)
+	}
+	lg := componentLog("tresor")
+	if err != nil {
+		lg.Warn().Str("von", getUser(r).ID).Str("aktion", act).Str("fehler", err.Error()).Msg("kennwort-tresor")
+	} else {
+		lg.Info().Str("von", getUser(r).ID).Str("aktion", act).Msg("kennwort-tresor")
+	}
+	h.vaultRender(w, r, msg, err)
+}
+
+// vaultSettings speichert Adresse und Postfach.
+func (h *Handler) vaultSettings(r *http.Request) (string, error) {
+	ctx := r.Context()
+	old := h.vaultRecordLoad(ctx)
+	next, err := vaultForm(r.FormValue)
+	if err != nil {
+		return "", err
+	}
+	if slices.Contains(h.vaultTakenNames(ctx), next.Name) {
+		return "", errors.New("Unter dieser Adresse läuft schon das PDH oder Nextcloud. Der Tresor braucht eine eigene Unteradresse.")
+	}
+	next.Applied, next.Setup, next.Off = old.Applied, old.Setup, old.Off
+	next.Bind = vaultBind(next.Host, next.User)
+	secrets := map[string]string{}
+	if pw := r.FormValue("password"); pw != "" {
+		if len(pw) > 512 || strings.ContainsFunc(pw, func(c rune) bool { return c < 0x20 || c == 0x7f }) {
+			return "", errors.New("Das Kennwort des Postfachs enthält unzulässige Zeichen oder ist zu lang")
+		}
+		secrets[vaultSetSMTPPw] = pw
+	} else if h.appSetting(ctx, vaultSetSMTPPw, "") == "" {
+		return "", errors.New("Bitte das Kennwort des Postfachs eingeben")
+	} else if old.Bind != next.Bind {
+		return "", errVaultNewPw
+	}
+	if err := h.vaultSave(ctx, next, secrets); err != nil {
+		return "", err
+	}
+	if next.Setup {
+		return "Gespeichert. Mit „Angaben übernehmen“ gelten sie auch im Tresor.", nil
+	}
+	return "Gespeichert. Weiter mit „Tresor einrichten“.", nil
+}
+
+// vaultForm prüft die Angaben der Karte (der Update-Agent prüft sie noch einmal).
+func vaultForm(form func(string) string) (vaultRecord, error) {
+	get := func(k string) string { return strings.TrimSpace(form(k)) }
+	v := vaultRecord{Name: strings.ToLower(get("name")), Host: strings.ToLower(get("host")), Security: get("security"),
+		User: get("user"), From: get("from"), FromName: get("from_name")}
+	port, perr := strconv.Atoi(get("port"))
+	v.Port = port
+	from, ferr := mail.ParseAddress(v.From)
+	bad := func(s string, max int) bool {
+		return len(s) > max || strings.ContainsFunc(s, func(c rune) bool { return c < 0x20 || c == 0x7f })
+	}
+	switch {
+	case len(v.Name) > 253 || !vaultNameRE.MatchString(v.Name):
+		return v, errors.New("Der Tresor braucht eine eigene Unteradresse, z. B. tresor.example.org")
+	case len(v.Host) > 253 || !vaultHostRE.MatchString(v.Host):
+		return v, errors.New("Der Mail-Server braucht einen vollständigen Namen, z. B. smtp.example.org")
+	case perr != nil || port < 1 || port > 65535:
+		return v, errors.New("Der Port des Mail-Servers muss zwischen 1 und 65535 liegen")
+	case v.Security != "starttls" && v.Security != "force_tls":
+		return v, errors.New("Bitte die Verschlüsselung wählen (STARTTLS oder TLS). Ohne Verschlüsselung geht es nicht.")
+	case v.User == "" || bad(v.User, 254):
+		return v, errors.New("Bitte den Benutzer des Postfachs eintragen")
+	case ferr != nil || from.Address != v.From || bad(v.From, 254):
+		return v, errors.New("Die Absenderadresse ist ungültig")
+	case bad(v.FromName, 80):
+		return v, errors.New("Der Absendername ist ungültig")
+	}
+	return v, nil
+}
+
+// vaultTakenNames: Adressen, die schon PDH oder Nextcloud gehören.
+func (h *Handler) vaultTakenNames(ctx context.Context) (out []string) {
+	for _, key := range []string{cfHostKey, "PDH_NEXTCLOUD_BASEURL", "PDH_PUBLIC_URL"} {
+		raw, _ := h.nextStartValue(ctx, key)
+		raw = strings.ToLower(strings.TrimSpace(raw))
+		if u, err := url.Parse(raw); err == nil && u.Hostname() != "" {
+			raw = u.Hostname()
+		}
+		if raw != "" {
+			out = append(out, raw)
+		}
+	}
+	return out
+}
+
+// vaultCertGet: Namen bei den Zertifikaten eintragen (falls nötig) und holen – der vorhandene Weg aus certs_web.go.
+func (h *Handler) vaultCertGet(r *http.Request) (string, error) {
+	rec := h.vaultRecordLoad(r.Context())
+	if rec.Name == "" {
+		return "", errVaultNoConf
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	defer cancel()
+	d := h.certActLive()
+	if !h.vaultCertFor(ctx, rec.Name).Known {
+		if _, err := certDoAdd(ctx, d, rec.Name); err != nil {
+			return "", err
+		}
+	}
+	if _, err := certDoIssue(ctx, d, rec.Name); err != nil {
+		return "", err
+	}
+	return "Das Zertifikat wird geholt. Das dauert ein bis zwei Minuten.", nil
+}
+
+// vaultOrder gibt einen Auftrag an den Update-Agenten; das Ergebnis zeigt die Karte.
+func (h *Handler) vaultOrder(r *http.Request, act string) (string, error) {
+	ctx := r.Context()
+	rec := h.vaultRecordLoad(ctx)
+	body := map[string]any{}
+	var after func() error
+	switch act {
+	case "setup":
+		pwEnc := h.appSetting(ctx, vaultSetSMTPPw, "")
+		pw := h.vaultSecret(ctx, vaultSetSMTPPw)
+		if rec.Name == "" || pw == "" || rec.Bind != vaultBind(rec.Host, rec.User) {
+			return "", errVaultNoConf
+		}
+		token, err := h.vaultToken(ctx, rec)
+		if err != nil {
+			return "", err
+		}
+		body = map[string]any{"name": rec.Name, "admin_token": token, "smtp": map[string]any{"host": rec.Host, "port": rec.Port,
+			"security": rec.Security, "user": rec.User, "password": pw, "from": rec.From, "from_name": rec.FromName}}
+		after = func() error {
+			rec.Applied, rec.Setup, rec.Off = rec.fingerprint(pwEnc), true, false
+			return h.vaultSave(ctx, rec, nil)
+		}
+	case "testmail", "restore":
+		token := h.vaultSecret(ctx, vaultSetAdmin)
+		if token == "" {
+			return "", errors.New("Der Admin-Schlüssel des Tresors ist nicht lesbar. Bitte „Angaben übernehmen“ drücken, dann gilt ein neuer.")
+		}
+		body["admin_token"] = token
+		if act == "testmail" {
+			to := strings.TrimSpace(r.FormValue("to"))
+			if a, err := mail.ParseAddress(to); err != nil || a.Address != to {
+				return "", errors.New("Bitte eine gültige E-Mail-Adresse für die Testmail eintragen")
+			}
+			body["to"] = to
+		} else if body["backup"] = r.FormValue("backup"); body["backup"] == "" {
+			return "", errors.New("Bitte eine Sicherung auswählen")
+		}
+	case "update":
+		body["version"] = r.FormValue("version")
+	}
+	actx, cancel := context.WithTimeout(ctx, vaultAgentTimeout)
+	defer cancel()
+	if err := h.agentJSON(actx, http.MethodPost, "/v1/vault/"+act, body, nil); err != nil {
+		return "", err
+	}
+	if after != nil {
+		return "", after()
+	}
+	return "", nil
+}
+
+// vaultToken: der Admin-Schlüssel; beim ersten Einrichten (oder wenn er nicht mehr lesbar ist) wird er neu erzeugt.
+func (h *Handler) vaultToken(ctx context.Context, rec vaultRecord) (string, error) {
+	if t := h.vaultSecret(ctx, vaultSetAdmin); t != "" {
+		return t, nil
+	}
+	b := make([]byte, 48)
+	if _, err := rand.Read(b); err != nil {
+		return "", errors.New("Der Admin-Schlüssel konnte nicht erzeugt werden")
+	}
+	t := base64.RawURLEncoding.EncodeToString(b)
+	return t, h.vaultSave(ctx, rec, map[string]string{vaultSetAdmin: t})
+}

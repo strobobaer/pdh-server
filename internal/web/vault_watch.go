@@ -1,0 +1,158 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"time"
+)
+
+// Wächter des Kennwort-Tresors: meldet neue Versionen und Störungen an den Bereichsadministrator (vault.admin) und hält die
+// Warnung der Statusleiste aktuell. Ist kein Tresor eingerichtet, fragt er weder den Agenten noch meldet er etwas.
+// Läuft nur am aktiven Server (merkt sich in der Datenbank, was schon gemeldet ist).
+
+const (
+	vaultWatchFirst   = 2 * time.Minute
+	vaultWatchEvery   = 10 * time.Minute
+	vaultNagAfter     = 72 * time.Hour // so lange nach dem Erscheinen einer neuen Version wird täglich erinnert
+	vaultNagEvery     = 24 * time.Hour
+	vaultBackupMaxAge = 50 * time.Hour
+)
+
+// vaultNotified: was schon gemeldet ist (app_settings vault.notify).
+type vaultNotified struct {
+	Version   string    `json:"version,omitempty"`
+	VersionAt time.Time `json:"version_at,omitzero"`
+	Alarm     string    `json:"alarm,omitempty"`
+	AlarmAt   time.Time `json:"alarm_at,omitzero"`
+}
+
+// vaultAlarm: Störung, die jemand sehen muss; "" = keine.
+func vaultAlarm(st vaultStatus, now time.Time) string {
+	s := st.State
+	switch {
+	case s.GateOpen:
+		return "Die Verwaltungsseite des Tresors war von außen erreichbar. Der Zugang wurde deshalb geschlossen. Bitte in den Server-Einstellungen nachsehen."
+	case !st.Installed || st.Job.Running:
+		return ""
+	case st.off() && !st.Pending:
+		return "" // abgeschaltet: so gewollt
+	case st.Cluster:
+		return "Dieser Server gehört jetzt zu einem Ausfallschutz-Verbund. Der Tresor zieht beim Wechsel des aktiven Servers noch nicht mit um."
+	case st.Pending:
+		return "Ein Vorgang am Tresor wurde unterbrochen und ist noch nicht zurückgesetzt."
+	case !st.Running:
+		return "Der Dienst des Tresors läuft nicht."
+	case s.Live && s.GateErr != "":
+		return "Die tägliche Sperrprüfung des Tresors ist nicht gelungen: " + s.GateErr
+	case s.BackupErr != "":
+		return "Die Sicherung des Tresors ist fehlgeschlagen: " + s.BackupErr
+	case s.Live && !s.BackupAt.IsZero() && now.Sub(s.BackupAt) > vaultBackupMaxAge:
+		return "Der Tresor wurde seit mehr als zwei Tagen nicht gesichert."
+	}
+	return ""
+}
+
+// vaultMessages: was jetzt zu melden ist, und der neue Merker. Neue Version sofort, ab dem dritten Tag täglich; eine Störung
+// sofort und danach täglich, bis sie behoben ist.
+func vaultMessages(st vaultStatus, n vaultNotified, now time.Time) ([]string, vaultNotified) {
+	var out []string
+	if st.Installed && st.Newer && !st.off() {
+		s := st.State
+		nag := !s.NewSince.IsZero() && now.Sub(s.NewSince) >= vaultNagAfter && now.Sub(n.VersionAt) >= vaultNagEvery
+		if n.Version != s.Latest || nag {
+			t := "🔐 **Kennwort-Tresor:** Version " + s.Latest + " ist da, eingespielt ist " + st.Version + ". Neue Versionen schließen oft Sicherheitslücken. Bitte bald aktualisieren: Server-Einstellungen › Kennwort-Tresor."
+			out = append(out, t)
+			n.Version, n.VersionAt = s.Latest, now
+		}
+	}
+	a := vaultAlarm(st, now)
+	if a != "" && (a != n.Alarm || now.Sub(n.AlarmAt) >= vaultNagEvery) {
+		out = append(out, "⚠️ **Kennwort-Tresor:** "+a)
+		n.AlarmAt = now
+	}
+	if a == "" {
+		n.AlarmAt = time.Time{}
+	}
+	n.Alarm = a
+	return out, n
+}
+
+// StartVaultWatch: erster Lauf nach 2 min, dann alle 10 min.
+func (h *Handler) StartVaultWatch(ctx context.Context) {
+	go func() {
+		t := time.NewTimer(vaultWatchFirst)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				h.vaultWatchOnce(ctx, time.Now())
+				t.Reset(vaultWatchEvery)
+			}
+		}
+	}()
+}
+
+func (h *Handler) vaultWatchOnce(ctx context.Context, now time.Time) {
+	if h.db == nil || h.Mirror().On || !h.driveAgentConfigured() {
+		return
+	}
+	rec := h.vaultRecordLoad(ctx)
+	if !rec.Setup {
+		h.vaultWarn.Store("")
+		return
+	}
+	st, err := h.vaultStatusGet(ctx)
+	if err != nil { // Agent startet gerade neu: nächster Lauf
+		return
+	}
+	h.vaultReconcile(ctx, &rec, st)
+	alarm := vaultAlarm(st, now)
+	if alarm != "" && !st.State.GateOpen && !st.Running { // ein Neustart ist keine Störung: erst beim zweiten Mal melden
+		if h.vaultDown.Add(1) < 2 {
+			return
+		}
+	} else {
+		h.vaultDown.Store(0)
+	}
+	h.vaultWarn.Store(alarm)
+	var n vaultNotified
+	raw := h.appSetting(ctx, vaultSetNotify, "")
+	_ = json.Unmarshal([]byte(raw), &n)
+	msgs, next := vaultMessages(st, n, now)
+	b, _ := json.Marshal(next)
+	if string(b) == raw {
+		return
+	}
+	// erst merken, dann melden: scheitert das Merken, käme die Meldung sonst alle zehn Minuten
+	if err := h.setAppSetting(ctx, vaultSetNotify, string(b)); err != nil {
+		componentLog("tresor").Warn().Err(err).Msg("meldung merken")
+		return
+	}
+	if len(msgs) == 0 {
+		return
+	}
+	ids := h.usersWithPerm(ctx, permVaultAdmin, "")
+	for _, m := range msgs {
+		h.systemNotify(ctx, ids, m)
+	}
+}
+
+// vaultWarnFor: Warnung für die Statusleiste, nur für Personen, die die Karte sehen dürfen.
+func (h *Handler) vaultWarnFor(r *http.Request) string {
+	w, _ := h.vaultWarn.Load().(string)
+	if w == "" {
+		return ""
+	}
+	u := h.cfdSessionUser(r)
+	if u == nil {
+		return ""
+	}
+	r = r.WithContext(context.WithValue(r.Context(), "user", u))
+	if !coreOpen(r) || !h.vaultMaySee(r) {
+		return ""
+	}
+	return "Kennwort-Tresor: " + w
+}
