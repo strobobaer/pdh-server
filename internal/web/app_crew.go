@@ -49,6 +49,7 @@ type appCrew struct {
 	Members  []*users.User // je mit der eigenen wirksamen Rolle, in der Reihenfolge der Auswahl
 	ActorID  string
 	Expires  time.Time
+	OwnText  bool // den Text zur Zeit trägt jede Person selbst nach (time_text.go)
 }
 
 type appCrewKey struct{}

@@ -102,6 +102,7 @@ type appTimeInput struct {
 	ID       string `json:"id"` // Vorgang, Anlage oder IT-Gerät
 	Note     string `json:"note"`
 	Activity string `json:"activity"`
+	OwnText  bool   `json:"own_text"` // Team-Gerät: den Text trägt jede Person selbst nach
 }
 
 // AppTimeAddAPI: POST …/time/entries → {"id","message"}. Eine Wiederholung liefert die schon gebuchte Zeile.
@@ -155,6 +156,12 @@ func (h *Handler) AppTimeAddAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if crew := crewOf(r.Context()); crew != nil {
+		if crew.OwnText = in.OwnText; crew.OwnText {
+			v.Set("description", "")
+			if in.Kind == timetracking.TargetOther {
+				v.Set("description", textOpenOther)
+			}
+		}
 		h.appTimeAddCrew(w, r, crew, v)
 		return
 	}
@@ -230,6 +237,13 @@ func (h *Handler) appTimeAddCrew(w http.ResponseWriter, r *http.Request, crew *a
 			return
 		}
 		done = append(done, booked{u, c.head.Get("X-PDH-Time-Id")})
+		if crew.OwnText {
+			if err := timecheck.OpenText(ctx, h.db, done[len(done)-1].id); err != nil {
+				undo()
+				appUnavailable(w, err, "time", "", "app: text vormerken")
+				return
+			}
+		}
 		if n := c.notice(); n != "" && msg == "" {
 			msg = n
 		}

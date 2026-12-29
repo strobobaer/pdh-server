@@ -173,7 +173,8 @@ func (h *Handler) AppCompleteAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	var in completionRequest
 	var extra struct {
-		Due string `json:"due"`
+		Due     string `json:"due"`
+		OwnText bool   `json:"own_text"` // Team-Gerät: den Text zur Zeit trägt jede Person nach
 	}
 	if err != nil || json.Unmarshal(body, &in) != nil || json.Unmarshal(body, &extra) != nil {
 		appJSONErr(w, http.StatusUnprocessableEntity, "app_invalid_input", "ungültige Daten")
@@ -188,6 +189,9 @@ func (h *Handler) AppCompleteAPI(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		appUnavailable(w, err, kind, id, "app: assistent speichern")
 		return
+	}
+	if crew := crewOf(r.Context()); crew != nil {
+		crew.OwnText = extra.OwnText
 	}
 	sub, done := appSubRequest(r, "application/json", body)
 	defer done()

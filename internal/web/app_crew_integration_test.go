@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+
+	"pdh/internal/core/users"
 )
 
 type appCrewEnv struct {
@@ -304,6 +306,94 @@ func TestAppCrewTime(t *testing.T) {
 	ref := map[string]any{"start": at(3), "end": at(2), "kind": "ref", "ref_type": "fault", "id": s.idOf("faults", "Stoerung"), "note": "x"}
 	if rec, _ := s.post("/api/app/v1/time/entries", ref, ""); rec.Code == 200 && s.booked(s.other) != 1 || rec.Code != 200 && s.booked(s.uid)+s.booked(s.other) != 0 {
 		t.Errorf("halb gebucht: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// TestAppCrewOwnText: die Zeit gilt sofort, den Text trägt jede Person selbst nach.
+func TestAppCrewOwnText(t *testing.T) {
+	s := newAppCrewEnv(t)
+	s.seed()
+	at := func(h int) string { return time.Now().Add(-time.Duration(h) * time.Hour).Format("2006-01-02T15:04") }
+	s.pick(s.uid, s.other)
+	r := chi.NewRouter()
+	r.Post("/time/{id}/text", s.h.TimeTextWeb)
+	r.Post("/time/{id}/edit-web", s.h.TimeEditWeb)
+	write := func(u, path string, v url.Values) int {
+		q := httptest.NewRequest("POST", path, strings.NewReader(v.Encode()))
+		q.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, withUser(q, &users.User{ID: u, Role: "worker"}))
+		return rec.Code
+	}
+	open := func(u string) int {
+		return s.count(`SELECT count(*) FROM time_entries WHERE user_id = $1::uuid AND text_open AND NOT pending`, u)
+	}
+	desc := func(id string) string {
+		return s.id(`SELECT description || CASE WHEN text_open THEN ' (offen)' ELSE '' END FROM time_entries WHERE id = $1::uuid`, id)
+	}
+	entries := func(m map[string]any) map[string]string {
+		out := map[string]string{}
+		for _, x := range m["entries"].([]any) {
+			e := x.(map[string]any)
+			out[e["user"].(string)] = e["id"].(string)
+		}
+		return out
+	}
+	fid := s.idOf("faults", "Stoerung")
+	got := entries(s.do("time/entries", map[string]any{"start": at(6), "end": at(5), "kind": "ref", "ref_type": "fault", "id": fid, "note": "zählt nicht", "own_text": true}, 200, ""))
+	mine, his := got[s.uid], got[s.other]
+	if open(s.uid) != 1 || open(s.other) != 1 || strings.Contains(desc(mine), "zählt nicht") {
+		t.Fatalf("nicht offen: %q %q", desc(mine), desc(his))
+	}
+	// nur die eigene Buchung, nur einmal, nie leer
+	path := "/time/" + his + "/text"
+	for _, c := range []struct {
+		user, text string
+		want       int
+	}{{s.uid, "fremd", 404}, {s.other, "  ", 400}, {s.other, strings.Repeat("ä", 501), 400}, {s.other, "Dichtung  getauscht", 204}, {s.other, "noch einmal", 404}} {
+		if code := write(c.user, path, url.Values{"text": {c.text}}); code != c.want {
+			t.Errorf("%q: %d statt %d", c.text, code, c.want)
+		}
+	}
+	if d := desc(his); !strings.HasPrefix(d, "Störung: Stoerung") || !strings.HasSuffix(d, " – Dichtung getauscht") {
+		t.Errorf("text: %q", d)
+	}
+	// Die Seite der Person bietet das Nachtragen an, die andere hat nichts mehr offen
+	page := func(u string) TimePageData {
+		d := TimePageData{Entries: []TimeEntryView{{ID: mine}, {ID: his}}}
+		s.h.timeTextOpen(withUser(httptest.NewRequest("GET", "/time", nil), &users.User{ID: u, Role: "worker"}), &d)
+		return d
+	}
+	if d := page(s.uid); len(d.TextOpen) != 1 || d.TextOpen[0].ID != mine || !d.Entries[0].TextOpen || d.Entries[1].TextOpen {
+		t.Errorf("karte: %+v", d.TextOpen)
+	}
+	if d := page(s.other); len(d.TextOpen) != 0 {
+		t.Errorf("karte trotz text: %+v", d.TextOpen)
+	}
+	// Bearbeiten: nur ein geänderter Text gilt als nachgetragen
+	form := url.Values{"started_at": {at(6)}, "ended_at": {at(5)}, "description": {strings.TrimSuffix(desc(mine), " (offen)")}}
+	if code := write(s.uid, "/time/"+mine+"/edit-web", form); code != 200 || open(s.uid) != 1 {
+		t.Errorf("unverändert: %d, offen %d", code, open(s.uid))
+	}
+	form.Set("description", "Selbst geschrieben")
+	if code := write(s.uid, "/time/"+mine+"/edit-web", form); code != 200 || open(s.uid) != 0 {
+		t.Errorf("geändert: %d, offen %d", code, open(s.uid))
+	}
+	// Sonstiges geht ohne Text; ohne own_text gilt die Notiz für alle
+	got = entries(s.do("time/entries", map[string]any{"start": at(4), "end": at(3), "kind": "other", "own_text": true}, 200, ""))
+	if write(s.uid, "/time/"+got[s.uid]+"/text", url.Values{"text": {"Rundgang"}}) != 204 || desc(got[s.uid]) != "Rundgang" {
+		t.Errorf("sonstiges: %q", desc(got[s.uid]))
+	}
+	got = entries(s.do("time/entries", map[string]any{"start": at(3), "end": at(2), "kind": "other", "note": "Aufgeräumt"}, 200, ""))
+	if desc(got[s.uid]) != "Aufgeräumt" || desc(got[s.other]) != "Aufgeräumt" {
+		t.Errorf("text für alle: %q %q", desc(got[s.uid]), desc(got[s.other]))
+	}
+	// Abschluss-Assistent: offen nur bei den Gewählten, nicht beim dazugewählten Kollegen
+	before := open(s.uid)
+	s.do("work/fault/"+fid+"/complete", map[string]any{"minutes": 30, "start": at(1), "comment": "Fehler gesucht", "colleagues": []string{s.third}, "own_text": true}, 200, "")
+	if open(s.uid) != before+1 || s.count(`SELECT count(*) FROM time_entries WHERE user_id = $1::uuid AND text_open`, s.other) != 2 ||
+		s.count(`SELECT count(*) FROM time_entries WHERE user_id = $1::uuid AND text_open`, s.third) != 0 || s.booked(s.third) != 1 {
+		t.Error("assistent: offene texte")
 	}
 }
 

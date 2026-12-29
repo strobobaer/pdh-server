@@ -222,6 +222,15 @@ func (r *Repository) ListByUser(ctx context.Context, userID, from, to string) ([
 // ListPending: unbestaetigte Eintraege eines Nutzers (von Kollegen beim
 // Abschluss eines Vorgangs eingetragen), unabhaengig vom Zeitraum.
 func (r *Repository) ListPending(ctx context.Context, userID string) ([]*TimeEntry, error) {
+	return r.listOpen(ctx, userID, "te.pending")
+}
+
+// ListTextOpen: eigene Buchungen vom Team-Gerät, zu denen der Text noch fehlt, unabhängig vom Zeitraum.
+func (r *Repository) ListTextOpen(ctx context.Context, userID string) ([]*TimeEntry, error) {
+	return r.listOpen(ctx, userID, "te.text_open")
+}
+
+func (r *Repository) listOpen(ctx context.Context, userID, cond string) ([]*TimeEntry, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT te.id, te.user_id, te.ref_type, te.ref_id, COALESCE(te.description, ''),
 		       te.started_at, te.ended_at, te.duration_min, te.created_at,
@@ -230,7 +239,7 @@ func (r *Repository) ListPending(ctx context.Context, userID string) ([]*TimeEnt
 		FROM time_entries te
 		LEFT JOIN infrastructure i ON te.infrastructure_id = i.id
 		LEFT JOIN users pf ON pf.id = te.pending_from
-		WHERE te.user_id=$1 AND te.pending
+		WHERE te.user_id=$1 AND `+cond+`
 		ORDER BY te.started_at DESC LIMIT 200`, userID)
 	if err != nil {
 		return nil, err
@@ -716,6 +725,10 @@ func (s *Service) ExportMonth(ctx context.Context, userID string, year, month in
 		}
 	}
 	return out, err
+}
+
+func (s *Service) ListTextOpen(ctx context.Context, userID string) ([]*TimeEntry, error) {
+	return s.repo.ListTextOpen(ctx, userID)
 }
 
 func (s *Service) ListPending(ctx context.Context, userID string) ([]*TimeEntry, error) {

@@ -48,6 +48,9 @@ Eine abgelaufene Auswahl nimmt der Server nur für schreibende Anfragen an, dere
   Namen und bucht für niemanden. `GET /time/day` nennt in `team` die belegten Minuten der übrigen, ohne Titel.
   Die Antwort auf eine Buchung nennt in `entries` je Person `{id, user}`; zurückgenommen wird jeder Eintrag mit dieser
   Person als `X-PDH-Actor`.
+- **Text zur Zeit:** Mit `own_text: true` (bei `/time/entries` und `/complete`) bleibt der Text offen: `note` zählt
+  nicht, und jede Person trägt ihren Text unter „Zeitbuchungen“ nach (`time_entries.text_open`). Ohne die Angabe gilt
+  `note` für alle. Der Kommentar im Abschluss-Assistenten gehört zum Vorgang und bleibt in beiden Fällen Pflicht.
 - **Abschluss-Assistent:** die Gewählten sind dabei und stehen nicht mehr in `colleagues`; weitere Kollegen bestätigen
   wie bisher.
 - **Material:** wird einmal gebucht, die Namen stehen in der Bemerkung.

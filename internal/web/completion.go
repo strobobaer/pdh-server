@@ -805,6 +805,7 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Zeit, Mitwirkende und Kommentar sind gespeichert – ab hier nichts mehr zurücknehmen
+	h.crewTextOpen(ctx, crew, &booking, u.ID)
 	booking = completionBooking{}
 	shared = slices.DeleteFunc(slices.Clone(shared), crew.has) // am Team-Gerät ist jeder selbst dabei
 	if len(shared) > 0 {
