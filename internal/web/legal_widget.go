@@ -7,18 +7,23 @@ import (
 	"time"
 )
 
-// loadListLegal: Widget „Rechtskataster“ – zuerst fällige Prüfpflichten aus dem Kataster (Sicht wie an der Anlage), dann
+// loadListLegal: Widget „Rechtskataster“ – zuerst fällige betriebliche Pflichten und Prüfpflichten nach Frist (Sicht wie an der Anlage), dann
 // Vorschriften mit offenem Vorschlag oder Pflichten nach einer Änderung, zuletzt immer die Zahl der noch nicht bewerteten.
 func loadListLegal(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
 	r, err := h.areaRequest(ctx, uid, permLegalView+"|"+permLegalEdit)
 	if r == nil || err != nil {
 		return []listItem(nil), err
 	}
+	sight, err := h.companySightFor(r)
+	if err != nil {
+		return nil, err
+	}
+	seen, args := sight.duties("ld", 1)
 	rows, err := h.db.Query(ctx, `SELECT s.id::text, s.title, s.citation, x.open, x.duties
 		FROM legal_sources s CROSS JOIN LATERAL (SELECT
 			EXISTS (SELECT 1 FROM legal_proposals p WHERE p.source_id = s.id AND p.status = 'open') AS open,
-			(SELECT count(*) FROM legal_duties ld WHERE ld.source_id = s.id AND `+legalDutyChangedSQL+`) AS duties) x
-		WHERE x.open OR x.duties > 0 ORDER BY s.title LIMIT `+strconv.Itoa(widgetRows))
+			(SELECT count(*) FROM legal_duties ld WHERE ld.source_id = s.id AND ld.ended_at IS NULL AND `+legalDutyChangedSQL+` AND `+seen+`) AS duties) x
+		WHERE x.open OR x.duties > 0 ORDER BY s.title LIMIT `+strconv.Itoa(widgetRows), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +50,11 @@ func loadListLegal(h *Handler, ctx context.Context, uid string, _ WidgetInstance
 	if err != nil {
 		return nil, err
 	}
-	out = append(due, out...)
+	company, err := h.companyDueItems(r, lang)
+	if err != nil {
+		return nil, err
+	}
+	out = append(mergeDue(company, due), out...)
 	var unrated int
 	if err := h.db.QueryRow(ctx, `SELECT count(*) FROM legal_sources WHERE applies = 'open'`).Scan(&unrated); err != nil {
 		return nil, err
@@ -58,7 +67,7 @@ func loadListLegal(h *Handler, ctx context.Context, uid string, _ WidgetInstance
 }
 
 // legalDueItems: überfällige und bald fällige Prüfpflichten mit Verknüpfung zum Kataster; es zählt der Ortstag.
-func (h *Handler) legalDueItems(r *http.Request, lang string) ([]listItem, error) {
+func (h *Handler) legalDueItems(r *http.Request, lang string) ([]dueListItem, error) {
 	cond, args, ok := h.obligationSight(r, "o", 1)
 	if !ok {
 		return nil, nil
@@ -71,7 +80,7 @@ func (h *Handler) legalDueItems(r *http.Request, lang string) ([]listItem, error
 		return nil, err
 	}
 	defer rows.Close()
-	var out []listItem
+	var out []dueListItem
 	for rows.Next() {
 		var infra, plant, title string
 		var due time.Time
@@ -83,7 +92,7 @@ func (h *Handler) legalDueItems(r *http.Request, lang string) ([]listItem, error
 		if overdue {
 			it.BadgeClass = "b-red"
 		}
-		out = append(out, it)
+		out = append(out, dueListItem{it, due.Format(dayISO)})
 	}
 	return out, rows.Err()
 }

@@ -47,6 +47,8 @@ var dueOtherKinds = []struct{ ref, label string }{
 	{duedate.KVPAction, "KVP-Maßnahme"},
 	{duedate.Document, "Dokumentenprüfung"},
 	{duedate.Tooling, "Werkzeugwechsel"},
+	{duedate.ToolingReturn, "Werkzeuge: Rückkehr vom Schärfen"},
+	{duedate.LegalDuty, "Betriebliche Pflicht"},
 }
 
 // dueActionPath: Adresse für Zurücksetzen/Bestätigen.

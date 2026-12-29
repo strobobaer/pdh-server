@@ -602,6 +602,7 @@ type ESPPDHDevicePageData struct {
 	PinsJSON           string // Platine → Pins (a = analog, d = digital) für die Auswahl nach einem Wechsel
 	PinsA, PinsD       []string
 	CanEdit, CanDelete bool
+	DeleteAsk string // Rückfrage vor dem Löschen: was stehen bleibt
 	State              esppdhState
 	Broker             esppdhBroker
 	MQTTUser, Topic    string
@@ -764,6 +765,9 @@ func (h *Handler) esppdhRenderDeviceWith(w http.ResponseWriter, r *http.Request,
 	pd.Rows = esppdhBlockViews(blocks)
 	for _, def := range esppdh.BlockDefs() {
 		pd.New = append(pd.New, esppdhBlockViewOf("XIDX", esppdhBlock{Kind: def.Kind}, def))
+	}
+	if pd.CanDelete {
+		pd.DeleteAsk = h.esppdhDeleteAsk(ctx, d)
 	}
 	if pd.CanEdit {
 		pd.Choices = h.esppdhChoicesOf(ctx)

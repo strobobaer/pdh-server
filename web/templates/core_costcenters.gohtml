@@ -38,8 +38,8 @@
     <label style="font-size:12px;display:flex;gap:4px;align-items:center"><input type="checkbox" name="inactive" value="1" {{if .ShowInactive}}checked{{end}} onchange="this.form.submit()"> inaktive zeigen</label>
   </form>
 </div>
-{{if .Message}}<div class="cc-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
-{{if .Err}}<div class="cc-msg err"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
+{{if .Message}}<div data-answer="ok" class="cc-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="cc-msg err"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
 
 <div class="rec-tabs" role="tablist">
   <a class="rec-tab" data-tab="dashboard" href="?tab=dashboard&year={{.Year}}"><i class="ti ti-layout-dashboard"></i> Dashboard</a>

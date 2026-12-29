@@ -113,5 +113,5 @@ func (h *Handler) recordDurationFor(ctx context.Context, kind, id string) *recor
 		componentLog("arbeitszeit").Warn().Err(err).Str("art", kind).Msg("produktionszeit des vorgangs")
 		return nil
 	}
-	return &recordDuration{Production: downtimeDuration(min[0]), Clock: downtimeDuration(to.Sub(from).Minutes())}
+	return &recordDuration{Production: singleDuration(min[0]), Clock: singleDuration(to.Sub(from).Minutes())}
 }

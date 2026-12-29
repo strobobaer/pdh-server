@@ -67,8 +67,8 @@
   <p style="font-size:12px;color:var(--muted);margin-top:3px"><a href="/import">← zurück zu Import</a> · Werte, die das PDH aus anderen Werten rechnet. Sie lassen sich nutzen wie jeder andere Wert: als Export-Feld, als Quelle einer Messstelle und im Copilot.</p>
 </div>
 
-{{if .Notice}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--green)"><i class="ti ti-circle-check" style="color:var(--green)"></i> {{.Notice}}</div>{{end}}
-{{if .Err}}<div class="card" role="alert" style="margin-bottom:14px;border-color:var(--red);color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
+{{if .Notice}}<div data-answer="ok" class="card" role="status" style="margin-bottom:14px;border-color:var(--green)"><i class="ti ti-circle-check" style="color:var(--green)"></i> {{.Notice}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="card" role="alert" style="margin-bottom:14px;border-color:var(--red);color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
 
 <div class="card" style="margin-bottom:14px">
   <div class="card-title"><span><i class="ti ti-math-function" aria-hidden="true"></i> Berechnete Werte · {{len .Values}}</span>{{if .CanWrite}}<a class="btn btn-small btn-primary" href="?new=1#cv-form"><i class="ti ti-plus" aria-hidden="true"></i> Berechneter Wert</a>{{end}}</div>

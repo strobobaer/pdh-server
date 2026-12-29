@@ -29,7 +29,7 @@
     <span class="badge {{if eq $q.Status "approved"}}b-green{{else if eq $q.Status "rejected"}}b-red{{else}}b-amber{{end}}" style="font-size:12px;padding:4px 12px">{{.StatusText}}</span>
   </div>
 
-  {{if .Error}}<p class="rec-msg err" role="alert" style="margin-bottom:12px"><i class="ti ti-alert-circle"></i> {{.Error}}</p>{{end}}
+  {{if .Error}}<p data-answer="err" class="rec-msg err" role="alert" style="margin-bottom:12px"><i class="ti ti-alert-circle"></i> {{.Error}}</p>{{end}}
 
   <div class="card" style="margin-bottom:14px">
     <div class="card-title"><span><i class="ti ti-device-mobile"></i> {{t "Telefon-Anfrage"}}</span></div>

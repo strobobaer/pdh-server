@@ -7,8 +7,8 @@
   <div class="proto-actions"><a class="btn btn-small" href="/documents/{{.ID}}"><i class="ti ti-arrow-left"></i> {{t "Formulare"}}</a></div>
 </div>
 {{end}}
-{{if .Msg}}<div class="alert alert-success" role="status">{{.Msg}}</div>{{end}}
-{{if .Err}}<div class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
+{{if .Msg}}<div data-answer="ok" class="alert alert-success" role="status">{{.Msg}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
 <nav class="tabs" aria-label="{{t "Seitenart"}}">
 {{range .Pages}}<a class="tab{{if .On}} active{{end}}" href="/documents/{{$.ID}}/revisions/{{$.RevNum}}/edit?seite={{.I}}&teil={{$.Teil}}"{{if .On}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
 </nav>

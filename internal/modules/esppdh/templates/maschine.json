@@ -34,7 +34,7 @@
     {"qty": "1", "name": "Stromzange SCT-013", "note": "Nennstrom über dem größten Strom der Maschine"},
     {"qty": "2", "name": "Widerstand 10 kΩ", "note": "Vorspannung"},
     {"qty": "1", "name": "Kondensator 10 µF"},
-    {"qty": "1", "name": "Bürdenwiderstand, höchstens 20 Ω bei 100 A", "note": "nur beim Typ 100A/50mA"},
+    {"qty": "1", "name": "Bürdenwiderstand, höchstens 20 Ω bei 100 A", "note": "nur beim Typ 100A/50mA", "when": {"clamp": "100A/50mA"}},
     {"qty": "1", "name": "Klinkenbuchse 3,5 mm oder Klemmen für die Zange"},
     {"qty": "1", "name": "Gehäuse, für den Schaltschrank mit Hutschienenhalter"}
   ],

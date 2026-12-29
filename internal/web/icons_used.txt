@@ -140,6 +140,7 @@ ti-circle-x
 ti-clipboard
 ti-clipboard-check
 ti-clipboard-list
+ti-clipboard-plus
 ti-clipboard-text
 ti-clock
 ti-clock-bolt
@@ -300,8 +301,8 @@ ti-layout-align-middle
 ti-layout-align-right
 ti-layout-align-top
 ti-layout-board-split
-ti-layout-dashboard
 ti-layout-columns
+ti-layout-dashboard
 ti-layout-grid
 ti-layout-grid-add
 ti-layout-kanban
@@ -368,6 +369,7 @@ ti-paperclip
 ti-password
 ti-pencil
 ti-pencil-check
+ti-pencil-exclamation
 ti-pencil-plus
 ti-phone
 ti-phone-call
@@ -412,6 +414,7 @@ ti-report
 ti-report-analytics
 ti-restore
 ti-ripple
+ti-robot
 ti-rocket
 ti-rosette-discount-check
 ti-rotate-clockwise

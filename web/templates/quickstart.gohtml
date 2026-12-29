@@ -38,8 +38,8 @@
   </div>
   {{end}}
 
-  {{if .Saved}}<div class="qs-msg ok" role="status"><i class="ti ti-check"></i> {{t "Gespeichert."}}</div>{{end}}
-  {{if .Error}}<div class="qs-msg err" role="alert"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+  {{if .Saved}}<div data-answer="ok" class="qs-msg ok" role="status"><i class="ti ti-check"></i> {{t "Gespeichert."}}</div>{{end}}
+  {{if .Error}}<div data-answer="err" class="qs-msg err" role="alert"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 
   <form method="POST" action="/quickstart" class="card">
     <input type="hidden" name="bereich" value="{{.Area}}">

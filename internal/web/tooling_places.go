@@ -99,6 +99,11 @@ func (h *Handler) toolingPlaceRows(ctx context.Context, places toolingPlaces, se
 	return out, nil
 }
 
+// Usable: Wechseln geht an stillgelegten Stellen (und an Anlagen im Papierkorb) nur noch zum Ausbauen.
+func (p toolingPlaceRow) Usable() bool { return p.UseID != "" || (p.Active && !p.Gone) }
+
+const toolingPlaceClosed = "Diese Einsatzstelle ist stillgelegt."
+
 // toolingByDue: fällige zuerst, dann die laut Zähler voraussichtlich fälligen, dann nach Ausschöpfung des Intervalls; ohne Intervall am Ende.
 func toolingByDue(list []toolingPlaceRow) {
 	rank := func(d toolingDue) int {
@@ -209,7 +214,7 @@ func (h *Handler) toolingPlacesRender(w http.ResponseWriter, r *http.Request, fo
 			(d.State == "faellig" && !p.Due.Open()) {
 			continue
 		}
-		p.CanChange = can(p.InfraID)
+		p.CanChange = p.Usable() && can(p.InfraID)
 		d.Rows = append(d.Rows, p)
 	}
 	if d.By == "faellig" || d.State == "faellig" {
@@ -373,7 +378,8 @@ func (h *Handler) toolingPlaceRender(w http.ResponseWriter, r *http.Request, for
 	p := list[0]
 	d := toolingPlaceData{BaseData: h.baseData(r, "tooling-places", p.Name, tr(lang, "Einsatzstellen")), P: p, F: form, InfraLabel: p.Infra,
 		CanEdit: h.toolingAtInfra(r, permToolingEdit, p.InfraID), Msg: r.URL.Query().Get("msg"), Err: msg}
-	d.P.CanChange = h.toolingAtInfra(r, permToolingChange, p.InfraID)
+	mayChange := h.toolingAtInfra(r, permToolingChange, p.InfraID)
+	d.P.CanChange = p.Usable() && mayChange
 	if d.Uses, err = h.toolingUses(ctx, places, `u.place_id = $1::uuid AND u.parent_use_id IS NULL`, 1000, id); err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("einsätze laden")
 		d.Err = tr(lang, "Die Einsätze konnten gerade nicht geladen werden.")
@@ -400,7 +406,10 @@ func (h *Handler) toolingPlaceRender(w http.ResponseWriter, r *http.Request, for
 	b := &d.BaseData
 	label := h.workPermLabels(r)
 	change := areaGate(b.Lang, ribbonItem{Key: "tl-swap", Label: tr(lang, "Wechseln"), Icon: "ti-replace", Href: toolingChangeURL + "?stelle=" + id, Primary: true},
-		areaAct(b.Lang, d.P.CanChange, label(permToolingChange)))
+		areaAct(b.Lang, mayChange, label(permToolingChange)))
+	if mayChange && !p.Usable() {
+		change.Disabled, change.Tip = true, tr(b.Lang, toolingPlaceClosed)
+	}
 	band, _ := h.toolingBand(r, b)
 	attachAreaBand(b, "tooling", tplDetail, areaStd{New: areaNew(b, h.toolingMay(r, permToolingEdit), "Neue Einsatzstelle", "", toolingPlacesURL+"?neu=1#neu",
 		stdNoRight(b, permToolingEdit))}, ribbonGroup{Label: tr(lang, "Einsatzstelle"), Items: []ribbonItem{change}}, band)
@@ -506,6 +515,7 @@ type toolingInfraData struct {
 	CanEdit, CanChange bool
 	Err                string
 	MultiInfra         bool
+	SharpCost          string // Schärfkosten nach Einsätzen hier (nur mit Recht am Werkzeug)
 }
 
 const toolingInfraUses = 50
@@ -532,7 +542,7 @@ func (h *Handler) InfraToolingWeb(w http.ResponseWriter, r *http.Request) {
 	can := h.toolingInfraCheck(r, permToolingChange)
 	for i := range d.Places {
 		p := &d.Places[i]
-		p.CanChange = can(p.InfraID)
+		p.CanChange = p.Usable() && can(p.InfraID)
 		d.MultiInfra = d.MultiInfra || p.InfraID != id
 	}
 	if err == nil {
@@ -546,12 +556,31 @@ func (h *Handler) InfraToolingWeb(w http.ResponseWriter, r *http.Request) {
 		err = h.db.QueryRow(ctx, `SELECT COUNT(*) FILTER (WHERE NOT unplanned), COUNT(*) FILTER (WHERE unplanned) FROM tooling_uses
 			WHERE infrastructure_id = ANY($1::uuid[]) AND ended_at IS NOT NULL AND voided_at IS NULL AND parent_use_id IS NULL`, ids).Scan(&d.Planned, &d.Unplanned)
 	}
+	if err == nil {
+		d.SharpCost, err = h.toolingInfraCost(r, ids)
+	}
 	if err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("werkzeuge der anlage laden")
 		d.Err = tr(lang, "Die Werkzeuge konnten gerade nicht geladen werden.")
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	h.renderFragment(w, "tooling-infra", d)
+}
+
+// toolingInfraCost: Kosten der Schärfungen, die auf einen Einsatz an diesen Anlagen folgten.
+func (h *Handler) toolingInfraCost(r *http.Request, ids []string) (string, error) {
+	cond, args, err := h.toolingCostSQL(r, []any{ids})
+	if err != nil || cond == "" {
+		return "", err
+	}
+	var sum *float64
+	err = h.db.QueryRow(r.Context(), `SELECT SUM(e.cost)::float8 FROM tooling_events e JOIN tooling_items i ON i.id = e.item_id
+		WHERE e.cost IS NOT NULL AND e.undone_at IS NULL AND (SELECT u.infrastructure_id FROM tooling_uses u WHERE u.item_id = e.item_id AND u.voided_at IS NULL
+			AND u.started_at <= e.happened_at ORDER BY u.started_at DESC, u.id DESC LIMIT 1) = ANY($1::uuid[]) AND `+cond, args...).Scan(&sum)
+	if err != nil || sum == nil {
+		return "", err
+	}
+	return toolingMoney(*sum), nil
 }
 
 // Language: für renderFragment.

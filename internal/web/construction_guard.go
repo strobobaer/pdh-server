@@ -143,7 +143,7 @@ func (h *Handler) renderConstructionHint(w http.ResponseWriter, r *http.Request,
 	t, err := h.tmpl.Clone()
 	if err == nil {
 		t = bindLang(t, data.Lang)
-		_, err = t.ParseFiles("web/templates/infra_construction.gohtml")
+		_, err = parsePages(t, "infra_construction.gohtml")
 	}
 	if err != nil {
 		componentLog("web").Error().Err(err).Msg("hinweisseite anlage im bau: vorlage")

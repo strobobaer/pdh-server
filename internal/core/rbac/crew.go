@@ -2,7 +2,7 @@ package rbac
 
 import "strings"
 
-// Team-Gerät (PDH-App, 0.82.495): Mehrere Personen arbeiten gemeinsam an einem Telefon. Es gilt nur, was alle dürfen.
+// Team-Gerät (PDH-App, 0.82.498): Mehrere Personen arbeiten gemeinsam an einem Telefon. Es gilt nur, was alle dürfen.
 //
 // Die Rolle der handelnden Person trägt dann die übrigen Mitglieder: WithCrew(rolle, mitglieder). Wie bei der Marke aus
 // twofa.go laufen alle Rechteprüfungen über Scope und schneiden dort die Rechte aller Mitglieder; Vergleiche

@@ -6,7 +6,7 @@
   <div class="proto-actions"><a class="btn btn-small" href="/protocols"><i class="ti ti-arrow-left"></i> {{t "Protokolle"}}</a></div>
 </div>
 {{end}}
-{{if .Err}}<div class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
 
 {{if .CanCreate}}
 <p class="proto-actions">

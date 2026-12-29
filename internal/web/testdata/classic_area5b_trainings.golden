@@ -10,7 +10,7 @@
   </div>
   
 </div>
-<div class="rec-msg" style="background:rgba(16,185,129,.12);color:var(--green);margin-bottom:12px;padding:8px 12px;border-radius:8px"><i class="ti ti-check"></i> Gespeichert.</div>
+<div data-answer="ok" class="rec-msg" style="background:rgba(16,185,129,.12);color:var(--green);margin-bottom:12px;padding:8px 12px;border-radius:8px"><i class="ti ti-check"></i> Gespeichert.</div>
 
 
 <div class="rec-tabs" role="tablist">

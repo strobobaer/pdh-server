@@ -15,8 +15,8 @@
   {{if .Gone}}<p class="sp-note" style="margin-top:var(--sp-1)"><i class="ti ti-alert-triangle"></i> {{t "Das Profil gibt es nicht mehr. Es lässt sich nicht prüfen, was die Quelle noch liefert; danach gibt es nichts neu einzulesen."}}</p>{{end}}
 </div>
 
-{{if .Notice}}<div class="card" role="status" style="margin-bottom:var(--sp-3)"><i class="ti ti-circle-check"></i> {{.Notice}}</div>{{end}}
-{{if .Err}}<div class="card" role="alert" style="margin-bottom:var(--sp-3)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
+{{if .Notice}}<div data-answer="ok" class="card" role="status" style="margin-bottom:var(--sp-3)"><i class="ti ti-circle-check"></i> {{.Notice}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="card" role="alert" style="margin-bottom:var(--sp-3)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
 
 <div class="card" style="margin-bottom:var(--sp-3)">
   <div class="card-title"><span><i class="ti ti-filter"></i> {{t "Auswahl"}}</span></div>

@@ -28,12 +28,50 @@
       if (e.key !== 'Enter' || at === steps.length - 1 || !e.target.matches('input')) return;
       e.preventDefault(); next.click();
     });
-    show(0, true);
+    // abgelehnt: gleich den Schritt mit dem beanstandeten Feld zeigen (data-field an der Meldung)
+    var msg = document.querySelector('.rec-msg.err[data-field]'), first = 0;
+    if (msg) steps.forEach(function (s, n) { if (s.querySelector('[name="' + msg.getAttribute('data-field') + '"]')) first = n; });
+    show(first, true);
   }
 
   function applies(form) { // Begründung ist nur bei „gilt nicht für uns“ Pflicht
     var reason = form.querySelector('[name="grund"]');
-    function sync() { var c = form.querySelector('[name="gilt"]:checked'); if (reason) reason.required = !!c && c.value === 'no'; }
+    // Der Grund gehört zu „gilt nicht für uns“: Beim Wechsel verschwindet der alte, zurück kommt er wieder
+    var old = reason && reason.value;
+    function sync() {
+      var c = form.querySelector('[name="gilt"]:checked'), no = !!c && c.value === 'no';
+      if (!reason) return;
+      if (form.hasAttribute('data-lg-was-no')) {
+        if (!no && reason.value === old) reason.value = ''; else if (no && !reason.value) reason.value = old;
+      }
+      reason.required = no;
+    }
+    form.addEventListener('change', sync); sync();
+  }
+
+  // Vorschau „Anwenden“: Warnung und Bestätigung nur bei der Prüfpflicht zeigen, die gerade gewählt ist
+  function longer(li) {
+    var sel = li.querySelector('select'), notes = Array.prototype.slice.call(li.querySelectorAll('[data-lg-longer]'));
+    function sync() {
+      notes.forEach(function (n) {
+        var on = n.getAttribute('data-lg-longer') === sel.value, box = n.querySelector('input');
+        n.hidden = !on; box.required = on;
+        if (!on) box.checked = false;
+      });
+    }
+    if (sel && notes.length) { sel.addEventListener('change', sync); sync(); }
+  }
+
+  // Vorschrift: Der Link ist Pflicht, außer bei eigenen Auflagen; der Abstand ohne Eingabe hängt an der Prüfart
+  function source(form) {
+    var grp = form.querySelector('[name="grp"]'), link = form.querySelector('[name="url"]'), star = form.querySelector('[data-lg-star]');
+    var mode = form.querySelector('[name="check_mode"]'), months = form.querySelector('[name="interval_months"]');
+    function sync() {
+      var must = !!grp && grp.value !== '' && grp.value !== form.getAttribute('data-lg-own');
+      if (link) link.required = must;
+      if (star) star.hidden = !!grp && grp.value === form.getAttribute('data-lg-own');
+      if (mode && months) months.placeholder = mode.value === 'auto' ? '1' : '12';
+    }
     form.addEventListener('change', sync); sync();
   }
 
@@ -97,6 +135,8 @@
     document.querySelectorAll('[data-lg-wizard]').forEach(wizard);
     document.querySelectorAll('[data-lg-applies]').forEach(applies);
     document.querySelectorAll('[data-lg-find]').forEach(find);
+    document.querySelectorAll('.lg-preview li').forEach(longer);
+    document.querySelectorAll('form[data-lg-own]').forEach(source);
     document.querySelectorAll('select[data-lg-duty]').forEach(function (s) { kinds(s.closest('form')); });
     document.querySelectorAll('[data-lg-history]').forEach(function (b) {
       b.hidden = false;

@@ -3,11 +3,15 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+
+	"pdh/pkg/database"
 )
 
 // Personalstamm: Abteilungen (Stammdaten statt Freitext am Benutzer) und
@@ -83,7 +87,8 @@ type OrgUnitsData struct {
 	Users       []UserOption
 	Message     string
 	Error       string
-	HomeReauth  bool // Modus "on": Kennwortfeld beim Umhängen/Löschen im Bereich einer Stammabteilung (admin_home_gate.go)
+	DutyDept    string // Abteilung mit betrieblichen Pflichten: Links zur Meldung
+	HomeReauth  bool   // Modus "on": Kennwortfeld beim Umhängen/Löschen im Bereich einer Stammabteilung (admin_home_gate.go)
 }
 
 func (h *Handler) loadDepartments(ctx context.Context) []deptView {
@@ -219,7 +224,12 @@ func (h *Handler) OrgUnitsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	duties := r.URL.Query().Get("pflichten")
+	if !bareUUIDRe.MatchString(duties) {
+		duties = ""
+	}
 	h.render(w, "org_units", OrgUnitsData{
+		DutyDept:    duties,
 		BaseData:    h.baseData(r, "org_units", "Abteilungen & Gruppen", "Personalstamm"),
 		Departments: h.loadDepartments(ctx),
 		Groups:      h.loadGroups(ctx),
@@ -230,14 +240,57 @@ func (h *Handler) OrgUnitsPage(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// deptDutiesError: An der Abteilung hängen betriebliche Pflichten des Rechtskatasters; die Seite verlinkt sie.
+type deptDutiesError struct {
+	dept     string
+	n, ended int
+}
+
+func (e *deptDutiesError) Error() string {
+	s := "Zu dieser Abteilung gehört noch 1 betriebliche Pflicht des Rechtskatasters"
+	if e.n != 1 {
+		s = fmt.Sprintf("Zu dieser Abteilung gehören noch %d betriebliche Pflichten des Rechtskatasters", e.n)
+	}
+	if e.ended > 0 {
+		s += fmt.Sprintf(" (davon %d beendet)", e.ended)
+	}
+	s += ". Bitte dort zuerst eine andere Abteilung oder „Ganzer Betrieb“ eintragen."
+	if e.ended > 0 {
+		s += " Eine beendete Pflicht dafür wieder aufnehmen, umhängen und erneut beenden."
+	}
+	return s
+}
+
+// deptDuties sperrt die Abteilung und zählt ihre betrieblichen Pflichten (nil = keine). Eine Pflicht, die gerade
+// dazukommt, wartet auf das Löschen und wird dann abgelehnt.
+func deptDuties(ctx context.Context, tx pgx.Tx, id string) error {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM departments WHERE id = $1::uuid FOR UPDATE`, id); err != nil {
+		return err
+	}
+	e := &deptDutiesError{dept: id}
+	if err := tx.QueryRow(ctx, `SELECT count(*), count(ended_at) FROM legal_duties WHERE department_id = $1::uuid`, id).Scan(&e.n, &e.ended); err != nil {
+		return err
+	}
+	if e.n > 0 {
+		return e
+	}
+	return nil
+}
+
 func orgRedirect(w http.ResponseWriter, r *http.Request, anchor, msg string, err error) {
 	target := "/admin/org-units?"
 	if err != nil {
 		s := err.Error()
 		if strings.Contains(s, "idx_departments_name") || strings.Contains(s, "idx_user_groups_name") {
 			s = "Dieser Name ist bereits vergeben"
+		} else {
+			s = database.UserError(err).Error()
 		}
 		target += "err=" + url.QueryEscape(s)
+		var du *deptDutiesError
+		if errors.As(err, &du) {
+			target += "&pflichten=" + url.QueryEscape(du.dept)
+		}
 	} else {
 		target += "msg=" + url.QueryEscape(msg)
 	}
@@ -427,6 +480,10 @@ func (h *Handler) DepartmentDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if ok, msg := h.adminHomeDeptTreeGuard(r, tx, adminHomeTreeOp{kind: "delete", target: id}); !ok {
 		orgRedirect(w, r, "departments", "", errors.New(msg))
+		return
+	}
+	if err := deptDuties(ctx, tx, id); err != nil {
+		orgRedirect(w, r, "departments", "", err)
 		return
 	}
 	// Einsätze der Abteilung verschwinden mit ihr (Migration 484) – im Projektverlauf festhalten

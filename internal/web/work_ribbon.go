@@ -381,13 +381,12 @@ func workEditItems(b *BaseData, k workKind, id string, rec *workRecActs, gate fu
 				Download: true, Tip: tr(b.Lang, "Arbeitsschein als Datei zum Bearbeiten")}, pf))
 		}
 	}
-	switch k.Key { // endgültig löschen gibt es im Web nur für Wartung und Rüstzeit (Bereichsadministrator)
-	case "maintenance", setupRef:
+	switch k.Key { // endgültig löschen gibt es im Web für Aufgabe, Wartung und Rüstzeit (Bereichsadministrator)
+	case "task", "maintenance", setupRef:
 		it := ribbonItem{Key: "rec-delete", Label: tr(b.Lang, "Löschen"), Icon: "ti-trash", Action: "rec-post"}
 		if id != "" {
-			if k.Key == setupRef {
-				it.Arg = "/setup/" + id + "/delete-web"
-			} else {
+			it.Arg = map[string]string{"task": "/tasks/", setupRef: "/setup/"}[k.Key] + id + "/delete-web"
+			if k.Key == "maintenance" {
 				it.Arg = "/maintenance/tasks/" + id + "/delete-web"
 			}
 		}

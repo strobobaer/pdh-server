@@ -44,7 +44,7 @@ func TestFieldListsConsistent(t *testing.T) {
 }
 
 func TestPartnerColumnsMatchScan(t *testing.T) {
-	// 43 Basis-Spalten + 6 Support-/Ersatzteil-Kontaktfelder + Prüfdienst
+	// 43 Basis-Spalten + 6 Support-/Ersatzteil-Kontaktfelder + Prüfdienst + Schärfdienst
 	cols := 0
 	depth := 0
 	for _, r := range partnerColumns {
@@ -59,8 +59,8 @@ func TestPartnerColumnsMatchScan(t *testing.T) {
 			}
 		}
 	}
-	if cols+1 != 50 {
-		t.Fatalf("partnerColumns hat %d Spalten, scanPartner erwartet 50", cols+1)
+	if cols+1 != 51 {
+		t.Fatalf("partnerColumns hat %d Spalten, scanPartner erwartet 51", cols+1)
 	}
 }
 

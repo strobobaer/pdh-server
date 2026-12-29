@@ -267,7 +267,7 @@ func (h *Handler) EsppdhWizardPage(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Parts = parts
 	d.Missing = slices.ContainsFunc(parts, func(p esppdhPart) bool { return p.State == "missing" })
-	d.Buy, d.Pins, d.Hints = esppdhBuyList(dev, t), esppdhPinList(dev, t), t.Hints(params)
+	d.Buy, d.Pins, d.Hints = esppdhBuyList(dev, t, params), esppdhPinList(dev, t), t.Hints(params)
 	d.Summary = h.esppdhWizardSummary(ctx, dev, t, d)
 	h.esppdhWizardRender(w, r, &d, token)
 }
@@ -304,8 +304,8 @@ func (h *Handler) esppdhWizardDevice(w http.ResponseWriter, r *http.Request, d *
 	return dev, mqttPW, apPW, true
 }
 
-// esppdhBuyList: Einkaufsliste samt Platine und Stromversorgung.
-func esppdhBuyList(d esppdhDevice, t esppdh.Template) []esppdh.Part {
+// esppdhBuyList: Einkaufsliste samt Platine und Stromversorgung, passend zu den Antworten.
+func esppdhBuyList(d esppdhDevice, t esppdh.Template, params map[string]string) []esppdh.Part {
 	out := []esppdh.Part{{Qty: "1", Name: esppdhBoardLabel(d.BoardKey, "")}}
 	if d.Wired && d.BoardKey == "olimex-poe" {
 		out = append(out, esppdh.Part{Qty: "1", Name: "Netzwerkkabel", Note: "Strom kommt über das Kabel (PoE-Switch oder PoE-Injektor)"})
@@ -315,7 +315,7 @@ func esppdhBuyList(d esppdhDevice, t esppdh.Template) []esppdh.Part {
 			out = append(out, esppdh.Part{Qty: "1", Name: "Netzwerkkabel"})
 		}
 	}
-	return append(out, t.Parts...)
+	return append(out, t.BuyParts(params)...)
 }
 
 // esppdhPinList: welcher Anschluss des Bausteins an welchen Pin der Platine kommt.

@@ -117,6 +117,7 @@ var widgetDefs = []WidgetDef{
 	{Type: "list_form_drafts", Name: "Meine Formular-Entwürfe", icon: "ti-forms", Category: catLists, Size: 2, Perm: permFormsView, Refresh: 120, Empty: "Keine offenen Entwürfe.", Desc: "Deine angefangenen Ausfüllformulare, auch die aus der PDH-App, die noch nicht abgegeben sind", load: loadListFormDrafts},
 	{Type: "list_lab", Name: "Offene Prüfaufträge", icon: "ti-flask", Category: catLists, Size: 2, Perm: permLabView, Refresh: 300, Empty: "Keine offenen Prüfaufträge.", Desc: "Prüfaufträge im Labor, die noch nicht bewertet sind, der nächste Termin zuerst", load: loadListLab},
 	{Type: "list_legal", Name: "Rechtskataster", icon: "ti-scale", Category: catLists, Size: 2, Perm: "legal.view|legal.edit", Refresh: 600, Empty: "Nichts zu prüfen.", Desc: "Geänderte Vorschriften, fällige Pflichten und noch nicht bewertete Vorschriften", load: loadListLegal},
+	{Type: "list_legal_company", Name: "Betriebliche Pflichten", icon: "ti-building", Category: catLists, Size: 2, Refresh: 600, Empty: "Keine betriebliche Pflicht ist fällig.", Desc: "Pflichten ohne Anlage, die überfällig oder bald fällig sind oder keine Frist haben: die du sehen darfst oder für die du zuständig bist", load: loadListLegalCompany},
 	{Type: "list_obligations", Name: "Fällige Prüfpflichten", icon: "ti-clipboard-check", Category: catLists, Size: 2, Perm: "infrastructure.view|infrastructure.edit|infrastructure.obligations", Refresh: 600, Empty: "Keine Prüfung fällig.", Desc: "Prüfungen und Nachweise an Anlagen, die überfällig sind oder bald fällig werden", load: loadListObligations},
 	{Type: "list_it", Name: "IT: offline und in Wartung", icon: "ti-server", Category: catLists, Size: 2, Perm: "it.view|it.edit", Refresh: 120, Empty: "Kein Gerät offline oder in Wartung.", Desc: "IT-Geräte, die nicht erreichbar sind, danach die in Wartung", load: loadListIT},
 	{Type: "list_esppdh", Name: "Messgeräte", icon: "ti-cpu", Category: catLists, Size: 2, Perm: permESPWidget, Refresh: 60, Empty: "Kein Messgerät angelegt.", Desc: "ESPPDH-Geräte mit Ampel: außerhalb der Grenzen und stumme zuerst, dazu der letzte Wert", load: loadListESPPDH},
@@ -137,6 +138,7 @@ var widgetDefs = []WidgetDef{
 	{Type: "list_letterhead_own", Name: "Dokumente mit eigenem Kopf oder Fuß", icon: "ti-layout-navbar", Category: catLists, Size: 2, Perm: permFormsLetterhead, Refresh: 300, Empty: "Alle Dokumente tragen den Firmenkopf.", Desc: "Vorlagen, die bewusst vom firmenweiten Kopf oder Fuß abweichen", load: loadListLetterheadOwn},
 	{Type: "list_gauges", Name: "Fällige Messmittel", icon: "ti-ruler-measure", Category: catLists, Size: 2, Perm: permGaugesView, Refresh: 300, Desc: "Messmittel mit abgelaufener oder bald ablaufender Kalibrierfrist", load: loadListGauges},
 	{Type: "list_tooling_waiting", Name: "Werkzeuge: wartet auf Schärfen", icon: "ti-blade", Category: catLists, Size: 2, Perm: permToolingView, Refresh: 300, Empty: "Nichts wartet auf Schärfen.", Desc: "Stumpfe Werkzeuge und offene Vorschläge zum Ausmustern", load: loadListToolingWaiting},
+	{Type: "list_tooling_orders", Name: "Werkzeuge beim Schärfen", icon: "ti-truck-delivery", Category: catLists, Size: 2, Perm: permToolingView, Refresh: 300, Empty: "Kein Schärfauftrag und keine Sendung offen.", Desc: "Laufende Schärfaufträge und Sendungen, überfällige Rückkehr und fehlende Ergebnisse zuerst", load: loadListToolingOrders},
 	{Type: "list_tooling_changes", Name: "Letzte Werkzeugwechsel", icon: "ti-replace", Category: catLists, Size: 2, Perm: permToolingView, Refresh: 300, Empty: "Noch kein Wechsel gebucht.", Desc: "Zuletzt eingebaute und ausgebaute Werkzeuge mit Einsatzstelle und Person", load: loadListToolingChanges},
 	{Type: "list_tooling_due", Name: "Fällige Werkzeugwechsel", icon: "ti-alarm", Category: catLists, Size: 2, Perm: permToolingView, Refresh: 300, Empty: "Kein Werkzeugwechsel ist fällig.", Desc: "Einsatzstellen, an denen ein Wechsel fällig oder bald fällig ist oder der Stand fehlt", load: loadListToolingDue},
 	{Type: "list_tooling_unplanned", Name: "Außerplanmäßige Werkzeugwechsel", icon: "ti-replace", Category: catLists, Size: 2, Perm: permToolingView, Refresh: 300, Empty: "Kein außerplanmäßiger Wechsel in den letzten 30 Tagen.", Desc: "Außerplanmäßige Wechsel der letzten 30 Tage mit Grund", load: loadListToolingUnplanned},
@@ -432,6 +434,7 @@ type statData struct {
 	Color string // blue|red|amber|green|accent
 	URL   string
 	Alert bool // Zusatzwert > 0 hervorheben
+	Warn  bool // ohne Alert: nur gelb (bald fällig)
 	// Origins: „davon 3 aus SAP PM · 2 aus der App“ (Herkunft, record_origin.go; "" = keine)
 	Origins string
 }

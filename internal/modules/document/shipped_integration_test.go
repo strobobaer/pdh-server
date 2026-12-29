@@ -77,7 +77,7 @@ func TestEnsureShipped(t *testing.T) {
 	start := func(k Kind) Definition { d, _ := StartDefinition(k); return d }
 	own := &Document{Kind: string(KindFormInspection), Name: "Eigenes quer", Scope: ScopeCompany}
 	must(tx(t, s, ctx, func(x pgx.Tx) error {
-		return s.CreateReleased(ctx, x, own, Reformat(start(KindFormInspection), FormatA4Landscape), "Test", Actor{Name: "Test"}, now)
+		return s.CreateReleased(ctx, x, own, Reformat(start(KindFormInspection), FormatA4Landscape), "Test", Actor{ID: "019a0000-0000-7000-8000-000000000001", Name: "Test"}, now)
 	}))
 	// Der Name der mitgelieferten Vorlage ist schon an einen Entwurf vergeben.
 	draft := &Document{Kind: string(KindFormWork), Name: "arbeitsschein – querformat", Scope: ScopeCompany}
@@ -105,7 +105,7 @@ func TestEnsureShipped(t *testing.T) {
 	}
 	// hoch: Ausfüllformular und Schichtplan (Standard ist quer); quer: alle außer Prüfprotokoll (eigenes) und Schichtplan
 	want := map[string]bool{"form.fill/P": true, "form.fill/L": true, "schedule.shift/P": true, "protocol.maintenance/L": true, "protocol.time/L": true,
-		"form.issue/L": true, "form.work/L": true}
+		"form.issue/L": true, "form.work/L": true, "form.delivery/P": true, "form.delivery/L": true}
 	ids := map[string]string{}
 	rows, err := s.DB.Query(ctx, `SELECT d.id::text, d.kind || '/' || (r.definition->'format'->>'orientation'), d.is_default, r.state, r.rev, d.name
 		FROM documents d JOIN document_revisions r ON r.id = d.current_revision_id WHERE r.change_note = $1 AND d.archived_at IS NULL AND d.kind NOT LIKE 'label.%'`, ShippedNote)
@@ -136,5 +136,64 @@ func TestEnsureShipped(t *testing.T) {
 	run()
 	if got := docRows(t, s, ctx); fmt.Sprint(got) != fmt.Sprint(before) {
 		t.Errorf("zweiter Start hat etwas verändert: %d → %d Dokumente", len(before), len(got))
+	}
+
+	// Von Hand wiederherstellen: nur das Ausgeblendete kommt neu; das Umbenannte gilt als vorhanden.
+	keys := func() map[string]Shipped {
+		t.Helper()
+		l, err := MissingShipped(ctx, s, ShippedTemplates())
+		must(err)
+		out := map[string]Shipped{}
+		for _, x := range l {
+			out[string(x.Kind)] = x
+		}
+		return out
+	}
+	gone, ok := keys()["protocol.maintenance"]
+	if _, renamed := keys()["protocol.time"]; !ok || renamed {
+		t.Fatalf("fehlende Vorlagen: %v", keys())
+	}
+	if _, never := keys()["form.inspection"]; never || gone.Unsure {
+		t.Errorf("wegen der eigenen Vorlage nie angelegt, aber als fehlend genannt (%v); wirklich ausgeblendet: unsicher %v", never, gone.Unsure)
+	}
+	// Bricht das Anlegen ab, zählt nichts, und die Vorlage bleibt wiederherstellbar – auch nach einem weiteren Start.
+	broken := gone
+	broken.SizeKey = "\x00" // scheitert erst nach dem Anlegen von Dokument und Fassung
+	if n, err := RestoreShipped(ctx, s, []Shipped{broken}, now); err == nil || n != 0 {
+		t.Errorf("Abbruch: %d, %v", n, err)
+	}
+	run()
+	if _, ok := keys()["protocol.maintenance"]; !ok || len(docRows(t, s, ctx)) != len(before) {
+		t.Error("nach einem Abbruch nicht mehr wiederherstellbar")
+	}
+	// Vier Klicks gleichzeitig legen zusammen eine Vorlage an und zählen sie einmal.
+	counts, wg := make([]int, 4), sync.WaitGroup{}
+	for i := range counts {
+		wg.Go(func() {
+			var err error
+			if counts[i], err = RestoreShipped(ctx, s, []Shipped{gone}, now); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if counts[0]+counts[1]+counts[2]+counts[3] != 1 {
+		t.Errorf("gleichzeitige Läufe zählen %v", counts)
+	}
+	got := docRows(t, s, ctx)
+	if len(got) != len(before)+1 {
+		t.Errorf("%d → %d Dokumente", len(before), len(got))
+	}
+	// Der alte Merker „1“ sagt nicht, ob es die Vorlage gab: Ohne Spur steht sie da, aber mit Hinweis.
+	exec(`UPDATE app_settings SET value = '1' WHERE key = 'forms.shipped.form.inspection.L'`)
+	var trace bool // auf einer schon benutzten Datenbank kann eine ausgeblendete liegen: dann ist es sicher
+	must(s.DB.QueryRow(ctx, shippedTrace, string(KindFormInspection), true, LabelImportNote).Scan(&trace))
+	if x, ok := keys()["form.inspection"]; !ok || x.Unsure == trace {
+		t.Errorf("alter Merker: genannt %v, unsicher %v, Spur %v", ok, x.Unsure, trace)
+	}
+	for id, raw := range before {
+		if got[id] != raw {
+			t.Errorf("wiederherstellen hat Vorhandenes verändert: %s", raw)
+		}
 	}
 }

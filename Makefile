@@ -1,7 +1,7 @@
 .PHONY: run build build-update-agent build-data-client build-schoner tidy deploy push migrate migrate004 test
 
 run:
-	go run ./cmd/server/...
+	PDH_DEV_FILES=. go run ./cmd/server/...
 
 build:
 	mkdir -p bin

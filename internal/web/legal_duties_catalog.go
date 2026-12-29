@@ -41,6 +41,7 @@ type legalDutyShipped struct {
 	Max                    bool // Höchstfrist: „spätestens alle …“
 	MonthEnd               bool // Frist gilt bis zum Ende des Monats
 	Inspector, Proof       string
+	Company                bool // betriebliche Pflicht ohne Anlage, Nachweis mit Datei
 }
 
 // version: Kennung des Inhalts. Eine offene Seite von vor einem Update bestätigt damit nichts Ungesehenes.
@@ -66,7 +67,7 @@ func legalDutyList() []legalDutyShipped {
 		if !strings.HasPrefix(link, legalGII) {
 			description += " " + legalUnread
 		}
-		out = append(out, legalDutyShipped{source + "/" + key, source, title, paragraph, link, description, binding, kind, months, latest, monthEnd, inspector, proof})
+		out = append(out, legalDutyShipped{source + "/" + key, source, title, paragraph, link, description, binding, kind, months, latest, monthEnd, inspector, proof, kind == "instruction"})
 	}
 
 	// ── BetrSichV ──
@@ -210,5 +211,13 @@ func legalDutyList() []legalDutyShipped {
 		"Wiederkehrend, sollte mindestens jährlich sein.", legalGuide, "inspection", 12, false, "Sachkundige Person", "Prüfnachweis")
 	add("bm-asr-a2-2", "feuerloescher", "Feuerlöscher instand halten", "ASR A2.2 Abschnitt 7.4", "https://www.baua.de/DE/Angebote/Regelwerk/ASR/ASR",
 		"Alle 2 Jahre.", legalGuide, "inspection", 24, false, "Sachkundige Person", "Prüfnachweis am Gerät")
+
+	// ── Betriebliche Pflichten ohne Anlage ──
+	add(bs, "unterweisung", "Beschäftigte zu Arbeitsmitteln unterweisen", "BetrSichV § 12 Abs. 1", legalBetrSichV+"/__12.html",
+		"Vor der ersten Verwendung und danach in regelmäßigen Abständen, mindestens einmal jährlich. Datum und Namen der Unterwiesenen sind schriftlich festzuhalten.",
+		legalRequired, "instruction", 12, false, "", "Liste mit Datum und Namen der Unterwiesenen")
+	add("bm-awsv", "unterweisung", "Betriebspersonal zu wassergefährdenden Stoffen unterweisen", "AwSV § 44 Abs. 2", legalAwSV+"/__44.html",
+		"Vor Aufnahme der Tätigkeit und danach regelmäßig, mindestens einmal jährlich. Ausnahmen für bestimmte Anlagen stehen in Absatz 4, zum Beispiel für die Gefährdungsstufe A; dort genügt ein Merkblatt.",
+		legalRequired, "instruction", 12, false, "", "Dokumentation der Unterweisung")
 	return out
 }

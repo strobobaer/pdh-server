@@ -33,8 +33,8 @@
   {{if .CanBook}}<a class="btn btn-small btn-primary" href="/inventory/book?teil={{$p.ID}}" title="{{t "Entnahme, Zugang, Reservierung, Rückgabe, Korrektur"}}"><i class="ti ti-arrows-exchange"></i> Buchen</a>{{end}}{{end}}
 </div>
 
-{{if .Message}}<div class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
-{{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+{{if .Message}}<div data-answer="ok" class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+{{if .Error}}<div data-answer="err" class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 
 {{if $tree}}<div data-rec-field="state">{{end}}{{template "record-meta-slot" (dict "Module" "part" "ID" $p.ID)}}{{if $tree}}</div>{{end}}
 <div class="rec-tabs" role="tablist">

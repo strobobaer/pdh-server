@@ -126,7 +126,7 @@ func Info(k Kind) (KindInfo, bool) { i, ok := kinds[k]; return i, ok }
 
 // Kinds: alle Arten in fester Reihenfolge.
 func Kinds() []Kind {
-	return append(append(append(append(append([]Kind(nil), kindOrder...), formKindOrder...), fillKindOrder...), LabelKinds...), LetterheadKinds...)
+	return append(append(append(append(append([]Kind(nil), kindOrder...), FormKinds()...), fillKindOrder...), LabelKinds...), LetterheadKinds...)
 }
 
 // KindOfProtocol: die Dokumentart zu einer Protokollart.

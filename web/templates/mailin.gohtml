@@ -4,8 +4,8 @@
 <div class="lb-page st-list-page">
   {{if not .NewFrame}}<h1 class="st-title"><i class="ti ti-mail-opened" aria-hidden="true"></i> {{t "E-Mail-Eingang"}}</h1>{{end}}
   <p class="mb-hint">{{t "Mails an das Postfach des Betriebs werden zu Tickets oder Störungen. Bekannte Absender mit bestandener Absenderprüfung legen sofort an, alle anderen Mails warten hier auf eine Entscheidung."}}</p>
-  {{with .Message}}<div class="rec-msg ok" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{.}}</div>{{end}}
-  {{with .Error}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .Message}}<div data-answer="ok" class="rec-msg ok" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .Error}}<div data-answer="err" class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
   {{with .LastError}}<div class="rec-msg err" role="alert"><i class="ti ti-plug-off" aria-hidden="true"></i> {{t "Die letzte Abholung ist fehlgeschlagen"}}: {{.}}</div>{{end}}
   {{if .NoMailbox}}<p class="lb-empty">{{t "Noch kein Postfach eingerichtet."}}{{if .CanAdmin}} <a href="/mailin/settings?neu=1">{{t "Postfach einrichten"}}</a>{{end}}</p>{{end}}
 

@@ -31,7 +31,7 @@
   <h1><i class="ti ti-key"></i> {{t "Anmeldung per SSO"}}</h1>
   <p class="sso-note">{{t "Mitarbeitende melden sich mit ihrem Firmenkonto an (Microsoft Entra ID oder ein anderer OpenID-Connect-Anbieter). Das PDH legt dabei keine Konten an: Wer sich anmeldet, braucht ein bestehendes PDH-Konto und eine Verbindung dazu."}}</p>
   <p class="sso-note">{{t "Die erste Verbindung entsteht nie über eine gleiche E-Mail-Adresse: Entweder verbindet sich die Person unter Mein Konto selbst, oder ein Administrator merkt beim Benutzer die erwartete Kennung vor (Benutzer → Anmeldung per SSO)."}}</p>
-  {{if .Msg}}<div class="sso-msg" role="status">{{t .Msg}}</div>{{end}}
+  {{if .Msg}}<div data-answer="ok" class="sso-msg" role="status">{{t .Msg}}</div>{{end}}
   {{if .Mirror}}<div class="sso-warn"><i class="ti ti-lock"></i> {{t "Am Spiegelserver ist diese Seite nur lesbar. Änderungen bitte am aktiven Server machen."}}</div>{{end}}
   {{if .OutageOpen}}<div class="sso-warn" role="status"><i class="ti ti-alert-triangle"></i> {{t "Der Anbieter ist seit mehr als 5 Minuten nicht erreichbar. Die Anmeldung mit Passwort ist deshalb vorübergehend wieder offen und schließt sich von selbst, sobald der Anbieter wieder antwortet."}}</div>{{end}}
   {{if .NoBase}}<div class="sso-warn"><i class="ti ti-alert-triangle"></i> {{t "Für die Rückkehradresse fehlt die öffentliche Adresse des PDH (PDH_PUBLIC_URL). Ohne sie lässt sich kein Anbieter prüfen."}}</div>{{end}}

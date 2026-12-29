@@ -44,8 +44,8 @@
   {{if and $ed (ne $p.Status "cancelled")}}<form method="post" action="/purchases/{{$p.ID}}" data-pdh-confirm="Bestellvorgang stornieren?"><input type="hidden" name="action" value="cancel"><button class="btn btn-small" type="submit"><i class="ti ti-ban"></i> Stornieren</button></form>{{end}}
   {{if .CanDelete}}<form method="post" action="/purchases/{{$p.ID}}/delete" data-pdh-confirm="Bestellvorgang endgültig löschen? Gebuchte Lagerbewegungen bleiben bestehen."><button class="btn btn-small btn-danger" type="submit" title="Nur Bereichsadministrator Beschaffung"><i class="ti ti-trash"></i> Löschen</button></form>{{end}}
 </div>
-{{if .Message}}<div class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
-{{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+{{if .Message}}<div data-answer="ok" class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+{{if .Error}}<div data-answer="err" class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 
 <div class="pd-steps">
   {{range $p.Steps}}<div class="pd-step{{if .Done}} done{{end}}{{if .Current}} cur{{end}}{{if .Warn}} warn{{end}}"><i class="ti {{if .Done}}ti-circle-check{{else}}{{.Icon}}{{end}}" aria-hidden="true"></i><div style="min-width:0"><div class="l">{{.Label}}</div><div class="s">{{if .Warn}}{{.Warn}}{{else if .Done}}erledigt{{else if .Current}}jetzt{{else}}offen{{end}}</div></div></div>{{end}}

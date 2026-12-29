@@ -16,7 +16,7 @@
   {{if and .CanEdit (not .NewFrame)}}<button type="button" class="btn btn-small btn-primary" onclick="document.getElementById('new-part-form').style.display='block'"><i class="ti ti-plus"></i> Neues Teil</button>{{end}}
 </div>{{end}}
 
-{{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+{{if .Error}}<div data-answer="err" class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 
 <div class="kpis">
   <a class="kpi" href="/inventory"><div class="v">{{.Total}}</div><div class="l">Teile gesamt</div></a>

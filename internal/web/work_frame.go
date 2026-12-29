@@ -486,6 +486,8 @@ func buildWorkRecActs(in workRecInput) workRecActs {
 		}
 	}
 	switch k.Key { // Löschen nur dort, wo es im Web einen Weg gibt (Bereichsadministrator)
+	case "task":
+		out.Delete = act(can("tasks.admin"), why("tasks.admin"), "/tasks/"+id+"/delete-web")
 	case "maintenance":
 		out.Delete = act(can("maintenance.admin"), why("maintenance.admin"), "/maintenance/tasks/"+id+"/delete-web")
 	case setupRef:
