@@ -646,13 +646,15 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 
 34. **SNMP v1, v2c und v3 mit und ohne Anmeldung** (Anwender 29.12.2026): Auswahlfeld im Zugangsprofil; bisher nur v3 mit Anmeldung und
     Verschlüsselung (`internal/integrations/snmp`, Entwurf `2026-11-17-it-snmp-design.md` schloss v1/v2c aus). Entschieden: v1, v2c, v3 ohne Anmeldung, nur
-    mit Anmeldung, mit Anmeldung und Verschlüsselung; auch MD5 und DES; Warnhinweis bei unsicheren Arten. **Eingereiht, als Nächstes.**
+    mit Anmeldung, mit Anmeldung und Verschlüsselung; auch MD5 und DES; Warnhinweis bei unsicheren Arten. **Im Bau** (`D:/pdh-p-snmp`).
 
 35. **Proxy-Zertifikat für den Internetzugang** (Anwender 29.12.2026): eigenes Stammzertifikat des Proxys im PDH hinterlegen; bisher nur
     Proxy-Adresse aus der Umgebung (`HTTPS_PROXY`), kein Zertifikat. Entschieden: Zertifikat **und** Proxy-Adresse im PDH eintragen, gilt
-    für den ganzen Server (PDH, Updates, apt, Nextcloud, Zusatzdienste), im Verbund auf beiden. **Eingereiht, als Nächstes**; erst Kurzentwurf.
+    für den ganzen Server (PDH, Updates, apt, Nextcloud, Zusatzdienste), im Verbund auf beiden. Vier Etappen.
     Zweck: Die Firewall „netbox“ vor `pipi` soll das PDH als berechtigt erkennen. Sicher gebraucht wird ihr Stammzertifikat; vorsehen auch
     eigenes Zertifikat des PDH (mit Schlüssel) und Benutzer/Kennwort. Am 29.12.2026 brach sie auf `pipi` noch keine Verbindungen auf.
+    Entwurf `2026-12-29-proxy-zertifikat-design.md` bestätigt 29.12. (Zweig `proxy-zertifikat`), **Etappe 1 im Bau** (Stammzertifikat,
+    „Verbindung prüfen“, Freigabeliste; Einzelserver); PDH-Ziele soll die Firewall nicht aufbrechen, Docker-Neustart mit eigenem Häkchen.
 
 ### Wartet auf den Anwender
 
