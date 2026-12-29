@@ -34,8 +34,7 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY --from=build --chown=10001:10001 /out/pdh ./pdh
-COPY --chown=10001:10001 migrations ./migrations
-COPY --chown=10001:10001 web ./web
+# Vorlagen, Übersetzungen und Migrationen stecken im Programm (programfiles.go)
 COPY --from=build --chown=10001:10001 /out/clients ./clients
 # Bildschirmschoner für Windows mit festgehaltenem SHA-256 und Commit: gehört root (ohne --chown), der Dienst (10001)
 # kann ihn nicht ändern – das PDH signiert nur genau diesen Bau (wie install_update.sh bei systemd).
