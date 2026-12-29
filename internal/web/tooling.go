@@ -321,6 +321,7 @@ func (h *Handler) toolingGonePlaces(r *http.Request, sight stockScope, p *toolin
 	if h.db == nil || sight.None() {
 		return nil
 	}
+	cs := h.constructionSight(r) // vor der Abfrage: braucht selbst eine Datenbankverbindung
 	rows, err := h.db.Query(r.Context(), `SELECT f.id::text, f.name FROM infrastructure f WHERE NOT f.active
 		AND EXISTS (SELECT 1 FROM tooling_places t WHERE t.infrastructure_id = f.id)
 		AND ($1::uuid[] IS NULL OR NOT EXISTS (SELECT 1 FROM infrastructure_department d WHERE d.infrastructure_id = f.id AND d.department_id IS NOT NULL)
@@ -330,7 +331,6 @@ func (h *Handler) toolingGonePlaces(r *http.Request, sight stockScope, p *toolin
 		return err
 	}
 	defer rows.Close()
-	cs := h.constructionSight(r)
 	for rows.Next() {
 		var n InfraNodeView
 		if err := rows.Scan(&n.ID, &n.Name); err != nil {

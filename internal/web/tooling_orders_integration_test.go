@@ -237,7 +237,7 @@ func TestToolingOrderSight(t *testing.T) {
 		t.Error("Strg+K folgt nicht der Sicht")
 	}
 	wd := func(uid string) string {
-		v, err := loadListToolingOrders(e.h, e.ctx, uid, WidgetInstance{}, nil)
+		v, err := loadListToolingOrders(e.h, e.req("GET", "/", uid, nil).Context(), uid, WidgetInstance{}, nil)
 		e.must(err)
 		return fmt.Sprint(v)
 	}
@@ -258,7 +258,7 @@ func TestToolingOrderCosts(t *testing.T) {
 	o := e.orderOK(uid, "versand", "k1", url.Values{"service_id": {svc}}, tA)
 	wantCode(t, "Rückkehr", e.result(uid, o, "k2", url.Values{"erg_" + tA: {"sharpened"}, "cost_" + tA: {"4711,12"}}, tA), 303)
 	for _, path := range []string{toolingOrdersURL + "/" + o, "/werkzeuge/" + tA + "?tab=sharpen", "/werkzeuge/" + tA + "?tab=history", "/werkzeuge/" + tA, "/werkzeuge/schaerfen?tab=fertig"} {
-		wantBody(t, path, e.get(view, path), nil, []string{"4711"})
+		wantBody(t, path, e.get(view, path), nil, []string{"4711,12", "4711.12"})
 	}
 	for _, path := range []string{toolingOrdersURL + "/" + o, "/werkzeuge/" + tA + "?tab=sharpen"} {
 		wantBody(t, path, e.get(uid, path), []string{"4711,12"}, nil)
@@ -350,7 +350,7 @@ func TestToolingOrderTaskDeleted(t *testing.T) {
 			continue
 		}
 		e.must(tx.Commit(e.ctx))
-		wantBody(t, "Auftrag ohne Aufgabe", e.get(uid, toolingOrdersURL+"/"+o), []string{"Band eins "}, []string{"/tasks/"})
+		wantBody(t, "Auftrag ohne Aufgabe", e.get(uid, toolingOrdersURL+"/"+o), []string{"Band eins "}, []string{"/tasks/" + task})
 	}
 }
 
@@ -498,8 +498,9 @@ func TestToolingOrderCompletion(t *testing.T) {
 		return map[string]any{"id": id, "last": e.last(id), "result": res}
 	}
 	node := ""
+	ago := time.Hour
 	base := func(tools any) map[string]any {
-		m := map[string]any{"finish": true, "no_parts": true, "comment": "fertig", "start": time.Now().Add(-time.Hour).Format("2006-01-02T15:04"), "minutes": 30}
+		m := map[string]any{"finish": true, "no_parts": true, "comment": "fertig", "start": time.Now().Add(-ago).Format("2006-01-02T15:04"), "minutes": 30}
 		if tools != nil {
 			m["tooling"], m["tooling_storage"] = tools, node
 		}
@@ -526,10 +527,11 @@ func TestToolingOrderCompletion(t *testing.T) {
 	if got := e.status(t1) + e.status(t2) + done(task); got != "stockstockresolved" {
 		t.Errorf("nach dem Abschluss: %s", got)
 	}
-	wantBody(t, "Buchungen", e.get(uid, "/werkzeuge/"+t1+"?tab=bookings"), []string{"0:15"}, nil)
+	wantBody(t, "Buchungen", e.get(uid, "/werkzeuge/"+t1+"?tab=bookings"), []string{"15min"}, nil)
 
 	t3 := e.tool("Band drei ", e.dA, "")
 	o, task := start("c2", t3)
+	ago = 2 * time.Hour // nicht über der ersten Buchung
 	if code, m := call("POST", task, base(nil)); code != 200 {
 		t.Fatalf("App: %d %v", code, m)
 	}
@@ -581,7 +583,7 @@ func TestToolingOrderOnePoolConnection(t *testing.T) {
 	try("Rückkehr", send("POST", page+"/ergebnis", url.Values{"erg_" + t1: {"sharpened"}, "letzter_" + t1: {e.last(t1)}, "cost_" + t1: {"3"}, "storage_node_id": {shelf}, "once": {"z2" + e.sfx}}), 303)
 	e.wait(t2)
 	try("Automatik", func(ctx context.Context) int {
-		e.must(e.h.runToolingOrders(ctx, time.Now().AddDate(0, 0, 400)))
+		e.must(e.h.runToolingOrders(ctx, time.Now()))
 		return 0
 	}, 0)
 	if e.status(t2) != "sharpening_int" {
