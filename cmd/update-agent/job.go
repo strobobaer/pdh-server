@@ -44,10 +44,14 @@ const (
 // Schritte im Zurücksetzen (singleJob.RbStep).
 const (
 	rbStop    = "stop"
+	rbProgram = "program" // altes Programm zurück, noch vor der Datenbank
 	rbRestore = "restore"
 	rbScript  = "script"
 	rbVerify  = "verify"
 )
+
+// rbMaxTries: So oft wird ein abgebrochener Lauf von --rollback nach einem Neustart wiederholt.
+const rbMaxTries = 3
 
 // singleJob: Auftrag auf dem Einzelserver (update-job.json).
 type singleJob struct {
@@ -58,6 +62,7 @@ type singleJob struct {
 	Finishing    bool         `json:"finishing"` // --finish gestartet: Programm und Datenbank evtl. schon neu
 	RbStep       string       `json:"rb_step"`   // nächster Schritt im Zurücksetzen
 	RbAt         time.Time    `json:"rb_at"`     // Beginn der Prüfung nach dem Zurücksetzen
+	RbTries      int          `json:"rb_tries"`  // Läufe von --rollback in diesem Zurücksetzen
 	// WithOS: Haken „Betriebssystem mit einspielen“ beim Start (Wert bleibt, auch wenn der Haken später fällt)
 	WithOS bool    `json:"with_os"`
 	OS     osSteps `json:"os"` // Pakete nach dem Neustart mit der neuen Version (Phase UpRelease)
@@ -389,8 +394,22 @@ func (a *updateAgent) jobPrepare(ctx context.Context, s *singleJob) {
 func (a *updateAgent) jobLocked(ctx context.Context, s *singleJob) {
 	j := &s.Job
 	if s.Finishing {
-		// Der Agent wurde am Ende von --finish neu gestartet: prüfen entscheidet.
-		a.jobEnter(s, ha.UpVerifyNew)
+		// Der Agent ist neu gestartet: am Ende von --finish oder mittendrin (Neustart des Rechners, Stromausfall).
+		expired := a.now().Sub(j.LockedAt) >= time.Duration(s.LockMaxMin)*time.Minute
+		switch st := a.stageOf(j.Target); {
+		case st == stageWaiting && j.AbortedBy == "" && expired:
+			s.Finishing = false
+			a.jobAbandon(ctx, s, "Unterbrochen vor dem Einsetzen, Höchstdauer der Sperre überschritten")
+		case st == stageWaiting:
+			// Noch das alte Programm; es kann seit der Sicherung gelaufen sein. Sperre und Sicherung daher neu.
+			log.Printf("update: vor dem Einsetzen unterbrochen – Sicherung und Einsetzen werden wiederholt")
+			s.Finishing = false
+		case st == stageHalf && j.AbortedBy == "" && !expired:
+			log.Printf("update: beim Einsetzen unterbrochen – der Abschluss wird zu Ende geführt")
+			a.jobRunFinish(ctx, s)
+		default:
+			a.jobEnter(s, ha.UpVerifyNew) // prüfen entscheidet
+		}
 		return
 	}
 	if j.AbortedBy != "" {
@@ -421,10 +440,21 @@ func (a *updateAgent) jobLocked(ctx context.Context, s *singleJob) {
 	}
 	s.Finishing = true
 	a.jobPut(*s) // vor --finish speichern: der Agent startet danach neu
+	a.jobRunFinish(ctx, s)
+}
+
+// jobRunFinish setzt das Gebaute ein (Neustart mit X) und geht zur Prüfung über.
+func (a *updateAgent) jobRunFinish(ctx context.Context, s *singleJob) {
 	if err := a.jobScript(ctx, "--finish"); err != nil {
-		if errors.Is(err, errUpdateBusy) {
+		switch {
+		case errors.Is(err, errUpdateBusy):
 			s.Finishing = false // nichts eingesetzt
 			a.jobAbandon(ctx, s, err.Error())
+			return
+		case a.stageOf(s.Job.Target) == stageWaiting:
+			// Noch das alte Programm: Die neue Version lief nie, die Datenbank ist unverändert.
+			s.Finishing = false
+			a.jobAbandon(ctx, s, "Neue Version nicht eingesetzt: "+err.Error())
 			return
 		}
 		a.jobRollback(s, "Neue Version konnte nicht eingesetzt werden: "+err.Error(), true)
@@ -466,13 +496,13 @@ func (a *updateAgent) jobStopPDH(ctx context.Context) error {
 func (a *updateAgent) jobRollback(s *singleJob, reason string, faulty bool) {
 	a.jobEnter(s, ha.UpRollback)
 	s.Job.Result, s.Job.MarkFaulty = reason, faulty
-	s.RbStep, s.RbAt = rbStop, time.Time{}
+	s.RbStep, s.RbAt, s.RbTries = rbStop, time.Time{}, 0
 	if !s.Finishing {
 		s.RbStep = rbScript
 	}
 }
 
-// jobRollbackStep: pdh stoppen, Datenbank zurückspielen, alten Stand
+// jobRollbackStep: pdh stoppen, altes Programm zurück, Datenbank zurückspielen, alten Stand
 // einspielen (startet pdh und den Agenten neu), prüfen, Freigabe.
 func (a *updateAgent) jobRollbackStep(ctx context.Context, s *singleJob) {
 	j := &s.Job
@@ -481,13 +511,21 @@ func (a *updateAgent) jobRollbackStep(ctx context.Context, s *singleJob) {
 		a.jobAbandon(ctx, s, j.Result)
 		return
 	}
+	switch {
+	case s.RbStep == rbProgram || s.RbStep == rbRestore:
+		// Nach einem Neustart läuft pdh evtl. wieder: von vorn (jeder Schritt ist wiederholbar).
+		s.RbStep = rbStop
+	case s.RbStep == rbVerify && s.RbAt.IsZero() && s.RbTries < rbMaxTries && installUnfinished(old):
+		log.Printf("update: Zurückdrehen wurde unterbrochen – wird wiederholt")
+		s.RbStep = rbScript
+	}
 	for {
 		switch s.RbStep {
 		case rbStop:
 			if err := a.jobHost(ctx, jobStopScript, nil); err != nil {
 				log.Printf("update: pdh nicht gestoppt: %v", err)
 			}
-			s.RbStep = rbRestore
+			s.RbStep = rbProgram
 			if a.pdhActive(ctx) {
 				a.sleepFn()(5 * time.Second)
 				if a.pdhActive(ctx) {
@@ -498,6 +536,14 @@ func (a *updateAgent) jobRollbackStep(ctx context.Context, s *singleJob) {
 					s.RbStep = rbScript
 				}
 			}
+		case rbProgram:
+			// Vor der Datenbank: Startet pdh ab jetzt unverhofft, ist es nie die neue Version an der alten Datenbank.
+			if programKept(old) {
+				if err := a.jobScript(ctx, "--program-back", old); err != nil {
+					log.Printf("update: altes Programm nicht vorab eingesetzt: %v", err)
+				}
+			}
+			s.RbStep = rbRestore
 		case rbRestore:
 			if err := a.jobRestoreDB(ctx, s); err != nil {
 				j.Result += "; Datenbank nicht zurückgespielt: " + err.Error()
@@ -505,9 +551,18 @@ func (a *updateAgent) jobRollbackStep(ctx context.Context, s *singleJob) {
 			s.RbStep = rbScript
 		case rbScript:
 			s.RbStep, s.RbAt = rbVerify, time.Time{}
+			s.RbTries++
 			a.jobPut(*s) // der Agent startet am Ende von --rollback neu
 			if err := a.jobScript(ctx, "--rollback", old); err != nil {
 				j.Result += "; alter Stand nicht eingespielt: " + err.Error()
+				if a.programIs(old) {
+					// Das alte Programm ist schon zurück: Es läuft auch ohne den vollständigen Lauf.
+					if err := a.jobHost(ctx, jobStartScript, nil); err != nil {
+						log.Printf("update: ALARM: pdh nicht wieder gestartet: %v", err)
+					} else {
+						j.Result += " (das bisherige Programm läuft wieder)"
+					}
+				}
 			}
 			s.RbAt = a.now()
 		default: // rbVerify
