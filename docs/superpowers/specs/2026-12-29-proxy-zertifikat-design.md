@@ -1,7 +1,16 @@
 # Proxy und Zertifikate für den Internetzugang (Kurzentwurf, 29.12.2026)
 
-**Status: Entwurf, noch nicht bestätigt, nichts gebaut.** Stand `main` 0.82.498, am Code gelesen; an keinem Server und an keiner
+**Status: vom Anwender bestätigt am 29.12.2026; Etappe 1 im Bau.** Stand `main` 0.82.498, am Code gelesen; an keiner
 Firewall ausprobiert. Was über fremde Programme nicht belegt ist, steht als „offen“ da.
+
+**Antworten des Anwenders (29.12.2026):**
+
+| Frage | Antwort |
+|---|---|
+| Woran erkennt die Firewall das PDH? | Noch unbekannt; bekannt ist nur: Es gibt ein Stammzertifikat. Etappe 4 wartet auf den Betreuer. |
+| Womit anfangen? | Etappe 1: Stammzertifikat, „Verbindung prüfen“, Freigabeliste, Einzelserver. |
+| Darf die Firewall die Ziele des PDH aufbrechen? | Nein. Das Blatt bittet darum, sie auszunehmen. Das Zertifikat bleibt trotzdem eintragbar. |
+| Wann startet Docker neu? | Nur mit eigenem Häkchen beim Anwenden. |
 
 ## 1. Ziel
 
