@@ -87,11 +87,8 @@ func (h *Handler) claimCompanyReminder(ctx context.Context, id, today string, ad
 		if len(to) == 0 {
 			return nil
 		}
-		col := "reminded_due"
-		if d.DueState() == "overdue" {
-			col = "overdue_reminded_due"
-		}
-		_, err = tx.Exec(ctx, `UPDATE legal_duties SET `+col+` = next_due WHERE id = $1::uuid`, id)
+		_, err = tx.Exec(ctx, `UPDATE legal_duties SET reminded_due = CASE WHEN $2::bool THEN reminded_due ELSE next_due END,
+			overdue_reminded_due = CASE WHEN $2::bool THEN next_due ELSE overdue_reminded_due END WHERE id = $1::uuid`, id, d.DueState() == "overdue")
 		return err
 	})
 	if err != nil {

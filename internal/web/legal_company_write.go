@@ -226,7 +226,7 @@ func (h *Handler) LegalCompanySaveWeb(w http.ResponseWriter, r *http.Request) {
 					confirmed_state = CASE WHEN source_id = $1::uuid THEN confirmed_state ELSE $14 END,
 					confirmed_by = CASE WHEN source_id = $1::uuid THEN confirmed_by ELSE NULLIF($15, '')::uuid END,
 					confirmed_at = CASE WHEN source_id = $1::uuid THEN confirmed_at ELSE now() END,
-					source_id = $1::uuid, term_max = $16, needs_file = $17, `+companyDueSet("$18")+`, rev = rev + 1, updated_at = now()
+					source_id = $1::uuid, term_max = $16, needs_file = $17, next_due = NULLIF($18, '')::date, `+companyMarkerSet("$18")+`, rev = rev + 1, updated_at = now()
 				WHERE id = $19::uuid AND scope = 'company'`, append(args, id)...); err != nil {
 				return err
 			}
@@ -262,11 +262,11 @@ func (h *Handler) LegalCompanySaveWeb(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, to, http.StatusSeeOther)
 }
 
-// companyDueSet: SET-Teil für eine neue Frist (Text, leer = ohne). Mit der Frist fallen die Merker der Erinnerung weg –
-// auch wenn sie später auf einen schon einmal erinnerten Tag zurückkehrt.
-func companyDueSet(param string) string {
+// companyMarkerSet: SET-Teil neben „next_due = …“ (param: neue Frist als Text, leer = ohne). Ändert sie sich, fallen die Merker
+// der Erinnerung weg – auch wenn sie später auf einen schon einmal erinnerten Tag zurückkehrt.
+func companyMarkerSet(param string) string {
 	due := `NULLIF(` + param + `, '')::date`
-	return `next_due = ` + due + `, reminded_due = CASE WHEN next_due IS NOT DISTINCT FROM ` + due + ` THEN reminded_due END,
+	return `reminded_due = CASE WHEN next_due IS NOT DISTINCT FROM ` + due + ` THEN reminded_due END,
 		overdue_reminded_due = CASE WHEN next_due IS NOT DISTINCT FROM ` + due + ` THEN overdue_reminded_due END`
 }
 

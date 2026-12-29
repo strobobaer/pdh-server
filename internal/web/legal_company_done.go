@@ -279,7 +279,7 @@ func (h *Handler) companyDone(ctx context.Context, tx pgx.Tx, d legalDuty, rev i
 		d.ID, f.Day, f.Result, f.Note, uid, d.Title, joinSub(d.SourceTitle, d.Paragraph, d.SourceEdition), day(due), day(next), f.Token, sum).Scan(&id); err != nil {
 		return "", false, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE legal_duties SET last_done = NULLIF($2, '')::date, `+companyDueSet("$3")+`, rev = rev + 1, updated_at = now() WHERE id = $1::uuid`,
+	if _, err := tx.Exec(ctx, `UPDATE legal_duties SET last_done = NULLIF($2, '')::date, next_due = NULLIF($3, '')::date, `+companyMarkerSet("$3")+`, rev = rev + 1, updated_at = now() WHERE id = $1::uuid`,
 		d.ID, day(newLast), day(next)); err != nil {
 		return "", false, err
 	}
