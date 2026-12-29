@@ -44,9 +44,10 @@ func (e *legalRegEnv) companyRoutes(rt chi.Router) {
 
 type companyEnv struct {
 	*legalRegEnv
-	helper string // zuständig, ohne Recht am Kataster
-	deptA  string // legal.edit nur in A: erledigt dort, ändert nichts
-	viewB  string // legal.view nur in B
+	helper string          // zuständig, ohne Recht am Kataster
+	deptA  string          // legal.edit nur in A: erledigt dort, ändert nichts
+	viewB  string          // legal.view nur in B
+	before map[string]bool // Dateien von vorher: gehören nicht dem Test
 }
 
 func newCompanyEnv(t *testing.T) *companyEnv {
@@ -56,10 +57,18 @@ func newCompanyEnv(t *testing.T) *companyEnv {
 	e.viewB = e.newFrameUser("lcvb", "legal.view@"+e.dB)
 	e.warm()
 	_, had := os.Stat("uploads")
+	e.before = map[string]bool{}
+	for _, p := range e.newFiles() {
+		e.before[p] = true
+	}
 	t.Cleanup(func() {
 		bg := context.Background()
 		_, _ = e.pool.Exec(bg, `DELETE FROM attachments WHERE ref_type = 'legal_duty_log' AND ref_id IN (SELECT l.id FROM legal_duty_log l JOIN legal_duties d ON d.id = l.duty_id WHERE d.source_id = $1::uuid)`, e.src)
-		_ = os.RemoveAll(filepath.Join("uploads", refCompanyLog))
+		for _, p := range e.newFiles() {
+			_ = os.Remove(p)
+			_ = os.Remove(filepath.Dir(p)) // nur, wenn leer
+		}
+		_ = os.Remove(filepath.Join("uploads", refCompanyLog))
 		if had != nil {
 			_ = os.Remove("uploads")
 		}
@@ -74,7 +83,7 @@ func (e *companyEnv) make(title, dept, due string, needsFile bool, people ...str
 		SELECT 'company', s.id, $2, '§ 1', 'required', 'instruction', 12, NULLIF($3, '')::uuid, NULLIF($4, '')::date, $5, `+legalStateSQL+` FROM legal_sources s WHERE s.id = $1::uuid RETURNING id::text`,
 		e.src, title+" "+e.sfx, dept, due, needsFile)
 	for i, p := range people {
-		e.exec(`INSERT INTO record_assignees (ref_type, ref_id, user_id, position) VALUES ('legal_duty', $1::uuid, $2::uuid, $3)`, id, p, i)
+		e.exec(`INSERT INTO record_assignees (ref_type, ref_id, user_id, position) VALUES ('legal_duty', $1::uuid, $2::uuid, $3)`, id, p, i+1)
 	}
 	return id
 }
@@ -91,15 +100,16 @@ func (e *companyEnv) logs(id string) int {
 func (e *companyEnv) files(id string) int {
 	return e.n(`SELECT count(*) FROM attachments a JOIN legal_duty_log l ON l.id = a.ref_id WHERE a.ref_type = 'legal_duty_log' AND l.duty_id = $1::uuid`, id)
 }
-func (e *companyEnv) onDisk() (n int) {
-	_ = filepath.Walk(filepath.Join("uploads", refCompanyLog), func(_ string, i os.FileInfo, err error) error {
-		if err == nil && !i.IsDir() {
-			n++
+func (e *companyEnv) newFiles() (out []string) {
+	_ = filepath.Walk(filepath.Join("uploads", refCompanyLog), func(p string, i os.FileInfo, err error) error {
+		if err == nil && !i.IsDir() && !e.before[p] {
+			out = append(out, p)
 		}
 		return nil
 	})
-	return n
+	return out
 }
+func (e *companyEnv) onDisk() int { return len(e.newFiles()) }
 
 // send: Formular mit Dateien (Name, Inhalt, …).
 func (e *companyEnv) send(uid, path string, f url.Values, files ...string) (int, string, string) {
@@ -581,6 +591,24 @@ func TestLegalCompanyWorkday(t *testing.T) {
 	}
 	if got := e.str(`SELECT COALESCE((SELECT set_day::text FROM due_shifts WHERE ref_type = 'legal_duty' AND ref_id = $1::uuid), '')`, id); got == "" || got >= day.Format(dayISO) {
 		t.Errorf("Arbeitstag davor: %q", got)
+	}
+	// Übersicht „Fälligkeiten“: mit derselben Sicht wie die Pflicht selbst
+	hidden := e.make("Sonntag in A", e.dA, day.Format(dayISO), false)
+	duedate.Apply(e.ctx, e.pool, duedate.LegalDuty, hidden, true)
+	for _, c := range []struct {
+		uid       string
+		open, inA bool
+	}{{e.reader, true, true}, {e.viewB, true, false}, {e.nobody, false, false}} {
+		items, err := e.h.dueItems(e.req("GET", "/faelligkeiten", c.uid, nil), duedate.LegalDuty, []string{id, hidden})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := items[id]; ok != c.open {
+			t.Errorf("ganzer Betrieb für %s sichtbar: %v", c.uid, ok)
+		}
+		if _, ok := items[hidden]; ok != c.inA {
+			t.Errorf("Abteilung A für %s sichtbar: %v", c.uid, ok)
+		}
 	}
 }
 
