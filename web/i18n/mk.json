@@ -9241,5 +9241,8 @@
  "Bitte für mindestens ein Werkzeug ein Ergebnis wählen.": "Избери резултат за барем еден алат.",
  "Mindestens ein Werkzeug gehört zu einer Abteilung, in der du nicht schärfen darfst.": "Барем еден алат припаѓа на оддел во кој не смееш да остриш.",
  "Der Schärfauftrag von selbst braucht eine Zahl zwischen 1 und 500.": "За автоматскиот налог за острење е потребен број од 1 до 500.",
- "Lagerort für Werkzeuge ohne Stammplatz": "Складишна локација за алати без постојано место"
+ "Lagerort für Werkzeuge ohne Stammplatz": "Складишна локација за алати без постојано место",
+ "Zu dieser Aufgabe gehört ein Schärfauftrag mit Werkzeugen ohne Ergebnis, an denen du nicht schärfen darfst. Bitte erst das Ergebnis buchen lassen, dann löschen.": "На оваа задача ѝ припаѓа налог за острење со алати без резултат, кои не смееш да ги остриш. Најпрво нека се внесе резултатот, потоа избриши.",
+ "Hinweis: Mindestens eine zuständige Person sieht nicht alle Werkzeuge dieses Auftrags.": "Напомена: Најмалку едно одговорно лице не ги гледа сите алати од овој налог.",
+ "Kosten (sichtbare Werkzeuge)": "Трошоци (видливи алати)"
 }

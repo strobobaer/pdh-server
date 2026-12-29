@@ -495,7 +495,7 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		completionJSON(w, code, map[string]any{"success": false, "error": msg})
 	}
-	body, _ := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+	body, _ := io.ReadAll(io.LimitReader(r.Body, h.completionBodyLimit(ctx, k, id)))
 	if err := json.Unmarshal(body, &in); err != nil {
 		fail(http.StatusBadRequest, uiError("ungültige Daten"))
 		return

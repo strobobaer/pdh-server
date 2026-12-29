@@ -780,6 +780,9 @@ func NewHandler(
 		importPoll:  scheduler.NewIntervalManager(),
 	}
 	h.stocktakeProtocol = h.storeStocktakeDocument
+	if tk != nil {
+		tk.DeleteGuard = h.toolingTaskGuard // Aufgabe eines Schärfauftrags mit Werkzeugen fremder Abteilungen
+	}
 	if db != nil { // importierte Schriften in Ausdrucken (design_import.go)
 		protocol.SetFontSource(designFontSource(db))
 	}

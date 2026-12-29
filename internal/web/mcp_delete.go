@@ -94,7 +94,7 @@ func (h *Handler) mcpDeleteMay(r *http.Request, id string) error {
 	if h.recordArchived(r.Context(), mcpDeleteKind, id) {
 		return errors.New("Die Aufgabe ist archiviert – erst im PDH aus dem Archiv zurückholen.")
 	}
-	return nil
+	return h.toolingTaskDeletable(r, id)
 }
 
 // mcpDeleteLoss: was an der Aufgabe hängt.
@@ -568,7 +568,12 @@ func (h *Handler) MCPDeleteDecideWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Rechte jetzt noch einmal: Zugang über die KI und Löschrecht an der Aufgabe.
-	if !h.hasPerm(r, permMCPUse) || !h.hasPerm(r, permMCPWork) || h.mcpDeleteMay(r, recordID) != nil || h.tasks == nil {
+	may := h.mcpDeleteMay(r, recordID)
+	if errors.Is(may, errToolingTaskForeign) {
+		back("del_tooling")
+		return
+	}
+	if !h.hasPerm(r, permMCPUse) || !h.hasPerm(r, permMCPWork) || may != nil || h.tasks == nil {
 		back("del_denied")
 		return
 	}

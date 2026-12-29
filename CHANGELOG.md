@@ -31,6 +31,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Werkzeuge: Schärfkosten sieht nur noch, wer an dem Werkzeug schärfen oder es pflegen darf.
+- Aufgaben: Die Aufgabe eines Schärfauftrags löscht nur, wer an allen Werkzeugen ohne Ergebnis schärfen darf.
 
 ## [0.82.492] – 2026-12-29
 

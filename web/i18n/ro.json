@@ -9241,5 +9241,8 @@
  "Bitte für mindestens ein Werkzeug ein Ergebnis wählen.": "Alege un rezultat pentru cel puțin o sculă.",
  "Mindestens ein Werkzeug gehört zu einer Abteilung, in der du nicht schärfen darfst.": "Cel puțin o sculă aparține unui departament în care nu ai voie să ascuți.",
  "Der Schärfauftrag von selbst braucht eine Zahl zwischen 1 und 500.": "Comanda de ascuțire automată necesită un număr între 1 și 500.",
- "Lagerort für Werkzeuge ohne Stammplatz": "Loc de depozitare pentru unelte fără loc fix"
+ "Lagerort für Werkzeuge ohne Stammplatz": "Loc de depozitare pentru unelte fără loc fix",
+ "Zu dieser Aufgabe gehört ein Schärfauftrag mit Werkzeugen ohne Ergebnis, an denen du nicht schärfen darfst. Bitte erst das Ergebnis buchen lassen, dann löschen.": "Această sarcină aparține unei comenzi de ascuțire cu scule fără rezultat, pe care nu ai voie să le ascuți. Mai întâi trebuie înregistrat rezultatul, apoi poți șterge.",
+ "Hinweis: Mindestens eine zuständige Person sieht nicht alle Werkzeuge dieses Auftrags.": "Notă: Cel puțin o persoană responsabilă nu vede toate sculele din această comandă.",
+ "Kosten (sichtbare Werkzeuge)": "Costuri (scule vizibile)"
 }

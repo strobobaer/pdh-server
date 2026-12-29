@@ -205,7 +205,7 @@
       <div class="form-group"><label class="form-label">Letzte Bewertung am</label><input type="date" name="last_evaluation_at" class="form-input" value="{{$p.LastEvaluationAt}}"></div>
     </div>
     <label style="display:flex;gap:var(--sp-2);align-items:center"><input type="checkbox" name="is_test_service" value="1" {{if $p.TestService}}checked{{end}}> Prüfdienst – als externe Kalibrierstelle bei Messmitteln wählbar</label>
-    <label style="display:flex;gap:var(--sp-2);align-items:center"><input type="checkbox" name="is_sharpening_service" value="1" {{if $p.SharpeningService}}checked{{end}}> Schärfdienst – beim Versand von Werkzeugen wählbar</label>
+    <label style="display:flex;gap:var(--sp-2);align-items:center"><input type="hidden" name="is_sharpening_service" value="0"><input type="checkbox" name="is_sharpening_service" value="1" {{if $p.SharpeningService}}checked{{end}}> Schärfdienst – beim Versand von Werkzeugen wählbar</label>
 
     <div class="pd-sec">Erreichbarkeit</div>
     <div class="grid3">

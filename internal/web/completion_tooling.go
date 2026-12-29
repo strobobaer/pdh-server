@@ -87,7 +87,7 @@ func (h *Handler) completionToolingOf(r *http.Request, k completionKind, id stri
 		out.Choices = append(out.Choices, map[string]string{"id": o.Value, "name": o.Label})
 	}
 	if noHome {
-		for _, o := range places.storages {
+		for _, o := range h.toolingSharpenStorages(r, places.storages) {
 			out.Storage = append(out.Storage, map[string]string{"id": o.Value, "name": o.Label})
 		}
 	}
@@ -138,7 +138,24 @@ func (h *Handler) completionToolingCheck(r *http.Request, k completionKind, id s
 		}
 		list[i].StorageID = in.ToolingStorage
 	}
+	// Alles Übrige (Maß, Grund, Rechte, Zeitpunkt) prüft ein Probelauf der Buchung selbst
+	if err := h.toolingTryResults(r, list); err != nil {
+		return nil, err
+	}
 	return list, nil
+}
+
+// completionBodyLimit: Obergrenze der Anfrage. Nur der Schärfauftrag braucht mehr: je Werkzeug eine Bemerkung (2000 Zeichen).
+func (h *Handler) completionBodyLimit(ctx context.Context, k completionKind, id string) int64 {
+	const base = 64 << 10
+	if k.Type != "task" || h.db == nil {
+		return base
+	}
+	var n int64
+	if err := h.db.QueryRow(ctx, `SELECT COUNT(*) FROM tooling_order_items x JOIN tooling_orders o ON o.id = x.order_id WHERE o.task_id = $1::uuid AND x.result = 'open'`, id).Scan(&n); err != nil {
+		return base
+	}
+	return base + n*(2000*6+1024) // 6: ein Zeichen als \uXXXX
 }
 
 // completionToolingBook bucht nach dem Abschluss; der Text ist der Hinweis, wenn es nicht ging.

@@ -14,7 +14,7 @@
       <div><dt>{{t "Aufgabe"}}</dt><dd>{{if $o.TaskLink}}<a href="/tasks/{{$o.TaskID}}">{{if $o.TaskClosed}}{{t "abgeschlossen"}}{{else}}{{t "offen"}}{{end}}</a>{{with $o.TaskDue}} · {{t "fällig"}} {{.}}{{end}}{{else if $o.TaskID}}{{if $o.TaskClosed}}{{t "abgeschlossen"}}{{else}}{{t "offen"}}{{end}}{{else}}–{{end}}</dd></div>
       {{with $o.People}}<div><dt>{{t "Zuständige"}}</dt><dd>{{.}}</dd></div>{{end}}
       <div><dt>{{t "Gebuchte Zeit"}}</dt><dd>{{or $o.Time "–"}}</dd></div>{{end}}
-    {{if .CanSeeCosts}}<div><dt>{{t "Kosten gesamt"}}</dt><dd>{{with $o.Cost}}{{.}} €{{else}}–{{end}}</dd></div>{{end}}
+    {{if .CanSeeCosts}}<div><dt>{{if .CostsPartial}}{{t "Kosten (sichtbare Werkzeuge)"}}{{else}}{{t "Kosten gesamt"}}{{end}}</dt><dd>{{with $o.Cost}}{{.}} €{{else}}–{{end}}</dd></div>{{end}}
     <div><dt>{{t "Angelegt von"}}</dt><dd>{{if $o.Auto}}{{t "PDH (von selbst)"}}{{else}}{{or $o.By "–"}}{{end}}</dd></div>
     {{with $o.Note}}<div style="grid-column:1/-1"><dt>{{t "Bemerkung"}}</dt><dd style="white-space:pre-wrap">{{.}}</dd></div>{{end}}
   </dl></div>
@@ -39,12 +39,12 @@
       <label class="tl-f tl-wide"><span>{{t "Bemerkung für alle"}}</span><input class="form-input" name="note" value="{{.F.Get "note"}}" maxlength="2000"></label>
       <div class="tl-wide tl-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Buchen"}}</button><span class="rec-sub">{{t "Werkzeuge ohne Auswahl bleiben offen."}}</span></div></div>{{end}}
   </form>
-  {{if .CanEdit}}<details class="card"><summary><b>{{t "Angaben der Sendung ändern"}}</b></summary>
+  {{if .CanEdit}}<details class="card"{{if .EditOpen}} open{{end}}><summary><b>{{t "Angaben der Sendung ändern"}}</b></summary>
     <form method="post" action="{{$o.URL}}/edit" class="tl-form" style="margin-top:var(--sp-3)" data-band-save data-free-day>
-      <input type="hidden" name="stand" value="{{$o.Stand}}">
-      <label class="tl-f"><span>{{t "Erwartet zurück am"}}</span><input class="form-input" type="date" name="expected_on" value="{{.Expected}}"></label>
-      <label class="tl-f"><span>{{t "Sendungsnummer"}}</span><input class="form-input" name="tracking_no" value="{{$o.Tracking}}" maxlength="120"></label>
-      <label class="tl-f tl-wide"><span>{{t "Bemerkung"}}</span><input class="form-input" name="note" value="{{$o.Note}}" maxlength="2000"></label>
+      <input type="hidden" name="stand" value="{{.E.Get "stand"}}">
+      <label class="tl-f"><span>{{t "Erwartet zurück am"}}</span><input class="form-input" type="date" name="expected_on" value="{{.E.Get "expected_on"}}"></label>
+      <label class="tl-f"><span>{{t "Sendungsnummer"}}</span><input class="form-input" name="tracking_no" value="{{.E.Get "tracking_no"}}" maxlength="120"></label>
+      <label class="tl-f tl-wide"><span>{{t "Bemerkung"}}</span><input class="form-input" name="note" value="{{.E.Get "note"}}" maxlength="2000"></label>
       <div class="tl-wide tl-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Speichern"}}</button></div></form></details>{{end}}
 </div>
 <script src="{{uiURL "pdh-tooling.js"}}"></script>

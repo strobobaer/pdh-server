@@ -116,8 +116,12 @@ func loadListToolingOrders(h *Handler, ctx context.Context, uid string, _ Widget
 		return 2
 	}
 	slices.SortStableFunc(list, func(a, b toolingOrderRow) int { return rank(a) - rank(b) })
+	list = list[:min(len(list), widgetRows)]
+	if err := h.toolingOrderTasks(r, list); err != nil { // leert die Frist, wo die Person die Aufgabe nicht sehen darf
+		return nil, err
+	}
 	var out []listItem
-	for _, o := range list[:min(len(list), widgetRows)] {
+	for _, o := range list {
 		it := listItem{Icon: "ti-blade", Title: joinSub(o.Number, o.Kinds()), Sub: joinSub(tr(lang, "Schärfen intern"), o.TaskDue), URL: o.URL(), Badge: tr(lang, "in Arbeit"), BadgeClass: "b-blue"}
 		if o.External {
 			it.Icon, it.Sub, it.Badge = "ti-truck-delivery", joinSub(o.Partner, o.Expected()), tr(lang, "außer Haus")
@@ -180,15 +184,15 @@ func (h *Handler) paletteTooling(r *http.Request, q, lang string) []paletteItem 
 	if err != nil || sight.None() {
 		return nil
 	}
+	out := h.paletteToolingOrders(r, q, lang, sight) // vor der Werkzeugabfrage: Offen hielte sie die Verbindung, die diese Suche braucht
 	rows, err := h.db.Query(r.Context(), `SELECT i.id::text, i.number, i.engraved_no, i.name FROM tooling_items i
 		WHERE (i.name ILIKE $2 OR i.number ILIKE $2 OR i.engraved_no ILIKE $2 OR i.model_text ILIKE $2 OR i.serial_no ILIKE $2) AND `+toolingVisibleSQL("i", 1)+`
 		ORDER BY (lower(i.number) = lower($3) OR lower(i.engraved_no) = lower($3)) DESC, i.status = 'retired', lower(i.name), i.number LIMIT 10`, sight.Arg(), likePattern(q), q)
 	if err != nil {
 		componentLog("werkzeuge").Warn().Err(err).Msg("strg+k werkzeuge")
-		return nil
+		return out
 	}
 	defer rows.Close()
-	out := h.paletteToolingOrders(r, q, lang, sight)
 	for rows.Next() {
 		var id, number, engraved, name string
 		if rows.Scan(&id, &number, &engraved, &name) == nil {
@@ -198,7 +202,7 @@ func (h *Handler) paletteTooling(r *http.Request, q, lang string) []paletteItem 
 	return out
 }
 
-// paletteToolingOrders: Schärfaufträge und Sendungen über Nummer oder Sendungsnummer. Liest vor der Werkzeugabfrage zu Ende.
+// paletteToolingOrders: Schärfaufträge und Sendungen über Nummer oder Sendungsnummer.
 func (h *Handler) paletteToolingOrders(r *http.Request, q, lang string, sight stockScope) []paletteItem {
 	rows, err := h.db.Query(r.Context(), `SELECT o.id::text, o.number, o.external, COALESCE(bp.name, '') FROM tooling_orders o LEFT JOIN business_partners bp ON bp.id = o.partner_id
 		WHERE (o.number ILIKE $2 OR o.tracking_no ILIKE $2) AND EXISTS (SELECT 1 FROM tooling_order_items x JOIN tooling_items i ON i.id = x.item_id WHERE x.order_id = o.id AND `+toolingVisibleSQL("i", 1)+`)

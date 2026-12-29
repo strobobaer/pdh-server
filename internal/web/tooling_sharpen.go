@@ -92,7 +92,7 @@ func (h *Handler) toolingSharpenRender(w http.ResponseWriter, r *http.Request, f
 		componentLog("werkzeuge").Error().Err(err).Msg("schärfen laden")
 		d.Err = tr(lang, "Die Werkzeuge konnten gerade nicht geladen werden.")
 	}
-	d.Storages = places.storages
+	d.Storages = h.toolingSharpenStorages(r, places.storages)
 	if form == nil && slices.ContainsFunc(toolingSharpenTabs, func(t workTab) bool { return t.Key == q.Get("tab") }) {
 		d.Tab = q.Get("tab")
 	}
@@ -151,6 +151,20 @@ func (h *Handler) toolingSharpenFail(w http.ResponseWriter, r *http.Request, err
 	text := toolingErr(h.requestLang(r), err)
 	setErrHead(w, text) // das Formular wird per fetch gesendet (Rückfrage zum freien Tag)
 	h.toolingSharpenRender(w, r, r.PostForm, text, http.StatusUnprocessableEntity)
+}
+
+// toolingSharpenStorages: von den sichtbaren Lagerorten die, an denen die Person schärfen darf – nur dort nimmt die Buchung sie an.
+func (h *Handler) toolingSharpenStorages(r *http.Request, list []partnerOption) []partnerOption {
+	sight, err := h.stockScopeFor(r, permToolingSharpen)
+	if err != nil {
+		componentLog("werkzeuge").Warn().Err(err).Msg("lagerorte zum schärfen")
+		return nil
+	}
+	if sight.None() {
+		return nil
+	}
+	_, ok, _ := h.stockVisiblePaths(r.Context(), sight)
+	return slices.DeleteFunc(slices.Clone(list), func(o partnerOption) bool { _, in := ok[o.Value]; return !in })
 }
 
 // toolingSharpenAllowed: Schärfen an jedem dieser Werkzeuge?

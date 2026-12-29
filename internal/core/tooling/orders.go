@@ -240,8 +240,9 @@ func Split(total float64, n int) []float64 {
 }
 
 // ReleaseTask: Die Aufgabe eines Schärfauftrags wird gelöscht (tasks.DeleteIn hält ihre Sperre). Werkzeuge ohne Ergebnis warten
-// wieder auf Schärfen; gebuchte Ergebnisse bleiben.
-func ReleaseTask(ctx context.Context, tx pgx.Tx, task string) error {
+// wieder auf Schärfen; gebuchte Ergebnisse bleiben. keep: Die Aufgabe geht nur ins Archiv – der Verweis bleibt, damit ihre Zeit am
+// Werkzeug sichtbar bleibt, und aufgehoben ist der Auftrag nur, wenn noch etwas offen war.
+func ReleaseTask(ctx context.Context, tx pgx.Tx, task string, keep bool) error {
 	var order, number string
 	err := tx.QueryRow(ctx, `SELECT id::text, number FROM tooling_orders WHERE task_id = $1::uuid`, task).Scan(&order, &number)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -279,6 +280,11 @@ func ReleaseTask(ctx context.Context, tx pgx.Tx, task string) error {
 		if err := it.step(ctx, tx, before, event{action: "order_cancel", storage: it.Storage, at: at, note: number}); err != nil {
 			return err
 		}
+	}
+	if keep {
+		_, err = tx.Exec(ctx, `UPDATE tooling_orders o SET cancelled_at = NOW(), updated_at = NOW() WHERE id = $1::uuid AND cancelled_at IS NULL
+			AND EXISTS (SELECT 1 FROM tooling_order_items x WHERE x.order_id = o.id AND x.result = 'cancelled')`, order)
+		return err
 	}
 	_, err = tx.Exec(ctx, `UPDATE tooling_orders SET task_id = NULL, cancelled_at = COALESCE(cancelled_at, NOW()), updated_at = NOW() WHERE id = $1::uuid`, order)
 	return err

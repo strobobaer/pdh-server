@@ -576,10 +576,16 @@ func TestToolingOrderOnePoolConnection(t *testing.T) {
 	}
 	try("Versand", send("POST", "/werkzeuge/schaerfen", url.Values{"aktion": {"versand"}, "service_id": {svc}, "expected_on": {"2027-02-01"}, "ids": {t1}, "letzter_" + t1: {""}, "once": {"z1" + e.sfx}}), 303)
 	o := e.str(`SELECT order_id::text FROM tooling_order_items WHERE item_id = $1::uuid`, t1)
-	page := toolingOrdersURL + "/" + o
+	page, number := toolingOrdersURL+"/"+o, e.str(`SELECT number FROM tooling_orders WHERE id = $1::uuid`, o)
 	try("Seite", send("GET", page, nil), 200)
 	try("Lieferschein", send("GET", page+"/lieferschein", nil), 200)
 	try("Liste", send("GET", "/werkzeuge/schaerfen?tab=extern", nil), 200)
+	try("Strg+K", func(ctx context.Context) int {
+		r := e.req("GET", "/", uid, nil)
+		rctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		return len(e.h.paletteTooling(r.WithContext(rctx), "Band", "de")) + len(e.h.paletteTooling(r.WithContext(rctx), number, "de"))
+	}, 3)
 	try("Rückkehr", send("POST", page+"/ergebnis", url.Values{"erg_" + t1: {"sharpened"}, "letzter_" + t1: {e.last(t1)}, "cost_" + t1: {"3"}, "storage_node_id": {shelf}, "once": {"z2" + e.sfx}}), 303)
 	e.wait(t2)
 	try("Automatik", func(ctx context.Context) int {

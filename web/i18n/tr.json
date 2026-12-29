@@ -9241,5 +9241,8 @@
  "Bitte für mindestens ein Werkzeug ein Ergebnis wählen.": "Lütfen en az bir takım için sonuç seçin.",
  "Mindestens ein Werkzeug gehört zu einer Abteilung, in der du nicht schärfen darfst.": "En az bir takım, bileme yetkin olmayan bir bölüme ait.",
  "Der Schärfauftrag von selbst braucht eine Zahl zwischen 1 und 500.": "Otomatik bileme emri için 1 ile 500 arasında bir sayı gerekir.",
- "Lagerort für Werkzeuge ohne Stammplatz": "Sabit yeri olmayan takımlar için depo yeri"
+ "Lagerort für Werkzeuge ohne Stammplatz": "Sabit yeri olmayan takımlar için depo yeri",
+ "Zu dieser Aufgabe gehört ein Schärfauftrag mit Werkzeugen ohne Ergebnis, an denen du nicht schärfen darfst. Bitte erst das Ergebnis buchen lassen, dann löschen.": "Bu görev, henüz sonucu olmayan ve bileme yetkinin bulunmadığı takımlar içeren bir bileme emrine ait. Önce sonuç girilsin, sonra sil.",
+ "Hinweis: Mindestens eine zuständige Person sieht nicht alle Werkzeuge dieses Auftrags.": "Not: En az bir sorumlu kişi bu emirdeki tüm takımları göremiyor.",
+ "Kosten (sichtbare Werkzeuge)": "Maliyet (görünen takımlar)"
 }

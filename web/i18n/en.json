@@ -9241,5 +9241,8 @@
  "Bitte für mindestens ein Werkzeug ein Ergebnis wählen.": "Please choose a result for at least one tool.",
  "Mindestens ein Werkzeug gehört zu einer Abteilung, in der du nicht schärfen darfst.": "At least one tool belongs to a department in which you may not sharpen.",
  "Der Schärfauftrag von selbst braucht eine Zahl zwischen 1 und 500.": "The automatic sharpening order needs a number between 1 and 500.",
- "Lagerort für Werkzeuge ohne Stammplatz": "Storage location for tools without a home location"
+ "Lagerort für Werkzeuge ohne Stammplatz": "Storage location for tools without a home location",
+ "Zu dieser Aufgabe gehört ein Schärfauftrag mit Werkzeugen ohne Ergebnis, an denen du nicht schärfen darfst. Bitte erst das Ergebnis buchen lassen, dann löschen.": "This task belongs to a sharpening order with tools that have no result yet and that you may not sharpen. Please have the result booked first, then delete.",
+ "Hinweis: Mindestens eine zuständige Person sieht nicht alle Werkzeuge dieses Auftrags.": "Note: At least one responsible person cannot see all tools in this order.",
+ "Kosten (sichtbare Werkzeuge)": "Cost (visible tools)"
 }

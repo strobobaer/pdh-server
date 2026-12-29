@@ -52,6 +52,7 @@ type toolingOrderRow struct {
 	Others, OthersOpen                              int                // nicht sichtbare
 	People                                          string
 	Minutes                                         int // gebuchte Zeit der Aufgabe
+	ids                                             []string // alle Werkzeuge ohne zurückgenommene, auch nicht sichtbare
 }
 
 func (o toolingOrderRow) URL() string  { return toolingOrdersURL + "/" + o.ID }
@@ -224,6 +225,9 @@ func (h *Handler) toolingOrders(r *http.Request, sight stockScope, places toolin
 			out = append(out, o)
 		}
 		last := &out[len(out)-1]
+		if x.Result != tooling.ResUndone {
+			last.ids = append(last.ids, x.ID)
+		}
 		if !seen {
 			if x.Result != tooling.ResUndone {
 				last.Others++
@@ -337,6 +341,21 @@ func (h *Handler) toolingTabShipments(r *http.Request, d *toolingTabData, partne
 	}
 }
 
+// share: Anteil eines Werkzeugs an der Zeit der Aufgabe. Übrige Minuten bekommen die ersten nach Kennung – so ergeben die Anteile
+// zusammen immer die ganze Zeit, gleich wer sie ansieht.
+func (o toolingOrderRow) share(id string) int {
+	ids := slices.Sorted(slices.Values(o.ids))
+	i := slices.Index(ids, id)
+	if i < 0 {
+		return 0
+	}
+	n := o.Minutes / len(ids)
+	if i < o.Minutes%len(ids) {
+		n++
+	}
+	return n
+}
+
 // toolingBooking: ein Auftrag aus der Sicht eines Werkzeugs (Reiter „Buchungen“). Die Zeit der Aufgabe zählt zu gleichen Teilen.
 type toolingBooking struct {
 	toolingOrderRow
@@ -373,9 +392,7 @@ func (h *Handler) toolingBookings(r *http.Request, places toolingPlaces, id stri
 				b.Item = x
 			}
 		}
-		if n := o.Total(); n > 0 {
-			b.Share = (o.Minutes + n/2) / n
-		}
+		b.Share = o.share(id)
 		out = append(out, b)
 	}
 	return out, err
@@ -401,7 +418,10 @@ type toolingTask struct {
 
 // toolingOrderTask legt die Aufgabe an. Titel und Text nennen weder Werkzeug noch Anlage: Eine Aufgabe sehen auch andere.
 func toolingOrderTask(ctx context.Context, tx pgx.Tx, t toolingTask) (id string, change assignees.Change, err error) {
-	title := []rune("Schärfauftrag " + t.Number + ": " + t.Kinds)
+	title := []rune("Schärfauftrag " + t.Number)
+	if t.Kinds != "" {
+		title = append(title, []rune(": "+t.Kinds)...)
+	}
 	text := "Die Werkzeuge stehen im Schärfauftrag " + t.Number + " (Werkzeuge → Schärfen).\nBeim Abschließen fragt das PDH je Werkzeug nach dem Ergebnis."
 	if err = tx.QueryRow(ctx, `INSERT INTO tasks (title, description, priority, status, assigned_group_id, due_date, infrastructure_id, created_by)
 		VALUES ($1, $2, 'medium', 'open', NULLIF($3, '')::uuid, NULLIF($4, '')::date, NULLIF($5, '')::uuid, $6::uuid) RETURNING id::text`,
@@ -562,10 +582,44 @@ func (h *Handler) toolingOrderWeb(w http.ResponseWriter, r *http.Request, items 
 	} else {
 		assignees.Notify(ctx, assignees.Task, taskID, change, uid)
 	}
-	http.Redirect(w, r, toolingOrdersURL+"/"+order+"?msg="+url.QueryEscape(tr(lang, msg)), http.StatusSeeOther)
+	msg = tr(lang, msg)
+	if h.toolingSomeBlind(ctx, task.People, ids) {
+		msg += " " + tr(lang, "Hinweis: Mindestens eine zuständige Person sieht nicht alle Werkzeuge dieses Auftrags.")
+	}
+	http.Redirect(w, r, toolingOrdersURL+"/"+order+"?msg="+url.QueryEscape(msg), http.StatusSeeOther)
 }
 
+// toolingSomeBlind: Sieht eine dieser Personen nicht alle Werkzeuge? Nur für den Hinweis; ein Fehler steht im Protokoll.
+func (h *Handler) toolingSomeBlind(ctx context.Context, people, ids []string) bool {
+	for _, uid := range people {
+		r, ok := h.toolingAsUser(ctx, uid)
+		if !ok {
+			continue
+		}
+		sight, err := h.toolingSight(r)
+		n := 0
+		if err == nil && !sight.None() {
+			err = h.db.QueryRow(ctx, `SELECT COUNT(*) FROM tooling_items i WHERE i.id = ANY($2::uuid[]) AND `+toolingVisibleSQL("i", 1), sight.Arg(), ids).Scan(&n)
+		}
+		if err != nil {
+			componentLog("werkzeuge").Warn().Err(err).Msg("sicht der zuständigen prüfen")
+			continue
+		}
+		if n < len(ids) {
+			return true
+		}
+	}
+	return false
+}
+
+// toolingKindsOf: „3 × Sägeband, 2 × Fräser“ für den Titel der Aufgabe. Leer, wenn die Werkzeuge zu verschiedenen Abteilungen gehören:
+// Den Titel lesen auch Leute, die nur einen Teil davon sehen dürfen.
 func toolingKindsOf(ctx context.Context, q tooling.Querier, ids []string) (string, error) {
+	var depts int
+	if err := q.QueryRow(ctx, `SELECT COUNT(DISTINCT COALESCE((SELECT string_agg(d.department_id::text, ',' ORDER BY d.department_id) FROM tooling_department d WHERE d.item_id = i.id), ''))
+		FROM tooling_items i WHERE i.id = ANY($1::uuid[])`, ids).Scan(&depts); err != nil || depts > 1 {
+		return "", err
+	}
 	rows, err := q.Query(ctx, `SELECT k.name FROM tooling_items i JOIN tooling_kinds k ON k.id = i.kind_id WHERE i.id = ANY($1::uuid[]) ORDER BY k.sort, lower(k.name), k.id`, ids)
 	if err != nil {
 		return "", err
@@ -579,7 +633,9 @@ func toolingKindsOf(ctx context.Context, q tooling.Querier, ids []string) (strin
 type toolingOrderData struct {
 	BaseData
 	O             toolingOrderRow
-	F             url.Values
+	F             url.Values // Ergebnis buchen: Eingaben nach einem Fehler
+	E             url.Values // Angaben der Sendung: gespeicherte Werte oder die Eingaben nach einem Fehler
+	EditOpen      bool
 	CanBook       bool // mindestens ein offenes Werkzeug mit Recht
 	CanEdit       bool // Angaben der Sendung ändern
 	CanPrint      bool
@@ -588,8 +644,8 @@ type toolingOrderData struct {
 	CanAddReason  bool
 	Storages      []partnerOption
 	Now, Once     string
-	Expected      string // JJJJ-MM-TT
 	CanSeeCosts   bool
+	CostsPartial  bool // nicht alle Werkzeuge sichtbar oder nicht von allen die Kosten
 	Msg, Err      string
 }
 
@@ -633,10 +689,11 @@ func (h *Handler) ToolingOrderPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(h.requestLang(r), "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}
-	h.toolingOrderRender(w, r, nil, "", http.StatusOK)
+	h.toolingOrderRender(w, r, nil, nil, "", http.StatusOK)
 }
 
-func (h *Handler) toolingOrderRender(w http.ResponseWriter, r *http.Request, form url.Values, msg string, status int) {
+// toolingOrderRender: form = Eingaben „Ergebnis buchen“, edit = „Angaben der Sendung“ nach einem Fehler.
+func (h *Handler) toolingOrderRender(w http.ResponseWriter, r *http.Request, form, edit url.Values, msg string, status int) {
 	lang, ctx := h.requestLang(r), r.Context()
 	o, places, err := h.toolingOrderFor(r, chi.URLParam(r, "id"))
 	if err == nil && o == nil {
@@ -669,7 +726,7 @@ func (h *Handler) toolingOrderRender(w http.ResponseWriter, r *http.Request, for
 	}
 	q := r.URL.Query()
 	d := toolingOrderData{BaseData: h.baseData(r, "tooling-sharpen", title+" "+o.Number, tr(lang, "Werkzeuge")), O: *o, F: form, Err: msg, Msg: q.Get("msg"),
-		Now: toolingNow(), Once: newBookOnce(), Storages: places.storages, CanAddReason: h.toolingKindEverywhere(r)}
+		Now: toolingNow(), Once: newBookOnce(), Storages: h.toolingSharpenStorages(r, places.storages), CanAddReason: h.toolingKindEverywhere(r)}
 	if d.F == nil {
 		d.F = url.Values{}
 	}
@@ -685,12 +742,14 @@ func (h *Handler) toolingOrderRender(w http.ResponseWriter, r *http.Request, for
 		}
 	}
 	if costs, err := h.toolingCostIDs(r, toolingOrderIDs(*o)); err == nil {
-		d.CanSeeCosts = len(costs) > 0
+		d.CanSeeCosts, d.CostsPartial = len(costs) > 0, len(costs) < o.Total()
 	}
 	d.CanEdit = o.External && !o.Cancelled && h.toolingOrderAll(r, *o)
 	d.CanPrint = o.External && !o.Cancelled && o.Others == 0 && o.Total() > 0 && h.formsAny(r, permFormsPrint)
 	d.CanDirectory = h.canViewPartners(r)
-	d.Expected = dayText(o.ExpectedOn)
+	if d.E, d.EditOpen = edit, edit != nil; edit == nil {
+		d.E = url.Values{"stand": {o.Stand}, "expected_on": {dayText(o.ExpectedOn)}, "tracking_no": {o.Tracking}, "note": {o.Note}}
+	}
 	d.Reasons = toolingReasonOptions(h, ctx, "retire")
 	band, _ := h.toolingBand(r, &d.BaseData)
 	attachAreaBand(&d.BaseData, "tooling", tplDetail, areaStd{None: true}, append(h.toolingOrderBand(&d), band)...)
@@ -721,10 +780,13 @@ func (h *Handler) toolingOrderBand(d *toolingOrderData) []ribbonGroup {
 	return []ribbonGroup{{Label: l("Auftrag"), Items: items}}
 }
 
+// toolingOrderIDs: die sichtbaren Werkzeuge des Auftrags; zurückgenommene gehören nicht mehr dazu.
 func toolingOrderIDs(o toolingOrderRow) []string {
 	ids := make([]string, 0, len(o.Items))
 	for _, x := range o.Items {
-		ids = append(ids, x.ID)
+		if x.Result != tooling.ResUndone {
+			ids = append(ids, x.ID)
+		}
 	}
 	return ids
 }
@@ -786,8 +848,23 @@ func toolingResultForm(o toolingOrderRow, f url.Values) ([]tooling.ResultInput, 
 	return out, nil
 }
 
-// toolingResults bucht die Ergebnisse: alle oder keines.
+// errToolingDry beendet einen Probelauf: Alles ging, nichts wird festgeschrieben.
+var errToolingDry = errors.New("werkzeuge: probelauf")
+
+// toolingTryResults: Ginge die Buchung jetzt durch? Läuft wie die echte, samt Rechten und Sperren, und wird immer zurückgerollt.
+func (h *Handler) toolingTryResults(r *http.Request, list []tooling.ResultInput) error {
+	if err := h.toolingResults(r, nil, slices.Clone(list), true); !errors.Is(err, errToolingDry) {
+		return err
+	}
+	return nil
+}
+
+// toolingBookResults bucht die Ergebnisse: alle oder keines.
 func (h *Handler) toolingBookResults(r *http.Request, once func(context.Context, pgx.Tx) error, list []tooling.ResultInput) error {
+	return h.toolingResults(r, once, list, false)
+}
+
+func (h *Handler) toolingResults(r *http.Request, once func(context.Context, pgx.Tx) error, list []tooling.ResultInput, dry bool) error {
 	ctx := r.Context()
 	basis := toolingBasis{}
 	for i := range list {
@@ -823,6 +900,9 @@ func (h *Handler) toolingBookResults(r *http.Request, once func(context.Context,
 				return err
 			}
 		}
+		if dry {
+			return errToolingDry
+		}
 		return nil
 	})
 }
@@ -849,7 +929,7 @@ func (h *Handler) ToolingResultWeb(w http.ResponseWriter, r *http.Request) {
 	if err != nil && !errors.Is(err, errBookDone) {
 		text := toolingErr(lang, err)
 		setErrHead(w, text)
-		h.toolingOrderRender(w, r, r.PostForm, text, http.StatusUnprocessableEntity)
+		h.toolingOrderRender(w, r, r.PostForm, nil, text, http.StatusUnprocessableEntity)
 		return
 	}
 	http.Redirect(w, r, o.URL()+"?msg="+url.QueryEscape(tr(lang, "Ergebnis gebucht.")), http.StatusSeeOther)
@@ -871,7 +951,7 @@ func (h *Handler) ToolingOrderEditWeb(w http.ResponseWriter, r *http.Request) {
 	fail := func(err error) {
 		text := toolingErr(lang, err)
 		setErrHead(w, text)
-		h.toolingOrderRender(w, r, f, text, http.StatusUnprocessableEntity)
+		h.toolingOrderRender(w, r, nil, f, text, http.StatusUnprocessableEntity)
 	}
 	if err != nil {
 		fail(err)

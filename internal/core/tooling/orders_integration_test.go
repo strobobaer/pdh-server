@@ -73,7 +73,7 @@ func (e *env) release(task string) error {
 		if _, err := tx.Exec(context.Background(), `SELECT 1 FROM tasks WHERE id = $1 FOR UPDATE`, task); err != nil {
 			return err
 		}
-		if err := ReleaseTask(context.Background(), tx, task); err != nil {
+		if err := ReleaseTask(context.Background(), tx, task, false); err != nil {
 			return err
 		}
 		_, err := tx.Exec(context.Background(), `DELETE FROM tasks WHERE id = $1`, task)

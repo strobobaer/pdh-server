@@ -108,6 +108,10 @@ func (h *Handler) toolingAutoOrder(ctx context.Context, g []toolingAutoItem, now
 		if now, err := basis.read(ctx, tx); err != nil || now != before {
 			return err
 		}
+		// Einstellung der Art festhalten: Wird die Automatik gerade abgeschaltet, gilt das schon
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM tooling_kinds WHERE id = $1::uuid FOR SHARE`, g[0].Kind); err != nil {
+			return err
+		}
 		fresh, err := toolingAutoList(ctx, tx, g[0].Kind)
 		if err != nil {
 			return err
