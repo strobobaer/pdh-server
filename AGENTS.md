@@ -380,7 +380,7 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 - **`pipi`** (10.10.0.3, noch Testbetrieb, produktiv etwa ab 10.01.2027): 0.82.484 (28.12.2026). Adresse ist **`https://pipi.online`**
   (Tunnelziel `http://localhost:8090`). Der PDH-Port muss **8090** bleiben: mit 443 aus den Server-Einstellungen startete das PDH am 27.12.
   nicht (nginx belegt den Port); seither steht `PDH_SERVER_PORT=8090` in `/etc/pdh/pdh.env` (hat Vorrang vor der Oberfläche).
-- **Testverbund** (`pdh`, `pdh-server`, Zeuge): 0.82.487 (28.12.2026), Automatik an; Nextcloud 35.0.4, Kernel 7.0.0-56.
+- **Testverbund** (`pdh`, `pdh-server`, Zeuge): 0.82.492 (29.12.2026), Automatik an; Nextcloud 35.0.4, Kernel 7.0.0-56.
 - **10.10.0.202:** am 28.12.2026 vom Anwender neu aufgesetzt (eigenes PDH, 0.82.484, Einrichtung abgeschlossen); ändert nur der Anwender.
 - Browserabnahme der Pakete ab 0.82.302 vom Anwender bestätigt (25.12.2026).
 
@@ -598,6 +598,21 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 27. **Browserprüfung am Testverbund mit 0.82.487** (28.12.2026, alle Seiten, zwei Prüfer): Funde mit 0.82.488 behoben. Offen: „0min“
     als Dauer, Etiketten 62 × 29 quer und Kanban 90 × 128 schneiden Text ab (Frage an den Anwender), Freigeben von
     Vorlagen und Ausfüllformulare am PC nicht geprüft.
+
+28. **IT-Assets samt Vorgängen löschen** (Anwender 29.12.2026, **im Bau** in `D:/pdh-p-itdel`; Entwurf `2026-12-29-it-assets-loeschen-design.md` samt Antworten: Nachweise archivieren, gemeinsame Vorgänge behalten, bei fremder Abteilung Gerät stehen lassen, Vorgemerkte nach **30 Tagen automatisch**, Netzwerksuche gesperrt): heute verhindert `it_delete.go` das
+    Löschen, sobald etwas am Gerät hängt. Gewünscht: einzeln, mehrere angekreuzte oder alle gefilterten IT-Assets löschen, zugehörige
+    Vorgänge mit. Entschieden: „Sofort löschen“ **und** „Zum Löschen vormerken“ (vorhandener Bereinigungslauf, `record_state.go`),
+    vorher Übersicht, was mitgelöscht wird; bei „alle“ die Anzahl eintippen. Gebuchte **Zeiten bleiben** bei der Person und in der
+    Auswertung, mit Vermerk „gelöschtes IT-Asset“ samt Namen. Im Entwurf zu klären: `tasks.DeleteIn` und das Löschen von
+    Wartungsaufträgen lehnen gebuchte Zeit bisher ab; Materialbewegungen sind unveränderlich; laufende Arbeit am Terminal;
+    Vorgänge, die auch an einer Anlage hängen; Verknüpfungen mit Fremdsystemen. Nur Bereichsadministrator IT (`it.admin`).
+
+29. **Kennwort-Tresor für jeden Benutzer (Vaultwarden)** (Anwender 29.12.2026, Entwurf `2026-12-29-kennwort-tresor-design.md` im Zweig `kennwort-tresor`; **Probe im Labor läuft**, danach Etappen 1–3. Entschieden: auch über Cloudflare erreichbar, 2–3 Hauptverwalter und je Abteilung eigene, Kontowiederherstellung Pflicht, gesperrte Konten 90 Tage behalten):
+    Bitwarden-kompatibler Server als abschaltbarer Zusatzdienst auf dem eigenen Server, zuerst im Testverbund; persönliche Tresore und
+    gemeinsame Kennwörter je Abteilung. Das PDH lädt Benutzer ein, sperrt beim Ausscheiden, bietet den Menüpunkt „Kennwörter“; es kann
+    die Kennwörter nie lesen, das Master-Kennwort bleibt je Person nötig. Im Entwurf zu klären: was die Schnittstelle von Vaultwarden
+    (Einladen, Sperren, Sammlungen) wirklich erlaubt, Anmeldung über das PDH (OpenID Connect, das PDH ist bisher kein Anbieter dafür),
+    eigene Adresse mit Zertifikat, Sicherung, Umzug im Verbund, Updates, vergessenes Master-Kennwort, Lizenz (AGPL, nur als eigener Dienst).
 
 ### Wartet auf den Anwender
 
