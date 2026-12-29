@@ -382,7 +382,7 @@ func (h *Handler) renderMCPConsent(w http.ResponseWriter, code int, d *mcpConsen
 		return
 	}
 	t = bindLang(t, d.Lang)
-	if _, err := t.ParseFiles("web/templates/oauth_consent.gohtml"); err != nil {
+	if _, err := parsePages(t, "oauth_consent.gohtml"); err != nil {
 		componentLog("mcp").Error().Err(err).Msg("connector: freigabeseite")
 		http.Error(w, "Seite nicht darstellbar", http.StatusInternalServerError)
 		return

@@ -617,7 +617,7 @@ func (h *Handler) PushAlertPage(w http.ResponseWriter, r *http.Request) {
 	t, err := h.tmpl.Clone()
 	if err == nil {
 		t = bindLang(t, h.requestLang(r))
-		if _, err = t.ParseFiles("web/templates/push_alert.gohtml"); err == nil {
+		if _, err = parsePages(t, "push_alert.gohtml"); err == nil {
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			err = t.ExecuteTemplate(w, "push_alert.gohtml", v)

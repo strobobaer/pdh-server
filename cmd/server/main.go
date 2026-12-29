@@ -4,11 +4,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"context"
 	"fmt"
-	"html/template"
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -74,6 +72,9 @@ func main() {
 
 	logger.Init(cfg.Server.Env)
 	log.Info().Str("version", pdh.Version()).Str("commit", buildCommit).Str("env", cfg.Server.Env).Str("einstellungen", envPath).Msg("PDH startet")
+	if dir := pdh.DevFilesDir(); dir != "" {
+		log.Warn().Str("ordner", dir).Msg("entwicklungsschalter " + pdh.DevFilesEnv + " ist gesetzt: Vorlagen, Übersetzungen und Migrationen kommen aus diesem Ordner – im Betrieb entfernen")
+	}
 	if keyCreated {
 		log.Info().Str("datei", envPath).Msg("schlüssel für verschlüsselte server-einstellungen erzeugt (PDH_SETTINGS_KEY) – datei mitsichern!")
 	}
@@ -131,7 +132,7 @@ func main() {
 	mirrorReason := ""
 	if mirrorOn {
 		pctx, pcancel := context.WithTimeout(context.Background(), 30*time.Second)
-		pending, initialized, perr := database.PendingMigrations(pctx, db.Pool, "migrations")
+		pending, initialized, perr := database.PendingMigrations(pctx, db.Pool, pdh.Migrations())
 		pcancel()
 		if perr != nil {
 			log.Warn().Err(perr).Msg("spiegel: migrationsstand nicht ermittelbar – anmeldung eingeschränkt")
@@ -142,7 +143,7 @@ func main() {
 		// Die Datenbank ist neuer als das Programm (Update lief auf dem aktiven
 		// Server, dieser Spiegel hat noch das alte Programm): ebenfalls eingeschränkt.
 		vctx, vcancel := context.WithTimeout(context.Background(), 30*time.Second)
-		applied, known, verr := database.MigrationVersions(vctx, db.Pool, "migrations")
+		applied, known, verr := database.MigrationVersions(vctx, db.Pool, pdh.Migrations())
 		vcancel()
 		if verr != nil {
 			log.Warn().Err(verr).Msg("spiegel: migrationsnummern nicht lesbar – prüfung „programm zu alt“ übersprungen")
@@ -168,7 +169,7 @@ func main() {
 		if skipUpdateBackup(func(key string) string { return startupAppSetting(db, key) }, buildCommit) {
 			// Der Update-Agent hat vor dem Einspielen schon eine Rückfallkopie angelegt.
 			log.Info().Str("commit", buildCommit).Msg("Sicherung vor Update ausgelassen – Rückfallkopie vorhanden")
-		} else if err := web.BackupBeforeUpdate(backupCtx, db.Pool, buildCommit, "migrations"); err != nil {
+		} else if err := web.BackupBeforeUpdate(backupCtx, db.Pool, buildCommit, pdh.Migrations()); err != nil {
 			if os.Getenv("PDH_SKIP_UPDATE_BACKUP") == "1" {
 				log.Error().Err(err).Msg("vollsicherung vor dem update fehlgeschlagen – PDH_SKIP_UPDATE_BACKUP=1, update wird trotzdem angewendet")
 			} else {
@@ -180,7 +181,7 @@ func main() {
 
 		migrationCtx, migrationCancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer migrationCancel()
-		if err := database.RunMigrations(migrationCtx, db.Pool, "migrations"); err != nil {
+		if err := database.RunMigrationsFS(migrationCtx, db.Pool, pdh.Migrations()); err != nil {
 			log.Fatal().Err(err).Msg("migrationen")
 		}
 		log.Info().Msg("migrationen geprüft")
@@ -324,18 +325,10 @@ func main() {
 	checkSvc := checklists.NewService(checkRepo)
 	checkHandler := checklists.NewHandler(checkSvc)
 
-	// Templates laden
-	tmplPath := filepath.Join("web", "templates", "base.gohtml")
-	tmpl, err := template.New(filepath.Base(tmplPath)).Funcs(web.TemplateFuncs()).ParseFiles(tmplPath)
+	// Templates laden (aus dem Programm, nie aus dem Quellordner – programfiles.go)
+	tmpl, err := web.LoadTemplates()
 	if err != nil {
-		log.Fatal().Err(err).Str("path", tmplPath).Msg("templates laden fehlgeschlagen")
-	}
-	if _, err := tmpl.ParseGlob(filepath.Join("web", "templates", "widgets", "*.gohtml")); err != nil {
-		log.Fatal().Err(err).Msg("widget-templates laden fehlgeschlagen")
-	}
-	// Neuer Rahmen (0.90.0 Teil 2): zweite Wurzelvorlage neben base.gohtml (ui_frame.go)
-	if _, err := tmpl.ParseFiles(filepath.Join("web", "templates", "frame.gohtml")); err != nil {
-		log.Fatal().Err(err).Msg("frame.gohtml laden fehlgeschlagen")
+		log.Fatal().Err(err).Msg("templates laden fehlgeschlagen")
 	}
 	log.Info().Int("count", len(tmpl.Templates())).Msg("templates geladen")
 
@@ -489,7 +482,7 @@ func main() {
 	// Server aktualisiert, Migrationen repliziert), neu starten – dann ohne Einschränkung.
 	if restricted {
 		go watchSchemaCatchUp(context.Background(), 30*time.Second, func(ctx context.Context) (int, error) {
-			pending, initialized, err := database.PendingMigrations(ctx, db.Pool, "migrations")
+			pending, initialized, err := database.PendingMigrations(ctx, db.Pool, pdh.Migrations())
 			if err != nil || !schemaBehind(pending, initialized) {
 				return 0, err
 			}

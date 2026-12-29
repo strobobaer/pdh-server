@@ -5,8 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io/fs"
 	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,8 +23,15 @@ type migration struct {
 	Checksum string
 }
 
+// RunMigrations führt die Migrationen eines Ordners aus. Nur für Tests und Werkzeuge: Das Programm selbst nimmt
+// RunMigrationsFS mit pdh.Migrations(), nie den Quellordner (der kann beim Update schon weiter sein).
 func RunMigrations(ctx context.Context, pool *pgxpool.Pool, dir string) error {
-	migrations, err := loadMigrations(dir)
+	return RunMigrationsFS(ctx, pool, os.DirFS(dir))
+}
+
+// RunMigrationsFS führt die noch nicht angewendeten Migrationen aus files aus.
+func RunMigrationsFS(ctx context.Context, pool *pgxpool.Pool, files fs.FS) error {
+	migrations, err := loadMigrations(files)
 	if err != nil {
 		return err
 	}
@@ -75,8 +82,8 @@ func RunMigrations(ctx context.Context, pool *pgxpool.Pool, dir string) error {
 	return nil
 }
 
-func loadMigrations(dir string) ([]migration, error) {
-	entries, err := os.ReadDir(dir)
+func loadMigrations(files fs.FS) ([]migration, error) {
+	entries, err := fs.ReadDir(files, ".")
 	if err != nil {
 		return nil, fmt.Errorf("migrationen lesen: %w", err)
 	}
@@ -93,8 +100,7 @@ func loadMigrations(dir string) ([]migration, error) {
 			return nil, err
 		}
 
-		path := filepath.Join(dir, name)
-		content, err := os.ReadFile(path)
+		content, err := fs.ReadFile(files, name)
 		if err != nil {
 			return nil, fmt.Errorf("migration %s lesen: %w", name, err)
 		}
@@ -236,8 +242,8 @@ func runMigration(ctx context.Context, pool *pgxpool.Pool, m migration) error {
 // PendingMigrations liefert die noch nicht angewendeten Migrationen und
 // ob die Datenbank ueberhaupt schon eingerichtet ist (false = frische
 // Datenbank, dann gibt es nichts zu sichern).
-func PendingMigrations(ctx context.Context, pool *pgxpool.Pool, dir string) (pending []string, initialized bool, err error) {
-	migrations, err := loadMigrations(dir)
+func PendingMigrations(ctx context.Context, pool *pgxpool.Pool, files fs.FS) (pending []string, initialized bool, err error) {
+	migrations, err := loadMigrations(files)
 	if err != nil {
 		return nil, false, err
 	}
@@ -274,8 +280,8 @@ func PendingMigrations(ctx context.Context, pool *pgxpool.Pool, dir string) (pen
 
 // MigrationVersions liefert die in der Datenbank angewendeten und die im
 // Programm bekannten Migrationsnummern (für die Prüfung „Programm zu alt“).
-func MigrationVersions(ctx context.Context, pool *pgxpool.Pool, dir string) (applied, known []int, err error) {
-	migrations, err := loadMigrations(dir)
+func MigrationVersions(ctx context.Context, pool *pgxpool.Pool, files fs.FS) (applied, known []int, err error) {
+	migrations, err := loadMigrations(files)
 	if err != nil {
 		return nil, nil, err
 	}
