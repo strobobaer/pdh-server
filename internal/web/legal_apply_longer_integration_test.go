@@ -32,13 +32,16 @@ func TestLegalApplyLongerNeedsConfirm(t *testing.T) {
 	linked := func(id string) bool {
 		return e.n(`SELECT count(*) FROM infra_obligations WHERE id = $1::uuid AND legal_duty_id = $2::uuid`, id, duty) == 1
 	}
-	code, _, body = e.apply(duty, e.pA, "o:"+long)
+	choice := func(id string) string {
+		return legalLinkChoice(id, e.str(`SELECT title FROM infra_obligations WHERE id = $1::uuid`, id))
+	}
+	code, _, body = e.apply(duty, e.pA, choice(long))
 	if code != http.StatusConflict || linked(long) || !strings.Contains(body, "längeren Abstand") || !strings.Contains(body, `data-field="laenger_`+long) {
 		t.Errorf("ohne Bestätigung: HTTP %d, zugeordnet %v", code, linked(long))
 	}
 	// Die abgelehnte Vorschau kommt mit der Auswahl wieder, auch für die anderen Anlagen
-	code, _, body = e.apply(duty, e.pA, "o:"+long, e.pA2, "skip")
-	for _, s := range []string{`name="schritt" value="anlegen"`, `value="o:` + long + `" selected`, `value="skip" selected`, `name="interval_months" value="12"`} {
+	code, _, body = e.apply(duty, e.pA, choice(long), e.pA2, "skip")
+	for _, s := range []string{`name="schritt" value="anlegen"`, `value="` + choice(long) + `" selected`, `value="skip" selected`, `name="interval_months" value="12"`} {
 		if code != http.StatusConflict || !strings.Contains(body, s) {
 			t.Errorf("Vorschau nach der Ablehnung (HTTP %d) ohne %s", code, s)
 		}
@@ -46,10 +49,10 @@ func TestLegalApplyLongerNeedsConfirm(t *testing.T) {
 	if code, _, _ = e.apply(duty, e.pA, "o:"+strings.ToUpper(long)); code != http.StatusConflict || linked(long) {
 		t.Errorf("Kennung in Großbuchstaben umgeht die Bestätigung: HTTP %d, zugeordnet %v", code, linked(long))
 	}
-	if code, _, body = e.apply(duty, e.pA2, "o:"+short); code != http.StatusSeeOther || !linked(short) {
+	if code, _, body = e.apply(duty, e.pA2, choice(short)); code != http.StatusSeeOther || !linked(short) {
 		t.Errorf("kürzerer Abstand braucht keine Bestätigung: HTTP %d %.200s", code, body)
 	}
-	g := url.Values{"schritt": {"anlegen"}, "anlage": {e.pA}, "wahl_" + e.pA: {"o:" + long}, "laenger_" + long: {"1"}, "interval_months": {"6"}, "remind_days": {"30"}, "stand": {e.stamp(duty)}}
+	g := url.Values{"schritt": {"anlegen"}, "anlage": {e.pA}, "wahl_" + e.pA: {choice(long)}, "laenger_" + long: {"1"}, "interval_months": {"6"}, "remind_days": {"30"}, "stand": {e.stamp(duty)}}
 	if code, _, body = e.call("POST", e.editor, path, g); code != http.StatusSeeOther || !linked(long) {
 		t.Errorf("mit Bestätigung: HTTP %d %.200s", code, body)
 	}
