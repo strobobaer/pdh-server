@@ -31,7 +31,7 @@ func (t Template) WithLetterhead(l Letterhead) Template {
 			page := t.page(ps)
 			page.More = nil
 			more[i] = page.WithLetterhead(l).pageSet()
-			more[i].Body = ps.Body
+			more[i].Body, more[i].When = ps.Body, ps.When
 		}
 		t.More = more
 	}

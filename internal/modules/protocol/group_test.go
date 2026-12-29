@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"bytes"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -164,6 +165,40 @@ func TestPageCondition(t *testing.T) {
 		if out, err := Render(condTpl(when), empty, Stamp{}); err != nil || !bytes.HasPrefix(out, []byte("%PDF")) {
 			t.Fatal(err)
 		}
+	}
+}
+
+// Der Firmenkopf ändert nur Kopf, Fuß und Ränder einer Seite: Bedingung und Inhalt bleiben (Browserprüfung 28.12.2026).
+func TestPageConditionWithLetterhead(t *testing.T) {
+	lh := Letterhead{Margin: 15, HeaderH: 10, FooterH: 8, Width: 180, Header: []Element{{Type: ElText, Text: "Firma", W: 80, H: 5}}}
+	empty := Data{Tables: map[string]Table{"parts": {}}}
+	for _, mode := range []string{FrameCompany, FrameNone, FrameOwn} {
+		tpl := condTpl("parts")
+		tpl.HeadMode, tpl.FootMode = mode, mode
+		tpl = tpl.WithLetterhead(lh)
+		if list, pages := traced(t, tpl, empty); pages != 2 || has(list, "zwei") {
+			t.Errorf("Kopf %q: leere Seite gedruckt (%d Seiten) %s", mode, pages, texts(list))
+		}
+		if strings.Contains(officeAll(Office(tpl, empty, Stamp{}).Body), "zwei") {
+			t.Errorf("Kopf %q: Word/Excel enthält die leere Seite", mode)
+		}
+	}
+	// Jedes Feld der Seitenart kommt wieder heraus (neue Felder dürfen nicht still verloren gehen).
+	var full PageSet
+	v := reflect.ValueOf(&full).Elem()
+	for i := range v.NumField() {
+		switch f := v.Field(i); f.Kind() {
+		case reflect.Float64:
+			f.SetFloat(float64(i + 1))
+		case reflect.String:
+			f.SetString("x")
+		default:
+			f.Set(reflect.ValueOf([]Element{{Type: ElText, Text: v.Type().Field(i).Name}}))
+		}
+	}
+	tpl := Template{HeadMode: FrameOwn, FootMode: FrameOwn, More: []PageSet{full}}
+	if got := tpl.WithLetterhead(lh).More[0]; !reflect.DeepEqual(got, full) {
+		t.Errorf("Seitenart verändert:\n%+v\n%+v", got, full)
 	}
 }
 
