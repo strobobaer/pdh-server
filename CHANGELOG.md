@@ -22,6 +22,21 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 - Stammzertifikate trägt nur ein Administrator mit dem Recht „Server-Einstellungen“ ohne Abteilungsgrenze ein, nach Vergleich des Fingerabdrucks und mit eigenem Kennwort. Vor dem Ablauf kommt 60, 30 und 7 Tage vorher eine Nachricht.
 
+## [0.82.499] – 2026-12-29
+
+### Neu
+- Etiketten-Designer: „Verkleinern bis“ legt je Feld die kleinste Schrift fest – lange Texte brechen um und werden bis dahin kleiner, statt abgeschnitten zu werden. Ein Feld darf jetzt bis zu acht Zeilen haben.
+
+### Geändert
+- Mitgelieferte Etiketten und Kanban-Karten sind neu aufgeteilt: mehr Zeilen, größere Schrift, wo Platz ist, und etwas mehr Abstand zum QR-Code. Unveränderte mitgelieferte Vorlagen bekommen die neue Gestaltung beim Update als neue Revision, auch wenn sie als Standard gesetzt sind; geänderte, umbenannte und gelöschte bleiben, wie sie sind.
+- Etikett 62 × 50 mm: Der QR-Code ist kleiner als bisher, weil daneben kaum Platz für den Text blieb.
+- Der Druck ohne eigene Vorlage sieht im Browser, als PDF, auf Zebra und auf DYMO jetzt gleich aus.
+
+### Behoben
+- Mitgelieferte Etiketten und Kanban-Karten schneiden Text nicht mehr mitten im Buchstaben ab: Er bricht um, wird bis zu einer lesbaren Größe kleiner und endet erst dann mit „…“. Teile-, Serien- und Inventarnummern stehen vollständig da. Eine Zahl wird nie zerschnitten: Bei Mengen fällt zuerst die Einheit weg, und passt die Zahl gar nicht, steht dort „…“.
+- Druck querformatiger Etiketten auf einem Netzwerkdrucker: Die Seite lag hochkant und der Text neben dem QR-Code fehlte. Jetzt hat sie die Größe des Etiketts.
+- Die Zeichenfläche des Etiketten-Designers zeigt bei diesen Feldern denselben Umbruch wie der Druck.
+
 ## [0.82.498] – 2026-12-29
 
 ### Neu

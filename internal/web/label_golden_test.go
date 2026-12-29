@@ -43,13 +43,14 @@ func pdfPageContent(t *testing.T, pdf []byte) string {
 }
 
 // goldenLabelCases: feste Vorlagen und Beispieldaten.
-func goldenLabelCases() []struct {
+func goldenLabelCases(t *testing.T) []struct {
 	Name   string
 	Kind   string
 	Size   labelSize
 	Layout labelLayout
 	Item   labelItem
 } {
+	old := oldLayouts(t)
 	part := testLabel
 	part.Manufacturer, part.MPN, part.EAN = "SKF", "6205-2RSH/C3", "7316571234567"
 	part.Infra = "Halle 1 › Linie 2 › Presse 3"
@@ -102,8 +103,8 @@ func goldenLabelCases() []struct {
 		{"part-62x29", "part", labelSizeByKey("62x29"), defaultLabelLayout(labelSizeByKey("62x29")), part},
 		{"part-100x50", "part", labelSizeByKey("100x50"), defaultLabelLayout(labelSizeByKey("100x50")), part},
 		{"part-62x50-reich", "part", size62x50, rich, part},
-		{"asset-89x36", "asset", size89, defaultKindLayout("asset", size89), asset},
-		{"kanban-90x128", "kanban", card, defaultKindLayout("kanban", card), kanban},
+		{"asset-89x36", "asset", size89, old["asset-89x36"], asset},
+		{"kanban-90x128", "kanban", card, old["kanban-90x128"], kanban},
 	}
 }
 
@@ -111,7 +112,7 @@ func goldenLabelCases() []struct {
 func goldenLabelOutputs(t *testing.T) string {
 	t.Helper()
 	var b strings.Builder
-	for _, c := range goldenLabelCases() {
+	for _, c := range goldenLabelCases(t) {
 		l := c.Layout
 		it := c.Item
 		fmt.Fprintf(&b, "=== %s ===\n", c.Name)

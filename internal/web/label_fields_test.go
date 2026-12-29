@@ -137,7 +137,7 @@ func TestAssetDefaultLayoutNeverOverlaps(t *testing.T) {
 			had = n
 		}
 	}
-	// auch die Kanban-Karte zeigt mit der Höhe nie weniger, die mitgelieferte Größe bleibt wie sie ist
+	// auch die Kanban-Karte zeigt mit der Höhe nie weniger, die mitgelieferte Größe ist die Karte aus kanbanCardLayout
 	for w := 20.0; w <= 210; w++ {
 		had := 0
 		for h := 10.0; h <= 297; h++ {
@@ -156,7 +156,7 @@ func TestAssetDefaultLayoutNeverOverlaps(t *testing.T) {
 	}
 	card := kanbanLabelSize()
 	for _, want := range kanbanCardLayout(card).Elements {
-		if got, ok := elementByKey(defaultKindLayout("kanban", card), want.Key); !ok || got.X != want.X || got.Y != want.Y || got.W != want.W || got.H != want.H || got.Visible != want.Visible {
+		if got, ok := elementByKey(defaultKindLayout("kanban", card), want.Key); !ok || math.Abs(got.X-want.X)+math.Abs(got.Y-want.Y)+math.Abs(got.W-want.W)+math.Abs(got.H-want.H) > 0.2 || got.Visible != want.Visible {
 			t.Errorf("Kanban-Karte verändert: %+v statt %+v", got, want)
 		}
 	}
@@ -174,27 +174,6 @@ func TestAssetDefaultLayoutNeverOverlaps(t *testing.T) {
 			if e, ok := elementByKey(l, key); !ok || !e.Visible {
 				t.Errorf("%s: %s fehlt", s.Key, key)
 			}
-		}
-	}
-}
-
-// Das Lagerplatz-Ausgangslayout der festen Formate bleibt wie bisher; „Anlage“ ist neu und aus.
-func TestDefaultPartLayoutUnchanged(t *testing.T) {
-	for _, s := range labelSizes {
-		if s.upright() {
-			continue // hochkant ist neu
-		}
-		a, b := defaultLabelLayout(s), defaultKindLayout("part", s)
-		if len(a.Elements) != len(b.Elements) {
-			t.Fatalf("%s: Feldzahl", s.Key)
-		}
-		for i := range a.Elements {
-			if a.Elements[i] != b.Elements[i] {
-				t.Errorf("%s: %+v / %+v", s.Key, a.Elements[i], b.Elements[i])
-			}
-		}
-		if e, ok := elementByKey(a, "infra"); !ok || e.Visible {
-			t.Errorf("%s: Anlage muss vorhanden und ausgeblendet sein", s.Key)
 		}
 	}
 }

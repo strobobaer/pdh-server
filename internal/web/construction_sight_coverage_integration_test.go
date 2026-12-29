@@ -141,6 +141,9 @@ func covCheck(rec *httptest.ResponseRecorder, w covExpect) string {
 	if w.loc != "" && rec.Header().Get("Location") != w.loc {
 		bad = append(bad, fmt.Sprintf("Location %q statt %q", rec.Header().Get("Location"), w.loc))
 	}
+	// Etiketten verteilen lange Namen auf Zeilen: Umbrüche wie Leerzeichen lesen, damit auch die
+	// Gegenprobe („lacks“) einen umbrochenen Namen findet.
+	b = strings.Join(strings.Fields(b), " ")
 	for _, s := range w.has {
 		if !strings.Contains(b, s) {
 			bad = append(bad, fmt.Sprintf("enthält %q nicht", s))
