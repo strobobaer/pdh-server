@@ -48,7 +48,8 @@ const (
 	// Byte; ab 128 entstünde ein kaputtes Paket.
 	maxCommunityLen = 127
 
-	// v1 kennt kein GetBulk – jede Tabellenzeile ist eine eigene Anfrage. Damit eine Abfrage
+	// v1 kennt kein GetBulk – jede Tabellenzeile ist eine eigene Anfrage (Prefetch liest dabei
+	// mehrere Spalten auf einmal). Damit eine Abfrage
 	// im Zeitlimit bleibt, ist nach so vielen Zeilen je Spalte Schluss.
 	maxRowsV1 = 512
 )
@@ -240,6 +241,10 @@ var (
 	errOdd = errors.New("snmp: unpassende Antwort")
 )
 
+func errMode() error {
+	return configErr("mode", "Art der Abfrage unbekannt – bitte aus der Liste wählen")
+}
+
 func configErr(field, msg string) error { return &Error{Kind: KindConfig, Msg: msg, Field: field} }
 
 // Field nennt das Formularfeld eines Fehlers aus Validate ("" = keines).
@@ -292,10 +297,17 @@ func (c *Client) wrap(err error) error {
 	return &Error{Kind: k, Msg: msg, Err: err}
 }
 
+// Hinweise zu einer Antwort, die kein Fehler ist (Detail.Partial, Detail.Empty).
+const (
+	MsgPartial = "Das Gerät antwortet, ist aber zu langsam – die Angaben sind unvollständig"
+	// MsgMute: v1/v2c, gar keine Antwort (errMute).
+	MsgMute  = "Keine Antwort – Gerät aus, SNMP nicht eingeschaltet oder Community falsch (bei falscher Community schweigt das Gerät)"
+	MsgEmpty = "Das Gerät antwortet, gibt aber nichts frei – Leserecht am Gerät prüfen"
+)
+
 const (
 	msgAuth  = "Zugang abgelehnt – Profil prüfen"
 	msgLocal = "Abfrage nicht möglich – Netzfehler am PDH-Server"
-	msgMute  = "Keine Antwort – Gerät aus, SNMP nicht eingeschaltet oder Community falsch (bei falscher Community schweigt das Gerät)"
 )
 
 // Klartext, der von der Art abhängt; ohne Eintrag gilt der Text der Vorgabe (authPriv).
@@ -379,7 +391,7 @@ func classifyRaw(err error, mode string) (Kind, string) {
 	case errors.Is(err, context.Canceled):
 		return KindOther, "Abfrage abgebrochen"
 	case errors.Is(err, errMute):
-		return KindTimeout, msgMute
+		return KindTimeout, MsgMute
 	case isTimeout(err):
 		return KindTimeout, "Keine Antwort"
 	case isNetErr(err):
@@ -511,7 +523,7 @@ func (c Config) Validate() error {
 	}
 	m, ok := ModeOf(c.Mode)
 	if !ok {
-		return configErr("mode", "Art der Abfrage unbekannt – bitte aus der Liste wählen")
+		return errMode()
 	}
 	if m.Community {
 		return validCommunity(c.Community)

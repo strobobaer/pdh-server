@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/gosnmp/gosnmp"
@@ -20,6 +22,16 @@ type session interface {
 	// RowLimit: höchstens so viele Tabellenzeilen je Spalte sind sinnvoll (v1: eine Anfrage je Zeile).
 	RowLimit() int
 	Close() error
+}
+
+// prefetcher: Sitzungen, die mehrere Spalten auf einmal lesen können (goSession, nur v1).
+type prefetcher interface {
+	Prefetch(cols []string, stop func(p gosnmp.SnmpPDU) bool) bool
+}
+
+func prefetch(s session, cols []string, stop func(p gosnmp.SnmpPDU) bool) bool {
+	p, ok := s.(prefetcher)
+	return ok && p.Prefetch(cols, stop)
 }
 
 func authProto(key string) gosnmp.SnmpV3AuthProtocol {
@@ -64,6 +76,16 @@ type goSession struct {
 	// Anfrage. Daraus wird bei v3 erkannt: Kennung beantwortet, angemeldete Anfrage nicht (errSilent).
 	recv int
 	ok   bool
+	// modeErr: unbekannte Art – es wird gar nicht erst verbunden.
+	modeErr error
+	// cache: mit Prefetch im Voraus gelesene Spalten (nur v1); BulkWalk gibt sie von dort aus.
+	cache map[string]colRows
+}
+
+// colRows: die gelesenen Zeilen einer Spalte. err: Danach brach das Lesen ab.
+type colRows struct {
+	rows []gosnmp.SnmpPDU
+	err  error
 }
 
 // openGoSNMP baut die Sitzung zur bereits geprüften Adresse ip. Control prüft die
@@ -91,7 +113,11 @@ func openGoSNMP(ctx context.Context, ip net.IP, cfg Config) session {
 		},
 		OnRecv: func(*gosnmp.GoSNMP) { s.recv++ },
 	}
-	m, _ := ModeOf(cfg.Mode) // Validate hat die Art geprüft
+	m, ok := ModeOf(cfg.Mode)
+	if !ok { // Validate lässt das nicht zu; nie auf eine unsichere Art ausweichen
+		s.modeErr = errMode()
+		return s
+	}
 	switch m.Key {
 	case ModeV1:
 		s.g.Version, s.g.Community = gosnmp.Version1, cfg.Community
@@ -124,8 +150,13 @@ func (s *goSession) RowLimit() int {
 	return max(maxIfRows, maxEntRows)
 }
 
-func (s *goSession) Connect() error { return s.g.Connect() }
-func (s *goSession) Close() error   { return s.g.Close() }
+func (s *goSession) Connect() error {
+	if s.modeErr != nil {
+		return s.modeErr
+	}
+	return s.g.Connect()
+}
+func (s *goSession) Close() error { return s.g.Close() }
 
 // fail deutet einen Fehler der Bibliothek: Kam vor der ersten angemeldeten Antwort schon
 // ein Paket an (die Antwort auf die Suche nach der Kennung) und danach nichts mehr, lebt
@@ -198,6 +229,14 @@ func (s *goSession) getEach(oids []string) ([]gosnmp.SnmpPDU, error) {
 }
 
 func (s *goSession) BulkWalk(root string, fn func(gosnmp.SnmpPDU) error) error {
+	if c, ok := s.cache[root]; ok {
+		for _, p := range c.rows {
+			if err := fn(p); err != nil {
+				return err
+			}
+		}
+		return c.err
+	}
 	walk := s.g.BulkWalk
 	if s.g.Version == gosnmp.Version1 {
 		walk = s.g.Walk // GetNext; das Ende meldet v1 mit noSuchName, für die Bibliothek kein Fehler
@@ -206,6 +245,122 @@ func (s *goSession) BulkWalk(root string, fn func(gosnmp.SnmpPDU) error) error {
 		return s.fail(err)
 	}
 	return nil
+}
+
+// Prefetch liest bei v1 mehrere Spalten gemeinsam: Jede Anfrage holt die nächste Zeile aller
+// Spalten, statt jede Spalte einzeln abzulaufen – sonst dauert ein Gerät mit vielen
+// Anschlüssen zu lange. Das Gelesene gibt BulkWalk danach ohne weitere Anfragen aus; brach
+// das Lesen ab, liefert er die vorhandenen Zeilen und dann den Fehler. stop beendet nach der
+// Zeile, in der es wahr wird (nil = bis zum Ende). false: nichts im Voraus gelesen (v2c/v3 oder
+// das Gerät antwortet unpassend), die Spalten werden einzeln gelesen.
+func (s *goSession) Prefetch(cols []string, stop func(p gosnmp.SnmpPDU) bool) bool {
+	if s.g.Version != gosnmp.Version1 {
+		return false
+	}
+	type column struct {
+		col, last string
+		rows      []gosnmp.SnmpPDU
+	}
+	all := make([]*column, len(cols))
+	for i, col := range cols {
+		all[i] = &column{col: col, last: col}
+	}
+	active := append([]*column(nil), all...)
+	single := false // das Gerät schafft keine Sammelfrage
+	var late error
+	// eine Zeile mehr als die Grenze: daran erkennt walkCol, dass abgeschnitten wurde
+	for n := 0; n <= maxRowsV1 && len(active) > 0 && late == nil; n++ {
+		got := make([]gosnmp.SnmpPDU, len(active)) // leer = Ende der Spalte
+		whole := false
+		if !single || len(active) == 1 {
+			oids := make([]string, len(active))
+			for i, c := range active {
+				oids[i] = c.last
+			}
+			res, err := s.nextV1(oids)
+			switch {
+			case err != nil:
+				late, whole = err, true
+			case res.Error == gosnmp.NoError && len(res.Variables) == len(active):
+				copy(got, res.Variables)
+				whole = true
+			case res.Error == gosnmp.NoError:
+				return false
+			case res.Error == gosnmp.TooBig, res.Error == gosnmp.GenErr:
+				single = true
+			}
+			if len(active) == 1 && res != nil && res.Error != gosnmp.NoError {
+				whole = true // einzeln abgelehnt: Ende der Spalte
+			}
+		}
+		// Die Sammelfrage wurde abgelehnt, weil eine der Spalten am Ende der MIB ist. Welche,
+		// melden nicht alle Geräte richtig – deshalb jede einzeln fragen.
+		for i := 0; !whole && i < len(active) && late == nil; i++ {
+			res, err := s.nextV1([]string{active[i].last})
+			switch {
+			case err != nil:
+				late = err
+			case res.Error == gosnmp.NoError && len(res.Variables) == 1:
+				got[i] = res.Variables[0]
+			case res.Error == gosnmp.NoError:
+				return false
+			}
+		}
+		halt := false
+		next := active[:0:0]
+		for i, c := range active {
+			p := got[i]
+			if _, ok := rowIndex(p.Name, c.col); ok && oidAfter(p.Name, c.last) {
+				c.rows, c.last = append(c.rows, p), p.Name
+				halt = halt || stop != nil && stop(p)
+			} else if late == nil {
+				continue // Ende der Spalte
+			}
+			next = append(next, c)
+		}
+		active = next
+		if halt {
+			break
+		}
+	}
+	if s.cache == nil {
+		s.cache = map[string]colRows{}
+	}
+	for _, c := range all {
+		s.cache[c.col] = colRows{rows: c.rows}
+	}
+	if late != nil {
+		for _, c := range active {
+			s.cache[c.col] = colRows{rows: c.rows, err: late}
+		}
+	}
+	return true
+}
+
+// nextV1: eine GetNext-Anfrage, geprüft wie Get.
+func (s *goSession) nextV1(oids []string) (*gosnmp.SnmpPacket, error) {
+	res, err := s.g.GetNext(oids)
+	if err != nil {
+		return nil, s.fail(err)
+	}
+	if res == nil || res.Version != s.g.Version || res.PDUType != gosnmp.GetResponse {
+		return nil, errOdd
+	}
+	s.ok = true
+	return res, nil
+}
+
+// oidAfter: a steht in der Reihenfolge der MIB nach b (Schutz vor Geräten, die im Kreis antworten).
+func oidAfter(a, b string) bool {
+	as, bs := strings.Split(trimDot(a), "."), strings.Split(trimDot(b), ".")
+	for i := 0; i < len(as) && i < len(bs); i++ {
+		x, _ := strconv.ParseUint(as[i], 10, 32)
+		y, _ := strconv.ParseUint(bs[i], 10, 32)
+		if x != y {
+			return x > y
+		}
+	}
+	return len(as) > len(bs)
 }
 
 // reportErr deutet einen durchgereichten Report nach seiner Kennung (usmStats…, RFC 3414).

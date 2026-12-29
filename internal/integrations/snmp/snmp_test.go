@@ -490,15 +490,22 @@ func TestFehlerVerbindenUndDurchlauf(t *testing.T) {
 		t.Error("Sitzung nach Fehler beim Verbinden nicht geschlossen")
 	}
 
-	for _, col := range []string{colEntClass, colIfType, colIfName, colIfOperStatus} {
+	// Zeitablauf nach der ersten Antwort: unvollständig statt Fehler; Anschlüsse nur mit gelesenem Zustand.
+	for col, ports := range map[string]int{colEntClass: 24, colIfType: 0, colIfName: 24, colIfOperStatus: 0} {
 		f = fakeSwitch()
 		f.walkErr[col] = fmt.Errorf("request timeout (after 1 retries): %w", gosnmp.ErrMaxRetriesExceeded)
 		d, err := clientWith(f, testConfig).Detail(context.Background())
-		if Classify(err) != KindTimeout {
-			t.Errorf("Abbruch in %s: Art = %v", col, Classify(err))
+		if err != nil || !d.Partial || d.Name != "sw-halle-1" || d.MAC != "00:11:22:33:44:55" || len(d.Ports) != ports {
+			t.Errorf("Zeitablauf in %s: %+v %v", col, d, err)
 		}
-		if d.Name != "" || len(d.Ports) != 0 {
-			t.Errorf("Abbruch in %s: halbes Ergebnis geliefert: %+v", col, d)
+	}
+	// Jeder andere Fehler bleibt einer – ohne halbes Ergebnis.
+	for _, col := range []string{colEntClass, colIfType, colIfName, colIfOperStatus} {
+		f = fakeSwitch()
+		f.walkErr[col] = gosnmp.ErrWrongDigest
+		d, err := clientWith(f, testConfig).Detail(context.Background())
+		if Classify(err) != KindAuth || d.Name != "" || len(d.Ports) != 0 {
+			t.Errorf("Abbruch in %s: %+v %v", col, d, err)
 		}
 	}
 }

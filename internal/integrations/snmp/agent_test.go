@@ -7,9 +7,11 @@ import (
 	"net"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/gosnmp/gosnmp"
 )
@@ -25,6 +27,11 @@ type agent struct {
 	from *net.UDPConn
 	// asVersion: Antwort mit anderer Version als gefragt (nur v1/v2c).
 	asVersion *gosnmp.SnmpVersion
+
+	// silentAfter: nach so vielen Antworten schweigt das Gerät (0 = nie).
+	silentAfter int
+	// badIndex: Ablehnungen nennen immer die erste Kennung (Fehler mancher Geräte).
+	badIndex bool
 
 	mu   sync.Mutex
 	pdus []gosnmp.PDUType // angekommene Anfragen
@@ -51,6 +58,12 @@ func startAgent(t *testing.T, want Config, vals map[string]gosnmp.SnmpPDU) *agen
 			}
 			if err != nil {
 				continue // Windows meldet hier den zugegangenen Port eines früheren Empfängers
+			}
+			a.mu.Lock()
+			silent := a.silentAfter > 0 && len(a.pdus) >= a.silentAfter
+			a.mu.Unlock()
+			if silent {
+				continue
 			}
 			if out := a.answer(append([]byte(nil), buf[:n]...)); out != nil {
 				_, _ = a.from.WriteToUDP(out, addr)
@@ -172,6 +185,9 @@ func (a *agent) respond(req *gosnmp.SnmpPacket, v1 bool) *gosnmp.SnmpPacket {
 	res := &gosnmp.SnmpPacket{PDUType: gosnmp.GetResponse, RequestID: req.RequestID}
 	refuse := func(i int) *gosnmp.SnmpPacket {
 		res.Error, res.ErrorIndex, res.Variables = gosnmp.NoSuchName, uint8(i+1), nil
+		if a.badIndex {
+			res.ErrorIndex = 1
+		}
 		for _, v := range req.Variables {
 			res.Variables = append(res.Variables, gosnmp.SnmpPDU{Name: v.Name, Type: gosnmp.Null})
 		}
@@ -329,6 +345,109 @@ func TestV1Zeilengrenze(t *testing.T) {
 	}
 }
 
+// bigSwitch: n Anschlüsse; ohne Bridge-Adresse und ohne ENTITY-MIB.
+func bigSwitch(n int) map[string]gosnmp.SnmpPDU {
+	f := newFakeSession()
+	f.str(oidSysName, "sw-gross")
+	f.str(oidSysDescr, "Grosser Switch")
+	for i := 1; i <= n; i++ {
+		f.num(row(colIfType, i), ifTypeEthernet)
+		f.num(row(colIfOperStatus, i), 1)
+		f.str(row(colIfName, i), "ge"+strconv.Itoa(i))
+		f.vals[trimDot(row(colIfHighSpeed, i))] = gosnmp.SnmpPDU{Name: row(colIfHighSpeed, i), Type: gosnmp.Gauge32, Value: uint32(1000)}
+		f.str(row(colIfPhysAddr, i), string([]byte{0, 0x11, 0x22, 0x33, byte(i >> 8), byte(i)}))
+	}
+	return f.vals
+}
+
+// v1: Alle Spalten gehen gemeinsam in eine Anfrage – 200 Anschlüsse brauchen gut 200
+// Anfragen statt 1000. Auch dann, wenn das Gerät bei Ablehnungen die falsche Kennung nennt.
+func TestV1SpaltenGemeinsam(t *testing.T) {
+	loopback(t)
+	for _, bad := range []bool{false, true} {
+		a := startAgent(t, Config{Mode: ModeV1, Community: "lesen"}, bigSwitch(200))
+		a.badIndex = bad
+		d, err := New(a.cfg()).Detail(context.Background())
+		if err != nil || d.Partial || d.PortsCut || len(d.Ports) != 200 || d.MAC != "00:11:22:33:00:01" ||
+			d.Ports[199] != (Port{Idx: 200, Name: "ge200", Up: true, SpeedMbps: 1000}) {
+			t.Fatalf("falscher Index %v: %d Anschlüsse, %v, %+v", bad, len(d.Ports), err, d.MAC)
+		}
+		if n := a.seen(gosnmp.GetNextRequest); n > 220 {
+			t.Errorf("falscher Index %v: %d Anfragen", bad, n)
+		}
+	}
+}
+
+// Zeitablauf nach der ersten Antwort: Das Gelesene kommt als unvollständig zurück, nie mit
+// Anschlüssen, deren Zustand nicht gelesen ist. Ohne jede Antwort bleibt es ein Fehler.
+func TestZeitablaufTeildaten(t *testing.T) {
+	loopback(t)
+	for _, c := range []struct {
+		mode  string
+		after int
+		ports int // Anschlüsse mindestens
+	}{{ModeV1, 60, 50}, {ModeV2c, 1, 0}, {ModeV2c, 10, 0}, {ModeV2c, 14, 50}} {
+		t.Run(c.mode+"/"+strconv.Itoa(c.after), func(t *testing.T) {
+			t.Parallel()
+			a := startAgent(t, Config{Mode: c.mode, Community: "lesen"}, bigSwitch(200))
+			a.silentAfter = c.after
+			ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+			defer cancel()
+			d, err := New(a.cfg()).Detail(ctx)
+			if err != nil || !d.Partial || d.Name != "sw-gross" || d.Model != "Grosser Switch" || d.Empty() {
+				t.Fatalf("%+v %v", d, err)
+			}
+			if len(d.Ports) < c.ports || len(d.Ports) >= 200 && c.mode == ModeV1 {
+				t.Errorf("%d Anschlüsse", len(d.Ports))
+			}
+			for _, p := range d.Ports {
+				if !p.Up {
+					t.Fatalf("Anschluss mit ungelesenem Zustand: %+v", p)
+				}
+			}
+			if c.mode == ModeV1 && (d.MAC != "00:11:22:33:00:01" || !d.PortsCut || d.Ports[0].Name != "ge1") {
+				t.Errorf("MAC %q, abgeschnitten %v, %+v", d.MAC, d.PortsCut, d.Ports[0])
+			}
+		})
+	}
+	a := startAgent(t, Config{Mode: ModeV1, Community: "lesen"}, bigSwitch(1))
+	cfg := a.cfg()
+	cfg.Community = "falsch"
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	if d, err := New(cfg).Detail(ctx); Classify(err) != KindTimeout || d.Partial {
+		t.Errorf("ohne Antwort: %+v %v", d, err)
+	}
+}
+
+// Das Gerät antwortet, gibt aber keinen Wert heraus.
+func TestAntwortOhneWerte(t *testing.T) {
+	loopback(t)
+	for _, mode := range []string{ModeV1, ModeV2c} {
+		f := newFakeSession()
+		f.str(".1.3.6.1.4.1.99999.1.0", "egal")
+		d, err := New(startAgent(t, Config{Mode: mode, Community: "lesen"}, f.vals).cfg()).Detail(context.Background())
+		if err != nil || !d.Empty() {
+			t.Errorf("%s: %+v %v", mode, d, err)
+		}
+	}
+	if (Detail{Name: "sw"}).Empty() || (Detail{Partial: true}).Empty() || (Detail{Ports: []Port{{Idx: 1}}}).Empty() {
+		t.Error("Empty trotz Angaben")
+	}
+}
+
+// Eine unbekannte Art fällt nie auf eine unsichere zurück.
+func TestUnbekannteArtVerbindetNicht(t *testing.T) {
+	s := openGoSNMP(context.Background(), net.ParseIP("10.0.0.1"), Config{Mode: "v9", Port: 161, User: "pdh"})
+	defer s.Close()
+	if err := s.Connect(); Classify(err) != KindConfig || Field(err) != "mode" {
+		t.Errorf("Verbinden: %v", err)
+	}
+	if g := s.(*goSession).g; g.SecurityParameters != nil || g.Community != "" {
+		t.Error("Zugang trotz unbekannter Art gesetzt")
+	}
+}
+
 // Falscher Zugang je Art: v1/v2c schweigen (die Meldung nennt die Community), v3 lebt
 // erkennbar und gilt nie als Ausfall. Kein Text enthält Geheimnisse.
 func TestArtenFalscherZugang(t *testing.T) {
@@ -414,7 +533,7 @@ func TestPortZu(t *testing.T) {
 	port := conn.LocalAddr().(*net.UDPAddr).Port
 	conn.Close()
 	err = New(Config{Host: "127.0.0.1", Port: port, Mode: ModeV2c, Community: "lesen"}).Ping(context.Background())
-	if Classify(err) != KindTimeout || Message(err) != "Keine Antwort" && !(runtime.GOOS == "windows" && Message(err) == msgMute) {
+	if Classify(err) != KindTimeout || Message(err) != "Keine Antwort" && !(runtime.GOOS == "windows" && Message(err) == MsgMute) {
 		t.Errorf("%v (%v), Ursache %v", err, Classify(err), errors.Unwrap(err))
 	}
 }
