@@ -90,7 +90,10 @@ Rechtlicher Rahmen, gelesen am 29.12.2026 auf gesetze-im-internet.de (keine Rech
 - [§ 147 AO](https://www.gesetze-im-internet.de/ao_1977/__147.html): Buchungsbelege acht Jahre. Ob eine Lagerbuchung im Betrieb einer ist, klärt
   die Buchhaltung.
 
-Prüfberichte, die nur als Datei an einem Ticket hängen, erkennt das PDH nicht. Die Übersicht nennt deshalb die Zahl der Dateien und bittet, nachzusehen.
+**PDF- und Office-Dateien** (Entscheidung des Anwenders vom 29.12.2026): Ob eine Datei ein Prüfbericht ist, kann das PDH nicht erkennen. Hängt an einem Vorgang
+(auch an einem Prüfschritt) eine Datei mit der Endung pdf, doc/docx, xls/xlsx, ppt/pptx, odt/ods/odp oder dem passenden Inhaltstyp, wird er **archiviert** statt
+gelöscht und behält seine Dateien (Grund „enthält Dateien“). Die Makro-Varianten docm, xlsm, xlsb und pptm zählen mit. Bilder und andere Dateien zählen nicht. Dateien direkt am
+Gerät gehen mit dem Gerät; darauf weist die Übersicht hin.
 
 ## 6. Fremdsysteme und Netzwerksuche
 
@@ -220,3 +223,14 @@ Grundsatz: Gelöscht wird nur, was die bestätigte Übersicht konkret gezeigt ha
 3. **Vorgang in einer Abteilung ohne Recht der Person:** Gerät stehen lassen, die Übersicht nennt nur die Anzahl.
 4. **Vorgemerkte Geräte:** nach 30 Tagen **automatisch** löschen (abweichend von der Empfehlung), Regeln in Abschnitt 7.
 5. **Netzwerksuche:** gelöschte Geräte bleiben gesperrt, bis jemand „Wieder zulassen“ drückt.
+
+### Zweite Nachbesserung (29.12.2026, Migration 574)
+
+- **Verknüpfungen am selben Gerät:** Soll ein Vorgang gelöscht werden, wird unter den Sperren die ganze Kette der mit ihm verknüpften Vorgänge neu eingeordnet und mit
+  der Übersicht verglichen; ihre Zeilen bleiben bis zum Ende gesperrt (ohne zu warten). Hat sich einer geändert, bleibt alles stehen.
+- **Vormerkung** gilt auch nur für Anlage und Abteilungen des Geräts, wie sie beim Vormerken waren. Fehlt die Angabe, ist neu zu bestätigen.
+- **Bescheid:** nennt den frühesten Termin und was mit den Vorgängen geschieht. Zwischen dem letzten Bescheid und dem Löschen liegen mindestens 24 Stunden
+  (`told1_at`). Jeder Versand hat eine eigene Kennung (`telling_id`), geprüft vor jeder Nachricht und beim Abschluss.
+- **Auftrag:** höchstens sechs Stunden; Panik oder Hänger beenden nur den Auftrag. „Neu prüfen“ übernimmt „alle gefilterten“ samt Anzahl und Sicherung. Ein Fehler an einem
+  vorgemerkten Gerät hält die übrigen nicht auf.
+- **Geplanter Stillstand:** `downtimes` wird beim Löschen mit gesperrt; wer dort einen Stillstand zu einem Vorgang beginnt, prüft danach, ob es ihn noch gibt.

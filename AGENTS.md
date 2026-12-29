@@ -610,13 +610,15 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (`inField`/`setFieldHead` in `form_error.go`, `data-refuse-stay` am Formular); fehlende mitgelieferte Vorlagen legt nur
     `document.RestoreShipped` wieder an.
 
-28. **IT-Assets samt Vorgängen löschen** (Entwurf und Plan `2026-12-29-it-assets-loeschen`): mit 0.82.503 gebaut (Migrationen 570–573,
+28. **IT-Assets samt Vorgängen löschen** (Entwurf und Plan `2026-12-29-it-assets-loeschen`): mit 0.82.503 gebaut (Migrationen 570–574,
     `core/itdelete`, `it_deletion*.go`); offen Browserprüfung am Testverbund und Probe mit zwei Servern. Dauerregeln: Gelöscht wird nur über einen
     Auftrag mit Übersicht, Grund und Kennwort (`itDelConfirm`) und `itdelete.Resolve`/`itDeleteTx`, und nur, was die Übersicht gezeigt hat
     (`Record.Stand`, `AssetStand` unter den Sperren verglichen); im Zweifel bleibt das Gerät. Sperren immer Plan → Vorgang → Personen → Gerät → Tabellen
     (`itdelete.Lock`) → Vormerkung → Auftrag. Ein laufender Auftrag gehört einem Server (`owner`, `itDelHeld` in jeder Transaktion). Neue Tabellen mit
     Bezug auf IT-Assets in `itDeleteRefs`, neue Verweise auf Vorgänge in `itdelete` einordnen (`TestITDeleteCoversForeignKeys`,
-    `TestITDeleteCoversRecordReferences`). Zeiten bleiben mit Vermerk (`gone_*`): Auswertungen lesen ihn mit, die Sicht richtet sich nach ihm. Der
+    `TestITDeleteCoversRecordReferences`). Zeiten bleiben mit Vermerk (`gone_*`): Auswertungen lesen ihn mit, die Sicht richtet sich nach ihm.
+    Vorgänge mit PDF- oder Office-Datei werden archiviert (Anwender 29.12.; `officeFile`); geplanter Stillstand, Verknüpfung, Ausfallticket von domainctl und
+    Aufgabe eines Schärfauftrags halten den Vorgang (bestätigt). Bezüge ohne Fremdschlüssel ordnet `TestITDeleteCoversLooseReferences` ein. Der
     Tageslauf kennt nur `it_deletion_marks`, nie `deletion_requests`; die Netz-Sperre fällt nur mit „Wieder zulassen“.
 
 29. **Kennwort-Tresor für jeden Benutzer (Vaultwarden)** (Anwender 29.12.2026, Entwurf `2026-12-29-kennwort-tresor-design.md` im Zweig `kennwort-tresor`; **Probe im Labor läuft**, danach Etappen 1–3. Entschieden: auch über Cloudflare erreichbar, 2–3 Hauptverwalter und je Abteilung eigene, Kontowiederherstellung Pflicht, gesperrte Konten 90 Tage behalten):
