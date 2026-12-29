@@ -19,6 +19,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -69,6 +70,11 @@ type drStatus struct {
 	EnabledSince time.Time `json:"enabled_since"`
 	LastBaseOK   bool      `json:"last_base_ok"`  // Grundsicherung gelaufen und ohne offenen Fehler (für „alles grün“)
 	LastFilesOK  bool      `json:"last_files_ok"` // Dateiabgleich gelaufen und ohne offenen Fehler
+	// Schutz vor vollem Datenträger (dr_guard.go, dr_gap.go)
+	Halted       bool    `json:"halted"`
+	FreeBytes    int64   `json:"free_bytes"`    // Datenträger des Zwischenspeichers; 0 = unbekannt
+	ReserveBytes int64   `json:"reserve_bytes"` // darunter hält die Archivierung an
+	Gaps         []drGap `json:"gaps"`
 }
 
 // Gemeinsame Typen für Grundsicherung (info.json), Dateiabgleich und Wiederaufbau.
@@ -108,12 +114,18 @@ type drState struct {
 	ErrorAt      time.Time         `json:"error_at"`
 	EnabledSince time.Time         `json:"enabled_since"`
 	Running      string            `json:"-"`
-	Paused       string            `json:"-"`             // nur im Speicher, je Takt neu (ha.go)
-	Advice       string            `json:"-"`             // dito
-	LastNode     string            `json:"last_node"`     // Server, der zuletzt als aktiver gesichert hat
-	LastTimeline uint32            `json:"last_timeline"` // Timeline der Datenbank beim letzten Takt als aktiver
-	BaseNeeded   bool              `json:"base_needed"`   // nach Hochstufung (neue Timeline) sofort Grundsicherung
-	UnreachSince time.Time         `json:"-"`             // pdh-ha nicht erreichbar seit
+	Paused       string            `json:"-"`                    // nur im Speicher, je Takt neu (ha.go)
+	Advice       string            `json:"-"`                    // dito
+	LastNode     string            `json:"last_node"`            // Server, der zuletzt als aktiver gesichert hat
+	LastTimeline uint32            `json:"last_timeline"`        // Timeline der Datenbank beim letzten Takt als aktiver
+	BaseNeeded   bool              `json:"base_needed"`          // nach Hochstufung (neue Timeline) sofort Grundsicherung
+	UnreachSince time.Time         `json:"-"`                    // pdh-ha nicht erreichbar seit
+	LastWALAt    time.Time         `json:"last_wal_at,omitzero"` // Zeit der zuletzt übertragenen Datei selbst
+	Gaps         []drGap           `json:"gaps,omitempty"`       // Lücken in der Aufzeichnung (dr_gap.go)
+	HaltID       string            `json:"halt_id,omitempty"`    // Lücke, in der dieser Server gerade nicht archiviert
+	switching    bool              // Aus-/Einschalten läuft: Lücken jetzt nicht bewerten
+	standby      bool              // Datenbank ist laut pdh-ha Standby, archiviert also nicht
+	guardAt      time.Time         // Einstellung zuletzt geprüft (drRefreshGuard)
 	systemID     string            // Kennung der Datenbank (dr_owner.go), zwischengespeichert
 	systemIDAt   time.Time
 	saveMu       sync.Mutex // state.json nie gleichzeitig schreiben
@@ -226,7 +238,7 @@ func (a *updateAgent) drOK(kind string) {
 // drErrorText: alle offenen Fehler, feste Reihenfolge.
 func drErrorText(errs map[string]string) string {
 	var out []string
-	for _, k := range []string{"state", "ha", "ha-pause", "postgres", "wal", "base", "files"} {
+	for _, k := range []string{"state", "ha", "ha-pause", "postgres", "guard", "halt", "wal", "gaps", "base", "files"} {
 		if e := errs[k]; e != "" {
 			out = append(out, e)
 		}
@@ -250,7 +262,10 @@ func (a *updateAgent) drStatusHandler(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	st := a.drStatus()
-	st.SpoolFiles, st.SpoolBytes, st.SpoolOldest = drSpoolInfo(a.hp(drSpool))
+	st.SpoolFiles, st.SpoolBytes, st.SpoolOldest = drSpoolInfo(a.hp(drSpoolDir))
+	if free, total, ok := drDisk(a.hp(drSpoolDir)); ok {
+		st.FreeBytes, st.ReserveBytes = free, drReserve(total)
+	}
 	if st.Config.Target != "" {
 		for _, b := range drListBases(filepath.Join(a.hp(st.Config.Target), "base")) {
 			st.Bases = append(st.Bases, drBase{Name: b.Name, Created: b.Created, Bytes: b.Bytes})
@@ -266,7 +281,9 @@ func (a *updateAgent) drStatus() drStatus {
 		LastWALShip: a.dr.LastWALShip, LastWALFile: a.dr.LastWALFile, LastBase: a.dr.LastBase,
 		LastFileSync: a.dr.LastFileSync, Missing: a.dr.Missing, Running: a.dr.Running, Paused: a.dr.Paused, Advice: a.dr.Advice,
 		Error: drErrorText(a.dr.Errors), ErrorAt: a.dr.ErrorAt, EnabledSince: a.dr.EnabledSince, LastNode: a.dr.LastNode,
-		LastBaseOK:  !a.dr.LastBase.IsZero() && a.dr.Errors["base"] == "",
+		Gaps:        slices.Clone(a.dr.Gaps),
+		Halted:      a.dr.Config.Enabled && a.drHaltedLocked() != nil,
+		LastBaseOK:  !a.dr.LastBase.IsZero() && a.dr.Errors["base"] == "" && !drOpenGaps(a.dr.Gaps),
 		LastFilesOK: !a.dr.LastFileSync.IsZero() && a.dr.Errors["files"] == ""}
 	for _, s := range a.dr.Sources {
 		st.Sources = append(st.Sources, s.Label)
@@ -296,9 +313,19 @@ func (a *updateAgent) drConfigHandler(w http.ResponseWriter, r *http.Request) {
 	if c.Enabled != old.Enabled || (c.Enabled && c.WALMaxMinutes != old.WALMaxMinutes) {
 		// nicht am Browser-Kontext: ein geschlossener Tab darf die Umstellung nicht abbrechen
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		// Lücke vor dem Umschalten vermerken; bis zum Ende bewertet drTick sie nicht
+		a.drSetSwitching(true)
+		defer a.drSetSwitching(false)
+		undo, err := a.drSwitch(old.Enabled, c.Enabled, time.Now())
+		if err != nil {
+			cancel()
+			drRefuse(w, err.Error())
+			return
+		}
 		archiving, err := a.drApplyFn()(ctx, c)
 		cancel()
 		if err != nil {
+			undo()
 			a.drFail("postgres", err)
 			_ = a.drSave()
 			drRefuse(w, err.Error())
@@ -314,6 +341,14 @@ func (a *updateAgent) drConfigHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		a.dr.mu.Unlock()
 	}
+	if !c.Enabled {
+		// ausgeschaltet hält nichts mehr an; die Lücke bleibt vermerkt
+		if err := drClearHalt(a.hp(drSpoolDir)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("ausfallschutz: Vermerk „angehalten“: %v", err)
+		}
+		a.drOK("halt")
+		a.drOK("guard")
+	}
 	a.dr.mu.Lock()
 	a.dr.Config = c
 	// neuer Zielordner (z. B. Server umbenannt): dort gleich Grundsicherung und
@@ -328,6 +363,12 @@ func (a *updateAgent) drConfigHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	drJSON(w, map[string]any{"ok": true})
+}
+
+func (a *updateAgent) drSetSwitching(on bool) {
+	a.dr.mu.Lock()
+	a.dr.switching = on
+	a.dr.mu.Unlock()
 }
 
 // drStartRun startet eine Grundsicherung ("base") oder einen Dateiabgleich

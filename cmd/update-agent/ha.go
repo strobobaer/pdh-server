@@ -117,6 +117,7 @@ func (a *updateAgent) drCheckActive(ctx context.Context) bool {
 	now := time.Now()
 	a.dr.mu.Lock()
 	a.dr.Paused, a.dr.Advice = paused, ""
+	a.dr.standby = err == nil && self.PG == "standby"
 	if err != nil {
 		if a.dr.UnreachSince.IsZero() {
 			a.dr.UnreachSince = now

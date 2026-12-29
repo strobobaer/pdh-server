@@ -33,14 +33,18 @@ func drHostPath(mode, p string) string {
 func (a *updateAgent) hp(p string) string { return drHostPath(a.mode, p) }
 
 // drSpoolFiles: fertige WAL-Dateien im Zwischenspeicher, sortiert (ohne .part).
+// Nur echte WAL-Namen: Der Ordner gehört postgres, der Agent löscht hier als root.
 func drSpoolFiles(spool string) ([]os.DirEntry, error) {
+	if err := drSpoolOwn(spool); err != nil {
+		return nil, err
+	}
 	entries, err := os.ReadDir(spool)
 	if err != nil {
 		return nil, err
 	}
 	var out []os.DirEntry
 	for _, e := range entries {
-		if e.Type().IsRegular() && !strings.HasSuffix(e.Name(), ".part") {
+		if e.Type().IsRegular() && drWALName.MatchString(e.Name()) && !strings.HasSuffix(e.Name(), ".gz") {
 			out = append(out, e)
 		}
 	}
@@ -74,7 +78,7 @@ func drSameContent(src, gz string) (bool, error) {
 		}
 		return h.Sum(nil), nil
 	}
-	in, err := os.Open(src)
+	in, err := drOpenPlain(src)
 	if err != nil {
 		return false, err
 	}
@@ -101,7 +105,7 @@ func drSameContent(src, gz string) (bool, error) {
 
 // drShipFile packt eine Datei nach dst (.part, fsync, rename).
 func drShipFile(src, dst string) error {
-	in, err := os.Open(src)
+	in, err := drOpenPlain(src)
 	if err != nil {
 		return err
 	}
@@ -232,15 +236,28 @@ func (a *updateAgent) drTick(ctx context.Context, now time.Time) {
 		// I1: verworfene Zeitlinie (Zurücksetzen im Verbund) nie aufs Laufwerk
 		a.drQuarantineSpool(tli)
 	}
+	a.drRefreshGuard(ctx, cfg, now)
+	a.drNoteHalt(now)
+	newest := drSpoolNewest(a.hp(drSpoolDir))
 	if !active {
-		if files, _ := drSpoolFiles(a.hp(drSpoolDir)); len(files) > 0 && drTargetCheck(target) == nil && a.drOwnerCheck(ctx, cfg.Target) == nil {
+		a.dr.mu.Lock()
+		standby, gaps := a.dr.standby, len(a.dr.Gaps) > 0
+		a.dr.mu.Unlock()
+		if standby {
+			a.drRelease(now, false) // archiviert nicht: der Vermerk gilt nicht mehr
+		}
+		if files, _ := drSpoolFiles(a.hp(drSpoolDir)); (len(files) > 0 || gaps) && drTargetCheck(target) == nil && a.drOwnerCheck(ctx, cfg.Target) == nil {
 			walDir := filepath.Join(target, "wal")
 			_ = os.MkdirAll(walDir, 0o750)
 			if n, last, err := drShipWAL(a.hp(drSpoolDir), walDir); err == nil && n > 0 {
 				a.dr.mu.Lock()
 				a.dr.LastWALShip, a.dr.LastWALFile = now.UTC(), last
+				if newest.After(a.dr.LastWALAt) {
+					a.dr.LastWALAt = newest
+				}
 				a.dr.mu.Unlock()
 			}
+			a.drSyncGaps(target, tli, false, now)
 		}
 		if err := a.drSave(); err != nil {
 			log.Printf("ausfallschutz: state.json: %v", err)
@@ -276,11 +293,18 @@ func (a *updateAgent) drTick(ctx context.Context, now time.Time) {
 	case n > 0:
 		a.dr.mu.Lock()
 		a.dr.LastWALShip, a.dr.LastWALFile = now.UTC(), last
+		if newest.After(a.dr.LastWALAt) {
+			a.dr.LastWALAt = newest
+		}
 		a.dr.mu.Unlock()
 		a.drOK("wal")
 	default:
 		a.drOK("wal")
 	}
+	if err == nil && cfg.Enabled {
+		a.drRelease(now, true) // alles übertragen: ab jetzt wieder archivieren
+	}
+	a.drSyncGaps(target, tli, true, now)
 	if cfg.Enabled {
 		a.drStartDue(cfg, now)
 	}

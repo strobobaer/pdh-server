@@ -63,6 +63,7 @@ def ts(s):
     s = re.sub(r"\.\d+", "", s).replace("Z", "+00:00")
     return datetime.datetime.fromisoformat(s)
 bases = []
+lim = None
 for n in sorted(os.listdir(d)):
     p = os.path.join(d, n, "info.json")
     if n.startswith(".") or not os.path.isfile(p):
@@ -73,16 +74,17 @@ for n in sorted(os.listdir(d)):
     bases.append(i)
 if not bases:
     print("ERR Keine Grundsicherung gefunden"); sys.exit()
+if t:
+    try:
+        lim = datetime.datetime.fromisoformat(t).astimezone()
+    except ValueError:
+        print("ERR Zeitpunkt bitte als JJJJ-MM-TT HH:MM:SS angeben"); sys.exit()
 if want:
     sel = [b for b in bases if b["name"] == want]
     if not sel:
         print("ERR Grundsicherung " + want + " nicht gefunden"); sys.exit()
     b = sel[0]
 elif t:
-    try:
-        lim = datetime.datetime.fromisoformat(t).astimezone()
-    except ValueError:
-        print("ERR Zeitpunkt bitte als JJJJ-MM-TT HH:MM:SS angeben"); sys.exit()
     cand = [b for b in bases if ts(b["created"]) <= lim]
     if not cand:
         oldest = min(bases, key=lambda b: ts(b["created"]))
@@ -90,6 +92,32 @@ elif t:
     b = max(cand, key=lambda b: ts(b["created"]))
 else:
     b = max(bases, key=lambda b: ts(b["created"]))
+# Lücken der Aufzeichnung (luecken.json, vom Agenten geführt): Von einer Grundsicherung
+# vor der Lücke geht es nur bis zu ihrem Beginn, nicht darüber hinaus.
+gaps = []
+gf = os.path.join(os.path.dirname(d.rstrip("/")), "luecken.json")
+if os.path.isfile(gf):
+    try:
+        with open(gf) as f:
+            gaps = json.load(f).get("luecken") or []
+        gaps = [(ts(g["saved_until"]), ts(g["closed_at"]) if g.get("closed_at") else None) for g in gaps]
+    except (ValueError, KeyError, AttributeError, TypeError):
+        print("! luecken.json ist nicht lesbar – Lücken in der Aufzeichnung sind unbekannt.", file=sys.stderr)
+        gaps = []
+def loc(x):
+    return x.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+for a, z in sorted(gaps, key=lambda g: g[0]):
+    if z is not None and ts(b["created"]) >= z:
+        continue
+    if t and lim <= a:
+        continue
+    span = loc(a) + " bis " + (loc(z) if z else "zur nächsten Grundsicherung (noch keine)")
+    if t:
+        prev = [x for x in bases if ts(x["created"]) <= a]
+        hint = (" Letzter Stand davor: --base " + max(prev, key=lambda x: ts(x["created"]))["name"] + " ohne --time.") if prev else ""
+        print("ERR In dieser Zeit fehlt die Aufzeichnung (" + span + ")." + hint); sys.exit()
+    print("! Lücke in der Aufzeichnung " + span + ": Wiederhergestellt wird der Stand vor der Lücke, höchstens der Stand der Grundsicherung.", file=sys.stderr)
+    break
 print("OK", b["name"], b.get("pg_version_num") or 0, b.get("commit") or "-", b.get("repo_dir") or "/opt/pdh-server")
 PY
 )
@@ -164,6 +192,10 @@ done_=0
 for i in $(seq 1 1800); do
   r=$(runuser -u postgres -- psql -XAtqc 'SELECT pg_is_in_recovery()' 2>/dev/null || true)
   if [[ "$r" == f ]]; then done_=1; break; fi
+  # Endet die Aufzeichnung vor dem Zeitpunkt, beendet sich Postgres – nicht 30 Minuten warten
+  if (( i > 10 )) && ! systemctl is-active --quiet "postgresql@$PGVER-main"; then
+    fail "Postgres hat die Wiederherstellung beendet.${TIME:+ Vermutlich reicht die Aufzeichnung nicht bis $TIME – letzter Stand dieser Grundsicherung: --base $NAME ohne --time.} Protokoll: journalctl -u postgresql@$PGVER-main und /var/log/postgresql/"
+  fi
   (( i % 30 == 0 )) && info "… Datenbank wird noch wiederhergestellt ($((i / 60)) min)"
   sleep 1
 done
