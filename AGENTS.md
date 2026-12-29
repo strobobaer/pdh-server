@@ -610,7 +610,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (`inField`/`setFieldHead` in `form_error.go`, `data-refuse-stay` am Formular); fehlende mitgelieferte Vorlagen legt nur
     `document.RestoreShipped` wieder an.
 
-28. **IT-Assets samt Vorgängen löschen** (Entwurf und Plan `2026-12-29-it-assets-loeschen`): mit 0.82.502 gebaut (Migrationen 568–571,
+28. **IT-Assets samt Vorgängen löschen** (Entwurf und Plan `2026-12-29-it-assets-loeschen`): mit 0.82.503 gebaut (Migrationen 570–573,
     `core/itdelete`, `it_deletion*.go`); offen Browserprüfung am Testverbund und Probe mit zwei Servern. Dauerregeln: Gelöscht wird nur über einen
     Auftrag mit Übersicht, Grund und Kennwort (`itDelConfirm`) und `itdelete.Resolve`/`itDeleteTx`, und nur, was die Übersicht gezeigt hat
     (`Record.Stand`, `AssetStand` unter den Sperren verglichen); im Zweifel bleibt das Gerät. Sperren immer Plan → Vorgang → Personen → Gerät → Tabellen

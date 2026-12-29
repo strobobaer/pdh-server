@@ -1,11 +1,11 @@
 # Bauplan: IT-Assets samt Vorgängen löschen (0.82.496)
 
-Entwurf: `specs/2026-12-29-it-assets-loeschen-design.md` (bestätigt). Zweig `it-loeschen`, Migrationen ab 568. Je Schritt erst der rote Test, dann der
+Entwurf: `specs/2026-12-29-it-assets-loeschen-design.md` (bestätigt). Zweig `it-loeschen`, Migrationen ab 570. Je Schritt erst der rote Test, dann der
 Code, dann ein Commit.
 
 ## Etappe 1 – Grundlage (nichts Sichtbares)
 
-1. Migration 568: `time_entries.gone_label`, `gone_infrastructure_id`, `gone_cost_center_id`; Folge-Auslöser für zusammengeführte Kostenstellen; die
+1. Migration 570: `time_entries.gone_label`, `gone_infrastructure_id`, `gone_cost_center_id`; Folge-Auslöser für zusammengeführte Kostenstellen; die
    Statistik-Sichten `stat.time_weekly` und `stat.time_daily` mit demselben Ersatz.
 2. Auswertung: `timeRecInfraSQL`, `timeCostCenterSQL`, `timeRecLockSQL`, `timeEntryLocked`, Anlagenfilter und `timeTargetConds` nehmen den Vermerk an der
    Stelle des Vorgangs. Anzeige über `maskTimeEntries`.
@@ -17,7 +17,7 @@ Code, dann ein Commit.
 
 ## Etappe 2 – Einzeln sofort
 
-5. Migration 569: `it_deletions`, `it_deletion_assets`, `it_deletion_items`, `it_net_blocked`.
+5. Migration 571: `it_deletions`, `it_deletion_assets`, `it_deletion_items`, `it_net_blocked`.
 6. Übersicht (30 Minuten, personengebunden, Fingerabdruck), Kennwort bzw. frische Anmeldung, Start, Protokoll. „Löschen“ am Gerät führt nur noch dorthin.
 7. Sperrliste der Netzwerksuche samt „Wieder zulassen“.
 
@@ -28,7 +28,7 @@ Code, dann ein Commit.
 
 ## Etappe 4 – Vormerken
 
-9. Migration 570: Fälligkeit, alter Status, Bestätigung, Merker der Benachrichtigungen in eigener Tabelle `it_deletion_marks`.
+9. Migration 572: Fälligkeit, alter Status, Bestätigung, Merker der Benachrichtigungen in eigener Tabelle `it_deletion_marks`.
 10. Vormerken und Aufheben; Tageslauf mit Benachrichtigung 7 Tage und 1 Tag vorher, neuer Prüfung und Pflichtsicherung.
 11. Widget „IT: Löschungen“, Handbuch, vier Übersetzungen, Änderungsprotokoll, AGENTS Punkt 28.
 

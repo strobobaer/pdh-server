@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.502] – 2026-12-29
+## [0.82.503] – 2026-12-29
 
 ### Neu
 - IT-Assets samt ihren Tickets, Störungen, Aufgaben und Wartungen löschen: ein Gerät, mehrere angekreuzte oder alle gefilterten. Eine Übersicht zeigt vorher, was gelöscht wird, was ins Archiv geht und was bleibt.

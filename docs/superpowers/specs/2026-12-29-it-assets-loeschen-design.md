@@ -182,7 +182,7 @@ Fremdschlüssel, damit es bestehen bleibt. Sichtbar für `it.admin` in den eigen
 | **3 Mehrere und alle** | Auswahl in der Liste, Auftrag im Hintergrund, Sicherung, Anhalten | etwa 10 Dateien, keine Migration |
 | **4 Vormerken** | Vormerken, Aufheben, Tageslauf nach 30 Tagen, Benachrichtigungen, Widget | etwa 12 Dateien, 1 Migration (`it_deletion_marks`) |
 
-Nummern ab 568, vor dem Merge gegen `origin/main` prüfen. Etappe 1 allein ändert nichts Sichtbares; ausgeliefert wird frühestens mit Etappe 2.
+Nummern ab 570, vor dem Merge gegen `origin/main` prüfen. Etappe 1 allein ändert nichts Sichtbares; ausgeliefert wird frühestens mit Etappe 2.
 
 **Tests (Integration, frische Datenbank):**
 
@@ -195,7 +195,7 @@ Nummern ab 568, vor dem Merge gegen `origin/main` prüfen. Etappe 1 allein ände
 - Wächter: neue Spalten auf `it_assets` oder Vorgänge müssen eingeordnet sein (`TestITDeleteCoversForeignKeys`, `TestReferenceListComplete`;
   letzterer kennt bisher keine Bezüge auf Aufgaben und Wartungen und wird erweitert).
 
-### Nachbesserung nach zwei Prüfungen (29.12.2026, Migration 571)
+### Nachbesserung nach zwei Prüfungen (29.12.2026, Migration 573)
 
 Grundsatz: Gelöscht wird nur, was die bestätigte Übersicht konkret gezeigt hat; im Zweifel bleibt der Datensatz stehen.
 
