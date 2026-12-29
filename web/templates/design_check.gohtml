@@ -13,7 +13,7 @@
   <h2 id="dc-h">{{t "Kern des Designers mit einem Beispieldokument"}}</h2>
   <p class="dw-lead">{{t "Diese Seite legt nichts an und speichert nichts. Sie zeigt das Beispieldokument mit der gemeinsamen Zeichenfunktion und – sobald der Kern geladen ist – auf der Zeichenfläche."}}</p>
   {{if .Problems}}<ul class="dc-problems">{{range .Problems}}<li>{{.}}</li>{{end}}</ul>{{end}}
-  <div id="dc-host" data-screen="{{.ScreenJSON}}" data-def="{{.DefJSON}}" data-profile="{{.ProfileJSON}}" data-edit="{{if .CanEdit}}1{{end}}"
+  <div id="dc-host" data-screen="{{.ScreenJSON}}" data-def="{{.DefJSON}}" data-dc-profile="{{.ProfileJSON}}" data-edit="{{if .CanEdit}}1{{end}}"
        data-msg-mounted="{{t "Kern geladen."}}" data-msg-nokern="{{t "Der Kern ist noch nicht geladen; gezeigt wird nur die Vorschau."}}"
        data-msg-kernerr="{{t "Der Kern meldet einen Fehler."}}" data-msg-bad="{{t "Das Beispieldokument ist nicht lesbar."}}"
        data-msg-nodraw="{{t "Die Zeichenfunktion fehlt."}}">
