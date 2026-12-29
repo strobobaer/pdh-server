@@ -187,7 +187,7 @@ func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *
 		}
 	}
 	if sv.Rest != "" {
-		v.Lines = append(v.Lines, sshLine{"err", "ti-alert-octagon", tr(lang, "Bei Cloudflare steht für %s noch etwas vom SSH-Zugang (Ziel, DNS-Name oder Access-Anwendung), das sich nicht eindeutig dem PDH zuordnen lässt. Das PDH hat dort nichts gelöscht. Prüfe es im Cloudflare-Konto und entferne es dort von Hand.", sv.Rest)})
+		v.Lines = append(v.Lines, sshLine{"err", "ti-alert-octagon", tr(lang, "Bei Cloudflare steht für %s noch etwas vom SSH-Zugang (Ziel, DNS-Name oder Access-Anwendung), das sich nicht eindeutig dem PDH zuordnen lässt. Das PDH löscht dort nur, was sicher von ihm stammt. Prüfe es im Cloudflare-Konto und entferne es dort von Hand.", sv.Rest)})
 	}
 	if cluster {
 		v.Cluster, v.State = true, "verbund"
@@ -196,7 +196,7 @@ func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *
 			v.State = "offen"
 		}
 		v.History = h.sshHistoryView(ctx)
-		if at := sshShowTime(h.sshGet(ctx, sshKeyClosedAt), "02.01.2006 15:04"); at != "" && !v.Active && !v.Closing {
+		if at := sshShowTime(h.sshGet(ctx, sshKeyClosedAt), "02.01.2006 15:04"); at != "" && !v.Active && !v.Closing && sv.Rest == "" {
 			v.Lines = append(v.Lines, sshLine{"info", "ti-lock", tr(lang, "SSH-Zugang geschlossen wegen Rollentausch am %s.", at)})
 		}
 		if !v.Mirror && !v.Closing && v.ha.Sure() && h.sshGet(ctx, sshKeySwept) != v.ha.Key() {

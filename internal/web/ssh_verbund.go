@@ -226,11 +226,12 @@ func (h *Handler) sshSendTo(ctx context.Context, by, body string) {
 	h.systemNotify(ctx, ids, body)
 }
 
-// sshScan sieht bei Cloudflare nach Zugängen des PDH in diesem Tunnel. own: Namen, bei denen alles eindeutig vom PDH
-// stammt – ein DNS-Eintrag mit dem Vermerk „PDH: SSH“ auf diesen Tunnel, kein weiterer Eintrag zum Namen, und im Tunnel
-// nur ein SSH-Ziel an diesem Rechner. rest: Namen, bei denen nur ein Teil passt (etwa die Access-Anwendung „PDH: SSH
-// <Name>“ ohne diesen Eintrag oder ein Eintrag ohne Vermerk); dort wird nichts gelöscht. Namen eines anderen Tunnels
-// (zweites PDH derselben Domain) zählen nicht. Ohne eingerichtetes Cloudflare gibt es nichts zu tun.
+// sshScan sieht bei Cloudflare nach Zugängen des PDH in diesem Tunnel. own nennt je Name nur, was belegt vom PDH stammt:
+// den DNS-Eintrag mit dem Vermerk „PDH: SSH“ auf diesen Tunnel (ohne weiteren Eintrag und ohne anderes Ziel zum Namen);
+// das Ziel ssh://127.0.0.1 und die Access-Anwendung nur zusammen, wenn das Ziel die Kennung (AUD) der Anwendung „PDH: SSH
+// <Name>“ trägt, wie das PDH es schreibt. rest: Namen, bei denen etwas nicht Belegtes übrig bleibt, auch ein bloßes
+// SSH-Ziel an diesen Rechner; das wird nur gemeldet. Namen eines anderen Tunnels (zweites PDH derselben Domain) zählen
+// nicht. Ohne eingerichtetes Cloudflare gibt es nichts zu tun.
 func (h *Handler) sshScan(ctx context.Context) (own []sshSaved, rest []string, err error) {
 	a, err := h.sshAccess(ctx)
 	var missing cfNotSetUp
@@ -257,7 +258,11 @@ func (h *Handler) sshScan(ctx context.Context) (own []sshSaved, rest []string, e
 		return nil, nil, err
 	} // Ohne Access-Rechte zählen Ziel und DNS-Name: Sind sie weg, führt kein Weg mehr zum Server.
 	target := a.tunnel + cfTunnelSuffix
-	type seen struct{ mark, bare, away, app, rule, far bool }
+	type seen struct {
+		mark, bare, away, far bool
+		apps                  []cloudflare.AccessApp
+		rules                 []cloudflare.Ingress
+	}
 	hosts := map[string]*seen{}
 	at := func(host string) *seen {
 		host = strings.ToLower(strings.TrimSuffix(host, "."))
@@ -283,7 +288,7 @@ func (h *Handler) sshScan(ctx context.Context) (own []sshSaved, rest []string, e
 	for _, x := range apps {
 		// Zum Konto können weitere Domains gehören (mit einem eigenen PDH): Nur Namen dieser Domain zählen.
 		if host, p := sshDomainSplit(x.Domain); p == "" && strings.HasSuffix(host, "."+strings.ToLower(zone.Name)) && sshOwnLeftover(x, host) {
-			at(host).app = true
+			at(host).apps = append(at(host).apps, x)
 		}
 	}
 	for _, x := range cfg.Ingress {
@@ -291,17 +296,28 @@ func (h *Handler) sshScan(ctx context.Context) (own []sshSaved, rest []string, e
 			continue
 		}
 		if strings.HasPrefix(x.Service, "ssh://127.0.0.1:") {
-			at(x.Hostname).rule = true
+			at(x.Hostname).rules = append(at(x.Hostname).rules, x)
 		} else {
 			at(x.Hostname).far = true
 		}
 	}
 	for host, s := range hosts {
-		switch {
-		case s.mark && !s.bare && !s.away && !s.far:
-			own = append(own, sshSaved{MadeHost: host, MadeZone: a.zone, MadeAccount: a.account, MadeTunnel: a.tunnel,
-				AppMade: s.app, IngressAdded: s.rule, DNSAdded: true})
-		case s.mark, s.app && (s.bare || s.rule || !s.away):
+		if s.mark && !s.bare && !s.away && !s.far {
+			sv := sshSaved{MadeHost: host, MadeZone: a.zone, MadeAccount: a.account, MadeTunnel: a.tunnel, DNSAdded: true}
+			if len(s.rules) == 1 { // mehrere Ziele ließen sich nicht einzeln entfernen
+				i := slices.IndexFunc(s.apps, func(x cloudflare.AccessApp) bool { return sshRuleOfApp(s.rules[0], x) })
+				if i >= 0 {
+					sv.IngressAdded, sv.AppMade, sv.AppID = true, true, s.apps[i].ID
+					s.rules, s.apps = nil, slices.Delete(s.apps, i, i+1)
+				}
+			}
+			own = append(own, sv)
+			if len(s.rules)+len(s.apps) > 0 {
+				rest = append(rest, host)
+			}
+			continue
+		}
+		if s.mark || len(s.rules) > 0 || len(s.apps) > 0 && (s.bare || !s.away) {
 			rest = append(rest, host)
 		}
 	}
@@ -310,9 +326,16 @@ func (h *Handler) sshScan(ctx context.Context) (own []sshSaved, rest []string, e
 	return own, rest, nil
 }
 
-// sshSweep (unter sshMu, nach einem Rollentausch) entfernt bei Cloudflare, was sshScan eindeutig als Zugang des PDH
-// erkennt, und merkt den Rest nur zur Anzeige. Vor dem Entfernen wird das Gefundene gespeichert wie eine eigene
-// Freischaltung: Bricht es ab, macht der nächste Lauf an derselben Stelle weiter.
+// sshRuleOfApp: Das Ziel verlangt genau diese Access-Anwendung – so schreibt es nur das Freischalten des PDH.
+func sshRuleOfApp(x cloudflare.Ingress, app cloudflare.AccessApp) bool {
+	c := x.Access()
+	return app.ID != "" && app.AUD != "" && x.Path == "" && c.Required && slices.Equal(c.AudTag, []string{app.AUD})
+}
+
+// sshSweep (unter sshMu, nach einem Rollentausch) entfernt bei Cloudflare, was sshScan als Zugang des PDH belegt,
+// und merkt den Rest nur zur Anzeige. Vor dem Entfernen wird das Gefundene gespeichert wie eine eigene
+// Freischaltung: Bricht es ab, macht der nächste Lauf an derselben Stelle weiter. Weil es nur einen solchen Merker gibt,
+// endet der Lauf beim ersten Fehler; der nächste Name ist danach dran.
 func (h *Handler) sshSweep(ctx context.Context) (found bool, err error) {
 	own, rest, err := h.sshScan(ctx)
 	if err != nil {
@@ -330,13 +353,15 @@ func (h *Handler) sshSweep(ctx context.Context) (found bool, err error) {
 		sctx, cancel := sshSaveCtx(ctx)
 		err := h.sshSetAll(sctx, sshKeyClosing, h.sshNow().UTC().Format(time.RFC3339),
 			sshKeyMadeHost, sv.MadeHost, sshKeyMadeZone, sv.MadeZone, sshKeyMadeAccount, sv.MadeAccount, sshKeyMadeTunnel, sv.MadeTunnel,
-			sshKeyAppID, "", sshKeyAppMade, flag(sv.AppMade), sshKeyIngress, flag(sv.IngressAdded), sshKeyDNS, flag(sv.DNSAdded))
+			sshKeyAppID, sv.AppID, sshKeyAppMade, flag(sv.AppMade), sshKeyIngress, flag(sv.IngressAdded), sshKeyDNS, flag(sv.DNSAdded))
 		cancel()
+		if err == nil {
+			err = errors.Join(h.sshTeardown(ctx, &sv)...)
+		}
 		if err != nil {
 			errs = append(errs, err)
-			continue
+			break
 		}
-		errs = append(errs, h.sshTeardown(ctx, &sv)...)
 	}
 	sctx, cancel := sshSaveCtx(ctx)
 	defer cancel()
@@ -357,20 +382,39 @@ func (h *Handler) sshRestSet(ctx context.Context, rest []string) error {
 	}
 	h.sshRefreshWarn(ctx)
 	if names != "" {
-		h.sshLog(ctx, "automatisch", "Bei Cloudflare nicht eindeutig zuzuordnen, nichts gelöscht: "+names)
-		h.sshSend(ctx, "**SSH über Cloudflare: bitte prüfen.** Für "+names+" steht bei Cloudflare noch etwas vom SSH-Zugang, das sich nicht eindeutig dem PDH zuordnen lässt. Das PDH hat dort nichts gelöscht. Bitte im Cloudflare-Konto prüfen und von Hand entfernen.")
+		h.sshLog(ctx, "automatisch", "Bei Cloudflare nicht eindeutig zuzuordnen, bitte von Hand prüfen: "+names)
+		h.sshSend(ctx, "**SSH über Cloudflare: bitte prüfen.** Für "+names+" steht bei Cloudflare noch etwas vom SSH-Zugang, das sich nicht eindeutig dem PDH zuordnen lässt. Das PDH löscht dort nur, was sicher von ihm stammt. Bitte im Cloudflare-Konto prüfen und von Hand entfernen.")
 	}
 	return nil
 }
 
-// sshRestRecheck (unter sshMu): gemeldete Reste bei jedem Lauf neu ansehen, damit die Meldung nach dem Aufräumen verschwindet.
-func (h *Handler) sshRestRecheck(ctx context.Context, sv sshSaved) {
-	if sv.Rest == "" {
+// sshRestRecheck (unter sshMu): gemeldete Reste bei jedem Lauf neu ansehen, damit die Meldung nach dem Aufräumen
+// verschwindet. Ist etwas davon jetzt als Zugang des PDH belegt, wird es geschlossen; geht das gerade nicht (ein anderer
+// Zugang ist offen oder die Rolle unsicher), bleibt es gemeldet.
+func (h *Handler) sshRestRecheck(ctx context.Context, st sshHA) {
+	sv, err := h.sshLoadE(ctx)
+	if err != nil || sv.Rest == "" {
 		return
 	}
-	if _, rest, err := h.sshScan(ctx); err == nil {
-		_ = h.sshRestSet(ctx, rest)
+	own, rest, err := h.sshScan(ctx)
+	if err != nil {
+		return
 	}
+	open := sv.Active()
+	mine := func(host string) bool { return open && cfSameHost(host, sv.MadeHost) }
+	own = slices.DeleteFunc(own, func(x sshSaved) bool { return mine(x.MadeHost) })
+	if len(own) > 0 && !open && (!st.Cluster || st.Sure()) {
+		if err := h.sshCloseForSwap(ctx, ""); err != nil {
+			h.sshSoon.Store(true)
+		}
+		return
+	}
+	for _, x := range own {
+		rest = append(rest, x.MadeHost)
+	}
+	rest = slices.DeleteFunc(rest, mine)
+	slices.Sort(rest)
+	_ = h.sshRestSet(ctx, slices.Compact(rest))
 }
 
 // sshWatchWait: bis zum nächsten Lauf (unter keiner Sperre).

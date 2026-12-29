@@ -808,7 +808,7 @@ func (h *Handler) sshWatchOnce(ctx context.Context) {
 			componentLog("ssh").Warn().Err(err).Msg("ssh-zugang nicht beendet")
 		}
 	}
-	h.sshRestRecheck(ctx, sv)
+	h.sshRestRecheck(ctx, st)
 	h.sshScanForeign(ctx)
 }
 

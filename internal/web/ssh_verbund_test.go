@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -470,8 +471,11 @@ func TestSSHSweepOnlyOwn(t *testing.T) {
 	bare := mark
 	bare.Comment = ""
 	away := cloudflare.Record{ID: "r2", Type: "A", Name: host, Content: "192.0.2.1"}
-	own := cloudflare.AccessApp{ID: "x1", Name: sshAppName(host), Domain: host, Type: "self_hosted"}
-	rule := cloudflare.Ingress{Hostname: host, Service: "ssh://127.0.0.1:22"}
+	own := cloudflare.AccessApp{ID: "x1", Name: sshAppName(host), Domain: host, Type: "self_hosted", AUD: "aud-x1"}
+	twin := own
+	twin.ID, twin.AUD = "x2", "aud-x2"
+	rule := cloudflare.Ingress{Hostname: host, Service: "ssh://127.0.0.1:22", OriginRequest: cloudflare.AccessOrigin("firma", "aud-x1")}
+	hand := cloudflare.Ingress{Hostname: host, Service: "ssh://127.0.0.1:22"}
 	other := cloudflare.AccessApp{ID: "x9", Name: sshAppName("ssh.andere.de"), Domain: "ssh.andere.de", Type: "self_hosted"}
 	far := cloudflare.Ingress{Hostname: host, Service: "ssh://10.0.0.5:22"}
 	for name, c := range map[string]struct {
@@ -480,32 +484,53 @@ func TestSSHSweepOnlyOwn(t *testing.T) {
 		in   []cloudflare.Ingress
 		gone bool
 		rest bool
+		left string // übrig, wenn nur ein Teil belegt ist
 	}{
-		"alles vom PDH":                {[]cloudflare.Record{mark}, []cloudflare.AccessApp{own}, []cloudflare.Ingress{rule}, true, false},
-		"nur noch der DNS-Name":        {[]cloudflare.Record{mark}, nil, nil, true, false},
-		"Anwendung anderer Domain":     {nil, []cloudflare.AccessApp{other}, nil, false, false},
-		"nur die Anwendung":            {nil, []cloudflare.AccessApp{own}, nil, false, true},
-		"Anwendung und Ziel ohne DNS":  {nil, []cloudflare.AccessApp{own}, []cloudflare.Ingress{rule}, false, true},
-		"DNS ohne Vermerk":             {[]cloudflare.Record{bare}, []cloudflare.AccessApp{own}, []cloudflare.Ingress{rule}, false, true},
-		"mit und ohne Vermerk":         {[]cloudflare.Record{mark, bare}, []cloudflare.AccessApp{own}, []cloudflare.Ingress{rule}, false, true},
-		"zusätzlich fremder Eintrag":   {[]cloudflare.Record{mark, away}, []cloudflare.AccessApp{own}, []cloudflare.Ingress{rule}, false, true},
-		"Ziel auf einem anderen Gerät": {[]cloudflare.Record{mark}, []cloudflare.AccessApp{own}, []cloudflare.Ingress{far}, false, true},
+		"alles vom PDH":                {[]cloudflare.Record{mark}, []cloudflare.AccessApp{own}, []cloudflare.Ingress{rule}, true, false, ""},
+		"nur noch der DNS-Name":        {[]cloudflare.Record{mark}, nil, nil, true, false, ""},
+		"Anwendung anderer Domain":     {nil, []cloudflare.AccessApp{other}, nil, false, false, ""},
+		"nur die Anwendung":            {nil, []cloudflare.AccessApp{own}, nil, false, true, ""},
+		"Anwendung und Ziel ohne DNS":  {nil, []cloudflare.AccessApp{own}, []cloudflare.Ingress{rule}, false, true, ""},
+		"DNS ohne Vermerk":             {[]cloudflare.Record{bare}, []cloudflare.AccessApp{own}, []cloudflare.Ingress{rule}, false, true, ""},
+		"mit und ohne Vermerk":         {[]cloudflare.Record{mark, bare}, []cloudflare.AccessApp{own}, []cloudflare.Ingress{rule}, false, true, ""},
+		"zusätzlich fremder Eintrag":   {[]cloudflare.Record{mark, away}, []cloudflare.AccessApp{own}, []cloudflare.Ingress{rule}, false, true, ""},
+		"Ziel auf einem anderen Gerät": {[]cloudflare.Record{mark}, []cloudflare.AccessApp{own}, []cloudflare.Ingress{far}, false, true, ""},
+		"nur das Ziel":                 {nil, nil, []cloudflare.Ingress{hand}, false, true, ""},
+		"DNS ohne Vermerk, nur Ziel":   {[]cloudflare.Record{bare}, nil, []cloudflare.Ingress{hand}, false, true, ""},
+		// Eigentum je Ressource: Belegt ist nur der DNS-Name.
+		"Ziel nicht belegt":             {[]cloudflare.Record{mark}, []cloudflare.AccessApp{own}, []cloudflare.Ingress{hand}, false, true, "x1 ssh"},
+		"Anwendung nur gleichen Namens": {[]cloudflare.Record{mark}, []cloudflare.AccessApp{own}, nil, false, true, "x1"},
+		"zweite Anwendung":              {[]cloudflare.Record{mark}, []cloudflare.AccessApp{own, twin}, []cloudflare.Ingress{rule}, false, true, "x2"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, f, n, _, at := sshDuo(t)
 			f.mu.Lock()
-			f.records, f.apps, f.ingress = c.recs, c.apps, c.in
+			f.records, f.apps, f.ingress = slices.Clone(c.recs), slices.Clone(c.apps), slices.Clone(c.in)
 			f.mu.Unlock()
 			before := len(c.recs) + len(c.apps) + len(c.in)
 			*at = haAt{node: "b", term: 6, role: "aktiv"}
 			h.sshWatchOnce(context.Background())
 			a, r, i := f.state()
-			if c.gone && a+r+i != 0 || !c.gone && a+r+i != before {
+			if c.left != "" {
+				var left []string
+				for _, x := range f.apps {
+					left = append(left, x.ID)
+				}
+				if i > 0 {
+					left = append(left, "ssh")
+				}
+				if got := strings.Join(left, " "); got != c.left || r != 0 {
+					t.Fatalf("übrig: %q, DNS %d", got, r)
+				}
+			} else if c.gone && a+r+i != 0 || !c.gone && a+r+i != before {
 				t.Fatalf("übrig: Access %d, DNS %d, Tunnel %d (%v)", a, r, i, f.calls)
 			}
 			out := sshCard(h)
 			if got := strings.Contains(out, "nicht eindeutig dem PDH zuordnen") && strings.Contains(out, "ssh-l-err"); got != c.rest {
 				t.Fatalf("rote Meldung %v:\n%s", got, out)
+			}
+			if strings.Contains(out, "geschlossen wegen Rollentausch") == c.rest && (c.gone || c.rest) {
+				t.Fatalf("„geschlossen“ trotz Rest %v:\n%s", c.rest, out)
 			}
 			if !c.rest {
 				return
@@ -614,5 +639,120 @@ func TestSSHSwapSlowCloudflare(t *testing.T) {
 		if h.sshWarnGet() != "" || h.sshWatchWait() != sshWatchEvery || strings.Contains(n.all(), "wird noch geschlossen") {
 			t.Fatalf("bekannt=%v: Anzeige hängt: %q %s", known, h.sshWarnGet(), n.all())
 		}
+	}
+}
+
+// sshPlant legt bei der Attrappe einen vollständigen Zugang des PDH unter diesem Namen an.
+func sshPlant(f *sshFakeCF, name string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.records = append(f.records, cloudflare.Record{ID: "r-" + name, Type: "CNAME", Name: name, Content: "tun1.cfargotunnel.com", Comment: sshDNSComment})
+	f.apps = append(f.apps, cloudflare.AccessApp{ID: "x-" + name, AUD: "aud-" + name, Name: sshAppName(name), Domain: name, Type: "self_hosted"})
+	f.ingress = append([]cloudflare.Ingress{{Hostname: name, Service: "ssh://127.0.0.1:22", OriginRequest: cloudflare.AccessOrigin("firma", "aud-"+name)}}, f.ingress...)
+}
+
+// Zwei gefundene Zugänge, beim ersten bleibt etwas stehen: Der Merker dafür darf nicht vom zweiten überschrieben werden.
+func TestSSHSweepTwoHosts(t *testing.T) {
+	h, f, _, _, at := sshDuo(t)
+	sshPlant(f, "a.firma.de")
+	sshPlant(f, "b.firma.de")
+	f.fail["DELETE app"] = true
+	*at = haAt{node: "b", term: 6, role: "aktiv"}
+	h.sshWatchOnce(context.Background())
+	if sv := h.sshLoad(context.Background()); sv.MadeHost != "a.firma.de" || !sv.AppMade || sv.Closing == "" {
+		t.Fatalf("Merker für den ersten Namen verloren: %+v", sv)
+	}
+	if h.sshGet(context.Background(), sshKeySwept) == "b:6" {
+		t.Fatal("trotz Fehler nachgesehen")
+	}
+	delete(f.fail, "DELETE app")
+	h.sshWatchOnce(context.Background())
+	sshWantGone(t, f, "zweiter Lauf")
+	if sv := h.sshLoad(context.Background()); sv.Active() || sv.Closing != "" || h.sshWarnGet() != "" {
+		t.Fatalf("%+v", sv)
+	}
+}
+
+// Abgabe: Ein Lesefehler heißt nicht „nichts offen“.
+func TestSSHGiveReadError(t *testing.T) {
+	h, f, _, _, _ := sshDuo(t)
+	sshOn(t, h, nil)
+	h.memSettings.mu.Lock()
+	keep := h.memSettings.m
+	h.memSettings.m = map[string]string{} // so liest sshLoad, wenn die Datenbank nicht antwortet
+	h.memSettings.mu.Unlock()
+	h.sshGetHook = func(string) error { return errors.New("Datenbank antwortet nicht") }
+	for _, why := range []string{sshnode.CloseGive, sshnode.CloseTake} {
+		if w := sshHook(h, why, nil); w.Code != 503 || strings.Contains(w.Body.String(), "Datenbank antwortet nicht") {
+			t.Fatalf("%s: %d %s", why, w.Code, w.Body)
+		}
+	}
+	h.sshGetHook = nil
+	h.memSettings.mu.Lock()
+	h.memSettings.m = keep
+	h.memSettings.mu.Unlock()
+	if w := sshHook(h, sshnode.CloseGive, nil); w.Code != 204 || w.Header().Get(sshnode.CloseReply) == "" {
+		t.Fatal(w.Code)
+	}
+	sshWantGone(t, f, "sobald lesbar")
+	if w := sshHook(h, sshnode.CloseGive, func(r *http.Request) { r.Header.Del(sshnode.CloseHeader) }); w.Header().Get(sshnode.CloseReply) != "" {
+		t.Fatal("Kennzeichen ohne Nachweis")
+	}
+}
+
+// Ein gemeldeter Rest wird eindeutig (z. B. der fremde Eintrag ist weg): Er wird geschlossen, nicht still vergessen.
+func TestSSHRestBecomesOwn(t *testing.T) {
+	rest := func(t *testing.T) (*Handler, *sshFakeCF, *sshNote, *haAt) {
+		h, f, n, _, at := sshDuo(t)
+		sshPlant(f, "alt.firma.de")
+		f.records = append(f.records, cloudflare.Record{ID: "r9", Type: "A", Name: "alt.firma.de", Content: "192.0.2.1"})
+		*at = haAt{node: "b", term: 6, role: "aktiv"}
+		h.sshWatchOnce(context.Background())
+		if h.sshLoad(context.Background()).Rest != "alt.firma.de" {
+			t.Fatal("kein Rest gemeldet")
+		}
+		return h, f, n, at
+	}
+	clean := func(f *sshFakeCF) {
+		f.mu.Lock()
+		f.records = slices.DeleteFunc(f.records, func(r cloudflare.Record) bool { return r.ID == "r9" })
+		f.mu.Unlock()
+	}
+	h, f, n, _ := rest(t)
+	clean(f)
+	h.sshWatchOnce(context.Background())
+	sshWantGone(t, f, "eindeutig geworden")
+	if h.sshWarnGet() != "" || !strings.Contains(n.all(), "gefunden und entfernt") {
+		t.Fatalf("%q %s", h.sshWarnGet(), n.all())
+	}
+	// Bereinigung scheitert: weiter gemeldet und wiederholt
+	h, f, _, _ = rest(t)
+	clean(f)
+	f.fail["PUT tunnel"] = true
+	h.sshWatchOnce(context.Background())
+	if h.sshWarnGet() == "" || h.sshWatchWait() != time.Minute {
+		t.Fatal("Fehler beim Bereinigen nicht gemeldet")
+	}
+	delete(f.fail, "PUT tunnel")
+	h.sshWatchOnce(context.Background())
+	sshWantGone(t, f, "Wiederholung")
+	// Ein anderer Zugang ist gerade offen: Er bleibt offen, der Rest bleibt gemeldet, bis Platz ist.
+	h, f, _, _ = rest(t)
+	sshOn(t, h, nil)
+	clean(f)
+	h.sshWatchOnce(context.Background())
+	if sv := h.sshLoad(context.Background()); !sv.Open() || sv.MadeHost != "ssh.firma.de" || sv.Rest != "alt.firma.de" {
+		t.Fatalf("%+v", sv)
+	}
+	sshOff(h)
+	h.sshWatchOnce(context.Background())
+	sshWantGone(t, f, "nach dem Ausschalten")
+	// Rolle unsicher: nur melden
+	h, f, _, at := rest(t)
+	clean(f)
+	at.role = "passiv"
+	h.sshWatchOnce(context.Background())
+	if f.count("DELETE") != 0 || h.sshLoad(context.Background()).Rest == "" {
+		t.Fatal("ohne sichere Rolle gelöscht oder vergessen")
 	}
 }
