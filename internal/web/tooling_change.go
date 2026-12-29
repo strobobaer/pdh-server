@@ -65,7 +65,7 @@ func (h *Handler) toolingChangeRender(w http.ResponseWriter, r *http.Request, pl
 	d := toolingChangeData{BaseData: h.baseData(r, "tooling-change", "Werkzeugwechsel", tr(lang, "Werkzeuge")), Infra: q.Get("anlage"), In: q.Get("rein"),
 		F: form, Step: tooling.StepOf(bad), Now: toolingNow(), Once: newBookOnce()}
 	if bad != nil {
-		d.Err = toolingErr(lang, bad)
+		d.Err, d.ErrField = toolingErr(lang, bad), errField(bad)
 	}
 	band, _ := h.toolingBand(r, &d.BaseData)
 	attachAreaBand(&d.BaseData, "tooling", tplAktion, areaStd{None: true}, band)
@@ -135,7 +135,7 @@ func (h *Handler) toolingChangeRender(w http.ResponseWriter, r *http.Request, pl
 		}
 	}
 	if form != nil && (form.Get("einsatz") != d.P.UseID || form.Get("stand") != d.Stamp) { // die Eingaben gehören zu einem alten Stand
-		form, d.F, d.Step, d.Err, status = nil, nil, "", tr(lang, plainErr(tooling.ErrStale)), http.StatusConflict
+		form, d.F, d.Step, d.ErrField, d.Err, status = nil, nil, "", "", tr(lang, plainErr(tooling.ErrStale)), http.StatusConflict
 	}
 	switch {
 	case d.P.Gone:
@@ -304,11 +304,11 @@ func toolingChangeInput(f url.Values, uid string) (tooling.ChangeInput, error) {
 	case !bareUUIDRe.MatchString(in.PlaceID):
 		return in, errors.New("Bitte eine Einsatzstelle wählen.")
 	case len([]rune(in.Note)) > 2000:
-		return in, errors.New("Ein Text ist zu lang.")
+		return in, inField("note", errors.New("Ein Text ist zu lang."))
 	case in.Unplanned && in.ReasonID == "":
-		return in, tooling.At(tooling.StepOut, errors.New("Bitte einen Grund für den außerplanmäßigen Wechsel wählen."))
+		return in, tooling.At(tooling.StepOut, inField("reason_id", errors.New("Bitte einen Grund für den außerplanmäßigen Wechsel wählen.")))
 	case (in.OutTo == tooling.ToRetire || in.OutTo == tooling.ToPropose) && in.RetireReasonID == "":
-		return in, tooling.At(tooling.StepOut, errors.New("Bitte einen Grund für das Ausmustern wählen."))
+		return in, tooling.At(tooling.StepOut, inField("retire_reason_id", errors.New("Bitte einen Grund für das Ausmustern wählen.")))
 	}
 	var err error // in der Reihenfolge der Schritte
 	if in.At, err = toolingWhen(f.Get("at"), f.Get("at0")); err != nil {
@@ -323,7 +323,7 @@ func toolingChangeInput(f url.Values, uid string) (tooling.ChangeInput, error) {
 	if get("nichts") == "1" {
 		in.In = ""
 	} else if in.In == "" {
-		return in, tooling.At(tooling.StepIn, errors.New("Bitte ein Werkzeug zum Einbauen wählen oder „Nichts einbauen“ ankreuzen."))
+		return in, tooling.At(tooling.StepIn, inField("rein", errors.New("Bitte ein Werkzeug zum Einbauen wählen oder „Nichts einbauen“ ankreuzen.")))
 	}
 	return in, nil
 }
@@ -339,7 +339,7 @@ func (h *Handler) toolingChangeAllowed(r *http.Request, in tooling.ChangeInput) 
 		return errors.New("An dieser Einsatzstelle darfst du nicht wechseln.")
 	}
 	if in.In != "" && !h.toolingCan(r, permToolingChange, in.In) {
-		return tooling.At(tooling.StepIn, errors.New("Dieses Werkzeug darfst du nicht einbauen."))
+		return tooling.At(tooling.StepIn, inField("rein", errors.New("Dieses Werkzeug darfst du nicht einbauen.")))
 	}
 	if in.ExpectUse != "" {
 		var out string

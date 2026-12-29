@@ -10,6 +10,31 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.502] – 2026-12-29
+
+### Geändert
+
+- Sehr kurze Buchungen und Anteile zeigen „unter 1 min“; in Summen zählt eine kurze Buchung weiterhin als eine Minute.
+- Werkzeug- und Auftragslisten erscheinen am Handy als Karten mit Beschriftung, auch bei „Einsätze“, „Schärfungen“ und „Buchungen“.
+- Rückfragen beim Löschen nennen den Namen des Eintrags, z. B. bei Aufgaben, Wartungen, Projekten, Dokumenten und Werkzeugen.
+- Schnittstelle für Aufgaben: Ein leer mitgesendeter Beginn (`start_date`) entfernt jetzt den Beginn; ein weggelassenes Feld bleibt, wie es ist.
+- Farbige Marken und Hinweise sind in allen Farbschemata besser lesbar.
+
+### Behoben
+
+- Ein leerer Titel oder eine andere fehlende Pflichtangabe wird nicht mehr still verworfen und als gespeichert gemeldet: Das PDH nennt das Feld und springt hin, auch die Schnittstelle meldet einen Fehler.
+- Beim Schärfen und bei betrieblichen Pflichten springt eine abgelehnte Eingabe zum betroffenen Feld.
+- Wer eine Aufgabe im Zeitplan des Projekts bearbeitet, verliert ihre Beschreibung nicht mehr.
+- Wer eine Eingabe auf den alten Wert zurücktippt, hat keine offene Änderung mehr.
+- Der Hinweis zur Zwei-Faktor-Anmeldung verdeckt keine Knöpfe mehr.
+- Im Assistenten „Fertigstellen“ verschwindet der Hinweis, sobald mit „Alle geschärft“ alles ausgefüllt ist, und „Fertig“ stößt nicht mehr an den Rand.
+- Der Reiter „Werkzeuge“ an der Firma und am Lagerort zählt auch laufende Sendungen mit.
+- Der Lieferschein nennt keine Freigabe mehr, wenn niemand die Vorlage freigegeben hat.
+- Im Ausdruck des Rechtskatasters steht bei betrieblichen Pflichten am Handy „Abteilung und Frist“ statt „Anlagen“.
+- Beim Wiederherstellen mitgelieferter Vorlagen steht ehrlich dabei, wenn sich nicht mehr feststellen lässt, ob eine Vorlage gelöscht oder nie angelegt wurde.
+- Scheitert beim Speichern ein Abschnitt, werden die schon gespeicherten beim nächsten Versuch nicht noch einmal gesendet; die Meldung nennt sie.
+- Ein IT-Gerät, das inzwischen gelöscht wurde, meldet beim Statuswechsel nicht mehr „gespeichert“.
+
 ## [0.82.501] – 2026-12-29
 
 ### Neu

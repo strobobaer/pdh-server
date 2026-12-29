@@ -105,7 +105,9 @@ func (h *Handler) workBriefRibbon(r *http.Request, b *BaseData, k workKind, peek
 	}
 	b.Work = &workFrame{Kind: k, Tab: "items", Chip: "open", Extra: workExtraLinks(k.Key), OpenID: peek.ID,
 		Tree: &workTreeView{Selected: peek.ID, Mode: h.workTreeMode(r)}, Tabs: workDetailTabs[k.Key]}
-	b.Work.Rec = h.workRecActs(r, b, k, sel)
+	if b.Work.Rec = h.workRecActs(r, b, k, sel); b.Work.Rec != nil {
+		b.Work.Rec.Name = peek.Title
+	}
 	var out []ribbonGroup
 	for _, g := range workPageActs(b).Band {
 		if g.Label == tr(b.Lang, "Bearbeiten") || g.Label == tr(b.Lang, "Vorgang") {

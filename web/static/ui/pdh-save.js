@@ -44,14 +44,24 @@
   function labelOf(el) {
     var l = el.labels && el.labels[0];
     if (!l && el.closest) l = el.closest('label');
+    if (!l && el.closest && !(el.getAttribute && el.getAttribute('aria-label'))) { // Schild steht nur daneben
+      var g = el.closest('.form-group');
+      if (g && g.querySelectorAll('input:not([type="hidden"]),select,textarea').length === 1) l = g.querySelector('.form-label');
+    }
     var t = l ? String(l.textContent || '') : '';
     if (l && l.contains && l.contains(el) && el.textContent) t = t.replace(el.textContent, ' '); // Auswahl im Schild: ohne ihre Einträge
     t = t.replace(/\*/g, ' ').replace(/\s+/g, ' ').trim();
     return (t || (el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('placeholder'))) || el.name || '').slice(0, 60);
   }
+  // Nur Leerzeichen sind keine Angabe: Pflichtfelder gelten dann als leer (der Server lehnt sie ebenso ab)
+  function blank(el) {
+    if (el && el.required && /^(text|search|)$/.test(el.type === 'textarea' ? '' : el.type || '') && el.value && !/\S/.test(el.value)) el.value = '';
+  }
+  document.addEventListener('change', function (e) { blank(e.target); }, true); // vor der Prüfung des Browsers
   // Pflichtfelder prüfen; bei Fehler das Feld aufklappen, hinspringen und beim Namen nennen
   function check(f, name) {
     if (f.noValidate) return true;
+    fields(f).forEach(blank);
     if (typeof f.checkValidity === 'function' && !f.checkValidity()) {
       var bad = fields(f).filter(function (el) { return el.willValidate && el.checkValidity && !el.checkValidity(); })[0];
       if (bad) {
@@ -135,7 +145,9 @@
     var x = d.xhr, head = x && x.getResponseHeader ? plain(x.getResponseHeader('X-PDH-Error')) : '';
     if (!d.successful) return head || T('Nicht gespeichert');
     if (head) return head;
-    var m = /data-act-result="err"[^>]*>([\s\S]*?)<\/div>/.exec((x && x.responseText) || '');
+    var t = (x && x.responseText) || '', m = /data-act-result="err"[^>]*>([\s\S]*?)<\/div>/.exec(t);
+    // Ältere Wege antworten auf eine Ablehnung nur mit einem einzigen roten Satz und Status 200 – das ist kein Erfolg
+    if (!m && (m = /^\s*<(span|div|p)\b[^>]*color:\s*var\(--red\)[^>]*>((?:(?!<\/\1>)[\s\S])*)<\/\1>\s*$/.exec(t))) m = [m[0], m[2]];
     return m ? m[1].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() || T('Nicht gespeichert') : '';
   }
   // die Antwort nennt das beanstandete Feld (setFieldHead): hinspringen
@@ -231,6 +243,7 @@
     // derselben Kennung (request_once.gohtml) käme sie einfach noch einmal, und die berichtigte Eingabe ginge verloren.
     var done = function (ok) {
       if (!ok) { if (f.dataset) delete f.dataset.once; f._pdhGone = 0; }
+      if (window.pdhStd && window.pdhStd.settled) window.pdhStd.settled(f, ok);
       return answered.apply(null, arguments);
     };
     if (btn && btn.name) data.append(btn.name, btn.value || '');
@@ -242,6 +255,7 @@
       if (!why && code && /\s/.test(code)) why = code;
       if (why || (r.ok && !code)) {
         var field = r.headers.get('X-PDH-Field');
+        try { field = field || new URL(r.url, location.href).searchParams.get('feld'); } catch (e) { /* ohne Adresse */ }
         done(!why, why, false, why ? '' : r.url);
         if (why && field) showField({ field: field, el: f });
         return;

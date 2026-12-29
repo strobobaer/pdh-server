@@ -149,6 +149,9 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
+	if response.Refused(w, response.Need("number", in.Number, "Bitte eine Nummer angeben"), response.Need("name", in.Name, "Bitte einen Namen angeben")) {
+		return
+	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
 	c, err := h.svc.Create(r.Context(), &in, userID)
 	if err != nil {
@@ -171,6 +174,9 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	var in UpdateInput
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		response.Error(w, 400, "ungültige eingabe")
+		return
+	}
+	if response.Refused(w, response.Need("number", in.Number, "Bitte eine Nummer angeben"), response.Need("name", in.Name, "Bitte einen Namen angeben")) {
 		return
 	}
 	if err := h.svc.Update(r.Context(), chi.URLParam(r, "id"), &in); err != nil {

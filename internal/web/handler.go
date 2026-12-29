@@ -60,11 +60,13 @@ import (
 	"pdh/internal/schoner"
 	"pdh/pkg/config"
 	"pdh/pkg/database"
+	"pdh/pkg/response"
 )
 
 // ── Template-Daten ───────────────────────────────────────────
 
 type BaseData struct {
+	ErrField      string                 // Name des beanstandeten Felds nach einer Ablehnung (form_error.go)
 	Back          string                 // geprüfte Rücksprung-Adresse (?back=, feed_columns.go); "" = keine
 	navCan        func(perm string) bool // Rechteprüfung für die Navigation (nav.go); nil = alles zeigen
 	navSees       func(kind string) bool // Vorgangsart sichtbar ohne Recht (beteiligt, view_menu.go)
@@ -3326,7 +3328,14 @@ func (h *Handler) CreateFault(w http.ResponseWriter, r *http.Request) {
 		ResponsibleTo: optionalID(r.FormValue("responsible_to")),
 		Origin:        recorigin.Web,
 	}
-	h.faults.Create(r.Context(), in, u.ID)
+	err := response.Need("title", in.Title, "Bitte einen Titel angeben")
+	if err == nil {
+		_, err = h.faults.Create(r.Context(), in, u.ID)
+	}
+	if err != nil {
+		h.refuseForm(w, r, err)
+		return
+	}
 	h.Faults(w, r)
 }
 
@@ -3429,7 +3438,14 @@ func (h *Handler) CreateTicket(w http.ResponseWriter, r *http.Request) {
 		ResponsibleTo: optionalID(r.FormValue("responsible_to")),
 		Origin:        recorigin.Web,
 	}
-	h.tickets.Create(r.Context(), in, u.ID)
+	err := response.Need("title", in.Title, "Bitte einen Titel angeben")
+	if err == nil {
+		_, err = h.tickets.Create(r.Context(), in, u.ID)
+	}
+	if err != nil {
+		h.refuseForm(w, r, err)
+		return
+	}
 	h.Tickets(w, r)
 }
 
@@ -3444,7 +3460,17 @@ func (h *Handler) CreatePart(w http.ResponseWriter, r *http.Request) {
 		Category:     r.FormValue("category"),
 		MinQty:       minQty,
 	}
-	h.inv.Create(r.Context(), in, u.ID)
+	err := response.Need("part_number", in.PartNumber, "Bitte eine Teilenummer angeben")
+	if err == nil {
+		err = response.Need("name", in.Name, "Bitte einen Namen angeben")
+	}
+	if err == nil {
+		_, err = h.inv.Create(r.Context(), in, u.ID)
+	}
+	if err != nil {
+		h.refuseForm(w, r, err)
+		return
+	}
 	h.Inventory(w, r)
 }
 
@@ -3622,6 +3648,17 @@ func timeRefDot(t timetracking.RefType) string {
 
 func durationText(min int) string { return protocol.DurationText(min) }
 
+// entryDuration: Dauer einer Buchung für die Anzeige. Eine kurze Buchung zählt als 1 Minute (timecheck.Minutes), dauerte aber weniger.
+func entryDuration(e *timetracking.TimeEntry) string {
+	if e.DurationMin == nil {
+		return ""
+	}
+	if e.EndedAt != nil && *e.DurationMin <= 1 && e.EndedAt.Sub(e.StartedAt) < time.Minute {
+		return entryDurationText(0)
+	}
+	return entryDurationText(*e.DurationMin)
+}
+
 // entryDurationText: Dauer einer einzelnen Buchung. Gespeichert werden ganze Minuten; „0min“ hieße, es sei nichts gebucht.
 // Summen bleiben bei durationText (0 ist dort 0). Die Vorlagen übersetzen den Text ({{t}}).
 func entryDurationText(min int) string {
@@ -3656,9 +3693,7 @@ func timeEntryView(e *timetracking.TimeEntry) TimeEntryView {
 		v.EndedStr = endedLocal.Format("15:04 02.01.")
 		v.EndedISO = endedLocal.Format("2006-01-02T15:04")
 	}
-	if e.DurationMin != nil {
-		v.DurationStr = entryDurationText(*e.DurationMin)
-	}
+	v.DurationStr = entryDuration(e)
 	return v
 }
 
@@ -7052,6 +7087,9 @@ func (h *Handler) ITCreate(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "<tr><td>Fehler: %s</td></tr>", esc(msg))
 	}
 	ip, err := itIPInput(in.IPAddress, "")
+	if need := response.Need("name", in.Name, "Bitte einen Namen angeben"); need != nil {
+		err = need
+	}
 	if err != nil {
 		if newFrame {
 			w.Header().Set("X-PDH-Field", errField(err))
@@ -7087,7 +7125,14 @@ func (h *Handler) ITStatusWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	r.ParseForm()
 	status := it.AssetStatus(r.FormValue("status"))
-	h.it.UpdateStatus(r.Context(), id, status)
+	err := error(&response.FieldError{Field: "status", Text: "Bitte einen gültigen Status wählen"})
+	if status.Valid() {
+		err = h.it.UpdateStatus(r.Context(), id, status)
+	}
+	if err != nil {
+		h.refuseForm(w, r, err)
+		return
+	}
 	w.Header().Set("Content-Type", "text/html")
 	statusClasses := map[string]string{"active": "b-green", "inactive": "b-gray", "maintenance": "b-amber", "retired": "b-red"}
 	statusLabels := map[string]string{"active": "Aktiv", "inactive": "Inaktiv", "maintenance": "Wartung", "retired": "Außer Dienst"}
@@ -7243,10 +7288,12 @@ func (h *Handler) ITEditWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Keine Berechtigung: Für die Abteilung dieser Anlage fehlt das Recht „"+h.permLabel(r, "it.edit")+"“.", http.StatusForbidden)
 		return
 	}
-	if in.IPAddress, err = itIPInput(in.IPAddress, current.IPAddress); err != nil {
-		lang := h.requestLang(r)
-		setFieldHead(w, lang, err)
-		http.Error(w, trErr(lang, err), http.StatusBadRequest)
+	in.IPAddress, err = itIPInput(in.IPAddress, current.IPAddress)
+	if need := response.Need("name", in.Name, "Bitte einen Namen angeben"); need != nil {
+		err = need
+	}
+	if err != nil {
+		h.refuseForm(w, r, err)
 		return
 	}
 	_, catByKey := h.itCategories(r.Context())

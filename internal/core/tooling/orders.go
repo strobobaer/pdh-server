@@ -89,7 +89,7 @@ func CreateOrder(ctx context.Context, tx pgx.Tx, in OrderInput) (id, number stri
 		}
 	}
 	if in.ExpectedOn != nil && in.ExpectedOn.Format(isoDay) < orderDay(at) {
-		return "", "", refuse("Die erwartete Rückkehr liegt vor dem Versand.")
+		return "", "", refuseAt("expected_on", "Die erwartete Rückkehr liegt vor dem Versand.")
 	}
 	var expected any
 	if in.ExpectedOn != nil {
@@ -365,7 +365,7 @@ func EditOrder(ctx context.Context, tx pgx.Tx, in OrderEdit) error {
 	if external && in.ExpectedOn != nil {
 		day := in.ExpectedOn.Format(isoDay)
 		if day < orderDay(sent) {
-			return refuse("Die erwartete Rückkehr liegt vor dem Versand.")
+			return refuseAt("expected_on", "Die erwartete Rückkehr liegt vor dem Versand.")
 		}
 		expected = day
 	}
