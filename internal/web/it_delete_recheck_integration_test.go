@@ -266,6 +266,9 @@ func TestITDeletionTellClaim(t *testing.T) {
 	if s := f.id(`SELECT (told1_on IS NOT NULL AND told1_at IS NOT NULL AND telling_id IS NULL AND telling_until IS NULL)::text FROM it_deletion_marks WHERE asset_id = $1::uuid`, f.asset); s != "true" {
 		t.Error("Bescheid nicht vermerkt")
 	}
+	if id, err := f.h.itDelTellClaim(ctx, m, "told7_on"); err != nil || id != "" {
+		t.Errorf("Erinnerung nach dem letzten Bescheid noch reserviert: %q %v", id, err)
+	}
 	f.exec(`UPDATE it_deletion_marks SET told1_on = NULL WHERE asset_id = $1::uuid`, f.asset)
 	third := claim()
 	f.call(f.boss, "POST", "/it/"+f.asset+"/unmark-web", nil)

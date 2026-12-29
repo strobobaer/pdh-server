@@ -58,7 +58,7 @@
       <div><dt>{{t "Dateien"}}</dt><dd>{{.Sum.Files}}</dd></div>
     </dl>
     <p class="idl-note" style="margin-top:var(--sp-3)">{{t "Gebuchte Zeiten bleiben bei der Person und in der Auswertung, mit dem Vermerk „gelöschtes IT-Asset“. Vorgänge mit Lagerbuchung, abgegebenem Formular, ausgefüllten Prüfpunkten, Protokoll oder einer PDF- oder Office-Datei werden abgeschlossen und archiviert. Vorgänge, die auch zu einer anderen Anlage, einem Projekt, einem Stillstand oder einem Wartungsplan gehören oder mit einem anderen Vorgang verknüpft sind, der bleibt, bleiben ebenfalls."}}</p>
-    {{if and .Open .Sum.Own}}<p class="idl-warn">{{t "Dateien, die direkt am IT-Asset liegen, werden mit gelöscht: %d. Darunter können Prüfberichte und andere Nachweise sein. Bitte vor dem Löschen nachsehen und sichern, was aufbewahrt werden muss." .Sum.Own}}</p>{{end}}
+    {{if and .Open .Sum.Files}}<p class="idl-warn">{{t "Es werden auch Dateien gelöscht: %d. Darunter können Prüfberichte und andere Nachweise sein. Bitte vor dem Löschen nachsehen und sichern, was aufbewahrt werden muss." .Sum.Files}}</p>{{end}}
     {{if .D.Skipped}}<p class="idl-warn">{{t "Nicht aufgeführt, weil dir das Recht fehlt: %d" .D.Skipped}}</p>{{end}}
     {{if ne .D.State "vorschau"}}<p class="idl-note">{{if eq .D.Origin "vormerkung"}}{{t "automatisch, vorgemerkt von %s" .D.UserName}}{{else}}{{.D.UserName}}{{end}} · {{.D.At}}{{with .D.Filter}} · {{t "Filter"}}: {{.}}{{end}}{{with .D.Backup}} · {{t "Sicherung"}}: {{.}}{{end}}<br>{{t "Grund"}}: {{.D.Reason}}</p>{{else}}{{with .D.Filter}}<p class="idl-note">{{t "Filter"}}: {{.}}</p>{{end}}{{end}}
   </section>

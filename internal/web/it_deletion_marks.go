@@ -628,7 +628,7 @@ const itDelTellLease = `clock_timestamp() + interval '10 minutes'`
 // itDelTellClaim reserviert den Bescheid col für dieses Gerät ("" = nicht zu bekommen). Die Kennung gehört genau diesem Versand.
 func (h *Handler) itDelTellClaim(ctx context.Context, m *itDelDueMark, col string) (id string, err error) {
 	err = h.db.QueryRow(ctx, `UPDATE it_deletion_marks SET telling_id = pdh_uuid_v7(), telling_until = `+itDelTellLease+`
-		WHERE asset_id = $1::uuid AND version = $2::uuid AND NOT needs_confirm AND `+col+` IS NULL AND COALESCE(telling_until, '-infinity') < clock_timestamp()
+		WHERE asset_id = $1::uuid AND version = $2::uuid AND NOT needs_confirm AND `+col+` IS NULL AND told1_on IS NULL AND COALESCE(telling_until, '-infinity') < clock_timestamp()
 		RETURNING telling_id::text`, m.asset, m.version).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil

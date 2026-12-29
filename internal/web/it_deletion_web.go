@@ -74,7 +74,6 @@ type itDelAssetView struct {
 
 type itDelSum struct {
 	Assets, Ready, Deleted, Archived, Kept, Times, Files int
-	Own                                                  int // davon Dateien am Gerät selbst
 	Duration                                             string
 }
 
@@ -152,9 +151,6 @@ func (h *Handler) itDelLoad(r *http.Request, id string) (*ITDeletionData, error)
 		}
 		minutes[row] = min
 		at[row] = len(d.Assets)
-		if a.Why == "" {
-			d.Sum.Own += a.Files
-		}
 		d.Assets = append(d.Assets, a)
 	}
 	if err := rows.Err(); err != nil {
