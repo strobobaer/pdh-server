@@ -23,7 +23,7 @@ import (
 const permLabelsDesign = "forms.labels"
 
 // labelDeletePerm: Recht zum Löschen je Art (Bereichsadministrator).
-var labelDeletePerm = map[string]string{"part": "inventory.admin", "kanban": "inventory.admin", "asset": "infrastructure.admin", "it": "it.admin"}
+var labelDeletePerm = map[string]string{"part": "inventory.admin", "kanban": "inventory.admin", "asset": "infrastructure.admin", "it": "it.admin", "tool": permToolingAdmin}
 
 func (h *Handler) canLabelDesign(r *http.Request) bool {
 	return h.hasPermEverywhere(r, permLabelsDesign)

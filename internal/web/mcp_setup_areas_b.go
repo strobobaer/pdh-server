@@ -141,7 +141,7 @@ func setupLabelArea() setupArea {
 	return setupArea{Key: "etiketten", Label: "Etikettenvorlage", Right: permLabelsDesign,
 		Help: "elements ist die ganze Liste (Maße in mm); am besten eine vorhandene Vorlage lesen und anpassen. size leer = eigene Größe mit width und height. Die Standardvorlage legt nur die Seite fest.",
 		Fields: []setupField{
-			{Key: "kind", Label: "Art", Type: "enum", Options: []string{"part", "asset", "it", "kanban"}, CreateOnly: true},
+			{Key: "kind", Label: "Art", Type: "enum", Options: []string{"part", "asset", "it", "kanban", "tool"}, CreateOnly: true},
 			{Key: "name", Label: "Name", Type: "text", Max: labelNameMax},
 			{Key: "size", Label: "Format", Type: "enum", Options: setupLabelSizeKeys()},
 			{Key: "width", Label: "Breite (mm)", Type: "number"},

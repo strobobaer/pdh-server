@@ -32,6 +32,7 @@ type toolingRowData struct {
 	Lines      []toolingRow
 	Count      string // Werkzeuge ohne eingravierte Nummer
 	Duplicates bool   // „trotzdem anlegen“ anbieten
+	Labels     string // Etiketten der eben angelegten Werkzeuge
 }
 
 // toolingRowKeep: Angaben des Kopfs, die nach dem Speichern stehen bleiben.
@@ -65,6 +66,9 @@ func (h *Handler) ToolingRowPage(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	d := toolingRowData{}
 	d.F, d.Msg = url.Values{}, q.Get("msg")
+	if ids := q["neu"]; len(ids) > 0 && len(ids) <= toolingRowMax {
+		d.Labels = toolingLabelsURL + "?" + url.Values{"werkzeug": ids}.Encode()
+	}
 	for _, k := range toolingRowKeep {
 		if q.Get(k) != "" {
 			d.F.Set(k, q.Get(k))
@@ -182,6 +186,7 @@ func (h *Handler) ToolingRowWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	first, last := "", ""
+	var made []string
 	sight, err := h.toolingSight(r) // fragt über h.db, deshalb vor der Transaktion
 	if err != nil {
 		fail(err)
@@ -209,6 +214,7 @@ func (h *Handler) ToolingRowWeb(w http.ResponseWriter, r *http.Request) {
 			if first == "" {
 				first = last
 			}
+			made = append(made, id)
 		}
 		return nil
 	})
@@ -230,6 +236,9 @@ func (h *Handler) ToolingRowWeb(w http.ResponseWriter, r *http.Request) {
 		msg = tr(lang, "Diese Reihe ist schon angelegt.")
 	}
 	keep.Set("msg", msg)
+	if err == nil {
+		keep["neu"] = made
+	}
 	http.Redirect(w, r, toolingURL+"/reihe?"+keep.Encode(), http.StatusSeeOther)
 }
 

@@ -44,6 +44,11 @@ func labelTextItem(kind, set string) labelItem {
 		it.Name = pick("PC", "Steuerung Siemens S7-1500", "Steuerung Siemens SIMATIC S7-1500 CPU 1518F-4 PN/DP", "Industriekommunikationsprozessor")
 		return assetLabel("it", it, "192.168.110.220")
 	}
+	if kind == "tool" {
+		return toolingLabel(toolingItem{ID: uuid, Number: "WZ-00012", Kind: pick("Sägeband", "Kreissägeblatt", "Zugspindelmesserkopf", "Hochleistungskreissägeblatt"),
+			Name: pick("Messer 3", "Kreissägeblatt HM 350 × 3,2 Z84", "Kreissägeblatt Hartmetall mit Spanräumern für nasses Nadelholz 710 × 5,2 × 80 Z36", "Hartmetallkreissägeblattspanräumerausführung"),
+			Engraved: pick("7", "A 12", "2024-0817-LINKS", "A5E00278945601"), StoragePath: strings.ReplaceAll(path, "-", " › ")}, "http://10.10.0.15:8090/werkzeuge/"+uuid)
+	}
 	return labelItem{Kind: "kanban", URL: "http://10.10.0.15:8090/k/" + uuid, Values: map[string]string{
 		"no": pick("1/2", "2/3", "12/15", "12/15"), "name": name, "pn": pn, "qty": pick("5 St", "50 Stück", "1000 Meter", "25 Verpackungseinheiten"), "path": path,
 		"infra": "Halle 1-Linie 2-Presse 3", "supplier": pick("SKF", "Muster GmbH", "Schaeffler Technologies AG & Co. KG Industrieaftermarket", "Hydraulikkomponentenvertriebsgesellschaft"),

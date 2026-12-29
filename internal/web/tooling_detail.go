@@ -500,6 +500,7 @@ func (h *Handler) attachToolingDetail(r *http.Request, d *toolingDetailData, all
 		}
 		items = append(items, act("tl-undo", "Zurücknehmen", "ti-arrow-back-up", u+"?aktion=zurueck#aktion", undoPerm, d.CanUndo || d.Last.ID == "" || d.Last.Action == "order_cancel",
 			d.Last.ID != "" && d.Last.Action != "order_cancel", undoWhy))
+		items = append(items, ribbonItem{Key: "tl-label", Label: l("Etikett"), Icon: "ti-qrcode", Href: toolingLabelsURL + "?werkzeug=" + d.T.ID, Blank: true})
 		f.Acts.Band = append(f.Acts.Band, ribbonGroup{Label: l("Werkzeug"), Items: items})
 		f.Acts.Start = []ribbonItem{change}
 		var tabs []ribbonItem

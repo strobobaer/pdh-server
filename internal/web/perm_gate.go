@@ -647,6 +647,7 @@ var gateRules = []gateRule{
 	gr(wPost, permToolingView, "", false, `^/werkzeuge/auftraege`+gID+`/kosten$`),            // je Werkzeug im Handler
 	gr(wPost, permToolingEdit, "", false, `^/werkzeuge(?:/reihe|/stellen(?:`+gID+`)?)?/?$`),
 	gr(wPost, permToolingChange, "", false, `^/werkzeuge/wechsel$`),
+	gr(wPost, permToolingView, "", false, `^/werkzeuge/etiketten/print$`), // Drucker und Werkzeuge prüft der Handler
 	gr(wPost, permToolingSharpen, "", false, `^/werkzeuge/schaerfen$`),
 	gr(wPost, permToolingEdit, gateEverywhere, false, `^/werkzeuge/(?:arten|gruende|einheiten)(?:`+gID+`)?$`),
 	gr(wPost, permToolingChange, "", false, `^/werkzeuge/einsaetze`+gID+`/werte$`), // Werkzeug und Anlage prüft der Handler
