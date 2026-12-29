@@ -1926,6 +1926,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/complete/{type}/{id}/steps/{stepID}/photo", h.CompletionStepPhotoWeb)
 	r.Post("/complete/{type}/{id}/proof-files", h.CompletionProofFilesWeb)
 	r.Post("/time/{id}/confirm", h.TimeConfirmWeb)
+	r.Post("/time/{id}/text", h.TimeTextWeb) // fehlenden Text nachtragen (time_text.go)
 	r.Post("/dashboard/widgets", h.DashboardWidgetsSaveWeb)
 	r.Post("/dashboard/view", h.DashboardViewSaveWeb) // Ansicht der offenen Vorgänge
 	r.Post("/dashboard/w/{id}/note", h.DashboardNoteSaveWeb)
@@ -3500,6 +3501,7 @@ type TimePageData struct {
 	// Von Kollegen eingetragene, noch zu bestaetigende eigene Zeiten
 	// (Abschluss-Assistent, "wer war dabei") – unabhaengig vom Zeitraum
 	PendingEntries []TimeEntryView
+	TextOpen       []TimeEntryView // eigene Zeiten vom Team-Gerät ohne Text (time_text.go)
 	Activities     []activityGroup // Auswahl „Tätigkeit“ (costcenters_web.go)
 
 	// Baustein Liste (time_list.go, 0.82.96)
@@ -3563,6 +3565,7 @@ type TimeEntryView struct {
 	RecArchived              bool   // Vorgang archiviert: Ändern und Löschen nur mit Grund (archive_guard.go)
 	Pending                  bool   // unbestaetigt (gelb)
 	PendingFrom              string // eingetragen von
+	TextOpen                 bool   // Text fehlt noch (time_text.go)
 	Mine                     bool   // eigener Eintrag (darf bestaetigt werden)
 	Origin                   string // Herkunft: PDH oder Terminal
 	InfraPath                string // Pfad der Anlage/Kostenstelle

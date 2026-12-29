@@ -369,6 +369,7 @@ ti-paperclip
 ti-password
 ti-pencil
 ti-pencil-check
+ti-pencil-exclamation
 ti-pencil-plus
 ti-phone
 ti-phone-call

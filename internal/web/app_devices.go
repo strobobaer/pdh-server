@@ -30,6 +30,7 @@ import (
 // appDeviceRow: eine Zeile der Geräteliste (auch am Benutzer).
 type appDeviceRow struct {
 	ID, UserID, UserName, Label, Platform, Version string
+	Team                                           string // Team-Gerät: Name der Gruppe
 	Created, LastSeen, Revoked                     string // deutsch formatiert; LastSeen „nie“, Revoked leer = aktiv
 	CanRevoke                                      bool
 }
@@ -48,6 +49,7 @@ type appSettingsForm struct {
 	LatestAndroid string
 	StoreIOS      string
 	StoreAndroid  string
+	Team          bool // Team-Geräte erlaubt (app_crew.go)
 }
 
 type appDevicesPageData struct {
@@ -77,8 +79,9 @@ func (h *Handler) appRevokeAllowed(r *http.Request, userRole, userDept string) b
 // deren Benutzer der Handelnde sehen darf. Aktive zuerst, neueste zuerst.
 func (h *Handler) loadAppDevices(r *http.Request, onlyUser string) ([]appDeviceRow, error) {
 	rows, err := h.db.Query(r.Context(), `SELECT d.id::text, u.id::text, u.first_name, u.last_name, u.username, u.role,
-		COALESCE(u.department_id::text, ''), d.label, d.platform, d.app_version, d.created_at, d.last_seen_at, d.revoked_at
-		FROM app_devices d JOIN users u ON u.id = d.user_id
+		COALESCE(u.department_id::text, ''), d.label, d.platform, d.app_version, d.created_at, d.last_seen_at, d.revoked_at,
+		CASE WHEN d.team THEN COALESCE(g.name, '–') ELSE '' END
+		FROM app_devices d JOIN users u ON u.id = d.user_id LEFT JOIN user_groups g ON g.id = d.group_id
 		WHERE ($1 = '' OR d.user_id = NULLIF($1, '')::uuid)
 		ORDER BY (d.revoked_at IS NOT NULL), d.created_at DESC, d.id`, onlyUser)
 	if err != nil {
@@ -91,7 +94,7 @@ func (h *Handler) loadAppDevices(r *http.Request, onlyUser string) ([]appDeviceR
 		var first, last, username, role, dept string
 		var created time.Time
 		var seen, revoked *time.Time
-		if err := rows.Scan(&d.ID, &d.UserID, &first, &last, &username, &role, &dept, &d.Label, &d.Platform, &d.Version, &created, &seen, &revoked); err != nil {
+		if err := rows.Scan(&d.ID, &d.UserID, &first, &last, &username, &role, &dept, &d.Label, &d.Platform, &d.Version, &created, &seen, &revoked, &d.Team); err != nil {
 			return nil, err
 		}
 		if !h.appAdminIn(r, dept) {
@@ -152,6 +155,7 @@ func (h *Handler) loadAppSettingsForm(ctx context.Context) appSettingsForm {
 		LatestAndroid: h.appSetting(ctx, keyAppLatestPrefix+"android", ""),
 		StoreIOS:      h.appSetting(ctx, keyAppStorePrefix+"ios", ""),
 		StoreAndroid:  h.appSetting(ctx, keyAppStorePrefix+"android", ""),
+		Team:          h.appTeamOn(ctx),
 	}
 }
 
@@ -341,6 +345,7 @@ func (h *Handler) AppSettingsSaveWeb(w http.ResponseWriter, r *http.Request) {
 		LatestAndroid: strings.TrimSpace(r.FormValue("latest_android")),
 		StoreIOS:      strings.TrimSpace(r.FormValue("store_ios")),
 		StoreAndroid:  strings.TrimSpace(r.FormValue("store_android")),
+		Team:          r.FormValue("team") == "1",
 	}
 	bad := func(msg string) { h.renderAppDevices(w, r, http.StatusUnprocessableEntity, &f, tr(lang, msg)) }
 	addrs, ok := appCleanAddresses(f.Addresses)
@@ -380,6 +385,9 @@ func (h *Handler) AppSettingsSaveWeb(w http.ResponseWriter, r *http.Request) {
 	err = put(keyAppAddresses, addrs)
 	if err == nil {
 		err = put(keyAppAllowPrevious, allow)
+	}
+	if err == nil {
+		err = put(keyAppTeam, map[bool]string{true: "1", false: "0"}[f.Team])
 	}
 	for _, p := range []struct{ platform, latest, store string }{{"ios", f.LatestIOS, f.StoreIOS}, {"android", f.LatestAndroid, f.StoreAndroid}} {
 		if err != nil {

@@ -188,12 +188,7 @@ func (h *Handler) goneSight(r *http.Request, ids []string) (text, name map[strin
 	if len(byKind) == 0 {
 		return text, name
 	}
-	scope := h.requestScope(r)
-	if scope != nil { // „ohne Zuständigen“ lässt sich nicht mehr sagen
-		s := *scope
-		s.Ownerless, s.Broker = nil, nil
-		scope = &s
-	}
+	scope := h.requestScope(r).strict()
 	const nobody = `'00000000-0000-0000-0000-000000000000'::uuid`
 	for kind, some := range byKind {
 		cond, args := sightSQL(scope, kind, "r", 1)
@@ -212,6 +207,19 @@ func (h *Handler) goneSight(r *http.Request, ids []string) (text, name map[strin
 		}
 	}
 	return text, name
+}
+
+// strict: die Sicht ohne die Ausnahmen „ohne Zuständigen“ und „verteilt die Vorgänge“ – bei gelöschten Vorgängen lässt sich das nicht mehr sagen.
+func (s *deptScope) strict() *deptScope {
+	if s == nil {
+		return nil
+	}
+	out := *s
+	out.Ownerless, out.Broker, out.And = nil, nil, nil
+	for _, m := range s.And { // Team-Gerät: jede gewählte Person
+		out.And = append(out.And, m.strict())
+	}
+	return &out
 }
 
 // goneTimeRefs: welche der Bezüge samt IT-Asset gelöscht sind (für Arbeit am Terminal, die selbst keinen Vermerk trägt).
