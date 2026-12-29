@@ -364,5 +364,6 @@ func (h *Handler) AppMeAPI(w http.ResponseWriter, r *http.Request) {
 		"may_create":    dev.MayCreate && perms[permAppCreate],
 		"perms":         perms,
 		"areas":         h.appLibraryAreas(r), // Bereich „Nachschlagen“ (app_library.go)
+		"stock":         h.appStockMe(r),      // Bereich „Ersatzteile“ (app_stock.go)
 	})
 }
