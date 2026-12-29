@@ -19,7 +19,7 @@ im Kapitel „Versionen & Updates“ an.
 - Designer: Die Objektliste nennt bei Feldern und Tabellen den Namen und nummeriert gleiche Objekte; Bedingungen und Seitengestaltungen zeigen Namen statt technischer Kürzel.
 - Etiketten-Vorschau: Das PDH meldet, wenn ein Text nicht in sein Feld passt und abgeschnitten wird.
 - Zeitplan für Protokolle: Das Formular zeigt nur die Felder, die zur Auswahl passen.
-- Server-Protokoll: Die Kachel „Fehlgeschlagene Anmeldungen“ zeigt die Zahl der letzten 24 Stunden.
+- Server-Protokoll: Die Kachel „Abgelehnte Anmeldungen und Zugriffe“ zeigt die Zahl der letzten 24 Stunden und öffnet die Liste dazu.
 - Infobildschirm, Server-Protokoll, Hersteller & Lieferanten und der Formular-Designer sind jetzt auch auf Englisch, Mazedonisch, Rumänisch und Türkisch beschriftet.
 
 ### Behoben

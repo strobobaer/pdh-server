@@ -57,7 +57,7 @@
   <a class="kpi" href="?range=24h&level=error"><div class="v" style="color:var(--red)">{{or (index .Stats "error") 0}}</div><div class="l">{{t "Fehler (24 h)"}}</div></a>
   <a class="kpi" href="?range=24h&level=warn"><div class="v" style="color:var(--amber)">{{or (index .Stats "warn") 0}}</div><div class="l">{{t "Warnungen (24 h)"}}</div></a>
   <a class="kpi" href="?range=24h&level=info"><div class="v">{{or (index .Stats "info") 0}}</div><div class="l">{{t "Info (24 h)"}}</div></a>
-  <a class="kpi" href="?range=24h&component=auth&level=warn"><div class="v">{{or (index .Stats "auth") 0}}</div><div class="l">{{t "Fehlgeschlagene Anmeldungen (24 h)"}}</div></a>
+  <a class="kpi" href="?range=24h&component=auth&level=warn&q=anmeldung+fehlgeschlagen"><div class="v">{{or (index .Stats "auth") 0}}</div><div class="l">{{t "Abgelehnte Anmeldungen und Zugriffe (24 h)"}}</div></a>
 </div>
 
 <form class="card" method="get" action="/admin/server-config/logs" id="lg-form">

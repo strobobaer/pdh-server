@@ -18,6 +18,22 @@ func newTestStore(t *testing.T) *LogStore {
 	return s
 }
 
+// Die Kachel zählt nur Abgelehntes und dasselbe wie die Liste, die sie öffnet – keine technischen Meldungen des Bereichs.
+func TestStatsAuthDenied(t *testing.T) {
+	s := newTestStore(t)
+	l := zerolog.New(s).With().Timestamp().Logger()
+	l.Warn().Str("bereich", "auth").Str("grund", "passwort").Msg("anmeldung fehlgeschlagen")
+	l.Error().Str("bereich", "auth").Msg("bremse nicht lesbar")
+	l.Warn().Str("bereich", "auth").Msg("gerät merken: nicht gespeichert")
+	l.Error().Str("bereich", "terminal").Msg("geräteanmeldung fehlgeschlagen")
+	f := AuthDenied
+	f.From = time.Now().Add(-time.Minute)
+	list, _, err := s.Query(f)
+	if n := s.Stats()["auth"]; err != nil || n != 1 || len(list) != n {
+		t.Errorf("Kachel %d, Liste %d, %v", n, len(list), err)
+	}
+}
+
 func TestStoreWriteAndQuery(t *testing.T) {
 	s := newTestStore(t)
 	l := zerolog.New(s).With().Timestamp().Logger()
