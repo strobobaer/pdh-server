@@ -570,3 +570,89 @@ func TestSSHSocketAndStatus(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 }
+
+// Ein verdrängtes Eintragen darf ein älteres, beim Partner noch offenes Entfernen desselben Schlüssels nicht wieder gelten lassen.
+func TestSSHEvictedPresentKeepsKey(t *testing.T) {
+	p := newSSHPair(t)
+	a, b := p.d["a"], p.d["b"]
+	ctx := context.Background()
+	line, fp := sshTestKey(t)
+	// b (damals aktiv, Amtszeit 1) ließ den Schlüssel entfernen, erreichte a aber nie; a trug ihn in Amtszeit 2 neu ein, auch das kam nie an.
+	_ = b.sshEdit(func(k *sshBook) error {
+		k.put(sshOrder{FP: fp, Want: "absent", Term: 1, N: 3, SelfDone: true})
+		return nil
+	})
+	p.ag["a"].keys[fp] = agentSSHKey{Fingerprint: fp, Managed: true, Restricted: true}
+	fill := func(n uint64) sshOrder {
+		return sshOrder{FP: "SHA256:" + strings.Repeat("B", 40) + string(rune('a'+n%26)) + string(rune('a'+n/26)) + "x", Want: "absent", Term: 3, N: n + 10, SelfDone: true, PeerDone: true}
+	}
+	if err := a.sshEdit(func(k *sshBook) error {
+		k.put(sshOrder{FP: fp, Want: "present", Public: line, Term: 2, N: 4, SelfDone: true})
+		for n := range uint64(sshOrdersMax - 1) {
+			k.put(fill(n))
+		}
+		k.N = 1000
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p.roles("a", 3)
+	line2, _ := sshTestKey(t)
+	p.order("a", sshOrderReq{Want: "present", Public: line2}) // Liste voll: etwas muss weichen
+	for range 2 {
+		if err := a.sshSync(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !p.ag["a"].has(fp) {
+		t.Fatal("neuerer Schlüssel durch ein altes Entfernen gelöscht")
+	}
+}
+
+// Meldet der Partner kein Entfernen zum Schlüssel mehr, darf ein verfallenes Eintragen weichen (sonst liefe die Liste voll).
+func TestSSHExpiredPresentMayGo(t *testing.T) {
+	p := newSSHPair(t)
+	a := p.d["a"]
+	line, fp := sshTestKey(t)
+	o := sshOrder{FP: fp, Want: "present", Public: line, Term: 1, N: 1, SelfDone: true}
+	_ = a.sshEdit(func(k *sshBook) error { k.put(o); k.N = 1; return nil })
+	p.roles("a", 2)
+	free := func() bool {
+		k, _ := a.sshSnapshot()
+		return k.find(fp).settled(2)
+	}
+	if free() {
+		t.Fatal("verdrängbar, ohne den Partner gefragt zu haben")
+	}
+	if err := a.sshSync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !free() {
+		t.Fatal("verfallenes Eintragen weicht nie")
+	}
+}
+
+// Die Rolle kann wechseln, während ein Eintragen auf den laufenden Auftrag wartet.
+func TestSSHOrderAddRechecksRole(t *testing.T) {
+	for name, change := range map[string]func(*sshPair){
+		"abgegeben":     func(p *sshPair) { p.roles("b", 2) },
+		"neue Amtszeit": func(p *sshPair) { p.roles("a", 3) },
+	} {
+		p := newSSHPair(t)
+		a := p.d["a"]
+		line, fp := sshTestKey(t)
+		ctx := context.Background()
+		if err := a.ssh.acquire(ctx); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() { _, err := a.sshOrderAdd(ctx, sshOrderReq{Want: "present", Public: line}); done <- err }()
+		time.Sleep(200 * time.Millisecond)
+		change(p)
+		a.ssh.release()
+		err := <-done
+		if b, _ := a.sshSnapshot(); err == nil || b.find(fp) != nil {
+			t.Errorf("%s: Auftrag angelegt (%v)", name, err)
+		}
+	}
+}

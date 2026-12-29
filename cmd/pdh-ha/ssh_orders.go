@@ -52,6 +52,7 @@ type sshOrder struct {
 	PeerErr  string    `json:"peer_err,omitempty"`
 	PeerHard bool      `json:"peer_hard,omitempty"` // der Partner hat geantwortet und abgelehnt: seltener wiederholen
 	PeerAt   time.Time `json:"peer_at,omitzero"`
+	PeerFree bool      `json:"peer_free,omitempty"` // verfallenes Eintragen: der Partner kennt kein offenes Entfernen dazu
 }
 
 // newer: a gilt vor b.
@@ -79,9 +80,10 @@ func (b *sshBook) find(fp string) *sshOrder {
 // errSSHFull: Die Liste ist voll mit Offenem.
 var errSSHFull = errors.New("Die Liste der Schlüsselaufträge ist voll mit offenen Aufträgen – bitte zuerst den anderen Server wieder erreichbar machen")
 
-// settled: an beiden Servern erledigt, oder ein Eintragen aus einer früheren Amtszeit (wird nie nachgeholt).
+// settled: an beiden Servern erledigt, oder ein Eintragen aus einer früheren Amtszeit (wird nie nachgeholt), zu dem der
+// Partner kein älteres Entfernen mehr offen hat – sonst käme dieses nach dem Verdrängen wieder herein und nähme den Schlüssel weg.
 func (a sshOrder) settled(term uint64) bool {
-	return a.SelfDone && a.PeerDone || a.Want == sshnode.Present && a.Term < term
+	return a.SelfDone && a.PeerDone || a.Want == sshnode.Present && a.Term < term && a.PeerFree
 }
 
 // put nimmt o auf. Ist die Liste voll, weicht der älteste erledigte Auftrag; Offenes wird nie verdrängt (ein vergessenes
@@ -263,6 +265,11 @@ func (d *daemon) sshOrderAdd(ctx context.Context, req sshOrderReq) (sshOrder, er
 			return o, err
 		}
 		defer d.ssh.release()
+		if now, _, _, err := d.sshActive(); err != nil { // das Warten kann einen Rollentausch überdauern
+			return o, err
+		} else if now != term {
+			return o, errors.New("Die Rolle im Verbund hat gerade gewechselt – bitte noch einmal eintragen")
+		}
 	}
 	removed := false
 	err = d.sshEdit(func(b *sshBook) error {
@@ -405,7 +412,7 @@ type sshSyncResp struct {
 }
 
 func sshClean(o sshOrder) sshOrder {
-	o.PeerDone, o.PeerErr, o.PeerHard, o.PeerAt, o.SelfErr = false, "", false, time.Time{}, ""
+	o.PeerDone, o.PeerErr, o.PeerHard, o.PeerAt, o.PeerFree, o.SelfErr = false, "", false, time.Time{}, false, ""
 	return o
 }
 
@@ -592,6 +599,11 @@ func (d *daemon) sshSync(ctx context.Context) error {
 				continue
 			}
 			c.PeerDone, c.PeerErr, c.PeerHard, c.PeerAt = r.Done, cutRunes(oneLine(r.Err), 200), !r.Done, d.wall()
+		}
+		for i := range b.Orders {
+			if c := &b.Orders[i]; c.Want == sshnode.Present && c.Term < term {
+				c.PeerFree = !slices.ContainsFunc(resp.Absent, func(o sshOrder) bool { return o.FP == c.FP && !o.PeerDone })
+			}
 		}
 		for _, o := range resp.Absent {
 			if o.Want != sshnode.Absent || !sshnode.FPRe.MatchString(o.FP) || o.Term > term {
