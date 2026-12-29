@@ -66,7 +66,7 @@ dort: übertragene WAL-Dateien wie bisher und der Vermerk.
 Zustand – reine Zahlenänderungen melden nicht neu. Kein eigenes Widget.
 
 **Grenze:** Füllt etwas anderes den Datenträger auf 0 Byte, kann PostgreSQL kein neues WAL anlegen und bricht ab (im Labor
-nachgestellt; nach dem Platzschaffen lief es ohne Verlust weiter). Das verhindert nur mehr Platz.
+nachgestellt; danach lief sie wieder an, Haupt- und Spiegeldatenbank hatten gleich viele Zeilen). Das verhindert nur mehr Platz.
 
 ## Plan
 
