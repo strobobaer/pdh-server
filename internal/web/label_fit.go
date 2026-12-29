@@ -309,12 +309,13 @@ func (s *fitSeg) wrap(out []fitLine, i int, units float64, hyphen, mode, level, 
 				to--
 			}
 		default:
+			most := min(hy, s.end[j]-1)
 			if e := s.end[j] - 3; hy > e && e > i { // wenigstens drei Buchstaben kommen in die nächste Zeile
 				hy = e
 			}
 			to = hy
 			if hy > i {
-				to, dash = labelSyllable(s.c, i, hy), true
+				to, dash = labelSyllable(s.c, i, hy, most), true
 			}
 		}
 		if to <= i {
@@ -529,15 +530,16 @@ func labelClip(t, key string, n int) string {
 const labelVowels = "aeiouyäöüáéíóúàèâêîôûăAEIOUYÄÖÜаеиоуАЕИОУıİ"
 
 // labelSyllable rückt die Trennstelle eines langen Worts bis zu fünf Zeichen nach vorn, sodass die neue Zeile mit einem Mitlaut vor
-// einem Selbstlaut beginnt („Hydraulik-komponenten“); „ch“, „ck“, „ph“, „th“ und „sch“ bleiben zusammen.
-func labelSyllable(r []rune, from, at int) int {
+// einem Selbstlaut beginnt („Hydraulik-komponenten“); „ch“, „ck“, „ph“, „th“ und „sch“ bleiben zusammen, groß wie klein.
+// most: letzte Stelle, bis zu der die Zeile samt Trennstrich noch passt. Das Ergebnis liegt immer hinter from.
+func labelSyllable(r []rune, from, at, most int) int {
 	for i := at; i > at-6 && i-from >= 3 && i+1 < len(r); i-- {
-		c, n := r[i], r[i+1]
-		if strings.ContainsRune(labelVowels, c) || !unicode.IsLetter(c) || !unicode.IsLetter(r[i-1]) {
+		c, n, p := unicode.ToLower(r[i]), unicode.ToLower(r[i+1]), unicode.ToLower(r[i-1])
+		if a, _ := labelGroupAt(r, i); a >= 0 || strings.ContainsRune(labelVowels, r[i]) || !unicode.IsLetter(r[i]) || !unicode.IsLetter(r[i-1]) {
 			continue
 		}
-		if strings.ContainsRune(labelVowels, n) {
-			if c == 'h' && strings.ContainsRune("cCpPtT", r[i-1]) || c == 'k' && r[i-1] == 'c' {
+		if strings.ContainsRune(labelVowels, r[i+1]) {
+			if c == 'h' && (p == 'p' || p == 't') {
 				continue
 			}
 			if strings.ContainsRune("mnlrw", c) && strings.ToLower(string(r[i-3:i])) == "sch" {
@@ -550,21 +552,34 @@ func labelSyllable(r []rune, from, at int) int {
 			}
 			return i
 		}
-		if (c == 'c' && n == 'h' || c == 's' && n == 'c') && i+2 < len(r) && r[i-1] != 's' {
+		if (c == 'c' && n == 'h' || c == 's' && n == 'c') && i+2 < len(r) && p != 's' {
 			return i
 		}
 	}
-	return labelKeepGroup(r, from, at)
+	return labelKeepGroup(r, from, at, most)
 }
 
-// labelKeepGroup: „sch“, „ch“ und „ck“ werden nie getrennt, auch nicht, wenn keine Silbe passt – die ganze Gruppe kommt dann in die neue Zeile.
-func labelKeepGroup(r []rune, from, at int) int {
+// labelGroupAt: Anfang und Ende von „sch“, „ch“ oder „ck“, wenn die Stelle i mitten darin liegt; sonst -1.
+func labelGroupAt(r []rune, i int) (int, int) {
 	for _, g := range []string{"sch", "ch", "ck"} {
 		for d := 1; d < len(g); d++ {
-			if a := at - d; a > from && a+len(g) <= len(r) && strings.ToLower(string(r[a:a+len(g)])) == g {
-				return a
+			if a := i - d; a >= 0 && a+len(g) <= len(r) && strings.ToLower(string(r[a:a+len(g)])) == g {
+				return a, a + len(g)
 			}
 		}
+	}
+	return -1, -1
+}
+
+// labelKeepGroup: „sch“, „ch“ und „ck“ bleiben auch zusammen, wenn keine Silbe passt – die Gruppe kommt ganz in die neue Zeile oder,
+// wenn die Zeile mit ihr beginnt, ganz in diese. Nur wenn sie allein schon zu breit ist, wird sie getrennt (sonst ginge es nicht weiter).
+func labelKeepGroup(r []rune, from, at, most int) int {
+	a, e := labelGroupAt(r, at)
+	switch {
+	case a > from:
+		return a
+	case a >= 0 && e <= most:
+		return e
 	}
 	return at
 }

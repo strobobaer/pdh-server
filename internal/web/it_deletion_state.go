@@ -1,6 +1,12 @@
 package web
 
-import "slices"
+import (
+	"errors"
+	"net/http"
+	"slices"
+
+	"github.com/jackc/pgx/v5"
+)
 
 // Anzeige eines Löschauftrags: Der gespeicherte Zustand sagt nur, was der Auftrag getan hat. Ob seine Vormerkung noch gilt und ob
 // überhaupt etwas gelöscht wurde, ergibt sich aus dem heutigen Stand.
@@ -18,7 +24,53 @@ var itDelNotes = map[string]string{
 	"spaeter_geloescht": "Das IT-Asset gibt es nicht mehr. Was aus seinen Vorgängen wurde, steht im Protokoll beim Auftrag, der es gelöscht hat.",
 }
 
-// settle setzt das Schild nach dem heutigen Stand der Geräte, die die Person sieht.
+// itDelToday prüft, ob die Person den heutigen Stand eines Geräts erfahren darf; je Anfrage einmal, je Gerät eine Prüfung.
+type itDelToday struct {
+	h    *Handler
+	r    *http.Request
+	seen map[string]bool
+}
+
+func (h *Handler) itDelToday(r *http.Request) *itDelToday {
+	return &itDelToday{h: h, r: r, seen: map[string]bool{}}
+}
+
+// state: Der Auftrag selbst folgt den Abteilungen von damals. Was danach mit einer Vormerkung geschah, sieht nur, wer heute
+// Bereichsadministrator für das Gerät ist – bei einem gelöschten für den Auftrag, der es gelöscht hat. Sonst bleibt der
+// Eintrag, wie er damals war.
+func (t *itDelToday) state(asset, saved, now string) string {
+	if saved != "vorgemerkt" || now == saved {
+		return saved
+	}
+	key := asset + " " + now
+	may, ok := t.seen[key]
+	if !ok {
+		if now == "spaeter_geloescht" {
+			may = t.deleted(asset)
+		} else {
+			may = t.h.isAreaAdmin(t.r, "it_asset", asset)
+		}
+		t.seen[key] = may
+	}
+	if may {
+		return now
+	}
+	return saved
+}
+
+func (t *itDelToday) deleted(asset string) bool {
+	var depts []string
+	err := t.h.db.QueryRow(t.r.Context(), `SELECT department_ids::text[] FROM it_deletion_assets WHERE asset_id = $1::uuid AND state = 'geloescht' LIMIT 1`, asset).Scan(&depts)
+	if err != nil {
+		if !errors.Is(err, pgx.ErrNoRows) {
+			componentLog("it").Error().Err(err).Msg("löschauftrag des it-assets laden")
+		}
+		return false
+	}
+	return t.h.hasPermIn(t.r, itNetPermAdmin, depts)
+}
+
+// settle setzt das Schild nach dem Stand der Geräte, soweit die Person ihn sieht (itDelToday).
 func (d *itDelHead) settle(lang string, states []string) {
 	has := func(s string) bool { return slices.Contains(states, s) }
 	set := func(label, class string) { d.StateLabel, d.StateClass = tr(lang, label), class }

@@ -112,7 +112,7 @@ func TestITDeletionSettle(t *testing.T) {
 // schon die Aufgabe), und das Fenster zeigt keine englischen Werte.
 func TestProjectTimelineDoubleClick(t *testing.T) {
 	page := readTemplate(t, "project_detail.gohtml")
-	if regexp.MustCompile(`on_click\s*:`).MatchString(page) || !strings.Contains(page, "'dblclick'") {
+	if regexp.MustCompile(`on_click\s*:`).MatchString(page) || strings.Contains(page, "'dblclick'") || !strings.Contains(page, "if(again){ openTaskEditModal(id); return; }") {
 		t.Error("Doppelklick erreicht das Fenster nicht")
 	}
 	for _, v := range []string{"low", "medium", "high", "critical"} {
@@ -133,6 +133,9 @@ func TestTimeTextCardBeforeFilter(t *testing.T) {
 	}
 	if !strings.Contains(page, "refreshTimeRow(id);") {
 		t.Error("die Zeile bleibt alt")
+	}
+	if off, put := strings.Index(page, "[data-col].lb-off"), strings.Index(page, "row.replaceWith("); off < 0 || off > put {
+		t.Error("die neue Zeile zeigt ausgeblendete Spalten")
 	}
 }
 

@@ -7199,9 +7199,18 @@ func (h *Handler) ITDetail(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
 
-	a, err := h.it.GetByID(ctx, id)
-	if err != nil { // alter Verweis: die Liste sagt, warum das Gerät nicht aufgeht
+	var a *it.Asset
+	err := error(pgx.ErrNoRows) // eine Kennung, die keine ist, gibt es nicht
+	if isUUIDString(id) {
+		a, err = h.it.GetByID(ctx, id)
+	}
+	if errors.Is(err, pgx.ErrNoRows) { // alter Verweis: die Liste sagt, warum das Gerät nicht aufgeht
 		http.Redirect(w, r, "/it?fehlt=1", http.StatusFound)
+		return
+	}
+	if err != nil {
+		componentLog("it").Error().Err(err).Str("id", id).Msg("it-asset laden")
+		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
 		return
 	}
 	if !h.canViewITRec(r, id) {

@@ -217,7 +217,7 @@
     },
     // Hängt Druckzeilen ab Zeichen i an out an, höchstens bis limit; Antwort -1 = alles untergebracht, sonst das erste fehlende Zeichen.
     wrap: function (out, i, units, hyphen, mode, level, limit) {
-      var n = this.c.length, j, cut, hy, to, dash, e;
+      var n = this.c.length, j, cut, hy, to, dash, e, most;
       units += EPS;
       while (out.length < limit) {
         j = i; cut = 0; hy = i;
@@ -233,10 +233,11 @@
           if (level === SPLIT) to = j;
           else if (mode === 'number' || mode === 'path' || this.code[j]) { for (to = j; to > i && (this.inn[to] || (mode !== 'number' && this.sign(to)));) to--; }
           else {
+            most = Math.min(hy, this.end[j] - 1);
             e = this.end[j] - 3;
             if (hy > e && e > i) hy = e;
             to = hy;
-            if (hy > i) { to = syllable(this.c, i, hy); dash = true; }
+            if (hy > i) { to = syllable(this.c, i, hy, most); dash = true; }
           }
         }
         if (to <= i) return i;
@@ -252,25 +253,30 @@
   var VOWELS = 'aeiouyäöüáéíóúàèâêîôûăAEIOUYÄÖÜаеиоуАЕИОУıİ';
   function isLetter(c) { return /\p{L}/u.test(c || ''); }
   // Trennstelle langer Wörter bis zu fünf Zeichen nach vorn: neue Zeile mit Mitlaut vor Selbstlaut (wie labelSyllable).
-  // „sch“, „ch“ und „ck“ werden nie getrennt, auch nicht, wenn keine Silbe passt (wie labelKeepGroup).
-  function keepGroup(r, from, at) {
+  // „sch“, „ch“ und „ck“ bleiben zusammen, groß wie klein (wie labelGroupAt und labelKeepGroup); most: bis dahin passt die Zeile.
+  function groupAt(r, i) {
     var groups = ['sch', 'ch', 'ck'];
     for (var k = 0; k < groups.length; k++) {
       var g = groups[k];
       for (var d = 1; d < g.length; d++) {
-        var a = at - d;
-        if (a > from && a + g.length <= r.length && r.slice(a, a + g.length).join('').toLowerCase() === g) return a;
+        var a = i - d;
+        if (a >= 0 && a + g.length <= r.length && r.slice(a, a + g.length).join('').toLowerCase() === g) return [a, a + g.length];
       }
     }
-    return at;
+    return null;
   }
-  function syllable(r, from, at) {
+  function keepGroup(r, from, at, most) {
+    var g = groupAt(r, at);
+    if (g && g[0] > from) return g[0];
+    return g && g[1] <= most ? g[1] : at;
+  }
+  function syllable(r, from, at, most) {
     for (var i = at; i > at - 6 && i - from >= 3 && i + 1 < r.length; i--) {
-      var c = r[i], n = r[i + 1], p = r[i - 1];
-      if (VOWELS.indexOf(c) >= 0 || !isLetter(c) || !isLetter(p)) continue;
-      if (VOWELS.indexOf(n) >= 0) {
-        if ((c === 'h' && 'cCpPtT'.indexOf(p) >= 0) || (c === 'k' && p === 'c')) continue;
-        if ('mnlrw'.indexOf(c) >= 0 && i - from >= 3 && r.slice(i - 3, i).join('').toLowerCase() === 'sch') {
+      var c = r[i].toLowerCase(), n = r[i + 1].toLowerCase(), p = r[i - 1].toLowerCase();
+      if (groupAt(r, i) || VOWELS.indexOf(r[i]) >= 0 || !isLetter(r[i]) || !isLetter(r[i - 1])) continue;
+      if (VOWELS.indexOf(r[i + 1]) >= 0) {
+        if (c === 'h' && (p === 'p' || p === 't')) continue;
+        if ('mnlrw'.indexOf(c) >= 0 && r.slice(i - 3, i).join('').toLowerCase() === 'sch') {
           if (i - from >= 6) return i - 3;
           if (i - from === 3) continue; // „Sch-“ allein in einer Zeile
         }
@@ -278,7 +284,7 @@
       }
       if (((c === 'c' && n === 'h') || (c === 's' && n === 'c')) && i + 2 < r.length && p !== 's') return i;
     }
-    return keepGroup(r, from, at);
+    return keepGroup(r, from, at, most);
   }
   // o: { key, w, h (mm), size, min (pt), lines, line (Linie darunter), bold, mono } → { size, lines, cut }; rechnet wie labelElement.fit
   function fitText(o, t) {

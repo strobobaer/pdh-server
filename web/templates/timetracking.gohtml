@@ -357,6 +357,8 @@ async function refreshTimeRow(id){
     const next = res.ok && new DOMParser().parseFromString(await res.text(), 'text/html').getElementById('entry-' + id);
     if(!next) return;
     const panel = row.nextElementSibling; if(panel && panel.classList.contains('rx-panel')) panel.remove();
+    // Ausgeblendete Spalten bleiben ausgeblendet (pdh-list.js setzt lb-off nur beim Laden)
+    row.querySelectorAll('[data-col].lb-off').forEach(c => next.querySelector('[data-col="' + CSS.escape(c.dataset.col) + '"]')?.classList.add('lb-off'));
     row.replaceWith(document.adoptNode(next));
     if(window.pdhRowsPrepare) pdhRowsPrepare(next.parentNode);
   }catch(e){ /* gespeichert ist der Text; die Zeile stimmt nach dem nächsten Laden */ }

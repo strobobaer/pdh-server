@@ -200,7 +200,11 @@
     return (hi + 0.05) / (lo + 0.05);
   }
 
-  var pure = { toKernDoc: toKernDoc, toDef: toDef, contrast: contrast, textStylePatch: textStylePatch, kernObject: kernObject, serverElement: serverElement, PT: PT, PAGE: PAGE };
+  // Grenzen eines Zahlenfelds: min und max stehen in der angezeigten Einheit (Schriftgrößen in pt), nur der Wert wird
+  // mit scale umgerechnet.
+  function numberBounds(p) { return { min: p.min == null ? '' : String(p.min), max: p.max == null ? '' : String(p.max) }; }
+
+  var pure = { numberBounds: numberBounds, toKernDoc: toKernDoc, toDef: toDef, contrast: contrast, textStylePatch: textStylePatch, kernObject: kernObject, serverElement: serverElement, PT: PT, PAGE: PAGE };
   G.PDHSlideDesigner = pure;
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
 
@@ -693,8 +697,8 @@
       return wrap;
     } else if (p.kind === 'number') {
       inp = el('input', 'form-input'); inp.type = 'number'; inp.step = 'any'; inp.required = /^[xywh]$/.test(p.key);
-      if (p.min != null) inp.min = p.min / (p.scale || 1);
-      if (p.max != null) inp.max = p.max / (p.scale || 1);
+      var lim = numberBounds(p);
+      inp.min = lim.min; inp.max = lim.max;
       inp.value = cur == null || cur === '' ? '' : String(r2(cur / (p.scale || 1)));
       inp.addEventListener('change', function () {
         if (inp.value === '') { apply(o.id, p.key, null); return; }

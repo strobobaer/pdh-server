@@ -353,30 +353,31 @@ async function saveTaskDates(taskId, start, end){
   }
 }
 
-// Einfachklick öffnet (nach kurzer Verzögerung) die Aufgabe, ein Doppelklick das Fenster „Aufgabe bearbeiten“.
-// Eigene Ereignisse: on_click der Bibliothek kommt nur beim Doppelklick, und dann nur einmal.
-var gantt = null, ganttClickTimer = null, ganttDownX = 0;
+// Ein Klick öffnet die Aufgabe, zwei Klicks das Fenster „Aufgabe bearbeiten“. Gezählt wird hier: Der zweite Klick gilt, solange
+// der erste noch wartet – so gibt es keine Lücke zu dem Abstand, den das Betriebssystem für einen Doppelklick einstellt.
+// on_click der Bibliothek kommt nur beim Doppelklick, und dann nur einmal.
+var gantt = null, GANTT_CLICK_MS = 550;
 (function(){
-  var target = document.getElementById('gantt-target');
+  var target = document.getElementById('gantt-target'), timer = null, waiting = '', first = '', downX = 0;
   function barTask(e){
     var w = e.target.closest ? e.target.closest('.bar-wrapper') : null, id = w && w.getAttribute('data-id');
     if(!id || id === PDH_TL_COLLECTOR) return ''; // Sammler klappt selbst auf/zu
     var bar = gantt && gantt.get_bar(id);
-    return bar && bar.action_completed || Math.abs(e.clientX - ganttDownX) > 4 ? '' : id; // eben verschoben: kein Klick
+    return bar && bar.action_completed || Math.abs(e.clientX - downX) > 4 ? '' : id; // eben verschoben: kein Klick
   }
-  target.addEventListener('mousedown', function(e){ ganttDownX = e.clientX; }, true);
+  // Schon das Drücken hält den wartenden Klick an: Die Seite wechselt nicht mitten im zweiten Klick oder beim Verschieben.
+  target.addEventListener('mousedown', function(e){
+    downX = e.clientX;
+    clearTimeout(timer); first = waiting; waiting = '';
+  }, true);
   target.addEventListener('click', function(e){
-    var id = barTask(e);
+    var id = barTask(e), again = id && id === first;
+    first = '';
     if(!id) return;
     if(gantt) gantt.hide_popup();
-    clearTimeout(ganttClickTimer);
-    if(e.detail > 1) return; // zweiter Klick eines Doppelklicks
-    ganttClickTimer = setTimeout(function(){ window.location = '/tasks/' + id; }, 350);
-  });
-  target.addEventListener('dblclick', function(e){
-    clearTimeout(ganttClickTimer);
-    var id = barTask(e);
-    if(id) openTaskEditModal(id);
+    if(again){ openTaskEditModal(id); return; }
+    waiting = id;
+    timer = setTimeout(function(){ waiting = ''; window.location = '/tasks/' + id; }, GANTT_CLICK_MS);
   });
 })();
 

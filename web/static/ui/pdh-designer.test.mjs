@@ -317,6 +317,7 @@ test('Zahl: Text statt Zahl und leeres Pflichtfeld gelten nicht, krumme Schritte
   assert.equal(D.numberFault({ min: '', max: '', validity: { badInput: true } }), 'Bitte eine Zahl eingeben.');
   assert.equal(D.numberFault({ min: '0.5', max: '', validity: { valueMissing: true } }), 'Bitte eine Zahl ab 0,5 eingeben.');
   assert.equal(D.numberFault({ min: '1', max: '9', validity: { stepMismatch: true } }), '');
+  assert.equal(D.numberFault({ min: '11.338582677165354', max: '72.7777', validity: { rangeUnderflow: true } }), 'Bitte eine Zahl von 11,34 bis 72,77 eingeben.');
 });
 
 test('Vorschau: jeder Klick mit eigener Kennung', () => {

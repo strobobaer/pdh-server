@@ -1692,7 +1692,9 @@
   function numberFault(i) {
     var v = i.validity || {};
     if (!v.badInput && !v.valueMissing && !v.rangeUnderflow && !v.rangeOverflow) return '';
-    var o = { min: String(i.min).replace('.', ','), max: String(i.max).replace('.', ',') };
+    // gerundet nach innen: Die genannte Grenze gilt selbst noch
+    function bound(s, round) { return s === '' ? '' : String(round(Number(s) * 100) / 100).replace('.', ','); }
+    var o = { min: bound(i.min, function (n) { return Math.ceil(n - 1e-6); }), max: bound(i.max, function (n) { return Math.floor(n + 1e-6); }) };
     if (i.min !== '' && i.max !== '') return T('Bitte eine Zahl von {min} bis {max} eingeben.', o);
     if (i.min !== '') return T('Bitte eine Zahl ab {min} eingeben.', o);
     return T('Bitte eine Zahl eingeben.');

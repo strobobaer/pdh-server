@@ -16,7 +16,7 @@ im Kapitel „Versionen & Updates“ an.
 
 - Zeitbuchungen: „Zu bestätigen“ und „Text nachtragen“ stehen jetzt ganz oben vor dem Filter, damit du sie auch am Handy sofort siehst.
 - Rückfragen vor dem endgültigen Löschen nennen überall den Namen, und der Knopf heißt „Löschen“.
-- IT-Löschungen: Aufgehobene Vormerkungen heißen „aufgehoben“, Aufträge ohne Löschung sind nicht mehr grün „fertig“, und das Datum lautet „frühestens am …“.
+- IT-Löschungen: Aufgehobene Vormerkungen heißen „aufgehoben“, Aufträge ohne Löschung sind nicht mehr grün „fertig“, und das Datum lautet „frühestens am …“. Was später mit dem Gerät geschah, sieht nur, wer es heute verwalten darf.
 - Update-Prüfung: Liegt auf GitHub nur ein neuerer Zwischenstand derselben Version, steht dort „Keine neue Version“ statt „Update verfügbar“.
 - Werkzeugliste und Einsatzstellen erscheinen am Handy als Karten mit Beschriftung.
 - Schmale Etiketten für Ersatzteile zeigen den Lagerplatz in der Hauptzeile bei Bedarf zweizeilig statt gekürzt, soweit Platz ist (etwa 29 × 62 mm); unveränderte mitgelieferte Vorlagen ziehen beim Update nach.
@@ -31,7 +31,7 @@ im Kapitel „Versionen & Updates“ an.
 - Kostenstellen und Tätigkeiten: Wird eine Eingabe abgelehnt, bleibt das Formular offen und springt zum Feld.
 - Designer: Zwei rasche Klicks auf „Vorschau“ melden keinen Fehler mehr, und eine ungültige Zahl bekommt einen Hinweis, statt still geändert zu werden.
 - Nach „Text nachtragen“ stimmt die Zeile in der Liste sofort, ohne die Seite neu zu laden.
-- Etiketten trennen Wörter nie mehr innerhalb von „sch“, „ch“ oder „ck“.
+- Etiketten halten „sch“, „ch“ und „ck“ beim Trennen zusammen, auch in Großbuchstaben.
 
 ## [0.82.505] – 2026-12-29
 
