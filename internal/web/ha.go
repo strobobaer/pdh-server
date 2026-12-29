@@ -393,7 +393,7 @@ func (n haNode) PGText() string {
 func (n haNode) HasDB() bool { return n.PG != "" && n.PG != "unknown" }
 
 // LagText: Rückstand des Partners in MB (nur am schreibbaren Server).
-func (n haNode) LagText() string { return fmt.Sprintf("%.1f MB", float64(n.LagBytes)/(1<<20)) }
+func (n haNode) LagText() string { return commaNum(float64(n.LagBytes)/(1<<20)) + " MB" }
 
 // Diverged: abgezweigte Daten aller Server, neueste zuerst.
 func (v haView) Diverged() []haDiverged {
@@ -421,7 +421,7 @@ func (v haView) HasMirror() bool {
 // AutoReal: automatische Umschaltung ist „echt“.
 func (v haView) AutoReal() bool { return v.Status.AutoMode == ha.AutoReal }
 
-func (d haDiverged) SizeText() string { return fmt.Sprintf("%.1f MB", float64(d.Bytes)/(1<<20)) }
+func (d haDiverged) SizeText() string { return commaNum(float64(d.Bytes)/(1<<20)) + " MB" }
 func (d haDiverged) TimeText() string { return d.At.Local().Format("02.01.2006 15:04") }
 
 // ShortCommit: die ersten 7 Zeichen des Commits.

@@ -371,6 +371,9 @@ func (s *LogStore) Stats() map[string]int {
 	for _, e := range ring {
 		if e.Time.After(since) {
 			out[e.Level]++
+			if e.Component() == "auth" && LevelRank(e.Level) >= LevelRank("warn") { // wie der Filter „auth, mindestens Warnung“
+				out["auth"]++
+			}
 		}
 	}
 	return out

@@ -70,7 +70,7 @@ func TestStoreWriteAndQuery(t *testing.T) {
 	if err := s.CopyDay(&buf, "../etc"); err == nil {
 		t.Error("ungültiger Tag akzeptiert")
 	}
-	if st := s.Stats(); st["error"] != 1 || st["warn"] != 1 || st["info"] != 2 {
+	if st := s.Stats(); st["error"] != 1 || st["warn"] != 1 || st["info"] != 2 || st["auth"] != 1 {
 		t.Errorf("Statistik: %v", st)
 	}
 }

@@ -230,7 +230,7 @@ const haMirrorStatus = `{"ok":true,"configured":true,"mode":"trio","observe":tru
 func TestHANodeDBColumns(t *testing.T) {
 	startFakeHA(t, &fakeHA{status: haMirrorStatus, events: `[]`})
 	out := renderDR(t, drView{HA: (&Handler{}).haLoadView(context.Background())})
-	for _, want := range []string{"<th>Datenbank</th>", ">schreibend<", "synchron · Rückstand 1.5 MB", ">Standby<", "<b>nicht aktuell</b>",
+	for _, want := range []string{"<th>Datenbank</th>", ">schreibend<", "synchron · Rückstand 1,5 MB", ">Standby<", "<b>nicht aktuell</b>",
 		"Pflicht-Testumschaltung offen", "Abgezweigte Daten", "pdh.public.tickets: 3 neu, 1 geändert, 0 gelöscht", "Server <b>pdh2</b>",
 		`action="/admin/server-config/ha/diverged-delete"`, `name="node" value="pdh2"`, `name="async_after_s" min="3" max="300" value="10"`,
 		`name="slot_keep_gb" min="1" max="1000" value="20"`} {
@@ -249,8 +249,12 @@ func TestHASettingsRealDisabledUntilSwap(t *testing.T) {
 	}
 	v.Status.SwapTested, v.Status.AutoMode, v.Status.Observe = true, "real", false
 	out = renderDR(t, drView{HA: v})
-	if !strings.Contains(out, `<option value="real" selected>echt</option>`) || !strings.Contains(out, "Zugangsweg wird erst mit Teil 5 umgeschaltet") {
+	if !strings.Contains(out, `<option value="real" selected>echt</option>`) || !strings.Contains(out, "Die mitwandernde Adresse ist nicht eingeschaltet") {
 		t.Error("nach Pflicht-Tausch: „echt“ mit Hinweis erwartet")
+	}
+	v.Status.Access.VIP, v.Status.Access.VIPOn = "192.0.2.50/24", true
+	if out = renderDR(t, drView{HA: v}); !strings.Contains(out, "zieht bei einer Übernahme mit um") || strings.Contains(out, "ist nicht eingeschaltet (Karte") || strings.Contains(out, "Teil 5") {
+		t.Error("mit mitwandernder Adresse: kein roter Hinweis erwartet")
 	}
 }
 

@@ -58,7 +58,7 @@ func (t officeTemplateRow) Icon() string {
 
 func (t officeTemplateRow) SizeText() string {
 	if t.Size >= 1<<20 {
-		return fmt.Sprintf("%.1f MB", float64(t.Size)/(1<<20))
+		return commaNum(float64(t.Size)/(1<<20)) + " MB"
 	}
 	return fmt.Sprintf("%d KB", (t.Size+1023)/1024)
 }
