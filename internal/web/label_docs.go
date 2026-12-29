@@ -54,7 +54,7 @@ func labelElementToDoc(e labelElement) protocol.Element {
 	el := protocol.Element{
 		X: e.X, Y: e.Y, W: e.W, H: e.H, Text: e.Text,
 		Style:  protocol.Style{Size: e.Size, Bold: e.Bold, Mono: e.Mono, Align: e.Align, Underline: e.Line},
-		Lines:  e.Lines, Max: e.Max, Prefix: e.Prefix, Hidden: !e.Visible,
+		Lines:  e.Lines, Max: e.Max, Prefix: e.Prefix, Hidden: !e.Visible, MinSize: e.Min,
 	}
 	el.ID, el.Name, el.Rot = e.ID, e.Name, e.Rot
 	switch e.Key {
@@ -93,7 +93,7 @@ func labelElementFromDoc(el protocol.Element) labelElement {
 	e := labelElement{
 		Key: key, X: el.X, Y: el.Y, W: el.W, H: el.H, Size: el.Style.Size, Bold: el.Style.Bold, Mono: el.Style.Mono,
 		Align: el.Style.Align, Max: el.Max, Lines: el.Lines, Line: el.Style.Underline, Prefix: el.Prefix, Text: el.Text,
-		Visible: !el.Hidden, Rot: el.Rot,
+		Visible: !el.Hidden, Rot: el.Rot, Min: el.MinSize,
 	}
 	if isLabelExtraKey(key) {
 		e.ID, e.Name = el.ID, el.Name

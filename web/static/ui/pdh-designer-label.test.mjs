@@ -77,3 +77,28 @@ test('Pfeiltasten bewegen Etikettenobjekte in Schritten von 0,1 mm', async () =>
   const src = readFileSync(new URL('./pdh-designer-label.js', import.meta.url), 'utf8');
   assert.match(src, /K\.create\([^\n]*step: 0\.1[ ,}]/);
 });
+
+test('Text einpassen: gleicher Umbruch und gleiche Größe wie im Druck (label_fit.go)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const cases = JSON.parse(await readFile(new URL('../../../internal/web/testdata/label_fit.json', import.meta.url), 'utf8'));
+  assert.ok(cases.length >= 20);
+  for (const c of cases) {
+    const f = L.fitText(c, c.text);
+    assert.deepEqual(f.lines, c.want.lines, c.name);
+    assert.ok(Math.abs(f.size - c.want.size) < 0.001, c.name);
+    assert.equal(f.cut, c.want.cut, c.name);
+  }
+});
+
+test('Kleinste Schrift übersteht Hin und Zurück und das Umrechnen', () => {
+  const list = els();
+  list[1].minsize = 7; list[5].minsize = 6; list[5].lines = 3;
+  const back = L.toElements(L.toKern(list, []));
+  assert.equal(back[1].minsize, 7);
+  assert.equal(back[5].minsize, 6);
+  assert.equal(back[5].lines, 3);
+  assert.ok(!('minsize' in back[2]));
+  const half = L.scaleElements(list, { w: 62, h: 29 }, { w: 31, h: 14.5 });
+  assert.equal(half[1].size, 7);
+  assert.equal(half[1].minsize, 7);
+});

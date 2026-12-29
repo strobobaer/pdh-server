@@ -24,8 +24,10 @@ type Shipped struct {
 	Landscape bool
 	Name      string
 	Def       Definition
-	SizeKey   string // nur Etiketten: Schlüssel der festen Größe
-	Unsure    bool   // nur MissingShipped: gelöscht oder nie angelegt, das lässt sich nicht mehr feststellen
+	SizeKey   string   // nur Etiketten: Schlüssel der festen Größe
+	Rev       int      // Stand der Gestaltung, 0 = erste (shipped_renew.go)
+	Old       []string // Prüfsummen aller früheren Auslieferungen
+	Unsure    bool     // nur MissingShipped: gelöscht oder nie angelegt, das lässt sich nicht mehr feststellen
 }
 
 // Key: Kennung der Vorlage (Art und Richtung) für die Auswahl beim Wiederherstellen.
@@ -154,7 +156,11 @@ func ShippedTemplates() []Shipped {
 func EnsureShipped(ctx context.Context, s Store, list []Shipped, today time.Time) error {
 	var errs []error
 	for _, x := range list {
-		if err := ensureShipped(ctx, s, x, today); err != nil {
+		err := ensureShipped(ctx, s, x, today)
+		if err == nil {
+			err = renewShipped(ctx, s, x)
+		}
+		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", x.Name, err))
 		}
 	}

@@ -107,6 +107,7 @@ var setupLabelElementFields = []setupField{
 	{Key: "w", Label: "Breite", Type: "number"},
 	{Key: "h", Label: "Höhe", Type: "number"},
 	{Key: "size", Label: "Schrift (pt)", Type: "number"},
+	{Key: "minsize", Label: "Verkleinern bis (pt, 0 = aus)", Type: "number"},
 	{Key: "bold", Label: "Fett", Type: "bool"},
 	{Key: "mono", Label: "Festbreite", Type: "bool"},
 	{Key: "align", Label: "Ausrichtung", Type: "enum", Options: []string{"", "left", "center", "right"}},

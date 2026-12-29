@@ -77,7 +77,7 @@ func TestAskNamed(t *testing.T) {
 		}
 	}
 	b := &BaseData{Lang: "de"}
-	b.Work = &workFrame{Kind: workKinds["task"], OpenID: wrTestID, Rec: &workRecActs{Name: "Ventil tauschen", Delete: workAct{OK: true}}}
+	b.Work = &workFrame{Kind: workKinds["task"], Rec: &workRecActs{Ref: "task:" + wrTestID, Name: "Ventil tauschen", Delete: workAct{OK: true}}}
 	var found bool
 	for _, g := range workPageActs(b).Band {
 		for _, it := range g.Items {

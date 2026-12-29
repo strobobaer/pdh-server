@@ -33,14 +33,17 @@ func TestAssetLabelsPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	item := labelItem{Asset: true, LocationLeaf: "Presse 3", Name: "Anlage", Category: "Halle 2 › Linie 1", PartNumber: "SN-77", NumKey: "Serien-Nr.", RightKey: "Störung?", Right: "QR scannen"}
+	items := []labelItem{item}
+	applyBuiltin(items, labelSizeByKey("62x50"), true, "")
+	item = items[0]
 	data := LabelsPageData{Size: labelSizeByKey("62x50"), Sizes: labelSizes, Labels: []labelItem{item}, Copies: 1, Pages: [][]*labelItem{{&item}}, ShowCat: true,
 		Action: "/a/labels", PrintURL: "/a/labels/print", Assets: true, Printers: []labelPrintOption{{ID: "z1", Name: "Zebra", Kind: "zebra"}}}
 	var buf bytes.Buffer
 	if err := c.ExecuteTemplate(&buf, "labels-page", data); err != nil {
 		t.Fatal(err)
 	}
-	out := buf.String()
-	for _, want := range []string{`action="/a/labels"`, `"/a/labels/print"`, "Serien-Nr.", "SN-77", "QR scannen", "Halle 2 › Linie 1", ">Pfad <"} {
+	out := strings.ReplaceAll(buf.String(), "\n", " ") // Texte dürfen umbrochen sein
+	for _, want := range []string{`action="/a/labels"`, `"/a/labels/print"`, "Serien-Nr.", "SN-77", "QR scannen", "Linie 1", ">Pfad <"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Anlagen-Etiketten enthalten %q nicht", want)
 		}
