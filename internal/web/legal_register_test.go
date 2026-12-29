@@ -209,6 +209,17 @@ func TestLegalFormsKeepInput(t *testing.T) {
 	if err == nil || d.MonthsText() != "7" || d.Remind != 12 {
 		t.Errorf("Pflicht: Turnus %q, Erinnerung %d, %v", d.MonthsText(), d.Remind, err)
 	}
+	// bewusst geleert bleibt leer, die Vorgabe gilt erst beim Speichern
+	if d, _ = parseLegalDuty(url.Values{"interval_months": {""}, "remind_days": {""}}); d.RemindText() != "" || d.MonthsText() != "" {
+		t.Errorf("Pflicht, geleert: Turnus %q, Erinnerung %q", d.MonthsText(), d.RemindText())
+	}
+	empty, _ := parseLegalForm(url.Values{"title": {"x"}, "interval_months": {""}}, "2026-12-28")
+	if empty.ID = legalTestID; empty.MonthsText() != "" {
+		t.Errorf("Vorschrift, geleert: Abstand %q", empty.MonthsText())
+	}
+	if (legalDuty{Remind: 30}).RemindText() != "30" || (legalSource{ID: legalTestID, Months: 12}).MonthsText() != "12" {
+		t.Error("ohne Eingabe fehlt der gespeicherte Wert")
+	}
 	s, err := parseLegalForm(url.Values{"title": {"x"}, "grp": {"gesetz"}, "citation": {"§ 1"}, "url": {"ftp://x"}, "edition": {"Stand A"}, "mark": {"G"},
 		"summary": {"kurz"}, "valid_from": {"2026-01-01"}, "interval_months": {"7"}, "check_url": {"https://example.org"}, "check_mode": {"manual"}}, "2026-12-28")
 	if err == nil || s.Months != 7 || s.Edition != "Stand A" || s.Grp != "gesetz" || s.Summary != "kurz" || s.ValidFrom != "2026-01-01" || s.CheckURL == "" {

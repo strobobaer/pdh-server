@@ -70,6 +70,7 @@ type legalSource struct {
 	Edition, CheckURL, CheckMode string
 	Months                       int
 	MonthsRaw                    string // Eingabe im Formular
+	Entered                      bool   // aus dem Formular: Geleertes bleibt leer
 	ResponsibleID, Responsible   string
 	CheckedAt, FailedSince       *time.Time
 	CreatedAt                    time.Time
@@ -104,7 +105,7 @@ type LegalData struct {
 
 // MonthsText: Wert des Formularfelds; beim Anlegen leer, bis jemand etwas einträgt.
 func (s legalSource) MonthsText() string {
-	if s.MonthsRaw != "" || s.ID == "" {
+	if s.Entered || s.ID == "" {
 		return s.MonthsRaw
 	}
 	return strconv.Itoa(s.Months)
@@ -121,7 +122,7 @@ func parseLegalForm(v url.Values, today string) (legalSource, error) {
 	s := legalSource{Title: get("title"), Citation: get("citation"), URL: get("url"),
 		Retrieved: get("retrieved_on"), Mark: get("mark"), Kind: get("kind"),
 		Edition: get("edition"), CheckURL: get("check_url"), CheckMode: get("check_mode"), ResponsibleID: get("responsible_id"),
-		MonthsRaw: get("interval_months")}
+		MonthsRaw: get("interval_months"), Entered: true}
 	if s.CheckMode == "" {
 		s.CheckMode = "manual"
 	}

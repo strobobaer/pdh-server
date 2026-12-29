@@ -50,7 +50,7 @@
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
   }
 
-  // Anlage › Prüfungen & Nachweise: Die gewählte Pflicht füllt leere Felder, beim Anlegen auch den Turnus. Beim
+  // Anlage › Prüfungen & Nachweise: Die gewählte Pflicht füllt leere Felder, beim Anlegen auch Turnus und Monatsende. Beim
   // Wechsel wird ersetzt oder geleert, was die vorige gefüllt hat; von Hand Eingegebenes (lgHand) bleibt.
   function fill(sel) {
     var o = sel.selectedOptions[0], form = sel.closest('form'), chosen = !!(o && o.value);
@@ -67,6 +67,8 @@
       months.required = true;
       set(months, chosen ? o.getAttribute('data-months') || '' : months.defaultValue);
     }
+    var end = form.querySelector('[name="month_end"]');
+    if (end && sel.hasAttribute('data-lg-new') && !end.dataset.lgHand) end.checked = chosen ? o.getAttribute('data-month-end') === '1' : end.defaultChecked;
   }
   // Nur Pflichten derselben Art stehen zur Wahl; eine schon gespeicherte Verknüpfung bleibt wählbar.
   function kinds(form) {
