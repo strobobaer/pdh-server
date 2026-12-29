@@ -644,9 +644,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (am Testverbund 13 GB in drei Tagen). Früh warnen und die Archivierung anhalten, bevor der Datenträger voll ist; dazu das
     Abschalten im Verbund ohne Neustart des aktiven Servers.
 
-34. **SNMP v1, v2c und v3 mit und ohne Anmeldung** (Anwender 29.12.2026): Auswahlfeld im Zugangsprofil; bisher nur v3 mit Anmeldung und
-    Verschlüsselung (`internal/integrations/snmp`, Entwurf `2026-11-17-it-snmp-design.md` schloss v1/v2c aus). Entschieden: v1, v2c, v3 ohne Anmeldung, nur
-    mit Anmeldung, mit Anmeldung und Verschlüsselung; auch MD5 und DES; Warnhinweis bei unsicheren Arten. **Eingereiht, als Nächstes.**
+34. **SNMP v1, v2c und v3 mit und ohne Anmeldung** (Anwender 29.12.2026): mit 0.82.505 gebaut (Migration 590, `internal/integrations/snmp`,
+    `snmp_store.go`, `pdh-snmp.js`; Nachtrag im Entwurf `2026-11-17-it-snmp-design.md`); offen Browserprüfung am Testverbund und Probe an echten
+    Geräten. Dauerregeln: Welche Angaben eine Art braucht, steht nur in `snmp.Modes`; die Community ist ein Geheimnis wie die Kennwörter; bei
+    v1/v2c zählt „hat schon geantwortet“ nur mit derselben Community (`access` in `it_net_snmp.go`).
 
 35. **Proxy-Zertifikat für den Internetzugang** (Anwender 29.12.2026): eigenes Stammzertifikat des Proxys im PDH hinterlegen; bisher nur
     Proxy-Adresse aus der Umgebung (`HTTPS_PROXY`), kein Zertifikat. Entschieden: Zertifikat **und** Proxy-Adresse im PDH eintragen, gilt

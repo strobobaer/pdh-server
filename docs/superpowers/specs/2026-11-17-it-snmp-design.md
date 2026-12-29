@@ -278,3 +278,30 @@ festgelegt wurde als oben beschrieben. Bei Widerspruch gilt dieser Abschnitt.
 6. **Seriennummer** wird aus SNMP nur gefüllt, wenn das Feld leer ist.
 7. **Entfernen aus der Geräteliste nur `it.admin`.**
 8. Prüfung im Labor mit einem `snmpd`-Container; echte Geräte durch den Anwender.
+
+## Nachtrag 29.12.2026: Auswahl der Art (0.82.505)
+
+Der Anwender hat Entscheidung 2 („nur authPriv; kein MD5, kein DES“) aufgehoben. Im Zugangsprofil ist wählbar, womit das
+Gerät arbeitet. Bauplan: `plans/2026-12-29-snmp-arten.md`.
+
+| Schlüssel (`mode`) | Art | braucht |
+|---|---|---|
+| `v1`, `v2c` | Community | Community |
+| `v3_noauth` | noAuthNoPriv | Benutzer |
+| `v3_auth` | authNoPriv | Benutzer, Anmeldung |
+| `v3_priv` (Vorgabe, alle vorhandenen Profile) | authPriv | Benutzer, Anmeldung, Verschlüsselung |
+
+- **Verfahren:** zusätzlich MD5 und DES. gosnmp bringt beide mit; das Projekt schaltet den FIPS-Modus von Go nicht ein.
+- **Community:** Geheimnis wie die Kennwörter (`community_enc`, Migration 590), 1 bis 127 Byte (gosnmp v1.47.0 schreibt die Länge
+  in ein Byte). In einer Testkopie wird sie geleert, weil „Prüfen“ sie unverschlüsselt verschicken würde.
+- **Wechsel der Art:** nicht mehr gebrauchte Zugangsdaten werden gelöscht; fehlt der neuen Art etwas, wird mit Nennung des Felds
+  abgelehnt und nichts geändert.
+- **v1:** Tabellen mit GetNext (höchstens 512 Zeilen je Spalte). Lehnt das Gerät eine Sammelfrage ab (noSuchName, tooBig, genErr),
+  fragt das PDH jeden Wert einzeln. 64-Bit-Zähler gibt es bei v1 nicht; das PDH liest keine.
+- **Falsche Community:** Das Gerät schweigt. Der Zustand bleibt „keine Antwort“, der Text nennt die Community als mögliche Ursache.
+  „Hat schon geantwortet“ gilt bei v1/v2c nur für genau diese Community (Prüfsumme im Speicher): Nach einer Änderung ist das
+  Gerät „unbekannt“, bis es antwortet. Wird die Community dagegen **am Gerät** geändert, ist das von einem Ausfall nicht zu
+  unterscheiden – nach der Karenz entsteht ein Ausfall-Ticket.
+- **Absender:** Der Socket ist mit der gefragten Adresse verbunden; Antworten anderer Absender verwirft das Betriebssystem. Bei
+  v1/v2c wird zusätzlich geprüft, dass die Antwort dieselbe SNMP-Version trägt.
+- **Unverändert:** nur lesen, nur Adressen im eigenen Netz, Rechte `system.snmp`/`system.snmp_admin`.

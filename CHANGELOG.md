@@ -10,6 +10,21 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.505] – 2026-12-29
+
+### Neu
+- SNMP: Im Zugangsprofil lässt sich wählen, womit ein Gerät arbeitet – SNMP v1, v2c oder v3 ohne Anmeldung, mit Anmeldung oder mit Anmeldung und Verschlüsselung. Das Formular zeigt nur die Felder der gewählten Art; vorhandene Profile bleiben unverändert.
+- SNMP: Für alte v3-Geräte gibt es auch die Verfahren MD5 und DES.
+
+### Geändert
+- SNMP: Lehnt das PDH eine Eingabe im Zugangsprofil oder in der Geräteliste ab, springt es zu dem Feld.
+
+### Behoben
+- Server-Einstellungen: Lehnt das PDH eine Eingabe beim Speichern über das Menüband ab, steht der Grund wieder lesbar in der Statusleiste statt mit Zeichen wie „%20“.
+
+### Sicherheit
+- SNMP: Unsichere Arten und Verfahren tragen einen Warnhinweis; empfohlen und voreingestellt bleibt v3 mit Anmeldung und Verschlüsselung. Die Community von v1 und v2c wird verschlüsselt gespeichert, nie angezeigt und bei einer Testkopie entfernt.
+
 ## [0.82.498] – 2026-12-29
 
 ### Neu
