@@ -6,7 +6,7 @@
 // und Tabelle gleich, auch wenn ein älterer Weg nur die Spalte schreibt. Wer mehrere
 // Zuständige setzt, geht ausschließlich über Set. Paket 1: Aufgaben, Tickets, Störungen;
 // Paket 2 (Migration 544): Wartungsaufträge und -pläne, Rüstzeiten, Projekte, IT-Geräte;
-// Paket 3 (Migration 547): geplante Wartungstermine.
+// Paket 3 (Migration 547): geplante Wartungstermine; betriebliche Pflichten des Rechtskatasters (Migration 562).
 package assignees
 
 import (
@@ -36,6 +36,7 @@ const (
 	Setup       = "setup"
 	Project     = "project" // Mitglied des Projekts ist nicht Zuständiger
 	ITAsset     = "it_asset"
+	LegalDuty   = "legal_duty" // betriebliche Pflicht im Rechtskataster (legal_duties, scope company)
 )
 
 var (
@@ -48,7 +49,7 @@ var (
 var tables = map[string]string{
 	Ticket: "tickets", Fault: "faults", Task: "tasks",
 	Maintenance: "maintenance_tasks", MaintPlan: "maintenance_plans", Visit: "maintenance_visits", Setup: "setup_times",
-	Project: "projects", ITAsset: "it_assets",
+	Project: "projects", ITAsset: "it_assets", LegalDuty: "legal_duties",
 }
 
 // preset: Vorgabe für künftige Aufträge, selbst kein Vorgang – kein eigener Verlauf (den führt der
