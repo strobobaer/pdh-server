@@ -1011,6 +1011,8 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
   }
   // Zeilenfarbe nach Schweregrad/Priorität wie in den Widgets (Klassen sev-row sev-lv-<Stufe>, Farben aus der Verwaltung); erledigt = grün
   function sevCls(p, done){ if(done) return ['sev-row','sev-lv-done']; var k={critical:'crit',kritisch:'crit',high:'high',hoch:'high',medium:'med',mittel:'med',low:'low',niedrig:'low'}[String(p||'').trim().toLowerCase()]; return k ? ['sev-row','sev-lv-'+k] : []; }
+  // Anzeige der Stufe; gespeichert bleibt low … critical
+  function prioWord(p){ return {critical:{{t "Kritisch"}}, high:{{t "Hoch"}}, medium:{{t "Mittel"}}, low:{{t "Niedrig"}}}[p] || p || ''; }
   function isHighPrio(item){ return !item.done && (item.priority === 'high' || item.priority === 'critical'); }
   // Dringlichkeit (wie internal/core/urgency): hoch/kritisch zuerst, dann Fälligkeit (ohne Termin zuletzt); gleich = Reihenfolge des Servers
   function cmpUrgency(a, b){
@@ -1030,7 +1032,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     tile.dataset.lsref = item.type_key + ':' + item.id;
     const top = makeEl('span', 'et-top');
     top.appendChild(makeEl('span', 'kind ' + item.type_key, item.type));
-    if(item.priority) top.appendChild(makeEl('span', 'et-prio', item.priority, 'ti-flag'));
+    if(item.priority) top.appendChild(makeEl('span', 'et-prio', prioWord(item.priority), 'ti-flag'));
     top.appendChild(makeEl('span', 'et-due' + (overdue ? ' overdue' : ''),
       item.due_date ? fmtDisplayDate(parseISODate(item.due_date)) + (overdue ? ' · überfällig' : '') : 'Kein Termin', 'ti-calendar'));
     tile.appendChild(top);
@@ -1154,7 +1156,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
       kindCell.appendChild(kindSpan);
       tr.appendChild(kindCell);
       tr.appendChild(makeCell(item.title));
-      tr.appendChild(makeCell(item.priority || '—'));
+      tr.appendChild(makeCell(prioWord(item.priority) || '—'));
       const overdue = isOverdue(item, todayStr);
       tr.appendChild(makeCell(item.due_date ? fmtDisplayDate(parseISODate(item.due_date)) : '—', overdue ? 'overdue' : ''));
       tr.appendChild(makeCell(item.creator || '—'));
@@ -1283,7 +1285,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     document.getElementById('edit-title').textContent = item.title;
     const metaParts = [item.status];
     if(item.wait) metaParts.push(item.wait);
-    if(item.priority) metaParts.push('Priorität ' + item.priority);
+    if(item.priority) metaParts.push('Priorität ' + prioWord(item.priority));
     if(item.due_date) metaParts.push('Fällig ' + fmtDisplayDate(parseISODate(item.due_date)));
     if(item.assignee) metaParts.push('Zuständig: ' + item.assignee);
     document.getElementById('edit-meta').textContent = metaParts.join(' · ');

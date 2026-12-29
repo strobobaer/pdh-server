@@ -78,8 +78,8 @@ func NewRepository(db *pgxpool.Pool) *Repository { return &Repository{db: db} }
 // Verlaufszeile eines Anhangs werden erst mit dem Festschreiben sichtbar und verschwinden mit einem Rollback.
 func NewRepositoryTx(tx pgx.Tx) *Repository { return &Repository{db: tx, inTx: true} }
 
-// CheckTarget: Gibt es die Aufgabe bzw. das Projekt noch, an dem der Anhang hängt? Nach dem Schreiben in derselben Transaktion
-// aufrufen: Das Löschen sperrt die Tabelle attachments (tasks.LockForDelete, projects.Delete), ein wartender
+// CheckTarget: Gibt es die Aufgabe, das Projekt bzw. das IT-Gerät noch, an dem der Anhang hängt? Nach dem Schreiben in derselben Transaktion
+// aufrufen: Das Löschen sperrt die Tabelle attachments (tasks.LockForDelete, projects.Delete, itDeleteTx), ein wartender
 // Eintrag kommt erst danach durch und sieht den Datensatz dann nicht mehr. Andere Bezüge werden nicht geprüft.
 func CheckTarget(ctx context.Context, q interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
@@ -90,6 +90,8 @@ func CheckTarget(ctx context.Context, q interface {
 		query, noun = `SELECT EXISTS (SELECT 1 FROM tasks WHERE id = $1::uuid)`, "Die Aufgabe"
 	case "project":
 		query, noun = `SELECT EXISTS (SELECT 1 FROM projects WHERE id = $1::uuid)`, "Das Projekt"
+	case "it_asset", "it":
+		query, noun = `SELECT EXISTS (SELECT 1 FROM it_assets WHERE id = $1::uuid)`, "Das IT-Gerät"
 	default:
 		return nil
 	}
@@ -103,13 +105,16 @@ func CheckTarget(ctx context.Context, q interface {
 	return nil
 }
 
-// Save legt die Zeile des Anhangs an; an einer Aufgabe oder einem Projekt zusammen mit CheckTarget in einer Transaktion
+// checkedTarget: Arten, die CheckTarget prüft.
+var checkedTarget = map[string]bool{"task": true, "project": true, "it_asset": true, "it": true}
+
+// Save legt die Zeile des Anhangs an; an löschbaren Zielen (checkedTarget) zusammen mit CheckTarget in einer Transaktion
 // (in der des Aufrufers als Sicherungspunkt).
 func (r *Repository) Save(ctx context.Context, a *Attachment) error {
 	b, ok := r.db.(interface {
 		Begin(ctx context.Context) (pgx.Tx, error)
 	})
-	if (a.RefType != "task" && a.RefType != "project") || !ok {
+	if !checkedTarget[a.RefType] || !ok {
 		return r.insert(ctx, r.db, a)
 	}
 	tx, err := b.Begin(ctx)

@@ -38,6 +38,7 @@ import (
 	"pdh/internal/core/recmove"
 	"pdh/internal/core/scheduler"
 	"pdh/internal/core/shifts"
+	"pdh/internal/core/sshnode"
 	"pdh/internal/core/storage"
 	"pdh/internal/core/timecheck"
 	"pdh/internal/core/users"
@@ -154,6 +155,7 @@ type BaseData struct {
 	CanPlanner             bool         // Planer: Schichten, Urlaub, Wartung (shifts.view)
 	CanVPN                 bool         // VPN ins Maschinennetz (vpn.use / vpn.manage)
 	CanMS                  bool         // Managementsysteme (ms.view)
+	DocBand                []ribbonItem // Tasten der Dokumentseite (documents.go: Dokument löschen), nur dort gesetzt
 	MailinAdmin            bool         // E-Mail-Eingang einrichten (mailin.admin überall), nur auf deren Seite gesetzt
 	LegalEditAll           bool         // Rechtsquellen ändern (legal.edit überall), nur auf deren Seite gesetzt
 	CanInfraObligations    bool         // Prüfpflichten pflegen/erledigen (infrastructure.obligations)
@@ -571,6 +573,11 @@ type Handler struct {
 	sshKickCh     chan struct{}                                                                 // Anstoß für den Lauf (GET ändert selbst nichts)
 	sshUnread     int                                                                           // Läufe in Folge ohne lesbares Access (nur unter sshMu)
 	sshHAUnread   int                                                                           // Läufe in Folge ohne lesbaren pdh-ha-Stand (nur unter sshMu)
+	sshOrderHook   func(ctx context.Context, req sshOrderReq) (sshnode.OrderView, error) // nur Tests: Auftrag an pdh-ha (ssh_nodes.go)
+	sshOrdersHook  func(ctx context.Context) []sshnode.OrderView                         // nur Tests: Aufträge von pdh-ha
+	sshSoon        atomic.Bool                                                           // Verbund: der nächste Lauf kommt nach einer Minute (ssh_verbund.go)
+	sshGiveUntil   atomic.Int64 // bis dahin (Unix-Nanosekunden) nicht freischalten: pdh-ha gibt gerade ab (ohne sshMu gesetzt)
+	sshClusterOpen bool        // nur Tests: Freischalten im Verbund erlaubt (Etappe 4, sonst gesperrt)
 	sshRep        map[string]sshReport                                                          // zuletzt gemeldete Fehler (nur unter sshMu)
 	sshGetHook    func(key string) error                                                        // nur Tests: Lesen scheitern lassen
 	sshSetHook    func(key string) error                                                        // nur Tests: Speichern scheitern lassen
@@ -685,9 +692,10 @@ type Handler struct {
 	updateCheckHook func(context.Context) storedUpdateCheck
 
 	// Aktualisierung der Vorschriften (legal_updates.go), nur Tests; nil = echt.
-	legalTransport   http.RoundTripper         // Abruf bei gesetze-im-internet.de
-	legalShippedList []legalShipped            // mitgelieferte Vorschriften
-	legalNotifyHook  func(userID, body string) // Meldungen
+	legalTransport       http.RoundTripper         // Abruf bei gesetze-im-internet.de
+	legalShippedList     []legalShipped            // mitgelieferte Vorschriften
+	legalNotifyHook      func(userID, body string) // Meldungen
+	legalDutyShippedList []legalDutyShipped        // mitgelieferte Pflichten (legal_duties_catalog.go)
 
 	// Explorer (explorer.go): lädt die Verbindung für den Explorer; nil = echt (connectionRow)
 	explorerLoadHook func(r *http.Request, direction string) (explorerConn, error)
@@ -696,6 +704,7 @@ type Handler struct {
 	esppdhSyncMu sync.Mutex
 	// nur Tests: läuft in esppdhSyncBroker nach dem Lesen der Liste; ein Fehler gilt als Lesefehler
 	esppdhSyncHook func(connID string) error
+	esppdhTplHook  func() error // nur Tests: Fehler kurz vor dem Commit des Assistenten (esppdh_template.go)
 	// ESPPDH (esppdh_build.go): der eine Arbeiter, der Firmware baut, und sein Runner
 	// (nil = esppdh.NewRunner; Tests setzen eine Attrappe)
 	esppdhQ      esppdhQueue
@@ -937,6 +946,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/inventory/boms/from-record", h.BomFromRecord)
 	r.Post("/inventory/boms/needs/{nid}/reserve", h.BomNeedReserve)
 	r.Post("/inventory/boms/needs/{nid}/delete", h.BomNeedDelete)
+	h.toolingRoutes(r) // Werkzeugarchiv (tooling.go)
 	// Messmittel und Kalibrierung (gauges.go, gauges_detail.go; Rechte je Route in perm_gate.go)
 	r.Get("/gauges", h.GaugesPage)
 	r.Get("/gauges/new", h.GaugeNewPage)
@@ -1255,6 +1265,16 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/rechtsquellen/{id}/delete", h.LegalDeleteWeb)
 	r.Post("/rechtsquellen/{id}/geprueft", h.LegalCheckedWeb) // Aktualisierung (legal_updates.go)
 	r.Post("/rechtsquellen/pruefung", h.LegalAutoWeb)
+	r.Get("/rechtsquellen/druck", h.LegalPrintPage) // Rechtskataster (legal_register.go, legal_duties.go, legal_apply.go)
+	r.Post("/rechtsquellen/{id}/gilt", h.LegalAppliesWeb)
+	r.Post("/rechtsquellen/pflicht", h.LegalDutySaveWeb)
+	r.Post("/rechtsquellen/pflicht/{id}", h.LegalDutySaveWeb)
+	r.Post("/rechtsquellen/pflicht/{id}/bestaetigen", h.LegalDutyConfirmWeb)
+	r.Post("/rechtsquellen/pflicht/{id}/delete", h.LegalDutyDeleteWeb)
+	r.Get("/rechtsquellen/pflicht/{id}/anwenden", h.LegalApplyPage)
+	r.Post("/rechtsquellen/pflicht/{id}/anwenden", h.LegalApplyWeb)
+	r.Post("/rechtsquellen/pflichtvorschlag/uebernehmen", h.LegalSuggestionAcceptWeb)
+	r.Post("/rechtsquellen/pflichtvorschlag/verwerfen", h.LegalSuggestionRejectWeb)
 	r.Post("/rechtsquellen/vorschlag/{id}/uebernehmen", h.LegalProposalAcceptWeb)
 	r.Post("/rechtsquellen/vorschlag/{id}/verwerfen", h.LegalProposalRejectWeb)
 	r.Get("/ms", h.MSListPage)
@@ -1458,6 +1478,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/e/{id}/setup/add", h.EasySetupAddWeb)                     // Nachtragen einer beendeten Rüstzeit
 	r.Post("/records/{refType}/{id}/it-asset", h.RecordITAssetWeb)
 	r.Post("/it/{id}/edit-web", h.ITEditWeb)
+	r.Post("/it/{id}/delete-web", h.ITDeleteWeb) // endgültig, nur Bereichsadministrator IT (it_delete.go)
 	r.Post("/it/{id}/status-web", h.ITStatusWeb) // FIX: war PUT, wird von Cloudflare/Nginx blockiert
 	r.Get("/storage", h.StoragePage)
 	r.Get("/storage/{id}", h.StorageDetailPage)
@@ -2165,6 +2186,11 @@ func (h *Handler) Routes() chi.Router {
 	// ESPPDH: eigene Mess- und Zählgeräte auf ESP-Basis (esppdh.go)
 	r.Get("/import/esppdh", h.EsppdhPage)
 	r.Post("/import/esppdh", h.EsppdhCreateWeb)
+	r.Get("/import/esppdh/vorlage", h.EsppdhWizardPage) // „Aus Vorlage“: Assistent in fünf Schritten (esppdh_wizard.go)
+	r.Post("/import/esppdh/vorlage", h.EsppdhWizardPage)
+	r.Post("/import/esppdh/{id}/grenzen", h.EsppdhLimitsWeb)     // Ampel und Meldung (esppdh_limits.go)
+	r.Post("/import/esppdh/{id}/geprueft", h.EsppdhCheckedWeb)   // Inbetriebnahme: Wert ist plausibel
+	r.Post("/import/esppdh/{id}/ergaenzen", h.EsppdhCompleteWeb) // fehlende Zuordnungen und Messstellen
 	r.Get("/import/esppdh/{id}", h.EsppdhDevicePage)
 	r.Post("/import/esppdh/{id}", h.EsppdhSaveWeb)
 	r.Post("/import/esppdh/{id}/lock", h.EsppdhLockWeb)
@@ -6993,18 +7019,31 @@ func (h *Handler) ITCreate(w http.ResponseWriter, r *http.Request) {
 		OS: r.FormValue("os"), InfrastructureID: optionalID(r.FormValue("infrastructure_id")), Notes: r.FormValue("notes"),
 	}
 	w.Header().Set("Content-Type", "text/html")
+	newFrame := h.newFrameFor(r)
+	fail := func(msg string) { // neuer Rahmen: Meldung in der Statusleiste, das Formular bleibt ausgefüllt
+		if newFrame {
+			setErrHead(w, msg)
+			w.Header().Set("HX-Reswap", "none")
+			return
+		}
+		fmt.Fprintf(w, "<tr><td>Fehler: %s</td></tr>", esc(msg))
+	}
 	_, catByKey := h.itCategories(r.Context())
 	if !itCategoryUsable(catByKey, string(in.Type), "") {
-		fmt.Fprint(w, "<tr><td>Fehler: Bitte eine gültige Kategorie wählen.</td></tr>")
+		fail("Bitte eine gültige Kategorie wählen.")
 		return
 	}
 	a, err := h.it.Create(r.Context(), in, u.ID)
 	if err != nil {
 		if errors.Is(err, it.ErrCategoryInvalid) {
-			fmt.Fprint(w, "<tr><td>Fehler: Bitte eine gültige Kategorie wählen.</td></tr>")
+			fail("Bitte eine gültige Kategorie wählen.")
 			return
 		}
-		fmt.Fprintf(w, "<tr><td>Fehler: %s</td></tr>", esc(err.Error()))
+		fail(plainErr(err))
+		return
+	}
+	if newFrame { // zum neuen Gerät: dort steht es auch im Baum, und ein zweiter Klick legt nichts doppelt an
+		w.Header().Set("HX-Redirect", "/it/"+a.ID)
 		return
 	}
 	label, icon := itCategoryLabelIcon(catByKey, string(a.Type))

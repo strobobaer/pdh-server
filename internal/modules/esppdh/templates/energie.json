@@ -1,0 +1,45 @@
+{
+  "key": "energie", "version": 1, "order": 1,
+  "name": "Strom und Energie eines Verbrauchers",
+  "icon": "ti-bolt",
+  "measures": "Spannung, Strom, Leistung und Energie (kWh) eines Verbrauchers mit einer Phase, z. B. Pumpe, Heizung oder Büro.",
+  "needs": "Energiemesser PZEM-004T und eine Elektrofachkraft für den Anschluss an 230 V.",
+  "danger": [
+    "Der PZEM-004T wird an 230 V angeschlossen. Anschließen, prüfen und den Verteiler oder Schaltschrank öffnen darf nur eine Elektrofachkraft.",
+    "Vorher spannungsfrei schalten und gegen Wiedereinschalten sichern. Der PZEM gehört in ein geschlossenes Gehäuse oder in den Schaltschrank.",
+    "Die 230-V-Seite des PZEM darf nie an die ESP-Platine kommen."
+  ],
+  "kind": "pzem",
+  "fixed": {"address": "1"},
+  "pins": {
+    "esp32dev": {"rx_pin": "GPIO16", "tx_pin": "GPIO17"},
+    "esp32-s3": {"rx_pin": "GPIO17", "tx_pin": "GPIO18"},
+    "esp32-c3": {"rx_pin": "GPIO6", "tx_pin": "GPIO7"},
+    "wt32-eth01": {"rx_pin": "GPIO5", "tx_pin": "GPIO17"},
+    "olimex-poe": {"rx_pin": "GPIO5", "tx_pin": "GPIO4"}
+  },
+  "unsuitable": {
+    "d1-mini": "Der ESP8266 hat keinen freien seriellen Anschluss für den PZEM – bitte eine ESP32-Platine nehmen."
+  },
+  "questions": [],
+  "values": [
+    {"key": "spannung"},
+    {"key": "strom"},
+    {"key": "leistung", "meter": "instant"},
+    {"key": "energie", "meter": "counter"}
+  ],
+  "main": "leistung",
+  "limit_label": "Leistung", "limit_unit": "W",
+  "parts": [
+    {"qty": "1", "name": "PZEM-004T, Version 3", "note": "100 A mit Stromwandler (oder 10 A, dann fließt der Strom durch den PZEM)"},
+    {"qty": "1", "name": "Pegelwandler 5 V / 3,3 V, zwei Kanäle", "note": "entfällt, wenn der PZEM mit 3,3 V läuft"},
+    {"qty": "1", "name": "Gehäuse, für den Schaltschrank mit Hutschienenhalter"},
+    {"qty": "4", "name": "Litze oder Steckkabel für RX, TX, Versorgung und GND"}
+  ],
+  "wiring": [
+    "Spannung (L und N) und Strom schließt die Elektrofachkraft am PZEM an. Beim 100-A-Typ kommt der Wandler um den Leiter L, nicht um das ganze Kabel.",
+    "TX des PZEM an den RX-Pin, RX des PZEM an den TX-Pin – über Kreuz. GND an GND.",
+    "Den PZEM mit 3,3 V versorgen oder einen Pegelwandler dazwischen setzen: Die Pins des ESP vertragen nur 3,3 V."
+  ],
+  "check": "Verbraucher einschalten: Die Spannung muss bei etwa 230 V liegen, die Leistung zum Typenschild passen. Ist die Leistung 0, sitzt der Stromwandler falsch oder um das ganze Kabel."
+}

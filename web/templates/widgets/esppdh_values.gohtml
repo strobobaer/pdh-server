@@ -6,6 +6,7 @@
   <div class="espv-head">
     {{if .Link}}<a class="espv-name" href="/import/esppdh/{{$v.ID}}">{{$v.Name}}</a>{{else}}<span class="espv-name">{{$v.Name}}</span>{{end}}
     {{template "esppdh-live" $v.Live}}
+    {{if and .Light $v.Light}}{{template "esppdh-light" $v.Light}}{{with $v.Light.Hint}} <span class="rec-sub">{{.}}</span>{{end}}{{end}}
     {{template "handshake" $v.Handshake}}
   </div>
   <div class="espv-addr">
@@ -27,6 +28,6 @@
 {{end}}
 
 {{/* Reiter „ESPPDH“ an der Anlage (InfraESPPDHWeb): .Views []esppdhValuesView, .Link Geräteseite verlinken */}}
-{{define "infra-esppdh"}}{{$link := .Link}}
-{{range .Views}}{{template "esppdh-values" (dict "V" . "Link" $link)}}{{else}}<p class="rec-sub">An dieser Anlage hängt kein ESPPDH-Gerät.</p>{{end}}
+{{define "infra-esppdh"}}{{$link := .Link}}{{$light := .Light}}
+{{range .Views}}{{template "esppdh-values" (dict "V" . "Link" $link "Light" $light)}}{{else}}<p class="rec-sub">An dieser Anlage hängt kein ESPPDH-Gerät.</p>{{end}}
 {{end}}

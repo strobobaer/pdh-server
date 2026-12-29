@@ -413,6 +413,7 @@ func (d *daemon) updateWindow(w ha.Window) error {
 
 func registerUpdateRoutes(mux *http.ServeMux, d *daemon) {
 	registerGuardRoute(mux, d)
+	registerSSHRoutes(mux, d)
 	mux.HandleFunc("GET /v1/update", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, d.updateView())
 	})

@@ -415,6 +415,9 @@ func TestDataNetPageRenders(t *testing.T) {
 		{Clients: rows, ACL: dataNetACL(nil), Err: "Fehler"}, // nur ansehen: keine Knöpfe
 	} {
 		out := renderPage(t, tmpl, "datanet", d)
+		if strings.Contains(out, "ZgotmplZ") {
+			t.Error("Farbe des Zustands wird verworfen")
+		}
 		if len(d.Clients) == 0 {
 			continue
 		}

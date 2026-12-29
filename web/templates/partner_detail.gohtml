@@ -72,7 +72,8 @@
   <a class="rec-tab" data-tab="portals" href="?tab=portals"><i class="ti ti-world"></i> Portale & Shop <b>{{len .Links}}</b></a>
   <a class="rec-tab" data-tab="infra" href="?tab=infra"><i class="ti ti-hierarchy-2"></i> Anlagen <b>{{len .Infra}}</b></a>
   <a class="rec-tab" data-tab="parts" href="?tab=parts"><i class="ti ti-package"></i> Ersatzteile <b>{{len .Parts}}</b></a>
-  <a class="rec-tab" data-tab="it" href="?tab=it"><i class="ti ti-server-2"></i> IT <b>{{len .IT}}</b></a>
+  <a class="rec-tab" data-tab="it" href="?tab=it"><i class="ti ti-server-2"></i> IT <b>{{len .IT}}</b></a>{{if .Tooling.Show}}
+  <a class="rec-tab" data-tab="werkzeuge" href="?tab=werkzeuge"><i class="ti ti-blade"></i> {{t "Werkzeuge"}} <b>{{len .Tooling.Rows}}</b></a>{{end}}
   <a class="rec-tab" data-tab="records" href="?tab=records"><i class="ti ti-briefcase"></i> Vorgänge <b>{{len .Records}}</b></a>
   {{if .CanProcurement}}<a class="rec-tab" data-tab="purchases" href="?tab=purchases"><i class="ti ti-truck-delivery"></i> Bestellungen <b>{{len .Purchases}}</b></a>{{end}}
   <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
@@ -440,6 +441,7 @@
 </div>
 
 <!-- ── IT ── -->
+{{if .Tooling.Show}}<div class="rec-pane" data-pane="werkzeuge">{{template "tooling-tab" .Tooling}}</div>{{end}}
 <div class="rec-pane" data-pane="it">
   <div class="card">
     {{range .IT}}

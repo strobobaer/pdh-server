@@ -290,7 +290,7 @@ func buildLabOrderTree(in labTreeInput) treeView {
 		}
 	}
 	labAssemble(&v, in, leaves, none, found, link)
-	v.Summary = fmt.Sprintf(tr(in.Lang, "%d Prüfaufträge"), v.Total)
+	v.Summary = countLine(in.Lang, v.Total, "Prüfauftrag", "%d Prüfaufträge")
 	return v
 }
 
@@ -322,7 +322,7 @@ func buildLabPlanTree(in labTreeInput) treeView {
 		}
 	}
 	labAssemble(&v, in, leaves, none, found, link)
-	v.Summary = fmt.Sprintf(tr(in.Lang, "%d Prüfpläne"), v.Total)
+	v.Summary = countLine(in.Lang, v.Total, "Prüfplan", "%d Prüfpläne")
 	return v
 }
 

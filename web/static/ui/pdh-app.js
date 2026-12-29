@@ -603,13 +603,19 @@ function placeInfraCompact(box){
   const panel=box.querySelector('.infra-compact-panel');
   if(!panel || panel.hidden) return;
   const scale=parseFloat(getComputedStyle(document.body).getPropertyValue('--ui-scale')) || 1;
-  const r=box.getBoundingClientRect();
-  const vw=document.documentElement.clientWidth, vh=window.innerHeight, gap=8;
+  const r=box.getBoundingClientRect(), gap=8;
+  // Inhaltsbereich statt Fenster: Seitenleisten, Kopf und Fußzeile schneiden das Feld sonst ab.
+  // In einem Dialog gilt das Fenster.
+  const area=box.closest('dialog,[role="dialog"]') ? null : box.closest('.wt-main,.main');
+  const a=area ? area.getBoundingClientRect() : {left:0, top:0, right:Infinity, bottom:Infinity};
+  const main=area && area.closest('.main') ? area.closest('.main').getBoundingClientRect() : a; // .wt-main kann länger sein als der sichtbare Bereich
+  const x0=Math.max(0, a.left), x1=Math.min(document.documentElement.clientWidth, a.right);
+  const y0=Math.max(0, main.top), y1=Math.min(window.innerHeight, main.bottom);
   // Lageplan braucht Platz für das Bild
   const wide=!!box.querySelector('.infra-picker-tree.is-plan');
-  const width=Math.min((wide?640:380)*scale, vw-2*gap);
-  const left=Math.max(gap, Math.min(r.left, vw-width-gap));
-  const below=vh-r.bottom-gap, above=r.top-gap;
+  const width=Math.min((wide?640:380)*scale, x1-x0-2*gap);
+  const left=Math.max(x0+gap, Math.min(r.left, x1-width-gap));
+  const below=y1-r.bottom-gap, above=r.top-y0-gap;
   const up=below<260 && above>below;
   panel.style.width=(width/scale)+'px';
   panel.style.left=((left-r.left)/scale)+'px';

@@ -34,7 +34,7 @@ func pageActions(b *BaseData) pageActs {
 
 // Seiten mit Auswahlfeldern für Hersteller/Lieferanten bzw. Kostenstellen (directory_picker, cost_center_picker).
 var (
-	masterPartnerPages = map[string]bool{"infrastructure": true, "inventory": true, "inventory-scan": true, "it": true, "gauges": true,
+	masterPartnerPages = map[string]bool{"infrastructure": true, "inventory": true, "inventory-scan": true, "it": true, "gauges": true, "tooling": true,
 		"directory": true, "procurement": true, "purchase": true, "purchases": true}
 	masterCostPages = map[string]bool{"infrastructure": true, "tickets": true, "faults": true, "maintenance": true, "kvp": true,
 		"users": true, "projects": true, "costcenters": true}
@@ -237,7 +237,11 @@ func pageActionsByPage(b *BaseData) pageActs {
 		if !can(permFormsAdmin) {
 			set.Href, set.Why = "", l("Dir fehlt das Recht „Formulare verwalten“.")
 		}
-		return pageActs{Band: []ribbonGroup{{Label: l("Formulare"), Items: []ribbonItem{neu, set}}}, Start: []ribbonItem{neu}}
+		band := []ribbonGroup{{Label: l("Formulare"), Items: []ribbonItem{neu, set}}}
+		if len(b.DocBand) > 0 {
+			band = append(band, ribbonGroup{Label: l("Dokument"), Items: b.DocBand})
+		}
+		return pageActs{Band: band, Start: []ribbonItem{neu}}
 	case "mailin": // E-Mail-Eingang (mailin_web.go)
 		if !b.MailinAdmin {
 			return pageActs{}
@@ -248,12 +252,12 @@ func pageActionsByPage(b *BaseData) pageActs {
 		back := ribbonItem{Key: "mailin-back", Label: l("Prüfliste"), Icon: "ti-mail-opened", Href: "/mailin", Primary: true}
 		add := ribbonItem{Key: "mailin-new", Label: l("Neues Postfach"), Icon: "ti-plus", Href: "/mailin/settings?neu=1"}
 		return pageActs{Band: []ribbonGroup{{Label: l("E-Mail-Eingang"), Items: []ribbonItem{back, add}}}, Start: []ribbonItem{back}}
-	case "legal": // Rechtsquellen (legal.go)
+	case "legal": // Rechtskataster im klassischen Rahmen (legal.go); neuer Rahmen: attachLegalFrame
 		if !b.LegalEditAll {
 			return pageActs{}
 		}
-		add := ribbonItem{Key: "legal-new", Label: l("Neue Rechtsquelle"), Icon: "ti-plus", Href: "/rechtsquellen?neu=1", Primary: true}
-		return pageActs{Band: []ribbonGroup{{Label: l("Rechtsquellen"), Items: []ribbonItem{add}}}, Start: []ribbonItem{add}}
+		add := ribbonItem{Key: "legal-new", Label: l("Neue Vorschrift"), Icon: "ti-plus", Href: "/rechtsquellen?neu=1", Primary: true}
+		return pageActs{Band: []ribbonGroup{{Label: l("Rechtskataster"), Items: []ribbonItem{add}}}, Start: []ribbonItem{add}}
 	case "inventory-stock-at": // Inventar zum Stichtag (stock_audit.go)
 		return pageActs{Band: []ribbonGroup{listBandGroup(b, listURL("/inventory/stock-at", b.reqQuery, map[string]string{"export": "csv"}))}}
 	case "inventory-ledger-audit": // Lagerbuch prüfen (stock_audit.go)

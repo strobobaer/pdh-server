@@ -10,13 +10,14 @@ import "pdh/internal/modules/document"
 
 // designEditKind beschreibt, welche Gruppen eine Zeichenfläche im Menüband bekommt.
 type designEditKind struct {
-	Tools bool   // Werkzeugleiste (Freitext, Linie, … Ganzes Etikett; Etikett, Formular, Folie)
-	Print string // Adresse „Etiketten drucken“ (nur Etikett), sonst leer
+	Tools      bool   // Werkzeugleiste (Freitext, Linie, … Ganzes Etikett; Etikett, Formular, Folie)
+	ToolsFirst bool   // Werkzeuge gleich nach „Datei“ (Ausfüllformular: ohne sie geht dort nichts, sie sollen auch bei 1366 px zu sehen sein)
+	Print      string // Adresse „Etiketten drucken“ (nur Etikett), sonst leer
 }
 
 // designEditKindFor: Gruppen je Dokumentart. Protokoll, Schein, Plan und Mail haben keine eigene Werkzeugleiste.
 func designEditKindFor(kind document.Kind, print string) designEditKind {
-	return designEditKind{Print: print, Tools: kind == document.KindSlide || document.IsLabel(kind) || document.IsFill(kind)}
+	return designEditKind{Print: print, ToolsFirst: document.IsFill(kind), Tools: kind == document.KindSlide || document.IsLabel(kind) || document.IsFill(kind)}
 }
 
 // designEditActs: Menüband der Zeichenfläche. Speichern und „Alter Editor“ sind echte Tasten; der Rest hängt sich in die Plätze.
@@ -54,12 +55,14 @@ func designEditActs(b *BaseData, k designEditKind, row designDocRow) pageActs {
 		file = append(file, ribbonItem{Key: "design-old", Label: l("Alter Editor"), Icon: "ti-table", Href: row.Old, Tip: l("Dieses Dokument im bisherigen Editor öffnen")})
 	}
 	file = append(file, ribbonItem{Key: "design-home", Label: l("Arbeitsplatz"), Icon: "ti-palette", Href: "/design", Tip: l("Zurück zur Übersicht der Dokumentarten")})
-	acts.Band = []ribbonGroup{
-		{Label: l("Datei"), Items: file},
-		{Label: l("Menüs"), Slot: "menus"},
-		{Label: l("Einfügen und Schrift"), Slot: "insert"},
+	acts.Band = []ribbonGroup{{Label: l("Datei"), Items: file}}
+	if k.ToolsFirst {
+		acts.Band = append(acts.Band, ribbonGroup{Label: l("Werkzeuge"), Slot: "tools"})
 	}
-	if k.Tools {
+	acts.Band = append(acts.Band,
+		ribbonGroup{Label: l("Menüs"), Slot: "menus"},
+		ribbonGroup{Label: l("Einfügen und Schrift"), Slot: "insert"})
+	if k.Tools && !k.ToolsFirst {
 		acts.Band = append(acts.Band, ribbonGroup{Label: l("Werkzeuge"), Slot: "tools"})
 	}
 	acts.Start = []ribbonItem{save}

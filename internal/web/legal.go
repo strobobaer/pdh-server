@@ -27,6 +27,12 @@ import (
 )
 
 const (
+	legalNoView   = "Keine Berechtigung: Dafür brauchst du das Recht „Rechtskataster: ansehen“."
+	legalNoEdit   = "Keine Berechtigung: Das Rechtskataster ändern darf, wer das Recht dafür in allen Abteilungen hat."
+	legalNoDelete = "Keine Berechtigung: Löschen darf nur der Bereichsadministrator des Rechtskatasters."
+)
+
+const (
 	permLegalView  = "legal.view"
 	permLegalEdit  = "legal.edit"
 	permLegalAdmin = "legal.admin"
@@ -63,11 +69,20 @@ type legalSource struct {
 	// Prüfung des Stands (legal_updates.go)
 	Edition, CheckURL, CheckMode string
 	Months                       int
+	MonthsRaw                    string // Eingabe im Formular
+	Entered                      bool   // aus dem Formular: Geleertes bleibt leer
 	ResponsibleID, Responsible   string
 	CheckedAt, FailedSince       *time.Time
 	CreatedAt                    time.Time
 	CheckedText, ReplacedBy      string
 	OpenProposal                 bool
+
+	// Rechtskataster (legal_register.go)
+	InRegister                         bool // Formular des Katasters abgeschickt
+	Grp, Summary, ValidFrom, ValidTo   string
+	Applies, AppliesReason             string // open, yes, no
+	AppliesText                        string // „am … von …“
+	DutyCount, DutiesChanged           int
 	Seen                         string // Stand laut Quelle, solange „Ausgabe / Stand“ leer ist
 	Status, StatusText           string
 }
@@ -85,6 +100,15 @@ type LegalData struct {
 	Proposals          []legalProposal
 	History            []legalHistoryRow
 	People             []UserOption
+	Register           *legalRegister // nur neuer Rahmen
+}
+
+// MonthsText: Wert des Formularfelds; beim Anlegen leer, bis jemand etwas einträgt.
+func (s legalSource) MonthsText() string {
+	if s.Entered || s.ID == "" {
+		return s.MonthsRaw
+	}
+	return strconv.Itoa(s.Months)
 }
 
 func (h *Handler) canLegalView(r *http.Request) bool {
@@ -96,7 +120,17 @@ func (h *Handler) canLegalView(r *http.Request) bool {
 func parseLegalForm(v url.Values, today string) (legalSource, error) {
 	get := func(k string) string { return strings.TrimSpace(v.Get(k)) }
 	s := legalSource{Title: get("title"), Citation: get("citation"), URL: get("url"),
-		Retrieved: get("retrieved_on"), Mark: get("mark"), Kind: get("kind")}
+		Retrieved: get("retrieved_on"), Mark: get("mark"), Kind: get("kind"),
+		Edition: get("edition"), CheckURL: get("check_url"), CheckMode: get("check_mode"), ResponsibleID: get("responsible_id"),
+		MonthsRaw: get("interval_months"), Entered: true}
+	if s.CheckMode == "" {
+		s.CheckMode = "manual"
+	}
+	months, merr := strconv.Atoi(s.MonthsRaw)
+	if merr == nil {
+		s.Months = months
+	}
+	readLegalRegister(v, &s)
 	switch {
 	case s.Title == "" || len([]rune(s.Title)) > 200:
 		return s, uiError("Bitte einen Titel angeben (höchstens 200 Zeichen).")
@@ -104,15 +138,13 @@ func parseLegalForm(v url.Values, today string) (legalSource, error) {
 		return s, uiError("Die Fundstelle ist zu lang (höchstens 2000 Zeichen).")
 	case legalLabel(legalMarks, s.Mark) == "":
 		return s, uiError("Bitte ein Kennzeichen wählen.")
+	case v.Has("grp") && s.Kind == "": // das Kataster zeigt nur noch die Gruppe
+		s.Kind = legalKindFor(get("grp"))
 	case legalLabel(legalKinds, s.Kind) == "":
 		return s, uiError("Bitte eine Art wählen.")
 	}
 	if s.URL != "" && !legalLink(s.URL, "http", "https") {
 		return s, uiError("Der Link muss mit https:// oder http:// beginnen.")
-	}
-	s.Edition, s.CheckURL, s.CheckMode, s.ResponsibleID = get("edition"), get("check_url"), get("check_mode"), get("responsible_id")
-	if s.CheckMode == "" {
-		s.CheckMode = "manual"
 	}
 	if len([]rune(s.Edition)) > legalMaxState {
 		return s, uiError("Die Angabe zu Ausgabe/Stand ist zu lang (höchstens 1000 Zeichen).")
@@ -126,9 +158,13 @@ func parseLegalForm(v url.Values, today string) (legalSource, error) {
 	if s.CheckURL != "" && !legalLink(s.CheckURL, "https") {
 		return s, uiError("Die Prüfadresse muss mit https:// beginnen.")
 	}
-	s.Months = 12
+	if s.MonthsRaw == "" {
+		s.Months = 12
+		if s.CheckMode == "auto" {
+			s.Months = 1
+		}
+	}
 	if s.CheckMode == "auto" {
-		s.Months = 1
 		if s.CheckURL == "" {
 			s.CheckURL = s.URL
 		}
@@ -136,12 +172,8 @@ func parseLegalForm(v url.Values, today string) (legalSource, error) {
 			return s, uiError("Automatisch prüft das PDH nur Gesetze und Verordnungen bei www.gesetze-im-internet.de. Bitte „von Hand“ wählen.")
 		}
 	}
-	if raw := get("interval_months"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 || n > 120 {
-			return s, uiError("Der Abstand der Prüfung ist eine Zahl von 1 bis 120 Monaten.")
-		}
-		s.Months = n
+	if s.MonthsRaw != "" && (merr != nil || months < 1 || months > 120) {
+		return s, uiError("Der Abstand der Prüfung ist eine Zahl von 1 bis 120 Monaten.")
 	}
 	if s.Retrieved != "" {
 		d, err := time.Parse("2006-01-02", s.Retrieved)
@@ -149,7 +181,7 @@ func parseLegalForm(v url.Values, today string) (legalSource, error) {
 			return s, uiError("Bitte beim Abrufdatum einen Tag angeben, der nicht in der Zukunft liegt.")
 		}
 	}
-	return s, nil
+	return s, checkLegalRegister(s)
 }
 
 // legalLink: brauchbare Adresse mit einem der Protokolle, ohne Anmeldedaten.
@@ -165,8 +197,13 @@ func (h *Handler) legalSources(ctx context.Context, lang string, autoOn bool) ([
 		COALESCE(s.responsible_id::text, ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
 		s.checked_at, s.failed_since, s.created_at, COALESCE(n.title, ''),
 		EXISTS (SELECT 1 FROM legal_proposals p WHERE p.source_id = s.id AND p.status = 'open'),
-		CASE WHEN s.check_mode = 'auto' AND s.edition = '' THEN s.seen_state ELSE '' END
+		CASE WHEN s.check_mode = 'auto' AND s.edition = '' THEN s.seen_state ELSE '' END,
+		s.grp, s.summary, COALESCE(to_char(s.valid_from, 'YYYY-MM-DD'), ''), COALESCE(to_char(s.valid_to, 'YYYY-MM-DD'), ''),
+		s.applies, s.applies_reason, s.applies_at, COALESCE(TRIM(a.first_name || ' ' || a.last_name), ''),
+		(SELECT count(*) FROM legal_duties ld WHERE ld.source_id = s.id),
+		(SELECT count(*) FROM legal_duties ld WHERE ld.source_id = s.id AND `+legalDutyChangedSQL+`)
 		FROM legal_sources s
+		LEFT JOIN users a ON a.id = s.applies_by
 		LEFT JOIN users u ON u.id = s.responsible_id
 		LEFT JOIN legal_sources n ON n.id = s.replaced_by
 		ORDER BY s.title, s.id`)
@@ -178,10 +215,16 @@ func (h *Handler) legalSources(ctx context.Context, lang string, autoOn bool) ([
 	now := time.Now()
 	for rows.Next() {
 		var s legalSource
+		var appliesAt *time.Time
+		var appliesBy string
 		if err := rows.Scan(&s.ID, &s.Key, &s.Title, &s.Citation, &s.URL, &s.Retrieved, &s.RetrievedText, &s.Mark, &s.Kind,
 			&s.Edition, &s.CheckURL, &s.CheckMode, &s.Months, &s.ResponsibleID, &s.Responsible,
-			&s.CheckedAt, &s.FailedSince, &s.CreatedAt, &s.ReplacedBy, &s.OpenProposal, &s.Seen); err != nil {
+			&s.CheckedAt, &s.FailedSince, &s.CreatedAt, &s.ReplacedBy, &s.OpenProposal, &s.Seen,
+			&s.Grp, &s.Summary, &s.ValidFrom, &s.ValidTo, &s.Applies, &s.AppliesReason, &appliesAt, &appliesBy, &s.DutyCount, &s.DutiesChanged); err != nil {
 			return nil, err
+		}
+		if appliesAt != nil {
+			s.AppliesText = joinSub(legalDate(*appliesAt), appliesBy)
 		}
 		s.KindLabel = tr(lang, legalLabel(legalKinds, s.Kind))
 		if s.CheckedAt != nil {
@@ -194,10 +237,28 @@ func (h *Handler) legalSources(ctx context.Context, lang string, autoOn bool) ([
 	return out, rows.Err()
 }
 
+// legalView: was die Seite zeigen soll. sel, form und duty kommen sonst aus der Adresse.
+type legalView struct {
+	sel    string       // offene Vorschrift
+	form   *legalSource // Formular der Vorschrift (auch nach einem Fehler)
+	editID string
+	duty   *legalDuty // Formular einer Pflicht nach einem Fehler
+	status int
+	err    string
+}
+
 // renderLegal zeigt die Liste; form != nil zeigt dazu das Formular (auch nach einem Fehler).
 func (h *Handler) renderLegal(w http.ResponseWriter, r *http.Request, form *legalSource, editID string, status int, errText string) {
+	h.renderLegalPage(w, r, legalView{sel: editID, form: form, editID: editID, status: status, err: errText})
+}
+
+func (h *Handler) renderLegalPage(w http.ResponseWriter, r *http.Request, v legalView) {
+	form, editID, status, errText := v.form, v.editID, v.status, v.err
+	if status == 0 {
+		status = http.StatusOK
+	}
 	lang := h.requestLang(r)
-	d := LegalData{BaseData: h.baseData(r, "legal", "Rechtsquellen", "Wissen"), Kinds: legalKinds, Marks: legalMarks,
+	d := LegalData{BaseData: h.baseData(r, "legal", "Rechtskataster", "Wissen"), Kinds: legalKinds, Marks: legalMarks,
 		CanEdit: h.hasPermEverywhere(r, permLegalEdit), CanDelete: h.hasPermEverywhere(r, permLegalAdmin), Error: errText}
 	d.BaseData.LegalEditAll = d.CanEdit // Menüband (page_actions.go)
 	switch r.URL.Query().Get("ok") {
@@ -211,6 +272,8 @@ func (h *Handler) renderLegal(w http.ResponseWriter, r *http.Request, form *lega
 		d.Message = tr(lang, "Verworfen.")
 	case "checked":
 		d.Message = tr(lang, "Als geprüft vermerkt.")
+	case "angewendet":
+		d.Message = legalAppliedText(lang, r.URL.Query())
 	}
 	ctx := r.Context()
 	d.AutoOn = h.legalAutoOn(ctx)
@@ -219,7 +282,7 @@ func (h *Handler) renderLegal(w http.ResponseWriter, r *http.Request, form *lega
 		d.Proposals, err = h.legalProposals(ctx, lang)
 	}
 	if err == nil {
-		d.History, err = h.legalHistory(ctx)
+		d.History, err = h.legalHistory(ctx, "")
 	}
 	if err == nil && d.CanEdit {
 		d.People, err = h.legalPeople(ctx)
@@ -237,11 +300,17 @@ func (h *Handler) renderLegal(w http.ResponseWriter, r *http.Request, form *lega
 			}
 		} else if r.URL.Query().Get("neu") == "1" {
 			form = &legalSource{Retrieved: time.Now().In(workLocation).Format("2006-01-02"), Mark: "S", Kind: "praxis", CheckMode: "manual", Months: 12}
+			if g := r.URL.Query().Get("gruppe"); d.NewFrame && legalGroupLabel(g) != "" {
+				form.Grp = g
+			}
 		}
 	}
 	if form != nil && d.CanEdit {
 		d.ShowForm, d.Form = true, *form
 		d.Form.ID = editID
+	}
+	if d.NewFrame && err == nil {
+		h.fillLegalRegister(r, &d, v)
 	}
 	if status != http.StatusOK {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -253,17 +322,21 @@ func (h *Handler) renderLegal(w http.ResponseWriter, r *http.Request, form *lega
 // LegalPage: GET /rechtsquellen
 func (h *Handler) LegalPage(w http.ResponseWriter, r *http.Request) {
 	if !h.canLegalView(r) {
-		http.Error(w, tr(h.requestLang(r), "Keine Berechtigung: Dafür brauchst du das Recht „Rechtsquellen: ansehen“."), http.StatusForbidden)
+		http.Error(w, tr(h.requestLang(r), legalNoView), http.StatusForbidden)
 		return
 	}
-	h.renderLegal(w, r, nil, "", http.StatusOK, "")
+	if r.URL.Query().Get("export") == "csv" {
+		h.legalCSV(w, r, h.requestLang(r))
+		return
+	}
+	h.renderLegalPage(w, r, legalView{})
 }
 
 // LegalSaveWeb: POST /rechtsquellen und /rechtsquellen/{id}
 func (h *Handler) LegalSaveWeb(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
 	if !h.hasPermEverywhere(r, permLegalEdit) {
-		http.Error(w, tr(lang, "Keine Berechtigung: Rechtsquellen ändern darf, wer das Recht dafür in allen Abteilungen hat."), http.StatusForbidden)
+		http.Error(w, tr(lang, legalNoEdit), http.StatusForbidden)
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -288,10 +361,20 @@ func (h *Handler) LegalSaveWeb(w http.ResponseWriter, r *http.Request) {
 		s.Edition, s.CheckURL, s.CheckMode, s.Months, s.ResponsibleID}
 	action, message, oldEdition := "create", "Angelegt: "+s.Title, ""
 	if id == "" {
-		err = h.db.QueryRow(r.Context(), `INSERT INTO legal_sources (title, citation, url, retrieved_on, mark, kind, updated_by,
-				edition, check_url, check_mode, interval_months, responsible_id, hand_edited)
-			VALUES ($1, $2, $3, NULLIF($4, '')::date, $5, $6, $7::uuid, $8, $9, $10, $11, NULLIF($12, '')::uuid, TRUE)
-			RETURNING id::text`, args...).Scan(&id)
+		err = pgx.BeginFunc(r.Context(), h.db, func(tx pgx.Tx) error {
+			var newID string
+			if err := tx.QueryRow(r.Context(), `INSERT INTO legal_sources (title, citation, url, retrieved_on, mark, kind, updated_by,
+				edition, check_url, check_mode, interval_months, responsible_id, hand_edited, grp)
+			VALUES ($1, $2, $3, NULLIF($4, '')::date, $5, $6, $7::uuid, $8, $9, $10, $11, NULLIF($12, '')::uuid, TRUE, $13)
+			RETURNING id::text`, append(args, legalGroupFor("", s.Kind))...).Scan(&newID); err != nil {
+				return err
+			}
+			if err := legalRegisterWrite(r.Context(), tx, newID, s); err != nil {
+				return err
+			}
+			id = newID
+			return nil
+		})
 	} else {
 		action, message = "update", "Bearbeitet: "+s.Title
 		oldEdition, err = h.legalUpdate(r.Context(), id, s, args)
@@ -310,7 +393,11 @@ func (h *Handler) LegalSaveWeb(w http.ResponseWriter, r *http.Request) {
 		h.renderLegal(w, r, &s, id, http.StatusConflict, tr(lang, plainErr(err)))
 		return
 	}
-	http.Redirect(w, r, "/rechtsquellen?ok=saved", http.StatusSeeOther)
+	to := legalURL + "?ok=saved"
+	if s.InRegister {
+		to = legalURL + "?id=" + id + "&ok=saved"
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
 }
 
 // legalUpdate speichert einen bestehenden Eintrag und liefert den bisherigen Stand. Eine andere
@@ -350,6 +437,9 @@ func (h *Handler) legalUpdate(ctx context.Context, id string, s legalSource, arg
 		WHERE s.id = $13::uuid`, append(args, id, restart, recheck)...); err != nil {
 		return "", err
 	}
+	if err := legalRegisterWrite(ctx, tx, id, s); err != nil {
+		return "", err
+	}
 	return edition, tx.Commit(ctx)
 }
 
@@ -357,7 +447,7 @@ func (h *Handler) legalUpdate(ctx context.Context, id string, s legalSource, arg
 func (h *Handler) LegalDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
 	if !h.hasPermEverywhere(r, permLegalAdmin) {
-		http.Error(w, tr(lang, "Keine Berechtigung: Löschen darf nur der Bereichsadministrator der Rechtsquellen."), http.StatusForbidden)
+		http.Error(w, tr(lang, legalNoDelete), http.StatusForbidden)
 		return
 	}
 	id := chi.URLParam(r, "id")

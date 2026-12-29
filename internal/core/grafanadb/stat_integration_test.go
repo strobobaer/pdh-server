@@ -47,7 +47,7 @@ func TestStatMigrationTwice(t *testing.T) {
 	for i := 1; i <= 2; i++ {
 		for _, f := range []string{"453_statistics_views", "457_statistics_time_daily", "458_statistics_department_sight",
 			"461_production_calendar", "461_production_calendar", "468_planned_stop", "469_statistics_planned_records",
-			"471_statistics_time_construction"} {
+			"471_statistics_time_construction", "567_statistics_energy_consumption"} {
 			b, err := os.ReadFile(migrationsDir + "/" + f + ".up.sql")
 			if err != nil {
 				t.Fatal(err)
@@ -163,6 +163,36 @@ func TestStatDashboardsPlannedIntegration(t *testing.T) {
 			VALUES ('p469', $1::uuid, $2::uuid, 'low', 'open', current_date - 1, $3) RETURNING id::text`, usr, a, planned)
 	}
 
+	// Verbrauch: Zähler mit Zuwachs statt Stand, auch über die Stunde hinweg und nach einem Sprung zurück; der Rohstand
+	// unter einer berechneten Messstelle zählt nicht noch einmal
+	meter := func(key, kind, formula string, vals ...float64) {
+		id := one(`INSERT INTO energy_meters (meter_key, name, infrastructure_id, kind, unit, formula) VALUES ($1, $1, $2::uuid, $3, 'kWh', $4) RETURNING id::text`, key, a, kind, formula)
+		for i, v := range vals {
+			if _, err := tx.Exec(ctx, `INSERT INTO energy_values (meter_id, ts, value) VALUES ($1::uuid, date_trunc('hour', now()) - interval '3 hours' + $2 * interval '25 minutes', $3)`, id, i, v); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	meter("P567-ROH", "counter", "", 100, 101, 103, 0, 1)
+	meter("P567", "counter", "[P567-ROH]", 10, 11, 13, 13, 14)     // 4
+	meter("P567-EIGEN", "counter", "", 500, 502, 502, 504, 2, 2.5) // 4,5
+	meter("P567-VERBRAUCH", "consumption", "", 1.5, 2.5)           // 4
+	meter("P567-ZWEIT", "counter", "[P567-ROH]", 0, 1, 3, 3, 4)    // zweite berechnete über demselben Rohstand: zählt nicht noch einmal
+	if _, err := tx.Exec(ctx, `UPDATE energy_meters SET created_at = created_at + interval '1 minute' WHERE meter_key = 'P567-ZWEIT'`); err != nil {
+		t.Fatal(err)
+	}
+	// zwei Zähler gleichen Namens an derselben Anlage bleiben zwei
+	if _, err := tx.Exec(ctx, `UPDATE energy_meters SET name = 'P567-gleich' WHERE meter_key IN ('P567', 'P567-EIGEN')`); err != nil {
+		t.Fatal(err)
+	}
+	var same, bars int
+	if err := tx.QueryRow(ctx, `SELECT count(DISTINCT meter_key) FROM stat.energy_consumption_hourly WHERE meter_name = 'P567-gleich'`).Scan(&same); err != nil || same != 2 {
+		t.Errorf("gleichnamige Zähler in der Sicht: %d (2) %v", same, err)
+	}
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM (`+queries["pdh-anlagen-energie/12"][0]+`) q WHERE "Messstelle" LIKE 'P567-gleich%'`).Scan(&bars); err != nil || bars != 2 {
+		t.Errorf("gleichnamige Zähler im Dashboard: %d Balken (2) %v", bars, err)
+	}
+
 	for _, c := range []struct {
 		panel, column string
 		want          float64
@@ -189,6 +219,7 @@ func TestStatDashboardsPlannedIntegration(t *testing.T) {
 		{"pdh-vorgaenge/13", "Neu", 1}, {"pdh-vorgaenge/13", "Neu geplant", 2},
 		{"pdh-anlagen-energie/3", "Störungen", 1}, {"pdh-anlagen-energie/3", "geplant", 2},
 		{"pdh-anlagen-energie/8", "Störungen", 1}, {"pdh-anlagen-energie/8", "geplant", 2},
+		{"pdh-anlagen-energie/10", "Verbrauch", 12.5}, {"pdh-anlagen-energie/11", "Verbrauch", 12.5}, {"pdh-anlagen-energie/12", "Verbrauch", 12.5},
 	} {
 		if got := sums(c.panel)[c.column] - before[c.panel][c.column]; got != c.want {
 			t.Errorf("%s „%s“: Zuwachs %v (%v)", c.panel, c.column, got, c.want)

@@ -20,6 +20,7 @@ type workPeekData struct {
 	Status, StatusLabel, StatusClass       string
 	Priority, PriorityLabel, PriorityClass string
 	InfraName, Who, Created, Due           string
+	CreatedAt                              time.Time // für gedruckte Scheine: dort zählt das Datum, nicht „vor 3 Tagen“
 	Overdue, HasPrio, HasDue               bool
 	URL                                    string // Detailseite
 	WaitText, WaitReason                   string // Wartet (wait.go)
@@ -80,7 +81,7 @@ func (h *Handler) workPeekRow(r *http.Request, k workKind, id string) (workPeekD
 		d.Due, d.Overdue = dl.Format("02.01.2006"), d.Status != waitStatus && dl.Before(today)
 	}
 	d.WaitText, d.WaitDue = waitLine(ctxLang(r.Context()), d.Status, waitUntil, time.Now())
-	d.Created = timeAgo(created)
+	d.Created, d.CreatedAt = timeAgo(created), created
 	return d, nil
 }
 

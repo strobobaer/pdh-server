@@ -215,7 +215,7 @@ func buildPeopleTree(depts []deptView, people []peopleRow, sel peopleFrame, canO
 	if selLeaf != "" {
 		v.Selected = selLeaf
 	}
-	v.Summary = tr(lang, "%d Personen", n)
+	v.Summary = countLine(lang, n, "Person", "%d Personen")
 	return v
 }
 

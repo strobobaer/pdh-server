@@ -8,7 +8,7 @@ html.frame-ui body.frame-body{display:flex;flex-direction:column;overflow:hidden
 .rail{display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);padding:var(--sp-2) 0;background:var(--bg2);border-right:1px solid var(--border);overflow-y:auto;overflow-x:hidden}
 .rail-area,.rail-fav{width:56px;min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:var(--sp-1) 0;border-radius:var(--r-m);color:var(--muted);text-decoration:none;font-size:var(--fs-xs);background:none;border:0;cursor:pointer;font-family:inherit}
 .rail-area i,.rail-fav i{font-size:var(--fs-xl)}
-.rail-area span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} /* lange Namen wie „Verwaltung“ */
+.rail-area span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:normal;hyphens:manual;text-align:center;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2} /* bricht nur an der weichen Trennstelle um (railLabel) */
 /* die Spalte ist 64 px: Bereiche nutzen sie fast ganz, damit „Verwaltung“ ungekürzt passt */
 @media (min-width:761px){.rail-area{width:63px;padding-left:0;padding-right:0}.rail-area span{letter-spacing:-.03em}}
 .rail-area:hover,.rail-fav:hover{background:var(--fill-hover);color:var(--text)}
@@ -61,6 +61,10 @@ html.rail-narrow .rail-area span{display:none}}
 .ft-user-btn i{font-size:var(--fs-xl)}
 .ft-user-btn .tu-av{width:28px;height:28px;border-radius:50%}
 .ft-uname{max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Hinweis auf die Zwei-Faktor-Anmeldung: über der Statusleiste, am Handy über Status- und Bereichsleiste */
+.tfa-hint{position:fixed;right:var(--sp-3);bottom:48px;z-index:78;max-width:min(340px,calc(100vw / var(--ui-scale, 1) - 2 * var(--sp-3)));background:var(--bg2);border:1px solid var(--border);border-left:4px solid var(--warn);border-radius:var(--r-m);box-shadow:var(--shadow-card);padding:var(--sp-3);font-size:var(--fs-sm)}
+.tfa-hint p{margin:0 0 var(--sp-2)}
+@media (max-width:760px){.tfa-hint{bottom:calc(var(--sp-4) + 112px)}}
 .ft-user-menu{position:fixed;left:68px;bottom:36px;min-width:min(240px,calc(100vw / var(--ui-scale, 1) - 80px));max-height:calc(80vh / var(--ui-scale, 1));overflow:auto;z-index:200}
 .ft-lang{padding:var(--sp-1) var(--sp-2)}
 /* Ungespeicherte Schritte und Nachfrage (11.12) */
@@ -197,7 +201,7 @@ html.pdh-embedded .frame-app{grid-template-columns:minmax(0,1fr)}
 /* Leitstand im Mittelfeld (11.4) */
 .ft-embed{display:block;width:100%;height:calc(100vh / var(--ui-scale, 1) - 210px);min-height:420px;border:0;border-radius:var(--r-m);background:var(--bg2)}
 /* Handy: Benutzerknopf ist der letzte Platz der unteren Leiste (11.2) */
-@media (max-width:360px){.rail:not(.open) .rail-area span{letter-spacing:-.05em}.rail:not(.open) .rail-area.on span{letter-spacing:-.08em}}
+@media (max-width:360px){.rail:not(.open) .rail-area span{letter-spacing:-.05em}.rail:not(.open) .rail-top span{overflow:visible}.rail:not(.open) .rail-area.on span{letter-spacing:-.08em}}
 @media (max-width:760px){.rail-fill{display:none}.ft-user{position:static;width:auto;flex:1 1 0;border-top:0;padding:0;background:none}}
 /* Statusleiste: „nicht gespeichert“ neben dem Text, Version und Angemeldete in eigener Spalte */
 html.frame-ui .footer-status-left{min-width:0}

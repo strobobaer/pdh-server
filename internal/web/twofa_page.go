@@ -532,12 +532,16 @@ func (h *Handler) TwoFactorResetUser(w http.ResponseWriter, r *http.Request) {
 		twoFactorBack(w, r, "err", "nachweis")
 		return
 	}
-	if err := ResetTwoFactor(r.Context(), h.db, id); err != nil {
+	apps, err := resetTwoFactorBy(r.Context(), h.db, id, actor.ID)
+	if err != nil {
 		componentLog("auth").Error().Err(err).Msg("zwei-faktor: zurücksetzen")
 		twoFactorBack(w, r, "err", "fehler")
 		return
 	}
 	h.twoFactorForgetCaches(id)
+	for _, a := range apps {
+		appDeviceCache.forget(a.ID)
+	}
 	authLog(r, true, "zwei-faktor", target.Username, target.ID, strings.TrimSpace(target.FirstName+" "+target.LastName),
 		"zurückgesetzt von "+actor.Username)
 	h.ssoNotifyPerson(r.Context(), id, twoFactorNoticeReset(ssoActorName(actor)))

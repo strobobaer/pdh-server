@@ -2099,3 +2099,23 @@
 <figcaption>Offene Punkte warnen. Mit einem Grund kannst du trotzdem übergeben.</figcaption>
 </figure>
 {{end}}
+
+{{define "hb-fig-esptpl"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 176" role="img" aria-label="Assistent mit fünf Schritten: Aufgabe, Gerät, Angaben, Prüfen, In Betrieb nehmen. Darunter die vier Vorlagen, der Warnhinweis mit Haken und das Anschlussbild, das erst nach der Bestätigung erscheint">
+  <rect class="win" x="1" y="1" width="638" height="174" rx="8"/>
+  <g font-size="10"><text x="16" y="26" class="t-b">1 Aufgabe</text><text x="126" y="26">2 Gerät</text><text x="226" y="26">3 Angaben</text><text x="336" y="26">4 Prüfen</text><text x="446" y="26">5 In Betrieb nehmen</text></g>
+  <path d="M16 36H624" stroke="currentColor" fill="none" opacity=".35"/>
+  <g font-size="9"><rect class="bg" x="16" y="48" width="96" height="48" rx="4"/><text x="24" y="76">Energie</text><rect class="bg" x="120" y="48" width="96" height="48" rx="4"/><text x="128" y="76">Zähler</text><rect class="bg" x="16" y="104" width="96" height="48" rx="4"/><text x="24" y="132">Läuft / steht</text><rect class="bg" x="120" y="104" width="96" height="48" rx="4"/><text x="128" y="132">Stückzahl</text></g>
+  <rect x="236" y="48" width="184" height="104" rx="4" fill="none" stroke="currentColor"/>
+  <text x="246" y="68" font-size="10" class="t-b">⚡ Elektrische Gefahr</text>
+  <g font-size="9"><text x="246" y="88" class="t-m">Nur eine Elektrofachkraft</text><rect x="246" y="104" width="11" height="11" rx="2" fill="none" stroke="currentColor"/><path d="M248 109l3 3 5-7" fill="none" stroke="currentColor"/><text x="263" y="113">gelesen und bestätigt</text></g>
+  <path d="M426 100h22m-6-5l6 5-6 5" fill="none" stroke="currentColor"/>
+  <rect class="bg" x="456" y="48" width="168" height="104" rx="4"/>
+  <text x="466" y="68" font-size="10" class="t-b">Anschluss</text>
+  <rect x="468" y="86" width="46" height="40" rx="3" fill="none" stroke="currentColor"/><rect x="566" y="86" width="46" height="40" rx="3" fill="none" stroke="currentColor"/><path d="M514 98h52M514 114h52" stroke="currentColor" fill="none"/>
+  <g font-size="8"><text x="476" y="138">Platine</text><text x="572" y="138">Sensor</text></g>
+</svg>
+<figcaption>Das Anschlussbild erscheint erst, wenn der Hinweis bestätigt ist.</figcaption>
+</figure>
+{{end}}

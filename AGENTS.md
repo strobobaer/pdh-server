@@ -559,11 +559,14 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Adressen nur über `passkeyRPFor` (nie aus dem Host-Kopf), jede Prüfung eines zweiten Faktors hinter `factorBrake`,
     Zurücksetzen und Ersatzcode nehmen die Passkeys mit.
 
-23. **Werkzeugarchiv/Sägenarchiv** (Entwurf `2026-12-28-werkzeugarchiv-design.md` im Zweig `werkzeugarchiv`, bestätigt 28.12., im Bau, **eigener Bereich**): Sägebänder, Sägeblätter, Forstnerbohrer, Fräser, Zerspaner je Hersteller; Einsatzort (Anlagenauswahl), Einsatzbeginn und -ende,
-    Laufzeit, Schärfintervalle, letzter Wechsel mit Datum und Benutzer, außerplanmäßiger Wechsel mit Grund, Ausmusterung mit Grund, Datum, Benutzer;
-    Schärfen intern (mit Zeit, zugewiesen wie Vorgänge) oder extern (Versanddatum, Grund beim externen Ausmustern); Assistent wie bei Vorgängen;
-    Auswertungen zu Laufzeit, Laufleistung, Schärfungen. **Eingereiht** (Anwender 28.12.). Antworten: Laufleistung in allen Einheiten möglich (je Art wählbar), Wert von der Anlage oder von Hand;
-    Zerspaner in mehreren Ausführungen (Kopf, Messer, Satz) zur Auswahl; Einzelstücke mit Nummer **und** Kleinteile als Menge; an fällige Wechsel erinnern **und** auswerten.
+23. **Werkzeugarchiv** (Bereich „Werkzeuge“; Entwurf `2026-12-28-werkzeugarchiv-design.md`, Antworten in Abschnitt 17, Festlegungen aus
+    der Prüfung in 18): Paket 1 und 2 (Akte, Einsatzstellen, Wechsel, Reihenerfassung, „geschärft zurück“, Ausmustern, Laufleistung,
+    Intervalle, Meldungen; Migrationen 548–550) mit 0.82.489 gebaut (`core/tooling`, `tooling*.go`); offen Browserprüfung am
+    Testverbund. Es fehlen Paket 3–6: Schärfauftrag und Versand, Terminal, Kleinteile als Menge samt „Aus dem Lager übernehmen“,
+    Zerspaner mit Kopf/Messer/Satz, Auswertungen. Dauerregeln: Einsätze und Zustände nur über `internal/core/tooling` buchen (Sperre
+    Einsatzstelle, dann Werkzeuge nach ID), aus der Oberfläche nur über `toolingBook` (Rechte vor der Transaktion, Grundlage darin
+    neu gelesen) und mit gesehenem Stand (`UseStamp`, `letzter`); der Zähler der Anlage ist nur ein Vorschlag und macht nie
+    „fällig“; Einsatzstellen werden stillgelegt, nicht gelöscht.
 
 24. **Antworten des Anwenders vom 28.12.2026:** KI-Zugang Wartung/Material/Zeiten bestätigt (Zweig `ki-zugang-rest`, im Bau): Material **und** Zeiten nur als
     Vorschlag mit Bestätigung im PDH, Kollegen „war dabei“ nur unbestätigt, Prüfpflichten schließt nur der Mensch ab, Schalter ab Werk aus. Rüstzeit: Beteiligte
@@ -575,6 +578,17 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Anlage als eigene Etappe, **Maschinenverordnung vorgezogen** (gilt ab 20.01.2027; mit 0.82.483 gebaut, keine Migration, offen Browserprüfung am Testverbund und EUR-Lex-Nachtrag, sobald die Änderung aus 2025/0134/COD im Amtsblatt steht); ESPPDH beginnt mit Energie/Zähler/Stückzahl; SSH-Schlüssel an beiden
     Servern, Cloudflare-Zugang bei jedem Rollentausch **immer schließen**, nur der aktive Server, höchstens 24 Stunden. Lageplan am Terminal: Plan oberhalb
     der eigenen Anlage nur nach ausdrücklicher Wahl mit Warnhinweis.
+    **Rechtskataster Etappe 1 und 2** mit 0.82.490 gebaut (Migration 561, `legal_register.go`, `legal_duties*.go`, `legal_apply.go`); offen Browserprüfung am
+    Testverbund und Etappe 3 (Pflichten ohne Anlage). Dauerregeln: mitgelieferte Pflichten nur in `legal_duties_catalog.go`; Gesetze und Verordnungen nur
+    selbst gelesen, DGUV und ASR nur mit den Katalogangaben und dem Hinweis `legalUnread`; geänderter Inhalt braucht einen neuen Schlüssel. Sperren immer
+    Vorschrift → Pflicht (`lockLegalDuty`) → Anlage/Prüfpflicht, verknüpfen an der Anlage nur über `dutyLink`; das Kataster ändert nie eine Prüfpflicht außer der Verknüpfung `legal_duty_id`.
+
+25. **SSH im Verbund** (Entwurf `2026-12-28-ssh-verbund-design.md`): Etappen 1 bis 3 mit 0.82.492 gebaut, keine Migration
+    (`core/sshnode`, `cmd/pdh-ha/ssh_*.go`, `web/ssh_nodes.go`, `ssh_verbund.go`). Offen: Probe am Testverbund samt Cloudflare; erst
+    danach Etappe 4 (Freigabe im Verbund, Schalter `sshClusterOpen`). Dauerregeln: Hintergrundläufe schließen nur, sie öffnen nie;
+    Schlüsselaufträge an den anderen Server nur über `POST /v1/ssh/keys` von pdh-ha (nie über die Datenbank); ein Rollentausch
+    wartet auf Cloudflare höchstens die feste Frist (`sshCloseHook`, läuft neben dem Kontext der Aktion). Bei Cloudflare löscht das
+    Nachsehen nur, was `sshScan` je Ressource als belegt eigen liefert (Ziel und Anwendung nur zusammen über die AUD), Unklares wird nur gemeldet; offene Aufträge fallen nie aus der Liste.
 
 ### Wartet auf den Anwender
 

@@ -9,7 +9,7 @@
     {{if $.Work}}<h2 class="wt-dtitle">{{with vorgNr "maintenance" .Task.Number}}<span class="rec-nr">{{.}}</span> {{end}}{{.Task.Title}}</h2>{{else}}<h1>{{with vorgNr "maintenance" .Task.Number}}<span class="rec-nr">{{.}}</span> {{end}}{{.Task.Title}}</h1>{{end}}
     <p>{{.Task.TypeLabel}} · fällig <span class="{{if .Task.Overdue}}md-red{{end}}">{{.Task.DueDate}}</span>{{if .Task.InfraName}} · {{.Task.InfraName}}{{end}}</p>
   </div>
-  <span class="badge {{.Task.PriorityClass}}">{{.Task.Priority}}</span>
+  <span class="badge {{.Task.PriorityClass}}">{{if $.NewFrame}}{{t (prioWord .Task.Priority)}}{{else}}{{.Task.Priority}}{{end}}</span>
   <span class="badge {{.Task.StatusClass}}">{{.Task.StatusLabel}}</span>
   {{if not $.Work}}{{/* neuer Rahmen: Bearbeiten und Löschen stehen im Menüband */}}<div class="widget-icon-toolbar compact">
     {{template "icon-button" (dict "Action" "edit" "OnClick" "mdToggleEdit()")}}

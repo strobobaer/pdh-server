@@ -13,6 +13,11 @@ test('Farben und Drehung werden geprüft', () => {
   assert.equal(D.validColor('#12345678'), null);
   assert.equal(D.validColor('red'), null);
   assert.equal(D.validColor('url(x)'), null);
+  // Schrift auf dem Blatt folgt dem Blatt, nicht der Oberfläche (dunkles Design)
+  assert.equal(D.inkFor('#ffffff'), 'black');
+  assert.equal(D.inkFor('#FFF'), 'black');
+  assert.equal(D.inkFor('#102030'), 'white');
+  assert.equal(D.inkFor(''), '');
   assert.equal(D.normRot(-90), 270);
   assert.equal(D.normRot(450), 90);
 });

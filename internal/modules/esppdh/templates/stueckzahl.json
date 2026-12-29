@@ -1,0 +1,37 @@
+{
+  "key": "stueckzahl", "version": 1, "order": 4,
+  "name": "Stückzahl",
+  "icon": "ti-packages",
+  "measures": "Teile, die eine Lichtschranke oder ein Kontakt meldet – als Summe und als Stück in der letzten Stunde.",
+  "needs": "Lichtschranke, Näherungsschalter oder Kontakt. Sensoren mit 24 V brauchen ein Koppelrelais oder einen Optokoppler.",
+  "danger": [
+    "Arbeiten im Schaltschrank oder an der Verdrahtung der Maschine darf nur eine Elektrofachkraft. Maschine vorher ausschalten und sichern.",
+    "Sensoren mit 24 V nie direkt an die Platine anschließen – das zerstört sie. Immer ein Koppelrelais oder einen Optokoppler dazwischen setzen.",
+    "Lichtschranken und Schalter von Schutzeinrichtungen (Schutztür, Lichtvorhang, Not-Halt) nie anzapfen."
+  ],
+  "kind": "counter",
+  "pins": {
+    "esp32dev": {"pin": "GPIO4"},
+    "esp32-s3": {"pin": "GPIO4"},
+    "esp32-c3": {"pin": "GPIO4"},
+    "d1-mini": {"pin": "D5"},
+    "wt32-eth01": {"pin": "GPIO4"},
+    "olimex-poe": {"pin": "GPIO4"}
+  },
+  "questions": [{"field": "debounce"}, {"field": "edge"}],
+  "values": [{"key": "stueckzahl", "meter": "counter"}],
+  "main": "stueckzahl",
+  "hourly": true,
+  "limit_label": "Stück je Stunde", "limit_unit": "Stk/h",
+  "parts": [
+    {"qty": "1", "name": "Lichtschranke, Näherungsschalter oder potentialfreier Kontakt"},
+    {"qty": "1", "name": "Koppelrelais oder Optokoppler 24 V", "note": "nur bei Sensoren mit 24 V"},
+    {"qty": "1", "name": "Zweiadrige Leitung vom Sensor zur Platine", "note": "möglichst kurz, höchstens einige Meter"},
+    {"qty": "1", "name": "Gehäuse"}
+  ],
+  "wiring": [
+    "Der Kontakt schaltet zwischen Pin und GND. Der Pull-up ist im Pin eingebaut.",
+    "Bei 24-V-Sensoren schaltet der Sensor das Koppelrelais, dessen Kontakt zwischen Pin und GND liegt."
+  ],
+  "check": "Zehn Teile durchlaufen lassen: Die Stückzahl muss um genau zehn steigen. Zählt sie zu viel, die Entprellzeit erhöhen; zählt sie zu wenig, verkleinern."
+}

@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"pdh"
+	"pdh/internal/core/sshnode"
 	"pdh/internal/core/sysload"
 	"pdh/internal/core/users"
 	"pdh/internal/ha"
@@ -107,6 +108,9 @@ type haNode struct {
 	// Auslastung, die der Ausfallschutz selbst gemessen hat (nil = älterer Partner), serverload.go
 	Load *sysload.Sample `json:"load"`
 
+	// SSH-Dienst, Schlüssel und Host-Schlüssel (nil = unbekannt, älterer Ausfallschutz), ssh_nodes.go
+	SSH *sshnode.Info `json:"ssh"`
+
 	// Zugangsweg
 	VIPHeld   bool   `json:"vip_held"`
 	HooksSum  string `json:"hooks_sum"`
@@ -189,6 +193,8 @@ type haView struct {
 	LastResult   string        // Ergebnis des letzten Auftrags
 	WitnessStale string        // „Zeuge veraltet (<v>, Server <v>)“ oder leer
 	WitnessCmd   string        // Befehl für den Zeugen-Rechner (Notweg)
+
+	SwapNote string // was ein Rollentausch mit SSH-Zugang und offenen Terminals macht (ssh_nodes.go)
 
 	NoWindowPerm bool // ohne Recht system.maintenance_window: Fenster nur anzeigen
 
@@ -393,7 +399,7 @@ func (n haNode) PGText() string {
 func (n haNode) HasDB() bool { return n.PG != "" && n.PG != "unknown" }
 
 // LagText: Rückstand des Partners in MB (nur am schreibbaren Server).
-func (n haNode) LagText() string { return fmt.Sprintf("%.1f MB", float64(n.LagBytes)/(1<<20)) }
+func (n haNode) LagText() string { return commaNum(float64(n.LagBytes)/(1<<20)) + " MB" }
 
 // Diverged: abgezweigte Daten aller Server, neueste zuerst.
 func (v haView) Diverged() []haDiverged {
@@ -421,7 +427,7 @@ func (v haView) HasMirror() bool {
 // AutoReal: automatische Umschaltung ist „echt“.
 func (v haView) AutoReal() bool { return v.Status.AutoMode == ha.AutoReal }
 
-func (d haDiverged) SizeText() string { return fmt.Sprintf("%.1f MB", float64(d.Bytes)/(1<<20)) }
+func (d haDiverged) SizeText() string { return commaNum(float64(d.Bytes)/(1<<20)) + " MB" }
 func (d haDiverged) TimeText() string { return d.At.Local().Format("02.01.2006 15:04") }
 
 // ShortCommit: die ersten 7 Zeichen des Commits.

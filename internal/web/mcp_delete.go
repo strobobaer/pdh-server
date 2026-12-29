@@ -171,6 +171,7 @@ func mcpDeleteLossOf(ctx context.Context, db assignees.Q, id string) (l mcpDelet
 			UNION ALL SELECT 'fault:' || id::text FROM faults WHERE linked_task_id = $1::uuid
 			UNION ALL SELECT 'ticket:' || id::text FROM tickets WHERE linked_task_id = $1::uuid
 			UNION ALL SELECT 'gauge:' || id::text FROM gauges WHERE calib_task_id = $1::uuid
+			UNION ALL SELECT 'tooling:' || item_id::text FROM tooling_uses WHERE change_task_id = $1::uuid AND item_id IS NOT NULL
 			UNION ALL SELECT 'calibration:' || id::text FROM gauge_calibrations WHERE task_id = $1::uuid
 		) x ORDER BY v)`, id).
 		Scan(&l.Actions, &l.Comments, &l.Times, &l.Minutes, &l.Movements, &l.Reserved, &l.Sessions, &l.Files, &l.Links)
@@ -437,6 +438,8 @@ func (h *Handler) mcpDeleteSeenLinks(r *http.Request, links []string) (seen []st
 				continue
 			}
 			ok = h.gaugeCan(r, permGaugesView, gauge)
+		case toolingRef:
+			ok = h.toolingCan(r, permToolingView, id)
 		case "milestone":
 			var project string
 			if err := h.db.QueryRow(ctx, `SELECT project_id::text FROM project_milestones WHERE id = $1::uuid`, id).Scan(&project); errors.Is(err, pgx.ErrNoRows) {

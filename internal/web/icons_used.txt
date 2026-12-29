@@ -414,6 +414,7 @@ ti-restore
 ti-ripple
 ti-rocket
 ti-rosette-discount-check
+ti-rotate-clockwise
 ti-route
 ti-route-2
 ti-router
@@ -484,6 +485,7 @@ ti-tool
 ti-tools
 ti-tools-off
 ti-topology-star-3
+ti-traffic-lights
 ti-transfer
 ti-transfer-in
 ti-trash

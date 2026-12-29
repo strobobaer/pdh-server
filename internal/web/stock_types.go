@@ -68,7 +68,7 @@ func partDetailTabs(canEdit, canKanban bool) []workTab {
 // ihrer Reihenfolge; „Bearbeiten“ nur im Baum-Modus (neuer Rahmen).
 func storageNodeTabs(treeMode bool) []workTab {
 	tabs := []workTab{{"overview", "Übersicht", "ti-layout-dashboard"}, {"stock", "Bestand", "ti-package"},
-		{"moves", "Bewegungen", "ti-arrows-exchange"}, {"fields", "Feldsätze", "ti-forms"}, {"docs", "Dokumente", "ti-paperclip"},
+		{"moves", "Bewegungen", "ti-arrows-exchange"}, {"werkzeuge", "Werkzeuge", "ti-blade"}, {"fields", "Feldsätze", "ti-forms"}, {"docs", "Dokumente", "ti-paperclip"},
 		{"links", "Verknüpfungen", "ti-link"}, {"history", "Historie", "ti-history"}}
 	if treeMode {
 		tabs = append(tabs, workTab{"edit", "Bearbeiten", "ti-edit"})

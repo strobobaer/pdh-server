@@ -5,7 +5,15 @@
 // die Stelle wie gewohnt.
 (function () {
   'use strict';
-  var KEY = 'pdh_stay', saved = 0, resume = '', hidden = [];
+  var KEY = 'pdh_stay', saved = 0, resume = '', hidden = [], sentNew = '';
+
+  // zuletzt abgeschicktes Formular zum Anlegen (data-stay-new): Kennung seines Bereichs. Weitergetippt oder ein
+  // anderes Formular gesendet: gilt nicht mehr – ein bloßes Neuladen lässt den Bereich offen.
+  function noteNew(f) { var n = f && f.closest && f.closest('[data-stay-new]'); sentNew = n ? n.id : ''; }
+  document.addEventListener('input', function (e) {
+    var n = sentNew && e.target && e.target.closest && e.target.closest('[data-stay-new]');
+    if (n && n.id === sentNew) sentNew = '';
+  }, true);
 
   function mark() { saved = Date.now(); }
   function drop() { saved = 0; resume = ''; try { sessionStorage.removeItem(KEY); } catch (e) {} }
@@ -15,11 +23,11 @@
   document.addEventListener('submit', function (e) {
     var f = e.target;
     if (f && f.getAttribute && (f.getAttribute('hx-post') || writes(f.getAttribute('method'))) &&
-      f.getAttribute('method') !== 'dialog' && f.target !== '_blank') mark();
+      f.getAttribute('method') !== 'dialog' && f.target !== '_blank') { mark(); noteNew(f); }
   }, true);
   var nativeSubmit = HTMLFormElement.prototype.submit; // form.submit() meldet kein Ereignis
   HTMLFormElement.prototype.submit = function () {
-    if (writes(this.getAttribute('method'))) mark();
+    if (writes(this.getAttribute('method'))) { mark(); noteNew(this); }
     return nativeSubmit.call(this);
   };
   if (window.fetch) {
@@ -28,7 +36,7 @@
       var w = writes((init && init.method) || (input && input.method));
       if (w) mark();
       var p = nativeFetch.apply(this, arguments);
-      if (w) p.then(function (r) { if (r.ok && saved) mark(); }, function () {});
+      if (w) p.then(function (r) { if (r.ok && saved) mark(); if (!r.ok) sentNew = ''; }, function () { sentNew = ''; });
       return p;
     };
   }
@@ -71,7 +79,7 @@
   function snapshot() {
     var tab = document.querySelector('.rec-tab.active[data-tab]');
     return {
-      t: Date.now(), path: location.pathname, y: window.scrollY,
+      sentNew: sentNew, t: Date.now(), path: location.pathname, y: window.scrollY,
       boxes: all('body *').filter(function (el) { return el.scrollTop > 0 || el.scrollLeft > 0; })
         .map(function (el) { return [pathOf(el), el.scrollTop, el.scrollLeft]; }),
       details: all('details').map(function (el) { return [pathOf(el), el.open]; }),
@@ -90,6 +98,11 @@
     s.boxes.forEach(function (b) { var el = find(b[0]); if (el) { el.scrollTop = b[1]; el.scrollLeft = b[2]; } });
     if (s.y) window.scrollTo(0, s.y);
   }
+  // hat der Server abgelehnt? (Weiterleitung mit ?err=, ?error=, ?fehler= oder ?e=)
+  function refused() {
+    var q = new URLSearchParams(location.search);
+    return ['err', 'error', 'fehler', 'e'].some(function (k) { return !!q.get(k); });
+  }
   function restore() {
     var s = null;
     hidden = collapsed();
@@ -98,9 +111,11 @@
     s.details.forEach(function (d) { var el = find(d[0]); if (el && el.tagName === 'DETAILS') el.open = d[1]; });
     s.shown.forEach(function (id) {
       var el = document.getElementById(id);
-      if (!el) return;
+      // Formular zum Anlegen: zu, wenn genau dieses gesendet und nicht abgelehnt wurde
+      if (!el || (el.hasAttribute('data-stay-new') && s.sentNew === id && !refused())) return;
       el.hidden = false;
       if (el.style.display === 'none') el.style.display = 'block';
+      el.dispatchEvent(new CustomEvent('pdh:stay-shown', { bubbles: true })); // Seiten gleichen ihre Felder ab
     });
     if (s.tab && typeof window.recTab === 'function' && !new URLSearchParams(location.search).get('tab')) window.recTab(s.tab);
     var later = function () {

@@ -147,7 +147,7 @@
           data-id="u1" data-first-name="Eva" data-last-name="Muster" data-account="true"
           data-username="eva" data-email="eva@example.org" data-role="manager" data-nextcloud-user-id=""
           data-department="Instandhaltung" data-phone="123" data-manager-id="u2"
-          data-system-user="false" data-on-call=" false " data-can-change-role="true"
+          data-system-user="false" data-standby="false" data-can-change-role="true"
           data-shift-locksmith1="false" data-shift-locksmith2="false"
           data-sharpening="false" data-heating-fill="false" data-shift-leader="false"></a>
         
@@ -321,7 +321,7 @@ function copyUser(button){
 
 function dataFieldFor(name, data){
   const fields = {
-    is_system_user:'systemUser', on_call_duty:'onCall',
+    is_system_user:'systemUser', on_call_duty:'standby',
     shift_locksmith_1:'shiftLocksmith1', shift_locksmith_2:'shiftLocksmith2',
     sharpening:'sharpening', heating_fill:'heatingFill', shift_leader:'shiftLeader'
   };
@@ -486,7 +486,7 @@ function copyUser(button){
 
 function dataFieldFor(name, data){
   const fields = {
-    is_system_user:'systemUser', on_call_duty:'onCall',
+    is_system_user:'systemUser', on_call_duty:'standby',
     shift_locksmith_1:'shiftLocksmith1', shift_locksmith_2:'shiftLocksmith2',
     sharpening:'sharpening', heating_fill:'heatingFill', shift_leader:'shiftLeader'
   };

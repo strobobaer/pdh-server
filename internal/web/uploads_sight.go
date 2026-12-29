@@ -25,7 +25,7 @@ var uploadRefTables = map[string]string{
 	"ticket": "tickets", "fault": "faults", "task": "tasks", "maintenance_task": "maintenance_tasks",
 	setupRef: "setup_times", "project": "projects", "kvp": "kvp_ideas", "infrastructure": "infrastructure",
 	"inventory": "spare_parts", "storage": "storage_nodes", "business_partner": "business_partners",
-	"ms_document": "ms_documents", refPurchase: "purchase_orders",
+	"ms_document": "ms_documents", refPurchase: "purchase_orders", toolingRef: "tooling_items",
 	refInfraMeasure: "infra_measures", // Vergleichsbilder eines Messwerts (measure_images.go)
 }
 

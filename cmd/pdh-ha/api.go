@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"pdh/internal/core/sshnode"
 	"pdh/internal/core/sysload"
 	"pdh/internal/ha"
 	"pdh/internal/hostnet"
@@ -132,6 +133,8 @@ type apiNode struct {
 	Net *hostnet.Summary `json:"net,omitempty"`
 	// Auslastung dieses Servers (nil = unbekannt)
 	Load *sysload.Sample `json:"load,omitempty"`
+	// SSH-Dienst und Schlüssel dieses Servers (nil = unbekannt, z. B. ältere Version)
+	SSH *sshnode.Info `json:"ssh,omitempty"`
 }
 
 type apiPath struct {

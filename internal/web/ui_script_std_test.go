@@ -24,6 +24,18 @@ func TestStdScriptBehaviour(t *testing.T) {
 	}
 }
 
+// pdh-stay.js: ein Formular zum Anlegen bleibt nach dem Neuladen nur zu, wenn genau dieses mit Erfolg gesendet wurde.
+func TestStayScriptNewForm(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nicht gefunden")
+	}
+	js := filepath.Join("..", "..", "web", "static", "ui", "pdh-stay.js")
+	if out, err := exec.Command(node, filepath.Join("testdata", "stay_dom.js"), js).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
 // Die Ablage hält nie Inhalte, nur Verweise – und nur im Tab (sessionStorage).
 func TestStdScriptClipboardOnlyReferences(t *testing.T) {
 	js := uiFile(t, "pdh-std.js")

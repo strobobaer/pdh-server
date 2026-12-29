@@ -131,11 +131,30 @@ func defaultKindLayout(kind string, s labelSize) labelLayout {
 			return l
 		}
 	case kind == "part":
-		l = stackedLayout(s, partStack)
+		rows := append([]stackRow(nil), partStack...)
+		if s.W < 40 { // schmal: „Min 4 Stück“ in eigener Zeile, die Nummer kleiner – sonst schneidet der Druck beides ab
+			for i := range rows {
+				switch r := &rows[i]; r.key {
+				case "min":
+					r.rightOfPrev = false
+				case "pn":
+					r.pt = math.Min(r.pt, math.Floor((s.W-3)/partNumberMMPerPt*10)/10)
+				}
+			}
+		}
+		l = stackedLayout(s, rows)
 	case (kind == "asset" || kind == "it") && !stacked(s):
 		l = assetColumnLayout(kind, s)
 	case kind == "asset" || kind == "it":
-		l = stackedLayout(s, assetStack)
+		rows := append([]stackRow(nil), assetStack...)
+		if s.W < 40 { // schmal: „Steuerung Siemens S7-1500“ soll in zwei Zeilen passen
+			for i := range rows {
+				if rows[i].key == "type" {
+					rows[i].pt = 7
+				}
+			}
+		}
+		l = stackedLayout(s, rows)
 		addNameLogo(&l, s)
 	case kind == "kanban" && !stacked(s):
 		l = kanbanColumnLayout(s)
@@ -178,6 +197,9 @@ func defaultKindLayout(kind string, s labelSize) labelLayout {
 // numberMMPerPt: Breite einer 13-stelligen Nummer in Courier je Punkt Schriftgröße.
 const numberMMPerPt = 13 * 0.212
 
+// partNumberMMPerPt: ebenso für eine 17-stellige Teilenummer (so lang wie das Beispiel im Designer).
+const partNumberMMPerPt = 17 * 0.212
+
 // numberCut: Die Nummer passt auch in der kleinsten Schrift nicht in ihr Feld.
 func numberCut(l labelLayout) bool {
 	for _, e := range l.Elements {
@@ -198,8 +220,15 @@ func addNameLogo(l *labelLayout, s labelSize) {
 	}
 	for i := range l.Elements {
 		if e := &l.Elements[i]; e.Key == "name" && e.W >= logoNameW {
-			logo := labelElement{Key: "logo", X: e.X + e.W - 12, Y: e.Y, W: 12, H: math.Min(3.6, e.H), Visible: true}
-			e.W -= 12.5
+			lw := 12.0
+			if s.W < 40 { // schmal: der Name braucht den Platz, das Logo wird kleiner
+				lw = 8
+			}
+			logo := labelElement{Key: "logo", X: e.X + e.W - lw, Y: e.Y, W: lw, H: math.Min(3.6, e.H), Visible: true}
+			e.W -= lw + 0.5
+			if s.W < 40 { // Namen wie „SPS Linie 2“ sollen ganz dastehen
+				e.Size = math.Min(e.Size, math.Floor(e.W*4.7)/10)
+			}
 			l.Elements = append(l.Elements, logo)
 			return
 		}

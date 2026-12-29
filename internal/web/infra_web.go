@@ -44,6 +44,8 @@ type InfraPageData struct {
 	StateFilter        string         // Überschrift der nach Zustand gefilterten Liste (?zustand=, plant_overview.go)
 	// ?new=<typ>&parent=<id>: Formular Infrastruktur hinzufügen vorbelegt öffnen (nur mit CanEditInfra)
 	NewType, NewParent string
+	NewEquipment       bool // ?new=betriebsmittel: „Neues Gerät“ – nur Arten des Bereichs, keine vorgewählt
+	NewTypes           []infraTypeOption
 }
 
 // constructionCreateView: Haken beim Anlegen (Vorlage „construction-create“).
@@ -276,6 +278,10 @@ func (h *Handler) Infrastructure(w http.ResponseWriter, r *http.Request) {
 			visible[n.ID] = true
 		}
 		data.NewType, data.NewParent = infraNewFromQuery(q, func(id string) bool { return visible[id] })
+		data.NewTypes = data.Types
+		if q.Get("new") == infraNewEquipment {
+			data.NewEquipment, data.NewTypes = true, equipmentNewTypes()
+		}
 	}
 	if data.NewFrame {
 		if sel := q.Get("sel"); bareUUIDRe.MatchString(sel) && q.Get("open") == "" { // alte Auswahl-Adresse
@@ -533,6 +539,9 @@ type InfraDetailData struct {
 	CanKioskAssign   bool // Auswahl „Kiosk-Terminal“: hmi.manage für diese Anlage
 	Message, Error   string
 	ObKinds          []obligationKindView // Reiter „Prüfungen & Nachweise“: nur Arten mit Sicht (infra_obligation_view.go)
+	LegalDuties      []legalDutyOption // neuer Rahmen: Auswahl „Pflicht aus dem Rechtskataster“ (legal_duties.go)
+	LegalDutyAdd     bool              // „+“ daneben: legal.edit überall
+	LegalView        bool              // Verknüpfung zur Vorschrift zeigen
 	ObEditKinds      []obligationKindDef  // Arten, die die Person anlegen und ändern darf
 	CanForm          bool                 // Prüfprotokoll als PDF (forms.print)
 	Partners         []partnerOption      // Auswahl „Lieferant“ im Pflichtenheft (nur wenn eine Art bearbeitet werden darf)
@@ -561,6 +570,7 @@ type InfraDetailData struct {
 	CompanyTab       bool                 // Reiter „Firma“: oberster Knoten (company_web.go)
 	ReadingsTab      bool                 // Reiter „Messwerte“: Anlage hat Messgrößen (readings_web.go)
 	GaugeTab         bool                 // Reiter „Messmittel“: gauges.view für diese Anlage (gauges_detail.go)
+	ToolingTab       bool                 // Reiter „Werkzeuge“: tooling.view für diese Anlage, nur neuer Rahmen (tooling_places.go)
 	BMTab            bool                 // Reiter „Betriebsmittel“: etwas darauf gebucht (infra_bm_tab.go)
 	SitePlanTab      bool                 // Reiter „Lageplan“: Editor (siteplan_edit.go)
 }
@@ -619,6 +629,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	data.HMI.Kiosk = h.kioskPerm(r, permHMIKiosk, id) // Reiter „HMI“ und Knöpfe: Recht für diese Anlage
 	data.ESPPDHTab = h.infraESPPDHTab(r, id)
 	data.GaugeTab = h.infraGaugeTab(r, id)
+	data.ToolingTab = data.NewFrame && h.infraToolingTab(r, id)
 	data.ReadingsTab = h.infraReadingsTab(r, id)
 	data.BMTab = h.infraBMTab(ctx, id)
 	data.ConstructionCard = h.constructionCardFor(r, id)
@@ -653,6 +664,12 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	if data.CanEditInfra || data.CanInfraObligations || len(data.ObEditKinds) > 0 { // Verantwortliche (Stammdaten, Prüfpflichten)
 		data.Users = h.assigneeOptions(ctx)
+	}
+	if data.NewFrame && h.canLegalView(r) {
+		data.LegalView = true
+		if len(data.ObEditKinds) > 0 {
+			data.LegalDuties, data.LegalDutyAdd = h.legalDutyOptions(ctx), h.hasPermEverywhere(r, permLegalEdit)
+		}
 	}
 	if v := data.Hoses; v != nil {
 		v.Name = data.Node.Name
@@ -714,7 +731,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 		h.attachInfraFrame(r, &data.BaseData, &infraFrame{Page: "detail", ID: id, Name: data.Node.Name, Prj: h.infraProjectBandFor(r, id, data.ConstructionCard),
 			Edit: data.CanEditInfra && h.hasPermRec(r, "infrastructure.edit", "infrastructure", id),
 			Tabs: infraDetailTabs(infraTabFlags{Type: data.Node.Type, CanEdit: data.CanEditInfra, HideMachine: data.HideMachineTabs,
-				HMI: data.HMI.View || data.HMI.Manage || data.HMI.Kiosk, ESPPDH: data.ESPPDHTab, Gauge: data.GaugeTab, Readings: data.ReadingsTab, Top: data.CompanyTab, BM: data.BMTab, SitePlan: data.SitePlanTab})}, nodes, id)
+				HMI: data.HMI.View || data.HMI.Manage || data.HMI.Kiosk, ESPPDH: data.ESPPDHTab, Gauge: data.GaugeTab, Readings: data.ReadingsTab, Tooling: data.ToolingTab, Top: data.CompanyTab, BM: data.BMTab, SitePlan: data.SitePlanTab})}, nodes, id)
 	}
 	t, _ := h.tmpl.Clone()
 	t = bindLang(t, data.Lang)

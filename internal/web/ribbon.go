@@ -25,6 +25,7 @@ type ribbonItem struct {
 	On               bool   // gewählt (aria-current bzw. aria-pressed, Klasse on)
 	Tip              string // Tooltip, sonst Label
 	Blank            bool   // Link in neuem Fenster
+	Download         bool   // Link lädt eine Datei: kein neues Fenster, die Seite bleibt stehen
 	Since            string // laufende Zeit: Beginn (RFC3339 UTC) für die Dauer am Knopf
 	Confirm          string // Rückfrage vor einer Aktion mit rec-post (data-ribbon-confirm), sonst die Standardfrage
 	Std              stdKey // Standardtaste (ribbon_std.go): data-std, pdh-std.js schaltet sie nach Stand

@@ -63,6 +63,7 @@ type CoreSettingsPageData struct {
 	AgentStatus         string
 	UpdateCluster       bool     // Verbund: „Update im Verbund installieren“ (maint_window.go)
 	UpdatePassive       bool     // dieser Server ist nicht der aktive – das Update steuert der aktive
+	UpdateSwapNote      string   // was der Rollentausch dabei mit SSH-Zugang und Terminals macht (ssh_nodes.go)
 	UpdateKindText      string   // Update-Art aus dem Wartungsfenster
 	UpdateAsk           string   // Rückfrage „Nicht alles grün …“ (pdh-ha meldet 409)
 	UpdateAskHints      []string // Hinweise dazu
@@ -411,6 +412,7 @@ func (h *Handler) loadCoreUpdates(r *http.Request, data *CoreSettingsPageData) {
 	if data.AgentConfigured {
 		if st, cluster, err := h.updateCluster(ctx); err == nil && cluster {
 			data.UpdateCluster = true
+			data.UpdateSwapNote = h.sshSwapNote(r)
 			data.UpdatePassive = st.Self.Role != "aktiv" || h.Mirror().On
 			data.UpdateKindText = updateKindText(st.Window.Kind)
 		}

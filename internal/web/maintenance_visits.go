@@ -50,6 +50,14 @@ func countText(lang string, n int, one, many string) string {
 	return maintPlural(n, tr(lang, one), tr(lang, many))
 }
 
+// countLine: Zählzeile eines Baums – „1 Projekt“, sonst der Text der Mehrzahl („%d Projekte“).
+func countLine(lang string, n int, one, many string) string {
+	if n == 1 {
+		return "1 " + tr(lang, one)
+	}
+	return fmt.Sprintf(tr(lang, many), n)
+}
+
 func yearPlanFragment(w http.ResponseWriter, ok bool, text string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if !ok {

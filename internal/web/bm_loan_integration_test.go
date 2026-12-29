@@ -98,8 +98,17 @@ func TestBMLoanIssueDueAndNoCost(t *testing.T) {
 	// geändertes Datum, leeres Datum, Datum in der Vergangenheit
 	issue := b.h.BMBookWeb(inventory.BMIssue)
 	f := b.issueForm(b.pointA, b.partRet, "1")
-	f.Set("due_"+b.partRet, bmDay(3))
-	if _, er := redirectMsg(t, b.post(b.issuer, "/bm/issue", issue, f)); er != "" || b.due(t, b.lastMove(t)) != bmDay(3) {
+	n := 3 // ein Arbeitstag: an freien Tagen (z. B. Neujahr) fragt die Ausgabe erst nach
+	for ; n < 14; n++ {
+		day := listToday().AddDate(0, 0, n)
+		r, err := duedate.Resolve(context.Background(), b.e.pool, day, []string{b.person}, listToday())
+		b.e.must(err)
+		if r.Day.Equal(day) {
+			break
+		}
+	}
+	f.Set("due_"+b.partRet, bmDay(n))
+	if _, er := redirectMsg(t, b.post(b.issuer, "/bm/issue", issue, f)); er != "" || b.due(t, b.lastMove(t)) != bmDay(n) {
 		t.Errorf("eigenes Datum: %q / %q", er, b.due(t, b.lastMove(t)))
 	}
 	f = b.issueForm(b.pointA, b.partRet, "1")

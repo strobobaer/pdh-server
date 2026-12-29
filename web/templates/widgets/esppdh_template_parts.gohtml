@@ -1,0 +1,71 @@
+{{/* Teile der ESPPDH-Vorlagen: Assistent (esppdh_template.gohtml) und Karten der Geräteseite (esppdh_wizard.go). */}}
+
+{{/* Kleine Skizze je Baustein für die Kacheln (Schritt 1) – zeigt nur, worum es geht, nicht den Anschluss */}}
+{{define "esppdh-tpl-sketch"}}<svg viewBox="0 0 160 56" focusable="false">
+{{if eq . "pzem"}}<path class="s-line" d="M4 40H60M100 40H156"/><rect class="s-box" x="60" y="14" width="40" height="34" rx="4"/><path class="s-acc" d="M82 19l-9 13h7l-3 11 10-14h-7z"/>
+{{else if eq . "s0"}}<rect class="s-box" x="12" y="8" width="52" height="40" rx="4"/><rect class="s-line" x="20" y="16" width="36" height="12" rx="2"/><path class="s-acc-l" d="M64 38h14v-14h12v14h12v-14h12v14h12v-14h12v14h10"/>
+{{else if eq . "sct013"}}<path class="s-line" d="M4 28H60M100 28H156"/><circle class="s-acc-l" cx="80" cy="28" r="19"/><circle class="s-line" cx="80" cy="28" r="9"/>
+{{else}}<path class="s-line" d="M4 44H156"/><rect class="s-box" x="16" y="26" width="22" height="18" rx="2"/><rect class="s-box" x="62" y="26" width="22" height="18" rx="2"/><rect class="s-box" x="108" y="26" width="22" height="18" rx="2"/><path class="s-acc-l" d="M96 6v36" stroke-dasharray="4 3"/><circle class="s-acc" cx="96" cy="7" r="4"/>{{end}}
+</svg>{{end}}
+
+{{/* Grenzen, Schwelle und Meldung. T Vorlage, L esppdhLimitForm, Thr esppdhWizQuestion oder nil */}}
+{{define "esppdh-tpl-limits"}}
+<p class="esp-note">{{.T.LimitLabel}} in {{.T.LimitUnit}}. Leer lassen, wenn es keine Grenze gibt.{{if .T.Hourly}} Geprüft wird die Menge der letzten Stunde – das geht nach der ersten vollen Stunde.{{end}}</p>
+<div class="esp-grid">
+  <div class="form-group"><label class="form-label" for="espt-min">Mindestens ({{.T.LimitUnit}})</label><input id="espt-min" name="limit_min" class="form-input" inputmode="decimal" maxlength="20" value="{{.L.Min}}"></div>
+  <div class="form-group"><label class="form-label" for="espt-max">Höchstens ({{.T.LimitUnit}})</label><input id="espt-max" name="limit_max" class="form-input" inputmode="decimal" maxlength="20" value="{{.L.Max}}"></div>
+  {{with .Thr}}<div class="form-group"><label class="form-label" for="espt-thr">{{.Label}}</label><input id="espt-thr" name="a_{{.Name}}" class="form-input" inputmode="decimal" maxlength="20" value="{{.Value}}"><div class="esp-help">Gilt sofort, ohne neue Firmware.</div></div>{{end}}
+</div>
+<label class="esp-check"><input type="checkbox" name="notify"{{if .L.Notify}} checked{{end}}> <span><b>Meldung bei Grenzwert</b> – Nachricht im PDH an die verantwortliche Person der Anlage und an {{with .Other}}{{.}}{{else}}dich{{end}}, höchstens einmal je Stunde. Es entsteht nie ein Ticket.</span></label>
+{{end}}
+
+{{/* Zuordnungen, berechnete Werte und Messstellen: []esppdhPart */}}
+{{define "esppdh-tpl-parts"}}
+<ul class="espt-parts">{{range .}}<li>
+  {{if eq .State "have"}}<span class="badge b-green"><i class="ti ti-check" aria-hidden="true"></i>&nbsp;vorhanden</span>{{else if eq .State "new"}}<span class="badge b-gray"><i class="ti ti-plus" aria-hidden="true"></i>&nbsp;neu</span>{{else}}<span class="badge b-amber"><i class="ti ti-alert-triangle" aria-hidden="true"></i>&nbsp;fehlt</span>{{end}}
+  <span class="espt-pt"><b>{{.Kind}}:</b> {{.Name}}{{with .Sub}} <code class="esp-mono">{{.}}</code>{{end}}{{with .Why}}<span class="esp-help">{{.}}</span>{{end}}</span></li>{{end}}</ul>
+{{end}}
+
+{{/* Anschlussbild – nur nach bestätigtem Hinweis ausgeben. Fig, Pins, T */}}
+{{define "esppdh-tpl-wiring"}}
+{{template "hb-fig-style"}}
+{{if eq .Fig "pzem"}}{{template "hb-fig-esp-pzem"}}{{else if eq .Fig "s0"}}{{template "hb-fig-esp-s0"}}{{else if eq .Fig "sct013"}}{{template "hb-fig-esp-sct"}}{{else}}{{template "hb-fig-esp-counter"}}{{end}}
+<dl class="espt-dl">{{range .Pins}}<dt>{{.Key}}</dt><dd><code class="esp-mono">{{.Value}}</code></dd>{{end}}</dl>
+<ol class="espt-wire">{{range .T.Wiring}}<li>{{.}}</li>{{end}}</ol>
+{{end}}
+
+{{/* Ampel: esppdhLight */}}
+{{define "esppdh-light"}}<span class="badge {{.Badge}}" data-light="{{.Key}}"><i class="ti {{.Icon}}" aria-hidden="true"></i>&nbsp;{{.Label}}</span>{{end}}
+
+{{/* Karten der Geräteseite: esppdhTplView */}}
+{{define "esppdh-tpl-card"}}
+<link rel="stylesheet" href="{{uiURL "pdh-esp-vorlage.css"}}">
+<div class="espt espt-cards">
+<div class="card esp-card" id="esp-start">
+  <div class="card-title"><span><i class="ti ti-rocket" aria-hidden="true"></i> Inbetriebnahme</span> <span class="rec-sub">Vorlage „{{.T.Name}}“</span></div>
+  {{if .Newer}}<p class="esp-note"><i class="ti ti-info-circle" aria-hidden="true"></i> Es gibt eine neuere Fassung dieser Vorlage. Dieses Gerät bleibt, wie es ist.</p>{{end}}
+  <ol class="espt-start">{{range .Steps}}<li class="{{if .Done}}is-done{{end}}"><i class="ti {{if .Done}}ti-circle-check{{else}}ti-circle-dashed{{end}}" aria-hidden="true"></i>
+    <span><b>{{.Text}}</b>{{if .Done}} <span class="rec-sub">erledigt</span>{{else}}{{with .Hint}}<span class="esp-help">{{.}}</span>{{end}}{{end}}</span></li>{{end}}</ol>
+  {{if .D.Tpl.CheckedAt}}<p class="esp-note">Bestätigt{{with .D.Tpl.CheckedName}} von {{.}}{{end}} am {{.D.Tpl.CheckedAt.Local.Format "02.01.2006 15:04"}}.</p>
+  {{else if and .CanEdit .Light.Fresh}}<form method="POST" action="/import/esppdh/{{.D.ID}}/geprueft" data-band-action><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> Der Wert ist plausibel</button></form>{{end}}
+  <details class="espt-more"{{if or .Missing .CanComplete}} open{{end}}><summary>Zuordnungen und Messstellen</summary>
+    {{if .PartsErr}}<p class="rec-sub">Der Stand ließ sich gerade nicht lesen.</p>{{else}}{{template "esppdh-tpl-parts" .Parts}}{{end}}
+    {{if .CanComplete}}<form method="POST" action="/import/esppdh/{{.D.ID}}/ergaenzen" data-band-action><button type="submit" class="btn"><i class="ti ti-plus" aria-hidden="true"></i> Fehlendes ergänzen</button></form>{{end}}
+  </details>
+  {{if .D.Tpl.SafetyAt}}<details class="espt-more"><summary>Anschluss</summary>
+    <div class="espt-danger espt-inner"><ul>{{range .T.Danger}}<li>{{.}}</li>{{end}}</ul></div>
+    {{template "esppdh-tpl-wiring" (dict "Fig" .Fig "Pins" .Pins "T" .T)}}
+    <p class="esp-note">Hinweis bestätigt{{with .D.Tpl.SafetyName}} von {{.}}{{end}} am {{.D.Tpl.SafetyAt.Local.Format "02.01.2006 15:04"}}. Die Pins gelten für die Vorlage – wurden die Bausteine geändert, zählen die Pins dort.</p>
+  </details>{{end}}
+</div>
+<div class="card esp-card" id="esp-ampel">
+  <div class="card-title"><span><i class="ti ti-traffic-lights" aria-hidden="true"></i> Ampel und Meldung</span> {{template "esppdh-light" .Light}}</div>
+  <p class="esp-note">{{with .Light.Value}}<b>{{$.Light.Name}} {{.}}</b>. {{end}}{{with .Light.Hint}}{{.}} {{end}}{{if .Limits}}Erlaubt: {{.Limits}}.{{else}}Keine Grenzen eingetragen.{{end}}</p>
+  {{if .CanEdit}}<form method="POST" action="/import/esppdh/{{.D.ID}}/grenzen" autocomplete="off">
+    {{template "esppdh-tpl-limits" (dict "T" .T "L" .LF "Thr" .Threshold "Other" .ByOther)}}
+    {{if .D.Tpl.Notify}}<p class="esp-note">{{if .NobodyGets}}<i class="ti ti-alert-triangle" aria-hidden="true"></i> Diese Meldung bekäme gerade niemand: Keine der Personen darf die Werte an dieser Anlage sehen.{{else}}{{with .Gets}}Bekommt gerade: {{.}}.{{end}}{{end}}{{with .ByOther}} Eingeschaltet von {{.}}. Willst du die Meldung statt {{.}} bekommen: den Haken entfernen, speichern und neu setzen.{{end}}</p>{{end}}
+    <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> Grenzen speichern</button>
+  </form>{{else}}<p class="esp-note">Meldung bei Grenzwert: {{if .D.Tpl.Notify}}an{{else}}aus{{end}}.</p>{{end}}
+</div>
+</div>
+{{end}}

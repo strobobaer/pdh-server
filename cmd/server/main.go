@@ -26,6 +26,7 @@ import (
 	"pdh/internal/core/infrastructure"
 	"pdh/internal/core/rbac"
 	"pdh/internal/core/shifts"
+	"pdh/internal/core/sshnode"
 	"pdh/internal/core/storage"
 	"pdh/internal/core/synclink"
 	"pdh/internal/core/users"
@@ -411,6 +412,7 @@ func main() {
 		webHandler.StartMailIn(context.Background())
 		webHandler.StartLegalUpdates(context.Background())
 		webHandler.StartObligationReminders(context.Background())
+		webHandler.StartToolingAlerts(context.Background()) // fällige Werkzeugwechsel: Meldungen und Aufgaben (tooling_job.go)
 		webHandler.StartGaugeTasks(context.Background()) // Kalibrier-Aufgaben der Messmittel (gauges_job.go)
 		webHandler.StartDirectoryWatch(context.Background()) // Lebenszeichen von domainctl: Warnung, Ticket, Ende (nur gekoppelt)
 		webHandler.StartBMExpiry(context.Background())   // nicht abgeholte Reservierungen der Ausgabestellen verfallen lassen (bm_kiosk.go)
@@ -429,6 +431,7 @@ func main() {
 		webHandler.StartSetupMonitor(context.Background())     // Rüstzeiten: nach Höchstdauer plus Karenz eine Störmeldung
 		webHandler.StartEnergySampler(context.Background())    // Energiedaten: Minutenwerte der Messstellen
 		webHandler.StartCalcEngine(context.Background())       // Berechnete Werte: rechnet bei jedem neuen Eingangswert und alle 10 s
+		webHandler.StartESPPDHLimits(context.Background())     // Messgeräte: Meldung bei Grenzwert (esppdh_limits.go)
 		webHandler.StartEnergyAlarms(context.Background())     // Energiedaten: Schwellwerte prüfen, Alarm-Tickets
 		webHandler.StartITNetsync(context.Background())        // IT-Assets: Netzabgleich mit UniFi, Ausfall-Tickets
 		webHandler.StartServerLoad(context.Background())       // Serverauslastung: jede Minute messen (nur aktiver Server)
@@ -558,6 +561,9 @@ func main() {
 			"valkey": cache.Default().HealthWord(),
 		})
 	})
+
+	// Rollentausch: pdh-ha am selben Server lässt den SSH-Zugang schließen (ssh_verbund.go; eigener Nachweis)
+	r.Post(sshnode.ClosePath, webHandler.SSHCloseHA)
 
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Use(webHandler.APIDepartmentScope)

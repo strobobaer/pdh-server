@@ -10,6 +10,131 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.492] – 2026-12-29
+
+### Neu
+- SSH im Verbund: Die Karte „SSH-Zugang über Cloudflare“ zeigt je Server Rolle, SSH-Dienst, Schlüssel und Host-Fingerabdruck und nennt fertige Zeilen für `known_hosts`.
+- Schlüssel für den SSH-Zugang werden im Verbund an beiden Servern eingetragen und entfernt; ist der andere Server gerade aus, holt das PDH es nach.
+- Dashboard: Widget „Server-Zugänge“ mit SSH-Zugang, Schlüsseln je Server und offenen Terminals im Browser.
+
+### Geändert
+- Vor einem Rollentausch und einem Verbund-Update weist das PDH darauf hin, dass der SSH-Zugang geschlossen wird und offene Terminals im Browser abbrechen.
+
+### Behoben
+- „Rollen tauschen“: Die Rückfrage nennt jetzt, ob neue Dateien vorher noch abgeglichen werden, statt immer vor fehlenden Anhängen zu warnen.
+- Nach einem Rollentausch hieß es, der SSH-Schlüssel sei „von Hand entfernt“; jetzt steht dort, dass er nur am anderen Server eingetragen ist.
+
+### Sicherheit
+- Der SSH-Zugang über Cloudflare schließt bei jedem Rollentausch; antwortet Cloudflare nicht, versucht es das PDH jede Minute, warnt und schaltet bis dahin nichts frei.
+- Nach einem Rollentausch löscht das PDH bei Cloudflare nur, was eindeutig von ihm stammt; Unklares meldet die Karte rot.
+- Steht ein entfernter SSH-Schlüssel am anderen Server vielleicht noch, warnt die Karte und nennt den Befehl zum Entfernen von Hand.
+
+## [0.82.491] – 2026-12-29
+
+### Neu
+- ESPPDH: „Aus Vorlage“ legt ein Messgerät Schritt für Schritt an – für Energie, vorhandene Zähler, „Maschine läuft oder steht“ und Stückzahl, samt Zuordnungen und Messstellen.
+- ESPPDH-Vorlagen: Einkaufsliste zum Drucken und Anschlussbild; das Bild erscheint erst, wenn der Hinweis auf elektrische Gefahr bestätigt ist.
+- ESPPDH: Die Karte „Inbetriebnahme“ zeigt am Gerät, welcher Schritt noch fehlt.
+- ESPPDH: Geräte aus einer Vorlage haben eine Ampel mit eigenen Grenzen – am Gerät und an der Anlage.
+- ESPPDH: Je Gerät lässt sich eine Nachricht bei Grenzwert einschalten; ein Ticket entsteht dabei nie von selbst.
+- Dashboard: Widget „Messgeräte“ mit Ampel und letztem Wert, auffällige Geräte zuerst.
+- Zähler und Stückzahl aus einer Vorlage zählen nach einem Neustart des Geräts richtig weiter.
+
+### Behoben
+- ESPPDH, S0-Zähler: Die Leistung kommt jetzt alle 10 Sekunden, auch bei kleiner Last und bei 0 W. Bisher galt sie dann als veraltet. Vorhandene Geräte brauchen dafür eine neu gebaute Firmware.
+- Grafana, „Anlagen & Energie“: Bei Zählern steht jetzt der Verbrauch statt der Summe der Zählerstände. Die Rohstände der ESPPDH-Geräte zählen nicht doppelt.
+
+## [0.82.490] – 2026-12-29
+
+### Neu
+- Aus „Rechtsquellen“ wird das „Rechtskataster“: Im neuen Rahmen stehen links alle Vorschriften nach Gruppen, und je Vorschrift hältst du fest, ob sie für euch gilt, mit Begründung, Name und Tag.
+- Rechtskataster: Zu jeder Vorschrift gehören Pflichten mit Paragraf, Turnus, Zuständigen und Nachweis; ein Assistent führt beim Anlegen durch fünf kurze Schritte.
+- Rechtskataster: Das PDH schlägt Pflichten mit Gesetz, Paragraf, Link und Stand vor; jede wird einzeln übernommen oder verworfen, vorher entsteht keine Frist.
+- Rechtskataster: Höchstfristen stehen als „spätestens alle … Monate“, und Angaben, die nicht am amtlichen Original gelesen wurden, sind gekennzeichnet.
+- Rechtskataster: Pflichten einer Vorschrift, die nicht gilt oder ersetzt wurde, lassen sich nicht mehr anwenden; vorhandene Prüfpflichten bleiben und zeigen einen Hinweis.
+- Rechtskataster: „Auf Anlagen anwenden“ legt nach einer Vorschau Prüfpflichten an mehreren Anlagen auf einmal an oder ordnet vorhandene zu, ohne sie zu ändern.
+- Prüfpflichten an der Anlage zeigen ihre Vorschrift und melden „Vorschrift geändert – bitte prüfen“, wenn sich die Quelle geändert hat; Fristen ändert das PDH nie selbst.
+- Das Rechtskataster lässt sich drucken und als CSV herunterladen, und ein neues Widget zeigt auf dem Dashboard, was zu prüfen ist.
+
+### Geändert
+- Rechtskataster: Neue Vorschriften brauchen im neuen Rahmen Fundstelle und Stand, außer bei eigenen Auflagen auch einen Link.
+
+### Behoben
+- Rechtskataster: Kündigt die amtliche Seite die Aufhebung eines Gesetzes an, erkennt die automatische Prüfung das jetzt als Änderung.
+
+### Sicherheit
+- Wer Prüfpflichten für alle Abteilungen pflegen darf, darf jetzt auch das Rechtskataster bearbeiten; Rechte mit Abteilungsgrenze und ausdrücklich entzogene Rechte bleiben unverändert.
+
+## [0.82.489] – 2026-12-29
+
+### Neu
+- Neuer Bereich „Werkzeuge“: Sägebänder, Sägeblätter, Bohrer, Fräser und Zerspaner haben je eine Akte mit Einsätzen, Schärfungen und Verlauf.
+- Mit „Mehrere anlegen“ kommt eine Papierliste schnell ins PDH: oben die gemeinsamen Angaben, darunter eine Zeile je Werkzeug.
+- Der Assistent „Werkzeugwechsel“ bucht Ausbau und Einbau in einem Schritt, planmäßig oder außerplanmäßig mit Grund und Störung.
+- Beim Ausbau trägst du die Laufleistung ein, zum Beispiel Betriebsstunden, Stück oder Meter; die Einheiten sind je Art wählbar und lassen sich ergänzen.
+- Hat die Anlage einen passenden Zähler, schlägt das PDH einen Mindestwert mit dem Datum der Stände vor; übernommen wird er nur auf Knopfdruck, geschätzt wird nie.
+- „Geschärft zurück“ bucht mehrere Werkzeuge auf einmal; an der Schärfgrenze erscheint ein Hinweis.
+- Wechselintervalle nach Laufleistung und nach Tagen gibt es je Art und bei Bedarf je Werkzeug, mit einstellbarer Vorwarnung.
+- Die Zuständigen bekommen eine Meldung, wenn ein Wechsel bald fällig, fällig oder laut Zähler voraussichtlich fällig ist; je Art lässt sich eine Aufgabe einschalten, die sich mit dem Wechsel von selbst erledigt.
+- Einsatzstellen lassen sich nach Fälligkeit sortieren und filtern.
+- Ausmustern braucht ein eigenes Recht; alle anderen können es mit Grund vorschlagen.
+- Anlagen, Hersteller, Lieferanten und Lagerorte haben einen Reiter „Werkzeuge“, dazu gibt es fünf Widgets und die Suche mit Strg+K.
+
+### Sicherheit
+- Neue Rechte „Werkzeuge“ (ansehen, Wechsel buchen, Schärfen buchen, ausmustern, anlegen und pflegen, Bereichsadministrator) und „Bereich Werkzeuge anzeigen“, alle auch je Abteilung. Wer bisher Anlagen ansehen, bearbeiten oder verwalten durfte, bekommt die passenden Rechte in derselben Abteilung.
+
+## [0.82.488] – 2026-12-29
+
+### Neu
+- IT-Assets lassen sich endgültig löschen (Menüband „Löschen“, nur Bereichsadministrator IT), wenn nichts mehr daran hängt. Sonst nennt das PDH, was noch da ist; dann hilft „Außer Dienst“.
+- Projektliste: neue Spalte „Zuständig“, und beim nächsten Termin zählen jetzt auch Meilensteine mit.
+
+### Geändert
+- Handbuch: Die Neuinstallation steht jetzt auch als ein einziger Befehl zum Kopieren da, und die Schlussmeldung nennt, wo der Einrichtungscode steht.
+- IT-Assets: Nach „Erfassen“ öffnet sich das neue Gerät. Fehler stehen in der Statusleiste, das Formular bleibt ausgefüllt.
+- Wartung, Störung, Ticket und Aufgabe: Die leere Leiste mit dem Knopf „Warten“ ist weg; „Warten“ steht im Menüband. Läuft eine Wiedervorlage, erscheint die Leiste wie bisher.
+- Lageplan bearbeiten: Die Flächen tragen nur noch den eigenen Namen statt des ganzen Pfads; der Pfad steht im Hinweis beim Darüberfahren.
+- Verschobene Fälligkeiten am Handy: jeder Termin als Block, die Knöpfe sind ohne seitliches Rollen erreichbar.
+- Eine neue „Eigene Folie“ ist erst ausgeschaltet und läuft auf keinem Bildschirm, bis du sie in der Folienliste einschaltest. Das PDH sagt das beim Anlegen und beim Speichern.
+- Dokumente, die nie freigegeben oder verwendet wurden, löschst du im Menüband der Dokumentseite oder im Design-Arbeitsplatz; geht es nicht, nennt die Taste den Grund.
+- Ausfüllformular-Designer: Die Werkzeuge stehen im Menüband gleich nach „Datei“ und sind niedriger, sodass sie auch auf kleineren Bildschirmen zu sehen sind.
+- Designer: Die Objektliste nennt bei Feldern und Tabellen den Namen und nummeriert gleiche Objekte; Bedingungen und Seitengestaltungen zeigen Namen statt technischer Kürzel.
+- Etiketten-Vorschau: Das PDH meldet, wenn ein Text nicht in sein Feld passt und abgeschnitten wird.
+- Zeitplan für Protokolle: Das Formular zeigt nur die Felder, die zur Auswahl passen.
+- Server-Protokoll: Die Kachel „Abgelehnte Anmeldungen und Zugriffe“ zeigt die Zahl der letzten 24 Stunden und öffnet die Liste dazu.
+- Infobildschirm, Server-Protokoll, Hersteller & Lieferanten und der Formular-Designer sind jetzt auch auf Englisch, Mazedonisch, Rumänisch und Türkisch beschriftet.
+
+### Behoben
+- Erstinstallation: Ein neuer Server, der noch auf die Einrichtung im Browser wartet, gilt nicht mehr als Fehler; Grafana, n8n, pgAdmin, code-server und ESPHome werden jetzt gleich mit eingerichtet.
+- Erstinstallation: Der Einrichtungscode bleibt gültig, wenn das PDH während der Einrichtung neu startet (höchstens 24 Stunden).
+- Erstinstallation: Ist die Einrichtung im Browser schon geöffnet, startet das Skript das PDH nicht mehr neu, sondern nennt am Ende den nächsten Schritt.
+- Erstinstallation: Erreicht das PDH seine Datenbank nicht, sagt das Skript das jetzt ausdrücklich.
+- Betriebsmittel: „Neues Gerät“ öffnet jetzt das Formular mit wählbarer Art.
+- „Speichern“ im Menüband blieb orange, wenn du mit dem Knopf im Formular gespeichert hast; „Zuständig“ und der Baum zeigten noch den alten Stand.
+- Nach dem Anlegen einer Prüfpflicht öffnete sich das leere Formular wieder.
+- Am Handy zeigte „Alle Personen“, „Alle Projekte“ usw. im Baum keine Liste.
+- Anlagenauswahl: Die Knöpfe Standort, Kostenstelle und Lageplan brechen auf schmalen Anzeigen um, und das Aufklappfeld liegt nicht mehr unter Seitenleiste oder Fußzeile.
+- Prioritäten und die Monatsnamen im Zeitstrahl stehen auf Deutsch bzw. in deiner Sprache statt auf Englisch.
+- Meldungen am Vorgang zeigen Hinweise aus dem Chat ohne Sternchen und ohne Adressen.
+- Darstellung: Kartentitel nicht mehr auseinandergezogen, Betriebsmittelausgabe mit passenden Feldbreiten und Abständen, „Betriebsmittel“ in der Leiste links ganz lesbar, Gerätename beim Erfassen am Handy, Nummern im KI-Zugang innerhalb der Karte, „1 Projekt“ statt „1 Projekte“.
+- „Seite nur, wenn Inhalt da ist“ wirkt jetzt auch in Dokumenten mit Firmenkopf, im PDF wie in Word und Excel.
+- Benutzer bearbeiten oder kopieren: Der Haken „Rufbereitschaft“ zeigte immer „aus“ und ging beim Speichern verloren.
+- Designer im dunklen Aussehen: Texte auf der weißen Zeichenfläche sind wieder lesbar.
+- Design-Prüfseite: Die Auswahl des Profils hat wieder ihren richtigen Wert.
+- Designer in Fiori: Die gewählte Seite ist in der Leiste wieder hervorgehoben.
+- Etikett 29 × 62 hochkant: Ausgeschaltete Felder verdecken nichts mehr, lange Teilenummern und der Mindestbestand passen auf neue Etiketten.
+- Der Hinweis zur Zwei-Faktor-Anmeldung verdeckt am Handy die untere Leiste nicht mehr, und „Später“ gilt bis zur nächsten Anmeldung.
+- Arbeitsschein: „Gemeldet am“ zeigt das Datum statt „vor 17d“, und interne Verweise werden nicht mehr mitgedruckt.
+- Infobildschirm am Handy: „Eigene Folie gestalten“ ragt nicht mehr aus der Seite.
+- Word und Excel aus dem Menüband öffnen kein leeres Fenster mehr.
+- Ausfallschutz: Der veraltete rote Hinweis bei echter Umschaltung ist weg; gewarnt wird nur noch, wenn die mitwandernde Adresse nicht eingeschaltet ist.
+- Handbuch: Findet die Suche nichts, steht jetzt „Keine Treffer.“ da. Im Datennetz sind die Zustände der Rechner wieder farbig.
+- Folien-Vorschau ohne Datenobjekte sagt das jetzt, statt nichts zu tun. Dateigrößen stehen mit Komma.
+- Verknüpfung mit domainctl: Die Felder der Ausfallwarnung sehen aus wie überall.
+
+### Sicherheit
+- Setzt ein Administrator die Zwei-Faktor-Anmeldung einer Person zurück (oder die IT mit `pdh 2fa-reset`), wird jetzt auch die PDH-App auf allen ihren Geräten abgemeldet. Die Person bekommt darüber eine Nachricht und koppelt ihr Telefon wieder.
+
 ## [0.82.487] – 2026-12-28
 
 ### Neu

@@ -1,0 +1,490 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"pdh/internal/core/sshnode"
+	"pdh/internal/ha"
+	"pdh/internal/integrations/cloudflare"
+)
+
+// SSH im Verbund (Entwurf 2026-12-28-ssh-verbund-design.md, Etappe 3): Der SSH-Zugang über Cloudflare schließt bei jedem
+// Rollentausch. Eine Freischaltung ist an Server und Amtszeit gebunden; nach jeder Übernahme sieht der neue aktive Server
+// zusätzlich bei Cloudflare nach (die Datenbank kann beim Ausfall eine Freischaltung nicht mehr gekannt haben) und entfernt,
+// was das PDH angelegt hat. Hintergrundläufe schließen nur, sie öffnen und legen nie etwas an.
+// Antwortet Cloudflare nicht, gilt „wird noch geschlossen“ – nie „offen“ –, der Lauf wiederholt jede Minute, und bis zum
+// Erfolg gibt es kein neues Freischalten. Der Rollentausch selbst wartet darauf höchstens die Frist von pdh-ha.
+
+const (
+	sshKeyNode      = "ssh.cf.node"          // Server der Freischaltung
+	sshKeyTerm      = "ssh.cf.term"          // Amtszeit der Freischaltung
+	sshKeyClosing   = "ssh.cf.closing_since" // RFC 3339: Schließen wegen Rollentausch steht noch aus
+	sshKeyClosedAt  = "ssh.cf.closed_at"     // RFC 3339: zuletzt wegen Rollentausch geschlossen
+	sshKeySwept     = "ssh.cf.swept"         // „Server:Amtszeit“, für die bei Cloudflare nachgesehen ist
+	sshKeyRest      = "ssh.cf.rest"          // Namen mit unklaren Resten bei Cloudflare (nur gemeldet)
+	sshWatchClosing = time.Minute
+	sshHookBudget   = 7 * time.Second // ein Aufruf von pdh-ha (dessen Frist: 8 bzw. 10 s)
+	sshGiveBlock    = 2 * time.Minute // nach „gebe gleich ab“ so lange nicht freischalten
+	sshSwapWhy      = "Rollentausch"
+)
+
+// sshHA: Stand des Ausfallschutzes für den SSH-Zugang.
+type sshHA struct {
+	Cluster bool
+	Unread  string // Verbund nur vorsorglich: warum der Stand nicht lesbar ist
+	Node    string
+	Term    uint64
+	Role    ha.Role
+	St      haStatus
+}
+
+// Key: Server und Amtszeit; "" = unbekannt.
+func (s sshHA) Key() string {
+	if s.Node == "" || s.Term == 0 {
+		return ""
+	}
+	return s.Node + ":" + strconv.FormatUint(s.Term, 10)
+}
+
+// Sure: dieser Server ist sicher aktiv, Server und Amtszeit sind bekannt.
+func (s sshHA) Sure() bool {
+	return s.Cluster && s.Unread == "" && s.Role == ha.Active && s.Key() != ""
+}
+
+// Binding: Server und Amtszeit der Freischaltung.
+func (s sshSaved) Binding() string {
+	if s.Node == "" || s.Term == "" {
+		return ""
+	}
+	return s.Node + ":" + s.Term
+}
+
+// sshHAState liest den Stand (siehe sshCluster).
+func (h *Handler) sshHAState(ctx context.Context) sshHA {
+	if !h.maintCluster() {
+		return sshHA{}
+	}
+	lang := ctxLang(ctx)
+	ctx, cancel := context.WithTimeout(ctx, haTimeout)
+	defer cancel()
+	st, err := h.netHAState(ctx)
+	out := sshHA{Cluster: true, St: st, Node: st.Self.ID, Term: st.Self.Term, Role: ha.Role(st.Self.Role)}
+	switch {
+	case errors.Is(err, errNetNoHA):
+		out.Unread = tr(lang, "der Dienst pdh-ha läuft nicht")
+	case err != nil:
+		out.Unread = err.Error()
+	case st.Error != "":
+		out.Unread = st.Error
+	case st.Mode == "":
+		out.Unread = tr(lang, "keine Betriebsart gemeldet")
+	default:
+		out.Cluster = st.Mode != string(ha.Single)
+	}
+	return out
+}
+
+// sshEnableCluster: Regeln fürs Freischalten im Verbund; "" = erlaubt. Der Verbund bleibt gesperrt, bis das Schließen bei
+// einem Rollentausch am echten System geprüft ist (Etappe 4) – nur Tests schalten sshClusterOpen um.
+func (h *Handler) sshEnableCluster(ctx context.Context, st sshHA, sv sshSaved, dur string) string {
+	lang := ctxLang(ctx)
+	switch {
+	case st.Unread != "":
+		return sshClusterUnreadText(lang, st.Unread)
+	case !st.Cluster && sv.Closing == "":
+		return ""
+	case !st.Cluster:
+		return tr(lang, "Der frühere SSH-Zugang wird nach dem Rollentausch noch geschlossen. Freischalten geht erst danach wieder.")
+	case !h.sshClusterOpen:
+		return tr(lang, "Im Verbund kommt der SSH-Zugang mit einer späteren Version.")
+	case !st.Sure():
+		return tr(lang, "Dieser Server ist nicht sicher der aktive im Verbund, deshalb wird nichts freigeschaltet.")
+	case sv.Closing != "" || h.sshGet(ctx, sshKeySwept) != st.Key():
+		return tr(lang, "Der frühere SSH-Zugang wird nach dem Rollentausch noch geschlossen. Freischalten geht erst danach wieder.")
+	case h.sshGiving():
+		return tr(lang, "Der Server gibt gerade die Rolle ab, deshalb wird nichts freigeschaltet.")
+	case dur == sshUnlimited:
+		return tr(lang, "Im Verbund bleibt der Zugang höchstens 24 Stunden offen.")
+	}
+	return ""
+}
+
+// sshGiving: pdh-ha gibt gerade ab. Ohne sshMu, damit auch eine laufende Freischaltung es sieht.
+func (h *Handler) sshGiving() bool { return h.sshNow().UnixNano() < h.sshGiveUntil.Load() }
+
+// ── Schließen ───────────────────────────────────────────────────────────────
+
+// sshSwapDue (aktiver Server im Verbund): Für diese Amtszeit ist noch nicht geschlossen bzw. nachgesehen, oder die
+// Freischaltung gehört zu einem anderen Server oder einer anderen Amtszeit.
+func (h *Handler) sshSwapDue(ctx context.Context, st sshHA, sv sshSaved) bool {
+	if !st.Cluster { // Verbund inzwischen aufgelöst: Ausstehendes trotzdem zu Ende bringen
+		return sv.Closing != ""
+	}
+	return st.Sure() && (sv.Closing != "" || h.sshGet(ctx, sshKeySwept) != st.Key() || (sv.Active() && sv.Binding() != st.Key()))
+}
+
+// sshSaveWait: Frist je Speichern (Variable für Tests).
+var sshSaveWait = 10 * time.Second
+
+// sshSaveCtx: Kontext zum Speichern. Er zählt erst ab jetzt und gilt auch, wenn die Frist für Cloudflare schon um ist.
+func sshSaveCtx(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), sshSaveWait)
+}
+
+// sshCloseForSwap (unter sshMu) schließt den Zugang wegen eines Rollentauschs und sieht bei Cloudflare nach.
+// key: „Server:Amtszeit“, für die danach nichts mehr offen ist; "" = vor dem Abgeben (der Nachfolger sieht selbst nach).
+func (h *Handler) sshCloseForSwap(ctx context.Context, key string) error {
+	sctx, cancel := sshSaveCtx(ctx)
+	defer func() { cancel() }()
+	sv, err := h.sshLoadE(sctx)
+	if err != nil {
+		return err
+	}
+	open, by := sv.Active(), sv.By
+	why := sshSwapWhy
+	if open && sv.Open() && sv.Binding() == "" {
+		why = "im Verbund noch nicht vorgesehen"
+	}
+	now := h.sshNow().UTC().Format(time.RFC3339)
+	if open && sv.Closing == "" { // zuerst merken: ab jetzt heißt es „wird noch geschlossen“
+		if err := h.sshSet(sctx, sshKeyClosing, now); err != nil {
+			return err
+		}
+		h.sshRefreshWarn(sctx)
+	}
+	errs := h.sshTeardown(ctx, &sv)
+	found := false
+	if len(errs) == 0 {
+		var serr error
+		if found, serr = h.sshSweep(ctx); serr != nil {
+			errs = append(errs, serr)
+		}
+	}
+	cancel() // Cloudflare kann länger gebraucht haben als die Frist zum Speichern
+	sctx, cancel = sshSaveCtx(ctx)
+	if len(errs) == 0 {
+		if open || found {
+			err = h.sshClearState(sctx)
+		}
+		if err == nil {
+			err = h.sshSetAll(sctx, sshKeyClosing, "", sshKeySwept, firstNonEmpty(key, h.sshGet(sctx, sshKeySwept)))
+		}
+		if err == nil && (open || found) {
+			err = h.sshSet(sctx, sshKeyClosedAt, now)
+		}
+		if err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if len(errs) > 0 {
+		msg := sshJoin(errs)
+		// Ohne bekannten Zugang nur dort warnen, wo der SSH-Zugang je benutzt wurde.
+		if !open && sv.Closing == "" && sv.Host != "" {
+			_ = h.sshSet(sctx, sshKeyClosing, now)
+		}
+		h.sshRefreshWarn(sctx)
+		if (open || sv.Host != "") && h.sshReportDue("tausch", msg) {
+			h.sshLog(sctx, "automatisch", "Schließen nach dem Rollentausch steht noch aus: "+msg)
+			h.sshSendTo(sctx, by, "**SSH über Cloudflare wird noch geschlossen** ("+why+"): "+msg+". Das PDH versucht es jede Minute erneut; bis dahin lässt sich nichts freischalten. Von Hand geht es im Cloudflare-Konto: das SSH-Ziel im Tunnel und den DNS-Eintrag mit dem Vermerk „"+sshDNSComment+"“ löschen.")
+		}
+		return errors.New(msg)
+	}
+	delete(h.sshRep, "tausch")
+	h.sshUnread = 0
+	h.sshRefreshWarn(sctx)
+	if open || found {
+		what := "SSH-Zugang über Cloudflare automatisch beendet (" + why + ")"
+		if !open {
+			what = "SSH-Zugang über Cloudflare nach dem Rollentausch bei Cloudflare gefunden und entfernt"
+		}
+		h.sshLog(sctx, "automatisch", what)
+		msg := "**" + what + "**."
+		if h.sshClusterOpen { // sonst ist das Freischalten im Verbund noch gesperrt
+			msg += " Wer ihn weiter braucht, schaltet ihn neu frei (Server-Einstellungen › Cloudflare-Tunnel)."
+		}
+		h.sshSendTo(sctx, by, msg)
+	}
+	return nil
+}
+
+// sshSendTo: Nachricht an die Berechtigten und an die Person, die freigeschaltet hatte.
+func (h *Handler) sshSendTo(ctx context.Context, by, body string) {
+	ids := h.sshRecipients(ctx)
+	if by != "" {
+		ids = uniqueStrings(append(ids, by))
+	}
+	if h.sshNotifyHook != nil {
+		h.sshNotifyHook(ctx, ids, body)
+		return
+	}
+	h.systemNotify(ctx, ids, body)
+}
+
+// sshScan sieht bei Cloudflare nach Zugängen des PDH in diesem Tunnel. own nennt je Name nur, was belegt vom PDH stammt:
+// den DNS-Eintrag mit dem Vermerk „PDH: SSH“ auf diesen Tunnel (ohne weiteren Eintrag und ohne anderes Ziel zum Namen);
+// das Ziel ssh://127.0.0.1 und die Access-Anwendung nur zusammen, wenn das Ziel die Kennung (AUD) der Anwendung „PDH: SSH
+// <Name>“ trägt, wie das PDH es schreibt. rest: Namen, bei denen etwas nicht Belegtes übrig bleibt, auch ein bloßes
+// SSH-Ziel an diesen Rechner; das wird nur gemeldet. Namen eines anderen Tunnels (zweites PDH derselben Domain) zählen
+// nicht. Ohne eingerichtetes Cloudflare gibt es nichts zu tun.
+func (h *Handler) sshScan(ctx context.Context) (own []sshSaved, rest []string, err error) {
+	a, err := h.sshAccess(ctx)
+	var missing cfNotSetUp
+	switch {
+	case errors.As(err, &missing) || err == nil && a.tunnel == "":
+		return nil, nil, h.cfSettingsErr(ctx) // nicht eingetragen – oder nur nicht lesbar?
+	case err != nil:
+		return nil, nil, err
+	}
+	zone, err := a.client.ZoneByName(ctx, a.zone)
+	if err != nil {
+		return nil, nil, err
+	}
+	recs, err := a.client.Records(ctx, zone.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	cfg, err := a.client.TunnelConfig(ctx, a.account, a.tunnel)
+	if err != nil {
+		return nil, nil, err
+	}
+	apps, err := a.client.AccessApps(ctx, a.account)
+	if err != nil && !errors.Is(err, cloudflare.ErrAuth) {
+		return nil, nil, err
+	} // Ohne Access-Rechte zählen Ziel und DNS-Name: Sind sie weg, führt kein Weg mehr zum Server.
+	target := a.tunnel + cfTunnelSuffix
+	type seen struct {
+		mark, bare, away, far bool
+		apps                  []cloudflare.AccessApp
+		rules                 []cloudflare.Ingress
+	}
+	hosts := map[string]*seen{}
+	at := func(host string) *seen {
+		host = strings.ToLower(strings.TrimSuffix(host, "."))
+		if hosts[host] == nil {
+			hosts[host] = &seen{}
+		}
+		return hosts[host]
+	}
+	for _, r := range recs {
+		if r.Type != "A" && r.Type != "AAAA" && r.Type != "CNAME" {
+			continue
+		}
+		s := at(r.Name)
+		switch {
+		case r.Type != "CNAME" || !cfSameHost(r.Content, target):
+			s.away = true
+		case r.Comment == sshDNSComment:
+			s.mark = true
+		default:
+			s.bare = true
+		}
+	}
+	for _, x := range apps {
+		// Zum Konto können weitere Domains gehören (mit einem eigenen PDH): Nur Namen dieser Domain zählen.
+		if host, p := sshDomainSplit(x.Domain); p == "" && strings.HasSuffix(host, "."+strings.ToLower(zone.Name)) && sshOwnLeftover(x, host) {
+			at(host).apps = append(at(host).apps, x)
+		}
+	}
+	for _, x := range cfg.Ingress {
+		if x.Hostname == "" {
+			continue
+		}
+		if strings.HasPrefix(x.Service, "ssh://127.0.0.1:") {
+			at(x.Hostname).rules = append(at(x.Hostname).rules, x)
+		} else {
+			at(x.Hostname).far = true
+		}
+	}
+	for host, s := range hosts {
+		if s.mark && !s.bare && !s.away && !s.far {
+			sv := sshSaved{MadeHost: host, MadeZone: a.zone, MadeAccount: a.account, MadeTunnel: a.tunnel, DNSAdded: true}
+			if len(s.rules) == 1 { // mehrere Ziele ließen sich nicht einzeln entfernen
+				i := slices.IndexFunc(s.apps, func(x cloudflare.AccessApp) bool { return sshRuleOfApp(s.rules[0], x) })
+				if i >= 0 {
+					sv.IngressAdded, sv.AppMade, sv.AppID = true, true, s.apps[i].ID
+					s.rules, s.apps = nil, slices.Delete(s.apps, i, i+1)
+				}
+			}
+			own = append(own, sv)
+			if len(s.rules)+len(s.apps) > 0 {
+				rest = append(rest, host)
+			}
+			continue
+		}
+		if s.mark || len(s.rules) > 0 || len(s.apps) > 0 && (s.bare || !s.away) {
+			rest = append(rest, host)
+		}
+	}
+	slices.SortFunc(own, func(x, y sshSaved) int { return strings.Compare(x.MadeHost, y.MadeHost) })
+	slices.Sort(rest)
+	return own, rest, nil
+}
+
+// sshRuleOfApp: Das Ziel verlangt genau diese Access-Anwendung – so schreibt es nur das Freischalten des PDH.
+func sshRuleOfApp(x cloudflare.Ingress, app cloudflare.AccessApp) bool {
+	c := x.Access()
+	return app.ID != "" && app.AUD != "" && x.Path == "" && c.Required && slices.Equal(c.AudTag, []string{app.AUD})
+}
+
+// sshSweep (unter sshMu, nach einem Rollentausch) entfernt bei Cloudflare, was sshScan als Zugang des PDH belegt,
+// und merkt den Rest nur zur Anzeige. Vor dem Entfernen wird das Gefundene gespeichert wie eine eigene
+// Freischaltung: Bricht es ab, macht der nächste Lauf an derselben Stelle weiter. Weil es nur einen solchen Merker gibt,
+// endet der Lauf beim ersten Fehler; der nächste Name ist danach dran.
+func (h *Handler) sshSweep(ctx context.Context) (found bool, err error) {
+	own, rest, err := h.sshScan(ctx)
+	if err != nil {
+		return false, err
+	}
+	var errs []error
+	flag := func(on bool) string {
+		if on {
+			return "1"
+		}
+		return ""
+	}
+	for _, sv := range own {
+		found = true
+		sctx, cancel := sshSaveCtx(ctx)
+		err := h.sshSetAll(sctx, sshKeyClosing, h.sshNow().UTC().Format(time.RFC3339),
+			sshKeyMadeHost, sv.MadeHost, sshKeyMadeZone, sv.MadeZone, sshKeyMadeAccount, sv.MadeAccount, sshKeyMadeTunnel, sv.MadeTunnel,
+			sshKeyAppID, sv.AppID, sshKeyAppMade, flag(sv.AppMade), sshKeyIngress, flag(sv.IngressAdded), sshKeyDNS, flag(sv.DNSAdded))
+		cancel()
+		if err == nil {
+			err = errors.Join(h.sshTeardown(ctx, &sv)...)
+		}
+		if err != nil {
+			errs = append(errs, err)
+			break
+		}
+	}
+	sctx, cancel := sshSaveCtx(ctx)
+	defer cancel()
+	if err := h.sshRestSet(sctx, rest); err != nil {
+		errs = append(errs, err)
+	}
+	return found, errors.Join(errs...)
+}
+
+// sshRestSet merkt Namen mit unklaren Resten und meldet sie, wenn sie neu sind.
+func (h *Handler) sshRestSet(ctx context.Context, rest []string) error {
+	names := strings.Join(rest, ", ")
+	if h.sshGet(ctx, sshKeyRest) == names {
+		return nil
+	}
+	if err := h.sshSet(ctx, sshKeyRest, names); err != nil {
+		return err
+	}
+	h.sshRefreshWarn(ctx)
+	if names != "" {
+		h.sshLog(ctx, "automatisch", "Bei Cloudflare nicht eindeutig zuzuordnen, bitte von Hand prüfen: "+names)
+		h.sshSend(ctx, "**SSH über Cloudflare: bitte prüfen.** Für "+names+" steht bei Cloudflare noch etwas vom SSH-Zugang, das sich nicht eindeutig dem PDH zuordnen lässt. Das PDH löscht dort nur, was sicher von ihm stammt. Bitte im Cloudflare-Konto prüfen und von Hand entfernen.")
+	}
+	return nil
+}
+
+// sshRestRecheck (unter sshMu): gemeldete Reste bei jedem Lauf neu ansehen, damit die Meldung nach dem Aufräumen
+// verschwindet. Ist etwas davon jetzt als Zugang des PDH belegt, wird es geschlossen; geht das gerade nicht (ein anderer
+// Zugang ist offen oder die Rolle unsicher), bleibt es gemeldet.
+func (h *Handler) sshRestRecheck(ctx context.Context, st sshHA) {
+	sv, err := h.sshLoadE(ctx)
+	if err != nil || sv.Rest == "" {
+		return
+	}
+	own, rest, err := h.sshScan(ctx)
+	if err != nil {
+		return
+	}
+	open := sv.Active()
+	mine := func(host string) bool { return open && cfSameHost(host, sv.MadeHost) }
+	own = slices.DeleteFunc(own, func(x sshSaved) bool { return mine(x.MadeHost) })
+	if len(own) > 0 && !open && (!st.Cluster || st.Sure()) {
+		if err := h.sshCloseForSwap(ctx, ""); err != nil {
+			h.sshSoon.Store(true)
+		}
+		return
+	}
+	for _, x := range own {
+		rest = append(rest, x.MadeHost)
+	}
+	rest = slices.DeleteFunc(rest, mine)
+	slices.Sort(rest)
+	_ = h.sshRestSet(ctx, slices.Compact(rest))
+}
+
+// sshWatchWait: bis zum nächsten Lauf (unter keiner Sperre).
+func (h *Handler) sshWatchWait() time.Duration {
+	if h.sshSoon.Load() {
+		return sshWatchClosing
+	}
+	return sshWatchEvery
+}
+
+// ── Aufruf von pdh-ha ───────────────────────────────────────────────────────
+
+// SSHCloseHA: POST /ha/ssh-close?why=abgeben|uebernahme – nur pdh-ha am selben Server (Loopback, ohne Weiterleitung,
+// Nachweis mit dem gemeinsamen Geheimnis). Der Aufruf kann nur schließen. 503: noch nicht bereit, 502: Cloudflare.
+func (h *Handler) SSHCloseHA(w http.ResponseWriter, r *http.Request) {
+	why := r.URL.Query().Get("why")
+	if _, via := originAddr(r); via != viaServer || !sshnode.CloseVerify(h.updateAgentToken, why, r.Header.Get(sshnode.CloseHeader), time.Now()) {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set(sshnode.CloseReply, "1")
+	if why == sshnode.CloseGive { // vor der Sperre: Eine laufende Freischaltung bricht dann ab und räumt selbst auf
+		h.sshGiveUntil.Store(h.sshNow().Add(sshGiveBlock).UnixNano())
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), sshHookBudget)
+	defer cancel()
+	locked := false
+	for !locked {
+		if locked = sshMu.TryLock(); !locked {
+			select {
+			case <-ctx.Done():
+				http.Error(w, "ein anderer Lauf ist noch nicht fertig", http.StatusServiceUnavailable)
+				return
+			case <-time.After(100 * time.Millisecond):
+			}
+		}
+	}
+	defer sshMu.Unlock()
+	if h.Mirror().On {
+		http.Error(w, "das PDH läuft als Spiegel", http.StatusServiceUnavailable)
+		return
+	}
+	sv, err := h.sshLoadE(ctx)
+	if err != nil { // nicht lesbar heißt nicht „nichts offen“
+		componentLog("ssh").Warn().Err(err).Str("anlass", why).Msg("ssh-zugang beim rollentausch: gespeicherter stand nicht lesbar")
+		h.sshSoon.Store(true)
+		h.sshKick()
+		http.Error(w, "der gespeicherte Stand ist nicht lesbar", http.StatusServiceUnavailable)
+		return
+	}
+	if why == sshnode.CloseGive {
+		if sv.Active() || sv.Closing != "" {
+			err = h.sshCloseForSwap(ctx, "")
+		}
+	} else {
+		st := h.sshHAState(ctx)
+		if !st.Sure() {
+			http.Error(w, "dieser Server ist noch nicht als aktiv gemeldet", http.StatusServiceUnavailable)
+			return
+		}
+		if h.sshSwapDue(ctx, st, sv) {
+			err = h.sshCloseForSwap(ctx, st.Key())
+		}
+	}
+	if err != nil {
+		componentLog("ssh").Warn().Err(err).Str("anlass", why).Msg("ssh-zugang beim rollentausch nicht geschlossen")
+		h.sshSoon.Store(true)
+		h.sshKick() // der Lauf wiederholt
+		http.Error(w, "Cloudflare hat das Schließen nicht bestätigt", http.StatusBadGateway)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

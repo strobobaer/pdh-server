@@ -1,36 +1,14 @@
 {{template "base" .}}
 {{define "content"}}
-{{/* Wissen › Rechtsquellen (legal.go, legal_updates.go): Vorlage Liste */}}
+{{if .Register}}{{template "legal-register" .}}{{else}}
+{{/* Wissen › Rechtskataster im klassischen Rahmen (legal.go, legal_updates.go); neuer Rahmen: widgets/legal_register.gohtml */}}
 <div class="lb-page st-list-page">
-  {{if not .NewFrame}}<h1 class="st-title"><i class="ti ti-scale" aria-hidden="true"></i> {{t "Rechtsquellen"}}</h1>{{end}}
+  {{if not .NewFrame}}<h1 class="st-title"><i class="ti ti-scale" aria-hidden="true"></i> {{t "Rechtskataster"}}</h1>{{end}}
   <p class="mb-hint">{{t "Rechtsgrundlagen mit Fundstelle, Link und Abrufdatum. G = Gesetzestext gelesen, V = Verwaltungsanweisung, S = Fachquelle, U = unsicher. S und U sind Praxisempfehlungen."}}</p>
   {{with .Message}}<div class="rec-msg ok" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{.}}</div>{{end}}
   {{with .Error}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
-  <div class="lg-auto">
-    <span><i class="ti ti-refresh" aria-hidden="true"></i> {{if .AutoOn}}{{t "Automatische Prüfung bei gesetze-im-internet.de: eingeschaltet"}}{{else}}{{t "Automatische Prüfung bei gesetze-im-internet.de: ausgeschaltet"}}{{end}}</span>
-    {{if .CanDelete}}<form method="post" action="/rechtsquellen/pruefung"><input type="hidden" name="aktiv" value="{{if .AutoOn}}0{{else}}1{{end}}"><button type="submit" class="btn btn-small">{{if .AutoOn}}{{t "Ausschalten"}}{{else}}{{t "Einschalten"}}{{end}}</button></form>{{end}}
-  </div>
-  {{if .Proposals}}
-  <section class="lg-proposals" aria-labelledby="lg-prop-h">
-    <h2 id="lg-prop-h"><i class="ti ti-bell" aria-hidden="true"></i> {{t "Vorschläge zum Bestätigen"}} ({{len .Proposals}})</h2>
-    {{range .Proposals}}
-    <div class="lg-prop">
-      <div class="lg-prop-text">
-        <span class="badge b-amber">{{.KindLabel}}</span> <b>{{.Title}}</b>
-        {{with .Citation}}<div>{{.}}</div>{{end}}
-        <div>{{if .Old}}<span class="lg-muted">{{t "Bisher"}}:</span> {{.Old}}<br>{{end}}{{if .New}}<span class="lg-muted">{{t "Neu"}}:</span> {{.New}}{{end}}</div>
-        <div class="lg-muted">{{t "gefunden am"}} {{.FoundText}}{{if .Link}} · <a href="{{.Link}}" target="_blank" rel="noopener"><i class="ti ti-external-link" aria-hidden="true"></i> {{t "Quelle öffnen"}}</a>{{end}}</div>
-        {{if .HandEdited}}<div class="lg-muted">{{t "Euer Eintrag wurde von Hand geändert: Übernommen werden nur Stand und Abrufdatum."}}</div>{{end}}
-      </div>
-      {{if $.CanEdit}}<div class="lg-prop-btns">
-        <form method="post" action="/rechtsquellen/vorschlag/{{.ID}}/uebernehmen"><button type="submit" class="btn btn-small btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Übernehmen"}}</button></form>
-        <form method="post" action="/rechtsquellen/vorschlag/{{.ID}}/verwerfen"><button type="submit" class="btn btn-small"><i class="ti ti-x" aria-hidden="true"></i> {{t "Verwerfen"}}</button></form>
-      </div>{{end}}
-    </div>
-    {{end}}
-    <p class="lg-muted">{{t "Prüffristen an Anlagen ändert das PDH nie von selbst. Bitte dort nachsehen, wenn sich eine Vorschrift geändert hat."}}</p>
-  </section>
-  {{end}}
+  {{template "legal-auto" .}}
+  {{template "legal-proposals" (dict "List" .Proposals "CanEdit" .CanEdit "From" "")}}
   {{if .ShowForm}}{{$f := .Form}}
   <form class="lb-filter lg-form" method="post" action="/rechtsquellen{{with $f.ID}}/{{.}}{{end}}" aria-label="{{if $f.ID}}{{t "Rechtsquelle bearbeiten"}}{{else}}{{t "Neue Rechtsquelle"}}{{end}}">
     <label class="lb-f grow"><span>{{t "Titel"}}</span><input class="form-input" name="title" maxlength="200" required value="{{$f.Title}}" autofocus></label>
@@ -79,11 +57,7 @@
     </table>
     {{if not .Sources}}<p class="lb-empty">{{t "Noch keine Rechtsquelle eingetragen."}}</p>{{end}}
   </div>
-  {{if .History}}
-  <details class="lg-history">
-    <summary>{{t "Verlauf"}}</summary>
-    <ul>{{range .History}}<li><span class="lg-muted">{{.At}}{{with .User}} · {{.}}{{end}}</span><br>{{.Text}}{{if or .Old .New}}<br><span class="lg-muted">{{or .Old "–"}} → {{or .New "–"}}</span>{{end}}</li>{{end}}</ul>
-  </details>
-  {{end}}
+  {{template "legal-history" .History}}
 </div>
+{{end}}
 {{end}}

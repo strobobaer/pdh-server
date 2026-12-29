@@ -20,8 +20,8 @@ func TestEquipmentArea(t *testing.T) {
 	if got := strings.Join(navAreaDefs[at+1].Items, ","); got != "equipment,equipment-capture,equipment-readings,equipment-deadlines" {
 		t.Errorf("Seiten des Bereichs: %s", got)
 	}
-	if maxNavAreas != 13 {
-		t.Errorf("Obergrenze %d statt 13", maxNavAreas)
+	if maxNavAreas != 14 {
+		t.Errorf("Obergrenze %d statt 14", maxNavAreas)
 	}
 
 	var old navAssignment
@@ -30,19 +30,19 @@ func TestEquipmentArea(t *testing.T) {
 			old.Areas = append(old.Areas, a)
 		}
 	}
-	if len(old.Areas) != 12 {
+	if len(old.Areas) != 13 {
 		t.Fatalf("alte Zuordnung mit %d Bereichen", len(old.Areas))
 	}
 	got := sanitizeNavAssignment(old)
-	if len(got.Areas) != 13 {
-		t.Fatalf("%d Bereiche statt 13", len(got.Areas))
+	if len(got.Areas) != 14 {
+		t.Fatalf("%d Bereiche statt 14", len(got.Areas))
 	}
 	for i, a := range old.Areas {
 		if got.Areas[i].Key != a.Key || strings.Join(got.Areas[i].Items, ",") != strings.Join(a.Items, ",") {
 			t.Errorf("Bereich %s verändert: %+v", a.Key, got.Areas[i])
 		}
 	}
-	if last := got.Areas[12]; last.Key != "betriebsmittel" || strings.Join(last.Items, ",") != "equipment,equipment-capture,equipment-readings,equipment-deadlines" {
+	if last := got.Areas[13]; last.Key != "betriebsmittel" || strings.Join(last.Items, ",") != "equipment,equipment-capture,equipment-readings,equipment-deadlines" {
 		t.Errorf("neuer Bereich: %+v", last)
 	}
 }

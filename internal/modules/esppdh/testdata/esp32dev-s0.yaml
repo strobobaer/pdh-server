@@ -121,6 +121,7 @@ sensor:
     filters:
       - multiply: 60
       - throttle_average: 10s
+      - heartbeat: 10s
     state_topic: esppdh/halle1-s0/s0-1/leistung
     total:
       name: S0-Zähler 1 Zählerstand

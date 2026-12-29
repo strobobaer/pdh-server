@@ -75,7 +75,7 @@
 <div class="card" id="project-members-card">
   <div class="card-title">{{t "Mitglieder"}}</div>
   {{if .MembersErr}}<p style="margin:0 0 var(--sp-2);color:var(--muted);font-size:var(--fs-xs)">{{t "Die Mitglieder ließen sich nicht laden."}}</p>{{end}}
-  <ul style="list-style:none;margin:0;padding:0">
+  <ul{{if $.NewFrame}} data-fresh="members"{{end}} style="list-style:none;margin:0;padding:0">
     {{range .Members}}
     <li style="display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-1) 0;border-bottom:1px solid var(--border)">
       <i class="ti ti-user" aria-hidden="true"></i>
@@ -186,7 +186,7 @@
         <div class="mt-card-meta">
           {{if .DueDate}}<span><i class="ti ti-calendar"></i> {{.DueDate}}</span>{{end}}
           {{if .AssigneeNames}}<span><i class="ti ti-user"></i> {{.AssigneeNames}}</span>{{end}}
-          <span class="badge {{.PriorityClass}}">{{.Priority}}</span>
+          <span class="badge {{.PriorityClass}}">{{if $.NewFrame}}{{t (prioWord .Priority)}}{{else}}{{.Priority}}{{end}}</span>
           <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>
         </div>
       </a>

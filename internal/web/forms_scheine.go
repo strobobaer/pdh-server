@@ -466,6 +466,7 @@ func (h *Handler) FormWorkOrderWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(lang, "Der Schein konnte gerade nicht gelesen werden."), http.StatusInternalServerError)
 		return
 	}
+	desc = dropRecordPaths(desc)
 	if r := []rune(strings.TrimSpace(desc)); len(r) > 4000 {
 		desc = string(r[:4000]) + " …"
 	}
@@ -477,7 +478,7 @@ func (h *Handler) FormWorkOrderWeb(w http.ResponseWriter, r *http.Request) {
 	d := protocol.Data{Fields: map[string]string{
 		"subject": subject, "title": subject, "kind_label": tr(lang, k.Label), "infra": infra, "status": tr(lang, peek.StatusLabel),
 		"number": h.recordNumber(ctx, k.Module, id),
-		"assignee": peek.Who, "due": peek.Due, "created": peek.Created, "description": strings.TrimSpace(desc),
+		"assignee": peek.Who, "due": peek.Due, "created": formDate(peek.CreatedAt), "description": strings.TrimSpace(desc),
 		"printed_by": userFullName(r), "date": formDate(time.Now()), "form_title": "Arbeitsschein",
 	}, Tables: map[string]protocol.Table{}}
 	if peek.HasPrio {
@@ -491,7 +492,7 @@ func (h *Handler) FormWorkOrderWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	t := protocol.Table{}
 	for i := len(acts) - 1; i >= 0; i-- { // älteste zuerst
-		t.Rows = append(t.Rows, protocol.Row{Cells: map[string]string{"when": acts[i].At.In(time.Local).Format("02.01.2006 15:04"), "who": acts[i].Who, "text": acts[i].Text}})
+		t.Rows = append(t.Rows, protocol.Row{Cells: map[string]string{"when": acts[i].At.In(time.Local).Format("02.01.2006 15:04"), "who": acts[i].Who, "text": dropRecordPaths(acts[i].Text)}})
 	}
 	d.Tables["actions"] = t
 	h.protoLetterhead(ctx, &d, getUser(r).ID, d.Fields["date"])

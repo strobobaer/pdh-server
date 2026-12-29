@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 
 	"pdh/internal/core/storage"
 )
@@ -83,7 +84,7 @@ func (h *Handler) attachStockTree(r *http.Request, b *BaseData, page string, sel
 		v.Plural = tr(b.Lang, "Ersatzteile")
 		if stockStoragePage(page) {
 			v.Plural = tr(b.Lang, "Lagerorte")
-			v.Summary = fmt.Sprintf(tr(b.Lang, "%d Lagerorte"), len(flat))
+			v.Summary = countLine(b.Lang, len(flat), "Lagerort", "%d Lagerorte")
 			_, anywhere := h.workPermFuncs(r, nil)
 			if anywhere("inventory.edit") {
 				v.TopDrop = h.stockPermAll(r, "inventory.edit") // „ganz oben“ nur mit Recht überall
@@ -128,6 +129,9 @@ func (h *Handler) attachStockTree(r *http.Request, b *BaseData, page string, sel
 		f.Tabs = partDetailTabs(f.Acts.PartEdit.OK, f.CanKanban)
 	case "storage-node":
 		f.Tabs = storageNodeTabs(true)
+		if !h.hasPerm(r, permToolingView) { // wie toolingTab: den Reiter gibt es nur mit dem Leserecht
+			f.Tabs = slices.DeleteFunc(f.Tabs, func(t workTab) bool { return t.Key == "werkzeuge" })
+		}
 	}
 	b.RecState = h.stockRecState(r, f) // Taste „Status“ (record_status_ribbon.go)
 	b.Ribbon = ribbonFor(b)            // baseData hat das Band schon ohne Stock gebaut

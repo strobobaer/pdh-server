@@ -362,18 +362,26 @@ func twoFactorNoticeOff() string {
 }
 
 func twoFactorNoticeReset(by string) string {
-	return fmt.Sprintf("Die Zwei-Faktor-Anmeldung deines PDH-Kontos wurde zurückgesetzt (durch %s, %s). Du bist überall abgemeldet. Weißt du davon nichts, melde dich bitte sofort bei der IT.",
+	return fmt.Sprintf("Die Zwei-Faktor-Anmeldung deines PDH-Kontos wurde zurückgesetzt (durch %s, %s). Du bist überall abgemeldet, auch in der PDH-App. Weißt du davon nichts, melde dich bitte sofort bei der IT.",
 		by, time.Now().Format("02.01.2006 15:04"))
 }
 
-const twoFAHintCookie = "pdh_2fa_hint"
+const (
+	twoFAHintCookie = "pdh_2fa_hint"
+	// twoFALaterCookie: „Später“ am Hinweis (setzt der Knopf, frame-2fa-hint); gilt bis zur nächsten Anmeldung.
+	twoFALaterCookie = "pdh_2fa_later"
+)
 
 // markTwoFactorHint: nach einer Anmeldung ohne zweiten Faktor ein paar Minuten daran erinnern.
 func markTwoFactorHint(w http.ResponseWriter, uid string) {
 	http.SetCookie(w, &http.Cookie{Name: twoFAHintCookie, Value: uid, Path: "/", MaxAge: 120, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: twoFALaterCookie, Path: "/", MaxAge: -1, SameSite: http.SameSiteLaxMode})
 }
 
 func twoFactorHintFor(r *http.Request, uid string) bool {
+	if later, err := r.Cookie(twoFALaterCookie); err == nil && later.Value == "1" {
+		return false
+	}
 	c, err := r.Cookie(twoFAHintCookie)
 	return err == nil && c.Value == uid
 }

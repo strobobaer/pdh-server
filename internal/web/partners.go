@@ -304,6 +304,7 @@ type PartnerDetailData struct {
 	Links                []PartnerLinkView
 	LinkKinds            interface{}
 	CanCredentials       bool
+	Tooling              toolingTabData // Reiter „Werkzeuge“ (tooling.go)
 }
 
 func (h *Handler) PartnerNewPage(w http.ResponseWriter, r *http.Request) {
@@ -393,6 +394,7 @@ func (h *Handler) PartnerDetail(w http.ResponseWriter, r *http.Request) {
 		data.ITOptions = partnerITOptionsVisible(itVisible, h.partnerSimpleOptions(ctx, `SELECT id::text, name || COALESCE(' · ' || NULLIF(model, ''), '') FROM it_assets ORDER BY name LIMIT 3000`))
 		data.RecordOptions = h.partnerRecordOptions(r)
 	}
+	data.Tooling = h.toolingTab(r, data.NewFrame, toolingByPartner, id)
 	if data.NewFrame { // Taste Status im Menueband (record_status_ribbon.go)
 		data.RecState = h.recStateFor(r, "business_partner", id)
 		data.Ribbon = ribbonFor(&data.BaseData)

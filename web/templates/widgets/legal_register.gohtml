@@ -1,0 +1,246 @@
+{{/* Rechtskataster im neuen Rahmen (legal_register.go, legal_duties.go): Baum links, hier Liste oder eine Vorschrift.
+     Die drei ersten Bausteine nutzt auch die Seite des klassischen Rahmens (legal.gohtml). */}}
+
+{{define "legal-auto"}}
+  <div class="lg-auto">
+    <span><i class="ti ti-refresh" aria-hidden="true"></i> {{if .AutoOn}}{{t "Automatische Prüfung bei gesetze-im-internet.de: eingeschaltet"}}{{else}}{{t "Automatische Prüfung bei gesetze-im-internet.de: ausgeschaltet"}}{{end}}</span>
+    {{if .CanDelete}}<form method="post" action="/rechtsquellen/pruefung"><input type="hidden" name="aktiv" value="{{if .AutoOn}}0{{else}}1{{end}}"><button type="submit" class="btn btn-small">{{if .AutoOn}}{{t "Ausschalten"}}{{else}}{{t "Einschalten"}}{{end}}</button></form>{{end}}
+  </div>
+{{end}}
+
+{{/* List = offene Vorschläge, From = Vorschrift, zu der es danach zurückgeht */}}
+{{define "legal-proposals"}}{{$x := .}}
+  {{if .List}}
+  <section class="lg-proposals" aria-labelledby="lg-prop-h">
+    <h2 id="lg-prop-h"><i class="ti ti-bell" aria-hidden="true"></i> {{t "Vorschläge zum Bestätigen"}} ({{len .List}})</h2>
+    {{range .List}}
+    <div class="lg-prop">
+      <div class="lg-prop-text">
+        <span class="badge b-amber">{{.KindLabel}}</span> <b>{{.Title}}</b>
+        {{with .Citation}}<div>{{.}}</div>{{end}}
+        <div>{{if .Old}}<span class="lg-muted">{{t "Bisher"}}:</span> {{.Old}}<br>{{end}}{{if .New}}<span class="lg-muted">{{t "Neu"}}:</span> {{.New}}{{end}}</div>
+        <div class="lg-muted">{{t "gefunden am"}} {{.FoundText}}{{if .Link}} · <a href="{{.Link}}" target="_blank" rel="noopener"><i class="ti ti-external-link" aria-hidden="true"></i> {{t "Quelle öffnen"}}</a>{{end}}</div>
+        {{if .HandEdited}}<div class="lg-muted">{{t "Euer Eintrag wurde von Hand geändert: Übernommen werden nur Stand und Abrufdatum."}}</div>{{end}}
+      </div>
+      {{if $x.CanEdit}}<div class="lg-prop-btns">
+        <form method="post" action="/rechtsquellen/vorschlag/{{.ID}}/uebernehmen">{{with $x.From}}<input type="hidden" name="von" value="{{.}}">{{end}}<button type="submit" class="btn btn-small btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Übernehmen"}}</button></form>
+        <form method="post" action="/rechtsquellen/vorschlag/{{.ID}}/verwerfen">{{with $x.From}}<input type="hidden" name="von" value="{{.}}">{{end}}<button type="submit" class="btn btn-small"><i class="ti ti-x" aria-hidden="true"></i> {{t "Verwerfen"}}</button></form>
+      </div>{{end}}
+    </div>
+    {{end}}
+    <p class="lg-muted">{{t "Prüffristen an Anlagen ändert das PDH nie von selbst. Bitte dort nachsehen, wenn sich eine Vorschrift geändert hat."}}</p>
+  </section>
+  {{end}}
+{{end}}
+
+{{define "legal-history"}}
+  {{if .}}
+  <details class="lg-history">
+    <summary>{{t "Verlauf"}}</summary>
+    <ul>{{range .}}<li><span class="lg-muted">{{.At}}{{with .User}} · {{.}}{{end}}</span><br>{{.Text}}{{if or .Old .New}}<br><span class="lg-muted">{{or .Old "–"}} → {{or .New "–"}}</span>{{end}}</li>{{end}}</ul>
+  </details>
+  {{end}}
+{{end}}
+
+{{define "legal-status"}}<span class="badge {{if or (eq .Status "current") (eq .Status "checked")}}b-green{{else if eq .Status "failed"}}b-red{{else if or (eq .Status "due") (eq .Status "changed")}}b-amber{{else}}b-gray{{end}}">{{.StatusText}}</span>{{end}}
+
+{{define "legal-register"}}{{$d := .}}{{$g := .Register}}
+<div class="lb-page st-list-page lg-page">
+  {{with .Message}}<div class="rec-msg ok" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .Error}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{if $g.Duty}}{{template "legal-duty-form" .}}
+  {{else if .ShowForm}}{{template "legal-source-form" .}}
+  {{else if $g.Sel}}{{template "legal-source" .}}
+  {{else}}{{template "legal-list" .}}{{end}}
+</div>
+<script src="{{uiURL "pdh-legal.js"}}" defer></script>
+{{end}}
+
+{{/* ── Liste ── */}}
+{{define "legal-list"}}{{$g := .Register}}
+  <p class="mb-hint">{{t "Das PDH ordnet und erinnert. Ob eine Vorschrift gilt und welche Frist richtig ist, entscheidet der Betrieb. Alles grün heißt nur: Die eingetragenen Pflichten sind erledigt."}}</p>
+  <div class="lg-sum">
+    <a class="badge {{if $g.Unrated}}b-amber{{else}}b-gray{{end}}" href="/rechtsquellen?gilt=open">{{t "noch nicht bewertet"}}: {{$g.Unrated}}</a>
+    <a class="badge {{if $g.Changed}}b-amber{{else}}b-gray{{end}}" href="/rechtsquellen?stand=geaendert">{{t "Änderung offen"}}: {{$g.Changed}}</a>
+    {{if or $g.Group $g.Applies $g.Only}}<a href="/rechtsquellen?liste=1"><i class="ti ti-filter-off" aria-hidden="true"></i> {{t "Alle Vorschriften"}}</a>{{end}}
+  </div>
+  {{template "legal-auto" .}}
+  {{template "legal-proposals" (dict "List" $g.Proposals "CanEdit" .CanEdit "From" "")}}
+  {{with $g.GroupLabel}}<h2 class="lg-h">{{t .}}</h2>{{end}}
+  <div class="lb-scroll">
+    <table class="lb-table lg-table">
+      <thead><tr><th>{{t "Vorschrift"}}</th><th>{{t "Gilt für uns"}}</th><th>{{t "Pflichten"}}</th><th>{{t "Ausgabe / Stand"}}</th><th>{{t "Prüfung"}}</th></tr></thead>
+      <tbody>{{range $g.Rows}}{{$n := index $g.SuggestCount .ID}}<tr id="q-{{if .Key}}{{.Key}}{{else}}{{.ID}}{{end}}">
+        <td class="lb-wrap" data-label="{{t "Vorschrift"}}"><a href="/rechtsquellen?id={{.ID}}"><b>{{.Title}}</b></a>{{with .Citation}}<br><span class="lg-muted">{{.}}</span>{{end}}</td>
+        <td class="lb-wrap" data-label="{{t "Gilt für uns"}}"><span class="badge {{.AppliesClass}}">{{t .AppliesLabel}}</span></td>
+        <td class="lb-wrap" data-label="{{t "Pflichten"}}">{{if .DutyCount}}{{.DutyCount}}{{else}}–{{end}}{{if .DutiesChanged}}<br><span class="badge b-amber">{{t "bitte prüfen"}}: {{.DutiesChanged}}</span>{{end}}{{if $n}}<br><span class="lg-muted">{{t "Vorschläge"}}: {{$n}}</span>{{end}}</td>
+        <td class="lb-wrap" data-label="{{t "Ausgabe / Stand"}}">{{or .StandText "–"}}</td>
+        <td class="lb-wrap" data-label="{{t "Prüfung"}}">{{template "legal-status" .}}{{if .CheckedText}}<br><span class="lg-muted">{{t "zuletzt geprüft"}} {{.CheckedText}}</span>{{end}}</td>
+      </tr>{{end}}</tbody>
+    </table>
+    {{if not $g.Rows}}<p class="lb-empty">{{t "Keine Vorschrift in dieser Auswahl."}}</p>{{end}}
+  </div>
+  {{template "legal-history" .History}}
+{{end}}
+
+{{/* ── Eine Vorschrift ── */}}
+{{define "legal-source"}}{{$d := .}}{{$g := .Register}}{{$s := $g.Sel}}
+  <header class="lg-head">
+    <h2 class="lg-h">{{$s.Title}}</h2>
+    <div class="lg-badges"><span class="badge b-gray">{{t $s.GroupLabel}}</span> <span class="badge {{$s.AppliesClass}}">{{t $s.AppliesLabel}}</span> {{template "legal-status" $s}}</div>
+    {{if or .CanEdit .CanDelete}}<div class="lg-acts">
+      {{if .CanEdit}}<a class="btn btn-small" href="/rechtsquellen?edit={{$s.ID}}"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Bearbeiten"}}</a>{{end}}
+      {{if .CanDelete}}<form method="post" action="/rechtsquellen/{{$s.ID}}/delete" data-pdh-confirm="{{if $s.DutyCount}}{{t "Vorschrift mit allen Pflichten endgültig löschen? Die Prüfpflichten an den Anlagen bleiben, nur ohne Verknüpfung."}}{{else}}{{t "Vorschrift endgültig löschen?"}}{{end}}"><button type="submit" class="btn btn-small"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Löschen"}}</button></form>{{end}}
+    </div>{{end}}
+  </header>
+  {{template "legal-proposals" (dict "List" $g.Proposals "CanEdit" .CanEdit "From" $s.ID)}}
+  <section class="card lg-card">
+    <div class="card-title"><span><i class="ti ti-scale" aria-hidden="true"></i> {{t "Quelle"}}</span></div>
+    <dl class="lg-dl">
+      <dt>{{t "Fundstelle"}}</dt><dd>{{or $s.Citation "–"}}</dd>
+      <dt>{{t "Link"}}</dt><dd>{{if $s.URL}}<a href="{{$s.URL}}" target="_blank" rel="noopener"><i class="ti ti-external-link" aria-hidden="true"></i> {{t "Quelle öffnen"}}</a>{{else}}–{{end}}</dd>
+      <dt>{{t "Ausgabe / Stand"}}</dt><dd>{{if $s.Seen}}<span class="lg-muted">{{t "Laut Quelle"}}:</span> {{$s.Seen}}{{else}}{{or $s.Edition "–"}}{{end}}{{with $s.RetrievedText}} <span class="lg-muted">· {{t "Abgerufen am"}} {{.}}</span>{{end}}</dd>
+      {{if or $s.ValidFrom $s.ValidTo}}<dt>{{t "Gültig"}}</dt><dd>{{with $s.ValidFromText}}{{t "ab"}} {{.}}{{end}} {{with $s.ValidToText}}{{t "bis"}} {{.}}{{end}}</dd>{{end}}
+      <dt>{{t "Kennzeichen"}}</dt><dd>{{t $s.MarkLabel}}</dd>
+      <dt>{{t "Prüfung"}}</dt><dd>{{if eq $s.CheckMode "auto"}}{{t "automatisch"}}{{else}}{{t "von Hand"}}{{end}}{{with $s.CheckedText}} · {{t "zuletzt geprüft"}} {{.}}{{end}}{{with $s.Responsible}} · {{.}}{{end}}</dd>
+      {{with $s.Summary}}<dt>{{t "Kurzfassung"}}</dt><dd class="lg-pre">{{.}}</dd>{{end}}
+    </dl>
+  </section>
+  <section class="card lg-card">
+    <div class="card-title"><span><i class="ti ti-help-circle" aria-hidden="true"></i> {{t "Gilt für uns"}}</span></div>
+    {{if .CanEdit}}
+    <form method="post" action="/rechtsquellen/{{$s.ID}}/gilt" class="lg-applies" data-lg-applies>
+      <div class="lg-radios" role="radiogroup" aria-label="{{t "Gilt für uns"}}">{{range $g.AppliesChoices}}<label><input type="radio" name="gilt" value="{{.Key}}"{{if eq .Key $s.Applies}} checked{{end}}> {{t .Label}}</label>{{end}}</div>
+      <label class="lb-f lg-wide"><span>{{t "Begründung (Pflicht bei „gilt nicht für uns“)"}}</span><textarea class="form-input" name="grund" rows="2" maxlength="1000">{{$s.AppliesReason}}</textarea></label>
+      <button type="submit" class="btn btn-primary btn-small"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Bewertung speichern"}}</button>
+    </form>
+    {{else}}<p>{{t $s.AppliesLabel}}{{with $s.AppliesReason}}: {{.}}{{end}}</p>{{end}}
+    {{with $s.AppliesText}}<p class="lg-muted">{{t "bewertet"}}: {{.}}</p>{{end}}
+  </section>
+  <section class="card lg-card" aria-labelledby="lg-duties-h">
+    <div class="card-title"><span id="lg-duties-h"><i class="ti ti-clipboard-check" aria-hidden="true"></i> {{t "Pflichten"}}</span>
+      {{if .CanEdit}}<a class="btn btn-small" href="/rechtsquellen?pflicht=neu&amp;id={{$s.ID}}"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Neue Pflicht"}}</a>{{end}}</div>
+    {{range $g.Duties}}{{template "legal-duty" (dict "D" . "P" $d)}}{{else}}<p class="lg-muted">{{t "Noch keine Pflicht eingetragen."}}</p>{{end}}
+  </section>
+  {{if $g.Suggestions}}
+  <section class="card lg-card" id="vorschlaege" aria-labelledby="lg-sug-h">
+    <div class="card-title"><span id="lg-sug-h"><i class="ti ti-sparkles" aria-hidden="true"></i> {{t "Vorgeschlagene Pflichten"}} ({{len $g.Suggestions}})</span></div>
+    <p class="lg-muted">{{t "Vorschläge aus dem PDH mit Quelle, keine Rechtsberatung. Bitte die Quelle öffnen und jeden Vorschlag einzeln übernehmen oder verwerfen. Vorher entsteht keine Pflicht und keine Frist."}} {{t "Die Liste ist nicht vollständig: Sie nennt häufige Fälle. Was die Vorschrift sonst noch von euch verlangt, tragt ihr als eigene Pflicht ein."}}</p>
+    {{range $g.Suggestions}}
+    <div class="lg-prop">
+      <div class="lg-prop-text">
+        <b>{{.Title}}</b> <span class="badge {{if eq .Binding "required"}}b-blue{{else}}b-gray{{end}}">{{t .BindingLabel}}</span>
+        <div>{{.TermText $d.Lang}}{{with .Inspector}} · {{.}}{{end}}</div>
+        <div>{{.Description}}</div>
+        {{with .Proof}}<div class="lg-muted">{{t "Nachweis"}}: {{.}}</div>{{end}}
+        <div class="lg-muted">{{.Paragraph}} · <a href="{{.Link}}" target="_blank" rel="noopener"><i class="ti ti-external-link" aria-hidden="true"></i> {{t "Quelle öffnen"}}</a> · {{t "Stand"}}: {{.Stand}}{{with .Read}} · {{t "Abgerufen am"}} {{.}}{{end}}</div>
+        {{if .OtherEdition}}<div class="lg-muted"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Bei euch steht ein anderer Stand der Vorschrift. Nach dem Übernehmen steht deshalb „Vorschrift geändert“ an der Pflicht."}}</div>{{end}}
+      </div>
+      {{if $d.CanEdit}}<div class="lg-prop-btns">
+        <form method="post" action="/rechtsquellen/pflichtvorschlag/uebernehmen"><input type="hidden" name="vorschlag" value="{{.Key}}"><input type="hidden" name="fassung" value="{{.Version}}"><button type="submit" class="btn btn-small btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Übernehmen"}}</button></form>
+        <form method="post" action="/rechtsquellen/pflichtvorschlag/verwerfen"><input type="hidden" name="vorschlag" value="{{.Key}}"><input type="hidden" name="fassung" value="{{.Version}}"><button type="submit" class="btn btn-small"><i class="ti ti-x" aria-hidden="true"></i> {{t "Verwerfen"}}</button></form>
+      </div>{{end}}
+    </div>
+    {{end}}
+  </section>
+  {{end}}
+  {{template "legal-history" .History}}
+{{end}}
+
+{{/* Eine Pflicht: D = legalDuty, P = Seite */}}
+{{define "legal-duty"}}{{$x := .D}}{{$p := .P}}
+  <article class="lg-duty" id="pflicht-{{$x.ID}}">
+    <div class="lg-duty-head"><b>{{$x.Title}}</b> <span class="badge b-gray">{{t $x.KindLabel}}</span> <span class="badge {{if eq $x.Binding "required"}}b-blue{{else}}b-gray{{end}}">{{t $x.BindingLabel}}</span></div>
+    <div>{{$x.TermText $p.Lang}}{{with $x.Inspector}} · {{.}}{{end}}{{with $x.Responsible}} · <i class="ti ti-user" aria-hidden="true"></i> {{.}}{{if $x.ResponsibleGone}} <span class="badge b-amber">{{t "nicht mehr aktiv"}}</span>{{end}}{{end}}</div>
+    {{with $x.Description}}<div class="lg-pre">{{.}}</div>{{end}}
+    {{with $x.Proof}}<div class="lg-muted">{{t "Nachweis"}}: {{.}}</div>{{end}}
+    <div class="lg-muted">{{$x.Paragraph}}{{with $x.Link}} · <a href="{{.}}" target="_blank" rel="noopener"><i class="ti ti-external-link" aria-hidden="true"></i> {{t "Quelle öffnen"}}</a>{{end}} · {{t "bestätigt"}} {{$x.ConfirmedText}}</div>
+    {{if $x.Changed}}
+    <div class="lg-warn" role="note"><span><i class="ti ti-alert-circle" aria-hidden="true"></i> <b>{{t "Vorschrift geändert – bitte prüfen"}}</b> {{if $x.OpenProposal}}{{t "Zuerst oben über den Vorschlag zur Vorschrift entscheiden."}}{{else}}{{t "Passt die Pflicht noch? Fristen an den Anlagen ändert das PDH nicht."}}{{end}}</span>
+      {{if and $p.CanEdit (not $x.OpenProposal)}}<form method="post" action="/rechtsquellen/pflicht/{{$x.ID}}/bestaetigen"><input type="hidden" name="stand" value="{{$x.State}}"><button type="submit" class="btn btn-small"><i class="ti ti-check" aria-hidden="true"></i> {{t "Geprüft, passt"}}</button></form>{{end}}</div>
+    {{end}}
+    {{if $x.Linked}}<ul class="lg-linked">{{range $x.Linked}}<li><a href="/infrastructure/{{.InfraID}}?tab=checks">{{.InfraName}}</a>{{if ne .Title $x.Title}} <span class="lg-muted">({{.Title}})</span>{{end}} <span class="badge {{.StateClass}}">{{.StateLabel}}</span>{{with .NextDue}} <span class="lg-muted">{{t "fällig"}} {{.}}</span>{{end}}{{with .ResponsibleName}} <span class="lg-muted">· {{.}}</span>{{end}}</li>{{end}}</ul>
+    {{else if not $x.Others}}<p class="lg-muted">{{t "Noch an keiner Anlage."}}</p>{{end}}
+    {{if $x.Others}}<p class="lg-muted">{{t "Weitere in anderen Abteilungen."}}</p>{{end}}
+    {{if or $p.CanEdit $p.CanDelete $p.Register.CanApply}}<div class="lg-acts">
+      {{if and $p.Register.CanApply $x.Usable}}<a class="btn btn-small" href="/rechtsquellen/pflicht/{{$x.ID}}/anwenden"><i class="ti ti-building-factory" aria-hidden="true"></i> {{t "Auf Anlagen anwenden"}}</a>{{end}}
+      {{if $p.CanEdit}}<a class="btn btn-small" href="/rechtsquellen?pflicht={{$x.ID}}&amp;id={{$x.SourceID}}"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Bearbeiten"}}</a>{{end}}
+      {{if $p.CanDelete}}<form method="post" action="/rechtsquellen/pflicht/{{$x.ID}}/delete" data-pdh-confirm="{{t "Pflicht endgültig löschen? Die Prüfpflichten an den Anlagen bleiben, nur ohne Verknüpfung."}}"><button type="submit" class="btn btn-small"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Löschen"}}</button></form>{{end}}
+    </div>{{end}}
+  </article>
+{{end}}
+
+{{define "legal-person"}}<select class="form-input" name="{{.Name}}">
+      <option value="">{{t .Empty}}</option>
+      {{$x := .}}{{$found := false}}{{range .People}}<option value="{{.ID}}"{{if eq .ID $x.ID}} selected{{$found = true}}{{end}}>{{.Name}}</option>{{end}}
+      {{if and .ID (not $found)}}<option value="{{.ID}}" selected>{{.Who}} ({{t "nicht mehr aktiv"}})</option>{{end}}
+    </select>{{end}}
+
+{{/* ── Vorschrift anlegen oder ändern ── */}}
+{{define "legal-source-form"}}{{$f := .Form}}{{$g := .Register}}
+  <h2 class="lg-h">{{if $f.ID}}{{t "Vorschrift bearbeiten"}}{{else}}{{t "Neue Vorschrift"}}{{end}}</h2>
+  <form class="lb-filter lg-form" method="post" action="/rechtsquellen{{with $f.ID}}/{{.}}{{end}}">
+    {{if $f.ID}}<input type="hidden" name="kind" value="{{$f.Kind}}">{{end}}
+    <label class="lb-f lg-wide"><span>{{t "Titel"}} *</span><input class="form-input" name="title" maxlength="200" required value="{{$f.Title}}" autofocus></label>
+    <label class="lb-f"><span>{{t "Gruppe"}} *</span><select class="form-input" name="grp" required>{{if not $f.Grp}}<option value="">{{t "– bitte wählen –"}}</option>{{end}}{{range $g.Groups}}<option value="{{.Key}}"{{if eq .Key $f.Grp}} selected{{end}}>{{t .Label}}</option>{{end}}</select></label>
+    <label class="lb-f"><span>{{t "Kennzeichen"}} *</span><select class="form-input" name="mark">{{range .Marks}}<option value="{{.Key}}"{{if eq .Key $f.Mark}} selected{{end}}>{{t .Label}}</option>{{end}}</select></label>
+    <label class="lb-f lg-wide"><span>{{t "Fundstelle (Gesetz und Paragraf)"}} *</span><textarea class="form-input" name="citation" rows="2" maxlength="2000" required>{{$f.Citation}}</textarea></label>
+    <label class="lb-f lg-wide"><span>{{t "Link zur Quelle (bei eigenen Auflagen freiwillig)"}} *</span><input class="form-input" type="url" name="url" maxlength="2000" placeholder="https://…" value="{{$f.URL}}"></label>
+    <label class="lb-f lg-wide"><span>{{t "Ausgabe / Stand"}} *</span><input class="form-input" name="edition" maxlength="1000" required value="{{$f.Edition}}"></label>
+    <label class="lb-f lg-wide"><span>{{t "Kurzfassung in eigenen Worten (keine Normtexte)"}}</span><textarea class="form-input" name="summary" rows="3" maxlength="4000">{{$f.Summary}}</textarea></label>
+    <label class="lb-f"><span>{{t "Abgerufen am"}}</span><input class="form-input" type="date" name="retrieved_on" value="{{$f.Retrieved}}"></label>
+    <label class="lb-f"><span>{{t "Gültig von"}}</span><input class="form-input" type="date" name="valid_from" value="{{$f.ValidFrom}}"></label>
+    <label class="lb-f"><span>{{t "Gültig bis"}}</span><input class="form-input" type="date" name="valid_to" value="{{$f.ValidTo}}"></label>
+    <label class="lb-f"><span>{{t "Prüfart"}}</span><select class="form-input" name="check_mode">
+      <option value="manual"{{if ne $f.CheckMode "auto"}} selected{{end}}>{{t "von Hand"}}</option>
+      <option value="auto"{{if eq $f.CheckMode "auto"}} selected{{end}}>{{t "automatisch (nur gesetze-im-internet.de)"}}</option>
+    </select></label>
+    <label class="lb-f"><span>{{t "Prüfen alle … Monate"}}</span><input class="form-input" type="number" name="interval_months" min="1" max="120" placeholder="{{t "automatisch 1, von Hand 12"}}" value="{{$f.MonthsText}}"></label>
+    <label class="lb-f"><span>{{t "Verantwortliche Person"}}</span>{{template "legal-person" (dict "Name" "responsible_id" "Empty" "– Bereichsadministrator –" "People" .People "ID" $f.ResponsibleID "Who" $f.Responsible)}}</label>
+    <label class="lb-f lg-wide"><span>{{t "Prüfadresse (leer = Link)"}}</span><input class="form-input" type="url" name="check_url" maxlength="2000" placeholder="https://…" value="{{$f.CheckURL}}"></label>
+    <div class="lb-btns">
+      <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Speichern"}}</button>
+      <a class="btn" href="/rechtsquellen{{with $f.ID}}?id={{.}}{{end}}">{{if $f.ID}}{{t "Schließen"}}{{else}}{{t "Abbrechen"}}{{end}}</a>
+    </div>
+  </form>
+{{end}}
+
+{{/* ── Pflicht anlegen (Schritt für Schritt, pdh-legal.js) oder ändern ── Ohne Skript stehen alle Schritte untereinander. */}}
+{{define "legal-duty-form"}}{{$g := .Register}}{{$x := $g.Duty}}
+  <h2 class="lg-h">{{if $x.ID}}{{t "Pflicht bearbeiten"}}{{else}}{{t "Neue Pflicht"}}{{end}}</h2>
+  {{if $x.ID}}<p class="lg-muted">{{t "Änderungen gelten für künftiges Anwenden. Prüfpflichten, die schon an Anlagen stehen, bleiben, wie sie sind."}}</p>{{end}}
+  <form class="lg-duty-form" method="post" action="/rechtsquellen/pflicht{{with $x.ID}}/{{.}}{{end}}"{{if not $x.ID}} data-lg-wizard{{end}}>
+    <fieldset data-lg-step><legend>{{t "Was ist zu tun?"}}</legend>
+      <label class="lb-f lg-wide"><span>{{t "Bezeichnung"}} *</span><input class="form-input" name="title" maxlength="200" required value="{{$x.Title}}" placeholder="{{t "z. B. Regale prüfen"}}"></label>
+      <label class="lb-f"><span>{{t "Art"}}</span><select class="form-input" name="kind">{{range $g.DutyKinds}}<option value="{{.Key}}"{{if eq .Key $x.Kind}} selected{{end}}>{{t .Label}}</option>{{end}}</select></label>
+      <label class="lb-f lg-wide"><span>{{t "Beschreibung in eigenen Worten"}}</span><textarea class="form-input" name="description" rows="3" maxlength="2000">{{$x.Description}}</textarea></label>
+    </fieldset>
+    <fieldset data-lg-step><legend>{{t "Woher kommt die Pflicht?"}}</legend>
+      <label class="lb-f lg-wide"><span>{{t "Vorschrift"}} *</span><select class="form-input" name="source_id" required>{{if not $x.SourceID}}<option value="">{{t "– bitte wählen –"}}</option>{{end}}{{range .Sources}}<option value="{{.ID}}"{{if eq .ID $x.SourceID}} selected{{end}}>{{.Title}}</option>{{end}}</select></label>
+      <label class="lb-f"><span>{{t "Paragraf oder Abschnitt"}} *</span><input class="form-input" name="paragraph" maxlength="200" required value="{{$x.Paragraph}}" placeholder="{{t "z. B. BetrSichV § 14 Abs. 2"}}"></label>
+      <label class="lb-f"><span>{{t "Verbindlichkeit"}}</span><select class="form-input" name="binding">{{range $g.Bindings}}<option value="{{.Key}}"{{if eq .Key $x.Binding}} selected{{end}}>{{t .Label}}</option>{{end}}</select></label>
+      <label class="lb-f lg-wide"><span>{{t "Link zur Fundstelle"}}</span><input class="form-input" type="url" name="link" maxlength="2000" placeholder="https://…" value="{{$x.Link}}"></label>
+    </fieldset>
+    <fieldset data-lg-step><legend>{{t "Wie oft?"}}</legend>
+      <label class="lb-f"><span>{{t "Turnus in Monaten (0 = einmalig, leer = legt der Betrieb fest)"}}</span><input class="form-input" type="number" name="interval_months" min="0" max="240" value="{{$x.MonthsText}}"></label>
+      <label class="lg-check"><input type="checkbox" name="term_max" value="1"{{if $x.TermMax}} checked{{end}}> {{t "Höchstfrist (spätestens alle … Monate, früher ist erlaubt)"}}</label>
+      <label class="lb-f"><span>{{t "Erinnern (Tage vorher)"}}</span><input class="form-input" type="number" name="remind_days" min="0" max="365" value="{{$x.RemindText}}"></label>
+      <label class="lg-check"><input type="checkbox" name="month_end" value="1"{{if $x.MonthEnd}} checked{{end}}> {{t "Fälligkeit zum Monatsende (z. B. TÜV)"}}</label>
+    </fieldset>
+    <fieldset data-lg-step><legend>{{t "Wer ist zuständig?"}}</legend>
+      <label class="lb-f"><span>{{t "Zuständig (Vorgabe beim Anwenden)"}}</span>{{template "legal-person" (dict "Name" "responsible_id" "Empty" "– niemand vorgegeben –" "People" .People "ID" $x.ResponsibleID "Who" $x.Responsible)}}</label>
+      <label class="lb-f"><span>{{t "Wer prüfen darf"}}</span><input class="form-input" name="inspector" maxlength="200" value="{{$x.Inspector}}" placeholder="{{t "z. B. befähigte Person"}}"></label>
+    </fieldset>
+    <fieldset data-lg-step><legend>{{t "Welcher Nachweis?"}}</legend>
+      <label class="lb-f lg-wide"><span>{{t "Art des Nachweises"}}</span><input class="form-input" name="proof" maxlength="300" value="{{$x.Proof}}" placeholder="{{t "z. B. Prüfprotokoll"}}"></label>
+      <p class="lg-muted">{{t "Nach dem Speichern wendest du die Pflicht auf Anlagen an. Erst dann entstehen Fristen."}}</p>
+    </fieldset>
+    <div class="lb-btns">
+      <button type="button" class="btn" data-lg-back hidden><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Zurück"}}</button>
+      <button type="button" class="btn btn-primary" data-lg-next hidden>{{t "Weiter"}} <i class="ti ti-arrow-right" aria-hidden="true"></i></button>
+      <button type="submit" class="btn btn-primary" data-lg-save><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Speichern"}}</button>
+      <a class="btn" href="/rechtsquellen{{with $x.SourceID}}?id={{.}}{{end}}">{{t "Abbrechen"}}</a>
+      <span class="lg-muted" data-lg-count data-word="{{t "Schritt"}}" aria-live="polite"></span>
+    </div>
+  </form>
+{{end}}

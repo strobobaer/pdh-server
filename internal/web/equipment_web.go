@@ -30,6 +30,25 @@ var equipmentBranches = []struct{ Key, Label, Icon string }{
 	{"building", "Gebäude", "ti-building"},
 }
 
+// infraNewEquipment: Wert von ?new= für „Neues Gerät“ – das Formular bietet dann nur die Arten des Bereichs an.
+const (
+	infraNewEquipment = "betriebsmittel"
+	equipmentNewURL   = "/infrastructure?new=" + infraNewEquipment
+)
+
+// equipmentNewTypes: die Arten, die unter Betriebsmittel stehen.
+func equipmentNewTypes() []infraTypeOption {
+	var out []infraTypeOption
+	for _, b := range equipmentBranches {
+		for _, t := range infraTypes {
+			if infraTypeGroup(t.Key) == b.Key {
+				out = append(out, t)
+			}
+		}
+	}
+	return out
+}
+
 func equipmentBranch(key string) bool {
 	for _, b := range equipmentBranches {
 		if b.Key == key {
@@ -285,7 +304,7 @@ func (h *Handler) attachEquipmentFrame(r *http.Request, b *BaseData, rows []equi
 		return
 	}
 	l := func(s string) string { return tr(b.Lang, s) }
-	neu := areaGate(b.Lang, ribbonItem{Key: "eq-new", Label: l("Neues Gerät"), Icon: "ti-plus", Href: "/infrastructure?new=1", Primary: true},
+	neu := areaGate(b.Lang, ribbonItem{Key: "eq-new", Label: l("Neues Gerät"), Icon: "ti-plus", Href: equipmentNewURL, Primary: true},
 		areaAct(b.Lang, b.CanEditInfra, "Anlagen bearbeiten"))
 	f := &areaFrame{Key: "equipment", Acts: pageActs{Band: []ribbonGroup{
 		{Label: l("Geräte"), Items: []ribbonItem{neu}},

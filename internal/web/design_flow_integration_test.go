@@ -27,6 +27,7 @@ func flowRouter(e *protoEnv) func(uid, method, target string, form url.Values) *
 	rt.Post("/documents/{id}/revisions/{rev}/return", e.h.DocumentReturn)
 	rt.Post("/documents/{id}/revisions/{rev}/release", e.h.DocumentRelease)
 	rt.Post("/documents/{id}/revisions/{rev}/delete", e.h.DocumentDeleteRevision)
+	rt.Post("/documents/{id}/delete", e.h.DocumentDelete)
 	return func(uid, method, target string, form url.Values) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		rt.ServeHTTP(w, e.req(uid, method, target, form))

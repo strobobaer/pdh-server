@@ -230,7 +230,7 @@ const haMirrorStatus = `{"ok":true,"configured":true,"mode":"trio","observe":tru
 func TestHANodeDBColumns(t *testing.T) {
 	startFakeHA(t, &fakeHA{status: haMirrorStatus, events: `[]`})
 	out := renderDR(t, drView{HA: (&Handler{}).haLoadView(context.Background())})
-	for _, want := range []string{"<th>Datenbank</th>", ">schreibend<", "synchron · Rückstand 1.5 MB", ">Standby<", "<b>nicht aktuell</b>",
+	for _, want := range []string{"<th>Datenbank</th>", ">schreibend<", "synchron · Rückstand 1,5 MB", ">Standby<", "<b>nicht aktuell</b>",
 		"Pflicht-Testumschaltung offen", "Abgezweigte Daten", "pdh.public.tickets: 3 neu, 1 geändert, 0 gelöscht", "Server <b>pdh2</b>",
 		`action="/admin/server-config/ha/diverged-delete"`, `name="node" value="pdh2"`, `name="async_after_s" min="3" max="300" value="10"`,
 		`name="slot_keep_gb" min="1" max="1000" value="20"`} {
@@ -249,8 +249,12 @@ func TestHASettingsRealDisabledUntilSwap(t *testing.T) {
 	}
 	v.Status.SwapTested, v.Status.AutoMode, v.Status.Observe = true, "real", false
 	out = renderDR(t, drView{HA: v})
-	if !strings.Contains(out, `<option value="real" selected>echt</option>`) || !strings.Contains(out, "Zugangsweg wird erst mit Teil 5 umgeschaltet") {
+	if !strings.Contains(out, `<option value="real" selected>echt</option>`) || !strings.Contains(out, "Die mitwandernde Adresse ist nicht eingeschaltet") {
 		t.Error("nach Pflicht-Tausch: „echt“ mit Hinweis erwartet")
+	}
+	v.Status.Access.VIP, v.Status.Access.VIPOn = "192.0.2.50/24", true
+	if out = renderDR(t, drView{HA: v}); !strings.Contains(out, "zieht bei einer Übernahme mit um") || strings.Contains(out, "ist nicht eingeschaltet (Karte") || strings.Contains(out, "Teil 5") {
+		t.Error("mit mitwandernder Adresse: kein roter Hinweis erwartet")
 	}
 }
 
@@ -301,9 +305,15 @@ func TestHADivergedDeleteCallsSocket(t *testing.T) {
 
 func TestHASwapConfirmText(t *testing.T) {
 	startFakeHA(t, &fakeHA{status: haMirrorStatus, events: `[]`})
-	out := renderDR(t, drView{HA: (&Handler{}).haLoadView(context.Background())})
-	if !strings.Contains(out, "Dateien werden erst mit Teil 6 gespiegelt – auf dem anderen Knoten fehlen neue Anhänge") {
-		t.Error("Warnung beim Rollentausch fehlt")
+	v := (&Handler{}).haLoadView(context.Background())
+	for on, want := range map[bool]string{
+		false: "Die Datei-Spiegelung ist aus – auf dem anderen Server fehlen neue Anhänge.",
+		true:  "Neue Dateien werden vorher noch abgeglichen.",
+	} {
+		v.Status.Settings.MirrorOn = on
+		if out := renderDR(t, drView{HA: v}); !strings.Contains(out, `data-pdh-confirm="Rollen tauschen? `+want) || strings.Contains(out, "erst mit Teil 6") {
+			t.Errorf("Rückfrage beim Rollentausch (Spiegelung %v) falsch", on)
+		}
 	}
 }
 

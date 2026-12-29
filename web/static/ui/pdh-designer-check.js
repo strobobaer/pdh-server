@@ -11,7 +11,7 @@
   try {
     screen = JSON.parse(host.getAttribute('data-screen') || 'null');
     def = JSON.parse(host.getAttribute('data-def') || 'null');
-    profile = JSON.parse(host.getAttribute('data-profile') || 'null');
+    profile = JSON.parse(host.getAttribute('data-dc-profile') || 'null');
   } catch (e) { say('bad'); return; }
   if (!window.pdhSlideDraw) { say('nodraw'); return; }
   var preview = document.getElementById('dc-preview');

@@ -18,7 +18,12 @@ func (h *Handler) esppdhByInfra(ctx context.Context, infraIDs []string) ([]esppd
 	if h.db == nil || len(infraIDs) == 0 {
 		return nil, nil
 	}
-	rows, err := h.db.Query(ctx, esppdhSelect+` WHERE d.infrastructure_id = ANY($1::uuid[]) ORDER BY lower(d.name), d.slug`, infraIDs)
+	return h.esppdhDevices(ctx, ` WHERE d.infrastructure_id = ANY($1::uuid[])`, infraIDs)
+}
+
+// esppdhDevices: Geräte samt Bausteinen zu einer festen Bedingung (nie aus einer Eingabe), nach Namen; ohne Pfad der Anlage.
+func (h *Handler) esppdhDevices(ctx context.Context, where string, args ...any) ([]esppdhDevice, error) {
+	rows, err := h.db.Query(ctx, esppdhSelect+where+` ORDER BY lower(d.name), d.slug`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -102,5 +107,6 @@ func (h *Handler) InfraESPPDHWeb(w http.ResponseWriter, r *http.Request) {
 	h.renderFragment(w, "infra-esppdh", map[string]any{
 		"Views": h.esppdhValues(r.Context(), devs, time.Now()),
 		"Link":  h.esppdhCanInfra(r, permESPView, id),
+		"Light": h.newFrameFor(r), // Ampel nur im neuen Rahmen
 	})
 }

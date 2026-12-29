@@ -1,0 +1,366 @@
+package esppdh
+
+import (
+	"embed"
+	"encoding/json"
+	"fmt"
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+)
+
+// Vorlagen für Messaufgaben: „Ich will … messen“ statt „Ich brauche Baustein X an Pin Y“. Die
+// mitgelieferten Vorlagen liegen als Dateien unter templates/ im Programm, je mit Schlüssel und
+// Fassung. Beim Laden prüft templatesLoad jede gegen Bausteine, Platinen und Werte; eine fehlerhafte
+// Datei fällt schon im Test auf (TestTemplatesValid). Kennwörter stehen nie in einer Vorlage.
+//
+// Wer Bausteine, Pins, Werte oder Angaben einer Vorlage ändert, erhöht ihre Fassung (version).
+// Vorhandene Geräte bleiben, wie sie sind; ihre Seite zeigt dann „neuere Fassung vorhanden“.
+
+//go:embed templates/*.json
+var templateFiles embed.FS
+
+// Art der Messstelle, die eine Vorlage zu einem Wert anlegt. MeterCounter: Rohstand und darüber
+// eine berechnete Messstelle, die nur Zuwächse zählt – der Zähler des Geräts beginnt nach einem
+// Neustart bei 0.
+const (
+	MeterNone    = ""
+	MeterInstant = "instant"
+	MeterCounter = "counter"
+)
+
+// Template ist eine Vorlage.
+type Template struct {
+	Key     string `json:"key"`
+	Version int    `json:"version"`
+	Order   int    `json:"order"`
+
+	Name     string   `json:"name"`
+	Icon     string   `json:"icon"`
+	Measures string   `json:"measures"` // was gemessen wird
+	Needs    string   `json:"needs"`    // was man dafür braucht
+	Danger   []string `json:"danger"`   // Hinweis vor dem Anschlussbild, zu bestätigen
+
+	Kind       string                       `json:"kind"`       // Baustein
+	Fixed      map[string]string            `json:"fixed"`      // feste Felder des Bausteins
+	Pins       map[string]map[string]string `json:"pins"`       // Platine → Pins
+	Unsuitable map[string]string            `json:"unsuitable"` // Platine → Grund
+	Questions  []Question                   `json:"questions"`  // Schritt „Angaben“
+
+	Values []TemplateValue `json:"values"` // Werte, die zugeordnet werden
+	Main   string          `json:"main"`   // Hauptwert (Ampel, Widget)
+	Hourly bool            `json:"hourly"` // die Grenzen gelten der Menge je Stunde, nicht dem Wert
+
+	LimitLabel string `json:"limit_label"`
+	LimitUnit  string `json:"limit_unit"`
+
+	Threshold string `json:"threshold"` // Angabe, ab der StateOn gilt ("" = keine)
+	StateOn   string `json:"state_on"`
+	StateOff  string `json:"state_off"`
+
+	Parts  []Part   `json:"parts"`  // Einkaufsliste ohne Platine und Netzteil
+	Wiring []string `json:"wiring"` // Schritte zum Anschließen
+	Check  string   `json:"check"`  // woran man einen plausiblen Wert erkennt
+}
+
+// Question ist eine Angabe: entweder ein Feld des Bausteins (Field; Beschriftung, Hilfe und
+// Prüfung von dort) oder eine eigene Zahl der Vorlage (Key).
+type Question struct {
+	Field   string  `json:"field"`
+	Key     string  `json:"key"`
+	Label   string  `json:"label"`
+	Help    string  `json:"help"`
+	Default string  `json:"default"`
+	Unit    string  `json:"unit"`
+	Min     float64 `json:"min"`
+	Max     float64 `json:"max"`
+
+	// aus dem Baustein ergänzt
+	Type     string   `json:"-"` // number | select
+	Options  []string `json:"-"`
+	Required bool     `json:"-"`
+	OnlyKey  string   `json:"-"` // zählt nur, wenn diese Angabe …
+	OnlyVal  string   `json:"-"` // … diesen Wert hat
+}
+
+// Name: Name des Formularfelds.
+func (q Question) Name() string {
+	if q.Field != "" {
+		return q.Field
+	}
+	return q.Key
+}
+
+// TemplateValue: ein Wert des Bausteins, den die Vorlage zuordnet, und die Art der Messstelle dazu.
+type TemplateValue struct {
+	Key   string `json:"key"`
+	Meter string `json:"meter"`
+
+	Label string `json:"-"` // aus dem Baustein
+	Unit  string `json:"-"`
+}
+
+// Part ist eine Zeile der Einkaufsliste.
+type Part struct {
+	Qty  string `json:"qty"`
+	Name string `json:"name"`
+	Note string `json:"note"`
+}
+
+var templatesOnce = sync.OnceValues(func() ([]Template, error) {
+	entries, err := templateFiles.ReadDir("templates")
+	if err != nil {
+		return nil, err
+	}
+	var out []Template
+	for _, e := range entries {
+		raw, err := templateFiles.ReadFile("templates/" + e.Name())
+		if err != nil {
+			return nil, err
+		}
+		t, err := parseTemplate(raw)
+		if err != nil {
+			return nil, fmt.Errorf("Vorlage %s: %w", e.Name(), err)
+		}
+		if t.Key+".json" != e.Name() {
+			return nil, fmt.Errorf("Vorlage %s: Schlüssel %q passt nicht zum Dateinamen", e.Name(), t.Key)
+		}
+		out = append(out, t)
+	}
+	slices.SortFunc(out, func(a, b Template) int { return a.Order - b.Order })
+	return out, nil
+})
+
+// Templates: die mitgelieferten Vorlagen in fester Reihenfolge. Nur lesen.
+func Templates() ([]Template, error) { return templatesOnce() }
+
+// TemplateByKey: Vorlage zum Schlüssel.
+func TemplateByKey(key string) (Template, bool) {
+	list, _ := Templates()
+	for _, t := range list {
+		if t.Key == key {
+			return t, true
+		}
+	}
+	return Template{}, false
+}
+
+// parseTemplate liest und prüft eine Vorlage.
+func parseTemplate(raw []byte) (Template, error) {
+	var t Template
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&t); err != nil {
+		return t, err
+	}
+	def, ok := blockDef(t.Kind)
+	switch {
+	case t.Key == "" || t.Version < 1 || t.Name == "" || t.Measures == "" || t.Needs == "" || t.Check == "":
+		return t, fmt.Errorf("Schlüssel, Fassung, Name oder Beschreibung fehlt")
+	case !ok:
+		return t, fmt.Errorf("Baustein %q gibt es nicht", t.Kind)
+	case len(t.Danger) == 0:
+		return t, fmt.Errorf("der Hinweis auf elektrische Gefahr fehlt")
+	case len(t.Parts) == 0 || len(t.Wiring) == 0:
+		return t, fmt.Errorf("Einkaufsliste oder Anschluss fehlt")
+	}
+	fields := map[string]Field{}
+	for _, f := range def.Fields {
+		fields[f.Key] = f
+	}
+	for k := range t.Fixed {
+		if _, ok := fields[k]; !ok {
+			return t, fmt.Errorf("festes Feld %q gibt es am Baustein nicht", k)
+		}
+	}
+	for i := range t.Questions {
+		q := &t.Questions[i]
+		if q.Field == "" {
+			if q.Key == "" || q.Label == "" || q.Max <= q.Min || fields[q.Key].Key != "" {
+				return t, fmt.Errorf("Angabe %d unvollständig", i+1)
+			}
+			q.Type, q.Required = "number", true
+			continue
+		}
+		f, ok := fields[q.Field]
+		if !ok || f.Type == "pin" {
+			return t, fmt.Errorf("Angabe %q ist kein Feld des Bausteins", q.Field)
+		}
+		q.Label, q.Help, q.Type, q.Options, q.Required = f.Label, f.Help, f.Type, f.Options, f.Required
+		q.Min, q.Max, q.OnlyKey, q.OnlyVal = f.min, f.max, f.onlyIfKey, f.onlyIfValue
+		if q.Default == "" {
+			q.Default = f.Default
+		}
+	}
+	units := map[string]blockValue{}
+	for _, v := range blockValues[t.Kind] {
+		units[v.key] = v
+	}
+	main := false
+	for i := range t.Values {
+		v := &t.Values[i]
+		bv, ok := units[v.Key]
+		if !ok || (v.Meter != MeterNone && v.Meter != MeterInstant && v.Meter != MeterCounter) {
+			return t, fmt.Errorf("Wert %q oder seine Messstelle gibt es nicht", v.Key)
+		}
+		v.Label, v.Unit = bv.label, bv.unit
+		main = main || v.Key == t.Main
+		if v.Key == t.Main && t.Hourly && v.Meter != MeterCounter {
+			return t, fmt.Errorf("eine Menge je Stunde braucht eine Zähler-Messstelle")
+		}
+	}
+	if !main {
+		return t, fmt.Errorf("Hauptwert %q ist nicht unter den Werten", t.Main)
+	}
+	if t.Threshold != "" && (t.StateOn == "" || t.StateOff == "" || !slices.ContainsFunc(t.Questions, func(q Question) bool { return q.Key == t.Threshold })) {
+		return t, fmt.Errorf("Schwelle %q ohne Angabe oder Zustände", t.Threshold)
+	}
+	for _, b := range boards {
+		if b.Key == BoardOther {
+			continue
+		}
+		pins, has := t.Pins[b.Key]
+		if why := t.Unsuitable[b.Key]; (why != "") == has {
+			return t, fmt.Errorf("Platine %s: genau eins von Pins und Grund ist nötig", b.Key)
+		}
+		if !has {
+			continue
+		}
+		for _, f := range def.Fields {
+			if f.Type == "pin" && !slices.Contains(b.PinsFor(f), pins[f.Key]) {
+				return t, fmt.Errorf("Platine %s: %s = %q geht nicht", b.Key, f.Key, pins[f.Key])
+			}
+		}
+		blk, msgs := t.Block(b.Key, t.Defaults())
+		if msgs = append(msgs, ValidateBlocks(b, []Block{blk})...); len(msgs) > 0 {
+			return t, fmt.Errorf("Platine %s: %s", b.Key, strings.Join(msgs, " "))
+		}
+	}
+	return t, nil
+}
+
+// Defaults: die Vorgaben aller Angaben.
+func (t Template) Defaults() map[string]string {
+	out := map[string]string{}
+	for _, q := range t.Questions {
+		if q.OnlyKey == "" && q.Default != "" {
+			out[q.Name()] = q.Default
+		}
+	}
+	return out
+}
+
+// SuggestBoard: vorgeschlagene Platine je nach Anschluss (Anwender 28.12.2026).
+func SuggestBoard(wired bool) string {
+	if wired {
+		return "olimex-poe"
+	}
+	return "esp32dev"
+}
+
+// BoardProblem: warum die Platine für diese Vorlage und diesen Anschluss nicht geht ("" = geht).
+func (t Template) BoardProblem(boardKey string, wired bool) string {
+	b, ok := BoardByKey(boardKey)
+	switch {
+	case !ok:
+		return "Diese Platine gibt es nicht."
+	case b.Key == BoardOther:
+		return "Die Pins dieser Platine kennt das PDH nicht – bitte „Neues Gerät“ statt einer Vorlage nehmen."
+	case t.Unsuitable[b.Key] != "":
+		return t.Unsuitable[b.Key]
+	case wired && !b.Ethernet:
+		return "Diese Platine hat keinen Netzwerkanschluss (Kabel)."
+	}
+	return ""
+}
+
+// Block: Baustein der Vorlage auf der Platine mit den Angaben answers; Meldungen nur zu eigenen
+// Angaben der Vorlage – den Baustein selbst prüft ValidateBlocks.
+func (t Template) Block(boardKey string, answers map[string]string) (Block, []string) {
+	p := map[string]string{}
+	for k, v := range t.Fixed {
+		p[k] = v
+	}
+	for k, v := range t.Pins[boardKey] {
+		p[k] = v
+	}
+	var msgs []string
+	for _, q := range t.Questions {
+		v := strings.TrimSpace(answers[q.Name()])
+		if q.Field != "" {
+			if v != "" && (q.OnlyKey == "" || answers[q.OnlyKey] == q.OnlyVal) {
+				p[q.Field] = v
+			}
+			continue
+		}
+		if _, err := q.Number(v); err != nil {
+			msgs = append(msgs, err.Error())
+		}
+	}
+	return Block{Kind: t.Kind, Nr: 1, Params: p}, msgs
+}
+
+// Hints: Hinweise zu Angaben, die gehen, aber selten gemeint sind. Bürde: Bemessung siehe Feld „burden“ (blocks.go).
+func (t Template) Hints(answers map[string]string) []string {
+	if t.Kind != KindSCT013 || answers["clamp"] != clampCurrentOut {
+		return nil
+	}
+	b, ok := parseNumber(strings.TrimSpace(answers["burden"]), false)
+	switch {
+	case !ok || b <= 0:
+	case b > 20:
+		return []string{fmt.Sprintf("Bürde %s Ω: Die Zange misst damit nur bis etwa %s A. Höhere Ströme zeigt sie zu niedrig an und belastet den Pin. Für 100 A höchstens 20 Ω nehmen.", ExactNumber(b), GermanNumber(math.Round(2000/b)))}
+	case b < 5:
+		return []string{fmt.Sprintf("Bürde %s Ω: Das Signal ist sehr klein, kleine Ströme misst die Zange damit ungenau. Üblich sind 10 bis 20 Ω.", ExactNumber(b))}
+	}
+	return nil
+}
+
+// Number liest den Wert einer eigenen Angabe.
+func (q Question) Number(v string) (float64, error) {
+	f, err := ParseLimit(v)
+	if err != nil || f == nil || *f < q.Min || *f > q.Max {
+		return 0, fmt.Errorf("„%s“ muss eine Zahl von %s bis %s sein.", q.Label, GermanNumber(q.Min), GermanNumber(q.Max))
+	}
+	return *f, nil
+}
+
+// ParseLimit liest eine Zahl mit Dezimalkomma; leer = nil. Ein Punkt, der ein Tausenderpunkt sein
+// kann, ist ein Fehler.
+func ParseLimit(v string) (*float64, error) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return nil, nil
+	}
+	neg := strings.HasPrefix(v, "-")
+	v = strings.TrimPrefix(v, "-")
+	if ambiguousDecimal(v) {
+		return nil, fmt.Errorf("„%s“ ist nicht eindeutig – bitte ohne Tausenderpunkt, Dezimalstellen mit Komma.", short(v))
+	}
+	f, ok := parseNumber(v, false)
+	if !ok {
+		return nil, fmt.Errorf("„%s“ ist keine Zahl.", short(v))
+	}
+	if neg {
+		f = -f
+	}
+	return &f, nil
+}
+
+// GermanNumber: Zahl mit Dezimalkomma, höchstens drei Stellen, ohne Tausenderpunkt.
+func GermanNumber(f float64) string {
+	s := strconv.FormatFloat(f, 'f', 3, 64)
+	return strings.Replace(strings.TrimRight(strings.TrimRight(s, "0"), "."), ".", ",", 1)
+}
+
+// ExactNumber: Zahl mit Dezimalkomma, ohne zu runden – für Eingaben, die gespeichert und wieder angezeigt werden.
+func ExactNumber(f float64) string {
+	return strings.Replace(strconv.FormatFloat(f, 'f', -1, 64), ".", ",", 1)
+}
+
+// ValueTopic: Thema eines Werts des Bausteins der Vorlage.
+func (t Template) ValueTopic(slug, key string) string {
+	return fmt.Sprintf("esppdh/%s/%s-1/%s", slug, t.Kind, key)
+}

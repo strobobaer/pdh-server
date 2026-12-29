@@ -393,19 +393,38 @@ func totpReplaceCodes(ctx context.Context, tx pgx.Tx, uid string) ([]string, err
 }
 
 // ResetTwoFactor entfernt den zweiten Faktor einer Person samt Passkeys und beendet ihre Anmeldungen (Administrator oder Befehl
-// am Server „pdh 2fa-reset“). Gekoppelte Zugänge verlieren „mit zweitem Faktor“.
-func ResetTwoFactor(ctx context.Context, db interface {
+// am Server „pdh 2fa-reset“). Die PDH-App wird auf allen Geräten abgemeldet,
+// andere gekoppelte Zugänge verlieren „mit zweitem Faktor“.
+func ResetTwoFactor(ctx context.Context, db txStarter, uid string) error {
+	_, err := resetTwoFactorBy(ctx, db, uid, "")
+	return err
+}
+
+type txStarter interface {
 	Begin(context.Context) (pgx.Tx, error)
-}, uid string) error {
+}
+
+// resetTwoFactorBy: ResetTwoFactor durch eine Person (by, "" = Befehl am Server). Die abgemeldeten App-Geräte danach aus
+// appDeviceCache nehmen.
+func resetTwoFactorBy(ctx context.Context, db txStarter, uid, by string) ([]endedApp, error) {
 	tx, err := db.Begin(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Rollback(context.WithoutCancel(ctx))
 	if err := resetTwoFactorTx(ctx, tx, uid); err != nil {
-		return err
+		return nil, err
 	}
-	return tx.Commit(ctx)
+	apps, err := endAppDevices(ctx, tx, uid, by)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range apps {
+		if err := writeHistory(ctx, tx, "user", uid, "app_device_revoked", "App-Gerät", "", a.Name, "App-Gerät abgemeldet (Zwei-Faktor zurückgesetzt): "+a.Name, by); err != nil {
+			return nil, err
+		}
+	}
+	return apps, tx.Commit(ctx)
 }
 
 func resetTwoFactorTx(ctx context.Context, tx pgx.Tx, uid string) error {

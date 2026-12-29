@@ -328,6 +328,14 @@ func (s Store) List(ctx context.Context, q Q, f Filter) ([]*Document, error) {
 
 // DeleteDocument löscht ein Dokument, das nur Entwürfe hat (der Auslöser lehnt sonst ab).
 func (s Store) DeleteDocument(ctx context.Context, tx pgx.Tx, id string) error {
+	// Erst sperren, dann löschen: Wer das Dokument gerade einreicht, freigibt oder um eine Revision ergänzt, ist danach fertig, und die
+	// Prüfung der Datenbank (pdh_document_frozen) sieht dessen Stand. Ohne Sperre gälte der Stand vor dem Warten. Reihenfolge wie
+	// beim Freigeben: Dokument, dann Revisionen.
+	for _, q := range []string{`SELECT 1 FROM documents WHERE id = $1::uuid FOR UPDATE`, `SELECT 1 FROM document_revisions WHERE document_id = $1::uuid ORDER BY rev FOR UPDATE`} {
+		if _, err := tx.Exec(ctx, q, id); err != nil {
+			return err
+		}
+	}
 	_, err := tx.Exec(ctx, `DELETE FROM documents WHERE id = $1::uuid`, id)
 	return err
 }

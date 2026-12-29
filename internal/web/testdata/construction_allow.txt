@@ -76,6 +76,8 @@ global_dashboard_actions.go	kein Vorgang	nur ja/nein zum Vorgang nach Kennung; d
 plant_watch.go	kein Vorgang	gesperrte Anlagen fallen über die Bau-Sicht der Person weg (watchBody, cs), aus Vorgängen nur Zählwerte
 setup_easy.go	kein Vorgang	nur Zustandsart bzw. Kennung der Störung; die Easy-Wege sperren Anlagen im Bau (easySetupGate, easyLocked)
 esppdh_store.go	kein Vorgang	Speicherschicht: jeder Leseweg filtert selbst (scopeAllowedIDs, hasPermRec, Bau-Sicht in Schnellübersicht und Terminal)
+esppdh_template.go	kein Vorgang	Kennung des Geräts zur eigenen Absende-Kennung (nur für die Person, die es angelegt hat) und „Ergänzen“ nach Kennung hinter esppdhRecordAction (hasPermRec → recordPermFor)
+esppdh_wizard.go	kein Vorgang	nur Ja/Nein, ob eine Gerätekennung schon vergeben ist; die Anlage prüft esppdhCanInfra (hasPermRec)
 infra_esppdh.go	kein Vorgang	Geräte nur für die übergebenen Anlagen; Web-Reiter hinter den Pfad-Sperren, Schnellübersicht und Terminal filtern vorher
 construction_wege.go	kein Vorgang	Sperre selbst: faults nur als Bedingung mit den gesperrten Anlagen (analysisHidden, formInstLockCond)
 view_scope.go	kein Vorgang	Teil der zentralen Sichtregel: baut die Ansichtsrecht-Bedingung für sightCond
@@ -83,3 +85,8 @@ chamber.go	kein Vorgang	liest zum Bauteil nur Kennung und Nummer des nOK-Tickets
 nok_component.go	kein Vorgang	sperrt Ticketzeilen und sucht die Kennung des erledigten nOK-Tickets zum Vermerk am Bauteil; gibt keinen Titel und keinen Inhalt aus, Bestätigen verlangt das Recht an der Anlage (mayReportNOK)
 construction_assign.go	kein Vorgang	Zuweisen an Anlagen im Bau: liest beim geplanten Wartungstermin nur die Kennungen von Anlage und eingeteilter Person für die Mitgliedsprüfung – keinen Titel, keinen Inhalt
 directory_alive.go	kein Vorgang	sucht nur die Kennung des offenen eigenen Ausfall-Tickets (Vermerk statt zweitem Ticket); das Ticket selbst öffnet /tickets/{id} mit seiner Sicht
+tooling.go	kein Vorgang	Werkzeugarchiv: Recht am Lagerort eines Werkzeugs (toolingStorageOK, Lagerorte liegen nie in einer Anlage im Bau); an Anlagen prüfen hasPermRec und toolingAtInfra (Bau-Sperre)
+tooling_change.go	kein Vorgang	Werkzeugwechsel: Störungen zum Verknüpfen nur der Anlage der Einsatzstelle, jede einzeln über canViewRec gefiltert; die Prüfung liest nur ja/nein
+tooling_detail.go	kein Vorgang	Einsätze eines Werkzeugs: Titel der verknüpften Störung nimmt toolingUsesShown ohne canViewRec weg
+tooling_guard.go	kein Vorgang	Werkzeugarchiv: bildet nur einen Prüfwert über die Abteilungen, um eine Änderung zwischen Rechteprüfung und Buchung zu erkennen; angezeigt wird nichts
+tooling_job.go	kein Vorgang	Fällige Werkzeugwechsel: liest nur, bei wem die eigene Aufgabe des Einsatzes steht; Empfänger prüft toolingReceivers mit toolingAtInfra

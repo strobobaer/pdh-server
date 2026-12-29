@@ -1,0 +1,71 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Rechtskataster: Pflicht auf Anlagen anwenden (legal_apply.go) – auswählen, ansehen, bestätigen */}}
+{{$x := .Duty}}{{$f := .Form}}
+<div class="lb-page st-list-page lg-page">
+  {{with .Error}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
+  <header class="lg-head">
+    <h2 class="lg-h">{{$x.Title}}</h2>
+    <div class="lg-badges"><span class="badge b-gray">{{t $x.KindLabel}}</span> <span class="badge {{if eq $x.Binding "required"}}b-blue{{else}}b-gray{{end}}">{{t $x.BindingLabel}}</span></div>
+    <div class="lg-muted">{{$x.SourceTitle}} · {{$x.Paragraph}} · {{$x.TermText .Lang}}</div>
+  </header>
+  {{if $x.Changed}}<div class="lg-warn" role="note"><span><i class="ti ti-alert-circle" aria-hidden="true"></i> <b>{{t "Vorschrift geändert – bitte prüfen"}}</b> <a href="/rechtsquellen?id={{$x.SourceID}}">{{t "Zur Vorschrift"}}</a></span></div>{{end}}
+  {{if not .Preview}}
+  <form method="post" action="/rechtsquellen/pflicht/{{$x.ID}}/anwenden">
+    <input type="hidden" name="schritt" value="vorschau">
+    <section class="card lg-card">
+      <div class="card-title"><span>1. {{t "Angaben für alle gewählten Anlagen"}}</span></div>
+      <div class="lb-filter lg-form lg-flat">
+        <label class="lb-f"><span>{{t "Turnus in Monaten (0 = einmalig)"}} *</span><input class="form-input" type="number" name="interval_months" min="0" max="240" required value="{{$f.Months}}"></label>
+        <label class="lb-f"><span>{{t "Zuletzt erledigt"}}</span><input class="form-input" type="date" name="last_done" value="{{$f.LastDone}}"></label>
+        <label class="lb-f"><span>{{t "Nächste Fälligkeit (leer = zuletzt erledigt + Turnus)"}}</span><input class="form-input" type="date" name="next_due" value="{{$f.NextDue}}"></label>
+        <label class="lb-f"><span>{{t "Erinnern (Tage vorher)"}}</span><input class="form-input" type="number" name="remind_days" min="0" max="365" required value="{{$f.Remind}}"></label>
+        <label class="lb-f"><span>{{t "Verantwortlich (bekommt die Erinnerung)"}}</span>{{template "legal-person" (dict "Name" "responsible_to" "Empty" "– Admins –" "People" .People "ID" $f.Person "Who" $x.Responsible)}}</label>
+        <label class="lb-f"><span>{{t "Prüfer / Firma"}}</span><input class="form-input" name="inspector" maxlength="200" value="{{$f.Inspector}}"></label>
+        {{if or (eq $x.Kind "inspection") (eq $x.Kind "replacement")}}
+        <label class="lg-check"><input type="checkbox" name="month_end" value="1"{{if $f.MonthEnd}} checked{{end}}> {{t "Fälligkeit zum Monatsende (z. B. TÜV)"}}</label>
+        <label class="lg-check"><input type="checkbox" name="create_task" value="1"{{if $f.CreateTask}} checked{{end}}> {{t "Wartungsauftrag erzeugen (im Erinnerungsvorlauf)"}}</label>
+        {{end}}
+      </div>
+      <p class="lg-muted">{{t "Haben die Anlagen verschiedene Termine, die Pflicht mehrmals anwenden oder die Frist danach an der Anlage ändern."}}</p>
+    </section>
+    <section class="card lg-card">
+      <div class="card-title"><span>2. {{t "Anlagen ankreuzen"}}</span></div>
+      {{if .Plants}}
+      <label class="lb-f lg-find"><span>{{t "Anlagen filtern"}}</span><input class="form-input" type="search" data-lg-find autocomplete="off"></label>
+      <ul class="lg-plants">{{range .Plants}}<li data-lg-plant="{{.Path}} {{.TypeLabel}}"><label><input type="checkbox" name="anlage" value="{{.ID}}"{{if .Checked}} checked{{end}}{{if .Has}} disabled{{end}}> <span>{{or .Path .Name}} <span class="lg-muted">{{t .TypeLabel}}{{if .Has}} · {{t "hat diese Pflicht schon"}}{{end}}</span></span></label></li>{{end}}</ul>
+      {{else}}<p class="lb-empty">{{t "Keine Anlage, an der du Prüfpflichten anlegen darfst."}}</p>{{end}}
+    </section>
+    <div class="lb-btns"><button type="submit" class="btn btn-primary"{{if not .Plants}} disabled{{end}}><i class="ti ti-eye" aria-hidden="true"></i> {{t "Vorschau"}}</button> <a class="btn" href="/rechtsquellen?id={{$x.SourceID}}">{{t "Abbrechen"}}</a> <span class="lg-muted">{{t "Es wird noch nichts angelegt."}}</span></div>
+  </form>
+  {{else}}
+  <form method="post" action="/rechtsquellen/pflicht/{{$x.ID}}/anwenden" data-free-day>
+    <input type="hidden" name="schritt" value="anlegen"><input type="hidden" name="stand" value="{{$x.Stamp}}">
+    <input type="hidden" name="interval_months" value="{{$f.Months}}"><input type="hidden" name="last_done" value="{{$f.LastDone}}"><input type="hidden" name="next_due" value="{{$f.NextDue}}">
+    <input type="hidden" name="remind_days" value="{{$f.Remind}}"><input type="hidden" name="responsible_to" value="{{$f.Person}}"><input type="hidden" name="inspector" value="{{$f.Inspector}}">
+    {{if $f.MonthEnd}}<input type="hidden" name="month_end" value="1">{{end}}{{if $f.CreateTask}}<input type="hidden" name="create_task" value="1">{{end}}
+    <section class="card lg-card">
+      <div class="card-title"><span>{{t "Vorschau: Das wird angelegt"}}</span></div>
+      <dl class="lg-dl">
+        <dt>{{t "Turnus"}}</dt><dd>{{if eq $f.Months "0"}}{{t "einmalig"}}{{else}}{{t "alle"}} {{$f.Months}} {{t "Monate"}}{{end}}{{if $f.MonthEnd}} · {{t "zum Monatsende"}}{{end}}</dd>
+        <dt>{{t "Nächste Fälligkeit"}}</dt><dd>{{or .DueText "–"}}</dd>
+        <dt>{{t "Verantwortlich"}}</dt><dd>{{or .PersonName (t "– Admins –")}} · {{t "Erinnern (Tage vorher)"}}: {{$f.Remind}}</dd>
+        {{with $f.Inspector}}<dt>{{t "Prüfer / Firma"}}</dt><dd>{{.}}</dd>{{end}}
+      </dl>
+      {{if .NoDate}}<div class="lg-warn" role="note"><span><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Ohne Datum gibt es keine Fälligkeit und keine Erinnerung, bis jemand an der Anlage ein Datum einträgt."}}</span></div>{{end}}
+      {{if .Longer}}<div class="lg-warn" role="note"><span><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Der gewählte Turnus ist länger, als an der Pflicht steht. Bitte prüfen."}}</span></div>{{end}}
+      <ul class="lg-preview">{{range .Plants}}{{$p := .}}<li><input type="hidden" name="anlage" value="{{.ID}}">
+        <div><b>{{or .Path .Name}}</b>{{if .Same}}<br><span class="badge b-amber">{{t "gleicher Titel schon vorhanden"}}</span>{{end}}</div>
+        <select class="form-input" name="wahl_{{.ID}}" aria-label="{{t "Was soll geschehen?"}}: {{.Name}}">
+          {{if .Same}}<option value="skip" selected>{{t "Überspringen"}}</option>{{else}}<option value="neu" selected>{{t "Neu anlegen"}}</option>{{end}}
+          {{range .Options}}<option value="{{.Value}}">{{.Label}}</option>{{end}}
+          {{if .Same}}<option value="zusatz">{{t "Trotzdem neu anlegen"}}</option>{{else}}<option value="skip">{{t "Überspringen"}}</option>{{end}}
+        </select></li>{{end}}</ul>
+      <p class="lg-muted">{{t "Beim Zuordnen bleibt die vorhandene Prüfpflicht mit Frist und Grundlage, wie sie ist. Nur die Verknüpfung kommt dazu."}}</p>
+    </section>
+    <div class="lb-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Bestätigen und anlegen"}}</button> <button type="button" class="btn" data-lg-history hidden><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Auswahl ändern"}}</button> <a class="btn" href="/rechtsquellen?id={{$x.SourceID}}">{{t "Abbrechen"}}</a></div>
+  </form>
+  {{end}}
+</div>
+<script src="{{uiURL "pdh-legal.js"}}" defer></script>
+{{end}}

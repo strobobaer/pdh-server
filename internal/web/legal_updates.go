@@ -160,8 +160,8 @@ func legalStateFromZip(data []byte) (string, error) {
 		var parts []string
 		for _, a := range meta.Angaben {
 			text := strings.Join(strings.Fields(a.Text), " ")
-			// „Sonst“ nennt auch Ersetztes und Inkrafttreten; nur Änderungshinweise zählen.
-			if text == "" || (a.Art != "Stand" && a.Art != "Hinweis" && !strings.Contains(text, "Änderung") && !strings.Contains(text, "geändert")) {
+			// „Aufh“ kündigt die Aufhebung an. „Sonst“ nennt auch Ersetztes und Inkrafttreten; nur Änderungshinweise zählen.
+			if text == "" || (a.Art != "Stand" && a.Art != "Hinweis" && a.Art != "Aufh" && !strings.Contains(text, "Änderung") && !strings.Contains(text, "geändert")) {
 				continue
 			}
 			parts = append(parts, text)
@@ -593,7 +593,7 @@ func (h *Handler) legalNotifyProposals(ctx context.Context) error {
 		}
 		msg.add(ctx, f.responsible, line)
 	}
-	msg.send(ctx, "📚 Rechtsquellen: bitte prüfen und übernehmen oder verwerfen")
+	msg.send(ctx, "📚 Rechtskataster: bitte prüfen und übernehmen oder verwerfen")
 	return nil
 }
 
@@ -637,7 +637,7 @@ func (h *Handler) legalRemind(ctx context.Context, now time.Time, autoOn bool) e
 			msg.add(ctx, i.responsible, i.s.Title+" (fällig seit "+legalDate(due)+")")
 		}
 	}
-	msg.send(ctx, "📚 Rechtsquellen: bitte von Hand prüfen und „Geprüft“ vermerken")
+	msg.send(ctx, "📚 Rechtskataster: bitte von Hand prüfen und „Geprüft“ vermerken")
 	return nil
 }
 
@@ -701,7 +701,7 @@ func (h *Handler) StartLegalUpdates(ctx context.Context) {
 
 // legalProposal: offener Vorschlag auf der Seite.
 type legalProposal struct {
-	ID, Kind, KindLabel, Title, Old, New, Link string
+	ID, SourceID, Kind, KindLabel, Title, Old, New, Link string
 	Citation, FoundText                        string
 	HandEdited                                 bool
 }
@@ -709,7 +709,7 @@ type legalProposal struct {
 type legalHistoryRow struct{ At, User, Text, Old, New string }
 
 func (h *Handler) legalProposals(ctx context.Context, lang string) ([]legalProposal, error) {
-	rows, err := h.db.Query(ctx, `SELECT p.id::text, p.kind, p.title, p.old_state, p.new_state, p.link,
+	rows, err := h.db.Query(ctx, `SELECT p.id::text, COALESCE(p.source_id::text, ''), p.kind, p.title, p.old_state, p.new_state, p.link,
 			COALESCE(p.data->>'Citation', s.citation, ''), p.found_at, COALESCE(p.origin = 'update' AND p.kind = 'change' AND s.hand_edited, FALSE)
 		FROM legal_proposals p LEFT JOIN legal_sources s ON s.id = p.source_id
 		WHERE p.status = 'open' ORDER BY p.title, p.found_at`)
@@ -721,7 +721,7 @@ func (h *Handler) legalProposals(ctx context.Context, lang string) ([]legalPropo
 	for rows.Next() {
 		var p legalProposal
 		var found time.Time
-		if err := rows.Scan(&p.ID, &p.Kind, &p.Title, &p.Old, &p.New, &p.Link, &p.Citation, &found, &p.HandEdited); err != nil {
+		if err := rows.Scan(&p.ID, &p.SourceID, &p.Kind, &p.Title, &p.Old, &p.New, &p.Link, &p.Citation, &found, &p.HandEdited); err != nil {
 			return nil, err
 		}
 		p.FoundText = legalDate(found)
@@ -738,11 +738,12 @@ func (h *Handler) legalProposals(ctx context.Context, lang string) ([]legalPropo
 	return out, rows.Err()
 }
 
-func (h *Handler) legalHistory(ctx context.Context) ([]legalHistoryRow, error) {
+// legalHistory: die letzten Einträge, mit source nur die dieser Vorschrift.
+func (h *Handler) legalHistory(ctx context.Context, source string) ([]legalHistoryRow, error) {
 	rows, err := h.db.Query(ctx, `SELECT r.created_at, COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
 			COALESCE(r.message, ''), COALESCE(r.old_value, ''), COALESCE(r.new_value, '')
 		FROM record_history r LEFT JOIN users u ON u.id = r.created_by
-		WHERE r.ref_type = $1 ORDER BY r.created_at DESC LIMIT 50`, legalRefType)
+		WHERE r.ref_type = $1 AND ($2 = '' OR r.ref_id::text = $2) ORDER BY r.created_at DESC LIMIT 50`, legalRefType, source)
 	if err != nil {
 		return nil, err
 	}
@@ -888,10 +889,11 @@ func (h *Handler) legalDecide(ctx context.Context, id string, accept bool, userI
 		}
 		var newID string
 		err = tx.QueryRow(ctx, `INSERT INTO legal_sources (key, title, citation, url, edition, retrieved_on, mark, kind,
-				check_mode, check_url, interval_months, seen_state, updated_by)
-			VALUES ($1, $2, $3, $4, $5, NULLIF($6, '')::date, $7, $8, $9, $10, $11, $12, NULLIF($13, '')::uuid)
+				check_mode, check_url, interval_months, seen_state, updated_by, grp, valid_from)
+			VALUES ($1, $2, $3, $4, $5, NULLIF($6, '')::date, $7, $8, $9, $10, $11, $12, NULLIF($13, '')::uuid, $14, NULLIF($15, '')::date)
 			ON CONFLICT (key) DO NOTHING RETURNING id::text`,
-			key, e.Title, e.Citation, e.URL, e.Edition, e.Retrieved, e.Mark, e.Kind, mode, checkURL, months, seen, userID).Scan(&newID)
+			key, e.Title, e.Citation, e.URL, e.Edition, e.Retrieved, e.Mark, e.Kind, mode, checkURL, months, seen, userID,
+			legalGroupFor(key, e.Kind), legalValidFrom(key)).Scan(&newID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return uiError("Diese Vorschrift steht schon in der Liste. Bitte den Vorschlag verwerfen.")
 		}
@@ -931,7 +933,7 @@ func (h *Handler) legalDecide(ctx context.Context, id string, accept bool, userI
 func (h *Handler) legalProposalWeb(w http.ResponseWriter, r *http.Request, accept bool) {
 	lang := h.requestLang(r)
 	if !h.hasPermEverywhere(r, permLegalEdit) {
-		http.Error(w, tr(lang, "Keine Berechtigung: Rechtsquellen ändern darf, wer das Recht dafür in allen Abteilungen hat."), http.StatusForbidden)
+		http.Error(w, tr(lang, legalNoEdit), http.StatusForbidden)
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -940,14 +942,14 @@ func (h *Handler) legalProposalWeb(w http.ResponseWriter, r *http.Request, accep
 		return
 	}
 	if err := h.legalDecide(r.Context(), id, accept, getUser(r).ID); err != nil {
-		h.renderLegal(w, r, nil, "", http.StatusConflict, tr(lang, plainErr(err)))
+		h.renderLegalPage(w, r, legalView{sel: legalFrom(r), status: http.StatusConflict, err: tr(lang, plainErr(err))})
 		return
 	}
 	ok := "rejected"
 	if accept {
 		ok = "accepted"
 	}
-	http.Redirect(w, r, "/rechtsquellen?ok="+ok, http.StatusSeeOther)
+	http.Redirect(w, r, legalBackURL(r, ok), http.StatusSeeOther)
 }
 
 // LegalProposalAcceptWeb: POST /rechtsquellen/vorschlag/{id}/uebernehmen
@@ -964,7 +966,7 @@ func (h *Handler) LegalProposalRejectWeb(w http.ResponseWriter, r *http.Request)
 func (h *Handler) LegalCheckedWeb(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
 	if !h.hasPermEverywhere(r, permLegalEdit) {
-		http.Error(w, tr(lang, "Keine Berechtigung: Rechtsquellen ändern darf, wer das Recht dafür in allen Abteilungen hat."), http.StatusForbidden)
+		http.Error(w, tr(lang, legalNoEdit), http.StatusForbidden)
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -983,14 +985,14 @@ func (h *Handler) LegalCheckedWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.addHistory(r.Context(), legalRefType, id, "checked", "Stand", "", edition, "Von Hand geprüft: "+title, getUser(r).ID)
-	http.Redirect(w, r, "/rechtsquellen?ok=checked", http.StatusSeeOther)
+	http.Redirect(w, r, legalBackURL(r, "checked"), http.StatusSeeOther)
 }
 
 // LegalAutoWeb: POST /rechtsquellen/pruefung (aktiv=1 bzw. 0)
 func (h *Handler) LegalAutoWeb(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
 	if !h.hasPermEverywhere(r, permLegalAdmin) {
-		http.Error(w, tr(lang, "Keine Berechtigung: Die automatische Prüfung schaltet der Bereichsadministrator der Rechtsquellen."), http.StatusForbidden)
+		http.Error(w, tr(lang, "Keine Berechtigung: Die automatische Prüfung schaltet der Bereichsadministrator des Rechtskatasters."), http.StatusForbidden)
 		return
 	}
 	value := "0"

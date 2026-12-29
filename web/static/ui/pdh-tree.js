@@ -112,6 +112,44 @@
   }
   window.pdhTreeReveal = function (li) { if (tree && li && tree.contains(li)) reveal(li); };
 
+  // Handy: Die Liste zu „Alle …“ steht schon hinter dem Baum. Der Eintrag zeigt sie, statt dieselbe Seite neu zu laden
+  // (dann stünde wieder der Baum da). Führt er auf eine andere Adresse, zeigt die nächste Seite gleich die Liste.
+  var KEY_LIST = 'pdh_wt_list', PHONE = '(max-width:760px)';
+  function phone() { return !!(window.matchMedia && window.matchMedia(PHONE).matches); }
+  function listShown() { return wt.getAttribute('data-wt-view') !== 'tree'; }
+  function showList(on) {
+    wt.setAttribute('data-wt-view', on ? 'list' : 'tree');
+    var main = wt.querySelector('.wt-main'), back = main && main.querySelector('.wt-back');
+    if (on && main && !back) {
+      back = document.createElement('a');
+      back.className = 'wt-back'; back.href = '#';
+      var i = document.createElement('i'); i.className = 'ti ti-chevron-left'; i.setAttribute('aria-hidden', 'true');
+      back.appendChild(i); back.appendChild(document.createTextNode(' ' + T('Zurück')));
+      back.addEventListener('click', function (e) { e.preventDefault(); showList(false); setCurrent(tree.querySelector('.wt-all'), true); });
+      main.insertBefore(back, main.firstChild);
+    }
+    if (on) { window.scrollTo(0, 0); if (back) back.focus({ preventScroll: true }); }
+  }
+  function plain(href) { // Adresse ohne die Angaben, die nur die Ansicht wählen
+    var u = new URL(href, location.href);
+    ['baum', 'liste'].forEach(function (k) { u.searchParams.delete(k); });
+    u.searchParams.sort();
+    return u.pathname + '?' + u.searchParams.toString();
+  }
+  function toList(li, e) {
+    var a = link(li);
+    if (!a || !phone() || listShown() || e.ctrlKey || e.metaKey || e.shiftKey) return false;
+    if (plain(a.href) !== plain(location.href)) { put(session(), KEY_LIST, new URL(a.href, location.href).pathname); return false; }
+    e.preventDefault();
+    showList(true);
+    return true;
+  }
+  if (tree) {
+    var want = get(session(), KEY_LIST);
+    put(session(), KEY_LIST, null);
+    if (want === location.pathname && phone() && !listShown()) showList(true);
+  }
+
   if (tree) {
     // Zustand anwenden: nur der Weg zum gewählten Eintrag ist offen
     var act = selected();
@@ -159,6 +197,7 @@
       var tw = e.target.closest('[data-wt-toggle]');
       if (tw) { e.preventDefault(); setOpen(li, !isOpen(li)); setCurrent(li, false); return; }
       setCurrent(li, false);
+      if (li.classList.contains('wt-all') && toList(li, e)) return;
       if (e.target.closest('a[href]')) rememberAt(li);
       if (e.target.closest('a[href]') && expandable(li)) setOpen(li, true); // Knoten öffnen: aufklappen, Mitte zeigt seine Liste
     });

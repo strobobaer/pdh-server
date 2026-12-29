@@ -361,7 +361,11 @@ func (s *LogStore) Components() []string {
 	return out
 }
 
-// Stats: Anzahl je Stufe in den letzten 24 Stunden (Speicherpuffer).
+// AuthDenied: abgelehnte Anmeldungen und Bestätigungen (authLog in internal/web), ohne technische Meldungen des Bereichs „auth“.
+// Die Kachel im Server-Protokoll zählt damit und öffnet die Liste mit demselben Filter.
+var AuthDenied = Filter{MinLevel: "warn", Component: "auth", Text: "anmeldung fehlgeschlagen"}
+
+// Stats: Anzahl je Stufe in den letzten 24 Stunden (Speicherpuffer), dazu „auth“ nach AuthDenied.
 func (s *LogStore) Stats() map[string]int {
 	s.mu.Lock()
 	ring := s.snapshotLocked()
@@ -371,6 +375,9 @@ func (s *LogStore) Stats() map[string]int {
 	for _, e := range ring {
 		if e.Time.After(since) {
 			out[e.Level]++
+			if AuthDenied.match(e) {
+				out["auth"]++
+			}
 		}
 	}
 	return out

@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 )
@@ -165,6 +166,23 @@ func TestInfrastructureNewPrefill(t *testing.T) {
 	}
 	if strings.Contains(out, "DOMContentLoaded',function(){openNewNode") {
 		t.Error("Formular ohne ?new= geöffnet")
+	}
+}
+
+// „Neues Gerät“ unter Betriebsmittel öffnet das Formular mit den Arten des Bereichs, ohne Vorauswahl.
+func TestEquipmentNewForm(t *testing.T) {
+	d := InfraPageData{Types: infraTypes, NewEquipment: true, NewTypes: equipmentNewTypes()}
+	d.CanEditInfra = true
+	out := renderPage(t, loadTestTemplates(t), "infrastructure", d)
+	mustContain(t, "Neues Gerät", out, `<option value="">– Art wählen –</option>`, `<option value="vehicle">`, `<option value="hose">`, `<option value="building">`, `openNewNode("")`)
+	form := out[strings.Index(out, `id="new-node-form"`):]
+	if form = form[:strings.Index(form, "</form>")]; strings.Contains(form, `value="plant"`) {
+		t.Error("Maschinen gehören nicht zu den Betriebsmitteln")
+	}
+	for _, f := range []string{"equipment_web.go", "equipment_capture.go"} {
+		if b, _ := os.ReadFile(f); !strings.Contains(string(b), "Href: equipmentNewURL") {
+			t.Errorf("%s: „Neues Gerät“ öffnet nicht das Formular", f)
+		}
 	}
 }
 

@@ -550,5 +550,9 @@ func (h *Handler) PaletteWeb(w http.ResponseWriter, r *http.Request) {
 			items = append(items, it)
 		}
 	}
+	if b.NewFrame && len(items) < paletteMax { // Werkzeuge (tooling_widgets.go)
+		found := h.paletteTooling(r, q, b.Lang)
+		items = append(items, found[:min(len(found), paletteMax-len(items))]...)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }

@@ -101,10 +101,11 @@ type designDocRow struct {
 type designFlow struct {
 	Rev                                             int
 	State, Fingerprint, PreviewURL, ReturnNote, Why string
-	Stamp                                           string // Entwurf: Stand für „Freigeben“ (DraftStamp)
-	CanDirect                                       bool   // Entwurf: einreichen und freigeben in einem Schritt
-	WhyDirect                                       string // sonst der Grund (übersetzt)
-	Settings                                        bool   // nur das Vier-Augen-Prinzip sperrt, und die Person darf es umstellen
+	Stamp                                           string      // Entwurf: Stand für „Freigeben“ (DraftStamp)
+	CanDirect                                       bool        // Entwurf: einreichen und freigeben in einem Schritt
+	WhyDirect                                       string      // sonst der Grund (übersetzt)
+	Settings                                        bool        // nur das Vier-Augen-Prinzip sperrt, und die Person darf es umstellen
+	Delete                                          *ribbonItem // Entwurf der ersten Revision: das ganze Dokument löschen (ab Revision 2 „Entwurf löschen“)
 	docRevFlags
 }
 
@@ -132,6 +133,10 @@ func (h *Handler) designFlowFor(r *http.Request, doc *document.Document) *design
 	f.docRevFlags = h.docRevFlags(r, doc, rev)
 	f.PreviewURL = "/documents/" + doc.ID + "/revisions/" + strconv.Itoa(rev.Rev) + "/preview.pdf"
 	if rev.State == document.StateDraft {
+		if rev.Rev == 1 {
+			it := h.docDeleteItem(r, doc, "?back=design")
+			f.Delete = &it
+		}
 		f.Stamp = h.draftStamp(r.Context(), h.db, rev)
 		why := h.draftReleaseDenied(r, doc, rev)
 		f.CanDirect, f.WhyDirect, f.Settings = why == "", tr(lang, why), h.fourEyesLink(r, why)
@@ -562,6 +567,8 @@ func designFlowItems(b *BaseData, sel *designDocRow) []ribbonItem {
 			if f.Rev > 1 {
 				item(f.CanDelete, ribbonItem{Key: "design-delete-draft", Label: l("Entwurf löschen"), Icon: "ti-trash", Post: post + "delete?back=design",
 					Confirm: l("Diesen Entwurf wirklich löschen?")}, f.Why)
+			} else if f.Delete != nil {
+				out = append(out, *f.Delete)
 			}
 		case document.StateReview:
 			item(f.CanRelease, ribbonItem{Key: "design-release", Label: l("Freigeben"), Icon: "ti-check", Action: "form-submit", Arg: "dw-release"}, f.Why)

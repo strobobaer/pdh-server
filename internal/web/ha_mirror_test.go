@@ -380,10 +380,10 @@ func TestHAMirrorCardStates(t *testing.T) {
 	// Papierkorb: Knopf mit Recht, mit Größe in der Rückfrage
 	out = mirrorCard(t, mirrorStatusJSON(t, "aktiv", map[string]any{"mirror_on": true}, map[string]any{"trash_bytes": 3 << 20}), true, true, "")
 	sub(out, trash)
-	sub(out, "Papierkorb mit 3.0 MB endgültig leeren?")
+	sub(out, "Papierkorb mit 3,0 MB endgültig leeren?")
 	out = mirrorCard(t, mirrorStatusJSON(t, "aktiv", map[string]any{"mirror_on": true}, map[string]any{"trash_bytes": 3 << 20}), true, false, "")
 	none(out, trash)
-	sub(out, "3.0 MB")
+	sub(out, "3,0 MB")
 	out = mirrorCard(t, mirrorStatusJSON(t, "aktiv", map[string]any{"mirror_on": true}, map[string]any{"trash_bytes": 0}), true, true, "")
 	none(out, trash)
 	// ohne Recht: nur Anzeige

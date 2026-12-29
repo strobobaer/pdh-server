@@ -239,5 +239,5 @@
     setInterval(markCheck, 500); // Speichern und Verwerfen laufen auch ohne eigenes Ereignis
   }
 
-  window.pdhSave = { run: run, send: send, check: check, reveal: reveal, fields: fields, mark: mark, markCheck: markCheck };
+  window.pdhSave = { run: run, send: send, check: check, reveal: reveal, fields: fields, mark: mark, markCheck: markCheck, problem: htmxError };
 })();

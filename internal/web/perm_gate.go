@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"pdh/internal/core/users"
 	"pdh/internal/modules/document"
 )
@@ -132,6 +134,9 @@ func recordDeptQuery(refType string) string {
 	} else if refType == gaugeRef {
 		// Messmittel: eigene Abteilung, sonst die von Einsatz- und Aufbewahrungsort (Migration 269)
 		q = `SELECT department_id::text FROM gauge_department WHERE gauge_id = $1::uuid`
+	} else if refType == toolingRef {
+		// Werkzeug: eigene Abteilung, sonst die des Einsatz- bzw. Lagerorts (Migration 548)
+		q = `SELECT department_id::text FROM tooling_department WHERE item_id = $1::uuid`
 	} else if refType == "milestone" {
 		// Meilenstein: die Abteilungen seines Projekts (Anlage und Gruppe)
 		q = `SELECT idp.department_id::text FROM project_milestones m JOIN projects r ON r.id = m.project_id
@@ -173,6 +178,8 @@ func (h *Handler) recordDepartmentsBatch(ctx context.Context, refType string, id
 		q = `SELECT d.id::text, COALESCE(d.department_id, '` + docNoDept + `'::uuid)::text FROM documents d WHERE d.id = ANY($1::uuid[]) AND d.scope <> 'personal'`
 	case gaugeRef:
 		q = `SELECT gauge_id::text, department_id::text FROM gauge_department WHERE gauge_id = ANY($1::uuid[])`
+	case toolingRef:
+		q = `SELECT item_id::text, department_id::text FROM tooling_department WHERE item_id = ANY($1::uuid[])`
 	case partBomRef:
 		q = `SELECT id::text, department_id::text FROM part_boms WHERE id = ANY($1::uuid[]) AND department_id IS NOT NULL`
 	case labOrderRef:
@@ -250,6 +257,16 @@ func (h *Handler) hasPermRec(r *http.Request, perm, refType, id string) bool {
 // Typen und unbekannte Datensätze: ""). Die Kennung der Anlage kommt immer aus der Datenbank
 // (Schreibweise wie im Stand der Anlagen im Bau).
 func (h *Handler) recordScopeErr(ctx context.Context, refType, id string) (depts []string, infraID string, err error) {
+	if h.db == nil {
+		return recordScopeIn(ctx, nil, refType, id)
+	}
+	return recordScopeIn(ctx, h.db, refType, id)
+}
+
+// recordScopeIn: recordScopeErr über eine bestimmte Verbindung – in einer Transaktion ohne zweite aus dem Pool.
+func recordScopeIn(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, refType, id string) (depts []string, infraID string, err error) {
 	refType = refAlias(refType)
 	dq := recordDeptQuery(refType)
 	iq := ""
@@ -270,7 +287,7 @@ func (h *Handler) recordScopeErr(ctx context.Context, refType, id string) (depts
 	if id == "" || (dq == "" && iq == "") {
 		return nil, "", nil
 	}
-	if h.db == nil {
+	if q == nil {
 		return nil, "", errRecordDeptNoDB
 	}
 	if iq == "" {
@@ -281,7 +298,7 @@ func (h *Handler) recordScopeErr(ctx context.Context, refType, id string) (depts
 		dsel = `ARRAY(SELECT x.d FROM (` + dq + `) x(d) WHERE x.d IS NOT NULL AND x.d <> '')`
 	}
 	var all []string
-	if err := h.db.QueryRow(ctx, `SELECT COALESCE((`+iq+`), ''), `+dsel, id).Scan(&infraID, &all); err != nil {
+	if err := q.QueryRow(ctx, `SELECT COALESCE((`+iq+`), ''), `+dsel, id).Scan(&infraID, &all); err != nil {
 		return nil, "", err
 	}
 	if len(all) > 0 {
@@ -475,6 +492,7 @@ var areaAdminPerm = map[string]string{
 	esppdhRef:   permESPAdmin,     // ESPPDH: Geräte endgültig löschen
 	appRef:      permAppAdmin,     // PDH-App: Geräte und Anfragen
 	gaugeRef:    permGaugesAdmin,  // Messmittel: endgültig löschen
+	toolingRef:  permToolingAdmin, // Werkzeuge: endgültig löschen
 	labOrderRef: permLabAdmin,     // Labor: Prüfaufträge endgültig löschen
 	labPlanRef:  permLabAdmin,     // Labor: Prüfpläne endgültig löschen
 	docRef:      permFormsAdmin,   // Formulare: Dokumente löschen (im Bereich Design: design.admin, siehe designHas)
@@ -534,7 +552,11 @@ var gateRules = []gateRule{
 	// Rechtsquellen haben keine Abteilung: das Recht muss überall gelten
 	gr(wPost, permLegalAdmin, gateEverywhere, false, `^/rechtsquellen`+gID+`/delete$`),
 	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen(?:/`+uuidRe+`)?/?$`),
-	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen`+gID+`/geprueft$`),
+	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen`+gID+`/(?:geprueft|gilt)$`),
+	gr(wPost, permLegalAdmin, gateEverywhere, false, `^/rechtsquellen/pflicht`+gID+`/delete$`),
+	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen/pflicht(?:`+gID+`(?:/bestaetigen)?)?/?$`),
+	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen/pflichtvorschlag/(?:uebernehmen|verwerfen)$`),
+	// /rechtsquellen/pflicht/{id}/anwenden hat keine Regel: das Recht an jeder Anlage prüft der Handler (legal_apply.go)
 	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen/vorschlag`+gID+`/(?:uebernehmen|verwerfen)$`),
 	gr(wPost, permLegalAdmin, gateEverywhere, false, `^/rechtsquellen/pruefung$`),
 	// E-Mail-Eingang (mailin_web.go): Prüfliste entscheiden, Postfach einrichten
@@ -604,6 +626,19 @@ var gateRules = []gateRule{
 	gr(wPost, permGaugesEdit, gaugeRef, false, `^/gauges`+gID+`/(?:edit|retire)$`),
 	gr(wPost, permGaugesCalibrate, gaugeRef, false, `^/gauges`+gID+`/(?:calibrate|ticket)$`),
 	gr(wPost, permGaugesIssue, gaugeRef, false, `^/gauges`+gID+`/(?:issue|return|send|receive)$`),
+	// ── Werkzeugarchiv (tooling*.go): Werkzeug an seiner Abteilung; Ziel-Abteilung, Anlage und Einsatzstelle prüft der
+	// Handler. Arten und Gründe gelten für alle Abteilungen. Zurücknehmen: das Recht hängt am Schritt (Handler) ──
+	gr(wPost, permToolingAdmin, toolingRef, false, `^/werkzeuge`+gID+`/delete$`),
+	gr(wPost, permToolingEdit, toolingRef, false, `^/werkzeuge`+gID+`/edit$`),
+	gr(wPost, permToolingSharpen, toolingRef, false, `^/werkzeuge`+gID+`/(?:geschaerft|lager|stumpf)$`),
+	gr(wPost, permToolingRetire, toolingRef, false, `^/werkzeuge`+gID+`/(?:ausmustern|ablehnen)$`),
+	gr(wPost, permToolingChange, toolingRef, false, `^/werkzeuge`+gID+`/vorschlag$`),
+	gr(wPost, permToolingView, toolingRef, false, `^/werkzeuge`+gID+`/zurueck$`),
+	gr(wPost, permToolingEdit, "", false, `^/werkzeuge(?:/reihe|/stellen(?:`+gID+`)?)?/?$`),
+	gr(wPost, permToolingChange, "", false, `^/werkzeuge/wechsel$`),
+	gr(wPost, permToolingSharpen, "", false, `^/werkzeuge/schaerfen$`),
+	gr(wPost, permToolingEdit, gateEverywhere, false, `^/werkzeuge/(?:arten|gruende|einheiten)(?:`+gID+`)?$`),
+	gr(wPost, permToolingChange, "", false, `^/werkzeuge/einsaetze`+gID+`/werte$`), // Werkzeug und Anlage prüft der Handler
 	// ── Labor (lab*.go): Löschen nur Bereichsadministrator; Anlage und Abteilung beim Anlegen und Ändern prüft der Handler ──
 	gr(wPost, permLabAdmin, labOrderRef, false, `^/lab`+gID+`/delete$`),
 	gr(wPost, permLabAdmin, labPlanRef, false, `^/lab/plans`+gID+`/delete$`),
@@ -707,8 +742,9 @@ var gateRules = []gateRule{
 	// ESPPDH: Gerät löschen nur Bereichsadministrator; anlegen, ändern, sperren, neues Kennwort,
 	// Firmware bauen und Bau abbrechen mit esppdh.edit (für ein Gerät in der Abteilung seiner Anlage)
 	gr(wPost, permESPAdmin, esppdhRef, false, `^/import/esppdh`+gID+`/delete$`),
-	gr(wPost, permESPEdit, esppdhRef, false, `^/import/esppdh`+gID+`(?:/lock|/password|/web-password(?:/new)?|/build(?:`+gID+`/cancel)?)?$`),
+	gr(wPost, permESPEdit, esppdhRef, false, `^/import/esppdh`+gID+`(?:/lock|/password|/web-password(?:/new)?|/build(?:`+gID+`/cancel)?|/grenzen|/geprueft|/ergaenzen)?$`),
 	gr(wPost, permESPEdit, "", false, `^/import/esppdh/?$`),
+	gr(wPost, permESPEdit, "", false, `^/import/esppdh/vorlage$`), // Assistent „Aus Vorlage“ (esppdh_wizard.go)
 	// Firmware übers Netz aufspielen mit esppdh.ota am Gerät (esppdh_ota.go)
 	gr(wPost, permESPOTA, esppdhRef, false, `^/import/esppdh`+gID+`/ota$`),
 	// Sammelaktion: esppdh.ota (der Knopf prüft zusätzlich „überall“)
@@ -812,6 +848,7 @@ var gateRules = []gateRule{
 	// ── IT ──
 	gr(wPost, "it.edit", "", false, `^(?:/api/v1)?/it/?$`),
 	gr(wAll, "it.edit", "it_asset", true, `^(?:/api/v1)?/it`+gID+`/(?:edit-web|status-web|status)$`),
+	gr(wPost, itNetPermAdmin, "it_asset", false, `^/it`+gID+`/delete-web$`),
 	// Netz-Abgleich: einrichten und Vorschläge mit it.netsync, Schalter am Asset mit it.edit (Abteilung des Assets)
 	gr(wPost, permITNetsync, "", false, `^/it/net/(?:settings|run|candidates/adopt|candidates/ignore)$`),
 	gr(wPost, "it.edit", "it_asset", false, `^/it`+gID+`/net-(?:monitor|detach|reattach|grace)$`),

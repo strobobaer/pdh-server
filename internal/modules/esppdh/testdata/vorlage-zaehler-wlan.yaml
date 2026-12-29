@@ -1,0 +1,106 @@
+# ESPPDH: vom PDH erzeugt – Änderungen gehen beim nächsten Bau verloren.
+# Kennwörter stehen nicht hier, sondern als !secret in der Geheimnis-Datei.
+
+esphome:
+  name: esppdh-vorlage-zaehler
+  friendly_name: !literal "Vorlage Vorhandener Stromzähler"
+
+esp32:
+  board: esp32dev
+
+logger:
+
+wifi:
+  networks:
+    - ssid: !literal "Werk-Produktion"
+      password: !secret wifi_password
+  ap:
+    ssid: esppdh-vorlage-zaehler
+    password: !secret ap_password
+
+captive_portal:
+
+web_server:
+  port: 80
+  version: 3
+  ota: false
+  local: true
+  auth:
+    username: pdh
+    password: !secret web_password
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+safe_mode:
+
+mqtt:
+  broker: !literal "mqtt.werk.example"
+  port: 1883
+  username: esppdh-vorlage-zaehler
+  password: !secret mqtt_password
+  client_id: esppdh-vorlage-zaehler
+  topic_prefix: esppdh/vorlage-zaehler
+  discovery: false
+  discover_ip: false
+  log_topic: null
+  reboot_timeout: 0s
+  birth_message:
+    topic: esppdh/vorlage-zaehler/status
+    payload: online
+    retain: true
+  will_message:
+    topic: esppdh/vorlage-zaehler/status
+    payload: offline
+    retain: true
+  shutdown_message:
+    topic: esppdh/vorlage-zaehler/status
+    payload: offline
+    retain: true
+
+sensor:
+  - platform: pulse_meter
+    name: S0-Zähler 1 Leistung
+    pin:
+      number: GPIO4
+      mode:
+        input: true
+        pullup: true
+    internal_filter: 20ms
+    unit_of_measurement: W
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 0
+    filters:
+      - multiply: 60
+      - throttle_average: 10s
+      - heartbeat: 10s
+    state_topic: esppdh/vorlage-zaehler/s0-1/leistung
+    total:
+      name: S0-Zähler 1 Zählerstand
+      unit_of_measurement: kWh
+      device_class: energy
+      state_class: total_increasing
+      accuracy_decimals: 3
+      filters:
+        - multiply: 0.001
+        - heartbeat: 10s
+      state_topic: esppdh/vorlage-zaehler/s0-1/zaehlerstand
+  - platform: uptime
+    name: Laufzeit
+    update_interval: 10s
+    state_topic: esppdh/vorlage-zaehler/info/laufzeit
+    retain: false
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      name: Adresse
+      state_topic: esppdh/vorlage-zaehler/info/adresse
+  - platform: template
+    name: Firmware
+    lambda: return {""};
+    update_interval: 60s
+    state_topic: esppdh/vorlage-zaehler/info/firmware
+    retain: true

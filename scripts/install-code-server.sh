@@ -14,7 +14,8 @@
 #     und lässt nur Administratoren hinein.
 #   * Arbeitsordner ist dieses Repository (/workspace/pdh im Container).
 #   * Trägt PDH_CODESERVER_INTERNAL_URL in /etc/pdh/pdh.env ein und startet
-#     den Dienst pdh neu.
+#     den Dienst pdh neu (nicht mit PDH_OHNE_NEUSTART=1: pdh-install.sh
+#     startet ihn dann selbst neu).
 # Erneut ausführen ist gefahrlos (Einstellungen und Erweiterungen bleiben im Volume pdh_codeserver).
 set -Eeuo pipefail
 
@@ -43,13 +44,13 @@ port_owner() { ss -ltnpH "( sport = :$1 )" 2>/dev/null | sed -nE 's/.*users:\(\(
 is_codeserver() { curl -fsS --max-time 3 "http://127.0.0.1:$1/healthz" 2>/dev/null | grep -q '"status"'; }
 own_port() { sed -nE 's#^PDH_CODESERVER_INTERNAL_URL=http://127\.0\.0\.1:([0-9]+).*#\1#p' "$pdh_env" 2>/dev/null | tail -n 1; }
 
-register() { # PDH auf die Adresse zeigen lassen und neu starten
+register() { # PDH auf die Adresse zeigen lassen und neu starten (außer mit PDH_OHNE_NEUSTART=1)
     mkdir -p "$(dirname "$pdh_env")"
     touch "$pdh_env"
     sed -i '/^PDH_CODESERVER_INTERNAL_URL=/d' "$pdh_env"
     printf 'PDH_CODESERVER_INTERNAL_URL=%s\n' "$1" >> "$pdh_env"
     chmod 600 "$pdh_env"
-    systemctl restart pdh
+    [[ "${PDH_OHNE_NEUSTART:-0}" == 1 ]] || systemctl restart pdh
 }
 
 # ── vorhandenen code-server übernehmen statt einen neuen zu starten ──
@@ -190,7 +191,8 @@ if [[ -n "${PDH_CODESERVER_VERSION:-}" ]]; then
     chmod 644 "$pin_file"
 fi
 
-log "Trage code-server in ${pdh_env} ein und starte das PDH neu"
+if [[ "${PDH_OHNE_NEUSTART:-0}" == 1 ]]; then log "Trage code-server in ${pdh_env} ein (das PDH wird jetzt nicht neu gestartet)"
+else log "Trage code-server in ${pdh_env} ein und starte das PDH neu"; fi
 register "http://127.0.0.1:${port}"
 
 cat <<EOF
