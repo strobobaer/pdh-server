@@ -268,8 +268,10 @@ func TestAppCrewTime(t *testing.T) {
 	s.pick(s.uid, s.other)
 	body := map[string]any{"start": at(3), "end": at(2), "kind": "other", "note": "Schichtübergabe"}
 	once := s.once()
-	for range 2 {
-		s.do("time/entries", body, 200, once)
+	for range 2 { // auch die Wiederholung nach verlorener Antwort nennt alle Einträge
+		if m := s.do("time/entries", body, 200, once); len(m["entries"].([]any)) != 2 || len(m["people"].([]any)) != 2 {
+			t.Errorf("einträge: %v", m)
+		}
 	}
 	if s.booked(s.uid) != 1 || s.booked(s.other) != 1 || s.count(`SELECT count(*) FROM time_entries WHERE user_id = $1::uuid AND pending`, s.other) != 0 {
 		t.Error("zeit nicht je einmal gebucht")
@@ -285,8 +287,19 @@ func TestAppCrewTime(t *testing.T) {
 	if len(team) != 1 || len(team[0].(map[string]any)["busy"].([]any)) == 0 || strings.Contains(fmt.Sprint(team), "Schicht") {
 		t.Errorf("belegte zeiten: %v", team)
 	}
-	// Abbruch bei der zweiten Person nimmt die erste zurück
 	s.exec(`DELETE FROM time_entries WHERE user_id = $1::uuid`, s.other)
+	// Zurücknehmen: die Antwort nennt je Person ihren Eintrag
+	m = s.do("time/entries", body, 200, "")
+	for _, x := range m["entries"].([]any) {
+		e := x.(map[string]any)
+		s.actor = e["user"].(string)
+		s.do("time/entries/"+e["id"].(string)+"/remove", map[string]any{}, 200, "")
+	}
+	s.actor = ""
+	if s.booked(s.uid) != 0 || s.booked(s.other) != 0 {
+		t.Error("nicht für beide zurückgenommen")
+	}
+	// Abbruch bei der zweiten Person nimmt die erste zurück
 	s.grantOnly(s.other, "time.track", false)
 	ref := map[string]any{"start": at(3), "end": at(2), "kind": "ref", "ref_type": "fault", "id": s.idOf("faults", "Stoerung"), "note": "x"}
 	if rec, _ := s.post("/api/app/v1/time/entries", ref, ""); rec.Code == 200 && s.booked(s.other) != 1 || rec.Code != 200 && s.booked(s.uid)+s.booked(s.other) != 0 {
@@ -410,7 +423,9 @@ func TestAppCrewApprove(t *testing.T) {
 		return url.Values{"confirm_code": {rq.Code}, "user_id": {lead.ID}, "types[]": {"fault"}, "kind": {"team"}, "group_id": {g}, "may_create": {"on"}}
 	}
 	page := func() string { return e.do("GET", "/app/requests/"+rq.ID, mgr, nil).Body.String() }
-	post := func(g string) *httptest.ResponseRecorder { return e.do("POST", "/app/requests/"+rq.ID+"/approve", mgr, form(g)) }
+	post := func(g string) *httptest.ResponseRecorder {
+		return e.do("POST", "/app/requests/"+rq.ID+"/approve", mgr, form(g))
+	}
 	if strings.Contains(page(), `name="kind" value`) || post(own).Code != 422 {
 		t.Error("ausgeschaltet und trotzdem möglich")
 	}

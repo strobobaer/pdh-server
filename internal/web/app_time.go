@@ -110,7 +110,16 @@ func (h *Handler) AppTimeAddAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if typ, id := appStepResult(r); typ == appStepTime {
-		terminalJSON(w, http.StatusOK, map[string]any{"id": id, "message": ""})
+		out := map[string]any{"id": id, "message": ""}
+		if crew := crewOf(r.Context()); crew != nil {
+			entries, err := h.appCrewEntries(r.Context(), crew, id)
+			if err != nil {
+				appUnavailable(w, err, "time", id, "app: zeiten des teams lesen")
+				return
+			}
+			out["people"], out["entries"] = crewNames(crew.Members), entries
+		}
+		terminalJSON(w, http.StatusOK, out)
 		return
 	}
 	bad := func(msg string) { appJSONErr(w, http.StatusUnprocessableEntity, "app_invalid_input", msg) }
@@ -230,7 +239,36 @@ func (h *Handler) appTimeAddCrew(w http.ResponseWriter, r *http.Request, crew *a
 	if ref := v.Get("ref_type"); ref != "" {
 		h.crewNote(ctx, historyRef(ref), v.Get("ref_id"), "Zeit gebucht")
 	}
-	terminalJSON(w, http.StatusOK, map[string]any{"id": done[0].id, "message": msg, "people": crewNames(crew.Members)})
+	entries := make([]map[string]string, len(done)) // zum Zurücknehmen: jeder Eintrag als seine Person
+	for i, b := range done {
+		entries[i] = map[string]string{"id": b.id, "user": b.user.ID}
+	}
+	terminalJSON(w, http.StatusOK, map[string]any{"id": done[0].id, "message": msg, "people": crewNames(crew.Members), "entries": entries})
+}
+
+// appCrewEntries: nach einer verlorenen Antwort die Einträge aller Gewählten zur Buchung id. Zeiten einer Person
+// überschneiden sich nie, deshalb gibt es je Person höchstens einen Eintrag mit genau diesem Beginn und Ende.
+func (h *Handler) appCrewEntries(ctx context.Context, crew *appCrew, id string) ([]map[string]string, error) {
+	ids := make([]string, len(crew.Members))
+	for i, u := range crew.Members {
+		ids[i] = u.ID
+	}
+	rows, err := h.db.Query(ctx, `SELECT t.id::text, t.user_id::text FROM time_entries t JOIN time_entries f ON f.id = $1::uuid
+		WHERE t.user_id = ANY($2::uuid[]) AND t.started_at = f.started_at AND t.ended_at = f.ended_at AND t.created_at >= f.created_at
+		ORDER BY t.id <> f.id, t.created_at`, id, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []map[string]string{}
+	for rows.Next() {
+		var e, u string
+		if err := rows.Scan(&e, &u); err != nil {
+			return nil, err
+		}
+		out = append(out, map[string]string{"id": e, "user": u})
+	}
+	return out, rows.Err()
 }
 
 // appOwnTime: gehört die Buchung der Person? found = es gibt sie noch. false, false, false = Antwort ist geschrieben.

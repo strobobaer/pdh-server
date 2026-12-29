@@ -135,58 +135,6 @@ func crewAll(r *http.Request, check func(*http.Request) bool) bool {
 
 // ── Sicht ───────────────────────────────────────────────────────────────────
 
-// crewScope: die gemeinsame Sicht. And enthält die Sicht jeder Person (sightCond verlangt alle); die Felder außen sind
-// der gemeinsame Teil für Stellen, die sie einzeln lesen.
-func (h *Handler) crewScope(ctx context.Context, uid, own string, others []rbac.CrewMember,
-	build func(context.Context, string, string) (*deptScope, error)) (*deptScope, error) {
-	out := &deptScope{UserID: uid, All: true}
-	blocked := map[string]bool{}
-	var firstErr error
-	for _, m := range append([]rbac.CrewMember{{UserID: uid, Role: own}}, others...) {
-		mctx := ctx
-		if act, ok := adminActorOf(ctx); ok && act.uid == uid && m.UserID != uid {
-			mctx = withAdminActorWay(ctx, m.UserID, "", act.way, act.path)
-		}
-		s, err := build(mctx, m.UserID, m.Role)
-		if err != nil && firstErr == nil {
-			firstErr = err
-		}
-		if s == nil {
-			continue
-		}
-		out.And = append(out.And, s)
-		out.Locked = out.Locked || s.Locked
-		out.Broken = out.Broken || s.Broken
-		for _, id := range s.Blocked {
-			blocked[id] = true
-		}
-		switch {
-		case s.All:
-		case out.All:
-			out.All, out.Departments = false, append([]string{}, s.Departments...)
-		default:
-			out.Departments = slices.DeleteFunc(out.Departments, func(d string) bool { return !slices.Contains(s.Departments, d) })
-		}
-	}
-	out.Blocked = idList(blocked)
-	if len(out.And) == 0 {
-		return nil, firstErr
-	}
-	return out, firstErr
-}
-
-// eachScope: verbindet die Bedingung jeder Person der gemeinsamen Sicht mit AND (Platzhalter fortlaufend ab $n+1).
-func eachScope(s *deptScope, n int, one func(*deptScope, int) (string, []any)) (string, []any) {
-	var parts []string
-	var args []any
-	for _, m := range s.And {
-		if c, a := one(m, n+len(args)); c != "" {
-			parts, args = append(parts, "("+c+")"), append(args, a...)
-		}
-	}
-	return strings.Join(parts, " AND "), args
-}
-
 // crewSight: Anlagen im Bau – gesperrt, was für eine Person gesperrt ist; Mitglied nur, wo es alle sind.
 func crewSight(list []constructionSight) constructionSight {
 	out := list[0]

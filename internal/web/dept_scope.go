@@ -10,6 +10,7 @@ import (
 	"pdh/internal/core/assignees"
 	"pdh/internal/core/rbac"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -43,7 +44,7 @@ type deptScope struct {
 	Broker      []string     // Arten, deren nicht zugewiesene Vorgänge die Person verteilt (nur zu Views)
 	Ownerless   []string     // Arten, deren Vorgänge ohne Zuständigen alle sehen (rights.unassigned_open)
 	Home        []string     // Grenze eines Administrators mit Stammabteilung: bei Vorgängen auch für Beteiligte
-	And         []*deptScope // Team-Gerät: die Sicht jeder gewählten Person, alle müssen gelten (app_crew.go)
+	And         []*deptScope // Team-Gerät: die Sicht jeder gewählten Person, alle müssen gelten (crewScope)
 	Locked      bool         // Person nicht ladbar: nichts sichtbar, keine Ausnahme (Beteiligung, Broker, Schalter)
 }
 
@@ -1130,4 +1131,56 @@ func (h *Handler) scopeGantt(ctx context.Context, s *deptScope, items []GanttIte
 		}
 	}
 	return out
+}
+
+// crewScope: die gemeinsame Sicht. And enthält die Sicht jeder Person (sightCond verlangt alle); die Felder außen sind
+// der gemeinsame Teil für Stellen, die sie einzeln lesen.
+func (h *Handler) crewScope(ctx context.Context, uid, own string, others []rbac.CrewMember,
+	build func(context.Context, string, string) (*deptScope, error)) (*deptScope, error) {
+	out := &deptScope{UserID: uid, All: true}
+	blocked := map[string]bool{}
+	var firstErr error
+	for _, m := range append([]rbac.CrewMember{{UserID: uid, Role: own}}, others...) {
+		mctx := ctx
+		if act, ok := adminActorOf(ctx); ok && act.uid == uid && m.UserID != uid {
+			mctx = withAdminActorWay(ctx, m.UserID, "", act.way, act.path)
+		}
+		s, err := build(mctx, m.UserID, m.Role)
+		if err != nil && firstErr == nil {
+			firstErr = err
+		}
+		if s == nil {
+			continue
+		}
+		out.And = append(out.And, s)
+		out.Locked = out.Locked || s.Locked
+		out.Broken = out.Broken || s.Broken
+		for _, id := range s.Blocked {
+			blocked[id] = true
+		}
+		switch {
+		case s.All:
+		case out.All:
+			out.All, out.Departments = false, append([]string{}, s.Departments...)
+		default:
+			out.Departments = slices.DeleteFunc(out.Departments, func(d string) bool { return !slices.Contains(s.Departments, d) })
+		}
+	}
+	out.Blocked = idList(blocked)
+	if len(out.And) == 0 {
+		return nil, firstErr
+	}
+	return out, firstErr
+}
+
+// eachScope: verbindet die Bedingung jeder Person der gemeinsamen Sicht mit AND (Platzhalter fortlaufend ab $n+1).
+func eachScope(s *deptScope, n int, one func(*deptScope, int) (string, []any)) (string, []any) {
+	var parts []string
+	var args []any
+	for _, m := range s.And {
+		if c, a := one(m, n+len(args)); c != "" {
+			parts, args = append(parts, "("+c+")"), append(args, a...)
+		}
+	}
+	return strings.Join(parts, " AND "), args
 }

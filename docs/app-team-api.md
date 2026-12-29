@@ -46,6 +46,8 @@ Eine abgelaufene Auswahl nimmt der Server nur für schreibende Anfragen an, dere
   nennt das Team-Gerät.
 - **Zeiten:** jede Person bekommt dieselbe Zeit, sofort gültig. Ist jemand belegt, antwortet der Server 409 mit dem
   Namen und bucht für niemanden. `GET /time/day` nennt in `team` die belegten Minuten der übrigen, ohne Titel.
+  Die Antwort auf eine Buchung nennt in `entries` je Person `{id, user}`; zurückgenommen wird jeder Eintrag mit dieser
+  Person als `X-PDH-Actor`.
 - **Abschluss-Assistent:** die Gewählten sind dabei und stehen nicht mehr in `colleagues`; weitere Kollegen bestätigen
   wie bisher.
 - **Material:** wird einmal gebucht, die Namen stehen in der Bemerkung.
