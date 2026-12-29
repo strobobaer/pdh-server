@@ -561,7 +561,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 
 23. **Werkzeugarchiv** (Bereich „Werkzeuge“; Entwurf `2026-12-28-werkzeugarchiv-design.md`, Antworten in Abschnitt 17, Festlegungen aus
     der Prüfung in 18): Paket 1 und 2 (Akte, Einsatzstellen, Wechsel, Reihenerfassung, „geschärft zurück“, Ausmustern, Laufleistung,
-    Intervalle, Meldungen; Migrationen 548–550) mit 0.82.488 gebaut (`core/tooling`, `tooling*.go`); offen Browserprüfung am
+    Intervalle, Meldungen; Migrationen 548–550) mit 0.82.489 gebaut (`core/tooling`, `tooling*.go`); offen Browserprüfung am
     Testverbund. Es fehlen Paket 3–6: Schärfauftrag und Versand, Terminal, Kleinteile als Menge samt „Aus dem Lager übernehmen“,
     Zerspaner mit Kopf/Messer/Satz, Auswertungen. Dauerregeln: Einsätze und Zustände nur über `internal/core/tooling` buchen (Sperre
     Einsatzstelle, dann Werkzeuge nach ID), aus der Oberfläche nur über `toolingBook` (Rechte vor der Transaktion, Grundlage darin

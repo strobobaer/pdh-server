@@ -1,7 +1,7 @@
 # Werkzeugarchiv, Paket 1 und 2 – Bauplan
 
 Entwurf: `docs/superpowers/specs/2026-12-28-werkzeugarchiv-design.md` (Abschnitt 17 geht vor).
-Migrationen 548–550 (551, 552 Reserve). Beide Pakete zusammen als Version 0.82.488.
+Migrationen 548–550 (551, 552 Reserve). Beide Pakete zusammen als Version 0.82.489.
 
 ## Aufbau
 
