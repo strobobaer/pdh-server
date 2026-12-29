@@ -9,10 +9,6 @@ if [[ "${LAB_FAKE_HA:-}" == 1 ]]; then
     /app/fakeha -socket "${PDH_HA_SOCKET:-/run/pdh-ha/api.sock}" -seen /tmp/lab-seen &
 fi
 while true; do
-    # Versuch „version“ (mirror-lab.sh): das PDH liest Migrationen sonst nur aus sich selbst. Nur mit der
-    # Dummy-Migration den Entwicklungsschalter setzen, damit alles andere wie im Betrieb läuft.
-    unset PDH_DEV_FILES
-    if [[ -f /app/migrations/9999_mirror_lab_dummy.up.sql ]]; then export PDH_DEV_FILES=/app; fi
     /app/pdh &
     pid=$!
     echo "$pid" >/tmp/pdh.pid

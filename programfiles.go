@@ -20,8 +20,34 @@ var programFiles embed.FS
 // Übersetzungen und Migrationen von dort – Änderungen an Seiten wirken ohne neuen Bau. Nie im Betrieb setzen.
 const DevFilesEnv = "PDH_DEV_FILES"
 
-// DevFilesDir liefert den Ordner des Entwicklungsschalters ("" = aus, der Normalfall).
-func DevFilesDir() string { return strings.TrimSpace(os.Getenv(DevFilesEnv)) }
+// production: Betriebsart „production“. Dort gilt der Entwicklungsschalter nie.
+func production() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("PDH_SERVER_ENV")), "production")
+}
+
+// DevFilesDir liefert den Ordner des Entwicklungsschalters ("" = aus, der Normalfall; im Betrieb immer).
+func DevFilesDir() string {
+	if production() {
+		return ""
+	}
+	return strings.TrimSpace(os.Getenv(DevFilesEnv))
+}
+
+// DevFilesIgnored liefert den Ordner, wenn der Schalter im Betrieb gesetzt ist und deshalb nicht wirkt.
+func DevFilesIgnored() string {
+	if !production() {
+		return ""
+	}
+	return strings.TrimSpace(os.Getenv(DevFilesEnv))
+}
+
+// FilesSource nennt für Meldungen, woher Files liest.
+func FilesSource() string {
+	if dir := DevFilesDir(); dir != "" {
+		return "Ordner " + dir + " (" + DevFilesEnv + ")"
+	}
+	return "im Programm"
+}
 
 // Files liefert die Dateien des Programms unter ihren Pfaden im Quellordner (z. B. "web/templates/login.gohtml").
 func Files() fs.FS {

@@ -16,6 +16,10 @@ im Kapitel „Versionen & Updates“ an.
 - Update: Startet das PDH neu, während die neue Version noch gebaut wird, läuft es jetzt mit der bisherigen Version weiter. Bisher brach der Start ab, bis die neue Version fertig war.
 - Update: Die bisherige Version führt in dieser Zeit keine Datenbank-Änderungen der neuen Version mehr aus.
 - Beim Update **auf** diese Version kann das ein letztes Mal auftreten: Startet das PDH dabei von selbst neu, ist es bis zum Ende des Updates nicht erreichbar.
+- Verbund: Der wartende Server startet nicht mehr alle 35 Sekunden neu, wenn der aktive Server schon aktualisiert ist und er selbst noch die alte Version hat.
+- Verbund: Kann der wartende Server den Stand der Datenbank nicht lesen, bleibt die Anmeldung dort eingeschränkt, bis die Prüfung gelingt.
+- Update: Lässt sich nicht feststellen, ob Datenbank-Änderungen anstehen, bricht der Start mit einer Meldung ab. Bisher liefen sie dann ohne Sicherung.
+- Lässt sich die Anmeldeseite nicht aufbauen, erscheint ein verständlicher Hinweis statt einer leeren Seite.
 
 ## [0.82.492] – 2026-12-29
 

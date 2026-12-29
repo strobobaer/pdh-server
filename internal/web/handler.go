@@ -2327,6 +2327,12 @@ func (h *Handler) Routes() chi.Router {
 
 // ── Helpers ──────────────────────────────────────────────────
 
+// loginBroken steht allein (ohne Vorlagen, Stil und Skripte): Genau die sind hier das Problem.
+const loginBroken = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PDH</title></head>
+<body><h1>Die Anmeldeseite kann gerade nicht angezeigt werden</h1>
+<p>Bitte in ein paar Minuten neu laden. Bleibt die Meldung stehen, bitte die Administration informieren: Die Ursache steht im Server-Protokoll.</p>
+<p><a href="/login">Neu laden</a></p></body></html>`
+
 func (h *Handler) render(w http.ResponseWriter, tmpl string, data interface{}) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	t, err := h.tmpl.Clone()
@@ -2336,8 +2342,18 @@ func (h *Handler) render(w http.ResponseWriter, tmpl string, data interface{}) {
 	}
 	t = bindLang(t, langOf(data))
 	if tmpl == "login" {
-		lt, _ := parsePages(t, "login.gohtml")
-		lt.ExecuteTemplate(w, "login.gohtml", data)
+		var page bytes.Buffer
+		lt, err := parsePages(t, "login.gohtml")
+		if err == nil {
+			err = lt.ExecuteTemplate(&page, "login.gohtml", data)
+		}
+		if err != nil {
+			componentLog("http").Error().Err(err).Str("dateien", pdh.FilesSource()).Msg("anmeldeseite lässt sich nicht aufbauen")
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(loginBroken))
+			return
+		}
+		_, _ = w.Write(page.Bytes())
 		return
 	}
 	if _, err2 := parsePages(t, tmpl+".gohtml"); err2 != nil {

@@ -9,8 +9,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog/log"
 
+	"pdh"
 	"pdh/internal/mirror"
 	"pdh/pkg/config"
 	"pdh/pkg/database"
@@ -51,12 +53,45 @@ func detectWithRetry(tries int, wait time.Duration, detect func() (mirror.Mode, 
 	return m, err
 }
 
-// watchSchemaCatchUp: Im eingeschränkten Spiegel alle every prüfen, ob die
-// Datenbank den Programmstand erreicht hat (keine offenen Migrationen mehr,
-// d. h. der aktive Server ist aktualisiert und das Schema repliziert). Dann
-// genau einmal done rufen und zurückkehren. Fehler: weiter warten. Jede Prüfung
+// schemaState: Datenbank im Vergleich zu den Migrationen dieses Programms.
+type schemaState struct {
+	Behind bool // die Datenbank hinkt hinterher (offene Migrationen)
+	Ahead  bool // die Datenbank kennt Migrationen, die dieses Programm nicht kennt
+}
+
+// fits: Datenbank und Programm passen zusammen. „Nichts offen“ allein genügt nicht: Eine weitere Datenbank hat auch nichts offen.
+func (s schemaState) fits() bool { return !s.Behind && !s.Ahead }
+
+// loadSchemaState liest den Stand. Bei einem Fehler ist er unbekannt – nie als „passt“ werten.
+func loadSchemaState(ctx context.Context, pool *pgxpool.Pool) (schemaState, error) {
+	pending, initialized, err := database.PendingMigrations(ctx, pool, pdh.Migrations())
+	if err != nil {
+		return schemaState{}, err
+	}
+	applied, known, err := database.MigrationVersions(ctx, pool, pdh.Migrations())
+	if err != nil {
+		return schemaState{}, err
+	}
+	return schemaState{Behind: schemaBehind(pending, initialized), Ahead: schemaAhead(applied, known)}, nil
+}
+
+// mirrorRestriction: Ist der Spiegel eingeschränkt, und mit welchem Hinweis? Im Zweifel (Stand nicht lesbar) ja.
+func mirrorRestriction(s schemaState, err error) (restricted bool, reason string) {
+	switch {
+	case err != nil:
+		return true, ""
+	case s.Ahead:
+		return true, "Programm zu alt für diese Datenbank"
+	}
+	return !s.fits(), ""
+}
+
+// watchSchemaCatchUp: Im eingeschränkten Spiegel alle every prüfen, ob Datenbank
+// und Programm wieder zusammenpassen: nichts offen (der aktive Server ist
+// aktualisiert, das Schema repliziert) und nichts Unbekanntes in der Datenbank.
+// Dann genau einmal done rufen und zurückkehren. Fehler: weiter warten. Jede Prüfung
 // ist auf every begrenzt; every <= 0 wird auf 1 s gesetzt.
-func watchSchemaCatchUp(ctx context.Context, every time.Duration, pending func(context.Context) (int, error), done func()) {
+func watchSchemaCatchUp(ctx context.Context, every time.Duration, state func(context.Context) (schemaState, error), done func()) {
 	if every <= 0 {
 		every = time.Second
 	}
@@ -69,12 +104,12 @@ func watchSchemaCatchUp(ctx context.Context, every time.Duration, pending func(c
 		case <-t.C:
 		}
 		pctx, cancel := context.WithTimeout(ctx, every)
-		n, err := pending(pctx)
+		s, err := state(pctx)
 		cancel()
 		if ctx.Err() != nil {
 			return
 		}
-		if err == nil && n == 0 {
+		if err == nil && s.fits() {
 			done()
 			return
 		}

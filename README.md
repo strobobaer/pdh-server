@@ -329,7 +329,7 @@ Betrieb keine Rolle – so startet das PDH auch mitten in einem Update.
 
 Nur fuer die Entwicklung: `PDH_DEV_FILES=.` liest Vorlagen, Uebersetzungen und Migrationen aus dem angegebenen Ordner
 (`make run` setzt das). Geaenderte Seiten wirken dann beim naechsten Aufruf, die gemeinsamen Bausteine nach einem Neustart.
-Nie im Betrieb setzen.
+Nie im Betrieb setzen: Mit `PDH_SERVER_ENV=production` ignoriert das PDH den Schalter und meldet ihn als Fehler im Protokoll.
 
 Uploads werden lokal im Ordner `uploads/` gespeichert und unter `/uploads/` ausgeliefert.
 

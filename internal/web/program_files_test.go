@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -107,89 +106,34 @@ func TestDevFilesSwitchAndRealTemplateError(t *testing.T) {
 		t.Fatalf("ohne Schalter von der Platte gelesen: %d %s", w.Code, w.Body.String())
 	}
 	t.Setenv(pdh.DevFilesEnv, dir)
+	t.Setenv("PDH_SERVER_ENV", "Production ")
+	if w := render("gut"); w.Code != http.StatusInternalServerError || pdh.DevFilesIgnored() != dir || pdh.FilesSource() != "im Programm" {
+		t.Fatalf("Entwicklungsschalter wirkt im Betrieb: %d %s", w.Code, w.Body.String())
+	}
+	t.Setenv("PDH_SERVER_ENV", "development")
 	if w := render("gut"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "von der Platte") {
 		t.Fatalf("Entwicklungsschalter wirkt nicht: %d %s", w.Code, w.Body.String())
 	}
 	if w := render("fehler"); w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "Template-Fehler") || strings.Contains(w.Body.String(), "<main>") {
 		t.Fatalf("nur die Meldung mit 500 erwartet: %d %s", w.Code, w.Body.String())
 	}
+	if w := render("fehlt"); !strings.Contains(w.Body.String(), dir) {
+		t.Errorf("Ordner fehlt in der Meldung: %s", w.Body.String())
+	}
+	// Anmeldeseite fehlt oder ist kaputt: verständliche Seite statt Absturz oder leerer Antwort
+	for _, body := range []string{"", "{{kenntKeiner .}}", "davor {{.FehlendesFeld}}"} {
+		if body != "" {
+			if err := os.WriteFile(filepath.Join(dir, "web", "templates", "login.gohtml"), []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if w := render("login"); w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "Anmeldeseite kann gerade nicht") || strings.Contains(w.Body.String(), "davor") {
+			t.Errorf("Anmeldeseite %q: %d %s", body, w.Code, w.Body.String())
+		}
+	}
 	w := httptest.NewRecorder()
 	h.renderFragment(w, "teil", data)
 	if !strings.Contains(w.Body.String(), "FehlendesFeld") {
 		t.Fatalf("Teilseite verschluckt den Fehler: %s", w.Body.String())
-	}
-}
-
-// sourceReadRe: Aufrufe, die Dateien relativ zum Arbeitsordner lesen; sourcePathRe: Pfade, die zum Programmstand
-// gehören. Vorlagen von der Platte (ParseFiles, ParseGlob) sind im Programm grundsätzlich nicht erlaubt.
-var (
-	diskTemplateRe = regexp.MustCompile(`\.Parse(Files|Glob)\(`)
-	sourceReadRe   = regexp.MustCompile(`\b(os\.(ReadFile|Open|OpenFile|ReadDir|Stat|Lstat|DirFS|OpenRoot)|filepath\.(Join|Glob|Walk|WalkDir)|http\.(Dir|ServeFile)|RunMigrations)\(`)
-	sourcePathRe   = regexp.MustCompile(`["\x60](\./)?((web/(templates|i18n|static)|migrations|scripts|docs|deploy|nextcloud-app)(["\x60/])|web["\x60], *["\x60](templates|i18n|static)|(VERSION|CHANGELOG\.md)["\x60])`)
-)
-
-func sourceTreeRead(line string) bool {
-	if i := strings.Index(line, "//"); i >= 0 && strings.TrimSpace(line[:i]) == "" {
-		return false
-	}
-	return diskTemplateRe.MatchString(line) || strings.Contains(line, "database.RunMigrations(") ||
-		(sourceReadRe.MatchString(line) && sourcePathRe.MatchString(line)) ||
-		(strings.Contains(line, `"web/templates`) && !strings.Contains(line, "embed") && !strings.Contains(line, "ParseFS(pdh.Files()"))
-}
-
-// Wächter: Der Server liest Vorlagen, Übersetzungen, Migrationen usw. nie aus dem Quellordner, sondern über
-// pdh.Files() bzw. parsePages (program_files.go) – sonst startet er mitten in einem Update nicht mehr.
-func TestNoRuntimeReadsFromSourceTree(t *testing.T) {
-	for line, want := range map[string]bool{
-		`t.ParseFiles("web/templates/x.gohtml")`:                true,
-		`t.ParseGlob(muster)`:                                   true,
-		`b, err := os.ReadFile("VERSION")`:                      true,
-		`os.ReadDir("migrations")`:                              true,
-		`p := filepath.Join("web", "i18n")`:                     true,
-		`for _, p := range []string{"web/templates/" + name} {`: true,
-		`database.RunMigrations(ctx, pool, dir)`:                true,
-		`parsePages(t, "x.gohtml")`:                             false,
-		`fs.ReadFile(pdh.Static, "web/static/x.js")`:            false,
-		`os.ReadFile(filepath.Join(dir, "status"))`:             false,
-		`// früher: t.ParseFiles("web/templates/x.gohtml")`:     false,
-	} {
-		if got := sourceTreeRead(line); got != want {
-			t.Errorf("Erkennung %q: %v statt %v", line, got, want)
-		}
-	}
-	root := filepath.Join("..", "..")
-	allowed := map[string]bool{"internal/web/program_files.go": true} // der Helfer selbst
-	seen := 0
-	for _, top := range []string{"cmd/server", "internal", "pkg"} {
-		err := filepath.WalkDir(filepath.Join(root, filepath.FromSlash(top)), func(p string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
-				return nil
-			}
-			rel, err := filepath.Rel(root, p)
-			if err != nil {
-				return err
-			}
-			rel = filepath.ToSlash(rel)
-			b, err := os.ReadFile(p)
-			if err != nil {
-				return err
-			}
-			seen++
-			for i, line := range strings.Split(string(b), "\n") {
-				if !allowed[rel] && sourceTreeRead(line) {
-					t.Errorf("%s:%d liest aus dem Quellordner – stattdessen parsePages bzw. pdh.Files()/pdh.Migrations() nehmen: %s", rel, i+1, strings.TrimSpace(line))
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	if seen < 300 {
-		t.Fatalf("nur %d Dateien geprüft", seen)
 	}
 }

@@ -254,7 +254,9 @@ func PendingMigrations(ctx context.Context, pool *pgxpool.Pool, files fs.FS) (pe
 	if !exists {
 		// aeltere Installation ohne Migrationstabelle, aber mit Daten?
 		var users bool
-		_ = pool.QueryRow(ctx, `SELECT to_regclass('public.users') IS NOT NULL`).Scan(&users)
+		if err := pool.QueryRow(ctx, `SELECT to_regclass('public.users') IS NOT NULL`).Scan(&users); err != nil {
+			return nil, false, err // sonst gälte eine Datenbank mit Daten als frisch und bliebe ungesichert
+		}
 		if !users {
 			return nil, false, nil
 		}

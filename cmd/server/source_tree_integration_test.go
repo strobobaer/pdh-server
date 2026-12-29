@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -25,7 +26,7 @@ import (
 
 // Das gebaute Programm startet in einem Arbeitsordner, dessen Quelltext schon weiter ist: Vorlagen mit einer
 // unbekannten Funktion und eine Migration, die es nicht kennt. Es muss Seiten liefern und darf die Migration
-// nicht ausführen (Testverbund 0.82.487 → 0.82.492).
+// nicht ausführen (Testverbund 0.82.487 → 0.82.492) – auch nicht, wenn der Entwicklungsschalter im Betrieb gesetzt ist.
 func TestServerStartsWithNewerSourceTreeIntegration(t *testing.T) {
 	dsn := os.Getenv("PDH_TEST_DSN")
 	if dsn == "" {
@@ -42,11 +43,17 @@ func TestServerStartsWithNewerSourceTreeIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Ein Mensch muss da sein, sonst öffnet das PDH den Einrichtungsassistenten
-	if _, err := pool.Exec(ctx, `INSERT INTO users (username, email, password_hash, first_name, last_name, role, active, department, phone)
-		VALUES ('zz-quellordner', 'zz-quellordner@localhost', '!', 'Quell', 'Ordner', 'worker', false, '', '') ON CONFLICT DO NOTHING`); err != nil {
+	var user string
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, email, password_hash, first_name, last_name, role, active, department, phone)
+		VALUES ($1, $1 || '@localhost', '!', 'Quell', 'Ordner', 'worker', false, '', '') RETURNING id::text`,
+		fmt.Sprintf("zz-quellordner-%d", time.Now().UnixNano())).Scan(&user); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE username = 'zz-quellordner'`) }()
+	defer func() { // nur den eben selbst angelegten
+		if _, err := pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1::uuid`, user); err != nil {
+			t.Error(err)
+		}
+	}()
 
 	bin := filepath.Join(t.TempDir(), "pdh")
 	if runtime.GOOS == "windows" {
@@ -82,7 +89,7 @@ func TestServerStartsWithNewerSourceTreeIntegration(t *testing.T) {
 	pw, _ := u.User.Password()
 	cmd := exec.CommandContext(ctx, bin)
 	cmd.Dir = work
-	cmd.Env = append(os.Environ(), pdh.DevFilesEnv+"=", "PDH_ENV_FILE="+filepath.Join(work, "pdh.env"), "PDH_SERVER_ENV=production", "PDH_SERVER_HOST=127.0.0.1", "PDH_SERVER_PORT="+port,
+	cmd.Env = append(os.Environ(), pdh.DevFilesEnv+"="+work, "PDH_ENV_FILE="+filepath.Join(work, "pdh.env"), "PDH_SERVER_ENV=production", "PDH_SERVER_HOST=127.0.0.1", "PDH_SERVER_PORT="+port,
 		"PDH_DATABASE_HOST="+u.Hostname(), "PDH_DATABASE_PORT="+u.Port(), "PDH_DATABASE_USER="+u.User.Username(), "PDH_DATABASE_PASSWORD="+pw,
 		"PDH_DATABASE_NAME="+strings.TrimPrefix(u.Path, "/"), "PDH_DATABASE_SSLMODE=disable", "PDH_SKIP_UPDATE_BACKUP=1",
 		"PDH_AUTH_JWTSECRET=test-jwt-secret-0123456789abcdefghijklmnopqrstuv", "PDH_SETTINGS_KEY=test-settings-key-0123456789abcdefghijklmnopqrs")
@@ -120,6 +127,9 @@ func TestServerStartsWithNewerSourceTreeIntegration(t *testing.T) {
 	}
 	if code, body := get("/login"); code != http.StatusOK || !strings.Contains(body, "<form") {
 		t.Errorf("Anmeldeseite: %d %.300s", code, body)
+	}
+	if !strings.Contains(log.String(), pdh.DevFilesEnv+" wird im Betrieb") {
+		t.Error("kein Fehler im Protokoll über den Entwicklungsschalter im Betrieb")
 	}
 	var foreign int
 	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM schema_migrations WHERE version = 9999`).Scan(&foreign); err != nil || foreign != 0 {

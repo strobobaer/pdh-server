@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"html/template"
 
 	"pdh"
@@ -16,7 +17,11 @@ func parsePages(t *template.Template, names ...string) (*template.Template, erro
 	for i, n := range names {
 		paths[i] = templateDir + n
 	}
-	return t.ParseFS(pdh.Files(), paths...)
+	out, err := t.ParseFS(pdh.Files(), paths...)
+	if err != nil {
+		return nil, fmt.Errorf("Vorlagen %s: %w", pdh.FilesSource(), err)
+	}
+	return out, nil
 }
 
 // LoadTemplates lädt beide Rahmen und alle gemeinsamen Bausteine – die Grundlage jeder Seite.
