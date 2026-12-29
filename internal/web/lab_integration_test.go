@@ -549,6 +549,18 @@ func TestLabFourEyesAndProtocol(t *testing.T) {
 	if len(copied) != 1 {
 		t.Errorf("Kopie auf dem Laufwerk: %v", copied)
 	}
+	if !strings.Contains(filepath.Base(copied[0]), "Pr") || e.id(`SELECT filename FROM attachments WHERE ref_type = 'lab_order' AND ref_id = $1::uuid`, o)[:len("Prüfprotokoll ")] != "Prüfprotokoll " {
+		t.Error("Dateiname ohne „Prüfprotokoll“")
+	}
+	// Zurück-Taste: neue Kennung, gleicher Stand → Hinweis statt zweiter Datei, die Vorschau bietet das Ablegen nicht mehr an
+	if w := e.post(e.h.LabProtocolWeb, o, "protocol", r2, url.Values{"job": {newPrintJob()}, "stand": {run.deposit.Stand}}); locQuery(w, "msg") != msgLabProtocolSame || stored() != 1 {
+		t.Errorf("zweite Ablage: %s, %d abgelegt", w.Header().Get("Location"), stored())
+	}
+	run = &printRun{}
+	e.serve("/lab/{id}/protocol", func(w http.ResponseWriter, r *http.Request) { e.h.LabProtocolPreview(w, withPrintRun(r, run)) }, e.req("GET", "/lab/"+o+"/protocol", r2, nil))
+	if run.deposit != nil || run.note != msgLabProtocolKept {
+		t.Errorf("Vorschau nach dem Ablegen: %+v %q", run.deposit, run.note)
+	}
 	// Datei nur mit Sicht
 	aid := e.id(`SELECT id::text FROM attachments WHERE ref_type = 'lab_order' AND ref_id = $1::uuid`, o)
 	rr := e.serve("/lab/{id}/files/{aid}", e.h.LabFileWeb, e.req("GET", "/lab/"+o+"/files/"+aid, r2, nil))

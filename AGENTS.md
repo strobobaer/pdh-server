@@ -657,6 +657,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Zusage („weiter“), ein begonnenes Etikett klärt nur die Person, und ihre Antwort gilt nur für die gesehene Nummer des Standes (`hand_stand`).
     „Verwerfen“ meldet die Kennung als verbraucht an (`PrintDropWeb`). Ablagen aus der Vorschau über `printDepositClaim`, Ergebnis in derselben Transaktion
     (`printDepositIn`); nach einem Commit-Fehler erst `printDeposited` fragen, dann aufräumen.
+    Browserfunde mit 0.82.507 behoben (keine Migration); offen erneute Browserprüfung am Testverbund und echte Drucker. Dauerregeln: Was nur Bedienung ist, bekommt im Ausdruck
+    `lb-noprint` oder steht in `OFF`/`pdh-print.css` (`offPaper` in `pdh-print.js`); Verbindungen zu Druckern nur über `printer_conn.go` (`printerDial`,
+    `printerFault` mit `sent`); Zahlen der Druckansicht über `printCount`, nie `clampInt`; gleicher Parameter in Spalte und Vergleich bekommt einen Typ
+    (`$1::text`; Wächter `TestSQLParameterTypes`, sieht nur fest geschriebene Abfragen).
 
 32. **IP-Wechsel mit einem Skript** (Anwender 29.12.2026): `scripts/pdh-ip-wechsel.sh` mit 0.82.496 gebaut (Adresse mit Rückfallfrist,
     Firewall samt aller VLANs aus „Netzwerk“ (`net_segments`), nginx, Nextcloud; Test `TestIPWechselScript`), nur für Einzelserver; offen Probe an

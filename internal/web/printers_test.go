@@ -59,6 +59,8 @@ func TestZebraStatusParsing(t *testing.T) {
 
 // Ein Schein-Zebra auf 127.0.0.1: beantwortet ~HI und ~HS und nimmt ZPL an.
 func TestZebraQueryAndChecks(t *testing.T) {
+	printerAllowLoopback = true
+	defer func() { printerAllowLoopback = false }()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Skip("kein lokaler Port:", err)

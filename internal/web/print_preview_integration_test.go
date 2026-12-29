@@ -36,6 +36,8 @@ type catchPrinter struct {
 
 func newCatchPrinter(t *testing.T) *catchPrinter {
 	t.Helper()
+	printerAllowLoopback = true
+	t.Cleanup(func() { printerAllowLoopback = false })
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -266,16 +268,27 @@ func TestPrintPreviewSendsOnce(t *testing.T) {
 	if n := len(catch.got(3)); n != 3 {
 		t.Errorf("Fangdrucker: %d Aufträge statt 3", n)
 	}
-	// Drucker weg: Fehler bleibt an der Kennung, kein zweiter Versuch
+	// Drucker nicht erreichbar: Er hat sicher nichts bekommen, dieselbe Kennung darf noch einmal
 	form = url.Values{"job": {newPrintJob()}, "ziel": {dead}, "stand": {plain}}
 	before := calls
 	for i := 0; i < 2; i++ {
-		if w := printPost(r, path+"/drucken", admin, "admin", form); w.Code != http.StatusBadGateway {
+		if w := printPost(r, path+"/drucken", admin, "admin", form); w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), "keine Verbindung an. Es wurde nichts gedruckt.") ||
+			!strings.Contains(w.Body.String(), `"state":"frei"`) || strings.Contains(w.Body.String(), "nachsehen") || strings.Contains(w.Body.String(), "dial") {
 			t.Errorf("toter Drucker, Versuch %d: %d %s", i+1, w.Code, w.Body)
 		}
 	}
-	if calls != before+1 {
-		t.Errorf("toter Drucker: %d Läufe statt 1", calls-before)
+	if calls != before+2 {
+		t.Errorf("toter Drucker: %d Läufe statt 2", calls-before)
+	}
+	// Anzahl: nichts wird still geändert, gesendet wird nichts
+	for _, n := range []string{"0", "-1", "", "2,5", "2.5", "100000", "x"} {
+		w := printPost(r, path+"/drucken", admin, "admin", url.Values{"job": {newPrintJob()}, "ziel": {printer}, "stand": {plain}, "anzahl": {n}})
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "ganze Zahl von 1 bis") || !strings.Contains(w.Body.String(), `"state":"frei"`) {
+			t.Errorf("Anzahl %q: %d %s", n, w.Code, w.Body)
+		}
+	}
+	if n := len(catch.got(3)); n != 3 {
+		t.Errorf("ungültige Anzahl: %d Aufträge statt 3", n)
 	}
 	// hängender Auftrag
 	form = url.Values{"job": {newPrintJob()}, "ziel": {printer}, "stand": {plain}}
@@ -619,8 +632,6 @@ func TestPrintPreviewSilentPrinters(t *testing.T) {
 	wait := printerWait
 	printerWait = 50 * time.Millisecond
 	defer func() { printerWait = wait }()
-	printerAllowLoopback = true
-	defer func() { printerAllowLoopback = false }()
 	const path = "/test/7/blatt"
 	stand := printStand(r, path, admin, "admin")
 	send := func(to string) *httptest.ResponseRecorder {
