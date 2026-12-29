@@ -640,6 +640,16 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Firewall samt aller VLANs aus „Netzwerk“ (`net_segments`), nginx, Nextcloud; Test `TestIPWechselScript`), nur für Einzelserver; offen Probe an
     einem echten Server (`pipi`, nur mit dem Anwender). Dauerregel: Die Adresse ändert es nur über `pdh-static-ip.sh`, Firewall-Regeln kommen nur dazu.
 
+33. **Schutz vor vollem Datenträger ohne Netzlaufwerk** (Fund 29.12.2026): Fehlt das Netzlaufwerk, wächst `pdh-wal-spool` ohne Grenze
+    (am Testverbund 13 GB in drei Tagen). Früh warnen und die Archivierung anhalten, bevor der Datenträger voll ist; dazu das
+    Abschalten im Verbund ohne Neustart des aktiven Servers.
+
+34. **SNMP v1, v2c und v3 mit und ohne Anmeldung** (Anwender 29.12.2026): Auswahlfeld im Zugangsprofil; bisher nur v3 mit Anmeldung und
+    Verschlüsselung (`internal/integrations/snmp`, Entwurf `2026-11-17-it-snmp-design.md` schloss v1/v2c aus). Umfang und Zeitpunkt offen.
+
+35. **Proxy-Zertifikat für den Internetzugang** (Anwender 29.12.2026): eigenes Stammzertifikat des Proxys im PDH hinterlegen; bisher nur
+    Proxy-Adresse aus der Umgebung (`HTTPS_PROXY`), kein Zertifikat. Umfang und Zeitpunkt offen.
+
 ### Wartet auf den Anwender
 
 1. Alte Editoren und `label_templates`: Claude testet (automatisch und im Browser an lokaler Testinstanz) und legt eine
@@ -651,7 +661,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    Entschieden 25.12.2026: Kennzeichen „Rüsten“ bleibt für alle sichtbar; zu langer Lösungsverlauf verliert die
    **ältesten** Einträge; `rights.admin_home`/`rights.hierarchy` werden **nach Abarbeitung der offenen Pakete** scharf
    geschaltet (vorher Punkt 3); Projektmodus: offene Wege prüfen und schließen, dann Schalter sichtbar machen.
-5. Zweites Sicherungsziel: **kommt mit dem neuen NAS** (Anwender 26.12.2026). Weiter: Datenschutz/Betriebsrat (noch zu klären) vor Telegram-/Mail-Einsatz und Personenauswertungen;
+5. Zweites Sicherungsziel: **kommt mit dem neuen NAS** (Anwender 26.12.2026). **Netzlaufwerk-Sicherung im Testverbund ist seit
+   29.12.2026 aus** (Anwender; das alte Laufwerk ist weg, die WAL-Dateien stauten sich): bis zum neuen NAS kein Zurück auf einen
+   früheren Zeitpunkt, die Spiegelung läuft weiter. Wieder an unter Server-Einstellungen → Ausfallschutz (startet PostgreSQL neu,
+   vorher Wartung im Verbund einschalten). Weiter: Datenschutz/Betriebsrat (noch zu klären) vor Telegram-/Mail-Einsatz und Personenauswertungen;
    Telegram-Bot-Token und Mail-Eingang einrichten.
 6. **Nummern:** 0.90.0 vergibt nur der Anwender.
 
