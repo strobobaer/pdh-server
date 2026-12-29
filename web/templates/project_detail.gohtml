@@ -186,7 +186,7 @@
         <div class="mt-card-meta">
           {{if .DueDate}}<span><i class="ti ti-calendar"></i> {{.DueDate}}</span>{{end}}
           {{if .AssigneeNames}}<span><i class="ti ti-user"></i> {{.AssigneeNames}}</span>{{end}}
-          <span class="badge {{.PriorityClass}}">{{t (prioWord .Priority)}}</span>
+          <span class="badge {{.PriorityClass}}">{{if $.NewFrame}}{{t (prioWord .Priority)}}{{else}}{{.Priority}}{{end}}</span>
           <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>
         </div>
       </a>

@@ -7,7 +7,7 @@
     {{if $.Work}}<h2 class="wt-dtitle">{{with vorgNr "ticket" $t.Number}}<span class="rec-nr">{{.}}</span> {{end}}{{$t.Title}}</h2>{{else}}<h1 style="font-size:18px;font-weight:600">{{with vorgNr "ticket" $t.Number}}<span class="rec-nr">{{.}}</span> {{end}}{{$t.Title}}</h1>{{end}}
     <p style="font-size:12px;color:var(--muted);margin-top:2px">Erstellt {{$t.CreatedAgo}}{{if $t.InfraName}} · {{$t.InfraName}}{{end}}{{with $.OriginText}} · Herkunft: <span class="badge b-gray">{{template "origin-logo" $.OriginLogo}}{{.}}</span>{{end}}</p>
   </div>
-  <span class="badge {{$t.PriorityClass}}" style="font-size:12px;padding:4px 12px">{{t (prioWord $t.Priority)}}</span>
+  <span class="badge {{$t.PriorityClass}}" style="font-size:12px;padding:4px 12px">{{if $.NewFrame}}{{t (prioWord $t.Priority)}}{{else}}{{$t.Priority}}{{end}}</span>
   <span class="badge {{$t.StatusClass}}" style="font-size:12px;padding:4px 12px">{{$t.StatusLabel}}</span>
   {{if .AppRequestID}}<a class="btn btn-primary" href="/app/requests/{{.AppRequestID}}"><i class="ti ti-device-mobile-check"></i> App-Konfiguration öffnen</a>{{end}}
 </div>
@@ -49,7 +49,7 @@
       {{end}}
       <dl class="w11-props">
         <dt>Status</dt><dd><span class="badge {{$t.StatusClass}}">{{$t.StatusLabel}}</span></dd>
-        <dt>Priorität</dt><dd><span class="badge {{$t.PriorityClass}}">{{t (prioWord $t.Priority)}}</span></dd>
+        <dt>Priorität</dt><dd><span class="badge {{$t.PriorityClass}}">{{if $.NewFrame}}{{t (prioWord $t.Priority)}}{{else}}{{$t.Priority}}{{end}}</span></dd>
         <dt>Termin</dt><dd>{{if $t.DueDate}}{{$t.DueDate}}{{else}}–{{end}}</dd>
         <dt>Verantwortlich</dt><dd>{{if $t.ResponsibleName}}{{$t.ResponsibleName}}{{else}}–{{end}}</dd>
         <dt>Zugewiesen</dt><dd>{{if $t.AssignedName}}{{$t.AssignedName}}{{else}}–{{end}}</dd>

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"pdh/internal/core/infrastructure"
 	"pdh/internal/modules/it"
 )
@@ -65,7 +67,7 @@ func TestITDeleteAndCreateNewFrame(t *testing.T) {
 	if code != http.StatusConflict || !strings.Contains(text, "Aufgaben (1)") || !strings.Contains(text, "Außer Dienst") {
 		t.Errorf("Löschen trotz Aufgabe: %d %s", code, text)
 	}
-	if n := e.count(`SELECT count(*) FROM tasks WHERE id = $1::uuid AND it_asset_id = $2::uuid`, task, id); n != 1 {
+	if n := itCount(t, e.pool, `SELECT count(*) FROM tasks WHERE id = $1::uuid AND it_asset_id = $2::uuid`, task, id); n != 1 {
 		t.Error("die Aufgabe hat ihr Gerät verloren")
 	}
 	e.exec(`DELETE FROM tasks WHERE id = $1::uuid`, task)
@@ -73,10 +75,10 @@ func TestITDeleteAndCreateNewFrame(t *testing.T) {
 	if code, text = del("boss", id); code != http.StatusSeeOther {
 		t.Fatalf("Löschen: %d %s", code, text)
 	}
-	if n := e.count(`SELECT count(*) FROM it_assets WHERE id = $1::uuid`, id); n != 0 {
+	if n := itCount(t, e.pool, `SELECT count(*) FROM it_assets WHERE id = $1::uuid`, id); n != 0 {
 		t.Error("Gerät steht noch da")
 	}
-	if n := e.count(`SELECT count(*) FROM record_history WHERE ref_type = 'it_asset' AND ref_id = $1::uuid AND action = 'deleted'`, id); n != 1 {
+	if n := itCount(t, e.pool, `SELECT count(*) FROM record_history WHERE ref_type = 'it_asset' AND ref_id = $1::uuid AND action = 'deleted'`, id); n != 1 {
 		t.Error("kein Eintrag im Verlauf")
 	}
 	if code, _ = del("boss", id); code != http.StatusNotFound && code != http.StatusForbidden {
@@ -91,7 +93,7 @@ func TestITDeleteCoversForeignKeys(t *testing.T) {
 	known := map[string]bool{"it_asset_ports": true, "it_net_alarm_state": true}
 	for _, ref := range itDeleteRefs {
 		known[ref.table] = true
-		e.count(`SELECT count(*) FROM `+ref.table+` WHERE `+ref.cond, "00000000-0000-0000-0000-000000000001") // Spalten vorhanden
+		itCount(t, e.pool, `SELECT count(*) FROM `+ref.table+` WHERE `+ref.cond, "00000000-0000-0000-0000-000000000001") // Spalten vorhanden
 	}
 	rows, err := e.pool.Query(t.Context(), `SELECT conrelid::regclass::text FROM pg_constraint WHERE confrelid = 'it_assets'::regclass AND contype = 'f'`)
 	if err != nil {
@@ -107,4 +109,13 @@ func TestITDeleteCoversForeignKeys(t *testing.T) {
 			t.Errorf("%s verweist auf it_assets, fehlt aber in itDeleteRefs", table)
 		}
 	}
+}
+
+func itCount(t *testing.T, pool *pgxpool.Pool, q string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(t.Context(), q, args...).Scan(&n); err != nil {
+		t.Fatalf("%s: %v", q, err)
+	}
+	return n
 }
