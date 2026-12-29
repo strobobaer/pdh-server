@@ -5,6 +5,7 @@ package web
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"pdh/internal/modules/document"
 )
@@ -23,6 +25,11 @@ func TestDocumentDeleteFromRibbon(t *testing.T) {
 	author := e.person("dda", "", append(flowPerms(), "forms.admin")...)
 	second := e.person("dds", "", flowPerms()...)
 	reader := e.person("ddr", "", "design.view", "forms.view")
+	dA := e.id(`INSERT INTO departments (name) VALUES ('Löschen A ' || $1) RETURNING id::text`, e.sfx)
+	dB := e.id(`INSERT INTO departments (name) VALUES ('Löschen B ' || $1) RETURNING id::text`, e.sfx)
+	own, foreign := e.person("ddo", "", "design.view", "forms.view"), e.person("ddf", "", "design.view", "forms.view")
+	e.grant(own, "forms.admin", dA, true)
+	e.grant(foreign, "forms.admin", dB, true)
 	e.exec(`UPDATE users SET ui_frame = 'new' WHERE id IN ($1::uuid, $2::uuid)`, author, reader)
 	e.warm()
 	do := flowRouter(e)
@@ -43,6 +50,39 @@ func TestDocumentDeleteFromRibbon(t *testing.T) {
 	w := do(author, "POST", "/documents/"+id+"/delete?back=design", url.Values{})
 	if loc := w.Header().Get("Location"); w.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/design?") || !strings.Contains(loc, "msg=") || e.revState(id, 1) != "" {
 		t.Errorf("löschen: %d %s", w.Code, loc)
+	}
+
+	// Dokument einer Abteilung: der Formular-Administrator einer anderen Abteilung löscht es nicht, der eigene schon.
+	dep := e.flowDoc(author)
+	e.exec(`UPDATE documents SET scope = 'department', department_id = $2::uuid WHERE id = $1::uuid`, dep, dA)
+	do(foreign, "POST", "/documents/"+dep+"/delete", url.Values{})
+	if e.revState(dep, 1) == "" {
+		t.Fatal("Formular-Administrator einer fremden Abteilung hat gelöscht")
+	}
+	do(own, "POST", "/documents/"+dep+"/delete", url.Values{})
+	if e.revState(dep, 1) != "" {
+		t.Error("Formular-Administrator der Abteilung kann nicht löschen")
+	}
+
+	// Gleichzeitig eingereicht: das Löschen wartet auf die andere Transaktion und wird dann abgewiesen.
+	race := e.flowDoc(author)
+	e.exec(`UPDATE documents SET name = name || ' gleichzeitig' WHERE id = $1::uuid`, race)
+	tx, err := e.h.db.Begin(context.Background())
+	e.must(err)
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	_, err = tx.Exec(context.Background(), `UPDATE document_revisions SET state = 'review', fingerprint = repeat('a', 64) WHERE document_id = $1::uuid`, race)
+	e.must(err)
+	done := make(chan struct{})
+	go func() { do(author, "POST", "/documents/"+race+"/delete", url.Values{}); close(done) }()
+	select {
+	case <-done:
+		t.Error("Löschen hat nicht auf die laufende Transaktion gewartet")
+	case <-time.After(700 * time.Millisecond):
+	}
+	e.must(tx.Commit(context.Background()))
+	<-done
+	if st := e.revState(race, 1); st != "review" {
+		t.Errorf("gleichzeitig eingereicht und trotzdem gelöscht: %q", st)
 	}
 
 	rel := e.flowDoc(author)
