@@ -53,6 +53,7 @@ type legalDuty struct {
 	SourceEdition, SourceApplies, SourceCit string
 	SourceReplaced                          bool
 	MonthsRaw, RemindRaw                    string // Eingabe im Formular, auch wenn sie keine gültige Zahl ist
+	Entered                                 bool   // aus dem Formular: Geleertes bleibt leer
 }
 
 func (d legalDuty) BindingLabel() string { return legalLabel(legalBindings, d.Binding) }
@@ -63,7 +64,7 @@ func (d legalDuty) Usable() bool { return d.SourceApplies != "no" && !d.SourceRe
 
 // MonthsText: Wert des Formularfelds.
 func (d legalDuty) MonthsText() string {
-	if d.MonthsRaw != "" {
+	if d.Entered {
 		return d.MonthsRaw
 	}
 	if d.Months < 0 {
@@ -83,7 +84,7 @@ func legalDutyStamp(kind, title, paragraph string, months int, termMax, monthEnd
 }
 
 func (d legalDuty) RemindText() string {
-	if d.RemindRaw != "" {
+	if d.Entered {
 		return d.RemindRaw
 	}
 	return strconv.Itoa(d.Remind)
@@ -213,7 +214,7 @@ func parseLegalDuty(v url.Values) (legalDuty, error) {
 	get := func(k string) string { return strings.TrimSpace(v.Get(k)) }
 	d := legalDuty{SourceID: get("source_id"), Title: get("title"), Paragraph: get("paragraph"), Link: get("link"), Description: get("description"),
 		Binding: get("binding"), Kind: get("kind"), Months: legalOpenTerm, TermMax: get("term_max") != "", MonthEnd: get("month_end") != "", Inspector: get("inspector"),
-		Proof: get("proof"), ResponsibleID: get("responsible_id"), Remind: 30, MonthsRaw: get("interval_months"), RemindRaw: get("remind_days")}
+		Proof: get("proof"), ResponsibleID: get("responsible_id"), Remind: 30, MonthsRaw: get("interval_months"), RemindRaw: get("remind_days"), Entered: true}
 	months, merr := strconv.Atoi(d.MonthsRaw)
 	if merr == nil {
 		d.Months = months
