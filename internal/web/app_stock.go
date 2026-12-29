@@ -94,6 +94,12 @@ func (h *Handler) AppStockPlacesAPI(w http.ResponseWriter, r *http.Request) {
 		appUnavailable(w, err, "stock", "", "lageransicht: lagerorte")
 		return
 	}
+	items, none := appStockPlaces(nodes, typ, rows)
+	terminalJSON(w, http.StatusOK, map[string]any{"items": items, "none": none})
+}
+
+// appStockPlaces: die Orte mit der Zahl verschiedener Teile samt allem darunter, dazu die Zahl der Teile ohne Lagerort.
+func appStockPlaces(nodes []treeFlat, typ map[string]string, rows []stockLeafRow) (items []map[string]any, without int) {
 	parent := make(map[string]string, len(nodes))
 	for _, n := range nodes {
 		parent[n.ID] = n.ParentID
@@ -120,15 +126,16 @@ func (h *Handler) AppStockPlacesAPI(w http.ResponseWriter, r *http.Request) {
 			id = up
 		}
 	}
-	items := make([]map[string]any, 0, len(nodes))
+	items = make([]map[string]any, 0, len(nodes))
 	for _, n := range nodes {
 		items = append(items, map[string]any{"id": n.ID, "parent": n.ParentID, "name": n.Name, "type": typ[n.ID],
 			"type_label": storageNodeLabels[typ[n.ID]], "parts": len(seen[n.ID])})
 	}
-	terminalJSON(w, http.StatusOK, map[string]any{"items": items, "none": len(none)})
+	return items, len(none)
 }
 
-// AppStockPlaceAPI: GET /api/app/v1/stock/places/{id} – die Teile genau an diesem Ort, nach Name.
+// AppStockPlaceAPI: GET /api/app/v1/stock/places/{id} – die Teile genau an diesem Ort, nach Name, dazu die Orte
+// direkt darunter („below“).
 func (h *Handler) AppStockPlaceAPI(w http.ResponseWriter, r *http.Request) {
 	if !h.appLibraryGate(w, r, h.canSeeInventory) {
 		return
@@ -140,7 +147,7 @@ func (h *Handler) AppStockPlaceAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	nodes, _, rows, err := h.appStockTree(r)
+	nodes, typ, rows, err := h.appStockTree(r)
 	if err != nil {
 		appUnavailable(w, err, "stock", id, "lageransicht: teile am ort")
 		return
@@ -156,6 +163,15 @@ func (h *Handler) AppStockPlaceAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	below := []map[string]any{}
+	if id != "" {
+		places, _ := appStockPlaces(nodes, typ, rows)
+		for _, p := range places {
+			if p["parent"] == id {
+				below = append(below, p)
+			}
+		}
+	}
 	items := []map[string]any{}
 	for _, x := range rows {
 		if x.NodeID != id || x.Inactive {
@@ -168,7 +184,7 @@ func (h *Handler) AppStockPlaceAPI(w http.ResponseWriter, r *http.Request) {
 	sort.SliceStable(items, func(i, j int) bool {
 		return strings.ToLower(items[i]["name"].(string)) < strings.ToLower(items[j]["name"].(string))
 	})
-	terminalJSON(w, http.StatusOK, map[string]any{"path": path, "items": items})
+	terminalJSON(w, http.StatusOK, map[string]any{"path": path, "below": below, "items": items})
 }
 
 // appBookArt: die Art aus der Anfrage, wenn die Person sie buchen darf.

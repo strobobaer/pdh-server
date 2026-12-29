@@ -19,8 +19,8 @@ Suche und Einzelansicht stehen in `docs/app-nachschlagen-api.md` (`/parts`).
 
 | Weg | Inhalt |
 | --- | --- |
-| `GET /stock/places` | `items`: `id`, `parent`, `name`, `type`, `type_label`, `parts` (Teile direkt an diesem Ort); `none`: Teile ohne Lagerort |
-| `GET /stock/places/{id}` | `path`, `items`: `id`, `number`, `name`, `unit`, `qty`, `stock`, `state`, `state_label`; `{id}` = `ohne`: ohne Lagerort |
+| `GET /stock/places` | `items`: `id`, `parent`, `name`, `type`, `type_label`, `parts` (verschiedene Teile an diesem Ort und darunter); `none`: Teile ohne Lagerort |
+| `GET /stock/places/{id}` | `path`, `below` (Orte direkt darunter, wie oben), `items` (Teile genau hier): `id`, `number`, `name`, `unit`, `qty`, `stock`, `state`, `state_label`; `{id}` = `ohne`: ohne Lagerort |
 | `GET /stock/targets?art=` | Orte, an denen die Person mit dieser Buchungsart buchen darf: `id`, `path` |
 | `GET /stock/parts?art=&q=` | Teile zum Buchen: `id`, `number`, `name`, `unit`, `locs` (`id`, `path`, `qty`), `loc` (Ort vom Etikett). Statt `q`: `code` (Scan) oder `id` |
 | `GET /stock/refs?q=&art=` | Vorgänge als Bezug: `ref`, `label`, `sub` |

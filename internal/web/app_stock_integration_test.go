@@ -130,7 +130,7 @@ func TestAppStockRightsAndTree(t *testing.T) {
 		t.Errorf("orte: %v / %v", places[hall], places[shelf])
 	}
 	at := fmt.Sprint(s.lib("stock/places/"+hall, 200))
-	if !strings.Contains(at, b) || strings.Contains(at, a) {
+	if !strings.Contains(at, b) || strings.Contains(at, a) || !strings.Contains(at, "below:[map[") {
 		t.Errorf("teile in der halle: %s", at)
 	}
 	if none := fmt.Sprint(s.lib("stock/places/ohne", 200)); !strings.Contains(none, c) || strings.Contains(none, a) {
