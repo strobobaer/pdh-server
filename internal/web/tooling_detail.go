@@ -237,7 +237,7 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 	var all []toolingItem
 	var places toolingPlaces
 	if err == nil {
-		all, places, err = h.toolingAll(r)
+		all, places, err = h.toolingSome(r)
 	}
 	if err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("werkzeug laden")
@@ -553,7 +553,7 @@ func (h *Handler) toolingNewAllowed(r *http.Request, n tooling.NewItem) error {
 // toolingNewRender: Seite „Neues Werkzeug“.
 func (h *Handler) toolingNewRender(w http.ResponseWriter, r *http.Request, form url.Values, msg string, status int) {
 	d := &toolingDetailData{BaseData: h.baseData(r, "tooling", "Neues Werkzeug", tr(h.requestLang(r), "Werkzeuge")), New: true, Tab: "master", F: form, Err: msg, Now: toolingNow()}
-	all, places, err := h.toolingAll(r)
+	all, places, err := h.toolingSome(r)
 	if err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("werkzeuge laden")
 	}

@@ -13,6 +13,7 @@
     <div class="lb-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-filter" aria-hidden="true"></i> {{t "Anwenden"}}</button>
       <a class="btn" href="/werkzeuge?liste=1"><i class="ti ti-x" aria-hidden="true"></i> {{t "Zurücksetzen"}}</a></div>
   </form>
+  {{with .Cut}}<p class="rec-sub" role="status">{{.}}</p>{{end}}
   {{template "list-tools" .Tools}}
   <div class="card" style="padding:0;overflow-x:auto">
     <table data-list-cols="werkzeuge" class="lb-table">

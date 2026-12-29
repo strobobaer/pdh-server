@@ -42,7 +42,7 @@ func (h *Handler) toolingRowRender(w http.ResponseWriter, r *http.Request, d too
 	lang := h.requestLang(r)
 	d.BaseData = h.baseData(r, "tooling", "Mehrere Werkzeuge anlegen", tr(lang, "Werkzeuge"))
 	d.New, d.Once = true, newBookOnce()
-	_, places, err := h.toolingAll(r)
+	_, places, err := h.toolingSome(r)
 	if err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("werkzeuge laden")
 	}
