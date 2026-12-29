@@ -50,24 +50,52 @@
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
   }
 
-  // Anlage › Prüfungen & Nachweise: gewählte Pflicht füllt nur leere Felder, beim Anlegen auch den Turnus.
-  document.addEventListener('change', function (e) {
-    var sel = e.target;
-    if (!sel.matches || !sel.matches('select[data-lg-duty]')) return;
-    var o = sel.selectedOptions[0], form = sel.closest('form');
-    if (!o || !o.value || !form) return;
+  // Anlage › Prüfungen & Nachweise: Die gewählte Pflicht füllt leere Felder, beim Anlegen auch den Turnus. Beim
+  // Wechsel wird ersetzt oder geleert, was die vorige gefüllt hat; von Hand Eingegebenes (lgHand) bleibt.
+  function fill(sel) {
+    var o = sel.selectedOptions[0], form = sel.closest('form'), chosen = !!(o && o.value);
+    if (!form) return;
+    function set(f, value) { f.value = value; f.dataset.lgAuto = value; }
     ['title', 'basis', 'inspector'].forEach(function (k) {
       var f = form.querySelector('[name="' + k + '"]');
-      if (f && !f.value.trim()) f.value = o.getAttribute('data-' + k) || '';
+      if (!f || f.dataset.lgHand) return;
+      if (!f.value.trim() || f.value === f.dataset.lgAuto) set(f, chosen && o.getAttribute('data-' + k) || '');
     });
     var months = form.querySelector('[name="interval_months"]');
-    if (months && sel.hasAttribute('data-lg-new') && o.getAttribute('data-months')) months.value = o.getAttribute('data-months');
+    if (months && sel.hasAttribute('data-lg-new') && !months.dataset.lgHand) {
+      // legt der Betrieb die Frist fest, bleibt das Feld leer und muss ausgefüllt werden
+      months.required = true;
+      set(months, chosen ? o.getAttribute('data-months') || '' : months.defaultValue);
+    }
+  }
+  // Nur Pflichten derselben Art stehen zur Wahl; eine schon gespeicherte Verknüpfung bleibt wählbar.
+  function kinds(form) {
+    var kind = form && form.querySelector('[name="kind"]'), sel = form && form.querySelector('select[data-lg-duty]');
+    if (!kind || !sel) return;
+    var lost = false;
+    Array.prototype.forEach.call(sel.options, function (o) {
+      var k = o.getAttribute('data-kind'), off = !!k && k !== kind.value && !o.defaultSelected;
+      o.hidden = o.disabled = off;
+      lost = lost || (off && o.value === sel.value);
+    });
+    if (lost) { sel.value = ''; fill(sel); }
+  }
+  document.addEventListener('input', function (e) {
+    var f = e.target, form = f.closest && f.closest('form');
+    if (form && f.dataset && form.querySelector('select[data-lg-duty]')) f.dataset.lgHand = String(f.value || '').trim() ? '1' : '';
+  });
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (!t.matches) return;
+    if (t.matches('select[data-lg-duty]')) { fill(t); kinds(t.closest('form')); }
+    else if (t.matches('select[name="kind"]')) kinds(t.closest('form'));
   });
 
   function start() {
     document.querySelectorAll('[data-lg-wizard]').forEach(wizard);
     document.querySelectorAll('[data-lg-applies]').forEach(applies);
     document.querySelectorAll('[data-lg-find]').forEach(find);
+    document.querySelectorAll('select[data-lg-duty]').forEach(function (s) { kinds(s.closest('form')); });
     document.querySelectorAll('[data-lg-history]').forEach(function (b) {
       b.hidden = false;
       b.addEventListener('click', function () { window.history.back(); });
