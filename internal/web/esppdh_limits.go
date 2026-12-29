@@ -519,11 +519,23 @@ func (h *Handler) esppdhLimitTick(ctx context.Context, now time.Time) {
 		if next == d.Tpl.State && outAt == d.Tpl.OutAt {
 			continue
 		}
-		if _, err := h.db.Exec(ctx, `UPDATE esppdh_devices SET limit_state = $2, limit_out_at = $4
-			WHERE id = $1::uuid AND limit_state = $3 AND limit_notify AND NOT locked`, d.ID, next, d.Tpl.State, outAt); err != nil {
+		if _, err := h.db.Exec(ctx, `UPDATE esppdh_devices SET limit_state = $9, limit_out_at = $10
+			WHERE `+esppdhSameLimits, append(esppdhLimitsRead(d), next, outAt)...); err != nil {
 			lg.Error().Err(err).Str("gerät", d.Slug).Msg("merker der meldung schreiben")
 		}
 	}
+}
+
+// esppdhSameLimits: Die Zeile steht noch so da, wie der Lauf sie gelesen hat ($1–$8 aus esppdhLimitsRead). Neue Grenzen
+// oder eine neue Schwelle setzen den Merker zurück, ein Umzug oder eine Meldung dazwischen ändert sie ebenfalls – dann
+// schreibt und meldet dieser Lauf nichts, der nächste rechnet neu.
+const esppdhSameLimits = `id = $1::uuid AND limit_state = $2 AND limit_notify AND NOT locked
+			AND limit_min IS NOT DISTINCT FROM $3::float8 AND limit_max IS NOT DISTINCT FROM $4::float8
+			AND limit_out_at IS NOT DISTINCT FROM $5::timestamptz AND limit_sent_at IS NOT DISTINCT FROM $6::timestamptz
+			AND infrastructure_id = $7::uuid AND limit_notify_by IS NOT DISTINCT FROM NULLIF($8, '')::uuid`
+
+func esppdhLimitsRead(d esppdhDevice) []any {
+	return []any{d.ID, d.Tpl.State, d.Tpl.Min, d.Tpl.Max, d.Tpl.OutAt, d.Tpl.SentAt, d.InfraID, d.Tpl.NotifyBy}
 }
 
 var errEsppdhNotSent = errors.New("keine Nachricht zugestellt")
@@ -543,8 +555,8 @@ func (h *Handler) esppdhLimitSend(ctx context.Context, d esppdhDevice, l esppdhL
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	tag, err := tx.Exec(ctx, `UPDATE esppdh_devices SET limit_state = 'sent', limit_sent_at = $2
-		WHERE id = $1::uuid AND limit_state = 'out' AND limit_notify AND NOT locked`, d.ID, now)
+	tag, err := tx.Exec(ctx, `UPDATE esppdh_devices SET limit_state = 'sent', limit_sent_at = $9
+		WHERE `+esppdhSameLimits, append(esppdhLimitsRead(d), now)...)
 	if err != nil || tag.RowsAffected() == 0 {
 		return err
 	}

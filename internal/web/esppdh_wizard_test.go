@@ -638,6 +638,60 @@ func TestESPPDHHourComparesUnrounded(t *testing.T) {
 	}
 }
 
+// Ein Lauf, der noch mit altem Stand rechnet, meldet nichts Überholtes: Wurden inzwischen die Grenzen geändert, das
+// Gerät umgezogen oder schon gemeldet, bleibt der Merker unberührt.
+func TestESPPDHLimitSendNeedsReadState(t *testing.T) {
+	e := tplEnv(t)
+	ctx := context.Background()
+	f := e.newTick(t, "stand")
+	now := time.Now()
+	f.run("11", now, now)
+	f.want("erster Wert", "out", 0)
+	old, err := e.h.esppdhLoad(ctx, f.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var other string
+	if err := e.pool.QueryRow(ctx, `INSERT INTO infrastructure (name, type) VALUES ($1, 'plant') RETURNING id::text`, "ESP-Stand "+e.sfx).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		c := context.Background()
+		_, _ = e.pool.Exec(c, `DELETE FROM esppdh_devices WHERE id = $1::uuid`, f.id)
+		_, _ = e.pool.Exec(c, `DELETE FROM infrastructure WHERE id = $1::uuid`, other)
+	})
+	later := now.Add(time.Minute)
+	e.h.topicSrc = f.source("12", later)
+	l := e.h.esppdhLights(ctx, []esppdhDevice{old}, later)[f.id]
+	for what, set := range map[string][2]string{
+		"obere Grenze geändert":  {`limit_max = 100`, `limit_max = 10`},
+		"untere Grenze gesetzt":  {`limit_min = 1`, `limit_min = NULL`},
+		"neuer erster Wert":      {`limit_out_at = limit_out_at + interval '1 second'`, `limit_out_at = limit_out_at - interval '1 second'`},
+		"eben schon gemeldet":    {`limit_sent_at = now()`, `limit_sent_at = NULL`},
+		"umgezogen":              {`infrastructure_id = '` + other + `'`, `infrastructure_id = '` + e.infra + `'`},
+		"andere Person schaltet": {`limit_notify_by = NULL`, `limit_notify_by = '` + old.Tpl.NotifyBy + `'`},
+	} {
+		if _, err := e.pool.Exec(ctx, `UPDATE esppdh_devices SET `+set[0]+` WHERE id = $1::uuid`, f.id); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.h.esppdhLimitSend(ctx, old, l, later); err != nil {
+			t.Fatal(err)
+		}
+		f.want(what, "out", 0)
+		if _, err := e.pool.Exec(ctx, `UPDATE esppdh_devices SET limit_state = 'out', `+set[1]+` WHERE id = $1::uuid`, f.id); err != nil {
+			t.Fatal(err)
+		}
+		_, _ = e.pool.Exec(ctx, `DELETE FROM chat_messages WHERE body LIKE '%' || $1 || '%'`, f.slug)
+	}
+	if _, err := e.pool.Exec(ctx, `UPDATE esppdh_devices SET limit_sent_at = NULL WHERE id = $1::uuid`, f.id); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.h.esppdhLimitSend(ctx, old, l, later); err != nil {
+		t.Fatal(err)
+	}
+	f.want("unveränderter Stand", "sent", 1)
+}
+
 // Kleine Grenzen und Schwellen bleiben beim Anzeigen und erneuten Speichern, wie sie eingegeben wurden.
 func TestESPPDHLimitsKeepPrecision(t *testing.T) {
 	for _, v := range []float64{0.0004, 1.234567, -0.5, 1500, 999999999, 0.1} {
