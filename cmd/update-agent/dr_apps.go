@@ -33,8 +33,9 @@ func drFileSources(repoDir string, exists func(string) bool) []drSource {
 		{Label: "chat_files", Path: path.Join(repoDir, "chat_files")},
 		{Label: "env", Path: path.Join(repoDir, ".env"), File: true},
 		// Schlüssel und Dienst von pdh-ha nie aufs Laufwerk (gehören zum Rechner)
-		{Label: "etc-pdh", Path: "/etc/pdh", Filter: []string{"--exclude=/ha/"}},
-		{Label: "systemd", Path: "/etc/systemd/system", Filter: []string{"--exclude=pdh-ha.service", "--include=pdh*.service", "--include=gitea.service", "--exclude=*"}},
+		// Proxy des Internetzugangs samt Kennwort auch nicht: nach einer Wiederherstellung neu eintragen
+		{Label: "etc-pdh", Path: "/etc/pdh", Filter: []string{"--exclude=/ha/", "--exclude=/internet/proxy/"}},
+		{Label: "systemd", Path: "/etc/systemd/system", Filter: []string{"--exclude=pdh-ha.service", "--exclude=pdh-internet*.service", "--include=pdh*.service", "--include=gitea.service", "--exclude=*"}},
 		{Label: "wireguard-bin", Path: "/usr/local/bin/pdh-wireguard", File: true},
 		// Zertifikate des PDH (Let's Encrypt): nur, wenn es welche gibt – unabhängig von Nextcloud
 		{Label: "ssl-pdh", Path: "/etc/ssl/pdh"},

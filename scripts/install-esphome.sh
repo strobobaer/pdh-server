@@ -108,6 +108,20 @@ esphome_apt() {
     fi
 }
 
+proxy_from_server() { # Proxy der Seite „Internetzugang“ bzw. von pdh-install.sh, falls der Aufrufer keinen mitgibt. Nur gelesen, nie ausgeführt.
+    local f k v
+    [[ -z "${HTTPS_PROXY:-}${https_proxy:-}${HTTP_PROXY:-}${http_proxy:-}" ]] || return 0
+    for f in /etc/pdh/internet/proxy/env /etc/pdh/proxy.env; do
+        [[ -r "$f" ]] || continue
+        while IFS='=' read -r k v; do
+            case "$k" in
+                HTTP_PROXY|HTTPS_PROXY|NO_PROXY|http_proxy|https_proxy|no_proxy) v="${v#\"}"; export "$k=${v%\"}" ;;
+            esac
+        done < "$f"
+        return 0
+    done
+}
+
 main() {
     set -Eeuo pipefail
     local script_dir venv work version candidate svc_user svc_group current py free created=0
@@ -189,6 +203,7 @@ main() {
         if compgen -G "/etc/pdh/internet/certs/*.crt" >/dev/null; then
             export REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt PIP_CERT=/etc/ssl/certs/ca-certificates.crt
         fi
+        proxy_from_server
         echo "ESPHome $version wird installiert${current:+ (bisher $current)} …"
         if ! "$venv/bin/python3" -m pip install --disable-pip-version-check --no-input --no-cache-dir --progress-bar off \
             --upgrade "esphome==$version"; then

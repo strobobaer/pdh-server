@@ -98,6 +98,14 @@ for p in $MQTT_PORTS; do [[ "$p" =~ ^[0-9]{1,5}$ ]] || die "Ungueltiger MQTT-Por
 [[ -z "$TARGET" || ( "$TARGET" == /* && "$TARGET" != *[[:space:]\'\"]* ) ]] || die "--ziel braucht einen absoluten Pfad ohne Leerzeichen."
 
 # ── Proxy ────────────────────────────────────────────────────────────────
+# Steht auf der Seite „Internetzugang“ ein Proxy, gilt nur er: Dieses Skript richtet dann keinen zweiten ein.
+PDH_INET_ENV="/etc/pdh/internet/proxy/env" PDH_INET_PROXY=0
+if [[ -r "$PDH_INET_ENV" ]]; then
+  PDH_INET_PROXY=1 PROXY=""
+  HTTPS_PROXY="$(sed -n 's/^HTTPS_PROXY=//p' "$PDH_INET_ENV")" NO_PROXY="$(sed -n 's/^NO_PROXY=//p' "$PDH_INET_ENV")"
+  HTTP_PROXY="$HTTPS_PROXY"
+  export NO_PROXY no_proxy="$NO_PROXY"
+fi
 if [[ -n "$PROXY" ]]; then
   HTTP_PROXY="$PROXY" HTTPS_PROXY="$PROXY"
 fi
@@ -530,6 +538,7 @@ check_docker() {
   if docker_needs_proxy; then add docker "Docker-Proxy" FEHLT "Docker ist ohne Proxy eingerichtet - Images laden nicht"; fi
 }
 docker_needs_proxy() {
+  (( ! PDH_INET_PROXY )) || return 1 # Docker übernimmt ihn mit dem Häkchen auf der Seite „Internetzugang“
   [[ -n "$HTTPS_PROXY" && ! -e /etc/systemd/system/docker.service.d/40-pdh-proxy.conf ]] || return 1
   ! systemctl show -p Environment --value docker 2>/dev/null | grep -qi 'proxy=' && ! grep -qs '"proxies"' /etc/docker/daemon.json
 }
@@ -883,7 +892,7 @@ wait_for() { # Sekunden Befehl...
 }
 
 setup_proxy() {
-  [[ -n "$HTTPS_PROXY" ]] || return 0
+  [[ -n "$HTTPS_PROXY" ]] && (( ! PDH_INET_PROXY )) || return 0
   if [[ -z "$(apt-config dump Acquire::http::Proxy Acquire::https::Proxy 2>/dev/null | sed -n 's/.*"\(..*\)";/\1/p')" ]]; then
     log "Proxy fuer apt eintragen (/etc/apt/apt.conf.d/95pdh-proxy)"
     (umask 077; printf 'Acquire::http::Proxy "%s";\nAcquire::https::Proxy "%s";\n' "$HTTP_PROXY" "$HTTPS_PROXY" >/etc/apt/apt.conf.d/95pdh-proxy)
@@ -895,6 +904,14 @@ PROXY_ENV="/etc/pdh/proxy.env"
 env_quote() { local v="${1//\\/\\\\}"; printf '%s' "${v//\"/\\\"}"; }
 proxy_dropin() { # Dienst
   [[ -n "$HTTPS_PROXY" ]] || return 0
+  if (( PDH_INET_PROXY )); then # dieselbe Datei, die pdh-internet anlegt: „Proxy entfernen“ nimmt sie wieder mit
+    local own="/etc/systemd/system/$1.service.d/46-pdh-internet-proxy.conf"
+    [[ ! -e "$own" ]] || return 0
+    mkdir -p "$(dirname "$own")"
+    printf '%s\n[Service]\nEnvironmentFile=-%s\n' "$(head -n1 "$PDH_INET_ENV")" "$PDH_INET_ENV" >"$own"
+    systemctl daemon-reload
+    return 0
+  fi
   local f="/etc/systemd/system/$1.service.d/40-pdh-proxy.conf"
   [[ -e "$f" ]] && return 0
   mkdir -p "$(dirname "$f")" "$(dirname "$PROXY_ENV")"
@@ -1232,6 +1249,9 @@ write_admin_env() {
   [[ "$PDH_URL" == https:* ]] || secure=false
   local n8np pgap
   n8np="$(free_port 5678)"; pgap="$(free_port 8444)"
+  # Die Verbindung zum Proxy auf diesem Rechner (pdh-internet) erreicht ein Container nicht
+  local http="$HTTP_PROXY" https="$HTTPS_PROXY" none="$NO_PROXY"
+  if (( PDH_INET_PROXY )) && [[ "$https" == http://127.0.0.1:* ]]; then http="" https="" none=""; fi
   (umask 077; cat >"$f" <<ENV
 PDH_URL=${PDH_URL}
 TZ=$(current_tz)
@@ -1243,9 +1263,9 @@ N8N_JWT_SECRET=$(random_secret)
 PGADMIN_LISTEN_PORT=${pgap}
 PGADMIN_EMAIL=${PGA_EMAIL}
 PGADMIN_PASSWORD=$(random_secret)
-HTTP_PROXY='${HTTP_PROXY}'
-HTTPS_PROXY='${HTTPS_PROXY}'
-NO_PROXY='${NO_PROXY}'
+HTTP_PROXY='${http}'
+HTTPS_PROXY='${https}'
+NO_PROXY='${none}'
 ENV
   )
 }

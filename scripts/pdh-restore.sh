@@ -196,8 +196,9 @@ if [[ -f "$FROM/files/env" ]]; then install -m 600 "$FROM/files/env" "$REPO/.env
 chown -R pdh:pdh "$REPO"
 if [[ -d "$FROM/files/etc-pdh" ]]; then
   # Schlüssel von pdh-ha (ältere Sicherungen) nie zurückspielen
-  restore_dir etc-pdh /etc/pdh --exclude=/ha/
-  find /etc/pdh -path /etc/pdh/ha -prune -o -exec chown root:pdh {} + -exec chmod u=rwX,g=rX,o= {} +
+  restore_dir etc-pdh /etc/pdh --exclude=/ha/ --exclude=/internet/proxy/
+  # Proxy des Internetzugangs: das Kennwort liest weiter nur root
+  find /etc/pdh -path /etc/pdh/ha -prune -o -path /etc/pdh/internet/proxy -prune -o -exec chown root:pdh {} + -exec chmod u=rwX,g=rX,o= {} +
 fi
 if [[ -d "$FROM/files/ssl-pdh" ]]; then
   # Zertifikate des PDH (Let's Encrypt): Besitzer root, Gruppe des nginx-Benutzers (Rechte kommen
