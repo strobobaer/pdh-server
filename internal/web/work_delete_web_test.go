@@ -98,11 +98,11 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp
 func chatLinkCases(body, plain string) string {
 	return `
 const a = u => '<a href="'+u+'" target="_blank" rel="noopener noreferrer">'+u+'</a>', T = String.fromCharCode(96);
-assert.strictEqual(`+body+`({body:'https://x.de/a**b**c und **fett**'}), a('https://x.de/a**b**c')+' und <b>fett</b>');
-assert.strictEqual(`+body+`({body:'**https://x.de/a**, dann'}), '<b>'+a('https://x.de/a')+'</b>, dann');
-assert.strictEqual(`+body+`({body:'siehe https://x.de/?a=1&b=2.'}), 'siehe '+a('https://x.de/?a=1&amp;b=2')+'.');
-assert.strictEqual(`+body+`({body:T+'a**b**c'+T}), '<code>a**b**c</code>');
-assert.strictEqual(`+plain+`('https://x.de/a**b**c **fett**'), 'https://x.de/a**b**c fett');
+assert.strictEqual(` + body + `({body:'https://x.de/a**b**c und **fett**'}), a('https://x.de/a**b**c')+' und <b>fett</b>');
+assert.strictEqual(` + body + `({body:'**https://x.de/a**, dann'}), '<b>'+a('https://x.de/a')+'</b>, dann');
+assert.strictEqual(` + body + `({body:'siehe https://x.de/?a=1&b=2.'}), 'siehe '+a('https://x.de/?a=1&amp;b=2')+'.');
+assert.strictEqual(` + body + `({body:T+'a**b**c'+T}), '<code>a**b**c</code>');
+assert.strictEqual(` + plain + `('https://x.de/a**b**c **fett**'), 'https://x.de/a**b**c fett');
 `
 }
 

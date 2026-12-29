@@ -596,7 +596,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     zählen nur über die mit dem Gerät verbundene Zuordnung an seiner Anlage.
 
 27. **Browserprüfung am Testverbund mit 0.82.487** (28.12.2026, alle Seiten, zwei Prüfer): Funde mit 0.82.488 behoben. Offen:
-    Etiketten 62 × 29 quer und Kanban 90 × 128 schneiden Text ab (Frage an den Anwender), Freigeben von
+    Etiketten 62 × 29 quer und Kanban 90 × 128 schneiden Text ab (Anwender 29.12.: anpassen, wenn nötig zweizeilig, lesbar; im Bau in `D:/pdh-p-etikett`), Freigeben von
     Vorlagen und Ausfüllformulare am PC nicht geprüft.
     Funde vom 29.12.2026 (0.82.492) mit 0.82.495 behoben, keine Migration. Dauerregeln: Projektstatus nur über `projects.SetStatus`;
     Projekte haben kein Archiv, mit Zeit darauf löscht `projects.Delete` nicht. Antworten einer Seite auf das Absenden tragen `data-answer="ok|err"`
@@ -604,13 +604,31 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (`inField`/`setFieldHead` in `form_error.go`, `data-refuse-stay` am Formular); fehlende mitgelieferte Vorlagen legt nur
     `document.RestoreShipped` wieder an.
 
-28. **IT-Assets samt Vorgängen löschen** (Anwender 29.12.2026, **eingereiht**, Kurzentwurf nötig): heute verhindert `it_delete.go` das
+28. **IT-Assets samt Vorgängen löschen** (Anwender 29.12.2026, **im Bau** in `D:/pdh-p-itdel`; Entwurf `2026-12-29-it-assets-loeschen-design.md` samt Antworten: Nachweise archivieren, gemeinsame Vorgänge behalten, bei fremder Abteilung Gerät stehen lassen, Vorgemerkte nach **30 Tagen automatisch**, Netzwerksuche gesperrt): heute verhindert `it_delete.go` das
     Löschen, sobald etwas am Gerät hängt. Gewünscht: einzeln, mehrere angekreuzte oder alle gefilterten IT-Assets löschen, zugehörige
     Vorgänge mit. Entschieden: „Sofort löschen“ **und** „Zum Löschen vormerken“ (vorhandener Bereinigungslauf, `record_state.go`),
     vorher Übersicht, was mitgelöscht wird; bei „alle“ die Anzahl eintippen. Gebuchte **Zeiten bleiben** bei der Person und in der
     Auswertung, mit Vermerk „gelöschtes IT-Asset“ samt Namen. Im Entwurf zu klären: `tasks.DeleteIn` und das Löschen von
     Wartungsaufträgen lehnen gebuchte Zeit bisher ab; Materialbewegungen sind unveränderlich; laufende Arbeit am Terminal;
     Vorgänge, die auch an einer Anlage hängen; Verknüpfungen mit Fremdsystemen. Nur Bereichsadministrator IT (`it.admin`).
+
+29. **Kennwort-Tresor für jeden Benutzer (Vaultwarden)** (Anwender 29.12.2026, Entwurf `2026-12-29-kennwort-tresor-design.md` im Zweig `kennwort-tresor`; **Probe im Labor läuft**, danach Etappen 1–3. Entschieden: auch über Cloudflare erreichbar, 2–3 Hauptverwalter und je Abteilung eigene, Kontowiederherstellung Pflicht, gesperrte Konten 90 Tage behalten):
+    Bitwarden-kompatibler Server als abschaltbarer Zusatzdienst auf dem eigenen Server, zuerst im Testverbund; persönliche Tresore und
+    gemeinsame Kennwörter je Abteilung. Das PDH lädt Benutzer ein, sperrt beim Ausscheiden, bietet den Menüpunkt „Kennwörter“; es kann
+    die Kennwörter nie lesen, das Master-Kennwort bleibt je Person nötig. Im Entwurf zu klären: was die Schnittstelle von Vaultwarden
+    (Einladen, Sperren, Sammlungen) wirklich erlaubt, Anmeldung über das PDH (OpenID Connect, das PDH ist bisher kein Anbieter dafür),
+    eigene Adresse mit Zertifikat, Sicherung, Umzug im Verbund, Updates, vergessenes Master-Kennwort, Lizenz (AGPL, nur als eigener Dienst).
+
+30. **Update am Einzelserver, Folgepaket:** `install_update.sh` tauscht `bin/pdh` schon vor dem Countdown; startet das PDH in dieser Zeit neu,
+    läuft bereits die neue Version und migriert vor der Rückfallkopie. Tausch erst nach dem Countdown (Fund aus der Prüfung zu 0.82.493).
+
+31. **Druckvorschau überall** (Anwender 29.12.2026, **als Nächstes**, sobald die Etikettenvorlagen (`etiketten-text`) fertig sind): Jeder Ausdruck
+    geht zuerst in eine Vorschau, dann „Drucken“ oder „Abbrechen“ – Listen, Berichte, Formulare, Scheine, Etiketten, Kanban, auch am
+    Terminal. In der Vorschau wählbar: Drucker, Anzahl, Vorlage bzw. Hoch-/Querformat, das Bild passt sich an. Ein gemeinsamer Baustein
+    statt einzelner `window.print()`; auch der Direktdruck (`/inventory/labels/print`, `/a/labels/print`, `/procurement/kanban/{id}/print`)
+    sendet erst nach „Drucken“ und nie doppelt.
+    **Auch beim Erstellen einer PDF** (Anwender 29.12.): erst Vorschau, dann „Als PDF speichern“, „Drucken“ oder „Abbrechen“; abgelegt oder
+    verschickt wird erst nach der Bestätigung. Automatische PDFs (Zeitplan, Mailversand) laufen ohne Vorschau weiter.
 
 ### Wartet auf den Anwender
 
