@@ -902,13 +902,18 @@ func (h *Handler) MaintenanceTaskEditWeb(w http.ResponseWriter, r *http.Request)
 		in.CostCenterID = &cc
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	refuse := func(field, text string) { // Satz neben dem Formular, Grund und Feld für die Statusleiste
+		lang := h.requestLang(r)
+		setFieldHead(w, lang, inField(field, uiError(text)))
+		fmt.Fprintf(w, `<span style="color:var(--red);font-size:12px">%s</span>`, esc(tr(lang, text)))
+	}
 	if in.Title == "" {
-		fmt.Fprint(w, `<span style="color:var(--red);font-size:12px">Bitte einen Titel angeben</span>`)
+		refuse("title", "Bitte einen Titel angeben")
 		return
 	}
 	// Ein Wartungsauftrag hat immer eine Anlage (wie beim Anlegen).
 	if in.InfrastructureID == "" {
-		fmt.Fprint(w, `<span style="color:var(--red);font-size:12px">Bitte eine Anlage wählen</span>`)
+		refuse("infrastructure_id", "Bitte eine Anlage wählen")
 		return
 	}
 	id := chi.URLParam(r, "id")

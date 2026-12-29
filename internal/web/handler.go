@@ -60,6 +60,7 @@ import (
 	"pdh/internal/schoner"
 	"pdh/pkg/config"
 	"pdh/pkg/database"
+	"pdh/pkg/response"
 )
 
 // ── Template-Daten ───────────────────────────────────────────
@@ -3312,7 +3313,14 @@ func (h *Handler) CreateFault(w http.ResponseWriter, r *http.Request) {
 		ResponsibleTo: optionalID(r.FormValue("responsible_to")),
 		Origin:        recorigin.Web,
 	}
-	h.faults.Create(r.Context(), in, u.ID)
+	err := response.Need("title", in.Title, "Bitte einen Titel angeben")
+	if err == nil {
+		_, err = h.faults.Create(r.Context(), in, u.ID)
+	}
+	if err != nil {
+		h.refuseForm(w, r, err)
+		return
+	}
 	h.Faults(w, r)
 }
 
@@ -3415,7 +3423,14 @@ func (h *Handler) CreateTicket(w http.ResponseWriter, r *http.Request) {
 		ResponsibleTo: optionalID(r.FormValue("responsible_to")),
 		Origin:        recorigin.Web,
 	}
-	h.tickets.Create(r.Context(), in, u.ID)
+	err := response.Need("title", in.Title, "Bitte einen Titel angeben")
+	if err == nil {
+		_, err = h.tickets.Create(r.Context(), in, u.ID)
+	}
+	if err != nil {
+		h.refuseForm(w, r, err)
+		return
+	}
 	h.Tickets(w, r)
 }
 
@@ -3430,7 +3445,17 @@ func (h *Handler) CreatePart(w http.ResponseWriter, r *http.Request) {
 		Category:     r.FormValue("category"),
 		MinQty:       minQty,
 	}
-	h.inv.Create(r.Context(), in, u.ID)
+	err := response.Need("part_number", in.PartNumber, "Bitte eine Teilenummer angeben")
+	if err == nil {
+		err = response.Need("name", in.Name, "Bitte einen Namen angeben")
+	}
+	if err == nil {
+		_, err = h.inv.Create(r.Context(), in, u.ID)
+	}
+	if err != nil {
+		h.refuseForm(w, r, err)
+		return
+	}
 	h.Inventory(w, r)
 }
 
@@ -7040,6 +7065,9 @@ func (h *Handler) ITCreate(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "<tr><td>Fehler: %s</td></tr>", esc(msg))
 	}
 	ip, err := itIPInput(in.IPAddress, "")
+	if need := response.Need("name", in.Name, "Bitte einen Namen angeben"); need != nil {
+		err = need
+	}
 	if err != nil {
 		if newFrame {
 			w.Header().Set("X-PDH-Field", errField(err))
@@ -7075,7 +7103,14 @@ func (h *Handler) ITStatusWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	r.ParseForm()
 	status := it.AssetStatus(r.FormValue("status"))
-	h.it.UpdateStatus(r.Context(), id, status)
+	err := error(&response.FieldError{Field: "status", Text: "Bitte einen gültigen Status wählen"})
+	if status.Valid() {
+		err = h.it.UpdateStatus(r.Context(), id, status)
+	}
+	if err != nil {
+		h.refuseForm(w, r, err)
+		return
+	}
 	w.Header().Set("Content-Type", "text/html")
 	statusClasses := map[string]string{"active": "b-green", "inactive": "b-gray", "maintenance": "b-amber", "retired": "b-red"}
 	statusLabels := map[string]string{"active": "Aktiv", "inactive": "Inaktiv", "maintenance": "Wartung", "retired": "Außer Dienst"}
@@ -7230,10 +7265,12 @@ func (h *Handler) ITEditWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Keine Berechtigung: Für die Abteilung dieser Anlage fehlt das Recht „"+h.permLabel(r, "it.edit")+"“.", http.StatusForbidden)
 		return
 	}
-	if in.IPAddress, err = itIPInput(in.IPAddress, current.IPAddress); err != nil {
-		lang := h.requestLang(r)
-		setFieldHead(w, lang, err)
-		http.Error(w, trErr(lang, err), http.StatusBadRequest)
+	in.IPAddress, err = itIPInput(in.IPAddress, current.IPAddress)
+	if need := response.Need("name", in.Name, "Bitte einen Namen angeben"); need != nil {
+		err = need
+	}
+	if err != nil {
+		h.refuseForm(w, r, err)
 		return
 	}
 	_, catByKey := h.itCategories(r.Context())

@@ -614,6 +614,9 @@ func (h *Handler) CreatePlan(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
+	if response.Refused(w, response.Need("name", in.Name, "Bitte einen Namen angeben")) {
+		return
+	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
 	p, err := h.svc.CreatePlan(r.Context(), &in, userID)
 	if err != nil {
@@ -691,6 +694,9 @@ func (h *Handler) CreateRotationPattern(w http.ResponseWriter, r *http.Request) 
 	var in CreateRotationPatternInput
 	if err := decode(r, &in); err != nil {
 		response.Error(w, 400, "ungültige eingabe")
+		return
+	}
+	if response.Refused(w, response.Need("name", in.Name, "Bitte einen Namen angeben")) {
 		return
 	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)

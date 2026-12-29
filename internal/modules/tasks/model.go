@@ -115,6 +115,7 @@ type UpdateTaskInput struct {
 	ConfirmDue bool `json:"confirm_due,omitempty"`
 	due        duedate.HandResult
 	dueBy      string
+	sent       map[string]json.RawMessage // Felder der Anfrage (DecodeUpdate): fehlt = unverändert, leer = geleert oder Ablehnung
 	// InfrastructureID: nil = unveraendert, leerer String = Verknuepfung
 	// entfernen (siehe ClearInfrastructure), sonst neue Anlage setzen.
 	InfrastructureID    *string `json:"infrastructure_id,omitempty"`
@@ -250,17 +251,17 @@ func (r *Repository) Update(ctx context.Context, id string, in *UpdateTaskInput)
 		if _, err := tx.Exec(ctx, `
 		UPDATE tasks SET
 			title=COALESCE(NULLIF($1,''), title),
-			description=CASE WHEN $1 = '' THEN description ELSE $2 END,
+			description=CASE WHEN $12 THEN $2 ELSE description END,
 			priority=COALESCE(NULLIF($3,''), priority),
 			due_date=COALESCE($4, due_date),
-			start_date=COALESCE($5, start_date),
+			start_date=CASE WHEN $13 THEN $5 ELSE COALESCE($5, start_date) END,
 			project_id=CASE WHEN $6::uuid IS NOT NULL OR $8 THEN $6 ELSE project_id END,
 			infrastructure_id=CASE WHEN $10::uuid IS NOT NULL OR $11 THEN $10 ELSE infrastructure_id END,
 			color=COALESCE(NULLIF($9,''), color),
 			updated_at=NOW()
 		WHERE id=$7`,
 			in.Title, in.Description, in.Priority, nullDate(in.DueDate), nullDate(in.StartDate), in.ProjectID, id, in.ClearProject, in.Color,
-			in.InfrastructureID, in.ClearInfrastructure); err != nil {
+			in.InfrastructureID, in.ClearInfrastructure, in.Title != "" || in.has("description"), in.has("start_date")); err != nil {
 			return err
 		}
 		// Merker zum Datum in derselben Transaktion (das UPDATE hält die Zeile)

@@ -212,6 +212,9 @@ type UpdateDetailsInput struct {
 }
 
 func (r *Repository) UpdateDetails(ctx context.Context, id string, in *UpdateDetailsInput) error {
+	if err := response.Need("name", in.Name, "Bitte einen Namen angeben"); err != nil {
+		return err
+	}
 	var ch assignees.Change
 	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
 		var old string
@@ -302,6 +305,11 @@ func (r *Repository) List(ctx context.Context, assetType AssetType, status Asset
 		list = append(list, a)
 	}
 	return list, nil
+}
+
+// Valid: einer der vier Zustände.
+func (s AssetStatus) Valid() bool {
+	return s == StatusActive || s == StatusInactive || s == StatusMaintenance || s == StatusRetired
 }
 
 func (r *Repository) UpdateStatus(ctx context.Context, id string, status AssetStatus) error {
@@ -402,7 +410,13 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 }
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	var in CreateAssetInput
-	json.NewDecoder(r.Body).Decode(&in)
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		response.Error(w, 400, "ungültige eingabe")
+		return
+	}
+	if response.Refused(w, response.Need("name", in.Name, "Bitte einen Namen angeben")) {
+		return
+	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
 	a, err := h.svc.Create(r.Context(), &in, userID)
 	if err != nil {
@@ -420,8 +434,18 @@ func (h *Handler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Status AssetStatus `json:"status"`
 	}
-	json.NewDecoder(r.Body).Decode(&in)
-	h.svc.UpdateStatus(r.Context(), chi.URLParam(r, "id"), in.Status)
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		response.Error(w, 400, "ungültige eingabe")
+		return
+	}
+	if !in.Status.Valid() {
+		response.Error(w, 400, "Bitte einen gültigen Status wählen")
+		return
+	}
+	if err := h.svc.UpdateStatus(r.Context(), chi.URLParam(r, "id"), in.Status); err != nil {
+		response.Fail(w, 500, err)
+		return
+	}
 	response.JSON(w, 200, map[string]string{"status": string(in.Status)})
 }
 func (h *Handler) Stats(w http.ResponseWriter, r *http.Request) {

@@ -588,7 +588,7 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
     return (def.length || el.multiple ? def : [el.options.length ? el.options[0].value : '']).join(',');
   }
   const fields = sec => Array.from(sec.querySelectorAll('[name]')).filter(el => !el.disabled);
-  const dirty = sec => fields(sec).some(el => !vals(el).includes('__keep__') && vals(el).join(',') !== initial(el));
+  const dirty = sec => sec._pdhSent || fields(sec).some(el => !vals(el).includes('__keep__') && vals(el).join(',') !== initial(el));
   window.pdhRecDirty = box => Array.from(box.querySelectorAll('[data-save]')).some(dirty); // pdh-std.js nach dem Neuladen
   // recErr: warum nicht gespeichert wurde, mit den Regeln der Statusleiste (pdhErrText); '' = gespeichert.
   // HTML-Endpunkte melden Fehler als roten Text, auch mit Status 200. Eine ganze Seite ist nie ein Text.
@@ -617,7 +617,26 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
     }
     const res = await fetch(sec.dataset.save, opts), text = await res.text();
     const err = recErr(res, text);
-    if(err) throw new Error((sec.dataset.label ? sec.dataset.label + ': ' : '') + err);
+    if(err){
+      const e = new Error((sec.dataset.label ? sec.dataset.label + ': ' : '') + err), name = res.headers.get('X-PDH-Field');
+      e.field = name && fields(sec).find(el => el.name === name);
+      throw e;
+    }
+    sec._pdhSent = true; // der Ausgangswert im HTML gilt nicht mehr: Scheitert ein späterer Abschnitt, zählt dieser weiter als geändert
+  }
+  // Pflichtfelder vor dem Senden: Hier gibt es kein Formular, das der Browser prüft.
+  function invalid(secs){
+    for(const el of secs.flatMap(fields)){
+      if(!el.willValidate) continue;
+      if(el.required && el.type !== 'checkbox' && !el.value.trim()) el.value = '';
+      if(!el.checkValidity()) return el;
+    }
+  }
+  function jump(el){
+    el.setAttribute('aria-invalid', 'true');
+    el.addEventListener('input', () => el.removeAttribute('aria-invalid'), {once: true});
+    if(window.pdhSave && window.pdhSave.reveal) window.pdhSave.reveal(el);
+    else { el.scrollIntoView({block: 'center'}); el.focus(); }
   }
   window.pdhRecSave = async function(btn){
     const box = btn.closest('.rec-edit'), msg = box.querySelector('.w11-infobar');
@@ -625,6 +644,14 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
     const secs = Array.from(box.querySelectorAll('[data-save]')).filter(dirty);
     const clean = () => { box.removeAttribute('data-rec-dirty'); if(window.pdhStd) window.pdhStd.refresh(); }; // erst nach dem Speichern nicht mehr geändert
     if(!secs.length){ clean(); show('Keine Änderungen.'); return; }
+    const bad = invalid(secs);
+    if(bad){
+      const why = (bad.getAttribute('aria-label') || bad.name) + ': ' + bad.validationMessage;
+      show('Nicht gespeichert – ' + why, 'error');
+      if(window.setGlobalStatus) window.setGlobalStatus('error', window.pdhT('Nicht gespeichert'), 0, why);
+      jump(bad);
+      return;
+    }
     btn.disabled = true; show('Wird gespeichert …');
     try{
       for(const s of secs) await send(s);
@@ -633,6 +660,7 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
     }catch(e){
       show('Nicht gespeichert – ' + e.message, 'error');
       btn.disabled = false;
+      if(e.field) jump(e.field);
     }
   };
 })();

@@ -112,11 +112,13 @@
   // Formular ist unterwegs, die Seite wechselt gleich: ein zweites „Speichern“ sendet es nicht noch einmal
   window.addEventListener('submit', function (e) {
     var f = e.target;
+    if (f) f._pdhBase = null;
     if (f && !e.defaultPrevented && /^post$/i.test(f.getAttribute && f.getAttribute('method') || '')) f._pdhGone = Date.now();
   });
   function recSubmit(list) {
     list = list.filter(function (f) { return !(f._pdhGone && Date.now() - f._pdhGone < 3000); });
     if (!list.length) return;
+    list.forEach(function (f) { f._pdhBase = null; });
     var rows = list.filter(function (x) { return x.tagName !== 'FORM'; }), forms = list.filter(function (x) { return x.tagName === 'FORM'; });
     var clickRows = function () {
       rows.forEach(function (f) { // pdhRecSave nimmt das Merkmal nach dem Speichern weg
@@ -142,8 +144,27 @@
     if (!t || !t.closest) return;
     var f = t.form || t.closest('form, .rec-edit'); // auch Felder außerhalb mit form="…"
     if (f) { f._pdhSent = false; f._pdhTyped = true; f._pdhGone = 0; }
+    if (f && f._pdhBase && same(f._pdhBase, snap(f))) { // zurückgetippt: nichts mehr zu speichern
+      if (f.getAttribute('data-rec-dirty') === '1') { f.removeAttribute('data-rec-dirty'); refresh(); }
+      return;
+    }
     touch(f);
   }
+  // Ausgangsstand eines Formulars, solange es nicht geändert ist: alle Felder samt der versteckten (Auswahlen mit
+  // eigenem Skript). Abgeschickt gilt er nicht mehr, denn was am Server steht, weiß dann erst die Antwort.
+  function snap(f) {
+    return [].slice.call(f.elements || f.querySelectorAll('input, select, textarea')).filter(function (el) { return el.name; }).map(function (el) {
+      if (el.type === 'checkbox' || el.type === 'radio') return [el, el.checked];
+      if (el.tagName === 'SELECT') return [el, [].slice.call(el.options || []).filter(function (o) { return o.selected; }).map(function (o) { return o.value; }).join('\n')];
+      return [el, el.value];
+    });
+  }
+  function same(a, b) { return a.length === b.length && a.every(function (x, i) { return x[0] === b[i][0] && x[1] === b[i][1]; }); }
+  function remember(e) {
+    var t = e.target, f = t && t.closest && (t.form || t.closest('form, .rec-edit'));
+    if (f && f.getAttribute('data-rec-dirty') !== '1' && !f._pdhSent && !(f._pdhGone && Date.now() - f._pdhGone < 3000)) f._pdhBase = snap(f);
+  }
+  ['focusin', 'pointerdown', 'keydown', 'beforeinput'].forEach(function (n) { document.addEventListener(n, remember, true); });
   function touch(f) {
     if (!f || f.getAttribute('data-rec-dirty') === '1' || !(f.querySelector('.rec-actbar, .rec-actbtn') || ownForm(f))) return;
     f.setAttribute('data-rec-dirty', '1');
@@ -178,7 +199,7 @@
     var d = e.detail || {}, c = d.requestConfig || {}, f = c.elt || d.elt;
     return f && f.tagName === 'FORM' && !/^get$/i.test(c.verb || '') && f.hasAttribute('hx-post') && (f.querySelector('.rec-actbar, .rec-actbtn') || ownForm(f)) ? f : null;
   }
-  document.addEventListener('htmx:beforeRequest', function (e) { var f = htmxForm(e); if (f) f._pdhSent = true; });
+  document.addEventListener('htmx:beforeRequest', function (e) { var f = htmxForm(e); if (f) { f._pdhSent = true; f._pdhBase = null; } });
   document.addEventListener('htmx:afterRequest', function (e) {
     var f = htmxForm(e);
     if (!f || !f._pdhSent || window.pdhSave.problem(e.detail)) return;
