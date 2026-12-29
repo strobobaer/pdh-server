@@ -34,6 +34,7 @@ type vaultFixture struct {
 	mailTxt string
 	down    bool // Dienst steht
 	stuck   bool // … lässt sich nicht stoppen
+	auto    bool // … bleibt im Autostart
 	open    bool // die Adresse führt zum Tresor, auch ohne eigene Seite
 }
 
@@ -60,6 +61,15 @@ func newVaultFixture(t *testing.T, installed bool) *vaultFixture {
 	a.certs.run = func(ctx context.Context, name string, args ...string) (string, error) {
 		if l := strings.Join(args, " "); name == "systemctl" && !f.stuck && (l == "disable --now pdh-tresor.service" || l == "stop pdh-tresor.service") {
 			f.down = true
+		}
+		if name == "systemctl" && args[0] == "is-enabled" {
+			if f.down && !f.auto {
+				return "disabled\n", errors.New("1")
+			}
+			return "enabled\n", nil
+		}
+		if name == "systemctl" && args[0] == "is-active" && strings.HasPrefix(args[1], "u.") { // Auftragseinheit der Tests: zu Ende
+			return "inactive\n", errors.New("3")
 		}
 		return run(ctx, name, args...)
 	}

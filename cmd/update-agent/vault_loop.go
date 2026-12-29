@@ -108,6 +108,9 @@ func (a *updateAgent) vaultTick(ctx context.Context, now time.Time, try map[stri
 			return
 		}
 	}
+	if a.vault.unsaved.Load() != nil { // der Datenträger war voll: nachholen
+		_ = a.vaultChange(func(*vaultState) {})
+	}
 	st := a.vaultLoad()
 	due := func(key string, want bool) bool { return want && now.Sub(try[key]) >= vaultRetryEvery }
 	run := func(key string, rec vaultJobRec, f func(ctx context.Context, out io.Writer) error) {
@@ -128,14 +131,30 @@ func (a *updateAgent) vaultTick(ctx context.Context, now time.Time, try map[stri
 	switch {
 	case st.Live && (a.vault.recheck.Load() || due("sperre", now.Sub(st.GateAt) >= vaultGateEvery || st.GateErr != "")):
 		run("sperre", vaultJobRec{What: "Prüfung der Sperre", Kind: "gate"}, a.vaultGateCheck)
-	case !st.Live && due("rest", len(a.vaultOwnSites()) > 0):
-		// Beim Schließen war nginx nicht umzustellen: Die Seite gehört weg, sobald es geht
-		run("rest", vaultJobRec{What: "nginx-Seite entfernen", Kind: "recover"}, func(ctx context.Context, _ io.Writer) error { return a.vaultRemoveSites(ctx) })
+	case !st.Live && due("rest", st.Autostart || len(a.vaultOwnSites()) > 0):
+		// Beim Schließen war nginx nicht umzustellen oder der Dienst nicht aus dem Start zu nehmen: nachholen, sobald es geht
+		run("rest", vaultJobRec{What: "Abschalten abschließen", Kind: "recover"}, func(ctx context.Context, out io.Writer) error {
+			if a.vaultLoad().Autostart {
+				return a.vaultDisable(ctx, out)
+			}
+			return a.vaultRemoveSites(ctx)
+		})
 	}
 	// Abgeschaltet ändert sich nichts mehr: Dann genügt die letzte Sicherung
 	if due("sicherung", vaultBackupDue(st.BackupAt, now) && a.vaultActive(ctx)) {
 		run("sicherung", vaultJobRec{What: "Tägliche Sicherung", Kind: "backup"}, func(ctx context.Context, out io.Writer) error { return a.vaultBackup(ctx, "taeglich", out) })
 	}
+}
+
+// vaultPause bis zum nächsten Durchgang. Liegt ein halber Auftrag da, zuerst jede Minute (PostgreSQL startet vielleicht noch
+// oder ein PDH-Update läuft), nach einer Viertelstunde im gewohnten Takt.
+func (a *updateAgent) vaultPause(tries *int) time.Duration {
+	if !a.vaultInstalled() || !a.vaultPending() {
+		*tries = 0
+	} else if *tries++; *tries <= 15 {
+		return time.Minute
+	}
+	return 5 * time.Minute
 }
 
 func (a *updateAgent) vaultLoop(ctx context.Context) {
@@ -150,13 +169,12 @@ func (a *updateAgent) vaultLoop(ctx context.Context) {
 		}
 	}
 	try := map[string]time.Time{}
-	t := time.NewTicker(5 * time.Minute)
-	defer t.Stop()
+	tries := 0
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
+		case <-time.After(a.vaultPause(&tries)):
 			a.vaultTick(ctx, time.Now(), try)
 		}
 	}

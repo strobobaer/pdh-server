@@ -7802,7 +7802,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-power"></i> So schaltest du ihn ab oder entfernst ihn</b>
     <ol class="hb-steps">
       <li><b>Abschalten</b>: Der Dienst stoppt, der Tresor ist nicht mehr erreichbar, alle Daten bleiben. Das geht auch, wenn mit nginx etwas nicht stimmt; die Karte nennt dann den Fehler. Dann siehst du außer der Karte nichts mehr davon, und das PDH erinnert auch nicht an neue Versionen. Mit <b>Einschalten</b> läuft er wieder.</li>
-      <li><b>Dienst entfernen</b>: Der Server sichert zuerst und entfernt dann den Dienst. Datenbank, Dateien und Sicherungen bleiben liegen. Mit <b>Tresor wieder einrichten</b> ist alles wieder da.</li>
+      <li><b>Dienst entfernen</b>: Der Server sichert zuerst und entfernt dann den Dienst. Datenbank, Dateien und Sicherungen bleiben liegen. Mit <b>Tresor wieder einrichten</b> ist alles wieder da. Soll der Server danach mit <code>--voll</code> einem Ausfallschutz-Verbund beitreten: vorher die Sicherungen auf einen anderen Rechner kopieren, denn der Beitritt ersetzt alle Datenbanken, auch die des Tresors.</li>
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-shield-x"></i> Die Verwaltungsseite war von außen erreichbar</b>
     <p>Das PDH prüft täglich und nach jeder eigenen Änderung an nginx, dass die Verwaltungsseite des Dienstes gesperrt ist. Ist sie es nicht, handelt es sofort und misst nach. Die Karte zeigt das Ergebnis:</p>

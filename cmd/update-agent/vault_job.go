@@ -162,12 +162,19 @@ func (a *updateAgent) vaultPending() bool {
 	return false
 }
 
+// vaultJobMust: Diese Aufträge laufen auch, wenn sie sich nicht festhalten lassen. Nach einem Neustart fehlt nur die Wiederaufnahme.
+func vaultJobMust(kind string) bool { return kind == "disable" || kind == "gate" || kind == "recover" }
+
 // vaultRunJob führt f aus; der Platz ist schon belegt. Bleibt danach ein halber Auftrag liegen, räumt er gleich auf.
 func (a *updateAgent) vaultRunJob(rec vaultJobRec, f func(ctx context.Context, out io.Writer) error) error {
 	j := &a.vault.job
 	rec.At = time.Now()
 	a.vault.rec = rec
 	err := a.vaultRecSave()
+	if err != nil && vaultJobMust(rec.Kind) {
+		fmt.Fprintf(j, "HINWEIS: %v (Datenträger voll oder nicht beschreibbar?). Es geht trotzdem weiter.\n", err)
+		err = nil
+	}
 	if err == nil {
 		ctx, cancel := context.WithTimeout(context.Background(), vaultJobTimeout)
 		err = f(ctx, j)
@@ -253,7 +260,7 @@ func (a *updateAgent) vaultFollow(ctx context.Context, unit string, gone <-chan 
 				continue
 			}
 		} else if ctx.Err() == nil {
-			if !a.vaultUnitRuns(ctx, unit) {
+			if a.vaultUnitEnded(ctx, unit, t.code != "") {
 				break
 			}
 			select {
@@ -263,11 +270,20 @@ func (a *updateAgent) vaultFollow(ctx context.Context, unit string, gone <-chan 
 			}
 		}
 		if ctx.Err() != nil { // Frist abgelaufen: Die Einheit liefe sonst weiter und hielte die Sperre
-			sctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-			_, _ = a.certRun(sctx, "systemctl", "stop", unit)
-			cancel()
-			t.copy(out)
-			return errVaultTimeout
+			for i := 0; ; i++ { // der Platz wird erst frei, wenn sie nachweislich zu Ende ist
+				sctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+				_, _ = a.certRun(sctx, "systemctl", "stop", unit+".service")
+				t.copy(out)
+				ended := a.vaultUnitEnded(sctx, unit, t.code != "")
+				cancel()
+				if ended {
+					return errVaultTimeout
+				}
+				if i == 0 {
+					fmt.Fprintln(out, "HINWEIS: Der Vorgang lässt sich noch nicht beenden, das PDH versucht es weiter.")
+				}
+				time.Sleep(100 * vaultFollowEvery)
+			}
 		}
 	}
 	t.copy(out)
@@ -282,13 +298,17 @@ func (a *updateAgent) vaultFollow(ctx context.Context, unit string, gone <-chan 
 
 var vaultFollowEvery = 300 * time.Millisecond
 
-func (a *updateAgent) vaultUnitRuns(ctx context.Context, unit string) bool {
+// vaultUnitEnded: Nur eine klare Antwort von systemd zählt als Ende. Bleibt sie aus, läuft die Einheit noch – außer das Skript
+// hat sein Ergebnis schon geschrieben (marked).
+func (a *updateAgent) vaultUnitEnded(ctx context.Context, unit string, marked bool) bool {
 	out, _ := a.certRun(ctx, "systemctl", "is-active", unit+".service")
 	switch strings.TrimSpace(out) {
-	case "active", "activating", "deactivating", "reloading":
+	case "inactive", "failed", "unknown":
 		return true
+	case "active", "activating", "deactivating", "reloading":
+		return false
 	}
-	return false
+	return marked
 }
 
 // vaultTail gibt neue ganze Zeilen der Datei weiter und merkt sich das Ergebnis.
@@ -323,16 +343,32 @@ func (t *vaultTail) copy(out io.Writer) {
 
 // vaultResume führt einen offenen Auftrag zu Ende. false = die gemeinsame Sperre ist noch belegt, später erneut versuchen.
 func (a *updateAgent) vaultResume() bool {
-	rec, ok := a.vaultRecLoad()
-	if !ok {
+	if _, ok := a.vaultRecLoad(); !ok || a.vault.resumed.Load() {
 		return a.vaultRecoverPending()
 	}
 	if err := a.vaultBegin(); err != nil {
 		return false
 	}
+	if rec, ok := a.vaultUnfinished(); ok {
+		a.vaultResumeJob(rec)
+	} else {
+		a.vaultEnd("", nil)
+	}
+	return true
+}
+
+// vaultUnfinished liefert den Auftrag von vor dem Agentenstart, und zwar genau einmal. Der Platz muss belegt sein.
+func (a *updateAgent) vaultUnfinished() (vaultJobRec, bool) {
+	if a.vault.resumed.Swap(true) {
+		return vaultJobRec{}, false
+	}
+	return a.vaultRecLoad()
+}
+
+func (a *updateAgent) vaultResumeJob(rec vaultJobRec) {
 	log.Printf("kennwort-tresor: Auftrag „%s“ läuft weiter", rec.What)
+	// rec.Recover bleibt bis zum Ende stehen: Startet der Agent noch einmal neu, zählt das Aufräumen nicht als Erfolg des Auftrags
 	unit, aufgeraeumt := rec.Unit, rec.Recover
-	rec.Recover = false
 	err := a.vaultRunJob(rec, func(ctx context.Context, out io.Writer) error {
 		var err error
 		if unit != "" {
@@ -352,7 +388,6 @@ func (a *updateAgent) vaultResume() bool {
 	if err != nil {
 		log.Printf("kennwort-tresor: %s: %v", rec.What, err)
 	}
-	return true
 }
 
 // vaultFinish: was nach dem Skript noch zu tun ist. ran = das Skript lief und gelang; sonst kam es nicht mehr dazu.

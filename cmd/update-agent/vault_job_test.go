@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -95,14 +96,28 @@ func TestVaultFollow(t *testing.T) {
 	}
 	// Frist abgelaufen: Die Einheit wird gestoppt
 	stopped := false
+	stops := 0
 	a.certs.run = func(_ context.Context, _ string, args ...string) (string, error) {
-		stopped = stopped || args[0] == "stop"
+		if args[0] == "stop" {
+			stopped = true
+			stops++
+		}
+		if stops > 1 { // der erste Versuch gelingt nicht: Der Auftrag bleibt so lange belegt
+			return "inactive", errors.New("3")
+		}
 		return "active", nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
 	defer cancel()
-	if err := a.vaultFollow(ctx, "x", nil, io.Discard); !errors.Is(err, errVaultTimeout) || !stopped {
-		t.Error(err, stopped)
+	if err := a.vaultFollow(ctx, "x", nil, io.Discard); !errors.Is(err, errVaultTimeout) || !stopped || stops != 2 {
+		t.Error(err, stopped, stops)
+	}
+	// systemd antwortet nicht: läuft noch – außer das Ergebnis steht schon da
+	a.certs.run = func(context.Context, string, ...string) (string, error) {
+		return "", errors.New("Failed to connect to bus")
+	}
+	if a.vaultUnitEnded(context.Background(), "x", false) || !a.vaultUnitEnded(context.Background(), "x", true) {
+		t.Error("unklarer Zustand falsch gewertet")
 	}
 }
 
@@ -166,6 +181,63 @@ func TestVaultResumeAfterRestart(t *testing.T) {
 			t.Error(f.jobErr())
 		}
 	})
+}
+
+// Startet der Agent während des Aufräumens ein zweites Mal neu, zählt dessen Gelingen nicht als Erfolg des Auftrags.
+func TestVaultResumeKeepsRecover(t *testing.T) {
+	old := vaultFollowEvery
+	vaultFollowEvery = time.Millisecond
+	defer func() { vaultFollowEvery = old }()
+	f := newVaultFixture(t, true)
+	const rec = `{"what":"Einrichten","kind":"setup","unit":"u","recover":true,"name":"t.example.org","rev":"neu"}`
+	f.write(t, "/var/lib/pdh-dr/tresor-auftrag.json", rec)
+	f.write(t, "/var/lib/pdh-dr/tresor-auftrag.log", "@ENDE 0\n")
+	run := f.agent.certs.run
+	f.agent.certs.run = func(ctx context.Context, name string, args ...string) (string, error) {
+		if args[0] == "is-active" { // so sähe ein zweiter Neustart den Vermerk
+			if r, ok := f.agent.vaultRecLoad(); !ok || !r.Recover {
+				t.Error("Kennzeichen ging verloren")
+			}
+			return "inactive", errors.New("3")
+		}
+		return run(ctx, name, args...)
+	}
+	if !f.agent.vaultResume() || f.agent.vaultLoad().Rev == "neu" || !strings.Contains(f.jobErr(), "unterbrochen") {
+		t.Error(f.jobErr(), f.agent.vaultLoad().Rev)
+	}
+}
+
+// Ein Klick kurz nach dem Agentenstart verdrängt den offenen Auftrag nicht, sondern bringt ihn zuerst zu Ende.
+func TestVaultNewJobAfterOld(t *testing.T) {
+	old := vaultFollowEvery
+	vaultFollowEvery = time.Millisecond
+	defer func() { vaultFollowEvery = old }()
+	f := newVaultFixture(t, true)
+	f.write(t, "/var/lib/pdh-dr/tresor-auftrag.json", `{"what":"Einrichten","kind":"setup","unit":"u","name":"t.example.org","rev":"ab"}`)
+	f.write(t, "/var/lib/pdh-dr/tresor-auftrag.log", "@ENDE 0\n")
+	code, m := f.call(t, "POST", "/v1/vault/backup", "")
+	if code != 409 || !strings.Contains(m["error"].(string), "zuerst zu Ende") || len(f.scripts) != 0 || f.agent.vaultLoad().Rev != "ab" {
+		t.Fatal(code, m, f.scripts)
+	}
+	if !f.agent.vaultResume() { // nicht noch einmal
+		t.Error("Wiederaufnahme hängt")
+	}
+	if code, _ := f.call(t, "POST", "/v1/vault/backup", ""); code != 202 || strings.Join(f.scripts, ",") != "backup" {
+		t.Error(code, f.scripts)
+	}
+}
+
+func TestVaultPause(t *testing.T) {
+	f, n := newVaultFixture(t, true), 0
+	if d := f.agent.vaultPause(&n); d != 5*time.Minute {
+		t.Error(d)
+	}
+	f.write(t, vaultMetaDir+"/update.pending", "x")
+	for i := range 20 {
+		if d := f.agent.vaultPause(&n); (d == time.Minute) != (i < 15) {
+			t.Error(i, d)
+		}
+	}
 }
 
 // Ein halber Auftrag wird bei jedem Durchgang aufgeräumt, bis es gelingt – ohne lange Pause dazwischen.
@@ -332,15 +404,100 @@ func TestVaultShutByMeasure(t *testing.T) {
 	})
 }
 
+// Voller Datenträger: Schließen und Abschalten gehen trotzdem, der Speicherfehler kommt nur dazu.
+func TestVaultClosesWithoutSaving(t *testing.T) {
+	block := func(t *testing.T, f *vaultFixture, p string) func() { // die Datei daneben lässt sich nicht anlegen
+		if err := os.MkdirAll(f.real(p+".neu"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return func() { _ = os.Remove(f.real(p + ".neu")) }
+	}
+	const state, job = vaultMetaDir + "/zustand.json", "/var/lib/pdh-dr/tresor-auftrag.json"
+	for _, full := range [][]string{{state}, {job}, {state, job}} {
+		for _, do := range []string{"check", "disable"} {
+			t.Run(do+" "+strings.Join(full, "+"), func(t *testing.T) {
+				f := vaultLive(t)
+				var free []func()
+				for _, p := range full {
+					free = append(free, block(t, f, p))
+				}
+				if do == "check" {
+					f.gate = vaultGate{Open: true, Err: "offen"}
+				}
+				if code, m := f.call(t, "POST", "/v1/vault/"+do, ""); code != 202 {
+					t.Fatal(code, m)
+				}
+				if len(f.agent.vaultOwnSites()) != 0 || do == "disable" && !f.down {
+					t.Fatal("Zugang bleibt offen: ", f.jobErr())
+				}
+				st := f.agent.vaultLoad()
+				if st.Live || do == "check" && (!st.GateOpen || st.GateHow != vaultShutClosed || !strings.Contains(f.jobErr(), "Der Zugang ist geschlossen")) {
+					t.Errorf("%+v %s", st, f.jobErr())
+				}
+				if full[0] == state && !strings.Contains(f.jobErr(), "nicht speichern") {
+					t.Error("Speicherfehler fehlt: ", f.jobErr())
+				}
+				if full[len(full)-1] == job && !strings.Contains(f.agent.vaultLog(), "HINWEIS: Der Auftrag ließ sich nicht festhalten") {
+					t.Error("Hinweis fehlt: ", f.agent.vaultLog())
+				}
+				for _, g := range free {
+					g()
+				}
+				// Ist wieder Platz, steht der Befund auch in der Datei
+				f.agent.vaultTick(context.Background(), time.Now(), map[string]time.Time{})
+				f.agent.vault.unsaved.Store(nil)
+				if st := f.agent.vaultLoad(); st.Live || do == "check" && !st.GateOpen {
+					t.Errorf("nicht nachgeholt: %+v", st)
+				}
+			})
+		}
+	}
+	// Alles andere läuft ohne festgehaltenen Auftrag nicht an
+	f := vaultLive(t)
+	n := len(f.scripts)
+	block(t, f, job)
+	if _, _ = f.call(t, "POST", "/v1/vault/backup", ""); len(f.scripts) != n || !strings.Contains(f.jobErr(), "nicht festhalten") {
+		t.Error(f.scripts, f.jobErr())
+	}
+}
+
+// Der Dienst steht, bleibt aber im Autostart: gemeldet und später nachgeholt.
+func TestVaultHaltIncomplete(t *testing.T) {
+	f := vaultLive(t)
+	f.auto = true
+	_, _ = f.call(t, "POST", "/v1/vault/disable", "")
+	if st := f.agent.vaultLoad(); !f.down || st.Live || !st.Autostart || !strings.Contains(f.jobErr(), "aus dem Start") {
+		t.Fatalf("%+v %s", st, f.jobErr())
+	}
+	_, m := f.call(t, "GET", "/v1/vault/status", "")
+	if !strings.Contains(m["state"].(map[string]any)["note"].(string), "aus dem Start") {
+		t.Error("Karte ohne Hinweis")
+	}
+	f.auto = false
+	f.agent.vaultTick(context.Background(), time.Now(), map[string]time.Time{})
+	if f.agent.vaultLoad().Autostart || f.jobErr() != "" {
+		t.Error("nicht nachgeholt: ", f.jobErr())
+	}
+	f.agent.vault.active = nil // unklare Antwort von systemd gilt nicht als gestoppt
+	f.agent.certs.run = func(context.Context, string, ...string) (string, error) { return "", errors.New("bus") }
+	if stopped, auto := f.agent.vaultHalt(context.Background()); stopped || !auto {
+		t.Error(stopped, auto)
+	}
+}
+
 func TestVaultAnswers(t *testing.T) {
 	serve := func(h http.HandlerFunc) string {
 		s := httptest.NewServer(h)
 		t.Cleanup(s.Close)
 		return s.Listener.Addr().String()
 	}
-	ask := func(ctx context.Context, ad string) bool { return vaultAnswers(ctx, nil, []string{ad}, "t.example.org") }
+	ask := func(ctx context.Context, ad string) bool {
+		return vaultAnswers(ctx, nil, []string{ad}, "t.example.org")
+	}
 	bg := context.Background()
-	alive := func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `"2026-12-29T12:00:00.123456Z"`) }
+	alive := func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `"2026-12-29T12:00:00.123456Z"`)
+	}
 	if !ask(bg, serve(alive)) {
 		t.Error("Tresor nicht erkannt")
 	}
@@ -465,7 +622,14 @@ func TestVaultScriptOrder(t *testing.T) {
 	}
 	own := func(s string) string { return strings.TrimPrefix(s, vaultHelpers) }
 	order("Einrichten", own(vaultInstallInner), `"$VAR.neu"`, `db_has "$NAME"_neu`, `"$META.neu/managed"`, `mv -T -- "$META.neu" "$META"`, "set_db_version \"$V\"", "start_service")
-	order("Rückspielen", own(vaultRestoreInner), `KEEP="$B"`, "end_sessions", "tauschen", "journal_end rueckspielen", "prune_all", "settle")
-	order("Update", own(vaultUpdateInner), "tauschen", "journal_end update", "prune_all", "settle")
+	order("Rückspielen", own(vaultRestoreInner), `KEEP="$B"`, "end_sessions", "tauschen", "settle\njournal_end rueckspielen", "prune_all")
+	order("Update", own(vaultUpdateInner), "tauschen", "settle\n    journal_end update", "prune_all")
+	// Der Vermerk fällt nie, bevor der gewünschte Betriebszustand wieder gilt
+	for n, s := range map[string]string{"Bausteine": vaultHelpers, "Update": own(vaultUpdateInner), "Rückspielen": own(vaultRestoreInner)} {
+		if regexp.MustCompile(`journal_end [a-z]+(; |\s+)settle`).MatchString(s) {
+			t.Errorf("%s: Vermerk fällt vor dem Betriebszustand", n)
+		}
+	}
+	order("Entfernen", own(vaultRemoveInner), "( recover )", "^vorbereiten", "stop_service", "backup hand", "update.pending", `rm -f -- "$UNIT"`)
 	order("Zurücknehmen", vaultHelpers, "restore_undo() {", `journal rueckspielen "zurueck`, "db_swap alt neu")
 }

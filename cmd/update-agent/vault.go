@@ -60,11 +60,13 @@ const (
 // vaultRuntime: Zustand und Test-Haken. Leer = Betrieb.
 type vaultRuntime struct {
 	job     haJob
-	rec     vaultJobRec // gehört dem laufenden Auftrag
-	release func()      // gemeinsame Sperre; job.mu
-	recheck atomic.Bool // nginx wurde neu geladen: Sperre bald prüfen
-	mu      sync.Mutex  // Zustandsdatei
-	root    string      // Tests: Präfix vor allen Pfaden
+	rec     vaultJobRec                // gehört dem laufenden Auftrag
+	release func()                     // gemeinsame Sperre; job.mu
+	recheck atomic.Bool                // nginx wurde neu geladen: Sperre bald prüfen
+	resumed atomic.Bool                // der Auftrag von vor dem Start ist aufgenommen
+	mu      sync.Mutex                 // Zustandsdatei
+	unsaved atomic.Pointer[vaultState] // gilt, solange sich die Datei nicht schreiben lässt
+	root    string                     // Tests: Präfix vor allen Pfaden
 	run     func(ctx context.Context, script string, env map[string]string, stdin string, out io.Writer) error
 	fetch   func(ctx context.Context, version string, out io.Writer) error
 	latest  func(ctx context.Context) (string, error)
@@ -88,6 +90,7 @@ type vaultState struct {
 	GateErr   string    `json:"gate_err"`   // Grund, wenn nicht bestanden
 	GateOpen  bool      `json:"gate_open"`  // Sperre war offen (bleibt bis zum nächsten Einschalten)
 	GateHow   string    `json:"gate_how"`   // was danach gemessen wurde: vaultShut…
+	Autostart bool      `json:"autostart"`  // gestoppt, startet aber mit dem Server wieder: noch herausnehmen
 	Latest    string    `json:"latest"`     //
 	LatestAt  time.Time `json:"latest_at"`  // zuletzt abgefragt
 	LatestErr string    `json:"latest_err"` //
@@ -109,6 +112,9 @@ func (a *updateAgent) vaultPath(p string) string {
 // vaultRead liest den Zustand. Ist die Datei beschädigt oder fehlt sie, kommt das Wichtigste aus den Einstellungen des
 // Dienstes und den nginx-Seiten: Ein offener Zugang wird so weiter geprüft. bad nennt den Grund für die Karte.
 func (a *updateAgent) vaultRead() (st vaultState, bad, err error) {
+	if p := a.vault.unsaved.Load(); p != nil {
+		return *p, nil, nil
+	}
 	b, err := os.ReadFile(a.vaultPath(vaultMetaDir + "/zustand.json"))
 	missing := errors.Is(err, os.ErrNotExist)
 	if err != nil && !missing {
@@ -140,7 +146,10 @@ func (a *updateAgent) vaultLoad() vaultState {
 	return st
 }
 
-// vaultChange liest, ändert und schreibt den Zustand in einem Zug.
+var errVaultUnsaved = errors.New("der Zustand des Tresors ließ sich nicht speichern")
+
+// vaultChange liest, ändert und schreibt den Zustand in einem Zug. Geht das Schreiben nicht, gilt die Änderung trotzdem bis
+// zum Neustart des Agenten, und die nächste Änderung schreibt sie mit.
 func (a *updateAgent) vaultChange(f func(*vaultState)) error {
 	a.vault.mu.Lock()
 	defer a.vault.mu.Unlock()
@@ -155,8 +164,10 @@ func (a *updateAgent) vaultChange(f func(*vaultState)) error {
 	f(&st)
 	b, _ := json.MarshalIndent(st, "", "  ")
 	if err := vaultWriteFile(a.vaultPath(vaultMetaDir+"/zustand.json"), b); err != nil {
-		return errors.New("der Zustand des Tresors ließ sich nicht speichern")
+		a.vault.unsaved.Store(&st)
+		return errVaultUnsaved
 	}
+	a.vault.unsaved.Store(nil)
 	return nil
 }
 
@@ -437,6 +448,12 @@ func (a *updateAgent) vaultStart(w http.ResponseWriter, rec vaultJobRec, f func(
 		vaultBad(w, http.StatusConflict, err.Error())
 		return
 	}
+	// Kurz nach dem Start des Agenten: Der alte Auftrag geht vor, sonst ginge sein Vermerk verloren
+	if old, ok := a.vaultUnfinished(); ok {
+		go a.vaultResumeJob(old)
+		vaultBad(w, http.StatusConflict, "Ein unterbrochener Auftrag ("+old.What+") wird zuerst zu Ende geführt. Bitte danach erneut versuchen.")
+		return
+	}
 	go func() { _ = a.vaultRunJob(rec, f) }()
 	writeMountJSON(w, http.StatusAccepted, map[string]any{"ok": true})
 }
@@ -535,7 +552,7 @@ func (a *updateAgent) vaultSetupHandler(w http.ResponseWriter, r *http.Request) 
 
 func (a *updateAgent) vaultSetupDone(rec vaultJobRec) error {
 	return a.vaultChange(func(st *vaultState) {
-		st.Name, st.Rev, st.MailRev = rec.Name, rec.Rev, rec.MailRev
+		st.Name, st.Rev, st.MailRev, st.Autostart = rec.Name, rec.Rev, rec.MailRev, false
 		if rec.Version != "" {
 			st.Latest, st.LatestAt = rec.Version, time.Now()
 		}
@@ -765,6 +782,9 @@ func (a *updateAgent) vaultStatusHandler(w http.ResponseWriter, r *http.Request)
 	inst := a.vaultInstalled()
 	if inst && bad != nil {
 		st.Note = bad.Error()
+	}
+	if inst && st.Autostart {
+		st.Note = errVaultAutostart.Error() + ". Das PDH versucht es weiter."
 	}
 	cur := ""
 	if inst {

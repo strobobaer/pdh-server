@@ -78,6 +78,7 @@ stop_service() {
 }
 # Soll der Dienst laufen? Abschalten nimmt ihn aus dem Start; danach bleibt er auch nach Update und Rückspielen aus.
 want_run() { systemctl is-enabled --quiet pdh-tresor.service 2>/dev/null; }
+# Immer vor dem Löschen des Vermerks (journal_end): Bricht es dazwischen ab, holt das Aufräumen es nach.
 settle() { want_run || { stop_service; echo "### Der Tresor war abgeschaltet und bleibt es."; }; }
 start_service() {
     systemctl reset-failed pdh-tresor.service >/dev/null 2>&1 || true
@@ -184,8 +185,8 @@ update_rollback() { # von Sicherung
     start_service
     healthy "$1" || return 1
     db_drop "$NAME"_alt || true
-    journal_end update
     settle
+    journal_end update
 }
 # ── Rückspielen: vorbereitet sind pdh_tresor_neu und $VAR.neu. Phase „tauschen“ geht nur vorwärts, „zurueck“ nur zurück;
 #    beide lassen sich nach einem Abbruch wiederholen. ──
@@ -221,12 +222,12 @@ recover() {
             # Bis hier wurde nur gesichert; das alte Programm ist noch eingesetzt
             start_service
             healthy "$a" || return 1
-            journal_end update
             settle
+            journal_end update
             echo "### Ein unterbrochenes Update auf $b wurde vor dem Tausch abgebrochen. Version $a läuft."
         elif [[ "$phase" == tauschen && "$(current)" == "$b" ]] && { systemctl is-active --quiet pdh-tresor.service || start_service; healthy "$b"; }; then
-            journal_end update
             settle
+            journal_end update
             echo "### Ein unterbrochenes Update auf $b war schon eingespielt und läuft."
         else
             backup_ok "$c" || return 1
@@ -254,19 +255,24 @@ recover() {
             healthy "$(current)" || return 1
             echo "### Ein unterbrochenes Rückspielen wurde vor dem Tausch abgebrochen."
         fi
+        settle
         journal_end rueckspielen
         restore_clean
-        settle
     fi
     if [[ -f "$META/einstellen.pending" ]]; then
         if [[ -f "$META/tresor.env.alt" ]]; then
             put_file "$ENVF" root:root 0600 < "$META/tresor.env.alt"
             systemctl restart pdh-tresor.service || true
         fi
+        settings_off || return 1
+        settle
         journal_end einstellen
         rm -f -- "$META/tresor.env.alt"
         echo "### Unterbrochenes Ändern der Einstellungen zurückgenommen."
     fi
+}
+settings_off() { # War der Tresor vor dem Ändern der Einstellungen abgeschaltet, gilt das auch nach dem Zurücknehmen
+    if [[ "$(cat -- "$META/einstellen.pending" 2>/dev/null)" == aus ]]; then systemctl disable pdh-tresor.service >/dev/null 2>&1 || return 1; fi
 }
 recover_first() { recover || fail "Ein unterbrochener Auftrag ließ sich nicht zurücknehmen (journalctl -u pdh-tresor). Die Sicherungen liegen unter $BAK."; }
 need_own() { [[ "$own" == 1 && -e "$UNIT" ]] || fail "Der Kennwort-Tresor ist auf diesem Server nicht eingerichtet."; }
@@ -326,7 +332,7 @@ fresh=1
 if [[ -e "$ENVF" && -e "$UNIT" ]]; then
     fresh=0
     put_file "$META/tresor.env.alt" root:root 0600 < "$ENVF"
-    journal einstellen offen
+    if want_run; then journal einstellen an; else journal einstellen aus; fi
 fi
 printf '# PDH-verwaltet: pdh-tresor\n%s\nDATABASE_URL="postgresql://%s@/%s?host=/run/postgresql&port=%s"\n' "$NEWENV" "$NAME" "$NAME" "$DBPORT" | put_file "$ENVF" root:root 0600
 unset NEWENV
@@ -392,7 +398,7 @@ if ! healthy "$V"; then
         put_file "$ENVF" root:root 0600 < "$META/tresor.env.alt"
         stop_service; start_service
         if healthy "$V"; then
-            journal_end einstellen; rm -f -- "$META/tresor.env.alt"
+            settings_off; settle; journal_end einstellen; rm -f -- "$META/tresor.env.alt"
             fail "Mit den neuen Einstellungen startet der Tresor nicht. Die vorherigen gelten wieder."
         fi
         fail "Mit den neuen Einstellungen startet der Tresor nicht, mit den vorherigen auch nicht."
@@ -437,8 +443,8 @@ stop_service
 if ! backup update; then
     start_service
     healthy "$FROM" || fail "Die Sicherung ist fehlgeschlagen und Version $FROM startet nicht."
-    journal_end update
     settle
+    journal_end update
     fail "Die Sicherung ist fehlgeschlagen. Version $FROM läuft weiter."
 fi
 journal update "tauschen $FROM $TO $BACKUP"
@@ -447,12 +453,12 @@ set_db_version "$TO"
 use_version "$TO"
 start_service
 if healthy "$TO"; then
+    settle
     journal_end update
     db_drop "$NAME"_alt || true
     prune_programs "$TO" "$FROM"
     prune_all
-    settle
-    echo "### fertig: Version $TO läuft"
+    echo "### fertig: Version $TO ist eingesetzt"
     exit 0
 fi
 last_log
@@ -477,13 +483,13 @@ echo "### Stand davor sichern"
 journal rueckspielen "vorbereiten $BV $OLDV"
 stop_service
 if ! backup vorher; then
-    start_service; journal_end rueckspielen; settle
+    start_service; settle; journal_end rueckspielen
     fail "Der jetzige Stand ließ sich nicht sichern. Es wurde nichts zurückgespielt."
 fi
 echo "### Sicherung $B vorbereiten"
 if ! { db_prepare "$B" && end_sessions && rm -rf -- "$VAR.neu" && install -d -o "$NAME" -g "$NAME" -m 0700 "$VAR.neu" \
     && runuser -u "$NAME" -- tar -C "$VAR.neu" --no-same-owner -xzf - < "$BAK/$B/daten.tar.gz"; }; then
-    restore_clean; start_service; journal_end rueckspielen; settle
+    restore_clean; start_service; settle; journal_end rueckspielen
     fail "Die Sicherung ließ sich nicht laden. Es gilt weiter der bisherige Stand."
 fi
 sync
@@ -495,25 +501,39 @@ start_service
 if ! healthy "$CUR"; then
     last_log
     restore_undo "$BV" "$OLDV" && healthy "$CUR" || fail "Der Tresor startet nicht mehr. Der Stand davor liegt unter $BAK/$BACKUP."
-    journal_end rueckspielen; restore_clean; prune_all; settle
+    settle; journal_end rueckspielen; restore_clean; prune_all
     fail "Mit der Sicherung startet der Tresor nicht. Der Stand davor gilt wieder."
 fi
+settle
 journal_end rueckspielen
 restore_clean
 prune_all
-settle
 echo "### fertig: Der Stand der Sicherung $B ist eingesetzt, alle Personen melden sich neu an. Der Stand davor liegt als $BACKUP bereit."
 `
 
 // vaultRemoveInner: Dienst, Programme und Einstellungen weg. Datenbank, Dateien, Sicherungen und Besitznachweis bleiben:
-// Ein erneutes Einrichten findet alles wieder.
+// Ein erneutes Einrichten findet alles wieder. Lässt sich ein halber Auftrag nicht aufräumen (das Programm startet nicht mehr),
+// geht es trotzdem: Außer mitten im Tausch beim Rückspielen gehören Datenbank und Dateien zusammen, und beide werden gesichert.
 const vaultRemoveInner = vaultHelpers + `if [[ "$own" == 0 ]]; then echo "### Nichts zu entfernen: Es ist kein vom PDH eingerichteter Tresor vorhanden"; exit 0; fi
+leave=0
 if [[ -e "$UNIT" ]]; then
     grep -q "PDH-verwaltet" "$UNIT" || fail "$UNIT gehört nicht zum PDH. Es wurde nichts entfernt."
-    recover_first
+    if ! ( recover ); then
+        if [[ -f "$META/rueckspielen.pending" ]] && ! grep -q '^vorbereiten ' "$META/rueckspielen.pending"; then
+            fail "Ein Rückspielen ist mitten im Tausch stehen geblieben; ohne Datenverlust lässt sich der Dienst so nicht entfernen. Der nächste Schritt: im Protokoll „Kennwort-Tresor“ die Ursache nachsehen und beheben (oft voller Datenträger oder angehaltenes PostgreSQL), dann erneut entfernen. Es wurde nichts entfernt."
+        fi
+        echo "### Der unterbrochene Auftrag lässt sich nicht aufräumen. Der jetzige Stand wird gesichert und bleibt liegen."
+        leave=1
+    fi
     stop_service
-    backup hand || fail "Vor dem Entfernen ließ sich keine Sicherung anlegen. Es wurde nichts entfernt."
+    if [[ "$leave" == 1 && -f "$META/update.pending" ]]; then read -r phase a b KEEP < "$META/update.pending" || KEEP=""; fi # die Sicherung vor dem Update
+    backup hand || fail "Vor dem Entfernen ließ sich keine Sicherung anlegen. Es wurde nichts entfernt. Der nächste Schritt: Platz auf dem Datenträger und PostgreSQL prüfen, dann erneut entfernen."
     prune_all
+    if [[ "$leave" == 1 ]]; then
+        if [[ -f "$META/rueckspielen.pending" ]]; then restore_clean; fi
+        rm -f -- "$META/update.pending" "$META/rueckspielen.pending" "$META/einstellen.pending" "$META/tresor.env.alt"
+        sync -f "$META"
+    fi
     systemctl disable pdh-tresor.service >/dev/null 2>&1 || true
     rm -f -- "$UNIT"
     systemctl daemon-reload

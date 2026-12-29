@@ -125,7 +125,7 @@ func refuseVault() error {
 	if _, err := os.Lstat(vaultUnitFile); err != nil {
 		return nil
 	}
-	return errors.New("Auf diesem Server ist der Kennwort-Tresor eingerichtet. Er geht im Ausfallschutz-Verbund noch nicht. Bitte zuerst sichern und den Dienst entfernen (Server-Einstellungen → Kennwort-Tresor); die Daten bleiben.")
+	return errors.New("Auf diesem Server ist der Kennwort-Tresor eingerichtet. Er geht im Ausfallschutz-Verbund noch nicht. Bitte zuerst sichern und den Dienst entfernen (Server-Einstellungen → Kennwort-Tresor); die Daten bleiben auf diesem Server liegen. Achtung: Wird der Server mit --voll zum zweiten Server, ersetzt die Kopie alle Datenbanken hier, auch die des Tresors. Wer sie noch braucht, kopiert vorher /var/lib/pdh-tresor-sicherung auf einen anderen Rechner.")
 }
 
 // joinFiles tritt mit einem Beitrittscode bei: Schlüssel lokal erzeugen, nur

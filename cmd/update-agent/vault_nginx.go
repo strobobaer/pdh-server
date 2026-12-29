@@ -144,7 +144,7 @@ func (a *updateAgent) vaultOpen(ctx context.Context, name string, out io.Writer)
 	}
 	// Zuerst merken, dann öffnen: Bricht es hier ab, prüft der nächste Durchgang den Zugang
 	if err := a.vaultChange(func(st *vaultState) {
-		st.Live, st.GateOpen, st.GateHow, st.GateErr, st.GateAt = true, false, "", "", time.Time{}
+		st.Live, st.GateOpen, st.GateHow, st.GateErr, st.GateAt, st.Autostart = true, false, "", "", time.Time{}, false
 	}); err != nil {
 		return err
 	}
@@ -239,15 +239,20 @@ func vaultShutText(how string) string {
 }
 
 // vaultShut nimmt die nginx-Seite weg und misst nach. Lässt sich nginx nicht umstellen, führt noch ein Weg zum Dienst oder
-// ist stop gesetzt, wird der Dienst gestoppt. Das geht ohne Skript und Datenbank. err = Fehler von nginx.
+// ist stop gesetzt, wird der Dienst gestoppt. Das geht ohne Skript, Datenbank und freien Speicherplatz. err = was daneben
+// nicht ging (nginx, Autostart, Speichern).
 func (a *updateAgent) vaultShut(ctx context.Context, out io.Writer, stop bool) (how string, err error) {
 	if a.certNginxPresent() {
 		err = a.vaultRemoveSites(ctx)
 	}
 	how = vaultShutClosed
+	halted, autostart := false, false
 	if stop || err != nil || a.vaultReachable(ctx) {
+		var stopped bool
+		stopped, autostart = a.vaultHalt(ctx)
+		halted = true
 		switch {
-		case a.vaultHalt(ctx):
+		case stopped:
 			how = vaultShutStopped
 		case a.vaultReachable(ctx):
 			how = vaultShutOpen
@@ -262,20 +267,48 @@ func (a *updateAgent) vaultShut(ctx context.Context, out io.Writer, stop bool) (
 	default:
 		fmt.Fprintln(out, "### "+vaultShutText(how))
 	}
-	if cerr := a.vaultChange(func(st *vaultState) { st.Live = false }); err == nil {
+	if autostart && err == nil {
+		err = errVaultAutostart
+	}
+	if cerr := a.vaultChange(func(st *vaultState) {
+		if st.Live = false; halted {
+			st.Autostart = autostart
+		}
+	}); err == nil {
 		err = cerr
 	}
 	return how, err
 }
 
-// vaultHalt stoppt den Dienst und nimmt ihn aus dem Start.
-func (a *updateAgent) vaultHalt(ctx context.Context) bool {
+var errVaultAutostart = errors.New("Der Dienst ließ sich nicht aus dem Start nehmen und liefe nach einem Neustart des Servers wieder")
+
+// vaultHalt stoppt den Dienst und nimmt ihn aus dem Start. Beides wird nachgesehen; unklar heißt nicht gelungen.
+func (a *updateAgent) vaultHalt(ctx context.Context) (stopped, autostart bool) {
 	_, _ = a.certRun(ctx, "systemctl", "disable", "--now", "pdh-tresor.service")
-	if !a.vaultActive(ctx) {
+	if stopped = a.vaultStopped(ctx); !stopped {
+		_, _ = a.certRun(ctx, "systemctl", "stop", "pdh-tresor.service")
+		stopped = a.vaultStopped(ctx)
+	}
+	out, _ := a.certRun(ctx, "systemctl", "is-enabled", "pdh-tresor.service")
+	switch l := strings.Fields(out); {
+	case len(l) > 0 && slices.Contains([]string{"disabled", "masked", "not-found"}, l[len(l)-1]):
+	case strings.Contains(out, "No such file"): // ältere Fassungen von systemd
+	default:
+		autostart = true
+	}
+	return stopped, autostart
+}
+
+func (a *updateAgent) vaultStopped(ctx context.Context) bool {
+	if a.vault.active != nil {
+		return !a.vault.active(ctx)
+	}
+	out, _ := a.certRun(ctx, "systemctl", "is-active", "pdh-tresor.service")
+	switch strings.TrimSpace(out) {
+	case "inactive", "failed", "unknown":
 		return true
 	}
-	_, _ = a.certRun(ctx, "systemctl", "stop", "pdh-tresor.service")
-	return !a.vaultActive(ctx)
+	return false
 }
 
 // vaultReachable: Führt noch ein Weg zum Tresor? Gemessen an den Eingängen des Servers und nachgesehen in der geltenden
@@ -571,8 +604,8 @@ func (a *updateAgent) vaultProbe(ctx context.Context, name string, port int) vau
 	return vaultProbeEntrances(ctx, []string{"127.0.0.1:443", "[::1]:443"}, []string{"127.0.0.1:80", "[::1]:80"}, name)
 }
 
-// vaultGateCheck prüft die Sperre. Ist sie offen, geht der Zugang sofort zu; das PDH meldet es (GateOpen) samt dem
-// gemessenen Ergebnis (GateHow).
+// vaultGateCheck prüft die Sperre. Ist sie offen, geht der Zugang sofort zu, erst danach wird gespeichert; das PDH meldet es
+// (GateOpen) samt dem gemessenen Ergebnis (GateHow).
 func (a *updateAgent) vaultGateCheck(ctx context.Context, out io.Writer) error {
 	a.vault.recheck.Store(false)
 	st := a.vaultLoad()
@@ -589,30 +622,34 @@ func (a *updateAgent) vaultGateCheck(ctx context.Context, out io.Writer) error {
 			break
 		}
 	}
-	if err := a.vaultChange(func(s *vaultState) {
+	how, also := "", []string{}
+	if g.Open {
+		var err error
+		if how, err = a.vaultShut(ctx, out, false); err != nil {
+			also = append(also, err.Error())
+		}
+	}
+	serr := a.vaultChange(func(s *vaultState) {
 		s.GateAt, s.GateErr = time.Now(), g.Err
 		if g.Open {
-			s.GateOpen, s.GateHow = true, vaultShutOpen // gilt, bis das Schließen gemessen ist
+			s.GateOpen, s.GateHow = true, how
 		}
-	}); err != nil {
-		return err
+	})
+	if serr != nil && !slices.Contains(also, serr.Error()) {
+		also = append(also, serr.Error())
 	}
 	if g.Err == "" {
 		fmt.Fprintf(out, "### Sperre geprüft: /admin und /api/public sind in allen %d Schreibweisen gesperrt\n", len(vaultLockedPaths))
-		return nil
+		return serr
 	}
+	msg := g.Err
 	if g.Open {
-		how, nerr := a.vaultShut(ctx, out, false)
-		if err := a.vaultChange(func(s *vaultState) { s.GateHow = how }); err != nil {
-			return err
-		}
-		msg := g.Err + ". " + vaultShutText(how)
-		if nerr != nil {
-			msg += " (" + nerr.Error() + ")"
-		}
-		return errors.New(msg)
+		msg += ". " + vaultShutText(how)
 	}
-	return errors.New(g.Err)
+	if len(also) > 0 {
+		msg += " (" + strings.Join(also, "; ") + ")"
+	}
+	return errors.New(msg)
 }
 
 // ── Verwaltungsschnittstelle, nur über 127.0.0.1 ──────────────────────────

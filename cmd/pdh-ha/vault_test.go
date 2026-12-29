@@ -50,6 +50,9 @@ func TestVaultRefusedByJoinScript(t *testing.T) {
 	}{{`UPDATE="" WITNESS=0`, true}, {`UPDATE=abc WITNESS=0`, false}, {`UPDATE="" WITNESS=1`, false}, {`PDH_TRESOR_UNIT_FILE=/gibt/es/nicht UPDATE="" WITNESS=0`, false}} {
 		cmd := exec.Command(bash, "-c", "set -euo pipefail\nfail() { echo \"$*\"; exit 1; }\nPDH_TRESOR_UNIT_FILE=/\n"+c.vars+"\n"+part)
 		out, err := cmd.CombinedOutput()
+		if c.refuse && !strings.Contains(string(out), "auch die des Tresors") {
+			t.Errorf("Hinweis auf --voll fehlt: %s", out)
+		}
 		if (err != nil) != c.refuse || c.refuse && !strings.Contains(string(out), "Kennwort-Tresor") {
 			t.Errorf("%s: %v %s", c.vars, err, out)
 		}
