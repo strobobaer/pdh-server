@@ -35,6 +35,7 @@ func TestLegalRegisterPlusNeedsEverywhere(t *testing.T) {
 	e.h.infra = infrastructure.NewService(infrastructure.NewRepository(e.pool))
 	local := e.newFrameUser("lrpl", "legal.view", "legal.edit@"+e.dA, ob, view)
 	e.warm()
+	e.duty("inspection") // ohne Pflicht und ohne „+“ zeigt das Formular keine Auswahl
 	for uid, want := range map[string]bool{e.editor: true, local: false} {
 		w := e.serve("/infrastructure/{id}", e.h.InfraDetail, e.req("GET", "/infrastructure/"+e.pA, uid, nil))
 		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "data-lg-duty") {

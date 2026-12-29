@@ -149,9 +149,9 @@ func TestLegalRegisterPlantLinkRules(t *testing.T) {
 		t.Errorf("Wechselfrist an Prüfung verknüpft: %q %s", link(c), loc)
 	}
 	// wechselt die Art ohne Feld (ausgeblendet), passt die alte Verknüpfung nicht mehr
-	e.form(b, "kind", "specification", "title", "Kessel 2")
+	loc := e.form(b, "kind", "risk_assessment", "title", "Kessel 2")
 	if link(b) != "" {
-		t.Error("Pflichtenheft behält die Prüfpflicht des Katasters")
+		t.Errorf("Gefährdungsbeurteilung behält die Prüfpflicht des Katasters: %s", loc)
 	}
 	// ändert jemand später die Art der Pflicht, bleibt die Anlage bearbeitbar
 	e.exec(`UPDATE legal_duties SET kind = 'risk_assessment' WHERE id = $1::uuid`, duty)
@@ -221,7 +221,7 @@ func TestLegalRegisterHoseLockOrder(t *testing.T) {
 	duty := e.duty("replacement")
 	e.exec(`UPDATE infrastructure SET type = 'hose' WHERE id = $1::uuid`, e.pA)
 	e.obligation(e.pA, "LR Schlauch", "replacement", duty)
-	admin := e.user("lrsw", "admin", false)
+	admin := e.newFrameUser("lrsw", "infrastructure.edit", "infrastructure.view", "infrastructure.obligations")
 	e.warm()
 	tx := e.begin()
 	if _, err := tx.Exec(e.ctx, `SELECT 1 FROM legal_duties WHERE id = $1::uuid FOR UPDATE`, duty); err != nil {
@@ -236,6 +236,11 @@ func TestLegalRegisterHoseLockOrder(t *testing.T) {
 		id, err := e.h.createHoseSuccessor(e.req("POST", "/", admin, nil), e.pA, uuid.NewString(), hoseInput{Name: "LR-Neu " + e.sfx})
 		done <- answer{id, err}
 	}()
+	select {
+	case a := <-done:
+		t.Fatalf("Nachfolger ohne Warten fertig: %v", a.err)
+	case <-time.After(time.Second):
+	}
 	e.waitBlocked()
 	if _, err := tx.Exec(e.ctx, `SET LOCAL lock_timeout = '2s'`); err != nil {
 		t.Fatal(err)
