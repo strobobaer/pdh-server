@@ -229,13 +229,9 @@ func (h *Handler) KanbanPrintDirectWeb(w http.ResponseWriter, r *http.Request) {
 		writeGlobalBoardError(w, http.StatusBadRequest, "Keine Karten für diese Auswahl")
 		return
 	}
-	if standStale(r, o.stand()) {
-		printFail(w, http.StatusConflict, printStateStale, tr(h.requestLang(r), msgPrintStale))
-		return
-	}
 	copies := clampInt(r.FormValue("copies"), 1, 1, 50)
 	n := len(o.Items) * copies
-	h.printLabelOutput(w, r, labelOutput{Count: n, Pages: true, File: safeFileName("Kanban-Karten "+k.PartNumber) + ".pdf",
+	h.printLabelOutput(w, r, labelOutput{Count: n, Pages: true, Stale: standStale(r, o.stand()), File: safeFileName("Kanban-Karten "+k.PartNumber) + ".pdf",
 		ZPL: func(z zebraSettings) string {
 			var b strings.Builder
 			for _, it := range o.Items {

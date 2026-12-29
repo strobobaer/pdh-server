@@ -56,6 +56,19 @@ func (x *stWeb) pdf(uid, path string) []byte {
 	return w.Body.Bytes()
 }
 
+// stand: Kennung der gezeigten Datei, wie der Browser sie mitschickt.
+func (x *stWeb) stand(uid, path string) string {
+	x.t.Helper()
+	req, w := x.req("GET", path, uid, nil), httptest.NewRecorder()
+	req.Header.Set("Accept", "text/html")
+	x.rt.ServeHTTP(w, req)
+	m := standRe.FindStringSubmatch(w.Body.String())
+	if m == nil {
+		x.t.Fatalf("GET %s: keine Vorschau", path)
+	}
+	return m[1]
+}
+
 func (x *stWeb) upload(uid, path, name string, data []byte) *httptest.ResponseRecorder {
 	x.t.Helper()
 	var buf bytes.Buffer
@@ -293,7 +306,7 @@ func TestStocktakeDocumentsCancelAndLegacy(t *testing.T) {
 		t.Fatalf("Vorschau hat das Original verbraucht: %q", got)
 	}
 	for i := 0; i < 2; i++ {
-		w := x.do(boss, "POST", pre+"/drucken", url.Values{"job": {newPrintJob()}, "ziel": {"pc"}}, nil)
+		w := x.do(boss, "POST", pre+"/drucken", url.Values{"job": {newPrintJob()}, "ziel": {"pc"}, "stand": {x.stand(boss, pre)}}, nil)
 		if w.Code != http.StatusOK || !bytes.HasPrefix(w.Body.Bytes(), []byte("%PDF-")) {
 			t.Fatalf("Drucken: HTTP %d %.200s", w.Code, w.Body)
 		}
@@ -340,7 +353,7 @@ func TestStocktakeDocumentsCancelAndLegacy(t *testing.T) {
 	if pages, marked := stMarkPages(t, x.pdf(audit, "/neu/"+oid+"/protocol"), printDraftMark); pages == 0 || marked != pages {
 		t.Errorf("Vorschau der Altinventur: %d von %d Seiten mit „Entwurf“", marked, pages)
 	}
-	draft := x.do(audit, "POST", "/neu/"+oid+"/protocol/drucken", url.Values{"job": {newPrintJob()}, "ziel": {"datei"}}, nil)
+	draft := x.do(audit, "POST", "/neu/"+oid+"/protocol/drucken", url.Values{"job": {newPrintJob()}, "ziel": {"datei"}, "stand": {x.stand(audit, "/neu/"+oid+"/protocol")}}, nil)
 	if draft.Code != http.StatusOK {
 		t.Fatalf("Entwurf speichern: HTTP %d %.200s", draft.Code, draft.Body)
 	}

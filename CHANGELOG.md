@@ -18,7 +18,7 @@ im Kapitel „Versionen & Updates“ an.
 - In der Vorschau sind Drucker, Anzahl, Vorlage und Format wählbar, soweit es sie für den Ausdruck gibt; das Bild passt sich an. Vorgewählt ist der eingerichtete Standarddrucker, sonst „Dieses Gerät“.
 - PDF-Unterlagen und Kanban-Karten lassen sich direkt an einen eingerichteten Netzwerkdrucker senden (eigenes Recht), Etiketten und Kanban-Karten auch als PDF speichern.
 - Kommt beim Drucken keine Antwort, fragt die Vorschau nach, was aus dem Auftrag geworden ist; neu gesendet wird nur mit „Erneut drucken“.
-- Dymo: Die Vorschau zählt mit und druckt nach einer Unterbrechung auf Wunsch nur den Rest.
+- Dymo: Die Vorschau zählt mit und druckt nach einer Unterbrechung auf Wunsch nur den Rest. Ist unklar, ob ein Etikett noch gedruckt wurde, fragt sie danach, statt es doppelt zu drucken.
 - Mehrere Protokolle druckst du zusammen aus einer Vorschau; als ZIP gibt es sie weiterhin.
 
 ### Geändert
@@ -31,7 +31,7 @@ im Kapitel „Versionen & Updates“ an.
 - Schaltflächen in den Zeilen einer Liste („Zuweisen“, „Fertigstellen“) werden nicht mehr mitgedruckt.
 
 ### Sicherheit
-- Neues Recht „PDF-Unterlagen und Kanban-Karten an Netzwerkdrucker senden“: ab Werk nur für Administratoren, Manager und Techniker. Alle anderen drucken über das eigene Gerät oder speichern die PDF; Etiketten bleiben beim Recht „Direkt auf Drucker drucken“.
+- Neues Recht „PDF-Unterlagen und Kanban-Karten an Netzwerkdrucker senden“: ab Werk nur für Administratoren, Manager und Techniker, soweit sie Drucker benutzen dürfen. Andere Rollen, auch selbst angelegte, können Kanban-Karten am Netzwerkdrucker erst wieder drucken, wenn sie dieses Recht bekommen. Alle anderen drucken über das eigene Gerät oder speichern die PDF; Etiketten bleiben beim Recht „Direkt auf Drucker drucken“.
 - Ein einzelnes Protokoll drucken oder speichern (auch als Word oder Excel) darf nur noch, wer „Formulare drucken“ hat oder für das Protokoll verantwortlich ist; ansehen geht weiterhin ohne dieses Recht.
 
 ## [0.82.499] – 2026-12-29

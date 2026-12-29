@@ -9441,7 +9441,6 @@
  "%d Etikett(en) gedruckt": "%d label(s) printed",
  "Alles gedruckt, aber der Vermerk fehlt noch.": "Everything is printed, but the record is still missing.",
  "Das Protokoll wird gerade abgelegt. Bitte gleich noch einmal in die Liste sehen.": "The report is being filed right now. Please check the list again in a moment.",
- "Der Auftrag ist nicht angekommen, es wurde nichts gedruckt. Bitte noch einmal drucken.": "The job did not arrive, nothing was printed. Please print again.",
  "Der Auftrag ist schon unterwegs und lässt sich nicht zurückholen. Noch einmal „Abbrechen“ schließt nur die Vorschau; beim nächsten Öffnen steht hier, was daraus geworden ist.": "The job is already on its way and cannot be recalled. Pressing “Cancel” again only closes the preview; the next time you open it, the result is shown here.",
  "Der Auftrag läuft noch …": "The job is still running …",
  "Der Server antwortet nicht. Bitte noch einmal versuchen.": "The server is not responding. Please try again.",
@@ -9467,5 +9466,15 @@
  "Vermerk nachholen": "Complete the record",
  "Von vorn drucken": "Print from the start",
  "Vorschau neu laden": "Reload preview",
- "Zum Drucken und Speichern fehlt dir das Recht „Formulare drucken“.": "You lack the permission “Print forms” for printing and saving."
+ "Zum Drucken und Speichern fehlt dir das Recht „Formulare drucken“.": "You lack the permission “Print forms” for printing and saving.",
+ "Der Auftrag ist bisher nicht beim Server angekommen. „Auftrag senden“ schickt denselben noch einmal; gedruckt wird er höchstens einmal.": "The job has not reached the server yet. “Send job” sends the same one again; it is printed at most once.",
+ "Auftrag senden": "Send job",
+ "Deine Anmeldung ist abgelaufen. Bitte neu anmelden und den Ausdruck wieder öffnen.": "Your session has expired. Please sign in again and reopen the printout.",
+ "Dieser Auftrag wird gerade in einem anderen Fenster gedruckt.": "This job is currently being printed in another window.",
+ "Der Server antwortet nicht.": "The server is not responding.",
+ "Bitte am Drucker nachsehen, was aus diesem Etikett geworden ist:": "Please check at the printer what happened to this label:",
+ "Gedruckt": "Printed",
+ "Nicht gedruckt": "Not printed",
+ "Diese Unterlage ist zu groß für die Druckvorschau (höchstens %d MB). Bitte weniger auf einmal auswählen.": "This document is too large for the print preview (at most %d MB). Please select less at once.",
+ "%d von %d Etiketten sind schon gedruckt.": "%d of %d labels have already been printed."
 }

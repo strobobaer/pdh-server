@@ -79,7 +79,17 @@ func TestLabelTemplateKanban(t *testing.T) {
 			t.Errorf("Bogen mit Vorlage: %q fehlt", want)
 		}
 	}
-	dymo := do(admin, "admin", "POST", url.Values{"tpl": {id}, "printer": {printer}, "job": {newPrintJob()}})
+	// gedruckt und gespeichert wird, was die Ansicht für denselben Drucker zeigt
+	order := func(to, shownFor string) *httptest.ResponseRecorder {
+		stand := standRe.FindStringSubmatch(get(url.Values{"tpl": {id}, "printer": {shownFor}}))[1]
+		return do(admin, "admin", "POST", url.Values{"tpl": {id}, "printer": {to}, "fuer": {shownFor}, "job": {newPrintJob()}, handWindow: {newPrintJob()}, "stand": {stand}})
+	}
+	for _, c := range [][2]string{{"pc", "pc"}, {"datei", "pc"}, {"datei", printer}} {
+		if w := order(c[0], c[1]); w.Code != http.StatusOK {
+			t.Errorf("%s, gezeigt für %s: %d %.200s", c[0], c[1], w.Code, w.Body)
+		}
+	}
+	dymo := order(printer, printer)
 	if dymo.Code != http.StatusOK || !strings.Contains(dymo.Body.String(), "EIGENE-"+e.sfx) {
 		t.Errorf("Direktdruck: %d %s", dymo.Code, dymo.Body)
 	}

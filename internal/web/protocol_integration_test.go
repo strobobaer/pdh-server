@@ -824,11 +824,29 @@ func TestProtocolPrintNeedsRight(t *testing.T) {
 			t.Errorf("Vorschau (darf drucken: %v): %d", may, w.Code)
 		}
 		want := map[bool]int{true: http.StatusOK, false: http.StatusForbidden}[may]
-		if w := do(uid, "POST", path+"/drucken", url.Values{"job": {newPrintJob()}, "ziel": {"datei"}}); w.Code != want {
+		if w := do(uid, "POST", path+"/drucken", url.Values{"job": {newPrintJob()}, "ziel": {"datei"}, "stand": {standRe.FindStringSubmatch(html)[1]}}); w.Code != want {
 			t.Errorf("Speichern (darf: %v): %d %.200s", may, w.Code, w.Body)
 		}
 		if w := do(uid, "GET", path+"?"+officeParam+"="+officeWord, nil); w.Code != want {
 			t.Errorf("Word (darf: %v): %d %.200s", may, w.Code, w.Body)
+		}
+	}
+	// Word und Excel im Menüband: ohne das Recht ausgegraut mit Grund
+	for why, off := range map[string]bool{"": false, string(errProtoNoPrint): true} {
+		b := &BaseData{Lang: "de", Page: "protocols", Proto: &protoFrame{View: "detail", ID: id, PrintWhy: why}}
+		n := 0
+		for _, g := range protocolTab(b).Groups {
+			for _, it := range g.Items {
+				if it.Key == "proto-"+officeWord || it.Key == "proto-"+officeExcel {
+					n++
+					if (it.Why != "") != off || (it.Href == "") != off {
+						t.Errorf("%s (ausgegraut: %v): %+v", it.Key, off, it)
+					}
+				}
+			}
+		}
+		if n != 2 {
+			t.Errorf("%d Tasten für Word und Excel", n)
 		}
 	}
 	old := protoBulkBytes

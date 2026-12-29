@@ -27,7 +27,9 @@ window.pdhDymo = (function(){
         }catch(e){}
       }
     }
-    throw new Error('DYMO Connect ist auf diesem PC nicht erreichbar. Ist DYMO Connect installiert und gestartet? Beim ersten Mal ggf. https://127.0.0.1:41951/DYMO/DLS/Printing/StatusConnected im Browser öffnen und dem Zertifikat vertrauen.');
+    const gone = new Error('DYMO Connect ist auf diesem PC nicht erreichbar. Ist DYMO Connect installiert und gestartet? Beim ersten Mal ggf. https://127.0.0.1:41951/DYMO/DLS/Printing/StatusConnected im Browser öffnen und dem Zertifikat vertrauen.');
+    gone.unsent = true; // es ging sicher kein Etikett hinaus
+    throw gone;
   }
   async function status(port){ const b = await base(port); return b; }
   async function printers(port){
@@ -42,8 +44,9 @@ window.pdhDymo = (function(){
   }
   async function print(port, printerName, labelXml){
     const b = await base(port);
+    const ctl = new AbortController(); setTimeout(() => ctl.abort(), 30000); // kürzer als die Reservierung (printHandAge)
     const body = new URLSearchParams({printerName: printerName, printParamsXml: '', labelXml: labelXml, labelSetXml: ''});
-    const r = await fetch(b + 'PrintLabel', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: body});
+    const r = await fetch(b + 'PrintLabel', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: body, signal: ctl.signal});
     const txt = (await r.text()).trim();
     if(!r.ok || txt.toLowerCase().indexOf('true') < 0) throw new Error('DYMO Connect: ' + (txt || ('HTTP ' + r.status)));
     return true;

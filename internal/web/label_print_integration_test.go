@@ -76,7 +76,7 @@ func TestLabelTemplatePrint(t *testing.T) {
 			t.Errorf("Druckansicht mit Vorlage: %q fehlt", want)
 		}
 	}
-	order := sel("tpl", id, "size", "", "printer", printer, "job", newPrintJob())
+	order := sel("tpl", id, "size", "", "printer", printer, "job", newPrintJob(), handWindow, newPrintJob(), "stand", standRe.FindStringSubmatch(out)[1])
 	dymo := do(h.PartLabelsPrintWeb, "POST", "/inventory/labels/print", order)
 	if dymo.Code != http.StatusOK || !strings.Contains(dymo.Body.String(), "EIGENE-"+e.sfx) {
 		t.Errorf("Dymo mit Vorlage: %d %s", dymo.Code, dymo.Body)
@@ -85,8 +85,12 @@ func TestLabelTemplatePrint(t *testing.T) {
 	if n := e.labelCount(`SELECT count(*) FROM document_uses WHERE document_id = $1::uuid`, id); n != 0 {
 		t.Errorf("bereitgestellt, aber schon %d Vermerke", n)
 	}
-	order.Set("gedruckt", "1")
-	do(h.PartLabelsPrintWeb, "POST", "/inventory/labels/print", order)
+	order.Set(handHolder, order.Get(handWindow))
+	order.Set(handStep, handNext)
+	for _, n := range []string{"0", "1"} {
+		order.Set("gedruckt", n)
+		do(h.PartLabelsPrintWeb, "POST", "/inventory/labels/print", order)
+	}
 	var uses, labels int
 	e.must(e.pool.QueryRow(e.ctx, `SELECT count(*), coalesce(sum(count), 0) FROM document_uses WHERE document_id = $1::uuid AND output = 'dymo'`, id).Scan(&uses, &labels))
 	if uses != 1 || labels != 1 {
@@ -97,7 +101,8 @@ func TestLabelTemplatePrint(t *testing.T) {
 	if out = do(h.PartLabelsPage, "GET", "/inventory/labels", sel()).Body.String(); !strings.Contains(out, "EIGENE-") {
 		t.Error("Standardvorlage greift nicht")
 	}
-	dymo = do(h.PartLabelsPrintWeb, "POST", "/inventory/labels/print", sel("tpl", "std", "printer", printer, "job", newPrintJob()))
+	std := standRe.FindStringSubmatch(do(h.PartLabelsPage, "GET", "/inventory/labels", sel("tpl", "std")).Body.String())[1]
+	dymo = do(h.PartLabelsPrintWeb, "POST", "/inventory/labels/print", sel("tpl", "std", "printer", printer, "job", newPrintJob(), handWindow, newPrintJob(), "stand", std))
 	if dymo.Code != http.StatusOK || strings.Contains(dymo.Body.String(), "EIGENE-") {
 		t.Errorf("mitgeliefert trotz Standard: %d %s", dymo.Code, dymo.Body)
 	}

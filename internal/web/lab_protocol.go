@@ -528,7 +528,7 @@ func (h *Handler) LabProtocolWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), depositLimit) // kürzer als printLostAge
 	defer cancel()
-	job, target, state, err := h.printDepositClaim(ctx, r)
+	ticket, state, err := h.printDepositClaim(ctx, r)
 	switch {
 	case err != nil:
 		labBack(w, r, id, "protocol", "", plainErr(err))
@@ -544,7 +544,7 @@ func (h *Handler) LabProtocolWeb(w http.ResponseWriter, r *http.Request) {
 	stored := false // erst nach dem Ablegen verbraucht: nach einem Fehler geht dieselbe Vorschau noch einmal
 	defer func() {
 		if !stored {
-			h.printSettle(job, target, printStateNew, "")
+			h.printSettle(ticket, printStateNew, "")
 		}
 	}()
 	// Zustand, Werte und Freigabe unter einer Teilsperre des Auftrags lesen: Wieder öffnen, Werte ändern
@@ -612,9 +612,18 @@ func (h *Handler) LabProtocolWeb(w http.ResponseWriter, r *http.Request) {
 		labBack(w, r, id, "protocol", "", "Das Protokoll konnte nicht abgelegt werden.")
 		return
 	}
-	err = printSettleIn(ctx, tx, job, target, printStateOK, "")
-	if err == nil {
-		err = tx.Commit(ctx)
+	if err = printDepositIn(ctx, tx, ticket); err == nil {
+		if err = tx.Commit(ctx); err != nil { // ohne klare Antwort erst nachsehen, bevor etwas weggeräumt wird
+			switch done, sure := h.printDeposited(ticket); {
+			case done:
+				err = nil
+			case !sure:
+				stored = true // Datei und Auftrag bleiben; ein neuer Versuch klärt es
+				componentLog("labor").Error().Err(err).Str("datei", rel).Msg("unklar, ob das protokoll abgelegt ist")
+				labBack(w, r, id, "protocol", "", "Es ist unklar, ob das Protokoll abgelegt wurde. Bitte in ein paar Minuten in der Liste nachsehen.")
+				return
+			}
+		}
 	}
 	if err != nil {
 		_ = os.Remove(abs)

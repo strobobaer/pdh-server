@@ -9441,7 +9441,6 @@
  "%d Etikett(en) gedruckt": "%d etiket yazdırıldı",
  "Alles gedruckt, aber der Vermerk fehlt noch.": "Hepsi yazdırıldı, ancak kayıt henüz yapılmadı.",
  "Das Protokoll wird gerade abgelegt. Bitte gleich noch einmal in die Liste sehen.": "Tutanak şu anda kaydediliyor. Lütfen birazdan listeye tekrar bakın.",
- "Der Auftrag ist nicht angekommen, es wurde nichts gedruckt. Bitte noch einmal drucken.": "İş ulaşmadı, hiçbir şey yazdırılmadı. Lütfen tekrar yazdırın.",
  "Der Auftrag ist schon unterwegs und lässt sich nicht zurückholen. Noch einmal „Abbrechen“ schließt nur die Vorschau; beim nächsten Öffnen steht hier, was daraus geworden ist.": "İş çoktan gönderildi ve geri alınamaz. Tekrar “İptal” yalnızca önizlemeyi kapatır; bir sonraki açılışta sonucu burada görürsünüz.",
  "Der Auftrag läuft noch …": "İş hâlâ sürüyor …",
  "Der Server antwortet nicht. Bitte noch einmal versuchen.": "Sunucu yanıt vermiyor. Lütfen tekrar deneyin.",
@@ -9467,5 +9466,15 @@
  "Vermerk nachholen": "Kaydı tamamla",
  "Von vorn drucken": "Baştan yazdır",
  "Vorschau neu laden": "Önizlemeyi yeniden yükle",
- "Zum Drucken und Speichern fehlt dir das Recht „Formulare drucken“.": "Yazdırmak ve kaydetmek için “Formları yazdır” yetkisi eksik."
+ "Zum Drucken und Speichern fehlt dir das Recht „Formulare drucken“.": "Yazdırmak ve kaydetmek için “Formları yazdır” yetkisi eksik.",
+ "Der Auftrag ist bisher nicht beim Server angekommen. „Auftrag senden“ schickt denselben noch einmal; gedruckt wird er höchstens einmal.": "İş henüz sunucuya ulaşmadı. “İşi gönder” aynı işi yeniden gönderir; en fazla bir kez yazdırılır.",
+ "Auftrag senden": "İşi gönder",
+ "Deine Anmeldung ist abgelaufen. Bitte neu anmelden und den Ausdruck wieder öffnen.": "Oturumunuzun süresi doldu. Lütfen yeniden oturum açın ve çıktıyı tekrar açın.",
+ "Dieser Auftrag wird gerade in einem anderen Fenster gedruckt.": "Bu iş şu anda başka bir pencerede yazdırılıyor.",
+ "Der Server antwortet nicht.": "Sunucu yanıt vermiyor.",
+ "Bitte am Drucker nachsehen, was aus diesem Etikett geworden ist:": "Lütfen yazıcıda bu etikete ne olduğunu kontrol edin:",
+ "Gedruckt": "Yazdırıldı",
+ "Nicht gedruckt": "Yazdırılmadı",
+ "Diese Unterlage ist zu groß für die Druckvorschau (höchstens %d MB). Bitte weniger auf einmal auswählen.": "Bu belge baskı önizlemesi için çok büyük (en fazla %d MB). Lütfen bir seferde daha az seçin.",
+ "%d von %d Etiketten sind schon gedruckt.": "%d / %d etiket zaten yazdırıldı."
 }

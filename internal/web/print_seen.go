@@ -2,9 +2,11 @@ package web
 
 // Gezeigter Stand: Die Vorschau hebt die gezeigte PDF kurz auf. Gedruckt und gespeichert wird genau diese Datei – ändern
 // sich die Daten dazwischen, weicht der Ausdruck nicht vom Bild ab. Der Handler läuft beim Bestätigen trotzdem noch
-// einmal: Er prüft die Rechte und meldet die Vermerke an. Ist der Stand abgelaufen, verlangt die Bestätigung eine neue Vorschau.
+// einmal: Er prüft die Rechte und meldet die Vermerke an. Fehlt die gezeigte Datei (abgelaufen, anderer Server im Verbund),
+// gibt es weder Bild noch Ausdruck, sondern „Vorschau neu laden“ – nie eine andere Datei als die gezeigte.
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -17,8 +19,11 @@ const (
 	printStandParam = "stand" // Kennung des gezeigten Standes (Adresse der PDF und Feld der Bestätigung)
 	printSeenTTL    = 30 * time.Minute
 	printSeenTotal  = 96 << 20 // alles zusammen; die ältesten fallen heraus
-	printSeenFile   = 32 << 20 // größere Dateien werden nicht aufgehoben, sondern neu erzeugt
 )
+
+var printSeenFile = 32 << 20 // größere Dateien lehnt die Vorschau ab
+
+const msgPrintTooBig = "Diese Unterlage ist zu groß für die Druckvorschau (höchstens %d MB). Bitte weniger auf einmal auswählen."
 
 const msgPrintStale = "Die Vorschau ist nicht mehr aktuell. Bitte neu laden, ansehen und dann drucken."
 
@@ -51,12 +56,6 @@ func (s *printSeenStore) put(user, key string, hd http.Header, body []byte) stri
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now := time.Now()
-	for id, p := range s.m {
-		if now.Sub(p.at) > printSeenTTL {
-			s.drop(id)
-		}
-	}
 	for s.size+len(body) > printSeenTotal {
 		oldest := ""
 		for id, p := range s.m {
@@ -67,8 +66,13 @@ func (s *printSeenStore) put(user, key string, hd http.Header, body []byte) stri
 		s.drop(oldest)
 	}
 	id := newPrintJob()
-	s.m[id] = &printSeen{user: user, key: key, hd: hd.Clone(), body: body, at: now}
+	s.m[id] = &printSeen{user: user, key: key, hd: hd.Clone(), body: body, at: time.Now()}
 	s.size += len(body)
+	time.AfterFunc(printSeenTTL, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.drop(id)
+	})
 	return id
 }
 
@@ -83,7 +87,7 @@ func (s *printSeenStore) get(id, user, key string) *printSeen {
 	return p
 }
 
-// dataStand: Prüfsumme der Daten eines Ausdrucks. "" = nicht zu bilden, dann wird nicht verglichen.
+// dataStand: Prüfsumme der Daten eines Ausdrucks. "" = nicht zu bilden, dann wird nichts gedruckt.
 func dataStand(v ...any) string {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -103,8 +107,24 @@ func labelStand(items []labelItem, layouts labelLayouts, size labelSize) string 
 	return dataStand(plain, layouts, size)
 }
 
-// standStale: Die Bestätigung nennt einen Stand, der nicht mehr gilt.
+// standStale: Die Bestätigung nennt keinen Stand oder einen, der nicht mehr gilt.
 func standStale(r *http.Request, now string) bool {
-	seen := r.PostFormValue(printStandParam)
-	return seen != "" && now != "" && seen != now
+	return now == "" || r.PostFormValue(printStandParam) != now
+}
+
+// printRenderSlots: So viele Ausdrucke werden gleichzeitig erzeugt; jeder steht dabei ganz im Speicher.
+var printRenderSlots = make(chan struct{}, 4)
+
+const msgPrintBusy = "Gerade werden viele Ausdrucke zusammengestellt. Bitte gleich noch einmal versuchen."
+
+// printSlot wartet auf einen Platz; free darf mehrmals kommen. nil = keiner frei geworden.
+func printSlot(ctx context.Context) (free func()) {
+	wait, cancel := context.WithTimeout(ctx, protoBulkWait)
+	defer cancel()
+	select {
+	case printRenderSlots <- struct{}{}:
+		return sync.OnceFunc(func() { <-printRenderSlots })
+	case <-wait.Done():
+		return nil
+	}
 }

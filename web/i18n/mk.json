@@ -9441,7 +9441,6 @@
  "%d Etikett(en) gedruckt": "%d етикета/и отпечатени",
  "Alles gedruckt, aber der Vermerk fehlt noch.": "Сè е отпечатено, но белешката сè уште недостасува.",
  "Das Protokoll wird gerade abgelegt. Bitte gleich noch einmal in die Liste sehen.": "Записникот токму се архивира. Погледнете ја листата повторно за момент.",
- "Der Auftrag ist nicht angekommen, es wurde nichts gedruckt. Bitte noch einmal drucken.": "Налогот не пристигна, ништо не е отпечатено. Печатете повторно.",
  "Der Auftrag ist schon unterwegs und lässt sich nicht zurückholen. Noch einmal „Abbrechen“ schließt nur die Vorschau; beim nächsten Öffnen steht hier, was daraus geworden ist.": "Налогот е веќе испратен и не може да се врати. Повторно „Откажи“ само го затвора прегледот; при следното отворање овде пишува што се случило.",
  "Der Auftrag läuft noch …": "Налогот сè уште трае …",
  "Der Server antwortet nicht. Bitte noch einmal versuchen.": "Серверот не одговара. Обидете се повторно.",
@@ -9467,5 +9466,15 @@
  "Vermerk nachholen": "Дополни ја белешката",
  "Von vorn drucken": "Печати од почеток",
  "Vorschau neu laden": "Вчитај го прегледот повторно",
- "Zum Drucken und Speichern fehlt dir das Recht „Formulare drucken“.": "За печатење и зачувување ви недостасува правото „Печатење формулари“."
+ "Zum Drucken und Speichern fehlt dir das Recht „Formulare drucken“.": "За печатење и зачувување ви недостасува правото „Печатење формулари“.",
+ "Der Auftrag ist bisher nicht beim Server angekommen. „Auftrag senden“ schickt denselben noch einmal; gedruckt wird er höchstens einmal.": "Налогот сè уште не стигнал до серверот. „Испрати налог“ го испраќа истиот уште еднаш; се печати најмногу еднаш.",
+ "Auftrag senden": "Испрати налог",
+ "Deine Anmeldung ist abgelaufen. Bitte neu anmelden und den Ausdruck wieder öffnen.": "Твојата најава истече. Најави се повторно и отвори го отпечатокот повторно.",
+ "Dieser Auftrag wird gerade in einem anderen Fenster gedruckt.": "Овој налог моментално се печати во друг прозорец.",
+ "Der Server antwortet nicht.": "Серверот не одговара.",
+ "Bitte am Drucker nachsehen, was aus diesem Etikett geworden ist:": "Провери кај печатачот што се случило со оваа етикета:",
+ "Gedruckt": "Отпечатена",
+ "Nicht gedruckt": "Не е отпечатена",
+ "Diese Unterlage ist zu groß für die Druckvorschau (höchstens %d MB). Bitte weniger auf einmal auswählen.": "Овој документ е преголем за прегледот пред печатење (најмногу %d MB). Избери помалку одеднаш.",
+ "%d von %d Etiketten sind schon gedruckt.": "%d од %d етикети се веќе отпечатени."
 }

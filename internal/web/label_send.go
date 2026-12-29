@@ -119,6 +119,7 @@ type labelOutput struct {
 	Dymo  func(t dymoLabelType, paper string) []string
 	PDF   func() ([]byte, error)
 	Used  func(output string)
+	Stale bool // die gezeigte Ansicht gilt nicht mehr
 }
 
 // printLabelOutput führt den bestätigten Druck aus: genau einmal je Kennung, egal wie oft das POST kommt.
@@ -127,30 +128,33 @@ func (h *Handler) printLabelOutput(w http.ResponseWriter, r *http.Request, o lab
 	if !h.labelMayUse(w, r, o.Pages) {
 		return
 	}
-	if r.PostFormValue("gedruckt") != "" { // DYMO: der Browser meldet, wie weit er ist
-		h.printHandover(w, r, to, func(total int) string {
-			o.Used("dymo")
-			p, err := h.loadPrinter(r.Context(), to)
-			if err != nil {
-				return ""
-			}
-			h.printTouch(r.Context(), p.ID)
-			return tr(lang, "%d Etikett(en) an „%s“ gesendet", total, p.Name)
-		})
+	if r.PostFormValue(handStep) != "" { // DYMO: der Browser meldet, wie weit er ist – auch wenn sich die Daten inzwischen geändert haben
+		name := "DYMO"
+		if p, err := h.loadPrinter(r.Context(), to); err == nil {
+			name = p.Name
+		}
+		h.printHandStep(w, r, to, name, func() { o.Used("dymo"); h.printTouch(r.Context(), to) })
 		return
 	}
 	if to == printTargetFile {
+		if o.Stale {
+			printFail(w, http.StatusConflict, printStateStale, tr(lang, msgPrintStale))
+			return
+		}
 		h.printFile(w, r, o.File, o.PDF, func() { o.Used("pdf") })
 		return
 	}
 	h.printOnce(w, r, to, func(ctx context.Context, again bool) (printOut, error) {
+		if o.Stale {
+			return printOut{}, printReject{http.StatusConflict, msgPrintStale, printStateStale}
+		}
 		if to == printTargetPC { // gedruckt wird gleich im Browser
 			o.Used("print")
 			return printOut{}, nil
 		}
 		p, err := h.loadPrinter(ctx, to)
 		if err != nil || !p.Enabled || again && p.Kind != "dymo" {
-			return printOut{}, printReject{http.StatusBadRequest, "Bitte einen aktiven Drucker wählen."}
+			return printOut{}, printReject{http.StatusBadRequest, "Bitte einen aktiven Drucker wählen.", ""}
 		}
 		output := ""
 		switch p.Kind {
@@ -162,10 +166,13 @@ func (h *Handler) printLabelOutput(w http.ResponseWriter, r *http.Request, o lab
 			var pdf []byte
 			if pdf, err = o.PDF(); err != nil {
 				componentLog("etiketten").Error().Err(err).Msg("pdf für den druck")
-				return printOut{}, printReject{http.StatusInternalServerError, "Der Ausdruck konnte nicht erzeugt werden."}
+				return printOut{}, printReject{http.StatusInternalServerError, "Der Ausdruck konnte nicht erzeugt werden.", ""}
 			}
 			err = sendToNetworkPrinter(ctx, p.Config, "PDH "+strings.TrimSuffix(o.File, ".pdf"), pdf, 1)
 		case "dymo": // das XML geht an den Browser, der es an DYMO Connect auf dem PC weitergibt; gedruckt ist damit noch nichts
+			if handParam(r, handWindow) == "" {
+				return printOut{}, printReject{http.StatusBadRequest, msgPrintNoJob, ""}
+			}
 			labels := o.Dymo(dymoLabelTypeByKey(p.Config["label_type"]), p.Config["paper_name"])
 			return printOut{hand: len(labels), extra: map[string]any{"dymo": true, "printer_name": p.Config["printer_name"],
 				"service_port": parsePort(p.Config["service_port"], "41951"), "labels": labels}}, nil
@@ -188,11 +195,7 @@ func (h *Handler) printLabelItems(w http.ResponseWriter, r *http.Request, items 
 	if job.Layouts["part"].shows("infra") {
 		h.fillLabelInfra(r, items)
 	}
-	if standStale(r, labelStand(items, job.Layouts, job.Size)) {
-		printFail(w, http.StatusConflict, printStateStale, tr(h.requestLang(r), msgPrintStale))
-		return
-	}
-	h.printLabelOutput(w, r, labelOutput{Count: len(items) * copies, File: "Etiketten.pdf",
+	h.printLabelOutput(w, r, labelOutput{Count: len(items) * copies, File: "Etiketten.pdf", Stale: standStale(r, labelStand(items, job.Layouts, job.Size)),
 		ZPL: func(z zebraSettings) string {
 			var b strings.Builder
 			for _, it := range items {

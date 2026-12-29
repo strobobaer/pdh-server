@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"pdh"
 	"pdh/internal/core/users"
 )
 
@@ -94,6 +96,14 @@ func printGet(h http.Handler, path, uid, role string, browser bool) *httptest.Re
 	return w
 }
 
+// printStand öffnet die Vorschau wie ein Browser und nennt die Kennung der gezeigten Datei.
+func printStand(h http.Handler, path, uid, role string) string {
+	if m := standRe.FindStringSubmatch(printGet(h, path, uid, role, true).Body.String()); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
 func TestPrintPreviewSendsOnce(t *testing.T) {
 	e := newATEnv(t)
 	admin, other := e.user("druck-a", "admin", false), e.user("druck-b", "admin", false)
@@ -154,7 +164,8 @@ func TestPrintPreviewSendsOnce(t *testing.T) {
 	}
 	// gleichzeitig und wiederholt: ein Auftrag, zwei Exemplare
 	job := newPrintJob()
-	form := url.Values{"job": {job}, "ziel": {printer}, "anzahl": {"2"}}
+	seen, plain := printStand(r, path+"?format=a4", admin, "admin"), printStand(r, path, admin, "admin")
+	form := url.Values{"job": {job}, "ziel": {printer}, "anzahl": {"2"}, "stand": {seen}}
 	var wg sync.WaitGroup
 	for i := 0; i < 5; i++ {
 		wg.Add(1)
@@ -178,16 +189,17 @@ func TestPrintPreviewSendsOnce(t *testing.T) {
 		t.Errorf("Wiederholung: %d %s", w.Code, w.Body)
 	}
 	// die Kennung gilt nur für diese Person, dieses Ziel und diese Auswahl
-	if w := printPost(r, path+"/drucken?format=a4", other, "admin", form); w.Code != http.StatusConflict {
+	if w := printPost(r, path+"/drucken?format=a4", other, "admin", url.Values{"job": {job}, "ziel": {printer}, "anzahl": {"2"},
+		"stand": {printStand(r, path+"?format=a4", other, "admin")}}); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"state":"fremd"`) {
 		t.Errorf("fremde Person: %d", w.Code)
 	}
 	for what, x := range map[string]struct {
 		query string
 		form  url.Values
 	}{
-		"anderes Ziel":   {"?format=a4", url.Values{"job": {job}, "ziel": {"pc"}, "anzahl": {"2"}}},
-		"andere Auswahl": {"", form},
-		"andere Anzahl":  {"?format=a4", url.Values{"job": {job}, "ziel": {printer}, "anzahl": {"3"}}},
+		"anderes Ziel":   {"?format=a4", url.Values{"job": {job}, "ziel": {"pc"}, "anzahl": {"2"}, "stand": {seen}}},
+		"andere Auswahl": {"", url.Values{"job": {job}, "ziel": {printer}, "anzahl": {"2"}, "stand": {plain}}},
+		"andere Anzahl":  {"?format=a4", url.Values{"job": {job}, "ziel": {printer}, "anzahl": {"3"}, "stand": {seen}}},
 	} {
 		if w := printPost(r, path+"/drucken"+x.query, admin, "admin", x.form); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"state":"fremd"`) {
 			t.Errorf("gleiche Kennung, %s: %d %s", what, w.Code, w.Body)
@@ -210,12 +222,12 @@ func TestPrintPreviewSendsOnce(t *testing.T) {
 		t.Errorf("Stand einer unbekannten Kennung: %s", s)
 	}
 	// ohne Recht: abgelehnt, die Kennung bleibt frei
-	if w := printPost(r, path+"/drucken", guest, "viewer", url.Values{"job": {newPrintJob()}, "ziel": {printer}}); w.Code != http.StatusForbidden {
+	if w := printPost(r, path+"/drucken", guest, "viewer", url.Values{"job": {newPrintJob()}, "ziel": {printer}, "stand": {printStand(r, path, guest, "viewer")}}); w.Code != http.StatusForbidden {
 		t.Errorf("ohne printers.pages: %d", w.Code)
 	}
 	// Fehler beim Erzeugen: nichts gesendet, dieselbe Kennung darf noch einmal
 	job = newPrintJob()
-	form = url.Values{"job": {job}, "ziel": {printer}}
+	form = url.Values{"job": {job}, "ziel": {printer}, "stand": {plain}}
 	broken = true
 	if w := printPost(r, path+"/drucken", admin, "admin", form); w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), "Vorlage fehlt.") {
 		t.Errorf("Fehler beim Erzeugen: %d %s", w.Code, w.Body)
@@ -228,7 +240,7 @@ func TestPrintPreviewSendsOnce(t *testing.T) {
 		t.Errorf("Fangdrucker: %d Aufträge statt 3", n)
 	}
 	// Drucker weg: Fehler bleibt an der Kennung, kein zweiter Versuch
-	form = url.Values{"job": {newPrintJob()}, "ziel": {dead}}
+	form = url.Values{"job": {newPrintJob()}, "ziel": {dead}, "stand": {plain}}
 	before := calls
 	for i := 0; i < 2; i++ {
 		if w := printPost(r, path+"/drucken", admin, "admin", form); w.Code != http.StatusBadGateway {
@@ -239,7 +251,7 @@ func TestPrintPreviewSendsOnce(t *testing.T) {
 		t.Errorf("toter Drucker: %d Läufe statt 1", calls-before)
 	}
 	// hängender Auftrag
-	form = url.Values{"job": {newPrintJob()}, "ziel": {printer}}
+	form = url.Values{"job": {newPrintJob()}, "ziel": {printer}, "stand": {plain}}
 	req := httptest.NewRequest("POST", path+"/drucken", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	e.exec(`INSERT INTO request_once (token, user_id, path) VALUES ($1::uuid, $2::uuid, $3)`, form.Get("job"), admin, "druck:lauf:"+printTarget(req, printer))
@@ -254,7 +266,7 @@ func TestPrintPreviewSendsOnce(t *testing.T) {
 	}
 	// am PC: Datei, ein Vermerk; die Wiederholung bekommt sie ohne Vermerk
 	marks = 0
-	form = url.Values{"job": {newPrintJob()}, "ziel": {"pc"}}
+	form = url.Values{"job": {newPrintJob()}, "ziel": {"pc"}, "stand": {plain}}
 	for i := 0; i < 2; i++ {
 		if w := printPost(r, path+"/drucken", admin, "admin", form); w.Code != http.StatusOK || !strings.HasPrefix(w.Body.String(), "%PDF") {
 			t.Errorf("am PC: %d %s", w.Code, w.Body)
@@ -287,9 +299,13 @@ func TestPrintPreviewShownIsPrinted(t *testing.T) {
 	catch := newCatchPrinter(t)
 	printer := e.netPrinter("Standard", catch.host, catch.port)
 	h := &Handler{db: e.pool, rbac: e.rb, tmpl: loadTestTemplates(t)}
-	n, single := 0, false
+	n, single, denied := 0, false, false
 	r := chi.NewRouter()
 	h.printRoute(r, "/test/{id}/blatt", func(w http.ResponseWriter, r *http.Request) {
+		if denied {
+			http.Error(w, "Keine Berechtigung", http.StatusForbidden)
+			return
+		}
 		n++
 		printRunOf(r).single = single
 		w.Header().Set("Content-Type", "application/pdf")
@@ -311,6 +327,19 @@ func TestPrintPreviewShownIsPrinted(t *testing.T) {
 	if raw := printGet(r, path+"?roh=1&stand="+stand, admin, "admin", false).Body.String(); raw != "%PDF-1.4 Lauf 1" {
 		t.Errorf("Bild der Vorschau: %q", raw)
 	}
+	// Recht seit dem Öffnen entzogen: Auch die schon gezeigte Datei gibt es nicht mehr
+	denied = true
+	if w := printGet(r, path+"?roh=1&stand="+stand, admin, "admin", false); w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), "%PDF") {
+		t.Errorf("Bild nach dem Entzug: %d %s", w.Code, w.Body)
+	}
+	if w := printPost(r, path+"/drucken", admin, "admin", url.Values{"job": {newPrintJob()}, "ziel": {"datei"}, "stand": {stand}}); w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), "%PDF") {
+		t.Errorf("Speichern nach dem Entzug: %d %s", w.Code, w.Body)
+	}
+	denied = false
+	// Anderer Server im Verbund oder abgelaufen: nie eine andere Datei als die gezeigte
+	if w := printGet(r, path+"?roh=1&stand="+newPrintJob(), admin, "admin", false); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "neu laden") {
+		t.Errorf("Bild ohne gezeigte Datei: %d %s", w.Code, w.Body)
+	}
 	for _, to := range []string{"pc", printer} {
 		w := printPost(r, path+"/drucken", admin, "admin", url.Values{"job": {newPrintJob()}, "ziel": {to}, "stand": {stand}})
 		if w.Code != http.StatusOK || to == "pc" && w.Body.String() != "%PDF-1.4 Lauf 1" {
@@ -321,11 +350,21 @@ func TestPrintPreviewShownIsPrinted(t *testing.T) {
 		t.Errorf("Fangdrucker: %q", jobs)
 	}
 	// anderer Stand, andere Person, andere Auswahl: neue Vorschau verlangt
-	for what, x := range map[string][3]string{"unbekannt": {admin, "", newPrintJob()}, "fremd": {other, "", stand}, "andere Auswahl": {admin, "?format=a4", stand}} {
+	for what, x := range map[string][3]string{"unbekannt": {admin, "", newPrintJob()}, "ohne": {admin, "", ""}, "fremd": {other, "", stand}, "andere Auswahl": {admin, "?format=a4", stand}} {
 		w := printPost(r, path+"/drucken"+x[1], x[0], "admin", url.Values{"job": {newPrintJob()}, "ziel": {"pc"}, "stand": {x[2]}})
 		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"state":"veraltet"`) {
 			t.Errorf("Stand %s: %d %s", what, w.Code, w.Body)
 		}
+	}
+	// zu groß zum Aufheben: keine Vorschau, die anders gedruckt würde
+	limit := printSeenFile
+	printSeenFile = 5
+	if w := printGet(r, path, admin, "admin", true); w.Code != http.StatusRequestEntityTooLarge || !strings.Contains(w.Body.String(), "zu groß") {
+		t.Errorf("zu große Datei: %d %.200s", w.Code, w.Body)
+	}
+	printSeenFile = limit
+	if len(printRenderSlots) != 0 {
+		t.Errorf("%d Plätze zum Erzeugen nicht freigegeben", len(printRenderSlots))
 	}
 	// ?datei=word an einem Weg ohne Word: weiter Vorschau
 	if html, _ := show("?datei=word"); !strings.Contains(html, "data-pp-print") {
@@ -378,7 +417,10 @@ func TestPrintPagesRightPerRole(t *testing.T) {
 		if strings.Contains(html, printer) != may || !strings.Contains(html, "Dieses Gerät") || !strings.Contains(html, "data-pp-save") {
 			t.Errorf("%s: Auswahl der Vorschau stimmt nicht (darf senden: %v)", role, may)
 		}
-		job := func(key string) url.Values { return url.Values{"job": {newPrintJob()}, key: {printer}} }
+		stand := standRe.FindStringSubmatch(html)[1]
+		job := func(key string) url.Values {
+			return url.Values{"job": {newPrintJob()}, key: {printer}, "stand": {stand}}
+		}
 		for what, w := range map[string]*httptest.ResponseRecorder{
 			"PDF":    printPost(r, "/test/7/blatt/drucken", uid, role, job("ziel")),
 			"Kanban": printPost(r, "/karten?kanban=1", uid, role, job("printer")),
@@ -394,7 +436,7 @@ func TestPrintPagesRightPerRole(t *testing.T) {
 			t.Errorf("Etiketten als %s: %d %s", role, w.Code, w.Body)
 		}
 		sent++
-		if w := printPost(r, "/test/7/blatt/drucken", uid, role, url.Values{"job": {newPrintJob()}, "ziel": {"datei"}}); w.Code != http.StatusOK {
+		if w := printPost(r, "/test/7/blatt/drucken", uid, role, url.Values{"job": {newPrintJob()}, "ziel": {"datei"}, "stand": {stand}}); w.Code != http.StatusOK {
 			t.Errorf("Speichern als %s: %d %s", role, w.Code, w.Body)
 		}
 	}
@@ -403,7 +445,8 @@ func TestPrintPagesRightPerRole(t *testing.T) {
 	}
 }
 
-// DYMO druckt der Browser: bereitgestellt ist nicht gedruckt, vermerkt wird einmal mit dem letzten Etikett.
+// DYMO druckt der Browser: bereitgestellt ist nicht gedruckt, vermerkt wird einmal mit dem letzten Etikett. Der Auftrag
+// gehört immer nur einem Fenster, der Zähler geht nur aufwärts, und ein begonnenes Etikett wird nie von selbst wiederholt.
 func TestPrintPreviewDymoHandover(t *testing.T) {
 	e := newATEnv(t)
 	admin := e.user("dymo-a", "admin", false)
@@ -411,48 +454,184 @@ func TestPrintPreviewDymoHandover(t *testing.T) {
 	dymo := e.id(`INSERT INTO printers (name, kind, config, enabled) VALUES ('Dymo DH'||$1::text, 'dymo', '{"printer_name":"X"}', TRUE) RETURNING id::text`, e.sfx)
 	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM printers WHERE id = $1::uuid`, dymo) })
 	h := &Handler{db: e.pool, rbac: e.rb, tmpl: loadTestTemplates(t)}
-	used := 0
+	used, stale := 0, false
 	r := chi.NewRouter()
 	r.Get("/druck/stand", h.PrintStateWeb)
 	r.Post("/karten", func(w http.ResponseWriter, r *http.Request) {
-		h.printLabelOutput(w, r, labelOutput{Count: 3, File: "K.pdf",
+		h.printLabelOutput(w, r, labelOutput{Count: 3, File: "K.pdf", Stale: stale,
 			Dymo: func(dymoLabelType, string) []string { return []string{"a", "b", "c"} }, Used: func(string) { used++ }})
 	})
-	form := url.Values{"job": {newPrintJob()}, "printer": {dymo}}
-	send := func(done string) (state string, n, total, labels int) {
+	job, a, b := newPrintJob(), newPrintJob(), newPrintJob()
+	type reply struct {
+		Success, Open, Busy bool
+		State, Wer, Error   string
+		Done, Total         int
+		Labels              []string
+	}
+	// send: win fragt; done = "" ohne Angabe, sonst bezogen auf den Stand von wer
+	send := func(win, step, done, wer string) (j reply) {
 		t.Helper()
-		f := url.Values{"job": form["job"], "printer": form["printer"]}
+		f := url.Values{"job": {job}, "printer": {dymo}, handWindow: {win}, handStep: {step}, handHolder: {wer}}
 		if done != "" {
 			f.Set("gedruckt", done)
 		}
-		w := printPost(r, "/karten", admin, "admin", f)
-		var j struct {
-			State       string
-			Done, Total int
-			Labels      []string
-		}
-		_ = json.Unmarshal(w.Body.Bytes(), &j)
-		return j.State, j.Done, j.Total, len(j.Labels)
+		_ = json.Unmarshal(printPost(r, "/karten", admin, "admin", f).Body.Bytes(), &j)
+		return j
 	}
-	check := func(what, done, state string, n, labels, marks int) {
+	want := func(what string, j reply, state string, ok bool, done, labels int) {
 		t.Helper()
-		if s, d, total, l := send(done); s != state || state == "bereit" && (d != n || total != 3) || l != labels || used != marks {
-			t.Errorf("%s: %s %d/%d, %d Etiketten, %d Vermerke", what, s, d, total, l, used)
+		if j.State != state || j.Success != ok || state == "bereit" && (j.Done != done || j.Total != 3) || len(j.Labels) != labels {
+			t.Errorf("%s: %+v", what, j)
 		}
 	}
-	if s, _, _, _ := send("3"); s != "fremd" || used != 0 {
-		t.Errorf("Rückmeldung ohne Auftrag: %s, %d Vermerke", s, used)
+	expire := func() {
+		e.exec(`UPDATE request_once SET created_at = NOW() - INTERVAL '10 minutes' WHERE token = $1::uuid`, job)
 	}
-	check("bereitgestellt", "", "bereit", 0, 3, 0)
-	check("eins gedruckt", "1", "bereit", 1, 0, 0)
-	check("noch einmal geholt", "", "bereit", 1, 3, 0)
-	if body := printGet(r, "/druck/stand?job="+form.Get("job"), admin, "admin", false).Body.String(); !strings.Contains(body, `"done":1`) || !strings.Contains(body, `"total":3`) {
-		t.Errorf("Stand: %s", body)
+	want("Rückmeldung ohne Auftrag", send(a, handNext, "3", a), "fremd", false, 0, 0)
+	want("ohne Fenster", send("", "", "", ""), "frei", false, 0, 0)
+	want("bereitgestellt", send(a, "", "", ""), "bereit", true, 0, 3)
+	if j := send(b, "", "", ""); j.State != "bereit" || j.Success || !j.Busy || len(j.Labels) != 0 {
+		t.Errorf("zweites Fenster holt die Etiketten: %+v", j)
 	}
-	check("geht nicht zurück", "0", "bereit", 1, 0, 0)
-	check("alle gedruckt", "3", "ok", 3, 0, 1)
-	check("Meldung doppelt", "3", "ok", 3, 0, 1)
-	check("Auftrag wiederholt", "", "ok", 3, 0, 1)
+	want("erstes begonnen", send(a, handNext, "0", a), "bereit", true, 0, 0)
+	want("Zusage wiederholt", send(a, handNext, "0", a), "bereit", true, 0, 0)
+	want("zweites begonnen", send(a, handNext, "1", a), "bereit", true, 1, 0)
+	want("nicht zurück", send(a, handNext, "0", a), "bereit", false, 1, 0)
+	want("nichts überspringen", send(a, handNext, "3", a), "bereit", false, 1, 0)
+	// Fenster a ist weg: b muss erst sagen, was aus dem zweiten Etikett geworden ist
+	expire()
+	if j := send(b, "", "", ""); j.Success || j.Busy || !j.Open || j.Done != 1 || j.Wer != a || len(j.Labels) != 0 {
+		t.Errorf("begonnenes Etikett ohne Nachfrage: %+v", j)
+	}
+	want("Antwort zu einem anderen Stand", send(b, "", "1", b), "bereit", false, 1, 0)
+	body := printGet(r, "/druck/stand?job="+job+"&"+handWindow+"="+b, admin, "admin", false).Body.String()
+	for _, x := range []string{`"done":1`, `"total":3`, `"open":true`, `"busy":false`, a} {
+		if !strings.Contains(body, x) {
+			t.Errorf("Stand ohne %s: %s", x, body)
+		}
+	}
+	// zwei Fenster antworten gleichzeitig: eines bekommt den Auftrag
+	var wg sync.WaitGroup
+	got := make([]reply, 6)
+	for i := range got {
+		wg.Add(1)
+		go func() { defer wg.Done(); got[i] = send(newPrintJob(), "", "2", a) }()
+	}
+	wg.Wait()
+	winner, won := "", 0
+	for _, j := range got {
+		if j.Success {
+			won, winner = won+1, j.Wer
+		}
+	}
+	if won != 1 {
+		t.Fatalf("%d Fenster haben den Auftrag übernommen: %+v", won, got)
+	}
+	want("altes Fenster kommt zurück", send(a, handNext, "2", a), "bereit", false, 2, 0)
+	// freigegeben mit unklarem Etikett, dann haben sich auch noch die Daten geändert
+	want("drittes begonnen", send(winner, handNext, "2", winner), "bereit", true, 2, 0)
+	f := url.Values{"job": {job}, "printer": {dymo}, handWindow: {winner}, handStep: {handFree}, handHolder: {winner}, "gedruckt": {"2"}, handOpen: {"1"}}
+	printPost(r, "/karten", admin, "admin", f)
+	stale = true
+	if j := send(b, "", "2", winner); j.State != "veraltet" || !strings.Contains(j.Error, "2 von 3") {
+		t.Errorf("geänderte Daten: %+v", j)
+	}
+	if used != 0 {
+		t.Errorf("%d Vermerke vor dem letzten Etikett", used)
+	}
+	want("alle gedruckt, trotz geänderter Daten", send(b, handNext, "3", winner), "ok", true, 3, 0)
+	want("Meldung doppelt", send(b, handNext, "3", winner), "ok", true, 3, 0)
+	want("Auftrag wiederholt", send(b, "", "", ""), "ok", true, 3, 0)
+	if used != 1 {
+		t.Errorf("%d Vermerke statt 1", used)
+	}
+}
+
+// Eine Ablage gehört dem Versuch, der sie angemeldet hat: Wer abgelöst wurde, ändert daran nichts mehr.
+func TestPrintDepositTakeover(t *testing.T) {
+	e := newATEnv(t)
+	admin := e.user("ablage-a", "admin", false)
+	h := &Handler{db: e.pool, rbac: e.rb}
+	form := url.Values{"job": {newPrintJob()}}
+	claim := func() (printTicket, string) {
+		t.Helper()
+		req := httptest.NewRequest("POST", "/ablage", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		ticket, state, err := h.printDepositClaim(e.ctx, withUser(req, &users.User{ID: admin, Role: "admin"}))
+		e.must(err)
+		return ticket, state
+	}
+	first, state := claim()
+	if state != printStateNew {
+		t.Fatalf("erster Versuch: %s", state)
+	}
+	if _, state := claim(); state != printStateRun {
+		t.Fatalf("zweiter Versuch, während der erste läuft: %s", state)
+	}
+	e.exec(`UPDATE request_once SET created_at = NOW() - INTERVAL '10 minutes' WHERE token = $1::uuid`, first.job)
+	second, state := claim()
+	if state != printStateNew {
+		t.Fatalf("Übernahme: %s", state)
+	}
+	h.printSettle(first, printStateNew, "") // verspätetes Aufräumen des ersten
+	if err := printDepositIn(e.ctx, e.pool, first); err == nil {
+		t.Error("der abgelöste Versuch durfte abschließen")
+	}
+	if _, state := claim(); state != printStateRun {
+		t.Fatalf("der zweite Versuch wurde freigegeben: %s", state)
+	}
+	// Commit ohne klare Antwort: nachsehen wartet auf das Ende der Transaktion
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	e.must(printDepositIn(e.ctx, tx, second))
+	go func() { time.Sleep(300 * time.Millisecond); _ = tx.Rollback(e.ctx) }()
+	if done, sure := h.printDeposited(second); done || !sure {
+		t.Errorf("zurückgerollt: %v %v", done, sure)
+	}
+	e.must(printDepositIn(e.ctx, e.pool, second))
+	if done, sure := h.printDeposited(second); !done || !sure {
+		t.Errorf("abgeschlossen: %v %v", done, sure)
+	}
+	if done, _ := h.printDeposited(first); done {
+		t.Error("die Ablage des zweiten gilt auch für den ersten")
+	}
+}
+
+// Migration 580: nur Rollen, die Drucker überhaupt benutzen dürfen, mit derselben Abteilung; ein zweiter Lauf ändert nichts.
+func TestPrintPagesMigration(t *testing.T) {
+	e := newATEnv(t)
+	sql, err := fs.ReadFile(pdh.Migrations(), "580_printers_pages.up.sql")
+	e.must(err)
+	dep := e.dept("Druck580")
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	defer tx.Rollback(e.ctx) //nolint:errcheck
+	do := func(q string, args ...any) {
+		t.Helper()
+		if _, err := tx.Exec(e.ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	do(`DELETE FROM permissions WHERE key = 'printers.pages'`)
+	do(`DELETE FROM role_permissions rp USING permissions p, roles r WHERE p.id = rp.permission_id AND r.id = rp.role_id AND p.key = 'printers.use' AND r.key = 'manager'`)
+	do(`UPDATE role_permissions rp SET department_id = $1::uuid FROM permissions p, roles r WHERE p.id = rp.permission_id AND r.id = rp.role_id AND p.key = 'printers.use' AND r.key = 'technician'`, dep)
+	have := func() (out string) {
+		t.Helper()
+		if err := tx.QueryRow(e.ctx, `SELECT COALESCE(string_agg(r.key || ':' || COALESCE(rp.department_id::text, 'alle'), ' ' ORDER BY r.key), '') FROM role_permissions rp
+			JOIN permissions p ON p.id = rp.permission_id JOIN roles r ON r.id = rp.role_id WHERE p.key = 'printers.pages'`).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	do(string(sql))
+	if got, want := have(), "admin:alle technician:"+dep; got != want {
+		t.Errorf("vergeben an %q statt %q", got, want)
+	}
+	do(`DELETE FROM role_permissions rp USING permissions p, roles r WHERE p.id = rp.permission_id AND r.id = rp.role_id AND p.key = 'printers.pages' AND r.key = 'technician'`)
+	do(string(sql))
+	if got := have(); got != "admin:alle" {
+		t.Errorf("zweiter Lauf vergibt neu: %q", got)
+	}
 }
 
 // Etiketten: Ansehen vermerkt nichts, jeder Auftrag geht genau einmal an Zebra, Netzwerkdrucker, Datei oder das eigene Gerät.
@@ -505,8 +684,9 @@ func TestPrintPreviewLabels(t *testing.T) {
 		t.Fatalf("Ansehen hat %d Vermerke hinterlassen", n)
 	}
 
+	stand := standRe.FindStringSubmatch(out)[1]
 	form := func(printer string) url.Values {
-		return url.Values{"part": {part}, "tpl": {tpl}, "copies": {"2"}, "printer": {printer}, "job": {newPrintJob()}}
+		return url.Values{"part": {part}, "tpl": {tpl}, "copies": {"2"}, "printer": {printer}, "job": {newPrintJob()}, "stand": {stand}}
 	}
 	if w := printPost(r, post, guest, "viewer", form(zebra)); w.Code != http.StatusForbidden {
 		t.Errorf("ohne Recht: %d", w.Code)
@@ -549,11 +729,11 @@ func TestPrintPreviewLabels(t *testing.T) {
 	}
 	// Daten seit der Ansicht geändert: neue Vorschau verlangt
 	old := form(zebra)
-	old.Set("stand", standRe.FindStringSubmatch(out)[1])
 	e.exec(`UPDATE spare_parts SET name = 'Lager 6206' WHERE id = $1::uuid`, part)
 	if w := printPost(r, post, admin, "admin", old); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"state":"veraltet"`) {
 		t.Errorf("veraltete Ansicht: %d %s", w.Code, w.Body)
 	}
+	stand = printStand(r, "/inventory/labels?"+sel, admin, "admin")
 	// Standarddrucker vorgewählt, „Dieses Gerät“ bleibt wählbar
 	e.exec(`UPDATE printers SET is_default = false WHERE kind = 'zebra'`)
 	e.exec(`UPDATE printers SET is_default = true WHERE id = $1::uuid`, zebra)

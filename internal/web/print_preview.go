@@ -229,20 +229,17 @@ func defaultPrinter(list []labelPrintOption, kinds ...string) string {
 func (h *Handler) printPreview(inner http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		q, uid, key := r.URL.Query(), getUser(r).ID, printQuery(r, r.URL.Path)
-		if q.Get(printRawParam) == "1" {
-			if s := printSeenPages.get(q.Get(printStandParam), uid, key); s != nil { // schon für die Hülle erzeugt
-				writePDF(w, s.hd, s.body)
-				return
-			}
-		}
 		run := &printRun{office: q.Get(officeParam) != ""}
 		req, shell := withPrintRun(r, run), printShell(r)
-		if !run.office && !shell {
-			inner(w, req)
+		free := printSlot(r.Context())
+		if free == nil {
+			http.Error(w, tr(h.requestLang(r), msgPrintBusy), http.StatusServiceUnavailable)
 			return
 		}
+		defer free()
 		b := newPrintBuffer(nil)
 		inner(b, req)
+		free()
 		if b.status != http.StatusOK || !isPDFAnswer(b.hd) {
 			if run.office && b.status == http.StatusOK {
 				run.finish()
@@ -251,17 +248,28 @@ func (h *Handler) printPreview(inner http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if !shell {
+			if stand := q.Get(printStandParam); stand != "" && q.Get(printRawParam) == "1" {
+				// das Bild zur Hülle: Die Rechte hat der Handler gerade neu geprüft, gezeigt wird die aufgehobene Datei
+				s := printSeenPages.get(stand, uid, key)
+				if s == nil {
+					http.Error(w, tr(h.requestLang(r), msgPrintStale), http.StatusConflict)
+					return
+				}
+				writePDF(w, s.hd, s.body)
+				return
+			}
 			b.copyTo(w)
+			return
+		}
+		stand := printSeenPages.put(uid, key, b.hd, b.body.Bytes())
+		if stand == "" {
+			http.Error(w, tr(h.requestLang(r), msgPrintTooBig, printSeenFile>>20), http.StatusRequestEntityTooLarge)
 			return
 		}
 		file := printFileName(b.hd)
 		d := printPageData{printView: h.printViewFor(r), File: file, Title: strings.TrimSuffix(file, filepath.Ext(file)),
-			Stand: printSeenPages.put(uid, key, b.hd, b.body.Bytes()), Action: printQuery(r, r.URL.Path+printConfirmSuffix),
+			Stand: stand, Raw: printQuery(r, r.URL.Path, printRawParam, "1", printStandParam, stand), Action: printQuery(r, r.URL.Path+printConfirmSuffix),
 			Note: run.note, Printers: h.networkPrinters(r), Single: run.single, Choices: run.choices, Deposit: run.deposit, Extra: run.extra, ViewOnly: run.viewOnly}
-		d.Raw = printQuery(r, r.URL.Path, printRawParam, "1")
-		if d.Stand != "" {
-			d.Raw = printQuery(r, r.URL.Path, printRawParam, "1", printStandParam, d.Stand)
-		}
 		d.Printer = defaultPrinter(d.Printers, "network")
 		if d.Mirror || d.ViewOnly {
 			d.Deposit = nil
@@ -292,7 +300,7 @@ func (b *printBuffer) failure() (int, string) {
 }
 
 // printConfirm: POST <Weg>/drucken – job (Kennung), ziel (pc, datei oder ID eines Netzwerkdruckers), anzahl und stand
-// (die gezeigte Datei; ohne wird neu erzeugt).
+// (die gezeigte Datei; ohne sie wird nichts ausgegeben).
 func (h *Handler) printConfirm(inner http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		lang := h.requestLang(r)
@@ -316,19 +324,21 @@ func (h *Handler) printConfirm(inner http.HandlerFunc) http.HandlerFunc {
 			q.URL = &u
 			return q
 		}
-		var seen *printSeen
-		if id := r.PostFormValue(printStandParam); id != "" {
-			if seen = printSeenPages.get(id, getUser(r).ID, printQuery(r, preview)); seen == nil {
-				printFail(w, http.StatusConflict, printStateStale, tr(lang, msgPrintStale))
-				return
-			}
+		if printJobOf(r) == "" {
+			writeGlobalBoardError(w, http.StatusBadRequest, tr(lang, msgPrintNoJob))
+			return
+		}
+		seen := printSeenPages.get(r.PostFormValue(printStandParam), getUser(r).ID, printQuery(r, preview))
+		if seen == nil {
+			printFail(w, http.StatusConflict, printStateStale, tr(lang, msgPrintStale))
+			return
 		}
 		// die gezeigte Datei; nur beim Original eines Inventurprotokolls ist die Ausgabe bewusst eine andere als das Bild
 		body := func(b *printBuffer) []byte {
-			if seen != nil && !run.single {
-				return seen.body
+			if run.single {
+				return b.body.Bytes()
 			}
-			return b.body.Bytes()
+			return seen.body
 		}
 		target := r.PostFormValue("ziel")
 		if target == printTargetPC || target == printTargetFile {
@@ -337,14 +347,20 @@ func (h *Handler) printConfirm(inner http.HandlerFunc) http.HandlerFunc {
 		}
 		h.printOnce(w, r, target, func(ctx context.Context, _ bool) (printOut, error) {
 			if !h.hasPerm(r, permPrintersPages) {
-				return printOut{}, printReject{http.StatusForbidden, "Dir fehlt das Recht, Unterlagen an Netzwerkdrucker zu senden."}
+				return printOut{}, printReject{http.StatusForbidden, "Dir fehlt das Recht, Unterlagen an Netzwerkdrucker zu senden.", ""}
 			}
 			p, err := h.loadPrinter(ctx, target)
 			if err != nil || !p.Enabled || p.Kind != "network" {
-				return printOut{}, printReject{http.StatusBadRequest, "Bitte einen aktiven Netzwerkdrucker wählen."}
+				return printOut{}, printReject{http.StatusBadRequest, "Bitte einen aktiven Netzwerkdrucker wählen.", ""}
 			}
 			copies := clampInt(r.PostFormValue("anzahl"), 1, 1, 50)
+			free := printSlot(ctx)
+			if free == nil {
+				return printOut{}, printReject{http.StatusServiceUnavailable, msgPrintBusy, ""}
+			}
+			defer free()
 			b := newPrintBuffer(func(b *printBuffer) error {
+				free() // erzeugt ist die Datei, das Senden darf dauern
 				if run.single {
 					copies = 1
 				}
@@ -357,7 +373,7 @@ func (h *Handler) printConfirm(inner http.HandlerFunc) http.HandlerFunc {
 				return printOut{}, errors.New(tr(lang, "Druck auf „%s“ fehlgeschlagen: %s.", p.Name, strings.TrimSuffix(err.Error(), ".")))
 			case b.status != http.StatusOK || !b.sent:
 				code, msg := b.failure()
-				return printOut{}, printReject{code, msg}
+				return printOut{}, printReject{code, msg, ""}
 			}
 			run.finish()
 			h.printTouch(ctx, p.ID)
@@ -375,24 +391,31 @@ func (h *Handler) printDeliver(w http.ResponseWriter, r *http.Request, run *prin
 		writeGlobalBoardError(w, http.StatusBadRequest, tr(lang, msgPrintNoJob))
 		return
 	}
-	state, _, err := h.printClaim(r.Context(), job, getUser(r).ID, key)
+	e, ticket, err := h.printClaim(r.Context(), job, getUser(r).ID, key)
 	if err != nil {
 		componentLog("druck").Error().Err(err).Msg("druckauftrag anmelden")
 		printFail(w, http.StatusServiceUnavailable, printStateFree, tr(lang, msgPrintNoDB))
 		return
 	}
-	if state == printStateBad {
+	if e.state == printStateBad {
 		printFail(w, http.StatusConflict, printStateBad, tr(lang, msgPrintForeign))
 		return
 	}
-	first, settled := state == printStateNew, printStateNew
+	first, settled := e.state == printStateNew, printStateNew
 	run.confirmed = first
 	defer func() {
 		if first { // nichts geliefert oder nie angekommen: kein Vermerk, dieselbe Kennung darf noch einmal
-			h.printSettle(job, key, settled, "")
+			h.printSettle(ticket, settled, "")
 		}
 	}()
+	free := printSlot(r.Context())
+	if free == nil {
+		printFail(w, http.StatusServiceUnavailable, printStateFree, tr(lang, msgPrintBusy))
+		return
+	}
+	defer free()
 	b := newPrintBuffer(func(b *printBuffer) error {
+		free()
 		writePDF(w, b.hd, body(b))
 		if err := http.NewResponseController(w).Flush(); err != nil && !errors.Is(err, http.ErrNotSupported) {
 			return err

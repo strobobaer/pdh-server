@@ -9441,7 +9441,6 @@
  "%d Etikett(en) gedruckt": "%d etichetă(e) tipărită(e)",
  "Alles gedruckt, aber der Vermerk fehlt noch.": "Totul este tipărit, dar mențiunea lipsește încă.",
  "Das Protokoll wird gerade abgelegt. Bitte gleich noch einmal in die Liste sehen.": "Protocolul este arhivat chiar acum. Vă rugăm să verificați lista din nou în câteva momente.",
- "Der Auftrag ist nicht angekommen, es wurde nichts gedruckt. Bitte noch einmal drucken.": "Comanda nu a ajuns, nu s-a tipărit nimic. Vă rugăm să tipăriți din nou.",
  "Der Auftrag ist schon unterwegs und lässt sich nicht zurückholen. Noch einmal „Abbrechen“ schließt nur die Vorschau; beim nächsten Öffnen steht hier, was daraus geworden ist.": "Comanda este deja pe drum și nu mai poate fi retrasă. Încă un „Anulare” închide doar previzualizarea; la următoarea deschidere vedeți aici rezultatul.",
  "Der Auftrag läuft noch …": "Comanda este încă în curs …",
  "Der Server antwortet nicht. Bitte noch einmal versuchen.": "Serverul nu răspunde. Vă rugăm să încercați din nou.",
@@ -9467,5 +9466,15 @@
  "Vermerk nachholen": "Completează mențiunea",
  "Von vorn drucken": "Tipărește de la început",
  "Vorschau neu laden": "Reîncarcă previzualizarea",
- "Zum Drucken und Speichern fehlt dir das Recht „Formulare drucken“.": "Pentru tipărire și salvare vă lipsește dreptul „Tipărire formulare”."
+ "Zum Drucken und Speichern fehlt dir das Recht „Formulare drucken“.": "Pentru tipărire și salvare vă lipsește dreptul „Tipărire formulare”.",
+ "Der Auftrag ist bisher nicht beim Server angekommen. „Auftrag senden“ schickt denselben noch einmal; gedruckt wird er höchstens einmal.": "Comanda nu a ajuns încă la server. „Trimite comanda” o trimite din nou pe aceeași; se tipărește cel mult o dată.",
+ "Auftrag senden": "Trimite comanda",
+ "Deine Anmeldung ist abgelaufen. Bitte neu anmelden und den Ausdruck wieder öffnen.": "Sesiunea ta a expirat. Conectează-te din nou și redeschide documentul de tipărit.",
+ "Dieser Auftrag wird gerade in einem anderen Fenster gedruckt.": "Această comandă se tipărește acum în altă fereastră.",
+ "Der Server antwortet nicht.": "Serverul nu răspunde.",
+ "Bitte am Drucker nachsehen, was aus diesem Etikett geworden ist:": "Verifică la imprimantă ce s-a întâmplat cu această etichetă:",
+ "Gedruckt": "Tipărită",
+ "Nicht gedruckt": "Netipărită",
+ "Diese Unterlage ist zu groß für die Druckvorschau (höchstens %d MB). Bitte weniger auf einmal auswählen.": "Acest document este prea mare pentru previzualizarea tipăririi (cel mult %d MB). Selectează mai puțin odată.",
+ "%d von %d Etiketten sind schon gedruckt.": "%d din %d etichete sunt deja tipărite."
 }

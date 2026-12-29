@@ -66,6 +66,6 @@ dialog.pp-dlg:modal{display:flex;flex-direction:column;max-height:none}
 @media (max-width:640px) and (max-height:900px){.pp-bar:not(.pp-dlg *){position:static}}
 @media print{.pp-bar,.pp-dlg{display:none !important}
   /* Schaltflächen in Listenzeilen („Zuweisen“, „Fertigstellen“ …) gehören nicht aufs Papier; Überschriften, Links und Zellen, die selbst Knöpfe sind (Schichtplan), bleiben */
-  tbody td :is(.btn,.btn-icon),.wa-row-acts{display:none !important}
+  tbody td :is(.btn,.btn-icon),li button:is(.btn,.btn-icon),.wa-row-acts,.ab-action{display:none !important}
   .pp-page{background:none}
   .pp-doc{width:auto;max-width:none;margin:0;padding:0;box-shadow:none}}

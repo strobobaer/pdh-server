@@ -75,11 +75,14 @@
   // ── Aufträge ───────────────────────────────────────────────
   // Jeder Auftrag behält seine Kennung, bis der Server sagt, was daraus geworden ist. Kommt keine Antwort (Netz weg, 502
   // oder 504 eines Proxys), fragt die Seite nach dem Stand, statt noch einmal zu senden. Ein neuer Auftrag entsteht nach
-  // einem unklaren Ausgang nur mit „Erneut drucken“. Offene Aufträge überstehen Neuladen und Schließen (localStorage).
+  // einem unklaren Ausgang nur mit „Erneut drucken“. Offene Aufträge überstehen Neuladen und Schließen (localStorage); gemerkt
+  // sind sie je Weg und Auswahl, damit kein anderer Ausdruck sie für seinen hält.
   // o: url, fields(to), done(to, antwort), current() = gewähltes Ziel, soft(to) = liefert nur eine Datei oder den Dialog
   function orders(bar, o) {
-    var place = 'pdh-druck:' + new URL(o.url, W.location.href).pathname;
-    var pdf = bar.dataset.pp === 'pdf';
+    var pdf = bar.dataset.pp === 'pdf', win = newJob(); // win: dieses Fenster (DYMO)
+    var where = new URL(o.url, W.location.href), what = pdf ? where.searchParams : new URLSearchParams(o.fields(''));
+    if (!pdf) ['printer', 'stand', 'fuer', 'copies'].forEach(function (k) { what.delete(k); });
+    var place = 'pdh-druck:' + where.pathname + '?' + what;
     var main = bar.querySelector('[data-pp-print]');
     var acts = '[data-pp-print],[data-pp-save],[data-pp-deposit] button';
     var controls = Array.prototype.filter.call(bar.querySelectorAll('select,input:not([type=hidden]),button'), function (el) { return !el.hasAttribute('data-pp-cancel'); });
@@ -101,6 +104,7 @@
 
     // answer: was der Server gesagt hat. Ohne Zustand des PDH bleibt offen, ob der Auftrag lief („warten“).
     function answer(res) {
+      if (res.redirected || res.status === 401) return { state: 'anmelden' }; // das PDH leitet nur ohne Anmeldung um
       if (res.ok && /^application\/pdf/.test(res.headers.get('Content-Type') || '')) return res.blob().then(function (b) { return { state: 'datei', blob: b }; });
       return res.text().then(function (t) {
         var j = null;
@@ -115,6 +119,7 @@
     function post(p, more) {
       var body = new URLSearchParams(p.body);
       body.set('job', p.job);
+      body.set('hand_fenster', win);
       Object.keys(more || {}).forEach(function (k) { body.set(k, more[k]); });
       return fetch(p.url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/pdf, application/json' }, body: body })
         .then(answer).catch(function () { return { state: 'warten' }; });
@@ -123,16 +128,16 @@
     function send(to) {
       if (busy) return;
       jobs[to] = jobs[to] || newJob();
-      run({ job: jobs[to], to: to, url: o.url, body: new URLSearchParams(o.fields(to)).toString(), at: Date.now(), n: 0, soft: !!(o.soft && o.soft(to)) });
+      run({ job: jobs[to], to: to, url: o.url, body: new URLSearchParams(o.fields(to)).toString(), at: Date.now(), soft: !!(o.soft && o.soft(to)) });
     }
-    function run(p) {
+    function run(p, more) {
       if (busy) return;
       open = p; busy = true; hold = stop = warned = false;
       refresh();
       say(bar, T(p.soft ? 'Wird vorbereitet …' : 'Wird gesendet …'), 'info');
       if (!p.soft) keep(p);
-      post(p).then(function (j) { return settle(p, j); }).catch(function (e) { say(bar, e.message, 'err'); }).then(function () {
-        return pause(1200); // kurz gesperrt lassen: ein Doppelklick soll nicht zwei Aufträge auslösen
+      post(p, more).then(function (j) { return settle(p, j); }).catch(function (e) { say(bar, e.message, 'err'); }).then(function () {
+        return hold ? null : pause(1200); // kurz gesperrt lassen: ein Doppelklick soll nicht zwei Aufträge auslösen
       }).then(function () { busy = warned = false; refresh(); });
     }
     function again(p) { if (busy) return; forget(p); hold = false; send(o.current()); }
@@ -141,7 +146,16 @@
       switch (j.state) {
         case 'datei': forget(p); return o.done(p.to, j.blob);
         case 'ok': forget(p); return o.done(p.to, j);
-        case 'bereit': return j.labels ? hand(p, j) : partly(p, Math.max(j.done || 0, p.n || 0), j.total);
+        case 'bereit':
+          if (j.labels) return hand(p, j);
+          if (j.busy) wait(p, elsewhere(j)); else partly(p, j);
+          return null;
+        case 'anmelden': // die Kennung bleibt: nach dem Anmelden steht hier, was aus dem Auftrag geworden ist
+          hold = !p.soft;
+          ask(bar, T('Deine Anmeldung ist abgelaufen. Bitte neu anmelden und den Ausdruck wieder öffnen.'), [['Neu anmelden', function () {
+            W.location.href = '/login?next=' + encodeURIComponent(W.location.pathname + W.location.search);
+          }]]);
+          return null;
         case 'frei': case 'fremd': forget(p); say(bar, j.error, 'err'); return null;
         case 'veraltet':
           forget(p);
@@ -160,25 +174,22 @@
 
     // wait fragt nach dem Stand, bis er feststeht; gesendet wird dabei nichts
     function wait(p, text, quiet) {
-      var missed = 0, unknown = 0;
-      open = p; hold = true;
+      var missed = 0;
+      open = p; hold = true; jobs[p.to] = p.job;
       refresh();
       say(bar, text, 'info');
       (function look() {
         if (open !== p) return;
         var later = function () { W.setTimeout(look, 2000); };
-        fetch('/druck/stand?job=' + p.job, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) { return r.json(); }).then(function (j) {
+        fetch('/druck/stand?job=' + p.job + '&hand_fenster=' + win, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) { return r.redirected || r.status === 401 ? { state: 'anmelden' } : r.json(); }).then(function (j) {
           if (open !== p) return;
           if (!j.state) throw new Error();
           missed = 0;
           if (j.state === 'lauf') { say(bar, T('Der Auftrag läuft noch …'), 'info'); later(); return; }
-          if (j.state === 'neu') {
-            if (++unknown < 3 && !quiet) { later(); return; } // vielleicht noch unterwegs
-            var job = p.job;
-            forget(p);
-            hold = false;
-            if (!quiet) { jobs[p.to] = job; say(bar, T('Der Auftrag ist nicht angekommen, es wurde nichts gedruckt. Bitte noch einmal drucken.'), 'err'); } else say(bar, '');
-            refresh();
+          if (j.busy) { say(bar, elsewhere(j), 'info'); later(); return; }
+          if (j.state === 'neu') { // vielleicht noch unterwegs: wiederholt wird nur derselbe Auftrag, der druckt höchstens einmal
+            ask(bar, T('Der Auftrag ist bisher nicht beim Server angekommen. „Auftrag senden“ schickt denselben noch einmal; gedruckt wird er höchstens einmal.'), [
+              ['Auftrag senden', function () { run(p); }]]);
             return;
           }
           if (j.state === 'fremd') { forget(p); hold = false; refresh(); say(bar, quiet ? '' : j.message, 'err'); return; }
@@ -189,51 +200,66 @@
           if (open !== p) return;
           if (++missed < 4) { later(); return; }
           ask(bar, T('Der Server antwortet nicht. Ob gedruckt wurde, ist unklar – bitte am Drucker nachsehen.'), [
-            ['Stand abfragen', function () { wait(p, T('Der Stand des Auftrags wird abgefragt …')); }],
-            ['Erneut drucken', function () { again(p); }]]);
+            ['Stand abfragen', function () { wait(p, T('Der Stand des Auftrags wird abgefragt …')); }]]);
         });
       })();
     }
 
-    // hand gibt die Etiketten einzeln an DYMO Connect und meldet, wie weit es ist
+    // hand gibt die Etiketten einzeln an DYMO Connect. Vor jedem holt es sich die Zusage des Servers („weiter“): Der Auftrag
+    // gehört dann diesem Fenster, und das Etikett ist als begonnen vermerkt (print_hand.go).
     function hand(p, j) {
-      var total = j.labels.length, n = Math.max(j.done || 0, p.n || 0);
-      function tell(tries) {
-        return post(p, { gedruckt: n }).then(function (a) {
-          if (a.state === 'ok' || a.state === 'bereit') return a;
-          return tries > 1 ? pause(800).then(function () { return tell(tries - 1); }) : null;
+      var total = j.labels.length, n = j.done;
+      function tell(more, tries) {
+        return post(p, Object.assign({ gedruckt: n, hand_wer: win }, more)).then(function (a) {
+          return a.state === 'warten' && tries > 1 ? pause(800).then(function () { return tell(more, tries - 1); }) : a;
         });
+      }
+      function mine(open) { return { done: n, total: total, wer: win, open: open }; }
+      // unclear: Vielleicht hat DYMO Connect das Etikett doch angenommen
+      function halt(err, unclear) {
+        return tell({ hand_was: 'frei', hand_offen: unclear ? 1 : '' }, 1).then(function () { partly(p, mine(unclear), err); });
       }
       function step() {
-        if (stop || n >= total) return null;
-        return W.pdhDymo.print(j.service_port, j.printer_name, j.labels[n]).then(function () {
-          n++; p.n = n; keep(p);
-          say(bar, n + ' ' + T('von') + ' ' + total + ' ' + T('Etiketten gedruckt'), 'info');
-          return n % 10 === 0 && n < total ? tell(1) : null;
-        }).then(step);
-      }
-      return Promise.resolve().then(step).then(function () { return ''; }, function (e) { return e.message; }).then(function (err) {
-        return tell(3).then(function (a) {
-          if (n < total) { partly(p, n, total, err); return; }
-          if (a) { forget(p); o.done(p.to, a); return; }
-          hold = true;
-          ask(bar, T('Alles gedruckt, aber der Vermerk fehlt noch.'), [['Vermerk nachholen', function () { run(p); }]]);
+        if (stop && n < total) return halt('', false);
+        var asked = Date.now();
+        return tell({ hand_was: 'weiter' }, 3).then(function (a) {
+          if (a.state === 'warten') { partly(p, mine(false), T('Der Server antwortet nicht.')); return null; }
+          if (a.state !== 'bereit' || !a.success) return settle(p, a);
+          if (Date.now() - asked > 30000) return step(); // der PC hat geschlafen: Zusage erneuern
+          return W.pdhDymo.print(j.service_port, j.printer_name, j.labels[n]).then(function () {
+            n++;
+            say(bar, count(mine(false)), 'info');
+            return step();
+          }, function (e) { return halt(e.message, !e.unsent); });
         });
-      });
+      }
+      return step();
     }
-    function partly(p, n, total, err) {
-      open = p; hold = true;
-      if (n >= total) { ask(bar, T('Alles gedruckt, aber der Vermerk fehlt noch.'), [['Vermerk nachholen', function () { run(p); }]]); return; }
-      ask(bar, n + ' ' + T('von') + ' ' + total + ' ' + T('Etiketten gedruckt') + '. ' + (err ? err + ' ' : ''), [
-        ['Rest drucken', function () { run(p); }], ['Von vorn drucken', function () { again(p); }]]);
+    function count(j) { return j.done + ' ' + T('von') + ' ' + j.total + ' ' + T('Etiketten gedruckt') + '.'; }
+    function elsewhere(j) { return T('Dieser Auftrag wird gerade in einem anderen Fenster gedruckt.') + ' ' + count(j); }
+    // partly: unterbrochen. Beim begonnenen Etikett (open) entscheidet die Person, ob es gedruckt wurde.
+    function partly(p, j, err) {
+      open = p; hold = true; jobs[p.to] = p.job;
+      function go(n) {
+        return function () { run(p, { gedruckt: n, hand_wer: j.wer, hand_was: n >= j.total ? 'weiter' : '' }); };
+      }
+      if (j.done >= j.total) { ask(bar, T('Alles gedruckt, aber der Vermerk fehlt noch.'), [['Vermerk nachholen', go(j.done)]]); return; }
+      var text = count(j) + ' ' + (err ? err + ' ' : '');
+      if (j.open) {
+        ask(bar, text + T('Bitte am Drucker nachsehen, was aus diesem Etikett geworden ist:') + ' ' + (j.done + 1), [['Gedruckt', go(j.done + 1)], ['Nicht gedruckt', go(j.done)]]);
+        return;
+      }
+      ask(bar, text, [['Rest drucken', go(j.done)], ['Von vorn drucken', function () { again(p); }]]);
     }
 
     W.addEventListener('beforeunload', function (e) { if (busy && open && !open.soft && !warned) e.preventDefault(); });
     // offener Auftrag dieses Ausdrucks aus einem früheren Fenster
     try {
+      Object.keys(W.localStorage).forEach(function (k) { // vergessene, auch von anderen Ausdrucken
+        if (k.indexOf('pdh-druck:') === 0 && !(Date.now() - JSON.parse(W.localStorage.getItem(k)).at < 12 * 3600e3)) W.localStorage.removeItem(k);
+      });
       var old = JSON.parse(W.localStorage.getItem(place) || 'null');
-      if (old && old.job && Date.now() - old.at < 12 * 3600e3) wait(old, T('Der Stand des letzten Auftrags wird abgefragt …'), true);
-      else W.localStorage.removeItem(place);
+      if (old && old.job) wait(old, T('Der Stand des letzten Auftrags wird abgefragt …'), true);
     } catch (e) { /* privater Modus */ }
     refresh();
     return {
@@ -262,14 +288,14 @@
     var target = bar.querySelector('[data-pp-target]'), copies = bar.querySelector('[data-pp-copies]');
     var file = null, shown = null, frame = null, order = null;
 
-    // Die Wahl von Drucker und Anzahl übersteht den Wechsel der Vorlage
-    var kept = new URLSearchParams(W.location.hash.slice(1));
-    if (kept.get('ziel') && target.querySelector('option[value="' + CSS.escape(kept.get('ziel')) + '"]')) target.value = kept.get('ziel');
-    if (copies && kept.get('anzahl')) copies.value = kept.get('anzahl');
     if (data.view) { // nur ansehen
       drawAll();
       return function () { return true; };
     }
+    // Die Wahl von Drucker und Anzahl übersteht den Wechsel der Vorlage
+    var kept = new URLSearchParams(W.location.hash.slice(1));
+    if (kept.get('ziel') && target.querySelector('option[value="' + CSS.escape(kept.get('ziel')) + '"]')) target.value = kept.get('ziel');
+    if (copies && kept.get('anzahl')) copies.value = kept.get('anzahl');
     function sync(busy) { if (copies) copies.disabled = busy || target.value === 'pc'; }
     order = orders(bar, {
       url: data.post, sync: sync, current: function () { return target.value; }, soft: function (to) { return to === 'pc'; },
@@ -323,10 +349,7 @@
       if (file) { f(file); return; }
       then = function (blob) { if (!data.single) file = blob; f(blob); };
       if (data.mirror) { // Ersatzserver, nur lesen: ohne Vermerk
-        fetch(data.raw, { credentials: 'same-origin', headers: { Accept: 'application/pdf' } }).then(function (r) {
-          if (!r.ok) throw new Error('HTTP ' + r.status);
-          return r.blob();
-        }).then(then).catch(function (e) { say(bar, e.message, 'err'); });
+        fetchRaw().then(function (r) { return r.blob(); }).then(then).catch(function (e) { if (!staleRaw(e)) say(bar, e.message, 'err'); });
         return;
       }
       order.send('pc');
@@ -352,6 +375,21 @@
 
     // Bild der Seiten; Drucken und Speichern gehen erst, wenn etwas zu sehen ist
     function visible() { if (order) order.shown(); }
+    function fetchRaw() {
+      return fetch(data.raw, { credentials: 'same-origin', headers: { Accept: 'application/pdf' } }).then(function (r) {
+        if (r.ok) return r;
+        return r.text().then(function (t) {
+          var e = new Error(r.status === 409 ? t.trim() : 'HTTP ' + r.status);
+          e.stale = r.status === 409;
+          throw e;
+        });
+      });
+    }
+    // Die gezeigte Datei ist nicht mehr da: neue Vorschau statt einer anderen Datei
+    function staleRaw(e) {
+      if (e && e.stale) ask(bar, e.message, [['Vorschau neu laden', function () { W.location.reload(); }]]);
+      return !!(e && e.stale);
+    }
     function plain() {
       sheets.textContent = '';
       if (touchDevice()) {
@@ -377,10 +415,7 @@
     }
     function drawAll() {
       sheets.setAttribute('aria-busy', 'true');
-      Promise.all([import(data.lib), fetch(data.raw, { credentials: 'same-origin', headers: { Accept: 'application/pdf' } }).then(function (r) {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.arrayBuffer();
-      })]).then(function (got) {
+      Promise.all([import(data.lib), fetchRaw().then(function (r) { return r.arrayBuffer(); })]).then(function (got) {
         got[0].GlobalWorkerOptions.workerSrc = data.worker;
         return got[0].getDocument({ data: new Uint8Array(got[1]) }).promise;
       }).then(function (doc) {
@@ -416,7 +451,7 @@
           });
         })(i);
         return chain;
-      }).catch(plain).then(function () { sheets.removeAttribute('aria-busy'); });
+      }).catch(function (e) { if (!staleRaw(e)) plain(); }).then(function () { sheets.removeAttribute('aria-busy'); });
     }
   }
 

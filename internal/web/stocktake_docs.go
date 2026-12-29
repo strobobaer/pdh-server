@@ -843,7 +843,7 @@ func (h *Handler) StocktakeProtocolCreate(w http.ResponseWriter, r *http.Request
 	// je Kennung einmal; das Anlegen selbst ist ohnehin nur einmal möglich
 	ctx, cancel := context.WithTimeout(req.Context(), depositLimit)
 	defer cancel()
-	job, target, state, err := h.printDepositClaim(ctx, req)
+	ticket, state, err := h.printDepositClaim(ctx, req)
 	if err != nil {
 		h.stocktakeDocFail(w, r, id, err)
 		return
@@ -858,7 +858,7 @@ func (h *Handler) StocktakeProtocolCreate(w http.ResponseWriter, r *http.Request
 		return
 	}
 	stored := printStateNew
-	defer func() { h.printSettle(job, target, stored, "") }()
+	defer func() { h.printSettle(ticket, stored, "") }()
 	if _, err = h.ensureStocktakeProtocol(ctx, id, stocktakeDocProtocol); err != nil {
 		h.stocktakeDocFail(w, r, id, err)
 		return

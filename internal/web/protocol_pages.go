@@ -30,7 +30,7 @@ import (
 type protoFrame struct {
 	View                               string // list, detail, new, automatik, zeitplan, trigger
 	ID                                 string
-	ReleaseWhy, SendWhy                string // "" = darf
+	ReleaseWhy, SendWhy, PrintWhy      string // "" = darf
 	CanRegenerate, CanDelete, CanRenew bool
 }
 
@@ -97,9 +97,11 @@ func protocolTab(b *BaseData) ribbonTab {
 		return it
 	}
 	output := []ribbonItem{print}
-	for _, x := range officeChoices { // Word und Excel: dieselbe Adresse wie das PDF, also dieselben Rechte
+	for _, x := range officeChoices { // Word und Excel: Dateien gibt es nur mit dem Recht zum Drucken, ansehen geht ohne
 		it := ribbonItem{Key: "proto-" + x.Kind, Label: x.Label, Icon: x.Icon}
-		if view == "detail" {
+		if view == "detail" && b.Proto.PrintWhy != "" {
+			it = grey(it, b.Proto.PrintWhy)
+		} else if view == "detail" {
 			it.Href, it.Download = "/protocols/"+b.Proto.ID+"/pdf?"+officeParam+"="+x.Kind, true
 		} else {
 			it = grey(it, "Erst ein Protokoll öffnen.")
@@ -361,6 +363,9 @@ func (h *Handler) protocolDetail(w http.ResponseWriter, r *http.Request, id, err
 	frame := &protoFrame{View: "detail", ID: p.ID, ReleaseWhy: releaseWhy, SendWhy: sendWhy,
 		CanRegenerate: p.State == protocol.StateDraft && h.protoCanCreate(r, p), CanDelete: h.protoCanDelete(r, p),
 		CanRenew: p.State != protocol.StateDraft && p.NewerVersion == 0 && h.protoCanCreate(r, p)}
+	if !h.protoMayPrint(r, p) {
+		frame.PrintWhy = string(errProtoNoPrint)
+	}
 	label, class := protoStateLabel(p)
 	d := protoDetailData{BaseData: h.protoBase(r, frame), ID: p.ID, Number: protoNumber(p), Title: p.Title, StateClass: class,
 		Period: protoPeriod(p), Creator: p.CreatedByName, Created: p.CreatedAt.In(time.Local).Format("02.01.2006 15:04"),
