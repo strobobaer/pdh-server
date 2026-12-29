@@ -12,6 +12,9 @@
 .dl-tools{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;padding:var(--sp-2);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2)}
 .dl-sep{width:1px;align-self:stretch;background:var(--border);margin:0 var(--sp-1)}
 .dl-grid{display:grid;grid-template-columns:minmax(10rem,14rem) minmax(0,1fr) minmax(14rem,20rem);gap:var(--sp-3);align-items:start}
+/* Ausgeblendete Felder liegen übereinander am Rand: sie erscheinen erst, wenn man sie in der Liste wählt, und verdecken nichts */
+.dl-canvas .pdh-d-hid:not(.pdh-d-selected){opacity:0;pointer-events:none}
+.dl-canvas .pdh-d-hid.pdh-d-selected{opacity:.5}
 .dl-side,.dl-props{border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2);padding:var(--sp-3);min-width:0;max-height:75vh;overflow:auto}
 .dl-h{font-size:var(--fs-md);margin:0 0 var(--sp-2)}
 .dl-main{min-width:0}
