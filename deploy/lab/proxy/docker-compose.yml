@@ -1,35 +1,49 @@
-# Labor „Internetzugang“: aufbrechende Firewall, zwei Server mit systemd, eine Datenbank. Aufruf: siehe LIESMICH.md
-name: pdh-lab-proxy
+# Labor „Internetzugang“: aufbrechende Firewall, Proxy ohne und mit Anmeldung, zwei Server mit systemd, eine Datenbank. Aufruf: siehe LIESMICH.md
+name: "${LABOR_NAME:-pdh-lab-proxy}"
 x-server: &server
   privileged: true
   cgroup: private
+  cpus: 0.8
   tmpfs: [/run, /run/lock, /tmp]
   volumes: ["${LABOR_BIN:?Ordner mit den Linux-Programmen}:/labor:ro"]
   depends_on: [firewall, db]
 services:
   firewall:
     build: {context: ., dockerfile: Dockerfile.firewall}
-    image: pdh-lab-proxy-firewall:local
+    image: "${LABOR_NAME:-pdh-lab-proxy}-firewall:local"
     cap_add: [NET_ADMIN]
     sysctls: [net.ipv4.ip_forward=1]
     environment: {LAB_FREI: "${LAB_FREI:-}"}
+    cpus: 0.1
     volumes: ["ca:/ca"]
     networks: {labor: {ipv4_address: 172.31.77.2}}
+  # Geht selbst direkt ins Internet, nicht über die Firewall; labor-proxy.sh stellt das für eine Probe um
+  proxy: &proxy
+    build: {context: ., dockerfile: Dockerfile.proxy}
+    image: "${LABOR_NAME:-pdh-lab-proxy}-squid:local"
+    cpus: 0.1
+    cap_add: [NET_ADMIN]
+    networks: {labor: {ipv4_address: 172.31.77.3}}
+  proxy-login:
+    <<: *proxy
+    environment: {LAB_LOGIN: "1"}
+    networks: {labor: {ipv4_address: 172.31.77.4}}
   db:
     image: postgres:17
+    cpus: 0.1
     environment: {POSTGRES_PASSWORD: labor, POSTGRES_DB: pdh}
     networks: {labor: {ipv4_address: 172.31.77.5}}
   ubuntu:
     <<: *server
     build: {context: ., dockerfile: Dockerfile.server, args: {BASE: "ubuntu:24.04"}}
-    image: pdh-lab-proxy-ubuntu:local
+    image: "${LABOR_NAME:-pdh-lab-proxy}-ubuntu:local"
     hostname: labor-ubuntu
     ports: ["127.0.0.1:18490:8090"]
     networks: {labor: {ipv4_address: 172.31.77.10}}
   debian:
     <<: *server
     build: {context: ., dockerfile: Dockerfile.server, args: {BASE: "debian:13"}}
-    image: pdh-lab-proxy-debian:local
+    image: "${LABOR_NAME:-pdh-lab-proxy}-debian:local"
     hostname: labor-debian
     networks: {labor: {ipv4_address: 172.31.77.11}}
 volumes: {ca: {}}

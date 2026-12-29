@@ -3,7 +3,7 @@
 # Aufruf auf dem Entwicklungsrechner (Git Bash), Labor läuft schon: bash labor.sh ubuntu|debian
 set -u
 export MSYS_NO_PATHCONV=1
-S=${1:?ubuntu oder debian}; C=pdh-lab-proxy-$S-1; F=pdh-lab-proxy-firewall-1
+S=${1:?ubuntu oder debian}; N=${LABOR_NAME:-pdh-lab-proxy}; C=$N-$S-1; F=$N-firewall-1
 ok=0; bad=0
 x() { docker exec -i "$C" bash -c "$1"; }
 api() { # api <pfad> [json]
@@ -38,7 +38,7 @@ CA=$(docker exec "$F" cat /ca/mitmproxy-ca-cert.pem | tr -d '\r')
 KEY=/tmp/pdh-labor.key; command -v cygpath >/dev/null && KEY=$(cygpath -m "$KEY") # Schlüssel der Testzertifikate, nur hier
 mk() { openssl req -x509 -newkey rsa:2048 -nodes -keyout "$KEY" -subj "/CN=$1" "${@:2}" 2>/dev/null; }
 ready; START=$(etc)
-
+[[ -z ${LABOR_NUR_FUNKTIONEN:-} ]] || return 0 # labor-proxy.sh nimmt nur die Helfer
 echo "1. Vorher"
 is "Ziel wird aufgebrochen, Aussteller unbekannt" "$(probe)" '"state":"broken"'
 is "Aussteller genannt" "$(probe)" mitmproxy

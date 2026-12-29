@@ -1,4 +1,4 @@
-# Labor: Internetzugang (aufbrechende Firewall)
+# Labor: Internetzugang (aufbrechende Firewall, Proxy)
 
 Nur zum Testen. Zwei Server mit systemd (Ubuntu 24.04 und Debian 13) stehen hinter einer Firewall, die Port 443
 aufbricht (mitmproxy, durchsichtig – ohne Proxy-Adresse). Stammzertifikat und Schlüssel der Firewall entstehen beim
@@ -28,6 +28,17 @@ Beide nacheinander, sie teilen sich die Datenbank. Dauer je etwa zehn Minuten. G
 abgelaufene Frist, Stromausfall mitten im Anwenden und während der Frist, ein Dienst, der nicht mehr startet, fremde
 Dateien, Verbund, der Notausgang ohne PDH, Agent und Internet sowie Docker mit und ohne Neustart. Am Ende muss `/etc` wie am Anfang sein.
 Erwartet: letzte Zeile „… ok, 0 Fehler“.
+
+Proxy-Adresse und Anmeldung (Etappe 2), danach einzeln:
+
+    bash deploy/lab/proxy/labor-proxy.sh ubuntu
+    bash deploy/lab/proxy/labor-proxy.sh debian
+
+Der Server verliert dabei seinen direkten Weg ins Internet. Zwei Proxys stehen bereit: `172.31.77.3:3128` ohne und `172.31.77.4:3128` mit
+Anmeldung. Geprüft werden Eintragen, Wechseln, alle Rückwege samt Stromausfall, ein ausgefallener Proxy, von Hand Eingetragenes, apt, git, Python,
+Docker, ein nachgestelltes Nextcloud, Zertifikat und Proxy zusammen – und dass das Kennwort nirgends auftaucht.
+
+Mehrere Labore nebeneinander: `LABOR_NAME` setzen (gilt für Compose und Proben). Das Netz 172.31.77.0/24 kann nur eines benutzen.
 
 Ziele vom Aufbrechen ausnehmen (regulärer Ausdruck): `LAB_FREI='github\.com' docker compose … up -d firewall`.
 

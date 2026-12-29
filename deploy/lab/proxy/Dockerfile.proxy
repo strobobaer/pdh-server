@@ -1,0 +1,10 @@
+# Proxy des Labors (squid): Port 3128, mit LAB_LOGIN=1 nur nach Anmeldung („Basic“). Das Kennwort gilt nur hier.
+FROM ubuntu:24.04
+RUN apt-get update && apt-get install -y --no-install-recommends squid apache2-utils iproute2
+RUN printf '%s\n' 'http_port 3128' 'pid_filename none' 'cache deny all' 'access_log stdio:/tmp/access.log' 'shutdown_lifetime 1 seconds' \
+      'acl web port 80 443' 'http_access deny !web' >/etc/squid/frei.conf && \
+    { printf '%s\n' 'auth_param basic program /usr/lib/squid/basic_ncsa_auth /etc/squid/konto' 'auth_param basic realm Labor' 'auth_param basic credentialsttl 1 second' 'acl wer proxy_auth REQUIRED'; \
+      cat /etc/squid/frei.conf; echo 'http_access allow wer'; echo 'http_access deny all'; } >/etc/squid/login.conf && \
+    echo 'http_access allow all' >>/etc/squid/frei.conf && \
+    htpasswd -bc /etc/squid/konto labor 'Labor#Kenn%wort"9' && chmod 644 /etc/squid/konto
+CMD ["bash", "-c", "f=frei; [ -z \"$LAB_LOGIN\" ] || f=login; exec squid -N -f /etc/squid/$f.conf"]
