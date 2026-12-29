@@ -131,7 +131,7 @@ func (h *Handler) EasyPage(w http.ResponseWriter, r *http.Request) {
 	t, err := h.tmpl.Clone()
 	if err == nil {
 		t = bindLang(t, lang)
-		if _, err = t.ParseFiles("web/templates/easy.gohtml"); err == nil {
+		if _, err = parsePages(t, "easy.gohtml"); err == nil {
 			err = t.ExecuteTemplate(w, "easy.gohtml", d)
 		}
 	}

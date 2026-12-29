@@ -76,10 +76,6 @@ func (h *Handler) renderFragment(w http.ResponseWriter, name string, data interf
 	if err == nil {
 		err = bindLang(t, langOf(data)).ExecuteTemplate(&part, name, data)
 	}
-	if err != nil && (renderStale(err) || renderUpdateRunning()) {
-		fmt.Fprint(w, `<div role="status" style="font-size:12px">Das PDH wird gerade aktualisiert – bitte gleich neu laden.</div>`)
-		return
-	}
 	_, _ = w.Write(part.Bytes())
 	if err != nil {
 		fmt.Fprintf(w, `<div style="color:var(--red);font-size:12px">%s</div>`, esc(err.Error()))

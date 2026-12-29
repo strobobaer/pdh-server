@@ -28,8 +28,6 @@ import (
 // terminalListLimit: so viele (neueste) Einträge zeigt jede Liste höchstens.
 const terminalListLimit = 50
 
-// terminalTemplatePath: Vorlage (Tests dürfen den Pfad umbiegen).
-var terminalTemplatePath = "web/templates/terminal.gohtml"
 
 var errTerminalNoInfra = errors.New("diesem Terminal ist keine Anlage zugeordnet")
 
@@ -494,7 +492,7 @@ func (h *Handler) renderTerminal(w http.ResponseWriter, d terminalPage) {
 	t, err := h.tmpl.Clone()
 	if err == nil {
 		t = bindLang(t, "de")
-		if _, err = t.ParseFiles(terminalTemplatePath); err == nil {
+		if _, err = parsePages(t, "terminal.gohtml"); err == nil {
 			err = t.ExecuteTemplate(w, "terminal.gohtml", d)
 		}
 	}
@@ -510,7 +508,7 @@ func (h *Handler) renderTerminalPart(w http.ResponseWriter, d terminalPage, name
 	t, err := h.tmpl.Clone()
 	if err == nil {
 		t = bindLang(t, "de")
-		if _, err = t.ParseFiles(terminalTemplatePath); err == nil {
+		if _, err = parsePages(t, "terminal.gohtml"); err == nil {
 			err = t.ExecuteTemplate(w, name, d)
 		}
 	}

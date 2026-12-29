@@ -6,13 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"io/fs"
 	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"pdh"
 )
 
 // Mehrsprachigkeit: Deutsch ist die Ausgangssprache und zugleich der
@@ -46,8 +47,6 @@ func isSupportedLang(code string) bool {
 	return false
 }
 
-var i18nDir = filepath.Join("web", "i18n")
-
 type catalogStore struct {
 	once sync.Once
 	mu   sync.RWMutex
@@ -63,7 +62,7 @@ func (c *catalogStore) load() {
 			if l.Code == defaultLang {
 				continue
 			}
-			b, err := os.ReadFile(filepath.Join(i18nDir, l.Code+".json"))
+			b, err := fs.ReadFile(pdh.Files(), "web/i18n/"+l.Code+".json")
 			if err != nil {
 				continue
 			}

@@ -615,7 +615,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     eigene Adresse mit Zertifikat, Sicherung, Umzug im Verbund, Updates, vergessenes Master-Kennwort, Lizenz (AGPL, nur als eigener Dienst).
 
 30. **Update am Einzelserver, Folgepaket:** `install_update.sh` tauscht `bin/pdh` schon vor dem Countdown; startet das PDH in dieser Zeit neu,
-    läuft bereits die neue Version und migriert vor der Rückfallkopie. Tausch erst nach dem Countdown (Fund aus der Prüfung zu 0.82.493).
+    läuft bereits die neue Version und migriert vor der Rückfallkopie. Tausch erst nach dem Countdown (Fund aus der Prüfung zu 0.82.495).
 
 31. **Druckvorschau überall** (Anwender 29.12.2026, **als Nächstes**, sobald die Etikettenvorlagen (`etiketten-text`) fertig sind): Jeder Ausdruck
     geht zuerst in eine Vorschau, dann „Drucken“ oder „Abbrechen“ – Listen, Berichte, Formulare, Scheine, Etiketten, Kanban, auch am
@@ -672,6 +672,10 @@ Tailnet; TIA-Baustein in PLCSIM; SNMP an echten Geräten; Handscanner, Handy, To
 - **Migrationen:** nie ändern oder löschen (Ausnahme: wirklich nie gelaufen); jede neue vor dem Merge zweimal
   hintereinander gegen eine echte frische Postgres (Docker, zufälliger Port, danach entfernen) laufen lassen, nicht nur
   `TestMigrationsFrozen`. Nummern vor dem Merge gegen `origin/main` prüfen (Umnummerieren ist üblich).
+- **Programmdateien:** Der Server liest Vorlagen, Übersetzungen, Migrationen und Skripte nie aus dem Quellordner (der ist beim
+  Update schon weiter), sondern eingebettet: Seiten über `parsePages` (`internal/web/program_files.go`), sonst
+  `pdh.Files()`/`pdh.Migrations()` (`programfiles.go`; Wächter `TestNoRuntimeReadsFromSourceTree`). Seiten ohne neuen Bau
+  ändern: `PDH_DEV_FILES=.` – nur zur Entwicklung; mit `PDH_SERVER_ENV=production` wirkungslos.
 - **Schnittstelle:** ein schreibender Weg unter `/api/v1` braucht eine Regel in `gateRules` oder einen begründeten Eintrag in
   `apiV1OpenWrites`, sonst 404 (`TestAPIV1WritesAreGuarded`); lesende Wege ebenso (`apiV1OpenReads`,
   `TestAPIV1ReadsAreGuarded`). Schreibende Aufrufe brauchen einen eindeutigen Pfad.
