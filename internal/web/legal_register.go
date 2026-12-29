@@ -106,23 +106,23 @@ func checkLegalRegister(s legalSource) error {
 	}
 	switch {
 	case legalGroupLabel(s.Grp) == "":
-		return uiError("Bitte eine Gruppe wählen.")
+		return inField("grp", uiError("Bitte eine Gruppe wählen."))
 	case s.Citation == "":
-		return uiError("Bitte die Fundstelle angeben (Gesetz und Paragraf).")
+		return inField("citation", uiError("Bitte die Fundstelle angeben (Gesetz und Paragraf)."))
 	case s.URL == "" && s.Grp != legalOwnGroup:
-		return uiError("Bitte den Link zur Quelle angeben.")
+		return inField("url", uiError("Bitte den Link zur Quelle angeben."))
 	case s.Edition == "":
-		return uiError("Bitte Ausgabe oder Stand der Quelle angeben.")
+		return inField("edition", uiError("Bitte Ausgabe oder Stand der Quelle angeben."))
 	case len([]rune(s.Summary)) > 4000:
-		return uiError("Die Kurzfassung ist zu lang (höchstens 4000 Zeichen).")
+		return inField("summary", uiError("Die Kurzfassung ist zu lang (höchstens 4000 Zeichen)."))
 	}
 	for _, d := range []string{s.ValidFrom, s.ValidTo} {
 		if _, err := time.Parse("2006-01-02", d); d != "" && err != nil {
-			return uiError("Bitte bei „Gültig von“ und „Gültig bis“ ein Datum angeben.")
+			return inField("valid_from", uiError("Bitte bei „Gültig von“ und „Gültig bis“ ein Datum angeben."))
 		}
 	}
 	if s.ValidFrom != "" && s.ValidTo != "" && s.ValidTo < s.ValidFrom {
-		return uiError("„Gültig bis“ liegt vor „Gültig von“.")
+		return inField("valid_to", uiError("„Gültig bis“ liegt vor „Gültig von“."))
 	}
 	return nil
 }
@@ -402,17 +402,21 @@ func (h *Handler) LegalAppliesWeb(w http.ResponseWriter, r *http.Request) {
 	err := func() error {
 		switch {
 		case legalLabel(legalApplies, applies) == "":
-			return uiError("Bitte wählen, ob die Vorschrift für euch gilt.")
+			return inField("gilt", uiError("Bitte wählen, ob die Vorschrift für euch gilt."))
 		case applies == "no" && reason == "":
-			return uiError("Bitte begründen, warum die Vorschrift nicht für euch gilt.")
+			return inField("grund", uiError("Bitte begründen, warum die Vorschrift nicht für euch gilt."))
 		case len([]rune(reason)) > 1000:
-			return uiError("Die Begründung ist zu lang (höchstens 1000 Zeichen).")
+			return inField("grund", uiError("Die Begründung ist zu lang (höchstens 1000 Zeichen)."))
 		}
 		return pgx.BeginFunc(r.Context(), h.db, func(tx pgx.Tx) error {
 			var title, old, oldReason string
 			if err := tx.QueryRow(r.Context(), `SELECT title, applies, applies_reason FROM legal_sources WHERE id = $1::uuid FOR UPDATE`, id).
 				Scan(&title, &old, &oldReason); err != nil {
 				return legalGone(err)
+			}
+			// Der Grund begründet „gilt nicht für uns“: Wer die Bewertung ändert und ihn nicht anfasst, meint ihn nicht mehr
+			if old == "no" && applies != "no" && reason == oldReason {
+				reason = ""
 			}
 			if old == applies && oldReason == reason {
 				return nil
@@ -430,7 +434,7 @@ func (h *Handler) LegalAppliesWeb(w http.ResponseWriter, r *http.Request) {
 		})
 	}()
 	if err != nil {
-		h.renderLegalPage(w, r, legalView{sel: id, status: http.StatusConflict, err: tr(lang, plainErr(err))})
+		h.renderLegalPage(w, r, legalView{sel: id, status: http.StatusConflict, err: tr(lang, plainErr(err)), field: errField(err)})
 		return
 	}
 	http.Redirect(w, r, legalURL+"?id="+id+"&ok=saved", http.StatusSeeOther)

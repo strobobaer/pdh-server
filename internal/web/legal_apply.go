@@ -41,6 +41,7 @@ type legalPlant struct {
 	Checked                   bool
 	Same                      bool // gleicher Titel ist schon da
 	Options                   []legalPlantOption
+	Longer                    []legalLonger
 	Choice                    string // neu, skip, o:<Kennung der Prüfpflicht>
 }
 
@@ -69,6 +70,7 @@ type LegalApplyData struct {
 	DueText     string
 	PersonName  string
 	Error, Info string
+	ErrorField  string
 }
 
 func parseLegalApply(v url.Values, d legalDuty) (legalApplyForm, error) {
@@ -77,16 +79,16 @@ func parseLegalApply(v url.Values, d legalDuty) (legalApplyForm, error) {
 		Inspector: get("inspector"), Person: get("responsible_to"), MonthEnd: get("month_end") != "", CreateTask: get("create_task") != ""}
 	var err error
 	if f.months, err = strconv.Atoi(f.Months); err != nil || f.months < 0 || f.months > 240 {
-		return f, uiError("Bitte den Turnus angeben: 0 bis 240 Monate (0 = einmalig).")
+		return f, inField("interval_months", uiError("Bitte den Turnus angeben: 0 bis 240 Monate (0 = einmalig)."))
 	}
 	if f.remind, err = strconv.Atoi(f.Remind); err != nil || f.remind < 0 || f.remind > 365 {
-		return f, uiError("Die Erinnerung ist eine Zahl von 0 bis 365 Tagen.")
+		return f, inField("remind_days", uiError("Die Erinnerung ist eine Zahl von 0 bis 365 Tagen."))
 	}
 	if len([]rune(f.Inspector)) > 200 {
-		return f, uiError("Ein Text ist zu lang. Bitte kürzen.")
+		return f, inField("inspector", uiError("Ein Text ist zu lang. Bitte kürzen."))
 	}
 	if f.Person != "" && !bareUUIDRe.MatchString(f.Person) {
-		return f, uiError("Bitte eine Person aus der Liste wählen.")
+		return f, inField("responsible_to", uiError("Bitte eine Person aus der Liste wählen."))
 	}
 	if f.last, err = parseISODate(f.LastDone); err == nil {
 		f.next, err = parseISODate(f.NextDue)
@@ -95,7 +97,7 @@ func parseLegalApply(v url.Values, d legalDuty) (legalApplyForm, error) {
 		return f, err
 	}
 	if f.last != nil && f.last.Format("2006-01-02") > listToday().Format("2006-01-02") {
-		return f, uiError("„Zuletzt erledigt“ kann nicht in der Zukunft liegen.")
+		return f, inField("last_done", uiError("„Zuletzt erledigt“ kann nicht in der Zukunft liegen."))
 	}
 	if !obligationHasOrders(d.Kind) { // wie im Formular der Anlage: nur Prüfung und Wechsel
 		f.CreateTask, f.MonthEnd = false, false
@@ -107,7 +109,7 @@ func parseLegalApply(v url.Values, d legalDuty) (legalApplyForm, error) {
 		f.next = &end
 	}
 	if f.next != nil && f.last != nil && f.next.Before(*f.last) {
-		return f, uiError("Die nächste Fälligkeit liegt vor „Zuletzt erledigt“. Bitte prüfen.")
+		return f, inField("next_due", uiError("Die nächste Fälligkeit liegt vor „Zuletzt erledigt“. Bitte prüfen."))
 	}
 	return f, nil
 }
@@ -266,7 +268,7 @@ func (h *Handler) legalPersonValid(ctx context.Context, id string) error {
 	if slices.ContainsFunc(people, func(p UserOption) bool { return p.ID == id }) {
 		return nil
 	}
-	return uiError("Die verantwortliche Person ist nicht mehr aktiv oder gibt es nicht mehr. Bitte eine andere wählen.")
+	return inField("responsible_to", uiError("Die verantwortliche Person ist nicht mehr aktiv oder gibt es nicht mehr. Bitte eine andere wählen."))
 }
 
 func (h *Handler) legalApplyFail(w http.ResponseWriter, r *http.Request, d LegalApplyData, err error) {
@@ -310,14 +312,18 @@ func (h *Handler) LegalApplyWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if ferr == nil && len(chosen) == 0 {
-		ferr = uiError("Bitte mindestens eine Anlage ankreuzen.")
+		ferr = inField("anlage", uiError("Bitte mindestens eine Anlage ankreuzen."))
 	}
 	if ferr != nil {
-		d.Plants, d.Error = all, tr(lang, plainErr(ferr))
+		d.Plants, d.Error, d.ErrorField = all, tr(lang, plainErr(ferr)), errField(ferr)
 		h.renderLegalApply(w, r, d, http.StatusBadRequest)
 		return
 	}
 	if err := h.legalPlantChoices(r, lang, duty, chosen); err != nil {
+		h.legalApplyFail(w, r, d, err)
+		return
+	}
+	if err := h.legalMarkLonger(r.Context(), lang, duty, chosen); err != nil {
 		h.legalApplyFail(w, r, d, err)
 		return
 	}
@@ -339,7 +345,10 @@ func (h *Handler) legalApplyWrite(w http.ResponseWriter, r *http.Request, d Lega
 	lang, ctx, uid, duty, f := h.requestLang(r), r.Context(), getUser(r).ID, d.Duty, d.Form
 	fail := func(err error) {
 		// Kein erneutes Anzeigen der Vorschau: Die Meldung erscheint über dem Formular, die Eingaben bleiben stehen.
-		h.renderLegalPage(w, r, legalView{sel: duty.SourceID, status: http.StatusConflict, err: tr(lang, plainErr(err))})
+		h.renderLegalPage(w, r, legalView{sel: duty.SourceID, status: http.StatusConflict, err: tr(lang, plainErr(err)), field: errField(err)})
+	}
+	if ferr == nil {
+		ferr = h.legalLongerConfirmed(r, duty)
 	}
 	if ferr != nil {
 		fail(ferr)

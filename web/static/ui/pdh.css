@@ -971,6 +971,9 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .lg-preview li{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-3);align-items:center;justify-content:space-between;border-top:1px solid var(--border);padding:var(--sp-2) 0}
 .lg-preview li>div{flex:1 1 240px;min-width:0}
 .lg-preview select{flex:0 1 340px;min-width:0;max-width:100%}
+.lg-preview li>.lg-longer{flex:1 1 100%}
+.lg-preview .lg-longer[hidden]{display:none}
+@media screen and (max-width:520px){.ob-row{flex-wrap:wrap}.ob-row>.grow{flex:1 1 calc(100% - 36px)}.ob-row>.grow+div{flex:1 1 100%;text-align:left!important;white-space:normal!important;padding-left:28px}}
 @media screen and (max-width:700px){.lg-dl{grid-template-columns:1fr}.lg-dl dd{margin-bottom:var(--sp-2)}.lg-preview select{flex:1 1 100%}}
 .lg-history{margin-top:var(--sp-3);font-size:var(--fs-sm);overflow-wrap:anywhere}
 .lg-history summary{cursor:pointer}
@@ -1432,6 +1435,8 @@ li.wt-leaf.is-done:not(.on) > .wt-row,
 #senden summary{cursor:pointer}
 .proto-form label{display:block;margin:var(--sp-2) 0;min-width:0}
 .proto-form [hidden]{display:none}
+.proto-window{margin:var(--sp-3) 0;padding:var(--sp-3);border:1px solid var(--border);border-radius:var(--r-m);min-width:0}
+.proto-window legend{padding:0 var(--sp-2);font-size:var(--fs-sm);color:var(--muted)}
 .proto-form label.proto-check{display:flex;gap:var(--sp-2);align-items:center}
 .proto-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:var(--sp-3)}
 .proto-cols fieldset{border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-3);min-width:0}
@@ -1660,6 +1665,11 @@ html.frame-ui input[type=file].form-input::file-selector-button{margin-right:var
 .tl-pick small{display:block;color:var(--muted);overflow-wrap:anywhere}
 .tl-row td{vertical-align:top}
 .tl-row input,.tl-row select{min-width:7em}
+.tl-row select[name=r_state]{min-width:14em}
+.lb-table td.tl-brk{white-space:normal;min-width:6em}
+.tl-list td.lb-wrap{min-width:9em}
+/* Handy: je Werkzeug ein Block, Felder untereinander statt seitlich rollen (data-label setzt pdh-tooling.js) */
+@media (max-width:640px){.tl-row thead tr{display:flex}.tl-row thead th{display:none}.tl-row thead th:has([data-tl-all]){display:block;border:0}.tl-row,.tl-row tbody,.tl-row tr,.tl-row td{display:block;width:auto}.tl-row tr{padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}.tl-row td,.lb-table.tl-row td.lb-wrap,.lb-table.tl-row td.lb-num{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-2);align-items:center;text-align:left;white-space:normal;min-width:0;border:0;padding:var(--sp-1) var(--sp-3)}.tl-row td[data-label]::before{content:attr(data-label);flex:0 0 9em;font-size:var(--fs-sm);color:var(--muted)}.tl-row td>.form-input{flex:1 1 10em;width:auto;min-width:0}.tl-row td>.tl-err{flex:1 1 100%}}
 
 .lg-pick{display:flex;gap:var(--sp-2);align-items:center}
 .lg-pick select{flex:1 1 auto;min-width:0}

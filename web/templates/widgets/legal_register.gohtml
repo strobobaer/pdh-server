@@ -47,7 +47,7 @@
 {{define "legal-register"}}{{$d := .}}{{$g := .Register}}
 <div class="lb-page st-list-page lg-page">
   {{with .Message}}<div class="rec-msg ok" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{.}}</div>{{end}}
-  {{with .Error}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .Error}}<div class="rec-msg err" role="alert"{{with $.ErrorField}} data-field="{{.}}"{{end}}><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
   {{if $g.Duty}}{{template "legal-duty-form" .}}
   {{else if .ShowForm}}{{template "legal-source-form" .}}
   {{else if $g.Sel}}{{template "legal-source" .}}
@@ -109,7 +109,7 @@
   <section class="card lg-card">
     <div class="card-title"><span><i class="ti ti-help-circle" aria-hidden="true"></i> {{t "Gilt für uns"}}</span></div>
     {{if .CanEdit}}
-    <form method="post" action="/rechtsquellen/{{$s.ID}}/gilt" class="lg-applies" data-lg-applies>
+    <form method="post" action="/rechtsquellen/{{$s.ID}}/gilt" class="lg-applies" data-lg-applies{{if eq $s.Applies "no"}} data-lg-was-no{{end}}>
       <div class="lg-radios" role="radiogroup" aria-label="{{t "Gilt für uns"}}">{{range $g.AppliesChoices}}<label><input type="radio" name="gilt" value="{{.Key}}"{{if eq .Key $s.Applies}} checked{{end}}> {{t .Label}}</label>{{end}}</div>
       <label class="lb-f lg-wide"><span>{{t "Begründung (Pflicht bei „gilt nicht für uns“)"}}</span><textarea class="form-input" name="grund" rows="2" maxlength="1000">{{$s.AppliesReason}}</textarea></label>
       <button type="submit" class="btn btn-primary btn-small"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Bewertung speichern"}}</button>
@@ -179,13 +179,13 @@
 {{/* ── Vorschrift anlegen oder ändern ── */}}
 {{define "legal-source-form"}}{{$f := .Form}}{{$g := .Register}}
   <h2 class="lg-h">{{if $f.ID}}{{t "Vorschrift bearbeiten"}}{{else}}{{t "Neue Vorschrift"}}{{end}}</h2>
-  <form class="lb-filter lg-form" method="post" action="/rechtsquellen{{with $f.ID}}/{{.}}{{end}}">
+  <form class="lb-filter lg-form" method="post" action="/rechtsquellen{{with $f.ID}}/{{.}}{{end}}" data-lg-own="eigen">
     {{if $f.ID}}<input type="hidden" name="kind" value="{{$f.Kind}}">{{end}}
     <label class="lb-f lg-wide"><span>{{t "Titel"}} *</span><input class="form-input" name="title" maxlength="200" required value="{{$f.Title}}" autofocus></label>
     <label class="lb-f"><span>{{t "Gruppe"}} *</span><select class="form-input" name="grp" required>{{if not $f.Grp}}<option value="">{{t "– bitte wählen –"}}</option>{{end}}{{range $g.Groups}}<option value="{{.Key}}"{{if eq .Key $f.Grp}} selected{{end}}>{{t .Label}}</option>{{end}}</select></label>
     <label class="lb-f"><span>{{t "Kennzeichen"}} *</span><select class="form-input" name="mark">{{range .Marks}}<option value="{{.Key}}"{{if eq .Key $f.Mark}} selected{{end}}>{{t .Label}}</option>{{end}}</select></label>
     <label class="lb-f lg-wide"><span>{{t "Fundstelle (Gesetz und Paragraf)"}} *</span><textarea class="form-input" name="citation" rows="2" maxlength="2000" required>{{$f.Citation}}</textarea></label>
-    <label class="lb-f lg-wide"><span>{{t "Link zur Quelle (bei eigenen Auflagen freiwillig)"}} *</span><input class="form-input" type="url" name="url" maxlength="2000" placeholder="https://…" value="{{$f.URL}}"></label>
+    <label class="lb-f lg-wide"><span>{{t "Link zur Quelle"}}<span data-lg-star> *</span> – {{t "bei eigenen Auflagen freiwillig"}}</span><input class="form-input" type="url" name="url" maxlength="2000" placeholder="https://…" value="{{$f.URL}}"></label>
     <label class="lb-f lg-wide"><span>{{t "Ausgabe / Stand"}} *</span><input class="form-input" name="edition" maxlength="1000" required value="{{$f.Edition}}"></label>
     <label class="lb-f lg-wide"><span>{{t "Kurzfassung in eigenen Worten (keine Normtexte)"}}</span><textarea class="form-input" name="summary" rows="3" maxlength="4000">{{$f.Summary}}</textarea></label>
     <label class="lb-f"><span>{{t "Abgerufen am"}}</span><input class="form-input" type="date" name="retrieved_on" value="{{$f.Retrieved}}"></label>
@@ -195,7 +195,7 @@
       <option value="manual"{{if ne $f.CheckMode "auto"}} selected{{end}}>{{t "von Hand"}}</option>
       <option value="auto"{{if eq $f.CheckMode "auto"}} selected{{end}}>{{t "automatisch (nur gesetze-im-internet.de)"}}</option>
     </select></label>
-    <label class="lb-f"><span>{{t "Prüfen alle … Monate"}}</span><input class="form-input" type="number" name="interval_months" min="1" max="120" placeholder="{{t "automatisch 1, von Hand 12"}}" value="{{$f.MonthsText}}"></label>
+    <label class="lb-f"><span>{{t "Prüfen alle … Monate"}}</span><input class="form-input" type="number" name="interval_months" min="1" max="120" placeholder="{{if eq $f.CheckMode "auto"}}1{{else}}12{{end}}" title="{{t "automatisch 1, von Hand 12"}}" value="{{$f.MonthsText}}"></label>
     <label class="lb-f"><span>{{t "Verantwortliche Person"}}</span>{{template "legal-person" (dict "Name" "responsible_id" "Empty" "– Bereichsadministrator –" "People" .People "ID" $f.ResponsibleID "Who" $f.Responsible)}}</label>
     <label class="lb-f lg-wide"><span>{{t "Prüfadresse (leer = Link)"}}</span><input class="form-input" type="url" name="check_url" maxlength="2000" placeholder="https://…" value="{{$f.CheckURL}}"></label>
     <div class="lb-btns">

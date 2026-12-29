@@ -981,7 +981,7 @@ func (h *Handler) LegalCheckedWeb(w http.ResponseWriter, r *http.Request) {
 		err = uiError("Diesen Eintrag gibt es nicht mehr.")
 	}
 	if err != nil {
-		h.renderLegal(w, r, nil, "", http.StatusConflict, tr(lang, plainErr(err)))
+		h.renderLegal(w, r, nil, "", http.StatusConflict, err)
 		return
 	}
 	h.addHistory(r.Context(), legalRefType, id, "checked", "Stand", "", edition, "Von Hand geprüft: "+title, getUser(r).ID)
@@ -1000,7 +1000,7 @@ func (h *Handler) LegalAutoWeb(w http.ResponseWriter, r *http.Request) {
 		value = "1"
 	}
 	if err := h.setAppSetting(r.Context(), keyLegalAuto, value); err != nil {
-		h.renderLegal(w, r, nil, "", http.StatusConflict, tr(lang, plainErr(err)))
+		h.renderLegal(w, r, nil, "", http.StatusConflict, err)
 		return
 	}
 	componentLog("rechtsquellen").Info().Str("wert", value).Str("user", getUser(r).ID).Msg("automatische prüfung umgestellt")
