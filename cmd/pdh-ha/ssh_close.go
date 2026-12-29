@@ -8,22 +8,24 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"time"
 
 	"pdh/internal/core/listenport"
 	"pdh/internal/core/sshnode"
+	"pdh/internal/ha"
 )
 
-const (
+var ( // Variablen für Tests
 	sshCloseGiveWait = 8 * time.Second
 	sshCloseTakeWait = 10 * time.Second
 )
 
-// sshCloseHook: Haken des Ausführers. Ohne Tunnel an diesem Server wartet die Übernahme nicht auf das PDH (dessen eigener
-// Lauf schließt trotzdem).
-func (d *daemon) sshCloseHook(ctx context.Context, why string) error {
+// sshCloseHook: Haken des Ausführers. Er kehrt spätestens nach der eigenen Frist zurück, auch wenn der Aufruf hängt, und
+// verbraucht nichts vom Kontext der Aktion (Abschotten und Tunnelstart laufen danach mit voller Zeit). Verliert der Server
+// inzwischen die Rolle, endet er sofort: dann geht das Abschotten vor. Ohne Tunnel an diesem Server wartet die Übernahme
+// nicht auf das PDH (dessen eigener Lauf schließt trotzdem).
+func (d *daemon) sshCloseHook(parent context.Context, why string) error {
 	if why == sshnode.CloseTake && d.tunnel.stored() == "" {
 		return nil
 	}
@@ -31,9 +33,44 @@ func (d *daemon) sshCloseHook(ctx context.Context, why string) error {
 	if why == sshnode.CloseTake {
 		limit = sshCloseTakeWait
 	}
-	ctx, cancel := context.WithTimeout(ctx, limit)
+	ctx, cancel := context.WithTimeout(parent, limit)
 	defer cancel()
-	err := errors.New("PDH antwortet nicht")
+	done := make(chan error, 1)
+	go func() {
+		defer func() {
+			if recover() != nil {
+				done <- errors.New("Aufruf des PDH abgestürzt")
+			}
+		}()
+		done <- d.sshCloseTry(ctx, why)
+	}()
+	role := time.NewTicker(250 * time.Millisecond)
+	defer role.Stop()
+	for {
+		select {
+		case err := <-done:
+			return err
+		case <-role.C:
+			d.mu.Lock()
+			active := d.p.Role == ha.Active
+			d.mu.Unlock()
+			if !active {
+				return errors.New("abgebrochen, der Server ist nicht mehr aktiv")
+			}
+		case <-ctx.Done():
+			select { // die Meldung des letzten Versuchs geht vor
+			case err := <-done:
+				return err
+			case <-time.After(200 * time.Millisecond):
+				return errors.New("PDH hat nicht rechtzeitig geantwortet")
+			}
+		}
+	}
+}
+
+// sshCloseTry wiederholt innerhalb der Frist, solange das PDH noch nicht bereit ist.
+func (d *daemon) sshCloseTry(ctx context.Context, why string) error {
+	err := errors.New("PDH hat nicht rechtzeitig geantwortet")
 	for {
 		retry, e := d.sshCloseFn(ctx, why)
 		if e == nil {
@@ -49,7 +86,8 @@ func (d *daemon) sshCloseHook(ctx context.Context, why string) error {
 	}
 }
 
-// sshClosePost ruft das PDH an diesem Server. retry: es ist noch nicht bereit (startet gerade).
+// sshClosePost ruft das PDH an diesem Server. retry: es ist noch nicht bereit (startet gerade). Fehler nennen nur eigene
+// Texte und den Statuscode: Was hinter dem Port antwortet, gehört nicht ins Ereignisprotokoll.
 func sshClosePost(ctx context.Context, why string) (retry bool, err error) {
 	token := pdhEnv("PDH_UPDATE_AGENT_TOKEN")
 	if token == "" {
@@ -60,14 +98,13 @@ func sshClosePost(ctx context.Context, why string) (retry bool, err error) {
 	for _, port := range listenport.Candidates(pdhEnv("PDH_SERVER_PORT"), pdhRepo()) {
 		req, e := http.NewRequestWithContext(ctx, http.MethodPost, "http://127.0.0.1:"+port+sshnode.ClosePath+"?why="+why, nil)
 		if e != nil {
-			return false, e
+			continue
 		}
 		req.Header.Set(sshnode.CloseHeader, sshnode.CloseSign(token, why, time.Now()))
 		resp, e := client.Do(req)
 		if e != nil {
 			continue
 		}
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 300))
 		resp.Body.Close()
 		switch resp.StatusCode {
 		case http.StatusOK, http.StatusNoContent:
@@ -75,10 +112,12 @@ func sshClosePost(ctx context.Context, why string) (retry bool, err error) {
 		case http.StatusNotFound:
 			err = errors.New("PDH kennt den Aufruf nicht (ältere Version)")
 			continue
-		case http.StatusServiceUnavailable, http.StatusBadGateway:
-			return true, fmt.Errorf("PDH ist noch nicht bereit: %s", oneLine(string(b)))
+		case http.StatusServiceUnavailable:
+			return true, errors.New("PDH ist noch nicht bereit (HTTP 503)")
+		case http.StatusBadGateway:
+			return true, errors.New("Cloudflare hat das Schließen nicht bestätigt (HTTP 502)")
 		}
-		return false, fmt.Errorf("PDH meldet HTTP %d: %s", resp.StatusCode, oneLine(string(b)))
+		return false, fmt.Errorf("PDH meldet HTTP %d", resp.StatusCode)
 	}
 	return true, err
 }

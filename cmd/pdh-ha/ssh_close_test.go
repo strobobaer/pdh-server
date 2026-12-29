@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -110,5 +111,99 @@ func TestSSHClosePost(t *testing.T) {
 	code = 303
 	if retry, err := sshClosePost(context.Background(), sshnode.CloseGive); err == nil || retry {
 		t.Fatal(retry, err)
+	}
+}
+
+// Ein hängender Aufruf (DNS, TLS, Antworttext, sogar ohne Rücksicht auf den Kontext) endet mit der eigenen Frist;
+// Abschotten bzw. Tunnelstart bekommen danach einen unverbrauchten Kontext.
+func TestSSHCloseHangingLeavesContext(t *testing.T) {
+	give, take := sshCloseGiveWait, sshCloseTakeWait
+	sshCloseGiveWait, sshCloseTakeWait = 300*time.Millisecond, 300*time.Millisecond
+	t.Cleanup(func() { sshCloseGiveWait, sshCloseTakeWait = give, take })
+	block := make(chan struct{})
+	t.Cleanup(func() { close(block) })
+	for _, kind := range []ha.ActionKind{ha.ActDemote, ha.ActPromote} {
+		d := fakeDaemon(t, nodeConfig{ID: "a", Kind: "node"}, duoCluster(), ha.Persisted{Role: ha.Active, Term: 3}, newFakeNet())
+		d.tunnel.envFile = filepath.Join(t.TempDir(), "tunnel.env")
+		os.WriteFile(d.tunnel.envFile, []byte("TUNNEL_TOKEN=abc\n"), 0o600)
+		d.sshCloseFn = func(context.Context, string) (bool, error) { <-block; return false, nil }
+		r := promoteRunner()
+		if kind == ha.ActDemote {
+			r = (&fakeRunner{}).
+				on("runuser", "pg_is_in_recovery", stPrimary, nil).
+				on("runuser", "pg_stat_replication", "pdh_ha_b|streaming|0/100|0/100|sync", nil)
+		}
+		a, _ := testActor(t, r)
+		a.sshClose = d.sshCloseHook
+		tun := &ctxService{serviceCtl: a.tun}
+		a.tun = tun
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		start := time.Now()
+		err := a.Do(ctx, ha.Action{Kind: kind, Term: 3, Manual: true})
+		cancel()
+		if err != nil || time.Since(start) > 5*time.Second {
+			t.Fatalf("%s: %v nach %v", kind, err, time.Since(start))
+		}
+		if tun.err != nil || tun.left < 15*time.Second {
+			t.Fatalf("%s: Tunnel bekam einen verbrauchten Kontext (%v, Rest %v)", kind, tun.err, tun.left)
+		}
+	}
+}
+
+// ctxService merkt den Kontext, den der Tunnel beim Starten bzw. Stoppen bekommt.
+type ctxService struct {
+	serviceCtl
+	err  error
+	left time.Duration
+}
+
+func (s *ctxService) note(ctx context.Context) {
+	s.err = ctx.Err()
+	if dl, ok := ctx.Deadline(); ok {
+		s.left = time.Until(dl)
+	}
+}
+func (s *ctxService) Start(ctx context.Context) error { s.note(ctx); return s.serviceCtl.Start(ctx) }
+func (s *ctxService) Stop(ctx context.Context) error  { s.note(ctx); return s.serviceCtl.Stop(ctx) }
+
+// Verliert der Server währenddessen die Rolle, wartet das Abschotten nicht auf Cloudflare.
+func TestSSHCloseStopsWithRole(t *testing.T) {
+	d := fakeDaemon(t, nodeConfig{ID: "a", Kind: "node"}, duoCluster(), ha.Persisted{Role: ha.Active, Term: 3}, newFakeNet())
+	d.sshCloseFn = func(ctx context.Context, _ string) (bool, error) { <-ctx.Done(); return false, ctx.Err() }
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		d.mu.Lock()
+		d.p.Role = ha.Fenced
+		d.mu.Unlock()
+	}()
+	start := time.Now()
+	if err := d.sshCloseHook(context.Background(), sshnode.CloseGive); err == nil || time.Since(start) > 3*time.Second {
+		t.Fatal(err, time.Since(start))
+	}
+}
+
+// Antworten hinter dem Port gelangen nie ins Ereignisprotokoll: nur eigene Texte und der Statuscode. Ein hängender
+// Antworttext hält nichts auf.
+func TestSSHClosePostOwnTexts(t *testing.T) {
+	var code int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(code)
+		_, _ = w.Write([]byte("fremder text Bearer abc123"))
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	t.Setenv("PDH_SERVER_PORT", u.Port())
+	t.Setenv("PDH_UPDATE_AGENT_TOKEN", "geheimes-token")
+	for _, code = range []int{400, 500, 502, 503} {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		start := time.Now()
+		_, err := sshClosePost(ctx, sshnode.CloseGive)
+		cancel()
+		if err == nil || strings.Contains(err.Error(), "fremder") || strings.Contains(err.Error(), "abc123") ||
+			!strings.Contains(err.Error(), strconv.Itoa(code)) || time.Since(start) > 2*time.Second {
+			t.Errorf("HTTP %d: %v nach %v", code, err, time.Since(start))
+		}
 	}
 }
