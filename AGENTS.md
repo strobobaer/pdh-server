@@ -607,7 +607,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Wartungsaufträgen lehnen gebuchte Zeit bisher ab; Materialbewegungen sind unveränderlich; laufende Arbeit am Terminal;
     Vorgänge, die auch an einer Anlage hängen; Verknüpfungen mit Fremdsystemen. Nur Bereichsadministrator IT (`it.admin`).
 
-29. **Kennwort-Tresor für jeden Benutzer (Vaultwarden)** (Anwender 29.12.2026, **eingereiht** nach Punkt 28, Kurzentwurf nötig):
+29. **Kennwort-Tresor für jeden Benutzer (Vaultwarden)** (Anwender 29.12.2026, Entwurf `2026-12-29-kennwort-tresor-design.md` im Zweig `kennwort-tresor`; **Probe im Labor läuft**, danach Etappen 1–3. Entschieden: auch über Cloudflare erreichbar, 2–3 Hauptverwalter und je Abteilung eigene, Kontowiederherstellung Pflicht, gesperrte Konten 90 Tage behalten):
     Bitwarden-kompatibler Server als abschaltbarer Zusatzdienst auf dem eigenen Server, zuerst im Testverbund; persönliche Tresore und
     gemeinsame Kennwörter je Abteilung. Das PDH lädt Benutzer ein, sperrt beim Ausscheiden, bietet den Menüpunkt „Kennwörter“; es kann
     die Kennwörter nie lesen, das Master-Kennwort bleibt je Person nötig. Im Entwurf zu klären: was die Schnittstelle von Vaultwarden
