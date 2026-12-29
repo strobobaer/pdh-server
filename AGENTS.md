@@ -651,6 +651,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 35. **Proxy-Zertifikat für den Internetzugang** (Anwender 29.12.2026): eigenes Stammzertifikat des Proxys im PDH hinterlegen; bisher nur
     Proxy-Adresse aus der Umgebung (`HTTPS_PROXY`), kein Zertifikat. Entschieden: Zertifikat **und** Proxy-Adresse im PDH eintragen, gilt
     für den ganzen Server (PDH, Updates, apt, Nextcloud, Zusatzdienste), im Verbund auf beiden. **Eingereiht, als Nächstes**; erst Kurzentwurf.
+    Zweck: Die Firewall „netbox“ vor `pipi` soll das PDH als berechtigt erkennen. Sicher gebraucht wird ihr Stammzertifikat; vorsehen auch
+    eigenes Zertifikat des PDH (mit Schlüssel) und Benutzer/Kennwort. Am 29.12.2026 brach sie auf `pipi` noch keine Verbindungen auf.
 
 ### Wartet auf den Anwender
 
