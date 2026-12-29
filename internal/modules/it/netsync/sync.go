@@ -11,6 +11,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// ErrNotBlocked: das Gerät ist nicht (mehr) gesperrt.
+var ErrNotBlocked = errors.New("netsync: nicht gesperrt")
+
 // ErrNoCandidate: zu dieser Quelle und MAC gibt es keinen Vorschlag.
 var ErrNoCandidate = errors.New("netsync: kein Vorschlag mit dieser MAC-Adresse")
 
@@ -83,7 +86,7 @@ func (s *Store) Apply(ctx context.Context, source string, snap Snapshot, now tim
 			return res, fmt.Errorf("Gerät %s: %w", d.ExternalID, err)
 		}
 		if skipped {
-			continue // Quelle getrennt: nicht abgleichen
+			continue // Quelle getrennt oder gelöscht und gesperrt: nicht abgleichen
 		}
 		if created {
 			res.Created++
@@ -194,6 +197,7 @@ func (s *Store) Apply(ctx context.Context, source string, snap Snapshot, now tim
 		SELECT $1, c.mac, c.ext, c.name, c.ip, c.kind, c.up, $8
 		  FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[]) AS c(mac, ext, name, ip, kind, up)
 		 WHERE NOT EXISTS (SELECT 1 FROM it_assets t WHERE t.net_source = $1 AND regexp_replace(lower(t.mac_address), '[^0-9a-f]', '', 'g') = replace(c.mac, ':', ''))
+		   AND NOT EXISTS (SELECT 1 FROM it_net_blocked b WHERE b.mac = c.mac OR (b.source = $1 AND b.external_id = COALESCE(NULLIF(c.ext, ''), c.mac)))
 		ON CONFLICT (source, mac) DO UPDATE SET external_id = EXCLUDED.external_id, name = EXCLUDED.name,
 			ip = EXCLUDED.ip, kind = EXCLUDED.kind, uplink = EXCLUDED.uplink, last_seen = EXCLUDED.last_seen
 		RETURNING ignored`, source, cMAC, cExt, cName, cIP, cKind, cUp, now)
@@ -222,7 +226,53 @@ func (s *Store) Apply(ctx context.Context, source string, snap Snapshot, now tim
 		return res, err
 	}
 
+	// Von Hand wieder angelegt (gleiche MAC): Die Sperre nach dem Löschen ist damit erledigt.
+	if _, err := tx.Exec(ctx, `DELETE FROM it_net_blocked b WHERE EXISTS (SELECT 1 FROM it_assets t
+		WHERE (t.net_source = b.source AND t.net_external_id = b.external_id)
+		   OR (b.mac <> '' AND regexp_replace(lower(t.mac_address), '[^0-9a-f]', '', 'g') = replace(b.mac, ':', '')))`); err != nil {
+		return res, err
+	}
+
 	return res, tx.Commit(ctx)
+}
+
+// Block sperrt ein gelöschtes Gerät der Quelle gegen Neuanlegen und Vorschlagen und nimmt seinen Vorschlag weg – in der
+// Transaktion, die es löscht. Ein SNMP-Ziel wird abgeschaltet, sonst fragt das PDH es weiter ab.
+func Block(ctx context.Context, tx pgx.Tx, source, externalID, mac, name, userID, userName string) error {
+	mac = NormMAC(mac)
+	if externalID == "" {
+		externalID = mac
+	}
+	if source == "" || externalID == "" {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO it_net_blocked (source, external_id, mac, name, blocked_by, blocked_name)
+		VALUES ($1, $2, $3, $4, NULLIF($5::text, '')::uuid, $6)
+		ON CONFLICT (source, external_id) DO UPDATE SET mac = EXCLUDED.mac, name = EXCLUDED.name, blocked_by = EXCLUDED.blocked_by,
+			blocked_name = EXCLUDED.blocked_name, blocked_at = now()`, source, externalID, mac, name, userID, userName); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM it_net_candidates WHERE mac = $1 AND $1 <> ''`, mac); err != nil {
+		return err
+	}
+	if source == "snmp" {
+		_, err := tx.Exec(ctx, `UPDATE it_snmp_targets SET enabled = false WHERE id::text = $1`, externalID)
+		return err
+	}
+	return nil
+}
+
+// Allow hebt die Sperre auf; der nächste Lauf legt das Gerät wieder an oder schlägt es vor. Ergebnis: Name ("" = nicht gesperrt).
+func (s *Store) Allow(ctx context.Context, id string) (name string, err error) {
+	var ext string
+	err = s.DB.QueryRow(ctx, `DELETE FROM it_net_blocked WHERE id = $1::uuid RETURNING external_id, name`, id).Scan(&ext, &name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotBlocked
+	}
+	if err == nil {
+		_, err = s.DB.Exec(ctx, `UPDATE it_snmp_targets SET enabled = true WHERE id::text = $1`, ext)
+	}
+	return name, err
 }
 
 // upsertDevice legt ein Netzgerät an oder aktualisiert nur die Felder der
@@ -304,6 +354,16 @@ func (s *Store) upsertDevice(ctx context.Context, tx pgx.Tx, source string, d De
 		if !errors.Is(oerr, pgx.ErrNoRows) {
 			return false, false, "", oerr
 		}
+	}
+
+	// Gelöscht und noch nicht wieder zugelassen: nicht neu anlegen.
+	var blocked bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM it_net_blocked WHERE (source = $1 AND external_id = $2) OR (mac <> '' AND mac = $3))`,
+		source, d.ExternalID, mac).Scan(&blocked); err != nil {
+		return false, false, "", err
+	}
+	if blocked {
+		return false, true, "", nil
 	}
 
 	name := d.Name
