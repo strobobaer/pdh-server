@@ -2,8 +2,9 @@ package web
 
 // Zeilen und Schriftgröße eines Etikettenfelds mit „kleinster Schrift“ (labelElement.Min). Alle Ausgaben – Browser, PDF, Zebra,
 // DYMO und die Zeichenfläche (pdh-designer-label.js, fitText) – nehmen die hier gerechneten Zeilen; Go und JS rechnen gleich
-// (testdata/label_fit.json). Reihenfolge: erlaubte Zeilen in voller Schrift, dann kleinere Schrift bis zur Mindestgröße, dann lange
-// Wörter trennen, erst zuletzt „…“. Nummern werden nie gekürzt, Pfade vorn (das Ende nennt den Platz).
+// (testdata/label_fit.json, TestLabelFitFuzzJS). Reihenfolge: erlaubte Zeilen in voller Schrift, dann kleinere Schrift bis zur
+// Mindestgröße, dann lange Wörter trennen, erst zuletzt „…“. Teile- und Seriennummern werden dafür noch kleiner, Pfade vorn gekürzt
+// (das Ende nennt den Platz). Eine Zahl wird nie gekürzt: Passt sie nicht, fehlt sie ganz und „…“ steht an ihrer Stelle.
 
 import (
 	"bytes"
@@ -21,7 +22,9 @@ const (
 	labelLineH    = 1.05      // Zeilenabstand
 	labelUnderH   = 0.5       // Platz für „Linie darunter“ (Abstand und Strich) in mm
 	labelFitStep  = 0.25      // Schritt beim Verkleinern in pt
-	labelNumberPt = 3.0       // eine Nummer, die nicht passt, wird bis hierher kleiner statt gekürzt
+	labelNumberPt = 3.0       // eine Nummer, die nicht passt, wird bis hierher kleiner statt gekürzt; flache Felder ebenso
+	labelFloorPt  = 1.0       // nie kleiner, auch nicht auf stark verkleinerten Karten
+	labelFitEps   = 1e-6      // gegen Rundungsreste: Go und JS zählen gleich
 	labelMaxLines = 8         // höchstens so viele Zeilen je Feld
 )
 
@@ -72,6 +75,8 @@ func labelCharW(r rune, bold, mono bool) int {
 		return 556
 	case strings.ContainsRune("‚‘’›", r):
 		return 334
+	case labelJoins(r): // Akzent zum Zeichen davor; in der PDF-Schrift steht dafür ein Punkt
+		return 278
 	case strings.ContainsRune("…—жшщюфмыњљџЖШЩЮФМЫЊЉЏ", r):
 		return 1000
 	}
@@ -86,7 +91,31 @@ func labelTextW(rs []rune, bold, mono bool) int {
 	return n
 }
 
-// labelFit: Ergebnis der Anpassung. Cut = gekürzt mit „…“.
+// labelJoins: Das Zeichen gehört zum sichtbaren Zeichen davor (Akzent, Verbinder, Hautton, Flaggenkennung).
+func labelJoins(r rune) bool {
+	return unicode.Is(unicode.M, r) || r == 0x200D || r >= 0x1F3FB && r <= 0x1F3FF || r >= 0xE0020 && r <= 0xE007F
+}
+
+// labelGlyphs zerlegt einen Text in sichtbare Zeichen; nur dazwischen wird umgebrochen und gekürzt.
+func labelGlyphs(t string) [][]rune {
+	rs := []rune(t)
+	flag := func(i int) bool { return i < len(rs) && rs[i] >= 0x1F1E6 && rs[i] <= 0x1F1FF }
+	var out [][]rune
+	for i := 0; i < len(rs); {
+		j := i + 1
+		if flag(i) && flag(j) {
+			j++
+		}
+		for j < len(rs) && (labelJoins(rs[j]) || rs[j-1] == 0x200D && rs[j] > 0x2000) {
+			j++
+		}
+		out = append(out, rs[i:j])
+		i = j
+	}
+	return out
+}
+
+// labelFit: Ergebnis der Anpassung. Cut = etwas fehlt oder das Feld ist zu flach für die kleinste Schrift.
 type labelFit struct {
 	Size  float64
 	Lines []string
@@ -98,14 +127,17 @@ func (f labelFit) Height() float64 { return float64(len(f.Lines)) * f.Size * lab
 
 const (
 	labelFitWords  = iota // Bezeichnung und übrige Texte
-	labelFitNumber        // nie kürzen, ohne Trennstrich umbrechen
+	labelFitNumber        // erst unter der kleinsten Schrift kürzen, ohne Trennstrich umbrechen
 	labelFitPath          // vorn kürzen, ohne Trennstrich umbrechen
+	labelFitQty           // Menge: die Zahl zählt, Einheit und Vorsatz fallen notfalls weg
 )
 
 func labelFitMode(key string) int {
 	switch key {
 	case "pn", "num", "no", "ean", "mpn", "ip":
 		return labelFitNumber
+	case "min", "qty", "lead":
+		return labelFitQty
 	}
 	if isPathKey(key) {
 		return labelFitPath
@@ -113,40 +145,217 @@ func labelFitMode(key string) int {
 	return labelFitWords
 }
 
+// Härte des Umbruchs.
+const (
+	labelWrapSoft  = iota // nur zwischen Wörtern
+	labelWrapHard         // lange Wörter trennen, Zahlen nie
+	labelWrapSplit        // nur Nummern: überall, auch in langen Ziffernfolgen
+)
+
 // fitted: Das Feld passt seine Schrift selbst an.
 func (e labelElement) fitted() bool {
 	return e.Min > 0 && e.Key != "qr" && e.Key != "logo" && (!isLabelExtraKey(e.Key) || e.Key == labelKeyXText)
 }
 
+// fitSeg: eine feste Zeile des Texts, einmal zerlegt und vermessen.
+type fitSeg struct {
+	g    [][]rune // sichtbare Zeichen
+	c    []rune   // ihr Grundzeichen
+	w    []int    // Breite bis vor Zeichen i
+	in   []bool   // zwischen Zeichen i-1 und i steht das Innere einer Zahl
+	end  []int    // Ende des Worts, in dem Zeichen i steht
+	code []bool   // dieses Wort enthält Ziffern
+}
+
+func newFitSeg(t string, mode int, bold, mono bool) *fitSeg {
+	g := labelGlyphs(t)
+	n := len(g)
+	s := &fitSeg{g: g, c: make([]rune, n), w: make([]int, n+1), in: make([]bool, n+1), end: make([]int, n), code: make([]bool, n)}
+	for i, x := range g {
+		s.c[i] = x[0]
+		s.w[i+1] = s.w[i] + labelTextW(x, bold, mono)
+	}
+	for i := 0; i < n; {
+		j, digits := i, false
+		for j < n && s.c[j] != ' ' {
+			digits = digits || s.digit(j)
+			j++
+		}
+		for k := i; k < j; k++ {
+			s.end[k], s.code[k] = j, digits
+		}
+		i = max(j, i+1)
+	}
+	for i := 0; i < n; i++ {
+		if !s.digit(i) {
+			continue
+		}
+		j := s.numberEnd(i, mode)
+		for k := i + 1; k < j; k++ {
+			s.in[k] = true
+		}
+		i = j - 1
+	}
+	return s
+}
+
+func (s *fitSeg) digit(i int) bool { return i >= 0 && i < len(s.c) && unicode.IsDigit(s.c[i]) }
+
+// numberEnd: Ende der Zahl, die bei i beginnt – mit Komma, Punkt und Bruchstrich, in Mengen auch mit Leerzeichen vor drei Ziffern.
+// In Nummern und Codes zählt jede Ziffernfolge für sich.
+func (s *fitSeg) numberEnd(i, mode int) int {
+	for run := i; ; i++ {
+		for s.digit(i) {
+			i++
+		}
+		if mode == labelFitNumber || !s.digit(i+1) {
+			return i
+		}
+		switch c := s.c[i]; {
+		case c == '.', c == ',', c == '/' && mode != labelFitPath:
+		case mode == labelFitQty && (c == ' ' || c == 0xA0 || c == 0x202F) && i-run <= 3 && s.digit(i+2) && s.digit(i+3) && !s.digit(i+4):
+		default:
+			return i
+		}
+		run = i + 1
+	}
+}
+
+func (s *fitSeg) str(a, b int) string {
+	var out strings.Builder
+	for _, x := range s.g[a:b] {
+		out.WriteString(string(x))
+	}
+	return out.String()
+}
+
+// breakBefore: vor Zeichen i darf umgebrochen werden (nach Leerzeichen, Binde- und Schrägstrich; in Nummern auch nach Punkt und
+// Unterstrich), aber nie in einer Zahl.
+func (s *fitSeg) breakBefore(i, mode int) bool {
+	p := s.c[i-1]
+	switch {
+	case s.in[i] || s.c[i] == ' ':
+		return false
+	case p == ' ':
+		return true
+	case (mode == labelFitWords || mode == labelFitQty) && (p == '-' || p == '/'):
+		return i >= 3 && s.c[i-2] != ' ' && !(s.digit(i-2) && s.digit(i))
+	case mode == labelFitNumber:
+		return p == '-' || p == '/' || p == '.' || p == '_'
+	}
+	return p == '-' || p == '/'
+}
+
+// fitLine: Zeichen a bis b eines Abschnitts als Druckzeile.
+type fitLine struct {
+	s      *fitSeg
+	a, b   int
+	hyphen bool
+}
+
+func (l fitLine) String() string {
+	t := strings.TrimRight(l.s.str(l.a, l.b), " ")
+	if l.hyphen {
+		t += "-"
+	}
+	return t
+}
+
+// wrap hängt Druckzeilen von höchstens units Breite ab Zeichen i an out an, höchstens bis limit Zeilen. stop ist -1, wenn alles
+// untergebracht ist, sonst das erste Zeichen, das fehlt.
+func (s *fitSeg) wrap(out []fitLine, i int, units float64, hyphen, mode, level, limit int) (lines []fitLine, stop int) {
+	n := len(s.c)
+	units += labelFitEps
+	for len(out) < limit {
+		j, cut, hy := i, 0, i
+		for j < n && (s.c[j] == ' ' || float64(s.w[j+1]-s.w[i]) <= units) {
+			j++
+			if float64(s.w[j]-s.w[i]+hyphen) <= units {
+				hy = j
+			}
+			if j < n && s.breakBefore(j, mode) {
+				cut = j
+			}
+		}
+		if j == n {
+			return append(out, fitLine{s: s, a: i, b: n}), -1
+		}
+		to, dash := cut, false
+		switch {
+		case cut > i:
+		case level == labelWrapSoft:
+			return out, i
+		case level == labelWrapSplit:
+			to = j
+		case mode == labelFitNumber, mode == labelFitPath, s.code[j]: // Codes ohne Trennstrich: er sähe aus wie ein Teil davon
+			for to = j; to > i && s.in[to]; {
+				to--
+			}
+		default:
+			if e := s.end[j] - 3; hy > e && e > i { // wenigstens drei Buchstaben kommen in die nächste Zeile
+				hy = e
+			}
+			to = hy
+			if hy > i {
+				to, dash = labelSyllable(s.c, i, hy), true
+			}
+		}
+		if to <= i {
+			return out, i
+		}
+		out = append(out, fitLine{s, i, to, dash})
+		for i = to; i < n && s.c[i] == ' '; {
+			i++
+		}
+	}
+	return out, i
+}
+
 func (e labelElement) fit(t string) labelFit {
 	mode := labelFitMode(e.Key)
-	segs := strings.Split(t, "\n")
+	var segs []*fitSeg
+	for _, s := range strings.Split(t, "\n") {
+		segs = append(segs, newFitSeg(s, mode, e.Bold, e.Mono))
+	}
 	maxLines := e.lineCount(t)
 	h := e.H + 0.05
 	if e.Line {
 		h -= labelUnderH
 	}
-	low := math.Min(e.Min, e.Size)
-	rows := func(size float64) int { return min(maxLines, int(h/(size*labelPtMM*labelLineH))) }
-	wrap := func(size float64, hard bool) ([]string, bool) {
-		var out []string
-		units := (e.W - 0.1) / (size * labelPtMM) * 1000
+	hyphen, dots, space := labelCharW('-', e.Bold, e.Mono), labelCharW('…', e.Bold, e.Mono), labelCharW(' ', e.Bold, e.Mono)
+	low := math.Max(labelFloorPt, math.Min(e.Min, e.Size))
+	floor := math.Min(low, labelNumberPt)
+	rows := func(size float64) int {
+		return min(maxLines, int(math.Max(0, h/(size*labelPtMM*labelLineH)+labelFitEps)))
+	}
+	units := func(size float64) float64 { return (e.W - 0.1) / (size * labelPtMM) * 1000 }
+	// wrap: Abschnitte ab Zeichen from des ersten; ok = alles steht in höchstens n Zeilen.
+	wrap := func(segs []*fitSeg, from int, size float64, level, n int) (out []fitLine, ok bool) {
 		for _, s := range segs {
-			l, ok := e.wrapFit([]rune(s), units, mode, hard)
-			if !ok {
-				return nil, false
+			var stop int
+			if out, stop = s.wrap(out, from, units(size), hyphen, mode, level, n); stop >= 0 {
+				return out, false
 			}
-			out = append(out, l...)
+			from = 0
 		}
 		return out, true
 	}
-	for _, hard := range []bool{false, true} {
+	done := func(size float64, lines []fitLine, cut bool) labelFit {
+		f := labelFit{Size: size, Cut: cut}
+		for _, l := range lines {
+			f.Lines = append(f.Lines, l.String())
+		}
+		return f
+	}
+	levels, hard := []int{labelWrapSoft, labelWrapHard}, labelWrapHard
+	if mode == labelFitNumber {
+		levels, hard = append(levels, labelWrapSplit), labelWrapSplit
+	}
+	for _, level := range levels {
 		for i := 0; ; i++ {
 			size := math.Max(low, e.Size-float64(i)*labelFitStep)
-			if n := rows(size); n > 0 {
-				if l, ok := wrap(size, hard); ok && len(l) <= n {
-					return labelFit{Size: size, Lines: l}
-				}
+			if l, ok := wrap(segs, 0, size, level, rows(size)); ok {
+				return done(size, l, false)
 			}
 			if size <= low {
 				break
@@ -154,121 +363,144 @@ func (e labelElement) fit(t string) labelFit {
 		}
 	}
 	if mode == labelFitNumber {
-		for size := low; size > labelNumberPt; {
-			size = math.Max(labelNumberPt, size-labelFitStep)
-			if n := rows(size); n > 0 {
-				if l, ok := wrap(size, true); ok && len(l) <= n {
-					return labelFit{Size: size, Lines: l}
+		for size := low; size > floor; {
+			size = math.Max(floor, size-labelFitStep)
+			if l, ok := wrap(segs, 0, size, hard, rows(size)); ok {
+				return done(size, l, false)
+			}
+		}
+		low = floor
+	}
+	flat := false
+	if rows(low) < 1 { // das Feld ist flacher als eine Zeile in der kleinsten Schrift
+		low = math.Max(floor, h/(labelPtMM*labelLineH))
+		flat = rows(low) < 1
+	}
+	n := max(1, rows(low))
+	if l, ok := wrap(segs, 0, low, hard, n); ok {
+		return done(low, l, flat)
+	}
+	room := units(low) + labelFitEps
+	none := labelFit{Size: math.Max(floor, math.Min(low, (e.W-0.1)*1000/(float64(dots)*labelPtMM))), Lines: []string{"…"}, Cut: true}
+	// cutEnd kürzt hinten und nennt das Ende dessen, was noch dasteht. Nach einer ganzen Zahl steht „…“ mit Abstand.
+	cutEnd := func(segs []*fitSeg, from int) (labelFit, fitLine) {
+		l, _ := wrap(segs, from, low, labelWrapHard, n)
+		if len(l) == 0 {
+			return none, fitLine{}
+		}
+		last := l[len(l)-1]
+		s, end := last.s, "…"
+		for ; last.b > last.a; last.b-- {
+			if s.in[last.b] || strings.ContainsRune(" -–", s.c[last.b-1]) {
+				continue
+			}
+			w := dots
+			if end = "…"; s.digit(last.b - 1) {
+				w, end = w+space, " …"
+			}
+			if float64(s.w[last.b]-s.w[last.a]+w) <= room {
+				break
+			}
+		}
+		if last.b == last.a {
+			if end = "…"; len(l) == 1 {
+				return none, last
+			}
+		}
+		f := done(low, l[:len(l)-1], true)
+		f.Lines = append(f.Lines, s.str(last.a, last.b)+end)
+		return f, last
+	}
+	switch mode {
+	case labelFitPath:
+		var l []fitLine
+		for _, s := range segs {
+			for i := 0; i >= 0; {
+				if l, i = s.wrap(l, i, units(low), hyphen, mode, labelWrapHard, math.MaxInt); i >= 0 { // eine Zahl, breiter als das Feld: nur, was danach kommt
+					l = nil
+					for i++; s.in[i]; {
+						i++
+					}
 				}
 			}
 		}
-		low = math.Min(low, labelNumberPt)
-	}
-	if rows(low) < 1 { // das Feld ist flacher als eine Zeile in der kleinsten Schrift
-		low = h / (labelPtMM * labelLineH)
-	}
-	n := max(1, rows(low))
-	l, ok := wrap(low, true)
-	if !ok { // nicht einmal ein Zeichen je Zeile
-		l = []string{t}
-	}
-	if ok && len(l) <= n {
-		return labelFit{Size: low, Lines: l}
-	}
-	units := (e.W - 0.1) / (low * labelPtMM) * 1000
-	fits := func(r []rune) bool {
-		return float64(labelTextW(r, e.Bold, e.Mono)+labelCharW('…', e.Bold, e.Mono)) <= units
-	}
-	if mode == labelFitPath {
-		l = append([]string(nil), l[max(0, len(l)-n):]...)
-		r := []rune(l[0])
-		for len(r) > 0 && !fits(r) {
-			r = r[1:]
-		}
-		l[0] = "…" + strings.TrimLeft(string(r), " ")
-	} else {
-		l = append([]string(nil), l[:min(n, len(l))]...)
-		r := []rune(strings.TrimRight(l[len(l)-1], " -–"))
-		for len(r) > 0 && !fits(r) {
-			r = r[:len(r)-1]
-		}
-		l[len(l)-1] = strings.TrimRight(string(r), " -–") + "…"
-	}
-	return labelFit{Size: low, Lines: l, Cut: true}
-}
-
-// labelBreakBefore: vor Zeichen i darf umgebrochen werden (nach Leerzeichen, Binde- und Schrägstrich; in Nummern auch nach Punkt und
-// Unterstrich).
-func labelBreakBefore(r []rune, i, mode int) bool {
-	p := r[i-1]
-	switch {
-	case r[i] == ' ':
-		return false
-	case p == ' ':
-		return true
-	case mode == labelFitWords && (p == '-' || p == '/'):
-		return i >= 3 && r[i-2] != ' ' && !(unicode.IsDigit(r[i-2]) && unicode.IsDigit(r[i]))
-	case mode == labelFitNumber:
-		return p == '-' || p == '/' || p == '.' || p == '_'
-	}
-	return p == '-' || p == '/'
-}
-
-// wrapFit bricht eine feste Zeile in Druckzeilen von höchstens units Breite. hard: lange Wörter trennen; ohne hard ist false die
-// Antwort, wenn ein Wort nicht passt.
-func (e labelElement) wrapFit(r []rune, units float64, mode int, hard bool) ([]string, bool) {
-	var out []string
-	hyphen := labelCharW('-', e.Bold, e.Mono)
-	for i := 0; ; {
-		w, j, cut, hy := 0, i, 0, i
-		for j < len(r) {
-			c := labelCharW(r[j], e.Bold, e.Mono)
-			if float64(w+c) > units && r[j] != ' ' {
+		l = l[max(0, len(l)-n):]
+		first := l[0]
+		s, start := first.s, "…"
+		for ; first.a < first.b; first.a++ {
+			if s.in[first.a] || s.c[first.a] == ' ' {
+				continue
+			}
+			w := dots
+			if start = "…"; s.digit(first.a) {
+				w, start = w+space, "… "
+			}
+			if float64(s.w[first.b]-s.w[first.a]+w) <= room {
 				break
 			}
-			w += c
-			j++
-			if float64(w+hyphen) <= units {
-				hy = j
-			}
-			if j < len(r) && labelBreakBefore(r, j, mode) {
-				cut = j
+		}
+		if first.a == first.b {
+			if start = "…"; len(l) == 1 {
+				return none
 			}
 		}
-		if j == len(r) {
-			return append(out, strings.TrimRight(string(r[i:]), " ")), true
-		}
-		switch {
-		case cut > i:
-			out = append(out, strings.TrimRight(string(r[i:cut]), " "))
-			i = cut
-		case !hard:
-			return nil, false
-		case mode != labelFitWords:
-			if j == i {
-				return nil, false
+		f := done(low, l, true)
+		f.Lines[0] = start + first.String()
+		return f
+	case labelFitQty:
+		for k, s := range segs {
+			p := 0
+			for p < len(s.c) && !s.digit(p) {
+				p++
 			}
-			out = append(out, string(r[i:j]))
-			i = j
-		default:
-			end := j // Ende des Wortes: wenigstens drei Buchstaben kommen in die nächste Zeile
-			for end < len(r) && r[end] != ' ' {
-				end++
+			if p == len(s.c) {
+				continue
 			}
-			if hy > end-3 && end-3 > i {
-				hy = end - 3
+			q := s.numberEnd(p, mode)
+			whole := func(l fitLine) bool { // die Zahl steht ganz da
+				for _, x := range segs[k+1:] {
+					if l.s == x {
+						return true
+					}
+				}
+				return l.s == s && l.b >= q
 			}
-			if hy <= i {
-				return nil, false
+			if f, l := cutEnd(segs, 0); whole(l) {
+				return f
 			}
-			hy = labelSyllable(r, i, hy)
-			out = append(out, string(r[i:hy])+"-")
-			i = hy
-		}
-		for i < len(r) && r[i] == ' ' {
-			i++
+			if l, ok := wrap(segs[k:], p, low, labelWrapHard, n); ok {
+				return done(low, l, true)
+			}
+			if f, l := cutEnd(segs[k:], p); whole(l) {
+				return f
+			}
+			for size := low; ; size = math.Max(floor, size-labelFitStep) {
+				if float64(s.w[q]-s.w[p]) <= units(size)+labelFitEps {
+					return done(size, []fitLine{{s: s, a: p, b: q}}, true)
+				}
+				if size <= floor {
+					return none
+				}
+			}
 		}
 	}
+	f, _ := cutEnd(segs, 0)
+	return f
+}
+
+// labelClip kürzt auf höchstens n Zeichen samt „…“, nie in einer Zahl (Einstellung „höchstens … Zeichen“ in Feldern mit Mindestgröße).
+func labelClip(t, key string, n int) string {
+	s := newFitSeg(t, labelFitMode(key), false, false)
+	if len(s.c) <= n {
+		return t
+	}
+	for n--; n > 0 && s.in[n]; {
+		n--
+	}
+	if s.digit(n - 1) {
+		return s.str(0, n) + " …"
+	}
+	return s.str(0, n) + "…"
 }
 
 const labelVowels = "aeiouyäöüáéíóúàèâêîôûăAEIOUYÄÖÜаеиоуАЕИОУıİ"

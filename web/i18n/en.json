@@ -6507,7 +6507,7 @@
  "Zebra %d dpi": "Zebra %d dpi",
  "Zeilen (1–8)": "Lines (1–8)",
  "Verkleinern bis (pt, 0 = aus)": "Shrink down to (pt, 0 = off)",
- "Passt der Text nicht, bricht er um, wird bis zu dieser Größe kleiner und erst dann mit „…“ gekürzt. Nummern werden nie gekürzt.": "If the text does not fit, it wraps, gets smaller down to this size and only then is shortened with “…”. Numbers are never shortened.",
+ "Passt der Text nicht, bricht er um, wird bis zu dieser Größe kleiner und erst dann mit „…“ gekürzt, nie mitten in einer Zahl.": "If the text does not fit, it wraps, gets smaller down to this size and only then is shortened with “…”, never in the middle of a number.",
  "Zusatzelemente": "Additional elements",
  "{n} ragt über den Rand des Etiketts hinaus.": "{n} extends beyond the edge of the label.",
  "{n}: Der Inhalt ist leer oder kein gültiger Code 128 (nur Zeichen ohne Umlaute, höchstens 40).": "{n}: The content is empty or not a valid Code 128 (only characters without umlauts, at most 40).",

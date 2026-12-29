@@ -4,7 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"math/rand"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -39,6 +43,148 @@ func TestLabelFitShared(t *testing.T) {
 		if math.Abs(f.Size-c.Want.Size) > 0.001 || f.Cut != c.Want.Cut || strings.Join(f.Lines, "|") != strings.Join(c.Want.Lines, "|") {
 			t.Errorf("%s: %+v statt %+v", c.Name, f, c.Want)
 		}
+	}
+}
+
+var labelNumberRe = regexp.MustCompile(`[0-9]+(?:[.,/][0-9]+)*`)
+
+// numbersWhole: Jede Zahl, die auf dem Etikett steht, steht auch so im Text – nichts gekürzt, nichts auf zwei Zeilen verteilt.
+func numbersWhole(f labelFit, t string) bool {
+	have := map[string]bool{}
+	for _, n := range labelNumberRe.FindAllString(t, -1) {
+		have[n] = true
+	}
+	for _, ln := range f.Lines {
+		for _, n := range labelNumberRe.FindAllString(ln, -1) {
+			if !have[n] {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// Zufallstexte: Go und Zeichenfläche liefern dasselbe Ergebnis; Zahlen bleiben ganz, die Schrift nie unter 1 pt.
+func TestLabelFitFuzzJS(t *testing.T) {
+	r := rand.New(rand.NewSource(7))
+	alpha := []rune("abcdefghiklmnorstuwz ABCDEHMSW 0123456789-/._,  –„“…шщжДорşğıİăț×😀漢é\u0301\u200D🏽🇩🇪")
+	keys := []string{"name", "pn", "num", "path", "infra", labelKeyXText, "min", "qty", "loc", "ip", "empty", "notes"}
+	type fuzz struct {
+		labelFitCase
+		Clip    int
+		Clipped string
+	}
+	var cases []fuzz
+	for i := 0; i < 20000; i++ {
+		n := 1 + r.Intn(70)
+		if i%50 == 0 {
+			n = r.Intn(600)
+		}
+		var b strings.Builder
+		for range n {
+			b.WriteRune(alpha[r.Intn(len(alpha))])
+		}
+		var x fuzz
+		x.Key, x.Text = keys[r.Intn(len(keys))], strings.TrimSpace(b.String())
+		x.W, x.H, x.Size = float64(5+r.Intn(600))/10, float64(3+r.Intn(200))/10, float64(8+r.Intn(150))/4
+		x.Min = math.Min(x.Size, 1+float64(r.Intn(30))/2)
+		x.Lines, x.Line, x.Bold, x.Mono, x.Clip = 1+r.Intn(8), r.Intn(3) == 0, r.Intn(2) == 0, r.Intn(4) == 0, 1+r.Intn(30)
+		if x.Key == labelKeyXText && r.Intn(2) == 0 {
+			x.Text = strings.ReplaceAll(x.Text, " ", "\n")
+		}
+		e := labelElement{Key: x.Key, W: x.W, H: x.H, Size: x.Size, Min: x.Min, Lines: x.Lines, Line: x.Line, Bold: x.Bold, Mono: x.Mono}
+		f := e.fit(x.Text)
+		x.Want.Size, x.Want.Lines, x.Want.Cut = f.Size, f.Lines, f.Cut
+		x.Clipped = labelClip(x.Text, x.Key, x.Clip)
+		if f.Size < labelFloorPt || len(f.Lines) == 0 {
+			t.Fatalf("%+v: %+v", x, f)
+		}
+		if m := labelFitMode(x.Key); (m == labelFitWords || m == labelFitQty) && !numbersWhole(f, x.Text) {
+			t.Fatalf("Zahl zerschnitten: %+v: %+v", x, f)
+		}
+		cases = append(cases, x)
+	}
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node fehlt")
+	}
+	raw, err := json.Marshal(cases)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "fuzz.json")
+	if err := os.WriteFile(file, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	js, _ := filepath.Abs("../../web/static/ui/pdh-designer-label.js")
+	out, err := exec.Command(node, "-e", `const L = require(process.argv[1]); let bad = 0;
+for (const c of JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'))) {
+  const f = L.fitText({ key: c.Key, w: c.W, h: c.H, size: c.Size, min: c.Min, lines: c.Lines, line: c.Line, bold: c.Bold, mono: c.Mono }, c.Text);
+  if (Math.abs(f.size - c.Want.Size) > 1e-6 || f.cut !== c.Want.Cut || f.lines.join('\n') !== c.Want.Lines.join('\n') || L.clipText(c.Text, c.Key, c.Clip) !== c.Clipped)
+    if (bad++ < 5) console.log(JSON.stringify(c), JSON.stringify(f));
+}
+if (bad) { console.log(bad + ' Abweichungen'); process.exit(1); }`, js, file).CombinedOutput()
+	if err != nil {
+		t.Errorf("%v\n%s", err, out)
+	}
+}
+
+// Sehr lange Texte und winzige Felder: endet schnell (nichts quadratisch), Schrift nie null oder negativ, das Ergebnis bleibt druckbar.
+func TestLabelFitExtremes(t *testing.T) {
+	texts := map[string]string{"Wort": strings.Repeat("W", 50000), "Ziffern": strings.Repeat("9", 50000), "Wörter": strings.Repeat("Lager ", 10000),
+		"Umbrüche": "\n\n\n", "Striche": strings.Repeat("-", 20000), "leer": ""}
+	for _, key := range []string{"name", "pn", "path", "min", labelKeyXText} {
+		for name, txt := range texts {
+			for _, wh := range [][2]float64{{1, 1}, {1, 80}, {60, 10}, {0.05, 0.1}} {
+				for _, sz := range [][2]float64{{12, 3}, {0.7, 0.5}} {
+					e := labelElement{Key: key, W: wh[0], H: wh[1], Size: sz[0], Min: sz[1], Lines: 8, Line: true, Visible: true}
+					if f := e.fit(txt); f.Size < labelFloorPt || len(f.Lines) == 0 || len(f.Lines) > 8 {
+						t.Errorf("%s %s %v: %.2f pt, %d Zeilen", key, name, wh, f.Size, len(f.Lines))
+					}
+				}
+			}
+		}
+	}
+}
+
+// Mengen und Lagerplätze auf jeder Größe, auch 51 × 19 mm: eine Zahl steht ganz da oder fehlt sichtbar; übliche Mengen passen immer.
+func TestBuiltinLabelsKeepNumbers(t *testing.T) {
+	small := false
+	for _, k := range labelKinds {
+		for _, s := range builtinLabelSizes(k.Key) {
+			small = small || s.H < 20
+			for _, e := range defaultKindLayout(k.Key, s).Elements {
+				var texts []string
+				switch e.Key {
+				case "min":
+					texts = []string{"Min 4 Stück", "Min 25 Packungen", "Min 1000 Packungen", "Min 12500 Meter", "Min 100000 Stück", "Min 12,5 Quadratmeter", "Min 2500 Verpackungseinheiten"}
+				case "qty":
+					texts = []string{"Menge je Behälter: 1000 Verpackungseinheiten", "Menge je Behälter: 100000 Quadratmeter"}
+				case "loc":
+					texts = []string{"A-03-12-07", "Hochregallager-A-03-12-07-links", "HRL031207A5588112233", "Regal 12 Fach 1307"}
+				case "name":
+					texts = []string{"Rillenkugellager 6205-2RSH 25x52x15 mm", "Hydraulikdichtungssatz für Zylinder 80/56 × 400"}
+				}
+				for _, txt := range texts {
+					if !e.Visible {
+						continue
+					}
+					f := e.fit(txt)
+					if !numbersWhole(f, txt) {
+						t.Errorf("%s %s: %s %q wird zu %q", k.Key, s.Label, e.Key, txt, f.Lines)
+					}
+					if (e.Key == "min" || e.Key == "qty") && !strings.Contains(strings.Join(f.Lines, " "), labelNumberRe.FindString(txt)) {
+						t.Errorf("%s %s: %s %q ohne Menge: %q", k.Key, s.Label, e.Key, txt, f.Lines)
+					}
+					if f.Cut && s.H < 20 {
+						t.Logf("%s %s: %s %q → %q %.2f pt", k.Key, s.Label, e.Key, txt, f.Lines, f.Size)
+					}
+				}
+			}
+		}
+	}
+	if !small {
+		t.Error("keine Größe unter 20 mm Höhe geprüft")
 	}
 }
 
