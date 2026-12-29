@@ -15,7 +15,7 @@ phase() { x "sed -n 's/^phase=//p' /var/lib/pdh-internet/state 2>/dev/null"; }
 msg() { x "sed -n 's/^msg=//p' /var/lib/pdh-internet/state"; }
 until_phase() { local i p; for i in $(seq "${2:-150}"); do p=$(phase); [[ $p == "$1" ]] && break; sleep 1; done; echo "$p"; }
 ready() { for _ in $(seq 60); do x "curl -sf -m 3 http://127.0.0.1:8091/health >/dev/null && curl -sf -m 3 http://127.0.0.1:8090/health >/dev/null" && return; sleep 1; done; echo "  Server wird nicht bereit"; }
-etc() { x "cd /etc && find . \( -type f -o -type l \) ! -path './mtab' ! -name '.updated' | sort | xargs -d '\n' sha256sum 2>/dev/null | sha256sum; find . -type d | sort | sha256sum"; }
+etc() { x "cd /etc && find . \( -type f -o -type l \) ! -path './mtab' ! -name '.updated' | sort | xargs -d '\n' sha256sum 2>/dev/null | sha256sum; find . -type d | sort | sha256sum; find . -type l -printf '%p %l\n' | sort | sha256sum"; }
 j() { python -c 'import json,sys; print(json.dumps(sys.stdin.buffer.read().decode()))'; }
 fp() { openssl x509 -noout -fingerprint -sha256 | sed 's/.*=//; s/://g' | tr 'A-F' 'a-f' | tr -d '\r'; }
 sid() { x "sed -n 's/^id=//p' /var/lib/pdh-internet/state 2>/dev/null"; }
@@ -80,6 +80,8 @@ echo "6. Strom weg mitten im Anwenden"
 # anhalten, sobald das neue Zertifikat im System liegt, dann Strom weg
 x 'for i in $(seq 1200); do [[ $(ls /usr/local/share/ca-certificates | grep -c "pdh-internet.*crt$") == 2 ]] && break; sleep .05; done; systemctl kill -s STOP pdh-internet-anwenden' &
 sleep 1; add "$Z" >/dev/null; wait; is "angehalten" "$(phase)" applying
+# schlimmster Fall: Die halbfertige Zertifikatsliste enthält das neue Zertifikat schon
+printf '%s\n' "$Z" | x 'cat >>/etc/ssl/certs/ca-certificates.crt.new; sync'
 power_cut
 is "nach dem Start zurückgenommen" "$(until_phase restored 90)" restored
 is "Grund" "$(msg)" "unterbrochen"

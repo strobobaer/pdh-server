@@ -115,6 +115,19 @@ sync_nextcloud() { # Nextcloud hat ein eigenes Zertifikatsbündel. Fehler hier s
   done
 }
 
+tidy_links() { # tote Verknüpfungen auf unsere Zertifikate; ohne neues Anlegen fände OpenSSL ein gleichnamiges Nachfolgezertifikat nicht
+  local l t n=0
+  for l in /etc/ssl/certs/*; do
+    [[ -L $l && ! -e $l ]] || continue
+    t=$(readlink "$l")
+    [[ $(basename "$l") == pdh-internet-*.pem || $(basename "$t") == pdh-internet-*.pem ]] || continue
+    rm -f "${l:?}" || return 1
+    n=1
+  done
+  ((n == 0)) || (umask 022; timeout 120 openssl rehash /etc/ssl/certs) >/dev/null 2>&1 9>&-
+  return 0
+}
+
 sync_system() {
   WARN=""
   local f n gone=() u d
@@ -133,7 +146,10 @@ sync_system() {
     rm -f "${f:?}" || return 1
     gone+=("$n")
   done
+  # Rest eines unterbrochenen Laufs: update-ca-certificates hängt sonst daran an, und Entferntes gälte weiter
+  rm -f /etc/ssl/certs/ca-certificates.crt.new
   (umask 022; timeout 120 update-ca-certificates) >/dev/null 2>&1 9>&- || return 1
+  tidy_links || return 1
   for f in "$ETC"/certs/*.crt; do
     [[ -f $f ]] || continue
     in_bundle "$(key "$f")" || { echo "Das Zertifikat steht nicht im Bestand des Systems" >&2; return 1; }
