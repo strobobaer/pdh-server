@@ -80,6 +80,15 @@ func TestSSHCardPreview(t *testing.T) {
 			h.sshWatchOnce(context.Background())
 			return sshCard(h)
 		}(),
+		"verbund-unklar": func() string {
+			h, f, _, _, at := sshDuo(t)
+			f.records = []cloudflare.Record{{ID: "r1", Type: "CNAME", Name: "ssh.firma.de", Content: "tun1.cfargotunnel.com"}}
+			f.apps = []cloudflare.AccessApp{{ID: "x1", Name: sshAppName("ssh.firma.de"), Domain: "ssh.firma.de", Type: "self_hosted"}}
+			*at = haAt{node: "b", term: 6, role: "aktiv"}
+			h.sshWatchOnce(context.Background())
+			at.term = 7 // danach noch nicht wieder nachgesehen
+			return sshCard(h)
+		}(),
 		"spiegel": card(func(h *Handler, _ *sshFakeCF) { h.SetMirror(MirrorInfo{On: true}) }),
 	}
 	for name, body := range states {

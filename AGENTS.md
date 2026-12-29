@@ -580,7 +580,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (`core/sshnode`, `cmd/pdh-ha/ssh_*.go`, `web/ssh_nodes.go`, `ssh_verbund.go`). Offen: Probe am Testverbund samt Cloudflare; erst
     danach Etappe 4 (Freigabe im Verbund, Schalter `sshClusterOpen`). Dauerregeln: Hintergrundläufe schließen nur, sie öffnen nie;
     Schlüsselaufträge an den anderen Server nur über `POST /v1/ssh/keys` von pdh-ha (nie über die Datenbank); ein Rollentausch
-    wartet auf Cloudflare höchstens die feste Frist.
+    wartet auf Cloudflare höchstens die feste Frist (`sshCloseHook`, läuft neben dem Kontext der Aktion). Bei Cloudflare löscht das
+    Nachsehen nur, was `sshScan` als eindeutig eigen liefert, Unklares wird nur gemeldet; offene Aufträge fallen nie aus der Liste.
 
 ### Wartet auf den Anwender
 
