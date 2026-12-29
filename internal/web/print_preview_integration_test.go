@@ -325,7 +325,7 @@ func TestPrintPreviewShownIsPrinted(t *testing.T) {
 	catch := newCatchPrinter(t)
 	printer := e.netPrinter("Standard", catch.host, catch.port)
 	h := &Handler{db: e.pool, rbac: e.rb, tmpl: loadTestTemplates(t)}
-	n, single, denied := 0, false, false
+	n, saved, single, viewOnly, denied := 0, 0, false, false, false
 	r := chi.NewRouter()
 	h.printRoute(r, "/test/{id}/blatt", func(w http.ResponseWriter, r *http.Request) {
 		if denied {
@@ -333,7 +333,8 @@ func TestPrintPreviewShownIsPrinted(t *testing.T) {
 			return
 		}
 		n++
-		printRunOf(r).single = single
+		printRunOf(r).single, printRunOf(r).viewOnly = single, viewOnly
+		printDone(r, func() { saved++ })
 		w.Header().Set("Content-Type", "application/pdf")
 		_, _ = fmt.Fprintf(w, "%%PDF-1.4 Lauf %d", n)
 	})
@@ -382,12 +383,12 @@ func TestPrintPreviewShownIsPrinted(t *testing.T) {
 			t.Errorf("Stand %s: %d %s", what, w.Code, w.Body)
 		}
 	}
-	// der Platz bleibt belegt, bis die Datei verschickt ist
+	// der Platz zum Erzeugen ist frei, bevor das Senden beginnt
 	req := httptest.NewRequest("POST", path+"/drucken", strings.NewReader(url.Values{"job": {newPrintJob()}, "ziel": {"pc"}, "stand": {stand}}.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	held := &slotWriter{ResponseRecorder: httptest.NewRecorder()}
 	r.ServeHTTP(held, withUser(req, &users.User{ID: admin, Role: "admin"}))
-	if held.Code != http.StatusOK || held.slots != 1 {
+	if held.Code != http.StatusOK || held.slots != 0 {
 		t.Errorf("beim Versand %d Plätze belegt (%d)", held.slots, held.Code)
 	}
 	r.Get("/viele.pdf", h.printPreview(func(w http.ResponseWriter, r *http.Request) {
@@ -402,9 +403,26 @@ func TestPrintPreviewShownIsPrinted(t *testing.T) {
 	// zu groß zum Aufheben: keine Vorschau, die anders gedruckt würde
 	limit := printSeenFile
 	printSeenFile = 5
-	if w := printGet(r, path, admin, "admin", true); w.Code != http.StatusRequestEntityTooLarge || !strings.Contains(w.Body.String(), "zu groß") {
-		t.Errorf("zu große Datei: %d %.200s", w.Code, w.Body)
+	// eine einzelne Unterlage lässt sich trotzdem öffnen und speichern; vermerkt wird nur das Speichern
+	w := printGet(r, path+"?format=a4", admin, "admin", true)
+	for _, x := range []string{"zu groß", `href="` + path + `?format=a4&amp;roh=1"`, `href="` + path + `?format=a4&amp;ganz=1"`, ">Zurück<"} {
+		if w.Code != http.StatusRequestEntityTooLarge || !strings.Contains(w.Body.String(), x) {
+			t.Errorf("zu große Datei ohne %s: %d %.200s", x, w.Code, w.Body)
+		}
 	}
+	saved = 0
+	if w := printGet(r, path+"?format=a4&roh=1", admin, "admin", true); w.Code != http.StatusOK || !strings.HasPrefix(w.Body.String(), "%PDF-1.4 Lauf") || saved != 0 {
+		t.Errorf("zu große Datei öffnen: %d %.200s, %d Vermerke", w.Code, w.Body, saved)
+	}
+	if w := printGet(r, path+"?format=a4&ganz=1", admin, "admin", true); w.Code != http.StatusOK || !strings.HasPrefix(w.Body.String(), "%PDF-1.4 Lauf") ||
+		!strings.HasPrefix(w.Header().Get("Content-Disposition"), "attachment") || saved != 1 {
+		t.Errorf("zu große Datei speichern: %d %v %.200s, %d Vermerke", w.Code, w.Header(), w.Body, saved)
+	}
+	viewOnly = true
+	if w := printGet(r, path, admin, "admin", true); !strings.Contains(w.Body.String(), "roh=1") || strings.Contains(w.Body.String(), "ganz=1") {
+		t.Errorf("zu große Datei nur ansehen: %.300s", w.Body)
+	}
+	viewOnly = false
 	if w := printGet(r, "/viele.pdf", admin, "admin", true); w.Code != http.StatusRequestEntityTooLarge || !strings.Contains(w.Body.String(), "zu groß") || !strings.Contains(w.Body.String(), `href="/viele.zip"`) {
 		t.Errorf("zu große Sammelauswahl ohne ZIP-Weg: %d %.300s", w.Code, w.Body)
 	}
@@ -412,6 +430,26 @@ func TestPrintPreviewShownIsPrinted(t *testing.T) {
 		t.Errorf("ZIP an der Grenze der Vorschau gescheitert: %d %s", w.Code, w.Body)
 	}
 	printSeenFile = limit
+	saved = 0
+	if w := printGet(r, path+"?ganz=1", admin, "admin", true); w.Code != http.StatusSeeOther || w.Header().Get("Location") != path || saved != 0 {
+		t.Errorf("?ganz=1 umgeht die Vorschau: %d %v", w.Code, w.Header())
+	}
+	// alle Plätze belegt: eine Seite mit Rückweg und neuem Versuch
+	gone, cancel := context.WithCancel(e.ctx)
+	cancel()
+	for range cap(printRenderSlots) {
+		printRenderSlots <- struct{}{}
+	}
+	busyReq := httptest.NewRequest("GET", path, nil).WithContext(gone)
+	busyReq.Header.Set("Accept", "text/html")
+	busy := httptest.NewRecorder()
+	r.ServeHTTP(busy, withUser(busyReq, &users.User{ID: admin, Role: "admin"}))
+	for range cap(printRenderSlots) {
+		<-printRenderSlots
+	}
+	if b := busy.Body.String(); busy.Code != http.StatusServiceUnavailable || !strings.Contains(b, "viele Ausdrucke") || !strings.Contains(b, ">Neu versuchen<") || !strings.Contains(b, ">Zurück<") {
+		t.Errorf("alle Plätze belegt: %d %.300s", busy.Code, b)
+	}
 	if len(printRenderSlots) != 0 {
 		t.Errorf("%d Plätze zum Erzeugen nicht freigegeben", len(printRenderSlots))
 	}
@@ -437,6 +475,85 @@ func TestPrintPreviewShownIsPrinted(t *testing.T) {
 	if html, _ := show(""); picked(html) != printer {
 		t.Errorf("vorgewählt ist %q statt des Standarddruckers", picked(html))
 	}
+}
+
+// Vier Drucker nehmen die Verbindung an und antworten nie: Vorschau, Speichern und andere Drucker gehen trotzdem sofort.
+func TestPrintPreviewSilentPrinters(t *testing.T) {
+	e := newATEnv(t)
+	admin := e.user("stumm-a", "admin", false)
+	e.warm()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	e.must(err)
+	conns := make(chan net.Conn, 64)
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			conns <- c
+		}
+	}()
+	host, port, _ := net.SplitHostPort(l.Addr().String())
+	catch := newCatchPrinter(t)
+	good := e.netPrinter("Gut", catch.host, catch.port)
+	h := &Handler{db: e.pool, rbac: e.rb, tmpl: loadTestTemplates(t)}
+	r := chi.NewRouter()
+	h.printRoute(r, "/test/{id}/blatt", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/pdf")
+		_, _ = w.Write([]byte("%PDF-1.4"))
+	})
+	wait := printerWait
+	printerWait = 50 * time.Millisecond
+	defer func() { printerWait = wait }()
+	const path = "/test/7/blatt"
+	stand := printStand(r, path, admin, "admin")
+	send := func(to string) *httptest.ResponseRecorder {
+		return printPost(r, path+"/drucken", admin, "admin", url.Values{"job": {newPrintJob()}, "ziel": {to}, "stand": {stand}})
+	}
+	var wg sync.WaitGroup
+	var silent []string
+	var open []net.Conn
+	for i := range 4 {
+		id := e.netPrinter(fmt.Sprintf("Stumm %d", i), host, port)
+		e.exec(`UPDATE printers SET config = config || '{"protocol":"ipp"}' WHERE id = $1::uuid`, id)
+		silent = append(silent, id)
+		wg.Add(1)
+		go func() { defer wg.Done(); send(id) }()
+	}
+	for range 4 {
+		select {
+		case c := <-conns:
+			open = append(open, c)
+		case <-time.After(10 * time.Second):
+			t.Fatal("die Aufträge erreichen die stummen Drucker nicht")
+		}
+	}
+	start := time.Now()
+	if w := printGet(r, path, admin, "admin", true); w.Code != http.StatusOK {
+		t.Errorf("Vorschau: %d", w.Code)
+	}
+	for _, to := range []string{"pc", good} {
+		if w := send(to); w.Code != http.StatusOK {
+			t.Errorf("%s: %d %s", to, w.Code, w.Body)
+		}
+	}
+	if w := send(silent[0]); w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "beschäftigt oder antwortet nicht") || !strings.Contains(w.Body.String(), `"state":"frei"`) {
+		t.Errorf("zweiter Auftrag an den stummen Drucker: %d %s", w.Code, w.Body)
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Errorf("stumme Drucker halten die anderen auf: %v", d)
+	}
+	_ = l.Close()
+	for _, c := range open {
+		_ = c.Close()
+	}
+	wg.Wait()
+	free, err := printerSlot(e.ctx, "de", printerView{ID: silent[0]})
+	if err != nil {
+		t.Fatalf("Drucker bleibt nach dem Fehler belegt: %v", err)
+	}
+	free()
 }
 
 // Netzwerkdrucker für Unterlagen und Kanban-Karten: ab Werk Administrator, Manager, Techniker.

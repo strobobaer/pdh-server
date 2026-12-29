@@ -23,6 +23,7 @@ import (
 const (
 	printConfirmSuffix = "/drucken"
 	printRawParam      = "roh"        // ?roh=1: die PDF der Vorschau selbst (für das Bild und eingebettete Ansichten)
+	printWholeParam    = "ganz"       // ?ganz=1: Unterlage über der Grenze der Vorschau als Datei speichern
 	printBackParam     = "zurueck_zu" // Rücksprung, der einen Wechsel von Vorlage oder Format übersteht
 	printTargetPC      = "pc"
 	printTargetFile    = "datei"
@@ -65,14 +66,15 @@ type printBuffer struct {
 	hd     http.Header
 	status int
 	body   bytes.Buffer
-	big    bool // PDF über der Grenze: schon beim Schreiben abgebrochen (printSeenFile)
+	max    int  // Grenze für PDF, 0 = keine (nur ansehen oder speichern, nichts wird aufgehoben)
+	big    bool // PDF über der Grenze: schon beim Schreiben abgebrochen
 	send   func(b *printBuffer) error
 	sent   bool
 	err    error
 }
 
 func newPrintBuffer(send func(b *printBuffer) error) *printBuffer {
-	return &printBuffer{hd: http.Header{}, send: send}
+	return &printBuffer{hd: http.Header{}, max: printSeenFile, send: send}
 }
 
 func (b *printBuffer) Header() http.Header { return b.hd }
@@ -83,7 +85,7 @@ func (b *printBuffer) WriteHeader(code int) {
 }
 func (b *printBuffer) Write(p []byte) (int, error) {
 	b.WriteHeader(http.StatusOK)
-	if b.big || b.body.Len()+len(p) > printSeenFile && isPDFAnswer(b.hd) {
+	if b.big || b.max > 0 && b.body.Len()+len(p) > b.max && isPDFAnswer(b.hd) {
 		b.big, b.body = true, bytes.Buffer{}
 		return 0, errors.New("unterlage zu groß für die druckvorschau")
 	}
@@ -175,12 +177,13 @@ type printPageData struct {
 	Choices     []printChoice
 	Deposit     *printDeposit
 	Extra       *printLink
+	Retry       bool // Meldungsseite: „Neu versuchen“
 }
 
 // printQuery: Adresse der Vorschau ohne die eigenen Angaben, ergänzt um add.
 func printQuery(r *http.Request, path string, add ...string) string {
 	q := r.URL.Query()
-	for _, k := range []string{printRawParam, printStandParam, printBackParam, officeParam} {
+	for _, k := range []string{printRawParam, printStandParam, printBackParam, printWholeParam, officeParam} {
 		q.Del(k)
 	}
 	for i := 0; i+1 < len(add); i += 2 {
@@ -235,18 +238,23 @@ func defaultPrinter(list []labelPrintOption, kinds ...string) string {
 func (h *Handler) printPreview(inner http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		q, uid, key := r.URL.Query(), getUser(r).ID, printQuery(r, r.URL.Path)
-		run := &printRun{office: q.Get(officeParam) != ""}
-		req, shell := withPrintRun(r, run), printShell(r)
+		whole := q.Get(printWholeParam) == "1" // gilt wie Word und Excel: gespeichert, sobald die Datei geliefert ist
+		run := &printRun{office: whole || q.Get(officeParam) != ""}
+		req, shell := withPrintRun(r, run), printShell(r) && !whole
 		free := printSlot(r.Context())
 		if free == nil {
-			http.Error(w, tr(h.requestLang(r), msgPrintBusy), http.StatusServiceUnavailable)
+			h.printRefuse(w, r, http.StatusServiceUnavailable, printPageData{Note: tr(h.requestLang(r), msgPrintBusy), Retry: true})
 			return
 		}
 		defer free()
 		b := newPrintBuffer(nil)
+		if !shell && q.Get(printStandParam) == "" {
+			b.max = 0
+		}
 		inner(b, req)
+		free() // das Senden darf dauern
 		if b.big {
-			h.printTooBig(w, r, run, shell)
+			h.printTooBig(w, r, run)
 			return
 		}
 		if b.status != http.StatusOK || !isPDFAnswer(b.hd) {
@@ -254,6 +262,17 @@ func (h *Handler) printPreview(inner http.HandlerFunc) http.HandlerFunc {
 				run.finish()
 			}
 			b.copyTo(w)
+			return
+		}
+		if whole {
+			if b.body.Len() <= printSeenFile { // passt in die Vorschau: dort speichern
+				http.Redirect(w, r, printQuery(r, r.URL.Path), http.StatusSeeOther)
+				return
+			}
+			b.hd.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": printFileName(b.hd)}))
+			if writePDF(w, r, b.hd, b.body.Bytes()) == nil {
+				run.finish()
+			}
 			return
 		}
 		if !shell {
@@ -264,7 +283,8 @@ func (h *Handler) printPreview(inner http.HandlerFunc) http.HandlerFunc {
 					http.Error(w, tr(h.requestLang(r), msgPrintStale), http.StatusConflict)
 					return
 				}
-				writePDF(w, s.hd, s.body)
+				b.body = bytes.Buffer{}
+				_ = writePDF(w, r, s.hd, s.body)
 				return
 			}
 			b.copyTo(w)
@@ -272,7 +292,7 @@ func (h *Handler) printPreview(inner http.HandlerFunc) http.HandlerFunc {
 		}
 		stand := printSeenPages.put(uid, key, b.hd, b.body.Bytes())
 		if stand == "" {
-			h.printTooBig(w, r, run, shell)
+			h.printTooBig(w, r, run)
 			return
 		}
 		file := printFileName(b.hd)
@@ -291,29 +311,53 @@ func (h *Handler) printPreview(inner http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// printTooBig: Die Unterlage passt nicht in die Vorschau; gibt es sie auch einzeln (ZIP), steht der Weg dorthin dabei.
-func (h *Handler) printTooBig(w http.ResponseWriter, r *http.Request, run *printRun, shell bool) {
-	msg := tr(h.requestLang(r), msgPrintTooBig, printSeenFile>>20)
-	if !shell {
-		http.Error(w, msg, http.StatusRequestEntityTooLarge)
+// printTooBig: Die Unterlage passt nicht in die Vorschau. Eine Sammelauswahl gibt es auch einzeln (ZIP); eine einzelne
+// Unterlage lässt sich unmittelbar öffnen und speichern.
+func (h *Handler) printTooBig(w http.ResponseWriter, r *http.Request, run *printRun) {
+	lang := h.requestLang(r)
+	d := printPageData{Note: tr(lang, msgPrintTooBig, printSeenFile>>20), Extra: run.extra}
+	if run.extra == nil {
+		d.Note = tr(lang, msgPrintBigOne, printSeenFile>>20)
+		d.Raw = printQuery(r, r.URL.Path, printRawParam, "1")
+		if !run.viewOnly && !h.Mirror().On {
+			d.Action = printQuery(r, r.URL.Path, printWholeParam, "1")
+		}
+	}
+	if run.viewOnly {
+		d.Extra, d.Note = nil, d.Note+" "+tr(lang, run.note)
+	}
+	h.printRefuse(w, r, http.StatusRequestEntityTooLarge, d)
+}
+
+// printRefuse: Meldung statt der Vorschau – als Seite mit „Zurück“, für Skripte und eingebettete Ansichten als Text.
+func (h *Handler) printRefuse(w http.ResponseWriter, r *http.Request, status int, d printPageData) {
+	if !printShell(r) {
+		http.Error(w, d.Note, status)
 		return
 	}
-	d := printPageData{printView: h.printViewFor(r), Note: msg, Extra: run.extra}
-	if run.viewOnly {
-		d.Extra = nil
+	d.printView = h.printViewFor(r)
+	if d.Retry {
+		d.Action = printQuery(r, r.URL.Path, printBackParam, d.Back)
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusRequestEntityTooLarge)
+	w.WriteHeader(status)
 	h.renderPlain(w, "print_preview", "print-refused-page", d)
 }
 
-func writePDF(w http.ResponseWriter, hd http.Header, body []byte) {
+// writePDF verschickt die Datei; ein Fehler heißt, sie ist nicht ganz angekommen.
+func writePDF(w http.ResponseWriter, r *http.Request, hd http.Header, body []byte) error {
 	for k, v := range hd {
 		w.Header()[k] = v
 	}
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(body)
+	if _, err := w.Write(body); err != nil {
+		return err
+	}
+	if err := http.NewResponseController(w).Flush(); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		return err
+	}
+	return r.Context().Err()
 }
 
 // failure: Meldung eines Handlers, der keine PDF geliefert hat.
@@ -367,6 +411,7 @@ func (h *Handler) printConfirm(inner http.HandlerFunc) http.HandlerFunc {
 			if run.single {
 				return b.body.Bytes()
 			}
+			b.body = bytes.Buffer{} // nur das Bild wird verschickt; der Speicher ist frei, bevor das Senden beginnt
 			return seen.body
 		}
 		target := r.PostFormValue("ziel")
@@ -383,6 +428,11 @@ func (h *Handler) printConfirm(inner http.HandlerFunc) http.HandlerFunc {
 				return printOut{}, printReject{http.StatusBadRequest, "Bitte einen aktiven Netzwerkdrucker wählen.", ""}
 			}
 			copies := clampInt(r.PostFormValue("anzahl"), 1, 1, 50)
+			done, err := printerSlot(ctx, lang, p)
+			if err != nil {
+				return printOut{}, err
+			}
+			defer done()
 			free := printSlot(ctx)
 			if free == nil {
 				return printOut{}, printReject{http.StatusServiceUnavailable, msgPrintBusy, ""}
@@ -392,7 +442,9 @@ func (h *Handler) printConfirm(inner http.HandlerFunc) http.HandlerFunc {
 				if run.single {
 					copies = 1
 				}
-				return sendToNetworkPrinter(ctx, p.Config, "PDH "+printFileName(b.hd), body(b), copies)
+				pdf := body(b)
+				free() // ein Drucker, der nicht antwortet, hält nur sich selbst auf
+				return sendToNetworkPrinter(ctx, p.Config, "PDH "+printFileName(b.hd), pdf, copies)
 			})
 			inner(b, asPreview(ctx))
 			err = b.FlushError()
@@ -443,11 +495,9 @@ func (h *Handler) printDeliver(w http.ResponseWriter, r *http.Request, run *prin
 	}
 	defer free()
 	b := newPrintBuffer(func(b *printBuffer) error {
-		writePDF(w, b.hd, body(b))
-		if err := http.NewResponseController(w).Flush(); err != nil && !errors.Is(err, http.ErrNotSupported) {
-			return err
-		}
-		return r.Context().Err()
+		pdf := body(b)
+		free()
+		return writePDF(w, r, b.hd, pdf)
 	})
 	inner(b, req(r.Context()))
 	err = b.FlushError()

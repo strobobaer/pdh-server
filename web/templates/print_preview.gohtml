@@ -28,7 +28,7 @@
 </body>
 </html>{{end}}
 
-{{/* Unterlage zu groß für die Vorschau: Meldung, wenn möglich mit dem Weg über einzelne Dateien */}}
+{{/* Meldung statt der Vorschau: Unterlage zu groß (öffnen, speichern oder einzeln als ZIP) oder gerade viel los (neu versuchen) */}}
 {{define "print-refused-page"}}<!DOCTYPE html>
 <html lang="{{lang}}">
 <head>
@@ -41,7 +41,10 @@
 <header class="pp-bar">
   <h1 class="pp-title">{{t "Druckvorschau"}}</h1>
   <div class="pp-acts">{{with .Extra}}<a class="pp-btn pp-main" href="{{.URL}}" download>{{t .Label}}</a>{{end}}
-    <a class="pp-btn" href="{{.Back}}">{{t "Abbrechen"}}</a></div>
+    {{if .Retry}}<a class="pp-btn pp-main" href="{{.Action}}">{{t "Neu versuchen"}}</a>
+    {{else}}{{if .Raw}}<a class="pp-btn pp-main" href="{{.Raw}}" target="_blank" rel="noopener">{{t "PDF öffnen"}}</a>{{end}}
+    {{if .Action}}<a class="pp-btn" href="{{.Action}}">{{t "Als PDF speichern"}}</a>{{end}}{{end}}
+    <a class="pp-btn" href="{{.Back}}">{{t "Zurück"}}</a></div>
   <p class="pp-msg" data-state="err" role="alert">{{.Note}}</p>
 </header>
 </body>

@@ -9477,5 +9477,8 @@
  "Nicht gedruckt": "Yazdırılmadı",
  "Diese Unterlage ist zu groß für die Druckvorschau (höchstens %d MB). Bitte weniger auf einmal auswählen.": "Bu belge baskı önizlemesi için çok büyük (en fazla %d MB). Lütfen bir seferde daha az seçin.",
  "%d von %d Etiketten sind schon gedruckt.": "%d / %d etiket zaten yazdırıldı.",
- "Dieser Auftrag wurde verworfen. Es wurde nichts gedruckt.": "Bu iş iptal edildi. Hiçbir şey yazdırılmadı."
+ "Dieser Auftrag wurde verworfen. Es wurde nichts gedruckt.": "Bu iş iptal edildi. Hiçbir şey yazdırılmadı.",
+ "Diese Unterlage ist zu groß für die Druckvorschau (höchstens %d MB). Du kannst sie trotzdem öffnen oder speichern und aus der geöffneten Datei drucken.": "Bu belge baskı önizlemesi için çok büyük (en fazla %d MB). Yine de açabilir veya kaydedebilir ve açılan dosyadan yazdırabilirsin.",
+ "Der Drucker „%s“ ist gerade beschäftigt oder antwortet nicht. Es wurde nichts gesendet. Bitte gleich noch einmal versuchen.": "“%s” yazıcısı meşgul veya yanıt vermiyor. Hiçbir şey gönderilmedi. Lütfen birazdan tekrar dene.",
+ "Neu versuchen": "Tekrar dene"
 }

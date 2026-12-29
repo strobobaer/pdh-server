@@ -518,7 +518,11 @@ func (h *Handler) AssetLabelsPrintWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(items) == 0 {
-		if !h.labelHandGone(w, r, "asset", false) {
+		kind := "asset"
+		if len(r.Form["infra"]) == 0 && r.Form.Get("infra_all") != "1" { // nur IT-Geräte gewählt
+			kind = "it"
+		}
+		if !h.labelHandGone(w, r, kind, false) {
 			writeGlobalBoardError(w, http.StatusBadRequest, "Keine Etiketten für diese Auswahl")
 		}
 		return

@@ -9477,5 +9477,8 @@
  "Nicht gedruckt": "Not printed",
  "Diese Unterlage ist zu groß für die Druckvorschau (höchstens %d MB). Bitte weniger auf einmal auswählen.": "This document is too large for the print preview (at most %d MB). Please select less at once.",
  "%d von %d Etiketten sind schon gedruckt.": "%d of %d labels have already been printed.",
- "Dieser Auftrag wurde verworfen. Es wurde nichts gedruckt.": "This job was discarded. Nothing was printed."
+ "Dieser Auftrag wurde verworfen. Es wurde nichts gedruckt.": "This job was discarded. Nothing was printed.",
+ "Diese Unterlage ist zu groß für die Druckvorschau (höchstens %d MB). Du kannst sie trotzdem öffnen oder speichern und aus der geöffneten Datei drucken.": "This document is too large for the print preview (at most %d MB). You can still open or save it and print from the opened file.",
+ "Der Drucker „%s“ ist gerade beschäftigt oder antwortet nicht. Es wurde nichts gesendet. Bitte gleich noch einmal versuchen.": "The printer “%s” is busy or not responding. Nothing was sent. Please try again in a moment.",
+ "Neu versuchen": "Try again"
 }

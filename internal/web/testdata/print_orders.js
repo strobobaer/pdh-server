@@ -311,6 +311,15 @@ const json = (status, o) => ({ status, body: JSON.stringify(o) });
   eq(Object.keys(store).length, 0, 'verworfen: nichts offen');
   await srv.post(p.posts[0]).then((a) => eq(JSON.parse(a.body).state, 'fremd', 'verspäteter Auftrag'));
   eq(printed.length, 0, 'verworfen: nichts gedruckt');
+  // Kennung einer anderen Person: Grund nennen, „Drucken“ wieder frei
+  fresh();
+  p = open(store, Object.assign([null], { drop: () => Promise.resolve(json(200, { state: 'fremd', message: 'fremder Auftrag' })) }), [{ state: 'neu' }]);
+  p.main.click();
+  await wait(60);
+  p.button('Verwerfen').click();
+  await wait(20);
+  eq(p.msg.textContent, 'fremder Auftrag', 'fremde Kennung verworfen');
+  eq(p.main.disabled, false, 'fremde Kennung: Drucken frei');
   // doch angekommen: verwerfen geht nicht mehr, der Stand zählt
   fresh();
   p = open(store, [null], [{ state: 'neu' }]);

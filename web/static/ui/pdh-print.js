@@ -163,7 +163,7 @@
           }]]);
           return null;
         case 'verworfen': forget(p); hold = false; say(bar, j.message, 'info'); return null;
-        case 'frei': case 'fremd': forget(p); say(bar, j.error, 'err'); return null;
+        case 'frei': case 'fremd': forget(p); hold = false; say(bar, j.error || j.message, 'err'); return null;
         case 'veraltet':
           forget(p);
           ask(bar, j.error, [['Vorschau neu laden', function () { W.location.reload(); }]]);

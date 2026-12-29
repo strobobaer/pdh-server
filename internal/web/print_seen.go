@@ -25,6 +25,8 @@ var printSeenFile = 32 << 20 // größere Dateien lehnt die Vorschau ab
 
 const msgPrintTooBig = "Diese Unterlage ist zu groß für die Druckvorschau (höchstens %d MB). Bitte weniger auf einmal auswählen."
 
+const msgPrintBigOne = "Diese Unterlage ist zu groß für die Druckvorschau (höchstens %d MB). Du kannst sie trotzdem öffnen oder speichern und aus der geöffneten Datei drucken."
+
 const msgPrintStale = "Die Vorschau ist nicht mehr aktuell. Bitte neu laden, ansehen und dann drucken."
 
 type printSeen struct {
@@ -112,19 +114,42 @@ func standStale(r *http.Request, now string) bool {
 	return now == "" || r.PostFormValue(printStandParam) != now
 }
 
-// printRenderSlots: So viele Ausdrucke werden gleichzeitig erzeugt und verschickt; jeder steht bis dahin ganz im Speicher.
+// printRenderSlots: So viele Ausdrucke werden gleichzeitig erzeugt; jeder steht dabei ganz im Speicher. Fürs Senden gelten sie nicht
+// (printerSlot).
 var printRenderSlots = make(chan struct{}, 4)
 
 const msgPrintBusy = "Gerade werden viele Ausdrucke zusammengestellt. Bitte gleich noch einmal versuchen."
 
-// printSlot wartet auf einen Platz; free gibt ihn nach dem Versand zurück. nil = keiner frei geworden.
+// printSlot wartet auf einen Platz; free darf mehrmals kommen. nil = keiner frei geworden.
 func printSlot(ctx context.Context) (free func()) {
 	wait, cancel := context.WithTimeout(ctx, protoBulkWait)
 	defer cancel()
 	select {
 	case printRenderSlots <- struct{}{}:
-		return func() { <-printRenderSlots }
+		return sync.OnceFunc(func() { <-printRenderSlots })
 	case <-wait.Done():
 		return nil
+	}
+}
+
+// printerPlaces: je Drucker läuft höchstens eine Sendung. Einer, der nicht antwortet, hält so nur sich selbst auf.
+var (
+	printerPlaces sync.Map // Kennung des Druckers → chan struct{} mit einem Platz
+	printerWait   = 5 * time.Second
+)
+
+const msgPrinterBusy = "Der Drucker „%s“ ist gerade beschäftigt oder antwortet nicht. Es wurde nichts gesendet. Bitte gleich noch einmal versuchen."
+
+// printerSlot wartet kurz, bis der Drucker frei ist; sonst printReject – die Kennung bleibt dann frei.
+func printerSlot(ctx context.Context, lang string, p printerView) (free func(), err error) {
+	c, _ := printerPlaces.LoadOrStore(p.ID, make(chan struct{}, 1))
+	place := c.(chan struct{})
+	wait, cancel := context.WithTimeout(ctx, printerWait)
+	defer cancel()
+	select {
+	case place <- struct{}{}:
+		return func() { <-place }, nil
+	case <-wait.Done():
+		return nil, printReject{http.StatusServiceUnavailable, tr(lang, msgPrinterBusy, p.Name), ""}
 	}
 }

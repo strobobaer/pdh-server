@@ -181,6 +181,13 @@ func (h *Handler) printLabelOutput(w http.ResponseWriter, r *http.Request, o lab
 		if err != nil || !p.Enabled || again && p.Kind != "dymo" {
 			return printOut{}, printReject{http.StatusBadRequest, "Bitte einen aktiven Drucker wählen.", ""}
 		}
+		if p.Kind != "dymo" { // DYMO druckt der Browser
+			free, err := printerSlot(ctx, lang, p)
+			if err != nil {
+				return printOut{}, err
+			}
+			defer free()
+		}
 		output := ""
 		switch p.Kind {
 		case "zebra":

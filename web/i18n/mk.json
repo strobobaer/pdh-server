@@ -9477,5 +9477,8 @@
  "Nicht gedruckt": "Не е отпечатена",
  "Diese Unterlage ist zu groß für die Druckvorschau (höchstens %d MB). Bitte weniger auf einmal auswählen.": "Овој документ е преголем за прегледот пред печатење (најмногу %d MB). Избери помалку одеднаш.",
  "%d von %d Etiketten sind schon gedruckt.": "%d од %d етикети се веќе отпечатени.",
- "Dieser Auftrag wurde verworfen. Es wurde nichts gedruckt.": "Овој налог е отфрлен. Ништо не е отпечатено."
+ "Dieser Auftrag wurde verworfen. Es wurde nichts gedruckt.": "Овој налог е отфрлен. Ништо не е отпечатено.",
+ "Diese Unterlage ist zu groß für die Druckvorschau (höchstens %d MB). Du kannst sie trotzdem öffnen oder speichern und aus der geöffneten Datei drucken.": "Овој документ е преголем за прегледот за печатење (најмногу %d MB). Сепак можеш да го отвориш или зачуваш и да печатиш од отворената датотека.",
+ "Der Drucker „%s“ ist gerade beschäftigt oder antwortet nicht. Es wurde nichts gesendet. Bitte gleich noch einmal versuchen.": "Печатачот „%s“ е зафатен или не одговара. Ништо не е испратено. Обиди се повторно за момент.",
+ "Neu versuchen": "Обиди се повторно"
 }
