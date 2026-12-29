@@ -429,11 +429,7 @@ func labelsPDF(items []labelItem, size labelSize, copies, start int, showCat boo
 	if size.Sheet {
 		p = newPDF("P", "mm", "A4", 0, 0)
 	} else {
-		orient := "P"
-		if size.W > size.H {
-			orient = "L"
-		}
-		p = newPDF(orient, "mm", "", size.W, size.H)
+		p = newPDF("P", "mm", "", size.W, size.H) // Breite und Höhe sind schon richtig herum; „L“ würde sie vertauschen
 	}
 	per := 1
 	if size.Sheet {
@@ -470,46 +466,10 @@ func labelsPDF(items []labelItem, size labelSize, copies, start int, showCat boo
 	return buf.Bytes(), err
 }
 
+// drawLabelPDF: Etikett ohne eigene Vorlage – die mitgelieferte Gestaltung (label_rows.go).
 func drawLabelPDF(p *fpdf.Fpdf, it labelItem, x, y float64, size labelSize, showCat bool) {
-	pad := 1.5
-	q := size.H - 2*pad
-	if it.URL != "" {
-		pdfQR(p, it.URL, x+pad, y+pad, q)
-	} else {
-		q = 0
-	}
-	tx := x + pad + q + 1.5
-	tw := size.W - (tx - x) - pad
-	fs := func(compact, normal float64) float64 {
-		if size.Compact {
-			return compact
-		}
-		return normal
-	}
-	loc := it.headText()
-	p.SetFont("Helvetica", "B", fs(9, 11))
-	p.SetXY(tx, y+pad)
-	p.CellFormat(tw, fs(3.6, 4.4), pdfText(p, fitPDF(p, loc, tw)), "B", 1, "L", false, 0, "")
-	nameGap := 0.6
-	if it.HasPath() {
-		drawPathPDF(p, it.pathText(), tx, p.GetY()+0.2, tw, 3, 0)
-		nameGap = 0.2
-	}
-	p.SetFont("Helvetica", "B", fs(7, 8.5))
-	p.SetXY(tx, p.GetY()+nameGap)
-	p.MultiCell(tw, fs(2.8, 3.4), pdfText(p, fitPDF(p, it.Name, tw*1.9)), "", "L", false)
-	if showCat && it.Category != "" && !size.Compact {
-		p.SetFont("Helvetica", "", 5.5)
-		p.SetX(tx)
-		p.CellFormat(tw, 2.4, pdfText(p, fitPDF(p, it.Category, tw)), "", 1, "L", false, 0, "")
-	}
-	by := y + size.H - pad - fs(3.2, 3.8)
-	p.SetFont("Courier", "B", fs(8, 10))
-	p.SetXY(tx, by)
-	p.CellFormat(tw*0.6, fs(3.2, 3.8), pdfText(p, fitPDF(p, it.PartNumber, tw*0.6)), "", 0, "L", false, 0, "")
-	p.SetFont("Helvetica", "B", fs(7.5, 9))
-	p.SetXY(tx+tw*0.6, by)
-	p.CellFormat(tw*0.4, fs(3.2, 3.8), pdfText(p, fitPDF(p, it.rightText(), tw*0.4)), "", 0, "R", false, 0, "")
+	it = builtinItem(it)
+	drawLayoutPDF(p, builtinLabelLayout(it, size, showCat), it, x, y)
 }
 
 // drawPathPDF setzt den ganzen Lagerpfad: erst kleiner, dann in zwei Zeilen.

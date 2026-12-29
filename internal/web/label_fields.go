@@ -119,17 +119,32 @@ func labelSizeFor(key string, w, h float64) (labelSize, bool) {
 // stacked: zu schmal für „QR links, Text rechts“ – dann Text oben, QR-Code unten.
 func stacked(s labelSize) bool { return s.W < s.H*1.2 }
 
-// defaultKindLayout: Ausgangslayout einer neuen Vorlage der Art – bei festen Formaten der
-// Lagerplatz-Etiketten genau die bisherige Gestaltung, sonst eine Nachbildung.
+// defaultKindLayout: Ausgangslayout einer neuen Vorlage der Art, zugleich die mitgelieferte Gestaltung (label_rows.go). Größen, die
+// dafür zu klein sind, bekommen die einfache Aufteilung (classicKindLayout).
 func defaultKindLayout(kind string, s labelSize) labelLayout {
 	var l labelLayout
-	fixed := s.Key != "" && !s.upright() // hochkant wie eine eigene Größe: Texte oben, QR-Code unten
+	ok := false
 	switch {
-	case kind == "part" && (fixed || !stacked(s)):
-		l = defaultLabelLayout(s)
-		if fixed {
-			return l
-		}
+	case kind != "kanban":
+		l, ok = fitLabelLayout(kind, s)
+	case math.Min(s.W, s.H) >= kanbanCardW && math.Max(s.W, s.H) >= kanbanCardH:
+		l, ok = kanbanCardLayout(s), true
+	}
+	if !ok {
+		l = classicKindLayout(kind, s)
+		fitOldRows(&l)
+		return l
+	}
+	l.fill(labelFieldsFor(kind), s, func(key string) labelElement {
+		return labelElement{Key: key, X: 1, Y: 1, W: math.Max(1, s.W-2), H: 2.5, Size: 6, Min: labelMinSide, Lines: 1}
+	})
+	return l
+}
+
+// classicKindLayout: QR-Code neben oder unter den Zeilen, jede in fester Höhe und bei Bedarf gestaucht.
+func classicKindLayout(kind string, s labelSize) labelLayout {
+	var l labelLayout
+	switch {
 	case kind == "part":
 		rows := append([]stackRow(nil), partStack...)
 		if s.W < 40 { // schmal: „Min 4 Stück“ in eigener Zeile, die Nummer kleiner – sonst schneidet der Druck beides ab
@@ -146,32 +161,29 @@ func defaultKindLayout(kind string, s labelSize) labelLayout {
 	case (kind == "asset" || kind == "it") && !stacked(s):
 		l = assetColumnLayout(kind, s)
 	case kind == "asset" || kind == "it":
-		rows := append([]stackRow(nil), assetStack...)
-		if s.W < 40 { // schmal: „Steuerung Siemens S7-1500“ soll in zwei Zeilen passen
-			for i := range rows {
-				if rows[i].key == "type" {
-					rows[i].pt = 7
-				}
-			}
-		}
-		l = stackedLayout(s, rows)
+		l = stackedLayout(s, assetStack)
 		addNameLogo(&l, s)
 	case kind == "kanban" && !stacked(s):
 		l = kanbanColumnLayout(s)
 	case kind == "kanban":
-		card := labelSize{W: 90, H: 128}
-		l = scaleLayout(kanbanCardLayout(card), card, s)
+		card := kanbanLabelSize()
+		k := math.Min(s.W/card.W, s.H/card.H)
+		l = kanbanCardLayout(card)
+		for i := range l.Elements { // die kleinste Schrift schrumpft mit der Karte
+			l.Elements[i].Min = math.Max(4, l.Elements[i].Min*k)
+		}
+		l = scaleLayout(l, card, s)
 	}
 	// begrenzen und die fehlenden Felder der Art ausgeblendet ergänzen
 	l.fill(labelFieldsFor(kind), s, func(key string) labelElement {
 		return labelElement{Key: key, X: 1, Y: 1, W: math.Max(1, s.W-2), H: 2.5, Size: 6, Lines: 1}
 	})
 	asset := kind == "asset" || kind == "it"
-	if kind == "part" { // eigene Größe: kleine Überschneidungen der Nachbildung beseitigen
+	if kind == "part" { // kleine Überschneidungen beseitigen
 		trimOverlaps(&l)
 	}
-	// Passt die Nachbildung nicht auf die Größe (oder die Nummer nicht in ihr Feld), die Zeilen neu verteilen
-	if !usableLayout(l) || asset && !fixed && numberCut(l) {
+	// Passt das nicht auf die Größe (oder die Nummer nicht in ihr Feld), die Zeilen neu verteilen
+	if kind == "part" && !stacked(s) || !usableLayout(l) || asset && numberCut(l) {
 		l = rowFitLayout(kind, s)
 		l.fill(labelFieldsFor(kind), s, func(key string) labelElement {
 			return labelElement{Key: key, X: 0, Y: 0, W: s.W, H: 2.5, Size: 6, Lines: 1}
@@ -184,7 +196,7 @@ func defaultKindLayout(kind string, s labelSize) labelLayout {
 			}
 		}
 	}
-	if asset && !fixed { // eigene Größe: die Nummer kleiner setzen statt abschneiden
+	if asset { // die Nummer kleiner setzen statt abschneiden
 		for i := range l.Elements {
 			if e := &l.Elements[i]; e.Key == "num" {
 				e.Size = math.Max(4, math.Min(e.Size, math.Floor(e.W/numberMMPerPt*10)/10))
@@ -497,38 +509,6 @@ func assetColumnLayout(kind string, s labelSize) labelLayout {
 	return labelLayout{Size: s.Key, Elements: el}
 }
 
-// kanbanCardLayout: hochkant wie die mitgelieferte Karte (90 × 128 mm).
-func kanbanCardLayout(s labelSize) labelLayout {
-	const pad, q = 5.0, 36.0
-	w := s.W - 2*pad
-	row := func(key string, y, h, pt float64, lines int, prefix string) labelElement {
-		return labelElement{Key: key, X: pad, Y: y, W: w, H: h, Size: pt, Lines: lines, Prefix: prefix, Visible: true}
-	}
-	no := row("no", pad, 8, 16, 1, "Kanban-Karte ")
-	no.W, no.Bold = w-24, true
-	name := row("name", 16, 13, 15, 2, "")
-	name.Bold = true
-	pn := row("pn", 31, 5.5, 12, 1, "")
-	pn.Mono = true
-	qty := row("qty", 38, 7, 14, 1, "Menge je Behälter: ")
-	qty.Bold = true
-	infra := row("infra", 82, 4.5, 9, 2, "Anlage: ") // die mitgelieferte Karte hat keine Anlage
-	infra.Visible = false
-	el := []labelElement{
-		{Key: "logo", X: s.W - pad - 22, Y: pad, W: 22, H: 8, Visible: true},
-		no, name, pn, qty,
-		row("path", 48, 9, 10.5, 2, "Lagerplatz: "),
-		row("supplier", 58, 5, 10.5, 1, "Lieferant: "),
-		row("contract", 64, 5, 10.5, 1, "Rahmenvertrag: "),
-		row("lead", 70, 5, 10.5, 1, "Lieferzeit: "),
-		row("notes", 76, 9, 10.5, 2, "Hinweis: "),
-		infra,
-		{Key: "empty", X: pad, Y: s.H - pad - q, W: w - q - 4, H: q, Size: 9, Lines: 4, Visible: true},
-		{Key: "qr", X: s.W - pad - q, Y: s.H - pad - q, W: q, H: q, Visible: true},
-	}
-	return labelLayout{Size: s.Key, Elements: el}
-}
-
 var kanbanColumn = []stackRow{
 	{key: "no", h: 5, pt: 12, bold: true, line: true, prefix: "Kanban-Karte "},
 	{key: "name", h: 7, pt: 9, bold: true, lines: 2},
@@ -570,6 +550,10 @@ func scaleLayout(l labelLayout, from, to labelSize) labelLayout {
 		}
 		if e.Size > 0 {
 			e.Size = math.Max(4, math.Min(40, math.Round(e.Size*k*10)/10))
+			if e.Min > 0 { // die kleinste Schrift gilt auch auf dem kleineren Etikett; reicht der Platz nicht, wird der Text gekürzt
+				e.Min = math.Min(e.Min, l.Elements[i].Size)
+				e.Size = math.Max(e.Size, e.Min)
+			}
 		}
 		out.Elements[i] = roundElement(e)
 	}
@@ -614,7 +598,10 @@ func (l *labelLayout) fill(fields []labelField, s labelSize, missing func(key st
 			}
 			e.Th = labelThickness(e.Th, e.Key)
 			e.Name = truncateRunes(printSafe(e.Name), 60)
-			e.Max, e.Lines, e.Prefix = 0, 1, ""
+			e.Max, e.Prefix = 0, ""
+			if e.Key != labelKeyXText || !(e.Min > 0) || e.Lines < 1 || e.Lines > labelMaxLines { // mehrere Zeilen nur mit kleinster Schrift
+				e.Lines = 1
+			}
 			if e.Key != labelKeyXText && e.Key != labelKeyBarcode {
 				e.Text = ""
 			}
@@ -637,13 +624,14 @@ func (l *labelLayout) fill(fields []labelField, s labelSize, missing func(key st
 		e.X, e.Y = clamp(e.X, 0, s.W-1), clamp(e.Y, 0, s.H-1)
 		e.W, e.H = clamp(e.W, 1, s.W-e.X), clamp(e.H, 1, s.H-e.Y)
 		e.Size = clamp(e.Size, 4, 40)
+		e.Min = labelMinSize(e)
 		if e.Align != "center" && e.Align != "right" {
 			e.Align = "left"
 		}
 		if e.Max < 0 || e.Max > 200 {
 			e.Max = 0
 		}
-		if e.Lines < 1 || e.Lines > 4 {
+		if e.Lines < 1 || e.Lines > labelMaxLines {
 			e.Lines = 1
 		}
 		// Präfix nicht beschneiden: das Leerzeichen am Ende trennt es vom Wert („Min 5“)
@@ -666,6 +654,14 @@ func (l *labelLayout) fill(fields []labelField, s labelSize, missing func(key st
 }
 
 const labelMaxExtras = 40
+
+// labelMinSize: kleinste Schrift 3 pt bis zur Schriftgröße, 0 = aus; nur bei Texten.
+func labelMinSize(e labelElement) float64 {
+	if !(e.Min > 0) || e.Key == "qr" || e.Key == "logo" || isLabelExtraKey(e.Key) && e.Key != labelKeyXText {
+		return 0
+	}
+	return math.Max(3, math.Min(e.Min, e.Size))
+}
 
 var labelIDRe = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
 
@@ -694,6 +690,7 @@ func clampLabelElement(e labelElement, s labelSize) labelElement {
 	e.X, e.Y = clamp(e.X, 0, s.W-1), clamp(e.Y, 0, s.H-1)
 	e.W, e.H = clamp(e.W, 1, s.W-e.X), clamp(e.H, 1, s.H-e.Y)
 	e.Size = clamp(e.Size, 4, 40)
+	e.Min = labelMinSize(e)
 	if e.Align != "center" && e.Align != "right" {
 		e.Align = "left"
 	}

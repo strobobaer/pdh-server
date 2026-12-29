@@ -10,31 +10,17 @@
 body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:0;color:#111;background:#fff}
 .bar{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid #ddd;background:#f6f7f9}
 .bar button{font:inherit;padding:6px 14px;border-radius:6px;border:1px solid #888;background:#fff;cursor:pointer}
-.sheet{display:grid;grid-template-columns:repeat(2,1fr);gap:6mm;padding:6mm}
-.kc{border:2px solid #111;border-radius:4mm;padding:5mm;height:128mm;display:flex;flex-direction:column;gap:3mm;break-inside:avoid;page-break-inside:avoid}
-.kc .top{display:flex;justify-content:space-between;align-items:flex-start;gap:3mm}
-.kc .lbl{font-size:9pt;text-transform:uppercase;letter-spacing:.08em;color:#555}
-.kc .no{font-size:30pt;font-weight:800;line-height:1}
-.kc .no small{font-size:13pt;color:#555}
-.kc .name{font-size:15pt;font-weight:700;line-height:1.15}
-.kc .pn{font-family:ui-monospace,monospace;font-size:12pt}
-.kc table{width:100%;border-collapse:collapse;font-size:10.5pt}
-.kc td{padding:1.2mm 0;border-bottom:.3mm solid #ccc;vertical-align:top}
-.kc td:first-child{color:#555;width:32mm}
-.kc .qty{font-size:22pt;font-weight:800}
-.kc .qr{margin-top:auto;display:flex;align-items:flex-end;justify-content:space-between;gap:4mm}
-.kc .qr svg{width:36mm;height:36mm}
-.kc .hint{font-size:9pt;color:#333;max-width:55mm}
-.kc img.logo{max-height:10mm;max-width:35mm}
-@media print{.bar{display:none}.sheet{padding:0}}
+@media print{.bar{display:none}}
 .bar{flex-wrap:wrap}
 .bar form{display:flex;gap:8px;flex-wrap:wrap;margin:0}
 .bar select{font:inherit;padding:5px 8px;border-radius:6px;border:1px solid #888;background:#fff}
 .note{font-size:9pt;color:#555;width:100%}
 {{if .Design.Sheets}}{{$s := .Design.Size}}
-/* gestaltete Karten (Etiketten-Designer) */
+/* Karten aus der Vorlage (kx) oder mitgeliefert (kc, mit Rahmen) */
 .kxs{display:grid;grid-template-columns:repeat({{.Design.Cols}},{{$s.W}}mm);grid-auto-rows:{{$s.H}}mm;gap:4mm;justify-content:center;padding:6mm;break-after:page;page-break-after:always}
-.kx{position:relative;width:{{$s.W}}mm;height:{{$s.H}}mm;overflow:hidden;outline:.2mm dashed #999}
+.kx,.kc{position:relative;width:{{$s.W}}mm;height:{{$s.H}}mm;overflow:hidden;break-inside:avoid;page-break-inside:avoid}
+.kx{outline:.2mm dashed #999}
+.kc::after{content:"";position:absolute;inset:0;border:.5mm solid #111;border-radius:4mm;pointer-events:none}
 .lx-f{position:absolute;overflow:hidden;line-height:1.12;color:#000;font-family:Arial,Helvetica,sans-serif}
 .lx-t{display:-webkit-box;-webkit-box-orient:vertical;word-break:break-word}
 .lx-qr svg,.lx-svg svg{width:100%;height:100%;display:block}
@@ -53,37 +39,12 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:0;c
 {{if .Printers}}<span>oder direkt:</span>
 <select id="kp-printer" aria-label="Drucker">{{range .Printers}}<option value="{{.ID}}">{{.Name}}{{if .Location}} · {{.Location}}{{end}}</option>{{end}}</select>
 <button type="button" id="kp-go">Direkt drucken</button><span id="kp-msg" role="status"></span>
-<span class="note">Beim Direktdruck wird die Karte auf das Etikett des Druckers verkleinert. Auf kleinen Etiketten ist der Text schwer lesbar.</span>{{end}}</div>
+<span class="note">Beim Direktdruck wird die Karte an das Etikett des Druckers angepasst. Auf kleinen Etiketten ist der Text schwer lesbar.</span>{{end}}</div>
 {{if .Design.Sheets}}
 {{range .Design.Sheets}}<div class="kxs">
-{{range .}}{{$it := .}}<div class="kx">{{range .Parts}}{{if eq .Kind "qr"}}<div class="lx-f lx-qr" style="{{.Style}}">{{$it.QR}}</div>{{else if eq .Kind "logo"}}<img class="lx-f lx-logo" style="{{.Style}}" src="{{$.Logo}}" alt="">{{else if eq .Kind "html"}}<div class="lx-f lx-svg" style="{{.Style}}">{{.HTML}}</div>{{else}}<div class="lx-f lx-t" style="{{.Style}}">{{.Text}}</div>{{end}}{{end}}</div>
+{{range .}}{{$it := .}}<div class="{{if $.Design.Std}}kc{{else}}kx{{end}}">{{range .Parts}}{{if eq .Kind "qr"}}<div class="lx-f lx-qr" style="{{.Style}}">{{$it.QR}}</div>{{else if eq .Kind "logo"}}<img class="lx-f lx-logo" style="{{.Style}}" src="{{$.Logo}}" alt="">{{else if eq .Kind "html"}}<div class="lx-f lx-svg" style="{{.Style}}">{{.HTML}}</div>{{else}}<div class="lx-f lx-t" style="{{.Style}}">{{.Text}}</div>{{end}}{{end}}</div>
 {{end}}</div>
 {{end}}
-{{else}}
-<div class="sheet">
-{{range .Cards}}
-<div class="kc">
-  <div class="top">
-    <div><div class="lbl">Kanban-Karte</div><div class="no">{{.No}}<small>/{{$.Loop.CardCount}}</small></div></div>
-    {{if $.Logo}}<img class="logo" src="{{$.Logo}}" alt="">{{end}}
-  </div>
-  <div class="name">{{$.Loop.PartName}}</div>
-  <div class="pn">{{$.Loop.PartNumber}}</div>
-  <div><span class="lbl">Menge je Behälter</span><div class="qty">{{$.Loop.Q $.Loop.CardQty}} {{$.Loop.Unit}}</div></div>
-  <table>
-    <tr><td>Lagerplatz</td><td>{{if $.Loop.StoragePath}}{{$.Loop.StoragePath}}{{else}}–{{end}}</td></tr>
-    <tr><td>Lieferant</td><td>{{if $.Loop.SupplierName}}{{$.Loop.SupplierName}}{{else}}–{{end}}</td></tr>
-    {{if $.Loop.ContractLabel}}<tr><td>Rahmenvertrag</td><td>{{$.Loop.ContractLabel}}</td></tr>{{end}}
-    {{if $.Loop.LeadTime}}<tr><td>Lieferzeit</td><td>{{$.Loop.LeadTime}} Tage</td></tr>{{end}}
-    {{if $.Loop.Notes}}<tr><td>Hinweis</td><td>{{$.Loop.Notes}}</td></tr>{{end}}
-  </table>
-  <div class="qr">
-    <div class="hint"><b>Behälter leer?</b><br>QR-Code scannen und „Karte leer melden“. Bei Wareneingang erneut scannen.</div>
-    {{.QR}}
-  </div>
-</div>
-{{end}}
-</div>
 {{end}}
 {{if .Printers}}{{template "dymo-connect-js"}}
 <script>

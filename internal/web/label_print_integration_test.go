@@ -66,7 +66,7 @@ func TestLabelTemplatePrint(t *testing.T) {
 	}
 	// ohne Standardvorlage: mitgeliefert
 	out := do(h.PartLabelsPage, "GET", "/inventory/labels", sel()).Body.String()
-	if strings.Contains(out, "EIGENE-") || strings.Contains(out, "label lx") || !strings.Contains(out, "62mm 29mm") {
+	if strings.Contains(out, "EIGENE-") || !strings.Contains(out, "62mm 29mm") {
 		t.Error("ohne Auswahl soll die mitgelieferte Gestaltung gelten")
 	}
 	// gewählte Vorlage mit eigener Größe
