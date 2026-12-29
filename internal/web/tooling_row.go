@@ -1,10 +1,12 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -180,8 +182,16 @@ func (h *Handler) ToolingRowWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	first, last := "", ""
-	allowed := func() error { return h.toolingRowCheck(r, items, at, &d, f.Get("doppelt") == "1") }
+	sight, err := h.toolingSight(r) // fragt über h.db, deshalb vor der Transaktion
+	if err != nil {
+		fail(err)
+		return
+	}
+	allowed := func() error { return h.toolingRowCheck(r, items, at, &d) }
 	err = h.toolingBook(ctx, toolingOnce("tooling-row", toolingURL+"/reihe", uid, f.Get("once")), basis, allowed, func(tx pgx.Tx) error {
+		if err := toolingRowTwice(ctx, tx, sight, items, &d, f.Get("doppelt") == "1", lang); err != nil {
+			return err
+		}
 		for i, n := range items {
 			id, err := tooling.Create(ctx, tx, n)
 			if err != nil {
@@ -223,9 +233,8 @@ func (h *Handler) ToolingRowWeb(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, toolingURL+"/reihe?"+keep.Encode(), http.StatusSeeOther)
 }
 
-// toolingRowCheck: Rechte je Werkzeug und schon vergebene eingravierte Nummern derselben Art – nur unter den Werkzeugen,
-// die die Person sieht; fremde Nummern verrät die Prüfung nicht.
-func (h *Handler) toolingRowCheck(r *http.Request, items []tooling.NewItem, at []int, d *toolingRowData, allowTwice bool) error {
+// toolingRowCheck: Rechte je Werkzeug.
+func (h *Handler) toolingRowCheck(r *http.Request, items []tooling.NewItem, at []int, d *toolingRowData) error {
 	lang := h.requestLang(r)
 	var firstErr error
 	checked := map[string]error{}
@@ -244,20 +253,40 @@ func (h *Handler) toolingRowCheck(r *http.Request, items []tooling.NewItem, at [
 			}
 		}
 	}
-	if firstErr != nil || allowTwice {
-		return firstErr
+	return firstErr
+}
+
+// toolingEngravedLock: Eine eingravierte Nummer einer Art erfasst immer nur eine Buchung zur selben Zeit; sonst sähe die
+// Prüfung auf doppelte Nummern die gleichzeitige Eingabe nicht. Letzte Sperre der Buchung, in fester Reihenfolge.
+func toolingEngravedLock(ctx context.Context, tx pgx.Tx, kind string, numbers ...string) error {
+	list := make([]string, 0, len(numbers))
+	for _, n := range numbers {
+		if n != "" {
+			list = append(list, strings.ToLower(n))
+		}
 	}
-	var numbers []string
+	slices.Sort(list)
+	for _, n := range slices.Compact(list) {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('tooling_engraved:' || $1 || ':' || $2, 0))`, strings.ToLower(kind), n); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// toolingRowTwice sperrt die eingravierten Nummern und sucht schon vergebene derselben Art – nur unter den Werkzeugen, die die
+// Person sieht (sight); fremde Nummern verrät die Prüfung nicht. allowTwice: „trotzdem anlegen“.
+func toolingRowTwice(ctx context.Context, tx pgx.Tx, sight stockScope, items []tooling.NewItem, d *toolingRowData, allowTwice bool, lang string) error {
+	numbers := []string{}
 	for _, n := range items {
 		if n.Engraved != "" {
 			numbers = append(numbers, strings.ToLower(n.Engraved))
 		}
 	}
-	sight, err := h.toolingSight(r)
-	if err != nil {
+	if err := toolingEngravedLock(ctx, tx, items[0].KindID, numbers...); err != nil || allowTwice {
 		return err
 	}
-	rows, err := h.db.Query(r.Context(), `SELECT DISTINCT lower(i.engraved_no) FROM tooling_items i WHERE i.kind_id = $2::uuid AND lower(i.engraved_no) = ANY($3)
+	rows, err := tx.Query(ctx, `SELECT DISTINCT lower(i.engraved_no) FROM tooling_items i WHERE i.kind_id = $2::uuid AND lower(i.engraved_no) = ANY($3)
 		AND i.status <> 'retired' AND `+toolingVisibleSQL("i", 1), sight.Arg(), items[0].KindID, numbers)
 	if err != nil {
 		return err

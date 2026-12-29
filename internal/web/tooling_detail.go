@@ -602,6 +602,9 @@ func (h *Handler) ToolingCreateWeb(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		allowed := func() error { return h.toolingNewAllowed(r, n) }
 		err = h.toolingBook(r.Context(), toolingOnce("tooling-new", toolingURL, uid, f.Get("once")), basis, allowed, func(tx pgx.Tx) error {
+			if err := toolingEngravedLock(r.Context(), tx, n.KindID, n.Engraved); err != nil {
+				return err
+			}
 			if id, err = tooling.Create(r.Context(), tx, n); err != nil {
 				return err
 			}
@@ -667,6 +670,9 @@ func (h *Handler) ToolingEditWeb(w http.ResponseWriter, r *http.Request) {
 				if err := toolingKindChange(ctx, tx, old, n.KindID); err != nil {
 					return err
 				}
+			}
+			if err := toolingEngravedLock(ctx, tx, n.KindID, n.Engraved); err != nil {
+				return err
 			}
 			if _, err := tx.Exec(ctx, `UPDATE tooling_items SET name = $2, kind_id = $3::uuid, engraved_no = $4, manufacturer_id = NULLIF($5, '')::uuid,
 					model_text = $6, supplier_id = NULLIF($7, '')::uuid, serial_no = $8, dims_text = $9, storage_node_id = NULLIF($10, '')::uuid,
