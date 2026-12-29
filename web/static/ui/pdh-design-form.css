@@ -8,7 +8,7 @@
 .df-note{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);font-size:var(--fs-sm)}
 .df-note .form-input{flex:1 1 18rem;max-width:40rem;width:auto;min-width:0}
 .df-tabs,.df-tools{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;padding:var(--sp-2);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2)}
-.df-tabs .df-on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.df-tabs .btn.df-on,.df-tabs .btn.df-on:hover{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .df-sep{width:1px;align-self:stretch;background:var(--border);margin:0 var(--sp-1)}
 .df-grid{display:grid;grid-template-columns:minmax(10rem,14rem) minmax(0,1fr) minmax(14rem,20rem);gap:var(--sp-3);align-items:start}
 .df-side,.df-props,.df-check{border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2);padding:var(--sp-3);min-width:0}

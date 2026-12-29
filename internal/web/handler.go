@@ -154,6 +154,7 @@ type BaseData struct {
 	CanPlanner             bool         // Planer: Schichten, Urlaub, Wartung (shifts.view)
 	CanVPN                 bool         // VPN ins Maschinennetz (vpn.use / vpn.manage)
 	CanMS                  bool         // Managementsysteme (ms.view)
+	DocBand                []ribbonItem // Tasten der Dokumentseite (documents.go: Dokument löschen), nur dort gesetzt
 	MailinAdmin            bool         // E-Mail-Eingang einrichten (mailin.admin überall), nur auf deren Seite gesetzt
 	LegalEditAll           bool         // Rechtsquellen ändern (legal.edit überall), nur auf deren Seite gesetzt
 	CanInfraObligations    bool         // Prüfpflichten pflegen/erledigen (infrastructure.obligations)

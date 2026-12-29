@@ -427,7 +427,31 @@ func (h *Handler) documentDetail(w http.ResponseWriter, r *http.Request, doc *do
 		d.Uses = n
 	}
 	h.docInheritDetail(r, doc, &d)
+	if d.NewFrame { // im klassischen Rahmen steht „Löschen“ im Kopf der Seite
+		d.DocBand = []ribbonItem{h.docDeleteItem(r, doc, "")}
+		d.Ribbon = ribbonFor(&d.BaseData)
+	}
 	h.render(w, "document_detail", d)
+}
+
+const msgDocDeleteUsed = "Dieses Dokument kann nicht gelöscht werden, weil es freigegeben war oder verwendet wurde."
+
+// docDeleteItem: „Dokument löschen“ im Menüband (Dokumentseite und Design-Arbeitsplatz, back = "?back=design"); sonst grau mit Grund.
+func (h *Handler) docDeleteItem(r *http.Request, doc *document.Document, back string) ribbonItem {
+	lang := h.requestLang(r)
+	it := ribbonItem{Key: "doc-delete", Label: tr(lang, "Dokument löschen"), Icon: "ti-trash"}
+	ok, why := h.docCan(r, doc, dactDelete)
+	switch {
+	case !ok:
+		it.Why = tr(lang, why)
+	case doc.Kind == string(document.KindSlide):
+		it.Why = tr(lang, "Eine Folie löschst du im Infobildschirm.")
+	case doc.CurrentRev > 0:
+		it.Why = tr(lang, msgDocDeleteUsed)
+	default:
+		it.Post, it.Confirm = "/documents/"+doc.ID+"/delete"+back, tr(lang, "Dieses Dokument wirklich löschen?")
+	}
+	return it
 }
 
 // docValidText: welche Revision gilt und welche noch auf Freigabe wartet ("" ohne offene Revision).
@@ -756,26 +780,39 @@ func (h *Handler) DocumentDelete(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, h.docMsg(r, err), http.StatusNotFound)
 		return
 	}
+	back, fromDesign := designBack(r, doc)
+	fail := func(msg string) {
+		msg = tr(h.requestLang(r), msg)
+		if fromDesign {
+			http.Redirect(w, r, back+"&"+url.Values{"err": {msg}}.Encode(), http.StatusSeeOther)
+			return
+		}
+		h.documentDetail(w, r, doc, msg)
+	}
 	if err := h.docDeny(r, doc, dactDelete); err != nil {
-		h.documentDetail(w, r, doc, tr(h.requestLang(r), string(err.(protoRefusal))))
+		fail(string(err.(protoRefusal)))
 		return
 	}
 	if doc.Kind == string(document.KindSlide) {
-		h.documentDetail(w, r, doc, tr(h.requestLang(r), "Eine Folie löschst du im Infobildschirm."))
+		fail("Eine Folie löschst du im Infobildschirm.")
 		return
 	}
 	tx, err := h.db.Begin(r.Context())
 	if err != nil {
-		h.documentDetail(w, r, doc, h.docMsg(r, err))
+		fail(h.docMsg(r, err))
 		return
 	}
 	defer tx.Rollback(r.Context())
 	if err := h.docStore().DeleteDocument(r.Context(), tx, doc.ID); err != nil {
-		h.documentDetail(w, r, doc, "Dieses Dokument kann nicht gelöscht werden, weil es freigegeben war oder verwendet wurde.")
+		fail(msgDocDeleteUsed)
 		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {
-		h.documentDetail(w, r, doc, h.docMsg(r, err))
+		fail(h.docMsg(r, err))
+		return
+	}
+	if fromDesign {
+		http.Redirect(w, r, designLink(doc.Kind, "")+"&"+url.Values{"msg": {tr(h.requestLang(r), "Dokument gelöscht.")}}.Encode(), http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/documents?ok=deleted", http.StatusSeeOther)

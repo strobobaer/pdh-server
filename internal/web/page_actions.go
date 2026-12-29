@@ -237,7 +237,11 @@ func pageActionsByPage(b *BaseData) pageActs {
 		if !can(permFormsAdmin) {
 			set.Href, set.Why = "", l("Dir fehlt das Recht „Formulare verwalten“.")
 		}
-		return pageActs{Band: []ribbonGroup{{Label: l("Formulare"), Items: []ribbonItem{neu, set}}}, Start: []ribbonItem{neu}}
+		band := []ribbonGroup{{Label: l("Formulare"), Items: []ribbonItem{neu, set}}}
+		if len(b.DocBand) > 0 {
+			band = append(band, ribbonGroup{Label: l("Dokument"), Items: b.DocBand})
+		}
+		return pageActs{Band: band, Start: []ribbonItem{neu}}
 	case "mailin": // E-Mail-Eingang (mailin_web.go)
 		if !b.MailinAdmin {
 			return pageActs{}

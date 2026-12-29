@@ -56,6 +56,13 @@
   function round(v, p) { var f = Math.pow(10, p == null ? 3 : p); return Math.round(v * f) / f; }
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function validColor(c) { return typeof c === 'string' && COLOR_RE.test(c) ? c.toLowerCase() : null; }
+  // Schriftfarbe auf einem Blatt mit eigener Farbe: dunkel auf hell und umgekehrt – nie die der Oberfläche (dunkles Design).
+  function inkFor(bg) {
+    var c = validColor(bg); if (!c) return '';
+    if (c.length === 4) c = '#' + c[1] + c[1] + c[2] + c[2] + c[3] + c[3];
+    var v = parseInt(c.slice(1), 16);
+    return ((v >> 16) * 299 + (v >> 8 & 255) * 587 + (v & 255) * 114) / 1000 >= 128 ? 'black' : 'white';
+  }
   function validFont(k, fonts) { return typeof k === 'string' && fonts && own(fonts, k) ? k : null; }
   function validId(id) { return typeof id === 'string' && ID_RE.test(id); }
   function normRot(r) { r = num(r, 0) % 360; if (r < 0) r += 360; return round(r, 2); }
@@ -531,7 +538,7 @@
     page.style.width = '100%';
     page.style.aspectRatio = prof.w + ' / ' + prof.h;
     page.style.containerType = 'inline-size';
-    if (validColor(pg.bg)) page.style.backgroundColor = pg.bg;
+    if (validColor(pg.bg)) { page.style.backgroundColor = pg.bg; page.style.setProperty('--d-ink', inkFor(pg.bg)); }
     var map = {};
     var body = pg.body || [];
     for (var i = 0; i < body.length; i++) {
@@ -1686,7 +1693,7 @@
   /* Nur für Tests: wird nur befüllt, wenn der Test vorher ein leeres Objekt anlegt. */
   if (G.__PDHDesignerTest && typeof G.__PDHDesignerTest === 'object') {
     Object.assign(G.__PDHDesignerTest, {
-      clamp: clamp, round: round, validColor: validColor, normRot: normRot, cloneSafe: cloneSafe,
+      clamp: clamp, round: round, validColor: validColor, inkFor: inkFor, normRot: normRot, cloneSafe: cloneSafe,
       objBBox: objBBox, unionBBox: unionBBox, rectsIntersect: rectsIntersect,
       snapCoord: snapCoord, snapGrid: snapGrid, snapMove: snapMove,
       alignDeltas: alignDeltas, distributeDeltas: distributeDeltas, resizeRect: resizeRect, reorder: reorder,

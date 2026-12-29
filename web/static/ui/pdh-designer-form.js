@@ -350,6 +350,25 @@
   var pure = { releaseStep: releaseStep, formatMemo: formatMemo, formatBack: formatBack, reformatList: reformatList, reformatState: reformatState, movedOrigin: movedOrigin, layerOrder: layerOrder, withLayers: withLayers, sortLikeServer: sortLikeServer, copySource: copySource, pinnedFrom: pinnedFrom, keepOriginals: keepOriginals, markFixed: markFixed, newMasterKey: newMasterKey, submitStep: submitStep, copyPage: copyPage, extraTools: extraTools, condProps: condProps, dropWhen: dropWhen, groupPatch: groupPatch, leftAligned: leftAligned, docTypes: docTypes, repeatOwner: repeatOwner, allPagesAfterAdd: allPagesAfterAdd, PT: PT, newKey: newKey, newInput: newInput, inputHeight: inputHeight, bottomOf: bottomOf, extFor: extFor,
     geomChanged: geomChanged, toWire: toWire, parseColumns: parseColumns, columnsText: columnsText, IN_TYPES: IN_TYPES, KEY_RE: KEY_RE };
   G.PDHFormDesigner = pure;
+  // Namen in der Objektliste: Art und Inhalt; gleiche Namen bekommen eine laufende Nummer.
+  // nameOf(liste, schlüssel) übersetzt Feld- und Tabellenschlüssel in ihre Anzeigenamen.
+  function outlineNames(objs, typeLabel, nameOf) {
+    var names = (objs || []).map(function (o) {
+      var what = o.input ? o.input.label : o.type === 'text' ? o.text : o.field ? nameOf('fields', o.field) : o.source ? nameOf('tables', o.source) : '';
+      what = String(what || '').replace(/\s+/g, ' ').trim();
+      if (!o.input && what.length > 24) what = what.slice(0, 24) + '…';
+      return typeLabel(o.type) + (what ? ': ' + what : '');
+    });
+    var total = {}, seen = {};
+    names.forEach(function (n) { total['$' + n] = (total['$' + n] || 0) + 1; });
+    return names.map(function (n) {
+      if (total['$' + n] < 2) return n;
+      seen['$' + n] = (seen['$' + n] || 0) + 1;
+      return n + ' (' + seen['$' + n] + ')';
+    });
+  }
+  pure.outlineNames = outlineNames;
+
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
 
   // ---------- Oberfläche (nur auf der Seite der Zeichenfläche) ----------
@@ -387,8 +406,8 @@
     var b = el('button', 'btn btn-small');
     b.type = 'button';
     if (icon) { var i = el('i', 'ti ' + icon); i.setAttribute('aria-hidden', 'true'); b.appendChild(i); b.appendChild(document.createTextNode(' ')); }
-    b.appendChild(document.createTextNode(label));
-    if (title) b.title = title;
+    b.appendChild(el('span', 'df-l', label));
+    b.title = title ? label + ' – ' + title : label; // im Menüband stehen nur die Symbole
     b.addEventListener('click', fn);
     return b;
   }
@@ -414,6 +433,11 @@
     parent.appendChild(d);
     return d;
   }
+  function inputLabel(key) { // Beschriftung statt Schlüssel, solange das Feld bekannt ist
+    var r = key;
+    if (S && S.pages) liveInputs().forEach(function (o) { if (o.input.key === key && o.input.label) r = o.input.label; });
+    return r;
+  }
   function drawInput(e, o, ctx) {
     var inp = o.input || {}, t = o.type, lab = (inp.label || T('Ohne Beschriftung')) + (inp.required ? ' *' : '');
     paper(e);
@@ -434,7 +458,7 @@
       var h = label(e, ctx, hint, false); h.style.color = SOFT;
       if (t === 'in.text' || t === 'in.number' || t === 'in.date') { var l = el('div'); l.style.cssText = 'border-bottom:' + ctx.len(0.2) + ' solid ' + RULE + ';height:' + ctx.len(3.2); e.appendChild(l); }
     }
-    if (inp.show_if) { var c = label(e, ctx, T('nur wenn {feld}').replace('{feld}', inp.show_if.key), false); c.style.color = SOFT; c.style.fontStyle = 'italic'; }
+    if (inp.show_if) { var c = label(e, ctx, T('nur wenn {feld}').replace('{feld}', inputLabel(inp.show_if.key)), false); c.style.color = SOFT; c.style.fontStyle = 'italic'; }
   }
   IN_TYPES.forEach(function (t) {
     K.register(t, {
@@ -923,7 +947,7 @@
     var locked = !!(D && (D.masters || D.pages));
     if (locked && S.masters.length < 2) return;
     panel.appendChild(el('h3', 'df-h', T('Seitengestaltung')));
-    panel.appendChild(row(T('Gestaltung dieser Seite'), off(locked, sel(S.masters.map(function (m) { return [m.key, m.key]; }), S.cur, function (v) {
+    panel.appendChild(row(T('Gestaltung dieser Seite'), off(locked, sel(S.masters.map(function (m, i) { return [m.key, T('Gestaltung {n}').replace('{n}', i + 1) + ' (' + m.key + ')']; }), S.cur, function (v) {
       stash(); S.pm[view.page] = v; useMaster(v); setDirty(true); build();
     }))));
     panel.appendChild(el('p', 'df-hint', T('Kopf, Fuß und Ränder gehören zur Gestaltung und gelten für alle Seiten, die sie nutzen.')));
@@ -1165,10 +1189,11 @@
     listEl.textContent = '';
     if (!api || fixed()) return;
     var sel1 = api.selection();
-    api.serialize().pages[0].body.forEach(function (o) {
+    var objs = api.serialize().pages[0].body;
+    var names = outlineNames(objs, typeLabel, function (list, key) { return labelOf(B[list], key); });
+    objs.forEach(function (o, i) {
       var li = el('li', 'df-obj' + (sel1.indexOf(o.id) >= 0 ? ' df-on' : ''));
-      var name = typeLabel(o.type) + (o.input && o.input.label ? ': ' + o.input.label : o.type === 'text' && o.text ? ': ' + String(o.text).slice(0, 24) : '');
-      var b = btn(name, null, function () { api.select([o.id]); api.focus(o.id); });
+      var b = btn(names[i], null, function () { api.select([o.id]); api.focus(o.id); });
       if (problemsFor(o.id).length) { var w = el('span', 'df-warn', ' ⚠'); b.appendChild(w); }
       li.appendChild(b);
       listEl.appendChild(li);
