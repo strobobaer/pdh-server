@@ -5,7 +5,9 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -188,10 +190,39 @@ func TestSSHRemoveCmd(t *testing.T) {
 		t.Skip("kein ssh-keygen")
 	}
 	hk, _ := sshnode.ParseHostKey([]byte(testHostB))
-	script := `set -e; export HOME="$(mktemp -d)"; mkdir "$HOME/.ssh"; printf '%s\n%s\n%s' '# Kommentar' 'from="127.0.0.1" ` + testHostB + ` zwei' '` + testHostA + ` eins' > "$HOME/.ssh/authorized_keys"; ( ` + sshRemoveCmd(hk.FP) + ` ); cat "$HOME/.ssh/authorized_keys"; rm -rf "$HOME"`
-	out, err := exec.Command(bash, "-c", script).CombinedOutput()
-	if err != nil || string(out) != "# Kommentar\n"+testHostA+" eins\n" {
-		t.Fatalf("%v\n%s", err, out)
+	run := func(setup, after string) string {
+		t.Helper()
+		cmd := exec.Command(bash, "-c", `mkdir .ssh; cd .ssh; `+setup+`; cd ..; `+sshRemoveCmd(hk.FP)+`; cd .ssh; `+after)
+		dir := t.TempDir()
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "HOME="+filepath.ToSlash(dir))
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		return string(out)
+	}
+	// Der Fingerabdruck im Kommentar einer anderen Zeile zählt nicht; Kommentare, Optionen und die letzte Zeile ohne
+	// Zeilenende bleiben.
+	other := testHostA + " eins " + hk.FP + " (ED25519)"
+	got := run(`printf '%s\n%s\n%s' '# Kommentar `+hk.FP+`' 'from="127.0.0.1" `+testHostB+` zwei' '`+other+`' > authorized_keys; chmod 600 authorized_keys; echo fremd > ziel; ln -s ziel authorized_keys.vorher`,
+		`cat authorized_keys; echo --; cat ziel; ls | sort | tr '\n' ' '; grep -c zwei authorized_keys.vorher`)
+	if want := "# Kommentar " + hk.FP + "\n" + other + "\n--\nfremd\nauthorized_keys authorized_keys.vorher ziel 1\n"; got != want {
+		t.Fatalf("%q\nerwartet %q", got, want)
+	}
+	if runtime.GOOS != "windows" {
+		if m := run(`echo x > authorized_keys; chmod 640 authorized_keys`, `stat -c %a authorized_keys`); m != "640\n" {
+			t.Fatalf("Rechte: %s", m)
+		}
+	}
+	// Verweis: nichts anfassen
+	got = run(`printf '%s\n' '`+testHostB+` zwei' > ziel; export MSYS=winsymlinks:nativestrict; ln -s ziel authorized_keys 2>/dev/null || echo ohne > kein`,
+		`[ -L authorized_keys ] || touch kein; if [ -e kein ]; then echo kein; else grep -c zwei ziel; [ -L authorized_keys ] && echo verweis; fi`)
+	if !strings.Contains(got, "kein") && !strings.HasSuffix(got, "1\nverweis\n") {
+		t.Fatalf("Verweis überschrieben: %q", got)
+	}
+	if strings.Contains(got, "kein") {
+		t.Log("Verweise lassen sich hier nicht anlegen – dieser Teil läuft nur unter Linux")
 	}
 }
 
