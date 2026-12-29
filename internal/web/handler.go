@@ -4893,6 +4893,8 @@ type ITPageData struct {
 	Filter string
 	// NetFilter "offline": nur Assets mit Quelle, die offline sind (?net=offline).
 	NetFilter string
+	// Gone: Ein Verweis zeigte auf ein IT-Asset, das es nicht mehr gibt; CanLog: darf das Protokoll der Löschungen öffnen.
+	Gone, CanLog bool
 	// NetCandidates: offene (nicht ausgeblendete) Vorschläge des Netz-Abgleichs.
 	NetCandidates int
 	// Types: aktive Kategorien für „Neues Asset“; Filters: aktive Kategorien mit Assets (Filterknöpfe).
@@ -7031,6 +7033,7 @@ func (h *Handler) ITPage(w http.ResponseWriter, r *http.Request) {
 		BaseData: h.baseData(r, "it", "IT-Infrastruktur", "Übersicht"),
 		Filter:   r.URL.Query().Get("type"), Stats: map[string]int{},
 		NetFilter: r.URL.Query().Get("net"),
+		Gone:      r.URL.Query().Get("fehlt") == "1", CanLog: h.itDelMay(r),
 	}
 	cats, catByKey := h.itCategories(r.Context())
 	statusLabels := map[string]string{"active": "Aktiv", "inactive": "Inaktiv", "maintenance": "Wartung", "retired": "Außer Dienst"}
@@ -7197,8 +7200,8 @@ func (h *Handler) ITDetail(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 
 	a, err := h.it.GetByID(ctx, id)
-	if err != nil {
-		http.Redirect(w, r, "/it", http.StatusFound)
+	if err != nil { // alter Verweis: die Liste sagt, warum das Gerät nicht aufgeht
+		http.Redirect(w, r, "/it?fehlt=1", http.StatusFound)
 		return
 	}
 	if !h.canViewITRec(r, id) {

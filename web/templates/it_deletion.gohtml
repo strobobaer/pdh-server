@@ -43,9 +43,9 @@
   {{else}}
 
   <section class="card">
-    <h2>{{if eq .D.State "vorschau"}}{{t "Was geschieht"}}{{else if eq .D.State "vorgemerkt"}}{{t "Vorgemerkt"}}{{else}}{{t "Ergebnis"}}{{end}}</h2>
+    <h2>{{if eq .D.State "vorschau"}}{{t "Was geschieht"}}{{else if .D.Ended}}{{t "Vormerkung gilt nicht mehr"}}{{else if eq .D.State "vorgemerkt"}}{{t "Vorgemerkt"}}{{else}}{{t "Ergebnis"}}{{end}}</h2>
     {{with .D.Message}}<p class="idl-warn">{{.}}</p>{{end}}
-    <dl class="idl-sum">
+    {{if not .D.Ended}}<dl class="idl-sum">
       {{if or (eq .D.State "vorschau") (eq .D.State "vorgemerkt")}}<div><dt>{{t "IT-Assets"}}</dt><dd>{{if eq .Sum.Ready .Sum.Assets}}{{.Sum.Assets}}{{else}}{{t "%d von %d" .Sum.Ready .Sum.Assets}}{{end}}</dd></div>
       <div><dt>{{t "Vorgänge werden gelöscht"}}</dt><dd>{{.Sum.Deleted}}</dd></div>
       <div><dt>{{t "Vorgänge ins Archiv"}}</dt><dd>{{.Sum.Archived}}</dd></div>
@@ -57,7 +57,7 @@
       <div><dt>{{t "Gebuchte Zeit bleibt"}}</dt><dd>{{.Sum.Duration}}</dd></div>
       <div><dt>{{t "Dateien"}}</dt><dd>{{.Sum.Files}}</dd></div>
     </dl>
-    <p class="idl-note" style="margin-top:var(--sp-3)">{{t "Gebuchte Zeiten bleiben bei der Person und in der Auswertung, mit dem Vermerk „gelöschtes IT-Asset“. Vorgänge mit Lagerbuchung, abgegebenem Formular, ausgefüllten Prüfpunkten, Protokoll oder einer PDF- oder Office-Datei werden abgeschlossen und archiviert. Vorgänge, die auch zu einer anderen Anlage, einem Projekt, einem Stillstand oder einem Wartungsplan gehören oder mit einem anderen Vorgang verknüpft sind, der bleibt, bleiben ebenfalls."}}</p>
+    <p class="idl-note" style="margin-top:var(--sp-3)">{{t "Gebuchte Zeiten bleiben bei der Person und in der Auswertung, mit dem Vermerk „gelöschtes IT-Asset“. Vorgänge mit Lagerbuchung, abgegebenem Formular, ausgefüllten Prüfpunkten, Protokoll oder einer PDF- oder Office-Datei werden abgeschlossen und archiviert. Vorgänge, die auch zu einer anderen Anlage, einem Projekt, einem Stillstand oder einem Wartungsplan gehören oder mit einem anderen Vorgang verknüpft sind, der bleibt, bleiben ebenfalls."}}</p>{{end}}
     {{if and .Open .Sum.Files}}<p class="idl-warn">{{t "Es werden auch Dateien gelöscht: %d. Darunter können Prüfberichte und andere Nachweise sein. Bitte vor dem Löschen nachsehen und sichern, was aufbewahrt werden muss." .Sum.Files}}</p>{{end}}
     {{if .D.Skipped}}<p class="idl-warn">{{t "Nicht aufgeführt, weil dir das Recht fehlt: %d" .D.Skipped}}</p>{{end}}
     {{if ne .D.State "vorschau"}}<p class="idl-note">{{if eq .D.Origin "vormerkung"}}{{t "automatisch, vorgemerkt von %s" .D.UserName}}{{else}}{{.D.UserName}}{{end}} · {{.D.At}}{{with .D.Filter}} · {{t "Filter"}}: {{.}}{{end}}{{with .D.Backup}} · {{t "Sicherung"}}: {{.}}{{end}}<br>{{t "Grund"}}: {{.D.Reason}}</p>{{else}}{{with .D.Filter}}<p class="idl-note">{{t "Filter"}}: {{.}}</p>{{end}}{{end}}
@@ -70,6 +70,7 @@
         {{if eq $.D.State "vorschau"}}{{if .Why}}<span class="badge b-amber">{{t "bleibt"}}</span>{{else}}<span class="badge b-red">{{t "wird gelöscht"}}</span>{{end}}{{else}}<span class="badge {{.StateClass}}">{{.StateLabel}}</span>{{end}}</summary>
       <div class="idl-in">
         {{with .Why}}<p class="idl-warn">{{.}}</p>{{end}}
+        {{if .Note}}<p>{{.Note}}{{if .Exists}} <a href="/it/{{.ID}}">{{t "IT-Asset öffnen"}}</a>{{else}} <a href="/it/loeschungen">{{t "Zum Protokoll"}}</a>{{end}}</p>{{else}}
         {{if .Foreign}}<p>{{t "Vorgänge anderer Abteilungen: %d" .Foreign}}</p>{{end}}
         {{if .Hidden}}<p class="idl-note">{{t "Weitere Vorgänge ohne Recht zum Ansehen: %d" .Hidden}}</p>{{end}}
         {{range .Groups}}<h3>{{.Label}} ({{len .Items}})</h3>
@@ -77,7 +78,7 @@
         {{if and (not .Groups) (not .Foreign) (not .Hidden)}}<p class="idl-note">{{t "Keine Vorgänge."}}</p>{{end}}
         {{if .Times}}<p class="idl-note">{{t "Zeitbuchungen, die mit Vermerk bleiben: %d (%s)" .Times .Duration}}</p>{{end}}
         {{if .Files}}<p class="idl-note">{{if eq $.D.State "vorschau" "vorgemerkt"}}{{t "Dateien, die gelöscht werden: %d" .Files}}{{else}}{{t "Gelöschte Dateien: %d" .Files}}{{end}}</p>{{end}}
-        {{if .FromNet}}<p class="idl-note">{{t "Aus dem Netz-Abgleich: Er legt das Gerät erst wieder an, wenn jemand es dort „Wieder zulassen“ lässt."}}</p>{{end}}
+        {{if .FromNet}}<p class="idl-note">{{t "Aus dem Netz-Abgleich: Er legt das Gerät erst wieder an, wenn jemand es dort „Wieder zulassen“ lässt."}}</p>{{end}}{{end}}
       </div>
     </details>{{end}}
     {{if .Hidden}}<p class="idl-note">{{t "IT-Assets anderer Abteilungen: %d" .Hidden}}</p>{{end}}

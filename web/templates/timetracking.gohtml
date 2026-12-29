@@ -20,6 +20,37 @@
   )}}{{end}}
 </div>
 
+{{/* Offenes zuerst: am Handy läge es sonst unter dem langen Filter */}}
+{{if .PendingEntries}}
+<div class="card te-confirm-card lb-noprint" id="te-confirm-card">
+  <div class="card-title"><span><i class="ti ti-clock-exclamation" style="color:var(--amber)"></i> Zu bestätigen ({{len .PendingEntries}})</span><span style="font-size:11px;color:var(--muted);font-weight:400">Kollegen haben dich beim Abschluss eines Vorgangs als beteiligt eingetragen</span></div>
+  {{range .PendingEntries}}
+  <div class="te-confirm-row" id="pend-{{.ID}}">
+    <div class="act-dot {{.RefTypeDot}}"></div>
+    <div style="flex:1;min-width:0"><div style="font-weight:500">{{.Title}}</div><div style="font-size:11px;color:var(--muted)">{{.RefTypeLabel}} · {{.StartedStr}} – {{.EndedStr}} · <b>{{t .DurationStr}}</b>{{if .PendingFrom}} · eingetragen von {{.PendingFrom}}{{end}}</div></div>
+    <button type="button" class="btn te-ok" onclick="confirmTimeEntry('{{.ID}}')" title="Stimmt – bestätigen"><i class="ti ti-check"></i> Bestätigen</button>
+    <button type="button" class="btn btn-icon" style="width:36px;height:36px" title="Bearbeiten" onclick="openEditEntry('{{.ID}}','{{.Description}}','{{.StartedISO}}','{{.EndedISO}}')"><i class="ti ti-edit"></i></button>
+    <button type="button" class="btn btn-icon" style="width:36px;height:36px;color:var(--muted)" title="Nicht dabei gewesen – löschen" data-pdh-confirm="Eintrag löschen? Du warst nicht dabei." onclick="fetch('/time/{{.ID}}/delete-web',{method:'DELETE'}).then(res=>{if(!res.ok){pdhTimeDeleteFailed(res);return;}document.getElementById('pend-{{.ID}}')?.remove();document.getElementById('entry-{{.ID}}')?.remove();})"><i class="ti ti-trash"></i></button>
+  </div>
+  {{end}}
+</div>
+{{end}}
+
+{{if .TextOpen}}
+<div class="card te-confirm-card lb-noprint" id="te-text-card">
+  <div class="card-title"><span><i class="ti ti-pencil-exclamation" style="color:var(--amber)"></i> {{t "Text nachtragen"}} (<span id="te-text-n">{{len .TextOpen}}</span>)</span><span style="font-size:11px;color:var(--muted);font-weight:400">{{t "Am Team-Gerät gebucht. Die Zeit zählt schon, es fehlt nur dein Text."}}</span></div>
+  {{range .TextOpen}}
+  <form class="te-confirm-row" id="text-{{.ID}}" style="flex-wrap:wrap" onsubmit="return saveTimeText(event,'{{.ID}}')">
+    <div class="act-dot {{.RefTypeDot}}"></div>
+    <div style="flex:1 1 220px;min-width:0;overflow-wrap:anywhere"><div style="font-weight:500">{{.Title}}</div><div style="font-size:11px;color:var(--muted)">{{.RefTypeLabel}} · {{.StartedStr}} – {{.EndedStr}} · <b>{{.DurationStr}}</b></div></div>
+    <input class="form-input" name="text" maxlength="500" required style="flex:2 1 260px;min-width:0" placeholder="{{t "Was hast du gemacht?"}}" aria-label="{{t "Was hast du gemacht?"}} {{.Title}}">
+    <button type="submit" class="btn"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
+    <div class="rec-msg err" role="alert" style="flex-basis:100%" hidden></div>
+  </form>
+  {{end}}
+</div>
+{{end}}
+
 <form class="lb-filter" method="get" action="/time" aria-label="{{t "Filter"}}">
   {{with .Tab}}<input type="hidden" name="tab" value="{{.}}">{{end}}
   {{- with .Filter.PersonDept}}
@@ -105,36 +136,6 @@
     <div class="stat-val" style="font-size:16px">{{if .Running}}Läuft{{else}}–{{end}}</div>
   </div>
 </div>
-
-{{if .PendingEntries}}
-<div class="card te-confirm-card lb-noprint" id="te-confirm-card">
-  <div class="card-title"><span><i class="ti ti-clock-exclamation" style="color:var(--amber)"></i> Zu bestätigen ({{len .PendingEntries}})</span><span style="font-size:11px;color:var(--muted);font-weight:400">Kollegen haben dich beim Abschluss eines Vorgangs als beteiligt eingetragen</span></div>
-  {{range .PendingEntries}}
-  <div class="te-confirm-row" id="pend-{{.ID}}">
-    <div class="act-dot {{.RefTypeDot}}"></div>
-    <div style="flex:1;min-width:0"><div style="font-weight:500">{{.Title}}</div><div style="font-size:11px;color:var(--muted)">{{.RefTypeLabel}} · {{.StartedStr}} – {{.EndedStr}} · <b>{{t .DurationStr}}</b>{{if .PendingFrom}} · eingetragen von {{.PendingFrom}}{{end}}</div></div>
-    <button type="button" class="btn te-ok" onclick="confirmTimeEntry('{{.ID}}')" title="Stimmt – bestätigen"><i class="ti ti-check"></i> Bestätigen</button>
-    <button type="button" class="btn btn-icon" style="width:36px;height:36px" title="Bearbeiten" onclick="openEditEntry('{{.ID}}','{{.Description}}','{{.StartedISO}}','{{.EndedISO}}')"><i class="ti ti-edit"></i></button>
-    <button type="button" class="btn btn-icon" style="width:36px;height:36px;color:var(--muted)" title="Nicht dabei gewesen – löschen" data-pdh-confirm="Eintrag löschen? Du warst nicht dabei." onclick="fetch('/time/{{.ID}}/delete-web',{method:'DELETE'}).then(res=>{if(!res.ok){pdhTimeDeleteFailed(res);return;}document.getElementById('pend-{{.ID}}')?.remove();document.getElementById('entry-{{.ID}}')?.remove();})"><i class="ti ti-trash"></i></button>
-  </div>
-  {{end}}
-</div>
-{{end}}
-
-{{if .TextOpen}}
-<div class="card te-confirm-card lb-noprint" id="te-text-card">
-  <div class="card-title"><span><i class="ti ti-pencil-exclamation" style="color:var(--amber)"></i> {{t "Text nachtragen"}} (<span id="te-text-n">{{len .TextOpen}}</span>)</span><span style="font-size:11px;color:var(--muted);font-weight:400">{{t "Am Team-Gerät gebucht. Die Zeit zählt schon, es fehlt nur dein Text."}}</span></div>
-  {{range .TextOpen}}
-  <form class="te-confirm-row" id="text-{{.ID}}" style="flex-wrap:wrap" onsubmit="return saveTimeText(event,'{{.ID}}')">
-    <div class="act-dot {{.RefTypeDot}}"></div>
-    <div style="flex:1 1 220px;min-width:0"><div style="font-weight:500">{{.Title}}</div><div style="font-size:11px;color:var(--muted)">{{.RefTypeLabel}} · {{.StartedStr}} – {{.EndedStr}} · <b>{{.DurationStr}}</b></div></div>
-    <input class="form-input" name="text" maxlength="500" required style="flex:2 1 260px;min-width:0" placeholder="{{t "Was hast du gemacht?"}}" aria-label="{{t "Was hast du gemacht?"}} {{.Title}}">
-    <button type="submit" class="btn"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
-    <div class="rec-msg err" role="alert" style="flex-basis:100%" hidden></div>
-  </form>
-  {{end}}
-</div>
-{{end}}
 
 {{template "list-tabs" .Tabs}}
 {{template "list-tools" .Tools}}
@@ -340,11 +341,25 @@ function saveTimeText(ev, id){
   fetch('/time/' + id + '/text', {method: 'POST', body: new FormData(f), credentials: 'same-origin'}).then(async res => {
     if(!res.ok) throw new Error((await res.text()).trim() || 'Fehler');
     f.remove();
-    const row = document.querySelector('#entry-' + id + ' .te-text-open'); if(row) row.remove();
+    refreshTimeRow(id);
     const left = document.querySelectorAll('#te-text-card form').length;
     if(left) document.getElementById('te-text-n').textContent = left; else document.getElementById('te-text-card').remove();
   }).catch(e => { b.disabled = false; msg.textContent = e.message; msg.hidden = false; });
   return false;
+}
+// Zeile neu holen: Titel und die Angaben für „Bearbeiten“ kommen vom Server, der alte Text stünde sonst weiter darin
+async function refreshTimeRow(id){
+  const row = document.getElementById('entry-' + id);
+  if(!row) return;
+  const open = row.querySelector('.te-text-open'); if(open) open.remove();
+  try{
+    const res = await fetch(location.href, {credentials: 'same-origin'});
+    const next = res.ok && new DOMParser().parseFromString(await res.text(), 'text/html').getElementById('entry-' + id);
+    if(!next) return;
+    const panel = row.nextElementSibling; if(panel && panel.classList.contains('rx-panel')) panel.remove();
+    row.replaceWith(document.adoptNode(next));
+    if(window.pdhRowsPrepare) pdhRowsPrepare(next.parentNode);
+  }catch(e){ /* gespeichert ist der Text; die Zeile stimmt nach dem nächsten Laden */ }
 }
 async function confirmTimeEntry(id){
   try{

@@ -79,7 +79,7 @@
         <form method="POST" action="/terminal-slides/{{.ID}}/move?d=-1"><button type="submit" class="btn btn-small" title="{{t "Nach oben"}}" aria-label="{{t "Folie nach oben"}}"{{if .First}} disabled{{end}}><i class="ti ti-arrow-up" aria-hidden="true"></i></button></form>
         <form method="POST" action="/terminal-slides/{{.ID}}/move?d=1"><button type="submit" class="btn btn-small" title="{{t "Nach unten"}}" aria-label="{{t "Folie nach unten"}}"{{if .Last}} disabled{{end}}><i class="ti ti-arrow-down" aria-hidden="true"></i></button></form>
         <a class="btn btn-small" href="/terminal-slides/{{.ID}}"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Bearbeiten"}}</a>
-        <form method="POST" action="/terminal-slides/{{.ID}}/delete" data-pdh-confirm="{{t "Folie wirklich löschen?"}}">
+        <form method="POST" action="/terminal-slides/{{.ID}}/delete" data-pdh-confirm="{{askNamed (t "Folie wirklich löschen?") .Title}}">
           <button type="submit" class="btn btn-small btn-danger" title="{{t "Folie löschen"}}" aria-label="{{t "Folie löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>
       </div></td>
     </tr>

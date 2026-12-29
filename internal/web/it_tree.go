@@ -141,7 +141,7 @@ func (h *Handler) attachITFrame(r *http.Request, b *BaseData, in itFrameIn) {
 		}
 		if in.asset != nil {
 			typ, sel, view, net = "", in.asset.ID, "detail", ""
-		} else if typ != "" || net != "" || q.Get("baum") != "1" && len(assets) <= 1 {
+		} else if typ != "" || net != "" || q.Get("fehlt") == "1" || q.Get("baum") != "1" && len(assets) <= 1 { // „fehlt“: der Hinweis steht über der Liste
 			view = "list"
 		}
 		v := buildITTree(itTreeInput{Cats: in.cats, Assets: assets, Type: typ, Net: net, SelID: sel, Lang: b.Lang})

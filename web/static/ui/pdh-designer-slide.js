@@ -692,7 +692,7 @@
       wrap.dataset.key = p.key;
       return wrap;
     } else if (p.kind === 'number') {
-      inp = el('input', 'form-input'); inp.type = 'number'; inp.step = 'any';
+      inp = el('input', 'form-input'); inp.type = 'number'; inp.step = 'any'; inp.required = /^[xywh]$/.test(p.key);
       if (p.min != null) inp.min = p.min / (p.scale || 1);
       if (p.max != null) inp.max = p.max / (p.scale || 1);
       inp.value = cur == null || cur === '' ? '' : String(r2(cur / (p.scale || 1)));
@@ -937,7 +937,7 @@
   function loadPreview() {
     if (!dataCount()) { say(T('In dieser Folie gibt es keine Objekte mit Daten aus dem PDH.')); return; }
     say(T('Daten werden geladen …'));
-    fetch(B.urls.preview, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rev: rev, def: currentDef() }) })
+    fetch(B.urls.preview, { method: 'POST', credentials: 'same-origin', headers: K.lookHeaders(), body: JSON.stringify({ rev: rev, def: currentDef() }) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (res) {
         if (!res.ok) { say((res.j && res.j.error) || T('Die Daten lassen sich nicht laden.'), true); return; }

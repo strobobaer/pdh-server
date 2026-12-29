@@ -137,7 +137,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	includeInactive := r.URL.Query().Get("all") == "true"
 	items, err := h.svc.List(r.Context(), includeInactive)
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, items)
@@ -155,7 +155,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
 	c, err := h.svc.Create(r.Context(), &in, userID)
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 201, c)
@@ -180,7 +180,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.Update(r.Context(), chi.URLParam(r, "id"), &in); err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": "aktualisiert"})
@@ -188,7 +188,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Deactivate(w http.ResponseWriter, r *http.Request) {
 	if err := h.svc.Deactivate(r.Context(), chi.URLParam(r, "id")); err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": "deaktiviert"})

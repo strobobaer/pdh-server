@@ -24,6 +24,7 @@ const recStateGroupLabel = "Datensatz"
 type recStateRibbon struct {
 	Module, ID         string // ID "" = nichts gewählt (Liste ohne Auswahl)
 	CanEdit, CanDelete bool
+	Name               string // für die Rückfrage beim Löschen
 	State              recordState
 	InBuild            bool   // Anlage im Bau (Hinweisseite): Taste grau
 }
@@ -48,7 +49,7 @@ func (h *Handler) recStateFor(r *http.Request, module, id string) *recStateRibbo
 			rs.ID = ""
 			return rs
 		}
-		rs.State = st
+		rs.State, rs.Name = st, h.recordTitle(r.Context(), module, id)
 	}
 	return rs
 }
@@ -138,11 +139,11 @@ func recStateGroup(b *BaseData) (ribbonGroup, bool) {
 			menu = append(menu, entry("unmark", "Löschvormerkung aufheben", "ti-arrow-back-up", "unmark", rs.CanEdit, noRight))
 		} else if !s.Hidden {
 			mk := entry("mark", "Zum Löschen vormerken", "ti-trash-x", "mark", rs.CanEdit, noRight)
-			mk.Confirm = l("Datensatz zum Löschen vormerken? Er wird sofort deaktiviert; der Bereinigungslauf löscht ihn oder blendet ihn aus, falls er noch verwendet wird.")
+			mk.Confirm = askNamed(l("Datensatz zum Löschen vormerken? Er wird sofort deaktiviert; der Bereinigungslauf löscht ihn oder blendet ihn aus, falls er noch verwendet wird."), rs.Name)
 			menu = append(menu, mk)
 		}
 		del := entry("delete", "Endgültig löschen", "ti-trash", "delete_now", rs.CanDelete, l("Nur für Bereichsadministratoren."))
-		del.Confirm = l("Datensatz jetzt endgültig löschen? Das lässt sich nicht rückgängig machen. Wird er noch verwendet, wird er stattdessen ausgeblendet.")
+		del.Confirm = askNamed(l("Datensatz jetzt endgültig löschen? Das lässt sich nicht rückgängig machen. Wird er noch verwendet, wird er stattdessen ausgeblendet."), rs.Name)
 		menu = append(menu, del)
 		it.Menu = menu
 	}

@@ -10,6 +10,29 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.506] – 2026-12-29
+
+### Geändert
+
+- Zeitbuchungen: „Zu bestätigen“ und „Text nachtragen“ stehen jetzt ganz oben vor dem Filter, damit du sie auch am Handy sofort siehst.
+- Rückfragen vor dem endgültigen Löschen nennen überall den Namen, und der Knopf heißt „Löschen“.
+- IT-Löschungen: Aufgehobene Vormerkungen heißen „aufgehoben“, Aufträge ohne Löschung sind nicht mehr grün „fertig“, und das Datum lautet „frühestens am …“.
+- Update-Prüfung: Liegt auf GitHub nur ein neuerer Zwischenstand derselben Version, steht dort „Keine neue Version“ statt „Update verfügbar“.
+- Werkzeugliste und Einsatzstellen erscheinen am Handy als Karten mit Beschriftung.
+- Schmale Etiketten für Ersatzteile zeigen den Lagerplatz in der Hauptzeile bei Bedarf zweizeilig statt gekürzt, soweit Platz ist (etwa 29 × 62 mm); unveränderte mitgelieferte Vorlagen ziehen beim Update nach.
+
+### Behoben
+
+- Rote, grüne und gelbe Knöpfe sind im Stil Fluent wieder gut lesbar, ebenso die Marken auf der Seite „Ausfallschutz“.
+- Projekt-Zeitstrahl: Ein Doppelklick auf einen Balken öffnet das Fenster zum Bearbeiten, ein Klick weiterhin die Aufgabe; die Auswahlfelder darin sind in deiner Sprache.
+- Wird beim Speichern nur ein Teil angenommen, steht die Meldung sichtbar auf der Seite, und die Statusleiste nennt den Abschnitt.
+- Der Link auf ein gelöschtes IT-Asset führt nicht mehr wortlos zur Liste, sondern sagt, dass es das Gerät nicht mehr gibt.
+- Schnittstelle: Unbekannte Anlagentypen, Wartungsarten und Zeitarten werden mit klarem Satz abgelehnt, und fehlende Pflichtangaben nennen das Feld.
+- Kostenstellen und Tätigkeiten: Wird eine Eingabe abgelehnt, bleibt das Formular offen und springt zum Feld.
+- Designer: Zwei rasche Klicks auf „Vorschau“ melden keinen Fehler mehr, und eine ungültige Zahl bekommt einen Hinweis, statt still geändert zu werden.
+- Nach „Text nachtragen“ stimmt die Zeile in der Liste sofort, ohne die Seite neu zu laden.
+- Etiketten trennen Wörter nie mehr innerhalb von „sch“, „ch“ oder „ck“.
+
 ## [0.82.505] – 2026-12-29
 
 ### Neu

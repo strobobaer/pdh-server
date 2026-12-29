@@ -42,14 +42,14 @@ func hasRate(list []ccRate) bool {
 func parseCostRate(rate, from string) (*int64, time.Time, error) {
 	v, err := parseCents(rate)
 	if err != nil || (v != nil && *v > costRateMaxCents) {
-		return nil, time.Time{}, errors.New("Bitte den Stundensatz als Zahl ab 0 eingeben, zum Beispiel 65,00")
+		return nil, time.Time{}, inField("hourly_rate", errors.New("Bitte den Stundensatz als Zahl ab 0 eingeben, zum Beispiel 65,00"))
 	}
 	if v == nil {
 		return nil, time.Time{}, nil
 	}
 	day, err := time.Parse(dayISO, strings.TrimSpace(from))
 	if err != nil || day.Year() < 2000 || day.Year() > 2100 {
-		return nil, time.Time{}, errors.New("Bitte angeben, ab wann der Stundensatz gilt")
+		return nil, time.Time{}, inField("rate_from", errors.New("Bitte angeben, ab wann der Stundensatz gilt"))
 	}
 	return v, day, nil
 }

@@ -128,13 +128,12 @@
     return null;
   }
   // showField: zum beanstandeten Feld springen, sonst zur Meldung selbst. Gibt es den Namen mehrfach (gleiche
-  // Formulare untereinander), zählt das abgelehnte Formular (data-refused).
+  // Formulare untereinander), zählt das gesendete, sonst das abgelehnte Formular (data-refused).
   function showField(a) {
     var f = null;
-    if (a.field) {
-      var named = toArray(document.getElementsByName(a.field)).filter(function (el) { return el.type !== 'hidden'; });
-      f = named.filter(function (el) { return el.closest && el.closest('[data-refused]'); })[0] || named[0] || null;
-    }
+    var named = a.field ? toArray(document.getElementsByName(a.field)).filter(function (el) { return el.type !== 'hidden'; }) : [];
+    f = named.filter(function (el) { return a.el && el.form === a.el; })[0] ||
+      named.filter(function (el) { return el.closest && el.closest('[data-refused]'); })[0] || named[0] || null;
     if (!f) { if (a.el) reveal(a.el); return; }
     f.setAttribute('aria-invalid', 'true');
     if (a.el && !f.getAttribute('aria-describedby')) { if (!a.el.id) a.el.id = 'pdh-answer'; f.setAttribute('aria-describedby', a.el.id); }

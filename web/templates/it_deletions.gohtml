@@ -20,7 +20,7 @@
     <h2>{{t "Zum Löschen vorgemerkt"}}</h2>
     {{range .Marks}}<div class="idls-row">
       <div><a href="/it/{{.ID}}"><b>{{.Name}}</b></a><div class="idls-note">{{t "vorgemerkt von %s" .By}} · {{t "Grund"}}: {{.Reason}}</div>{{with .Hold}}<div>{{.}}</div>{{end}}</div>
-      {{if .NeedsConfirm}}<span class="badge b-amber">{{t "neu bestätigen"}}</span>{{else}}<span class="badge b-gray">{{t "wird am %s gelöscht" .Due}}</span>{{end}}
+      {{if .NeedsConfirm}}<span class="badge b-amber">{{t "neu bestätigen"}}</span>{{else}}<span class="badge b-gray">{{t "wird frühestens am %s gelöscht" .Due}}</span>{{end}}
       <div class="idls-act">
         {{if .NeedsConfirm}}<form method="post" action="/it/{{.ID}}/delete-web"><button class="btn" type="submit"><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Neu prüfen"}}</button></form>{{end}}
         <form method="post" action="/it/{{.ID}}/unmark-web"><input type="hidden" name="back" value="list"><button class="btn" type="submit"><i class="ti ti-trash-off" aria-hidden="true"></i> {{t "Aufheben"}}</button></form>

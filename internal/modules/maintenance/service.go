@@ -156,16 +156,13 @@ func (s *Service) GetDueToday(ctx context.Context) ([]*MaintenanceTask, error) {
 func (s *Service) CreateTask(ctx context.Context, in *CreateTaskInput, userID string) (*MaintenanceTask, error) {
 	in.Title = strings.TrimSpace(in.Title)
 	if in.Title == "" {
-		return nil, inputErr("Bitte einen Titel angeben")
+		return nil, fieldErr("title", "Bitte einen Titel angeben")
 	}
 	if strings.TrimSpace(in.InfrastructureID) == "" {
-		return nil, inputErr("Bitte eine Anlage wählen")
+		return nil, fieldErr("infrastructure_id", "Bitte eine Anlage wählen")
 	}
-	if in.Type == "" {
-		in.Type = PlanPreventive
-	}
-	if in.Priority == "" {
-		in.Priority = PrioMedium
+	if err := checkTypePriority(&in.Type, &in.Priority); err != nil {
+		return nil, err
 	}
 	due, err := time.ParseInLocation("2006-01-02", in.DueDate, time.Local)
 	if err != nil {

@@ -252,18 +252,33 @@
   var VOWELS = 'aeiouyäöüáéíóúàèâêîôûăAEIOUYÄÖÜаеиоуАЕИОУıİ';
   function isLetter(c) { return /\p{L}/u.test(c || ''); }
   // Trennstelle langer Wörter bis zu fünf Zeichen nach vorn: neue Zeile mit Mitlaut vor Selbstlaut (wie labelSyllable).
+  // „sch“, „ch“ und „ck“ werden nie getrennt, auch nicht, wenn keine Silbe passt (wie labelKeepGroup).
+  function keepGroup(r, from, at) {
+    var groups = ['sch', 'ch', 'ck'];
+    for (var k = 0; k < groups.length; k++) {
+      var g = groups[k];
+      for (var d = 1; d < g.length; d++) {
+        var a = at - d;
+        if (a > from && a + g.length <= r.length && r.slice(a, a + g.length).join('').toLowerCase() === g) return a;
+      }
+    }
+    return at;
+  }
   function syllable(r, from, at) {
     for (var i = at; i > at - 6 && i - from >= 3 && i + 1 < r.length; i--) {
       var c = r[i], n = r[i + 1], p = r[i - 1];
       if (VOWELS.indexOf(c) >= 0 || !isLetter(c) || !isLetter(p)) continue;
       if (VOWELS.indexOf(n) >= 0) {
         if ((c === 'h' && 'cCpPtT'.indexOf(p) >= 0) || (c === 'k' && p === 'c')) continue;
-        if (i - from >= 6 && 'mnlrw'.indexOf(c) >= 0 && r.slice(i - 3, i).join('') === 'sch') return i - 3;
+        if ('mnlrw'.indexOf(c) >= 0 && i - from >= 3 && r.slice(i - 3, i).join('').toLowerCase() === 'sch') {
+          if (i - from >= 6) return i - 3;
+          if (i - from === 3) continue; // „Sch-“ allein in einer Zeile
+        }
         return i;
       }
       if (((c === 'c' && n === 'h') || (c === 's' && n === 'c')) && i + 2 < r.length && p !== 's') return i;
     }
-    return at;
+    return keepGroup(r, from, at);
   }
   // o: { key, w, h (mm), size, min (pt), lines, line (Linie darunter), bold, mono } → { size, lines, cut }; rechnet wie labelElement.fit
   function fitText(o, t) {
@@ -684,7 +699,7 @@
   }
   function numIn(o, key, min, max, step) {
     var i = inp('number', o[key], function (v) { var p = {}; var n = Number(v); if (!isFinite(n)) return; p[key] = clamp(n, min, max); api.update([o.id], p); }, { min: min, max: max, step: step || 'any' });
-    i.dataset.key = key;
+    i.dataset.key = key; i.required = true; // leer wäre 0
     return i;
   }
   function patch(o, p) { api.update([o.id], p); }
@@ -792,7 +807,7 @@
   function schedulePreview() { clearTimeout(prevTimer); prevTimer = setTimeout(loadPreview, 600); }
   function loadPreview() {
     var seq = ++prevSeq;
-    fetch(B.urls.preview, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+    fetch(B.urls.preview, { method: 'POST', credentials: 'same-origin', headers: K.lookHeaders(),
       body: JSON.stringify({ size: size.key, w: size.w, h: size.h, elements: currentElements() }) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (res) {

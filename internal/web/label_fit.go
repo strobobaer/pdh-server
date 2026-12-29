@@ -540,13 +540,30 @@ func labelSyllable(r []rune, from, at int) int {
 			if c == 'h' && strings.ContainsRune("cCpPtT", r[i-1]) || c == 'k' && r[i-1] == 'c' {
 				continue
 			}
-			if i-from >= 6 && strings.ContainsRune("mnlrw", c) && string(r[i-3:i]) == "sch" { // Temperatur-schmier
-				return i - 3
+			if strings.ContainsRune("mnlrw", c) && strings.ToLower(string(r[i-3:i])) == "sch" {
+				if i-from >= 6 { // Temperatur-schmier
+					return i - 3
+				}
+				if i-from == 3 { // „Sch-“ allein in einer Zeile
+					continue
+				}
 			}
 			return i
 		}
 		if (c == 'c' && n == 'h' || c == 's' && n == 'c') && i+2 < len(r) && r[i-1] != 's' {
 			return i
+		}
+	}
+	return labelKeepGroup(r, from, at)
+}
+
+// labelKeepGroup: „sch“, „ch“ und „ck“ werden nie getrennt, auch nicht, wenn keine Silbe passt – die ganze Gruppe kommt dann in die neue Zeile.
+func labelKeepGroup(r []rune, from, at int) int {
+	for _, g := range []string{"sch", "ch", "ck"} {
+		for d := 1; d < len(g); d++ {
+			if a := at - d; a > from && a+len(g) <= len(r) && strings.ToLower(string(r[a:a+len(g)])) == g {
+				return a
+			}
 		}
 	}
 	return at
