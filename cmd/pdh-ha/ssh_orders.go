@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"regexp"
@@ -111,6 +112,8 @@ type sshOrders struct {
 	run  chan struct{} // Größe 1: Sperre mit Frist
 	kick chan struct{}
 	book *sshBook // nil = noch nicht gelesen
+
+	crashAt time.Time // letzter gemeldeter Absturz (nur im Lauf)
 }
 
 func newSSHOrders() *sshOrders {
@@ -672,6 +675,23 @@ func sshOpen(b sshBook, term uint64) bool {
 	})
 }
 
+// sshSyncSafe: ein Lauf; ein Absturz wird gemeldet und beendet weder den Dienst noch die Wiederholung.
+func (d *daemon) sshSyncSafe(ctx context.Context) {
+	defer func() {
+		if p := recover(); p != nil {
+			log.Printf("ssh: Schlüsselaufträge abgebrochen: %v", p)
+			if time.Since(d.ssh.crashAt) < time.Hour {
+				return
+			}
+			d.ssh.crashAt = time.Now()
+			d.event("alarm", "Schlüsselaufträge für SSH unerwartet abgebrochen, das PDH versucht es wieder (Einzelheiten im Dienstprotokoll)")
+		}
+	}()
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	_ = d.sshSync(ctx)
+}
+
 // sshOrderLoop: Anstoß, Rollenwechsel, Rückkehr des Partners; sonst alle 30 s bei Offenem bzw. alle 10 Minuten.
 func (d *daemon) sshOrderLoop(ctx context.Context) {
 	type state struct {
@@ -699,9 +719,7 @@ func (d *daemon) sshOrderLoop(ctx context.Context) {
 			continue
 		}
 		last = now
-		rctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-		_ = d.sshSync(rctx)
-		cancel()
+		d.sshSyncSafe(ctx)
 		next = time.Now().Add(sshRetryIdle)
 		if b, err := d.sshSnapshot(); err == nil && sshOpen(b, term) {
 			next = time.Now().Add(sshRetryOpen)

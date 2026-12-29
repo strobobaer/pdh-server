@@ -518,6 +518,22 @@ func TestSSHStaleRemovalKeepsNewKey(t *testing.T) {
 	}
 }
 
+// Ein Absturz im Lauf beendet weder den Dienst noch die Sperre: Der nächste Lauf arbeitet weiter.
+func TestSSHSyncSurvivesPanic(t *testing.T) {
+	p := newSSHPair(t)
+	a := p.d["a"]
+	line, fp := sshTestKey(t)
+	p.order("a", sshOrderReq{Want: "present", Public: line})
+	real := a.peerPostFn
+	a.peerPostFn = func(context.Context, clusterNode, string, any, any) error { panic("kaputt") }
+	a.sshSyncSafe(context.Background())
+	a.peerPostFn = real
+	a.sshSyncSafe(context.Background())
+	if !p.ag["b"].has(fp) {
+		t.Fatal("nach dem Absturz nicht weitergearbeitet")
+	}
+}
+
 func TestSSHSocketAndStatus(t *testing.T) {
 	p := newSSHPair(t)
 	a := p.d["a"]
