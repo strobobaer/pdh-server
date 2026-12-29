@@ -21,10 +21,12 @@ im Kapitel „Versionen & Updates“ an.
 - Vor einem Rollentausch und einem Verbund-Update weist das PDH darauf hin, dass der SSH-Zugang geschlossen wird und offene Terminals im Browser abbrechen.
 
 ### Behoben
+- „Rollen tauschen“: Die Rückfrage nennt jetzt, ob neue Dateien vorher noch abgeglichen werden, statt immer vor fehlenden Anhängen zu warnen.
 - Nach einem Rollentausch hieß es, der SSH-Schlüssel sei „von Hand entfernt“; jetzt steht dort, dass er nur am anderen Server eingetragen ist.
 
 ### Sicherheit
 - Der SSH-Zugang über Cloudflare schließt bei jedem Rollentausch; antwortet Cloudflare nicht, versucht es das PDH jede Minute, warnt und schaltet bis dahin nichts frei.
+- Nach einem Rollentausch löscht das PDH bei Cloudflare nur, was eindeutig von ihm stammt; Unklares meldet die Karte rot.
 - Steht ein entfernter SSH-Schlüssel am anderen Server vielleicht noch, warnt die Karte und nennt den Befehl zum Entfernen von Hand.
 
 ## [0.82.484] – 2026-12-28
