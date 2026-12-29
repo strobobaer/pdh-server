@@ -201,3 +201,17 @@ func TestLegalApplyDueBeforeDone(t *testing.T) {
 		t.Errorf("Monatsende nach „zuletzt erledigt“ abgelehnt: %v", err)
 	}
 }
+
+// Nach einem Fehler steht alles wieder im Formular, auch was hinter dem Fehler kommt.
+func TestLegalFormsKeepInput(t *testing.T) {
+	d, err := parseLegalDuty(url.Values{"source_id": {legalTestID}, "title": {""}, "paragraph": {"§ 1"}, "binding": {legalRequired}, "kind": {"inspection"},
+		"interval_months": {"7"}, "remind_days": {"12"}})
+	if err == nil || d.MonthsText() != "7" || d.Remind != 12 {
+		t.Errorf("Pflicht: Turnus %q, Erinnerung %d, %v", d.MonthsText(), d.Remind, err)
+	}
+	s, err := parseLegalForm(url.Values{"title": {"x"}, "grp": {"gesetz"}, "citation": {"§ 1"}, "url": {"ftp://x"}, "edition": {"Stand A"}, "mark": {"G"},
+		"summary": {"kurz"}, "valid_from": {"2026-01-01"}, "interval_months": {"7"}, "check_url": {"https://example.org"}, "check_mode": {"manual"}}, "2026-12-28")
+	if err == nil || s.Months != 7 || s.Edition != "Stand A" || s.Grp != "gesetz" || s.Summary != "kurz" || s.ValidFrom != "2026-01-01" || s.CheckURL == "" {
+		t.Errorf("Vorschrift: %+v %v", s, err)
+	}
+}

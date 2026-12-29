@@ -89,14 +89,21 @@ func legalKindFor(group string) string {
 	return "praxis"
 }
 
-// parseLegalRegister liest die Felder des Katasters. Das klassische Formular schickt sie nicht: Dann bleibt der
-// gespeicherte Wert (InRegister = false). Quelle, Link und Stand sind hier Pflicht.
-func parseLegalRegister(v url.Values, s *legalSource) error {
+// readLegalRegister liest die Felder des Katasters. Das klassische Formular schickt sie nicht: Dann bleibt der
+// gespeicherte Wert (InRegister = false).
+func readLegalRegister(v url.Values, s *legalSource) {
 	if !v.Has("grp") {
-		return nil
+		return
 	}
 	get := func(k string) string { return strings.TrimSpace(v.Get(k)) }
 	s.InRegister, s.Grp, s.Summary, s.ValidFrom, s.ValidTo = true, get("grp"), get("summary"), get("valid_from"), get("valid_to")
+}
+
+// checkLegalRegister: Quelle, Link und Stand sind im Kataster Pflicht.
+func checkLegalRegister(s legalSource) error {
+	if !s.InRegister {
+		return nil
+	}
 	switch {
 	case legalGroupLabel(s.Grp) == "":
 		return uiError("Bitte eine Gruppe wählen.")

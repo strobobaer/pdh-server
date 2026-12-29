@@ -47,6 +47,7 @@ type legalDuty struct {
 	Linked                                  []obligationView // Prüfpflichten, die die Person sehen darf
 	Others                                  bool             // weitere in anderen Abteilungen
 	SourceEdition, SourceApplies, SourceCit string
+	MonthsRaw, RemindRaw                    string // Eingabe im Formular, auch wenn sie keine gültige Zahl ist
 }
 
 func (d legalDuty) BindingLabel() string { return legalLabel(legalBindings, d.Binding) }
@@ -54,10 +55,20 @@ func (d legalDuty) KindLabel() string    { return legalLabel(legalDutyKinds, d.K
 
 // MonthsText: Wert des Formularfelds.
 func (d legalDuty) MonthsText() string {
+	if d.MonthsRaw != "" {
+		return d.MonthsRaw
+	}
 	if d.Months < 0 {
 		return ""
 	}
 	return strconv.Itoa(d.Months)
+}
+
+func (d legalDuty) RemindText() string {
+	if d.RemindRaw != "" {
+		return d.RemindRaw
+	}
+	return strconv.Itoa(d.Remind)
 }
 
 func legalTermText(lang string, months int, monthEnd bool) string {
@@ -179,7 +190,15 @@ func parseLegalDuty(v url.Values) (legalDuty, error) {
 	get := func(k string) string { return strings.TrimSpace(v.Get(k)) }
 	d := legalDuty{SourceID: get("source_id"), Title: get("title"), Paragraph: get("paragraph"), Link: get("link"), Description: get("description"),
 		Binding: get("binding"), Kind: get("kind"), Months: legalOpenTerm, MonthEnd: get("month_end") != "", Inspector: get("inspector"),
-		Proof: get("proof"), ResponsibleID: get("responsible_id"), Remind: 30}
+		Proof: get("proof"), ResponsibleID: get("responsible_id"), Remind: 30, MonthsRaw: get("interval_months"), RemindRaw: get("remind_days")}
+	months, merr := strconv.Atoi(d.MonthsRaw)
+	if merr == nil {
+		d.Months = months
+	}
+	remind, rerr := strconv.Atoi(d.RemindRaw)
+	if rerr == nil {
+		d.Remind = remind
+	}
 	long := func(s string, n int) bool { return len([]rune(s)) > n }
 	switch {
 	case long(d.Paragraph, 200) || long(d.Description, 2000) || long(d.Inspector, 200) || long(d.Proof, 300):
@@ -198,20 +217,10 @@ func parseLegalDuty(v url.Values) (legalDuty, error) {
 		return d, uiError("Bitte eine Art wählen.")
 	case d.ResponsibleID != "" && !bareUUIDRe.MatchString(d.ResponsibleID):
 		return d, uiError("Bitte eine Person aus der Liste wählen.")
-	}
-	if raw := get("interval_months"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 0 || n > 240 {
-			return d, uiError("Der Turnus ist eine Zahl von 0 bis 240 Monaten (0 = einmalig).")
-		}
-		d.Months = n
-	}
-	if raw := get("remind_days"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 0 || n > 365 {
-			return d, uiError("Die Erinnerung ist eine Zahl von 0 bis 365 Tagen.")
-		}
-		d.Remind = n
+	case d.MonthsRaw != "" && (merr != nil || months < 0 || months > 240):
+		return d, uiError("Der Turnus ist eine Zahl von 0 bis 240 Monaten (0 = einmalig).")
+	case d.RemindRaw != "" && (rerr != nil || remind < 0 || remind > 365):
+		return d, uiError("Die Erinnerung ist eine Zahl von 0 bis 365 Tagen.")
 	}
 	return d, nil
 }

@@ -69,6 +69,7 @@ type legalSource struct {
 	// Prüfung des Stands (legal_updates.go)
 	Edition, CheckURL, CheckMode string
 	Months                       int
+	MonthsRaw                    string // Eingabe im Formular
 	ResponsibleID, Responsible   string
 	CheckedAt, FailedSince       *time.Time
 	CreatedAt                    time.Time
@@ -101,6 +102,14 @@ type LegalData struct {
 	Register           *legalRegister // nur neuer Rahmen
 }
 
+// MonthsText: Wert des Formularfelds; beim Anlegen leer, bis jemand etwas einträgt.
+func (s legalSource) MonthsText() string {
+	if s.MonthsRaw != "" || s.ID == "" {
+		return s.MonthsRaw
+	}
+	return strconv.Itoa(s.Months)
+}
+
 func (h *Handler) canLegalView(r *http.Request) bool {
 	return h.hasPerm(r, permLegalView) || h.hasPerm(r, permLegalEdit)
 }
@@ -110,7 +119,17 @@ func (h *Handler) canLegalView(r *http.Request) bool {
 func parseLegalForm(v url.Values, today string) (legalSource, error) {
 	get := func(k string) string { return strings.TrimSpace(v.Get(k)) }
 	s := legalSource{Title: get("title"), Citation: get("citation"), URL: get("url"),
-		Retrieved: get("retrieved_on"), Mark: get("mark"), Kind: get("kind")}
+		Retrieved: get("retrieved_on"), Mark: get("mark"), Kind: get("kind"),
+		Edition: get("edition"), CheckURL: get("check_url"), CheckMode: get("check_mode"), ResponsibleID: get("responsible_id"),
+		MonthsRaw: get("interval_months")}
+	if s.CheckMode == "" {
+		s.CheckMode = "manual"
+	}
+	months, merr := strconv.Atoi(s.MonthsRaw)
+	if merr == nil {
+		s.Months = months
+	}
+	readLegalRegister(v, &s)
 	switch {
 	case s.Title == "" || len([]rune(s.Title)) > 200:
 		return s, uiError("Bitte einen Titel angeben (höchstens 200 Zeichen).")
@@ -126,10 +145,6 @@ func parseLegalForm(v url.Values, today string) (legalSource, error) {
 	if s.URL != "" && !legalLink(s.URL, "http", "https") {
 		return s, uiError("Der Link muss mit https:// oder http:// beginnen.")
 	}
-	s.Edition, s.CheckURL, s.CheckMode, s.ResponsibleID = get("edition"), get("check_url"), get("check_mode"), get("responsible_id")
-	if s.CheckMode == "" {
-		s.CheckMode = "manual"
-	}
 	if len([]rune(s.Edition)) > legalMaxState {
 		return s, uiError("Die Angabe zu Ausgabe/Stand ist zu lang (höchstens 1000 Zeichen).")
 	}
@@ -142,9 +157,13 @@ func parseLegalForm(v url.Values, today string) (legalSource, error) {
 	if s.CheckURL != "" && !legalLink(s.CheckURL, "https") {
 		return s, uiError("Die Prüfadresse muss mit https:// beginnen.")
 	}
-	s.Months = 12
+	if s.MonthsRaw == "" {
+		s.Months = 12
+		if s.CheckMode == "auto" {
+			s.Months = 1
+		}
+	}
 	if s.CheckMode == "auto" {
-		s.Months = 1
 		if s.CheckURL == "" {
 			s.CheckURL = s.URL
 		}
@@ -152,12 +171,8 @@ func parseLegalForm(v url.Values, today string) (legalSource, error) {
 			return s, uiError("Automatisch prüft das PDH nur Gesetze und Verordnungen bei www.gesetze-im-internet.de. Bitte „von Hand“ wählen.")
 		}
 	}
-	if raw := get("interval_months"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 || n > 120 {
-			return s, uiError("Der Abstand der Prüfung ist eine Zahl von 1 bis 120 Monaten.")
-		}
-		s.Months = n
+	if s.MonthsRaw != "" && (merr != nil || months < 1 || months > 120) {
+		return s, uiError("Der Abstand der Prüfung ist eine Zahl von 1 bis 120 Monaten.")
 	}
 	if s.Retrieved != "" {
 		d, err := time.Parse("2006-01-02", s.Retrieved)
@@ -165,7 +180,7 @@ func parseLegalForm(v url.Values, today string) (legalSource, error) {
 			return s, uiError("Bitte beim Abrufdatum einen Tag angeben, der nicht in der Zukunft liegt.")
 		}
 	}
-	return s, parseLegalRegister(v, &s)
+	return s, checkLegalRegister(s)
 }
 
 // legalLink: brauchbare Adresse mit einem der Protokolle, ohne Anmeldedaten.

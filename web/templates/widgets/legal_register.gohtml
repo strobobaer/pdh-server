@@ -195,7 +195,7 @@
       <option value="manual"{{if ne $f.CheckMode "auto"}} selected{{end}}>{{t "von Hand"}}</option>
       <option value="auto"{{if eq $f.CheckMode "auto"}} selected{{end}}>{{t "automatisch (nur gesetze-im-internet.de)"}}</option>
     </select></label>
-    <label class="lb-f"><span>{{t "Prüfen alle … Monate"}}</span><input class="form-input" type="number" name="interval_months" min="1" max="120" placeholder="{{t "automatisch 1, von Hand 12"}}" value="{{if $f.ID}}{{$f.Months}}{{end}}"></label>
+    <label class="lb-f"><span>{{t "Prüfen alle … Monate"}}</span><input class="form-input" type="number" name="interval_months" min="1" max="120" placeholder="{{t "automatisch 1, von Hand 12"}}" value="{{$f.MonthsText}}"></label>
     <label class="lb-f"><span>{{t "Verantwortliche Person"}}</span>{{template "legal-person" (dict "Name" "responsible_id" "Empty" "– Bereichsadministrator –" "People" .People "ID" $f.ResponsibleID "Who" $f.Responsible)}}</label>
     <label class="lb-f lg-wide"><span>{{t "Prüfadresse (leer = Link)"}}</span><input class="form-input" type="url" name="check_url" maxlength="2000" placeholder="https://…" value="{{$f.CheckURL}}"></label>
     <div class="lb-btns">
@@ -223,7 +223,7 @@
     </fieldset>
     <fieldset data-lg-step><legend>{{t "Wie oft?"}}</legend>
       <label class="lb-f"><span>{{t "Turnus in Monaten (0 = einmalig, leer = legt der Betrieb fest)"}}</span><input class="form-input" type="number" name="interval_months" min="0" max="240" value="{{$x.MonthsText}}"></label>
-      <label class="lb-f"><span>{{t "Erinnern (Tage vorher)"}}</span><input class="form-input" type="number" name="remind_days" min="0" max="365" value="{{$x.Remind}}"></label>
+      <label class="lb-f"><span>{{t "Erinnern (Tage vorher)"}}</span><input class="form-input" type="number" name="remind_days" min="0" max="365" value="{{$x.RemindText}}"></label>
       <label class="lg-check"><input type="checkbox" name="month_end" value="1"{{if $x.MonthEnd}} checked{{end}}> {{t "Fälligkeit zum Monatsende (z. B. TÜV)"}}</label>
     </fieldset>
     <fieldset data-lg-step><legend>{{t "Wer ist zuständig?"}}</legend>
