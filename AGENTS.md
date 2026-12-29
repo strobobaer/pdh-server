@@ -662,9 +662,12 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Firewall samt aller VLANs aus „Netzwerk“ (`net_segments`), nginx, Nextcloud; Test `TestIPWechselScript`), nur für Einzelserver; offen Probe an
     einem echten Server (`pipi`, nur mit dem Anwender). Dauerregel: Die Adresse ändert es nur über `pdh-static-ip.sh`, Firewall-Regeln kommen nur dazu.
 
-33. **Schutz vor vollem Datenträger ohne Netzlaufwerk** (Fund 29.12.2026): Fehlt das Netzlaufwerk, wächst `pdh-wal-spool` ohne Grenze
-    (am Testverbund 13 GB in drei Tagen). Früh warnen und die Archivierung anhalten, bevor der Datenträger voll ist; dazu das
-    Abschalten im Verbund ohne Neustart des aktiven Servers.
+33. **Schutz vor vollem Datenträger ohne Netzlaufwerk** (Entwurf `2026-12-29-wal-schutz-design.md`): mit 0.82.509 gebaut, keine Migration
+    (`dr_guard.go`, `dr_gap.go`); Labor mit PostgreSQL 18 bestanden, offen Browserprüfung und Probe am Testverbund. Dauerregeln: Anhalten
+    entscheidet nur das Skript hinter `archive_command` und erst nach dem Vermerk `luecke/angehalten`; nur `drRelease` hebt es auf. Wer die
+    Archivierung unterbricht, führt eine Lücke (`Gaps`, `luecken.json`), nur eine danach begonnene Grundsicherung schließt sie. Ausschalten
+    ändert `archive_command` und startet nie neu; in Ordnern von `postgres` schreibt root nie selbst. Vor einer Datei, die ein anderes Programm
+    auf 0 Byte füllt, schützt das nicht. Offen beim Anwender: Schwellen einstellbar? Knopf „Zwischenspeicher leeren“, wenn das Laufwerk für immer weg ist?
 
 34. **SNMP v1, v2c und v3 mit und ohne Anmeldung** (Anwender 29.12.2026): mit 0.82.504 gebaut (Migration 590, `internal/integrations/snmp`,
     `snmp_store.go`, `pdh-snmp.js`; Nachtrag im Entwurf `2026-11-17-it-snmp-design.md`); offen Browserprüfung am Testverbund und Probe an echten

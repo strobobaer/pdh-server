@@ -187,13 +187,14 @@ touch "$DATA/recovery.signal"
   if [[ -n "$TIME" ]]; then echo "recovery_target_time = '$TIME'"; fi
 } >>"$DATA/postgresql.auto.conf"
 chown postgres:postgres "$DATA/recovery.signal" "$DATA/postgresql.auto.conf"
-systemctl start "postgresql@$PGVER-main"
+# ein Fehler hier (Postgres beendet sich gleich wieder) wird unten erklärt
+systemctl start "postgresql@$PGVER-main" || true
 done_=0
 for i in $(seq 1 1800); do
   r=$(runuser -u postgres -- psql -XAtqc 'SELECT pg_is_in_recovery()' 2>/dev/null || true)
   if [[ "$r" == f ]]; then done_=1; break; fi
   # Endet die Aufzeichnung vor dem Zeitpunkt, beendet sich Postgres – nicht 30 Minuten warten
-  if (( i > 10 )) && ! systemctl is-active --quiet "postgresql@$PGVER-main"; then
+  if (( i > 10 )) && pg_lsclusters -h "$PGVER" main | grep -qw down; then
     fail "Postgres hat die Wiederherstellung beendet.${TIME:+ Vermutlich reicht die Aufzeichnung nicht bis $TIME – letzter Stand dieser Grundsicherung: --base $NAME ohne --time.} Protokoll: journalctl -u postgresql@$PGVER-main und /var/log/postgresql/"
   fi
   (( i % 30 == 0 )) && info "… Datenbank wird noch wiederhergestellt ($((i / 60)) min)"

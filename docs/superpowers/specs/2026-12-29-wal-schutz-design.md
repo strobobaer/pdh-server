@@ -65,6 +65,9 @@ dort: übertragene WAL-Dateien wie bisher und der Vermerk.
 **Meldung und Rechte:** Karte „Ausfallschutz“ (nur Administratoren, wie die Seite), Meldung über `drWatch` einmal je
 Zustand – reine Zahlenänderungen melden nicht neu. Kein eigenes Widget.
 
+**Grenze:** Füllt etwas anderes den Datenträger auf 0 Byte, kann PostgreSQL kein neues WAL anlegen und bricht ab (im Labor
+nachgestellt; nach dem Platzschaffen lief es ohne Verlust weiter). Das verhindert nur mehr Platz.
+
 ## Plan
 
 1. Agent: Skript, Einschalten, Ausschalten ohne Neustart, Auffrischen (`dr_guard.go`, `dr_postgres.go`), Tests.
