@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pdh/internal/core/duedate"
+	"pdh/internal/core/tooling"
 	"pdh/pkg/database"
 )
 
@@ -320,6 +321,10 @@ func (r *Repository) DeleteIn(ctx context.Context, tx pgx.Tx, id string) (archiv
 	}
 	if err := Blocked(ctx, tx, id); err != nil {
 		return false, nil, err
+	}
+	// Schärfauftrag des Werkzeugarchivs: Werkzeuge ohne Ergebnis warten wieder – auch wenn die Aufgabe nur archiviert wird
+	if err := tooling.ReleaseTask(ctx, tx, id); err != nil {
+		return false, nil, database.Refused(err)
 	}
 	var booked bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM stock_movements WHERE task_id = $1::uuid)`, id).Scan(&booked); err != nil {
