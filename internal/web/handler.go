@@ -1458,6 +1458,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/e/{id}/setup/add", h.EasySetupAddWeb)                     // Nachtragen einer beendeten Rüstzeit
 	r.Post("/records/{refType}/{id}/it-asset", h.RecordITAssetWeb)
 	r.Post("/it/{id}/edit-web", h.ITEditWeb)
+	r.Post("/it/{id}/delete-web", h.ITDeleteWeb) // endgültig, nur Bereichsadministrator IT (it_delete.go)
 	r.Post("/it/{id}/status-web", h.ITStatusWeb) // FIX: war PUT, wird von Cloudflare/Nginx blockiert
 	r.Get("/storage", h.StoragePage)
 	r.Get("/storage/{id}", h.StorageDetailPage)
@@ -6993,18 +6994,31 @@ func (h *Handler) ITCreate(w http.ResponseWriter, r *http.Request) {
 		OS: r.FormValue("os"), InfrastructureID: optionalID(r.FormValue("infrastructure_id")), Notes: r.FormValue("notes"),
 	}
 	w.Header().Set("Content-Type", "text/html")
+	newFrame := h.newFrameFor(r)
+	fail := func(msg string) { // neuer Rahmen: Meldung in der Statusleiste, das Formular bleibt ausgefüllt
+		if newFrame {
+			setErrHead(w, msg)
+			w.Header().Set("HX-Reswap", "none")
+			return
+		}
+		fmt.Fprintf(w, "<tr><td>Fehler: %s</td></tr>", esc(msg))
+	}
 	_, catByKey := h.itCategories(r.Context())
 	if !itCategoryUsable(catByKey, string(in.Type), "") {
-		fmt.Fprint(w, "<tr><td>Fehler: Bitte eine gültige Kategorie wählen.</td></tr>")
+		fail("Bitte eine gültige Kategorie wählen.")
 		return
 	}
 	a, err := h.it.Create(r.Context(), in, u.ID)
 	if err != nil {
 		if errors.Is(err, it.ErrCategoryInvalid) {
-			fmt.Fprint(w, "<tr><td>Fehler: Bitte eine gültige Kategorie wählen.</td></tr>")
+			fail("Bitte eine gültige Kategorie wählen.")
 			return
 		}
-		fmt.Fprintf(w, "<tr><td>Fehler: %s</td></tr>", esc(err.Error()))
+		fail(plainErr(err))
+		return
+	}
+	if newFrame { // zum neuen Gerät: dort steht es auch im Baum, und ein zweiter Klick legt nichts doppelt an
+		w.Header().Set("HX-Redirect", "/it/"+a.ID)
 		return
 	}
 	label, icon := itCategoryLabelIcon(catByKey, string(a.Type))

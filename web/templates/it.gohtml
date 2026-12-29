@@ -28,7 +28,7 @@
 
 {{if or (not .NewFrame) .CanNewAsset}}<div id="new-asset" style="display:none" class="card">
   <div class="card-title">Asset erfassen</div>
-  <form hx-post="/it" hx-target="#asset-table tbody" hx-swap="afterbegin">
+  <form hx-post="/it" hx-target="#asset-table tbody" hx-swap="afterbegin"{{if .NewFrame}} hx-disabled-elt="find button[type=submit]"{{end}}>
     <div class="grid2">
       <div class="form-group"><label class="form-label">Name</label><input name="name" class="form-input" required placeholder="z.B. PDH-Server-01"></div>
       <div class="form-group"><label class="form-label">Typ</label>

@@ -64,12 +64,12 @@ func buildRolesTree(roles []roleRow, sel, lang string) treeView {
 	for _, ro := range roles {
 		if ro.Key == selKey {
 			v.Selected = selKey
-			v.Summary = tr(lang, "%d Rollen", len(roles))
+			v.Summary = countLine(lang, len(roles), "Rolle", "%d Rollen")
 			return v
 		}
 	}
 	v.Selected = ""
-	v.Summary = tr(lang, "%d Rollen", len(roles))
+	v.Summary = countLine(lang, len(roles), "Rolle", "%d Rollen")
 	return v
 }
 

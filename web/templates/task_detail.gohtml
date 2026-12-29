@@ -7,7 +7,7 @@
     {{if $.Work}}<h2 class="wt-dtitle">{{with vorgNr "task" $t.Number}}<span class="rec-nr">{{.}}</span> {{end}}{{$t.Title}}</h2>{{else}}<h1 style="font-size:18px;font-weight:600">{{with vorgNr "task" $t.Number}}<span class="rec-nr">{{.}}</span> {{end}}{{$t.Title}}</h1>{{end}}
     <p style="font-size:12px;color:var(--muted);margin-top:2px">{{$t.CreatedAgo}}{{if $t.ProjectName}} · Projekt: {{$t.ProjectName}}{{end}}</p>
   </div>
-  <span class="badge {{$t.PriorityClass}}" style="font-size:12px;padding:4px 12px">{{$t.Priority}}</span>
+  <span class="badge {{$t.PriorityClass}}" style="font-size:12px;padding:4px 12px">{{if $.NewFrame}}{{t (prioWord $t.Priority)}}{{else}}{{$t.Priority}}{{end}}</span>
   <span class="badge {{$t.StatusClass}}" style="font-size:12px;padding:4px 12px">{{$t.StatusLabel}}</span>
 </div>
 
@@ -52,7 +52,7 @@
       <div class="card-title"><span>Details</span><a class="card-action rec-tab" data-tab="edit" href="?tab=edit" style="padding:0"><i class="ti ti-edit"></i> Bearbeiten</a></div>
       <dl class="w11-props">
         <dt>Status</dt><dd><span class="badge {{$t.StatusClass}}">{{$t.StatusLabel}}</span></dd>
-        <dt>Priorität</dt><dd><span class="badge {{$t.PriorityClass}}">{{$t.Priority}}</span></dd>
+        <dt>Priorität</dt><dd><span class="badge {{$t.PriorityClass}}">{{if $.NewFrame}}{{t (prioWord $t.Priority)}}{{else}}{{$t.Priority}}{{end}}</span></dd>
         {{if $t.StartDate}}<dt>Start</dt><dd>{{$t.StartDate}}</dd>{{end}}
         <dt>Termin</dt><dd>{{if $t.DueDate}}{{$t.DueDate}}{{else}}–{{end}}</dd>
         <dt>Zugewiesen</dt><dd>{{if $t.AssigneeNames}}{{$t.AssigneeNames}}{{else}}–{{end}}</dd>

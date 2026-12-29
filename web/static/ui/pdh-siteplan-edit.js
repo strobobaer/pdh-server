@@ -80,9 +80,15 @@
       render();
     }
     function changed() { dirty = true; renderBar(); }
+    // Kurzname: nur der letzte Teil des Pfads – kommt er im Plan mehrfach vor, samt dem Teil davor
+    function shortName(a) {
+      var parts = String(a.name || '').split(' › '), leaf = parts[parts.length - 1];
+      var twice = areas.some(function (b) { return b !== a && b.target !== a.target && String(b.name || '').split(' › ').pop() === leaf; });
+      return twice && parts.length > 1 ? parts.slice(-2).join(' › ') : leaf;
+    }
     function areaName(a) {
       if (!a.target) return T('ohne Ziel');
-      return a.name + (a.moved ? ' – ' + T('liegt nicht mehr darunter') : '');
+      return shortName(a) + (a.moved ? ' – ' + T('liegt nicht mehr darunter') : '');
     }
 
     function send(path, opts, done) {
@@ -211,6 +217,7 @@
           'class': 'sp-area' + (i === sel ? ' is-sel' : '') + (a.moved ? ' is-moved' : '') + (a.target ? '' : ' is-open')
         }));
         var c = center(a.points), tag = el('span', 'sp-tag', areaName(a));
+        if (a.name) tag.title = a.name;
         tag.style.left = (c[0] * 100) + '%';
         tag.style.top = (c[1] * 100) + '%';
         dots.appendChild(tag);
@@ -317,6 +324,7 @@
         var row = el('div', 'sp-row' + (i === sel ? ' is-sel' : ''));
         var head = el('div', 'sp-row-head');
         var name = button(a.moved || !a.target ? 'ti-alert-octagon' : 'ti-vector', (i + 1) + '. ' + areaName(a), function () { select(i); });
+        if (a.name) name.title = a.name;
         name.setAttribute('aria-pressed', String(i === sel));
         head.appendChild(name);
         head.appendChild(button('ti-x', T('Fläche löschen'), function () { removeArea(i); }));

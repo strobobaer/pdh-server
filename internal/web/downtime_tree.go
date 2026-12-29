@@ -291,7 +291,7 @@ func buildDowntimeTree(in downtimeTreeInput) treeView {
 		}
 	}
 	labAssemble(&v, labTreeInput{Places: in.Places, Node: in.Node, SelID: in.SelID, Lang: in.Lang}, leaves, none, found, link)
-	v.Summary = fmt.Sprintf(tr(in.Lang, "%d Stillstände"), v.Total)
+	v.Summary = countLine(in.Lang, v.Total, "Stillstand", "%d Stillstände")
 	return v
 }
 

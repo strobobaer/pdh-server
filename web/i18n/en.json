@@ -8573,5 +8573,9 @@
   "Welche Betriebsmittel": "Which equipment",
   "Zuletzt gelöscht": "Recently deleted",
   "ausgewählt": "selected",
-  "nur für Administratoren": "administrators only"
+  "nur für Administratoren": "administrators only",
+  "– Art wählen –": "– Select type –",
+  "Messstelle": "Metering point",
+  "IT-Asset „%s“ endgültig löschen? Das geht nur, wenn keine Vorgänge, Zeiten oder Dateien daran hängen.": "Permanently delete IT asset “%s”? This only works if no records, times or files are attached to it.",
+  "Meldet es der Netz-Abgleich weiter, erscheint es dort wieder.": "If network sync keeps reporting it, it will appear there again."
 }

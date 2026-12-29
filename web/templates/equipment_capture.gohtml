@@ -24,7 +24,7 @@
   {{if .Form}}{{$f := .Form}}
   {{with $f.Error}}<div class="alert alert-error" role="alert">{{t .}}</div>{{end}}
   <div class="ec-search">
-    <div style="flex:1;min-width:0"><strong style="font-size:var(--fs-lg);overflow-wrap:anywhere">{{$f.Device.Name}}</strong><div class="ec-meta">{{t $f.Device.TypeLabel}}{{with $f.Device.Site}} · {{.}}{{end}}</div></div>
+    <div style="flex:1 1 240px;min-width:0"><strong style="font-size:var(--fs-lg);overflow-wrap:anywhere">{{$f.Device.Name}}</strong><div class="ec-meta">{{t $f.Device.TypeLabel}}{{with $f.Device.Site}} · {{.}}{{end}}</div></div>
     <a class="btn" href="/betriebsmittel/erfassen"><i class="ti ti-search" aria-hidden="true"></i> {{t "Anderes Gerät"}}</a>
     <a class="btn" href="/betriebsmittel/werte?geraet={{$f.Device.ID}}"><i class="ti ti-list-numbers" aria-hidden="true"></i> {{t "Erfasste Werte"}}</a>
   </div>

@@ -172,7 +172,7 @@ func buildProjectTree(in projectTreeInput) treeView {
 		}
 	}
 	labAssemble(&v, labTreeInput{Places: in.Places, Node: in.Node, SelID: in.SelID, Lang: in.Lang}, leaves, none, found, link)
-	v.Summary = fmt.Sprintf(tr(in.Lang, "%d Projekte"), v.Total)
+	v.Summary = countLine(in.Lang, v.Total, "Projekt", "%d Projekte")
 	return v
 }
 
@@ -400,6 +400,7 @@ func (h *Handler) projectsFramed(w http.ResponseWriter, r *http.Request, data Pr
 	}
 	cs := h.constructionSight(r)
 	h.projectTaskStats(r.Context(), cs, views)
+	h.projectNextMilestones(r.Context(), views)
 	hideLockedInfra(cs, views)
 	if loadErr != nil {
 		f.LoadError = "Die Projekte konnten nicht geladen werden."

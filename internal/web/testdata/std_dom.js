@@ -322,5 +322,17 @@ function switchPane(t, name) {
     (t.doc.listeners.input || []).forEach((f) => f({ target: { form, closest: () => form } }));
     assert.strictEqual(form.attrs['data-rec-dirty'], ribbonSave && marked ? '1' : undefined, 'ohne Standardgruppe: ' + ribbonSave + ', markiert: ' + marked);
   }
+  // mit dem eigenen Knopf gespeichert (hx-post): nicht mehr „geändert“; bei Ablehnung oder weiterem Tippen bleibt es so
+  for (const c of [{ want: undefined }, { fail: true, want: '1' }, { typed: true, want: '1' }]) {
+    t = build({ sel: 'n1' });
+    const form = el({ 'hx-post': '/x', 'data-band-save': '' }, { tagName: 'FORM', hasAttribute(n) { return n in this.attrs; } });
+    const type = () => t.doc.listeners.input.forEach((f) => f({ target: { form, closest: () => form } }));
+    const ev = (n, ok) => (t.doc.listeners[n] || []).forEach((f) => f({ detail: { elt: form, requestConfig: { elt: form, verb: 'post' }, successful: ok, xhr: { getResponseHeader: () => '', responseText: '' } } }));
+    type();
+    ev('htmx:beforeRequest');
+    if (c.typed) type();
+    ev('htmx:afterRequest', !c.fail);
+    assert.strictEqual(form.attrs['data-rec-dirty'], c.want, 'nach dem Speichern: ' + JSON.stringify(c));
+  }
   console.log('ok');
 })().catch((e) => { console.error(e); process.exit(1); });

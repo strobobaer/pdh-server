@@ -250,7 +250,7 @@
       {{range $k.Items}}{{if eq .Status "superseded"}}{{template "obligation-row" (dict "O" . "K" $k "NodeID" $.Node.ID "Users" $.Users "Today" $.Today "EditKinds" $.ObEditKinds "Partners" $.Partners "CanForm" $.CanForm "Office" (and $.CanForm $.NewFrame))}}{{end}}{{end}}
     </details>{{end}}
     {{if not $k.Items}}<div class="rec-sub" style="padding:10px 0">{{t $k.Def.Empty}}</div>{{end}}
-    {{if $k.Rights.Edit}}<div id="ob-new-{{$k.Def.Key}}" class="ob-new" hidden>{{template "obligation-form" (dict "O" nil "Users" $.Users "Action" (printf "/infrastructure/%s/obligations" $.Node.ID) "Kind" $k.Def.Key "EditKinds" $.ObEditKinds "Partners" $.Partners "Orders" $.OrdersDefault)}}</div>{{end}}
+    {{if $k.Rights.Edit}}<div id="ob-new-{{$k.Def.Key}}" class="ob-new" data-stay-new hidden>{{template "obligation-form" (dict "O" nil "Users" $.Users "Action" (printf "/infrastructure/%s/obligations" $.Node.ID) "Kind" $k.Def.Key "EditKinds" $.ObEditKinds "Partners" $.Partners "Orders" $.OrdersDefault)}}</div>{{end}}
   </div>
   {{end}}
   <p class="rec-sub"><i class="ti ti-bell"></i> Erinnerung: Die verantwortliche Person (sonst die Admins) bekommt eine Chat-Nachricht von „Service“ – zu Beginn des Vorlaufs und noch einmal, wenn die Fälligkeit überschritten ist.{{range .ObKinds}}{{if .Def.Cyber}} {{t "Cybersecurity sehen nur Personen mit dem Recht dafür."}}{{end}}{{end}}</p>
@@ -769,6 +769,7 @@ function obSync(form) {
 document.addEventListener('change', e => {
   if(e.target.matches && e.target.matches('.ob-form select[name="kind"]')) obSync(e.target.closest('.ob-form'));
 });
+document.addEventListener('pdh:stay-shown', e => e.target.querySelectorAll('.ob-form').forEach(obSync)); // nach dem Neuladen wieder geöffnet (pdh-stay.js)
 function openAddChild() {
   recTab('overview');
   const box = document.getElementById('add-child');

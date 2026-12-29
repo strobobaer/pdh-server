@@ -1,8 +1,8 @@
 {{template "base" .}}
 {{define "content"}}
-<div class="page-header">
+{{if .NewFrame}}<h2 class="wt-dtitle"><i class="ti ti-map-2" aria-hidden="true"></i> {{t "Lageplan"}} – {{.Name}}</h2>{{else}}<div class="page-header">
   <h1><i class="ti ti-map-2"></i> {{t "Lageplan"}} – {{.Name}}</h1>
-</div>
+</div>{{end}}
 {{if .Node}}<p><a href="/infrastructure/{{.Node}}"><i class="ti ti-arrow-left"></i> {{.Name}}</a></p>{{end}}
 <div class="card">{{template "siteplan-editor" .}}</div>
 {{end}}

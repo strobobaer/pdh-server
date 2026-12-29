@@ -49,6 +49,7 @@ type ProjectView struct {
 	Progress                           int
 	NextDue                            string
 	NextOverdue                        bool
+	NextWhat                           string // Name des Meilensteins, wenn er der nächste Termin ist (nur neuer Rahmen)
 }
 
 // projectTaskLock: Bedingung „Aufgabe nicht an einer für die Person gesperrten Anlage im Bau“
@@ -120,6 +121,44 @@ func (h *Handler) projectTaskStats(ctx context.Context, cs constructionSight, vi
 		if next != nil {
 			v.NextDue, v.NextOverdue = next.Format("02.01.2006"), overdue > 0 && next.Before(today) // Wartende sind nie überfällig
 		}
+	}
+}
+
+// projectNextMilestones: der früheste offene Meilenstein zählt als nächster Termin, wenn er vor der
+// nächsten Aufgabe liegt. Es gilt die Prognose, sonst der geplante Tag. Wer das Projekt sieht, sieht
+// auch seine Meilensteine – eine weitere Sichtregel gibt es nicht.
+func (h *Handler) projectNextMilestones(ctx context.Context, views []ProjectView) {
+	if h.db == nil || len(views) == 0 {
+		return
+	}
+	idx := map[string]int{}
+	ids := make([]string, 0, len(views))
+	for i, v := range views {
+		idx[v.ID] = i
+		ids = append(ids, v.ID)
+	}
+	rows, err := h.db.Query(ctx, `
+		SELECT DISTINCT ON (project_id) project_id::text, name, COALESCE(forecast_date, planned_date)
+		  FROM project_milestones
+		 WHERE project_id = ANY($1::uuid[]) AND status NOT IN ('reached', 'dropped') AND reached_date IS NULL
+		 ORDER BY project_id, COALESCE(forecast_date, planned_date), sort_order`, ids)
+	if err != nil {
+		componentLog("projekte").Error().Err(err).Msg("nächste meilensteine laden")
+		return
+	}
+	defer rows.Close()
+	today := localDate(time.Now())
+	for rows.Next() {
+		var id, name string
+		var day time.Time
+		if rows.Scan(&id, &name, &day) != nil {
+			continue
+		}
+		v := &views[idx[id]]
+		if task, err := time.Parse("02.01.2006", v.NextDue); err == nil && !day.Before(task) {
+			continue
+		}
+		v.NextDue, v.NextWhat, v.NextOverdue = day.Format("02.01.2006"), name, day.Before(today)
 	}
 }
 

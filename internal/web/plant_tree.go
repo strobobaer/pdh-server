@@ -1,7 +1,6 @@
 package web
 
 import (
-	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -163,7 +162,7 @@ func buildMeterTree(in meterTreeInput) treeView {
 		NoneID: meterNodeForeign, NoneName: tr(in.Lang, "Anlage ohne Zugang"), NoneIcon: "ti-lock",
 		Keep: keep, Mark: mark, SelLeaf: in.SelID, Compress: true,
 		NodeURL: func(id string) string { return link("infra", id) }})
-	v.Summary = fmt.Sprintf(tr(in.Lang, "%d Messstellen"), v.Total)
+	v.Summary = countLine(in.Lang, v.Total, "Messstelle", "%d Messstellen")
 	if in.SelID != "" && !found {
 		v.SelHint = tr(in.Lang, "Nicht in der gewählten Ansicht")
 	}

@@ -12,14 +12,30 @@ im Kapitel „Versionen & Updates“ an.
 
 ## [0.82.488] – 2026-12-28
 
+### Neu
+- IT-Assets lassen sich endgültig löschen (Menüband „Löschen“, nur Bereichsadministrator IT), wenn nichts mehr daran hängt. Sonst nennt das PDH, was noch da ist; dann hilft „Außer Dienst“.
+- Projektliste: neue Spalte „Zuständig“, und beim nächsten Termin zählen jetzt auch Meilensteine mit.
+
+### Geändert
+- Handbuch: Die Neuinstallation steht jetzt auch als ein einziger Befehl zum Kopieren da, und die Schlussmeldung nennt, wo der Einrichtungscode steht.
+- IT-Assets: Nach „Erfassen“ öffnet sich das neue Gerät. Fehler stehen in der Statusleiste, das Formular bleibt ausgefüllt.
+- Wartung, Störung, Ticket und Aufgabe: Die leere Leiste mit dem Knopf „Warten“ ist weg; „Warten“ steht im Menüband. Läuft eine Wiedervorlage, erscheint die Leiste wie bisher.
+- Lageplan bearbeiten: Die Flächen tragen nur noch den eigenen Namen statt des ganzen Pfads; der Pfad steht im Hinweis beim Darüberfahren.
+- Verschobene Fälligkeiten am Handy: jeder Termin als Block, die Knöpfe sind ohne seitliches Rollen erreichbar.
+
 ### Behoben
 - Erstinstallation: Ein neuer Server, der noch auf die Einrichtung im Browser wartet, gilt nicht mehr als Fehler; Grafana, n8n, pgAdmin, code-server und ESPHome werden jetzt gleich mit eingerichtet.
 - Erstinstallation: Der Einrichtungscode bleibt gültig, wenn das PDH während der Einrichtung neu startet (höchstens 24 Stunden).
 - Erstinstallation: Ist die Einrichtung im Browser schon geöffnet, startet das Skript das PDH nicht mehr neu, sondern nennt am Ende den nächsten Schritt.
 - Erstinstallation: Erreicht das PDH seine Datenbank nicht, sagt das Skript das jetzt ausdrücklich.
-
-### Geändert
-- Handbuch: Die Neuinstallation steht jetzt auch als ein einziger Befehl zum Kopieren da, und die Schlussmeldung nennt, wo der Einrichtungscode steht.
+- Betriebsmittel: „Neues Gerät“ öffnet jetzt das Formular mit wählbarer Art.
+- „Speichern“ im Menüband blieb orange, wenn du mit dem Knopf im Formular gespeichert hast; „Zuständig“ und der Baum zeigten noch den alten Stand.
+- Nach dem Anlegen einer Prüfpflicht öffnete sich das leere Formular wieder.
+- Am Handy zeigte „Alle Personen“, „Alle Projekte“ usw. im Baum keine Liste.
+- Anlagenauswahl: Die Knöpfe Standort, Kostenstelle und Lageplan brechen auf schmalen Anzeigen um, und das Aufklappfeld liegt nicht mehr unter Seitenleiste oder Fußzeile.
+- Prioritäten und die Monatsnamen im Zeitstrahl stehen auf Deutsch bzw. in deiner Sprache statt auf Englisch.
+- Meldungen am Vorgang zeigen Hinweise aus dem Chat ohne Sternchen und ohne Adressen.
+- Darstellung: Kartentitel nicht mehr auseinandergezogen, Betriebsmittelausgabe mit passenden Feldbreiten und Abständen, „Betriebsmittel“ in der Leiste links ganz lesbar, Gerätename beim Erfassen am Handy, Nummern im KI-Zugang innerhalb der Karte, „1 Projekt“ statt „1 Projekte“.
 
 ### Sicherheit
 - Setzt ein Administrator die Zwei-Faktor-Anmeldung einer Person zurück (oder die IT mit `pdh 2fa-reset`), wird jetzt auch die PDH-App auf allen ihren Geräten abgemeldet. Die Person bekommt darüber eine Nachricht und koppelt ihr Telefon wieder.

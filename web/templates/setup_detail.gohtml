@@ -71,7 +71,7 @@
   <div>
     <div class="card">
       <div class="card-title"><span>Details</span>{{if .CanEdit}}<a class="card-action rec-tab" data-tab="edit" href="?tab=edit" style="padding:0"><i class="ti ti-edit"></i> Bearbeiten</a>{{end}}</div>
-      <dl class="w11-props">
+      <dl class="w11-props" data-fresh="props">
         <dt>Status</dt><dd><span class="badge {{.StatusClass}}">{{.StatusText}}</span></dd>
         <dt>Anlage</dt><dd><a href="/infrastructure/{{.InfraID}}" style="color:var(--accent)">{{.InfraName}}</a></dd>
         <dt>Grund</dt><dd>{{.E.ReasonName}}</dd>

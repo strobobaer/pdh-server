@@ -516,7 +516,7 @@ html:not(.frame-ui) .global-footer.warn .footer-progress-label{visibility:hidden
 .infra-picker-selected{flex:1;min-width:0;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .infra-picker-search{margin-bottom:8px;display:flex;gap:6px;flex-wrap:wrap}
 .infra-picker-search .form-input{flex:1;min-width:180px}
-.infra-picker-mode{display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden}
+.infra-picker-mode{display:inline-flex;flex-wrap:wrap;max-width:100%;border:1px solid var(--border);border-radius:6px;overflow:hidden}
 .infra-picker-mode button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;padding:5px 9px;cursor:pointer;white-space:nowrap}
 .infra-picker-mode button[aria-pressed="true"]{background:rgba(var(--accent-rgb),.14);color:var(--text);font-weight:600}
 .infra-picker-group{flex:1;text-align:left;background:transparent;border:0;color:var(--text);padding:6px;border-radius:6px;cursor:pointer;min-width:0;font:inherit;font-weight:600}
@@ -1524,6 +1524,17 @@ html.frame-ui .look-mark button{margin-top:var(--sp-2)}
 .ch-bar2{background:var(--err)}.ch-bar3{background:var(--info)}
 
 /* Verschobene Fälligkeiten (due_shifts.gohtml) */
+/* Kartentitel mit Symbol vorn: Symbol und Text beieinander, nur das letzte Element (Knopf, Zahl) rechts außen */
+html.frame-ui .card-title:has(>.ti:first-child){justify-content:flex-start;gap:var(--sp-2)}
+html.frame-ui .card-title:has(>.ti:first-child)>:last-child:not(:first-child){margin-left:auto}
+html.frame-ui .card>.hb-steps{padding-left:var(--sp-6)} /* Nummern innerhalb der Karte */
+html.frame-ui .card>.hb-steps li{margin-bottom:var(--sp-2)}
+html.frame-ui .grid2>.form-group{min-width:0} /* breite Auswahl sprengt am Handy sonst die Spalte */
+html.frame-ui label.form-group{display:block} /* sonst wirkt der Abstand nach unten nicht und Knöpfe kleben am Feld */
+/* „Warten“ steht im Menüband: ohne laufende Wiedervorlage bleibt nur die (leere) Meldungszeile */
+html.frame-ui:not(.pdh-embedded) .wait-box:has(>.wait-text:empty){margin:0;padding:0;border:0;background:none;box-shadow:none}
+html.frame-ui:not(.pdh-embedded) .wait-box:has(>.wait-text:empty)>.btn{display:none}
+html.frame-ui input[type=file].form-input::file-selector-button{margin-right:var(--sp-2);padding:var(--sp-1) var(--sp-3);border:1px solid var(--border);border-radius:var(--r-s);background:var(--bg3);color:var(--text);font:inherit;cursor:pointer}
 .due-card{margin-bottom:var(--sp-3);padding:var(--sp-3)}
 .due-note{color:var(--muted);margin:var(--sp-2) 0}
 .due-scroll{overflow-x:auto}
@@ -1531,6 +1542,17 @@ html.frame-ui .look-mark button{margin-top:var(--sp-2)}
 .due-table th,.due-table td{text-align:left;padding:var(--sp-2);border-bottom:1px solid var(--border);vertical-align:middle}
 .due-acts form{display:inline-block;margin-right:var(--sp-2)}
 .due-away{color:var(--warn)}
+/* Handy: jede Zeile als Block, die Knöpfe ohne seitliches Rollen erreichbar */
+@media (max-width:640px){
+  .due-stack thead{display:none}
+  .due-stack,.due-stack tbody,.due-stack tr,.due-stack td{display:block;width:auto}
+  .due-stack tr{padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}
+  .due-stack td{border:0;padding:var(--sp-1) 0;overflow-wrap:anywhere}
+  .due-stack td[data-label]::before{content:attr(data-label) ": ";color:var(--muted)}
+  .due-stack .due-acts{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+  .due-stack .due-acts:empty{display:none}
+  .due-stack .due-acts form{margin:0}
+}
 
 /* Lageplan: Editor (siteplan_edit.gohtml) und Ansicht in der Auswahl (pdh-siteplan.js) */
 .sp-bar{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin-bottom:var(--sp-2)}

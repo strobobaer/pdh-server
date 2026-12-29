@@ -8573,5 +8573,9 @@
   "Welche Betriebsmittel": "Ce echipamente",
   "Zuletzt gelöscht": "Șterse recent",
   "ausgewählt": "selectate",
-  "nur für Administratoren": "doar pentru administratori"
+  "nur für Administratoren": "doar pentru administratori",
+  "– Art wählen –": "– Alege tipul –",
+  "Messstelle": "Punct de măsurare",
+  "IT-Asset „%s“ endgültig löschen? Das geht nur, wenn keine Vorgänge, Zeiten oder Dateien daran hängen.": "Ștergi definitiv echipamentul IT „%s”? Este posibil doar dacă nu are înregistrări, timpi sau fișiere asociate.",
+  "Meldet es der Netz-Abgleich weiter, erscheint es dort wieder.": "Dacă sincronizarea rețelei îl raportează în continuare, va apărea din nou acolo."
 }
