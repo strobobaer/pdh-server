@@ -625,6 +625,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     **Auch beim Erstellen einer PDF** (Anwender 29.12.): erst Vorschau, dann „Als PDF speichern“, „Drucken“ oder „Abbrechen“; abgelegt oder
     verschickt wird erst nach der Bestätigung. Automatische PDFs (Zeitplan, Mailversand) laufen ohne Vorschau weiter.
 
+32. **IP-Wechsel mit einem Skript** (Anwender 29.12.2026): `scripts/pdh-ip-wechsel.sh` mit 0.82.496 gebaut (Adresse mit Rückfallfrist,
+    Firewall samt aller VLANs aus „Netzwerk“ (`net_segments`), nginx, Nextcloud; Test `TestIPWechselScript`), nur für Einzelserver; offen Probe an
+    einem echten Server (`pipi`, nur mit dem Anwender). Dauerregel: Die Adresse ändert es nur über `pdh-static-ip.sh`, Firewall-Regeln kommen nur dazu.
+
 ### Wartet auf den Anwender
 
 1. Alte Editoren und `label_templates`: Claude testet (automatisch und im Browser an lokaler Testinstanz) und legt eine
