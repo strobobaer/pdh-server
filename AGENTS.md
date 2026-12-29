@@ -609,6 +609,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (dauerhafte Hinweise nie; `TestAnswersMarked`). IP-Adressen prüft `it.CheckIP`. Lehnt eine Seite eine Eingabe ab, nennt sie das Feld
     (`inField`/`setFieldHead` in `form_error.go`, `data-refuse-stay` am Formular); fehlende mitgelieferte Vorlagen legt nur
     `document.RestoreShipped` wieder an.
+    **Browserprüfung 0.82.499** (29.12.2026): Etiketten samt QR-Codes und Team-Gerät ok, keine wichtigen Funde. Folgepaket (klein, offen): Designer-Vorschau
+    meldet bei zwei raschen Klicks einen Fehler (`request_once.go`, 303); Platzname in der Hauptzeile schmaler Teile-Etiketten gekürzt statt
+    zweizeilig; „Text nachtragen“ auf dem Handy versteckt und Zeile erst nach Neuladen aktuell; `/inventory/labels` auf dem Handy zu breit und
+    kontrastarm; Worttrennung „sch“; ungültige Zahlen im Designer ohne Hinweis. Bericht und Bilder: `D:/pdh-tmp/abn499`. Nicht geprüft: Team-Gerät mit echtem Telefon.
 
 28. **IT-Assets samt Vorgängen löschen** (Anwender 29.12.2026, **im Bau** in `D:/pdh-p-itdel`; Entwurf `2026-12-29-it-assets-loeschen-design.md` samt Antworten: Nachweise archivieren, gemeinsame Vorgänge behalten, bei fremder Abteilung Gerät stehen lassen, Vorgemerkte nach **30 Tagen automatisch**, Netzwerksuche gesperrt): heute verhindert `it_delete.go` das
     Löschen, sobald etwas am Gerät hängt. Gewünscht: einzeln, mehrere angekreuzte oder alle gefilterten IT-Assets löschen, zugehörige
