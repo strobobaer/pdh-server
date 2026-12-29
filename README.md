@@ -323,11 +323,13 @@ Die Web-UI wird unter `/` gemountet.
 http://localhost:8090/
 ```
 
-Templates werden aus folgendem Pfad geladen:
+Vorlagen (`web/templates`), Uebersetzungen (`web/i18n`), Symbole und Skripte (`web/static`) und Migrationen
+(`migrations`) sind in das Programm eingebettet (`programfiles.go`, `assets.go`). Der Quellordner daneben spielt im
+Betrieb keine Rolle – so startet das PDH auch mitten in einem Update.
 
-```text
-web/templates/base.gohtml
-```
+Nur fuer die Entwicklung: `PDH_DEV_FILES=.` liest Vorlagen, Uebersetzungen und Migrationen aus dem angegebenen Ordner
+(`make run` setzt das). Geaenderte Seiten wirken dann beim naechsten Aufruf, die gemeinsamen Bausteine nach einem Neustart.
+Nie im Betrieb setzen.
 
 Uploads werden lokal im Ordner `uploads/` gespeichert und unter `/uploads/` ausgeliefert.
 

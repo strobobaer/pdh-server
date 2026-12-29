@@ -646,6 +646,10 @@ Tailnet; TIA-Baustein in PLCSIM; SNMP an echten Geräten; Handscanner, Handy, To
 - **Migrationen:** nie ändern oder löschen (Ausnahme: wirklich nie gelaufen); jede neue vor dem Merge zweimal
   hintereinander gegen eine echte frische Postgres (Docker, zufälliger Port, danach entfernen) laufen lassen, nicht nur
   `TestMigrationsFrozen`. Nummern vor dem Merge gegen `origin/main` prüfen (Umnummerieren ist üblich).
+- **Programmdateien:** Der Server liest Vorlagen, Übersetzungen, Migrationen und Skripte nie aus dem Quellordner (der ist beim
+  Update schon weiter), sondern eingebettet: Seiten über `parsePages` (`internal/web/program_files.go`), sonst
+  `pdh.Files()`/`pdh.Migrations()` (`programfiles.go`; Wächter `TestNoRuntimeReadsFromSourceTree`). Seiten ohne neuen Bau
+  ändern: `PDH_DEV_FILES=.` – nur zur Entwicklung, nie im Betrieb.
 - **Schnittstelle:** ein schreibender Weg unter `/api/v1` braucht eine Regel in `gateRules` oder einen begründeten Eintrag in
   `apiV1OpenWrites`, sonst 404 (`TestAPIV1WritesAreGuarded`); lesende Wege ebenso (`apiV1OpenReads`,
   `TestAPIV1ReadsAreGuarded`). Schreibende Aufrufe brauchen einen eindeutigen Pfad.

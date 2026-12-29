@@ -2,7 +2,7 @@
 # (compose.yaml: context ../..).
 #   src: Quellen + Modul-Cache, PDH-Server und fakeha gebaut; darin läuft der
 #        Crawler (go test -tags mirrorlab).
-#   app: PDH wie in der Produktion (migrations/ und web/ neben dem Programm),
+#   app: PDH wie in der Produktion; migrations/ und web/ liegen nur für den Versuch „version“ daneben (pdh-loop.sh),
 #        unter einer Neustart-Schleife statt systemd.
 FROM golang:1.27.5-bookworm AS src
 WORKDIR /src

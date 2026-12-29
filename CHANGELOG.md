@@ -10,6 +10,13 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.493] – 2026-12-29
+
+### Behoben
+- Update: Startet das PDH neu, während die neue Version noch gebaut wird, läuft es jetzt mit der bisherigen Version weiter. Bisher brach der Start ab, bis die neue Version fertig war.
+- Update: Die bisherige Version führt in dieser Zeit keine Datenbank-Änderungen der neuen Version mehr aus.
+- Beim Update **auf** diese Version kann das ein letztes Mal auftreten: Startet das PDH dabei von selbst neu, ist es bis zum Ende des Updates nicht erreichbar.
+
 ## [0.82.492] – 2026-12-29
 
 ### Neu
