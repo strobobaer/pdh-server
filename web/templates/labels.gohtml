@@ -55,7 +55,7 @@
   <h1 class="pp-title">{{t .Title}}<small>{{t "Druckvorschau"}} · {{len .Labels}} {{t "Etikett(en)"}}{{if gt .Copies 1}} × {{.Copies}}{{end}}</small></h1>
   {{range .Params}}<input type="hidden" name="{{.Key}}" value="{{.Value}}">{{end}}
   {{if not .Assets}}
-  <details class="lsel pp-pop" {{if .NeedSelect}}open{{end}}>
+  <details class="lsel pp-pop" ontoggle="lselFit()" {{if .NeedSelect}}open{{end}}>
     <summary class="pp-btn">{{t "Lagerort wählen"}}{{$n := 0}}{{range .Tree}}{{if .Selected}}{{$n = 1}}{{end}}{{end}}{{if $n}} ✓{{end}}</summary>
     <div class="lsel-box">
       <input type="search" placeholder="{{t "Lager, Regal, Fach, Platz suchen …"}}" aria-label="{{t "Lager, Regal, Fach, Platz suchen …"}}" oninput="lselFilter(this.value)">
@@ -86,7 +86,7 @@
   <p class="pp-msg" role="status" aria-live="polite"></p>
 </form>
 
-{{if .Error}}<div class="err">{{.Error}}</div>{{end}}
+{{if .Error}}<div class="err" role="alert">{{.Error}}</div>{{end}}
 
 <div class="preview {{if not .Size.Sheet}}roll{{end}}">
 {{range .Pages}}
@@ -102,7 +102,11 @@
 {{end}}
 </div>
 {{if .Printers}}{{template "dymo-connect-js"}}{{end}}
-<script>function lselFilter(q){  q = q.trim().toLowerCase();  document.querySelectorAll('.lsel-box label[data-path]').forEach(function(l){ l.style.display = !q || l.dataset.path.toLowerCase().indexOf(q) >= 0 ? '' : 'none'; });}</script>
+<script>
+// die Auswahl bleibt im Bild, wo auch immer ihr Knopf steht
+function lselFit(){ var b = document.querySelector('.lsel-box'); if (!b) return; b.style.left = '0'; var over = b.getBoundingClientRect().right - document.documentElement.clientWidth + 8; if (over > 0) b.style.left = -over + 'px'; }
+addEventListener('resize', lselFit);
+function lselFilter(q){  q = q.trim().toLowerCase();  document.querySelectorAll('.lsel-box label[data-path]').forEach(function(l){ l.style.display = !q || l.dataset.path.toLowerCase().indexOf(q) >= 0 ? '' : 'none'; });}</script>
 </body>
 </html>
 {{end}}

@@ -1,11 +1,13 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"html/template"
 	"math"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -251,11 +253,12 @@ func (h *Handler) PartLabelsPage(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	data := LabelsPageData{
 		Size: labelSizeByKey(q.Get("size")), Sizes: labelSizes,
-		Copies: clampInt(q.Get("copies"), 1, 1, 50), Start: clampInt(q.Get("start"), 0, 0, 40),
 		ShowCat: q.Get("cat_line") != "0",
 		Title:   "Lagerplatz-Etiketten",
 		Logo:    h.labelLogo(),
 	}
+	var bad error
+	data.Copies, data.Start, bad = labelCounts(q)
 	// Lagerorte wählt der Baum im Formular selbst (node, stock)
 	for _, k := range []string{"part", "loc", "list", "cat", "q", "status", "lagerort"} {
 		for _, v := range q[k] {
@@ -274,8 +277,11 @@ func (h *Handler) PartLabelsPage(w http.ResponseWriter, r *http.Request) {
 		data.NeedSelect = true
 	} else {
 		if items, err = h.loadLabelItems(ctx, q, sc); err != nil {
-			data.Error = err.Error()
+			data.Error = plainErr(err)
 		}
+	}
+	if bad != nil {
+		data.Error = trErr(h.requestLang(r), bad)
 	}
 	base := h.publicBaseURL(r)
 	for i := range items {
@@ -359,6 +365,26 @@ func (h *Handler) renderLabelsPage(w http.ResponseWriter, r *http.Request, data 
 		data.Pages = append(data.Pages, flat[i:end])
 	}
 	h.renderPlain(w, "labels", "labels-page", data)
+}
+
+// printCount: eine Zahl der Druckansicht (Anzahl, freie Felder). Fehlt sie ganz, gilt def; leer, keine ganze Zahl oder
+// außerhalb der Grenzen wird abgelehnt, nie still begrenzt.
+func printCount(v url.Values, field, label string, def, min, max int) (int, error) {
+	if !v.Has(field) {
+		return def, nil
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(v.Get(field)))
+	if err != nil || n < min || n > max {
+		return def, inField(field, trErrorf("%s: Bitte eine ganze Zahl von %d bis %d eingeben.", trWord(label), min, max))
+	}
+	return n, nil
+}
+
+// labelCounts: Anzahl und freie Felder am Anfang eines Bogens.
+func labelCounts(v url.Values) (copies, start int, err error) {
+	copies, e1 := printCount(v, "copies", "Anzahl", 1, 1, 50)
+	start, e2 := printCount(v, "start", "Freie Felder am Anfang", 0, 0, 40)
+	return copies, start, cmp.Or(e1, e2)
 }
 
 func clampInt(s string, def, min, max int) int {

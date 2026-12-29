@@ -1141,7 +1141,7 @@ func (h *Handler) MilestoneMoveWeb(w http.ResponseWriter, r *http.Request) {
 	err = tx.QueryRow(r.Context(), `SELECT id::text, sort_order FROM project_milestones
 		WHERE project_id = $1::uuid AND sort_order `+cmp+` $2 ORDER BY sort_order `+ord+` LIMIT 1`, id, mySort).Scan(&other, &otherSort)
 	if err == nil {
-		if _, err = tx.Exec(r.Context(), `UPDATE project_milestones SET sort_order = CASE WHEN id = $1::uuid THEN $3 ELSE $4 END
+		if _, err = tx.Exec(r.Context(), `UPDATE project_milestones SET sort_order = CASE WHEN id = $1::uuid THEN $3::int ELSE $4::int END
 			WHERE id IN ($1::uuid, $2::uuid)`, mid, other, otherSort, mySort); err != nil {
 			h.msReply(w, r, id, database.UserError(err).Error(), false)
 			return

@@ -26,6 +26,7 @@ const (
 	Push       Feature = "push"
 	MailSMTP   Feature = "smtp"
 	MQTT       Feature = "mqtt"
+	Vault      Feature = "vault" // Kennwort-Tresor
 	Laws       Feature = "laws"   // automatische Prüfung der Rechtsquellen
 	Ollama     Feature = "ollama" // Copilot mit eigenem Modell
 )
@@ -59,6 +60,9 @@ var targets = []Target{
 	{Key: "docker-n8n", Host: "docker.n8n.io", Port: https, Purpose: "Zusatzdienste (Docker)", Feature: Docker, Probe: "https://docker.n8n.io/v2/"},
 	{Key: "ollama", Host: "ollama.com", Port: https, Purpose: "Copilot (Ollama)", Feature: Ollama, Probe: "https://ollama.com/"},
 
+	// Kennwort-Tresor (core/vaultdist): Abbild von ghcr.io (Dateien über *.githubusercontent.com, oben), Herkunftsprüfung über Sigstore
+	{Key: "vault-registry", Host: "ghcr.io", Port: https, Purpose: "Kennwort-Tresor", Feature: Vault, Probe: "https://ghcr.io/v2/"},
+	{Key: "vault-origin", Host: "tuf-repo-cdn.sigstore.dev", Port: https, Purpose: "Kennwort-Tresor", Feature: Vault, Probe: "https://tuf-repo-cdn.sigstore.dev/"},
 	{Key: "nc-download", Host: "download.nextcloud.com", Port: https, Purpose: "Nextcloud-Updates", Feature: Nextcloud, Probe: "https://download.nextcloud.com/"},
 	{Key: "nc-apps", Host: "apps.nextcloud.com", Port: https, Purpose: "Nextcloud-Updates", Feature: Nextcloud, Probe: "https://apps.nextcloud.com/"},
 	{Key: "pypi", Host: "pypi.org", Port: https, Purpose: "ESPHome (ESPPDH)", Feature: ESPHome, Probe: "https://pypi.org/simple/pip/"},

@@ -246,6 +246,10 @@ func TestKVPManageWithoutView(t *testing.T) {
 	// mit Ansichtsrecht dazu: Steuern geht wieder
 	both := e.role("vf_kb", map[string]string{"kvp.manage": "", "kvp.view": ""})
 	v := e.person("vf_km2", both)
+	e.do(e.h.KVPCheckWeb, "POST", "/kvp/"+id+"/check", v, p, url.Values{"check_result": {"effective"}, "check_note": {"gemessen"}})
+	if got := e.id(`SELECT COALESCE(check_result, '') || (checked_at IS NOT NULL)::text FROM kvp_ideas WHERE id = $1::uuid`, id); got != "effectivetrue" {
+		t.Errorf("Wirksamkeit prüfen: %q", got)
+	}
 	if w := e.do(e.h.KVPAdvanceWeb, "POST", "/kvp/"+id+"/status", v, p, url.Values{"to": {"parked"}, "note": {"später"}}); w.Code == http.StatusForbidden {
 		t.Errorf("Steuern mit Ansichtsrecht: %d", w.Code)
 	}

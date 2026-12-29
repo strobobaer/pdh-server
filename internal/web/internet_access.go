@@ -156,6 +156,7 @@ func (h *Handler) inetFeatures(ctx context.Context, st inetAgentStatus) map[inet
 		inet.Push:       has(`SELECT 1 FROM push_subscriptions`),
 		inet.MailSMTP:   env("PDH_SMTP_HOST") && os.Getenv("PDH_MAIL_TRANSPORT") != "graph",
 		inet.Laws:       h.db != nil && h.legalAutoOn(ctx),
+		inet.Vault:      has(`SELECT 1 FROM app_settings WHERE key = 'vault.config' AND value <> ''`),
 		inet.Ollama:     os.Getenv("PDH_COPILOT_BACKEND") == "ollama",
 		inet.MQTT:       has(`SELECT 1 FROM import_export_connections WHERE kind = 'mqtt' AND enabled AND COALESCE(config->>'broker_mode','') <> 'integrated'`),
 	}

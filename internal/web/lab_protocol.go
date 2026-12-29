@@ -453,7 +453,7 @@ func renderLabProtocolPDF(p *labProtocol) ([]byte, error) {
 const msgLabProtocolEarly = "Das Protokoll gibt es erst, wenn der Auftrag bewertet (bei Vier-Augen-Freigabe: freigegeben) ist."
 
 func labProtocolName(o labOrderRec) string {
-	return "Pruefprotokoll " + o.Number + " " + time.Now().In(workLocation).Format("2006-01-02") + ".pdf"
+	return "Prüfprotokoll " + o.Number + " " + time.Now().In(workLocation).Format("2006-01-02") + ".pdf"
 }
 
 // LabProtocolPreview: GET /lab/{id}/protocol – Vorschau des Protokolls (printRoute), abgelegt wird nichts. „Am Auftrag
@@ -499,8 +499,17 @@ func (h *Handler) LabProtocolPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if run := printRunOf(r); run != nil {
-		run.note = "Dieses Protokoll ist noch nicht am Auftrag abgelegt. Bis dahin trägt jede Seite den Aufdruck „Entwurf“."
-		run.deposit = &printDeposit{Action: "/lab/" + id + "/protocol", Label: "Am Auftrag ablegen", Stand: p.stand()}
+		stored, err := labProtocolStored(ctx, tx, id, p.stand())
+		if err != nil {
+			fail(err)
+			return
+		}
+		if stored {
+			run.note = msgLabProtocolKept
+		} else {
+			run.note = "Dieses Protokoll ist noch nicht am Auftrag abgelegt. Bis dahin trägt jede Seite den Aufdruck „Entwurf“."
+			run.deposit = &printDeposit{Action: "/lab/" + id + "/protocol", Label: "Am Auftrag ablegen", Stand: p.stand()}
+		}
 	}
 	w.Header().Set("Content-Type", "application/pdf")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": printDraftMark + " " + labProtocolName(o)}))
@@ -511,6 +520,18 @@ func (h *Handler) LabProtocolPreview(w http.ResponseWriter, r *http.Request) {
 // stand: Prüfsumme der Angaben im Protokoll, ohne den Zeitpunkt der Ausgabe (Urteile folgen aus den Werten).
 func (p *labProtocol) stand() string {
 	return dataStand(p.Company, p.Address, p.O, p.Features, p.Cells, p.Gauge, p.Testers)
+}
+
+const (
+	msgLabProtocolKept = "Dieses Protokoll ist schon am Auftrag abgelegt, seitdem hat sich nichts geändert. Ohne den Aufdruck „Entwurf“ druckst du es aus der abgelegten Datei am Auftrag, Reiter „Protokoll“."
+	msgLabProtocolSame = "Dieses Protokoll ist schon am Auftrag abgelegt, seitdem hat sich nichts geändert. Es wurde keine zweite Datei angelegt."
+)
+
+// labProtocolStored: Liegt am Auftrag schon ein Protokoll mit genau diesem Stand? Der Stand steht im Dateipfad.
+func labProtocolStored(ctx context.Context, tx pgx.Tx, id, stand string) (ok bool, err error) {
+	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM attachments WHERE ref_type = $1 AND ref_id = $2::uuid AND doc_kind = 'protocol'
+		AND strpos(filepath, $3) > 0)`, refLabOrder, id, "-"+stand+"-").Scan(&ok)
+	return ok && stand != "", err
 }
 
 // LabProtocolWeb: POST /lab/{id}/protocol – PDF-Protokoll erzeugen, am Auftrag ablegen und auf das Netzlaufwerk des Plans
@@ -548,14 +569,14 @@ func (h *Handler) LabProtocolWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	// Zustand, Werte und Freigabe unter einer Teilsperre des Auftrags lesen: Wieder öffnen, Werte ändern
-	// und Löschen (alle mit FOR UPDATE) warten, bis das Protokoll abgelegt ist.
+	// und Löschen (alle mit FOR UPDATE) warten, bis das Protokoll abgelegt ist; eine zweite Ablage ebenso.
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		labBack(w, r, id, "protocol", "", plainErr(err))
 		return
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM lab_orders WHERE id = $1::uuid FOR SHARE`, id); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM lab_orders WHERE id = $1::uuid FOR NO KEY UPDATE`, id); err != nil {
 		labBack(w, r, id, "protocol", "", plainErr(err))
 		return
 	}
@@ -583,6 +604,14 @@ func (h *Handler) LabProtocolWeb(w http.ResponseWriter, r *http.Request) {
 		labBack(w, r, id, "protocol", "", msgDepositStale)
 		return
 	}
+	switch same, err := labProtocolStored(ctx, tx, id, p.stand()); {
+	case err != nil:
+		labBack(w, r, id, "protocol", "", plainErr(err))
+		return
+	case same:
+		labBack(w, r, id, "protocol", msgLabProtocolSame, "")
+		return
+	}
 	data, err := renderLabProtocolPDF(p)
 	if err != nil {
 		componentLog("labor").Error().Err(err).Msg("protokoll-pdf")
@@ -592,7 +621,7 @@ func (h *Handler) LabProtocolWeb(w http.ResponseWriter, r *http.Request) {
 	uid := getUser(r).ID
 	day := time.Now().In(workLocation).Format("2006-01-02")
 	name := labProtocolName(o)
-	rel := filepath.Join(refLabOrder, id, "protokoll-"+strings.ToLower(o.Number)+"-"+day+"-"+randomHex(4)+".pdf")
+	rel := filepath.Join(refLabOrder, id, "protokoll-"+strings.ToLower(o.Number)+"-"+day+"-"+p.stand()+"-"+randomHex(4)+".pdf")
 	abs := filepath.Join(attachments.UploadDir, rel)
 	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
 		componentLog("labor").Error().Err(err).Msg("protokoll-ordner")

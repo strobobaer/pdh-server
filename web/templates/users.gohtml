@@ -16,7 +16,7 @@
 </div>
 {{if .Note}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Note}}</div>{{end}}
 {{if .ScopedToOwnTeam}}<p class="rec-sub" style="margin:0 0 var(--sp-3)"><i class="ti ti-lock"></i> {{t "Anmeldedaten ändert die Benutzerverwaltung. Du änderst Name, Telefon, Abteilung, Vorgesetzte/n, die Qualifikationen für den Schichtplan und die Nachweise."}}</p>{{end}}{{if .ExternalNew}}
-<p style="margin:0 0 var(--sp-3)"><button type="button" class="btn btn-small" onclick="openExternalModal()"><i class="ti ti-user-plus"></i> Zeitarbeitskraft anlegen</button> <span class="rec-sub">Schlanker Stamm ohne E-Mail, für Kräfte aus einer Zeitarbeitsfirma.</span></p>{{end}}
+<p class="lb-noprint" style="margin:0 0 var(--sp-3)"><button type="button" class="btn btn-small" onclick="openExternalModal()"><i class="ti ti-user-plus"></i> Zeitarbeitskraft anlegen</button> <span class="rec-sub">Schlanker Stamm ohne E-Mail, für Kräfte aus einer Zeitarbeitsfirma.</span></p>{{end}}
 
 {{if not .ScopedToOwnTeam}}
 <!-- Benutzer erstellen und bearbeiten (nur Benutzerverwaltung; Vorgesetzte bearbeiten im Benutzerstamm) -->

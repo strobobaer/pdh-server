@@ -1442,8 +1442,8 @@ func (h *Handler) KVPCheckWeb(w http.ResponseWriter, r *http.Request) {
 		kvpRedirect(w, r, "/kvp/"+k.ID+"?tab=pdca", "", errors.New("Bitte festhalten, woran die Wirksamkeit gemessen wurde (Ziel erreicht?)"))
 		return
 	}
-	_, err := h.db.Exec(r.Context(), `UPDATE kvp_ideas SET check_result=$1, check_note=$2, checked_at=CASE WHEN $1 = '' THEN NULL ELSE NOW() END,
-		checked_by=CASE WHEN $1 = '' THEN NULL ELSE $3::uuid END, updated_at=NOW() WHERE id=$4::uuid`, res, note, nullID(getUser(r).ID), k.ID)
+	_, err := h.db.Exec(r.Context(), `UPDATE kvp_ideas SET check_result=$1::text, check_note=$2, checked_at=CASE WHEN $1::text = '' THEN NULL ELSE NOW() END,
+		checked_by=CASE WHEN $1::text = '' THEN NULL ELSE $3::uuid END, updated_at=NOW() WHERE id=$4::uuid`, res, note, nullID(getUser(r).ID), k.ID)
 	if err == nil {
 		h.addHistory(r.Context(), "kvp", k.ID, "update", "check_result", k.CheckResult, res, "Wirksamkeit geprüft", getUser(r).ID)
 	}

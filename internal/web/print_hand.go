@@ -147,7 +147,7 @@ func (h *Handler) printHandOut(ctx context.Context, w http.ResponseWriter, r *ht
 
 // printHandStep: Rückmeldung des Fensters („weiter“ oder „frei“) mit der Zahl der gedruckten Etiketten. Mit dem letzten
 // gilt der Auftrag als gedruckt; used läuft dann genau einmal, mit der Zahl der Etiketten.
-func (h *Handler) printHandStep(w http.ResponseWriter, r *http.Request, to, name string, used func(n int)) {
+func (h *Handler) printHandStep(w http.ResponseWriter, r *http.Request, to, name string, cards bool, used func(n int)) {
 	lang, job, target, ctx := h.requestLang(r), printJobOf(r), printTarget(r, to), r.Context()
 	if job == "" {
 		writeGlobalBoardError(w, http.StatusBadRequest, tr(lang, msgPrintNoJob))
@@ -174,7 +174,7 @@ func (h *Handler) printHandStep(w http.ResponseWriter, r *http.Request, to, name
 		return
 	}
 	if p.done == p.total {
-		msg := tr(lang, "%d Etikett(en) an „%s“ gesendet", p.total, name)
+		msg := labelSentText(lang, cards, p.total, name)
 		if h.printHandMove(ctx, w, job, e, printStateOK, msg, false) {
 			used(p.total)
 			writeJSON(w, http.StatusOK, map[string]any{"success": true, "state": printStateOK, "message": msg})

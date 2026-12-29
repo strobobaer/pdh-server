@@ -215,6 +215,10 @@ func (s *Service) Create(ctx context.Context, parentID *string, name, nodeType, 
 // CreateWithDept: wie Create, mit eigener Abteilung des neuen Knotens (nil = keine, er erbt
 // vom Elternknoten). Die Rechte dazu prüft der Aufrufer.
 func (s *Service) CreateWithDept(ctx context.Context, parentID *string, name, nodeType, description, location, capacity, userID string, deptID *string) (*Node, error) {
+	if err := response.Need("name", name, "Bitte einen Namen angeben"); err != nil {
+		return nil, err
+	}
+	name = strings.TrimSpace(name)
 	t, ok := validType(nodeType)
 	if !ok {
 		return nil, fmt.Errorf("ungültiger typ %q (erlaubt: lagerort, regal, fach, platz)", nodeType)

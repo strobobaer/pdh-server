@@ -11,7 +11,7 @@
 @media print{body{background:#fff}}
 {{if .Design.Sheets}}{{$s := .Design.Size}}
 /* Karten aus der Vorlage (kx) oder mitgeliefert (kc, mit Rahmen) */
-.kxs{display:grid;grid-template-columns:repeat({{.Design.Cols}},{{$s.W}}mm);grid-auto-rows:{{$s.H}}mm;gap:4mm;justify-content:center;padding:6mm;overflow-x:auto;break-after:page;page-break-after:always}
+.kxs{display:grid;grid-template-columns:repeat({{.Design.Cols}},{{$s.W}}mm);grid-auto-rows:{{$s.H}}mm;gap:4mm;justify-content:safe center;padding:6mm;overflow-x:auto;break-after:page;page-break-after:always}
 .kx,.kc{position:relative;background:#fff;width:{{$s.W}}mm;height:{{$s.H}}mm;overflow:hidden;break-inside:avoid;page-break-inside:avoid}
 .kx{outline:.2mm dashed #999}
 .kc::after{content:"";position:absolute;inset:0;border:.5mm solid #111;border-radius:4mm;pointer-events:none}
@@ -43,6 +43,7 @@
   {{if .LogoOnly}}<p class="pp-note">{{t "Das Logo erscheint nur beim Drucken über dieses Gerät, nicht in der PDF-Datei."}}</p>{{end}}
   <p class="pp-msg" role="status" aria-live="polite"></p>
 </form>
+{{if .Error}}<p class="pp-refused" role="alert">{{.Error}}</p>{{end}}
 {{if .Design.Sheets}}
 {{range .Design.Sheets}}<div class="kxs">
 {{range .}}{{$it := .}}<div class="{{if $.Design.Std}}kc{{else}}kx{{end}}">{{range .Parts}}{{if eq .Kind "qr"}}<div class="lx-f lx-qr" style="{{.Style}}">{{$it.QR}}</div>{{else if eq .Kind "logo"}}<img class="lx-f lx-logo" style="{{.Style}}" src="{{$.Logo}}" alt="">{{else if eq .Kind "html"}}<div class="lx-f lx-svg" style="{{.Style}}">{{.HTML}}</div>{{else}}<div class="lx-f lx-t" style="{{.Style}}">{{.Text}}</div>{{end}}{{end}}</div>
