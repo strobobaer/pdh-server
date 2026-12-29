@@ -1932,7 +1932,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Den Auftrag mit <b>Fertigstellen</b> abschließen: <b>ohne Mängel</b> oder <b>mit Mängeln</b> wählen, Bemerkung und bei Bedarf den Prüfbericht als Datei mitgeben. Damit ist der Nachweis an der Anlage erfasst und die nächste Fälligkeit gesetzt. Ohne Ergebnis lässt sich der Auftrag nicht abschließen – auch nicht am Leitstand oder per Ziehen im Board.</li>
       <li>Bei Mängeln bietet PDH an, gleich ein Ticket anzulegen; nach dem Wechsel eines Schlauchs den Nachfolger.</li>
     </ol>
-    <p>Erfasst du die Durchführung stattdessen direkt am Eintrag (<b>Erledigt erfassen</b>) und deckt sie den Termin ab, schließt PDH den offenen Auftrag mit. Ist an ihm noch Material reserviert, bleibt er offen. Mit <b>Fälligkeit zum Monatsende</b> rückt der Termin auf den letzten Tag des Monats (z. B. TÜV).</p></div>
+    <p>Erfasst du die Durchführung stattdessen direkt am Eintrag (<b>Erledigt erfassen</b>) und deckt sie den Termin ab, schließt PDH den offenen Auftrag mit. Ist an ihm noch Material reserviert, bleibt er offen. Mit <b>Fälligkeit zum Monatsende</b> rückt der Termin auf den letzten Tag des Monats (z. B. TÜV). Gibt es den Tag im Zielmonat nicht, gilt dessen letzter: 31. August plus 6 Monate ist der 28. oder 29. Februar.</p></div>
   <div class="hb-howto" id="hb-hoses"><b><i class="ti ti-ripple"></i> So führst du die Schlauchliste einer Maschine</b>
     <ol class="hb-steps">
       <li>Maschine öffnen → Reiter <b>Verknüpfungen</b>. Die Liste zeigt je Schlauch Position, Kennung, Material, Einbaudatum, nächste Prüfung, nächsten Wechsel und den Stand.</li>
@@ -4147,8 +4147,30 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Bestätigen und anlegen</b>. Eine Anlage bekommt dieselbe Pflicht hier nie doppelt, auch nicht bei zweimaligem Drücken. Hat jemand die Pflicht seit deiner Vorschau geändert, legt PDH nichts an: Seite neu öffnen und noch einmal prüfen.</li>
     </ol>
     Umgekehrt geht es auch: An der Anlage unter <b>Prüfungen &amp; Nachweise</b> im Formular die <b>Pflicht aus dem Rechtskataster</b> wählen. Zur Wahl stehen nur Pflichten derselben Art. Beim Anlegen kommen Turnus und Monatsende von der Pflicht, bis du sie selbst änderst. Hat die Anlage mehrere Betriebsmittel, darf jedes eine eigene Prüfpflicht zur selben Pflicht haben, aber mit eigener Bezeichnung (z.&nbsp;B. „Kessel 1“, „Kessel 2“).</div>
-  <p><b>Gilt eine Vorschrift nicht für euch oder wurde sie ersetzt</b>, lassen sich ihre Pflichten nicht mehr anwenden. Prüfpflichten, die es an den Anlagen schon gibt, bleiben mit Frist und Verknüpfung stehen und tragen einen Hinweis. Ob sie weg können, entscheidest du an der Anlage.</p>
-  <p>Ist die zuständige Person <b>nicht mehr aktiv</b>, steht das an der Pflicht. Beim Anwenden wählst du dann eine andere.</p>
+  <h3 id="hb-betriebliche-pflichten">Betriebliche Pflichten ohne Anlage</h3>
+  <p>Manche Pflichten hängen an keiner Anlage: die jährliche Unterweisung, eine Meldung, die Gefährdungsbeurteilung. Sie stehen im Rechtskataster unter <b>Betriebliche Pflichten</b> (Menüband) und an der Vorschrift. Jede hat eine eigene Frist, Zuständige und Nachweise.</p>
+  <div class="hb-howto"><b><i class="ti ti-building"></i> So legst du eine betriebliche Pflicht an</b>
+    <ol class="hb-steps">
+      <li>Im Menüband <b>Betriebliche Pflichten</b>, dann <b>Neue betriebliche Pflicht</b>. Oder an der Vorschrift <b>Neue betriebliche Pflicht</b>. Einen Vorschlag mit dem Zeichen <b>betrieblich, ohne Anlage</b> übernimmst du wie jeden anderen; danach öffnet sich gleich das Formular für Frist und Zuständige.</li>
+      <li>Bezeichnung, Vorschrift und Paragraf eintragen. <b>Nächste Frist</b> und Turnus angeben. Ohne Datum erinnert das PDH nicht; die Pflicht steht dann als <b>ohne Frist</b> in der Liste.</li>
+      <li><b>Abteilung</b> ist freiwillig. Mit Abteilung sehen die Pflicht nur Personen mit dem Recht in dieser Abteilung und die Zuständigen. Ohne Abteilung gilt sie für den ganzen Betrieb.</li>
+      <li><b>Zuständige</b> wählen. Sie bekommen die Erinnerung und dürfen die Pflicht erledigen, auch ohne Recht am Rechtskataster. Gibt es keine, werden die Administratoren erinnert.</li>
+      <li><b>Speichern</b>.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-check"></i> So meldest du eine betriebliche Pflicht als erledigt</b>
+    <ol class="hb-steps">
+      <li>Pflicht öffnen, zum Beispiel über die Erinnerung oder das Widget <b>Betriebliche Pflichten</b>.</li>
+      <li>Bei <b>Erledigt</b> den Tag, das Ergebnis und eine Notiz eintragen und die <b>Datei als Nachweis</b> wählen, etwa die unterschriebene Teilnehmerliste. Ist die Datei Pflicht, geht „vollständig erledigt“ nicht ohne sie.</li>
+      <li><b>Nachweis speichern</b>. Die nächste Frist rechnet das PDH aus Tag und Turnus. Bei einer <b>Höchstfrist</b> (spätestens alle … Monate) zählt genau der Tag der Erledigung; das Monatsende verlängert sie nicht. Bei <b>teilweise erledigt</b> bleibt die Frist stehen.</li>
+      <li>Trägst du einen alten Nachweis nach und läge die gerechnete Frist vor der bestehenden, bleibt die bestehende. Das PDH sagt es nach dem Speichern. Stimmt die Frist nicht, unter <b>Bearbeiten</b> ändern.</li>
+      <li>Fehlt noch eine Datei: am Nachweis <b>Datei nachreichen</b>.</li>
+    </ol>
+    Ein Nachweis lässt sich nicht ändern und nicht löschen. Er zeigt, wer ihn wann eingetragen hat und wie die Pflicht damals hieß. Hat jemand die Pflicht oder die Vorschrift inzwischen geändert oder die Pflicht erledigt, speichert das PDH nichts und zeigt den neuen Stand.</div>
+  <p>Fällt die Frist auf einen freien Tag, bleibt sie stehen; daneben steht der <b>Arbeitstag davor</b>. Erinnert wird im eingestellten Vorlauf und noch einmal nach Ablauf.</p>
+  <p><b>Beenden statt löschen:</b> Entfällt eine Pflicht, unter <b>Pflicht verwalten</b> auf <b>Pflicht beenden</b> gehen und den Grund angeben. Nachweise und Verlauf bleiben lesbar, und du kannst sie <b>wieder aufnehmen</b>. Endgültig löschen geht nur ohne Nachweis und nur als Bereichsadministrator. Eine Vorschrift mit Nachweisen bleibt ebenfalls stehen. Eine Abteilung mit betrieblichen Pflichten lässt sich erst löschen, wenn alle umgehängt sind; eine beendete dafür wieder aufnehmen, umhängen und erneut beenden.</p>
+  <p><b>Wer darf was?</b> Sehen: wer das Rechtskataster in der Abteilung lesen oder bearbeiten darf, und die Zuständigen. Erledigen: die Zuständigen und wer in der Abteilung bearbeiten darf. Anlegen, ändern und beenden: wer das Rechtskataster überall bearbeiten darf. Gibt es weitere Pflichten in anderen Abteilungen, steht das unter der Liste, ohne Namen.</p>
+  <p><b>Gilt eine Vorschrift nicht für euch oder wurde sie ersetzt</b>, lassen sich ihre Pflichten nicht mehr anwenden. Prüfpflichten, die es an den Anlagen schon gibt, bleiben mit Frist und Verknüpfung stehen und tragen einen Hinweis. Betriebliche Pflichten erinnern weiter, bis du sie beendest. Ob sie weg können, entscheidest du an der Anlage.</p>
+  <p>Ist eine zuständige Person <b>nicht mehr aktiv</b>, steht das an der Pflicht, bei betrieblichen Pflichten mit Namen auch in der Liste. Erinnert werden dann die übrigen Zuständigen, ohne sie die Administratoren. Beim Anwenden wählst du dann eine andere.</p>
   <h3>Wenn sich eine Vorschrift ändert</h3>
   <p>Nach einer Änderung stehen die Pflichten dazu auf <b>„Vorschrift geändert – bitte prüfen“</b>, im Kataster und an der Anlage. PDH ändert dabei keine Pflicht und keine Frist. Erst über den Vorschlag zur Vorschrift entscheiden, dann an jeder Pflicht <b>Geprüft, passt</b> drücken oder sie ändern. Hat sich die Frist geändert, die Prüfpflichten an den Anlagen selbst anpassen.</p>
   <h3>Drucken und CSV</h3>

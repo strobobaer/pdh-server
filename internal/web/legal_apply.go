@@ -12,6 +12,8 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/url"
@@ -41,10 +43,26 @@ type legalPlant struct {
 	Checked                   bool
 	Same                      bool // gleicher Titel ist schon da
 	Options                   []legalPlantOption
-	Choice                    string // neu, skip, o:<Kennung der Prüfpflicht>
+	Choice                    string // neu, skip oder legalLinkChoice
 }
 
 type legalPlantOption struct{ Value, Label string }
+
+// legalLinkChoice: Wahl „vorhandene zuordnen“ mit der Bezeichnung, die die Vorschau gezeigt hat (o:<Kennung>:<Prüfsumme>).
+func legalLinkChoice(oid, title string) string {
+	sum := sha256.Sum256([]byte(title))
+	return "o:" + oid + ":" + hex.EncodeToString(sum[:8])
+}
+
+// legalLinkID: Kennung der Prüfpflicht aus der Wahl; leer = keine Zuordnung.
+func legalLinkID(choice string) string {
+	rest, ok := strings.CutPrefix(choice, "o:")
+	id, _, _ := strings.Cut(rest, ":")
+	if !ok || !bareUUIDRe.MatchString(id) {
+		return ""
+	}
+	return id
+}
 
 // legalApplyForm: Angaben, die für alle gewählten Anlagen gelten.
 type legalApplyForm struct {
@@ -186,7 +204,7 @@ func (h *Handler) legalPlantChoices(r *http.Request, lang string, d legalDuty, p
 		if due != "" {
 			label += " (" + tr(lang, "fällig") + " " + due + ")"
 		}
-		p.Options = append(p.Options, legalPlantOption{"o:" + id, label})
+		p.Options = append(p.Options, legalPlantOption{legalLinkChoice(id, title), label})
 	}
 	return rows.Err()
 }
@@ -389,9 +407,9 @@ func (h *Handler) legalApplyWrite(w http.ResponseWriter, r *http.Request, d Lega
 			f.next = &use
 		}
 	}
-	created, linked, skipped := 0, 0, 0
+	created, linked, skipped, renamed := 0, 0, 0, 0
 	err := pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
-		created, linked, skipped = 0, 0, 0
+		created, linked, skipped, renamed = 0, 0, 0, 0
 		now, err := lockLegalDuty(ctx, tx, duty.ID)
 		switch {
 		case err != nil:
@@ -439,11 +457,20 @@ func (h *Handler) legalApplyWrite(w http.ResponseWriter, r *http.Request, d Lega
 					created++
 					err = rememberDay(ctx, tx, duedate.Obligation, oid, check, uid)
 				}
-			case strings.HasPrefix(t.choice, "o:") && bareUUIDRe.MatchString(t.choice[2:]):
+			case legalLinkID(t.choice) != "":
+				// Unter der Sperre vergleichen: Wer die Prüfpflicht seit der Vorschau umbenannt hat, meint vielleicht etwas anderes
+				link, title := legalLinkID(t.choice), ""
+				if err = tx.QueryRow(ctx, `SELECT title FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid FOR UPDATE`, link, t.plant).Scan(&title); err == nil && legalLinkChoice(link, title) != t.choice {
+					renamed++
+					continue
+				}
+				if err != nil {
+					break
+				}
 				err = tx.QueryRow(ctx, `UPDATE infra_obligations o SET legal_duty_id = ld.id FROM legal_duties ld
 					WHERE o.id = $1::uuid AND o.infrastructure_id = $2::uuid AND ld.id = $3::uuid AND o.kind = ld.kind AND o.legal_duty_id IS NULL AND `+obligationNotSuperseded("o")+`
 					  AND NOT EXISTS (SELECT 1 FROM infra_obligations x WHERE x.infrastructure_id = o.infrastructure_id AND x.legal_duty_id = ld.id AND `+obligationNotSuperseded("x")+`)
-					RETURNING o.id::text`, t.choice[2:], t.plant, duty.ID).Scan(&oid)
+					RETURNING o.id::text`, link, t.plant, duty.ID).Scan(&oid)
 				msg = "Dem Rechtskataster zugeordnet: " + duty.Title
 				if err == nil {
 					linked++
@@ -472,7 +499,7 @@ func (h *Handler) legalApplyWrite(w http.ResponseWriter, r *http.Request, d Lega
 		fail(err)
 		return
 	}
-	q := url.Values{"id": {duty.SourceID}, "ok": {"angewendet"}, "n": {strconv.Itoa(created)}, "z": {strconv.Itoa(linked)}, "u": {strconv.Itoa(skipped)}, "r": {strconv.Itoa(denied)}}
+	q := url.Values{"id": {duty.SourceID}, "ok": {"angewendet"}, "n": {strconv.Itoa(created)}, "z": {strconv.Itoa(linked)}, "u": {strconv.Itoa(skipped)}, "r": {strconv.Itoa(denied)}, "b": {strconv.Itoa(renamed)}}
 	http.Redirect(w, r, legalURL+"?"+q.Encode()+"#pflicht-"+duty.ID, http.StatusSeeOther)
 }
 
@@ -482,6 +509,9 @@ func legalAppliedText(lang string, q url.Values) string {
 	s := tr(lang, "%d neu angelegt, %d zugeordnet, %d übersprungen.", n("n"), n("z"), n("u"))
 	if v := n("r"); v > 0 {
 		s += " " + tr(lang, "%d ohne Recht abgelehnt.", v)
+	}
+	if v := n("b"); v > 0 {
+		s += " " + tr(lang, "%d nicht zugeordnet, weil die Prüfpflicht seit der Vorschau umbenannt wurde.", v)
 	}
 	return s
 }

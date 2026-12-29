@@ -39,14 +39,15 @@ func MonthEnd(d time.Time) time.Time {
 }
 
 // ObligationNextDue: nächste Fälligkeit nach einer Durchführung (nil = ohne Frist). Mit
-// monthEnd gilt das Ende des Zielmonats („zum Monatsende“, TÜV).
+// monthEnd gilt das Ende des Zielmonats („zum Monatsende“, TÜV). Fehlt der Tag im Zielmonat,
+// gilt dessen letzter: 31.08. + 6 Monate ist der 28.02., nicht der 03.03.
 func ObligationNextDue(done time.Time, months int, monthEnd bool) *time.Time {
 	if months <= 0 {
 		return nil
 	}
-	if monthEnd { // vom Ersten aus rechnen: 31.01. + 1 Monat ist der 28.02., nicht der März
-		t := MonthEnd(time.Date(done.Year(), done.Month()+time.Month(months), 1, 0, 0, 0, 0, done.Location()))
-		return &t
+	end := MonthEnd(time.Date(done.Year(), done.Month()+time.Month(months), 1, 0, 0, 0, 0, done.Location()))
+	if monthEnd || done.Day() > end.Day() {
+		return &end
 	}
 	t := done.AddDate(0, months, 0)
 	return &t

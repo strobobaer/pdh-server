@@ -333,6 +333,9 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       </div><div class="dw-cat-item" data-type="list_mine" data-name="Mir zugewiesen" data-icon="ti-user-check" data-size="2" data-refresh="60" data-config="" data-dev="">
         <i class="ti ti-user-check"></i><div><b>Mir zugewiesen</b><small>Deine offenen Tickets, Störungen, Aufgaben und Wartungen – das Dringendste zuerst</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Mir zugewiesen hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="list_legal_company" data-name="Betriebliche Pflichten" data-icon="ti-building" data-size="2" data-refresh="600" data-config="" data-dev="">
+        <i class="ti ti-building"></i><div><b>Betriebliche Pflichten</b><small>Pflichten ohne Anlage, die überfällig oder bald fällig sind oder keine Frist haben: die du sehen darfst oder für die du zuständig bist</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Betriebliche Pflichten hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
       </div><div class="dw-cat-item" data-type="list_loans" data-name="Offene Leihen" data-icon="ti-hand-grab" data-size="2" data-refresh="300" data-config="" data-dev="">
         <i class="ti ti-hand-grab"></i><div><b>Offene Leihen</b><small>Geliehene Betriebsmittel mit Person, Teil, Menge und Termin, überfällige zuerst</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Offene Leihen hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
@@ -1278,6 +1281,9 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       </div><div class="dw-cat-item" data-type="list_mine" data-name="Mir zugewiesen" data-icon="ti-user-check" data-size="2" data-refresh="60" data-config="" data-dev="">
         <i class="ti ti-user-check"></i><div><b>Mir zugewiesen</b><small>Deine offenen Tickets, Störungen, Aufgaben und Wartungen – das Dringendste zuerst</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Mir zugewiesen hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="list_legal_company" data-name="Betriebliche Pflichten" data-icon="ti-building" data-size="2" data-refresh="600" data-config="" data-dev="">
+        <i class="ti ti-building"></i><div><b>Betriebliche Pflichten</b><small>Pflichten ohne Anlage, die überfällig oder bald fällig sind oder keine Frist haben: die du sehen darfst oder für die du zuständig bist</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Betriebliche Pflichten hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
       </div><div class="dw-cat-item" data-type="list_loans" data-name="Offene Leihen" data-icon="ti-hand-grab" data-size="2" data-refresh="300" data-config="" data-dev="">
         <i class="ti ti-hand-grab"></i><div><b>Offene Leihen</b><small>Geliehene Betriebsmittel mit Person, Teil, Menge und Termin, überfällige zuerst</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Offene Leihen hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>

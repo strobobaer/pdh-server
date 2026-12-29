@@ -152,6 +152,9 @@ func recordDeptQuery(refType string) string {
 	} else if refType == formInstRef {
 		// Ausgefülltes Formular (Migration 423): die beim Anlegen festgehaltene Abteilung; ohne Abteilung nur mit dem Recht überall
 		q = `SELECT COALESCE(department_id, '` + docNoDept + `'::uuid)::text FROM form_instances WHERE id = $1::uuid`
+	} else if refType == companyRef {
+		// Betriebliche Pflicht (Migration 562): die eigene Abteilung; ohne Abteilung gilt sie für den ganzen Betrieb
+		q = `SELECT department_id::text FROM legal_duties WHERE id = $1::uuid AND department_id IS NOT NULL`
 	} else if src, ok := recordDeptSource[refType]; ok {
 		q = `SELECT idp.department_id::text FROM ` + src.table + ` r JOIN infrastructure_department idp ON idp.infrastructure_id = r.infrastructure_id WHERE r.id = $1::uuid`
 		if src.group {
@@ -556,6 +559,10 @@ var gateRules = []gateRule{
 	gr(wPost, permLegalAdmin, gateEverywhere, false, `^/rechtsquellen/pflicht`+gID+`/delete$`),
 	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen/pflicht(?:`+gID+`(?:/bestaetigen)?)?/?$`),
 	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen/pflichtvorschlag/(?:uebernehmen|verwerfen)$`),
+	gr(wPost, permLegalAdmin, gateEverywhere, false, `^/rechtsquellen/betrieb`+gID+`/delete$`),
+	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen/betrieb(?:`+gID+`(?:/(?:bestaetigen|beenden|wieder))?)?/?$`),
+	// …/betrieb/{id}/erledigt und …/nachweis/{log} haben keine Regel: Zuständige dürfen das auch ohne legal.edit, das prüft
+	// der Handler (mayDoneCompany)
 	// /rechtsquellen/pflicht/{id}/anwenden hat keine Regel: das Recht an jeder Anlage prüft der Handler (legal_apply.go)
 	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen/vorschlag`+gID+`/(?:uebernehmen|verwerfen)$`),
 	gr(wPost, permLegalAdmin, gateEverywhere, false, `^/rechtsquellen/pruefung$`),

@@ -83,6 +83,7 @@ type legalSource struct {
 	Applies, AppliesReason             string // open, yes, no
 	AppliesText                        string // „am … von …“
 	DutyCount, DutiesChanged           int
+	MoreDuties                         bool   // betriebliche Pflichten, die die Person nicht sieht
 	Seen                         string // Stand laut Quelle, solange „Ausgabe / Stand“ leer ist
 	Status, StatusText           string
 }
@@ -190,7 +191,14 @@ func legalLink(raw string, schemes ...string) bool {
 	return err == nil && len(raw) <= 2000 && slices.Contains(schemes, u.Scheme) && u.Hostname() != "" && u.User == nil
 }
 
-func (h *Handler) legalSources(ctx context.Context, lang string, autoOn bool) ([]legalSource, error) {
+// legalSources: alle Vorschriften. Pflichten zählen nur, soweit die Person sie sieht; gibt es weitere, steht MoreDuties.
+func (h *Handler) legalSources(r *http.Request, lang string, autoOn bool) ([]legalSource, error) {
+	ctx := r.Context()
+	sight, err := h.companySightFor(r)
+	if err != nil {
+		return nil, err
+	}
+	seen, args := sight.duties("ld", 1)
 	rows, err := h.db.Query(ctx, `SELECT s.id::text, COALESCE(s.key, ''), s.title, s.citation, s.url,
 		COALESCE(to_char(s.retrieved_on, 'YYYY-MM-DD'), ''), COALESCE(to_char(s.retrieved_on, 'DD.MM.YYYY'), ''), s.mark, s.kind,
 		s.edition, s.check_url, s.check_mode, s.interval_months,
@@ -200,13 +208,14 @@ func (h *Handler) legalSources(ctx context.Context, lang string, autoOn bool) ([
 		CASE WHEN s.check_mode = 'auto' AND s.edition = '' THEN s.seen_state ELSE '' END,
 		s.grp, s.summary, COALESCE(to_char(s.valid_from, 'YYYY-MM-DD'), ''), COALESCE(to_char(s.valid_to, 'YYYY-MM-DD'), ''),
 		s.applies, s.applies_reason, s.applies_at, COALESCE(TRIM(a.first_name || ' ' || a.last_name), ''),
-		(SELECT count(*) FROM legal_duties ld WHERE ld.source_id = s.id),
-		(SELECT count(*) FROM legal_duties ld WHERE ld.source_id = s.id AND `+legalDutyChangedSQL+`)
+		(SELECT count(*) FROM legal_duties ld WHERE ld.source_id = s.id AND `+seen+`),
+		(SELECT count(*) FROM legal_duties ld WHERE ld.source_id = s.id AND ld.ended_at IS NULL AND `+legalDutyChangedSQL+` AND `+seen+`),
+		EXISTS (SELECT 1 FROM legal_duties ld WHERE ld.source_id = s.id AND NOT `+seen+`)
 		FROM legal_sources s
 		LEFT JOIN users a ON a.id = s.applies_by
 		LEFT JOIN users u ON u.id = s.responsible_id
 		LEFT JOIN legal_sources n ON n.id = s.replaced_by
-		ORDER BY s.title, s.id`)
+		ORDER BY s.title, s.id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -220,7 +229,7 @@ func (h *Handler) legalSources(ctx context.Context, lang string, autoOn bool) ([
 		if err := rows.Scan(&s.ID, &s.Key, &s.Title, &s.Citation, &s.URL, &s.Retrieved, &s.RetrievedText, &s.Mark, &s.Kind,
 			&s.Edition, &s.CheckURL, &s.CheckMode, &s.Months, &s.ResponsibleID, &s.Responsible,
 			&s.CheckedAt, &s.FailedSince, &s.CreatedAt, &s.ReplacedBy, &s.OpenProposal, &s.Seen,
-			&s.Grp, &s.Summary, &s.ValidFrom, &s.ValidTo, &s.Applies, &s.AppliesReason, &appliesAt, &appliesBy, &s.DutyCount, &s.DutiesChanged); err != nil {
+			&s.Grp, &s.Summary, &s.ValidFrom, &s.ValidTo, &s.Applies, &s.AppliesReason, &appliesAt, &appliesBy, &s.DutyCount, &s.DutiesChanged, &s.MoreDuties); err != nil {
 			return nil, err
 		}
 		if appliesAt != nil {
@@ -278,7 +287,7 @@ func (h *Handler) renderLegalPage(w http.ResponseWriter, r *http.Request, v lega
 	ctx := r.Context()
 	d.AutoOn = h.legalAutoOn(ctx)
 	var err error
-	if d.Sources, err = h.legalSources(ctx, lang, d.AutoOn); err == nil {
+	if d.Sources, err = h.legalSources(r, lang, d.AutoOn); err == nil {
 		d.Proposals, err = h.legalProposals(ctx, lang)
 	}
 	if err == nil {
@@ -455,14 +464,13 @@ func (h *Handler) LegalDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	var title string
-	err := h.db.QueryRow(r.Context(), `DELETE FROM legal_sources WHERE id = $1::uuid RETURNING title`, id).Scan(&title)
+	may, err := h.legalDeleteDepts(r, id)
+	if err == nil {
+		err = h.legalDeleteSource(r.Context(), id, may, getUser(r).ID)
+	}
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		h.renderLegal(w, r, nil, "", http.StatusConflict, tr(lang, plainErr(err)))
 		return
-	}
-	if err == nil {
-		h.addHistory(r.Context(), legalRefType, id, "delete", "", "", "", "Gelöscht: "+title, getUser(r).ID)
 	}
 	http.Redirect(w, r, "/rechtsquellen?ok=deleted", http.StatusSeeOther)
 }

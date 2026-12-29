@@ -582,7 +582,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Servern, Cloudflare-Zugang bei jedem Rollentausch **immer schließen**, nur der aktive Server, höchstens 24 Stunden. Lageplan am Terminal: Plan oberhalb
     der eigenen Anlage nur nach ausdrücklicher Wahl mit Warnhinweis.
     **Rechtskataster Etappe 1 und 2** mit 0.82.490 gebaut (Migration 561, `legal_register.go`, `legal_duties*.go`, `legal_apply.go`); offen Browserprüfung am
-    Testverbund und Etappe 3 (Pflichten ohne Anlage). Dauerregeln: mitgelieferte Pflichten nur in `legal_duties_catalog.go`; Gesetze und Verordnungen nur
+    Testverbund. **Etappe 3 (betriebliche Pflichten ohne Anlage)** mit 0.82.496 gebaut (Migrationen 562/563, `legal_company*.go`, Seite
+    `/rechtsquellen/betrieb`); offen Browserprüfung am Testverbund. Dauerregeln dazu: Sperrreihenfolge Vorschrift → Pflicht → Anlage →
+    Prüfpflicht; Ändern nur mit dem gezeigten Stand (`rev`), Anlegen und „Erledigt“ nur einmal je Formular (Kennung und Prüfsumme); wer die Frist schreibt, setzt `companyMarkerSet` dazu (leert die Erinnerungsmerker); Nachweise sind unveränderlich, deshalb
+    ist eine Pflicht mit Nachweis nur zu beenden, nie zu löschen. Dauerregeln: mitgelieferte Pflichten nur in `legal_duties_catalog.go`; Gesetze und Verordnungen nur
     selbst gelesen, DGUV und ASR nur mit den Katalogangaben und dem Hinweis `legalUnread`; geänderter Inhalt braucht einen neuen Schlüssel. Sperren immer
     Vorschrift → Pflicht (`lockLegalDuty`) → Anlage/Prüfpflicht, verknüpfen an der Anlage nur über `dutyLink`; das Kataster ändert nie eine Prüfpflicht außer der Verknüpfung `legal_duty_id`.
 

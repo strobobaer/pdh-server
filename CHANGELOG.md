@@ -22,16 +22,27 @@ im Kapitel „Versionen & Updates“ an.
 - Werkzeuge: Die Akte zeigt im Reiter „Buchungen“ Aufträge, Sendungen und Arbeitszeit; an der Anlage stehen die Schärfkosten.
 - Verzeichnis: Firmen lassen sich als „Schärfdienst“ kennzeichnen und zeigen ihre Sendungen.
 - Neues Widget „Werkzeuge beim Schärfen“ mit überfälligen Rückkehren und fehlenden Ergebnissen zuerst.
+- Rechtskataster: Betriebliche Pflichten ohne Anlage, zum Beispiel Unterweisung, Meldung oder Gefährdungsbeurteilung, mit eigener Frist, Zuständigen und freiwilliger Abteilung.
+- „Erledigt“ an einer betrieblichen Pflicht speichert Tag, Person, Notiz und Nachweisdatei und setzt die nächste Frist; Dateien lassen sich nachreichen.
+- Das PDH erinnert die Zuständigen vor der Frist und noch einmal, wenn sie abgelaufen ist.
+- Zwei neue Vorschläge mit Quelle: Unterweisung zu Arbeitsmitteln (BetrSichV § 12) und zu wassergefährdenden Stoffen (AwSV § 44).
+- Dashboard: Widget „Betriebliche Pflichten“; das Widget „Rechtskataster“ zeigt fällige betriebliche Pflichten zuerst.
 
 ### Geändert
 - Werkzeuge: Ein Werkzeug, das beim Schärfen ist, wird über das Ergebnis des Auftrags ausgemustert und nicht mehr über die eigene Akte.
+- Druck und CSV des Rechtskatasters enthalten die betrieblichen Pflichten mit Abteilung und Stand der Frist.
+- Eine Vorschrift mit Nachweisen und eine Abteilung mit betrieblichen Pflichten lassen sich nicht mehr löschen; die Meldung nennt Zahl und Weg.
+- Nächste Frist einer Prüfpflicht: Gibt es den Tag im Zielmonat nicht, gilt dessen letzter (31. August plus 6 Monate ist der 28. Februar statt Anfang März). Bestehende Termine bleiben.
 
 ### Behoben
 - Werkzeuge: Wer beim Zurücknehmen eines Ausbaus schon denselben Wert als Endstand nachgetragen hatte, verliert diese Angabe nicht mehr.
+- Abteilungen & Gruppen: Lässt sich etwas nicht speichern oder löschen, steht dort kein technischer Datenbanktext mehr.
+- Pflicht auf Anlagen anwenden: Wird eine Prüfpflicht nach der Vorschau umbenannt, ordnet das PDH sie nicht mehr zu, sondern meldet es.
 
 ### Sicherheit
 - Werkzeuge: Schärfkosten sieht nur noch, wer an dem Werkzeug schärfen oder es pflegen darf.
 - Aufgaben: Die Aufgabe eines Schärfauftrags löscht nur, wer an allen Werkzeugen ohne Ergebnis schärfen darf.
+- Betriebliche Pflichten sehen nur Personen mit dem Recht in der Abteilung und die Zuständigen; Nachweise lassen sich weder ändern noch löschen und nur über die Pflicht herunterladen.
 
 ## [0.82.495] – 2026-12-29
 

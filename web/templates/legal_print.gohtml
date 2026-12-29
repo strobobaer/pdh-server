@@ -21,8 +21,8 @@ p{margin:2px 0} .src{break-inside:avoid-page} .flag{font-weight:bold} small{disp
 {{with .Summary}}<p>{{.}}</p>{{end}}
 {{if .Duties}}<table><thead><tr><th>{{t "Pflicht"}}</th><th>{{t "Paragraf"}}</th><th>{{t "Turnus"}}</th><th>{{t "Zuständig"}}</th><th>{{t "Nachweis"}}</th><th>{{t "Anlagen"}}</th></tr></thead><tbody>
 {{range .Duties}}<tr><td>{{.Title}} ({{t .BindingLabel}}){{with .Description}}<small>{{.}}</small>{{end}}{{if .Changed}}<br><span class="flag">{{t "Vorschrift geändert – bitte prüfen"}}</span>{{end}}</td><td>{{.Paragraph}}</td><td>{{.TermText $lang}}</td><td>{{or .Responsible "–"}}</td><td>{{.Proof}}</td>
-<td>{{range .Linked}}{{.InfraName}}{{with .NextDue}} ({{t "fällig"}} {{.}}){{end}}{{with .ResponsibleName}} – {{.}}{{end}}<br>{{end}}{{if .Others}}{{t "Weitere in anderen Abteilungen."}}{{end}}</td></tr>{{end}}
-</tbody></table>{{else}}<p>{{t "Noch keine Pflicht eingetragen."}}</p>{{end}}
+<td>{{if .Company}}{{or .Dept (t "Ganzer Betrieb")}}: {{with .DueText}}{{.}}, {{end}}{{.DueLabel $lang}}{{end}}{{range .Linked}}{{.InfraName}}{{with .NextDue}} ({{t "fällig"}} {{.}}){{end}}{{with .ResponsibleName}} – {{.}}{{end}}<br>{{end}}{{if .Others}}{{t "Weitere in anderen Abteilungen."}}{{end}}</td></tr>{{end}}
+</tbody></table>{{else if not .MoreDuties}}<p>{{t "Noch keine Pflicht eingetragen."}}</p>{{end}}{{if .MoreDuties}}<p>{{t "Weitere betriebliche Pflichten gibt es in anderen Abteilungen."}}</p>{{end}}
 </div>{{end}}
 {{else}}<p>{{t "Keine Vorschrift in dieser Auswahl."}}</p>{{end}}
 </body></html>{{end}}
