@@ -1,10 +1,10 @@
 # IT-Assets samt Vorgängen löschen (Kurzentwurf, 29.12.2026)
 
-**Status: Entwurf, noch nicht bestätigt.** Stand: `main` 0.82.492 (`b5aa6c679`), am Code und am Schema einer Labor-Datenbank
+**Status: bestätigt (Anwender 29.12.2026, Antworten in Abschnitt 12).** Stand: `main` 0.82.492 (`b5aa6c679`), am Code und am Schema einer Labor-Datenbank
 (Migration 567) gelesen, nichts ausprobiert.
 
 **Entschieden (Anwender 29.12.2026):** einzeln, mehrere angekreuzte oder alle gefilterten Geräte; zugehörige Tickets, Störungen, Aufgaben
-und Wartungen gehen mit; „Sofort löschen“ und „Zum Löschen vormerken“ (aufhebbar bis zum Bereinigungslauf); vorher Übersicht; bei „alle“ die
+und Wartungen gehen mit; „Sofort löschen“ und „Zum Löschen vormerken“ (aufhebbar bis zuletzt, nach 30 Tagen automatisch); vorher Übersicht; bei „alle“ die
 Anzahl eintippen; gebuchte Zeiten bleiben mit Vermerk „gelöschtes IT-Asset“ samt Namen; nur Bereichsadministrator IT (`it.admin`).
 
 ## 1. Was da ist und was fehlt
@@ -16,7 +16,7 @@ Anzahl eintippen; gebuchte Zeiten bleiben mit Vermerk „gelöschtes IT-Asset“
 | `recmove.DeleteRecord` | löscht Tickets und Störungen samt Bezügen; bisher nur für „Importe löschen“ | wird mitbenutzt, die Bezugsliste (`tables.go`) bleibt die einzige |
 | „Importe löschen“ (`sync_purge.go`, Migration 341) | Auftrag im Hintergrund, Vorschau mit Fingerabdruck, Pflichtsicherung, Protokoll | Vorbild für den Ablauf |
 | `record_state.go` | Vormerkung für Teil, Partner, Anlage, Lagerort; setzt `active`/`hidden_at` voraus | `it_assets` hat diese Spalten nicht: eigener Zweig nötig |
-| **Bereinigungslauf** | startet **nur von Hand** (Recht `system.cleanup`), es gibt keinen Zeitplan | eine Vormerkung bleibt liegen, bis jemand den Lauf startet (Frage 4) |
+| **Bereinigungslauf** | startet **nur von Hand** (Recht `system.cleanup`), es gibt keinen Zeitplan | bleibt für die übrigen Stammdaten so; IT-Assets bekommen einen eigenen Tageslauf (Abschnitt 7) |
 
 **Lücken, die mit diesem Paket gefährlich würden** und deshalb in Etappe 1 gehören: `timecheck.TargetGone` prüft Aufgabe, Wartung und
 IT-Gerät, aber nicht Ticket und Störung; `attachments.CheckTarget` prüft Ticket, Störung und Wartung nicht. Wer während des Löschens bucht
@@ -29,9 +29,9 @@ Je Vorgang gilt die erste zutreffende Zeile. Die Übersicht zeigt das Ergebnis v
 | Nr. | Lage | Ergebnis |
 |---|---|---|
 | 1 | Zeit läuft, Terminal-Arbeit läuft oder ist als vergessen offen | **Gerät bleibt ganz stehen**, Hinweis „erst beenden oder nachtragen“ |
-| 2 | Vorgang liegt außerhalb des Rechts der Person (Abteilung, Anlage im Bau, Stammabteilung) | **Gerät bleibt ganz stehen**; genannt wird nur die Anzahl, kein Titel (Frage 3) |
-| 3 | gehört auch woanders hin (Abschnitt 3) | Vorgang **bleibt**, nur die Verbindung zum Gerät wird gelöst (Frage 2) |
-| 4 | Lagerbuchung oder Nachweis (Abschnitt 5) | Vorgang wird **abgeschlossen und archiviert**, Verbindung gelöst (Frage 1) |
+| 2 | Vorgang liegt außerhalb des Rechts der Person (Abteilung, Anlage im Bau, Stammabteilung) | **Gerät bleibt ganz stehen**; genannt wird nur die Anzahl, kein Titel |
+| 3 | gehört auch woanders hin (Abschnitt 3) | Vorgang **bleibt**, nur die Verbindung zum Gerät wird gelöst |
+| 4 | Lagerbuchung oder Nachweis (Abschnitt 5) | Vorgang wird **abgeschlossen und archiviert**, Verbindung gelöst |
 | 5 | alles Übrige, auch mit gebuchter Zeit | **gelöscht**, Zeiten bleiben mit Vermerk |
 
 In den Zeilen 3 und 4 steht im Verlauf des Vorgangs: „IT-Asset ‚Name‘ gelöscht am … von …“. Zeile 1 und 2 werden für das ganze Gerät
@@ -47,7 +47,8 @@ Ein Vorgang hat höchstens ein IT-Gerät (`it_asset_id`), aber zusätzlich Anlag
 - Wartung aus einem **Wartungsplan** oder einer Prüfpflicht. Pläne hängen immer an Anlagen, nie am IT-Gerät, und bleiben unberührt.
   Gelöscht würde der Termin wieder „geplant“ und käme erneut.
 - Vorgang, an dem ein anderes Modul hängt (`BlockRefs`: Kalibrierung, Laborauftrag, App-Anfrage, nOK-Meldung, Energie-Alarm …) sowie Aufgaben,
-  auf die Messmittel oder Werkzeuge verweisen.
+  auf die Messmittel oder Werkzeuge verweisen. Steht eine Buchung des Vorgangs in einem Zeitprotokoll (`protocol_entries`), gilt das als Nachweis
+  (Zeile 4): Die Sicht auf das Protokoll hängt am Vorgang.
 
 **Ausnahme:** Der Alarmstand des Netz-Wächters (`it_net_alarm_state`) gehört zum Gerät und verhindert das Löschen seines Tickets nicht.
 Verknüpfte Partner (Ticket ↔ Störung ↔ Aufgabe) ohne dieses Gerät bleiben; nur der Verweis entfällt, mit Verlaufseintrag.
@@ -124,10 +125,23 @@ Zeilen. Danach wird erneut gezählt; ist eine Person dazugekommen, beginnt der V
 **Abbruch:** „Anhalten“ wirkt nach dem laufenden Vorgang. Nach Neustart oder Rollentausch steht der Auftrag auf „abgebrochen“; er läuft **nie von
 selbst** weiter, „Rest löschen“ verlangt eine neue Übersicht. Am Spiegel und in der Wartungssperre startet nichts.
 
-**Vormerken:** legt `deletion_requests` mit Modul `it_asset` an und setzt das Gerät auf „Außer Dienst“ (der Netz-Wächter meldet dann nicht mehr); der alte
-Status wird gemerkt und beim Aufheben zurückgesetzt. Vorgänge bleiben bis zum Lauf unverändert. Der Lauf nutzt denselben Weg wie „Sofort“ und prüft das
-Recht der Person, **die vorgemerkt hat**: Hat sie `it.admin` verloren oder ist ihr Konto gesperrt, bleibt die Vormerkung offen. Anders als bei
-Teilen wird nichts ausgeblendet; was nicht geht, bleibt vorgemerkt mit Grund.
+**Vormerken:** dieselbe Übersicht, derselbe Grund, dasselbe Kennwort wie „Sofort löschen“. Die Seite nennt das Datum: „wird am TT.MM.JJJJ mit
+allen Vorgängen gelöscht“ (30 Tage ab der Vormerkung). `deletion_requests` (Modul `it_asset`) merkt Fälligkeit, bisherigen Status und die bestätigten
+Vorgänge samt Ergebnis. Das Gerät geht auf „Außer Dienst“ (der Netz-Wächter meldet nicht mehr); Aufheben stellt den alten Status wieder her und geht
+bis zuletzt. Vorgänge bleiben bis zum Lauf unverändert.
+
+**Tageslauf (nur IT-Assets):**
+
+- Nur am aktiven Server, je Gerät höchstens einmal am Tag. Bricht er ab, macht der nächste Lauf mit den übrigen Geräten weiter.
+- Gelöscht wird nur, was eine Fälligkeit trägt. Vormerkungen ohne Fälligkeit (aus der Zeit vor dem Update) fasst er **nie** an. Der
+  Bereinigungslauf der übrigen Stammdaten bleibt von Hand und lässt IT-Assets aus.
+- **Vorher Bescheid** 7 Tage und 1 Tag davor an die vormerkende Person und die Bereichsadministratoren IT. Ohne diesen Bescheid wird nicht gelöscht:
+  War der Server aus, geht er nachträglich raus und der Lauf wartet noch einen Tag.
+- **Alles neu geprüft:** Konto der vormerkenden Person aktiv, Recht am Gerät und an jedem Vorgang, laufende Arbeit.
+- **Neue Vorgänge** seit der Bestätigung, oder ein Vorgang, der laut Bestätigung bleiben sollte und jetzt gelöscht würde: nicht löschen, melden, „neu
+  bestätigen“. Neu bestätigen heißt neu vormerken, also wieder 30 Tage. Ebenso bei verlorenem Recht oder gesperrtem Konto.
+- Vorübergehende Gründe (Arbeit läuft, Inventur, gerade besetzt, Sicherung fehlgeschlagen): einmal melden, am nächsten Tag wieder versuchen.
+- **Sicherung immer**, auch bei einem einzigen Gerät; ohne Sicherung kein Löschen. Protokoll: „automatisch, vorgemerkt von …“.
 
 ## 8. Protokoll
 
@@ -140,8 +154,8 @@ Fremdschlüssel, damit es bestehen bleibt. Sichtbar für `it.admin` in den eigen
 - `it.admin` am Gerät (`isAreaAdmin`, samt Stammabteilung), je Gerät geprüft, in der Übersicht und unmittelbar vor dem Löschen. Kein neues Recht.
 - Für die Vorgänge genügt `it.admin` in deren Abteilung; `tickets.admin` oder `tasks.admin` sind nicht zusätzlich nötig (so entschieden:
   „nur Bereichsadministrator IT“). Außerhalb davon gilt Zeile 2.
-- **Kennwort** bei jedem „Sofort löschen“ (`checkPersonPassword`, mit Bremse), auch einzeln, weil Vorgänge mitgehen. Wer kein Kennwort hat (SSO), braucht
-  eine frische Anmeldung (`freshLogin`, 10 Minuten). Vormerken geht ohne Kennwort.
+- **Kennwort** bei jedem „Sofort löschen“ und jedem Vormerken (`checkPersonPassword`, mit Bremse), auch einzeln, weil Vorgänge mitgehen. Wer kein Kennwort hat (SSO), braucht
+  eine frische Anmeldung (`freshLogin`, 10 Minuten). Aufheben geht ohne Kennwort.
 - Nur im Browser an der eigenen Sitzung; nie über Schnittstelle, KI-Zugang, App, Terminal oder Leitstand (Muster `mcpDeleteSessionBlock`).
 - Neue Pfade in `gateRules`; der Sammelweg prüft jede Kennung selbst.
 
@@ -151,10 +165,10 @@ Fremdschlüssel, damit es bestehen bleibt. Sichtbar für `it.admin` in den eigen
 - **Liste:** Taste „Auswählen“ blendet Kästchen ein; „Alle gefilterten“ nimmt den Filter (Kategorie, nur offline), nicht nur die sichtbaren Zeilen.
   Unten steht „12 gewählt · Löschen … · Vormerken“. Ohne Recht bleibt die Taste ausgegraut mit Grund.
 - **Übersicht als eigene Seite** (kein Fenster, damit sie am Handy lesbar ist): Summen oben, darunter je Gerät aufklappbar, was gelöscht wird, was
-  bleibt und warum. Dann Grund, bei „alle“ die Anzahl, Kennwort, Knopf „Endgültig löschen“.
+  bleibt und warum. Dann Grund, bei „alle“ die Anzahl, Kennwort, Knöpfe „Endgültig löschen“ und „Zum Löschen vormerken“ mit Datum.
 - **Fortschritt** auf derselben Seite (Gerät x von y, Anhalten), danach das Ergebnis.
 - **Handy:** Karten statt Tabelle, Kästchen mindestens 44 px, Leiste unten fest. Fiori/Fluent, hell/dunkel, 320 bis 1366 px.
-- **Widget** „IT: Löschungen“: vorgemerkte Geräte und letzter Auftrag, Recht `it.admin`, gleiche Abteilungsgrenze.
+- **Widget** „IT: Löschungen“: vorgemerkte Geräte mit Datum, was neu zu bestätigen ist, und letzter Auftrag, Recht `it.admin`, gleiche Abteilungsgrenze.
 - **Handbuch:** Kapitel „Infrastruktur & IT“ (So geht's: löschen, vormerken, aufheben; was bleibt), „Zeitbuchungen“ (Vermerk), „Administration“ (Bereinigung);
   vier Sprachen, Änderungsprotokoll.
 
@@ -165,7 +179,7 @@ Fremdschlüssel, damit es bestehen bleibt. Sichtbar für `it.admin` in den eigen
 | **1 Grundlage** | Zeitvermerk und Auswertung, Lücken aus Abschnitt 1, Löschkern `internal/core/itdelete`, noch ohne Knopf | etwa 18 Dateien, 1 Migration (`time_entries`) |
 | **2 Einzeln sofort** | Übersicht, Kennwort, Protokoll, Sperrliste der Netzwerksuche | etwa 16 Dateien, 1 Migration (`it_deletions`, `_items`, `it_net_blocked`) |
 | **3 Mehrere und alle** | Auswahl in der Liste, Auftrag im Hintergrund, Sicherung, Anhalten | etwa 10 Dateien, keine Migration |
-| **4 Vormerken** | Bereinigungslauf, Aufheben, Widget | etwa 9 Dateien, 1 Migration (alter Status an `deletion_requests`) |
+| **4 Vormerken** | Vormerken, Aufheben, Tageslauf nach 30 Tagen, Benachrichtigungen, Widget | etwa 12 Dateien, 1 Migration (Fälligkeit, alter Status, Bestätigung an `deletion_requests`) |
 
 Nummern ab 568, vor dem Merge gegen `origin/main` prüfen. Etappe 1 allein ändert nichts Sichtbares; ausgeliefert wird frühestens mit Etappe 2.
 
@@ -180,15 +194,10 @@ Nummern ab 568, vor dem Merge gegen `origin/main` prüfen. Etappe 1 allein ände
 - Wächter: neue Spalten auf `it_assets` oder Vorgänge müssen eingeordnet sein (`TestITDeleteCoversForeignKeys`, `TestReferenceListComplete`;
   letzterer kennt bisher keine Bezüge auf Aufgaben und Wartungen und wird erweitert).
 
-## 12. Fragen an den Anwender
+## 12. Antworten des Anwenders (29.12.2026)
 
-1. **Vorgänge mit Lagerbuchung oder Nachweis** lassen sich nicht löschen. Archivieren und das Gerät trotzdem löschen, oder das Gerät dann stehen
-   lassen? *Empfehlung: archivieren, Gerät löschen.*
-2. **Vorgänge, die auch zu einer anderen Anlage, einem Projekt oder Wartungsplan gehören:** behalten und nur vom Gerät lösen, oder mitlöschen?
-   *Empfehlung: behalten.*
-3. **Vorgänge in einer Abteilung, für die die Person kein Recht hat:** Gerät stehen lassen, oder Gerät löschen und den fremden Vorgang nur
-   lösen? *Empfehlung: stehen lassen, die Übersicht nennt die Anzahl.*
-4. **Vorgemerkte Geräte:** Der Bereinigungslauf startet heute nur von Hand. So lassen, oder automatisch nach einer Frist (z. B. 30 Tage)?
-   *Empfehlung: von Hand lassen, das Widget erinnert.*
-5. **Netzwerksuche:** gelöschte Geräte dauerhaft sperren, bis jemand „Wieder zulassen“ drückt, oder neu anlegen, wenn sie noch im Netz sind?
-   *Empfehlung: sperren.*
+1. **Lagerbuchung oder Nachweis:** Vorgang archivieren (abschließen), Gerät trotzdem löschen.
+2. **Vorgang gehört auch zu anderer Anlage, Projekt oder Wartungsplan:** behalten, nur das IT-Asset lösen.
+3. **Vorgang in einer Abteilung ohne Recht der Person:** Gerät stehen lassen, die Übersicht nennt nur die Anzahl.
+4. **Vorgemerkte Geräte:** nach 30 Tagen **automatisch** löschen (abweichend von der Empfehlung), Regeln in Abschnitt 7.
+5. **Netzwerksuche:** gelöschte Geräte bleiben gesperrt, bis jemand „Wieder zulassen“ drückt.
