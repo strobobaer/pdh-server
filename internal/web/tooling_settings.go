@@ -128,7 +128,8 @@ func toolingListErr(err error) error {
 	return err
 }
 
-// toolingListDone: Antwort auf Arten und Gründe – JSON für das „+“, sonst zurück auf die Seite.
+// toolingListDone: Antwort auf Arten und Gründe – JSON für das „+“, sonst zurück auf die Seite. Kein Sprungziel in der Adresse:
+// Nach dem Speichern bleibt die Seite an derselben Stelle (pdh-stay.js), die Meldung steht auch in der Statusleiste.
 func (h *Handler) toolingListDone(w http.ResponseWriter, r *http.Request, id, name, anchor string, err error) {
 	lang := h.requestLang(r)
 	if r.PostForm.Has("value") { // „+“ neben einem Auswahlfeld
@@ -143,7 +144,7 @@ func (h *Handler) toolingListDone(w http.ResponseWriter, r *http.Request, id, na
 	if err != nil {
 		key, text = "fehler", toolingErr(lang, err)
 	}
-	http.Redirect(w, r, toolingSettingsURL+"?"+key+"="+url.QueryEscape(text)+"#"+anchor, http.StatusSeeOther)
+	http.Redirect(w, r, toolingSettingsURL+"?"+key+"="+url.QueryEscape(text), http.StatusSeeOther)
 }
 
 func (h *Handler) toolingListGate(w http.ResponseWriter, r *http.Request) (id string, ok bool) {

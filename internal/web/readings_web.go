@@ -403,8 +403,31 @@ type infraReadingsData struct {
 	CanSource        bool
 	Candidates       []measureCandidate // weitere Felder des Stamms zum Aufnehmen (nur mit Recht zum Bearbeiten)
 	Mappings         []sourceOption
+	Meters           []infraMeterLink // Messstellen der Anlage (Energiedaten), wenn es keine Messgrößen gibt
 	Fuel             *fuelForm    // Formular „Tanken“ (fuel_web.go); nil = Anlage hat keine Tankmenge oder kein Recht
 	FuelConfirm      *fuelConfirm // Rückfrage zu einem Zählerstand der Tankung
+}
+
+type infraMeterLink struct{ Key, Name, URL string }
+
+// infraMeterLinks: aktive Messstellen an der Anlage, die diese Person unter „Energiedaten“ sehen darf (höchstens 20).
+func (h *Handler) infraMeterLinks(r *http.Request, infraID string) ([]infraMeterLink, error) {
+	rows, err := h.db.Query(r.Context(), `SELECT id::text, meter_key, name FROM energy_meters WHERE infrastructure_id = $1::uuid AND active ORDER BY lower(name), id LIMIT 20`, infraID)
+	if err != nil {
+		return nil, err
+	}
+	type row struct{ ID, Key, Name string }
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[row])
+	if err != nil {
+		return nil, err
+	}
+	var out []infraMeterLink
+	for _, m := range list {
+		if h.energyCan(r, permEnergyView, m.ID) {
+			out = append(out, infraMeterLink{m.Key, m.Name, "/energy/meters?" + url.Values{"q": {m.Key}}.Encode()})
+		}
+	}
+	return out, nil
 }
 
 type readingConfirm struct {
@@ -562,6 +585,11 @@ func (h *Handler) loadInfraReadings(r *http.Request, infraID string) (infraReadi
 			taskSeen[id] = v
 		}
 		return v
+	}
+	if len(cfgs) == 0 {
+		if d.Meters, err = h.infraMeterLinks(r, infraID); err != nil {
+			return d, err
+		}
 	}
 	fs := readings.FuelOf(cfgs)
 	if d.CanEnter {

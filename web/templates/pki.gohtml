@@ -25,8 +25,8 @@
   </div>
 </div>
 <div hx-get="/account/certificates/enforcement" hx-trigger="load" hx-swap="outerHTML"></div>
-{{if .Message}}<div class="pk-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
-{{if .Err}}<div class="pk-msg err"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
+{{if .Message}}<div data-answer="ok" class="pk-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="pk-msg err"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
 
 <div class="card" style="margin-bottom:14px">
   <div class="card-title"><span><i class="ti ti-building-bank"></i> Zertifizierungsstelle (CA)</span>

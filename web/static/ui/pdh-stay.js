@@ -5,11 +5,13 @@
 // die Stelle wie gewohnt.
 (function () {
   'use strict';
-  var KEY = 'pdh_stay', saved = 0, resume = '', hidden = [], sentNew = '';
+  var KEY = 'pdh_stay', saved = 0, resume = '', hidden = [], sentNew = '', sentTo = null;
 
   // zuletzt abgeschicktes Formular zum Anlegen (data-stay-new): Kennung seines Bereichs. Weitergetippt oder ein
   // anderes Formular gesendet: gilt nicht mehr – ein bloßes Neuladen lässt den Bereich offen.
-  function noteNew(f) { var n = f && f.closest && f.closest('[data-stay-new]'); sentNew = n ? n.id : ''; }
+  function noteNew(f) { var n = f && f.closest && f.closest('[data-stay-new]'); sentNew = n ? n.id : ''; sentTo = f && f.getAttribute ? target(f) : null; }
+  // ohne die Einmal-Kennung des Absendens (request_once.gohtml): die neu geladene Seite hat sie nicht
+  function target(f) { return (f.getAttribute('action') || '').replace(/([?&])_once=[^&#]*(&|(?=#|$))/, function (m, a, z) { return z ? a : ''; }); }
   document.addEventListener('input', function (e) {
     var n = sentNew && e.target && e.target.closest && e.target.closest('[data-stay-new]');
     if (n && n.id === sentNew) sentNew = '';
@@ -79,7 +81,7 @@
   function snapshot() {
     var tab = document.querySelector('.rec-tab.active[data-tab]');
     return {
-      sentNew: sentNew, t: Date.now(), path: location.pathname, y: window.scrollY,
+      sentNew: sentNew, sentTo: sentTo, t: Date.now(), path: location.pathname, y: window.scrollY,
       boxes: all('body *').filter(function (el) { return el.scrollTop > 0 || el.scrollLeft > 0; })
         .map(function (el) { return [pathOf(el), el.scrollTop, el.scrollLeft]; }),
       details: all('details').map(function (el) { return [pathOf(el), el.open]; }),
@@ -100,13 +102,42 @@
   }
   // hat der Server abgelehnt? (Weiterleitung mit ?err=, ?error=, ?fehler= oder ?e=)
   function refused() {
-    var q = new URLSearchParams(location.search);
-    return ['err', 'error', 'fehler', 'e'].some(function (k) { return !!q.get(k); });
+    var S = window.pdhSave;
+    return S && S.refusal ? S.refusal(location.search) : ['err', 'error', 'fehler', 'e'].map(function (k) { return new URLSearchParams(location.search).get(k); }).filter(Boolean)[0] || null;
   }
+  // Die Antwort auf das eben gesendete Formular (Satz auf der Seite) gehört in die Statusleiste: Die Seite steht
+  // danach oft so, dass die Meldung oben nicht zu sehen ist. Abgelehnt: zum beanstandeten Feld springen, sonst zur
+  // Meldung. Sichere Zeichen gehen vor: Fehlerstatus oder ?err= = abgelehnt, Weiterleitung ohne ?err= = gespeichert.
+  // Den Status der Seite (responseStatus) kennen manche Browser nicht – dann entscheidet die gekennzeichnete Meldung.
+  function nav() { try { return performance.getEntriesByType('navigation')[0] || {}; } catch (e) { return {}; } }
+  function told(s) {
+    var S = window.pdhSave, why = refused(), n = nav(), no = why !== null || n.responseStatus >= 400;
+    var a = S && S.answer ? S.answer(document, no, !no && n.redirectCount > 0) : null;
+    if (!a && no) a = { bad: true, text: why && /\s/.test(why) ? why : '', field: '' };
+    if (!a) return false;
+    // abgelehnt und die Seite zeigt die Eingaben wieder (keine Weiterleitung): sie sind noch nicht gespeichert
+    if (a.bad && why === null && s && s.sentTo !== null && s.sentTo !== undefined && window.pdhStd && window.pdhStd.touch) {
+      all('form').filter(function (f) { return writes(f.getAttribute('method')) && target(f) === s.sentTo; }).slice(0, 1).forEach(window.pdhStd.touch);
+    }
+    if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus(a.bad ? 'error' : 'ok', a.bad ? T('Nicht gespeichert') : a.text, a.bad ? 0 : 100, a.bad && a.text ? a.text : undefined);
+    window.pdhStatusHold = !!a.bad; // Nachgeladenes meldet „Fertig“ (setGlobalStatus) – erst wieder, wenn weitergearbeitet wird
+    if (a.bad) { window.setTimeout(function () { S.showField(a); }, 0); window.setTimeout(function () { if (!touched) S.showField(a); }, 450); }
+    return !!a.bad;
+  }
+  var touched = false; // schon weitergearbeitet: nicht noch einmal springen
+  ['pointerdown', 'keydown', 'wheel'].forEach(function (n) { document.addEventListener(n, function () { touched = true; window.pdhStatusHold = false; }, true); });
+  // Klick ohne Zeiger (Vorlesehilfe), Spracheingabe, Absenden
+  ['click', 'input', 'submit'].forEach(function (n) { document.addEventListener(n, function (e) { if (e.isTrusted) window.pdhStatusHold = false; }, true); });
+  function T(k) { return typeof window.pdhT === 'function' ? window.pdhT(k) : k; }
   function restore() {
-    var s = null;
+    var s = null, bad = false;
     hidden = collapsed();
     try { s = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY); } catch (e) {}
+    if (s && Date.now() - s.t <= 60000) {
+      var tell = function () { bad = told(s); };
+      // vor dem Wiederherstellen der Stelle (later unten), aber erst wenn alle Skripte der Seite da sind
+      if (document.readyState === 'complete') tell(); else window.addEventListener('load', tell);
+    }
     if (!s || s.path !== location.pathname || Date.now() - s.t > 60000) return;
     s.details.forEach(function (d) { var el = find(d[0]); if (el && el.tagName === 'DETAILS') el.open = d[1]; });
     s.shown.forEach(function (id) {
@@ -121,9 +152,9 @@
     var later = function () {
       if (s.resume === 'dashboard' && typeof window.dwEdit === 'function') window.dwEdit(true);
       if (s.resume === 'raster' && window.pdhRaster) window.pdhRaster.edit();
-      if (location.hash) return; // die Weiterleitung nennt selbst die Stelle
+      if (location.hash || bad) return; // die Weiterleitung nennt selbst die Stelle
       scroll(s);
-      window.setTimeout(function () { scroll(s); }, 400); // nachgeladene Inhalte
+      window.setTimeout(function () { if (!touched) scroll(s); }, 400); // nachgeladene Inhalte
     };
     if (document.readyState === 'complete') later(); else window.addEventListener('load', later);
   }

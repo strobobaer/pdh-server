@@ -505,7 +505,7 @@ func (e *tlEnv) counter(infra string) string {
 }
 
 func (e *tlEnv) messages(uid string) string {
-	return e.str(`SELECT COALESCE(string_agg(m.body, ' | '), '') FROM chat_messages m JOIN chat_members c ON c.conversation_id = m.conversation_id
+	return e.str(`SELECT COALESCE(string_agg(m.body, ' | ' ORDER BY m.created_at, m.id), '') FROM chat_messages m JOIN chat_members c ON c.conversation_id = m.conversation_id
 		WHERE c.user_id = $1::uuid AND m.user_id = $2::uuid`, uid, pdhSystemUserID)
 }
 

@@ -82,10 +82,10 @@ func (e downtimeEntry) Minutes() float64 {
 	return 0
 }
 
-func (e downtimeEntry) Duration() string { return downtimeDuration(e.Minutes()) }
+func (e downtimeEntry) Duration() string { return singleDuration(e.Minutes()) }
 
 // ProdDuration: Dauer in Produktionszeit.
-func (e downtimeEntry) ProdDuration() string { return downtimeDuration(e.ProdMin) }
+func (e downtimeEntry) ProdDuration() string { return singleDuration(e.ProdMin) }
 
 // Ago, Dot, RowClass: Zeile wie in der Störungsliste (wa-*-Klassen, widgets/work_board.gohtml).
 // Laufende wie überfällige Störungen (roter Rand und Punkt), beendete tragen .is-done.

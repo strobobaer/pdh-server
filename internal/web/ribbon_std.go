@@ -111,8 +111,8 @@ func stdBar(b *BaseData, s *stdEdit) []ribbonItem {
 func recSaveItems(b *BaseData) []ribbonItem {
 	l := func(s string) string { return tr(b.Lang, s) }
 	return []ribbonItem{
-		{Key: "rec-save", Label: l("Speichern"), Icon: "ti-device-floppy", Action: "std-save", Tip: l("Das Formular im geöffneten Reiter speichern")},
-		{Key: "rec-cancel", Label: l("Abbrechen"), Icon: "ti-x", Action: "std-cancel", Tip: l("Änderungen im geöffneten Reiter verwerfen")},
+		{Key: "rec-save", Label: l("Speichern"), Icon: "ti-device-floppy", Action: "std-save", Idle: l("Keine Änderung zu speichern."), Tip: l("Das Formular im geöffneten Reiter speichern")},
+		{Key: "rec-cancel", Label: l("Abbrechen"), Icon: "ti-x", Action: "std-cancel", Idle: l("Keine Änderung zu verwerfen."), Tip: l("Änderungen im geöffneten Reiter verwerfen")},
 	}
 }
 

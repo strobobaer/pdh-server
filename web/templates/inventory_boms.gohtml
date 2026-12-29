@@ -27,8 +27,8 @@
   <h1 style="font-size:19px;font-weight:600"><i class="ti ti-list-details"></i> Stücklisten</h1>
   <p class="rec-sub" style="margin-top:3px">Eine Stückliste ist eine benannte Liste von Ersatzteilen mit Menge, zum Beispiel ein Wartungssatz. Sie bucht nichts: Erst wenn eine Stückliste in einen Vorgang übernommen wird, werden die Teile dort vorgemerkt oder reserviert. Teile, die es im Lager noch nicht gibt, stehen als „nicht im Lager“ in der Liste.</p>
 </div>
-{{if .Notice}}<div class="card bl-msg" role="status" style="border-color:var(--ok)"><i class="ti ti-circle-check" style="color:var(--ok)"></i> {{.Notice}}</div>{{end}}
-{{if .Err}}<div class="card bl-msg" role="alert" style="border-color:var(--err);color:var(--err)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
+{{if .Notice}}<div data-answer="ok" class="card bl-msg" role="status" style="border-color:var(--ok)"><i class="ti ti-circle-check" style="color:var(--ok)"></i> {{.Notice}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="card bl-msg" role="alert" style="border-color:var(--err);color:var(--err)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
 <div class="bl-wrap">
   <div class="bl-side">
     <div class="card">

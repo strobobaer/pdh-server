@@ -36,8 +36,8 @@
   <a class="btn" href="/statistics"><i class="ti ti-layout-grid"></i> Statistik ansehen</a>
   <a class="btn btn-primary" href="?edit=new#gf-form"><i class="ti ti-plus"></i> Dashboard hinzufügen</a>
 </div>
-{{if .Message}}<div class="gf-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
-{{if .Error}}<div class="gf-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+{{if .Message}}<div data-answer="ok" class="gf-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+{{if .Error}}<div data-answer="err" class="gf-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 
 <div class="card">
   <div class="card-title"><span><i class="ti ti-plug-connected"></i> Grafana-Adresse</span>

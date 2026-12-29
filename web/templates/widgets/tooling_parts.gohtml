@@ -9,13 +9,14 @@
   {{if .CanAdd}}<button type="button" class="btn btn-small sel-add-btn" data-add-url="{{.URL}}" data-add-field="{{.ID}}" data-add-perm="tooling.edit" title="{{t "Neuen Eintrag anlegen"}}" aria-label="{{t "Neuen Eintrag anlegen"}}"><i class="ti ti-plus" aria-hidden="true"></i></button>{{end}}
 </div>{{end}}
 
-{{/* Lagerort: Options, Value, Empty (Text der leeren Wahl) */}}
-{{define "tooling-storage"}}<select name="storage_node_id" class="form-input" aria-label="{{t "Lagerort"}}"><option value="">{{t .Empty}}</option>
-  {{$v := .Value}}{{range .Options}}<option value="{{.Value}}"{{if eq .Value $v}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}
+{{/* Lagerort: Options, Value, Empty (Text der leeren Wahl), CanAdd (dann „+“ für einen neuen Lagerort ganz oben) */}}
+{{define "tooling-storage"}}{{if .CanAdd}}<div class="sel-add">{{end}}<select name="storage_node_id" class="form-input"{{if .CanAdd}} data-opt-field="tooling-storage"{{end}} aria-label="{{t "Lagerort"}}"><option value="">{{t .Empty}}</option>
+  {{$v := .Value}}{{range .Options}}<option value="{{.Value}}"{{if eq .Value $v}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{if .CanAdd}}
+  <button type="button" class="btn btn-small sel-add-btn" data-add-url="/storage" data-add-field="tooling-storage" data-add-perm="inventory.create" title="{{t "Neuen Lagerort anlegen"}}" aria-label="{{t "Neuen Lagerort anlegen"}}"><i class="ti ti-plus" aria-hidden="true"></i></button></div>{{end}}{{end}}
 
 {{define "tooling-msgs"}}
-  {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}
-  {{with .Err}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  {{with .Msg}}<div data-answer="ok" class="alert alert-success" role="status">{{.}}</div>{{end}}
+  {{with .Err}}<div data-answer="err" class="alert alert-error" role="alert">{{.}}</div>{{end}}
 {{end}}
 
 {{/* Gemeinsame Stammdaten (Akte, Anlegen, Reihe): Punkt = toolingDetailData; .F sind die Formularwerte. */}}
@@ -25,7 +26,7 @@
   <div>{{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" (t "Hersteller") "TargetID" "tl-manufacturer" "Name" "manufacturer_id" "Kind" "manufacturer" "Value" (.F.Get "manufacturer_id") "SelectedLabel" (.F.Get "manufacturer_label") "Empty" (t "– unbekannt –"))}}</div>
   <label class="tl-f"><span>{{t "Typ / Artikelnummer"}}</span><input class="form-input" name="model_text" value="{{.F.Get "model_text"}}" maxlength="120"></label>
   <label class="tl-f"><span>{{t "Maße"}}</span><input class="form-input" name="dims_text" value="{{.F.Get "dims_text"}}" maxlength="200"></label>
-  <div class="tl-f"><span>{{t "Lagerort"}}</span>{{template "tooling-storage" (dict "Options" .Storages "Value" (.F.Get "storage_node_id") "Empty" "– auswählen –")}}</div>
+  <div class="tl-f"><span>{{t "Lagerort"}} *</span>{{template "tooling-storage" (dict "Options" .Storages "Value" (.F.Get "storage_node_id") "Empty" "– auswählen –" "CanAdd" .CanAddStorage)}}<small class="rec-sub">{{t "Stammplatz. Nur bei „schon eingebaut“ darf er leer bleiben."}}</small></div>
   <label class="tl-f"><span>{{t "Abteilung"}}</span><select name="department_id" class="form-input"><option value="">{{t "– aus Einsatz- oder Lagerort –"}}</option>
     {{$d := .F.Get "department_id"}}{{range .Depts}}<option value="{{.Value}}"{{if eq .Value $d}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
 {{end}}
@@ -86,6 +87,7 @@
 {{define "tooling-tab"}}
 <div class="card"><div class="card-title"><span><i class="ti ti-blade" aria-hidden="true"></i> {{t "Werkzeuge"}}</span></div>
   {{with .Err}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  {{with .Hint}}<p class="rec-sub">{{.}}</p>{{end}}
   {{if .Rows}}<div class="lb-scroll"><table class="lb-table">
     <thead><tr><th>{{t "Nummer"}}</th><th>{{t "Bezeichnung"}}</th><th>{{t "Art"}}</th><th>{{t "Zustand"}}</th><th>{{t "Ort"}}</th><th class="lb-num">{{t "Schärfungen"}}</th></tr></thead>
     <tbody>{{range .Rows}}<tr>

@@ -9,8 +9,8 @@
   </div>
   <a class="btn btn-primary" href="?edit=new#drive-form"><i class="ti ti-plus"></i> Laufwerk hinzufügen</a>
 </div>
-{{if .Message}}<div class="drv-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
-{{if .Error}}<div class="drv-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+{{if .Message}}<div data-answer="ok" class="drv-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+{{if .Error}}<div data-answer="err" class="drv-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 {{if not .AgentConfigured}}<div class="drv-msg warn"><i class="ti ti-alert-triangle"></i> Der Mount-Dienst (Update-Agent) ist nicht eingerichtet. SMB- und NFS-Freigaben lassen sich dann nicht aus PDH einbinden – nutze „Lokaler Pfad“ für Laufwerke, die der Server schon eingebunden hat.</div>{{end}}
 
 <div class="drv-roles">

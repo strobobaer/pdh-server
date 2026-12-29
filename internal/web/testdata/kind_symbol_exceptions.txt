@@ -298,3 +298,4 @@ internal/web/esppdh_limits.go|1|ti-alert-triangle"|Warn- oder Fehlerhinweis, Zus
 web/templates/widgets/esppdh_template_parts.gohtml|1|ti-alert-triangle" aria-hidden="true"></i>&nbsp;fehlt|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/widgets/esppdh_template_parts.gohtml|1|ti-alert-triangle" aria-hidden="true"></i> Diese Meldung|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 internal/web/tooling_sharpen.go|1|ti-alert-triangle"}, {"fertig"|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+web/templates/legal_apply.gohtml|1|ti-alert-triangle" aria-hidden="true"></i> <b>{{t "Abstand|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart

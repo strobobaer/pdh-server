@@ -75,6 +75,8 @@ func TestPermissionGateRules(t *testing.T) {
 		{"DELETE", "/api/v1/tasks/" + id, "tasks.admin", "task"},
 		{"DELETE", "/api/v1/projects/" + id, "projects.admin", "project"},
 		{"POST", "/maintenance/tasks/" + id + "/delete-web", "maintenance.admin", "maintenance_task"},
+		{"POST", "/tasks/" + id + "/delete-web", "tasks.admin", "task"},
+		{"POST", "/projects/" + id + "/delete-web", "projects.admin", "project"},
 		{"POST", "/kvp/" + id + "/delete", "kvp.admin", "kvp"},
 		{"DELETE", "/api/v1/inventory/" + id, "inventory.edit", "part"},
 		{"POST", "/faults/" + id + "/resolve", "faults.resolve", "fault"},

@@ -86,9 +86,9 @@
   </div>
 </div>
 
-{{if .Notice}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--green)"><i class="ti ti-circle-check" style="color:var(--green)"></i> {{.Notice}}</div>{{end}}
+{{if .Notice}}<div data-answer="ok" class="card" role="status" style="margin-bottom:14px;border-color:var(--green)"><i class="ti ti-circle-check" style="color:var(--green)"></i> {{.Notice}}</div>{{end}}
 {{if .SilentPLCs}}<div class="card" role="alert" data-silent-plc style="margin-bottom:14px;border-color:var(--amber)"><i class="ti ti-heart-off" style="color:var(--amber)"></i> <b>Steuerung meldet sich nicht</b> – kein Heartbeat von {{range $i, $n := .SilentPLCs}}{{if $i}}, {{end}}„{{$n}}“{{end}}. Läuft die Steuerung, ist der Broker erreichbar und der Baustein freigegeben?</div>{{end}}
-{{if .Err}}<div class="card" role="alert" style="margin-bottom:14px;border-color:var(--red);color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="card" role="alert" style="margin-bottom:14px;border-color:var(--red);color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
 
 <div class="rec-tabs">
   <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-info-circle"></i> Übersicht</a>

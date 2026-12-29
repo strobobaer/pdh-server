@@ -3,7 +3,7 @@
 {{/* Inventar zum Stichtag (stock_audit.go): Vorlage Liste */}}
 <div class="lb-page st-list-page">
   {{if not .NewFrame}}<h1 class="st-title"><i class="ti ti-calendar-stats" aria-hidden="true"></i> {{t "Inventar zum Stichtag"}}</h1>{{end}}
-  {{with .Error}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .Error}}<div data-answer="err" class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
   <form class="lb-filter" method="get" action="/inventory/stock-at" aria-label="{{t "Filter"}}">
     <label class="lb-f"><span>{{t "Stichtag (Stand am Ende des Tages)"}}</span><input class="form-input" type="date" name="datum" value="{{.Date}}" max="{{.Today}}" required></label>
     <label class="lb-f grow"><span>{{t "Lagerort (mit Unterorten)"}}</span>

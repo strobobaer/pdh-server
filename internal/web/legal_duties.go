@@ -254,23 +254,23 @@ func parseLegalDutyAs(v url.Values, kinds []legalChoice) (legalDuty, error) {
 	case long(d.Paragraph, 200) || long(d.Description, 2000) || long(d.Inspector, 200) || long(d.Proof, 300):
 		return d, uiError("Ein Text ist zu lang. Bitte kürzen.")
 	case !bareUUIDRe.MatchString(d.SourceID):
-		return d, uiError("Bitte eine Vorschrift wählen.")
+		return d, inField("source_id", uiError("Bitte eine Vorschrift wählen."))
 	case d.Title == "" || len([]rune(d.Title)) > 200:
-		return d, uiError("Bitte angeben, was zu tun ist (höchstens 200 Zeichen).")
+		return d, inField("title", uiError("Bitte angeben, was zu tun ist (höchstens 200 Zeichen)."))
 	case d.Paragraph == "":
-		return d, uiError("Bitte den Paragrafen oder Abschnitt angeben.")
+		return d, inField("paragraph", uiError("Bitte den Paragrafen oder Abschnitt angeben."))
 	case d.Link != "" && !legalLink(d.Link, "http", "https"):
-		return d, uiError("Der Link muss mit https:// oder http:// beginnen.")
+		return d, inField("link", uiError("Der Link muss mit https:// oder http:// beginnen."))
 	case legalLabel(legalBindings, d.Binding) == "":
-		return d, uiError("Bitte wählen, ob die Pflicht vorgeschrieben oder ein Richtwert ist.")
+		return d, inField("binding", uiError("Bitte wählen, ob die Pflicht vorgeschrieben oder ein Richtwert ist."))
 	case legalLabel(kinds, d.Kind) == "":
-		return d, uiError("Bitte eine Art wählen.")
+		return d, inField("kind", uiError("Bitte eine Art wählen."))
 	case d.ResponsibleID != "" && !bareUUIDRe.MatchString(d.ResponsibleID):
-		return d, uiError("Bitte eine Person aus der Liste wählen.")
+		return d, inField("responsible_id", uiError("Bitte eine Person aus der Liste wählen."))
 	case d.MonthsRaw != "" && (merr != nil || months < 0 || months > 240):
-		return d, uiError("Der Turnus ist eine Zahl von 0 bis 240 Monaten (0 = einmalig).")
+		return d, inField("interval_months", uiError("Der Turnus ist eine Zahl von 0 bis 240 Monaten (0 = einmalig)."))
 	case d.RemindRaw != "" && (rerr != nil || remind < 0 || remind > 365):
-		return d, uiError("Die Erinnerung ist eine Zahl von 0 bis 365 Tagen.")
+		return d, inField("remind_days", uiError("Die Erinnerung ist eine Zahl von 0 bis 365 Tagen."))
 	}
 	return d, nil
 }
@@ -292,7 +292,7 @@ func (h *Handler) LegalDutySaveWeb(w http.ResponseWriter, r *http.Request) {
 	d, err := parseLegalDuty(r.PostForm)
 	if err != nil {
 		d.ID = id
-		h.renderLegalPage(w, r, legalView{sel: d.SourceID, duty: &d, status: http.StatusBadRequest, err: tr(lang, err.Error())})
+		h.renderLegalPage(w, r, legalView{sel: d.SourceID, duty: &d, status: http.StatusBadRequest, err: tr(lang, err.Error()), field: errField(err)})
 		return
 	}
 	err = pgx.BeginFunc(r.Context(), h.db, func(tx pgx.Tx) error {
@@ -328,7 +328,7 @@ func (h *Handler) LegalDutySaveWeb(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		d.ID = id
-		h.renderLegalPage(w, r, legalView{sel: d.SourceID, duty: &d, status: http.StatusConflict, err: tr(lang, plainErr(err))})
+		h.renderLegalPage(w, r, legalView{sel: d.SourceID, duty: &d, status: http.StatusConflict, err: tr(lang, plainErr(err)), field: errField(err)})
 		return
 	}
 	http.Redirect(w, r, legalURL+"?id="+d.SourceID+"&ok=saved#pflicht-"+d.ID, http.StatusSeeOther)
@@ -343,7 +343,7 @@ func (h *Handler) LegalDutyConfirmWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	source, err := h.legalConfirmDuty(r, id, "plant", "", 0)
 	if err != nil {
-		h.renderLegalPage(w, r, legalView{sel: source, status: http.StatusConflict, err: tr(h.requestLang(r), plainErr(err))})
+		h.renderLegalPage(w, r, legalView{sel: source, status: http.StatusConflict, err: tr(h.requestLang(r), plainErr(err)), field: errField(err)})
 		return
 	}
 	http.Redirect(w, r, legalURL+"?id="+source+"&ok=saved#pflicht-"+id, http.StatusSeeOther)
@@ -566,7 +566,7 @@ func (h *Handler) legalSuggestionWeb(w http.ResponseWriter, r *http.Request, acc
 		return writeHistory(ctx, tx, legalRefType, source, "duty_"+status, "Pflicht", "", legalTermText("de", e.Months, e.Max, e.MonthEnd), verb+e.Title, uid)
 	})
 	if err != nil {
-		h.renderLegalPage(w, r, legalView{sel: source, status: http.StatusConflict, err: tr(lang, plainErr(err))})
+		h.renderLegalPage(w, r, legalView{sel: source, status: http.StatusConflict, err: tr(lang, plainErr(err)), field: errField(err)})
 		return
 	}
 	if company { // gleich ins Formular: Frist und Zuständige fehlen noch

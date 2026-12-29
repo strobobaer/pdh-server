@@ -33,8 +33,8 @@
   {{if not .NewFrame}}<h1 style="font-size:19px;font-weight:600"><i class="ti ti-brand-office"></i> Vorlagen &amp; Signaturen</h1>{{end}}
   <p style="font-size:12px;color:var(--muted);margin-top:3px">Firmenvorlagen für Word, Excel und PowerPoint{{if .CanManage}} · E-Mail-Signaturen für Outlook über Exchange{{end}}</p>
 </div>
-{{if .Message}}<div class="m3-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
-{{if .Err}}<div class="m3-msg err"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
+{{if .Message}}<div data-answer="ok" class="m3-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="m3-msg err"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
 
 {{if .CanManage}}
 <div class="rec-tabs" role="tablist">

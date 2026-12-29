@@ -38,6 +38,15 @@ func downtimeDuration(min float64) string {
 	return fmt.Sprintf("%d Std. %d Min.", m/60, m%60)
 }
 
+// singleDuration: Dauer eines einzelnen Stillstands oder Vorgangs; angebrochene erste Minute statt „0 Min.“. Echte 0
+// (z. B. keine Produktionszeit) und Summen bleiben 0.
+func singleDuration(min float64) string {
+	if min > 0 && min < 0.5 {
+		return "unter 1 Min."
+	}
+	return downtimeDuration(min)
+}
+
 // downtimeStats: Kennzahlen und Säulendiagramm (Minuten je Grund) einer Statistikfolie.
 func (h *Handler) downtimeStats(ctx context.Context, days int, ids []string) (*terminalStats, error) {
 	st := &terminalStats{Numbers: []terminalStatNum{}, Labels: []string{}, Series: []terminalStatSeries{}, Unit: "min"}

@@ -214,6 +214,14 @@ type UpdateDetailsInput struct {
 func (r *Repository) UpdateDetails(ctx context.Context, id string, in *UpdateDetailsInput) error {
 	var ch assignees.Change
 	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		var old string
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(ip_address, '') FROM it_assets WHERE id = $1 FOR UPDATE`, id).Scan(&old); err != nil {
+			return err
+		}
+		ip, err := CheckIP(in.IPAddress, old)
+		if err != nil {
+			return err
+		}
 		main := in.AssignedTo
 		if in.Assignees != nil {
 			var err error
@@ -222,14 +230,14 @@ func (r *Repository) UpdateDetails(ctx context.Context, id string, in *UpdateDet
 			}
 			main = assignees.Main(ch.After, nil)
 		}
-		_, err := tx.Exec(ctx, `
+		_, err = tx.Exec(ctx, `
 		UPDATE it_assets SET
 			name=$1, type=$2, hostname=$3, ip_address=$4, mac_address=$5,
 			manufacturer=$6, manufacturer_id=$7, model=$8, serial_no=$9, location=$10, os=$11,
 			purchased_at=$12, warranty_until=$13, assigned_to=$14, infrastructure_id=$15,
 			notes=$16, responsible_to=$18, updated_at=NOW()
 		WHERE id=$17`,
-			in.Name, in.Type, in.Hostname, in.IPAddress, in.MACAddress,
+			in.Name, in.Type, in.Hostname, ip, in.MACAddress,
 			in.Manufacturer, in.ManufacturerID, in.Model, in.SerialNo, in.Location, in.OS,
 			in.PurchasedAt, in.WarrantyUntil, main, in.InfrastructureID,
 			in.Notes, id, in.ResponsibleTo)
@@ -314,10 +322,14 @@ type Service struct{ repo *Repository }
 
 func NewService(repo *Repository) *Service { return &Service{repo: repo} }
 func (s *Service) Create(ctx context.Context, in *CreateAssetInput, userID string) (*Asset, error) {
+	ip, err := CheckIP(in.IPAddress, "")
+	if err != nil {
+		return nil, err
+	}
+	in.IPAddress = ip
 	var ids []string
 	in.Assignees = assignees.Reconcile(nil, in.Assignees, in.AssignedTo)
 	if len(in.Assignees) > 0 {
-		var err error
 		if ids, err = assignees.Check(ctx, s.repo.db, in.Assignees); err != nil {
 			return nil, err
 		}
@@ -395,7 +407,8 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	a, err := h.svc.Create(r.Context(), &in, userID)
 	if err != nil {
 		code := 500
-		if errors.Is(err, ErrCategoryInvalid) || assignees.IsInput(err) {
+		var ip *IPError
+		if errors.Is(err, ErrCategoryInvalid) || assignees.IsInput(err) || errors.As(err, &ip) {
 			code = 400
 		}
 		response.Error(w, code, err.Error())

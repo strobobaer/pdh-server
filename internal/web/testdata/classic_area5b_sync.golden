@@ -19,8 +19,8 @@
   <p style="font-size:12px;margin-top:6px"><a href="/sync/imports" style="color:var(--accent)"><i class="ti ti-eraser"></i> Importe verwalten</a> – importierte Vorgänge nach einem Fehlimport zurücknehmen.</p>
 </div>
 
-<div class="card" role="status" style="margin-bottom:14px;border-color:var(--green)"><i class="ti ti-circle-check" style="color:var(--green)"></i> Gespeichert.</div>
-<div class="card" role="alert" style="margin-bottom:14px;border-color:var(--red);color:var(--red)"><i class="ti ti-alert-circle"></i> Fehler</div>
+<div data-answer="ok" class="card" role="status" style="margin-bottom:14px;border-color:var(--green)"><i class="ti ti-circle-check" style="color:var(--green)"></i> Gespeichert.</div>
+<div data-answer="err" class="card" role="alert" style="margin-bottom:14px;border-color:var(--red);color:var(--red)"><i class="ti ti-alert-circle"></i> Fehler</div>
 
 <div class="card" style="margin-bottom:14px">
   <div class="card-title"><span><i class="ti ti-list-details"></i> Profile</span></div>

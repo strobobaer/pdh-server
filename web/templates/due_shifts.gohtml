@@ -1,7 +1,7 @@
 {{template "base" .}}
 {{/* Verschobene Fälligkeiten (duedate_web.go). Liste „Bitte bestätigen“ zuerst, darunter die verlegten Termine. */}}
 {{define "content"}}
-{{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+{{if .Error}}<div data-answer="err" class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 {{if .Ask}}
 <div class="card due-card"><h3>{{t "Bitte bestätigen"}} ({{.AskTotal}})</h3>
   {{if lt (len .Ask) .AskTotal}}<p class="due-note">{{t "Die Liste ist gekürzt. Angezeigt:"}} {{len .Ask}}</p>{{end}}

@@ -5,7 +5,7 @@
   {{if not .NewFrame}}<h1 class="st-title"><i class="ti ti-shield-check" aria-hidden="true"></i> {{t "Lagerbuch prüfen"}}</h1>{{end}}
   <p class="mb-hint">{{t "Jeden Tag versiegelt das PDH die Buchungen. Die Prüfung rechnet alle Siegel nach und ändert nichts."}}</p>
   <p><a class="btn btn-primary" id="la-run" href="/inventory/ledger-audit?pruefen=1"><i class="ti ti-shield-check" aria-hidden="true"></i> {{t "Jetzt prüfen"}}</a></p>
-  {{with .Error}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .Error}}<div data-answer="err" class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
   {{if .Checked}}
     {{if .NoBase}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Es gibt noch kein Ur-Siegel – das Lagerbuch lässt sich noch nicht prüfen."}}</div>
     {{else if .OK}}<div class="rec-msg ok" role="status"><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Unverändert seit %s (geprüft bis %s)." .Since .Until}}</div>

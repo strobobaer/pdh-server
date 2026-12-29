@@ -99,6 +99,11 @@ func (h *Handler) toolingPlaceRows(ctx context.Context, places toolingPlaces, se
 	return out, nil
 }
 
+// Usable: Wechseln geht an stillgelegten Stellen (und an Anlagen im Papierkorb) nur noch zum Ausbauen.
+func (p toolingPlaceRow) Usable() bool { return p.UseID != "" || (p.Active && !p.Gone) }
+
+const toolingPlaceClosed = "Diese Einsatzstelle ist stillgelegt."
+
 // toolingByDue: fällige zuerst, dann die laut Zähler voraussichtlich fälligen, dann nach Ausschöpfung des Intervalls; ohne Intervall am Ende.
 func toolingByDue(list []toolingPlaceRow) {
 	rank := func(d toolingDue) int {
@@ -209,7 +214,7 @@ func (h *Handler) toolingPlacesRender(w http.ResponseWriter, r *http.Request, fo
 			(d.State == "faellig" && !p.Due.Open()) {
 			continue
 		}
-		p.CanChange = can(p.InfraID)
+		p.CanChange = p.Usable() && can(p.InfraID)
 		d.Rows = append(d.Rows, p)
 	}
 	if d.By == "faellig" || d.State == "faellig" {
@@ -373,7 +378,8 @@ func (h *Handler) toolingPlaceRender(w http.ResponseWriter, r *http.Request, for
 	p := list[0]
 	d := toolingPlaceData{BaseData: h.baseData(r, "tooling-places", p.Name, tr(lang, "Einsatzstellen")), P: p, F: form, InfraLabel: p.Infra,
 		CanEdit: h.toolingAtInfra(r, permToolingEdit, p.InfraID), Msg: r.URL.Query().Get("msg"), Err: msg}
-	d.P.CanChange = h.toolingAtInfra(r, permToolingChange, p.InfraID)
+	mayChange := h.toolingAtInfra(r, permToolingChange, p.InfraID)
+	d.P.CanChange = p.Usable() && mayChange
 	if d.Uses, err = h.toolingUses(ctx, places, `u.place_id = $1::uuid AND u.parent_use_id IS NULL`, 1000, id); err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("einsätze laden")
 		d.Err = tr(lang, "Die Einsätze konnten gerade nicht geladen werden.")
@@ -400,7 +406,10 @@ func (h *Handler) toolingPlaceRender(w http.ResponseWriter, r *http.Request, for
 	b := &d.BaseData
 	label := h.workPermLabels(r)
 	change := areaGate(b.Lang, ribbonItem{Key: "tl-swap", Label: tr(lang, "Wechseln"), Icon: "ti-replace", Href: toolingChangeURL + "?stelle=" + id, Primary: true},
-		areaAct(b.Lang, d.P.CanChange, label(permToolingChange)))
+		areaAct(b.Lang, mayChange, label(permToolingChange)))
+	if mayChange && !p.Usable() {
+		change.Disabled, change.Tip = true, tr(b.Lang, toolingPlaceClosed)
+	}
 	band, _ := h.toolingBand(r, b)
 	attachAreaBand(b, "tooling", tplDetail, areaStd{New: areaNew(b, h.toolingMay(r, permToolingEdit), "Neue Einsatzstelle", "", toolingPlacesURL+"?neu=1#neu",
 		stdNoRight(b, permToolingEdit))}, ribbonGroup{Label: tr(lang, "Einsatzstelle"), Items: []ribbonItem{change}}, band)
@@ -533,7 +542,7 @@ func (h *Handler) InfraToolingWeb(w http.ResponseWriter, r *http.Request) {
 	can := h.toolingInfraCheck(r, permToolingChange)
 	for i := range d.Places {
 		p := &d.Places[i]
-		p.CanChange = can(p.InfraID)
+		p.CanChange = p.Usable() && can(p.InfraID)
 		d.MultiInfra = d.MultiInfra || p.InfraID != id
 	}
 	if err == nil {

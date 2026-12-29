@@ -434,6 +434,7 @@ type statData struct {
 	Color string // blue|red|amber|green|accent
 	URL   string
 	Alert bool // Zusatzwert > 0 hervorheben
+	Warn  bool // ohne Alert: nur gelb (bald fällig)
 	// Origins: „davon 3 aus SAP PM · 2 aus der App“ (Herkunft, record_origin.go; "" = keine)
 	Origins string
 }

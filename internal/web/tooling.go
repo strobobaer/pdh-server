@@ -513,6 +513,7 @@ type toolingTabData struct {
 	Show   bool
 	Rows   []toolingItem
 	Orders []toolingOrderRow // Sendungen (nur am Partner)
+	Hint   string // was mitzählt
 	Err    string
 }
 

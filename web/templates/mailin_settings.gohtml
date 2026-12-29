@@ -5,8 +5,8 @@
   {{if not .NewFrame}}<h1 class="st-title"><i class="ti ti-settings" aria-hidden="true"></i> {{t "E-Mail-Eingang einrichten"}}</h1>{{end}}
   <p class="mb-hint">{{t "Das PDH liest das Postfach über Microsoft Graph mit der bestehenden Microsoft-Anbindung. Voraussetzung: Die Anwendung darf nur dieses eine Postfach lesen und aus ihm senden (Anwendungsrichtlinie in Exchange Online, Rechte Mail.ReadWrite und Mail.Send). Ohne Virenscanner bleiben Anhänge gesperrt."}}</p>
   {{if not .Configured}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Die Microsoft-Anbindung ist noch nicht eingerichtet."}}</div>{{end}}
-  {{with .Message}}<div class="rec-msg ok" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{.}}</div>{{end}}
-  {{with .Error}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .Message}}<div data-answer="ok" class="rec-msg ok" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .Error}}<div data-answer="err" class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
 
   {{with .Form}}{{$f := .}}
   <form class="lb-filter lg-form" method="post" action="/mailin/settings" aria-label="{{t "Postfach"}}">

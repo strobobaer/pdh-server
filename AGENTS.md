@@ -563,7 +563,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     der Prüfung in 18): Paket 1 und 2 (Akte, Einsatzstellen, Wechsel, Reihenerfassung, „geschärft zurück“, Ausmustern, Laufleistung,
     Intervalle, Meldungen; Migrationen 548–550) mit 0.82.489 gebaut (`core/tooling`, `tooling*.go`); offen Browserprüfung am
     Testverbund. Paket 3 (Schärfauftrag, Versand, Lieferschein, Kosten; Migration 551, `tooling_orders*.go`, `completion_tooling.go`)
-    mit 0.82.496 gebaut; offen Browserprüfung am Testverbund. Es fehlen Paket 4–6: Terminal, Kleinteile als Menge samt „Aus dem Lager übernehmen“,
+    mit 0.82.497 gebaut; offen Browserprüfung am Testverbund. Es fehlen Paket 4–6: Terminal, Kleinteile als Menge samt „Aus dem Lager übernehmen“,
     Zerspaner mit Kopf/Messer/Satz, Auswertungen. Dauerregeln: Einsätze und Zustände nur über `internal/core/tooling` buchen (Sperre
     Einsatzstelle, dann Aufgaben, dann Werkzeuge nach ID), aus der Oberfläche nur über `toolingBook` (Rechte vor der Transaktion, Grundlage darin
     neu gelesen) und mit gesehenem Stand (`UseStamp`, `letzter`); der Zähler der Anlage ist nur ein Vorschlag und macht nie
@@ -582,7 +582,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Servern, Cloudflare-Zugang bei jedem Rollentausch **immer schließen**, nur der aktive Server, höchstens 24 Stunden. Lageplan am Terminal: Plan oberhalb
     der eigenen Anlage nur nach ausdrücklicher Wahl mit Warnhinweis.
     **Rechtskataster Etappe 1 und 2** mit 0.82.490 gebaut (Migration 561, `legal_register.go`, `legal_duties*.go`, `legal_apply.go`); offen Browserprüfung am
-    Testverbund. **Etappe 3 (betriebliche Pflichten ohne Anlage)** mit 0.82.496 gebaut (Migrationen 562/563, `legal_company*.go`, Seite
+    Testverbund. **Etappe 3 (betriebliche Pflichten ohne Anlage)** mit 0.82.497 gebaut (Migrationen 562/563, `legal_company*.go`, Seite
     `/rechtsquellen/betrieb`); offen Browserprüfung am Testverbund. Dauerregeln dazu: Sperrreihenfolge Vorschrift → Pflicht → Anlage →
     Prüfpflicht; Ändern nur mit dem gezeigten Stand (`rev`), Anlegen und „Erledigt“ nur einmal je Formular (Kennung und Prüfsumme); wer die Frist schreibt, setzt `companyMarkerSet` dazu (leert die Erinnerungsmerker); Nachweise sind unveränderlich, deshalb
     ist eine Pflicht mit Nachweis nur zu beenden, nie zu löschen. Dauerregeln: mitgelieferte Pflichten nur in `legal_duties_catalog.go`; Gesetze und Verordnungen nur
@@ -601,9 +601,14 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Etappe 2–4. Vorhandene S0-Geräte brauchen neu gebaute Firmware, damit die Leistung auf 0 zurückgeht. Dauerregel: Stundenwerte
     zählen nur über die mit dem Gerät verbundene Zuordnung an seiner Anlage.
 
-27. **Browserprüfung am Testverbund mit 0.82.487** (28.12.2026, alle Seiten, zwei Prüfer): Funde mit 0.82.488 behoben. Offen: „0min“
-    als Dauer, Etiketten 62 × 29 quer und Kanban 90 × 128 schneiden Text ab (Anwender 29.12.: anpassen, wenn nötig zweizeilig, lesbar; im Bau in `D:/pdh-p-etikett`), Freigeben von
+27. **Browserprüfung am Testverbund mit 0.82.487** (28.12.2026, alle Seiten, zwei Prüfer): Funde mit 0.82.488 behoben. Offen:
+    Etiketten 62 × 29 quer und Kanban 90 × 128 schneiden Text ab (Anwender 29.12.: anpassen, wenn nötig zweizeilig, lesbar; im Bau in `D:/pdh-p-etikett`), Freigeben von
     Vorlagen und Ausfüllformulare am PC nicht geprüft.
+    Funde vom 29.12.2026 (0.82.492) mit 0.82.497 behoben, keine Migration. Dauerregeln: Projektstatus nur über `projects.SetStatus`;
+    Projekte haben kein Archiv, mit Zeit darauf löscht `projects.Delete` nicht. Antworten einer Seite auf das Absenden tragen `data-answer="ok|err"`
+    (dauerhafte Hinweise nie; `TestAnswersMarked`). IP-Adressen prüft `it.CheckIP`. Lehnt eine Seite eine Eingabe ab, nennt sie das Feld
+    (`inField`/`setFieldHead` in `form_error.go`, `data-refuse-stay` am Formular); fehlende mitgelieferte Vorlagen legt nur
+    `document.RestoreShipped` wieder an.
 
 28. **IT-Assets samt Vorgängen löschen** (Anwender 29.12.2026, **im Bau** in `D:/pdh-p-itdel`; Entwurf `2026-12-29-it-assets-loeschen-design.md` samt Antworten: Nachweise archivieren, gemeinsame Vorgänge behalten, bei fremder Abteilung Gerät stehen lassen, Vorgemerkte nach **30 Tagen automatisch**, Netzwerksuche gesperrt): heute verhindert `it_delete.go` das
     Löschen, sobald etwas am Gerät hängt. Gewünscht: einzeln, mehrere angekreuzte oder alle gefilterten IT-Assets löschen, zugehörige

@@ -68,6 +68,7 @@ type toolingDetailData struct {
 	Planned, Unplanned      int
 	SharpCost               string // Summe der Schärfkosten
 	CanAddKind              bool
+	CanAddStorage           bool // „+“ am Lagerort: Lagerorte überall anlegen
 	CanAddReason            bool
 	Units                   []toolingUnitView // Laufleistung je Einheit
 	Due                     toolingDue
@@ -185,7 +186,7 @@ func (h *Handler) toolingFormOptions(r *http.Request, d *toolingDetailData, plac
 	d.Kinds = h.simpleOptions(ctx, `SELECT id::text, name FROM tooling_kinds WHERE active OR id::text = $1 ORDER BY sort, lower(name)`, d.F.Get("kind_id"))
 	d.Depts = h.simpleOptions(ctx, `SELECT id::text, name FROM departments WHERE active ORDER BY lower(name), id`)
 	d.Storages = places.storages
-	d.CanAddKind = h.toolingKindEverywhere(r)
+	d.CanAddKind, d.CanAddStorage = h.toolingKindEverywhere(r), h.stockPermAll(r, "inventory.create")
 	for _, k := range []string{"manufacturer", "supplier"} { // Namen der Auswahl für die Anzeige
 		if id := d.F.Get(k + "_id"); id != "" && d.F.Get(k+"_label") == "" {
 			var name string

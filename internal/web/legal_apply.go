@@ -43,6 +43,7 @@ type legalPlant struct {
 	Checked                   bool
 	Same                      bool // gleicher Titel ist schon da
 	Options                   []legalPlantOption
+	Longer                    []legalLonger
 	Choice                    string // neu, skip oder legalLinkChoice
 }
 
@@ -61,7 +62,7 @@ func legalLinkID(choice string) string {
 	if !ok || !bareUUIDRe.MatchString(id) {
 		return ""
 	}
-	return id
+	return strings.ToLower(id) // die Datenbank liefert Kleinbuchstaben; sonst ginge der Vergleich ins Leere
 }
 
 // legalApplyForm: Angaben, die für alle gewählten Anlagen gelten.
@@ -87,6 +88,7 @@ type LegalApplyData struct {
 	DueText     string
 	PersonName  string
 	Error, Info string
+	ErrorField  string
 }
 
 func parseLegalApply(v url.Values, d legalDuty) (legalApplyForm, error) {
@@ -95,16 +97,16 @@ func parseLegalApply(v url.Values, d legalDuty) (legalApplyForm, error) {
 		Inspector: get("inspector"), Person: get("responsible_to"), MonthEnd: get("month_end") != "", CreateTask: get("create_task") != ""}
 	var err error
 	if f.months, err = strconv.Atoi(f.Months); err != nil || f.months < 0 || f.months > 240 {
-		return f, uiError("Bitte den Turnus angeben: 0 bis 240 Monate (0 = einmalig).")
+		return f, inField("interval_months", uiError("Bitte den Turnus angeben: 0 bis 240 Monate (0 = einmalig)."))
 	}
 	if f.remind, err = strconv.Atoi(f.Remind); err != nil || f.remind < 0 || f.remind > 365 {
-		return f, uiError("Die Erinnerung ist eine Zahl von 0 bis 365 Tagen.")
+		return f, inField("remind_days", uiError("Die Erinnerung ist eine Zahl von 0 bis 365 Tagen."))
 	}
 	if len([]rune(f.Inspector)) > 200 {
-		return f, uiError("Ein Text ist zu lang. Bitte kürzen.")
+		return f, inField("inspector", uiError("Ein Text ist zu lang. Bitte kürzen."))
 	}
 	if f.Person != "" && !bareUUIDRe.MatchString(f.Person) {
-		return f, uiError("Bitte eine Person aus der Liste wählen.")
+		return f, inField("responsible_to", uiError("Bitte eine Person aus der Liste wählen."))
 	}
 	if f.last, err = parseISODate(f.LastDone); err == nil {
 		f.next, err = parseISODate(f.NextDue)
@@ -113,7 +115,7 @@ func parseLegalApply(v url.Values, d legalDuty) (legalApplyForm, error) {
 		return f, err
 	}
 	if f.last != nil && f.last.Format("2006-01-02") > listToday().Format("2006-01-02") {
-		return f, uiError("„Zuletzt erledigt“ kann nicht in der Zukunft liegen.")
+		return f, inField("last_done", uiError("„Zuletzt erledigt“ kann nicht in der Zukunft liegen."))
 	}
 	if !obligationHasOrders(d.Kind) { // wie im Formular der Anlage: nur Prüfung und Wechsel
 		f.CreateTask, f.MonthEnd = false, false
@@ -125,7 +127,7 @@ func parseLegalApply(v url.Values, d legalDuty) (legalApplyForm, error) {
 		f.next = &end
 	}
 	if f.next != nil && f.last != nil && f.next.Before(*f.last) {
-		return f, uiError("Die nächste Fälligkeit liegt vor „Zuletzt erledigt“. Bitte prüfen.")
+		return f, inField("next_due", uiError("Die nächste Fälligkeit liegt vor „Zuletzt erledigt“. Bitte prüfen."))
 	}
 	return f, nil
 }
@@ -284,7 +286,7 @@ func (h *Handler) legalPersonValid(ctx context.Context, id string) error {
 	if slices.ContainsFunc(people, func(p UserOption) bool { return p.ID == id }) {
 		return nil
 	}
-	return uiError("Die verantwortliche Person ist nicht mehr aktiv oder gibt es nicht mehr. Bitte eine andere wählen.")
+	return inField("responsible_to", uiError("Die verantwortliche Person ist nicht mehr aktiv oder gibt es nicht mehr. Bitte eine andere wählen."))
 }
 
 func (h *Handler) legalApplyFail(w http.ResponseWriter, r *http.Request, d LegalApplyData, err error) {
@@ -324,20 +326,38 @@ func (h *Handler) LegalApplyWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.PostFormValue("schritt") == "anlegen" {
 		// auch Anlagen, die inzwischen versorgt sind: das Ergebnis nennt sie als übersprungen
-		h.legalApplyWrite(w, r, d, ferr)
+		h.legalApplyWrite(w, r, d, chosen, ferr)
 		return
 	}
 	if ferr == nil && len(chosen) == 0 {
-		ferr = uiError("Bitte mindestens eine Anlage ankreuzen.")
+		ferr = inField("anlage", uiError("Bitte mindestens eine Anlage ankreuzen."))
 	}
 	if ferr != nil {
-		d.Plants, d.Error = all, tr(lang, plainErr(ferr))
+		d.Plants, d.Error, d.ErrorField = all, tr(lang, plainErr(ferr)), errField(ferr)
 		h.renderLegalApply(w, r, d, http.StatusBadRequest)
 		return
 	}
+	h.legalApplyPreview(w, r, d, chosen, nil)
+}
+
+// legalApplyPreview zeigt die Vorschau. why = Ablehnung beim Anlegen: Die Vorschau kommt mit Meldung wieder, Auswahl und
+// Haken bleiben, wie sie waren.
+func (h *Handler) legalApplyPreview(w http.ResponseWriter, r *http.Request, d LegalApplyData, chosen []legalPlant, why error) {
+	lang, duty, form := h.requestLang(r), d.Duty, d.Form
 	if err := h.legalPlantChoices(r, lang, duty, chosen); err != nil {
 		h.legalApplyFail(w, r, d, err)
 		return
+	}
+	if err := h.legalMarkLonger(r.Context(), lang, duty, chosen); err != nil {
+		h.legalApplyFail(w, r, d, err)
+		return
+	}
+	status := http.StatusOK
+	if why != nil {
+		status, d.Error, d.ErrorField = http.StatusConflict, tr(lang, plainErr(why)), errField(why)
+		for i := range chosen {
+			chosen[i].keep(r.PostForm)
+		}
 	}
 	for _, p := range chosen {
 		if p.Choice == "neu" {
@@ -349,15 +369,34 @@ func (h *Handler) LegalApplyWeb(w http.ResponseWriter, r *http.Request) {
 	if d.NoDate = form.next == nil; !d.NoDate {
 		d.DueText = form.next.Format("02.01.2006")
 	}
-	h.renderLegalApply(w, r, d, http.StatusOK)
+	h.renderLegalApply(w, r, d, status)
 }
 
-// legalApplyWrite: ferr = Fehler der gemeinsamen Angaben.
-func (h *Handler) legalApplyWrite(w http.ResponseWriter, r *http.Request, d LegalApplyData, ferr error) {
+// keep übernimmt Wahl und Haken aus der abgeschickten Vorschau, soweit es die Möglichkeit noch gibt.
+func (p *legalPlant) keep(v url.Values) {
+	was := v.Get("wahl_" + p.ID)
+	if was == "skip" || was == map[bool]string{false: "neu", true: "zusatz"}[p.Same] ||
+		slices.ContainsFunc(p.Options, func(o legalPlantOption) bool { return o.Value == was }) {
+		p.Choice = was
+	}
+	for i, l := range p.Longer {
+		p.Longer[i].Confirmed = v.Get(legalLongerField(l.ID)) == "1"
+	}
+}
+
+// legalApplyWrite: ferr = Fehler der gemeinsamen Angaben, chosen = angekreuzte Anlagen, die die Pflicht noch nicht haben.
+func (h *Handler) legalApplyWrite(w http.ResponseWriter, r *http.Request, d LegalApplyData, chosen []legalPlant, ferr error) {
 	lang, ctx, uid, duty, f := h.requestLang(r), r.Context(), getUser(r).ID, d.Duty, d.Form
 	fail := func(err error) {
-		// Kein erneutes Anzeigen der Vorschau: Die Meldung erscheint über dem Formular, die Eingaben bleiben stehen.
-		h.renderLegalPage(w, r, legalView{sel: duty.SourceID, status: http.StatusConflict, err: tr(lang, plainErr(err))})
+		if strings.HasPrefix(errField(err), legalLongerField("")) && len(chosen) > 0 { // es fehlt nur ein Haken
+			h.legalApplyPreview(w, r, d, chosen, err)
+			return
+		}
+		h.renderLegalPage(w, r, legalView{sel: duty.SourceID, status: http.StatusConflict, err: tr(lang, plainErr(err)), field: errField(err)})
+	}
+	unconfirmed := h.legalUnconfirmed(r, duty)
+	if ferr == nil {
+		ferr = legalLongerConfirmed(ctx, h.db, duty, unconfirmed)
 	}
 	if ferr != nil {
 		fail(ferr)
@@ -433,6 +472,15 @@ func (h *Handler) legalApplyWrite(w http.ResponseWriter, r *http.Request, d Lega
 		active, err := pgx.CollectRows(rows, pgx.RowTo[string])
 		if err != nil {
 			return err
+		}
+		// Zuletzt die gewählten Prüfpflichten: Der Abstand kann seit der ersten Prüfung länger geworden sein
+		if len(unconfirmed) > 0 {
+			if _, err := tx.Exec(ctx, `SELECT 1 FROM infra_obligations WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`, unconfirmed); err != nil {
+				return err
+			}
+			if err := legalLongerConfirmed(ctx, tx, duty, unconfirmed); err != nil {
+				return err
+			}
 		}
 		for _, t := range list {
 			if t.choice == "skip" || !slices.Contains(active, t.plant) {

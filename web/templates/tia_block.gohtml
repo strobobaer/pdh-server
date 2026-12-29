@@ -9,7 +9,7 @@
   <p class="tia-intro">PDH baut aus deinem Datenbaustein einen Baustein für S7-1500 oder S7-1200 (ab Firmware 4.2, TIA Portal ab V17). Er schickt die Werte bei steigender Flanke an <code>trigger</code> als JSON an diese Verbindung und meldet sich regelmäßig per Heartbeat.</p>
 </div>
 
-{{if .Errors}}<div class="card tia-bad" role="alert"><b><i class="ti ti-alert-circle" aria-hidden="true"></i> Bitte prüfen:</b><ul>{{range .Errors}}<li>{{.}}</li>{{end}}</ul><div class="rec-sub">Die Datei bitte noch einmal auswählen.</div></div>{{end}}
+{{if .Errors}}<div data-answer="err" class="card tia-bad" role="alert"><b><i class="ti ti-alert-circle" aria-hidden="true"></i> Bitte prüfen:</b><ul>{{range .Errors}}<li>{{.}}</li>{{end}}</ul><div class="rec-sub">Die Datei bitte noch einmal auswählen.</div></div>{{end}}
 
 <div class="card">
   <div class="card-title"><span><i class="ti ti-list-numbers" aria-hidden="true"></i> So geht's</span></div>

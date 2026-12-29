@@ -6,8 +6,8 @@
 {{end}}
 <div class="dw-center">
   <div class="dw-main">
-    {{if .Done}}<div class="rec-msg ok" role="status">{{.Done}}</div>{{end}}
-    {{if .Err}}<div class="rec-msg err" role="alert">{{.Err}}</div>{{end}}
+    {{if .Done}}<div data-answer="ok" class="rec-msg ok" role="status">{{.Done}}</div>{{end}}
+    {{if .Err}}<div data-answer="err" class="rec-msg err" role="alert">{{.Err}}</div>{{end}}
     <section class="dw-card" aria-labelledby="di-pack">
       <h2 id="di-pack">{{t "Designpaket einlesen"}}</h2>
       <p class="dw-lead">{{t "Ein Designpaket ist eine Datei „….pdhdesign.json“ aus einem PDH. Du lädst sie auf der Zeichenfläche einer Folie über „Datei“ herunter."}}</p>

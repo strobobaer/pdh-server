@@ -949,6 +949,8 @@ function setGlobalStatus(state, message, progress, errorText) {
   const footer = document.getElementById('global-status-footer');
   if(!footer) return;
   const normalized = ['ok','busy','warn','error'].includes(state) ? state : 'ok';
+  // eben abgelehnt und noch niemand weitergearbeitet: Nachladen im Hintergrund überschreibt den Grund nicht (pdh-stay.js)
+  if(window.pdhStatusHold && (normalized === 'ok' || normalized === 'busy')) return;
   footer.className = 'global-footer ' + normalized;
   const text = document.getElementById('footer-status-text');
   const error = document.getElementById('footer-status-error');

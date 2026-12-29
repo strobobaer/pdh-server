@@ -10,7 +10,7 @@
   </div>
 </div>
 {{end}}
-{{if .Err}}<div class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
 <form class="lb-filter" method="GET" action="/forms" aria-label="{{t "Filter"}}">
   <label class="lb-f"><span>{{t "Suche"}}</span><input type="search" name="q" value="{{.Q}}" class="form-input"></label>
   <div class="lb-btns"><button type="submit" class="btn btn-primary btn-small"><i class="ti ti-filter"></i> {{t "Anwenden"}}</button></div>

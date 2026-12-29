@@ -13,8 +13,8 @@
   <span class="vp-state {{$v.Service.State}}" data-vpn-service><span class="vp-dot{{if eq $v.Service.State "ok"}} on{{end}}"></span> VPN {{$v.Service.Label}}</span>
   {{if not .NewFrame}}{{if .CanAdmin}}<a class="btn btn-small" href="/admin/server-config?tab=vpn"><i class="ti ti-settings"></i> Einrichtung</a>{{end}}{{end}}
 </div>
-{{if .Message}}<div class="vp-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
-{{if .Error}}<div class="vp-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+{{if .Message}}<div data-answer="ok" class="vp-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+{{if .Error}}<div data-answer="err" class="vp-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 {{if not $v.Settings.Enabled}}<div class="vp-msg err"><i class="ti ti-info-circle"></i> Das VPN ist noch nicht eingeschaltet{{if .CanAdmin}} – unter <a href="/admin/server-config?tab=vpn">Server-Einstellungen → VPN</a> einrichten{{else}} – bitte an die Administration wenden{{end}}.</div>{{end}}
 
 {{template "vpn-show" $v}}
