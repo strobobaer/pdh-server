@@ -1,0 +1,40 @@
+/* Terminal › Werkzeugwechsel (widgets/terminal_tooling.gohtml): große Tasten für Handschuhe. Farben kommen aus terminal.gohtml. */
+.tlt h2{margin:0}
+.tlt [hidden]{display:none!important}
+.tlt p,.tlt dl{margin:0}
+.tlt small{color:var(--muted)}
+.tlt .t-pickgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,17em),1fr))}
+.tlt .t-pickgrid .t-btn{text-align:left}
+.tlt .t-pickgrid .t-btn span{min-width:0;overflow-wrap:anywhere}
+.tlt .t-pickgrid .t-btn small{display:block;font-weight:400}
+.tlt .t-opt input:checked+span{color:var(--on-accent)}
+.tlt .t-opt input:checked+span small{color:inherit}
+.tlt .t-opt input:focus-visible+span{outline:3px solid var(--text);outline-offset:2px}
+.tlt .t-opt input:disabled+span{opacity:.4}
+.tlt-tool{flex-direction:column;gap:.1em}
+.tlt-tool small{font-weight:400;font-size:.75em}
+.tlt-set{display:flex;flex-direction:column;gap:1.2vh;min-width:0;margin:0;padding:0;border:0}
+.tlt-set legend{padding:0;margin-bottom:.6vh;font-weight:700;color:var(--muted)}
+.tlt .t-rzname select{display:block;width:100%;min-height:clamp(64px,9vh,96px);margin-top:.4em;padding:0 1.2vw;font:inherit;border-radius:20px;border:2px solid var(--border);background:var(--bg2);color:var(--text)}
+.tlt .t-rzname input{min-height:clamp(64px,9vh,96px);font-size:1.2em}
+.tlt .t-picked small{flex:1;min-width:0}
+.tlt-scan{display:flex;flex-wrap:wrap;align-items:flex-end;gap:1vw}
+.tlt-scan .t-rzname{flex:1 1 12em;width:auto}
+.tlt-scan .t-btn{min-height:clamp(64px,9vh,96px)}
+.tlt .tl-steps{display:flex;flex-wrap:wrap;gap:.3em 1.4em;list-style:none;margin:0;padding:0;color:var(--muted)}
+.tlt .tl-steps li[aria-current]{color:var(--text);font-weight:700;border-bottom:4px solid var(--accent)}
+.tlt .tl-step{display:flex;flex-direction:column;gap:1.6vh}
+.tlt .tl-step:focus{outline:none}
+.tlt .tl-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14em),1fr));gap:1.6vh 2vw}
+.tlt .tl-facts dt{color:var(--muted);font-size:.8em}
+.tlt .tl-facts dd{margin:0;font-weight:700;overflow-wrap:anywhere}
+.tlt-nav{position:sticky;bottom:0;display:flex;gap:1.4vw;padding:1vh 0;background:var(--bg)}
+.tlt-nav .t-btn{flex:1;min-height:clamp(72px,11vh,110px)}
+.tlt-nav .t-btn:disabled{opacity:.45}
+/* Kamera (pdh-code.js) – auf den Seiten des Rahmens steht das in pdh.css */
+.pdh-scan-ov{position:fixed;inset:0;z-index:1000;background:black;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.pdh-scan-ov video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pdh-scan-frame{position:relative;width:min(60vw,46vh);aspect-ratio:1;border:4px solid white;border-radius:16px}
+.pdh-scan-hint{position:relative;color:white;margin-top:18px;text-align:center;padding:.4em 16px;background:black;border-radius:12px}
+.pdh-scan-btns{position:relative;display:flex;flex-wrap:wrap;justify-content:center;gap:1.4vw;margin-top:18px}
+.pdh-scan-btns .btn{min-width:200px;min-height:72px;padding:0 1.4em;font:inherit;font-weight:700;border-radius:18px;border:2px solid var(--border);background:var(--bg3);color:var(--text)}
