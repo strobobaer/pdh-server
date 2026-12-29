@@ -79,11 +79,11 @@ func TestLabelTemplateKanban(t *testing.T) {
 			t.Errorf("Bogen mit Vorlage: %q fehlt", want)
 		}
 	}
-	dymo := do(admin, "admin", "POST", url.Values{"tpl": {id}, "printer": {printer}})
+	dymo := do(admin, "admin", "POST", url.Values{"tpl": {id}, "printer": {printer}, "job": {newPrintJob()}})
 	if dymo.Code != http.StatusOK || !strings.Contains(dymo.Body.String(), "EIGENE-"+e.sfx) {
 		t.Errorf("Direktdruck: %d %s", dymo.Code, dymo.Body)
 	}
-	if w := do(none, "viewer", "POST", url.Values{"printer": {printer}}); w.Code != http.StatusForbidden {
+	if w := do(none, "viewer", "POST", url.Values{"printer": {printer}, "job": {newPrintJob()}}); w.Code != http.StatusForbidden {
 		t.Errorf("Direktdruck ohne Recht: %d", w.Code)
 	}
 }

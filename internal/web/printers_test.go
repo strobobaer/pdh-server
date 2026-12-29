@@ -266,14 +266,14 @@ func TestLabelsPageDirectPrint(t *testing.T) {
 	}
 	item := testLabel
 	data := LabelsPageData{Size: labelSizeByKey("62x29"), Sizes: labelSizes, Labels: []labelItem{item}, Copies: 1, Pages: [][]*labelItem{{&item}},
-		Action: "/inventory/labels", PrintURL: "/inventory/labels/print",
+		Action: "/inventory/labels", PrintURL: "/inventory/labels/print", Printer: "z1",
 		Printers: []labelPrintOption{{ID: "z1", Name: "Zebra Lager", Kind: "zebra", IsDefault: true}, {ID: "d1", Name: "Dymo", Kind: "dymo"}}}
 	var buf bytes.Buffer
 	if err := c.ExecuteTemplate(&buf, "labels-page", data); err != nil {
 		t.Fatal(err)
 	}
 	out := buf.String()
-	for _, want := range []string{`id="lp-printer"`, `value="z1" data-kind="zebra" selected`, "Direkt drucken", "window.pdhDymo", "/inventory/labels/print"} {
+	for _, want := range []string{`data-pp="label"`, `value="z1" data-kind="zebra" selected`, "Als PDF speichern", "Abbrechen", "window.pdhDymo", `data-post="/inventory/labels/print"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Druckansicht enthält %q nicht", want)
 		}
@@ -282,7 +282,7 @@ func TestLabelsPageDirectPrint(t *testing.T) {
 	buf.Reset()
 	data.Printers = nil
 	_ = c.ExecuteTemplate(&buf, "labels-page", data)
-	if strings.Contains(buf.String(), "lp-printer") {
-		t.Error("ohne Drucker/Recht wird Direktdruck angezeigt")
+	if out := buf.String(); strings.Contains(out, "data-kind=") || !strings.Contains(out, "Dieses Gerät") {
+		t.Error("ohne Drucker/Recht bleibt nur das eigene Gerät")
 	}
 }

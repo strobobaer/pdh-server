@@ -509,12 +509,8 @@ func (h *Handler) AssetLabelsPage(w http.ResponseWriter, r *http.Request) {
 	h.renderLabelsPage(w, r, data, items)
 }
 
-// AssetLabelsPrintWeb: POST /a/labels/print – direkt auf einen eingerichteten Drucker.
+// AssetLabelsPrintWeb: POST /a/labels/print – bestätigter Druck (label_send.go).
 func (h *Handler) AssetLabelsPrintWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.hasPerm(r, "printers.use") {
-		writeGlobalBoardError(w, http.StatusForbidden, "keine Berechtigung")
-		return
-	}
 	_ = r.ParseForm()
 	items, err := h.assetLabelItems(r, r.Form)
 	if err != nil {

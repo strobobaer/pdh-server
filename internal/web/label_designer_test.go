@@ -125,7 +125,7 @@ func TestLabelDesignerAndLabelsPageRender(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := buf.String()
-	for _, want := range []string{`class="label lx"`, "lx-qr", "4711-A", `name="node" value="n1" checked`, "Regal A", "eigenes Layout", "/labels/designer?art=part", "padding-left:20px"} {
+	for _, want := range []string{`class="label lx"`, "lx-qr", "4711-A", `name="node" value="n1" checked`, "Regal A", "/labels/designer?art=part", "padding-left:20px"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("Etikettenseite enthält %q nicht", want)
 		}
@@ -136,7 +136,7 @@ func TestLabelDesignerAndLabelsPageRender(t *testing.T) {
 	if err := c.ExecuteTemplate(&buf, "labels-page", data); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(buf.String(), "Lagerort wählen") || !strings.Contains(buf.String(), "<details class=\"lsel\" open>") {
+	if !strings.Contains(buf.String(), "Lagerort wählen") || !strings.Contains(buf.String(), "<details class=\"lsel pp-pop\" open>") {
 		t.Error("ohne Auswahl soll die Lagerort-Auswahl offen sein")
 	}
 }

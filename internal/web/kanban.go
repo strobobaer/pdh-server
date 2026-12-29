@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"html/template"
 	"math"
 	"net/http"
+	"slices"
 	"net/url"
 	"strconv"
 	"strings"
@@ -586,40 +586,31 @@ func (h *Handler) KanbanPrintPage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	type printCard struct {
-		No  int
-		QR  template.HTML
-		URL string
+	p := h.labelTarget(r)
+	d := kanbanPrintData{printView: h.printViewFor(r), Loop: k, Card: r.URL.Query().Get("card"), Logo: h.labelLogo(),
+		Copies: clampInt(r.URL.Query().Get("copies"), 1, 1, 50), Design: h.kanbanPrintOptionsFor(r.Context(), r, k, r.URL.Query(), p)}
+	if p != nil {
+		d.Printer = p.ID
 	}
-	base := h.publicBaseURL(r)
-	var cards []printCard
-	only := r.URL.Query().Get("card")
-	for _, c := range k.Cards {
-		if only != "" && only != c.ID {
-			continue
-		}
-		pc := printCard{No: c.No, URL: base + "/k/" + c.ID}
-		if svg, err := qrSVG(pc.URL); err == nil {
-			pc.QR = svg
-		}
-		cards = append(cards, pc)
-	}
-	design := h.kanbanPrintOptionsFor(r.Context(), r, k, r.URL.Query())
-	data := map[string]any{"Loop": k, "Cards": cards, "Logo": h.labelLogo(), "Card": only, "Design": design}
-	// Browser-Druckansicht: die benutzte Vorlage gilt als verwendet (gedruckt wird im Browser, nicht am Server).
-	if t := resolveLabelChoice(design.Templates, "kanban", design.Tpl, ""); t != nil && len(cards) > 0 {
-		h.recordLabelPrintOne(r.Context(), t, len(cards), getUser(r).ID)
+	d.Design.Sheets = slices.Repeat(d.Design.Sheets, d.Copies)
+	for _, it := range d.Design.Items {
+		d.LogoOnly = d.LogoOnly || slices.ContainsFunc(it.Parts, func(p labelPart) bool { return p.Kind == "logo" })
 	}
 	if h.hasPerm(r, "printers.use") {
-		var list []labelPrintOption
-		for _, p := range h.usablePrinters(r.Context()) {
-			if p.Kind == "zebra" || p.Kind == "dymo" {
-				list = append(list, p)
-			}
-		}
-		data["Printers"] = list
+		d.Printers = h.usablePrinters(r.Context())
 	}
-	h.renderPlain(w, "kanban_print", "kanban-print-page", data)
+	h.renderPlain(w, "kanban_print", "kanban-print-page", d)
+}
+
+type kanbanPrintData struct {
+	printView
+	Loop          *kanbanLoopView
+	Card, Logo    string
+	Copies        int
+	Design        kanbanPrintOptions
+	Printers      []labelPrintOption
+	Printer       string
+	LogoOnly      bool
 }
 
 // renderPlain: Seite ohne PDH-Rahmen (Druckansichten), define = Name des
@@ -631,7 +622,7 @@ func (h *Handler) renderPlain(w http.ResponseWriter, tmpl, define string, data a
 		_, err = parsePages(t, tmpl+".gohtml")
 	}
 	if err == nil {
-		err = t.ExecuteTemplate(w, define, data)
+		err = bindLang(t, langOf(data)).ExecuteTemplate(w, define, data)
 	}
 	if err != nil {
 		http.Error(w, "Template-Fehler: "+err.Error(), http.StatusInternalServerError)

@@ -86,8 +86,7 @@ func TestLabelDocDeleteArchive(t *testing.T) {
 }
 
 // Zwei Ausblendungen mit demselben Namen im selben Augenblick stoßen am Namen nicht an; eine Vorlage mit
-// mehr als einer Revision wird nie endgültig gelöscht; die Druckansicht vermerkt die Verwendung (nur einmal
-// je 10 Minuten).
+// mehr als einer Revision wird nie endgültig gelöscht; der Druck am eigenen Gerät vermerkt die Verwendung.
 func TestLabelDocHideTwiceAndPrintView(t *testing.T) {
 	e := newATEnv(t)
 	h := &Handler{db: e.pool}
@@ -120,21 +119,20 @@ func TestLabelDocHideTwiceAndPrintView(t *testing.T) {
 	if n := e.labelCount(`SELECT count(*) FROM documents WHERE id = $1::uuid AND archived_at IS NOT NULL`, id); n != 1 {
 		t.Error("Vorlage mit Freigabe-Historie wurde endgültig gelöscht")
 	}
-	// Druckansicht
+	// gedruckt am eigenen Gerät
 	pid, err := h.createLabelTemplate(e.ctx, "part", "Ansicht "+e.sfx, s, nil, "")
 	e.must(err)
 	pt, err := h.getLabelTemplate(e.ctx, pid)
 	e.must(err)
 	job := labelJob{Used: map[string]*labelTemplate{"part": &pt}}
 	items := []labelItem{{Kind: "part"}, {Kind: "part"}}
-	h.recordLabelPrintView(e.ctx, job, items, 2, "")
-	h.recordLabelPrintView(e.ctx, job, items, 2, "") // Neuladen: kein zweiter Vermerk
+	h.recordLabelJobUses(e.ctx, job, items, 2, "print", "")
 	if n := e.labelCount(`SELECT coalesce(sum(count), 0)::int FROM document_uses WHERE document_id = $1::uuid AND output = 'print'`, pid); n != 4 {
-		t.Errorf("Druckansicht vermerkt %d Etiketten statt 4", n)
+		t.Errorf("Druck vermerkt %d Etiketten statt 4", n)
 	}
 	e.must(h.deleteLabelTemplate(e.ctx, pid))
 	if n := e.labelCount(`SELECT count(*) FROM documents WHERE id = $1::uuid AND archived_at IS NOT NULL`, pid); n != 1 {
-		t.Error("angesehene Vorlage wurde endgültig gelöscht")
+		t.Error("gedruckte Vorlage wurde endgültig gelöscht")
 	}
 }
 

@@ -76,7 +76,7 @@ func TestLabelTemplatePrint(t *testing.T) {
 			t.Errorf("Druckansicht mit Vorlage: %q fehlt", want)
 		}
 	}
-	dymo := do(h.PartLabelsPrintWeb, "POST", "/inventory/labels/print", sel("tpl", id, "size", "", "printer", printer))
+	dymo := do(h.PartLabelsPrintWeb, "POST", "/inventory/labels/print", sel("tpl", id, "size", "", "printer", printer, "job", newPrintJob()))
 	if dymo.Code != http.StatusOK || !strings.Contains(dymo.Body.String(), "EIGENE-"+e.sfx) {
 		t.Errorf("Dymo mit Vorlage: %d %s", dymo.Code, dymo.Body)
 	}
@@ -91,7 +91,7 @@ func TestLabelTemplatePrint(t *testing.T) {
 	if out = do(h.PartLabelsPage, "GET", "/inventory/labels", sel()).Body.String(); !strings.Contains(out, "EIGENE-") {
 		t.Error("Standardvorlage greift nicht")
 	}
-	dymo = do(h.PartLabelsPrintWeb, "POST", "/inventory/labels/print", sel("tpl", "std", "printer", printer))
+	dymo = do(h.PartLabelsPrintWeb, "POST", "/inventory/labels/print", sel("tpl", "std", "printer", printer, "job", newPrintJob()))
 	if dymo.Code != http.StatusOK || strings.Contains(dymo.Body.String(), "EIGENE-") {
 		t.Errorf("mitgeliefert trotz Standard: %d %s", dymo.Code, dymo.Body)
 	}
