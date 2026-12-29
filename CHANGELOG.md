@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.492] – 2026-12-28
+## [0.82.492] – 2026-12-29
 
 ### Neu
 - SSH im Verbund: Die Karte „SSH-Zugang über Cloudflare“ zeigt je Server Rolle, SSH-Dienst, Schlüssel und Host-Fingerabdruck und nennt fertige Zeilen für `known_hosts`.
@@ -29,7 +29,7 @@ im Kapitel „Versionen & Updates“ an.
 - Nach einem Rollentausch löscht das PDH bei Cloudflare nur, was eindeutig von ihm stammt; Unklares meldet die Karte rot.
 - Steht ein entfernter SSH-Schlüssel am anderen Server vielleicht noch, warnt die Karte und nennt den Befehl zum Entfernen von Hand.
 
-## [0.82.491] – 2026-12-28
+## [0.82.491] – 2026-12-29
 
 ### Neu
 - ESPPDH: „Aus Vorlage“ legt ein Messgerät Schritt für Schritt an – für Energie, vorhandene Zähler, „Maschine läuft oder steht“ und Stückzahl, samt Zuordnungen und Messstellen.
@@ -44,7 +44,7 @@ im Kapitel „Versionen & Updates“ an.
 - ESPPDH, S0-Zähler: Die Leistung kommt jetzt alle 10 Sekunden, auch bei kleiner Last und bei 0 W. Bisher galt sie dann als veraltet. Vorhandene Geräte brauchen dafür eine neu gebaute Firmware.
 - Grafana, „Anlagen & Energie“: Bei Zählern steht jetzt der Verbrauch statt der Summe der Zählerstände. Die Rohstände der ESPPDH-Geräte zählen nicht doppelt.
 
-## [0.82.490] – 2026-12-28
+## [0.82.490] – 2026-12-29
 
 ### Neu
 - Aus „Rechtsquellen“ wird das „Rechtskataster“: Im neuen Rahmen stehen links alle Vorschriften nach Gruppen, und je Vorschrift hältst du fest, ob sie für euch gilt, mit Begründung, Name und Tag.
@@ -65,7 +65,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 - Wer Prüfpflichten für alle Abteilungen pflegen darf, darf jetzt auch das Rechtskataster bearbeiten; Rechte mit Abteilungsgrenze und ausdrücklich entzogene Rechte bleiben unverändert.
 
-## [0.82.489] – 2026-12-28
+## [0.82.489] – 2026-12-29
 
 ### Neu
 - Neuer Bereich „Werkzeuge“: Sägebänder, Sägeblätter, Bohrer, Fräser und Zerspaner haben je eine Akte mit Einsätzen, Schärfungen und Verlauf.
@@ -83,7 +83,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 - Neue Rechte „Werkzeuge“ (ansehen, Wechsel buchen, Schärfen buchen, ausmustern, anlegen und pflegen, Bereichsadministrator) und „Bereich Werkzeuge anzeigen“, alle auch je Abteilung. Wer bisher Anlagen ansehen, bearbeiten oder verwalten durfte, bekommt die passenden Rechte in derselben Abteilung.
 
-## [0.82.488] – 2026-12-28
+## [0.82.488] – 2026-12-29
 
 ### Neu
 - IT-Assets lassen sich endgültig löschen (Menüband „Löschen“, nur Bereichsadministrator IT), wenn nichts mehr daran hängt. Sonst nennt das PDH, was noch da ist; dann hilft „Außer Dienst“.
