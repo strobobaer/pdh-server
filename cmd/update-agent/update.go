@@ -283,7 +283,8 @@ func (a *updateAgent) runUpdate(args []string) {
 	command.Dir = a.repoDir
 	// Der Update-Zweig kommt vom Agenten (geprueft, Standard main), nicht aus der Umgebung des Skripts: Mit eigener
 	// Umgebungsdatei (ohne .env des PDH) kennt das Skript PDH_UPDATE_BRANCH sonst nicht. Der spaetere Eintrag gilt.
-	env := append(updateEnv(os.Environ(), a.mode), "PDH_UPDATE_BRANCH="+a.updateBranchName())
+	env := append(updateEnv(os.Environ(), a.mode), "PDH_UPDATE_BRANCH="+a.updateBranchName(),
+		"PDH_UPDATE_AGENT_PROTO=2") // dieser Agent prüft nach einem Abbruch die Ablage (stage.go)
 	op, commit := opOfArgs(args)
 	if op == "finish" {
 		// Abgeschlossen wird nur der Stand, den der vorherige --no-restart-Lauf gebaut hat (das Skript prueft es).

@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.500] – 2026-12-29
+
+### Behoben
+- Update: Startet das PDH oder der Server während des Bauens oder im Countdown neu, läuft es mit der bisherigen Version weiter. Die neue Version wird erst nach der Rückfallkopie der Datenbank eingesetzt.
+- Update: Nach einem Stromausfall macht das Update an der richtigen Stelle weiter; die Rückfallkopie wird dabei neu angelegt.
+- Update: Lässt sich die neue Version nicht einsetzen, läuft sofort wieder die bisherige. Die Datenbank bleibt dann unberührt.
+- Zurücksetzen: Das bisherige Programm kommt jetzt vor der Datenbank zurück. Lässt es sich nicht wieder einsetzen, bleibt auch die Datenbank unverändert, und die Meldung sagt, was zu prüfen ist.
+- Update: Fällt der Server beim Abschluss länger aus, führt das PDH das Update danach zu Ende, statt eine gesunde neue Version zurückzusetzen.
+- Update: Führt das PDH gerade selbst ein Update aus, lehnen `install_update.sh` und `install-update-agent.sh` einen Aufruf von Hand ab.
+- Update: `install_update.sh --rollback` von Hand sagt jetzt deutlich, dass nur das Programm zurückgedreht wird, nicht die Datenbank.
+- Beim Update **auf** diese Version gilt noch der alte Ablauf: Startet der Server dabei während des Countdowns neu, kann die neue Version schon vor der Rückfallkopie starten. Der Schutz wirkt ab dem nächsten Update.
+- Meldet das nächste Update „Der laufende Update-Agent ist aelter als dieses Skript“, einmal auf dem Server `sudo systemctl restart pdh-update-agent` ausführen und das Update wiederholen.
+
 ## [0.82.499] – 2026-12-29
 
 ### Neu
