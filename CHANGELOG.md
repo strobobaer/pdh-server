@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.507] – 2026-12-29
+
+### Neu
+- Internetzugang (Server-Einstellungen, neue Oberfläche): „Jetzt prüfen“ zeigt je Ziel, ob die Firewall es durchlässt, sperrt oder die Verschlüsselung aufbricht, und nennt den nächsten Schritt.
+- Internetzugang: Freigabeliste zum Drucken für den Betreuer der Firewall, mit Zielen, Ports, der Bitte, diese Ziele nicht aufzubrechen, und den offenen Fragen.
+- Internetzugang: Das Stammzertifikat der Firewall lässt sich für den ganzen Server eintragen. Ohne Bestätigung innerhalb von 5 Minuten stellt der Server den alten Stand selbst wieder her; im Verbund geht das Eintragen noch nicht.
+- Notausgang am Server: `sudo pdh-internet zurueck` nimmt die letzte Änderung zurück, `sudo pdh-internet aus` entfernt alles, was das PDH dort eingetragen hat – auch ohne laufendes PDH.
+- Widget „Internetzugang“ mit Ablauf der Zertifikate, letzter Prüfung und wartender Änderung.
+
+### Sicherheit
+- Stammzertifikate trägt nur ein Administrator mit dem Recht „Server-Einstellungen“ ohne Abteilungsgrenze ein, nach Vergleich des Fingerabdrucks und mit eigenem Kennwort. Vor dem Ablauf kommt 60, 30 und 7 Tage vorher eine Nachricht.
+- Trägt jemand ein Stammzertifikat ein oder entfernt es, bekommen alle Administratoren eine Nachricht mit Name und Fingerabdruck.
+- Solange eine Änderung am Internetzugang auf Bestätigung wartet, starten Updates, Sicherungen und Einrichtungen nicht – und umgekehrt.
+
 ## [0.82.506] – 2026-12-29
 
 ### Geändert

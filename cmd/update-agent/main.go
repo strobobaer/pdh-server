@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"pdh/internal/hostnet"
+	"pdh/internal/inet"
 )
 
 type jobStatus struct {
@@ -58,6 +59,9 @@ type updateAgent struct {
 	netRun      func(context.Context, string, map[string]string) (string, error) // nil = hostCommandEnv
 	netCollect  func(context.Context) hostnet.Summary                            // nil = hostnet.Collect über a.run
 	netProbe    func(ctx context.Context, server string) error                   // nil = hostnet.ProbeDNS
+
+	inetRoot  string                                                     // "" = Betrieb; Ordner statt / in Tests (internet.go)
+	inetProbe func(context.Context, inetProbeReq) ([]inet.Result, error) // nil = eigener Prozess
 
 	mountUnitShow func(context.Context) (string, error) // nil = „systemctl show pdh -p User -p Group“ (mounts.go)
 
@@ -157,6 +161,9 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 }
 
 func main() {
+	if handled, code := inetCommand(os.Args[1:]); handled { // Prüfung in frischem Prozess (internet.go)
+		os.Exit(code)
+	}
 	token := strings.TrimSpace(os.Getenv("PDH_UPDATE_AGENT_TOKEN"))
 	if len(token) < 32 {
 		log.Fatal("PDH_UPDATE_AGENT_TOKEN must be at least 32 characters")
@@ -266,6 +273,7 @@ func main() {
 	agent.svcRoutes(mux)  // Zusatzdienste: neue Versionen melden (svc_api.go)
 	agent.sshRoutes(mux)  // SSH-Zugang über Cloudflare: sshd nur lesen (ssh_api.go)
 	agent.termRoutes(mux) // Terminal zum Linux-Host (term_api.go)
+	agent.inetRoutes(mux) // Internetzugang: Stammzertifikate und Prüfung (internet.go)
 	if mode == "systemd" {
 		go agent.termCleanup(context.Background()) // Shells eines früheren Agenten beenden
 	}

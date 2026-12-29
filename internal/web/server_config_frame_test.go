@@ -41,7 +41,7 @@ func serverConfigFrameData(tab string, newFrame bool) ServerConfigData {
 		RestartPending: []string{"Port"}, CanRestart: true, CanLogs: true,
 		Msg: "Gespeichert.", Err: "Eine Einstellung ist ungültig.", Origin: "Core-Einstellungen",
 		CF:    &CloudflareView{},
-		Unifi: unifiTab{Can: true}, Omada: omadaTab{Can: true}, SNMP: snmpTab{Can: true}, Vault: vaultPanel{Can: true},
+		Unifi: unifiTab{Can: true}, Omada: omadaTab{Can: true}, SNMP: snmpTab{Can: true}, Vault: vaultPanel{Can: true}, InternetCan: true,
 	}
 	d.NewFrame = newFrame
 	d.Title, d.Page = "Server-Einstellungen", "server-config"

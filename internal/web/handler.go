@@ -594,6 +594,8 @@ type Handler struct {
 	sshNotifyHook func(ctx context.Context, ids []string, body string)                          // nur Tests: statt systemNotify
 	// Karte „Dieser Server“ (network_server.go)
 	netAgentHook func(ctx context.Context, method, path string, body, out any) error // nur Tests; nil = agentJSON
+	inetLastHook func() string                                                       // nur Tests; nil = app_settings
+	inetTellHook func(text string)                                                   // nur Tests; nil = notifyAdmins
 	netHAHook    func(ctx context.Context) (haStatus, error)                         // nur Tests; nil = haStatusFetch (ohne Socket errNetNoHA)
 	netProbeHook func(ctx context.Context, server string) error                      // nur Tests; nil = hostnet.ProbeDNS
 	// nur Tests: frische Anmeldung bzw. Kennwort-Bestätigung bei „Adresse bearbeiten“ (nil = freshLogin / ssoReauth)
@@ -1683,6 +1685,15 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/esppdh/rollback", h.EsppdhRollbackWeb) // Zurück zur vorigen Version
 	// Reiter „Ausfallschutz“: Sicherung aufs Netzlaufwerk über den Update-Agenten (dr.go)
 	// Zwischenspeicher Valkey (cache_valkey.go): Karte, einschalten/ausschalten, installieren, prüfen, leeren, entfernen
+	// Internetzugang (internet_access.go): Stammzertifikat der Firewall, Verbindung prüfen, Freigabeliste
+	r.Get("/admin/server-config/internet", h.InternetPanelWeb)
+	r.Get("/admin/server-config/internet/freigabe", h.InternetSheetPage)
+	r.Post("/admin/server-config/internet/check", h.InternetCheckWeb)
+	r.Post("/admin/server-config/internet/apply", h.InternetApplyWeb)
+	r.Post("/admin/server-config/internet/remove", h.InternetRemoveWeb)
+	r.Post("/admin/server-config/internet/confirm", h.InternetConfirmWeb)
+	r.Post("/admin/server-config/internet/revert", h.InternetRevertWeb)
+	r.Post("/admin/server-config/internet/probe", h.InternetProbeWeb)
 	r.Get("/admin/server-config/cache", h.CachePanelWeb)
 	// Kennwort-Tresor (vault.go): Karte, Angaben, Einrichten, Testmail, Zertifikat, Ein/Aus, Update, Sicherung, Entfernen
 	r.Get("/admin/server-config/vault", h.VaultPanelWeb)

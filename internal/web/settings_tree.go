@@ -25,7 +25,7 @@ type settingsCan struct {
 	FieldSets, TreeOrder                                   bool
 	Order                                                  treeOrder // Ordnung der Firma (settings_order.go)
 	Defaults, SetupEdit, DowntimeEdit, TimeAdmin           bool
-	Unifi, Omada, SNMP, Vault                              bool                     // Bedingungen der Reiter
+	Unifi, Omada, SNMP, Vault, Internet                              bool                     // Bedingungen der Reiter
 	Nav                                                    func(navKey string) bool // navDef.show(b) des Eintrags
 }
 
@@ -160,6 +160,7 @@ var settingsGroups = []settingsGroupDef{
 		navLeaf("network"),
 		tailnetLeaf(),
 		srvLeaf("vpn", "VPN", "ti-shield-lock", nil),
+		srvLeaf("internet", "Internetzugang", "ti-world-check", func(c settingsCan) bool { return c.Internet }),
 		srvLeaf("cloudflare", "Cloudflare-Tunnel", "ti-cloud-lock", nil),
 		srvLeaf("unifi", "UniFi", "ti-router", func(c settingsCan) bool { return c.Unifi }),
 		srvLeaf("omada", "Omada", "ti-access-point", func(c settingsCan) bool { return c.Omada }),

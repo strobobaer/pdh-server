@@ -196,6 +196,8 @@ type ServerConfigData struct {
 	ESPPDH         esppdhPanel     // Reiter „ESPPDH“ (esppdh_settings.go), nur geladen wenn geöffnet
 	Vault          vaultPanel      // Reiter „Kennwort-Tresor“ (vault.go), nur mit vault.view; Stand nur geladen wenn geöffnet
 	Cache          cachePanel      // Reiter „Zwischenspeicher“ (cache_valkey.go), nur geladen wenn geöffnet
+	InternetCan    bool            // Recht ohne Abteilungsgrenze
+	Internet       *inetPanel      // Reiter „Internetzugang“ (internet_access.go)
 	AgentReady     bool            // Update-Agent kann .env.docker bereinigen
 	NCTheme        ncTheme         // Reiter Nextcloud: Erscheinungsbild übernehmen (nextcloud_theming.go)
 	NCAdmin        ncAdminView     // Reiter Nextcloud: Dienstkonto des PDH (nextcloud_admin.go)
@@ -218,6 +220,10 @@ func (d ServerConfigData) ActiveTab() string {
 	switch d.Tab {
 	case "branding", "passwords", "vpn", "esppdh", "dr", "cache":
 		return d.Tab
+	case "internet": // nur im neuen Rahmen
+		if d.NewFrame && d.InternetCan {
+			return d.Tab
+		}
 	case "unifi":
 		if d.Unifi.Can {
 			return d.Tab
@@ -368,6 +374,10 @@ func (h *Handler) ServerConfigPage(w http.ResponseWriter, r *http.Request) {
 	d.Vault.Can = h.vaultMaySee(r)
 	if d.Tab == "vault" && d.Vault.Can { // fragt den Update-Agenten – nur wenn der Reiter offen ist
 		d.Vault = h.vaultPanelFor(r)
+	}
+	d.InternetCan = h.inetMay(r)
+	if d.Tab == "internet" && d.NewFrame && d.InternetCan { // fragt den Update-Agenten – nur wenn der Reiter offen ist
+		d.Internet = h.inetPanelFor(r.Context(), r)
 	}
 	if d.Tab == "cache" { // fragt Valkey und den Update-Agenten – nur wenn der Reiter offen ist
 		d.Cache = h.cachePanelFor(r.Context())

@@ -414,7 +414,17 @@ func (a *updateAgent) valkeyStart(w http.ResponseWriter, inner string, env map[s
 		writeMountJSON(w, http.StatusConflict, map[string]any{"ok": false, "error": "Es läuft bereits ein Auftrag für Valkey"})
 		return
 	}
-	j.running, j.done, j.err = true, false, ""
+	j.running = true
+	j.mu.Unlock()
+	if msg := a.inetBlocks(); msg != "" {
+		j.mu.Lock()
+		j.running = false
+		j.mu.Unlock()
+		writeMountJSON(w, http.StatusLocked, map[string]any{"ok": false, "error": msg})
+		return
+	}
+	j.mu.Lock()
+	j.done, j.err = false, ""
 	j.log = nil
 	j.mu.Unlock()
 	env["PDH_VALKEY_SCRIPT"] = inner

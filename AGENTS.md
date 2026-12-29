@@ -681,8 +681,15 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     für den ganzen Server (PDH, Updates, apt, Nextcloud, Zusatzdienste), im Verbund auf beiden. Vier Etappen.
     Zweck: Die Firewall „netbox“ vor `pipi` soll das PDH als berechtigt erkennen. Sicher gebraucht wird ihr Stammzertifikat; vorsehen auch
     eigenes Zertifikat des PDH (mit Schlüssel) und Benutzer/Kennwort. Am 29.12.2026 brach sie auf `pipi` noch keine Verbindungen auf.
-    Entwurf `2026-12-29-proxy-zertifikat-design.md` bestätigt 29.12. (Zweig `proxy-zertifikat`), **Etappe 1 im Bau** (Stammzertifikat,
-    „Verbindung prüfen“, Freigabeliste; Einzelserver); PDH-Ziele soll die Firewall nicht aufbrechen, Docker-Neustart mit eigenem Häkchen.
+    Entwurf `2026-12-29-proxy-zertifikat-design.md` bestätigt 29.12. (Zweig `proxy-zertifikat`), **Etappe 1** (Stammzertifikat, „Verbindung prüfen“,
+    Freigabeliste; Einzelserver) mit 0.82.506 gebaut, keine Migration (`internal/inet`, `update-agent/internet.go`, `internet_script.sh`,
+    `web/internet_access.go`, Labor `deploy/lab/proxy`); offen Browserprüfung am Testverbund und Probe auf `pipi` (nur mit dem Anwender). Es fehlen
+    Etappe 2–4: Proxy-Adresse und Anmeldung, eigenes Zertifikat des PDH, Verbund. PDH-Ziele soll die Firewall nicht aufbrechen.
+    Dauerregeln: Geändert wird nur im Skript `pdh-internet` (Wecker steht, bevor geschrieben wird; angefasst wird nur Eigenes); maßgeblich ist der
+    Server, nie die Datenbank; geprüft wird immer in einem frischen Prozess und nur gegen feste Kennungen aus `inet.Targets`/`AptTargets`; neue
+    Dienste mit Ziel im Internet dort eintragen; neue Sätze von Agent und Skript in `inetAgentTexts`.
+    Neue lange Aufträge als Kind des Agenten fragen `inetBlocks` und stehen in `inetOther`. Den Zustand schreibt nur, wer die Sperre des Skripts
+    hält; Ablehnungen gehen in die Datei `hinweis`. Für Etappe 2: `set_certs` löscht `/etc/pdh/internet` noch ganz.
 
 ### Wartet auf den Anwender
 
