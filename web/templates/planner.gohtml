@@ -424,8 +424,8 @@
       <div class="help">Für andere erfasst gilt sofort als genehmigt.</div></div>{{end}}
     <div class="rec-form"><div class="cols">
       <div class="form-group"><label class="form-label">Art</label><select name="type" class="form-input">{{range $a.Types}}<option value="{{.Key}}">{{.Label}}</option>{{end}}</select></div>
-      <div class="form-group"><label class="form-label">von</label><input type="date" name="start_date" class="form-input" required value="{{$a.Today}}"></div>
-      <div class="form-group"><label class="form-label">bis</label><input type="date" name="end_date" class="form-input" required value="{{$a.Today}}"></div>
+      <div class="form-group"><label class="form-label">von</label><input type="date" name="start_date" class="form-input" required value="{{$a.Today}}" data-pp-default></div>
+      <div class="form-group"><label class="form-label">bis</label><input type="date" name="end_date" class="form-input" required value="{{$a.Today}}" data-pp-default></div>
     </div></div>
     <div style="display:flex;gap:14px;font-size:12px;margin-bottom:8px">
       <label><input type="checkbox" name="half_start" value="1"> erster Tag halb</label>
@@ -703,7 +703,7 @@
   <form method="post" action="/planner/plans/generate" class="card" style="margin:0;background:var(--bg3)">
     <div class="rec-form"><div class="cols">
       <div class="form-group"><label class="form-label">Rotationsmuster</label><select name="pattern_id" class="form-input">{{range $m.Patterns}}<option value="{{.ID}}">{{.Name}} ({{.Crews}} Mannschaft(en))</option>{{end}}</select></div>
-      <div class="form-group"><label class="form-label">von</label><input type="date" name="start_date" class="form-input" value="{{$s.NextMonday}}" required></div>
+      <div class="form-group"><label class="form-label">von</label><input type="date" name="start_date" class="form-input" value="{{$s.NextMonday}}" data-pp-default required></div>
       <div class="form-group"><label class="form-label">bis</label><input type="date" name="end_date" class="form-input" required></div>
       <div class="form-group"><label class="form-label">Name</label><input name="name" class="form-input" maxlength="200" placeholder="optional"></div>
     </div></div>

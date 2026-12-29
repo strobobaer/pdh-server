@@ -38,7 +38,7 @@
         {{if not .Services}}<small class="rec-sub">{{t "Noch kein Schärfdienst. Im Verzeichnis bei der Firma „Schärfdienst“ ankreuzen."}}</small>{{end}}</div>
       <label class="tl-f" data-tl-when="aktion=versand"><span>{{t "Erwartet zurück am"}}</span><input class="form-input" type="date" name="expected_on" value="{{.F.Get "expected_on"}}"></label>
       <label class="tl-f" data-tl-when="aktion=versand"><span>{{t "Sendungsnummer"}}</span><input class="form-input" name="tracking_no" value="{{.F.Get "tracking_no"}}" maxlength="120"></label>
-      <label class="tl-f"><span>{{t "Zeitpunkt"}}</span><input class="form-input" type="datetime-local" name="at" value="{{or (.F.Get "at") .Now}}"></label>
+      <label class="tl-f"><span>{{t "Zeitpunkt"}}</span><input class="form-input" type="datetime-local" name="at" value="{{or (.F.Get "at") .Now}}"{{if not (.F.Get "at")}} data-pp-default{{end}}></label>
       <div class="tl-f" data-tl-when="aktion=zurueck"><span>{{t "Lagerort"}}</span>{{template "tooling-storage" (dict "Options" .Storages "Value" (.F.Get "storage_node_id") "Empty" "– jeweils Stammplatz –")}}</div>
       <div class="tl-form tl-wide" data-tl-when="aktion=zurueck">{{template "tooling-sharp-where" .}}</div>
       <label class="tl-f tl-wide"><span>{{t "Bemerkung"}}</span><input class="form-input" name="note" value="{{.F.Get "note"}}" maxlength="2000"></label>

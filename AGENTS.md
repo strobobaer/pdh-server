@@ -661,6 +661,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     `lb-noprint` oder steht in `OFF`/`pdh-print.css` (`offPaper` in `pdh-print.js`); Verbindungen zu Druckern nur über `printer_conn.go` (`printerDial`,
     `printerFault` mit `sent`); Zahlen der Druckansicht über `printCount`, nie `clampInt`; gleicher Parameter in Spalte und Vergleich bekommt einen Typ
     (`$1::text`; Wächter `TestSQLParameterTypes`, sieht nur fest geschriebene Abfragen).
+    Gespeicherte Werte zählen im Ausdruck immer als Angabe; ein bloßer Vorgabewert in einem Neu-Formular (heutiges Datum, „1“) bekommt am Feld `data-pp-default`. Nach dem Senden
+    gilt nur eine eindeutige Ablehnung als „nichts gedruckt“ (`httpRefused`, IPP `0x04xx`), sonst „unklar“.
 
 32. **IP-Wechsel mit einem Skript** (Anwender 29.12.2026): `scripts/pdh-ip-wechsel.sh` mit 0.82.496 gebaut (Adresse mit Rückfallfrist,
     Firewall samt aller VLANs aus „Netzwerk“ (`net_segments`), nginx, Nextcloud; Test `TestIPWechselScript`), nur für Einzelserver; offen Probe an

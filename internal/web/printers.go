@@ -266,6 +266,12 @@ func (h *Handler) PrinterSaveWeb(w http.ResponseWriter, r *http.Request) {
 		printersBack(w, r, "", err.Error())
 		return
 	}
+	if kind != "dymo" {
+		if err := printerHostOK(ctx, cfg["host"]); err != nil {
+			printersBack(w, r, "", err.Error())
+			return
+		}
+	}
 	b, _ := json.Marshal(cfg)
 	enabled := r.FormValue("enabled") == "on"
 	if id == "" {
@@ -533,7 +539,7 @@ func (h *Handler) PrinterTestWeb(w http.ResponseWriter, r *http.Request) {
 	case "network":
 		var pdf []byte
 		if pdf, err = networkTestPDF(p.Name, p.Location, link, p.Config); err == nil {
-			err = sendToNetworkPrinter(ctx, p.Config, "PDH Testseite", pdf, 1)
+			_, err = sendToNetworkPrinter(ctx, p.Config, "PDH Testseite", pdf, 1)
 		}
 	default:
 		err = printerFault{msg: "Dymo-Testdruck läuft über den Browser am PC (DYMO Connect)"}

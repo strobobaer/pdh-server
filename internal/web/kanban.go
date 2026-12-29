@@ -595,7 +595,7 @@ func (h *Handler) KanbanPrintPage(w http.ResponseWriter, r *http.Request) {
 		d.Printer = p.ID
 	}
 	if bad != nil {
-		d.Error = trErr(h.requestLang(r), bad)
+		d.Error, d.BadCopies = trErr(h.requestLang(r), bad), badCount(r.URL.Query(), "copies", bad)
 	}
 	d.Design.Sheets = slices.Repeat(d.Design.Sheets, d.Copies)
 	for _, it := range d.Design.Items {
@@ -616,6 +616,7 @@ type kanbanPrintData struct {
 	Stand      string // Prüfsumme der gezeigten Daten
 	LogoOnly   bool
 	Error      string
+	BadCopies  string
 }
 
 // renderPlain: Seite ohne PDH-Rahmen (Druckansichten), define = Name des

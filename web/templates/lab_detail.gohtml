@@ -25,7 +25,7 @@
     <div class="lb-f"><span>{{t "Anlage"}}</span>
       {{template "infra-tree-picker" (dict "Compact" true "TargetID" "lab-new-infra" "SelectedLabelID" "lab-new-infra-label" "Label" (t "Anlage") "Name" "infrastructure_id" "Value" "" "SelectedLabel" "")}}</div>
     <label class="lb-f"><span>{{t "Charge"}}</span><input class="form-input" name="charge" maxlength="120"></label>
-    <label class="lb-f"><span>{{t "Anzahl Stücke"}}</span><input class="form-input" type="number" name="pieces" value="1" min="1" max="100"></label>
+    <label class="lb-f"><span>{{t "Anzahl Stücke"}}</span><input class="form-input" type="number" name="pieces" value="1" data-pp-default min="1" max="100"></label>
     <label class="lb-f"><span>{{t "Fällig am"}}</span><input class="form-input" type="date" name="due_on" min="{{.Today}}"></label>
     <div class="lb-btns" style="grid-column:1/-1"><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Anlegen"}}</button></div>
   </form>

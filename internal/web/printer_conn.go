@@ -17,10 +17,21 @@ import (
 // printerAllowLoopback: nur Tests (Testserver auf 127.0.0.1) setzen es.
 var printerAllowLoopback = false
 
-// printerPolicy: Firmennetz ja; Loopback, link-local, Multicast und Metadaten-Adressen nie – die Adresse trägt ein
-// Administrator ein, sie darf nicht den Server selbst treffen.
+// printerPolicy: Firmennetz ja; Loopback, die eigenen Adressen des Servers, link-local, Multicast und Metadaten-Adressen
+// nie – die Adresse trägt ein Administrator ein, sie darf nicht den Server selbst treffen.
 func printerPolicy() outboundPolicy {
-	return outboundPolicy{AllowPrivate: true, allowLoopback: printerAllowLoopback}
+	return outboundPolicy{AllowPrivate: true, allowLoopback: printerAllowLoopback, denyOwn: true}
+}
+
+// printerHostOK prüft die Adresse beim Speichern. Ein Name wird aufgelöst; ist er gerade nicht bekannt, darf er gespeichert
+// werden, verbunden wird ohnehin nur nach erneuter Prüfung.
+func printerHostOK(ctx context.Context, host string) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	if _, err := outboundResolve(ctx, host, printerPolicy()); errors.Is(err, errOutboundBlocked) {
+		return errors.New(msgPrinterAddr)
+	}
+	return nil
 }
 
 const (

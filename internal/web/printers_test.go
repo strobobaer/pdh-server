@@ -184,7 +184,7 @@ func TestIPPRoundTrip(t *testing.T) {
 	if err != nil || !bytes.HasPrefix(pdf, []byte("%PDF-")) {
 		t.Fatalf("Testseite: %v", err)
 	}
-	if err := sendToNetworkPrinter(context.Background(), cfg, "PDH Testseite", pdf, 2); err != nil {
+	if _, err := sendToNetworkPrinter(context.Background(), cfg, "PDH Testseite", pdf, 2); err != nil {
 		t.Fatal(err)
 	}
 	if lastOp != ippOpPrintJob || !bytes.Equal(gotPDF, pdf) {

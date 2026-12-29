@@ -9958,5 +9958,8 @@
  "Der Drucker ist beschäftigt": "Yazıcı meşgul",
  "Der Drucker hat den Auftrag abgelehnt (IPP-Status %s)": "Yazıcı işi reddetti (IPP durumu %s)",
  "Dymo-Testdruck läuft über den Browser am PC (DYMO Connect)": "Dymo test baskısı bilgisayardaki tarayıcı üzerinden yapılır (DYMO Connect)",
- "Die Seite konnte nicht angezeigt werden.": "Sayfa görüntülenemedi."
+ "Die Seite konnte nicht angezeigt werden.": "Sayfa görüntülenemedi.",
+ "Der Drucker hat Angaben des Auftrags nicht übernommen. Bitte am Drucker prüfen, ob die Anzahl stimmt.": "Yazıcı işin bazı ayarlarını uygulamadı. Lütfen adedin doğru olup olmadığını yazıcıda kontrol edin.",
+ "Am Auftrag liegt schon ein früher abgelegtes Protokoll. Ob es denselben Inhalt hat, kann das PDH nicht feststellen – bitte zuerst dort nachsehen (Reiter „Protokoll“).": "Siparişte daha önce kaydedilmiş bir rapor var. PDH içeriğin aynı olup olmadığını belirleyemiyor – lütfen önce oraya bakın (“Protokol” sekmesi).",
+ "Trotzdem noch einmal ablegen": "Yine de tekrar kaydet"
 }

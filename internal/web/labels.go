@@ -205,17 +205,18 @@ func fitPt(t string, w, size float64) float64 {
 
 type LabelsPageData struct {
 	printView
-	Size    labelSize
-	Sizes   []labelSize
-	Labels  []labelItem
-	Pages   [][]*labelItem // Seiten (A4) bzw. einzelne Etiketten (Rolle)
-	Copies  int
-	Start   int
-	ShowCat bool
-	Params  []struct{ Key, Value string } // Auswahl fuer das Einstellungsformular
-	Title   string
-	Logo    string // Drucklogo (Erscheinungsbild: "Logo auf Etiketten")
-	Error   string
+	Size                labelSize
+	Sizes               []labelSize
+	Labels              []labelItem
+	Pages               [][]*labelItem // Seiten (A4) bzw. einzelne Etiketten (Rolle)
+	Copies              int
+	BadCopies, BadStart string // abgelehnte Eingaben (badCount)
+	Start               int
+	ShowCat             bool
+	Params              []struct{ Key, Value string } // Auswahl fuer das Einstellungsformular
+	Title               string
+	Logo                string // Drucklogo (Erscheinungsbild: "Logo auf Etiketten")
+	Error               string
 	// direkt drucken (printers.go): eingerichtete, aktive Drucker
 	Printers  []labelPrintOption
 	Printer   string // gewählter Drucker ("" = dieses Gerät)
@@ -259,6 +260,7 @@ func (h *Handler) PartLabelsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	var bad error
 	data.Copies, data.Start, bad = labelCounts(q)
+	data.BadCopies, data.BadStart = badCount(q, "copies", bad), badCount(q, "start", bad)
 	// Lagerorte wählt der Baum im Formular selbst (node, stock)
 	for _, k := range []string{"part", "loc", "list", "cat", "q", "status", "lagerort"} {
 		for _, v := range q[k] {
@@ -378,6 +380,15 @@ func printCount(v url.Values, field, label string, def, min, max int) (int, erro
 		return def, inField(field, trErrorf("%s: Bitte eine ganze Zahl von %d bis %d eingeben.", trWord(label), min, max))
 	}
 	return n, nil
+}
+
+// badCount: die abgelehnte Eingabe dieses Feldes, wie sie war. Sie bleibt im Feld stehen und sperrt „Drucken“ und „Als PDF
+// speichern“ (pdh-print.js), bis die Vorschau mit einer gültigen Zahl neu geladen ist; "" = in Ordnung.
+func badCount(v url.Values, field string, bad error) string {
+	if bad == nil || errField(bad) != field {
+		return ""
+	}
+	return cmp.Or(strings.TrimSpace(v.Get(field)), "leer")
 }
 
 // labelCounts: Anzahl und freie Felder am Anfang eines Bogens.

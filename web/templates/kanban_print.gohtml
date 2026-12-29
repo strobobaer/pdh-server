@@ -34,7 +34,7 @@
   {{if .Design.Templates}}<label class="pp-f"><span>{{t "Vorlage"}}</span><select name="tpl" data-pp-auto><option value="">{{t "automatisch"}}</option><option value="std" {{if eq .Design.Tpl "std"}}selected{{end}}>{{t "mitgeliefert"}}</option>{{range .Design.Templates}}<option value="{{.ID}}" {{if eq .ID $.Design.Tpl}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{end}}
   {{if .Design.FixedSize}}<label class="pp-f"><span>{{t "Ausgabe"}}</span><select disabled><option>{{t "eine Karte je Etikett"}} ({{.Design.FixedSize}})</option></select></label>
   {{else}}<label class="pp-f"><span>{{t "Ausgabe"}}</span><select name="mode" data-pp-auto><option value="a4">{{t "A4-Bogen"}}</option><option value="single" {{if eq .Design.Mode "single"}}selected{{end}}>{{t "eine Karte je Etikett"}}</option></select></label>{{end}}
-  <label class="pp-f"><span>{{t "Anzahl"}}</span><input type="number" name="copies" min="1" max="50" value="{{.Copies}}" data-pp-auto></label>
+  <label class="pp-f"><span>{{t "Anzahl"}}</span><input type="number" name="copies" min="1" max="50" value="{{or .BadCopies .Copies}}"{{if .BadCopies}} data-pp-bad{{end}} data-pp-auto></label>
   <div class="pp-acts"><button type="button" class="pp-btn pp-main" data-pp-print{{if not .Design.Items}} disabled{{end}}>{{t "Drucken"}}</button>
     {{if not .Mirror}}<button type="button" class="pp-btn" data-pp-save{{if not .Design.Items}} disabled{{end}}>{{t "Als PDF speichern"}}</button>{{end}}
     <button type="button" class="pp-btn" data-pp-cancel>{{t "Abbrechen"}}</button>

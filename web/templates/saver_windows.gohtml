@@ -131,8 +131,8 @@
     <form method="post" action="/admin/schoner-windows/code" class="sw-form">
       <label><span>{{t "Profil"}}</span>
         <select class="form-input" name="profile_id" required>{{range .Profiles}}<option value="{{.ID}}">{{.Name}}{{if .IsDefault}} · {{t "Vorgabe"}}{{else if .DepartmentName}} · {{.DepartmentName}}{{end}}</option>{{end}}</select></label>
-      <label><span>{{t "Für wie viele PCs"}}</span><input class="form-input" type="number" name="max_uses" min="1" max="50" value="10" required></label>
-      <label><span>{{t "Gültig (Stunden)"}}</span><input class="form-input" type="number" name="hours" min="1" max="24" value="8" required></label>
+      <label><span>{{t "Für wie viele PCs"}}</span><input class="form-input" type="number" name="max_uses" min="1" max="50" value="10" data-pp-default required></label>
+      <label><span>{{t "Gültig (Stunden)"}}</span><input class="form-input" type="number" name="hours" min="1" max="24" value="8" data-pp-default required></label>
       <button class="btn btn-primary" type="submit"><i class="ti ti-key" aria-hidden="true"></i> {{t "Code erzeugen"}}</button>
     </form>
     {{end}}

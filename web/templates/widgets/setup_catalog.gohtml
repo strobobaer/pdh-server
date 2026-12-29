@@ -9,7 +9,7 @@
     <div class="form-group"><label class="form-label">Name des Grundes *</label>
       <input name="name" class="form-input" maxlength="80" required value="{{with .R}}{{.Name}}{{end}}" placeholder="z. B. Werkzeugwechsel"></div>
     <div class="form-group"><label class="form-label">Status</label>
-      <select name="active" class="form-input">
+      <select name="active" class="form-input"{{if not .R}} data-pp-default{{end}}>
         {{$a := true}}{{with .R}}{{$a = .Active}}{{end}}
         <option value="1"{{if $a}} selected{{end}}>aktiv</option>
         <option value="0"{{if not $a}} selected{{end}}>ausgeblendet</option>
@@ -33,7 +33,7 @@
         {{range .Reasons}}<option value="{{.ID}}"{{if eq .ID $r}} selected{{end}}>{{.Name}}{{if not .Active}} (ausgeblendet){{end}}</option>{{end}}
       </select></div>
     <div class="form-group"><label class="form-label">Status</label>
-      <select name="active" class="form-input">
+      <select name="active" class="form-input"{{if not .B}} data-pp-default{{end}}>
         {{$a := true}}{{with .B}}{{$a = .Active}}{{end}}
         <option value="1"{{if $a}} selected{{end}}>aktiv</option>
         <option value="0"{{if not $a}} selected{{end}}>deaktiviert</option>

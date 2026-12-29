@@ -9958,5 +9958,8 @@
  "Der Drucker ist beschäftigt": "The printer is busy",
  "Der Drucker hat den Auftrag abgelehnt (IPP-Status %s)": "The printer rejected the job (IPP status %s)",
  "Dymo-Testdruck läuft über den Browser am PC (DYMO Connect)": "The Dymo test print runs via the browser on the PC (DYMO Connect)",
- "Die Seite konnte nicht angezeigt werden.": "The page could not be displayed."
+ "Die Seite konnte nicht angezeigt werden.": "The page could not be displayed.",
+ "Der Drucker hat Angaben des Auftrags nicht übernommen. Bitte am Drucker prüfen, ob die Anzahl stimmt.": "The printer did not apply some of the job settings. Please check at the printer whether the quantity is correct.",
+ "Am Auftrag liegt schon ein früher abgelegtes Protokoll. Ob es denselben Inhalt hat, kann das PDH nicht feststellen – bitte zuerst dort nachsehen (Reiter „Protokoll“).": "The order already has a report filed earlier. The PDH cannot tell whether it has the same content – please check there first (“Report” tab).",
+ "Trotzdem noch einmal ablegen": "File it again anyway"
 }
