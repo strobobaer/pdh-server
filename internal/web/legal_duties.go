@@ -47,11 +47,15 @@ type legalDuty struct {
 	Linked                                  []obligationView // Prüfpflichten, die die Person sehen darf
 	Others                                  bool             // weitere in anderen Abteilungen
 	SourceEdition, SourceApplies, SourceCit string
+	SourceReplaced                          bool
 	MonthsRaw, RemindRaw                    string // Eingabe im Formular, auch wenn sie keine gültige Zahl ist
 }
 
 func (d legalDuty) BindingLabel() string { return legalLabel(legalBindings, d.Binding) }
 func (d legalDuty) KindLabel() string    { return legalLabel(legalDutyKinds, d.Kind) }
+
+// Usable: auf Anlagen anwendbar – die Vorschrift gilt (oder ist noch nicht bewertet) und ist nicht ersetzt.
+func (d legalDuty) Usable() bool { return d.SourceApplies != "no" && !d.SourceReplaced }
 
 // MonthsText: Wert des Formularfelds.
 func (d legalDuty) MonthsText() string {
@@ -103,7 +107,7 @@ const legalDutySelect = `SELECT ld.id::text, ld.source_id::text, s.title, COALES
 	COALESCE(ld.responsible_id::text, ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
 	` + legalStateSQL + `, ` + legalDutyChangedSQL + `,
 	EXISTS (SELECT 1 FROM legal_proposals lp WHERE lp.source_id = s.id AND lp.status = 'open' AND lp.kind IN ('change', 'replaced')),
-	ld.confirmed_at, COALESCE(TRIM(c.first_name || ' ' || c.last_name), ''), s.edition, s.applies, s.citation
+	ld.confirmed_at, COALESCE(TRIM(c.first_name || ' ' || c.last_name), ''), s.edition, s.applies, s.citation, s.replaced_by IS NOT NULL
 	FROM legal_duties ld JOIN legal_sources s ON s.id = ld.source_id
 	LEFT JOIN users u ON u.id = ld.responsible_id LEFT JOIN users c ON c.id = ld.confirmed_by`
 
@@ -112,7 +116,7 @@ func scanLegalDuty(row pgx.Row) (d legalDuty, err error) {
 	var by string
 	err = row.Scan(&d.ID, &d.SourceID, &d.SourceTitle, &d.Key, &d.Title, &d.Paragraph, &d.Link, &d.Description,
 		&d.Binding, &d.Kind, &d.Months, &d.Remind, &d.MonthEnd, &d.Inspector, &d.Proof, &d.ResponsibleID, &d.Responsible,
-		&d.State, &d.Changed, &d.OpenProposal, &at, &by, &d.SourceEdition, &d.SourceApplies, &d.SourceCit)
+		&d.State, &d.Changed, &d.OpenProposal, &at, &by, &d.SourceEdition, &d.SourceApplies, &d.SourceCit, &d.SourceReplaced)
 	d.ConfirmedText = legalDate(at)
 	if by != "" {
 		d.ConfirmedText += " · " + by
@@ -464,7 +468,7 @@ func (h *Handler) legalSuggestionWeb(w http.ResponseWriter, r *http.Request, acc
 			return uiError("Der Vorschlag wurde mit einem Update geändert. Bitte noch einmal ansehen und dann entscheiden.")
 		}
 		if accept && (applies == "no" || replaced) {
-			return uiError("Diese Vorschrift gilt nicht für euch oder wurde ersetzt.")
+			return errLegalNotForUs
 		}
 		status, verb := "rejected", "Vorschlag verworfen: "
 		if accept {
@@ -522,7 +526,7 @@ type legalDutyOption struct {
 }
 
 func (h *Handler) legalDutyOptions(ctx context.Context) []legalDutyOption {
-	rows, err := h.db.Query(ctx, legalDutySelect+` WHERE s.applies <> 'no' ORDER BY s.title, ld.title, ld.id`)
+	rows, err := h.db.Query(ctx, legalDutySelect+` WHERE s.applies <> 'no' AND s.replaced_by IS NULL ORDER BY s.title, ld.title, ld.id`)
 	if err != nil {
 		componentLog("rechtsquellen").Error().Err(err).Msg("pflichten zur auswahl")
 		return nil
@@ -547,29 +551,106 @@ func legalDutyBasis(d legalDuty) string {
 	return string(r[:min(len(r), 200)])
 }
 
-var errLegalDutyGone = errors.New("Diese Pflicht gibt es im Rechtskataster nicht mehr. Bitte neu wählen.")
+var (
+	errLegalDutyGone    = uiError("Diese Pflicht gibt es im Rechtskataster nicht mehr. Bitte neu wählen.")
+	errLegalDutyChanged = uiError("Die Pflicht wurde inzwischen geändert. Bitte die Seite neu öffnen und noch einmal prüfen.")
+	errLegalNotForUs    = uiError("Diese Vorschrift gilt nicht für euch oder wurde ersetzt.")
+	errLegalDutyKind    = uiError("Die gewählte Pflicht aus dem Rechtskataster hat eine andere Art. Bitte eine passende Pflicht oder „keine“ wählen.")
+	errLegalDutyTwice   = uiError("An dieser Anlage gibt es zu dieser Pflicht schon eine Prüfpflicht mit derselben Bezeichnung. Bitte die vorhandene nutzen oder anders benennen.")
+)
 
-// linkObligationDuty setzt oder löst die Verknüpfung einer Prüfpflicht aus dem Formular der Anlage. Fehlt das Feld
-// (klassischer Rahmen, ohne Sicht auf das Kataster), bleibt sie. Eine leere Grundlage bekommt den Paragrafen.
-func (h *Handler) linkObligationDuty(r *http.Request, tx pgx.Tx, oid, kind string) error {
+// lockedDuty: Stand einer Pflicht unter der Sperre.
+type lockedDuty struct {
+	ID, Kind string
+	Usable   bool // siehe legalDuty.Usable
+}
+
+// lockLegalDuty sperrt Vorschrift und Pflicht. Sperrreihenfolge im ganzen Kataster: Vorschrift → Pflicht →
+// Anlage und Prüfpflicht. Wer eine Prüfpflicht verknüpft, ruft dies auf, bevor er sie sperrt.
+func lockLegalDuty(ctx context.Context, tx pgx.Tx, id string) (lockedDuty, error) {
+	d := lockedDuty{ID: id}
+	if !bareUUIDRe.MatchString(id) {
+		return d, errLegalDutyGone
+	}
+	var source string
+	err := tx.QueryRow(ctx, `SELECT source_id::text FROM legal_duties WHERE id = $1::uuid`, id).Scan(&source)
+	if err == nil {
+		err = tx.QueryRow(ctx, `SELECT applies <> 'no' AND replaced_by IS NULL FROM legal_sources WHERE id = $1::uuid FOR SHARE`, source).Scan(&d.Usable)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return d, errLegalDutyGone
+	}
+	if err != nil {
+		return d, err
+	}
+	err = tx.QueryRow(ctx, `SELECT kind FROM legal_duties WHERE id = $1::uuid AND source_id = $2::uuid FOR UPDATE`, id, source).Scan(&d.Kind)
+	if errors.Is(err, pgx.ErrNoRows) { // gelöscht oder einer anderen Vorschrift zugeordnet
+		err = errLegalDutyChanged
+	}
+	return d, err
+}
+
+// obligationBefore: die Prüfpflicht vor dem Speichern; leer beim Anlegen.
+type obligationBefore struct{ Kind, Title, Duty string }
+
+// dutyLink: die im Formular der Anlage gewählte Pflicht, gesperrt. Set = false: Das Feld fehlt (klassischer Rahmen,
+// ohne Sicht auf das Kataster, Art ohne Pflichten), die Verknüpfung bleibt, solange die Art passt.
+type dutyLink struct {
+	Set  bool
+	Duty lockedDuty // ID leer = keine
+}
+
+func (h *Handler) lockDutyLink(r *http.Request, tx pgx.Tx, kind string) (dutyLink, error) {
 	if !r.PostForm.Has("legal_duty_id") || !h.canLegalView(r) {
-		return nil
+		return dutyLink{}, nil
 	}
 	id := strings.TrimSpace(r.PostFormValue("legal_duty_id"))
 	if legalLabel(legalDutyKinds, kind) == "" { // Pflichtenheft, Cybersecurity
 		id = ""
 	}
 	if id == "" {
-		_, err := tx.Exec(r.Context(), `UPDATE infra_obligations SET legal_duty_id = NULL WHERE id = $1::uuid AND legal_duty_id IS NOT NULL`, oid)
+		return dutyLink{Set: true}, nil
+	}
+	d, err := lockLegalDuty(r.Context(), tx, id)
+	return dutyLink{Set: true, Duty: d}, err
+}
+
+// write setzt oder löst die Verknüpfung der gespeicherten Prüfpflicht. Eine unveränderte bleibt auch dann, wenn die
+// Vorschrift inzwischen nicht mehr gilt. Mehrere Betriebsmittel an einer Anlage dürfen dieselbe Pflicht haben; nur
+// dieselbe Bezeichnung zweimal ist doppelt. Eine leere Grundlage bekommt beim
+// Verknüpfen den Paragrafen; später geleert bleibt sie leer.
+func (l dutyLink) write(ctx context.Context, tx pgx.Tx, oid, kind, title string, old obligationBefore) error {
+	if !l.Set {
+		if kind == old.Kind || old.Duty == "" {
+			return nil
+		}
+		_, err := tx.Exec(ctx, `UPDATE infra_obligations o SET legal_duty_id = NULL WHERE o.id = $1::uuid
+			AND NOT EXISTS (SELECT 1 FROM legal_duties ld WHERE ld.id = o.legal_duty_id AND ld.kind = $2)`, oid, kind)
 		return err
 	}
-	if !bareUUIDRe.MatchString(id) {
-		return errLegalDutyGone
+	if l.Duty.ID == "" {
+		_, err := tx.Exec(ctx, `UPDATE infra_obligations SET legal_duty_id = NULL WHERE id = $1::uuid AND legal_duty_id IS NOT NULL`, oid)
+		return err
 	}
-	tag, err := tx.Exec(r.Context(), `UPDATE infra_obligations o SET legal_duty_id = ld.id, basis = CASE WHEN o.basis = '' THEN left(ld.paragraph, 200) ELSE o.basis END
-		FROM legal_duties ld WHERE o.id = $1::uuid AND ld.id = $2::uuid`, oid, id)
-	if err == nil && tag.RowsAffected() == 0 {
-		err = errLegalDutyGone
+	changed := l.Duty.ID != old.Duty
+	switch {
+	case changed && !l.Duty.Usable:
+		return errLegalNotForUs
+	case (changed || kind != old.Kind) && l.Duty.Kind != kind:
+		return errLegalDutyKind
 	}
+	if changed || title != old.Title {
+		var twice bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM infra_obligations x JOIN infra_obligations o ON o.infrastructure_id = x.infrastructure_id
+			WHERE o.id = $1::uuid AND x.id <> o.id AND x.legal_duty_id = $2::uuid AND lower(btrim(x.title)) = lower(btrim(o.title)) AND `+obligationNotSuperseded("x")+`)`,
+			oid, l.Duty.ID).Scan(&twice); err != nil {
+			return err
+		}
+		if twice {
+			return errLegalDutyTwice
+		}
+	}
+	_, err := tx.Exec(ctx, `UPDATE infra_obligations o SET legal_duty_id = ld.id, basis = CASE WHEN $3::bool AND o.basis = '' THEN left(ld.paragraph, 200) ELSE o.basis END
+		FROM legal_duties ld WHERE o.id = $1::uuid AND ld.id = $2::uuid`, oid, l.Duty.ID, changed)
 	return err
 }

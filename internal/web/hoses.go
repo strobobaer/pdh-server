@@ -505,6 +505,11 @@ func (h *Handler) createHoseSuccessor(r *http.Request, oldID, token string, x ho
 	if tag.RowsAffected() == 0 {
 		return "", errHoseAlreadySaved
 	}
+	// Der Nachfolger übernimmt die Verknüpfung ins Rechtskataster: Pflichten vor der Anlage sperren (lockLegalDuty)
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM legal_duties WHERE id IN (SELECT legal_duty_id FROM infra_obligations WHERE infrastructure_id = $1::uuid)
+		ORDER BY id FOR KEY SHARE`, oldID); err != nil {
+		return "", err
+	}
 	var active bool
 	var oldName, location, description, parentNow string
 	var manufacturer, costCenter *string

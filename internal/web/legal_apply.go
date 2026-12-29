@@ -208,6 +208,10 @@ func (h *Handler) legalApplyGate(w http.ResponseWriter, r *http.Request) (legalD
 		http.Error(w, tr(lang, "Die Pflicht konnte gerade nicht gelesen werden."), http.StatusInternalServerError)
 		return d, false
 	}
+	if !d.Usable() {
+		h.renderLegalPage(w, r, legalView{sel: d.SourceID, status: http.StatusConflict, err: tr(lang, plainErr(errLegalNotForUs))})
+		return d, false
+	}
 	return d, true
 }
 
@@ -349,6 +353,8 @@ func (h *Handler) legalApplyWrite(w http.ResponseWriter, r *http.Request, d Lega
 		fail(uiError("Bitte mindestens eine Anlage ankreuzen."))
 		return
 	}
+	// feste Reihenfolge der Sperren: Zwei Personen mit überlappender Auswahl blockieren sich nicht gegenseitig
+	slices.SortFunc(list, func(a, b todo) int { return strings.Compare(a.plant, b.plant) })
 	// freier Tag bei einer von Hand eingetragenen Frist: eine Rückfrage für alle Anlagen
 	var check duedate.HandResult
 	if adds && f.next != nil && f.NextDue != "" {
@@ -368,9 +374,14 @@ func (h *Handler) legalApplyWrite(w http.ResponseWriter, r *http.Request, d Lega
 	created, linked, skipped := 0, 0, 0
 	err := pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
 		created, linked, skipped = 0, 0, 0
-		var one int
-		if err := tx.QueryRow(ctx, `SELECT 1 FROM legal_duties WHERE id = $1::uuid FOR UPDATE`, duty.ID).Scan(&one); err != nil {
-			return legalGone(err)
+		now, err := lockLegalDuty(ctx, tx, duty.ID)
+		switch {
+		case err != nil:
+			return err
+		case now.Kind != duty.Kind: // Rechte und Angaben galten der vorher gelesenen Art
+			return errLegalDutyChanged
+		case !now.Usable:
+			return errLegalNotForUs
 		}
 		for _, t := range list {
 			var oid, msg string
@@ -394,6 +405,7 @@ func (h *Handler) legalApplyWrite(w http.ResponseWriter, r *http.Request, d Lega
 			case strings.HasPrefix(t.choice, "o:") && bareUUIDRe.MatchString(t.choice[2:]):
 				err = tx.QueryRow(ctx, `UPDATE infra_obligations o SET legal_duty_id = ld.id FROM legal_duties ld
 					WHERE o.id = $1::uuid AND o.infrastructure_id = $2::uuid AND ld.id = $3::uuid AND o.kind = ld.kind AND o.legal_duty_id IS NULL AND `+obligationNotSuperseded("o")+`
+					  AND EXISTS (SELECT 1 FROM infrastructure i WHERE i.id = o.infrastructure_id AND i.active)
 					  AND NOT EXISTS (SELECT 1 FROM infra_obligations x WHERE x.infrastructure_id = o.infrastructure_id AND x.legal_duty_id = ld.id AND `+obligationNotSuperseded("x")+`)
 					RETURNING o.id::text`, t.choice[2:], t.plant, duty.ID).Scan(&oid)
 				msg = "Dem Rechtskataster zugeordnet: " + duty.Title

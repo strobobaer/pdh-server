@@ -331,11 +331,14 @@ func (h *Handler) attachLegalFrame(r *http.Request, d *LegalData) {
 		apply.Why = checked.Why
 	} else {
 		duty.Href += "&id=" + g.Sel.ID
+		usable := g.Sel.Applies != "no" && g.Sel.ReplacedBy == ""
 		checked.Post, checked.Confirm = legalURL+"/"+g.Sel.ID+"/geprueft?von="+g.Sel.ID, l("Heute geprüft und unverändert?")
-		switch len(g.Duties) {
-		case 0:
+		switch n := len(g.Duties); {
+		case !usable:
+			apply.Why = l("Diese Vorschrift gilt nicht für euch oder wurde ersetzt.")
+		case n == 0:
 			apply.Why = l("Diese Vorschrift hat noch keine Pflicht.")
-		case 1:
+		case n == 1:
 			apply.Href = legalApplyURL(g.Duties[0].ID)
 		default:
 			for _, x := range g.Duties {

@@ -163,7 +163,7 @@
     {{else if not $x.Others}}<p class="lg-muted">{{t "Noch an keiner Anlage."}}</p>{{end}}
     {{if $x.Others}}<p class="lg-muted">{{t "Weitere in anderen Abteilungen."}}</p>{{end}}
     {{if or $p.CanEdit $p.CanDelete $p.Register.CanApply}}<div class="lg-acts">
-      {{if $p.Register.CanApply}}<a class="btn btn-small" href="/rechtsquellen/pflicht/{{$x.ID}}/anwenden"><i class="ti ti-building-factory" aria-hidden="true"></i> {{t "Auf Anlagen anwenden"}}</a>{{end}}
+      {{if and $p.Register.CanApply $x.Usable}}<a class="btn btn-small" href="/rechtsquellen/pflicht/{{$x.ID}}/anwenden"><i class="ti ti-building-factory" aria-hidden="true"></i> {{t "Auf Anlagen anwenden"}}</a>{{end}}
       {{if $p.CanEdit}}<a class="btn btn-small" href="/rechtsquellen?pflicht={{$x.ID}}&amp;id={{$x.SourceID}}"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Bearbeiten"}}</a>{{end}}
       {{if $p.CanDelete}}<form method="post" action="/rechtsquellen/pflicht/{{$x.ID}}/delete" data-pdh-confirm="{{t "Pflicht endgültig löschen? Die Prüfpflichten an den Anlagen bleiben, nur ohne Verknüpfung."}}"><button type="submit" class="btn btn-small"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Löschen"}}</button></form>{{end}}
     </div>{{end}}
