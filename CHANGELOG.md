@@ -69,6 +69,12 @@ im Kapitel „Versionen & Updates“ an.
 - Aufgaben: Die Aufgabe eines Schärfauftrags löscht nur, wer an allen Werkzeugen ohne Ergebnis schärfen darf.
 - Betriebliche Pflichten sehen nur Personen mit dem Recht in der Abteilung und die Zuständigen; Nachweise lassen sich weder ändern noch löschen und nur über die Pflicht herunterladen.
 
+## [0.82.496] – 2026-12-29
+
+### Neu
+- Skript „pdh-ip-wechsel.sh“: Ein Einzelserver zieht mit einem Befehl in ein anderes Netz um; Adresse, nginx, Nextcloud und Firewall werden zusammen angepasst, und ohne Bestätigung kommt die alte Adresse von selbst zurück.
+- Firewall des Servers: Das Skript gibt alle unter „Netzwerk“ eingetragenen VLANs automatisch frei, Gastnetze nur auf Wunsch; nach einem neuen VLAN genügt „--vlans“.
+
 ## [0.82.495] – 2026-12-29
 
 ### Behoben
