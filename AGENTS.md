@@ -617,6 +617,12 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 30. **Update am Einzelserver, Folgepaket:** `install_update.sh` tauscht `bin/pdh` schon vor dem Countdown; startet das PDH in dieser Zeit neu,
     läuft bereits die neue Version und migriert vor der Rückfallkopie. Tausch erst nach dem Countdown (Fund aus der Prüfung zu 0.82.493).
 
+31. **Druckvorschau überall** (Anwender 29.12.2026, **als Nächstes**, sobald die Etikettenvorlagen (`etiketten-text`) fertig sind): Jeder Ausdruck
+    geht zuerst in eine Vorschau, dann „Drucken“ oder „Abbrechen“ – Listen, Berichte, Formulare, Scheine, Etiketten, Kanban, auch am
+    Terminal. In der Vorschau wählbar: Drucker, Anzahl, Vorlage bzw. Hoch-/Querformat, das Bild passt sich an. Ein gemeinsamer Baustein
+    statt einzelner `window.print()`; auch der Direktdruck (`/inventory/labels/print`, `/a/labels/print`, `/procurement/kanban/{id}/print`)
+    sendet erst nach „Drucken“ und nie doppelt.
+
 ### Wartet auf den Anwender
 
 1. Alte Editoren und `label_templates`: Claude testet (automatisch und im Browser an lokaler Testinstanz) und legt eine
