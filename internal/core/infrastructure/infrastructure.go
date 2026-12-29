@@ -355,6 +355,9 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
+	if response.Refused(w, response.Need("name", in.Name, "Bitte einen Namen angeben")) {
+		return
+	}
 	parent := ""
 	if in.ParentID != nil {
 		parent = *in.ParentID
@@ -442,6 +445,9 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	var in UpdateInput
 	if err := decode(r, &in); err != nil {
 		response.Error(w, 400, "ungültige eingabe")
+		return
+	}
+	if response.Refused(w, response.Need("name", in.Name, "Bitte einen Namen angeben")) {
 		return
 	}
 	if err := h.svc.Update(r.Context(), chi.URLParam(r, "id"), &in); err != nil {

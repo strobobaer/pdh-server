@@ -222,9 +222,20 @@ func (a *updateAgent) jobHost(ctx context.Context, script string, env map[string
 	return nil
 }
 
-// jobScript: install_update.sh mit Schaltern, synchron; der Lauf erscheint
-// wie jeder andere unter /v1/status.
-func (a *updateAgent) jobScript(_ context.Context, args ...string) error {
+// jobScript: install_update.sh mit Schaltern. Läuft gerade ein anderer Lauf, wartet jeder Schritt außer dem Bau
+// bis zu zwei Minuten auf ihn: Zurückdrehen und Abschluss dürfen nicht an einer kurzen Überschneidung scheitern.
+func (a *updateAgent) jobScript(ctx context.Context, args ...string) error {
+	for i := 0; ; i++ {
+		err := a.jobScriptOnce(ctx, args...)
+		if !errors.Is(err, errUpdateBusy) || args[0] == "--commit" || i >= 24 || ctx.Err() != nil {
+			return err
+		}
+		a.sleepFn()(5 * time.Second)
+	}
+}
+
+// jobScriptOnce: ein Lauf, synchron; er erscheint wie jeder andere unter /v1/status.
+func (a *updateAgent) jobScriptOnce(_ context.Context, args ...string) error {
 	op, commit := opOfArgs(args)
 	if _, ok := a.startUpdate(commit, op); !ok {
 		return errUpdateBusy
@@ -234,6 +245,9 @@ func (a *updateAgent) jobScript(_ context.Context, args ...string) error {
 	st := a.status
 	a.mu.RUnlock()
 	if !st.Success {
+		if strings.Contains(st.Output, "Ein anderes Update laeuft gerade") {
+			return errUpdateBusy
+		}
 		if ha.InstallUnchanged(st.Output) {
 			// A1: vor jeder Änderung verweigert – genau diese Zeile melden
 			for _, l := range strings.Split(st.Output, "\n") {

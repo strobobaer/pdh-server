@@ -1,0 +1,39 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* IT: Löschungen – vorgemerkte Geräte und Protokoll (it_deletion_web.go). Vorlage Liste. */}}
+<style>
+.idls{display:flex;flex-direction:column;gap:var(--sp-4);max-width:1100px}
+.idls h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.idls h2{font-size:var(--fs-lg);margin:0 0 var(--sp-2)}
+.idls-note{font-size:var(--fs-sm);color:var(--muted)}
+.idls-err{border:1px solid var(--err);background:var(--err-soft);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3)}
+.idls-row{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);align-items:center;border-top:1px solid var(--border);padding:var(--sp-2) 0;min-height:44px}
+.idls-row>div:first-child{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
+.idls-act{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.idls-act form{margin:0}
+.idls-act .btn{min-height:44px}
+</style>
+<div class="idls">
+  <h1><i class="ti ti-trash-x" aria-hidden="true"></i> {{t "IT: Löschungen"}}</h1>
+  {{with .Err}}<div class="idls-err" role="alert">{{.}}</div>{{end}}
+  <section class="card">
+    <h2>{{t "Zum Löschen vorgemerkt"}}</h2>
+    {{range .Marks}}<div class="idls-row">
+      <div><a href="/it/{{.ID}}"><b>{{.Name}}</b></a><div class="idls-note">{{t "vorgemerkt von %s" .By}} · {{t "Grund"}}: {{.Reason}}</div>{{with .Hold}}<div>{{.}}</div>{{end}}</div>
+      {{if .NeedsConfirm}}<span class="badge b-amber">{{t "neu bestätigen"}}</span>{{else}}<span class="badge b-gray">{{t "wird am %s gelöscht" .Due}}</span>{{end}}
+      <div class="idls-act">
+        {{if .NeedsConfirm}}<form method="post" action="/it/{{.ID}}/delete-web"><button class="btn" type="submit"><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Neu prüfen"}}</button></form>{{end}}
+        <form method="post" action="/it/{{.ID}}/unmark-web"><input type="hidden" name="back" value="list"><button class="btn" type="submit"><i class="ti ti-trash-off" aria-hidden="true"></i> {{t "Aufheben"}}</button></form>
+      </div>
+    </div>{{else}}<p class="idls-note">{{t "Kein IT-Asset ist zum Löschen vorgemerkt."}}</p>{{end}}
+  </section>
+  <section class="card">
+    <h2>{{t "Protokoll"}}</h2>
+    {{range .Rows}}<div class="idls-row">
+      <div><a href="/it/loeschungen/{{.ID}}"><b>{{.At}}</b></a> · {{if eq .Origin "vormerkung"}}{{t "automatisch, vorgemerkt von %s" .UserName}}{{else}}{{.UserName}}{{end}}<div class="idls-note">{{.Reason}}</div></div>
+      <span>{{if eq .State "vorgemerkt"}}{{t "IT-Assets: %d" .Total}}{{else}}{{t "%d von %d gelöscht" .Done .Total}}{{end}}</span>
+      <span class="badge {{.StateClass}}">{{.StateLabel}}</span>
+    </div>{{else}}<p class="idls-note">{{t "Noch nichts gelöscht."}}</p>{{end}}
+  </section>
+</div>
+{{end}}

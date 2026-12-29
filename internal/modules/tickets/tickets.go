@@ -764,6 +764,9 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, "ungültige eingabe")
 		return
 	}
+	if response.Refused(w, response.Need("title", in.Title, "Bitte einen Titel angeben")) {
+		return
+	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
 	if err := h.svc.CheckDue(r.Context(), &in, duedate.AnswerFrom(r, in.ConfirmDue)); duedate.WriteFreeDay(w, err) {
 		return

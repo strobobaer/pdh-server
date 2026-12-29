@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/timecheck"
+	"pdh/internal/modules/attachments"
 	"pdh/pkg/database"
 )
 
@@ -50,6 +51,27 @@ func lockBookings(ctx context.Context, tx pgx.Tx) error {
 
 // lockTaskForDelete sperrt Plan, Auftrag und Buchungstabellen und lehnt ab, wenn etwas gebucht oder offen ist.
 func lockTaskForDelete(ctx context.Context, tx pgx.Tx, id string) error {
+	if err := LockRow(ctx, tx, id); err != nil {
+		return err
+	}
+	if err := lockBookings(ctx, tx); err != nil {
+		return err
+	}
+	var times, work bool
+	if err := tx.QueryRow(ctx, `SELECT `+timesOf("$1::uuid")+`, `+workOf("$1::uuid"), id).Scan(&times, &work); err != nil {
+		return database.Refused(err)
+	}
+	switch {
+	case times:
+		return ErrTimeBooked
+	case work:
+		return ErrWorkOpen
+	}
+	return nil
+}
+
+// LockRow sperrt Plan und Auftrag (in dieser Reihenfolge) bis zum Ende von tx.
+func LockRow(ctx context.Context, tx pgx.Tx, id string) error {
 	if !uuidRe.MatchString(id) {
 		return ErrTaskNotFound
 	}
@@ -71,18 +93,47 @@ func lockTaskForDelete(ctx context.Context, tx pgx.Tx, id string) error {
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM maintenance_tasks WHERE id = $1::uuid FOR UPDATE`, id); err != nil {
 		return busyErr(err)
 	}
-	if err := lockBookings(ctx, tx); err != nil {
-		return err
-	}
+	return nil
+}
+
+// RemoveKeepTimes löscht den Auftrag samt Anhängen (auch Fotos an Prüfpunkten) und Protokollentwürfen, obwohl Zeit darauf
+// gebucht ist – nur für „IT-Assets samt Vorgängen löschen“ (core/itdelete): Dort sind die Zeiten vorher vermerkt
+// (timecheck.MarkGone), alles gesperrt und Lagerbuchungen, Pläne und freigegebene Protokolle ausgeschlossen. Offene Arbeit
+// hält den Auftrag weiter fest. Alle anderen Wege nehmen DeleteTask.
+func RemoveKeepTimes(ctx context.Context, tx pgx.Tx, id string) (attachments.Removed, error) {
 	var times, work bool
-	if err := tx.QueryRow(ctx, `SELECT `+timesOf("$1::uuid")+`, `+workOf("$1::uuid"), id).Scan(&times, &work); err != nil {
-		return database.Refused(err)
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM time_entries WHERE ref_type::text = 'maintenance' AND ref_id = $1::uuid AND gone_label IS NULL), `+
+		workOf("$1::uuid"), id).Scan(&times, &work); err != nil {
+		return nil, err
 	}
 	switch {
 	case times:
-		return ErrTimeBooked
+		return nil, ErrTimeBooked
 	case work:
-		return ErrWorkOpen
+		return nil, ErrWorkOpen
 	}
-	return nil
+	rows, err := tx.Query(ctx, `SELECT id::text FROM maintenance_task_steps WHERE task_id = $1::uuid`, id)
+	if err != nil {
+		return nil, err
+	}
+	steps, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	removed, err := attachments.DeleteRecordRows(ctx, tx, "maintenance_task", id)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range steps {
+		more, err := attachments.DeleteRecordRows(ctx, tx, RefChecklistResultImage, s)
+		if err != nil {
+			return nil, err
+		}
+		removed = append(removed, more...)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM protocols WHERE task_id = $1::uuid AND state = 'draft'`, id); err != nil {
+		return nil, err
+	}
+	_, err = tx.Exec(ctx, `DELETE FROM maintenance_tasks WHERE id = $1::uuid`, id)
+	return removed, err
 }

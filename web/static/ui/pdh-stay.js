@@ -6,6 +6,7 @@
 (function () {
   'use strict';
   var KEY = 'pdh_stay', saved = 0, resume = '', hidden = [], sentNew = '', sentTo = null;
+  var asked = location.search; // sofort merken: recTab (pdh-viewer.js) nimmt ?err= gleich aus der Adresse
 
   // zuletzt abgeschicktes Formular zum Anlegen (data-stay-new): Kennung seines Bereichs. Weitergetippt oder ein
   // anderes Formular gesendet: gilt nicht mehr – ein bloßes Neuladen lässt den Bereich offen.
@@ -103,7 +104,7 @@
   // hat der Server abgelehnt? (Weiterleitung mit ?err=, ?error=, ?fehler= oder ?e=)
   function refused() {
     var S = window.pdhSave;
-    return S && S.refusal ? S.refusal(location.search) : ['err', 'error', 'fehler', 'e'].map(function (k) { return new URLSearchParams(location.search).get(k); }).filter(Boolean)[0] || null;
+    return S && S.refusal ? S.refusal(asked) : ['err', 'error', 'fehler', 'e'].map(function (k) { return new URLSearchParams(asked).get(k); }).filter(Boolean)[0] || null;
   }
   // Die Antwort auf das eben gesendete Formular (Satz auf der Seite) gehört in die Statusleiste: Die Seite steht
   // danach oft so, dass die Meldung oben nicht zu sehen ist. Abgelehnt: zum beanstandeten Feld springen, sonst zur

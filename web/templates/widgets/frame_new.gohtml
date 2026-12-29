@@ -19,7 +19,7 @@
   <div class="topbar-clock" id="pdh-clock" data-server-ms="{{serverNowMs}}" role="timer" aria-label="{{t "Uhrzeit"}}"><i class="ti ti-clock" aria-hidden="true"></i><span class="clk-day"></span><span class="clk-date"></span><span class="clk-time">--:--:--</span></div>
 </header>{{end}}
 
-{{/* Hinweis auf den zweiten Faktor: über der Statusleiste, am Handy als eigene Zeile zwischen Menüband und Inhalt. */}}
+{{/* Hinweis auf den zweiten Faktor: eigene Zeile zwischen Menüband und Inhalt – so verdeckt er nie einen Knopf. */}}
 {{define "frame-2fa-hint"}}{{if .TwoFactorHint}}<div role="status" class="tfa-hint" data-2fa-hint>
   <p>{{t "Schütze dein Konto mit Zwei-Faktor: Kennwort und Code aus der Authenticator-App."}}</p>
   <a class="btn btn-small btn-primary" href="/zwei-faktor">{{t "Einrichten"}}</a> <button type="button" class="btn btn-small" onclick="document.cookie='pdh_2fa_later=1;path=/;SameSite=Lax';this.closest('[data-2fa-hint]').remove()">{{t "Später"}}</button>

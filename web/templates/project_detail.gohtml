@@ -442,6 +442,8 @@ async function submitTaskEditForm(e){
       body: JSON.stringify(payload)
     });
     var json = await res.json();
+    var bad = {title: 'title', start_date: 'start', due_date: 'due'}[res.headers.get('X-PDH-Field')];
+    if(bad) document.getElementById('task-edit-' + bad).focus();
     if(!res.ok || json.success===false) throw new Error(json.error || ('HTTP '+res.status));
     location.reload();
   }catch(e){

@@ -59,6 +59,9 @@ type TimeEntry struct {
 	TargetKind *string `json:"target_kind,omitempty"`
 	ITAssetID  *string `json:"it_asset_id,omitempty"`
 
+	// Name des gelöschten IT-Assets, zu dem der Vorgang gehörte ("" = nichts gelöscht)
+	Gone string `json:"gone_it_asset,omitempty"`
+
 	// Joined
 	UserName  string `json:"user_name,omitempty"`
 	InfraName string `json:"infra_name,omitempty"`
@@ -92,6 +95,20 @@ func TargetLabel(k string) string {
 // DisplayTitle: Text einer Buchung für Liste, Zeitstrahl und Export – „Anlage: …“, „IT-Asset: …“, „Sonstiges: …“.
 // Ältere Einträge ohne Ziel zeigen unverändert ihre Beschreibung.
 func (e *TimeEntry) DisplayTitle() string {
+	t := e.title()
+	switch {
+	case e.Gone == "":
+		return t
+	case strings.TrimSpace(t) == "":
+		return GoneText + " „" + e.Gone + "“"
+	}
+	return t + " – " + GoneText + " „" + e.Gone + "“"
+}
+
+// GoneText: Vermerk an Buchungen, deren Vorgang samt IT-Asset gelöscht ist.
+const GoneText = "gelöschtes IT-Asset"
+
+func (e *TimeEntry) title() string {
 	if e.TargetKind == nil || !ValidTarget(*e.TargetKind) {
 		return e.Description
 	}
@@ -178,7 +195,7 @@ func getEntry(ctx context.Context, q timecheck.Querier, id string) (*TimeEntry, 
 		       te.started_at, te.ended_at, te.duration_min, te.created_at,
 		       te.infrastructure_id, COALESCE(i.name, ''),
 		       u.first_name || ' ' || u.last_name,
-		       te.pending, COALESCE(pf.first_name || ' ' || pf.last_name, ''), te.target_kind, te.it_asset_id
+		       te.pending, COALESCE(pf.first_name || ' ' || pf.last_name, ''), te.target_kind, te.it_asset_id, COALESCE(te.gone_label, '')
 		FROM time_entries te
 		JOIN users u ON te.user_id = u.id
 		LEFT JOIN infrastructure i ON te.infrastructure_id = i.id
@@ -186,7 +203,7 @@ func getEntry(ctx context.Context, q timecheck.Querier, id string) (*TimeEntry, 
 		WHERE te.id = $1`, id).Scan(
 		&e.ID, &e.UserID, &e.RefType, &e.RefID, &e.Description,
 		&e.StartedAt, &e.EndedAt, &e.DurationMin, &e.CreatedAt,
-		&e.InfrastructureID, &e.InfraName, &e.UserName, &e.Pending, &e.PendingFrom, &e.TargetKind, &e.ITAssetID,
+		&e.InfrastructureID, &e.InfraName, &e.UserName, &e.Pending, &e.PendingFrom, &e.TargetKind, &e.ITAssetID, &e.Gone,
 	)
 	return e, err
 }
@@ -196,7 +213,7 @@ func (r *Repository) ListByUser(ctx context.Context, userID, from, to string) ([
 		SELECT te.id, te.user_id, te.ref_type, te.ref_id, COALESCE(te.description, ''),
 		       te.started_at, te.ended_at, te.duration_min, te.created_at,
 		       te.infrastructure_id, COALESCE(i.name, ''),
-		       te.pending, COALESCE(pf.first_name || ' ' || pf.last_name, ''), te.target_kind, te.it_asset_id
+		       te.pending, COALESCE(pf.first_name || ' ' || pf.last_name, ''), te.target_kind, te.it_asset_id, COALESCE(te.gone_label, '')
 		FROM time_entries te
 		LEFT JOIN infrastructure i ON te.infrastructure_id = i.id
 		LEFT JOIN users pf ON pf.id = te.pending_from
@@ -213,7 +230,7 @@ func (r *Repository) ListByUser(ctx context.Context, userID, from, to string) ([
 		e := &TimeEntry{}
 		rows.Scan(&e.ID, &e.UserID, &e.RefType, &e.RefID, &e.Description,
 			&e.StartedAt, &e.EndedAt, &e.DurationMin, &e.CreatedAt,
-			&e.InfrastructureID, &e.InfraName, &e.Pending, &e.PendingFrom, &e.TargetKind, &e.ITAssetID)
+			&e.InfrastructureID, &e.InfraName, &e.Pending, &e.PendingFrom, &e.TargetKind, &e.ITAssetID, &e.Gone)
 		entries = append(entries, e)
 	}
 	return entries, nil
@@ -235,7 +252,7 @@ func (r *Repository) listOpen(ctx context.Context, userID, cond string) ([]*Time
 		SELECT te.id, te.user_id, te.ref_type, te.ref_id, COALESCE(te.description, ''),
 		       te.started_at, te.ended_at, te.duration_min, te.created_at,
 		       te.infrastructure_id, COALESCE(i.name, ''),
-		       te.pending, COALESCE(pf.first_name || ' ' || pf.last_name, ''), te.target_kind, te.it_asset_id
+		       te.pending, COALESCE(pf.first_name || ' ' || pf.last_name, ''), te.target_kind, te.it_asset_id, COALESCE(te.gone_label, '')
 		FROM time_entries te
 		LEFT JOIN infrastructure i ON te.infrastructure_id = i.id
 		LEFT JOIN users pf ON pf.id = te.pending_from
@@ -250,7 +267,7 @@ func (r *Repository) listOpen(ctx context.Context, userID, cond string) ([]*Time
 		e := &TimeEntry{}
 		if err := rows.Scan(&e.ID, &e.UserID, &e.RefType, &e.RefID, &e.Description,
 			&e.StartedAt, &e.EndedAt, &e.DurationMin, &e.CreatedAt,
-			&e.InfrastructureID, &e.InfraName, &e.Pending, &e.PendingFrom, &e.TargetKind, &e.ITAssetID); err != nil {
+			&e.InfrastructureID, &e.InfraName, &e.Pending, &e.PendingFrom, &e.TargetKind, &e.ITAssetID, &e.Gone); err != nil {
 			return nil, err
 		}
 		entries = append(entries, e)
@@ -265,7 +282,7 @@ func (r *Repository) ListAll(ctx context.Context, from, to string) ([]*TimeEntry
 		       te.started_at, te.ended_at, te.duration_min, te.created_at,
 		       te.infrastructure_id, COALESCE(i.name, ''),
 		       u.first_name || ' ' || u.last_name,
-		       te.pending, COALESCE(pf.first_name || ' ' || pf.last_name, ''), te.target_kind, te.it_asset_id
+		       te.pending, COALESCE(pf.first_name || ' ' || pf.last_name, ''), te.target_kind, te.it_asset_id, COALESCE(te.gone_label, '')
 		FROM time_entries te
 		JOIN users u ON te.user_id = u.id
 		LEFT JOIN infrastructure i ON te.infrastructure_id = i.id
@@ -283,7 +300,7 @@ func (r *Repository) ListAll(ctx context.Context, from, to string) ([]*TimeEntry
 		e := &TimeEntry{}
 		if err := rows.Scan(&e.ID, &e.UserID, &e.RefType, &e.RefID, &e.Description,
 			&e.StartedAt, &e.EndedAt, &e.DurationMin, &e.CreatedAt,
-			&e.InfrastructureID, &e.InfraName, &e.UserName, &e.Pending, &e.PendingFrom, &e.TargetKind, &e.ITAssetID); err != nil {
+			&e.InfrastructureID, &e.InfraName, &e.UserName, &e.Pending, &e.PendingFrom, &e.TargetKind, &e.ITAssetID, &e.Gone); err != nil {
 			return nil, err
 		}
 		entries = append(entries, e)
@@ -303,7 +320,7 @@ func (r *Repository) ListByUserIDs(ctx context.Context, userIDs []string, from, 
 		       te.started_at, te.ended_at, te.duration_min, te.created_at,
 		       te.infrastructure_id, COALESCE(i.name, ''),
 		       u.first_name || ' ' || u.last_name,
-		       te.pending, COALESCE(pf.first_name || ' ' || pf.last_name, ''), te.target_kind, te.it_asset_id
+		       te.pending, COALESCE(pf.first_name || ' ' || pf.last_name, ''), te.target_kind, te.it_asset_id, COALESCE(te.gone_label, '')
 		FROM time_entries te
 		JOIN users u ON te.user_id = u.id
 		LEFT JOIN infrastructure i ON te.infrastructure_id = i.id
@@ -321,7 +338,7 @@ func (r *Repository) ListByUserIDs(ctx context.Context, userIDs []string, from, 
 		e := &TimeEntry{}
 		if err := rows.Scan(&e.ID, &e.UserID, &e.RefType, &e.RefID, &e.Description,
 			&e.StartedAt, &e.EndedAt, &e.DurationMin, &e.CreatedAt,
-			&e.InfrastructureID, &e.InfraName, &e.UserName, &e.Pending, &e.PendingFrom, &e.TargetKind, &e.ITAssetID); err != nil {
+			&e.InfrastructureID, &e.InfraName, &e.UserName, &e.Pending, &e.PendingFrom, &e.TargetKind, &e.ITAssetID, &e.Gone); err != nil {
 			return nil, err
 		}
 		entries = append(entries, e)
@@ -342,7 +359,7 @@ func (r *Repository) ListByRef(ctx context.Context, refType RefType, refID strin
 		       te.started_at, te.ended_at, te.duration_min, te.created_at,
 		       te.infrastructure_id, COALESCE(i.name, ''),
 		       u.first_name || ' ' || u.last_name,
-		       te.pending, COALESCE(pf.first_name || ' ' || pf.last_name, ''), te.target_kind, te.it_asset_id
+		       te.pending, COALESCE(pf.first_name || ' ' || pf.last_name, ''), te.target_kind, te.it_asset_id, COALESCE(te.gone_label, '')
 		FROM time_entries te
 		JOIN users u ON te.user_id = u.id
 		LEFT JOIN infrastructure i ON te.infrastructure_id = i.id
@@ -360,7 +377,7 @@ func (r *Repository) ListByRef(ctx context.Context, refType RefType, refID strin
 		e := &TimeEntry{}
 		rows.Scan(&e.ID, &e.UserID, &e.RefType, &e.RefID, &e.Description,
 			&e.StartedAt, &e.EndedAt, &e.DurationMin, &e.CreatedAt,
-			&e.InfrastructureID, &e.InfraName, &e.UserName, &e.Pending, &e.PendingFrom, &e.TargetKind, &e.ITAssetID)
+			&e.InfrastructureID, &e.InfraName, &e.UserName, &e.Pending, &e.PendingFrom, &e.TargetKind, &e.ITAssetID, &e.Gone)
 		entries = append(entries, e)
 	}
 	return entries, nil

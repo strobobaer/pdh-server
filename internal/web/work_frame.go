@@ -120,6 +120,9 @@ func (h *Handler) attachWorkTree(r *http.Request, b *BaseData, kindKey string, s
 	}
 	if sel.ID != "" {
 		f.Rec = h.workRecActs(r, b, k, sel)
+		if f.Rec != nil {
+			f.Rec.Name = sel.Name
+		}
 		f.Tabs = workDetailTabs[k.Key]
 	}
 	b.Work = f

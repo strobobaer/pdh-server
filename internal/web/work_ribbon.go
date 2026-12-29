@@ -383,7 +383,8 @@ func workEditItems(b *BaseData, k workKind, id string, rec *workRecActs, gate fu
 	}
 	switch k.Key { // endgültig löschen gibt es im Web für Aufgabe, Wartung und Rüstzeit (Bereichsadministrator)
 	case "task", "maintenance", setupRef:
-		it := ribbonItem{Key: "rec-delete", Label: tr(b.Lang, "Löschen"), Icon: "ti-trash", Action: "rec-post"}
+		it := ribbonItem{Key: "rec-delete", Label: tr(b.Lang, "Löschen"), Icon: "ti-trash", Action: "rec-post",
+			Confirm: askNamed(tr(b.Lang, "Vorgang endgültig löschen?"), rec.Name)}
 		if id != "" {
 			it.Arg = map[string]string{"task": "/tasks/", setupRef: "/setup/"}[k.Key] + id + "/delete-web"
 			if k.Key == "maintenance" {

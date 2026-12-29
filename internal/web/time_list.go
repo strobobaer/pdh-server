@@ -346,7 +346,7 @@ func (f timeFilter) conds(a string, args *[]any, entries bool) []string {
 			p := len(*args)
 			*args = append(*args, f.infraIDs)
 			out = append(out, fmt.Sprintf(`(%[1]s.infrastructure_id::text = ANY($%[2]d::text[]) OR (%[1]s.infrastructure_id IS NULL
-				AND (%[1]s.ref_type::text, %[1]s.ref_id) IN (%[4]s)))`, a, p, p+1, strings.Join(timeRecScopeSets(p+1), " UNION ALL ")))
+				AND %[3]s))`, a, p, timeRecInSQL(a, p+1)))
 		} else {
 			add(a+".infrastructure_id::text = ANY($?::text[])", f.infraIDs)
 		}
@@ -393,7 +393,7 @@ func (f timeFilter) conds(a string, args *[]any, entries bool) []string {
 const timeListSelect = `SELECT te.id, te.user_id, te.ref_type, te.ref_id, COALESCE(te.description, ''),
 	       te.started_at, te.ended_at, te.duration_min, te.created_at,
 	       te.infrastructure_id, COALESCE(i.name, ''), TRIM(u.first_name || ' ' || u.last_name),
-	       te.pending, COALESCE(pf.first_name || ' ' || pf.last_name, ''), te.target_kind, te.it_asset_id,
+	       te.pending, COALESCE(pf.first_name || ' ' || pf.last_name, ''), te.target_kind, te.it_asset_id, COALESCE(te.gone_label, ''),
 	       te.origin_via, ` + timeRecArchivedSQL + `, COALESCE(a.id::text, ''), COALESCE(TRIM(a.number || ' ' || a.name), '')
 	  FROM time_entries te
 	  JOIN users u ON u.id = te.user_id
@@ -432,7 +432,8 @@ var timeRefInfra = []struct {
 	{ref: "other"},             // Sonstiges ohne Ziel
 }
 
-// timeRecInfraSQL: Anlage des Ziels der Buchung mit Alias a (NULL = keine).
+// timeRecInfraSQL: Anlage des Ziels der Buchung mit Alias a (NULL = keine). Ist der Vorgang samt IT-Asset
+// gelöscht, gilt die beim Löschen festgehaltene Anlage (nur time_entries, Alias te).
 func timeRecInfraSQL(a string) string {
 	var b strings.Builder
 	b.WriteString("CASE " + a + ".ref_type::text")
@@ -445,7 +446,20 @@ func timeRecInfraSQL(a string) string {
 		}
 	}
 	b.WriteString(" END")
+	if a == "te" {
+		return "COALESCE(" + b.String() + ", te.gone_infrastructure_id)"
+	}
 	return b.String()
+}
+
+// timeRecInSQL: gehört der Vorgang der Buchung (Alias a) zu einer Anlage der Liste $p? Auch über die Anlage eines
+// gelöschten Vorgangs (gone_infrastructure_id, nur te).
+func timeRecInSQL(a string, p int) string {
+	in := fmt.Sprintf("(%[1]s.ref_type::text, %[1]s.ref_id) IN (%[2]s)", a, strings.Join(timeRecLockSets(p), " UNION ALL "))
+	if a != "te" {
+		return in
+	}
+	return fmt.Sprintf("(%s OR te.gone_infrastructure_id = ANY($%d::uuid[]))", in, p)
 }
 
 // timeRecLockSets: je Art mit Anlage die Auswahl (Art, Kennung) der gesperrten Ziele; $%[1]d =
@@ -508,12 +522,24 @@ func timeRecLockSQL(s *deptScope, recs []string, a string, n int) (string, []any
 	if s == nil || s.Broken || len(s.Blocked) == 0 {
 		return sightLockExpr(s, timeRecInfraSQL(a), n)
 	}
+	// gelöschter Vorgang: seine Anlage steht an der Buchung
+	gone := func(p int) string {
+		if a != "te" {
+			return ""
+		}
+		return fmt.Sprintf(" AND (te.gone_infrastructure_id IS NULL OR te.gone_infrastructure_id <> ALL($%d::uuid[]))", p)
+	}
 	if recs != nil {
-		return fmt.Sprintf("(%[1]s.ref_type::text NOT IN (%[2]s) OR %[1]s.ref_id IS NULL OR %[1]s.ref_id <> ALL($%[3]d::uuid[]))",
-			a, timeRecKindsSQL(), n+1), []any{recs}
+		cond := fmt.Sprintf("(%[1]s.ref_type::text NOT IN (%[2]s) OR %[1]s.ref_id IS NULL OR %[1]s.ref_id <> ALL($%[3]d::uuid[]))",
+			a, timeRecKindsSQL(), n+1)
+		if g := gone(n + 2); g != "" {
+			return "(" + cond + g + ")", []any{recs, s.Blocked}
+		}
+		return cond, []any{recs}
 	}
 	// ref_id NULL trifft nie einen Vorgang: NOT IN liefert dann NULL → sichtbar
-	return fmt.Sprintf("COALESCE((%[1]s.ref_type::text, %[1]s.ref_id) NOT IN (%[2]s), true)", a, strings.Join(timeRecLockSets(n+1), " UNION ALL ")), []any{s.Blocked}
+	return fmt.Sprintf("(COALESCE((%[1]s.ref_type::text, %[1]s.ref_id) NOT IN (%[2]s), true)%[3]s)", a,
+		strings.Join(timeRecLockSets(n+1), " UNION ALL "), gone(n+1)), []any{s.Blocked}
 }
 
 // timeEntryLocked: ist eine fremde Buchung für die angemeldete Person wegen einer Anlage im Bau
@@ -530,16 +556,16 @@ func (h *Handler) timeEntryLocked(r *http.Request, cur timeEntryCur) bool {
 		return false
 	}
 	s := &deptScope{All: true, Blocked: idList(cs.Blocked), Broken: cs.Broken}
-	own, a1 := sightLockExpr(s, "te.infrastructure_id", 3)
-	rec, a2 := sightLockExpr(s, timeRecInfraSQL("te"), 3+len(a1))
+	own, a1 := sightLockExpr(s, "te.infrastructure_id", 4)
+	rec, a2 := sightLockExpr(s, timeRecInfraSQL("te"), 4+len(a1))
 	if own == "" || rec == "" {
 		return false
 	}
-	args := append([]any{nullID(cur.InfraID), cur.RefType, nullID(cur.RefID)}, a1...)
+	args := append([]any{nullID(cur.InfraID), cur.RefType, nullID(cur.RefID), nullID(cur.GoneInfraID)}, a1...)
 	args = append(args, a2...)
 	var visible bool
 	err := h.db.QueryRow(r.Context(), `SELECT (`+own+`) AND (`+rec+`)
-		  FROM (SELECT $1::uuid AS infrastructure_id, $2::text AS ref_type, $3::uuid AS ref_id) te`, args...).Scan(&visible)
+		  FROM (SELECT $1::uuid AS infrastructure_id, $2::text AS ref_type, $3::uuid AS ref_id, $4::uuid AS gone_infrastructure_id) te`, args...).Scan(&visible)
 	if err != nil {
 		componentLog("zeit").Error().Err(err).Msg("bau-sperre der buchung prüfen")
 		return true
@@ -606,7 +632,7 @@ func (h *Handler) loadTimeList(ctx context.Context, f timeFilter, limit int) ([]
 		var r timeListRow
 		if err := rows.Scan(&e.ID, &e.UserID, &e.RefType, &e.RefID, &e.Description,
 			&e.StartedAt, &e.EndedAt, &e.DurationMin, &e.CreatedAt,
-			&e.InfrastructureID, &e.InfraName, &e.UserName, &e.Pending, &e.PendingFrom, &e.TargetKind, &e.ITAssetID,
+			&e.InfrastructureID, &e.InfraName, &e.UserName, &e.Pending, &e.PendingFrom, &e.TargetKind, &e.ITAssetID, &e.Gone,
 			&r.origin, &r.archived, &r.actID, &r.actName, &r.edit); err != nil {
 			return nil, err
 		}

@@ -198,6 +198,9 @@ func (h *Handler) CreateFieldSet(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
+	if response.Refused(w, response.Need("name", in.Name, "Bitte einen Namen angeben")) {
+		return
+	}
 	fs := &FieldSet{Name: in.Name, Description: in.Description}
 	if err := h.svc.repo.CreateFieldSet(r.Context(), fs); err != nil {
 		response.Fail(w, 500, err)
@@ -219,6 +222,9 @@ func (h *Handler) CreateFieldInSet(w http.ResponseWriter, r *http.Request) {
 	var in CreateFieldDefInput
 	if err := decodeJSONOrForm(r, &in, func() { in.Name, in.FieldType, in.SortOrder = r.FormValue("name"), r.FormValue("field_type"), int(f64(r, "sort_order")) }); err != nil {
 		response.Error(w, 400, "ungültige eingabe")
+		return
+	}
+	if response.Refused(w, response.Need("name", in.Name, "Bitte einen Namen angeben")) {
 		return
 	}
 	d := &CustomFieldDef{Name: in.Name, FieldType: in.FieldType, SortOrder: in.SortOrder}

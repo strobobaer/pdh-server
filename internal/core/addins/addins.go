@@ -413,8 +413,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
-	if strings.TrimSpace(in.Name) == "" {
-		response.Error(w, 400, "name ist pflicht")
+	if response.Refused(w, response.Need("name", in.Name, "Bitte einen Namen angeben")) {
 		return
 	}
 	for _, ev := range in.Events {
@@ -453,6 +452,9 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	var in UpdateAddinInput
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		response.Error(w, 400, "ungültige eingabe")
+		return
+	}
+	if response.Refused(w, response.Need("name", in.Name, "Bitte einen Namen angeben")) {
 		return
 	}
 	for _, ev := range in.Events {

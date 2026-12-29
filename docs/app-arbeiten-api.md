@@ -11,7 +11,9 @@ Für die App-Entwicklung. Quellen im Server: `internal/web/app_stock.go`, `app_c
   - `features`: `{"complete", "time", "shifts", "chat"}`.
   Fehlt ein Feld, ist der Server älter und kennt den Bereich nicht.
 - Jeder schreibende Weg braucht `X-PDH-Once`. Bleibt die Antwort aus oder kommt 503, dieselbe Anfrage mit derselben Kennung
-  wiederholen: Geschrieben wird höchstens einmal. Bei 409, 422, 423 und 403 ist nichts geschrieben.
+  wiederholen: Geschrieben wird höchstens einmal. Bei 403, 404, 409, 422 und 423 ist nichts geschrieben.
+  404 kommt auch, wenn der Vorgang oder das IT-Gerät inzwischen gelöscht ist: Meldung zeigen, die erfasste Zeit am Gerät behalten
+  und ein anderes Ziel wählen lassen.
 
 ## 2. Ersatzteile
 

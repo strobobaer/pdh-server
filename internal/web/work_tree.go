@@ -29,8 +29,9 @@ const workTreeNoInfraID = "none"
 // workSel: der gewählte Vorgang (Detailseite); leer = Liste.
 type workSel struct {
 	ID, InfraID string
-	Open        bool // offen (nicht abgeschlossen)
-	Archived    bool // archiviert: nur lesen (archive_guard.go); sonst fragt workRecActs nach
+	Name        string // für die Rückfrage vor dem Löschen
+	Open        bool   // offen (nicht abgeschlossen)
+	Archived    bool   // archiviert: nur lesen (archive_guard.go); sonst fragt workRecActs nach
 }
 
 // workAct: eine Funktion im Menüband – OK = erlaubt, sonst Why = Grund, warum nicht.
@@ -41,7 +42,7 @@ type workAct struct {
 
 // workRecActs: was die Person am gewählten Vorgang darf (work_frame.go rechnet es).
 type workRecActs struct {
-	Ref                                                                   string // Bezug, z. B. fault:<id>
+	Ref, Name                                                             string // Bezug, z. B. fault:<id>; Name für Rückfragen
 	Complete, Finish, Assign, Status, Time, Material, Print, Delete, Edit workAct
 	Wait                                                                  workAct // „Warten“ bzw. „Weiter warten“ (wait.go)
 	// Attach: Büroklammer „Dokument/Bild hinzufügen“ (0.82.325; Arg = Anhangsbezug art:id). Recht wie die Anhangsroute

@@ -112,6 +112,7 @@
   // Formular ist unterwegs, die Seite wechselt gleich: ein zweites „Speichern“ sendet es nicht noch einmal
   window.addEventListener('submit', function (e) {
     var f = e.target;
+    if (f && !(f.hasAttribute && f.hasAttribute('hx-post'))) leaves(f); // hx-post: erst htmx:beforeRequest
     if (f && !e.defaultPrevented && /^post$/i.test(f.getAttribute && f.getAttribute('method') || '')) f._pdhGone = Date.now();
   });
   function recSubmit(list) {
@@ -131,7 +132,7 @@
         // geändert bleibt es, bis der Server gespeichert hat (nicht, wenn inzwischen weitergetippt wurde)
         f._pdhTyped = false;
         var p = window.pdhSave.send(f, isLast && !rows.length, f.querySelector('.rec-actbar, .rec-actbtn') ? null : btn);
-        return p && p.then(function (r) { if (r.ok && !f._pdhTyped) f.removeAttribute('data-rec-dirty'); refresh(); return r; });
+        return p && p.then(function (r) { if (r.ok || r.why) settled(f, r.ok); /* ohne Grund: die Seite sendet selbst, Ergebnis unbekannt */ if (r.ok && !f._pdhTyped) f.removeAttribute('data-rec-dirty'); refresh(); return r; });
       }
     });
     if (res && rows.length) res.then(function (ok) { if (ok) clickRows(); });
@@ -142,8 +143,46 @@
     if (!t || !t.closest) return;
     var f = t.form || t.closest('form, .rec-edit'); // auch Felder außerhalb mit form="…"
     if (f) { f._pdhSent = false; f._pdhTyped = true; f._pdhGone = 0; }
+    if (f && back(f)) { // zurückgetippt: nichts mehr zu speichern
+      if (f.getAttribute('data-rec-dirty') === '1') { f.removeAttribute('data-rec-dirty'); refresh(); }
+      return;
+    }
     touch(f);
   }
+  // Ausgangsstand eines Formulars, solange es nicht geändert ist: alle Felder samt der versteckten (Auswahlen mit
+  // eigenem Skript). Unterwegs (_pdhOut = gesendeter Stand) zählt er nicht, denn was am Server steht, weiß erst die
+  // Antwort: gespeichert = der gesendete Stand ist der neue Ausgangsstand, abgelehnt = der alte gilt weiter.
+  function snap(f) {
+    return [].slice.call(f.elements || f.querySelectorAll('input, select, textarea')).filter(function (el) { return el.name; }).map(function (el) {
+      if (el.type === 'checkbox' || el.type === 'radio') return [el, el.checked];
+      if (el.tagName === 'SELECT') return [el, [].slice.call(el.options || []).filter(function (o) { return o.selected; }).map(function (o) { return o.value; }).join('\n')];
+      return [el, el.value];
+    });
+  }
+  function leaves(f) {
+    if (f._pdhOut) f._pdhBase = null; // die vorige Antwort blieb aus: der Stand am Server ist unbekannt
+    f._pdhOut = snap(f);
+  }
+  // lost: keine Antwort vom PDH – vielleicht ist doch gespeichert, der Stand am Server ist unbekannt
+  function settled(f, ok, lost) {
+    var out = f._pdhOut;
+    if (!out) return;
+    f._pdhOut = null;
+    if (lost && !ok) f._pdhBase = null;
+    if (ok) saved(f, out);
+    if (back(f)) f.removeAttribute('data-rec-dirty');
+  }
+  // saved: diese Felder von f stehen jetzt so am Server (auch nur ein Abschnitt, pdhRecSave)
+  function saved(f, out) {
+    if (f && f._pdhBase) f._pdhBase = f._pdhBase.map(function (x) { return out.filter(function (y) { return y[0] === x[0]; })[0] || x; });
+  }
+  function back(f) { return !!f._pdhBase && !f._pdhOut && same(f._pdhBase, snap(f)); }
+  function same(a, b) { return a.length === b.length && a.every(function (x, i) { return x[0] === b[i][0] && x[1] === b[i][1]; }); }
+  function remember(e) {
+    var t = e.target, f = t && t.closest && (t.form || t.closest('form, .rec-edit'));
+    if (f && f.getAttribute('data-rec-dirty') !== '1' && !f._pdhSent && !(f._pdhGone && Date.now() - f._pdhGone < 3000)) f._pdhBase = snap(f);
+  }
+  ['focusin', 'pointerdown', 'keydown', 'beforeinput'].forEach(function (n) { document.addEventListener(n, remember, true); });
   function touch(f) {
     if (!f || f.getAttribute('data-rec-dirty') === '1' || !(f.querySelector('.rec-actbar, .rec-actbtn') || ownForm(f))) return;
     f.setAttribute('data-rec-dirty', '1');
@@ -178,10 +217,13 @@
     var d = e.detail || {}, c = d.requestConfig || {}, f = c.elt || d.elt;
     return f && f.tagName === 'FORM' && !/^get$/i.test(c.verb || '') && f.hasAttribute('hx-post') && (f.querySelector('.rec-actbar, .rec-actbtn') || ownForm(f)) ? f : null;
   }
-  document.addEventListener('htmx:beforeRequest', function (e) { var f = htmxForm(e); if (f) f._pdhSent = true; });
+  document.addEventListener('htmx:beforeRequest', function (e) { var f = htmxForm(e); if (f) { f._pdhSent = true; leaves(f); } });
   document.addEventListener('htmx:afterRequest', function (e) {
     var f = htmxForm(e);
-    if (!f || !f._pdhSent || window.pdhSave.problem(e.detail)) return;
+    if (!f) return;
+    var bad = !!window.pdhSave.problem(e.detail);
+    settled(f, !bad, window.pdhSave.lost(e.detail.xhr ? e.detail.xhr.status : 0));
+    if (!f._pdhSent || bad) { refresh(); return; }
     f._pdhSent = false;
     f.removeAttribute('data-rec-dirty');
     refresh();
@@ -426,6 +468,7 @@
   window.pdhStd = {
     register: function (o) { reg = Object.assign(reg, o || {}); refresh(); },
     sel: sel,
+    snap: snap, saved: saved, settled: settled, // Abschnitte einzeln gespeichert (pdhRecSave)
     touch: touch, // Formular gilt als geändert (pdh-stay.js nach einer Ablehnung)
     // Taste „Status“ im Menüband (record_status_ribbon.go): arg = „<Modul>:<id>:<Aktion>“, Aktionen wie
     // POST /records/state/{Modul}/{id} (lock, unlock, deactivate, activate, mark, unmark, delete_now)

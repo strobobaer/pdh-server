@@ -94,6 +94,12 @@ func TestStampLines(t *testing.T) {
 	if n != "ZP-2027-0003 · Auszug" || r != "Freigegeben von Vera V am 01.02.2027, 14:05 Uhr · selbst freigegeben" {
 		t.Fatalf("%q / %q", n, r)
 	}
+	// mitgelieferte Vorlage: keine Person, also keine Zeile
+	for _, by := range []string{"", "System"} {
+		if _, r = stampLines(Stamp{ReleasedBy: by, ReleasedAt: at}); r != "" {
+			t.Errorf("Freigeber %q: %q", by, r)
+		}
+	}
 }
 
 func TestRenderPaginatesLongTable(t *testing.T) {

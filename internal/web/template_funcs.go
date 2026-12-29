@@ -41,6 +41,7 @@ func TemplateFuncs() template.FuncMap {
 		"gridCard":     gridTemplateCard,  // leere Kachel für die Rastervorlage (widget_grid.go)
 		"obOptions":    obligationOptions, // Auswahllisten der Angaben je Art im Reiter „Prüfungen & Nachweise“
 		"dict":         templateDict,
+		"askNamed":     askNamed,
 		// Typen einer Typgruppe mit Leerzeichen (Anlagen-Picker data-infra-types, infra_type_groups.go)
 		"infraGroupTypes": infraGroupTypes,
 		"list":            templateList,
