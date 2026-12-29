@@ -660,7 +660,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	if data.NewFrame && h.canLegalView(r) {
 		data.LegalView = true
 		if len(data.ObEditKinds) > 0 {
-			data.LegalDuties, data.LegalDutyAdd = h.legalDutyOptions(ctx), h.hasPerm(r, "legal.edit")
+			data.LegalDuties, data.LegalDutyAdd = h.legalDutyOptions(ctx), h.hasPermEverywhere(r, permLegalEdit)
 		}
 	}
 	if v := data.Hoses; v != nil {
