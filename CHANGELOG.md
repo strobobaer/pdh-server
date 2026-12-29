@@ -10,6 +10,25 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.494] – 2026-12-29
+
+### Neu
+- Rechtskataster: Betriebliche Pflichten ohne Anlage, zum Beispiel Unterweisung, Meldung oder Gefährdungsbeurteilung, mit eigener Frist, Zuständigen und freiwilliger Abteilung.
+- „Erledigt“ an einer betrieblichen Pflicht speichert Tag, Person, Notiz und Nachweisdatei und setzt die nächste Frist; Dateien lassen sich nachreichen.
+- Das PDH erinnert die Zuständigen vor der Frist und noch einmal, wenn sie abgelaufen ist.
+- Zwei neue Vorschläge mit Quelle: Unterweisung zu Arbeitsmitteln (BetrSichV § 12) und zu wassergefährdenden Stoffen (AwSV § 44).
+- Dashboard: Widget „Betriebliche Pflichten“; das Widget „Rechtskataster“ zeigt fällige betriebliche Pflichten zuerst.
+
+### Geändert
+- Druck und CSV des Rechtskatasters enthalten die betrieblichen Pflichten mit Abteilung und Stand der Frist.
+- Eine Vorschrift mit Nachweisen und eine Abteilung mit betrieblichen Pflichten lassen sich nicht mehr löschen.
+
+### Behoben
+- Pflicht auf Anlagen anwenden: Wird eine Prüfpflicht nach der Vorschau umbenannt, ordnet das PDH sie nicht mehr zu, sondern meldet es.
+
+### Sicherheit
+- Betriebliche Pflichten sehen nur Personen mit dem Recht in der Abteilung und die Zuständigen; Nachweise lassen sich weder ändern noch löschen und nur über die Pflicht herunterladen.
+
 ## [0.82.492] – 2026-12-29
 
 ### Neu
