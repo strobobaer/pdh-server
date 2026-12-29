@@ -44,3 +44,30 @@ func TestLegalRegisterPlusNeedsEverywhere(t *testing.T) {
 		}
 	}
 }
+
+func TestLegalRegisterWidgetDueFirst(t *testing.T) {
+	e := newLegalRegEnv(t)
+	duty := e.duty("inspection")
+	ob := e.obligation(e.pA, "LR fällig", "inspection", duty)
+	e.exec(`UPDATE legal_sources SET edition = 'Stand B' WHERE id = $1::uuid`, e.src)
+	today := listToday().Format("2006-01-02")
+	for due, class := range map[string]string{today: "b-amber", listToday().AddDate(0, 0, -1).Format("2006-01-02"): "b-red"} {
+		e.exec(`UPDATE infra_obligations SET next_due = $2::date, remind_days = 0 WHERE id = $1::uuid`, ob, due)
+		got, err := loadListLegal(e.h, e.req("GET", "/", e.reader, nil).Context(), e.reader, WidgetInstance{}, nil)
+		e.must(err)
+		dueAt, changedAt := -1, -1
+		for i, it := range got.([]listItem) {
+			if strings.Contains(it.URL, e.pA) {
+				dueAt = i
+				if it.BadgeClass != class {
+					t.Errorf("%s: %s statt %s", due, it.BadgeClass, class)
+				}
+			} else if strings.Contains(it.URL, e.src) {
+				changedAt = i
+			}
+		}
+		if dueAt < 0 || changedAt < 0 || dueAt > changedAt {
+			t.Errorf("%s: Fälliges an Stelle %d, Änderung an %d", due, dueAt, changedAt)
+		}
+	}
+}

@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// loadListLegal: Widget „Rechtskataster“ – Vorschriften mit offenem Vorschlag oder Pflichten nach einer Änderung, fällige
-// Prüfpflichten aus dem Kataster (Sicht wie an der Anlage), zuletzt immer die Zahl der noch nicht bewerteten.
+// loadListLegal: Widget „Rechtskataster“ – zuerst fällige Prüfpflichten aus dem Kataster (Sicht wie an der Anlage), dann
+// Vorschriften mit offenem Vorschlag oder Pflichten nach einer Änderung, zuletzt immer die Zahl der noch nicht bewerteten.
 func loadListLegal(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
 	r, err := h.areaRequest(ctx, uid, permLegalView+"|"+permLegalEdit)
 	if r == nil || err != nil {
@@ -45,7 +45,7 @@ func loadListLegal(h *Handler, ctx context.Context, uid string, _ WidgetInstance
 	if err != nil {
 		return nil, err
 	}
-	out = append(out, due...)
+	out = append(due, out...)
 	var unrated int
 	if err := h.db.QueryRow(ctx, `SELECT count(*) FROM legal_sources WHERE applies = 'open'`).Scan(&unrated); err != nil {
 		return nil, err
@@ -57,16 +57,16 @@ func loadListLegal(h *Handler, ctx context.Context, uid string, _ WidgetInstance
 		URL: legalURL + "?gilt=open", Badge: strconv.Itoa(unrated), BadgeClass: "b-gray"}), nil
 }
 
-// legalDueItems: überfällige und bald fällige Prüfpflichten mit Verknüpfung zum Kataster.
+// legalDueItems: überfällige und bald fällige Prüfpflichten mit Verknüpfung zum Kataster; es zählt der Ortstag.
 func (h *Handler) legalDueItems(r *http.Request, lang string) ([]listItem, error) {
-	cond, args, ok := h.obligationSight(r, "o", 0)
+	cond, args, ok := h.obligationSight(r, "o", 1)
 	if !ok {
 		return nil, nil
 	}
-	rows, err := h.db.Query(r.Context(), `SELECT o.infrastructure_id::text, COALESCE(i.name, ''), o.title, o.next_due, o.next_due < CURRENT_DATE
+	rows, err := h.db.Query(r.Context(), `SELECT o.infrastructure_id::text, COALESCE(i.name, ''), o.title, o.next_due, o.next_due < $1::date
 		FROM infra_obligations o JOIN infrastructure i ON i.id = o.infrastructure_id
-		WHERE o.legal_duty_id IS NOT NULL AND `+obligationDueCond+` AND `+cond+`
-		ORDER BY o.next_due, o.title LIMIT `+strconv.Itoa(widgetRows), args...)
+		WHERE o.legal_duty_id IS NOT NULL AND o.next_due - o.remind_days <= $1::date AND i.active AND `+obligationNotSuperseded("o")+` AND `+cond+`
+		ORDER BY o.next_due, o.title LIMIT `+strconv.Itoa(widgetRows), append([]any{listToday().Format("2006-01-02")}, args...)...)
 	if err != nil {
 		return nil, err
 	}
