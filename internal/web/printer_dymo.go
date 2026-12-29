@@ -77,54 +77,11 @@ func dymoLabelOpen(t dymoLabelType, paperName string) string {
 		xmlEsc(firstNonEmpty(paperName, t.PaperName)), short, long)
 }
 
-// dymoPartLabel: Lagerplatz-Etikett (quer: QR links, Texte rechts).
+// dymoPartLabel: Etikett ohne eigene Vorlage – die mitgelieferte Gestaltung in der Größe des Papiers (label_rows.go).
 func dymoPartLabel(it labelItem, t dymoLabelType, paperName string, showCat bool) string {
-	W, H := twips(t.LongMM), twips(t.ShortMM) // Querformat
-	m := twips(1.5)
-	q := H - 2*m
-	var b strings.Builder
-	b.WriteString(dymoLabelOpen(t, paperName))
-	x := m
-	if it.URL != "" {
-		b.WriteString(dymoQR(it.URL, m, m, q))
-		x = m + q + m
-	}
-	tw := W - x - m
-	small := t.ShortMM < 30
-	loc := it.headText()
-	lh := H / 4
-	if it.HasPath() { // Lagerplatz etwas niedriger, darunter der ganze Pfad
-		lh = H / 5
-	}
-	b.WriteString(dymoText("LAGERPLATZ", loc, map[bool]float64{true: 10, false: 12}[small], true, x, m, tw, lh, "Left"))
-	if it.HasPath() {
-		pathH := H / 10
-		b.WriteString(dymoText("LAGERPFAD", it.pathText(), 6, false, x, m+lh, tw, pathH, "Left"))
-		lh += pathH // Bezeichnung beginnt darunter
-	}
-	if it.Asset {
-		nameH := H / 3
-		b.WriteString(dymoText("NAME", it.Name, map[bool]float64{true: 7, false: 9}[small], true, x, m+lh, tw, nameH, "Left"))
-		if showCat && it.Category != "" && !small {
-			b.WriteString(dymoText("KATEGORIE", it.Category, 6, false, x, m+lh+nameH, tw, H/8, "Left"))
-		}
-		by := H - m - H/5
-		b.WriteString(dymoText("TEILENR", it.numText(), map[bool]float64{true: 7, false: 9}[small], true, x, by, tw*6/10, H/5, "Left"))
-		b.WriteString(dymoText("MIN", it.rightText(), map[bool]float64{true: 7, false: 9}[small], true, x+tw*6/10, by, tw*4/10, H/5, "Right"))
-		b.WriteString(`</DieCutLabel>`)
-		return b.String()
-	}
-	// Ersatzteil: Teilenummer über die volle Breite, darunter Hersteller + Mindestmenge
-	rowH := H / 6
-	by := H - m - rowH
-	pnY := by - rowH
-	nameH := pnY - (m + lh)
-	b.WriteString(dymoText("NAME", it.Name, map[bool]float64{true: 7, false: 8}[small], true, x, m+lh, tw, nameH, "Left"))
-	b.WriteString(dymoText("TEILENR", it.numText(), map[bool]float64{true: 7, false: 9}[small], true, x, pnY, tw, rowH, "Left"))
-	b.WriteString(dymoText("HERSTELLER", it.Manufacturer, map[bool]float64{true: 6, false: 7}[small], false, x, by, tw*6/10, rowH, "Left"))
-	b.WriteString(dymoText("MIN", it.rightText(), map[bool]float64{true: 6, false: 7}[small], true, x+tw*6/10, by, tw*4/10, rowH, "Right"))
-	b.WriteString(`</DieCutLabel>`)
-	return b.String()
+	it = builtinItem(it)
+	s, _ := labelSizeFor("", t.LongMM, t.ShortMM)
+	return dymoLayoutLabel(builtinLabelLayout(it, s, showCat), it, s, t, paperName)
 }
 
 // dymoTestLabel: Testetikett mit Druckername, Datum und QR-Code.

@@ -146,18 +146,6 @@ func (it labelItem) headText() string {
 // pathText: der ganze Lagerpfad fürs Etikett, mit „-“ getrennt (Lager-Regal-Fach-Platz).
 func (it labelItem) pathText() string { return strings.ReplaceAll(it.Location, " › ", "-") }
 
-// PathText und PathStyle: Lagerpfad im Standard-Etikett, lange Pfade kleiner statt abgeschnitten.
-func (it labelItem) PathText() string { return it.pathText() }
-
-func (it labelItem) PathStyle(labelW, labelH float64) template.CSS {
-	w := labelW - (labelH - 3) - 5 // Breite neben dem QR-Code
-	t := it.pathText()
-	if n := len([]rune(t)); float64(n)*0.19*4 > w { // selbst klein zu lang: zwei Zeilen
-		return template.CSS(fmt.Sprintf("font-size:%.1fpt;white-space:normal;overflow-wrap:anywhere;line-height:1.05", math.Min(4.5, fitPt(t, 2*w, 5.5))))
-	}
-	return template.CSS(fmt.Sprintf("font-size:%.1fpt", fitPt(t, w, 5.5)))
-}
-
 // HasPath: Lagerpfad nur an Ersatzteil-Etiketten und nur, wenn er mehr sagt als der Lagerplatz.
 func (it labelItem) HasPath() bool {
 	return !it.Asset && it.Location != "" && it.Location != it.LocationLeaf
@@ -312,6 +300,7 @@ func (h *Handler) renderLabelsPage(w http.ResponseWriter, r *http.Request, data 
 		h.fillLabelInfra(r, items)
 	}
 	job.Layouts.apply(items, data.Logo)
+	applyBuiltin(items, data.Size, data.ShowCat, data.Logo)
 	data.AllDesigned = job.Layouts.allDesigned(items)
 	for _, l := range job.Layouts {
 		data.Layout = l

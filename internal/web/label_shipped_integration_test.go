@@ -104,3 +104,116 @@ func TestShippedLabelsIntegration(t *testing.T) {
 		t.Errorf("nach dem zweiten Start %d Vorlagen statt %d", n, want-1)
 	}
 }
+
+// Update: Unveränderte frühere Auslieferungen bekommen die neue Gestaltung als neue Revision; geänderte, selbst freigegebene,
+// umbenannte und gelöschte Vorlagen behalten Inhalt bzw. bleiben weg.
+func TestShippedLabelsRenewIntegration(t *testing.T) {
+	e := newATEnv(t)
+	h := &Handler{db: e.pool}
+	wipe := func() {
+		e.must(testdb.Replica(e.ctx, e.pool, func(tx pgx.Tx) error {
+			for _, q := range []string{
+				`DELETE FROM document_revisions WHERE document_id IN (SELECT id FROM documents WHERE kind LIKE 'label.%')`,
+				`DELETE FROM documents WHERE kind LIKE 'label.%'`,
+				`DELETE FROM app_settings WHERE key LIKE 'forms.shipped.label.%'`,
+			} {
+				if _, err := tx.Exec(e.ctx, q); err != nil {
+					return err
+				}
+			}
+			return nil
+		}))
+	}
+	wipe()
+	t.Cleanup(wipe)
+
+	list := labelShippedList()
+	old := append([]document.Shipped(nil), list...)
+	for i, def := range oldShipped(t) {
+		old[i].Def, old[i].Rev, old[i].Old = def, 0, nil
+	}
+	e.must(document.EnsureShipped(e.ctx, h.docStore(), old, time.Now()))
+	id := func(x document.Shipped) string {
+		var v string
+		e.must(e.pool.QueryRow(e.ctx, `SELECT id::text FROM documents WHERE kind = $1 AND size_key = $2 AND name LIKE $3`, string(x.Kind), x.SizeKey, x.Name+"%").Scan(&v))
+		return v
+	}
+	state := func(id string) (fp string, rev int, note string) {
+		e.must(e.pool.QueryRow(e.ctx, `SELECT r.fingerprint, r.rev, r.change_note FROM documents d JOIN document_revisions r ON r.id = d.current_revision_id WHERE d.id = $1::uuid`, id).Scan(&fp, &rev, &note))
+		return
+	}
+	// 0 bleibt unverändert, 1 geändert, 2 gelöscht, 3 umbenannt, 4 offener Entwurf, 5 ausgeblendet; 6 und 7 unverändert
+	ids := make([]string, len(old))
+	for i, x := range old {
+		ids[i] = id(x)
+	}
+	revise := func(i int, change func(*document.Definition)) {
+		def := old[i].Def
+		body := append(def.Pages[0].Body[:0:0], def.Pages[0].Body...)
+		def.Pages = append(def.Pages[:0:0], def.Pages...)
+		def.Pages[0].Body = body
+		change(&def)
+		tx, err := e.pool.Begin(e.ctx)
+		e.must(err)
+		var upd time.Time
+		e.must(tx.QueryRow(e.ctx, `SELECT updated_at FROM documents WHERE id = $1::uuid`, ids[i]).Scan(&upd))
+		_, err = h.docStore().ReviseReleased(e.ctx, tx, ids[i], def, upd, "Im Designer geändert", document.Actor{Name: "Anna"})
+		e.must(err)
+		e.must(tx.Commit(e.ctx))
+	}
+	revise(1, func(d *document.Definition) { d.Pages[0].Body[0].X += 0.5 })
+	e.must(h.deleteLabelTemplate(e.ctx, ids[2]))
+	e.must(h.renameLabelTemplate(e.ctx, ids[3], "Mein Etikett "+e.sfx, ""))
+	func() {
+		tx, err := e.pool.Begin(e.ctx)
+		e.must(err)
+		_, err = h.docStore().NewRevision(e.ctx, tx, ids[4], "angefangen", document.Actor{Name: "Anna"})
+		e.must(err)
+		e.must(tx.Commit(e.ctx))
+	}()
+	_, err := e.pool.Exec(e.ctx, `UPDATE documents SET archived_at = now() WHERE id = $1::uuid`, ids[5])
+	e.must(err)
+	before := map[int]string{}
+	for _, i := range []int{1, 4, 5} {
+		before[i], _, _ = state(ids[i])
+	}
+	total := e.labelCount(`SELECT count(*) FROM documents WHERE kind LIKE 'label.%'`)
+
+	var wg sync.WaitGroup
+	errs := make([]error, 3) // zwei Server starten gleichzeitig
+	for i := range errs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs[i] = document.EnsureShipped(e.ctx, h.docStore(), list, time.Now())
+		}()
+	}
+	wg.Wait()
+	for _, err := range errs {
+		e.must(err)
+	}
+	for _, i := range []int{0, 3, 6, 7} {
+		want, _ := document.Fingerprint(list[i].Def)
+		if fp, rev, note := state(ids[i]); fp != want || rev != 2 || note != document.ShippedNote {
+			t.Errorf("%s: nicht erneuert (Revision %d, %s)", list[i].Name, rev, note)
+		}
+	}
+	for i, fp := range before {
+		if got, _, _ := state(ids[i]); got != fp {
+			t.Errorf("%s: angefasst", list[i].Name)
+		}
+	}
+	if n := e.labelCount(`SELECT count(*) FROM documents WHERE kind LIKE 'label.%'`); n != total {
+		t.Errorf("%d Vorlagen statt %d", n, total)
+	}
+	var name string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT name FROM documents WHERE id = $1::uuid`, ids[3]).Scan(&name))
+	if name != "Mein Etikett "+e.sfx {
+		t.Errorf("Name geändert: %s", name)
+	}
+	// der nächste Start ändert nichts mehr, auch wenn der Entwurf inzwischen weg ist
+	e.must(document.EnsureShipped(e.ctx, h.docStore(), list, time.Now()))
+	if _, rev, _ := state(ids[0]); rev != 2 {
+		t.Errorf("zweiter Start: Revision %d", rev)
+	}
+}

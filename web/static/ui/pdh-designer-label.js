@@ -13,6 +13,7 @@
   var TYPES = ['lfield', 'ltext', 'lline', 'lbox', 'lbarcode', 'lqr', 'llogo'];
   var ID_RE = /^[a-z0-9_-]{1,32}$/;
   var MAX_EXTRAS = 40;
+  var MAX_LINES = 8;                  // labelMaxLines auf dem Server
 
   function r2(v) { return Math.round(v * 100) / 100; }
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
@@ -76,6 +77,7 @@
         if (e.bold) o.style.bold = true;
         if (e.align === 'center' || e.align === 'right') o.style.align = e.align;
         o.mono = !!e.mono; o.ul = !!e.line; o.lines = e.lines || 1; o.max = e.max || 0; o.prefix = e.prefix || ''; o.text = e.text || '';
+        if (e.minsize > 0) o.min = e.minsize;
         if (type === 'lfield') o.fkey = e.key;
       } else if (type === 'lline' || type === 'lbox') {
         o.style.border = e.th > 0 ? e.th : 0.3;
@@ -101,6 +103,7 @@
         return e;
       }
       if (rot) e.rot = rot;
+      if (o.min > 0 && (o.type === 'lfield' || o.type === 'ltext')) e.minsize = Math.min(o.min, e.size || 8);
       if (o.type === 'lfield') { e.key = o.fkey || ''; return e; }
       e.key = BACK[o.type] || '';
       e.id = o.id; if (o.name) e.name = o.name;
@@ -109,6 +112,143 @@
       if (o.type === 'ltext') e.size = e.size || 8;
       return e;
     }).filter(function (e) { return e.key; });
+  }
+
+  var FIT_WIDTHS = [
+    [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
+     1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556,
+     333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584, 278,
+     333, 556, 556, 556, 556, 260, 556, 333, 737, 370, 556, 584, 333, 737, 333, 400, 584, 333, 333, 333, 556, 537, 278, 333, 333, 365, 556, 834, 834, 834, 611, 667,
+     667, 667, 667, 667, 667, 1000, 722, 667, 667, 667, 667, 278, 278, 278, 278, 722, 722, 778, 778, 778, 778, 778, 584, 778, 722, 722, 722, 722, 667, 667, 611, 556,
+     556, 556, 556, 556, 556, 889, 500, 556, 556, 556, 556, 278, 278, 278, 278, 556, 556, 556, 556, 556, 556, 556, 584, 611, 556, 556, 556, 556, 500, 556, 500],
+    [278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611,
+     975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556,
+     333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584, 278,
+     333, 556, 556, 556, 556, 280, 556, 333, 737, 370, 556, 584, 333, 737, 333, 400, 584, 333, 333, 333, 611, 556, 278, 333, 333, 365, 556, 834, 834, 834, 611, 722,
+     722, 722, 722, 722, 722, 1000, 722, 667, 667, 667, 667, 278, 278, 278, 278, 722, 722, 778, 778, 778, 778, 778, 584, 778, 722, 722, 722, 722, 667, 667, 611, 556,
+     556, 556, 556, 556, 556, 889, 556, 556, 556, 556, 556, 278, 278, 278, 278, 611, 611, 611, 611, 611, 611, 611, 584, 611, 611, 611, 611, 611, 556, 611, 556]
+  ];
+
+  // ---------- Text einpassen (wie label_fit.go; beide Tests lesen testdata/label_fit.json) ----------
+
+  var FIT_BASE = {};
+  'şsŞSșsȘSțtȚTţtŢTăaĂAğgĞGıiİIłlŁLčcČCćcšsŠSžzŽZőoűu'.replace(/(.)(.)/gu, function (_, a, b) { FIT_BASE[a] = b; return ''; });
+  function fitCharW(c, bold, mono) {
+    if (mono) return 600;
+    var t = FIT_WIDTHS[bold ? 1 : 0], n = (FIT_BASE[c] || c).codePointAt(0);
+    if (n >= 32 && n <= 126) return t[n - 32];
+    if (n >= 160 && n <= 255) return t[n - 160 + 95];
+    if ('–„“”€'.indexOf(c) >= 0) return 556;
+    if ('‚‘’›'.indexOf(c) >= 0) return 334;
+    if ('…—жшщюфмыњљџЖШЩЮФМЫЊЉЏ'.indexOf(c) >= 0) return 1000;
+    return 750;
+  }
+  var FIT_NUMBERS = ['pn', 'num', 'no', 'ean', 'mpn', 'ip'];
+  function fitMode(key) { return FIT_NUMBERS.indexOf(key) >= 0 ? 'number' : key === 'path' || key === 'infra' ? 'path' : 'words'; }
+  function isDigit(c) { return /\p{Nd}/u.test(c || ''); }
+  function breakBefore(r, i, mode) {
+    var p = r[i - 1];
+    if (r[i] === ' ') return false;
+    if (p === ' ') return true;
+    if (mode === 'words' && (p === '-' || p === '/')) return i >= 3 && r[i - 2] !== ' ' && !(isDigit(r[i - 2]) && isDigit(r[i]));
+    if (mode === 'number') return p === '-' || p === '/' || p === '.' || p === '_';
+    return p === '-' || p === '/';
+  }
+  function rtrim(s) { return s.replace(/ +$/, ''); }
+  var VOWELS = 'aeiouyäöüáéíóúàèâêîôûăAEIOUYÄÖÜаеиоуАЕИОУıİ';
+  function isLetter(c) { return /\p{L}/u.test(c || ''); }
+  // Trennstelle langer Wörter bis zu fünf Zeichen nach vorn: neue Zeile mit Mitlaut vor Selbstlaut (wie labelSyllable).
+  function syllable(r, from, at) {
+    for (var i = at; i > at - 6 && i - from >= 3 && i + 1 < r.length; i--) {
+      var c = r[i], n = r[i + 1], p = r[i - 1];
+      if (VOWELS.indexOf(c) >= 0 || !isLetter(c) || !isLetter(p)) continue;
+      if (VOWELS.indexOf(n) >= 0) {
+        if ((c === 'h' && 'cCpPtT'.indexOf(p) >= 0) || (c === 'k' && p === 'c')) continue;
+        if (i - from >= 6 && 'mnlrw'.indexOf(c) >= 0 && r.slice(i - 3, i).join('') === 'sch') return i - 3;
+        return i;
+      }
+      if (((c === 'c' && n === 'h') || (c === 's' && n === 'c')) && i + 2 < r.length && p !== 's') return i;
+    }
+    return at;
+  }
+  // Bricht eine feste Zeile auf höchstens units Breite um; null = ein Wort passt nicht (nur ohne hard) oder nicht einmal ein Zeichen.
+  function wrapFit(o, r, units, mode, hard) {
+    var out = [], hyphen = fitCharW('-', o.bold, o.mono), i = 0;
+    for (;;) {
+      var w = 0, j = i, cut = 0, hy = i;
+      while (j < r.length) {
+        var c = fitCharW(r[j], o.bold, o.mono);
+        if (w + c > units && r[j] !== ' ') break;
+        w += c; j++;
+        if (w + hyphen <= units) hy = j;
+        if (j < r.length && breakBefore(r, j, mode)) cut = j;
+      }
+      if (j === r.length) { out.push(rtrim(r.slice(i).join(''))); return out; }
+      if (cut > i) { out.push(rtrim(r.slice(i, cut).join(''))); i = cut; }
+      else if (!hard) return null;
+      else if (mode !== 'words') {
+        if (j === i) return null;
+        out.push(r.slice(i, j).join('')); i = j;
+      } else {
+        var end = j;
+        while (end < r.length && r[end] !== ' ') end++;
+        if (hy > end - 3 && end - 3 > i) hy = end - 3;
+        if (hy <= i) return null;
+        hy = syllable(r, i, hy);
+        out.push(r.slice(i, hy).join('') + '-'); i = hy;
+      }
+      while (i < r.length && r[i] === ' ') i++;
+    }
+  }
+  // o: { key, w, h (mm), size, min (pt), lines, line (Linie darunter), bold, mono } → { size, lines, cut }
+  function fitText(o, t) {
+    var LH = 1.05, STEP = 0.25, NUM = 3, mode = fitMode(o.key), segs = String(t).split('\n');
+    var maxLines = segs.length > 1 ? Math.max(o.lines || 1, Math.min(segs.length, 4)) : (o.lines || 1);
+    var h = o.h + 0.05, low = Math.min(o.min, o.size), i, n, l, size, hard;
+    if (o.line) h -= 0.5;
+    function rows(s) { return Math.min(maxLines, Math.floor(h / (s * PT * LH))); }
+    function wrap(s, hd) {
+      var out = [], units = (o.w - 0.1) / (s * PT) * 1000, k, x;
+      for (k = 0; k < segs.length; k++) {
+        x = wrapFit(o, Array.from(segs[k]), units, mode, hd);
+        if (!x) return null;
+        out = out.concat(x);
+      }
+      return out;
+    }
+    for (hard = 0; hard < 2; hard++) {
+      for (i = 0; ; i++) {
+        size = Math.max(low, o.size - i * STEP);
+        n = rows(size);
+        if (n > 0) { l = wrap(size, !!hard); if (l && l.length <= n) return { size: size, lines: l, cut: false }; }
+        if (size <= low) break;
+      }
+    }
+    if (mode === 'number') {
+      for (size = low; size > NUM;) {
+        size = Math.max(NUM, size - STEP);
+        n = rows(size);
+        if (n > 0) { l = wrap(size, true); if (l && l.length <= n) return { size: size, lines: l, cut: false }; }
+      }
+      low = Math.min(low, NUM);
+    }
+    if (rows(low) < 1) low = h / (PT * LH);
+    n = Math.max(1, rows(low));
+    var u = (o.w - 0.1) / (low * PT) * 1000, r;
+    l = wrap(low, true);
+    if (l && l.length <= n) return { size: low, lines: l, cut: false };
+    if (!l) l = [String(t)];
+    function fits(a) { return a.reduce(function (s, c) { return s + fitCharW(c, o.bold, o.mono); }, 0) + fitCharW('…', o.bold, o.mono) <= u; }
+    if (mode === 'path') {
+      l = l.slice(Math.max(0, l.length - n)); r = Array.from(l[0]);
+      while (r.length && !fits(r)) r.shift();
+      l[0] = '…' + r.join('').replace(/^ +/, '');
+    } else {
+      l = l.slice(0, n); r = Array.from(l[l.length - 1].replace(/[ \-–]+$/, ''));
+      while (r.length && !fits(r)) r.pop();
+      l[l.length - 1] = r.join('').replace(/[ \-–]+$/, '') + '…';
+    }
+    return { size: low, lines: l, cut: true };
   }
 
   // Größe wechseln: Elemente maßstäblich umrechnen (wie scaleLayout auf dem Server).
@@ -122,12 +262,13 @@
         n.w = r2(e.w * sy); n.h = r2(e.h * sx); n.x = r2(cx - n.w / 2); n.y = r2(cy - n.h / 2);
       }
       if (e.size > 0) n.size = clamp(Math.round(e.size * k * 10) / 10, 4, 40);
+      if (e.minsize > 0) n.size = Math.max(n.size, n.minsize = Math.min(e.minsize, e.size)); // wie scaleLayout
       if (e.th > 0) n.th = Math.round(e.th * k * 10) / 10;
       return n;
     });
   }
 
-  var pure = { code128: code128, PATTERNS: PATTERNS, toKern: toKern, toElements: toElements, scaleElements: scaleElements, PT: PT, TYPES: TYPES };
+  var pure = { code128: code128, PATTERNS: PATTERNS, toKern: toKern, toElements: toElements, scaleElements: scaleElements, fitText: fitText, PT: PT, TYPES: TYPES };
   G.PDHLabelDesigner = pure;
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
 
@@ -172,12 +313,24 @@
     var n = String(txt == null ? '' : txt).split('\n').length;
     return n > 1 ? Math.max(o.lines || 1, Math.min(n, 4)) : (o.lines || 1);
   }
+  // Feld mit „kleinster Schrift“: genau die Zeilen und die Größe, mit denen auch gedruckt wird.
+  function paintFit(e, o, ctx, txt) {
+    var st = o.style || {}, f = fitText({ key: o.type === 'ltext' ? 'xtext' : o.fkey, w: o.w, h: o.h, size: Math.round((st.size || 0) / PT * 10) / 10,
+      min: o.min, lines: o.lines, line: o.ul, bold: !!st.bold, mono: o.mono }, txt);
+    var d = el('div', null, txt ? f.lines.join('\n') : '');
+    e.style.overflow = 'visible';
+    d.style.cssText = 'white-space:pre;line-height:1.05;font-size:' + ctx.len(f.size * PT);
+    if (o.mono) d.style.fontFamily = "'Courier New',monospace";
+    if (o.ul) { d.style.paddingBottom = ctx.len(0.2); d.style.borderBottom = ctx.len(0.3) + ' solid #000'; }
+    e.appendChild(d);
+  }
   function paintText(e, o, ctx, txt) {
     e.style.overflow = 'hidden';
     e.style.lineHeight = '1.12';
     e.style.color = '#000';
     e.style.background = '#fff';
     ctx.applyTextStyle(e, o.style, ctx);
+    if (o.min > 0) { paintFit(e, o, ctx, txt); return; }
     if (o.mono) e.style.fontFamily = "'Courier New',monospace";
     if (o.ul) e.style.borderBottom = ctx.len(0.3) + ' solid #000';
     var lines = effLines(o, txt);
@@ -213,11 +366,12 @@
     } else o.text = s(r.text, 120);
     o.prefix = s(r.prefix, 30);
     o.mono = r.mono === true; o.ul = r.ul === true; o.hri = r.hri === true;
-    o.lines = clamp(Math.round(Number(r.lines) || 1), 1, 4); o.max = clamp(Math.round(Number(r.max) || 0), 0, 200);
+    o.lines = clamp(Math.round(Number(r.lines) || 1), 1, MAX_LINES); o.max = clamp(Math.round(Number(r.max) || 0), 0, 200);
+    o.min = Number(r.min) > 0 ? clamp(Number(r.min), 3, 40) : 0;
     o.fkey = typeof r.fkey === 'string' && /^[a-z0-9_]{1,32}$/.test(r.fkey) ? r.fkey : '';
     o.src = typeof r.src === 'string' && /^[a-z0-9_]{1,32}$/.test(r.src) ? r.src : '';
   }
-  var OWN = ['text', 'prefix', 'mono', 'ul', 'lines', 'max', 'fkey', 'src', 'hri'];
+  var OWN = ['text', 'prefix', 'mono', 'ul', 'lines', 'min', 'max', 'fkey', 'src', 'hri'];
 
   K.register('lfield', {
     label: 'Feld', ownKeys: OWN, sanitize: sanitizeL,
@@ -447,7 +601,8 @@
       panel.appendChild(fieldRow(T('Fett'), inp('checkbox', o.style.bold, function (v) { stylePatch(o, 'bold', v ? true : null); })));
       panel.appendChild(fieldRow(T('Festbreite'), inp('checkbox', o.mono, function (v) { patch(o, { mono: v }); })));
       panel.appendChild(fieldRow(T('Ausrichtung'), sel([['left', T('Links')], ['center', T('Zentriert')], ['right', T('Rechts')]], o.style.align || 'left', function (v) { stylePatch(o, 'align', v === 'left' ? null : v); })));
-      panel.appendChild(fieldRow(T('Zeilen (1–4)'), inp('number', o.lines, function (v) { patch(o, { lines: clamp(Math.round(Number(v) || 1), 1, 4) }); }, { min: 1, max: 4 })));
+      panel.appendChild(fieldRow(T('Zeilen (1–8)'), inp('number', o.lines, function (v) { patch(o, { lines: clamp(Math.round(Number(v) || 1), 1, MAX_LINES) }); }, { min: 1, max: MAX_LINES })));
+      panel.appendChild(fieldRow(T('Verkleinern bis (pt, 0 = aus)'), inp('number', o.min || 0, function (v) { var n = Number(v) || 0; patch(o, { min: n > 0 ? clamp(n, 3, 40) : 0 }); }, { min: 0, max: 40, step: 0.5, title: T('Passt der Text nicht, bricht er um, wird bis zu dieser Größe kleiner und erst dann mit „…“ gekürzt. Nummern werden nie gekürzt.') })));
       panel.appendChild(fieldRow(T('Höchstens Zeichen (0 = egal)'), inp('number', o.max, function (v) { patch(o, { max: clamp(Math.round(Number(v) || 0), 0, 200) }); }, { min: 0, max: 200 })));
       panel.appendChild(fieldRow(T('Vorsatz'), inp('text', o.prefix, function (v) { patch(o, { prefix: v.slice(0, 30) }); })));
       panel.appendChild(fieldRow(T('Linie darunter'), inp('checkbox', o.ul, function (v) { patch(o, { ul: v }); })));
