@@ -184,11 +184,17 @@ func infraDocsSQLOrder(oldest bool) (cmp, dir string) {
 // loadInfraDocs lädt die Dokumente der Anlage: beim ersten Schritt alle Arten (je Art die ersten
 // 200), mit Marke eine Art weiter.
 func (h *Handler) loadInfraDocs(ctx context.Context, r *http.Request, infraID string) (*InfraDocsResult, error) {
+	return h.loadInfraDocsOf(ctx, r, infraID, func(string) bool { return true })
+}
+
+// loadInfraDocsOf: wie loadInfraDocs, aber nur mit Dateien von Vorgangsarten, die keep zulässt (PDH-App:
+// Freigabe des Geräts). Dateien an der Anlage selbst sind immer dabei.
+func (h *Handler) loadInfraDocsOf(ctx context.Context, r *http.Request, infraID string, keep func(kind string) bool) (*InfraDocsResult, error) {
 	f := parseInfraDocsFilter(r)
 	visible := h.infraRecordKindsVisible(r, infraID)
 	kindList := []string{}
 	for _, k := range infraRecordKinds {
-		if visible[k] && k != "downtime" {
+		if visible[k] && k != "downtime" && keep(k) {
 			kindList = append(kindList, k)
 		}
 	}

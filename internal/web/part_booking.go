@@ -119,20 +119,32 @@ func (h *Handler) BookingRefsWeb(w http.ResponseWriter, r *http.Request) {
 		completionJSON(w, http.StatusForbidden, map[string]any{"error": "keine berechtigung"})
 		return
 	}
+	hits := h.bookingRefHits(r, strings.TrimSpace(r.URL.Query().Get("q")), r.URL.Query().Get("art") == "return", nil)
+	out := make([]map[string]string, 0, len(hits))
+	for _, x := range hits {
+		out = append(out, map[string]string{"value": x.Value, "label": x.Label, "sub": x.Sub})
+	}
+	completionJSON(w, http.StatusOK, map[string]any{"results": out})
+}
+
+// bookingRefHit: ein Vorgang als möglicher Bezug (Value = „kind:id“).
+type bookingRefHit struct {
+	Value, Label, Sub string
+	mine              bool
+	at                string
+}
+
+// bookingRefHits: höchstens 25 Vorgänge für die Zuordnung, eigene zuerst, dann die neuesten. only begrenzt die
+// Arten (nil = alle), für die Freigabe des App-Geräts.
+func (h *Handler) bookingRefHits(r *http.Request, q string, returning bool, only func(kind string) bool) []bookingRefHit {
 	ctx := r.Context()
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	returning := r.URL.Query().Get("art") == "return"
 	uid := getUser(r).ID
 	scope := h.requestScope(r)
-	type hit struct {
-		Value string `json:"value"`
-		Label string `json:"label"`
-		Sub   string `json:"sub"`
-		mine  bool
-		at    string
-	}
-	var hits []hit
+	var hits []bookingRefHit
 	for _, k := range bookingRefKinds {
+		if only != nil && !only(k.Kind) {
+			continue
+		}
 		args := []any{"%" + q + "%", nullID(uid)}
 		state := "(" + k.Open + ` AND r.archived_at IS NULL)`
 		if returning { // Rückgabe: auch in den letzten 90 Tagen abgeschlossene Vorgänge
@@ -170,7 +182,7 @@ func (h *Handler) BookingRefsWeb(w http.ResponseWriter, r *http.Request) {
 			if infra != "" {
 				sub = infra + " · " + sub
 			}
-			hits = append(hits, hit{Value: k.Kind + ":" + id, Label: k.Label + ": " + title, Sub: sub, mine: mine, at: at.t.UTC().Format("20060102150405")})
+			hits = append(hits, bookingRefHit{Value: k.Kind + ":" + id, Label: k.Label + ": " + title, Sub: sub, mine: mine, at: at.t.UTC().Format("20060102150405")})
 		}
 		rows.Close()
 	}
@@ -188,11 +200,7 @@ func (h *Handler) BookingRefsWeb(w http.ResponseWriter, r *http.Request) {
 	if len(hits) > 25 {
 		hits = hits[:25]
 	}
-	out := make([]map[string]string, 0, len(hits))
-	for _, x := range hits {
-		out = append(out, map[string]string{"value": x.Value, "label": x.Label, "sub": x.Sub})
-	}
-	completionJSON(w, http.StatusOK, map[string]any{"results": out})
+	return hits
 }
 
 func signedQty(v float64) string {

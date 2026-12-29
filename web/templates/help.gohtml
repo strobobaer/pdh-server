@@ -8215,7 +8215,7 @@ curl -fsS -X PUT "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/dns_record
     <ol class="hb-steps">
       <li><b>Der Balken oben:</b> Ohne Verbindung steht dort „Keine Verbindung – n Änderungen warten“ (bei null wartenden Änderungen nur „Keine Verbindung“). Mit Verbindung und wartenden Änderungen steht dort „n Änderungen werden übertragen“. Der Balken verschwindet erst, wenn alles übertragen ist. Bei genau einer Änderung heißt es „1 Änderung wartet“ bzw. „1 Änderung wird übertragen“.</li>
       <li><b>Das geht ohne Verbindung:</b> Vorgänge ansehen (so, wie sie beim letzten Laden waren), einen Vorgang <b>starten</b>, <b>Maßnahme eintragen</b>, <b>kommentieren</b>, Schritte abhaken, <b>abschließen</b> und eine <b>Störung melden</b> (die Anlage wählst du aus der gespeicherten Anlagenliste; nur Anlagen deines Bereichs stehen darin, und nur wenn du Störungen melden darfst).</li>
-      <li><b>Das geht nur mit Verbindung:</b> Lagerbuchungen und Kanban sowie das Öffnen von Lager- und Kanban-Codes. Offline zeigt die App dort „Nur mit Verbindung möglich“.</li>
+      <li><b>Das geht nur mit Verbindung:</b> Lagerbuchungen und Kanban, der Abschluss-Assistent, Zeiten, Schichtplan und Chat sowie das Öffnen von Lager- und Kanban-Codes. Offline zeigt die App dort „Nur mit Verbindung möglich“.</li>
       <li><b>Jeder Schritt wird genau einmal ausgeführt.</b> Reißt die Verbindung nach dem Senden ab und die Antwort kommt nie an, wiederholt die App den Schritt später (auch nach Tagen). Der Server erkennt ihn wieder und trägt nichts doppelt ein; der Merkzettel dazu wird 90 Tage aufbewahrt. Bei der Übertragung gelten deine Rechte <i>von jetzt</i>, nicht die vom Zeitpunkt der Eingabe.</li>
     </ol>
     <b>Was beim Zusammenführen passiert, wenn inzwischen jemand anderes am selben Vorgang gearbeitet hat:</b>
@@ -8231,9 +8231,44 @@ curl -fsS -X PUT "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/dns_record
     <ol class="hb-steps">
       <li>Im Reiter <b>Scannen</b> die Kamera auf den QR-Code einer Anlage, eines IT-Assets, eines Lagerplatzes oder eines Kanban-Etiketts halten.</li>
       <li>Bei einer <b>Anlage</b> öffnet die App die Anlage mit ihren offenen Vorgängen; von dort kannst du einen Vorgang öffnen oder eine Störung melden.</li>
-      <li>Bei <b>Lager</b>- und <b>Kanban</b>-Codes öffnet die App den <b>Browser</b> mit der passenden PDH-Seite; dort meldest du dich wie gewohnt an.</li>
+      <li>Bei <b>Lager</b>- und <b>Kanban</b>-Codes öffnet die App den <b>Browser</b> mit der passenden PDH-Seite; dort meldest du dich wie gewohnt an. Ersatzteil-Codes öffnet die App ab Version 1.4 selbst, wenn du das Lager ansehen darfst.</li>
       <li>Eine Anlage <b>außerhalb deines Bereichs</b> (Abteilung) lässt sich nicht per Scan öffnen; die App meldet, dass dir das Recht dafür fehlt. Ein Code, den dieser Server nicht kennt oder der auf eine fremde Adresse zeigt, wird nicht geöffnet.</li>
       <li>Für App-Entwickler: Der Scan-Aufruf liefert auf Wunsch (<code>choice=1</code> oder <code>?scan=1</code> im Code) zusätzlich die Auswahl wie im Web – je offener Störung und je offenem Ticket, ob du <b>kommentieren</b> und <b>fertigmelden</b> darfst, und ob du an der Anlage eine Störung oder ein Ticket <b>neu melden</b> darfst. Es gelten dieselben Rechte wie im Web; ältere Apps sind nicht betroffen.</li>
+    </ol>
+  </div>
+  <div class="hb-howto"><b><i class="ti ti-books"></i> Infothek: in der App nachschlagen</b>
+    <p>Der Server liefert Stammdaten, Dokumente, Wissen und Ersatzteile an die App. Die App zeigt den Reiter <b>Infothek</b>, sobald du eine App-Version hast, die ihn enthält (ab 1.4). Ändern lässt sich dort nichts.</p>
+    <ol class="hb-steps">
+      <li><b>Anlagen und Betriebsmittel:</b> der Anlagenbaum mit Stammdaten, Feldsätzen, Einträgen aus „Prüfungen &amp; Nachweise“ und den Dateien der Anlage samt Unteranlagen.</li>
+      <li><b>Wissen:</b> die gültige Fassung der freigegebenen Dokumente aus den Managementsystemen mit ihren Dateien. Entwürfe zeigt die App nie, auch nicht den Bearbeitern.</li>
+      <li><b>Ersatzteile:</b> Suche nach Name und Nummer, Bestand je Lagerort, Lieferanten (ohne Preise) und Dateien. Ab App-Version 1.5 ist das ein eigener Reiter mit Lageransicht und Buchen, siehe unten.</li>
+    </ol>
+    Es gelten dieselben Rechte wie im Browser: Wer dort eine Anlage, ein Dokument oder das Lager nicht sieht, sieht es auch in der App nicht. Dateien aus Störungen, Tickets, Aufgaben und Wartung kommen nur, wenn das Telefon für die Vorgangsart freigegeben ist.
+  </div>
+  <div class="hb-howto"><b><i class="ti ti-packages"></i> Ersatzteile in der App: Lager ansehen und buchen</b>
+    <p>Der Reiter <b>Ersatzteile</b> erscheint ab App-Version 1.5, wenn du das Lager ansehen darfst. Buchen kannst du dort nur mit dem Recht, das du auch im Browser dafür brauchst, und nur mit Verbindung.</p>
+    <ol class="hb-steps">
+      <li><b>Lager:</b> die Lagerorte als Baum. Ein Ort zeigt seine Teile mit der Menge, die dort liegt.</li>
+      <li><b>Suchen:</b> Name oder Nummer eintippen oder das Etikett scannen.</li>
+      <li><b>Buchen:</b> Art wählen (zum Beispiel Entnahme oder Zugang), Teile mit Lagerort und Menge hinzufügen, wenn nötig den Vorgang oder die Anlage angeben, dann <b>Buchen</b>. Reicht der Bestand nicht, bucht die App nichts und nennt den Grund.</li>
+      <li>Bricht die Verbindung beim Buchen ab, weiß die App nicht, ob es geklappt hat. Tippe dann auf <b>Noch einmal senden</b>: Gebucht wird trotzdem nur einmal.</li>
+    </ol>
+    Umbuchen von einem Lagerort zum anderen geht nur im Browser.
+  </div>
+  <div class="hb-howto"><b><i class="ti ti-circle-check"></i> Vorgang in der App beenden: der Abschluss-Assistent</b>
+    <p>Ab App-Version 1.5 führt <b>Beenden</b> durch dieselben Schritte wie im Browser: Material, Zeit, „Wer war dabei?“, Kommentar und Abschluss (<b>Fertig</b>, <b>Geht noch weiter</b> oder <b>Warten</b> mit Wiedervorlage). Bei einer Wartung kommt zuerst die Checkliste.</p>
+    <ol class="hb-steps">
+      <li>Der Assistent braucht eine Verbindung, weil er freie Zeiten und den Bestand prüft. Ohne Netz bietet die App den einfachen Abschluss mit Text an; die Zeit trägst du dann später nach.</li>
+      <li>Wer als „dabei“ eingetragen ist, bestätigt die Zeit wie bisher in der Zeiterfassung oder in der App unter <b>Zeit eintragen</b>.</li>
+    </ol>
+  </div>
+  <div class="hb-howto"><b><i class="ti ti-clock-plus"></i> Zeit von Hand in der App eintragen</b>
+    <p>Aufgebaut wie „Zeit manuell erfassen“ im Browser: Tag wählen, eigene Einträge und freie Zeiten sehen, <b>Von</b> und <b>Bis</b> einstellen, dann angeben, woran du gearbeitet hast (Vorgang, Anlage, Fuhrpark, IT oder Sonstiges). Nach dem Buchen nimmt <b>Rückgängig</b> die Buchung zurück.</p>
+  </div>
+  <div class="hb-howto"><b><i class="ti ti-calendar"></i> Schichtplan und Chat in der App</b>
+    <ol class="hb-steps">
+      <li><b>Schichtplan:</b> die Woche mit Schichten, Sonderdiensten und Abwesenden, deine eigenen Einteilungen sind hervorgehoben. Zum Ansehen brauchst du dasselbe Recht wie im Planer; eingeteilt wird im Browser.</li>
+      <li><b>Chat:</b> deine Unterhaltungen aus dem PDH lesen, antworten, ein Bild schicken und Personen direkt anschreiben. Neue Nachrichten holt die App, solange sie offen ist. Gruppen und Teams legst du im Browser an.</li>
     </ol>
   </div>
   <div class="hb-howto"><b><i class="ti {{kindIcon "fault"}}"></i> So meldest du eine Störung aus der App</b>
