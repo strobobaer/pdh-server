@@ -171,11 +171,11 @@ echo "14. Nextcloud antwortet bei der Rücknahme nicht (nachgestelltes occ)"
 x 'mkdir -p /var/www/nextcloud/certs; cat >/usr/local/bin/php; chmod 755 /usr/local/bin/php; echo >/var/www/nextcloud/occ; chown -R www-data /var/www/nextcloud' <<'PHP'
 #!/bin/bash
 cd /var/www/nextcloud || exit 1
-[[ -e aus ]] && exit 1
+[[ -e aus ]] && { echo "Cannot write into config directory!"; exit; } # wie das echte occ: Fehlertext, aber Ergebnis 0
 case $* in
   *certificates:import*) cp "${!#}" certs/ ;;
   *certificates:remove*) mv "certs/${!#}" "$(mktemp -d)/" ;;
-  *) ls certs ;;
+  *) echo +-----; ls certs ;;
 esac
 PHP
 nc() { x "ls /var/www/nextcloud/certs | grep -c $(fp <<<"$Z")"; }

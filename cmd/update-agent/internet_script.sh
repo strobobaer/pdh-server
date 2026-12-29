@@ -119,7 +119,8 @@ sync_nextcloud() { # Nextcloud hat ein eigenes Zertifikatsbündel. Was hier offe
     return 0
   fi
   occ() { (cd "$d" && timeout 60 runuser -u "$u" -- php occ --no-interaction "$@") 9>&-; }
-  if ! have=$(occ security:certificates 2>/dev/null); then nc_fail; return 0; fi
+  # occ endet auch dann mit 0, wenn es nur eine Fehlermeldung ausgibt: Es zählt nur eine Liste (Rahmen der Tabelle).
+  if ! have=$(occ security:certificates 2>/dev/null) || ! grep -q '^+-' <<<"$have"; then nc_fail; return 0; fi
   for n in $(grep -oE 'pdh-internet-[0-9a-f]{64}\.crt' <<<"$have" | sort -u); do
     [[ -f $ETC/certs/$n ]] || occ security:certificates:remove "$n" >/dev/null 2>&1 || nc_fail
   done
