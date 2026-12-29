@@ -254,6 +254,21 @@ func (h *Handler) LegalApplyPage(w http.ResponseWriter, r *http.Request) {
 	h.renderLegalApply(w, r, d, http.StatusOK)
 }
 
+// legalPersonValid: Wer nicht (mehr) aktiv ist, bekommt keine Erinnerung – das fällt sonst niemandem auf.
+func (h *Handler) legalPersonValid(ctx context.Context, id string) error {
+	if id == "" {
+		return nil
+	}
+	people, err := h.legalPeople(ctx)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(people, func(p UserOption) bool { return p.ID == id }) {
+		return nil
+	}
+	return uiError("Die verantwortliche Person ist nicht mehr aktiv oder gibt es nicht mehr. Bitte eine andere wählen.")
+}
+
 func (h *Handler) legalApplyFail(w http.ResponseWriter, r *http.Request, d LegalApplyData, err error) {
 	componentLog("rechtsquellen").Error().Err(err).Msg("pflicht anwenden")
 	d.Error = tr(h.requestLang(r), "Die Anlagen konnten gerade nicht gelesen werden. Bitte später erneut versuchen.")
@@ -274,6 +289,9 @@ func (h *Handler) LegalApplyWeb(w http.ResponseWriter, r *http.Request) {
 	d := LegalApplyData{Duty: duty}
 	form, ferr := parseLegalApply(r.PostForm, duty)
 	d.Form = form
+	if ferr == nil {
+		ferr = h.legalPersonValid(r.Context(), form.Person)
+	}
 	all, err := h.legalPlants(r, duty)
 	if err != nil {
 		h.legalApplyFail(w, r, d, err)

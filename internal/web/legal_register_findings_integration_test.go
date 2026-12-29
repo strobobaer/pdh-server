@@ -5,6 +5,7 @@ package web
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -87,5 +88,31 @@ func TestLegalRegisterPrintAndCSVComplete(t *testing.T) {
 				t.Errorf("%s: %q fehlt", path, want)
 			}
 		}
+	}
+}
+
+// Eine Person, die es nicht mehr gibt oder die nicht mehr aktiv ist, bekommt keine Erinnerung: ablehnen statt still speichern.
+func TestLegalRegisterApplyInvalidPerson(t *testing.T) {
+	e := newLegalRegEnv(t)
+	duty := e.duty("inspection")
+	gone := e.user("lrwe", "technician", false)
+	e.exec(`UPDATE users SET active = FALSE WHERE id = $1::uuid`, gone)
+	e.exec(`UPDATE legal_duties SET responsible_id = $2::uuid WHERE id = $1::uuid`, duty, gone)
+	const hint = "nicht mehr aktiv"
+	path := "/rechtsquellen/pflicht/" + duty + "/anwenden"
+	if _, _, body := e.call("GET", e.editor, "/rechtsquellen?id="+e.src, nil); !strings.Contains(body, hint) {
+		t.Error("Pflicht zeigt nicht, dass die Person nicht mehr aktiv ist")
+	}
+	for _, person := range []string{gone, legalTestID} {
+		for _, step := range []string{"vorschau", "anlegen"} {
+			f := url.Values{"schritt": {step}, "anlage": {e.pA}, "wahl_" + e.pA: {"neu"}, "interval_months": {"12"}, "remind_days": {"30"}, "responsible_to": {person}}
+			code, _, body := e.call("POST", e.editor, path, f)
+			if code < 400 || code >= 500 || !strings.Contains(body, "verantwortliche Person ist "+hint) {
+				t.Errorf("%s: HTTP %d, Hinweis %v", step, code, strings.Contains(body, hint))
+			}
+		}
+	}
+	if n := e.n(`SELECT count(*) FROM infra_obligations WHERE infrastructure_id = $1::uuid`, e.pA); n != 0 {
+		t.Errorf("%d Prüfpflichten mit ungültiger Person", n)
 	}
 }

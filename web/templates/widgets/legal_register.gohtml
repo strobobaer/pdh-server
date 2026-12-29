@@ -151,7 +151,7 @@
 {{define "legal-duty"}}{{$x := .D}}{{$p := .P}}
   <article class="lg-duty" id="pflicht-{{$x.ID}}">
     <div class="lg-duty-head"><b>{{$x.Title}}</b> <span class="badge b-gray">{{t $x.KindLabel}}</span> <span class="badge {{if eq $x.Binding "required"}}b-blue{{else}}b-gray{{end}}">{{t $x.BindingLabel}}</span></div>
-    <div>{{$x.TermText $p.Lang}}{{with $x.Inspector}} · {{.}}{{end}}{{with $x.Responsible}} · <i class="ti ti-user" aria-hidden="true"></i> {{.}}{{end}}</div>
+    <div>{{$x.TermText $p.Lang}}{{with $x.Inspector}} · {{.}}{{end}}{{with $x.Responsible}} · <i class="ti ti-user" aria-hidden="true"></i> {{.}}{{if $x.ResponsibleGone}} <span class="badge b-amber">{{t "nicht mehr aktiv"}}</span>{{end}}{{end}}</div>
     {{with $x.Description}}<div class="lg-pre">{{.}}</div>{{end}}
     {{with $x.Proof}}<div class="lg-muted">{{t "Nachweis"}}: {{.}}</div>{{end}}
     <div class="lg-muted">{{$x.Paragraph}}{{with $x.Link}} · <a href="{{.}}" target="_blank" rel="noopener"><i class="ti ti-external-link" aria-hidden="true"></i> {{t "Quelle öffnen"}}</a>{{end}} · {{t "bestätigt"}} {{$x.ConfirmedText}}</div>

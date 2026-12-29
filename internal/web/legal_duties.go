@@ -42,6 +42,7 @@ type legalDuty struct {
 	TermMax, MonthEnd                       bool // TermMax: Höchstfrist, „spätestens alle …“
 	Inspector, Proof                        string
 	ResponsibleID, Responsible              string
+	ResponsibleGone                         bool // Person nicht mehr aktiv
 	State, ConfirmedText                    string // Stand der Vorschrift jetzt; „bestätigt am … von …“
 	Changed, OpenProposal                   bool
 	Linked                                  []obligationView // Prüfpflichten, die die Person sehen darf
@@ -112,7 +113,7 @@ const legalDutySelect = `SELECT ld.id::text, ld.source_id::text, s.title, COALES
 	COALESCE(ld.responsible_id::text, ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
 	` + legalStateSQL + `, ` + legalDutyChangedSQL + `,
 	EXISTS (SELECT 1 FROM legal_proposals lp WHERE lp.source_id = s.id AND lp.status = 'open' AND lp.kind IN ('change', 'replaced')),
-	ld.confirmed_at, COALESCE(TRIM(c.first_name || ' ' || c.last_name), ''), s.edition, s.applies, s.citation, s.replaced_by IS NOT NULL, ld.term_max
+	ld.confirmed_at, COALESCE(TRIM(c.first_name || ' ' || c.last_name), ''), s.edition, s.applies, s.citation, s.replaced_by IS NOT NULL, ld.term_max, COALESCE(NOT u.active, FALSE)
 	FROM legal_duties ld JOIN legal_sources s ON s.id = ld.source_id
 	LEFT JOIN users u ON u.id = ld.responsible_id LEFT JOIN users c ON c.id = ld.confirmed_by`
 
@@ -121,7 +122,7 @@ func scanLegalDuty(row pgx.Row) (d legalDuty, err error) {
 	var by string
 	err = row.Scan(&d.ID, &d.SourceID, &d.SourceTitle, &d.Key, &d.Title, &d.Paragraph, &d.Link, &d.Description,
 		&d.Binding, &d.Kind, &d.Months, &d.Remind, &d.MonthEnd, &d.Inspector, &d.Proof, &d.ResponsibleID, &d.Responsible,
-		&d.State, &d.Changed, &d.OpenProposal, &at, &by, &d.SourceEdition, &d.SourceApplies, &d.SourceCit, &d.SourceReplaced, &d.TermMax)
+		&d.State, &d.Changed, &d.OpenProposal, &at, &by, &d.SourceEdition, &d.SourceApplies, &d.SourceCit, &d.SourceReplaced, &d.TermMax, &d.ResponsibleGone)
 	d.ConfirmedText = legalDate(at)
 	if by != "" {
 		d.ConfirmedText += " · " + by
