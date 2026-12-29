@@ -363,7 +363,31 @@ type toolingBooking struct {
 	Share int // Minuten
 }
 
-func (b toolingBooking) ShareText() string { return minutesOrNone(b.Share) }
+// ShareText: Bekommt nicht jedes Werkzeug eine ganze Minute, steht bei allen „unter 1 min“ – sonst hätte eines alles und das andere nichts.
+func (b toolingBooking) ShareText() string {
+	if b.small() {
+		return entryDurationText(0)
+	}
+	return minutesOrNone(b.Share)
+}
+
+func (b toolingBooking) small() bool { return b.Minutes > 0 && b.Minutes < len(b.ids) }
+
+// toolingShareSum: Anteil eines Werkzeugs an allen seinen Aufträgen. Anteile unter einer Minute zählen genau, das Ergebnis wird abgerundet.
+func toolingShareSum(list []toolingBooking) string {
+	whole, rest := 0, 0.0
+	for _, b := range list {
+		if b.small() {
+			rest += float64(b.Minutes) / float64(len(b.ids))
+		} else {
+			whole += b.Share
+		}
+	}
+	if whole += int(rest + 1e-9); whole == 0 && rest > 0 {
+		return entryDurationText(0)
+	}
+	return minutesOrNone(whole)
+}
 
 func (o toolingOrderRow) Time() string { return minutesOrNone(o.Minutes) }
 
@@ -488,10 +512,10 @@ func (h *Handler) toolingOrderWeb(w http.ResponseWriter, r *http.Request, items 
 		in.PartnerID, in.Tracking = strings.TrimSpace(f.Get("service_id")), strings.TrimSpace(f.Get("tracking_no"))
 		switch {
 		case !bareUUIDRe.MatchString(in.PartnerID):
-			fail(errors.New("Bitte den Schärfdienst wählen."))
+			fail(inField("service_id", errors.New("Bitte den Schärfdienst wählen.")))
 			return
 		case len([]rune(in.Tracking)) > 120:
-			fail(errors.New("Ein Text ist zu lang."))
+			fail(inField("tracking_no", errors.New("Ein Text ist zu lang.")))
 			return
 		}
 		if v := strings.TrimSpace(f.Get("expected_on")); v != "" {
@@ -501,7 +525,7 @@ func (h *Handler) toolingOrderWeb(w http.ResponseWriter, r *http.Request, items 
 			}
 			t, err := parseISODate(day)
 			if err != nil {
-				fail(errors.New("Das Datum der erwarteten Rückkehr ist ungültig."))
+				fail(inField("expected_on", errors.New("Das Datum der erwarteten Rückkehr ist ungültig.")))
 				return
 			}
 			in.ExpectedOn, hand = t, res
@@ -525,7 +549,7 @@ func (h *Handler) toolingOrderWeb(w http.ResponseWriter, r *http.Request, items 
 			task.Due = h.toolingDefaultDue(ctx, time.Now())
 		} else {
 			if _, err := parseISODate(task.Due); err != nil {
-				fail(errors.New("Das Fälligkeitsdatum ist ungültig."))
+				fail(inField("due_date", errors.New("Das Fälligkeitsdatum ist ungültig.")))
 				return
 			}
 			day, res, ok := h.askISO(w, r, duedate.HandInput{RefType: duedate.Task, People: task.People}, task.Due)
@@ -548,7 +572,7 @@ func (h *Handler) toolingOrderWeb(w http.ResponseWriter, r *http.Request, items 
 				return err
 			}
 			if !ok {
-				return errors.New("Diese Firma ist nicht als Schärfdienst gekennzeichnet.")
+				return inField("service_id", errors.New("Diese Firma ist nicht als Schärfdienst gekennzeichnet."))
 			}
 		}
 		var err error
@@ -689,11 +713,11 @@ func (h *Handler) ToolingOrderPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(h.requestLang(r), "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}
-	h.toolingOrderRender(w, r, nil, nil, "", http.StatusOK)
+	h.toolingOrderRender(w, r, nil, nil, nil, http.StatusOK)
 }
 
 // toolingOrderRender: form = Eingaben „Ergebnis buchen“, edit = „Angaben der Sendung“ nach einem Fehler.
-func (h *Handler) toolingOrderRender(w http.ResponseWriter, r *http.Request, form, edit url.Values, msg string, status int) {
+func (h *Handler) toolingOrderRender(w http.ResponseWriter, r *http.Request, form, edit url.Values, bad error, status int) {
 	lang, ctx := h.requestLang(r), r.Context()
 	o, places, err := h.toolingOrderFor(r, chi.URLParam(r, "id"))
 	if err == nil && o == nil {
@@ -725,13 +749,13 @@ func (h *Handler) toolingOrderRender(w http.ResponseWriter, r *http.Request, for
 		title = tr(lang, "Sendung")
 	}
 	q := r.URL.Query()
-	d := toolingOrderData{BaseData: h.baseData(r, "tooling-sharpen", title+" "+o.Number, tr(lang, "Werkzeuge")), O: *o, F: form, Err: msg, Msg: q.Get("msg"),
+	d := toolingOrderData{BaseData: h.baseData(r, "tooling-sharpen", title+" "+o.Number, tr(lang, "Werkzeuge")), O: *o, F: form, Msg: q.Get("msg"),
 		Now: toolingNow(), Once: newBookOnce(), Storages: h.toolingSharpenStorages(r, places.storages), CanAddReason: h.toolingKindEverywhere(r)}
 	if d.F == nil {
 		d.F = url.Values{}
 	}
-	if d.Err == "" {
-		d.Err = q.Get("fehler")
+	if d.Err = q.Get("fehler"); bad != nil {
+		d.Err, d.ErrField = toolingErr(lang, bad), errField(bad)
 	}
 	for i := range d.O.Items {
 		x := &d.O.Items[i]
@@ -803,13 +827,17 @@ func toolingResultForm(o toolingOrderRow, f url.Values) ([]tooling.ResultInput, 
 	}
 	total, err := toolingPosNum(f.Get("gesamt"), "Kosten gesamt")
 	if err != nil {
-		return nil, err
+		return nil, inField("gesamt", err)
 	}
 	var out []tooling.ResultInput
+	first := "" // erstes Werkzeug ohne Ergebnis
 	for _, x := range o.Items {
 		get := func(k string) string { return strings.TrimSpace(f.Get(k + "_" + x.ID)) }
 		res := get("erg")
 		if res == "" {
+			if first == "" && x.Open() {
+				first = "erg_" + x.ID
+			}
 			continue
 		}
 		in := tooling.ResultInput{OrderID: o.ID, ItemID: x.ID, Expect: get("letzter"), Result: res, ReasonID: get("grund"), Note: get("note"), StorageID: node, At: at}
@@ -818,27 +846,27 @@ func toolingResultForm(o toolingOrderRow, f url.Values) ([]tooling.ResultInput, 
 		}
 		switch {
 		case len([]rune(in.Note)) > 2000:
-			return nil, errors.New("Ein Text ist zu lang.")
+			return nil, inField("note_"+x.ID, errors.New("Ein Text ist zu lang."))
 		case in.ReasonID != "" && !bareUUIDRe.MatchString(in.ReasonID):
 			return nil, errors.New("Ungültige Auswahl.")
 		case res == tooling.ResRetired && in.ReasonID == "":
-			return nil, trErrorf("%s: Bitte den Grund für das Ausmustern wählen.", x.Number)
+			return nil, inField("grund_"+x.ID, trErrorf("%s: Bitte den Grund für das Ausmustern wählen.", x.Number))
 		case res == tooling.ResBlunt && in.Note == "":
-			return nil, trErrorf("%s: Bitte angeben, warum das Werkzeug ungeschärft zurückkommt.", x.Number)
+			return nil, inField("note_"+x.ID, trErrorf("%s: Bitte angeben, warum das Werkzeug ungeschärft zurückkommt.", x.Number))
 		}
-		if in.Size, err = toolingPosNum(get("size"), "Maß nach dem Schärfen"); err == nil {
-			in.Cost, err = toolingPosNum(get("cost"), "Kosten")
+		if in.Size, err = toolingPosNum(get("size"), "Maß nach dem Schärfen"); err != nil {
+			return nil, inField("size_"+x.ID, fmt.Errorf("%s: %w", x.Number, err))
 		}
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", x.Number, err)
+		if in.Cost, err = toolingPosNum(get("cost"), "Kosten"); err != nil {
+			return nil, inField("cost_"+x.ID, fmt.Errorf("%s: %w", x.Number, err))
 		}
 		if in.Cost != nil && total != nil {
-			return nil, errors.New("Bitte die Kosten entweder je Werkzeug oder als Gesamtbetrag eintragen.")
+			return nil, inField("gesamt", errors.New("Bitte die Kosten entweder je Werkzeug oder als Gesamtbetrag eintragen."))
 		}
 		out = append(out, in)
 	}
 	if len(out) == 0 {
-		return nil, errors.New("Bitte für mindestens ein Werkzeug ein Ergebnis wählen.")
+		return nil, inField(first, errors.New("Bitte für mindestens ein Werkzeug ein Ergebnis wählen."))
 	}
 	if total != nil {
 		for i, c := range tooling.Split(*total, len(out)) {
@@ -897,7 +925,7 @@ func (h *Handler) toolingResults(r *http.Request, once func(context.Context, pgx
 		for _, in := range sorted {
 			in.Propose = propose(in.ItemID)
 			if err := tooling.Result(ctx, tx, in); err != nil {
-				return err
+				return atToolItem(in.ItemID, err, "size", "cost", "note")
 			}
 		}
 		if dry {
@@ -927,9 +955,8 @@ func (h *Handler) ToolingResultWeb(w http.ResponseWriter, r *http.Request) {
 		err = h.toolingBookResults(r, toolingOnce("tooling-result", toolingOrdersURL, getUser(r).ID, r.PostForm.Get("once")), list)
 	}
 	if err != nil && !errors.Is(err, errBookDone) {
-		text := toolingErr(lang, err)
-		setErrHead(w, text)
-		h.toolingOrderRender(w, r, r.PostForm, nil, text, http.StatusUnprocessableEntity)
+		toolingFieldHead(w, lang, err)
+		h.toolingOrderRender(w, r, r.PostForm, nil, err, http.StatusUnprocessableEntity)
 		return
 	}
 	http.Redirect(w, r, o.URL()+"?msg="+url.QueryEscape(tr(lang, "Ergebnis gebucht.")), http.StatusSeeOther)
@@ -949,9 +976,8 @@ func (h *Handler) ToolingOrderEditWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fail := func(err error) {
-		text := toolingErr(lang, err)
-		setErrHead(w, text)
-		h.toolingOrderRender(w, r, nil, f, text, http.StatusUnprocessableEntity)
+		toolingFieldHead(w, lang, err)
+		h.toolingOrderRender(w, r, nil, f, err, http.StatusUnprocessableEntity)
 	}
 	if err != nil {
 		fail(err)
@@ -962,9 +988,11 @@ func (h *Handler) ToolingOrderEditWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in := tooling.OrderEdit{ID: o.ID, Stand: f.Get("stand"), Tracking: strings.TrimSpace(f.Get("tracking_no")), Note: strings.TrimSpace(f.Get("note"))}
-	if len([]rune(in.Tracking)) > 120 || len([]rune(in.Note)) > 2000 {
-		fail(errors.New("Ein Text ist zu lang."))
-		return
+	for name, tooLong := range map[string]bool{"tracking_no": len([]rune(in.Tracking)) > 120, "note": len([]rune(in.Note)) > 2000} {
+		if tooLong {
+			fail(inField(name, errors.New("Ein Text ist zu lang.")))
+			return
+		}
 	}
 	var hand duedate.HandResult
 	if v := strings.TrimSpace(f.Get("expected_on")); v != "" {
@@ -973,7 +1001,7 @@ func (h *Handler) ToolingOrderEditWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if in.ExpectedOn, err = parseISODate(day); err != nil {
-			fail(errors.New("Das Datum der erwarteten Rückkehr ist ungültig."))
+			fail(inField("expected_on", errors.New("Das Datum der erwarteten Rückkehr ist ungültig.")))
 			return
 		}
 		hand = res

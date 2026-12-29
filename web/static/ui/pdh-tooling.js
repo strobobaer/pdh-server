@@ -191,10 +191,10 @@
     if (fault) window.pdhCreate('fault', { infra_id: fault.dataset.infra, infra_label: fault.dataset.label });
   });
 
-  all('[data-tl-filter],[data-tl-add-row],[data-tl-all],[data-tl-take],[data-tl-sharp-all]').forEach(function (el) { el.hidden = false; });
+  all('[data-tl-filter],[data-tl-add-row],[data-tl-all],[data-tl-all-text],[data-tl-take],[data-tl-sharp-all]').forEach(function (el) { el.hidden = false; });
   if (typeof window.pdhCreate === 'function') all('[data-tl-fault]').forEach(function (el) { el.hidden = false; });
   all('table.tl-row').forEach(function (t) { // Beschriftung je Feld für die schmale Ansicht (pdh.css)
-    var head = all('thead th', t).map(function (th) { return th.textContent.trim(); });
+    var head = all('thead th', t).map(function (th) { return th.querySelector('[data-tl-all]') ? '' : th.textContent.trim(); });
     all('tbody tr', t).forEach(function (tr) {
       all('td', tr).forEach(function (td, i) { if (head[i]) td.setAttribute('data-label', head[i]); });
     });

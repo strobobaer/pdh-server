@@ -191,6 +191,11 @@ func TestEnsureShipped(t *testing.T) {
 	if x, ok := keys()["form.inspection"]; !ok || x.Unsure == trace {
 		t.Errorf("alter Merker: genannt %v, unsicher %v, Spur %v", ok, x.Unsure, trace)
 	}
+	// Dass heute keine ältere eigene Vorlage da ist, belegt nichts: Sie kann inzwischen gelöscht sein.
+	exec(`UPDATE app_settings SET updated_at = '2000-01-01' WHERE key = 'forms.shipped.form.inspection.L'`)
+	if x, ok := keys()["form.inspection"]; !ok || x.Unsure == trace {
+		t.Errorf("ohne Nachweis: genannt %v, unsicher %v, Spur %v", ok, x.Unsure, trace)
+	}
 	for id, raw := range before {
 		if got[id] != raw {
 			t.Errorf("wiederherstellen hat Vorhandenes verändert: %s", raw)

@@ -20,6 +20,7 @@ import (
 )
 
 type timeAPIFx struct {
+	owner  string // legt die Tickets an (uuid)
 	e      *atEnv
 	router http.Handler
 }
@@ -73,7 +74,16 @@ func (f *timeAPIFx) do(uid, method, path, body string) (int, timeAPIResp) {
 	return rec.Code, out
 }
 
-func (f *timeAPIFx) uuid() string { return f.e.id(`SELECT gen_random_uuid()::text`) }
+// uuid: Kennung eines echten Tickets – gebucht wird nur auf Vorgänge, die es gibt (TargetGone).
+func (f *timeAPIFx) uuid() string {
+	f.e.t.Helper()
+	if f.owner == "" {
+		f.owner = f.e.user("tapi-tk", "viewer", false)
+	}
+	id := f.e.id(`INSERT INTO tickets (title, created_by) VALUES ('zz Zeit-API', $1::uuid) RETURNING id::text`, f.owner)
+	f.e.t.Cleanup(func() { _, _ = f.e.pool.Exec(context.Background(), `DELETE FROM tickets WHERE id = $1::uuid`, id) })
+	return id
+}
 
 func (f *timeAPIFx) add(uid, ref string, s time.Time, end *time.Time) string {
 	return f.e.id(`INSERT INTO time_entries (user_id, ref_type, ref_id, started_at, ended_at, duration_min)

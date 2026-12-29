@@ -858,7 +858,9 @@ var gateRules = []gateRule{
 	// ── IT ──
 	gr(wPost, "it.edit", "", false, `^(?:/api/v1)?/it/?$`),
 	gr(wAll, "it.edit", "it_asset", true, `^(?:/api/v1)?/it`+gID+`/(?:edit-web|status-web|status)$`),
-	gr(wPost, itNetPermAdmin, "it_asset", false, `^/it`+gID+`/delete-web$`),
+	gr(wPost, itNetPermAdmin, "it_asset", false, `^/it`+gID+`/(?:delete-web|unmark-web)$`),
+	gr(wPost, itNetPermAdmin, "", false, `^/it/loeschungen(?:`+gID+`/(?:start|mark|stop))?$`), // je Gerät und Vorgang prüft it_deletion.go
+	gr(wPost, permITNetsync, "", false, `^/it/net/blocked`+gID+`/allow$`),
 	// Netz-Abgleich: einrichten und Vorschläge mit it.netsync, Schalter am Asset mit it.edit (Abteilung des Assets)
 	gr(wPost, permITNetsync, "", false, `^/it/net/(?:settings|run|candidates/adopt|candidates/ignore)$`),
 	gr(wPost, "it.edit", "it_asset", false, `^/it`+gID+`/net-(?:monitor|detach|reattach|grace)$`),

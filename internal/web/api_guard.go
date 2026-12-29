@@ -73,7 +73,7 @@ func (h *Handler) apiTimeMask(r *http.Request, entries []*timetracking.TimeEntry
 	if code != 0 {
 		for _, e := range entries {
 			if e != nil && e.Pending {
-				e.Description = ""
+				e.Description, e.Gone = "", ""
 			}
 		}
 		return

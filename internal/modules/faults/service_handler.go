@@ -514,6 +514,9 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, "ungueltige eingabe")
 		return
 	}
+	if response.Refused(w, response.Need("title", in.Title, "Bitte einen Titel angeben")) {
+		return
+	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
 	fault, err := h.svc.Create(r.Context(), &in, userID)
 	if err != nil {

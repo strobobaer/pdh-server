@@ -61,5 +61,7 @@ func Fail(w http.ResponseWriter, status int, err error) {
 	if database.IsRefusal(err) {
 		status = http.StatusConflict
 	}
-	Error(w, status, database.UserError(err).Error())
+	text := database.UserError(err).Error()
+	setField(w, err, text)
+	Error(w, status, text)
 }

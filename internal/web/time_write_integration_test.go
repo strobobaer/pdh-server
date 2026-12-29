@@ -97,6 +97,15 @@ func (w *twEnv) ticketFor(uid string) string {
 	return id
 }
 
+// target: Vorgang zum Weg /faults/, /tickets/ oder /tasks/ – auf einen, den es nicht gibt, wird nicht gebucht.
+func (w *twEnv) target(p, uid string) string {
+	w.t.Helper()
+	table := strings.Trim(p, "/")
+	id := w.id(`INSERT INTO `+table+` (title, created_by) VALUES ($1, $2::uuid) RETURNING id::text`, "Zeit-Ziel "+w.sfx, uid)
+	w.t.Cleanup(func() { _, _ = w.pool.Exec(context.Background(), `DELETE FROM `+table+` WHERE id = $1::uuid`, id) })
+	return id
+}
+
 // entry legt eine Buchung direkt an (end nil = läuft).
 func (w *twEnv) entry(uid, desc string, start time.Time, end *time.Time) string {
 	w.t.Helper()
@@ -215,10 +224,7 @@ func TestTimeStartWebTwice(t *testing.T) {
 	}
 	// Störung, Ticket, Aufgabe: dasselbe – der Hinweis steht im Baustein und in der Kopfzeile
 	for _, p := range []string{"/faults/", "/tickets/", "/tasks/"} {
-		ref := newRefUUID()
-		if p == "/tasks/" { // auf eine Aufgabe, die es nicht gibt, wird nicht gebucht
-			ref = w.id(`INSERT INTO tasks (title, created_by) VALUES ($1, $2::uuid) RETURNING id::text`, "Zeit-Aufgabe "+w.sfx, u)
-		}
+		ref := w.target(p, u)
 		if rec := w.req(u, "POST", p+ref+"/time/start", nil); rec.Code != http.StatusOK {
 			t.Fatalf("%s: %d %s", p, rec.Code, rec.Body.String())
 		}
@@ -228,7 +234,7 @@ func TestTimeStartWebTwice(t *testing.T) {
 		}
 	}
 	// ein Start an anderer Stelle beendet die laufende Aufgabenzeit und sagt es
-	rec = w.req(u, "POST", "/tickets/"+newRefUUID()+"/time/start", nil)
+	rec = w.req(u, "POST", "/tickets/"+w.ticketFor(u)+"/time/start", nil)
 	if rec.Code != http.StatusOK || notice(t, rec) != "Die laufende Zeit „Bearbeitung“ wurde beendet." || !strings.Contains(rec.Body.String(), "„Bearbeitung“ wurde beendet") {
 		t.Errorf("Wechsel: %d %q %s", rec.Code, notice(t, rec), rec.Body.String())
 	}
@@ -378,10 +384,7 @@ func TestFaultStartTimeShowsSentence(t *testing.T) {
 	for i, p := range []string{"/faults/", "/tickets/", "/tasks/"} {
 		u := w.person("twfs" + strconv.Itoa(i))
 		w.exec(`INSERT INTO work_sessions (user_id, ref_type, ref_id, infrastructure_id, title, started_at) VALUES ($1::uuid, 'plant', $2::uuid, $2::uuid, 'Rüsten', now() - interval '10 minutes')`, u, plant)
-		ref := newRefUUID()
-		if p == "/tasks/" { // auf eine Aufgabe, die es nicht gibt, wird nicht gebucht
-			ref = w.id(`INSERT INTO tasks (title, created_by) VALUES ($1, $2::uuid) RETURNING id::text`, "Zeit-Aufgabe "+w.sfx, u)
-		}
+		ref := w.target(p, u)
 		rec := w.req(u, "POST", p+ref+"/time/start", nil)
 		body := rec.Body.String()
 		note, _ := url.PathUnescape(rec.Header().Get("X-PDH-Notice"))

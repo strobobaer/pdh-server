@@ -37,7 +37,8 @@ func stampLines(s Stamp) (number, release string) {
 	if s.Draft {
 		return number, "Entwurf – noch nicht freigegeben"
 	}
-	if s.ReleasedAt.IsZero() {
+	// Mitgelieferte Vorlagen hat keine Person freigegeben; „Freigegeben von System“ sagt dem Empfänger eines Scheins nichts.
+	if s.ReleasedAt.IsZero() || s.ReleasedBy == "" || s.ReleasedBy == "System" {
 		return number, ""
 	}
 	release = "Freigegeben von " + s.ReleasedBy + " am " + s.ReleasedAt.In(time.Local).Format("02.01.2006, 15:04") + " Uhr"

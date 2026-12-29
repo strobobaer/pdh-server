@@ -137,6 +137,9 @@ func (h *Handler) CreateTeam(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
+	if response.Refused(w, response.Need("name", in.Name, "Bitte einen Namen angeben")) {
+		return
+	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
 	t, err := h.svc.CreateTeam(r.Context(), &in, userID)
 	if err != nil {
@@ -156,12 +159,21 @@ func (h *Handler) ListTeams(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) UpdateTeam(w http.ResponseWriter, r *http.Request) {
-	var in CreateTeamInput
+	var in struct {
+		Name  *string `json:"name"` // fehlt = bleibt; leer = Ablehnung
+		Phone string  `json:"phone"`
+	}
 	if err := decode(r, &in); err != nil {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
-	if err := h.svc.UpdateTeam(r.Context(), chi.URLParam(r, "id"), in.Name, in.Phone); err != nil {
+	name := ""
+	if in.Name != nil {
+		if name = *in.Name; response.Refused(w, response.Need("name", name, "Bitte einen Namen angeben")) {
+			return
+		}
+	}
+	if err := h.svc.UpdateTeam(r.Context(), chi.URLParam(r, "id"), name, in.Phone); err != nil {
 		response.Error(w, 500, err.Error())
 		return
 	}
