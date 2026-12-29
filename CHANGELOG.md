@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.498] – 2026-12-29
+
+### Behoben
+- Update: Startet das PDH oder der Server während des Bauens oder im Countdown neu, läuft es mit der bisherigen Version weiter. Die neue Version wird erst nach der Rückfallkopie der Datenbank eingesetzt.
+- Update: Nach einem Stromausfall macht das Update an der richtigen Stelle weiter; die Rückfallkopie wird dabei neu angelegt.
+- Update: Lässt sich die neue Version nicht einsetzen, läuft sofort wieder die bisherige. Die Datenbank bleibt dann unberührt.
+- Zurücksetzen: Das bisherige Programm kommt jetzt vor der Datenbank zurück. Es läuft auch dann wieder, wenn der alte Stand nicht neu gebaut werden kann.
+- Update: Zwei Updates gleichzeitig (Oberfläche und Konsole) sind nicht mehr möglich; das zweite wird abgelehnt.
+- Beim Update **auf** diese Version gilt noch der alte Ablauf; der Schutz wirkt ab dem nächsten Update.
+
 ## [0.82.496] – 2026-12-29
 
 ### Neu

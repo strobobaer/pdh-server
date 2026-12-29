@@ -614,8 +614,11 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     (Einladen, Sperren, Sammlungen) wirklich erlaubt, Anmeldung über das PDH (OpenID Connect, das PDH ist bisher kein Anbieter dafür),
     eigene Adresse mit Zertifikat, Sicherung, Umzug im Verbund, Updates, vergessenes Master-Kennwort, Lizenz (AGPL, nur als eigener Dienst).
 
-30. **Update am Einzelserver, Folgepaket:** `install_update.sh` tauscht `bin/pdh` schon vor dem Countdown; startet das PDH in dieser Zeit neu,
-    läuft bereits die neue Version und migriert vor der Rückfallkopie. Tausch erst nach dem Countdown (Fund aus der Prüfung zu 0.82.495).
+30. **Update am Einzelserver, Folgepaket** (Plan `2026-12-29-update-tausch-nach-countdown.md`): mit 0.82.498 gebaut, keine Migration; offen Probe am
+    Testverbund und an einem echten Einzelserver. Der Schutz wirkt erst beim Update **nach** 0.82.498 (davor bauen altes Skript und alter Agent).
+    Dauerregeln: `bin/pdh` ersetzt im Update nur `swap_in`, unmittelbar vor dem Neustart; was bereitliegt oder läuft, sagen die Prüfsummen in
+    `/var/lib/pdh-build/stage` (`.bereit`, `.eingesetzt`, `.rueckweg`; Agent liest sie in `stage.go`), nie Dateinamen oder der Quelltext;
+    `.bereit` fällt erst am Ende des Abschlusses. Im Rückweg kommt das alte Programm vor der Datenbank zurück (`--program-back`).
 
 31. **Druckvorschau überall** (Anwender 29.12.2026, **als Nächstes**, sobald die Etikettenvorlagen (`etiketten-text`) fertig sind): Jeder Ausdruck
     geht zuerst in eine Vorschau, dann „Drucken“ oder „Abbrechen“ – Listen, Berichte, Formulare, Scheine, Etiketten, Kanban, auch am
