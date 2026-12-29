@@ -5,8 +5,11 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/assignees"
 )
@@ -27,77 +30,74 @@ func (h *Handler) companyAssignedText(ctx context.Context, id string) string {
 	return "Du bist jetzt zuständig: " + name + ".\n" + h.companyLink(id)
 }
 
+// companyRemindCond: laufende Pflicht im Vorlauf oder überfällig, an diese Frist noch nicht erinnert ($1 = heute).
+const companyRemindCond = `ld.scope = 'company' AND ld.ended_at IS NULL AND ld.next_due - ld.remind_days <= $1::date
+	AND (CASE WHEN ld.next_due < $1::date THEN ld.overdue_reminded_due ELSE ld.reminded_due END) IS DISTINCT FROM ld.next_due`
+
 // runCompanyReminders erinnert die Zuständigen, ohne Zuständige die Administratoren.
 func (h *Handler) runCompanyReminders(ctx context.Context) (int, error) {
-	today := listToday()
-	rows, err := h.db.Query(ctx, legalDutySelect+` WHERE ld.scope = 'company' AND ld.ended_at IS NULL AND ld.next_due - ld.remind_days <= $1::date
-		AND (CASE WHEN ld.next_due < $1::date THEN ld.overdue_reminded_due ELSE ld.reminded_due END) IS DISTINCT FROM ld.next_due
-		ORDER BY ld.next_due, ld.id`, today.Format(dayISO))
+	today := listToday().Format(dayISO)
+	rows, err := h.db.Query(ctx, `SELECT ld.id::text FROM legal_duties ld WHERE `+companyRemindCond+` ORDER BY ld.next_due, ld.id`, today)
 	if err != nil {
 		return 0, err
 	}
-	var list []legalDuty
-	for rows.Next() {
-		d, err := scanLegalDuty(rows)
-		if err != nil {
-			rows.Close()
-			return 0, err
-		}
-		list = append(list, d)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil || len(ids) == 0 {
 		return 0, err
 	}
+	admins := h.adminIDs(ctx)
 	sent := 0
-	for _, d := range list {
-		// Empfänger zuerst: ohne Empfänger bleibt die Erinnerung offen und kommt im nächsten Lauf
-		to, err := h.companyRecipients(ctx, d)
+	for _, id := range ids {
+		d, to, err := h.claimCompanyReminder(ctx, id, today, admins)
 		if err != nil {
 			return sent, err
 		}
 		if len(to) == 0 {
 			continue
 		}
-		col, state := "reminded_due", d.DueState()
-		if state == "overdue" {
-			col = "overdue_reminded_due"
-		}
-		tag, err := h.db.Exec(ctx, `UPDATE legal_duties SET `+col+` = next_due
-			WHERE id = $1::uuid AND ended_at IS NULL AND next_due = $2::date AND `+col+` IS DISTINCT FROM next_due`, d.ID, d.DueISO)
-		if err != nil {
-			return sent, err
-		}
-		if tag.RowsAffected() == 0 { // inzwischen erledigt, geändert oder vom anderen Server erinnert
-			continue
-		}
 		h.systemNotify(ctx, to, companyReminderText(d)+"\n"+h.companyLink(d.ID))
-		h.messengerNotify(ctx, msgEvDue, "", "", "legal_duty:"+d.ID+":"+state+":"+d.DueISO, to)
+		h.messengerNotify(ctx, msgEvDue, "", "", "legal_duty:"+d.ID+":"+d.DueState()+":"+d.DueISO, to)
 		sent++
 	}
 	return sent, nil
 }
 
-// companyRecipients: aktive Zuständige; gibt es keine, die Administratoren.
-func (h *Handler) companyRecipients(ctx context.Context, d legalDuty) ([]string, error) {
-	rows, err := h.db.Query(ctx, `SELECT id::text FROM users u WHERE u.active AND NOT u.is_bot AND EXISTS (SELECT 1 FROM record_assignees ra
-		WHERE ra.ref_type = $1 AND ra.ref_id = $2::uuid AND ra.user_id = u.id)`, assignees.LegalDuty, d.ID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var to []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
+// claimCompanyReminder sperrt die Pflicht, liest sie samt Empfängern neu und merkt sich die Erinnerung. Ohne Empfänger ist
+// nichts zu senden: inzwischen erledigt, geändert, vom anderen Server erinnert – oder es gibt niemanden, dann bleibt sie offen.
+func (h *Handler) claimCompanyReminder(ctx context.Context, id, today string, admins []string) (d legalDuty, to []string, err error) {
+	err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		var one int
+		err := tx.QueryRow(ctx, `SELECT 1 FROM legal_duties ld WHERE ld.id = $2::uuid AND `+companyRemindCond+` FOR UPDATE`, today, id).Scan(&one)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
 		}
-		to = append(to, id)
+		if err != nil {
+			return err
+		}
+		// neue Anweisung nach der Sperre: sieht auch einen eben gespeicherten Wechsel der Zuständigen
+		if d, err = scanLegalDuty(tx.QueryRow(ctx, legalDutySelect+` WHERE ld.id = $1::uuid`, id)); err != nil {
+			return err
+		}
+		if to, err = assignees.Active(ctx, tx, companyRef, id); err != nil {
+			return err
+		}
+		if len(to) == 0 {
+			to = admins
+		}
+		if len(to) == 0 {
+			return nil
+		}
+		col := "reminded_due"
+		if d.DueState() == "overdue" {
+			col = "overdue_reminded_due"
+		}
+		_, err = tx.Exec(ctx, `UPDATE legal_duties SET `+col+` = next_due WHERE id = $1::uuid`, id)
+		return err
+	})
+	if err != nil {
+		to = nil
 	}
-	if err := rows.Err(); err != nil || len(to) > 0 {
-		return to, err
-	}
-	return h.adminIDs(ctx), nil
+	return d, to, err
 }
 
 func companyReminderText(d legalDuty) string {

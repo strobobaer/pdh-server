@@ -136,12 +136,12 @@ func (e *companyEnv) send(uid, path string, f url.Values, files ...string) (int,
 }
 
 func (e *companyEnv) doneForm(id, day, result string) url.Values {
-	return url.Values{"rev": {e.rev(id)}, "token": {uuid.NewString()}, "done_on": {day}, "result": {result}, "note": {"12 Personen"}}
+	return url.Values{"rev": {e.rev(id)}, "stand": {e.stand(e.boss, id, "erledigt")}, "token": {uuid.NewString()}, "done_on": {day}, "result": {result}, "note": {"12 Personen"}}
 }
 
 func (e *companyEnv) form(title string, kv ...string) url.Values {
 	f := url.Values{"source_id": {e.src}, "title": {title + " " + e.sfx}, "paragraph": {"§ 1"}, "binding": {"required"}, "kind": {"instruction"},
-		"interval_months": {"12"}, "remind_days": {"30"}, "needs_file": {"1"}, "assignees_sent": {"1"}}
+		"interval_months": {"12"}, "remind_days": {"30"}, "needs_file": {"1"}, "assignees_sent": {"1"}, "token": {uuid.NewString()}}
 	for i := 0; i+1 < len(kv); i += 2 {
 		f.Add(kv[i], kv[i+1])
 	}
@@ -573,7 +573,7 @@ func TestLegalCompanyReminders(t *testing.T) {
 	items, err := e.h.companyDueItems(e.req("GET", "/", e.helper, nil), "de")
 	e.must(err)
 	var titles []string
-	for _, it := range items {
+	for _, it := range mergeDue(items) {
 		titles = append(titles, it.Title)
 	}
 	if got := strings.Join(titles, "|"); got != "Spaet "+e.sfx+"|Bald "+e.sfx+"|Offen "+e.sfx {

@@ -26,7 +26,7 @@
         <td class="lb-wrap" data-label="{{t "Pflicht"}}"><a href="/rechtsquellen/betrieb/{{.ID}}"><b>{{.Title}}</b></a><br><span class="lg-muted">{{t .KindLabel}} · {{.TermText $d.Lang}}</span>{{if .Changed}}<br><span class="badge b-amber">{{t "Vorschrift geändert – bitte prüfen"}}</span>{{end}}</td>
         <td class="lb-wrap" data-label="{{t "Nächste Frist"}}">{{with .DueText}}{{.}} {{end}}<span class="badge {{.DueClass}}">{{.DueLabel $d.Lang}}</span></td>
         <td class="lb-wrap" data-label="{{t "Abteilung"}}">{{or .Dept (t "Ganzer Betrieb")}}</td>
-        <td class="lb-wrap" data-label="{{t "Zuständig"}}">{{or .Responsible "–"}}</td>
+        <td class="lb-wrap" data-label="{{t "Zuständig"}}">{{or .Responsible "–"}}{{if .ResponsibleGone}} <span class="badge b-amber">{{t "nicht mehr aktiv"}}: {{.Gone}}</span>{{end}}</td>
         <td class="lb-wrap" data-label="{{t "Vorschrift"}}">{{.SourceTitle}}<br><span class="lg-muted">{{.Paragraph}}</span></td>
       </tr>{{end}}</tbody>
     </table>
@@ -43,15 +43,15 @@
   {{if $x.Ended}}<div class="lg-warn" role="note"><span><i class="ti ti-archive" aria-hidden="true"></i> <b>{{t "Diese Pflicht ist beendet."}}</b> {{$x.EndedText}}{{with $x.EndReason}}<br>{{t "Begründung"}}: {{.}}{{end}}</span>
     {{if $x.CanEdit}}<form method="post" action="/rechtsquellen/betrieb/{{$x.ID}}/wieder" data-band-action><input type="hidden" name="rev" value="{{$x.Rev}}"><button type="submit" class="btn btn-small"><i class="ti ti-player-play" aria-hidden="true"></i> {{t "Wieder aufnehmen"}}</button></form>{{end}}</div>
   {{else if or (eq $x.SourceApplies "no") $x.SourceReplaced}}<div class="lg-warn" role="note"><span><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Die Vorschrift gilt nicht für euch oder wurde ersetzt. Diese Pflicht erinnert weiter, bis sie beendet wird."}}</span></div>{{end}}
-  {{if and $x.Changed (not $x.Ended)}}<div class="lg-warn" role="note"><span><i class="ti ti-alert-circle" aria-hidden="true"></i> <b>{{t "Vorschrift geändert – bitte prüfen"}}</b> {{if $x.OpenProposal}}{{t "Zuerst über den Vorschlag zur Vorschrift entscheiden."}}{{else}}{{t "Passt die Pflicht noch? Die Frist ändert das PDH nicht."}}{{end}}</span>
-    {{if and $x.CanEdit (not $x.OpenProposal)}}<form method="post" action="/rechtsquellen/betrieb/{{$x.ID}}/bestaetigen" data-band-action><input type="hidden" name="stand" value="{{$x.State}}"><button type="submit" class="btn btn-small"><i class="ti ti-check" aria-hidden="true"></i> {{t "Geprüft, passt"}}</button></form>{{end}}</div>{{end}}
+  {{if $x.Changed}}<div class="lg-warn" role="note"><span><i class="ti ti-alert-circle" aria-hidden="true"></i> <b>{{t "Vorschrift geändert – bitte prüfen"}}</b> {{if $x.OpenProposal}}{{t "Zuerst über den Vorschlag zur Vorschrift entscheiden."}}{{else}}{{t "Passt die Pflicht noch? Die Frist ändert das PDH nicht."}}{{end}}</span>
+    {{if and $x.CanEdit (not $x.OpenProposal)}}<form method="post" action="/rechtsquellen/betrieb/{{$x.ID}}/bestaetigen" data-band-action><input type="hidden" name="rev" value="{{$x.Rev}}"><input type="hidden" name="stand" value="{{$x.State}}"><button type="submit" class="btn btn-small"><i class="ti ti-check" aria-hidden="true"></i> {{t "Geprüft, passt"}}</button></form>{{end}}</div>{{end}}
   <section class="card lg-card">
     <div class="card-title"><span><i class="ti ti-building" aria-hidden="true"></i> {{t "Pflicht"}}</span></div>
     <dl class="lg-dl">
       <dt>{{t "Nächste Frist"}}</dt><dd>{{or $x.DueText "–"}}{{with $x.WorkDay}} <span class="lg-muted">· {{t "Arbeitstag davor"}}: {{.}}</span>{{end}}</dd>
       <dt>{{t "Turnus"}}</dt><dd>{{$x.TermText .Lang}} <span class="lg-muted">· {{t "Erinnern (Tage vorher)"}}: {{$x.Remind}}</span></dd>
       <dt>{{t "Zuletzt erledigt"}}</dt><dd>{{or $x.LastText "–"}}</dd>
-      <dt>{{t "Zuständig"}}</dt><dd>{{or $x.Responsible (t "niemand – die Administratoren werden erinnert")}}</dd>
+      <dt>{{t "Zuständig"}}</dt><dd>{{or $x.Responsible (t "niemand – die Administratoren werden erinnert")}}{{if $x.ResponsibleGone}} <span class="badge b-amber">{{t "nicht mehr aktiv"}}: {{$x.Gone}}</span>{{end}}</dd>
       <dt>{{t "Abteilung"}}</dt><dd>{{or $x.Dept (t "Ganzer Betrieb")}}</dd>
       <dt>{{t "Vorschrift"}}</dt><dd>{{if $x.SourceSeen}}<a href="/rechtsquellen?id={{$x.SourceID}}">{{$x.SourceTitle}}</a>{{else}}{{$x.SourceTitle}}{{end}} · {{$x.Paragraph}}{{with $x.Link}} · <a href="{{.}}" target="_blank" rel="noopener"><i class="ti ti-external-link" aria-hidden="true"></i> {{t "Quelle öffnen"}}</a>{{end}}<br><span class="lg-muted">{{t "bestätigt"}} {{$x.ConfirmedText}}</span></dd>
       {{with $x.Inspector}}<dt>{{t "Wer erledigen darf"}}</dt><dd>{{.}}</dd>{{end}}
@@ -63,7 +63,7 @@
   <section class="card lg-card" id="erledigen">
     <div class="card-title"><span><i class="ti ti-check" aria-hidden="true"></i> {{t "Erledigt"}}</span></div>
     <form class="lg-duty-form" method="post" action="/rechtsquellen/betrieb/{{$x.ID}}/erledigt" enctype="multipart/form-data" data-band-action>
-      <input type="hidden" name="rev" value="{{$x.Rev}}"><input type="hidden" name="token" value="{{.Done.Token}}">
+      <input type="hidden" name="rev" value="{{$x.Rev}}"><input type="hidden" name="stand" value="{{$x.BasisStamp}}"><input type="hidden" name="token" value="{{.Done.Token}}">
       <label class="lb-f"><span>{{t "Erledigt am"}} *</span><input class="form-input" type="date" name="done_on" required max="{{.Today}}" value="{{.Done.Day}}"></label>
       <label class="lb-f"><span>{{t "Ergebnis"}}</span><select class="form-input" name="result">{{range .Results}}<option value="{{.Key}}"{{if eq .Key $d.Done.Result}} selected{{end}}>{{t .Label}}</option>{{end}}</select></label>
       <label class="lb-f"><span>{{t "Notiz (zum Beispiel wer teilgenommen hat)"}}</span><textarea class="form-input" name="note" rows="2" maxlength="2000">{{.Done.Note}}</textarea></label>
@@ -106,7 +106,7 @@
 {{define "company-form"}}{{$x := .Form}}
   <h2 class="lg-h">{{if $x.ID}}{{t "Betriebliche Pflicht bearbeiten"}}{{else}}{{t "Neue betriebliche Pflicht"}}{{end}}</h2>
   <form class="lg-duty-form" method="post" action="/rechtsquellen/betrieb{{with $x.ID}}/{{.}}{{end}}" data-free-day{{if $x.ID}} data-band-save{{else}} data-lg-wizard data-band-action{{end}}>
-    <input type="hidden" name="rev" value="{{$x.Rev}}">
+    <input type="hidden" name="rev" value="{{$x.Rev}}">{{if not $x.ID}}<input type="hidden" name="token" value="{{$x.FormToken}}">{{end}}
     <fieldset data-lg-step><legend>{{t "Was ist zu tun?"}}</legend>
       <label class="lb-f"><span>{{t "Bezeichnung"}} *</span><input class="form-input" name="title" maxlength="200" required value="{{$x.Title}}" placeholder="{{t "z. B. Jährliche Unterweisung"}}"></label>
       <label class="lb-f"><span>{{t "Art"}}</span><select class="form-input" name="kind">{{range .Kinds}}<option value="{{.Key}}"{{if eq .Key $x.Kind}} selected{{end}}>{{t .Label}}</option>{{end}}</select></label>

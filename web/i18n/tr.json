@@ -9217,5 +9217,10 @@
  "z. B. Vorgesetzte oder Fachkraft für Arbeitssicherheit": "örn. amir veya iş güvenliği uzmanı",
  "„Vollständig erledigt“ nur mit Datei": "“Tamamen tamamlandı” yalnızca dosyayla",
  "Keine betriebliche Pflicht ist fällig.": "Vadesi gelen işletme yükümlülüğü yok.",
- "Pflichten ohne Anlage, die überfällig oder bald fällig sind oder keine Frist haben: die du sehen darfst oder für die du zuständig bist": "Tesise bağlı olmayan, gecikmiş, yakında vadesi gelecek veya tarihi olmayan yükümlülükler: görebildiklerin veya sorumlu olduğun yükümlülükler"
+ "Pflichten ohne Anlage, die überfällig oder bald fällig sind oder keine Frist haben: die du sehen darfst oder für die du zuständig bist": "Tesise bağlı olmayan, gecikmiş, yakında vadesi gelecek veya tarihi olmayan yükümlülükler: görebildiklerin veya sorumlu olduğun yükümlülükler",
+ "Nachweis gespeichert. Die Frist bleibt stehen: Vom Tag der Erledigung aus gerechnet läge sie früher.": "Kanıt kaydedildi. Son tarih değişmedi: tamamlanma gününden hesaplansaydı daha erken olurdu.",
+ "Das Formular ist veraltet. Bitte noch einmal speichern.": "Form güncel değil. Lütfen tekrar kaydedin.",
+ "Dieses Formular ist schon gespeichert, aber mit anderen Angaben. Bitte die Pflicht in der Liste öffnen und dort ändern. Soll es eine weitere Pflicht sein, noch einmal speichern.": "Bu form zaten kaydedildi, ancak farklı bilgilerle. Lütfen yükümlülüğü listeden açıp orada değiştirin. Başka bir yükümlülük olacaksa tekrar kaydedin.",
+ "Die Vorschrift wurde inzwischen geändert. Bitte den neuen Stand prüfen und den Nachweis noch einmal speichern.": "Mevzuat bu arada değiştirildi. Lütfen yeni durumu kontrol edip kanıtı tekrar kaydedin.",
+ "Dieses Formular ist schon gespeichert, aber mit anderen Angaben. Bitte unten bei den Nachweisen nachsehen. Soll es ein weiterer Nachweis sein, die Datei neu wählen und noch einmal speichern.": "Bu form zaten kaydedildi, ancak farklı bilgilerle. Lütfen aşağıdaki kanıtlara bakın. Başka bir kanıt olacaksa dosyayı yeniden seçip tekrar kaydedin."
 }

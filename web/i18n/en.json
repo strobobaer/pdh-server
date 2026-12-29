@@ -9217,5 +9217,10 @@
  "z. B. Vorgesetzte oder Fachkraft für Arbeitssicherheit": "e.g. supervisor or occupational safety specialist",
  "„Vollständig erledigt“ nur mit Datei": "“Fully done” only with a file",
  "Keine betriebliche Pflicht ist fällig.": "No company duty is due.",
- "Pflichten ohne Anlage, die überfällig oder bald fällig sind oder keine Frist haben: die du sehen darfst oder für die du zuständig bist": "Duties without equipment that are overdue, due soon or have no due date: those you may see or are responsible for"
+ "Pflichten ohne Anlage, die überfällig oder bald fällig sind oder keine Frist haben: die du sehen darfst oder für die du zuständig bist": "Duties without equipment that are overdue, due soon or have no due date: those you may see or are responsible for",
+ "Nachweis gespeichert. Die Frist bleibt stehen: Vom Tag der Erledigung aus gerechnet läge sie früher.": "Proof saved. The due date stays: counted from the day of completion it would be earlier.",
+ "Das Formular ist veraltet. Bitte noch einmal speichern.": "The form is out of date. Please save again.",
+ "Dieses Formular ist schon gespeichert, aber mit anderen Angaben. Bitte die Pflicht in der Liste öffnen und dort ändern. Soll es eine weitere Pflicht sein, noch einmal speichern.": "This form has already been saved, but with different details. Please open the duty in the list and change it there. If it is meant to be another duty, save again.",
+ "Die Vorschrift wurde inzwischen geändert. Bitte den neuen Stand prüfen und den Nachweis noch einmal speichern.": "The regulation has been changed in the meantime. Please check the new version and save the proof again.",
+ "Dieses Formular ist schon gespeichert, aber mit anderen Angaben. Bitte unten bei den Nachweisen nachsehen. Soll es ein weiterer Nachweis sein, die Datei neu wählen und noch einmal speichern.": "This form has already been saved, but with different details. Please check the proofs below. If it is meant to be another proof, choose the file again and save once more."
 }

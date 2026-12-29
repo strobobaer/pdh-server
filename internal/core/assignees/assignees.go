@@ -246,6 +246,29 @@ func Load(ctx context.Context, q Q, refType string, ids []string) (map[string][]
 	return out, rows.Err()
 }
 
+// Active: die Zuständigen, die noch angemeldet werden können – Empfänger von Hinweisen, in Reihenfolge.
+func Active(ctx context.Context, q Q, refType, id string) ([]string, error) {
+	if !Supported(refType) {
+		return nil, ErrUnknownRef
+	}
+	rows, err := q.Query(ctx, `SELECT u.id::text FROM record_assignees ra JOIN users u ON u.id = ra.user_id
+		WHERE ra.ref_type = $1 AND ra.ref_id = $2::uuid AND u.active AND NOT u.is_bot ORDER BY ra.position, ra.created_at, ra.user_id`, Ref(refType), id)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// GoneNames: SQL-Ausdruck mit den Namen der gesperrten Zuständigen des Vorgangs <alias> („“ = keine).
+func GoneNames(refType, alias string) string {
+	if !Supported(refType) {
+		panic("assignees.GoneNames: unbekannte Art " + refType)
+	}
+	return `COALESCE((SELECT string_agg(trim(u.first_name || ' ' || u.last_name), ', ' ORDER BY ra.position, ra.created_at, ra.user_id)
+		FROM record_assignees ra JOIN users u ON u.id = ra.user_id
+		WHERE ra.ref_type = '` + Ref(refType) + `' AND ra.ref_id = ` + alias + `.id AND NOT u.active), '')`
+}
+
 // JSON: SQL-Ausdruck mit den Zuständigen des Vorgangs <alias> als Liste [{"id","name"}] in Reihenfolge –
 // für Abfragen, die Zeile und Liste in einem Stand lesen (Ziel: []Person).
 func JSON(refType, alias string) string {

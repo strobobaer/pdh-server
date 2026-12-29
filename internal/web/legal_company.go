@@ -14,7 +14,10 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -51,7 +54,9 @@ type companyDuty struct {
 	Rev                          int // Stand: Ändern, Erledigen und Beenden verlangen den gezeigten
 	Assigned                     []assignees.Person
 	ProofCount                   int
-	SourceSeen                   bool // die Person darf das Kataster öffnen
+	Gone                         string // gesperrte Zuständige, mit Namen
+	FormToken                    string // Kennung des Anlegeformulars
+	SourceSeen                   bool   // die Person darf das Kataster öffnen
 	CanEdit, CanDone, CanConfirm bool
 }
 
@@ -61,7 +66,7 @@ var companyDutyCols = `, ld.scope = 'company', COALESCE(ld.department_id::text, 
 	COALESCE((SELECT to_char(ds.set_day, 'DD.MM.YYYY') FROM due_shifts ds WHERE ds.ref_type = 'legal_duty' AND ds.ref_id = ld.id
 		AND ds.planned_day = ld.next_due AND ds.set_day <> ds.planned_day), ''),
 	ld.ended_at, COALESCE(TRIM(eu.first_name || ' ' || eu.last_name), ''), ld.end_reason, ld.rev, ` + assignees.JSON(assignees.LegalDuty, "ld") + `,
-	(SELECT count(*) FROM legal_duty_log dl WHERE dl.duty_id = ld.id)`
+	(SELECT count(*) FROM legal_duty_log dl WHERE dl.duty_id = ld.id), ` + assignees.GoneNames(assignees.LegalDuty, "ld")
 
 func (d companyDuty) AssignedNames() string {
 	names := make([]string, len(d.Assigned))
@@ -75,8 +80,26 @@ func (d companyDuty) assignedTo(uid string) bool {
 	return slices.ContainsFunc(d.Assigned, func(p assignees.Person) bool { return p.ID == uid })
 }
 
+// BasisStamp: Vorschrift und Fundstelle, wie die Seite sie zeigt. „Erledigt“ schickt ihn mit; der Nachweis hält sie fest.
+func (d legalDuty) BasisStamp() string {
+	return formSum(d.SourceTitle, d.Paragraph, d.SourceEdition, d.State)[:16]
+}
+
+// formSum: Prüfsumme über Angaben eines Formulars, in dieser Reihenfolge.
+func formSum(parts ...any) string {
+	s := sha256.New()
+	for _, p := range parts {
+		fmt.Fprintf(s, "%q\n", fmt.Sprint(p))
+	}
+	return hex.EncodeToString(s.Sum(nil))
+}
+
 func (d companyDuty) LastText() string { return isoDay(d.LastISO) }
 func (d companyDuty) DueText() string  { return isoDay(d.DueISO) }
+
+// exactTerm: Höchstfrist einer betrieblichen Pflicht – es zählt der Tag der Erledigung, weder der verlegte Termin noch das
+// Monatsende verlängern sie.
+func (d legalDuty) exactTerm() bool { return d.Company && d.TermMax && d.Months > 0 }
 
 // DueState: ended, once (einmalig erledigt), open (ohne Frist – fällt sonst niemandem auf), overdue, soon, ok.
 func (d legalDuty) DueState() string {
@@ -346,14 +369,20 @@ func (h *Handler) renderCompany(w http.ResponseWriter, r *http.Request, d LegalC
 		}
 	}
 	if d.Form != nil {
+		if d.Form.ID == "" && d.Form.FormToken == "" {
+			d.Form.FormToken = uuid.NewString()
+		}
 		if err := h.fillCompanyForm(r, &d); err != nil {
 			fail(err, "formular der pflicht")
 		}
 	}
 	if d.Sel != nil {
 		d.CanDelete = d.Sel.ProofCount == 0 && h.companyRight(r, permLegalAdmin, d.Sel.DeptID)
+		if d.Done == (companyDoneForm{}) {
+			d.Done = companyDoneForm{Day: d.Today, Result: "done"}
+		}
 		if d.Done.Token == "" {
-			d.Done = companyDoneForm{Day: d.Today, Result: "done", Token: uuid.NewString()}
+			d.Done.Token = uuid.NewString()
 		}
 		if d.Proofs, err = h.companyProofs(r.Context(), d.Sel.ID); err != nil {
 			fail(err, "nachweise lesen")
@@ -449,6 +478,8 @@ func (h *Handler) companyMessage(r *http.Request) string {
 		return tr(lang, "Gelöscht.")
 	case "done":
 		return tr(lang, "Nachweis gespeichert.")
+	case "done-kept":
+		return tr(lang, "Nachweis gespeichert. Die Frist bleibt stehen: Vom Tag der Erledigung aus gerechnet läge sie früher.")
 	case "file":
 		return tr(lang, "Datei gespeichert.")
 	}
@@ -579,23 +610,43 @@ func companyDue() string {
 		OR (ld.next_due IS NULL AND NOT (COALESCE(ld.interval_months, -1) = 0 AND ld.last_done IS NOT NULL)))`
 }
 
-// companyDueItems: Zeilen für die Übersichten, ohne Frist zuletzt.
-func (h *Handler) companyDueItems(r *http.Request, lang string) ([]listItem, error) {
+// dueListItem: Zeile einer Übersicht mit ihrer Frist (JJJJ-MM-TT, leer = ohne).
+type dueListItem struct {
+	listItem
+	Due string
+}
+
+// mergeDue mischt Zeilen nach Frist, ohne Frist zuletzt.
+func mergeDue(lists ...[]dueListItem) []listItem {
+	all := slices.Concat(lists...)
+	slices.SortStableFunc(all, func(a, b dueListItem) int {
+		if (a.Due == "") != (b.Due == "") {
+			return strings.Compare(b.Due, a.Due)
+		}
+		return strings.Compare(a.Due, b.Due)
+	})
+	out := make([]listItem, len(all))
+	for i, it := range all {
+		out[i] = it.listItem
+	}
+	return out
+}
+
+// companyDueItems: Zeilen für die Übersichten.
+func (h *Handler) companyDueItems(r *http.Request, lang string) ([]dueListItem, error) {
 	rows, err := h.companyDuties(r, companyDue())
 	if err != nil {
 		return nil, err
 	}
-	var dated, undated []listItem
+	var out []dueListItem
 	for _, d := range rows {
 		it := listItem{Icon: "ti-building", Title: d.Title, Sub: joinSub(d.Dept, d.Responsible), URL: companyURL + "/" + d.ID, Badge: d.DueText(), BadgeClass: d.DueClass()}
 		if d.DueISO == "" {
 			it.Badge = tr(lang, "ohne Frist")
-			undated = append(undated, it)
-			continue
 		}
-		dated = append(dated, it)
+		out = append(out, dueListItem{it, d.DueISO})
 	}
-	return append(dated, undated...), nil
+	return out, nil
 }
 
 // loadListLegalCompany: Widget „Betriebliche Pflichten“ – auch für Zuständige ohne Recht am Kataster.
@@ -604,6 +655,7 @@ func loadListLegalCompany(h *Handler, ctx context.Context, uid string, _ WidgetI
 	if r == nil || err != nil {
 		return []listItem(nil), err
 	}
-	out, err := h.companyDueItems(r, ctxLang(ctx))
+	rows, err := h.companyDueItems(r, ctxLang(ctx))
+	out := mergeDue(rows)
 	return out[:min(len(out), widgetRows)], err
 }

@@ -28,6 +28,8 @@ import (
 var (
 	errCompanyEnded = uiError("Diese Pflicht ist beendet. Bitte zuerst wieder aufnehmen.")
 	errCompanyDept  = uiError("Für diese Abteilung darfst du keine Pflichten eintragen.")
+	errCompanyStale = uiError("Das Formular ist veraltet. Bitte noch einmal speichern.")
+	errCompanyUsed  = uiError("Dieses Formular ist schon gespeichert, aber mit anderen Angaben. Bitte die Pflicht in der Liste öffnen und dort ändern. Soll es eine weitere Pflicht sein, noch einmal speichern.")
 	errCompanyProof = uiError("Zu dieser Pflicht gibt es Nachweise. Sie bleiben erhalten: Bitte die Pflicht beenden statt löschen.")
 )
 
@@ -59,6 +61,9 @@ func parseCompanyDuty(v url.Values) (legalDuty, error) {
 	d.Company, d.DeptID, d.NeedsFile = true, strings.TrimSpace(v.Get("department_id")), v.Get("needs_file") != ""
 	d.DueISO, d.Rev = strings.TrimSpace(v.Get("next_due")), 0
 	d.Rev, _ = strconv.Atoi(v.Get("rev"))
+	if t := v.Get("token"); bareUUIDRe.MatchString(t) {
+		d.FormToken = t
+	}
 	for _, id := range v["assignees"] {
 		if bareUUIDRe.MatchString(id) && !d.assignedTo(id) {
 			d.Assigned = append(d.Assigned, assignees.Person{ID: id})
@@ -145,6 +150,9 @@ func (h *Handler) LegalCompanySaveWeb(w http.ResponseWriter, r *http.Request) {
 	case !h.mayEditCompany(r, d.DeptID):
 		again(http.StatusForbidden, errCompanyDept)
 		return
+	case id == "" && d.FormToken == "":
+		again(http.StatusConflict, errCompanyStale)
+		return
 	case id != "" && old.Ended:
 		again(http.StatusConflict, errCompanyEnded)
 		return
@@ -158,6 +166,7 @@ func (h *Handler) LegalCompanySaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	d.DueISO = day
 	var change assignees.Change
+	twice := false
 	err := pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
 		var state string
 		if err := tx.QueryRow(ctx, `SELECT `+legalStateSQL+`, s.title FROM legal_sources s WHERE s.id = $1::uuid FOR UPDATE`, d.SourceID).Scan(&state, &d.SourceTitle); err != nil {
@@ -186,10 +195,25 @@ func (h *Handler) LegalCompanySaveWeb(w http.ResponseWriter, r *http.Request) {
 		args := []any{d.SourceID, d.Title, d.Paragraph, d.Link, d.Description, d.Binding, d.Kind, d.monthsArg(), d.Remind, d.MonthEnd,
 			d.Inspector, d.Proof, d.DeptID, state, uid, d.TermMax && d.Months > 0, d.NeedsFile, d.DueISO}
 		if id == "" {
-			if err := tx.QueryRow(ctx, `INSERT INTO legal_duties (scope, source_id, title, paragraph, link, description, binding, kind, interval_months, remind_days,
-					month_end, inspector, proof, department_id, confirmed_state, confirmed_by, created_by, term_max, needs_file, next_due)
-				VALUES ('company', $1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NULLIF($13, '')::uuid, $14, NULLIF($15, '')::uuid, NULLIF($15, '')::uuid, $16, $17, NULLIF($18, '')::date)
-				RETURNING id::text`, args...).Scan(&d.ID); err != nil {
+			sum := formSum(d.SourceID, d.Title, d.Paragraph, d.Link, d.Description, d.Binding, d.Kind, d.Months, d.Remind, d.MonthEnd, d.TermMax,
+				d.Inspector, d.Proof, d.DeptID, d.NeedsFile, d.DueISO, strings.Join(d.assignedIDs(), ","))
+			err := tx.QueryRow(ctx, `INSERT INTO legal_duties (scope, source_id, title, paragraph, link, description, binding, kind, interval_months, remind_days,
+					month_end, inspector, proof, department_id, confirmed_state, confirmed_by, created_by, term_max, needs_file, next_due, form_token, form_sum)
+				VALUES ('company', $1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NULLIF($13, '')::uuid, $14, NULLIF($15, '')::uuid, NULLIF($15, '')::uuid, $16, $17, NULLIF($18, '')::date, $19::uuid, $20)
+				ON CONFLICT (form_token) DO NOTHING RETURNING id::text`, append(args, d.FormToken, sum)...).Scan(&d.ID)
+			if errors.Is(err, pgx.ErrNoRows) { // dasselbe Formular noch einmal: die Pflicht gibt es schon
+				var was string
+				if err := tx.QueryRow(ctx, `SELECT id::text, form_sum FROM legal_duties WHERE form_token = $1::uuid`, d.FormToken).Scan(&d.ID, &was); err != nil {
+					return legalGone(err)
+				}
+				if was != sum {
+					d.ID, d.FormToken = "", ""
+					return errCompanyUsed
+				}
+				twice = true
+				return nil
+			}
+			if err != nil {
 				return err
 			}
 			if err := writeHistory(ctx, tx, companyRef, d.ID, "create", "Nächste Frist", "", d.DueText(), "Pflicht angelegt: "+d.Title, uid); err != nil {
@@ -202,7 +226,7 @@ func (h *Handler) LegalCompanySaveWeb(w http.ResponseWriter, r *http.Request) {
 					confirmed_state = CASE WHEN source_id = $1::uuid THEN confirmed_state ELSE $14 END,
 					confirmed_by = CASE WHEN source_id = $1::uuid THEN confirmed_by ELSE NULLIF($15, '')::uuid END,
 					confirmed_at = CASE WHEN source_id = $1::uuid THEN confirmed_at ELSE now() END,
-					source_id = $1::uuid, term_max = $16, needs_file = $17, next_due = NULLIF($18, '')::date, rev = rev + 1, updated_at = now()
+					source_id = $1::uuid, term_max = $16, needs_file = $17, `+companyDueSet("$18")+`, rev = rev + 1, updated_at = now()
 				WHERE id = $19::uuid AND scope = 'company'`, append(args, id)...); err != nil {
 				return err
 			}
@@ -227,13 +251,23 @@ func (h *Handler) LegalCompanySaveWeb(w http.ResponseWriter, r *http.Request) {
 		again(http.StatusConflict, err)
 		return
 	}
-	duedate.Apply(ctx, h.db, duedate.LegalDuty, d.ID, true)
-	assignees.Notify(ctx, companyRef, d.ID, change, uid)
+	if !twice {
+		duedate.Apply(ctx, h.db, duedate.LegalDuty, d.ID, true)
+		assignees.Notify(ctx, companyRef, d.ID, change, uid)
+	}
 	to := companyURL + "/" + d.ID + "?ok=saved"
 	if id != "" {
 		to += "&bearbeiten=1" // nach dem Speichern an derselben Stelle bleiben
 	}
 	http.Redirect(w, r, to, http.StatusSeeOther)
+}
+
+// companyDueSet: SET-Teil für eine neue Frist (Text, leer = ohne). Mit der Frist fallen die Merker der Erinnerung weg –
+// auch wenn sie später auf einen schon einmal erinnerten Tag zurückkehrt.
+func companyDueSet(param string) string {
+	due := `NULLIF(` + param + `, '')::date`
+	return `next_due = ` + due + `, reminded_due = CASE WHEN next_due IS NOT DISTINCT FROM ` + due + ` THEN reminded_due END,
+		overdue_reminded_due = CASE WHEN next_due IS NOT DISTINCT FROM ` + due + ` THEN overdue_reminded_due END`
 }
 
 // companyFail zeigt die Pflicht mit der Meldung; ist sie inzwischen weg, die Liste.
@@ -264,7 +298,7 @@ func (h *Handler) LegalCompanyConfirmWeb(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	if _, err := h.legalConfirmDuty(r, d.ID, "company", d.DeptID); err != nil {
+	if _, err := h.legalConfirmDuty(r, d.ID, "company", d.DeptID, companyFormRev(r)); err != nil {
 		h.companyFail(w, r, d.ID, companyDoneForm{}, http.StatusConflict, err)
 		return
 	}
@@ -305,7 +339,8 @@ func (h *Handler) companyEnd(w http.ResponseWriter, r *http.Request, end bool) {
 				return errLegalDutyChanged
 			}
 			if _, err := tx.Exec(ctx, `UPDATE legal_duties SET ended_at = CASE WHEN $2::bool THEN now() END, ended_by = CASE WHEN $2::bool THEN NULLIF($3, '')::uuid END,
-					end_reason = CASE WHEN $2::bool THEN $4 ELSE '' END, rev = rev + 1, updated_at = now() WHERE id = $1::uuid`, d.ID, end, uid, reason); err != nil {
+					end_reason = CASE WHEN $2::bool THEN $4 ELSE '' END, reminded_due = CASE WHEN $2::bool THEN reminded_due END,
+					overdue_reminded_due = CASE WHEN $2::bool THEN overdue_reminded_due END, rev = rev + 1, updated_at = now() WHERE id = $1::uuid`, d.ID, end, uid, reason); err != nil {
 				return err
 			}
 			action, msg := "ended", "Pflicht beendet: "+reason

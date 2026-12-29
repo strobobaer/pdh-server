@@ -116,7 +116,7 @@ func legalTermText(lang string, months int, latest, monthEnd bool) string {
 }
 
 func (d legalDuty) TermText(lang string) string {
-	return legalTermText(lang, d.Months, d.TermMax, d.MonthEnd)
+	return legalTermText(lang, d.Months, d.TermMax, d.MonthEnd && !d.exactTerm())
 }
 
 // NextDue: früheste Frist der sichtbaren Prüfpflichten, bei einer betrieblichen Pflicht ihre eigene (TT.MM.JJJJ).
@@ -147,12 +147,13 @@ func scanLegalDuty(row pgx.Row) (d legalDuty, err error) {
 	err = row.Scan(&d.ID, &d.SourceID, &d.SourceTitle, &d.Key, &d.Title, &d.Paragraph, &d.Link, &d.Description,
 		&d.Binding, &d.Kind, &d.Months, &d.Remind, &d.MonthEnd, &d.Inspector, &d.Proof, &d.ResponsibleID, &d.Responsible,
 		&d.State, &d.Changed, &d.OpenProposal, &at, &by, &d.SourceEdition, &d.SourceApplies, &d.SourceCit, &d.SourceReplaced, &d.TermMax, &d.ResponsibleGone,
-		&d.Company, &d.DeptID, &d.Dept, &d.NeedsFile, &d.LastISO, &d.DueISO, &d.WorkDay, &ended, &d.EndedText, &d.EndReason, &d.Rev, &d.Assigned, &d.ProofCount)
+		&d.Company, &d.DeptID, &d.Dept, &d.NeedsFile, &d.LastISO, &d.DueISO, &d.WorkDay, &ended, &d.EndedText, &d.EndReason, &d.Rev, &d.Assigned, &d.ProofCount, &d.Gone)
 	if ended != nil {
 		d.Ended, d.EndedText = true, joinSub(legalDate(*ended), d.EndedText)
 	}
 	if d.Company {
-		d.Responsible = d.AssignedNames()
+		d.Responsible, d.ResponsibleGone = d.AssignedNames(), d.Gone != ""
+		d.Changed = d.Changed && !d.Ended // eine beendete Pflicht prüft niemand mehr
 	}
 	d.ConfirmedText = legalDate(at)
 	if by != "" {
@@ -340,7 +341,7 @@ func (h *Handler) LegalDutyConfirmWeb(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	source, err := h.legalConfirmDuty(r, id, "plant", "")
+	source, err := h.legalConfirmDuty(r, id, "plant", "", 0)
 	if err != nil {
 		h.renderLegalPage(w, r, legalView{sel: source, status: http.StatusConflict, err: tr(h.requestLang(r), plainErr(err))})
 		return
@@ -348,8 +349,9 @@ func (h *Handler) LegalDutyConfirmWeb(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, legalURL+"?id="+source+"&ok=saved#pflicht-"+id, http.StatusSeeOther)
 }
 
-// legalConfirmDuty bestätigt eine Pflicht der Art scope; dept = die Abteilung, für die das Recht geprüft ist.
-func (h *Handler) legalConfirmDuty(r *http.Request, id, scope, dept string) (source string, err error) {
+// legalConfirmDuty bestätigt eine Pflicht der Art scope; dept = die Abteilung, für die das Recht geprüft ist. Bei einer
+// betrieblichen Pflicht muss sie noch laufen und auf dem gezeigten Stand rev sein.
+func (h *Handler) legalConfirmDuty(r *http.Request, id, scope, dept string, rev int) (source string, err error) {
 	uid := getUser(r).ID
 	err = pgx.BeginFunc(r.Context(), h.db, func(tx pgx.Tx) error {
 		ctx := r.Context()
@@ -358,22 +360,27 @@ func (h *Handler) legalConfirmDuty(r *http.Request, id, scope, dept string) (sou
 			Scan(&source); err != nil {
 			return legalGone(err)
 		}
-		var open bool
-		if err := tx.QueryRow(ctx, `SELECT ld.title, `+legalStateSQL+`, s.edition, EXISTS (SELECT 1 FROM legal_proposals lp WHERE lp.source_id = s.id
+		var open, ended bool
+		var now int
+		if err := tx.QueryRow(ctx, `SELECT ld.rev, ld.ended_at IS NOT NULL, ld.title, `+legalStateSQL+`, s.edition, EXISTS (SELECT 1 FROM legal_proposals lp WHERE lp.source_id = s.id
 				AND lp.status = 'open' AND lp.kind IN ('change', 'replaced'))
 			FROM legal_duties ld JOIN legal_sources s ON s.id = ld.source_id WHERE ld.id = $1::uuid AND s.id = $2::uuid
 				AND ld.scope = $3 AND COALESCE(ld.department_id::text, '') = $4 FOR UPDATE OF ld`, id, source, scope, dept).
-			Scan(&title, &state, &edition, &open); err != nil {
+			Scan(&now, &ended, &title, &state, &edition, &open); err != nil {
 			return legalGone(err)
 		}
 		switch {
+		case scope == "company" && now != rev:
+			return errLegalDutyChanged
+		case ended:
+			return errCompanyEnded
 		case open:
 			return uiError("Bitte zuerst über den Vorschlag zur Vorschrift entscheiden.")
 		case r.PostFormValue("stand") != state:
 			return uiError("Die Vorschrift wurde inzwischen geändert. Bitte den neuen Stand prüfen und noch einmal bestätigen.")
 		}
-		if _, err := tx.Exec(ctx, `UPDATE legal_duties SET confirmed_state = $2, confirmed_by = NULLIF($3, '')::uuid, confirmed_at = now() WHERE id = $1::uuid`,
-			id, state, uid); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE legal_duties SET confirmed_state = $2, confirmed_by = NULLIF($3, '')::uuid, confirmed_at = now(),
+				rev = rev + CASE WHEN scope = 'company' THEN 1 ELSE 0 END WHERE id = $1::uuid`, id, state, uid); err != nil {
 			return err
 		}
 		if scope == "company" { // der Verlauf der Vorschrift ist für alle lesbar: der Titel steht nur an der Pflicht

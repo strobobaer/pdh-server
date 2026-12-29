@@ -21,9 +21,11 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Geändert
 - Druck und CSV des Rechtskatasters enthalten die betrieblichen Pflichten mit Abteilung und Stand der Frist.
-- Eine Vorschrift mit Nachweisen und eine Abteilung mit betrieblichen Pflichten lassen sich nicht mehr löschen.
+- Eine Vorschrift mit Nachweisen und eine Abteilung mit betrieblichen Pflichten lassen sich nicht mehr löschen; die Meldung nennt Zahl und Weg.
+- Nächste Frist einer Prüfpflicht: Gibt es den Tag im Zielmonat nicht, gilt dessen letzter (31. August plus 6 Monate ist der 28. Februar statt Anfang März). Bestehende Termine bleiben.
 
 ### Behoben
+- Abteilungen & Gruppen: Lässt sich etwas nicht speichern oder löschen, steht dort kein technischer Datenbanktext mehr.
 - Pflicht auf Anlagen anwenden: Wird eine Prüfpflicht nach der Vorschau umbenannt, ordnet das PDH sie nicht mehr zu, sondern meldet es.
 
 ### Sicherheit
