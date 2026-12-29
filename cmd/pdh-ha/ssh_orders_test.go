@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 
@@ -175,7 +176,7 @@ func (p *sshPair) roles(active string, term uint64) {
 
 func (p *sshPair) order(id string, r sshOrderReq) {
 	p.t.Helper()
-	if _, err := p.d[id].sshOrderAdd(r); err != nil {
+	if _, err := p.d[id].sshOrderAdd(context.Background(), r); err != nil {
 		p.t.Fatal(err)
 	}
 }
@@ -372,7 +373,7 @@ func TestSSHSyncRefusals(t *testing.T) {
 		t.Fatal("aktiver Server nimmt an")
 	}
 	// am passiven legt niemand Aufträge an
-	if _, err := p.d["b"].sshOrderAdd(sshOrderReq{Want: "absent", Fingerprint: fp}); err == nil {
+	if _, err := p.d["b"].sshOrderAdd(ctx, sshOrderReq{Want: "absent", Fingerprint: fp}); err == nil {
 		t.Fatal("passiver Server legt an")
 	}
 	// ohne Knotenzertifikat 403
@@ -403,7 +404,7 @@ func TestSSHOrderForeignLine(t *testing.T) {
 func TestSSHBookFloorAndBroken(t *testing.T) {
 	b := &sshBook{}
 	for n := range uint64(sshOrdersMax + 5) {
-		b.put(sshOrder{FP: string(rune(1000 + n)), Want: "absent", Term: 1, N: n + 1})
+		b.put(sshOrder{FP: string(rune(1000 + n)), Want: "absent", Term: 1, N: n + 1, SelfDone: true, PeerDone: true})
 	}
 	if len(b.Orders) != sshOrdersMax || b.FloorTerm != 1 || b.FloorN != 5 {
 		t.Fatalf("%d %d", len(b.Orders), b.FloorN)
@@ -414,11 +415,106 @@ func TestSSHBookFloorAndBroken(t *testing.T) {
 	if err := os.WriteFile(p.d["a"].st.statePath(sshOrdersFile), []byte("{kaputt"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.d["a"].sshOrderAdd(sshOrderReq{Want: "present", Public: line}); err == nil {
+	if _, err := p.d["a"].sshOrderAdd(context.Background(), sshOrderReq{Want: "present", Public: line}); err == nil {
 		t.Fatal("mit unlesbarer Liste angelegt")
 	}
 	if raw, _ := os.ReadFile(p.d["a"].st.statePath(sshOrdersFile)); string(raw) != "{kaputt" {
 		t.Fatal("Datei überschrieben")
+	}
+}
+
+// Volle Liste: Offenes (vor allem ein Entfernen) wird nie verdrängt, Neues dann abgelehnt; Bekanntes darf sich ändern.
+func TestSSHBookKeepsOpen(t *testing.T) {
+	p := newSSHPair(t)
+	p.off = true
+	p.roles("a", 1)
+	a := p.d["a"]
+	fill := func(n uint64, done bool) sshOrder {
+		return sshOrder{FP: "SHA256:" + strings.Repeat("A", 40) + string(rune('a'+n%26)) + string(rune('a'+n/26)) + "x", Want: "absent", Term: 1, N: n + 1, SelfDone: true, PeerDone: done}
+	}
+	if err := a.sshEdit(func(b *sshBook) error {
+		for n := range uint64(sshOrdersMax) {
+			if !b.put(fill(n, n == 7)) {
+				t.Fatal(n)
+			}
+		}
+		b.N = sshOrdersMax
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	line, fp := sshTestKey(t)
+	line2, _ := sshTestKey(t)
+	p.order("a", sshOrderReq{Want: "present", Public: line}) // verdrängt nur das eine Erledigte
+	if _, err := a.sshOrderAdd(context.Background(), sshOrderReq{Want: "present", Public: line2}); err == nil || !strings.Contains(err.Error(), "voll") {
+		t.Fatalf("neuer Auftrag trotz voller Liste: %v", err)
+	}
+	p.order("a", sshOrderReq{Want: "absent", Fingerprint: fp}) // schon in der Liste
+	b, _ := a.sshSnapshot()
+	open := 0
+	for _, o := range b.Orders {
+		if !o.PeerDone {
+			open++
+		}
+	}
+	if len(b.Orders) != sshOrdersMax || open != sshOrdersMax || b.find(fill(0, false).FP) == nil || b.find(fill(7, true).FP) != nil || b.FloorN != 8 {
+		t.Fatalf("%d Einträge, %d offen, Grenze %d", len(b.Orders), open, b.FloorN)
+	}
+}
+
+// Unter der Grenze übernimmt der aktive Server trotzdem ein Entfernen, das er selbst nie ausgeführt hat.
+func TestSSHAbsentBelowFloor(t *testing.T) {
+	p := newSSHPair(t)
+	_, fp := sshTestKey(t)
+	p.ag["b"].keys[fp] = agentSSHKey{Fingerprint: fp, Managed: true}
+	_ = p.d["a"].sshEdit(func(b *sshBook) error {
+		b.put(sshOrder{FP: fp, Want: "absent", Term: 1, N: 3, SelfDone: true})
+		return nil
+	})
+	_ = p.d["b"].sshEdit(func(b *sshBook) error { b.FloorTerm, b.FloorN = 2, 9; return nil })
+	p.roles("b", 2)
+	if err := p.d["b"].sshSync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if p.ag["b"].has(fp) {
+		t.Fatal("Entfernen verloren")
+	}
+}
+
+// Ein Entfernen von vorhin löscht keinen Schlüssel, der inzwischen neu eingetragen wurde.
+func TestSSHStaleRemovalKeepsNewKey(t *testing.T) {
+	p := newSSHPair(t)
+	a := p.d["a"]
+	line, fp := sshTestKey(t)
+	_, fp2 := sshTestKey(t)
+	ctx := context.Background()
+	p.off = true
+	p.roles("a", 1)
+	p.order("a", sshOrderReq{Want: "absent", Fingerprint: fp2})
+	p.order("a", sshOrderReq{Want: "absent", Fingerprint: fp})
+	stale, _ := a.sshSnapshot() // Lauf beginnt mit diesem Stand
+	p.ag["a"].keys[fp] = agentSSHKey{Fingerprint: fp, Managed: true, Restricted: true}
+	p.order("a", sshOrderReq{Want: "present", Public: line})
+	a.sshRunAbsent(ctx, stale)
+	if !p.ag["a"].has(fp) || !p.view("a", fp2).SelfDone {
+		t.Fatal("neu eingetragener Schlüssel gelöscht")
+	}
+	// Der Lauf löscht gerade, während die Person neu einträgt: Der Auftrag wartet und stellt den Schlüssel wieder her.
+	p.order("a", sshOrderReq{Want: "absent", Fingerprint: fp})
+	if err := a.ssh.acquire(ctx); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := a.sshOrderAdd(ctx, sshOrderReq{Want: "present", Public: line}); done <- err }()
+	select {
+	case err := <-done:
+		t.Fatalf("nicht gewartet: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	delete(p.ag["a"].keys, fp)
+	a.ssh.release()
+	if err := <-done; err != nil || !p.ag["a"].has(fp) {
+		t.Fatalf("Schlüssel fehlt nach dem Eintragen: %v", err)
 	}
 }
 

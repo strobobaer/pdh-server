@@ -75,18 +75,34 @@ func (b *sshBook) find(fp string) *sshOrder {
 	return nil
 }
 
-func (b *sshBook) put(o sshOrder) {
+// errSSHFull: Die Liste ist voll mit Offenem.
+var errSSHFull = errors.New("Die Liste der Schlüsselaufträge ist voll mit offenen Aufträgen – bitte zuerst den anderen Server wieder erreichbar machen")
+
+// settled: an beiden Servern erledigt, oder ein Eintragen aus einer früheren Amtszeit (wird nie nachgeholt).
+func (a sshOrder) settled(term uint64) bool {
+	return a.SelfDone && a.PeerDone || a.Want == sshnode.Present && a.Term < term
+}
+
+// put nimmt o auf. Ist die Liste voll, weicht der älteste erledigte Auftrag; Offenes wird nie verdrängt (ein vergessenes
+// Entfernen ließe den Schlüssel gelten): Dann bleibt alles, wie es ist, und put meldet false.
+func (b *sshBook) put(o sshOrder) bool {
 	if c := b.find(o.FP); c != nil {
 		*c = o
 	} else {
+		if len(b.Orders) >= sshOrdersMax {
+			i := slices.IndexFunc(b.Orders, func(x sshOrder) bool { return x.settled(o.Term) })
+			if i < 0 {
+				return false
+			}
+			if old := b.Orders[i]; old.newer(b.FloorTerm, b.FloorN) {
+				b.FloorTerm, b.FloorN = old.Term, old.N
+			}
+			b.Orders = slices.Delete(b.Orders, i, i+1)
+		}
 		b.Orders = append(b.Orders, o)
 	}
 	sort.SliceStable(b.Orders, func(i, j int) bool { return b.Orders[j].newer(b.Orders[i].Term, b.Orders[i].N) })
-	for len(b.Orders) > sshOrdersMax {
-		old := b.Orders[0]
-		b.FloorTerm, b.FloorN = old.Term, old.N
-		b.Orders = b.Orders[1:]
-	}
+	return true
 }
 
 // sshOrders: Liste samt Ablage. mu schützt die Daten (nie während eines Aufrufs gehalten), run macht Läufe nacheinander.
@@ -215,8 +231,9 @@ type sshOrderReq struct {
 	By          string `json:"by"`
 }
 
-// sshOrderAdd legt einen Auftrag an (nur am aktiven Server; am eigenen Server trägt das PDH selbst ein).
-func (d *daemon) sshOrderAdd(req sshOrderReq) (sshOrder, error) {
+// sshOrderAdd legt einen Auftrag an (nur am aktiven Server; am eigenen Server trägt das PDH selbst ein). Ein Eintragen
+// wartet auf einen laufenden Auftrag: Hatte der denselben Schlüssel gerade noch entfernt, steht er danach wieder da.
+func (d *daemon) sshOrderAdd(ctx context.Context, req sshOrderReq) (sshOrder, error) {
 	term, _, _, err := d.sshActive()
 	if err != nil {
 		return sshOrder{}, err
@@ -238,12 +255,28 @@ func (d *daemon) sshOrderAdd(req sshOrderReq) (sshOrder, error) {
 	default:
 		return o, errors.New("Unbekannter Auftrag")
 	}
+	if o.Want == sshnode.Present {
+		if err := d.ssh.acquire(ctx); err != nil {
+			return o, err
+		}
+		defer d.ssh.release()
+	}
+	removed := false
 	err = d.sshEdit(func(b *sshBook) error {
+		c := b.find(o.FP)
+		removed = c != nil && c.Want == sshnode.Absent
 		b.N++
 		o.N = b.N
-		b.put(o)
+		if !b.put(o) {
+			return errSSHFull
+		}
 		return nil
 	})
+	if err == nil && removed && o.Want == sshnode.Present {
+		if d.sshApply(ctx, o) != nil {
+			err = errors.New("Der Schlüssel ist an diesem Server nicht bestätigt – bitte noch einmal eintragen")
+		}
+	}
 	if err == nil {
 		text := "SSH-Schlüssel wird am anderen Server eingetragen: "
 		if o.Want == sshnode.Absent {
@@ -439,7 +472,9 @@ func (d *daemon) sshSyncTake(ctx context.Context, from string, req sshSyncReq) (
 	}
 	for _, o := range b.Orders {
 		if o.Want == sshnode.Absent {
-			resp.Absent = append(resp.Absent, sshClean(o))
+			x := sshClean(o)
+			x.PeerDone = o.PeerDone // der Anfragende hat es selbst schon ausgeführt
+			resp.Absent = append(resp.Absent, x)
 		}
 	}
 	if changed {
@@ -490,7 +525,9 @@ func (d *daemon) sshTakeOne(ctx context.Context, term uint64, o sshOrder) (done,
 				return nil
 			}
 		}
-		b.put(o)
+		if !b.put(o) {
+			return errSSHFull
+		}
 		return nil
 	})
 	if err != nil {
@@ -544,6 +581,7 @@ func (d *daemon) sshSync(ctx context.Context) error {
 		return errors.New(msg)
 	}
 	var take []sshOrder
+	full := false
 	err = d.sshEdit(func(b *sshBook) error {
 		for _, r := range resp.Results {
 			c := b.find(r.FP)
@@ -553,7 +591,10 @@ func (d *daemon) sshSync(ctx context.Context) error {
 			c.PeerDone, c.PeerErr, c.PeerHard, c.PeerAt = r.Done, cutRunes(oneLine(r.Err), 200), !r.Done, d.wall()
 		}
 		for _, o := range resp.Absent {
-			if o.Want != sshnode.Absent || !sshnode.FPRe.MatchString(o.FP) || o.Term > term || !o.newer(b.FloorTerm, b.FloorN) {
+			if o.Want != sshnode.Absent || !sshnode.FPRe.MatchString(o.FP) || o.Term > term {
+				continue
+			}
+			if o.PeerDone && !o.newer(b.FloorTerm, b.FloorN) { // hier erledigt und schon vergessen
 				continue
 			}
 			if c := b.find(o.FP); c != nil && !o.newer(c.Term, c.N) {
@@ -562,7 +603,10 @@ func (d *daemon) sshSync(ctx context.Context) error {
 			o.PeerDone, o.SelfDone, o.Public = o.SelfDone, false, ""
 			o.Label, o.By = cutRunes(sshLabelRe.ReplaceAllString(o.Label, ""), 40), cutRunes(oneLine(o.By), 80)
 			b.N = max(b.N, o.N)
-			b.put(o)
+			if !b.put(o) {
+				full = true // der Partner behält das Merkzeichen, der nächste Lauf versucht es wieder
+				continue
+			}
 			take = append(take, o)
 		}
 		return nil
@@ -578,12 +622,24 @@ func (d *daemon) sshSync(ctx context.Context) error {
 	if ran {
 		d.sshRefresh(ctx)
 	}
+	if full {
+		return errSSHFull
+	}
 	return nil
 }
 
+// sshRunAbsent (unter d.ssh.run) führt offene Entfernungen aus b hier aus. Vor jeder wird nachgesehen, ob sie noch der
+// neueste Auftrag zum Schlüssel ist: Ein Eintragen von inzwischen geht vor (es bucht unter derselben Sperre).
 func (d *daemon) sshRunAbsent(ctx context.Context, b sshBook) (ran bool) {
 	for _, o := range b.Orders {
-		if o.Want == sshnode.Absent && !o.SelfDone {
+		if o.Want != sshnode.Absent || o.SelfDone {
+			continue
+		}
+		now, err := d.sshSnapshot()
+		if err != nil {
+			return ran
+		}
+		if c := now.find(o.FP); c != nil && c.same(o) && c.Want == sshnode.Absent && !c.SelfDone {
 			ran = true
 			_ = d.sshRunSelf(ctx, o)
 		}
@@ -688,13 +744,13 @@ func registerSSHRoutes(mux *http.ServeMux, d *daemon) {
 		if !decodeBody(w, r, &req) {
 			return
 		}
-		o, err := d.sshOrderAdd(req)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), d.sshWait)
+		defer cancel()
+		o, err := d.sshOrderAdd(ctx, req)
 		if err != nil {
 			apiFail(w, err)
 			return
 		}
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), d.sshWait)
-		defer cancel()
 		if err := d.sshSync(ctx); err != nil {
 			d.ssh.poke()
 		}
