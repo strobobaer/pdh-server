@@ -106,6 +106,9 @@ func parseLegalApply(v url.Values, d legalDuty) (legalApplyForm, error) {
 		end := maintenance.MonthEnd(*f.next)
 		f.next = &end
 	}
+	if f.next != nil && f.last != nil && f.next.Before(*f.last) {
+		return f, uiError("Die nächste Fälligkeit liegt vor „Zuletzt erledigt“. Bitte prüfen.")
+	}
 	return f, nil
 }
 

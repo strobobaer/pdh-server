@@ -183,3 +183,21 @@ func TestLegalWidgetInCatalog(t *testing.T) {
 		t.Errorf("Widget: %v %+v", ok, d)
 	}
 }
+
+// Eine Frist vor dem letzten Erledigen ist immer ein Tippfehler.
+func TestLegalApplyDueBeforeDone(t *testing.T) {
+	f := url.Values{"interval_months": {"12"}, "remind_days": {"30"}, "last_done": {"2026-06-15"}, "next_due": {"2026-06-14"}}
+	if _, err := parseLegalApply(f, legalDuty{Kind: "inspection"}); err == nil {
+		t.Error("Frist vor „zuletzt erledigt“ angenommen")
+	}
+	f.Set("next_due", "2026-06-15")
+	if _, err := parseLegalApply(f, legalDuty{Kind: "inspection"}); err != nil {
+		t.Errorf("gleicher Tag abgelehnt: %v", err)
+	}
+	// zählt die Frist am Monatsende, gilt das Monatsende
+	f.Set("next_due", "2026-06-01")
+	f.Set("month_end", "1")
+	if _, err := parseLegalApply(f, legalDuty{Kind: "inspection"}); err != nil {
+		t.Errorf("Monatsende nach „zuletzt erledigt“ abgelehnt: %v", err)
+	}
+}
