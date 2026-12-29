@@ -254,6 +254,9 @@ func (h *Handler) sshSet(ctx context.Context, key, val string) error {
 	if h.Mirror().On {
 		return nil
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if h.sshSetHook != nil {
 		if err := h.sshSetHook(key); err != nil {
 			return err

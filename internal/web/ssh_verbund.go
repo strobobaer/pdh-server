@@ -129,12 +129,19 @@ func (h *Handler) sshSwapDue(ctx context.Context, st sshHA, sv sshSaved) bool {
 	return st.Sure() && (sv.Closing != "" || h.sshGet(ctx, sshKeySwept) != st.Key() || (sv.Active() && sv.Binding() != st.Key()))
 }
 
+// sshSaveWait: Frist je Speichern (Variable für Tests).
+var sshSaveWait = 10 * time.Second
+
+// sshSaveCtx: Kontext zum Speichern. Er zählt erst ab jetzt und gilt auch, wenn die Frist für Cloudflare schon um ist.
+func sshSaveCtx(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), sshSaveWait)
+}
+
 // sshCloseForSwap (unter sshMu) schließt den Zugang wegen eines Rollentauschs und sieht bei Cloudflare nach.
 // key: „Server:Amtszeit“, für die danach nichts mehr offen ist; "" = vor dem Abgeben (der Nachfolger sieht selbst nach).
 func (h *Handler) sshCloseForSwap(ctx context.Context, key string) error {
-	// Gespeichert wird auch noch, wenn die Frist für Cloudflare um ist.
-	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer cancel()
+	sctx, cancel := sshSaveCtx(ctx)
+	defer func() { cancel() }()
 	sv, err := h.sshLoadE(sctx)
 	if err != nil {
 		return err
@@ -155,10 +162,12 @@ func (h *Handler) sshCloseForSwap(ctx context.Context, key string) error {
 	found := false
 	if len(errs) == 0 {
 		var serr error
-		if found, serr = h.sshSweep(ctx, sctx); serr != nil {
+		if found, serr = h.sshSweep(ctx); serr != nil {
 			errs = append(errs, serr)
 		}
 	}
+	cancel() // Cloudflare kann länger gebraucht haben als die Frist zum Speichern
+	sctx, cancel = sshSaveCtx(ctx)
 	if len(errs) == 0 {
 		if open || found {
 			err = h.sshClearState(sctx)
@@ -303,8 +312,8 @@ func (h *Handler) sshScan(ctx context.Context) (own []sshSaved, rest []string, e
 
 // sshSweep (unter sshMu, nach einem Rollentausch) entfernt bei Cloudflare, was sshScan eindeutig als Zugang des PDH
 // erkennt, und merkt den Rest nur zur Anzeige. Vor dem Entfernen wird das Gefundene gespeichert wie eine eigene
-// Freischaltung: Bricht es ab, macht der nächste Lauf an derselben Stelle weiter. sctx: Kontext zum Speichern.
-func (h *Handler) sshSweep(ctx, sctx context.Context) (found bool, err error) {
+// Freischaltung: Bricht es ab, macht der nächste Lauf an derselben Stelle weiter.
+func (h *Handler) sshSweep(ctx context.Context) (found bool, err error) {
 	own, rest, err := h.sshScan(ctx)
 	if err != nil {
 		return false, err
@@ -318,14 +327,19 @@ func (h *Handler) sshSweep(ctx, sctx context.Context) (found bool, err error) {
 	}
 	for _, sv := range own {
 		found = true
-		if err := h.sshSetAll(sctx, sshKeyClosing, h.sshNow().UTC().Format(time.RFC3339),
+		sctx, cancel := sshSaveCtx(ctx)
+		err := h.sshSetAll(sctx, sshKeyClosing, h.sshNow().UTC().Format(time.RFC3339),
 			sshKeyMadeHost, sv.MadeHost, sshKeyMadeZone, sv.MadeZone, sshKeyMadeAccount, sv.MadeAccount, sshKeyMadeTunnel, sv.MadeTunnel,
-			sshKeyAppID, "", sshKeyAppMade, flag(sv.AppMade), sshKeyIngress, flag(sv.IngressAdded), sshKeyDNS, flag(sv.DNSAdded)); err != nil {
+			sshKeyAppID, "", sshKeyAppMade, flag(sv.AppMade), sshKeyIngress, flag(sv.IngressAdded), sshKeyDNS, flag(sv.DNSAdded))
+		cancel()
+		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
 		errs = append(errs, h.sshTeardown(ctx, &sv)...)
 	}
+	sctx, cancel := sshSaveCtx(ctx)
+	defer cancel()
 	if err := h.sshRestSet(sctx, rest); err != nil {
 		errs = append(errs, err)
 	}

@@ -575,3 +575,44 @@ func TestSSHGiveDuringEnable(t *testing.T) {
 		}
 	}
 }
+
+type slowTrip struct{ wait time.Duration }
+
+func (s slowTrip) RoundTrip(r *http.Request) (*http.Response, error) {
+	time.Sleep(s.wait)
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+// Langsames Cloudflare (zusammen länger als die Frist zum Speichern): „geschlossen“ wird trotzdem gespeichert.
+func TestSSHSwapSlowCloudflare(t *testing.T) {
+	for _, known := range []bool{true, false} {
+		h, f, n, _, at := sshDuo(t)
+		sshOn(t, h, nil)
+		if !known { // die Datenbank kannte den Zugang nicht mehr
+			h.memSettings.mu.Lock()
+			h.memSettings.m = map[string]string{}
+			h.memSettings.mu.Unlock()
+		}
+		old := sshSaveWait
+		sshSaveWait = 150 * time.Millisecond // statt 10 s; je Aufruf 40 ms statt 2,6 s
+		real := h.sshCFHook
+		h.sshCFHook = func(ctx context.Context) (*cfAccess, error) {
+			a, err := real(ctx)
+			if err == nil {
+				a.client.HTTP = &http.Client{Transport: slowTrip{40 * time.Millisecond}}
+			}
+			return a, err
+		}
+		*at = haAt{node: "b", term: 6, role: "aktiv"}
+		h.sshWatchOnce(context.Background())
+		sshSaveWait = old
+		sshWantGone(t, f, "langsam")
+		ctx := context.Background()
+		if sv := h.sshLoad(ctx); sv.Active() || sv.Closing != "" || h.sshGet(ctx, sshKeySwept) != "b:6" || h.sshGet(ctx, sshKeyClosedAt) == "" {
+			t.Fatalf("bekannt=%v: nicht gespeichert: %+v", known, sv)
+		}
+		if h.sshWarnGet() != "" || h.sshWatchWait() != sshWatchEvery || strings.Contains(n.all(), "wird noch geschlossen") {
+			t.Fatalf("bekannt=%v: Anzeige hängt: %q %s", known, h.sshWarnGet(), n.all())
+		}
+	}
+}
