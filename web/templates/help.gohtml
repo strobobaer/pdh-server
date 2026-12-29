@@ -8209,10 +8209,19 @@ curl -fsS -X PUT "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/dns_record
     <ol class="hb-steps">
       <li>Im Reiter <b>Scannen</b> die Kamera auf den QR-Code einer Anlage, eines IT-Assets, eines Lagerplatzes oder eines Kanban-Etiketts halten.</li>
       <li>Bei einer <b>Anlage</b> öffnet die App die Anlage mit ihren offenen Vorgängen; von dort kannst du einen Vorgang öffnen oder eine Störung melden.</li>
-      <li>Bei <b>Lager</b>- und <b>Kanban</b>-Codes öffnet die App den <b>Browser</b> mit der passenden PDH-Seite; dort meldest du dich wie gewohnt an.</li>
+      <li>Bei <b>Lager</b>- und <b>Kanban</b>-Codes öffnet die App den <b>Browser</b> mit der passenden PDH-Seite; dort meldest du dich wie gewohnt an. Ersatzteil-Codes öffnet die App ab Version 1.4 selbst, wenn du das Lager ansehen darfst.</li>
       <li>Eine Anlage <b>außerhalb deines Bereichs</b> (Abteilung) lässt sich nicht per Scan öffnen; die App meldet, dass dir das Recht dafür fehlt. Ein Code, den dieser Server nicht kennt oder der auf eine fremde Adresse zeigt, wird nicht geöffnet.</li>
       <li>Für App-Entwickler: Der Scan-Aufruf liefert auf Wunsch (<code>choice=1</code> oder <code>?scan=1</code> im Code) zusätzlich die Auswahl wie im Web – je offener Störung und je offenem Ticket, ob du <b>kommentieren</b> und <b>fertigmelden</b> darfst, und ob du an der Anlage eine Störung oder ein Ticket <b>neu melden</b> darfst. Es gelten dieselben Rechte wie im Web; ältere Apps sind nicht betroffen.</li>
     </ol>
+  </div>
+  <div class="hb-howto"><b><i class="ti ti-books"></i> In der App nachschlagen</b>
+    <p>Der Server liefert Stammdaten, Dokumente, Wissen und Ersatzteile an die App. Die App zeigt den Bereich <b>Nachschlagen</b>, sobald du eine App-Version hast, die ihn enthält (ab 1.4). Ändern lässt sich dort nichts.</p>
+    <ol class="hb-steps">
+      <li><b>Anlagen und Betriebsmittel:</b> der Anlagenbaum mit Stammdaten, Feldsätzen, Einträgen aus „Prüfungen &amp; Nachweise“ und den Dateien der Anlage samt Unteranlagen.</li>
+      <li><b>Wissen:</b> die gültige Fassung der freigegebenen Dokumente aus den Managementsystemen mit ihren Dateien. Entwürfe zeigt die App nie, auch nicht den Bearbeitern.</li>
+      <li><b>Ersatzteile:</b> Suche nach Name und Nummer, Bestand je Lagerort, Lieferanten (ohne Preise) und Dateien.</li>
+    </ol>
+    Es gelten dieselben Rechte wie im Browser: Wer dort eine Anlage, ein Dokument oder das Lager nicht sieht, sieht es auch in der App nicht. Dateien aus Störungen, Tickets, Aufgaben und Wartung kommen nur, wenn das Telefon für die Vorgangsart freigegeben ist.
   </div>
   <div class="hb-howto"><b><i class="ti {{kindIcon "fault"}}"></i> So meldest du eine Störung aus der App</b>
     <ol class="hb-steps">

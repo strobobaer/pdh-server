@@ -363,5 +363,6 @@ func (h *Handler) AppMeAPI(w http.ResponseWriter, r *http.Request) {
 		"allowed_types": dev.AllowedTypes,
 		"may_create":    dev.MayCreate && perms[permAppCreate],
 		"perms":         perms,
+		"areas":         h.appLibraryAreas(r), // Bereich „Nachschlagen“ (app_library.go)
 	})
 }
