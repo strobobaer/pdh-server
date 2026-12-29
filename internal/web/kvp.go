@@ -1292,7 +1292,10 @@ func (h *Handler) KVPPrintPage(w http.ResponseWriter, r *http.Request) {
 		Actions:  h.kvpActions(ctx, k.ID, false),
 	}
 	d.Title = k.Code() + " · A3-Report"
-	h.renderFragment(w, "kvp-a3", d)
+	h.renderFragment(w, "kvp-a3", struct {
+		KVPDetailData
+		Print printView
+	}{d, h.printViewFor(r)})
 }
 
 func (h *Handler) kvpForWork(w http.ResponseWriter, r *http.Request) (*kvpIdea, bool) {

@@ -105,10 +105,11 @@ a.kvp-bar:hover .l{color:var(--accent)}
 <!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{$k.Code}} – A3-Report</title>
+{{template "print-head" .Print}}
 <style>
 @page{size:A3 landscape;margin:12mm}
 *{box-sizing:border-box}
-body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#111;background:#fff;margin:0;padding:16px;font-size:12px}
+.pp-doc{font-size:12px}
 h1{font-size:20px;margin:0}
 .head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #111;padding-bottom:8px;margin-bottom:10px}
 .meta{font-size:11px;color:#444;text-align:right;line-height:1.5}
@@ -124,11 +125,10 @@ th{background:#eee}
 .kv span:nth-child(odd){color:#555}
 .sig{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:24px}
 .sig div{border-top:1px solid #111;padding-top:3px;font-size:10px;color:#444}
-.noprint{margin-bottom:10px}
-@media print{.noprint{display:none}body{padding:0}}
 </style></head>
-<body>
-<div class="noprint"><button onclick="window.print()">Drucken</button> <a href="/kvp/{{$k.ID}}">zurück zum Vorschlag</a></div>
+<body class="pp-page">
+{{template "print-sheet-bar" .Print}}
+<main class="pp-doc" data-paper="a3">
 <div class="head">
   <div><div style="font-size:11px;color:#555">KVP · A3-Report · {{$k.Code}}</div><h1>{{$k.Title}}</h1></div>
   <div class="meta">Thema: {{$k.CategoryLabel}}{{if $k.InfraName}} · Bereich: {{$k.InfraName}}{{end}}<br>
@@ -158,6 +158,7 @@ th{background:#eee}
   </div>
 </div>
 <div class="sig"><div>Ideengeber</div><div>Umsetzung</div><div>KVP-Verantwortliche/r</div></div>
+</main>
 </body></html>
 {{end}}
 

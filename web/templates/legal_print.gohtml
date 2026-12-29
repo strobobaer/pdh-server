@@ -1,14 +1,16 @@
 {{define "legal-print"}}<!DOCTYPE html>
 <html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{t "Rechtskataster"}}</title>
+{{template "print-head" .Print}}
 <style>
-body{font-family:sans-serif;margin:24px;font-size:12px}
+.pp-doc{font-size:12px}
 h1{font-size:20px;margin:0 0 4px} h2{font-size:15px;margin:20px 0 4px;border-bottom:1px solid} h3{font-size:13px;margin:12px 0 2px}
 table{border-collapse:collapse;width:100%;margin:4px 0} th,td{border:1px solid;padding:3px 6px;text-align:left;vertical-align:top}
 p{margin:2px 0} .src{break-inside:avoid-page} .flag{font-weight:bold} small{display:block} a{color:inherit;overflow-wrap:anywhere}
-@media print{body{margin:10mm}}
-@media screen and (max-width:700px){body{margin:12px;overflow-wrap:anywhere} thead{display:none} table,tbody,tr,td{display:block} tr{border:1px solid;margin-bottom:6px} td{border:0} td::before{font-weight:bold}
+@media screen and (max-width:700px){.pp-doc{overflow-wrap:anywhere} thead{display:none} table,tbody,tr,td{display:block} tr{border:1px solid;margin-bottom:6px} td{border:0} td::before{font-weight:bold}
 td:nth-child(2)::before{content:"{{t "Paragraf"}}: "} td:nth-child(3)::before{content:"{{t "Turnus"}}: "} td:nth-child(4)::before{content:"{{t "Zuständig"}}: "} td:nth-child(5)::before{content:"{{t "Nachweis"}}: "} td:nth-child(6)::before{content:"{{t "Anlagen"}}: "}}
-</style></head><body>
+</style></head><body class="pp-page">
+{{template "print-sheet-bar" .Print}}
+<main class="pp-doc">
 <h1>{{t "Rechtskataster"}}</h1>
 <p>{{t "Stand"}}: {{.Printed}}{{with .By}} · {{.}}{{end}}{{if .Unrated}} · <span class="flag">{{t "noch nicht bewertet"}}: {{.Unrated}}</span>{{end}}</p>
 <p><small>{{t "Das PDH ordnet und erinnert. Ob eine Vorschrift gilt und welche Frist richtig ist, entscheidet der Betrieb. Alles grün heißt nur: Die eingetragenen Pflichten sind erledigt."}} {{t "Prüfpflichten erscheinen nur für Anlagen, die du sehen darfst."}}</small></p>
@@ -27,4 +29,5 @@ td:nth-child(2)::before{content:"{{t "Paragraf"}}: "} td:nth-child(3)::before{co
 </tbody></table>{{else if not .MoreDuties}}<p>{{t "Noch keine Pflicht eingetragen."}}</p>{{end}}{{if .MoreDuties}}<p>{{t "Weitere betriebliche Pflichten gibt es in anderen Abteilungen."}}</p>{{end}}
 </div>{{end}}
 {{else}}<p>{{t "Keine Vorschrift in dieser Auswahl."}}</p>{{end}}
+</main>
 </body></html>{{end}}

@@ -80,6 +80,7 @@ func (d CampaignPageData) Language() string { return d.Lang }
 
 // CampaignPrintData: das Gesamtprotokoll.
 type CampaignPrintData struct {
+	Print   printView
 	Lang    string
 	C       *inventory.Campaign
 	R       *inventory.CampaignReport
@@ -533,7 +534,7 @@ func (h *Handler) CampaignPrintPage(w http.ResponseWriter, r *http.Request) {
 			hideReportPart(&rep.Parts[i])
 		}
 	}
-	d := CampaignPrintData{Lang: h.requestLang(r), C: c, R: rep, SHA: sha, Valid: valid, Printed: time.Now().In(workLocation).Format(stocktakeTime)}
+	d := CampaignPrintData{Print: h.orientedPrintView(r), Lang: h.requestLang(r), C: c, R: rep, SHA: sha, Valid: valid, Printed: time.Now().In(workLocation).Format(stocktakeTime)}
 	h.renderPlain(w, "inventory_campaign_print", "campaign-print", d)
 }
 

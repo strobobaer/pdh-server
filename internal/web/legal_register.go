@@ -491,10 +491,13 @@ type legalPrintGroup struct {
 }
 
 type legalPrintData struct {
+	Print             printView
 	Lang, Printed, By string
 	Groups            []legalPrintGroup
 	Unrated           int
 }
+
+func (d legalPrintData) Language() string { return d.Lang }
 
 // legalPrintGroups: das gefilterte Kataster nach Gruppen. Prüfpflichten nur, soweit die Person sie sehen darf.
 func (h *Handler) legalPrintGroups(r *http.Request, lang string) ([]legalPrintGroup, int, error) {
@@ -600,7 +603,7 @@ func (h *Handler) LegalPrintPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := getUser(r)
-	h.renderPlain(w, "legal_print", "legal-print", legalPrintData{Lang: lang, Groups: groups, Unrated: unrated,
+	h.renderPlain(w, "legal_print", "legal-print", legalPrintData{Print: h.orientedPrintView(r), Lang: lang, Groups: groups, Unrated: unrated,
 		Printed: time.Now().In(workLocation).Format("02.01.2006 15:04"), By: strings.TrimSpace(u.FirstName + " " + u.LastName)})
 }
 

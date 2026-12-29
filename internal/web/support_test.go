@@ -165,7 +165,7 @@ func TestSupportRights(t *testing.T) {
 }
 
 func TestSupportDocRoutes(t *testing.T) {
-	h := &Handler{hasPermHook: func(_ *http.Request, p string) bool { return p == permSupport }}
+	h := &Handler{hasPermHook: func(_ *http.Request, p string) bool { return p == permSupport }, tmpl: loadTestTemplates(t)}
 	r := chi.NewRouter()
 	h.supportRoutes(r)
 	get := func(path string) *httptest.ResponseRecorder {
@@ -178,7 +178,7 @@ func TestSupportDocRoutes(t *testing.T) {
 		t.Errorf("PDF: %d %v", rec.Code, rec.Header())
 	}
 	if rec := get("/admin/support/druck/haftung"); rec.Code != 200 || !strings.Contains(rec.Body.String(), "Kein Sicherheitssystem") ||
-		!strings.Contains(rec.Body.String(), "window.print()") {
+		!strings.Contains(rec.Body.String(), "data-pp=\"sheet\"") {
 		t.Errorf("Druck: %d", rec.Code)
 	}
 	for _, p := range []string{"/admin/support/pdf/anderes", "/admin/support/druck/anderes"} {
