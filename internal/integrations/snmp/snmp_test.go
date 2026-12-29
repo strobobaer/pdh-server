@@ -49,6 +49,7 @@ func row(col string, idx int) string { return col + "." + strconv.Itoa(idx) }
 
 func (f *fakeSession) Connect() error { return f.connectErr }
 func (f *fakeSession) Close() error   { f.closed = true; return nil }
+func (f *fakeSession) RowLimit() int  { return maxIfRows }
 
 func (f *fakeSession) Get(oids []string) ([]gosnmp.SnmpPDU, error) {
 	f.gets = append(f.gets, oids)
@@ -505,17 +506,33 @@ func TestFehlerVerbindenUndDurchlauf(t *testing.T) {
 // Die echte Sitzung: Kennung beantwortet, angemeldete Anfrage nicht → Gerät lebt.
 func TestSitzungSchweigen(t *testing.T) {
 	timeout := fmt.Errorf("request timeout (after 1 retries): %w", gosnmp.ErrMaxRetriesExceeded)
-	if err := (&goSession{}).fail(timeout); Classify(err) != KindTimeout {
+	v3 := &gosnmp.GoSNMP{Version: gosnmp.Version3}
+	if err := (&goSession{g: v3}).fail(timeout); Classify(err) != KindTimeout {
 		t.Errorf("gar keine Antwort: %v", Classify(err))
 	}
-	if err := (&goSession{recv: 1}).fail(timeout); Classify(err) != KindAuth {
+	if err := (&goSession{g: v3, recv: 1}).fail(timeout); Classify(err) != KindAuth {
 		t.Errorf("nur die Kennung beantwortet: %v, erwartet auth", Classify(err))
 	}
-	if err := (&goSession{recv: 5, ok: true}).fail(timeout); Classify(err) != KindTimeout {
+	if err := (&goSession{g: v3, recv: 5, ok: true}).fail(timeout); Classify(err) != KindTimeout {
 		t.Errorf("Ausfall mitten in der Abfrage: %v, erwartet timeout", Classify(err))
 	}
-	if err := (&goSession{recv: 1}).fail(gosnmp.ErrUnknownUsername); !errors.Is(err, gosnmp.ErrUnknownUsername) {
+	if err := (&goSession{g: v3, recv: 1}).fail(gosnmp.ErrUnknownUsername); !errors.Is(err, gosnmp.ErrUnknownUsername) {
 		t.Errorf("andere Fehler bleiben unverändert: %v", err)
+	}
+	// v1/v2c: Schweigen bleibt „keine Antwort“, der Text nennt die Community
+	for _, v := range []gosnmp.SnmpVersion{gosnmp.Version1, gosnmp.Version2c} {
+		g := &gosnmp.GoSNMP{Version: v}
+		for _, s := range []*goSession{{g: g}, {g: g, recv: 1}} {
+			if err := s.fail(timeout); Classify(err) != KindTimeout || !strings.Contains(Message(err), "Community falsch") || !errors.Is(err, gosnmp.ErrMaxRetriesExceeded) {
+				t.Errorf("%v: Schweigen = %v (%v)", v, Message(err), Classify(err))
+			}
+		}
+		if err := (&goSession{g: g, ok: true}).fail(timeout); Classify(err) != KindTimeout || strings.Contains(Message(err), "Community") {
+			t.Errorf("%v: Ausfall mitten in der Abfrage: %q", v, Message(err))
+		}
+		if err := (&goSession{g: g}).fail(syscall.ECONNREFUSED); Classify(err) != KindTimeout || strings.Contains(Message(err), "Community") {
+			t.Errorf("%v: Port zu: %q", v, Message(err))
+		}
 	}
 }
 
@@ -542,7 +559,7 @@ func TestVerfahren(t *testing.T) {
 	var keys []string
 	for _, p := range AuthProtos() {
 		keys = append(keys, p.Key)
-		if authProto(p.Key) == gosnmp.NoAuth || authProto(p.Key) == gosnmp.MD5 || p.Name == "" || ProtoName(p.Key) != p.Name {
+		if authProto(p.Key) == gosnmp.NoAuth || (authProto(p.Key) == gosnmp.MD5) != (p.Key == "md5") || Insecure(p.Key) != (p.Key == "md5") || p.Name == "" || ProtoName(p.Key) != p.Name {
 			t.Errorf("Anmelde-Verfahren %q falsch zugeordnet", p.Key)
 		}
 		if Deprecated(p.Key) != (p.Key == "sha1") {
@@ -551,12 +568,12 @@ func TestVerfahren(t *testing.T) {
 	}
 	for _, p := range PrivProtos() {
 		keys = append(keys, p.Key)
-		if privProto(p.Key) == gosnmp.NoPriv || privProto(p.Key) == gosnmp.DES || Deprecated(p.Key) {
+		if privProto(p.Key) == gosnmp.NoPriv || (privProto(p.Key) == gosnmp.DES) != (p.Key == "des") || Insecure(p.Key) != (p.Key == "des") || Deprecated(p.Key) {
 			t.Errorf("Verschlüsselungs-Verfahren %q falsch zugeordnet", p.Key)
 		}
 	}
 	// Die Schlüssel stehen in der Datenbank – sie dürfen sich nicht ändern.
-	if got := strings.Join(keys, ","); got != "sha1,sha224,sha256,sha384,sha512,aes128,aes192,aes256" {
+	if got := strings.Join(keys, ","); got != "sha1,sha224,sha256,sha384,sha512,md5,aes128,aes192,aes256,des" {
 		t.Errorf("Schlüssel = %s", got)
 	}
 	// Standardvariante (Blumenthal), nicht die „C“-Variante
@@ -594,10 +611,10 @@ func TestValidate(t *testing.T) {
 		{"Port zu groß", func(c *Config) { c.Port = 65536 }},
 		{"Benutzer leer", func(c *Config) { c.User = "  " }},
 		{"Benutzer zu lang", func(c *Config) { c.User = strings.Repeat("u", 33) }},
-		{"Anmeldung MD5", func(c *Config) { c.AuthProto = "md5" }},
+		{"Art unbekannt", func(c *Config) { c.Mode = "v2" }},
 		{"Anmeldung leer", func(c *Config) { c.AuthProto = "" }},
 		{"Anmeldung Großschreibung", func(c *Config) { c.AuthProto = "SHA256" }},
-		{"Verschlüsselung DES", func(c *Config) { c.PrivProto = "des" }},
+		{"Verschlüsselung 3DES", func(c *Config) { c.PrivProto = "3des" }},
 		{"Verschlüsselung leer", func(c *Config) { c.PrivProto = "" }},
 		{"Verschlüsselung C-Variante", func(c *Config) { c.PrivProto = "aes256c" }},
 		{"Anmelde-Kennwort kurz", func(c *Config) { c.AuthPass = "1234567" }},

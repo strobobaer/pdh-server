@@ -172,6 +172,7 @@ func macOf(b []byte) net.HardwareAddr {
 // walkCol läuft eine Spalte ab und ruft fn je Zeile; fn beendet den Lauf mit false. Nach
 // limit Zeilen ist Schluss (cut = true). Fehlt die Spalte, kommt einfach nichts.
 func walkCol(s session, col string, limit int, fn func(idx int, p gosnmp.SnmpPDU) bool) (cut bool, err error) {
+	limit = min(limit, s.RowLimit())
 	rows := 0
 	err = s.BulkWalk(col, func(p gosnmp.SnmpPDU) error {
 		if rows++; rows > limit {
@@ -207,7 +208,7 @@ func (c *Client) Detail(ctx context.Context) (Detail, error) {
 	d := Detail{Kind: DeviceOther, IP: ip.String()}
 	vars, err := s.Get([]string{oidSysDescr, oidSysName, oidBridgeMAC})
 	if err != nil {
-		return Detail{}, wrap(err)
+		return Detail{}, c.wrap(err)
 	}
 	var descr string
 	var bridge net.HardwareAddr
@@ -223,7 +224,7 @@ func (c *Client) Detail(ctx context.Context) (Detail, error) {
 	}
 
 	if err := readEntity(s, &d); err != nil {
-		return Detail{}, wrap(err)
+		return Detail{}, c.wrap(err)
 	}
 	if d.Model == "" {
 		d.Model = descr
@@ -231,14 +232,14 @@ func (c *Client) Detail(ctx context.Context) (Detail, error) {
 
 	ports, cut, err := readPorts(s)
 	if err != nil {
-		return Detail{}, wrap(err)
+		return Detail{}, c.wrap(err)
 	}
 	d.Ports, d.PortsCut = ports, cut
 
 	mac := bridge
 	if mac == nil && len(ports) > 0 {
 		if mac, err = portMAC(s, ports); err != nil {
-			return Detail{}, wrap(err)
+			return Detail{}, c.wrap(err)
 		}
 	}
 	if mac != nil {

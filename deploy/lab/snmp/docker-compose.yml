@@ -1,4 +1,4 @@
-# Labor-Gegenstelle für SNMP v3 (nur zum Testen, nie produktiv).
+# Labor-Gegenstelle für SNMP (nur zum Testen, nie produktiv).
 # Start: docker compose -p pdh-lab-snmp -f deploy/lab/snmp/docker-compose.yml up -d --build
 # Benutzer und Kennwörter stehen in snmpd.conf und gelten nur im Labor.
 name: pdh-lab-snmp
