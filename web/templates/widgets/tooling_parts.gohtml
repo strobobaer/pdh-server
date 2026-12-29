@@ -16,7 +16,7 @@
 
 {{define "tooling-msgs"}}
   {{with .Msg}}<div data-answer="ok" class="alert alert-success" role="status">{{.}}</div>{{end}}
-  {{with .Err}}<div data-answer="err" class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  {{with .Err}}<div data-answer="err" class="alert alert-error" role="alert"{{with $.ErrField}} data-field="{{.}}"{{end}}>{{.}}</div>{{end}}
 {{end}}
 
 {{/* Gemeinsame Stammdaten (Akte, Anlegen, Reihe): Punkt = toolingDetailData; .F sind die Formularwerte. */}}
@@ -42,18 +42,18 @@
 {{/* Einsätze: Uses, Place (Einsatzort zeigen), Item (Werkzeug zeigen), Note (Adresse der Akte: Laufleistung eintragen) */}}
 {{define "tooling-uses"}}
 {{$p := .Place}}{{$i := .Item}}{{$n := .Note}}
-{{if .Uses}}<div class="lb-scroll"><table class="lb-table">
+{{if .Uses}}<div class="lb-scroll"><table class="lb-table tl-row">
   <thead><tr>{{if $i}}<th>{{t "Werkzeug"}}</th>{{end}}{{if $p}}<th>{{t "Einsatzort"}}</th>{{end}}<th>{{t "Eingebaut"}}</th><th>{{t "Ausgebaut"}}</th><th class="lb-num">{{t "Tage"}}</th><th>{{t "Laufleistung"}}</th><th>{{t "Wechsel"}}</th><th>{{t "Bemerkung"}}</th></tr></thead>
   <tbody>{{range .Uses}}<tr>
-    {{if $i}}<td class="lb-wrap">{{if .ItemID}}<a href="/werkzeuge/{{.ItemID}}">{{.Item}} · {{.ItemName}}</a>{{else}}{{.ItemName}}{{end}}</td>{{end}}
-    {{if $p}}<td class="lb-wrap">{{.Infra}}{{if .Place}} · <a href="/werkzeuge/stellen/{{.PlaceID}}">{{.Place}}</a>{{end}}</td>{{end}}
-    {{if .Hidden}}<td>–</td><td>{{if .Open}}<span class="badge b-blue">{{t "im Einsatz"}}</span>{{else}}–{{end}}</td><td class="lb-num">–</td><td>–</td><td>–</td><td>–</td>{{else}}
-    <td>{{.Start}}{{with .By}}<br><small class="rec-sub">{{.}}</small>{{end}}</td>
-    <td>{{if .Open}}<span class="badge b-blue">{{t "im Einsatz"}}</span>{{else}}{{.End}}{{with .EndBy}}<br><small class="rec-sub">{{.}}</small>{{end}}{{end}}</td>
-    <td class="lb-num">{{.Days}}</td>
-    <td class="lb-wrap">{{range .Values}}<div>{{.Text}}{{if .Check}} <span class="badge b-amber" title="{{t "Der Zählerstand dahinter wurde gelöscht oder für ungültig erklärt."}}">{{t "Stand prüfen"}}</span>{{end}}{{with .Note}} <small class="rec-sub">{{.}}</small>{{end}}</div>{{else}}{{if not $n}}–{{end}}{{end}}{{if $n}}<a class="btn btn-small" href="{{$n}}?tab=uses&amp;einsatz={{.ID}}#werte">{{if .Open}}{{t "Zwischenstand"}}{{else if .Values}}{{t "ändern"}}{{else}}{{t "nachtragen"}}{{end}}</a>{{end}}</td>
-    <td class="lb-wrap">{{if .Open}}–{{else if .Unplanned}}<span class="badge b-red">{{t "außerplanmäßig"}}</span> {{.Reason}}{{if .FaultID}}<br><a href="/faults/{{.FaultID}}">{{.Fault}}</a>{{end}}{{else}}{{t "planmäßig"}}{{end}}</td>
-    <td class="lb-wrap">{{or .Note "–"}}</td>{{end}}
+    {{if $i}}<td data-label="{{t "Werkzeug"}}" class="lb-wrap">{{if .ItemID}}<a href="/werkzeuge/{{.ItemID}}">{{.Item}} · {{.ItemName}}</a>{{else}}{{.ItemName}}{{end}}</td>{{end}}
+    {{if $p}}<td data-label="{{t "Einsatzort"}}" class="lb-wrap">{{.Infra}}{{if .Place}} · <a href="/werkzeuge/stellen/{{.PlaceID}}">{{.Place}}</a>{{end}}</td>{{end}}
+    {{if .Hidden}}<td data-label="{{t "Eingebaut"}}">–</td><td data-label="{{t "Ausgebaut"}}">{{if .Open}}<span class="badge b-blue">{{t "im Einsatz"}}</span>{{else}}–{{end}}</td><td data-label="{{t "Tage"}}" class="lb-num">–</td><td data-label="{{t "Laufleistung"}}">–</td><td data-label="{{t "Wechsel"}}">–</td><td data-label="{{t "Bemerkung"}}">–</td>{{else}}
+    <td data-label="{{t "Eingebaut"}}">{{.Start}}{{with .By}}<br><small class="rec-sub">{{.}}</small>{{end}}</td>
+    <td data-label="{{t "Ausgebaut"}}">{{if .Open}}<span class="badge b-blue">{{t "im Einsatz"}}</span>{{else}}{{.End}}{{with .EndBy}}<br><small class="rec-sub">{{.}}</small>{{end}}{{end}}</td>
+    <td data-label="{{t "Tage"}}" class="lb-num">{{.Days}}</td>
+    <td data-label="{{t "Laufleistung"}}" class="lb-wrap">{{range .Values}}<div>{{.Text}}{{if .Check}} <span class="badge b-amber" title="{{t "Der Zählerstand dahinter wurde gelöscht oder für ungültig erklärt."}}">{{t "Stand prüfen"}}</span>{{end}}{{with .Note}} <small class="rec-sub">{{.}}</small>{{end}}</div>{{else}}{{if not $n}}–{{end}}{{end}}{{if $n}}<a class="btn btn-small" href="{{$n}}?tab=uses&amp;einsatz={{.ID}}#werte">{{if .Open}}{{t "Zwischenstand"}}{{else if .Values}}{{t "ändern"}}{{else}}{{t "nachtragen"}}{{end}}</a>{{end}}</td>
+    <td data-label="{{t "Wechsel"}}" class="lb-wrap">{{if .Open}}–{{else if .Unplanned}}<span class="badge b-red">{{t "außerplanmäßig"}}</span> {{.Reason}}{{if .FaultID}}<br><a href="/faults/{{.FaultID}}">{{.Fault}}</a>{{end}}{{else}}{{t "planmäßig"}}{{end}}</td>
+    <td data-label="{{t "Bemerkung"}}" class="lb-wrap">{{or .Note "–"}}</td>{{end}}
   </tr>{{end}}</tbody></table></div>
 {{else}}<p class="rec-sub">{{t "Noch kein Einsatz."}}</p>{{end}}
 {{end}}
@@ -62,14 +62,14 @@
 {{define "tooling-infra"}}
 <div style="display:flex;flex-direction:column;gap:var(--sp-3)">
   {{with .Err}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
-  {{if .Places}}<div class="lb-scroll"><table class="lb-table">
+  {{if .Places}}<div class="lb-scroll"><table class="lb-table tl-row">
     <thead><tr>{{if .MultiInfra}}<th>{{t "Anlage"}}</th>{{end}}<th>{{t "Einsatzstelle"}}</th><th>{{t "Eingebaut"}}</th><th>{{t "seit"}}</th><th>{{t "Laufleistung"}}</th><th></th></tr></thead>
     <tbody>{{range .Places}}<tr>
-      {{if $.MultiInfra}}<td class="lb-wrap">{{.Infra}}</td>{{end}}
-      <td class="lb-wrap"><a href="{{.URL}}">{{.Name}}</a> <small class="rec-sub">{{.Kind}}</small></td>
-      <td class="lb-wrap">{{if .ItemID}}<a href="/werkzeuge/{{.ItemID}}">{{.Item}} · {{.ItemName}}</a>{{else if .UseID}}{{.ItemName}}{{else}}<span class="rec-sub">{{t "leer"}}</span>{{end}}</td>
-      <td>{{or .SinceText "–"}}</td>
-      <td class="lb-wrap">{{template "tooling-due" .Due}}</td>
+      {{if $.MultiInfra}}<td data-label="{{t "Anlage"}}" class="lb-wrap">{{.Infra}}</td>{{end}}
+      <td data-label="{{t "Einsatzstelle"}}" class="lb-wrap"><a href="{{.URL}}">{{.Name}}</a> <small class="rec-sub">{{.Kind}}</small></td>
+      <td data-label="{{t "Eingebaut"}}" class="lb-wrap">{{if .ItemID}}<a href="/werkzeuge/{{.ItemID}}">{{.Item}} · {{.ItemName}}</a>{{else if .UseID}}{{.ItemName}}{{else}}<span class="rec-sub">{{t "leer"}}</span>{{end}}</td>
+      <td data-label="{{t "seit"}}">{{or .SinceText "–"}}</td>
+      <td data-label="{{t "Laufleistung"}}" class="lb-wrap">{{template "tooling-due" .Due}}</td>
       <td>{{if .CanChange}}<a class="btn btn-small" href="/werkzeuge/wechsel?stelle={{.ID}}"><i class="ti ti-replace" aria-hidden="true"></i> {{t "Wechseln"}}</a>{{end}}</td>
     </tr>{{end}}</tbody></table></div>
   {{else}}<p class="rec-sub">{{t "Noch keine Einsatzstelle. Eine Einsatzstelle ist der Platz, an dem ein Werkzeug sitzt, z. B. „Bandsäge 1 – Band“."}}</p>{{end}}
@@ -88,12 +88,12 @@
 <div class="card"><div class="card-title"><span><i class="ti ti-blade" aria-hidden="true"></i> {{t "Werkzeuge"}}</span></div>
   {{with .Err}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
   {{with .Hint}}<p class="rec-sub">{{.}}</p>{{end}}
-  {{if .Rows}}<div class="lb-scroll"><table class="lb-table">
+  {{if .Rows}}<div class="lb-scroll"><table class="lb-table tl-row">
     <thead><tr><th>{{t "Nummer"}}</th><th>{{t "Bezeichnung"}}</th><th>{{t "Art"}}</th><th>{{t "Zustand"}}</th><th>{{t "Ort"}}</th><th class="lb-num">{{t "Schärfungen"}}</th></tr></thead>
     <tbody>{{range .Rows}}<tr>
-      <td><a href="{{.URL}}">{{.Number}}</a>{{with .Engraved}} <small class="rec-sub">{{.}}</small>{{end}}</td>
-      <td class="lb-wrap">{{.Name}}</td><td>{{.Kind}}</td><td><span class="badge {{.StateClass}}">{{t .StateLabel}}</span></td>
-      <td class="lb-wrap">{{or .Where "–"}}</td><td class="lb-num">{{.Sharpenings}}</td></tr>{{end}}</tbody></table></div>
+      <td data-label="{{t "Nummer"}}"><a href="{{.URL}}">{{.Number}}</a>{{with .Engraved}} <small class="rec-sub">{{.}}</small>{{end}}</td>
+      <td data-label="{{t "Bezeichnung"}}" class="lb-wrap">{{.Name}}</td><td data-label="{{t "Art"}}">{{.Kind}}</td><td data-label="{{t "Zustand"}}"><span class="badge {{.StateClass}}">{{t .StateLabel}}</span></td>
+      <td data-label="{{t "Ort"}}" class="lb-wrap">{{or .Where "–"}}</td><td data-label="{{t "Schärfungen"}}" class="lb-num">{{.Sharpenings}}</td></tr>{{end}}</tbody></table></div>
   {{else}}<p class="rec-sub">{{t "Hier ist kein Werkzeug eingetragen."}}</p>{{end}}
 </div>
 {{if .Orders}}<div class="card" style="margin-top:var(--sp-3)"><div class="card-title"><span><i class="ti ti-truck-delivery" aria-hidden="true"></i> {{t "Sendungen zum Schärfen"}}</span></div>
@@ -105,10 +105,10 @@
 
 {{/* Aufträge und Sendungen: Orders, Task (Zuständige und Frist), Ship (erwartete Rückkehr), Partner (Schärfdienst zeigen) */}}
 {{define "tooling-orders"}}{{$task := .Task}}{{$ship := .Ship}}{{$partner := .Partner}}
-{{if .Orders}}<div class="lb-scroll"><table class="lb-table"><thead><tr><th>{{t "Auftrag"}}</th><th>{{t "Werkzeuge"}}</th><th>{{t "Stand"}}</th>{{if and $ship $partner}}<th>{{t "Schärfdienst"}}</th>{{end}}<th>{{t "Beginn"}}</th>{{if $ship}}<th>{{t "Erwartet zurück am"}}</th>{{end}}{{if $task}}<th>{{t "Zuständige"}}</th><th>{{t "Fällig"}}</th><th class="lb-num">{{t "Zeit"}}</th>{{end}}</tr></thead>
-  <tbody>{{range .Orders}}<tr><td><a href="{{.URL}}">{{.Number}}</a></td><td class="lb-wrap">{{or .Kinds "–"}}{{if .Others}} <small class="rec-sub">+ {{.Others}} {{t "aus anderen Abteilungen"}}</small>{{end}}</td><td class="lb-wrap">{{template "tooling-order-state" .}}</td>
-    {{if and $ship $partner}}<td class="lb-wrap">{{or .Partner "–"}}</td>{{end}}<td>{{.Sent}}</td>{{if $ship}}<td>{{or .Expected "–"}}</td>{{end}}
-    {{if $task}}<td class="lb-wrap">{{or .People "–"}}</td><td>{{or .TaskDue "–"}}</td><td class="lb-num">{{or .Time "–"}}</td>{{end}}</tr>{{end}}</tbody></table></div>
+{{if .Orders}}<div class="lb-scroll"><table class="lb-table tl-row"><thead><tr><th>{{t "Auftrag"}}</th><th>{{t "Werkzeuge"}}</th><th>{{t "Stand"}}</th>{{if and $ship $partner}}<th>{{t "Schärfdienst"}}</th>{{end}}<th>{{t "Beginn"}}</th>{{if $ship}}<th>{{t "Erwartet zurück am"}}</th>{{end}}{{if $task}}<th>{{t "Zuständige"}}</th><th>{{t "Fällig"}}</th><th class="lb-num">{{t "Zeit"}}</th>{{end}}</tr></thead>
+  <tbody>{{range .Orders}}<tr><td data-label="{{t "Auftrag"}}"><a href="{{.URL}}">{{.Number}}</a></td><td data-label="{{t "Werkzeuge"}}" class="lb-wrap">{{or .Kinds "–"}}{{if .Others}} <small class="rec-sub">+ {{.Others}} {{t "aus anderen Abteilungen"}}</small>{{end}}</td><td data-label="{{t "Stand"}}" class="lb-wrap">{{template "tooling-order-state" .}}</td>
+    {{if and $ship $partner}}<td data-label="{{t "Schärfdienst"}}" class="lb-wrap">{{or .Partner "–"}}</td>{{end}}<td data-label="{{t "Beginn"}}">{{.Sent}}</td>{{if $ship}}<td data-label="{{t "Erwartet zurück am"}}">{{or .Expected "–"}}</td>{{end}}
+    {{if $task}}<td data-label="{{t "Zuständige"}}" class="lb-wrap">{{or .People "–"}}</td><td data-label="{{t "Fällig"}}">{{or .TaskDue "–"}}</td><td data-label="{{t "Zeit"}}" class="lb-num">{{or .Time "–"}}</td>{{end}}</tr>{{end}}</tbody></table></div>
 {{else}}<div class="lb-empty">{{t "Kein Auftrag."}}</div>{{end}}{{end}}
 
 {{/* Formular einer Einsatzstelle: D = Seite (F, Kinds, Users, Groups), InfraLabel, Fixed (Anlage und Art stehen fest) */}}

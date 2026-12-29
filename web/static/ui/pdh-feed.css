@@ -50,6 +50,9 @@
 .wa-tag.t-chat{color:var(--chat);background:var(--chat-soft)}
 .wa-tag.t-link{color:var(--err);background:var(--err-soft)}
 .wa-tag.t-history{color:var(--muted);background:var(--fill-hover)}
+/* neuer Rahmen: lesbare Schrift auf der blassen Fläche (tokens.css) */
+.frame-ui .wa-tag.t-action{color:var(--ok-text)}.frame-ui .wa-tag:is(.t-cause,.t-guest){color:var(--warn-text)}.frame-ui .wa-tag.t-comment{color:var(--info-text)}
+.frame-ui .wa-tag.t-chat{color:var(--chat-text)}.frame-ui .wa-tag.t-link{color:var(--err-text)}
 .wa-tag.t-guest{align-self:flex-start;color:var(--warn);background:var(--warn-soft)}
 /* Absenden bleibt sichtbar und tippbar, auch wenn die Bildschirmtastatur das Fenster verkleinert */
 .wa-new-dlg .wa-new-btns{position:sticky;bottom:calc(-1*var(--sp-4));z-index:1;margin-bottom:calc(-1*var(--sp-4));padding:var(--sp-2) 0 var(--sp-4);background:var(--bg)}

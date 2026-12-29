@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -223,11 +224,11 @@ func (h *Handler) ToolingPage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	h.toolingRender(w, r, id, nil, "", http.StatusOK)
+	h.toolingRender(w, r, id, nil, nil, http.StatusOK)
 }
 
-// toolingRender zeigt die Akte; form und msg nach einem Fehler beim Speichern der Stammdaten.
-func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id string, form url.Values, msg string, status int) {
+// toolingRender zeigt die Akte; form und bad nach einem Fehler beim Speichern der Stammdaten.
+func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id string, form url.Values, bad error, status int) {
 	ctx, q := r.Context(), r.URL.Query()
 	lang := h.requestLang(r)
 	t, err := h.loadTooling(ctx, id)
@@ -252,10 +253,13 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 	places.fill(&t)
 	d := toolingDetailData{BaseData: h.baseData(r, "tooling", t.Number+" · "+t.Name, tr(lang, "Werkzeuge")), T: t, Tab: q.Get("tab"), Action: q.Get("aktion"),
 		Msg: q.Get("msg"), Err: q.Get("fehler"), Now: toolingNow(), Once: newBookOnce()}
+	if d.Err != "" && toolingFieldRe.MatchString(q.Get("feld")) {
+		d.ErrField = q.Get("feld")
+	}
 	d.Can = toolingRights{Edit: h.toolingCan(r, permToolingEdit, id), Change: h.toolingCan(r, permToolingChange, id),
 		Sharpen: h.toolingCan(r, permToolingSharpen, id), Retire: h.toolingCan(r, permToolingRetire, id), Admin: h.toolingCan(r, permToolingAdmin, id)}
 	if form != nil {
-		d.Tab, d.Err = "master", msg
+		d.Tab, d.Err, d.ErrField = "master", toolingErr(lang, bad), errField(bad)
 	}
 	switch d.Tab {
 	case "uses", "sharpen", "bookings", "docs", "history":
@@ -285,13 +289,13 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 		componentLog("werkzeuge").Error().Err(err).Msg("buchungen laden")
 		d.Err = tr(lang, "Die Aufträge konnten gerade nicht geladen werden.")
 	}
-	minutes, share := 0, 0
+	minutes := 0
 	for i, b := range d.Bookings {
-		if minutes, share = minutes+b.Minutes, share+b.Share; b.Item.Open() && !b.Cancelled {
+		if minutes += b.Minutes; b.Item.Open() && !b.Cancelled {
 			d.Order = &d.Bookings[i]
 		}
 	}
-	d.Time, d.TimeShare = minutesOrNone(minutes), minutesOrNone(share)
+	d.Time, d.TimeShare = minutesOrNone(minutes), toolingShareSum(d.Bookings)
 	if d.Units, d.Due, err = h.toolingItemUnits(ctx, lang, t); err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("laufleistung laden")
 		d.Err = tr(lang, "Die Laufleistung konnte gerade nicht geladen werden.")
@@ -489,16 +493,16 @@ func toolingMaster(v url.Values) (tooling.NewItem, error) {
 		DepartmentID: get("department_id"), Notes: get("notes")}
 	switch {
 	case n.Name == "":
-		return n, errors.New("Bitte eine Bezeichnung angeben.")
+		return n, inField("name", errors.New("Bitte eine Bezeichnung angeben."))
 	case n.KindID == "":
-		return n, errors.New("Bitte eine Art wählen.")
+		return n, inField("kind_id", errors.New("Bitte eine Art wählen."))
 	}
 	for _, x := range []struct {
-		s   string
-		max int
-	}{{n.Name, 200}, {n.Engraved, 60}, {n.Model, 120}, {n.Serial, 120}, {n.Dims, 200}, {n.Notes, 4000}} {
+		field, s string
+		max      int
+	}{{"name", n.Name, 200}, {"engraved_no", n.Engraved, 60}, {"model_text", n.Model, 120}, {"serial_no", n.Serial, 120}, {"dims_text", n.Dims, 200}, {"notes", n.Notes, 4000}} {
 		if len([]rune(x.s)) > x.max {
-			return n, errors.New("Ein Text ist zu lang.")
+			return n, inField(x.field, errors.New("Ein Text ist zu lang."))
 		}
 	}
 	for _, id := range []string{n.KindID, n.ManufacturerID, n.SupplierID, n.StorageID, n.DepartmentID} {
@@ -508,16 +512,16 @@ func toolingMaster(v url.Values) (tooling.NewItem, error) {
 	}
 	var err error
 	if n.PurchasedOn, err = parseISODate(get("purchased_on")); err != nil {
-		return n, errors.New("Das Kaufdatum ist ungültig.")
+		return n, inField("purchased_on", errors.New("Das Kaufdatum ist ungültig."))
 	}
 	if n.Price, err = toolingPosNum(get("price"), "Preis"); err != nil {
-		return n, err
+		return n, inField("price", err)
 	}
 	if n.MinSize, err = toolingPosNum(get("min_size"), "Kleinstes Maß"); err != nil {
-		return n, err
+		return n, inField("min_size", err)
 	}
 	if n.LastSize, err = toolingPosNum(get("last_size"), "Jetziges Maß"); err != nil {
-		return n, err
+		return n, inField("last_size", err)
 	}
 	for _, p := range []**float64{&n.MinSize, &n.LastSize} {
 		if *p != nil && **p == 0 {
@@ -525,19 +529,19 @@ func toolingMaster(v url.Values) (tooling.NewItem, error) {
 		}
 	}
 	if n.MaxSharpenings, err = toolingCount(get("max_sharpenings"), "Höchstzahl der Schärfungen"); err != nil {
-		return n, err
+		return n, inField("max_sharpenings", err)
 	}
 	if n.MaxSharpenings != nil && *n.MaxSharpenings == 0 {
 		n.MaxSharpenings = nil
 	}
 	if n.StartValue, err = toolingPosNum(get("start_value"), "Bisherige Laufleistung"); err != nil {
-		return n, err
+		return n, inField("start_value", err)
 	}
 	c, err := toolingCount(get("start_sharpenings"), "Bisherige Schärfungen")
 	if c != nil {
 		n.StartSharpenings = *c
 	}
-	return n, err
+	return n, inField("start_sharpenings", err)
 }
 
 // toolingStart: Anfangszustand – scharf im Lager, stumpf oder schon eingebaut.
@@ -549,14 +553,14 @@ func toolingStart(n *tooling.NewItem, state, place, since string) error {
 		n.Status = tooling.Waiting
 	case tooling.InUse:
 		if !bareUUIDRe.MatchString(place) {
-			return errors.New("Bitte die Einsatzstelle wählen, an der das Werkzeug eingebaut ist.")
+			return inField("place_id", errors.New("Bitte die Einsatzstelle wählen, an der das Werkzeug eingebaut ist."))
 		}
 		if strings.TrimSpace(since) == "" {
-			return errors.New("Bitte angeben, seit wann das Werkzeug eingebaut ist.")
+			return inField("since", errors.New("Bitte angeben, seit wann das Werkzeug eingebaut ist."))
 		}
 		at, err := toolingWhen(since, "")
 		if err != nil {
-			return err
+			return inField("since", err)
 		}
 		n.Status, n.PlaceID, n.Since = tooling.Stock, place, at
 	default:
@@ -597,8 +601,11 @@ func (h *Handler) toolingNewAllowed(r *http.Request, n tooling.NewItem) error {
 }
 
 // toolingNewRender: Seite „Neues Werkzeug“.
-func (h *Handler) toolingNewRender(w http.ResponseWriter, r *http.Request, form url.Values, msg string, status int) {
-	d := &toolingDetailData{BaseData: h.baseData(r, "tooling", "Neues Werkzeug", tr(h.requestLang(r), "Werkzeuge")), New: true, Tab: "master", F: form, Err: msg, Now: toolingNow()}
+func (h *Handler) toolingNewRender(w http.ResponseWriter, r *http.Request, form url.Values, bad error, status int) {
+	d := &toolingDetailData{BaseData: h.baseData(r, "tooling", "Neues Werkzeug", tr(h.requestLang(r), "Werkzeuge")), New: true, Tab: "master", F: form, Now: toolingNow()}
+	if bad != nil {
+		d.Err, d.ErrField = toolingErr(h.requestLang(r), bad), errField(bad)
+	}
 	all, places, err := h.toolingSome(r)
 	if err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("werkzeuge laden")
@@ -620,7 +627,7 @@ func (h *Handler) ToolingNewPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(h.requestLang(r), "Keine Berechtigung."), http.StatusForbidden)
 		return
 	}
-	h.toolingNewRender(w, r, url.Values{"once": {newBookOnce()}, "start_sharpenings": {"0"}, "kind_id": {r.URL.Query().Get("art")}}, "", http.StatusOK)
+	h.toolingNewRender(w, r, url.Values{"once": {newBookOnce()}, "start_sharpenings": {"0"}, "kind_id": {r.URL.Query().Get("art")}}, nil, http.StatusOK)
 }
 
 // ToolingCreateWeb: POST /werkzeuge.
@@ -661,7 +668,7 @@ func (h *Handler) ToolingCreateWeb(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, errBookDone):
 		http.Redirect(w, r, toolingURL+"?liste=1&msg="+url.QueryEscape(tr(lang, "Dieses Werkzeug ist schon angelegt.")), http.StatusSeeOther)
 	case err != nil:
-		h.toolingNewRender(w, r, f, toolingErr(lang, err), http.StatusUnprocessableEntity)
+		h.toolingNewRender(w, r, f, err, http.StatusUnprocessableEntity)
 	default:
 		http.Redirect(w, r, toolingURL+"/"+id+"?msg="+url.QueryEscape(tr(lang, "Werkzeug angelegt.")), http.StatusSeeOther)
 	}
@@ -710,7 +717,7 @@ func (h *Handler) ToolingEditWeb(w http.ResponseWriter, r *http.Request) {
 				return tooling.ErrStale
 			}
 			if n.StorageID == "" && old.Status != tooling.InUse && old.StorageID != "" {
-				return errors.New("Bitte einen Lagerort wählen.")
+				return inField("storage_node_id", errors.New("Bitte einen Lagerort wählen."))
 			}
 			if n.KindID != old.KindID {
 				if err := toolingKindChange(ctx, tx, old, n.KindID); err != nil {
@@ -739,7 +746,7 @@ func (h *Handler) ToolingEditWeb(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	if err != nil {
-		h.toolingRender(w, r, id, f, toolingErr(lang, err), http.StatusUnprocessableEntity)
+		h.toolingRender(w, r, id, f, err, http.StatusUnprocessableEntity)
 		return
 	}
 	http.Redirect(w, r, toolingURL+"/"+id+"?tab=master&msg="+url.QueryEscape(tr(lang, "Gespeichert.")), http.StatusSeeOther)
@@ -752,13 +759,13 @@ func toolingKindChange(ctx context.Context, tx pgx.Tx, old toolingItem, kind str
 	err := tx.QueryRow(ctx, `SELECT sharpenable FROM tooling_kinds WHERE id = $1::uuid`, kind).Scan(&sharpenable)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return errors.New("Diese Art gibt es nicht mehr.")
+		return inField("kind_id", errors.New("Diese Art gibt es nicht mehr."))
 	case err != nil:
 		return err
 	case old.Status == tooling.InUse:
-		return errors.New("Die Art lässt sich nicht ändern, solange das Werkzeug eingebaut ist.")
+		return inField("kind_id", errors.New("Die Art lässt sich nicht ändern, solange das Werkzeug eingebaut ist."))
 	case !sharpenable && (old.Status == tooling.Waiting || old.Status == tooling.SharpInt || old.Status == tooling.SharpExt):
-		return errors.New("Diese Art wird nicht geschärft. Bitte das Werkzeug zuerst ins Lager legen.")
+		return inField("kind_id", errors.New("Diese Art wird nicht geschärft. Bitte das Werkzeug zuerst ins Lager legen."))
 	}
 	return nil
 }
@@ -867,6 +874,9 @@ func (h *Handler) ToolingDeleteWeb(w http.ResponseWriter, r *http.Request) {
 
 // ── Schritte an einem Werkzeug ──
 
+// toolingFieldRe: Feldname in ?feld= (Sprung zum beanstandeten Feld).
+var toolingFieldRe = regexp.MustCompile(`^[a-z_]{1,40}$`)
+
 // toolingStepPerm: Recht je Schritt. „zurueck“ hängt am letzten Schritt (toolingMayUndo).
 var toolingStepPerm = map[string]string{"geschaerft": permToolingSharpen, "lager": permToolingSharpen, "stumpf": permToolingSharpen,
 	"ausmustern": permToolingRetire, "ablehnen": permToolingRetire, "vorschlag": permToolingChange, "zurueck": permToolingView}
@@ -889,6 +899,9 @@ func (h *Handler) ToolingStepWeb(w http.ResponseWriter, r *http.Request) {
 	at, err := toolingWhen(r.FormValue("at"), r.FormValue("at0"))
 	if err == nil && (len([]rune(note)) > 2000 || (node != "" && !bareUUIDRe.MatchString(node)) || (reason != "" && !bareUUIDRe.MatchString(reason))) {
 		err = errors.New("Ungültige Auswahl.")
+	}
+	if err == nil && reason == "" && (step == "ausmustern" || step == "vorschlag") {
+		err = inField("reason_id", errors.New("Bitte einen Grund wählen."))
 	}
 	last := strings.TrimSpace(r.FormValue("letzter")) // gesehener letzter Schritt
 	basis := toolingBasis{items: []string{id}, nodes: []string{node}}
@@ -939,11 +952,14 @@ func (h *Handler) ToolingStepWeb(w http.ResponseWriter, r *http.Request) {
 			return tooling.Undo(ctx, tx, tooling.UndoInput{ItemID: id, EventID: ev.id, By: uid, Note: note, Admin: ev.action == "retire"})
 		})
 	}
-	key, text := "msg", tr(lang, msg)
-	if err != nil && !errors.Is(err, errBookDone) {
-		key, text = "fehler", toolingErr(lang, err)
+	q := url.Values{"msg": {tr(lang, msg)}}
+	if err != nil && !errors.Is(err, errBookDone) { // dasselbe Formular wieder zeigen und zum Feld springen
+		q = url.Values{"fehler": {toolingErr(lang, err)}, "aktion": {step}}
+		if f := errField(err); f != "" {
+			q.Set("feld", f)
+		}
 	}
-	http.Redirect(w, r, toolingURL+"/"+id+"?"+key+"="+url.QueryEscape(text), http.StatusSeeOther)
+	http.Redirect(w, r, toolingURL+"/"+id+"?"+q.Encode(), http.StatusSeeOther)
 }
 
 // toolingUndoStep: der Schritt, den die Person zurücknehmen will, mit Einsatzstelle und Anlage seines Einsatzes.
@@ -989,8 +1005,8 @@ func toolingSharpenedInput(r *http.Request, at time.Time, node, note, uid string
 	}
 	var err error
 	if in.Size, err = toolingPosNum(r.FormValue("size"), "Maß nach dem Schärfen"); err != nil {
-		return in, err
+		return in, inField("size", err)
 	}
 	in.Cost, err = toolingPosNum(r.FormValue("cost"), "Kosten")
-	return in, err
+	return in, inField("cost", err)
 }

@@ -200,6 +200,9 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
+	if response.Refused(w, response.Need("title", in.Title, "Bitte einen Titel angeben"), response.Day("due_date", in.DueDate), response.Day("start_date", in.StartDate)) {
+		return
+	}
 	if h.projectRefused(r, in.ProjectID, "") {
 		response.Error(w, http.StatusForbidden, msgProjectNotVisible)
 		return
@@ -226,8 +229,11 @@ func (h *Handler) GetByID(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	var in UpdateTaskInput
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+	if err := in.decode(r.Body); err != nil {
 		response.Error(w, 400, "ungültige eingabe")
+		return
+	}
+	if response.Refused(w, in.refusal()) {
 		return
 	}
 	if in.ProjectID != nil && *in.ProjectID != "" && h.ProjectAllowed != nil {
@@ -241,6 +247,12 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	id := chi.URLParam(r, "id")
+	if in.DueDate == "" && in.has("due_date") { // Termin geleert: eine Aufgabe behält ihren Termin
+		if t, err := h.svc.GetByID(r.Context(), id); err == nil && t.DueDate != nil {
+			response.Refused(w, &response.FieldError{Field: "due_date", Text: "Bitte einen Termin angeben"})
+			return
+		}
+	}
 	var check duedate.HandResult
 	if day, err := parseDate(in.DueDate); in.DueDate != "" && err == nil {
 		people := in.AssignedToIDs

@@ -279,7 +279,7 @@ festgelegt wurde als oben beschrieben. Bei Widerspruch gilt dieser Abschnitt.
 7. **Entfernen aus der Geräteliste nur `it.admin`.**
 8. Prüfung im Labor mit einem `snmpd`-Container; echte Geräte durch den Anwender.
 
-## Nachtrag 29.12.2026: Auswahl der Art (0.82.505)
+## Nachtrag 29.12.2026: Auswahl der Art (0.82.504)
 
 Der Anwender hat Entscheidung 2 („nur authPriv; kein MD5, kein DES“) aufgehoben. Im Zugangsprofil ist wählbar, womit das
 Gerät arbeitet. Bauplan: `plans/2026-12-29-snmp-arten.md`.

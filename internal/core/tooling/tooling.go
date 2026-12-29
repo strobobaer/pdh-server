@@ -40,6 +40,9 @@ var ErrStale = &database.Refusal{Msg: "Inzwischen hat jemand anderes gebucht. Es
 
 func refuse(msg string) error { return &database.Refusal{Msg: msg} }
 
+// refuseAt: Ablehnung zu einem Formularfeld (die Formulare des Werkzeugarchivs nennen es überall gleich).
+func refuseAt(field, msg string) error { return &database.Refusal{Msg: msg, Field: field} }
+
 // Schritte des Assistenten „Werkzeugwechsel“, zu denen eine Ablehnung gehört (StepOf).
 const (
 	StepOut  = "raus"
@@ -187,14 +190,14 @@ func LastStep(ctx context.Context, tx pgx.Tx, itemID string) (Step, error) {
 // innerhalb derselben Minute zählt der spätere Zeitpunkt.
 func checkTime(at, last time.Time) (time.Time, error) {
 	if at.IsZero() {
-		return at, refuse("Bitte einen Zeitpunkt angeben.")
+		return at, refuseAt("at", "Bitte einen Zeitpunkt angeben.")
 	}
 	if at.After(time.Now().Add(time.Minute)) {
-		return at, refuse("Der Zeitpunkt liegt in der Zukunft.")
+		return at, refuseAt("at", "Der Zeitpunkt liegt in der Zukunft.")
 	}
 	if at.Before(last) {
 		if at.Before(last.Truncate(time.Minute)) {
-			return at, refuse("Der Zeitpunkt liegt vor dem vorherigen Schritt.")
+			return at, refuseAt("at", "Der Zeitpunkt liegt vor dem vorherigen Schritt.")
 		}
 		at = last
 	}
@@ -406,7 +409,7 @@ func unmount(ctx context.Context, tx pgx.Tx, it *item, use string, at time.Time,
 		it.Status = Waiting
 	case ToStock:
 		if it.Storage == "" {
-			return refuse("Bitte einen Lagerort wählen.")
+			return refuseAt("storage_node_id", "Bitte einen Lagerort wählen.")
 		}
 		it.Status = Stock
 	case ToRetire, ToPropose:
@@ -576,10 +579,10 @@ func Sharpened(ctx context.Context, tx pgx.Tx, in SharpenedInput) error {
 		return err
 	}
 	if in.Size != nil && *in.Size <= 0 {
-		return refuse("Das Maß muss größer als 0 sein.")
+		return refuseAt("size", "Das Maß muss größer als 0 sein.")
 	}
 	if in.Cost != nil && *in.Cost < 0 {
-		return refuse("Die Kosten dürfen nicht negativ sein.")
+		return refuseAt("cost", "Die Kosten dürfen nicht negativ sein.")
 	}
 	if away(it.Status) { // wo und bei wem, steht im Auftrag
 		if _, in.PartnerID, in.External, err = it.orderOf(ctx, tx); err != nil {
@@ -591,7 +594,7 @@ func Sharpened(ctx context.Context, tx pgx.Tx, in SharpenedInput) error {
 		it.Storage = in.StorageID
 	}
 	if it.Storage == "" {
-		return refuse("Bitte einen Lagerort wählen.")
+		return refuseAt("storage_node_id", "Bitte einen Lagerort wählen.")
 	}
 	it.Status, it.SharpSince = Stock, &at
 	it.Sharpenings++
@@ -622,7 +625,7 @@ func Move(ctx context.Context, tx pgx.Tx, itemID, expect, to, storageID, note, b
 	switch {
 	case to == Stock && it.Status == Waiting:
 		if it.Storage == "" {
-			return refuse("Bitte einen Lagerort wählen.")
+			return refuseAt("storage_node_id", "Bitte einen Lagerort wählen.")
 		}
 		action = "to_stock"
 	case to == Waiting && it.Status == Stock && it.sharpenable:
@@ -643,7 +646,7 @@ type UndoInput struct {
 // Undo nimmt den letzten Schritt zurück. Er bleibt mit Grund im Verlauf stehen.
 func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) error {
 	if in.Note == "" {
-		return refuse("Bitte einen Grund angeben.")
+		return refuseAt("note", "Bitte einen Grund angeben.")
 	}
 	// Die Einsatzstelle zuerst sperren (Sperrreihenfolge), danach den Schritt noch einmal lesen.
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM tooling_places WHERE id = (SELECT u.place_id FROM tooling_events e JOIN tooling_uses u ON u.id = e.use_id
@@ -784,7 +787,7 @@ func Create(ctx context.Context, tx pgx.Tx, in NewItem) (string, error) {
 		return "", refuse("Bitte eine Art wählen.")
 	}
 	if in.StorageID == "" && in.PlaceID == "" {
-		return "", refuse("Bitte einen Lagerort wählen.")
+		return "", refuseAt("storage_node_id", "Bitte einen Lagerort wählen.")
 	}
 	if in.Status == "" {
 		in.Status = Stock
@@ -793,7 +796,7 @@ func Create(ctx context.Context, tx pgx.Tx, in NewItem) (string, error) {
 	var build string
 	err := tx.QueryRow(ctx, `SELECT sharpenable, build FROM tooling_kinds WHERE id = $1::uuid`, in.KindID).Scan(&sharpenable, &build)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", refuse("Diese Art gibt es nicht mehr.")
+		return "", refuseAt("kind_id", "Diese Art gibt es nicht mehr.")
 	}
 	if err != nil {
 		return "", err

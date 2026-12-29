@@ -31,6 +31,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/timecheck"
+	"pdh/internal/modules/timetracking"
 	"pdh/pkg/database"
 )
 
@@ -379,9 +380,14 @@ func (h *Handler) attLoad(r *http.Request, people []attPerson, from, to time.Tim
 		refs[i] = f.ref
 	}
 	hidden := h.hiddenTimeRefs(r, refs)
+	gone := h.goneTimeRefs(r, hidden)
 	for _, f := range foreign {
 		if hidden[f.ref] {
-			f.row.Works[f.i].What = zeitKindLabelWhat(f.rt, tr(h.requestLang(r), msgForeignRecord))
+			text := msgForeignRecord
+			if gone[f.ref] {
+				text = timetracking.GoneText
+			}
+			f.row.Works[f.i].What = zeitKindLabelWhat(f.rt, tr(h.requestLang(r), text))
 		}
 	}
 	// Soll: Arbeitszeiten der Anlage, an der die Person an dem Tag am längsten gearbeitet hat (nur wo es Zeiten gibt)

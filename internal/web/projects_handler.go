@@ -374,7 +374,7 @@ func (h *Handler) ProjectDetail(w http.ResponseWriter, r *http.Request) {
 		CanEdit:  h.hasPermRec(r, "projects.edit", "project", id),
 	}
 	h.fillProjectMembers(r, id, &data)
-	h.attachProjectDetail(r, &data.BaseData, id)
+	h.attachProjectDetail(r, &data.BaseData, id, data.Project.Name)
 	if data.NewFrame {
 		data.Overhaul = h.overhaulFor(r, overhaulProject, id, false)
 		data.Budget = h.budgetSees(r, id)

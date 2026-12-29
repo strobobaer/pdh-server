@@ -871,7 +871,7 @@ func (h *Handler) MaintenanceTaskDetail(w http.ResponseWriter, r *http.Request) 
 		data.CanDelete = false
 		data.RecReopen = h.reopenURLFor(r, "maintenance_task", id)
 	}
-	h.attachWorkTree(r, &data.BaseData, "maintenance", workSel{ID: id, InfraID: v.InfraID, Open: v.IsOpen, Archived: data.RecArchived}, nil) // nur im neuen Rahmen
+	h.attachWorkTree(r, &data.BaseData, "maintenance", workSel{ID: id, Name: v.Title, InfraID: v.InfraID, Open: v.IsOpen, Archived: data.RecArchived}, nil) // nur im neuen Rahmen
 	data.Stop = h.plannedStopFor(r, "maintenance", id, data.RecArchived)
 	if data.NewFrame {
 		data.Overhaul = h.overhaulFor(r, overhaulMaint, id, data.RecArchived)
@@ -902,13 +902,18 @@ func (h *Handler) MaintenanceTaskEditWeb(w http.ResponseWriter, r *http.Request)
 		in.CostCenterID = &cc
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	refuse := func(field, text string) { // Satz neben dem Formular, Grund und Feld für die Statusleiste
+		lang := h.requestLang(r)
+		setFieldHead(w, lang, inField(field, uiError(text)))
+		fmt.Fprintf(w, `<span style="color:var(--red);font-size:12px">%s</span>`, esc(tr(lang, text)))
+	}
 	if in.Title == "" {
-		fmt.Fprint(w, `<span style="color:var(--red);font-size:12px">Bitte einen Titel angeben</span>`)
+		refuse("title", "Bitte einen Titel angeben")
 		return
 	}
 	// Ein Wartungsauftrag hat immer eine Anlage (wie beim Anlegen).
 	if in.InfrastructureID == "" {
-		fmt.Fprint(w, `<span style="color:var(--red);font-size:12px">Bitte eine Anlage wählen</span>`)
+		refuse("infrastructure_id", "Bitte eine Anlage wählen")
 		return
 	}
 	id := chi.URLParam(r, "id")

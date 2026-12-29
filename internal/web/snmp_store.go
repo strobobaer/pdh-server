@@ -13,7 +13,7 @@ import (
 	"pdh/internal/integrations/snmp"
 )
 
-// SNMP (Zusatz, 0.80.22; alle Arten ab 0.82.505): Zugangsprofile und Geräteliste in der Datenbank. Die Quelle
+// SNMP (Zusatz, 0.80.22; alle Arten ab 0.82.504): Zugangsprofile und Geräteliste in der Datenbank. Die Quelle
 // des Netz-Abgleichs steht in it_net_snmp.go, die Abfrage selbst in internal/integrations/snmp.
 // Kennwörter und die Community (v1/v2c) liegen nur verschlüsselt in der Datenbank, gehen nie zurück an die Oberfläche
 // und stehen nie im Protokoll.

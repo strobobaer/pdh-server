@@ -303,6 +303,9 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
+	if response.Refused(w, response.Need("name", in.Name, "Bitte einen Namen angeben")) {
+		return
+	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
 	c, err := h.svc.Create(r.Context(), &in, userID)
 	if err != nil {

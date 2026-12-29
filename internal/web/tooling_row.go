@@ -146,7 +146,7 @@ func (h *Handler) ToolingRowWeb(w http.ResponseWriter, r *http.Request) {
 	d := toolingRowData{Lines: toolingRowLines(f), Count: strings.TrimSpace(f.Get("anzahl"))}
 	d.F = f
 	fail := func(err error) {
-		d.Err = toolingErr(lang, err)
+		d.Err, d.ErrField = toolingErr(lang, err), errField(err)
 		h.toolingRowRender(w, r, d, http.StatusUnprocessableEntity)
 	}
 	head, err := toolingMaster(f)
@@ -157,7 +157,7 @@ func (h *Handler) ToolingRowWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	count := 0
 	if n, err := toolingCount(d.Count, "Anzahl"); err != nil {
-		fail(err)
+		fail(inField("anzahl", err))
 		return
 	} else if n != nil {
 		count = *n

@@ -675,7 +675,7 @@ func TestInstallScriptBuildsDataClient(t *testing.T) {
 			t.Errorf("Fehler beim Client-Bau darf das Update nicht stoppen: %q fehlt", want)
 		}
 	}
-	mv := strings.Index(s, `mv -f "$bin_dir/pdh.neu"`)
+	mv := strings.LastIndex(s, "swap_in") // Einsetzen: letzter Aufruf
 	if build < 0 || mv < 0 || build > mv {
 		t.Errorf("Bau des Daten-Clients (%d) muss vor mv pdh.neu (%d) stehen", build, mv)
 	}
@@ -686,7 +686,7 @@ func TestInstallScriptBuildsDataClient(t *testing.T) {
 func TestInstallScriptBuildsScreensaver(t *testing.T) {
 	s := readRepoFile(t, "../../install_update.sh")
 	for _, want := range []string{"./cmd/pdh-schoner", "-H windowsgui", "pdh-bildschirmschoner.scr.neu", "schoner_ok=1",
-		`schoner_ok=0; echo "WARNUNG: Der Bildschirmschoner`, `if (( schoner_ok )); then`,
+		`schoner_ok=0; echo "WARNUNG: Der Bildschirmschoner`, `(( schoner_ok )) || { schoner_sha="";`, `if [[ -n "$schoner_sha" && -f "$bin_dir/pdh-bildschirmschoner.scr.neu" ]]; then`,
 		`schoner_tmp="$(mktemp -d /tmp/pdh-schoner-bau.XXXXXX)"`,
 		`archive_target "$schoner_tmp/src"`,
 		`(cd "$schoner_tmp/src" && CGO_ENABLED=0 GOOS=windows`,
@@ -716,7 +716,7 @@ func TestInstallScriptBuildsScreensaver(t *testing.T) {
 	}
 	rm := strings.Index(s, `rm -f "$bin_dir/.built-commit"`)
 	build := strings.Index(s, "./cmd/pdh-schoner")
-	mv := strings.Index(s, `mv -f "$bin_dir/pdh.neu"`)
+	mv := strings.LastIndex(s, "swap_in") // Einsetzen: letzter Aufruf
 	if rm < 0 || build < 0 || mv < 0 || rm > build || build > mv {
 		t.Errorf("Reihenfolge rm (%d) < Bau (%d) < mv pdh.neu (%d) stimmt nicht", rm, build, mv)
 	}
@@ -1191,7 +1191,7 @@ func TestInstallScriptGuardFallback(t *testing.T) {
 	}
 
 	// Zurückspielen scheitert halb: Sicherung bleibt, kein „nichts geändert“
-	e, repo, old, cur = setup("PDH_TEST_GUARD_OK=2")
+	e, repo, old, cur = setup("PDH_TEST_GUARD_OK=9 PDH_TEST_RESTART_FAIL=1")
 	e.env += `PDH_TEST_GIT_FAIL="reset --hard ` + cur + `" `
 	log, out, code = e.run(t, "0", "--rollback", old)
 	if code == 0 || strings.Contains(out, "nichts geaendert") || file(repo, "pdh.vorher") != "bisher\n" || file(repo, ".previous-commit") != cur+"\n" {

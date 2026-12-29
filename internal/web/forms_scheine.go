@@ -107,7 +107,7 @@ func (h *Handler) formServe(w http.ResponseWriter, r *http.Request, k document.K
 		scT, scID = scope[0], scope[1]
 	}
 	tpl, docID, revNum := h.formTemplate(ctx, k, h.formScope(r, scT, scID))
-	st := protocol.Stamp{ReleasedBy: "Programmvorlage", ReleasedAt: time.Now()}
+	st := protocol.Stamp{ReleasedAt: time.Now()} // mitgelieferte Programmvorlage: niemand hat sie freigegeben, die Zeile entfällt
 	if docID != "" {
 		ds, err := h.docStampFor(ctx, docID, revNum)
 		if err != nil || ds == nil {

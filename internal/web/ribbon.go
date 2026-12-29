@@ -110,6 +110,21 @@ func logTab(b *BaseData, tabs []ribbonTab) {
 	}
 }
 
+// askNamed setzt den Namen des Eintrags hinter die Frage: „Projekt endgültig löschen? „Halle 3“. Die Aufgaben bleiben.“
+func askNamed(question, name string) string {
+	if name = strings.TrimSpace(name); name == "" {
+		return question
+	}
+	ask, rest, ok := strings.Cut(question, "?")
+	if !ok {
+		return question + " „" + name + "“"
+	}
+	if rest = strings.TrimSpace(rest); rest != "" {
+		return ask + "? „" + name + "“. " + rest
+	}
+	return ask + "? „" + name + "“"
+}
+
 func ribbonFor(b *BaseData) []ribbonTab {
 	l := func(s string) string { return tr(b.Lang, s) }
 	act := func(key, label, icon, action, arg string) ribbonItem {

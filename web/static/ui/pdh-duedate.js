@@ -125,6 +125,8 @@
       // abgelehnt: die Eingabe bleibt stehen; die Meldung zeigt der Rahmen (pdh-app.js), sonst hier
       if (res.status === 409 && res.headers.get(ASK)) return; // Rückfrage abgebrochen
       if (typeof W.pdhShowRefusal !== 'function') { refused(res); return; }
+      var field = res.headers.get('X-PDH-Field');
+      if (field && W.pdhSave && W.pdhSave.showField) W.pdhSave.showField({ field: field, el: f });
       // antwortet die Seite mit sich selbst, steht der Satz darin (pdh-save.js)
       if (res.headers.get('X-PDH-Error') || !W.pdhSave || !W.pdhSave.answer || !/html/i.test(res.headers.get('Content-Type') || '')) return;
       return res.text().then(function (t) {

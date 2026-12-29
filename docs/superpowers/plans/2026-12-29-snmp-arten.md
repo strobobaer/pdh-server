@@ -1,4 +1,4 @@
-# Plan: SNMP v1, v2c und v3 mit und ohne Anmeldung (0.82.505)
+# Plan: SNMP v1, v2c und v3 mit und ohne Anmeldung (0.82.504)
 
 Entscheidung des Anwenders vom 29.12.2026: Auswahlfeld im Zugangsprofil mit fünf Arten, dazu MD5 und DES für alte
 v3-Geräte; Unsicheres bekommt einen Warnhinweis. Ergänzt `specs/2026-11-17-it-snmp-design.md`.

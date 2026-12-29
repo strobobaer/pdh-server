@@ -34,6 +34,8 @@ type jobRec struct {
 	head string                       // Stand des Checkouts (rev-parse HEAD)
 	// noMove: --commit ändert den Checkout nicht (Abruf scheitert vorher)
 	noMove bool
+	// stage: Ablage, wie install_update.sh sie bei jedem Lauf hinterlässt; nil = der Test setzt sie selbst (newStageFake)
+	stage *stageFake
 }
 
 func (r *jobRec) headSHA() string {
@@ -206,6 +208,7 @@ func jobTestAgent(t *testing.T) (*updateAgent, *jobRec, *jobClock, *jobHealth) {
 	a := &updateAgent{mode: "systemd", repoDir: repo}
 	a.dr.Config = drDefaults()
 	a.windowDefaults()
+	rec.stage = newStageFake(t, a)
 	a.wireJobFakes(rec, clk)
 	return a, rec, clk, health
 }
@@ -231,6 +234,9 @@ func (a *updateAgent) wireJobFakes(rec *jobRec, clk *jobClock) {
 	}
 	a.updateRun = func(args []string) {
 		rec.moveHead(args)
+		if rec.stage != nil {
+			rec.stage.after(args)
+		}
 		ok := rec.add("script "+strings.Join(args, " "), nil)
 		a.mu.Lock()
 		a.status.Running, a.status.Success = false, ok
@@ -261,7 +267,7 @@ func TestSingleJobRollbackOnHealthFail(t *testing.T) {
 	}
 	runJob(t, a, clk, 40)
 	want := "script --commit " + jobNewSHA + " --no-restart | psql-lock | stop-pdh | pdh-active | pg_dump | script --finish | " +
-		"stop-pdh | pdh-active | createdb | pg_restore | terminate | rename | script --rollback " + jobOldSHA + " | psql-unlock"
+		"stop-pdh | pdh-active | script --program-back " + jobOldSHA + " | createdb | pg_restore | terminate | rename | script --rollback " + jobOldSHA + " | psql-unlock"
 	if got := rec.all(); got != want {
 		t.Fatalf("Befehlsfolge\n got: %s\nwant: %s", got, want)
 	}
@@ -579,6 +585,9 @@ func TestSingleJobRefusalNotFaulty(t *testing.T) {
 		refusal := "Ziel " + jobNewSHA + " ist nicht neuer als der installierte Stand " + jobOldSHA + "; " + ha.InstallUnchangedMarker + "."
 		a.updateRun = func(args []string) {
 			rec.moveHead(args)
+			if rec.stage != nil {
+				rec.stage.after(args)
+			}
 			ok := rec.add("script "+strings.Join(args, " "), nil)
 			out := ""
 			if strings.Join(args, " ") == "--commit "+jobNewSHA+" --no-restart" {

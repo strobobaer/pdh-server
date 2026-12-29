@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.505] – 2026-12-29
+## [0.82.504] – 2026-12-29
 
 ### Neu
 - SNMP: Im Zugangsprofil lässt sich wählen, womit ein Gerät arbeitet – SNMP v1, v2c oder v3 ohne Anmeldung, mit Anmeldung oder mit Anmeldung und Verschlüsselung. Das Formular zeigt nur die Felder der gewählten Art; vorhandene Profile bleiben unverändert.
@@ -27,6 +27,61 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 - SNMP: Bei v1 und v2c geht die Community unverschlüsselt an die Adresse des Geräts. Ein solches Profil zuweisen und Adresse oder Port eines solchen Geräts ändern darf deshalb nur, wer das Recht „SNMP-Zugangsprofile verwalten“ hat; sehen, prüfen und alles andere bleibt wie bisher.
 - SNMP: Unsichere Arten und Verfahren tragen einen Warnhinweis; empfohlen und voreingestellt bleibt v3 mit Anmeldung und Verschlüsselung. Die Community von v1 und v2c wird verschlüsselt gespeichert, nie angezeigt und bei einer Testkopie entfernt.
+
+## [0.82.502] – 2026-12-29
+
+### Geändert
+
+- Sehr kurze Buchungen und Anteile zeigen „unter 1 min“; in Summen zählt eine kurze Buchung weiterhin als eine Minute.
+- Werkzeug- und Auftragslisten erscheinen am Handy als Karten mit Beschriftung, auch bei „Einsätze“, „Schärfungen“ und „Buchungen“.
+- Rückfragen beim Löschen nennen den Namen des Eintrags, z. B. bei Aufgaben, Wartungen, Projekten, Dokumenten und Werkzeugen.
+- Schnittstelle für Aufgaben: Ein leer mitgesendeter Beginn (`start_date`) entfernt jetzt den Beginn; ein weggelassenes Feld bleibt, wie es ist.
+- Farbige Marken und Hinweise sind in allen Farbschemata besser lesbar.
+
+### Behoben
+
+- Ein leerer Titel oder eine andere fehlende Pflichtangabe wird nicht mehr still verworfen und als gespeichert gemeldet: Das PDH nennt das Feld und springt hin, auch die Schnittstelle meldet einen Fehler.
+- Beim Schärfen und bei betrieblichen Pflichten springt eine abgelehnte Eingabe zum betroffenen Feld.
+- Wer eine Aufgabe im Zeitplan des Projekts bearbeitet, verliert ihre Beschreibung nicht mehr.
+- Wer eine Eingabe auf den alten Wert zurücktippt, hat keine offene Änderung mehr.
+- Der Hinweis zur Zwei-Faktor-Anmeldung verdeckt keine Knöpfe mehr.
+- Im Assistenten „Fertigstellen“ verschwindet der Hinweis, sobald mit „Alle geschärft“ alles ausgefüllt ist, und „Fertig“ stößt nicht mehr an den Rand.
+- Der Reiter „Werkzeuge“ an der Firma und am Lagerort zählt auch laufende Sendungen mit.
+- Der Lieferschein nennt keine Freigabe mehr, wenn niemand die Vorlage freigegeben hat.
+- Im Ausdruck des Rechtskatasters steht bei betrieblichen Pflichten am Handy „Abteilung und Frist“ statt „Anlagen“.
+- Beim Wiederherstellen mitgelieferter Vorlagen steht ehrlich dabei, wenn sich nicht mehr feststellen lässt, ob eine Vorlage gelöscht oder nie angelegt wurde.
+- Scheitert beim Speichern ein Abschnitt, werden die schon gespeicherten beim nächsten Versuch nicht noch einmal gesendet; die Meldung nennt sie.
+- Ein IT-Gerät, das inzwischen gelöscht wurde, meldet beim Statuswechsel nicht mehr „gespeichert“.
+
+## [0.82.501] – 2026-12-29
+
+### Neu
+- IT-Assets samt ihren Tickets, Störungen, Aufgaben und Wartungen löschen: ein Gerät, mehrere angekreuzte oder alle gefilterten. Eine Übersicht zeigt vorher, was gelöscht wird, was ins Archiv geht und was bleibt.
+- IT-Assets zum Löschen vormerken: Nach 30 Tagen löscht das PDH sie von selbst, mit Bescheid 7 Tage und mindestens 24 Stunden vorher. Aufheben geht bis zuletzt.
+- Seite „IT: Löschungen“ mit vorgemerkten Geräten und Protokoll, dazu das Widget „IT: Löschungen“ für das Dashboard.
+- Netz-Abgleich: Gelöschte Geräte legt er nicht wieder an, bis jemand sie unter „Gelöschte Geräte“ wieder zulässt – auch von Hand angelegte mit bekannter MAC-Adresse.
+
+### Geändert
+- Gebuchte Zeiten bleiben nach dem Löschen eines IT-Assets bei der Person und in der Auswertung, mit dem Vermerk „gelöschtes IT-Asset“ und dessen Namen.
+- Vorgänge mit Lagerbuchung, abgegebenem Formular, ausgefüllten Prüfpunkten, Protokoll oder einer PDF- oder Office-Datei werden dabei abgeschlossen und archiviert; Vorgänge anderer Anlagen, Projekte, Stillstände oder Wartungspläne und solche, die mit einem bleibenden Vorgang verknüpft sind, bleiben.
+
+### Sicherheit
+- IT-Assets löscht nur der Bereichsadministrator IT, mit Grund und Kennwort; vor größeren und allen automatischen Löschungen legt das PDH eine Sicherung an und löscht ohne sie nichts.
+- Gelöscht wird nur, was die bestätigte Übersicht gezeigt hat: Ändert sich danach ein Vorgang, ein verknüpfter Vorgang, eine Datei oder eine Zeit, bleibt das Gerät stehen. Eine Vormerkung muss dann neu bestätigt werden, auch wenn das Gerät die Anlage oder Abteilung wechselt.
+- Den Text einer Buchung auf einen gelöschten Vorgang sieht nur, wer den Vorgang sehen durfte; den Namen des Geräts nur, wer IT-Assets an dessen Anlage ansehen darf.
+
+## [0.82.500] – 2026-12-29
+
+### Behoben
+- Update: Startet das PDH oder der Server während des Bauens oder im Countdown neu, läuft es mit der bisherigen Version weiter. Die neue Version wird erst nach der Rückfallkopie der Datenbank eingesetzt.
+- Update: Nach einem Stromausfall macht das Update an der richtigen Stelle weiter; die Rückfallkopie wird dabei neu angelegt.
+- Update: Lässt sich die neue Version nicht einsetzen, läuft sofort wieder die bisherige. Die Datenbank bleibt dann unberührt.
+- Zurücksetzen: Das bisherige Programm kommt jetzt vor der Datenbank zurück. Lässt es sich nicht wieder einsetzen, bleibt auch die Datenbank unverändert, und die Meldung sagt, was zu prüfen ist.
+- Update: Fällt der Server beim Abschluss länger aus, führt das PDH das Update danach zu Ende, statt eine gesunde neue Version zurückzusetzen.
+- Update: Führt das PDH gerade selbst ein Update aus, lehnen `install_update.sh` und `install-update-agent.sh` einen Aufruf von Hand ab.
+- Update: `install_update.sh --rollback` von Hand sagt jetzt deutlich, dass nur das Programm zurückgedreht wird, nicht die Datenbank.
+- Beim Update **auf** diese Version gilt noch der alte Ablauf: Startet der Server dabei während des Countdowns neu, kann die neue Version schon vor der Rückfallkopie starten. Der Schutz wirkt ab dem nächsten Update.
+- Meldet das nächste Update „Der laufende Update-Agent ist aelter als dieses Skript“, einmal auf dem Server `sudo systemctl restart pdh-update-agent` ausführen und das Update wiederholen.
 
 ## [0.82.499] – 2026-12-29
 

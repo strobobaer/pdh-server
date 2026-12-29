@@ -75,7 +75,7 @@ const (
 // timeDaySQL: eigene Einträge, die in den Tag ragen (auch vom Vortag); leere und negative wie readBusy
 // ausgenommen. Eine Variable, damit ein Test eine kaputte Abfrage einsetzen kann.
 var timeDaySQL = `SELECT t.id::text, t.started_at, t.ended_at, COALESCE(t.description, ''), t.target_kind, t.ref_type::text, t.pending,
-		COALESCE(i.type::text, ''), t.ref_id::text
+		COALESCE(i.type::text, ''), t.ref_id::text, COALESCE(t.gone_label, '')
 	FROM time_entries t LEFT JOIN infrastructure i ON i.id = t.infrastructure_id
 	WHERE t.user_id = $1::uuid AND t.started_at < $3::timestamptz AND COALESCE(t.ended_at, 'infinity') > $2::timestamptz
 	  AND COALESCE(t.ended_at, 'infinity') > t.started_at
@@ -248,19 +248,19 @@ func (h *Handler) TimeDayWeb(w http.ResponseWriter, r *http.Request) {
 	var read []*dayRow
 	for rows.Next() {
 		var (
-			id, desc, refType, infraType, refID string
+			id, desc, refType, infraType, refID, gone string
 			st                           time.Time
 			en                           *time.Time
 			target                       *string
 			pending                      bool
 		)
-		if err := rows.Scan(&id, &st, &en, &desc, &target, &refType, &pending, &infraType, &refID); err != nil {
+		if err := rows.Scan(&id, &st, &en, &desc, &target, &refType, &pending, &infraType, &refID, &gone); err != nil {
 			rows.Close()
 			fail(err, "tag lesen")
 			return
 		}
 		read = append(read, &dayRow{st: st, en: en, infraType: infraType, te: timetracking.TimeEntry{ID: id, UserID: u.ID,
-			Description: desc, TargetKind: target, Pending: pending, RefType: timetracking.RefType(refType), RefID: refID}})
+			Description: desc, TargetKind: target, Pending: pending, RefType: timetracking.RefType(refType), RefID: refID, Gone: gone}})
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {

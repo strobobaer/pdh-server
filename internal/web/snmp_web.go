@@ -15,7 +15,7 @@ import (
 	"pdh/internal/integrations/snmp"
 )
 
-// SNMP – Oberfläche (0.80.22; Auswahl der Art ab 0.82.505). Speicher in snmp_store.go, Abgleich in it_net_snmp.go,
+// SNMP – Oberfläche (0.80.22; Auswahl der Art ab 0.82.504). Speicher in snmp_store.go, Abgleich in it_net_snmp.go,
 // Vorlagen in web/templates/widgets/snmp.gohtml.
 //
 // Reiter „SNMP“ der Server-Einstellungen (Zugangsprofile):
