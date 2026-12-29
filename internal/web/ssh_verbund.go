@@ -102,7 +102,7 @@ func (h *Handler) sshEnableCluster(ctx context.Context, st sshHA, sv sshSaved, d
 	case !st.Cluster:
 		return tr(lang, "Der frühere SSH-Zugang wird nach dem Rollentausch noch geschlossen. Freischalten geht erst danach wieder.")
 	case !h.sshClusterOpen:
-		return tr(lang, "Im Verbund kommt der SSH-Zugang mit einer späteren Version.")
+		return tr(lang, "Der befristete SSH-Zugang von außen über Cloudflare kommt im Verbund erst mit einer späteren Version. SSH im eigenen Netz und die Schlüssel für beide Server (unten) gehen schon jetzt.")
 	case !st.Sure():
 		return tr(lang, "Dieser Server ist nicht sicher der aktive im Verbund, deshalb wird nichts freigeschaltet.")
 	case sv.Closing != "" || h.sshGet(ctx, sshKeySwept) != st.Key():
