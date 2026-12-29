@@ -174,7 +174,9 @@ nc_proxy() { # Proxy und Ausnahmen in Nextcloud. Eigenes erkennt das PDH am geme
   if [[ -z $want ]]; then
     [[ -z $have ]] || occ config:system:delete proxy >/dev/null 2>&1
     [[ -z $ex ]] || occ config:system:delete proxyexclude >/dev/null 2>&1
-    if ! nc_list || [[ -n $(nc_get proxy) ]]; then nc_fail; else rm -f /var/lib/pdh-internet/nc-proxy; fi
+    if ! nc_list || [[ -n $(nc_get proxy) ]]; then nc_fail; else
+      rm -f /var/lib/pdh-internet/nc-proxy
+    fi
     return 0
   fi
   if [[ $have != "$want" || $ex != "$(tail -n +2 "$ETC/proxy/nc")" ]]; then
@@ -437,10 +439,12 @@ check_new() { # Dateien im Auftrag noch einmal mit openssl prüfen
   done
 }
 
+job_gone() { rm -rf /run/pdh-internet/neu /run/pdh-internet/auftrag; }
+
 declare -A J=()
 cmd_anwenden() {
   local k v agent bad
-  trap 'rm -rf /run/pdh-internet/neu /run/pdh-internet/auftrag' EXIT # auch nach einer Ablehnung bleibt kein Kennwort liegen
+  trap job_gone EXIT # auch nach einer Ablehnung bleibt kein Kennwort liegen
   while IFS='=' read -r k v; do [[ $k =~ ^[a-z_]+$ ]] && J[$k]=$v; done <"$JOB/auftrag" || die "Kein Auftrag"
   lock 60 || reject "Es läuft schon eine Änderung am Internetzugang. Es wurde nichts geändert."
   load

@@ -6,7 +6,7 @@ x-server: &server
   cpus: 0.8
   tmpfs: [/run, /run/lock, /tmp]
   volumes: ["${LABOR_BIN:?Ordner mit den Linux-Programmen}:/labor:ro"]
-  depends_on: [firewall, db]
+  depends_on: {firewall: {condition: service_started}, db: {condition: service_healthy}}
 services:
   firewall:
     build: {context: ., dockerfile: Dockerfile.firewall}
@@ -32,6 +32,7 @@ services:
     image: postgres:17
     cpus: 0.1
     environment: {POSTGRES_PASSWORD: labor, POSTGRES_DB: pdh}
+    healthcheck: {test: [CMD, pg_isready, -h, 172.31.77.5, -U, postgres], interval: 2s, retries: 60}
     networks: {labor: {ipv4_address: 172.31.77.5}}
   ubuntu:
     <<: *server
