@@ -475,7 +475,8 @@
         saving = false;
         if (res.s === 200 && res.j.ok) {
           rev = res.j.rev; setDirty(false);
-          say(res.j.saverRevoked ? T('Gespeichert. Die Freigabe für den Bildschirmschoner ist zurückgenommen, weil die Daten der Folie geändert sind – wer sie freigeben darf, schaltet sie in der Folienliste wieder frei.') : T('Gespeichert – die Folie läuft jetzt in dieser Fassung auf den Bildschirmen.'));
+          say(res.j.saverRevoked ? T('Gespeichert. Die Freigabe für den Bildschirmschoner ist zurückgenommen, weil die Daten der Folie geändert sind – wer sie freigeben darf, schaltet sie in der Folienliste wieder frei.') : B.active === false ? T('Gespeichert. Die Folie ist ausgeschaltet und läuft auf keinem Bildschirm – einschalten kannst du sie in der Folienliste.')
+            : T('Gespeichert – die Folie läuft jetzt in dieser Fassung auf den Bildschirmen.'));
           if (res.j.saverRevoked) B.saverOn = false;
           B.def = currentDef();
           refreshThumb();
@@ -506,6 +507,7 @@
       .then(function (ok) { if (ok) G.location.assign(B.urls.export); }, broken);
   }
   if (G.location && /[?&]note=import(&|$)/.test(G.location.search || '')) say(T('Die Folie ist übernommen und noch ausgeschaltet. Prüfe sie und schalte sie dann in der Folienliste ein.'));
+  if (G.location && /[?&]note=(neu|kopie)(&|$)/.test(G.location.search || '')) say(T('Die Folie ist noch ausgeschaltet. Gestalte und speichere sie und schalte sie dann in der Folienliste ein.'));
   (G.pdhDirtyChecks = G.pdhDirtyChecks || []).push(function () { return dirty || saving; }); // Schoner: sperren statt abmelden
   G.addEventListener('beforeunload', function (ev) { if (dirty) { ev.preventDefault(); ev.returnValue = ''; } });
   document.addEventListener('keydown', function (ev) {
@@ -933,6 +935,7 @@
 
   // Vorschau mit echten Daten: Rechte des Gestaltenden (POST B.urls.preview), nur für diese Sitzung.
   function loadPreview() {
+    if (!dataCount()) { say(T('In dieser Folie gibt es keine Objekte mit Daten aus dem PDH.')); return; }
     say(T('Daten werden geladen …'));
     fetch(B.urls.preview, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rev: rev, def: currentDef() }) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })

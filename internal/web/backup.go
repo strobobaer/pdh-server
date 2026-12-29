@@ -1181,12 +1181,17 @@ var backupKindLabels = map[string]string{
 	"manual": "Manuell", "scheduled": "Zeitplan", "update": "Vor Update", "safety": "Sicherheitskopie", "uploaded": "Hochgeladen", "restore": "Wiederherstellung", "imports": "Vor Importe löschen",
 }
 
+// commaNum: eine Nachkommastelle mit Komma, wie überall in der Oberfläche.
+func commaNum(v float64) string {
+	return strings.Replace(strconv.FormatFloat(v, 'f', 1, 64), ".", ",", 1)
+}
+
 func humanSize(n int64) string {
 	switch {
 	case n >= 1<<30:
-		return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
+		return commaNum(float64(n)/(1<<30)) + " GB"
 	case n >= 1<<20:
-		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+		return commaNum(float64(n)/(1<<20)) + " MB"
 	case n >= 1<<10:
 		return fmt.Sprintf("%.0f KB", float64(n)/(1<<10))
 	}

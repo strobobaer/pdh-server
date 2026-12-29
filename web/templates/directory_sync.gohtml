@@ -10,7 +10,7 @@
 .ds-row{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;justify-content:space-between}
 .ds-code{font-family:var(--mono,ui-monospace,Consolas,monospace);font-size:var(--fs-xl);letter-spacing:.08em;user-select:all;overflow-wrap:anywhere}
 .ds-warn{color:var(--err)}
-.ds-time{width:7em}
+.ds-row .ds-time{width:7em}.ds-row .ds-unit{width:auto}
 .ds-list{display:flex;flex-direction:column;gap:var(--sp-2);margin:0;padding:0;list-style:none}
 </style>
 <div class="ds">
@@ -56,10 +56,10 @@
     <h2>{{t "Ausfallwarnung"}}</h2>
     <p class="ds-note">{{t "Meldet sich domainctl nicht mehr, bekommt die IT erst eine Warnung und dann genau ein Ticket. Erlaubt sind 5 Minuten bis 4 Tage (96 Stunden), das Ticket nie vor der Warnung. Nach 5 Tagen endet die Kopplung."}}</p>
     <form method="post" action="/admin/domainctl" class="ds-row"><input type="hidden" name="action" value="times">
-      <label>{{t "Warnung nach"}} <input class="ds-time" type="number" name="warn_n" min="1" max="5760" required value="{{.WarnN}}"{{if $.Mirror}} disabled{{end}}>
-        <select name="warn_u" aria-label="{{t "Einheit der Warnzeit"}}"{{if $.Mirror}} disabled{{end}}><option value="h"{{if .WarnHours}} selected{{end}}>{{t "Stunden"}}</option><option value="min"{{if not .WarnHours}} selected{{end}}>{{t "Minuten"}}</option></select></label>
-      <label>{{t "Ticket nach"}} <input class="ds-time" type="number" name="ticket_n" min="1" max="5760" required value="{{.TicketN}}"{{if $.Mirror}} disabled{{end}}>
-        <select name="ticket_u" aria-label="{{t "Einheit der Ticketzeit"}}"{{if $.Mirror}} disabled{{end}}><option value="h"{{if .TickHour}} selected{{end}}>{{t "Stunden"}}</option><option value="min"{{if not .TickHour}} selected{{end}}>{{t "Minuten"}}</option></select></label>
+      <label>{{t "Warnung nach"}} <input class="form-input ds-time" type="number" name="warn_n" min="1" max="5760" required value="{{.WarnN}}"{{if $.Mirror}} disabled{{end}}>
+        <select class="form-input ds-unit" name="warn_u" aria-label="{{t "Einheit der Warnzeit"}}"{{if $.Mirror}} disabled{{end}}><option value="h"{{if .WarnHours}} selected{{end}}>{{t "Stunden"}}</option><option value="min"{{if not .WarnHours}} selected{{end}}>{{t "Minuten"}}</option></select></label>
+      <label>{{t "Ticket nach"}} <input class="form-input ds-time" type="number" name="ticket_n" min="1" max="5760" required value="{{.TicketN}}"{{if $.Mirror}} disabled{{end}}>
+        <select class="form-input ds-unit" name="ticket_u" aria-label="{{t "Einheit der Ticketzeit"}}"{{if $.Mirror}} disabled{{end}}><option value="h"{{if .TickHour}} selected{{end}}>{{t "Stunden"}}</option><option value="min"{{if not .TickHour}} selected{{end}}>{{t "Minuten"}}</option></select></label>
       {{if not $.Mirror}}<button class="btn" type="submit">{{t "Speichern"}}</button>{{end}}
     </form>
   </section>{{end}}

@@ -72,3 +72,45 @@ func TestDesignLabelSizesContainSheets(t *testing.T) {
 		}
 	}
 }
+
+// Abgeschnittene Texte stehen in der Prüfung; die schmalen Etiketten 29 × 62 schneiden ihre Beispielwerte nicht ab.
+func TestLabelPreviewReportsCutText(t *testing.T) {
+	s := labelSize{W: 29, H: 62}
+	cut := func(e labelElement) map[string]bool {
+		out := map[string]bool{}
+		e.X, e.Y, e.H, e.Visible = 1, 1, 3.4, true
+		for _, p := range labelPreviewProfiles("de", labelLayout{Elements: []labelElement{e}}, s, labelItem{PartNumber: "4711-6205-2RSH-C3", MinQty: "4", Unit: "Stück", URL: "https://x/1"}) {
+			out[p.ID] = strings.Contains(strings.Join(p.Hints, "|"), "abgeschnitten")
+		}
+		return out
+	}
+	if got := cut(labelElement{Key: "min", W: 9.9, Size: 7.5, Bold: true, Prefix: "Min ", Lines: 1}); !got["pdf"] {
+		t.Errorf("Mindestmenge: %v", got)
+	}
+	if got := cut(labelElement{Key: "pn", W: 26, Size: 10, Bold: true, Mono: true, Lines: 1}); !got["pdf"] || got["dymo"] {
+		t.Errorf("Teilenummer: %v", got)
+	}
+	if got := cut(labelElement{Key: "pn", W: 8, Size: 14, Lines: 1}); !got["zpl203"] || !got["zpl300"] {
+		t.Errorf("Zebra: %v", got)
+	}
+	if got := cut(labelElement{Key: "pn", W: 27, Size: 7, Mono: true, Lines: 1}); got["pdf"] || got["zpl203"] {
+		t.Errorf("passt, trotzdem gemeldet: %v", got)
+	}
+	for _, k := range labelKinds {
+		_, hoch := shippedLabelSizes(k.Key)
+		if hoch.W > 40 { // Kanban-Karte
+			continue
+		}
+		vals := map[string]string{}
+		for _, f := range labelFieldsFor(k.Key) {
+			vals[f.Key] = f.Sample
+		}
+		for _, size := range []labelSize{hoch} {
+			l := defaultKindLayout(k.Key, size)
+			l.sanitizeFor(k.Key, size)
+			for _, h := range labelPreviewProfiles("de", l, size, labelItem{Kind: k.Key, URL: "https://x/1", Values: vals})[0].Hints {
+				t.Errorf("%s %s: %s", k.Key, size.Label, h)
+			}
+		}
+	}
+}

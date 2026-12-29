@@ -97,7 +97,7 @@ func protocolTab(b *BaseData) ribbonTab {
 	for _, x := range officeChoices { // Word und Excel: dieselbe Adresse wie das PDF, also dieselben Rechte
 		it := ribbonItem{Key: "proto-" + x.Kind, Label: x.Label, Icon: x.Icon}
 		if view == "detail" {
-			it.Href, it.Blank = "/protocols/"+b.Proto.ID+"/pdf?"+officeParam+"="+x.Kind, true
+			it.Href, it.Download = "/protocols/"+b.Proto.ID+"/pdf?"+officeParam+"="+x.Kind, true
 		} else {
 			it = grey(it, "Erst ein Protokoll öffnen.")
 		}

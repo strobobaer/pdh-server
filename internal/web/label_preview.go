@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"math"
 	"strings"
+
+	"github.com/go-pdf/fpdf"
 )
 
 // Vorschau je Drucker im Etiketten-Designer: zeigt, was ein Zebra mit 203 oder 300 dpi und ein DYMO aus dem Layout machen
@@ -70,6 +72,60 @@ func labelCommonHints(lang string, l labelLayout, s labelSize, it labelItem) []s
 	return out
 }
 
+// labelHasText: Felder und Freitexte (nicht QR, Logo, Barcode, Linie, Kasten).
+func labelHasText(e labelElement) bool {
+	return e.Key != "qr" && e.Key != "logo" && (!isLabelExtraKey(e.Key) || e.Key == labelKeyXText)
+}
+
+// labelCutHint: Hinweis, wenn der Druck den Text dieses Felds abschneidet („…“). dpi 0 = Browser und PDF, sonst Zebra: der setzt
+// einzeilige Texte bis auf die halbe Größe kleiner. DYMO passt die Schrift selbst ein.
+func labelCutHint(lang string, p *fpdf.Fpdf, e labelElement, it labelItem, dpi int) string {
+	t := e.text(it)
+	if t == "" || !labelTextCut(p, e, t, dpi) {
+		return ""
+	}
+	short := t
+	if r := []rune(short); len(r) > labelPreviewTextName {
+		short = string(r[:labelPreviewTextName]) + "…"
+	}
+	return labelHint(lang, "{n}: „{t}“ passt nicht in das Feld und wird abgeschnitten. Feld breiter oder Schrift kleiner machen.",
+		"{n}", labelElementName(lang, e), "{t}", strings.ReplaceAll(short, "\n", " "))
+}
+
+func labelTextCut(p *fpdf.Fpdf, e labelElement, t string, dpi int) bool {
+	lines := e.lineCount(t)
+	if dpi > 0 {
+		fh, chars := e.Size*float64(dpi)/72, float64(len([]rune(t)))
+		if e.Lines == 1 && lines == 1 { // wie zplLayoutLabel: höchstens auf die halbe Höhe verkleinert
+			fh /= 2
+		}
+		return chars*0.5*fh > float64(lines*mmToDots(e.W, dpi))
+	}
+	family, style := "Helvetica", ""
+	if e.Mono {
+		family = "Courier"
+	}
+	if e.Bold {
+		style = "B"
+	}
+	size := e.Size
+	if isPathKey(e.Key) { // der Pfad wird kleiner gesetzt und notfalls umgebrochen
+		size = math.Min(size, 3.5)
+		if e.wrapsPath(t) {
+			lines = 2
+		}
+	}
+	p.SetFont(family, style, size)
+	if lines <= 1 {
+		return p.GetStringWidth(pdfText(p, t)) > e.W+0.2 // Rundung der Feldmaße
+	}
+	n := 0
+	for _, seg := range strings.Split(t, "\n") {
+		n += max(1, len(p.SplitText(pdfLatin1(seg), e.W)))
+	}
+	return n > lines
+}
+
 func code128Valid(v string) bool { _, err := code128Symbols(v); return err == nil }
 
 func clipCode(s string) string {
@@ -84,6 +140,12 @@ func labelPreviewProfiles(lang string, l labelLayout, s labelSize, it labelItem)
 	common := labelCommonHints(lang, l, s, it)
 	out := []labelPreviewProfile{{ID: "pdf", Label: tr(lang, "Browser und PDF (Netzwerkdrucker)"),
 		Dots: fmtMM(s.W) + " × " + fmtMM(s.H) + " mm", Hints: append([]string(nil), common...)}}
+	metrics := fpdf.New("P", "mm", "A4", "")
+	for _, e := range l.Elements {
+		if h := labelCutHint(lang, metrics, e, it, 0); e.Visible && labelHasText(e) && h != "" {
+			out[0].Hints = append(out[0].Hints, h)
+		}
+	}
 	for _, dpi := range []int{203, 300} {
 		z := zebraSettingsFrom(map[string]string{"dpi": fmt.Sprint(dpi), "label_width_mm": fmt.Sprint(s.W), "label_height_mm": fmt.Sprint(s.H)})
 		dots := func(mm float64) int { return mmToDots(mm, dpi) }
@@ -113,6 +175,9 @@ func labelPreviewProfiles(lang string, l labelLayout, s labelSize, it labelItem)
 			default:
 				if e.text(it) == "" {
 					continue
+				}
+				if h := labelCutHint(lang, metrics, e, it, dpi); h != "" {
+					p.Hints = append(p.Hints, h)
 				}
 				if fh := int(math.Round(e.Size * float64(dpi) / 72)); fh < zplMinFontDots {
 					p.Hints = append(p.Hints, labelHint(lang, "{n}: Schrift nur {d} Punkte hoch – bei diesem Drucker kaum lesbar (ab {m} Punkten, größer als {pt} pt).",

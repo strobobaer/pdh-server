@@ -333,3 +333,12 @@ test('Freigeben: nur gespeichert, mit dem gesehenen Stand', () => {
   }
   assert.deepEqual(F.releaseStep(false, false, 'd1', 2, 'abc'), { url: '/documents/d1/revisions/2/submit-release', fields: { back: 'design', stand: 'abc' } });
 });
+
+test('Objektliste: Feldnamen statt nur „Feld“, Gleiches nummeriert', () => {
+  const type = (t) => ({ field: 'Feld', text: 'Text', table: 'Tabelle', line: 'Linie', 'in.text': 'Text' })[t];
+  const name = (list, key) => ({ fields: { due: 'Fällig am' }, tables: { actions: 'Maßnahmen' } })[list][key] || key;
+  assert.deepEqual(F.outlineNames([
+    { type: 'field', field: 'due' }, { type: 'field', field: 'due' }, { type: 'field', field: 'unbekannt' }, { type: 'field' },
+    { type: 'table', source: 'actions' }, { type: 'line' }, { type: 'line' }, { type: 'text', text: 'Ein  langer Text, der gekürzt wird' }, { type: 'in.text', input: { label: 'Bemerkung' } }
+  ], type, name), ['Feld: Fällig am (1)', 'Feld: Fällig am (2)', 'Feld: unbekannt', 'Feld', 'Tabelle: Maßnahmen', 'Linie (1)', 'Linie (2)', 'Text: Ein langer Text, der gek…', 'Text: Bemerkung']);
+});

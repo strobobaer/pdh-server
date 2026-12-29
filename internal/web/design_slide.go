@@ -362,7 +362,7 @@ func designSlideRedirectURL(docID, note string) string {
 	return u
 }
 
-// DesignSlideNew: POST /design/slides/new (title, template) – neue eigene Folie aus einer Vorlage, danach auf die Zeichenfläche.
+// DesignSlideNew: POST /design/slides/new (title, template) – neue eigene Folie aus einer Vorlage (ausgeschaltet), danach auf die Zeichenfläche.
 func (h *Handler) DesignSlideNew(w http.ResponseWriter, r *http.Request) {
 	if !h.slidesAllowed(w, r) {
 		return
@@ -381,7 +381,7 @@ func (h *Handler) DesignSlideNew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	title := slideTitleFromForm(r, tr(lang, "Neue Folie"))
-	s := terminalSlide{Kind: slideKindDokument, Title: title, DurationSeconds: slideDefaultSeconds, Active: true}
+	s := terminalSlide{Kind: slideKindDokument, Title: title, DurationSeconds: slideDefaultSeconds} // ausgeschaltet, bis jemand sie einschaltet: leer oder halb fertig gehört sie auf keinen Bildschirm
 	if err := h.saveTerminalSlide(r.Context(), &s); err != nil {
 		componentLog("terminal").Error().Err(err).Msg("neue folie aus vorlage")
 		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
