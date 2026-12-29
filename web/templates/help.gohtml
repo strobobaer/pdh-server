@@ -6490,7 +6490,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Arbeiten am Schaltschrank oder an 230/400 V</b> darf nur eine Elektrofachkraft ausführen. Der Haken im Assistenten ersetzt sie nicht.</li>
     <li><b>Fehlende Rechte:</b> Zuordnungen und Messstellen brauchen eigene Rechte an der Anlage. Fehlt dir eines, sagt es die Übersicht. Das Gerät wird trotzdem angelegt; wer das Recht hat, drückt später am Gerät <b>Fehlendes ergänzen</b>.</li>
     <li><b>Nichts doppelt:</b> Gibt es Zuordnung oder Messstelle schon, nutzt das PDH sie und ändert sie nicht. Löschst du ein Gerät und legst es mit derselben Kennung an derselben Anlage neu an, übernimmt es auch den Wert „läuft“ – mit der neuen Schwelle. Klappt ein Teil nicht, wird gar nichts angelegt.</li>
-    <li><b>Gerät zieht um:</b> Wählst du am Gerät eine andere Anlage, bleiben Zuordnungen und Messstellen samt Verlauf an der bisherigen. Die Karte <b>Inbetriebnahme</b> sagt das unter „Zuordnungen und Messstellen“. Soll die neue Anlage eigene Werte bekommen, lege dort ein neues Gerät mit einer anderen Kennung an.</li>
+    <li><b>Gerät zieht um:</b> Wählst du am Gerät eine andere Anlage, bleiben Zuordnungen und Messstellen samt Verlauf an der bisherigen. Die Karte <b>Inbetriebnahme</b> sagt das unter „Zuordnungen und Messstellen“. Eine Grenze für die Menge der letzten Stunde (Stückzahl) ist danach „nicht prüfbar“ und meldet nichts, weil die Messstelle für die bisherige Anlage zählt. Soll die neue Anlage eigene Werte bekommen, lege dort ein neues Gerät mit einer anderen Kennung an.</li>
     <li><b>Passt keine Vorlage,</b> nimm „Neues Gerät“ und wähle die Bausteine selbst.</li>
   </ul>
 
@@ -6507,7 +6507,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <tr><td>in Toleranz</td><td>Der Wert liegt innerhalb deiner Grenzen.</td></tr>
     <tr><td>außerhalb</td><td>Der Wert liegt unter „Mindestens“ oder über „Höchstens“.</td></tr>
     <tr><td>läuft / steht / in Ordnung</td><td>Es kommt ein aktueller Wert, Grenzen sind nicht eingetragen.</td></tr>
-    <tr><td>nicht prüfbar</td><td>Eine Grenze für die Stunde ist eingetragen, aber in der letzten Stunde fehlen Werte. Nach einer vollen Stunde prüft das PDH wieder.</td></tr>
+    <tr><td>nicht prüfbar</td><td>Eine Grenze für die Stunde ist eingetragen, aber in der letzten Stunde fehlen Werte. Nach einer vollen Stunde prüft das PDH wieder. Oder die Messstelle fehlt oder liegt nach einem Umzug des Geräts noch an der bisherigen Anlage: Dann gibt es auch keine Meldung. Der Grund steht dabei.</td></tr>
     <tr><td>meldet sich nicht</td><td>Es kam noch kein Wert oder der letzte ist zu alt (siehe <a href="#hb-esp-silent">Wenn sich das Gerät nicht meldet</a>).</td></tr>
     <tr><td>kein Wert</td><td>Das Gerät sendet, misst aber nichts Gültiges. Prüfe den Anschluss.</td></tr>
     <tr><td>unbekannt</td><td>Der Broker läuft an diesem Server nicht.</td></tr>

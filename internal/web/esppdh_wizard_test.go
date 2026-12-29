@@ -382,11 +382,11 @@ func TestESPPDHHour(t *testing.T) {
 	e := tplEnv(t)
 	ctx := context.Background()
 	slug := "stunde-" + e.sfx
-	e.tplCreate(t, "stueckzahl", slug, espTplAll)
+	dev, _ := e.h.esppdhLoad(ctx, e.tplCreate(t, "stueckzahl", slug, espTplAll))
 	tpl, _ := esppdh.TemplateByKey("stueckzahl")
 	topic := tpl.ValueTopic(slug, tpl.Main)
 	now := time.Now().Truncate(time.Minute)
-	if v, _, note := e.h.esppdhHour(ctx, e.conn, topic, now); v != nil || note == "" {
+	if v, _, note := e.h.esppdhHour(ctx, dev, topic, now); v != nil || note == "" {
 		t.Errorf("ohne Werte: %v %q", v, note)
 	}
 	if _, err := e.pool.Exec(ctx, `INSERT INTO energy_values (meter_id, ts, value)
@@ -394,14 +394,14 @@ func TestESPPDHHour(t *testing.T) {
 		WHERE m.infrastructure_id = $1::uuid AND m.formula <> ''`, e.infra, now); err != nil {
 		t.Fatal(err)
 	}
-	if v, _, note := e.h.esppdhHour(ctx, e.conn, topic, now); v == nil || *v != 120 {
+	if v, _, note := e.h.esppdhHour(ctx, dev, topic, now); v == nil || *v != 120 {
 		t.Errorf("volle Stunde: %v %q, erwartet 120", v, note)
 	}
 	if _, err := e.pool.Exec(ctx, `DELETE FROM energy_values WHERE meter_id IN (SELECT id FROM energy_meters WHERE infrastructure_id = $1::uuid) AND ts > $2 AND ts < $3`,
 		e.infra, now.Add(-40*time.Minute), now.Add(-20*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if v, _, _ := e.h.esppdhHour(ctx, e.conn, topic, now); v != nil {
+	if v, _, _ := e.h.esppdhHour(ctx, dev, topic, now); v != nil {
 		t.Errorf("mit Lücke: %v", *v)
 	}
 }
@@ -412,7 +412,7 @@ func TestESPPDHHourWindow(t *testing.T) {
 	e := tplEnv(t)
 	ctx := context.Background()
 	slug := "fenster-" + e.sfx
-	e.tplCreate(t, "stueckzahl", slug, espTplAll)
+	dev, _ := e.h.esppdhLoad(ctx, e.tplCreate(t, "stueckzahl", slug, espTplAll))
 	tpl, _ := esppdh.TemplateByKey("stueckzahl")
 	topic := tpl.ValueTopic(slug, tpl.Main)
 	now := time.Now().Truncate(time.Minute)
@@ -429,19 +429,19 @@ func TestESPPDHHourWindow(t *testing.T) {
 		}
 	}
 	set("true")
-	if v, _, note := e.h.esppdhHour(ctx, e.conn, topic, now); v == nil || *v != 0 {
+	if v, _, note := e.h.esppdhHour(ctx, dev, topic, now); v == nil || *v != 0 {
 		t.Errorf("Zuwachs vor der Stunde zählt mit: %v %q", v, note)
 	}
 	set("g NOT BETWEEN 10 AND 17") // acht fehlen in der Stunde; mit denen davor wären es genug
-	if v, _, note := e.h.esppdhHour(ctx, e.conn, topic, now); v != nil || note == "" {
+	if v, _, note := e.h.esppdhHour(ctx, dev, topic, now); v != nil || note == "" {
 		t.Errorf("Lücke in der Stunde: %v %q", v, note)
 	}
 	set("g <> 60") // ohne Anfangswert keine Aussage
-	if v, _, _ := e.h.esppdhHour(ctx, e.conn, topic, now); v != nil {
+	if v, _, _ := e.h.esppdhHour(ctx, dev, topic, now); v != nil {
 		t.Errorf("ohne Anfangswert: %v", *v)
 	}
 	set("g >= 6") // letzter Wert zu alt
-	if v, _, _ := e.h.esppdhHour(ctx, e.conn, topic, now); v != nil {
+	if v, _, _ := e.h.esppdhHour(ctx, dev, topic, now); v != nil {
 		t.Errorf("letzter Wert zu alt: %v", *v)
 	}
 }
@@ -534,6 +534,80 @@ func TestESPPDHLimitTickRemembersOnlySent(t *testing.T) {
 	}
 	wg.Wait()
 	f.want("gleichzeitige Läufe", "sent", 1)
+}
+
+// hourTick: Stückzahl-Gerät mit Meldung ab max, seine letzten 65 Minuten Zähler und der Rohstand am Broker.
+func (e *esppdhEnvT) hourTick(t *testing.T, name string, max, perMin float64, now time.Time) *espTick {
+	t.Helper()
+	u := e.wizUser(t)
+	f := &espTick{t: t, e: e, slug: name + "-" + e.sfx, topic: "counter-1/stand"}
+	f.id = e.tplCreate(t, "stueckzahl", f.slug, espTplAll)
+	tpl, _ := esppdh.TemplateByKey("stueckzahl")
+	f.topic = strings.TrimPrefix(tpl.ValueTopic(f.slug, tpl.Main), "esppdh/"+f.slug+"/")
+	ctx := context.Background()
+	if _, err := e.pool.Exec(ctx, `UPDATE esppdh_devices SET limit_max = $3, limit_notify = true, limit_notify_by = $2::uuid WHERE id = $1::uuid`, f.id, u.ID, max); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO energy_values (meter_id, ts, value) SELECT m.id, $2::timestamptz + make_interval(mins => g), 1000 + $3::float8 * g
+		FROM energy_meters m, generate_series(-65, 5) g WHERE m.infrastructure_id = $1::uuid AND m.formula <> ''`, e.infra, now, perMin); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// Nach einem Umzug liegt die Messstelle noch an der alten Anlage: Ihr Stundenwert gehört nicht zur neuen – weder in der
+// Ampel noch als Meldung an deren Leute. Dasselbe gilt für ein neues Gerät mit der Kennung eines gelöschten.
+func TestESPPDHHourOnlyOwnAsset(t *testing.T) {
+	e := tplEnv(t)
+	ctx := context.Background()
+	now := time.Now().Truncate(time.Minute)
+	f := e.hourTick(t, "stumzug", 50, 2, now)
+	light := func(id string) esppdhLight {
+		t.Helper()
+		d, err := e.h.esppdhLoad(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.h.topicSrc = f.source("1000", now)
+		return e.h.esppdhLights(ctx, []esppdhDevice{d}, now)[id]
+	}
+	if l := light(f.id); l.Key != "out" {
+		t.Fatalf("an der eigenen Anlage: %+v", l)
+	}
+	var other string
+	if err := e.pool.QueryRow(ctx, `INSERT INTO infrastructure (name, type) VALUES ($1, 'plant') RETURNING id::text`, "ESP-Umzug "+e.sfx).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		c := context.Background()
+		_, _ = e.pool.Exec(c, `DELETE FROM esppdh_devices WHERE infrastructure_id = $1::uuid`, other)
+		_, _ = e.pool.Exec(c, `DELETE FROM infrastructure WHERE id = $1::uuid`, other)
+	})
+	if _, err := e.pool.Exec(ctx, `UPDATE esppdh_devices SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, f.id, other); err != nil {
+		t.Fatal(err)
+	}
+	if l := light(f.id); l.Key != "unchecked" || l.Checked || !strings.Contains(l.Hint, "anderen Anlage") {
+		t.Errorf("nach dem Umzug: %+v", l)
+	}
+	for i := range 3 {
+		at := now.Add(time.Duration(i) * time.Minute)
+		f.run("1000", at, at)
+	}
+	f.want("nach dem Umzug", "", 0)
+
+	// Gerät gelöscht, gleiche Kennung an der anderen Anlage neu – ohne das Recht auf Zuordnungen
+	if _, err := e.pool.Exec(ctx, `DELETE FROM esppdh_devices WHERE id = $1::uuid`, f.id); err != nil {
+		t.Fatal(err)
+	}
+	d, tpl := e.tplDevice(t, "stueckzahl", f.slug)
+	d.InfraID, d.Tpl.Max = other, f64(50)
+	id, _, err := e.h.esppdhCreateTpl(ctx, d, tpl, esppdhGrants{}, "mqtt-kennwort-test-1234", "ap-kennwort-test-1234", esppdhUser.ID, uuid.NewString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := light(id); l.Key != "unchecked" || l.Checked || l.Hint == "" {
+		t.Errorf("gleiche Kennung an anderer Anlage: %+v", l)
+	}
 }
 
 // Kleine Grenzen und Schwellen bleiben beim Anzeigen und erneuten Speichern, wie sie eingegeben wurden.

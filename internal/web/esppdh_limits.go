@@ -182,26 +182,38 @@ func (h *Handler) esppdhLights(ctx context.Context, devs []esppdhDevice, now tim
 		v, has := b.vals[topic]
 		r := esppdhReading{Broker: b.ok, Has: has, Text: v.Payload, At: v.At, Stale: stale}
 		if t.Hourly && (d.Tpl.Min != nil || d.Tpl.Max != nil) {
-			r.Hour, r.HourAt, r.HourNote = h.esppdhHour(ctx, d.ConnID, topic, now)
+			r.Hour, r.HourAt, r.HourNote = h.esppdhHour(ctx, d, topic, now)
 		}
 		out[d.ID] = esppdhLightOf(d, t, r, now)
 	}
 	return out
 }
 
-// esppdhHour: Zuwachs der letzten 60 Minuten der berechneten Zähler-Messstelle über dem Rohstand des Themas.
-// nil samt Grund, wenn die Messstelle fehlt oder in der Stunde Werte fehlen.
-func (h *Handler) esppdhHour(ctx context.Context, connID, topic string, now time.Time) (*float64, time.Time, string) {
+// esppdhHour: Zuwachs der letzten 60 Minuten der berechneten Zähler-Messstelle über dem Rohstand des Themas – nur,
+// wenn Zuordnung und Messstellen zu diesem Gerät gehören und an seiner Anlage liegen: Nach einem Umzug zählen sie
+// für die alte Anlage. nil samt Grund, wenn sie fehlen, woanders liegen oder in der Stunde Werte fehlen.
+func (h *Handler) esppdhHour(ctx context.Context, d esppdhDevice, topic string, now time.Time) (*float64, time.Time, string) {
 	if h.db == nil {
 		return nil, time.Time{}, ""
 	}
 	var id string
-	err := h.db.QueryRow(ctx, `SELECT v.id::text FROM import_mappings m
+	var own, here bool
+	err := h.db.QueryRow(ctx, `SELECT v.id::text, m.esppdh_device_id IS NOT NULL AS own,
+			(m.infrastructure_id = $4::uuid AND r.infrastructure_id = $4::uuid AND v.infrastructure_id = $4::uuid) IS TRUE AS here
+		FROM import_mappings m
 		JOIN energy_meters r ON r.import_mapping_id = m.id AND r.kind = 'counter' AND r.formula = '' AND r.active
 		JOIN energy_meters v ON v.formula = '[' || r.meter_key || ']' AND v.kind = 'counter' AND v.active
-		WHERE m.connection_id = $1::uuid AND m.source_ref = $2 ORDER BY v.created_at, v.id LIMIT 1`, connID, topic).Scan(&id)
+		WHERE m.connection_id = $1::uuid AND m.source_ref = $2
+		  AND (m.esppdh_device_id = $3::uuid OR (m.esppdh_device_id IS NULL AND m.infrastructure_id = $4::uuid))
+		ORDER BY own DESC, here DESC, v.created_at, v.id LIMIT 1`, d.ConnID, topic, d.ID, d.InfraID).Scan(&id, &own, &here)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, time.Time{}, "Für die Grenze fehlt die Messstelle – unten „Fehlendes ergänzen“."
+	}
+	if err == nil && !own {
+		return nil, time.Time{}, "Die Zuordnung ist noch nicht mit diesem Gerät verbunden – unten „Fehlendes ergänzen“."
+	}
+	if err == nil && !here {
+		return nil, time.Time{}, "Die Messstelle liegt an einer anderen Anlage als das Gerät – ihre Menge zählt hier nicht."
 	}
 	var n int
 	var first, last *float64
