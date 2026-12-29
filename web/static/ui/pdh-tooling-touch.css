@@ -1,4 +1,5 @@
 /* Terminal › Werkzeugwechsel (widgets/terminal_tooling.gohtml): große Tasten für Handschuhe. Farben kommen aus terminal.gohtml. */
+.t-rz.tlt{padding-bottom:0} /* sonst scheint unter der Leiste „Zurück | Weiter“ die Liste durch */
 .tlt h2{margin:0}
 .tlt [hidden]{display:none!important}
 .tlt p,.tlt dl{margin:0}
