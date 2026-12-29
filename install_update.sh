@@ -314,19 +314,20 @@ else
     else
         git_as_checkout_owner fetch --prune origin "$branch"
         target="$(git_as_checkout_owner rev-parse "FETCH_HEAD^{commit}")"
-    fi
-    if [[ -n "$want_commit" && "$target" != "$current" ]]; then
-        # Ziel muss im Update-Zweig liegen (Pruefung vor jeder Aenderung).
-        if ! want_full="$(git_as_checkout_owner rev-parse --verify --quiet "$want_commit^{commit}")"             || ! git_as_checkout_owner merge-base --is-ancestor "$want_full" FETCH_HEAD; then
-            echo "Ziel nicht im Update-Zweig ($branch): $want_commit; nichts geaendert." >&2
-            exit 1
-        fi
-        target="$want_full"
-        # Nur vorwärts: der installierte Stand muss Vorfahre des Ziels sein –
-        # sonst endete das Vorspulen still ohne Änderung (älteres Ziel).
-        if [[ "$current" != "$target" ]] && ! git_as_checkout_owner merge-base --is-ancestor "$current" "$target"; then
-            echo "Ziel $want_commit ist nicht neuer als der installierte Stand $current; nichts geaendert." >&2
-            exit 1
+        # Immer pruefen, auch wenn der Quelltext schon auf der Spitze steht: nie still einen anderen Stand als den verlangten.
+        if [[ -n "$want_commit" ]]; then
+            # Ziel muss im Update-Zweig liegen (Pruefung vor jeder Aenderung).
+            if ! want_full="$(git_as_checkout_owner rev-parse --verify --quiet "$want_commit^{commit}")"             || ! git_as_checkout_owner merge-base --is-ancestor "$want_full" FETCH_HEAD; then
+                echo "Ziel nicht im Update-Zweig ($branch): $want_commit; nichts geaendert." >&2
+                exit 1
+            fi
+            target="$want_full"
+            # Nur vorwärts: der installierte Stand muss Vorfahre des Ziels sein –
+            # sonst endete das Vorspulen still ohne Änderung (älteres Ziel).
+            if [[ "$current" != "$target" ]] && ! git_as_checkout_owner merge-base --is-ancestor "$current" "$target"; then
+                echo "Ziel $want_commit ist nicht neuer als der installierte Stand $current; nichts geaendert." >&2
+                exit 1
+            fi
         fi
     fi
     if [[ "$current" == "$target" ]]; then
@@ -847,8 +848,14 @@ schoner=$schoner_sha"
     # Unmittelbar vor dem Neustart erneut fragen; pdh-ha haelt die Uebernahme an, bis er durch ist. Zwischen dieser
     # Freigabe und dem Neustart steht nur das Einsetzen (Umbenennen; die Freigabe gilt hoechstens eine Minute).
     (( finish )) || staged=1
-    # Gelingt die Kopie nicht (Datentraeger voll), lehnt swap_in unten ab.
-    (( ! staged )) || place_program || true
+    # Gelingt die Kopie nicht (Datentraeger voll), hier abbrechen: die Freigabe soll nicht mit Kopieren vergehen.
+    swap_refused() {
+        echo "Abbruch: Die neue Version konnte nicht eingesetzt werden; es laeuft weiter das bisherige Programm." >&2
+        # Der Agent des Einzelservers raeumt selbst auf (er sieht an .bereit, dass nichts eingesetzt ist).
+        if [[ -n "${PDH_UPDATE_GUARD_JOB:-}" ]] || (( ! finish )); then drop_staged || true; fi
+        exit 1
+    }
+    (( ! staged )) || place_program || swap_refused
     if ! install_guard --restart; then
         # Eine Sicherung gibt es nur, wenn die neue Version schon in bin/ liegt (vom alten Skript getauscht oder
         # abgebrochener Lauf). Sonst ist noch nichts eingesetzt.
@@ -875,10 +882,7 @@ schoner=$schoner_sha"
     fi
     if (( staged )) && ! swap_in; then
         install_release
-        echo "Abbruch: Die neue Version konnte nicht eingesetzt werden; es laeuft weiter das bisherige Programm." >&2
-        # Der Agent des Einzelservers raeumt selbst auf (er sieht an .bereit, dass nichts eingesetzt ist).
-        if [[ -n "${PDH_UPDATE_GUARD_JOB:-}" ]] || (( ! finish )); then drop_staged || true; fi
-        exit 1
+        swap_refused
     fi
     if [[ $should_rc -ne 1 ]]; then
         if systemctl restart pdh

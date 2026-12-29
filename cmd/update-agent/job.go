@@ -399,6 +399,12 @@ func (a *updateAgent) jobPrepare(ctx context.Context, s *singleJob) {
 		}
 		return
 	}
+	if a.newProgramIn(j.Target) {
+		// etwa nach einem Zurücksetzen, bei dem das alte Programm fehlte und die neue Version blieb
+		a.jobFinish(s, ha.UpFailed, jobName(*j)+" nicht nötig: Diese Version ist auf dem Server schon eingesetzt. Meldet das PDH noch eine andere "+
+			"Version, bitte einmalig im PDH-Ordner sudo ./install_update.sh ausführen", false)
+		return
+	}
 	if a.stageOf(j.Target) != stageWaiting {
 		// Ein älteres Skript setzt das neue Programm schon beim Bauen ein: Startet das PDH im Countdown neu, änderte
 		// es die Datenbank vor der Rückfallkopie. Hier deshalb nicht weitermachen.

@@ -633,6 +633,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Datenbank zurück (`jobProgramBack`); ohne altes Programm wird die Datenbank nie zurückgespielt. Dateien in `bin/` öffnet root nie selbst
     (`owner_read`); eingesetzt wird die Kopie aus der Ablage (`programm.neu`, `programm.rueckweg`). Wer `bin/pdh` ersetzt, nimmt die Sperre
     `/run/pdh-install-update.lock` und lehnt bei offenem Auftrag ab. Neuer Ablauf zwischen Agent und Skript: `PDH_UPDATE_AGENT_PROTO` erhöhen.
+    Folgepunkt (bestand schon vorher): Lässt sich das PDH beim Zurücksetzen nicht stoppen oder die Datenbank nicht zurückspielen, wird
+    danach trotzdem das alte Programm eingesetzt (`rbStop`/`rbRestore` in `job.go`); Programm und Datenbank passen dann nicht zusammen.
 
 31. **Druckvorschau überall** (Anwender 29.12.2026, **als Nächstes**, sobald die Etikettenvorlagen (`etiketten-text`) fertig sind): Jeder Ausdruck
     geht zuerst in eine Vorschau, dann „Drucken“ oder „Abbrechen“ – Listen, Berichte, Formulare, Scheine, Etiketten, Kanban, auch am

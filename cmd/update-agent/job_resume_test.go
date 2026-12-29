@@ -406,6 +406,26 @@ func TestOldScriptWithNewAgentStops(t *testing.T) {
 	}
 }
 
+// Die Zielversion steht schon in bin/pdh (N3): das sagen, nicht „Skript passt nicht“; nichts zurückdrehen.
+func TestTargetAlreadyInstalled(t *testing.T) {
+	a, rec, clk, _ := jobTestAgent(t)
+	f := rec.stage
+	rec.stage = nil
+	f.program("neu")
+	prep := "script --commit " + jobNewSHA + " --no-restart"
+	rec.on[prep] = func() {
+		f.put(".bereit", "commit="+jobNewSHA+"\nvorher="+jobNewSHA+"\npdh_alt="+sumOf("neu")+"\npdh_neu="+sumOf("neu")+"\nschoner=\n")
+	}
+	if _, err := a.startSingleJob(context.Background(), "knopf", false); err != nil {
+		t.Fatal(err)
+	}
+	runJob(t, a, clk, 5)
+	v := a.jobView()
+	if got := rec.all(); got != prep || !strings.Contains(v.Result, "schon eingesetzt") || strings.Contains(v.Result, "passt nicht") || len(a.windowSnapshot().Faulty) != 0 {
+		t.Fatalf("%s %+v", got, v)
+	}
+}
+
 // Sperrkonflikt: warten; bleibt er, entscheidet die Ablage – nicht die Annahme „nichts eingesetzt“.
 func TestFinishLockConflict(t *testing.T) {
 	for _, tc := range []struct {

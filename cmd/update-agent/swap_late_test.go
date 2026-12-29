@@ -569,3 +569,51 @@ func TestClusterRestoreChecksSum(t *testing.T) {
 		}
 	}
 }
+
+// N1: Der Quelltext steht schon auf der Spitze des Zweigs. Ein älterer oder unbekannter Commit wird abgelehnt, nicht
+// still durch die Spitze ersetzt.
+func TestCommitCheckedAtBranchTip(t *testing.T) {
+	for _, guard := range []bool{false, true} {
+		for _, unknown := range []bool{false, true} {
+			e := newSwapEnv(t)
+			if guard {
+				e.withHA(t)
+				e.env += "PDH_UPDATE_GUARD_JOB=j1 "
+			}
+			if b, err := exec.Command("git", "-C", e.repo, "-c", "core.autocrlf=false", "reset", "-q", "--keep", e.neu).CombinedOutput(); err != nil {
+				t.Fatalf("%v %s", err, b)
+			}
+			want, msg := e.old, "ist nicht neuer als der installierte Stand"
+			if unknown {
+				want, msg = "deadbeefdeadbeef", "Ziel nicht im Update-Zweig"
+			}
+			log, out, code := e.call(t, "--commit", want)
+			if code == 0 || !strings.Contains(out, msg) || !ha.InstallUnchanged(out) || strings.Contains(log, "go build") ||
+				strings.Contains(log, "restart pdh") || e.bin("pdh") != "bisher\n" || e.head(t) != e.neu {
+				t.Errorf("guard=%v unknown=%v: %d %s\n%s", guard, unknown, code, out, log)
+			}
+		}
+	}
+}
+
+// N2: Lässt sich das Programm nicht bereitlegen, wird vor der Freigabe zum Neustart abgebrochen.
+func TestPlaceFailsBeforeRelease(t *testing.T) {
+	e := newSwapEnv(t)
+	e.withHA(t)
+	e.env += "PDH_UPDATE_GUARD_JOB=j1 "
+	e.prepare(t)
+	p := filepath.Join(e.repo, "bin", "pdh.neu")
+	_ = os.Remove(p)
+	if err := os.MkdirAll(filepath.Join(p, "x"), 0o755); err != nil { // weder ersetzbar noch beschreibbar
+		t.Fatal(err)
+	}
+	// pdh-ha vermerkt jede Nachfrage
+	if err := os.WriteFile(filepath.Join(e.dir, "pdh-ha"), []byte("#!/usr/bin/env bash\necho \"pdh-ha $*\" >> \"$PDH_TEST_LOG\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	log, out, code := e.call(t, "--finish")
+	if code == 0 || !strings.Contains(out, "es laeuft weiter das bisherige Programm") || strings.Contains(log, "--restart") ||
+		strings.Contains(log, "restart pdh") || e.bin("pdh") != "bisher\n" || e.head(t) != e.old {
+		t.Errorf("%d %s\n%s", code, out, log)
+	}
+}
