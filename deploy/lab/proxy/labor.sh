@@ -37,6 +37,12 @@ gone() { x "ls /etc/systemd/system/pdh-internet-wecker.* 2>/dev/null | wc -l"; }
 CA=$(docker exec "$F" cat /ca/mitmproxy-ca-cert.pem | tr -d '\r')
 KEY=/tmp/pdh-labor.key; command -v cygpath >/dev/null && KEY=$(cygpath -m "$KEY") # Schlüssel der Testzertifikate, nur hier
 mk() { openssl req -x509 -newkey rsa:2048 -nodes -keyout "$KEY" -subj "/CN=$1" "${@:2}" 2>/dev/null; }
+# Ohne Benutzer bleibt das PDH im Einrichtungsassistenten und meldet sich nie gesund: ein gesperrtes Konto genügt
+sql() { docker exec "$N-db-1" psql -U postgres pdh -tAc "$1" 2>/dev/null | tr -d '\r'; }
+for _ in $(seq 60); do [[ -n $(sql 'SELECT 1 FROM users LIMIT 1') ]] && break
+  [[ -z $(sql "INSERT INTO users(username,password_hash,first_name,last_name,role,active) VALUES('labor','!','Labor','Labor','admin',false) RETURNING 1") ]] || break
+  sleep 1; done
+x 'curl -sf -m 3 http://127.0.0.1:8090/health >/dev/null || systemctl restart pdh'
 ready; START=$(etc)
 [[ -z ${LABOR_NUR_FUNKTIONEN:-} ]] || return 0 # labor-proxy.sh nimmt nur die Helfer
 echo "1. Vorher"

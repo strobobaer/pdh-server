@@ -227,6 +227,7 @@ var outboundCallSites = map[string]string{
 	"internal/integrations/nextcloud/users.go":       "Nextcloud-Adresse vom Administrator",
 	"internal/integrations/nextcloud/webdav.go":      "Nextcloud-Adresse vom Administrator",
 	"internal/inet/probe.go":                         "Verbindungsprüfung: nur feste Ziele aus inet.Targets und die Paketserver des Betriebssystems, nie eine Adresse aus einer Anfrage; nur HEAD, ohne Weiterleitungen",
+	"internal/inet/relay.go":                         "Vermittler für den Internetzugang: lauscht nur am eigenen Rechner, spricht nur mit dem eingetragenen Proxy (CONNECT und http), nie mit Zielen im Haus, nur Port 80 und 443",
 	"internal/core/vaultdist/dist.go":                "feste Hosts (GitHub, ghcr.io); der Update-Agent übergibt den geschützten Client (svcGuardedClient)",
 	"internal/integrations/omada/omada.go":           "Controller-Adresse vom Administrator",
 	"internal/integrations/unifi/unifi.go":           "Controller-Adresse vom Administrator",

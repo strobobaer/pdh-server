@@ -16,7 +16,8 @@ Rechner: Windows-PC, Git Bash, im Hauptordner des Projekts:
     export LABOR_BIN=D:/pdh-tmp/proxy-lab
     docker compose -f deploy/lab/proxy/docker-compose.yml up -d --build
 
-Das PDH des Ubuntu-Servers steht danach unter `http://127.0.0.1:18490`. Beim ersten Öffnen führt es durch die Einrichtung;
+Das PDH des Ubuntu-Servers steht danach unter `http://127.0.0.1:18490`. Die Proben legen ein gesperrtes Konto an, falls noch keines da ist.
+Zum Anmelden im Browser vorher einmal öffnen: Dann führt es durch die Einrichtung;
 den Einrichtungscode nennt das Protokoll (`docker exec pdh-lab-proxy-ubuntu-1 journalctl -u pdh --no-pager | grep -i code`).
 
 ## Proben
