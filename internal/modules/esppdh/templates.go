@@ -107,6 +107,23 @@ type Part struct {
 	Qty  string `json:"qty"`
 	Name string `json:"name"`
 	Note string `json:"note"`
+	// When: nur bei diesen Antworten nötig (Feld → Wert); leer = immer
+	When map[string]string `json:"when"`
+}
+
+// BuyParts: Einkaufsliste zu den Antworten params. Eine noch offene Frage lässt das Teil stehen.
+func (t Template) BuyParts(params map[string]string) []Part {
+	var out []Part
+next:
+	for _, p := range t.Parts {
+		for k, want := range p.When {
+			if got := params[k]; got != "" && got != want {
+				continue next
+			}
+		}
+		out = append(out, p)
+	}
+	return out
 }
 
 var templatesOnce = sync.OnceValues(func() ([]Template, error) {

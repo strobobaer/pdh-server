@@ -22,8 +22,8 @@
   )}}
 </div>
 {{end}}
-{{if .Message}}<div class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
-{{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+{{if .Message}}<div data-answer="ok" class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+{{if .Error}}<div data-answer="err" class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 {{if .CanEditInfra}}{{if not .NewFrame}}<div style="display:flex;justify-content:flex-end;margin:0 0 12px">
   <button type="button" class="btn" onclick="openInfraBulk('')"><i class="ti ti-stack-push"></i> Sammelanlegen</button>
 </div>{{end}}

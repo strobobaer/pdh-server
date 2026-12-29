@@ -24,8 +24,8 @@
   </div>
   <a class="btn btn-small" href="/procurement"><i class="ti ti-shopping-cart"></i> Beschaffung</a>
 </div>
-{{if .Message}}<div class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
-{{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+{{if .Message}}<div data-answer="ok" class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+{{if .Error}}<div data-answer="err" class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 
 {{if .CanEdit}}
 <div class="card">

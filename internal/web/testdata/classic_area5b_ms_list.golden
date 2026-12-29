@@ -10,8 +10,8 @@
   <button class="btn btn-primary" type="button" onclick="document.getElementById('ms-new').showModal()"><i class="ti ti-plus"></i> Neues Dokument</button>
 </div>
 
-<div class="rec-msg ok"><i class="ti ti-check"></i> Gespeichert.</div>
-<div class="rec-msg err"><i class="ti ti-alert-circle"></i> Fehler</div>
+<div data-answer="ok" class="rec-msg ok"><i class="ti ti-check"></i> Gespeichert.</div>
+<div data-answer="err" class="rec-msg err"><i class="ti ti-alert-circle"></i> Fehler</div>
 
 <div class="kpis">
   <a class="kpi" href="/ms?type=handbook"><div class="v" style="color:var(--green)">2</div><div class="l">gültige Dokumente</div></a>

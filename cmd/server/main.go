@@ -4,11 +4,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"context"
 	"fmt"
-	"html/template"
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -74,6 +72,7 @@ func main() {
 
 	logger.Init(cfg.Server.Env)
 	log.Info().Str("version", pdh.Version()).Str("commit", buildCommit).Str("env", cfg.Server.Env).Str("einstellungen", envPath).Msg("PDH startet")
+	reportDevFiles()
 	if keyCreated {
 		log.Info().Str("datei", envPath).Msg("schlüssel für verschlüsselte server-einstellungen erzeugt (PDH_SETTINGS_KEY) – datei mitsichern!")
 	}
@@ -101,6 +100,7 @@ func main() {
 	}
 	defer db.Close()
 	log.Info().Msg("datenbank verbunden")
+	devFilesAfterDB(db)
 
 	// „pdh 2fa-reset BENUTZER“: Zwei-Faktor eines Kontos am Server zurücksetzen (einziger Administrator ohne Telefon).
 	if len(os.Args) > 1 && os.Args[1] == "2fa-reset" {
@@ -130,26 +130,15 @@ func main() {
 	restricted := false
 	mirrorReason := ""
 	if mirrorOn {
-		pctx, pcancel := context.WithTimeout(context.Background(), 30*time.Second)
-		pending, initialized, perr := database.PendingMigrations(pctx, db.Pool, "migrations")
-		pcancel()
-		if perr != nil {
-			log.Warn().Err(perr).Msg("spiegel: migrationsstand nicht ermittelbar – anmeldung eingeschränkt")
-			restricted = true // im Zweifel eingeschränkt
-		} else {
-			restricted = schemaBehind(pending, initialized)
+		// Hinkt die Datenbank hinterher (aktiver Server noch nicht aktualisiert) oder ist sie weiter als das Programm
+		// (dieser Spiegel hat noch das alte), ist die Anmeldung eingeschränkt – ebenso, wenn der Stand nicht lesbar ist.
+		sctx, scancel := context.WithTimeout(context.Background(), 30*time.Second)
+		state, serr := loadSchemaState(sctx, db.Pool)
+		scancel()
+		if serr != nil {
+			log.Warn().Err(serr).Msg("spiegel: migrationsstand nicht ermittelbar – anmeldung eingeschränkt, neue prüfung alle 30 s")
 		}
-		// Die Datenbank ist neuer als das Programm (Update lief auf dem aktiven
-		// Server, dieser Spiegel hat noch das alte Programm): ebenfalls eingeschränkt.
-		vctx, vcancel := context.WithTimeout(context.Background(), 30*time.Second)
-		applied, known, verr := database.MigrationVersions(vctx, db.Pool, "migrations")
-		vcancel()
-		if verr != nil {
-			log.Warn().Err(verr).Msg("spiegel: migrationsnummern nicht lesbar – prüfung „programm zu alt“ übersprungen")
-		} else if schemaAhead(applied, known) {
-			restricted = true
-			mirrorReason = "Programm zu alt für diese Datenbank"
-		}
+		restricted, mirrorReason = mirrorRestriction(state, serr)
 		log.Warn().Bool("schema_veraltet", restricted).Msg("spiegelmodus: PDH startet nur lesend")
 	}
 
@@ -168,7 +157,7 @@ func main() {
 		if skipUpdateBackup(func(key string) string { return startupAppSetting(db, key) }, buildCommit) {
 			// Der Update-Agent hat vor dem Einspielen schon eine Rückfallkopie angelegt.
 			log.Info().Str("commit", buildCommit).Msg("Sicherung vor Update ausgelassen – Rückfallkopie vorhanden")
-		} else if err := web.BackupBeforeUpdate(backupCtx, db.Pool, buildCommit, "migrations"); err != nil {
+		} else if err := web.BackupBeforeUpdate(backupCtx, db.Pool, buildCommit, pdh.Migrations()); err != nil {
 			if os.Getenv("PDH_SKIP_UPDATE_BACKUP") == "1" {
 				log.Error().Err(err).Msg("vollsicherung vor dem update fehlgeschlagen – PDH_SKIP_UPDATE_BACKUP=1, update wird trotzdem angewendet")
 			} else {
@@ -180,10 +169,16 @@ func main() {
 
 		migrationCtx, migrationCancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer migrationCancel()
-		if err := database.RunMigrations(migrationCtx, db.Pool, "migrations"); err != nil {
-			log.Fatal().Err(err).Msg("migrationen")
+		if err := database.RunMigrationsFS(migrationCtx, db.Pool, pdh.Migrations()); err != nil {
+			log.Fatal().Err(err).Str("dateien", pdh.FilesSource()).Msg("migrationen")
 		}
 		log.Info().Msg("migrationen geprüft")
+		// Normalbetrieb mit einer neueren Datenbank (z. B. nach einem Zurücksetzen nur des Programms): läuft wie bisher, aber sichtbar.
+		if state, err := loadSchemaState(migrationCtx, db.Pool); err != nil {
+			log.Warn().Err(err).Msg("migrationsstand nach dem start nicht lesbar – ob das programm zur datenbank passt, ist ungeprüft")
+		} else if state.Ahead {
+			log.Warn().Str("version", pdh.Version()).Msg("die datenbank ist neuer als dieses programm – bitte das PDH aktualisieren")
+		}
 		cfg = loadServerSettings(db, envPath)
 		// Nur-Lese-Benutzer fuer Grafana (Statistik); Fehler bremsen den Start nicht
 		if pw := os.Getenv("PDH_GRAFANA_DB_PASSWORD"); pw != "" {
@@ -324,18 +319,10 @@ func main() {
 	checkSvc := checklists.NewService(checkRepo)
 	checkHandler := checklists.NewHandler(checkSvc)
 
-	// Templates laden
-	tmplPath := filepath.Join("web", "templates", "base.gohtml")
-	tmpl, err := template.New(filepath.Base(tmplPath)).Funcs(web.TemplateFuncs()).ParseFiles(tmplPath)
+	// Templates laden (aus dem Programm, nie aus dem Quellordner – programfiles.go)
+	tmpl, err := web.LoadTemplates()
 	if err != nil {
-		log.Fatal().Err(err).Str("path", tmplPath).Msg("templates laden fehlgeschlagen")
-	}
-	if _, err := tmpl.ParseGlob(filepath.Join("web", "templates", "widgets", "*.gohtml")); err != nil {
-		log.Fatal().Err(err).Msg("widget-templates laden fehlgeschlagen")
-	}
-	// Neuer Rahmen (0.90.0 Teil 2): zweite Wurzelvorlage neben base.gohtml (ui_frame.go)
-	if _, err := tmpl.ParseFiles(filepath.Join("web", "templates", "frame.gohtml")); err != nil {
-		log.Fatal().Err(err).Msg("frame.gohtml laden fehlgeschlagen")
+		log.Fatal().Err(err).Str("dateien", pdh.FilesSource()).Msg("templates laden fehlgeschlagen")
 	}
 	log.Info().Int("count", len(tmpl.Templates())).Msg("templates geladen")
 
@@ -486,15 +473,11 @@ func main() {
 		log.Error().Str("grund", reason).Msg("spiegelmodus gewechselt – neustart")
 		os.Exit(3)
 	})
-	// Eingeschränkter Spiegel: sobald das Schema nachgezogen ist (aktiver
-	// Server aktualisiert, Migrationen repliziert), neu starten – dann ohne Einschränkung.
+	// Eingeschränkter Spiegel: sobald Datenbank und Programm zusammenpassen
+	// (Schema nachgezogen bzw. dieser Server aktualisiert), neu starten – dann ohne Einschränkung.
 	if restricted {
-		go watchSchemaCatchUp(context.Background(), 30*time.Second, func(ctx context.Context) (int, error) {
-			pending, initialized, err := database.PendingMigrations(ctx, db.Pool, "migrations")
-			if err != nil || !schemaBehind(pending, initialized) {
-				return 0, err
-			}
-			return len(pending), nil
+		go watchSchemaCatchUp(context.Background(), 30*time.Second, func(ctx context.Context) (schemaState, error) {
+			return loadSchemaState(ctx, db.Pool)
 		}, func() {
 			log.Warn().Msg("spiegel: datenbank auf programmstand – neustart ohne einschränkung")
 			os.Exit(3)
@@ -639,6 +622,46 @@ func main() {
 	r.With(webHandler.AppAuth).Get("/api/app/v1/work/{type}/{id}", webHandler.AppWorkDetailAPI)
 	r.With(webHandler.AppAuth).Get("/api/app/v1/scan", webHandler.AppScanAPI)
 	r.With(webHandler.AppAuth).Get("/api/app/v1/assets", webHandler.AppAssetsAPI)
+	// Nachschlagen in der App, nur lesend (app_library.go)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/infra", webHandler.AppInfraListAPI)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/infra/{id}", webHandler.AppInfraDetailAPI)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/infra/{id}/documents", webHandler.AppInfraDocsAPI)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/knowledge", webHandler.AppKnowledgeListAPI)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/knowledge/{id}", webHandler.AppKnowledgeDetailAPI)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/parts", webHandler.AppPartsAPI)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/parts/{id}", webHandler.AppPartDetailAPI)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/files/{id}", webHandler.AppFileAPI)
+	// Ersatzteile: Lageransicht und Buchen (app_stock.go)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/stock/places", webHandler.AppStockPlacesAPI)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/stock/places/{id}", webHandler.AppStockPlaceAPI)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/stock/targets", webHandler.AppStockTargetsAPI)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/stock/parts", webHandler.AppStockPartsAPI)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/stock/refs", webHandler.AppStockRefsAPI)
+	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/stock/bookings", webHandler.AppStockBookAPI)
+	// Abschluss-Assistent und Material am Vorgang (app_complete.go)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/work/{type}/{id}/complete", webHandler.AppCompleteInfoAPI)
+	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/work/{type}/{id}/complete", webHandler.AppCompleteAPI)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/work/{type}/{id}/material", webHandler.AppWorkMaterialAPI)
+	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/work/{type}/{id}/material", webHandler.AppWorkReserveAPI)
+	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/work/{type}/{id}/material/{item}/remove", webHandler.AppWorkUnreserveAPI)
+	// Zeit von Hand (app_time.go)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/time/day", webHandler.AppTimeDayAPI)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/time/refs", webHandler.AppTimeRefsAPI)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/time/it-assets", webHandler.AppTimeAssetsAPI)
+	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/time/entries", webHandler.AppTimeAddAPI)
+	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/time/entries/{id}/remove", webHandler.AppTimeRemoveAPI)
+	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/time/entries/{id}/confirm", webHandler.AppTimeConfirmAPI)
+	// Schichtplan, nur lesend (app_shifts.go)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/shifts", webHandler.AppShiftsAPI)
+	// Chat (app_chat.go)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/chat", webHandler.AppChatAPI)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/chat/unread", webHandler.AppChatUnreadAPI)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/chat/files/{id}", webHandler.AppChatFileAPI)
+	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/chat/direct", webHandler.AppChatDirectAPI)
+	r.With(webHandler.AppAuth).Get("/api/app/v1/chat/{id}/messages", webHandler.AppChatMessagesAPI)
+	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/chat/{id}/messages", webHandler.AppChatSendAPI)
+	r.With(webHandler.AppAuthChatFile, webHandler.AppWrite).Post("/api/app/v1/chat/{id}/files", webHandler.AppChatSendFileAPI)
+	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/chat/{id}/read", webHandler.AppChatReadAPI)
 	// Ausfüllformulare in der App (D9d Teil 2, app_forms.go)
 	r.With(webHandler.AppAuth).Get("/api/app/v1/forms", webHandler.AppFormsAPI)
 	r.With(webHandler.AppAuth, webHandler.AppWrite).Put("/api/app/v1/forms/instances/{id}", webHandler.AppFormPutAPI)
@@ -780,6 +803,32 @@ func loadServerSettings(db *database.DB, envPath string) *config.Config {
 	}
 	logger.Init(cfg.Server.Env)
 	return cfg
+}
+
+// reportDevFiles meldet den Entwicklungsschalter: wirksam als Warnung, im Betrieb (ignoriert) als Fehler.
+func reportDevFiles() {
+	if dir := pdh.DevFilesIgnored(); dir != "" {
+		log.Error().Str("ordner", dir).Msg("entwicklungsschalter " + pdh.DevFilesEnv + " wird im Betrieb (PDH_SERVER_ENV=production) ignoriert – bitte entfernen")
+	} else if dir := pdh.DevFilesDir(); dir != "" {
+		log.Warn().Str("ordner", dir).Msg("entwicklungsschalter " + pdh.DevFilesEnv + " ist gesetzt: Vorlagen, Übersetzungen und Migrationen kommen aus diesem Ordner – im Betrieb entfernen")
+	}
+}
+
+// devFilesAfterDB: Die Betriebsart kann auch in der Datenbank stehen. Sie muss feststehen, bevor Migrationen gelesen
+// werden – sonst kämen sie noch aus dem Ordner. Fehlt die Tabelle (frische Datenbank), gilt die Umgebung.
+func devFilesAfterDB(db *database.DB) {
+	before := pdh.DevFilesDir()
+	if before == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := config.ApplyDBSettings(ctx, db.Pool); err != nil {
+		log.Warn().Err(err).Msg("server-einstellungen noch nicht lesbar – betriebsart aus der umgebung")
+	}
+	if pdh.DevFilesDir() != before {
+		reportDevFiles()
+	}
 }
 
 // startupAppSetting liest einen Wert aus app_settings, bevor der Handler existiert ("" = fehlt).

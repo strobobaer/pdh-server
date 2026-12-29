@@ -205,6 +205,8 @@ type designPageData struct {
 	Message, Error              string // Ergebnis einer Etiketten-Aktion
 	Derive                      *designDerive  // „Ableiten“ der gewählten Firmenvorlage (neuer Rahmen)
 	Derived                     *designDerived // Stand der gewählten Ableitung (neuer Rahmen)
+	Restore                     []designRestoreRow // fehlende mitgelieferte Vorlagen (design_restore.go)
+	RestoreOpen, CanRestore     bool
 	Manage                      bool   // Verwaltung in der Mitte: Karte „Alte Vorlagen übernehmen“ (Menüband, Rückkehr nach dem Übernehmen)
 }
 
@@ -338,6 +340,13 @@ func (h *Handler) DesignWorkplace(w http.ResponseWriter, r *http.Request) {
 		d.NewLabel = h.designLabelActions(r, document.Kind(d.Kind), nil)
 	}
 	sort.SliceStable(d.Rows, func(i, j int) bool { return d.Rows[i].Number < d.Rows[j].Number })
+	d.CanRestore = h.designAll(r, permDesignEdit)
+	if d.RestoreOpen = d.CanRestore && q.Get("wiederherstellen") == "1"; d.RestoreOpen {
+		if d.Restore, err = h.designRestoreRows(r, d.Lang); err != nil {
+			componentLog("design").Error().Err(err).Msg("fehlende vorlagen suchen")
+			d.RestoreOpen, d.Error = false, tr(d.Lang, "Die mitgelieferten Vorlagen konnten nicht gelesen werden.")
+		}
+	}
 	d.Manage = d.Mig != nil && (q.Get("verwalten") == "1" || q.Has("mig_ok") || q.Has("mig_skip") || q.Has("mig_flash") || q.Has("mig_err"))
 	h.attachDesignFrame(r, &d.BaseData, &d, visible, rowsByID, selID)
 	h.render(w, "design", d)
@@ -537,7 +546,12 @@ func designPageActs(b *BaseData, d *designPageData, detail bool) pageActs {
 	if d == nil || !d.CanImport {
 		imp = areaGate(b.Lang, ribbonItem{Key: "design-import", Label: l("Import"), Icon: "ti-file-import"}, workAct{Why: permWhy(b.Lang, l("Design: gestalten und speichern"), true, nil)})
 	}
-	acts.Band = append(acts.Band, ribbonGroup{Label: l("Austausch"), Items: []ribbonItem{imp}})
+	restore := ribbonItem{Key: "design-restore", Label: l("Mitgelieferte Vorlagen wiederherstellen"), Icon: "ti-restore", Href: "/design?wiederherstellen=1#dw-restore",
+		Tip: l("Gelöschte Vorlagen, die mit dem PDH kommen, wieder anlegen"), On: d != nil && d.RestoreOpen}
+	if d == nil || !d.CanRestore {
+		restore = areaGate(b.Lang, ribbonItem{Key: "design-restore", Label: l("Mitgelieferte Vorlagen wiederherstellen"), Icon: "ti-restore"}, workAct{Why: permWhy(b.Lang, l("Design: gestalten und speichern"), true, nil)})
+	}
+	acts.Band = append(acts.Band, ribbonGroup{Label: l("Austausch"), Items: []ribbonItem{imp, restore}})
 	if d != nil && d.Mig != nil { // Bestandsübernahme und Schalter „Alte Editoren ausblenden“ (Karte in der Mitte)
 		acts.Band = append(acts.Band, ribbonGroup{Label: l("Verwaltung"), Items: []ribbonItem{{Key: "design-manage", Label: l("Alte Vorlagen übernehmen"), Icon: "ti-arrow-merge",
 			Href: "/design?verwalten=1#migrate", On: d.Manage, Tip: l("Bestehende Vorlagen ins neue Format übernehmen und die alten Editoren ausblenden")}}})

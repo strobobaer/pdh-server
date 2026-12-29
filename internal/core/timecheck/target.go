@@ -18,9 +18,11 @@ var goneTargets = map[string]struct{ exists, msg string }{
 		"Die Störung gibt es nicht mehr – nichts gebucht."},
 	"it_asset": {`SELECT EXISTS (SELECT 1 FROM it_assets WHERE id = $1::uuid)`,
 		"Das IT-Gerät gibt es nicht mehr – nichts gebucht."},
+	"project": {`SELECT EXISTS (SELECT 1 FROM projects WHERE id = $1::uuid)`,
+		"Das Projekt gibt es nicht mehr – nichts gebucht."},
 }
 
-// TargetGone NACH dem Schreiben: Ist das Ziel ein Ticket, eine Störung, eine Aufgabe, ein Wartungsauftrag oder ein IT-Gerät, das es nicht (mehr) gibt →
+// TargetGone NACH dem Schreiben: Ist das Ziel ein Ticket, eine Störung, eine Aufgabe, ein Wartungsauftrag, ein IT-Gerät oder ein Projekt, das es nicht (mehr) gibt →
 // *database.Refusal. Nach dem Schreiben, weil das Löschen die Buchungstabellen sperrt (LockForDelete): wer dort
 // gewartet hat, sieht es jetzt. Ohne Zeilensperre, damit nichts verklemmt. Wege, die schon begonnene Arbeit
 // abschließen, rufen das nicht auf (Opts.AllowMissingTarget).

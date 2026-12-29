@@ -175,6 +175,10 @@ func TestITDeleteOutcomes(t *testing.T) {
 	planned("task", add("task", "Stillstand", itdelete.Keep, itdelete.WhyDowntime))
 	planned("maintenance", add("maintenance_task", "Stillstand", itdelete.Keep, itdelete.WhyDowntime))
 	f.exec(`UPDATE tasks SET stop_from = now() + interval '3 days', stop_to = now() + interval '4 days' WHERE id = $1::uuid`, add("task", "Stillstand geplant", itdelete.Keep, itdelete.WhyDowntime))
+	// Aufgabe hinter einem Schärfauftrag des Werkzeugarchivs
+	sharpen := add("task", "Schärfauftrag", itdelete.Keep, itdelete.WhyModule)
+	f.exec(`INSERT INTO tooling_orders (task_id, sent_at) VALUES ($1::uuid, now())`, sharpen)
+	t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM tooling_orders WHERE task_id = $1::uuid`, sharpen) })
 	// Freigabe eines Bauteils in der Schnellübersicht
 	f.exec(`INSERT INTO infra_components (infrastructure_id, kind, position, ok_ticket_id) VALUES ($1::uuid, 'motor', 1, $2::uuid)`, f.infraA, add("ticket", "Bauteil", itdelete.Keep, itdelete.WhyModule))
 	// Verknüpfungen: nach außen und von außen bleibt der Vorgang; am selben Gerät gehen beide, außer einer bleibt

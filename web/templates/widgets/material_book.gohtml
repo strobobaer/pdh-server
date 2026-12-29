@@ -7,8 +7,8 @@
     <span id="mb-card">{{if .Person}}· {{t "Es bucht"}}: <b>{{.Person}}</b>{{else if .NeedCard}}· <span class="mb-warn">{{t "Bitte am Terminal die Karte vorhalten."}}</span>{{else}}· {{t "ohne Karte – es bucht das Terminal"}}{{end}}</span>
     <a class="btn btn-small" href="/terminal/neu"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Zurück zum Terminal"}}</a>
   </div>{{end}}
-  {{with .Message}}<div class="rec-msg ok" role="status" id="mb-msg"><i class="ti ti-circle-check" aria-hidden="true"></i> {{.}}</div>{{end}}
-  {{with .Error}}<div class="rec-msg err" role="alert" id="mb-err"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .Message}}<div data-answer="ok" class="rec-msg ok" role="status" id="mb-msg"><i class="ti ti-circle-check" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .Error}}<div data-answer="err" class="rec-msg err" role="alert" id="mb-err"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
   {{/* gesendet, aber keine Antwort (pdh-book.js unsure): Eingaben bleiben gesperrt, nur diese Wege */}}
   <div class="w11-infobar warning mb-unsure" id="mb-unsure" role="alert" hidden>
     <p>{{t "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen."}}</p>

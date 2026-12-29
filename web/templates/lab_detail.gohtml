@@ -14,8 +14,8 @@
       {{if and .CanDelete (not .NewFrame)}}<form method="post" action="/lab/{{.O.ID}}/delete" style="margin-left:auto" data-pdh-confirm="{{t "Prüfauftrag endgültig löschen?"}}"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
     {{end}}
   </div>{{end}}
-  {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}
-  {{with .Err}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  {{with .Msg}}<div data-answer="ok" class="alert alert-success" role="status">{{.}}</div>{{end}}
+  {{with .Err}}<div data-answer="err" class="alert alert-error" role="alert">{{.}}</div>{{end}}
 
   {{if .New}}
   <form method="post" action="/lab" class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--sp-3);align-items:start">

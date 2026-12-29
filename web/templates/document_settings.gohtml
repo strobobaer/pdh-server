@@ -6,8 +6,8 @@
   <div class="proto-actions"><a class="btn btn-small" href="/documents"><i class="ti ti-arrow-left"></i> {{t "Formulare"}}</a></div>
 </div>
 {{end}}
-{{if .Msg}}<div class="rec-msg ok" role="status">{{.Msg}}</div>{{end}}
-{{if .Err}}<div class="rec-msg err" role="alert">{{.Err}}</div>{{end}}
+{{if .Msg}}<div data-answer="ok" class="rec-msg ok" role="status">{{.Msg}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="rec-msg err" role="alert">{{.Err}}</div>{{end}}
 <div class="card">
   <h2>{{t "Nummernkreis"}}</h2>
   <form method="POST" action="/documents/settings">

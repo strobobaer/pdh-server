@@ -52,3 +52,29 @@ func TestSizesUseComma(t *testing.T) {
 		}
 	}
 }
+
+// Der Hinweis steht am Handy als eigene Zeile über dem Inhalt und verdeckt nichts; er bleibt im Rahmen, nicht im Inhalt.
+func TestTwoFactorHintInFlowOnPhone(t *testing.T) {
+	raw, err := os.ReadFile("../../web/templates/frame.gohtml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	if !strings.Contains(page, "{{template \"frame-2fa-hint\" .}}\n    <main class=\"main\">") {
+		t.Error("der Hinweis muss direkt vor dem Inhalt stehen")
+	}
+	if !strings.Contains(uiFile(t, "frame.css"), "@media (max-width:820px){.tfa-hint{position:static;") {
+		t.Error("am Handy schwebt der Hinweis über dem Inhalt")
+	}
+}
+
+func TestLegalRegisterNamesDateField(t *testing.T) {
+	s := legalSource{InRegister: true, Grp: "gesetz", Citation: "§ 1", URL: "https://example.org", Edition: "x"}
+	for field, set := range map[string]func(*legalSource){"valid_from": func(s *legalSource) { s.ValidFrom = "31.12.2026" }, "valid_to": func(s *legalSource) { s.ValidTo = "31.12.2026" }} {
+		x := s
+		set(&x)
+		if err := checkLegalRegister(x); errField(err) != field {
+			t.Errorf("%s: Feld %q (%v)", field, errField(err), err)
+		}
+	}
+}

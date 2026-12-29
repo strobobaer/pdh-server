@@ -186,6 +186,7 @@ var refLabels = map[string]string{
 	"tooling_items.manufacturer_id":        "Werkzeuge: Hersteller",
 	"tooling_items.supplier_id":            "Werkzeuge: Lieferant",
 	"tooling_events.partner_id":            "Werkzeuge: Verlauf (Schärfdienst)",
+	"tooling_orders.partner_id":            "Werkzeuge: Sendungen",
 	"users.cost_center_id":                 "Benutzer",
 	"infrastructure.cost_center_id":        "Anlagen",
 	"tickets.cost_center_id":               "Tickets",
@@ -887,10 +888,11 @@ func MergeTx(ctx context.Context, tx pgx.Tx, kind Kind, src, dst, reason, userID
 		}
 	}
 	if kind == Partner {
-		// Art und Prüfdienst vereinen
+		// Art, Prüfdienst und Schärfdienst vereinen
 		if _, err := tx.Exec(ctx, `UPDATE business_partners d SET
 				kind = CASE WHEN d.kind = s.kind THEN d.kind ELSE 'both' END,
-				is_test_service = d.is_test_service OR s.is_test_service, updated_at = NOW()
+				is_test_service = d.is_test_service OR s.is_test_service,
+				is_sharpening_service = d.is_sharpening_service OR s.is_sharpening_service, updated_at = NOW()
 			FROM business_partners s WHERE s.id = $1::uuid AND d.id = $2::uuid`, src, dst); err != nil {
 			return nil, err
 		}

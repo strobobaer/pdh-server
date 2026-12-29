@@ -7,26 +7,47 @@
     <div class="lb-scroll"><table class="lb-table"><thead><tr><th>{{t "Werkzeug"}}</th><th>{{t "Grund"}}</th><th>{{t "Vorgeschlagen von"}}</th><th></th></tr></thead>
     <tbody>{{range .Proposed}}<tr><td class="lb-wrap"><a href="{{.URL}}">{{.Number}} · {{.Name}}</a></td><td class="lb-wrap">{{.PropReason}}{{with .PropNote}} – {{.}}{{end}}</td><td>{{or .PropBy "–"}}</td>
       <td>{{if $.CanRetire}}<a class="btn btn-small" href="{{.URL}}">{{t "Entscheiden"}}</a>{{end}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
-  <form method="post" action="/werkzeuge/schaerfen" style="display:flex;flex-direction:column;gap:var(--sp-3)" data-band-action>
+  <nav class="rec-tabs" aria-label="{{t "Schärfen"}}">{{range .Tabs}}
+    <a class="rec-tab{{if eq .Key $.Tab}} active{{end}}" href="/werkzeuge/schaerfen{{if .Key}}?tab={{.Key}}{{end}}"{{if eq .Key $.Tab}} aria-current="page"{{end}}><i class="ti {{.Icon}}" aria-hidden="true"></i> {{t .Label}}{{if .Key}}{{with index $.Count .Key}} <b>{{.}}</b>{{end}}{{else if $.Waiting}} <b>{{len $.Waiting}}</b>{{end}}</a>{{end}}</nav>
+  {{if .Tab}}{{template "tooling-orders" (dict "Orders" .Orders "Task" (ne .Tab "extern") "Ship" (or (eq .Tab "extern") (eq .Tab "fertig")) "Partner" true)}}
+    {{if eq .Tab "fertig"}}<p class="rec-sub">{{t "Die letzten 100 erledigten oder aufgehobenen Aufträge und Sendungen."}}</p>
+    {{else if eq .Tab "fehlt"}}<p class="rec-sub">{{t "Die Aufgabe ist abgeschlossen, aber nicht jedes Werkzeug hat ein Ergebnis. Bitte den Auftrag öffnen und nachtragen."}}</p>{{end}}
+  {{else}}
+  <form method="post" action="/werkzeuge/schaerfen" style="display:flex;flex-direction:column;gap:var(--sp-3)" data-band-action data-free-day>
     <input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="at0" value="{{.Now}}">
     <h3 style="font-size:var(--fs-md);margin:0">{{t "Wartet auf Schärfen"}} ({{len .Waiting}})</h3>
     {{if .Waiting}}<div class="lb-scroll"><table class="lb-table tl-row">
-      <thead><tr>{{if .CanSharpen}}<th><input type="checkbox" data-tl-all aria-label="{{t "Alle ankreuzen"}}" hidden></th>{{end}}<th>{{t "Werkzeug"}}</th><th>{{t "Art"}}</th><th>{{t "Lagerort"}}</th><th>{{t "Letzter Einsatzort"}}</th><th class="lb-num">{{t "Schärfungen"}}</th>{{if .CanSharpen}}<th>{{t "Maß nachher"}}</th><th>{{t "Kosten (€)"}}</th>{{end}}</tr></thead>
+      <thead><tr>{{if .CanSharpen}}<th><input type="checkbox" data-tl-all aria-label="{{t "Alle ankreuzen"}}" hidden></th>{{end}}<th>{{t "Werkzeug"}}</th><th>{{t "Art"}}</th><th>{{t "Lagerort"}}</th><th>{{t "Letzter Einsatzort"}}</th><th class="lb-num">{{t "Schärfungen"}}</th>{{if .CanSharpen}}<th data-tl-when="aktion=zurueck">{{t "Maß nachher"}}</th><th data-tl-when="aktion=zurueck">{{t "Kosten (€)"}}</th>{{end}}</tr></thead>
       <tbody>{{range .Waiting}}<tr>
         {{if $.CanSharpen}}<td><input type="checkbox" name="ids" value="{{.ID}}" data-tl-one aria-label="{{.Number}} · {{.Name}}"{{if index $.Picked .ID}} checked{{end}}><input type="hidden" name="letzter_{{.ID}}" value="{{index $.Last .ID}}"></td>{{end}}
-        <td class="lb-wrap"><a href="{{.URL}}">{{.Number}} · {{.Name}}</a>{{with .Engraved}} <small class="rec-sub">{{.}}</small>{{end}}</td><td>{{.Kind}}</td><td class="lb-wrap">{{or .StoragePath "–"}}</td><td class="lb-wrap">{{or .LastInfraPath "–"}}</td>
+        <td class="lb-wrap"><a href="{{.URL}}">{{.Number}} · {{.Name}}</a>{{with .Engraved}} <small class="rec-sub">{{.}}</small>{{end}}{{if eq .Status "stock"}} <span class="badge {{.StateClass}}">{{t .StateLabel}}</span>{{end}}</td><td>{{.Kind}}</td><td class="lb-wrap">{{or .StoragePath "–"}}</td><td class="lb-wrap">{{or .LastInfraPath "–"}}</td>
         <td class="lb-num">{{.Sharpenings}}{{with .MaxEff}} / {{.}}{{end}}{{if .AtLimit}} <span class="badge b-red">{{t "Schärfgrenze"}}</span>{{end}}</td>
-        {{if $.CanSharpen}}<td><input class="form-input" name="size_{{.ID}}" value="{{$.F.Get (printf "size_%s" .ID)}}" inputmode="decimal" maxlength="12" aria-label="{{t "Maß nachher"}}"></td>
-        <td><input class="form-input" name="cost_{{.ID}}" value="{{$.F.Get (printf "cost_%s" .ID)}}" inputmode="decimal" maxlength="12" aria-label="{{t "Kosten (€)"}}"></td>{{end}}
+        {{if $.CanSharpen}}<td data-tl-when="aktion=zurueck"><input class="form-input" name="size_{{.ID}}" value="{{$.F.Get (printf "size_%s" .ID)}}" inputmode="decimal" maxlength="12" aria-label="{{t "Maß nachher"}}"></td>
+        <td data-tl-when="aktion=zurueck"><input class="form-input" name="cost_{{.ID}}" value="{{$.F.Get (printf "cost_%s" .ID)}}" inputmode="decimal" maxlength="12" aria-label="{{t "Kosten (€)"}}"></td>{{end}}
       </tr>{{end}}</tbody></table></div>
-    {{if .CanSharpen}}<div class="card tl-form"><div class="card-title tl-wide"><span><i class="ti ti-diamond" aria-hidden="true"></i> {{t "Angekreuzte: geschärft zurück"}}</span></div>
+    {{if .CanSharpen}}<div class="card tl-form">
+      <fieldset class="tl-choice tl-wide"><legend>{{t "Was soll mit den angekreuzten Werkzeugen passieren?"}}</legend>
+        <label><input type="radio" name="aktion" value="auftrag" data-tl-switch="aktion"{{if eq .Action "auftrag"}} checked{{end}}> <i class="ti ti-clipboard-plus" aria-hidden="true"></i> {{t "Schärfauftrag anlegen"}}</label>
+        <label><input type="radio" name="aktion" value="versand" data-tl-switch="aktion"{{if eq .Action "versand"}} checked{{end}}> <i class="ti ti-truck-delivery" aria-hidden="true"></i> {{t "An Schärfdienst versenden"}}</label>
+        <label><input type="radio" name="aktion" value="zurueck" data-tl-switch="aktion"{{if eq .Action "zurueck"}} checked{{end}}> <i class="ti ti-diamond" aria-hidden="true"></i> {{t "Schon geschärft zurück"}}</label></fieldset>
+      <div class="tl-f" data-tl-when="aktion=auftrag" data-team-scope><span>{{t "Zuständige"}}</span>{{template "assignee-picker" (dict "Name" "assignees" "Users" .Users "Selected" .Selected "Marker" false)}}{{template "team-all"}}</div>
+      <label class="tl-f" data-tl-when="aktion=auftrag"><span>{{t "Zuständige Gruppe"}}</span><select name="assigned_group_id" class="form-input"><option value="">{{t "– keine –"}}</option>{{$g := .F.Get "assigned_group_id"}}{{range .Groups}}<option value="{{.Value}}"{{if eq .Value $g}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+      <label class="tl-f" data-tl-when="aktion=auftrag"><span>{{t "Fällig am"}}</span><input class="form-input" type="date" name="due_date" value="{{.F.Get "due_date"}}"><small class="rec-sub">{{t "leer = übliche Frist für Aufgaben"}}</small></label>
+      <div class="tl-f" data-tl-when="aktion=versand"><span>{{t "Schärfdienst"}} *</span><div class="sel-add"><select name="service_id" class="form-input" aria-label="{{t "Schärfdienst"}}"><option value="">{{t "– auswählen –"}}</option>{{$s := .F.Get "service_id"}}{{range .Services}}<option value="{{.Value}}"{{if eq .Value $s}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+        {{if .CanDirectoryEdit}}<a class="btn btn-small sel-add-btn" href="/directory/new?kind=supplier&amp;schaerfdienst=1" target="_blank" rel="noopener" title="{{t "Neuen Schärfdienst anlegen (danach diese Seite neu laden)"}}" aria-label="{{t "Neuen Schärfdienst anlegen (danach diese Seite neu laden)"}}"><i class="ti ti-plus" aria-hidden="true"></i></a>{{end}}</div>
+        {{if not .Services}}<small class="rec-sub">{{t "Noch kein Schärfdienst. Im Verzeichnis bei der Firma „Schärfdienst“ ankreuzen."}}</small>{{end}}</div>
+      <label class="tl-f" data-tl-when="aktion=versand"><span>{{t "Erwartet zurück am"}}</span><input class="form-input" type="date" name="expected_on" value="{{.F.Get "expected_on"}}"></label>
+      <label class="tl-f" data-tl-when="aktion=versand"><span>{{t "Sendungsnummer"}}</span><input class="form-input" name="tracking_no" value="{{.F.Get "tracking_no"}}" maxlength="120"></label>
       <label class="tl-f"><span>{{t "Zeitpunkt"}}</span><input class="form-input" type="datetime-local" name="at" value="{{or (.F.Get "at") .Now}}"></label>
-      <div class="tl-f"><span>{{t "Lagerort"}}</span>{{template "tooling-storage" (dict "Options" .Storages "Value" (.F.Get "storage_node_id") "Empty" "– jeweils Stammplatz –")}}</div>
-      {{template "tooling-sharp-where" .}}
+      <div class="tl-f" data-tl-when="aktion=zurueck"><span>{{t "Lagerort"}}</span>{{template "tooling-storage" (dict "Options" .Storages "Value" (.F.Get "storage_node_id") "Empty" "– jeweils Stammplatz –")}}</div>
+      <div class="tl-form tl-wide" data-tl-when="aktion=zurueck">{{template "tooling-sharp-where" .}}</div>
       <label class="tl-f tl-wide"><span>{{t "Bemerkung"}}</span><input class="form-input" name="note" value="{{.F.Get "note"}}" maxlength="2000"></label>
-      <div class="tl-wide tl-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Buchen"}}</button><span class="rec-sub">{{t "Die Zahl der Schärfungen steigt um eins. Die Werkzeuge liegen danach scharf im Lager."}}</span></div></div>{{end}}
+      <div class="tl-wide tl-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Buchen"}}</button>
+        <span class="rec-sub" data-tl-when="aktion=auftrag">{{t "Es entsteht eine Aufgabe. Die Arbeitszeit buchst du dort, beim Abschließen trägst du je Werkzeug das Ergebnis ein."}}</span>
+        <span class="rec-sub" data-tl-when="aktion=versand">{{t "Die Werkzeuge stehen danach unter „Außer Haus“. Dort buchst du die Rückkehr."}}</span>
+        <span class="rec-sub" data-tl-when="aktion=zurueck">{{t "Die Zahl der Schärfungen steigt um eins. Die Werkzeuge liegen danach scharf im Lager."}}</span></div></div>{{end}}
     {{else}}<div class="lb-empty">{{t "Nichts wartet auf Schärfen."}}</div>{{end}}
-  </form>
+  </form>{{end}}
 </div>
 <script src="{{uiURL "pdh-tooling.js"}}"></script>
 {{end}}

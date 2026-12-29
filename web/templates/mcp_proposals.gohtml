@@ -19,7 +19,7 @@
 <div class="kil">
   <h1><i class="ti ti-sparkles"></i> {{t "KI-Vorschläge"}}</h1>
   <p class="kil-note">{{t "Vorschläge, die KI-Werkzeuge über den KI-Zugang gemacht haben: deine eigenen und die, die du übernehmen darfst. Zeit und Material siehst nur du selbst. Geändert wird erst etwas, wenn ein Mensch den Vorschlag öffnet und übernimmt."}}{{if .CanAccess}} <a href="/mcp-zugang">{{t "Zum KI-Zugang (MCP)"}}</a>{{end}}</p>
-  {{if .Msg}}<div class="kil-msg" role="status"><i class="ti ti-check"></i> {{.Msg}}</div>{{end}}
+  {{if .Msg}}<div data-answer="ok" class="kil-msg" role="status"><i class="ti ti-check"></i> {{.Msg}}</div>{{end}}
   {{if .Gone}}<div class="kil-msg" role="status"><i class="ti ti-info-circle"></i> {{t "Diesen Vorschlag gibt es nicht mehr."}}</div>{{end}}
   {{if .ReadErr}}<div class="kil-msg err" role="alert"><i class="ti ti-alert-circle"></i> {{t "Die KI-Vorschläge sind gerade nicht lesbar – bitte später noch einmal öffnen."}}</div>
   {{else}}

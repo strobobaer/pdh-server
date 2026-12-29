@@ -194,7 +194,7 @@ func (h *Handler) SitePlanEditor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t = bindLang(t, lang)
-	if _, err := t.ParseFiles("web/templates/siteplan_edit.gohtml"); err != nil {
+	if _, err := parsePages(t, "siteplan_edit.gohtml"); err != nil {
 		h.sitePlanFail(w, r, http.StatusInternalServerError, h.errText(r, err))
 		return
 	}

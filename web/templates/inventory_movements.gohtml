@@ -38,9 +38,9 @@
 
   {{template "list-tabs" .Tabs}}
   {{template "list-tools" .Tools}}
-  {{with .Message}}<div class="rec-msg ok" role="status"><i class="ti ti-circle-check" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .Message}}<div data-answer="ok" class="rec-msg ok" role="status"><i class="ti ti-circle-check" aria-hidden="true"></i> {{.}}</div>{{end}}
   {{with .Notice}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
-  {{with .Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  {{with .Error}}<div data-answer="err" class="alert alert-error" role="alert">{{.}}</div>{{end}}
 
   <div class="lb-grid{{if .Sel}} has-detail{{end}}">
     <div class="lb-scroll">

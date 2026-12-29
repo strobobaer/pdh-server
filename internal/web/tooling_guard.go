@@ -29,7 +29,9 @@ func (b toolingBasis) read(ctx context.Context, q tooling.Querier) (string, erro
 			UNION ALL SELECT 'd' || item_id || ' ' || COALESCE(department_id::text, '-') FROM tooling_department WHERE item_id IN (SELECT id FROM i)
 			UNION ALL SELECT 's' || storage_node_id || ' ' || COALESCE(department_id::text, '-') FROM storage_department WHERE storage_node_id::text = ANY($3)
 			UNION ALL SELECT 'f' || infrastructure_id || ' ' || COALESCE(department_id::text, '-') FROM infrastructure_department
-				WHERE infrastructure_id::text = ANY($4) OR infrastructure_id IN (SELECT infrastructure_id FROM p) OR infrastructure_id IN (SELECT infra FROM i))
+				WHERE infrastructure_id::text = ANY($4) OR infrastructure_id IN (SELECT infrastructure_id FROM p) OR infrastructure_id IN (SELECT infra FROM i)
+			UNION ALL SELECT 'o' || o.id || ' ' || x.item_id || ' ' || COALESCE(o.task_id::text, '-') FROM tooling_order_items x JOIN tooling_orders o ON o.id = x.order_id
+				WHERE x.item_id IN (SELECT id FROM i) AND x.result = 'open')
 		SELECT COALESCE(md5(string_agg(t, '|' ORDER BY t)), '') FROM x`,
 		toolingIDs(b.places), toolingIDs(b.items), toolingIDs(b.nodes), toolingIDs(b.infras)).Scan(&s)
 	return s, err
@@ -39,7 +41,7 @@ func (b toolingBasis) read(ctx context.Context, q tooling.Querier) (string, erro
 func toolingIDs(list []string) []string { return append([]string{}, list...) }
 
 // lock sperrt in der Reihenfolge von internal/core/tooling: Anlagen und Lagerorte samt übergeordneten (FOR SHARE: bis zum Ende
-// der Buchung kein Umhängen und kein Stilllegen), dann Einsatzstellen und Werkzeuge, jeweils nach Kennung. Auch die Anlage der
+// der Buchung kein Umhängen und kein Stilllegen), dann Einsatzstellen, die Aufgaben dazu (tooling.LockTasks) und Werkzeuge, jeweils nach Kennung. Auch die Anlage der
 // Einsatzstelle und Einsatzort und Lagerort der Werkzeuge gehören dazu; wechseln sie beim Warten, fällt das beim erneuten
 // Lesen der Grundlage auf.
 func (b toolingBasis) lock(ctx context.Context, tx pgx.Tx) error {
@@ -55,19 +57,20 @@ func (b toolingBasis) lock(ctx context.Context, tx pgx.Tx) error {
 		toolingIDs(b.nodes), toolingIDs(b.items)); err != nil {
 		return err
 	}
-	for _, x := range []struct {
-		sql string
-		ids []string
-	}{{`SELECT 1 FROM tooling_places WHERE id::text = ANY($1) ORDER BY id FOR UPDATE`, b.places},
-		{`SELECT 1 FROM tooling_items WHERE id::text = ANY($1) ORDER BY id FOR UPDATE`, b.items}} {
-		if len(x.ids) == 0 {
-			continue
+	rows := func(sql string, ids []string) error {
+		if len(ids) == 0 {
+			return nil
 		}
-		if _, err := tx.Exec(ctx, x.sql, x.ids); err != nil {
-			return err
-		}
+		_, err := tx.Exec(ctx, sql, ids)
+		return err
 	}
-	return nil
+	if err := rows(`SELECT 1 FROM tooling_places WHERE id::text = ANY($1) ORDER BY id FOR UPDATE`, b.places); err != nil {
+		return err
+	}
+	if err := tooling.LockTasks(ctx, tx, b.places, b.items); err != nil {
+		return err
+	}
+	return rows(`SELECT 1 FROM tooling_items WHERE id::text = ANY($1) ORDER BY id FOR UPDATE`, b.items)
 }
 
 // toolingBook: Rechte prüfen (allowed, ohne Transaktion) und buchen (fn, unter den Sperren von b).

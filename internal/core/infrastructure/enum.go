@@ -1,8 +1,7 @@
 package infrastructure
 
 import (
-	"os"
-	"path/filepath"
+	"io/fs"
 	"regexp"
 	"sort"
 	"strings"
@@ -16,9 +15,9 @@ var (
 
 // EnumValuesFromMigrations liest alle Werte des Enums infra_type aus den
 // *.up.sql-Dateien (CREATE TYPE und ALTER TYPE … ADD VALUE), nach Dateiname
-// geordnet und ohne Doppelte. Dient Tests als einzige Quelle der Wahrheit.
-func EnumValuesFromMigrations(dir string) ([]string, error) {
-	files, err := filepath.Glob(filepath.Join(dir, "*.up.sql"))
+// geordnet und ohne Doppelte. Nur für Tests (zwei Pakete, deshalb hier); Aufruf mit pdh.Migrations().
+func EnumValuesFromMigrations(migrations fs.FS) ([]string, error) {
+	files, err := fs.Glob(migrations, "*.up.sql")
 	if err != nil {
 		return nil, err
 	}
@@ -33,7 +32,7 @@ func EnumValuesFromMigrations(dir string) ([]string, error) {
 		}
 	}
 	for _, f := range files {
-		b, err := os.ReadFile(f)
+		b, err := fs.ReadFile(migrations, f)
 		if err != nil {
 			return nil, err
 		}

@@ -159,7 +159,8 @@ func (k kind) elsewhere() [][2]string {
 			[2]string{WhyModule, exists("tooling_uses", "z.fault_id = r.id")})
 	case "task":
 		out = append(out, [2]string{WhyDowntime, "(" + planned + ")"}, [2]string{WhyProject, "(r.project_id IS NOT NULL OR " + exists("project_milestone_tasks", "z.task_id = r.id") + ")"},
-			[2]string{WhyModule, "(" + exists("gauges", "z.calib_task_id = r.id") + " OR " + exists("gauge_calibrations", "z.task_id = r.id") + " OR " + exists("tooling_uses", "z.change_task_id = r.id") + ")"})
+			[2]string{WhyModule, "(" + exists("gauges", "z.calib_task_id = r.id") + " OR " + exists("gauge_calibrations", "z.task_id = r.id") + " OR " + exists("tooling_uses", "z.change_task_id = r.id") + " OR " +
+				exists("tooling_orders", "z.task_id = r.id") + ")"})
 	case "maintenance_task":
 		out = append(out, [2]string{WhyDowntime, "(" + planned + ")"}, [2]string{WhyProject, exists("projects", "z.overhaul_task_id = r.id")},
 			[2]string{WhyPlan, "(r.plan_id IS NOT NULL OR r.obligation_id IS NOT NULL OR " + exists("maintenance_visits", "z.task_id = r.id") + " OR " + exists("infra_obligation_log", "z.task_id = r.id") + ")"})

@@ -369,11 +369,11 @@ func (h *Handler) globalDashboardTemplate(r *http.Request) (*template.Template, 
 		t = bindLang(c, h.requestLang(r))
 	} else {
 		var err error
-		if t, err = template.New("global").Funcs(TemplateFuncs()).ParseGlob("web/templates/widgets/*.gohtml"); err != nil {
+		if t, err = parsePages(template.New("global").Funcs(TemplateFuncs()), "widgets/*.gohtml"); err != nil {
 			return nil, err
 		}
 	}
-	return t.ParseFiles("web/templates/global_dashboard.gohtml")
+	return parsePages(t, "global_dashboard.gohtml")
 }
 
 // GlobalDashboardSettingsWeb speichert die Ueberschrift/den Untertitel

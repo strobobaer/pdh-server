@@ -32,7 +32,7 @@
   <h1>{{if .IsNew}}Neue Folie{{else}}Folie bearbeiten{{end}}</h1>
 </div>
 
-{{if .Err}}<div class="card" role="alert" style="margin-bottom:14px;border-color:var(--red);color:var(--red)"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.Err}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="card" role="alert" style="margin-bottom:14px;border-color:var(--red);color:var(--red)"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.Err}}</div>{{end}}
 
 <div class="card">
   <form class="sf-form" method="POST" enctype="multipart/form-data" action="{{if .IsNew}}/terminal-slides{{else}}/terminal-slides/{{.Slide.ID}}{{end}}" autocomplete="off">

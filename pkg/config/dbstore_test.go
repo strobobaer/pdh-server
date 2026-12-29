@@ -30,7 +30,7 @@ func TestSettingEncryption(t *testing.T) {
 }
 
 func TestBootstrapAndSecretKeys(t *testing.T) {
-	for _, k := range []string{"PDH_DATABASE_PASSWORD", "PDH_DATABASE_HOST", "PDH_SETTINGS_KEY"} {
+	for _, k := range []string{"PDH_DATABASE_PASSWORD", "PDH_DATABASE_HOST", "PDH_SETTINGS_KEY", "PDH_DEV_FILES"} {
 		if !BootstrapKey(k) {
 			t.Errorf("%s muss in der Datei bleiben", k)
 		}

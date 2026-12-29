@@ -376,11 +376,11 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Stand der Umgebungen
 
-- **`main`:** 0.82.492 (SSH im Verbund, ESPPDH-Vorlagen, Rechtskataster, Werkzeugarchiv, Fehler aus der Browserprüfung; davor Kleinpaket: Anhänge aufräumen, tägliche Datei für weitere Betriebsmittel, Ersatzcode meldet App ab; davor KI-Zugang für Wartung, Material und Zeiten; davor Lageplan-Auswahl am Terminal; davor EU-Maschinenverordnung in den Rechtsquellen; davor Mehrere Zuständige in Planer, Leitstand, Teams und App; davor Schriften und Import im Design-Arbeitsplatz; davor Mehrere Zuständige bei Wartung, Rüstzeit, Projekt und IT-Gerät; davor App für Android zum Herunterladen, `app_package.go`, und Personenwahl bei der App-Freigabe; offen Browserprüfung am Testverbund und Probe mit einem Telefon; davor Energie-Vorschläge im Copilot; davor QR-Codes scannen auf iPhone und iPad; davor Formular-Freigabe im Designer; davor Meilensteine über Schnittstelle und KI-Zugang; davor Passkeys; davor Abschluss-Fehler Wartung und KI-Zugang; davor Kopplung mit domainctl; davor Serverauslastung Stufe 3; davor Betriebsmittel Teil 3; davor Zwei-Faktor-Anmeldung; davor Betriebsmittel Teil 2; davor Designer-Umzug Paket 4; davor Schutz vor belegtem Port; davor Designer-Umzug Paket 3; davor Sperre aus domainctl aufheben, Verknüpfung lösen; davor domainctl-Schnittstelle; davor Designer-Umzug Paket 2; davor Startseite Betriebsmittel; davor Designer-Umzug Paket 1; davor Lageplan-Auswahl; davor Betriebsmittel Teil 1, Hinweis während eines Updates; davor Vorlagen und Firmenkopf direkt im neuen Designer bearbeiten; davor Designer Seitenbedingung/Gruppierung, BM-Bestellung mit Min/Max und Übersicht; davor Fälligkeiten Paket 2, KI „Einrichten“ b und c; davor Rückfrage-Umbau, Verbund-Update-Fix, Protokollierung 3, Projektmodus C; davor KI-Zugang „Einrichten“ Teil a, Ansichtsrechte-Folge, Designer D2-Rest, Löschsperre Wartungsaufträge; davor Fälligkeiten an Arbeitstagen Teil 1; davor Serverauslastung Stufe 2; davor Ansichtsrechte mit Abteilungsebene; davor Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
-- **`pipi`** (10.10.0.3, noch Testbetrieb, produktiv etwa ab 10.01.2027): 0.82.484 (28.12.2026). Adresse ist **`https://pipi.online`**
+- **`main`:** 0.82.496 (Skript für den IP-Wechsel; davor Update-Paket: Start während des Bauens, wartender Server; davor PDH-App Nachschlagen, Ersatzteile, Abschluss, Zeiten, Schichtplan, Chat (0.82.493, 0.82.494; offen Browser- und App-Probe); davor SSH im Verbund, ESPPDH-Vorlagen, Rechtskataster, Werkzeugarchiv, Fehler aus der Browserprüfung; davor Kleinpaket: Anhänge aufräumen, tägliche Datei für weitere Betriebsmittel, Ersatzcode meldet App ab; davor KI-Zugang für Wartung, Material und Zeiten; davor Lageplan-Auswahl am Terminal; davor EU-Maschinenverordnung in den Rechtsquellen; davor Mehrere Zuständige in Planer, Leitstand, Teams und App; davor Schriften und Import im Design-Arbeitsplatz; davor Mehrere Zuständige bei Wartung, Rüstzeit, Projekt und IT-Gerät; davor App für Android zum Herunterladen, `app_package.go`, und Personenwahl bei der App-Freigabe; offen Browserprüfung am Testverbund und Probe mit einem Telefon; davor Energie-Vorschläge im Copilot; davor QR-Codes scannen auf iPhone und iPad; davor Formular-Freigabe im Designer; davor Meilensteine über Schnittstelle und KI-Zugang; davor Passkeys; davor Abschluss-Fehler Wartung und KI-Zugang; davor Kopplung mit domainctl; davor Serverauslastung Stufe 3; davor Betriebsmittel Teil 3; davor Zwei-Faktor-Anmeldung; davor Betriebsmittel Teil 2; davor Designer-Umzug Paket 4; davor Schutz vor belegtem Port; davor Designer-Umzug Paket 3; davor Sperre aus domainctl aufheben, Verknüpfung lösen; davor domainctl-Schnittstelle; davor Designer-Umzug Paket 2; davor Startseite Betriebsmittel; davor Designer-Umzug Paket 1; davor Lageplan-Auswahl; davor Betriebsmittel Teil 1, Hinweis während eines Updates; davor Vorlagen und Firmenkopf direkt im neuen Designer bearbeiten; davor Designer Seitenbedingung/Gruppierung, BM-Bestellung mit Min/Max und Übersicht; davor Fälligkeiten Paket 2, KI „Einrichten“ b und c; davor Rückfrage-Umbau, Verbund-Update-Fix, Protokollierung 3, Projektmodus C; davor KI-Zugang „Einrichten“ Teil a, Ansichtsrechte-Folge, Designer D2-Rest, Löschsperre Wartungsaufträge; davor Fälligkeiten an Arbeitstagen Teil 1; davor Serverauslastung Stufe 2; davor Ansichtsrechte mit Abteilungsebene; davor Übersicht aller Anlagen, Statistik Trockenkammern; davor nOK mit Ticket erledigt, Serverauslastung Stufe 1, Formular-Schnittstelle der App; davor deutsche Namen im KI-Zugang, Syslog, Fehlerpaket Aufgaben/Kostenstellen; davor Projektressourcen, Projektbudget, Löschen über den KI-Zugang; davor Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
+- **`pipi`** (seit 29.12.2026 im neuen Netz: 10.90.90.21, Gateway und DNS 10.90.90.1; noch Testbetrieb, produktiv etwa ab 10.01.2027): 0.82.492. Adresse ist **`https://pipi.online`**
   (Tunnelziel `http://localhost:8090`). Der PDH-Port muss **8090** bleiben: mit 443 aus den Server-Einstellungen startete das PDH am 27.12.
   nicht (nginx belegt den Port); seither steht `PDH_SERVER_PORT=8090` in `/etc/pdh/pdh.env` (hat Vorrang vor der Oberfläche).
-- **Testverbund** (`pdh`, `pdh-server`, Zeuge): 0.82.492 (29.12.2026), Automatik an; Nextcloud 35.0.4, Kernel 7.0.0-56.
+- **Testverbund** (`pdh`, `pdh-server`, Zeuge): 0.82.495 (29.12.2026), Automatik an; Nextcloud 35.0.4, Kernel 7.0.0-56.
 - **10.10.0.202:** am 28.12.2026 vom Anwender neu aufgesetzt (eigenes PDH, 0.82.484, Einrichtung abgeschlossen); ändert nur der Anwender.
 - Browserabnahme der Pakete ab 0.82.302 vom Anwender bestätigt (25.12.2026).
 
@@ -562,11 +562,14 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 23. **Werkzeugarchiv** (Bereich „Werkzeuge“; Entwurf `2026-12-28-werkzeugarchiv-design.md`, Antworten in Abschnitt 17, Festlegungen aus
     der Prüfung in 18): Paket 1 und 2 (Akte, Einsatzstellen, Wechsel, Reihenerfassung, „geschärft zurück“, Ausmustern, Laufleistung,
     Intervalle, Meldungen; Migrationen 548–550) mit 0.82.489 gebaut (`core/tooling`, `tooling*.go`); offen Browserprüfung am
-    Testverbund. Es fehlen Paket 3–6: Schärfauftrag und Versand, Terminal, Kleinteile als Menge samt „Aus dem Lager übernehmen“,
+    Testverbund. Paket 3 (Schärfauftrag, Versand, Lieferschein, Kosten; Migration 551, `tooling_orders*.go`, `completion_tooling.go`)
+    mit 0.82.497 gebaut; offen Browserprüfung am Testverbund. Es fehlen Paket 4–6: Terminal, Kleinteile als Menge samt „Aus dem Lager übernehmen“,
     Zerspaner mit Kopf/Messer/Satz, Auswertungen. Dauerregeln: Einsätze und Zustände nur über `internal/core/tooling` buchen (Sperre
-    Einsatzstelle, dann Werkzeuge nach ID), aus der Oberfläche nur über `toolingBook` (Rechte vor der Transaktion, Grundlage darin
+    Einsatzstelle, dann Aufgaben, dann Werkzeuge nach ID), aus der Oberfläche nur über `toolingBook` (Rechte vor der Transaktion, Grundlage darin
     neu gelesen) und mit gesehenem Stand (`UseStamp`, `letzter`); der Zähler der Anlage ist nur ein Vorschlag und macht nie
-    „fällig“; Einsatzstellen werden stillgelegt, nicht gelöscht.
+    „fällig“; Einsatzstellen werden stillgelegt, nicht gelöscht; Kosten zeigen nur über `toolingCostSQL`/`toolingCostIDs`; der
+    Posten eines Auftrags schließt nur in `step()` des Kerns. Aufgaben löschen für Personen nur über `tasks.Service.Delete` (`DeleteGuard`).
+    Für Paket 4 vorgemerkt: Schärfkosten nachtragen, wenn die Rechnung später kommt (neuer Schritt im Verlauf, Migration).
 
 24. **Antworten des Anwenders vom 28.12.2026:** KI-Zugang Wartung/Material/Zeiten bestätigt (Zweig `ki-zugang-rest`, im Bau): Material **und** Zeiten nur als
     Vorschlag mit Bestätigung im PDH, Kollegen „war dabei“ nur unbestätigt, Prüfpflichten schließt nur der Mensch ab, Schalter ab Werk aus. Rüstzeit: Beteiligte
@@ -579,7 +582,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Servern, Cloudflare-Zugang bei jedem Rollentausch **immer schließen**, nur der aktive Server, höchstens 24 Stunden. Lageplan am Terminal: Plan oberhalb
     der eigenen Anlage nur nach ausdrücklicher Wahl mit Warnhinweis.
     **Rechtskataster Etappe 1 und 2** mit 0.82.490 gebaut (Migration 561, `legal_register.go`, `legal_duties*.go`, `legal_apply.go`); offen Browserprüfung am
-    Testverbund und Etappe 3 (Pflichten ohne Anlage). Dauerregeln: mitgelieferte Pflichten nur in `legal_duties_catalog.go`; Gesetze und Verordnungen nur
+    Testverbund. **Etappe 3 (betriebliche Pflichten ohne Anlage)** mit 0.82.497 gebaut (Migrationen 562/563, `legal_company*.go`, Seite
+    `/rechtsquellen/betrieb`); offen Browserprüfung am Testverbund. Dauerregeln dazu: Sperrreihenfolge Vorschrift → Pflicht → Anlage →
+    Prüfpflicht; Ändern nur mit dem gezeigten Stand (`rev`), Anlegen und „Erledigt“ nur einmal je Formular (Kennung und Prüfsumme); wer die Frist schreibt, setzt `companyMarkerSet` dazu (leert die Erinnerungsmerker); Nachweise sind unveränderlich, deshalb
+    ist eine Pflicht mit Nachweis nur zu beenden, nie zu löschen. Dauerregeln: mitgelieferte Pflichten nur in `legal_duties_catalog.go`; Gesetze und Verordnungen nur
     selbst gelesen, DGUV und ASR nur mit den Katalogangaben und dem Hinweis `legalUnread`; geänderter Inhalt braucht einen neuen Schlüssel. Sperren immer
     Vorschrift → Pflicht (`lockLegalDuty`) → Anlage/Prüfpflicht, verknüpfen an der Anlage nur über `dutyLink`; das Kataster ändert nie eine Prüfpflicht außer der Verknüpfung `legal_duty_id`.
 
@@ -595,31 +601,45 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Etappe 2–4. Vorhandene S0-Geräte brauchen neu gebaute Firmware, damit die Leistung auf 0 zurückgeht. Dauerregel: Stundenwerte
     zählen nur über die mit dem Gerät verbundene Zuordnung an seiner Anlage.
 
-27. **Browserprüfung am Testverbund mit 0.82.487** (28.12.2026, alle Seiten, zwei Prüfer): Funde mit 0.82.488 behoben. Offen: „0min“
-    als Dauer, Etiketten 62 × 29 quer und Kanban 90 × 128 schneiden Text ab (Frage an den Anwender), Freigeben von
+27. **Browserprüfung am Testverbund mit 0.82.487** (28.12.2026, alle Seiten, zwei Prüfer): Funde mit 0.82.488 behoben. Offen:
+    Etiketten 62 × 29 quer und Kanban 90 × 128 schneiden Text ab (Anwender 29.12.: anpassen, wenn nötig zweizeilig, lesbar; im Bau in `D:/pdh-p-etikett`), Freigeben von
     Vorlagen und Ausfüllformulare am PC nicht geprüft.
+    Funde vom 29.12.2026 (0.82.492) mit 0.82.497 behoben, keine Migration. Dauerregeln: Projektstatus nur über `projects.SetStatus`;
+    Projekte haben kein Archiv, mit Zeit darauf löscht `projects.Delete` nicht. Antworten einer Seite auf das Absenden tragen `data-answer="ok|err"`
+    (dauerhafte Hinweise nie; `TestAnswersMarked`). IP-Adressen prüft `it.CheckIP`. Lehnt eine Seite eine Eingabe ab, nennt sie das Feld
+    (`inField`/`setFieldHead` in `form_error.go`, `data-refuse-stay` am Formular); fehlende mitgelieferte Vorlagen legt nur
+    `document.RestoreShipped` wieder an.
 
-28. **IT-Assets samt Vorgängen löschen** (Anwender 29.12.2026, **im Bau** in `D:/pdh-p-itdel`; Entwurf `2026-12-29-it-assets-loeschen-design.md` samt Antworten: Nachweise archivieren, gemeinsame Vorgänge behalten, bei fremder Abteilung Gerät stehen lassen, Vorgemerkte nach **30 Tagen automatisch**, Netzwerksuche gesperrt): heute verhindert `it_delete.go` das
-    Löschen, sobald etwas am Gerät hängt. Gewünscht: einzeln, mehrere angekreuzte oder alle gefilterten IT-Assets löschen, zugehörige
-    Vorgänge mit. Entschieden: „Sofort löschen“ **und** „Zum Löschen vormerken“ (vorhandener Bereinigungslauf, `record_state.go`),
-    vorher Übersicht, was mitgelöscht wird; bei „alle“ die Anzahl eintippen. Gebuchte **Zeiten bleiben** bei der Person und in der
-    Auswertung, mit Vermerk „gelöschtes IT-Asset“ samt Namen. Im Entwurf zu klären: `tasks.DeleteIn` und das Löschen von
-    Wartungsaufträgen lehnen gebuchte Zeit bisher ab; Materialbewegungen sind unveränderlich; laufende Arbeit am Terminal;
-    Vorgänge, die auch an einer Anlage hängen; Verknüpfungen mit Fremdsystemen. Nur Bereichsadministrator IT (`it.admin`).
+28. **IT-Assets samt Vorgängen löschen** (Entwurf und Plan `2026-12-29-it-assets-loeschen`): mit 0.82.502 gebaut (Migrationen 568–571,
+    `core/itdelete`, `it_deletion*.go`); offen Browserprüfung am Testverbund und Probe mit zwei Servern. Dauerregeln: Gelöscht wird nur über einen
+    Auftrag mit Übersicht, Grund und Kennwort (`itDelConfirm`) und `itdelete.Resolve`/`itDeleteTx`, und nur, was die Übersicht gezeigt hat
+    (`Record.Stand`, `AssetStand` unter den Sperren verglichen); im Zweifel bleibt das Gerät. Sperren immer Plan → Vorgang → Personen → Gerät → Tabellen
+    (`itdelete.Lock`) → Vormerkung → Auftrag. Ein laufender Auftrag gehört einem Server (`owner`, `itDelHeld` in jeder Transaktion). Neue Tabellen mit
+    Bezug auf IT-Assets in `itDeleteRefs`, neue Verweise auf Vorgänge in `itdelete` einordnen (`TestITDeleteCoversForeignKeys`,
+    `TestITDeleteCoversRecordReferences`). Zeiten bleiben mit Vermerk (`gone_*`): Auswertungen lesen ihn mit, die Sicht richtet sich nach ihm. Der
+    Tageslauf kennt nur `it_deletion_marks`, nie `deletion_requests`; die Netz-Sperre fällt nur mit „Wieder zulassen“.
 
-29. **Kennwort-Tresor für jeden Benutzer (Vaultwarden)** (Anwender 29.12.2026, **eingereiht** nach Punkt 28, Kurzentwurf nötig):
+29. **Kennwort-Tresor für jeden Benutzer (Vaultwarden)** (Anwender 29.12.2026, Entwurf `2026-12-29-kennwort-tresor-design.md` im Zweig `kennwort-tresor`; **Probe im Labor läuft**, danach Etappen 1–3. Entschieden: auch über Cloudflare erreichbar, 2–3 Hauptverwalter und je Abteilung eigene, Kontowiederherstellung Pflicht, gesperrte Konten 90 Tage behalten):
     Bitwarden-kompatibler Server als abschaltbarer Zusatzdienst auf dem eigenen Server, zuerst im Testverbund; persönliche Tresore und
     gemeinsame Kennwörter je Abteilung. Das PDH lädt Benutzer ein, sperrt beim Ausscheiden, bietet den Menüpunkt „Kennwörter“; es kann
     die Kennwörter nie lesen, das Master-Kennwort bleibt je Person nötig. Im Entwurf zu klären: was die Schnittstelle von Vaultwarden
     (Einladen, Sperren, Sammlungen) wirklich erlaubt, Anmeldung über das PDH (OpenID Connect, das PDH ist bisher kein Anbieter dafür),
     eigene Adresse mit Zertifikat, Sicherung, Umzug im Verbund, Updates, vergessenes Master-Kennwort, Lizenz (AGPL, nur als eigener Dienst).
 
-28. **IT-Assets samt Vorgängen löschen** (Entwurf und Plan `2026-12-29-it-assets-loeschen`): alle vier Etappen mit 0.82.496 gebaut (Migrationen
-    568–570, `core/itdelete`, `it_deletion*.go`); offen Browserprüfung am Testverbund. Dauerregeln: Gelöscht wird nur über einen Auftrag mit
-    Übersicht, Grund und Kennwort (`itDelConfirm`) und `itdelete.Resolve`/`itDeleteTx`; jeder Vorgang wird unter seinen Sperren neu geprüft, im
-    Zweifel bleibt das Gerät. Neue Tabellen mit Bezug auf IT-Assets in `itDeleteRefs`, neue Verweise auf Vorgänge in `itdelete` einordnen
-    (`TestITDeleteCoversForeignKeys`). Zeiten bleiben mit Vermerk (`gone_*`): Auswertungen nach Anlage, Kostenstelle oder Projekt lesen ihn mit.
-    Der Tageslauf kennt nur `it_deletion_marks`, nie `deletion_requests`; ohne Bescheid vom Vortag, ohne Sicherung oder mit neuen Vorgängen löscht er nicht.
+30. **Update am Einzelserver, Folgepaket:** `install_update.sh` tauscht `bin/pdh` schon vor dem Countdown; startet das PDH in dieser Zeit neu,
+    läuft bereits die neue Version und migriert vor der Rückfallkopie. Tausch erst nach dem Countdown (Fund aus der Prüfung zu 0.82.495).
+
+31. **Druckvorschau überall** (Anwender 29.12.2026, **als Nächstes**, sobald die Etikettenvorlagen (`etiketten-text`) fertig sind): Jeder Ausdruck
+    geht zuerst in eine Vorschau, dann „Drucken“ oder „Abbrechen“ – Listen, Berichte, Formulare, Scheine, Etiketten, Kanban, auch am
+    Terminal. In der Vorschau wählbar: Drucker, Anzahl, Vorlage bzw. Hoch-/Querformat, das Bild passt sich an. Ein gemeinsamer Baustein
+    statt einzelner `window.print()`; auch der Direktdruck (`/inventory/labels/print`, `/a/labels/print`, `/procurement/kanban/{id}/print`)
+    sendet erst nach „Drucken“ und nie doppelt.
+    **Auch beim Erstellen einer PDF** (Anwender 29.12.): erst Vorschau, dann „Als PDF speichern“, „Drucken“ oder „Abbrechen“; abgelegt oder
+    verschickt wird erst nach der Bestätigung. Automatische PDFs (Zeitplan, Mailversand) laufen ohne Vorschau weiter.
+
+32. **IP-Wechsel mit einem Skript** (Anwender 29.12.2026): `scripts/pdh-ip-wechsel.sh` mit 0.82.496 gebaut (Adresse mit Rückfallfrist,
+    Firewall samt aller VLANs aus „Netzwerk“ (`net_segments`), nginx, Nextcloud; Test `TestIPWechselScript`), nur für Einzelserver; offen Probe an
+    einem echten Server (`pipi`, nur mit dem Anwender). Dauerregel: Die Adresse ändert es nur über `pdh-static-ip.sh`, Firewall-Regeln kommen nur dazu.
 
 ### Wartet auf den Anwender
 
@@ -668,6 +688,10 @@ Tailnet; TIA-Baustein in PLCSIM; SNMP an echten Geräten; Handscanner, Handy, To
 - **Migrationen:** nie ändern oder löschen (Ausnahme: wirklich nie gelaufen); jede neue vor dem Merge zweimal
   hintereinander gegen eine echte frische Postgres (Docker, zufälliger Port, danach entfernen) laufen lassen, nicht nur
   `TestMigrationsFrozen`. Nummern vor dem Merge gegen `origin/main` prüfen (Umnummerieren ist üblich).
+- **Programmdateien:** Der Server liest Vorlagen, Übersetzungen, Migrationen und Skripte nie aus dem Quellordner (der ist beim
+  Update schon weiter), sondern eingebettet: Seiten über `parsePages` (`internal/web/program_files.go`), sonst
+  `pdh.Files()`/`pdh.Migrations()` (`programfiles.go`; Wächter `TestNoRuntimeReadsFromSourceTree`). Seiten ohne neuen Bau
+  ändern: `PDH_DEV_FILES=.` – nur zur Entwicklung; mit `PDH_SERVER_ENV=production` wirkungslos.
 - **Schnittstelle:** ein schreibender Weg unter `/api/v1` braucht eine Regel in `gateRules` oder einen begründeten Eintrag in
   `apiV1OpenWrites`, sonst 404 (`TestAPIV1WritesAreGuarded`); lesende Wege ebenso (`apiV1OpenReads`,
   `TestAPIV1ReadsAreGuarded`). Schreibende Aufrufe brauchen einen eindeutigen Pfad.

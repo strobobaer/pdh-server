@@ -132,6 +132,15 @@
       var el = arg ? document.getElementById(arg) : null;
       if (el) el.dispatchEvent(new CustomEvent('pdh-pick'));
     },
+    // Status eines Projekts (project_status_web.go): „<id>:<jetzt>:<neu>“
+    'prj-status': function (arg) {
+      var p = String(arg || '').split(':');
+      if (p.length !== 3 || !p[0] || !p[2]) return;
+      withGuard(function () {
+        formPost('/projects/' + encodeURIComponent(p[0]) + '/status', { old: p[1], status: p[2] })
+          .then(function () { noteAfterReload(T('Status geändert.')); location.reload(); }).catch(failed);
+      });
+    },
     // laufenden Stillstand beenden (downtime_tree.go): bestätigen, senden, Seite neu laden
     'rec-end': function (arg, el) {
       if (!ownPath(arg)) return;
@@ -377,7 +386,8 @@
           var b = $('[data-ribbon-back]') || $('.wt-back');
           dest = b ? (b.getAttribute('data-ribbon-back') || b.getAttribute('href') || '') : '';
         }
-        noteAfterReload(T('Gelöscht.'));
+        // ?msg=: der Server hat nicht gelöscht, sondern z. B. archiviert – dann seine Meldung statt „Gelöscht.“
+        noteAfterReload((u && u.searchParams.get('msg')) || T('Gelöscht.'));
         location.href = ownPath(dest) ? dest : '/';
       }).catch(failed);
     }); });

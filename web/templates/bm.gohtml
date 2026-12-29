@@ -5,8 +5,8 @@
      Auswertung, Ausgabestellen; Terminal-Lager und Bestellungen kommen aus bm_terminal.go. */}}
 <div class="bm" id="bm">
   {{if not .NewFrame}}<h1><i class="ti ti-hand-grab" aria-hidden="true"></i> {{t "Betriebsmittelausgabe"}}</h1>{{end}}
-  {{if .Message}}<div class="alert alert-success" role="status">{{.Message}}</div>{{end}}
-  {{if .Error}}<div class="alert alert-error" role="alert">{{.Error}}</div>{{end}}
+  {{if .Message}}<div data-answer="ok" class="alert alert-success" role="status">{{.Message}}</div>{{end}}
+  {{if .Error}}<div data-answer="err" class="alert alert-error" role="alert">{{.Error}}</div>{{end}}
   {{if ne .Tab "start"}}{{template "bm-nav" .}}{{else if eq .K.Step "1"}}{{template "bm-nav" .}}{{end}}
   {{if eq .Tab "start"}}{{template "bm-kiosk" .}}{{end}}
 

@@ -134,6 +134,7 @@ func TestLegalRegisterMigrationFirstRun(t *testing.T) {
 
 // legalRegEnv: zwei Abteilungen mit je einer Anlage, Pflegende überall und nur in A, eigene Vorschrift und Vorschläge.
 type legalRegEnv struct {
+	head string // X-PDH-Error der letzten Antwort
 	*legalEnv
 	editor, local, reader, boss, nobody string
 	pA, pA2, pB, src                    string
@@ -160,6 +161,7 @@ func newLegalRegEnv(t *testing.T) *legalRegEnv {
 	t.Cleanup(func() {
 		bg := context.Background()
 		_, _ = e.pool.Exec(bg, `DELETE FROM infra_obligations WHERE infrastructure_id = ANY($1::uuid[])`, []string{e.pA, e.pA2, e.pB})
+		_, _ = e.pool.Exec(bg, `DELETE FROM legal_duty_log WHERE duty_id IN (SELECT id FROM legal_duties WHERE source_id = $1::uuid)`, e.src)
 		_, _ = e.pool.Exec(bg, `DELETE FROM legal_duties WHERE source_id = $1::uuid`, e.src)
 		_, _ = e.pool.Exec(bg, `DELETE FROM legal_duty_shipped WHERE key LIKE $1`, key+"%")
 		_, _ = e.pool.Exec(bg, `DELETE FROM record_history WHERE ref_id = ANY($1::uuid[])`, []string{e.src, e.pA, e.pA2, e.pB})
@@ -186,8 +188,11 @@ func (e *legalRegEnv) call(method, uid, path string, f url.Values) (int, string,
 	rt.Post("/rechtsquellen/pflicht/{id}/anwenden", h.LegalApplyWeb)
 	rt.Post("/rechtsquellen/pflichtvorschlag/uebernehmen", h.LegalSuggestionAcceptWeb)
 	rt.Post("/rechtsquellen/pflichtvorschlag/verwerfen", h.LegalSuggestionRejectWeb)
+	rt.Post("/rechtsquellen/{id}/delete", h.LegalDeleteWeb)
+	e.companyRoutes(rt)
 	w := httptest.NewRecorder()
 	rt.ServeHTTP(w, e.req(method, path, uid, f))
+	e.head = w.Header().Get("X-PDH-Error")
 	return w.Code, w.Header().Get("Location"), html.UnescapeString(w.Body.String())
 }
 
@@ -369,7 +374,7 @@ func TestLegalRegisterApply(t *testing.T) {
 	}
 	// zuordnen ändert nur die Verknüpfung
 	f = base("anlegen", e.pA2)
-	f.Set("wahl_"+e.pA2, "o:"+old)
+	f.Set("wahl_"+e.pA2, legalLinkChoice(old, "LR-Pflicht "+e.sfx))
 	code, loc, body := e.call("POST", e.local, path, f)
 	e.want("zuordnen", code, http.StatusSeeOther, body)
 	if !strings.Contains(loc, "z=1") {
