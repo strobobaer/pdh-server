@@ -345,3 +345,35 @@ func TestLegalRegisterRenameWithoutField(t *testing.T) {
 		t.Errorf("gleichzeitig umbenannt: %d statt 1", n)
 	}
 }
+
+// Wird die Anlage gerade stillgelegt, wartet das Zuordnen darauf und ordnet dann nichts zu.
+func TestLegalRegisterApplyPlantRetiring(t *testing.T) {
+	e := newLegalRegEnv(t)
+	duty := e.duty("inspection")
+	ob := e.obligation(e.pA, "LR Stilllegung", "inspection", "")
+	for _, choice := range []string{"o:" + ob, "neu"} {
+		e.exec(`UPDATE infrastructure SET active = TRUE WHERE id = $1::uuid`, e.pA)
+		tx := e.begin()
+		if _, err := tx.Exec(e.ctx, `UPDATE infrastructure SET active = FALSE WHERE id = $1::uuid`, e.pA); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan int, 1)
+		go func() { code, _, _ := e.apply(duty, e.pA, choice); done <- code }()
+		select {
+		case <-done:
+			t.Errorf("%.3s: nicht gewartet", choice)
+			done <- 0
+		case <-time.After(time.Second):
+		}
+		// die Prüfpflicht ist noch frei: erst die Anlage, dann die Prüfpflicht
+		if _, err := tx.Exec(e.ctx, `SELECT 1 FROM infra_obligations WHERE id = $1::uuid FOR UPDATE NOWAIT`, ob); err != nil {
+			t.Fatalf("%.3s: Prüfpflicht vor der Anlage gesperrt: %v", choice, err)
+		}
+		e.must(tx.Commit(e.ctx))
+		<-done
+		if n := e.n(`SELECT count(*) FROM infra_obligations WHERE infrastructure_id = $1::uuid AND legal_duty_id IS NOT NULL`, e.pA); n != 0 {
+			t.Errorf("%.3s: an stillgelegter Anlage verknüpft", choice)
+			e.exec(`UPDATE infra_obligations SET legal_duty_id = NULL WHERE id = $1::uuid`, ob)
+		}
+	}
+}
