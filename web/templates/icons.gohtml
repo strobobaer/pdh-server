@@ -29,8 +29,8 @@
   <div class="t"><h1>Symbole</h1>
     <div class="sub">Alle Symbole kommen aus der lokalen Bibliothek (Tabler Icons) – nichts wird aus dem Internet geladen. Symbol anklicken, um es auszutauschen.{{if .Changed}} · <b>{{.Changed}}</b> geändert{{end}}</div></div>
 </div>
-{{if .Message}}<div class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
-{{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+{{if .Message}}<div data-answer="ok" class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+{{if .Error}}<div data-answer="err" class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 
 <form method="post" action="/admin/icons" id="ic-form">
   <div class="ic-groups">

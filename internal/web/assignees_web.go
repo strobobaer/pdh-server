@@ -29,6 +29,10 @@ func (h *Handler) notifyUnassigned(ctx context.Context, refType, id string, remo
 // notifyAssigned: Hinweis an neu Zuständige der Arten ohne Änderungshinweis (Rüstzeit, IT-Gerät);
 // alle anderen meldet die Änderungswarteschlange.
 func (h *Handler) notifyAssigned(ctx context.Context, refType, id string, added []string, _ string) {
+	if refType == assignees.LegalDuty { // wer zuständig ist, sieht die Pflicht auch ohne Recht am Kataster (legal_company.go)
+		h.systemNotify(ctx, added, h.companyAssignedText(ctx, id))
+		return
+	}
 	if refType != assignees.Setup && refType != assignees.ITAsset {
 		return
 	}
@@ -64,6 +68,9 @@ func (h *Handler) notifyDemoted(ctx context.Context, refType, id string, change 
 func (h *Handler) recordNameFor(ctx context.Context, uid, refType, id string) string {
 	refType = assignees.Ref(refType)
 	label := recordModules[refType].Label
+	if refType == assignees.LegalDuty { // danach oft ohne Sicht: kein Titel
+		return "Betriebliche Pflicht"
+	}
 	if refType == assignees.ITAsset { // kein Vorgang, steht nicht in recordModules
 		label = "IT-Gerät"
 	}

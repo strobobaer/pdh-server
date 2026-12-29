@@ -49,6 +49,7 @@
   <label class="tl-f"><span>{{t "Zuständige Person"}}</span><select name="responsible_to" class="form-input"><option value="">{{t "– niemand –"}}</option>{{$r := ""}}{{if .K}}{{$r = .K.Resp}}{{end}}{{range .D.Users}}<option value="{{.ID}}"{{if eq .ID $r}} selected{{end}}>{{.Name}}</option>{{end}}</select><small class="rec-sub">{{t "gilt, wenn an der Einsatzstelle niemand eingetragen ist"}}</small></label>
   <label class="tl-f"><span>{{t "Zuständige Gruppe"}}</span><select name="responsible_group_id" class="form-input"><option value="">{{t "– keine –"}}</option>{{$g := ""}}{{if .K}}{{$g = .K.Group}}{{end}}{{range .D.Groups}}<option value="{{.Value}}"{{if eq .Value $g}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
   <label class="tl-f"><span>{{t "Bei fälligem Wechsel"}}</span><select name="make_task" class="form-input"><option value="0">{{t "nur Meldung und Liste"}}</option><option value="1"{{if .K}}{{if .K.Task}} selected{{end}}{{end}}>{{t "zusätzlich eine Aufgabe anlegen"}}</option></select></label>
+  <label class="tl-f"><span>{{t "Schärfauftrag von selbst ab"}}</span><input class="form-input" name="auto_order_from" inputmode="numeric" maxlength="3" value="{{if .K}}{{.K.Auto}}{{end}}" placeholder="{{t "leer = nur von Hand"}}"><small class="rec-sub">{{t "Zahl der wartenden Werkzeuge einer Abteilung"}}</small></label>
   {{if .Edit}}<div class="tl-wide tl-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Speichern"}}</button></div>{{end}}
   </fieldset>
 </form>

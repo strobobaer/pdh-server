@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"pdh/internal/core/assignees"
+	"pdh/internal/core/timecheck"
 	"pdh/pkg/database"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
@@ -79,6 +80,11 @@ func NormalizeInfraID(infraID *string) *string {
 		return nil
 	}
 	return &v
+}
+
+// SetStatus: siehe Repository.SetStatus.
+func (s *Service) SetStatus(ctx context.Context, id string, from, to Status, actor string) error {
+	return s.repo.SetStatus(ctx, id, from, to, actor)
 }
 
 func (s *Service) Delete(ctx context.Context, id string) error {
@@ -268,8 +274,12 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	if err := h.svc.Delete(r.Context(), chi.URLParam(r, "id")); err != nil {
-		if errors.Is(err, ErrHasConstruction) { // Anlagen im Bau (Projektmodus): Projekt bleibt
-			response.Error(w, http.StatusConflict, ErrHasConstruction.Error())
+		if DeleteKept(err) {
+			response.Error(w, http.StatusConflict, err.Error())
+			return
+		}
+		if timecheck.DeleteBusy(err) {
+			response.Error(w, http.StatusConflict, "Auf das Projekt wird gerade gebucht – bitte gleich noch einmal versuchen.")
 			return
 		}
 		response.Error(w, 500, database.UserError(err).Error())

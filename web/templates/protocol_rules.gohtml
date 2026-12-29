@@ -11,8 +11,8 @@
   </div>
 </div>
 {{end}}
-{{if .Msg}}<div class="alert alert-success" role="status">{{.Msg}}</div>{{end}}
-{{if .Err}}<div class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
+{{if .Msg}}<div data-answer="ok" class="alert alert-success" role="status">{{.Msg}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
 
 {{if eq .Mode "automatik"}}
 <form class="card proto-form" method="POST" action="/protocols/automatik">
@@ -139,7 +139,17 @@
   var el = function(n){ return f.elements[n]; };
   function show(name, on){ var e = el(name); if(e) (e.closest ? e : e[0]).closest('label').hidden = !on; }
   function group(name, on){ var e = f.querySelector('[name="' + name + '"]'); if(e) e.closest('fieldset').hidden = !on; }
+  // Nur Bereiche und Zeiträume, die der Server für die Protokollart annimmt (schedulePeriodOK, reportSubject)
+  var FIT = {time: ['person group department', 'prev_day prev_week prev_month'], week: ['department infra company', 'prev_week'],
+    planning: ['department infra company', 'next_week next_2weeks next_month'], project: ['project', 'prev_week prev_month']};
+  function only(sel, list){
+    var ok = list.split(' '), o = sel.options, i;
+    for(i = 0; i < o.length; i++) o[i].hidden = o[i].disabled = ok.indexOf(o[i].value) < 0;
+    if(ok.indexOf(sel.value) < 0) sel.value = ok[0];
+  }
   function fit(){
+    var set = el('art') && FIT[el('art').value];
+    if(set){ only(el('subject'), set[0]); only(el('period'), set[1]); }
     var s = el('subject').value, q = el('frequency').value, art = el('art') ? el('art').value : 'time';
     ['person','group','department','infra','project'].forEach(function(n){ show(n, n === s); });
     show('weekday', q === 'weekly'); show('monthday', q === 'monthly');

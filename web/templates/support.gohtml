@@ -41,7 +41,7 @@
 
   {{if eq .Result "gesendet"}}<div class="sp-msg ok" role="status"><i class="ti ti-circle-check"></i> {{t "Die Anfrage ist verschickt. Der Anbieter meldet sich per E-Mail. Es ist noch kein Vertrag geschlossen."}}</div>{{end}}
   {{if eq .Result "fehler"}}<div class="sp-msg err" role="alert"><i class="ti ti-alert-circle"></i> {{t "Die Anfrage ist gespeichert, aber nicht verschickt. Bitte selbst schreiben an"}} <a href="{{.Mailto}}">{{.MailTo}}</a></div>{{end}}
-  {{if .Error}}<div class="sp-msg err" role="alert"><i class="ti ti-alert-circle"></i> {{t .Error}} <a href="{{.Mailto}}">{{.MailTo}}</a></div>{{end}}
+  {{if .Error}}<div data-answer="err" class="sp-msg err" role="alert"><i class="ti ti-alert-circle"></i> {{t .Error}} <a href="{{.Mailto}}">{{.MailTo}}</a></div>{{end}}
 
   <section class="card">
     <h2>{{t "So ist das geregelt"}}</h2>

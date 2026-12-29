@@ -54,6 +54,7 @@ func lockRow(ctx context.Context, tx pgx.Tx, id, owner string) (rowInfo, error) 
 // update schreibt Zeiten, Dauer und (falls gesetzt) die Beschreibung einer Zeile.
 func update(ctx context.Context, tx pgx.Tx, id string, s time.Time, e *time.Time, desc *string) error {
 	_, err := tx.Exec(ctx, `UPDATE time_entries SET started_at = $2, ended_at = $3, duration_min = $4,
+		text_open = text_open AND COALESCE($5::text, description) IS NOT DISTINCT FROM description,
 		description = COALESCE($5::text, description) WHERE id = $1::uuid`, id, s, e, Minutes(s, e), desc)
 	return database.Refused(err)
 }
@@ -192,7 +193,8 @@ func (w *Writer) Change(ctx context.Context, tx pgx.Tx, id, owner string, c Chan
 	keepTimes := func() error {
 		return inSavepoint(ctx, tx, func(sp pgx.Tx) error {
 			if c.Description != nil {
-				if _, err := sp.Exec(ctx, `UPDATE time_entries SET description = $2 WHERE id = $1::uuid`, id, *c.Description); err != nil {
+				if _, err := sp.Exec(ctx, `UPDATE time_entries SET description = $2,
+					text_open = text_open AND description IS NOT DISTINCT FROM $2 WHERE id = $1::uuid`, id, *c.Description); err != nil {
 					return database.Refused(err)
 				}
 			}

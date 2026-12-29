@@ -780,6 +780,9 @@ func NewHandler(
 		importPoll:  scheduler.NewIntervalManager(),
 	}
 	h.stocktakeProtocol = h.storeStocktakeDocument
+	if tk != nil {
+		tk.DeleteGuard = h.toolingTaskGuard // Aufgabe eines Schärfauftrags mit Werkzeugen fremder Abteilungen
+	}
 	if db != nil { // importierte Schriften in Ausdrucken (design_import.go)
 		protocol.SetFontSource(designFontSource(db))
 	}
@@ -1050,6 +1053,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/design", h.DesignWorkplace)
 	r.Get("/design/check", h.DesignCheck)
 	r.Get("/design/import", h.DesignImportPage) // Folien, Bausteine, Formatvorlagen und Schriften einlesen (design_import.go)
+	r.Post("/design/restore-shipped", h.DesignRestoreShipped) // design_restore.go
 	r.Post("/design/import/pack", h.DesignImportPack)
 	r.Post("/design/import/font", h.DesignImportFont)
 	r.Post("/design/import/fonts/{id}/active", h.DesignImportFontActive)
@@ -1210,9 +1214,12 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/purchases/{id}/delete", h.PurchaseDeleteWeb)
 	r.Get("/tasks", h.TasksPage)
 	r.Get("/tasks/{id}", h.seenOnOpen("task", h.TaskDetail))
+	r.Post("/tasks/{id}/delete-web", h.TaskDeleteWeb) // endgültig, nur Bereichsadministrator (work_delete_web.go)
 	r.Post("/tasks/{id}/time/start", h.TaskStartTime)
 	r.Get("/projects", h.ProjectsPage)
 	r.Get("/projects/{id}", h.ProjectDetail)
+	r.Post("/projects/{id}/status", h.ProjectStatusWeb) // nur der Status (project_status_web.go)
+	r.Post("/projects/{id}/delete-web", h.ProjectDeleteWeb) // endgültig, nur Bereichsadministrator (work_delete_web.go)
 	r.Get("/projects/{id}/brief", h.ProjectBriefWeb)
 	r.Post("/projects/{id}/infrastructure", h.ProjectInfraWeb) // nur die Anlage des Projekts (projects_handler.go)
 	h.maintenanceRoutes(r)                                     // Wartung (maintenance_web.go)
@@ -1273,6 +1280,18 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/rechtsquellen/pflicht/{id}/delete", h.LegalDutyDeleteWeb)
 	r.Get("/rechtsquellen/pflicht/{id}/anwenden", h.LegalApplyPage)
 	r.Post("/rechtsquellen/pflicht/{id}/anwenden", h.LegalApplyWeb)
+	r.Get("/rechtsquellen/betrieb", h.LegalCompanyListPage) // betriebliche Pflichten (legal_company*.go)
+	r.Post("/rechtsquellen/betrieb", h.LegalCompanySaveWeb)
+	r.Get("/rechtsquellen/betrieb/neu", h.LegalCompanyNewPage)
+	r.Get("/rechtsquellen/betrieb/{id}", h.LegalCompanyPage)
+	r.Post("/rechtsquellen/betrieb/{id}", h.LegalCompanySaveWeb)
+	r.Post("/rechtsquellen/betrieb/{id}/bestaetigen", h.LegalCompanyConfirmWeb)
+	r.Post("/rechtsquellen/betrieb/{id}/erledigt", h.LegalCompanyDoneWeb)
+	r.Post("/rechtsquellen/betrieb/{id}/nachweis/{log}", h.LegalCompanyProofFileWeb)
+	r.Get("/rechtsquellen/betrieb/{id}/datei/{aid}", h.LegalCompanyFileWeb)
+	r.Post("/rechtsquellen/betrieb/{id}/beenden", h.LegalCompanyEndWeb)
+	r.Post("/rechtsquellen/betrieb/{id}/wieder", h.LegalCompanyResumeWeb)
+	r.Post("/rechtsquellen/betrieb/{id}/delete", h.LegalCompanyDeleteWeb)
 	r.Post("/rechtsquellen/pflichtvorschlag/uebernehmen", h.LegalSuggestionAcceptWeb)
 	r.Post("/rechtsquellen/pflichtvorschlag/verwerfen", h.LegalSuggestionRejectWeb)
 	r.Post("/rechtsquellen/vorschlag/{id}/uebernehmen", h.LegalProposalAcceptWeb)
@@ -1894,6 +1913,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/complete/{type}/{id}/steps/{stepID}/photo", h.CompletionStepPhotoWeb)
 	r.Post("/complete/{type}/{id}/proof-files", h.CompletionProofFilesWeb)
 	r.Post("/time/{id}/confirm", h.TimeConfirmWeb)
+	r.Post("/time/{id}/text", h.TimeTextWeb) // fehlenden Text nachtragen (time_text.go)
 	r.Post("/dashboard/widgets", h.DashboardWidgetsSaveWeb)
 	r.Post("/dashboard/view", h.DashboardViewSaveWeb) // Ansicht der offenen Vorgänge
 	r.Post("/dashboard/w/{id}/note", h.DashboardNoteSaveWeb)
@@ -3468,6 +3488,7 @@ type TimePageData struct {
 	// Von Kollegen eingetragene, noch zu bestaetigende eigene Zeiten
 	// (Abschluss-Assistent, "wer war dabei") – unabhaengig vom Zeitraum
 	PendingEntries []TimeEntryView
+	TextOpen       []TimeEntryView // eigene Zeiten vom Team-Gerät ohne Text (time_text.go)
 	Activities     []activityGroup // Auswahl „Tätigkeit“ (costcenters_web.go)
 
 	// Baustein Liste (time_list.go, 0.82.96)
@@ -3531,6 +3552,7 @@ type TimeEntryView struct {
 	RecArchived              bool   // Vorgang archiviert: Ändern und Löschen nur mit Grund (archive_guard.go)
 	Pending                  bool   // unbestaetigt (gelb)
 	PendingFrom              string // eingetragen von
+	TextOpen                 bool   // Text fehlt noch (time_text.go)
 	Mine                     bool   // eigener Eintrag (darf bestaetigt werden)
 	Origin                   string // Herkunft: PDH oder Terminal
 	InfraPath                string // Pfad der Anlage/Kostenstelle
@@ -3587,6 +3609,15 @@ func timeRefDot(t timetracking.RefType) string {
 
 func durationText(min int) string { return protocol.DurationText(min) }
 
+// entryDurationText: Dauer einer einzelnen Buchung. Gespeichert werden ganze Minuten; „0min“ hieße, es sei nichts gebucht.
+// Summen bleiben bei durationText (0 ist dort 0). Die Vorlagen übersetzen den Text ({{t}}).
+func entryDurationText(min int) string {
+	if min == 0 {
+		return "unter 1 min"
+	}
+	return durationText(min)
+}
+
 func timeEntryView(e *timetracking.TimeEntry) TimeEntryView {
 	startedLocal := e.StartedAt.In(time.Local)
 	v := TimeEntryView{
@@ -3613,7 +3644,7 @@ func timeEntryView(e *timetracking.TimeEntry) TimeEntryView {
 		v.EndedISO = endedLocal.Format("2006-01-02T15:04")
 	}
 	if e.DurationMin != nil {
-		v.DurationStr = durationText(*e.DurationMin)
+		v.DurationStr = entryDurationText(*e.DurationMin)
 	}
 	return v
 }
@@ -4743,6 +4774,10 @@ func (h *Handler) StorageCreateRoot(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	u := getUser(r)
 	lang := h.requestLang(r)
+	name, plus := r.FormValue("name"), r.PostForm.Has("value") // „+“ neben einer Lagerort-Auswahl (pdh-select-add.js)
+	if plus {
+		name = r.PostForm.Get("value")
+	}
 	var dept *string
 	if d := strings.TrimSpace(r.FormValue("department_id")); d != "" {
 		if !bareUUIDRe.MatchString(d) || !h.departmentExists(r, d) {
@@ -4758,9 +4793,13 @@ func (h *Handler) StorageCreateRoot(w http.ResponseWriter, r *http.Request) {
 		storageFormError(w, r, http.StatusForbidden, tr(lang, "Einen Lagerort ohne Abteilung (für alle sichtbar) darf nur anlegen, wer überall Lagerorte anlegen darf – bitte eine Abteilung wählen."))
 		return
 	}
-	_, err := h.storage.CreateWithDept(r.Context(), nil, r.FormValue("name"), "lagerort", r.FormValue("description"), r.FormValue("location"), "", u.ID, dept)
+	node, err := h.storage.CreateWithDept(r.Context(), nil, name, "lagerort", r.FormValue("description"), r.FormValue("location"), "", u.ID, dept)
 	if err != nil {
 		storageFormError(w, r, http.StatusBadRequest, h.storageErrText(r, err)) // FIX: sonst haelt htmx den Fehler fuer einen Erfolg
+		return
+	}
+	if plus {
+		writeJSON(w, http.StatusOK, map[string]string{"key": node.ID, "value": node.Name})
 		return
 	}
 	w.Header().Set("Content-Type", "text/html")
@@ -7003,6 +7042,15 @@ func (h *Handler) ITCreate(w http.ResponseWriter, r *http.Request) {
 		}
 		fmt.Fprintf(w, "<tr><td>Fehler: %s</td></tr>", esc(msg))
 	}
+	ip, err := itIPInput(in.IPAddress, "")
+	if err != nil {
+		if newFrame {
+			w.Header().Set("X-PDH-Field", errField(err))
+		}
+		fail(trErr(h.requestLang(r), err))
+		return
+	}
+	in.IPAddress = ip
 	_, catByKey := h.itCategories(r.Context())
 	if !itCategoryUsable(catByKey, string(in.Type), "") {
 		fail("Bitte eine gültige Kategorie wählen.")
@@ -7014,7 +7062,7 @@ func (h *Handler) ITCreate(w http.ResponseWriter, r *http.Request) {
 			fail("Bitte eine gültige Kategorie wählen.")
 			return
 		}
-		fail(plainErr(err))
+		fail(trErr(h.requestLang(r), itIPErr(err)))
 		return
 	}
 	if newFrame { // zum neuen Gerät: dort steht es auch im Baum, und ein zweiter Klick legt nichts doppelt an
@@ -7185,6 +7233,12 @@ func (h *Handler) ITEditWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Keine Berechtigung: Für die Abteilung dieser Anlage fehlt das Recht „"+h.permLabel(r, "it.edit")+"“.", http.StatusForbidden)
 		return
 	}
+	if in.IPAddress, err = itIPInput(in.IPAddress, current.IPAddress); err != nil {
+		lang := h.requestLang(r)
+		setFieldHead(w, lang, err)
+		http.Error(w, trErr(lang, err), http.StatusBadRequest)
+		return
+	}
 	_, catByKey := h.itCategories(r.Context())
 	if !itCategoryUsable(catByKey, string(in.Type), string(current.Type)) {
 		http.Error(w, "Bitte eine gültige Kategorie wählen.", http.StatusBadRequest)
@@ -7197,6 +7251,11 @@ func (h *Handler) ITEditWeb(w http.ResponseWriter, r *http.Request) {
 	if err := h.it.UpdateDetails(r.Context(), id, in); err != nil {
 		if errors.Is(err, it.ErrCategoryInvalid) {
 			http.Error(w, "Bitte eine gültige Kategorie wählen.", http.StatusBadRequest)
+			return
+		}
+		if ip := itIPErr(err); errField(ip) != "" { // die gespeicherte Adresse hat sich seit der Prüfung oben geändert
+			setFieldHead(w, h.requestLang(r), ip)
+			http.Error(w, trErr(h.requestLang(r), ip), http.StatusBadRequest)
 			return
 		}
 		if assignees.IsInput(err) {

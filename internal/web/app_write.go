@@ -96,6 +96,7 @@ const appStepsKeepDays = 90
 // appStepsCleanup löscht Schritte, die älter als appStepsKeepDays sind.
 func (h *Handler) appStepsCleanup(ctx context.Context) {
 	_, _ = h.db.Exec(ctx, `DELETE FROM app_steps WHERE created_at < NOW() - make_interval(days => $1)`, appStepsKeepDays)
+	_, _ = h.db.Exec(ctx, `DELETE FROM app_crews WHERE created_at < NOW() - make_interval(days => $1)`, appStepsKeepDays)
 }
 
 // appStepLoadResult liest das gespeicherte Ergebnis einer Once (leer, wenn keines gesetzt ist).

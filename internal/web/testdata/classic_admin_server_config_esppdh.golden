@@ -57,8 +57,8 @@
   
 </div>
 
-<div class="sc-msg" style="background:rgba(16,185,129,.12);color:var(--green)"><i class="ti ti-check"></i> Gespeichert.</div>
-<div class="sc-msg" style="background:rgba(239,68,68,.12);color:var(--red)"><i class="ti ti-alert-circle"></i> Eine Einstellung ist ungültig.</div>
+<div data-answer="ok" class="sc-msg" style="background:rgba(16,185,129,.12);color:var(--green)"><i class="ti ti-check"></i> Gespeichert.</div>
+<div data-answer="err" class="sc-msg" style="background:rgba(239,68,68,.12);color:var(--red)"><i class="ti ti-alert-circle"></i> Eine Einstellung ist ungültig.</div>
 <div class="sc-msg" style="background:rgba(245,158,11,.12);color:var(--amber)"><i class="ti ti-refresh-alert"></i> Geändert, wirkt erst nach einem <b>Neustart</b>: Port, Betriebsart</div>
 <div class="sc-msg" style="background:rgba(59,130,246,.12);color:var(--accent)"><i class="ti ti-database-import"></i> In der Einstellungsdatei stehen 2 Wert(e), die noch nicht in der Datenbank sind: <code>PDH_SMTP_HOST, PDH_SMTP_PORT</code>. Sie werden beim nächsten Start automatisch übernommen –
   <form method="post" action="/admin/server-config/import" style="display:inline;margin:0"><button class="btn btn-small" type="submit"><i class="ti ti-arrow-right"></i> jetzt übernehmen</button></form></div>

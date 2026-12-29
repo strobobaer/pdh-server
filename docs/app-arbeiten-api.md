@@ -30,8 +30,8 @@ Suche und Einzelansicht stehen in `docs/app-nachschlagen-api.md` (`/parts`).
 
 | Weg | Inhalt |
 | --- | --- |
-| `GET /work/{type}/{id}/complete` | Angaben wie `GET /complete/…` im Web, ohne Checkliste und Adressen, dazu `parts` (vorgemerktes Material) |
-| `POST /work/{type}/{id}/complete` | Felder wie `completionRequest` (`completion.go`), ohne `target`. Antwort: `closed`, `message`, `status`, `check`, `warning` (gespeichert, aber noch nicht abgeschlossen) |
+| `GET /work/{type}/{id}/complete` | Angaben wie `GET /complete/…` im Web, ohne Checkliste und Adressen, dazu `parts` (vorgemerktes Material). Bei der Aufgabe eines Schärfauftrags auch `tooling` (offene Werkzeuge) |
+| `POST /work/{type}/{id}/complete` | Felder wie `completionRequest` (`completion.go`), ohne `target`. Antwort: `closed`, `message`, `status`, `check`, `warning` (gespeichert, aber noch nicht abgeschlossen). Schärfauftrag: Ergebnisse je Werkzeug in `tooling`; fehlt das Feld, wird trotzdem abgeschlossen und der Auftrag steht unter „Ergebnis fehlt“ |
 | `GET /work/{type}/{id}/material?q=` | Teile und Lagerorte, aus denen für diesen Vorgang genommen werden darf (auch `code=`) |
 | `POST /work/{type}/{id}/material` | `part`, `place`, `qty`: reserviert sofort. Antwort `parts` |
 | `POST /work/{type}/{id}/material/{item}/remove` | Reservierung zurück ins Lager. Antwort `parts` |

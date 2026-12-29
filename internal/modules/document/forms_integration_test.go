@@ -15,7 +15,7 @@ func TestEnsureFormDocumentsTwice(t *testing.T) {
 			t.Fatalf("Lauf %d: %v", i+1, err)
 		}
 	}
-	for _, k := range FormKinds() {
+	for _, k := range formKindOrder {
 		var n int
 		if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM documents WHERE kind = $1 AND scope = 'company' AND is_default`, k).Scan(&n); err != nil {
 			t.Fatal(err)

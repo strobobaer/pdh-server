@@ -124,7 +124,15 @@
       if (res.redirected || res.ok) { W.location.assign(res.url); return; }
       // abgelehnt: die Eingabe bleibt stehen; die Meldung zeigt der Rahmen (pdh-app.js), sonst hier
       if (res.status === 409 && res.headers.get(ASK)) return; // Rückfrage abgebrochen
-      if (typeof W.pdhShowRefusal !== 'function') refused(res);
+      if (typeof W.pdhShowRefusal !== 'function') { refused(res); return; }
+      // antwortet die Seite mit sich selbst, steht der Satz darin (pdh-save.js)
+      if (res.headers.get('X-PDH-Error') || !W.pdhSave || !W.pdhSave.answer || !/html/i.test(res.headers.get('Content-Type') || '')) return;
+      return res.text().then(function (t) {
+        var a = W.pdhSave.answer(new DOMParser().parseFromString(t, 'text/html'), true);
+        if (!a) return;
+        if (a.field && document.getElementsByName(a.field).length) W.pdhSave.showField({ field: a.field, el: f });
+        W.setGlobalStatus('error', T('Nicht gespeichert'), 0, a.text);
+      });
     }).catch(function () { if (typeof W.pdhShowRefusal !== 'function') refused(null); });
   });
 })();

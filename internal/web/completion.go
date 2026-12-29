@@ -84,6 +84,8 @@ type completionInfo struct {
 	Services map[string]serviceLink `json:"services,omitempty"`
 	// Wartung aus einer Prüfpflicht: Ergebnis abfragen (completion_obligation.go)
 	Obligation *completionObligation `json:"obligation,omitempty"`
+	// Aufgabe eines Schärfauftrags: Ergebnis je Werkzeug abfragen (completion_tooling.go)
+	Tooling *completionTooling `json:"tooling,omitempty"`
 	// Wartung: geplante Dauer laut Plan (Minuten) – Vorschlag im Schritt Zeit
 	DefaultMin int `json:"default_min,omitempty"`
 	// Verschieben auf dem Board (?target=…): Ziel-Spalte und ihr Name
@@ -296,6 +298,12 @@ func (h *Handler) CompletionInfoWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		info.Obligation = ob
 	}
+	if info.Target == "" || info.Target == completionTargetDone {
+		if info.Tooling, err = h.completionToolingOf(r, k, id); err != nil {
+			completionJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": h.errText(r, err)})
+			return
+		}
+	}
 	completionJSON(w, http.StatusOK, map[string]any{"success": true, "data": info})
 }
 
@@ -350,6 +358,9 @@ type completionRequest struct {
 	// Auftrag aus einer Prüfpflicht: Ergebnis ("ok" / "defects") und Notiz zum Nachweis
 	CheckResult string `json:"check_result"`
 	CheckNote   string `json:"check_note"`
+	// Schärfauftrag: Ergebnis je Werkzeug; fehlt das Feld (App, KI-Zugang, Terminal), steht der Auftrag unter „Ergebnis fehlt“
+	Tooling        *[]completionToolResult `json:"tooling"`
+	ToolingStorage string                  `json:"tooling_storage"` // Lagerort für geschärfte Werkzeuge ohne Stammplatz
 	// Störung, nur beim Fertigmelden: Stillstandszeit in Minuten (0/leer = keine, es entsteht nichts) und
 	// optional der Grund aus dem Katalog der Anlage (completion_downtime.go)
 	DowntimeMin    int    `json:"downtime_min"`
@@ -484,7 +495,7 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		completionJSON(w, code, map[string]any{"success": false, "error": msg})
 	}
-	body, _ := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+	body, _ := io.ReadAll(io.LimitReader(r.Body, h.completionBodyLimit(ctx, k, id)))
 	if err := json.Unmarshal(body, &in); err != nil {
 		fail(http.StatusBadRequest, uiError("ungültige Daten"))
 		return
@@ -629,7 +640,13 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	colleagues, names, err := h.completionValidColleagues(ctx, in.Colleagues, u.ID)
+	tools, err := h.completionToolingCheck(r, k, id, &in)
+	if err != nil {
+		fail(http.StatusBadRequest, err)
+		return
+	}
+	crew := crewOf(ctx) // Team-Gerät: die übrigen Gewählten bekommen dieselbe Zeit, sofort gültig (app_crew.go)
+	colleagues, names, err := h.completionValidColleagues(ctx, append(crewIDs(crew.others()), in.Colleagues...), u.ID)
 	if err != nil {
 		fail(http.StatusBadRequest, err)
 		return
@@ -673,6 +690,13 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			for _, c := range colleagues {
+				if m := crew.member(c); m != nil {
+					if h.ownTimeLocked(asMember(r, m), timeEntryCur{UserID: c, RefType: k.RefType, RefID: id}, start) {
+						fail(http.StatusForbidden, uiError(msgOwnTimeMonth))
+						return
+					}
+					continue
+				}
 				if !h.mayEditOtherTime(r, timeEntryCur{UserID: c, RefType: k.RefType, RefID: id}) {
 					fail(http.StatusForbidden, uiError(msgOtherTimeMonth))
 					return
@@ -687,7 +711,11 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if !start.IsZero() {
 		for _, c := range colleagues {
-			if err := tw.Check(ctx, h.db, timecheck.Entry{UserID: c, RefType: k.RefType, RefID: id, StartedAt: start, EndedAt: &end, Pending: true, PendingFrom: u.ID},
+			e := timecheck.Entry{UserID: c, RefType: k.RefType, RefID: id, StartedAt: start, EndedAt: &end}
+			if !crew.has(c) {
+				e.Pending, e.PendingFrom = true, u.ID
+			}
+			if err := tw.Check(ctx, h.db, e,
 				timecheck.Opts{Mode: timecheck.Strict, ActorID: u.ID}); err != nil {
 				fail(timeWriteStatus(err), err)
 				return
@@ -768,13 +796,16 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		shared = nil
 	}
 	for _, c := range shared {
-		cdesc := desc + " (eingetragen von " + me + ")"
-		eid, bs, be, err := h.insertTimeEntryID(ctx, c, k.RefType, id, cdesc, start, end, u.ID, u.ID)
+		cdesc, from := desc+" (eingetragen von "+me+")", u.ID
+		if crew.has(c) {
+			cdesc, from = desc+" (Team-Gerät)", ""
+		}
+		eid, bs, be, err := h.insertTimeEntryID(ctx, c, k.RefType, id, cdesc, start, end, from, u.ID)
 		if err != nil {
 			fail(timeWriteStatus(err), err)
 			return
 		}
-		booking.add(c, eid, true, cdesc, bs, be)
+		booking.add(c, eid, from != "", cdesc, bs, be)
 	}
 	withNote := func(msg string) string {
 		if note == "" {
@@ -790,7 +821,9 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Zeit, Mitwirkende und Kommentar sind gespeichert – ab hier nichts mehr zurücknehmen
+	h.crewTextOpen(ctx, crew, &booking, u.ID)
 	booking = completionBooking{}
+	shared = slices.DeleteFunc(slices.Clone(shared), crew.has) // am Team-Gerät ist jeder selbst dabei
 	if len(shared) > 0 {
 		h.completionNotifyShared(ctx, k, id, shared, fmt.Sprintf("⏱ %s hat dich bei %s „%s“ als beteiligt eingetragen: %s–%s (%s). Bitte in der Zeiterfassung bestätigen: /time",
 			me, k.Label, title, start.Local().Format("02.01. 15:04"), end.Local().Format("15:04"), durationText(sessionMin)))
@@ -855,6 +888,9 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"success": true, "closed": true, "message": withNote(msg)}
 	if !dtOK && dtText != "" {
 		out["warning"] = dtText
+	}
+	if warn := h.completionToolingBook(r, lang, tools); warn != "" {
+		out["warning"] = warn
 	}
 	if min := h.scanJumpStart(w, r); min > 0 { // über den QR-Sprung begonnene Sitzung: Abmeldung nach min Minuten
 		out["logout_min"] = min

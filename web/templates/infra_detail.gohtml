@@ -72,8 +72,8 @@
 {{end}}
 </div>
 
-{{if .Message}}<div class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
-{{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+{{if .Message}}<div data-answer="ok" class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+{{if .Error}}<div data-answer="err" class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 {{if $n.Construction}}<div class="im-bau-stripe" role="note"><span class="im-bau-badge im-bau-member">{{t "Im Bau"}}</span>{{with $n.ConstructionProject}} {{t "Projekt"}} {{.}} ·{{end}} {{t "%d Mitglieder" $n.ConstructionMembers}}</div>{{end}}
 
 {{template "record-meta-slot" (dict "Module" "infrastructure" "ID" $n.ID)}}

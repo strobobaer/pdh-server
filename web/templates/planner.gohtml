@@ -9,8 +9,8 @@
   </div>
 </div>{{end}}
 
-{{if .Message}}<div class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
-{{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+{{if .Message}}<div data-answer="ok" class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+{{if .Error}}<div data-answer="err" class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 
 {{if not .NewFrame}}<div class="rec-tabs" role="tablist">
   <a class="rec-tab{{if eq .Tab "shifts"}} active{{end}}" href="/planner?tab=shifts"><i class="ti ti-calendar-week"></i> Schichtplan</a>

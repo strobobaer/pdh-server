@@ -46,6 +46,7 @@
     <p style="font-size:12px;color:var(--muted);margin-top:3px">
       {{$p.PartnerNo}} · <span class="badge b-blue">{{.KindLabel}}</span> <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>
       {{if $p.TestService}}<span class="badge b-gray">Prüfdienst</span>{{end}}
+      {{if $p.SharpeningService}}<span class="badge b-gray">Schärfdienst</span>{{end}}
       {{if not $p.Active}}<span class="badge b-gray">Deaktiviert</span>{{end}}
       {{if $p.Category}} · {{$p.Category}}{{end}}
     </p>
@@ -60,8 +61,8 @@
 </div>
 
 {{if .MergedID}}<div class="pd-msg" role="status"><i class="ti ti-arrow-merge"></i> {{t "Dieser Eintrag wurde zusammengeführt in"}} <a href="/directory/{{.MergedID}}">{{.MergedName}}</a>.</div>{{end}}
-{{if .Message}}<div class="pd-msg" style="background:rgba(16,185,129,.12);color:var(--green)"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
-{{if .Error}}<div class="pd-msg" style="background:rgba(239,68,68,.12);color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+{{if .Message}}<div data-answer="ok" class="pd-msg" style="background:rgba(16,185,129,.12);color:var(--green)"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+{{if .Error}}<div data-answer="err" class="pd-msg" style="background:rgba(239,68,68,.12);color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 
 {{if not .IsNew}}
 {{template "record-meta-slot" (dict "Module" "business_partner" "ID" $p.ID)}}
@@ -204,6 +205,7 @@
       <div class="form-group"><label class="form-label">Letzte Bewertung am</label><input type="date" name="last_evaluation_at" class="form-input" value="{{$p.LastEvaluationAt}}"></div>
     </div>
     <label style="display:flex;gap:var(--sp-2);align-items:center"><input type="checkbox" name="is_test_service" value="1" {{if $p.TestService}}checked{{end}}> Prüfdienst – als externe Kalibrierstelle bei Messmitteln wählbar</label>
+    <label style="display:flex;gap:var(--sp-2);align-items:center"><input type="hidden" name="is_sharpening_service" value="0"><input type="checkbox" name="is_sharpening_service" value="1" {{if $p.SharpeningService}}checked{{end}}> Schärfdienst – beim Versand von Werkzeugen wählbar</label>
 
     <div class="pd-sec">Erreichbarkeit</div>
     <div class="grid3">

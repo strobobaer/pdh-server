@@ -10,6 +10,7 @@ const (
 	FormIssue      = "issue"
 	FormWork       = "work"
 	FormInspection = "inspection"
+	FormDelivery   = "delivery"
 )
 
 // FormBuiltin liefert die mitgelieferte Vorlage einer Scheinart; false bei unbekanntem Schlüssel.
@@ -21,6 +22,8 @@ func FormBuiltin(key string) (Template, bool) {
 		return workTemplate(), true
 	case FormInspection:
 		return inspectionTemplate(), true
+	case FormDelivery:
+		return deliveryTemplate(), true
 	}
 	return Template{}, false
 }
@@ -93,6 +96,27 @@ func inspectionTemplate() Template {
 		heading("Bemerkung", y, "note"),
 		Element{Type: ElText, Text: "{note}", X: 0, Y: y + 9, W: contentW, H: 5, HideEmpty: true, When: "note", Style: Style{Size: 9.5, Gray: 20}},
 		Element{Type: ElSignature, Text: "Datum: {done_on}|Prüfer: {inspector}", X: 0, Y: y + 30, W: contentW, H: 16, Style: Style{Size: 8.5, Gray: 90}},
+	)
+	return t
+}
+
+// deliveryTemplate: Lieferschein zu einer Sendung an einen Schärfdienst. Er geht aus dem Haus: keine Kosten, keine Anlagen, keine Lagerorte.
+func deliveryTemplate() Template {
+	t := Template{Key: "builtin-form-delivery", Kind: Kind("form.delivery"), Name: "Lieferschein", Margin: 15, HeaderH: 29, FooterH: 9}
+	t.Header, t.Footer = frame("{form_title}")
+	t.Body = []Element{formTitle()}
+	kv, y := fields(8, [][2]string{
+		{"Empfänger", "partner"}, {"Anschrift", "partner_address"}, {"Kundennummer", "customer_no"}, {"Versendet am", "at"}, {"Rückkehr erwartet", "expected"},
+		{"Sendungsnummer", "tracking"}, {"Anzahl", "count"}, {"Versendet von", "issuer"}, {"Bemerkung", "note"},
+	})
+	t.Body = append(t.Body, kv...)
+	y += 3
+	t.Body = append(t.Body,
+		heading("Werkzeuge", y, ""),
+		Element{Type: ElTable, Source: "items", X: 0, Y: y + 9, W: contentW, H: 8, Style: Style{Size: 9, Grid: true},
+			Columns: []Column{{Key: "nr", Title: "Nr.", W: 9}, {Key: "name", Title: "Bezeichnung", W: 56}, {Key: "kind", Title: "Art", W: 30},
+				{Key: "number", Title: "Nummer", W: 35}, {Key: "dims", Title: "Maße", W: 35}, {Key: "qty", Title: "Menge", W: 15, Align: "R"}}},
+		Element{Type: ElSignature, Text: "Datum|Übergeben: {issuer}|Übernommen", X: 0, Y: y + 25, W: contentW, H: 16, Style: Style{Size: 8.5, Gray: 90}},
 	)
 	return t
 }

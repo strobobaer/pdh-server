@@ -6,7 +6,7 @@
     <h1 style="font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center"><i class="ti ti-flask" aria-hidden="true"></i> {{t "Prüfaufträge"}}</h1>
     <p style="font-size:var(--fs-sm);color:var(--muted);margin:var(--sp-1) 0 0">{{t "Prüfaufträge im Labor: Werte je Stück und Merkmal erfassen, auswerten, freigeben und als Protokoll ablegen."}}</p>
   </div>{{end}}
-  {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}
+  {{with .Msg}}<div data-answer="ok" class="alert alert-success" role="status">{{.}}</div>{{end}}
   {{if .NewFrame}}{{/* wie beim Material: Kennzahlen, Reiter, Liste; Suche, Zustand und Anlage stehen im Baum */}}
   <div class="kpis">
     {{range .Tabs}}{{if .Key}}<a class="kpi" href="{{.URL}}"><div class="v"{{if and (eq .Key "nok") .Count}} style="color:var(--err)"{{else if and (eq .Key "freigabe") .Count}} style="color:var(--warn)"{{end}}>{{.Count}}</div><div class="l">{{t .Label}}</div></a>{{end}}{{end}}
@@ -30,7 +30,7 @@
   </form>{{end}}
   {{template "list-tabs" .Tabs}}
   {{template "list-tools" .Tools}}
-  {{with .Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  {{with .Error}}<div data-answer="err" class="alert alert-error" role="alert">{{.}}</div>{{end}}
   <div class="lb-grid{{if .Sel}} has-detail{{end}}">
     <div class="{{if .NewFrame}}card{{else}}lb-scroll{{end}}"{{if .NewFrame}} style="padding:0;overflow-x:auto"{{end}}>
       <table{{if not .NewFrame}} class="lb-table"{{end}} data-list-cols="labor">

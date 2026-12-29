@@ -14,8 +14,8 @@
   </div>
 </div>
 {{end}}
-{{if .Msg}}<div class="alert alert-success" role="status">{{.Msg}}</div>{{end}}
-{{if .Err}}<div class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
+{{if .Msg}}<div data-answer="ok" class="alert alert-success" role="status">{{.Msg}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
 
 <form class="lb-filter" method="GET" action="/protocols" aria-label="{{t "Filter"}}">
   <label class="lb-f"><span>{{t "Art"}}</span>

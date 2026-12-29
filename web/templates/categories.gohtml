@@ -34,8 +34,8 @@
   </div>
 </div>
 
-{{if .Msg}}<div class="cat-msg" style="background:rgba(16,185,129,.12);color:var(--green)"><i class="ti ti-check"></i> {{.Msg}}</div>{{end}}
-{{if .Err}}<div class="cat-msg" style="background:rgba(239,68,68,.12);color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
+{{if .Msg}}<div data-answer="ok" class="cat-msg" style="background:rgba(16,185,129,.12);color:var(--green)"><i class="ti ti-check"></i> {{.Msg}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="cat-msg" style="background:rgba(239,68,68,.12);color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
 
 <div class="cat-layout">
   <div class="card" style="margin:0">

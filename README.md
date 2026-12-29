@@ -17,6 +17,7 @@ PDH Server ist das Backend und die Web-Oberflaeche fuer den **PDH – Pulse Data
 - [Web-UI](#web-ui)
 - [Deployment mit systemd](#deployment-mit-systemd)
 - [Microsoft-365-Verknüpfung](docs/microsoft-365.md)
+- [IP-Adresse des Servers wechseln](docs/ip-wechsel.md)
 - [Entwicklung](#entwicklung)
 - [Sicherheitshinweise](#sicherheitshinweise)
 - [Bekannte Bremskloetze](#bekannte-bremskloetze)

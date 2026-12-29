@@ -23,7 +23,7 @@
 {{if eq .Notice "options"}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--ok)"><i class="ti ti-circle-check" style="color:var(--ok)"></i> Einstellung gespeichert.</div>{{end}}
 {{if eq .Notice "blocked"}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--ok)"><i class="ti ti-circle-check" style="color:var(--ok)"></i> Kopplung gesperrt, die Chat-Adresse ist gelöscht.</div>{{end}}
 {{if eq .Notice "unblocked"}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--ok)"><i class="ti ti-circle-check" style="color:var(--ok)"></i> Freigegeben. Die Person kann neu koppeln.</div>{{end}}
-{{if .Err}}<div class="card" role="alert" style="margin-bottom:14px;border-color:var(--err);color:var(--err)"><i class="ti ti-alert-circle"></i>
+{{if .Err}}<div data-answer="err" class="card" role="alert" style="margin-bottom:14px;border-color:var(--err);color:var(--err)"><i class="ti ti-alert-circle"></i>
   {{if eq .Err "token_invalid"}}Das Token hat nicht die Form, die der BotFather liefert (Zahl, Doppelpunkt, Buchstaben und Ziffern).
   {{else if eq .Err "no_token"}}Es ist noch kein lesbares Token eingetragen.
   {{else if eq .Err "check_failed"}}Telegram hat die Prüfung abgelehnt oder ist nicht erreichbar. Details stehen unter „Zustand“.

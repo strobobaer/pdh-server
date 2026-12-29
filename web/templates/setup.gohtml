@@ -56,8 +56,8 @@ code{background:var(--bg3);padding:1px 5px;border-radius:4px}
   let tries=0;(function poll(){fetch('/health',{cache:'no-store'}).then(r=>{if(r.ok){location.href='/login'}else{throw 0}}).catch(()=>{if(++tries>120){document.getElementById('wait').textContent='Der Server braucht ungewöhnlich lange – bitte das Server-Protokoll prüfen und die Seite /login später aufrufen.'}else setTimeout(poll,1500)})})();
   </script>
 {{else}}
-  {{if .Err}}<div class="msg err">⚠ {{.Err}}</div>{{end}}
-  {{if .Notice}}<div class="msg ok">✔ {{.Notice}}</div>{{end}}
+  {{if .Err}}<div data-answer="err" class="msg err">⚠ {{.Err}}</div>{{end}}
+  {{if .Notice}}<div data-answer="ok" class="msg ok">✔ {{.Notice}}</div>{{end}}
 
   <form method="post" action="/setup/finish" id="setup" autocomplete="off">
   <div class="card">

@@ -15,7 +15,7 @@
   {{if eq .Notice "released"}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--ok)"><i class="ti ti-circle-check" style="color:var(--ok)"></i> {{t "Die Kopplung ist gelöst."}}</div>{{end}}
   {{if eq .Notice "saved"}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--ok)"><i class="ti ti-circle-check" style="color:var(--ok)"></i> {{t "Die Einstellungen sind gespeichert."}}</div>{{end}}
   {{if eq .Notice "tested"}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--ok)"><i class="ti ti-circle-check" style="color:var(--ok)"></i> {{t "Die Testnachricht ist gesendet."}}</div>{{end}}
-  {{if .Err}}<div class="card" role="alert" style="margin-bottom:14px;border-color:var(--err);color:var(--err)"><i class="ti ti-alert-circle"></i>
+  {{if .Err}}<div data-answer="err" class="card" role="alert" style="margin-bottom:14px;border-color:var(--err);color:var(--err)"><i class="ti ti-alert-circle"></i>
     {{if eq .Err "blocked"}}{{t "Diese Kopplung wurde von der Verwaltung gesperrt."}}
     {{else if eq .Err "wait"}}{{t "Bitte eine Minute warten."}}
     {{else if eq .Err "many"}}{{t "Zu viele Codes. Bitte später erneut versuchen."}}

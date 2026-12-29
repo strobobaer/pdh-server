@@ -168,16 +168,7 @@ type projectTaskGroup struct {
 	Tasks            []TaskView
 }
 
-func projectStatusLabel(s string) string {
-	labels := map[string]string{
-		"planning": "In Planung", "active": "Aktiv",
-		"paused": "Pausiert", "completed": "Abgeschlossen",
-	}
-	if l, ok := labels[s]; ok {
-		return l
-	}
-	return s
-}
+func projectStatusLabel(s string) string { return projects.Status(s).Label() }
 
 func projectStatusClass(s string) string {
 	switch s {

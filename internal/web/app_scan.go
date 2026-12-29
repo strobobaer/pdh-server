@@ -650,5 +650,6 @@ func (h *Handler) AppFaultCreateAPI(w http.ResponseWriter, r *http.Request) {
 		h.markPlantStopped(ctx, "fault", f.ID, u.ID) // Push-Alarm bis zur Annahme (push.go)
 	}
 	h.addHistory(ctx, "fault", f.ID, "create", "", "", "", "Gemeldet in der App", u.ID)
+	h.crewNote(ctx, "fault", f.ID, "gemeldet")
 	terminalJSON(w, http.StatusCreated, map[string]any{"type": "fault", "id": f.ID})
 }

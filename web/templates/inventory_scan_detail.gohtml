@@ -30,8 +30,8 @@
     <p class="rec-sub">{{.Scan.Created}}{{if .Scan.Who}} · {{.Scan.Who}}{{end}}</p>
   </div>
 </div>
-{{if .Message}}<div class="sc-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
-{{if .Err}}<div class="sc-msg err"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
+{{if .Message}}<div data-answer="ok" class="sc-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="sc-msg err"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
 
 <div class="sc-thumbs">{{range $i, $f := .Files}}<a href="/inventory/scan/{{$.Scan.ID}}/file/{{$i}}" target="_blank" rel="noopener">{{if eq $f.Type "application/pdf"}}<span><i class="ti ti-file-type-pdf" style="font-size:26px"></i><br>PDF</span>{{else}}<img src="/inventory/scan/{{$.Scan.ID}}/file/{{$i}}" alt="{{$f.Name}}">{{end}}</a>{{end}}</div>
 

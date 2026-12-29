@@ -364,10 +364,10 @@ func (h *Handler) attachTimeTree(r *http.Request, b *BaseData, f timeFilter, tab
 			case v.Running:
 				l.StatusLabel, l.StatusTone = tr(b.Lang, "läuft"), "accent"
 			case v.Pending:
-				l.Note += " · " + v.DurationStr
+				l.Note += " · " + tr(b.Lang, v.DurationStr)
 				l.StatusLabel, l.StatusTone = tr(b.Lang, "Unbestätigt"), "warn"
 			default:
-				l.Note += " · " + v.DurationStr
+				l.Note += " · " + tr(b.Lang, v.DurationStr)
 			}
 			names[row.e.UserID] = row.e.UserName
 			leaves[row.e.UserID] = append(leaves[row.e.UserID], l)

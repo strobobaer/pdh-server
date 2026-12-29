@@ -17,7 +17,7 @@ import (
 	"pdh/internal/modules/attachments"
 )
 
-// Werkzeugarchiv: Akte (Reiter Übersicht, Stammdaten, Einsätze, Schärfungen, Dokumente, Änderungen), Anlegen,
+// Werkzeugarchiv: Akte (Reiter Übersicht, Stammdaten, Einsätze, Schärfungen, Buchungen, Dokumente, Änderungen), Anlegen,
 // Ändern, Löschen und die Schritte an einem Werkzeug. tooling.go beschreibt das Ganze.
 
 // toolingUseRow: ein Einsatz.
@@ -45,7 +45,7 @@ type toolingEventRow struct {
 var toolingActionLabels = map[string]string{
 	"create": "Angelegt", "mount": "Eingebaut", "unmount": "Ausgebaut", "to_stock": "Ohne Schärfen ins Lager", "to_waiting": "Zum Schärfen gelegt",
 	"sharpen_start": "Zum Schärfen gegeben", "send": "Versendet", "sharpened": "Geschärft zurück", "back_blunt": "Ungeschärft zurück",
-	"propose": "Ausmustern vorgeschlagen", "decline": "Vorschlag abgelehnt", "retire": "Ausgemustert",
+	"propose": "Ausmustern vorgeschlagen", "decline": "Vorschlag abgelehnt", "retire": "Ausgemustert", "order_cancel": "Schärfauftrag gelöscht",
 }
 
 type toolingRights struct{ Edit, Change, Sharpen, Retire, Admin bool }
@@ -68,12 +68,17 @@ type toolingDetailData struct {
 	Planned, Unplanned      int
 	SharpCost               string // Summe der Schärfkosten
 	CanAddKind              bool
+	CanAddStorage           bool // „+“ am Lagerort: Lagerorte überall anlegen
 	CanAddReason            bool
 	Units                   []toolingUnitView // Laufleistung je Einheit
 	Due                     toolingDue
 	Note                    *toolingUseRow // Einsatz, dessen Laufleistung eingetragen wird (einsatz=)
 	NoteUnits               []toolingUnitView
 	NoteStamp               string // Stand dieses Einsatzes (tooling.UseStamp)
+	Bookings                []toolingBooking
+	Order                   *toolingBooking // offener Schärfauftrag oder offene Sendung
+	Time, TimeShare         string          // Reiter „Buchungen“: Zeit der Aufträge, Anteil dieses Werkzeugs
+	SeeCost                 bool
 }
 
 // toolingKindEverywhere: Arten und Gründe gelten für alle Abteilungen – ändern darf sie nur, wer tooling.edit überall hat.
@@ -152,12 +157,12 @@ func (h *Handler) toolingEvents(ctx context.Context, places toolingPlaces, id st
 			&place, &infra, &undone, &e.UndoneBy, &e.UndoNote); err != nil {
 			return nil, err
 		}
-		e.Label, e.At, e.Size, e.Cost, e.Undone = toolingActionLabels[e.Action], toolingAt(&at), toolingNum(size), toolingNum(cost), toolingAt(undone)
+		e.Label, e.At, e.Size, e.Undone = toolingActionLabels[e.Action], toolingAt(&at), toolingNum(size), toolingAt(undone)
 		if rec.Sub(at) > time.Hour {
 			e.Recorded = toolingAt(&rec)
 		}
 		if e.InfraID = infra; cost != nil {
-			e.cost = *cost
+			e.cost, e.Cost = *cost, toolingMoney(*cost)
 		}
 		if infra != "" {
 			e.Place = places.infraName(infra)
@@ -181,7 +186,7 @@ func (h *Handler) toolingFormOptions(r *http.Request, d *toolingDetailData, plac
 	d.Kinds = h.simpleOptions(ctx, `SELECT id::text, name FROM tooling_kinds WHERE active OR id::text = $1 ORDER BY sort, lower(name)`, d.F.Get("kind_id"))
 	d.Depts = h.simpleOptions(ctx, `SELECT id::text, name FROM departments WHERE active ORDER BY lower(name), id`)
 	d.Storages = places.storages
-	d.CanAddKind = h.toolingKindEverywhere(r)
+	d.CanAddKind, d.CanAddStorage = h.toolingKindEverywhere(r), h.stockPermAll(r, "inventory.create")
 	for _, k := range []string{"manufacturer", "supplier"} { // Namen der Auswahl für die Anzeige
 		if id := d.F.Get(k + "_id"); id != "" && d.F.Get(k+"_label") == "" {
 			var name string
@@ -253,7 +258,7 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 		d.Tab, d.Err = "master", msg
 	}
 	switch d.Tab {
-	case "uses", "sharpen", "docs", "history":
+	case "uses", "sharpen", "bookings", "docs", "history":
 	case "master":
 		if !d.Can.Edit {
 			d.Tab = "overview"
@@ -271,6 +276,22 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 		componentLog("werkzeuge").Error().Err(err).Msg("verlauf laden")
 		d.Err = tr(lang, "Der Verlauf konnte gerade nicht geladen werden.")
 	}
+	if d.Bookings, err = h.toolingBookings(r, places, id); err == nil {
+		var costs map[string]bool
+		costs, err = h.toolingCostIDs(r, []string{id})
+		d.SeeCost = costs[id]
+	}
+	if err != nil {
+		componentLog("werkzeuge").Error().Err(err).Msg("buchungen laden")
+		d.Err = tr(lang, "Die Aufträge konnten gerade nicht geladen werden.")
+	}
+	minutes, share := 0, 0
+	for i, b := range d.Bookings {
+		if minutes, share = minutes+b.Minutes, share+b.Share; b.Item.Open() && !b.Cancelled {
+			d.Order = &d.Bookings[i]
+		}
+	}
+	d.Time, d.TimeShare = minutesOrNone(minutes), minutesOrNone(share)
 	if d.Units, d.Due, err = h.toolingItemUnits(ctx, lang, t); err != nil {
 		componentLog("werkzeuge").Error().Err(err).Msg("laufleistung laden")
 		d.Err = tr(lang, "Die Laufleistung konnte gerade nicht geladen werden.")
@@ -306,12 +327,16 @@ func (h *Handler) toolingRender(w http.ResponseWriter, r *http.Request, id strin
 		}
 	}
 	cost := 0.0
-	for _, e := range d.Events {
+	for i, e := range d.Events {
+		if !d.SeeCost {
+			e.Cost, e.cost = "", 0
+			d.Events[i] = e
+		}
 		if e.Undone == "" && e.Action != "create" && d.Last.ID == "" {
 			d.Last = e
 			d.CanUndo = toolingMayUndo(d.Can, e.Action) && (e.InfraID == "" || h.toolingAtInfra(r, permToolingChange, e.InfraID))
 		}
-		if e.Undone == "" && (e.Action == "sharpened" || e.Action == "back_blunt") {
+		if e.Undone == "" && (e.Action == "sharpened" || e.Action == "back_blunt" || (e.Action == "retire" && e.Cost != "")) {
 			d.Sharp = append(d.Sharp, e)
 			if cost += e.cost; e.Cost != "" {
 				d.SharpCost = strings.ReplaceAll(strconv.FormatFloat(cost, 'f', 2, 64), ".", ",")
@@ -340,7 +365,7 @@ func toolingMayUndo(can toolingRights, action string) bool {
 	switch action {
 	case "mount", "unmount", "propose":
 		return can.Change
-	case "sharpened", "to_stock", "to_waiting":
+	case "sharpened", "to_stock", "to_waiting", "sharpen_start", "send", "back_blunt":
 		return can.Sharpen
 	case "decline":
 		return can.Retire
@@ -352,7 +377,7 @@ func toolingMayUndo(can toolingRights, action string) bool {
 
 // toolingTabs: die Reiter der Akte (tooling_detail.gohtml).
 var toolingTabs = []workTab{{"overview", "Übersicht", "ti-info-circle"}, {"master", "Stammdaten", "ti-edit"}, {"uses", "Einsätze", "ti-replace"},
-	{"sharpen", "Schärfungen", "ti-diamond"}, {"docs", "Dokumente", "ti-files"}, {"history", "Änderungen", "ti-history"}}
+	{"sharpen", "Schärfungen", "ti-diamond"}, {"bookings", "Buchungen", "ti-clock"}, {"docs", "Dokumente", "ti-files"}, {"history", "Änderungen", "ti-history"}}
 
 func (h *Handler) attachToolingDetail(r *http.Request, d *toolingDetailData, all []toolingItem, places toolingPlaces) {
 	b := &d.BaseData
@@ -387,16 +412,33 @@ func (h *Handler) attachToolingDetail(r *http.Request, d *toolingDetailData, all
 				d.T.PlaceID != "", "Die Einsatzstelle gehört zu einer anderen Abteilung.")
 		}
 		out := st == tooling.Stock || st == tooling.Waiting || st == tooling.Proposed
-		items := []ribbonItem{change,
-			act("tl-back", "Geschärft zurück", "ti-diamond", u+"?aktion=geschaerft#aktion", permToolingSharpen, d.Can.Sharpen,
-				d.T.Sharpenable && (st == tooling.Waiting || st == tooling.Stock), "In diesem Zustand lässt sich keine Schärfung buchen.")}
+		items := []ribbonItem{change}
+		away := st == tooling.SharpInt || st == tooling.SharpExt
+		if away {
+			href := toolingSharpenURL
+			if d.Order != nil {
+				href = d.Order.URL()
+			}
+			items = append(items, act("tl-result", "Ergebnis buchen", "ti-diamond", href, permToolingSharpen, d.Can.Sharpen, true, ""))
+		} else {
+			items = append(items, act("tl-back", "Geschärft zurück", "ti-diamond", u+"?aktion=geschaerft#aktion", permToolingSharpen, d.Can.Sharpen,
+				d.T.Sharpenable && (st == tooling.Waiting || st == tooling.Stock), "In diesem Zustand lässt sich keine Schärfung buchen."))
+		}
+		if d.T.Sharpenable && (st == tooling.Waiting || st == tooling.Stock) {
+			pick := "&ids=" + d.T.ID
+			items = append(items, act("tl-order", "Schärfauftrag", "ti-clipboard-plus", toolingSharpenURL+"?aktion=auftrag"+pick, permToolingSharpen, d.Can.Sharpen, true, ""),
+				act("tl-send", "Versenden", "ti-truck-delivery", toolingSharpenURL+"?aktion=versand"+pick, permToolingSharpen, d.Can.Sharpen, true, ""))
+		}
 		if st == tooling.Waiting {
 			items = append(items, act("tl-stock", "Ins Lager", "ti-building-warehouse", u+"?aktion=lager#aktion", permToolingSharpen, d.Can.Sharpen, true, ""))
-		} else if d.T.Sharpenable {
+		} else if d.T.Sharpenable && !away {
 			items = append(items, act("tl-blunt", "Zum Schärfen", "ti-hourglass", u+"?aktion=stumpf#aktion", permToolingSharpen, d.Can.Sharpen,
 				st == tooling.Stock, "Dieser Schritt geht im jetzigen Zustand nicht."))
 		}
-		const mounted = "Ein eingebautes Werkzeug wird beim Werkzeugwechsel ausgemustert."
+		mounted := "Ein eingebautes Werkzeug wird beim Werkzeugwechsel ausgemustert."
+		if away {
+			mounted = "Beim Schärfen wird ein Werkzeug über das Ergebnis des Auftrags ausgemustert."
+		}
 		if d.Can.Retire || !d.Can.Change {
 			items = append(items, act("tl-retire", "Ausmustern", "ti-archive", u+"?aktion=ausmustern#aktion", permToolingRetire, d.Can.Retire, out, mounted))
 		} else {
@@ -405,15 +447,19 @@ func (h *Handler) attachToolingDetail(r *http.Request, d *toolingDetailData, all
 		}
 		undoPerm := permToolingChange
 		switch d.Last.Action {
-		case "sharpened", "to_stock", "to_waiting":
+		case "sharpened", "to_stock", "to_waiting", "sharpen_start", "send", "back_blunt":
 			undoPerm = permToolingSharpen
 		case "decline":
 			undoPerm = permToolingRetire
 		case "retire":
 			undoPerm = permToolingAdmin
 		}
-		items = append(items, act("tl-undo", "Zurücknehmen", "ti-arrow-back-up", u+"?aktion=zurueck#aktion", undoPerm, d.CanUndo || d.Last.ID == "",
-			d.Last.ID != "", "Es gibt keinen Schritt zum Zurücknehmen."))
+		undoWhy := "Es gibt keinen Schritt zum Zurücknehmen."
+		if d.Last.Action == "order_cancel" {
+			undoWhy = "Der Schärfauftrag wurde gelöscht. Das lässt sich nicht zurücknehmen."
+		}
+		items = append(items, act("tl-undo", "Zurücknehmen", "ti-arrow-back-up", u+"?aktion=zurueck#aktion", undoPerm, d.CanUndo || d.Last.ID == "" || d.Last.Action == "order_cancel",
+			d.Last.ID != "" && d.Last.Action != "order_cancel", undoWhy))
 		f.Acts.Band = append(f.Acts.Band, ribbonGroup{Label: l("Werkzeug"), Items: items})
 		f.Acts.Start = []ribbonItem{change}
 		var tabs []ribbonItem

@@ -6,8 +6,8 @@
     <h1 style="font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center"><i class="ti ti-clipboard-list" aria-hidden="true"></i> {{t "Prüfpläne"}}</h1>
     {{if .CanEdit}}<a class="btn btn-primary" style="margin-left:auto" href="/lab/plans/new"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Neuer Prüfplan"}}</a>{{end}}
   </div>{{end}}
-  {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}
-  {{with .Err}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  {{with .Msg}}<div data-answer="ok" class="alert alert-success" role="status">{{.}}</div>{{end}}
+  {{with .Err}}<div data-answer="err" class="alert alert-error" role="alert">{{.}}</div>{{end}}
   {{if .NewFrame}}{{/* Suche steht im Baum; hier nur die gesetzten Filter */}}
   {{if or .Node .Search}}<form class="lb-filter" method="get" action="/lab/plans" aria-label="{{t "Filter"}}">
     {{if .Node}}<div class="lb-f"><span>{{t "Ort im Baum"}}</span><strong>{{.NodeLabel}}</strong></div>{{end}}

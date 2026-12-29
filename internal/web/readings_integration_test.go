@@ -284,6 +284,27 @@ func TestReadingRightsPerDepartment(t *testing.T) {
 	}
 }
 
+// Reiter „Messwerte“ ohne Messgrößen: Er nennt die Messstellen der Anlage – nur mit dem Recht, sie zu sehen.
+func TestReadingTabNamesMeters(t *testing.T) {
+	e := newReadEnv(t)
+	bare := e.infra("Ofen ", e.dA, "")
+	key := "RDM-" + e.sfx
+	e.exec(`INSERT INTO energy_meters (meter_key, name, infrastructure_id, kind, unit, formula) VALUES ($1, 'Strom Ofen', $2::uuid, 'instant', 'A', '')`, key, bare)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM energy_meters WHERE meter_key = $1`, key) })
+	sees := e.person("rme", "infrastructure.view@"+e.dA, "energy.view@"+e.dA)
+	blind := e.person("rmo", "infrastructure.view@"+e.dA)
+	e.inRepoRoot()
+	page := func(uid string) string {
+		return e.serve("/infrastructure/{id}/readings", e.h.InfraReadingsWeb, e.req("GET", "/infrastructure/"+bare+"/readings", uid, nil)).Body.String()
+	}
+	if s := page(sees); !strings.Contains(s, "/energy/meters?q="+key) {
+		t.Errorf("Messstelle fehlt: %s", s)
+	}
+	if s := page(blind); strings.Contains(s, key) || !strings.Contains(s, "keine Messgrößen") {
+		t.Errorf("ohne Recht: %s", s)
+	}
+}
+
 // Assistent: kleinerer Zählerstand fragt nach (409 „lower“), mit Grund wird gespeichert.
 func TestReadingCompletionStepAsks(t *testing.T) {
 	e := newReadEnv(t)

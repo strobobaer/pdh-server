@@ -642,7 +642,7 @@
     <p>0 Messstellen · jeder importierte Wert lässt sich einer Anlage zuweisen</p>
   </div>
 </div>
-<div class="w11-infobar error" role="alert">Fehler beim Laden</div>
+<div data-answer="err" class="w11-infobar error" role="alert">Fehler beim Laden</div>
 <div id="em-flash" class="w11-infobar error" role="alert" hidden></div>
 <nav class="em-tabs" aria-label="Bereiche der Energiedaten">
   <a class="em-tab is-on" href="/energy/meters" aria-current="page"><i class="ti ti-gauge" aria-hidden="true"></i> Messstellen</a>

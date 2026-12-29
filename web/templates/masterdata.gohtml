@@ -7,8 +7,8 @@
   {{if not .NewFrame}}<h1><i class="ti ti-arrow-merge"></i> {{t "Stammdaten zusammenführen"}}</h1>{{end}}
   <p class="md-note">{{t "Doppelt angelegte Hersteller, Lieferanten oder Kostenstellen zu einem Eintrag zusammenführen. Alle Verweise (Anlagen, Ersatzteile, Bestellungen, Vorgänge, Buchungen …) zeigen danach auf den behaltenen Eintrag; leere Angaben werden aus der Dublette ergänzt. Die Dublette bleibt ausgeschaltet mit Verweis stehen. Festgeschriebene Buchungen behalten den alten Eintrag."}}</p>
   {{if gt (len .Kinds) 1}}<nav class="md-tabs" aria-label="{{t "Art wählen"}}">{{range .Kinds}}<a class="btn{{if .On}} btn-primary{{end}}" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}>{{t .Label}}</a>{{end}}</nav>{{end}}
-  {{if .Message}}<p class="md-msg md-ok" role="status"><i class="ti ti-check"></i> {{t .Message}}</p>{{end}}
-  {{if .Fail}}<p class="md-msg md-err" role="alert"><i class="ti ti-alert-circle"></i> {{t .Fail}}</p>{{end}}
+  {{if .Message}}<p data-answer="ok" class="md-msg md-ok" role="status"><i class="ti ti-check"></i> {{t .Message}}</p>{{end}}
+  {{if .Fail}}<p data-answer="err" class="md-msg md-err" role="alert"><i class="ti ti-alert-circle"></i> {{t .Fail}}</p>{{end}}
 
   {{if .Preview}}{{$p := .Preview}}
   <section class="card" id="vorschau" aria-labelledby="md-pv-h">

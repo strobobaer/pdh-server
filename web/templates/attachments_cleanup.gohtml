@@ -30,8 +30,8 @@ html[data-style="fluent"] #ac-del:disabled{color:var(--muted)}
 </style>
 <div class="ac">
   <h1><i class="ti ti-paperclip" aria-hidden="true"></i> {{t "Anhänge aufräumen"}}</h1>
-  {{with .Msg}}<div class="ac-msg" role="status">{{.}}</div>{{end}}
-  {{with .Err}}<div class="ac-err" role="alert">{{.}}</div>{{end}}
+  {{with .Msg}}<div data-answer="ok" class="ac-msg" role="status">{{.}}</div>{{end}}
+  {{with .Err}}<div data-answer="err" class="ac-err" role="alert">{{.}}</div>{{end}}
   <section class="card">
     <h2>{{t "Anhänge gelöschter Vorgänge"}}</h2>
     <p>{{t "Früher blieben beim endgültigen Löschen eines Vorgangs die Anhänge liegen. Hier entfernst du sie von Hand. Von selbst löscht das PDH nichts."}}</p>

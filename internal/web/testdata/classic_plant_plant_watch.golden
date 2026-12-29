@@ -83,7 +83,7 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
     <a class="btn btn-primary btn-small" href="/plant-watch?edit=new"><i class="ti ti-plus"></i> Neue Übersicht</a>
   </div>
 </div>
-<div class="pw-msg ok"><i class="ti ti-check"></i> Gespeichert.</div>
+<div data-answer="ok" class="pw-msg ok"><i class="ti ti-check"></i> Gespeichert.</div>
 
 
 
@@ -295,7 +295,7 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
   </div>
 </div>
 
-<div class="pw-msg err"><i class="ti ti-alert-circle"></i> Fehler</div>
+<div data-answer="err" class="pw-msg err"><i class="ti ti-alert-circle"></i> Fehler</div>
 
 
 <div class="pw-tabs">

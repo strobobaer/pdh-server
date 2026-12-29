@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -402,6 +403,36 @@ func (h *Handler) esppdhSetPasswords(ctx context.Context, id, mqttPW, apPW strin
 		return "", errEsppdhNotFound
 	}
 	return conn, err
+}
+
+// esppdhLeft: was beim Löschen des Geräts stehen bleibt – Zuordnungen seiner Themen und Messstellen, die daran hängen oder von
+// seiner Vorlage stammen.
+func (h *Handler) esppdhLeft(ctx context.Context, d esppdhDevice) (mappings, meters int, err error) {
+	err = h.db.QueryRow(ctx, `WITH m AS (SELECT id FROM import_mappings WHERE esppdh_device_id = $1::uuid OR (connection_id = $2::uuid AND starts_with(source_ref, $3)))
+		SELECT (SELECT count(*) FROM m), (SELECT count(*) FROM energy_meters e WHERE e.esppdh_device_id = $1::uuid OR e.import_mapping_id IN (SELECT id FROM m))`,
+		d.ID, d.ConnID, esppdhTopicPrefix(d.Slug)).Scan(&mappings, &meters)
+	return mappings, meters, err
+}
+
+// esppdhDeleteAsk: Rückfrage vor dem Löschen, mit dem, was bleibt.
+func (h *Handler) esppdhDeleteAsk(ctx context.Context, d esppdhDevice) string {
+	ask := "Gerät „" + d.Name + "“ endgültig löschen? Sein Zugang am Broker endet sofort. "
+	maps, meters, err := h.esppdhLeft(ctx, d)
+	if err != nil {
+		componentLog("esppdh").Error().Err(err).Str("gerät", d.Slug).Msg("zuordnungen vor dem löschen zählen")
+		return ask + "Seine Zuordnungen und Messstellen bleiben stehen; wie viele es sind, ließ sich gerade nicht lesen."
+	}
+	if maps+meters == 0 {
+		return ask + "Zuordnungen und Messstellen gibt es zu ihm nicht."
+	}
+	count := func(n int, one, many string) string {
+		if n == 1 {
+			return "1 " + one
+		}
+		return strconv.Itoa(n) + " " + many
+	}
+	return ask + "Es bleiben stehen: " + count(maps, "Zuordnung", "Zuordnungen") + " (Import/Export) und " + count(meters, "Messstelle", "Messstellen") +
+		" (Energiedaten) mit allen bisherigen Werten. Neue Werte kommen dort nicht mehr an. Nicht mehr Gebrauchtes bitte dort selbst löschen."
 }
 
 // esppdhDelete löscht ein Gerät endgültig (Bausteine und Bauläufe mit); liefert Verbindung und Kennung.

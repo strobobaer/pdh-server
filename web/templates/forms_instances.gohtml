@@ -6,7 +6,7 @@
   <div class="proto-actions"><a class="btn btn-small" href="/forms"><i class="ti ti-forms"></i> {{t "Ausfüllformulare"}}</a></div>
 </div>
 {{end}}
-{{if .Err}}<div class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
+{{if .Err}}<div data-answer="err" class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
 <nav class="tabs ff-tabs" aria-label="{{t "Ansicht"}}">
   <a class="tab{{if eq .View "mine"}} active{{end}}" href="/forms/instances"{{if eq .View "mine"}} aria-current="page"{{end}}>{{t "Meine Formulare"}}</a>
   <a class="tab{{if eq .View "all"}} active{{end}}" href="/forms/instances?v=all"{{if eq .View "all"}} aria-current="page"{{end}}>{{t "Alle abgegebenen"}}</a>

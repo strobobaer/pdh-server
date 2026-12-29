@@ -383,7 +383,7 @@ func sshStateText(v *sshView) string {
 			return tr(v.Lang, "Der SSH-Zugang ist noch offen, im Verbund ist er nicht vorgesehen. Er wird automatisch beendet – oder jetzt „Ausschalten“.")
 		}
 		v.StateKind = "info"
-		return tr(v.Lang, "Im Verbund kommt der SSH-Zugang mit einer späteren Version.")
+		return tr(v.Lang, "Der befristete SSH-Zugang von außen über Cloudflare kommt im Verbund erst mit einer späteren Version. SSH im eigenen Netz und die Schlüssel für beide Server (unten) gehen schon jetzt.")
 	case "spiegel":
 		if v.Active {
 			v.StateKind = "warn"

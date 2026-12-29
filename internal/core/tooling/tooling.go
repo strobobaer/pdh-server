@@ -2,7 +2,7 @@
 // (Entwurf docs/superpowers/specs/2026-12-28-werkzeugarchiv-design.md, Migration 548).
 //
 // Alles läuft in der Transaktion des Aufrufers. Sperrreihenfolge, jeweils nach Kennung: Anlagen und Lagerorte (FOR SHARE,
-// nimmt der Aufrufer: toolingBasis.lock), Einsatzstellen, Werkzeuge, Einsätze, zuletzt eingravierte Nummern (Advisory-Lock) –
+// nimmt der Aufrufer: toolingBasis.lock), Einsatzstellen, Aufgaben (LockTasks), Werkzeuge samt ihrer Art (FOR SHARE), Einsätze, zuletzt eingravierte Nummern (Advisory-Lock) –
 // so können sich gegenläufige Buchungen nicht verklemmen.
 // Rechte prüft der Aufrufer. Meldungen für Anwender sind *database.Refusal.
 package tooling
@@ -77,6 +77,7 @@ func StepOf(err error) string {
 type item struct {
 	id, kind    string
 	sharpenable bool
+	stepID      string // zuletzt geschriebener Schritt
 
 	Status      string     `json:"status"`
 	Storage     string     `json:"storage"`
@@ -106,7 +107,7 @@ func lockItems(ctx context.Context, tx pgx.Tx, ids ...string) (map[string]*item,
 		err := tx.QueryRow(ctx, `SELECT i.kind_id::text, k.sharpenable, i.status, COALESCE(i.storage_node_id::text, ''),
 				COALESCE(i.last_infrastructure_id::text, ''), i.sharpen_count, i.sharp_since, i.last_size::float8,
 				COALESCE(i.proposed_reason_id::text, ''), i.proposed_note, COALESCE(i.proposed_by::text, ''), i.proposed_at
-			FROM tooling_items i JOIN tooling_kinds k ON k.id = i.kind_id WHERE i.id = $1::uuid FOR UPDATE OF i`, id).
+			FROM tooling_items i JOIN tooling_kinds k ON k.id = i.kind_id WHERE i.id = $1::uuid FOR UPDATE OF i FOR SHARE OF k`, id).
 			Scan(&it.kind, &it.sharpenable, &it.Status, &it.Storage, &it.LastInfra, &it.Sharpenings, &it.SharpSince, &it.LastSize,
 				&it.PropReason, &it.PropNote, &it.PropBy, &it.PropAt)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -150,12 +151,17 @@ func (it *item) step(ctx context.Context, tx pgx.Tx, before item, ev event) erro
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO tooling_events (item_id, action, happened_at, recorded_by, status_before, status_after, use_id,
+	if err := tx.QueryRow(ctx, `INSERT INTO tooling_events (item_id, action, happened_at, recorded_by, status_before, status_after, use_id,
 			reason_id, partner_id, storage_node_id, external, size, cost, note, before)
 		VALUES ($1::uuid, $2, $3, NULLIF($4, '')::uuid, $5, $6, NULLIF($7, '')::uuid, NULLIF($8, '')::uuid, NULLIF($9, '')::uuid,
-			NULLIF($10, '')::uuid, $11, $12, $13, $14, $15::jsonb)`,
-		it.id, ev.action, ev.at, ev.by, before.Status, it.Status, ev.use, ev.reason, ev.partner, ev.storage, ev.external, ev.size, ev.cost, ev.note, string(raw))
-	return err
+			NULLIF($10, '')::uuid, $11, $12, $13, $14, $15::jsonb) RETURNING id::text`,
+		it.id, ev.action, ev.at, ev.by, before.Status, it.Status, ev.use, ev.reason, ev.partner, ev.storage, ev.external, ev.size, ev.cost, ev.note, string(raw)).Scan(&it.stepID); err != nil {
+		return err
+	}
+	if away(before.Status) && !away(it.Status) {
+		return it.closeOrderItem(ctx, tx, ev.action)
+	}
+	return nil
 }
 
 // Step: ein Schritt des Verlaufs, so weit ihn das Zurücknehmen braucht.
@@ -434,6 +440,7 @@ type RetireInput struct {
 	Expect                                string // letzter Schritt, den die Person gesehen hat (seenLast)
 	At                                    time.Time
 	External                              bool // beim Schärfdienst ausgemustert
+	Cost                                  *float64
 }
 
 func lockOne(ctx context.Context, tx pgx.Tx, id string) (*item, error) {
@@ -477,10 +484,16 @@ func Retire(ctx context.Context, tx pgx.Tx, in RetireInput) error {
 }
 
 func (it *item) retire(ctx context.Context, tx pgx.Tx, in RetireInput) error {
+	if away(it.Status) { // wo und bei wem, steht im Auftrag
+		var err error
+		if _, in.PartnerID, in.External, err = it.orderOf(ctx, tx); err != nil {
+			return err
+		}
+	}
 	before := *it
 	it.Status = Retired
 	it.clearProposal()
-	return it.step(ctx, tx, before, event{action: "retire", reason: in.ReasonID, partner: in.PartnerID, external: in.External, at: in.At, by: in.By, note: in.Note})
+	return it.step(ctx, tx, before, event{action: "retire", reason: in.ReasonID, partner: in.PartnerID, external: in.External, cost: in.Cost, at: in.At, by: in.By, note: in.Note})
 }
 
 // Propose schlägt das Ausmustern vor; bis zur Entscheidung lässt sich das Werkzeug nicht einbauen.
@@ -568,6 +581,11 @@ func Sharpened(ctx context.Context, tx pgx.Tx, in SharpenedInput) error {
 	if in.Cost != nil && *in.Cost < 0 {
 		return refuse("Die Kosten dürfen nicht negativ sein.")
 	}
+	if away(it.Status) { // wo und bei wem, steht im Auftrag
+		if _, in.PartnerID, in.External, err = it.orderOf(ctx, tx); err != nil {
+			return err
+		}
+	}
 	before := *it
 	if in.StorageID != "" {
 		it.Storage = in.StorageID
@@ -649,6 +667,7 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) error {
 	if last.Action == "retire" && !in.Admin {
 		return refuse("Eine Ausmusterung nimmt nur der Bereichsadministrator zurück.")
 	}
+	var ended *time.Time // Ende des Einsatzes vor dem Zurücknehmen
 	switch last.Action {
 	case "mount":
 		_, err = tx.Exec(ctx, `UPDATE tooling_uses SET voided_at = NOW() WHERE id = $1::uuid`, last.UseID)
@@ -659,6 +678,9 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) error {
 		if err := mayReopen(ctx, tx, last.UseID); err != nil {
 			return err
 		}
+		if err := tx.QueryRow(ctx, `SELECT ended_at FROM tooling_uses WHERE id = $1::uuid`, last.UseID).Scan(&ended); err != nil {
+			return err
+		}
 		_, err = tx.Exec(ctx, `UPDATE tooling_uses SET ended_at = NULL, ended_by = NULL, end_note = '', unplanned = false, reason_id = NULL, fault_id = NULL
 			WHERE id = $1::uuid`, last.UseID)
 		if errors.Is(taken(err), ErrStale) {
@@ -667,6 +689,12 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) error {
 		if err == nil {
 			err = reopenTask(ctx, tx, last.UseID)
 		}
+	case "sharpen_start", "send":
+		err = undoStart(ctx, tx, last.ID)
+	case "sharpened", "back_blunt", "retire":
+		err = undoEnd(ctx, tx, last.ID)
+	case "order_cancel":
+		err = refuse("Den Schärfauftrag dazu gibt es nicht mehr. Der Schritt lässt sich nicht mehr zurücknehmen.")
 	}
 	if err != nil {
 		return err
@@ -682,8 +710,8 @@ func Undo(ctx context.Context, tx pgx.Tx, in UndoInput) error {
 		if err != nil {
 			return err
 		}
-		if !sameValues(now, it.Ended) {
-			return refuse("Die Laufleistung dieses Einsatzes wurde nach dem Ausbau geändert. Bitte dort zuerst wieder die Angabe vom Ausbau eintragen (ohne Angabe: Feld leeren).")
+		if ended == nil || !untouched(now, it.Ended, *ended) {
+			return refuse("Die Laufleistung dieses Einsatzes wurde nach dem Ausbau geändert. Bitte dort zuerst wieder die Angabe vom Ausbau eintragen (ohne Angabe oder nur mit Zwischenstand: Feld leeren).")
 		}
 	}
 	if last.Action == "unmount" { // der Zwischenstand vor dem Ausbau gilt wieder, samt Zeitpunkt und Herkunft
@@ -813,13 +841,14 @@ func Delete(ctx context.Context, tx pgx.Tx, id string) error {
 	}
 	var used bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tooling_uses WHERE item_id = $1::uuid AND voided_at IS NULL)
-		OR EXISTS (SELECT 1 FROM tooling_events WHERE item_id = $1::uuid AND action = 'sharpened' AND undone_at IS NULL)`, id).Scan(&used); err != nil {
+		OR EXISTS (SELECT 1 FROM tooling_events WHERE item_id = $1::uuid AND action = 'sharpened' AND undone_at IS NULL)
+		OR EXISTS (SELECT 1 FROM tooling_order_items WHERE item_id = $1::uuid AND result NOT IN ('undone', 'cancelled'))`, id).Scan(&used); err != nil {
 		return err
 	}
 	if used {
-		return refuse("Das Werkzeug hatte schon einen Einsatz oder eine Schärfung. Bitte ausmustern statt löschen.")
+		return refuse("Das Werkzeug hatte schon einen Einsatz, eine Schärfung oder einen Schärfauftrag. Bitte ausmustern statt löschen.")
 	}
-	for _, q := range []string{`DELETE FROM tooling_events WHERE item_id = $1::uuid`, `DELETE FROM tooling_uses WHERE item_id = $1::uuid`,
+	for _, q := range []string{`DELETE FROM tooling_order_items WHERE item_id = $1::uuid`, `DELETE FROM tooling_events WHERE item_id = $1::uuid`, `DELETE FROM tooling_uses WHERE item_id = $1::uuid`,
 		`DELETE FROM tooling_items WHERE id = $1::uuid`} {
 		if _, err := tx.Exec(ctx, q, id); err != nil {
 			return err
