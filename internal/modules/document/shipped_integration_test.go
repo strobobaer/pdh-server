@@ -77,7 +77,7 @@ func TestEnsureShipped(t *testing.T) {
 	start := func(k Kind) Definition { d, _ := StartDefinition(k); return d }
 	own := &Document{Kind: string(KindFormInspection), Name: "Eigenes quer", Scope: ScopeCompany}
 	must(tx(t, s, ctx, func(x pgx.Tx) error {
-		return s.CreateReleased(ctx, x, own, Reformat(start(KindFormInspection), FormatA4Landscape), "Test", Actor{Name: "Test"}, now)
+		return s.CreateReleased(ctx, x, own, Reformat(start(KindFormInspection), FormatA4Landscape), "Test", Actor{ID: "019a0000-0000-7000-8000-000000000001", Name: "Test"}, now)
 	}))
 	// Der Name der mitgelieferten Vorlage ist schon an einen Entwurf vergeben.
 	draft := &Document{Kind: string(KindFormWork), Name: "arbeitsschein – querformat", Scope: ScopeCompany}
@@ -158,7 +158,7 @@ func TestEnsureShipped(t *testing.T) {
 	}
 	// Bricht das Anlegen ab, zählt nichts, und die Vorlage bleibt wiederherstellbar – auch nach einem weiteren Start.
 	broken := gone
-	broken.Kind, broken.Def = gone.Kind, Definition{}
+	broken.SizeKey = "\x00" // scheitert erst nach dem Anlegen von Dokument und Fassung
 	if n, err := RestoreShipped(ctx, s, []Shipped{broken}, now); err == nil || n != 0 {
 		t.Errorf("Abbruch: %d, %v", n, err)
 	}

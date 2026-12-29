@@ -5,7 +5,7 @@
   <p style="font-size:12px;color:var(--muted);margin-top:3px">Verbindungen für Excel-, Datenbank-, MQTT- und Web-/REST-API-Import verwalten · <a href="/import/mappings">Zuordnungen anzeigen</a></p>
 </div>
 
-<div class="card" role="status" style="margin-bottom:14px">Hinweis</div>
+<div data-answer="ok" class="card" role="status" style="margin-bottom:14px">Hinweis</div>
 <datalist id="pdh-drive-paths" hx-get="/drives/paths" hx-trigger="load" hx-swap="innerHTML"></datalist>
 
 

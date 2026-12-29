@@ -8,8 +8,8 @@
   </div>
 </div>
 
-<div class="rec-msg ok"><i class="ti ti-check"></i> Gespeichert.</div>
-<div class="rec-msg err"><i class="ti ti-alert-circle"></i> Fehler</div>
+<div data-answer="ok" class="rec-msg ok"><i class="ti ti-check"></i> Gespeichert.</div>
+<div data-answer="err" class="rec-msg err"><i class="ti ti-alert-circle"></i> Fehler</div>
 
 <div class="rec-tabs" role="tablist">
   <a class="rec-tab" href="/planner?tab=shifts"><i class="ti ti-calendar-week"></i> Schichtplan</a>

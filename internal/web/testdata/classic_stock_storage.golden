@@ -34,7 +34,7 @@
 <div style="display:flex;justify-content:flex-end;margin:-8px 0 12px">
   <button type="button" class="btn" onclick="openStorageBulk('')"><i class="ti ti-stack-push"></i> Sammelanlegen</button>
 </div>
-<div style="font-size:12px;padding:8px 12px;border-radius:8px;margin-bottom:12px;background:rgba(16,185,129,.12);color:var(--green)"><i class="ti ti-check"></i> Angelegt.</div>
+<div data-answer="ok" style="font-size:12px;padding:8px 12px;border-radius:8px;margin-bottom:12px;background:rgba(16,185,129,.12);color:var(--green)"><i class="ti ti-check"></i> Angelegt.</div>
 
 
 
@@ -690,7 +690,7 @@
   <button type="button" class="btn" onclick="openStorageBulk('')"><i class="ti ti-stack-push"></i> Sammelanlegen</button>
 </div>
 
-<div style="font-size:12px;padding:8px 12px;border-radius:8px;margin-bottom:12px;background:rgba(239,68,68,.12);color:var(--red)"><i class="ti ti-alert-circle"></i> Fehler beim Laden</div>
+<div data-answer="err" style="font-size:12px;padding:8px 12px;border-radius:8px;margin-bottom:12px;background:rgba(239,68,68,.12);color:var(--red)"><i class="ti ti-alert-circle"></i> Fehler beim Laden</div>
 
 
 <div id="storage-bulk" style="display:block" class="card">

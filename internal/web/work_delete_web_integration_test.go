@@ -114,7 +114,7 @@ func TestProjectKeptWithTimeIntegration(t *testing.T) {
 func TestProjectStatusWebIntegration(t *testing.T) {
 	e := newMCPDelEnv(t)
 	e.h.projects = projects.NewService(projects.NewRepository(e.pool))
-	boss, other := e.user("st-prj", "admin", false), e.user("st-no", "technician", false)
+	boss, other := e.user("st-prj", "admin", false), e.user("st-no", "viewer", false)
 	e.warm()
 	pid := e.id(`INSERT INTO projects (name, status, created_by) VALUES ('st-prj', 'planning', $1::uuid) RETURNING id::text`, boss)
 	t.Cleanup(func() { _ = e.h.projects.Delete(context.Background(), pid) })

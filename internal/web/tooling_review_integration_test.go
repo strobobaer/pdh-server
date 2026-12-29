@@ -24,9 +24,10 @@ func TestToolingReview492(t *testing.T) {
 	// neu und nie eingebaut: 0 statt „unbekannt“; wartend bleibt offen
 	wantBody(t, "neues Werkzeug", e.get(uid, "/werkzeuge/"+fresh), []string{"0 von 100 h", "Gesamtleistung", "<dd>0 h</dd>"}, []string{"Stand unbekannt"})
 	// Altbestand ohne erfasste Laufleistung und Ausgemustertes sind nicht „0“
+	oldShelf := e.shelf("TL Altregal ", e.dA)
 	for what, set := range map[string]string{"schon geschärft": `start_sharpenings = 3`, "war an einer Anlage": `last_infrastructure_id = '` + pA + `'`,
 		"lange vorher gekauft": `purchased_on = current_date - 400`, "ausgemustert": `status = 'retired'`} {
-		id := e.tool("Alt ", e.dA, shelf)
+		id := e.tool("Alt ", e.dA, oldShelf)
 		e.exec(`UPDATE tooling_items SET `+set+` WHERE id = $1::uuid`, id)
 		wantBody(t, what, e.get(uid, "/werkzeuge/"+id), nil, []string{"0 von 100 h", "<dd>0 h</dd>"})
 	}

@@ -80,7 +80,7 @@ func TestChatSidebarMarkup(t *testing.T) {
 		return js[i : i+j]
 	}
 	runNode(t, `const assert=require('assert'); const location={origin:'http://pdh'}; const userName=()=>'';
-`+cut("const esc = ", "\n")+"\n"+cut("function plain(", "async function api(")+`
+`+cut("const esc = ", "\n")+"\n"+cut("function format(", "async function api(")+`
 assert.strictEqual(renderBody({body:'**Pumpe** läuft *wieder* <b>x</b>'}), '<b>Pumpe</b> läuft <i>wieder</i> &lt;b&gt;x&lt;/b&gt;');
 assert.strictEqual(plain('**Pumpe** und `+"`P1`"+`'), 'Pumpe und P1');
 assert.strictEqual(plain('3 * 4 * 5'), '3 * 4 * 5');`+chatLinkCases("renderBody", "plain"))
