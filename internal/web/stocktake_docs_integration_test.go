@@ -337,7 +337,19 @@ func TestStocktakeDocumentsCancelAndLegacy(t *testing.T) {
 	}
 	// wer nur prüft, darf erstellen und ansehen – immer als Kopie, ein Original gibt es nicht
 	x.h.printRoute(x.rt, "/neu/{id}/protocol", x.h.StocktakeProtocolPDF)
-	x.copied("Vorschau der Altinventur", x.pdf(audit, "/neu/"+oid+"/protocol"))
+	if pages, marked := stMarkPages(t, x.pdf(audit, "/neu/"+oid+"/protocol"), printDraftMark); pages == 0 || marked != pages {
+		t.Errorf("Vorschau der Altinventur: %d von %d Seiten mit „Entwurf“", marked, pages)
+	}
+	draft := x.do(audit, "POST", "/neu/"+oid+"/protocol/drucken", url.Values{"job": {newPrintJob()}, "ziel": {"datei"}}, nil)
+	if draft.Code != http.StatusOK {
+		t.Fatalf("Entwurf speichern: HTTP %d %.200s", draft.Code, draft.Body)
+	}
+	if pages, marked := stMarkPages(t, draft.Body.Bytes(), printDraftMark); pages == 0 || marked != pages {
+		t.Errorf("gespeicherter Entwurf: %d von %d Seiten gekennzeichnet", marked, pages)
+	}
+	if got := x.docs(oid); got != "" {
+		t.Fatalf("Entwurf wurde abgelegt: %q", got)
+	}
 	if w := x.do(audit, "POST", old+"/protocol", url.Values{}, nil); w.Header().Get("Location") != old+"/protocol" || x.docs(oid) != "" {
 		t.Fatalf("ohne Kennung: HTTP %d %s, abgelegt %q", w.Code, w.Header().Get("Location"), x.docs(oid))
 	}

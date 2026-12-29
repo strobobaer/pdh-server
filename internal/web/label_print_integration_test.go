@@ -76,11 +76,17 @@ func TestLabelTemplatePrint(t *testing.T) {
 			t.Errorf("Druckansicht mit Vorlage: %q fehlt", want)
 		}
 	}
-	dymo := do(h.PartLabelsPrintWeb, "POST", "/inventory/labels/print", sel("tpl", id, "size", "", "printer", printer, "job", newPrintJob()))
+	order := sel("tpl", id, "size", "", "printer", printer, "job", newPrintJob())
+	dymo := do(h.PartLabelsPrintWeb, "POST", "/inventory/labels/print", order)
 	if dymo.Code != http.StatusOK || !strings.Contains(dymo.Body.String(), "EIGENE-"+e.sfx) {
 		t.Errorf("Dymo mit Vorlage: %d %s", dymo.Code, dymo.Body)
 	}
-	// der Druck ist als Verwendung der Vorlage vermerkt (ein Etikett, ein Satz je Druckauftrag)
+	// der Druck ist als Verwendung der Vorlage vermerkt (ein Etikett, ein Satz je Druckauftrag), sobald der Browser ihn meldet
+	if n := e.labelCount(`SELECT count(*) FROM document_uses WHERE document_id = $1::uuid`, id); n != 0 {
+		t.Errorf("bereitgestellt, aber schon %d Vermerke", n)
+	}
+	order.Set("gedruckt", "1")
+	do(h.PartLabelsPrintWeb, "POST", "/inventory/labels/print", order)
 	var uses, labels int
 	e.must(e.pool.QueryRow(e.ctx, `SELECT count(*), coalesce(sum(count), 0) FROM document_uses WHERE document_id = $1::uuid AND output = 'dymo'`, id).Scan(&uses, &labels))
 	if uses != 1 || labels != 1 {

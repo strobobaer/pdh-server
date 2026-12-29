@@ -791,3 +791,50 @@ func TestProtocolPagesRenderIntegration(t *testing.T) {
 		t.Errorf("Vorschau der Auswahl: %d %.300s", rec.Code, body)
 	}
 }
+
+// Ansehen darf ein Protokoll, wer es öffnen darf; Drucken, Speichern und Word nur mit „Formulare drucken“. Die Auswahl
+// hat eine Obergrenze.
+func TestProtocolPrintNeedsRight(t *testing.T) {
+	e := newProtoEnv(t)
+	admin := e.user("pr-admin", "admin", false)
+	reader := e.person("pr-lesen", "", "protocols.view")
+	e.warm()
+	e.setting(settingProtoAutoMaint, "1")
+	taskID, _ := e.task(admin)
+	e.h.saveMaintenanceProtocol(e.ctx, taskID, admin)
+	id := e.protocols(taskID)[0].ID
+	e.must(os.Chdir(e.cwd + "/../.."))
+	router := chi.NewRouter()
+	e.h.printRoute(router, "/protocols/{id}/pdf", e.h.ProtocolPDF)
+	e.h.printRoute(router, "/protocols/druck", e.h.ProtocolBulkPrint)
+	do := func(uid, method, target string, form url.Values) *httptest.ResponseRecorder {
+		req := e.req(uid, method, target, form)
+		if method == "GET" {
+			req.Header.Set("Accept", "text/html")
+		}
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w
+	}
+	path := "/protocols/" + id + "/pdf"
+	for uid, may := range map[string]bool{admin: true, reader: false} {
+		w := do(uid, "GET", path, nil)
+		html := w.Body.String()
+		if w.Code != http.StatusOK || strings.Contains(html, "data-pp-save") != may || strings.Contains(html, "data-pp-print") != may || !strings.Contains(html, "data-pp-cancel") {
+			t.Errorf("Vorschau (darf drucken: %v): %d", may, w.Code)
+		}
+		want := map[bool]int{true: http.StatusOK, false: http.StatusForbidden}[may]
+		if w := do(uid, "POST", path+"/drucken", url.Values{"job": {newPrintJob()}, "ziel": {"datei"}}); w.Code != want {
+			t.Errorf("Speichern (darf: %v): %d %.200s", may, w.Code, w.Body)
+		}
+		if w := do(uid, "GET", path+"?"+officeParam+"=docx", nil); w.Code != want {
+			t.Errorf("Word (darf: %v): %d %.200s", may, w.Code, w.Body)
+		}
+	}
+	old := protoBulkBytes
+	defer func() { protoBulkBytes = old }()
+	protoBulkBytes = 10
+	if w := do(admin, "GET", "/protocols/druck?id="+id, nil); w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("zu große Auswahl: %d", w.Code)
+	}
+}

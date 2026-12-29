@@ -500,7 +500,34 @@ func TestLabFourEyesAndProtocol(t *testing.T) {
 	if n := e.count(`SELECT COUNT(*) FROM attachments WHERE ref_type = 'lab_order' AND ref_id = $1::uuid`, o); n != 0 {
 		t.Errorf("Vorschau hat %d Protokolle abgelegt", n)
 	}
-	job := url.Values{"job": {newPrintJob()}}
+	if pages, marked := stMarkPages(t, pre.Body.Bytes(), printDraftMark); pages == 0 || marked != pages {
+		t.Errorf("Vorschau: %d von %d Seiten mit „Entwurf“", marked, pages)
+	}
+	// gezeigter Stand gilt nicht mehr: nichts ablegen, die Kennung bleibt brauchbar
+	job := url.Values{"job": {newPrintJob()}, "stand": {"alt"}}
+	if w := e.post(e.h.LabProtocolWeb, o, "protocol", r2, job); locQuery(w, "fehler") != msgDepositStale {
+		t.Errorf("veralteter Stand: %s", w.Header().Get("Location"))
+	}
+	job.Del("stand")
+	stored := func() int {
+		return e.count(`SELECT COUNT(*) FROM attachments WHERE ref_type = 'lab_order' AND ref_id = $1::uuid`, o)
+	}
+	if n := stored(); n != 0 {
+		t.Errorf("veralteter Stand hat %d Protokolle abgelegt", n)
+	}
+	// Ein Versuch, der gerade läuft, ist nicht „abgelegt“ …
+	hang := url.Values{"job": {newPrintJob()}}
+	target := printTarget(e.req("POST", "/lab/"+o+"/protocol", r2, hang), "ablage")
+	e.exec(`INSERT INTO request_once (token, user_id, path) VALUES ($1::uuid, $2::uuid, $3)`, hang.Get("job"), r2, printJobPrefix+printStateRun+":"+target)
+	if w := e.post(e.h.LabProtocolWeb, o, "protocol", r2, hang); locQuery(w, "fehler") != msgDepositRunning || stored() != 0 {
+		t.Errorf("laufende Ablage: %s, %d abgelegt", w.Header().Get("Location"), stored())
+	}
+	if w := e.post(e.h.LabProtocolWeb, o, "protocol", r1, hang); locQuery(w, "fehler") != msgPrintForeign {
+		t.Errorf("fremde Kennung: %s", w.Header().Get("Location"))
+	}
+	// … und einer, an dem niemand mehr arbeitet, wird beim nächsten Versuch abgelegt
+	e.exec(`UPDATE request_once SET created_at = NOW() - INTERVAL '10 minutes' WHERE token = $1::uuid`, hang.Get("job"))
+	job = hang
 	w := e.post(e.h.LabProtocolWeb, o, "protocol", r2, job)
 	if w := e.post(e.h.LabProtocolWeb, o, "protocol", r2, job); locQuery(w, "fehler") != "" { // Doppelklick: siehe Anzahl unten
 		t.Errorf("Wiederholung: %s", w.Header().Get("Location"))

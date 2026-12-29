@@ -32,6 +32,12 @@ func stTestConf(t *testing.T) *model.Configuration {
 // herausgelöst; gesucht wird der Stempel (Helvetica) bzw. der Text in der Go-Schrift (UTF-16).
 func stCopyPages(t *testing.T, data []byte) (pages, marked int) {
 	t.Helper()
+	return stMarkPages(t, data, stCopyMark)
+}
+
+// stMarkPages: Seiten und wie viele davon den Aufdruck mark tragen.
+func stMarkPages(t *testing.T, data []byte, mark string) (pages, marked int) {
+	t.Helper()
 	ctx := context.Background()
 	doc, err := api.ReadAndValidate(ctx, bytes.NewReader(data), stTestConf(t))
 	if err != nil {
@@ -42,15 +48,18 @@ func stCopyPages(t *testing.T, data []byte) (pages, marked int) {
 		if err := api.Trim(ctx, bytes.NewReader(data), &one, []string{strconv.Itoa(i)}, stTestConf(t)); err != nil {
 			t.Fatal(err)
 		}
-		if stHasMark(one.Bytes()) {
+		if stHasMark(one.Bytes(), mark) {
 			marked++
 		}
 	}
 	return doc.PageCount, marked
 }
 
-func stHasMark(data []byte) bool {
-	utf := []byte("\x00K\x00o\x00p\x00i\x00e")
+func stHasMark(data []byte, mark string) bool {
+	var utf []byte
+	for _, c := range []byte(mark) {
+		utf = append(utf, 0, c)
+	}
 	for rest := data; ; {
 		i := bytes.Index(rest, []byte("stream"))
 		if i < 0 {

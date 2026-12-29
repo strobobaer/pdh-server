@@ -2,6 +2,7 @@ package web
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -158,5 +159,17 @@ func TestPrintRoutesKnown(t *testing.T) {
 		if isPrintConfirm("POST", p) {
 			t.Errorf("%s ist keine Bestätigung eines Ausdrucks", p)
 		}
+	}
+}
+
+// Aufträge der Vorschau im Browser: verlorene Antwort, Erneut drucken, Abbrechen beim Senden, Teilstand bei DYMO.
+func TestPrintOrdersScript(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nicht gefunden")
+	}
+	js := filepath.Join("..", "..", "web", "static", "ui", "pdh-print.js")
+	if out, err := exec.Command(node, filepath.Join("testdata", "print_orders.js"), js).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
 	}
 }

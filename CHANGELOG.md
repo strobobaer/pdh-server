@@ -32,7 +32,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Neues Recht „PDF-Unterlagen und Kanban-Karten an Netzwerkdrucker senden“: ab Werk nur für Administratoren, Manager und Techniker. Alle anderen drucken über das eigene Gerät oder speichern die PDF; Etiketten bleiben beim Recht „Direkt auf Drucker drucken“.
-- Ein einzelnes Protokoll drucken oder speichern (auch als Word oder Excel) darf nur noch, wer „Formulare drucken“ hat; ansehen geht weiterhin ohne dieses Recht.
+- Ein einzelnes Protokoll drucken oder speichern (auch als Word oder Excel) darf nur noch, wer „Formulare drucken“ hat oder für das Protokoll verantwortlich ist; ansehen geht weiterhin ohne dieses Recht.
 
 ## [0.82.500] – 2026-12-29
 
