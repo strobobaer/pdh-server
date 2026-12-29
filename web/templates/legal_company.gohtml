@@ -2,8 +2,8 @@
 {{define "content"}}
 {{/* Rechtskataster: betriebliche Pflichten ohne Anlage (legal_company*.go) – Liste, Pflicht mit Nachweisen, Formular */}}
 <div class="lb-page st-list-page lg-page">
-  {{with .Message}}<div class="rec-msg ok" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{.}}</div>{{end}}
-  {{with .Error}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .Message}}<div data-answer="ok" class="rec-msg ok" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .Error}}<div data-answer="err" class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
   {{if .Form}}{{template "company-form" .}}{{else if .Sel}}{{template "company-duty" .}}{{else}}{{template "company-list" .}}{{end}}
 </div>
 <script src="{{uiURL "pdh-legal.js"}}" defer></script>

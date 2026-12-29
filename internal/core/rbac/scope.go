@@ -42,6 +42,9 @@ func AreaAdminKey(permissionKey string) string {
 // Einzelberechtigung hat Vorrang vor der Rolle; das Bereichsadministrator-
 // Recht kommt hinzu. userID "" prüft nur die Rolle.
 func (s *Service) Scope(userID, roleKey, permissionKey string) (all bool, departments []string) {
+	if own, others := SplitCrew(roleKey); others != nil { // Team-Gerät: nur was alle dürfen (crew.go)
+		return s.scopeCrew(userID, own, others, permissionKey)
+	}
 	if base, home, limited := strings.Cut(roleKey, limitMark); limited { // ohne zweiten Faktor (twofa.go)
 		all, departments = s.Scope(userID, base, permissionKey)
 		s.mu.RLock()

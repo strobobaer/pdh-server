@@ -31,6 +31,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/core/users"
 	"pdh/internal/modules/document"
 	"pdh/internal/modules/protocol"
 )
@@ -952,6 +953,13 @@ func (h *Handler) AppFormFileAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		deviceAt = &t
 	}
+	var signer *users.User // Team-Gerät: wer unterschreibt, ist immer genannt
+	if c := crewOf(ctx); c != nil && kind == "sign" {
+		if signer = c.member(strings.ToLower(q.Get("signer"))); signer == nil {
+			bad("Bitte wählen, wer unterschreibt.")
+			return
+		}
+	}
 	fi, err := h.appFormOwn(ctx, getUser(r).ID, cid)
 	if err != nil {
 		h.appFormBroken(w, r, err)
@@ -1049,7 +1057,7 @@ func (h *Handler) AppFormFileAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_, fail := h.formSignStore(r, fi.ID, key, clean, version, formSignApp{ClientID: fid, ClientSha: sum, DeviceAt: deviceAt,
-			Seen: h.appFormSeen(r, values, signed.Photos)})
+			Seen: h.appFormSeen(r, values, signed.Photos), Signer: signer})
 		switch {
 		case fail == nil:
 			h.appFormReply(w, r, fi.ID, cid, map[string]any{"duplicate": false})

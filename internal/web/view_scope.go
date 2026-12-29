@@ -167,6 +167,10 @@ func (s *deptScope) viewCond(kind, alias string) string {
 	if s == nil {
 		return ""
 	}
+	if len(s.And) > 0 {
+		cond, _ := eachScope(s, 0, func(m *deptScope, _ int) (string, []any) { return m.viewCond(kind, alias), nil })
+		return cond
+	}
 	cond := s.Views.cond(s.UserID, kind, alias)
 	if cond != "" {
 		if member := uuidLiterals(s.Member); member != "" {

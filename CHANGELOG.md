@@ -27,7 +27,7 @@ im Kapitel „Versionen & Updates“ an.
 - Ein Druckauftrag wird genau einmal gesendet, auch bei Doppelklick, Zurück-Taste oder schlechter Verbindung.
 - Ansehen zählt nicht mehr als Drucken: Der Verwendungsvermerk einer Vorlage und das Original eines Inventurprotokolls entstehen erst beim Drucken oder Speichern.
 
-## [0.82.499] – 2026-12-29
+## [0.82.500] – 2026-12-29
 
 ### Neu
 - Etiketten-Designer: „Verkleinern bis“ legt je Feld die kleinste Schrift fest – lange Texte brechen um und werden bis dahin kleiner, statt abgeschnitten zu werden. Ein Feld darf jetzt bis zu acht Zeilen haben.
@@ -41,6 +41,12 @@ im Kapitel „Versionen & Updates“ an.
 - Mitgelieferte Etiketten und Kanban-Karten schneiden Text nicht mehr mitten im Buchstaben ab: Er bricht um, wird bis zu einer lesbaren Größe kleiner und endet erst dann mit „…“. Teile-, Serien- und Inventarnummern stehen immer vollständig da.
 - Druck querformatiger Etiketten auf einem Netzwerkdrucker: Die Seite lag hochkant und der Text neben dem QR-Code fehlte. Jetzt hat sie die Größe des Etiketts.
 - Die Zeichenfläche des Etiketten-Designers zeigt bei diesen Feldern denselben Umbruch wie der Druck.
+
+## [0.82.498] – 2026-12-29
+
+### Neu
+- PDH-App: Ein Telefon kann einem Team gehören (Team-Gerät). In der App wird gewählt, wer dabei ist; Zeiten und Eintragungen gelten dann für alle Gewählten, ohne dass jede Person einzeln bestätigt. Es gilt nur, was alle Gewählten dürfen; Unterschriften und Chat-Nachrichten bleiben persönlich. Ab Werk ausgeschaltet, einzuschalten unter „App-Geräte“ (ab App-Version 1.6).
+- Zeitbuchungen: Den Text zu einer Zeit vom Team-Gerät trägt jede Person selbst nach. Oben auf der Seite steht dafür die Karte „Text nachtragen“, in der Liste „Text fehlt noch“. Die Zeit zählt schon vorher. In der App lässt sich stattdessen ein Text für alle eingeben.
 
 ## [0.82.497] – 2026-12-29
 

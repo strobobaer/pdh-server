@@ -89,7 +89,11 @@ func myOpenWorkSQL(kind, cond string) string {
 // sortiert nach der Dringlichkeit (internal/core/urgency): hoch/kritisch zuerst, dann Fälligkeit (leer zuletzt).
 // Es gilt die Abteilungsbegrenzung des Benutzers; Rechte je Art prüft der Aufrufer.
 func (h *Handler) myOpenWork(ctx context.Context, uid string, kinds []string, limit int) ([]myWorkRow, error) {
-	scope := h.scopeForUserID(ctx, uid)
+	return h.myOpenWorkIn(ctx, h.scopeForUserID(ctx, uid), uid, kinds, limit)
+}
+
+// myOpenWorkIn: wie myOpenWork in einer bestimmten Sicht (Team-Gerät: der gemeinsamen).
+func (h *Handler) myOpenWorkIn(ctx context.Context, scope *deptScope, uid string, kinds []string, limit int) ([]myWorkRow, error) {
 	args := []any{uid}
 	var parts []string
 	for _, k := range kinds {
@@ -181,7 +185,7 @@ func (h *Handler) AppWorkAPI(w http.ResponseWriter, r *http.Request) {
 			kinds = append(kinds, k)
 		}
 	}
-	rows, err := h.myOpenWork(r.Context(), u.ID, kinds, appWorkLimit)
+	rows, err := h.appOpenWork(r, u.ID, kinds)
 	if err != nil {
 		componentLog("app").Error().Err(err).Msg("meine vorgänge")
 		appJSONErr(w, http.StatusServiceUnavailable, "app_unavailable", "app_unavailable")
@@ -191,6 +195,31 @@ func (h *Handler) AppWorkAPI(w http.ResponseWriter, r *http.Request) {
 	h.appAddWait(r.Context(), items)
 	h.appAddAssignees(r.Context(), items)
 	terminalJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// appOpenWork: die offenen Vorgänge der Person; am Team-Gerät die aller Gewählten, soweit jede sie sehen darf.
+func (h *Handler) appOpenWork(r *http.Request, uid string, kinds []string) ([]myWorkRow, error) {
+	c := crewOf(r.Context())
+	if c == nil {
+		return h.myOpenWork(r.Context(), uid, kinds, appWorkLimit)
+	}
+	scope := h.requestScope(r)
+	var out []myWorkRow
+	seen := map[string]bool{}
+	for _, u := range c.Members {
+		rows, err := h.myOpenWorkIn(r.Context(), scope, u.ID, kinds, appWorkLimit)
+		if err != nil {
+			return nil, err
+		}
+		for _, x := range rows {
+			if !seen[x.ID] {
+				seen[x.ID] = true
+				out = append(out, x)
+			}
+		}
+	}
+	urgency.Sort(out, myWorkRow.urgencyItem)
+	return out[:min(len(out), appWorkLimit)], nil
 }
 
 // appViewPerm: Ansichtsrecht je Vorgangsart (leer = keines; Aufgaben sieht, wer
@@ -251,6 +280,9 @@ func (h *Handler) appWorkCan(r *http.Request, kind, id string) (appWorkPerms, er
 	dev := appDevice(r)
 	if dev == nil || !h.hasPerm(r, permAppUse) || !appKindAllowed(dev, kind) {
 		return appWorkPerms{Access: appWorkForbidden}, nil
+	}
+	if c := crewOf(r.Context()); c != nil {
+		return h.crewWorkCan(r, c, kind, id)
 	}
 	return h.workCan(r, kind, id)
 }
