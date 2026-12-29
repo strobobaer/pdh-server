@@ -1566,8 +1566,8 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
     <div class="snmp-warn" id="snmp-warn-neu" aria-live="polite">
       
       <p data-snmp-warn="v1 v2c" hidden><i class="ti ti-info-circle"></i> „public“ und „private“ sind die Werkseinstellung vieler Geräte und allgemein bekannt – am Gerät eine eigene Community vergeben. Bei falscher Community schweigt das Gerät, das PDH kann das nicht von einem ausgeschalteten Gerät unterscheiden.</p>
-      <p data-snmp-proto="auth_proto" data-snmp-value="md5" hidden><i class="ti ti-alert-triangle"></i> MD5 gilt als gebrochen. Nur wählen, wenn das Gerät kein SHA kann.</p>
-      <p data-snmp-proto="priv_proto" data-snmp-value="des" hidden><i class="ti ti-alert-triangle"></i> DES gilt als gebrochen. Nur wählen, wenn das Gerät kein AES kann.</p>
+      <p data-snmp-proto="auth_proto" data-snmp-value="md5" hidden><i class="ti ti-alert-circle"></i> MD5 gilt als gebrochen. Nur wählen, wenn das Gerät kein SHA kann.</p>
+      <p data-snmp-proto="priv_proto" data-snmp-value="des" hidden><i class="ti ti-alert-circle"></i> DES gilt als gebrochen. Nur wählen, wenn das Gerät kein AES kann.</p>
     </div>
 
       <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-device-floppy"></i> Profil anlegen</button>

@@ -19,10 +19,10 @@
       <select class="form-input" id="snmp-priv-{{.ID}}" name="priv_proto"{{if not $m.Priv}} disabled{{end}}>{{range .T.PrivProtos}}<option value="{{.Key}}" {{if eq .Key $.F.Priv}}selected{{end}}>{{.Name}}{{if .Old}} (veraltet){{end}}{{if .Bad}} ({{t "unsicher"}}){{end}}</option>{{end}}</select></div>
     <div class="form-group" style="margin:0" data-snmp-for="{{.F.ModesFor "priv"}}"{{if not $m.Priv}} hidden{{end}}><label class="form-label" for="snmp-privpw-{{.ID}}">Verschlüsselung – Kennwort</label><input class="form-input" id="snmp-privpw-{{.ID}}" type="password" name="priv_pass" minlength="8" autocomplete="new-password"{{if not $m.Priv}} disabled{{end}} {{if .F.HasPriv}}placeholder="hinterlegt – nur zum Ändern eingeben"{{else}}required placeholder="mindestens 8 Zeichen"{{end}}></div>
     <div class="snmp-warn" id="snmp-warn-{{.ID}}" aria-live="polite">
-      {{range .T.Modes}}{{if .Warn}}<p data-snmp-warn="{{.Key}}"{{if ne .Key $m.Key}} hidden{{end}}><i class="ti ti-alert-triangle"></i> {{t .Warn}}</p>{{end}}{{end}}
+      {{range .T.Modes}}{{if .Warn}}<p data-snmp-warn="{{.Key}}"{{if ne .Key $m.Key}} hidden{{end}}><i class="ti ti-alert-circle"></i> {{t .Warn}}</p>{{end}}{{end}}
       <p data-snmp-warn="{{.F.ModesFor "community"}}"{{if not $m.Community}} hidden{{end}}><i class="ti ti-info-circle"></i> {{t "„public“ und „private“ sind die Werkseinstellung vieler Geräte und allgemein bekannt – am Gerät eine eigene Community vergeben. Bei falscher Community schweigt das Gerät, das PDH kann das nicht von einem ausgeschalteten Gerät unterscheiden."}}</p>
-      <p data-snmp-proto="auth_proto" data-snmp-value="md5"{{if not (and $m.Auth (eq .F.Auth "md5"))}} hidden{{end}}><i class="ti ti-alert-triangle"></i> {{t "MD5 gilt als gebrochen. Nur wählen, wenn das Gerät kein SHA kann."}}</p>
-      <p data-snmp-proto="priv_proto" data-snmp-value="des"{{if not (and $m.Priv (eq .F.Priv "des"))}} hidden{{end}}><i class="ti ti-alert-triangle"></i> {{t "DES gilt als gebrochen. Nur wählen, wenn das Gerät kein AES kann."}}</p>
+      <p data-snmp-proto="auth_proto" data-snmp-value="md5"{{if not (and $m.Auth (eq .F.Auth "md5"))}} hidden{{end}}><i class="ti ti-alert-circle"></i> {{t "MD5 gilt als gebrochen. Nur wählen, wenn das Gerät kein SHA kann."}}</p>
+      <p data-snmp-proto="priv_proto" data-snmp-value="des"{{if not (and $m.Priv (eq .F.Priv "des"))}} hidden{{end}}><i class="ti ti-alert-circle"></i> {{t "DES gilt als gebrochen. Nur wählen, wenn das Gerät kein AES kann."}}</p>
     </div>
 {{end}}
 
