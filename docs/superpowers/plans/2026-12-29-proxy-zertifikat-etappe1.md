@@ -28,3 +28,9 @@ Maßgeblich ist der Server; die Datenbank hält in `app_settings` nur das letzte
 - Labor: Anwenden und Bestätigen, Frist läuft ab, Neustart während des Anwendens und während der Frist, Verschlechterung, Notausgang ohne PDH,
   Docker mit und ohne Häkchen, fremde Datei bleibt, Verbund wird abgelehnt, `/etc` nach „aus“ wie vorher.
 - `go vet`, Unit- und Integrationstests, Browser (Fiori/Fluent, hell/dunkel, Breiten).
+
+## Abweichungen beim Bau (29.12.2026)
+
+- Keine Migration: `app_settings` und der Zustand am Server genügen.
+- Nach jeder Änderung der Zertifikate gilt das letzte Prüfergebnis nicht mehr (`inetLastProbe.stale`); die Karte bittet um eine neue Prüfung.
+- Der Nextcloud-Schritt ist einzeln mit Nextcloud 35 geprobt, nicht als Teil des Labors.

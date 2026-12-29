@@ -1,0 +1,6 @@
+# Firewall des Labors: leitet weiter und bricht Port 443 auf (mitmproxy). Schlüssel und Zertifikat entstehen beim Start.
+FROM mitmproxy/mitmproxy:latest
+RUN apt-get update && apt-get install -y --no-install-recommends iptables procps
+COPY firewall.sh /firewall.sh
+RUN sed -i 's/\r$//' /firewall.sh
+ENTRYPOINT ["bash", "/firewall.sh"]

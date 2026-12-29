@@ -352,3 +352,25 @@ func TestInetAgentTextsKnown(t *testing.T) {
 		t.Error("Satz „Mehr als 10 Stammzertifikate“ anpassen")
 	}
 }
+
+// Nach dem Eintragen eines Zertifikats darf das alte Prüfergebnis nicht stehen bleiben.
+func TestInetLastProbeStale(t *testing.T) {
+	a, b := inet.Cert{Fingerprint: "aa"}, inet.Cert{Fingerprint: "bb"}
+	st := func(c ...inet.Cert) inetAgentStatus { return inetAgentStatus{Certs: c} }
+	for name, c := range map[string]struct {
+		p    inetLastProbe
+		st   inetAgentStatus
+		want bool
+	}{
+		"nie geprüft":       {inetLastProbe{}, st(a), false},
+		"unverändert":       {inetLastProbe{At: time.Now(), Certs: inetCertKey(st(a, b))}, st(b, a), false},
+		"dazugekommen":      {inetLastProbe{At: time.Now()}, st(a), true},
+		"entfernt":          {inetLastProbe{At: time.Now(), Certs: "aa"}, st(), true},
+		"ohne Zertifikate":  {inetLastProbe{At: time.Now()}, st(), false},
+		"gegen ein anderes": {inetLastProbe{At: time.Now(), Certs: "aa"}, st(b), true},
+	} {
+		if got := c.p.stale(c.st); got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}

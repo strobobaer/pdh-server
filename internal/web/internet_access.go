@@ -102,6 +102,7 @@ type inetPanel struct {
 
 	Rows         []inetRow
 	RowsAt       string
+	Stale        bool // seit der letzten Prüfung wurden Zertifikate geändert
 	NeedPass     bool
 	RowsBad      int
 	BrokenIssuer string // Firewall bricht auf, ihr Aussteller ist unbekannt
@@ -255,8 +256,23 @@ func (h *Handler) inetProbeRun(ctx context.Context, st inetAgentStatus, pem stri
 }
 
 type inetLastProbe struct {
-	At   time.Time     `json:"at"`
-	Rows []inet.Result `json:"rows"`
+	At    time.Time     `json:"at"`
+	Certs string        `json:"certs,omitempty"` // eingetragene Zertifikate bei der Prüfung
+	Rows  []inet.Result `json:"rows"`
+}
+
+func inetCertKey(st inetAgentStatus) string {
+	var out []string
+	for _, c := range st.Certs {
+		out = append(out, c.Fingerprint)
+	}
+	slices.Sort(out)
+	return strings.Join(out, ",")
+}
+
+// stale: Nach der Prüfung wurden Zertifikate geändert – das alte Ergebnis sagt nichts mehr.
+func (p inetLastProbe) stale(st inetAgentStatus) bool {
+	return !p.At.IsZero() && p.Certs != inetCertKey(st)
 }
 
 func (h *Handler) inetLast(ctx context.Context) (p inetLastProbe) {
@@ -323,6 +339,9 @@ func (h *Handler) inetPanelFor(ctx context.Context, r *http.Request) *inetPanel 
 	}
 	p.Polling = p.Applying || p.Wait
 	last := h.inetLast(ctx)
+	if p.Stale = err == nil && last.stale(st); p.Stale {
+		last = inetLastProbe{}
+	}
 	p.Rows = inetRows(lang, h.inetTargets(ctx, st, true), last.Rows)
 	if !last.At.IsZero() {
 		p.RowsAt = last.At.Local().Format("02.01.2006 15:04")
@@ -536,8 +555,9 @@ func (h *Handler) InternetProbeWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 	p.Rows, p.RowsAt = inetRows(p.Lang, h.inetTargets(ctx, p.St, true), res), now.Format("02.01.2006 15:04")
+	p.Stale = false
 	p.sum()
-	if raw, err := json.Marshal(inetLastProbe{At: now.UTC(), Rows: res}); err == nil && h.db != nil {
+	if raw, err := json.Marshal(inetLastProbe{At: now.UTC(), Certs: inetCertKey(p.St), Rows: res}); err == nil && h.db != nil {
 		if err := h.certPutSetting(ctx, keyInetProbe, string(raw)); err != nil {
 			componentLog("internetzugang").Warn().Err(err).Msg("prüfergebnis merken")
 		}
@@ -740,7 +760,7 @@ func loadInternetWidget(h *Handler, ctx context.Context, uid string, _ WidgetIns
 	}
 	last := h.inetLast(ctx)
 	switch rows := inetRows(lang, h.inetTargets(ctx, st, true), last.Rows); {
-	case last.At.IsZero():
+	case last.At.IsZero(), err == nil && last.stale(st):
 		add("info", "ti-world-question", tr(lang, "Verbindung noch nicht geprüft"))
 	default:
 		bad, broken := 0, 0

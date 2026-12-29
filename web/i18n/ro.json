@@ -9557,5 +9557,7 @@
  "„%s“: Das Zertifikat ist mit einem veralteten Verfahren (SHA-1) unterschrieben.": "„%s”: Certificatul este semnat cu o metodă învechită (SHA-1).",
  "Internetzugang": "Acces la internet",
  "Stammzertifikate der Firewall mit Ablauf, letzte Prüfung der Verbindung und wartende Änderungen – nur für Administratoren mit dem Recht „Server-Einstellungen“": "Certificatele rădăcină ale firewall-ului cu expirare, ultima verificare a conexiunii și modificările în așteptare – numai pentru administratori cu dreptul „Setări server”",
- "Internetzugang laden": "Încarcă accesul la internet"
+ "Internetzugang laden": "Încarcă accesul la internet",
+ "Seit der letzten Änderung der Zertifikate noch nicht geprüft.": "Neverificat de la ultima modificare a certificatelor.",
+ "Internetzugang öffnen": "Deschide accesul la internet"
 }

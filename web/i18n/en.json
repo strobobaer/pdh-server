@@ -9557,5 +9557,7 @@
  "„%s“: Das Zertifikat ist mit einem veralteten Verfahren (SHA-1) unterschrieben.": "“%s”: The certificate is signed with an outdated method (SHA-1).",
  "Internetzugang": "Internet access",
  "Stammzertifikate der Firewall mit Ablauf, letzte Prüfung der Verbindung und wartende Änderungen – nur für Administratoren mit dem Recht „Server-Einstellungen“": "Root certificates of the firewall with expiry, last connection check and pending changes – only for administrators with the right “Server settings”",
- "Internetzugang laden": "Load internet access"
+ "Internetzugang laden": "Load internet access",
+ "Seit der letzten Änderung der Zertifikate noch nicht geprüft.": "Not checked since the certificates were last changed.",
+ "Internetzugang öffnen": "Open internet access"
 }

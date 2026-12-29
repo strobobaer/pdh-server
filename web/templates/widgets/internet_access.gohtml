@@ -28,13 +28,16 @@
 <style>
 .ia-cert{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--sp-1) var(--sp-3);margin:0 0 var(--sp-2);font-size:var(--fs-sm)}
 .ia-cert dt{color:var(--muted)} .ia-cert dd{margin:0;overflow-wrap:anywhere}
-.ia-box{border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-3);margin:0 0 var(--sp-3);background:var(--bg2);color:var(--text)}
+.ia-cert code{display:inline-block;max-width:48.5ch} /* zwei Zeilen zu je 16 Paaren, leichter zu vergleichen */
+.ia-box{border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-3);margin:0 0 var(--sp-3);background:var(--bg2);color:var(--text);font-size:var(--fs-sm)}
 .ia-box.warn{border-color:var(--warn)} .ia-box.err{border-color:var(--err)}
 .ia-ok{color:var(--ok)} .ia-warn{color:var(--warn)} .ia-err{color:var(--err)}
 .ia-field{display:grid;gap:var(--sp-1);margin:0 0 var(--sp-3);max-width:32rem;font-size:var(--fs-sm)}
 .ia-check{display:flex;gap:var(--sp-2);align-items:flex-start;margin:0 0 var(--sp-3);font-size:var(--fs-sm)} .ia-check small{display:block}
 .ia-row{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center} .ia-row form{margin:0}
 .ia-table{overflow-x:auto} .ia-host{overflow-wrap:anywhere}
+@media (max-width:640px){.ia-table thead{display:none} .ia-table table,.ia-table tbody,.ia-table tr,.ia-table td{display:block;width:auto}
+.ia-table tr{border-bottom:1px solid var(--border);padding:var(--sp-2) 0} .ia-table td{border:0;padding:0} .ia-host{font-weight:600}}
 @media (max-width:520px){.ia-cert{grid-template-columns:1fr} .ia-cert dd{margin-bottom:var(--sp-2)}}
 </style>
 {{if .Msg}}<div class="ia-box ia-ok" role="status" data-answer="ok"><i class="ti ti-check" aria-hidden="true"></i> {{.Msg}}</div>{{end}}
@@ -59,7 +62,7 @@
     {{with .RowsAt}}<span class="sc-sub">{{t "Letzte Prüfung"}}: {{.}}</span>{{end}}
   </div>
   {{if .BrokenIssuer}}<div class="ia-box warn"><i class="ti ti-shield-x ia-warn" aria-hidden="true"></i> {{t "Eine Firewall mit dem Aussteller „%s“ bricht Verbindungen auf. Am besten nimmt der Betreuer die Ziele der Freigabeliste davon aus. Geht das nicht, das Stammzertifikat unten eintragen." .BrokenIssuer}}</div>{{end}}
-  {{if .Rows}}{{template "internet-rows" .Rows}}{{else}}<p class="sc-sub">{{t "Noch nicht geprüft."}}</p>{{end}}
+  {{if .Rows}}{{template "internet-rows" .Rows}}{{else if .Stale}}<p class="sc-sub">{{t "Seit der letzten Änderung der Zertifikate noch nicht geprüft."}}</p>{{else}}<p class="sc-sub">{{t "Noch nicht geprüft."}}</p>{{end}}
   <p class="sc-sub" style="margin:var(--sp-2) 0 0">{{t "Nicht geprüft werden Dienste, die nie über einen Proxy gehen: Cloudflare-Tunnel, Tailscale, E-Mail-Versand (SMTP), MQTT und Uhrzeit. Ihre Freigaben stehen auf der Liste."}}</p>
 </div>
 
@@ -74,7 +77,7 @@
         {{if $.St.HasDocker}}{{template "internet-docker"}}{{end}}{{template "internet-pass" $.NeedPass}}
         <button class="btn btn-danger" type="submit"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Zertifikat entfernen"}}</button>
       </form></details>{{end}}</div>
-  {{else}}{{if not .AgentErr}}<p>{{t "Kein Stammzertifikat eingetragen."}}</p>{{end}}{{end}}
+  {{else}}{{if and (not .AgentErr) (not .Preview)}}<p class="sc-sub">{{t "Kein Stammzertifikat eingetragen."}}</p>{{end}}{{end}}
 
   {{if .WhyNot}}<div class="ia-box"><i class="ti ti-info-circle" aria-hidden="true"></i> {{.WhyNot}}</div>
   {{else if .Polling}}<p class="sc-sub">{{t "Weitere Änderungen gehen erst, wenn diese abgeschlossen ist."}}</p>

@@ -92,7 +92,7 @@ func TestInetApply(t *testing.T) {
 	if code != http.StatusAccepted || out["ok"] != true {
 		t.Fatalf("%d %v", code, out)
 	}
-	if len(f.calls) != 1 || !strings.Contains(strings.Join(f.calls[0], " "), "--unit=pdh-internet-anwenden") || strings.Contains(strings.Join(f.calls[0], " "), "Max") {
+	if len(f.calls) != 1 || !strings.Contains(strings.Join(f.calls[0], " "), "--unit=pdh-internet-anwenden") || strings.Contains(strings.Join(f.calls[0], " "), "HOME") {
 		t.Fatalf("Aufruf: %v", f.calls)
 	}
 	job, _ := os.ReadFile(filepath.Join(f.root, "run/pdh-internet/auftrag"))

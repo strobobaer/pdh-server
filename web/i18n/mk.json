@@ -9557,5 +9557,7 @@
  "„%s“: Das Zertifikat ist mit einem veralteten Verfahren (SHA-1) unterschrieben.": "„%s“: Сертификатот е потпишан со застарена постапка (SHA-1).",
  "Internetzugang": "Интернет-пристап",
  "Stammzertifikate der Firewall mit Ablauf, letzte Prüfung der Verbindung und wartende Änderungen – nur für Administratoren mit dem Recht „Server-Einstellungen“": "Коренски сертификати на огнениот ѕид со истек, последна проверка на врската и промени што чекаат – само за администратори со правото „Поставки на серверот“",
- "Internetzugang laden": "Вчитај интернет-пристап"
+ "Internetzugang laden": "Вчитај интернет-пристап",
+ "Seit der letzten Änderung der Zertifikate noch nicht geprüft.": "Сè уште не е проверено од последната промена на сертификатите.",
+ "Internetzugang öffnen": "Отвори интернет-пристап"
 }

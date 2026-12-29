@@ -1,0 +1,12 @@
+# Labor-Server mit systemd: PDH, Update-Agent (Sandbox wie echt), Docker. Nur zum Testen.
+ARG BASE=ubuntu:24.04
+FROM ${BASE}
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends systemd systemd-sysv dbus ca-certificates openssl curl iproute2 \
+    iptables python3-requests docker.io procps && \
+    systemctl disable docker.service containerd.service docker.socket 2>/dev/null; \
+    systemctl mask systemd-resolved.service systemd-networkd.service apt-daily.timer apt-daily-upgrade.timer 2>/dev/null; true
+COPY lab-setup.sh /usr/local/sbin/lab-setup
+RUN sed -i 's/\r$//' /usr/local/sbin/lab-setup && chmod 755 /usr/local/sbin/lab-setup && /usr/local/sbin/lab-setup
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]
