@@ -74,13 +74,16 @@ if (( EUID == 0 && repo_uid != 0 )); then
     [[ -d "$owner_home" ]] || owner_home="$repo_dir"
 fi
 
+# Dateinummer 9 ist die Sperre gegen zweite Laeufe (unten): git und go bekommen sie nicht mit. Ein Hintergrundprozess von
+# ihnen (Aufraeumen des Archivs) hielte sie sonst ueber das Ende des Skripts hinaus.
+go() { command go "$@" 9>&-; }
 git_as_checkout_owner() {
     if (( EUID == 0 && repo_uid != 0 )); then
         setpriv --reuid "$repo_uid" --regid "$repo_gid" --clear-groups -- \
             env HOME="$owner_home" XDG_CONFIG_HOME="$owner_home/.config" GIT_NO_REPLACE_OBJECTS=1 \
-            git -C "$repo_dir" -c core.fsmonitor=false -c core.hooksPath=/dev/null "$@"
+            git -C "$repo_dir" -c core.fsmonitor=false -c core.hooksPath=/dev/null -c gc.auto=0 -c maintenance.auto=false "$@" 9>&-
     else
-        GIT_NO_REPLACE_OBJECTS=1 git -C "$repo_dir" -c core.fsmonitor=false -c core.hooksPath=/dev/null "$@"
+        GIT_NO_REPLACE_OBJECTS=1 git -C "$repo_dir" -c core.fsmonitor=false -c core.hooksPath=/dev/null -c gc.auto=0 -c maintenance.auto=false "$@" 9>&-
     fi
 }
 
@@ -225,19 +228,57 @@ if [[ "$mode" == "systemd" ]]; then
 fi
 
 # Nie zwei Laeufe gleichzeitig (Agent und Aufruf von Hand): beide schrieben dieselben Dateien. Die Sperre endet mit dem
-# Prozess, auch bei Abbruch oder Stromausfall.
-if [[ "$mode" == "systemd" ]] && command -v flock >/dev/null 2>&1; then
-    lock_file=/run/pdh-install-update.lock
-    if (( EUID != 0 )); then
-        lock_file="$repo_dir/bin/.update.lock"
-        mkdir -p "$repo_dir/bin"
-    fi
-    exec {lock_fd}>"$lock_file"
-    if ! flock -n "$lock_fd"; then
-        echo "Abbruch, nichts geaendert: Ein anderes Update laeuft gerade." >&2
+# Prozess, auch bei Abbruch oder Stromausfall. install-update-agent.sh nimmt dieselbe.
+if [[ "$mode" == "systemd" ]]; then
+    if (( EUID != 0 )) && [[ -z "${PDH_STAGE_DIR:-}" && -d /var/lib/pdh-build/stage ]]; then
+        echo "Abbruch, nichts geaendert: Updates laufen auf diesem Server als root - bitte mit sudo aufrufen." >&2
         exit 1
     fi
+    if command -v flock >/dev/null 2>&1; then
+        lock_file=/run/pdh-install-update.lock
+        if (( EUID != 0 )); then
+            lock_file="$repo_dir/bin/.update.lock"
+            mkdir -p "$repo_dir/bin"
+        fi
+        # 0600: Zum Sperren genuegt Leserecht - der Dienstbenutzer koennte sonst jedes Update blockieren.
+        (umask 077; : >> "$lock_file")
+        chmod 0600 "$lock_file"
+        exec 9>"$lock_file"
+        if ! flock -n 9; then
+            echo "Abbruch, nichts geaendert: Ein anderes Update laeuft gerade." >&2
+            exit 1
+        fi
+    fi
+    # Die Sperre gilt je Aufruf, ein Auftrag des Agenten besteht aus mehreren. Dazwischen darf niemand von Hand die
+    # Ablage ersetzen. Laeuft der Agent nicht, bleibt der Aufruf von Hand als Rettung moeglich.
+    job_file=/var/lib/pdh-dr/update-job.json
+    (( EUID == 0 )) || job_file="${PDH_JOB_FILE:-$job_file}"
+    job_phase="$(grep -o '"Phase": *"[^"]*"' "$job_file" 2>/dev/null | head -n 1 | cut -d'"' -f4 || true)"
+    case "$job_phase" in
+        ""|fertig|abgebrochen) ;;
+        *)
+            agent_value() { systemctl show -p "$1" --value pdh-update-agent 2>/dev/null || true; }
+            if [[ -z "${PDH_UPDATE_AGENT_PROTO:-}" && "$(agent_value MainPID)" != "$PPID" ]]; then
+                case "$(agent_value ActiveState)" in
+                    active|activating|reloading)
+                        echo "Abbruch, nichts geaendert: Das PDH fuehrt gerade selbst ein Update aus (Schritt $job_phase). Bitte abwarten oder es im PDH abbrechen." >&2
+                        exit 1
+                        ;;
+                esac
+            elif [[ -z "${PDH_UPDATE_AGENT_PROTO:-}${PDH_UPDATE_GUARD_JOB:-}$want_rollback" ]] && (( no_restart )); then
+                # Ein aelterer Agent wuerde nach einem Stromausfall vor dem Einsetzen eine ueberholte Rueckfallkopie
+                # zurueckspielen: Er weiss nicht, dass bis dahin das bisherige PDH weiterlief.
+                echo "Abbruch, nichts geaendert: Der laufende Update-Agent ist aelter als dieses Skript. Einmalig auf dem Server: 'sudo systemctl restart pdh-update-agent', hilft das nicht 'sudo ./install-update-agent.sh' im PDH-Ordner - danach das Update wiederholen." >&2
+                exit 1
+            fi
+            ;;
+    esac
 fi
+rollback_hint() {
+    [[ -n "$want_rollback" && -z "${PDH_UPDATE_AGENT_PROTO:-}${PDH_UPDATE_GUARD_JOB:-}" ]] || return 0
+    echo "ACHTUNG: --rollback dreht nur das Programm zurueck, NICHT die Datenbank. Hat die neuere Version die Datenbank schon geaendert, passt das alte Programm evtl. nicht dazu - dann zusaetzlich die Datenbank aus einer Sicherung von vor dem Update zurueckspielen." >&2
+}
+rollback_hint
 
 # Beim Abschluss (--finish) prueft erst der Schritt unmittelbar vor Einsetzen und Neustart.
 (( finish )) || install_guard || guard_refuse
@@ -265,10 +306,16 @@ elif (( finish )) || [[ -n "$program_back" ]]; then
         fi
     fi
 else
-    git_as_checkout_owner fetch --prune origin "$branch"
     current="$(git_as_checkout_owner rev-parse HEAD)"
-    target="$(git_as_checkout_owner rev-parse "FETCH_HEAD^{commit}")"
-    if [[ -n "$want_commit" ]]; then
+    target=""
+    # Bau nach einer Unterbrechung wiederholt: Der Quelltext steht schon auf dem Ziel, das Netz braucht es dafuer nicht.
+    if [[ -n "$want_commit" && "$(git_as_checkout_owner rev-parse --verify --quiet "$want_commit^{commit}" || true)" == "$current" ]]; then
+        target="$current"
+    else
+        git_as_checkout_owner fetch --prune origin "$branch"
+        target="$(git_as_checkout_owner rev-parse "FETCH_HEAD^{commit}")"
+    fi
+    if [[ -n "$want_commit" && "$target" != "$current" ]]; then
         # Ziel muss im Update-Zweig liegen (Pruefung vor jeder Aenderung).
         if ! want_full="$(git_as_checkout_owner rev-parse --verify --quiet "$want_commit^{commit}")"             || ! git_as_checkout_owner merge-base --is-ancestor "$want_full" FETCH_HEAD; then
             echo "Ziel nicht im Update-Zweig ($branch): $want_commit; nichts geaendert." >&2
@@ -348,16 +395,23 @@ else
         mkdir -p "$stage_dir"
     fi
     # Was laeuft, was liegt bereit? Alles in der Ablage, massgeblich sind Pruefsummen, nicht Dateinamen:
-    #   .bereit       fertig gebaut, noch nicht (ganz) eingesetzt; faellt erst am Ende des Abschlusses
-    #   .eingesetzt   "<commit> <sha256>" von bin/pdh
-    #   .rueckweg     "<commit> <sha256>" von bin/pdh.rueckweg (Einzelserver)
-    #   .built-commit eingesetzter Stand (auch von aelteren Skripten geschrieben)
-    # .bereit und .rueckweg liest auch der Update-Agent (cmd/update-agent/stage.go).
-    file_sum() { as_checkout_owner sha256sum < "$1" 2>/dev/null | cut -d' ' -f1; }
-    prog_sum() { if [[ -f "$bin_dir/$1" ]]; then file_sum "$bin_dir/$1"; fi; }
+    #   programm.neu       das gebaute Programm; bin/pdh.neu ist nur die Kopie zum Umbenennen
+    #   programm.rueckweg  das bisherige Programm (Einzelserver), dazu .rueckweg "<commit> <sha256>"
+    #   .bereit            fertig gebaut, noch nicht (ganz) eingesetzt; faellt erst am Ende des Abschlusses
+    #   .eingesetzt        "<commit> <sha256>" von bin/pdh: das Programm ist eingesetzt
+    #   .built-commit      Stand vollstaendig eingesetzt, samt Neustart der Dienste (auch von aelteren Skripten geschrieben)
+    # Diese Dateien liest auch der Update-Agent (cmd/update-agent/stage.go).
+    # Auf den Datentraeger schreiben. Als root zaehlt ein Fehler; ohne root (Tests, Entwicklung) bleibt es beim Versuch.
+    durable() { sync "$@" 2>/dev/null || (( EUID != 0 )); }
+    durable_owner() { as_checkout_owner sync "$@" 2>/dev/null || (( EUID != 0 )); }
+    file_sum() { if [[ -f "$1" ]]; then sha256sum < "$1" | cut -d' ' -f1; fi; }
+    # Dateien in bin/ oeffnet nur der Checkout-Besitzer, nie root: Er koennte sie gegen einen Link oder eine Pipe tauschen.
+    owner_read() { as_checkout_owner timeout 300 sh -c '[ -f "$1" ] && exec cat < "$1"' _ "$1"; }
+    prog_sum() { if [[ -f "$bin_dir/$1" ]]; then owner_read "$bin_dir/$1" 2>/dev/null | sha256sum | cut -d' ' -f1 || true; fi; }
     ready_value() { sed -n "s/^$1=//p" "$stage_dir/.bereit" 2>/dev/null | head -n 1 || true; }
-    write_stage() { # atomar, damit nach einem Stromausfall nie eine halbe Angabe gilt
-        printf '%s\n' "$2" > "$stage_dir/$1.tmp" && { sync "$stage_dir/$1.tmp" 2>/dev/null || true; } && mv -f "$stage_dir/$1.tmp" "$stage_dir/$1"
+    write_stage() { # atomar und dauerhaft: nach einem Stromausfall gilt der alte oder der neue Vermerk
+        printf '%s\n' "$2" > "$stage_dir/$1.tmp" && durable "$stage_dir/$1.tmp" \
+            && mv -f "$stage_dir/$1.tmp" "$stage_dir/$1" && durable "$stage_dir"
     }
     # Commit, zu dem bin/pdh gehoert; leer = unbekannt.
     installed_commit() {
@@ -371,9 +425,29 @@ else
             ready_value commit
         fi
     }
+    # Geschuetzte Kopie $1 mit Pruefsumme $2 nach bin/pdh.neu legen (als Besitzer) und nachpruefen.
+    put_program() {
+        as_checkout_owner rm -f "$bin_dir/pdh.neu" \
+            && as_checkout_owner sh -c 'umask 022 && cat > "$1" && chmod 0755 "$1"' _ "$bin_dir/pdh.neu" < "$1" \
+            && durable_owner "$bin_dir/pdh.neu" && [[ "$(prog_sum pdh.neu)" == "$2" ]]
+    }
+    use_program() { # bin/pdh.neu wird bin/pdh
+        as_checkout_owner mv -f "$bin_dir/pdh.neu" "$bin_dir/pdh" || return 1
+        durable_owner "$bin_dir" || echo "WARNUNG: $bin_dir liess sich nicht auf den Datentraeger schreiben." >&2
+    }
+    # Bisheriges Programm (Commit $1) fuer den Rueckweg in die Ablage.
+    keep_running() {
+        local sum kept known
+        sum="$(prog_sum pdh)"
+        read -r kept known < <(cat "$stage_dir/.rueckweg" 2>/dev/null) || true
+        [[ "${kept:-}" != "$1" || "${known:-}" != "$sum" || "$(file_sum "$stage_dir/programm.rueckweg")" != "$sum" ]] || return 0
+        rm -f "$stage_dir/.rueckweg"
+        owner_read "$bin_dir/pdh" > "$stage_dir/programm.rueckweg" && durable "$stage_dir/programm.rueckweg" \
+            && [[ -n "$sum" && "$(file_sum "$stage_dir/programm.rueckweg")" == "$sum" ]] && write_stage .rueckweg "$1 $sum"
+    }
     # Bereitgelegtes verwerfen; bin/pdh bleibt, wie es ist.
     discard_staged() {
-        rm -f "$stage_dir/.bereit" "$stage_dir/update-agent.neu" "$stage_dir/pdh-ha.neu"
+        rm -f "$stage_dir/.bereit" "$stage_dir/programm.neu" "$stage_dir/update-agent.neu" "$stage_dir/pdh-ha.neu"
         as_checkout_owner rm -f "$bin_dir/pdh.neu" "$bin_dir/update-agent.neu" "$bin_dir/pdh-data-client-linux-amd64.neu" \
             "$bin_dir/pdh-data-client-windows-amd64.exe.neu" "$bin_dir/pdh-bildschirmschoner.scr.neu"
     }
@@ -382,11 +456,20 @@ else
         as_checkout_owner rm -f "$bin_dir/$1" \
             && { as_checkout_owner ln "$bin_dir/pdh" "$bin_dir/$1" 2>/dev/null || as_checkout_owner cp -p "$bin_dir/pdh" "$bin_dir/$1"; }
     }
+    # bin/pdh.neu fuer das Einsetzen bereitstellen (vor der letzten Nachfrage, damit danach nur noch umbenannt wird).
+    place_program() {
+        local neu
+        neu="$(ready_value pdh_neu)"
+        [[ -n "$neu" ]] || return 1
+        [[ "$(prog_sum pdh)" != "$neu" && "$(prog_sum pdh.neu)" != "$neu" ]] || return 0
+        put_program "$stage_dir/programm.neu" "$neu"
+    }
     # Bereitgelegtes einsetzen, bin/pdh zuerst. 1 = bin/pdh ist noch das bisherige Programm. Laeuft in if/||: set -e
     # wirkt hier nicht. Ein zweiter Aufruf nach einem Abbruch setzt den Rest ein.
     swap_in() {
         local neu running f
         neu="$(ready_value pdh_neu)"
+        place_program || return 1
         if [[ -f "$stage_dir/update-agent.neu" ]]; then mv -f "$stage_dir/update-agent.neu" "$stage_dir/update-agent" || return 1; fi
         if [[ "$(prog_sum pdh)" != "$neu" ]]; then
             running="$(installed_commit)"
@@ -395,16 +478,18 @@ else
                 # vorhandene Sicherung bleibt (sie ist das wirklich gelaufene Programm). Beim Zurueckdrehen ohne Neustart ist
                 # bin/pdh die verworfene Version: nichts sichern.
                 if (( ${keep_backup:-1} )) && [[ -n "$running" && "$running" != "$target" && ! -s "$stage_dir/.previous-commit" ]]; then
-                    { keep_program pdh.vorher && write_stage .previous-commit "$running"; } || {
+                    { keep_program pdh.vorher && write_stage .previous-sum "$running $(prog_sum pdh.vorher)" && write_stage .previous-commit "$running"; } || {
                         echo "Sicherung des bisherigen Programms nicht moeglich." >&2
                         return 1
                     }
                 fi
             elif (( finish )) && [[ -n "$running" && "$running" != "$target" ]]; then
-                { keep_program pdh.rueckweg && write_stage .rueckweg "$running $(prog_sum pdh)"; } \
-                    || echo "WARNUNG: Das bisherige Programm liess sich nicht aufheben - ein Zurueckdrehen muss es neu bauen." >&2
+                keep_running "$running" || {
+                    echo "Das bisherige Programm liess sich nicht fuer den Rueckweg aufheben." >&2
+                    return 1
+                }
             fi
-            as_checkout_owner mv -f "$bin_dir/pdh.neu" "$bin_dir/pdh" || return 1
+            use_program || return 1
         fi
         write_stage .eingesetzt "$target $neu" || true
         for f in pdh.neu:- update-agent.neu:update-agent pdh-data-client-linux-amd64.neu:pdh-data-client-linux-amd64 \
@@ -418,32 +503,40 @@ else
             fi
         done
         schoner_sha="$(ready_value schoner)"
-        if [[ -n "$schoner_sha" && -f "$bin_dir/pdh-bildschirmschoner.scr.neu" ]]; then
+        if [[ -n "$schoner_sha" && ! -f "$bin_dir/pdh-bildschirmschoner.scr.neu" && "$(prog_sum pdh-bildschirmschoner.scr)" == "$schoner_sha" ]]; then
+            # Unterbrochen zwischen Umbenennen und Festhalten: nachholen.
+            schoner_record "$schoner_sha" "$target" "$(cd "$bin_dir" && pwd -P)/pdh-bildschirmschoner.scr"
+        elif [[ -n "$schoner_sha" && -f "$bin_dir/pdh-bildschirmschoner.scr.neu" ]]; then
             if as_checkout_owner mv -f "$bin_dir/pdh-bildschirmschoner.scr.neu" "$bin_dir/pdh-bildschirmschoner.scr"; then
                 schoner_record "$schoner_sha" "$target" "$(cd "$bin_dir" && pwd -P)/pdh-bildschirmschoner.scr"
             else
                 echo "WARNUNG: Der Bildschirmschoner fuer Windows konnte nicht eingesetzt werden - er bleibt auf dem bisherigen Stand." >&2
             fi
         fi
-        printf '%s\n' "$target" > "$stage_dir/.built-commit" || true
+        return 0
+    }
+    # Alles eingesetzt, Dienste neu gestartet: erst jetzt gilt der Stand als vollstaendig.
+    mark_installed() {
+        rm -f "$stage_dir/.bereit" "$stage_dir/programm.neu" || true
+        write_stage .built-commit "$target" || echo "WARNUNG: Der Stand $target konnte nicht vermerkt werden (Datentraeger voll?)." >&2
         # Anzeige fuer den Dienstbenutzer (maßgeblich ist die Datei in $stage_dir)
         if [[ "$stage_dir" != "$bin_dir" ]]; then
             as_checkout_owner sh -c 'printf "%s\n" "$2" > "$1"' _ "$bin_dir/.built-commit" "$target" || true
         fi
-        return 0
     }
     if [[ -n "$program_back" ]]; then
         # Der Agent ruft das auf, bevor er die Datenbank zurueckspielt: Startet das PDH danach unverhofft, laeuft nie die
         # neue Version gegen die alte Datenbank.
         read -r back_commit back_sum < <(cat "$stage_dir/.rueckweg" 2>/dev/null) || true
-        if [[ -z "${back_sum:-}" || "$back_commit" != "$program_back" || "$(prog_sum pdh.rueckweg)" != "$back_sum" ]]; then
+        if [[ -z "${back_sum:-}" || "$back_commit" != "$program_back" || "$(file_sum "$stage_dir/programm.rueckweg")" != "$back_sum" ]]; then
             echo "Abbruch, nichts geaendert: Das Programm zu $program_back ist nicht (unveraendert) aufgehoben." >&2
             exit 1
         fi
         if [[ "$(prog_sum pdh)" != "$back_sum" ]]; then
-            as_checkout_owner rm -f "$bin_dir/pdh.neu"
-            as_checkout_owner ln "$bin_dir/pdh.rueckweg" "$bin_dir/pdh.neu" 2>/dev/null || as_checkout_owner cp -p "$bin_dir/pdh.rueckweg" "$bin_dir/pdh.neu"
-            as_checkout_owner mv -f "$bin_dir/pdh.neu" "$bin_dir/pdh"
+            put_program "$stage_dir/programm.rueckweg" "$back_sum" && use_program || {
+                echo "Abbruch, nichts geaendert: Das bisherige Programm liess sich nicht einsetzen." >&2
+                exit 1
+            }
         fi
         # .built-commit faellt: Erst der volle Lauf (--rollback) stellt den alten Stand ganz her.
         rm -f "$stage_dir/.bereit" "$stage_dir/.built-commit"
@@ -482,6 +575,7 @@ else
         return 1
     }
     staged=0
+    ha_done=0
     if (( finish )) && [[ "$(cat "$stage_dir/.built-commit" 2>/dev/null || true)" != "$target" && "$(ready_value commit)" == "$target" ]]; then
         staged=1
     fi
@@ -505,15 +599,15 @@ else
             rm -rf "$build_tmp"
             build_tmp=""
             if [[ -x "$pdh_ha_bin" ]]; then
-                PDH_BUILD_COMMIT="$target" bash "$scripts_dir/install-pdh-ha.sh" "$repo_dir" --build-only
+                PDH_BUILD_COMMIT="$target" bash "$scripts_dir/install-pdh-ha.sh" "$repo_dir" --build-only 9>&-
             fi
             printf '%s\n' "$target" > "$stage_dir/.built-commit"
         fi
         # Vorab gebaute Dateien pruefen, bevor irgendein Dienst angefasst wird.
         if (( staged )); then
             staged_sum="$(ready_value pdh_neu)"
-            if [[ -z "$staged_sum" ]] || [[ "$(prog_sum pdh.neu)" != "$staged_sum" && "$(prog_sum pdh)" != "$staged_sum" ]]; then
-                echo "Abbruch, nichts geaendert: Abschluss nicht moeglich: das bereitgelegte Programm bin/pdh.neu fehlt oder ist beschaedigt (erneut mit --no-restart bauen)." >&2
+            if [[ -z "$staged_sum" ]] || [[ "$(file_sum "$stage_dir/programm.neu")" != "$staged_sum" && "$(prog_sum pdh)" != "$staged_sum" ]]; then
+                echo "Abbruch, nichts geaendert: Abschluss nicht moeglich: das bereitgelegte Programm fehlt oder ist beschaedigt (erneut mit --no-restart bauen)." >&2
                 exit 1
             fi
             if [[ ! -x "$stage_dir/update-agent.neu" && ! -x "$stage_dir/update-agent" ]]; then
@@ -524,7 +618,10 @@ else
             echo "Abbruch, nichts geaendert: Abschluss nicht moeglich: bin/pdh oder der gebaute Update-Agent fehlt (erst mit --no-restart bauen)." >&2
             exit 1
         fi
-        if [[ -x "$pdh_ha_bin" && ! -x "$stage_dir/pdh-ha.neu" ]]; then
+        if (( staged )) && [[ -x "$pdh_ha_bin" && ! -e "$stage_dir/pdh-ha.neu" && "$(prog_sum pdh)" == "$staged_sum" ]]; then
+            # Wiederholter Abschluss: pdh-ha ist schon eingesetzt (die Datei faellt dabei weg).
+            ha_done=1
+        elif [[ -x "$pdh_ha_bin" && ! -x "$stage_dir/pdh-ha.neu" ]]; then
             echo "Abbruch, nichts geaendert: Abschluss nicht moeglich: pdh-ha.neu fehlt (erst mit --no-restart bauen)." >&2
             exit 1
         fi
@@ -536,8 +633,10 @@ else
         fi
     elif [[ -n "$want_rollback" ]] && (( no_restart )) && [[ "$(installed_commit)" == "$target" ]]; then
         # Zurueck auf den Stand, der noch in bin/ liegt (Abbruch vor dem Einsetzen): nichts zu bauen.
+        # Der Vermerk kann fehlen (abgebrochen zwischen Umbenennen und Vermerk), dann steht der Stand nur in .bereit.
+        write_stage .eingesetzt "$target $(prog_sum pdh)"
         discard_staged
-        rm -f "$stage_dir/.built-commit" "$stage_dir/.previous-commit"
+        rm -f "$stage_dir/.built-commit" "$stage_dir/.previous-commit" "$stage_dir/.previous-sum" "$stage_dir/.rueckweg" "$stage_dir/programm.rueckweg"
         as_checkout_owner rm -f "$bin_dir/.built-commit" "$bin_dir/pdh.vorher"
         echo "Bereitgelegte Dateien verworfen; das Programm ist unveraendert."
         echo "Updated to $target."
@@ -589,14 +688,14 @@ else
         building=1
         as_checkout_owner rm -f "$bin_dir/.built-commit" "$bin_dir/pdh.neu" "$bin_dir/update-agent.neu" \
             "$bin_dir/pdh-data-client-linux-amd64.neu" "$bin_dir/pdh-data-client-windows-amd64.exe.neu" \
-            "$bin_dir/pdh-bildschirmschoner.scr.neu" "$bin_dir/pdh.rueckweg"
-        rm -f "$stage_dir/.bereit" "$stage_dir/.rueckweg" "$stage_dir/.built-commit" "$stage_dir/pdh-ha.neu" "$stage_dir/update-agent.neu"
+            "$bin_dir/pdh-bildschirmschoner.scr.neu"
+        rm -f "$stage_dir/.bereit" "$stage_dir/programm.neu" "$stage_dir/.rueckweg" "$stage_dir/programm.rueckweg" "$stage_dir/.built-commit" "$stage_dir/pdh-ha.neu" "$stage_dir/update-agent.neu"
         # Gleicher Stand noch einmal: eine vorhandene Sicherung bleibt (das ist das wirklich laufende Programm).
         # Zurueckdrehen nur gebaut: bin/pdh ist die verworfene Version - nichts sichern, alte Sicherung verwerfen.
         keep_backup=1
         [[ -z "$want_rollback" ]] || (( ! no_restart )) || keep_backup=0
         if [[ "$previous" != "$target" ]] || (( ! keep_backup )); then
-            rm -f "$stage_dir/.previous-commit"
+            rm -f "$stage_dir/.previous-commit" "$stage_dir/.previous-sum"
             as_checkout_owner rm -f "$bin_dir/pdh.vorher"
         fi
         # Gebaut wird NIE im Arbeitsordner (den der Dienstbenutzer aendern kann, solange root baut), sondern aus
@@ -619,7 +718,8 @@ else
         # Ergebnisse an ihren Platz: der Update-Agent (laeuft als root) bleibt in root-eigener Ablage, der Rest geht mit den
         # Rechten des Checkout-Besitzers nach bin/.
         install -m 0755 "$build_tmp/out/update-agent" "$stage_dir/update-agent.neu"
-        as_checkout_owner sh -c 'umask 022 && cat > "$1" && chmod 0755 "$1"' _ "$bin_dir/pdh.neu" < "$build_tmp/out/pdh"
+        install -m 0755 "$build_tmp/out/pdh" "$stage_dir/programm.neu"
+        put_program "$stage_dir/programm.neu" "$(file_sum "$stage_dir/programm.neu")"
         if [[ "$stage_dir" != "$bin_dir" ]]; then
             as_checkout_owner sh -c 'umask 022 && cat > "$1" && chmod 0755 "$1"' _ "$bin_dir/update-agent.neu" < "$build_tmp/out/update-agent"
         fi
@@ -650,11 +750,11 @@ else
         rm -rf "$schoner_tmp"
         # pdh-ha mit bauen (nach bin/pdh-ha.neu), solange noch nichts neu gestartet wird
         if (( no_restart )) && [[ -x "$pdh_ha_bin" ]]; then
-            PDH_BUILD_COMMIT="$target" bash "$scripts_dir/install-pdh-ha.sh" "$repo_dir" --build-only
+            PDH_BUILD_COMMIT="$target" bash "$scripts_dir/install-pdh-ha.sh" "$repo_dir" --build-only 9>&-
         fi
         # Im Verbund auch pdh-ha vorab bauen: zwischen Nachfrage und Neustart soll kein langer Bau liegen.
         if (( ! no_restart )) && [[ -n "${PDH_UPDATE_GUARD_JOB:-}" && -x "$pdh_ha_bin" ]]; then
-            if PDH_BUILD_COMMIT="$target" bash "$scripts_dir/install-pdh-ha.sh" "$repo_dir" --build-only; then
+            if PDH_BUILD_COMMIT="$target" bash "$scripts_dir/install-pdh-ha.sh" "$repo_dir" --build-only 9>&-; then
                 ha_prebuilt=1
             else
                 echo "WARNING: pdh-ha konnte nicht vorab gebaut werden – siehe Ausgabe oben" >&2
@@ -668,11 +768,19 @@ else
         fi
         # Bereit: erst die Dateien auf den Datentraeger, dann der Vermerk. Ab hier uebersteht der Bau auch einen Stromausfall.
         (( schoner_ok )) || { schoner_sha=""; as_checkout_owner rm -f "$bin_dir/pdh-bildschirmschoner.scr.neu"; }
-        sync "$bin_dir/pdh.neu" "$stage_dir/update-agent.neu" 2>/dev/null || true
+        durable "$stage_dir/programm.neu" "$stage_dir/update-agent.neu" "$stage_dir"
+        durable_owner "$bin_dir"
+        # Das bisherige Programm schon jetzt aufheben: Reicht der Platz nicht, scheitert das Update vor der Sperre.
+        if (( no_restart )) && [[ -z "${PDH_UPDATE_GUARD_JOB:-}$want_rollback" && -n "$running_commit" && "$running_commit" != "$target" ]]; then
+            keep_running "$running_commit" || {
+                echo "Das bisherige Programm liess sich nicht fuer den Rueckweg aufheben (Datentraeger voll?)." >&2
+                exit 1
+            }
+        fi
         write_stage .bereit "commit=$target
 vorher=$running_commit
 pdh_alt=$(prog_sum pdh)
-pdh_neu=$(prog_sum pdh.neu)
+pdh_neu=$(file_sum "$stage_dir/programm.neu")
 schoner=$schoner_sha"
         building=0
     fi
@@ -680,7 +788,7 @@ schoner=$schoner_sha"
         if [[ -n "$want_rollback" ]]; then
             # Zurueckdrehen: in bin/ liegt die verworfene Version - den alten Stand gleich einsetzen.
             swap_in || { echo "Abbruch: Der alte Stand $target konnte nicht eingesetzt werden." >&2; exit 1; }
-            rm -f "$stage_dir/.bereit"
+            mark_installed
         fi
         # Nur gebaut: pdh, pdh-ha und Agent bleiben unberuehrt (spaeter --finish).
         echo "Gebaut, keine Dienste neu gestartet."
@@ -691,8 +799,11 @@ schoner=$schoner_sha"
     # 2 = Zurueckspielen gescheitert (die Sicherung bleibt). Laeuft in if/||, set -e wirkt hier nicht.
     restore_previous() {
         [[ -n "${PDH_UPDATE_GUARD_JOB:-}" && -s "$stage_dir/.previous-commit" && -f "$bin_dir/pdh.vorher" ]] || return 1
-        local back
+        local back kept=""
         back="$(cat "$stage_dir/.previous-commit")" || return 2
+        # Nur das wirklich gesicherte Programm (aeltere Skripte haben keine Pruefsumme vermerkt).
+        kept="$(cat "$stage_dir/.previous-sum" 2>/dev/null)" || true
+        [[ "${kept%% *}" != "$back" || "${kept##* }" == "$(prog_sum pdh.vorher)" ]] || return 2
         # Kopieren statt verschieben: scheitert ein spaeterer Schritt, ist die Sicherung noch da.
         { as_checkout_owner cp -p "$bin_dir/pdh.vorher" "$bin_dir/pdh.neu" \
             && as_checkout_owner mv -f "$bin_dir/pdh.neu" "$bin_dir/pdh" \
@@ -702,7 +813,7 @@ schoner=$schoner_sha"
             && rm -f "$stage_dir/.built-commit" \
             && as_checkout_owner rm -f "$bin_dir/.built-commit"; } || return 2
         # Die Sicherung faellt nur zusammen mit ihrer Merkdatei.
-        if rm -f "$stage_dir/.previous-commit"; then
+        if rm -f "$stage_dir/.previous-commit" "$stage_dir/.previous-sum"; then
             as_checkout_owner rm -f "$bin_dir/pdh.vorher" || true
         fi
     }
@@ -736,6 +847,8 @@ schoner=$schoner_sha"
     # Unmittelbar vor dem Neustart erneut fragen; pdh-ha haelt die Uebernahme an, bis er durch ist. Zwischen dieser
     # Freigabe und dem Neustart steht nur das Einsetzen (Umbenennen; die Freigabe gilt hoechstens eine Minute).
     (( finish )) || staged=1
+    # Gelingt die Kopie nicht (Datentraeger voll), lehnt swap_in unten ab.
+    (( ! staged )) || place_program || true
     if ! install_guard --restart; then
         # Eine Sicherung gibt es nur, wenn die neue Version schon in bin/ liegt (vom alten Skript getauscht oder
         # abgebrochener Lauf). Sonst ist noch nichts eingesetzt.
@@ -795,7 +908,7 @@ schoner=$schoner_sha"
         echo "pdh bleibt aus (passiver Server, Datenbank-Spiegel läuft nicht)."
     fi
     as_checkout_owner rm -f "$bin_dir/pdh.vorher"
-    rm -f "$stage_dir/.previous-commit"
+    rm -f "$stage_dir/.previous-commit" "$stage_dir/.previous-sum"
     # Vom alten Skript schon getauscht: den Stand jetzt vermerken.
     (( staged )) || write_stage .eingesetzt "$target $(prog_sum pdh)" || true
     # Zwischenspeicher Valkey (optional, nur im Speicher): nach jedem Update leeren – ein Neustart des Dienstes genügt.
@@ -860,6 +973,10 @@ schoner=$schoner_sha"
     fi
     ha_install=0
     [[ ! -x "$pdh_ha_bin" ]] || ha_install=1
+    if (( ha_done )); then
+        ha_install=0
+        install_release
+    fi
     # Im Verbund wird nach der Freigabe nicht gebaut: ohne Vorab-Bau bleibt pdh-ha alt.
     if (( ha_install && ! finish && ! ha_prebuilt )) && [[ -n "${PDH_UPDATE_GUARD_JOB:-}" ]]; then
         ha_install=0
@@ -906,8 +1023,6 @@ schoner=$schoner_sha"
                 || echo "WARNING: ESPHome konnte nicht aktualisiert werden – Update trotzdem fertig." >&2
         fi
     fi
-    # Alles eingesetzt: ab hier wiederholt der Agent den Abschluss nicht mehr.
-    rm -f "$stage_dir/.bereit"
     # Der Agent kommt aus der Ablage, die nur root gehoert - nie aus bin/ (dort koennte der Dienstbenutzer die Datei
     # zwischen Bau und Einsetzen austauschen und so Code als root ausfuehren).
     if install -m 0755 "$stage_dir/update-agent" "$agent_bin"; then
@@ -915,8 +1030,11 @@ schoner=$schoner_sha"
         if ! agent_unit_has_own_env; then
             echo "HINWEIS: Der Update-Agent liest noch die .env des PDH (seine Einheit kennt /etc/pdh/update-agent.env nicht). Einmalig auf dem Server: 'sudo ./install-update-agent.sh' im PDH-Ordner (legt die Datei an)." >&2
         fi
+        # Alles eingesetzt: ab hier wiederholt der Agent den Abschluss nicht mehr.
+        mark_installed
         systemd-run --quiet --unit=pdh-update-agent-restart --on-active=5s systemctl restart pdh-update-agent
     else
+        mark_installed
         echo "WARNING: $agent_bin konnte nicht ersetzt werden; der Update-Agent bleibt auf der alten Version." >&2
         echo "         Auf dem Server 'sudo ./install-update-agent.sh' im Repo-Verzeichnis ausfuehren (aktualisiert die systemd-Unit inkl. ReadWritePaths)." >&2
     fi
@@ -928,4 +1046,5 @@ schoner=$schoner_sha"
     fi
 fi
 
+rollback_hint
 echo "Updated to $target."

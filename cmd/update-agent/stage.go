@@ -49,6 +49,12 @@ func (a *updateAgent) programIs(commit string) bool {
 	return commit != "" && c == commit && sum != "" && sum == a.programSum()
 }
 
+// newProgramIn: Das neue Programm steht schon in bin/pdh (evtl. noch nicht ganz abgeschlossen). Dann lief es
+// womöglich und hat die Datenbank geändert: nie mehr nur das Programm zurückdrehen.
+func (a *updateAgent) newProgramIn(target string) bool {
+	return a.stageOf(target) == stageHalf || a.programIs(target)
+}
+
 // programKept: das bisherige Programm zu commit ist für den Rückweg aufgehoben.
 func programKept(commit string) bool {
 	c, _, _ := strings.Cut(strings.TrimSpace(readStage(".rueckweg")), " ")

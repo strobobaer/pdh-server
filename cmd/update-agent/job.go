@@ -63,6 +63,8 @@ type singleJob struct {
 	RbStep       string       `json:"rb_step"`   // nächster Schritt im Zurücksetzen
 	RbAt         time.Time    `json:"rb_at"`     // Beginn der Prüfung nach dem Zurücksetzen
 	RbTries      int          `json:"rb_tries"`  // Läufe von --rollback in diesem Zurücksetzen
+	// NoLockMax: nach einer langen Unterbrechung fortgesetzt – für die Prüfung gilt nur noch jobVerifyWait
+	NoLockMax bool `json:"no_lock_max"`
 	// WithOS: Haken „Betriebssystem mit einspielen“ beim Start (Wert bleibt, auch wenn der Haken später fällt)
 	WithOS bool    `json:"with_os"`
 	OS     osSteps `json:"os"` // Pakete nach dem Neustart mit der neuen Version (Phase UpRelease)
@@ -110,6 +112,9 @@ func (a *updateAgent) loadSingleJob() {
 		log.Printf("update: update-job.json nicht lesbar: %v", err)
 		return
 	}
+	if s.Job.Phase == ha.UpVerifyNew {
+		a.jobGrace(&s)
+	}
 	a.sj.mu.Lock()
 	a.sj.job = s
 	a.sj.mu.Unlock()
@@ -132,6 +137,17 @@ func (a *updateAgent) loadSingleJob() {
 			}
 		}
 	}
+}
+
+// jobGrace: Der Auftrag prüft nach einer Unterbrechung weiter. Sind die Fristen dabei (fast) abgelaufen, bekommt
+// die neue Version noch einmal die normale Prüffrist – das PDH startet vielleicht gerade erst.
+func (a *updateAgent) jobGrace(s *singleJob) {
+	const least = 2 * time.Minute
+	now := a.now()
+	if now.Sub(s.Job.LockedAt) < time.Duration(s.LockMaxMin)*time.Minute-least && now.Sub(s.Job.PhaseAt) < jobVerifyWait-least {
+		return
+	}
+	s.Job.PhaseAt, s.NoLockMax = now, true
 }
 
 // jobPut übernimmt den Stand eines Schritts und speichert ihn. Ein
@@ -312,8 +328,7 @@ func (a *updateAgent) jobStep(ctx context.Context) bool {
 	case ha.UpCountdown:
 		switch {
 		case j.AbortedBy != "":
-			a.jobUndoCheckout(ctx, &s)
-			a.jobFinish(&s, ha.UpFailed, "Abgebrochen von "+j.AbortedBy, false)
+			a.jobFinish(&s, ha.UpFailed, "Abgebrochen von "+j.AbortedBy+a.jobUndoCheckout(ctx, &s), false)
 		case !now.Before(j.CountdownUntil):
 			a.jobEnter(&s, ha.UpLocked)
 			j.LockedAt = now
@@ -331,7 +346,7 @@ func (a *updateAgent) jobStep(ctx context.Context) bool {
 			a.jobRollback(&s, "Abgebrochen von "+j.AbortedBy, false)
 		case herr == nil:
 			a.jobEnter(&s, ha.UpRelease)
-		case now.Sub(j.LockedAt) >= lockMax:
+		case !s.NoLockMax && now.Sub(j.LockedAt) >= lockMax:
 			a.jobRollback(&s, "Höchstdauer der Sperre überschritten", true)
 		case now.Sub(j.PhaseAt) >= jobVerifyWait:
 			a.jobRollback(&s, "Neue Version antwortet nicht: "+herr.Error(), true)
@@ -380,9 +395,15 @@ func (a *updateAgent) jobPrepare(ctx context.Context, s *singleJob) {
 		case herr == nil && head == j.Old[jobSelf]:
 			a.jobFinish(s, ha.UpFailed, "Neue Version nicht abgerufen: "+err.Error(), false)
 		default:
-			a.jobUndoCheckout(ctx, s)
-			a.jobFinish(s, ha.UpFailed, "Neue Version konnte nicht gebaut werden: "+err.Error(), herr == nil)
+			a.jobFinish(s, ha.UpFailed, "Neue Version konnte nicht gebaut werden: "+err.Error()+a.jobUndoCheckout(ctx, s), herr == nil)
 		}
+		return
+	}
+	if a.stageOf(j.Target) != stageWaiting {
+		// Ein älteres Skript setzt das neue Programm schon beim Bauen ein: Startet das PDH im Countdown neu, änderte
+		// es die Datenbank vor der Rückfallkopie. Hier deshalb nicht weitermachen.
+		a.jobFinish(s, ha.UpFailed, "Das Update-Skript auf dem Server passt nicht zum Update-Agenten – bitte einmalig im PDH-Ordner "+
+			"sudo ./install_update.sh ausführen"+a.jobUndoCheckout(ctx, s), false)
 		return
 	}
 	j.TargetVersion, _ = a.git(ctx, "show", j.Target+":VERSION")
@@ -404,16 +425,23 @@ func (a *updateAgent) jobLocked(ctx context.Context, s *singleJob) {
 			// Noch das alte Programm; es kann seit der Sicherung gelaufen sein. Sperre und Sicherung daher neu.
 			log.Printf("update: vor dem Einsetzen unterbrochen – Sicherung und Einsetzen werden wiederholt")
 			s.Finishing = false
-		case st == stageHalf && j.AbortedBy == "" && !expired:
+		case st == stageHalf && j.AbortedBy == "":
+			// auch nach Ablauf der Sperre: Die neue Version lief evtl. schon, es fehlt nur der Rest
 			log.Printf("update: beim Einsetzen unterbrochen – der Abschluss wird zu Ende geführt")
-			a.jobRunFinish(ctx, s)
+			a.jobRunFinish(ctx, s, true)
 		default:
 			a.jobEnter(s, ha.UpVerifyNew) // prüfen entscheidet
+			a.jobGrace(s)
 		}
 		return
 	}
 	if j.AbortedBy != "" {
 		a.jobAbandon(ctx, s, "Abgebrochen von "+j.AbortedBy)
+		return
+	}
+	if a.stageOf(j.Target) != stageWaiting {
+		// Jemand hat inzwischen von Hand eingegriffen. Eine Kopie von jetzt wäre womöglich schon geändert.
+		a.jobAbandon(ctx, s, "Das vorbereitete Update liegt nicht mehr unverändert bereit")
 		return
 	}
 	db, err := a.jobDBEnv()
@@ -439,34 +467,45 @@ func (a *updateAgent) jobLocked(ctx context.Context, s *singleJob) {
 		return
 	}
 	s.Finishing = true
-	a.jobPut(*s) // vor --finish speichern: der Agent startet danach neu
-	a.jobRunFinish(ctx, s)
+	// vor --finish speichern: Fällt der Rechner danach aus, muss der Agent wissen, dass die Kopie gilt
+	if err := a.jobPut(*s); err != nil {
+		s.Finishing = false
+		a.jobAbandon(ctx, s, "Stand des Auftrags nicht gespeichert: "+err.Error())
+		return
+	}
+	a.jobRunFinish(ctx, s, false)
 }
 
-// jobRunFinish setzt das Gebaute ein (Neustart mit X) und geht zur Prüfung über.
-func (a *updateAgent) jobRunFinish(ctx context.Context, s *singleJob) {
+// jobRunFinish setzt das Gebaute ein (Neustart mit X) und geht zur Prüfung über. resumed: Wiederholung nach einer
+// Unterbrechung, das neue Programm ist schon eingesetzt.
+func (a *updateAgent) jobRunFinish(ctx context.Context, s *singleJob, resumed bool) {
 	if err := a.jobScript(ctx, "--finish"); err != nil {
 		switch {
-		case errors.Is(err, errUpdateBusy):
-			s.Finishing = false // nichts eingesetzt
-			a.jobAbandon(ctx, s, err.Error())
-			return
 		case a.stageOf(s.Job.Target) == stageWaiting:
 			// Noch das alte Programm: Die neue Version lief nie, die Datenbank ist unverändert.
 			s.Finishing = false
 			a.jobAbandon(ctx, s, "Neue Version nicht eingesetzt: "+err.Error())
+			return
+		case resumed || errors.Is(err, errUpdateBusy):
+			// Das neue Programm ist drin; ob es läuft, entscheidet die Prüfung – nicht dieser Fehler.
+			log.Printf("update: Abschluss nicht wiederholt (%v) – die Prüfung entscheidet", err)
+			a.jobEnter(s, ha.UpVerifyNew)
+			a.jobGrace(s)
 			return
 		}
 		a.jobRollback(s, "Neue Version konnte nicht eingesetzt werden: "+err.Error(), true)
 		return
 	}
 	a.jobEnter(s, ha.UpVerifyNew)
+	if resumed {
+		a.jobGrace(s)
+	}
 }
 
 // jobAbandon: Fehler in der Sperre vor dem Neustart – Datenbank unverändert,
 // nur Checkout zurück; X nicht fehlerhaft.
 func (a *updateAgent) jobAbandon(ctx context.Context, s *singleJob, reason string) {
-	a.jobUndoCheckout(ctx, s)
+	reason += a.jobUndoCheckout(ctx, s)
 	a.jobUnlock(ctx, s)
 	if !s.Job.LockedAt.IsZero() {
 		// pdh lief evtl. schon nicht mehr (vor der Sicherung gestoppt): alter Stand wieder an
@@ -538,10 +577,17 @@ func (a *updateAgent) jobRollbackStep(ctx context.Context, s *singleJob) {
 			}
 		case rbProgram:
 			// Vor der Datenbank: Startet pdh ab jetzt unverhofft, ist es nie die neue Version an der alten Datenbank.
-			if programKept(old) {
-				if err := a.jobScript(ctx, "--program-back", old); err != nil {
-					log.Printf("update: altes Programm nicht vorab eingesetzt: %v", err)
+			if err := a.jobProgramBack(ctx, j.Target, old); err != nil {
+				// Ohne das alte Programm bleibt auch die Datenbank, wie sie ist: Beide passen so zusammen.
+				j.Result += "; bisheriges Programm nicht wieder eingesetzt: " + err.Error() +
+					" – die Datenbank wurde nicht zurückgespielt, es bleibt die neue Version. Bitte von Hand prüfen"
+				if err := a.jobHost(ctx, jobStartScript, nil); err != nil {
+					j.Result += "; pdh nicht wieder gestartet: " + err.Error()
 				}
+				log.Printf("update: ALARM: %s", j.Result)
+				a.jobUnlock(ctx, s)
+				a.jobFinish(s, ha.UpFailed, j.Result, j.MarkFaulty)
+				return
 			}
 			s.RbStep = rbRestore
 		case rbRestore:
@@ -554,23 +600,37 @@ func (a *updateAgent) jobRollbackStep(ctx context.Context, s *singleJob) {
 			s.RbTries++
 			a.jobPut(*s) // der Agent startet am Ende von --rollback neu
 			if err := a.jobScript(ctx, "--rollback", old); err != nil {
-				j.Result += "; alter Stand nicht eingespielt: " + err.Error()
+				msg := "; alter Stand nicht eingespielt: " + err.Error()
 				if a.programIs(old) {
 					// Das alte Programm ist schon zurück: Es läuft auch ohne den vollständigen Lauf.
-					if err := a.jobHost(ctx, jobStartScript, nil); err != nil {
-						log.Printf("update: ALARM: pdh nicht wieder gestartet: %v", err)
+					if serr := a.jobHost(ctx, jobStartScript, nil); serr == nil {
+						j.Result += msg + " (das bisherige Programm läuft wieder)"
+						s.RbAt = a.now()
+						break
 					} else {
-						j.Result += " (das bisherige Programm läuft wieder)"
+						msg += "; pdh nicht gestartet: " + serr.Error()
 					}
 				}
+				log.Printf("update: ALARM: Zurückdrehen, Lauf %d: %s", s.RbTries, strings.TrimPrefix(msg, "; "))
+				if s.RbTries < rbMaxTries {
+					a.sleepFn()(30 * time.Second)
+					s.RbStep = rbScript
+					break
+				}
+				j.Result += msg
 			}
 			s.RbAt = a.now()
 		default: // rbVerify
 			now := a.now()
+			err := a.pdhHealthy(ctx, j.OldVersion, old)
 			if s.RbAt.IsZero() {
 				s.RbAt = now
+				if err != nil { // nach einem Neustart des Agenten: läuft pdh schon, ändert das nichts
+					if serr := a.jobHost(ctx, jobStartScript, nil); serr != nil {
+						log.Printf("update: ALARM: pdh nicht gestartet: %v", serr)
+					}
+				}
 			}
-			err := a.pdhHealthy(ctx, j.OldVersion, old)
 			if err != nil && now.Sub(s.RbAt) < jobVerifyWait {
 				return
 			}
@@ -586,11 +646,48 @@ func (a *updateAgent) jobRollbackStep(ctx context.Context, s *singleJob) {
 }
 
 // jobUndoCheckout: Checkout und gebaute Dateien zurück auf den alten Stand,
-// ohne Neustart (das laufende pdh ist noch der alte Stand).
-func (a *updateAgent) jobUndoCheckout(ctx context.Context, s *singleJob) {
+// ohne Neustart (das laufende pdh ist noch der alte Stand). Rückgabe: Zusatz für die Meldung, falls die neue
+// Version schon von Hand eingesetzt ist – dann bleibt sie, denn die Datenbank kann schon geändert sein.
+func (a *updateAgent) jobUndoCheckout(ctx context.Context, s *singleJob) string {
+	if a.newProgramIn(s.Job.Target) {
+		log.Printf("update: die neue Version ist schon eingesetzt – nicht zurückgedreht")
+		return "; die neue Version wurde inzwischen von Hand eingesetzt und bleibt"
+	}
 	if err := a.jobScript(ctx, "--rollback", s.Job.Old[jobSelf], "--no-restart"); err != nil {
 		log.Printf("update: Checkout nicht zurückgedreht: %v", err)
 	}
+	return ""
+}
+
+// jobProgramBack stellt sicher, dass in bin/pdh das alte Programm liegt: aus der Ablage, sonst neu gebaut. nil nur,
+// wenn es wirklich drin ist – erst dann darf die Datenbank zurück.
+func (a *updateAgent) jobProgramBack(ctx context.Context, target, old string) error {
+	if a.programIs(old) {
+		return nil
+	}
+	if programKept(old) {
+		err := a.jobScript(ctx, "--program-back", old)
+		if err == nil && a.programIs(old) {
+			return nil
+		}
+		log.Printf("update: altes Programm nicht aus der Ablage eingesetzt (%v) – es wird neu gebaut", err)
+	}
+	var err error
+	for i := 1; i <= rbMaxTries; i++ {
+		// Der Quelltext kann schon auf einem Stand mit älterem Skript stehen; das vermerkt .eingesetzt nicht. Dann zählt,
+		// dass der Lauf gelang und nicht mehr das neue Programm in bin/ liegt.
+		if err = a.jobScript(ctx, "--rollback", old, "--no-restart"); err == nil {
+			if !a.newProgramIn(target) {
+				// „vollständig“ erst nach dem Lauf mit Neustart (installUnfinished)
+				_ = os.Remove(filepath.Join(buildStageDir, ".built-commit"))
+				return nil
+			}
+			err = errors.New("in bin/ liegt weiter das neue Programm")
+		}
+		log.Printf("update: ALARM: altes Programm nicht gebaut (Versuch %d): %v", i, err)
+		a.sleepFn()(30 * time.Second)
+	}
+	return err
 }
 
 // jobUnlock: Sperr-Vermerk in der Datenbank entfernen (nur nach der Sperre).
