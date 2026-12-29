@@ -127,7 +127,7 @@
     <!-- Bearbeiten -->
     {{if or .Editing (not .NewFrame)}}<div class="card">
       <div class="card-title">Bearbeiten</div>
-      <form method="POST" action="/it/{{.Asset.ID}}/edit-web">
+      <form method="POST" action="/it/{{.Asset.ID}}/edit-web" data-refuse-stay>
         <div class="form-group">
           <label class="form-label">Name</label>
           <input name="name" class="form-input" value="{{.Asset.Name}}" required>
