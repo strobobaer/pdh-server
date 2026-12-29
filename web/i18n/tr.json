@@ -29,6 +29,7 @@
  "Die Farbe ist ungültig (erlaubt: #RGB oder #RRGGBB, z. B. #000000)": "Renk geçersiz (izin verilen: #RGB veya #RRGGBB, örn. #000000)",
  "Die Schriftart ist ungültig": "Yazı tipi geçersiz",
  "Zwischenspeicher (Valkey)": "Önbellek (Valkey)",
+ "Kennwort-Tresor": "Parola kasası",
  "Das PDF konnte gerade nicht erzeugt werden.": "PDF şu anda oluşturulamadı.",
  "Der Schein konnte gerade nicht gelesen werden.": "Form şu anda okunamadı.",
  "Für Scheine und Prüfprotokolle gilt der Rückfall sofort bei jedem Ausdruck.": "Formlar ve kontrol tutanakları için yedek ayar her yazdırmada hemen geçerlidir.",

@@ -1,6 +1,6 @@
 # Kennwort-Tresor, Etappe 1 „Dienst“ – Bauplan, 29.12.2026
 
-Entwurf: `specs/2026-12-29-kennwort-tresor-design.md`. Version vorläufig 0.82.501, Migration ab 585. Nur Etappe 1: kein Verbund (2),
+Entwurf: `specs/2026-12-29-kennwort-tresor-design.md`. Version vorläufig 0.82.502, Migration ab 585. Nur Etappe 1: kein Verbund (2),
 keine Personen, keine Seite „Kennwörter“, kein Widget, kein Cloudflare (3).
 
 ## Festlegungen
@@ -30,3 +30,12 @@ keine Personen, keine Seite „Kennwörter“, kein Widget, kein Cloudflare (3).
 6. **Probe im systemd-Container** (Ubuntu, PostgreSQL, nginx, Fangpostfach): einrichten, Testmail, einschalten, Sperre, Update vor und
    zurück, Abbruch mittendrin, rückspielen, abschalten, entfernen. Funde beheben.
 7. **Handbuch, Änderungsprotokoll, Übersetzungen, AGENTS.md**, Prüfläufe.
+
+## Festlegungen beim Bau (weichen vom Entwurf ab oder ergänzen ihn)
+
+- Die nginx-Seite schreibt der Tresor-Code selbst (`vault_nginx.go`), nicht eine neue Rolle in `certs.go`; Zertifikat und Prüfung
+  „stört die Seite einen anderen Namen?“ kommen aus den vorhandenen Bausteinen.
+- Anfragen, die über Cloudflare kommen (`CF-Connecting-IP`), weist die Seite bis Etappe 3 ab.
+- Anhänge sind im Tresor aus (Grenze 0), Organisationen legt bis Etappe 3 niemand an (`ORG_CREATION_USERS=none`).
+- `vault.use` und `vault.manage` gibt es schon, sie wirken erst mit Etappe 3. Widget und Seite „Kennwörter“ kommen dort.
+- Der Testverbund kann den Tresor erst mit Etappe 2 einschalten; bis dahin ist die Probe im Labor die einzige.

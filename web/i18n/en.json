@@ -29,6 +29,7 @@
  "Die Farbe ist ungültig (erlaubt: #RGB oder #RRGGBB, z. B. #000000)": "The colour is invalid (allowed: #RGB or #RRGGBB, e.g. #000000)",
  "Die Schriftart ist ungültig": "The font is invalid",
  "Zwischenspeicher (Valkey)": "Cache (Valkey)",
+ "Kennwort-Tresor": "Password vault",
  "Das PDF konnte gerade nicht erzeugt werden.": "The PDF could not be created right now.",
  "Der Schein konnte gerade nicht gelesen werden.": "The form could not be read right now.",
  "Für Scheine und Prüfprotokolle gilt der Rückfall sofort bei jedem Ausdruck.": "For forms and inspection reports the fallback applies immediately on every print.",

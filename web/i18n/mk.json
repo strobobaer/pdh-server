@@ -29,6 +29,7 @@
  "Die Farbe ist ungültig (erlaubt: #RGB oder #RRGGBB, z. B. #000000)": "Бојата е неважечка (дозволено: #RGB или #RRGGBB, на пр. #000000)",
  "Die Schriftart ist ungültig": "Фонтот е неважечки",
  "Zwischenspeicher (Valkey)": "Кеш (Valkey)",
+ "Kennwort-Tresor": "Трезор за лозинки",
  "Das PDF konnte gerade nicht erzeugt werden.": "PDF не може да се создаде сега.",
  "Der Schein konnte gerade nicht gelesen werden.": "Образецот не може да се прочита сега.",
  "Für Scheine und Prüfprotokolle gilt der Rückfall sofort bei jedem Ausdruck.": "За образци и протоколи за проверка резервната варијанта важи веднаш при секое печатење.",
