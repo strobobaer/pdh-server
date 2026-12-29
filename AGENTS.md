@@ -622,6 +622,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Terminal. In der Vorschau wählbar: Drucker, Anzahl, Vorlage bzw. Hoch-/Querformat, das Bild passt sich an. Ein gemeinsamer Baustein
     statt einzelner `window.print()`; auch der Direktdruck (`/inventory/labels/print`, `/a/labels/print`, `/procurement/kanban/{id}/print`)
     sendet erst nach „Drucken“ und nie doppelt.
+    **Auch beim Erstellen einer PDF** (Anwender 29.12.): erst Vorschau, dann „Als PDF speichern“, „Drucken“ oder „Abbrechen“; abgelegt oder
+    verschickt wird erst nach der Bestätigung. Automatische PDFs (Zeitplan, Mailversand) laufen ohne Vorschau weiter.
 
 ### Wartet auf den Anwender
 
