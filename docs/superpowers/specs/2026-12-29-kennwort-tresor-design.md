@@ -58,7 +58,7 @@ Das PDH prüft nach jedem Update mit einem Probeabruf und schaltet den Abgleich 
 **Eigenheiten des Imports:** Er ersetzt die Mitglieder einer Gruppe jedes Mal ganz (immer vollständig senden); `overwriteExisting` bleibt
 immer **aus** (löscht sonst Mitglieder); „Owner“ fasst er nie an; er gibt Entzogenen den Zugang zurück, sobald sie wieder in der Liste
 stehen. **Gruppen sind in Vaultwarden Beta** („contains known issues“) und ab Werk aus [Q21]. Das ist das größte technische Risiko und wird
-in Etappe 1 geprüft. Rückfall: Sammlungen je Person von Hand zuweisen; das PDH zeigt dann nur, was zu tun ist.
+in Etappe 0 geprüft. Rückfall: Sammlungen je Person von Hand zuweisen; das PDH zeigt dann nur, was zu tun ist.
 
 **Anmeldung über das PDH (OpenID Connect):** Vaultwarden kann es, das Master-Kennwort bleibt trotzdem nötig [Q22]. Das PDH müsste
 **Anbieter** werden. `mcp_oauth.go` gibt nur eigene Schlüssel an feste Ziele aus; es fehlen Anbieter-Beschreibung, signierter Ausweis
@@ -83,7 +83,8 @@ dann braucht man Kennwörter. „Vertraute Geräte“ statt Master-Kennwort (neu
   nur der Vergleich des Fingerabdrucks beim Bestätigen. PDH-Versand über Microsoft Graph kann Vaultwarden nicht mitbenutzen.
 - **Adresse:** eigene Unteradresse, z. B. `tresor.<domain>`, mit Zertifikat aus `certs.go` (Let's Encrypt über DNS, kein offener Port nötig).
   Neu: eine nginx-Seite der Rolle „tresor“ im Agenten (`certSiteConf` ist das Muster, WebSocket ist dort schon enthalten). Kein Unterpfad:
-  Tresor und PDH hätten sonst dieselbe Herkunft im Browser, eine Lücke im PDH träfe den Tresor. Kein Einbetten; Vaultwarden verbietet das.
+  Tresor und PDH hätten sonst dieselbe Herkunft im Browser, eine Lücke im PDH träfe den Tresor. Kein Einbetten ins PDH (ab Werk
+  gesperrt, und so soll es bleiben).
 
 ## 5. Einfügen in vorhandene Muster
 
@@ -97,8 +98,8 @@ dann braucht man Kennwörter. „Vertraute Geräte“ statt Master-Kennwort (neu
 | Wiederaufbau | `dr_apps.go`, `pdh-restore.sh` | neue Quelle `/var/lib/pdh-tresor` und Einstellungen; Datenbank steckt in der Grundsicherung |
 | Ausfallschutz | `nextcloud.go` in `cmd/pdh-ha` | siehe 6 |
 
-**Sicherung:** Grundsicherung samt Protokollen (Wiederaufbau) enthält die Tresor-Datenbank von selbst; die Sicherung in der Oberfläche nach
-meinem Stand nur das PDH (zu prüfen). Ein Zurückspielen des ganzen Servers setzt auch den Tresor zurück: Neuere Kennwörter fehlen dann.
+**Sicherung:** Grundsicherung samt Protokollen (Wiederaufbau) enthält die Tresor-Datenbank von selbst; die Sicherung in der Oberfläche nur die
+Tabellen des PDH (`backup.go`). Ein Zurückspielen des ganzen Servers setzt auch den Tresor zurück: Neuere Kennwörter fehlen dann.
 Deshalb zusätzlich täglich ein eigener `pg_dump`, einzeln zurückspielbar. Sicherungen enthalten nur verschlüsselte Tresore, aber Adressen im
 Klartext, und ein schwaches Master-Kennwort lässt sich daraus in Ruhe erraten: Sicherungsziel schützen, langes Master-Kennwort verlangen.
 
