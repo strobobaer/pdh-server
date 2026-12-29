@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -16,7 +18,7 @@ import (
 	"pdh/internal/modules/it/netsync"
 )
 
-// SNMP v3 als dritte Quelle des IT-Netzabgleichs (0.80.22). Anders als bei UniFi und Omada
+// SNMP als dritte Quelle des IT-Netzabgleichs (0.80.22). Anders als bei UniFi und Omada
 // gibt es keinen Controller: Jedes Gerät der Liste (it_snmp_targets) wird einzeln gefragt.
 // „Quelle nicht erreichbar“ gibt es deshalb nur als Sturm-Schutz – siehe Fetch.
 
@@ -36,13 +38,15 @@ const (
 	snmpStreakIntervals = 3
 	snmpStreakMinGap    = 5 * time.Minute
 
-	snmpStormText     = "Kein Gerät antwortet – Netz des PDH-Servers oder Freischaltung prüfen"
+	snmpStormText     = "Kein Gerät antwortet – Netz des PDH-Servers und Freischaltung prüfen, bei v1/v2c auch die Community"
 	snmpNoneAskedText = "Kein Gerät konnte gefragt werden – Zugangsprofile und Adressen prüfen"
 	snmpSkippedText   = "In diesem Lauf nicht gefragt – Zeitlimit des Abgleichs erreicht"
 	snmpNeverText     = "Hat diesem Server noch nie geantwortet – Adresse, Profil und Freischaltung für diesen Server prüfen"
-	snmpDetachedNote  = "Das IT-Asset ist vom Abgleich getrennt – am Asset ‚Wieder verbinden‘ wählen"
+	// v1/v2c: Eine falsche Community lehnt das Gerät nicht ab, es schweigt.
+	snmpNeverCommunityText = "Hat diesem Server mit diesem Zugang noch nicht geantwortet – Adresse, Community und Freischaltung für diesen Server prüfen (bei falscher Community schweigt das Gerät)"
+	snmpDetachedNote       = "Das IT-Asset ist vom Abgleich getrennt – am Asset ‚Wieder verbinden‘ wählen"
 	// snmpStormNotice: Meldung an die Verantwortlichen bei anhaltendem Totalausfall (%s = Dauer).
-	snmpStormNotice = "SNMP: Seit %s antwortet kein Gerät. Entweder ist das Netz des PDH-Servers gestört oder alle SNMP-Geräte sind ausgefallen."
+	snmpStormNotice = "SNMP: Seit %s antwortet kein Gerät. Entweder ist das Netz des PDH-Servers gestört oder alle SNMP-Geräte sind ausgefallen. Bei v1/v2c kann es auch an einer geänderten Community liegen."
 )
 
 // errSNMPStorm: Kein Gerät hat geantwortet. Als Fehler von Fetch setzt der Abgleich alle
@@ -96,6 +100,26 @@ type snmpRunTarget struct {
 
 func (t snmpRunTarget) addr() string { return net.JoinHostPort(t.Host, strconv.Itoa(t.Port)) }
 
+// access: Adresse samt Zugang für „hat schon geantwortet“. v3 meldet einen falschen Zugang
+// als Ablehnung; bei v1/v2c schweigt das Gerät dann. Deshalb gehört dort die Community (als
+// Prüfsumme) dazu: Nach einer Änderung muss das Gerät erst wieder antworten, bevor sein
+// Schweigen als Ausfall zählt – ein Tippfehler im Profil löst keine Offline-Tickets aus.
+func (t snmpRunTarget) access() string {
+	if m, ok := snmp.ModeOf(t.cfg.Mode); !ok || !m.Community {
+		return t.addr()
+	}
+	sum := sha256.Sum256([]byte(t.cfg.Community))
+	return t.addr() + "|" + t.cfg.Mode + "|" + hex.EncodeToString(sum[:])
+}
+
+// neverText: Hinweis, solange das Gerät diesem Server noch nie geantwortet hat.
+func (t snmpRunTarget) neverText() string {
+	if m, ok := snmp.ModeOf(t.cfg.Mode); ok && m.Community {
+		return snmpNeverCommunityText
+	}
+	return snmpNeverText
+}
+
 // snmpRun: Ergebnis eines Geräts in einem Lauf.
 type snmpRun struct {
 	t     snmpRunTarget
@@ -118,7 +142,7 @@ type snmpSource struct {
 	last        []snmpRun           // letzter Lauf, für AfterApply
 	pingBudget  time.Duration       // Zeit für den ersten Teil eines Laufs (Tests kürzen)
 
-	// Abfrage-Strecke dieses Servers: answered merkt je Geräte-ID die Adresse, unter der
+	// Abfrage-Strecke dieses Servers: answered merkt je Geräte-ID die Adresse (bei v1/v2c samt Zugang, access), unter der
 	// das Gerät diesem Server seit Beginn der Strecke geantwortet hat (auch ablehnend).
 	// Nur ein solches Gerät kann „offline“ werden. Die Strecke lebt im Speicher: Sie
 	// beginnt mit dem Programmstart neu und nach einer langen Pause (lastFetch).
@@ -186,7 +210,7 @@ func snmpState(k snmp.Kind) netsync.State {
 // targets: alle Geräte der Liste mit ihrem Zugang (auch ausgeschaltete).
 func (s *snmpSource) targets(ctx context.Context) ([]snmpRunTarget, error) {
 	rows, err := s.h.db.Query(ctx, `SELECT t.id::text, t.host, t.port, t.enabled,
-			p.id::text, p.name, p.username, p.auth_proto, p.auth_secret_enc, p.priv_proto, p.priv_secret_enc
+			p.id::text, `+snmpProfileCols+`
 		FROM it_snmp_targets t JOIN it_snmp_profiles p ON p.id = t.profile_id
 		ORDER BY t.created_at, t.id LIMIT $1`, snmpMaxTargets)
 	if err != nil {
@@ -201,17 +225,18 @@ func (s *snmpSource) targets(ctx context.Context) ([]snmpRunTarget, error) {
 	var out []snmpRunTarget
 	for rows.Next() {
 		var t snmpRunTarget
-		var pid, name, user, ap, ae, pp, pe string
-		if err := rows.Scan(&t.ID, &t.Host, &t.Port, &t.Enabled, &pid, &name, &user, &ap, &ae, &pp, &pe); err != nil {
+		var pid string
+		var e snmpProfileEnc
+		if err := rows.Scan(append([]any{&t.ID, &t.Host, &t.Port, &t.Enabled, &pid}, e.dest()...)...); err != nil {
 			return nil, err
 		}
 		p, ok := profs[pid]
 		if !ok {
-			p.p, p.err = s.h.snmpDecryptProfile(name, user, ap, ae, pp, pe)
+			p.p, p.err = s.h.snmpDecryptProfile(e)
 			profs[pid] = p
 		}
 		if p.err != nil {
-			t.cfgErr = "Profil „" + name + "“: Kennwörter nicht lesbar – im Profil neu eintragen"
+			t.cfgErr = "Profil „" + e.name + "“: Zugangsdaten nicht lesbar – im Profil neu eintragen"
 		} else {
 			t.cfg = p.p.config(t.Host, t.Port)
 		}
@@ -273,17 +298,17 @@ func (s *snmpSource) Fetch(ctx context.Context) (netsync.Snapshot, error) {
 	}
 
 	// Gemerktes von entfernten Geräten und von Geräten mit geänderter Adresse vergessen.
-	listed := map[string]string{}
+	listed, access := map[string]string{}, map[string]string{}
 	for _, t := range targets {
-		listed[t.ID] = t.addr()
+		listed[t.ID], access[t.ID] = t.addr(), t.access()
 	}
 	for id, sd := range s.seen {
 		if addr, ok := listed[id]; !ok || addr != sd.addr {
 			delete(s.seen, id)
 		}
 	}
-	for id, addr := range s.answered {
-		if listed[id] != addr {
+	for id, a := range s.answered {
+		if access[id] != a {
 			delete(s.answered, id)
 		}
 	}
@@ -381,12 +406,12 @@ func (s *snmpSource) Fetch(ctx context.Context) (netsync.Snapshot, error) {
 		switch r.kind {
 		case snmp.KindNone, snmp.KindAuth:
 			alive = true
-			s.answered[r.t.ID] = r.t.addr()
+			s.answered[r.t.ID] = r.t.access()
 		}
 		reached = reached || (r.kind != snmp.KindConfig && r.kind != snmp.KindResolve)
-		if r.kind == snmp.KindTimeout && s.answered[r.t.ID] != r.t.addr() {
+		if r.kind == snmp.KindTimeout && s.answered[r.t.ID] != r.t.access() {
 			// Hat diesem Server noch nie geantwortet: kein Ausfall, sondern unbekannt.
-			r.state, r.msg = netsync.StateUnknown, snmpNeverText
+			r.state, r.msg = netsync.StateUnknown, r.t.neverText()
 		}
 	}
 	if enabled >= snmpStormMin && !alive {

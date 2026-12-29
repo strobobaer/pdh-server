@@ -30,7 +30,7 @@
   {{template "icon-button" (dict "Action" "back" "Href" "/it")}}
   <div style="flex:1 1 200px;min-width:0">
     <h1><i class="ti ti-network"></i> Netz-Abgleich</h1>
-    <p style="font-size:12px;color:var(--muted);margin-top:3px">Netzgeräte aus UniFi, TP-Link Omada und per SNMP v3 als IT-Assets, Clients als Vorschläge – mit Zustand und Alarm-Tickets bei Ausfall.</p>
+    <p style="font-size:12px;color:var(--muted);margin-top:3px">Netzgeräte aus UniFi, TP-Link Omada und per SNMP als IT-Assets, Clients als Vorschläge – mit Zustand und Alarm-Tickets bei Ausfall.</p>
   </div>
   {{if .CanSetup}}
   <form method="POST" action="/it/net/run" style="margin:0">

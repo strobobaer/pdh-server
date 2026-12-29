@@ -204,7 +204,7 @@ var (
 	setupParamEndRe = regexp.MustCompile(`[&#\s"'<>]`)
 	setupPercentRe  = regexp.MustCompile(`%[0-9a-fA-F]{2}`)
 	// Namen, die Zugangsdaten tragen: die ersten überall am Ende, die kurzen nur als eigenes Wort.
-	setupSecretParamRe = regexp.MustCompile(`(token|secret|password|passwd|kennwort|signature|api_?key|access_?key(_?id)?|private_?key|credentials?|authorization)$|(^|[_.])(sig|key|auth|pwd|pass|pw|jwt|sas|hmac)$`)
+	setupSecretParamRe = regexp.MustCompile(`(token|secret|password|passwd|kennwort|signature|api_?key|access_?key(_?id)?|private_?key|credentials?|authorization|community)$|(^|[_.])(sig|key|auth|pwd|pass|pw|jwt|sas|hmac)$`)
 )
 
 const setupRedacted = "•••"

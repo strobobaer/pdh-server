@@ -67,7 +67,7 @@ var testCopySeed = []string{
 		VALUES ('tk-lw', 'TK', 'smb', '//x/y', true, true, true, true, true)`,
 
 	// Geräte und Anlagen
-	`INSERT INTO it_snmp_profiles (id, name) VALUES ('00000000-0000-7000-8000-000000000040', 'TK SNMP')`,
+	`INSERT INTO it_snmp_profiles (id, name, mode, community_enc) VALUES ('00000000-0000-7000-8000-000000000040', 'TK SNMP', 'v2c', 'v1:x')`,
 	`INSERT INTO it_snmp_targets (host, profile_id, enabled) VALUES ('192.0.2.9', '00000000-0000-7000-8000-000000000040', true)`,
 	`INSERT INTO it_assets (id, name, created_by, infrastructure_id, net_monitored, net_state)
 		VALUES ('00000000-0000-7000-8000-000000000041', 'TK Switch', '00000000-0000-7000-8000-000000000001',
@@ -144,6 +144,7 @@ var testCopyChecks = []struct{ query, copied, normal string }{
 	{`SELECT COUNT(*)::text FROM microsoft_user_connections`, "0", "1"},
 	{`SELECT concat_ws(' ', auto_mount, use_data, use_import_export, use_backup, use_documents) FROM network_drives WHERE key = 'tk-lw'`, "f f f f f", "t t t t t"},
 	{`SELECT enabled::text FROM it_snmp_targets WHERE host = '192.0.2.9'`, "false", "true"},
+	{`SELECT community_enc FROM it_snmp_profiles WHERE name = 'TK SNMP'`, "", "v1:x"},
 	{`SELECT net_monitored::text FROM it_assets WHERE name = 'TK Switch'`, "false", "true"},
 	{`SELECT it_asset_id::text IS NOT NULL || '' FROM tickets WHERE title = 'TK Ticket'`, "true", "true"},
 	{`SELECT active::text FROM kiosk_terminals WHERE name = 'TK Terminal'`, "false", "true"},

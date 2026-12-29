@@ -168,7 +168,7 @@ type ITNetSourceView struct {
 const itNetOmadaNote = "Die Omada-Anbindung ist noch nicht an einem echten Controller erprobt."
 
 // itNetSNMPNote: ebenso für SNMP, solange es keine Abnahme an echten Geräten gab.
-const itNetSNMPNote = "SNMP v3 ist noch nicht an echten Switches und Druckern erprobt."
+const itNetSNMPNote = "SNMP ist noch nicht an echten Switches und Druckern erprobt."
 
 // itNetSourceViews: Status aller Quellen für die Seite.
 func (h *Handler) itNetSourceViews(r *http.Request) []ITNetSourceView {
@@ -187,12 +187,11 @@ func (h *Handler) itNetSourceViews(r *http.Request) []ITNetSourceView {
 			v.PermHint = "Die Verbindung richtet eine Person mit dem Recht „Namen im Haus eintragen (UniFi)“ in den Server-Einstellungen ein."
 		case itNetSourceSNMP:
 			// „verbunden“ heißt hier: Es gibt mindestens ein Zugangsprofil.
-			v.Title = "Quelle SNMP v3"
 			v.Connected = h.snmpProfileCount(ctx) > 0
 			v.CanConnect = h.itNetCan(r, permSNMP, "") || h.itNetCan(r, permSNMPAdmin, "")
 			v.ConfigURL = "/admin/server-config?tab=snmp"
 			v.Missing = "Für SNMP gibt es noch kein Zugangsprofil."
-			v.Setup, v.SetupDo = "Ein Zugangsprofil (Benutzer, Verfahren und Kennwörter)", "anlegen"
+			v.Setup, v.SetupDo = "Ein Zugangsprofil (Art der Abfrage und Zugangsdaten)", "anlegen"
 			v.LinkText = "Zugangsprofile in den Server-Einstellungen, Reiter „SNMP“"
 			v.Note = itNetSNMPNote
 			v.PermHint = "Die Zugangsprofile legt eine Person mit dem Recht „SNMP-Zugangsprofile verwalten“ (system.snmp) in den Server-Einstellungen an."

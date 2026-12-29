@@ -108,7 +108,7 @@ var (
 	// Kennwort im Benutzerteil einer Adresse: schema://benutzer:kennwort@host
 	urlUserPassRe = regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*://[^/\s:@"']+):[^@\s/"']+@`)
 	// Wert eines Adress-Parameters, dessen Name nach Geheimnis klingt (?apikey=…, &token=…)
-	urlSecretParamRe = regexp.MustCompile(`(?i)((?:[?&]|\\u0026)[a-z0-9_.-]*(?:pass|pwd|token|secret|key|auth|sig)[a-z0-9_.-]*=)[^&\s#"'\\]+`)
+	urlSecretParamRe = regexp.MustCompile(`(?i)((?:[?&]|\\u0026)[a-z0-9_.-]*(?:pass|pwd|token|secret|key|auth|sig|community)[a-z0-9_.-]*=)[^&\s#"'\\]+`)
 	// Anmeldekopf in Meldungen: „Bearer …“, „Basic …“
 	authHeaderRe = regexp.MustCompile(`(?i)\b(bearer|basic)\s+[a-z0-9._~+/=-]{8,}`)
 )

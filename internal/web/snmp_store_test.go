@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -82,8 +83,8 @@ func TestSNMPStoreProfiles(t *testing.T) {
 		"ohne Name":            func(p *SNMPProfileInput) { p.Name = "  " },
 		"Name zu lang":         func(p *SNMPProfileInput) { p.Name = strings.Repeat("ä", 81) },
 		"ohne Benutzer":        func(p *SNMPProfileInput) { p.User = "" },
-		"MD5":                  func(p *SNMPProfileInput) { p.AuthProto = "md5" },
-		"DES":                  func(p *SNMPProfileInput) { p.PrivProto = "des" },
+		"MD4":                  func(p *SNMPProfileInput) { p.AuthProto = "md4" },
+		"3DES":                 func(p *SNMPProfileInput) { p.PrivProto = "3des" },
 		"kurzes Kennwort":      func(p *SNMPProfileInput) { p.AuthPass = "kurz123" },
 		"ohne Verschlüsselung": func(p *SNMPProfileInput) { p.PrivPass = "" },
 		"gleicher Name":        func(p *SNMPProfileInput) { p.Name = "SWITCHES halle" },
@@ -144,6 +145,100 @@ func TestSNMPStoreProfiles(t *testing.T) {
 	// Programmfehler sind kein Klartext für Anwender.
 	if _, user := snmpUserText(errors.New("pq: kaputt")); user {
 		t.Error("Datenbankfehler als Anwendertext ausgegeben")
+	}
+}
+
+// Art der Abfrage: Vorgabe authPriv; die Community liegt nur verschlüsselt; ein Wechsel löscht,
+// was die neue Art nicht braucht, und verlangt, was fehlt.
+func TestSNMPStoreModes(t *testing.T) {
+	e := newSNMPEnv(t)
+	ctx := context.Background()
+	h, pool := e.h, e.pool
+	const community = "Geheime-Gemeinde-42"
+	type row struct{ mode, user, com, authP, auth, privP, priv string }
+	read := func(id string) (r row) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT mode, username, community_enc, auth_proto, auth_secret_enc, priv_proto, priv_secret_enc
+			FROM it_snmp_profiles WHERE id = $1::uuid`, id).Scan(&r.mode, &r.user, &r.com, &r.authP, &r.auth, &r.privP, &r.priv); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if r := read(e.profile); r.mode != snmp.ModeV3Priv || r.com != "" || r.auth == "" || r.priv == "" {
+		t.Errorf("ohne Angabe der Art: %+v", r)
+	}
+	// Ein Profil, wie es vor der Migration entstand (ohne die neuen Spalten)
+	var alt string
+	if err := pool.QueryRow(ctx, `INSERT INTO it_snmp_profiles (name, username, auth_proto, auth_secret_enc, priv_proto, priv_secret_enc)
+		SELECT 'Bestand', username, auth_proto, auth_secret_enc, priv_proto, priv_secret_enc FROM it_snmp_profiles WHERE id = $1::uuid RETURNING id::text`, e.profile).Scan(&alt); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := h.snmpProfileConfig(ctx, alt, "10.78.0.1", 161); err != nil || cfg.Mode != snmp.ModeV3Priv || cfg.AuthPass != snmpTestAuth || cfg.PrivPass != snmpTestPriv || cfg.Community != "" {
+		t.Errorf("Bestandsprofil: %v %v", cfg, err)
+	}
+
+	in := SNMPProfileInput{Name: "Alt", Mode: snmp.ModeV1, Community: community, User: "überzählig", AuthProto: "sha256", AuthPass: snmpTestAuth}
+	id, err := h.snmpProfileCreate(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := read(id)
+	if r.mode != snmp.ModeV1 || !strings.HasPrefix(r.com, "v1:") || strings.Contains(r.com, community) || r.user+r.authP+r.auth+r.privP+r.priv != "" {
+		t.Errorf("v1: %+v", r)
+	}
+	cfg, err := h.snmpProfileConfig(ctx, id, "10.78.0.1", 161)
+	if err != nil || cfg.Community != community || cfg.Mode != snmp.ModeV1 {
+		t.Fatalf("Zugang: %v %v", cfg, err)
+	}
+	sec := snmpProfileSecrets{Name: "Alt", Mode: snmp.ModeV1, community: community, authPass: "abc-geheim"}
+	if s := fmt.Sprintf("%v %+v %#v %v %#v", sec, sec, sec, cfg, cfg); strings.Contains(s, community) || strings.Contains(s, "abc-geheim") {
+		t.Errorf("Geheimnis in der Ausgabe: %s", s)
+	}
+
+	// v1 → v2c: Community bleibt, leeres Feld heißt unverändert
+	if err := h.snmpProfileUpdate(ctx, id, SNMPProfileInput{Name: "Alt", Mode: snmp.ModeV2c}); err != nil {
+		t.Fatal(err)
+	}
+	if n := read(id); n.mode != snmp.ModeV2c || n.com != r.com {
+		t.Errorf("v2c: %+v", n)
+	}
+	// v2c → v3: fehlende Kennwörter werden verlangt, nichts ändert sich
+	err = h.snmpProfileUpdate(ctx, id, SNMPProfileInput{Name: "Alt", Mode: snmp.ModeV3Priv, User: "pdh", AuthProto: "md5", AuthPass: "12345678", PrivProto: "des"})
+	if !errors.Is(err, errSNMPNeedPriv) || snmpErrField(err) != "priv_pass" {
+		t.Errorf("fehlendes Kennwort: %v (%q)", err, snmpErrField(err))
+	}
+	if n := read(id); n.mode != snmp.ModeV2c || n.com != r.com || n.auth != "" {
+		t.Errorf("abgelehnter Wechsel hat geändert: %+v", n)
+	}
+	if err := h.snmpProfileUpdate(ctx, id, SNMPProfileInput{Name: "Alt", Mode: snmp.ModeV3Priv, User: "pdh", AuthProto: "md5", AuthPass: "12345678", PrivProto: "des", PrivPass: "87654321"}); err != nil {
+		t.Fatal(err)
+	}
+	priv := read(id)
+	if priv.com != "" || priv.auth == "" || priv.priv == "" || priv.authP != "md5" || priv.privP != "des" {
+		t.Errorf("Wechsel auf v3: %+v", priv)
+	}
+	// authPriv → authNoPriv: Anmelde-Kennwort bleibt, Verschlüsselungs-Kennwort weg
+	if err := h.snmpProfileUpdate(ctx, id, SNMPProfileInput{Name: "Alt", Mode: snmp.ModeV3Auth, User: "pdh", AuthProto: "md5"}); err != nil {
+		t.Fatal(err)
+	}
+	if n := read(id); n.auth != priv.auth || n.priv != "" || n.privP != "" {
+		t.Errorf("authNoPriv: %+v", n)
+	}
+	if err := h.snmpProfileUpdate(ctx, id, SNMPProfileInput{Name: "Alt", Mode: snmp.ModeV3NoAuth, User: "pdh"}); err != nil {
+		t.Fatal(err)
+	}
+	if n := read(id); n.auth+n.priv+n.com+n.authP+n.privP != "" || n.user != "pdh" {
+		t.Errorf("noAuthNoPriv: %+v", n)
+	}
+	if cfg, err := h.snmpProfileConfig(ctx, id, "10.78.0.1", 161); err != nil || cfg.Validate() != nil {
+		t.Errorf("Zugang ohne Kennwort: %v %v", cfg, err)
+	}
+	// zurück zur Community: wieder nötig
+	if err := h.snmpProfileUpdate(ctx, id, SNMPProfileInput{Name: "Alt", Mode: snmp.ModeV1}); !errors.Is(err, errSNMPNeedCommunity) || snmpErrField(err) != "community" {
+		t.Errorf("fehlende Community: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE it_snmp_profiles SET mode = 'v4' WHERE id = $1::uuid`, id); snmpPgCode(err) != "23514" {
+		t.Errorf("unbekannte Art in der Datenbank: %v", err)
 	}
 }
 

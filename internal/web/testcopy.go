@@ -45,6 +45,8 @@ var testCopyStatements = []string{
 	`UPDATE network_drives SET auto_mount = false, use_data = false, use_import_export = false, use_backup = false, use_documents = false`,
 	// Netz, Geräte und Anlagen
 	`UPDATE it_snmp_targets SET enabled = false`,
+	// Die Community (v1/v2c) ginge bei „Prüfen“ unverschlüsselt durchs Netz – aus der Testkopie nie
+	`UPDATE it_snmp_profiles SET community_enc = ''`,
 	`UPDATE it_assets SET net_monitored = false`,
 	`UPDATE kiosk_terminals SET active = false`,
 	// nicht löschen: daran hängt das Zugriffsprotokoll (ON DELETE CASCADE)

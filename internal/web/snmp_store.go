@@ -13,9 +13,9 @@ import (
 	"pdh/internal/integrations/snmp"
 )
 
-// SNMP v3 (Zusatz, 0.80.22): Zugangsprofile und Geräteliste in der Datenbank. Die Quelle
+// SNMP (Zusatz, 0.80.22; alle Arten ab 0.82.505): Zugangsprofile und Geräteliste in der Datenbank. Die Quelle
 // des Netz-Abgleichs steht in it_net_snmp.go, die Abfrage selbst in internal/integrations/snmp.
-// Kennwörter liegen nur verschlüsselt in der Datenbank, gehen nie zurück an die Oberfläche
+// Kennwörter und die Community (v1/v2c) liegen nur verschlüsselt in der Datenbank, gehen nie zurück an die Oberfläche
 // und stehen nie im Protokoll.
 
 const (
@@ -39,10 +39,15 @@ var (
 	errSNMPNoProfile    = snmpInputErr("Zugangsprofil nicht gefunden")
 	errSNMPTargetTaken  = snmpInputErr("Dieses Gerät (Adresse und Port) steht schon in der Liste")
 	errSNMPTargetLimit  = snmpInputErr("Höchstens 200 Geräte in der Liste")
-	errSNMPSecretUnread = snmpInputErr("Die Kennwörter des Profils sind nicht lesbar – bitte beide Kennwörter neu eintragen")
+	errSNMPSecretUnread = snmpInputErr("Die hinterlegten Zugangsdaten des Profils sind nicht lesbar – bitte neu eintragen")
 	errSNMPNameMissing  = snmpInputErr("Name des Profils fehlt")
 	errSNMPNameTooLong  = snmpInputErr("Name des Profils: höchstens 80 Zeichen")
-	errSNMPNoDB         = errors.New("snmp: keine Datenbank")
+	errSNMPPort         = snmpInputErr("Port: bitte eine Zahl von 1 bis 65535 eingeben (üblich: 161)")
+	// Beim Ändern: Die gewählte Art braucht eine Angabe, die im Profil noch fehlt.
+	errSNMPNeedCommunity = snmpInputErr("Die gewählte Art braucht eine Community – bitte eingeben")
+	errSNMPNeedAuth      = snmpInputErr("Die gewählte Art braucht das Kennwort der Anmeldung – bitte eingeben")
+	errSNMPNeedPriv      = snmpInputErr("Die gewählte Art braucht das Kennwort der Verschlüsselung – bitte eingeben")
+	errSNMPNoDB          = errors.New("snmp: keine Datenbank")
 )
 
 // snmpValidateHostStub: Platzhalter-Adresse, um ein Profil ohne Gerät zu prüfen.
@@ -73,20 +78,44 @@ func snmpPgCode(err error) string {
 	return ""
 }
 
+// snmpErrField: Name des Formularfelds, zu dem ein Fehler gehört ("" = keines).
+func snmpErrField(err error) string {
+	if f := errField(err); f != "" {
+		return f
+	}
+	if f := snmp.Field(err); f != "" {
+		return f
+	}
+	for _, m := range []struct {
+		err   error
+		field string
+	}{{errSNMPNameMissing, "name"}, {errSNMPNameTooLong, "name"}, {errSNMPNameTaken, "name"}, {errSNMPPort, "port"},
+		{errSNMPTargetTaken, "host"}, {errSNMPNoProfile, "profile"}} {
+		if errors.Is(err, m.err) {
+			return m.field
+		}
+	}
+	return ""
+}
+
 // ── Profile ──────────────────────────────────────────────────
 
-// SNMPProfile: ein Zugangsprofil ohne Kennwörter.
+// SNMPProfile: ein Zugangsprofil ohne Kennwörter und Community. Angaben, die die Art nicht
+// braucht, sind leer.
 type SNMPProfile struct {
 	ID, Name, User       string
+	Mode                 string // Schlüssel aus snmp.Modes
 	AuthProto, PrivProto string // Schlüssel aus snmp.AuthProtos / snmp.PrivProtos
 	Targets              int    // so viele Geräte benutzen das Profil
 	UpdatedAt            time.Time
 }
 
 // SNMPProfileInput: Eingabe für Anlegen und Ändern. Beim Ändern heißt ein leeres
-// Kennwort „unverändert“.
+// Kennwort (eine leere Community) „unverändert“. Mode "" gilt als v3 mit Anmeldung und
+// Verschlüsselung.
 type SNMPProfileInput struct {
 	Name, User          string
+	Mode, Community     string
 	AuthProto, AuthPass string
 	PrivProto, PrivPass string
 }
@@ -99,9 +128,39 @@ func (in *SNMPProfileInput) clean() error {
 	if utf8.RuneCountInString(in.Name) > snmpNameMax {
 		return errSNMPNameTooLong
 	}
-	// Benutzer, Verfahren und Kennwörter prüft das Abfrage-Paket (ohne ein Gerät zu fragen).
-	return snmp.Config{Host: snmpValidateHostStub, Port: snmp.DefaultPort, User: in.User,
+	in.forget()
+	// Art, Benutzer, Community, Verfahren und Kennwörter prüft das Abfrage-Paket (ohne ein Gerät zu fragen).
+	return snmp.Config{Host: snmpValidateHostStub, Port: snmp.DefaultPort, Mode: in.Mode, Community: in.Community, User: in.User,
 		AuthProto: in.AuthProto, AuthPass: in.AuthPass, PrivProto: in.PrivProto, PrivPass: in.PrivPass}.Validate()
+}
+
+// forget leert alles, was die Art nicht braucht – es wird weder geprüft noch gespeichert.
+func (in *SNMPProfileInput) forget() {
+	m, ok := snmp.ModeOf(in.Mode)
+	if !ok {
+		return // Validate lehnt die Art ab
+	}
+	in.Mode = m.Key
+	if !m.Community {
+		in.Community = ""
+	}
+	if !m.User() {
+		in.User = ""
+	}
+	if !m.Auth {
+		in.AuthProto, in.AuthPass = "", ""
+	}
+	if !m.Priv {
+		in.PrivProto, in.PrivPass = "", ""
+	}
+}
+
+// snmpSeal verschlüsselt ein Geheimnis eines Profils; ein leeres bleibt leer.
+func (h *Handler) snmpSeal(plain string) (string, error) {
+	if plain == "" {
+		return "", nil
+	}
+	return encryptSecret(h.pkiKey(), plain)
 }
 
 // snmpProfiles: alle Profile nach Name.
@@ -109,7 +168,7 @@ func (h *Handler) snmpProfiles(ctx context.Context) ([]SNMPProfile, error) {
 	if h.db == nil {
 		return nil, errSNMPNoDB
 	}
-	rows, err := h.db.Query(ctx, `SELECT p.id::text, p.name, p.username, p.auth_proto, p.priv_proto, p.updated_at,
+	rows, err := h.db.Query(ctx, `SELECT p.id::text, p.name, p.mode, p.username, p.auth_proto, p.priv_proto, p.updated_at,
 			(SELECT count(*) FROM it_snmp_targets t WHERE t.profile_id = p.id)
 		FROM it_snmp_profiles p ORDER BY lower(p.name), p.id`)
 	if err != nil {
@@ -119,7 +178,7 @@ func (h *Handler) snmpProfiles(ctx context.Context) ([]SNMPProfile, error) {
 	var out []SNMPProfile
 	for rows.Next() {
 		var p SNMPProfile
-		if err := rows.Scan(&p.ID, &p.Name, &p.User, &p.AuthProto, &p.PrivProto, &p.UpdatedAt, &p.Targets); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Mode, &p.User, &p.AuthProto, &p.PrivProto, &p.UpdatedAt, &p.Targets); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -145,18 +204,22 @@ func (h *Handler) snmpProfileCreate(ctx context.Context, in SNMPProfileInput) (s
 	if err := in.clean(); err != nil {
 		return "", err
 	}
-	auth, err := encryptSecret(h.pkiKey(), in.AuthPass)
+	community, err := h.snmpSeal(in.Community)
 	if err != nil {
 		return "", err
 	}
-	priv, err := encryptSecret(h.pkiKey(), in.PrivPass)
+	auth, err := h.snmpSeal(in.AuthPass)
+	if err != nil {
+		return "", err
+	}
+	priv, err := h.snmpSeal(in.PrivPass)
 	if err != nil {
 		return "", err
 	}
 	var id string
-	err = h.db.QueryRow(ctx, `INSERT INTO it_snmp_profiles (name, username, auth_proto, auth_secret_enc, priv_proto, priv_secret_enc)
-		SELECT $1, $2, $3, $4, $5, $6 WHERE (SELECT count(*) FROM it_snmp_profiles) < $7
-		RETURNING id::text`, in.Name, in.User, in.AuthProto, auth, in.PrivProto, priv, snmpMaxProfiles).Scan(&id)
+	err = h.db.QueryRow(ctx, `INSERT INTO it_snmp_profiles (name, username, auth_proto, auth_secret_enc, priv_proto, priv_secret_enc, mode, community_enc)
+		SELECT $1, $2, $3, $4, $5, $6, $8, $9 WHERE (SELECT count(*) FROM it_snmp_profiles) < $7
+		RETURNING id::text`, in.Name, in.User, in.AuthProto, auth, in.PrivProto, priv, snmpMaxProfiles, in.Mode, community).Scan(&id)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return "", errSNMPProfileLimit
@@ -166,7 +229,9 @@ func (h *Handler) snmpProfileCreate(ctx context.Context, in SNMPProfileInput) (s
 	return id, err
 }
 
-// snmpProfileUpdate ändert ein Profil. Ein leeres Kennwort bleibt, wie es ist.
+// snmpProfileUpdate ändert ein Profil. Ein leeres Kennwort (eine leere Community) bleibt, wie
+// es ist. Was die gewählte Art nicht braucht, wird gelöscht; braucht sie etwas, das noch
+// nicht hinterlegt ist, wird abgelehnt und nichts geändert.
 func (h *Handler) snmpProfileUpdate(ctx context.Context, id string, in SNMPProfileInput) error {
 	if h.db == nil {
 		return errSNMPNoDB
@@ -174,8 +239,14 @@ func (h *Handler) snmpProfileUpdate(ctx context.Context, id string, in SNMPProfi
 	if !itNetUUIDRe.MatchString(id) {
 		return errSNMPNotFound
 	}
-	var authEnc, privEnc string
-	err := h.db.QueryRow(ctx, `SELECT auth_secret_enc, priv_secret_enc FROM it_snmp_profiles WHERE id = $1::uuid`, id).Scan(&authEnc, &privEnc)
+	tx, err := h.db.Begin(ctx) // mit Sperre: zwei gleichzeitige Änderungen dürfen Art und Geheimnisse nicht mischen
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var comEnc, authEnc, privEnc string
+	err = tx.QueryRow(ctx, `SELECT community_enc, auth_secret_enc, priv_secret_enc FROM it_snmp_profiles WHERE id = $1::uuid FOR UPDATE`, id).
+		Scan(&comEnc, &authEnc, &privEnc)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errSNMPNotFound
 	}
@@ -184,27 +255,39 @@ func (h *Handler) snmpProfileUpdate(ctx context.Context, id string, in SNMPProfi
 	}
 	// Leer = unverändert: zum Prüfen das gespeicherte Kennwort einsetzen.
 	check := in
+	check.forget()
+	m, _ := snmp.ModeOf(check.Mode) // unbekannte Art: clean lehnt ab
 	for _, f := range []struct {
+		need      bool
 		pass, enc *string
-	}{{&check.AuthPass, &authEnc}, {&check.PrivPass, &privEnc}} {
-		if *f.pass != "" {
-			if *f.enc, err = encryptSecret(h.pkiKey(), *f.pass); err != nil {
+		field     string
+		missing   error
+	}{{m.Community, &check.Community, &comEnc, "community", errSNMPNeedCommunity},
+		{m.Auth, &check.AuthPass, &authEnc, "auth_pass", errSNMPNeedAuth},
+		{m.Priv, &check.PrivPass, &privEnc, "priv_pass", errSNMPNeedPriv}} {
+		switch {
+		case !f.need:
+			*f.enc = ""
+		case *f.pass != "":
+			if *f.enc, err = h.snmpSeal(*f.pass); err != nil {
 				return err
 			}
-			continue
+		case *f.enc == "":
+			return inField(f.field, f.missing)
+		default:
+			old, derr := decryptSecret(h.pkiKey(), *f.enc)
+			if derr != nil || old == "" {
+				return inField(f.field, errSNMPSecretUnread)
+			}
+			*f.pass = old
 		}
-		old, derr := decryptSecret(h.pkiKey(), *f.enc)
-		if derr != nil || old == "" {
-			return errSNMPSecretUnread
-		}
-		*f.pass = old
 	}
 	if err := check.clean(); err != nil {
 		return err
 	}
-	tag, err := h.db.Exec(ctx, `UPDATE it_snmp_profiles SET name = $2, username = $3, auth_proto = $4, auth_secret_enc = $5,
-			priv_proto = $6, priv_secret_enc = $7, updated_at = now() WHERE id = $1::uuid`,
-		id, check.Name, check.User, check.AuthProto, authEnc, check.PrivProto, privEnc)
+	tag, err := tx.Exec(ctx, `UPDATE it_snmp_profiles SET name = $2, username = $3, auth_proto = $4, auth_secret_enc = $5,
+			priv_proto = $6, priv_secret_enc = $7, mode = $8, community_enc = $9, updated_at = now() WHERE id = $1::uuid`,
+		id, check.Name, check.User, check.AuthProto, authEnc, check.PrivProto, privEnc, check.Mode, comEnc)
 	switch {
 	case snmpPgCode(err) == "23505":
 		return errSNMPNameTaken
@@ -213,7 +296,7 @@ func (h *Handler) snmpProfileUpdate(ctx context.Context, id string, in SNMPProfi
 	case tag.RowsAffected() == 0:
 		return errSNMPNotFound
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 // snmpProfileDelete löscht ein Profil – nur, solange kein Gerät es benutzt (errSNMPProfileInUse).
@@ -238,25 +321,56 @@ func (h *Handler) snmpProfileDelete(ctx context.Context, id string) error {
 
 // snmpProfileSecrets: Zugang eines Profils im Klartext – nur für die Abfrage, nie für die Anzeige.
 type snmpProfileSecrets struct {
-	Name, User           string
-	AuthProto, PrivProto string
-	authPass, privPass   string
+	Name, Mode, User              string
+	AuthProto, PrivProto          string
+	community, authPass, privPass string
 }
 
-func (h *Handler) snmpDecryptProfile(name, user, authProto, authEnc, privProto, privEnc string) (snmpProfileSecrets, error) {
-	p := snmpProfileSecrets{Name: name, User: user, AuthProto: authProto, PrivProto: privProto}
-	var err error
-	if p.authPass, err = decryptSecret(h.pkiKey(), authEnc); err != nil || p.authPass == "" {
+// String verbirgt Community und Kennwörter (für %v und Protokolle).
+func (p snmpProfileSecrets) String() string {
+	return "snmpProfileSecrets{" + p.Name + " " + p.Mode + " " + p.User + "}"
+}
+
+// GoString verbirgt sie auch bei %#v.
+func (p snmpProfileSecrets) GoString() string { return p.String() }
+
+// snmpProfileCols: Spalten eines Profils (Tabelle p) in der Reihenfolge von snmpProfileEnc.dest.
+const snmpProfileCols = `p.name, p.mode, p.username, p.community_enc, p.auth_proto, p.auth_secret_enc, p.priv_proto, p.priv_secret_enc`
+
+// snmpProfileEnc: ein Profil, wie es in der Datenbank steht (Geheimnisse verschlüsselt).
+type snmpProfileEnc struct {
+	name, mode, user, community, authProto, auth, privProto, priv string
+}
+
+func (e *snmpProfileEnc) dest() []any {
+	return []any{&e.name, &e.mode, &e.user, &e.community, &e.authProto, &e.auth, &e.privProto, &e.priv}
+}
+
+// snmpDecryptProfile entschlüsselt genau die Geheimnisse, die die Art braucht.
+func (h *Handler) snmpDecryptProfile(e snmpProfileEnc) (snmpProfileSecrets, error) {
+	p := snmpProfileSecrets{Name: e.name, Mode: e.mode, User: e.user, AuthProto: e.authProto, PrivProto: e.privProto}
+	m, ok := snmp.ModeOf(e.mode)
+	if !ok {
 		return p, errSNMPSecretUnread
 	}
-	if p.privPass, err = decryptSecret(h.pkiKey(), privEnc); err != nil || p.privPass == "" {
-		return p, errSNMPSecretUnread
+	for _, f := range []struct {
+		need bool
+		enc  string
+		out  *string
+	}{{m.Community, e.community, &p.community}, {m.Auth, e.auth, &p.authPass}, {m.Priv, e.priv, &p.privPass}} {
+		if !f.need {
+			continue
+		}
+		var err error
+		if *f.out, err = decryptSecret(h.pkiKey(), f.enc); err != nil || *f.out == "" {
+			return p, errSNMPSecretUnread
+		}
 	}
 	return p, nil
 }
 
 func (p snmpProfileSecrets) config(host string, port int) snmp.Config {
-	return snmp.Config{Host: host, Port: port, User: p.User, AuthProto: p.AuthProto, AuthPass: p.authPass,
+	return snmp.Config{Host: host, Port: port, Mode: p.Mode, Community: p.community, User: p.User, AuthProto: p.AuthProto, AuthPass: p.authPass,
 		PrivProto: p.PrivProto, PrivPass: p.privPass}
 }
 
@@ -268,16 +382,15 @@ func (h *Handler) snmpProfileConfig(ctx context.Context, profileID, host string,
 	if !itNetUUIDRe.MatchString(profileID) {
 		return snmp.Config{}, errSNMPNoProfile
 	}
-	var name, user, ap, ae, pp, pe string
-	err := h.db.QueryRow(ctx, `SELECT name, username, auth_proto, auth_secret_enc, priv_proto, priv_secret_enc
-		FROM it_snmp_profiles WHERE id = $1::uuid`, profileID).Scan(&name, &user, &ap, &ae, &pp, &pe)
+	var e snmpProfileEnc
+	err := h.db.QueryRow(ctx, `SELECT `+snmpProfileCols+` FROM it_snmp_profiles p WHERE p.id = $1::uuid`, profileID).Scan(e.dest()...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return snmp.Config{}, errSNMPNoProfile
 	}
 	if err != nil {
 		return snmp.Config{}, err
 	}
-	p, err := h.snmpDecryptProfile(name, user, ap, ae, pp, pe)
+	p, err := h.snmpDecryptProfile(e)
 	if err != nil {
 		return snmp.Config{}, err
 	}
@@ -292,6 +405,7 @@ type SNMPTarget struct {
 	Port        int
 	ProfileID   string
 	ProfileName string
+	ProfileMode string // Art der Abfrage (Schlüssel aus snmp.Modes)
 	Enabled     bool
 	LastOK      *time.Time // letzte Antwort des Geräts
 	LastError   string     // Klartext des letzten Fehlers ("" = keiner)
@@ -322,7 +436,7 @@ func snmpCleanTarget(host string, port int) (string, int, error) {
 		return "", 0, err
 	}
 	if port < 1 || port > 65535 {
-		return "", 0, snmpInputErr("Port: bitte eine Zahl von 1 bis 65535 eingeben (üblich: 161)")
+		return "", 0, errSNMPPort
 	}
 	return host, port, nil
 }
@@ -332,7 +446,7 @@ func (h *Handler) snmpTargets(ctx context.Context) ([]SNMPTarget, error) {
 	if h.db == nil {
 		return nil, errSNMPNoDB
 	}
-	rows, err := h.db.Query(ctx, `SELECT t.id::text, t.host, t.port, t.profile_id::text, p.name, t.enabled, t.last_ok, t.last_error, t.note,
+	rows, err := h.db.Query(ctx, `SELECT t.id::text, t.host, t.port, t.profile_id::text, p.name, p.mode, t.enabled, t.last_ok, t.last_error, t.note,
 			COALESCE(a.id::text, ''), COALESCE(a.name, ''), COALESCE(a.net_state, ''), COALESCE(a.net_detached, false)
 		FROM it_snmp_targets t
 		JOIN it_snmp_profiles p ON p.id = t.profile_id
@@ -346,7 +460,7 @@ func (h *Handler) snmpTargets(ctx context.Context) ([]SNMPTarget, error) {
 	for rows.Next() {
 		var t SNMPTarget
 		var detached bool
-		if err := rows.Scan(&t.ID, &t.Host, &t.Port, &t.ProfileID, &t.ProfileName, &t.Enabled, &t.LastOK, &t.LastError, &t.Note,
+		if err := rows.Scan(&t.ID, &t.Host, &t.Port, &t.ProfileID, &t.ProfileName, &t.ProfileMode, &t.Enabled, &t.LastOK, &t.LastError, &t.Note,
 			&t.AssetID, &t.AssetName, &t.NetState, &detached); err != nil {
 			return nil, err
 		}

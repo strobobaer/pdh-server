@@ -37,7 +37,7 @@ type svcOutErr struct{}
 
 func (*svcOutErr) Error() string { return "Befehl fehlgeschlagen" }
 
-var svcSecretRe = regexp.MustCompile(`(?i)([A-Za-z0-9_.-]*(?:password|secret|token|key|pass)[A-Za-z0-9_.-]*\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s,;]+)`)
+var svcSecretRe = regexp.MustCompile(`(?i)([A-Za-z0-9_.-]*(?:password|secret|token|key|pass|community)[A-Za-z0-9_.-]*\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s,;]+)`)
 
 // svcMask ersetzt Werte hinter Namen wie PASSWORD, SECRET, TOKEN, KEY, PASS durch ***.
 func svcMask(s string) string { return svcSecretRe.ReplaceAllString(s, "${1}***") }

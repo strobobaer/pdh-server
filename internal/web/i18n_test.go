@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"pdh/internal/integrations/snmp"
 )
 
 // i18nKeys sammelt alle uebersetzbaren Texte: {{t "…"}} in den Vorlagen und
@@ -137,6 +139,11 @@ func i18nKeys(t *testing.T) map[string][]string {
 	}
 	for _, g := range []string{"machines", "fleet", "pressure", "building"} {
 		add(infraTypeGroupLabel(g), "infraTypeGroups")
+	}
+	for _, m := range snmp.Modes() { // Art der Abfrage in den SNMP-Zugangsprofilen (widgets/snmp.gohtml), mit t im Template
+		add(m.Name, "snmpModes")
+		add(m.Short, "snmpModes")
+		add(m.Warn, "snmpModes")
 	}
 	for _, m := range identityNotes { // Geräteidentitäten (device_identity_page.go): Meldungen, mit t im Template
 		add(m, "identityNotes")

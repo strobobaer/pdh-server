@@ -324,7 +324,8 @@
     if (sendFor && same(el, sendFor)) { sending = null; sendFor = null; busy = null; confirmed = null; } // … das Band ist wieder frei
     markFree();
     if (lastSent && same(el, lastSent)) {
-      var head = d.xhr && typeof d.xhr.getResponseHeader === 'function' ? d.xhr.getResponseHeader('X-PDH-Error') : '';
+      var head = d.xhr && typeof d.xhr.getResponseHeader === 'function' ? d.xhr.getResponseHeader('X-PDH-Error') || '' : '';
+      try { head = decodeURIComponent(head); } catch (x) { /* unverschlüsselter Satz */ } // setErrHead verschlüsselt den Satz
       var shown = !head && /data-act-result="err"/.test((d.xhr && d.xhr.responseText) || ''); // Fehlertext steht in der Karte
       lastWhy = head || (shown ? T('Siehe Meldung in der Karte.') : d.successful ? '' : T('Nicht gespeichert'));
       endSend(!!d.successful && !head && !shown);

@@ -4,17 +4,20 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"pdh/internal/core/rbac"
 	"pdh/internal/core/users"
+	"pdh/internal/integrations/snmp"
 	"pdh/internal/modules/it"
 )
 
@@ -161,6 +164,53 @@ func TestSNMPDeleteOnlyAreaAdmin(t *testing.T) {
 	}
 }
 
+func snmpModeForTest(key string) snmp.Mode {
+	m, _ := snmp.ModeOf(key)
+	return m
+}
+
+// Formular je Art: Der Server zeichnet nur die nötigen Felder sichtbar und eingeschaltet –
+// alles andere ist ausgeblendet und abgeschaltet; Warnhinweis bei jeder Art außer authPriv.
+func TestSNMPFormFieldsPerMode(t *testing.T) {
+	fields := map[string]string{"community": "community", "username": "user", "auth_proto": "auth", "auth_pass": "auth", "priv_proto": "priv", "priv_pass": "priv"}
+	group := regexp.MustCompile(`(?s)<div class="form-group"[^>]*data-snmp-for="[^"]*"( hidden)?>.*?name="([a-z_]+)"([^>]*)>`)
+	warn := regexp.MustCompile(`<p data-snmp-warn="([^"]*)"( hidden)?>`)
+	for _, m := range snmp.Modes() {
+		need := map[string]bool{"community": m.Community, "user": m.User(), "auth": m.Auth, "priv": m.Priv}
+		out := renderSNMPTemplate(t, "snmp-profile-fields", map[string]any{
+			"F": snmpProfileForm{Mode: m.Key, Auth: "md5", Priv: "des"}, "ID": "x", "Edit": false,
+			"T": snmpTab{Modes: snmp.Modes(), AuthProtos: snmpProtoOpts(snmp.AuthProtos()), PrivProtos: snmpProtoOpts(snmp.PrivProtos())}})
+		found := group.FindAllStringSubmatch(out, -1)
+		if len(found) != len(fields) {
+			t.Fatalf("%s: %d Felder", m.Key, len(found))
+		}
+		for _, f := range found {
+			on := need[fields[f[2]]]
+			if (f[1] == "") != on || strings.Contains(f[3], "disabled") == on {
+				t.Errorf("%s: Feld %s – sichtbar %v, abgeschaltet %v, gebraucht %v", m.Key, f[2], f[1] == "", strings.Contains(f[3], "disabled"), on)
+			}
+		}
+		shown := 0
+		for _, w := range warn.FindAllStringSubmatch(out, -1) {
+			if w[2] == "" {
+				shown++
+				if !strings.Contains(" "+w[1]+" ", " "+m.Key+" ") {
+					t.Errorf("%s: Hinweis von %s sichtbar", m.Key, w[1])
+				}
+			}
+		}
+		if (shown > 0) == (m.Key == snmp.ModeV3Priv) {
+			t.Errorf("%s: %d Warnhinweise", m.Key, shown)
+		}
+		if got := strings.Contains(out, `data-snmp-value="md5">`); got != m.Auth {
+			t.Errorf("%s: Hinweis MD5 sichtbar %v", m.Key, got)
+		}
+		if got := strings.Contains(out, `data-snmp-value="des">`); got != m.Priv {
+			t.Errorf("%s: Hinweis DES sichtbar %v", m.Key, got)
+		}
+	}
+}
+
 func renderSNMPTemplate(t *testing.T, name string, v any) string {
 	t.Helper()
 	var buf bytes.Buffer
@@ -174,19 +224,20 @@ func renderSNMPTemplate(t *testing.T, name string, v any) string {
 func TestSNMPPanelRender(t *testing.T) {
 	h := &Handler{hasPermHook: func(_ *http.Request, p string) bool { return p == permSNMP }}
 	tab := h.snmpTabFor(context.Background(), httptest.NewRequest("GET", "/admin/server-config", nil))
-	if !tab.Can || tab.CanDelete || tab.New.Auth != "sha256" || tab.New.Priv != "aes128" || len(tab.AuthProtos) != 5 || len(tab.PrivProtos) != 3 {
+	if !tab.Can || tab.CanDelete || tab.New.Auth != "sha256" || tab.New.Priv != "aes128" || tab.New.Mode != snmp.DefaultMode || len(tab.Modes) != 5 || len(tab.AuthProtos) != 6 || len(tab.PrivProtos) != 4 {
 		t.Fatalf("Reiter: %+v", tab)
 	}
 	out := renderSNMPTemplate(t, "snmp-panel", tab)
 	for _, want := range []string{`id="snmp-panel"`, "Zusatz – ohne läuft alles wie bisher", "noch nicht erprobt", "beide Server",
 		`hx-post="/admin/server-config/snmp/profiles"`, `hx-target="#snmp-panel"`, `type="password" name="auth_pass"`, `type="password" name="priv_pass"`,
 		`<option value="sha256" selected>SHA-256</option>`, `<option value="aes128" selected>AES-128</option>`, `<option value="sha1" >SHA-1 (veraltet)</option>`,
-		"MD5, DES und SNMP v1/v2c bietet das PDH nicht an", "Noch kein Zugangsprofil", "system.snmp_admin", `href="/it/net"`} {
+		`<option value="v3_priv" selected>`, `<option value="v1" >`, `<option value="md5" >MD5 (unsicher)</option>`, `<option value="des" >DES (unsicher)</option>`,
+		`data-snmp-for="v1 v2c" hidden`, "/ui/pdh-snmp.js", "Noch kein Zugangsprofil", "system.snmp_admin", `href="/it/net"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("leerer Reiter enthält %q nicht", want)
 		}
 	}
-	for _, bad := range []string{"md5", "MD5-", ">DES<", "hinterlegt – nur zum Ändern eingeben", "/delete"} {
+	for _, bad := range []string{`type="password" name="community" value`, "hinterlegt – nur zum Ändern eingeben", "/delete"} {
 		if strings.Contains(out, bad) {
 			t.Errorf("leerer Reiter enthält %q", bad)
 		}
@@ -195,9 +246,9 @@ func TestSNMPPanelRender(t *testing.T) {
 	// mit Profilen: Liste, Ändern mit Platzhalter, Löschen nur für den Bereichsadministrator
 	tab.Profiles = []snmpProfileRow{
 		{SNMPProfile: SNMPProfile{ID: snmpWebID, Name: "Alt-Switches", User: "pdh", AuthProto: "sha1", PrivProto: "aes128", Targets: 2},
-			AuthName: "SHA-1", PrivName: "AES-128", AuthOld: true, Form: snmpProfileForm{Name: "Alt-Switches", User: "pdh", Auth: "sha1", Priv: "aes128"}},
+			M: snmpModeForTest(snmp.ModeV3Priv), AuthName: "SHA-1", PrivName: "AES-128", AuthOld: true, Form: snmpProfileForm{HasAuth: true, HasPriv: true, Name: "Alt-Switches", User: "pdh", Auth: "sha1", Priv: "aes128"}},
 		{SNMPProfile: SNMPProfile{ID: itNetTestID, Name: "Drucker", User: "druck", AuthProto: "sha512", PrivProto: "aes256"},
-			AuthName: "SHA-512", PrivName: "AES-256", Form: snmpProfileForm{Name: "Drucker", User: "druck", Auth: "sha512", Priv: "aes256"}},
+			M: snmpModeForTest(snmp.ModeV3Priv), AuthName: "SHA-512", PrivName: "AES-256", Form: snmpProfileForm{HasAuth: true, HasPriv: true, Name: "Drucker", User: "druck", Auth: "sha512", Priv: "aes256"}},
 	}
 	out = renderSNMPTemplate(t, "snmp-panel", tab)
 	for _, want := range []string{"Alt-Switches", "SHA-1 / AES-128", `>veraltet</span>`, "2 Geräte", "0 Geräte", "SHA-512 / AES-256",
@@ -435,6 +486,83 @@ func TestSNMPProfileWeb(t *testing.T) {
 	}
 }
 
+// Alle Arten über das Formular: anlegen, Art wechseln, Ablehnung mit Feld. Die Community
+// steht nie in Antwort oder Meldung.
+func TestSNMPProfileWebModes(t *testing.T) {
+	e, notes := snmpWebEnv(t)
+	ctx := context.Background()
+	const base, community = "/admin/server-config/snmp/profiles", "Geheime-Gemeinde-77"
+	send := func(fn http.HandlerFunc, path, id string, f url.Values) (string, string, bool) {
+		t.Helper()
+		w := itNetDo(fn, "POST", path, id, "", f)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
+		}
+		snmpNoSecrets(t, path, w.Body.String()+fmt.Sprint(w.Header()), community)
+		return w.Body.String(), w.Header().Get("X-PDH-Field"), w.Header().Get("X-PDH-Error") != ""
+	}
+	// Felder, die die Art nicht braucht, werden nicht beachtet – auch wenn sie mitkommen
+	body, _, bad := send(e.h.SNMPProfileCreateWeb, base, "", url.Values{"name": {"Alt"}, "mode": {"v2c"}, "community": {community},
+		"username": {"egal"}, "auth_proto": {"unsinn"}, "auth_pass": {"kurz"}})
+	if bad || !strings.Contains(body, "Zugangsprofil „Alt“ angelegt (v2c). Die Community ist verschlüsselt gespeichert.") ||
+		!strings.Contains(body, `data-answer="ok"`) || !strings.Contains(body, "Community hinterlegt") || !strings.Contains(body, "unverschlüsselt</span>") {
+		t.Fatalf("v2c anlegen:\n%s", body)
+	}
+	var id string
+	list, _ := e.h.snmpProfiles(ctx)
+	for _, p := range list {
+		if p.Name == "Alt" {
+			id = p.ID
+			if p.Mode != snmp.ModeV2c || p.User != "" || p.AuthProto != "" || p.PrivProto != "" {
+				t.Errorf("nicht gebrauchte Angaben gespeichert: %+v", p)
+			}
+		}
+	}
+	// Wechsel auf v3 ohne Kennwort: abgelehnt, Feld genannt, nichts geändert, Formular offen mit der neuen Art
+	body, field, bad := send(e.h.SNMPProfileUpdateWeb, base+"/"+id, id, url.Values{"name": {"Alt"}, "mode": {"v3_auth"}, "username": {"leser"}, "auth_proto": {"md5"}})
+	if !bad || field != "auth_pass" || !strings.Contains(body, `data-answer="err"`) || !strings.Contains(body, "data-refused") ||
+		!strings.Contains(body, `<option value="v3_auth" selected>`) {
+		t.Errorf("Wechsel ohne Kennwort: Feld %q\n%s", field, body)
+	}
+	if cfg, err := e.h.snmpProfileConfig(ctx, id, "10.79.0.1", 161); err != nil || cfg.Mode != snmp.ModeV2c || cfg.Community != community {
+		t.Errorf("abgelehnter Wechsel hat das Profil verändert: %v %v", cfg, err)
+	}
+	body, _, bad = send(e.h.SNMPProfileUpdateWeb, base+"/"+id, id, url.Values{"name": {"Alt"}, "mode": {"v3_noauth"}, "username": {"leser"}})
+	if bad || !strings.Contains(body, "jetzt v3 ohne Anmeldung") || !strings.Contains(body, "sind gelöscht") {
+		t.Errorf("Wechsel auf noAuth:\n%s", body)
+	}
+	for _, c := range []struct {
+		f     url.Values
+		field string
+	}{
+		{url.Values{"name": {"X"}, "mode": {"v1"}}, "community"},
+		{url.Values{"name": {"X"}, "mode": {"v9"}}, "mode"},
+		{url.Values{"name": {""}, "mode": {"v1"}, "community": {community}}, "name"},
+		{url.Values{"name": {"alt"}, "mode": {"v1"}, "community": {community}}, "name"},
+		{url.Values{"name": {"X"}, "mode": {"v3_noauth"}}, "username"},
+		{url.Values{"name": {"X"}, "username": {"u"}, "auth_proto": {"sha256"}, "auth_pass": {"12345678"}, "priv_proto": {"aes128"}}, "priv_pass"}, // ohne Art: authPriv
+	} {
+		if _, field, bad := send(e.h.SNMPProfileCreateWeb, base, "", c.f); !bad || field != c.field {
+			t.Errorf("%v: Feld %q, erwartet %q", c.f, field, c.field)
+		}
+	}
+	snmpNoSecrets(t, "Meldungen", strings.Join(*notes, "\n"), community)
+
+	// Geräteliste: Ablehnung nennt das Feld, die Zeile zeigt die Art
+	w := itNetDo(e.h.ITNetSNMPTargetCreateWeb, "POST", "/it/net/snmp/targets", "", "", url.Values{"host": {"8.8.8.8"}, "port": {"161"}, "profile": {id}})
+	if w.Header().Get("X-PDH-Field") != "host" {
+		t.Errorf("fremde Adresse: %v", w.Header())
+	}
+	w = itNetDo(e.h.ITNetSNMPTargetCreateWeb, "POST", "/it/net/snmp/targets", "", "", url.Values{"host": {"10.79.0.7"}, "port": {"99999"}, "profile": {id}})
+	if w.Header().Get("X-PDH-Field") != "port" {
+		t.Errorf("falscher Port: %v", w.Header())
+	}
+	w = itNetDo(e.h.ITNetSNMPTargetCreateWeb, "POST", "/it/net/snmp/targets", "", "", url.Values{"host": {"10.79.0.7"}, "port": {"161"}, "profile": {id}})
+	if w.Header().Get("X-PDH-Error") != "" || !strings.Contains(w.Body.String(), "(v3 ohne Anmeldung)") {
+		t.Errorf("Gerät anlegen:\n%s", w.Body.String())
+	}
+}
+
 // Seite /it/net: rendert ohne Profil und ohne Gerät und mit Daten; Texte der Karte SNMP;
 // Formulare und Knöpfe nur mit dem passenden Recht.
 func TestITNetPageSNMP(t *testing.T) {
@@ -465,7 +593,7 @@ func TestITNetPageSNMP(t *testing.T) {
 	}
 	body := page()
 	card := srcCard(body)
-	for _, want := range []string{"Quelle SNMP v3", "nicht verbunden", "Für SNMP gibt es noch kein Zugangsprofil.", `href="/admin/server-config?tab=snmp"`,
+	for _, want := range []string{"Quelle SNMP", "nicht verbunden", "Für SNMP gibt es noch kein Zugangsprofil.", `href="/admin/server-config?tab=snmp"`,
 		"Reiter „SNMP“</a> anlegen.", "noch nicht an echten Switches und Druckern erprobt", "<dt>Geräte</dt>"} {
 		if !strings.Contains(card, want) {
 			t.Errorf("Karte SNMP ohne Profil enthält %q nicht", want)
@@ -477,7 +605,7 @@ func TestITNetPageSNMP(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"SNMP-Geräte", "0 von 200", "Noch kein Gerät in der Liste", "Zuerst ein Zugangsprofil anlegen.", "beide Server eintragen",
-		"SNMP liefert keine Vorschläge", "UniFi, TP-Link Omada und per SNMP v3", "gelten für alle Quellen", `name="snmp_enabled"`} {
+		"SNMP liefert keine Vorschläge", "UniFi, TP-Link Omada und per SNMP", "gelten für alle Quellen", `name="snmp_enabled"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("Seite ohne Profil enthält %q nicht", want)
 		}
