@@ -547,6 +547,8 @@ var gateRules = []gateRule{
 	// ── endgültig löschen: nur Bereichsadministrator ──
 	gr("DELETE", "tasks.admin", "task", false, apiV1+`/tasks`+gID+gEnd),
 	gr("DELETE", "projects.admin", "project", false, apiV1+`/projects`+gID+gEnd),
+	gr(wPost, "tasks.admin", "task", false, `^/tasks`+gID+`/delete-web$`),
+	gr(wPost, "projects.admin", "project", false, `^/projects`+gID+`/delete-web$`),
 	gr(wPost, "maintenance.admin", "maintenance_task", false, `^/maintenance/tasks`+gID+`/delete-web$`),
 	gr(wPost, "kvp.admin", "kvp", false, `^/kvp`+gID+`/delete$`),
 	// Rechtsquellen haben keine Abteilung: das Recht muss überall gelten
@@ -600,7 +602,7 @@ var gateRules = []gateRule{
 	gr(wPost, permTerminalSlides, gateEverywhere, false, `^/design/slides/new$`),
 	// Import (design_import.go): Designpaket mit design.edit überall (Folie zusätzlich forms.slides, Bibliothek design.admin: im
 	// Handler); Schriften, Bausteine und Formatvorlagen gelten für alle – nur der Design-Administrator überall
-	gr(wPost, permDesignEdit, gateEverywhere, false, `^/design/import/pack$`),
+	gr(wPost, permDesignEdit, gateEverywhere, false, `^/design/(?:import/pack|restore-shipped)$`),
 	gr(wPost, permDesignAdmin, gateEverywhere, false, `^/design/import/(?:font|fonts/[^/]+/(?:active|delete)|library/[^/]+/delete)$`),
 	gr(wPost, permFormsCreate, "", false, `^/documents/?$`),
 	gr(wPost, permFormsAdmin, "", false, `^/documents/settings$`),

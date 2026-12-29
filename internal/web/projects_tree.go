@@ -48,8 +48,8 @@ type projectFrame struct {
 }
 
 type projectActs struct {
-	Open, Task, Assign, People, Infra, Milestone, Protocol workAct
-	Budget                                       bool // Reiter „Budget“ (nur mit dem Recht)
+	Open, Task, Assign, People, Infra, Milestone, Protocol, Delete workAct
+	Budget                                                         bool // Reiter „Budget“ (nur mit dem Recht)
 }
 
 // ListURL: Liste mit den bleibenden Filtern.
@@ -189,17 +189,20 @@ func (h *Handler) projectNewAct(r *http.Request, lang string) workAct {
 func (h *Handler) projectActsFor(r *http.Request, lang, id string) projectActs {
 	if id == "" {
 		pick := workAct{Why: tr(lang, "Erst ein Projekt wählen – in der Liste oder links im Baum.")}
-		return projectActs{Open: pick, Task: pick, Assign: pick, People: pick, Infra: pick, Milestone: pick, Protocol: pick}
+		return projectActs{Open: pick, Task: pick, Assign: pick, People: pick, Infra: pick, Milestone: pick, Protocol: pick, Delete: pick}
 	}
 	noRight := func(perm string) workAct {
 		return workAct{Why: permWhy(lang, h.workPermLabels(r)(perm), false, nil)}
 	}
 	ok := workAct{OK: true}
-	a := projectActs{Open: ok, People: ok, Task: noRight("tasks.edit"), Assign: noRight("projects.edit"), Infra: noRight("projects.edit"), Milestone: noRight("projects.edit")}
+	a := projectActs{Open: ok, People: ok, Task: noRight("tasks.edit"), Assign: noRight("projects.edit"), Infra: noRight("projects.edit"), Milestone: noRight("projects.edit"), Delete: noRight("projects.admin")}
 	if gatePermOK("tasks.edit", func(p string) bool { return h.hasPerm(r, p) }) {
 		a.Task = ok
 	}
 	a.Budget = h.budgetSees(r, id)
+	if h.hasPermRec(r, "projects.admin", "project", id) {
+		a.Delete = ok
+	}
 	a.Protocol = noRight(permFormsCreate)
 	if h.hasPermRec(r, permFormsCreate, "project", id) {
 		a.Protocol = ok
@@ -352,6 +355,12 @@ func projectRecordGroups(b *BaseData) []ribbonGroup {
 		proto.Href = "/protocols/new?art=project&project=" + url.QueryEscape(f.ID)
 	}
 	acts = append(acts, proto)
+	del := ribbonItem{Key: "prj-delete", Label: l("Löschen"), Icon: "ti-trash", Action: "rec-post", Arg: "/projects/" + f.ID + "/delete-web",
+		Confirm: l("Projekt endgültig löschen? Meilensteine, Budget, Ressourcen, Mitglieder und Anhänge werden mitgelöscht. Die Aufgaben bleiben, gehören dann aber zu keinem Projekt mehr.")}
+	if f.ID == "" {
+		del.Arg = ""
+	}
+	acts = append(acts, stockGate(b.Lang, del, o.Delete))
 
 	var tabs []ribbonItem
 	for _, t := range projectDetailTabs {

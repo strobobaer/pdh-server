@@ -272,7 +272,7 @@ html.frame-ui .card:has(.rl-table){container-type:inline-size}
 }
 .fbar{display:none}
 @media (max-width:1180px){
-  .fbar{display:flex;flex-wrap:wrap;gap:var(--sp-1);position:sticky;top:0;z-index:5;padding:var(--sp-1) var(--sp-2);margin-bottom:var(--sp-2);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m)}
+  .fbar{display:flex;flex-wrap:wrap;gap:var(--sp-1);position:sticky;top:-22px;z-index:5;padding:var(--sp-1) var(--sp-2);margin-bottom:var(--sp-2);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m)}
   .ribbon-group[data-std-group]{display:none}
 }
 @media (max-width:480px){
@@ -280,6 +280,10 @@ html.frame-ui .card:has(.rl-table){container-type:inline-size}
   .fbar .ribbon-item span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 }
 html.pdh-embedded .fbar{display:none}
+/* Leiste klebt am oberen Rand: der Innenabstand von .main (22 px, schmal 12 px) zählt sonst als Lücke mit */
+@media (max-width:760px){.fbar{top:-12px}}
+.fbar.idle{position:static}
+body:has(#dw-root) .fbar.idle{display:none} /* Dashboard: nur beim Anpassen */
 .std-cut{opacity:.5}
 .std-sel{outline:2px solid var(--accent);outline-offset:-2px}
 

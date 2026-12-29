@@ -363,7 +363,8 @@
           var b = $('[data-ribbon-back]') || $('.wt-back');
           dest = b ? (b.getAttribute('data-ribbon-back') || b.getAttribute('href') || '') : '';
         }
-        noteAfterReload(T('Gelöscht.'));
+        // ?msg=: der Server hat nicht gelöscht, sondern z. B. archiviert – dann seine Meldung statt „Gelöscht.“
+        noteAfterReload((u && u.searchParams.get('msg')) || T('Gelöscht.'));
         location.href = ownPath(dest) ? dest : '/';
       }).catch(failed);
     }); });

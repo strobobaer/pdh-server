@@ -353,5 +353,23 @@ function switchPane(t, name) {
     answers[0]('veraltet'); await new Promise((r) => setTimeout(r, 5));
     assert.strictEqual(leaf.innerHTML, moved ? 'alt' : 'neu', 'Antworten in falscher Reihenfolge, andere Adresse: ' + moved);
   }
+  // Vorgangs-Detailseite ohne Standardgruppe: „Speichern“/„Abbrechen“ (rec-save, rec-cancel) sind grau, bis etwas geändert ist
+  {
+    t = build({ noGroup: true, ribbonSave: true });
+    let changed = [];
+    const rs = el({ 'data-ribbon-action': 'std-save', 'data-why-idle': 'Keine Änderung', title: 'x', 'aria-label': 'x' });
+    const rc = el({ 'data-ribbon-action': 'std-cancel', 'data-why-idle': 'Keine Änderung', title: 'x', 'aria-label': 'x' });
+    const qa = t.doc.querySelectorAll;
+    t.doc.querySelectorAll = (s) => (s.indexOf('[data-ribbon-action="std-save"][data-why-idle]') >= 0 ? [rs, rc] : s === '[data-rec-dirty="1"]' ? changed : qa.call(t.doc, s));
+    t.win.pdhStd.refresh();
+    assert.strictEqual(rs.attrs['aria-disabled'], 'true', 'Speichern ohne Änderung grau');
+    assert.strictEqual(rc.attrs['aria-disabled'], 'true', 'Abbrechen ohne Änderung grau');
+    changed = [el({ 'data-rec-dirty': '1' })];
+    t.win.pdhStd.refresh();
+    assert.ok(!rs.attrs['aria-disabled'] && !rc.attrs['aria-disabled'], 'mit Änderung frei');
+    changed = [];
+    t.win.pdhStd.refresh();
+    assert.strictEqual(rs.attrs['aria-disabled'], 'true', 'nach dem Speichern wieder grau');
+  }
   console.log('ok');
 })().catch((e) => { console.error(e); process.exit(1); });

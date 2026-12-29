@@ -93,7 +93,7 @@ func TestWorkRibbonDisabledWithoutSelection(t *testing.T) {
 	wantEdit := map[string]string{
 		"fault":       "rec-open,rec-complete,rec-edit,rec-wait,rec-planned,rec-status,rec-time,rec-material,rec-attach,rec-print",
 		"ticket":      "rec-open,rec-complete,rec-edit,rec-wait,rec-planned,rec-status,rec-time,rec-material,rec-attach,rec-print",
-		"task":        "rec-open,rec-complete,rec-edit,rec-wait,rec-planned,rec-status,rec-time,rec-material,rec-attach,rec-print",
+		"task":        "rec-open,rec-complete,rec-edit,rec-wait,rec-planned,rec-status,rec-time,rec-material,rec-attach,rec-print,rec-delete",
 		"maintenance": "rec-open,rec-complete,rec-edit,rec-wait,rec-material,rec-attach,rec-print,rec-delete",
 		"setup":       "rec-open,rec-finish,rec-edit,rec-attach,rec-print,rec-delete",
 	}

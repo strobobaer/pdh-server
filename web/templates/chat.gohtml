@@ -312,11 +312,14 @@ function toast(msg, err){
   document.body.appendChild(el); setTimeout(() => el.remove(), 3500);
 }
 
+// Text ohne Auszeichnung – für Vorschau, Suche, Systemzeilen und Antwort-Banner
+function plainBody(t){ return String(t || '').replace(/`([^`\n]+)`/g, '$1').replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/(^|\s)\*(?!\s)([^*\n]*[^\s*])\*(?=\s|$)/g, '$1$2'); }
+
 // Nachrichtentext: escapen, Links, Erwaehnungen, **fett**, *kursiv*, `code`
 function renderBody(m){
   let s = esc(m.body);
   s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
-  s = s.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/(^|\s)\*([^*\n]+)\*(?=\s|$)/g, '$1<i>$2</i>');
+  s = s.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/(^|\s)\*(?!\s)([^*\n]*[^\s*])\*(?=\s|$)/g, '$1<i>$2</i>');
   s = s.replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, url => {
     const internal = url.startsWith(location.origin + '/');
     return internal ? `<a href="${url}" data-frame>${url}</a>` : `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`;
@@ -355,7 +358,7 @@ function convItem(c, extraCls){
   if(p){ prev = p.kind === 'system' ? p.body : ((p.user_id === ME ? 'Du: ' : (c.kind !== 'direct' ? userName(p.user_id).split(' ')[0] + ': ' : '')) + (p.body || (p.kind ? '📎 Datei' : 'Nachricht gelöscht'))); }
   return `<div class="chat-item ${extraCls||''} ${c.id === S.current ? 'active' : ''} ${unread ? 'unread' : ''}" data-conv="${c.id}" tabindex="0" onkeydown="if(event.key==='Enter'&&event.target===this)Chat.open('${c.id}')" onclick="Chat.open('${c.id}')">
     ${extraCls ? '' : convAvatar(c)}
-    <div class="t"><div class="n">${esc(convName(c))}${c.muted ? ' <i class="ti ti-bell-off" style="font-size:11px;color:var(--muted)"></i>' : ''}</div>${extraCls ? '' : `<div class="p">${esc(prev)}</div>`}</div>
+    <div class="t"><div class="n">${esc(convName(c))}${c.muted ? ' <i class="ti ti-bell-off" style="font-size:11px;color:var(--muted)"></i>' : ''}</div>${extraCls ? '' : `<div class="p">${esc(plainBody(prev))}</div>`}</div>
     <div class="meta">${extraCls ? '' : `<span>${p ? fmtShort(p.created_at) : ''}</span>`}${badge}</div>
   </div>`;
 }
@@ -454,7 +457,7 @@ function fileHtml(f){
 }
 
 function msgHtml(m, prev, inPost){
-  if(m.kind === 'system') return `<div class="msg-sys"><i class="ti ti-info-circle"></i>${esc(m.body)} · ${fmtTime(m.created_at)}</div>`;
+  if(m.kind === 'system') return `<div class="msg-sys"><i class="ti ti-info-circle"></i>${esc(plainBody(m.body))} · ${fmtTime(m.created_at)}</div>`;
   const mine = m.user_id === ME && !inPost;
   const cont = prev && prev.kind !== 'system' && prev.user_id === m.user_id && (new Date(m.created_at) - new Date(prev.created_at)) < 5*60*1000 && !inPost;
   const c = S.convs[m.conversation_id];
@@ -605,7 +608,7 @@ function renderPending(){
 }
 function renderBanner(){
   let html = '';
-  if(S.replyTo){ const p = (S.msgs[S.current]||[]).find(m => m.id === S.replyTo); html = `<div class="composer-banner"><i class="ti ti-arrow-back-up"></i> Antwort an ${esc(userName(p?.user_id))}: ${esc((p?.body||'').slice(0,80))}<i class="ti ti-x x" onclick="Chat.cancel()"></i></div>`; }
+  if(S.replyTo){ const p = (S.msgs[S.current]||[]).find(m => m.id === S.replyTo); html = `<div class="composer-banner"><i class="ti ti-arrow-back-up"></i> Antwort an ${esc(userName(p?.user_id))}: ${esc(plainBody(p?.body).slice(0,80))}<i class="ti ti-x x" onclick="Chat.cancel()"></i></div>`; }
   if(S.editing) html = `<div class="composer-banner"><i class="ti ti-pencil"></i> Nachricht bearbeiten – Enter speichert, Esc bricht ab<i class="ti ti-x x" onclick="Chat.cancel()"></i></div>`;
   $('composer-banner').innerHTML = html;
 }
@@ -770,7 +773,7 @@ async function search(q){
   if(q.trim().length < 2){ box.innerHTML = ''; return; }
   const hits = await api('GET', '/chat/api/search?q=' + encodeURIComponent(q));
   box.innerHTML = hits.map(h => { const c = S.convs[h.conversation_id];
-    return `<div class="hit" onclick="Chat.jump('${h.conversation_id}','${h.id}')"><small>${esc(c ? convName(c) : '')} · ${esc(userName(h.user_id))} · ${fmtShort(h.created_at)}</small>${esc(h.body)}</div>`; }).join('')
+    return `<div class="hit" onclick="Chat.jump('${h.conversation_id}','${h.id}')"><small>${esc(c ? convName(c) : '')} · ${esc(userName(h.user_id))} · ${fmtShort(h.created_at)}</small>${esc(plainBody(h.body))}</div>`; }).join('')
     || '<div style="color:var(--muted);font-size:12px">Keine Treffer</div>';
 }
 async function jump(convId, msgId){
@@ -870,7 +873,7 @@ function notify(m){
   if(!c || c.muted || m.user_id === ME || m.kind !== 'text') return;
   if(!document.hidden && S.current === c.id) return;
   if('Notification' in window && Notification.permission === 'granted'){
-    const n = new Notification(userName(m.user_id) + (c.kind !== 'direct' ? ' in ' + convName(c) : ''), {body: m.body || '📎 Datei', tag: c.id});
+    const n = new Notification(userName(m.user_id) + (c.kind !== 'direct' ? ' in ' + convName(c) : ''), {body: plainBody(m.body) || '📎 Datei', tag: c.id});
     n.onclick = () => { window.focus(); open(c.id); n.close(); };
   }
 }

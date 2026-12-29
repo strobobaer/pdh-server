@@ -202,8 +202,8 @@
 
   function refresh() {
     var s = sel(), c = clip.get(), d = dirty(), k = kind();
-    $$('.ribbon-group[data-std-group] [data-why-idle], .fbar [data-why-idle]').forEach(function (el) {
-      var key = el.getAttribute('data-std'), idle = false, why = '', right = el.getAttribute('data-why-right') || '';
+    $$('.ribbon-group[data-std-group] [data-why-idle], .fbar [data-why-idle], [data-ribbon-action="std-save"][data-why-idle], [data-ribbon-action="std-cancel"][data-why-idle]').forEach(function (el) {
+      var key = el.getAttribute('data-std') || String(el.getAttribute('data-ribbon-action') || '').replace('std-', ''), idle = false, why = '', right = el.getAttribute('data-why-right') || '';
       switch (key) {
         case 'save': case 'cancel': idle = !d; break;
         case 'copy': idle = !s.id; break;
@@ -218,6 +218,9 @@
       }
       setIdle(el, idle, idle ? why : '');
     });
+    // Leiste im Formular: nichts zu speichern → sie rollt mit, statt über dem Inhalt zu liegen (frame.css)
+    var bar = $('.fbar');
+    if (bar) bar.classList.toggle('idle', !d);
     markCut();
   }
 

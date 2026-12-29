@@ -30,8 +30,11 @@
       ? d.toLocaleTimeString(PDH_LOCALE, {hour: '2-digit', minute: '2-digit'})
       : d.toLocaleDateString(PDH_LOCALE, {day: '2-digit', month: '2-digit'});
   }
+  // Text ohne Auszeichnung: **fett**, *kursiv*, `code` – für Vorschauen und Systemzeilen
+  function plain(t){ return String(t || '').replace(/`([^`\n]+)`/g, '$1').replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/(^|\s)\*(?!\s)([^*\n]*[^\s*])\*(?=\s|$)/g, '$1$2'); }
   function renderBody(m){
     let s = esc(m.body);
+    s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/(^|\s)\*(?!\s)([^*\n]*[^\s*])\*(?=\s|$)/g, '$1<i>$2</i>'); // wie chat.gohtml
     s = s.replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, function(u){
       if(u.startsWith(location.origin + '/')) return '<a href="' + u + '" data-frame>' + u + '</a>';
       return '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>';
@@ -83,7 +86,7 @@
     const list = Object.values(S.convs).sort(function(a, b){ return new Date(b.last_message_at) - new Date(a.last_message_at); });
     $('sc-body').innerHTML = list.map(function(c){
       const p = c.preview;
-      const prev = p ? ((p.user_id === S.me ? 'Du: ' : '') + (p.body || '📎 Datei')) : '';
+      const prev = p ? ((p.user_id === S.me ? 'Du: ' : '') + (plain(p.body) || '📎 Datei')) : '';
       let badge = '';
       if(c.mentions) badge = '<span class="sc-badge" style="background:var(--red)">@</span>';
       else if(c.unread) badge = '<span class="sc-badge">' + c.unread + '</span>';
@@ -119,7 +122,7 @@
   function renderMsgs(){
     const box = $('sc-body');
     box.innerHTML = S.msgs.map(function(m){
-      if(m.kind === 'system') return '<div class="sc-sys">' + esc(m.body) + '</div>';
+      if(m.kind === 'system') return '<div class="sc-sys">' + esc(plain(m.body)) + '</div>';
       const mine = m.user_id === S.me;
       const links = (m.links || []).map(function(l){
         return '<a class="sc-card" href="' + l.url + '" data-frame data-frame-title="' + esc(l.label + ': ' + l.title) + '"><i class="ti ' + l.icon + '"></i> ' + esc(l.title) + '</a>';
