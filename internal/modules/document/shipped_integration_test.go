@@ -137,4 +137,34 @@ func TestEnsureShipped(t *testing.T) {
 	if got := docRows(t, s, ctx); fmt.Sprint(got) != fmt.Sprint(before) {
 		t.Errorf("zweiter Start hat etwas verändert: %d → %d Dokumente", len(before), len(got))
 	}
+
+	// Von Hand wiederherstellen: nur das Ausgeblendete kommt neu; das Umbenannte gilt als vorhanden.
+	keys := func() map[string]Shipped {
+		t.Helper()
+		l, err := MissingShipped(ctx, s, ShippedTemplates())
+		must(err)
+		out := map[string]Shipped{}
+		for _, x := range l {
+			out[string(x.Kind)] = x
+		}
+		return out
+	}
+	gone, ok := keys()["protocol.maintenance"]
+	if _, renamed := keys()["protocol.time"]; !ok || renamed {
+		t.Fatalf("fehlende Vorlagen: %v", keys())
+	}
+	for _, want := range []int{1, 0} { // ein zweiter Klick legt nichts doppelt an
+		if n, err := RestoreShipped(ctx, s, []Shipped{gone}, now); err != nil || n != want {
+			t.Fatalf("wiederherstellen: %d (statt %d), %v", n, want, err)
+		}
+	}
+	got := docRows(t, s, ctx)
+	if len(got) != len(before)+1 {
+		t.Errorf("%d → %d Dokumente", len(before), len(got))
+	}
+	for id, raw := range before {
+		if got[id] != raw {
+			t.Errorf("wiederherstellen hat Vorhandenes verändert: %s", raw)
+		}
+	}
 }

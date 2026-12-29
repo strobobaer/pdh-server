@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -24,6 +25,52 @@ type Shipped struct {
 	Name      string
 	Def       Definition
 	SizeKey   string // nur Etiketten: Schlüssel der festen Größe
+	restore   bool   // von Hand wiederherstellen (RestoreShipped): eigene Vorlagen derselben Art zählen nicht als vorhanden
+}
+
+// Key: Kennung der Vorlage (Art und Richtung) für die Auswahl beim Wiederherstellen.
+func (x Shipped) Key() string { return strings.TrimPrefix(x.settingKey(), "forms.shipped.") }
+
+// shippedThere: Es gibt die mitgelieferte Vorlage dieser Art und Richtung noch, auch umbenannt oder weiterbearbeitet. Erkannt
+// an der ersten Fassung: freigegeben ohne Person. Übernommene eigene Etikettenvorlagen ($3) sind keine mitgelieferten.
+const shippedThere = `SELECT EXISTS (SELECT 1 FROM documents d JOIN document_revisions r ON r.document_id = d.id AND r.rev = 1
+	WHERE d.kind = $1 AND d.scope = 'company' AND d.archived_at IS NULL AND r.released_at IS NOT NULL AND r.released_by IS NULL AND r.change_note <> $3
+	  AND COALESCE((r.definition->'format'->>'w')::numeric > (r.definition->'format'->>'h')::numeric, false) = $2)`
+
+// MissingShipped: die mitgelieferten Vorlagen aus list, die schon einmal angelegt waren und nicht mehr da sind.
+func MissingShipped(ctx context.Context, s Store, list []Shipped) ([]Shipped, error) {
+	var out []Shipped
+	for _, x := range list {
+		var marked, there bool
+		if err := s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM app_settings WHERE key = $1)`, x.settingKey()).Scan(&marked); err != nil {
+			return nil, err
+		}
+		if err := s.DB.QueryRow(ctx, shippedThere, string(x.Kind), x.Landscape, LabelImportNote).Scan(&there); err != nil {
+			return nil, err
+		}
+		if marked && !there {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
+// RestoreShipped legt fehlende mitgelieferte Vorlagen wieder an (nur auf Wunsch einer Person): Der Merker fällt, EnsureShipped
+// legt an. Vorhandenes bleibt, wie es ist; ein vergebener Name bekommt einen Zusatz. Liefert, wie viele dazugekommen sind.
+func RestoreShipped(ctx context.Context, s Store, list []Shipped, today time.Time) (int, error) {
+	missing, err := MissingShipped(ctx, s, list)
+	if err != nil || len(missing) == 0 {
+		return 0, err
+	}
+	for i := range missing {
+		missing[i].restore = true
+		if _, err := s.DB.Exec(ctx, `DELETE FROM app_settings WHERE key = $1`, missing[i].settingKey()); err != nil {
+			return 0, err
+		}
+	}
+	err = EnsureShipped(ctx, s, missing, today)
+	left, lerr := MissingShipped(ctx, s, missing)
+	return len(missing) - len(left), errors.Join(err, lerr)
 }
 
 func (x Shipped) settingKey() string {
@@ -86,10 +133,13 @@ func ensureShipped(ctx context.Context, s Store, x Shipped, today time.Time) err
 		return err
 	}
 	var exists bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM documents d JOIN document_revisions r ON r.id = d.current_revision_id
+	there, args := `SELECT EXISTS (SELECT 1 FROM documents d JOIN document_revisions r ON r.id = d.current_revision_id
 		WHERE d.kind = $1 AND d.scope = 'company' AND d.archived_at IS NULL
-		  AND COALESCE((r.definition->'format'->>'w')::numeric > (r.definition->'format'->>'h')::numeric, false) = $2)`,
-		string(x.Kind), x.Landscape).Scan(&exists); err != nil {
+		  AND COALESCE((r.definition->'format'->>'w')::numeric > (r.definition->'format'->>'h')::numeric, false) = $2)`, []any{string(x.Kind), x.Landscape}
+	if x.restore {
+		there, args = shippedThere, append(args, LabelImportNote)
+	}
+	if err := tx.QueryRow(ctx, there, args...).Scan(&exists); err != nil {
 		return err
 	}
 	if !exists {

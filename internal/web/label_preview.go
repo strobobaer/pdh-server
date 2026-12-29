@@ -29,12 +29,17 @@ const (
 )
 
 // labelElementName: Anzeigename in Hinweisen.
-func labelElementName(lang string, e labelElement) string {
+func labelElementName(lang, kind string, e labelElement) string {
 	if e.Name != "" {
 		return e.Name
 	}
 	if isLabelExtraKey(e.Key) {
 		return tr(lang, map[string]string{labelKeyXText: "Freitext", labelKeyLine: "Linie", labelKeyBox: "Kasten", labelKeyBarcode: "Barcode"}[e.Key]) + " " + e.ID
+	}
+	for _, f := range labelFieldsFor(kind) { // jede Art hat eigene Felder: „num“ heißt an der Anlage Serien-Nr.
+		if f.Key == e.Key {
+			return tr(lang, f.Label)
+		}
 	}
 	return labelFieldLabel(e.Key)
 }
@@ -63,10 +68,10 @@ func labelCommonHints(lang string, l labelLayout, s labelSize, it labelItem) []s
 		}
 		x, y, w, h := labelBBox(e)
 		if x < -0.01 || y < -0.01 || x+w > s.W+0.01 || y+h > s.H+0.01 {
-			out = append(out, labelHint(lang, "{n} ragt über den Rand des Etiketts hinaus.", "{n}", labelElementName(lang, e)))
+			out = append(out, labelHint(lang, "{n} ragt über den Rand des Etiketts hinaus.", "{n}", labelElementName(lang, it.Kind, e)))
 		}
 		if e.Key == labelKeyBarcode && !code128Valid(e.barcodeValue(it)) {
-			out = append(out, labelHint(lang, "{n}: Der Inhalt ist leer oder kein gültiger Code 128 (nur Zeichen ohne Umlaute, höchstens 40).", "{n}", labelElementName(lang, e)))
+			out = append(out, labelHint(lang, "{n}: Der Inhalt ist leer oder kein gültiger Code 128 (nur Zeichen ohne Umlaute, höchstens 40).", "{n}", labelElementName(lang, it.Kind, e)))
 		}
 	}
 	return out
@@ -89,7 +94,7 @@ func labelCutHint(lang string, p *fpdf.Fpdf, e labelElement, it labelItem, dpi i
 		short = string(r[:labelPreviewTextName]) + "…"
 	}
 	return labelHint(lang, "{n}: „{t}“ passt nicht in das Feld und wird abgeschnitten. Feld breiter oder Schrift kleiner machen.",
-		"{n}", labelElementName(lang, e), "{t}", strings.ReplaceAll(short, "\n", " "))
+		"{n}", labelElementName(lang, it.Kind, e), "{t}", strings.ReplaceAll(short, "\n", " "))
 }
 
 func labelTextCut(p *fpdf.Fpdf, e labelElement, t string, dpi int) bool {
@@ -159,7 +164,7 @@ func labelPreviewProfiles(lang string, l labelLayout, s labelSize, it labelItem)
 			if !e.Visible {
 				continue
 			}
-			name := labelElementName(lang, e)
+			name := labelElementName(lang, it.Kind, e)
 			switch {
 			case e.Key == "qr":
 				if it.URL != "" {
