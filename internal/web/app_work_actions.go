@@ -169,6 +169,7 @@ func (h *Handler) appWorkWrite(w http.ResponseWriter, r *http.Request, only, op 
 		return
 	}
 	appKeepOnce(r) // geschrieben: ein erneuter Versuch ist ab jetzt ein Replay
+	h.crewNote(ctx, historyRef(kind), id, crewOpText[op])
 	if p, err = h.appWorkCan(r, kind, id); err != nil {
 		appUnavailable(w, err, kind, id, "vorgang prüfen")
 		return
@@ -258,6 +259,11 @@ func (h *Handler) AppWorkStartAPI(w http.ResponseWriter, r *http.Request) {
 			if free {
 				assignees.Notify(ctx, ref, id, change, uid)
 			}
+			if c := crewOf(ctx); c != nil {
+				if err := h.crewJoin(ctx, c, ref, k.Table, id, true, true, h.appMayWork(func() (appWorkPerms, error) { return h.appWorkCan(r, k.Type, id) })); err != nil {
+					return err
+				}
+			}
 			if !begun { // Historie „work“ nur, wenn der Vorgang dadurch begonnen wurde (nicht bei jedem Tippen)
 				return nil
 			}
@@ -283,8 +289,11 @@ func (h *Handler) appWorkJoin(w http.ResponseWriter, r *http.Request, join bool)
 	}
 	h.appWorkWrite(w, r, "", op, func(p appWorkPerms) bool { return p.Start },
 		func(ctx context.Context, k completionKind, id, uid string, _ []byte) error {
-			return h.joinRecord(ctx, historyRef(k.Type), k.Table, id, uid, uid, join,
-				h.appMayWork(func() (appWorkPerms, error) { return h.appWorkCan(r, k.Type, id) }))
+			may := h.appMayWork(func() (appWorkPerms, error) { return h.appWorkCan(r, k.Type, id) })
+			if c := crewOf(ctx); c != nil {
+				return h.crewJoin(ctx, c, historyRef(k.Type), k.Table, id, join, false, may)
+			}
+			return h.joinRecord(ctx, historyRef(k.Type), k.Table, id, uid, uid, join, may)
 		})
 }
 
@@ -311,7 +320,7 @@ func (h *Handler) AppWorkActionAPI(w http.ResponseWriter, r *http.Request) {
 			if !ok || am.Add == nil {
 				return errNoService
 			}
-			return am.Add(h, ctx, id, text, uid)
+			return am.Add(h, ctx, id, crewText(ctx, text), uid)
 		})
 }
 
@@ -329,7 +338,7 @@ func (h *Handler) AppWorkCommentAPI(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return err
 			}
-			return commentModules["ticket"].Add(h, ctx, id, uid, text)
+			return commentModules["ticket"].Add(h, ctx, id, uid, crewText(ctx, text))
 		})
 }
 
@@ -431,6 +440,7 @@ func (h *Handler) AppWorkFinishAPI(w http.ResponseWriter, r *http.Request) {
 					return appInputErr{msg}
 				}
 			}
+			text = crewText(ctx, text)
 			if text != "" {
 				dup, err := h.appSameActionRecent(ctx, k, id, uid, text)
 				if err != nil {

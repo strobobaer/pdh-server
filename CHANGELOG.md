@@ -25,6 +25,12 @@ im Kapitel „Versionen & Updates“ an.
 - Druck querformatiger Etiketten auf einem Netzwerkdrucker: Die Seite lag hochkant und der Text neben dem QR-Code fehlte. Jetzt hat sie die Größe des Etiketts.
 - Die Zeichenfläche des Etiketten-Designers zeigt bei diesen Feldern denselben Umbruch wie der Druck.
 
+## [0.82.498] – 2026-12-29
+
+### Neu
+- PDH-App: Ein Telefon kann einem Team gehören (Team-Gerät). In der App wird gewählt, wer dabei ist; Zeiten und Eintragungen gelten dann für alle Gewählten, ohne dass jede Person einzeln bestätigt. Es gilt nur, was alle Gewählten dürfen; Unterschriften und Chat-Nachrichten bleiben persönlich. Ab Werk ausgeschaltet, einzuschalten unter „App-Geräte“ (ab App-Version 1.6).
+- Zeitbuchungen: Den Text zu einer Zeit vom Team-Gerät trägt jede Person selbst nach. Oben auf der Seite steht dafür die Karte „Text nachtragen“, in der Liste „Text fehlt noch“. Die Zeit zählt schon vorher. In der App lässt sich stattdessen ein Text für alle eingeben.
+
 ## [0.82.497] – 2026-12-29
 
 ### Neu
