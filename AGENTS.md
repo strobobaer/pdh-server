@@ -596,7 +596,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     zählen nur über die mit dem Gerät verbundene Zuordnung an seiner Anlage.
 
 27. **Browserprüfung am Testverbund mit 0.82.487** (28.12.2026, alle Seiten, zwei Prüfer): Funde mit 0.82.488 behoben. Offen: „0min“
-    als Dauer, Etiketten 62 × 29 quer und Kanban 90 × 128 schneiden Text ab (Anwender 29.12.: anpassen, wenn nötig zweizeilig, lesbar; im Bau in `D:/pdh-p-etikett`), Freigeben von
+    als Dauer, Etiketten 62 × 29 quer und Kanban 90 × 128 schnitten Text ab (mit 0.82.497 behoben, keine Migration; offen Browserprüfung und Probe an echten Druckern. Dauerregeln: mitgelieferte Etiketten bekommen Texte nur mit kleinster Schrift (`Min`), umbrochen allein in `labelElement.fit` und `fitText`, gemeinsamer Test `testdata/label_fit.json`; wer eine mitgelieferte Etikettenvorlage ändert, zählt `labelShippedRev` hoch und trägt die bisherigen Prüfsummen in `labelShippedOld` nach), Freigeben von
     Vorlagen und Ausfüllformulare am PC nicht geprüft.
 
 28. **IT-Assets samt Vorgängen löschen** (Anwender 29.12.2026, **im Bau** in `D:/pdh-p-itdel`; Entwurf `2026-12-29-it-assets-loeschen-design.md` samt Antworten: Nachweise archivieren, gemeinsame Vorgänge behalten, bei fremder Abteilung Gerät stehen lassen, Vorgemerkte nach **30 Tagen automatisch**, Netzwerksuche gesperrt): heute verhindert `it_delete.go` das
