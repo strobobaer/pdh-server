@@ -613,9 +613,12 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     meldet bei zwei raschen Klicks einen Fehler (`request_once.go`, 303); Platzname in der Hauptzeile schmaler Teile-Etiketten gekürzt statt
     zweizeilig; „Text nachtragen“ auf dem Handy versteckt und Zeile erst nach Neuladen aktuell; `/inventory/labels` auf dem Handy zu breit und
     kontrastarm; Worttrennung „sch“; ungültige Zahlen im Designer ohne Hinweis. Bericht und Bilder: `D:/pdh-tmp/abn499`. Nicht geprüft: Team-Gerät mit echtem Telefon.
+    **Browserprüfung 0.82.502** (29.12.2026): nichts Kritisches. Offen im selben Folgepaket (**im Bau**, `D:/pdh-p-brow502`): `.btn-danger` in Fluent
+    kaum lesbar, Doppelklick im Projekt-Zeitstrahl öffnet das Fenster nie, Werkzeug- und Einsatzstellenliste am Handy keine Karten, dazu
+    kleinere Texte und Meldungen. Nicht geprüft: IT-Löschen ohne `it.admin`, mit SSO, Tageslauf, Rollentausch währenddessen.
 
 28. **IT-Assets samt Vorgängen löschen** (Entwurf und Plan `2026-12-29-it-assets-loeschen`): mit 0.82.501 gebaut (Migrationen 570–574,
-    `core/itdelete`, `it_deletion*.go`); offen Browserprüfung am Testverbund und Probe mit zwei Servern. Dauerregeln: Gelöscht wird nur über einen
+    `core/itdelete`, `it_deletion*.go`), im Browser geprüft 29.12.; offen Probe mit zwei Servern. Dauerregeln: Gelöscht wird nur über einen
     Auftrag mit Übersicht, Grund und Kennwort (`itDelConfirm`) und `itdelete.Resolve`/`itDeleteTx`, und nur, was die Übersicht gezeigt hat
     (`Record.Stand`, `AssetStand` unter den Sperren verglichen); im Zweifel bleibt das Gerät. Sperren immer Plan → Vorgang → Personen → Gerät → Tabellen
     (`itdelete.Lock`) → Vormerkung → Auftrag. Ein laufender Auftrag gehört einem Server (`owner`, `itDelHeld` in jeder Transaktion). Neue Tabellen mit
