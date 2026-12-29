@@ -9136,5 +9136,6 @@
  "spätestens alle %d Monate": "cel târziu la fiecare %d luni",
  "Die Pflicht wurde inzwischen geändert. Bitte die Seite neu öffnen und noch einmal prüfen.": "Obligația a fost modificată între timp. Redeschideți pagina și verificați din nou.",
  "Die gewählte Pflicht aus dem Rechtskataster hat eine andere Art. Bitte eine passende Pflicht oder „keine“ wählen.": "Obligația aleasă din registrul legal este de alt tip. Alegeți o obligație potrivită sau „niciuna”.",
- "An dieser Anlage gibt es zu dieser Pflicht schon eine Prüfpflicht mit derselben Bezeichnung. Bitte die vorhandene nutzen oder anders benennen.": "La această instalație există deja pentru această obligație o obligație de verificare cu aceeași denumire. Folosiți-o pe cea existentă sau alegeți alt nume."
+ "An dieser Anlage gibt es zu dieser Pflicht schon eine Prüfpflicht mit derselben Bezeichnung. Bitte die vorhandene nutzen oder anders benennen.": "La această instalație există deja pentru această obligație o obligație de verificare cu aceeași denumire. Folosiți-o pe cea existentă sau alegeți alt nume.",
+ "%d nicht zugeordnet, weil die Prüfpflicht seit der Vorschau umbenannt wurde.": "%d neatribuite, deoarece obligația de verificare a fost redenumită de la previzualizare."
 }

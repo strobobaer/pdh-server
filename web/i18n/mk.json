@@ -9136,5 +9136,6 @@
  "spätestens alle %d Monate": "најдоцна на секои %d месеци",
  "Die Pflicht wurde inzwischen geändert. Bitte die Seite neu öffnen und noch einmal prüfen.": "Обврската во меѓувреме е променета. Отворете ја страницата повторно и проверете уште еднаш.",
  "Die gewählte Pflicht aus dem Rechtskataster hat eine andere Art. Bitte eine passende Pflicht oder „keine“ wählen.": "Избраната обврска од правниот регистар е од друг вид. Изберете соодветна обврска или „нема“.",
- "An dieser Anlage gibt es zu dieser Pflicht schon eine Prüfpflicht mit derselben Bezeichnung. Bitte die vorhandene nutzen oder anders benennen.": "На оваа постројка за оваа обврска веќе има обврска за проверка со ист назив. Користете ја постојната или изберете друг назив."
+ "An dieser Anlage gibt es zu dieser Pflicht schon eine Prüfpflicht mit derselben Bezeichnung. Bitte die vorhandene nutzen oder anders benennen.": "На оваа постројка за оваа обврска веќе има обврска за проверка со ист назив. Користете ја постојната или изберете друг назив.",
+ "%d nicht zugeordnet, weil die Prüfpflicht seit der Vorschau umbenannt wurde.": "%d не се доделени бидејќи обврската за проверка е преименувана по прегледот."
 }

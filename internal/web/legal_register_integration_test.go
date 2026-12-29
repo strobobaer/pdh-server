@@ -369,7 +369,7 @@ func TestLegalRegisterApply(t *testing.T) {
 	}
 	// zuordnen ändert nur die Verknüpfung
 	f = base("anlegen", e.pA2)
-	f.Set("wahl_"+e.pA2, "o:"+old)
+	f.Set("wahl_"+e.pA2, legalLinkChoice(old, "LR-Pflicht "+e.sfx))
 	code, loc, body := e.call("POST", e.local, path, f)
 	e.want("zuordnen", code, http.StatusSeeOther, body)
 	if !strings.Contains(loc, "z=1") {

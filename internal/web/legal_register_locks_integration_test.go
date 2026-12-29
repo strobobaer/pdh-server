@@ -191,7 +191,7 @@ func TestLegalRegisterNotForUs(t *testing.T) {
 		if code, _, _ := e.call("GET", e.editor, path, nil); code != http.StatusConflict {
 			t.Errorf("%s, Auswahl: HTTP %d", name, code)
 		}
-		for _, choice := range []string{"neu", "o:" + free} {
+		for _, choice := range []string{"neu", legalLinkChoice(free, "LR frei")} {
 			if code, _, _ := e.apply(duty, e.pA2, choice); code != http.StatusConflict {
 				t.Errorf("%s, anwenden %.2s: HTTP %d", name, choice, code)
 			}
@@ -222,7 +222,7 @@ func TestLegalRegisterApplyInactivePlant(t *testing.T) {
 	duty := e.duty("inspection")
 	ob := e.obligation(e.pA, "LR still", "inspection", "")
 	e.exec(`UPDATE infrastructure SET active = FALSE WHERE id = $1::uuid`, e.pA)
-	e.apply(duty, e.pA, "o:"+ob)
+	e.apply(duty, e.pA, legalLinkChoice(ob, "LR still"))
 	if got := e.str(`SELECT COALESCE(legal_duty_id::text, '') FROM infra_obligations WHERE id = $1::uuid`, ob); got != "" {
 		t.Error("an stillgelegter Anlage zugeordnet")
 	}
@@ -360,7 +360,7 @@ func TestLegalRegisterApplyPlantRetiring(t *testing.T) {
 	e := newLegalRegEnv(t)
 	duty := e.duty("inspection")
 	ob := e.obligation(e.pA, "LR Stilllegung", "inspection", "")
-	for _, choice := range []string{"o:" + ob, "neu"} {
+	for _, choice := range []string{legalLinkChoice(ob, "LR Stilllegung"), "neu"} {
 		e.exec(`UPDATE infrastructure SET active = TRUE WHERE id = $1::uuid`, e.pA)
 		tx := e.begin()
 		if _, err := tx.Exec(e.ctx, `UPDATE infrastructure SET active = FALSE WHERE id = $1::uuid`, e.pA); err != nil {
@@ -422,5 +422,41 @@ func TestLegalRegisterApplyStalePreview(t *testing.T) {
 	f.Set("stand", m[1])
 	if code, _, body := e.call("POST", e.editor, path, f); code != http.StatusSeeOther {
 		t.Errorf("unverändert: HTTP %d %.200s", code, body)
+	}
+}
+
+// Zuordnen gilt der Prüfpflicht, die die Vorschau gezeigt hat: Benennt sie jemand vorher um – auch während die
+// Bestätigung schon auf die Sperre wartet –, bleibt sie ohne Verknüpfung und das Ergebnis nennt sie.
+func TestLegalRegisterApplyRenamedObligation(t *testing.T) {
+	e := newLegalRegEnv(t)
+	duty := e.duty("inspection")
+	ob := e.obligation(e.pA, "LR Kran", "inspection", "")
+	path := "/rechtsquellen/pflicht/" + duty + "/anwenden"
+	f := url.Values{"schritt": {"vorschau"}, "anlage": {e.pA}, "interval_months": {"12"}, "remind_days": {"30"}}
+	_, _, body := e.call("POST", e.editor, path, f)
+	m := regexp.MustCompile(`value="(o:` + ob + `[^"]*)"`).FindStringSubmatch(body)
+	if m == nil {
+		t.Fatal("die Vorschau bietet die Prüfpflicht nicht an")
+	}
+	tx := e.begin()
+	if _, err := tx.Exec(e.ctx, `UPDATE infra_obligations SET title = 'LR Leiter' WHERE id = $1::uuid`, ob); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan string, 1)
+	go func() { _, loc, _ := e.apply(duty, e.pA, m[1]); done <- loc }()
+	e.waitBlocked()
+	e.must(tx.Commit(e.ctx))
+	loc := <-done
+	for _, l := range []string{loc, func() string { _, l, _ := e.apply(duty, e.pA, "o:"+ob); return l }()} { // auch ohne mitgeschickten Stand
+		if !strings.Contains(l, "z=0") || !strings.Contains(l, "b=1") {
+			t.Errorf("Ergebnis: %s", l)
+		}
+	}
+	if got := e.str(`SELECT COALESCE(legal_duty_id::text, '') FROM infra_obligations WHERE id = $1::uuid`, ob); got != "" {
+		t.Error("umbenannte Prüfpflicht zugeordnet")
+	}
+	_, _, body = e.call("GET", e.editor, strings.Split(loc, "#")[0], nil)
+	if !strings.Contains(body, "umbenannt") {
+		t.Error("die Seite meldet die umbenannte Prüfpflicht nicht")
 	}
 }

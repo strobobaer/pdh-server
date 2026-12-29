@@ -9136,5 +9136,6 @@
  "spätestens alle %d Monate": "en geç %d ayda bir",
  "Die Pflicht wurde inzwischen geändert. Bitte die Seite neu öffnen und noch einmal prüfen.": "Yükümlülük bu arada değiştirildi. Lütfen sayfayı yeniden açıp tekrar kontrol edin.",
  "Die gewählte Pflicht aus dem Rechtskataster hat eine andere Art. Bitte eine passende Pflicht oder „keine“ wählen.": "Hukuk kaydından seçilen yükümlülük farklı türde. Lütfen uygun bir yükümlülük ya da “yok” seçin.",
- "An dieser Anlage gibt es zu dieser Pflicht schon eine Prüfpflicht mit derselben Bezeichnung. Bitte die vorhandene nutzen oder anders benennen.": "Bu tesiste bu yükümlülük için aynı adla bir kontrol yükümlülüğü zaten var. Lütfen mevcut olanı kullanın veya başka bir ad verin."
+ "An dieser Anlage gibt es zu dieser Pflicht schon eine Prüfpflicht mit derselben Bezeichnung. Bitte die vorhandene nutzen oder anders benennen.": "Bu tesiste bu yükümlülük için aynı adla bir kontrol yükümlülüğü zaten var. Lütfen mevcut olanı kullanın veya başka bir ad verin.",
+ "%d nicht zugeordnet, weil die Prüfpflicht seit der Vorschau umbenannt wurde.": "%d atanmadı, çünkü denetim yükümlülüğü önizlemeden sonra yeniden adlandırıldı."
 }

@@ -9136,5 +9136,6 @@
  "spätestens alle %d Monate": "at least every %d months",
  "Die Pflicht wurde inzwischen geändert. Bitte die Seite neu öffnen und noch einmal prüfen.": "The duty has been changed in the meantime. Please reopen the page and check again.",
  "Die gewählte Pflicht aus dem Rechtskataster hat eine andere Art. Bitte eine passende Pflicht oder „keine“ wählen.": "The chosen duty from the legal register is of a different kind. Please choose a matching duty or “none”.",
- "An dieser Anlage gibt es zu dieser Pflicht schon eine Prüfpflicht mit derselben Bezeichnung. Bitte die vorhandene nutzen oder anders benennen.": "This asset already has an inspection duty with the same name for this duty. Please use the existing one or choose another name."
+ "An dieser Anlage gibt es zu dieser Pflicht schon eine Prüfpflicht mit derselben Bezeichnung. Bitte die vorhandene nutzen oder anders benennen.": "This asset already has an inspection duty with the same name for this duty. Please use the existing one or choose another name.",
+ "%d nicht zugeordnet, weil die Prüfpflicht seit der Vorschau umbenannt wurde.": "%d not assigned because the inspection duty was renamed since the preview."
 }
