@@ -45,7 +45,7 @@ func TestServerStartsWithNewerSourceTreeIntegration(t *testing.T) {
 	// Ein Mensch muss da sein, sonst öffnet das PDH den Einrichtungsassistenten
 	var user string
 	if err := pool.QueryRow(ctx, `INSERT INTO users (username, email, password_hash, first_name, last_name, role, active, department, phone)
-		VALUES ($1, $1 || '@localhost', '!', 'Quell', 'Ordner', 'worker', false, '', '') RETURNING id::text`,
+		VALUES ($1::text, $1::text || '@localhost', '!', 'Quell', 'Ordner', 'worker', false, '', '') RETURNING id::text`,
 		fmt.Sprintf("zz-quellordner-%d", time.Now().UnixNano())).Scan(&user); err != nil {
 		t.Fatal(err)
 	}
