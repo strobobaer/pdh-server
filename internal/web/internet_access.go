@@ -48,6 +48,8 @@ type inetAgentState struct {
 	By       string    `json:"by"`
 	Msg      string    `json:"msg"`
 	Warn     string    `json:"warn"`
+	Note     string    `json:"note"` // abgelehnter Auftrag nach der letzten Änderung
+	NoteAt   time.Time `json:"note_at"`
 	Docker   bool      `json:"docker"`
 	Deadline time.Time `json:"deadline"`
 	Changed  time.Time `json:"changed"`
@@ -90,11 +92,12 @@ type inetPanel struct {
 	Certs          []inetCertRow
 	WhyNot         string // warum sich hier nichts eintragen lässt
 	Applying, Wait bool
+	Failed         bool // Rücknahme noch nicht fertig, der Server versucht es weiter
 	Polling        bool
 	Minutes        int // bis zur Rücknahme
 	LastMsg        string
 	LastKind       string
-	Warn           string
+	Warn, Note     string
 
 	Preview    []inetCertRow // geprüfte Datei vor dem Anwenden
 	PreviewPEM string
@@ -151,6 +154,8 @@ func (h *Handler) inetFeatures(ctx context.Context, st inetAgentStatus) map[inet
 		inet.Tailscale:  inetHasInterface("tailscale"),
 		inet.Push:       has(`SELECT 1 FROM push_subscriptions`),
 		inet.MailSMTP:   env("PDH_SMTP_HOST") && os.Getenv("PDH_MAIL_TRANSPORT") != "graph",
+		inet.Laws:       h.db != nil && h.legalAutoOn(ctx),
+		inet.Ollama:     os.Getenv("PDH_COPILOT_BACKEND") == "ollama",
 		inet.MQTT:       has(`SELECT 1 FROM import_export_connections WHERE kind = 'mqtt' AND enabled AND COALESCE(config->>'broker_mode','') <> 'integrated'`),
 	}
 }
@@ -213,6 +218,8 @@ func inetExplain(lang string, r inet.Result) (kind, icon, text, next string) {
 		return l("err", "ti-calendar-x", tr(lang, "Das Zertifikat des Ziels gilt gerade nicht"), tr(lang, "Uhrzeit und Datum des Servers prüfen."))
 	case inet.StateCertOther:
 		return l("err", "ti-certificate-off", tr(lang, "Unter dieser Adresse antwortet jemand anderes"), tr(lang, "Oft ist das eine Sperrseite der Firewall. Freigabe beim Betreuer anfordern."))
+	case inet.StateDenied:
+		return l("warn", "ti-ban", tr(lang, "Die Antwort heißt „Zugriff verweigert“ – das kann eine Sperrseite der Firewall sein"), tr(lang, "Scheitern Betriebssystem-Updates, die Freigabe beim Betreuer anfordern (Freigabeliste)."))
 	case inet.StateNotTested:
 		return l("warn", "ti-clock-x", tr(lang, "Nicht geprüft, die Zeit reichte nicht"), tr(lang, "Bitte noch einmal prüfen."))
 	}
@@ -276,7 +283,13 @@ func (p inetLastProbe) stale(st inetAgentStatus) bool {
 }
 
 func (h *Handler) inetLast(ctx context.Context) (p inetLastProbe) {
-	_ = json.Unmarshal([]byte(h.certSetting(ctx, keyInetProbe)), &p)
+	raw := ""
+	if h.inetLastHook != nil {
+		raw = h.inetLastHook()
+	} else {
+		raw = h.certSetting(ctx, keyInetProbe)
+	}
+	_ = json.Unmarshal([]byte(raw), &p)
 	return p
 }
 
@@ -319,14 +332,15 @@ func (h *Handler) inetPanelFor(ctx context.Context, r *http.Request) *inetPanel 
 		p.WhyNot = tr(lang, "Dieser Server gehört zu einem Verbund. Stammzertifikate lassen sich dort noch nicht eintragen, das kommt mit einer späteren Version. „Verbindung prüfen“ und die Freigabeliste gehen.")
 	}
 	if s := st.State; s != nil {
-		p.Applying = st.Running || s.Phase == "applying" || s.Phase == "restore_failed"
+		p.Failed = s.Phase == "restore_failed"
+		p.Applying = !p.Failed && (st.Running || s.Phase == "applying")
 		p.Wait = s.Phase == "wait" && !st.Running
 		p.Warn = inetAgentText(lang, s.Warn)
 		if p.Wait {
 			p.Minutes = max(1, int(s.Deadline.Sub(now).Minutes()+0.99))
 		}
 		switch s.Phase {
-		case "restored", "rejected":
+		case "restored":
 			p.LastKind, p.LastMsg = "warn", inetAgentText(lang, s.Msg)
 		case "restore_failed":
 			p.LastKind, p.LastMsg = "err", inetAgentText(lang, s.Msg)
@@ -334,10 +348,13 @@ func (h *Handler) inetPanelFor(ctx context.Context, r *http.Request) *inetPanel 
 		if p.LastMsg != "" && !s.Changed.IsZero() {
 			p.LastMsg = s.Changed.Local().Format("02.01.2006 15:04") + ": " + p.LastMsg
 		}
+		if s.Note != "" {
+			p.Note = s.NoteAt.Local().Format("02.01.2006 15:04") + ": " + inetAgentText(lang, s.Note)
+		}
 	} else {
 		p.Applying = st.Running
 	}
-	p.Polling = p.Applying || p.Wait
+	p.Polling = p.Applying || p.Wait || p.Failed
 	last := h.inetLast(ctx)
 	if p.Stale = err == nil && last.stale(st); p.Stale {
 		last = inetLastProbe{}
@@ -464,10 +481,41 @@ func (h *Handler) inetChange(w http.ResponseWriter, r *http.Request, p *inetPane
 		h.inetRender(w, p, err)
 		return
 	}
-	componentLog("internetzugang").Info().Str("von", u.ID).Str("aktion", body["action"].(string)).Bool("docker", body["docker"].(bool)).Msg("stammzertifikate: änderung gestartet")
+	fps := body["fingerprints"].([]string)
+	componentLog("internetzugang").Info().Str("von", u.ID).Str("aktion", body["action"].(string)).Strs("fingerabdruck", fps).Bool("docker", body["docker"].(bool)).Msg("stammzertifikate: änderung gestartet")
+	h.inetTell(r.Context(), inetChangeText(body["action"] == "add", ssoActorName(u), append(p.Preview, p.Certs...), fps))
 	q := h.inetPanelFor(r.Context(), r)
-	q.Applying, q.Polling, q.Wait, q.LastMsg = true, true, false, ""
+	q.Applying, q.Polling, q.Wait, q.Failed, q.LastMsg, q.Note = true, true, false, false, "", ""
 	h.inetRender(w, q, nil)
+}
+
+// inetChangeText: Meldung an alle Administratoren. Ein Stammzertifikat betrifft den ganzen Server, deshalb erfährt jede
+// Änderung mehr als eine Person.
+func inetChangeText(add bool, by string, known []inetCertRow, fps []string) string {
+	var names []string
+	for _, fp := range fps {
+		name := ""
+		if i := slices.IndexFunc(known, func(c inetCertRow) bool { return c.Fingerprint == fp }); i >= 0 {
+			name = "„" + known[i].Name + "“, "
+		}
+		names = append(names, name+"Fingerabdruck "+inet.PrettyFingerprint(fp))
+	}
+	what := "entfernt ein Stammzertifikat vom Server"
+	if add {
+		what = "trägt am Server ein Stammzertifikat ein"
+	}
+	return "Internetzugang: " + by + " " + what + " (" + strings.Join(names, "; ") + "). Ohne Bestätigung gilt nach 5 Minuten wieder der alte Stand. Weißt du davon nichts, bitte gleich nachfragen und unter Server-Einstellungen › Internetzugang nachsehen."
+}
+
+// inetTell: Das PDH startet gleich neu – die Meldung geht vorher hinaus und hängt nicht an der Anfrage.
+func (h *Handler) inetTell(ctx context.Context, text string) {
+	if h.inetTellHook != nil {
+		h.inetTellHook(text)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+	defer cancel()
+	h.notifyAdmins(ctx, text)
 }
 
 // InternetApplyWeb: POST /apply – fp = verglichene Fingerabdrücke, ok = Häkchen „stimmt überein“, reauth_password.
@@ -532,11 +580,11 @@ func (h *Handler) InternetRevertWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := getUser(r)
-	err := h.netAgentCall(r.Context(), 30*time.Second, http.MethodPost, "/v1/internet/revert", map[string]any{"by": ssoActorName(u)}, nil)
+	err := h.netAgentCall(r.Context(), 30*time.Second, http.MethodPost, "/v1/internet/revert", map[string]any{"id": r.FormValue("id"), "by": ssoActorName(u)}, nil)
 	p := h.inetPanelFor(r.Context(), r)
 	if err == nil {
 		componentLog("internetzugang").Info().Str("von", u.ID).Msg("stammzertifikate: änderung zurückgenommen")
-		p.Applying, p.Polling, p.Wait, p.LastMsg = true, true, false, ""
+		p.Applying, p.Polling, p.Wait, p.Failed, p.LastMsg = true, true, false, false, ""
 	}
 	h.inetRender(w, p, err)
 }
@@ -760,15 +808,20 @@ func loadInternetWidget(h *Handler, ctx context.Context, uid string, _ WidgetIns
 	}
 	last := h.inetLast(ctx)
 	switch rows := inetRows(lang, h.inetTargets(ctx, st, true), last.Rows); {
-	case last.At.IsZero(), err == nil && last.stale(st):
+	case last.At.IsZero(), len(rows) == 0, err == nil && last.stale(st):
 		add("info", "ti-world-question", tr(lang, "Verbindung noch nicht geprüft"))
 	default:
-		bad, broken := 0, 0
+		bad, broken, denied, open := 0, 0, 0, 0
 		for _, x := range rows {
-			if x.Kind == "err" {
+			switch {
+			case x.Kind == "err":
 				bad++
-			} else if x.state == inet.StateBrokenOK {
+			case x.state == inet.StateBrokenOK:
 				broken++
+			case x.state == inet.StateDenied:
+				denied++
+			case x.state == inet.StateNotTested:
+				open++
 			}
 		}
 		day := last.At.Local().Format("02.01.2006")
@@ -777,8 +830,15 @@ func loadInternetWidget(h *Handler, ctx context.Context, uid string, _ WidgetIns
 			add("err", "ti-world-x", tr(lang, "%d von %d Zielen nicht erreichbar (Prüfung vom %s)", bad, len(rows), day))
 		case broken > 0:
 			add("warn", "ti-eye", tr(lang, "Die Firewall bricht %d Verbindungen auf (Prüfung vom %s)", broken, day))
+		case denied > 0 || open > 0: // dafür gibt es eine eigene Zeile
 		default:
 			add("ok", "ti-world-check", tr(lang, "Alle %d Ziele erreichbar (Prüfung vom %s)", len(rows), day))
+		}
+		if denied > 0 {
+			add("warn", "ti-ban", tr(lang, "%d Ziele verweigern den Zugriff (Prüfung vom %s)", denied, day))
+		}
+		if open > 0 {
+			add("warn", "ti-clock-x", tr(lang, "%d Ziele nicht geprüft (Prüfung vom %s)", open, day))
 		}
 	}
 	return d, nil

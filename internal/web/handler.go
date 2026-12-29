@@ -590,6 +590,8 @@ type Handler struct {
 	sshNotifyHook func(ctx context.Context, ids []string, body string)                          // nur Tests: statt systemNotify
 	// Karte „Dieser Server“ (network_server.go)
 	netAgentHook func(ctx context.Context, method, path string, body, out any) error // nur Tests; nil = agentJSON
+	inetLastHook func() string                                                       // nur Tests; nil = app_settings
+	inetTellHook func(text string)                                                   // nur Tests; nil = notifyAdmins
 	netHAHook    func(ctx context.Context) (haStatus, error)                         // nur Tests; nil = haStatusFetch (ohne Socket errNetNoHA)
 	netProbeHook func(ctx context.Context, server string) error                      // nur Tests; nil = hostnet.ProbeDNS
 	// nur Tests: frische Anmeldung bzw. Kennwort-Bestätigung bei „Adresse bearbeiten“ (nil = freshLogin / ssoReauth)

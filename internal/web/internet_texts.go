@@ -13,6 +13,11 @@ var inetAgentTexts = []string{
 	"Der vorige Stand ließ sich noch nicht herstellen; der Server versucht es weiter.",
 	"Die Rücknahme läuft.",
 
+	"Der Server wartet mit dem Neustart, bis ein laufender Auftrag fertig ist.",
+	"Es läuft schon eine Änderung am Internetzugang.",
+	"Eine Änderung wartet noch auf Bestätigung.",
+	"Bitte gleich noch einmal.",
+
 	"Das Eintragen ist gescheitert.",
 	"Das Anwenden wurde unterbrochen (z. B. durch einen Neustart des Servers).",
 	"Der Zustand ließ sich nicht speichern.",
@@ -27,10 +32,14 @@ var inetAgentTexts = []string{
 	"Prüfung gescheitert",
 
 	"Docker ist nicht neu gestartet.",
+	"Docker übernimmt das erst mit seinem nächsten Neustart.",
+	"Die Datei 45-pdh-internet.conf stammt nicht vom PDH und bleibt unverändert.",
+	"Nextcloud vertraut dem Zertifikat noch.",
+	"Nextcloud: Das Verzeichnis gehört root oder ist eine Verknüpfung, dort ändert das PDH nichts.",
+	"Der Server versucht es noch etwa einen Tag lang weiter.",
 	"Ein entferntes Zertifikat gilt weiter, weil es am Server noch an anderer Stelle eingetragen ist.",
 	"Nextcloud antwortet nicht: Dort ist die Änderung nicht eingetragen.",
 	"Nextcloud: Das Zertifikat wurde nicht angenommen.",
-	"Nextcloud: Ein altes Zertifikat ließ sich nicht entfernen.",
 
 	"Der Wecker für den Rückweg ließ sich nicht stellen.",
 	"Auf dem Server fehlt das Paket „ca-certificates“.",
@@ -52,6 +61,10 @@ var inetAgentTexts = []string{
 	"Die Rücknahme ließ sich nicht starten. Ohne Bestätigung nimmt der Server die Änderung nach Ablauf der Frist selbst zurück.",
 	"Die Zertifikate passen nicht zum verglichenen Fingerabdruck.",
 	"Dieser Server gehört zu einem Verbund. Stammzertifikate lassen sich dort noch nicht eintragen – „Verbindung prüfen“ und die Freigabeliste gehen.",
+	"Nextcloud wird gerade aktualisiert – bitte danach erneut versuchen",
+	"Eine Sicherung läuft gerade – bitte danach erneut versuchen",
+	"Der Zwischenspeicher (Valkey) wird gerade eingerichtet – bitte danach erneut versuchen",
+	"Der Ausfallschutz wird gerade eingerichtet – bitte danach erneut versuchen",
 	"Dieses Zertifikat ist nicht eingetragen",
 	"Dieses Zertifikat ist schon eingetragen",
 	"Eine Änderung am Internetzugang läuft gerade – bitte kurz warten",

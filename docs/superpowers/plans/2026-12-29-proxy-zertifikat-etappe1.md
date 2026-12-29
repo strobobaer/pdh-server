@@ -33,4 +33,13 @@ Maßgeblich ist der Server; die Datenbank hält in `app_settings` nur das letzte
 
 - Keine Migration: `app_settings` und der Zustand am Server genügen.
 - Nach jeder Änderung der Zertifikate gilt das letzte Prüfergebnis nicht mehr (`inetLastProbe.stale`); die Karte bittet um eine neue Prüfung.
-- Der Nextcloud-Schritt ist einzeln mit Nextcloud 35 geprobt, nicht als Teil des Labors.
+- Der Nextcloud-Schritt ist einzeln mit Nextcloud 35 geprobt; im Labor läuft er gegen ein nachgestelltes `occ`.
+
+## Nach der Prüfung (29.12.2026)
+
+- Anwenden und Aufträge, die als Kind des Update-Agenten laufen (Nextcloud-Update, Sicherung, Valkey, `pdh-ha`), schließen einander aus.
+  Eine Rücknahme wartet mit dem Neustart auf einen laufenden Auftrag, höchstens eine Stunde.
+- Offene Nextcloud-Schritte stehen im Zustand (`nc_open`); der Wecker holt sie ohne Neustart nach, etwa einen Tag lang.
+- Ein abgelehnter Auftrag steht in einer eigenen Datei (`hinweis`) und ändert den Zustand nicht. Die Phase `rejected` gibt es nicht mehr.
+- Docker startet bei `aus` und bei `zurueck` nach dem Bestätigen nur mit `--docker` neu.
+- Für Etappe 2: `set_certs` löscht einen leeren Ordner `/etc/pdh/internet` ganz. Sobald dort mehr liegt, darf es das nicht mehr.

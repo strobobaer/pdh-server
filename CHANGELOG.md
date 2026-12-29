@@ -21,6 +21,8 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Stammzertifikate trägt nur ein Administrator mit dem Recht „Server-Einstellungen“ ohne Abteilungsgrenze ein, nach Vergleich des Fingerabdrucks und mit eigenem Kennwort. Vor dem Ablauf kommt 60, 30 und 7 Tage vorher eine Nachricht.
+- Trägt jemand ein Stammzertifikat ein oder entfernt es, bekommen alle Administratoren eine Nachricht mit Name und Fingerabdruck.
+- Solange eine Änderung am Internetzugang auf Bestätigung wartet, starten Updates, Sicherungen und Einrichtungen nicht – und umgekehrt.
 
 ## [0.82.499] – 2026-12-29
 

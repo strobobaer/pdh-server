@@ -192,6 +192,29 @@ func TestInternetApplyNeedsEverything(t *testing.T) {
 	}
 }
 
+// Von jeder Änderung erfahren alle Administratoren, mit Name und Fingerabdruck.
+func TestInternetChangeToldToAdmins(t *testing.T) {
+	f := inetWebEnv(t)
+	f.pwOK = true
+	var told []string
+	f.h.inetTellHook = func(s string) { told = append(told, s) }
+	pemText := inetTestCert(t, "Firma Firewall CA", true, time.Now().Add(400*24*time.Hour))
+	certs, _ := inet.ParseCerts([]byte(pemText), time.Now())
+	f.post(f.h.InternetApplyWeb, url.Values{"pem": {pemText}, "fp": {certs[0].Fingerprint}, "ok": {"1"}})
+	f.st.Certs = certs
+	f.post(f.h.InternetRemoveWeb, url.Values{"fp": {certs[0].Fingerprint}})
+	f.fail["/v1/internet/apply"] = errors.New("nein")
+	f.post(f.h.InternetRemoveWeb, url.Values{"fp": {certs[0].Fingerprint}})
+	if len(told) != 2 || !strings.Contains(told[0], "trägt am Server") || !strings.Contains(told[1], "entfernt") {
+		t.Fatalf("%q", told)
+	}
+	for _, s := range told {
+		if !strings.Contains(s, "Firma Firewall CA") || !strings.Contains(s, certs[0].Pretty()) {
+			t.Errorf("ohne Name oder Fingerabdruck: %s", s)
+		}
+	}
+}
+
 func TestInternetUploadRefusals(t *testing.T) {
 	f := inetWebEnv(t)
 	leaf := inetTestCert(t, "www.example.org", false, time.Now().Add(time.Hour))
@@ -239,6 +262,10 @@ func TestInternetWaitAndResult(t *testing.T) {
 	}
 	if strings.Contains(b, `name="file"`) {
 		t.Error("während des Wartens lässt sich noch etwas eintragen")
+	}
+	f.post(f.h.InternetRevertWeb, url.Values{"id": {"abc"}})
+	if f.body["id"] != "abc" {
+		t.Errorf("Rücknahme ohne Kennung: %v", f.body)
 	}
 	f.post(f.h.InternetConfirmWeb, url.Values{"id": {"abc"}})
 	if !f.called("POST /v1/internet/confirm") {
@@ -322,14 +349,14 @@ func TestInetAgentTextsKnown(t *testing.T) {
 		t.Fatal(err)
 	}
 	var texts []string
-	for _, m := range regexp.MustCompile(`(?:\b(?:reject|restore|msg)|WARN\+=) ?"(?:\$1)? ?([^"$]*)`).FindAllStringSubmatch(string(sh), -1) {
+	for _, m := range regexp.MustCompile(`(?:\b(?:reject|restore|msg)|(?:NC_)?WARN\+?=) ?"(?:\$1)? ?([^"$]*)`).FindAllStringSubmatch(string(sh), -1) {
 		texts = append(texts, m[1])
 	}
 	bestaetigen := string(sh)[strings.Index(string(sh), "cmd_bestaetigen()"):strings.Index(string(sh), "cmd_wecker()")]
 	for _, m := range regexp.MustCompile(`die "([^"$]*)"`).FindAllStringSubmatch(bestaetigen, -1) {
 		texts = append(texts, m[1])
 	}
-	for _, m := range regexp.MustCompile(`(?:errors\.New\(|inetFail\([^"]*, |Msg +(?:string )?= )"([^"]*)"`).FindAllStringSubmatch(string(src), -1) {
+	for _, m := range regexp.MustCompile(`(?:errors\.New\(|inetFail\([^"]*, |Msg +(?:string )?= |ncWarn \+= |return )"([^"]*)"`).FindAllStringSubmatch(string(src), -1) {
 		texts = append(texts, m[1])
 	}
 	n := 0

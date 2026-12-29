@@ -75,7 +75,7 @@ var targets = []Target{
 	{Key: "acme", Host: "acme-v02.api.letsencrypt.org", Port: https, Purpose: "Zertifikate (Let's Encrypt)", Feature: ACME, Probe: "https://acme-v02.api.letsencrypt.org/directory"},
 	{Key: "tailscale-api", Host: "api.tailscale.com", Port: https, Purpose: "Tailscale (Verwaltung)", Feature: Tailscale, Probe: "https://api.tailscale.com/"},
 
-	{Key: "laws", Host: "www.gesetze-im-internet.de", Port: https, Purpose: "Rechtsquellen", Feature: Laws, Probe: "https://www.gesetze-im-internet.de/"},
+	{Key: "laws", Host: "www.gesetze-im-internet.de", Port: https, Purpose: "Prüfung der Rechtsquellen", Feature: Laws, Probe: "https://www.gesetze-im-internet.de/"},
 	{Key: "parts-search", Host: "duckduckgo.com", Port: https, Purpose: "Bilder und Datenblätter zu Teilen", Probe: "https://duckduckgo.com/"},
 	{Key: "parts-docs", Host: "html.duckduckgo.com", Port: https, Purpose: "Bilder und Datenblätter zu Teilen", Probe: "https://html.duckduckgo.com/"},
 	{Key: "parts-images", Host: "api.openverse.org", Port: https, Purpose: "Bilder und Datenblätter zu Teilen", Probe: "https://api.openverse.org/"},

@@ -16,13 +16,17 @@
   <dt>{{t "Schlüssel"}}</dt><dd>{{.Key}}</dd>
   <dt>{{t "Fingerabdruck (SHA-256)"}}</dt><dd><code>{{.Pretty}}</code></dd>
 </dl>
+{{if not .SelfSigned}}<p class="ia-warn" style="margin:0"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t "Das ist kein Stammzertifikat, sondern ein Zwischenzertifikat. Manche Programme am Server nehmen es nicht an. Bitte beim Betreuer das oberste Zertifikat (Stammzertifikat) anfordern."}}</p>{{end}}
 {{end}}
 
 {{define "internet-pass"}}{{if .}}<label class="ia-field">{{t "Dein Kennwort zur Bestätigung"}}
   <input class="form-input" type="password" name="reauth_password" autocomplete="current-password" required></label>{{end}}{{end}}
 
+{{define "internet-docker-remove"}}<label class="ia-check"><input type="checkbox" name="docker" value="1"> <span>{{t "Docker gleich mit neu starten"}}
+  <small class="sc-sub">{{t "Ohne Neustart vertraut Docker dem Zertifikat weiter. Grafana, n8n und pgAdmin sind kurz weg; nimmt der Server die Änderung zurück, startet Docker noch einmal neu."}}</small></span></label>{{end}}
+
 {{define "internet-docker"}}<label class="ia-check"><input type="checkbox" name="docker" value="1"> <span>{{t "Docker gleich mit neu starten"}}
-  <small class="sc-sub">{{t "Nur dann lädt Docker neue Versionen über die Firewall. Grafana, n8n und pgAdmin sind kurz weg."}}</small></span></label>{{end}}
+  <small class="sc-sub">{{t "Nur dann lädt Docker neue Versionen über die Firewall. Grafana, n8n und pgAdmin sind kurz weg; nimmt der Server die Änderung zurück, startet Docker noch einmal neu."}}</small></span></label>{{end}}
 
 {{define "internet-panel"}}
 <div id="internet-panel"{{if .Polling}} hx-get="/admin/server-config/internet" hx-trigger="every 3s" hx-swap="outerHTML" hx-sync="this:drop"{{end}}>
@@ -50,9 +54,13 @@
   <p style="margin:0 0 var(--sp-2)"><i class="ti ti-clock-pause ia-warn" aria-hidden="true"></i> <b>{{t "Angewendet. Bitte bestätigen."}}</b> {{t "Ohne Bestätigung stellt der Server in etwa %d Min. den vorigen Stand wieder her." .Minutes}}</p>
   <div class="ia-row">
     <form hx-post="/admin/server-config/internet/confirm" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="find button" data-band-action><input type="hidden" name="id" value="{{.St.State.ID}}"><button class="btn btn-primary" type="submit"><i class="ti ti-check" aria-hidden="true"></i> {{t "Änderung behalten"}}</button></form>
-    <form hx-post="/admin/server-config/internet/revert" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="find button" data-band-action><button class="btn" type="submit"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Zurücknehmen"}}</button></form>
+    <form hx-post="/admin/server-config/internet/revert" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="find button" data-band-action><input type="hidden" name="id" value="{{.St.State.ID}}"><button class="btn" type="submit"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Zurücknehmen"}}</button></form>
   </div></div>
+{{else if .Failed}}<div class="ia-box err" role="alert">
+  <p style="margin:0 0 var(--sp-2)"><i class="ti ti-alert-triangle ia-err" aria-hidden="true"></i> <b>{{t "Die Rücknahme ist noch nicht fertig."}}</b> {{.LastMsg}}</p>
+  {{if not .St.Running}}<form hx-post="/admin/server-config/internet/revert" hx-sync="#internet-panel:replace" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="find button" data-band-action><input type="hidden" name="id" value="{{.St.State.ID}}"><button class="btn" type="submit"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Zurücknehmen"}}</button></form>{{end}}</div>
 {{else if .LastMsg}}<div class="ia-box {{.LastKind}}"><i class="ti ti-info-circle ia-{{.LastKind}}" aria-hidden="true"></i> {{.LastMsg}}</div>{{end}}
+{{if .Note}}<div class="ia-box warn" role="status"><i class="ti ti-info-circle ia-warn" aria-hidden="true"></i> {{.Note}}</div>{{end}}
 {{if .Warn}}<div class="ia-box warn"><i class="ti ti-alert-triangle ia-warn" aria-hidden="true"></i> {{.Warn}}</div>{{end}}
 
 <div class="card">
@@ -76,7 +84,7 @@
       <form style="margin-top:var(--sp-2)" hx-post="/admin/server-config/internet/remove" hx-target="#internet-panel" hx-swap="outerHTML" hx-disabled-elt="find button" data-band-action
         hx-confirm="{{t "Zertifikat „%s“ entfernen? Das PDH startet neu. Danach hast du 5 Minuten zum Bestätigen, sonst gilt der alte Stand." .Name}}">
         <input type="hidden" name="fp" value="{{.Fingerprint}}">
-        {{if $.St.HasDocker}}{{template "internet-docker"}}{{end}}{{template "internet-pass" $.NeedPass}}
+        {{if $.St.HasDocker}}{{template "internet-docker-remove"}}{{end}}{{template "internet-pass" $.NeedPass}}
         <button class="btn btn-danger" type="submit"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Zertifikat entfernen"}}</button>
       </form></details>{{end}}</div>
   {{else}}{{if and (not .AgentErr) (not .Preview)}}<p class="sc-sub">{{t "Kein Stammzertifikat eingetragen."}}</p>{{end}}{{end}}

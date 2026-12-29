@@ -294,7 +294,7 @@
 {{if eq .Tab "dr"}}{{template "dr-admin" .DR}}{{else}}<div class="card"><a class="btn" href="?tab=dr"><i class="ti ti-shield-check"></i> Ausfallschutz laden</a></div>{{end}}
 </div>
 
-{{if .NewFrame}}<!-- ── Internetzugang (internet_access.go, widgets/internet_access.gohtml) ── -->
+{{if and .NewFrame .InternetCan}}<!-- ── Internetzugang (internet_access.go, widgets/internet_access.gohtml) ── -->
 <div class="rec-pane{{if eq $.ActiveTab "internet"}} active{{end}}" data-pane="internet">
 {{if .Internet}}{{template "internet-panel" .Internet}}{{else}}<div class="card"><a class="btn" href="?tab=internet"><i class="ti ti-world-check"></i> {{t "Internetzugang laden"}}</a></div>{{end}}
 </div>

@@ -19,11 +19,16 @@ etc() { x "cd /etc && find . \( -type f -o -type l \) ! -path './mtab' ! -name '
 j() { python -c 'import json,sys; print(json.dumps(sys.stdin.buffer.read().decode()))'; }
 fp() { openssl x509 -noout -fingerprint -sha256 | sed 's/.*=//; s/://g' | tr 'A-F' 'a-f' | tr -d '\r'; }
 sid() { x "sed -n 's/^id=//p' /var/lib/pdh-internet/state 2>/dev/null"; }
+hint() { x "sed -n 's/^msg=//p' /var/lib/pdh-internet/hinweis 2>/dev/null"; } # abgelehnter Auftrag
+warn() { x "grep -h '^\(nc_\)\?warn=' /var/lib/pdh-internet/state"; }
+pid() { x "systemctl show -p MainPID --value $1"; }
+nobody_waits() { local i; for i in $(seq "${1:-60}"); do [[ $(gone) == 0 ]] && break; sleep 1; done; gone; }
 change() { # Auftrag senden; angenommen = warten, bis sein Zustand auf der Platte steht
   local old out; old=$(sid); out=$(api apply "$1"); printf '%s' "$out"
-  if [[ $out == *'"ok":'*true* ]]; then for _ in $(seq 60); do [[ $(sid) != "$old" ]] && break; sleep .5; done; fi
+  if [[ $out == *'"ok":'*true* ]]; then for _ in $(seq 60); do [[ $(sid) != "$old" || -n $(hint) ]] && break; sleep .5; done; fi
 }
 add() { change "{\"action\":\"add\",\"pem\":$(j <<<"$1"),\"fingerprints\":[\"$(fp <<<"$1")\"],\"docker\":${2:-false},\"by\":\"Labor \$HOME %n\"}"; }
+up() { x "curl -s -m 20 -H 'Authorization: Bearer labor-token-0123456789abcdefghijklmnop' -d '{\"dir\":\"/var/www/nextcloud\",\"what\":\"apps\"}' http://127.0.0.1:8091/v1/nextcloud/update"; }
 probe() { api probe '{"keys":["github","go-proxy"]}'; }
 short() { x "sed -i \"s/^deadline=.*/deadline=\$((\$(date +%s)+${1:-3}))/\" /var/lib/pdh-internet/state"; }
 power_cut() { docker kill -s KILL "$C" >/dev/null; sleep "${1:-1}"; docker start "$C" >/dev/null; }
@@ -52,11 +57,14 @@ is "angenommen" "$(add "$CA")" '"ok":true'
 is "wartet auf Bestätigung" "$(until_phase wait)" wait
 ready
 is "Name ohne systemd-Ersetzung" "$(x "grep ^by= /var/lib/pdh-internet/state")" "Labor HOME n"
+is "Bestand des Systems bleibt reines ASCII" "[$(x "LC_ALL=C grep -c '[^ -~]' /etc/ssl/certs/ca-certificates.crt")]" "[0]"
 is "Agent traut der Firewall" "$(probe)" '"state":"broken_ok"'
 is "Betriebssystem traut" "$(x 'curl -sS -m 20 -o /dev/null -w "%{http_code}" https://github.com/ 2>&1')" "200"
 is "Python traut mit dem Drop-in" "$(x 'export $(systemctl show -p Environment --value pdh | tr " " "\n" | grep REQUESTS); python3 -c "import requests; print(requests.get(\"https://pypi.org/simple/pip/\",timeout=20).status_code)" 2>&1 | tail -1')" 200
 is "zweite Änderung gesperrt" "$(add "$(mk Zweite -days 9)")" "wartet"
 is "falsche Kennung bestätigt nicht" "$(api confirm '{"id":"0123456789abcdef0123","by":"x"}')" "nicht mehr"
+is "falsche Kennung nimmt nichts zurück" "$(api revert '{"id":"0123456789abcdef0123","by":"x"}')" "nicht mehr"
+is "Nextcloud-Update startet jetzt nicht" "$(up)" "Internetzugang wartet"
 is "bestätigt" "$(api confirm "{\"id\":\"$(sid)\",\"by\":\"Labor\"}")" '"ok":true'
 is "Phase" "$(phase)" confirmed
 is "Wecker weg" "$(gone)" 0
@@ -130,11 +138,80 @@ P=$(x 'systemctl show -p MainPID --value docker')
 add "$CA" false >/dev/null; until_phase wait >/dev/null; confirm
 is "ohne Häkchen kein Neustart" "$(x 'systemctl show -p MainPID --value docker')" "$P"
 is "Docker traut noch nicht" "$(pull)" "certificate"
-is "Notausgang nennt Docker" "$(x 'pdh-internet aus')" "Docker vertraut ihnen noch"
+is "Notausgang nennt Docker" "$(x 'pdh-internet aus')" "Docker übernimmt das erst"
 ready; add "$CA" true >/dev/null; is "mit Häkchen" "$(until_phase wait)" wait
 is "Docker lädt über die Firewall" "$(pull)" "docker.io/library/alpine:3"
 is "zurück startet Docker wieder neu" "$(x 'pdh-internet zurueck; systemctl is-active docker')" "active"
 is "Docker traut nicht mehr" "$(pull)" "certificate"
+ready; add "$CA" true >/dev/null; until_phase wait >/dev/null; confirm; ready; P=$(pid docker)
+is "zurueck nach dem Bestätigen: nur Hinweis" "$(x 'pdh-internet zurueck')" "Docker übernimmt das erst"
+is "Docker nicht neu gestartet" "$(pid docker)" "$P"
+ready; add "$CA" true >/dev/null; until_phase wait >/dev/null; confirm; ready; P=$(pid docker)
+is "aus: nur Hinweis" "$(x 'pdh-internet aus')" "Docker übernimmt das erst"
+is "Docker nicht neu gestartet" "$(pid docker)" "$P"
+ready; add "$CA" false >/dev/null; until_phase wait >/dev/null; confirm; ready
+add "$Z" false >/dev/null; until_phase wait >/dev/null; confirm; ready
+change "{\"action\":\"remove\",\"fingerprints\":[\"$(fp <<<"$Z")\"],\"by\":\"Labor\"}" >/dev/null; until_phase wait >/dev/null
+is "Entfernen ohne Häkchen nennt Docker" "$(warn)" "Docker übernimmt das erst"
+confirm; ready
 x 'systemctl stop docker docker.socket containerd' 2>/dev/null
+
+echo "13. Rücknahme wartet auf einen laufenden Auftrag des Agenten"
+add "$Z" >/dev/null; until_phase wait >/dev/null; ready; P=$(pid pdh-update-agent)
+x 'bash -c "echo \$\$ >/sys/fs/cgroup$(systemctl show -p ControlGroup --value pdh-update-agent)/cgroup.procs; exec sleep 50"' &
+sleep 2; short 1; sleep 40
+is "Agent läuft weiter" "$(pid pdh-update-agent)" "$P"
+is "Meldung" "$(msg)" "wartet mit dem Neustart"
+is "Zertifikat ist schon weg" "$(x "ls /usr/local/share/ca-certificates | grep -c $(fp <<<"$Z")")" 0
+is "kein anderer Auftrag startet" "$(up)" "Internetzugang wartet"
+wait; is "danach fertig" "$(until_phase restored 90)" restored; ready
+is "Agent danach neu" "$([[ $(pid pdh-update-agent) != "$P" ]] && echo ja)" ja
+
+echo "14. Nextcloud antwortet bei der Rücknahme nicht (nachgestelltes occ)"
+x 'mkdir -p /var/www/nextcloud/certs; cat >/usr/local/bin/php; chmod 755 /usr/local/bin/php; echo >/var/www/nextcloud/occ; chown -R www-data /var/www/nextcloud' <<'PHP'
+#!/bin/bash
+cd /var/www/nextcloud || exit 1
+[[ -e aus ]] && exit 1
+case $* in
+  *certificates:import*) cp "${!#}" certs/ ;;
+  *certificates:remove*) mv "certs/${!#}" /tmp/ ;;
+  *) ls certs ;;
+esac
+PHP
+nc() { x "ls /var/www/nextcloud/certs | grep -c $(fp <<<"$Z")"; }
+add "$Z" >/dev/null; until_phase wait >/dev/null; is "eingetragen" "$(nc)" 1
+x 'touch /var/www/nextcloud/aus'; short 1; is "zurückgenommen" "$(until_phase restored)" restored; ready; P=$(pid pdh)
+is "Hinweis" "$(warn)" "Nextcloud vertraut dem Zertifikat noch"; is "Seite nennt es" "$(api status)" "noch etwa einen Tag"
+is "Wecker bleibt" "$(gone)" 2
+x 'mv /var/www/nextcloud/aus /tmp/'; is "Wecker fertig" "$(nobody_waits 120)" 0
+is "nachgeholt" "$(nc)" 0; is "Hinweis weg" "[$(warn | tr -d '\n')]" "[nc_warn=warn=]"; is "ohne neuen Neustart" "$(pid pdh)" "$P"
+x 'chown root /var/www/nextcloud/occ'; add "$Z" >/dev/null; until_phase wait >/dev/null; is "occ gehört root" "$(warn)$(nc)" "gehört root"; x 'pdh-internet zurueck >/dev/null'; ready
+x 'chown www-data /var/www/nextcloud/occ; mv /var/www/nextcloud /var/www/nc; ln -s nc /var/www/nextcloud'
+add "$Z" >/dev/null; until_phase wait >/dev/null; is "Verknüpfung" "$(warn)" "ist eine Verknüpfung"; x 'pdh-internet zurueck >/dev/null'; ready
+x 'mv /var/www/nextcloud /var/www/nc /usr/local/bin/php /tmp/'
+
+echo "15. Zustand lässt sich nicht speichern"
+add "$Z" >/dev/null; until_phase wait >/dev/null; ready; x 'mkdir /var/lib/pdh-internet/state.neu'; P=$(pid pdh); short 1; sleep 40
+is "Phase bleibt" "$(phase)" wait; is "Wecker bleibt" "$(gone)" 2; ready; Q=$(pid pdh); is "einmal neu gestartet" "$([[ $Q != "$P" ]] && echo ja)" ja
+sleep 40; is "aber nicht immer wieder" "$(pid pdh)" "$Q"
+x 'rmdir /var/lib/pdh-internet/state.neu'; is "holt es nach" "$(until_phase restored 60)" restored; is "Wecker weg" "$(nobody_waits)" 0; ready
+
+echo "16. Abgelehnte Aufträge ändern den Stand nicht"
+add "$Z" >/dev/null; until_phase wait >/dev/null; confirm; ready
+Y=$(mk "Dritte CA" -days 20)
+x 'mv /usr/sbin/update-ca-certificates /usr/sbin/uca'; add "$Y" >/dev/null; x 'mv /usr/sbin/uca /usr/sbin/update-ca-certificates'
+is "Meldung" "$(hint)" "fehlt das Paket"; is "Phase" "$(phase)" confirmed; is "Seite nennt es" "$(api status)" '"note":"Auf dem Server fehlt'
+x 'flock /run/pdh-internet.lock sleep 70' & sleep 1; x 'mv /var/lib/pdh-internet/hinweis /tmp/'
+api apply "{\"action\":\"add\",\"pem\":$(j <<<"$Y"),\"fingerprints\":[\"$(fp <<<"$Y")\"]}" >/dev/null; wait; sleep 3
+is "Sperre belegt" "$(hint)" "läuft schon eine Änderung"
+is "zurueck geht noch" "$(x 'pdh-internet zurueck')" "vorige Stand gilt wieder"; is "Phase" "$(phase)" restored; ready
+
+echo "17. Fremde Zusatzdatei"
+x 'pdh-internet aus >/dev/null'; ready
+x 'mkdir -p /etc/systemd/system/pdh.service.d && printf "[Service]\nEnvironment=FIRMA=1\n" >/etc/systemd/system/pdh.service.d/45-pdh-internet.conf'
+add "$Z" >/dev/null; until_phase wait >/dev/null
+is "Hinweis" "$(warn)" "stammt nicht vom PDH"; is "unverändert" "$(x 'cat /etc/systemd/system/pdh.service.d/45-pdh-internet.conf')" "FIRMA=1"
+x 'pdh-internet aus >/dev/null'; is "bleibt auch danach" "$(x 'cat /etc/systemd/system/pdh.service.d/45-pdh-internet.conf')" "FIRMA=1"
+x 'mv /etc/systemd/system/pdh.service.d/45-pdh-internet.conf /tmp/; rmdir /etc/systemd/system/pdh.service.d 2>/dev/null; systemctl daemon-reload'
 
 echo "$S: $ok ok, $bad Fehler"; [[ $bad == 0 ]]

@@ -4919,19 +4919,24 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Den Betreuer um das <b>Stammzertifikat</b> als Datei bitten (<code>.crt</code>, <code>.cer</code> oder <code>.pem</code>, <b>ohne</b> privaten Schlüssel) und um den <b>SHA-256-Fingerabdruck</b> auf einem anderen Weg, zum Beispiel am Telefon.</li>
       <li>Datei wählen und <b>Datei prüfen</b>. Das PDH zeigt Inhaber, Ablauf und Fingerabdruck und probiert die Ziele damit aus. Geändert ist noch nichts.</li>
       <li>Den Fingerabdruck Zeichen für Zeichen vergleichen und das Häkchen setzen. Stimmt er nicht, abbrechen.</li>
-      <li>Laufen Zusatzdienste in Docker, entscheidest du mit <b>Docker gleich mit neu starten</b>: Nur dann lädt Docker neue Versionen über die Firewall. Grafana, n8n und pgAdmin sind dabei kurz weg.</li>
+      <li>Laufen Zusatzdienste in Docker, entscheidest du mit <b>Docker gleich mit neu starten</b>: Nur dann lädt Docker neue Versionen über die Firewall. Grafana, n8n und pgAdmin sind dabei kurz weg. Nimmt der Server die Änderung zurück, startet Docker noch einmal neu.</li>
       <li>Kennwort eingeben, <b>Anwenden</b>. Das PDH startet neu, das dauert etwa eine halbe Minute.</li>
       <li>Danach hast du <b>5 Minuten</b> für <b>Änderung behalten</b>. Ohne Bestätigung stellt der Server den alten Stand von selbst wieder her, auch nach einem Stromausfall. Ist danach weniger erreichbar als vorher oder startet ein Dienst nicht, nimmt er die Änderung sofort zurück.</li>
+      <li>Alle Administratoren bekommen eine Nachricht mit Name und Fingerabdruck, sobald jemand ein Zertifikat einträgt oder entfernt.</li>
     </ol></div>
+  <p>Steht unter dem Zertifikat „<b>kein Stammzertifikat, sondern ein Zwischenzertifikat</b>“, bitte den Betreuer um das oberste Zertifikat. Mit dem Zwischenzertifikat kann die Prüfung gut aussehen, während einzelne Programme trotzdem scheitern.</p>
+  <p><b>Andere Aufträge:</b> Läuft gerade ein Update, eine Sicherung oder eine Einrichtung, lässt sich nichts anwenden. Umgekehrt starten solche Aufträge nicht, solange eine Änderung auf Bestätigung wartet. Eine Rücknahme wartet mit dem Neustart, bis ein laufender Auftrag fertig ist, höchstens eine Stunde.</p>
+  <p><b>„Die Rücknahme ist noch nicht fertig“</b> heißt: Der Server versucht es alle paar Sekunden selbst weiter. Mit <b>Zurücknehmen</b> stößt du es gleich noch einmal an. <b>„Nextcloud vertraut dem Zertifikat noch“</b> heißt: Nextcloud hat nicht geantwortet; der Server holt es etwa einen Tag lang nach.</p>
   <p>Das Zertifikat gilt für den <b>ganzen Server</b>: PDH, Betriebssystem-Updates, Nextcloud und ESPHome, Docker nach seinem Neustart. Damit kann die Firewall alles mitlesen, auch Kennwörter und Zugangsschlüssel. Trage deshalb nur ein Zertifikat ein, dessen Fingerabdruck du verglichen hast.</p>
   <h3>Ablauf und Wechsel</h3>
-  <p>60, 30 und 7 Tage vor dem Ablauf und am Ablauftag bekommen die Administratoren eine Nachricht. Das neue Zertifikat trägst du <b>zusätzlich</b> ein, beide gelten nebeneinander. Das alte entfernst du später über <b>Entfernen …</b>. Das Widget <b>Internetzugang</b> auf der Startseite zeigt Ablauf, letzte Prüfung und eine wartende Änderung.</p>
+  <p>60, 30 und 7 Tage vor dem Ablauf und am Ablauftag bekommen die Administratoren eine Nachricht. Das neue Zertifikat trägst du <b>zusätzlich</b> ein, beide gelten nebeneinander. Das alte entfernst du später über <b>Entfernen …</b>. Läuft Docker, setze dabei <b>Docker gleich mit neu starten</b>: Ohne Neustart vertraut Docker dem alten Zertifikat weiter. Das Widget <b>Internetzugang</b> auf der Startseite zeigt Ablauf, letzte Prüfung und eine wartende Änderung.</p>
   <div class="hb-howto"><b><i class="ti ti-lifebuoy"></i> Notausgang: Das PDH ist nicht erreichbar</b>
     <ol class="hb-steps">
       <li>Am Server anmelden (Bildschirm oder SSH). Internet und PDH werden dafür nicht gebraucht.</li>
       <li><code>sudo pdh-internet status</code> zeigt den Stand.</li>
       <li><code>sudo pdh-internet zurueck</code> nimmt die letzte Änderung zurück.</li>
-      <li><code>sudo pdh-internet aus</code> entfernt alle Stammzertifikate, die das PDH eingetragen hat. Von Hand eingetragene bleiben. Mit <code>--docker</code> am Ende startet auch Docker neu.</li>
+      <li><code>sudo pdh-internet aus</code> entfernt alle Stammzertifikate, die das PDH eingetragen hat. Von Hand eingetragene bleiben. </li>
+      <li>Docker startet bei beiden Befehlen nur mit <code>--docker</code> am Ende neu. Ohne diesen Zusatz übernimmt Docker die Änderung erst mit seinem nächsten Neustart. Nur eine noch nicht bestätigte Änderung mit gesetztem Docker-Häkchen nimmt <code>zurueck</code> samt Docker-Neustart zurück.</li>
     </ol>
     <p>Den Befehl gibt es, sobald das erste Mal ein Zertifikat angewendet wurde.</p></div>
   <p><b>Grenzen:</b> Im <b>Verbund</b> mit zwei Servern und im Docker-Testsystem lassen sich noch keine Zertifikate eintragen; prüfen und die Freigabeliste drucken geht dort. Eine Proxy-Adresse mit Anmeldung lässt sich hier noch nicht einstellen. Kopien des Zertifikats auf Handys, PCs und Terminals richtet das PDH nicht ein.</p>
