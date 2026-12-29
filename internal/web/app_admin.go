@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -109,12 +110,53 @@ type appReqPageData struct {
 	Error      string
 	SelUser    string
 	MayCreate  bool
+	TeamOn     bool // Team-Geräte erlaubt (app_crew.go)
+	Team       bool
+	Groups     []appGroupOption
+	SelGroup   string
 	BackHref   string
 	Back       string
 	// Freigegebene Anfrage: das zugehörige Gerät (Link zu „App-Geräte“, Sperren).
 	DeviceID        string
 	DeviceRevoked   bool
 	DeviceCanRevoke bool
+}
+
+// appPick: die Eingaben der Seite, damit sie bei einer Meldung erhalten bleiben.
+type appPick struct {
+	User, Group     string
+	Types           []string
+	MayCreate, Team bool
+}
+
+type appGroupOption struct {
+	ID, Name string
+	Members  int
+}
+
+// appTeamGroups: Gruppen, die der Handelnde einem Team-Gerät geben darf – mit mindestens einer aktiven Person, und
+// app.admin in der Abteilung jeder davon.
+func (h *Handler) appTeamGroups(r *http.Request, only string) ([]appGroupOption, error) {
+	rows, err := h.db.Query(r.Context(), `SELECT g.id::text, g.name, count(*)::int, array_agg(DISTINCT COALESCE(u.department_id::text, ''))
+		FROM user_groups g JOIN user_group_members m ON m.group_id = g.id JOIN users u ON u.id = m.user_id
+		WHERE u.active AND NOT u.is_system_user AND NOT u.is_bot AND ($1 = '' OR g.id = NULLIF($1, '')::uuid)
+		GROUP BY g.id ORDER BY lower(g.name), g.id`, only)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []appGroupOption
+	for rows.Next() {
+		var g appGroupOption
+		var depts []string
+		if err := rows.Scan(&g.ID, &g.Name, &g.Members, &depts); err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(depts, func(d string) bool { return !h.appAdminIn(r, d) }) {
+			out = append(out, g)
+		}
+	}
+	return out, rows.Err()
 }
 
 type appTypeOption struct {
@@ -137,11 +179,12 @@ func appCodeMatches(input, fingerprint string) bool {
 	return subtle.ConstantTimeCompare([]byte(b.String()), []byte(want)) == 1
 }
 
-// appRequestPageData baut die Seite; sel* sind die zuletzt eingegebenen Werte.
-func (h *Handler) appRequestPageData(r *http.Request, rq *appReqRow, selUser string, selTypes []string, mayCreate bool) (*appReqPageData, error) {
+// appRequestPageData baut die Seite; sel sind die zuletzt eingegebenen Werte.
+func (h *Handler) appRequestPageData(r *http.Request, rq *appReqRow, sel appPick) (*appReqPageData, error) {
 	d := &appReqPageData{
 		BaseData: h.baseData(r, "app_request", "App-Konfiguration", ""),
-		Req:      *rq, Pending: rq.Status == "pending", SelUser: selUser, MayCreate: mayCreate,
+		Req:      *rq, Pending: rq.Status == "pending", SelUser: sel.User, MayCreate: sel.MayCreate,
+		Team: sel.Team, SelGroup: sel.Group,
 	}
 	lang := d.Lang
 	switch rq.Platform {
@@ -171,10 +214,10 @@ func (h *Handler) appRequestPageData(r *http.Request, rq *appReqRow, selUser str
 		d.BackHref, d.Back = "/tickets/"+rq.TicketID, tr(lang, "Zurück zum Ticket")
 	}
 	pick := map[string]bool{}
-	for _, t := range selTypes {
+	for _, t := range sel.Types {
 		pick[t] = true
 	}
-	if selTypes == nil { // erste Anzeige: alle vier vorgewählt
+	if sel.Types == nil { // erste Anzeige: alle vier vorgewählt
 		for _, t := range appAllowedTypes {
 			pick[t.Key] = true
 		}
@@ -190,6 +233,12 @@ func (h *Handler) appRequestPageData(r *http.Request, rq *appReqRow, selUser str
 	}
 	if err := h.loadAppCandidates(r, rq, d); err != nil {
 		return nil, err
+	}
+	if d.TeamOn = h.appTeamOn(r.Context()); d.TeamOn {
+		var err error
+		if d.Groups, err = h.appTeamGroups(r, ""); err != nil {
+			return nil, err
+		}
 	}
 	return d, nil
 }
@@ -291,12 +340,12 @@ func (h *Handler) AppRequestPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
 		return
 	}
-	h.renderAppRequest(w, r, rq, http.StatusOK, "", "", nil, false)
+	h.renderAppRequest(w, r, rq, http.StatusOK, "", appPick{})
 }
 
 // renderAppRequest zeigt die Seite mit status und optionaler Meldung (Eingaben bleiben erhalten).
-func (h *Handler) renderAppRequest(w http.ResponseWriter, r *http.Request, rq *appReqRow, status int, msg, selUser string, selTypes []string, mayCreate bool) {
-	d, err := h.appRequestPageData(r, rq, selUser, selTypes, mayCreate)
+func (h *Handler) renderAppRequest(w http.ResponseWriter, r *http.Request, rq *appReqRow, status int, msg string, sel appPick) {
+	d, err := h.appRequestPageData(r, rq, sel)
 	if err != nil {
 		componentLog("app").Error().Err(err).Str("request", rq.ID).Msg("app: seite aufbauen")
 		http.Error(w, "Seite konnte nicht aufgebaut werden", http.StatusInternalServerError)
@@ -387,10 +436,11 @@ func (h *Handler) AppRequestApproveWeb(w http.ResponseWriter, r *http.Request) {
 		types = []string{} // „nichts gewählt“ bleibt beim Neuaufbau der Seite leer (nil hieße: alle vorwählen)
 	}
 	mayCreate := r.FormValue("may_create") == "on"
+	team, groupID := r.FormValue("kind") == "team", strings.TrimSpace(r.FormValue("group_id"))
 	lang := h.requestLang(r)
 	again := func(status int, msg string) {
 		_ = tx.Rollback(ctx) // Sperre freigeben, bevor die Seite die Liste lädt
-		h.renderAppRequest(w, r, rq, status, tr(lang, msg), userID, types, mayCreate)
+		h.renderAppRequest(w, r, rq, status, tr(lang, msg), appPick{User: userID, Group: groupID, Types: types, MayCreate: mayCreate, Team: team})
 	}
 
 	if !appCodeMatches(r.FormValue("confirm_code"), rq.Fingerprint) {
@@ -439,8 +489,29 @@ func (h *Handler) AppRequestApproveWeb(w http.ResponseWriter, r *http.Request) {
 		again(http.StatusUnprocessableEntity, "Bitte mindestens eine Vorgangsart wählen.")
 		return
 	}
-	// Anlegen darf das Gerät nur, wenn die Person das Recht selbst hat.
-	mayCreate = mayCreate && h.rbac.HasPermissionForUser(userID, role, permAppCreate)
+	teamName := ""
+	if team {
+		if !h.appTeamOn(ctx) {
+			again(http.StatusUnprocessableEntity, "Team-Geräte sind ausgeschaltet.")
+			return
+		}
+		var groups []appGroupOption
+		if appUUIDRe.MatchString(groupID) {
+			if groups, err = h.appTeamGroups(r, groupID); err != nil {
+				serverErr(err)
+				return
+			}
+		}
+		if len(groups) == 0 {
+			again(http.StatusUnprocessableEntity, "Bitte ein Team wählen.")
+			return
+		}
+		teamName = groups[0].Name
+	} else {
+		groupID = ""
+	}
+	// Anlegen darf das Gerät nur, wenn die Person das Recht selbst hat (am Team-Gerät: jede gewählte Person, je Anfrage).
+	mayCreate = mayCreate && (team || h.rbac.HasPermissionForUser(userID, role, permAppCreate))
 
 	var ticketID *string
 	err = tx.QueryRow(ctx, `UPDATE app_requests SET status = 'approved', decided_at = NOW(), decided_by = $2::uuid
@@ -455,7 +526,7 @@ func (h *Handler) AppRequestApproveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// Mit zweitem Faktor: aus einer solchen Sitzung freigegeben; für andere nur, wenn die Person ihn selbst hat.
 	devMFA := tfaIsFull(r.Context(), actor.ID)
-	if devMFA && userID != actor.ID {
+	if devMFA && !team && userID != actor.ID { // am Team-Gerät zählt der zweite Faktor jeder gewählten Person (crewTFA)
 		devMFA, err = h.totpActive(r.Context(), userID)
 		if err != nil {
 			serverErr(err)
@@ -463,9 +534,9 @@ func (h *Handler) AppRequestApproveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var devID string
-	err = tx.QueryRow(ctx, `INSERT INTO app_devices (request_id, user_id, public_key, key_fingerprint, allowed_types, may_create, platform, app_version, label, approved_by, mfa)
-		VALUES ($1::uuid, $2::uuid, $3, $4, $5::text[], $6, $7, $8, $9, $10::uuid, $11) RETURNING id::text`,
-		id, userID, rq.PublicKey, rq.Fingerprint, types, mayCreate, rq.Platform, rq.Version, rq.Label, actor.ID, devMFA).Scan(&devID)
+	err = tx.QueryRow(ctx, `INSERT INTO app_devices (request_id, user_id, public_key, key_fingerprint, allowed_types, may_create, platform, app_version, label, approved_by, mfa, team, group_id)
+		VALUES ($1::uuid, $2::uuid, $3, $4, $5::text[], $6, $7, $8, $9, $10::uuid, $11, $12, NULLIF($13, '')::uuid) RETURNING id::text`,
+		id, userID, rq.PublicKey, rq.Fingerprint, types, mayCreate, rq.Platform, rq.Version, rq.Label, actor.ID, devMFA, team, groupID).Scan(&devID)
 	if err != nil {
 		var pe *pgconn.PgError
 		if errors.As(err, &pe) && pe.Code == "23505" { // Schlüssel schon einem Gerät zugeordnet
@@ -489,6 +560,9 @@ func (h *Handler) AppRequestApproveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	msg := fmt.Sprintf("App-Gerät freigegeben: %s (%s)", rq.Name, appPlatformName(rq.Platform))
+	if team {
+		msg += fmt.Sprintf(" – Team-Gerät für „%s“", teamName)
+	}
 	if _, err := tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, new_value, message, created_by)
 		VALUES ('user', $1::uuid, 'app_device_approved', 'App-Gerät', $2, $3, $4::uuid)`, userID, rq.Name, msg, actor.ID); err != nil {
 		serverErr(err)

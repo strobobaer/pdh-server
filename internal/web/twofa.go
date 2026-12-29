@@ -141,7 +141,12 @@ func (h *Handler) tfaHome(ctx context.Context, m *tfaReq, uid string) string {
 
 // limitRole: die Rolle der handelnden Person uid – markiert, wenn sie in dieser Anfrage beschränkt ist. Für jede
 // Stelle, die die Rolle selbst aus Token oder Datenbank nimmt.
+// Am Team-Gerät trägt sie außerdem die übrigen Gewählten (app_crew.go).
 func (h *Handler) limitRole(ctx context.Context, uid, role string) string {
+	return crewRole(ctx, uid, h.tfaRole(ctx, uid, role))
+}
+
+func (h *Handler) tfaRole(ctx context.Context, uid, role string) string {
 	m := tfaOf(ctx)
 	if m == nil || role == "" || rbac.IsLimited(role) {
 		return role

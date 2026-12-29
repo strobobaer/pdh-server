@@ -634,6 +634,7 @@ func main() {
 	r.Get("/app/setup/android.apk", webHandler.AppPackageDownload)
 	// Angemeldete App-Schnittstellen: Token + Signatur + Sperre + Mindestversion + app.use.
 	r.With(webHandler.AppAuth).Get("/api/app/v1/me", webHandler.AppMeAPI)
+	r.With(webHandler.AppAuth, webHandler.AppWrite).Post("/api/app/v1/crew", webHandler.AppCrewAPI) // Team-Gerät (app_crew.go)
 	r.With(webHandler.AppAuth).Get("/api/app/v1/work", webHandler.AppWorkAPI)
 	r.With(webHandler.AppAuth).Get("/api/app/v1/work/{type}/{id}", webHandler.AppWorkDetailAPI)
 	r.With(webHandler.AppAuth).Get("/api/app/v1/scan", webHandler.AppScanAPI)

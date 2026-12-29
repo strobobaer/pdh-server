@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -11,6 +12,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/core/timecheck"
+	"pdh/internal/core/users"
 	"pdh/internal/modules/timetracking"
 )
 
@@ -27,9 +30,39 @@ import (
 const appStepTime = "time"
 
 func (h *Handler) AppTimeDayAPI(w http.ResponseWriter, r *http.Request) {
-	if h.appLibraryGate(w, r, h.appIsPerson) {
-		appRelay(w, r, h.TimeDayWeb)
+	if !h.appLibraryGate(w, r, h.appIsPerson) {
+		return
 	}
+	crew := crewOf(r.Context())
+	if crew == nil {
+		appRelay(w, r, h.TimeDayWeb)
+		return
+	}
+	// Team-Gerät: der Tag der handelnden Person, dazu die belegten Zeiten der übrigen (ohne, womit sie belegt sind)
+	var out map[string]any
+	team := []map[string]any{}
+	for _, u := range append([]*users.User{crew.member(crew.ActorID)}, crew.others()...) {
+		c := appRun(h.TimeDayWeb, asMember(r, u))
+		if !c.ok() {
+			appRelayErr(w, c)
+			return
+		}
+		if out == nil {
+			if err := json.Unmarshal(c.body.Bytes(), &out); err != nil {
+				appUnavailable(w, err, "time", "", "app: tag lesen")
+				return
+			}
+			continue
+		}
+		var in struct{ Busy [][2]*int }
+		if err := json.Unmarshal(c.body.Bytes(), &in); err != nil {
+			appUnavailable(w, err, "time", "", "app: tag lesen")
+			return
+		}
+		team = append(team, map[string]any{"id": u.ID, "name": crewName(u), "busy": in.Busy})
+	}
+	out["team"] = team
+	terminalJSON(w, http.StatusOK, out)
 }
 
 // AppTimeRefsAPI: Vorgänge – nur Arten, für die das Gerät freigegeben ist.
@@ -112,6 +145,10 @@ func (h *Handler) AppTimeAddAPI(w http.ResponseWriter, r *http.Request) {
 		bad("ungültige Daten")
 		return
 	}
+	if crew := crewOf(r.Context()); crew != nil {
+		h.appTimeAddCrew(w, r, crew, v)
+		return
+	}
 	sub, done := appValuesRequest(r, v)
 	defer done()
 	c := appRun(h.TimeManualWeb, sub)
@@ -123,6 +160,77 @@ func (h *Handler) AppTimeAddAPI(w http.ResponseWriter, r *http.Request) {
 	appKeepOnce(r)
 	appSetResult(r, appStepTime, id)
 	terminalJSON(w, http.StatusOK, map[string]any{"id": id, "message": c.notice()})
+}
+
+// appTimeAddCrew bucht dieselbe Zeit für alle Gewählten, ganz oder gar nicht. Jede Buchung läuft wie die eigene der
+// Person (ihre Rechte, ihre Überschneidungen) und gilt sofort. Zuerst wird für alle geprüft, damit die Antwort alle
+// nennt, die in der Zeit schon gebucht haben.
+func (h *Handler) appTimeAddCrew(w http.ResponseWriter, r *http.Request, crew *appCrew, v url.Values) {
+	ctx := r.Context()
+	start, err1 := parseDateTimeLocal(v.Get("started_at"))
+	end, err2 := parseDateTimeLocal(v.Get("ended_at"))
+	if err1 == nil && err2 == nil && end.After(start) {
+		var clash []string
+		for _, u := range crew.Members {
+			err := h.timeWriter().Check(ctx, h.db, timecheck.Entry{UserID: u.ID, RefType: v.Get("ref_type"), RefID: v.Get("ref_id"), StartedAt: start, EndedAt: &end},
+				timecheck.Opts{Mode: timecheck.Strict, ActorID: u.ID})
+			if err == nil {
+				continue
+			}
+			code, msg := h.timeFail(r, err)
+			if code == http.StatusInternalServerError {
+				appUnavailable(w, err, "time", "", "app: zeiten prüfen")
+				return
+			}
+			clash = append(clash, crewName(u)+": "+msg)
+		}
+		if len(clash) > 0 {
+			appJSONErr(w, http.StatusConflict, "app_conflict", strings.Join(clash, "\n")+"\nEs wurde für niemanden etwas gebucht.")
+			return
+		}
+	}
+	type booked struct {
+		user *users.User
+		id   string
+	}
+	var done []booked
+	undo := func() {
+		for _, b := range done {
+			sub, end := appValuesRequest(asMember(r, b.user), url.Values{})
+			sub = sub.WithContext(context.WithValue(sub.Context(), chi.RouteCtxKey, chi.NewRouteContext()))
+			appSetParam(sub, "id", b.id)
+			if c := appRun(h.TimeDeleteWeb, sub); !c.ok() {
+				componentLog("app").Error().Int("status", c.code).Str("zeit", b.id).Msg("app: zeit des teams nicht zurückgenommen")
+			}
+			end()
+		}
+	}
+	msg := ""
+	for _, u := range append([]*users.User{crew.member(crew.ActorID)}, crew.others()...) {
+		sub, end := appValuesRequest(asMember(r, u), v)
+		c := appRun(h.TimeManualWeb, sub)
+		end()
+		if !c.ok() {
+			undo()
+			text := c.text()
+			if text == "" || c.code >= http.StatusInternalServerError {
+				appRelayErr(w, c)
+				return
+			}
+			appMaterialErr(w, c.code, crewName(u)+": "+text+"\nEs wurde für niemanden etwas gebucht.")
+			return
+		}
+		done = append(done, booked{u, c.head.Get("X-PDH-Time-Id")})
+		if n := c.notice(); n != "" && msg == "" {
+			msg = n
+		}
+	}
+	appKeepOnce(r)
+	appSetResult(r, appStepTime, done[0].id)
+	if ref := v.Get("ref_type"); ref != "" {
+		h.crewNote(ctx, historyRef(ref), v.Get("ref_id"), "Zeit gebucht")
+	}
+	terminalJSON(w, http.StatusOK, map[string]any{"id": done[0].id, "message": msg, "people": crewNames(crew.Members)})
 }
 
 // appOwnTime: gehört die Buchung der Person? found = es gibt sie noch. false, false, false = Antwort ist geschrieben.

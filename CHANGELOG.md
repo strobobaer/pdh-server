@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.495] – 2026-12-29
+
+### Neu
+- PDH-App: Ein Telefon kann einem Team gehören (Team-Gerät). In der App wird gewählt, wer dabei ist; Zeiten und Eintragungen gelten dann für alle Gewählten, ohne dass jede Person einzeln bestätigt. Es gilt nur, was alle Gewählten dürfen; Unterschriften und Chat-Nachrichten bleiben persönlich. Ab Werk ausgeschaltet, einzuschalten unter „App-Geräte“ (ab App-Version 1.6).
+
 ## [0.82.494] – 2026-12-29
 
 ### Neu

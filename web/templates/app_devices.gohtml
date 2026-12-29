@@ -60,7 +60,7 @@
         <tbody>
         {{range .Devices}}
         <tr id="dev-{{.ID}}"{{if .Revoked}} class="is-revoked"{{end}}>
-          <td><a href="/users/{{.UserID}}">{{.UserName}}</a></td>
+          <td><a href="/users/{{.UserID}}">{{.UserName}}</a>{{if .Team}}<br><span class="rec-sub"><i class="ti ti-users"></i> {{t "Team-Gerät"}}: {{.Team}}</span>{{end}}</td>
           <td>{{if .Label}}{{.Label}}{{else}}–{{end}}</td>
           <td>{{.Platform}}</td>
           <td>{{.Version}}</td>
@@ -90,6 +90,14 @@
           <option value="1"{{if .Form.AllowPrevious}} selected{{end}}>{{t "Ja – die vorige Version darf weiter arbeiten"}}</option>
           <option value="0"{{if not .Form.AllowPrevious}} selected{{end}}>{{t "Nein – nur die neueste Version"}}</option>
         </select>
+      </div>
+      <div class="wide">
+        <label class="form-label" for="app-team">{{t "Team-Geräte erlauben"}}</label>
+        <select class="form-input" id="app-team" name="team">
+          <option value="0"{{if not .Form.Team}} selected{{end}}>{{t "Nein – jedes Telefon gehört einer Person"}}</option>
+          <option value="1"{{if .Form.Team}} selected{{end}}>{{t "Ja – ein Telefon kann einem Team gehören"}}</option>
+        </select>
+        <p class="rec-sub">{{t "Am Team-Gerät wird gewählt, wer dabei ist. Zeiten und Eintragungen gelten dann für alle Gewählten, ohne dass jede Person einzeln bestätigt. Kläre das vorher mit Betriebsrat und Datenschutz."}}</p>
       </div>
       <div>
         <label class="form-label" for="app-latest-ios">{{t "Neueste Version iOS"}}</label>

@@ -53,6 +53,10 @@ type appDeviceCtx struct {
 	Platform     string
 	AllowedTypes []string
 	MayCreate    bool
+	GroupID      string // Team-Gerät (app_crew.go): Gruppe und ihr Name; Team leer = persönliches Gerät
+	Team         string
+	LeadActive   bool
+	LeadRole     string // Rolle der verantwortlichen Person: Obergrenze für die Wählbaren
 }
 
 // appDevice: das Gerät der aktuellen App-Anfrage (nil außerhalb von appAuth).
@@ -176,9 +180,11 @@ func (h *Handler) appAuthLimit(next http.Handler, up *appUpload) http.Handler {
 		var pubB64 string
 		var firstUsed, lastSeen *time.Time
 		var deviceMFA bool // aus einer Sitzung mit zweitem Faktor freigegeben
-		err := h.db.QueryRow(ctx, `SELECT id::text, user_id::text, public_key, platform, allowed_types, may_create, first_used_at, last_seen_at, mfa
-			FROM app_devices WHERE token_sha256 = $1`, hashAppToken(tok)).
-			Scan(&d.ID, &d.UserID, &pubB64, &d.Platform, &d.AllowedTypes, &d.MayCreate, &firstUsed, &lastSeen, &deviceMFA)
+		var team bool
+		err := h.db.QueryRow(ctx, `SELECT d.id::text, d.user_id::text, d.public_key, d.platform, d.allowed_types, d.may_create, d.first_used_at,
+				d.last_seen_at, d.mfa, d.team, COALESCE(g.id::text, ''), COALESCE(g.name, ''), u.role::text, u.active
+			FROM app_devices d JOIN users u ON u.id = d.user_id LEFT JOIN user_groups g ON d.team AND g.id = d.group_id WHERE d.token_sha256 = $1`, hashAppToken(tok)).
+			Scan(&d.ID, &d.UserID, &pubB64, &d.Platform, &d.AllowedTypes, &d.MayCreate, &firstUsed, &lastSeen, &deviceMFA, &team, &d.GroupID, &d.Team, &d.LeadRole, &d.LeadActive)
 		if errors.Is(err, pgx.ErrNoRows) {
 			unknown("Token unbekannt")
 			return
@@ -186,6 +192,9 @@ func (h *Handler) appAuthLimit(next http.Handler, up *appUpload) http.Handler {
 		if err != nil {
 			serverErr(err)
 			return
+		}
+		if team && d.Team == "" { // Gruppe gelöscht: nie als persönliches Gerät weiterführen
+			d.Team = "–"
 		}
 		if d.AllowedTypes == nil {
 			d.AllowedTypes = []string{}
@@ -222,6 +231,23 @@ func (h *Handler) appAuthLimit(next http.Handler, up *appUpload) http.Handler {
 		}
 		// signIn: Person laden, in den Kontext legen, app.use (und die Rechte des Datei-Wegs) prüfen.
 		signIn := func() bool {
+			if d.Team != "" {
+				c, err := h.appCrewIn(ctx, r, d, deviceMFA)
+				var ce crewError
+				if errors.As(err, &ce) {
+					appJSONErr(w, ce.status, ce.code, ce.msg)
+					return false
+				}
+				if err != nil {
+					serverErr(err)
+					return false
+				}
+				r = r.WithContext(c)
+				if crewOf(c) == nil { // Auswahl fehlt: nur /me und /crew
+					return true
+				}
+				return h.appNeeds(w, r, up)
+			}
 			user, err := h.userByID(ctx, d.UserID)
 			if errors.Is(err, pgx.ErrNoRows) { // Benutzer inaktiv oder gelöscht (ungepuffert: wirkt sofort)
 				appDeviceCache.forget(d.ID)
@@ -238,17 +264,7 @@ func (h *Handler) appAuthLimit(next http.Handler, up *appUpload) http.Handler {
 			// Die App handelt im Namen der Person, aber nie mit einer Freigabe: ein Administrator mit Stammabteilung
 			// sieht in der App nur diese Abteilung (Modus „on“ von rights.admin_home).
 			r = r.WithContext(withAdminActorWay(c, user.ID, "", adminWayApp, r.URL.Path))
-			need := []string{permAppUse}
-			if up != nil {
-				need = append(need, up.perms...)
-			}
-			for _, p := range need {
-				if !h.hasPerm(r, p) {
-					appJSONErr(w, http.StatusForbidden, "app_no_permission", "app_no_permission")
-					return false
-				}
-			}
-			return true
+			return h.appNeeds(w, r, up)
 		}
 
 		maxBody := appAuthMaxBody
@@ -328,6 +344,21 @@ func (h *Handler) appAuthLimit(next http.Handler, up *appUpload) http.Handler {
 	})
 }
 
+// appNeeds: app.use und die Rechte eines Datei-Wegs. false = Antwort ist geschrieben.
+func (h *Handler) appNeeds(w http.ResponseWriter, r *http.Request, up *appUpload) bool {
+	need := []string{permAppUse}
+	if up != nil {
+		need = append(need, up.perms...)
+	}
+	for _, p := range need {
+		if !h.hasPerm(r, p) {
+			appJSONErr(w, http.StatusForbidden, "app_no_permission", "app_no_permission")
+			return false
+		}
+	}
+	return true
+}
+
 // appDeviceActive: Gerät gilt, wenn es nicht gesperrt und der Benutzer aktiv ist
 // (Ladefunktion für den Zwischenspeicher; liefert Benutzer und Zustand).
 func (h *Handler) appDeviceActive(ctx context.Context, id string) (string, bool, error) {
@@ -345,6 +376,16 @@ func (h *Handler) appDeviceActive(ctx context.Context, id string) (string, bool,
 func (h *Handler) AppMeAPI(w http.ResponseWriter, r *http.Request) {
 	u := getUser(r)
 	dev := appDevice(r)
+	team, err := h.appTeamMe(r)
+	if err != nil {
+		appUnavailable(w, err, "team", "", "app: team lesen")
+		return
+	}
+	if team != nil && crewOf(r.Context()) == nil { // Team-Gerät, noch niemand gewählt
+		terminalJSON(w, http.StatusOK, map[string]any{"user": map[string]string{"id": "", "name": dev.Team, "department": ""}, "device_id": dev.ID,
+			"allowed_types": dev.AllowedTypes, "may_create": false, "perms": map[string]bool{permAppUse: true}, "team": team})
+		return
+	}
 	if dev == nil || !h.hasPerm(r, permAppUse) {
 		appJSONErr(w, http.StatusForbidden, "app_no_permission", "app_no_permission")
 		return
@@ -353,7 +394,7 @@ func (h *Handler) AppMeAPI(w http.ResponseWriter, r *http.Request) {
 	for _, p := range []string{permAppUse, permAppCreate, permAppCockpit, permAppSensors, permAppForms, permAppAdmin} {
 		perms[p] = h.hasPerm(r, p)
 	}
-	terminalJSON(w, http.StatusOK, map[string]any{
+	out := map[string]any{
 		"user": map[string]string{
 			"id":         u.ID,
 			"name":       displayUserName(u.FirstName, u.LastName, u.Username),
@@ -366,5 +407,9 @@ func (h *Handler) AppMeAPI(w http.ResponseWriter, r *http.Request) {
 		"areas":         h.appLibraryAreas(r), // Bereich „Nachschlagen“ (app_library.go)
 		"stock":         h.appStockMe(r),      // Bereich „Ersatzteile“ (app_stock.go)
 		"features":      h.appFeatures(r),     // Assistent, Zeiten, Schichtplan, Chat (app_relay.go)
-	})
+	}
+	if team != nil {
+		out["team"] = team
+	}
+	terminalJSON(w, http.StatusOK, out)
 }

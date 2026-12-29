@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"slices"
 
 	"github.com/go-chi/chi/v5"
 
@@ -129,6 +130,15 @@ func (h *Handler) AppCompleteInfoAPI(w http.ResponseWriter, r *http.Request) {
 	for _, k := range []string{"checklist", "services", "parts_url", "Type", "Label", "Title", "Status"} {
 		delete(in.Data, k)
 	}
+	if crew := crewOf(r.Context()); crew != nil { // wer am Team-Gerät dabei ist, wird nicht noch einmal angeboten
+		if list, ok := in.Data["colleagues"].([]any); ok {
+			in.Data["colleagues"] = slices.DeleteFunc(list, func(x any) bool {
+				m, _ := x.(map[string]any)
+				id, _ := m["id"].(string)
+				return crew.has(id)
+			})
+		}
+	}
 	parts, err := h.appPendingParts(r.Context(), kind, id)
 	if err != nil {
 		appUnavailable(w, err, kind, id, "app: material am vorgang")
@@ -195,6 +205,11 @@ func (h *Handler) AppCompleteAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	appKeepOnce(r)
 	appSetResult(r, appStepComplete, id)
+	what := "Arbeitsschritt erfasst"
+	if closed, _ := out["closed"].(bool); closed {
+		what = "abgeschlossen"
+	}
+	h.crewNote(r.Context(), historyRef(kind), id, what)
 	delete(out, "success")
 	delete(out, "logout_min")
 	if check, ok := out["check"].(map[string]any); ok {

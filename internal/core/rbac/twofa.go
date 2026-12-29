@@ -21,9 +21,10 @@ func Limit(roleKey, home string) string {
 // IsLimited: trägt die Rolle die Marke?
 func IsLimited(roleKey string) bool { return strings.Contains(roleKey, limitMark) }
 
-// BaseRole: die Rolle ohne Marke.
+// BaseRole: die Rolle ohne Marken (auch die des Team-Geräts, crew.go).
 func BaseRole(roleKey string) string {
-	base, _, _ := strings.Cut(roleKey, limitMark)
+	base, _, _ := strings.Cut(roleKey, crewMark)
+	base, _, _ = strings.Cut(base, limitMark)
 	return base
 }
 
