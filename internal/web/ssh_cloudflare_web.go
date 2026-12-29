@@ -116,6 +116,9 @@ type sshView struct {
 	// sshd-Härtung (nur Hinweis)
 	DisableCmd string
 	History    []sshHistView
+	Servers    []sshServerRow // Verbund: Stand je Server
+	Closing    bool           // Schließen nach einem Rollentausch steht noch aus
+	ha         sshHA
 	Key        *sshKeyView // Abschnitt „Schlüssel für den SSH-Zugang“
 }
 
@@ -163,8 +166,10 @@ func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *
 	sv := h.sshLoad(ctx)
 	now := h.sshNow()
 	v.Open, v.Active, v.Leftover, v.Unlimited, v.Expired = sv.Open(), sv.Active(), sv.Leftover(), sv.Unlimited(), sv.Expired(now)
-	cluster, unread := h.sshCluster(ctx)
+	v.ha = h.sshHAState(ctx)
+	cluster, unread := v.ha.Cluster, v.ha.Unread
 	v.HAUnread = unread
+	v.Closing = !v.Mirror && (sv.Closing != "" || (v.Active && h.sshSwapDue(ctx, v.ha, sv)))
 	if !v.Mirror && v.Active && (v.Leftover || v.Expired || (cluster && unread == "")) {
 		h.sshKick()
 	}
@@ -172,7 +177,7 @@ func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *
 	if v.Active {
 		v.Host, v.Emails, v.OwnApp = sv.MadeHost, sv.MadeEmails, sv.MadeOwnApp
 	}
-	if v.Open && !v.Leftover {
+	if v.Open && !v.Leftover && !v.Closing { // „wird noch geschlossen“ heißt nie „offen bis“
 		v.ByText = h.sshWhoName(ctx, sv.By)
 		v.AtText = sshShowTime(sv.At, "02.01.2006 15:04")
 		if v.Unlimited {
@@ -181,8 +186,25 @@ func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *
 			v.UntilText, v.RemainText = t.Local().Format("02.01.2006 15:04"), sshRemain(lang, t, now)
 		}
 	}
+	if sv.Rest != "" {
+		v.Lines = append(v.Lines, sshLine{"err", "ti-alert-octagon", tr(lang, "Bei Cloudflare steht für %s noch etwas vom SSH-Zugang (Ziel, DNS-Name oder Access-Anwendung), das sich nicht eindeutig dem PDH zuordnen lässt. Das PDH löscht dort nur, was sicher von ihm stammt. Prüfe es im Cloudflare-Konto und entferne es dort von Hand.", sv.Rest)})
+	}
 	if cluster {
 		v.Cluster, v.State = true, "verbund"
+		// Offen für genau diesen Server und diese Amtszeit gibt es erst mit Etappe 4 (sshClusterOpen).
+		if h.sshClusterOpen && v.Open && !v.Leftover && !v.Closing && v.ha.Sure() && sv.Binding() == v.ha.Key() {
+			v.State = "offen"
+		}
+		v.History = h.sshHistoryView(ctx)
+		if at := sshShowTime(h.sshGet(ctx, sshKeyClosedAt), "02.01.2006 15:04"); at != "" && !v.Active && !v.Closing && sv.Rest == "" {
+			v.Lines = append(v.Lines, sshLine{"info", "ti-lock", tr(lang, "SSH-Zugang geschlossen wegen Rollentausch am %s.", at)})
+		}
+		if !v.Mirror && !v.Closing && v.ha.Sure() && h.sshGet(ctx, sshKeySwept) != v.ha.Key() {
+			v.Lines = append(v.Lines, sshLine{"warn", "ti-clock", tr(lang, "Seit dem Rollentausch hat das PDH bei Cloudflare noch nicht nachgesehen, ob ein früherer SSH-Zugang offen ist. Es versucht es jede Minute.")})
+		}
+		if unread == "" {
+			v.Servers = h.sshServerRows(ctx, lang, v.ha.St, h.sshGet(ctx, sshKPFP), v.Host, v.CanAct)
+		}
 		v.Key = h.sshKeyViewFor(ctx, v, nil)
 		return v
 	}
@@ -294,11 +316,11 @@ func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *
 			}
 		}
 	}
-	if v.Open && !info.Unreadable() && (info.App == nil || !info.Protects) {
+	if v.Open && !v.Closing && !info.Unreadable() && (info.App == nil || !info.Protects) {
 		line("err", "ti-alert-octagon", tr(lang, "Achtung: Der Zugang ist offen, aber die Access-Anwendung fehlt oder schützt nicht mehr. Bitte sofort ausschalten."))
 		h.sshKick()
 	}
-	if v.Open && !v.Leftover {
+	if v.Open && !v.Leftover && !v.Closing {
 		host := v.Host
 		v.ConnCmd = "ssh <benutzer>@" + host
 		v.ConfigLinux = "Host " + host + "\n  ProxyCommand cloudflared access ssh --hostname %h"
@@ -313,6 +335,8 @@ func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *
 
 	// Zustand
 	switch {
+	case v.Closing:
+		v.State = "schliesst"
 	case v.Mirror:
 		v.State = "spiegel"
 	case v.Leftover:
@@ -340,6 +364,10 @@ type sshErrText string
 func (e sshErrText) Error() string { return string(e) }
 
 func sshStateText(v *sshView) string {
+	if v.Closing {
+		v.StateKind = "err"
+		return tr(v.Lang, "Der SSH-Zugang wird noch geschlossen (Rollentausch). Das PDH versucht es jede Minute, „Ausschalten“ sofort. Gelingt es nicht, lösche im Cloudflare-Konto das SSH-Ziel im Tunnel und den DNS-Eintrag mit dem Vermerk „%s“.", sshDNSComment)
+	}
 	switch v.State {
 	case "verbund":
 		if v.HAUnread != "" {

@@ -52,6 +52,7 @@ type esppdhValuesView struct {
 	AddressOK                       bool   // Adresse bestätigt (esppdhAddressOK)
 	Firmware                        string // vom Gerät gemeldete Kennung seines Baus ("" = keine, vor 0.82.24)
 	Groups                          []esppdhGroupView
+	Light                           *esppdhLight // Ampel (nur Geräte aus einer Vorlage)
 	infra                           string // Anlage des Geräts (Verteilung auf Karten)
 }
 
@@ -113,10 +114,14 @@ func (h *Handler) esppdhValues(ctx context.Context, devs []esppdhDevice, now tim
 		live = h.esppdhLiveStates(ctx, devs)
 	}
 	own := ownAddrs()
+	lights := h.esppdhLights(ctx, devs, now)
 	out := make([]esppdhValuesView, 0, len(devs))
 	for _, d := range devs {
 		v := esppdhValuesView{ID: d.ID, Name: d.Name, Slug: d.Slug, Path: d.InfraPath, Live: live[d.ID], infra: d.InfraID}
 		v.Online = v.Live.Key == "online"
+		if l, ok := lights[d.ID]; ok {
+			v.Light = &l
+		}
 		bv, seen := cache[d.ConnID]
 		if !seen {
 			if src != nil {
@@ -201,5 +206,5 @@ func (h *Handler) EsppdhValuesWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	v := h.esppdhValues(r.Context(), []esppdhDevice{d}, time.Now())[0]
-	h.renderFragment(w, "esppdh-values", map[string]any{"V": v, "Link": false})
+	h.renderFragment(w, "esppdh-values", map[string]any{"V": v, "Link": false, "Light": h.newFrameFor(r)})
 }

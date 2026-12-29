@@ -91,7 +91,7 @@ func loadStatDashboards(t *testing.T) []statDash {
 func statViewsOfMigration(t *testing.T) map[string]bool {
 	t.Helper()
 	out := map[string]bool{}
-	for _, f := range []string{"453_statistics_views.up.sql", "457_statistics_time_daily.up.sql", "461_production_calendar.up.sql", "468_planned_stop.up.sql", "469_statistics_planned_records.up.sql"} {
+	for _, f := range []string{"453_statistics_views.up.sql", "457_statistics_time_daily.up.sql", "461_production_calendar.up.sql", "468_planned_stop.up.sql", "469_statistics_planned_records.up.sql", "567_statistics_energy_consumption.up.sql"} {
 		b, err := os.ReadFile(filepath.Join("..", "..", "migrations", f))
 		if err != nil {
 			t.Fatal(err)

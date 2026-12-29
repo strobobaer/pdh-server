@@ -4,14 +4,20 @@
 package web
 
 import (
+	"context"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pdh/internal/core/infrastructure"
 )
@@ -57,12 +63,20 @@ func (e *legalRegEnv) form(oid string, kv ...string) string {
 }
 
 func (e *legalRegEnv) apply(duty string, kv ...string) (int, string, string) {
-	f := url.Values{"schritt": {"anlegen"}, "interval_months": {"12"}, "remind_days": {"30"}, "last_done": {"2026-06-15"}}
+	f := url.Values{"schritt": {"anlegen"}, "interval_months": {"12"}, "remind_days": {"30"}, "last_done": {"2026-06-15"}, "stand": {e.stamp(duty)}}
 	for i := 0; i+1 < len(kv); i += 2 {
 		f.Add("anlage", kv[i])
 		f.Set("wahl_"+kv[i], kv[i+1])
 	}
 	return e.call("POST", e.editor, "/rechtsquellen/pflicht/"+duty+"/anwenden", f)
+}
+
+// stamp: der Stand der Pflicht, wie ihn die Vorschau mitschickt.
+func (e *legalRegEnv) stamp(duty string) string {
+	e.t.Helper()
+	d, err := e.h.legalDutyByID(e.ctx, duty)
+	e.must(err)
+	return d.Stamp()
 }
 
 // Die Rechte galten der vorher gelesenen Art: Ändert sie jemand, bevor die Sperre greift, wird nichts geschrieben.
@@ -259,5 +273,154 @@ func TestLegalRegisterHoseLockOrder(t *testing.T) {
 	})
 	if n := e.n(`SELECT count(*) FROM infra_obligations WHERE infrastructure_id = $1::uuid AND legal_duty_id = $2::uuid`, a.id, duty); n != 1 {
 		t.Errorf("Nachfolger ohne Verknüpfung: %d", n)
+	}
+}
+
+// connProbe meldet beim Antworten, ob noch eine Transaktion offen ist.
+type connProbe struct {
+	*httptest.ResponseRecorder
+	at func()
+}
+
+func (p connProbe) WriteHeader(code int) { p.at(); p.ResponseRecorder.WriteHeader(code) }
+
+// Unter der offenen Transaktion wird weder ein Recht geprüft noch geantwortet: Beides kann eine zweite Verbindung brauchen.
+func TestLegalRegisterLinkOneConnection(t *testing.T) {
+	e := newLegalRegEnv(t)
+	duty := e.duty("inspection")
+	ob := e.obligation(e.pA, "LR Verbindung", "inspection", "")
+	cfg, err := pgxpool.ParseConfig(os.Getenv("PDH_TEST_DSN"))
+	e.must(err)
+	cfg.MaxConns, cfg.MinConns = 1, 0
+	pool, err := pgxpool.NewWithConfig(e.ctx, cfg)
+	e.must(err)
+	t.Cleanup(pool.Close)
+	e.h.db = pool
+	held := func(what string) func() {
+		return func() {
+			if n := pool.Stat().AcquiredConns(); n != 0 {
+				t.Errorf("%s bei %d offener Verbindung", what, n)
+			}
+		}
+	}
+	e.h.hasPermHook = func(r *http.Request, perm string) bool {
+		if strings.HasPrefix(perm, "legal.") {
+			held("Recht geprüft")()
+		}
+		u := getUser(r)
+		return e.h.rbac.HasPermissionForUser(u.ID, string(u.Role), perm)
+	}
+	for _, id := range []string{duty, uuid.NewString()} { // verknüpfen, dann eine Pflicht, die es nicht gibt
+		for _, oid := range []string{"", ob} {
+			f := url.Values{"kind": {"inspection"}, "title": {"LR V " + oid}, "interval_months": {"12"}, "remind_days": {"30"}, "legal_duty_id": {id}}
+			pattern, path := "/infrastructure/{id}/obligations", "/infrastructure/"+e.pA+"/obligations"
+			if oid != "" {
+				pattern, path = pattern+"/{oid}", path+"/"+oid
+			}
+			rt, w := chi.NewRouter(), connProbe{httptest.NewRecorder(), held("geantwortet")}
+			rt.Post(pattern, e.h.InfraObligationSaveWeb)
+			ctx, stop := context.WithTimeout(e.req("POST", path, e.editor, f).Context(), 20*time.Second)
+			rt.ServeHTTP(w, e.req("POST", path, e.editor, f).WithContext(ctx))
+			stop()
+			if w.Code != http.StatusSeeOther {
+				t.Errorf("HTTP %d", w.Code)
+			}
+		}
+	}
+}
+
+// Ohne das Feld (klassischer Rahmen, ohne Sicht auf das Kataster) bleibt die Verknüpfung – die Doppelprüfung auch.
+func TestLegalRegisterRenameWithoutField(t *testing.T) {
+	e := newLegalRegEnv(t)
+	duty := e.duty("inspection")
+	a, b := e.obligation(e.pA, "Kessel 1", "inspection", duty), e.obligation(e.pA, "Kessel 2", "inspection", duty)
+	title := func(id string) string {
+		return e.str(`SELECT title || '|' || COALESCE(legal_duty_id::text, '') FROM infra_obligations WHERE id = $1::uuid`, id)
+	}
+	if loc := e.form(b, "title", " kessel 1"); !strings.Contains(loc, "schon") || title(b) != "Kessel 2|"+duty {
+		t.Errorf("doppelt umbenannt: %s %s", title(b), loc)
+	}
+	if e.form(b, "title", "Kessel 3"); title(b) != "Kessel 3|"+duty {
+		t.Errorf("umbenennen: %s", title(b))
+	}
+	// zwei Personen benennen gleichzeitig auf denselben Namen um: nur eine gewinnt
+	done := make(chan string, 2)
+	for _, id := range []string{a, b} {
+		go func() { done <- e.form(id, "title", "Kessel 9") }()
+	}
+	<-done
+	<-done
+	if n := e.n(`SELECT count(*) FROM infra_obligations WHERE infrastructure_id = $1::uuid AND title = 'Kessel 9'`, e.pA); n != 1 {
+		t.Errorf("gleichzeitig umbenannt: %d statt 1", n)
+	}
+}
+
+// Wird die Anlage gerade stillgelegt, wartet das Zuordnen darauf und ordnet dann nichts zu.
+func TestLegalRegisterApplyPlantRetiring(t *testing.T) {
+	e := newLegalRegEnv(t)
+	duty := e.duty("inspection")
+	ob := e.obligation(e.pA, "LR Stilllegung", "inspection", "")
+	for _, choice := range []string{"o:" + ob, "neu"} {
+		e.exec(`UPDATE infrastructure SET active = TRUE WHERE id = $1::uuid`, e.pA)
+		tx := e.begin()
+		if _, err := tx.Exec(e.ctx, `UPDATE infrastructure SET active = FALSE WHERE id = $1::uuid`, e.pA); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan int, 1)
+		go func() { code, _, _ := e.apply(duty, e.pA, choice); done <- code }()
+		select {
+		case <-done:
+			t.Errorf("%.3s: nicht gewartet", choice)
+			done <- 0
+		case <-time.After(time.Second):
+		}
+		// die Prüfpflicht ist noch frei: erst die Anlage, dann die Prüfpflicht
+		if _, err := tx.Exec(e.ctx, `SELECT 1 FROM infra_obligations WHERE id = $1::uuid FOR UPDATE NOWAIT`, ob); err != nil {
+			t.Fatalf("%.3s: Prüfpflicht vor der Anlage gesperrt: %v", choice, err)
+		}
+		e.must(tx.Commit(e.ctx))
+		<-done
+		if n := e.n(`SELECT count(*) FROM infra_obligations WHERE infrastructure_id = $1::uuid AND legal_duty_id IS NOT NULL`, e.pA); n != 0 {
+			t.Errorf("%.3s: an stillgelegter Anlage verknüpft", choice)
+			e.exec(`UPDATE infra_obligations SET legal_duty_id = NULL WHERE id = $1::uuid`, ob)
+		}
+	}
+}
+
+// Bestätigt wird, was die Vorschau gezeigt hat: Ist die Pflicht inzwischen anders, wird nichts angelegt.
+func TestLegalRegisterApplyStalePreview(t *testing.T) {
+	e := newLegalRegEnv(t)
+	duty := e.duty("inspection")
+	path := "/rechtsquellen/pflicht/" + duty + "/anwenden"
+	f := url.Values{"schritt": {"vorschau"}, "anlage": {e.pA}, "interval_months": {"12"}, "remind_days": {"30"}, "last_done": {"2026-06-15"}}
+	_, _, body := e.call("POST", e.editor, path, f)
+	m := regexp.MustCompile(`name="stand" value="([^"]+)"`).FindStringSubmatch(body)
+	if m == nil {
+		t.Fatal("die Vorschau schickt den Stand nicht mit")
+	}
+	f.Set("schritt", "anlegen")
+	f.Set("wahl_"+e.pA, "neu")
+	for name, sql := range map[string]string{
+		"Turnus": `interval_months = 6`, "Betrieb legt fest": `interval_months = NULL`, "Monatsende": `month_end = NOT month_end`,
+		"Höchstfrist": `term_max = NOT term_max`, "Bezeichnung": `title = title || ' neu'`, "ohne Stand": ``,
+	} {
+		f.Set("stand", m[1])
+		if sql == "" {
+			f.Del("stand")
+		} else {
+			e.exec(`UPDATE legal_duties SET `+sql+` WHERE id = $1::uuid`, duty)
+		}
+		code, _, body := e.call("POST", e.editor, path, f)
+		if code != http.StatusConflict || !strings.Contains(body, "inzwischen geändert") {
+			t.Errorf("%s: HTTP %d", name, code)
+		}
+		e.exec(`UPDATE legal_duties SET interval_months = 12, month_end = FALSE, term_max = FALSE, title = 'LR-Pflicht ' || $2::text WHERE id = $1::uuid`, duty, e.sfx)
+	}
+	if n := e.n(`SELECT count(*) FROM infra_obligations WHERE infrastructure_id = $1::uuid`, e.pA); n != 0 {
+		t.Fatalf("%d Prüfpflichten aus veralteter Vorschau", n)
+	}
+	f.Set("stand", m[1])
+	if code, _, body := e.call("POST", e.editor, path, f); code != http.StatusSeeOther {
+		t.Errorf("unverändert: HTTP %d %.200s", code, body)
 	}
 }

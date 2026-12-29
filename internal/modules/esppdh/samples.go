@@ -55,11 +55,37 @@ func Samples() []Sample {
 	c5 := sampleDevice("esp32-c3", Block{Kind: "counter", Nr: 1, Params: map[string]string{"pin": "GPIO4", "edge": "steigend"}})
 	c5.Slug, c5.MQTTUser, c5.Name = "stanze-c3", "esppdh-stanze-c3", "Stanze C3"
 
-	return []Sample{
+	list := []Sample{
 		{"esp32dev-s0", c1},
 		{"d1-mini-counter", c2},
 		{"wt32-eth01-pzem", c3},
 		{"esp32-s3-sct013-s0", c4},
 		{"esp32-c3-counter", c5},
 	}
+	return append(list, templateSamples()...)
+}
+
+// templateSamples: je Vorlage (templates.go) ein Gerät auf den beiden vorgeschlagenen Platinen,
+// genau so, wie der Assistent es mit den Vorgaben anlegt – neue ESPHome-Versionen proben so auch
+// die Vorlagen.
+func templateSamples() []Sample {
+	list, _ := Templates() // Fehler meldet TestTemplatesValid
+	var out []Sample
+	for _, t := range list {
+		for _, wired := range []bool{false, true} {
+			board := SuggestBoard(wired)
+			blk, _ := t.Block(board, t.Defaults())
+			d := sampleDevice(board, blk)
+			d.Slug, d.Name = "vorlage-"+t.Key, "Vorlage "+t.Name
+			d.MQTTUser = "esppdh-" + d.Slug
+			name := "vorlage-" + t.Key + "-wlan"
+			if wired {
+				name = "vorlage-" + t.Key + "-kabel"
+				d.Wired, d.SSID, d.WLANPassword, d.APPassword = true, "", "", ""
+				d.BrokerTLS, d.BrokerPort = true, 8883
+			}
+			out = append(out, Sample{name, d})
+		}
+	}
+	return out
 }

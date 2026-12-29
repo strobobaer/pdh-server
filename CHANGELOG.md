@@ -32,7 +32,41 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 - Werkzeuge: Schärfkosten sieht nur noch, wer an dem Werkzeug schärfen oder es pflegen darf.
 
-## [0.82.490] – 2026-12-28
+## [0.82.492] – 2026-12-29
+
+### Neu
+- SSH im Verbund: Die Karte „SSH-Zugang über Cloudflare“ zeigt je Server Rolle, SSH-Dienst, Schlüssel und Host-Fingerabdruck und nennt fertige Zeilen für `known_hosts`.
+- Schlüssel für den SSH-Zugang werden im Verbund an beiden Servern eingetragen und entfernt; ist der andere Server gerade aus, holt das PDH es nach.
+- Dashboard: Widget „Server-Zugänge“ mit SSH-Zugang, Schlüsseln je Server und offenen Terminals im Browser.
+
+### Geändert
+- Vor einem Rollentausch und einem Verbund-Update weist das PDH darauf hin, dass der SSH-Zugang geschlossen wird und offene Terminals im Browser abbrechen.
+
+### Behoben
+- „Rollen tauschen“: Die Rückfrage nennt jetzt, ob neue Dateien vorher noch abgeglichen werden, statt immer vor fehlenden Anhängen zu warnen.
+- Nach einem Rollentausch hieß es, der SSH-Schlüssel sei „von Hand entfernt“; jetzt steht dort, dass er nur am anderen Server eingetragen ist.
+
+### Sicherheit
+- Der SSH-Zugang über Cloudflare schließt bei jedem Rollentausch; antwortet Cloudflare nicht, versucht es das PDH jede Minute, warnt und schaltet bis dahin nichts frei.
+- Nach einem Rollentausch löscht das PDH bei Cloudflare nur, was eindeutig von ihm stammt; Unklares meldet die Karte rot.
+- Steht ein entfernter SSH-Schlüssel am anderen Server vielleicht noch, warnt die Karte und nennt den Befehl zum Entfernen von Hand.
+
+## [0.82.491] – 2026-12-29
+
+### Neu
+- ESPPDH: „Aus Vorlage“ legt ein Messgerät Schritt für Schritt an – für Energie, vorhandene Zähler, „Maschine läuft oder steht“ und Stückzahl, samt Zuordnungen und Messstellen.
+- ESPPDH-Vorlagen: Einkaufsliste zum Drucken und Anschlussbild; das Bild erscheint erst, wenn der Hinweis auf elektrische Gefahr bestätigt ist.
+- ESPPDH: Die Karte „Inbetriebnahme“ zeigt am Gerät, welcher Schritt noch fehlt.
+- ESPPDH: Geräte aus einer Vorlage haben eine Ampel mit eigenen Grenzen – am Gerät und an der Anlage.
+- ESPPDH: Je Gerät lässt sich eine Nachricht bei Grenzwert einschalten; ein Ticket entsteht dabei nie von selbst.
+- Dashboard: Widget „Messgeräte“ mit Ampel und letztem Wert, auffällige Geräte zuerst.
+- Zähler und Stückzahl aus einer Vorlage zählen nach einem Neustart des Geräts richtig weiter.
+
+### Behoben
+- ESPPDH, S0-Zähler: Die Leistung kommt jetzt alle 10 Sekunden, auch bei kleiner Last und bei 0 W. Bisher galt sie dann als veraltet. Vorhandene Geräte brauchen dafür eine neu gebaute Firmware.
+- Grafana, „Anlagen & Energie“: Bei Zählern steht jetzt der Verbrauch statt der Summe der Zählerstände. Die Rohstände der ESPPDH-Geräte zählen nicht doppelt.
+
+## [0.82.490] – 2026-12-29
 
 ### Neu
 - Aus „Rechtsquellen“ wird das „Rechtskataster“: Im neuen Rahmen stehen links alle Vorschriften nach Gruppen, und je Vorschrift hältst du fest, ob sie für euch gilt, mit Begründung, Name und Tag.
@@ -53,7 +87,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 - Wer Prüfpflichten für alle Abteilungen pflegen darf, darf jetzt auch das Rechtskataster bearbeiten; Rechte mit Abteilungsgrenze und ausdrücklich entzogene Rechte bleiben unverändert.
 
-## [0.82.489] – 2026-12-28
+## [0.82.489] – 2026-12-29
 
 ### Neu
 - Neuer Bereich „Werkzeuge“: Sägebänder, Sägeblätter, Bohrer, Fräser und Zerspaner haben je eine Akte mit Einsätzen, Schärfungen und Verlauf.
@@ -71,7 +105,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 - Neue Rechte „Werkzeuge“ (ansehen, Wechsel buchen, Schärfen buchen, ausmustern, anlegen und pflegen, Bereichsadministrator) und „Bereich Werkzeuge anzeigen“, alle auch je Abteilung. Wer bisher Anlagen ansehen, bearbeiten oder verwalten durfte, bekommt die passenden Rechte in derselben Abteilung.
 
-## [0.82.488] – 2026-12-28
+## [0.82.488] – 2026-12-29
 
 ### Neu
 - IT-Assets lassen sich endgültig löschen (Menüband „Löschen“, nur Bereichsadministrator IT), wenn nichts mehr daran hängt. Sonst nennt das PDH, was noch da ist; dann hilft „Außer Dienst“.

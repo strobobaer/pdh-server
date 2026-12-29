@@ -1282,6 +1282,7 @@ func (d *daemon) trashEmptyOKLocked(pl *plan, from string, m message) bool {
 func (d *daemon) wireActor(pa *pgActor) {
 	pa.mirrorFinal = d.mirrorFinalSync // liest die Einstellungen erst beim Abgeben
 	pa.phase = d.swapPhase
+	pa.sshClose = d.sshCloseHook
 	if pa.nc == nil {
 		pa.nc = newNextcloudCtlGate(d.sys, ncGateOf(func() ha.Settings {
 			d.mu.Lock()

@@ -420,7 +420,7 @@ func TestSSHKeyClusterNotice(t *testing.T) {
 	h, _, _ := sshKeyTestHandler(t)
 	sshHAMode(h, "duo", nil)
 	out := card(h)
-	if !strings.Contains(out, "gilt nur für den Server, auf dem er eingetragen wird") || !strings.Contains(out, "Nach einem Rollentausch muss der Schlüssel am anderen Server") {
+	if !strings.Contains(out, "Eintragen und Entfernen gelten für beide Server") || !strings.Contains(out, "wird an beiden Servern eingetragen") {
 		t.Errorf("Verbundhinweis fehlt:\n%s", out)
 	}
 }

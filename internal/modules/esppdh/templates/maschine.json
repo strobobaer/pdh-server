@@ -1,0 +1,47 @@
+{
+  "key": "maschine", "version": 1, "order": 3,
+  "name": "Maschine läuft oder steht",
+  "icon": "ti-engine",
+  "measures": "Den Strom einer Zuleitung. Ab der Schwelle gilt die Maschine als „läuft“, darunter als „steht“.",
+  "needs": "Stromzange SCT-013 um einen Leiter der Zuleitung und eine Elektrofachkraft für das Anlegen.",
+  "danger": [
+    "Die Zange kommt um einen einzelnen Leiter mit Netzspannung. Schaltschrank öffnen und die Zange anlegen darf nur eine Elektrofachkraft.",
+    "Eine Zange mit Stromausgang (100A/50mA) nie ohne Bürde betreiben: Am offenen Ausgang entsteht eine hohe Spannung. Erst die Bürde anschließen, dann die Zange anlegen.",
+    "Die Anzeige „steht“ ist keine Sicherheitsfunktion: Vor Arbeiten an der Maschine immer freischalten."
+  ],
+  "kind": "sct013",
+  "fixed": {"voltage": "230"},
+  "pins": {
+    "esp32dev": {"pin": "GPIO34"},
+    "esp32-s3": {"pin": "GPIO1"},
+    "d1-mini": {"pin": "A0"},
+    "wt32-eth01": {"pin": "GPIO35"},
+    "olimex-poe": {"pin": "GPIO32"}
+  },
+  "unsuitable": {
+    "esp32-c3": "Der Analog-Pin misst nur bis etwa 2,5 V – die Zange käme nur bis etwa 60 % ihres Nennstroms."
+  },
+  "questions": [
+    {"field": "clamp", "default": "30A/1V"},
+    {"field": "burden"},
+    {"key": "threshold", "label": "Läuft ab (A)", "help": "Zwischen Leerlauf im Stand und Betrieb wählen, z. B. 1,5. Später ohne neue Firmware zu ändern.", "default": "1", "min": 0.05, "max": 1000, "unit": "A"}
+  ],
+  "values": [{"key": "strom", "meter": "instant"}],
+  "main": "strom",
+  "threshold": "threshold", "state_on": "läuft", "state_off": "steht",
+  "limit_label": "Strom", "limit_unit": "A",
+  "parts": [
+    {"qty": "1", "name": "Stromzange SCT-013", "note": "Nennstrom über dem größten Strom der Maschine"},
+    {"qty": "2", "name": "Widerstand 10 kΩ", "note": "Vorspannung"},
+    {"qty": "1", "name": "Kondensator 10 µF"},
+    {"qty": "1", "name": "Bürdenwiderstand, höchstens 20 Ω bei 100 A", "note": "nur beim Typ 100A/50mA"},
+    {"qty": "1", "name": "Klinkenbuchse 3,5 mm oder Klemmen für die Zange"},
+    {"qty": "1", "name": "Gehäuse, für den Schaltschrank mit Hutschienenhalter"}
+  ],
+  "wiring": [
+    "Zange um genau einen Leiter legen (L oder N), nie um das ganze Kabel – sonst misst sie 0.",
+    "Ein Ende der Zange an den Analog-Pin, das andere an die Mitte der zwei Widerstände zwischen 3,3 V und GND. Der Kondensator kommt von dieser Mitte an GND.",
+    "Beim Typ 100A/50mA gehört der Bürdenwiderstand zwischen die beiden Enden der Zange."
+  ],
+  "check": "Maschine einmal laufen lassen und einmal anhalten: Der Strom muss sich deutlich ändern und die Anzeige von „läuft“ auf „steht“ wechseln. Sonst die Schwelle anpassen."
+}

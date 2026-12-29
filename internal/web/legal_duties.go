@@ -12,7 +12,10 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -50,6 +53,7 @@ type legalDuty struct {
 	SourceEdition, SourceApplies, SourceCit string
 	SourceReplaced                          bool
 	MonthsRaw, RemindRaw                    string // Eingabe im Formular, auch wenn sie keine gültige Zahl ist
+	Entered                                 bool   // aus dem Formular: Geleertes bleibt leer
 }
 
 func (d legalDuty) BindingLabel() string { return legalLabel(legalBindings, d.Binding) }
@@ -60,7 +64,7 @@ func (d legalDuty) Usable() bool { return d.SourceApplies != "no" && !d.SourceRe
 
 // MonthsText: Wert des Formularfelds.
 func (d legalDuty) MonthsText() string {
-	if d.MonthsRaw != "" {
+	if d.Entered {
 		return d.MonthsRaw
 	}
 	if d.Months < 0 {
@@ -69,8 +73,18 @@ func (d legalDuty) MonthsText() string {
 	return strconv.Itoa(d.Months)
 }
 
+// Stamp: Stand der Pflicht, den die Vorschau zeigt. „Bestätigen und anlegen“ schickt ihn mit.
+func (d legalDuty) Stamp() string {
+	return legalDutyStamp(d.Kind, d.Title, d.Paragraph, d.Months, d.TermMax, d.MonthEnd)
+}
+
+func legalDutyStamp(kind, title, paragraph string, months int, termMax, monthEnd bool) string {
+	sum := sha256.Sum256(fmt.Appendf(nil, "%q %q %q %d %t %t", kind, title, paragraph, months, termMax, monthEnd))
+	return hex.EncodeToString(sum[:8])
+}
+
 func (d legalDuty) RemindText() string {
-	if d.RemindRaw != "" {
+	if d.Entered {
 		return d.RemindRaw
 	}
 	return strconv.Itoa(d.Remind)
@@ -200,7 +214,7 @@ func parseLegalDuty(v url.Values) (legalDuty, error) {
 	get := func(k string) string { return strings.TrimSpace(v.Get(k)) }
 	d := legalDuty{SourceID: get("source_id"), Title: get("title"), Paragraph: get("paragraph"), Link: get("link"), Description: get("description"),
 		Binding: get("binding"), Kind: get("kind"), Months: legalOpenTerm, TermMax: get("term_max") != "", MonthEnd: get("month_end") != "", Inspector: get("inspector"),
-		Proof: get("proof"), ResponsibleID: get("responsible_id"), Remind: 30, MonthsRaw: get("interval_months"), RemindRaw: get("remind_days")}
+		Proof: get("proof"), ResponsibleID: get("responsible_id"), Remind: 30, MonthsRaw: get("interval_months"), RemindRaw: get("remind_days"), Entered: true}
 	months, merr := strconv.Atoi(d.MonthsRaw)
 	if merr == nil {
 		d.Months = months
@@ -529,6 +543,7 @@ func (h *Handler) LegalSuggestionRejectWeb(w http.ResponseWriter, r *http.Reques
 type legalDutyOption struct {
 	ID, Label, Title, Basis, Inspector, Kind string
 	Months                                   string
+	MonthEnd                                 bool
 }
 
 func (h *Handler) legalDutyOptions(ctx context.Context) []legalDutyOption {
@@ -546,7 +561,7 @@ func (h *Handler) legalDutyOptions(ctx context.Context) []legalDutyOption {
 			return nil
 		}
 		out = append(out, legalDutyOption{ID: d.ID, Label: d.Title + " – " + d.Paragraph, Title: d.Title, Basis: legalDutyBasis(d), Inspector: d.Inspector,
-			Kind: d.Kind, Months: d.MonthsText()})
+			Kind: d.Kind, Months: d.MonthsText(), MonthEnd: d.MonthEnd})
 	}
 	return out
 }
@@ -568,7 +583,8 @@ var (
 // lockedDuty: Stand einer Pflicht unter der Sperre.
 type lockedDuty struct {
 	ID, Kind string
-	Usable   bool // siehe legalDuty.Usable
+	Stamp    string // siehe legalDuty.Stamp
+	Usable   bool   // siehe legalDuty.Usable
 }
 
 // lockLegalDuty sperrt Vorschrift und Pflicht. Sperrreihenfolge im ganzen Kataster: Vorschrift → Pflicht →
@@ -589,7 +605,12 @@ func lockLegalDuty(ctx context.Context, tx pgx.Tx, id string) (lockedDuty, error
 	if err != nil {
 		return d, err
 	}
-	err = tx.QueryRow(ctx, `SELECT kind FROM legal_duties WHERE id = $1::uuid AND source_id = $2::uuid FOR UPDATE`, id, source).Scan(&d.Kind)
+	var title, paragraph string
+	var months int
+	var termMax, monthEnd bool
+	err = tx.QueryRow(ctx, `SELECT kind, title, paragraph, COALESCE(interval_months, -1), term_max, month_end FROM legal_duties
+		WHERE id = $1::uuid AND source_id = $2::uuid FOR UPDATE`, id, source).Scan(&d.Kind, &title, &paragraph, &months, &termMax, &monthEnd)
+	d.Stamp = legalDutyStamp(d.Kind, title, paragraph, months, termMax, monthEnd)
 	if errors.Is(err, pgx.ErrNoRows) { // gelöscht oder einer anderen Vorschrift zugeordnet
 		err = errLegalDutyChanged
 	}
@@ -599,26 +620,42 @@ func lockLegalDuty(ctx context.Context, tx pgx.Tx, id string) (lockedDuty, error
 // obligationBefore: die Prüfpflicht vor dem Speichern; leer beim Anlegen.
 type obligationBefore struct{ Kind, Title, Duty string }
 
-// dutyLink: die im Formular der Anlage gewählte Pflicht, gesperrt. Set = false: Das Feld fehlt (klassischer Rahmen,
-// ohne Sicht auf das Kataster, Art ohne Pflichten), die Verknüpfung bleibt, solange die Art passt.
+// dutyPick: die Wahl im Formular der Anlage. Set = false: Das Feld fehlt (klassischer Rahmen, ohne Sicht auf das
+// Kataster), die Verknüpfung bleibt, solange die Art passt.
+type dutyPick struct {
+	Set bool
+	ID  string // leer = keine
+}
+
+func (h *Handler) dutyPick(r *http.Request, kind string) dutyPick {
+	if !r.PostForm.Has("legal_duty_id") || !h.canLegalView(r) {
+		return dutyPick{}
+	}
+	if legalLabel(legalDutyKinds, kind) == "" { // Pflichtenheft, Cybersecurity
+		return dutyPick{Set: true}
+	}
+	return dutyPick{Set: true, ID: strings.TrimSpace(r.PostFormValue("legal_duty_id"))}
+}
+
+// dutyLink: die gewählte oder ohne Feld die beibehaltene Pflicht, gesperrt.
 type dutyLink struct {
 	Set  bool
 	Duty lockedDuty // ID leer = keine
 }
 
-func (h *Handler) lockDutyLink(r *http.Request, tx pgx.Tx, kind string) (dutyLink, error) {
-	if !r.PostForm.Has("legal_duty_id") || !h.canLegalView(r) {
-		return dutyLink{}, nil
-	}
-	id := strings.TrimSpace(r.PostFormValue("legal_duty_id"))
-	if legalLabel(legalDutyKinds, kind) == "" { // Pflichtenheft, Cybersecurity
-		id = ""
+// lock sperrt die Pflicht; oid = die Prüfpflicht, die geändert wird (leer beim Anlegen).
+func (p dutyPick) lock(ctx context.Context, tx pgx.Tx, oid string) (dutyLink, error) {
+	id := p.ID
+	if !p.Set && oid != "" {
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(legal_duty_id::text, '') FROM infra_obligations WHERE id = $1::uuid`, oid).Scan(&id); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return dutyLink{}, err
+		}
 	}
 	if id == "" {
-		return dutyLink{Set: true}, nil
+		return dutyLink{Set: p.Set}, nil
 	}
-	d, err := lockLegalDuty(r.Context(), tx, id)
-	return dutyLink{Set: true, Duty: d}, err
+	d, err := lockLegalDuty(ctx, tx, id)
+	return dutyLink{Set: p.Set, Duty: d}, err
 }
 
 // write setzt oder löst die Verknüpfung der gespeicherten Prüfpflicht. Eine unveränderte bleibt auch dann, wenn die
@@ -626,15 +663,10 @@ func (h *Handler) lockDutyLink(r *http.Request, tx pgx.Tx, kind string) (dutyLin
 // dieselbe Bezeichnung zweimal ist doppelt. Eine leere Grundlage bekommt beim
 // Verknüpfen den Paragrafen; später geleert bleibt sie leer.
 func (l dutyLink) write(ctx context.Context, tx pgx.Tx, oid, kind, title string, old obligationBefore) error {
-	if !l.Set {
-		if kind == old.Kind || old.Duty == "" {
-			return nil
-		}
-		_, err := tx.Exec(ctx, `UPDATE infra_obligations o SET legal_duty_id = NULL WHERE o.id = $1::uuid
-			AND NOT EXISTS (SELECT 1 FROM legal_duties ld WHERE ld.id = o.legal_duty_id AND ld.kind = $2)`, oid, kind)
-		return err
+	if !l.Set && l.Duty.ID != old.Duty { // zwischen Lesen und Sperren verknüpft oder gelöst
+		return errLegalDutyChanged
 	}
-	if l.Duty.ID == "" {
+	if l.Duty.ID == "" || !l.Set && kind != old.Kind && l.Duty.Kind != kind {
 		_, err := tx.Exec(ctx, `UPDATE infra_obligations SET legal_duty_id = NULL WHERE id = $1::uuid AND legal_duty_id IS NOT NULL`, oid)
 		return err
 	}

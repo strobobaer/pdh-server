@@ -76,6 +76,8 @@ global_dashboard_actions.go	kein Vorgang	nur ja/nein zum Vorgang nach Kennung; d
 plant_watch.go	kein Vorgang	gesperrte Anlagen fallen über die Bau-Sicht der Person weg (watchBody, cs), aus Vorgängen nur Zählwerte
 setup_easy.go	kein Vorgang	nur Zustandsart bzw. Kennung der Störung; die Easy-Wege sperren Anlagen im Bau (easySetupGate, easyLocked)
 esppdh_store.go	kein Vorgang	Speicherschicht: jeder Leseweg filtert selbst (scopeAllowedIDs, hasPermRec, Bau-Sicht in Schnellübersicht und Terminal)
+esppdh_template.go	kein Vorgang	Kennung des Geräts zur eigenen Absende-Kennung (nur für die Person, die es angelegt hat) und „Ergänzen“ nach Kennung hinter esppdhRecordAction (hasPermRec → recordPermFor)
+esppdh_wizard.go	kein Vorgang	nur Ja/Nein, ob eine Gerätekennung schon vergeben ist; die Anlage prüft esppdhCanInfra (hasPermRec)
 infra_esppdh.go	kein Vorgang	Geräte nur für die übergebenen Anlagen; Web-Reiter hinter den Pfad-Sperren, Schnellübersicht und Terminal filtern vorher
 construction_wege.go	kein Vorgang	Sperre selbst: faults nur als Bedingung mit den gesperrten Anlagen (analysisHidden, formInstLockCond)
 view_scope.go	kein Vorgang	Teil der zentralen Sichtregel: baut die Ansichtsrecht-Bedingung für sightCond

@@ -38,6 +38,7 @@ import (
 	"pdh/internal/core/recmove"
 	"pdh/internal/core/scheduler"
 	"pdh/internal/core/shifts"
+	"pdh/internal/core/sshnode"
 	"pdh/internal/core/storage"
 	"pdh/internal/core/timecheck"
 	"pdh/internal/core/users"
@@ -572,6 +573,11 @@ type Handler struct {
 	sshKickCh     chan struct{}                                                                 // Anstoß für den Lauf (GET ändert selbst nichts)
 	sshUnread     int                                                                           // Läufe in Folge ohne lesbares Access (nur unter sshMu)
 	sshHAUnread   int                                                                           // Läufe in Folge ohne lesbaren pdh-ha-Stand (nur unter sshMu)
+	sshOrderHook   func(ctx context.Context, req sshOrderReq) (sshnode.OrderView, error) // nur Tests: Auftrag an pdh-ha (ssh_nodes.go)
+	sshOrdersHook  func(ctx context.Context) []sshnode.OrderView                         // nur Tests: Aufträge von pdh-ha
+	sshSoon        atomic.Bool                                                           // Verbund: der nächste Lauf kommt nach einer Minute (ssh_verbund.go)
+	sshGiveUntil   atomic.Int64 // bis dahin (Unix-Nanosekunden) nicht freischalten: pdh-ha gibt gerade ab (ohne sshMu gesetzt)
+	sshClusterOpen bool        // nur Tests: Freischalten im Verbund erlaubt (Etappe 4, sonst gesperrt)
 	sshRep        map[string]sshReport                                                          // zuletzt gemeldete Fehler (nur unter sshMu)
 	sshGetHook    func(key string) error                                                        // nur Tests: Lesen scheitern lassen
 	sshSetHook    func(key string) error                                                        // nur Tests: Speichern scheitern lassen
@@ -698,6 +704,7 @@ type Handler struct {
 	esppdhSyncMu sync.Mutex
 	// nur Tests: läuft in esppdhSyncBroker nach dem Lesen der Liste; ein Fehler gilt als Lesefehler
 	esppdhSyncHook func(connID string) error
+	esppdhTplHook  func() error // nur Tests: Fehler kurz vor dem Commit des Assistenten (esppdh_template.go)
 	// ESPPDH (esppdh_build.go): der eine Arbeiter, der Firmware baut, und sein Runner
 	// (nil = esppdh.NewRunner; Tests setzen eine Attrappe)
 	esppdhQ      esppdhQueue
@@ -2179,6 +2186,11 @@ func (h *Handler) Routes() chi.Router {
 	// ESPPDH: eigene Mess- und Zählgeräte auf ESP-Basis (esppdh.go)
 	r.Get("/import/esppdh", h.EsppdhPage)
 	r.Post("/import/esppdh", h.EsppdhCreateWeb)
+	r.Get("/import/esppdh/vorlage", h.EsppdhWizardPage) // „Aus Vorlage“: Assistent in fünf Schritten (esppdh_wizard.go)
+	r.Post("/import/esppdh/vorlage", h.EsppdhWizardPage)
+	r.Post("/import/esppdh/{id}/grenzen", h.EsppdhLimitsWeb)     // Ampel und Meldung (esppdh_limits.go)
+	r.Post("/import/esppdh/{id}/geprueft", h.EsppdhCheckedWeb)   // Inbetriebnahme: Wert ist plausibel
+	r.Post("/import/esppdh/{id}/ergaenzen", h.EsppdhCompleteWeb) // fehlende Zuordnungen und Messstellen
 	r.Get("/import/esppdh/{id}", h.EsppdhDevicePage)
 	r.Post("/import/esppdh/{id}", h.EsppdhSaveWeb)
 	r.Post("/import/esppdh/{id}/lock", h.EsppdhLockWeb)

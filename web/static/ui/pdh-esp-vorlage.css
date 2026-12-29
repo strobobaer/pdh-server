@@ -1,0 +1,60 @@
+/* ESPPDH-Vorlagen: Assistent „Aus Vorlage“ und Karten der Geräteseite. Farben und Maße nur aus tokens.css. */
+.espt a{color:var(--accent)}
+.espt-steps{list-style:none;display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);margin:0 0 var(--sp-4);padding:0;font-size:var(--fs-sm);color:var(--muted)}
+.espt-steps li{display:flex;align-items:center;gap:var(--sp-2)}
+.espt-no{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;border:1px solid var(--stroke-strong);font-size:var(--fs-xs)}
+.espt-steps .is-on{color:var(--text);font-weight:600}
+.espt-steps .is-on .espt-no{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.espt-steps .is-done .espt-no{border-color:var(--ok);color:var(--ok)}
+.espt-h{font-size:var(--fs-lg);font-weight:600;margin:0 0 var(--sp-3)}
+.espt-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:var(--sp-3)}
+.espt-tile{display:flex;flex-direction:column;gap:var(--sp-2);text-align:left;font:inherit;font-size:var(--fs-sm);line-height:1.45;color:var(--text);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-4);box-shadow:var(--shadow-card);cursor:pointer;min-width:0}
+.espt-tile:hover{border-color:var(--accent)}
+.espt-tile:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.espt-tname{font-size:var(--fs-lg);font-weight:600}
+.espt-tname .ti{color:var(--accent)}
+.espt-needs{color:var(--muted)}
+.espt-pic svg{width:100%;max-width:220px;height:60px}
+.espt-pic .s-line{fill:none;stroke:var(--muted);stroke-width:2}
+.espt-pic .s-box{fill:var(--bg3);stroke:var(--muted);stroke-width:1.5}
+.espt-pic .s-acc{fill:var(--accent)}
+.espt-pic .s-acc-l{fill:none;stroke:var(--accent);stroke-width:2.5}
+.espt-gap{margin-top:var(--sp-3)}
+.espt-boards{border:0;margin:var(--sp-3) 0;padding:0;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:var(--sp-2)}
+.espt-boards legend{padding:0;margin-bottom:var(--sp-1)}
+.espt-board{display:flex;gap:var(--sp-2);align-items:flex-start;border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-3);font-size:var(--fs-sm);cursor:pointer;min-width:0}
+.espt-board:has(input:checked){border-color:var(--accent);background:var(--info-soft)}
+.espt-board.is-off{color:var(--muted);background:var(--bg3);cursor:not-allowed}
+.espt-board .esp-help:empty{display:none}
+.espt .esp-help{display:block}
+.espt-nav{display:flex;flex-wrap:wrap;flex-direction:row-reverse;justify-content:flex-end;gap:var(--sp-2);margin:var(--sp-3) 0}
+.espt .btn{white-space:normal}
+.espt-dl{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:var(--sp-1) var(--sp-4);font-size:var(--fs-sm);margin:0 0 var(--sp-3)}
+.espt-dl dt{color:var(--muted)}
+.espt-dl dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.espt-list,.espt-parts,.espt-start{list-style:none;margin:0;padding:0;font-size:var(--fs-sm)}
+.espt-list li,.espt-parts li,.espt-start li{display:flex;gap:var(--sp-2);align-items:flex-start;padding:var(--sp-2) 0;border-top:1px solid var(--stroke)}
+.espt-list li:first-child,.espt-start li:first-child{border-top:0}
+.espt-list li>span:last-child,.espt-pt,.espt-start li>span{min-width:0;overflow-wrap:anywhere}
+.espt-parts .badge{flex:none}
+.espt-qty{flex:none;min-width:32px;color:var(--muted)}
+.espt-start .ti{font-size:var(--fs-xl);color:var(--muted)}
+.espt-start .is-done .ti{color:var(--ok)}
+.espt-inner,.espt .card.espt-danger.espt-danger{border:1px solid var(--warn);background:var(--warn-soft)}
+.espt-danger ul{margin:0 0 var(--sp-2) var(--sp-4);padding:0;font-size:var(--fs-md);line-height:1.5}
+.espt-inner{border-radius:var(--r-m);padding:var(--sp-3);margin:var(--sp-2) 0}
+.espt-inner ul{margin-bottom:0}
+.espt-okline{margin:0;font-weight:600}
+.espt-wire{margin:0 0 0 var(--sp-4);padding:0;font-size:var(--fs-sm);line-height:1.5}
+.espt-wire li{margin:var(--sp-2) 0}
+.espt-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:0 var(--sp-4);align-items:start}
+.espt-more{margin-top:var(--sp-3);font-size:var(--fs-sm)}
+.espt-more summary{cursor:pointer;font-weight:600;padding:var(--sp-1) 0}
+/* Einkaufsliste allein drucken (pdh-esp-vorlage.js setzt espt-print nur für den Druck) */
+@media print{
+  html.espt-print body *{visibility:hidden}
+  html.espt-print .espt-buy,html.espt-print .espt-buy *{visibility:visible;color-scheme:light;color:CanvasText;background:none}
+  html.espt-print .espt-buy{position:absolute;inset:0 0 auto 0;border:0;box-shadow:none}
+  html.espt-print :is(.app,.frame-app,.frame-body,.main-wrap,.frame-main,.main){display:block!important;position:static!important;height:auto!important;max-height:none!important;overflow:visible!important}
+  html.espt-print .espt-noprint,html.espt-print .espt>:not(form),html.espt-print .espt-form>:not(.espt-buy){display:none!important}
+}

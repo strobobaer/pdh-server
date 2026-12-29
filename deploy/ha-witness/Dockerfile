@@ -9,6 +9,7 @@ COPY internal/ha ./internal/ha
 COPY internal/hostnet ./internal/hostnet
 COPY internal/core/sysload ./internal/core/sysload
 COPY internal/core/listenport ./internal/core/listenport
+COPY internal/core/sshnode ./internal/core/sshnode
 COPY pkg/datakey ./pkg/datakey
 COPY cmd/pdh-ha ./cmd/pdh-ha
 COPY VERSION ./

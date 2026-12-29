@@ -319,7 +319,7 @@ func TestLegalRegisterApply(t *testing.T) {
 	duty := e.duty("inspection")
 	path := "/rechtsquellen/pflicht/" + duty + "/anwenden"
 	base := func(step string, plants ...string) url.Values {
-		return url.Values{"schritt": {step}, "anlage": plants, "interval_months": {"12"}, "remind_days": {"30"}, "last_done": {"2026-06-15"}}
+		return url.Values{"schritt": {step}, "anlage": plants, "interval_months": {"12"}, "remind_days": {"30"}, "last_done": {"2026-06-15"}, "stand": {e.stamp(duty)}}
 	}
 	count := func(plant string) int {
 		return e.n(`SELECT count(*) FROM infra_obligations WHERE infrastructure_id = $1::uuid`, plant)
