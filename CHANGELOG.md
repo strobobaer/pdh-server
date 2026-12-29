@@ -10,6 +10,23 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.500] – 2026-12-29
+
+### Neu
+- Druckvorschau überall: Listen, Berichte, Protokolle, Scheine, Etiketten und Kanban-Karten erscheinen erst auf dem Bildschirm. Gedruckt wird mit „Drucken“, verworfen mit „Abbrechen“ oder der Taste Esc.
+- Auch PDF-Dateien öffnen zuerst in der Vorschau. Dort wählst du „Als PDF speichern“, „Drucken“ oder „Abbrechen“; abgelegt oder vermerkt wird erst danach.
+- In der Vorschau sind Drucker, Anzahl, Vorlage und Format wählbar, soweit es sie für den Ausdruck gibt; das Bild passt sich an.
+- PDF-Unterlagen und Kanban-Karten lassen sich direkt an einen eingerichteten Netzwerkdrucker senden (Recht „Drucker benutzen“), Etiketten und Kanban-Karten auch als PDF speichern.
+- Mehrere Protokolle druckst du zusammen aus einer Vorschau; als ZIP gibt es sie weiterhin.
+
+### Geändert
+- Etiketten und Kanban-Karten: statt „Drucken“ und „Direkt drucken“ gibt es eine Leiste mit der Wahl des Druckers. Bei Zebra und DYMO zeigt das Bild das Etikett so, wie es im Drucker liegt.
+- Laborprotokoll und nachträgliches Inventurprotokoll: Die Taste öffnet die Vorschau, abgelegt wird erst mit „Am Auftrag ablegen“ bzw. „Protokoll ablegen“.
+
+### Behoben
+- Ein Druckauftrag wird genau einmal gesendet, auch bei Doppelklick, Zurück-Taste oder schlechter Verbindung.
+- Ansehen zählt nicht mehr als Drucken: Der Verwendungsvermerk einer Vorlage und das Original eines Inventurprotokolls entstehen erst beim Drucken oder Speichern.
+
 ## [0.82.499] – 2026-12-29
 
 ### Neu
