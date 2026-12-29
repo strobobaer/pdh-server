@@ -1487,7 +1487,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <p><b>Rechte:</b> Ableiten braucht „Formulare erstellen“ in der Abteilung. Veröffentlichen (verbindlich, abweichen, Standard der Firma) und Ausnahmen entscheiden darf nur der Formular-Administrator in allen Abteilungen; die Standardvorlage einer Abteilung setzt der Formular-Administrator dieser Abteilung, die einer Person sie selbst. Persönliche Dokumente sehen und ändern nur ihre Eigentümerin oder ihr Eigentümer. Die Formular-Administratoren in allen Abteilungen sehen und löschen sie, geben Revisionen zurück und geben sie frei, bearbeiten sie aber nicht. Eine persönliche Revision der Eigentümerin braucht eine zweite Person (Formular-Administrator) zur Freigabe. Verbindlich kann nur ein Firmendokument sein.</p>
   <h3>Scheine und Prüfprotokolle</h3>
-  <p><b>Ausgabe-/Übergabeschein, Arbeitsschein und Prüfprotokoll</b> sind eigene Dokumentarten. Du druckst sie mit „Formulare drucken“ als PDF: den Ausgabeschein in der Auswertung der Betriebsmittelausgabe (Link „Beleg“, nur mit dem Ausgaberecht am Lagerort) und im Verlauf eines Messmittels, den Arbeitsschein über „Arbeitsschein“ im Menüband eines Vorgangs und in dessen Kurzansicht (nur im neuen Rahmen, nur mit Sicht auf den Vorgang; ohne „Formulare drucken“ ist die Taste grau, im klassischen Rahmen gibt es sie nicht), das Prüfprotokoll bei den Nachweisen einer Prüfpflicht. Wie jedes Dokument haben sie Revisionen und eine Freigabe; im Schein steht, welche Revision gilt. Unter <b>Formulare › Einstellungen</b> kannst du je Art auf die mitgelieferte Vorlage zurückschalten.</p>
+  <p><b>Ausgabe-/Übergabeschein, Arbeitsschein, Prüfprotokoll und Lieferschein</b> sind eigene Dokumentarten. Du druckst sie mit „Formulare drucken“ als PDF: den Ausgabeschein in der Auswertung der Betriebsmittelausgabe (Link „Beleg“, nur mit dem Ausgaberecht am Lagerort) und im Verlauf eines Messmittels, den Arbeitsschein über „Arbeitsschein“ im Menüband eines Vorgangs und in dessen Kurzansicht (nur im neuen Rahmen, nur mit Sicht auf den Vorgang; ohne „Formulare drucken“ ist die Taste grau, im klassischen Rahmen gibt es sie nicht), das Prüfprotokoll bei den Nachweisen einer Prüfpflicht, den Lieferschein in einer Sendung an den Schärfdienst (Bereich Werkzeuge). Den Lieferschein gibt es im Hoch- und im Querformat; mit <b>Zum Standard machen</b> wählst du, welche Vorlage gedruckt wird. Wie jedes Dokument haben sie Revisionen und eine Freigabe; im Schein steht, welche Revision gilt. Unter <b>Formulare › Einstellungen</b> kannst du je Art auf die mitgelieferte Vorlage zurückschalten.</p>
   <div class="hb-howto" id="hb-word-excel"><b><i class="ti ti-file-type-docx"></i> So lädst du Word oder Excel herunter (neue Oberfläche)</b>
     <p>Neben dem PDF gibt es <b>Word</b> (.docx) und <b>Excel</b> (.xlsx) für Protokolle, abgegebene Ausfüllformulare, Ausgabeschein, Arbeitsschein, Prüfprotokoll und den Schichtplan.</p>
     <ol class="hb-steps">
@@ -2395,6 +2395,28 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Auf der Startseite zeigt das Widget „Fällige Werkzeugwechsel“ dieselbe Liste.</li>
     </ol>
     Die Zuständigen der Einsatzstelle bekommen je Einsatz höchstens eine Meldung, wenn der Wechsel bald fällig ist, und eine, wenn er fällig ist. Ist dort niemand eingetragen, geht sie an die Zuständigen der Art. Fehlt der Stand sieben Tage lang, kommt ebenfalls eine Meldung, auch zusätzlich zu „fällig“. Wer die offene Aufgabe zum Wechsel hat, erhält nicht zusätzlich eine Meldung. Sieht eine zuständige Person die Anlage nicht, entsteht die Aufgabe ohne Zuständige. Mit dem Wechsel ist sie von selbst erledigt.</div>
+  <div class="hb-howto"><b><i class="ti ti-clipboard-plus"></i> So schärfst du im Haus</b>
+    <ol class="hb-steps">
+      <li><b>Schärfauftrag</b> im Menüband öffnen und die Werkzeuge ankreuzen.</li>
+      <li>Zuständige und Fälligkeit wählen, beides ist freiwillig. Dann <b>Buchen</b>. Es entsteht eine Aufgabe mit der Nummer des Auftrags.</li>
+      <li>Die Arbeitszeit buchst du wie immer auf die Aufgabe.</li>
+      <li>Beim Fertigstellen der Aufgabe wählst du je Werkzeug das Ergebnis: geschärft, ungeschärft zurück oder ausmustern. <b>Alle geschärft</b> füllt alles auf einmal aus.</li>
+    </ol>
+    Wurde die Aufgabe anders abgeschlossen, zum Beispiel in der App, steht der Auftrag unter <b>Schärfen</b> im Reiter <b>Ergebnis fehlt</b>. Dort trägst du es nach. Löscht jemand die Aufgabe, warten die Werkzeuge ohne Ergebnis wieder auf Schärfen.</div>
+  <div class="hb-howto"><b><i class="ti ti-truck-delivery"></i> So schickst du Werkzeuge zum Schärfdienst</b>
+    <ol class="hb-steps">
+      <li>Einmalig: im <b>Verzeichnis</b> bei der Firma „Schärfdienst“ ankreuzen.</li>
+      <li><b>Versenden</b> im Menüband öffnen, Werkzeuge ankreuzen, Schärfdienst wählen und bei Bedarf eintragen, wann sie zurück sein sollen. Dann <b>Buchen</b>.</li>
+      <li>In der Sendung druckst du mit <b>Lieferschein</b> das Begleitblatt. Darauf stehen Firma, Werkzeuge und die Bemerkung, aber keine Kosten und keine Anlagen.</li>
+      <li>Kommt etwas zurück, öffnest du über <b>Rückkehr buchen</b> die Sendung und wählst je Werkzeug das Ergebnis. Was noch fehlt, bleibt offen.</li>
+    </ol>
+    Kosten trägst du je Werkzeug ein oder als Gesamtbetrag; der verteilt sich gleichmäßig. Ist der erwartete Tag vorbei, bekommt die Person, die verschickt hat, einmal eine Nachricht. Änderst du den Tag, gilt der neue.</div>
+  <div class="hb-howto"><b><i class="ti ti-robot"></i> So entsteht der Schärfauftrag von selbst</b>
+    <ol class="hb-steps">
+      <li><b>Arten und Gründe</b> öffnen und die Art aufklappen.</li>
+      <li>Bei <b>Schärfauftrag von selbst ab</b> eintragen, wie viele Werkzeuge einer Abteilung warten müssen. Leer heißt: nur von Hand.</li>
+    </ol>
+    Die Aufgabe geht an die Zuständigen der Art. Werkzeuge an der Schärfgrenze, ungeschärft zurückgekommene und solche aus einem gelöschten Auftrag nimmt das PDH nicht von selbst mit.</div>
   <div class="hb-howto"><b><i class="ti ti-diamond"></i> So buchst du „geschärft zurück“</b>
     <ol class="hb-steps">
       <li><b>Geschärft zurück</b> im Menüband öffnen. Die Liste zeigt alles, was auf Schärfen wartet.</li>
@@ -2415,13 +2437,15 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     Eine Ausmusterung nimmt nur der Bereichsadministrator zurück. Ein Ausbau lässt sich nur zurücknehmen, solange an der Stelle kein anderes Werkzeug war. Der Zwischenstand von vorher gilt dann wieder. Hat jemand die Laufleistung nach dem Ausbau geändert, trägst du dort zuerst wieder die Angabe vom Ausbau ein; sonst ginge die Änderung verloren.</div>
   <ul>
-    <li><b>Liste und Baum:</b> Links stehen die Werkzeuge nach Art und Hersteller oder <b>Nach Einsatzort</b>. Ausgemusterte sind ausgeblendet; die Suche findet auch sie. <b>Strg+K</b> findet Nummer, Gravur, Bezeichnung und Seriennummer.</li>
+    <li><b>Liste und Baum:</b> Links stehen die Werkzeuge nach Art und Hersteller oder <b>Nach Einsatzort</b>. Ausgemusterte sind ausgeblendet; die Suche findet auch sie. <b>Strg+K</b> findet Nummer, Gravur, Bezeichnung und Seriennummer, dazu Schärfaufträge über ihre Nummer oder die Sendungsnummer.</li>
+    <li><b>Buchungen:</b> Der Reiter in der Akte zeigt die Schärfaufträge und Sendungen des Werkzeugs und die Zeit darauf. Die Zeit einer Aufgabe verteilt sich gleichmäßig auf ihre Werkzeuge.</li>
+    <li><b>Kosten</b> sieht nur, wer an dem Werkzeug schärfen oder es pflegen darf.</li>
     <li><b>An der Anlage</b> zeigt der Reiter <b>Werkzeuge</b> alle Einsatzstellen samt Unteranlagen, was eingebaut ist und die beendeten Einsätze. Auch Hersteller, Lieferanten und Lagerorte haben diesen Reiter.</li>
     <li><b>Zähler der Anlage:</b> An der Einsatzstelle kannst du je Einheit einen Zähler wählen, den die Anlage unter „Messwerte“ hat. Wählbar sind nur Zähler in derselben Einheit. Er liefert nur einen Vorschlag; gespeichert wird immer, was du einträgst. Gezählt wird ab dem ersten Stand nach dem Einbau, deshalb steht dort „mindestens“, dazu das Datum beider Stände. Nur wenn genau zum Einbau ein Stand erfasst ist, zählt alles.</li>
     <li><b>„Laut Zähler voraussichtlich fällig“</b> heißt: Der Zähler hat das Intervall erreicht, aber es ist noch kein Wert eingetragen. Als fällig gilt der Wechsel erst mit einem eingetragenen Wert.</li>
     <li><b>Anlage einer anderen Abteilung:</b> War dein Werkzeug an einer Anlage, die du nicht siehst, steht im Verlauf nur, dass es dort war. Zeiten, Namen, Bemerkungen und einzelne Werte fehlen. In der Gesamtleistung zählen beendete Einsätze mit.</li>
     <li><b>Stillgelegte Anlage:</b> Die Einsatzstelle und das Werkzeug bleiben sichtbar. Du kannst das Werkzeug noch ausbauen und danach ausmustern, aber keines mehr einbauen.</li>
-    <li><b>Startseite:</b> Es gibt die Widgets „Werkzeuge nach Zustand“, „Werkzeuge: wartet auf Schärfen“, „Letzte Werkzeugwechsel“ und „Außerplanmäßige Werkzeugwechsel“.</li>
+    <li><b>Startseite:</b> Es gibt die Widgets „Werkzeuge nach Zustand“, „Werkzeuge: wartet auf Schärfen“, „Werkzeuge beim Schärfen“, „Letzte Werkzeugwechsel“ und „Außerplanmäßige Werkzeugwechsel“.</li>
     <li><b>Einsatzstellen</b> werden nicht gelöscht, sondern stillgelegt. So bleiben die Einsätze erhalten.</li>
   </ul>
   <p><b>Wer was darf:</b> <b>ansehen</b>, <b>Wechsel buchen</b>, <b>Schärfen buchen</b>, <b>ausmustern</b> und <b>anlegen und pflegen</b> sind eigene Rechte. Der <b>Bereichsadministrator</b> löscht endgültig. Alle Rechte gelten überall oder nur in einer Abteilung. Ein Werkzeug gehört zu seiner eigenen Abteilung, sonst zu der seines Einsatzorts oder Lagerorts. Arten und Gründe gelten für alle Abteilungen; ändern kann sie nur, wer das Recht überall hat. Sitzt an deiner Anlage ein Werkzeug einer fremden Abteilung, steht dort „Werkzeug einer anderen Abteilung“.</p>

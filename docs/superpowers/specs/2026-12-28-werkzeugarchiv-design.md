@@ -287,4 +287,13 @@ Sie gehen den Abschnitten 7, 9 und 12 vor.
 - **Dieselbe Minute** gilt nur dann als derselbe Zeitpunkt, wenn Einbau oder Ablesung auf die volle Minute steht.
 - **„Stand fehlt“** wird unabhängig von der Fälligkeit gezeigt und gemeldet. Nur eine offene Aufgabe ersetzt die Meldung.
 - **Sicht (zu Abschnitt 11):** „Den letzten Wechsler sehen alle mit Leserecht“ meint das Leserecht an Werkzeug **und** Anlage. Zu Einsätzen an einer Anlage, die die Person nicht sieht, gehen nur der allgemeine Ortshinweis und die Art des Schritts an die Seite, keine Zeiten, Personen, Notizen, Einzelwerte und Zählervorschläge. Summen über das Werkzeug und die Zahl der Wechsel bleiben.
-- **Sperren:** Anlagen und Lagerorte samt übergeordneten (FOR SHARE), Einsatzstellen, Werkzeuge, Einsätze, eingravierte Nummern. Rechte werden vorher geprüft, ihre Grundlage unter der Sperre erneut gelesen.
+- **Sperren:** Anlagen und Lagerorte samt übergeordneten (FOR SHARE), Einsatzstellen, Aufgaben (seit Paket 3), Werkzeuge, Einsätze, eingravierte Nummern. Rechte werden vorher geprüft, ihre Grundlage unter der Sperre erneut gelesen.
+
+## 19. Festlegungen aus Paket 3 (29.12.2026)
+- **Sicht auf Aufträge:** Ein Auftrag ist sichtbar, sobald die Person eines seiner Werkzeuge sieht. Die übrigen stehen nur als Anzahl da. Titel und Text der Aufgabe nennen weder Werkzeug noch Anlage.
+- **Ausmustern im Ergebnis** ohne das Recht dafür wird ein Vorschlag.
+- **Kosten** sieht, wer am Werkzeug schärfen oder es pflegen darf. Ein eigenes Kostenrecht gibt es nicht. **[F]**
+- **Automatik** je Art und Abteilung, im 15-Minuten-Lauf. Nicht dabei: Werkzeuge an der Schärfgrenze, ungeschärft zurückgekommene und solche aus einem gelöschten oder zurückgenommenen Auftrag. Zuständige nur, wenn sie alle Werkzeuge sehen. **[F]**
+- **Überfällige Rückkehr:** eine Meldung je erwartetem Tag an die Person, die verschickt hat. **[F]**
+- **Lieferschein** nur, wenn die Person alle Werkzeuge der Sendung sieht; ohne Kosten, Anlagen und Lagerorte.
+- **Aufgabe gelöscht:** Der Schritt „Schärfauftrag gelöscht“ lässt sich nicht zurücknehmen.

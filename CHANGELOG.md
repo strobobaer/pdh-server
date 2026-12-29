@@ -10,6 +10,28 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.493] – 2026-12-29
+
+### Neu
+- Werkzeuge: Stumpfe Werkzeuge gibst du jetzt gesammelt zum Schärfen – im Haus als Aufgabe mit Zuständigen, Termin und Arbeitszeit oder als Sendung an einen Schärfdienst.
+- Werkzeuge: Beim Fertigstellen eines Schärfauftrags fragt der Assistent je Werkzeug nach dem Ergebnis; „Alle geschärft“ füllt alles auf einmal aus.
+- Werkzeuge: Die Rückkehr einer Sendung lässt sich in Teilen buchen, mit Kosten je Werkzeug oder als Gesamtbetrag.
+- Werkzeuge: Zu jeder Sendung gibt es einen Lieferschein als PDF, mit mitgelieferten Vorlagen im Hoch- und Querformat.
+- Werkzeuge: Je Art lässt sich einstellen, ab wie vielen wartenden Werkzeugen ein Schärfauftrag von selbst entsteht; ab Werk ist das aus.
+- Werkzeuge: Ist eine Sendung überfällig, bekommt die Person, die sie verschickt hat, einmal eine Nachricht.
+- Werkzeuge: Die Akte zeigt im Reiter „Buchungen“ Aufträge, Sendungen und Arbeitszeit; an der Anlage stehen die Schärfkosten.
+- Verzeichnis: Firmen lassen sich als „Schärfdienst“ kennzeichnen und zeigen ihre Sendungen.
+- Neues Widget „Werkzeuge beim Schärfen“ mit überfälligen Rückkehren und fehlenden Ergebnissen zuerst.
+
+### Geändert
+- Werkzeuge: Ein Werkzeug, das beim Schärfen ist, wird über das Ergebnis des Auftrags ausgemustert und nicht mehr über die eigene Akte.
+
+### Behoben
+- Werkzeuge: Wer beim Zurücknehmen eines Ausbaus schon denselben Wert als Endstand nachgetragen hatte, verliert diese Angabe nicht mehr.
+
+### Sicherheit
+- Werkzeuge: Schärfkosten sieht nur noch, wer an dem Werkzeug schärfen oder es pflegen darf.
+
 ## [0.82.490] – 2026-12-28
 
 ### Neu

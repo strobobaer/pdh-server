@@ -562,11 +562,13 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 23. **Werkzeugarchiv** (Bereich „Werkzeuge“; Entwurf `2026-12-28-werkzeugarchiv-design.md`, Antworten in Abschnitt 17, Festlegungen aus
     der Prüfung in 18): Paket 1 und 2 (Akte, Einsatzstellen, Wechsel, Reihenerfassung, „geschärft zurück“, Ausmustern, Laufleistung,
     Intervalle, Meldungen; Migrationen 548–550) mit 0.82.489 gebaut (`core/tooling`, `tooling*.go`); offen Browserprüfung am
-    Testverbund. Es fehlen Paket 3–6: Schärfauftrag und Versand, Terminal, Kleinteile als Menge samt „Aus dem Lager übernehmen“,
+    Testverbund. Paket 3 (Schärfauftrag, Versand, Lieferschein, Kosten; Migration 551, `tooling_orders*.go`, `completion_tooling.go`)
+    mit 0.82.493 gebaut; offen Browserprüfung am Testverbund. Es fehlen Paket 4–6: Terminal, Kleinteile als Menge samt „Aus dem Lager übernehmen“,
     Zerspaner mit Kopf/Messer/Satz, Auswertungen. Dauerregeln: Einsätze und Zustände nur über `internal/core/tooling` buchen (Sperre
-    Einsatzstelle, dann Werkzeuge nach ID), aus der Oberfläche nur über `toolingBook` (Rechte vor der Transaktion, Grundlage darin
+    Einsatzstelle, dann Aufgaben, dann Werkzeuge nach ID), aus der Oberfläche nur über `toolingBook` (Rechte vor der Transaktion, Grundlage darin
     neu gelesen) und mit gesehenem Stand (`UseStamp`, `letzter`); der Zähler der Anlage ist nur ein Vorschlag und macht nie
-    „fällig“; Einsatzstellen werden stillgelegt, nicht gelöscht.
+    „fällig“; Einsatzstellen werden stillgelegt, nicht gelöscht; Kosten zeigen nur über `toolingCostSQL`/`toolingCostIDs`; der
+    Posten eines Auftrags schließt nur in `step()` des Kerns.
 
 24. **Antworten des Anwenders vom 28.12.2026:** KI-Zugang Wartung/Material/Zeiten bestätigt (Zweig `ki-zugang-rest`, im Bau): Material **und** Zeiten nur als
     Vorschlag mit Bestätigung im PDH, Kollegen „war dabei“ nur unbestätigt, Prüfpflichten schließt nur der Mensch ab, Schalter ab Werk aus. Rüstzeit: Beteiligte
