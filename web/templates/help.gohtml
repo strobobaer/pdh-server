@@ -7800,7 +7800,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p><b>Stand dieser Version:</b> Du kannst den Dienst einrichten, prüfen, aktualisieren und sichern. Das Einladen von Personen und gemeinsame Kennwörter je Abteilung kommen später. Dateianhänge sind im Tresor vorerst ausgeschaltet.</p>
   <div class="hb-howto"><b><i class="ti ti-info-circle"></i> Was du vorher brauchst</b>
     <ul>
-      <li>Einen <b>einzelnen Server</b>. Im Ausfallschutz-Verbund lässt sich der Tresor noch nicht einschalten, weil er beim Wechsel des aktiven Servers noch nicht mit umzieht. Auch umgekehrt gilt: Solange der Tresor eingerichtet ist, lehnt das PDH das Einrichten des Ausfallschutzes ab.</li>
+      <li>Einen Server mit systemd (kein Docker). Mit zwei Servern im Ausfallschutz richtest du ihn am <b>aktiven</b> Server ein; siehe „Mit zwei Servern“.</li>
       <li>Eine <b>eigene Unteradresse</b>, zum Beispiel <code>tresor.example.org</code>, die im Haus auf diesen Server zeigt. Von außen über Cloudflare ist der Tresor noch nicht erreichbar.</li>
       <li>Ein <b>eigenes Postfach</b> nur für den Tresor (Mail-Server, Benutzer, Kennwort). Darüber gehen Einladungen und Codes hinaus.</li>
       <li>Einen <b>direkten Weg ins Internet</b>. Kommt der Server nur über einen Proxy hinaus, lässt sich der Tresor noch nicht einrichten.</li>
@@ -7815,6 +7815,20 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Zertifikat holen</b> und warten, bis „Gültig bis …“ dasteht.</li>
       <li><b>Einschalten</b>. Das PDH prüft vorher, dass die Verwaltungsseite des Dienstes von außen gesperrt ist. Danach steht die Adresse auf der Karte.</li>
     </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-server-2"></i> Mit zwei Servern (Ausfallschutz)</b>
+    <p>Der Tresor läuft immer nur auf dem <b>aktiven</b> Server und zieht beim Wechsel mit um. Die Personen merken davon höchstens eine kurze Pause; Apps zeigen so lange, was auf dem Gerät gespeichert ist.</p>
+    <ol class="hb-steps">
+      <li>Vorher die <a href="#hb-dateispiegelung">Datei-Spiegelung</a> einschalten. Ohne sie fehlen dem anderen Server Schlüssel und Einstellungen des Tresors.</li>
+      <li>Die Adresse des Tresors muss auf die <b>gemeinsame Adresse</b> des Verbunds zeigen, und das Zertifikat muss auf beiden Servern liegen. Das PDH überträgt es mit der Datei-Spiegelung.</li>
+      <li>Am aktiven Server einrichten wie oben. Der andere Server lädt das Programm danach von selbst und legt alles bereit. Dafür braucht auch er Zugang zum Internet.</li>
+      <li>Auf der Karte nachsehen: Steht dort „Der andere Server … ist bereit“, kann er den Tresor übernehmen. Sonst nennt die Karte den Grund, und die Bereichsadministratoren bekommen eine Nachricht.</li>
+    </ol>
+    <ul>
+      <li><b>Neue Version:</b> Zuerst lädt der andere Server sie, erst dann wird getauscht. Ist er nicht erreichbar, wartet das Update: Er könnte den Tresor danach sonst nicht übernehmen.</li>
+      <li><b>Sicherungen:</b> Beide Server sichern jede Nacht für sich. Zurückspielen geht am aktiven Server mit dessen Sicherungen.</li>
+      <li><b>Zweiter Server mit eigenem Tresor:</b> Er lässt sich dem Verbund nicht hinzufügen, denn seine Datenbank würde ersetzt. Zuerst dort sichern und den Dienst entfernen.</li>
+      <li><b>Nach einem Ausfall</b> prüft das PDH, ob Einstellungen und Anhänge vollständig angekommen sind, und meldet, was fehlt.</li>
+    </ul></div>
   <div class="hb-howto"><b><i class="ti ti-refresh"></i> So spielst du eine neue Version ein</b>
     <ol class="hb-steps">
       <li>Das PDH sucht alle sechs Stunden nach neuen Versionen und meldet sie den Bereichsadministratoren. Ab dem dritten Tag erinnert es täglich.</li>
@@ -7828,6 +7842,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Danach melden sich alle Personen neu an. War der Tresor abgeschaltet, bleibt er es.</li>
     </ol>
     <p><b>Achtung, nur auf demselben Server:</b> Die Sicherungen des Tresors liegen allein auf diesem Server unter <code>/var/lib/pdh-tresor-sicherung</code>. Sie gehören <b>nicht</b> zur Datensicherung des PDH. Fällt der Server oder sein Datenträger ganz aus, sind sie mit weg. Kopiere den Ordner deshalb regelmäßig an einen sicheren Ort.</p>
+    <p><b>Wiederaufbau vom Netzlaufwerk:</b> Ist die Sicherung aufs Netzlaufwerk eingeschaltet (Server-Einstellungen → Ausfallschutz), liegen dort auch Datenbank, Schlüssel und Anhänge des Tresors. Nach dem Wiederaufbau eines Servers drückst du auf der Karte <b>Tresor wieder einrichten</b> und dann <b>Einschalten</b>. Von selbst startet er nicht.</p>
     <p><b>Nicht verschlüsselt:</b> Die Sicherungsdateien selbst sind nicht verschlüsselt; auf dem Server kann sie nur root lesen. Die Kennwörter darin bleiben verschlüsselt, Namen und E-Mail-Adressen sind lesbar. Behandle jede Kopie vertraulich.</p></div>
   <div class="hb-howto"><b><i class="ti ti-power"></i> So schaltest du ihn ab oder entfernst ihn</b>
     <ol class="hb-steps">
@@ -7936,7 +7951,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <h3 id="hb-dateispiegelung"><i class="ti ti-copy"></i> Datei-Spiegelung und Nextcloud im Verbund</h3>
   <p>Die Datenbank wandert schon mit, die Dateien erst mit der <b>Datei-Spiegelung</b>. Ist sie eingeschaltet, überträgt der aktive Server seine Dateien fast in Echtzeit auf den passiven: neue Anhänge und Chat-Dateien nach wenigen Sekunden, alles andere mit dem <b>Abgleich</b> jede Minute. Die Richtung folgt der Rolle. Nach einem Tausch fehlt so keine Datei, nach einem harten Ausfall höchstens die letzten Sekunden bis zur letzten Minute.</p>
   <ul>
-    <li><b>Immer gespiegelt</b> werden <code>uploads</code> und <code>chat_files</code> des PDH und <code>/etc/pdh</code> (mit den Skripten in <code>ha-hooks</code>).</li>
+    <li><b>Immer gespiegelt</b> werden <code>uploads</code> und <code>chat_files</code> des PDH und <code>/etc/pdh</code> (mit den Skripten in <code>ha-hooks</code>). Ist der <a href="#kennwort-tresor">Kennwort-Tresor</a> eingerichtet, kommen seine Dateien und Einstellungen dazu. Auf sie wartet ein Rollentausch höchstens wenige Sekunden.</li>
     <li><b>Nur mit „Nextcloud mitnehmen“</b> kommen dazu: der Nextcloud-Datenordner, der Programmordner (<code>/var/www/nextcloud</code> samt <code>config.php</code>), <code>/etc/nginx</code>, <code>/etc/ssl/pdh-nextcloud</code> und <code>/etc/letsencrypt</code>. Ohne diesen Haken bleiben nginx-Seiten und Zertifikate auf jedem Server, wie sie sind – Änderungen daran dann auf beiden Servern von Hand machen. Was es auf dem Server nicht gibt, entfällt.</li>
     <li><b>Nie gespiegelt</b> werden <code>/etc/pdh/ha/</code> (gehört zum Rechner), die <code>.env</code> (enthält Serverbezogenes – die Karte warnt, wenn sie sich unterscheidet) und <code>cloudflared</code> (das Token verteilt der Ausfallschutz selbst). Vorschaubilder von Nextcloud und unfertige Hochladungen bleiben ebenfalls weg.</li>
     <li><code>/etc/pdh/pdh.env</code> wird mitgespiegelt; die Karte vergleicht sie zusammen mit der <code>.env</code>. Serverbezogene Werte gehören deshalb in die <code>.env</code>, nie in <code>pdh.env</code> – vor allem das Token des Update-Agenten (<code>PDH_UPDATE_AGENT_TOKEN</code>). Steht es noch in <code>pdh.env</code>, am <b>aktiven</b> Server <code>sudo bash scripts/repair-update-agent-token.sh</code> ausführen: Es nimmt das Token dort heraus, der nächste Abgleich bringt die bereinigte Datei auf den passiven Server; danach das Skript auch am passiven Server ausführen. Nur am passiven Server ausgeführt, käme das Token mit dem nächsten Abgleich zurück.</li>

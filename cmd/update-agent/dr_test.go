@@ -341,7 +341,7 @@ func TestDRFileSources(t *testing.T) {
 		if s.Label == "env" && !s.File {
 			t.Error(".env muss als Datei abgeglichen werden")
 		}
-		if s.Label == "systemd" && strings.Join(s.Filter, " ") != "--exclude=pdh-ha.service --include=pdh*.service --include=gitea.service --exclude=*" {
+		if s.Label == "systemd" && strings.Join(s.Filter, " ") != "--exclude=pdh-ha.service --exclude=pdh-tresor.service --include=pdh*.service --include=gitea.service --exclude=*" {
 			t.Errorf("systemd-Filter %v", s.Filter)
 		}
 	}
@@ -681,5 +681,13 @@ func TestRootScriptsGitSafeDirectory(t *testing.T) {
 				t.Errorf("%s:%d git ohne safe.directory: %s", f, i+1, l)
 			}
 		}
+	}
+}
+
+// Kennwort-Tresor: nur Schlüssel und Anhänge, nie die Einstellungen mit dem Kennwort des Postfachs.
+func TestDRFileSourcesVault(t *testing.T) {
+	got := drFileSources("/opt/pdh", drFakeExists("/var/lib/pdh-tresor", "/etc/pdh-tresor"))
+	if len(got) != 1 || got[0].Label != "tresor" || got[0].Path != "/var/lib/pdh-tresor" {
+		t.Fatalf("%+v", got)
 	}
 }

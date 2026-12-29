@@ -285,6 +285,16 @@ func (a *updateAgent) vaultReadyWrite(n vaultnode.NodeInfo) {
 	}
 }
 
+// vaultReadyRead: die eigene Meldung (nil = keine, z. B. am aktiven Server).
+func (a *updateAgent) vaultReadyRead() *vaultnode.NodeInfo {
+	var n vaultnode.NodeInfo
+	b, err := os.ReadFile(a.vaultPath(vaultnode.ReadyFile))
+	if err != nil || json.Unmarshal(b, &n) != nil {
+		return nil
+	}
+	return &n
+}
+
 func (a *updateAgent) vaultHas(version string) bool {
 	return vaultdist.ValidVersion(version) && a.vaultExists(vaultOptDir+"/"+version+"/vaultwarden")
 }
@@ -480,7 +490,7 @@ func (a *updateAgent) vaultMoved(ctx context.Context, out io.Writer) error {
 			}
 		}
 	}
-	if err := a.vaultChange(func(s *vaultState) { s.Passive, s.Missing = false, missing }); err != nil {
+	if err := a.vaultChange(func(s *vaultState) { s.Passive, s.Missing, s.MovedAt = false, missing, time.Now() }); err != nil {
 		return err
 	}
 	_ = os.Remove(a.vaultPath(vaultnode.ReadyFile))

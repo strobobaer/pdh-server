@@ -108,6 +108,7 @@ type vaultState struct {
 	Env       string    `json:"env,omitempty"`      // Prüfsumme der geltenden tresor.env
 	Next      string    `json:"next,omitempty"`     // dem anderen Server angekündigte Version
 	Passive   bool      `json:"passive,omitempty"`  // war zuletzt der passive Server
+	MovedAt   time.Time `json:"moved_at,omitzero"`  // zuletzt übernommen
 	Missing   int       `json:"missing,omitempty"`  // Anhänge ohne Datei nach einem Wechsel
 	UnitRev   string    `json:"unit_rev,omitempty"` // Fassung von Einheit und Startprüfung
 	Note      string    `json:"note,omitempty"`     // Hinweis zum Zustand selbst; weg nach der nächsten Testmail
@@ -794,8 +795,14 @@ func (a *updateAgent) vaultStatusHandler(w http.ResponseWriter, r *http.Request)
 	if at := a.vault.since.Load(); at != 0 {
 		since = time.Since(time.Unix(at, 0))
 	}
+	wanted := false // am Verbund gewollt, hier aber noch nicht bereit
+	if !inst && role != vaultAlone {
+		if d, err := a.vaultDB(r.Context()); err == nil {
+			wanted = d.Soll == vaultnode.On || d.Soll == vaultnode.Off
+		}
+	}
 	writeMountJSON(w, http.StatusOK, map[string]any{
-		"ok": true, "installed": inst, "data_kept": !inst && a.vaultExists(vaultMetaDir+"/managed"),
+		"ok": true, "wanted": wanted, "here": a.vaultReadyRead(), "installed": inst, "data_kept": !inst && a.vaultExists(vaultMetaDir+"/managed"),
 		"running": inst && a.vaultActive(r.Context()), "version": cur, "port": a.vaultPort(),
 		"state":   st,
 		"mail_ok": st.mailOK(),

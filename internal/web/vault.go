@@ -22,7 +22,7 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-// Kennwort-Tresor (Vaultwarden) – Etappe 1 „Dienst“, Entwurf 2026-12-29-kennwort-tresor-design.md.
+// Kennwort-Tresor (Vaultwarden) – Dienst und Ausfallschutz-Verbund, Entwurf 2026-12-29-kennwort-tresor-design.md.
 //
 // Der Tresor ist ein eigener Dienst auf dem Server, den allein der Update-Agent einrichtet, prüft und pflegt
 // (cmd/update-agent/vault*.go). Hier liegen nur die Karte in den Server-Einstellungen, die Angaben und die beiden
@@ -207,8 +207,18 @@ type vaultStatus struct {
 	Newer          bool   `json:"newer"`
 	Cluster        bool   `json:"cluster"`
 	ClusterUnknown bool   `json:"cluster_unknown"`
-	Pending        bool   `json:"pending"`
-	State          struct {
+	Standby        bool   `json:"standby"`   // dieser Server ist gerade nicht der aktive
+	Wanted         bool   `json:"wanted"`    // im Verbund eingerichtet, hier aber noch nicht bereit
+	EnvStale       bool   `json:"env_stale"` // Einstellungen hier älter als zuletzt übernommen
+	JobMin         int    `json:"job_min"`   // so lange läuft der Auftrag schon
+
+	Here *struct { // Meldung des passiven Servers über sich
+		Ready   bool   `json:"ready"`
+		Problem string `json:"problem"`
+	} `json:"here"`
+	Partner *vaultPartner `json:"partner"`
+	Pending bool          `json:"pending"`
+	State   struct {
 		Name      string    `json:"name"`
 		TestAt    time.Time `json:"test_at"`
 		Live      bool      `json:"live"`
@@ -224,9 +234,34 @@ type vaultStatus struct {
 		NewSince  time.Time `json:"new_since"`
 		BackupAt  time.Time `json:"backup_at"`
 		BackupErr string    `json:"backup_err"`
+		Missing   int       `json:"missing"` // Anhänge ohne Datei nach einem Serverwechsel
+		MovedAt   time.Time `json:"moved_at"`
 	} `json:"state"`
 	Backups []vaultBackupRow `json:"backups"`
 	Job     vaultJob         `json:"job"`
+}
+
+// vaultPartner: der andere Server im Ausfallschutz-Verbund.
+type vaultPartner struct {
+	Name    string `json:"name"`
+	Seen    bool   `json:"seen"`
+	Known   bool   `json:"known"` // er hat sich zum Tresor gemeldet
+	Ready   bool   `json:"ready"`
+	Problem string `json:"problem"`
+}
+
+// PartnerProblem: warum der andere Server den Tresor nicht übernehmen könnte; "" = er ist bereit oder es gibt keinen.
+func (s vaultStatus) PartnerProblem() string {
+	p := s.Partner
+	switch {
+	case p == nil || s.Standby || s.ClusterUnknown || !s.Installed || p.Seen && p.Known && p.Ready:
+		return ""
+	case !p.Seen:
+		return "Er ist gerade nicht erreichbar."
+	case !p.Known:
+		return "Er meldet nichts zum Tresor (ältere PDH-Version, Update-Agent steht oder er wird gerade vorbereitet)."
+	}
+	return p.Problem + "."
 }
 
 // off: eingerichtet, aber abgeschaltet (kein Zugang, Dienst steht).
@@ -266,8 +301,8 @@ func (p vaultPanel) Usable() bool {
 	return p.CanAct && !p.Docker && !p.Mirror && p.AgentReady && p.AgentErr == ""
 }
 
-// Cluster: Verbund (oder nicht feststellbar) – dann lässt sich nichts einschalten.
-func (p vaultPanel) Cluster() bool { return p.St.Cluster || p.St.ClusterUnknown }
+// Blocked: nicht der aktive Server (oder nicht feststellbar) – dann geht nur Abschalten.
+func (p vaultPanel) Blocked() bool { return p.St.Standby || p.St.ClusterUnknown }
 
 func (p vaultPanel) Configured() bool { return p.Rec.Name != "" && p.HasPassword }
 
@@ -294,6 +329,12 @@ func (s vaultStatus) GateResult() string {
 // StateWord: Zustand in Worten.
 func (p vaultPanel) StateWord() string {
 	switch {
+	case p.St.Standby && p.St.Here != nil && p.St.Here.Ready:
+		return "liegt auf diesem Server bereit"
+	case p.St.Standby && (p.St.Installed || p.St.Wanted):
+		return "auf diesem Server noch nicht bereit"
+	case p.St.Wanted:
+		return "wird auf diesem Server vorbereitet"
 	case p.St.State.GateOpen && p.St.State.GateHow == "zu":
 		return "Zugang geschlossen"
 	case p.St.State.GateOpen && p.St.State.GateHow == "gestoppt":
@@ -363,7 +404,7 @@ func (h *Handler) vaultPanelFor(r *http.Request) vaultPanel {
 // vaultReconcile hält „eingerichtet“ und „abgeschaltet“ mit dem Server gleich (z. B. nach „Entfernen“ oder einem gescheiterten Einrichten).
 func (h *Handler) vaultReconcile(ctx context.Context, rec *vaultRecord, st vaultStatus) {
 	off := st.off()
-	if st.Job.Running || rec.Setup == st.Installed && rec.Off == off || h.Mirror().On {
+	if st.Job.Running || st.Standby || st.ClusterUnknown || st.Wanted || rec.Setup == st.Installed && rec.Off == off || h.Mirror().On {
 		return
 	}
 	rec.Setup, rec.Off = st.Installed, off
